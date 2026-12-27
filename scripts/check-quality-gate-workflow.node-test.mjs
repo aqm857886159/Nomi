@@ -13,6 +13,7 @@ import ts from 'typescript'
 
 import { makeTempDir } from './_test-temp.mjs'
 import { gitNameStatus } from './lib/gitPaths.mjs'
+import { implementationFiles } from './pre-push-gate-inputs.mjs'
 import { DEFAULT_ATTEMPTS, DEFAULT_BASE_DELAY_MS, isTransientGitFetchError } from './lib/transientRetry.mjs'
 import { CI_E2E_CHAIN } from './run-ci-e2e-chain.mjs'
 import { assertPartition, E2E_UNITS, listShardItems, planShards } from './lib/e2eShardPlan.mjs'
@@ -96,7 +97,7 @@ test('scope exposes every independent validation surface from the shared classif
     visual: '${{ steps.profile.outputs.visual }}',
     popup: '${{ steps.profile.outputs.popup }}',
     orphan: '${{ steps.profile.outputs.orphan }}',
-    hooks: '${{ steps.profile.outputs.hooks }}',
+    evals: '${{ steps.profile.outputs.evals }}',
     release: '${{ steps.profile.outputs.release }}',
     fail_closed: '${{ steps.profile.outputs.fail_closed }}',
     reason: '${{ steps.profile.outputs.reason }}',
@@ -139,6 +140,14 @@ test('scope bootstraps before classification with the shared Git failure policy 
   assert.ok(checkout.run.split('\n').includes(`const DEFAULT_BASE_DELAY_MS = ${DEFAULT_BASE_DELAY_MS}`))
 })
 
+// 选档那一步在空机器上直接跑（不装依赖），它要的脚本现读 import 闭包，不手抄名单。
+function copyScopeInputs(target, { concepts = true } = {}) {
+  for (const file of [...implementationFiles(['scripts/select-quality-gate-profile.mjs', 'scripts/ci/mainBatchBase.mjs'], repoRoot),
+    'docs/engineering/test-routing.json', ...(concepts ? ['docs/engineering/concept-owners'] : [])]) {
+    fs.cpSync(path.join(repoRoot, file), path.join(target, file), { recursive: true })
+  }
+}
+
 function prepareScopeCheckout(t, failures, diagnostic, { noBase, event = 'push', focused = false, seedHistory } = {}) {
   const checkout = workflow.jobs.scope.steps.find((step) => step.id === 'checkout')
   assert.equal(typeof checkout?.run, 'string', 'scope must bootstrap from an empty workspace')
@@ -150,11 +159,7 @@ function prepareScopeCheckout(t, failures, diagnostic, { noBase, event = 'push',
   const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim()
   const realGit = execFileSync('which', ['git'], { encoding: 'utf8' }).trim()
   git(remote, 'init', '-q')
-  for (const file of ['scripts/select-quality-gate-profile.mjs', 'scripts/validation-policy.mjs',
-    'scripts/ci/mainBatchBase.mjs', 'scripts/lib/transientRetry.mjs', 'scripts/lib/gitPaths.mjs', 'docs/engineering/test-routing.json']) {
-    fs.mkdirSync(path.join(remote, path.dirname(file)), { recursive: true })
-    fs.copyFileSync(path.join(repoRoot, file), path.join(remote, file))
-  }
+  copyScopeInputs(remote, { concepts: !seedHistory })
   const contents = Array.from({ length: 10 }, (_, index) => `line ${index}\n`).join('')
   fs.writeFileSync(path.join(remote, '原始.md'), contents)
   git(remote, 'add', '.')
@@ -264,11 +269,7 @@ test('scope checkout on pull_request fetches depth=2 and resolves head^1 so stal
   const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim()
   const realGit = execFileSync('which', ['git'], { encoding: 'utf8' }).trim()
   git(remote, 'init', '-q', '-b', 'main')
-  for (const file of ['scripts/select-quality-gate-profile.mjs', 'scripts/validation-policy.mjs',
-    'scripts/lib/gitPaths.mjs', 'docs/engineering/test-routing.json']) {
-    fs.mkdirSync(path.join(remote, path.dirname(file)), { recursive: true })
-    fs.copyFileSync(path.join(repoRoot, file), path.join(remote, file))
-  }
+  copyScopeInputs(remote)
   const commit = (message) => {
     git(remote, 'add', '.')
     git(remote, '-c', 'user.name=Scope Test', '-c', 'user.email=scope@example.invalid', 'commit', '-qm', message)
@@ -362,14 +363,25 @@ test('drafts run scope and the separate PR Body only, promotion runs the normal 
   }
 })
 
+test('Node 和 pnpm 的版本只有一个家：工作流不自己装、不写版本号', () => {
+  const dir = path.join(repoRoot, '.github/workflows')
+  for (const name of fs.readdirSync(dir).filter((file) => /\.ya?ml$/.test(file))) {
+    const source = fs.readFileSync(path.join(dir, name), 'utf8')
+    assert.doesNotMatch(source, /actions\/setup-node@|pnpm\/action-setup@|node-version/, `${name} 要用 ./.github/actions/setup-env`)
+  }
+  const action = load(fs.readFileSync(path.join(repoRoot, '.github/actions/setup-env/action.yml'), 'utf8'))
+  const steps = action.runs.steps
+  assert.equal(steps.find((step) => step.uses === 'pnpm/action-setup@v6').with, undefined, 'pnpm 版本只认 packageManager')
+  assert.equal(steps.find((step) => step.uses === 'actions/setup-node@v7').with['node-version-file'], 'mise.toml')
+})
+
 test('quality gate uses Node 24-native actions without a forced runtime shim', () => {
   const actionUses = Object.values(workflow.jobs).flatMap(
     (job) => job.steps?.flatMap((step) => (typeof step.uses === 'string' ? [step.uses] : [])) ?? [],
   )
 
-  assert.equal(actionUses.filter((uses) => uses === 'actions/checkout@v7').length, 9)
-  assert.equal(actionUses.filter((uses) => uses === 'pnpm/action-setup@v6').length, 9)
-  assert.equal(actionUses.filter((uses) => uses === 'actions/setup-node@v7').length, 9)
+  assert.equal(actionUses.filter((uses) => uses === 'actions/checkout@v7').length, 8)
+  assert.equal(actionUses.filter((uses) => uses === './.github/actions/setup-env').length, 8)
   assert.ok(actionUses.includes('actions/upload-artifact@v7'))
   assert.ok(actionUses.every((uses) => !/@v4$/.test(uses)))
   for (const job of Object.values(workflow.jobs)) {
@@ -377,28 +389,28 @@ test('quality gate uses Node 24-native actions without a forced runtime shim', (
   }
 })
 
-test('contracts-hooks 是 Contracts 拆出的并行作业：分类器选中才跑、与 Contracts 共用比较基线、跑同一份清单里被 --except 的那道门', () => {
-  const hooks = workflow.jobs['contracts-hooks']
-  assert.equal(hooks.needs, 'scope')
-  assert.equal(hooks.if, ready + " && needs.scope.outputs.hooks == 'true'", '唯一开关是分类器的 hooks，不许再挂别的条件')
-  assert.ok(runCommands(hooks).includes('pnpm run test:system:contracts-hooks'))
-  assert.equal(workflow.jobs.contracts.if, ready, '静态作业除草稿外每次都跑')
-  assert.equal(packageJson.scripts['test:system:contracts-hooks'], 'python3 scripts/with-gates-lock.py -- node scripts/test-system.mjs ci-contracts-hooks')
-  assert.deepEqual(PROFILES['ci-contracts-hooks'], ['contracts-hooks'])
-  // 切开的两半：一边 --except、一边 --only，点名同一道门；两边都走 gates:contracts（同一份清单）
-  assert.deepEqual(STAGES.contracts.args, ['run', 'gates:contracts', '--except=check:claude-hooks-real-entry'])
-  assert.deepEqual(STAGES['contracts-hooks'].args, ['run', 'gates:contracts', '--only=check:claude-hooks-real-entry'])
-  assert.deepEqual(hooks.strategy, { 'fail-fast': false, matrix: { shard: [1, 2, 3] } })
-  const hookStep = hooks.steps.find((step) => step.run === 'pnpm run test:system:contracts-hooks')
-  assert.equal(hookStep?.env?.HOOK_ENTRY_SHARD, '${{ matrix.shard }}')
-  // 两个作业的环境一致（同一批 *_BASE_REF / GH_*），否则「挪位置」会变成「换条件」
-  assert.deepEqual(hooks.env, workflow.jobs.contracts.env)
+test('依赖漏洞扫描是 Quality Gate 必须等的一项：没跑、跳过、失败都红', () => {
+  const audit = workflow.jobs['dependency-audit']
+  assert.equal(audit.uses, './.github/workflows/dependency-security.yml')
+  assert.equal(audit.if, ready, '除草稿外，不能随风险档跳过')
+  assert.ok(workflow.jobs.quality.needs.includes('dependency-audit'))
+  const called = load(fs.readFileSync(path.join(repoRoot, audit.uses), 'utf8'))
+  assert.deepEqual(Object.keys(called.on).sort(), ['schedule', 'workflow_call', 'workflow_dispatch'], 'PR 上只经 Quality Gate 跑，不另开一处判')
+  assert.ok(runCommands(called.jobs.audit).some((run) => run.startsWith('node scripts/dependency-audit.mjs')))
+  const script = workflow.jobs.quality.steps.find((step) => step.name === 'Require every validation surface').run
+  const lines = script.split('\n').filter((line) => line.includes("needs['dependency-audit'].result"))
+  assert.equal(lines.length, 1)
+  assert.ok(lines[0].startsWith('test '), '顶层判定，不套在任何条件里')
+  for (const result of ['success', 'skipped', 'neutral', 'failure', 'cancelled', '']) {
+    const line = lines[0].replace("${{ needs['dependency-audit'].result }}", result)
+    assert.equal(spawnSync('bash', ['-e', '-c', line]).status === 0, result === 'success', result || '缺失')
+  }
 })
 
 test('only Contracts and Unit read repository history beyond the checked-out commit', () => {
   for (const [id, job] of Object.entries(workflow.jobs)) {
     if (id === 'scope') continue // Separate depth-1 fetch of both validation SHAs.
-    if (job.uses) continue // Called workflow: its own checkouts are asserted with it.
+    if (job.uses) continue // 复用的工作流，步骤在那个文件里。
     const checkouts = job.steps.filter(step => step.uses === 'actions/checkout@v7')
     if (id === 'quality') {
       assert.equal(checkouts.length, 0, id) // Downloads the hygiene artifact from scope instead.
@@ -498,6 +510,7 @@ test('contracts run for all non-draft profiles and unit alone chooses focused or
   const nodeSuites = unit.steps.find((step) => step.run === 'node ./scripts/run-node-test-suites.mjs')
   assert.equal(agentRuntime?.if, shard3If)
   assert.equal(nodeSuites?.if, shard3If)
+  assert.deepEqual(nodeSuites?.env, { NOMI_EVAL_REHEARSAL: '${{ needs.scope.outputs.evals }}' })
   assert.equal(Object.hasOwn(unit, 'continue-on-error'), false, 'Unit job 不许出现 continue-on-error')
   for (const step of unit.steps) {
     assert.equal(Object.hasOwn(step, 'continue-on-error'), false, `Unit 步 ${step.name ?? step.uses} 不许出现 continue-on-error`)
@@ -559,6 +572,9 @@ test('Linux walkthrough job builds once and keeps only smoke, journey, and criti
   assert.equal(summary.if, 'always()')
   assert.equal(summary.run, 'node scripts/summarize-e2e-chain.mjs')
   assert.equal(summary['continue-on-error'], undefined, '汇总步本身不许 continue-on-error——它就是 job 的结论')
+  const named = spawnSync(process.execPath, [path.resolve(import.meta.dirname, 'summarize-e2e-chain.mjs')], { encoding: 'utf8', env: { ...process.env, GITHUB_ACTIONS: 'true', GITHUB_STEP_SUMMARY: '', CHAIN: 'smoke:success golden:failure journeys:cancelled' } })
+  assert.equal(named.status, 1)
+  assert.deepEqual(named.stdout.split('\n').filter((line) => line.startsWith('::')), ['::error title=golden::golden 没过'], '红的走查逐条报名字，被取消的不算它红')
   // 汇总必须**每一步都读到**：漏掉一个 id，那条走查就悄悄失去了决定 job 红绿的能力。
   for (const name of chainSteps) {
     assert.match(summary.env.CHAIN, new RegExp(`${selectedSteps[name].id}:\\$\\{\\{ steps\\.${selectedSteps[name].id}\\.outcome \\}\\}`))
@@ -853,7 +869,7 @@ test('design lab measures orphan lines on sharded Linux, without repo writes', (
   assert.deepEqual(runCommands(orphanLab), [
     'pnpm install --frozen-lockfile',
     'bash scripts/ci-install-chromium.sh',
-    'sudo bash scripts/ci-install-lab-fonts.sh',
+    "sudo bash scripts/ci-apt-install.sh sh -c 'apt-get update && apt-get install -y --no-install-recommends fonts-inter fonts-noto-cjk'",
     'pnpm run check:design-lab --lane orphan --shard ${{ matrix.shard }}/${{ strategy.job-total }}',
   ])
   assert.equal(orphanLab.steps.find(step => step.name === 'Install fonts')['timeout-minutes'], 2)
@@ -874,7 +890,6 @@ test('design lab measures orphan lines on sharded Linux, without repo writes', (
 
 test('system profiles expose separated surfaces and explicit full/release still include performance', () => {
   assert.deepEqual(PROFILES['ci-contracts'], ['contracts'])
-  assert.deepEqual(PROFILES['ci-contracts-hooks'], ['contracts-hooks'])
   assert.deepEqual(PROFILES['ci-unit'], ['unit'])
   assert.deepEqual(PROFILES['ci-desktop'], ['build', 'e2e'])
   assert.deepEqual(PROFILES['ci-journeys'], ['journeys-ci', 'real-user-journeys'])
@@ -925,7 +940,6 @@ test('Quality Gate requires mandatory jobs and every risk-selected optional surf
   assert.deepEqual(quality.needs, [
     'scope',
     'contracts',
-    'contracts-hooks',
     'unit',
     'core-smoke',
     'desktop-linux',
@@ -934,6 +948,7 @@ test('Quality Gate requires mandatory jobs and every risk-selected optional surf
     'mac-package',
     'design-lab-changes',
     'design-lab-orphan',
+    'dependency-audit',
   ])
   assert.equal(quality.if, `\${{ !cancelled() && ${ready} }}`)
   assert.equal(quality.name, 'Quality Gate')
@@ -952,7 +967,7 @@ test('Quality Gate requires mandatory jobs and every risk-selected optional surf
   for (const jobId of ['scope', 'contracts', 'unit']) {
     assert.match(command, new RegExp(`needs\\.${jobId}\\.result`))
   }
-  for (const output of ['desktop', 'journeys', 'canvas', 'performance', 'package', 'visual', 'popup', 'orphan', 'hooks']) {
+  for (const output of ['desktop', 'journeys', 'canvas', 'performance', 'package', 'visual', 'popup', 'orphan']) {
     assert.match(command, new RegExp(`needs\\.scope\\.outputs\\.${output}`))
   }
   // 每个风险面独立聚合：full 走查、perf 预算拆成并行 job 后仍必须逐面要求 success，
@@ -1006,8 +1021,8 @@ test('aggregate still rejects upstream failures, missing selected jobs and a fai
   assert.equal(verdict({ 'needs.contracts.result': 'failure' }), 1)
   assert.equal(verdict({ "needs['canvas-acceptance'].result": 'skipped' }), 1)
   assert.equal(verdict({ 'steps.ci-hygiene.outcome': 'failure' }), 1)
-  // 按触发面开的三道：选中没跑 / 没选中却跑了 / 开关本身没传过来，都不放行；明说没选中且真跳过才过。
-  for (const [output, job] of [['hooks', 'contracts-hooks'], ['orphan', 'design-lab-orphan']]) {
+  // 按触发面开的：选中没跑 / 没选中却跑了 / 开关本身没传过来，都不放行；明说没选中且真跳过才过。
+  for (const [output, job] of [['orphan', 'design-lab-orphan']]) {
     const key = `needs.scope.outputs.${output}`, result = `needs['${job}'].result`
     assert.equal(verdict({ [result]: 'skipped' }), 1, output)
     assert.equal(verdict({ [key]: '', [result]: 'skipped' }), 1, output)
@@ -1120,6 +1135,27 @@ test('every job in every workflow declares a job-level timeout-minutes', () => {
       assert.ok(Number.isFinite(job['timeout-minutes']) && job['timeout-minutes'] > 0, `${file} job "${id}" needs timeout-minutes`)
     }
   }
+})
+
+// 2026-12-27：拉代码挂死等满整个作业 50 分钟两次（作业 160099229718、160799837354），30 天里拖过 4 分钟的 18 次。
+// git 收数据时没有自己的超时，连接死了就一直等；actions/checkout 的三次重试只在 git 报错时才轮到。
+// git 自带的低速开关让它报错（https://git-scm.com/docs/git-config 的 http.lowSpeedLimit / http.lowSpeedTime，环境变量同名）。
+// 取值：平时沉默最多 14 秒；一层深的包 365 MB，低于 100 KB/s 要传一个小时，哪个作业都等不到。
+test('every workflow that checks out code gives up on a stalled fetch so checkout can retry', () => {
+  const dir = path.join(repoRoot, '.github/workflows')
+  let withCheckout = 0
+  for (const file of fs.readdirSync(dir).filter((name) => /\.ya?ml$/.test(name))) {
+    const doc = load(fs.readFileSync(path.join(dir, file), 'utf8'))
+    const checksOut = Object.values(doc.jobs ?? {}).some((job) => job.steps?.some((step) => step.uses?.startsWith('actions/checkout@')))
+    if (!checksOut) continue
+    withCheckout += 1
+    assert.deepEqual(
+      { limit: doc.env?.GIT_HTTP_LOW_SPEED_LIMIT, time: doc.env?.GIT_HTTP_LOW_SPEED_TIME },
+      { limit: '100000', time: '60' },
+      `${file}: copy the top-level env block from quality-gate.yml`,
+    )
+  }
+  assert.ok(withCheckout > 0, '断言空转：没有找到任何拉代码的工作流')
 })
 
 // 2026-10-02（复盘 fixes 行 2、60：同一类「CI 缺 Chromium」两次）：不再一条 workflow 一条断言，
@@ -1304,10 +1340,10 @@ test('PR Body check reruns the merge-stage body criteria on every body edit, wit
   assert.doesNotMatch(text, /github\.event\.pull_request\.body/)
   // 不装依赖（判据的 import 闭包只有 node 内置模块，见下一条）：几秒出结论，不排 pnpm install 的队。
   const uses = job.steps.flatMap((step) => (typeof step.uses === 'string' ? [step.uses] : []))
-  assert.deepEqual(uses, ['actions/checkout@v7', 'actions/setup-node@v7'])
+  assert.deepEqual(uses, ['actions/checkout@v7', './.github/actions/setup-env'])
   assert.equal(job.steps.find((step) => step.uses === 'actions/checkout@v7').with['fetch-depth'], 0, '改动范围按 merge-base(HEAD, origin/main) 算，要完整历史')
   assert.ok(!job.steps.some((step) => /\b(?:pnpm|npm|yarn|npx)\b/.test(`${step.run ?? ''} ${step.uses ?? ''}`)), '不许有装依赖 / 包管理器的步骤')
-  assert.equal(job.steps.find((step) => step.uses === 'actions/setup-node@v7').with.cache, undefined, '不装依赖就不要包管理器缓存')
+  assert.deepEqual(job.steps.find((step) => step.uses === './.github/actions/setup-env').with, { pnpm: 'false' }, '只用 Node：不装 pnpm、不要包管理器缓存')
 })
 
 test('PR Body runs without node_modules: the body criteria import only node built-ins', () => {
@@ -1353,17 +1389,15 @@ test('Quality Gate never judges the PR body: that lives in PR Body, the push hoo
   assert.doesNotMatch(JSON.stringify(workflow.jobs.quality.needs), /pr-body/i)
 })
 
-test('H4b focused Unit uses the validation base and both Contracts jobs use the diff baseline', () => {
-  const { scope, unit, contracts, 'contracts-hooks': hooks } = workflow.jobs
+test('H4b focused Unit uses the validation base and Contracts uses the diff baseline', () => {
+  const { scope, unit, contracts } = workflow.jobs
   assert.equal(scope.outputs.base_sha, '${{ steps.profile.outputs.base_sha }}')
   const focused = unit.steps.find((step) => step.run === 'pnpm run test:system:focused')
   assert.equal(focused.env.NOMI_CHANGED_BASE, '${{ needs.scope.outputs.base_sha }}')
-  for (const job of [contracts, hooks]) {
-    assert.equal(job.needs, 'scope')
-    assert.equal(Object.hasOwn(job.env, 'KNIP_BASE_REF'), false)
-    for (const key of ['LINT', 'VOCAB', 'ROOT_CAUSE', 'PRIOR_ART', 'DOOR_MAP']) {
-      assert.equal(job.env[`${key}_BASE_REF`], '${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}')
-    }
+  assert.equal(contracts.needs, 'scope')
+  assert.equal(Object.hasOwn(contracts.env, 'KNIP_BASE_REF'), false)
+  for (const key of ['LINT', 'VOCAB', 'ROOT_CAUSE', 'PRIOR_ART', 'DOOR_MAP']) {
+    assert.equal(contracts.env[`${key}_BASE_REF`], '${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}')
   }
 })
 
@@ -1431,24 +1465,9 @@ test('H4b real shallow checkout fetches the earlier green base and forwards it w
 })
 
 function seedContractsHistory(remote) {
-  const write = (file, data) => {
-    fs.mkdirSync(path.dirname(path.join(remote, file)), { recursive: true })
-    fs.writeFileSync(path.join(remote, file), JSON.stringify(data))
-  }
-  const contract = 'docs/fixes/2026-10-16-retired.root-cause.json'
-  const boundary = { path: 'electron/old.ts', symbol: 'retiredOwner' }
-  write('scripts/root-cause-contract-v1-baseline.json', {})
-  write('docs/fixes/2026-08-28-legacy.root-cause.json', { schema_version: 2 })
-  write(contract, { schema_version: 3, shared_boundaries: [boundary] })
-  write('docs/engineering/concept-owners/_meta.json', { schema_version: 2 })
-  write('scripts/concept-owners-baseline.json', {
-    version: 1, second_write_ports: [], pending_write_doors: [], unregistered_boundaries: [],
-  })
-  write('scripts/boundary-owners-ledger.json', {
-    version: 1, reanchored: [], unverified: [], unreadable_symbols: [],
-    retirements: [{ ...boundary, contract, reason: 'Retired before this push' }],
-  })
-  write('marketing/content/models/historical.md', ['T', 'QA', '123'].join('-'))
+  const file = path.join(remote, 'marketing/content/models/historical.md')
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  fs.writeFileSync(file, JSON.stringify(['T', 'QA', '123'].join('-')))
 }
 
 test('H4b double red forces full validation while real Contracts compare only with the first parent', scopeFixtureOptions, (t) => {
@@ -1482,27 +1501,17 @@ test('H4b double red forces full validation while real Contracts compare only wi
   assert.equal(policy.unit, 'full')
   for (const key of ['failClosed', 'desktop', 'package', 'visual', 'performance', 'coreSmoke']) assert.equal(policy[key], true, key)
 
-  // Contracts uses a full checkout. Run the real checkers there, including the two that inherit ROOT_CAUSE_BASE_REF.
+  // Contracts uses a full checkout. Run the real checkers there with the first-parent base.
   const script = (name) => path.join(repoRoot, 'scripts', name)
-  fs.copyFileSync(script('check-root-cause-contracts.mjs'), path.join(remote, 'scripts/check-root-cause-contracts.mjs'))
-  for (const file of ['root-cause-contracts.mjs', 'door-map.mjs', 'lib/root-cause-contract-helpers.mjs', 'lib/walkthroughBaselineGuard.mjs']) {
-    fs.symlinkSync(script(file), path.join(remote, 'scripts', file))
-  }
   const run = (ref, args) => spawnSync(process.execPath, args, {
-    cwd: remote, encoding: 'utf8', env: { ...process.env, ROOT_CAUSE_BASE_REF: ref, CONCEPT_OWNERS_BASE_REF: '',
-      SECRET_SCAN_BASE_REF: '', SITE_LINKS_BASE_REF: '' },
+    cwd: remote, encoding: 'utf8', env: { ...process.env, SECRET_SCAN_BASE_REF: '', SITE_LINKS_BASE_REF: '', ROOT_CAUSE_BASE_REF: ref },
   })
-  for (const [args, failure] of [
-    [['scripts/check-root-cause-contracts.mjs'], /new legacy contract is forbidden/],
-    [[script('check-concept-owners.mjs'), '--repo-root', remote], /unregistered-boundary/],
-    [[script('check-no-secrets.mjs'), '--all'], /私有待办编号/],
-  ]) {
-    const old = run(base, args)
-    assert.equal(old.status, 1, old.stdout + old.stderr)
-    assert.match(old.stdout + old.stderr, failure)
-    const current = run(batch.contracts_base_sha, args)
-    assert.equal(current.status, 0, current.stdout + current.stderr)
-  }
+  const secrets = [script('check-no-secrets.mjs'), '--all']
+  const old = run(base, secrets)
+  assert.equal(old.status, 1, old.stdout + old.stderr)
+  assert.match(old.stdout + old.stderr, /私有待办编号/)
+  const current = run(batch.contracts_base_sha, secrets)
+  assert.equal(current.status, 0, current.stdout + current.stderr)
   const links = run(batch.contracts_base_sha, [script('check-site-external-links.mjs'), '--root', remote])
   assert.equal(links.status, 0, links.stderr)
   assert.match(links.stdout, /本次未改动/)
@@ -1514,7 +1523,6 @@ test('H4b full receipt checks match the workflow matrix', scopeFixtureOptions, (
   // The rename selects full. Receipt checks must exactly match the current workflow matrix.
   const jobs = workflow.jobs
   const names = [jobs.quality.name, jobs.scope.name, jobs.contracts.name,
-    ...jobs['contracts-hooks'].strategy.matrix.shard.map((n) => `${jobs['contracts-hooks'].name} (${n})`),
     jobs['mac-package'].name, ...CORE_SMOKE_BLOCKING_CHECK_NAMES]
   for (const id of ['unit', 'desktop-linux', 'canvas-acceptance', 'canvas-performance']) {
     const job = jobs[id]

@@ -11,14 +11,13 @@ import {
   listWorkspaceProjects,
   readWorkspaceProject,
   recoverWorkspaceProject,
-  removeWorkspaceProjectReference,
   resolveWorkspaceProjectDir,
   saveWorkspaceProject,
   updateWorkspaceProject,
   type WorkspaceRepositoryDeps,
 } from "./workspaceRepository";
 import { workspaceProjectBackupFile, workspaceProjectFile, workspaceProjectQuarantineFile } from "./workspacePaths";
-import { bindWorkspaceLocation, bindWorkspaceLocations, findRecentWorkspace, recentWorkspacesPath } from "./workspaceRegistry";
+import { bindWorkspaceLocation, bindWorkspaceLocations, findRecentWorkspace, recentWorkspacesPath, removeWorkspaceReference } from "./workspaceRegistry";
 import { WorkspaceProjectIdentityUnavailableError } from "./workspaceTypes";
 import { ensureWorkspaceProjectIdentity } from "./workspaceProjectIdentity";
 import {
@@ -415,7 +414,7 @@ describe("workspace repository", () => {
     const old = findRecentWorkspace(config.settingsRoot, id)!;
     const moved = rootPath + "-renamed";
     fs.renameSync(rootPath, moved);
-    await removeWorkspaceProjectReference(id, config);
+    await removeWorkspaceReference(config.settingsRoot, id, undefined, { observed: old });
     const other = makeTempDir();
     fs.writeFileSync(path.join(other, "project.json"), JSON.stringify({ id: "next", name: "Next" }));
     await bindWorkspaceLocations(config.settingsRoot, [
@@ -447,7 +446,8 @@ describe("workspace repository", () => {
     const { id } = createWorkspaceProject({ rootPath, record: { name: "Before" } }, config);
     const written = await updateWorkspaceProject(id, () => ({ name: "Saved", payload: { cut: 2 } }),
       config, "content", async () => {
-        await removeWorkspaceProjectReference(id, config);
+        const observed = findRecentWorkspace(config.settingsRoot, id);
+        await removeWorkspaceReference(config.settingsRoot, id, undefined, { observed });
         expect(findRecentWorkspace(config.settingsRoot, id)).toBeNull();
       });
     expect(written?.name).toBe("Saved");
@@ -486,7 +486,7 @@ describe("workspace repository", () => {
       repoDeps,
     );
 
-    const result = await removeWorkspaceProjectReference(created.id, repoDeps);
+    const result = await deleteWorkspaceProject(created.id, repoDeps, async () => { throw new Error("external folders must never reach the trash"); });
 
     expect(result).toEqual({ id: created.id, deleted: false });
     expect(readWorkspaceProject(created.id, repoDeps)).toBeNull();

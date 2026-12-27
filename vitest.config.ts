@@ -2,6 +2,7 @@ import { readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 import { OTHER_LANES, VITEST_LANE, assertTestsClaimed, findOrphanTests, isTestStyleFile, ruleClaims } from "./scripts/lib/testLanes.mjs";
+import { DurationSequencer } from "./scripts/lib/unitShardPlan.mjs";
 import { ownerFreezePlugin } from "./tests/world/ownerFreezePlugin";
 
 export { OTHER_LANES, VITEST_LANE, findOrphanTests, ruleClaims };
@@ -57,6 +58,8 @@ export default defineConfig({
     // 跑它：`pnpm run test:real-media`（缺素材照样硬红，不 skip）。
     exclude: [...REAL_MEDIA_TESTS, ...BUILD_ARTIFACTS],
     environment: "node",
+    // CI 把单测分到几台机器时，按每个文件上次真跑多久摊匀（只在 --shard 时起作用）。
+    sequence: { sequencer: DurationSequencer },
     // test.unstubEnvs: fork workers reuse a child process across files; restore every vi.stubEnv
     // mutation before the next test can observe it.
     unstubEnvs: true,

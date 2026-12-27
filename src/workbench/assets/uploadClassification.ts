@@ -1,29 +1,79 @@
-/**
- * 上传文件分流：这一族的唯一 owner。
- *
- * 2026-09-17 从 AssetLibraryPanel.tsx 抽出来（R9：那份文件贴着 800 行上限，反馈回路要在它里面
- * 挂一行失败面反馈钮）。逐字搬家，判据不变；面板与单测都从这里导入。
- */
+import {
+  admitMediaImport,
+  diskFootprintMultiplier,
+  type MediaImportRejection,
+  type StorageCapacity,
+} from '../../../electron/shared/contracts/mediaImportPolicy'
 import { dropKindFromFile } from '../generationCanvas/model/nodeAssetDrop'
+import type { AssetLibraryUsageContext } from './assetLibraryUsage'
 
-// 上传文件分流（纯函数便于单测）。kind 判定：MIME 优先，缺/不匹配回落扩展名——与音频分支对称，
-// 修「空 MIME 的图/视频被静默丢」(Gap B)。图/视频走画布节点(可拖画布)，音频落项目文件进库。
+/** 一次拖多少进多少；同时读尺寸 / 存文件最多这么多个，其余排队（不截断）。 */
+export const IMPORT_CONCURRENCY = 4
+
+/** 被准入闸挡下的一个文件——带机器可读原因与数字，调用方据此说人话（「过大」不可行动）。 */
+export type MediaImportSkip = { fileName: string; rejection: MediaImportRejection }
+
 export type UploadClassification = {
-  mediaFiles: File[]   // image / video → 画布素材节点
-  audioFiles: File[]   // audio → 项目文件源（音频 tab）
-  unsupported: File[]  // 既非图/视频也非音频 → 跳过并提示
+  canvasFiles: File[]
+  libraryFiles: File[]
+  unsupported: File[]
 }
 
-export function classifyUploadFiles(files: File[]): UploadClassification {
-  const mediaFiles: File[] = []
-  const audioFiles: File[] = []
+/** 剪辑的片库只收项目文件。只有画布入口的图和视频需要建卡。 */
+export function classifyUploadFiles(files: File[], usage: AssetLibraryUsageContext): UploadClassification {
+  const canvasFiles: File[] = []
+  const libraryFiles: File[] = []
   const unsupported: File[] = []
   for (const file of files) {
-    // kind 判定用 dropKindFromFile 单源（MIME 优先、octet-stream 回落扩展名），不再另写一遍。
     const kind = dropKindFromFile(file)
-    if (kind === 'image' || kind === 'video') mediaFiles.push(file)
-    else if (kind === 'audio') audioFiles.push(file)
-    else unsupported.push(file)
+    if (!kind) unsupported.push(file)
+    else if (usage === 'canvas' && kind !== 'audio') canvasFiles.push(file)
+    else libraryFiles.push(file)
   }
-  return { mediaFiles, audioFiles, unsupported }
+  return { canvasFiles, libraryFiles, unsupported }
+}
+
+function fileSignature(file: File): string {
+  return [
+    file.name || '',
+    file.type || '',
+    typeof file.size === 'number' ? file.size : 0,
+  ].join('|')
+}
+
+export function filterImportableMediaFiles(
+  surface: 'generation-canvas' | 'asset-library',
+  files: File[],
+  capacity: StorageCapacity | null,
+): {
+  files: File[]
+  skippedDuplicateCount: number
+  rejected: MediaImportSkip[]
+} {
+  const seen = new Set<string>()
+  let skippedDuplicateCount = 0
+  const rejected: MediaImportSkip[] = []
+  const out: File[] = []
+  // 一批文件共用一块磁盘：前面收下的要从余量里扣掉，不能每个都拿整块余量比。
+  let claimedBytes = 0
+  for (const file of files) {
+    const signature = fileSignature(file)
+    if (seen.has(signature)) {
+      skippedDuplicateCount += 1
+      continue
+    }
+    seen.add(signature)
+    const admission = admitMediaImport(
+      surface,
+      { kind: dropKindFromFile(file), sizeBytes: typeof file.size === 'number' ? file.size : 0 },
+      capacity && { ...capacity, freeBytes: capacity.freeBytes - claimedBytes },
+    )
+    if (!admission.ok) {
+      rejected.push({ fileName: file.name || '', rejection: admission })
+      continue
+    }
+    claimedBytes += (file.size || 0) * diskFootprintMultiplier(admission.kind)
+    out.push(file)
+  }
+  return { files: out, skippedDuplicateCount, rejected }
 }

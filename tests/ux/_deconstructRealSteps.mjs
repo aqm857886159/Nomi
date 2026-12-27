@@ -33,7 +33,7 @@ import {
 /** 拆解的读图并发数（electron/video/deconstructVideo.ts 的 DECONSTRUCT_CONCURRENCY）：开拆后最先发出的读图就是这么多个。 */
 const READ_CONCURRENCY = 4
 /** 出站里算「付费请求」的路径：读图 / 转写走 chat completions 与 audio transcriptions（别家协议的两条一并认）。 */
-const PAID_REQUEST_PATH = '/chat/completions|/audio/transcriptions|/v1/messages|generateContent'
+const PAID_REQUEST_PATH = '/chat/completions|/audio/transcriptions|/v1/messages|[gG]enerateContent'
 
 const L = (key) => uiText('zh-CN', key)
 const escapeForRegExp = (text) => String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')

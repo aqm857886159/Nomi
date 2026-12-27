@@ -33,7 +33,7 @@ const FULL_POLICY = Object.freeze({
   visual: true,
   popup: true,
   orphan: true,
-  hooks: true,
+  evals: true,
 })
 
 // Validation infrastructure changes exercise the gate itself. They still run
@@ -52,7 +52,7 @@ const VALIDATION_INFRASTRUCTURE_POLICY = Object.freeze({
   visual: false,
   popup: false,
   orphan: false,
-  hooks: false,
+  evals: false,
 })
 
 const VALIDATION_INFRASTRUCTURE_PATTERNS = [
@@ -71,12 +71,21 @@ const VALIDATION_INFRASTRUCTURE_PATTERNS = [
   /^(?:eslint|playwright|vitest)\.config\.(?:ts|mts|cts|js|mjs|cjs)$/,
 ]
 
+// 上面那张表里，合并请求上只由静态检查和单测自己判的：检查脚本本身、它们的测试、代码风格和单测的配置。
+// 改它们动不了应用的任何一屏，不开走查和画布；合入主干那一遍照旧全开。来由：30 天里 60 轮只因为这几样多开了 7 台，没有一轮是走查或画布抓到的。
+const CONTRACTS_ONLY_INFRASTRUCTURE_PATTERNS = [
+  /^scripts\/[^/]+\.node-test\.mjs$/,
+  /^scripts\/(?:git-delivery|check-(?:quality-gate-workflow|test-waits|board-parity|error-registries))\.mjs$/,
+  /^(?:eslint|vitest)\.config\.(?:ts|mts|cts|js|mjs|cjs)$/,
+]
+const isValidationInfrastructure = (path, pullRequest) =>
+  matchesAny(path, VALIDATION_INFRASTRUCTURE_PATTERNS) && !(pullRequest && matchesAny(path, CONTRACTS_ONLY_INFRASTRUCTURE_PATTERNS))
+
 // 纯文档判据（docs_only）的唯一 owner。docs/ 与 marketing/ 是整棵子树；根目录另有三族
 // 不进桌面端打包产物、也不需要起 Electron 核心冒烟的文件：README*（含 README.zh-CN.md）、
 // 以及根目录的 AGENTS.md / CLAUDE.md。注意：它们仍会被多条单测直接读取以核对公开口径与契约
 //（如 nomiMcpProductionRuns.test.ts 读 README.md / docs/guide/capability-core-cli-mcp.md /
-// docs/integrate-with-your-agent.md、telemetryClaims.test.ts 读 README*.md、
-// gen-agents-md.node-test.mjs 读 CLAUDE.md），因此 docs_only 仍保留 unit: 'focused'，
+// docs/integrate-with-your-agent.md、telemetryClaims.test.ts 读 README*.md），因此 docs_only 仍保留 unit: 'focused'，
 // 由 scripts/test-focused.mjs 按字面仓库相对路径选中读这些文档的单测。
 // 后两个此前不在名单里，于是「只改一份 Agent 说明」的 PR 被判成 isolated_change 而不是 docs_only，
 // 两格核心冒烟在纯文档 diff 上照跑（2026-09-22 #843 实测）。**只认根目录**：src/**/CLAUDE.md
@@ -88,24 +97,17 @@ const DOCS_ONLY_PATTERN = /^(?:docs\/|marketing\/|README[^/]*$|AGENTS\.md$|CLAUD
 // H4 (#7881188806) 只豁免已核过的静态检查及其同名单测。不能凭 check- 前缀猜：
 // 同目录还有浏览器、打包、走查和验证基础设施。新增入口默认保留冒烟，改这份表本身走全量功能与性能。
 const STATIC_CHECK_FILES = new Set([
-  'agent-facing-tool-names.mjs', 'announced-card-rendered.mjs', 'boundaries.mjs', 'boundary-owners.mjs',
-  'canvas-edge-writers.mjs', 'canvas-gesture-determinism.mjs', 'capability-lifecycle.mjs',
-  'concept-owners.mjs', 'control-contract.mjs', 'dangling-tailwind.mjs', 'dangling-tokens.mjs',
-  'design-tokens.mjs', 'director-asset-catalog.mjs', 'dispatch-brief.mjs', 'doc-status.mjs',
-  'docs-index.mjs', 'error-surface.mjs', 'escape-ledger.mjs', 'file-sizes.mjs', 'framework-boundary.mjs',
-  'framework-surface.mjs', 'gates-chain.mjs', 'generation-entrances.mjs', 'git-path-quoting.mjs',
-  'heavy-path.mjs', 'i18n-fragile-match.mjs', 'i18n-key-parity.ts', 'i18n-key-refs.ts',
-  'i18n-no-cost-claims.mjs', 'i18n-visible-text.mjs', 'icon-semantics.mjs', 'ipc-sender-binding.mjs',
-  'main-guard.mjs', 'media-import-owner.mjs', 'mockup-contracts.mjs', 'model-certification-coverage.mjs',
-  'network-entry.mjs', 'no-default-overwrite.mjs', 'no-machine-symlinks.mjs', 'no-secrets.mjs',
-  'platform-archetypes.mjs', 'read-path-writes.mjs',
-  'retired-ui-terms.mjs', 'root-cause-contracts.mjs', 'rule-aliases.mjs', 'scan-guard-census.mjs',
+  'boundaries.mjs', 'concept-owners.mjs', 'control-contract.mjs', 'design-tokens.mjs', 'dispatch-brief.mjs',
+  'error-surface.mjs', 'escape-ledger.mjs', 'file-sizes.mjs', 'framework-boundary.mjs', 'gates-chain.mjs',
+  'generation-entrances.mjs', 'git-path-quoting.mjs', 'heavy-path.mjs', 'i18n-fragile-match.mjs',
+  'i18n-key-parity.ts', 'i18n-key-refs.ts', 'i18n-no-cost-claims.mjs', 'i18n-visible-text.mjs',
+  'icon-semantics.mjs', 'ipc-sender-binding.mjs', 'no-default-overwrite.mjs', 'no-secrets.mjs',
+  'read-path-writes.mjs', 'retired-ui-terms.mjs', 'rule-aliases.mjs', 'scan-guard-census.mjs',
   'self-written.mjs', 'site-attribution.mjs', 'site-descriptions.mjs', 'site-editorial.mjs',
-  'site-links.mjs', 'site-locales.mjs', 'site-no-lang-redirect.mjs', 'site-pricing.mjs',
-  'site-schema.mjs', 'site-works.mjs', 'skill-ipc-coverage.mjs',
-  'skills-format.mjs', 'source-nul-bytes.mjs', 'store-lifetime.mjs', 'storyboard-owner.mjs',
-  'supply-chain-pins.mjs', 'test-copy-literals.mjs', 'vocabularies.mjs',
-  'workflow-protected-writes.mjs', 'workflow-script-refs.mjs',
+  'site-links.mjs', 'site-locales.mjs', 'site-no-lang-redirect.mjs', 'site-pricing.mjs', 'site-schema.mjs',
+  'site-works.mjs', 'skills-format.mjs', 'source-nul-bytes.mjs', 'store-lifetime.mjs',
+  'storyboard-owner.mjs', 'supply-chain-pins.mjs', 'test-copy-literals.mjs', 'vocabularies.mjs',
+  'workflow-script-refs.mjs',
 ].flatMap(file => {
   const script = `scripts/check-${file}`
   return [script, script.replace(/\.(?:mjs|ts)$/, '.node-test.mjs')]
@@ -124,9 +126,12 @@ const RECOGNIZED_ROOT_PATTERNS = [
 // 只有静态检查读的清单：Contracts 每轮都跑，它就是判它们的那道门。以前没登记，合并请求一碰就按「不认识」开全套
 // （30 天 60 轮只因为 eslint-suppressions.json）。主干不收窄，照旧全开。
 const STATIC_ONLY_ROOT_PATTERNS = [
-  /^(?:eslint-suppressions\.json|\.dependency-cruiser\.mjs|knip\.jsonc|\.rgignore|\.github\/(?:pull_request_template\.md|dependabot\.yml))$/,
+  /^(?:eslint-suppressions\.json|dependency-exceptions\.json|\.dependency-cruiser\.mjs|knip\.jsonc|\.rgignore|\.github\/(?:pull_request_template\.md|dependabot\.yml))$/,
   // 官网的，进不了桌面应用；官网重建由 shouldRunSiteDeployRebuild 开。
-  /^(?:marketing-docs\/|wrangler\.json$)/,
+  /^(?:marketing-docs\/|(?:wrangler\.json|site-demo\.html|vite\.siteDemo\.config\.ts)$)/,
+  ...CONTRACTS_ONLY_INFRASTRUCTURE_PATTERNS,
+  // 只决定样式：弹层位置、短末行、画面对照三样按下面的 APP_STYLE_PATTERNS 和 LAB_GLOBAL_INPUTS 照开。
+  /^(?:tailwind\.config\.ts|postcss\.config\.js)$/,
 ]
 
 const PACKAGE_PATTERNS = [
@@ -188,7 +193,7 @@ const JOURNEY_PATTERNS = [
   /^electron\/(?:agentLane\/laneModel|shared\/(?:agentLane\/laneModel|catalog\/|modelFacts\.|contracts\/modelAccessCapabilities\.))/,
   /^scripts\/gen-model-facts\./,
   /^tests\/fixtures\/model-request-parity\//,
-  /^tests\/ux\/(?:apimart-text-brains\.rehearsal\.walk|agent-runtime-fixture)\.mjs$/,
+  /^tests\/ux\/(?:apimart-text-brains-real\.rehearsal\.walk|agent-runtime-fixture)\.mjs$/,
   /^electron\/runtime(?:\.|\/)/,
   /^src\/.*(?:agent|bridge|credential|model|provider|catalog|comfyui|network|security|generationCanvas\/runner).*\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$/i,
   /^electron\/capabilityCore\/mcp.*\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$/i,
@@ -206,6 +211,8 @@ const SPEND_EVIDENCE = ROUTING.categories.spend.evidence.find((entry) => entry.i
 if (!SPEND_EVIDENCE?.walks?.length) throw new Error('test-routing.json must define spend-walks')
 export const SPEND_WALKS = Object.freeze(SPEND_EVIDENCE.walks.map((walk) => Object.freeze({ ...walk })))
 export const SPEND_WALK_FILES = Object.freeze(SPEND_WALKS.map((walk) => walk.path))
+/** 这些走查走到的几处决定（概念登记的 subject）；谁走得到它们由 select-quality-gate-profile.mjs 现算。 */
+export const SPEND_WALK_REACHES = Object.freeze([...SPEND_EVIDENCE.reaches])
 export const SPEND_BLOCKING_WALKS = Object.freeze(SPEND_WALKS.filter((walk) => walk.blocking))
 function walkSourceMatcher(category) {
   const rules = ROUTING.pathRules.filter((rule) => rule.category === category).map((rule) => ({
@@ -220,6 +227,7 @@ const disclosure = ROUTING.categories.disclosure.evidence.find((entry) => entry.
 const disclosurePaths = disclosure.walks.filter((walk) => walk.blocking).map((walk) => walk.path)
 if (!disclosurePaths.length) throw new Error('test-routing.json must define blocking disclosure-walks')
 
+// 名字一看就是花钱的那些；四类判定用的是同一条，所以留着。走到那里去的代码由 options.spendReach 给，不往这里加名字。
 export function isSpendSourcePath(path) {
   return matchesSpend(normalizePath(path))
 }
@@ -304,17 +312,10 @@ const ORPHAN_PATTERNS = [
   /^tests\/ux\/design-lab\/(?:[^/]*orphan-lines[^/]*|lab(?:Budget|Bundle|Page|Server|States)\.mjs|vite\.lab\.config\.mjs)$/,
 ]
 
-// 钩子真入口测试（scripts/pre-push-contracts.node-test.mjs）起真的 pre-push / pre-commit。
-// 它的 import 闭包不在这里猜：validation-policy.node-test.mjs 用 implementationFiles() 现读，漏一个就红。
-const HOOK_ENTRY_PATTERNS = [
-  ...RUN_SELECTION_PATTERNS,
-  /^scripts\/(?:lib|ci)\//,
-  /^scripts\/(?:pre-push|git-|install-git-hooks|typecheck|concept-registry-lib|_test-temp)/,
-  /^scripts\/check-(?:board-parity|fresh-base|supply-chain-pins|vocabularies)/,
-  /^scripts\/vocabularies-baseline\.json$/,
-  /^docs\/engineering\/supply-chain-pins\.json$/,
-  /^src\/design\/brandPlaces\.mts$/,
-  /^(?:package\.json|tsconfig[^/]*\.json|electron\/tsconfig[^/]*\.json|vitest\.config\.ts)$/,
+// 规矩文字评测的离线演练（evals/t-text 的 node 测试）：30 天在合并请求上真抓到 0 件、拦错 3 次，碰到它或它判分用的脚本才跑，合入主干那一遍带着。
+const EVAL_REHEARSAL_PATTERNS = [
+  /^evals\/t-text\//,
+  /^scripts\/(?:pr-body-criteria|pr-judgement-lib|check-direction-trailer|run-node-test-suites)\.mjs$/,
 ]
 
 // 官网与模拟无标签浅克隆部署重建的触发范围：覆盖官网产物、教程站、生成器、技能、发版说明、导出用到的模型/提示词目录及部署配置。
@@ -425,7 +426,7 @@ const RUNTIME_DOC_OVERRIDE_PATTERNS = [
   /^tests\/ux\/design-lab\//,
 ]
 
-function isPureTestOrDocFile(path) {
+export function isPureTestOrDocFile(path) {
   if (matchesAny(path, RUNTIME_DOC_OVERRIDE_PATTERNS)) return false
   return PURE_TEST_PATTERN.test(path) || NON_RUNTIME_DOC_PATTERN.test(path)
 }
@@ -490,9 +491,7 @@ export function classifyValidationPolicy(changedFiles, options = {}) {
   const docsOnly = files.every(({ path, status }) =>
     /^(?:A|M|D)$/.test(status) && DOCS_ONLY_PATTERN.test(path),
   )
-  const validationInfrastructure = files.filter((entry) =>
-    matchesAny(entry.path, VALIDATION_INFRASTRUCTURE_PATTERNS),
-  )
+  const validationInfrastructure = files.filter((entry) => isValidationInfrastructure(entry.path, pullRequest))
   const ambiguousStructuralChange = files.find(
     (entry) =>
       (entry.status.startsWith('D') || entry.status.startsWith('R')) &&
@@ -536,7 +535,7 @@ export function classifyValidationPolicy(changedFiles, options = {}) {
         visual: false,
         popup: false,
         orphan: false,
-        hooks: false,
+        evals: false,
         release: false,
         failClosed: false,
         reason: docsOnly ? 'docs_only' : 'isolated_change',
@@ -557,8 +556,11 @@ export function classifyValidationPolicy(changedFiles, options = {}) {
       policy.performance = true
       policy.reasons.push(`performance-instrument:${path}`)
     }
-    // 钩子入口的实现就是一份测试文件，要在「纯测试跳过」之前判。
-    if (matchesAny(path, HOOK_ENTRY_PATTERNS)) policy.hooks = true
+    if (matchesAny(path, EVAL_REHEARSAL_PATTERNS)) {
+      policy.evals = true
+      policy.unit = 'full'
+      policy.reasons.push(`evals:${path}`)
+    }
     // 画面会印出几份文档的正文，也要在「纯文档跳过」之前判。它是并行的一条，不进 reasons：reason 取 reasons[0]，
     // 下游（核心冒烟的 docs_only 判据等）读它，普通 src 改动的 reason 仍应是 isolated_change。
     if (pullRequest ? isLabPictureInput(path) && !(path === 'package.json' && packagingUnchanged) : matchesAny(path, VISUAL_PATTERNS)) policy.visual = true
@@ -566,7 +568,14 @@ export function classifyValidationPolicy(changedFiles, options = {}) {
     // 这两道和画面对照一样并行，不进 reasons。
     if (matchesAny(path, POPUP_PATTERNS)) policy.popup = true
     if (matchesAny(path, ORPHAN_PATTERNS)) policy.orphan = true
-    if (matchesAny(path, VALIDATION_INFRASTRUCTURE_PATTERNS)) continue
+    if (matchesAny(path, VALIDATION_INFRASTRUCTURE_PATTERNS)) {
+      // 读这些脚本和配置的单测散在各处，按依赖找不全，所以单测全跑。
+      if (!isValidationInfrastructure(path, pullRequest)) {
+        policy.unit = 'full'
+        policy.reasons.push(`contracts_only:${path}`)
+      }
+      continue
+    }
     if (path.startsWith('electron/')) {
       policy.unit = 'full'
       policy.desktop = true
@@ -582,7 +591,7 @@ export function classifyValidationPolicy(changedFiles, options = {}) {
       policy.disclosureWalks = true
       policy.reasons.push(`disclosure:${path}`)
     }
-    if (isSpendSourcePath(path) || SPEND_WALK_PATHS.has(path)) {
+    if (isSpendSourcePath(path) || SPEND_WALK_PATHS.has(path) || options.spendReach?.has(path)) {
       policy.unit = 'full'
       policy.journeys = true
       policy.spendWalks = true
@@ -613,11 +622,11 @@ export function classifyValidationPolicy(changedFiles, options = {}) {
     }
   }
 
-  // 合入后那一遍不收窄：三道都按收窄之前的规矩开。
+  // 合入后那一遍不收窄：两道都按收窄之前的规矩开。
   if (!pullRequest) {
     policy.popup = policy.desktop || policy.journeys || policy.canvas === 'critical'
     policy.orphan = policy.visual
-    policy.hooks = true
+    policy.evals = true
   }
 
   // 先合并全部风险，再豁免。基础设施、打包、量具、视觉等任何已有选道都优先。
@@ -648,7 +657,7 @@ export const VALIDATION_POLICY_OUTPUTS = Object.freeze([
   'visual',
   'popup',
   'orphan',
-  'hooks',
+  'evals',
   'release',
   'failClosed',
 ])

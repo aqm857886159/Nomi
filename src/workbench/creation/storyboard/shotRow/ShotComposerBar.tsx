@@ -4,12 +4,13 @@ import type { ModelOption } from '../../../../config/models'
 import type { DynamicModelControl } from '../../../generationCanvas/nodes/controls/parameterControlModel'
 import type { PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
 import { effectiveShotDurationSec } from '../../../generationCanvas/agent/storyboardPlan'
-import { DURATION_OPTIONS_SEC, shotKindPatch, shotTypeOf, type PlanShotPatch } from '../../../generationCanvas/agent/storyboardPlanEdits'
+import { DURATION_OPTIONS_SEC, shotKindPatch, shotTypeOf, type PlanShotEdit } from '../../../generationCanvas/agent/storyboardPlanEdits'
 import { findModelOptionByIdentifier } from '../../../../config/modelOptionResolvers'
 import { useVendorPreferenceOrder } from '../../../common/useVendorPreference'
 import type { Icon } from '../../../../vendor/tablerIcons'
 import { ComposerStatusTag } from '../../../generationCanvas/nodes/ComposerSendButton'
 import StoryboardComposerParams from './StoryboardComposerParams'
+import { shotPriceKey, useStoryboardRowCost } from '../exec/storyboardRowPrices'
 import { buildStoryboardModeChangeParams, storyboardModelPick } from './storyboardComposerModel'
 
 /**
@@ -35,11 +36,11 @@ type Props = {
   aspect: string
   /** 改这一行的画幅；与整片默认相同 = 收回覆盖（`setShotAspectOverride` 归一）。 */
   onChangeAspect: (aspect: string | null) => void
-  onUpdate: (patch: PlanShotPatch) => void
+  onUpdate: (edit: PlanShotEdit) => void
   /** 行内「生成 / 重试」；缺省 = 不渲染主按钮（如已生成态）。 */
   onGenerate?: (() => void) | undefined
   /**
-   * 这一镜正在跑。忙态同时是**闸**：`disabled` 让第二下点不进去（2026-09-11 用户实测连点三下 = 排队三次）。
+   * 这一镜正在跑。忙态同时是**闸**：第二下点了不动（2026-09-11 用户实测连点三下 = 排队三次）。
    */
   generating?: boolean
   /** 必填槽缺失等前置阻断：生成钮置灰并带说明，不放任退化出站。 */
@@ -49,11 +50,15 @@ type Props = {
   statusTag?: { icon: Icon; label: string } | null
 }
 
+/** 这一镜用哪一类模型：「先出首帧再出视频」用的也是视频模型。 */
+const modelKindOf = (shot: PlanShot): 'image' | 'video' => (shotTypeOf(shot) === 'image' ? 'image' : 'video')
+
 export default function ShotComposerBar({
   shot, variantId, modelOptions, aspect, onChangeAspect, onUpdate, onGenerate, generating = false, generateDisabled = false, generateDisabledReason, statusTag,
 }: Props): JSX.Element {
   const { t } = useTranslation()
-  const isImageShot = shotTypeOf(shot) === 'image'
+  const labelCost = useStoryboardRowCost(shotPriceKey(shot))
+  const isImageShot = modelKindOf(shot) === 'image'
   const duration = effectiveShotDurationSec(shot)
   const orderedVendorKeys = useVendorPreferenceOrder()
   const currentOption = React.useMemo(
@@ -96,21 +101,21 @@ export default function ShotComposerBar({
         onModelChange={(picked) => {
           const selected = modelOptions?.find(option => option.value === picked.modelKey && (!picked.modelVendor || option.vendor === picked.modelVendor))
           const nextKind = selected?.kind === 'image' ? 'image' : selected?.kind === 'video' ? 'video' : undefined
-          onUpdate({
-            ...(picked.modelKey && nextKind && nextKind !== (isImageShot ? 'image' : 'video') ? shotKindPatch(shot, nextKind) : {}),
-            ...storyboardModelPick(shot, currentOption, picked, isImageShot ? 'image' : 'video'),
-          })
+          onUpdate((latest) => ({
+            ...(picked.modelKey && nextKind && nextKind !== modelKindOf(latest) ? shotKindPatch(latest, nextKind) : {}),
+            ...storyboardModelPick(latest, currentOption, picked, modelKindOf(latest)),
+          }))
         }}
-        onModeChange={(modeId) => onUpdate({
+        onModeChange={(modeId) => onUpdate((latest) => ({
           modeId,
-          params: buildStoryboardModeChangeParams(currentOption, shot.params, { modeId, variantId }, isImageShot ? 'image' : 'video'),
-        })}
+          params: buildStoryboardModeChangeParams(currentOption, latest.params, { modeId, variantId }, modelKindOf(latest)),
+        }))}
         onChange={(change) => {
           if (change.kind === 'aspect') onChangeAspect(change.value)
-          else if (change.kind === 'duration') onUpdate({ durationSec: change.value })
-          else onUpdate({ params: { ...(shot.params ?? {}), [change.key]: change.value } })
+          else if (change.kind === 'duration') onUpdate(() => ({ durationSec: change.value }))
+          else onUpdate((latest) => ({ params: { ...(latest.params ?? {}), [change.key]: change.value } }))
         }}
-        onExtraChange={(_key, value) => onUpdate({ durationSec: Number(value) })}
+        onExtraChange={(_key, value) => onUpdate(() => ({ durationSec: Number(value) }))}
         footer={{
           attrs: { 'data-storyboard-composer-bar': 'true' },
           trailing: statusTag ? <ComposerStatusTag icon={statusTag.icon} label={statusTag.label} /> : null,
@@ -119,6 +124,7 @@ export default function ShotComposerBar({
             busy: generating,
             disabled: generateDisabled,
             ...(generateDisabled && generateDisabledReason ? { title: generateDisabledReason } : {}),
+            labelCost,
             onClick: onGenerate,
             ariaLabel: t('storyboardEditor.frame.generateAria', { index: shot.index }),
             attrs: { 'data-storyboard-generate-state': generating ? 'busy' : 'idle' },

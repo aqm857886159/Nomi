@@ -37,24 +37,6 @@ function digestCanonicalRoot(canonicalRootPath: string): string {
   return crypto.createHash("sha256").update(JSON.stringify(canonicalRootPath)).digest("hex");
 }
 
-export function deriveCanonicalWorkspaceRootIdentity(actualRootPath: string): {
-  canonicalRootPath: string;
-  canonicalRootDigest: string;
-} {
-  try {
-    const canonicalRootPath = fs.realpathSync(actualRootPath);
-    if (!fs.statSync(canonicalRootPath).isDirectory()) {
-      throw new Error("Workspace root is not a directory");
-    }
-    return {
-      canonicalRootPath,
-      canonicalRootDigest: digestCanonicalRoot(canonicalRootPath),
-    };
-  } catch (error) {
-    throw identityUnavailable("Workspace project root identity is unavailable", error);
-  }
-}
-
 function requireCompleteOrLegacy(record: WorkspaceProjectRecordV2): IdentityCompleteWorkspaceRecord | null {
   const hasUuid = typeof record.immutableProjectUuid === "string" && record.immutableProjectUuid.length > 0;
   const hasGeneration = Number.isSafeInteger(record.projectGeneration) && (record.projectGeneration ?? 0) > 0;

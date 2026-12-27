@@ -153,13 +153,13 @@ export const FEATURES = {
     },
   },
   // ── 全量体检补的到达（2026-12-05）。guide = 清点 features.json 里从这一屏开始的「新手必会」功能 id（新手指南按它取步骤）──
-  tour: {
-    summary: '新手引导（项目库里点「新手引导」/ 引导动作卡，停在第一段气泡或聚光卡上）',
-    exits: ['_shell.mjs#dismissBlockingSurfaces', '_shell.mjs#leaveProjectIfOpen', '_shell.mjs#startJourneyTour'],
+  'first-film': {
+    summary: '随包片子（第一屏点「改这行字」，库里有项目时点「新手引导」，停在预览）',
+    exits: ['_shell.mjs#dismissBlockingSurfaces', '_shell.mjs#leaveProjectIfOpen', '_shell.mjs#openFirstFilm'],
     async goto(ctx) {
-      await shell.dismissBlockingSurfaces(ctx.win(), 'goto tour（先关掉开着的弹层或接入页）')
-      await shell.leaveProjectIfOpen(ctx.win(), 'goto tour')
-      await shell.startJourneyTour(ctx.win(), 'goto tour')
+      await shell.dismissBlockingSurfaces(ctx.win(), 'goto first-film（先关掉开着的弹层或接入页）')
+      await shell.leaveProjectIfOpen(ctx.win(), 'goto first-film')
+      await shell.openFirstFilm(ctx.win(), 'goto first-film')
     },
   },
   'apimart-connect': {

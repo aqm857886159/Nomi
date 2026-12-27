@@ -16,7 +16,6 @@ import { backfillShotIndexes } from '../generationCanvas/model/shotNumbering'
 import { backfillNodeResultVersionNumbers } from '../generationCanvas/model/nodeResultLifecycle'
 import { useShotVerifyStore } from '../generationCanvas/agent/shotVerifyStore'
 import type { ProjectHydrationGuard, ProjectOpening } from './projectCanvasReadSurface'
-import { invalidateAgentTurnStates } from '../ai/agentTurnLifecycle'
 import { measureProjectOpenStage, measureProjectOpenStageSync } from './projectOpenTimeline'
 import { sweepPersistedAssetDeletions } from '../assets/pendingAssetDeletions'
 import { logRendererError } from '../../desktop/rendererLog'
@@ -40,7 +39,6 @@ const categoryMigrationDiagnostics = new WeakMap<object, CategoryMigrationDiagno
 const retiredTableCounts = new WeakMap<object, number>()
 
 function abandonHydratingProjectOwnership(): void {
-  invalidateAgentTurnStates()
   // Hydration replaces the whole project snapshot. Invalidate review work here,
   // not when the persistence subscription merely rebinds after an ordinary save.
   useShotVerifyStore.getState().activateProject(null)

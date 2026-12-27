@@ -6,7 +6,6 @@ import {
   IconAlertTriangle,
   IconFolderOpen,
   IconFolderShare,
-  IconMovie,
   IconPencil,
   IconPlayerPlay,
   IconPlugConnected,
@@ -15,8 +14,8 @@ import {
   IconTrash,
 } from '@tabler/icons-react'
 import { cn } from '../../utils/cn'
-import { ActionCard, DesignEmptyState, NomiSkeleton } from '../../design'
-import { NomiImage } from '../../design/media'
+import { DesignEmptyState, NomiSkeleton } from '../../design'
+import { ProjectCoverMedia } from './ProjectCoverMedia'
 import { ShellFrame } from '../../ui/app-shell/shell/ShellFrame'
 import { ShellTopBar } from '../../ui/app-shell/shell/ShellTopBar'
 import { lazyWithChunkBoundary } from '../../ui/chunkBoundary'
@@ -26,7 +25,8 @@ import type { ProjectTemplateId } from './projectTemplates'
 import { sortByLibraryUsage, useLibraryUsageVersion } from './libraryDiscovery'
 import { filterProjectLibraryItems } from './libraryAdapters'
 import { LibraryDiscoveryToolbar } from './LibraryDiscoveryToolbar'
-import { LibraryOnboardingHeroCard } from './LibraryOnboardingHeroCard'
+import { FirstFilmScreen } from './firstFilm/FirstFilmScreen'
+import { StartElsewhere } from './firstFilm/StartElsewhere'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { useOnboardingModelAvailability } from '../../ui/onboarding/onboardingModelAvailability'
 import ProjectSyncBadge from './ProjectSyncBadge'
@@ -71,15 +71,10 @@ type Props = {
   onOpenFolder?: () => void
   onRevealProjectFolder?: (projectId: string) => void
   onOpenModelCatalog?: () => void
-  /** 首屏主卡「用别家服务？去设置」直达设置 › 模型首页；缺省回退 onOpenSettings。 */
-  onOpenModelSettings?: () => void
   /** 打开集中设置页（顶栏齿轮）；缺省则不渲染齿轮入口。 */
   onOpenSettings?: () => void
-  /** 看「60 秒预置回放」引导旅途（建示例项目 + 走一遍全流程）；缺省则不渲染该卡 */
-  onPlayJourneyTour?: () => void
-  /** 旅途是否看过——决定 CTA 文案在「看一遍 / 重看」之间切换 */
-  journeyTourSeen?: boolean
-  /** 重看开屏动画（首启播完后从这里可主动重播）；缺省则不渲染重看入口 */
+  /** 打开随安装包带的那条片子（没有就建一份）：第一屏的「改这行字」，和有项目以后工具行的「新手引导」。 */
+  onOpenFirstFilm: () => void
   /** null = 查询中（不渲染告警）；false 时弱入口隐藏、状态条升权（单一入口互斥） */
   hasTextModel?: boolean | null
 }
@@ -96,52 +91,6 @@ function formatUpdatedAt(value: number): string {
   if (days < 30) return i18n.t('library.relativeDaysAgo', { count: days })
   return new Date(value).toLocaleDateString(getAppLocale())
 }
-
-function CoverPlaceholder(): JSX.Element {
-  // 无封面的中性占位；名称由卡片下方统一显示，缩略图里不再重复（去重）。
-  return (
-    <div className="absolute inset-0 grid place-items-center bg-nomi-ink-05">
-      <IconMovie size={26} stroke={1.5} className="text-nomi-ink-30" aria-hidden />
-    </div>
-  )
-}
-
-// 视频封面：无任何可 <img> 渲染封面时（纯导入视频素材项目）用 <video> 首帧当封面。
-// #t=0.1 媒体片段强制解出首帧（preload="metadata" 单独不保证 paint）；失败降级为中性占位
-//（不是「加载失败」文案——那是图片语境的 NomiImage 兜底）。调用方用 key={url} 换源清失败态。
-function CoverVideo({ url }: { url: string }): JSX.Element {
-  const [failed, setFailed] = React.useState(false)
-  if (failed) return <CoverPlaceholder />
-  return (
-    <video
-      src={`${url}#t=0.1`}
-      muted
-      playsInline
-      preload="metadata"
-      disablePictureInPicture
-      tabIndex={-1}
-      aria-hidden
-      className="absolute inset-0 w-full h-full object-cover block pointer-events-none"
-      onError={() => setFailed(true)}
-    />
-  )
-}
-
-// memo 化：搜索/筛选触发父组件重渲时，封面源未变的卡不重渲（图多时省下整片缩略图重建）。
-// urls 每次是新数组引用，故用按值比较的 comparator。
-const ThumbnailMosaic = React.memo(
-  function ThumbnailMosaic({ urls, videoUrl }: { urls: string[]; videoUrl?: string }): JSX.Element {
-    if (urls.length === 0) {
-      if (videoUrl) return <CoverVideo key={videoUrl} url={videoUrl} />
-      return <CoverPlaceholder />
-    }
-    // 单封面：一个项目用一张代表图（首个产物）。早先 2–4 宫格把不同镜头并排塞进 200px 小卡，
-    // 读起来像一张糊在一起的图、看不出是什么项目（用户报「糊在一起」）。改单封面更干净、可识别。
-    return <NomiImage className="absolute inset-0 w-full h-full object-cover block" src={urls[0]} alt="" />
-  },
-  (prev, next) => (prev.urls[0] || '') === (next.urls[0] || '') && (prev.videoUrl || '') === (next.videoUrl || ''),
-)
-
 /** 卡片不可打开：文件夹不在，或这一项的数据读不出来（主进程列表已标好原因）。 */
 function isProjectUnavailable(project: LocalProjectSummary): boolean {
   return Boolean(project.missing || project.unreadableReason)
@@ -157,17 +106,14 @@ export default function ProjectLibraryPage({
   onOpenFolder,
   onRevealProjectFolder,
   onOpenModelCatalog,
-  onOpenModelSettings,
   onOpenSettings,
-  onPlayJourneyTour,
-  journeyTourSeen = false,
+  onOpenFirstFilm,
   hasTextModel = null,
 }: Props): JSX.Element {
   const { t } = useTranslation()
   const {
     loading: availabilityLoading,
     hasUsableModelConnection: catalogHasUsableConnection,
-    apimartCounts,
   } = useOnboardingModelAvailability()
   // 项目列表由本页自己读：它是这份数据的唯一消费者，外壳不该当数据管道（R9）。
   // `useLocalProjects` 是单一 SWR key，外壳侧的 `refreshProjects` 与这里共享同一份缓存，不是第二个真相源。
@@ -317,47 +263,19 @@ export default function ProjectLibraryPage({
   // Skill / 提示词页签的工具（搜索、类型、导入、新建）和页签同一行（拍板图 SkillLibrary / PromptLibrary）：这一格是它们的落点，库内容自己 portal 进来。
   const [libraryToolbar, setLibraryToolbar] = React.useState<HTMLDivElement | null>(null)
   const libraryTab = tab === 'skills' || tab === 'prompts'
-  // 第一次打开（没有项目、没在读、没读错、没在搜）= LibraryEmpty 板：三张大动作卡；有项目后收成右上两颗按钮。
+  // 库里一个项目都没有（读完了、没读错）= 第一屏：先看一条做好的片子，拿它试手。连没连模型都一样，只差下面那两行小字说不说。
   const firstRun = !projectsError && !projectsLoading && projects.length === 0
   const hasUsableConnection = catalogHasUsableConnection || hasTextModel === true
   const hasCatalogBridge = Boolean(getDesktopBridge()?.modelCatalog)
   const modelUnconnected = hasCatalogBridge
     ? !availabilityLoading && !hasUsableConnection
     : hasTextModel === false
-  const showHeroCard = firstRun && !availabilityLoading && !hasUsableConnection
   const showModelBanner = !firstRun && !projectsLoading && !projectsError && modelUnconnected && Boolean(onOpenModelCatalog)
   const tabs: Array<{ id: LibraryTab; label: string }> = [
     { id: 'projects', label: t('appShell.library.tabProjects') },
     { id: 'skills', label: t('appShell.library.tabSkills') },
     { id: 'prompts', label: t('appShell.library.tabPrompts') },
   ]
-  const actionCards = (
-    <section className="flex flex-wrap items-stretch justify-center gap-4" aria-label={t('library.startProject')}>
-      <ActionCard
-        variant={showHeroCard ? 'default' : 'primary'}
-        icon={<IconPlus size={18} stroke={1.8} />}
-        title={t('library.newBlankProject')}
-        description={t('library.newBlankProjectDescription')}
-        onClick={() => onNewProject()}
-      />
-      {onOpenFolder ? (
-        <ActionCard
-          icon={<IconFolderOpen size={18} stroke={1.6} />}
-          title={t('library.openFolder')}
-          description={t('library.openFolderDescription')}
-          onClick={onOpenFolder}
-        />
-      ) : null}
-      {onPlayJourneyTour ? (
-        <ActionCard
-          icon={<IconPlayerPlay size={18} stroke={1.6} />}
-          title={journeyTourSeen ? t('library.replayGuide') : t('library.watchHow')}
-          description={t('library.watchNomiDescription')}
-          onClick={onPlayJourneyTour}
-        />
-      ) : null}
-    </section>
-  )
   // ── 已有项目但未连模型 → 顶部一行提示条（O1b-library；老用户有任一可用连接时不出） ──
   const modelBanner = showModelBanner && onOpenModelCatalog ? (
     <section
@@ -383,32 +301,35 @@ export default function ProjectLibraryPage({
 
   const page = (
     <div className="nomi-library-page flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-panel bg-nomi-paper font-nomi-sans text-body-sm leading-normal text-nomi-ink antialiased ring-1 ring-nomi-line-soft" data-library-tab={tab}>
-      <main className={cn('nomi-library-page__main flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-8 pt-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden', libraryTab ? 'pb-0' : 'pb-12')}>
+      <main className={cn('nomi-library-page__main flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-8 pt-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden', libraryTab ? 'pb-0' : firstRun ? 'pb-8' : 'pb-12')}>
         {/* 通知位（#1135）：热修横幅；没有要出的内容时自己隐藏。 */}
         <UpdateNotices />
         {projectFeedback?.message && !filteredProjects.some((project) => project.id === projectFeedback.projectId) ? <p role="alert" className="m-0 text-caption text-nomi-danger">{projectFeedback.message}</p> : null}
         {/* ── 页签行：项目 · Skill · 提示词；项目页签有项目时同一行是筛选、搜索与右上两颗按钮 ── */}
         <section className="flex min-h-8 shrink-0 flex-wrap items-center gap-x-3 gap-y-2">
-          <div className="flex items-baseline gap-5" role="tablist" aria-label={t('appShell.library.tabsAria')}>
-            {tabs.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                role="tab"
-                aria-selected={tab === item.id}
-                ref={item.id === 'projects' ? projectsTab : undefined}
-                data-library-tab-button={item.id}
-                onClick={() => setTab(item.id)}
-                className={cn(
-                  'h-8 border-0 bg-transparent p-0 text-title font-semibold transition-colors',
-                  'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-nomi-ink',
-                  tab === item.id ? 'text-nomi-ink' : 'text-nomi-ink-40 hover:text-nomi-ink-80',
-                )}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
+          {/* 一个项目都没有的人先看片子，三个标签等他有了项目再露。正停在 Skill / 提示词里时不收，收了就回不来。 */}
+          {firstRun && !libraryTab ? null : (
+            <div className="flex items-baseline gap-5" role="tablist" aria-label={t('appShell.library.tabsAria')}>
+              {tabs.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === item.id}
+                  ref={item.id === 'projects' ? projectsTab : undefined}
+                  data-library-tab-button={item.id}
+                  onClick={() => setTab(item.id)}
+                  className={cn(
+                    'h-8 border-0 bg-transparent p-0 text-title font-semibold transition-colors',
+                    'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-nomi-ink',
+                    tab === item.id ? 'text-nomi-ink' : 'text-nomi-ink-40 hover:text-nomi-ink-80',
+                  )}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          )}
           {libraryTab ? <div ref={setLibraryToolbar} className="contents" data-library-toolbar={tab} /> : null}
           {tab === 'projects' && !firstRun ? (
             <>
@@ -446,21 +367,16 @@ export default function ProjectLibraryPage({
               />
               <span className="flex-1" />
               <div className="flex shrink-0 items-center gap-2">
-                {onPlayJourneyTour ? (
-                  // 「看一遍怎么做」在 Library 板上只画在空库；有项目后它原来是第三张动作卡——功能不丢。
-                  // 2026-10-10 用户：「小播放按钮 hover 没反馈、点了才知道是新手引导」→ 图标旁直接写「新手引导」，
-                  // hover 名字（原来那句）留着说清它会做什么。位置与引导本身不动。
-                  <button
-                    type="button"
-                    onClick={onPlayJourneyTour}
-                    title={journeyTourSeen ? t('library.replayGuide') : t('library.watchHow')}
-                    className="inline-flex h-7 items-center gap-1.5 rounded-pill border-0 bg-transparent px-3 text-caption font-medium text-nomi-ink-60 transition-colors hover:bg-nomi-ink-05 hover:text-nomi-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink"
-                    data-library-tour
-                  >
-                    <IconPlayerPlay size={14} stroke={1.5} aria-hidden="true" />
-                    {t('appShell.library.tour')}
-                  </button>
-                ) : null}
+                {/* 2026-10-10 用户：「小播放按钮 hover 没反馈、点了才知道是新手引导」→ 图标旁直接写「新手引导」。 */}
+                <button
+                  type="button"
+                  onClick={onOpenFirstFilm}
+                  className="inline-flex h-7 items-center gap-1.5 rounded-pill border-0 bg-transparent px-3 text-caption font-medium text-nomi-ink-60 transition-colors hover:bg-nomi-ink-05 hover:text-nomi-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink"
+                  data-library-tour
+                >
+                  <IconPlayerPlay size={14} stroke={1.5} aria-hidden="true" />
+                  {t('appShell.library.tour')}
+                </button>
                 {onOpenFolder ? (
                   // Library 板的文字胶囊 + 控件文案契约「带字 ≤4 字」两条同时满足：「选文件夹」/「Open folder」
                   // （10-08 协调裁决 C12 → B）。「看一遍怎么做」是第三级动作，留图标钮。
@@ -486,6 +402,7 @@ export default function ProjectLibraryPage({
               </div>
             </>
           ) : null}
+          {tab === 'projects' && firstRun ? <><span className="flex-1" /><StartElsewhere onNewProject={() => onNewProject()} onOpenFolder={onOpenFolder} /></> : null}
         </section>
 
         {tab === 'skills' ? (
@@ -497,26 +414,7 @@ export default function ProjectLibraryPage({
             <PromptLibraryContent host="page" toolbarHost={libraryToolbar} className="min-h-0 flex-1" />
           </React.Suspense>
         ) : firstRun ? (
-          availabilityLoading ? (
-            <section className="mx-auto min-h-[320px] w-full max-w-[872px] pt-4" data-library-first-run-pending aria-busy="true" />
-          ) : (
-            // LibraryEmpty / O0-library：0 项目且无任何可用连接时最上方出主卡（取代首屏提示条），「新建空白项目」降为普通卡；
-            // 老用户已有连接但空项目（O0-old-user-empty）不出主卡，保留原三张起始卡。
-            <section className="mx-auto flex w-full max-w-[880px] flex-col items-center gap-5 pt-4" data-library-first-run>
-              {showHeroCard ? (
-                <LibraryOnboardingHeroCard
-                  modelCount={apimartCounts.total}
-                  onConnect={onOpenModelCatalog}
-                  onOpenOtherProviderSettings={onOpenModelSettings ?? onOpenSettings}
-                />
-              ) : null}
-              <div className="text-center">
-                <h1 className="m-0 text-h2 font-semibold text-nomi-ink">{t('library.startProject')}</h1>
-                <p className="m-0 mt-1.5 text-body-sm text-nomi-ink-60">{t('appShell.library.startSubtitle')}</p>
-              </div>
-              {actionCards}
-            </section>
-          )
+          <FirstFilmScreen connected={availabilityLoading ? null : hasUsableConnection} onOpen={onOpenFirstFilm} />
         ) : (
         <>
           {modelBanner}
@@ -575,11 +473,7 @@ export default function ProjectLibraryPage({
               title={
                 normalizedQuery
                   ? t('library.noMatchNamed', { query: query.trim() })
-                  : effectiveSourceFilter !== 'all'
-                    ? t('library.noProjectsInSource')
-                    : // 首次空库（无搜索、来源=全部、零项目）：给行动指引指向正上方的「新建空白项目」卡，
-                      // 别用「这个分类下还没有项目」的系统腔（首屏没有分类概念，2026-08-25 走查 F1）。
-                      t('library.firstEmpty')
+                  : t('library.noProjectsInSource')
               }
               action={
                 normalizedQuery ? (
@@ -630,7 +524,7 @@ export default function ProjectLibraryPage({
                     )}
                     style={urls.length === 0 && project.thumbStyle ? { background: project.thumbStyle } : undefined}
                   >
-                    <ThumbnailMosaic urls={urls} videoUrl={project.coverVideoUrl} />
+                    <ProjectCoverMedia image={urls[0]} video={project.coverVideoUrl} />
                     <div
                       className={cn(
                         'absolute inset-0 bg-nomi-scrim opacity-0 transition-opacity duration-nomi-micro',
@@ -783,7 +677,7 @@ export default function ProjectLibraryPage({
   // 10-08 外壳重设计：项目库与项目内同一条 40px 顶栏；项目库不放左栏（Skill / 提示词在上面的页签里）。
   return (
     <div className="h-screen w-full bg-nomi-chrome">
-      <ShellFrame topBar={<ShellTopBar workspaceMode={null} onOpenSettings={onOpenSettings} />}>
+      <ShellFrame topBar={<ShellTopBar workspaceMode={null} onOpenSettings={onOpenSettings} settingsDot={!firstRun} />}>
         {page}
       </ShellFrame>
     </div>

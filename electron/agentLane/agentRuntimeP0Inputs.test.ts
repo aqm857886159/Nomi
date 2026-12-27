@@ -2,6 +2,7 @@ import { createRequire } from 'node:module';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as logger from '../logging/logger';
 import { setDesktopLocale } from '../desktopLocale';
+import { desktopT } from '../desktopStrings';
 import type { AgentContextSnapshot } from '../shared/agentContextSnapshot';
 import type { TargetRef } from '../shared/capabilityTargeting';
 import { capabilitySupportsUndo } from '../shared/agentCapabilities/registry';
@@ -14,7 +15,7 @@ import {
   generationProblemNextActionEn,
   generationProblemFrom,
 } from '../shared/generationProblem';
-import { ADMISSION_REJECTION_CODES } from '../shared/observability/errorTaxonomy';
+import { ADMISSION_REJECTION_CODES } from '../shared/observability/errorTaxonomyDomains';
 import { laneFailureFromDecision } from '../shared/agentLane/laneFailureFromDecision';
 import { hasCredentialBearingDiagnostic } from '../shared/agentLane/laneToolFailureEnvelope';
 import { issuesFromJsonSchema, renderToolInputIssue, issuesFromParameterRejection, safeToolIssue } from '../shared/agentLane/toolInputIssues';
@@ -36,8 +37,8 @@ afterEach(() => {
 });
 
 describe('Wave P1 · Agent Runtime P0 Deterministic Fixes (PR #2)', () => {
-  describe('2. Authority section & gate.describe truth and locale', () => {
-    it('marks generation.plan, model.setup.open, and skill.write explicitly undoable: false', () => {
+  describe('2. Settings section truth and locale', () => {
+    it('offers no undo receipt for generation.plan, model.setup.open and skill.write', () => {
       expect(capabilitySupportsUndo('generation.plan')).toBe(false);
       expect(capabilitySupportsUndo('generate')).toBe(false);
       expect(capabilitySupportsUndo('add_shots')).toBe(false);
@@ -47,43 +48,23 @@ describe('Wave P1 · Agent Runtime P0 Deterministic Fixes (PR #2)', () => {
       expect(capabilitySupportsUndo('save_skill')).toBe(false);
     });
 
-    it('describes generate, ask_user, and start_model_setup by nextAction and localizes for en', () => {
+    it('says only what the current settings change, in the user language', () => {
       const specs = [...LANE_MODEL_TOOL_CATALOG, ...LANE_DEFERRED_TOOL_CATALOG];
       let mode: 'request' | 'direct' = 'request';
-      const gate = createLaneApprovalGate({
-        specs,
-        hasUserInterface: true,
-        spendPolicy: () => ({ mode }),
-      });
+      const gate = createLaneApprovalGate({ specs, hasUserInterface: true, spendPolicy: () => ({ mode }) });
+      const note = (toolName: string) => gate.settingNote({ toolCallId: '', toolName, args: {} });
 
       setDesktopLocale('en');
-      const reqGenerate = gate.describe({ toolCallId: '', toolName: 'generate', args: {} });
-      expect(reqGenerate).toMatch(/spend confirmation card/i);
-      expect(reqGenerate).toMatch(/not undoable/i);
-      expect(reqGenerate).not.toMatch(/[\u4e00-\u9fff]/);
-
+      expect(note('generate')).toMatch(/spend confirmation card/i);
+      expect(note('generate')).toMatch(/not undoable/i);
       mode = 'direct';
-      const directGenerate = gate.describe({ toolCallId: '', toolName: 'generate', args: {} });
-      expect(directGenerate).toMatch(/direct/i);
-      expect(directGenerate).toMatch(/spend confirmation card/i);
-      expect(directGenerate).toMatch(/safety|brake/i);
-      expect(specs.find(spec => spec.name === 'generate')?.description).toContain(directGenerate);
-      expect(directGenerate).toMatch(/not undoable/i);
-      expect(directGenerate).not.toMatch(/[\u4e00-\u9fff]/);
-
-      const askDesc = gate.describe({ toolCallId: '', toolName: 'ask_user', args: {} });
-      expect(askDesc).toMatch(/question card/i);
-      expect(askDesc).toMatch(/without modifying/i);
-      expect(askDesc).not.toMatch(/[\u4e00-\u9fff]/);
-
-      const setupDesc = gate.describe({ toolCallId: '', toolName: 'start_model_setup', args: {} });
-      expect(setupDesc).toMatch(/setup panel/i);
-      expect(setupDesc).toMatch(/without modifying/i);
-      expect(setupDesc).not.toMatch(/[\u4e00-\u9fff]/);
+      expect(note('generate')).toMatch(/direct/i);
+      expect(note('generate')).toMatch(/safety/i);
+      expect(note('generate')).toMatch(/not undoable/i);
 
       const section = renderLaneAuthoritySection(
         gate,
-        specs.filter((s) => ['generate', 'ask_user', 'start_model_setup', 'read_script'].includes(s.name)).map((s) => ({
+        specs.map((s) => ({
           name: s.name,
           label: s.name,
           description: '',
@@ -92,15 +73,14 @@ describe('Wave P1 · Agent Runtime P0 Deterministic Fixes (PR #2)', () => {
         })),
         { tools: specs } as unknown as OpenLaneOptions,
       );
+      expect(section.split('\n')).toEqual([desktopT('agent.authority.heading'), `- generate: ${note('generate')}`]);
       expect(section).not.toMatch(/[\u4e00-\u9fff]/);
 
       setDesktopLocale('zh-CN');
-      expect(gate.describe({ toolCallId: '', toolName: 'generate', args: {} })).toContain('费用确认卡');
+      expect(note('generate')).toContain('费用确认卡');
       mode = 'request';
-      const zhGenerate = gate.describe({ toolCallId: '', toolName: 'generate', args: {} });
-      expect(zhGenerate).toContain('费用确认卡');
-      expect(zhGenerate).toContain('无法撤销');
-      expect(zhGenerate).not.toContain('可撤销');
+      expect(note('generate')).toContain('费用确认卡');
+      expect(note('generate')).toContain('无法撤销');
     });
   });
 

@@ -6,7 +6,7 @@ import type { ProjectBinding } from '../projectBinding'
 import type { ProjectAgentApprovalPolicy } from '../agentCapabilities/capabilityApprovalPolicy';
 import { MAX_AGENT_CONTEXT_SNAPSHOT_HANDLES, type AgentContextSnapshot } from '../agentContextSnapshot'
 import type { PreconditionSet, TargetRef } from '../capabilityTargeting'
-import type { LaneCommand, LaneCommandOutcome, LaneConversationRef, LaneProjection, LaneThinkingLevel } from './laneContracts'
+import type { LaneCommand, LaneCommandOutcome, LaneConversationRef, LaneProjection, LaneThinkingLevel, LaneTidyAt } from './laneContracts'
 import type { LaneErrorCode } from '../observability/errorTaxonomy'
 import type { ProjectAgentProposalReceiptWrite, ProjectAgentProposalReceiptTransition, ProjectAgentProposalReceiptClear, ProjectAgentProposalReceiptView } from '../projectAgentProposalReceipt'
 
@@ -93,6 +93,7 @@ export type LaneDesktopCommand = (LaneCommand | LaneReceiptCommand
   | { kind: 'workspace-open'; binding: ProjectBinding; model?: LaneComposerContext['model'] }
   | { kind: 'workspace-close' }
   | { kind: 'workspace-policy'; policy: ProjectAgentApprovalPolicy }
+  | { kind: 'workspace-tidy-at'; at: LaneTidyAt }
   | { kind: 'workspace-model'; model?: LaneComposerContext['model'] }
 ) & { workspaceId?: string; expectedLane?: string; expectedSessionId?: string; context?: LaneComposerContext }
 
@@ -113,10 +114,15 @@ export type LaneDesktopResult =
   // `assetIds` 只有附件用不了时才有：界面拿它对回输入框里那几颗小块的文件名。
   | { ok: false; code: LaneErrorCode; diagnostic: string; assetIds?: readonly string[] }
 
-/** pi's documented custom-message extension: persisted input, never executable authority. */
+/**
+ * 创作者说的一句话，存成 pi 自带的「带附加数据的消息」（`custom_message`）：正文 pi 自己会发给模型、会算进整理，
+ * 选区和附件跟在 `details` 里。它是记录，不是可执行的授权。
+ */
 export interface LaneInputMessage {
-  role: 'nomi.input'
+  role: 'custom'
+  customType: 'nomi.input'
   content: string
+  display: true
+  details: LaneComposerContext
   timestamp: number
-  context: LaneComposerContext
 }

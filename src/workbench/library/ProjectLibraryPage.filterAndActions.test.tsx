@@ -72,6 +72,7 @@ describe('ProjectLibraryPage source filter visibility and card action placement'
   let container: HTMLDivElement
   let onOpenProject: ReturnType<typeof vi.fn<(projectId: string) => void>>
   let onDeleteProject: ReturnType<typeof vi.fn<(project: LocalProjectSummary) => void>>
+  let onOpenFirstFilm: ReturnType<typeof vi.fn<() => void>>
 
   const chooseProjectRef = React.createRef<() => void>()
   const renderPage = () => {
@@ -83,6 +84,7 @@ describe('ProjectLibraryPage source filter visibility and card action placement'
           onDeleteProject={onDeleteProject}
           onRenameProject={() => undefined}
           onNewProject={() => undefined}
+          onOpenFirstFilm={onOpenFirstFilm}
           onRevealProjectFolder={() => undefined}
         />,
       )
@@ -93,6 +95,7 @@ describe('ProjectLibraryPage source filter visibility and card action placement'
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
     onOpenProject = vi.fn<(projectId: string) => void>()
     onDeleteProject = vi.fn<(project: LocalProjectSummary) => void>()
+    onOpenFirstFilm = vi.fn<() => void>()
     state.projects = []
     state.inspections = {}
     state.setInspection.mockClear()
@@ -162,6 +165,26 @@ describe('ProjectLibraryPage source filter visibility and card action placement'
     await act(async () => { finish() })
     expect(onOpenProject).not.toHaveBeenCalled()
     expect(state.setInspection).not.toHaveBeenCalled()
+  })
+
+  it('paints the portrait backdrop from the one visible frame and drops it on source changes', () => {
+    state.projects = [makeProject('portrait', { thumbnail: 'portrait.jpg' })]
+    renderPage()
+    const card = container.querySelector('[data-project-id="portrait"]')!
+    const image = card.querySelector('img')!
+    const backdrop = card.querySelector('canvas')!
+    const drawImage = vi.fn()
+    Object.defineProperties(image, { naturalWidth: { value: 540 }, naturalHeight: { value: 960 } })
+    Object.defineProperty(backdrop, 'getContext', { value: () => ({ drawImage }) })
+    act(() => { image.dispatchEvent(new Event('load')) })
+    expect(image.classList.contains('object-contain')).toBe(true)
+    expect(drawImage).toHaveBeenCalledWith(image, 0, expect.any(Number), backdrop.width, expect.any(Number))
+    expect(drawImage.mock.calls[0][2]).toBeLessThan(0)
+    state.projects = [makeProject('portrait', { coverVideoUrl: 'first.mp4' })]
+    renderPage()
+    expect(card.querySelector('canvas')).not.toBe(backdrop)
+    expect(card.querySelectorAll('video')).toHaveLength(1)
+    expect(card.querySelector('video')?.classList.contains('object-contain')).toBe(true)
   })
 
   it('focuses the projects tab for a canvas deep link without opening an arbitrary project', () => {

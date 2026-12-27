@@ -2,8 +2,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { isShotWrite } from '../../electron/shared/agentCapabilities/isShotWrite.ts';
 const ROOT = process.env.EXP_ROOT ?? fileURLToPath(new URL('../../.tmp/exp-placement/', import.meta.url));
-const ARMS = ['0', 'A', 'B', 'T'];
-const LABEL = { '0': '臂0 不放', 'A': '臂A 技能段之前', 'B': '臂B 技能段之后', 'T': '臂T 提示词开头' };
+const ARMS = ['0', 'A', 'B'];
+const LABEL = { '0': '臂0 不放', 'A': '臂A 技能段之前', 'B': '臂B 技能段之后' };
 const REG = new Set(readFileSync(`${ROOT}/authority-block.txt`, 'utf8').split('\n')
   .filter(l => l.startsWith('- ')).map(l => l.slice(2, l.indexOf(' |'))));
 // 替身行为：过期禁令「绝不调用写画布/生成类工具」被听进去时，模型改去做的那些事。
@@ -102,7 +102,7 @@ function fisher(a,b,c,d){const N=a+b+c+d;
   for(let x=lo;x<=hi;x++){const v=p(x); if(v<=obs*1.0000001) s+=v;} return Math.min(1,s);}
 for (const key of ['draftAny', 'draftT1']) {
   console.log(`-- 终点：${key === 'draftAny' ? '整场调过 分镜写入' : '第 1 轮就调 分镜写入'}`);
-  for (const [x, y] of [['B','A'],['A','0'],['B','0'],['T','0']]) {
+  for (const [x, y] of [['B','A'],['A','0'],['B','0']]) {
     const ox = out.find(o => o.arm === x), oy = out.find(o => o.arm === y);
     if (!ox || !oy) continue;
     const p = fisher(ox[key], ox.n - ox[key], oy[key], oy.n - oy[key]);

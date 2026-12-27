@@ -28,12 +28,13 @@ import { useComposerAttachments, COMPOSER_ATTACHMENT_ACCEPT } from './composer/u
 import { useResidentActivityStore } from './residentActivity'
 import { focusEditorAtEnd, requestResidentComposerFocus, useResidentComposerFocusRequest } from './residentComposerFocus'
 import { TimelineAgentReceiptEffect } from './resident/TimelineAgentReceiptEffect'
-import { useTimelineAgentEditHighlight } from './resident/timelineAgentSurface'
+import { useEditingCard, useTimelineAgentEditHighlight } from './resident/timelineAgentSurface'
 import type { ResidentSurface } from './resident/residentShellDisplay'
 import { V4ErrorBar } from './v4/AgentPanelV4Receipt'
 import { AgentPanelV4Panel, type V4InterventionHandlers } from './v4/AgentPanelV4Panel'
 import { planConfirmDecision } from './v4/agentPanelV4Intervention'
 import { laneClient } from './lane/laneClient'
+import { useFollowStoryboardWriting } from './followStoryboardWriting'
 import { discardRecoveredAgentDraft, takeRecoveredAgentDraft, settleProjectAgentAttachment } from './projectAgentDraftRecovery'
 import { laneConversationOf } from '../../../electron/shared/agentLane/laneConversation'
 import { useV4DockStatus } from './v4/agentPanelV4DockStatus'
@@ -49,6 +50,8 @@ import { assertAnnouncedCardRendered } from './v4/missingInterventionCard'
 import { useAgentPanelAutoMode } from './v4/useAgentPanelAutoMode'
 import { V4AutoModeBanner } from './v4/AgentPanelV4AutoMode'
 import { V4SandboxNotice } from './v4/AgentPanelV4SandboxNotice'
+import { V4ContextNotice } from './v4/AgentPanelV4Context'
+import { contextNotice } from './v4/agentPanelV4Logic'
 import { v4SandboxNoticeText } from './v4/agentPanelV4SandboxReason'
 import { useShotVerifyFeedback } from './resident/useShotVerifyFeedback'
 import { useV4Labels } from './v4/agentPanelV4Labels'
@@ -111,9 +114,15 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
   const setActiveSkill = useWorkbenchStore((state) => state.setCreationActiveSkill)
   const setStoryboardPlannerLauncher = useWorkbenchStore((state) => state.setStoryboardPlannerLauncher)
 
+  useFollowStoryboardWriting()
   const data = useAgentPanelV4Data()
   const { hasTextModel } = useHasTextModel()
-  const actions = useAgentPanelV4Actions(surface, data)
+  const [popover, setPopover] = React.useState<ComposerPopover | null>(null)
+  const openTidy = React.useCallback(() => {
+    setCollapsed(false)
+    setPopover('context')
+  }, [setCollapsed])
+  const actions = useAgentPanelV4Actions(surface, data, openTidy)
   const connectionFailure = data.connectionFailure && !data.connectionFailure.ok
     ? projectActionFailure(new LaneCommandFailure(data.connectionFailure.code, data.connectionFailure.diagnostic), t)
     : null
@@ -221,8 +230,13 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
   // 两条同时在的时候先印沙箱那条——它解释的是**另一条为什么不作数**（开着全自动仍逐条问），
   // 顺序反过来读起来就是自相矛盾。
   const sandboxInactive = data.snapshot.active.sandboxInactive
-  const composerBanner = sandboxInactive || autoModeBanner ? (
+  const compacting = data.snapshot.active.compacting === true
+  const [editingNotes, setEditingNotes] = React.useState(false)
+  const full = data.context.full === true && !data.running && draft.trim() !== ''
+  const notice = contextNotice(t, { compacting, detailsOpen: popover === 'context', failure: actions.tidyFailure, full })
+  const composerBanner = notice || sandboxInactive || autoModeBanner ? (
     <>
+      {notice ? <V4ContextNotice {...notice} /> : null}
       {sandboxInactive ? <V4SandboxNotice text={v4SandboxNoticeText(sandboxInactive, t)} /> : null}
       {autoModeBanner}
     </>
@@ -236,7 +250,6 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
   const cancelReferencePick = React.useRef<(() => void) | undefined>(undefined)
   const [pendingReferencePick, setPendingReferencePick] = React.useState<{ projectId:string | null; threadId:string | null } | null>(null)
   const [referenceError, setReferenceError] = React.useState('')
-  const [popover, setPopover] = React.useState<ComposerPopover | null>(null)
   // 3D-BOX：导演台里选中了计划镜头 → 输入框上「正在改：镜头 N」（画布面才有导演台）
   const shotFocusTag = useShotFocusTag()
   // 3D-BOX：补丁覆盖了用户手调的那一笔，工具行下面确定性地说一句（不靠模型复述）
@@ -269,7 +282,8 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
   // 不关。补 outside-close：pointerdown 落在弹层本体 / 触发钮 / NomiSelect 传送门之外
   // 即收起。触发钮要豁免——否则「pointerdown 先关 + click 再 toggle」会把它重新打开。
   React.useEffect(() => {
-    if (!popover) return
+    // 用量弹窗自己管点外面（AnchoredPopover）。
+    if (!popover || popover === 'context') return
     const onPointerDown = (event: PointerEvent): void => {
       const target = event.target as Element | null
       if (!target) return
@@ -334,7 +348,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
   // 免得一个隐藏的创作坞在之后接到点击。
   React.useEffect(() => {
     if (surface !== 'creation') return
-    // 这是用户亲手点「拆分镜」：挂分镜规划技能，结果方案照常替他打开（Agent 自己决定建的方案才不打开）。
+    // 这是用户亲手点「拆分镜」：挂分镜规划技能；写出来的那份开不开由 followAssistant 判（点完没再改过稿子就打开）。
     const launch = (displayPrompt?: string): void => {
       const { text, options } = storyboardLaunchMessage(t('agentResident.storyboardRequest'), displayPrompt)
       void actions.send(text, options)
@@ -365,10 +379,11 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
    */
   // 付费卡也算一条在等你的（Q5：顶栏入口的待确认计数读同一份 spend，不另开一条真相）。
   const dockPendingCount = (data.primaryPending?.pendingCount ?? 0) + (spend.pending ? 1 : 0)
-  const dockFailed = Boolean(actions.error) || lastFlowFailed(data.flow)
+  const dockFailed = Boolean(actions.error) || actions.tidyFailure !== undefined || lastFlowFailed(data.flow)
   // 合并状态和脸的状态（脸不算待确认，NomiEntryTopbar 板 B5）由同一个 hook 一次求出，宿主只读这一处。
   const { status: dockStatus, faceStatus: dockFaceStatus } = useV4DockStatus({
-    running: data.running,
+    // 整理到他点的那次有了回话才算停：先停、后知道没成，中间会闪一下「刚做完」。
+    running: data.running || actions.tidying,
     pendingCount: dockPendingCount,
     failed: dockFailed,
   })
@@ -478,6 +493,9 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
    */
   const setThinkingLevel = actions.setThinkingLevel
   const modelRows = React.useMemo(() => buildV4ModelRows(data, t, setThinkingLevel), [data, t, setThinkingLevel])
+  // 查询中、失败或局部目录都不证明没有模型。图片或视频有得选时仍要能改默认。
+  const connectOnly = data.catalogReady && !modelRows.some(row =>
+    row.kind !== 'reasoning' && row.options?.some(option => option.value !== '' && !option.disabled))
   const activeModelIcon = React.useMemo(
     () => selectedChatModelIcon(data.selectedModel, data.modelLabel),
     [data.selectedModel, data.modelLabel],
@@ -514,6 +532,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
     ? (
       <V4ModelPopover
         rows={modelRows}
+        onClose={slashMenu.dismissPopover}
         onOpenLibrary={() => { openApimartConnect(); setPopover(null) }}
         onOpenAssisted={() => { openModelSettingsHome(); setPopover(null) }}
       />
@@ -537,7 +556,10 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
         ? <V4PermissionPopover permission={actions.permission} onSelect={(tier) => { autoMode.request(tier); setPopover(null) }} onEditSystemPrompt={() => { setPopover(null); setSystemPromptOpen(true) }} />
         : undefined
 
+  const card = useEditingCard(surface, data.running)
+  // 选中的就是上面摆着属性的那一段，输入框上不再写一遍它的名字；选了好几段才写。
   const liveChips = useResidentComposerContext(surface, data.skills, data.skillLabel, attachmentApi.removeAttachment)
+    .filter((chip) => !card?.side || chip.kind !== 'clip')
   const attachmentInput = <input ref={attachmentApi.inputRef} type="file" multiple accept={COMPOSER_ATTACHMENT_ACCEPT}
     className="hidden" tabIndex={-1} aria-hidden="true" onChange={attachmentApi.onInputChange} />
   // 收起 = 外壳把面板收起、入口在顶栏最右（NomiEntryTopbar 板 2026-11-22：收起 / 浮窗 / 停靠三形态，src/ui/app-shell/shell/ShellAgentHost.tsx）。
@@ -557,9 +579,8 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
       onKeyDownCapture={(event) => {
         if (event.key === 'Escape' && !isPromptCompositionKey(event.nativeEvent)) {
           const target = event.target as HTMLElement | null
-          if (target instanceof HTMLInputElement && target.closest('[data-v4-model-search="true"]') && target.value.length > 0) {
-            return
-          }
+          // 从搜索框移进结果行后，第一次 Esc 仍交给模型菜单清空查询。
+          if (target?.closest('[data-v4-popover="model"]')?.querySelector<HTMLInputElement>('[data-v4-model-search] input')?.value) return
           slashMenu.dismissPopover()
           setThreadsOpen(false)
         }
@@ -583,6 +604,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
         flowTail={hasTextModel === false && flow.length > 0 ? <>{shotVerifyFeedback}<NoTextModelRecoveryCard /></> : shotVerifyFeedback}
         {...(hasTextModel === false ? { emptyOverride: <NoTextModelRecoveryCard /> } : {})}
         surface={surface}
+        card={card}
         onStarter={startFromStarter}
         slot={activeSlot}
         {...(!autoMode.slot && spend.slot && spendBody ? { slotBody: spendBody } : {})}
@@ -590,7 +612,6 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
         {...(composerBanner ? { composerBanner } : {})}
         queue={queue}
         queueHint={t(recovered.length ? 'agentPanelV4.recoveredDraftHint' : 'agentPanelV4.queueHint')}
-        context={data.context}
         persona={useProjectedOverride
           ? { status: projectedStatus, face: projectedFace ?? 'idle', pendingCount: projectedPending }
           : { status: dockStatus, face: dockFaceStatus, pendingCount: dockPendingCount }}
@@ -615,6 +636,8 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
           },
           onUndoTool: actions.undoTool,
           onShowTool: actions.showTool,
+          onSaveNotes: actions.editNotes,
+          onEditNotes: setEditingNotes,
           onErrorAction: recoverFromFailure,
           // 失败面之一（四处共用同一张卡）。那句人话**已经是** Agent 域自己 owner 的产物：
           // `laneFailureText()` 按码取的本地化文案，走投影落到了 `item.reason`。
@@ -650,8 +673,20 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
           // 降的是注意力不是能力：淡下去、占位改口，仍然能用——用户本来就可以不理那个问题、
           // 先说别的。判据只有一个（槽的 kind），和卡自己画不画那一行自由输入同源。
           awaitingAnswer: activeSlot?.kind === 'question',
-          openPopover: popover,
-          onTogglePopover: slashMenu.togglePopover,
+          context: {
+            usage: data.context,
+            tidy: { ...actions.tidy, busy: compacting, disabled: data.running || editingNotes },
+          },
+          // 用量弹窗挂在页面最上层：面板收起时得一起不见。
+          openPopover: collapsed && popover === 'context' ? null : popover,
+          onTogglePopover: (next, open) => {
+            if (next === 'model' && open !== false && popover !== 'model' && connectOnly) {
+              slashMenu.dismissPopover()
+              openApimartConnect()
+              return
+            }
+            slashMenu.togglePopover(next, open)
+          },
           onPopoverKeyDown: slashMenu.handleComposerKeyDown,
           ...(composerPopover ? { popover: composerPopover } : {}),
         }}

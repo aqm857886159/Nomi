@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { answeredSubmissionFailure, describeOutboundFailure, handOffToNetwork, isTransportLevelFailure, observeSubmissionHandoffs, outsidePaidDispatch, outboundRequestWasNeverWritten, withResultLandingEvidence } from "./outboundDispatchEvidence";
+import { answeredSubmissionFailure, handOffToNetwork, isTransportLevelFailure, observeSubmissionHandoffs, outsidePaidDispatch, outboundRequestWasNeverWritten, withResultLandingEvidence } from "./outboundDispatchEvidence";
 import { tagNomiError } from "./shared/nomiErrorCodes";
 
 /**
@@ -69,21 +69,6 @@ describe("outboundRequestWasNeverWritten", () => {
     expect(isTransportLevelFailure(fetchFailed(Object.assign(new Error("Headers Timeout Error"), { code: "UND_ERR_HEADERS_TIMEOUT" })))).toBe(true);
     expect(isTransportLevelFailure(new Error("Provider request failed (HTTP 500) at x"))).toBe(false);
     expect(isTransportLevelFailure(Object.assign(new Error("aborted"), { name: "AbortError" }))).toBe(false);
-  });
-
-  it("describeOutboundFailure 把 cause 链摊平，不再只剩一句 fetch failed", () => {
-    const described = describeOutboundFailure(fetchFailed(socketError("other side closed", 0, 0)));
-    expect(described).toBe("TypeError: fetch failed ← SocketError UND_ERR_SOCKET: other side closed");
-  });
-
-  it("describeOutboundFailure 只取 name/code/message，不带 socket 地址端口进日志", () => {
-    const cause = Object.assign(new Error("connect ECONNREFUSED"), {
-      code: "ECONNREFUSED", syscall: "connect", address: "10.0.0.9", port: 443,
-    });
-    const described = describeOutboundFailure(fetchFailed(cause));
-    expect(described).not.toContain("10.0.0.9");
-    expect(described).not.toContain("443");
-    expect(described).toContain("ECONNREFUSED");
   });
 });
 

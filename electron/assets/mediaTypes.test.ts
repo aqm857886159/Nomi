@@ -5,7 +5,6 @@ import {
   contentTypeFromExtension,
   contentTypeFromMagicBytes,
   extensionFromContentType,
-  extensionsForKind,
   isCertifiableMediaContentType,
   isMarkupMasquerade,
   mediaKindFromContentType,
@@ -31,7 +30,7 @@ describe("media types registry — single source of truth", () => {
     const contentTypeCounts = new Map<string, number>();
     for (const e of MEDIA_TYPES) contentTypeCounts.set(e.contentType, (contentTypeCounts.get(e.contentType) || 0) + 1);
     for (const entry of MEDIA_TYPES) {
-      if (contentTypeCounts.get(entry.contentType) === 1) {
+      if (contentTypeCounts.get(entry.contentType) === 1 && !entry.noReverseLookup) {
         expect(`.${extensionFromContentType(entry.contentType)}`).toBe(entry.ext);
       }
     }
@@ -79,12 +78,6 @@ describe("contentTypeFromExtension", () => {
 describe("extensionFromContentType", () => {
   it("strips charset params and is case-insensitive", () => {
     expect(extensionFromContentType("AUDIO/MPEG; charset=x")).toBe("mp3");
-  });
-});
-
-describe("extensionsForKind", () => {
-  it("returns audio extensions without dots", () => {
-    expect(extensionsForKind("audio")).toEqual(["mp3", "wav", "m4a", "aac", "ogg", "oga", "flac", "opus", "weba"]);
   });
 });
 
@@ -189,8 +182,7 @@ describe("contentTypeFromMagicBytes / resolveContentType（扩展名认不出时
 });
 
 // contentType → kind 的单一判据。这条判断此前没有 owner，于是每个落点自己写一条
-// `startsWith('image/') ? 'image' : …` 的兜底链——check:media-import-owner 的
-// adhoc-media-kind-branch 就是数这个的。
+// `startsWith('image/') ? 'image' : …` 的兜底链。
 describe("mediaKindFromContentType（contentType → kind 单源，认不出返回 null）", () => {
   it("表里的精确答案优先于顶层类型", () => {
     expect(mediaKindFromContentType("image/svg+xml")).toBe("image");

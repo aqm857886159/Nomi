@@ -1,6 +1,6 @@
 // 文本任务迁 pi-ai 单次调用的整机走查**步骤本体**（设计卡 docs/plan/2026-10-21-text-tasks-to-pi-ai.md ★9 第 2、3 条）。
 // 两份脚本共用这一份步骤：
-//   · text-tasks-pi-ai.rehearsal.walk.mjs：零额度、不出网，本机夹具里一个「先想 35 秒再回话」的思考型模型；
+//   · text-tasks-pi-ai-real.rehearsal.walk.mjs：零额度、不出网，本机夹具里一个「先想 35 秒再回话」的思考型模型；
 //   · text-tasks-pi-ai-real.paid.mjs：协调带 key 跑一次真模型（key 只从环境变量读）。
 // 五个入口：文本节点扩写（#1 流式，#1264 写作区改写的同一扇门）、文本节点改写选区（#2 同一扇流式门，完成后一次性替换选区）、
 // 提示词翻译（#4）、提示词优化（#3）、视频拆解读图（#6）。每次调用打印一行摘要：入口、协议、首个可见反馈耗时、结果、错误类别。
@@ -150,15 +150,16 @@ export async function runTextTaskEntries(win, { report, snap, protocol = 'openai
     await snap(`${english ? 'en' : 'zh'}-05-translate-done`)
     summary(report, { entry: '#4 提示词翻译（流式）', protocol, ...timing, result: 'ok', errorKind: null })
 
-    await clickOrFail(win.locator(`${COMPOSER} [data-prompt-tool="optimize"]`).first(), label('优化钮', 'Optimize button'))
-    // 优化条和写作页的改写条是同一条：写一句要求按回车，段尾出 ✓ ✕，点 ✓ 才换进提示词。
-    const bar = win.locator('[data-rewrite-status]').first()
-    await bar.getByRole('textbox').fill(`${MARK.optimize} ${label('更有雨后的氛围', 'more after-rain mood')}`)
-    await bar.getByRole('textbox').press('Enter')
-    const apply = win.locator('[data-rewrite-status="result"]').first()
+    // 要求就打在同一个框里：「/帮写 …」回车才跑，改的地方红绿标出来，点末尾的 tab 键帽才换进提示词。
+    await prompt.click()
+    await win.keyboard.press('ControlOrMeta+a')
+    await win.keyboard.press('ArrowRight')
+    await win.keyboard.type(` ${label('/帮写', '/write')} ${MARK.optimize} ${label('更有雨后的氛围', 'more after-rain mood')}`, { delay: 20 })
+    await win.keyboard.press('Enter')
+    const apply = win.locator(`${COMPOSER} [data-rewrite-action="accept"]`).first()
     const optimizeTiming = await timed(async () => (await apply.count()) > 0, async () => (await apply.count()) > 0, { operations })
     await snap(`${english ? 'en' : 'zh'}-06-optimize-result`)
-    await clickOrFail(win.locator('[data-rewrite-action="accept"]').first(), label('「接受」✓', 'Accept'))
+    await clickOrFail(apply, label('末尾的 tab 键帽', 'the tab keycap'))
     if (expected.optimize) await expect.poll(async () => (await prompt.innerText()).trim(), { message: '#3 优化结果应用进提示词' }).toBe(expected.optimize)
     summary(report, { entry: '#3 提示词优化（流式）', protocol, ...optimizeTiming, result: 'ok', errorKind: null })
   }

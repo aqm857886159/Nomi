@@ -20,7 +20,6 @@
   "completionCommits": [
     "effcf1966"
   ],
-  "rootCauseContract": "docs/fixes/2026-10-06-agent-feedback-batch.root-cause.json",
   "fixedInPr": 1055,
   "classCheck": {
     "kind": "matrix",

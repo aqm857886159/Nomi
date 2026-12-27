@@ -11,10 +11,13 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { require as tsxRequire } from 'tsx/cjs/api'
+import { tsImport } from 'tsx/esm/api'
 import { MIN_WINDOW, MIN_WINDOW_SOURCE } from '../_minWindow.mjs'
 import { STALE_AFTER_MS } from './spinnerVerdict.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..')
+// 这一份里真用到 pi，pi 只给 import、不给 require。
+const { laneContextLimits } = await tsImport('../../../electron/agentLane/laneContextMeter.mts', import.meta.url)
 
 export const INVARIANTS = Object.freeze([
   Object.freeze({
@@ -139,6 +142,12 @@ export function uiTextWith(locale, key, values = {}, dictionaries = loadDictiona
   return template.replace(/\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g, (_, name) => String(values[name] ?? `{{${name}}}`))
 }
 
+/** 发送键上那句价该写成什么（和 `sendCostFormat.ts` 同一份词典）：`kind` 是 about / atMost / atLeast；`amount` 是裸积分数，或已经带货币号的「¥1.31」。 */
+export function sendCostText(locale, amount, kind = 'about') {
+  const at = (key, values) => uiTextWith(locale, `generationCommon.composer.sendCost.amount.${key}`, values)
+  return at(kind, { amount: /^[\d.,]+$/.test(amount) ? at('credits', { value: amount }) : amount })
+}
+
 /**
  * 付费确认条主按钮说的是几镜（2026-11-15 拆开后确认条不画标题问话，数量只在主按钮上）：单段那一句「生成」没有数字 → 1；
  * 「生成 N 段 / 张」读数字；别的（「再试一次」、去核对）→ null，不猜。按钮后面可能跟着「⏎」，按开头对。
@@ -171,14 +180,13 @@ export function loadLimits() {
   if (cachedLimits) return cachedLimits
   const base = import.meta.url
   const { GENERATION_PHASE_DEADLINE } = tsxRequire('../../../src/workbench/generationCanvas/runner/generationPhaseDeadline.ts', base)
-  const { laneCompactionSettings } = tsxRequire('../../../electron/agentLane/laneContextBudget.mts', base)
   const { modelContextWindow } = tsxRequire('../../../electron/shared/modelContextWindow.ts', base)
-  // 没登记窗口的按 laneModelProvider.mts 的默认 128_000（那份只能走 import，这里同步读不了）；
-  // 越过整理线的那一趟最多再带一份「最近原样留着的」，但装不过窗口。
+  // 没登记窗口的按 laneModelProvider.mts 的默认 128_000（写在函数里，没有单独导出）；
+  // 走查不改「装到多少自动整理」，按默认 80%；越过整理线的那一趟最多再带一份「最近原样留着的」，但装不过窗口。
   const inputLimit = (modelId) => {
     const contextWindow = modelContextWindow(undefined, modelId) ?? 128_000
-    const { reserveTokens, keepRecentTokens } = laneCompactionSettings(contextWindow)
-    return Math.min(contextWindow, contextWindow - reserveTokens + keepRecentTokens)
+    const { line, keep } = laneContextLimits(contextWindow, 80)
+    return Math.min(contextWindow, line + keep)
   }
   cachedLimits = Object.freeze({
     generationPhaseDeadline: Object.freeze({
@@ -194,7 +202,7 @@ export function loadLimits() {
     }),
     agentInputTokensPerRequest: Object.freeze({
       value: inputLimit,
-      source: 'electron/agentLane/laneContextBudget.mts laneCompactionSettings（按模型的窗口）',
+      source: 'electron/agentLane/laneContextMeter.mts laneContextLimits（按模型的窗口）',
       why: 'pi 到整理线就整理旧对话，让每一次请求的输入落在它之下。'
         + '一次请求的输入超过它再加一趟的余量 = 压缩没守住（或一次工具结果就把它撑爆），这正是用户看到「一回合几十万 token」的那一族。',
     }),

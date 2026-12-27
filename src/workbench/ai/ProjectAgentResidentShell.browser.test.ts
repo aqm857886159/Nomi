@@ -1,6 +1,6 @@
 import { chromium, type Browser, type Page } from 'playwright'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { bundleProduct, openProductPage } from '../../design/productPage.testkit'
+import { bundleProduct, openProductPage, type ProductBundle } from '../../design/productPage.testkit'
 
 /**
  * Agent 输入框：没发出去的草稿一个项目一份，换对话照旧跟着；撤销只退这条对话里打的字，不冒出别的对话已经发出去的话。
@@ -17,12 +17,27 @@ import { getDocumentSessionPort } from './src/workbench/project/documentSessionP
 import { docToPlainText } from './electron/shared/canvas/textNodeBody'
 import { EMPTY_LANE_WORKSPACE, laneClient } from './src/workbench/ai/lane/laneClient'
 import { useWorkbenchStore } from './src/workbench/workbenchStore'
+import { hydrateModelCatalog } from './src/config/modelCatalogCache'
+import { NOMI_OPEN_APIMART_CONNECT_EVENT } from './src/ui/onboarding/apimartConnectRoute'
 import { workbenchStoreLifetime } from './src/workbench/workbenchStoreLifetime'
 
 window.pageErrors = []
 window.addEventListener('error', (event) => window.pageErrors.push(String(event.message)))
 window.addEventListener('unhandledrejection', (event) => window.pageErrors.push(String(event.reason)))
-window.nomiDesktop = { modelCatalog: { listModels: async () => [], listVendors: async () => [] } }
+let models = []
+window.nomiDesktop = { modelCatalog: { listModels: async () => models, listVendors: async () => [] } }
+window.connectRequests = 0
+window.addEventListener(NOMI_OPEN_APIMART_CONNECT_EVENT, () => { window.connectRequests++ })
+window.catalog = async (kind, count) => {
+  await hydrateModelCatalog()
+  models = Array.from({ length: count }, (_, i) => ({
+    id: kind + i, kind, vendorKey: 'fixture', modelKey: kind + i, labelZh: 'Model ' + i,
+    enabled: true, availability: { usable: true }, updatedAt: '2026-12-13T00:00:00Z',
+  }))
+  const loaded = await hydrateModelCatalog({ force: true })
+  if (!loaded?.fullModelsLoaded || loaded.models.length !== count) throw new Error('目录未就绪')
+  await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))
+}
 
 const lane = (laneName, sessionId) => ({ laneName, sessionId, createdAt: 1, updatedAt: 1 })
 let publish
@@ -79,7 +94,7 @@ const BOX = '[data-prompt-box] .ProseMirror'
 const UNDO = 'ControlOrMeta+z'
 
 let browser: Browser
-let script: string
+let script: ProductBundle
 let page: Page
 
 const call = <T>(code: string): Promise<T> => page.evaluate(code) as Promise<T>
@@ -118,6 +133,41 @@ beforeEach(async () => {
 afterEach(async () => {
   try { expect(await call('window.pageErrors')).toEqual([]) } finally { await page.close() }
 })
+
+describe('助手选择模型', () => {
+  it('全目录没有可选模型时只打开接入入口，只有图片模型时仍能选默认', async () => {
+    const trigger = page.locator('[data-v4-control="model"]')
+    await call("window.catalog('text', 0)")
+    await trigger.click()
+    expect(await call('window.connectRequests')).toBe(1)
+    expect(await page.locator('[data-v4-popover="model"]').count()).toBe(0)
+    await call("window.catalog('image', 1)")
+    await trigger.click()
+    await page.locator('[data-v4-model-tab="image"]').click()
+    expect(await page.locator('[data-v4-model-list="image"] [role="option"]').count()).toBe(2)
+    expect(await call('window.connectRequests')).toBe(1)
+  })
+
+  it('搜到模型直接回车，提交当前行后关弹层，重开仍选中，草稿未发送', async () => {
+    await call("window.catalog('text', 10)")
+    await type('尚未发送')
+    const trigger = page.locator('[data-v4-control="model"]')
+    await trigger.click()
+    const input = page.locator('[data-v4-model-search] input')
+    await input.waitFor()
+    await input.fill('Model 7')
+    await input.press('Enter')
+    await expect.poll(() => trigger.getAttribute('aria-expanded')).toBe('false')
+    await trigger.click()
+    const chosen = page.locator('[data-v4-model-option="fixture/text7"]')
+    await expect.poll(() => chosen.getAttribute('aria-selected')).toBe('true')
+    await page.locator('[data-v4-model-option="fixture/text3"]').click()
+    await expect.poll(() => trigger.getAttribute('aria-expanded')).toBe('false')
+    expect(await draft()).toBe('尚未发送')
+    expect(await call('window.sent')).toEqual([])
+  })
+})
+
 
 describe('Agent 输入框：换对话', () => {
   it('没发的草稿跟着走；按几次撤销，都不冒出另一条对话已经发出去的话', async () => {

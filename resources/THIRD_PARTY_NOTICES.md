@@ -41,3 +41,16 @@ All three desktop builds may be redistributed under GPL v3. Section 13 of [GPL v
 ## ffprobe
 
 Nomi obtains ffprobe through `@ffprobe-installer/ffprobe@^2.1.2`. The platform-specific builds use `LGPL-2.1` or `GPL-3.0`. The [FFmpeg download page](https://ffmpeg.org/download.html) provides the upstream source.
+
+## libheif (HEIC photos)
+
+Nomi opens HEIC photos with `heic-decode@2.1.0` (ISC, © Kiril Vatev) and `libheif-js@1.23.7`, an Emscripten build of libheif 1.23 that includes the libde265 decoder. Both libraries are licensed under `LGPL-3.0`. The license texts ship inside the package, and `node_modules/libheif-js` can be replaced with your own build.
+
+- Source: [libheif](https://github.com/strukturag/libheif), [libde265](https://github.com/strukturag/libde265), [libheif-js build scripts](https://github.com/catdad-experiments/libheif-js) and [heic-decode](https://github.com/catdad-experiments/heic-decode)
+
+## The bundled example film
+
+`resources/first-film/` holds the film shown the first time Nomi is opened.
+
+- Music: *Blessed is the Wood* by Daniel William Lawrence, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/), from [Zenodo record 20898495](https://zenodo.org/records/20898495), shortened to fit the film.
+- Clips and product photo: generated for Nomi through APIMart, whose [terms](https://apimart.ai/terms) (clause 5) assign the output to the account holder. The brand and the product are fictional.

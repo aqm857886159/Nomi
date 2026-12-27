@@ -82,8 +82,9 @@ const REAL_PROBLEM_GATES = [
   'check:design-lab',
   'lint:ci',
   'check:test-waits',
-  // 纸面类里仍保留的两道：合同（只对 schema 阻断）/ PR 正文与先查别人（原 check:prior-art 于 2026-11-23 T-8 并入 check:pr-judgement）。概念写口 check:concept-owners 2026-10-02 降为警告档、2026-10-19 用户拍板「改回挡合并」，见下方 REAL_PROBLEM_GATES 的末项
-  'check:root-cause-contracts',
+  'check:vocabularies',
+  'check:icon-semantics',
+  // 纸面类里仍保留的：PR 正文与先查别人（原 check:prior-art 于 2026-11-23 T-8 并入 check:pr-judgement）。概念写口 check:concept-owners 2026-10-02 降为警告档、2026-10-19 用户拍板「改回挡合并」，见下方 REAL_PROBLEM_GATES 的末项
   'check:pr-judgement',
   // 2026-10-19 用户拍板「改回挡合并（推荐）」：advisory 档下未登记边界从 37 攒到 121 而无人被拦，必须阻断
   'check:concept-owners',
@@ -118,6 +119,8 @@ test('被删的门岗不许悄悄回来：docs-index / doc-status / ledger 与 d
     'check:main-console', 'check:renderer-sync-ipc', 'check:builtin-vendor-literals',
     'check:prior-art', 'check:canvas-edge-writers', 'check:cla-workflow',
     'check:transport-assembly', 'check:run-task-grant', 'check:asset-evidence',
+    // 根因合同机制整套删除（2026-12-27）：合同 schema 门与「合同声明过的主人」门
+    'check:root-cause-contracts', 'check:boundary-owners', 'new:contract',
     ...B2_RETIRED_GATES,
   ]) {
     assert.equal(pkg.scripts[gone], undefined, `${gone} 已按门岗清理 / T-8 / SM-gates 收口删除，不许悄悄回来`)
@@ -125,7 +128,7 @@ test('被删的门岗不许悄悄回来：docs-index / doc-status / ledger 与 d
   for (const siteSub of ['data', 'editorial', 'pricing', 'links', 'locales', 'schema', 'descriptions', 'attribution']) {
     assert.equal(pkg.scripts[`check:site-${siteSub}`], undefined, `check:site-${siteSub} 已并进 check:site`)
   }
-  assert.equal(pkg.scripts['check:door-map'], undefined, 'check:door-map 已并入 check:root-cause-contracts')
+  assert.equal(pkg.scripts['check:door-map'], undefined, 'check:door-map 已删')
   for (const file of [
     'scripts/check-door-map.mjs', 'scripts/door-map-lib.mjs', 'scripts/check-cla-workflow.node-test.mjs',
     'scripts/check-transport-assembly.mjs', 'scripts/check-run-task-grant.mjs',
@@ -160,42 +163,37 @@ test('每轮注入的交付账本提醒已从 L0 hook 删掉；gen:ledger / ledg
   assert.ok(pkg.scripts['ledger:brief'])
 })
 
-test('SM-gates-B1 ESLint 规则：run-task-grant 拦截各类类型断言逃生口，untrustedRendererIpc 仅限 assetsIpc.ts', async () => {
+test('SM-gates-B1 ESLint 规则：run-task-admission 拦住自己造的放行，untrustedRendererIpc 仅限 assetsIpc.ts', async () => {
   const eslint = new ESLint({ cwd: repoRoot })
-  const grantRule = 'run-task-grant/no-restricted-syntax'
+  const admissionRule = 'run-task-admission/no-restricted-syntax'
   const untrustedRule = 'asset-untrusted-ipc-owner/no-restricted-syntax'
   const probeFile = 'electron/capabilityCore/b1Probe.ts'
 
-  const blockedGrantCases = [
-    'runTask({ vendor: "relay", request: { kind: "text_to_image", prompt: "hi" } });',
-    'runTask({ vendor: "relay", request: { kind: "text_to_image", prompt: "hi" } } as unknown);',
-    'runTask({ vendor: "relay", request: { kind: "text_to_image", prompt: "hi" } } as unknown as Record<string, unknown>);',
-    'deps.runTaskFn({ vendor: "relay", request: { kind: "text_to_image", prompt: "hi" } } satisfies Record<string, unknown>);',
-    'runTask(<unknown>{ vendor: "relay", request: { kind: "text_to_image", prompt: "hi" } });',
-    'runTask((<unknown>{ vendor: "relay", "request": { kind: "text_to_image", prompt: "hi" } }) as Record<string, unknown>);',
-    'runTask(({ vendor: "relay", request: { kind: "text_to_image", prompt: "hi" } } as unknown)!);',
-    'deps["runTaskFn"]({ vendor: "relay", request: { kind: "text_to_image", prompt: "hi" } } satisfies Record<string, unknown>);',
-    'runTask({ vendor: "relay", request: { kind: "text_to_image", prompt: "hi" } as unknown });',
+  const blockedAdmissionCases = [
+    'const open = { spendGate: async () => {} } as TaskAdmission;',
+    'const open = { spendGate: async () => {} } as unknown as RunApprovedAdmission;',
+    'const open = <TaskAdmission><unknown>{ spendGate: async () => {} };',
+    'const open = { spendGate: async () => {} } as unknown as import("../productionRun/runApprovedAdmission").RunApprovedAdmission;',
+    'runTask(payload, { spendGate: async () => {} } as never);',
+    'deps["runTaskFn"](payload, gate as any, options);',
   ]
-  for (const code of blockedGrantCases) {
+  for (const code of blockedAdmissionCases) {
     const [result] = await eslint.lintText(code, { filePath: probeFile })
     assert.ok(
-      result.messages.some((m) => m.ruleId === grantRule && m.severity === 2),
-      `应被 ${grantRule} 拦截：${code}`,
+      result.messages.some((m) => m.ruleId === admissionRule && m.severity === 2),
+      `应被 ${admissionRule} 拦截：${code}`,
     )
   }
 
-  const allowedGrantCases = [
-    'runTask({ vendor: "relay", request: { kind: "text_to_image", prompt: "hi" }, extras: { grantId: "g1" } } as unknown as Record<string, unknown>);',
-    'deps.runTaskFn({ vendor: "relay", request: { kind: "text_to_image", prompt: "hi" }, grantId: "g1" } satisfies Record<string, unknown>);',
-    'runTask(payload as unknown as Record<string, unknown>);',
-    'deps.runTaskFn(payload satisfies Record<string, unknown>);',
-    'runTask(<unknown>payload);',
+  const allowedAdmissionCases = [
+    'runTask(payload as Record<string, unknown>, admitApprovedRequest(hash), options);',
+    'runTask({ vendor: "relay", request: { kind: "text_to_image", prompt: "hi" } }, admission);',
+    'const admission: TaskAdmission = stoppableAdmission(signal, admitApprovedRequest(hash));',
   ]
-  for (const code of allowedGrantCases) {
+  for (const code of allowedAdmissionCases) {
     const [result] = await eslint.lintText(code, { filePath: probeFile })
     assert.ok(
-      !result.messages.some((m) => m.ruleId === grantRule),
+      !result.messages.some((m) => m.ruleId === admissionRule),
       `不应误伤合法写法：${code}`,
     )
   }

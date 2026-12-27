@@ -15,5 +15,5 @@
 
 ## 交付要求
 - 截图落任务行指定目录（不往 `docs/evidence/` 提交二进制），附每张图一句话说明与 `data-board` 对账结论。
-- 跑完 `check:board-parity`、`check:mockup-contracts` 与受影响单测；只杀自己启动的 PID，不留后台 dev server。
+- 跑完 `check:board-parity` 与受影响单测；只杀自己启动的 PID，不留后台 dev server。
 - 本地提交不推送，最后一条消息交简短报告（SHA / 命令退出码 / 未验证项）。

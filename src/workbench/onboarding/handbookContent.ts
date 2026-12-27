@@ -32,7 +32,7 @@ const HANDBOOK_PIPELINE: HandbookPipelineStep[] = [
 
 /** 90 秒先尝甜头：不用读完手册，先看一条片自己跑出来。 */
 const HANDBOOK_FIRST_WIN: HandbookFirstWinStep[] = [
-  { n: 1, title: '看回放', body: '首页点「看 Nomi 怎么出片」，60 秒看整条流水线跑一遍。' },
+  { n: 1, title: '改一条现成的', body: '项目库点「新手引导」，打开一条做好的片子，改一句字、换上你的照片，就是你的。' },
   { n: 2, title: '连接模型', body: '点「连接模型」打开 APIMart 官网：注册、充值、建 Key 并复制粘贴，一个账户解锁文 / 图 / 视 / 声音。' },
   {
     n: 3,

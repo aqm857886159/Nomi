@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 
 import { createModuleRegistry } from "./moduleRegistry";
 import { createMultiShotCreateHelpers } from "./mcpGenerationMultiShot";
-import { refuseIfStoryboardRejected } from "./generationDocumentPlan";
+import { refuseIfStoryboardRejected } from "./generationDocumentPlanPatch";
 import { draftShotFromPlan } from "./mcpGenerationMultiShot";
 import { generationCandidateSchema } from "../shared/agentCapabilities/generationPlanSchemas";
 import { compileExecutionContract, type PlanCandidate } from "./executionContract";
@@ -104,9 +104,9 @@ describe("多镜 plan 入口 · 语义镜（动词交出来的那种形状）", 
 });
 
 describe("renderer refusal of an unsavable plan reaches the model as field paths", () => {
-  it("names the field, says nothing changed, and never echoes values", () => {
+  it("names the field, says nothing was changed, and never echoes values", () => {
     expect(() => refuseIfStoryboardRejected({ status: "rejected", issues: [{ path: "shots[1].durationSec", problem: "needs number, got nan" }] }))
-      .toThrow(/not saved and nothing changed.*shots\[1\]\.durationSec needs number/);
+      .toThrow(/not saved and nothing was changed.*shots\[1\]\.durationSec needs number/);
   });
   it("lets saved and unrelated replies through untouched", () => {
     expect(() => refuseIfStoryboardRejected({ status: "saved" })).not.toThrow();

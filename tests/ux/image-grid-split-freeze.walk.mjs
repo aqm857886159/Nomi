@@ -27,8 +27,9 @@ import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { canvasFitViewButton } from './_shell.mjs'
+import { canvasFitViewButton, newProjectEntry } from './_shell.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
+import { stationTimeout } from './_station-budget.mjs'
 
 const require = createRequire(import.meta.url)
 // 可调框的三档共用这一份走查：3=九宫格(3×3)、2=四视图(2×2)、1=裁剪。默认跑九宫格。
@@ -94,7 +95,7 @@ try {
   const bw = await app.browserWindow(getWin())
   await bw.evaluate((w) => { w.setBounds({ x: 0, y: 0, width: 1680, height: 1050 }); w.center() })
 
-  await clickOrFail(getWin().locator('button, [role="button"]').filter({ hasText: '新建空白项目' }), '新建空白项目', { timeout: 30_000 })
+  await clickOrFail(newProjectEntry(getWin()), '新建空白项目', { timeout: stationTimeout({ operations: 2 }) })
   await clickOrFail(getWin().getByRole('button', { name: '生成', exact: false }), '顶栏「生成」')
   await expectVisible(getWin().locator('.generation-canvas-v2__stage').first(), '生成画布没出来', 30_000)
 
@@ -155,14 +156,14 @@ try {
       if (!stage || !img || !confirm) return null
       const sr = stage.getBoundingClientRect()
       const cr = confirm.getBoundingClientRect()
-      return { stage: { x: sr.x, y: sr.y, w: sr.width, h: sr.height, bottom: sr.bottom }, nat: { w: img.naturalWidth, h: img.naturalHeight }, confirmTop: cr.top }
+      return { stage: { x: sr.x, y: sr.y, w: sr.width, h: sr.height, bottom: sr.bottom }, nat: { w: img.naturalWidth, h: img.naturalHeight }, confirm: { top: cr.top, bottom: cr.bottom } }
     })
     check('取景框舞台存在', !!geo)
     if (geo) {
       const stageRatio = geo.stage.w / geo.stage.h
       const natRatio = geo.nat.w / geo.nat.h
       check('取景框宽高比 = 原图（无 letterbox 空白）', Math.abs(stageRatio - natRatio) < 0.02, `舞台 ${stageRatio.toFixed(3)} / 原图 ${natRatio.toFixed(3)}`)
-      check('确认条在图片区之外，不压任何一格', geo.confirmTop >= geo.stage.bottom - 0.5, `确认条顶 ${geo.confirmTop.toFixed(1)} / 图片底 ${geo.stage.bottom.toFixed(1)}`)
+      check('确认条在图片区之外，不压任何一格', geo.confirm.top >= geo.stage.bottom - 0.5 || geo.confirm.bottom <= geo.stage.y + 0.5, `确认条 ${geo.confirm.top.toFixed(1)}–${geo.confirm.bottom.toFixed(1)} / 图片 ${geo.stage.y.toFixed(1)}–${geo.stage.bottom.toFixed(1)}`)
     }
   }
   // 切图前的视口与「已有的卡」：切完画布不许自己动（2026-09-25 拍板，以前这里会自己适应视图），

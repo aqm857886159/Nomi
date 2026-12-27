@@ -11,7 +11,6 @@ import {
   createProjectCanvasReadSurfaceCoordinator,
   registerProjectCanvasReadSurface,
   registerProjectCanvasReadSurfaceCoordinator,
-  sealCurrentProjectCanvasReadSnapshot,
 } from './projectCanvasReadSurface'
 
 /** Test-side action start: issue the originating project exactly as a user action would. */
@@ -130,9 +129,6 @@ function harness() {
     readProjectForOpening: vi.fn(async (input: { projectId: string }): Promise<{ record: unknown }> => ({ record: { id: input.projectId } })),
     commitCanvasRead: vi.fn(async (input: { projectId: string }) => ({
       binding: binding(String(suspensionId), input.projectId),
-    })),
-    captureCanvasReadSnapshot: vi.fn(async () => ({
-      handle: { version: 1 as const, handleId: 'captured-a', nonce: 'captured-nonce-a' },
     })),
     release: vi.fn(async () => ({ released: true as const })),
     onCanvasRead: vi.fn((handler: typeof readHandler) => {
@@ -455,25 +451,6 @@ describe('project canvas-read Surface hydration coordinator', () => {
     expect(captureCurrentProjectCanvasReadSurfaceBinding()).toBe(committed)
     unregister()
     expect(captureCurrentProjectCanvasReadSurfaceBinding()).toBeNull()
-  })
-
-  it('seals the exact submitted binding and snapshot synchronously without rechecking a later Surface', async () => {
-    const test = harness()
-    const unregister = registerProjectCanvasReadSurfaceCoordinator(test.coordinator)
-    const epoch = test.coordinator.beginHydration()
-    await epoch.waitUntilSuspended()
-    const committed = await epoch.commitCanvasRead('project-a')
-    const snapshot = { nodes: [], edges: [], groups: [], selectedNodeIds: [] }
-
-    const sealed = sealCurrentProjectCanvasReadSnapshot(committed!, snapshot)
-    expect(test.bridge.captureCanvasReadSnapshot).toHaveBeenCalledWith({ binding: committed, snapshot })
-    test.coordinator.beginHydration()
-
-    await expect(sealed).resolves.toEqual({ version: 1, handleId: 'captured-a', nonce: 'captured-nonce-a' })
-    await expect(sealCurrentProjectCanvasReadSnapshot(committed!, snapshot)).rejects.toMatchObject({
-      code: 'surface_port_suspended',
-    })
-    unregister()
   })
 
   it('registers and tears down the exact coordinator and its read source as one lifecycle', async () => {

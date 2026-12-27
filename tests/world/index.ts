@@ -8,7 +8,9 @@ import { assertRemovableTestRoot, cleanupTestTemp, makeTempDir } from "../../scr
 import fs from "node:fs";
 import path from "node:path";
 import { ensureBuiltinModelSeeds, mutateCatalog, readCatalog } from "../../electron/catalog/catalogStore";
+import { DEFAULT_SLOT_INPUT_KEY } from "../../electron/catalog/referenceReachability";
 import { createProject } from "../../electron/projects/repository";
+import { getArchetypeById } from "../../electron/shared/modelArchetypes/builtInCatalog";
 import { enqueueIntake } from "../../electron/telemetry/intakeQueue";
 import { OWNER_FILE_NAMES } from "./ownerFiles";
 import { copyOldUserData, resolveOldUserData } from "./oldUserData.mjs";
@@ -115,9 +117,18 @@ function prepareDirs(rootDir: string, dirs?: Pick<WorldSpec, "settingsDir" | "pr
   return { settingsDir, projectsDir, homeDir };
 }
 
-/** 让一个模型「选得到」的占位映射：每个发布方式一条（没写发布方式就按模型类型给一条）。 */
+/** 档案写明的参考格（首帧、参考图……）各自的请求键。模板里不写它们，产品会照实认定「这家收不下参考」，把这几种方式藏掉。 */
+function referenceParams(archetypeId: unknown): Payload {
+  const modes = getArchetypeById(typeof archetypeId === "string" ? archetypeId : undefined)?.modes ?? [];
+  const keys = modes.flatMap((mode) => mode.slots.length && mode.combineSlotsInto
+    ? [mode.combineSlotsInto.key]
+    : mode.slots.map((slot) => slot.inputKey ?? DEFAULT_SLOT_INPUT_KEY[slot.kind]));
+  return Object.fromEntries(keys.filter(Boolean).map((key) => [key, `{{request.params.${key}}}`]));
+}
+
+/** 让一个模型「选得到」的占位映射：每个发布方式一条（没写发布方式就按模型类型给一条），档案写明的参考都收得下。 */
 function selectableMappings(model: Payload): Payload[] {
-  const meta = (model.meta ?? {}) as { adapter?: { publicationModes?: string[]; modes?: Array<{ taskKind?: string }> } };
+  const meta = (model.meta ?? {}) as { archetypeId?: unknown; adapter?: { publicationModes?: string[]; modes?: Array<{ taskKind?: string }> } };
   const modeTasks = (meta.adapter?.modes ?? []).map((mode) => String(mode.taskKind)).filter((task) => task !== "undefined");
   const kind = String(model.kind ?? "text");
   const tasks = meta.adapter?.publicationModes?.length
@@ -136,7 +147,7 @@ function selectableMappings(model: Payload): Payload[] {
       method: "POST",
       path: `/fixture/${taskKind}`,
       headers: { "Content-Type": "application/json" },
-      body: { model: "{{model.modelKey}}", prompt: "{{request.prompt}}" },
+      body: { model: "{{model.modelKey}}", prompt: "{{request.prompt}}", ...(taskKind.startsWith("text_to_") ? {} : referenceParams(meta.archetypeId)) },
       response_mapping: kind === "video" ? { video_url: "data.0.url" } : { image_url: "data.0.url" },
     },
   }));
@@ -155,7 +166,7 @@ export function buildWorld(spec: WorldSpec = {}): World {
     const keys = spec.encryptedApiKeys;
     if ((c && (c.vendors?.length || c.models?.length || c.mappings?.length)) || (keys && Object.keys(keys).length)) {
       mutateCatalog((tx, state) => {
-        for (const vendor of c?.vendors ?? []) tx.upsertVendor(vendor);
+        for (const vendor of c?.vendors ?? []) tx.upsertVendor(vendor as Parameters<typeof tx.upsertVendor>[0]);
         for (const entry of c?.models ?? []) {
           const { selectable, ...model } = entry;
           tx.upsertModel(model);

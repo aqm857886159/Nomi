@@ -107,6 +107,7 @@ export const ASSET_IMPORT_FAILURE_REASONS = [
   'unsupported-kind',
   'no-disk-space',
   'over-hard-cap',
+  'unreadable-photo',
   'link-expired',
   'link-unreachable',
   'import-failed',
@@ -170,8 +171,12 @@ export const LANE_ERROR_CODES = [
   'agent_lane_conversation_exists',
   /** 要删的正是当前这条。 */
   'agent_lane_conversation_in_use',
-  /** 这一轮还在跑，换模型得先停。 */
+  /** 这一轮还在跑，换模型、整理前面的对话都得先停。 */
   'agent_lane_busy_running',
+  /** 前面的对话还太短，或者刚整理过，没有可整理的。 */
+  'agent_lane_tidy_nothing',
+  /** 创作者点了「现在整理」，没整理成（诊断串里是真正的原因）。 */
+  'agent_lane_tidy_failed',
   /** 答的那张审批卡已经不在等了（切走/超时/已答过）。 */
   'agent_lane_approval_missing',
   /** 兜底：没被上面任何一条认领的失败。**它的诊断串不是给用户看的**。 */
@@ -293,6 +298,7 @@ const DOMAIN_PROBLEM_CLASSES = {
     agent_lane_conversation_exists: 'user',
     agent_lane_conversation_in_use: 'user',
     agent_lane_busy_running: 'user',
+    agent_lane_tidy_nothing: 'user',
     agent_lane_execute_failed: 'unknown',
   } satisfies Record<LaneErrorCode, NomiProblemClass>,
   laneTool: {
@@ -539,6 +545,7 @@ export const PROJECT_TRASH_FAILURE_REASONS = codeKeys(DOMAIN_PROBLEM_CLASSES.tra
 export type JianyingFailureCode = DomainWireCode<'jianying'>
 
 export type GenerationProblemCode = DomainWireCode<'draft'>
+/** @internal 只给测试用 */
 export const GENERATION_PROBLEM_CODE_LIST = codeKeys(DOMAIN_PROBLEM_CLASSES.draft)
 
 export type AdmissionRejectionCode = DomainWireCode<'admission'>
@@ -563,6 +570,7 @@ export const POLICY_CODES: ReadonlySet<PublicToolCode> = new Set<PublicToolCode>
   ...SAFE_CANVAS_READ_CODES, ...MCP_SESSION, ...INTEGRATION_ERROR_CODES, ...MCP_APPROVAL,
   'mcp_connection_unauthenticated', 'legacy_path_forbidden', 'not_ready',
 ])
+/** @internal 只给测试用 */
 export const PUBLIC_ERROR_CODES: readonly PublicToolCode[] = [...codeKeys(DOMAIN_PROBLEM_CLASSES.mcp)].sort()
 
 export const CLOSED_TRAJECTORY_TOOL_FAILURE_CODES: ReadonlySet<string> = new Set<string>([

@@ -50,8 +50,6 @@ export type DesktopConnectorBridge = {
       routeStatus: () => Promise<TikhubRouteStatus>
       /** 手动指定线路（auto / 强制 io / 强制 dev）。 */
       setRoute: (payload: { mode: TikhubRouteMode }) => Promise<TikhubRouteStatus>
-      /** 只解析（不落盘）——用于在落素材/拆解前展示费用确认。失败按三段式（含风控波动诚实提示）。 */
-      resolveShareUrl: (payload: { shareUrl: string }) => Promise<TikhubResolvedShareVideo>
       /** 解析 + 落成项目视频素材（带 AssetSourceEvidence，usageStatus:'rights_unknown'）。 */
       importToProject: (payload: { projectId: string; shareUrl: string }) => Promise<TikhubImportResult>
       /**

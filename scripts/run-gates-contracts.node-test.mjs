@@ -166,7 +166,13 @@ test('advisory 之外的门岗失败照样阻断，即使同一轮里有 advisor
   assert.deepEqual(result.failures.map((failure) => failure.name), ['check:filesize'])
   assert.deepEqual(result.advisoryFailures.map((failure) => failure.name), ['check:ledger'])
   // 不在 GitHub Actions 里就不打注解（本地跑不该刷一堆 ::warning::）。
-  assert.doesNotMatch(h.output(), /::warning/)
+  assert.doesNotMatch(h.output(), /::(?:warning|error)/)
+})
+
+test('在云端，阻断失败逐道报成带名字的注解', async () => {
+  const h = harness({ 'check:filesize': { code: 1, output: 'filesize 822>814\n' } })
+  await runGateSuite({ gates: ['check:ledger', 'check:filesize'], advisory: new Set(), runGate: h.runGate, write: h.write, env: ACTIONS_ENV })
+  assert.deepEqual(h.output().split('\n').filter((line) => line.startsWith('::')), ['::error title=check:filesize::check:filesize 没过。本机重跑：pnpm run check:filesize'])
 })
 
 test('信号中断当失败处理，不当通过', async () => {
@@ -193,35 +199,6 @@ test('配置面 fail-closed：空链 / 重名 / 过期 advisory / 不存在的�
   assert.deepEqual([...parsed.advisory], ['check:a', 'check:b'])
 })
 
-test('--only / --except 把同一份清单切成两半：两半合起来不多不少，错用（同时给、点名不存在、切空）都报错', () => {
-  const list = ['check:a', 'check:b', 'check:c']
-  const rest = parseGateArgs(['--except=check:b', ...list])
-  const slow = parseGateArgs(['--only=check:b', ...list])
-  assert.deepEqual(rest.gates, ['check:a', 'check:c'])
-  assert.deepEqual(slow.gates, ['check:b'])
-  assert.deepEqual([...rest.gates, ...slow.gates].sort(), list)
-  assert.deepEqual(rest.deferred, ['check:b'])
-  assert.deepEqual(parseGateArgs(list).deferred, [])
-  assert.throws(() => parseGateArgs(['--only=check:a', '--except=check:b', ...list]), /不能同时给/)
-  assert.throws(() => parseGateArgs(['--only=check:gone', ...list]), /不在链里/)
-  assert.throws(() => parseGateArgs(['--except=check:a,check:b,check:c', ...list]), /没有任何门岗可跑/)
-})
-
-test('分作业核对：--except 的门没有 --only 作业接手 → 红；接上 → 绿；真仓库的 profiles 是绿的', async () => {
-  const { splitCoverageProblems } = await import('./check-gates-chain.mjs')
-  const stage = (id, args) => ({ id, command: 'pnpm', args })
-  const profiles = { 'ci-contracts': ['contracts'], 'ci-contracts-hooks': ['contracts-hooks'] }
-  const good = { contracts: stage('contracts', ['run', 'gates:contracts', '--except=check:slow']), 'contracts-hooks': stage('contracts-hooks', ['run', 'gates:contracts', '--only=check:slow']) }
-  assert.deepEqual(splitCoverageProblems(good, profiles), [])
-  // 反例 1：接手的 profile 没在 CI 里
-  assert.match(splitCoverageProblems(good, { 'ci-contracts': ['contracts'] }).join('\n'), /check:slow：stage「contracts」.*没有任何 CI stage/)
-  // 反例 2：接手的 stage 点名了别的门
-  const wrong = { ...good, 'contracts-hooks': stage('contracts-hooks', ['run', 'gates:contracts', '--only=check:other']) }
-  assert.match(splitCoverageProblems(wrong, profiles).join('\n'), /check:slow/)
-  const { PROFILES, STAGES } = await import('../tests/system/profiles.mjs')
-  assert.deepEqual(splitCoverageProblems(STAGES, PROFILES), [])
-})
-
 test('慢测试名单：文件被挪出命令又没接到别处 → 红；真仓库绿', async () => {
   const { slowTestFileProblems, resolveReachable } = await import('./check-gates-chain.mjs')
   const { discoverFullLaneRunnerNodeTests, readNodeTestExclusions, trackedNodeTests } = await import('./node-test-discovery.mjs')
@@ -238,9 +215,9 @@ test('慢测试名单：文件被挪出命令又没接到别处 → 红；真仓
     exclusionsDoc: readNodeTestExclusions(repoRoot),
   }))
   assert.deepEqual(slowTestFileProblems(scripts, reachable, SLOW_TEST_FILES, { fullLaneCoveredFiles }), [])
-  // 反例 1：把那份重测试从拆出的脚本里拿掉，它就既不在 check:claude-hooks 也不在任何别处
-  const broken = { ...scripts, 'check:claude-hooks-real-entry': 'node --test ./scripts/other.node-test.mjs' }
-  assert.match(slowTestFileProblems(broken, resolveReachable(broken, 'gates'), SLOW_TEST_FILES, { fullLaneCoveredFiles }).join('\n'), /pre-push-contracts\.node-test\.mjs.*没人跑/)
+  // 反例 1：把一份重测试从它的脚本里拿掉，它就没人跑了
+  const broken = { ...scripts, 'check:verb-host-conformance': 'node ./scripts/other.mjs' }
+  assert.match(slowTestFileProblems(broken, resolveReachable(broken, 'gates'), SLOW_TEST_FILES, { fullLaneCoveredFiles }).join('\n'), /check-verb-host-conformance\.node-test\.mjs.*没人跑/)
   // 反例 2：从 fullLaneCoveredFiles 剔除 tier2.node-test.mjs，或拿掉 test:node-suites 接线 → 必须点名没人跑
   const missingTier2 = new Set([...fullLaneCoveredFiles].filter((file) => file !== 'evals/t-text/tier2.node-test.mjs'))
   assert.match(slowTestFileProblems(scripts, reachable, SLOW_TEST_FILES, { fullLaneCoveredFiles: missingTier2 }).join('\n'), /tier2\.node-test\.mjs.*没人跑/)

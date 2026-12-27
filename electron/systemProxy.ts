@@ -228,6 +228,7 @@ export function normalizeExplicitProxyUrl(raw: string | null | undefined): strin
 const PROXY_TUNNEL_TIMEOUT_MS = 30_000;
 let proxyTunnelTimeoutMs = PROXY_TUNNEL_TIMEOUT_MS;
 
+/** @internal 只给测试用 */
 export function setProxyTunnelTimeoutForTests(ms: number): void {
   proxyTunnelTimeoutMs = ms;
 }
@@ -560,7 +561,7 @@ export function rememberProxyStateForTests(resolution: ProxyResolution): void {
     chromiumConfig: activeRoute?.chromiumConfig ?? { mode: 'system' } });
 }
 
-/** 测试钩子：清空模块级代理诊断状态（生效标签 + unsupported 详情）。 */
+/** 测试钩子：清空模块级代理诊断状态（生效标签 + unsupported 详情）。 @internal 只给测试用 */
 export function resetProxyStateForTests(): void {
   activeProxyLabel = null;
   unsupportedProxyDetail = null;

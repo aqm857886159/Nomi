@@ -178,7 +178,7 @@ export async function stopVideoImportTranscodes(): Promise<number> {
   return abortInflightTranscodes();
 }
 
-/** Vitest 隔离用：把退出排空关上的门重新打开（生产里退出了就不再开）。 */
+/** Vitest 隔离用：把退出排空关上的门重新打开（生产里退出了就不再开）。 @internal 只给测试用 */
 export function resetVideoImportTranscodesForTests(): void {
   acceptingTranscodes = true;
 }

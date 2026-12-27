@@ -6,7 +6,7 @@
 //   · 画布那条路自己写了 30MB / 600MB 两个常量，而素材库「上传」按钮把图/视频转手给它，
 //     于是画布的上限悄悄变成了素材库的上限（用户看到「已跳过：1 个过大」，连数字都没有）；
 //   · 音频、Agent 附件、全景各自还有第三、第四、第五个常量。
-// 收口成一份声明后，新增入口只能来这里登记，不许在调用点自己判（`check:media-import-owner` 守）。
+// 收口成一份声明后，新增入口只能来这里登记，不许在调用点自己判。
 //
 // 住在 electron/shared/ 是因为渲染层也要用它：R26 只允许渲染层 import 中立契约层
 // （.dependency-cruiser.mjs 的 src-no-import-electron 对 `^electron/shared/` 放行）。
@@ -142,6 +142,7 @@ export type MediaImportRejection =
   | { reason: 'unsupported-kind'; kind: MediaKind | null; accepted: readonly MediaKind[]; narrowedBecause: string | null }
   | { reason: 'no-disk-space'; fileBytes: number; freeBytes: number; neededBytes: number }
   | { reason: 'over-hard-cap'; fileBytes: number; capBytes: number; because: string }
+  | { reason: 'unreadable-photo' }
 
 /**
  * 把 `{ ok: false }` 分配到每个拒绝分支上，而不是写成 `{ ok: false } & MediaImportRejection`。

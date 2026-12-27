@@ -1,0 +1,210 @@
+{
+  "$comment": "把前面的对话整理成要点：用量圈点开后最下面那一栏、正在整理的一行、整理完留在对话里的一行。用量圈自己的新样子（放回工具行、三行占比、装到多少自动整理）是同一套图里的另一件事，不在这份清单里。",
+  "board": "ContextTidy",
+  "supersededBy": "docs/design/boards/2026-12-27-usage-ring/UsageRing.board.json",
+  "approvedOn": "2026-12-26",
+  "stage": "built",
+  "manifestOnly": true,
+  "approval": {
+    "status": "已拍板",
+    "date": "2026-12-26",
+    "approver": "Mac 协调（小的可见改动由协调自批，2026-12-14 决定）",
+    "quote": "「整理旧对话时看得见「正在整理」，也能自己点」「用 `08-整理中.png`、`05-整理完.png` 这两张；用量圈本身不归你」",
+    "canvas": "助手面板用量圈那套图 12 张（不进仓库），本清单对应 02 点开、05 整理完、08 整理中",
+    "source": "PR 正文的「拍板图」"
+  },
+  "designIntent": "聊得很长以后，助手会把前面的话收成要点再往下聊。以前这件事悄悄发生，创作者只觉得它卡住了；想自己挑个时候整理也没有地方点。现在正在整理时看得见一行字，整理完对话里留一行能点开看收成了什么，圈里可以自己点，还能写一句特别要记住的。",
+  "priorArt": [
+    {
+      "kind": "same-surface",
+      "product": "剪映",
+      "url": "https://www.capcut.com/help",
+      "absent": "帮助中心没有助手长对话整理的说明；应用内没看（缺口）。"
+    },
+    {
+      "product": "VS Code",
+      "layer": "interaction-ui",
+      "url": "https://github.com/microsoft/vscode/blob/main/src/vs/workbench/contrib/chat/browser/widgetHosts/viewPane/chatContextUsageDetails.ts",
+      "takeaway": "用量圈点开的卡片最下面是动作区，整理对话的动作（compactAgentHostConversation）放在那里，上面才是用量明细。",
+      "decisionImpact": "确认了入口放在圈点开以后的最下面（tidy.form），不在输入框旁边再加一颗钮。",
+      "whatNotCopied": "不抄「快到上限质量可能下降」那句警告：自动整理开着，装到多少都不用吓人。"
+    },
+    {
+      "product": "Claude Code",
+      "layer": "interaction-ui",
+      "url": "https://code.claude.com/docs/en/costs",
+      "takeaway": "「/compact Focus on code samples and API usage」：整理时可以顺手说一句要留住什么。",
+      "decisionImpact": "改变了那一栏：除了一颗钮，左边有一格「要记住什么？可不填」（tidy.form）。",
+      "whatNotCopied": "不要斜杠命令，创作者不背命令。"
+    }
+  ],
+  "boundarySheet": [
+    {
+      "where": "圈点开后的那一栏 · 英文最长",
+      "max": "按钮「Summarizing…」完整，占位字「What to keep (optional)」收成省略号",
+      "source": "src/i18n/locales/agentPanelV4.ts（tidyRemember / tidyBusy）",
+      "layout": "弹窗宽 288，输入格占剩下的宽，按钮不折行；面板更窄时弹窗跟着面板收",
+      "board": "ContextTidy",
+      "element": "tidy.form"
+    },
+    {
+      "where": "要记住的那句话 · 最长",
+      "max": "500 个字",
+      "source": "src/workbench/ai/v4/AgentPanelV4Context.tsx（maxLength）",
+      "layout": "单行输入格，长了在格子里横着滚，不撑高弹窗",
+      "board": "ContextTidy",
+      "element": "tidy.form"
+    },
+    {
+      "where": "整理成的要点 · 最长",
+      "max": "没有上限，由模型写多长定",
+      "source": "electron/shared/agentLane/laneProjection.ts（tidied）",
+      "layout": "默认收成一行，点开才展开，在对话里跟着一起滚；没有空格的长串折行",
+      "board": "ContextTidy",
+      "element": "tidy.done"
+    }
+  ],
+  "components": [
+    "src/workbench/ai/v4/AgentPanelV4Context.tsx"
+  ],
+  "appearsIn": [
+    {
+      "place": "助手面板用量圈点开后的卡片最下面",
+      "files": [
+        "src/workbench/ai/v4/AgentPanelV4Composer.tsx"
+      ],
+      "board": "ContextTidy",
+      "element": "tidy.form"
+    },
+    {
+      "place": "助手输入框上沿，和其他状态提醒同一处",
+      "files": [
+        "src/workbench/ai/ProjectAgentResidentShell.tsx"
+      ],
+      "board": "ContextTidy",
+      "element": "tidy.running"
+    },
+    {
+      "place": "助手对话里，整理发生的那个位置",
+      "files": [
+        "src/workbench/ai/v4/AgentPanelV4Panel.tsx"
+      ],
+      "board": "ContextTidy",
+      "element": "tidy.done"
+    }
+  ],
+  "appearsInExcluded": [
+    {
+      "file": "src/devlab/designLab/v4/states/01-vocabulary.tsx",
+      "reason": "设计实验室的样品页，只在开发时看，用的就是同一个生产组件"
+    },
+    {
+      "file": "src/devlab/designLab/v4/states/03-flow.tsx",
+      "reason": "设计实验室的样品页（整块助手面板正在整理时），只在开发时看，用的就是同一个生产组件"
+    },
+    {
+      "file": "src/devlab/designLab/v4/states/09-context.tsx",
+      "reason": "设计实验室的样品页（用量圈各种样子），只在开发时看，用的就是同一个生产组件"
+    }
+  ],
+  "functionCensus": [
+    {
+      "censusId": "CT-1",
+      "function": "自己挑个时候整理前面的对话",
+      "before": "没有。只能等它自己整理，或者另开一个新对话",
+      "after": "tidy.form",
+      "placement": "menu",
+      "ifRemoved": "做完一段想换下一段时，只能带着整段旧话往下聊，每次发出去的都长",
+      "frequency": "不知道。平时它自己会整理，自己点只在换下一段活之前",
+      "peerPlacement": "VS Code 放在用量圈点开后的动作区；Claude Code 是一条斜杠命令"
+    },
+    {
+      "censusId": "CT-2",
+      "function": "知道它现在是在整理，不是卡住",
+      "before": "没有。画面停着，和卡住一个样子",
+      "after": "tidy.running",
+      "placement": "direct",
+      "ifRemoved": "十几秒没动静，创作者会去点停"
+    },
+    {
+      "censusId": "CT-3",
+      "function": "看前面的话被收成了什么",
+      "before": "没有",
+      "after": "tidy.done",
+      "placement": "direct",
+      "ifRemoved": "助手忘了某句话时，看不出是整理时漏掉的"
+    }
+  ],
+  "priorDecisions": [
+    {
+      "what": "用量圈点开的卡片在输入框上面，不盖正在打的字",
+      "source": "docs/design/boards/2026-12-02-ux-u1-agent-topbar/UxU1AgentTopbar.board.json",
+      "stillValid": "算数：卡片的位置和收法没动，只在最下面加一栏，宽度从 230 加到 288（和拍板图一样宽），好放下英文"
+    },
+    {
+      "what": "占比不知道就不写百分比，也不画空圈",
+      "source": "src/workbench/ai/v4/AgentPanelV4Context.tsx 文件头",
+      "stillValid": "算数：模型没写能装多少时圈不画，整理照样能点"
+    }
+  ],
+  "elements": [
+    {
+      "id": "tidy.form",
+      "region": "用量圈点开后的卡片最下面",
+      "label": "一格「要记住什么？可不填」、一颗黑色「现在整理」、下面一行「原话都留着」；正在整理时按钮写「正在整理…」点不动，助手在回话时也点不动",
+      "change": "added",
+      "states": [
+        "empty",
+        "loading",
+        "disabled",
+        "long-text",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/ai/v4/AgentPanelV4Context.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "点「现在整理」后卡片收起，填的那句话交给写要点的模型",
+        "助手在回话时按钮点不动",
+        "没什么可整理时说得出来，一次请求也不发"
+      ]
+    },
+    {
+      "id": "tidy.running",
+      "region": "输入框上沿",
+      "label": "「正在整理前面的对话…」一行会流光的灰字；自己点的和它自动整理的都出现；输入框还在，话照样能打，按停能停",
+      "change": "added",
+      "states": [
+        "loading",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/ai/v4/AgentPanelV4Context.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "整理开始时出现，整理完、停下、没整理成都会消失",
+        "整理时发出的话排着，整理完接着答"
+      ]
+    },
+    {
+      "id": "tidy.done",
+      "region": "对话里，整理发生的位置",
+      "label": "一条细线，下面一行「前面聊的整理成了要点」，点开看要点；线上面的原话一句不少",
+      "change": "added",
+      "states": [
+        "long-text",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/ai/v4/AgentPanelV4Context.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "整理后原话条数不变，关掉重开这一行还在",
+        "点开能读到要点"
+      ]
+    }
+  ]
+}

@@ -17,6 +17,10 @@ import type { GenerationCanvasNode, GenerationNodeResult } from '../../../genera
 import type { StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
 
 const calls = vi.hoisted(() => ({ execute: vi.fn(), disk: new Map<string, unknown>(), confirm: vi.fn(), consent: vi.fn(), unknown: vi.fn() }))
+vi.mock('../../../generationCanvas/runner/approvedCanvasRequest', async importOriginal => ({
+  ...await importOriginal<typeof import('../../../generationCanvas/runner/approvedCanvasRequest')>(),
+  ...(await import('../../../generationCanvas/runner/approvedCanvasRequestTestUtils')).approvalsForTest,
+}))
 vi.mock('../../../../desktop/bridge', () => ({ getDesktopBridge: () => ({ projects: { applyCanvasNodePatch: vi.fn(async () => ({ applied: true })) } }) }))
 vi.mock('../../../library/localProjectStore', () => ({
   readLocalProjectAsync: async (id: string) => structuredClone(calls.disk.get(id) ?? null),
@@ -28,14 +32,15 @@ vi.mock('../../../generationCanvas/runner/nodeModelHealth', () => ({ recordNodeM
 vi.mock('../../../../config/useModelOptions', () => ({ preloadModelOptions: async () => [] }))
 vi.mock('../../../generationCanvas/agent/availableModels', async importOriginal => ({
   ...await importOriginal<typeof import('../../../generationCanvas/agent/availableModels')>(),
-  resolveStoryboardImageDefault: async () => ({}), resolveStoryboardVideoDefault: async () => ({}), listAvailableModelsForAgent: async () => [],
+  resolveStoryboardImageDefault: async () => ({}), resolveStoryboardVideoDefault: async () => ({}), listAvailableModelsForAgent: async () => (await import('./storyboardLandingTestUtils')).pricedCatalog(),
 }))
 vi.mock('../../../generationCanvas/agent/applyCanvasToolCall', () => ({
-  applyCanvasToolCall: async (_tool: string, args: { nodes: { clientId: string; kind?: string; prompt?: string; storyboardKeyframe?: boolean; metadata?: Record<string, unknown> }[] }, gesture?: CanvasGestureContext) => {
+  applyCanvasToolCall: async (_tool: string, args: { nodes: { clientId: string; kind?: string; prompt?: string }[] }, gesture?: CanvasGestureContext) => {
+    const { landedMeta } = await import('./storyboardLandingTestUtils')
     const write = () => {
       const clientIdToNodeId: Record<string, string> = {}
       for (const node of args.nodes) {
-        clientIdToNodeId[node.clientId] = useGenerationCanvasStore.getState().addNode({ kind: node.kind === 'video' ? 'video' : 'image', prompt: node.prompt ?? 'fixture', meta: { ...node.metadata, ...(node.storyboardKeyframe ? { storyboardKeyframe: true } : {}) } }).id
+        clientIdToNodeId[node.clientId] = useGenerationCanvasStore.getState().addNode({ kind: node.kind === 'video' ? 'video' : 'image', prompt: node.prompt ?? 'fixture', meta: landedMeta(node) }).id
       }
       return { clientIdToNodeId }
     }
@@ -273,16 +278,17 @@ it('B6: a previously completed shot explicitly checked on the first card still r
 })
 
 import { createStoryboardActionGuard } from './storyboardActionGuard'
+import { PRICED_SHOT } from './storyboardLandingTestUtils'
 it.each(['user', 'agent'] as const)('B6: %s uses the same ownership filter for a changed-price second card', async initiator => {
-  const current = plan(); current.shots.push({ ...current.shots[0], index: 3, shotId: 'shot-3' }); seed(current)
-  const guard = createStoryboardActionGuard({ plan: current, designId: 'design', shotIds: current.shots.map(s => s.shotId!), readPlan: async () => readCurrentPlan(), writePlan: next => useWorkbenchStore.getState().setStoryboardPlan(next, 'doc', 'design') })
+  const current = plan(); current.shots.push({ ...current.shots[0], index: 3, shotId: 'shot-3' }); current.shots = current.shots.map(shot => ({ ...shot, ...PRICED_SHOT })); seed(current)
+  const guard = createStoryboardActionGuard({ plan: current, designId: 'design', shotIds: current.shots.map(s => s.shotId!), readPlan: async () => readCurrentPlan(), editPlan: edit => useWorkbenchStore.getState().editStoryboardPlan({ documentId: 'doc', designId: 'design' }, edit)?.plan ?? null })
   const release = holdAnchors(), onConsented = vi.fn()
   const batch = runStoryboardBatch({ initiator, documentId: 'doc', designId: 'design', plan: current, actionGuard: guard, assertCurrent: () => guard.assertCurrent(), assertAuthorCurrent: guard.assertAuthorCurrent }, rowsOf(current), undefined, onConsented)
   await vi.waitFor(() => expect(calls.execute).toHaveBeenCalledTimes(1))
   await editor(current).clickRow('shot-2')
   const owned = structuredClone(nodeOfShot('shot-2'))
   const latest = readCurrentPlan()
-  useWorkbenchStore.getState().setStoryboardPlan({ ...latest, shots: latest.shots.map(s => s.shotId === 'shot-1' ? { ...s, params: { resolution: '4k' } } : s) }, 'doc', 'design')
+  useWorkbenchStore.getState().setStoryboardPlan({ ...latest, shots: latest.shots.map(s => s.shotId === 'shot-1' ? { ...s, params: { resolution: '4K' } } : s) }, 'doc', 'design')
   release(); await batch
   expect(sends('shot-1')).toBe(1); expect(sends('shot-3')).toBe(1); expect(sends('shot-2')).toBe(1)
   expect(nodeOfShot('shot-2').result).toEqual(owned.result)

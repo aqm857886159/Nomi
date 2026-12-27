@@ -91,6 +91,7 @@ export function rememberTaskResult(projectId: string, fingerprint: string | unde
   cache.set(key(projectId, fingerprint), JSON.parse(JSON.stringify(result)) as TaskResultLike);
 }
 
+/** @internal 只给测试用 */
 export function resetFingerprintCacheForTests(): void {
   cache.clear();
 }

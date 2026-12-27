@@ -122,7 +122,7 @@ describe('lane provider failure: transient / recovered', () => {
 describe('lane skill provenance', () => {
   /**
    * 技能是「这一轮按哪套方法做」的唯一开关，而它**已经**随消息落盘
-   * （`LaneInputMessage.context.skillKey`，pi 的自定义消息扩展）。这条钉的是「投影不许把它丢掉」：
+   * （`LaneInputMessage.details.skillKey`，pi 的自定义消息扩展）。这条钉的是「投影不许把它丢掉」：
    * 丢掉之后面板只能靠「当前选中的技能」去猜，而那会把今天选的技能追认到昨天那句话上。
    */
   function laneWith(messages: LaneSnapshot['transcript']): LaneSnapshot {
@@ -134,20 +134,29 @@ describe('lane skill provenance', () => {
     }
   }
 
-  // pi 的自定义消息（`role: 'nomi.input'`）在 `AgentMessage` 的公开 union 里没有分支，
-  // 所以这里整条 entry 一次性断言成 transcript 的元素类型——按字段去索引那个 union 取不到 `message`。
   const input = (seq: number, content: string, context: Record<string, unknown>): LaneSnapshot['transcript'][number] => ({
     id: `e${seq}`, parentId: null, seq, timestamp: seq, type: 'message',
-    message: { role: 'nomi.input', content, timestamp: seq, context },
+    message: { role: 'custom', customType: 'nomi.input', content, display: true, timestamp: seq, details: context },
   } as unknown as LaneSnapshot['transcript'][number])
+
+  it('说这句话时在片子里选着哪一段，跟着这句话一起留着；选了好几段、站在画布上就没有', () => {
+    const about = (target: Record<string, unknown>) => {
+      const [part] = projectLaneSnapshot(laneWith([input(1, '短一秒', { target })]), { pricing: 'unpriced', supportedThinkingLevels: ['off'] }).parts
+      return part?.kind === 'user' ? part.aboutClipId : 'not a user line'
+    }
+    expect(about({ kind: 'timeline', clipIds: ['shot-9'] })).toBe('shot-9')
+    expect(about({ kind: 'timeline', clipIds: ['shot-9', 'shot-10'] })).toBeUndefined()
+    expect(about({ kind: 'timeline', clipIds: [] })).toBeUndefined()
+    expect(about({ kind: 'canvas', nodeIds: ['shot-9'] })).toBeUndefined()
+  })
 
   it('keeps queued targets out of the active transcript projection', () => {
     const storyboardTarget = { projectId: 'p', sourceDocumentId: 'a', sourceDocumentRevision: 3,
       sourceDocumentContentHash: 'h', targetKind: 'storyboard', requestId: 'request-a', plans: [] }
     const lane: LaneSnapshot = {
       ...laneWith([input(1, 'A', { storyboardTarget })]),
-      queues: [{ entryId: 'queued-b', kind: 'followUp', message: { role: 'nomi.input', content: 'B', timestamp: 2,
-        context: { approvalPolicy: { mode: 'request' }, storyboardTarget: { ...storyboardTarget, sourceDocumentId: 'b' } } } }] as unknown as LaneSnapshot['queues'],
+      queues: [{ entryId: 'queued-b', kind: 'followUp', message: { role: 'custom', customType: 'nomi.input', content: 'B', display: true, timestamp: 2,
+        details: { approvalPolicy: { mode: 'request' }, storyboardTarget: { ...storyboardTarget, sourceDocumentId: 'b' } } } }] as unknown as LaneSnapshot['queues'],
     }
     const projection = projectLaneSnapshot(lane, { pricing: 'unpriced', supportedThinkingLevels: ['off'] })
     expect(projection.parts).toHaveLength(1)
@@ -173,7 +182,7 @@ describe('lane user attachments', () => {
   })
   const input = (seq: number, content: string, context: Record<string, unknown>): LaneSnapshot['transcript'][number] => ({
     id: `e${seq}`, parentId: null, seq, timestamp: seq, type: 'message',
-    message: { role: 'nomi.input', content, timestamp: seq, context },
+    message: { role: 'custom', customType: 'nomi.input', content, display: true, timestamp: seq, details: context },
   } as unknown as LaneSnapshot['transcript'][number])
   const policy = { mode: 'request' }
   const facts = { pricing: 'unpriced' as const, supportedThinkingLevels: ['off' as const] }
@@ -389,10 +398,10 @@ describe('trimLaneProjectionForIpc', () => {
   })
 })
 
-// 「已用」那个数（上下文占用）只认供应商**报过**的用量。pi-ai 每条回复的 usage 先填四个 0，
+// 花了多少只认供应商**报过**的用量。pi-ai 每条回复的 usage 先填四个 0，
 // 只有收到供应商的用量报文才改写（`pi-ai/dist/api/openai-completions.js` 第 88 / 294 行）；
 // 半路叫停、请求失败、供应商根本不报用量时，那四个 0 是「没量过」，不是「装了 0 个」。
-describe('lane context usage: an unreported reply is unknown, not zero', () => {
+describe('lane cost: an unreported reply is unknown, not zero', () => {
   type Entry = LaneSnapshot['transcript'][number]
   const facts = { pricing: 'priced' as const, supportedThinkingLevels: ['off' as const] }
   const measured = { input: 9, output: 4, cacheRead: 2, cacheWrite: 0, totalTokens: 15,
@@ -407,25 +416,12 @@ describe('lane context usage: an unreported reply is unknown, not zero', () => {
     configuration: { model: { provider: 'fixture', modelId: 'fixture' }, thinkingLevel: 'off', activeToolNames: [] },
     stats: { messageCount: transcript.length, usage: measured }, transcript }, facts).usage
 
-  it('a stopped reply that never got a usage report keeps the last measured context (was: drops to 0)', () => {
-    const usage = project([user('u1', 1), reply('a1', 2, { usage: measured }), user('u2', 3), reply('a2', 4, { stopReason: 'aborted' })])
-    expect(usage.contextTokens).toEqual({ state: 'known', value: 11 })
+  it('nothing was ever measured → cost is unknown, never a drawn 0', () => {
+    expect(project([user('u1', 1), reply('a1', 2, { stopReason: 'aborted' })]).cost).toEqual({ state: 'unknown', reason: 'no-settled-turn' })
   })
 
-  it('a failed request with no usage report does the same', () => {
-    const usage = project([user('u1', 1), reply('a1', 2, { usage: measured }), user('u2', 3), reply('a2', 4, { stopReason: 'error', errorMessage: 'boom' })])
-    expect(usage.contextTokens).toEqual({ state: 'known', value: 11 })
-  })
-
-  it('when nothing was ever measured, context and cost are unknown — never a drawn 0', () => {
-    const usage = project([user('u1', 1), reply('a1', 2, { stopReason: 'aborted' })])
-    expect(usage.contextTokens).toEqual({ state: 'unknown', reason: 'no-settled-turn' })
-    expect(usage.cost).toEqual({ state: 'unknown', reason: 'no-settled-turn' })
-  })
-
-  it('a stop after the provider DID report usage (some vendors send input up front) still counts', () => {
+  it('a stop after the provider DID report usage counts as a settled cost', () => {
     const early = { ...measured, input: 30, output: 0, cacheRead: 0, totalTokens: 30 }
-    const usage = project([user('u1', 1), reply('a1', 2, { usage: measured }), user('u2', 3), reply('a2', 4, { stopReason: 'aborted', usage: early })])
-    expect(usage.contextTokens).toEqual({ state: 'known', value: 30 })
+    expect(project([user('u1', 1), reply('a1', 2, { stopReason: 'aborted', usage: early })]).cost).toMatchObject({ state: 'known' })
   })
 })

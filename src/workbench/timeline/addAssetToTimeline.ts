@@ -86,22 +86,6 @@ export async function buildAssetTimelineClip(
   return clip && sourceAspectRatio ? { ...clip, sourceAspectRatio } : clip
 }
 
-/**
- * Add one asset at an explicit timeline position. Drag and picker share buildAssetTimelineClip.
- * project: issued at the drop / pick; a probe that outlives it never writes the next project's timeline.
- */
-export async function addAssetToTimeline(
-  asset: AssetRef,
-  options: { fps: number; startFrame: number },
-  project: ProjectExecutionContext,
-): Promise<TimelineClip | null> {
-  const clip = await buildAssetTimelineClip(asset, options)
-  if (!clip || !isProjectExecutionContextCurrent(project)) return null
-  useWorkbenchStore.getState().addTimelineClipAtFrame(clip, options.startFrame)
-  trackTimelineAdopted(clip.type, asset.source === 'canvas' ? 'canvas' : 'import')
-  return clip
-}
-
 /** Preview-source click action: probe, append, then reveal the result. */
 export async function addAssetToTimelineEnd(asset: AssetRef, project: ProjectExecutionContext): Promise<boolean> {
   const initialTimeline = useWorkbenchStore.getState().timeline

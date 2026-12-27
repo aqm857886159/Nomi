@@ -20,7 +20,6 @@
   "completionCommits": [
     "68b10f82d"
   ],
-  "rootCauseContract": "docs/fixes/2026-10-24-gates-timeout-tree-kill.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "scripts/pre-push-structure.node-test.mjs"

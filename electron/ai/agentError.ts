@@ -1,17 +1,12 @@
 /**
  * Honest error surfacing for the agent chat / text-stream paths.
  *
- * Two failure modes were silently swallowed before:
- *   1) An upstream relay returns HTTP 4xx/5xx with a USEFUL business message in
+ * One failure mode was silently swallowed before:
+ *   An upstream relay returns HTTP 4xx/5xx with a USEFUL business message in
  *      the response body (e.g. dm-fox: "官方算力限制，请等待…"), but the AI SDK's
  *      thrown `APICallError.message` is only the bare status text ("Bad Request").
  *      We were showing that bare text and discarding the body. → describeAgentError
  *      digs the human message out of `responseBody`.
- *   2) A weak agent model (e.g. moonshot-v1 vision) tries to deliver its answer
- *      as a write-tool JSON argument, hits the max_tokens cap mid-argument
- *      (finishReason "length"), and emits neither a valid tool call nor any text.
- *      We were showing "（空响应：AI 没有返回文本）" which tells the user nothing.
- *      → describeEmptyAgentReply explains the cause and steers to a stronger model.
  *
  * Electron-free so it can be unit-tested offline (agentError.test.ts).
  */
@@ -34,29 +29,3 @@ export function describeAgentError(error: unknown): string {
   return String(error);
 }
 
-export type EmptyReplyModelInfo = {
-  modelLabel: string;
-  agentSuitability?: "good" | "acceptable" | "poor";
-  agentNote?: string;
-};
-
-/**
- * Explain a turn that finished with NO text — but only when the finishReason is
- * a recognized failure. Returns "" for ambiguous reasons (stop / tool-calls with
- * empty text), so callers keep their generic handling for those.
- */
-export function describeEmptyAgentReply(finishReason: string, info: EmptyReplyModelInfo): string {
-  const reason = String(finishReason || "").toLowerCase();
-  if (reason === "length") {
-    const parts = [`模型「${info.modelLabel}」这一轮达到了输出长度上限，内容被截断，没能完整返回。`];
-    if (info.agentNote) parts.push(info.agentNote);
-    else if (info.agentSuitability === "poor") parts.push("该模型做 Agent 工具调用本就不可靠。");
-    // 截断是确定性的——原样重试必再撞。给真动作：缩短这轮任务，或换单轮输出上限更大的模型。
-    parts.push("原样重试会再次截断。请缩短这一轮的任务量（如剧本分段拆镜头、减少镜头数），或换用单轮输出上限更大的模型（如 GPT-4o / Claude / Gemini）。");
-    return parts.join("\n");
-  }
-  if (reason === "content-filter") {
-    return `模型「${info.modelLabel}」因内容安全策略拦截，没有返回结果。换个说法或换模型再试。`;
-  }
-  return "";
-}

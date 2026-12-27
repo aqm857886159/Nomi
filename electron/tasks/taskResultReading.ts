@@ -11,7 +11,7 @@
 //   2. 合同读不到 → **通用规则**：在响应里按「结果字段名」找地址（result_url / video_url / url / output / fileUrl …，
 //      含 content.* / data.* / output.* / results[*] / videos[*] 等嵌套，以及被当字符串二次嵌套的 JSON），
 //      只收 http(s) / data: / nomi-local: 地址，**按期望的媒体类型核扩展名**，**排除本次请求回显的参考地址**，
-//      并排除缩略图 / 封面 / 尾帧 / 参考这类字段；类型证据先于字段名排名，只取排名最高的那一处（同一张列表里的兄弟一起），并说出用的是哪条规则。合同读到的地址同样排除回显的参考地址。
+//      并排除缩略图 / 封面 / 尾帧 / 参考这类字段（尾帧不是主结果，只由下面的 readTaskLastFrame 单独读）；类型证据先于字段名排名，只取排名最高的那一处（同一张列表里的兄弟一起），并说出用的是哪条规则。合同读到的地址同样排除回显的参考地址。
 //   3. 状态由共享词表判（resolveTaskStatus → shared/taskStatus），产物作硬证据参与判定。
 // 下载那一步还会按 content-type / 字节再核一次（assets/generatedMediaDecode），这里只做便宜的第一道。
 import type { JsonRecord } from "../jsonUtils";
@@ -22,6 +22,7 @@ import { firstString } from "../jsonUtils";
 import { extractAssetUrls } from "./assetUrlExtract";
 import { logInfo } from "../logging/logger";
 import { comparableReferenceUrl } from "../catalog/outboundReferenceUrl";
+import { LAST_FRAME_SOURCES, type TaskLastFrame } from "../shared/videoCapabilities/lastFrameSources";
 
 export type ExpectedMediaKind = "image" | "video" | "audio" | "model3d";
 
@@ -67,7 +68,7 @@ const RESULT_KEY_RANK = [
   "model_url", "file_url", "fileurl", "output_url", "outputurl", "download_url", "downloadurl", "url", "uri", "output", "outputs",
   "result", "results", "fail_reason",
 ] as const;
-/** 明显不是本次产物的字段：缩略图 / 封面 / 尾帧 / 头像 / 参考 / 输入 / 回调。 */
+/** 明显不是主结果的字段：缩略图 / 封面 / 尾帧（附带的那张，走 readTaskLastFrame）/ 头像 / 参考 / 输入 / 回调。 */
 const EXCLUDED_KEY = /thumb|poster|cover|preview|avatar|icon|logo|last_frame|first_frame|frame_url|reference|ref_|input|prompt|callback|webhook|mask|source|origin/i;
 const MAX_DEPTH = 7;
 
@@ -308,4 +309,39 @@ export function readProviderStatusWord(response: unknown, responseMapping: JsonR
   const resolved = readTaskResponse({ response, responseMapping, statusMapping, wantedKind: null });
   const keepRaw = Boolean(raw) && (classifyUpstreamTaskStatus(raw) !== "unknown" || Boolean(resolved.unrecognizedStatus));
   return keepRaw ? raw : resolved.status;
+}
+
+/** 这一单有没有要尾帧：请求参数里开着，且这条通道的发送体真的带了它（换过模型留下的旧参数不算）。 */
+function lastFrameRequested(parameters: unknown, createBody: unknown): boolean {
+  if (createBody !== undefined && !(JSON.stringify(createBody) ?? "").includes("return_last_frame")) return false;
+  const record = isJsonRecord(parameters) ? parameters : {};
+  const request = isJsonRecord(record.request) ? record.request : record;
+  const bags = [record, request, isJsonRecord(request.extras) ? request.extras : {}];
+  return bags.some((bag) => [bag.return_last_frame, bag.returnLastFrame].some((value) => value === true || value === "true"));
+}
+
+/**
+ * 附带的那张尾帧——**与主结果分开读**，永远不进 assetUrls、不参与状态判定。
+ * 没要、或这家没登记位置 → undefined；要了但这次没给 → `{ url: null }`。
+ */
+export function readTaskLastFrame(input: {
+  vendorKey: string | undefined;
+  parameters: unknown;
+  createBody?: unknown;
+  response: unknown;
+  /** 上游给的主视频地址（落盘前）。 */
+  videoUrl: string;
+  echoUrls?: ReadonlySet<string>;
+}): TaskLastFrame | undefined {
+  const source = LAST_FRAME_SOURCES[input.vendorKey ?? ""];
+  if (!source || !lastFrameRequested(input.parameters, input.createBody)) return undefined;
+  let candidates: string[];
+  if ("responsePaths" in source) {
+    candidates = source.responsePaths.flatMap((path) => contractOutputValues(input.response, path).flatMap(collectAssetUrls));
+  } else {
+    const [address, ...query] = input.videoUrl.split("?");
+    const { from, to } = source.videoPathSuffix;
+    candidates = address.endsWith(from) ? [[address.slice(0, -from.length) + to, ...query].join("?")] : [];
+  }
+  return { url: candidates.find((url) => admissible(url, "image", input.echoUrls ?? new Set())) ?? null };
 }

@@ -3,6 +3,7 @@ import { callModelOnce } from './laneModelCall.mjs';
 import type { NomiModelConfig } from '../shared/agentLane/laneModelConfig.js';
 import type { LaneProjection, LaneThinkingLevel } from '../shared/agentLane/laneContracts.js';
 import type { OpenLaneOptions } from './laneRuntimePort.js';
+import { laneInputMessage } from '../shared/agentLane/laneInputMessage.js';
 import { projectSingleShotResponse } from '../shared/agentLane/laneProjection.js';
 
 /** One provider call, without an Agent loop or session. No tool can trigger a continuation. */
@@ -21,7 +22,7 @@ export async function runLaneSingleShot(options: {
   if (captured && options.input?.prepare) captured = await options.input.prepare(captured, options.prompt);
   if (captured) options.input?.activate(captured);
   const content = captured && options.input
-    ? await options.input.providerContent({ role: 'nomi.input', content: options.prompt, context: captured, timestamp: Date.now() })
+    ? await options.input.providerContent(laneInputMessage(options.prompt, captured))
     : options.prompt;
   const systemPrompt = [options.systemPrompt, captured?.systemPrompt, captured?.skillPrompt, options.systemPromptClosing].filter(Boolean).join('\n\n');
   const { message, model, pricingBasis } = await callModelOnce({

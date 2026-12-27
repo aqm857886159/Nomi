@@ -65,10 +65,10 @@ describe('generation confirmation copy', () => {
   it('keeps text-only batches distinct from image and mixed batches', () => {
     const text = useGenerationCanvasStore.getState().addNode({ kind: 'text', prompt: '改写' })
     const image = useGenerationCanvasStore.getState().addNode({ kind: 'image', prompt: '画面' })
-    expect(spendCostKindForNodes([text.id])).toBe('text')
-    expect(spendCostKindForNodes([text.id, image.id])).toBe('mixed')
-    expect(describeGenerationCost(2, spendCostKindForNodes([text.id]))).toBe('将生成 2 段文本')
-    expect(describeGenerationCost(1, spendCostKindForNodes([image.id]))).toBe('将生成 1 张画面 · 预计约 1–3 分钟')
+    expect(spendCostKindForNodes([text])).toBe('text')
+    expect(spendCostKindForNodes([text, image])).toBe('mixed')
+    expect(describeGenerationCost(2, spendCostKindForNodes([text]))).toBe('将生成 2 段文本')
+    expect(describeGenerationCost(1, spendCostKindForNodes([image]))).toBe('将生成 1 张画面 · 预计约 1–3 分钟')
   })
 
   it.each([

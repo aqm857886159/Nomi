@@ -11,8 +11,8 @@ import { launchNomiApp } from './_launchApp.mjs'
 import { expect, screenshotSettled } from './_assert.mjs'
 import { newProjectEntry, switchWorkspace } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
-import { uiText } from './full-walk/invariants.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
+import { startPreviewExport } from './_previewExport.mjs'
 
 const repoRoot = process.cwd()
 const shotsDir = walkEvidenceDir({ configured: process.env.EVIDENCE_DIR })
@@ -193,7 +193,8 @@ try {
   const clipBox = await videoClip.boundingBox()
   check(Boolean(clipBox && clipBox.width > 8), '视频片段有可点击的中点')
   await videoClip.click({ position: { x: Math.max(4, Math.floor((clipBox?.width || 20) / 2)), y: Math.max(4, Math.floor((clipBox?.height || 20) / 2)) } })
-  const splitButton = win.getByRole('button', { name: uiText('zh-CN', 'timelineEditor.context.split'), exact: true }).filter({ visible: true }).first()
+  // 按钮的名字随它要切哪一段变（「分割镜 01」），所以按位置找。
+  const splitButton = win.locator('[data-toolbar-item="split"]:visible').first()
   await expect(splitButton).toBeEnabled()
   await splitButton.click()
   const splitClips = win.locator('[data-track-type="video"] .workbench-timeline-clip')
@@ -221,7 +222,7 @@ try {
   check(playback.duration > 0 && playback.currentTime > 0 && playback.readyState >= 2, '预览 video 真实加载并播放推进', JSON.stringify(playback))
   await snap(win, 'preview-video-playing')
 
-  await win.locator('[data-export-busy]:visible').first().click({ timeout: stationTimeout() })
+  await startPreviewExport(win)
   let exportPath = null
   for (let i = 0; i < 40 && !exportPath; i += 1) {
     await win.waitForTimeout(1000)

@@ -1,6 +1,6 @@
 // v3 → v4 迁移：给用户自建中转的旧图像/视频 op 补 paramMap（铁律翻译层）。
 import { describe, expect, it } from "vitest";
-import { migrateRelayParamMaps } from "./catalogStore";
+import { migrateRelayParamMaps } from "./relayLegacyMigrations";
 import { NEWAPI_IMAGE_PARAM_MAP } from "./newapiTransport";
 import type { Mapping } from "./types";
 

@@ -33,12 +33,6 @@ export function registerTikhubConnectorIpc(): void {
     const { setTikhubRoute } = await import("./tikhubConnectorService");
     return setTikhubRoute(payload);
   });
-  // 只解析（不落盘）——供 UI 在落素材/拆解前展示费用确认。
-  ipcMain.handle("nomi:connector:tikhub:resolve-share-url", async (event, payload) => {
-    assertTrustedSender(event);
-    const { resolveTikhubShareUrl } = await import("./tikhubConnectorService");
-    return resolveTikhubShareUrl(payload);
-  });
   // 找参考：跨平台检索（只读，不落盘）。媒体直链留在主进程，不随结果回渲染层。
   ipcMain.handle("nomi:connector:tikhub:search-references", async (event, payload) => {
     assertTrustedSender(event);

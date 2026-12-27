@@ -18,6 +18,7 @@ import { DesignSearchInput } from '../../design'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { toast } from '../../ui/toast'
 import { tikhubErrorKindOf } from '../../../electron/shared/contracts/tikhubErrorKinds'
+import { TIKHUB_ERROR_KEY } from './pasteShareLinkImport'
 import {
   REFERENCE_PLATFORMS,
   type ReferenceEvidence,
@@ -25,19 +26,6 @@ import {
   type ReferencePlatform,
   type ReferenceSearchResult,
 } from '../../../electron/shared/contracts/referenceSearch'
-
-/** connector 错误 kind → i18n 键。与贴链接那条共用同一套文案，不另写一份（P1）。 */
-const ERROR_KEY: Record<string, string> = {
-  'missing-key': 'assetLibrary.pasteLink.errMissingKey',
-  auth: 'assetLibrary.pasteLink.errAuth',
-  quota: 'assetLibrary.pasteLink.errQuota',
-  'rate-limited': 'assetLibrary.findReference.errRateLimited',
-  'not-found': 'assetLibrary.pasteLink.errNotFound',
-  'no-play-url': 'assetLibrary.pasteLink.errNoPlayUrl',
-  upstream: 'assetLibrary.pasteLink.errUpstream',
-  'no-route': 'assetLibrary.pasteLink.errUpstream',
-  'bad-response': 'assetLibrary.pasteLink.errBadResponse',
-}
 
 /** 指标语义 token → 文案键。UI 只认 token，不认平台（见文件头约束②）。 */
 const METRIC_KEY: Record<ReferenceEvidence['metric'], string | null> = {
@@ -106,7 +94,7 @@ export function FindReferencePanel({
     } catch (error) {
       const kind = tikhubErrorKindOf(error)
       if (kind === 'missing-key') onNeedKey()
-      toast(t(ERROR_KEY[kind ?? 'bad-response'] ?? ERROR_KEY['bad-response']), 'error')
+      toast(t(TIKHUB_ERROR_KEY[kind ?? 'bad-response']), 'error')
     } finally {
       setRunning(false)
     }
@@ -138,7 +126,7 @@ export function FindReferencePanel({
       onImported()
     } catch (error) {
       const kind = tikhubErrorKindOf(error)
-      toast(t(ERROR_KEY[kind ?? 'bad-response'] ?? ERROR_KEY['bad-response']), 'error')
+      toast(t(TIKHUB_ERROR_KEY[kind ?? 'bad-response']), 'error')
     } finally {
       setAddingId(null)
     }

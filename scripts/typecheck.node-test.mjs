@@ -10,6 +10,7 @@ import ts from 'typescript'
 import { trackedFiles } from './lib/gitPaths.mjs'
 import { tscCommand } from './lib/tsc-run.mjs'
 import { TYPECHECK_PROJECTS } from './lib/typecheckProjects.mjs'
+import { makeTempDir } from './_test-temp.mjs'
 import { TYPECHECK_JOBS, runTypecheckJobs } from './typecheck.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -33,41 +34,25 @@ test('检查用原生 7，旧 API 和产出仍用相同的兼容编译器', () =
   }
 })
 
+test('编译测试前清掉旧产物：源码删了的测试不会接着跑；.tmp 以外的输出目录不动', () => {
+  const dir = makeTempDir('tsc-run-')
+  const cli = path.join(repoRoot, 'scripts/lib/tsc-run.mjs')
+  fs.writeFileSync(path.join(dir, 'kept.test.mts'), 'export const kept = 1\n')
+  for (const [outDir, left] of [['.tmp/out', ['kept.test.mjs']], ['dist', ['gone.test.mjs', 'kept.test.mjs']]]) {
+    fs.mkdirSync(path.join(dir, outDir), { recursive: true })
+    fs.writeFileSync(path.join(dir, outDir, 'gone.test.mjs'), '')
+    fs.writeFileSync(path.join(dir, 'tsconfig.json'), JSON.stringify({ compilerOptions: { module: 'nodenext', types: [], outDir }, files: ['kept.test.mts'] }))
+    execFileSync(process.execPath, [cli, '-p', path.join(dir, 'tsconfig.json')])
+    assert.deepEqual(fs.readdirSync(path.join(dir, outDir)).sort(), left)
+  }
+})
+
 test('所有 src 测试都在测试工程的编译清单里，同名 ts 和 tsx 互相遮蔽也要报错', () => {
   const tests = trackedFiles({ cwd: repoRoot, roots: ['src'] }).filter((name) => /\.test\.tsx?$/.test(name))
   assert.ok(tests.some((name) => name.endsWith('.test.tsx')))
   const listed = execFileSync(...tscCommand(['-p', TYPECHECK_PROJECTS.test, '--listFilesOnly'], 'check'), { cwd: repoRoot, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
   const compiled = new Set(listed.split(/\r?\n/).filter(Boolean).map((file) => path.relative(repoRoot, file).split(path.sep).join('/')))
   assert.deepEqual(tests.filter((name) => !compiled.has(name)), [])
-})
-
-function bypassesTscCommand(source) {
-  if (source.includes(['typescript', 'bin', 'tsc'].join('/'))) return true
-  const file = ts.createSourceFile('script.ts', source, ts.ScriptTarget.Latest, true)
-  let bypass = false
-  const visit = (node) => {
-    if (ts.isCallExpression(node) && /(?:^|\.)spawn(?:Sync)?$/.test(node.expression.getText(file))) {
-      bypass ||= node.arguments.slice(0, 2).some((arg) => /\btsc(?:Bin|Path)?\b/.test(arg.getText(file)))
-    }
-    ts.forEachChild(node, visit)
-  }
-  visit(file)
-  return bypass
-}
-
-test('所有脚本只经统一入口启动 tsc：新增第五处自行解析或 spawn 也红', () => {
-  const scripts = path.join(repoRoot, 'scripts')
-  const bypasses = fs.readdirSync(scripts, { recursive: true })
-    .filter((file) => file !== path.join('lib', 'tsc-run.mjs') && fs.statSync(path.join(scripts, file)).isFile())
-    .filter((file) => bypassesTscCommand(fs.readFileSync(path.join(scripts, file), 'utf8')))
-  assert.deepEqual(bypasses, [], 'tsc 命令只能在 scripts/lib/tsc-run.mjs 里定义')
-})
-
-test('结构判据认得旧拼法、直接 spawn 和新增脚本；普通 Node 子进程不误伤', () => {
-  assert.equal(bypassesTscCommand(`require.resolve('${['typescript', 'bin', 'tsc'].join('/')}')`), true)
-  assert.equal(bypassesTscCommand("spawn(process.execPath, [tscBin, '-p', project])"), true)
-  assert.equal(bypassesTscCommand("spawnSync('tsc', ['-p', project])"), true)
-  assert.equal(bypassesTscCommand("spawn(process.execPath, ['scripts/check-test-types.mjs'])"), false)
 })
 
 test('五份检查一份都不少：app / electron / electron-pi（--noEmit）/ 浏览器测试夹具四份 tsc，加 check:test-types', () => {

@@ -6,7 +6,7 @@
  *     引擎只读时长/场景/模型/参数/锚，不含 PlanShot 的 prompt/参考绑定等渲染字段；
  *   - `mergeStoryboardShots` / `splitStoryboardShot` 把引擎给出的合并/拆条**建议**应用到方案
  *     本体（不可变返回新 StoryboardPlan），保留每个镜头的 prompt / referenceBindings / keyframe
- *     等 PlanShot 专有字段，供现有 `setStoryboardPlan` 存储与画布 materialize 复用。
+ *     等 PlanShot 专有字段，供 store（`workbenchDocumentSlice`）存储与画布 materialize 复用。
  *
  * 设计约束：
  *  - 纯函数 + type-only import，不拉 i18n / store / React 链（storyboardPlan 运行时较重，只引类型）。
@@ -56,11 +56,11 @@ export function storyboardPlanToPlanShotInputs(plan: StoryboardPlan): PlanShotIn
 }
 
 /** 合并被采纳的若干镜头为一条（同场相邻、引擎已判可行）。返回新方案，其余镜头与字段原样。 */
-export function mergeStoryboardShots(
-  plan: StoryboardPlan,
+export function mergeStoryboardShots<P extends StoryboardPlan>(
+  plan: P,
   shotIds: readonly string[],
   opts?: { durationSec?: number; promptJoiner?: string },
-): StoryboardPlan {
+): P {
   const ids = new Set(shotIds);
   if (ids.size < 2) return plan;
   const covered = plan.shots.filter((shot) => ids.has(shotIdOf(shot)));
@@ -91,7 +91,7 @@ export function mergeStoryboardShots(
 }
 
 /** 拆条被采纳：把一条超限镜头替换为若干连续镜头（同锚/绑定/模型，仅时长与 id 分化）。 */
-export function splitStoryboardShot(plan: StoryboardPlan, shotId: string, pieces: readonly number[]): StoryboardPlan {
+export function splitStoryboardShot<P extends StoryboardPlan>(plan: P, shotId: string, pieces: readonly number[]): P {
   if (pieces.length < 2) return plan;
   const source = plan.shots.find((shot) => shotIdOf(shot) === shotId);
   if (!source) return plan;
@@ -124,7 +124,7 @@ function mergeBindings(shots: readonly PlanShot[]): Record<string, NonNullable<P
 }
 
 /** 保持镜序与 index 连续（1 起）。scenes/anchors/title 原样。 */
-function renumber(plan: StoryboardPlan, shots: PlanShot[]): StoryboardPlan {
+function renumber<P extends StoryboardPlan>(plan: P, shots: PlanShot[]): P {
   return { ...plan, shots: shots.map((shot, offset) => (shot.index === offset + 1 ? shot : { ...shot, index: offset + 1 })) };
 }
 
@@ -186,7 +186,7 @@ function scopeResolveStrategy(view: ResolveStrategyView, shotIds?: readonly stri
 
 export type { ResolveBlocker } from "../../../../electron/shared/videoCapabilities/planResolver";
 
-/** 执行闸判据：本次镜头集合里是否存在「原样生成即截断/无模型」的阻断（效率合并不算）。 */
+/** 执行闸判据：本次镜头集合里是否存在「原样生成即截断/无模型」的阻断（效率合并不算）。 @internal 只给测试用 */
 export function hasResolveBlockers(value: GenerationResolvePlanValue, shotIds?: readonly string[]): boolean {
   return firstResolveBlocker(value, shotIds) !== null;
 }
@@ -220,17 +220,17 @@ export function shotDurationWarnings(value: GenerationResolvePlanValue): Map<str
 }
 
 /** 采纳一条合并建议（advisory 或 required 通用）：时长=建议值、prompt 顺序拼接、锚并集，其余镜头原样。 */
-export function applyMergeSuggestion(
-  plan: StoryboardPlan,
+export function applyMergeSuggestion<P extends StoryboardPlan>(
+  plan: P,
   proposal: MergeProposal,
-): StoryboardPlan {
+): P {
   return mergeStoryboardShots(plan, proposal.shotIds, { durationSec: proposal.durationSec });
 }
 
 /** 采纳一条拆条建议：同锚/绑定/模型，按建议分段替换为若干连续镜头。 */
-export function applySplitSuggestion(
-  plan: StoryboardPlan,
+export function applySplitSuggestion<P extends StoryboardPlan>(
+  plan: P,
   proposal: SplitProposal,
-): StoryboardPlan {
+): P {
   return splitStoryboardShot(plan, proposal.shotId, proposal.pieces.map((piece) => piece.durationSec));
 }

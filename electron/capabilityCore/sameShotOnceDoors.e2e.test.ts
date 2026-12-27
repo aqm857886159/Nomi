@@ -6,7 +6,7 @@ import { isNodeGenerationOwnedByProduction } from "../../src/workbench/productio
 import { currentPresentation, offerShots } from "../shared/productionGenerationPresentation";
 import { waitForProduction } from "../productionRun/productionRunTestHelpers";
 import {
-  OPERATION_ID, PROJECT_ID, callTool, resetSpendFixture, settleMicrotasks, shotsDraft, spendWorld, type SpendWorld,
+  OPERATION_ID, PROJECT_ID, callTool, requestOfFakeNode, resetSpendFixture, settleMicrotasks, shotsDraft, spendWorld, type SpendWorld,
 } from "./agentPanelSpendConfirmTestUtils";
 
 // 同一镜只交一次——Agent 面板起的出价（origin.host = nomi）那一侧，入口 × 时刻的特征表（I-double-submit-probe，2026-10-28）。
@@ -30,18 +30,6 @@ const codeOf = (error: unknown) => (error as { code?: string })?.code ?? "refuse
 /** 一下动作的结局（成了 / 被拒的码），不让被拒的那一下把这一格的断言打断。 */
 const outcomeOf = (promise: Promise<unknown>) => promise.then(() => "sent", codeOf);
 
-/** 交一镜的请求：和渲染层替身 `submitNode` 同形（节点就是一镜要发什么的唯一来源，请求里带着节点绑的那一镜）。 */
-function submitNodeAs(world: SpendWorld, shotId: string, runRecordId: string) {
-  const node = world.renderer.nodeOf(shotId)!;
-  return world.canvas.runs.submit({
-    projectId: PROJECT_ID, nodeId: node.nodeId, runRecordId, vendor: node.vendor, gesture: world.canvas.gesture, senderId: world.canvas.senderId,
-    request: {
-      kind: node.mode, prompt: node.prompt,
-      extras: { nodeId: node.nodeId, projectId: PROJECT_ID, modelKey: node.modelKey, idempotencyKey: runRecordId, productionRunId: node.runId, productionShotId: node.shotId, ...node.parameters },
-    },
-  });
-}
-
 /**
  * 真渲染层里每一次交接各自起一批（`handOverShotsOp` → `runGenerationNodesByPlan` → `runGenerationNodesBatch`），批与批之间
  * 不排队；夹具的渲染层替身把所有派发串成一条队（前一笔交完才轮到下一笔）。M3a 要的是真渲染层的样子：已经开好同意、还没交的
@@ -54,13 +42,13 @@ function dispatchConsentedHandOversNow(world: SpendWorld): Array<Promise<string>
     if (handOver.settled || !handOver.canvasRunId) return [];
     const canvasRun = world.repository.read(PROJECT_ID, handOver.canvasRunId);
     if (!canvasRun || canvasRun.jobs.length > 0) return [];
-    return [outcomeOf(submitNodeAs(world, handOver.shotId, handOver.canvasRunId.replace(/^canvas-/, "")))];
+    return [outcomeOf(world.canvas.take(nodeIdOf(world, handOver.shotId), handOver.canvasRunId.replace(/^canvas-/, "")))];
   }));
 }
 
 /**
  * 画布批量那一条路（框菜单「生成整组」/ 组工具条 / 列表分区头「生成全部」→ `confirmAndRunPlan`）：卡上点了确认那一刻为
- * 这个节点开一份没有制作链接的画布同意，轮到它时用同一个运行记录号交，请求里照节点 meta 带着它绑的那一镜。
+ * 这个节点开一份没有制作链接的画布同意，请求照节点 meta 带着它绑的那一镜；轮到它时用同一个运行记录号交。
  */
 let batchSequence = 0;
 async function canvasBatchSubmits(world: SpendWorld, shotId: string): Promise<string> {
@@ -68,9 +56,9 @@ async function canvasBatchSubmits(world: SpendWorld, shotId: string): Promise<st
   const runRecordId = `rr-batch-${node.nodeId}-${++batchSequence}`;
   world.canvas.runs.consent({
     projectId: PROJECT_ID, senderId: world.canvas.senderId,
-    shots: [{ nodeId: node.nodeId, runRecordId, vendor: node.vendor, modelKey: node.modelKey, kind: node.kind }],
+    shots: [{ nodeId: node.nodeId, runRecordId, vendor: node.vendor, approved: { requests: [requestOfFakeNode(node, runRecordId)], awaits: [] } }],
   });
-  return outcomeOf(submitNodeAs(world, shotId, runRecordId));
+  return outcomeOf(world.canvas.take(node.nodeId, runRecordId));
 }
 
 /** 模型那一侧的 `generate`，点名这一镜（`request` 档：出一张新卡；`direct` 档：策略替用户交）。 */

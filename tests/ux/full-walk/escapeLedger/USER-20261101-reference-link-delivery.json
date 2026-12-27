@@ -37,6 +37,5 @@
   "classCheck": {
     "kind": "matrix",
     "file": "electron/catalog/referenceLinkDelivery.matrix.test.ts"
-  },
-  "rootCauseContract": "docs/fixes/2026-11-01-reference-link-delivery.root-cause.json"
+  }
 }

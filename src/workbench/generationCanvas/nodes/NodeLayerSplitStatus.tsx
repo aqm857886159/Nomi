@@ -4,6 +4,7 @@ import { IconStack2 } from '@tabler/icons-react'
 import { ICON_TIERS } from '../../../design'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { readLayerSplitMark } from './whiteboard/whiteboardState'
+import { NodeStatusPill } from './NodeStatusPill'
 
 /**
  * 拆完的节点状态行里的「N 层」（板 2026-11-26-layer-split · layers.node-status；裁定 C-E8 叠层图标，位置 C-D12）。
@@ -18,14 +19,13 @@ export function NodeLayerSplitStatus({ node }: { node: Pick<GenerationCanvasNode
   const mark = readLayerSplitMark(node.result)
   if (!mark) return null
   return (
-    <span
+    <NodeStatusPill
       data-node-layer-split-status={mark.layers}
       data-board="layers.node-status"
       aria-label={t('generationCommon.layerSplitComposer.nodeStatusAria', { count: mark.layers })}
-      className="pointer-events-none inline-flex h-6 shrink-0 items-center gap-1 rounded-pill bg-nomi-ink-05 px-2 text-caption text-nomi-ink-60"
     >
       <IconStack2 size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} aria-hidden />
       <span>{t('generationCommon.layerSplitComposer.nodeStatus', { count: mark.layers })}</span>
-    </span>
+    </NodeStatusPill>
   )
 }

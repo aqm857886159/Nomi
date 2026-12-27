@@ -13,7 +13,6 @@ import { releaseWorkspaceManifestLock, tryAcquireWorkspaceManifestLock } from ".
 import { workspaceProjectBackupFile, workspaceProjectFile } from "./workspacePaths";
 import {
   WorkspaceProjectIdentityUnavailableError,
-  deriveCanonicalWorkspaceRootIdentity,
   ensureWorkspaceProjectIdentity,
   type WorkspaceProjectIdentity,
 } from "./workspaceProjectIdentity";
@@ -428,7 +427,6 @@ describe("workspace project identity", () => {
       expect(throughAlias).toEqual(direct);
       expect(direct.canonicalRootPath).toBe(fs.realpathSync(root));
       expect(direct.canonicalRootPath).not.toBe("/forged/request/path");
-      expect(deriveCanonicalWorkspaceRootIdentity(alias)).toEqual(deriveCanonicalWorkspaceRootIdentity(root));
     },
   );
 

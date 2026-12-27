@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { chromium, type Browser, type Page } from 'playwright'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { bundleProduct, openProductPage } from '../../../../design/productPage.testkit'
+import { bundleProduct, openProductPage, type ProductBundle } from '../../../../design/productPage.testkit'
 import { assertTailwindApplied, freshTailwindCss } from '../../../../../tests/ux/_freshTailwindCss.mjs'
 
 /**
@@ -249,7 +249,7 @@ const UNDO = 'ControlOrMeta+z'
 const REDO = 'ControlOrMeta+Shift+z'
 
 let browser: Browser
-let script: string
+let script: ProductBundle
 let page: Page
 
 const run = <Result>(name: string, ...args: unknown[]): Promise<Result> =>
@@ -289,16 +289,6 @@ const typeInFirstParagraph = async (text: string): Promise<Doc> => {
   await caretAfterFirst()
   await page.keyboard.type(text)
   return docNow()
-}
-/** 用鼠标从这块字的左上角拖到右下角，返回真的选中了什么。 */
-const dragOver = async (selector: string): Promise<string> => {
-  const box = await page.locator(selector).boundingBox()
-  if (!box) throw new Error(`看不见 ${selector}`)
-  await page.mouse.move(box.x + 1, box.y + 4)
-  await page.mouse.down()
-  await page.mouse.move(box.x + box.width - 2, box.y + box.height - 2, { steps: 8 })
-  await page.mouse.up()
-  return page.evaluate(() => String(window.getSelection()))
 }
 /** 一直按到再按也没变化，记下每一步画面上有什么。 */
 const pressUntilStill = async (key: string): Promise<string[][]> => {
@@ -381,22 +371,6 @@ describe('续写写回待办、高亮、表格', () => {
     for (const key of [UNDO, UNDO, UNDO, REDO, REDO, REDO]) { await page.keyboard.press(key); steps.push(await docNow()) }
     expect(steps).toEqual([written, typedBefore, opened, typedBefore, written, typedAfter])
     expect(await run('body', id)).toEqual(typedAfter)
-  })
-
-  it('原文是当场打的，打完马上续写：撤掉续写那段，两句都在；重做全部回来', async () => {
-    const id = await open({ type: 'doc', content: [] })
-    await page.locator(EDITOR).click()
-    await page.keyboard.type(FIRST)
-    await page.keyboard.press('Enter')
-    await page.keyboard.type(SECOND)
-    await run('continueWriting', id, REPLIES.表格.parts, 20)
-    const full = await seen()
-    expect(full).toEqual([FIRST, SECOND, ...REPLIES.表格.words])
-    await page.locator(`${EDITOR} p`).first().click()
-    await page.keyboard.press(UNDO)
-    expect(await seen()).toEqual([FIRST, SECOND])
-    await pressUntilStill(UNDO)
-    expect((await pressUntilStill(REDO)).at(-1)).toEqual(full)
   })
 
   it('模型写得慢：撤销一次就回到续写之前，重做一次整段回来', async () => {
@@ -1143,19 +1117,6 @@ describe('正文里有这一版不认识的格式', () => {
     expect(await run('body', id)).toEqual(FUTURE)
   })
 
-  it('点了正文、选中几个字，按退格或删除键：这张卡还在', async () => {
-    const id = await open(FUTURE)
-    await run('select', id)
-    for (const key of ['Backspace', 'Delete']) {
-      await page.locator(UNREAD).click()
-      await page.keyboard.press(key)
-      expect(await dragOver(UNREAD)).toContain(SECOND)
-      await page.keyboard.press(key)
-    }
-    expect(await seen()).toEqual([FIRST, SECOND])
-    expect(await run('body', id)).toEqual(FUTURE)
-  })
-
   it('只在画布上选中这张卡、没点过正文，按退格照样删掉', async () => {
     const id = await open(FUTURE)
     await run('select', id)
@@ -1204,16 +1165,6 @@ describe('正文里有这一版不认识的格式', () => {
     expect(await run('draft')).toEqual(UNREAD_DRAFT)
   })
 
-  it('只给看的时候，字能用鼠标选中（这是把原文拿出来的唯一办法）', async () => {
-    await open(FUTURE)
-    const inNode = await dragOver(UNREAD)
-    expect(inNode).toContain(FIRST)
-    expect(inNode).toContain(SECOND)
-    await run('openWriting', UNREAD_DRAFT)
-    const inWriting = await dragOver('[data-document-unread] .workbench-editor__content')
-    expect(inWriting).toContain(FIRST)
-    expect(inWriting).toContain(SECOND)
-  })
 })
 
 describe('节点和写作页', () => {

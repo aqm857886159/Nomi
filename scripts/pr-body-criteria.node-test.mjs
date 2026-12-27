@@ -13,7 +13,6 @@ import {
   checkBoardClaim,
   checkBodySecrets,
   checkBottomLineReview,
-  checkEscapeContract,
   checkIndependentAcceptance,
   checkPaidRunId,
   classifyAcceptanceVerdict,
@@ -415,90 +414,6 @@ test('独立验收报告路径紧跟中文标点也能读取，仍拒绝无效�
   assert.equal(check('：/Users/a/b/V-x.md，下一项').read, '/Users/a/b/V-x.md')
 })
 
-test('reviewed push admission is exact for every new contract and leaves all settlement/default branches strict', () => {
-  const file = 'docs/fixes/2026-10-12-a.root-cause.json'
-  const contract = { file, added: true, detected_by: 'user' }
-  const options = { stage: 'push', reviewed: [file] }
-  assert.equal(checkEscapeContract('', [contract], [], [], [], options).ok, true)
-  for (const [contracts, admission] of [
-    [[contract], {}], [[contract], { ...options, stage: 'merge' }],
-    [[contract], { ...options, stage: 'unknown' }], [[contract], { stage: 'push', reviewed: [] }],
-    [[{ ...contract, added: false }], options],
-    [[contract, { ...contract, file: 'docs/fixes/2026-10-12-b.root-cause.json' }], options],
-  ]) assert.equal(checkEscapeContract('', contracts, [], [], [], admission).ok, false)
-  assert.equal(checkEscapeContract('', [], ['FB-fixed'], [], [], options).ok, false, 'fixed transition still requires its contract')
-  assert.equal(checkEscapeContract('', [{ ...contract, added: false }], [], [], [file]).ok, true, 'settled revision behavior retained')
-})
-
-test('用户发现的问题转 fixed 的 PR 要有真实场景复现一节：五行答了、修前修后有凭据；该走哪些地方不列清单', () => {
-  const contract = { file: 'docs/fixes/2026-11-02-a.root-cause.json', added: true, detected_by: 'user' }
-  const judge = (body, options = {}) => checkEscapeContract(body, [contract], ['USER-a'], [], [], options)
-  const section = (changes = {}) => {
-    const fields = {
-      用户的流程: '把剧本给 Agent 出分镜，点生成资产图，报错后放着去忙，回来和重启后还卡（用户原话）',
-      我走的: '同样的步骤，真应用真模型，放置和重启都走',
-      差别: '并发上限用本机代理模拟，不改变结论：本机怎么处理这个报错才是问题',
-      修前: '看到同样的报错和锁定 docs/evidence/a/before.log',
-      修后: '同样的步骤走通 https://github.com/o/r/actions/runs/12345678',
-      ...changes,
-    }
-    return `正文\n\n## 真实场景复现\n\n${Object.entries(fields).filter(([, value]) => value !== null).map(([name, value]) => `- ${name}：${value}`).join('\n')}\n\n## 别的\n\n- 修后：这一节外面的不算\n`
-  }
-
-  assert.equal(judge(section()).ok, true)
-  assert.match(judge(section()).lines.join('\n'), /✅ 真实场景复现/)
-  assert.equal(judge(section({ 差别: '无' })).ok, true, '和用户那次一模一样可以写无')
-  assert.equal(judge(section({ 我走的: '只有设置页这一处' })).ok, true, '走哪些地方每个问题自己推，门岗不列清单')
-
-  for (const [body, why] of [
-    ['', '没有这一节'],
-    ['## 验收证据\n\n- 修前：docs/evidence/a.log\n- 修后：docs/evidence/b.log', '别的节不算'],
-    [section({ 用户的流程: null }), '不写用户怎么走的'],
-    [section({ 我走的: null }), '不写自己怎么走的'],
-    [section({ 差别: null }), '不写差别'],
-    [section({ 修前: null }), '没有修前'],
-    [section({ 修后: null }), '没有修后，那一节外面的不算'],
-    [section({ 修前: '复现了' }), '光说不算'],
-    [section({ 修后: '#124' }), '裸 PR 号证明不了谁跑过'],
-    [section({ 修前: '未验证：无' }), '未验证要写清原因'],
-    [section({ 修前: '未验证' }), '未验证要写原因'],
-  ]) {
-    const result = judge(body)
-    assert.equal(result.ok, false, why)
-    assert.match(result.lines.join('\n'), /✖ 这个 PR 修的是用户发现的问题/, why)
-  }
-
-  const unverified = judge(section({ 修前: '未验证：缺对方的中转和 Key' }))
-  assert.equal(unverified.ok, true, 'P3：没有真实资源记 unverified')
-  assert.match(unverified.lines.join('\n'), /⚠ 真实场景复现有没做的（修前：缺对方的中转和 Key）/, '没做要说出来')
-
-  const atPush = judge('', { stage: 'push' })
-  assert.equal(atPush.ok, true, '真付费在验收之后才跑，推送时只提醒')
-  assert.match(atPush.lines.join('\n'), /⚠ 这个 PR 修的是用户发现的问题/)
-
-  assert.equal(judge('', { createdAt: '2026-11-01T23:59:59Z' }).ok, true, '规则生效前开的 PR 只提醒')
-  assert.equal(judge('', { createdAt: '2026-11-02T00:00:00Z' }).ok, false, '生效后开的 PR 要求')
-  assert.equal(judge('', { createdAt: '2026-11-01T23:59:59Z', enforce: true }).ok, false, '回放按已生效')
-
-  // 没有转 fixed 的 PR 不要求：只引用账本条目、修订已结账的合同都不算修用户的问题
-  assert.equal(checkEscapeContract('', [], [], ['USER-a'], []).ok, true)
-  assert.equal(checkEscapeContract('', [{ ...contract, added: false }], [], [], [contract.file]).ok, true)
-
-  // 放回真实 PR 试跑时查出来的：评审发现的问题转 fixed（#1401 的形状）没有用户的流程可写；发版后发现的算用户发现
-  const foundBy = (detected_by) => checkEscapeContract('', [{ ...contract, detected_by }], ['REV-a'], [], [])
-  for (const notUser of ['review', 'walkthrough', 'ci']) assert.equal(foundBy(notUser).ok, true, notUser)
-  assert.doesNotMatch(foundBy('review').lines.join('\n'), /真实场景复现/)
-  assert.equal(foundBy('post-release').ok, false)
-  // 整车多份用户合同时，不能因只结了一份就放过另一份无账本条目的合同（反例红、两份都结绿）
-  const c1 = { file: 'docs/fixes/2026-12-26-a.root-cause.json', added: true, detected_by: 'user' }
-  const c2 = { file: 'docs/fixes/2026-12-26-b.root-cause.json', added: true, detected_by: 'user' }
-  const halfSettled = checkEscapeContract(section(), [c1, c2], ['USER-a'], [], [], { transitionContracts: [c1.file] })
-  assert.equal(halfSettled.ok, false, '两份用户合同只结了一份必须红')
-  assert.match(halfSettled.lines.join('\n'), /2026-12-26-b\.root-cause\.json/)
-  const bothSettled = checkEscapeContract(section(), [c1, c2], ['USER-a', 'USER-b'], [], [], { transitionContracts: [c1.file, c2.file] })
-  assert.equal(bothSettled.ok, true, bothSettled.lines.join('\n'))
-})
-
 test('英文标题提示函数与规则生效宽限辅助仍保持行为一致', () => {
   assert.equal(englishHeadingHint('## Independent acceptance\nx', '独立验收').includes('英文标题'), true)
   assert.equal(englishHeadingHint('## 设计卡', '设计卡'), '')
@@ -594,4 +509,10 @@ test('推送档与合并档执行同一机器产出重量判据，白名单读�
     assert.equal(selfRelaxed.blocked, true, 'PR 不能自行放宽登记表来豁免同 PR 的超标文件')
     assert.match(selfRelaxed.lines.join('\n'), /不能在同一 PR 内自行豁免/)
   }
+})
+
+test('阻断 2 只认写着付费那一段里的编号：别处走查的号不顶数，厂商任务号算', () => {
+  const walk = '3. 怎么验的（带图）：Windows 走查 https://github.com/o/r/actions/runs/51738603865'
+  assert.equal(checkPaidRunId(`${walk}\n4. 碰没碰钱和老项目：真付费抽检通过`).ok, false)
+  assert.equal(checkPaidRunId(`${walk}\n4. 碰没碰钱和老项目：真付费抽检通过，任务号：task_01MA961A8S416CVP5SY7G3VT4C`).ok, true)
 })

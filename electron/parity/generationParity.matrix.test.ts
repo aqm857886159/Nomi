@@ -37,7 +37,7 @@ vi.mock("electron", async () => {
   };
 });
 
-// 付费确认等的是人：这里替他点头，钱闸本身（`assertAndConsumeQuotedSpend`）照旧真跑。
+// 付费确认等的是人：这里替他点头，付费闸本身照旧真跑。
 vi.mock("../capabilityCore/rendererBridge", () => ({
   requestRendererDecision: async () => ({ confirmed: true }),
   requestRenderer: async (operation: string) => { throw new Error(`付费路径不该走带超时的桥: ${operation}`); },

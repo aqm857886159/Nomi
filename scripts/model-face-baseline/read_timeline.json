@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "timeline.read",
-  "description": "Read timeline metadata and revision, optionally by startFrame and endFrame. Before editing the timeline, and when the user talks about a moment (\"the part around 0:30\" — pass startFrame and endFrame to read only that range). Not for canvas shots that are not on the timeline yet (look_at_canvas). Frames, not seconds: convert with the fps this verb returns. startFrame and endFrame are optional integer frames at the project fps; give both to read one range, neither to read the whole timeline (both return revision). Default framing, audio, position, scale and fontFamily are omitted. Continue with offset=nextOffset, no range. If revision changes, discard pages and restart. Nothing changes; it only reads.",
+  "description": "Read timeline metadata and revision, optionally by frame range. Before editing the timeline or inspecting a specific moment. Not for canvas shots not on the timeline (look_at_canvas). Convert seconds using returned fps. Give both startFrame and endFrame, or neither. Continue with offset=nextOffset, no range. If revision changes, discard pages and restart. Defaults omitted.",
   "effect": "read",
   "effectGroups": null,
   "examples": [
@@ -22,15 +22,14 @@
     "timeoutMs": 30000
   },
   "internalGroup": null,
+  "mcpGuidelines": [
+    "Read before you write: use only IDs read in this conversation."
+  ],
   "mcpTransportFields": null,
   "name": "read_timeline",
   "nextAction": "none",
   "profileReason": null,
   "profiles": null,
-  "promptGuidelines": [
-    "Read before you write: use only IDs read in this conversation."
-  ],
-  "promptSnippet": "Read timeline metadata and revision, optionally by startFrame and endFrame.",
   "publishedJsonSchema": {
     "additionalProperties": false,
     "properties": {

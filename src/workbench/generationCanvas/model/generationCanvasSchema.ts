@@ -50,6 +50,7 @@ const generationNodeResultSchema = z.object({
   text: z.string().optional(),
   model: z.string().optional(),
   durationSeconds: z.number().optional(),
+  lastFrame: z.object({ url: z.string().nullable(), cardId: z.string().optional() }).optional(),
   taskId: z.string().optional(),
   taskKind: generationNodeTaskKindSchema.optional(),
   assetId: z.string().optional(),
@@ -196,6 +197,7 @@ export const generationCanvasEdgeSchema = z.object({
   viaGroupId: z.string().optional(),
 })
 
+/** @internal 只给测试用 */
 export const generationCanvasSnapshotSchema = z.object({
   nodes: z.array(generationCanvasNodeSchema),
   edges: z.array(generationCanvasEdgeSchema),

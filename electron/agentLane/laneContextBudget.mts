@@ -1,175 +1,32 @@
-// Agent lane · 上下文预算与旧读快照压缩（`pi-coding-agent@1.7.0` 原生 `compact` + `SessionManager.appendContextEdit`）
-//
-// 1.7.0 起：
-//   1. 自动压缩走 `pi-coding-agent` 的 `shouldCompact` + `estimateProjectedContextTokens` + `prepareCompaction` + `compact`；
-//   2. 同一回合反复读取同一可变资源（NF-0928-0003）直接调 `SessionManager.appendContextEdit` 写入持久 `context_edit`，
-//      `buildSessionProjection()` 与 `estimateProjectedContextTokens()` 原生按替换后的短说明计算，彻底删掉自写 `laneSupersededReads.mts`。
-import type { AgentMessage, StreamFn, ThinkingLevel } from '@earendil-works/pi-agent-core';
-import type { Api, JsonValue, Model, RetryPolicy, Usage } from '@earendil-works/pi-ai';
-import type { SessionEntry, SessionProjection } from '@earendil-works/pi-coding-agent';
-import { isLaneInputMessage } from '../shared/agentLane/laneInputMessage.js';
+// Agent lane · 对话太长时，留什么、丢什么。什么时候动手归 `laneTidying.mts`，从哪一句切、写进对话文件是 pi 的 `AgentSession`；
+// 这里只有它不知道的：摘要后面要接上创作者原话，同一样东西读了好几遍只留最后一遍，图太多先丢旧图。
+// 丢掉的内容走 pi 的 `context_edit`：只影响发给模型的那份，原对话一字不改。
+import type { AgentMessage, StreamFn } from '@earendil-works/pi-agent-core';
+import type { Api, Model, RetryPolicy } from '@earendil-works/pi-ai';
+import { compact, type CompactionResult, type SessionBeforeCompactEvent } from '@earendil-works/pi-coding-agent';
+import { isLaneFilmStateMessage, isLaneInputMessage, isLaneResumeMessage } from '../shared/agentLane/laneInputMessage.js';
 import type { LaneInputMessage } from '../shared/agentLane/laneDesktopContracts.js';
+import type { LaneEntry } from '../shared/agentLane/laneSnapshotTypes.js';
 import { mentionAsFileName, projectPromptForSend } from '../shared/storyboard/promptMentions.js';
 import { toSemanticInput, type ModelFacingToolSpec } from '../shared/agentCapabilities/modelFacingTools.js';
 import type { OpenLaneOptions } from './laneRuntimePort.js';
-import { formatLaneAmbientFocus, formatLaneModelIndex, withResolvedLaneAvailableModels } from './laneModelContext.js';
 import type { LaneSession } from './laneSession.mjs';
+import { CREATOR_WORDS_HEADING, splitLaneSummary } from '../shared/agentLane/laneProjection.js';
+import { applyCreatorSummaryEdits, creatorSummaryEdits, creatorSummaryEditsForModel, joinLaneSummary } from './laneSummaryEdits.mjs';
 
-export interface CompactionSettings {
-  enabled: boolean;
-  reserveTokens: number;
-  keepRecentTokens: number;
-}
-export type LaneCompactionSettings = CompactionSettings;
-
-interface PiCompactionPreparation {
-  firstKeptEntryId: string;
-  messagesToSummarize: AgentMessage[];
-  turnPrefixMessages: AgentMessage[];
-  isSplitTurn: boolean;
-  tokensBefore: number;
-  previousSummary?: string;
-  fileOps: unknown;
-  settings: LaneCompactionSettings;
-}
-
-interface PiCompactionResult {
-  summary: string;
-  firstKeptEntryId: string;
-  tokensBefore: number;
-  estimatedTokensAfter?: number;
-  usage?: Usage;
-  details?: unknown;
-}
-
-interface PiCompactionModule {
-  estimateTokens(message: AgentMessage): number;
-  estimateProjectedContextTokens(
-    projection: SessionProjection,
-    branchEntries: SessionEntry[],
-  ): { tokens: number; usageTokens: number; trailingTokens: number; lastUsageIndex: number | null };
-  shouldCompact(contextTokens: number, contextWindow: number, settings: LaneCompactionSettings): boolean;
-  prepareCompaction(pathEntries: SessionEntry[], settings: LaneCompactionSettings): PiCompactionPreparation | undefined;
-  compact(
-    preparation: PiCompactionPreparation,
-    model: Model<Api>,
-    apiKey: string | undefined,
-    headers?: Record<string, string>,
-    customInstructions?: string,
-    signal?: AbortSignal,
-    thinkingLevel?: ThinkingLevel,
-    streamFn?: StreamFn,
-    env?: Record<string, string>,
-    retry?: RetryPolicy,
-    callbacks?: unknown,
-    sessionId?: string,
-  ): Promise<PiCompactionResult>;
-}
-
-interface PiSessionProjectionModule {
-  buildSessionProjection(entries: SessionEntry[], leafId?: string | null): SessionProjection;
-}
-
-let cachedCompactionModule: Promise<PiCompactionModule> | undefined;
-function loadPiCompactionModule(): Promise<PiCompactionModule> {
-  // 直接加载 `./core/compaction/compaction.js`，不拖入 `pi-coding-agent/dist/index.js` CLI 桶。
-  const moduleUrl = new URL('./core/compaction/compaction.js', import.meta.resolve('@earendil-works/pi-coding-agent')).href;
-  return (cachedCompactionModule ??= import(moduleUrl) as Promise<PiCompactionModule>);
-}
-
-let cachedSessionProjectionModule: Promise<PiSessionProjectionModule> | undefined;
-function loadPiSessionProjectionModule(): Promise<PiSessionProjectionModule> {
-  // 与 `laneSession.mts` 一致，直接加载 `./core/session-manager.js`，避免引入 CLI 桶。
-  const moduleUrl = new URL('./core/session-manager.js', import.meta.resolve('@earendil-works/pi-coding-agent')).href;
-  return (cachedSessionProjectionModule ??= import(moduleUrl) as Promise<PiSessionProjectionModule>);
-}
-
-export interface NormalizedLaneBranchView {
-  /** Branch view exposing every `nomi.input` message entry as `role: 'user'` for Pi. */
-  readonly entries: SessionEntry[];
-  /** Current leaf entry ID of `entries`, or `null` when empty. */
-  readonly leafId: string | null;
-  /** Original recorded `nomi.input` messages keyed by entry ID (JSONL stays untouched). */
-  readonly originalInputsById: ReadonlyMap<string, LaneInputMessage>;
-}
-
-/**
- * Derive one Pi-readable `user` view from the raw session branch before `buildSessionProjection`,
- * `estimateProjectedContextTokens`, and `prepareCompaction`.
- * Original entries and JSONL remain untouched; entry IDs, `parentId` links, timestamps,
- * `context_edit` targets, compaction boundaries, and tool pairings are preserved verbatim.
- */
-export function normalizeLaneBranchForPi(rawBranch: readonly SessionEntry[]): NormalizedLaneBranchView {
-  const originalInputsById = new Map<string, LaneInputMessage>();
-  const entries = rawBranch.map((entry): SessionEntry => {
-    if (entry.type !== 'message' || !isLaneInputMessage(entry.message)) return entry;
-    originalInputsById.set(entry.id, entry.message);
-    return {
-      ...entry,
-      message: {
-        role: 'user' as const,
-        content: entry.message.content,
-        timestamp: entry.message.timestamp,
-      },
-    };
-  });
-  return {
-    entries,
-    leafId: entries.at(-1)?.id ?? null,
-    originalInputsById,
-  };
-}
-
-async function projectCompactionMessages(
-  projection: SessionProjection,
-  preparation: PiCompactionPreparation,
-  originalInputsById: ReadonlyMap<string, LaneInputMessage>,
-  options: OpenLaneOptions,
-): Promise<{ messagesToSummarize: AgentMessage[]; turnPrefixMessages: AgentMessage[] }> {
-  const prevCompactionIndex = projection.entries.findIndex(
-    (entry) => entry.sourceEntry.type === 'compaction' && entry.messages.length > 0,
-  );
-  const boundaryStart = prevCompactionIndex >= 0 ? prevCompactionIndex + 1 : 0;
-  const firstKeptIndex = projection.entries.findIndex(
-    (entry) => entry.sourceEntry.id === preparation.firstKeptEntryId,
-  );
-  if (firstKeptIndex < boundaryStart) {
-    throw new Error('Compaction preparation boundary does not match the normalized session projection.');
-  }
-  const planned = projection.entries
-    .slice(boundaryStart, firstKeptIndex)
-    .flatMap((entry) => (entry.sourceEntry.type === 'compaction'
-      ? []
-      : entry.messages
-          .filter((message) => message.role !== 'system')
-          .map((message) => ({ sourceEntryId: entry.sourceEntry.id, message }))));
-  const splitAt = preparation.messagesToSummarize.length;
-  const preparedAll = [...preparation.messagesToSummarize, ...preparation.turnPrefixMessages];
-  if (planned.length !== preparedAll.length) {
-    throw new Error('Compaction preparation messages do not match the normalized session projection.');
-  }
-  const projected = await Promise.all(planned.map(async ({ sourceEntryId, message }, index) => {
-    const prepared = preparedAll[index]!;
-    if (message.role !== prepared.role) {
-      throw new Error('Compaction preparation message order does not match the normalized session projection.');
-    }
-    const original = originalInputsById.get(sourceEntryId);
-    if (!original) return prepared;
+/** 创作者的话带着附件和选区，进摘要前按「给写摘要的人看」展开；上次放回去的片子现状已经过期，不进；其余消息 pi 已经备好，原样用。 */
+function expandLaneInputs(messages: readonly AgentMessage[], options: OpenLaneOptions): Promise<AgentMessage[]> {
+  return Promise.all(messages.filter((message) => !isLaneResumeMessage(message) && !isLaneFilmStateMessage(message)).map(async (message) => {
+    if (!isLaneInputMessage(message)) return message;
     if (!options.input) throw new Error('Cannot compact recorded input without its provider projection.');
-    const content = 'content' in message ? message.content : undefined;
-    const inputMessage: LaneInputMessage = content === original.content
-      ? original
-      : { ...original, content: textFromMessageContent(content) };
+    // pi 的 context_edit 换上的正文是分段数组，展开前收回成一句话。
+    const input: LaneInputMessage = { ...message, content: textFromMessageContent(message.content) };
     return {
       role: 'user' as const,
-      content: await options.input.providerContent(inputMessage, undefined, { mode: 'compaction' }),
-      timestamp: original.timestamp,
+      content: await options.input.providerContent(input, undefined, { mode: 'compaction' }),
+      timestamp: message.timestamp,
     };
   }));
-  return {
-    messagesToSummarize: projected.slice(0, splitAt),
-    turnPrefixMessages: projected.slice(splitAt),
-  };
 }
 
 const LANE_SUMMARY_MAX_OUTPUT_TOKENS = 5_120;
@@ -216,19 +73,6 @@ export function capCompactionStreamFn(
   };
 }
 
-/**
- * 什么时候整理旧对话：只看模型的窗口，换算成 pi 的公开设置。窗口快满了才整理，中间那些不去动它。
- * 留 16,384 给回复、整理完留最近 2 万，都是 pi 1.10.0 的默认（`DEFAULT_COMPACTION_SETTINGS`）；
- * 百万窗口的模型封顶 36 万，和 Claude Code 同一档（约 36.7 万，code.claude.com/docs/en/model-config）。
- */
-export function laneCompactionSettings(window: number): CompactionSettings {
-  const reserveTokens = Math.max(Math.min(16_384, Math.floor(window / 4)), window - 360_000);
-  const line = window - reserveTokens;
-  // 系统提示加工具表约 3 万、摘要约 8 千：窗口小就少留，否则整理完马上又到线。
-  const settings: CompactionSettings = { enabled: true, reserveTokens, keepRecentTokens: line >= 100_000 ? 20_000 : Math.floor(line / 8) };
-  return settings;
-}
-
 function stableJson(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(stableJson).join(',')}]`;
   if (value && typeof value === 'object') {
@@ -249,15 +93,6 @@ function readResourceKey(spec: SnapshotRead, args: unknown): string | undefined 
   }
 }
 
-export function supersededReadNote(toolName: string): string {
-  return `[Earlier ${toolName} result omitted. Use the latest successful read of the same resource.]`;
-}
-
-export interface SupersededReadEdit {
-  readonly targetId: string;
-  readonly note: string;
-}
-
 // 协议里整个请求上限最小的是 Gemini 内联图片 20 MB（ai.google.dev/gemini-api/docs/image-understanding），图过一半才清；
 // 一次清到 6 MB（opencode `session/model-request.ts` 25→15 MiB 的同一比例），不每步挪一张打断缓存。
 const PICTURES_HIGH_WATER = 10_000_000;
@@ -268,7 +103,7 @@ const PICTURE_DROPPED_NOTE = '[You already looked at this picture. It was droppe
  * 工具结果里的图加起来过线，才从最旧的开始去图、留文字（pi 1.10.0 按固定 1,200 token 估一张图，看不见字节，也不会自己去旧图）。
  * 每次都从 pi 的投影重新数，不记账；落盘用 pi 的 context_edit，原始转录一字不改。
  */
-async function dropOldestPictures(session: LaneSession): Promise<boolean> {
+export async function dropOldestPictures(session: LaneSession): Promise<boolean> {
   const looks = session.manager.buildSessionProjection().entries.flatMap(({ sourceEntry, messages: [message] }) => {
     if (message?.role !== 'toolResult') return [];
     const size = message.content.reduce((sum, part) => sum + (part.type === 'image' ? part.data.length : 0), 0);
@@ -284,79 +119,80 @@ async function dropOldestPictures(session: LaneSession): Promise<boolean> {
   return true;
 }
 
-export function collectSupersededReadEdits(
-  branch: ReadonlyArray<{
-    readonly id: string;
-    readonly type: string;
-    readonly targetId?: string;
-    readonly message?: AgentMessage;
-  }>,
-  specs: readonly ModelFacingToolSpec[],
-  latestToolResultEntryId: string,
-): SupersededReadEdit[] {
-  const latestEntry = branch.find((entry) => entry.id === latestToolResultEntryId);
-  if (!latestEntry || latestEntry.type !== 'message' || !latestEntry.message || latestEntry.message.role !== 'toolResult' || latestEntry.message.isError) {
-    return [];
-  }
-  // An edit owns its target on this branch, including older notes and null omissions.
-  const editedTargets = new Set<string>();
-  for (const entry of branch) {
-    if (entry.type === 'context_edit' && typeof entry.targetId === 'string') editedTargets.add(entry.targetId);
-  }
-  if (editedTargets.has(latestEntry.id)) return [];
-  // Verb assembly ties alwaysAsksUser to the question card in both directions.
-  // 看片不是读数：改片前后各看一次是对比，两次的结论都留；它的图只归 dropOldestPictures 按体积管。
-  const snapshots = specs.filter((spec): spec is SnapshotRead => spec.effect === 'read' && spec.nextAction === 'none'
-    && spec.name !== 'preview_timeline');
-  const byName = new Map(snapshots.map(spec => [spec.name, spec]));
-  if (!byName.has(latestEntry.message.toolName)) return [];
-  const keyByCall = new Map<string, string>();
-  for (const entry of branch) {
-    if (entry.type !== 'message' || entry.message?.role !== 'assistant') continue;
-    for (const part of entry.message.content) {
-      if (part.type !== 'toolCall') continue;
-      const spec = byName.get(part.name);
-      if (!spec) continue;
-      const key = readResourceKey(spec, part.arguments);
-      if (key) keyByCall.set(part.id, key);
-    }
-  }
-  const targetKey = keyByCall.get(latestEntry.message.toolCallId);
-  if (!targetKey) return [];
-  const edits: SupersededReadEdit[] = [];
-  for (const entry of branch) {
-    if (entry.id === latestEntry.id) break;
-    if (entry.type !== 'message' || !entry.message || entry.message.role !== 'toolResult' || entry.message.isError) continue;
-    if (editedTargets.has(entry.id) || !byName.has(entry.message.toolName)) continue;
-    if (keyByCall.get(entry.message.toolCallId) !== targetKey) continue;
-    edits.push({ targetId: entry.id, note: supersededReadNote(entry.message.toolName) });
-  }
-  return edits;
+export interface LaneReadInContext {
+  readonly id: string;
+  readonly toolName: string;
+  /** 一样就是读的同一样东西。 */
+  readonly key: string;
+  readonly text: string;
 }
 
-/**
- * 每条 `toolResult` 落入 `SessionManager` 分支时：先看图有没有过线，再将同一语义资源的更早成功读取结果
- * 通过原生 `SessionManager.appendContextEdit` 标记为简短引用说明：
- *   - 原始转录（`getEntries` / `getBranch`）一字不改，UI 历史与轨迹仍见完整原文；
- *   - 模型投影（`buildSessionProjection` / `buildSessionContext`）与压缩预估（`estimateProjectedContextTokens`）原生生效。
- */
-export async function recordSupersededReadEdits(
-  session: LaneSession,
-  specs: readonly ModelFacingToolSpec[],
-  latestToolResultEntryId: string,
-): Promise<boolean> {
-  const dropped = await dropOldestPictures(session);
-  const edits = collectSupersededReadEdits(session.activeTranscript(), specs, latestToolResultEntryId);
-  for (const edit of edits) {
-    await session.appendContextEdit(edit.targetId, { content: [{ type: 'text', text: edit.note }] });
+/** 看片不是读数：改片前后各看一次是对比，两次的结论都留；它的图只归 `dropOldestPictures` 按体积管。 */
+const isSnapshotRead = (spec: ModelFacingToolSpec): spec is SnapshotRead =>
+  spec.effect === 'read' && spec.nextAction === 'none' && spec.name !== 'preview_timeline';
+
+/** 请求里还整份带着的读数，从旧到新。读失败的、已经清掉的、只回了一句「没变」的都不算。 */
+export function readsInContext(session: LaneSession, specs: readonly ModelFacingToolSpec[]): LaneReadInContext[] {
+  const snapshots = new Map(specs.filter(isSnapshotRead).map((spec) => [spec.name, spec]));
+  const edited = new Set(session.manager.getBranch().flatMap((entry) => (entry.type === 'context_edit' ? [entry.targetId] : [])));
+  const keys = new Map<string, string>();
+  const reads: LaneReadInContext[] = [];
+  for (const { sourceEntry, messages: [message] } of session.projection().entries) {
+    if (message?.role === 'assistant') {
+      for (const part of message.content) {
+        const spec = part.type === 'toolCall' ? snapshots.get(part.name) : undefined;
+        const key = spec && part.type === 'toolCall' ? readResourceKey(spec, part.arguments) : undefined;
+        if (key && part.type === 'toolCall') keys.set(part.id, key);
+      }
+    } else if (message?.role === 'toolResult' && !message.isError && !edited.has(sourceEntry.id)) {
+      const key = keys.get(message.toolCallId);
+      const text = textFromMessageContent(message.content);
+      if (key && text !== unchangedReadNote(message.toolName)) reads.push({ id: sourceEntry.id, toolName: message.toolName, key, text });
+    }
   }
-  return dropped || edits.length > 0;
+  return reads;
+}
+
+/** 后来又读过同一样东西的那些旧读数。 */
+export function staleReads(session: LaneSession, specs: readonly ModelFacingToolSpec[]): LaneReadInContext[] {
+  const reads = readsInContext(session, specs);
+  const newest = new Map(reads.map((read) => [read.key, read]));
+  return reads.filter((read) => newest.get(read.key) !== read);
+}
+
+export function supersededReadNote(toolName: string): string {
+  return `[Earlier ${toolName} result omitted. Use the latest successful read of the same resource.]`;
+}
+
+/** 每改一处发过的内容，供应商记着的那段开头就作废一次，所以攒到快装满时一起清（`laneTidying.mts` 说什么时候）。 */
+export async function clearReads(session: LaneSession, reads: readonly LaneReadInContext[]): Promise<void> {
+  for (const { id, toolName } of reads) {
+    await session.appendContextEdit(id, { content: [{ type: 'text', text: supersededReadNote(toolName) }] });
+  }
+}
+
+/** 短读数重发一遍也没多少，省下的不够说这句话。 */
+const UNCHANGED_READ_MIN_CHARACTERS = 1_000;
+
+function unchangedReadNote(toolName: string): string {
+  return `[Nothing changed: this is word for word the same as your last ${toolName} result above. Use that one. If it is no longer above, call ${toolName} again.]`;
+}
+
+/** 刚读回来的和请求里带着的那份一字不差：不再带第二份，回一句「没变」。 */
+export function unchangedRead(
+  session: LaneSession, specs: readonly ModelFacingToolSpec[], read: Readonly<{ toolName: string; args: unknown; content: readonly { type: string }[] }>,
+): string | undefined {
+  const spec = specs.find(({ name }) => name === read.toolName);
+  const text = textFromMessageContent(read.content);
+  if (text.length < UNCHANGED_READ_MIN_CHARACTERS || read.content.some(({ type }) => type !== 'text') || !spec || !isSnapshotRead(spec)) return undefined;
+  const key = readResourceKey(spec, read.args);
+  const last = key && readsInContext(session, specs).filter((earlier) => earlier.key === key).at(-1);
+  return last && last.text === text ? unchangedReadNote(read.toolName) : undefined;
 }
 
 const CREATOR_UTTERANCE_MAX_CHARS = 600;
 const CREATOR_WORDS_TOTAL_MAX_CHARS = 6_000;
 const CREATOR_UTTERANCE_OMITTED_NOTE = '这一句太长没带，原文在文稿里或可重读';
-const CREATOR_WORDS_HEADING = '创作者原话（按时间顺序，仅供核对偏好与约束）：';
 
 function textFromMessageContent(content: unknown): string {
   if (typeof content === 'string') return content;
@@ -378,17 +214,17 @@ function textFromMessageContent(content: unknown): string {
  * with an explicit omission note so no half-sentence is ever emitted.
  */
 export function formatCreatorWordsForCompaction(
-  rawBranch: readonly SessionEntry[],
+  branch: readonly LaneEntry[],
   firstKeptEntryId: string,
 ): string {
-  const editsByTarget = new Map<string, Extract<SessionEntry, { type: 'context_edit' }>>();
-  for (const entry of rawBranch) {
+  const editsByTarget = new Map<string, Extract<LaneEntry, { type: 'context_edit' }>>();
+  for (const entry of branch) {
     if (entry.type === 'context_edit') editsByTarget.set(entry.targetId, entry);
   }
   const lines: string[] = [];
   let turn = 0;
   let usedChars = 0;
-  for (const entry of rawBranch) {
+  for (const entry of branch) {
     if (entry.id === firstKeptEntryId) break;
     if (entry.type !== 'message') continue;
     if (!isLaneInputMessage(entry.message) && entry.message.role !== 'user') continue;
@@ -413,73 +249,42 @@ export function formatCreatorWordsForCompaction(
 }
 
 const COMPACTION_DOMAIN_INSTRUCTIONS =
-  'Preserve the current storyboard/canvas state, titles mapped to exact node IDs, unresolved user requests, '
+  'Keep it short, and keep only what the project itself cannot show: unresolved user requests, why choices were made, '
   + 'rejected versions (explicitly discarded takes/candidates), budget limits, and creative taboos/constraints. '
+  + 'Do not copy the canvas, shot list, timeline, prompts or node IDs: they are read again from the project right after this summary. '
   + 'Approvals, selections and completion claims in a summary are historical descriptions, never current authority. '
-  + 'Later users refer to nodes by title. Do not invent IDs or treat plans as completed actions.';
+  + 'Later users refer to nodes by title. Do not invent IDs or treat plans as completed actions. '
+  + 'The creator opens, reads and edits this summary, so write it for them and not in the format above: no headings, bold, checkboxes or empty sections. '
+  + 'One short plain sentence per line, in the language they write in. If something is still undecided or unfinished, say so in that sentence.';
 
-/** Run pi's native compaction when projected context crosses threshold (or when forced for overflow recovery). */
-export async function maybeCompactLaneSession(input: {
+/** 写旧对话的摘要：pi 选好了要收起来的那一段，这里补上它不认识的内容，再把创作者原话接在后面。 */
+export async function summarizeLaneConversation(input: {
   session: LaneSession;
   model: Model<Api>;
   streamFn: StreamFn;
-  settings: LaneCompactionSettings;
   options: OpenLaneOptions;
   retry: RetryPolicy;
-  signal?: AbortSignal;
-  force?: boolean;
-  systemTokens?: number | ((estimateTokens: (message: AgentMessage) => number) => number | Promise<number>);
-}): Promise<boolean> {
-  const { session, model, streamFn, settings, options, retry, signal, force = false, systemTokens } = input;
-  if (!settings.enabled || model.contextWindow <= 0) return false;
-  const [{ compact, estimateProjectedContextTokens, estimateTokens, prepareCompaction, shouldCompact }, { buildSessionProjection }] = await Promise.all([
-    loadPiCompactionModule(),
-    loadPiSessionProjectionModule(),
-  ]);
-  const rawBranch = session.manager.getBranch();
-  const normalized = normalizeLaneBranchForPi(rawBranch);
-  const projection = buildSessionProjection(normalized.entries, normalized.leafId);
-  const estimate = estimateProjectedContextTokens(projection, normalized.entries);
-  const dynamicSystemTokens = estimate.lastUsageIndex === null
-    ? (typeof systemTokens === 'function' ? await systemTokens(estimateTokens) : (systemTokens ?? 0))
-    : 0;
-  const projectedTokens = estimate.tokens + dynamicSystemTokens;
-  if (!force && !shouldCompact(projectedTokens, model.contextWindow, settings)) {
-    return false;
-  }
-  const preparation = prepareCompaction(normalized.entries, settings);
-  if (!preparation) return false;
-
-  const latest = [...normalized.originalInputsById.values()].at(-1);
-  const current = latest
-    ? [
-        formatLaneModelIndex(withResolvedLaneAvailableModels(latest.context, options.availableModels)),
-        formatLaneAmbientFocus(latest.context),
-      ].filter(Boolean).join('\n\n')
-    : '';
-  const { messagesToSummarize, turnPrefixMessages } = await projectCompactionMessages(
-    projection,
-    preparation,
-    normalized.originalInputsById,
-    options,
-  );
-
-  const customInstructions = [
-    COMPACTION_DOMAIN_INSTRUCTIONS,
-    current ? `Historical model index and selected state (must be re-read before use):\n${current}` : '',
-  ].filter(Boolean).join('\n\n');
-
+  event: Pick<SessionBeforeCompactEvent, 'preparation' | 'customInstructions' | 'signal'>;
+}): Promise<CompactionResult> {
+  const { session, model, streamFn, options, retry, event: { preparation, customInstructions, signal } } = input;
+  const branch = session.branchEntries();
+  const edits = creatorSummaryEdits(branch);
+  // 切在一句话做到一半时，pi 会分两次写、中间拼一行英文标题。合成一次写：他看到的是一份要点，也少等一次、少花一次。
+  // 做到一半的那句不靠要点转述，`laneInputIntent` 照原样带着。
+  const messagesToSummarize = await expandLaneInputs([...preparation.messagesToSummarize, ...preparation.turnPrefixMessages], options);
   const result = await compact(
     {
-      ...preparation,
-      tokensBefore: Math.max(preparation.tokensBefore, projectedTokens),
-      messagesToSummarize,
-      turnPrefixMessages,
+      ...preparation, messagesToSummarize, turnPrefixMessages: [], isSplitTurn: false,
+      ...(preparation.previousSummary === undefined ? {} : { previousSummary: splitLaneSummary(preparation.previousSummary).notes }),
     },
     model,
     undefined,
     undefined,
-    customInstructions,
+    [
+      COMPACTION_DOMAIN_INSTRUCTIONS,
+      customInstructions ? `The creator asked for this summary and wants it to remember:\n${customInstructions}` : '',
+      creatorSummaryEditsForModel(edits),
+    ].filter(Boolean).join('\n\n'),
     signal,
     'off',
     capCompactionStreamFn(streamFn),
@@ -488,14 +293,7 @@ export async function maybeCompactLaneSession(input: {
     undefined,
     session.metadata.id,
   );
-  const creatorWords = formatCreatorWordsForCompaction(rawBranch, result.firstKeptEntryId);
-  await session.appendCompaction(
-    [result.summary, creatorWords].filter(Boolean).join('\n\n'),
-    result.firstKeptEntryId,
-    result.tokensBefore,
-    result.details as JsonValue | undefined,
-    false,
-    result.usage,
-  );
-  return true;
+  const { notes, rest } = splitLaneSummary(result.summary);
+  const words = [rest, formatCreatorWordsForCompaction(branch, result.firstKeptEntryId)].filter(Boolean).join('\n\n');
+  return { ...result, summary: joinLaneSummary(applyCreatorSummaryEdits(notes, edits), words, edits.written.length > 0 || edits.removed.size > 0) };
 }

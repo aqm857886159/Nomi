@@ -12,13 +12,13 @@ export type QuickActionGuide = Readonly<{ description: string; onSelect: () => v
  */
 export type MissingCapability = 'imageEdit' | 'layerSplit'
 
-/** 入口要的能力（`QuickActionRequirement`）→ 缺了给哪条路。不在这张表里的只能是 CAPABILITY_GUIDE_EXCEPTIONS 里的例外。 */
+/** 入口要的能力（`QuickActionRequirement`）→ 缺了给哪条路。不在这张表里的只能是 CAPABILITY_GUIDE_EXCEPTIONS 里的例外。 @internal 只给测试用 */
 export const GUIDE_FOR_REQUIREMENT = {
   'image-edit': 'imageEdit',
   'layer-split': 'layerSplit',
 } as const satisfies Record<string, MissingCapability>
 
-/** 「缺能力时不给下一步、只置灰说原因」的用户拍板例外；其它能力一律要有下一步。 */
+/** 「缺能力时不给下一步、只置灰说原因」的用户拍板例外；其它能力一律要有下一步。 @internal 只给测试用 */
 export const CAPABILITY_GUIDE_EXCEPTIONS = {
   upscale: '用户 2026-10-07 拍板：目前没有放大模型可接，没有时「高清」置灰、悬停说原因，不跳转',
 } as const

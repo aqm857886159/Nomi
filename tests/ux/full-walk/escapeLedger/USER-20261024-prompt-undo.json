@@ -21,7 +21,6 @@
   "completionCommits": [
     "143b73858"
   ],
-  "rootCauseContract": "docs/fixes/2026-10-24-prompt-library-undo.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "electron/promptLibrary/userPromptStore.test.ts"

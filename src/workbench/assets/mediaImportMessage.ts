@@ -61,6 +61,8 @@ export function mediaImportRejectionMessage(fileName: string, rejection: MediaIm
         cap: formatMediaBytes(rejection.capBytes),
         because: rejection.because,
       })
+    case 'unreadable-photo':
+      return i18n.t('assetLibrary.rejectedUnreadablePhoto', { name })
   }
 }
 

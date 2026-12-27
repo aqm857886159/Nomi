@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "canvas.write",
-  "description": "Add your own SVG, HTML, Markdown, table or text to the canvas. The user wants a chart, table, mood board, comparison sheet or diagram that you can author directly without a generation model. Not for images or video that need a model (add_shots or add_anchors), not for links or layout (arrange_canvas), not for staging references (stage_shot). fileType, title and content; the content is the whole file.",
+  "description": "Add hand-authored SVG, HTML, Markdown, table or text to the canvas. Creating a chart, table, diagram or board without a generation model. Not for generated media (add_shots, add_anchors), links/layout (arrange_canvas) or 3D staging (stage_shot).",
   "effect": "reversible_local",
   "effectGroups": [
     "canvas-node-creation"
@@ -21,6 +21,9 @@
     "timeoutMs": 60000
   },
   "internalGroup": null,
+  "mcpGuidelines": [
+    "Local and reversible. Report only what userSees confirms."
+  ],
   "mcpTransportFields": null,
   "name": "make_artifact",
   "nextAction": "none",
@@ -28,10 +31,6 @@
   "profiles": [
     "internal"
   ],
-  "promptGuidelines": [
-    "Local and reversible. Report only what userSees confirms."
-  ],
-  "promptSnippet": "Add your own SVG, HTML, Markdown, table or text to the canvas.",
   "publishedJsonSchema": {
     "additionalProperties": false,
     "properties": {

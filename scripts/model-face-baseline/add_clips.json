@@ -4,7 +4,7 @@
   },
   "alsoCovers": null,
   "contractId": "timeline.write",
-  "description": "Put shots or assets on the timeline in the order given. Pictures go after the last one and sound starts at frame 0 unless startFrame is given. To push into the middle use insert_clips.",
+  "description": "Append shots or assets to the timeline in order. Audio starts at frame 0 unless startFrame is set. Use insert_clips to insert mid-timeline.",
   "effect": "reversible_local",
   "effectGroups": null,
   "examples": [
@@ -24,6 +24,9 @@
     "timeoutMs": 60000
   },
   "internalGroup": "timeline",
+  "mcpGuidelines": [
+    "Use integer frames at the timeline fps for all positions and durations."
+  ],
   "mcpTransportFields": null,
   "name": "add_clips",
   "nextAction": "none",
@@ -31,10 +34,6 @@
   "profiles": [
     "internal"
   ],
-  "promptGuidelines": [
-    "Use integer frames at the timeline fps for all positions and durations."
-  ],
-  "promptSnippet": "Put shots or assets on the timeline in the order given.",
   "publishedJsonSchema": {
     "additionalProperties": false,
     "properties": {
@@ -44,22 +43,22 @@
           "additionalProperties": false,
           "properties": {
             "sourceEndFrame": {
-              "description": "Source frame to stop before; default the whole source",
+              "description": "Exclusive end frame (default full)",
               "exclusiveMinimum": 0,
               "type": "integer"
             },
             "sourceId": {
-              "description": "A shot, shot:version or asset id",
+              "description": "Shot, shot:version or asset id",
               "pattern": "\\S",
               "type": "string"
             },
             "sourceStartFrame": {
-              "description": "First source frame; default 0",
+              "description": "Start frame (default 0)",
               "minimum": 0,
               "type": "integer"
             },
             "startFrame": {
-              "description": "Where this one lands; the others are not affected",
+              "description": "Placement frame (optional)",
               "minimum": 0,
               "type": "integer"
             }

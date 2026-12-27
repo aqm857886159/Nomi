@@ -118,6 +118,7 @@ export async function openLaneWorkspace(
         pending: undefined,
         awaitingDecisionToolCallIds: undefined,
         retry: undefined,
+        compacting: undefined,
         queues: [],
       },
     };
@@ -299,6 +300,10 @@ export async function openLaneWorkspace(
       return outcome;
     },
     refreshSpend: () => publish(),
+    refreshTidyAt: () => {
+      active.refreshTidyAt();
+      publish();
+    },
     close: () => {
       if (closing) return closing;
       inputs.cancel();

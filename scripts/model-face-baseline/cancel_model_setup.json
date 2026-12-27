@@ -19,6 +19,7 @@
     "timeoutMs": 60000
   },
   "internalGroup": null,
+  "mcpGuidelines": null,
   "mcpTransportFields": null,
   "name": "cancel_model_setup",
   "nextAction": "none",
@@ -26,8 +27,6 @@
   "profiles": [
     "mcp"
   ],
-  "promptGuidelines": null,
-  "promptSnippet": "Cancel pending setup.",
   "publishedJsonSchema": {
     "additionalProperties": false,
     "properties": {

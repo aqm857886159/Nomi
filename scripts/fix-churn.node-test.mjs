@@ -6,8 +6,6 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, test } from 'node:test'
-import { buildEditTimeIndex } from './edit-time-index.mjs'
-import { decideEditTimeReminder } from './edit-time-reminder.mjs'
 import { conceptUnits, CONCEPT_MAX_FILES, isSeamProduction, loadSeams, loadUnits, seamUnits, selfWrittenUnits } from './fix-churn-units.mjs'
 import { rangeReport, seamFixCommits, churnFor,desktopNamespaceLines, directionMessage, findHotspots, isDictionaryFile, isUnitSource, isFixSubject, isRevertOfFix, namespaceLines, parseDirectionTrailer, parseHunks, PRIOR_FIX_THRESHOLD, ROOT_NS, stagedNamespaces, touchedNamespaces } from './fix-churn.mjs'
 
@@ -255,9 +253,6 @@ describe('真 git 时间窗口：文件、复盘与登记单位', () => {
       assert.equal(hit.file.fixes, 1)
       assert.match(hit.reasons[0], /文件近 60 天已有 9 个 fix.*第 10 个/)
       assert.deepEqual(churnFor(r.root, file), hit)
-      const reminder = decideEditTimeReminder({ tool_name: 'Edit', tool_input: { file_path: file } },
-        { root: r.root, index: buildEditTimeIndex(r.root) })
-      assert.match(reminder.message, /60 天已有 9 个 fix/)
       fs.appendFileSync(path.join(r.root, file), '// next\n')
       r.git('commit', '-qam', 'fix: next')
       const rows = rangeReport(r.root, 'HEAD~2..HEAD', undefined, [])

@@ -21,7 +21,7 @@ vi.mock('../../../design', async (importOriginal) => {
     TooltipTrigger: Pass,
     TooltipContent: () => null,
     TooltipProvider: Pass,
-    NomiAgentFace: () => null,
+    NomiAgentFigure: () => null,
   }
 })
 
@@ -105,7 +105,7 @@ it.each([true, false])('starts the 500ms review after Mod+J (button in viewport 
     const [quote, updateQuote] = React.useState('first')
     setQuote = updateQuote
     useResidentComposerFocusRequest(focusEditor)
-    return <AgentPanelV4Panel flow={[]} context={{}} emptyOverride={<span />}
+    return <AgentPanelV4Panel flow={[]} emptyOverride={<span />}
       slot={{ kind: 'spend', title: quote, spendConfirmationId: quote }}
       slotHandlers={{ onConfirm, onPlanToggle: vi.fn(), onCollapsePlan: vi.fn() }}
       composer={{ draft: { id: 'fixed', subscribe: () => () => {}, getSnapshot: () => '', write: () => {} } }} />
@@ -319,6 +319,13 @@ const AFTER: Record<'wide' | 'narrow', Record<OldForm, Record<Gesture, Cell>>> =
   },
 }
 
+// 剪辑页（2026-12-27）停靠的是右边那张卡，两处和另外三页不一样：
+// 旧存档里收着的升级后第一次开着，等于存着停靠；放不下时点开的还是那张卡，不变成浮窗。
+const storedAs = (surface: AgentFormSurface, stored: OldForm): OldForm => (surface === 'preview' && stored === 'ball' ? 'dock' : stored)
+const NARROW_CARD: Record<Gesture, Cell> = { clickEntry: 'dock', modJ: 'dock', modBackslash: 'dock', openCollapse: 'collapsed', openChooseFloat: 'float', openMoreCollapse: 'collapsed', openMoreFloat: 'float', recall: 'dock' }
+const afterOf = (width: 'wide' | 'narrow', surface: AgentFormSurface, stored: OldForm, gesture: Gesture): Cell =>
+  (surface === 'preview' && width === 'narrow' && stored === 'dock' ? NARROW_CARD : AFTER[width][stored])[gesture]
+
 /** 窄窗里做完手势再拉宽：宽窗显示的是存下的那个（窄窗里只有选摆法写了摆法，开没开一律没写）。 */
 const NARROW_THEN_WIDE: Record<OldForm, Record<Gesture, Cell>> = {
   dock: { clickEntry: 'dock', modJ: 'dock', modBackslash: 'dock', openCollapse: 'dock', openChooseFloat: 'float', openMoreCollapse: 'dock', openMoreFloat: 'float', recall: 'dock' },
@@ -349,12 +356,14 @@ const STORED_CYCLE: OldForm[] = ['dock', 'ball', 'float']
 describe('常驻探针表（窗宽 × 页 × 旧存档 × 手势）', () => {
   for (const width of ['wide', 'narrow'] as const) {
     for (const surface of PROBE_SURFACES) {
-      for (const stored of STORED_CYCLE) {
+      for (const old of STORED_CYCLE) {
+        const stored = storedAs(surface, old)
         for (const gesture of GESTURES) {
-          const label = `${width} · ${surface} 存 ${stored} · ${gesture}`
+          if (surface === 'preview' && width === 'wide' && stored === 'dock' && gesture === 'openCollapse') continue // 和片子并排的那张卡头上没有收起钮，收起在顶栏
+          const label = `${width} · ${surface} 存 ${old} · ${gesture}`
           const others = PROBE_SURFACES.filter((page) => page !== surface)
           // 别的页存的各不相同（三值轮着摆），串页从哪个方向来都看得见。
-          const forms = Object.fromEntries(PROBE_SURFACES.map((page, index) => [page, page === surface ? stored : STORED_CYCLE[index % 3]])) as Record<AgentFormSurface, OldForm>
+          const forms = Object.fromEntries(PROBE_SURFACES.map((page, index) => [page, page === surface ? old : STORED_CYCLE[index % 3]])) as Record<AgentFormSurface, OldForm>
 
           it(`${label} → 此刻、别的页、存档、跨阈值`, async () => {
             probe = await bootProbe({ forms, narrow: width === 'narrow', page: surface })
@@ -363,7 +372,7 @@ describe('常驻探针表（窗宽 × 页 × 旧存档 × 手势）', () => {
             probe.goto(surface)
             const disk = probe.disk()
             play(probe, gesture)
-            const after = resolve(AFTER[width][stored][gesture], surface)
+            const after = resolve(afterOf(width, surface, stored, gesture), surface)
             expect(probe.shown(), '手势之后此刻').toBe(after)
             if (width === 'narrow') expect(probe.disk() === disk, '窄窗档只有选摆法写存档').toBe(!narrowWrites(stored, gesture, surface))
             for (const page of others) {
@@ -381,7 +390,7 @@ describe('常驻探针表（窗宽 × 页 × 旧存档 × 手势）', () => {
             probe = await bootProbe({ forms, narrow: width === 'narrow', page: surface })
             play(probe, gesture)
             await probe.relaunch()
-            const expected = width === 'wide' ? resolve(AFTER.wide[stored][gesture], surface) : resolve(NARROW_RELAUNCH[stored][gesture], surface)
+            const expected = width === 'wide' ? resolve(afterOf('wide', surface, stored, gesture), surface) : resolve(NARROW_RELAUNCH[stored][gesture], surface)
             expect(probe.shown()).toBe(expected)
           })
         }
@@ -393,6 +402,7 @@ describe('常驻探针表（窗宽 × 页 × 旧存档 × 手势）', () => {
     for (const surface of PROBE_SURFACES) {
       for (const placement of ['float', 'dock'] as const) {
         for (const collapse of ['switch', 'more', 'key', 'entry'] as const) {
+          if (surface === 'preview' && placement === 'dock' && collapse === 'switch') continue // 同上：并排的那张卡头上没有收起钮
           for (const open of ['entry', 'j', 'key'] as const) {
             probe?.close()
             probe = await bootProbe({ forms: { [surface]: 'dock' }, narrow: false, page: surface })

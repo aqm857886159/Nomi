@@ -9,8 +9,8 @@ import {
   __projectDirManifestReadsForTests,
   createWorkspaceProject,
   deleteWorkspaceProject,
-  removeWorkspaceProjectReference,
   resolveWorkspaceProjectDir,
+  resolvedWorkspaceProjectName,
   saveWorkspaceProject,
   type WorkspaceRepositoryDeps,
 } from "./workspaceRepository";
@@ -68,6 +68,27 @@ describe("resolveWorkspaceProjectDir remembers the folder it already verified", 
     expect(reads()).toBe(1);
   });
 
+  it("shares only a matching manifest label with a session, no directory or extra manifest reads", async () => {
+    const root = makeTempDir();
+    const repoDeps = deps();
+    const created = createWorkspaceProject({ rootPath: root, record: { name: "Landing", payload: {} } }, repoDeps);
+    const binding = {
+      projectId: created.id,
+      immutableProjectUuid: created.immutableProjectUuid!,
+      projectGeneration: created.projectGeneration!,
+    };
+    expect(resolveWorkspaceProjectDir(created.id, repoDeps)).toBe(path.resolve(root));
+    const reads = countManifestReads();
+    expect(resolvedWorkspaceProjectName(binding, repoDeps)).toBe("Landing");
+    expect(resolvedWorkspaceProjectName({ ...binding, projectGeneration: binding.projectGeneration + 1 }, repoDeps)).toBeNull();
+    expect(resolvedWorkspaceProjectName({ ...binding, immutableProjectUuid: "e1086570-010e-4495-830a-77b193329fd2" }, repoDeps)).toBeNull();
+    expect(resolvedWorkspaceProjectName(binding, deps())).toBeNull();
+    await saveWorkspaceProject(created.id, { name: "Revised", payload: {} }, repoDeps);
+    expect(resolveWorkspaceProjectDir(created.id, repoDeps)).toBe(path.resolve(root));
+    expect(resolvedWorkspaceProjectName(binding, repoDeps)).toBe("Revised");
+    expect(reads()).toBe(0);
+  });
+
   it("a save from this process keeps the remembered folder: the next resolution does not re-read the project file", async () => {
     const root = makeTempDir();
     const repoDeps = deps();
@@ -87,7 +108,7 @@ describe("resolveWorkspaceProjectDir remembers the folder it already verified", 
     const created = createWorkspaceProject({ rootPath: root, record: { name: "Unbound", payload: {} } }, repoDeps);
     expect(resolveWorkspaceProjectDir(created.id, repoDeps)).toBe(path.resolve(root));
 
-    await removeWorkspaceProjectReference(created.id, repoDeps);
+    await deleteWorkspaceProject(created.id, repoDeps, async () => { throw new Error("external folders must never reach the trash"); });
 
     expect(fs.existsSync(root)).toBe(true);
     expect(resolveWorkspaceProjectDir(created.id, repoDeps)).toBeNull();
