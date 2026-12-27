@@ -7,10 +7,14 @@
   "fact_kind": "rule",
   "migration_status": "converged",
   "owner": {
-    "path": "src/workbench/library/ProjectLibraryPage.tsx",
-    "symbol": "ProjectLibraryPage"
+    "path": "src/workbench/library/ProjectCard.tsx",
+    "symbol": "ProjectCard"
   },
   "write_api": [
+    {
+      "path": "src/workbench/library/ProjectCard.tsx",
+      "symbol": "ProjectCard"
+    },
     {
       "path": "src/workbench/library/ProjectLibraryPage.tsx",
       "symbol": "ProjectLibraryPage"
@@ -22,5 +26,5 @@
     "src/workbench/NomiStudioApp.tsx"
   ],
   "since": "2026-11-24",
-  "notes": "Keep card opening and inline rename on distinct activation targets."
+  "notes": "ProjectCard decides what a click on the card, its name field and its buttons means; ProjectLibraryPage only runs the open / rename / delete it is told to."
 }

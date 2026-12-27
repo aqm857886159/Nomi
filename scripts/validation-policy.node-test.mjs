@@ -58,7 +58,6 @@ test('docs and approved boards retain docs_only, reviewed static checks have a s
     const policy = classifyValidationPolicy(files)
     assert.equal(policy.reason, reason)
     assert.deepEqual(surfaces(policy), docsOnly)
-    assert.equal(policy.visual, false)
     assert.equal(policy.spendWalks, false)
     assert.equal(policy.disclosureWalks, false)
   }
@@ -521,7 +520,6 @@ test('GitHub output exposes every policy dimension with stable snake-case names'
     canvas: 'none',
     performance: 'false',
     package: 'true',
-    visual: 'false',
     popup: 'false',
     orphan: 'false',
     evals: 'false',
@@ -530,51 +528,6 @@ test('GitHub output exposes every policy dimension with stable snake-case names'
     reason: 'electron:electron/preload.ts',
     changed_count: '1',
   })
-})
-
-// ---- 设计实验室画面对照（合并请求）；合入后那一遍它只带着短末行 ----
-test('合并请求：画面会读到的东西一改就开对照', () => {
-  for (const file of [
-    'src/workbench/timeline/TimelinePanel.tsx',
-    'src/workbench/generationCanvas/nodes/render/nodeEmptyStateLayout.ts',
-    'src/i18n/locales/onboardingProviders.ts',
-    'src/theme/nomi-tokens.css',
-    'electron/shared/mainWindowSize.json',
-    'electron/productionRun/budgetLedger.ts',
-    'tailwind.config.ts',
-    'design-lab.html',
-    'public/fonts/mono.woff2',
-    'pnpm-lock.yaml',
-    // 界面把正文印出来的文档：分类器对别的文档仍然什么都不开
-    'docs/release-notes/v0.25.0.md',
-    // 对照自己，以及「哪种改动开哪几台」本身
-    'tests/ux/design-lab/calibration.json',
-    '.github/workflows/design-lab-pair.yml',
-    '.github/workflows/quality-gate.yml',
-    'scripts/validation-policy.mjs',
-  ]) {
-    assert.equal(classifyValidationPolicy([file]).visual, true, file)
-  }
-})
-
-test('合并请求：画面读不到的不开对照', () => {
-  for (const file of ['README.md', 'docs/plan/x.md', 'electron/preload.ts', 'src/ui/Button.test.tsx', 'tests/ux/design-lab/smoke.test.ts', 'src/workbench/README.md', 'marketing/site.css', '.github/workflows/nightly-walkthroughs.yml', 'scripts/check-design-lab.mjs']) {
-    assert.equal(classifyValidationPolicy([file]).visual, false, file)
-  }
-})
-
-test('package.json：只加检查命令不开对照；换依赖、或不知道改了什么，才全画', () => {
-  const pick = (entry) => classifyValidationPolicy([{ status: 'M', path: 'package.json', ...entry }]).visual
-  assert.equal(pick({ packagingUnchanged: true }), false)
-  assert.equal(pick({}), true)
-})
-
-test('认不出的改动和点名全跑都开对照；合入后那一遍按整个 src 认领，带着短末行', () => {
-  assert.equal(classifyValidationPolicy([]).visual, true)
-  assert.equal(classifyValidationPolicy(['src/a.tsx'], { requestedMode: 'full' }).visual, true)
-  assert.equal(classifyValidationPolicy([{ status: 'R100', path: 'src/a.tsx' }]).visual, true)
-  for (const file of ['src/a.test.tsx', 'tests/ux/design-lab/README.md', 'scripts/check-design-lab.mjs']) assert.equal(classifyValidationPolicy([file], { eventName: 'push' }).orphan, true, file)
-  assert.equal(classifyValidationPolicy(['electron/preload.ts'], { eventName: 'push' }).orphan, false)
 })
 
 // ---- 只在碰到被看的东西时才开的两道：弹层几何普查 popup / 短末行 orphan ----
@@ -635,9 +588,12 @@ test('合入主干那一遍不收窄：两道按收窄之前的规矩开，认�
   for (const eventName of ['push', 'merge_group']) {
     for (const file of ['docs/plan/x.md', 'src/workbench/timeline/TimelinePanel.tsx', 'electron/preload.ts', 'src/workbench/generationCanvas/components/CanvasArrivalHint.tsx', 'scripts/check-file-sizes.mjs']) {
       const result = classifyValidationPolicy([file], { eventName })
-      assert.equal(result.orphan, result.visual, file)
       assert.equal(result.popup, result.desktop || result.journeys || result.canvas === 'critical', file)
     }
+  }
+  // 短末行合入后按整个 src/ 和实验室自己认领。
+  for (const [file, orphan] of [['src/a.test.tsx', true], ['src/workbench/timeline/TimelinePanel.tsx', true], ['tests/ux/design-lab/README.md', true], ['scripts/check-design-lab.mjs', true], ['electron/preload.ts', false], ['docs/plan/x.md', false]]) {
+    assert.equal(classifyValidationPolicy([file], { eventName: 'push' }).orphan, orphan, file)
   }
   for (const result of [classifyValidationPolicy([]), classifyValidationPolicy([{ status: 'D', path: 'src/a.tsx' }], { eventName: 'push' }), classifyValidationPolicy(['new-root/x.js'])]) {
     assert.deepEqual([result.popup, result.orphan], [true, true])
@@ -651,9 +607,9 @@ test('只有静态检查读的清单不让合并请求开全套；主干照旧�
   }
   assert.equal(classifyValidationPolicy(['eslint-suppressions.json', 'electron/preload.ts']).unit, 'full')
   assert.equal(classifyValidationPolicy(['eslint-suppressions.json', 'new-root/x.js']).failClosed, true)
-  // 样式配置挪得动每一屏：弹层位置、短末行、画面对照照开，不拖上打包和画布性能。
+  // 样式配置挪得动每一屏：弹层位置、短末行照开，不拖上打包和画布性能。
   const style = classifyValidationPolicy(['tailwind.config.ts'])
-  assert.deepEqual([style.popup, style.orphan, style.visual, style.package, style.performance, style.failClosed], [true, true, true, false, false, false])
+  assert.deepEqual([style.popup, style.orphan, style.package, style.performance, style.failClosed], [true, true, false, false, false])
 })
 
 // ---- 画布显示归属：谁决定画布上显示什么，改了它就必须跑 full 画布验收 ----
@@ -872,12 +828,10 @@ test('pure test files and colocated non-runtime markdown stay on focused unit wi
   ]) {
     const policy = classifyValidationPolicy([file])
     assert.deepEqual(surfaces(policy), focusedOnly, file)
-    assert.equal(policy.visual, false, file)
     assert.equal(policy.spendWalks, false, file)
     assert.equal(policy.disclosureWalks, false, file)
   }
   // Instrument/harness overrides, agent-runtime suites, and shipped runtime skill/prompt markdown stay protected.
-  assert.equal(classifyValidationPolicy(['tests/ux/design-lab/README.md']).visual, true)
   assert.equal(classifyValidationPolicy(['tests/ux/packaged-mcp-smoke.test.mjs']).package, true)
   assert.equal(classifyValidationPolicy(['tests/ux/canvas-performance-benchmark.test.mjs']).performance, true)
   assert.equal(classifyValidationPolicy(['skills/model-integration/SKILL.md']).journeys, true)
