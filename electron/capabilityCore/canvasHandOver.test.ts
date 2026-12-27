@@ -24,18 +24,19 @@ afterEach(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursiv
 
 const candidate = (shotId: string): PlanCandidate => ({ candidateId: `cand-${shotId}`, revision: 1, moduleId: "generation.single-shot", providerId: "acme", modelId: "img-model", mode: "text_to_image", prompt: shotId, parameters: {}, references: [] });
 
-function world(requestRenderer: (op: string, payload: unknown) => Promise<unknown>) {
+function world(requestRenderer: (op: string, payload: unknown) => Promise<unknown>, whileLanding: () => void = () => undefined, policySnapshot?: { mode: "direct" }) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-canvas-handover-"));
   roots.push(root);
   const listeners = new Set<(run: ProductionRun) => void>();
   const repository = withEventTap(createProductionRunRepository({ projectDirResolver: (id) => (id === PROJECT ? root : null), now: () => NOW }),
     (_events, run) => { for (const listener of [...listeners]) listener(run); });
   repository.createGenerationDraft({ operationId: RUN, projectId: PROJECT, origin: { host: "nomi" }, candidate: candidate("s1"),
-    shots: ["s1", "s2"].map((shotId) => ({ shotId, candidate: candidate(shotId) })) });
+    shots: ["s1", "s2"].map((shotId) => ({ shotId, candidate: candidate(shotId) })), ...(policySnapshot ? { policySnapshot } : {}) });
+  const land = landingThatBinds(repository);
   const calls: unknown[] = [];
   const handOver = createCanvasHandOver({
     runs: { read: (projectId, runId) => repository.read(projectId, runId), execute: (projectId, runId, command) => repository.execute(projectId, runId, command) },
-    landShots: landingThatBinds(repository),
+    landShots: async (projectId, runId) => { whileLanding(); return land(projectId, runId); },
     requestRenderer: async (op, payload) => { calls.push({ op, payload }); return requestRenderer(op, payload); },
     subscribe: (listener) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
     now: () => NOW,
@@ -88,6 +89,29 @@ describe("交给画布：第①步之后失败不抛，落成没发出去", () =
     await expect(fx.handOver.handOver({ projectId: PROJECT, runId: RUN, shotIds: ["ghost"], by: "gesture" })).rejects.toThrow(/generation_quote_changed/);
     expect(fx.calls).toEqual([]);
     expect(currentPresentation(fx.read().generationPlan)!.handOvers ?? []).toEqual([]);
+  });
+});
+
+// 档位代答没有人看着，落画布又要等上好几秒：真要去开同意的那一刻，得是「现在还是档位说了算」。
+describe("档位代答：落画布的工夫里话收回了", () => {
+  it.each([
+    ["收回了（助手被停 / 档位换回「请求批准」/ 刹车成立）", true],
+    ["没变", false],
+  ])("%s", async (_label, withdrawn) => {
+    let decided = true;
+    const fx = world(async () => { fx.bind("s1"); return {}; }, () => { if (withdrawn) decided = false; }, { mode: "direct" });
+    await fx.handOver.handOver({ projectId: PROJECT, runId: RUN, shotIds: ["s1"], by: "policy", stillDecided: () => decided });
+    const presentation = currentPresentation(fx.read().generationPlan)!;
+    if (!withdrawn) {
+      expect(fx.calls).toHaveLength(1);
+      expect(fx.settlements()).toEqual([["s1", null, null]]);
+      return;
+    }
+    // 渲染层一次都没被问到 = 一份同意都没开；这一次出价退回给人，卡照原样等他点。
+    expect(fx.calls).toEqual([]);
+    expect(fx.settlements()).toEqual([["s1", "not_sent", "canvas_consent_withdrawn"]]);
+    expect(presentation).toMatchObject({ policyDecisionState: "failed" });
+    expect(presentation.closed).toBeUndefined();
   });
 });
 

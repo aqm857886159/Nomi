@@ -112,7 +112,12 @@ export function appendNodeResultVersion(node: NodeResults, incoming: GenerationN
   const identity = resultIdentity(incoming)
   const existing = identity ? entries.find((entry) => resultIdentity(entry) === identity) : undefined
   const maxVersion = entries.reduce((max, entry) => Math.max(max, entry.versionNo ?? 0), base.resultVersionMax ?? 0)
-  const landed: GenerationNodeResult = { ...incoming, versionNo: existing?.versionNo ?? maxVersion + 1 }
+  // 同一版结果再投一次（制作流程重开项目时会这样）：「尾帧已落成哪张卡」是画布这边记的，不能被盖掉，否则再落一张。
+  const cardId = existing?.lastFrame?.cardId
+  const landed: GenerationNodeResult = {
+    ...incoming, versionNo: existing?.versionNo ?? maxVersion + 1,
+    ...(cardId && incoming.lastFrame ? { lastFrame: { ...incoming.lastFrame, cardId } } : {}),
+  }
   const rest = identity ? entries.filter((entry) => resultIdentity(entry) !== identity) : entries
   return { result: landed, history: [landed, ...rest], resultVersionMax: Math.max(maxVersion, landed.versionNo ?? 0) }
 }
