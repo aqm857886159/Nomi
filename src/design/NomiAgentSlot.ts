@@ -12,10 +12,3 @@ const AGENT_POSE_DOT_TONE: Partial<Record<NomiAgentPose, NomiAgentDotTone>> = {
 export function nomiAgentPoseDotTone(pose: NomiAgentPose): NomiAgentDotTone | null {
   return AGENT_POSE_DOT_TONE[pose] ?? null
 }
-
-export const NOMI_AGENT_DOT_TONE_CLASS: Record<NomiAgentDotTone, string> = {
-  accent: 'bg-nomi-accent',
-  warning: 'bg-nomi-warning',
-  success: 'bg-nomi-success',
-  danger: 'bg-nomi-danger',
-}
