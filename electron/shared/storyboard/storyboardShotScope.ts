@@ -266,7 +266,10 @@ export function setPlanDefaultAspect<P extends StoryboardPlan>(plan: P, aspect: 
 /** 行级覆盖：传画幅 = 覆盖；传 null = 收回覆盖（跟随整片默认，底栏那枚胶囊随之消失）。 */
 export function setShotAspectOverride<P extends StoryboardPlan>(plan: P, position: number, aspect: string | null): P {
   if (position < 0 || position >= plan.shots.length) return plan
-  const next = withOwnAspect(plan.shots[position], aspect)
-  const own = shotAspectOverride(next) === planDefaultAspect(plan) ? withOwnAspect(next, null) : next
-  return { ...plan, shots: plan.shots.map((shot, index) => (index === position ? own : shot)) }
+  const planWith = (row: PlanShot): P => ({ ...plan, shots: plan.shots.map((shot, index) => (index === position ? row : shot)) })
+  const own = planWith(withOwnAspect(plan.shots[position], aspect))
+  const following = planWith(withOwnAspect(plan.shots[position], null))
+  // 和整片一样就不另记——先看不记了还拿不拿得到：老方案没写整片画幅，它是从每一镜读出来的，清掉一镜就读不出了。
+  const said = aspect && shotAspectOverride(own.shots[position])
+  return said && effectiveShotAspect(following, following.shots[position]) !== said ? own : following
 }

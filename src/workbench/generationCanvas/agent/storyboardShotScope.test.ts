@@ -76,6 +76,14 @@ describe('storyboardShotScope', () => {
     expect(overriddenAspectCount(same)).toBe(0)
   })
 
+  it('老方案没写整片画幅、每一镜都写着 9:16：给其中一镜再点一次 9:16，它还是 9:16（以前这一镜的画幅就没了）', () => {
+    for (const shots of [[shot(1, '9:16')], [shot(1, '9:16'), shot(2, '9:16')]]) {
+      const plan = planOf(shots)
+      const again = setShotAspectOverride(plan, 0, '9:16')
+      expect(again.shots.map((row) => resolveShotParams(again, row).aspect_ratio)).toEqual(shots.map(() => '9:16'))
+    }
+  })
+
   it('越界位置 no-op；无镜方案的默认是空串（按模型默认走，不编造 9:16）', () => {
     const plan = planOf([shot(1)], '9:16')
     expect(setShotAspectOverride(plan, 9, '1:1')).toBe(plan)
