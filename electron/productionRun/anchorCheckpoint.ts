@@ -41,7 +41,7 @@ export type BuildAnchorCheckpointGateInput = {
   planHash: string;
   anchorJobIds: string[];
   now: string;
-  /** How long the checkpoint stays open before it expires (default 24h — a decision, not a spend). */
+  /** Written on the gate for the record only: a look check never lapses (see `gateDecisionLapsed`). */
   ttlMs?: number;
 };
 
@@ -64,6 +64,19 @@ export function buildAnchorCheckpointGate(input: BuildAnchorCheckpointGateInput)
     createdAt: input.now,
     expiresAt: new Date(Date.parse(input.now) + ttlMs).toISOString(),
   };
+}
+
+/**
+ * 这道门是不是过了时限、不能再点头（主进程两处决定口共用这一份）。
+ *
+ * 花钱的门过了时限要重新出价，所以过期就拒。看形象的门不花钱，它绑的是那几张图：图没换，晚一天点头还是同一件事；
+ * 图换了，作业号跟着换，门也是新的一道。以前它一样按 24 小时拒，而没有任何地方会替同几张图再开一道——
+ * 隔天回来的人就再也点不下去，后面的镜头永远不拍（#91）。放行后真要花钱的镜头照样过它自己的同意窗口。
+ */
+export function gateDecisionLapsed(gate: Pick<ProductionGate, "scope" | "expiresAt">, nowMs: number): boolean {
+  if (gate.scope === "anchor_checkpoint") return false;
+  const expiresMs = Date.parse(gate.expiresAt);
+  return !Number.isFinite(nowMs) || !Number.isFinite(expiresMs) || nowMs >= expiresMs;
 }
 
 /** Approval is reusable only for the exact same frozen anchor executions, including attempts. */

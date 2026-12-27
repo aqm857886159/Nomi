@@ -24,7 +24,14 @@ import type { StoryboardPlan } from '../generationCanvas/agent/storyboardPlan'
 
 const calls = vi.hoisted(() => ({ preload: vi.fn(), defaults: vi.fn(), confirm: vi.fn(), spend: vi.fn(), single: vi.fn(), current: true }))
 vi.mock('../../config/useModelOptions', () => ({ preloadModelOptions: calls.preload }))
-vi.mock('../project/projectCanvasReadSurface', () => ({ withProjectAction: (action: (value: unknown) => unknown) => action({ binding: { projectId: 'p', immutableProjectUuid: '11111111-1111-4111-8111-111111111111', projectGeneration: 1 }, signal: new AbortController().signal, assertCurrent: () => { if (!calls.current) throw new Error('changed project') } }) }))
+vi.mock('../project/projectCanvasReadSurface', () => ({ isProjectExecutionContextCurrent: () => calls.current, withProjectAction: (action: (value: unknown) => unknown) => action({ binding: { projectId: 'p', immutableProjectUuid: '11111111-1111-4111-8111-111111111111', projectGeneration: 1 }, signal: new AbortController().signal, assertCurrent: () => { if (!calls.current) throw new Error('changed project') } }) }))
+/** 多数用例没有模型目录、只测谁发和回什么话，按「都发得出」算；测模型停用那条打开真的那一眼。 */
+const look = vi.hoisted(() => ({ real: false }))
+vi.mock('../generationCanvas/runner/approvedCanvasRequest', async importOriginal => {
+  const real = await importOriginal<typeof import('../generationCanvas/runner/approvedCanvasRequest')>()
+  const { approvalsForTest } = await import('../generationCanvas/runner/approvedCanvasRequestTestUtils')
+  return { ...real, ...approvalsForTest, unsendableNow: (input: Parameters<typeof real.unsendableNow>[0]) => (look.real ? real : approvalsForTest).unsendableNow(input) }
+})
 vi.mock('../generationCanvas/components/batchPlanPreview', () => ({ confirmAndRunPlan: calls.confirm, reportOpenRunSkips: vi.fn(), countUnretrieved: vi.fn(() => 0) }))
 vi.mock('../generationCanvas/runner/generationRunController', () => ({ confirmAndRunNode: calls.single, regenerateNodeInPlace: vi.fn() }))
 vi.mock('../generationCanvas/agent/availableModels', async importOriginal => ({
@@ -56,7 +63,7 @@ function input(shotIds = ['shot-1']) { return { projectId: 'p', designId: 'run',
 const shotNodes = () => useGenerationCanvasStore.getState().nodes.filter(node => node.kind !== 'shot_table')
 beforeEach(() => {
   vi.mocked(canvasOpenRuns).mockReset().mockResolvedValue([])
-  vi.clearAllMocks(); calls.current = true; calls.defaults.mockReset()
+  vi.clearAllMocks(); calls.current = true; look.real = false; calls.defaults.mockReset()
   calls.preload.mockResolvedValue([])
   catalog.vendors.mockRejectedValue(new Error('no catalog')); catalog.models.mockResolvedValue([]); catalog.agentModels.mockReturnValue([])
   // The agent path shows the shared checklist before the paid batch runner.
@@ -135,11 +142,12 @@ it.each([
   }
 })
 
-// 发不出去的镜头照常落下、状态仍是 presented，但回包要点名它们——否则 Agent 会说「都写好了」。
+// 发不出去的镜头在卡上是灰的、不落画布、不扣钱，状态仍是 presented，但回包要点名它们——否则 Agent 会说「都写好了」。
 it.each([
   ['两镜的模型停用了', false, ['shot-2', 'shot-5']],
   ['全部可用', true, []],
 ] as const)('生成分镜的回包点名发不出去的镜头：%s', async (_, everyVendorOn, stopped) => {
+  look.real = true
   const row = (vendorKey: string) => ({ vendorKey, modelKey: 'painter', labelZh: '画手', kind: 'image', enabled: true, availability: { usable: true } })
   catalog.vendors.mockResolvedValue([{ key: 'on', name: '甲中转', enabled: true, authType: 'none' }, { key: 'off', name: '丙中转', enabled: everyVendorOn, authType: 'none' }])
   catalog.models.mockImplementation(async ({ vendorKey }: { vendorKey: string }) => [row(vendorKey)])
@@ -151,7 +159,7 @@ it.each([
   const receipt = await presentStoryboard(input(scope))
   const reply = await presentStoryboardAuthoring('doc', 'p', 'run', scope, async () => structuredClone(receipt))
   expect(reply).toMatchObject({ status: 'presented', shots: scope })
-  expect(shotNodes()).toHaveLength(6)
+  expect(shotNodes().map(node => node.meta?.shotId).sort()).toEqual(scope.filter(shotId => !(stopped as readonly string[]).includes(shotId)))
   if (!stopped.length) expect(reply).not.toHaveProperty('unavailableShots')
   else expect((reply as { unavailableShots?: unknown }).unavailableShots).toEqual(stopped.map(shotId => (
     { shotId, field: `shots.${shotId}.modelKey`, reason: i18n.t('generationCommon.observability.error.modelDisabled.reason', { subject: '丙中转' }), allowedValues: ['painter@on'] })))

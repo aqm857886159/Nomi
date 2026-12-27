@@ -279,7 +279,7 @@ export function assetUrl(asset: WorkbenchAssetDto): string {
   return typeof data.thumbnailUrl === 'string' ? data.thumbnailUrl.trim() : ''
 }
 
-export function optionValue(option: SelectOption): string {
+export function optionValue(option: string | { value: string | number | boolean }): string {
   return typeof option === 'string' ? option : String(option.value)
 }
 

@@ -37,7 +37,7 @@ const mocks = vi.hoisted(() => {
     }],
     apiKeysByVendor: {},
   };
-  return { catalog, urls: [] as string[], active: false, decide: vi.fn() };
+  return { catalog, urls: [] as string[], active: false, decide: vi.fn(), history: "success" as "success" | "error" | "offline" };
 });
 
 vi.mock("../catalog/catalogStore", () => ({
@@ -51,12 +51,15 @@ vi.mock("../hardenedFetch", () => ({
   hardenedFetch: vi.fn(async (url: string) => {
     mocks.urls.push(url);
     if (url.includes("/history/")) {
+      if (mocks.history === "offline") throw new TypeError("fetch failed");
       return {
         bytes: Buffer.from(JSON.stringify({
-          "opaque-prompt-42": {
-            status: { status_str: "success", completed: true },
-            outputs: { images: [{ filename: "recovered.png", subfolder: "", type: "output" }] },
-          },
+          "opaque-prompt-42": mocks.history === "error"
+            ? { status: { status_str: "error", completed: false, messages: [["execution_error", { exception_message: "CUDA out of memory" }]] }, outputs: {} }
+            : {
+              status: { status_str: "success", completed: true },
+              outputs: { images: [{ filename: "recovered.png", subfolder: "", type: "output" }] },
+            },
         })),
         contentType: "application/json",
       };
@@ -81,7 +84,10 @@ vi.mock("../catalog/comfyuiCandidateLifecycle", () => ({
 }));
 
 import { createRuntimeIntegrationSessionService, IntegrationSessionService } from "./integrationSession";
+import { handOffToNetwork } from "../outboundDispatchEvidence";
+import { VendorRequestError } from "../shared/vendorFailure";
 import { createProductionRunRepository } from "../productionRun/productionRunRepository";
+import { ComfyUiConnector } from "./comfyuiConnector";
 import { OperationLedger } from "./operationLedger";
 import { certificationModeOperationKey } from "./modeIdentity";
 
@@ -93,57 +99,117 @@ function sha(value: unknown): string {
   return crypto.createHash("sha256").update(JSON.stringify(value)).digest("hex");
 }
 
+/** 一台真的会话服务 + 真的两本账；只有「ComfyUI 回了什么」由用例给。 */
+async function comfyTrial(
+  answers: { runTask: () => Promise<unknown>; fetchTaskResult?: () => Promise<unknown>; baseUrl?: string },
+  check: (trial: {
+    submit: ReturnType<typeof vi.fn>;
+    ledger: OperationLedger;
+    begin: () => { start: (key: string) => Promise<{ stage: string; revision: number; blockingReason?: { code: string } }>; replay: (revision: number, key: string) => Promise<{ stage: string }>; operation: (key: string) => ReturnType<OperationLedger["getByRunId"]> };
+    runs: ReturnType<typeof createProductionRunRepository>;
+  }) => Promise<void>,
+): Promise<void> {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-certification-run-"));
+  const vendor = mocks.catalog.vendors[0];
+  const before = vendor.baseUrlHint;
+  vi.stubEnv("NOMI_SETTINGS_DIR", root);
+  try {
+    vendor.baseUrlHint = answers.baseUrl ?? before;
+    mocks.active = false;
+    mocks.decide.mockReset();
+    const ledger = new OperationLedger(path.join(root, "operations.json"));
+    const submit = vi.fn(answers.runTask);
+    const service = createRuntimeIntegrationSessionService({
+      filePath: path.join(root, "sessions.json"), comfyOperationLedger: ledger, runTask: submit as never,
+      fetchTaskResult: (answers.fetchTaskResult ?? (async () => { throw new Error("unexpected poll"); })) as never,
+      certification: {
+        analyzeComfyWorkflow: async () => ({ ok: true, analysis: {} }),
+        stageComfyWorkflow: () => ({ vendorKey: vendor.key, revisionId: "revision-1", modelKey: "recovery-workflow", taskKind: "text_to_image" }),
+        prepareComfyWorkflow: () => ({ binding: { images: [] } }),
+      } as never,
+    });
+    await check({
+      submit, ledger, runs: createProductionRunRepository({ projectDirResolver: () => path.join(root, "app-executions") }),
+      begin: () => {
+        const session = service.begin({ kind: "comfyui-workflow", name: "Workflow", baseUrl: vendor.baseUrlHint }, "codex");
+        const workflow = service.submitWorkflow(session.id, session.revision, "codex", WORKFLOW, { outputNodeId: "1", outputKind: "image" });
+        const ready = service.resolveInput(session.id, workflow.revision, "codex", {});
+        return {
+          start: (key) => service.start(session.id, ready.revision, "codex", key),
+          replay: (revision, key) => service.start(session.id, revision, "codex", key),
+          operation: (key) => ledger.getByIdempotencyKey(`${session.id}:${key}`),
+        };
+      },
+    });
+  } finally {
+    vendor.baseUrlHint = before;
+    mocks.active = false;
+    vi.unstubAllEnvs();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+}
+
+/** 和真出口一样：先记进这一单的出网账，再发。 */
+const onTheWire = <T>(answer: () => Promise<T>) => () =>
+  handOffToNetwork("http://127.0.0.1:8188/prompt", { method: "POST", body: "{}" }, answer);
+
 describe("runtime ComfyUI reconciliation", () => {
   it.each([
     "http://127.0.0.1:8188", "http://192.168.1.25:8188", "https://cloud.invalid", "",
-  ])("ComfyUI certification at %s needs no card and submits once across replay", async (baseUrlHint) => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-certification-run-"));
-    const vendor = mocks.catalog.vendors[0];
-    const before = vendor.baseUrlHint;
-    vi.stubEnv("NOMI_SETTINGS_DIR", root);
-    try {
-      vendor.baseUrlHint = baseUrlHint;
-      mocks.active = false;
-      const ledger = new OperationLedger(path.join(root, "operations.json"));
-      const repo = createProductionRunRepository({ projectDirResolver: () => path.join(root, "app-executions") });
-      const staged = { vendorKey: vendor.key, revisionId: "revision-1", modelKey: "recovery-workflow", taskKind: "text_to_image" };
-      const submit = vi.fn(async () => {
-        mocks.active = true;
-        return { id: "prompt-42", status: "succeeded", assets: [{ type: "image", url: "fixture" }] };
-      });
-      const service = createRuntimeIntegrationSessionService({
-        filePath: path.join(root, "sessions.json"), comfyOperationLedger: ledger, runTask: submit,
-        fetchTaskResult: async () => { throw new Error("unexpected poll"); },
-        certification: {
-          analyzeComfyWorkflow: async () => ({ ok: true, analysis: {} }),
-          stageComfyWorkflow: () => staged, prepareComfyWorkflow: () => ({ binding: { images: [] } }),
-        } as never,
-      });
-      const session = service.begin({ kind: "comfyui-workflow", name: "Workflow", baseUrl: vendor.baseUrlHint }, "codex");
-      const workflow = service.submitWorkflow(session.id, session.revision, "codex", WORKFLOW, { outputNodeId: "1", outputKind: "image" });
-      const ready = service.resolveInput(session.id, workflow.revision, "codex", {});
-      const key = "one-attempt";
-      mocks.decide.mockReset();
-      const result = await service.start(session.id, ready.revision, "codex", key);
-      const id = ledger.getByIdempotencyKey(`${session.id}:${key}`)!.runId;
-      expect(mocks.decide).not.toHaveBeenCalled();
-      expect(result.stage).toBe("completed");
-      expect(repo.read("app-executions", id)?.status).toBe("completed");
-      expect(repo.readApprovals("app-executions", id)).toMatchObject([{ maxAttemptsPerJob: 1 }]);
-      expect(submit).toHaveBeenCalledWith(expect.objectContaining({ vendor: vendor.key }),
-        expect.objectContaining({ spendGate: expect.any(Function) }), { idempotencyKey: `${id}:attempt-1:1` });
-      await expect(service.start(session.id, result.revision, "codex", key)).resolves.toMatchObject({ stage: "completed" });
-      expect(submit).toHaveBeenCalledTimes(1);
-      expect(mocks.decide).not.toHaveBeenCalled();
-    } finally {
-      vendor.baseUrlHint = before;
-      mocks.active = false;
-      vi.unstubAllEnvs();
-      fs.rmSync(root, { recursive: true, force: true });
-    }
-  });
+  ])("ComfyUI certification at %s needs no card and submits once across replay", (baseUrl) => comfyTrial({
+    baseUrl,
+    runTask: async () => {
+      mocks.active = true;
+      return { id: "prompt-42", status: "succeeded", assets: [{ type: "image", url: "fixture" }] };
+    },
+  }, async ({ begin, runs, submit }) => {
+    const trial = begin();
+    const key = "one-attempt";
+    const result = await trial.start(key);
+    const id = trial.operation(key)!.runId;
+    expect(mocks.decide).not.toHaveBeenCalled();
+    expect(result.stage).toBe("completed");
+    expect(runs.read("app-executions", id)?.status).toBe("completed");
+    expect(runs.readApprovals("app-executions", id)).toMatchObject([{ maxAttemptsPerJob: 1 }]);
+    expect(submit).toHaveBeenCalledWith(expect.objectContaining({ vendor: mocks.catalog.vendors[0].key }),
+      expect.objectContaining({ spendGate: expect.any(Function) }), { idempotencyKey: `${id}:attempt-1:1` });
+    await expect(trial.replay(result.revision, key)).resolves.toMatchObject({ stage: "completed" });
+    expect(submit).toHaveBeenCalledTimes(1);
+    expect(mocks.decide).not.toHaveBeenCalled();
+  }));
 
-  it("reconciles a submitted prompt through history/view after a fresh service boot without /prompt", async () => {
+  // 对方亲口说没做成 = 这一单有了结局，创作者换一张工作流再试不该被它挡住；不知道成没成的才挡。
+  const refused = () => new VendorRequestError("（HTTP 400）Prompt outputs failed validation", { vendorKey: "comfyui-local", method: "POST", url: "", httpStatus: 400,
+    upstreamMsg: "Prompt outputs failed validation", category: "input", retryable: false }, { httpStatus: 400, envelopeFailure: true, taskIdReturned: false });
+  const queued = async () => ({ id: "prompt-42", kind: "text_to_image", status: "queued", assets: [], raw: {} });
+  it.each([
+    ["排队之后报失败", onTheWire(queued), async () => ({ result: { id: "prompt-42", status: "failed", assets: [], raw: {}, error: "CUDA out of memory" } }), true],
+    ["当场拒收", onTheWire(async () => { throw refused(); }), undefined, true],
+    ["发出去之后断线", onTheWire(async () => { throw new TypeError("fetch failed"); }), undefined, false],
+    ["排队之后查不到结果", onTheWire(queued), async () => { throw new TypeError("fetch failed"); }, false],
+    ["说做成了却没给东西", onTheWire(async () => ({ id: "prompt-42", kind: "text_to_image", status: "succeeded", assets: [], raw: {} })), undefined, false],
+  ] as const)("试跑%s：有结局才结案，新的一次接入放不放行跟着它走", (_name, runTask, fetchTaskResult, ended) => comfyTrial({ runTask, fetchTaskResult }, async ({ begin, submit }) => {
+    const first = begin();
+    await expect(first.start("first")).resolves.toMatchObject({ stage: "failed" });
+    expect(first.operation("first")).toMatchObject(ended
+      ? { checkpoint: "cancelled", submissionState: "settled", settledResult: { ok: false } }
+      : { checkpoint: "submission_unknown", submissionState: "unknown" });
+
+    const second = begin().start("second");
+    if (ended) await second;
+    else await expect(second).rejects.toThrow(/unresolved remote submission/i);
+    expect(submit).toHaveBeenCalledTimes(ended ? 2 : 1);
+  }));
+
+  // 上次交出去就退出了：重启后只去问那一单的结局，任何一种回答都不会再发一次 /prompt。
+  it.each([
+    ["success", "completed", "finalized"],
+    ["error", "failed", "cancelled"],
+    // 连不上：这一次点击报错，那一单原样留着；连上以后同一下再点，问回来的还是它。
+    ["offline", "completed", "finalized"],
+  ] as const)("reconciles a submitted prompt through history/view after a fresh service boot without /prompt (history: %s)", async (history, stage, checkpoint) => {
+    mocks.history = history;
+    mocks.urls.length = 0;
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-runtime-comfy-reconcile-"));
     const sessionsFile = path.join(root, "sessions.json");
     const operationsFile = path.join(root, "operations.json");
@@ -227,9 +293,10 @@ describe("runtime ComfyUI reconciliation", () => {
         readView: (url: string) => Promise<unknown>;
         promote: (...args: unknown[]) => Promise<void> | void;
       }) => {
-        const history = await deps.readHistory(promptId);
-        expect(history.status).toBe("succeeded");
-        const output = history.outputs?.[0];
+        if (mocks.history !== "success") return new ComfyUiConnector().reconcileProduction(_prepared as never, promptId, deps as never);
+        const answer = await deps.readHistory(promptId);
+        expect(answer.status).toBe("succeeded");
+        const output = answer.outputs?.[0];
         if (!output) throw new Error("history output missing");
         await deps.readView(output.url);
         await deps.promote([], { promptId, prepared: _prepared });
@@ -246,12 +313,17 @@ describe("runtime ComfyUI reconciliation", () => {
       comfyOperationLedger: ledger,
     });
 
+    if (history === "offline") {
+      await expect(restarted.start(ready.id, Number(rawSession.revision), "codex", key)).rejects.toThrow();
+      expect(ledger.getByIdempotencyKey(`${created.id}:${key}`)?.checkpoint).toBe("submitted");
+      mocks.history = "success";
+    }
     const result = await restarted.start(ready.id, Number(rawSession.revision), "codex", key);
-    expect(result.stage).toBe("completed");
-    expect(certification.reconcileComfyProduction).toHaveBeenCalledTimes(1);
+    expect(result.stage).toBe(stage);
+    expect(certification.reconcileComfyProduction).toHaveBeenCalledTimes(history === "offline" ? 2 : 1);
     expect(mocks.urls.some((url) => url.includes("/history/opaque-prompt-42"))).toBe(true);
-    expect(mocks.urls.some((url) => url.includes("/view"))).toBe(true);
+    expect(mocks.urls.some((url) => url.includes("/view"))).toBe(history !== "error");
     expect(mocks.urls.some((url) => url.includes("/prompt"))).toBe(false);
-    expect(ledger.getByIdempotencyKey(`${created.id}:${key}`)?.checkpoint).toBe("finalized");
+    expect(ledger.getByIdempotencyKey(`${created.id}:${key}`)?.checkpoint).toBe(checkpoint);
   });
 });

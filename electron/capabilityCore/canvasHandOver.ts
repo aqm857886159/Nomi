@@ -31,10 +31,15 @@ type CanvasHandOverInput = Readonly<{
   projectId: string;
   runId: string;
   shotIds: readonly string[];
-  by: "gesture" | "policy";
   inputStamps?: Readonly<Record<string, string>>;
-  /** 卡上摆过素材托管的披露、用户点的就是「生成」（手势那一档）。策略那一档恒 false：托管要问人，策略不代答。 */
-}>;
+}> & CanvasHandOverDecider;
+
+/**
+ * 这一次是谁点的头。人点的 = 点下去就算数。档位代答的 = 没有人看着，落画布又最多要等上十来秒，所以必须一起交来
+ * `stillDecided`：真要去开同意的那一刻再问一次「现在还是档位说了算吗」（助手被停了、档位换回「请求批准」、刹车成立 → 不交，
+ * 退回给人）。必填：新加一处代答而忘了它，类型检查过不去。
+ */
+type CanvasHandOverDecider = Readonly<{ by: "gesture" }> | Readonly<{ by: "policy"; stillDecided: () => boolean }>;
 
 /** 交出去的每一镜此刻的样子（只看这一次出价）。 */
 type CanvasHandOverOutcome = Readonly<{
@@ -170,8 +175,10 @@ export function createCanvasHandOver(deps: CanvasHandOverDeps) {
         const inputStamp = input.inputStamps?.[shotId];
         return nodeId ? [{ shotId, nodeId, ...(canvasStamp ? { canvasStamp } : {}), ...(inputStamp ? { inputStamp } : {}) }] : [];
       }) : [];
-      // ③ 渲染层按画布批量那一条路开同意（绑交接）并开跑；只等同意开好。
-      if (targets.length > 0) {
+      // ③ 渲染层按画布批量那一条路开同意（绑交接）并开跑；只等同意开好。档位代答的，等落画布这段时间里话可能已经收回了。
+      if (input.by === "policy" && !input.stillDecided()) {
+        fallback = { kind: "not_sent", code: "canvas_consent_withdrawn" };
+      } else if (targets.length > 0) {
         const request: HandOverShotsRequest = { projectId, runId, shots: targets };
         const reply = replyOf(await deps.requestRenderer(HAND_OVER_SHOTS_OP, request, HAND_OVER_RENDERER_TIMEOUT_MS));
         for (const skipped of reply.skipped ?? []) failures.set(skipped.shotId, skipped.failure);

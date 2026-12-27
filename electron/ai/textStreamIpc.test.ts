@@ -58,7 +58,7 @@ describe("textStreamIpc destroyed listener lifecycle", () => {
   it("sender 真销毁时仍能中止会话（解绑不改变销毁路径语义）", async () => {
     const owner = sender(9);
     const abortSpy = vi.fn();
-    mocks.runTextTaskStream.mockImplementation((_payload: unknown, opts: { abortSignal: AbortSignal }) => {
+    mocks.runTextTaskStream.mockImplementation((_streamId: string, _payload: unknown, opts: { abortSignal: AbortSignal }) => {
       opts.abortSignal.addEventListener("abort", abortSpy);
       return new Promise(() => {});
     });

@@ -7,8 +7,9 @@ import { createRoot } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
 import { confirmGenerationGateForAgent } from '../../capability/generationGateConfirm'
-import { SpendConfirmDialog } from './SpendConfirmDialog'
+import { SpendConfirmDialog, SpendConfirmHost } from './SpendConfirmDialog'
 import { confirmGenerationResend, useSpendConfirmStore } from './spendConfirm'
+import { useToastStore } from '../../../ui/toast'
 
 it.each([
   ['zh-CN', '取消', 'single'],
@@ -104,6 +105,43 @@ it('G2: Agent 发起的卡，对话框的名字只是标题（副标不并进名
  } finally { server.pending=saved;useSpendConfirmStore.getState().resolvePending(false);await decision }
 })
 
+// 形象确认卡：主按钮写什么，回车就做什么；一张卡上勾过的不带到下一张。
+it('形象卡勾了重拍，回车是重拍不是开拍；排在后面那张从没勾开始，回车开拍', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  const reworked: string[][] = []
+  const ask = (gateId: string) => useSpendConfirmStore.getState().requestConfirm({
+    title: gateId, message: '', kind: 'anchorCheckpoint', onRework: (shotIds) => reworked.push(shotIds),
+    anchorCheckpoint: { gateId, projectId: 'p', runId: 'r', shotCount: 3, freshCount: 1, reusedCount: 0,
+      anchors: [{ shotId: 'hero', name: '阿澈', thumbnailUrl: null, canRework: true, reused: false }] },
+  })
+  const answers = [ask('第一张'), ask('第二张')]
+  const enter = () => act(() => {
+    container.querySelector('[data-spend-confirm-dialog]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+  })
+  const mode = () => container.querySelector('[data-anchor-checkpoint-primary]')!.getAttribute('data-anchor-checkpoint-mode')
+  try {
+    await act(() => root.render(<MantineProvider env="test"><SpendConfirmDialog /></MantineProvider>))
+    await act(() => container.querySelector<HTMLButtonElement>('[data-anchor-rework="hero"]')!.click())
+    expect(mode()).toBe('rework')
+    await enter()
+    await expect(answers[0]).resolves.toBe(false)
+    expect(reworked).toEqual([['hero']])
+    expect(mode(), '第一张勾过的不带到第二张').toBe('approve')
+    await enter()
+    await expect(answers[1]).resolves.toBe(true)
+    expect(reworked).toHaveLength(1)
+  } finally {
+    await act(() => root.unmount())
+    container.remove()
+    while (useSpendConfirmStore.getState().pending) useSpendConfirmStore.getState().resolvePending(false)
+    vi.unstubAllGlobals()
+  }
+})
+
 // ⌘ 回车把提示词发出去，手没松，确认框就弹出来了：接着到的回车都是同一下的连发，不是点头（协作仓 #456）。
 async function withTwoQueuedCards(run: (card: {
   press: (init?: KeyboardEventInit, on?: 'dialog' | 'confirm') => Promise<KeyboardEvent>
@@ -156,3 +194,31 @@ it('新按下的一下单独的回车 = 确认这一张', () => withTwoQueuedCar
   await press()
   expect(await answers()).toEqual([true, 'waiting'])
 }))
+
+it('这张卡画不出来：算没点头，说一声，排在后面那张照常出来', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  vi.spyOn(console, 'error').mockImplementation(() => undefined)
+  const said = vi.spyOn(useToastStore.getState(), 'push')
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  const { requestConfirm } = useSpendConfirmStore.getState()
+  try {
+    // 真机上是一段坏数据：清单里的一行不是对象，卡一画就抛。
+    const broken = requestConfirm({ title: '坏的一张', message: '', planRows: [null as never] })
+    const next = requestConfirm({ title: '下一张', message: '' })
+    await act(() => root.render(<MantineProvider env="test"><SpendConfirmHost /></MantineProvider>))
+    await expect(broken).resolves.toBe(false)
+    expect(container.textContent).toContain('下一张')
+    expect(said).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ message: i18n.t('generationCommon.spend.cardFailed'), type: 'error' }))
+    await act(() => container.querySelector<HTMLButtonElement>('[data-spend-confirm-action="confirm"]')!.click())
+    await expect(next).resolves.toBe(true)
+  } finally {
+    await act(() => root.unmount())
+    container.remove()
+    while (useSpendConfirmStore.getState().pending) useSpendConfirmStore.getState().resolvePending(false)
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  }
+})

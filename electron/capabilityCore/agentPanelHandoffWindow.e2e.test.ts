@@ -3,8 +3,11 @@ import { readdirSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useGenerationCanvasStore as store } from '../../src/workbench/generationCanvas/store/generationCanvasStore'
 import type { GenerationCanvasNode } from '../../src/workbench/generationCanvas/model/generationCanvasTypes'
+import { composerWindow } from '../../src/workbench/generationCanvas/nodes/composerBridgeTestUtils'
 import { buildCatalogTaskRequest } from '../../src/workbench/generationCanvas/runner/catalogTaskActions'
 import { resolveGenerationReferences } from '../../src/workbench/generationCanvas/runner/generationReferenceResolver'
+import { matchApprovedRequest } from '../shared/canvas/approvedRequest'
+import type { CanvasConsents } from '../../src/workbench/generationCanvas/runner/approvedCanvasRequest'
 import { captureApprovedGenerationInputs } from '../../src/workbench/generationCanvas/runner/runProjectDelivery'
 import { handOverShotsOp } from '../../src/workbench/capability/productionHandOverShotsOp'
 import { createProjectSessionTestHarness } from '../../src/workbench/project/projectSessionTestHarness'
@@ -16,15 +19,12 @@ import { createCanvasHandOver } from './canvasHandOver'
 import { now, OPERATION_ID, PROJECT_ID, receiptOfCanvasRun, resetSpendFixture, shotsDraft, spendWorld } from './agentPanelSpendConfirmTestUtils'
 
 const bridge = vi.hoisted(() => ({ consent: vi.fn(), withdraw: vi.fn(), dispatch: vi.fn() }))
-vi.mock('../../src/workbench/api/taskApi', () => ({
-  consentCanvasShots: bridge.consent, withdrawCanvasShots: bridge.withdraw,
-}))
 vi.mock('../../src/workbench/generationCanvas/runner/generationRunWaves', () => ({
   runGenerationNodesByPlan: bridge.dispatch,
 }))
 
 type Dispatch = {
-  canvasRunRecordIds: ReadonlyMap<string, string>
+  canvasConsents: CanvasConsents
   assertApprovedInputs: ReturnType<typeof captureApprovedGenerationInputs>
 }
 const fixtureImage = 'nomi-local://asset/project-1/assets/out.png'
@@ -32,6 +32,7 @@ const previous = store.getState()
 afterEach(() => {
   store.setState({ nodes: previous.nodes, edges: previous.edges })
   for (const mock of Object.values(bridge)) mock.mockReset()
+  vi.unstubAllGlobals()
   resetSpendFixture()
 })
 
@@ -46,6 +47,12 @@ describe('local gesture evidence', () => {
       await shotsDraft(world, [{ modelId: 'vid-model' }])
       const landed = world.renderer.nodeOf('shot-1')!
       const id = landed.nodeId
+      vi.stubGlobal('window', composerWindow({
+        'tasks.canvasConsent': bridge.consent,
+        'tasks.canvasWithdraw': bridge.withdraw,
+        'modelCatalog.listVendors': async () => [{ key: landed.vendor, enabled: true }],
+        'modelCatalog.listModels': async () => [],
+      }))
       const node: GenerationCanvasNode = {
         id, title: landed.shotId, kind: landed.kind, prompt: landed.prompt, position: { x: 0, y: 0 },
         meta: {
@@ -58,22 +65,23 @@ describe('local gesture evidence', () => {
       const edited = field === 'reference' ? { ...node, references: [fixtureImage] }
         : { ...node, meta: { ...node.meta, resolution: '720p' } }
 
-      // No webContents. Replace exactly the consent IPC and the batch scheduler. The real renderer
-      // validates the click, creates the record ID and checks the inputs again at dispatch.
+      // Keep the real renderer consent API so each approved request is bound to its project.
+      // Only the desktop IPC and batch scheduler are replaced in this windowless fixture.
       bridge.consent.mockImplementation(async (request: { projectId: string; shots: CanvasConsentShot[] }) =>
         canvas.runs.consent({ ...request, senderId: canvas.senderId }))
       bridge.dispatch.mockImplementation(async (plan: { waves: string[][] }, options: Dispatch) => {
         expect(plan.waves).toEqual([[id]])
-        const runRecordId = options.canvasRunRecordIds.get(id)!
+        const { runRecordId, approved } = options.canvasConsents.get(id)!
         const graph = store.getState()
         options.assertApprovedInputs(graph, id, runRecordId)
         const current = graph.nodes.find(n => n.id === id)!
         const task = buildCatalogTaskRequest(current, {
           idempotencyKey: runRecordId, references: resolveGenerationReferences(current, graph),
         })
+        const fill = matchApprovedRequest(approved, task.request)
+        if (!fill) throw new Error('generation_input_changed')
         return canvas.runs.submit({
-          projectId: PROJECT_ID, nodeId: id, runRecordId, vendor: task.vendor,
-          request: { ...task.request, extras: { ...task.request.extras, projectId: PROJECT_ID } },
+          projectId: PROJECT_ID, nodeId: id, runRecordId, fill,
           gesture: canvas.gesture, senderId: canvas.senderId,
         })
       })
