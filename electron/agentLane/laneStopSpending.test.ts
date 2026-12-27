@@ -10,7 +10,6 @@ import { bindLaneTool } from './laneRuntimePort'
 import { LANE_MODEL_TOOL_CATALOG } from './laneToolCatalog'
 
 const isSummary = ({ raw }: CapturedRequest) => raw.includes('context summarization assistant')
-const NEVER: FixtureReply = { type: 'deferred', beforeReply: () => new Promise(() => undefined) }
 
 async function open(reply: (request: CapturedRequest) => FixtureReply, runTool?: (signal: AbortSignal | undefined) => Promise<void>) {
   const projectDir = makeTempDir('nomi-stop-')
@@ -66,38 +65,38 @@ it('回答还没说完按停：说了的留着，不再重发', async () => {
   await stopsSpending(rig, turn, ['写一段'])
 })
 
-it('助手自己在整理前面的对话时按停：答完以后整理、开口以后整理，两种都停得住；说过的话都在', async () => {
+it('助手自己在整理前面的对话时按停：答完以后整理、开口以后整理，两种都停得住；写了一半的要点接着用，不另花一次；说过的话都在', async () => {
   const words = ['主角穿红外套', '雨夜，霓虹灯', '镜头别晃', '加一个特写']
-  let answers = 0
-  let blocked = true
+  // 供应商报的用量：第二句答完快到线，后台先写起要点；第三句答完过了线。
+  const sizes = [42_000, 11_000, 10_000]
+  let input = 16_000
+  let write!: (reply: FixtureReply) => void
+  const written = new Promise<FixtureReply>((resolve) => { write = resolve })
   const rig = await open((request) => {
-    if (isSummary(request)) return blocked ? NEVER : { type: 'text', text: '要点' }
-    answers += 1
-    // 供应商报的用量：第三句答完，已经到了该整理的线。
-    return answers <= 3
-      ? { type: 'text', text: 'long '.repeat(24_000), usage: { input: answers * 27_000 - 24_000, output: 24_000 } }
-      : { type: 'text', text: '好的' }
+    if (isSummary(request)) return { type: 'deferred', beforeReply: () => written }
+    const output = sizes.shift()
+    if (!output) return { type: 'text', text: '好的' }
+    input += output
+    return { type: 'text', text: '说'.repeat(output / 1.2), usage: { input: input - output, output } }
   })
   const { lane, http } = rig
   for (const text of words.slice(0, 2)) await lane.execute({ kind: 'prompt', text })
+  // 从一回合中间切开时，pi 分两份写：前面的一份，这一回合开头一份。
+  await vi.waitFor(() => expect(http.requests.map(isSummary)).toEqual([false, false, true, true]))
   // 第三句答完它自己开始整理；停。接着说第四句，它又先整理；再停。
-  for (const [index, text] of words.slice(2).entries()) {
+  for (const text of words.slice(2)) {
     const turn = lane.execute({ kind: 'prompt', text })
-    await vi.waitFor(() => expect(isSummary(http.requests.at(-1)!)).toBe(true))
-    await vi.waitFor(() => expect(http.requests.length).toBe(4 + index))
-    expect(lane.projection().compacting).toBe(true)
+    await vi.waitFor(() => expect(lane.projection().compacting).toBe(true))
     await lane.execute({ kind: 'abort' })
     await turn
-    expect(http.requests.length).toBe(4 + index)
-    expect(lane.projection()).toMatchObject({ running: false })
+    expect(http.requests.map(isSummary)).toEqual([false, false, true, true, false])
+    expect(lane.projection()).toMatchObject({ running: false, compacting: false })
     expect(lane.projection().parts.some((part) => part.kind === 'tidied')).toBe(false)
   }
-  blocked = false
+  write({ type: 'text', text: '要点' })
   await lane.execute({ kind: 'prompt', text: '继续' })
-  // 他再开口：先把该整理的整理了，再回答他这一句，只答一次。
-  const resumed = http.requests.slice(5).map(isSummary)
-  expect(resumed[0]).toBe(true)
-  expect(resumed.filter((summary) => !summary)).toEqual([false])
-  expect(resumed.at(-1)).toBe(false)
+  // 他再开口：换上写好的那份，只为他这一句多发一次。
+  expect(http.requests.map(isSummary)).toEqual([false, false, true, true, false, false])
+  expect(lane.projection().parts.filter((part) => part.kind === 'tidied')).toHaveLength(1)
   expect(lane.projection().parts.flatMap((part) => (part.kind === 'user' ? [part.text] : []))).toEqual([...words, '继续'])
 })

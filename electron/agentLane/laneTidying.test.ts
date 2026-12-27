@@ -346,15 +346,14 @@ describe('他改过的要点', () => {
 
   it('后台写要点时他改了旧的那份：那次写的作废，不盖掉他改的', async () => {
     let write: ((reply: FixtureReply) => void) | undefined
-    let round = 0
+    let hold = false
     const one = await talk({
-      summary: () => {
-        round += 1
-        return round === 2 ? { type: 'deferred', beforeReply: () => new Promise((resolve) => { write = resolve }) } : { type: 'text', text: '主角穿红外套' }
-      },
+      summary: () => (hold && !write
+        ? { type: 'deferred', beforeReply: () => new Promise((resolve) => { write = resolve }) } : { type: 'text', text: '主角穿红外套' }),
     })
     for (let turn = 0; turn < 3; turn += 1) await one.say(`第 ${turn} 句话`, { answer: long(8_000, `回答 ${turn}`) })
     await one.lane().execute({ kind: 'compact' })
+    hold = true
     for (let turn = 3; turn < 40 && !write; turn += 1) await one.say(`第 ${turn} 句话`, { answer: long(4_000, `回答 ${turn}`) })
     expect(write).toBeDefined()
     const note = one.lane().projection().parts.find((part) => part.kind === 'tidied')!

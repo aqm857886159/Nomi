@@ -14,7 +14,7 @@ const usage = (input: number, output = 5, cacheRead = 0) => ({
   cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
 })
 
-async function measured({ window = 100_000 as number | undefined, tidyAt = 80 as LaneTidyAt, config = {} as Partial<NomiModelConfig> } = {}) {
+async function measured({ window = 100_000 as number | 'unknown', tidyAt = 80 as LaneTidyAt, config = {} as Partial<NomiModelConfig> } = {}) {
   const projectDir = makeTempDir('nomi-meter-')
   const { session, release } = await openLaneSession({ projectDir })
   onTestFinished(async () => { await release(); cleanupTestTemp(projectDir) })
@@ -22,7 +22,7 @@ async function measured({ window = 100_000 as number | undefined, tidyAt = 80 as
   const meter = createLaneContextMeter({
     session, tidyAt: () => choice, model: () => ({ contextWindow: 128_000 }),
     config: () => ({ kind: 'openai-compatible', providerId: 'f', modelId: 'm', baseURL: 'http://f', authType: 'none',
-      ...(window === undefined ? {} : { contextWindow: window }), ...config }) as NomiModelConfig,
+      ...(window === 'unknown' ? {} : { contextWindow: window }), ...config }) as NomiModelConfig,
     isContextOverflow: ({ errorMessage }) => errorMessage === 'too long',
   })
   const user = (content: string) => session.appendMessage({ role: 'user', content, timestamp: 0 })
@@ -142,7 +142,7 @@ describe('100% 指什么、到哪条线整理', () => {
   })
 
   it('模型没写能装多少：不报上限；存着的「不自动」不算数，照样到线整理', async () => {
-    const { user, reply, meter } = await measured({ window: undefined, tidyAt: 'off' })
+    const { user, reply, meter } = await measured({ window: 'unknown', tidyAt: 'off' })
     await user('你好')
     await reply('你好', { usage: usage(9_000) })
     expect(meter.usage()).toMatchObject({ tidyAt: 80 })
@@ -154,9 +154,9 @@ describe('100% 指什么、到哪条线整理', () => {
 describe('装满了', () => {
   const chat = async (tidyAt: LaneTidyAt, prompt: number) => {
     const one = await measured({ tidyAt })
-    await one.user(line('旧话。', 20_000))
+    await one.user(line('旧话。', 10_000))
+    await one.user(line('新话。', 5_000))
     await one.reply('好', { usage: usage(prompt) })
-    await one.user(line('新话。', 100))
     return one
   }
 

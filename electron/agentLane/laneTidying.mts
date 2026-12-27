@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto';
 import type { StreamFn } from '@earendil-works/pi-agent-core';
 import type { Api, Model, RetryPolicy } from '@earendil-works/pi-ai';
 import {
-  estimateTokens, type CompactionResult, type CompactionSettings, type SessionBeforeCompactEvent, type SessionEntry,
+  estimateTokens, type CompactionResult, type CompactionSettings, type SessionBeforeCompactEvent, type SessionEntry, type SettingsManager,
 } from '@earendil-works/pi-coding-agent';
 import { logWarn } from '../logging/logger.js';
 import { isLaneFilmStateMessage, LANE_FILM_STATE_TYPE } from '../shared/agentLane/laneInputMessage.js';
@@ -20,7 +20,7 @@ import type { LaneSession } from './laneSession.mjs';
 import { takeLaneToolFailure, type LaneExecutableTool } from './laneTools.mjs';
 
 type Preparation = SessionBeforeCompactEvent['preparation'];
-type PrepareCompaction = (branch: SessionEntry[], settings: CompactionSettings) => Preparation | undefined;
+type PrepareCompaction = (branch: SessionEntry[], settings: ReturnType<SettingsManager['getCompactionSettings']>) => Preparation | undefined;
 
 /** pi 自己整理前就是用它选「收起哪一段」，只是没从包入口交出来；挪了位置，`laneTidying.test.ts` 第一条就红。 */
 export async function loadPrepareCompaction(): Promise<PrepareCompaction> {
@@ -62,17 +62,16 @@ export function createLaneTidying(deps: {
   let closed = false;
 
   /** 到没到线由我们的量法说，pi 每次要决定时来问，只收一个「现在就整理」或「还不用」，以及从哪里起原样留着（按它自己的数法换算）。 */
-  function settings(): CompactionSettings {
+  function settings() {
     const { rows, total } = meter.read();
     const { tidyAt, line, capacity, keep } = meter.limits();
     const { reach, cut } = recentTail(rows, keep);
     const over = total > line && tokensOf(foldable(rows, cut)) >= capacity * WORTHWHILE;
-    const verdict: CompactionSettings = {
+    return {
       enabled: tidyAt !== 'off',
       reserveTokens: over ? model.contextWindow : 0,
       keepRecentTokens: rows.slice(reach).reduce((sum, { messages }) => sum + messages.reduce((part, message) => part + estimateTokens(message), 0), 0),
-    };
-    return verdict;
+    } satisfies CompactionSettings;
   }
 
   const write = (preparation: Preparation, signal: AbortSignal, customInstructions?: string) => summarizeLaneConversation({

@@ -7,7 +7,7 @@
 // 所以 2、3 两处自己接住错，不指望它停。
 import {
   createAgentSession, DefaultResourceLoader, ModelRuntime, SettingsManager,
-  type AgentSession, type CompactionResult, type CompactionSettings, type ExtensionAPI, type SessionBeforeCompactEvent,
+  type AgentSession, type CompactionResult, type ExtensionAPI, type SessionBeforeCompactEvent,
   type ToolDefinition,
 } from '@earendil-works/pi-coding-agent';
 import type { AgentMessage, StreamFn } from '@earendil-works/pi-agent-core';
@@ -27,7 +27,7 @@ export interface LanePiSessionInput {
   readonly systemPrompt: string;
   readonly tools: readonly LaneExecutableTool[];
   /** 现在该不该整理、最近的话留多少。pi 每次要决定时现问，不存一份：存进它的设置表，它下一次存别的设置就冲掉了。 */
-  readonly compaction: () => CompactionSettings;
+  readonly compaction: SettingsManager['getCompactionSettings'];
   readonly retry: RetryPolicy;
   /** 把拼好的请求交给厂商层（看门狗、改写请求都在那边）。 */
   readonly send: StreamFn;

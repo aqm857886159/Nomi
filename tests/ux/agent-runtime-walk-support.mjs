@@ -498,10 +498,11 @@ export async function approvePendingIntervention(win, panel) {
  *   档案与 curated mapping，供应商地址由 `NOMI_E2E_PRODUCTION_FIXTURE` 那个只认 loopback 的口子
  *   指到本机这台夹具。不传 = 老样子（自造 loopback 供应商，只跑 SDK/画布那半边，按付费确认键会被
  *   宿主在供应商就绪那一步诚实拒绝）。
+ *   `contextWindow` = 文本模型写明能装这么多：目录里写上、用量按真发出去的内容报、超过就回 400。不传 = 没写。
  *   `videoResultPath` 透传给夹具（出片地址的路径段）；`env` 追加到被测 App 的进程环境（如把公网出口指到一个
  *   只记账不放行的本地代理，证明走查碰不到真供应商）。都不传 = 老样子。
  */
-export async function createRuntimeWalk(name, { generationProvider = 'loopback', videoResultPath, env: extraEnv = {}, profileDir, mainRequire, seedApimartKey, trustFixtureOrigin = false } = {}) {
+export async function createRuntimeWalk(name, { generationProvider = 'loopback', videoResultPath, env: extraEnv = {}, profileDir, mainRequire, seedApimartKey, trustFixtureOrigin = false, contextWindow } = {}) {
   const args = process.argv.slice(2)
   if (args.length && (args.length !== 2 || args[0] !== '--packaged' || !path.isAbsolute(args[1]))) {
     throw new Error('Usage: node <walk.mjs> [--packaged /absolute/Nomi.app/Contents/MacOS/Nomi]')
@@ -525,6 +526,7 @@ export async function createRuntimeWalk(name, { generationProvider = 'loopback',
   const fixture = await createAgentRuntimeFixture({
     rootDir: repoRoot, settingsDir, generationProvider,
     ...(videoResultPath ? { videoResultPath } : {}),
+    ...(contextWindow ? { contextWindow, contextLimitTokens: contextWindow, usage: 'measured' } : {}),
     ...(seedApimartKey === false ? { seedApimartKey: false } : {}),
     ...(generationProvider === 'apimart' || generationProvider === 'higgsfield'
       ? { userDataDir, appName: executablePath ? 'Nomi' : 'nomi' }

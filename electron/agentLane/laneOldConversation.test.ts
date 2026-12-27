@@ -21,6 +21,9 @@ const LANE_DIR = '.nomi/agent-sessions/--nomi-lane-main--'
 const V3 = path.join(FIXTURES, 'main-77d70f23d-agent-task-card/project', LANE_DIR, '2026-12-17T22-49-12-287Z_01a28631-f4ad-76c2-a799-85220d2181cb.jsonl')
 const V4 = path.join(FIXTURES, 'v0.24.1-multiturn-session/project', LANE_DIR, '2026-12-23T10-01-52-829Z_01a2a259-a1bd-71a2-8750-5b1d1cc7a705.jsonl')
 
+/** 样本里一直用的那个模型：没换模型，打开就什么都不该记。 */
+const MODEL = { providerId: 'agent-runtime-loopback', modelId: 'agent-runtime-text' }
+
 type Row = Record<string, unknown> & { id?: string; type?: string; customType?: string; message?: { role?: string; content?: string } }
 const rowsOf = (text: string): Row[] => text.split('\n').filter(Boolean)
   .flatMap((line) => { const parsed = JSON.parse(line) as Row | Row[]; return Array.isArray(parsed) ? parsed : [parsed] })
@@ -60,7 +63,7 @@ function compactedV3(): string {
   const extra = [
     { type: 'compaction', id: 'c0000001', parentId: last.id, timestamp, summary: '前面聊过的', firstKeptEntryId: inputs.at(-1)!.id, tokensBefore: 9000 },
     { type: 'message', id: 'c0000002', parentId: 'c0000001', timestamp, message: { ...inputs[0]!.message, content: '整理以后说的一句' } },
-    { type: 'message', id: 'c0000003', parentId: 'c0000002', timestamp, message: { ...fauxAssistantMessage('好'), timestamp: Date.parse(timestamp) } },
+    { type: 'message', id: 'c0000003', parentId: 'c0000002', timestamp, message: { ...fauxAssistantMessage('好'), provider: MODEL.providerId, model: MODEL.modelId, timestamp: Date.parse(timestamp) } },
   ]
   return [...rows, ...extra].map((row) => JSON.stringify(row)).join('\n') + '\n'
 }
@@ -179,7 +182,8 @@ describe('没有圈、没改过要点、没放过片子现状的老对话', () =
     const bodies: string[] = []
     const http = await createHttpFixture(({ raw }) => { bodies.push(raw); return { type: 'text', text: '好', usage: { input: 9_000, output: 5 } } })
     const lane = await openLane({ projectDir: project.projectDir, laneName: 'main', systemPrompt: 'You are Nomi.', fetch: globalThis.fetch, tools: [],
-      model: { kind: 'openai-compatible', providerId: 'fixture', modelId: 'model', baseURL: http.baseURL, authType: 'none', contextWindow: 128_000 } })
+      input: { capture: () => ({ approvalPolicy: { mode: 'request' } }), activate: () => undefined, rewritePayload: (payload) => payload, providerContent: async ({ content: said }) => said },
+      model: { ...MODEL, kind: 'openai-compatible', baseURL: http.baseURL, authType: 'none', contextWindow: 128_000 } })
     onTestFinished(async () => { await lane.close(); await http.close() })
     return { ...project, lane, bodies, onDisk: () => fs.readFileSync(project.file, 'utf8') }
   }
@@ -190,12 +194,14 @@ describe('没有圈、没改过要点、没放过片子现状的老对话', () =
     const opened = await control.open()
     const sentBefore = wordsForModel(opened.session.manager)
     await opened.release()
-    const untouched = fs.readFileSync(control.file, 'utf8')
+    // 换存法时那一条的编号每次都新起一个，对照前抹掉。
+    const settled = (text: string) => text.replaceAll(/cfg-tools-[0-9a-f]+/g, 'cfg-tools')
+    const untouched = settled(fs.readFileSync(control.file, 'utf8'))
     const words = oldWords(rowsOf(content()))
 
     const { lane, bodies, onDisk } = await chat(content())
     expect(lane.projection().usage.context).toMatchObject({ tidyAt: 80, capacity: 128_000 })
-    expect(onDisk()).toBe(untouched)
+    expect(settled(onDisk())).toBe(untouched)
     expect(lane.projection().parts.flatMap((part) => (part.kind === 'user' ? [part.text] : []))).toEqual(words)
 
     await lane.execute({ kind: 'prompt', text: '接着说的一句' })
@@ -204,7 +210,7 @@ describe('没有圈、没改过要点、没放过片子现状的老对话', () =
       .flatMap(({ role, content: said }) => (role === 'user' ? [typeof said === 'string' ? said : said.map(({ text }) => text ?? '').join('')] : []))
     expect(sent).toEqual([...sentBefore, '接着说的一句'])
     expect(sent).toHaveLength(forModel(words).length + 1)
-    expect(onDisk().startsWith(untouched)).toBe(true)
+    expect(settled(onDisk()).startsWith(untouched)).toBe(true)
   })
 
   it('老版本留下的要点也能改，没写「从哪句起留着」的也一样；改完老的那条还在文件里', async () => {
