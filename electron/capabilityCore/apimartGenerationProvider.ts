@@ -57,8 +57,6 @@ import { ApimartGenerationProviderError as CatalogGenerationProviderError } from
 import { catalogFingerprint, strictBaseUrl, preparedForSelection, findPrepared, type CatalogSelection, type PreparedRequest } from "./apimartGenerationIdentity";
 
 
-export { ApimartGenerationProviderError as CatalogGenerationProviderError } from "./apimartGenerationErrors";
-
 export type CatalogGenerationProviderOptions = {
   /**
    * 这个执行器服务哪一家。**它是参数，不是常量**——此前整份文件写死 `"apimart"`，

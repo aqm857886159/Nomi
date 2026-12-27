@@ -19,14 +19,12 @@
 // 方舟文档白纸黑字说还能加 3 段音频，我们却在第 12 个拦死。所以本文件也把这条**否定结论**钉住，
 // 免得下一个人看到 fal 页面又来加一遍。
 import { describe, expect, it } from 'vitest'
-import {
-  DREAMINA_SEEDANCE_ARCHETYPE,
-  SEEDANCE_2_ARCHETYPE,
-  SEEDANCE_2_5_ARCHETYPE,
-  SEEDANCE_2_5_APIMART_ARCHETYPE,
-  SEEDANCE_2_APIMART_ARCHETYPE,
-  SEEDANCE_VOLCENGINE_ARCHETYPE,
-} from '../videoCapabilities'
+import { DREAMINA_SEEDANCE_ARCHETYPE } from '../videoCapabilities/dreaminaSeedance'
+import { SEEDANCE_2_ARCHETYPE } from '../videoCapabilities/seedance'
+import { SEEDANCE_2_5_ARCHETYPE } from '../videoCapabilities/seedance25'
+import { SEEDANCE_2_5_APIMART_ARCHETYPE } from '../videoCapabilities/seedance25Apimart'
+import { SEEDANCE_2_APIMART_ARCHETYPE } from '../videoCapabilities/seedanceApimart'
+import { SEEDANCE_VOLCENGINE_ARCHETYPE } from '../videoCapabilities/seedanceVolcengine'
 import type { ModelArchetype } from './types'
 
 /**

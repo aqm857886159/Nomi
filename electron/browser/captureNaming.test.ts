@@ -1,18 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { captureFileName, isCapturableMediaUrl } from "./captureNaming";
-
-describe("isCapturableMediaUrl", () => {
-  it("accepts http(s)/blob/data:image, rejects the rest", () => {
-    expect(isCapturableMediaUrl("https://a.com/x.jpg")).toBe(true);
-    expect(isCapturableMediaUrl("http://a.com/x.jpg")).toBe(true);
-    expect(isCapturableMediaUrl("blob:https://a.com/uuid")).toBe(true);
-    expect(isCapturableMediaUrl("data:image/png;base64,AAAA")).toBe(true);
-    expect(isCapturableMediaUrl("data:text/html,<b>x</b>")).toBe(false);
-    expect(isCapturableMediaUrl("javascript:alert(1)")).toBe(false);
-    expect(isCapturableMediaUrl("file:///etc/passwd")).toBe(false);
-    expect(isCapturableMediaUrl("")).toBe(false);
-  });
-});
+import { captureFileName } from "./captureNaming";
 
 describe("captureFileName", () => {
   it("keeps the URL stem but derives extension from contentType (URL ext lies)", () => {

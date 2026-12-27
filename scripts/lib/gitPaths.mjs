@@ -54,6 +54,8 @@ export function gitPaths(args, { cwd = process.cwd(), stdio } = {}) {
 /**
  * 返回工作树中会进入提交的文件：已跟踪文件 + 未跟踪且未被标准规则忽略的文件。
  * 这是所有扫描型门岗的唯一文件清单来源；不在 git 仓库中直接抛错，禁止退回磁盘遍历。
+ * @param {{ cwd?: string, roots?: string[] }} [options]
+ * @returns {string[]}
  */
 export function trackedFiles({ cwd = process.cwd(), roots = [] } = {}) {
   return gitPaths(

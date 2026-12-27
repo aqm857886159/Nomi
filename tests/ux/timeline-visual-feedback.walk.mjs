@@ -191,23 +191,6 @@ try {
   await expectAbsent(marker(5, 'fade'), { provenBy: markerProof, message: '点「删除转场」，这条缝上就没有转场了' })
   await until('斜线也没了', () => clip(6), ({ slope }) => (slope ? ['还在'] : []))
 
-  console.log('\n【用的是素材的哪一截】')
-  // 不常驻在片段上：选中裁过的片段，属性栏写出来；没裁过的不写。
-  const inspector = win.getByTestId('editing-surface-inspector')
-  const usedPart = inspector.locator('[data-inspector-source-window]')
-  const pick = async (number) => {
-    await panel.locator(`[data-clip-id="${shotClipId(number)}"]`).scrollIntoViewIfNeeded()
-    await panel.locator(`[data-clip-id="${shotClipId(number)}"] [data-clip-layer="head"]`).click()
-    const expand = inspector.getByRole('button', { name: text('timelinePreview.previewInspector.expand'), exact: true })
-    if (await expand.isVisible()) await expand.click()
-  }
-  for (const [number, used] of [[1, '0:00.67 – 0:05.67'], [4, '0:00.00 – 0:05.00']]) {
-    await pick(number)
-    await expect(usedPart, `镜 0${number} 用的是哪一截`).toHaveText(used, { timeout: DEFAULT_TIMEOUT_MS })
-  }
-  const usedProof = await proveProbe(usedPart, '选中裁过的片段，属性栏写出用的是哪一截')
-  await pick(2)
-  await expectAbsent(usedPart, { provenBy: usedProof, message: '没裁过的不写' })
   console.log('\n✅ 转场看得见、多长看得出、点得到，又不挡裁剪')
 } catch (error) {
   await snapTo(win, '98-error-transitions').catch(() => {})

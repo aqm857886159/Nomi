@@ -1,11 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import {
-  dropKindFromMime,
-  dropKindFromFile,
-  dropKindFromNodeKind,
-  dropKindFromWorkspaceKind,
-  resolveNodeArraySlots,
-} from './nodeAssetDrop'
+import { dropKindFromMime, dropKindFromFile, dropKindFromWorkspaceKind, resolveNodeArraySlots } from './nodeAssetDrop'
 import type { GenerationCanvasNode } from './generationCanvasTypes'
 
 describe('dropKindFromMime — OS 文件 MIME 路由', () => {
@@ -32,16 +26,6 @@ describe('dropKindFromWorkspaceKind — 文件树 payload.kind 路由', () => {
     expect(dropKindFromWorkspaceKind('video')).toBe('video')
     expect(dropKindFromWorkspaceKind('file')).toBeNull()
     expect(dropKindFromWorkspaceKind(undefined)).toBeNull()
-  })
-})
-
-describe('dropKindFromNodeKind — 画布节点种类 → 产物类型（连线判断 source）', () => {
-  it('image 节点 → image，video 节点 → video', () => {
-    expect(dropKindFromNodeKind('image')).toBe('image')
-    expect(dropKindFromNodeKind('video')).toBe('video')
-  })
-  it('文本节点无可参考产物 → null（连线落回普通边）', () => {
-    expect(dropKindFromNodeKind('text')).toBeNull()
   })
 })
 

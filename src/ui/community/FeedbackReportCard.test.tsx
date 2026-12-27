@@ -8,7 +8,7 @@
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { DesignTextareaProps } from '../../design'
+import type { DesignTextareaProps } from '../../design/forms'
 import { createReactTestRenderer, type TestHostNode } from '../../workbench/ai/v4/testReactRenderer'
 import { enFeedbackReport, zhFeedbackReport } from '../../i18n/locales/feedbackReport'
 import {

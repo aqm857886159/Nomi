@@ -46,8 +46,6 @@ function submissionFacetsOf(toolName: string): readonly [VerbEffect, VerbNextAct
 /** 这个工具发得出付费提交吗。「别重复付费」这类话只说给发得出的。 */
 export const toolMaySubmitGeneration = (toolName: string): boolean => verbMaySubmitGeneration(...submissionFacetsOf(toolName));
 
-export { isBareCodeMessage } from "../agentCapabilities/capabilityErrorProjection";
-
 /** The two lane ports must forward the same evidence, including the current content. */
 export function laneDecisionFacts(decision: Extract<RuntimeToolDecision, { ok: false }> | null) {
   const { code, message, now, staleReason, admission, issues, problem, diagnostics, submissionStarted } = decision ?? {};

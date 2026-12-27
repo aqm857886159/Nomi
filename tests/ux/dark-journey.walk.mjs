@@ -45,6 +45,7 @@ import { expect, expectVisible, expectCount, clickOrFail, DEFAULT_TIMEOUT_MS, sc
 import { seedFinishedJourneyProject } from './fixtures/journey-project-fixture.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
+import { startPreviewExport } from './_previewExport.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const shotsDir = path.join(walkEvidenceDir({ configured: process.env.EVIDENCE_DIR }), 'dark-journey')
@@ -196,7 +197,7 @@ try {
   // 进度出现后仍可能失败；必须等终态并解码本次隔离项目的真实文件。
   await stage(win, 'J5-export-complete', async () => {
     const button = win.locator('[data-shell-topbar] [data-shell-export]:visible')
-    await clickOrFail(button, '导出 MP4')
+    await startPreviewExport(win)
     await expect(button).toHaveAttribute('data-export-busy', 'true', { timeout: stationTimeout() })
     await expect(button).toHaveAttribute('data-export-busy', 'false', { timeout: stationTimeout() })
     const exportsDir = path.join(seeded.projectRoot, 'exports')

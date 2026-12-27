@@ -7,13 +7,8 @@ vi.mock('./availableModels', async (importOriginal) => ({
   listAvailableModelsForAgent: vi.fn(async () => []),
 }))
 
-import {
-  applyCanvasToolCall,
-  parseCameraMoveSpec,
-  parseStagingSpec,
-  resetClientIdRegistry,
-  resolveCanvasToolNodeId,
-} from './applyCanvasToolCall'
+import { applyCanvasToolCall, parseCameraMoveSpec, parseStagingSpec, resolveCanvasToolNodeId } from './applyCanvasToolCall'
+import { resetClientIdRegistry } from './clientIdRegistry'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { createDefaultTimeline } from '../../timeline/kernel/timelineSavedForm'
 import { useWorkbenchStore } from '../../workbenchStore'

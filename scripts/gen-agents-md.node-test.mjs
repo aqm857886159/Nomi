@@ -1,43 +1,85 @@
+// AGENTS.md 的生成：真 git 仓库、真提交、真钩子，不 mock。
 import assert from 'node:assert/strict'
+import { execFileSync, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { makeTempDir } from './_test-temp.mjs'
-import { CLAUDE_MAX_UTF8_BYTES, generate, runCli, validateClaudeByteBudget } from './gen-agents-md.mjs'
+import { generate } from './gen-agents-md.mjs'
+import installer from './install-git-hooks.cjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const STEP = ['scripts/gen-agents-md.mjs']
 
-test('当前仓库 CLAUDE.md 在 UTF-8 字节预算之内且与 AGENTS.md 同步', () => {
-  const source = fs.readFileSync(path.join(repoRoot, 'CLAUDE.md'), 'utf8')
-  const budget = validateClaudeByteBudget(source)
-  assert.equal(budget.ok, true, `${budget.bytes} > ${CLAUDE_MAX_UTF8_BYTES}`)
-  assert.equal(runCli(['--check'], repoRoot), 0)
+/** 临时仓：只装生成这一步，钩子壳和分发入口都用真的。 */
+function makeRepo() {
+  const root = makeTempDir('nomi-agents-md-')
+  const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' })
+  git('init', '-q')
+  git('config', 'user.name', 'test')
+  git('config', 'user.email', 'test@example.invalid')
+  git('config', 'core.hooksPath', path.join(root, '.git/hooks'))
+  const put = (rel, text) => {
+    fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true })
+    fs.writeFileSync(path.join(root, rel), text)
+  }
+  for (const rel of ['scripts/git-hook.mjs', 'scripts/lib/gitPaths.mjs', ...STEP]) put(rel, fs.readFileSync(path.join(repoRoot, rel), 'utf8'))
+  put('scripts/git-hooks.json', JSON.stringify({ 'pre-commit': [STEP] }))
+  put('.git/hooks/pre-commit', installer.renderHookContent({ name: 'pre-commit' }))
+  fs.chmodSync(path.join(root, '.git/hooks/pre-commit'), 0o755)
+  const commit = (...args) => {
+    const result = spawnSync('git', ['commit', '-q', '-m', 'x', ...args], { cwd: root, encoding: 'utf8' })
+    assert.equal(result.status, 0, result.stderr)
+    return result.stderr
+  }
+  const mirror = () => git('show', 'HEAD:AGENTS.md')
+  put('CLAUDE.md', '第一条\n')
+  git('add', '-A')
+  commit()
+  assert.equal(mirror(), generate('第一条\n'), '第一次提交就带上生成的那份')
+  return { root, git, put, commit, mirror }
+}
+
+test('本仓的提交钩子里有生成这一步，而且排在敏感数据扫描前面', () => {
+  const steps = JSON.parse(fs.readFileSync(path.join(repoRoot, 'scripts/git-hooks.json'), 'utf8'))['pre-commit']
+  assert.deepEqual(steps[0], STEP)
 })
 
-test('必红：CLAUDE.md 超过 rule-homes.json 登记的字节上限时默认生成与 --check 均报错阻断；刚好等于上限放行', () => {
-  const dir = makeTempDir('nomi-agents-cap-')
-  const writePair = (claudeText, agentsText = generate(claudeText)) => {
-    fs.writeFileSync(path.join(dir, 'CLAUDE.md'), claudeText)
-    fs.writeFileSync(path.join(dir, 'AGENTS.md'), agentsText)
-  }
+test('只提交 CLAUDE.md：同一个提交里的 AGENTS.md 照它重写，工作区也干净', () => {
+  const { git, put, commit, mirror } = makeRepo()
+  put('CLAUDE.md', '第一条\n第二条\n')
+  git('add', 'CLAUDE.md')
+  assert.doesNotMatch(commit(), /没有留下/, '旧话被换掉是正常更新，不用念')
+  assert.equal(mirror(), generate('第一条\n第二条\n'))
+  assert.equal(git('status', '--porcelain'), '')
+})
 
-  const exact = 'a'.repeat(CLAUDE_MAX_UTF8_BYTES)
-  writePair(exact)
-  assert.equal(validateClaudeByteBudget(exact).ok, true)
-  assert.equal(runCli(['--check'], dir), 0)
+test('照要提交的那份写：工作区里还没 git add 的字不会混进去', () => {
+  const { git, put, commit, mirror } = makeRepo()
+  put('CLAUDE.md', '要提交的\n')
+  git('add', 'CLAUDE.md')
+  put('CLAUDE.md', '要提交的\n还没想好\n')
+  commit()
+  assert.equal(mirror(), generate('要提交的\n'))
+})
 
-  const over = 'a'.repeat(CLAUDE_MAX_UTF8_BYTES + 1)
-  writePair(over)
-  assert.equal(validateClaudeByteBudget(over).ok, false)
-  assert.equal(runCli(['--check'], dir), 1)
-  assert.equal(runCli([], dir), 1)
+test('有人在 AGENTS.md 里手写规矩：重写，并把没留下的那行念出来', () => {
+  const { git, put, commit, mirror } = makeRepo()
+  put('AGENTS.md', `${mirror()}手写的一条\n`)
+  git('add', 'AGENTS.md')
+  const said = commit('--allow-empty')
+  assert.match(said, /这 1 行手写的字没有留下[\s\S]*手写的一条/)
+  assert.equal(mirror(), generate('第一条\n'))
+})
 
-  const drifted = 'rule a\n'
-  writePair(drifted, 'stale agents\n')
-  assert.equal(runCli(['--check'], dir), 1)
-  assert.equal(runCli([], dir), 0)
-  assert.equal(runCli(['--check'], dir), 0)
+test('和规矩无关的提交不碰 AGENTS.md', () => {
+  const { root, git, put, commit } = makeRepo()
+  put('AGENTS.md', '还没提交的草稿\n')
+  put('a.txt', 'a')
+  git('add', 'a.txt')
+  commit()
+  assert.equal(fs.readFileSync(path.join(root, 'AGENTS.md'), 'utf8'), '还没提交的草稿\n')
 })
 
 test('.claude/ 替换仅作用于 hooks/ 与 skills/，不破坏共享日志路径', () => {

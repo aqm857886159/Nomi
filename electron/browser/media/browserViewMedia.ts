@@ -47,7 +47,7 @@ async function enqueueBrowserBlobDownload<T>(contents: WebContents, task: () => 
 
 function normalizeBrowserMediaUrl(url: unknown, baseUrl: string): string {
   const value = String(url || "").trim();
-  // data: 直接放行（命名层 isCapturableMediaUrl 早已声明支持；大小/magic 校验在解码处）——
+  // data: 直接放行（大小/magic 校验在解码处）——
   // 不过 URL 解析器：巨型 base64 走 new URL 是无谓整段拷贝。
   if (/^data:/i.test(value)) return value;
   const parsed = new URL(value, baseUrl || undefined);

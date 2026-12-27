@@ -114,6 +114,20 @@ export type TimelineClipName = {
   title: string
 }
 
+const titled = (title: string): TimelineClipName => ({ storyboard: '', shot: '', number: '', title })
+
+/** 画布上一个节点的名字，分成几截。时间轴片段和片库的格子都从这里拿。 */
+export function nodeDisplayName(title: string | undefined, label: DisplayShotLabel | null, t: Translate): TimelineClipName {
+  if (!label) return titled(isPersistedGlobalShotText(title) ? '' : (title || '').trim())
+  const number = String(label.number).padStart(2, '0')
+  return {
+    storyboard: label.scoped ? label.designTitle : '',
+    shot: t('generationList.shot', { index: number }),
+    number,
+    title: [label.firstFrame ? t('generationCommon.shotConversion.firstFrame') : '', customShotTitle(title, label.number)].filter(Boolean).join(' · '),
+  }
+}
+
 /**
  * 时间轴片段的名字，按能单独丢掉的几截给：每次都按 resolver 重新算，不拿持久化的旧文字当真。
  *   - 来自分镜镜头：分镜号（+ 用户改过的标题）；
@@ -129,18 +143,7 @@ export function timelineClipName(
   frameOwner?: GenerationCanvasNode,
 ): TimelineClipName {
   const own = clip.label || clip.text || ''
-  const label = resolveDisplayShotLabel(node, source, frameOwner)
-  if (label && node) {
-    const custom = customShotTitle(node.title, label.number)
-    return {
-      storyboard: label.scoped ? label.designTitle : '',
-      shot: t('generationList.shot', { index: String(label.number).padStart(2, '0') }),
-      number: String(label.number).padStart(2, '0'),
-      title: [label.firstFrame ? t('generationCommon.shotConversion.firstFrame') : '', custom].filter(Boolean).join(' · '),
-    }
-  }
-  const titled = (title: string): TimelineClipName => ({ storyboard: '', shot: '', number: '', title })
-  if (node) return titled(isPersistedGlobalShotText(node.title) ? '' : (node.title || '').trim())
+  if (node) return nodeDisplayName(node.title, resolveDisplayShotLabel(node, source, frameOwner), t)
   if (clip.sourceNodeId) return titled(isPersistedGlobalShotText(own) ? '' : own)
   return titled(own || clip.sourceNodeId || '')
 }

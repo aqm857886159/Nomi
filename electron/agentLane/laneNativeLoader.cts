@@ -1,11 +1,11 @@
 import type { MigrateLaneLegacy } from '../shared/agentLane/laneLegacyMigrationContract';
 import type { SkillToolAuthorityPlacement } from '../shared/agentLane/skillPromptPlacement';
 import type { OpenDesktopLaneWorkspace, RunLaneSingleShot } from './laneRuntimePort';
-import type { CallModelOnce, PrewarmModelCall } from '../shared/agentLane/modelCallPort';
+import type { CallModelOnce, PrewarmModelCall, TokenCostUsd } from '../shared/agentLane/modelCallPort';
 import type { TrajectoryTurnInput } from '../shared/agentLane/laneTrajectory';
 import type { SkillRecord } from '../skills/skillStore';
 
-// 这里每一个 `await import('./X.mjs')` 都要在 laneNativeLoader.entries.json 登记阶段（open = 打开项目路径上就装、
+// 这里每一个 `import('./X.mjs')` / `require('./X.mjs')` 都要在 laneNativeLoader.entries.json 登记阶段（open = 打开项目路径上就装、
 // 不许拖进 pi-coding-agent 入口；use = 用到时才装）。不登记 tests/agent-runtime/lane-open-graph.test.mts 当场红。
 
 /**
@@ -38,6 +38,11 @@ export const callModelOnce: CallModelOnce = async (options) =>
 export const prewarmModelCall: PrewarmModelCall = async (protocols) => {
   await (await import('./laneModelCall.mjs')).prewarmModelCall(protocols);
 };
+
+/** 还没发的一次调用约多少（electron/ai/onboarding/vendorPricePreview.ts）。同步装：报价那条路整条是同步的。 */
+export const tokenCostUsd: TokenCostUsd = (pricing, tokens) =>
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- 本文件编译成 CommonJS，同步装同目录的 ESM 模块只有 require
+  (require('./laneModelCost.mjs') as typeof import('./laneModelCost.mjs', { with: { 'resolution-mode': 'import' } })).tokenCostUsd(pricing, tokens);
 
 export const migrateLaneLegacy: MigrateLaneLegacy = async (options) =>
   (await import('./laneLegacyMigration.mjs')).migrateLaneLegacy(options);

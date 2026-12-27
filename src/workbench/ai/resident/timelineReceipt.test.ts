@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useWorkbenchStore } from '../../workbenchStore'
-import { collapseV4Flow } from '../v4/agentPanelV4Collapse'
 import { rememberTimelineAgentEdit } from '../../timeline/agent/timelineAgentEdits'
 import type { ResolvedOperation } from '../../timeline/agent/resolveTimelinePlan'
 import type { TimelineState } from '../../timeline/timelineTypes'
 import { editTimeline } from '../../timeline/kernel/timelineKernel'
 import { loadTimeline } from '../../timeline/kernel/timelineSavedForm'
-import { showTimelineReceiptChange, timelineReceiptFacts } from './timelineReceipt'
+import { laneClient } from '../lane/laneClient'
+import { showTimelineReceiptChange, timelineReceiptFacts, timelineReceiptOnScreen } from './timelineReceipt'
 
 const t = (key: string, values?: Record<string, unknown>) => `${key}(${JSON.stringify(values ?? {})})`
 const before = loadTimeline({ tracks: [{ id: 'videoTrack', type: 'video', clips: [{ id: 'clip-b', type: 'video', sourceNodeId: 'n', label: '近景', startFrame: 0, endFrame: 60, frameCount: 60, offsetStartFrame: 0, offsetEndFrame: 0 }] }], textClips: [] }).timeline
@@ -43,18 +43,6 @@ describe('聊天里的时间轴回执', () => {
     expect(facts?.output).toBe(`- ${facts?.summary}`)
   })
 
-  it('撤掉以后那一行留在原处、写「已撤销」、没有可点的东西', () => {
-    stepOf.mockReturnValue(step('undone'))
-    const facts = timelineReceiptFacts(ids, undefined, t)('call-a')!
-    expect(facts).toMatchObject({ undone: true, expanded: true })
-    expect(facts.trailing).toContain('agentPanelV4.receiptUndone')
-    expect(facts).not.toHaveProperty('undoable')
-    expect(facts).not.toHaveProperty('jumpable')
-    const row = { kind: 'tool' as const, receipt: { action: 'timeline' as const, label: '改', status: 'output-available' as const, ...facts } }
-    const other = { kind: 'tool' as const, receipt: { action: 'read' as const, label: '读', status: 'output-available' as const } }
-    expect(collapseV4Flow([other as never, row as never], t)).toContainEqual(row)
-  })
-
   it('改完创作者又手改过：撤销钮和「完成」照旧，带一句「按 ⌘Z」', () => {
     stepOf.mockReturnValue(step('latest'))
     const facts = timelineReceiptFacts(ids, undefined, t)('call-a')!
@@ -69,6 +57,29 @@ describe('聊天里的时间轴回执', () => {
     useWorkbenchStore.setState({ timeline: loadTimeline({ tracks: [{ id: 'videoTrack', type: 'video', clips: [{ id: 'clip-b', type: 'video', sourceNodeId: 'n', label: '近景', startFrame: 0, endFrame: 360, frameCount: 360, offsetStartFrame: 0, offsetEndFrame: 0 }] }], textClips: [] }).timeline })
     showTimelineReceiptChange('receipt-a')
     expect(useWorkbenchStore.getState().timelinePlayheadFrame).toBe(359)
+  })
+
+  it('点「查看」：选中改到的那一段；改掉的已经不在了，就不动现在选中的', () => {
+    useWorkbenchStore.setState({ timeline: before, selectedTimelineClipIds: [] })
+    remember('receipt-a', before, [{ kind: 'trim', clipId: 'clip-b', edge: 'right', deltaFrame: -15 }])
+    showTimelineReceiptChange('receipt-a')
+    expect(useWorkbenchStore.getState().selectedTimelineClipIds).toEqual(['clip-b'])
+    useWorkbenchStore.setState({ timeline: loadTimeline({}).timeline, selectedTimelineClipIds: [] })
+    remember('receipt-a', before, [{ kind: 'remove', clipIds: ['clip-b'] }])
+    showTimelineReceiptChange('receipt-a')
+    expect(useWorkbenchStore.getState().selectedTimelineClipIds).toEqual([])
+  })
+
+  it('选着一段时，只有最近那一问一答的回执算看得见；什么都没选，整条对话里的都算', () => {
+    const say = (entryId: string) => ({ kind: 'user', entryId })
+    const projection = vi.spyOn(laneClient, 'projection').mockReturnValue({ parts: [say('old'), say('last')] } as never)
+    useWorkbenchStore.setState({ workspaceMode: 'preview', projectAgentDockCollapsed: false, timeline: before, selectedTimelineClipIds: [] })
+    expect(['old', 'last', 'elsewhere'].map(timelineReceiptOnScreen)).toEqual([true, true, false])
+    useWorkbenchStore.setState({ selectedTimelineClipIds: ['clip-b'] })
+    expect(['old', 'last'].map(timelineReceiptOnScreen)).toEqual([false, true])
+    useWorkbenchStore.setState({ workspaceMode: 'generation' })
+    expect(timelineReceiptOnScreen('old')).toBe(true)
+    projection.mockRestore()
   })
 
   it('删掉带字幕的镜头：那一行写出跟着删掉的字幕名，只是挪了位置的不写', () => {

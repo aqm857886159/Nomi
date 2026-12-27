@@ -257,7 +257,6 @@ export function scanSourceStrings(sources, { notMoney = NOT_MONEY } = {}) {
     while ((match = re.exec(code))) {
       const value = match[2]
       if (!SOURCE_MONEY_PATTERN.test(normalizeForScan(value))) continue
-      if (/不对用户断言.*花不花钱|do not assert.*whether.*cost/i.test(value)) continue
       const registration = Object.entries(SOURCE_NOT_MONEY).find(([, pattern]) => pattern.test(value))
       const key = registration?.[0] ?? `${file}:${code.slice(0, code.lastIndexOf('\n', match.index) + 1).split('\n').length}`
       if (registration && hasNotMoneyReason(notMoney, registration[0])) continue

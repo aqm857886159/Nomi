@@ -25,7 +25,6 @@ import { cn } from '../../../utils/cn'
 import { confirmDialog, NOMI_OVERLAY_Z_INDEX } from '../../../design'
 import { currentFullscreenOverlayTopOffset } from '../../app-shell/windowChrome'
 import { getDesktopBridge } from '../../../desktop/bridge'
-import { cancelComfyCandidateTestRevision, type TaskKind } from '../../../workbench/api/taskApi'
 import { notify } from '../../notificationPolicy'
 import { buildWorkflowGraphView, type GraphInput } from '../comfyuiWorkflowGraphView'
 import { buildCanvasPreview } from '../comfyuiCanvasPreview'
@@ -116,33 +115,18 @@ export function ComfyuiWorkflowSettingsPage({
   const [running, setRunning] = React.useState(false)
   const [previewValues, setPreviewValues] = React.useState<Record<string, string>>({})
   const [verificationPending, setVerificationPending] = React.useState(false)
-  const candidateRef = React.useRef<{ revisionId: string; modelKey: string; taskKind: TaskKind } | null>(null)
-  const replaceCandidate = React.useCallback((candidate: { revisionId: string; modelKey: string; taskKind: TaskKind } | null) => {
-    const previous = candidateRef.current
-    candidateRef.current = candidate
-    if (previous && previous.revisionId !== candidate?.revisionId) {
-      void cancelComfyCandidateTestRevision(previous).catch(() => undefined)
-    }
-  }, [])
-  React.useEffect(() => () => {
-    const candidate = candidateRef.current
-    candidateRef.current = null
-    if (candidate) void cancelComfyCandidateTestRevision(candidate).catch(() => undefined)
-  }, [])
   const closePage = React.useCallback(() => { onClose() }, [onClose])
   // Esc 关整页：经 modalInputLayer 唯一派发器，并由其 preventDefault + stopPropagation，不误关底下的设置对话框。
   // 节点菜单开着时其 capture 监听先吃掉 Esc（WorkflowNodeMenu）。
   useModalInputLayer(true, null, { onEscape: closePage, priority: NOMI_OVERLAY_Z_INDEX.dialog })
   const selectVendor = React.useCallback((next: string) => {
-    replaceCandidate(null)
     setVerificationPending(false)
     setVendorKey(next)
-  }, [replaceCandidate])
+  }, [])
   const selectWorkflow = React.useCallback((next: string) => {
-    replaceCandidate(null)
     setVerificationPending(false)
     setSelectedModelKey(next)
-  }, [replaceCandidate])
+  }, [])
 
   const bumpAll = React.useCallback(() => {
     setRefreshToken((v) => v + 1)

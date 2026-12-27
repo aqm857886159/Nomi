@@ -35,6 +35,7 @@
 // 它要被三个人用：`before_tool` 闸（3a）、单测（20 条命令样本）、以及以后的走查取证。
 // 碰了 fs/electron 就只有第一个用得上，于是没人测，于是一条 `sudo` 的漏网要等真机才发现。
 import path from "node:path";
+import { parse } from "shell-quote";
 
 /** 硬清单的规则身份。闭合词表——UI 分档、日志归因、单测断言都认它，不认自由文本。 */
 export type HardRuleId =
@@ -208,7 +209,82 @@ function buildSecretPattern(): RegExp {
  * 归一只会让它多拦，不会少拦（原串照旧也比一遍）。
  */
 function hardListView(command: string): string {
-  return command.replace(/["']/g, "").replace(/\\+/g, "/");
+  return toSlashes(command.replace(/["']/g, ""));
+}
+
+function toSlashes(value: string): string {
+  return value.replace(/\\+/g, "/");
+}
+
+/**
+ * 按 shell 的规矩读一条命令，给密钥清单比对用：拼回去的整句，和每个词指向的绝对路径（项目里的不列，末尾都带 `/`）。
+ * 拆引号、反斜杠、变量由 shell-quote 做；`~`、`..`、`cd` 换目录在这里还原。
+ *
+ * 通配符、`{a,b}`、`$(…)` 的结果、命令里临时赋的变量，要跑了才知道是哪个文件。这一层认不了，靠沙箱的 `denyRead` 和确认卡。
+ */
+function readCommand(command: string, projectDir: string): string[] {
+  const root = path.posix.normalize(toSlashes(projectDir));
+  const home = toSlashes(process.env.HOME ?? process.env.USERPROFILE ?? "/~");
+  const variable = (name: string): string | undefined => {
+    if (name === "") return undefined;
+    if (name === "PWD") return ".";
+    const value = process.env[name];
+    return value === undefined ? `$${name}` : toSlashes(value);
+  };
+  const words: string[] = [];
+  const paths: string[] = [];
+  const outerDirs: string[] = [];
+  let cwd = root;
+  const visit = (word: string): string => {
+    const expanded = word.replace(/^~([\w.-]*)(?=\/|$)/, (_, user: string) => (user ? `${path.posix.dirname(home)}/${user}` : home));
+    const target = path.posix.normalize(/^([a-z]:)?\//i.test(expanded) ? expanded : `${cwd}/${expanded}`);
+    if (target !== root && !target.startsWith(`${root}/`)) paths.push(`${target}/`);
+    return target;
+  };
+
+  const read = (text: string, depth: number): void => {
+    // shell-quote 有三处和 shell 不一样，先换掉：换行不当命令分隔；词中间的 `#` 也当注释，后面整段丢掉；`${名字…}` 认不全就抛错。
+    const source = text
+      .replace(/\n/g, " ; ")
+      .replace(/#/g, "_")
+      .replace(/\$\{(\w+)[^}]*\}/g, "${$1}")
+      .replace(/\$env:(\w+)|%(\w+)%/gi, (_, powershell?: string, cmd?: string) => `\${${powershell ?? cmd}}`)
+      .replace(/\$\{(?!\w+\})/g, "$ ");
+    let changingDir = false;
+    for (const entry of parse(source, variable)) {
+      if (typeof entry !== "string" && "op" in entry && entry.op !== "glob") {
+        if (changingDir) cwd = home; // 光一个 `cd` 是回家目录
+        changingDir = false;
+        if (entry.op.endsWith("(")) outerDirs.push(cwd);
+        if (entry.op === ")") cwd = outerDirs.pop() ?? cwd;
+        continue;
+      }
+      const word = typeof entry === "string" ? entry : "comment" in entry ? entry.comment : entry.pattern;
+      words.push(word);
+      if (changingDir) {
+        if (/^-./.test(word)) continue;
+        // 读不出换去了哪，就当成最坏的：后面的相对路径从根上写起，`.ssh/…` 照样认得出。
+        cwd = typeof entry !== "string" || word === "-" || word.includes("$") ? "" : visit(word);
+        changingDir = false;
+        continue;
+      }
+      if (word === "popd") cwd = "";
+      changingDir = word === "-C" || /^(cd|chdir|pushd|set-location|push-location)$/i.test(word);
+      for (const part of [word, ...word.split("=").slice(1)]) visit(part);
+      // 引号里可能是另一条命令：`bash -c "…"`。里面换过的目录不还原，`eval "cd ~"` 是算数的。
+      if (depth > 0 && /\s/.test(word)) read(word, depth - 1);
+    }
+    if (changingDir) cwd = home;
+  };
+  read(command, 5);
+  return [words.join(" "), ...paths];
+}
+
+/** 反斜杠在 bash 里是转义，在 Windows 上是路径分隔符。光看命令分不出是哪种，两种都读，哪种碰到都算。 */
+function readBothWays(command: string, projectDir: string): string[] {
+  const bash = command.replace(/\\\r?\n/g, "").replace(/`/g, " $ ");
+  const windows = toSlashes(command.replace(/[`^]/g, ""));
+  return [bash, windows].flatMap((source) => readCommand(source, projectDir));
 }
 
 // ── 越界检测 ──────────────────────────────────────────────────────────────
@@ -351,9 +427,10 @@ export function classifyCommand(input: CommandPolicyInput): CommandVerdict {
   const command = input.command ?? "";
 
   // ① 硬清单先判。它与沙箱、与档位、与任何「记住」全部正交。原串与归一后的拼法各比一次（`hardListView`）。
-  const view = hardListView(command);
+  const views = [command, hardListView(command)];
   for (const rule of HARD_RULES) {
-    if (rule.pattern.test(command) || rule.pattern.test(view)) {
+    const seen = rule.id === "secret-store" ? [...views, ...readBothWays(command, input.projectDir)] : views;
+    if (seen.some((text) => rule.pattern.test(text))) {
       return { tier: "hard-list", decision: rule.decision, rule: rule.id, rememberablePattern: null, modelReason: rule.modelReason };
     }
   }
@@ -415,11 +492,4 @@ export function classifyCommand(input: CommandPolicyInput): CommandVerdict {
 
   // ⑥ 剩下的就是「沙箱内、只碰项目、不联网」——自动放行，一张卡都不弹。
   return { tier: "sandboxed", decision: "auto-allow", because: "sandbox-confined" };
-}
-
-/** 三档 → 用户面那两句话。UI 拿它挑文案（i18n key 在渲染层，这里只给稳定的语义档）。 */
-export function approvalPromptKindOf(verdict: CommandVerdict): "none" | "session-scoped" | "every-time" {
-  if (verdict.decision === "auto-allow") return "none";
-  if (verdict.tier === "hard-list") return "every-time";
-  return "session-scoped";
 }

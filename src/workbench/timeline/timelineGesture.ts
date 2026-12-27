@@ -188,3 +188,31 @@ export function useTimelineEditSession(): (input: TimelineEditSessionInput) => v
     if (fromPress) token = store().captureTimelineUndo()
   }, [startSession])
 }
+
+/** 改时间轴内容的滑杆：按住拖一次算一步撤销。把返回的几样原样交给滑杆。 */
+export function useTimelineSlider(onChange: (value: number) => void): Readonly<{
+  onPointerDown: (event: React.PointerEvent) => void
+  onChange: (value: number) => void
+  onChangeEnd: () => void
+}> {
+  const startEditSession = useTimelineEditSession()
+  // 滑杆的数晚一帧才到。松手那一刻已经记好撤销，拖过之后再来的那一下就不收，不然会多出一步；按了 Esc 则一直不收到松手为止。
+  const press = React.useRef<'idle' | 'pressed' | 'moved' | 'closed'>('idle')
+  return {
+    onPointerDown: (event) => {
+      press.current = 'pressed'
+      startEditSession({
+        event,
+        fromPress: true,
+        onCancel: () => { press.current = 'closed' },
+        onEnd: () => { press.current = press.current === 'pressed' ? 'idle' : 'closed' },
+      })
+    },
+    onChange: (value) => {
+      if (press.current === 'closed') return
+      if (press.current === 'pressed') press.current = 'moved'
+      onChange(value)
+    },
+    onChangeEnd: () => { requestAnimationFrame(() => { if (press.current === 'closed') press.current = 'idle' }) },
+  }
+}

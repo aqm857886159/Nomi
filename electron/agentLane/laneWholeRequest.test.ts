@@ -1,6 +1,6 @@
 // 目标：真发给模型的那一整份请求，一句都不能悄悄少。
 //
-// pi 收到我们自己的系统提示以后，不会替我们拼「有哪些工具」和「纪律」那两段；哪天拼装的地方挪了、漏了，
+// 身份和回复语言在系统提示里，一个工具的事只在它自己的说明里；哪天拼装的地方挪了、漏了，
 // 不报错，只是助手忘了导演台、提问卡那几条规矩。这里走桌面真的那套装配，把发出去的请求和写着这些话的源头逐句对。
 import type { IpcMainInvokeEvent } from 'electron'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -34,7 +34,7 @@ vi.mock('node:module', async (original) => {
 const cleanups: Array<() => Promise<unknown>> = []
 afterEach(async () => { for (const cleanup of cleanups.splice(0).reverse()) await cleanup() })
 
-it('开口第一轮：身份、每个工具的菜单和纪律、回复语言、工具单子都在，一轮只发该发的几次', async () => {
+it('开口第一轮：身份、回复语言、每个工具的整段说明都在，一轮只发该发的几次', async () => {
   const world = buildWorld({ builtinSeeds: false })
   cleanups.push(async () => world.cleanup(), async () => deactivate())
   const deactivate = world.activate()
@@ -71,19 +71,13 @@ it('开口第一轮：身份、每个工具的菜单和纪律、回复语言、�
   const [first, second, third] = http.requests.map((request) => request.body as unknown as Wire)
   const system = first!.messages[0]!
   expect(system.role).toBe('system')
-  const lines = new Set(system.content.split('\n'))
-  const missing = LANE_MODEL_TOOL_CATALOG.flatMap((spec) => [
-    `- ${spec.name}: ${spec.promptSnippet}`,
-    ...(spec.promptGuidelines ?? []).filter((line) => line.trim()).map((line) => `- ${line.trim()}`),
-  ]).flatMap((text) => text.split('\n')).filter((line) => !lines.has(line))
-  expect(missing).toEqual([])
   expect(system.content.startsWith(buildAgentSystemPrompt())).toBe(true)
   expect(system.content.endsWith(buildLanguageRule())).toBe(true)
   // pi 自己的身份（写代码的助手）和它的说明书路径一个字也不许进来。
   expect(system.content).not.toMatch(/operating inside pi|pi-coding-agent/)
 
   const sent = new Map(first!.tools.map((tool) => [tool.function.name, tool.function.description]))
-  // 每个工具的整段说明只在工具单子里发一份，逐字在。
+  // 不会先想再答的模型，说明后面还跟着一条例子，所以比开头。
   expect(LANE_MODEL_TOOL_CATALOG.filter((spec) => !sent.get(spec.name)?.startsWith(spec.description)).map((spec) => spec.name)).toEqual([])
   expect(LANE_MODEL_TOOL_CATALOG.filter((spec) => system.content.includes(spec.description)).map((spec) => spec.name)).toEqual([])
   // 前面那一段每次都一样，服务商才认得出是同一段、按便宜的价钱算。

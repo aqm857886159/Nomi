@@ -2,7 +2,7 @@ import { createLayoutHistory } from '../../../workbench/history/historyMiddlewar
 // 打开项目什么都不点：挂上外壳不许让项目落盘（复盘 docs/engineering/direction-checks/2026-11-13-open-writes-project.md）。
 //
 // 旧的「打开不写」测试只跑服务层、从没挂过外壳，挂载期的 effect 看不见——这条就是挂真的 ShellAgentHost，
-// 让它按本机形态（生成页默认收起）把显示态同步过去，再断言 persistRevision 没动、落盘那份的 Nomi 栏开合还是项目里的原值。
+// 让它按本机形态（生成页默认收起）把显示态同步过去，再断言 persistRevision 没动、项目里的布局还是原来那一份。
 // 外壳只挂它自己：面板门户、浮窗的拖动库换成空壳（这条测的是那条同步 effect，不是摆放）。
 import React, { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -17,7 +17,7 @@ vi.mock('react-rnd', () => ({ Rnd: () => null }))
 vi.mock('react-dom', async (importOriginal) => ({ ...(await importOriginal<typeof import('react-dom')>()), createPortal: () => null }))
 
 import { useWorkbenchStore } from '../../../workbench/workbenchStore'
-import { cloneEditingPanelLayout, EDITING_PANEL_DEFAULTS } from '../../../workbench/preview/panelLayout'
+import { EDITING_PANEL_DEFAULTS } from '../../../workbench/preview/panelLayout'
 import { chooseAgentPlacement, collapseAgent, type AgentFormSurface } from './agentFormStore'
 import { ShellAgentHost } from './ShellAgentHost'
 
@@ -91,8 +91,7 @@ describe('挂上外壳不让项目落盘（打开项目什么都不点）', () =
   let root: Root
   beforeEach(() => {
     root = createRoot(fakeDom() as unknown as HTMLElement)
-    // 项目刚还原完：项目里存的是「Nomi 栏展开」（新版项目的常见值）。
-    useWorkbenchStore.setState({ editingPanelLayout: cloneEditingPanelLayout(EDITING_PANEL_DEFAULTS), editingPanelHistory: createLayoutHistory(), projectAgentDockCollapsed: false })
+    useWorkbenchStore.setState({ editingPanelLayout: EDITING_PANEL_DEFAULTS, editingPanelHistory: createLayoutHistory(), projectAgentDockCollapsed: false })
   })
   afterEach(async () => {
     await act(async () => root.unmount())
@@ -101,7 +100,7 @@ describe('挂上外壳不让项目落盘（打开项目什么都不点）', () =
 
   for (const surface of SURFACES) {
     for (const form of ['collapsed', 'dock'] as const) {
-      it(`${surface} · 本机形态=${form}：persistRevision 不变，显示态跟本机形态，落盘那份的开合还是项目原值`, async () => {
+      it(`${surface} · 本机形态=${form}：persistRevision 不变，显示态跟本机形态，项目里的布局还是原来那一份`, async () => {
         // 本机这一页存的样子：收着（顶栏入口）/ 开着停靠——用人的动作摆出来，和真用户存下的同一份。
         if (form === 'collapsed') collapseAgent(surface)
         else chooseAgentPlacement(surface, 'dock')
@@ -110,7 +109,7 @@ describe('挂上外壳不让项目落盘（打开项目什么都不点）', () =
         const after = useWorkbenchStore.getState()
         expect(after.projectAgentDockCollapsed).toBe(form === 'collapsed')
         expect(after.persistRevision).toBe(before)
-        expect(after.editingPanelLayout.visibility.assistant).toBe(true)
+        expect(after.editingPanelLayout).toBe(EDITING_PANEL_DEFAULTS)
       })
     }
   }
@@ -122,6 +121,6 @@ describe('挂上外壳不让项目落盘（打开项目什么都不点）', () =
     await act(async () => collapseAgent('preview'))
     expect(useWorkbenchStore.getState().projectAgentDockCollapsed).toBe(true)
     expect(useWorkbenchStore.getState().persistRevision).toBe(before)
-    expect(useWorkbenchStore.getState().editingPanelLayout.visibility.assistant).toBe(true)
+    expect(useWorkbenchStore.getState().editingPanelLayout).toBe(EDITING_PANEL_DEFAULTS)
   })
 })

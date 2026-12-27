@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { importLocalMediaFilesToGenerationCanvas } from './assetImportAdapter'
-import { useGenerationCanvasStore, __resetGenerationCanvasHistoryForTests } from '../store/generationCanvasStore'
+import { useGenerationCanvasStore } from '../store/generationCanvasStore'
+import { clearHistory as __resetGenerationCanvasHistoryForTests } from '../events/canvasPatchHistory'
 import { generationFeedback } from '../../observability/generationFeedback'
 import type { WorkbenchAssetDto } from '../../api/assetUploadApi'
 import {

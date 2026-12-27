@@ -9,19 +9,13 @@ import type { MediaImportRejection } from '../contracts/mediaImportPolicy';
 // 拆开之后：`LaneToolSpec` 是一份纯数据，`scripts/check-model-schema.ts` 直接 import
 // 就能量；`bindLaneTool` 把 `execute` 挂上去变成可执行的 `LaneToolDescriptor`。
 //
-// ── 描述三通道（G-03，出处 `docs/research/2026-09-07-pi-reference-implementation-conformance.md` §1.1）──
+// ── 一个工具的事只有一个家：它自己的 `description` ──
 //
-// 上游 pi 把「模型怎么知道该用哪个工具」拆成三条通道，各花各的钱：
-//   ① `description`        进工具 schema，**每次请求都花 token**。说「这个工具干什么、
-//                          有什么限制、输出会不会被截断」。
-//   ② `promptSnippet`      一行，进系统提示词的 `Available tools` 菜单
-//                          （`pi-coding-agent/dist/core/system-prompt.js:42-43`）。**全表只出现一次。**
-//   ③ `promptGuidelines`   进系统提示词的 `Guidelines` 列表，**去重且按实际工具集条件化**
-//                          （`system-prompt.js:45-76`）。
-//
-// 「该用它还是用隔壁那个」住在 ③，只写一次。方案原本的 S4（三件事全塞进 description）
-// 与 S7（≤4 000 token）在数学上互斥——把「不要用隔壁那个」写进 N 个工具的 description，
-// 等于把同一段话买 N 遍。仓库现状实核：`promptSnippet`/`promptGuidelines` 全仓 0 次使用。
+// `description` 进请求的工具表，每次都带。系统提示词里不再有第二份（以前照 pi 的三通道，把第一句另抄成
+// 一张菜单、把用法另列成 `Guidelines`，同一句话模型每次读两遍）。跨工具的规矩写在共享身份
+// （`electron/harness/context/agentContext.ts`），说一次。对外 MCP 的宿主读不到身份，所以它那一份
+// 规矩单独放在 `VerbDeclaration.mcpGuidelines`，应用内不读。
+
 /**
  * 说明书那一半的类型**不住在这里**：它是能力契约层的东西（一个能力的模型可见描述符），
  * 两个 profile 共用一份（`../agentCapabilities/modelFacingTools.ts`，方案 §3.1）。
@@ -327,6 +321,7 @@ export function laneToolPublicFailure(input: LaneToolFailureShape): LaneToolPubl
  * 形状对齐 `capabilityCore/dispatcher.ts:557-565` 今天已经在用的那个——不是新发明的，
  * 是把内部路径接到已经做对的那一份上。允许的差异只有一条：MCP 侧回结构化字段（宿主自己
  * 会渲染），模型侧回渲染好的正文（模型只读文本）。
+ * @internal 只给测试用
  */
 export function laneToolFailureToRpc(input: LaneToolFailureShape): Readonly<Record<string, unknown>> {
   const failure = safeLaneFailure(input);

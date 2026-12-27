@@ -13,19 +13,14 @@ export type { DesignSearchInputProps } from './searchInput'
 export {
   DesignCheckbox,
   DesignNumberInput,
+  CHANGED_VALUE_TONE,
+  DesignChangedValue,
+  DesignPercentInput,
   DesignSegmentedControl,
   DesignSlider,
   DesignSwitch,
   DesignTextInput,
   DesignTextarea,
-} from './forms'
-export type {
-  
-  
-  
-  
-  
-  DesignTextareaProps,
 } from './forms'
 export { DesignModal } from './overlays'
 export type { DesignModalProps } from './overlays'
@@ -46,7 +41,7 @@ export type {
   
   
 } from './menu'
-export { NomiBrand, NomiWordmark, NomiAILabel, NomiAgentFace, NomiLoadingMark, NomiLogoMark, NomiStepper } from './identity'
+export { NomiBrand, NomiWordmark, NomiAILabel, NomiAgentFigure, NomiLoadingMark, NomiLogoMark, NomiStepper } from './identity'
 
 export { NomiSelect } from './NomiSelect'
 export type {  NomiSelectOption,  } from './NomiSelect'

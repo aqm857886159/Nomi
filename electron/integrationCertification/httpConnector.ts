@@ -1,5 +1,5 @@
-import { authHeaders, authQueryParams, buildHttpRequest, type BuiltRequest, type VendorAuthSpec } from "../ai/requestPipeline";
-import { buildModelListRequests, fetchModelList } from "../ai/onboarding/modelListProbe";
+import { authHeaders, authQueryParams, type VendorAuthSpec } from "../ai/requestPipeline";
+import { fetchModelList } from "../ai/onboarding/modelListProbe";
 import { readCatalog } from "../catalog/catalogStore";
 import { decryptApiKeyRecord } from "../catalog/secrets";
 import { mergeHeadersCaseInsensitive } from "../jsonUtils";
@@ -85,22 +85,6 @@ function localAiAuthHeader(input: HttpLocalRuntimeProbeInput): LocalAiExternalPr
   if (input.authType === "bearer") return "authorization";
   if (input.authType === "x-api-key") return "x-api-key";
   return undefined;
-}
-
-export function buildHttpDiscoveryRequests(input: {
-  baseUrl: string;
-  providerKind: "openai-compatible" | "openai-responses" | "anthropic";
-  authType: VendorAuthType;
-  apiKey: string;
-  authHeader?: string;
-  authQueryParam?: string;
-  headers: Record<string, string>;
-}): BuiltRequest[] {
-  return buildModelListRequests(input);
-}
-
-export function buildHttpProductionRequest(input: Parameters<typeof buildHttpRequest>[0]): BuiltRequest {
-  return buildHttpRequest(input);
 }
 
 function defaultExistingActions(service: HttpConnectorPrimitives): ExistingConnectionActions {

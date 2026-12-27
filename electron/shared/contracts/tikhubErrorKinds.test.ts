@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  tikhubErrorKindOf,
-  formatTikhubErrorMessage,
-  stripTikhubErrorMarker,
-} from "./tikhubErrorKinds";
+import { tikhubErrorKindOf, formatTikhubErrorMessage } from "./tikhubErrorKinds";
 import { TIKHUB_ERROR_KINDS } from "../observability/errorTaxonomy";
 
 describe("tikhubErrorKindOf — 跨 IPC 唯一一份 kind 提取器", () => {
@@ -37,11 +33,6 @@ describe("tikhubErrorKindOf — 跨 IPC 唯一一份 kind 提取器", () => {
     // 不认非法 kind 值（防脏数据当合法 kind）。
     expect(tikhubErrorKindOf({ kind: "totally-made-up" })).toBeNull();
     expect(tikhubErrorKindOf({ message: "[tikhub:made-up] x" })).toBeNull();
-  });
-
-  it("stripTikhubErrorMarker 去掉机读前缀只留人话（渲染层若直接显示 message）", () => {
-    expect(stripTikhubErrorMarker(formatTikhubErrorMessage("auth", "Key 无效"))).toBe("Key 无效");
-    expect(stripTikhubErrorMarker("没有前缀的普通串")).toBe("没有前缀的普通串");
   });
 
   it("kind 清单覆盖全部十类失败", () => {
