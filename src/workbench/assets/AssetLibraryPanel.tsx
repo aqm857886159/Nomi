@@ -9,7 +9,6 @@
  */
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useAssetLibraryGrid } from './useAssetLibraryGrid'
 import { IconX } from '@tabler/icons-react'
 import { cn } from '../../utils/cn'
 import { getDesktopBridge } from '../../desktop/bridge'
@@ -33,6 +32,7 @@ import {
   AssetGridCell,
   AssetLibraryEmptyState,
   FolderGridCell,
+  useAssetLibraryGrid,
 } from './AssetLibraryPanelParts'
 import { AssetLibraryToolbar } from './AssetLibraryToolbar'
 import { AssetPreviewDialog } from './AssetPreviewDialog'
