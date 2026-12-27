@@ -510,3 +510,9 @@ test('推送档与合并档执行同一机器产出重量判据，白名单读�
     assert.match(selfRelaxed.lines.join('\n'), /不能在同一 PR 内自行豁免/)
   }
 })
+
+test('阻断 2 只认写着付费那一段里的编号：别处走查的号不顶数，厂商任务号算', () => {
+  const walk = '3. 怎么验的（带图）：Windows 走查 https://github.com/o/r/actions/runs/51738603865'
+  assert.equal(checkPaidRunId(`${walk}\n4. 碰没碰钱和老项目：真付费抽检通过`).ok, false)
+  assert.equal(checkPaidRunId(`${walk}\n4. 碰没碰钱和老项目：真付费抽检通过，任务号：task_01MA961A8S416CVP5SY7G3VT4C`).ok, true)
+})

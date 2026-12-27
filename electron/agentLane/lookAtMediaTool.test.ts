@@ -19,7 +19,6 @@ import { acrossContextBridge } from '../../tests/setup/acrossContextBridge'
 import { useGenerationCanvasStore } from '../../src/workbench/generationCanvas/store/generationCanvasStore'
 import { createProjectCanvasReadSurfaceCoordinator, registerProjectCanvasReadSurfaceCoordinator } from '../../src/workbench/project/projectCanvasReadSurface'
 import { executeAssetReadTarget } from '../../src/workbench/timeline/agent/phase4CapabilityTargets'
-import { createCapturedCanvasReadSnapshotRegistry } from '../capabilityCore/canvasReadCapturedSnapshotRegistry'
 import { registerMainCanvasReadExecutionRuntime } from '../capabilityCore/canvasReadExecutionRuntime'
 import { registerCanvasReadSurfaceIpc } from '../capabilityCore/canvasReadSurfaceIpc'
 import { createCanvasReadSurfaceRegistry, createSurfaceOwnerAuthority } from '../capabilityCore/canvasReadSurfaceRegistry'
@@ -41,9 +40,8 @@ async function openWindow() {
   const ownerAuthority = createSurfaceOwnerAuthority()
   const registry = createCanvasReadSurfaceRegistry({ ownerAuthority, resolveProjectIdentity: async (projectId) => ({
     projectId, immutableProjectUuid: '00000000-0000-4000-8000-000000000001', projectGeneration: 1, canonicalRootPath: '/p', canonicalRootDigest: 'root' }) })
-  const capturedSnapshots = createCapturedCanvasReadSnapshotRegistry({ ownerAuthority })
-  const surface = registerCanvasReadSurfaceIpc({ registry, ownerAuthority, capturedSnapshots, readProjectForOpening: async (id) => ({ id }) })
-  const { executor } = registerMainCanvasReadExecutionRuntime({ surfaceRegistry: registry, capturedSnapshots })
+  const surface = registerCanvasReadSurfaceIpc({ registry, ownerAuthority, readProjectForOpening: async (id) => ({ id }) })
+  const { executor } = registerMainCanvasReadExecutionRuntime({ surfaceRegistry: registry })
 
   const bridge = acrossContextBridge(createCanvasReadSurfacePreloadBridge(
     async (channel, payload) => structuredClone(await main.handlers.get(channel)!(event, structuredClone(payload))),

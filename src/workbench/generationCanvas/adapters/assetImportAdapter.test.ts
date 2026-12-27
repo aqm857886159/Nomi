@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { clearPendingRetryImports, importLocalMediaFilesToGenerationCanvas, retryLocalAssetImport } from './assetImportAdapter'
-import { useGenerationCanvasStore, __resetGenerationCanvasHistoryForTests } from '../store/generationCanvasStore'
+import { useGenerationCanvasStore } from '../store/generationCanvasStore'
+import { clearHistory as __resetGenerationCanvasHistoryForTests } from '../events/canvasPatchHistory'
 import type { WorkbenchAssetDto } from '../../api/assetUploadApi'
 import { createProjectCanvasReadSurfaceCoordinator, registerProjectCanvasReadSurfaceCoordinator, withProjectAction, type ProjectExecutionContext } from '../../project/projectCanvasReadSurface'
 import type { CanvasReadSurfaceBridge } from '../../../../electron/shared/surfacePortBinding'

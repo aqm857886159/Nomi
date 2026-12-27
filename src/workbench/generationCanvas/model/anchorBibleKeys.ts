@@ -52,11 +52,3 @@ export function isAnchorFrozen(node: AnchorNodeLike | undefined | null): boolean
   return typeof at === 'number' && Number.isFinite(at) && at > 0
 }
 
-/** 身份轴基准（镜像 electron anchorStaticFeatures）：优先 staticFeatures，退化到 prompt。 */
-export function anchorStaticFeatures(node: AnchorNodeLike | undefined | null): string {
-  const meta = metaOf(node)
-  const staticFeatures = meta?.[ANCHOR_META_KEYS.staticFeatures]
-  if (typeof staticFeatures === 'string' && staticFeatures.trim()) return staticFeatures.trim()
-  const prompt = node?.prompt
-  return typeof prompt === 'string' ? prompt.trim() : ''
-}

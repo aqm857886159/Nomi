@@ -91,6 +91,7 @@ export function mcpHttpIdentityHeaders(client: string, proof: string): Record<st
 /**
  * 第 3 段「宿主配置新写法」要写进宿主的那一条：直连地址 + 身份头。这里只算，不写盘——写哪个文件、
  * 什么时候写、写前备份、用户点没点同意，都归第 3 段的迁移流程（mcpConfig）。
+ * @internal 只给测试用
  */
 export function buildMcpHttpHostEntry(client: AuthenticatedMcpClient, port: number = MCP_HTTP_DEFAULT_PORT): { url: string; headers: Record<string, string> } | null {
   const proof = signMcpClient(client)

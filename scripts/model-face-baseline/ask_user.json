@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "agent.ask",
-  "description": "Ask 1-3 related questions on one card and wait for answers. Call when: >1 candidate matches after reading; an unreadable fact changes the result; next step spends credit on unspecified scope or is irreversible; or distinct approaches/conflicting asks need user choice. Not when a default works, not for readable facts (look_at_canvas, read_script, list_models), and not to confirm reversible edits or generate price (ask ambiguous scope, not price). Never end a turn with prose questions. 1-3 direct-choice questions in the user's language; 2-4 short labels (<=12 chars, no internal names or cancel/skip/other) or omit for free text. Nothing changes. The turn pauses on a question card in Nomi and this call's result is the user's own answer, so carry on in the same turn once you have it; if he stops the turn instead, you get no answer.",
+  "description": "Ask 1-3 related questions on one card and wait for answers. Call when: >1 candidate matches after reading; an unreadable fact changes the result; next step spends credit on unspecified scope or is irreversible; or distinct approaches/conflicting asks need user choice. Not when a default works, not for readable facts (look_at_canvas, read_script, list_models), and not to confirm reversible edits or generate price (ask ambiguous scope, not price). Never end a turn with prose questions. 1-3 direct-choice questions in the user's language; 2-4 short labels (<=12 chars, no internal names or cancel/skip/other) or omit for free text. Nothing changes. The turn pauses on a question card and the result is the user's own answer, so carry on in the same turn; if he stops the turn, you get no answer.",
   "effect": "read",
   "effectGroups": null,
   "examples": [
@@ -64,6 +64,7 @@
     "timeoutMs": 30000
   },
   "internalGroup": null,
+  "mcpGuidelines": null,
   "mcpTransportFields": null,
   "name": "ask_user",
   "nextAction": "user_sees_question_card",
@@ -71,10 +72,6 @@
   "profiles": [
     "internal"
   ],
-  "promptGuidelines": [
-    "When asking with ask_user: combine related questions into one call; name the choice directly with 2-4 non-overlapping user-facing options (never cancel/skip/other, never internal ids or snake_case names)."
-  ],
-  "promptSnippet": "Ask 1-3 related questions on one card and wait for answers.",
   "publishedJsonSchema": {
     "additionalProperties": false,
     "properties": {

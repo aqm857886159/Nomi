@@ -141,6 +141,9 @@ try {
       has: page.locator('[data-v4-model-option-label]').and(page.getByText(name, { exact: true })),
     }).first()
     await option.click()
+    await expect(modelTrigger).toHaveAttribute('aria-expanded', 'false')
+    await modelTrigger.click()
+    await tab.click()
     await expect(option).toHaveAttribute('aria-selected', 'true')
   }
   await shot('model-electron')

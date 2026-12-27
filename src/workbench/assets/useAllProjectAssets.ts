@@ -245,7 +245,7 @@ export function seedAllProjectAssetsForTests(assets: AssetRef[]): void {
   publish({ assets, loading: false, partial: false, fresh: true })
 }
 
-/** 仅供单测：回到「进程刚起、什么都没载」。 */
+/** 仅供单测：回到「进程刚起、什么都没载」。 @internal 只给测试用 */
 export function resetAllProjectAssetsForTest(): void {
   libraryGeneration += 1
   libraryInflight = null

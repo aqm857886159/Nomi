@@ -288,7 +288,7 @@ export function currentArchetypeVariant(
 
 export type ArchetypeVariantChoice = { id: string; label: string }
 
-/** 变体分段切换的选项（标签 = 变体自己的名字）。无 variants / 仅 1 个 → 空（UI 不显示该段）。 */
+/** 变体分段切换的选项（标签 = 变体自己的名字）。无 variants / 仅 1 个 → 空（UI 不显示该段）。 @internal 只给测试用 */
 export function archetypeVariantChoices(archetype: ModelArchetype): ArchetypeVariantChoice[] {
   const variants = archetype.variants
   if (!variants || variants.length <= 1) return []
@@ -336,11 +336,6 @@ export function archetypeModeArraySlots(mode: Pick<ArchetypeMode, 'slots'>): Arc
       },
     ]
   })
-}
-
-/** 当前模式是否含「角色参考」槽（按序 character1..N，即 @ 引用投影的目标槽）。 */
-export function modeHasCharacterSlot(mode: ArchetypeMode): boolean {
-  return mode.slots.some((slot) => Boolean(slot.characterIndexed))
 }
 
 /** 画布边解析出的参考，按资产类型分成三列（generationReferenceResolver 按源节点 result.type 分流）。 */
@@ -479,11 +474,6 @@ export function hasAnyArchetypeReference(
     const uploaded = typeof meta?.[metaKey] === 'string' ? (meta[metaKey] as string).trim() : ''
     return Boolean(uploaded || filledValueForSingleSlot(slot.kind, references))
   })
-}
-
-/** 当前模式的 per-mode model enum（HappyHorse 4 端点合 1 靠它；Seedance 各模式同 model → null）。 */
-export function archetypeModeModelEnum(mode: ArchetypeMode): string | null {
-  return mode.modelEnum ?? null
 }
 
 /** 切模式时跟着写回的 variantId = 此刻显示的那个变体（无 variants → 空串）。 */
@@ -732,23 +722,6 @@ export function mergeOrderedReferenceImageUrls(
     if (url && !merged.includes(url)) merged.push(url)
   }
   return maxCap !== undefined && maxCap > 0 ? merged.slice(0, maxCap) : merged
-}
-
-/**
- * 当前模式「发给模型 + @ 投影 character{N}」共用的有序图片参考 URL 列表（option 2：连线在前）。
- * = buildArchetypeInputParams 给 image_ref 槽算出的同一份列表，projectPromptForSend 复用它 → 保证
- * character{N} 编号与实际发送的 reference_image 数组逐位一致。当前模式无 image 数组槽 → []。
- */
-export function orderedSentImageReferenceUrls(
-  meta: Record<string, unknown>,
-  mode: ArchetypeMode,
-  edgeImageUrls: readonly string[],
-): string[] {
-  const slotIndex = mode.slots.findIndex((s) => ARRAY_SLOT_ROUTE[s.kind]?.accept === 'image')
-  const slot = mode.slots[slotIndex]
-  if (!slot) return []
-  const placed = uploadPlacementForMode(meta, mode, { referenceImages: edgeImageUrls }).bySlot[slotIndex]!
-  return mergeOrderedReferenceImageUrls(edgeImageUrls, placed, slot.max)
 }
 
 /** 当前模式所有数组媒体参考的发送顺序 + 类型编号，供 @imageN/@videoN/@audioN 共用。 */

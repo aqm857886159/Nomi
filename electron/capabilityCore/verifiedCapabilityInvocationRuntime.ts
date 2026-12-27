@@ -5,7 +5,6 @@ import type { PreconditionSet } from "../shared/capabilityTargeting";
 import type { CapabilityTransportPublicErrorCode } from "../shared/surfacePortBinding";
 import type { ProjectBinding } from "../shared/projectBinding";
 import type { ProjectSurfaceSession } from "./canvasReadSurfaceRegistry";
-import type { CapturedCanvasReadSnapshotPort } from "./canvasReadCapturedSnapshotRegistry";
 import { ProjectBindingStaleError, type ProjectLeaseV2 } from "./projectLease";
 
 export const CANVAS_READ_INVOCATION_POLICY_REVISION = 1 as const;
@@ -84,14 +83,6 @@ type RendererAuthorityEvidence = Readonly<{
   canonicalRootDigest: string;
 }>;
 
-type CapturedRendererAuthorityEvidence = Readonly<{
-  binding: ProjectBinding;
-  caller: Extract<VerifiedCaller, { kind: "embedded-agent" }>;
-  authorityRef: string;
-  canonicalRootDigest: string;
-  snapshotHash: string;
-}>;
-
 type InternalAuthorityEvidence = Readonly<{
   binding: ProjectBinding;
   caller: Extract<VerifiedCaller, { kind: "internal" }>;
@@ -102,12 +93,10 @@ type InternalAuthorityEvidence = Readonly<{
 type CapabilityAuthorityEvidence =
   | McpAuthorityEvidence
   | RendererAuthorityEvidence
-  | CapturedRendererAuthorityEvidence
   | InternalAuthorityEvidence;
 
 export type VerifiedCanvasReadExecutionTarget =
   | Readonly<{ kind: "surface"; session: ProjectSurfaceSession }>
-  | Readonly<{ kind: "captured-snapshot"; capturedPort: CapturedCanvasReadSnapshotPort }>
   | Readonly<{ kind: "project"; binding: ProjectBinding; canonicalRootDigest: string }>;
 
 export type VerifiedCapabilityExecutionTarget =
@@ -349,4 +338,4 @@ export {
   parseCanonicalInput,
   projectBinding,
 };
-export type { CapturedRendererAuthorityEvidence, InternalAuthorityEvidence, McpAuthorityEvidence, McpCanvasReadInvocation, RendererAuthorityEvidence };
+export type { InternalAuthorityEvidence, McpAuthorityEvidence, McpCanvasReadInvocation, RendererAuthorityEvidence };

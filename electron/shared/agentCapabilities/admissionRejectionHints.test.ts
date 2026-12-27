@@ -7,7 +7,7 @@ import {
   DRAFT_REFUSAL_NEXT_ACTION_EN,
   admissionNextActionEn,
 } from "./admissionRejectionHints";
-import { ADMISSION_REJECTION_CODES } from "../observability/errorTaxonomy";
+import { ADMISSION_REJECTION_CODES } from "../observability/errorTaxonomyDomains";
 import { laneFailureFromDecision } from "../agentLane/laneFailureFromDecision";
 import { buildToolErrorOutcome } from "../../capabilityCore/mcpToolErrorResults";
 import { MCP_TOOL_RESOLVER } from "../../capabilityCore/mcpToolCatalog";

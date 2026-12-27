@@ -481,6 +481,9 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
    */
   const setThinkingLevel = actions.setThinkingLevel
   const modelRows = React.useMemo(() => buildV4ModelRows(data, t, setThinkingLevel), [data, t, setThinkingLevel])
+  // 查询中、失败或局部目录都不证明没有模型。图片或视频有得选时仍要能改默认。
+  const connectOnly = data.catalogReady && !modelRows.some(row =>
+    row.kind !== 'reasoning' && row.options?.some(option => option.value !== '' && !option.disabled))
   const activeModelIcon = React.useMemo(
     () => selectedChatModelIcon(data.selectedModel, data.modelLabel),
     [data.selectedModel, data.modelLabel],
@@ -517,6 +520,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
     ? (
       <V4ModelPopover
         rows={modelRows}
+        onClose={slashMenu.dismissPopover}
         onOpenLibrary={() => { openApimartConnect(); setPopover(null) }}
         onOpenAssisted={() => { openModelSettingsHome(); setPopover(null) }}
       />
@@ -563,9 +567,8 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
       onKeyDownCapture={(event) => {
         if (event.key === 'Escape' && !isPromptCompositionKey(event.nativeEvent)) {
           const target = event.target as HTMLElement | null
-          if (target instanceof HTMLInputElement && target.closest('[data-v4-model-search="true"]') && target.value.length > 0) {
-            return
-          }
+          // 从搜索框移进结果行后，第一次 Esc 仍交给模型菜单清空查询。
+          if (target?.closest('[data-v4-popover="model"]')?.querySelector<HTMLInputElement>('[data-v4-model-search] input')?.value) return
           slashMenu.dismissPopover()
           setThreadsOpen(false)
         }
@@ -659,7 +662,14 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
           // 先说别的。判据只有一个（槽的 kind），和卡自己画不画那一行自由输入同源。
           awaitingAnswer: activeSlot?.kind === 'question',
           openPopover: popover,
-          onTogglePopover: slashMenu.togglePopover,
+          onTogglePopover: (next, open) => {
+            if (next === 'model' && open !== false && popover !== 'model' && connectOnly) {
+              slashMenu.dismissPopover()
+              openApimartConnect()
+              return
+            }
+            slashMenu.togglePopover(next, open)
+          },
           onPopoverKeyDown: slashMenu.handleComposerKeyDown,
           ...(composerPopover ? { popover: composerPopover } : {}),
         }}

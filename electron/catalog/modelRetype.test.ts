@@ -6,6 +6,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { selectTaskMapping } from "./types";
 import type { CatalogState, Model } from "./types";
+import { approvedSend } from "../tasks/approvedRunTestUtils";
 
 let mockedUserDataRoot = "";
 const tempRoots: string[] = [];
@@ -78,12 +79,11 @@ describe("retypeModelCatalogModel", () => {
 
     // 真走一次运行入口：不花钱、不出门，错误能被分类成「去模型接入」，不是分类不了的英文原话 + 重试。
     const fetchSpy = vi.spyOn(globalThis, "fetch");
-    const spendGate = vi.fn(async () => {});
+    const spendGate = vi.fn();
     const { runTask } = await import("../runtime");
-    const failure = await runTask(
-      { vendor: "relay", request: { kind: "text_to_video", prompt: "a marble", extras: { modelKey: "kling-v2", grantId: "test-grant" } } },
-      { spendGate },
-    ).then(() => null, (error: unknown) => error as Error);
+    const failure = await runTask(...approvedSend(
+      { vendor: "relay", request: { kind: "text_to_video", prompt: "a marble", extras: { modelKey: "kling-v2" } } }, spendGate,
+    )).then(() => null, (error: unknown) => error as Error);
     expect(failure?.message).toMatch(/not published/);
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(spendGate).not.toHaveBeenCalled();

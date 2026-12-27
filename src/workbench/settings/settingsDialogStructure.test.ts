@@ -71,11 +71,13 @@ const APPROVED_NON_MODEL_SECTION_SHA256 = {
   'ProjectLocationSection.tsx': '89ce6c35ca4cbdf223544a1059648bfeef844be0bfe80b881a7194454f777e0f',
   // 2026-12-13（Meta-Rules Wave A + Arch Wave W0-A）：AiModelsSection 迁至单一目录 store `useCatalogStoreState()`（来自 `config/useModelOptions`，删直接 IPC 与空 catch，失败保留 stale），初始化异常走 logRendererWarn('ai-models-settings-init-failed')，布局与文案未变；正向断言见下方 keeps the last catalog when a read fails。
   // #2118 方案 A：管理入口复用整理子页，普通 AI 页签仍从首页打开。见 modelMenuActions.dom.test.tsx。
-  'AiModelsSection.tsx': '2af88b0248ecba42450160313d4c59edd6547907e99adc5cff25b5ed10fcb35b',
+  // AI 子页跟随设置导航。重选返回与深链回归见 SettingsDestinations.test.tsx。
+  'AiModelsSection.tsx': 'd622fb5b9fe8a7089f0e47b3566717fadc4d1287d9034d4ed8f719f6548c3e31',
   'AutomationPermissionsSection.tsx': '858e1b9687dc08f83347d1af71dfa1a6aad8f559d8d23859d095087f6320d0fd',
   'CanvasGestureSection.tsx': '96b34892d4f6c8f5a305037eff6507cbd6a7281f97e44164493cd1413e607a4b',
   // 2026-12-21：关于可重看当前版本亮点，入口行为见 AboutSection.test.tsx；收窄冗余守卫对齐 check:controls。
-  'AboutSection.tsx': 'b2568bc09dfe9a67d127e795aca3964b4b0c91c47cf48be77bc57a63e92d9574',
+  // 亮点从关于页打开，取消时仍留在关于页。Esc、遮罩、主动跳转见 WhatsNewDialog.test.tsx。
+  'AboutSection.tsx': '69afb9148dd1422829f131891c95ba615b112e7962a319a0f6edaae062e44322',
 } as const
 
 describe('settings dialog structure', () => {

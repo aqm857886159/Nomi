@@ -12,6 +12,9 @@
     "timeoutMs": 60000
   },
   "internalGroup": "timeline",
+  "mcpGuidelines": [
+    "Use integer frames at the timeline fps for all positions and durations."
+  ],
   "mcpTransportFields": null,
   "name": "add_texts",
   "nextAction": "none",
@@ -19,10 +22,6 @@
   "profiles": [
     "internal"
   ],
-  "promptGuidelines": [
-    "Use integer frames at the timeline fps for all positions and durations."
-  ],
-  "promptSnippet": "Add captions or titles (use caption for subtitles; title only when asked).",
   "publishedJsonSchema": {
     "additionalProperties": false,
     "properties": {

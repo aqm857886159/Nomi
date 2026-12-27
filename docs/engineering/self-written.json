@@ -43,6 +43,14 @@
       "reason": "制作流程 ProductionRun：按镜头花钱的持久编排——调度、暂停收尾、返工与续拍、预算账本，Nomi 独有"
     },
     {
+      "path": "electron/productionRun/appBatch.ts",
+      "reason": "一次点头发很多单：问的是哪些、答过的直接用、断了怎么接，都是花钱领域规则；记账和防重用现成的 submissionIntent，不另写"
+    },
+    {
+      "path": "electron/productionRun/appOrder.ts",
+      "reason": "不属于项目的一单（试跑脚本、读接入说明、查参考）先记进 ProductionRun 再发，回来分答了、没收、不知道三种，决定能不能再花一次钱"
+    },
+    {
       "path": "electron/productionRun/appSpendDecision.ts",
       "reason": "读图、接入认证和试模型共用 ProductionRun 待批身份，按网页来源、原单结果、显式新单和本地报价决定是否请创作者确认。"
     },
@@ -215,6 +223,10 @@
       "reason": "制作流程 ProductionRun：按镜头花钱的持久编排——调度、暂停收尾、返工与续拍、预算账本，Nomi 独有"
     },
     {
+      "path": "electron/productionRun/runApprovedAdmission.ts",
+      "reason": "一次任务凭哪张同意能发：同意绑住那一份请求的指纹，只放行一次；没有批过的一律不放行——花钱语义，Nomi 独有"
+    },
+    {
       "path": "electron/productionRun/shot*",
       "reason": "制作流程 ProductionRun：按镜头花钱的持久编排——调度、暂停收尾、返工与续拍、预算账本，Nomi 独有"
     },
@@ -281,10 +293,6 @@
     {
       "path": "electron/capabilityCore/production*",
       "reason": "制作流程在能力核里的参考图与信任授权"
-    },
-    {
-      "path": "electron/capabilityCore/shot*",
-      "reason": "镜头领域：镜头语言、顺序、校验"
     },
     {
       "path": "electron/capabilityCore/pendingSpend*",
@@ -1019,6 +1027,14 @@
       "reason": "画布节点状态、镜头顺序与时间的领域规则"
     },
     {
+      "path": "electron/shared/canvas/approvedRequest.ts",
+      "reason": "点头那一刻封下的请求：哪几处允许晚填（同批先出的图、首尾帧、文字）、发之前怎么填回去——画布镜头之间的先后和花钱语义，Nomi 独有"
+    },
+    {
+      "path": "electron/shared/canvas/approvedRequestSchema.ts",
+      "reason": "上面那份请求过进程边界时的形状"
+    },
+    {
       "path": "electron/shared/canvas/generationNodeStatus.ts",
       "reason": "画布节点状态、镜头顺序与时间的领域规则"
     },
@@ -1379,10 +1395,6 @@
       ]
     },
     {
-      "path": "electron/catalog/imageEditProbe.ts",
-      "reason": "多供应商模型目录、中转地址、单价换算与各家供应商适配：Nomi 的供应商面，没有第三方等价物"
-    },
-    {
       "path": "electron/catalog/imageRouteFallback.ts",
       "reason": "多供应商模型目录、中转地址、单价换算与各家供应商适配：Nomi 的供应商面，没有第三方等价物"
     },
@@ -1472,10 +1484,6 @@
     },
     {
       "path": "electron/catalog/multipartOperation.ts",
-      "reason": "多供应商模型目录、中转地址、单价换算与各家供应商适配：Nomi 的供应商面，没有第三方等价物"
-    },
-    {
-      "path": "electron/catalog/nativeEndpointProbe.ts",
       "reason": "多供应商模型目录、中转地址、单价换算与各家供应商适配：Nomi 的供应商面，没有第三方等价物"
     },
     {
@@ -1875,10 +1883,6 @@
       "reason": "生成任务的提交、轮询、取片与本地化，按真钱语义处理失败"
     },
     {
-      "path": "electron/tasks/taskSpend.ts",
-      "reason": "生成任务的提交、轮询、取片与本地化，按真钱语义处理失败"
-    },
-    {
       "path": "electron/tasks/unlocalizedTaskAsset.ts",
       "reason": "生成任务的提交、轮询、取片与本地化，按真钱语义处理失败"
     },
@@ -2263,10 +2267,6 @@
       "reason": "供应商调用的领域追踪"
     },
     {
-      "path": "electron/events/agentChatTrace*",
-      "reason": "Agent 回合的领域追踪"
-    },
-    {
       "path": "electron/settings/agentApprovalPolicy*",
       "reason": "Agent 审批档位设置"
     },
@@ -2320,7 +2320,7 @@
     },
     {
       "path": "electron/browser/prompt/browserPromptExtractionRun.ts",
-      "reason": "内置浏览器里「把一张图写成提示词」：每次读图前问人、按这一次调用铸令牌——按次花钱的领域语义（问人与铸令牌走现成的 confirmSpendAndMintGrant，不自写）"
+      "reason": "内置浏览器里「把一张图写成提示词」：每次读图前问人、这一次调用自己一个 Run——按次花钱的领域语义（问人与发送走现成的 claimAppTask，不自写）"
     },
     {
       "path": "src/workbench/ai/lane/laneClient.ts",
@@ -2519,10 +2519,6 @@
       "reason": "常驻 Agent 的领域显示：提案、镜头参考、时间轴选择、工具文案、镜头校验反馈"
     },
     {
-      "path": "src/workbench/ai/resident/residentProposalDisplay.ts",
-      "reason": "常驻 Agent 的领域显示：提案、镜头参考、时间轴选择、工具文案、镜头校验反馈"
-    },
-    {
       "path": "src/workbench/ai/resident/residentReferences.ts",
       "reason": "常驻 Agent 的领域显示：提案、镜头参考、时间轴选择、工具文案、镜头校验反馈"
     },
@@ -2640,6 +2636,10 @@
     {
       "path": "src/workbench/generationCanvas/nodes/NodeErrorReport.tsx",
       "reason": "画布节点：各类生成节点的界面与状态呈现"
+    },
+    {
+      "path": "src/workbench/generationCanvas/reactFlow/CanvasNodeErrorBoundary.tsx",
+      "reason": "画布节点：单节点双层错误隔离外壳与卡面，保留连线锚点与画布选删撤销闭环，Nomi 画布独有"
     },
     {
       "path": "src/workbench/generationCanvas/nodes/NodeFloatingToolbar.tsx",
@@ -4094,6 +4094,10 @@
       "reason": "画布上的花钱确认：哪一下回车算点头花钱（⌘ 回车发送的连发不算）"
     },
     {
+      "path": "src/workbench/generationCanvas/spend/nodeMadeWith.ts",
+      "reason": "付费确认卡上写这一镜拿什么做：模型菜单里那一行的名字加参数钮上那一句，同一个模型接了两家写明走哪一家；是 Nomi 确认卡自己要说的话，没有外部库"
+    },
+    {
       "path": "src/workbench/generationCanvas/spend/productionContractView.ts",
       "reason": "画布上的花钱确认：报价卡、锚点检查"
     },
@@ -4106,6 +4110,10 @@
       "reason": "画布上的花钱确认：报价卡、锚点检查"
     },
     {
+      "path": "src/workbench/generationCanvas/spend/shownQuote.ts",
+      "reason": "卡上报过的那一份和现在要发的是不是同一份：是就不再弹，不是照现价再问一次"
+    },
+    {
       "path": "src/workbench/generationCanvas/spend/spendConfirm.ts",
       "reason": "画布上的花钱确认：报价卡、锚点检查"
     },
@@ -4116,6 +4124,14 @@
     {
       "path": "src/workbench/generationCanvas/runner/audioActions.ts",
       "reason": "画布节点的生成执行：提交、轮询、失败归属"
+    },
+    {
+      "path": "src/workbench/generationCanvas/runner/approvedCanvasRequest.ts",
+      "reason": "点头之前把这一批要发的每一份请求造好，随同意交给主进程——画布节点到供应商请求，花钱语义"
+    },
+    {
+      "path": "src/workbench/generationCanvas/runner/canvasNodeTask.ts",
+      "reason": "一个画布节点要发哪一种任务：报价、点头、真发共用这一处判断"
     },
     {
       "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
@@ -4926,10 +4942,6 @@
       "reason": "创作：文稿与分镜的编辑与编译"
     },
     {
-      "path": "src/workbench/creation/scriptDraftSnapshot.ts",
-      "reason": "创作：文稿与分镜的编辑与编译"
-    },
-    {
       "path": "src/workbench/creation/selectionActions.ts",
       "reason": "创作：文稿与分镜的编辑与编译"
     },
@@ -5650,6 +5662,10 @@
       "reason": "素材 / 分组侧栏"
     },
     {
+      "path": "src/workbench/sidebar/TreeNameEditor.tsx",
+      "reason": "素材 / 分组侧栏的新建草稿与旧行改名共用同一输入"
+    },
+    {
       "path": "src/workbench/sidebar/GroupItem.tsx",
       "reason": "素材 / 分组侧栏"
     },
@@ -5858,10 +5874,6 @@
       "reason": "产品引导页面：首次使用的旅程与示例"
     },
     {
-      "path": "src/ui/onboarding/comfyCandidateUiFlow.ts",
-      "reason": "产品引导页面：首次使用的旅程与示例"
-    },
-    {
       "path": "src/ui/onboarding/comfyui*",
       "reason": "产品引导页面：首次使用的旅程与示例"
     },
@@ -5975,10 +5987,6 @@
     },
     {
       "path": "src/ui/onboarding/workflowPage/roleTone.ts",
-      "reason": "产品引导页面：首次使用的旅程与示例"
-    },
-    {
-      "path": "src/ui/onboarding/workflowPage/runTestGeneration.ts",
       "reason": "产品引导页面：首次使用的旅程与示例"
     },
     {
@@ -7453,7 +7461,7 @@
       ],
       "alternativesChecked": [
         {
-          "name": "pi 的工具定义（description / promptSnippet / promptGuidelines / prepareArguments / addedToolNames，在用）",
+          "name": "pi 的工具定义（description / prepareArguments / addedToolNames 在用；promptSnippet / promptGuidelines 不用：一个工具的事只写在它的 description 里，pi 自己给了身份提示时也不渲染那两段）",
           "source": "node_modules/@earendil-works/pi-coding-agent/docs/sdk.md:579"
         },
         {
@@ -9529,7 +9537,7 @@
     },
     {
       "id": "timeline-media-read",
-      "capability": "素材元数据、波形和源区间引用",
+      "capability": "素材元数据和源区间引用，有声段换成时间轴的帧",
       "status": "under-review",
       "reviewBy": "2027-01-19",
       "paths": [
@@ -9546,7 +9554,7 @@
         }
       ],
       "whyNotIntegrated": "Agent 读素材时只能使用所绑定项目的资产。需拆出媒体读取并保留授权边界和源区间引用。",
-      "revisitWhen": "用离线素材和跨项目请求核对探测失败、波形超时与时间轴引用范围。"
+      "revisitWhen": "用离线素材和跨项目请求核对探测失败、量声音超时与时间轴引用范围。"
     },
     {
       "id": "timeline-playback-clock",

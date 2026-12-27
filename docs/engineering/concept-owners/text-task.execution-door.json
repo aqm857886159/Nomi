@@ -23,5 +23,5 @@
     "electron/textTaskRunner.ts"
   ],
   "since": "2026-10-21",
-  "notes": "合同 docs/fixes/2026-10-21-text-task-liveness.root-cause.json：流式（nomi:tasks:text:stream → runTextTaskStream）与一次性（runtime.runTask 文本分支，准入之后）都经它：图片按出站授权取回内联、缺省温度 0.7 / 重试 2、只把正文交给 onDelta、失败经 modelCallFailure 结构化。调用方矩阵按 9 个调用方逐个跑，每行登记真入口测试或缺口。"
+  "notes": "合同 docs/fixes/2026-10-21-text-task-liveness.root-cause.json：流式（nomi:tasks:text:stream → runTextTaskStream，先记账再拿准入）与一次性（runtime.runTask 文本分支）都经它，准入必填、过闸在它里面：图片按出站授权取回内联、缺省温度 0.7、点一次只发一次（不自动重试）、只把正文交给 onDelta、失败经 modelCallFailure 结构化。调用方矩阵按 9 个调用方逐个跑，每行登记真入口测试或缺口。"
 }

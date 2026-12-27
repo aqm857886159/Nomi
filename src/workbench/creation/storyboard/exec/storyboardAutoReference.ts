@@ -127,7 +127,7 @@ export function autoReferencePlan<P extends StoryboardPlan>(
 /** Editor effects and the reference-to-shot phase boundary share the same ready/settled census. */
 export function autoReferenceFromCanvas<P extends StoryboardPlan>(plan: P, designId: string, nodes: GenerationCanvasNode[], entries: readonly GenerationQueueEntry[]): P {
   const ready = deriveAnchorCardRuntimes({ plan, designId, nodes })
-    .filter(card => card.visual && card.resultUrl && !card.generating)
+    .filter(card => card.node && card.visual && card.resultUrl && !card.generating)
     .map(card => ({ anchorId: card.anchor.id, name: card.anchor.name, url: card.resultUrl! }))
   const active = new Set(entries.filter(entry => entry.state === 'queued' || entry.state === 'running').map(entry => entry.nodeId))
   const rows = deriveStoryboardRowRuntimes({ plan, designId, nodes, imageModelOptions: [], videoModelOptions: [] })

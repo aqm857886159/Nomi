@@ -11,7 +11,8 @@ import { ContractCompilationError, admitPlanCandidate, compileExecutionContract,
 import { GENERATION_PLANNING_HINT_KEYS } from "./generationPlanningParameters";
 import { parameterFieldForControl } from "./modelAdmissionSchema";
 import type { ModuleManifest, ParameterField } from "./moduleManifest";
-import { rescopeArchetypeVariant, specializeArchetypeForVendor } from "../shared/modelArchetypes";
+import { rescopeArchetypeVariant } from "../shared/modelArchetypes";
+import { specializeArchetypeForVendor } from "../shared/modelArchetypes/entry";
 import { MODEL_ARCHETYPES } from "../shared/modelArchetypes/builtInCatalog";
 
 const manifest: ModuleManifest = {

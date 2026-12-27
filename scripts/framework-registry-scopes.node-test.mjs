@@ -11,9 +11,8 @@ import { deadScopes, declaredScopes, formatDeadScopes } from './framework-regist
 const registry = {
   frameworks: [{
     id: 'demo',
-    surface: { scope: ['app/runtime/', 'app/gone/'] },
     capabilities: [
-      { id: 'session-persistence', scope: ['app/runtime/'] },
+      { id: 'session-persistence', scope: ['app/runtime/', 'app/gone/'] },
       { id: 'steering', scope: ['app/moved-away/'] },
     ],
   }],
@@ -25,12 +24,11 @@ const listScopeFiles = (scope) => files.filter((file) => file.startsWith(scope))
 const existing = new Set(['app/runtime/', 'app/empty/'])
 const scopeExists = (scope) => existing.has(scope)
 
-test('capability.scope 与 surface.scope 都会被枚举，并各自标出是哪一种', () => {
+test('每条 capability.scope 都会被枚举', () => {
   const kinds = declaredScopes(registry).map((entry) => `${entry.owner}:${entry.kind}:${entry.scope}`)
   assert.deepEqual(kinds, [
-    'surface:surface.scope:app/runtime/',
-    'surface:surface.scope:app/gone/',
     'session-persistence:capability.scope:app/runtime/',
+    'session-persistence:capability.scope:app/gone/',
     'steering:capability.scope:app/moved-away/',
   ])
 })
@@ -47,16 +45,9 @@ test('目录在、但一个可扫的源文件都没有 —— 同样算死 scope
   assert.equal(dead.reason, '目录在，但没有可扫的非测试源文件')
 })
 
-test('only 能把判据限定在一种 scope 上（两道门岗各查自己那一种）', () => {
-  const surfaceOnly = deadScopes({ registry, listScopeFiles, scopeExists, only: 'surface.scope' })
-  assert.deepEqual(surfaceOnly.map((entry) => entry.scope), ['app/gone/'])
-  const capabilityOnly = deadScopes({ registry, listScopeFiles, scopeExists, only: 'capability.scope' })
-  assert.deepEqual(capabilityOnly.map((entry) => entry.scope), ['app/moved-away/'])
-})
-
 test('报红文案指名 framework / 归属 / 哪一种 scope / 具体路径 —— 不指名等于让人自己去猜', () => {
   const text = formatDeadScopes(deadScopes({ registry, listScopeFiles, scopeExists }), 'docs/x.json')
-  assert.match(text, /demo\/surface 的 surface\.scope "app\/gone\/"/)
+  assert.match(text, /demo\/session-persistence 的 capability\.scope "app\/gone\/"/)
   assert.match(text, /demo\/steering 的 capability\.scope "app\/moved-away\/"/)
   assert.match(text, /docs\/x\.json/)
 })

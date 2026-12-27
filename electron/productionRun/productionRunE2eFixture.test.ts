@@ -16,11 +16,8 @@ import {
   isE2eSyntheticCredentialStorage,
   shouldProbeSystemLocaleInE2e,
 } from '../shared/productionRunE2eFixtureGate'
-import {
-  createProductionRunE2eRenderer,
-  isProductionRunE2eFixtureEnabled,
-  setProductionRunE2eFixturePackagedState,
-} from './productionRunE2eFixture'
+import { createProductionRunE2eRenderer, isProductionRunE2eFixtureEnabled } from './productionRunE2eFixture'
+import { setProductionRunE2eFixturePackagedState } from '../shared/productionRunE2eFixtureGate'
 
 const require = createRequire(import.meta.url)
 

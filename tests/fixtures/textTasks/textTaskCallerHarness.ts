@@ -6,11 +6,13 @@ import { EventEmitter } from "node:events";
 import { vi } from "vitest";
 import type { Model, Vendor } from "../../../electron/catalog/types";
 import type { TaskRequest } from "../../../electron/runtime";
+import { makeTempDir } from "../../../scripts/_test-temp.mjs";
 import { startTextUpstream, type UpstreamProtocol, type UpstreamReply } from "./textUpstream";
 import { FIXTURE_PNG as PNG, harnessState, type Sender } from "./textTaskCallerState";
 import { classifyGenerationError } from "../../../src/workbench/observability/classifyError";
 import { registerTextStreamIpc } from "../../../electron/ai/textStreamIpc";
 import { executeTextTask } from "../../../electron/textTaskRunner";
+import { oneAdmission } from "../../../electron/tasks/approvedRunTestUtils";
 import { runTaskIpcGuard } from "../../../electron/tasks/taskIpcGuard";
 
 type Selection = { vendor: Vendor; model: Model; apiKey: string };
@@ -21,6 +23,8 @@ function signalsOf(calls: ReadonlyArray<Parameters<typeof globalThis.fetch>>): A
 }
 
 const owner = Object.assign(new EventEmitter(), { id: 1, isDestroyed: () => false }) as Sender;
+/** 流式那扇门会记账：账落在这一轮的临时目录里。 */
+const settingsDir = makeTempDir("nomi-text-callers-");
 let registered = false;
 function ensureIpc() {
   if (registered) return;
@@ -29,13 +33,15 @@ function ensureIpc() {
 }
 
 /**
- * 真入口：这个矩阵从执行器 / IPC handler 往下测，**看不见入口之上的准入**——2026-10-21 改写选区每次都被令牌付费闸挡下，
+ * 真入口：这个矩阵从执行器 / IPC handler 往下测，**看不见入口之上的准入**——2026-10-21 改写选区每次都被付费闸挡下，
  * 矩阵全绿、整机演练才暴露。所以每一行还要写明：谁发起（渲染层 / 主进程）、从真入口经准入一路走到 HTTP 的测试是哪份；
  * 没有就写缺口（谁跟、到哪天）。渲染层发起的调用方不许只有缺口（登记的例外除外），见 textTaskCallers.integration.test.ts。
  */
 export type CallerEntry = { from: "renderer" | "main"; test?: string; gap?: string };
 /** 调用方 = 进门姿势 + 请求形状 + 真入口。与 docs/plan/2026-10-21-text-tasks-to-pi-ai.md 普查表的编号一一对应。 */
-export type Caller = { id: string; door: "stream" | "one-shot"; kind: TaskRequest["kind"]; extras?: Record<string, unknown>; entry: CallerEntry };
+export type Caller = { id: string; door: "stream" | "one-shot"; kind: TaskRequest["kind"]; extras?: Record<string, unknown>; entry: CallerEntry;
+  /** 一批并着发的：对方说太忙也不自己再发，由他点重试。 */
+  resendTurnedAway?: false };
 const ENTRY_TEST = "electron/ai/textEntries.ipc.integration.test.ts";
 const DATA_PNG = `data:image/png;base64,${PNG.toString("base64")}`;
 export const CALLERS: readonly Caller[] = [
@@ -45,16 +51,16 @@ export const CALLERS: readonly Caller[] = [
   { id: "#3 提示词优化", door: "stream", kind: "prompt_refine", entry: { from: "renderer", test: ENTRY_TEST } },
   { id: "#4 提示词翻译", door: "stream", kind: "prompt_refine", entry: { from: "renderer", test: ENTRY_TEST } },
   { id: "#5 AI 起草脚本", door: "stream", kind: "prompt_refine", entry: { from: "renderer", test: ENTRY_TEST } },
-  { id: "#6 视频拆解读图", door: "one-shot", kind: "image_to_prompt",
-    extras: { temperature: 0.2, maxTokens: 1200, maxRetries: 0, referenceImages: ["nomi-local://frame-1.png", "nomi-local://frame-2.png", "nomi-local://frame-3.png"] },
-    entry: { from: "main", gap: "主进程内发起，令牌由拆解开跑前的确认铸出（deconstructSpend）；整机演练补（2026-10-21 本机磁盘满，unverified）" } },
+  { id: "#6 视频拆解读图", door: "one-shot", kind: "image_to_prompt", resendTurnedAway: false,
+    extras: { temperature: 0.2, maxTokens: 1200, referenceImages: ["nomi-local://frame-1.png", "nomi-local://frame-2.png", "nomi-local://frame-3.png"] },
+    entry: { from: "main", test: "electron/video/deconstructSpend.test.ts" } },
   { id: "#7 浏览器提取提示词", door: "one-shot", kind: "image_to_prompt", extras: { temperature: 0.35, maxTokens: 1600, referenceImages: [DATA_PNG] },
-    // 2026-10-27 起整次提取在主进程（browser:prompt-extraction:run）：每次弹卡问人、铸令牌、再发；真入口测试从渲染层 runner 走到本机假上游。
+    // 2026-10-27 起整次提取在主进程（browser:prompt-extraction:run）：每次弹卡问人、在账上领这一单、再发；真入口测试从渲染层 runner 走到本机假上游。
     entry: { from: "renderer", test: "electron/browser/prompt/browserPromptExtraction.ipc.integration.test.ts" } },
   { id: "#8 MCP 试跑文本模型", door: "one-shot", kind: "chat",
     entry: { from: "main", gap: "MCP 工具层（tryModel）经 capabilityCore 的 runTask 发起，准入随工具调度；本线未补真入口测试" } },
   { id: "#9 画布单镜 Run 文本", door: "one-shot", kind: "chat",
-    entry: { from: "main", gap: "制作流程单镜 Run 经 canvasTransportProvider 以 RUN_APPROVED_ADMISSION 发起；本线未补真入口测试" } },
+    entry: { from: "main", gap: "制作流程单镜 Run 经 canvasTransportProvider 以 admitApprovedRequest 发起；本线未补真入口测试" } },
 ];
 export const STREAM_CALLERS = CALLERS.filter((caller) => caller.door === "stream");
 /** 渲染层发起、却只登记了缺口的调用方——只许这几条（各有到期 / 另线），新增的必须带真入口测试。 */
@@ -115,9 +121,9 @@ async function runOn(caller: Caller, server: Awaited<ReturnType<typeof upstream>
   const request: TaskRequest = { kind: caller.kind, prompt: `${caller.id}：缩短这句话`, extras: { modelKey: "fixture-model", ...(caller.extras || {}) } };
   if (caller.door === "one-shot") {
     try {
-      // runtime.runTask 的文本分支 = 付费闸 + executeTextTask；闸不在本测试范围，错误编码层（runTaskIpcGuard）是真的。
+      // runtime.runTask 的文本分支 = executeTextTask（付费闸在它里面）；谁批的不在本测试范围，错误编码层（runTaskIpcGuard）是真的。
       const result = await runTaskIpcGuard({ vendor: key, request }, () => executeTextTask({
-        ...selection, kind: caller.kind, request, taskId: `task-${seq}` }));
+        admission: oneAdmission(), ...selection, kind: caller.kind, request, taskId: `task-${seq}`, resendTurnedAway: caller.resendTurnedAway }));
       const text = textOf(result.raw);
       return { ok: true, text, deltas: "", error: "", cancelled: false, requests: server.requests.length, closedEarly: server.closedEarly };
     } catch (error) {
@@ -127,6 +133,7 @@ async function runOn(caller: Caller, server: Awaited<ReturnType<typeof upstream>
     }
   }
   ensureIpc();
+  vi.stubEnv("NOMI_SETTINGS_DIR", settingsDir);
   const fetchSpy = options.stopAfterFirstDelta ? vi.spyOn(globalThis, "fetch") : undefined;
   const streamId = `text-${key}-0000`;
   harnessState.events.set(streamId, []);

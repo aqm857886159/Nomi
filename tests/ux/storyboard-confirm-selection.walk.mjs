@@ -4,7 +4,7 @@ import { createRuntimeWalk, readProject } from './agent-runtime-walk-support.mjs
 import { FIXTURE_APIMART_MODEL, FIXTURE_APIMART_VENDOR } from './agent-runtime-fixture.mjs'
 import { openStoryboardEditor } from './_creationResourceTree.mjs'
 import { collapseAgentPanel } from './_shell.mjs'
-import { DEFAULT_TIMEOUT_MS, expect, screenshotSettled } from './_assert.mjs'
+import { DEFAULT_TIMEOUT_MS, expect, expectAbsent, proveProbe, screenshotSettled } from './_assert.mjs'
 import { uiText, uiTextWith } from './full-walk/invariants.mjs'
 
 const walk = await createRuntimeWalk('storyboard-confirm-selection', { generationProvider: 'apimart', trustFixtureOrigin: true })
@@ -20,13 +20,16 @@ try {
   const shots = [1, 2, 3, 4].map(index => ({ index, shotId: `selection-shot-${index}`, shotKind: 'image',
     durationSec: 5, anchorIds: [], prompt: `A bookshop window, shot ${index}`,
     modelKey: FIXTURE_APIMART_MODEL, modelVendor: FIXTURE_APIMART_VENDOR }))
+  // Shot 5 names a reference card that has no picture yet.
+  shots.push({ ...shots[3], index: 5, shotId: 'selection-shot-5', anchorIds: ['shopkeeper'], prompt: 'Shopkeeper opens the door, shot 5' })
+  const anchors = [{ id: 'shopkeeper', kind: 'character', name: 'Shopkeeper', description: 'Grey cardigan, round glasses', carrier: 'visual' }]
   await expect.poll(() => win.evaluate(() => typeof window.__nomiCapabilityApply)).toBe('function')
-  const saved = await win.evaluate(({ projectId, documentId, designId, shots }) =>
+  const saved = await win.evaluate(({ projectId, documentId, designId, shots, anchors }) =>
     window.__nomiCapabilityApply('storyboard.upsert-design', { projectId, documentId, designId,
-      initiator: 'agent', plan: { title: 'Bookshop', anchors: [], shots } }), { projectId, documentId, designId, shots })
+      initiator: 'agent', plan: { title: 'Bookshop', anchors, shots } }), { projectId, documentId, designId, shots, anchors })
   expect(saved).toMatchObject({ status: 'saved', designId })
   await expect.poll(async () => Object.values((await readProject(win, projectId)).payload.storyboardDesignsByDocumentId)
-    .flat().find(design => design.id === designId)?.plan.shots.length).toBe(4)
+    .flat().find(design => design.id === designId)?.plan.shots.length).toBe(5)
   await walk.resizeWindow(1100, 720)
   for (const locale of ['zh-CN', 'en']) for (const scheme of ['light', 'dark']) {
     await win.evaluate(({ locale, scheme }) => {
@@ -62,19 +65,36 @@ try {
   const dialog = win.locator('[data-spend-confirm-dialog]')
   await expect(dialog).toBeVisible()
   const checkboxes = dialog.locator('[data-v4-block="plan-rows"] input[type="checkbox"]')
-  await expect(checkboxes).toHaveCount(4)
+  await expect(checkboxes).toHaveCount(6)
   expect(walk.fixture.images).toHaveLength(0)
-  await checkboxes.nth(0).uncheck()
+  // Unticking the card shot 5 waits for: that row goes grey and says why, and comes back when the card is ticked again.
+  const card = checkboxes.nth(0)
+  const waiting = checkboxes.nth(5)
+  const reason = uiTextWith('en', 'storyboardEditor.batch.needsReference', { name: 'Shopkeeper' })
+  await expect(waiting).toBeChecked()
+  await card.uncheck()
+  await expect(waiting).not.toBeChecked()
+  await expect(waiting).toBeDisabled()
+  const needsCard = dialog.getByText(reason, { exact: true })
+  const needsCardProof = await proveProbe(needsCard, 'the row that waits for the unticked card says what it is missing')
+  const greyed = path.join(walk.outputDir, 'needs-reference-greyed.png')
+  await screenshotSettled(win, { path: greyed })
+  walk.report.screenshots.push(greyed)
+  await card.check()
+  await expect(waiting).toBeChecked()
+  await expectAbsent(needsCard, { provenBy: needsCardProof, message: 'ticking the card again clears the reason' })
+  await card.uncheck()
   await checkboxes.nth(1).uncheck()
+  await checkboxes.nth(2).uncheck()
   await dialog.locator('[data-spend-confirm-action="confirm"]').click()
-  await expect.poll(() => walk.fixture.images.length, { message: 'Four candidates minus two exclusions must send exactly two POSTs' }).toBe(2)
+  await expect.poll(() => walk.fixture.images.length, { message: 'Shots 1 and 2 are unticked and shot 5 has no card to use, so exactly two POSTs go out' }).toBe(2)
   await expect.poll(async () => (await readProject(win, projectId)).payload.generationCanvas.nodes
     .filter(node => node.meta?.storyboardDesignId === designId && node.result?.url).length).toBe(2)
   const nodes = (await readProject(win, projectId)).payload.generationCanvas.nodes
     .filter(node => node.meta?.storyboardDesignId === designId && node.result?.url)
   expect(nodes.map(node => node.meta.shotId).sort()).toEqual(['selection-shot-3', 'selection-shot-4'])
   expect(walk.fixture.images).toHaveLength(2)
-  walk.report.selection = { candidates: 4, excluded: 2, posts: 2, generatedShotIds: nodes.map(node => node.meta.shotId).sort() }
+  walk.report.selection = { candidates: 6, excluded: 4, posts: 2, generatedShotIds: nodes.map(node => node.meta.shotId).sort() }
   const firstRow = editor.locator('[data-storyboard-row="1"]')
   const model = firstRow.getByRole('button', { name: uiText('en', 'generationCommon.parameters.model'), exact: true })
   const imageSummary = await firstRow.locator('[data-parameter-summary]').innerText()

@@ -70,7 +70,7 @@ function restoreListViewIfNeeded(returnToList: CanvasPickReturnToList | null): v
   useGenerationViewStore.setState({ view: 'list', inspectorKey: returnToList.inspectorKey })
 }
 
-/** 本次点选是否从列表视图暂切而来（列表视图因此预期卸载，生成框清理函数据此保留本次点选）。 */
+/** 本次点选是否从列表视图暂切而来（列表视图因此预期卸载，生成框清理函数据此保留本次点选）。 @internal 只给测试用 */
 export function isCanvasPickReturningToList(): boolean {
   return useCanvasPickModeStore.getState().returnToList !== null
 }
@@ -100,6 +100,7 @@ export function enterCanvasPickMode(request: CanvasPickRequest): () => void {
   }
 }
 
+/** @internal 只给测试用 */
 export function isCanvasPickModeActive(): boolean {
   return useCanvasPickModeStore.getState().request !== null
 }

@@ -6,6 +6,8 @@ import { AnchoredPopover } from '../../../../design'
 import AssetTile, { AssetAddTile } from '../../../assets/AssetTile'
 import AssetPicker from '../../../assets/AssetPicker'
 import AssetPickerPopover from '../../../assets/AssetPickerPopover'
+import { PromptMentionPicker } from '../../../assets/PromptSuggestionPanel'
+import type { MentionSuggestionItem, MentionUploadControls } from '../../../assets/AssetMentionSuggestionList'
 import type { AssetKind, AssetRef } from '../../../assets/assetTypes'
 import { importWorkbenchLocalAssetFile } from '../../../api/assetUploadApi'
 import { assetUrl } from '../../../generationCanvas/nodes/controls/parameterControlModel'
@@ -49,11 +51,12 @@ type Props = {
   onRemove: (slotKey: string, url: string) => void
   /** 点缩略图 = 在提示词光标处插一枚指向它的 @（画布同一手势）。 */
   onInsertMention?: ((url: string) => void) | undefined
-  /**
-   * 契约未知（默认模型、认不出档案，不知道能收什么参考）时「+」的去处：在提示词里起一个 @，
-   * 让用户从 @ 面板挑（选中即绑定，与手动 @ 同一条路）。缺省 = 不摆「+」。
-   */
-  onTriggerMention?: (() => void) | undefined
+  /** 没有可识别的档案时复用 @ 列表，确认前不动提示词。 */
+  mention?: {
+    search(query: string): MentionSuggestionItem[]
+    upload?: MentionUploadControls | undefined
+    start(): ((item: MentionSuggestionItem) => void) | null
+  } | undefined
   /** 允许为放参考切模式（已出过结果的行不允许：切了就和它手上的结果对不上）。 */
   canSwitchMode: boolean
   /** 图没放进去时说的那句话，一行一份：提示词里 @、粘贴放不下，说在同一个地方。 */
@@ -76,8 +79,26 @@ type Props = {
 
 type Tile = { slot: ArchetypeReferenceSlot; slotKey: string; indexInSlot: number; number: number; url: string; name: string; kind: AssetKind }
 
+function MentionTile({ mention, tileClass }: { mention: NonNullable<Props['mention']>; tileClass: string }) {
+  const { t } = useTranslation()
+  const [insert, setInsert] = React.useState<ReturnType<typeof mention.start>>(null)
+  const close = () => setInsert(null)
+  return (
+    <span className="relative inline-flex" data-storyboard-ref-add="mention">
+      <AssetAddTile className={tileClass} label={t('storyboardEditor.row.atRefAria')} selected={Boolean(insert)}
+        onClick={() => {
+          const next = insert ? null : mention.start()
+          setInsert(() => next)
+        }} />
+      {insert && <AssetPickerPopover onClose={close}>
+        <PromptMentionPicker search={mention.search} upload={mention.upload} onSelect={item => { close(); insert(item) }} />
+      </AssetPickerPopover>}
+    </span>
+  )
+}
+
 export default function ShotReferenceStrip({
-  mode, archetype, bindings, onEdit, onRemove, onInsertMention, onTriggerMention, canSwitchMode, notice, planned, layout,
+  mode, archetype, bindings, onEdit, onRemove, onInsertMention, mention, canSwitchMode, notice, planned, layout,
 }: Props): JSX.Element | null {
   const { t } = useTranslation()
   const projectId = useOpenProjectId()
@@ -107,7 +128,7 @@ export default function ShotReferenceStrip({
   const accepts = [...new Set((targetMode?.slots ?? []).map((slot) => referenceSlotAccept(slot.kind)))]
   const canAdd = Boolean(targetMode) && accepts.length > 0
 
-  const mentionEntry = !mode && !archetype && Boolean(onTriggerMention)
+  const mentionEntry = !mode && !archetype ? mention : undefined
   if (tiles.length === 0 && !canAdd && !planned && !mentionEntry && !notice.message) return null
 
   const place = (asset: { url: string; kind: AssetKind; name?: string; sourceNodeId?: string }): boolean => {
@@ -222,9 +243,7 @@ export default function ShotReferenceStrip({
           </button>
         ) : null}
         {mentionEntry ? (
-          <span className="relative inline-flex" data-storyboard-ref-add="mention">
-            <AssetAddTile className={tileClass} label={t('storyboardEditor.row.atRefAria')} onClick={() => onTriggerMention?.()} />
-          </span>
+          <MentionTile mention={mentionEntry} tileClass={tileClass} />
         ) : null}
         {canAdd ? (
           <span className="relative inline-flex" data-storyboard-ref-add={targetMode === mode ? 'own' : 'switch-mode'}>

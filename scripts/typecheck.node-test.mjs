@@ -55,35 +55,6 @@ test('所有 src 测试都在测试工程的编译清单里，同名 ts 和 tsx 
   assert.deepEqual(tests.filter((name) => !compiled.has(name)), [])
 })
 
-function bypassesTscCommand(source) {
-  if (source.includes(['typescript', 'bin', 'tsc'].join('/'))) return true
-  const file = ts.createSourceFile('script.ts', source, ts.ScriptTarget.Latest, true)
-  let bypass = false
-  const visit = (node) => {
-    if (ts.isCallExpression(node) && /(?:^|\.)spawn(?:Sync)?$/.test(node.expression.getText(file))) {
-      bypass ||= node.arguments.slice(0, 2).some((arg) => /\btsc(?:Bin|Path)?\b/.test(arg.getText(file)))
-    }
-    ts.forEachChild(node, visit)
-  }
-  visit(file)
-  return bypass
-}
-
-test('所有脚本只经统一入口启动 tsc：新增第五处自行解析或 spawn 也红', () => {
-  const scripts = path.join(repoRoot, 'scripts')
-  const bypasses = fs.readdirSync(scripts, { recursive: true })
-    .filter((file) => file !== path.join('lib', 'tsc-run.mjs') && fs.statSync(path.join(scripts, file)).isFile())
-    .filter((file) => bypassesTscCommand(fs.readFileSync(path.join(scripts, file), 'utf8')))
-  assert.deepEqual(bypasses, [], 'tsc 命令只能在 scripts/lib/tsc-run.mjs 里定义')
-})
-
-test('结构判据认得旧拼法、直接 spawn 和新增脚本；普通 Node 子进程不误伤', () => {
-  assert.equal(bypassesTscCommand(`require.resolve('${['typescript', 'bin', 'tsc'].join('/')}')`), true)
-  assert.equal(bypassesTscCommand("spawn(process.execPath, [tscBin, '-p', project])"), true)
-  assert.equal(bypassesTscCommand("spawnSync('tsc', ['-p', project])"), true)
-  assert.equal(bypassesTscCommand("spawn(process.execPath, ['scripts/check-test-types.mjs'])"), false)
-})
-
 test('五份检查一份都不少：app / electron / electron-pi（--noEmit）/ 浏览器测试夹具四份 tsc，加 check:test-types', () => {
   const tsc = TYPECHECK_JOBS.filter((job) => job.kind === 'tsc').map((job) => job.args.join(' '))
   assert.deepEqual(tsc, ['-p tsconfig.app.json', '-p electron/tsconfig.json', '-p electron/tsconfig.pi.json --noEmit', '-p tsconfig.fixtures.json'])

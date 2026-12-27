@@ -112,7 +112,8 @@ export function ProcessFeedbackStage(fixture: ProcessFixture): JSX.Element {
       const store = useGenerationCanvasStore.getState()
       if (stage === 'saved') {
         // 和生产控制器一样带上这一次运行的号（generationRunController 落结果一律带 run.id）。
-        store.addNodeResult(PF_NODE_ID, { id: 'pf-completed', type: 'image', url: '/fixtures/process-feedback-result.svg', createdAt: Date.now() }, undefined, 'pf-run')
+        // 根相对路径缺少站点信息，时间轴的 asUrl() 会将它判为空。
+        store.addNodeResult(PF_NODE_ID, { id: 'pf-completed', type: 'image', url: new URL('/fixtures/process-feedback-result.svg', window.location.href).href, createdAt: Date.now() }, undefined, 'pf-run')
         useGenerationQueueStore.getState().markSettled(batchId.current, PF_NODE_ID, 'success')
       }
       else if (stage === 'failed') {

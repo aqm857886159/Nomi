@@ -1,16 +1,3 @@
-// Fixture user accepts the quote card; the real taskSpend guard still runs.
-vi.mock("./capabilityCore/rendererBridge", () => ({
-  // 付费确认等的是**人**，走没有墙钟期限的那条（2026-09-11 拍板：审批卡永不因空闲超时）。
-  requestRendererDecision: vi.fn(async (operation: string) => {
-    if (operation !== "spend.confirm") throw new Error(`Unexpected renderer operation: ${operation}`);
-    return { confirmed: true };
-  }),
-  // 带超时的那条是给「渲染层自己干活」用的。付费路径再走到它就是回归，所以这里直接炸。
-  requestRenderer: vi.fn(async (operation: string) => {
-    throw new Error(`Spend confirmation must not use the timeout-bound bridge: ${operation}`);
-  }),
-}));
-
 /**
  * runTask 的 image/video **fallback 路径**（无 curated mapping 时走的
  * `/v1/{images,videos}/generations` OpenAI 兼容形状）回归。覆盖两个机制审计 P1：
@@ -34,8 +21,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // 每条用例的隔离靠 beforeEach 换一个新的 settings 目录：catalogStore 的读缓存按文件路径 + 字节区分。
 import * as store from "./catalog/catalogStore";
 import { fetchTaskResult, runTask } from "./runtime";
-import { mintSpendGrant } from "./spendGrant";
 import { VendorRequestError } from "./vendor/vendorHttp";
+import { approvedSend } from "./tasks/approvedRunTestUtils";
 
 let mockedUserDataRoot = "";
 const tempRoots: string[] = [];
@@ -106,16 +93,15 @@ describe("runTask fallback 路径 — 线上模型名（2026-10-16）", () => {
     const fetchFn = stubFetch(() =>
       new Response(JSON.stringify({ data: [{ url: "https://cdn.example.com/out.png" }] }), { status: 200 }),
     );
-    const result = await runTask({
+    const result = await runTask(...approvedSend({
       vendor: "relay",
       request: {
         kind: "text_to_image", prompt: "a cat",
         extras: {
           modelKey: "gpt-image-2", model: "gpt-image-2-text-to-image", archetype: { id: "gpt-image-2", modeId: "t2i" },
-          grantId: mintSpendGrant({ nodeIds: [] }),
         },
       },
-    });
+    }));
     expect(result.status).toBe("succeeded");
     const call = fetchFn.mock.calls[0] as unknown as [RequestInfo, RequestInit | undefined];
     const body = JSON.parse(String(call[1]?.body)) as Record<string, unknown>;
@@ -129,10 +115,10 @@ describe("runTask fallback 路径 — 结构化错误 + extraHeaders", () => {
     const fetchFn = stubFetch(() =>
       new Response(JSON.stringify({ data: [{ url: "https://cdn.example.com/out.png" }] }), { status: 200 }),
     );
-    const result = await runTask({
+    const result = await runTask(...approvedSend({
       vendor: "relay",
-      request: { kind: "text_to_image", prompt: "a cat", extras: { modelKey: "some-image-model", grantId: mintSpendGrant({ nodeIds: [] }) } },
-    });
+      request: { kind: "text_to_image", prompt: "a cat", extras: { modelKey: "some-image-model" } },
+    }));
     expect(result.status).toBe("succeeded");
 
     // 抓 fetch 实际带的 headers。
@@ -147,10 +133,10 @@ describe("runTask fallback 路径 — 结构化错误 + extraHeaders", () => {
     await seedFallbackImageVendor();
     stubFetch(() => new Response(JSON.stringify({ message: "invalid api key" }), { status: 401 }));
 
-    const error = await runTask({
+    const error = await runTask(...approvedSend({
       vendor: "relay",
-      request: { kind: "text_to_image", prompt: "a cat", extras: { modelKey: "some-image-model", grantId: mintSpendGrant({ nodeIds: [] }) } },
-    }).catch((e) => e);
+      request: { kind: "text_to_image", prompt: "a cat", extras: { modelKey: "some-image-model" } },
+    })).catch((e) => e);
 
     expect(error).toBeInstanceOf(VendorRequestError);
     expect(error.structured).toMatchObject({ httpStatus: 401, category: "auth", retryable: false });
@@ -160,10 +146,10 @@ describe("runTask fallback 路径 — 结构化错误 + extraHeaders", () => {
     await seedFallbackImageVendor();
     stubFetch(() => new Response(JSON.stringify({ message: "insufficient balance" }), { status: 402 }));
 
-    const error = await runTask({
+    const error = await runTask(...approvedSend({
       vendor: "relay",
-      request: { kind: "text_to_image", prompt: "a cat", extras: { modelKey: "some-image-model", grantId: mintSpendGrant({ nodeIds: [] }) } },
-    }).catch((e) => e);
+      request: { kind: "text_to_image", prompt: "a cat", extras: { modelKey: "some-image-model" } },
+    })).catch((e) => e);
 
     expect(error).toBeInstanceOf(VendorRequestError);
     expect(error.structured).toMatchObject({ httpStatus: 402, category: "balance", retryable: false });
@@ -195,10 +181,10 @@ describe("fetchTaskResult — taskCache miss 区分（受理账本 → 集成验
     await seedAsyncVideoVendorWithMapping();
     // create：返回 taskId，无 asset → queued → 进 pending cache + 受理账本。
     stubFetch(() => new Response(JSON.stringify({ code: 200, data: { taskId: "kie-xyz" } }), { status: 200 }));
-    const created = await runTask({
+    const created = await runTask(...approvedSend({
       vendor: "asyncv",
-      request: { kind: "text_to_video", prompt: "a dog", extras: { modelKey: "vid-model", grantId: mintSpendGrant({ nodeIds: [] }) } },
-    });
+      request: { kind: "text_to_video", prompt: "a dog", extras: { modelKey: "vid-model" } },
+    }));
     expect(created.status).toBe("queued");
     expect(created.id).toBe("kie-xyz");
 
