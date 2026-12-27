@@ -40,12 +40,6 @@ export const PROJECT_TEMPLATES: Record<ProjectTemplateId, ProjectTemplate> = {
   },
 }
 
-export const PROJECT_TEMPLATE_LIST: ProjectTemplate[] = [
-  PROJECT_TEMPLATES['manga-short'],
-  PROJECT_TEMPLATES['product-demo'],
-  PROJECT_TEMPLATES['free-form'],
-]
-
 const EN_PROJECT_TEMPLATES: Record<ProjectTemplateId, ProjectTemplate> = {
   'manga-short': {
     ...PROJECT_TEMPLATES['manga-short'],

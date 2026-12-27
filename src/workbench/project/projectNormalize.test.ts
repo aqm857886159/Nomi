@@ -205,9 +205,9 @@ describe('normalizeRecord — 老项目的分镜方案必须活着穿过读侧',
   })
 })
 
-it('retains the shared assistant width and collapsed preference through project normalization', async () => {
+it('retains the panel widths and the clip library preference through project normalization', async () => {
   const { EDITING_PANEL_DEFAULTS } = await import('../preview/panelLayout')
-  const layout = { ...EDITING_PANEL_DEFAULTS, assistantWidth: 310, visibility: { ...EDITING_PANEL_DEFAULTS.visibility, assistant: false } }
+  const layout = { ...EDITING_PANEL_DEFAULTS, assistantWidth: 310, visibility: { source: false } }
   const saved = normalizePayload({ ...createDefaultWorkbenchProjectPayload(), editingPanelLayout: layout })
   expect(saved.editingPanelLayout).toEqual(layout)
   expect(normalizePayload(saved).editingPanelLayout).toEqual(layout)

@@ -23,14 +23,15 @@ import { layoutPlannedNodes, layoutStoryboardNodes } from './trajectoryLayout'
 import { resolveNodeVisualSize } from '../nodes/nodeSizing'
 import { placeBlockInVisibleArea } from '../store/canvasVisibleArea'
 import { parseStoryboardPlan } from './storyboardPlanSchema'
-import { withDefaultStoryboardAspect, type StoryboardPlan } from './storyboardPlan'
-import { selectPrimaryAspect } from '../../timeline/composition'
+import type { StoryboardPlan } from './storyboardPlan'
+import { withDefaultStoryboardAspect } from './storyboardShotScope'
 import { storyboardPlanIssues } from '../../creation/storyboard/storyboardDesignSchema'
 import type { StagingSpec, StagingCharacterSpec } from '../nodes/director/agent/stagingBuilder'
 import type { CameraMoveSpec } from '../nodes/director/agent/cameraMoveBuilder'
 import type { LegacySceneTemplate, ScenePropPlacement } from '../nodes/director/migration/legacySceneBuilders'
 import type { CameraSpeed } from '../nodes/director/agent/cameraMoveVocab'
 import { useWorkbenchStore } from '../../workbenchStore'
+import { defaultAspectOfWrittenPlan } from '../../workbenchDocumentSlice'
 import { assertTurnCanWrite } from '../../ai/agentTurnLifecycle'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { promptPatch } from '../store/canvasAutoReference'
@@ -39,7 +40,7 @@ import { registerCanvasToolClientId, resolveCanvasToolNodeId } from './clientIdR
 import { previewStoryboardPatchShots, type StoryboardPatchShotsInput } from './storyboardPatchShots'
 import { deliverAgentArtifactToAsset, isTextDeliverableFileType } from './deliverAgentArtifact'
 import i18n from '../../../i18n'
-export { resetClientIdRegistry, resolveCanvasToolNodeId } from './clientIdRegistry'
+export { resolveCanvasToolNodeId } from './clientIdRegistry'
 
 // 批量创建节点的布局由渲染层 derive，而不是信任 LLM 发来的像素坐标。
 // 实现住在 trajectoryLayout（分层 + 避让 + 网格回退，步距由节点尺寸推导）。
@@ -343,7 +344,7 @@ export async function applyCanvasToolCall(
         message: '目标原稿已不存在，未应用迟到的规划结果。',
       } satisfies StoryboardPlanApplicationResult
     }
-    const planToStore = storyboardId ? plan : withDefaultStoryboardAspect(plan, selectPrimaryAspect(store))
+    const planToStore = storyboardId ? plan : withDefaultStoryboardAspect(plan, defaultAspectOfWrittenPlan(store, targetDocumentId))
     const design = inCtx(() => store.setStoryboardPlan(planToStore, targetDocumentId, storyboardId, true, storyboardId ? false : 'agent'))
     if (!design) {
       throwIfPlanNotWritable(plan)
@@ -359,7 +360,7 @@ export async function applyCanvasToolCall(
       documentId: targetDocumentId,
       storyboardDesignId: design.id,
       anchorIssues: validateAnchorModelFit(plan),
-      message: `已生成分镜方案「${plan.title || '未命名'}」：${plan.anchors.length} 个锚 · ${plan.shots.length} 个镜头，已存进创作页左栏原稿下的方案列表，**没有替用户打开**——请在回话里告诉用户到那里点开审阅/修改，之后在行内或底部批量生成。${validateAnchorModelFit(plan).map(issue => issue.correction).join('\n')}`,
+      message: `已生成分镜方案「${plan.title || '未命名'}」：${plan.anchors.length} 个锚 · ${plan.shots.length} 个镜头，在创作页左栏原稿下面，可逐镜审阅、修改，再在行内或底部批量生成。${validateAnchorModelFit(plan).map(issue => issue.correction).join('\n')}`,
     } satisfies StoryboardPlanApplicationResult
   }
 

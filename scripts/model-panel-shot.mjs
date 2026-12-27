@@ -6,6 +6,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { mkdirSync, mkdtempSync, existsSync } from 'node:fs'
 import os from 'node:os'
+import { newProjectEntry } from '../tests/ux/_shell.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const outDir = path.join(repoRoot, '.model-panel-shot')
@@ -32,7 +33,7 @@ const { app, win } = await launchNomiApp({
 try {
   const bw = await app.browserWindow(win)
   await bw.evaluate((w) => w.setBounds({ x: 0, y: 0, width: 1680, height: 1020 })).catch(() => {})
-  await win.getByText('新建空白项目', { exact: false }).first().click()
+  await newProjectEntry(win).click()
   await win.waitForTimeout(2500)
 
   await win.evaluate(() => window.dispatchEvent(new CustomEvent('nomi-open-model-catalog')))

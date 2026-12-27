@@ -178,6 +178,9 @@ export const zhRuntime = {
   },
   modelTrial: {
     uncertainPrior: '上一笔结果不确定，不知道扣没扣钱，再试可能多扣一次。确认后将生成。',
+    scriptOrderTitle: '脚本要再下一单，继续吗？',
+    scriptOrderMessage: '这次试跑已经下过一单。再下一单可能再扣一次钱。',
+    scriptOrderConfirm: '再下一单',
   },
   export: {
     mp4RequiresDesktop: '导出 MP4 需要 Electron 桌面运行时',
@@ -198,6 +201,7 @@ export const zhRuntime = {
       'no-disk-space': '磁盘空间不够，{{of}}{{kind}}存不到本机',
       'over-hard-cap': '{{of}}{{kind}}太大（超过 {{limit}} MB），存不到本机',
       'unsupported-kind': '{{of}}链接取回来的不是{{kind}}',
+      'unreadable-photo': '{{of}}{{kind}}打不开，可能已经损坏',
       'import-failed': '{{of}}{{kind}}没能存到本机',
       'file-missing': '{{of}}{{kind}}文件在本机找不到了',
       notStarted: '{{cause}}，这次没有开始。{{fix}}，再来一次。',
@@ -407,6 +411,9 @@ export const enRuntime = {
   },
   modelTrial: {
     uncertainPrior: "The previous attempt's result is uncertain, and we don't know whether it was charged. Trying again may cost you twice. Confirm to start generation.",
+    scriptOrderTitle: 'Let the script place another order?',
+    scriptOrderMessage: 'This test run has already placed one order. Another one may be charged again.',
+    scriptOrderConfirm: 'Place another order',
   },
   export: {
     mp4RequiresDesktop: 'MP4 export requires the Electron desktop runtime',
@@ -424,6 +431,7 @@ export const enRuntime = {
       'no-disk-space': '{{of}}not enough disk space to save the {{kind}}',
       'over-hard-cap': '{{of}}the {{kind}} is too large to save (over {{limit}} MB)',
       'unsupported-kind': "{{of}}the link didn't return {{kind}}",
+      'unreadable-photo': '{{of}}the {{kind}} could not be opened and may be damaged',
       'import-failed': "{{of}}the {{kind}} couldn't be saved to this computer",
       'file-missing': '{{of}}the {{kind}} file is no longer on this computer',
       notStarted: "{{cause}}, so this didn't start. {{fix}}, then try again.",

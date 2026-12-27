@@ -1,10 +1,11 @@
 // 「AI 助手连接」卡的使用情况通道（MCP 第 4 段）：账在 mcpUsageRegistry（主进程内存），这里只做传输。
 //
-// 订阅而不是轮询：助手没调用时没有任何流量；有调用时最多每秒推一次整份快照（每个助手一条、几十字节）。
+// 订阅而不是轮询：助手没调用时没有任何流量；有调用时最多每秒给主窗口推一次整份快照。
 // 窗口里没有这张卡也无所谓——推送本身只是一个 IPC 小消息，渲染层只在卡挂着的时候才订阅处理。
 // 初次读取走 invoke，推送走 nomi:mcp:usage-changed。
 import { ipcMain } from 'electron'
-import { assertTrustedSender } from '../ipcSenderGuard'
+import { assertTrustedSender, UntrustedIpcSenderError } from '../ipcSenderGuard'
+import { getMainWindow } from '../appWindowRegistry'
 import { mcpUsageRegistry, onMcpUsageChanged } from './mcpUsageRegistry'
 
 const MCP_USAGE_PUSH_INTERVAL_MS = 1000
@@ -35,12 +36,16 @@ export function registerMcpUsageIpc(): () => void {
     return mcpUsageRegistry().snapshot()
   })
   const throttle = createTrailingThrottle(() => {
-    void import('electron').then(({ BrowserWindow }) => {
-      const snapshot = mcpUsageRegistry().snapshot()
-      for (const win of BrowserWindow.getAllWindows()) {
-        if (!win.isDestroyed()) win.webContents.send('nomi:mcp:usage-changed', snapshot)
-      }
-    })
+    // 项目名称只给与首读一样的受信主窗口。辅助窗和已导航到别处的页面不接收。
+    const sender = getMainWindow()?.webContents
+    if (!sender || sender.isDestroyed()) return
+    try {
+      assertTrustedSender({ sender, senderFrame: sender.mainFrame })
+    } catch (error) {
+      if (error instanceof UntrustedIpcSenderError) return
+      throw error
+    }
+    sender.send('nomi:mcp:usage-changed', mcpUsageRegistry().snapshot())
   }, MCP_USAGE_PUSH_INTERVAL_MS)
   const off = onMcpUsageChanged(() => throttle.notify())
   return () => { off(); throttle.dispose() }

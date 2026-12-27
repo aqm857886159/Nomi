@@ -762,3 +762,12 @@ export type CatalogState = {
   mappings: Mapping[];
   apiKeysByVendor: Record<string, ApiKeyRecord>;
 };
+
+declare const PERSISTED_CATALOG_BRAND: unique symbol;
+declare const PROJECTED_CATALOG_BRAND: unique symbol;
+
+/** On-disk / writable catalog state: encrypted network secrets stay solely in apiKeysByVendor. */
+export type PersistedCatalogState = CatalogState & { readonly [PERSISTED_CATALOG_BRAND]: true };
+
+/** Runtime-projected catalog state: decrypted proxyUrl / extraHeaders and derived flags overlaid on vendors. */
+export type ProjectedCatalogState = CatalogState & { readonly [PROJECTED_CATALOG_BRAND]: true };

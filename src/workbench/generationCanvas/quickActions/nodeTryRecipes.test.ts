@@ -4,7 +4,8 @@
 // 花钱入口的结构钉子在 deriveFromNode.noMoneyDoor.test.ts（扫整个 quickActions 目录，配方文件也在里面）。
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { GenerationCanvasEdge, GenerationCanvasNode, GenerationNodeKind } from '../model/generationCanvasTypes'
-import { useGenerationCanvasStore, __resetGenerationCanvasHistoryForTests } from '../store/generationCanvasStore'
+import { useGenerationCanvasStore } from '../store/generationCanvasStore'
+import { clearHistory as __resetGenerationCanvasHistoryForTests } from '../events/canvasPatchHistory'
 import { useNodePromptFocusStore } from '../nodes/nodePromptFocus'
 import { nodeTryRecipes, runNodeTryRecipe, type NodeTryRecipeId } from './nodeTryRecipes'
 import { MODEL_ARCHETYPES } from '../../../../electron/shared/modelArchetypes/builtInCatalog'

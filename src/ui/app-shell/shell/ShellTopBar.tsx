@@ -84,9 +84,8 @@ function useTopbarYield(
       // 能收的三样：此刻放开着就量一次省多少（进度数字与阶段名之间 gap-1.5；导出收成 28 圆；新版本字与图标之间 gap-1.5）。
       const metas = [...segment.querySelectorAll('[data-stepper-meta]')].map(visibleWidth)
       if (metas.length > 0 && metas.every((width) => width > 0)) savings.current.meta = metas.reduce((sum, width) => sum + width + 6, 0)
-      // 量整组（主按钮 + 旁边的去处箭头）：收起时两颗合成一颗 28 圆，省下的是整组的宽。
-      const exportGroup = header.querySelector('[data-shell-export-group]')
-      if (exportGroup && !exportGroup.querySelector('[data-shell-export-compact]')) savings.current.export = Math.max(0, visibleWidth(exportGroup) - 32)
+      const exportButton = header.querySelector('[data-shell-export]')
+      if (exportButton && exportButton.getAttribute('data-shell-export-compact') !== 'true') savings.current.export = Math.max(0, visibleWidth(exportButton) - 32)
       const updateLabel = header.querySelector('[data-update-badge] [data-update-label]')
       if (updateLabel && visibleWidth(updateLabel) > 0) savings.current.update = visibleWidth(updateLabel) + 6
       // 左簇项目名全藏起时的右沿：项目菜单的箭头（名字和箭头之间 gap-1）；改名输入框时就是输入框本身。
@@ -238,6 +237,8 @@ type ShellTopBarProps = {
   onNewProject?: () => void
   onRenameProject?: (name: string) => void
   onOpenSettings?: () => void
+  /** 设置上那颗「上手还有几步」的点。还没有项目的人先看片子，不催他。 */
+  settingsDot?: boolean
   /** 生成页「画布 | 列表」切换（列表线提供；列表视图还没进 main）。 */
   viewSwitcher?: React.ReactNode
   /** 左栏收起时，左端多一颗「展开左栏」。 */
@@ -274,6 +275,7 @@ export function ShellTopBar({
   onNewProject,
   onRenameProject,
   onOpenSettings,
+  settingsDot = true,
   viewSwitcher,
   railCollapsed = false,
   onExpandRail,
@@ -283,6 +285,7 @@ export function ShellTopBar({
   const { t, i18n } = useTranslation()
   const platform = shellChromePlatform()
   const onboarding = useOnboardingProgress()
+  const stepsLeft = settingsDot && onboarding.active ? onboarding.total - onboarding.doneCount : 0
   const updateKey = useUpdateStore((state) => `${state.updater.phase}:${state.updater.errorStage ?? ''}`)
   const headerRef = React.useRef<HTMLElement | null>(null)
   const leftRef = React.useRef<HTMLDivElement | null>(null)
@@ -401,10 +404,10 @@ export function ShellTopBar({
               </button>
             </BarTooltip>
             {onOpenSettings ? (
-              <BarTooltip label={onboarding.active ? t('appShell.topbar.settingsDot', { count: onboarding.total - onboarding.doneCount }) : t('settings.title')}>
+              <BarTooltip label={stepsLeft > 0 ? t('appShell.topbar.settingsDot', { count: stepsLeft }) : t('settings.title')}>
                 <button type="button" className={BAR_ICON_BUTTON} aria-label={t('settings.title')} onClick={onOpenSettings} data-shell-settings>
                   <IconSettings aria-hidden="true" />
-                  {onboarding.active ? <DotMark className="ring-nomi-paper" /> : null}
+                  {stepsLeft > 0 ? <DotMark className="ring-nomi-paper" /> : null}
                 </button>
               </BarTooltip>
             ) : null}

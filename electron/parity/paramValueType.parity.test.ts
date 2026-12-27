@@ -35,7 +35,8 @@ vi.mock("../capabilityCore/rendererBridge", () => ({
 }));
 
 import { getArchetypeById } from "../shared/modelArchetypes/builtInCatalog";
-import { EVERY_VARIANT, resolveModelArchetype, specializeArchetypeForVendor, type ArchetypeMode, type ModelArchetype } from "../shared/modelArchetypes";
+import { EVERY_VARIANT, resolveModelArchetype, type ArchetypeMode, type ModelArchetype } from "../shared/modelArchetypes";
+import { specializeArchetypeForVendor } from "../shared/modelArchetypes/entry";
 import type { ModelParameterControl } from "../shared/videoCapabilities/types";
 import { admitNumber, admitParamValue } from "../shared/videoCapabilities/paramValue";
 import { modeTransportFor } from "../shared/videoCapabilities/modeTransport";
@@ -245,8 +246,8 @@ async function sendExternal(row: Row, modeId: string, parameters: Record<string,
       prompt: PROMPT, parameters, references: [],
     } as unknown as PlanCandidate, registry, videoCandidates);
     const contract = compileExecutionContract(candidate, registry, videoCompileOptions(candidate, videoCandidates));
-    const { providerRequest } = createGenerationRuntimeAdapter({ providers: [provider] }).prepareAuthorization({ contract, providerIdempotencyKey: "param-value-type" });
-    await provider.submit(providerRequest, "param-value-type").catch(() => undefined);
+    const { providerRequest, providerRequestHash } = createGenerationRuntimeAdapter({ providers: [provider] }).prepareAuthorization({ contract, providerIdempotencyKey: "param-value-type" });
+    await provider.submit(providerRequest, "param-value-type", providerRequestHash).catch(() => undefined);
     return { body: bodyOf(capture.calls[0]), contractParameters: contract.parameters as Record<string, unknown> };
   } catch (error) {
     const coded = error as { code?: unknown; name?: unknown };

@@ -4,7 +4,6 @@ import { clearCommittedProposal } from '../generationCanvas/agent/proposalUndo'
 import { resetClientIdRegistry } from '../generationCanvas/agent/clientIdRegistry'
 import { clearPendingRetryImports } from '../generationCanvas/adapters/assetImportAdapter'
 import { abandonPendingCanvasWrite } from '../generationCanvas/events/canvasWriteBoundary'
-import { invalidateAgentTurnStates } from '../ai/agentTurnLifecycle'
 import { storeLifetimeRegistry } from './storeLifetime'
 import { releaseLoadedProjectAssetDeletions } from '../assets/pendingAssetDeletions'
 import { logRendererError } from '../../desktop/rendererLog'
@@ -22,7 +21,6 @@ import '../generationCanvas/store/assetImportProgressStore'
 import '../generationCanvas/store/canvasMenuPreferenceStore'
 import '../generationCanvas/store/generationCanvasStore'
 import '../generationCanvas/store/nodeLivePreviewStore'
-import '../onboarding/journeyTourStore'
 import '../production/productionCanvasLandingStore'
 import '../production/productionRunStore'
 import '../workbenchStoreLifetime'
@@ -48,7 +46,6 @@ import '../generation/pageLayerContext'
 export function releaseWorkbenchProjectRuntimeState(): void {
   // 撤销日志下面就清零：被删版本的文件到点了（判定读此刻的画布，所以排在最前、同步取走）。
   void releaseLoadedProjectAssetDeletions().catch((error: unknown) => logRendererError('pending-asset-deletion-release-failed', error))
-  invalidateAgentTurnStates()
   abandonPendingCanvasWrite()
   clearCommittedProposal()
   resetClientIdRegistry()

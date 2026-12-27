@@ -10,16 +10,17 @@ import type { DesktopMediaBridge, DesktopVideoDepthBridge } from './bridgeMedia'
 import type { DeleteAssetResultOutcome } from '../workbench/assets/deleteAssetResult'
 import type { ExportableManifest } from '../workbench/export/exportTypes'
 import type { DesktopConnectorBridge } from './bridgeConnector'
+import type { McpInstallRequest, McpRevokeRequest, McpTarget } from '../../electron/shared/mcpConnectionContract'
 import type { McpClientProfile, McpClientUsage, McpInfo, McpInstallResult, McpMigrationResult, McpMigrationState, McpUninstallResult, McpVerifyResult } from './mcpBridgeTypes'
 import type { DesktopSettingsBridge } from './settingsBridge'
 import type { DesktopOnboardingBridge } from './onboardingBridgeTypes'
 import type { DesktopProductionRunBridge } from './productionRunBridgeTypes'
-import type { ComfyCandidateTestPayload, ComfyCandidateTestResult } from './comfyCandidateContracts'
 import type { CanvasReadSurfaceBridge } from '../../electron/shared/surfacePortBinding'
 import type { CapabilityApplyOutcome } from '../../electron/shared/capabilityApplyReply'
 import type { CanvasAdmission } from '../../electron/shared/canvas/canvasResendDecide'
 import type { CanvasRecoveryEvent } from '../../electron/shared/canvas/canvasRecoveryEvent'
 import type { CanvasScopeStamp } from '../../electron/shared/canvas/canvasNodeScopeSnapshot'
+import type { ApprovedRequest, ApprovedRequestFill } from '../../electron/shared/canvas/approvedRequest'
 import type { LaneBridge } from '../workbench/ai/lane/laneClient'
 import type { GenerationResolvePlanEnvelope, GenerationResolvePlanRequest } from '../../electron/shared/videoCapabilities/planResolutionContracts'
 import type { UserPromptRestoreSnapshot } from '../../electron/shared/contracts/promptLibrary'
@@ -210,6 +211,7 @@ export type DesktopBridge = DesktopMediaBridge &
     show: (payload: { title: string; body?: string; event?: import("../../electron/shared/contracts/attentionSound").AttentionSoundEvent }) => Promise<{ ok: boolean; reason?: string }>
   }
   projects: {
+    onChanged?: (callback: () => void) => () => void
     /** 项目列表摘要：唯一读口，异步（没有同步版）。 */
     listAsync: () => Promise<unknown[]>
     create: (record: unknown) => unknown
@@ -256,16 +258,14 @@ export type DesktopBridge = DesktopMediaBridge &
     run: (payload: unknown) => Promise<unknown>
     result: (payload: unknown) => Promise<unknown>
     /** 画布单节点 ↑ 的唯一付费口（单镜 Run）：交 / 查 / 不再等。旧 preload 没有 → 可选。 */
-    canvasSubmit?: (payload: { projectId: string; nodeId: string; runRecordId: string; vendor: string; request: unknown; resendDecisionId?: string; scopeSnapshot?: string; scopeStamp?: CanvasScopeStamp }) => Promise<unknown>
+    canvasSubmit?: (payload: { projectId: string; nodeId: string; runRecordId: string; scopeSnapshot?: string; scopeStamp?: CanvasScopeStamp } & ({ vendor: string; request: unknown; resendDecisionId?: string } | { fill: ApprovedRequestFill })) => Promise<unknown>
     canvasPoll?: (payload: { projectId: string; runRecordId: string; transient?: boolean }) => Promise<unknown>
     canvasOpenRuns?: (payload: { projectId: string; nodeId?: string }) => Promise<CanvasAdmission[]>
     /** 「我想再发一次」：要不要问、放行哪几笔由主进程定；渲染层只报意图和身份。 */
     canvasResendDecide?: (payload: CanvasResendDecidePayload) => Promise<CanvasResendDecision>
     canvasRelease?: (payload: CanvasReleasePayload) => Promise<void>
-    canvasConsent?: (payload: { projectId: string; shots: Array<{ nodeId: string; runRecordId: string; vendor: string; modelKey: string; kind: string; production?: { runId: string; shotId: string } }> }) => Promise<{ runIds: string[] }>
+    canvasConsent?: (payload: { projectId: string; shots: Array<{ nodeId: string; runRecordId: string; vendor: string; approved: ApprovedRequest; production?: { runId: string; shotId: string } }> }) => Promise<{ runIds: string[] }>
     canvasWithdraw?: (payload: { projectId: string; runRecordIds: string[]; by: 'removed' | 'user_closed' | 'stopped' }) => Promise<void>
-    runComfyCandidateTest?: (payload: ComfyCandidateTestPayload) => Promise<ComfyCandidateTestResult>
-    cancelComfyCandidateTest?: (payload: { revisionId: string; modelKey: string; taskKind: string }) => Promise<{ ok: boolean }>
     runTextStream: (payload: unknown) => Promise<{ streamId: string }>
     cancelTextStream: (streamId: string) => Promise<unknown>
     prewarmTextModel?: () => Promise<{ ok: boolean }>
@@ -367,14 +367,14 @@ export type DesktopBridge = DesktopMediaBridge &
     setActiveProject: (projectId: string) => void
     /** 「接入 AI 编程助手」卡：读接入状态 + 各客户端配置片段（类型见 mcpBridgeTypes）。 */
     mcpInfo: () => McpInfo
-    /** 一键写入指定客户端配置的 nomi 条目（合并 + 备份）。默认 Claude Code。 */
-    installMcp: (client?: string) => McpInstallResult
-    /** 撤销接入指定客户端：删 nomi 条目。默认 Claude Code。 */
-    uninstallMcp: (client?: string) => McpUninstallResult
+    /** 一键写入指定客户端配置的 nomi 条目（合并 + 备份）。须有当前行的读取版本。 */
+    installMcp: (request: McpInstallRequest) => McpInstallResult
+    /** 撤销接入指定客户端：只删确认时看到的 nomi 条目。 */
+    uninstallMcp: (request: McpRevokeRequest) => McpUninstallResult
     /** 迁移提示：哪些宿主还写着旧连接方式（只读）；老 preload 无此口。 */
     mcpMigrationState?: () => Promise<McpMigrationState>
     /** 用户点「改过去」后：把名单里的宿主改成本机直连；每个宿主独立返回结果。 */
-    migrateMcpHosts?: (clients: string[]) => Promise<McpMigrationResult[]>
+    migrateMcpHosts?: (targets: McpTarget[]) => Promise<McpMigrationResult[]>
     listCustomMcpProfiles?: () => Promise<McpClientProfile[]>
     registerCustomMcpProfile?: (profile: unknown) => Promise<McpClientProfile | null>
     removeCustomMcpProfile?: (key: string) => Promise<boolean>

@@ -11,7 +11,6 @@ import {
   formatCountEn,
   extractMediaUrls,
   formatDuration,
-  hasChinese,
   normalizeDouyin,
   normalizeTiktokAds,
   normalizeXhs,
@@ -114,10 +113,6 @@ describe("转译回显", () => {
     expect(r.translationReason).toBeUndefined();
   });
 
-  it("中文检测决定要不要转译", () => {
-    expect(hasChinese("护肤精华")).toBe(true);
-    expect(hasChinese("skincare")).toBe(false);
-  });
 });
 
 describe("主进程不产出用户可见文案（check:i18n 的语义对偶）", () => {

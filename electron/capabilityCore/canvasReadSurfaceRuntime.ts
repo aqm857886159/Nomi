@@ -10,7 +10,6 @@ import {
   createSurfaceOwnerAuthority,
   type CommittedSurfaceProjectSelection,
 } from './canvasReadSurfaceRegistry'
-import { createCapturedCanvasReadSnapshotRegistry } from './canvasReadCapturedSnapshotRegistry'
 
 export function createCanvasReadSurfaceRuntime(input: Readonly<{
   resolveProjectIdentity(projectId: string): Promise<WorkspaceProjectIdentity>
@@ -26,14 +25,9 @@ export function createCanvasReadSurfaceRuntime(input: Readonly<{
       for (const listener of listeners) listener(selection)
     },
   })
-  const capturedSnapshots = createCapturedCanvasReadSnapshotRegistry({
-    ownerAuthority,
-    randomId: input.randomId,
-  })
   return Object.freeze({
     ownerAuthority,
     registry,
-    capturedSnapshots,
     getCommittedProjectSelection: () => registry.getCommittedProjectSelection(),
     subscribeCommittedProject(listener: (selection: CommittedSurfaceProjectSelection | null) => void) {
       listeners.add(listener)

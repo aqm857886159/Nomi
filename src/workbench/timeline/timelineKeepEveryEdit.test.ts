@@ -125,6 +125,7 @@ const EDITS: Record<OperationName, Case[]> = {
   'clip-audio': [{ does: '改声音', edit: () => [{ kind: 'clip-audio', clipId: 'a', audio: { gainDb: -3 } }, { kind: 'clip-audio', clipId: 'voice', audio: { muted: true } }] }],
   'clip-framing': [{ does: '改取景', edit: () => [{ kind: 'clip-framing', clipId: 'a', framing: { scale: 2 } }, { kind: 'clip-framing', clipId: 'pic', framing: { fit: 'contain' } }] }],
   aspect: [{ does: '换画幅', edit: () => [{ kind: 'aspect', aspectRatio: '9:16', authority: 'explicit' }] }],
+  'aspect-away': [{ does: '加两种画幅再去掉一种', edit: () => [{ kind: 'aspect', aspectRatio: '9:16', authority: 'explicit' }, { kind: 'aspect', aspectRatio: '1:1', authority: 'explicit' }, { kind: 'aspect-away', aspectRatio: '1:1' }] }],
   'close-gap': [{
     does: '挪开末镜再收掉空当', edit: () => [{ kind: 'move', clipId: 'e', startFrame: 500 }, { kind: 'close-gap', atFrame: 260 }], gone: ['d>e'],
   }],

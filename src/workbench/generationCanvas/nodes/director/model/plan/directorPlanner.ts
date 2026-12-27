@@ -217,4 +217,5 @@ export async function planDirector(description: string): Promise<PlannerResult> 
   return { ok: false, attempts: 2, errors, usage, rawSchemaPasses, normalizedSchemaPasses, responseCount }
 }
 
+/** @internal 只给测试用 */
 export const directorPlannerPrompt = prompt

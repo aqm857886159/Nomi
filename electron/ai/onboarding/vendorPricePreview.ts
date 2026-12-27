@@ -18,10 +18,12 @@ import type {
   VendorPriceQuery,
   VendorPriceRequest,
 } from "../../shared/contracts/vendorPricePreview";
+import type { SpendQuoteInput, SpendQuoteLine } from "../../shared/contracts/spendQuote";
 import { codeDeclaredFallbackOrigins } from "../../vendor/vendorBaseFallback";
 import { createCatalogModelPricingResolver } from "../../productionRun/catalogPricingResolver";
 import { deriveShotPrice, type ShotPrice } from "../../productionRun/shotPricing";
 import { isComfyuiVendor, type Model } from "../../catalog/types";
+import { tokenCostUsd } from "../modelCallBridge";
 import { LOCAL_SPEECH_VENDOR_KEY } from "../../catalog/localSpeech";
 import { priceModelOf, priceQueryFromFinalRequest, renderSelectionForSnapshot, catalogPriceSelection, selectPriceRequest, validateDynamicRangeRequest } from "./vendorPriceRequest";
 
@@ -102,6 +104,26 @@ function buildSnapshotRoughQuote(
     ...value, kind: "rough", mediaKind, origin: "snapshot", basis, sourceReason: ROUGH_REASONS[basis], source, asOf: vendor.asOf,
     ...(durationMultiplier ? { durationMultiplier } : {}),
     ...(vendorName ? { vendorName } : {}),
+  };
+}
+
+/**
+ * 改写一次写回来约多少 token，连模型想的那部分。改写自己不记用量，取的是同一台机器上助手真扣过费、一次只写一两条提示词的
+ * 8 次回复（2026-12-25～26，Gemini 4 Neon 与 DeepSeek V4.1 Flash）：115、253、378、539、1381、2109、2462、2995。
+ * 取最高那次凑整：宁可写贵一点，不让人扣完发现比说好的多。
+ */
+export const REWRITE_OUTPUT_TOKENS = 3_000;
+
+/** 帮写、改写一次约多少。按目录里的 token 单价；这个模型没登记单价就是 null。 */
+function roughRewritePrice(model: Model | null, prompt: string, snapshot: VendorPriceSnapshot | null, vendorName?: string): VendorPriceRough | null {
+  const pricing = model?.tokenPricing;
+  if (!pricing) return null;
+  // 发出去多少字是现成的。一个汉字三个字节、最多算一个 token，英文每个 token 不止三个字母：按三个字节一个算只会多不会少。
+  const usd = tokenCostUsd(pricing, { input: Math.ceil(Buffer.byteLength(prompt) / 3), output: REWRITE_OUTPUT_TOKENS });
+  const amount = snapshot?.unit === "usd" ? snapshotAmount(usd, snapshot) : { unit: "usd" as const, usd };
+  return amount && {
+    ...amount, kind: "rough", mediaKind: "text", origin: "snapshot", basis: "official-token", sourceReason: ROUGH_REASONS["official-token"],
+    source: pricing.source.url, asOf: pricing.source.checkedAt, ...(vendorName ? { vendorName } : {}),
   };
 }
 
@@ -472,12 +494,13 @@ function quoteUserCatalogPrice(
 }
 
 /**
- * 价目主人（发送键、设置页、Agent 卡、批量条、令牌金额都从这里出；封印 A2.2 接入）。三步、同一个来源：
+ * 价目主人（发送键、设置页、Agent 卡、批量条、点头时和发之前报的价都从这里出）。三步、同一个来源：
  * ① 查身份（`priceModelOf`：vendor + 模型号 → 目录这一行）；
  * ② 定参数：选中了映射就用补完默认值的那一份（`selectPriceRequest`，默认值只补这一次，渲染报文吃的是同一个对象）；
  *    选不中（自定义调用、没映射、文本 / 读图类别）就用请求里的 `extras` 原样——用户填了价就按 ①+② 报，不受映射和快照形状检查影响；
  * ③ 渲染报文：只有官方价目那一支要（`renderSelectionForSnapshot`，把 ② 的同一份参数渲染成报文，按入仓带日期快照报）。
  * 本机跑的供应商（本地 ComfyUI、本机听写）不花供应商的钱：已知 0（`origin: "local"`），全仓只在这里判。
+ * 帮写和改写（`prompt_refine`）按目录里的 token 单价粗估，只给人看：合计、确认和账本照旧当「没有价」。
  * null = 这条连接不走官方公开价目（中转站 / 无快照家）、用户也没给这个模型填价（键上什么都不印，不是估不出）；
  * 官方快照连接上价目覆盖不了的请求是 unknown / not-listed，不是 null。
  */
@@ -497,6 +520,7 @@ export function quoteFinalRequest(payload: VendorPriceRequest, catalog: CatalogS
   if (pricingModel && price.known && price.amount > 0 && Number.isFinite(price.amount)) {
     return quoteUserCatalogPrice(payload.vendorKey, pricingModel, price.amount, partial, snapshot, vendorName);
   }
+  if (payload?.request?.kind === "prompt_refine") return roughRewritePrice(model, payload.request.prompt, snapshot, vendorName);
   // 音频只对快照已收录的目录行查公开价。其余音频仍只用用户填价。
   const requestKind = typeof payload?.request?.kind === "string" ? modelKindForTaskKind(payload.request.kind) : undefined;
   if (!snapshot || (requestKind !== "image" && requestKind !== "video" && requestKind !== "audio")) return null;
@@ -522,6 +546,12 @@ export function quoteFinalRequest(payload: VendorPriceRequest, catalog: CatalogS
   const outcome = priceQueryFromFinalRequest(rendered ?? { vendorKey: payload.vendorKey, modelId: id, kind: requestKind, body }, snapshot);
   if ("reason" in outcome) return unknown(outcome.reason, id);
   return priceFromSnapshot(outcome.query, snapshot, vendorName);
+}
+
+/** 花钱的一次报一行：模型按执行时那样解出目录行（传进来的是别名也落到同一行），价和发送键同一个函数。 */
+export function quoteSpendLine(input: SpendQuoteInput, catalog: CatalogState): SpendQuoteLine {
+  const payload = { vendorKey: input.vendorKey, request: { ...input.request, extras: { ...input.request.extras, modelKey: input.modelKey } } };
+  return { vendorKey: input.vendorKey, modelKey: priceModelOf(payload, catalog)?.modelKey ?? input.modelKey, price: quoteFinalRequest(payload, catalog) };
 }
 
 /** 设置页「用量与单价」按参考规格问的价（同一个价目主人；没有请求体，直接给询价）。null = 这条连接不走公开价目。 */

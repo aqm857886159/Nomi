@@ -1,6 +1,6 @@
 # Canvas Performance 红了：先看它红在**哪一条判据**，多半根本不是预算
 
-> 📎 教训 · 首次记录 2026-09-05 · 状态：✅ 已固化（`check:canvas-gesture-determinism` 硬零门岗 + `tests/ux/canvas-perf/gestureGeometry.mjs`）
+> 📎 教训 · 首次记录 2026-09-05 · 状态：✅ 已固化（`tests/ux/canvas-perf/gestureGeometry.mjs`）
 > **触发场景**：`Canvas Performance (Linux)` 红了，而这次提交根本没碰画布；或者你正准备照
 > [性能预算在 macOS 校准却在 Linux CI 执行](canvas-perf-budget-calibrated-on-macos-fails-on-linux.md) 那条去调平台预算。
 
@@ -76,9 +76,9 @@ node -e 'const j=require("/tmp/ev/tests/ux/perf-results/canvas-validation-gate.j
 - **看到「同一份代码在两台机器上给出不同的整数」**，先怀疑手势/动画里有按帧积分的东西（自动平移、惯性、过渡），
   别急着放宽阈值——放宽只会让下一个真回归也一起溜过去。
 - **判据里出现整数字面量**（`selected < 12`、`>= N`）时问一句：这个数是从哪儿 derive 的？
-  答不出来就是下一次跨平台假红。现在 `check:canvas-gesture-determinism` 会在 push 前替你问。
+  答不出来就是下一次跨平台假红。推之前自己问一遍。
 
-**出处**：`tests/ux/canvas-perf/gestureGeometry.mjs`、`scripts/check-canvas-gesture-determinism.mjs`、
+**出处**：`tests/ux/canvas-perf/gestureGeometry.mjs`、
 `docs/fixes/2026-09-05-canvas-perf-marquee-autopan.root-cause.json`；
 上游 `calcAutoPan` 默认值见 https://github.com/xyflow/xyflow/blob/main/packages/system/src/utils/general.ts ；
 CI 现场 run 33967545326（main 930db4cd）与 run 33956782546（commit 5f266afd）。

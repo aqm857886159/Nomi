@@ -18,6 +18,8 @@ import { FEEDBACK_EXCLUSION_REASONS, FEEDBACK_MANIFEST_ITEMS } from '../../elect
 import { MISSING_CARD_REASONS } from '../../src/workbench/ai/v4/missingInterventionCard'
 import { MODEL_STATUS_STATES } from '../../electron/shared/modelStatusPresentation'
 import { VISUAL_ANCHOR_KINDS } from '../../electron/shared/visualAnchorKind'
+import { EDITING_PANEL_PRESETS } from '../../src/workbench/preview/panelLayout'
+import { TEXT_FONT_IDS } from '../../electron/shared/agentCapabilities/timelineVisuals'
 import { REWRITE_PRESET_INSTRUCTIONS, REWRITE_TONE_INSTRUCTIONS, REWRITE_TRANSLATE_INSTRUCTIONS } from '../../src/workbench/creation/aiRewrite/rewritePrompt'
 
 export type DynamicPrefix =
@@ -45,6 +47,9 @@ export const DYNAMIC_KEY_PREFIXES: DynamicPrefix[] = [
   { prefix: 'shotTable.columns', members: ['index', 'thumbnail', 'duration'], why: '动态：表头紧凑/完整档遍历固定 leading 列；枚举来源 ShotTableGrid.tsx 的 leading 字面量元组，其余表头用完整键。' },
   { prefix: 'shotTable.facts', members: ['shotSize', 'motion', 'visual', 'dialogue', 'onScreenText', 'mood'], why: '动态：事实表按持久列顺序展示内置列；枚举来源 shotTableFacts.ts 的事实列集，自定义列直接显示用户标签。' },
   { prefix: 'shotTable.status', members: ['ready', 'anchor-ignored', 'missing-required', 'generating', 'failed', 'recoverable', 'done', 'locked'], why: '动态：表投影现役执行状态；枚举来源 storyboardRowStatus.ts 的 ShotRowExec.status，未另建状态机。' },
+  // ── timelinePreview ──
+  { prefix: 'timelinePreview.previewLayout.presets', members: Object.keys(EDITING_PANEL_PRESETS), why: '动态：「布局」菜单里几种现成的摆法按 id 取名字；枚举来源 panelLayout.ts 的 EDITING_PANEL_PRESETS 的键。' },
+  { prefix: 'timelinePreview.textStyle.fonts', members: TEXT_FONT_IDS, why: '动态：文字属性里的五款字体按 id 取名字；枚举来源 electron/shared/agentCapabilities/timelineVisuals.ts 的 TEXT_FONT_IDS。' },
   // ── creationAi ──
   { prefix: 'creationAi.rewrite.preset', members: Object.keys(REWRITE_PRESET_INSTRUCTIONS), why: '动态: 写作区 AI 编辑条的常用改法按钮（改写 / 缩短 / 扩写）按 id 取标签;枚举来源: rewritePrompt.ts 的 REWRITE_PRESET_INSTRUCTIONS 的键（改语气 / 翻译两个带 ▾ 的标签是静态键）' },
   { prefix: 'creationAi.rewrite.tone', members: Object.keys(REWRITE_TONE_INSTRUCTIONS), why: '动态: 「改语气 ▾」展开的语气选项按 id 取标签;枚举来源: rewritePrompt.ts 的 REWRITE_TONE_INSTRUCTIONS 的键' },
@@ -109,7 +114,6 @@ export const DYNAMIC_KEY_PREFIXES: DynamicPrefix[] = [
   { prefix: 'onboardingProviders.assistant.migration.failed', why: '动态: 迁移到本机直连时某个宿主没改成的原因;枚举来源: mcpMigrationFailureKeys 的 FAILURE_I18N 映射值(McpMigrationFailure → assistant.migration.failed.* 词条)' },
   { prefix: 'onboardingProviders.customCall.template', why: '动态: 自定义调用模板 id;枚举来源: CustomCallEditor 的 template tpl.id(customCall.template.* 词条)' },
   { prefix: 'onboardingProviders.customCall.vars', why: '动态: 自定义调用变量名;枚举来源: CustomCallEditor 的变量名集(customCall.vars.* 词条)' },
-  { prefix: 'onboardingProviders.journey.beats', why: '动态: 引导旅途节拍;枚举来源: JourneyTourController 的 beat.id(journey.beats.${id}.title/.body 词条)' },
   // ── runtime ──
   { prefix: 'runtime.export.media', members: [...ASSET_IMPORT_FAILURE_REASONS, 'file-missing', 'notStarted', 'cannotPlay', 'cannotPlayNow', 'checkNetwork', 'freeSpace', 'replace', 'replaceOnCanvas', 'replaceOnTimeline', 'replaceSomewhere', 'anyKind'], why: '动态：素材不在本机时，按「为什么、这次怎么了、怎么办」拼一句；枚举来源 resultAssetLocalization.ts 的 describeMissingMedia，原因是 ASSET_IMPORT_FAILURE_REASONS 加「文件不在本机了」。' },
   { prefix: 'runtime.modelCatalog.kind', members: ['image', 'video', 'audio', 'text', 'model3d'], why: '动态：素材种类的叫法按类型取；枚举来源：时间轴片段的 type（image / video / audio）与模型目录的种类。' },

@@ -35,7 +35,7 @@ const { createCanvasLaneTools } = await import('../../electron/agentLane/laneCan
 const { createTimelineLaneTools } = await import('../../electron/agentLane/laneTimelineTools.ts')
 const { createExtendedLaneTools } = await import('../../electron/agentLane/laneExtendedTools.ts')
 const { bindLaneTool } = await import('../../electron/agentLane/laneRuntimePort.ts')
-const { specsForCapability, modelFacingToolSpecs } = await import('../../electron/shared/agentCapabilities/modelFacingToolRegistry.ts')
+const { specsForCapability } = await import('../../electron/shared/agentCapabilities/modelFacingToolRegistry.ts')
 const { createLaneTools } = await import('../../electron/agentLane/laneTools.mts')
 const { createLaneModelRead } = await import('../../electron/agentLane/laneModelRead.mts')
 const { composeLaneSystemPrompt } = await import('../../electron/agentLane/lanePromptSections.ts')
@@ -134,7 +134,6 @@ function fakePorts(world = 'default') {
   ]
 }
 
-const specByName = new Map(modelFacingToolSpecs('internal').map((s) => [s.name, s]))
 // 身份层用**生产那一份**（`laneDesktopRuntime` 的 `systemPrompt: () => [buildLanguageRule(), NOMI_AGENT_IDENTITY, memory]`）。
 // 此前这里是两句手写的英文身份——于是这条腿量的是一个没人用过的提示词，改了生产身份它一个数字都不动
 // （lessons/lab-fixtures-must-mirror-real-callsites）。项目记忆那一段夹具没有，留空。
@@ -153,7 +152,7 @@ const worldFor = (world = 'default') => {
     const descriptors = fakePorts(world)
     const piTools = [...createLaneTools(descriptors), createLaneModelRead(() => models)]
     worldCache.set(world, { piTools,
-      hostPrompt: composeLaneSystemPrompt(IDENTITY, [...descriptors, specByName.get('list_models')], skillIndex),
+      hostPrompt: composeLaneSystemPrompt(IDENTITY, skillIndex),
       wireTools: piTools.map((tool) => ({ type: 'function', function: { name: tool.name, description: tool.description, parameters: tool.parameters } })) })
   }
   return worldCache.get(world)

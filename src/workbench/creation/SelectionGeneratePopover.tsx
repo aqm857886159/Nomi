@@ -1,14 +1,13 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Editor } from '@tiptap/react'
+import { IconPencil } from '@tabler/icons-react'
 import { SelectionFormats } from './WritingTools'
 import { WorkbenchButton } from '../../design/actions'
-import { NomiLogoMark } from '../../design/identity'
 import { TEXT_ACTION_INTENT_PROPS } from '../api/textActionIntent'
 import { cn } from '../../utils/cn'
 import { canRunSelectionAction, runSelectionAction, selectionActionsIn, type SelectionAction, type SelectionActionPorts } from './selectionActions'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
-import { useWorkbenchStore } from '../workbenchStore'
 
 type SelectionGeneratePopoverProps = {
   editor: Editor | null
@@ -194,7 +193,6 @@ export default function SelectionGeneratePopover({
   const rootRef = React.useRef<HTMLDivElement | null>(null)
   const [position, setPosition] = React.useState<SelectionPopoverPosition | null>(null)
   const addGenerationNode = useGenerationCanvasStore((state) => state.addNode)
-  const setWorkspaceMode = useWorkbenchStore((state) => state.setWorkspaceMode)
 
   const composing = React.useRef(false)
   const dragging = React.useRef(false)
@@ -321,7 +319,7 @@ export default function SelectionGeneratePopover({
 
   if (hidden || !normalizedText || !editor || !position) return null
 
-  const ports: SelectionActionPorts = { addGenerationNode, setWorkspaceMode, launchStoryboard }
+  const ports: SelectionActionPorts = { addGenerationNode, launchStoryboard }
   const actionButton = (action: SelectionAction) => (
     <WorkbenchButton
       key={action.id}
@@ -380,7 +378,7 @@ export default function SelectionGeneratePopover({
             onMouseDown={(event) => event.preventDefault()}
             onClick={onAiEdit}
           >
-            <NomiLogoMark size={16} />
+            <IconPencil size={16} stroke={1.5} aria-hidden="true" />
             {t('creationAi.rewrite.button')}
           </button>
         ) : null}

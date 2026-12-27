@@ -102,6 +102,7 @@ export function startSessionExitTracking(deps: SessionExitDeps): LastExit {
 
 let started: LastExit | null = null
 
+/** @internal 只给测试用 */
 export function resetSessionExitTrackingForTests(): void {
   started = null
 }

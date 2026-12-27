@@ -16,7 +16,7 @@ const projection = (overrides: Partial<LaneProjection> = {}): LaneProjection => 
   usage: {
     inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, totalTokens: 0,
     cost: { state: "unknown", reason: "no-settled-turn" },
-    contextTokens: { state: "unknown", reason: "no-settled-turn" },
+    context: { tokens: { state: "unknown", reason: "no-settled-turn" }, tidyAt: 80, tidyCost: "nothing" },
     reasoningTokens: { state: "unknown", reason: "no-settled-turn" },
   },
   thinking: { supportedLevels: ["off"], level: "off", canTurnOff: true },

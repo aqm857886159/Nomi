@@ -1,12 +1,14 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { launchNomiApp } from './_launchApp.mjs'
+import { buildWorld } from './_world.mjs'
 import { expect } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { libraryContentTruth } from './_libraryTruth.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
 const out = walkEvidenceDir()
-const run = await launchNomiApp({ name: 'skill-cover-wall', settleMs: 0,
+// 一个项目都没有时不露三个标签：先放一个项目。
+const run = await launchNomiApp({ name: 'skill-cover-wall', settleMs: 0, world: await buildWorld({ projects: [{ name: '走查' }] }),
   initialLocalStorage: { 'nomi-color-scheme': 'light', 'nomi:splash:v1': 'seen', 'nomi:journey-tour:v1': 'seen' },
 })
 const page = run.win

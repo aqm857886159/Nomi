@@ -9,7 +9,7 @@ import { createReactTestRenderer, type TestHostNode } from '../../../workbench/a
 import { useWorkbenchStore } from '../../../workbench/workbenchStore'
 import { AgentPanelHeaderSlotContext } from './agentPanelHeaderSlot'
 import { probeKeyListeners, probeStorage, setProbeNarrow } from './agentFormProbe.globals'
-import { AGENT_FORM_STORAGE_KEY, useAgentFormStore, type AgentFormSurface } from './agentFormStore'
+import { AGENT_FORM_STORAGE_KEY, setPreviewCardFits, useAgentFormStore, type AgentFormSurface } from './agentFormStore'
 import { useAgentFormViewStore } from './agentFormViewStore'
 import { ShellAgentHost } from './ShellAgentHost'
 import { NomiEntryButton } from './ShellNomiEntry'
@@ -67,14 +67,15 @@ function oldBlob(forms: Partial<Record<AgentFormSurface, OldForm>>, extra: Parti
   return JSON.stringify({ state: { bySurface }, version: 1 })
 }
 
-/** 回到「刚启动」：内存里的形态全回初值，再从磁盘那份读。不动磁盘。 */
-async function resetFromDisk(): Promise<void> {
+/** 回到「刚启动」：内存里的形态全回初值，再从磁盘那份读。不动磁盘。剪辑页放不放得下由那一排自己量（PreviewWorkspace），探针里跟窗宽一起拨。 */
+async function resetFromDisk(narrow: boolean): Promise<void> {
   const disk = probeStorage.get(AGENT_FORM_STORAGE_KEY) ?? null
   useAgentFormStore.setState(useAgentFormStore.getInitialState(), true)
   useAgentFormViewStore.setState(useAgentFormViewStore.getInitialState(), true)
   if (disk === null) probeStorage.delete(AGENT_FORM_STORAGE_KEY)
   else probeStorage.set(AGENT_FORM_STORAGE_KEY, disk)
   await useAgentFormStore.persist.rehydrate()
+  setPreviewCardFits(!narrow, { animate: false })
 }
 
 export type Probe = Awaited<ReturnType<typeof bootProbe>>
@@ -95,7 +96,8 @@ export async function bootProbe(input: {
   probeStorage.clear()
   probeStorage.set(AGENT_FORM_STORAGE_KEY, input.blob ?? oldBlob(input.forms ?? {}))
   setProbeNarrow(input.narrow, { silent: true })
-  await resetFromDisk()
+  let narrowNow = input.narrow
+  await resetFromDisk(narrowNow)
   useWorkbenchStore.setState({ workspaceMode: input.page === 'creation' ? 'creation' : input.page, agentRecallNonce: 0, projectAgentDockCollapsed: false } as never)
 
   let created: ProbeNode[] = []
@@ -186,14 +188,16 @@ export async function bootProbe(input: {
     },
     /** 拉宽 / 拉窄（跨阈值）。 */
     resize(narrow: boolean) {
+      narrowNow = narrow
       setProbeNarrow(narrow)
+      setPreviewCardFits(!narrow)
       renderer.flushPassiveEffects()
       render()
     },
     /** 关掉应用再开（同一窗宽）：只剩磁盘那份。 */
     async relaunch() {
       renderer.close()
-      await resetFromDisk()
+      await resetFromDisk(narrowNow)
       created = []
       render()
       render()

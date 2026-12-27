@@ -34,6 +34,20 @@ const JOB_TRANSITIONS: Record<ProductionJobStatus, readonly ProductionJobStatus[
   too_late: [],
 };
 
+/** 有条件的边：平时没有这条路，条件成立才开。条件以外的走法一律抛，和表里没有的边一样。 */
+type JobEdgeCondition = (job: ProductionJob, patch: Partial<ProductionJob> | undefined) => boolean;
+
+/** 脚本受理了、手里只有本机回执、又没有查询步骤：它发没发出去得去供应商那里对，退回「结果未知」。只这一种受理过的能退。 */
+const scriptWritesUnconfirmed: JobEdgeCondition = (job, patch) =>
+  job.scriptWritesAnswered !== true && patch?.scriptWritesAnswered === false
+  && patch.errorCode === "script_writes_unconfirmed" && patch.providerTaskId === "";
+
+const CONDITIONAL_JOB_TRANSITIONS: Partial<Record<ProductionJobStatus, Partial<Record<ProductionJobStatus, JobEdgeCondition>>>> = {
+  provider_accepted: { submission_unknown: scriptWritesUnconfirmed },
+  polling: { submission_unknown: scriptWritesUnconfirmed },
+  needs_attention: { submission_unknown: (job, patch) => jobAwaitsRetrieval(job) && scriptWritesUnconfirmed(job, patch) },
+};
+
 const RUN_TRANSITIONS: Record<ProductionRunStatus, readonly ProductionRunStatus[]> = {
   // P4 S4 adds `draft → running`: a semantic multi-shot batch (playbook `generation.single-shot`) has a
   // minimal lifecycle — it stays `draft` while the plan is edited/sealed, then the batch scheduler drives
@@ -76,11 +90,7 @@ export function transitionJob(
   updatedAt: string,
   patch?: Partial<ProductionJob>,
 ): ProductionJob {
-  // Only an unconfirmed script without a query route may put an accepted local receipt in reconciliation.
-  const unresolved = status === "submission_unknown" && (current.status === "provider_accepted" || current.status === "polling" || jobAwaitsRetrieval(current))
-    && current.scriptWritesAnswered !== true && patch?.scriptWritesAnswered === false
-    && patch.errorCode === "script_writes_unconfirmed" && patch.providerTaskId === "";
-  if (!unresolved && !JOB_TRANSITIONS[current.status].includes(status)) {
+  if (!JOB_TRANSITIONS[current.status].includes(status) && !CONDITIONAL_JOB_TRANSITIONS[current.status]?.[status]?.(current, patch)) {
     throw new IllegalProductionTransitionError("job", current.status, status);
   }
   return { ...current, status, updatedAt };

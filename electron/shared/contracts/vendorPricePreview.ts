@@ -75,7 +75,7 @@ export type VendorPriceUnknown = { kind: "unknown"; reason: PriceUnknownReason; 
 /**
  * 跑在创作者自己机器上的供应商（本地 ComfyUI）：不花供应商的钱，已知是 0（`unit: "usd"`、`usd: 0`）。
  * 不是 `VendorPriceQuote`——印价的函数只收 `VendorPriceQuote`，所以它印不成「0」（和以前一样键上不印）；
- * 合计时不进任何单位的桶，也不算「估不出」；账本记已知 0；付费闸认它不核令牌。
+ * 合计时不进任何单位的桶，也不算「估不出」；账本记已知 0；点头的卡上不印价。
  */
 export type VendorPriceLocal = {
   kind: "local"; origin: "local"; source: string; vendorName?: string;
@@ -95,7 +95,7 @@ export type RoughPriceBasis = typeof ROUGH_PRICE_BASES[number];
 /** 仅供展示。金额与正式报价同形，判别值独立，不能交给要求 VendorPriceQuote 的消费者。 */
 export type VendorPriceRough = {
   kind: "rough";
-  mediaKind: "image" | "video";
+  mediaKind: "image" | "video" | "text";
   origin: "snapshot";
   /** 固定预扣按次展示，不附加每秒或每张的单位。 */
   perCall?: true;

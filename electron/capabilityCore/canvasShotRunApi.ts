@@ -159,6 +159,7 @@ export function readCanvasProjectIdentity(
 
 /** 回执现读现算哈希的次数（只有没带哈希的旧调用方会走到；测试看它涨没涨，按 fd 读的 fs spy 会恒空）。 */
 let receiptArtifactRereads = 0;
+/** @internal 只给测试用 */
 export function __canvasReceiptArtifactRereadsForTests(): number {
   return receiptArtifactRereads;
 }
@@ -230,13 +231,12 @@ export function canvasAwareOutputMaterializer(projectRoot: string, generic: Pick
     || generic.materialize({ projectId: input.projectId, providerTaskId: input.providerTaskId, output: input.output, providerId: input.job.provider });
 }
 
-/** 一个画布节点这一次生成的候选：冻进合同的就是渲染层拼好的那一份请求（`parameters = { vendor, request }`）。 */
+/** 一个画布节点这一次生成的候选：点头和冻进合同的都是渲染层拼好的那一份请求（`parameters = { vendor, request }`）。 */
 export function canvasCandidate(
   runId: string,
   vendor: string,
   modelKey: string,
-  request: CanvasShotRequest | null,
-  kind: string,
+  request: CanvasShotRequest,
   revision: number,
 ): PlanCandidate {
   return {
@@ -245,8 +245,8 @@ export function canvasCandidate(
     moduleId: "generation.canvas",
     providerId: canvasProviderId(vendor),
     modelId: modelKey,
-    mode: kind,
-    prompt: request?.prompt ?? "",
+    mode: request.kind,
+    prompt: request.prompt,
     parameters: { vendor, request },
     references: [],
   };

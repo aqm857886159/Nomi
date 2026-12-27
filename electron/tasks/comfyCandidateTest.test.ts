@@ -9,7 +9,7 @@ vi.mock("../catalog/comfyuiCandidateLifecycle", () => ({
   failComfyCandidateRevision: lifecycle.fail,
 }));
 
-import { cancelComfyCandidateTest, runComfyCandidateTest } from "./comfyCandidateTest";
+import { runComfyCandidateTest } from "./comfyCandidateTest";
 import type { TaskResult } from "../runtime";
 
 const payload = {
@@ -75,24 +75,18 @@ describe("Comfy candidate test lifecycle", () => {
     }));
   });
 
-  it.each(["failed", "throw", "poll", "cancel"])("cleans the exact staged revision on %s", async (failure) => {
+  it.each(["failed", "throw", "poll"])("cleans the exact staged revision on %s", async (failure) => {
     lifecycle.active.mockReset().mockReturnValue(null); lifecycle.resolve.mockReset(); lifecycle.fail.mockReset();
     const runTask = failure === "throw" ? vi.fn().mockRejectedValue(new Error("network"))
-      : vi.fn().mockResolvedValue({ id: "task-1", kind: "text_to_video", status: failure === "poll" || failure === "cancel" ? "queued" : "failed", assets: [], raw: {} });
+      : vi.fn().mockResolvedValue({ id: "task-1", kind: "text_to_video", status: failure === "poll" ? "queued" : "failed", assets: [], raw: {} });
     const fetchTaskResult = failure === "poll" ? vi.fn().mockRejectedValue(new Error("poll network")) : vi.fn();
-    const sleep = failure === "cancel" ? vi.fn((_ms: number, signal: AbortSignal) => new Promise((_resolve, reject) => {
-      signal.addEventListener("abort", () => reject(signal.reason), { once: true });
-    })) : vi.fn().mockResolvedValue(undefined);
-    const pending = runComfyCandidateTest(payload, { runTask, fetchTaskResult, sleep, timeoutMs: 2_000 });
-    if (failure === "cancel") {
-      await vi.waitFor(() => expect(sleep).toHaveBeenCalled());
-      expect(cancelComfyCandidateTest({ revisionId: "revision-1" })).toEqual({ ok: true });
-    }
-    await expect(pending).resolves.toMatchObject({ ok: false, revisionId: "revision-1" });
+    const sleep = vi.fn().mockResolvedValue(undefined);
+    await expect(runComfyCandidateTest(payload, { runTask, fetchTaskResult, sleep, timeoutMs: 2_000 }))
+      .resolves.toMatchObject({ ok: false, revisionId: "revision-1" });
     expect(lifecycle.fail).toHaveBeenCalledWith(expect.objectContaining({ revisionId: "revision-1" }));
   });
 
-  it("times out a provider submission that never settles and cleans the exact staged revision", async () => {
+  it("times out a provider submission that never settles, cleans the exact staged revision and frees it for another try", async () => {
     lifecycle.active.mockReset().mockReturnValue(null); lifecycle.resolve.mockReset(); lifecycle.fail.mockReset();
     const runTask = vi.fn(() => new Promise<TaskResult>(() => undefined));
 
@@ -102,16 +96,6 @@ describe("Comfy candidate test lifecycle", () => {
       timeoutMs: 10,
     })).resolves.toMatchObject({ ok: false, revisionId: "revision-1", reasonCode: "candidate_timeout" });
     expect(lifecycle.fail).toHaveBeenCalledWith(expect.objectContaining({ revisionId: "revision-1" }));
-  });
-
-  it("cancels a provider submission that has not returned without leaking its in-flight revision", async () => {
-    lifecycle.active.mockReset().mockReturnValue(null); lifecycle.resolve.mockReset(); lifecycle.fail.mockReset();
-    const runTask = vi.fn(() => new Promise<TaskResult>(() => undefined));
-    const first = runComfyCandidateTest(payload, { runTask, fetchTaskResult: vi.fn(), timeoutMs: 2_000 });
-    await vi.waitFor(() => expect(runTask).toHaveBeenCalledOnce());
-    expect(cancelComfyCandidateTest({ revisionId: "revision-1" })).toEqual({ ok: true });
-    await expect(first).resolves.toMatchObject({ ok: false, revisionId: "revision-1", reasonCode: "candidate_cancelled" });
-    expect(lifecycle.fail).toHaveBeenCalledWith(expect.objectContaining({ revisionId: "revision-1" }));
 
     const secondRun = vi.fn().mockResolvedValue({
       id: "task-2", kind: "text_to_video", status: "failed", assets: [], raw: {},
@@ -119,10 +103,5 @@ describe("Comfy candidate test lifecycle", () => {
     await expect(runComfyCandidateTest(payload, { runTask: secondRun, fetchTaskResult: vi.fn() }))
       .resolves.toMatchObject({ ok: false });
     expect(secondRun).toHaveBeenCalledOnce();
-  });
-
-  it("treats repeated exact cancellation as idempotent", () => {
-    expect(cancelComfyCandidateTest(payload.candidate)).toEqual({ ok: true });
-    expect(cancelComfyCandidateTest(payload.candidate)).toEqual({ ok: true });
   });
 });

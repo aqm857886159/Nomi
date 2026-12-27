@@ -16,12 +16,11 @@ import { bundleProduct, openProductPage, type ProductBundle } from '../../design
 const HARNESS = `
 import React from 'react'
 import { createRoot } from 'react-dom/client'
-import { flushSync } from 'react-dom'
 import { Notifications } from '@mantine/notifications'
 import { NomiPreviewHost } from './src/design/previewHost'
 import WorkbenchEditor from './src/workbench/creation/WorkbenchEditor'
-import { playTypewriter } from './src/workbench/onboarding/journeyTypewriter'
 import { useWorkbenchStore } from './src/workbench/workbenchStore'
+import { useGenerationCanvasStore } from './src/workbench/generationCanvas/store/generationCanvasStore'
 import { getDocumentSessionPort } from './src/workbench/project/documentSessionPort'
 import { openLocalProject, saveProjectRecord } from './src/workbench/project/projectRepository'
 import { readCurrentWorkbenchProjectPayload, restoreWorkbenchProjectPayload } from './src/workbench/project/workbenchProjectSession'
@@ -54,26 +53,6 @@ window.stamps = () => Object.fromEntries(store().workbenchDocuments.map((item) =
 window.open = (id) => store().setActiveDocumentId(id)
 window.remove = (id) => store().deleteWorkbenchDocument(id)
 window.addDocument = () => store().addWorkbenchDocument()
-window.typeDemo = async (story, switchAfter) => {
-  const started = Date.now
-  let delay = 0
-  const seen = []
-  Date.now = () => started() + delay
-  try {
-    await playTypewriter({
-      title: '引导', story, charMs: 15, shouldAbort: () => false,
-      setDocument: document => {
-        const changeInstance = switchAfter && seen.at(-1) === switchAfter
-        if (changeInstance) flushSync(window.park)
-        store().setWorkbenchDocument(document)
-        if (changeInstance) flushSync(window.show)
-        seen.push(docToPlainText(document.contentJson))
-        if (seen.at(-1) === '海边') delay = 1200
-      },
-    })
-    return seen
-  } finally { Date.now = started }
-}
 /** 编辑器以外的一方（Agent、外部工具）把整篇换成这几行；不是字的那行是现成的一块（表格）。 */
 window.writeFromOutside = (id, lines) => {
   const current = store().workbenchDocuments.find((item) => item.id === id)
@@ -97,6 +76,20 @@ window.park = () => root.render(null)
 window.show = () => root.render(
   <NomiPreviewHost locale="zh-CN"><div style={{ width: 800, height: 500 }}><WorkbenchEditor /></div><Notifications /></NomiPreviewHost>,
 )
+
+// 选段建草稿留在写作页。预先选一张真实画布卡，查后一张是否抢了原选区。
+window.startDraftSelection = () => {
+  useWorkbenchStore.setState({ workspaceMode: 'creation' })
+  return useGenerationCanvasStore.getState().addNode({ kind: 'image', title: 'Before', prompt: 'Existing' }).id
+}
+window.readDraftSelection = () => {
+  const { nodes, selectedNodeIds } = useGenerationCanvasStore.getState()
+  return {
+    mode: store().workspaceMode, selectedNodeIds,
+    nodes: nodes.map(({ kind, prompt }) => ({ kind, prompt })),
+    selection: window.liveEditor().state.selection.toJSON(),
+  }
+}
 
 // 复现 700 × 720 工作区。只替换外壳的可移动浮窗，文稿、选区、按钮与滚动沿用产品。
 window.withWritingPanel = locale => {
@@ -200,6 +193,26 @@ afterEach(async () => {
   try { expect(await call('window.pageErrors')).toEqual([]) } finally { await page.close() }
 })
 
+it('选段建图片和视频草稿时留在正文，画布原来选中的卡不变', async () => {
+  const id = await call<string>('window.startDraftSelection()')
+  const before = await docNow()
+  const nodes = [{ kind: 'image', prompt: 'Existing' }]
+  for (const [index, kind, prompt] of [[0, 'image', 'A one.'], [1, 'video', 'A two.']] as const) {
+    await page.locator(EDITOR + ' p').nth(index).click()
+    await press('Home')
+    await press('Shift+End')
+    // 原生 Shift+End 会先返回，再由 ProseMirror 处理 selectionchange。选段工具出现后才读端点。
+    const action = page.locator('[data-selection-action="' + kind + '"]')
+    await action.waitFor()
+    const selected = await call('window.liveEditor().state.selection.toJSON()')
+    expect(selected).toEqual({ type: 'text', anchor: index ? 9 : 1, head: index ? 15 : 7 })
+    await action.click()
+    nodes.push({ kind, prompt })
+    expect(await call('window.readDraftSelection()')).toEqual({ mode: 'creation', selectedNodeIds: [id], nodes, selection: selected })
+    expect(await docNow()).toEqual(before)
+  }
+})
+
 it.each(['zh-CN', 'en'])('700px 写作浮窗移动和收起后，原段十个动作仍能命中 · %s', async locale => {
   await page.setViewportSize({ width: 700, height: 720 })
   const content = ['src/workbench/creation/*.tsx', 'src/workbench/common/*.tsx', 'src/workbench/WorkspacePanelFrame.ts', 'src/design/actions*.tsx']
@@ -215,6 +228,11 @@ it.each(['zh-CN', 'en'])('700px 写作浮窗移动和收起后，原段十个动
     const { left, right, top, height } = button.getBoundingClientRect()
     return [(left + right) / 2, right - 3].every(x => button.contains(document.elementFromPoint(x, top + height / 2)))
   }).length)
+  // 跨段时只有链接本来就不能点。九项均命中，并单独核对禁用项，避免少渲染一颗也能通过。
+  const checkCrossParagraph = async () => {
+    await expect.poll(available).toBe(9)
+    expect(await bar.locator('button:disabled').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-rich-text-action')))).toEqual(['link'])
+  }
   const selection = () => call('window.liveEditor().state.selection.toJSON()')
   const scroll = page.locator('.workbench-editor__scroll')
   const original = await docNow()
@@ -222,7 +240,7 @@ it.each(['zh-CN', 'en'])('700px 写作浮窗移动和收起后，原段十个动
   const offset = await scroll.evaluate(el => el.scrollTop)
   expect(selected).toEqual({ type: 'text', anchor: 35, head: 57 })
   expect(await bar.getAttribute('data-placement')).toBe('dock')
-  expect(await available()).toBe(10)
+  await checkCrossParagraph()
 
   const layer = page.locator('[data-shell-agent-layer]')
   const move = (x: number, y: number) => layer.evaluate((el, [x, y]) => {
@@ -233,7 +251,7 @@ it.each(['zh-CN', 'en'])('700px 写作浮窗移动和收起后，原段十个动
   }, [x, y])
   await move(231, 151)
   await layer.locator('input').click()
-  await expect.poll(available).toBe(10)
+  await checkCrossParagraph()
   expect(await selection()).toEqual(selected)
   expect(await scroll.evaluate(el => el.scrollTop)).toBe(offset)
   expect(await docNow()).toEqual(original)
@@ -243,11 +261,11 @@ it.each(['zh-CN', 'en'])('700px 写作浮窗移动和收起后，原段十个动
   await expect.poll(() => bar.evaluate(el => el instanceof HTMLElement && el.inert && getComputedStyle(el).visibility === 'hidden')).toBe(true)
   expect(await available()).toBe(0)
   await move(123, 0)
-  await expect.poll(available).toBe(10)
+  await checkCrossParagraph()
   await move(231, 151)
-  await expect.poll(available).toBe(10)
+  await checkCrossParagraph()
   await layer.evaluate(el => { el.setAttribute('data-agent-form', 'dock'); el.firstElementChild!.remove() })
-  await expect.poll(available).toBe(10)
+  await checkCrossParagraph()
   expect(await selection()).toEqual(selected)
   await bar.locator('[data-rich-text-action="bold"]').click()
   expect(await call('window.liveEditor().isActive("bold")')).toBe(true)
@@ -255,6 +273,9 @@ it.each(['zh-CN', 'en'])('700px 写作浮窗移动和收起后，原段十个动
   expect(await docNow()).toEqual(original)
   await bar.locator('[data-selection-action="storyboard"]').click()
   expect(await call('window.receivedSelection')).toBe('small boat 2\nA small')
+  await call('window.liveEditor().chain().focus().setTextSelection({from: 35, to: 45}).run()')
+  await expect.poll(available).toBe(10)
+  expect(await bar.locator('[data-rich-text-action="link"]').isEnabled()).toBe(true)
 }, 30_000)
 
 describe('写作页：两篇文稿各是各的', () => {
@@ -361,53 +382,6 @@ describe('写作页：两篇文稿各是各的', () => {
     await page.requestGC()
     // 现在这个在用，刚离开的那个还有人拿着，乙篇的第一个也留着（乙篇的撤销记录用的是它那份 schema）；中间的都得放掉。
     expect(await call('window.seen.slice(1, -2).filter((ref) => ref.deref()).length')).toBe(0)
-  })
-
-  it('引导逐字写入只增加一篇，跨段暂停后一次撤销回到空稿、一次重做恢复整段', async () => {
-    const before = await bodies()
-    const story = '海边\n\n日出'
-    const seen = await call<string[]>(`window.typeDemo(${JSON.stringify(story)})`)
-    const { A: first, B: second, ...added } = await bodies()
-    expect({ first, second, added: Object.values(added) }).toEqual({ first: before.A, second: before.B, added: ['海边\n日出'] })
-    expect(seen).toEqual(expect.arrayContaining(['海', '海边', '海边\n日']))
-    await page.locator(`${EDITOR} p`).first().click()
-    await press(UNDO)
-    expect(await bodies()).toEqual({ ...before, [Object.keys(added)[0]]: '' })
-    await press(REDO)
-    expect(await bodies()).toEqual({ ...before, ...added })
-  })
-
-  it('回放换实例时接住前面已经写出的字，整篇只退一步，用户接写分开退', async () => {
-    const before = await bodies()
-    const story = '路过海边，风刚刚停。'
-    await call(`window.typeDemo(${JSON.stringify(story)}, "路过海边")`)
-    const added = Object.keys(await bodies()).find((id) => !(id in before))!
-    await page.locator(EDITOR).click()
-    await press('End')
-    await page.keyboard.insertText('续')
-    expect((await bodies())[added]).toBe(story + '续')
-    await press(UNDO)
-    expect((await bodies())[added]).toBe(story)
-    await press(UNDO)
-    expect(await bodies()).toEqual({ ...before, [added]: '' })
-    await press(REDO)
-    expect((await bodies())[added]).toBe(story)
-  })
-
-  it('创作页加载晚于播放时，挂载前留空，第一帧也能撤回', async () => {
-    await call('window.park()')
-    await page.locator(EDITOR).waitFor({ state: 'detached' })
-    await call('void (window.typing = window.typeDemo("晚挂载的开头也要能撤回"))')
-    await page.waitForTimeout(230)
-    const added = Object.keys(await bodies()).find((id) => !['A', 'B'].includes(id))!
-    const initial = (await bodies())[added]
-    await call('window.show()')
-    await call('window.typing')
-    await page.locator(EDITOR).click()
-    await press(UNDO)
-    expect([initial, (await bodies())[added]]).toEqual(['', ''])
-    await press(REDO)
-    expect((await bodies())[added]).toBe('晚挂载的开头也要能撤回')
   })
 
   it('新建一篇以后撤销，新的那篇还是空的', async () => {

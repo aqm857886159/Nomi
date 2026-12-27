@@ -13,9 +13,8 @@
 //   · board:WindowNarrow/preview.grid-rows —— 两条路都量：① 直接以 1100×720 打开预览页（协调 11-08 定的验收条件）；
 //     ② 预览页开着、窗口从 900 高缩到 720（调研当时的路径）。整页跟窗口一样高，Nomi 栏里付费卡的「生成」「取消」
 //     和底部输入框都在窗内，整页不出竖向滚动。
-//   · board:WindowNarrow/preview.side-strips —— 素材 / 属性收成的条照常画、宽 32、有名字；播放键和时间轴在窗内。
-//   · board:WindowNarrow/preview.min-player-comment —— panelLayout.ts 注释写的那笔账：Nomi 停靠时（1100）主区 684，
-//     播放器 ≥ 底线 400，点开的那一栏放得下。700–约 740 宽点不开是已知限制（用户 11-08「A 记为已知限制」），这里不量。
+//   · board:WindowNarrow/preview.side-strips —— 片库收成的条照常画、宽 32、有名字；播放键和时间轴在窗内。
+//   · board:WindowNarrow/preview.min-player-comment —— 1100 宽时右边那张卡先收着，点纸人头叫出来，片子还有 684。
 // 中文 · 浅色一轮，英文 · 暗色一轮（截图两轨）。隔离资料 + 本机夹具供应商，一笔都不花（最后在卡上点「取消」）。
 //
 // NOMI_WALK_PHASE=before：在修复前的构建上跑，只量、只截图、不判（报告里记「改前」的数）；默认 after，全部断言。
@@ -23,7 +22,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { applyColorSchemeForShot, clickOrFail, expect, expectAbsent, proveProbe } from './_assert.mjs'
-import { AGENT_PANEL, setAppLanguage, switchWorkspace } from './_shell.mjs'
+import { AGENT_PANEL, NOMI_ENTRY_COLLAPSED, setAppLanguage, switchWorkspace } from './_shell.mjs'
 import { createPresenter } from './_spendCardWalk.mjs'
 import { APPROVAL_CARD, closeSpendCard, COMPOSER, createRuntimeWalk, expandResidentPanel, INTERVENTION_CONFIRM, INTERVENTION_REJECT, openCanvas, PREVIEW_PANEL, recorded } from './agent-runtime-walk-support.mjs'
 
@@ -204,7 +203,7 @@ function previewGeometry(win) {
       spendCard: box(document.querySelector(`${agent} ${spend}`)),
       spendConfirm: box(document.querySelector(`${agent} ${spend} ${confirm}`)),
       spendReject: box(document.querySelector(`${agent} ${spend} ${reject}`)),
-      play: box(document.querySelector('.workbench-preview-player__play')),
+      play: box(document.querySelector('[data-preview-play]')),
       player: box(document.querySelector('.workbench-preview .workbench-preview-player')),
       timeline: box(document.querySelector('.workbench-preview .workbench-timeline__ruler-content') ?? document.querySelector('.workbench-preview .workbench-timeline__tracks')),
       rails,
@@ -236,6 +235,9 @@ async function previewStation(walk, win, round) {
   await switchWorkspace(win, 'preview', `${round}：预览页`)
   await expect(win.locator('#editing-surface-root')).toBeVisible()
   await win.waitForTimeout(800)
+  // 1100 宽放不下三块，右边那张卡自己收着，纸人头上写着有事等他：点它，付费卡就在里面。
+  if (await win.locator(NOMI_ENTRY_COLLAPSED).count()) await clickOrFail(win.locator('.workbench-preview [data-shell-agent-collapsed-capsule]'), `${round}：点右下角的纸人头`)
+  await win.waitForTimeout(400)
   await expect(win.locator(`${PREVIEW_PANEL} ${SPEND}`), `${A.rows}（${round}）：预览页 Nomi 栏里那张付费卡在`).toBeAttached()
   const g = await previewGeometry(win)
   report.preview1100x720 = g

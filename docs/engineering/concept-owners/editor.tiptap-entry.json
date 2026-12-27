@@ -54,10 +54,6 @@
     {
       "path": "src/workbench/generationCanvas/nodes/TextNodeComposer.tsx",
       "symbol": "TextNodeComposer"
-    },
-    {
-      "path": "src/workbench/onboarding/journeyTypewriter.ts",
-      "symbol": "playTypewriter"
     }
   ],
   "forbidden_derivations": [],

@@ -15,6 +15,10 @@ import { encodeStructuredErrorMessage } from '../../../../electron/vendor/vendor
 import { planOfWaves } from './generationScopeTestPlans.testkit'
 import { productionRunApi } from '../../production/productionRunApi'
 const calls = vi.hoisted(() => ({ poll: vi.fn(), open: vi.fn(), execute: vi.fn(), consent: vi.fn(), notify: vi.fn(), hosting: vi.fn() }))
+vi.mock('./approvedCanvasRequest', async importOriginal => ({
+  ...await importOriginal<typeof import('./approvedCanvasRequest')>(),
+  ...(await import('./approvedCanvasRequestTestUtils')).approvalsForTest,
+}))
 vi.mock('../../api/taskApi', () => ({ canvasResendDecide: (input: Parameters<typeof import('../../api/canvasResendDecideTestUtils').canvasResendDecideLikeMain>[0]) => import('../../api/canvasResendDecideTestUtils').then(fake => fake.canvasResendDecideLikeMain(input)), canvasOpenRuns: calls.open, pollCanvasShotRun: calls.poll, fetchWorkbenchTaskResultByVendor: vi.fn(), consentCanvasShots: calls.consent, withdrawCanvasShots: vi.fn(), releaseCanvasShotRun: vi.fn(async () => undefined) }))
 vi.mock('./generationNodeExecutor', () => ({ generationNodeExecutor: calls.execute }))
 vi.mock('./nodeModelHealth', () => ({ recordNodeModelFailure: vi.fn(), recordNodeModelSuccess: vi.fn() }))

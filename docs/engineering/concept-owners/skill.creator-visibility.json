@@ -24,7 +24,6 @@
     "electron/harness/context/agentContext.ts",
     "electron/agentLane/laneDesktopRuntime.ts",
     "electron/capabilityCore/skillSearchTransportAdapters.ts",
-    "scripts/check-agent-tool-face-usecases.ts",
     "tests/system/agent-tool-face-real-model.mjs",
     "tests/ux/mcp-skills-integration.e2e.mjs"
   ],

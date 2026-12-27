@@ -35,7 +35,7 @@ const PANEL_LAYER_MARKER = '你现在在「生成画布」工作'
 // 核对方法约束到达 system 的中段和末尾，并单独核对主进程发布的动词。
 const PANEL_LAYER_CLAUSES = [
   '多人物的动作、站位、构图和运镜按工具提供的精确参考能力处理；词表表达不了时用自由描述，并说明参考是否真正渲出。',
-  '创建节点不等于生成完成。真实生成、花费、审批与导出以主进程工具结果为准。',
+  '用户要 SVG、HTML、Markdown 等直接制作的产物时，使用可用的产物能力；HTML 动效用 CSS，不依赖沙箱内联脚本。',
 ]
 
 function systemTextOf(body) {
@@ -72,9 +72,12 @@ try {
   for (const clause of PANEL_LAYER_CLAUSES) {
     expect(systemText, `system 里缺少专长层的「${clause}」——像是只到了一部分，检查是否被截断`).toContain(clause)
   }
-  expect(systemText, 'system 的工具手册没有发布现役摆位与运镜动词 stage_shot').toMatch(/^(?:- )?stage_shot: Build or change a 3D-BOX director plan\b/m)
+  // 工具只在工具表里说一遍：表里有它的说明，system 里没有第二份。
+  const stageShot = (wire.body.tools ?? []).find((tool) => tool.function?.name === 'stage_shot')
+  expect(stageShot?.function?.description ?? '', '工具表没有发布现役摆位与运镜动词 stage_shot').toMatch(/^Build or change a 3D-BOX director plan\b/)
+  expect(systemText, 'system 又把工具说明抄了一遍').not.toContain('Build or change a 3D-BOX director plan')
   expect(systemText.indexOf(IDENTITY_MARKER), '专长层应排在共享身份层之后（identity → panel）').toBeLessThan(systemText.indexOf(PANEL_LAYER_MARKER))
-  console.log(`  ✅ wire：system 长度 ${systemText.length}，身份层 + 生成画布专长层 + ${PANEL_LAYER_CLAUSES.length} 条约束 + stage_shot 均在`)
+  console.log(`  ✅ wire：system 长度 ${systemText.length}，身份层 + 生成画布专长层 + ${PANEL_LAYER_CLAUSES.length} 条约束均在，stage_shot 在工具表里`)
 
   // ========== 判定 ②：模型回复渲染回常驻面板（用户看得见这一轮跑通了） ==========
   const assistantItem = win.locator(`${CANVAS_PANEL} ${ASSISTANT_MESSAGE}`).last()

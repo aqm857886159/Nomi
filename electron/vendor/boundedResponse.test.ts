@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { BoundedResponseError, readBoundedResponseBytes, readBoundedResponseText } from "./boundedResponse";
+import { BoundedResponseError, readBoundedResponseBytes } from "./boundedResponse";
 
-describe("readBoundedResponseText", () => {
+describe("readBoundedResponseBytes limits", () => {
   it("cancels a streaming response immediately after the hard byte limit", async () => {
     const cancel = vi.fn(async () => {});
     let reads = 0;
@@ -16,7 +16,7 @@ describe("readBoundedResponseText", () => {
       },
     } as unknown as Response;
 
-    const error = await readBoundedResponseText(response, { maxBytes: 16 }).catch((caught) => caught);
+    const error = await readBoundedResponseBytes(response, { maxBytes: 16 }).catch((caught) => caught);
     expect(error).toBeInstanceOf(BoundedResponseError);
     expect(error).toMatchObject({ code: "response_too_large" });
     expect(cancel).toHaveBeenCalledTimes(1);
@@ -29,14 +29,14 @@ describe("readBoundedResponseText", () => {
       headers: new Headers({ "Content-Length": "999" }),
       body: { getReader: () => ({ read, cancel: vi.fn() }) },
     } as unknown as Response;
-    await expect(readBoundedResponseText(response, { maxBytes: 10 })).rejects.toMatchObject({ code: "response_too_large" });
+    await expect(readBoundedResponseBytes(response, { maxBytes: 10 })).rejects.toMatchObject({ code: "response_too_large" });
     expect(read).not.toHaveBeenCalled();
   });
 
   it("cancels a stalled reader when its shared timeout/cancellation signal aborts", async () => {
     const controller = new AbortController();
     const response = new Response(new ReadableStream({ pull: () => new Promise(() => {}) }));
-    const pending = readBoundedResponseText(response, { maxBytes: 32, signal: controller.signal });
+    const pending = readBoundedResponseBytes(response, { maxBytes: 32, signal: controller.signal });
     controller.abort();
     await expect(pending).rejects.toMatchObject({ code: "response_cancelled" });
   });
@@ -51,7 +51,7 @@ describe("readBoundedResponseText", () => {
         cancel: vi.fn(async () => { rejectRead(new Error("reader aborted")); throw new Error("cancel transport failed"); }),
       }) },
     } as unknown as Response;
-    const pending = readBoundedResponseText(response, { maxBytes: 32, signal: controller.signal });
+    const pending = readBoundedResponseBytes(response, { maxBytes: 32, signal: controller.signal });
     controller.abort(new DOMException("deadline", "TimeoutError"));
     await expect(pending).rejects.toMatchObject({ code: "response_timeout" });
   });
