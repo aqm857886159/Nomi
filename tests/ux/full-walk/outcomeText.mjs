@@ -101,6 +101,10 @@ export const CHARGE_RISK_DISCLOSURE_KEYS = Object.freeze([
   'generationCommon.spend.resend.waiting',
   // 协调 2026-12-24 登记；依据用户 11-03 定的「结果不明的扣费提示保留原句、按键精确放行」和 11-15 定的「不断言实扣」。
   'onboardingProviders.customCall.testCancelled',
+  // 协调 2026-12-27 点名核过（#91）：都是说不准成没成，或再发一次真会再扣；依据同上两条。
+  'shotTable.interrupted',
+  'assetLibrary.pasteLink.errUpstream',
+  'runtime.modelTrial.scriptOrderMessage',
 ])
 /**
  * 只在他电脑上做的事：改字、换照片不发任何请求，不经过任何供应商，「不花钱」是 Nomi 自己能保证的事实。

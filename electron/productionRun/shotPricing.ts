@@ -38,8 +38,7 @@ export function ledgerShotPriceOf(price: VendorPricePreview | null): ShotPrice {
  * 这里曾经住着 `GenerationPricingUnavailableError` / `assertKnownShotPrice`（`generation_pricing_unknown`）：
  * 目录证明不了价格 → 整条付费门拒绝。2026-09-21 用户拍板删除，**没有留 fallback**（P1）。
  *
- * 它当初要防的是「把未知静默当成 0 元放行」，而拒绝生成只是当时选的手段——同一个仓库里另一条
- * 钱闸（`electron/spendGrant.ts` 的 `unknownRemaining` 名额位）从来没这么选，证明「不当 0」和
+ * 它当初要防的是「把未知静默当成 0 元放行」，而拒绝生成只是当时选的手段：「不当 0」和
  * 「能生成」可以同时成立。现在这件事由**类型**守：授权信封的 `price.maximum: number | null` +
  * `budget.unknownJobCount`，让编译器在每一处求和/比较的地方拦住「顺手当 0」（R17）。
  *

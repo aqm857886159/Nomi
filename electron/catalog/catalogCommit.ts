@@ -1,4 +1,4 @@
-import { firstString, isJsonRecord, nowIso, trim, type JsonRecord } from "../jsonUtils";
+import { isJsonRecord, nowIso, type JsonRecord } from "../jsonUtils";
 import { humanizeModelKey } from "./modelLabel";
 import { newapiImageEditProfileForModel, newapiTransportFor, type NewapiImageEditProtocol } from "./newapiTransport";
 import { consumedCanonicalKeys } from "./paramTranslate";
@@ -6,7 +6,6 @@ import { builtinVendorKeyForHostname } from "./builtinVendorSeeds";
 import type { NativeWireProfile } from "./nativeWireProfiles";
 import { hardenedFetchText } from "../hardenedFetch";
 import type { BillingModelKind, HttpOperation, Model, ProfileKind, Vendor } from "./types";
-import type { ProfileOperationStage, TaskRequest } from "../runtime";
 import { modelHasPublishedExecution } from "../shared/modelPublication";
 import {
   ADAPTER_CANDIDATE_MODEL_PREDECESSORS,
@@ -437,11 +436,8 @@ export function deriveVendorKeyFromBaseUrl(baseUrl: string): string {
  * （Ollama / ComfyUI / 各类中转），存了再在首次调用时按真实 vendor 错误报人话（runtime 已结构化
  * VendorRequestError + describeNetworkError），比在接入时阻断更诚实，也不会把合法模型挡在门外。
  *
- * 注意覆盖边界（别误以为已有兜底）：`testModelCatalogMapping`（IPC nomi:model-catalog:mapping:test）
- * 只覆盖**带 mapping** 的 image/video/异步模型；本路径提交的 text/chat 走直连 AI SDK、刻意无 mapping，
- * 因此**不被那条测试覆盖**——这一路目前确无显式连通性入口。补一个**非阻断、用户主动触发**的
- * 「测试连接」（轻量 GET {baseUrl}/models 探活，仅提示不拦提交）是合理的后续；但它需要新增
- * main.ts IPC + desktopClient 入口（均在本次作用域外），故此处暂记缺口、不落半截 dead export。
+ * 注意覆盖边界（别误以为已有兜底）：本路径提交的 text/chat 走直连 AI SDK、刻意无 mapping，目前没有显式连通性入口。补一个**非阻断、
+ * 用户主动触发**的「测试连接」（轻量 GET {baseUrl}/models 探活，仅提示不拦提交）是合理的后续；此处暂记缺口、不落半截 dead export。
  */
 /** 标准参数控件 → onboarding field 形状（落 model.meta.parameters；标准参数无文档 evidence，标 standard）。 */
 function paramsToOnboardingFields(
@@ -541,113 +537,5 @@ export async function fetchModelCatalogDocs(payload: unknown): Promise<unknown> 
     text: text.slice(0, max),
     truncated: text.length > max,
     diagnostics: [],
-  };
-}
-
-export async function testModelCatalogMapping(id: string, payload: unknown): Promise<unknown> {
-  const {
-    billingKindForTaskKind,
-    buildProfileHttpRequest,
-    buildProfileTaskResult,
-    executeProfileOperation,
-    findExecutableModelForTask,
-  } = await import("../runtime");
-  const mapping = readCatalog().mappings.find((item) => item.id === id);
-  const raw = payload as JsonRecord | undefined;
-  if (!mapping) {
-    return {
-      mappingId: id,
-      vendorKey: "",
-      taskKind: "chat",
-      stage: raw?.stage || "create",
-      executed: false,
-      ok: false,
-      diagnostics: ["Mapping not found."],
-      request: null,
-    };
-  }
-  const stage: ProfileOperationStage = raw?.stage === "result" ? "result" : raw?.stage === "query" ? "query" : "create";
-  const operation: HttpOperation | undefined = stage === "create" ? mapping.create : stage === "query" ? mapping.query : mapping.result;
-  if (!operation) {
-    return {
-      mappingId: id,
-      vendorKey: mapping.vendorKey,
-      taskKind: mapping.taskKind,
-      stage,
-      executed: false,
-      ok: false,
-      diagnostics: [`Mapping has no ${stage} stage.`],
-      request: null,
-    };
-  }
-  const wantedKind = billingKindForTaskKind(mapping.taskKind);
-  const { vendor, model, apiKey } = findExecutableModelForTask(mapping.vendorKey, trim(raw?.modelKey), wantedKind);
-  const request: TaskRequest = {
-    kind: mapping.taskKind,
-    prompt: firstString(raw?.prompt, "Nomi mapping smoke test"),
-    extras: {
-      ...(isJsonRecord(raw?.extras) ? raw?.extras : {}),
-      modelKey: model.modelKey,
-      modelAlias: model.modelAlias || model.modelKey,
-    },
-  };
-  const providerMeta = {
-    query_id: firstString(raw?.taskId),
-    task_id: firstString(raw?.taskId),
-  };
-  const preview = buildProfileHttpRequest({ vendor, model, apiKey, request, operation, providerMeta }).preview;
-  const upstreamResponse = raw && Object.prototype.hasOwnProperty.call(raw, "upstreamResponse") ? raw.upstreamResponse : undefined;
-  if (typeof upstreamResponse !== "undefined") {
-    const normalized = await buildProfileTaskResult({
-      response: upstreamResponse,
-      mapping,
-      operation,
-      request,
-      taskIdFallback: firstString(raw?.taskId, `test-${Date.now()}`),
-      wantedKind,
-    });
-    return {
-      mappingId: id,
-      vendorKey: mapping.vendorKey,
-      taskKind: mapping.taskKind,
-      stage,
-      executed: false,
-      ok: normalized.result.status !== "failed",
-      diagnostics: ["Mapped the provided upstream response without sending a request."],
-      request: preview,
-      response: normalized.result,
-    };
-  }
-  if (!raw?.execute) {
-    return {
-      mappingId: id,
-      vendorKey: mapping.vendorKey,
-      taskKind: mapping.taskKind,
-      stage,
-      executed: false,
-      ok: true,
-      diagnostics: ["Rendered local desktop mapping without sending a request."],
-      request: preview,
-    };
-  }
-  const executed = await executeProfileOperation({ vendor, model, apiKey, request, operation, providerMeta, stage });
-  const normalized = await buildProfileTaskResult({
-    response: executed.response,
-    mapping,
-    operation,
-    request,
-    taskIdFallback: firstString(raw?.taskId, `test-${Date.now()}`),
-    wantedKind,
-  });
-  return {
-    mappingId: id,
-    vendorKey: mapping.vendorKey,
-    taskKind: mapping.taskKind,
-    stage,
-    executed: true,
-    ok: normalized.result.status !== "failed",
-    diagnostics: ["Executed mapping through the desktop runtime."],
-    request: executed.request,
-    response: normalized.result,
   };
 }

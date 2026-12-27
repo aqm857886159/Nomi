@@ -81,7 +81,8 @@ export const zhAssetLibrary = {
     errNotFound: '这条链接解析不到作品。请确认链接完整、作品未删除或未设为私密。',
     errUnsupported: '识别不到抖音或 TikTok 链接。当前仅支持抖音/TikTok 分享链接。',
     errNoPlayUrl: '解析到作品，但取不到可下载的视频直链。可能是纯图文帖，或该源被平台风控临时挡了，稍后再试。',
-    errUpstream: '连接 TikHub 失败或对方临时不可用。第三方抓取源可能随平台风控波动，请稍后重试。',
+    errNoRoute: '连不上 TikHub，这一次没有发出去。换个网络或代理再试。',
+    errUpstream: 'TikHub 没有把结果传回来，这一次可能已经扣费。再点会重新查一次，可能再扣一次。',
     errBadResponse: 'TikHub 返回了预期外的数据。第三方抓取源可能随平台风控波动，请稍后重试。',
   },
   findReference: {
@@ -321,7 +322,8 @@ export const enAssetLibrary = {
     errNotFound: 'No video found for that link. Check the link is complete and the post is not deleted or private.',
     errUnsupported: 'Not a recognized Douyin or TikTok link. Only Douyin/TikTok share links are supported for now.',
     errNoPlayUrl: 'Found the post but could not get a downloadable video URL. It may be an image-only post, or the source was temporarily blocked — try again later.',
-    errUpstream: 'Could not reach TikHub, or it is temporarily unavailable. Third-party scraping sources can fluctuate with platform anti-bot changes — try again later.',
+    errNoRoute: 'Could not reach TikHub, so nothing was sent. Try another network or proxy.',
+    errUpstream: 'TikHub did not return a result, and this attempt may have been charged. Trying again sends a new request and may charge again.',
     errBadResponse: 'TikHub returned unexpected data. Third-party scraping sources can fluctuate with platform anti-bot changes — try again later.',
   },
   findReference: {

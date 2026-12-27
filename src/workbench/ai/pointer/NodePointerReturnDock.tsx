@@ -9,13 +9,14 @@
 // 拉宽 / 拉窄、人点顶栏入口、⌘J、⌘\、选摆法、离开项目、关掉重开——这一枚同一拍就没了。「在不在」没有第二份要跟着清的记录；returnTo 只放回到哪一项、带哪个标签。
 import React, { type JSX } from 'react'
 import { useMachineGaveWay, type AgentFormSurface } from '../../../ui/app-shell/shell/agentFormStore'
+import { cn } from '../../../utils/cn'
 import { useCanvasBottomDockRects } from '../../generationCanvas/reactFlow/useCanvasBottomDockRects'
 import { NodePointerReturnToChat } from './NodePointerGroup'
 import { useNodePointerStore } from './nodePointerStore'
 import { RETURN_DOCK_EDGE_GAP, returnDockBottom } from './returnDockPlacement'
 
-/** 画布那一格里的「回到对话」：对话因为点指向收起时才摆出来。 */
-export function NodePointerReturnDock({ surface }: { surface: AgentFormSurface }): JSX.Element | null {
+/** 画布那一格里的「回到对话」：对话因为点指向收起时才摆出来。`className` 只说它占版面的哪一格（分镜页避开底栏）。 */
+export function NodePointerReturnDock({ surface, className }: { surface: AgentFormSurface; className?: string }): JSX.Element | null {
   const mine = useNodePointerStore((state) => state.returnTo?.surface === surface)
   const gaveWay = useMachineGaveWay(surface)
   const active = mine && gaveWay
@@ -33,7 +34,7 @@ export function NodePointerReturnDock({ surface }: { surface: AgentFormSurface }
   }, [active, docks])
   if (!active) return null
   return (
-    <div ref={hostRef} className="pointer-events-none absolute inset-0 z-[61]" data-node-pointer-return-dock={surface}>
+    <div ref={hostRef} className={cn('pointer-events-none absolute inset-0 z-[61]', className)} data-node-pointer-return-dock={surface}>
       <div className="pointer-events-auto absolute left-1/2 -translate-x-1/2" style={{ bottom }}>
         <NodePointerReturnToChat />
       </div>

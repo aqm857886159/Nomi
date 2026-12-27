@@ -31,7 +31,7 @@
   },
   "electron/ai/onboarding/vendorPricePreview.ts": {
     "complexity": {
-      "count": 2
+      "count": 1
     }
   },
   "electron/ai/onboarding/vendorPriceRequest.ts": {
@@ -234,11 +234,6 @@
   },
   "electron/catalog/dreaminaInputFiles.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 1
-    }
-  },
-  "electron/catalog/priceSnapshotNormalize.ts": {
-    "complexity": {
       "count": 1
     }
   },

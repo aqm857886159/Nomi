@@ -194,6 +194,18 @@ export const CHARGE_RISK_DISCLOSURE_EXACT = Object.freeze({
     'zh-CN': '试跑已停止，脚本草稿仍保留。请求如果已经发出，服务商可能照常计费。',
     en: 'Test run stopped. Your script draft is still here. If the request was already sent, the provider may still charge for it.',
   }),
+  'shotTable.interrupted': Object.freeze({
+    'zh-CN': '这次拆解被中断了（应用关闭或切换了项目）。已读到的镜不会重读，点「重新拆解」接着来；断的那一刻正在读的几镜会再读一次，可能再扣一次。',
+    en: 'Interrupted (the app closed or the project changed). Deconstruct again to continue: shots already read are kept, but the few being read when it stopped are read once more and may be charged again.',
+  }),
+  'assetLibrary.pasteLink.errUpstream': Object.freeze({
+    'zh-CN': 'TikHub 没有把结果传回来，这一次可能已经扣费。再点会重新查一次，可能再扣一次。',
+    en: 'TikHub did not return a result, and this attempt may have been charged. Trying again sends a new request and may charge again.',
+  }),
+  'runtime.modelTrial.scriptOrderMessage': Object.freeze({
+    'zh-CN': '这次试跑已经下过一单。再下一单可能再扣一次钱。',
+    en: 'This test run has already placed one order. Another one may be charged again.',
+  }),
 })
 /**
  * 只在他电脑上做的事（改字、换照片）：不发请求、不经过供应商，「不花钱」是 Nomi 自己能保证的事实，所以可以说。

@@ -45,7 +45,7 @@ export type ResidentGenerationAdapterFactory = Readonly<{
 
 /**
  * 常驻传输读写 Run 的那三件：拒掉外部宿主那道在等的门、把出价标成「要人决定」、读刹车要看的事实（带上交给画布的那几镜
- * 在画布单镜 Run 里的尝试，读不到的画布 Run 跳过）。工厂与端到端夹具共用这一份，夹具测的就是生产这一份接线。
+ * 在画布单镜 Run 里的尝试，读不到就抛，不当成没有）。工厂与端到端夹具共用这一份，夹具测的就是生产这一份接线。
  */
 export function residentRunFacts(owner: RunOwner): Required<Pick<GenerationTransportAdapterDependencies, "rejectGeneration" | "markPolicyDecisionFailed" | "readRun">> {
   return {
@@ -76,9 +76,8 @@ export function residentRunFacts(owner: RunOwner): Required<Pick<GenerationTrans
         issuedAt: new Date().toISOString(),
       });
     },
-    readRun: (projectId, operationId) => withHandedOverAttempts(owner.readFull(projectId, operationId), (canvasRunId) => {
-      try { return owner.readFull(projectId, canvasRunId); } catch { return null; }
-    }),
+    // 交给画布的那几镜读不到就照实抛：少看一次失败，「连续失败三次停下问人」就会放行。退回给人由 `policyVerdict` 收。
+    readRun: (projectId, operationId) => withHandedOverAttempts(owner.readFull(projectId, operationId), (canvasRunId) => owner.readFull(projectId, canvasRunId)),
   };
 }
 

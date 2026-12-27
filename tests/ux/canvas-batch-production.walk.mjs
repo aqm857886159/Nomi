@@ -4,7 +4,7 @@ import { expectComposerFooterHit } from './_composerFixedFooter.mjs'
 // Each node runs with the model it already carries (no bulk model picker, no concurrency picker). The UI, spend gate, IPC, queue, HTTP transport,
 // persistence, retry, and screenshots are real; only the remote vendor is replaced by a loopback fixture.
 import { launchNomiApp, ACCEPTANCE_WIDE_VIEWPORT } from './_launchApp.mjs'
-import { findCanvasBlankPoint, findConnectionStartPoint, findNodeHitPoint, panCanvasUntilInside, waitForCanvasViewportSettled } from './_canvasHit.mjs'
+import { findCanvasBlankPoint, findNodeHitPoint, panCanvasUntilInside, pressConnectionStart, waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import fs from 'node:fs'
 import http from 'node:http'
 import os from 'node:os'
@@ -202,14 +202,11 @@ async function connectNodes(win, fromId, toId) {
   const fromHit = await findNodeHitPoint(win, { nodeSelector: `.react-flow__node[data-id="${fromId}"]` })
   check(Boolean(fromHit), '源节点身上找得到一个没被画布浮层盖住的点')
   await win.mouse.click(fromHit.x, fromHit.y)
-  await win.waitForTimeout(500)
   const to = win.locator(`.react-flow__node[data-id="${toId}"]`)
-  // 按人按的地方起线：卡外那颗「+」圈（见 _canvasHit.mjs findConnectionStartPoint 的根因注释）。
-  const startPoint = await findConnectionStartPoint(win, { handleSelector: `.react-flow__node[data-id="${fromId}"] .generation-canvas-react-flow__handle--source[data-side="right"]` })
+  // 按人按的地方起线：卡外那颗「+」圈（见 _canvasHit.mjs pressConnectionStart 的根因注释）。按住以后画布不再自己动，落点在这之后量。
+  await pressConnectionStart(win, { handleSelector: `.react-flow__node[data-id="${fromId}"] .generation-canvas-react-flow__handle--source[data-side="right"]` })
   const toBox = await to.boundingBox()
-  check(Boolean(startPoint && toBox), '连接点和目标节点都有可点击区域', JSON.stringify(startPoint))
-  await win.mouse.move(startPoint.x, startPoint.y)
-  await win.mouse.down()
+  check(Boolean(toBox), '目标节点有可点击区域')
   await win.mouse.move(toBox.x + toBox.width / 2, toBox.y + toBox.height / 2, { steps: 12 })
   await win.waitForTimeout(300)
   await win.mouse.up()

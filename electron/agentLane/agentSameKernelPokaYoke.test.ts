@@ -402,7 +402,7 @@ describe("Slice 1 · UI 与 Agent 同核参数解析 + 批量改多镜 + 全镜�
           };
         },
       ),
-    ).rejects.toThrow(/nothing changed[\s\S]*shot-ghost/);
+    ).rejects.toThrow(/nothing was changed[\s\S]*shot-ghost/);
     // 只发了 1 次批量 IPC 请求（而非逐镜循环多次写盘）
     expect(ipcCalls).toHaveLength(1);
     expect((ipcCalls[0]!.payload as { patches: unknown[] }).patches).toHaveLength(3);

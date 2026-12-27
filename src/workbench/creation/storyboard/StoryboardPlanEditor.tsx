@@ -354,7 +354,7 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
     if (node) void runAction(context => regenerateShotRow(context, runtime.shot, node, runtime.mode), [stableShotId(runtime.shot)], `shot:${stableShotId(runtime.shot)}`)
   }
   /**
-   * 可找回行的**免费**续查：走画布同一条 `recoverNodeResult`（query IPC，不铸付费令牌、不弹花费确认）。
+   * 可找回行的**免费**续查：走画布同一条 `recoverNodeResult`（query IPC，不开新的一单、不弹花费确认）。
    * 刻意**不**包进 `runAction`——那一层是给付费执行用的（busy 闸 + 原地错误），而找回要轮询到十分钟，
    * 把整张表锁住十分钟是另一个 bug；节点自己会翻 running / 出片 / 退回可找回，行状态跟着 derive 回来。
    */
@@ -575,8 +575,8 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
         busy={busy}
         runnableCount={batch.runnable.length}
       />
-      {/* 绝对定位的格子只占中间那一行：「回到对话」浮在镜头上面，不压底栏。 */}
-      <div className="pointer-events-none absolute inset-0 row-start-2 row-end-3"><NodePointerReturnDock surface="storyboard" /></div>
+      {/* 只占中间那一行：「回到对话」浮在镜头上面，不压底栏。 */}
+      <NodePointerReturnDock surface="storyboard" className="row-start-2 row-end-3" />
 
       {actionFeedback?.designId === designId ? <p role="status" data-storyboard-action-feedback className="px-3 py-2 text-caption text-workbench-danger">{actionFeedback.message}</p> : null}
 

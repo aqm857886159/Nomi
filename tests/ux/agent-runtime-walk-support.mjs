@@ -445,6 +445,11 @@ export async function sendCreation(win, text) {
   await sendThrough(win, CREATION_PANEL, text, '发送当前 Agent 指令')
 }
 
+/** 左边已经是分镜表时，聊天框归分镜页那块面板。 */
+export async function sendStoryboard(win, text) {
+  await sendThrough(win, STORYBOARD_PANEL, text, '发送当前 Agent 分镜指令')
+}
+
 export async function sendCanvas(win, text) {
   await sendThrough(win, CANVAS_PANEL, text, '发送当前 Agent 画布指令')
 }

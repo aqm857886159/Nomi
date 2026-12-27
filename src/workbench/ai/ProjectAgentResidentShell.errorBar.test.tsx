@@ -219,6 +219,7 @@ vi.mock('./resident/ResidentComposerContext', () => ({
     context: { target: { kind: 'canvas', nodeIds: [] } },
   }),
 }))
+vi.mock('./followStoryboardWriting', () => ({ useFollowStoryboardWriting: () => undefined }))
 vi.mock('./v4/useDirectorPatchNotices', () => ({ useDirectorPatchNotices: (flow: unknown) => flow }))
 vi.mock('../generationCanvas/nodes/director/panels/shotStrip/useShotFocusTag', () => ({ useShotFocusTag: () => null }))
 vi.mock('./resident/useShotVerifyFeedback', () => ({ useShotVerifyFeedback: () => null }))

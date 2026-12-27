@@ -253,7 +253,7 @@ try {
       if (!BASELINE) {
         await expect(pill, 'board:ModelSurfaces/cost.send-pill').toHaveText(approxCredits(locale, fiveUsd), { timeout: stationTimeout() })
         pillShown = await proveProbe(pill, 'send key shows the estimate')
-        await expectAbsent(pillGroup.locator('svg.tabler-icon-coin'), 'board:ModelSurfaces/cost.send-pill：单位写成字，不画硬币')
+        await expectAbsent(pillGroup.locator('svg.tabler-icon-coin, svg.tabler-icon-coins'), 'board:ModelSurfaces/cost.send-pill：单位写成字，不画硬币')
         await expect(send).toHaveAttribute('data-price-source', /seedance-2\.0-mini/)
       }
       if (perfFile) {

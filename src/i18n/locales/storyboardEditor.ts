@@ -195,6 +195,7 @@ export const zhStoryboardEditor = {
   },
   batch: {
     title: '生成这 {{count}} 项？',
+    noneSendable: '这几项现在都发不出去',
     groupAnchors_one: '参考卡 {{count}} 张',
     groupAnchors_other: '参考卡 {{count}} 张',
     groupShots_one: '镜头 {{count}} 个',
@@ -205,6 +206,7 @@ export const zhStoryboardEditor = {
     generateRemaining: '生成剩余 {{count}} 项',
     progressAnchors: '参考卡 {{done}}/{{total}} · 好了再发镜头',
     progressShots: '镜头 {{done}}/{{total}}',
+    needsReference: '要先出参考卡「{{name}}」',
     stoppedByAnchor: '参考卡没生成成功，镜头还没有发出',
     allDone: '全部已生成',
   },
@@ -526,6 +528,7 @@ export const enStoryboardEditor = {
   },
   batch: {
     title: 'Generate these {{count}}?',
+    noneSendable: 'None of these can be sent right now',
     groupAnchors_one: '1 reference card',
     groupAnchors_other: '{{count}} reference cards',
     groupShots_one: '1 shot',
@@ -536,6 +539,7 @@ export const enStoryboardEditor = {
     generateRemaining: 'Generate remaining {{count}}',
     progressAnchors: 'Reference cards {{done}}/{{total}} · shots follow',
     progressShots: 'Shots {{done}}/{{total}}',
+    needsReference: 'Needs reference card “{{name}}” first',
     stoppedByAnchor: 'A reference card failed — the shots have not been sent',
     allDone: 'All generated',
   },
