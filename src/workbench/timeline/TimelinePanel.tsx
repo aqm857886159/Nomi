@@ -225,7 +225,7 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
     })
     return inHand.length > 0 ? inHand : null
   }
-  const note = landing && landed ? dropReading(t, timeline.fps, { start: landed.clip.startFrame, copy: Boolean(landing.fromId), ...(heldFrom ? { moved: landed.clip.startFrame - heldFrom.startFrame, captions: captionsRidingWith(shown, [landing.clipId]) } : {}) }).join('\u3000') : undefined
+  const note = landing && landed ? dropReading(t, timeline.fps, { start: landed.clip.startFrame, copy: Boolean(landing.fromId), ...(heldFrom ? { moved: landed.clip.startFrame - heldFrom.startFrame, captions: captionsRidingWith(shown, landed.clips.map((clip) => clip.id)) } : {}) }).join('\u3000') : undefined
 
   const frameFromClientX = React.useCallback((clientX: number): number => {
     const rect = rulerContentRef.current?.getBoundingClientRect()

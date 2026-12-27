@@ -128,6 +128,18 @@ describe('⌥ 拖', () => {
   })
 })
 
+describe('选中几段一起往上拖', () => {
+  it('新开的那一条上写的字幕条数，是这几段的都算上', () => {
+    act(() => {
+      useWorkbenchStore.setState({ timeline: { ...store().timeline, textClips: [{ id: 'one', text: '一', startFrame: 5, endFrame: 20 }, { id: 'two', text: '二', startFrame: 70, endFrame: 90 }] } })
+      store().setTimelineSelection(['a', 'b'])
+    })
+    fire(at('[data-clip-id="b"]'), 'pointerdown', 70, 110)
+    fire(window, 'pointermove', 80, 5)
+    expect(host.querySelector('[data-timeline-new-row="lit"]')?.textContent).toContain(i18n.t('timelineEditor.track.withCaptions', { count: 2 }))
+  })
+})
+
 describe('从素材格拿一份进来', () => {
   const still: AssetLibraryDragPayload = { kind: 'image', name: 'still.png', renderUrl: 'nomi-local://asset/project-a/assets/still.png', origin: { source: 'project', projectId: 'project-a', relativePath: 'assets/still.png' } }
   const lit = () => host.querySelector<HTMLElement>('[data-timeline-new-row="lit"]')
