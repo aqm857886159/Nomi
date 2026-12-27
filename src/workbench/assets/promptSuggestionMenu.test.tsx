@@ -512,7 +512,7 @@ describe('PromptAssistInline and canvas slash commands', () => {
     await tip('again', cost)
     // 发送键那边选了人民币，这里跟着换。
     await act(async () => { setSendCostUnit('cny') })
-    await tip('again', locale === 'zh-CN' ? ' ≈¥0.27' : ' ≈CN¥0.27')
+    await tip('again', ' ≈¥0.27')
     await act(async () => { resetSendCostUnitForTest() })
     await point(false)
     // 没有价钱资料：只说做什么，不写「价未知」。
