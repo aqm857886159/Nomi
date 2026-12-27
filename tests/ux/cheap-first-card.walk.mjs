@@ -12,7 +12,7 @@
 import { clickOrFail, expect, expectAbsent, proveProbe } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { CANVAS_PANEL, COMPOSER, COMPOSER_PERMISSION, PERMISSION_POPOVER, closeSpendCard, createRuntimeWalk, openCanvas, permissionTier, recorded } from './agent-runtime-walk-support.mjs'
-import { CARD_PARAMS, CARD_PRIMARY, SPEND_CARD, armCanvasBridges, createPresenter, pointerAway, pressPrimary, primaryLabel, say, shotNodes } from './_spendCardWalk.mjs'
+import { CARD_PARAMS, CARD_PRIMARY, NODE_COMPOSER, SPEND_CARD, armCanvasBridges, createPresenter, pointerAway, pressPrimary, primaryLabel, say, shotNodes } from './_spendCardWalk.mjs'
 
 /** 供应商 2026-12-27 价目页上的每秒美元价（和产品里那份快照各记各的：对不上就红）。 */
 const USD_PER_SECOND = { '480p': 0.0181512, '720p': 0.0390344 }
@@ -20,6 +20,8 @@ const CNY_PER_USD = 6.712
 const usd = (resolution, seconds) => USD_PER_SECOND[resolution] * seconds
 const cny = (resolution, seconds) => `¥${(usd(resolution, seconds) * CNY_PER_USD).toFixed(2)}`
 const dollars = (resolution, seconds) => `$${Number(usd(resolution, seconds).toPrecision(3))}`
+/** 那一家 1 美元 = 10 积分。 */
+const credits = (resolution, seconds) => say('zh-CN', 'generationCommon.composer.sendCost.creditsWords', { value: (usd(resolution, seconds) * 10).toFixed(2) })
 
 const TIER = '[data-v4-tier]'
 const TIER_ON = `${TIER}[aria-checked="true"]`
@@ -109,6 +111,22 @@ async function newInstall() {
     const dialogue = win.locator('[data-board="canvas.dialogue"] textarea')
     await expect(dialogue, '编辑框里有这一条的对白').toHaveValue(words('zh-CN')[1])
     await walk.snap('new-open-line-2-zh')
+
+    // 他在发送键旁边换成积分：卡上每一处跟着换，一张卡只写一种；再换回人民币。
+    const pickUnit = async (unit) => {
+      await clickOrFail(win.locator(`${NODE_COMPOSER} [data-send-cost-unit]`).first(), '点发送键旁边的价')
+      await clickOrFail(win.locator(`[data-menu-item="send-cost-unit-${unit}"]`).first(), `换成 ${unit}`)
+    }
+    const totalUp = await proveProbe(first.card.locator(TOTAL), '人民币时左下写着扣多少')
+    await pickUnit('credits')
+    const costs = () => first.card.locator(TIER).evaluateAll((items) => items.map((item) => item.getAttribute('aria-label')).join(' '))
+    await expect.poll(costs, { message: '两格都换成积分', timeout: stationTimeout() }).toContain(credits('720p', 15))
+    expect(await costs(), '两格都换成积分').toContain(credits('480p', 15))
+    await expectAbsent(first.card.locator(TOTAL), { provenBy: totalUp, message: '积分时那一格已经写着扣多少，左下只留余额' })
+    expect(await first.card.innerText(), '卡上不再有第二种钱').not.toMatch(/[¥$]/)
+    await walk.snap('new-card-credits-zh')
+    await pickUnit('cny')
+    await expectTierCard(first.card, { locale: 'zh-CN', selected: '480p', seconds: 15, money: cny })
     await win.keyboard.press('Escape')
     await pointerAway(win)
 
