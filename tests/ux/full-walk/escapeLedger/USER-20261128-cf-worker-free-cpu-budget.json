@@ -10,7 +10,6 @@
   "fullWalkJourneys": [],
   "status": "fixed",
   "manualReview": "reviewed",
-  "rootCauseContract": "docs/fixes/2026-11-28-cloudflare-worker-free-cpu-budget.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "scripts/marketing/serving-contract.test.mjs"

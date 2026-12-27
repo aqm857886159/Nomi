@@ -31,7 +31,6 @@
     "228ca124de921652646d9386a0c3fd95f4a8f44f",
     "eae307b8885833f23e2e1634fb81e9921214e3ac"
   ],
-  "rootCauseContract": "docs/fixes/2026-11-03-storyboard-per-shot-controls.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "tests/ux/storyboard-only-what-works.test.mjs"

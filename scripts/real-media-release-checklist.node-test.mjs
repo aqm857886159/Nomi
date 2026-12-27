@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { loadNightlyExclusions } from './nightly-walk-selection.mjs'
+import { nightlyWalkInventory } from './nightly-walk-selection.mjs'
 import { buildChecklist, checklistProblems, readInputs, runCli } from './real-media-release-checklist.mjs'
 
 const walk = 'tests/ux/new.walk.mjs'
@@ -47,10 +47,7 @@ function fixture() {
       ],
       coverage: [{ status: 'live', test: unit, assets: ['large'] }, { status: 'live', test: probe, assets: ['large'] }],
     },
-    exclusions: new Map([
-      [walk, { owner: 'manual-by-hand', reason: 'requires private real-media fixtures' }],
-      [dry, { owner: 'release-checklist', reason: 'requires private real-media fixtures' }],
-    ]),
+    nightly: new Set(['tests/ux/other.walk.mjs']), releaseWalks: [dry],
     paidSkips: { 'new.paid.mjs': { env: ['NOMI_REAL_MEDIA_DIR'] } },
     journeys: [{ id: 'actual-id', realMedia: ['large'], needsAgent: false }],
     scenarios: [{ file: scenario, data: { id: 'large', script: walk, args: [], needsRealMedia: '4K' } }],
@@ -58,12 +55,13 @@ function fixture() {
 }
 
 test('仓库中每条夜跑移交都能按其真实素材、机器与参数复跑，缺任一行就红', async () => {
-  const expected = [...loadNightlyExclusions().values()].filter(row => row.owner === 'release-checklist').map(row => row.path)
-  assert.ok(expected.length)
   const input = await readInputs()
+  const expected = input.releaseWalks
+  assert.ok(expected.length)
+  for (const file of expected) assert.ok(!nightlyWalkInventory().includes(file), file + ' 归发版清单，不进夜跑')
   const report = buildChecklist(input)
   assert.deepEqual(checklistProblems(report), [])
-  assert.deepEqual(report.releaseWalks.toSorted(), expected.toSorted())
+  assert.deepEqual(report.releaseWalks, expected)
   const rows = new Map()
   for (const source of expected) {
     const hits = report.items.filter(row => row.source === source)
@@ -107,7 +105,7 @@ test('仓库中每条夜跑移交都能按其真实素材、机器与参数复�
   const dependencies = ['tests/ux/_releaseCoreCompare.mjs', 'tests/ux/release-core-compare.input.json', 'tests/ux/release-core-compare.results.mjs']
   for (const file of [compare.source, ...dependencies]) sample.files.set(file, input.files.get(file))
   assert.ok(!buildChecklist(sample).items.some(row => row.source === compare.source))
-  sample.exclusions.set(compare.source, input.exclusions.get(compare.source))
+  sample.releaseWalks.push(compare.source)
   assert.equal(runCli(['--check'], sample).code, 0)
   for (const file of [compare.source, ...dependencies]) {
     sample.files.delete(file)
@@ -125,19 +123,18 @@ test('仓库中每条夜跑移交都能按其真实素材、机器与参数复�
   }
 })
 
-test('夜跑只按 owner 移交，找不到入口时 --check 点名报错，不能用普通排除或空文件冒充', () => {
+test('归发版清单的走查找不到入口时 --check 点名报错，不能用空文件冒充', () => {
   const input = fixture()
   const missing = 'tests/ux/absent.walk.mjs'
-  input.exclusions.set(missing, { owner: 'manual-by-hand', reason: 'manual comparison' })
   assert.equal(runCli(['--check'], input).code, 0)
-  input.exclusions.get(missing).owner = 'release-checklist'
+  input.releaseWalks.push(missing)
   for (const body of [undefined, '']) {
     if (body !== undefined) input.files.set(missing, body)
     const result = runCli(['--check'], input)
     assert.equal(result.code, 1)
     assert.ok(result.output.includes(missing))
   }
-  input.exclusions.delete(missing)
+  input.releaseWalks.pop()
   input.files.delete(dry)
   const result = runCli(['--check'], input)
   assert.equal(result.code, 1)
@@ -183,8 +180,20 @@ test('三种 CLI 输出共用同一结果，兼容 pnpm 的参数分隔符', () 
   assert.notEqual(run('--typo').code, 0)
 })
 
+test('要私有素材的走查自动进清单、不用登记；写进夜跑表就报红（那台机器上没有素材）', () => {
+  const input = fixture()
+  const later = 'tests/ux/later.walk.mjs'
+  input.files.set(later, 'const dir = process.env["NOMI_REAL_MEDIA_DIR"]')
+  const result = runCli(['--json'], input)
+  assert.equal(result.code, 0)
+  assert.ok(JSON.parse(result.output).items.some(row => row.source === later && row.media === 'private'))
+  input.nightly.add(later)
+  assert.equal(runCli(['--check'], input).code, 1)
+  assert.ok(runCli(['--check'], input).output.includes(later))
+})
+
 test('未登记的新入口即使后缀已知也要报红，不能用空清单通过', () => {
-  for (const file of ['scripts/unknown.ts', 'tests/ux/later.walk.mjs', 'tests/perf/hidden.mjs']) {
+  for (const file of ['scripts/unknown.ts', 'tests/perf/hidden.mjs', 'tests/ux/full-walk/later.walk.mjs']) {
     const input = fixture()
     input.files.set(file, 'const dir = process.env["NOMI_REAL_MEDIA_DIR"]')
     assert.ok(JSON.parse(runCli(['--json'], input).output).problems.join().includes(file))
@@ -259,13 +268,12 @@ test('A0 的两种免费演练归评测脚本，付费小样归付费入口，�
   }
 })
 
-test('共享步骤改取私有素材后，性能场景和夜跑分流必须一致', () => {
+test('共享步骤改取随仓素材后，性能场景和付费入口的声明必须跟着改', () => {
   const input = fixture()
   input.files.set('tests/ux/steps/media.mjs', "export function go(){return requireRealMediaAssets(['small'])}")
   const result = runCli(['--check'], input)
   assert.equal(result.code, 1)
   assert.ok(result.output.includes(scenario))
-  assert.ok(result.output.includes(dry))
   assert.ok(result.output.includes(live))
 })
 
@@ -277,5 +285,6 @@ test('取材别名、声明、非 JS 入口与缺少归类的 package 命令都�
   input.scripts.later = 'NOMI_REAL_MEDIA_DIR=local node -e "run()"'
   const result = runCli(['--check'], input)
   assert.equal(result.code, 1)
-  for (const source of ['unknown.py', 'later.walk.mjs', 'later.mjs', 'package.json later']) assert.ok(result.output.includes(source))
+  assert.ok(JSON.parse(runCli(['--json'], input).output).items.some(row => row.source === 'tests/ux/later.walk.mjs'))
+  for (const source of ['unknown.py', 'later.mjs', 'package.json later']) assert.ok(result.output.includes(source))
 })

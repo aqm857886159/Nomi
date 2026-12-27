@@ -134,7 +134,7 @@ export function estimateFixtureTokens(text) {
 }
 
 function promptTokensOf(body) {
-  return estimateFixtureTokens(JSON.stringify({ messages: body?.messages ?? body?.input ?? [], tools: body?.tools ?? [] }))
+  return estimateFixtureTokens(JSON.stringify({ messages: body?.messages ?? body?.input ?? body?.contents ?? [], tools: body?.tools ?? [] }))
 }
 
 export function measuredFixtureUsage(body, reply) {
@@ -149,6 +149,10 @@ const NOW = '2026-08-26T00:00:00.000Z'
 
 /** Text-only matching helper: never copies image data URLs into expectation diagnostics. */
 export function flattenRequestText(body) {
+  // Gemini 原生请求（/v1beta/models/<模型>:streamGenerateContent）：文字在 contents[].parts[].text。
+  if (Array.isArray(body?.contents)) {
+    return [body.systemInstruction, ...body.contents].flatMap((content) => content?.parts ?? []).map((part) => part?.text).filter(Boolean).join('\n')
+  }
   const messages = body?.messages ?? body?.input
   if (typeof messages === 'string') return messages
   return (Array.isArray(messages) ? messages : []).flatMap((message) => {
@@ -360,9 +364,24 @@ function sendResponsesText(state, reply) {
   response.end()
 }
 
+// Gemini 原生：一条 SSE 带完整回话、结束原因和用量，然后关流。
+function sendGeminiText(state, reply) {
+  if (reply.type !== 'text' || reply.reasoning) throw new Error('Gemini fixture only supports plain text replies')
+  const usage = state.usage?.(reply) ?? FIXTURE_USAGE
+  const chunk = {
+    responseId: state.id, modelVersion: state.model,
+    candidates: [{ index: 0, content: { role: 'model', parts: [{ text: reply.text }] }, finishReason: 'STOP' }],
+    usageMetadata: { promptTokenCount: usage.prompt_tokens, candidatesTokenCount: usage.completion_tokens, totalTokenCount: usage.total_tokens },
+  }
+  if (!state.stream) return jsonResponse(state.response, 200, chunk)
+  streamHeaders(state.response)
+  state.response.end(`data: ${JSON.stringify(chunk)}\n\n`)
+}
+
 export function sendReply(state, reply) {
   if (!canWrite(state.response)) return
   if (reply.type === 'http-error') { jsonResponse(state.response, reply.status, reply.json); return }
+  if (state.gemini) return sendGeminiText(state, reply)
   if (state.responses) return sendResponsesText(state, reply)
   let wire = beginStream(state)
   if (reply.reasoning) wire += frame(state, { reasoning_content: reply.reasoning })
@@ -591,7 +610,8 @@ export async function createAgentRuntimeFixture({ rootDir, settingsDir, generati
       return
     }
     const responses = record.path === '/v1/responses'
-    const textRequest = responses || record.path === '/v1/chat/completions'
+    const gemini = /\/models\/([^/:]+):(stream)?generateContent/i.exec(record.path)
+    const textRequest = responses || Boolean(gemini) || record.path === '/v1/chat/completions'
     if (textRequest) requests.push(record)
     else if (record.path === '/v1/images/generations' || record.path.startsWith('/higgsfield-ai/')) {
       record.resultUrl = `${fixtureOrigin}/fixture/image.jpg`
@@ -723,7 +743,8 @@ export async function createAgentRuntimeFixture({ rootDir, settingsDir, generati
       }
     }
     const state = {
-      response, started: false, responses, stream: record.body?.stream, model: record.body?.model ?? FIXTURE_TEXT_MODEL,
+      response, started: false, responses, gemini: Boolean(gemini),
+      stream: gemini ? Boolean(gemini[2]) : record.body?.stream, model: gemini?.[1] ?? record.body?.model ?? FIXTURE_TEXT_MODEL,
       id: `${responses ? 'resp' : 'chatcmpl'}-fixture-${requests.length}`,
       usage: usage === 'measured' ? (reply) => measuredFixtureUsage(record.body, reply) : undefined,
     }

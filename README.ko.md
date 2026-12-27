@@ -265,7 +265,7 @@ QR 코드를 스캔해 WeChat 사용자 그룹에 참여하세요(그룹 코드�
 
 ## 개발자
 
-Node.js 22+ 및 pnpm이 필요합니다.
+Node.js 24.15+ 및 pnpm이 필요합니다.
 
 ```bash
 git clone https://github.com/aqm857886159/Nomi.git

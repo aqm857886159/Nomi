@@ -9,6 +9,7 @@ import { z } from 'zod'
 import { cleanupTestTemp, makeTempDir } from './_test-temp.mjs'
 import { isDueDate, todayUtc } from './lib/datedDebts.mjs'
 import { execGhReadSync } from './lib/transientRetry.mjs'
+import { PAID_REHEARSAL_BATCH } from './nightly-walk-selection.mjs'
 import { expectedBatches, readRows, summarizeRows } from './nightly-walk-summary.mjs'
 
 const workflow = 'nightly-walkthroughs.yml'
@@ -205,11 +206,11 @@ function runProblem(run, candidateSha, repository) {
 }
 
 // A failed run is eligible only when the failures are explained by the walk results.
-// A waiver must never mask, for example, batch 0's separate paid-rehearsal step.
+// The paid rehearsals have no walk rows of their own, so a red there can never be waived.
 function batchJob(batch) {
   if (batch === 'packaged-mac') return ['Packaged smoke (macOS)', 'Package macOS app and run packaged smoke']
   if (batch === 'perf-smoke') return ['Perf scenario smoke', 'Run perf scenario smoke (one run each, data or no-data)']
-  return [`Walk batch ${batch}`, 'Run non-paid walkthrough batch']
+  return [`Walk batch ${batch}`, batch === PAID_REHEARSAL_BATCH ? 'Run paid-walk rehearsals (no key, zero spend)' : 'Run non-paid walkthrough batch']
 }
 
 function checkJobs(run, jobs, expected, errors) {
@@ -233,7 +234,7 @@ function checkJobs(run, jobs, expected, errors) {
         job.steps.some((s) => s.name !== step && !['success', 'skipped'].includes(s.conclusion))) {
       errors.push(`Missing walk verdict or unrelated failure in ${name}`)
     }
-    const group = /^\d+$/.test(batch) ? 'walks' : batch
+    const group = name.startsWith('Walk batch ') ? 'walks' : batch
     if (needs[group]?.result !== 'failure') needs[group] = { result: job?.conclusion }
   }
   return { byName, needs }

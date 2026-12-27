@@ -180,7 +180,7 @@ test('快路径 1：PR 已基于最新 base（treeOid === headTreeOid）→ 不�
 test('快路径 2：main 只改文档或未被引用的治理 JSON → 不执行 typecheck', (t) => {
   const { dir, git, baseSha, headSha } = createFixture(t, {
     fork: { ...BASE_FILES, 'docs/a.md': 'v1\n' },
-    main: { 'docs/a.md': 'v2\n', 'scripts/self-written-loc-baseline.json': { maxLoc: 100 } },
+    main: { 'docs/a.md': 'v2\n', 'docs/engineering/generated-allowlist.json': [] },
     pr: { 'src/caller.ts': "import { greet } from './lib'\nexport const msg = greet('docs')\n" },
     withNodeModules: false,
   })
