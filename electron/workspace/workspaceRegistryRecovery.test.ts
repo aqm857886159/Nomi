@@ -11,7 +11,8 @@ import { legacyProjectDirById, listProjects, projectDirById } from "../projects/
 import { localAssetUrl } from "../assets/assetPaths";
 import { inspectWorkspaceRecovery, prepareWorkspaceRegistration } from "./workspaceRegistryRecovery";
 import { inspectProjectsSyncBatch } from "./workspaceSyncIpc";
-import { withWorkspaceManifestStagedTransaction, withWorkspaceManifestTransaction } from "./workspaceManifestTransaction";
+import { releaseWorkspaceManifestLock, tryAcquireWorkspaceManifestLock } from "./workspaceManifestLock";
+import { withWorkspaceManifestStagedTransaction } from "./workspaceManifestTransaction";
 import { suppressLegacyProjectRediscovery } from "./legacyProjectMigration";
 import { getWorkspaceRepositoryDeps } from "../runtimePaths";
 import { workspaceProjectBackupFile, workspaceProjectFile } from "./workspacePaths";
@@ -411,10 +412,13 @@ describe("explicit location recovery", () => {
     const check = await inspectWorkspaceRecovery(f.deps);
     if (check.status !== "damaged") throw new Error(check.status);
     const other = JSON.parse(fs.readFileSync(workspaceProjectFile(f.y), "utf8"));
-    await withWorkspaceManifestTransaction(f.x, async tx => {
+    const lease = tryAcquireWorkspaceManifestLock(f.x);
+    try {
       expect((await check.preview([])).canCommit).toBe(false);
-      tx.replaceJson(tx.manifestPath, other);
-    });
+    } finally {
+      releaseWorkspaceManifestLock(lease);
+    }
+    await withWorkspaceManifestStagedTransaction(f.x, tx => tx.replaceJson(tx.manifestPath, other));
     const before = f.files();
     expect((await check.preview([])).canCommit).toBe(false);
     expect(f.files()).toEqual(before);

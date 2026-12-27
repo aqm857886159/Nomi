@@ -201,7 +201,6 @@ async function preloadJsonCandidate(lease: WorkspaceManifestLockLease, candidate
 
 function createTransaction(
   lease: WorkspaceManifestLockLease,
-  mode: "immediate" | "staged",
   options: { skipStageSyncAssertOwned?: boolean; preloadedJson?: Map<string, PreloadedJsonEntry>; manifestTarget?: string } = {},
 ): WorkspaceManifestTransactionExecution {
   // 预读和写入须用同一个已核过工作区边界的目标，包含根目录内的 .nomi 目录别名。
@@ -245,13 +244,9 @@ function createTransaction(
     const target = canonicalTransactionPath(lease, filePath);
     const { expected, bytes, contentHash } = serializeTransactionJson(value);
     contentHashes.set(target, contentHash);
-    if (mode === "staged") {
-      operations.push({ type: "replace-json", target, bytes });
-      stagedJsonBytes.set(target, bytes);
-      stagedPaths.add(target);
-      return expected;
-    }
-    persistJsonBytes(lease, target, bytes, forManifest(target));
+    operations.push({ type: "replace-json", target, bytes });
+    stagedJsonBytes.set(target, bytes);
+    stagedPaths.add(target);
     return expected;
   };
 
@@ -265,28 +260,19 @@ function createTransaction(
     checkStageOwner();
     const source = canonicalTransactionPath(lease, sourcePath);
     const target = canonicalTransactionPath(lease, targetPath);
-    if (mode === "staged") {
-      if (!fs.existsSync(source) && !stagedPaths.has(source)) {
-        fs.accessSync(source, fs.constants.R_OK);
-      }
-      operations.push({ type: "copy-file", source, target });
-      stagedPaths.add(target);
-    } else {
-      fs.copyFileSync(source, target);
-      assertWorkspaceManifestLockOwned(lease);
+    if (!fs.existsSync(source) && !stagedPaths.has(source)) {
+      fs.accessSync(source, fs.constants.R_OK);
     }
+    operations.push({ type: "copy-file", source, target });
+    stagedPaths.add(target);
   };
 
   const writeFile = (filePath: string, data: Uint8Array, flag: "w" | "wx" = "w"): void => {
     checkStageOwner();
     const target = canonicalTransactionPath(lease, filePath);
     const bytes = Uint8Array.from(data);
-    if (mode === "staged") {
-      operations.push({ type: "write-file", target, data: bytes, flag });
-      stagedPaths.add(target);
-    } else {
-      persistFile(lease, target, bytes, flag, images);
-    }
+    operations.push({ type: "write-file", target, data: bytes, flag });
+    stagedPaths.add(target);
   };
 
   const initial = options.preloadedJson?.get(manifestPath);
@@ -391,7 +377,7 @@ function runTransactionSync<T>(
   let callbackFailed = false;
   try {
     assertWorkspaceManifestLockOwned(lease);
-    const execution = createTransaction(lease, "staged");
+    const execution = createTransaction(lease);
     result = callback(execution.transaction);
     if (isPromiseLike(result)) {
       void result.then(undefined, () => undefined);
@@ -428,7 +414,7 @@ async function runTransactionStagedAsync<T>(
       preloadJsonCandidate(lease, workspaceProjectFile(lease.canonicalRootPath)),
       preloadJsonCandidate(lease, workspaceProjectBackupFile(lease.canonicalRootPath)),
     ]);
-    const execution = createTransaction(lease, "staged", {
+    const execution = createTransaction(lease, {
       skipStageSyncAssertOwned: true,
       preloadedJson: new Map([manifest, backup]),
       manifestTarget: manifest[0],
@@ -445,33 +431,6 @@ async function runTransactionStagedAsync<T>(
       throw new TypeError("Synchronous workspace manifest transaction callback returned a Promise-like value");
     }
     await execution.commitAsync();
-  } catch (error) {
-    callbackFailed = true;
-    callbackError = error;
-  }
-
-  let releaseError: unknown;
-  try {
-    await releaseWorkspaceManifestLockAsync(lease);
-  } catch (error) {
-    releaseError = error;
-  }
-
-  if (callbackFailed) throw callbackError;
-  if (releaseError !== undefined) throw releaseError;
-  return result as T;
-}
-
-async function runTransactionAsync<T>(
-  lease: WorkspaceManifestLockLease,
-  callback: (transaction: WorkspaceManifestTransaction) => T | Promise<T>,
-): Promise<T> {
-  let result: T | undefined;
-  let callbackError: unknown;
-  let callbackFailed = false;
-  try {
-    await assertWorkspaceManifestLockOwnedAsync(lease);
-    result = await callback(createTransaction(lease, "immediate").transaction);
   } catch (error) {
     callbackFailed = true;
     callbackError = error;
@@ -516,13 +475,4 @@ export async function withWorkspaceManifestStagedTransaction<T>(
   } finally {
     if (stagedTransactionLimits.get(canonicalRoot) === limit && limit.activeCount === 0 && limit.pendingCount === 0) stagedTransactionLimits.delete(canonicalRoot);
   }
-}
-
-export async function withWorkspaceManifestTransaction<T>(
-  actualRootPath: string,
-  callback: (transaction: WorkspaceManifestTransaction) => T | Promise<T>,
-  lockOptions: WorkspaceManifestLockOptions = {},
-): Promise<T> {
-  const lease = await acquireWorkspaceManifestLock(actualRootPath, lockOptions);
-  return runTransactionAsync(lease, callback);
 }
