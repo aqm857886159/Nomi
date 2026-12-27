@@ -7,11 +7,14 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import type { LaneTidyAt } from '../../../../electron/shared/agentLane/laneContracts'
 import i18n from '../../../i18n'
 import { zhAgentPanelV4 as zh } from '../../../i18n/locales/agentPanelV4'
+import { AgentPanelV4Composer } from './AgentPanelV4Composer'
 import { V4ContextRing, V4Tidied } from './AgentPanelV4Context'
 import type { ContextUsage } from './agentPanelV4Types'
 
+vi.mock('../../assets/PromptEditor', () => ({ default: () => null }))
+
 const USAGE: ContextUsage = {
-  percent: 62, used: '62K', parts: { film: 41, talk: 21, other: 0 }, cost: '¥0.83', tidyAt: 80, tidyCost: { amount: '¥0.05' },
+  percent: 62, used: '62K', parts: { film: 41, talk: 21, other: 0 }, cost: { amount: '¥0.83' }, tidyAt: 80, tidyCost: { amount: '¥0.05' },
 }
 
 let root: Root
@@ -48,7 +51,7 @@ describe('圈', () => {
   const mark = (usage: Partial<ContextUsage>) => show(<V4ContextRing usage={{ tidyAt: 80, tidyCost: 'nothing', ...usage }} tidy={tidy} />)
 
   it('还没聊过什么都不放', () => {
-    mark({ cost: '¥0.00' })
+    mark({ cost: { amount: '¥0.00' } })
     expect(ring()).toBeNull()
   })
 
@@ -118,7 +121,13 @@ describe('点开', () => {
   it('没报价、不要钱、没有可整理的，各说各的；没整理成时那颗钮写「重试」', () => {
     const note = () => find('[data-v4-tidy-cost]')!.textContent
     open({ tidyCost: 'unknown' })
-    expect(note()).toBe(zh.tidyCostUnknown)
+    expect(note()).toBe('价未知')
+    // 已花多少也不知道：只留这一句。知道整理要多少、只是已花不知道，才写在已花那行。
+    open({ cost: 'unknown', tidyCost: 'unknown' })
+    expect(rows()).toEqual([`${zh.contextFilm}41%`, `${zh.contextTalk}21%`])
+    expect(note()).toBe('价未知')
+    open({ cost: 'unknown' })
+    expect(rows().at(-1)).toBe(`${zh.contextSpent}价未知`)
     open({ tidyCost: 'free' })
     expect(note()).toBe(zh.tidyKeepsWords)
     open({ tidyCost: 'nothing' })
@@ -138,6 +147,19 @@ describe('点开', () => {
     open({ percent: 100, full: true, tidyAt: 'off' })
     expect(document.activeElement).toBe(tidyNow())
   })
+})
+
+it('装满了按发送：弹窗里说清为什么没发，发送钮跟着灰掉；弹窗关着、没写话、助手在回话时都不这样', () => {
+  const written = (text: string) => ({ id: 'fixed', subscribe: () => () => undefined, getSnapshot: () => text, write: () => undefined })
+  const composer = (props: Partial<Parameters<typeof AgentPanelV4Composer>[0]>) => {
+    show(<AgentPanelV4Composer draft={written('再加一镜')} openPopover="context"
+      context={{ usage: { ...USAGE, full: true, tidyAt: 'off' }, tidy: { onTidy: () => undefined, onTidyAt: () => undefined } }} {...props} />)
+    return { why: find('[data-v4-context-held]')?.textContent, sendable: !(find('[data-v4-control="send"]') as HTMLButtonElement).disabled }
+  }
+  expect(composer({})).toEqual({ why: zh.contextFull, sendable: false })
+  expect(composer({ openPopover: null })).toEqual({ why: undefined, sendable: true })
+  expect(composer({ draft: written('') })).toEqual({ why: undefined, sendable: false })
+  expect(composer({ mode: 'running' })).toEqual({ why: undefined, sendable: true })
 })
 
 describe('整理完的要点', () => {

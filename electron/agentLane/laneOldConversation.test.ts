@@ -213,6 +213,20 @@ describe('没有圈、没改过要点、没放过片子现状的老对话', () =
     expect(settled(onDisk()).startsWith(untouched)).toBe(true)
   })
 
+  it('老版本把原话接在要点后面存：他只看到要点，改完，原话照样发给助手', async () => {
+    const words = '创作者原话（按时间顺序，仅供核对偏好与约束）：\n- 第一句老话'
+    const { lane, bodies, onDisk } = await chat(compactedV3().replace('"前面聊过的"', JSON.stringify(`前面聊过的\n\n${words}`)))
+    const before = onDisk()
+    const note = lane.projection().parts.find((part) => part.kind === 'tidied')!
+    expect(note).toMatchObject({ text: '前面聊过的', editable: true })
+    await lane.execute({ kind: 'edit-summary', entryId: note.entryId!, text: '前面定了：主角左手戴表' })
+    await lane.execute({ kind: 'prompt', text: '接着说的一句' })
+    expect(bodies.at(-1)).toContain('主角左手戴表')
+    expect(bodies.at(-1)).toContain('第一句老话')
+    expect(bodies.at(-1)).not.toContain('前面聊过的')
+    expect(onDisk().startsWith(before)).toBe(true)
+  })
+
   it('老版本留下的要点也能改，没写「从哪句起留着」的也一样；改完老的那条还在文件里', async () => {
     const rows = rowsOf(compactedV3()).map((row) => {
       const { firstKeptEntryId: _dropped, ...rest } = row

@@ -90,8 +90,6 @@ export interface LaneViewModelLabels {
    * 同一个 commit 出现，就在把面板接到 lane 的那次切换 PR 里。
    */
   retryLabel(attempt: number, maxAttempts: number): string
-  /** 目录里没有这个模型的价钱时，「已花」那一行写的字（「还没报价」）。不印 0，也不把整行藏掉。 */
-  noPrice: string
   /** 历史里那条用户消息挂过的附件，文件现在解不出来时签上写的那句（「附件不可用」）。 */
   attachmentUnavailable: string
   /**
@@ -145,7 +143,7 @@ function contextUsageOf({ context, cost }: LaneProjection['usage'], labels: Lane
     ...(context.full ? { full: true as const } : {}),
     ...(percent === undefined || !parts ? {} : { parts: partShares(parts, percent) }),
     // 不按量收费的模型整行不画：界面不谈钱，也不替它说「免费」。
-    ...(cost.state === 'not-applicable' ? {} : { cost: cost.state === 'known' ? labels.formatCost(cost.value) : labels.noPrice }),
+    ...(cost.state === 'not-applicable' ? {} : { cost: cost.state === 'known' ? { amount: labels.formatCost(cost.value) } : 'unknown' as const }),
     tidyAt: context.tidyAt,
     // 是个大概数：不到一分钱也写一分，不写成 0。
     tidyCost: tidyCost === 'nothing' ? tidyCost

@@ -23,6 +23,9 @@ export function scriptEdit(round) {
 // Bound by the actual prompt and its next input within one lane. An absent turn cannot shift the rest.
 export function turnTranscript(sessions, ask) {
   const inputs = []
+  const cached = []
+  let costUsd = 0
+  let endsAt = 0
   const replyTexts = []
   const toolCalls = []
   let matches = 0
@@ -45,7 +48,12 @@ export function turnTranscript(sessions, ask) {
       }
       if (message.role !== 'assistant') continue
       const { usage, stopReason } = message
-      if (usage) inputs.push((Number(usage.input) || 0) + (Number(usage.cacheRead) || 0) + (Number(usage.cacheWrite) || 0))
+      if (usage) {
+        inputs.push((Number(usage.input) || 0) + (Number(usage.cacheRead) || 0) + (Number(usage.cacheWrite) || 0))
+        cached.push(Number(usage.cacheRead) || 0)
+        costUsd += Number(usage.cost?.total) || 0
+        endsAt = inputs.at(-1) + (Number(usage.output) || 0)
+      }
       if (stopReason === 'error' || stopReason === 'aborted') assistantFailed = true
       const text = laneMessageText(message)
       if (text) replyTexts.push(text)
@@ -59,7 +67,7 @@ export function turnTranscript(sessions, ask) {
   }
   const complete = matches === 1 && last?.role === 'assistant' && last.stopReason === 'stop' && !!laneMessageText(last).trim()
   const wrote = toolCalls.some(call => call.name === 'write_script' && call.ok)
-  return { inputs, replyTexts, toolCalls, assistantFailed, complete, matches, wrote }
+  return { inputs, cached, costUsd, endsAt, replyTexts, toolCalls, assistantFailed, complete, matches, wrote }
 }
 
 export function judgeTurn(edit, before, after, transcript, harnessError) {

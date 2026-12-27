@@ -41,6 +41,8 @@ export const SEEDED_CONFIG_FILES = [
   // 用户选的权限档（每步都问 / 安全自动 / 全自动）。是用户自己的一次决定，不是机器状态——
   // 不带过去就等于让他在 Preview 里重新选一次，而那一次很可能选不到他原来那一档。
   "agent-approval-policy.json",
+  // 「装到多少自动整理」：也是他自己选的一档。
+  "agent-tidy.json",
   "system-prompts.json",
   "attention-sound.json",
   "asset-relay.json",

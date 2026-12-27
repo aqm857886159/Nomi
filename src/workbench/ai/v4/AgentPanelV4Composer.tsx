@@ -237,7 +237,10 @@ export function AgentPanelV4Composer({
   // 「有东西可发」是**一个**判据，发送钮的长相、它的 disabled、以及 Enter 那条路都从这里取，
   // 免得三处各判一次、以后有人只改了其中一处（长相灰着但 Enter 还能发＝还是在假装能发）。
   const text = value.trim()
-  const canSend = !admitting && text !== '/' && Boolean(chips?.length || text)
+  const written = text !== '/' && Boolean(chips?.length || text)
+  /** 装满了、「先整理」的弹窗正开着：这句发不出去，钮和回车都停用。关着时照样能按，按了就打开它。 */
+  const held = written && !running && openPopover === 'context' && context?.usage.full === true
+  const canSend = !admitting && written && !held
   /** 这颗圆钮此刻是「停止」：在跑，而且框里没有要发的东西。 */
   const stopping = running && !canSend
   return (
@@ -371,6 +374,7 @@ export function AgentPanelV4Composer({
           <V4ContextRing
             {...context}
             open={openPopover === 'context'}
+            held={held}
             coversComposer={panelHeight < 560}
             onToggle={(open) => onTogglePopover?.('context', open)}
           />

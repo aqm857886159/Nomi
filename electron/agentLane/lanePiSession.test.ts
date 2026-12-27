@@ -276,8 +276,11 @@ it('厂商一时抖了：pi 照我们给的次数重发，失败的那次不留�
 })
 
 it('一直不回话：说话的是我们的看门狗，不是 pi 自己的计时', async () => {
-  const lane = await rig([{ type: 'deferred', beforeReply: () => new Promise(() => undefined) }], {
-    guard: { firstTokenMs: 60, idleMs: 60 }, session: { retry: { enabled: false, maxRetries: 0, baseDelayMs: 1 } },
+  // 看门狗的钟握在这里：请求真到了假服务商那边才让它响，机器再忙也不会先响。
+  let ring!: () => void
+  const lane = await rig([{ type: 'deferred', beforeReply: () => { ring(); return new Promise(() => undefined) } }], {
+    guard: { ...LANE_STREAM_WATCHDOG, clock: { set: (fire) => { ring = fire; return undefined }, clear: () => undefined } },
+    session: { retry: { enabled: false, maxRetries: 0, baseDelayMs: 1 } },
   })
   await lane.say('写一段')
   expect(lane.http.requests).toHaveLength(1)

@@ -24,7 +24,6 @@ const labels: LaneViewModelLabels = {
   formatTokens: (value) => `${value}t`,
   formatCost: (usd) => `$${usd.toFixed(4)}`,
   retryLabel: (attempt, maxAttempts) => `[retry ${attempt}/${maxAttempts}]`,
-  noPrice: '[no-price]',
   attachmentUnavailable: '[attachment-unavailable]',
   answered: '[answered]',
   rereadAfterHandEdit: '[reread-after-hand-edit]',
@@ -58,9 +57,9 @@ describe('laneViewModel against a projection a real pi lane produced', () => {
   it('prints only the numbers that were measured', () => {
     const model = laneViewModel(fixture as unknown as LaneProjection, labels)
     // 这个夹具的模型没有价目（真 pi 跑出来的那一份就是 `unknown / model-has-no-pricing`），
-    // 所以花费那一行写「还没报价」——**不是** ¥0.00。这条断言的价值在于夹具是上游产的：
+    // 所以花费是「不知道」——**不是** ¥0.00。这条断言的价值在于夹具是上游产的：
     // 哪天投影又开始把那个 0 当金额发下来，这里会立刻变成 '$0.0000'。
-    expect(model.usage.cost).toBe('[no-price]')
+    expect(model.usage.cost).toBe('unknown')
     // 模型没写能装多少：没有百分比，写用了多少。
     expect(model.usage.percent).toBeUndefined()
     expect(model.usage.parts).toBeUndefined()

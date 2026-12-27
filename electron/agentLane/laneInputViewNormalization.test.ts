@@ -190,7 +190,7 @@ describe('创作者的话在 pi 1.10.0 的估算、切点和整理里等同 user
         session: opened.session, faux: fixture.faux, options: fixture.options,
         settings: { enabled: true, reserveTokens: 1_000, keepRecentTokens: 100 },
       })
-      expect(entry.summary).toContain('Turn Context (split turn)')
+      expect(entry.summary).toMatch(/^split turn prefix summary\n\n创作者原话/)
       expect(fixture.providerContent).toHaveBeenCalledTimes(1)
       expect(fixture.providerContent.mock.calls[0]?.[0].content).toBe('initial user task')
       expect(fixture.providerContent.mock.calls[0]?.[2]).toEqual({ mode: 'compaction' })

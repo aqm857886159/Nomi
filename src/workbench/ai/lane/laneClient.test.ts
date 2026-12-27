@@ -412,6 +412,17 @@ it('R05 withholds old workspace pushes during a new open until its identity is a
 })
 
 describe('C23 late history delivery', () => {
+  it('改要点带着是哪条对话，主进程才认得', async () => {
+    const { bridge, sent, push } = fakeBridge()
+    bridge.send = async (command) => { sent.push(command); return command.kind === 'workspace-open' ? { ok: true, workspaceId: 'w' } : { ok: true } }
+    const client = createLaneClient(bridge)
+    await client.open({ projectId: 'a', immutableProjectUuid: 'a', projectGeneration: 1 })
+    push({ ...workspace(projection('在看的那条')), workspaceId: 'w' })
+    const context = { approvalPolicy: { mode: 'request' as const } }
+    await client.editSummary('c-1', '主角穿蓝外套', context)
+    expect(sent.at(-1)).toEqual({ kind: 'edit-summary', entryId: 'c-1', text: '主角穿蓝外套', context, workspaceId: 'w', expectedLane: 'main', expectedSessionId: 's-1' })
+  })
+
   it.each(['workspace', 'reconnect'] as const)('%s replacement rejects an old page and old approval without touching the new draft', async replacement => {
     const { useWorkbenchStore } = await import('../../workbenchStore')
     const before = useWorkbenchStore.getState()

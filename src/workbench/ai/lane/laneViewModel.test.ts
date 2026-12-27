@@ -571,10 +571,10 @@ describe('laneViewModel', () => {
     const usageIn = (usage: Partial<LaneUsage>) => laneViewModel(projection([], { usage: usageOf(usage) }), labels).usage
     // 还没聊过：圈的两个数都没有，圈就不画。
     const untouched = usageIn({})
-    expect(untouched).toEqual({ cost: '[no-price]', tidyAt: 80, tidyCost: 'nothing' })
-    // 没登记价目：写「还没报价」，不是 $0.0000；占了多少照写。
+    expect(untouched).toEqual({ cost: 'unknown', tidyAt: 80, tidyCost: 'nothing' })
+    // 没登记价目：说不知道，不是 $0.0000；占了多少照写。
     const unpriced = usageIn({ cost: UNKNOWN('model-has-no-pricing'), context: contextOf(KNOWN(1_024), { capacity: 4_096 }) })
-    expect(unpriced).toMatchObject({ cost: '[no-price]', percent: 25, used: '1024t' })
+    expect(unpriced).toMatchObject({ cost: 'unknown', percent: 25, used: '1024t' })
     // 模型没写能装多少：没有百分比，也不拿它编三类各占多少。
     const sizeless = usageIn({ context: contextOf(KNOWN(33_700), { parts: { film: 1, talk: 1, other: 1 } }) })
     expect(sizeless.used).toBe('33700t')
@@ -583,7 +583,7 @@ describe('laneViewModel', () => {
     // 不按 token 计费的模型：花费整行不画，不替它写「免费」。
     expect(usageIn({ cost: { state: 'not-applicable', reason: 'model-is-free' } }).cost).toBeUndefined()
     // 量到的 0 照印：藏掉它等于把「便宜」说成「不知道」。
-    expect(usageIn({ cost: KNOWN(0) }).cost).toBe('$0.0000')
+    expect(usageIn({ cost: KNOWN(0) }).cost).toEqual({ amount: '$0.0000' })
   })
 
   it('百分比最多 100；三类加起来正好等于它', () => {

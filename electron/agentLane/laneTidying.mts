@@ -2,7 +2,8 @@
 //
 // 平时发过的内容一个字不改：供应商按「开头和上次一样」便宜算钱，改一处，后面全按原价重算。
 // 快到线时才动手，而且一次做完：先把后来又读过的旧读数清掉，够用就不整理；不够，就在后台先把要点写好，
-// 到线那一刻直接换上。换上时片子现状从项目里重读一遍放回去，不靠要点转述。
+// 到线那一刻直接换上。一口气读过了线、还没来得及写的，清掉旧读数退得回来就接着答，不让他停下来等。
+// 换上时片子现状从项目里重读一遍放回去，不靠要点转述。
 // 到没到线由 `laneContextMeter` 说，从哪一句切、怎么写进对话文件是 pi 的。
 import { randomUUID } from 'node:crypto';
 import type { StreamFn } from '@earendil-works/pi-agent-core';
@@ -57,6 +58,8 @@ export function createLaneTidying(deps: {
   tools: () => readonly LaneExecutableTool[];
   /** 创作者按了停，这一轮正在收尾。 */
   stopped: () => boolean;
+  /** 这一轮里整理已经没做成过一次：他说下一句之前不再自己试，助手每走一步都试就是每一步都让他等、花他的钱。 */
+  failed: () => boolean;
   publish: () => void;
 }) {
   const { laneName, session, options, model, meter } = deps;
@@ -68,7 +71,7 @@ export function createLaneTidying(deps: {
     const { rows, total } = meter.read();
     const { tidyAt, line, capacity, keep } = meter.limits();
     const { reach, cut } = recentTail(rows, keep);
-    const over = total > line && tokensOf(foldable(rows, cut)) >= capacity * WORTHWHILE;
+    const over = !deps.failed() && total > line && tokensOf(foldable(rows, cut)) >= capacity * WORTHWHILE;
     return {
       enabled: tidyAt !== 'off',
       reserveTokens: over ? model.contextWindow : 0,
@@ -95,7 +98,7 @@ export function createLaneTidying(deps: {
 
   function startDraft(): void {
     // 写坏的那次也占着位置：同一段对话不在后台反复花钱，到线时再正经写一次。
-    if (closed || deps.stopped() || (draft && draftHolds(draft))) return;
+    if (closed || deps.stopped() || deps.failed() || (draft && draftHolds(draft))) return;
     dropDraft();
     const controller = new AbortController();
     const work = (async () => {
@@ -114,14 +117,17 @@ export function createLaneTidying(deps: {
     draft = { tip: session.getTipId(), work, controller };
   }
 
+  const staleIds = () => new Set(staleReads(session, options.tools).map(({ id }) => id));
   /** 换上这份要点以后，还原样留着的那些。 */
   const keptBy = ({ firstKeptEntryId }: CompactionResult): readonly LaneContextRow[] => {
     const { rows } = meter.read();
     return rows.slice(rows.findIndex(({ id }) => id === firstKeptEntryId));
   };
+  /** 换上以后多大。留下的那段里过期的读数会顺手一起清，不算。 */
   const sizeAfter = (result: CompactionResult): number => {
     const { head, scale } = meter.read();
-    return head + scale * estimateTextTokens(result.summary) + tokensOf(keptBy(result));
+    const stale = staleIds();
+    return head + scale * estimateTextTokens(result.summary) + tokensOf(keptBy(result).filter(({ id }) => !stale.has(id)));
   };
 
   /** 提前写好的那份换上以后够不够用；不够就当没写过。正在写就等它写完，不另写一份。 */
@@ -176,15 +182,17 @@ export function createLaneTidying(deps: {
       const { rows, total } = meter.read();
       const { tidyAt, line, capacity, keep } = meter.limits();
       const auto = tidyAt !== 'off';
-      if (total >= (auto ? line - capacity * HEADROOM : line)) {
-        const stale = staleReads(session, options.tools);
-        const staleIds = new Set(stale.map(({ id }) => id));
-        const saved = tokensOf(rows.filter(({ id }) => staleIds.has(id)));
-        const enough = (freed: number) => total - freed < line - 2 * capacity * HEADROOM;
-        if (auto ? enough(saved) : saved >= capacity * WORTHWHILE) await clearReads(session, stale);
-        // 收起来也腾不出多少（刚说完的那一条自己就占了大半）时先不写：写了到线也用不上，白花一次。
-        else if (auto && enough(tokensOf(foldable(rows, recentTail(rows, keep).cut)))) startDraft();
-      }
+      if (total < (auto ? line - capacity * HEADROOM : line)) return;
+      const stale = staleIds();
+      const saved = tokensOf(rows.filter(({ id }) => stale.has(id)));
+      const enough = (left: number) => left < line - 2 * capacity * HEADROOM;
+      // 一下就过了线、手里又没有写好的：清完能退回线下就先清了接着答，要点留到后台写。
+      const jumped = total > line && total - saved <= line && (deps.failed() || !draft || !draftHolds(draft));
+      if (saved >= capacity * WORTHWHILE && (!auto || jumped || enough(total - saved))) await clearReads(session, staleReads(session, options.tools));
+      if (!auto || enough(total - saved)) return;
+      // 收起来也腾不出多少（刚说完的那一条自己就占了大半）时先不写：写了到线也用不上，白花一次。
+      const now = meter.read();
+      if (enough(now.total - tokensOf(foldable(now.rows, recentTail(now.rows, keep).cut)))) startDraft();
     },
     /** pi 说该整理了（到线、装不下、或创作者点了「现在整理」）：交出要点，并把片子现状放回去。 */
     summarize: async ({ preparation, customInstructions, signal }: SessionBeforeCompactEvent): Promise<CompactionResult> => {
@@ -204,7 +212,7 @@ export function createLaneTidying(deps: {
     choiceChanged: (): void => {
       if (meter.limits().tidyAt === 'off') dropDraft();
     },
-    /** 按停以后一次请求也不多：要点分两份写时，第二份还没发，得一起停。 */
+    /** 按停以后一次请求也不多：正写着的那份一起停。 */
     stop: dropDraft,
     dispose: (): void => {
       closed = true;

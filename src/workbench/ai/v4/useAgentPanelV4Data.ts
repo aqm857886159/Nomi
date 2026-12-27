@@ -273,7 +273,6 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
     formatTokens: formatV4Tokens,
     formatCost: (amount) => t('agentPanelV4.costUsd', { amount: amount.toFixed(2) }),
     retryLabel: (attempt, maxAttempts) => t('agentPanelV4.retrying', { attempt, maxAttempts }),
-    noPrice: t('agentPanelV4.contextNoPrice'),
     attachmentUnavailable: t('agentPanelV4.attachmentUnavailable'),
     answered: t('agentPanelV4.questionAnswered'),
     rereadAfterHandEdit: t('agentPanelV4.rereadAfterHandEdit'),

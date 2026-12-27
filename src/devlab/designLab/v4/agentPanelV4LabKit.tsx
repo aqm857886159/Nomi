@@ -106,7 +106,6 @@ export function labViewModelLabels(fx: ReturnType<typeof useV4Fixtures>, toolLab
     formatCost: (usd) => `$${usd.toFixed(2)}`,
     // 3c 的重试行：两个数由调用方填（语序问题），这一格永不渲染重试行，给最朴素的形状。
     retryLabel: (attempt, maxAttempts) => `${attempt}/${maxAttempts}`,
-    noPrice: fx.t('agentPanelV4.contextNoPrice'),
     attachmentUnavailable: fx.t('agentPanelV4.attachmentUnavailable'),
     answered: fx.t('agentPanelV4.questionAnswered'),
     rereadAfterHandEdit: fx.t('agentPanelV4.rereadAfterHandEdit'),
@@ -123,7 +122,7 @@ function buildFixtures(t: TFunction) {
 
   // 用量圈拍板图里的那一组数（2026-12-26 用量圈 02）。
   const usage: ContextUsage = {
-    percent: 62, used: '248.0K', parts: { film: 28, talk: 31, other: 3 }, cost: '$0.37', tidyAt: 80, tidyCost: { amount: '$0.09' },
+    percent: 62, used: '248.0K', parts: { film: 28, talk: 31, other: 3 }, cost: { amount: '$0.37' }, tidyAt: 80, tidyCost: { amount: '$0.09' },
   }
   const context = { usage, tidy: { onTidy: () => undefined, onTidyAt: () => undefined } }
 

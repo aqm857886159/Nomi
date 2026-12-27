@@ -14,6 +14,7 @@ import { AutoGrowTextarea } from '../composer/AutoGrowTextarea'
 import { AgentPanelV4Markdown } from './AgentPanelV4Markdown'
 import { V4Row, V4Shimmer } from './AgentPanelV4Row'
 import { IconChevronRight, IconPencil, IconX } from './AgentPanelV4Icons'
+import { sendCostUnknownPill } from '../../generationCanvas/spend/sendCostFormat'
 import type { ContextUsage } from './agentPanelV4Types'
 
 export type V4TidyControls = Readonly<{
@@ -29,10 +30,12 @@ export type V4TidyControls = Readonly<{
 
 const amountOf = ({ percent, estimated }: ContextUsage) => `${estimated ? '≈' : ''}${percent}%`
 
-export function V4ContextRing({ usage, tidy, open = false, coversComposer = false, onToggle }: {
+export function V4ContextRing({ usage, tidy, open = false, held = false, coversComposer = false, onToggle }: {
   usage: ContextUsage
   tidy: V4TidyControls
   open?: boolean
+  /** 框里有话，但装满了发不出去：弹窗里说清为什么没发。 */
+  held?: boolean
   /** 浮窗拖到最小时输入框上面放不下整张弹窗：盖住输入框，不缩成一条要滚的缝（拍板图 10）。 */
   coversComposer?: boolean
   onToggle?: (open: boolean) => void
@@ -92,14 +95,14 @@ export function V4ContextRing({ usage, tidy, open = false, coversComposer = fals
           gap={6}
           onClose={() => onToggle?.(false)}
         >
-          <V4ContextDetails usage={usage} tidy={tidy} onClose={() => onToggle?.(false)} />
+          <V4ContextDetails usage={usage} tidy={tidy} held={held} onClose={() => onToggle?.(false)} />
         </AnchoredPopover>
       ) : null}
     </>
   )
 }
 
-function V4ContextDetails({ usage, tidy, onClose }: { usage: ContextUsage; tidy: V4TidyControls; onClose: () => void }): JSX.Element {
+function V4ContextDetails({ usage, tidy, held, onClose }: { usage: ContextUsage; tidy: V4TidyControls; held: boolean; onClose: () => void }): JSX.Element {
   const { t } = useTranslation()
   const { percent, used, full, parts, cost, tidyAt, tidyCost } = usage
   const title = React.useId()
@@ -109,23 +112,26 @@ function V4ContextDetails({ usage, tidy, onClose }: { usage: ContextUsage; tidy:
       [t('agentPanelV4.contextTalk'), parts.talk],
       [t('agentPanelV4.contextOther'), parts.other],
     ] as const).filter(([, share]) => share > 0).map(([name, share]) => [name, `${share}%`] as const) : []),
-    ...(cost === undefined ? [] : [[t('agentPanelV4.contextSpent'), cost] as const]),
+    // 整理一次多少钱也不知道时，下面那句已经说了，不说两遍。
+    ...(cost === undefined || (cost === 'unknown' && tidyCost === 'unknown') ? []
+      : [[t('agentPanelV4.contextSpent'), cost === 'unknown' ? sendCostUnknownPill(t) : cost.amount] as const]),
   ]
   return (
     <section
       role="dialog"
       aria-labelledby={title}
       data-v4-block="context"
-      className="w-[288px] max-w-[calc(100vw-16px)] rounded-nomi border border-nomi-line bg-nomi-paper text-body-sm text-nomi-ink-60 shadow-nomi-md"
+      className="w-[288px] max-w-[calc(100vw-16px)] rounded-nomi border border-nomi-line bg-nomi-paper text-caption leading-[18px] text-nomi-ink-60 shadow-nomi-md"
     >
       <div className="flex items-center gap-2 pb-0.5 pl-3.5 pr-1.5 pt-1.5">
-        <strong id={title} className="font-semibold text-nomi-ink">{t('agentPanelV4.contextTitle')}</strong>
+        <strong id={title} className="text-body-sm font-semibold text-nomi-ink">{t('agentPanelV4.contextTitle')}</strong>
         <span data-v4-context-amount="">
           {percent === undefined ? t('agentPanelV4.contextUsed', { amount: used }) : t('agentPanelV4.contextShare', { amount: amountOf(usage) })}
         </span>
         <WorkbenchIconButton size="sm" className="ml-auto" icon={<IconX />} label={t('agentPanelV4.contextClose')} onClick={onClose} />
       </div>
       <div className="px-3.5 pb-2.5">
+        {held ? <p className="m-0 mb-1 text-nomi-warning-ink" data-v4-context-held="">{t('agentPanelV4.contextFull')}</p> : null}
         {percent === undefined ? null : (
           <div className="mb-2 mt-0.5 h-1 overflow-hidden rounded-pill bg-nomi-ink-10" aria-hidden="true">
             <div className={cn('h-full rounded-pill', full ? 'bg-nomi-warning-ink' : 'bg-nomi-ink-60')} style={{ width: `${percent}%` }} />
@@ -146,6 +152,7 @@ function V4ContextDetails({ usage, tidy, onClose }: { usage: ContextUsage; tidy:
           <NomiSegmented
             density="compact"
             fit="content"
+            itemClassName="whitespace-nowrap px-1"
             ariaLabel={t('agentPanelV4.tidyAt')}
             value={String(tidyAt)}
             options={LANE_TIDY_AT.map((at) => ({ value: String(at), label: at === 'off' ? t('agentPanelV4.tidyNever') : `${at}%` }))}
@@ -170,7 +177,7 @@ function V4TidyForm({ tidy, cost, autoFocus, onDone }: {
   const [remember, setRemember] = React.useState('')
   const locked = tidy.busy || tidy.disabled || cost === 'nothing'
   const note = cost === 'nothing' ? t('agentPanelV4.tidyNothing')
-    : cost === 'unknown' ? t('agentPanelV4.tidyCostUnknown')
+    : cost === 'unknown' ? sendCostUnknownPill(t)
       : cost === 'free' ? t('agentPanelV4.tidyKeepsWords')
         : t('agentPanelV4.tidyCost', { cost: cost.amount })
   return (
@@ -194,7 +201,7 @@ function V4TidyForm({ tidy, cost, autoFocus, onDone }: {
           placeholder={t('agentPanelV4.tidyRemember')}
           aria-label={t('agentPanelV4.tidyRememberLabel')}
           data-v4-control="tidy-remember"
-          className="h-7 min-w-0 flex-1 text-ellipsis rounded-nomi-sm border border-nomi-line bg-nomi-paper px-2 text-body-sm text-nomi-ink placeholder:text-nomi-ink-60"
+          className="h-7 min-w-0 flex-1 text-ellipsis rounded-nomi-sm border border-nomi-line bg-nomi-paper px-2 text-caption text-nomi-ink placeholder:text-nomi-ink-60"
         />
         <WorkbenchButton type="submit" variant="primary" size="sm" className="shrink-0" disabled={locked} autoFocus={autoFocus && !locked} data-v4-control="tidy-now">
           {tidy.busy ? t('agentPanelV4.tidyBusy') : tidy.failed ? t('agentPanelV4.tidyRetry') : t('agentPanelV4.tidyNow')}
@@ -296,7 +303,8 @@ export function V4Tidied({ text, source, onSave, onEditing }: V4TidiedProps): JS
           </form>
         ) : (
           <div className="flex items-start gap-1.5 pt-1.5">
-            <div className="min-w-0 flex-1 break-words text-body-sm [overflow-wrap:anywhere]"><AgentPanelV4Markdown text={text} /></div>
+            {/* 一行一句：他怎么分行就怎么显示，不并成一段。 */}
+            <div className="min-w-0 flex-1 break-words text-body-sm [overflow-wrap:anywhere] [&_p]:whitespace-pre-line"><AgentPanelV4Markdown text={text} /></div>
             {source === undefined || !onSave ? null : (
               <WorkbenchIconButton ref={pencil} size="sm" icon={<IconPencil />} label={t('agentPanelV4.tidyEdit')} onClick={() => setDraft(source)} data-v4-control="notes-edit" />
             )}

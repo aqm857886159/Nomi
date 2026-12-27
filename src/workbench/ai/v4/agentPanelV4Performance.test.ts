@@ -54,7 +54,6 @@ const laneLabels: LaneViewModelLabels = {
   formatTokens: (value) => `${value}t`,
   formatCost: (value) => `$${value.toFixed(4)}`,
   retryLabel: (attempt, maxAttempts) => `${attempt}/${maxAttempts}`,
-  noPrice: '?',
   attachmentUnavailable: 'attachment-unavailable',
   answered: 'answered',
   rereadAfterHandEdit: '[reread-after-hand-edit]',

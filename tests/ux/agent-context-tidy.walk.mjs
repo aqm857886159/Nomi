@@ -5,9 +5,10 @@
 import { clickOrFail, expect, expectAbsent, proveProbe } from './_assert.mjs'
 import { FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
 import { COMPOSER, COMPOSER_INPUT, COMPOSER_MODEL, COMPOSER_SEND, CONTEXT_RING, CREATION_PANEL, chooseAssistantModel,
-  createRuntimeWalk, expectComposerText, recorded, sendCreation, waitForV4TurnIdle } from './agent-runtime-walk-support.mjs'
+  createRuntimeWalk, expandResidentPanel, expectComposerText, recorded, sendCreation, waitForV4TurnIdle } from './agent-runtime-walk-support.mjs'
 import { readLaneTranscripts } from './agent-lane-observer.mjs'
 import { uiText } from './full-walk/invariants.mjs'
+import { switchWorkspace } from './_shell.mjs'
 
 const RING = `${CREATION_PANEL} ${CONTEXT_RING}`
 const DETAILS = '[data-v4-block="context"]'
@@ -20,10 +21,10 @@ const TIDYING = `${CREATION_PANEL} [data-v4-block="tidying"]`
 
 const ENDING = '结尾不要字幕，让灯自己灭。'
 const EDITED = '结尾留一句字幕「慢一点」，再让灯灭。'
-const NOTES = `**这条片子**\n- 20 秒，雨夜的咖啡馆，一个人把最后一盏灯关掉\n- ${ENDING}\n\n**还没定**\n- 开头要不要先给两秒雨声`
+const NOTES = `20 秒，雨夜的咖啡馆，一个人把最后一盏灯关掉。\n${ENDING}\n开头要不要先给两秒雨声，还没定。`
 const isSummary = (body) => /<conversation>|# Conversation/.test(flattenRequestText(body))
-/** 助手写的一整场分镜，约 5,000 个字：聊满靠的是这种长回答，不是假数字。 */
-const scene = (name) => `${name}\n\n${Array.from({ length: 45 }, (_, shot) =>
+/** 助手写的一整场分镜，约 9,000 个字：聊满靠的是这种长回答，不是假数字。 */
+const scene = (name) => `${name}\n\n${Array.from({ length: 80 }, (_, shot) =>
   `镜 ${shot + 1}：${['推近', '横移', '俯拍', '手持跟拍', '固定'][shot % 5]}，${3 + (shot % 4)} 秒。${name}里的雨打在招牌上，暖黄的灯从门缝里漏出来，她把第 ${shot + 1} 只杯子倒扣在吧台，抬头看了一眼街对面，声音只留雨和远处的电车。`).join('\n\n')}`
 
 const walk = await createRuntimeWalk('context-tidy', { contextWindow: 64_000 })
@@ -53,20 +54,26 @@ try {
     await win.keyboard.press('Escape')
     await expect(win.locator(DETAILS)).toBeHidden()
   }
+  /** 重新载入以后落在「生成」区、助手收着：回到创作区，把助手点开。 */
+  const backToTalk = async () => {
+    await switchWorkspace(win, 'creation')
+    await expandResidentPanel(win)
+    await expect(win.locator(RING)).toBeVisible()
+  }
   /** 中英 × 亮暗各看一遍同一个地方。 */
   const looks = async (label, prepare) => {
     for (const locale of ['zh-CN', 'en']) {
       for (const scheme of ['light', 'dark']) {
         await win.evaluate(([language, look]) => { localStorage.setItem('nomi:locale:v1', language); localStorage.setItem('nomi-color-scheme', look) }, [locale, scheme])
         await win.reload({ waitUntil: 'domcontentloaded' })
-        await expect(win.locator(RING)).toBeVisible()
+        await backToTalk()
         await prepare()
         await walk.snap(`${label}-${locale}-${scheme}`)
       }
     }
     await win.evaluate(() => { localStorage.setItem('nomi:locale:v1', 'zh-CN'); localStorage.setItem('nomi-color-scheme', 'light') })
     await win.reload({ waitUntil: 'domcontentloaded' })
-    await expect(win.locator(RING)).toBeVisible()
+    await backToTalk()
   }
 
   // ① 聊过一轮：圈有数，点开三类和两个选择都在。
@@ -90,20 +97,28 @@ try {
   // ③ 改成不自动，一直聊到满：助手自己不整理，先说。
   await chooseTidyAt('off')
   let scenes = 1
-  while (!await win.locator(FULL).isVisible() && scenes < 9) { scenes += 1; await talk(`写第 ${scenes} 场。`, scene(`第 ${scenes} 场`)) }
-  const fullShows = await proveProbe(win.locator(FULL), '不自动、聊满了会说')
+  while (await win.locator(RING).getAttribute('data-context-full') !== 'true' && scenes < 9) {
+    const seen = await percent()
+    scenes += 1
+    await talk(`写第 ${scenes} 场。`, scene(`第 ${scenes} 场`))
+    await expect.poll(percent, { message: '回完话，圈里的数跟着长' }).toBeGreaterThan(seen)
+  }
+  const DRAFT = '最后一场换成早晨。'
+  await win.locator(`${CREATION_PANEL} ${COMPOSER_INPUT}`).fill(DRAFT)
+  const fullShows = await proveProbe(win.locator(FULL), '不自动、聊满了、框里有话没发，会说')
   await expect(win.locator(RING)).toHaveAttribute('data-context-full', 'true')
   walk.report.scenesUntilFull = scenes
   walk.report.percentWhenFull = await percent()
   await walk.snap('full')
 
   // ④ 装满还按发送：话留在框里，弹窗自己打开、光标停在「现在整理」；弹窗里在说同一件事，黄字先收起来。
-  const DRAFT = '最后一场换成早晨。'
   const pressSendWhileFull = async () => {
     await win.locator(`${CREATION_PANEL} ${COMPOSER_INPUT}`).fill(DRAFT)
     await clickOrFail(win.locator(`${CREATION_PANEL} ${COMPOSER_SEND}[data-v4-send-intent="send"]`), '装满了按发送')
     await expect(win.locator(DETAILS)).toBeVisible()
     await expect(win.locator(`${DETAILS} ${TIDY_NOW}`)).toBeFocused()
+    await expect(win.locator(`${DETAILS} [data-v4-context-held]`)).toBeVisible()
+    await expect(win.locator(`${CREATION_PANEL} ${COMPOSER_SEND}`)).toBeDisabled()
     await expect(win.locator(FULL)).toBeHidden()
     await expectComposerText(win.locator(`${CREATION_PANEL} ${COMPOSER_INPUT}`), DRAFT)
   }
@@ -119,6 +134,7 @@ try {
   await openDetails()
   await clickOrFail(win.locator(`${DETAILS} ${TIDY_NOW}`), '第一次点整理')
   await expect(win.locator(FAILED)).toBeVisible()
+  await expect(win.locator(`${CREATION_PANEL} [data-v4-header-status]`), '头像说的和下面红字是一回事').toHaveAttribute('data-v4-header-status', 'failed')
   await expectComposerText(win.locator(`${CREATION_PANEL} ${COMPOSER_INPUT}`), DRAFT)
   await walk.snap('tidy-failed')
   const slow = walk.fixture.expectText({ label: 'notes held', match: isSummary, reply: { type: 'hold' } })
@@ -151,7 +167,7 @@ try {
   await looks('notes-editing', editNotes)
   await editNotes()
   const text = await win.locator(NOTES_INPUT).inputValue()
-  expect(text).toContain(ENDING)
+  expect(text, '框里只有要点，没有给助手看的字').toBe(NOTES)
   await win.locator(NOTES_INPUT).fill(text.replaceAll(ENDING, EDITED))
   await clickOrFail(win.locator('[data-v4-control="notes-save"]'), '保存要点')
   await expect(win.locator(NOTES_INPUT)).toBeHidden()
@@ -168,7 +184,7 @@ try {
   await card.hover()
   await clickOrFail(card.getByRole('button', { name: /继续创作/ }), '重开以后继续创作')
   await win.waitForFunction((id) => location.href.includes(`projectId=${encodeURIComponent(id)}`), projectId)
-  await clickOrFail(win.getByRole('button', { name: '创作', exact: true }), '回到创作区')
+  await backToTalk()
   await openNotes()
   await expect(win.locator(TIDIED).last()).toContainText(EDITED)
 
