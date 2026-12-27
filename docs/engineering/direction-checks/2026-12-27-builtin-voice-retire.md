@@ -18,6 +18,7 @@
 |---|---|---|
 | 1 月 6 日起，声音卡点生成必失败 | 新卡默认、老卡存着的都是停掉的那个模型 | 上游停用没有提前进表 |
 | 换过去按钮写最多 0.9 美元，实扣约 0.03 美元 | 念台词也按六分钟上限报 | 知道长短却按上限报 |
+| 新卡写好台词，发送键是灰的 | 念白「可带」参考音频，发送键当成「必须带」 | 声音没进发送键那份全型号测试 |
 
 ### 2. 为什么这一类会一直出现
 
@@ -62,3 +63,4 @@
 - `electron/projects/builtinVoiceRetire.oldUser.test.ts`、`electron/catalog/modelRetirement.test.ts`
 - `electron/ai/onboarding/spokenLinePrice.test.ts`、`electron/shared/audioCapabilities/spokenLine.test.ts`
 - `src/workbench/generationCanvas/nodes/soundCardModels.test.tsx`
+- `src/workbench/generationCanvas/runner/canRunGenerationNode.test.ts`（声音每个型号、每种方式）
