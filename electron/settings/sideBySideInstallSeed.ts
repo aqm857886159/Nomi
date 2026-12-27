@@ -83,6 +83,15 @@ export const DELIBERATELY_NOT_SEEDED = [
   "jianying-staging.json",
 ] as const;
 
+/**
+ * 付费单子的记录：住在 `app-executions/` 下每一单自己的目录里，**不是设置根里的配置文件**，所以单独一张表——
+ * 上面两张合起来是「设置根里的配置」全集，测试世界（`tests/world/ownerFiles.ts`）拿它当「不许手写」的名单。
+ *
+ * 一样不带过去：里面就有「他点过头」那一笔，点头只对稳定版里那一单算数。带过去，旧的点头在 Preview 里照样被认，
+ * 同一单还会被两个软件各自去查、各自去接。单子由稳定版自己收尾。
+ */
+export const APP_EXECUTION_RECORDS_NOT_SEEDED = ["issued.json", "project-run.json", "runtime.json"] as const;
+
 export type SideBySideSeedResult = Readonly<{
   seeded: string[];
   skippedBecauseAlreadyPresent: boolean;

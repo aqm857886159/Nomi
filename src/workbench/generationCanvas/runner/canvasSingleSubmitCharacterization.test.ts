@@ -431,7 +431,7 @@ describe('single-click preparation owns only its queued display', () => {
     const work = confirmAndRunNode(id, {
       initiator: 'user',
       rerun: mode === 'variant',
-      deferredMaterialization: mode === 'deferred' ? { draftNode: original, price: priceCandidateOf(original, useGenerationCanvasStore.getState()), materialize: async () => id } : undefined,
+      deferredMaterialization: mode === 'deferred' ? { draftNode: original, graph: useGenerationCanvasStore.getState(), price: priceCandidateOf(original, useGenerationCanvasStore.getState()), materialize: async () => id } : undefined,
       sampleFinal: mode === 'final' ? { draftTaskId: 'sample', resolution: '1080p' } : undefined,
       prepareDependencies: () => true,
     })

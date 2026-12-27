@@ -73,7 +73,7 @@ export type VendorPriceUnknown = { kind: "unknown"; reason: PriceUnknownReason; 
 /**
  * 跑在创作者自己机器上的供应商（本地 ComfyUI）：不花供应商的钱，已知是 0（`unit: "usd"`、`usd: 0`）。
  * 不是 `VendorPriceQuote`——印价的函数只收 `VendorPriceQuote`，所以它印不成「0」（和以前一样键上不印）；
- * 合计时不进任何单位的桶，也不算「估不出」；账本记已知 0；付费闸认它不核令牌。
+ * 合计时不进任何单位的桶，也不算「估不出」；账本记已知 0；点头的卡上不印价。
  */
 export type VendorPriceLocal = {
   kind: "local"; origin: "local"; source: string; vendorName?: string;

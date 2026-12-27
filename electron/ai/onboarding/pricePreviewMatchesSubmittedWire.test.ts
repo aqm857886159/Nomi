@@ -4,17 +4,16 @@ import { buildCatalogTaskRequest } from '../../../src/workbench/generationCanvas
 import { resolveGenerationReferences } from '../../../src/workbench/generationCanvas/runner/generationReferenceResolver'
 import { priceRequest } from '../../../src/workbench/generationCanvas/spend/useNodePricePreview'
 import { buildWorld } from '../../../tests/world'
-import { RendererUnavailableError } from '../../capabilityCore/rendererBridge'
 import { normalizeApimartCanonicalModelId } from '../../catalog/apimartModelIds'
 import { readCatalog } from '../../catalog/catalogStore'
 import { ledgerShotPriceOf } from '../../productionRun/shotPricing'
 import { runTask, taskCache } from '../../runtime'
 import { archetypeForNode } from '../../shared/canvas/edgeAdmission'
+import { priceStillApproved } from '../../shared/contracts/shotPricingRule'
 import type { VendorPricePreview, VendorPriceRequest } from '../../shared/contracts/vendorPricePreview'
 import { sumPricesByUnit } from '../../shared/contracts/vendorPriceTotals'
-import { __resetSpendGrantsForTests, mintSpendGrant } from '../../spendGrant'
-import { quoteSpendLine } from '../../spendQuote'
-import { quoteFinalRequest, quoteReferenceSpec } from './vendorPricePreview'
+import { approvedSend } from '../../tasks/approvedRunTestUtils'
+import { quoteFinalRequest, quoteReferenceSpec, quoteSpendLine } from './vendorPricePreview'
 import { priceQueryFromRequest, renderFinalPriceRequest } from './vendorPriceRequest'
 
 const modelKey = 'doubao-seedance-2.5'
@@ -47,10 +46,7 @@ beforeAll(() => {
   }
 })
 
-afterEach(() => {
-  vi.unstubAllGlobals()
-  __resetSpendGrantsForTests()
-})
+afterEach(() => { vi.unstubAllGlobals() })
 
 function video(identity: Record<string, string>, resolution = params.resolution) {
   const node = createGenerationNode({ id: 'parity-video', kind: 'video', prompt: 'Waves breaking' })
@@ -78,12 +74,6 @@ function preview(node: ReturnType<typeof video>) {
     size: query.size, generate_audio: query.hasAudio, price }
 }
 
-/** 同一份价换一个点数额（预算差一点时用）：单位、换算比例不变。 */
-function withCredits(price: VendorPricePreview, credits: number): VendorPricePreview {
-  if (price.kind === 'unknown' || price.kind === 'local' || price.unit !== 'usd' || price.credits === undefined) throw new Error('expected converted catalog credits')
-  return { ...price, usd: credits * (price.usd / price.credits), credits }
-}
-
 async function submit(node: ReturnType<typeof video>, price: VendorPricePreview) {
   const archetype = archetypeForNode(node)
   expect(archetype?.id).toBe(archetypeId)
@@ -98,23 +88,16 @@ async function submit(node: ReturnType<typeof video>, price: VendorPricePreview)
   const fetch = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) =>
     Response.json({ code: 200, data: [{ task_id: node.id }] }))
   vi.stubGlobal('fetch', fetch)
-  function runWithBudget(budget: VendorPricePreview) {
-    const lines = [{ vendorKey, modelKey, price: budget }]
-    const grantId = mintSpendGrant({ nodeIds: [node.id], maxAttemptsPerNode: 1, quote: { lines, totals: sumPricesByUnit(lines) } })
-    return runTask({ vendor, request: { ...request, extras: { ...request.extras, grantId } } })
-  }
-
-  // Integer catalog credits: one credit short requires fresh consent (no renderer here).
-  // Together these real gate decisions identify the charge exactly, including undercharging.
-  const credits = (price as { credits: number }).credits
-  await expect(runWithBudget(withCredits(price, credits - 1))).rejects.toBeInstanceOf(RendererUnavailableError)
-  expect(fetch).not.toHaveBeenCalled()
-  const result = await runWithBudget(price)
+  const result = await runTask(...approvedSend({ vendor, request }))
   const admitted = taskCache.get(result.id)!
   taskCache.delete(result.id)
   expect(admitted).toMatchObject({ vendor: vendorKey, model: { modelKey } })
-  // 令牌金额：价目主人对真放行的那份请求报的价。
-  const charge = quoteSpendLine({ vendorKey: admitted.vendor, modelKey: admitted.model!.modelKey, request: admitted.request })
+  // 价目主人对真放行的那份请求报的价。发之前重报一次、和他点头时看到的比，用的就是这两步：差一点都不算还是那个价。
+  const charge = quoteSpendLine({ vendorKey: admitted.vendor, modelKey: admitted.model!.modelKey, request: admitted.request }, readCatalog())
+  const agreed = ledgerShotPriceOf(price)
+  if (!agreed.known) throw new Error('expected a catalog price')
+  expect(priceStillApproved(agreed, ledgerShotPriceOf(charge.price))).toBe(true)
+  for (const off of [-1, 1]) expect(priceStillApproved({ known: true, amount: agreed.amount + off }, ledgerShotPriceOf(charge.price))).toBe(false)
   // 封印（画布单镜）记进 Run 账本的数：同一份报价里用户填的那个目录数。
   expect(ledgerShotPriceOf(charge.price)).toEqual({ known: true, amount: (charge.price as { credits: number }).credits })
   expect(result).toMatchObject({ id: node.id, status: 'queued' })
@@ -148,7 +131,7 @@ it('detects a resolution and charge changed between preview and submission', asy
   expect(() => assertEstimatedMatchesSubmitted(estimate, submitted)).toThrow()
 })
 
-// D-1220-duration-auto：时长选「自动」（-1）走真发的整条路（发送准入 → 花钱令牌 → 供应商请求体），-1 原样发出去，
+// D-1220-duration-auto：时长选「自动」（-1）走真发的整条路（发送准入 → 付费闸 → 供应商请求体），-1 原样发出去，
 // 不被哪一层钳回最短 / 换成默认；询价那头按最长 30 秒问（官方价目的上限口径）。
 it('sends automatic duration as -1 through admission and the spend gate; the price query asks for the longest 30 s', async () => {
   const node = video(legacy)
@@ -169,7 +152,7 @@ it('preserves user pricing for a sample and its declared billing row', () => {
   const payload = samplePreview()
   const quote = quoteFinalRequest(payload, readCatalog())
   expect(quote).toMatchObject({ kind: 'estimate', origin: 'catalog', credits: 5 })
-  expect(quoteSpendLine({ ...payload, modelKey: sampleKey }).price).toEqual(quote)
+  expect(quoteSpendLine({ ...payload, modelKey: sampleKey }, readCatalog()).price).toEqual(quote)
 
   const catalog = structuredClone(readCatalog())
   const sample = catalog.models.find(m => m.vendorKey === vendorKey && m.modelKey === sampleKey)!
@@ -201,7 +184,7 @@ it('uses one 480p parent quote for raw sample drafts, renderer previews and spen
   const headless: VendorPriceRequest = { vendorKey, request: { ...raw.request, extras: { modelKey: sampleKey, draft: true, duration: 8 } } }
   for (const payload of [raw, headless, renderer]) {
     expect(quoteFinalRequest(payload, catalog)).toEqual(expected)
-    expect(quoteSpendLine({ ...payload, modelKey: sampleKey })).toEqual({ vendorKey, modelKey: sampleKey, price: expected })
+    expect(quoteSpendLine({ ...payload, modelKey: sampleKey }, catalog)).toEqual({ vendorKey, modelKey: sampleKey, price: expected })
     expect(payload.request.extras?.modelKey).toBe(sampleKey)
   }
 })
@@ -212,7 +195,7 @@ it.each(['1080p', '4k'])('quotes a raw sample draft at 480p despite a %s archety
     modelKey: sampleKey, archetype: sampleArchetype, draft: true, duration: 8, resolution: '480p', archetypeInput: { resolution },
   } } }
   const quote = quoteFinalRequest(payload, catalog)
-  expect(quoteSpendLine({ ...payload, modelKey: sampleKey })).toEqual({ vendorKey, modelKey: sampleKey, price: quote })
+  expect(quoteSpendLine({ ...payload, modelKey: sampleKey }, catalog)).toEqual({ vendorKey, modelKey: sampleKey, price: quote })
   expect(quote).toMatchObject({ kind: 'estimate', origin: 'snapshot', unit: 'usd', usd: 8 * 0.09608 })
   expect(renderFinalPriceRequest(payload, catalog)).toMatchObject({ body: { resolution: '480p' } })
 })
@@ -227,7 +210,7 @@ it('keeps sample-final on its draft_task_id mapping for both preview and spend',
   })
   const quote = quoteFinalRequest(payload, readCatalog())
   expect(quote).toMatchObject({ kind: 'unknown', reason: 'token' })
-  expect(quoteSpendLine({ ...payload, modelKey: sampleKey })).toEqual({ vendorKey, modelKey: sampleKey, price: quote })
+  expect(quoteSpendLine({ ...payload, modelKey: sampleKey }, readCatalog())).toEqual({ vendorKey, modelKey: sampleKey, price: quote })
 })
 
 it('keeps flat upload references for a legacy ComfyUI vendor despite a stored archetype', () => {

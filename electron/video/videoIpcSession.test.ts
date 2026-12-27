@@ -15,7 +15,6 @@ vi.mock('../quitTeardown', () => ({ registerQuitDrain: (name: string, drain: () 
 vi.mock('./depthVideoIpc', () => ({ registerVideoDepthIpc: vi.fn() }))
 vi.mock('./extractVideoFrame', () => ({ extractVideoFrameToAsset: mocks.extract }))
 vi.mock('./deconstructVideo', () => ({ deconstructVideo: mocks.deconstruct }))
-vi.mock('./deconstructSpend', () => ({ authorizeDeconstructSpend: vi.fn() }))
 import { createProjectInteractionCapture } from '../assets/projectInteractionCapture'
 import { IPC_REQUEST_CONTEXT_POLL_MS } from '../ipcRequestRegistry'
 import { NOTHING_PAUSED } from '../shared/contracts/pausedFeatures'

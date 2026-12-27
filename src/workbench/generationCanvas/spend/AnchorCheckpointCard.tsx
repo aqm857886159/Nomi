@@ -23,8 +23,11 @@ type Props = {
   onDefer: () => void
   /** 「重拍选中的」= 回传选中 shotId（view 层 decide rejected + reworkShot）。不确认。 */
   onRework: (shotIds: string[]) => void
-  /** 宿主怎么摆这两块：内容进弹窗中间那块，决定栏进弹窗的决定栏插槽。两块共用卡里的选中状态，所以由卡交出、宿主摆。 */
-  layout: (parts: { content: JSX.Element; footer: JSX.Element }) => JSX.Element
+  /**
+   * 宿主怎么摆这两块：内容进弹窗中间那块，决定栏进弹窗的决定栏插槽。两块共用卡里的选中状态，所以由卡交出、宿主摆。
+   * `primary` = 主按钮此刻做的事（没勾 = 开拍，勾了 = 重拍选中的），宿主的回车接同一件：不许按钮写着重拍、回车却开拍。
+   */
+  layout: (parts: { content: JSX.Element; footer: JSX.Element; primary: () => void }) => JSX.Element
 }
 
 export function AnchorCheckpointCard({ model, onApprove, onDefer, onRework, layout }: Props): JSX.Element {
@@ -42,6 +45,7 @@ export function AnchorCheckpointCard({ model, onApprove, onDefer, onRework, layo
   }, [])
 
   const reworkMode = selected.size > 0
+  const primary = (): void => (reworkMode ? onRework([...selected]) : onApprove())
   // 说明行只在真有已知金额时才提金额；价格未知（今天的常态）就只说「都是你已经确认过的」，不出现预算两个字。
   const note = t('generationCommon.production.checkpoint.note', { count: model.shotCount })
 
@@ -179,7 +183,7 @@ export function AnchorCheckpointCard({ model, onApprove, onDefer, onRework, layo
         data-anchor-checkpoint-primary
         data-anchor-checkpoint-mode={reworkMode ? 'rework' : 'approve'}
         className={cn('h-8 px-4 cursor-pointer bg-nomi-ink text-nomi-paper border-nomi-ink hover:bg-nomi-accent hover:text-nomi-paper')}
-        onClick={() => (reworkMode ? onRework([...selected]) : onApprove())}
+        onClick={primary}
       >
         {reworkMode
           ? t('generationCommon.production.checkpoint.reworkSelected')
@@ -188,5 +192,5 @@ export function AnchorCheckpointCard({ model, onApprove, onDefer, onRework, layo
     </div>
   )
 
-  return layout({ content, footer })
+  return layout({ content, footer, primary })
 }

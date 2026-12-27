@@ -9,11 +9,13 @@ export function CustomCallScopeSelector({
   modes,
   selectedModeId,
   savedScripts,
+  disabled,
   onSelect,
 }: {
   modes: CustomCallScriptMode[]
   selectedModeId: string | null
   savedScripts: CustomCallScriptDrafts
+  disabled?: boolean
   onSelect: (modeId: string | null) => void
 }): JSX.Element | null {
   const { t } = useTranslation()
@@ -50,6 +52,7 @@ export function CustomCallScopeSelector({
         <NomiSelect
           value={selectedModeId ?? FALLBACK_SCOPE_VALUE}
           options={options}
+          disabled={disabled}
           onChange={(value) => onSelect(value === FALLBACK_SCOPE_VALUE ? null : value)}
           ariaLabel={t('onboardingProviders.customCall.scopeLabel')}
           leadingLabel={t('onboardingProviders.customCall.scopeLabel')}
