@@ -279,9 +279,9 @@ describe("别的入口说的、挑的是同一个", () => {
       const Menu = (): null => { clip = useStarterClipPrice(resolution); return null; };
       renderer.render(React.createElement(Menu));
       await vi.waitFor(() => { renderer.flushPassiveEffects(); expect(clip?.quote).toBeTruthy(); });
-      const said = clip?.quote;
-      if (!printableQuote(said) || !("usd" in said)) throw new Error(`${resolution}：菜单那句没问到价`);
-      expect(`¥${(said.usd! * 6.712).toFixed(2)}`).toBe(cells()[resolution]);
+      const said = printableQuote(clip?.quote);
+      if (said?.unit !== "usd") throw new Error(`${resolution}：菜单那句没问到价`);
+      expect(`¥${(said.usd * 6.712).toFixed(2)}`).toBe(cells()[resolution]);
       renderer.close();
     }
   });
