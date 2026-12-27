@@ -1,0 +1,35 @@
+{
+  "name": "时间轴视口优先媒体调度与视频声轨前置判定",
+  "subject": "timeline.media-fill-priority",
+  "lifecycle": "session",
+  "authority_kind": "decision",
+  "trust_domain": "renderer",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "src/media/useFilmstrip.ts",
+    "symbol": "visibleMediaQueue"
+  },
+  "write_api": [
+    {
+      "path": "src/media/useFilmstrip.ts",
+      "symbol": "visibleMediaQueue"
+    },
+    {
+      "path": "src/workbench/timeline/useClipSound.ts",
+      "symbol": "useClipSound"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "src/media/useFilmstrip.test.ts",
+  "allowed_consumers": [
+    "src/media/videoDurationProbe.ts",
+    "src/workbench/generationCanvas/nodes/render/audioPeaks.ts",
+    "src/workbench/timeline/TimelineClip.tsx",
+    "src/workbench/timeline/TimelineClipLayers.tsx",
+    "src/workbench/timeline/TimelinePanel.tsx",
+    "src/workbench/timeline/timelineViewport.ts"
+  ],
+  "since": "2026-12-26",
+  "notes": "合同 docs/fixes/2026-12-26-timeline-fill.root-cause.json：胶片、波形与文件头探测各自独享名额并共用视口排序；视频在全量解码前先问声轨，无声不解码。"
+}
