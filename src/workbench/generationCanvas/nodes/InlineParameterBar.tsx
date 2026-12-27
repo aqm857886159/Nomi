@@ -402,8 +402,7 @@ export default function InlineParameterBar({
   }, [yielding, hideModel, modelCatalogStatus.status, modeText, modeGlyph, modeCollapsible, sendText, sendCost,
     showSummary, staticSummary, fitCandidates, emptySummaryText])
   const summaryText = fitCandidates ? fitCandidates[Math.min(yieldStep.summaryIndex, fitCandidates.length - 1)] ?? fullSummaryText : fullSummaryText
-  const yieldContext = React.useMemo(() => ({ sendIconOnly: yieldStep.sendIconOnly, sendCostHidden: yieldStep.sendCostHidden, statusIconOnly: yieldStep.statusIconOnly }),
-    [yieldStep.sendIconOnly, yieldStep.sendCostHidden, yieldStep.statusIconOnly])
+  const yieldContext = React.useMemo(() => ({ sendIconOnly: yieldStep.sendIconOnly, sendCostHidden: yieldStep.sendCostHidden, statusIconOnly: yieldStep.statusIconOnly }), [yieldStep.sendIconOnly, yieldStep.sendCostHidden, yieldStep.statusIconOnly])
 
   // ── 参数浮层：静止定位（打开定位一次，绝不跟随），见 useParameterPanelPlacement。 ──
   const { panelOpen, panelInit, triggerRef, panelRef, openPanel, closePanel } = useParameterPanelPlacement()

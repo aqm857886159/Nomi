@@ -257,8 +257,8 @@ export function sendCostUnitMenuAria(t: TFunction): string {
   return t('generationCommon.composer.sendCost.unitMenuAria')
 }
 
-export function sendCostUnitSwitchAria(quote: VendorPriceQuote, t: TFunction, locale: string, unit: SendCostUnit): string {
-  return t('generationCommon.composer.sendCost.unitSwitchAria', { amount: sendCostSpoken(sendCostPrinted(quote, locale, unit, t), t) })
+export function sendCostUnitSwitchAria(printed: SendCostPrinted, t: TFunction): string {
+  return t('generationCommon.composer.sendCost.unitSwitchAria', { amount: sendCostSpoken(printed, t) })
 }
 
 /** 价目日期印成「12 月 14 日 / Dec 14」（只到月日：价目快照最多放 30 天）。 */
@@ -290,19 +290,11 @@ export function sendCostRoughUnitOptions(rough: VendorPriceRough, t: TFunction, 
   return unitOptions(rough, t, locale).map(option => ({ ...option, formatted: `≈${option.formatted}` }))
 }
 
-function roughAmountLabel(rough: VendorPriceRough, t: TFunction, locale: string, unit: SendCostUnit): string {
-  return sendCostSpoken(sendCostRoughPrinted(rough, locale, unit), t)
-}
-
-export function sendCostRoughUnitSwitchAria(rough: VendorPriceRough, t: TFunction, locale: string, unit: SendCostUnit): string {
-  return t('generationCommon.composer.sendCost.unitSwitchAria', { amount: roughAmountLabel(rough, t, locale, unit) })
-}
-
 export function sendCostRoughDescription(
   rough: VendorPriceRough, t: TFunction, locale: string, unit: SendCostUnit, vendorName?: string,
 ): string {
   const vendor = resolveSendCostVendorLabel(t, vendorName ?? rough.vendorName, locale)
-  const amount = roughAmountLabel(rough, t, locale, unit)
+  const amount = sendCostSpoken(sendCostRoughPrinted(rough, locale, unit), t)
   const key = ROUGH_HOVER_KEYS[rough.basis]
   const basis = t(typeof key === 'string' ? key : key[rough.mediaKind])
   const parts: string[] = [basis, t('generationCommon.composer.sendCost.roughCharge', { vendor, amount })]

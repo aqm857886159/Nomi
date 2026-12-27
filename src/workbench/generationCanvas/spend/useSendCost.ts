@@ -13,7 +13,6 @@ import {
   sendCostRoughDescription,
   sendCostRoughPrinted,
   sendCostRoughUnitOptions,
-  sendCostRoughUnitSwitchAria,
   sendCostDescription,
   sendCostPrinted,
   sendCostUnknownDescription,
@@ -113,9 +112,7 @@ function useCostOf(preview: NodePricePreview, { idle }: { idle: boolean }): Send
       unitOptions,
       unitMenuHeading: sendCostUnitMenuHeading(t),
       unitMenuAriaLabel: sendCostUnitMenuAria(t),
-      unitSwitchAriaLabel: price.kind === 'rough'
-        ? sendCostRoughUnitSwitchAria(price, t, language, effectiveUnit)
-        : sendCostUnitSwitchAria(price, t, language, effectiveUnit),
+      unitSwitchAriaLabel: sendCostUnitSwitchAria(printed, t),
       onUnitChange: setUnit,
     } : {}),
     description,

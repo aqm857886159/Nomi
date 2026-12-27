@@ -22,7 +22,7 @@ import {
   printableRough,
   sendCostRoughPrinted,
   sendCostRoughUnitOptions,
-  sendCostRoughUnitSwitchAria,
+  sendCostUnitSwitchAria,
   sendCostRoughDescription,
   sendCostDescription,
   sendCostPillText,
@@ -91,7 +91,7 @@ describe('rough display is isolated from confirmation prices', () => {
       for (const { unit, formatted } of options) {
         expect(formatted).toMatch(/^≈[^≈]/)
         expect(sendCostRoughPrinted(price, locale, unit)).toEqual({ unit, text: formatted })
-        expect(sendCostRoughUnitSwitchAria(price, t, locale, unit)).toContain(formatted)
+        expect(sendCostUnitSwitchAria(sendCostRoughPrinted(price, locale, unit, t), t)).toContain(formatted)
         const description = sendCostRoughDescription(price, t, locale, unit, 'Cloud')
         expect(description).not.toMatch(/视频|时长|秒|video|duration|seconds/i)
         expect(description).toContain(reasons[i])
