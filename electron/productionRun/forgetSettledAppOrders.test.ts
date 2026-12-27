@@ -64,6 +64,15 @@ describe("放够 30 天", () => {
     expect(everything()).toEqual({ runs: [], claims: [] });
   });
 
+  it("卡弹着时软件关了、那一单的回执又读不出来：软件自己都说不知道，一个字节不动", async () => {
+    claimAppTask("asked", { vendor: "v", model: "m", kind: "chat", prompt: "p", params: {}, source: { kind: "text" } });
+    fs.writeFileSync(path.join(appExecutionsRoot(), ".nomi", "runs", "asked", "jobs", "attempt-1", "runtime.json"), "broken");
+    expect(createSubmissionIntent({ root: appExecutionsRoot(), scope: [], operationId: "asked" }).read()).toMatchObject({ accepted: "unknown", recordDamage: "receipt_unreadable" });
+    const before = bytesOf("asked");
+    expect(await after(31)).toBe(0);
+    expect(bytesOf("asked")).toEqual(before);
+  });
+
   it("还没用过（没有账本）：什么都不建", async () => {
     expect(await after(31)).toBe(0);
     expect(fs.existsSync(appExecutionsRoot())).toBe(false);
@@ -106,6 +115,26 @@ describe("同一件事试过好几次的（模型试跑、拆片子的一镜）"
     expect(trial().read()?.recordDamage).toBeUndefined();
     expect(await after(31)).toBe(1);
     expect(everything()).toEqual({ runs: [], claims: [] });
+  });
+
+  it("清到一半锁被别人接走、他又开了新的一单：新单一样不少，这一边就此停手", async () => {
+    await send(ENDINGS["never-left"]);
+    await send(done);
+    const [first, second] = under("runs");
+    const claimDir = path.join(appExecutionsRoot(), ".nomi", "intent-claims", under("intent-claims")[0]);
+    const move = fs.promises.rename;
+    const moving = vi.spyOn(fs.promises, "rename").mockImplementation(async (from, to) => {
+      await move(from, to);
+      if (from !== path.join(appExecutionsRoot(), ".nomi", "runs", first)) return;
+      // 电脑睡了一觉：这边的锁过期，另一个进程照常领走，开了新的一单。
+      const lock = path.join(claimDir, "claim.lock");
+      fs.writeFileSync(lock, JSON.stringify({ ...JSON.parse(fs.readFileSync(lock, "utf8")), expiresAt: new Date(0).toISOString() }));
+      expect(trial().claim({ vendor: "v", model: "m", kind: "chat", prompt: "p", params: {}, source: { kind: "text" } }).owned).toBe(true);
+    });
+    try { expect(await after(31)).toBe(0); } finally { moving.mockRestore(); }
+    expect(under("runs")).toEqual([first, second]);
+    expect(fs.existsSync(path.join(claimDir, "issued.json"))).toBe(true);
+    expect(fs.existsSync(path.join(claimDir, "claim.lock.epoch"))).toBe(true);
   });
 
   it("记录读不出来的：不知道成没成，留着", async () => {
