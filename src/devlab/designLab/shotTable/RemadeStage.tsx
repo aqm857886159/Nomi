@@ -53,8 +53,14 @@ export type RemadeLabScene = Readonly<{
   locale?: Locale
   width?: number
   height?: number
-  /** 拍到哪一步：剧本刚写完 / 先拍了最难的一镜 / 其余在拍 / 按了停 / 都拍好了 / 改了第 3 镜还没重拍。 */
-  stage?: 'script' | 'first' | 'making' | 'stopped' | 'done' | 'revised'
+  /** 拍好了几镜：不写 = 剧本刚写完；1 = 先拍了最难的那一镜；再多就是都拍好了。 */
+  filmed?: number
+  /** 其余的正在拍。 */
+  making?: boolean
+  /** 其余的还没发就按了停。 */
+  stopped?: boolean
+  /** 改了第 3 镜，还没重拍。 */
+  revised?: boolean
   /** 参考图出好了没有：没出的人只有名字。 */
   painted?: boolean
   /** 划掉第几镜。 */
@@ -144,7 +150,7 @@ export function installRemadePrices(): void {
   ;(window as unknown as { nomiDesktop: Record<string, unknown> }).nomiDesktop.onboarding = { vendorPricePreview }
 }
 
-export function seedRemade({ locale = 'zh-CN', width = 718, height = 694, stage = 'script', painted = stage !== 'script', dropped, bare, unread, retaken, shots = NEW_SHOTS.length, silent, far, reading }: RemadeLabScene): void {
+export function seedRemade({ locale = 'zh-CN', width = 718, height = 694, filmed = 0, making, stopped, revised, painted = filmed > 0, dropped, bare, unread, retaken, shots = NEW_SHOTS.length, silent, far, reading }: RemadeLabScene): void {
   const say = (words: Words): string => words[locale === 'en' ? 1 : 0]
   const table = createDeconstructionShotTable('film', locale === 'en' ? 'Client film' : '客户给的片子')
   table.updatedAt = '2026-12-27T00:00:00.000Z'
@@ -171,16 +177,16 @@ export function seedRemade({ locale = 'zh-CN', width = 718, height = 694, stage 
   const nodes = Array.from({ length: reading ? 0 : shots }, (_, i): GenerationCanvasNode => {
     const shot = NEW_SHOTS[i % NEW_SHOTS.length]!
     const n = i + 1
-    const shooting = stage === 'making' && n !== FIRST ? MAKING[i] : undefined
-    const filmed = stage === 'done' || stage === 'revised' || (stage !== 'script' && n === FIRST)
+    const shooting = making && n !== FIRST ? MAKING[i] : undefined
+    const hasTake = filmed > 1 || (filmed === 1 && n === FIRST)
     const sent = promptOf(shot)
-    const revised = stage === 'revised' && n === 3
+    const rewritten = revised && n === 3
     return {
       id: `shot-${n}`, kind: 'video', title: shot.look[locale === 'en' ? 1 : 0].slice(0, 12), position: { x: i * 320, y: 900 }, shotIndex: n, categoryId: 'shots',
-      prompt: revised ? sent.replace('清早', '夜里').replace('Early morning', 'At night') : sent,
-      status: filmed ? 'success' : shooting === undefined ? 'idle' : 'running',
+      prompt: rewritten ? sent.replace('清早', '夜里').replace('Early morning', 'At night') : sent,
+      status: hasTake ? 'success' : shooting === undefined ? 'idle' : 'running',
       ...(shooting === undefined ? {} : { progress: { report: { phase: 'generating', percent: shooting, updatedAt: Date.now() }, updatedAt: Date.now() } }),
-      ...(filmed ? { result: { ...film(n), ...(revised ? { provenance: { prompt: sent } } : {}) } as GenerationNodeResult } : {}),
+      ...(hasTake ? { result: { ...film(n), ...(rewritten ? { provenance: { prompt: sent } } : {}) } as GenerationNodeResult } : {}),
       ...(n === retaken ? retakenTakes(film(n)) : {}),
       meta: {
         modelKey: SEEDANCE, modelVendor: 'apimart', archetype: { id: 'seedance-2-apimart', variantId: 'mini', modeId: 'omni' }, aspect_ratio: '9:16', resolution: '480p', duration: shot.shoots ?? Math.max(4, Math.ceil(shot.seconds)),
@@ -195,7 +201,7 @@ export function seedRemade({ locale = 'zh-CN', width = 718, height = 694, stage 
     meta: dropped ? withShotDropped(tableMeta, `shot-${dropped}`, true) : tableMeta,
   }
   useGenerationCanvasStore.setState({ nodes: [tableNode, source, ...references, ...nodes], edges, isReady: true })
-  const waiting = stage === 'making' ? 'queued' : stage === 'stopped' ? 'cancelled' : null
+  const waiting = making ? 'queued' : stopped ? 'cancelled' : null
   useGenerationQueueStore.setState({ entries: waiting ? nodes.flatMap((node, i): GenerationQueueEntry[] => node.status === 'idle' ? [{ id: `q-${i}`, batchId: 'lab', nodeId: node.id, waveIndex: 0, state: waiting, enqueuedAt: i } as GenerationQueueEntry] : []) : [] })
   // 「重拍」菜单在助手在场时才点得动。
   useWorkbenchStore.setState({ remakeLauncher: () => undefined })
@@ -210,7 +216,7 @@ function retakenTakes(old: GenerationNodeResult): Pick<GenerationCanvasNode, 're
 const FAR_ZOOM = 0.3
 const FAR = GENERATION_NODE_PLUGIN_BY_KIND.shot_table.defaultSize
 
-/** 照一条片子拍自己的：现役拆解表节点 + 画布库里一份真节点，拍到哪一步由 `stage` 定。 */
+/** 照一条片子拍自己的：现役拆解表节点 + 画布库里一份真节点，拍到哪一步由 `filmed` 几格定。 */
 export function RemadeStage({ scene }: { scene: RemadeLabScene }): JSX.Element {
   const [ready, setReady] = React.useState(false)
   const root = React.useRef<HTMLDivElement>(null)

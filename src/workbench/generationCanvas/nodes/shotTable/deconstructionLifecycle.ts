@@ -125,10 +125,11 @@ export function isDeconstructionRunCancelled(tableNodeId: string, requestId: str
 /** 在拆的时候那句「拆到哪了」：有细话说细话，没有就说在哪个阶段。远看的小卡和近看的表同一句。 */
 export function deconstructionRunningText({ phase, progressDetail }: DeconstructionShotTableDocument['source'], t: (key: string) => string): string {
   if (progressDetail) return progressDetail
-  return t((phase !== undefined && RUNNING_PHASE_KEYS[phase]) || 'shotTable.running')
+  if (phase === 0) return t('generationCommon.node.deconstruct.phaseCuts')
+  if (phase === 1) return t('generationCommon.node.deconstruct.phaseVision')
+  if (phase === 2) return t('generationCommon.node.deconstruct.phaseDialogue')
+  return t('shotTable.running')
 }
-
-const RUNNING_PHASE_KEYS = ['generationCommon.node.deconstruct.phaseCuts', 'generationCommon.node.deconstruct.phaseVision', 'generationCommon.node.deconstruct.phaseDialogue'] as const
 
 /**
  * 中断 / 取消要对用户说的那句话的**i18n key**，不是那句话本身。

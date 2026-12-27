@@ -10,14 +10,14 @@ const REST = [1, 2, 3, 4, 5, 6, 7, 9].map((shot) => `shot-${shot}`)
 const SCENES = {
   people: { canvas: {}, turns: [{ said: ['照这个给我的产品拍一条', 'Make one like this for my product'], replied: ['剧本写在拆解表里。哪镜不要就划掉。行的话，先把两个人定下来：', 'Your script is in the shot table. Drop any shot you do not want. First, the two characters:'] }], asking: ['ding', 'manny'] },
   askOne: { canvas: { painted: true }, turns: [{ said: ['就这两个人', 'These two are fine'], replied: ['先只拍最难的第 8 镜：泡沫要从蓝变白。成了再拍别的。', 'I will shoot only the hardest one first: shot 8, foam turning from blue to white.'] }], asking: ['shot-8'] },
-  one: { canvas: { stage: 'first', bare: 9 }, turns: [SHOOT_ONE], asking: REST },
-  making: { canvas: { stage: 'making' }, turns: [SHOOT_ONE, { said: ['行，接着拍', 'Fine, go on'], replied: ['在拍其余 8 镜。都出齐了，我接着剪、上字幕，中间不用你点。', 'Shooting the other 8. When they land I will cut and add captions.'] }] },
-  pick: { canvas: { stage: 'first', retaken: 8 }, turns: [{ said: ['泡沫一直是蓝的，没变白', 'The foam stays blue, it never turns white'], shot: 8, replied: ['第 8 镜的新一条好了。原来那条还在，你点了才换。', 'The new take of shot 8 is ready. The old one stays until you pick.'] }] },
-  film: { canvas: { stage: 'done' }, film: true, filmName: '刷了几秒', turns: [FILM] },
-  filmPick: { height: 900, canvas: { stage: 'done', retaken: 3 }, film: true, turns: [FILM, { said: ['第三镜换成夜里', 'Make shot 3 at night'], shot: 3, replied: ['第 3 镜的新一条好了。原来那条还在，你点了才换。', 'The new take of shot 3 is ready. The old one stays until you pick.'] }] },
-  narrowDarkEn: { locale: 'en', width: 320, height: 900, canvas: { stage: 'done', retaken: 3 }, film: true, landscape: true, filmName: 'How many seconds did you really brush this morning, the thirty-second cut for social', turns: [FILM, { said: ['第三镜换成夜里', 'Make shot 3 at night'], shot: 3, replied: ['好了。', 'The new take of shot 3 is ready.'] }] },
-  oneNarrow: { width: 320, height: 760, canvas: { stage: 'first', bare: 9 }, turns: [SHOOT_ONE], asking: REST },
-  sixty: { canvas: { shots: 60, stage: 'first' }, turns: [SHOOT_ONE], asking: Array.from({ length: 60 }, (_, index) => `shot-${index + 1}`).filter((id) => id !== 'shot-8') },
+  one: { canvas: { filmed: 1, bare: 9 }, turns: [SHOOT_ONE], asking: REST },
+  making: { canvas: { filmed: 1, making: true }, turns: [SHOOT_ONE, { said: ['行，接着拍', 'Fine, go on'], replied: ['在拍其余 8 镜。都出齐了，我接着剪、上字幕，中间不用你点。', 'Shooting the other 8. When they land I will cut and add captions.'] }] },
+  pick: { canvas: { filmed: 1, retaken: 8 }, turns: [{ said: ['泡沫一直是蓝的，没变白', 'The foam stays blue, it never turns white'], shot: 8, replied: ['第 8 镜的新一条好了。原来那条还在，你点了才换。', 'The new take of shot 8 is ready. The old one stays until you pick.'] }] },
+  film: { canvas: { filmed: 9 }, film: true, filmName: '刷了几秒', turns: [FILM] },
+  filmPick: { height: 900, canvas: { filmed: 9, retaken: 3 }, film: true, turns: [FILM, { said: ['第三镜换成夜里', 'Make shot 3 at night'], shot: 3, replied: ['第 3 镜的新一条好了。原来那条还在，你点了才换。', 'The new take of shot 3 is ready. The old one stays until you pick.'] }] },
+  narrowDarkEn: { locale: 'en', width: 320, height: 900, canvas: { filmed: 9, retaken: 3 }, film: true, landscape: true, filmName: 'How many seconds did you really brush this morning, the thirty-second cut for social', turns: [FILM, { said: ['第三镜换成夜里', 'Make shot 3 at night'], shot: 3, replied: ['好了。', 'The new take of shot 3 is ready.'] }] },
+  oneNarrow: { width: 320, height: 760, canvas: { filmed: 1, bare: 9 }, turns: [SHOOT_ONE], asking: REST },
+  sixty: { canvas: { shots: 60, filmed: 1 }, turns: [SHOOT_ONE], asking: Array.from({ length: 60 }, (_, index) => `shot-${index + 1}`).filter((id) => id !== 'shot-8') },
 } satisfies Record<string, RemadeChatScene>
 
 export const REMADE_CHAT_STATES: readonly LabState[] = [
