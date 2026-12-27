@@ -1,11 +1,12 @@
 import crypto from 'node:crypto'
-import { addProjectNodes, connectProjectNodes, deleteProjectNodes, listAvailableModels, setProjectNodePrompt } from './core'
+import { addProjectNodes, connectProjectNodes, deleteProjectNodes, setProjectNodePrompt } from './core'
 import {
   CANVAS_WRITE_HEADLESS_OPERATIONS,
   CANVAS_WRITE_LIVE_RENDERER_OPERATIONS,
   CANVAS_WRITE_OPERATIONS,
-  canvasWriteSemanticInputSchema, plannedNodeIdentity,
+  canvasWriteSemanticInputSchema,
   type CanvasWriteOperation,
+  type PlannedCanvasNode,
 } from '../shared/agentCapabilities/canvasWrite'
 import { canvasDeleteSemanticInputSchema } from '../shared/agentCapabilities/canvasDelete'
 import { makeChangeId } from '../shared/agentCapabilities/changeId'
@@ -38,6 +39,11 @@ const canvasDeleteUndoJournal = new BoundedCache<
 const HEADLESS_CANVAS_OPERATIONS: ReadonlySet<CanvasWriteOperation> = new Set<CanvasWriteOperation>(
   CANVAS_WRITE_HEADLESS_OPERATIONS,
 )
+
+/** 节点上除了「是什么、叫什么、写了什么、放哪」之外写下的那些：要落进卡里，宿主得有生成装配。 */
+function hasCardSettings({ clientId: _id, kind: _kind, title: _title, prompt: _prompt, position: _position, artifact: _artifact, ...settings }: PlannedCanvasNode): boolean {
+  return Object.values(settings).some((value) => value !== undefined)
+}
 
 export async function dispatchCanvasWrite(
   params: Record<string, unknown>,
@@ -78,16 +84,31 @@ export async function dispatchCanvasWrite(
         capability: 'canvas.write' as never,
       })
     }
-    const models = input.nodes.some(node => node.model)
-      ? listAvailableModels().map(({ vendor, modelKey }) => ({ vendor, modelId: modelKey })) : []
+    const settings = input.nodes.some(hasCardSettings)
+    if (settings && !ctx.admitCanvasNodes) {
+      throw new RpcError('这个宿主还不能给节点设模型和参数', 400, {
+        code: 'capability_unsupported',
+        nextAction: 'Create the nodes without model settings, or retry while the Nomi app is open.',
+        capability: 'canvas.write' as never,
+      })
+    }
+    // 准入在弹确认和写画布之前：有一个不成立就整份退回，画布上不留半套。
+    const { metas, adjustments } = settings
+      ? ctx.admitCanvasNodes!({
+          projectId: lease.projectId,
+          nodes: input.nodes,
+          edges: input.edges ?? [],
+          existingNodes: input.edges?.length ? (await base.readDoc()).nodes : [],
+        })
+      : { metas: [], adjustments: [] }
     const created = await addProjectNodes(
       ctx.planConfirmed ? withPreApprovedPlan(base) : base,
-      input.nodes.map((node) => ({
+      input.nodes.map((node, index) => ({
         kind: node.kind,
         title: node.title,
         prompt: node.prompt,
         ...(node.position ? { x: node.position.x, y: node.position.y } : {}),
-        ...(node.model && plannedNodeIdentity(models, node.model)),
+        ...(metas[index] ? { meta: metas[index] } : {}),
       })),
       lease.projectId,
     )
@@ -130,6 +151,7 @@ export async function dispatchCanvasWrite(
       clientIdToNodeId,
       connectedCount: connected.edgeIds.length,
       skippedEdges,
+      ...(adjustments.length ? { adjustments } : {}),
       reconciliation: canvasRecovery(skippedEdges.length),
     }
   }
