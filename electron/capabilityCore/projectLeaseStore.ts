@@ -601,10 +601,10 @@ export function createProjectLeaseStore(deps: ProjectLeaseStoreDeps) {
     return cloneRecord(current);
   }
 
-  function read(tokenHash: string): StoredProjectLeaseRecord | undefined {
+  function read(tokenHash: string, options?: { includeExpired?: boolean }): StoredProjectLeaseRecord | undefined {
     initialize();
     const value = readInternal(tokenHash);
-    if (!value || Date.parse(value.lease.expiresAt) <= currentTimeMs()) return undefined;
+    if (!value || (!options?.includeExpired && Date.parse(value.lease.expiresAt) <= currentTimeMs())) return undefined;
     return cloneRecord(value);
   }
 
