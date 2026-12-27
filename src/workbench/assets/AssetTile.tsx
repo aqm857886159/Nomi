@@ -168,7 +168,7 @@ function RemoveButton({ label, onRemove }: { label: string; onRemove: () => void
 
 // 形态自明的内层渲染,被 56px 参考块和 48px picker 项共用(单一真相源,避免两份渲染逻辑)。
 /** `face`：小方格里认人用，有脸就只取脸；看整张图的地方（素材库、悬停大图）不带。 */
-export function AssetThumb({ asset, playSize = 22, face = false }: { asset: AssetRef; playSize?: number; face?: boolean }): JSX.Element {
+export function AssetThumb({ asset, face = false }: { asset: AssetRef; face?: boolean }): JSX.Element {
   const { t } = useTranslation()
   const faceView = useFaceView(face && asset.kind === 'image' ? asset.thumbUrl || asset.renderUrl : undefined)
   if (asset.kind === 'audio') {
@@ -184,18 +184,19 @@ export function AssetThumb({ asset, playSize = 22, face = false }: { asset: Asse
     return (
       <>
         <AssetVideoCover asset={asset} />
-        <span className={cn('absolute inset-0 flex items-center justify-center z-[1]')} aria-hidden>
+        {/* 三角跟着格子走：圆占短边四成、最大 30px。格子从 16px 到整张大图都用这一颗，调用方不报尺寸，也就报不错。 */}
+        <span className={cn('absolute inset-0 flex items-center justify-center z-[1] [container-type:size]')} aria-hidden>
           {/* 只在三角底下垫一小块深色，画面保持原色。不加 drop-shadow：CSS 滤镜在 Windows（ANGLE/D3D11）上每次启动首次绘制都要现编译着色器，
               实测 @ 列表首次打开那一帧因此多约 70 ms（2026-09-25，trace 见 docs/research/2026-09-25-canvas-follow-hand）。 */}
-          <span className={cn('flex rounded-full bg-[oklch(0.2_0.01_80/0.55)]')} style={{ padding: Math.round(playSize / 5) }}>
-            <IconPlayerPlayFilled size={playSize} className={cn('text-nomi-paper')} />
+          <span data-asset-play="true" className={cn('flex size-[min(30px,40cqmin)] items-center justify-center rounded-full bg-[oklch(0.2_0.01_80/0.55)]')}>
+            <IconPlayerPlayFilled className={cn('size-[72%] text-nomi-paper')} />
           </span>
         </span>
       </>
     )
   }
   if (asset.kind === 'model3d') {
-    return <Icon3dCubeSphere size={playSize + 4} stroke={1.5} className="text-nomi-ink-40" aria-hidden="true" />
+    return <Icon3dCubeSphere stroke={1.5} className="h-auto w-3/5 max-w-[26px] text-nomi-ink-40" aria-hidden="true" />
   }
   return (
     <NomiImage
