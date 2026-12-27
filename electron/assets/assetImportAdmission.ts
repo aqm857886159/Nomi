@@ -1,3 +1,7 @@
+import { stat } from "node:fs/promises";
+import path from "node:path";
+import { canonicalAssetFileName } from "./assetPaths";
+import { effectiveContentType } from "./storedAssetFile";
 import { admitMediaImport, type MediaImportRejection, type MediaImportSurfaceId } from "../shared/contracts/mediaImportPolicy";
 import { mediaKindFromContentType, mediaKindFromExtension } from "./mediaTypes";
 import { readStorageCapacity } from "./storageCapacity";
@@ -26,4 +30,20 @@ export function assertAdmitted(
   // 已入库的引用没有第二次写入，仍要验证格式和大小。
   const admission = admitMediaImport(surface, { kind, sizeBytes }, projectId ? readStorageCapacity(projectId) : null);
   if (!admission.ok) throw new MediaImportRejectedError(admission, fileName);
+}
+
+// 画布标题可以随便改，不能借它的后缀覆盖收到的文件类型。
+export function assertAgentBytes(projectId: string, name: string, declared: string, bytes: Buffer): void {
+  const contentType = effectiveContentType(name, declared, bytes);
+  assertAdmitted(projectId, canonicalAssetFileName(name, contentType), contentType, bytes.length, "agent-composer");
+}
+
+// 录音在挑选后还可能继续长。先查原件，再用同一判据守住拷贝中与待发布的实际字节数。
+export async function checkAgentFile(projectId: string | null, source: string, contentType: string) {
+  const name = path.basename(source);
+  const { size } = await stat(source);
+  assertAdmitted(projectId, name, contentType, size, "agent-composer");
+  return (copiedBytes: number) => {
+    if (copiedBytes > size) assertAdmitted(projectId, name, contentType, copiedBytes, "agent-composer");
+  };
 }

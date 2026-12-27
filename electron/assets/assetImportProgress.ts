@@ -14,7 +14,22 @@ export type AssetConversionProgress = (ratio: number) => void;
  * 带进度的文件拷贝：导入中节点的渐显是「已拷贝字节 / 总字节」驱动的，进度只能从真正搬字节的那一层来。
  * 没有 onProgress 的调用方（跨项目复制、生成结果落盘……）走原来的 fs.copyFile，不为它们多绕一次流。
  */
-export async function copyFileWithProgress(sourcePath: string, destinationPath: string, onProgress?: AssetCopyProgress): Promise<void> {
+export async function copyFileWithProgress(sourcePath: string, destinationPath: string, onProgress?: AssetCopyProgress, checkSize?: (bytes: number) => void): Promise<void> {
+  if (checkSize) {
+    const total = (await fs.promises.stat(sourcePath)).size;
+    checkSize(total);
+    // 只在有大小约束时逐块把关。抛错由 pipeline 关流，外层按原路径清理暂存。
+    await pipeline(fs.createReadStream(sourcePath), async function* (chunks: AsyncIterable<Buffer>) {
+      let received = 0;
+      for await (const chunk of chunks) {
+        received += chunk.length;
+        checkSize(received);
+        onProgress?.(received, total);
+        yield chunk;
+      }
+    }, fs.createWriteStream(destinationPath, { flags: "wx" }));
+    return;
+  }
   if (!onProgress) {
     await fs.promises.copyFile(sourcePath, destinationPath);
     return;

@@ -316,6 +316,7 @@ export async function persistUploadFile(
   captured?: AssetWriteContext,
   onCopyProgress?: AssetCopyProgress,
   videoImport?: VideoImportOptions,
+  checkSize?: (bytes: number) => void,
 ) {
   const context = captured ?? await captureAssetWriteContext(projectId)
   context.assertCurrent()
@@ -324,8 +325,10 @@ export async function persistUploadFile(
   const staging = createUploadStagingDirSync(context.root)
   const snapshot = path.join(staging, 'content')
   try {
-    await copyFileWithProgress(source, snapshot, onCopyProgress)
-    const { receipt } = await commitUpload(context, await prepareSnapshot(snapshot, fileName, contentType, meta, context.signal))
+    await copyFileWithProgress(source, snapshot, onCopyProgress, checkSize)
+    const prepared = await prepareSnapshot(snapshot, fileName, contentType, meta, context.signal)
+    checkSize?.(prepared.size)
+    const { receipt } = await commitUpload(context, prepared)
     return await uploadReceipt(receipt, context)
   } finally {
     await removeScratchAfterUse(staging)

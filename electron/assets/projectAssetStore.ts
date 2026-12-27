@@ -31,7 +31,7 @@ import { finalizeAssetMeta, type GeneratedRemoteAssetImportPayload, type MoveAss
 export type { GeneratedRemoteAssetImportPayload, MoveAssetFileMeta, NonGeneratedRemoteAssetImportOptions, NonGeneratedRemoteAssetImportPayload, RemoteAssetImportOptions, UntrustedIpcRemoteAssetImportOptions };
 import { mediaKindFromContentType } from "./mediaTypes";
 import { contentTypeFromStoredFile, downloadedAssetFile, effectiveContentType, resolveProjectAssetSources, storedAssetFileParts, uniqueAssetPath, type ProjectAssetCopy, type LocalAssetRecord } from "./storedAssetFile";
-import { assertAdmitted } from "./assetImportAdmission";
+import { assertAdmitted, assertAgentBytes, checkAgentFile } from "./assetImportAdmission";
 import { validateGlbStructure } from "../shared/contracts/model3dValidation";
 import { isGeneratedAssetMeta, prepareVerifiedGeneratedAsset, type GeneratedAssetMeta, type UserAssetMeta, type VerifiedStagedAsset } from "./generatedAssetStaging";
 import { localizedAssetTypeOf, type LocalizedAssetType } from "./localizedAsset";
@@ -198,6 +198,7 @@ function publishVerifiedGeneratedAsset(staged: VerifiedStagedAsset, options: { m
 export type CopyAssetFileOptions = {
   /** 拷贝流的字节回调：导入中节点的渐显靠它驱动（没有就走原来的整块 copyFile）。 */
   onCopyProgress?: AssetCopyProgress
+  checkSize?: (bytes: number) => void
   videoImport?: VideoImportOptions
   /** 与拷贝并行派生的那一帧预览；落盘后由 attachStoredAssetPreview 认领，不重派生。 */
   preparedPreview?: StoredAssetPreview | Promise<StoredAssetPreview | undefined>
@@ -257,7 +258,7 @@ async function copyAssetFileByMeta(
   if (actualContentType === "model/gltf-binary") validateStructuredAsset(actualContentType, await fs.promises.readFile(sourcePath));
   const storageFileName = canonicalAssetFileName(fileName, actualContentType);
   const stored = isContentAddressedUpload(meta)
-    ? await persistUploadFile(projectId, sourcePath, storageFileName, actualContentType, meta, context, options.onCopyProgress, options.videoImport)
+    ? await persistUploadFile(projectId, sourcePath, storageFileName, actualContentType, meta, context, options.onCopyProgress, options.videoImport, options.checkSize)
     : await copyNativeFileToBucket(context, sourcePath, fileName, storageFileName, actualContentType, meta, options.onCopyProgress);
   // 原生路径拷贝是本地导入 / Finder 粘贴拖入 / MCP import_asset / 跨项目复制的共用门：预览在这里派生一次。
   return attachStoredAssetPreview(stored, await options.preparedPreview);
@@ -401,11 +402,8 @@ async function importRemoteAssetToStore(payload: unknown, options: RemoteAssetIm
     const fileName = path.basename(absolutePath);
     const contentType = existing?.data.contentType ?? contentTypeFromStoredFile(absolutePath);
     // 索引只是快照。引用前查实际文件，先于内容哈希、复制、登记和广播。
-    if (assistant) {
-      const { size } = await fs.promises.stat(absolutePath);
-      context.assertCurrent();
-      assertAdmitted(existing ? null : projectId, fileName, contentType, size, "agent-composer");
-    }
+    const checkSize = assistant ? await checkAgentFile(existing ? null : projectId, absolutePath, contentType) : undefined;
+    if (checkSize) context.assertCurrent();
     if (existing) {
       const identity = assetIdentityOf(existing);
       if (!identity) throw new Error("project_agent_attachment_invalid");
@@ -413,14 +411,14 @@ async function importRemoteAssetToStore(payload: unknown, options: RemoteAssetIm
     }
     // Workspace media may live outside assets/. Admit it through the existing
     // original-byte store before returning an attachable identity.
-    return copyAssetFileByMeta(projectId, absolutePath, fileName, contentType, { kind: raw.kind || "upload" }, expectedKind, context);
+    return copyAssetFileByMeta(projectId, absolutePath, fileName, contentType, { kind: raw.kind || "upload" }, expectedKind, context, { checkSize });
   }
   if (url.startsWith("data:")) {
     const parsed = parseDataUrl(url);
     const ext = extensionFromMime(parsed.contentType, "bin");
     const fileName = String(raw.fileName || `asset-${Date.now()}.${ext}`);
     const contentType = options.certificationEvidence?.contentType || parsed.contentType;
-    if (assistant) assertAdmitted(projectId, fileName, contentType, parsed.bytes.length, "agent-composer");
+    if (assistant) assertAgentBytes(projectId, fileName, contentType, parsed.bytes);
     return storeAssetBytes(
       projectId,
       parsed.bytes,
@@ -442,7 +440,7 @@ async function importRemoteAssetToStore(payload: unknown, options: RemoteAssetIm
   });
   const bytes = fetched.bytes;
   const { fileName, contentType } = downloadedAssetFile(url, raw.fileName, bytes, fetched.contentType, options.certificationEvidence?.contentType);
-  if (assistant) assertAdmitted(projectId, fileName, contentType, bytes.length, "agent-composer");
+  if (assistant) assertAgentBytes(projectId, fileName, contentType, bytes);
   return storeAssetBytes(projectId, bytes, fileName, contentType, {
     kind: raw.kind || "generated",
     originalUrl: url,
