@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { load } from 'js-yaml'
 
 import { loadConceptRegistry } from './concept-registry-lib.mjs'
 import { selectJourneys } from './real-user-test-gates.mjs'
@@ -13,7 +14,7 @@ import { trackedFiles } from './lib/gitPaths.mjs'
 import { spendReachOf, writeGithubOutput } from './select-quality-gate-profile.mjs'
 import { inferRoutes, requiredEvidence } from './pr-judgement-lib.mjs'
 import { filesReaching } from './pre-push-gate-inputs.mjs'
-import { SPEND_BLOCKING_WALKS, SPEND_WALK_FILES, classifyValidationPolicy, CORE_SMOKE_ADVISORY_CHECK_NAMES, CORE_SMOKE_ADVISORY_FIXTURES, CORE_SMOKE_BLOCKING_CHECK_NAMES, CORE_SMOKE_BLOCKING_FIXTURES, CORE_SMOKE_FIXTURES, packagingManifest, shouldRunSiteDeployRebuild } from './validation-policy.mjs'
+import { LARGE_CHANGE_FILES, SPEND_BLOCKING_WALKS, SPEND_WALK_FILES, classifyValidationPolicy, CORE_SMOKE_ADVISORY_CHECK_NAMES, CORE_SMOKE_ADVISORY_FIXTURES, CORE_SMOKE_BLOCKING_CHECK_NAMES, CORE_SMOKE_BLOCKING_FIXTURES, CORE_SMOKE_FIXTURES, packagingManifest, shouldRunSiteDeployRebuild } from './validation-policy.mjs'
 
 function surfaces(result) {
   return {
@@ -253,7 +254,7 @@ test('lane levels only rise: a later ordinary canvas file never downgrades a ful
 })
 
 test('packaging and native runtime identity paths select package without forcing canvas performance', () => {
-  assert.deepEqual(surfaces(classifyValidationPolicy(['electron/preload.ts'])), {
+  assert.deepEqual(surfaces(classifyValidationPolicy(['electron/runtimePaths.ts'])), {
     ...focusedOnly,
     unit: 'full',
     desktop: true,
@@ -269,13 +270,13 @@ test('合并请求只有碰到打包的东西才开打包；合入后那一遍�
   for (const file of [
     'package.json', 'pnpm-lock.yaml', '.npmrc', 'electron-builder.preview.cjs', 'vite.config.ts', 'build/installer.nsh',
     'patches/ffmpeg-static@5.3.0.patch', 'scripts/packaging/native-binaries.cjs', 'scripts/after-pack-mac.cjs',
-    'scripts/ensure-ffmpeg-binary.mjs', 'electron/main.ts', 'electron/runtimePaths.ts', 'electron/shared/asarUnpackedPath.ts',
+    'scripts/ensure-ffmpeg-binary.mjs', 'scripts/electron-build-artifacts.mjs', 'electron/runtimePaths.ts', 'electron/shared/asarUnpackedPath.ts',
     'electron/capabilityCore/mcpNodeLauncher.ts', 'electron/capabilityCore/mcpHttpForwarder.ts',
   ]) assert.equal(onPullRequest(file), true, file)
   // 只改包里装的代码：合并请求不开，合进主干一定开（#2385 碰的就是第一份）。
   for (const file of [
     'electron/capabilityCore/mcpCapabilityProjection.ts', 'electron/capabilityCore/mcpToolCatalog.ts',
-    'electron/shared/agentCapabilities/verbs/canvasVerbs.ts',
+    'electron/shared/agentCapabilities/verbs/canvasVerbs.ts', 'electron/main.ts', 'electron/preload.ts', 'tsconfig.json',
   ]) {
     assert.equal(onPullRequest(file), false, file)
     assert.equal(afterMerge(file), true, file)
@@ -289,6 +290,42 @@ test('合并请求只有碰到打包的东西才开打包；合入后那一遍�
   assert.equal(classifyValidationPolicy([scriptsOnly]).unit, 'full')
   assert.equal(afterMerge(scriptsOnly), true)
   assert.equal(classifyValidationPolicy([scriptsOnly, 'pnpm-lock.yaml']).package, true)
+  // 认不出的新路径照旧开全套，但不带这台；混着打包的东西照样开。
+  const strange = classifyValidationPolicy(['design-sync.config.json'])
+  assert.deepEqual([strange.failClosed, strange.unit, strange.package], [true, 'full', false])
+  assert.equal(classifyValidationPolicy(['design-sync.config.json', 'pnpm-lock.yaml']).package, true)
+  assert.equal(afterMerge('design-sync.config.json'), true)
+})
+
+// 30 天里合并请求上这台真红的每一次，当时碰到的打包文件。换表之后每一次都还得开。
+test('那台 Mac 真抓到过东西的几次，照样会开', () => {
+  for (const files of [
+    ['package.json', 'patches/budoux@0.10.5.patch', 'pnpm-lock.yaml', 'vite.config.ts'], // 12-14 界面构建内存撑爆，两轮
+    ['package.json', 'pnpm-lock.yaml'], // 12-20 升 Electron 两轮、升 zod 一轮
+    ['electron/capabilityCore/mcpConfig.ts', 'electron/capabilityCore/mcpHttpForwarder.ts', 'electron/capabilityCore/mcpInstanceBoot.ts', 'electron/capabilityCore/mcpNodeLauncher.ts'], // 12-23 装好后起不来
+  ]) for (const file of files) assert.equal(classifyValidationPolicy([file]).package, true, file)
+})
+
+// 打包那一步读到哪些文件，从作业和 package.json 现读：它点名的脚本和配置里写的文件，少一份进表就红。
+test('打包作业自己点名的脚本和打包配置里写的文件，合并请求碰到都开打包', () => {
+  const at = (file) => path.resolve(import.meta.dirname, '..', file)
+  const { scripts, build } = JSON.parse(fs.readFileSync(at('package.json'), 'utf8'))
+  const job = load(fs.readFileSync(at('.github/workflows/quality-gate.yml'), 'utf8')).jobs['mac-package']
+  // 这几份 Linux 上一样跑：钩子安装、排队锁、样式生成、作业顺带跑的那份单测。
+  const sameOnLinux = new Set(['scripts/install-git-hooks.cjs', 'scripts/install-claude-hooks.cjs', 'scripts/with-gates-lock.py', 'scripts/build-tailwind.mjs', 'scripts/electron-install-identity.node-test.mjs'])
+  const named = new Set()
+  const read = (command) => {
+    for (const [file] of command.matchAll(/(?:scripts|tests)\/[\w./-]+\.(?:mjs|cjs|py)/g)) named.add(file)
+    for (const [, name] of command.matchAll(/pnpm run ([\w:-]+)/g)) read(scripts[name])
+  }
+  for (const command of [...job.steps.map((step) => step.run ?? ''), scripts.postinstall, scripts['build:renderer'], scripts['build:electron']]) read(command)
+  const readConfig = (value) => {
+    if (typeof value === 'string' && fs.statSync(at(value), { throwIfNoEntry: false })?.isFile()) named.add(value)
+    else if (value && typeof value === 'object') Object.values(value).forEach(readConfig)
+  }
+  readConfig(build)
+  assert.ok(named.has('scripts/after-pack-mac.cjs') && named.has('build/installer.nsh') && named.has('tests/ux/packaged-mcp-smoke.e2e.mjs'), [...named].join(' '))
+  assert.deepEqual([...named].filter((file) => !sameOnLinux.has(file) && !classifyValidationPolicy([file]).package), [])
 })
 
 test('package.json 里哪些算打包：除 scripts 全算，scripts 里只算打包这条路上的', () => {
@@ -369,7 +406,7 @@ test('合并请求上删掉和改名按路径归类，改名看新旧两个路�
   assert.equal(classifyValidationPolicy([moved]).spendWalks, true)
   assert.deepEqual(classifyValidationPolicy([moved]).files, [moved])
   assert.equal(classifyValidationPolicy([{ status: 'D', path: 'src/App.test.tsx' }]).unit, 'full')
-  assert.equal(classifyValidationPolicy([{ status: 'D', path: 'brand-new-root/a.ts' }]).package, true)
+  assert.equal(classifyValidationPolicy([{ status: 'D', path: 'brand-new-root/a.ts' }]).failClosed, true)
 })
 
 test('empty, main deletions, source-less renames, and explicit full requests fail closed across every surface', () => {
@@ -494,7 +531,6 @@ test('mixed changes merge risks monotonically and preserve normalized Git entrie
     unit: 'full',
     desktop: true,
     canvas: 'critical',
-    package: true,
   })
   assert.deepEqual(result.files, [
     { status: 'M', path: 'src/workbench/generationCanvas/components/CanvasArrivalHint.tsx' },
@@ -519,7 +555,7 @@ test('GitHub output exposes every policy dimension with stable snake-case names'
     disclosure_walks: 'false',
     canvas: 'none',
     performance: 'false',
-    package: 'true',
+    package: 'false',
     popup: 'false',
     orphan: 'false',
     evals: 'false',
@@ -527,7 +563,13 @@ test('GitHub output exposes every policy dimension with stable snake-case names'
     fail_closed: 'false',
     reason: 'electron:electron/preload.ts',
     changed_count: '1',
+    large: 'false',
   })
+  const large = (count) => {
+    writeGithubOutput(classifyValidationPolicy(Array.from({ length: count }, (_, i) => `docs/${i}.md`)), outputPath)
+    return fs.readFileSync(outputPath, 'utf8').trim().split('\n').at(-1)
+  }
+  assert.deepEqual([large(LARGE_CHANGE_FILES - 1), large(LARGE_CHANGE_FILES)], ['large=false', 'large=true'])
 })
 
 // ---- 只在碰到被看的东西时才开的两道：弹层几何普查 popup / 短末行 orphan ----

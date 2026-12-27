@@ -172,6 +172,10 @@ pnpm exec vitest run electron/projects/projectLocation.oldUser.test.ts
 
 升级测试：`pnpm exec vitest run electron/projects/timelineKeepOriginal.test.ts src/workbench/timeline/kernel/timelineSavedForm.test.ts`。前一份拷到临时目录后经真实打开和自动保存改一刀，没改到的逐字节相同，存十次旁边也不多出原文件；后一份逐份核对读进来再存回去不变。真窗口里打开不写盘见 `tests/ux/open-writes-nothing.walk.mjs`。
 
+退回 0.25.1 再保存也要验。用独立副本打开 `projects/v0.25.1-timeline`，在新版把第一镜调成横版、竖版和方版三种构图，分别设不同的缩放和偏移，停在方版后保存。用 0.25.1 打开同一份，改两次文稿，每次等保存完成。回新版后核对新文稿、三种画幅的取景和最后查看的画幅。只打开时，项目文件应逐字节不变。再主动删掉副画幅，重复往返，已删的不能复活。
+
+`pnpm exec vitest run electron/workspace/workspaceTimelineAspects.test.ts` 检查上述保存边界。0.25.1 回存时只认识主画幅，兼容数据随同一份 `.nomi/project.json` 原子写入顶层 `timelineAspectsV1`。原有单画幅工程不增加字段。旧版换了素材、删了镜头或改过主画幅取景时，保留旧版这次的修改。这个测试用旧版写出的字段形态复现覆盖，发版前仍用安装版往返核验。
+
 ## 匿名统计的同意与待发队列（`telemetry/`）
 
 `telemetry/v0.24.1-outbox` 由 0.24.1（`21beebc789803925e2540d1eb4bd3e6255790673`）自己的 `writeTelemetrySettings` 与 `recordTelemetryEvent` 落盘：在 0.24.1 的 `electron/` 导出里用 tsx 跑 `generators/zzTelemetryOutboxGen.ts.txt`（显式临时设置目录、不配接收地址，什么都不发出去）。里面是开着统计、同意过告知范围 2 的设置文件，和 6 条当时各发送口形状的待发事件（生成完成带写死的 `attemptCountBucket`、没有补丁位）；`manifest.json` 记来源。没有内容、没有凭据，会话 id 是生成时随机的。回放在 `electron/telemetry/telemetryOutbox.test.ts` 的「0.24.1 开着统计」一条：升级后不重新确认、旧形状待发读出即丢不抛、新事件照常入队。

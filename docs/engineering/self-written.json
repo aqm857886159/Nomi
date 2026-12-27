@@ -2103,6 +2103,10 @@
       "reason": "项目工作区：项目身份、清单、迁移的盘上形态"
     },
     {
+      "path": "electron/workspace/workspaceTimelineAspects.ts",
+      "reason": "旧版回存工程时保留多画幅逐镜取景，按同一工程同一片段和素材恢复"
+    },
+    {
       "path": "electron/workspace/workspaceTypes.ts",
       "reason": "项目工作区：项目身份、清单、迁移的盘上形态"
     },
