@@ -53,12 +53,7 @@ export function V4LastExchange({ shown, rows, running, conversationKey, drawRow,
     }
     return item.kind !== 'process' || Boolean(item.running || item.failed || flowItemNotices(item).length)
   })
-  // 按钮按下时不抢光标：输入块一失焦就收起一行，这一整块跟着往下挪，松手时点到的已经不是刚才那颗。
-  return <div
-    className="flex max-h-[50%] shrink-0 flex-col gap-3 overflow-y-auto border-t border-nomi-line-soft px-4 pb-2.5 pt-2 [&>*]:shrink-0"
-    data-v4-last-exchange="true"
-    onMouseDown={(event) => { if ((event.target as Element).closest('button')) event.preventDefault() }}
-  >
+  return <div className="flex max-h-[50%] shrink-0 flex-col gap-3 overflow-y-auto border-t border-nomi-line-soft px-4 pb-2.5 pt-2 [&>*]:shrink-0" data-v4-last-exchange="true">
     {said.map(drawRow)}{undo}
   </div>
 }

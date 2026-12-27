@@ -8,6 +8,7 @@ import { createTimelineHistory } from '../../history/historyMiddleware'
 import { loadTimeline } from '../../timeline/kernel/timelineSavedForm'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { AgentPanelV4Panel, type V4FlowItem } from '../v4/AgentPanelV4Panel'
+import type { QueueRowData } from '../v4/agentPanelV4Types'
 import { useEditingCard } from './timelineAgentSurface'
 
 vi.mock('../../assets/PromptEditor', () => ({ default: () => null }))
@@ -26,9 +27,10 @@ const FLOW: V4FlowItem[] = [
 
 const undone = vi.fn()
 let mode: 'idle' | 'running' = 'running'
+let queue: readonly QueueRowData[] = []
 function Card({ flow }: { flow: V4FlowItem[] }): JSX.Element {
   const card = useEditingCard('preview', mode === 'running')
-  return <AgentPanelV4Panel flow={flow} card={card} surface="preview" conversationKey="c1" context={{}} composer={{ mode } as never} slotHandlers={{ onPlanToggle: () => {}, onCollapsePlan: () => {} }} flowHandlers={{ onUndoTool: undone }} onHistory={() => {}} />
+  return <AgentPanelV4Panel flow={flow} card={card} surface="preview" conversationKey="c1" queue={queue} context={{}} composer={{ mode } as never} slotHandlers={{ onPlanToggle: () => {}, onCollapsePlan: () => {} }} flowHandlers={{ onUndoTool: undone }} onHistory={() => {}} />
 }
 
 let root: Root
@@ -52,6 +54,7 @@ beforeEach(() => {
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
   vi.stubGlobal('IntersectionObserver', class { observe() {} unobserve() {} disconnect() {} })
   mode = 'running'
+  queue = []
   undone.mockClear()
   const shot = (id: string, startFrame: number) => ({ id, type: 'video', sourceNodeId: `node-${id}`, label: id, startFrame, endFrame: startFrame + 135, frameCount: 150, offsetStartFrame: 0, offsetEndFrame: 15 })
   const { timeline } = loadTimeline({ fps: 30, tracks: [{ id: 'videoTrack', type: 'video', clips: [shot('a', 0), shot('b', 135)] }], textClips: [{ id: 'line', text: '走吧', style: 'caption', startFrame: 0, endFrame: 60 }] })
@@ -111,14 +114,24 @@ describe('剪辑页右边那张卡', () => {
     expect(undone).toHaveBeenCalledWith('call-1')
   })
 
-  it('光标在输入块里去点「撤销」：按下时不抢光标，第二行不收，按钮不会从手底下挪走', async () => {
+  it('光标在输入块里去点它上面的按钮：按下时不抢光标，第二行不收，按钮不会从手底下挪走', async () => {
+    queue = [{ title: '片尾慢一点', status: 'queued', actions: [i18n.t('agentPanelV4.queueDelete')] }]
     await select('a')
     await draw()
     // 光标离不离开输入块，浏览器只看按下这一下有没有被拦住。
-    const pressed = (target: Element) => !target.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))
-    expect(pressed(one('[data-v4-changes-undo] svg')!)).toBe(true)
-    // 按在回话的字上照旧，还能选中复制。
-    expect(pressed(one('[data-v4-last-exchange]')!.querySelector('p')!)).toBe(false)
+    const kept = (target: Element | null) => !target!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))
+    const undo = () => one('[data-v4-changes-undo] svg')
+    const cancel = () => one('[data-v4-block="queue"] button')
+    // 光标不在输入块里，照平常。
+    expect(kept(undo())).toBe(false)
+    const ask = one('[data-v4-block="composer"]')!
+    await act(async () => { ask.querySelector<HTMLElement>('button:not(:disabled)')!.focus() })
+    expect(ask.contains(document.activeElement)).toBe(true)
+    expect(kept(undo())).toBe(true)
+    expect(kept(cancel())).toBe(true)
+    // 按在回话的字上照旧，还能选中复制；输入块自己的按钮也照旧。
+    expect(kept(one('[data-v4-last-exchange]')!.querySelector('p'))).toBe(false)
+    expect(kept(ask.querySelector('button:not(:disabled)'))).toBe(false)
   })
 
   it('打开项目还没说过话：属性下面不翻出旧话', async () => {

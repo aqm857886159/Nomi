@@ -239,6 +239,16 @@ function V4FlowRowImpl({
 
 export const V4FlowRow = React.memo(V4FlowRowImpl)
 
+/**
+ * 选着一段时，光标一离开输入块它就收起一行，它上面的几块（一问一答、排队的话、要他点头的卡）跟着往下挪。
+ * 按下按钮的那一瞬间就挪，松手点到的已经不是刚才那颗，等于没点。所以按下时光标留在输入块里。
+ */
+function keepAskOpen(event: React.MouseEvent): void {
+  const ask = '[data-v4-block="composer"]'
+  const pressed = event.target as Element
+  if (pressed.closest('button, summary, label, a') && !pressed.closest(ask) && document.activeElement?.closest(ask)) event.preventDefault()
+}
+
 export function AgentPanelV4Panel({
   flow,
   legacy,
@@ -288,6 +298,7 @@ export function AgentPanelV4Panel({
     slot?.spendConfirmationId, !headerSlot?.collapsed,
   )
   const labels = useV4Labels()
+  const contextRing = <V4ContextRing usage={context} labels={labels.context} ringOnly={Boolean(card)} {...(tidy ? { tidy: { ...tidy, labels: labels.tidy } } : {})} />
   const flowHandlersRef = React.useRef(flowHandlers)
   flowHandlersRef.current = flowHandlers
   const flowHandlerKeys = flowHandlers
@@ -492,7 +503,6 @@ export function AgentPanelV4Panel({
     followLatest()
     onComposerSubmit?.(choice)
   }, [followLatest, onComposerSubmit])
-  const contextRing = <V4ContextRing usage={context} labels={labels.context} ringOnly={Boolean(card)} {...(tidy ? { tidy: { ...tidy, labels: labels.tidy } } : {})} />
   return (
     <SpendOfferRowsContext.Provider value={spendOfferRows}>
       <section
@@ -503,6 +513,7 @@ export function AgentPanelV4Panel({
         className={cn('flex flex-col', workspacePanelFrame)}
         style={{ width, height }}
         data-v4-panel="true"
+        onMouseDown={quiet ? keepAskOpen : undefined}
       >
         {card?.side}
         <header
