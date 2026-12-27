@@ -617,8 +617,13 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
     set((state) => {
       const auto = reset || state.timelineFit.auto
       const scale = auto ? fitTimelineScale(durationFrame, viewportWidth) : state.timeline.scale
-      if (scale === state.timeline.scale && auto === state.timelineFit.auto && viewportWidth === state.timelineFit.viewportWidth) return state
-      return { timeline: withTimelineView(state.timeline, { scale }), timelineFit: { auto, viewportWidth } }
+      const persist = Boolean(reset) && scale !== state.persistedTimelineScale
+      if (scale === state.timeline.scale && auto === state.timelineFit.auto && viewportWidth === state.timelineFit.viewportWidth && !persist) return state
+      const timeline = withTimelineView(state.timeline, { scale })
+      const timelineFit = { auto, viewportWidth }
+      return persist
+        ? { timeline, timelineFit, persistedTimelineScale: scale, persistRevision: state.persistRevision + 1 }
+        : { timeline, timelineFit }
     })
   },
   addTimelineTextClip: (style, startFrame) => {

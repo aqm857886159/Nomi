@@ -3,19 +3,28 @@
 //
 // 三张表：
 //   ① 落画布：整片 / 行级比例（分镜的比例槽 `aspect_ratio`）× 模型 → 节点上真正会发出去的那个键与值；
-//   ② 批量条「这几镜不支持」：只在真的落不下时才说不支持（以前凡是比例键不叫 `aspect_ratio` 的都报不支持）；
+//   ② 每一行的画面框和那句话：有这一档就照说的画，没有就画会出来的那个、说一句（以前只在表头数有几镜）；
 //   ③ 文稿方案改一镜：只改点名的参数，null 删键，比例收进比例槽；起草时宿主翻好的真实比例键也收进比例槽。
 // 用的是真档案，不手写参数表：这一族缺陷的根就在「各家键名不一样」。
+import { MantineProvider } from "@mantine/core";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { buildAgentModelEntries } from "./availableModels";
 import { buildModelEntryIndex, buildPlannedNodeMeta } from "../../../../electron/shared/canvas/plannedNodeMeta";
 import type { ModelOption } from "../../../config/models";
-import { shotModeControls, unsupportedFilmDefaultKeys } from "../../../../electron/shared/storyboard/storyboardShotScope";
+import { effectiveShotAspect } from "../../../../electron/shared/storyboard/storyboardShotScope";
 import { patchStoryboardSubject, storyboardSubjectFromCandidate } from "../../../../electron/shared/storyboard/storyboardSubjectAdapter";
 import type { PlanShot, StoryboardPlan } from "../../../../electron/shared/storyboard/storyboardPlan";
 import type { PlanCandidate } from "../../../../electron/capabilityCore/executionContract";
 import { projectShotNode } from "../../creation/storyboard/exec/storyboardProjection";
+import { deriveShotRowExec } from "../../creation/storyboard/exec/storyboardRowStatus";
+import { frameMediaBox } from "../../creation/storyboard/shotRow/shotFrameGeometry";
+import { resolveShotArchetypeMode } from "../../creation/storyboard/shotRow/shotRowModel";
+import { storyboardSentAspect } from "../../creation/storyboard/shotRow/storyboardComposerModel";
+import StoryboardShotRow from "../../creation/storyboard/shotRow/StoryboardShotRow";
+import i18n from "../../../i18n";
 import type { GenerationCanvasNode } from "../model/generationCanvasTypes";
 
 type Model = { label: string; value: string; vendor: string; archetypeId: string; kind: "image" | "video"; modeId?: string };
@@ -26,11 +35,13 @@ const MODELS = {
   agnes21: { label: "Agnes 2.1", value: "agnes-image-2.1-flash", vendor: "agnes", archetypeId: "agnes-image-2.1", kind: "image" },
   veoRunway: { label: "Veo 3.1 (Runway)", value: "veo3.1_fast", vendor: "runway", archetypeId: "veo-3.1", kind: "video", modeId: "t2v" },
   klingImageMode: { label: "可灵 3.0 图生视频", value: "kling-v3.0-pro", vendor: "runninghub", archetypeId: "rh-kling-3.0", kind: "video", modeId: "image" },
+  codexText: { label: "Codex 出图", value: "codex-imagegen", vendor: "codex", archetypeId: "codex-imagegen", kind: "image", modeId: "t2i" },
 } satisfies Record<string, Model>;
 
-const index = buildModelEntryIndex(buildAgentModelEntries(Object.values(MODELS).map((model) => ({
+const OPTIONS = Object.values(MODELS).map((model) => ({
   value: model.value, label: model.label, vendor: model.vendor, kind: model.kind, meta: { archetypeId: model.archetypeId },
-}) as ModelOption)));
+}) as ModelOption);
+const index = buildModelEntryIndex(buildAgentModelEntries(OPTIONS));
 
 const land = (model: Model, params: Record<string, unknown>) =>
   buildPlannedNodeMeta({ modelKey: model.value, vendor: model.vendor, ...(model.modeId ? { modeId: model.modeId } : {}), params }, index)!;
@@ -81,22 +92,39 @@ describe("①b 改整片画幅写回已落地的节点（模型没换那条路�
 const shot = (overrides: Partial<PlanShot>): PlanShot => ({ index: 1, durationSec: 0, anchorIds: [], prompt: "海边日出", shotKind: "image", ...overrides });
 const plan = (shots: PlanShot[], aspectRatio?: string): StoryboardPlan => ({ title: "t", anchors: [], shots, ...(aspectRatio ? { aspectRatio } : {}) });
 
-describe("② 批量条「不照原样发」：只在真的没有这一档时说", () => {
-  const controlsOf = (model: Model) => shotModeControls({ modelKey: model.value, modelVendor: model.vendor, ...(model.modeId ? { modeId: model.modeId } : {}) });
-  const MATRIX: Array<[keyof typeof MODELS, string, boolean]> = [
-    ["zImage", "16:9", false],          // 以前：比例键叫 size → 报「不支持」，落画布时被丢
-    ["agnes21", "16:9", false],
-    ["veoRunway", "16:9", false],       // 像素档按比例对上
-    ["nanoBananaKie", "16:9", false],
-    ["zImage", "21:9", true],           // 真没有这一档，发的是 16:9
-    ["klingImageMode", "16:9", true],   // 比例跟着首帧走
+describe("② 每一行画的、说的 = 会出来的", () => {
+  // [模型, 说的, 会出来的]；null = 由模型自己定，说不准。
+  const MATRIX: Array<[keyof typeof MODELS, string, string | null]> = [
+    ["zImage", "16:9", "16:9"],         // 以前：比例键叫 size → 报「不支持」，落画布时被丢
+    ["agnes21", "16:9", "16:9"],
+    ["veoRunway", "16:9", "16:9"],      // 像素档按比例对上
+    ["zImage", "21:9", "16:9"],         // 同方向最接近的
+    ["veoRunway", "1:1", "16:9"],       // 没有方的：发的是默认那一档
+    ["klingImageMode", "9:16", "9:16"], // 跟着首帧图走，首帧图本来就按这一镜的画幅出
+    ["codexText", "9:16", null],        // 没有画幅可选，也没有图可跟
   ];
-  for (const [name, aspect, unsupported] of MATRIX) {
-    it(`${MODELS[name].label} · 整片 ${aspect} → ${unsupported ? "发出去的不是它" : "照原样发"}`, () => {
-      const target = shot({ modelKey: MODELS[name].value, modelVendor: MODELS[name].vendor });
-      expect(unsupportedFilmDefaultKeys(plan([target], aspect), target, controlsOf(MODELS[name])).length > 0).toBe(unsupported);
+  for (const [name, said, sent] of MATRIX) {
+    it(`${MODELS[name].label} · 说 ${said} → ${sent ?? "说不准"}`, () => {
+      const model: Model = MODELS[name];
+      const row = shot({ modelKey: model.value, modelVendor: model.vendor, modeId: model.modeId });
+      const option = OPTIONS.find((candidate) => candidate.value === model.value)!;
+      const mode = resolveShotArchetypeMode(option, row)!.mode;
+      expect(storyboardSentAspect(said, row, option, mode)).toBe(sent);
     });
   }
+
+  it("整片说方图、这一镜的模型没有：左边的框、角上的字、那句话说的都是会出来的那个", async () => {
+    await i18n.changeLanguage("zh-CN");
+    const row = shot({ shotId: "s1", shotKind: undefined, durationSec: 8, modelKey: MODELS.veoRunway.value, modelVendor: MODELS.veoRunway.vendor, modeId: "t2v" });
+    const film = plan([row], "1:1");
+    const html = renderToStaticMarkup(createElement(MantineProvider, { env: "test" }, createElement(StoryboardShotRow, {
+      shot: row, promptSource: { id: "s1", subscribe: () => () => undefined, getSnapshot: () => row.prompt }, anchors: [], modelOptions: OPTIONS,
+      exec: deriveShotRowExec({ plan: film, shot: row, designId: "d", nodes: [], mode: null }),
+      aspect: effectiveShotAspect(film, row), frameBox: frameMediaBox("1:1"), onChangeAspect: () => {}, onUpdate: () => null, onRemove: () => {}, onGenerate: () => {},
+    } as never)));
+    expect(html).toContain("这个模型没有 1:1，会出 16:9");
+    expect(html).toContain('data-storyboard-aspect-tag="16:9"');
+  });
 });
 
 describe("③ 文稿方案改一镜：只改点名的，null 删键，比例收进比例槽", () => {
