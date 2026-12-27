@@ -1,0 +1,87 @@
+// 「改一块」开着哪几张卡、每一版上框到哪、写到哪。只在这次打开项目期间有效，不进存盘：
+// 真正发出去的那一份由 `freezeRegionEdit` 冻住、记在运行记录上，这里丢了也不会让已经付过钱的结果对不上。
+import { create } from 'zustand'
+import { declareStoreLifetime } from '../../project/storeLifetime'
+import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
+import { resultIdentity } from '../model/nodeResultLifecycle'
+import type { PixelSize, RegionRect } from './regionEdit'
+import { regionEditSourceOf } from './regionEdit'
+import { regionEditRunOf } from './regionEditRuns'
+import { regionEditView, type RegionEditView } from './regionEditView'
+
+/** 一版图上的草稿：换到另一版就是另一份，退回去还在。`meta` 为空 = 还没动过模型和参数，用现算的默认。 */
+export type RegionEditDraft = Readonly<{ rect: RegionRect | null; text: string; meta: Record<string, unknown> | null }>
+
+type RegionEditSession = {
+  /** 开着的卡 → 从哪一刻起的运行结局算「这回的」（他又动了框或字，上一回的失败提示就收起）。 */
+  open: Record<string, number>
+  drafts: Record<string, RegionEditDraft>
+  /** 正看着改之前那一版的卡。 */
+  peekNodeId: string | null
+  /** 原图真实像素（画布上挂的是小图，不能拿来画圈）：按图的地址记。 */
+  sizes: Record<string, PixelSize>
+}
+
+const CLOSED: RegionEditSession = { open: {}, drafts: {}, peekNodeId: null, sizes: {} }
+export const EMPTY_REGION_DRAFT: RegionEditDraft = { rect: null, text: '', meta: null }
+
+export const useRegionEditSession = create<RegionEditSession>(() => CLOSED)
+export const regionEditSessionLifetime = declareStoreLifetime({
+  store: 'useRegionEditSession',
+  fields: { open: 'project', drafts: 'project', peekNodeId: 'project', sizes: 'project' },
+  releaseProject: () => useRegionEditSession.setState(CLOSED),
+})
+
+/** 草稿跟着「这张卡的这一版」走。 */
+export function regionDraftKey(node: Pick<GenerationCanvasNode, 'id' | 'result'>): string {
+  return `${node.id}\u0000${node.result ? resultIdentity(node.result) : ''}`
+}
+
+export function openRegionEdit(nodeId: string): void {
+  useRegionEditSession.setState((state) => ({ open: { ...state.open, [nodeId]: Date.now() } }))
+}
+
+/** 只是离开：框和那句话都留着，再点开还在。 */
+export function closeRegionEdit(nodeId: string): void {
+  useRegionEditSession.setState((state) => {
+    if (!(nodeId in state.open)) return state
+    const { [nodeId]: _closed, ...open } = state.open
+    return { open, peekNodeId: state.peekNodeId === nodeId ? null : state.peekNodeId }
+  })
+}
+
+export function updateRegionDraft(node: Pick<GenerationCanvasNode, 'id' | 'result'>, patch: Partial<RegionEditDraft>): void {
+  const key = regionDraftKey(node)
+  useRegionEditSession.setState((state) => ({
+    drafts: { ...state.drafts, [key]: { ...(state.drafts[key] ?? EMPTY_REGION_DRAFT), ...patch } },
+    ...(node.id in state.open ? { open: { ...state.open, [node.id]: Date.now() } } : {}),
+  }))
+}
+
+export function peekRegionBefore(nodeId: string | null): void {
+  if (useRegionEditSession.getState().peekNodeId !== nodeId) useRegionEditSession.setState({ peekNodeId: nodeId })
+}
+
+export function noteRegionSourceSize(url: string, size: PixelSize): void {
+  const known = useRegionEditSession.getState().sizes[url]
+  if (known?.width === size.width && known.height === size.height) return
+  useRegionEditSession.setState((state) => ({ sizes: { ...state.sizes, [url]: size } }))
+}
+
+export type RegionEditSessionView = Readonly<{ draft: RegionEditDraft; view: RegionEditView; size: PixelSize | null }>
+
+/** 这张卡的「改一块」开着就给出此刻该画什么；小条、图上的框、写字框都读这一份。没开、或这张卡此刻不是图 → null。 */
+export function useRegionEditOf(node: GenerationCanvasNode, enabled = true): RegionEditSessionView | null {
+  const since = useRegionEditSession((state) => (enabled ? state.open[node.id] : undefined))
+  const draft = useRegionEditSession((state) => state.drafts[regionDraftKey(node)]) ?? EMPTY_REGION_DRAFT
+  const source = since === undefined ? null : regionEditSourceOf(node)
+  const size = useRegionEditSession((state) => (source ? state.sizes[source.url] : undefined)) ?? null
+  if (since === undefined || !source) return null
+  return { draft, view: regionEditView(node, since, draft), size }
+}
+
+/** 改一块在路上、而且他正开着它：等待由图上那个框和小条自己说，不再盖整张图的等待层。 */
+export function useRegionEditOwnsProgress(node: GenerationCanvasNode): boolean {
+  const open = useRegionEditSession((state) => node.id in state.open)
+  return open && regionEditRunOf(node)?.phase === 'active'
+}
