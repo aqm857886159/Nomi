@@ -28,7 +28,7 @@ type FinishRecordingResult = { clipId: string; waypoints: number } | 'too_short'
 export type DirectorCameraActions = {
   enterCameraPOV: (cameraId: string) => PovCheck
   exitCameraPOV: () => void
-  captureCurrentView: (view: CurrentViewPose, name: string) => string
+  captureCurrentView: (view: CurrentViewPose, name: string) => string | null
   createCloseupForCharacter: (objectId: string, cameraName: string) => { cameraId: string; clipId: string } | null
   appendCloseupForCamera: (cameraId: string) => string | null
   startRecording: (cameraId: string) => boolean
@@ -63,11 +63,11 @@ export function createCameraActions(set: StoreSet, get: StoreGet, _commitProject
 
     exitCameraPOV: () => set({ activeCameraId: 'free' }),
 
-    // Shift+A：把自由视角固化成新机位并选中它
+    // 菜单与 Shift+A 只固化自由视角，避免在正在看的机位上叠一台。选中会同步更新预览。
     captureCurrentView: (view, name) => {
+      if (get().activeCameraId !== 'free') return null
       const camera = buildCameraFromPreset({ preset: CURRENT_VIEW_PRESET, id: createCameraId(), name, currentView: view })
       const id = get().addCamera(camera)
-      set({ previewCameraId: id })
       selectCamera(id)
       return id
     },

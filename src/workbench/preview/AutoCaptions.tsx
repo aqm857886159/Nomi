@@ -9,15 +9,31 @@ import { speakingClips } from '../timeline/spokenCaptions'
 import { focusPreviewTimeline } from '../timeline/timelineShortcuts'
 import { useWorkbenchStore } from '../workbenchStore'
 
-/** 「自动字幕」那一下。「文字」菜单和字幕栏用同一个；长相由放它的地方给。 */
-export function AutoCaptionsButton({ onClick, ...props }: React.ButtonHTMLAttributes<HTMLButtonElement>): JSX.Element {
+// eslint-disable-next-line react-refresh/only-export-components -- 与 AutoCaptionsButton 共用「自动字幕」名称/禁用/动作单一真源
+export function useAutoCaptionsAction(): {
+  label: string
+  disabled: boolean
+  disabledReason: string | undefined
+  onSelect: () => void
+} {
   const { t } = useTranslation()
   const timeline = useWorkbenchStore((state) => state.timeline)
   const listening = useAutoCaptions((state) => state.kind === 'listening')
   const silent = React.useMemo(() => !getDesktopBridge() || speakingClips(timeline).length === 0, [timeline])
+  return {
+    label: t('timelinePreview.autoCaptions.action'),
+    disabled: listening || silent,
+    disabledReason: listening ? t('timelinePreview.autoCaptions.busy') : silent ? t('timelinePreview.autoCaptions.noSound') : undefined,
+    onSelect: () => { startAutoCaptions() },
+  }
+}
+
+/** 「自动字幕」那一下。「文字」菜单和字幕栏用同一个；长相由放它的地方给。 */
+export function AutoCaptionsButton({ onClick, ...props }: React.ButtonHTMLAttributes<HTMLButtonElement>): JSX.Element {
+  const { label, disabled, disabledReason, onSelect } = useAutoCaptionsAction()
   return (
-    <WorkbenchButton iconTier="corner" {...props} disabled={listening || silent} title={listening ? t('timelinePreview.autoCaptions.busy') : silent ? t('timelinePreview.autoCaptions.noSound') : undefined} onClick={(event) => { onClick?.(event); startAutoCaptions() }}>
-      <IconSubtitles /><span>{t('timelinePreview.autoCaptions.action')}</span>
+    <WorkbenchButton iconTier="corner" {...props} disabled={disabled} title={disabledReason} onClick={(event) => { onClick?.(event); onSelect() }}>
+      <IconSubtitles /><span>{label}</span>
     </WorkbenchButton>
   )
 }

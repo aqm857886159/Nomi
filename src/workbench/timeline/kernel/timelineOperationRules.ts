@@ -2,7 +2,7 @@ import type { ModelTimelineOperation } from '../../../../electron/shared/timelin
 import { framingPatchSchema, hasTextLayout, resolveCaptionLook, textLayoutPatchSchema, type TextLayoutPatch } from '../../../../electron/shared/agentCapabilities/timelineVisuals'
 import { MAX_CLIP_GAIN_DB, MIN_CLIP_GAIN_DB, resolveClipAudio } from '../clipAudio'
 import { resolveClipFraming, withFramingAt } from '../clipFraming'
-import { viewedAspect, withAspectChosen } from '../composition'
+import { viewedAspect, withAspectChosen, withoutAspect } from '../composition'
 import { isFramableClip } from '../framingTarget'
 import { isPortrait } from './timelineReading'
 import { resolveOverlayTransform, withDefaultLook } from '../textLayout'
@@ -30,6 +30,8 @@ type HostOperations = {
   'spoken-captions': { lines: readonly SpokenLine[] }
   /** 换成片画幅。谁换的（创作者、分镜）决定换得动换不动，见 composition.ts。 */
   aspect: { aspectRatio: PreviewAspectRatio; authority: 'storyboard' | 'explicit' }
+  /** 不要这种画幅了。 */
+  'aspect-away': { aspectRatio: PreviewAspectRatio }
   'caption-look': { clipId: string; applyToAll: boolean; edit: CaptionEdit }
   remove: { clipId?: string; clipIds?: readonly string[]; ripple?: boolean; /** 连本来就有的空隙一起收掉（画布剪辑节点）。 */ closeAllGaps?: boolean }
   /** 复制选中的几段，接在它们后面。 */
@@ -156,6 +158,7 @@ export const trimAsked = (clip: TimelineClip, operation: OperationOf<'trim'>): {
 
 const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
   aspect: (timeline, { aspectRatio, authority }) => withAspectChosen(timeline, aspectRatio, authority),
+  'aspect-away': (timeline, { aspectRatio }) => withoutAspect(timeline, aspectRatio),
   /** beforeClipId 写 "end" = 排到最后。声音和字幕没有先后，只认第几帧。 */
   move(timeline, { clipId, startFrame, beforeClipId }) {
     const clip = requireItem(timeline, clipId, 'operation.clipId'), shots = shotsOf(timeline).all

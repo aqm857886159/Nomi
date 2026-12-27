@@ -100,7 +100,6 @@ function renderPrice(content, locale) {
   return `<section class="block" id="price" aria-labelledby="price-title">
   <div class="wrap pair">
     <div class="pair-copy stack">
-      <p class="section-label">${escapeText(price.label)}</p>
       <h2 id="price-title">${lines(price.titleLines)}</h2>
       <p class="body">${escapeText(price.body)}</p>
     </div>
@@ -120,7 +119,6 @@ function renderYours(content, shared, locale) {
   return `<section class="block" id="open" aria-labelledby="open-title">
   <div class="wrap">
     <div class="stack section-head">
-      <p class="section-label">${escapeText(yours.label)}</p>
       <h2 id="open-title">${lines(yours.titleLines)}</h2>
       <p class="body">${escapeText(yours.body)}</p>
     </div>
@@ -136,7 +134,6 @@ function renderFlow(content, locale) {
   return `<section class="block" id="features" aria-labelledby="features-title">
   <div class="wrap">
     <div class="stack section-head">
-      <p class="section-label">${escapeText(flow.label)}</p>
       <h2 id="features-title">${lines(flow.titleLines)}</h2>
       <p class="body">${escapeText(flow.body)}</p>
     </div>
@@ -218,9 +215,7 @@ function renderQuickstartMain(content, shared, version) {
   const next = [...q.next, ...entries].map((item) => `<a class="button quiet" href="${escapeAttr(localizedPath(locale, item.path))}">${escapeText(item.label)}</a>`).join('')
   return `<section class="qs-hero">
   <div class="wrap">
-    <p class="eyebrow">${escapeText(q.eyebrow)}</p>
     <h1 class="display"><span>${escapeText(q.titleLead)}</span> <em>${escapeText(q.titleEmphasis)}</em></h1>
-    <p class="lede">${escapeText(q.lede)}</p>
   </div>
 </section>
 <section class="block qs-steps">
@@ -274,7 +269,7 @@ function renderPage(locale, runtimeFacts, pageKey) {
         renderPrice(content, locale),
         renderYours(content, runtimeFacts, locale),
         renderFlow(content, locale),
-        renderDownloadBand(locale, { id: 'download' }),
+        renderDownloadBand(locale, { id: 'download', titleLines: content.hero.titleLines }),
         renderCommunity(content, runtimeFacts, locale),
       ].join('\n')
     : renderQuickstartMain(content, runtimeFacts, runtimeFacts.version)

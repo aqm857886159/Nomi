@@ -164,11 +164,9 @@ export function TaskRow({
 
   // process-feedback 契约：已成功完成的任务行不挂 data-generation-message（仅进行中 / 排队 / 待处理 / 失败行挂它）。
   const showLiveMessageAnchor = isGeneration && (row.group !== 'done' || failed)
-  const attemptsLabel = isGeneration && typeof attemptCount === 'number' && attemptCount >= 2
+  const attemptsLabel = isGeneration && !failed && typeof attemptCount === 'number' && attemptCount >= 2
     ? t('taskCenter.row.attempts', { count: attemptCount })
     : null
-  // 失败行：次数跟在「仍要重试」同一行末尾，原因行只放原因（窄宽英文下不会落出单独一行的碎点）。
-  const attemptsOnActionLine = failed ? attemptsLabel : null
   const isPrimaryAction = row.action?.kind === 'make_sample_hd'
   const leadAction = row.action?.kind === 'retry_generation' || row.action?.kind === 'fix_failure' ? row.action : undefined
   const lead = onLead ? leadAction?.lead : undefined
@@ -217,7 +215,7 @@ export function TaskRow({
           ) : null}
 
           <div
-            data-task-settlement={settledLabel || sampleExpiryLabel || (attemptsLabel && !attemptsOnActionLine) ? 'true' : undefined}
+            data-task-settlement={settledLabel || sampleExpiryLabel || attemptsLabel ? 'true' : undefined}
             className={cn(
               'mt-0.5 flex items-center gap-2 text-micro tabular-nums',
               failed ? 'text-nomi-danger' : 'text-nomi-ink-60',
@@ -234,7 +232,7 @@ export function TaskRow({
                   {row.group === 'running' && typeof row.percent === 'number' ? (
                     <span data-task-progress-percent className="shrink-0">· {Math.round(row.percent)}%</span>
                   ) : null}
-                  {attemptsLabel && !attemptsOnActionLine ? (
+                  {attemptsLabel ? (
                     <>
                       <span aria-hidden="true" className="text-nomi-ink-40">·</span>
                       <span data-task-attempt-count className="text-nomi-ink-60">{attemptsLabel}</span>
@@ -275,27 +273,19 @@ export function TaskRow({
             ) : null}
           </div>
 
-          {retryBeside || attemptsOnActionLine ? (
+          {retryBeside ? (
             <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5">
-              {retryBeside ? (
-                <WorkbenchButton
-                  size="xs"
-                  variant="text"
-                  data-task-action="retry_generation"
-                  onClick={(event) => {
-                    event.stopPropagation()
-                    retryBeside()
-                  }}
-                >
-                  {narrateErrorActionLabel('retry', 'secondary', leadAction?.leadContext ? { context: leadAction.leadContext } : undefined)}
-                </WorkbenchButton>
-              ) : null}
-              {attemptsOnActionLine ? (
-                <>
-                  {retryBeside ? <span aria-hidden="true" className="text-micro text-nomi-ink-40">·</span> : null}
-                  <span data-task-attempt-count className="text-micro text-nomi-ink-60">{attemptsOnActionLine}</span>
-                </>
-              ) : null}
+              <WorkbenchButton
+                size="xs"
+                variant="text"
+                data-task-action="retry_generation"
+                onClick={(event) => {
+                  event.stopPropagation()
+                  retryBeside()
+                }}
+              >
+                {narrateErrorActionLabel('retry', 'secondary', leadAction?.leadContext ? { context: leadAction.leadContext } : undefined)}
+              </WorkbenchButton>
             </div>
           ) : null}
           {row.kind === 'export_job' && row.error ? (
@@ -386,8 +376,7 @@ export function TaskRow({
                 className="flex items-center gap-2 text-micro tabular-nums text-nomi-ink-60"
               >
                 <span className={cn('min-w-0 flex-1', attemptFailed ? 'break-words' : 'truncate')}>
-                  {t('taskCenter.row.attemptIndex', { index: attempt.attemptIndex })}
-                  {' · '}
+                  {attempt.attemptIndex !== undefined ? <>{t('taskCenter.row.attemptIndex', { index: attempt.attemptIndex })} · </> : null}
                   <span className={attemptFailed ? 'text-nomi-danger' : undefined}>{attempt.phaseText}</span>
                   {creditText ? ` · ${creditText}` : ''}
                 </span>

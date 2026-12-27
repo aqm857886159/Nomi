@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { segmentsFromWords } from "../catalog/transcriptSegments";
-import { CHUNK_SECONDS, chunkWords, isMadeUp, nobodyIn, parseSilenceLog, planChunks, silenceThreshold, splitChunk, type EngineSegment, type EngineToken } from "./localSpeechSegments";
+import { CHUNK_SECONDS, chunkWords, isMadeUp, nobodyIn, parseSilenceLog, planChunks, silenceThreshold, soundBetween, splitChunk, type EngineSegment, type EngineToken } from "./localSpeechSegments";
 
 const token = (text: string, alignedAt: number): EngineToken => ({ text, alignedAt });
 const heard = (tokens: EngineToken[]): EngineSegment => ({ tokens });
@@ -130,4 +130,23 @@ it("整整一个窗口没人说话才不送去听；更短的空处照听，人�
   expect(spans([[20, 23], [50, 52]], 80)).toEqual([{ start: 0, end: 80 }]);
   expect(spans([[31, 33], [64, 66]], 97)).toEqual([{ start: 30.8, end: 33.2 }, { start: 63.8, end: 66.2 }]);
   expect(spans([], 9)).toEqual([]);
+});
+
+describe("哪几段有声（剪片用）", () => {
+  const span = (start: number, end: number) => ({ start, end });
+
+  it("头尾的静音再短也削掉，说话的小停顿并进去，零星一声不算", () => {
+    expect(soundBetween(6, [span(0, 0.2), span(1, 1.2), span(2, 3), span(3.1, 4), span(5.8, 6)], 10))
+      .toEqual({ spans: [span(0.2, 2), span(4, 5.8)], ignoredPause: 0.3 });
+  });
+
+  it("停顿太多就只在最长的那些上分开，并说出并进去的停顿最长几秒", () => {
+    const silences = [span(1, 1.4), span(2, 3), span(4, 4.6), span(5, 5.9)];
+    expect(soundBetween(8, silences, 3)).toEqual({ spans: [span(0, 2), span(3, 5), span(5.9, 8)], ignoredPause: expect.closeTo(0.6) });
+  });
+
+  it("全程有声是一整段；全程没声一段也没有", () => {
+    expect(soundBetween(3, [], 5).spans).toEqual([span(0, 3)]);
+    expect(soundBetween(3, [span(0, 3)], 5).spans).toEqual([]);
+  });
 });

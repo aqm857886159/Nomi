@@ -6,6 +6,7 @@ import { useWorkbenchStore } from '../../workbenchStore'
 import { resolveTimelineTransitionFeedback } from '../../timeline/timelineVisualFeedback'
 import { timelineTimecodePrecise } from '../../timeline/timelineTimecode'
 import { openTimelineTransitionPicker } from '../../timeline/openTransitionPicker'
+import { InspectorRow } from './InspectorRow'
 import type { TimelineClip, TimelineState } from '../../timeline/timelineTypes'
 
 /**
@@ -56,10 +57,9 @@ function TransitionRow({
       ? t('timelinePreview.previewInspector.changeTransition')
       : t('timelineEditor.transition.addDefault')
   return (
-    <label className="flex items-center justify-between gap-2 text-caption text-[var(--workbench-muted)]">
-      <span>{label}</span>
+    <InspectorRow label={label}>
       <WorkbenchButton
-        className="h-7 min-w-0 px-2 text-micro"
+        className="h-7 min-w-0 rounded-nomi bg-nomi-ink-05 px-2.5 text-body-sm"
         title={title}
         aria-label={`${label} · ${title}`}
         disabled={blocked !== null}
@@ -73,7 +73,7 @@ function TransitionRow({
         {edge === 'in' ? <IconTransitionLeft size={14} /> : <IconTransitionRight size={14} />}
         <span className="truncate">{text}</span>
       </WorkbenchButton>
-    </label>
+    </InspectorRow>
   )
 }
 

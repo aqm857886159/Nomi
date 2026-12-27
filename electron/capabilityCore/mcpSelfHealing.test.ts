@@ -54,7 +54,7 @@ const custom = z.string().refine(() => false, 'ZodError: Expected string, receiv
 const rpc = new RpcError(trace, 400, { code: 'capability_input_invalid', nextAction: validator, details: badDetails })
 const leak = /Zod(?:Error)?\b|\bAJV\b|JSON[- ]?Schema|TypeError|SyntaxError|ENOENT|\bstack\b|\bat Object\.|worker\.ts|Expected .+?received |Invalid input: expected |invalid_enum_value|invalid_type|JSONType|unrecognized_keys|must (?:match|have required property|NOT have additional properties)|data[^ ]* must be|data\/shots|\/Users\/|C:\\|private\.json|sk-1234567890abcdef|Received arguments:/
 const spec = (execute: LaneToolDescriptor['execute']): LaneToolDescriptor => ({
-  contractId: 'document.read', name: 'read_script', description: 'Read the script.', promptSnippet: 'Read the script.',
+  contractId: 'document.read', name: 'read_script', description: 'Read the script.',
   describe: { does: '', useWhen: '', notWhen: '', params: '' },
   examples: [], nextAction: 'none', effect: 'read', schema, execution: { timeoutMs: 5000 }, execute,
 })

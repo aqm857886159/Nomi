@@ -1,3 +1,5 @@
+import type { TFunction } from 'i18next'
+import type { AssetPreviewSequenceItem } from '../../assets/AssetPreviewDialog'
 import { DEFAULT_IMAGE_SECONDS } from '../../generationCanvas/model/buildClipFromGenerationNode'
 import { effectiveShotDurationSec, type PlanShot, type StoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
 import type { StoryboardRowRuntime } from './exec/storyboardRowStatus'
@@ -57,5 +59,42 @@ export function buildStoryboardPlaybackQueue(
       playable,
       durationSec: effectiveShotDurationSec(runtime.shot) || DEFAULT_IMAGE_SECONDS,
     }
+  })
+}
+
+/** 由同一份播放队列生成预览序列，保留空镜头的位置和每镜的同步音频。 */
+export function buildStoryboardPlaybackSequence(
+  queue: readonly StoryboardPlaybackItem[],
+  t: TFunction,
+): AssetPreviewSequenceItem[] {
+  return queue.map((item) => {
+    const asset = item.mediaUrl
+      ? {
+          id: `${item.runtime.exec.node?.id ?? item.shot.index}:storyboard-playback`,
+          kind: item.mediaKind ?? 'image',
+          name: t('storyboardEditor.playback.shotLabel', { index: item.shot.index }),
+          renderUrl: item.mediaUrl,
+          source: 'canvas' as const,
+          origin: { source: 'canvas' as const, nodeId: item.runtime.exec.node?.id ?? `storyboard-shot-${item.shot.index}` },
+        }
+      : {
+          id: `storyboard-empty-${item.shot.index}`,
+          kind: 'image' as const,
+          name: t('storyboardEditor.playback.shotLabel', { index: item.shot.index }),
+          renderUrl: '',
+          source: 'project' as const,
+          origin: { source: 'project' as const, projectId: '', relativePath: '' },
+        }
+    const audio = item.audioUrl
+      ? {
+          id: `${item.runtime.exec.node?.id ?? item.shot.index}:storyboard-audio`,
+          kind: 'audio' as const,
+          name: t('storyboardEditor.playback.audioForShot', { index: item.shot.index }),
+          renderUrl: item.audioUrl,
+          source: 'canvas' as const,
+          origin: { source: 'canvas' as const, nodeId: item.runtime.exec.node?.id ?? `storyboard-shot-${item.shot.index}` },
+        }
+      : undefined
+    return { asset, audio, durationSec: item.durationSec, playable: item.playable, label: t('storyboardEditor.playback.notGeneratedShot', { index: item.shot.index }) }
   })
 }

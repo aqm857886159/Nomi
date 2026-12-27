@@ -88,6 +88,7 @@ export const DELIBERATELY_NOT_SEEDED = [
  *
  * 一样不带过去：里面就有「他点过头」那一笔，点头只对稳定版里那一单算数。带过去，旧的点头在 Preview 里照样被认，
  * 同一单还会被两个软件各自去查、各自去接。单子由稳定版自己收尾。
+ * @internal 只给测试用
  */
 export const APP_EXECUTION_RECORDS_NOT_SEEDED = ["issued.json", "project-run.json", "runtime.json"] as const;
 

@@ -1162,11 +1162,6 @@
       "count": 1
     }
   },
-  "src/workbench/creation/aiRewrite/AiRewriteBar.tsx": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "src/workbench/creation/storyboard/exec/storyboardRowActions.ts": {
     "complexity": {
       "count": 1
@@ -1757,11 +1752,6 @@
     }
   },
   "tests/ux/draft-loop.walk.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "tests/ux/editing-panel-system.walk.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     }

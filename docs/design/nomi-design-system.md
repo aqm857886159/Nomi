@@ -716,7 +716,7 @@ Tailwind 标准 spacing 已经是 4 的倍数（`p-1` = 4px、`gap-3` = 12px）�
 
 > ⚠️ **13px 这档类名是 `text-body-sm`（连字符），不是 `text-bodySm`（驼峰）。** Tailwind 配置里只有 `body-sm`；写成驼峰 `text-bodySm` 是个**不存在的类、静默回退 16px**（2026-06-15 抓出全仓 19 处此 bug，已修）。token 名是 `bodySm`，但**类名必须连字符**。
 
-**换行：** 全应用文字的换行规则只有一个主人——`tailwind.config.ts` workbenchBasePlugin 里 `body` 的 `text-wrap: balance`（会继承；输入框 / 可编辑区 / 等宽块例外保持普通换行）。组件、token 类、Mantine 主题都不再单独写 `text-wrap`；用 `pretty` 也不行（中文末行剩 2 字照样出现）。门岗：设计实验室每格查能换行的字生效的是不是这一条，再量短末行（`design-lab.orphan-lines.spec.mjs`，量具 `scripts/lib/orphanLineProbe.mjs`）。设计卡 `docs/plan/2026-12-13-text-wrap-owner.md`。
+**换行：** 全应用文字的换行规则只有一个主人——`tailwind.config.ts` workbenchBasePlugin 里 `body` 的 `text-wrap: balance`（会继承；输入框 / 可编辑区 / 等宽块、对话里两边说的话例外，写满一行再换，名单在 `src/design/unbalancedText.json`）。组件、token 类、Mantine 主题都不再单独写 `text-wrap`；用 `pretty` 也不行（中文末行剩 2 字照样出现）。门岗：设计实验室每格查能换行的字生效的是不是这一条，再量短末行（`design-lab.orphan-lines.spec.mjs`，量具 `scripts/lib/orphanLineProbe.mjs`）。设计卡 `docs/plan/2026-12-13-text-wrap-owner.md`。
 
 **不允许：** `text-[13.7px]`、`leading-[15px]`、`text-2xl`（除非映射到 token）；`text-bodySm`（驼峰，无效类 → 16px）。
 
@@ -901,7 +901,7 @@ Tailwind 标准 spacing 已经是 4 的倍数（`p-1` = 4px、`gap-3` = 12px）�
 按顺序问，第一个答得出的就停：
 
 1. **创作者这一刻在担心吗？**（花钱、出错、东西可能丢了、填密钥）是 → 什么都不放。走错网页不算，他什么都没丢。
-2. **这一屏已经有一个纸人了吗？** 是 → 不放第二个。按钮里的小图标不算。
+2. **这一屏已经有一个纸人了吗？** 是 → 不放第二个。
 3. **这里是谁在说话？**
    - 软件自己（我是谁、装我、升级我、正在加载）→ **N**
    - 助手（我来干、我在干、我干完了、第一次见你）→ **纸人**
@@ -915,7 +915,7 @@ Tailwind 标准 spacing 已经是 4 的倍数（`p-1` = 4px、`gap-3` = 12px）�
 | | 内容 | 谁能改 |
 |---|---|---|
 | 不变 | N 的形；纸人的脸（米白折纸、珊瑚色左耳、两只黑圆眼、往左歪头）；一个画面一个纸人 | 用户 |
-| 可选 | 四档大小、六种姿势、从哪条边探头 | 按登记表挑，做的人自己定，另一方看图 |
+| 可选 | 头多宽、六种姿势、从哪条边探头 | 按登记表挑，做的人自己定，另一方看图 |
 | 会长 | 新页面、新封面、新功能、节日和联名 | 先答上面那一题，登记一行再画 |
 
 节日、联名只加手里的东西或背景，不改脸。要新姿势，先问现有六种能不能说清。
@@ -924,7 +924,7 @@ Tailwind 标准 spacing 已经是 4 的倍数（`p-1` = 4px、`gap-3` = 12px）�
 
 #### 一份登记表
 
-看登记表 [`src/design/brandPlaces.mts`](../../src/design/brandPlaces.mts)，软件和官网读同一份。每个地方一行：在哪、放什么（`logo` / `figure` / `wordmark` / `none`）、哪一档、为什么。`none` 也要写为什么。
+看登记表 [`src/design/brandPlaces.mts`](../../src/design/brandPlaces.mts)，软件和官网读同一份。每个地方一行：在哪、放什么（`logo` / `figure` / `wordmark` / `none`）、头多宽、为什么。`none` 也要写为什么。
 
 #### 三道闸，都接在现成的检查上，不新开检查名
 
@@ -962,7 +962,7 @@ mark 是 **28×28 viewBox 的圆角方块**：深色底（`oklch(0.22 0.01 80)` 
 | `NomiAILabel` | mark +「Nomi {suffix}」，suffix 灰字 | `markSize=22 wordSize=14`，`suffix='AI'` | 标注「这是 Nomi 的某个 AI 助手」，suffix 传 `生成`/`创作` |
 | `NomiLoadingMark` | **全仓唯一的加载动画**：旋转的 logo mark | `size=18` | 一切 loading/spinner——别自己用 `IconLoader2`+`animate-spin`（`check:icon-semantics` 规则五拦新增，存量在 `design-bypass-baseline.json` 的 `loadingSpinners`）|
 | `NomiStepper` | 创作/生成/预览 三段 pill 切换器 | — | 顶栏工作区切换，唯一处 |
-| `NomiAgentFace` | **Agent 形象（Nomi 这个角色）**：当前为过渡实现（logo 底色方块 + 两只眼）；#125 拍板板 `docs/design/boards/2026-12-26-brand-figure/` 替换旧的 `2026-10-27-agent-persona/` 与 `2026-12-16-nomi-corner-entry/`，第二步换为折纸小人（米白折纸、珊瑚色左耳、两只黑圆眼、往左歪头），只收登记表 `src/design/brandPlaces.mts` 的 `place` | 现行过渡 live `size=28` / mark `size=16`；第二步按登记表四档：全身 84（项目库 60）、探头 52、头 40、小图标 16–20 | 用在哪只看登记表 `src/design/brandPlaces.mts`。App 图标、营销字标、加载标照旧用 logo |
+| `NomiAgentFigure` | **Agent 形象（Nomi 这个角色）**：折纸小人（米白折纸、珊瑚色左耳、两只黑圆眼、往左歪头），按 #125 拍板板 `docs/design/boards/2026-12-26-brand-figure/` 取代旧过渡实现与旧板 `2026-10-27-agent-persona/`、`2026-12-16-nomi-corner-entry/`，只收登记表 `src/design/brandPlaces.mts` 中 `shows === 'figure'` 的 `place`（不收 `size`） | 头宽按登记表：角上、打招呼、项目库 96，面板头 56。都是从一条边后面探头，姿势不同露出多少不同。16 像素认不出是它，小按钮里不放 | 用在哪只看登记表 `src/design/brandPlaces.mts`。App 图标、营销字标、加载标照旧用 logo |
 
 #### 3.9.3 App 图标 / favicon（打包层，非组件）
 
@@ -1346,6 +1346,8 @@ showUndoToast({ message, onUndo, isUndoable, watchUndoable })
 | 让 AI / 系统替你自动选择 | `IconSparkles` | 模型菜单的自动选：`AgentPanelV4ModelPopover` 图片/视频默认首行「自动选 / Auto」，2026-12-13 定，取代与「定位」冲突的 `IconFocus2`；同词义复用见 `StoryboardPlanStrategyPanel`、`CustomCallEditor` |
 | 在图片上框选一块区域做局部重绘（框选改图） | `IconMarquee2` | 图片浮条 `ImageQuickActionsToolbar`「框选改图」与局部改图浮条 `RegionEditComposer`（`Nomi#2478`）。词典里没有现成的：`IconCrop` 是裁切构图、`IconBrush` 是涂抹画笔——虚线选框才说得出「拉一个框只改框里那一块」 |
 | 当前离线 / 无法连接改图服务 | `IconWifiOff` | 局部改图浮条 `RegionEditStrip` 离线提示（`Nomi#2478`）。词典里没有现成的：`IconPlugConnectedX` 是模型配置断连、`IconLinkOff` 是引用对象已删除——断开的信号格才说得出「断网」 |
+| 让 AI 改这段字（选中正文、改写框、改提示词）| `IconPencil` | 写作页选字浮条 `SelectionGeneratePopover`、改写框 `AiRewriteBar`、生成框 `NodePromptOptimizer`。2026-12-26 起代替 16px 的纸人：这么小认不出是它（#387）|
+| 保存提示词到提示词库（书签，不是 AI 生成动作）| `IconBookmark` | 画布选中文字浮条与「保存提示词」弹窗标题前 `SelectionPromptSaveController`（板 `BrandFigure` `save-prompt.bookmark-icon`，2026-12-26）。词典里没有现成的：`IconDeviceFloppy` 读成「保存文件」、`IconStar` 是收藏/评分、`IconBooks` 是整座库；书签说得出「把这一段留进提示词库」，且取代误用的品牌方块 N |
 
 ### 选图规则
 

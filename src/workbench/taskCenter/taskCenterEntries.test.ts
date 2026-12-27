@@ -225,7 +225,39 @@ it.each([
     buildTaskCenterView({ entries: [], batches, nodes: [persisted], fallbackTitle: 'Shot', now: 2000 }),
   ]) {
     expect(view.rows[0]?.action).toEqual(action)
+    expect(view.rows[0]?.attemptCount).toBe(0)
   }
+})
+
+it('本机拦下的旧记录仍可查，不增加后来那次生成的尝试次数', () => {
+  const error = 'NOMI_ERR::api-key-missing:: no key'
+  const view = buildTaskCenterView({
+    entries: [
+      entry({ id: 'local', nodeId: 'n', state: 'error', error, endedAt: 1200 }),
+      entry({ id: 'later', nodeId: 'n', state: 'running', enqueuedAt: 1300 }),
+    ],
+    batches, nodes: [node('n', { status: 'running' })], fallbackTitle: 'Shot', now: 2000,
+  })
+  expect(view.rows[0]).toMatchObject({ id: 'later', attemptCount: 1, historyAttempts: [{ id: 'local', outcome: 'error' }] })
+  expect(view.rows[0].historyAttempts?.[0].attemptIndex).toBeUndefined()
+})
+
+it('服务商已发回任务号，后续读结果缺连接仍记为一次真实尝试', () => {
+  const view = buildTaskCenterView({
+    entries: [entry({ id: 'later', nodeId: 'n', state: 'running', enqueuedAt: 1500 })],
+    nodes: [node('n', { status: 'running', runs: [{
+      id: 'submitted', status: 'error', taskId: 'accepted', error: 'NOMI_ERR::api-key-missing:: no key',
+      startedAt: 1000, updatedAt: 1200,
+    }] })],
+    batches, fallbackTitle: 'Shot', now: 2000,
+  })
+  expect(view.rows[0]).toMatchObject({ id: 'later', attemptCount: 2, historyAttempts: [{ attemptIndex: 1 }] })
+})
+
+it('原卡已删，队列旧失败仍有记录，但不能成为重试目标', () => {
+  const view = buildTaskCenterView({ entries: [entry({ nodeId: 'gone', state: 'error', error: 'HTTP 500 upstream' })],
+    batches, nodes: [], fallbackTitle: 'Shot', now: 2000 })
+  expect(view.rows[0]).toMatchObject({ nodeId: 'gone', outcome: 'error', action: null })
 })
 
 describe('resolveTaskButtonTone', () => {
@@ -303,6 +335,15 @@ describe('出高清那一行按样片号认（D-1126-sd-hd-retry-route）', () =
     expect(view.rows[0]).toMatchObject({ group: 'done', outcome: 'error' })
     expect(view.rows[0].action).toEqual({ kind: 'retry_one_off', nodeId: 'v', run: { sampleFinal: { draftTaskId: 'draft-1', resolution: '1080p' } } })
     expect(view.summary.failed).toBe(1)
+  })
+
+  it('旧高清因缺密钥被拦，不能借后来的普通失败生成一颗高清重试按钮', () => {
+    const blocked = hdRow({ error: 'NOMI_ERR::api-key-missing:: no key' })
+    const error = '429 concurrency limit exceeded'
+    const later = entry({ id: 'later', nodeId: 'v', state: 'error', error, enqueuedAt: T0 + 3 * HOUR })
+    const view = buildTaskCenterView({ entries: [blocked, later], batches, nodes: [sampleNode({ status: 'error', error })], fallbackTitle: 'Shot', now: T0 + 4 * HOUR })
+    expect(view.rows[0].action).toEqual({ kind: 'retry_generation', nodeId: 'v' })
+    expect(view.rows[0].historyAttempts?.[0]).toMatchObject({ id: 'hd', action: null })
   })
 
   it('更早的出高清失败行（之后又照常生成过）折叠进历史记录但仍保留只走再出高清，不走普通重试', () => {

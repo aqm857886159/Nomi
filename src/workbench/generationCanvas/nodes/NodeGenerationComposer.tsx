@@ -27,10 +27,10 @@ import { requestDirectorPreviewRender } from './director/agent/directorPreviewCa
 import type { UnmetReferenceDependency } from './controls/referenceDependency'
 import { collectUngeneratedReferenceAncestors } from '../runner/generationScopeFacts'
 import NodeParameterControls from './NodeParameterControls'
-import { AiRewriteBar } from '../../creation/aiRewrite/AiRewriteBar'
 import { TextModelAvailability } from '../../library/useHasTextModel'
 import { NodePromptOptimizer } from './NodePromptOptimizer'
-import { canvasSlashMenu, useNodePromptRewrite } from './nodePromptRewrite'
+import { NodePromptAssistNotice } from './NodePromptAssistNotice'
+import { canvasSlashMenu, useNodePromptAssist } from './nodePromptRewrite'
 import { NodePromptTranslator } from './NodePromptTranslator'
 import { useNodeAssetDrop } from './useNodeAssetDrop'
 import { persistActiveWorkbenchProjectNow } from '../../project/workbenchProjectSession'
@@ -370,10 +370,13 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
   const showOptimizer = acceptsPrompt && (nodeExecutionKind === 'image' || nodeExecutionKind === 'video')
   const hasPromptTools = showPromptPicker || showOptimizer
   const hasTextModel = React.useContext(TextModelAvailability)
-  const rewrite = useNodePromptRewrite(promptEditor, node.id, showOptimizer && !readOnly)
+  const assist = useNodePromptAssist({
+    editor: promptEditor, nodeId: node.id, enabled: showOptimizer && !readOnly, isVideo: nodeExecutionKind === 'video',
+    getDraft: promptOwner.getSnapshot, shot: () => (references && references.sheet()?.shot) || '',
+  })
   // The host selects editor extensions for the node. Locking only changes editability.
   const slashMenu = showOptimizer ? canvasSlashMenu({
-    items: effects.compatible, hasTextModel, rewrite, isVideo: nodeExecutionKind === 'video',
+    items: effects.compatible, hasTextModel, editor: promptEditor, assist,
     getDraft: promptOwner.getSnapshot, onPrompt: attachPromptReferences,
   }) : undefined
 
@@ -495,10 +498,7 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
         >
           <ReferenceNamesContext.Provider value={referenceNames.shown}>
           <PromptEditor
-            className={cn('min-h-[72px]', rewrite.session?.status === 'result' && [
-              '[&_.ProseMirror_p:last-of-type]:inline',
-              promptExpand.canToggle && '[&_.nomi-ai-rewrite-actions]:float-right',
-            ])}
+            className="min-h-[72px]"
             owner={promptOwner}
             slashMenu={slashMenu}
             placeholder={layerSplit ? t('generationCommon.layerSplitComposer.placeholder') : getGenerationNodePromptPlaceholder(node.kind)}
@@ -528,7 +528,7 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
         ) : null}
         </div>
       )}
-      {showOptimizer && !readOnly && <AiRewriteBar editor={promptEditor} rewrite={rewrite} hasTextModel={hasTextModel} />}
+      {showOptimizer && !readOnly && <NodePromptAssistNotice assist={assist} />}
       {/* 连进来的文字：拼进提示词的那几段，摆出来（和生成时拼提示词读同一个投影）。 */}
       <ConnectedTextChips node={node} graph={graph} onDisconnect={readOnly ? undefined : disconnectTextInput} />
       {/* 图层分离不放效果小胶囊（人物三视图这类是生图的配方，拆图用不上）；那一行换成一句有后果的说明：放多了只拆第 1 张 / 层数写死。 */}
@@ -559,8 +559,8 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
             tools: hasPromptTools ? (
               <>
                 {showPromptPicker ? effects.more : null}
-                {showOptimizer ? <NodePromptTranslator rewrite={rewrite} empty={!node.prompt?.trim()} hasTextModel={hasTextModel} /> : null}
-                {showOptimizer ? <NodePromptOptimizer rewrite={rewrite} isVideo={nodeExecutionKind === 'video'} /> : null}
+                {showOptimizer ? <NodePromptTranslator assist={assist} empty={!node.prompt?.trim()} /> : null}
+                {showOptimizer ? <NodePromptOptimizer assist={assist} /> : null}
               </>
             ) : undefined,
             // 数量：模型声明了数量才有（section="quantity" 自己判断，没有就不渲染），紧挨 ↑ 左边。

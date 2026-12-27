@@ -44,6 +44,8 @@ export const WORKBENCH_SCENARIOS = Object.freeze([
   'text-node-typing-while-writing',
   'creation-ai-rewrite-result',
   'timeline-play',
+  'preview-select-clip',
+  'preview-play-switch-card',
   'timeline-scrub',
   'timeline-trim-history',
   ...TIMELINE_LONG_SCENARIOS,
@@ -365,6 +367,8 @@ export async function runWorkbenchScenario(page, scenario, ctx) {
   if (scenario === 'text-node-typing-while-writing') return textNodeTyping(page, ctx, { whileWriting: true })
   if (scenario === 'creation-ai-rewrite-result') return creationAiRewriteResult(page, ctx)
   if (scenario === 'timeline-play') return timelinePlay(page, ctx)
+  if (scenario === 'preview-select-clip') return previewSelectClip(page, ctx)
+  if (scenario === 'preview-play-switch-card') return previewPlaySwitchCard(page, ctx)
   if (scenario === 'timeline-trim-history') {
     await ensurePreview(page, ctx)
     return timelineTrimHistory(page, ctx)
@@ -1143,7 +1147,7 @@ async function topbarYieldResize(page, ctx) {
 async function timelinePlay(page, ctx) {
   await ensurePreview(page, ctx, { expandMiniPreview: true })
   await resetPreviewPlayheadToStart(page)
-  const play = page.locator('.workbench-preview-player__play').first()
+  const play = page.locator('[data-preview-play]').first()
   const pauseLabel = uiText('zh-CN', 'timelinePreview.pause')
   const probe = { mode: 'play', timeline: ctx.fixture.record.payload.timeline, durationMs: 4000 }
   await startVideoPresentationProbe(page, probe)
@@ -1158,6 +1162,57 @@ async function timelinePlay(page, ctx) {
   await sleep(page, 400)
   if (!playing) return { skipped: '点了播放，4 秒后按钮仍不是「暂停」：没播起来', ...videoOracle }
   return { raw, ...videoOracle, path: 'preview play (with generation mini-preview expanded first)' }
+}
+
+const previewObjectName = (page) => page.evaluate(() => document.querySelector('[data-testid="preview-inspector-object"]')?.textContent ?? '')
+/** 前两段画面。选中就把那一段滚进来；按住 Command / Ctrl 再点一次就是不选它。 */
+const previewClips = (page) => {
+  const clips = page.locator('.workbench-preview [data-clip-id]')
+  return [clips.nth(0), clips.nth(1)]
+}
+const togglePreviewClip = (clip) => clip.click({ modifiers: ['ControlOrMeta'], position: { x: 12, y: 24 } })
+
+/** 剪辑页：什么都没选时点一镜、再点另一镜，到右边画出它的属性；主数取慢的那一下。 */
+async function previewSelectClip(page, ctx) {
+  await ensurePreview(page, ctx)
+  const [first, second] = previewClips(page)
+  await ctx.startWindow(page)
+  const click = async (clip) => {
+    await armResponse(page, { predicate: 'previewClipProps', arg: await previewObjectName(page) })
+    await clip.click({ position: { x: 12, y: 24 } })
+    const { ms } = await takeResponse(page)
+    await sleep(page, 300)
+    return ms
+  }
+  const fromNothing = await click(first)
+  const fromClip = await click(second)
+  const raw = await ctx.stopWindow(page)
+  await togglePreviewClip(second)
+  await sleep(page, 300)
+  return { raw, responseMs: Math.max(fromNothing, fromClip), fromNothing, fromClip, path: 'click a clip on the preview timeline' }
+}
+
+/** 剪辑页一边放片子，一边每半秒选一镜 / 不选，右边在属性和对话之间来回换：量帧间隔和长任务。 */
+async function previewPlaySwitchCard(page, ctx) {
+  await ensurePreview(page, ctx)
+  await resetPreviewPlayheadToStart(page)
+  const play = page.locator('[data-preview-play]').first()
+  const [first] = previewClips(page)
+  await play.click()
+  await sleep(page, 400)
+  await ctx.startWindow(page)
+  for (let round = 0; round < 4; round += 1) {
+    await first.click({ position: { x: 12, y: 24 } })
+    await sleep(page, 500)
+    await togglePreviewClip(first)
+    await sleep(page, 500)
+  }
+  const raw = await ctx.stopWindow(page)
+  const playing = (await play.getAttribute('aria-label')) === uiText('zh-CN', 'timelinePreview.pause')
+  if (playing) await play.click()
+  await sleep(page, 300)
+  if (!playing) return { skipped: '来回换的时候片子停了：量到的不是播放' }
+  return { raw, path: 'preview play while the right card switches 8 times' }
 }
 
 /** ⑩ 在时间轴标尺上来回拖播放头 2 秒（真鼠标），量帧间隔 + rVFC 呈现 + 隐藏迷你预览寻道。 */

@@ -21,7 +21,8 @@
     "**/*.test.{ts,tsx,mjs}",
     "**/*.node-test.mjs",
     "infra/feedback-worker/**/*.mjs",
-    "workers/nomi-asset-relay/src/index.mjs",
+    // 素材中转由 Cloudflare 单独部署，仓里没有静态引用。
+    "workers/nomi-asset-relay/src/index.mjs!",
     // 由子进程按路径启动，没有静态引用。
     "electron/capabilityCore/mcpNodeLauncher.ts!",
     "electron/capabilityCore/host.ts!",

@@ -8,14 +8,14 @@ function makeFile(name: string, type: string, size = 1024): File {
 }
 
 describe('classifyUploadFiles', () => {
-  it('routes image/video to media, audio to audio (by MIME)', () => {
+  it('adds only image and video cards on the canvas, keeping audio in the library', () => {
     const r = classifyUploadFiles([
       makeFile('a.png', 'image/png'),
       makeFile('b.mp4', 'video/mp4'),
       makeFile('c.mp3', 'audio/mpeg'),
-    ])
-    expect(r.mediaFiles.map((f) => f.name)).toEqual(['a.png', 'b.mp4'])
-    expect(r.audioFiles.map((f) => f.name)).toEqual(['c.mp3'])
+    ], 'canvas')
+    expect(r.canvasFiles.map((f) => f.name)).toEqual(['a.png', 'b.mp4'])
+    expect(r.libraryFiles.map((f) => f.name)).toEqual(['c.mp3'])
     expect(r.unsupported).toHaveLength(0)
   })
 
@@ -24,30 +24,30 @@ describe('classifyUploadFiles', () => {
       makeFile('photo.jpg', ''),
       makeFile('movie.mov', ''),
       makeFile('voice.flac', ''),
-    ])
-    expect(r.mediaFiles.map((f) => f.name)).toEqual(['photo.jpg', 'movie.mov'])
-    expect(r.audioFiles.map((f) => f.name)).toEqual(['voice.flac'])
+    ], 'canvas')
+    expect(r.canvasFiles.map((f) => f.name)).toEqual(['photo.jpg', 'movie.mov'])
+    expect(r.libraryFiles.map((f) => f.name)).toEqual(['voice.flac'])
     expect(r.unsupported).toHaveLength(0)
   })
 
-  it('routes the newly-supported audio formats to audio', () => {
+  it('sends all supported audio formats to the library', () => {
     const r = classifyUploadFiles([
       makeFile('a.m4a', 'audio/mp4'),
       makeFile('b.aac', 'audio/aac'),
       makeFile('c.ogg', 'audio/ogg'),
-    ])
-    expect(r.audioFiles).toHaveLength(3)
-    expect(r.mediaFiles).toHaveLength(0)
+    ], 'canvas')
+    expect(r.libraryFiles).toHaveLength(3)
+    expect(r.canvasFiles).toHaveLength(0)
   })
 
   it('collects unsupported files instead of silently swallowing them', () => {
     const r = classifyUploadFiles([
       makeFile('doc.pdf', 'application/pdf'),
       makeFile('weird.xyz', ''),
-    ])
+    ], 'canvas')
     expect(r.unsupported.map((f) => f.name)).toEqual(['doc.pdf', 'weird.xyz'])
-    expect(r.mediaFiles).toHaveLength(0)
-    expect(r.audioFiles).toHaveLength(0)
+    expect(r.canvasFiles).toHaveLength(0)
+    expect(r.libraryFiles).toHaveLength(0)
   })
 })
 

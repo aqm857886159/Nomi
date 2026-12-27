@@ -1,4 +1,5 @@
 import React, { type JSX } from 'react'
+import { useFocusReturn } from '@mantine/hooks'
 import { useTranslation } from 'react-i18next'
 import { buildReleaseNotesUrl, resolveWhatsNewReleases, showcaseForRelease, updatedFromVersion, type VersionNotes } from '../../../electron/shared/updateReminder'
 import type { ShowcaseContent } from '../../../electron/shared/releaseShowcase'
@@ -25,7 +26,7 @@ export function WhatsNewDialogCard({ showcase, fromVersion, replay, localMedia, 
   return (
     <ReleaseShowcaseView
       testId="whats-new-dialog" title={title} showcase={showcase} navigation={navigation}
-      localMedia={localMedia} onClose={onClose}
+      withinPortal={replay} localMedia={localMedia} onClose={onClose}
       actions={(
         <DecisionBar
           size="md"
@@ -41,9 +42,11 @@ export function WhatsNewDialogCard({ showcase, fromVersion, replay, localMedia, 
 // UpdateDialog owns the window's updater subscription. The v1 reminder is consumed only on dismissal.
 export function WhatsNewDialog(navigation: ShowcaseNavigation): JSX.Element | null {
   const pending = useUpdateStore((state) => state.memory.updatedCard)
-  const replay = useUpdateStore((state) => state.replayVersion)
+  const replay = useUpdateStore((state) => state.replay)
   const updating = useUpdateStore((state) => state.dialogOpen)
-  const version = replay ?? pending?.toVersion
+  const version = replay?.version ?? pending?.toVersion
+  // The portal unmounts on dismissal. This parent sees both edges of the About replay.
+  useFocusReturn({ opened: Boolean(replay) })
   if (!version || updating) return null
 
   const bundled = installed?.version === version ? installed : undefined
@@ -56,7 +59,7 @@ export function WhatsNewDialog(navigation: ShowcaseNavigation): JSX.Element | nu
       fromVersion={pending && updatedFromVersion(pending.fromVersion, version)}
       replay={!!replay}
       localMedia={!!bundled?.showcase}
-      navigation={navigation}
+      navigation={replay ? { ...navigation, leaveSettings: replay.leaveSettings } : navigation}
       onClose={closeWhatsNew}
     />
   )

@@ -13,15 +13,10 @@ import PreviewInspector from './inspector/PreviewInspector'
 
 const mockState = vi.hoisted(() => ({
   locale: 'en' as 'en' | 'zh',
-  timeline: { aspects: ['16:9'], aspectAuthority: 'default', resolution: '1080p', quality: 'standard' } as const,
+  timeline: undefined as unknown as TimelineState,
   selectedTimelineClipIds: ['clip-video'] as string[],
-  setCompositionAspect: vi.fn(),
-  setTimelineClipFraming: vi.fn(),
-  setTimelineClipAudio: vi.fn(),
-  shiftTimelineClipAudioGain: vi.fn(),
-  setCompositionResolution: vi.fn(),
-  setCompositionQuality: vi.fn(),
-  setTimelineTransition: vi.fn(),
+  timelineHistory: { entries: { pastStates: [] } },
+  storyboardDesignsByDocumentId: {},
 }))
 
 function lookupTranslation(key: string): string {
@@ -43,6 +38,7 @@ vi.mock('react-i18next', async (importOriginal) => ({
 }))
 
 vi.mock('../workbenchStore', () => ({
+  // 只看画出来的字：动作一律不接。
   useWorkbenchStore: Object.assign((select: (snapshot: typeof mockState) => unknown) => select(mockState), {
     getState: () => mockState,
     subscribe: () => () => {},
@@ -51,6 +47,7 @@ vi.mock('../workbenchStore', () => ({
 
 const SAMPLE_TIMELINE: TimelineState = {
   version: 1,
+  aspects: ['16:9'],
   fps: 30,
   scale: 1,
   playheadFrame: 0,
@@ -79,25 +76,23 @@ const SAMPLE_TIMELINE: TimelineState = {
   transitions: [],
 }
 
-function renderInspector(collapsed: boolean, locale: 'en' | 'zh' = 'en'): string {
+function renderInspector(locale: 'en' | 'zh' = 'en', timeline = SAMPLE_TIMELINE): string {
   mockState.locale = locale
-  return renderToStaticMarkup(
-    <MantineProvider>
-      <PreviewInspector timeline={SAMPLE_TIMELINE} collapsed={collapsed} onExpand={() => {}} onCollapse={() => {}} />
-    </MantineProvider>,
-  )
+  mockState.timeline = timeline
+  return renderToStaticMarkup(<MantineProvider><PreviewInspector /></MantineProvider>)
 }
 
 describe('「60 秒看 Nomi 怎么出片」讲加字幕那一步', () => {
-  it.each(['en', 'zh'] as const)('%s：指着的就是画面下面那颗「添加文字」', (locale) => {
+  it.each(['en', 'zh'] as const)('%s：指着的就是片子下面那颗「添加文字」', (locale) => {
     mockState.locale = locale
+    mockState.timeline = SAMPLE_TIMELINE
     const nothing = () => {}
     const markup = renderToStaticMarkup(
       <MantineProvider>
         <PreviewControlBar
-          playing={false} isEmpty={false} onTogglePlayback={nothing} onStepFrame={nothing} totalTime="0:15.00"
-          muted={false} onMutedChange={nothing} volume={1} onVolumeChange={nothing} isFullscreen={false} onToggleFullscreen={nothing}
-          textMenuRef={{ current: null }} textMenuOpen={false} onTextMenuOpenChange={nothing} onAddText={nothing}
+          narrow={false} cornerTaken={false} clip={null}
+          playing={false} isEmpty={false} onTogglePlayback={nothing} onStepFrame={nothing} onRewind={nothing} totalTime="0:15.00"
+          muted={false} onMutedChange={nothing} volume={1} onVolumeChange={nothing} isFullscreen={false} onToggleFullscreen={nothing} onAddText={nothing}
         />
       </MantineProvider>,
     )
@@ -122,41 +117,22 @@ describe('preview and timeline copy', () => {
     expect(rail).not.toContain('vertical-rl')
   })
 
-  it('gives the collapsed inspector upright short labels and keeps full expand aria-labels', () => {
-    expect(zhTimelinePreview.previewInspector.railLabel).toBe('属性')
-    expect(enTimelinePreview.previewInspector.railLabel).toBe('Props')
-    const enRail = renderInspector(true, 'en')
-    expect(enRail).toContain(`>${enTimelinePreview.previewInspector.railLabel}</span>`)
-    expect(enRail).toContain(`aria-label="${enTimelinePreview.previewInspector.expand}"`)
-    expect(enRail).toContain(`title="${enTimelinePreview.previewInspector.expand}"`)
-    expect(enRail).not.toContain('vertical-rl')
-    const zhRail = renderInspector(true, 'zh')
-    expect(zhRail).toContain(`>${zhTimelinePreview.previewInspector.railLabel}</span>`)
-    expect(zhRail).toContain(`aria-label="${zhTimelinePreview.previewInspector.expand}"`)
-    expect(zhRail).not.toContain('vertical-rl')
+  it('says it as the creator sees it: bars, size, volume in percent, seconds', () => {
+    const zh = renderInspector('zh')
+    for (const word of ['黑边', '留着', '去掉', '大小', '音量', '淡入', '淡出', '50%']) expect(zh, word).toContain(word)
+    // 一镜排在第几、多长，时间轴和卡头上都有，这里不再说一遍。
+    for (const repeated of [zhTimelinePreview.previewInspector.start, zhTimelinePreview.previewInspector.duration]) expect(zh, repeated).not.toContain(repeated)
+    for (const jargon of ['分贝', 'dB', '画面填充', '帧']) expect(zh, jargon).not.toContain(jargon)
+    const en = renderInspector('en')
+    for (const word of ['Bars', 'Size', 'Volume', 'Fade in']) expect(en, word).toContain(word)
+    expect(en).not.toContain('dB')
   })
 
-  it('uses clear Chinese framing copy instead of the mistranslated fit label', () => {
-    expect(zhTimelinePreview.previewInspector.fit).toMatch(/^画面.*填充$/)
-    expect(zhTimelinePreview.previewInspector.fit).toHaveLength(4)
-    expect(zhTimelinePreview.previewInspector.fit).not.toContain('分段')
-    expect(enTimelinePreview.previewInspector.fit).toBe('Fit')
-    const zhExpanded = renderInspector(false, 'zh')
-    expect(zhExpanded).toContain(zhTimelinePreview.previewInspector.fit)
-    expect(zhExpanded).not.toContain('画面分段')
-  })
-
-  it('renders clip framing and audio controls with design system primitives and zero bare native inputs', () => {
-    const html = renderInspector(false, 'en')
+  it('renders clip framing and audio controls with design system primitives', () => {
+    const html = renderInspector('en')
     const copy = enTimelinePreview.previewInspector
     expect(html).toContain('role="radiogroup"')
-    expect(html).toContain(`aria-label="${copy.fit}"`)
-    expect(html).toContain('mantine-Switch-root')
-    expect(html).toContain(`aria-label="${copy.muted}"`)
-    expect(html).toContain('mantine-NumberInput-root')
-    expect(html).toContain(`aria-label="${copy.volumeDbInput}"`)
-    expect(html).toContain(`aria-label="${copy.fadeIn}"`)
-    expect(html).toContain(`aria-label="${copy.fadeOut}"`)
+    for (const label of [copy.bars, copy.scale, copy.volume, copy.fadeIn, copy.fadeOut]) expect(html, label).toContain(`aria-label="${label}"`)
     expect(html).not.toMatch(/<input\b[^>]*type="number"/)
     expect(html).not.toMatch(/<label\b[^>]*>(?:(?!<\/label>).)*<label\b/s)
   })
@@ -188,26 +164,11 @@ describe('preview and timeline copy', () => {
     const previous = mockState.selectedTimelineClipIds
     mockState.selectedTimelineClipIds = ['clip-vo']
     try {
-      mockState.locale = 'en'
-      const enHtml = renderToStaticMarkup(
-        <MantineProvider>
-          <PreviewInspector timeline={audioTimeline} collapsed={false} onExpand={() => {}} onCollapse={() => {}} />
-        </MantineProvider>,
-      )
-      expect(enHtml).toContain('data-object-type="audio"')
-      expect(enHtml).toContain(enTimelinePreview.previewInspector.types.audio)
-      expect(enHtml).toContain(enTimelinePreview.previewInspector.groups.time)
-      expect(enHtml).toContain(enTimelinePreview.previewInspector.groups.audio)
-      expect(enHtml).not.toContain(enTimelinePreview.previewInspector.fit)
-      expect(enHtml).not.toContain(enTimelinePreview.previewInspector.groups.transition)
-
-      mockState.locale = 'zh'
-      const zhHtml = renderToStaticMarkup(
-        <MantineProvider>
-          <PreviewInspector timeline={audioTimeline} collapsed={false} onExpand={() => {}} onCollapse={() => {}} />
-        </MantineProvider>,
-      )
-      expect(zhHtml).toContain(zhTimelinePreview.previewInspector.types.audio)
+      const copy = enTimelinePreview.previewInspector
+      const html = renderInspector('en', audioTimeline)
+      expect(html).toContain('data-object-type="audio"')
+      for (const shown of [copy.volume, copy.fadeIn, copy.start, copy.duration]) expect(html, shown).toContain(shown)
+      for (const hidden of [copy.bars, copy.scale, copy.groups.transition]) expect(html, hidden).not.toContain(hidden)
     } finally {
       mockState.selectedTimelineClipIds = previous
     }

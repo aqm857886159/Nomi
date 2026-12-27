@@ -118,14 +118,7 @@ import { writeAsset } from "../assets/projectAssetStore";
 import { projectDirById, readProject, saveProject } from "../projects/repository";
 import { readTranscriptResultSchema } from "../shared/agentCapabilities/transcriptRead";
 import { deconstructVideo } from "./deconstructVideo";
-import {
-  TranscriptServiceError,
-  findTranscript,
-  readTranscript,
-  resetTranscriptCacheForTests,
-  runTranscription,
-  transcribeVideo,
-} from "./understanding";
+import { TranscriptServiceError, findTranscript, readTranscript, resetTranscriptCacheForTests, runTranscription, transcribeVideo } from "./understanding";
 import { persistCachedTranscriptAsset, projectTranscriptSegments, secondsToFrame } from "./transcriptCache";
 
 const LEG = { vendorKey: "local-speech", modelKey: "whisper-cpp-local" };

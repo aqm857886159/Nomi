@@ -1,6 +1,9 @@
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
 import type { GenerationCanvasState } from '../generationCanvas/store/canvasStoreTypes'
 import { isShotNumberedNode, isValidShotIndex } from '../generationCanvas/model/shotNumbering'
+import { isStoryboardOriginal } from '../generationCanvas/model/storyboardOverrides'
+import { listStableNodeMediaResults } from '../generationCanvas/model/nodeResultLifecycle'
+import { readNodeMediaAspectRatio } from '../generationCanvas/nodes/nodeSizing'
 
 /**
  * 剪辑页左栏「镜头」页签的数据源：画布上**已出片**的镜头。
@@ -9,9 +12,11 @@ import { isShotNumberedNode, isValidShotIndex } from '../generationCanvas/model/
  * 之后想单独补一个镜头进成片就没路了（只能切回生成页拖）。
  *
  * 口径：
- * - 只收有产物（result.url）且产物是图/视频的节点——音频不在这里（它属于「素材」页签的配乐）。
+ * - 只收有产物（result.url）且产物是图/视频的节点——音频不在这里（配乐在最左边的「素材」）。
  * - 排序读已有身份，角标按 nodeId 读取完整节点和关联，不在这里重建分镜关系。
- * - 排序：有镜号的按镜号升序在前，无号的按画布 y/x 稳定排在后——与用户在画布上看到的顺序一致。
+ * - 排序：分镜里的镜头（文稿分镜、助手做的分镜都算，认 `isStoryboardOriginal`）按镜号在前；散着的卡，视频在前、
+ *   图片在后（剪的时候先找片子），各自保持原来的先后（有存储号的按号，没号的按画布 y/x）。
+ *   存储号每张卡都会自动领，**不等于**归进了分镜。
  */
 export type CanvasShotSource = {
   nodeId: string
@@ -22,6 +27,12 @@ export type CanvasShotSource = {
   /** 格子封面用（视频优先缩略图，缺则让封面组件自己抽帧）。 */
   thumbnailUrl: string
   url: string
+  /** 它自己多宽比多高；画布还没量过就没有。 */
+  ratio: number | null
+  /** 视频多长；图片没有。 */
+  seconds: number | null
+  /** 这一镜出过几版。 */
+  versions: number
 }
 
 function resultMediaType(node: GenerationCanvasNode): 'image' | 'video' | null {
@@ -31,7 +42,7 @@ function resultMediaType(node: GenerationCanvasNode): 'image' | 'video' | null {
 }
 
 export function selectCanvasShotSources(nodes: readonly GenerationCanvasNode[]): CanvasShotSource[] {
-  const sources: Array<CanvasShotSource & { y: number; x: number }> = []
+  const sources: Array<CanvasShotSource & { rank: number; y: number; x: number }> = []
   for (const node of nodes) {
     const mediaType = resultMediaType(node)
     if (!mediaType) continue
@@ -46,20 +57,23 @@ export function selectCanvasShotSources(nodes: readonly GenerationCanvasNode[]):
       mediaType,
       thumbnailUrl: typeof node.result?.thumbnailUrl === 'string' ? node.result.thumbnailUrl.trim() : '',
       url,
+      ratio: readNodeMediaAspectRatio(node),
+      seconds: mediaType === 'video' && node.result?.durationSeconds ? node.result.durationSeconds : null,
+      versions: listStableNodeMediaResults(node).length,
+      // 分镜里的镜头 → 散着的视频 → 散着的图片
+      rank: isStoryboardOriginal(node) ? 0 : mediaType === 'video' ? 1 : 2,
       y: node.position?.y ?? 0,
       x: node.position?.x ?? 0,
     })
   }
   sources.sort((left, right) => {
-    if (left.shotIndex != null && right.shotIndex != null) return left.shotIndex - right.shotIndex
-    // 有号的排在无号的前面；同为无号按画布位置（y 后 x）稳定排
-    if (left.shotIndex != null) return -1
-    if (right.shotIndex != null) return 1
+    if (left.rank !== right.rank) return left.rank - right.rank
+    if (left.shotIndex !== right.shotIndex) return (left.shotIndex ?? Infinity) - (right.shotIndex ?? Infinity)
     if (left.y !== right.y) return left.y - right.y
     if (left.x !== right.x) return left.x - right.x
     return left.nodeId.localeCompare(right.nodeId)
   })
-  return sources.map(({ y: _y, x: _x, ...source }) => source)
+  return sources.map(({ rank: _rank, y: _y, x: _x, ...source }) => source)
 }
 
 /**
@@ -101,7 +115,10 @@ function shotSourcesEqual(a: readonly CanvasShotSource[], b: readonly CanvasShot
       left.label !== right.label ||
       left.mediaType !== right.mediaType ||
       left.thumbnailUrl !== right.thumbnailUrl ||
-      left.url !== right.url
+      left.url !== right.url ||
+      left.ratio !== right.ratio ||
+      left.seconds !== right.seconds ||
+      left.versions !== right.versions
     ) {
       return false
     }

@@ -479,15 +479,15 @@ function expectedArtboards(dir, name, files) {
     ModelPageV2: [...sources('ModelPageV2 ModelPageCard'), 'preview/happywan-zh-1440.jpg', 'preview/design-card-1440.jpg'],
     ModelPageV2Phone: [...sources(name), 'preview/happywan-zh-390.jpg'],
     ModelPageVariants: [...sources(name), 'preview/variants-1440.jpg'],
-    P0U1AgentTopbar: pngFrames('B01-topbar', 'B02-states', 'Main'),
     P0U1WindowNarrow: pngFrames('B03-narrow', 'Main'),
     P0U1JumpToLatest: pngFrames('B04-jump'),
     P0U1FailureYield: pngFrames('B05-failure', 'B02-states'),
-    P0U1CornerBall: pngFrames('B06-ball'),
-    P0U1ShellSafeArea: pngFrames('B07-safe-area'),
-    P0U1NarrowComposer: pngFrames('B08-narrow-composer'),
     PromptAssistInline: pngFrames('Main', 'B1-assist-canvas', 'S1-states'),
     PromptSlashMenu: pngFrames('Main', 'A1-slash-canvas', 'A2-slash-agent', 'S1-states'),
+    PromptReferenceTab: ['04-name-zh-light', '05-linked-zh-light', '06-all-linked-zh-light', '07-full-zh-light', '08-complete-zh-light',
+      '10-list-zh-light', '14-link-many-zh-light', '16-thirty-zh-light', '17-name-zh-dark', '19-name-en-dark'].map((frame) => `preview/${frame}.png`),
+    PromptWriteTab: ['01-blank-zh-light', '02-blank-filled-zh-light', '03-clause-zh-light', '09-write-zh-light', '11-slash-list-zh-light',
+      '15-unknown-shot-zh-light', '18-blank-en-light', '23-write-compare-zh-light'].map((frame) => `preview/${frame}.png`),
   }
   if (Object.hasOwn(sharedDirs, name)) return sharedDirs[name]
   // 其余各板独占一份归档，走查结果不属于样张。
