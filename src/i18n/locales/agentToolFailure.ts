@@ -15,6 +15,8 @@
 //
 // 写法约束（R2 用户视角 + 极简）：每句只说**发生了什么** + **他现在该做什么**。
 // 不出现 lane / port / capability / binding 这些我们内部的词——用户那里没有这些指称。
+import { PAUSED_MODEL_SENTENCE } from '../../../electron/shared/contracts/pausedFeatures'
+
 export const zhAgentToolFailure = {
   task_reference_required: '任务信息不完整。请刷新任务或画布后重试，尚未取消任何任务。',
   generation_operation_not_found: '当前项目中没有找到这个生成任务。请刷新任务信息，先核对原任务，勿重复提交。',
@@ -57,6 +59,7 @@ export const zhAgentToolFailure = {
   // ── 起草被拒的闭合原因（`generationProblem.ts`，2026-11-08）：码在抛出时定，这里一码一句 ──
   // 「这一步没有执行」前面尽量不超过 20 个字（用户 11-07「字有点多」）。
   problemUnknownModel: '没有这个模型，这一步没有执行。',
+  problemModelPaused: `这个模型${PAUSED_MODEL_SENTENCE.zh}，这一步没有执行。`,
   problemNoDefaultImage: '没有能用的默认图片模型，这一步没有执行。',
   problemNoDefaultVideo: '没有能用的默认视频模型，这一步没有执行。',
   problemModeNotInModel: '这个模型做不了这种镜头，这一步没有执行。',
@@ -146,6 +149,7 @@ export const enAgentToolFailure = {
   problemDurationNone: 'This model doesn’t take a duration, so the step did not run.',
   problemReferenceOverCapacity: 'This model takes at most {{max}} references, so the step did not run.',
   problemReferenceRole: 'This model doesn’t take a reference used that way, so the step did not run.',
+  problemModelPaused: `${PAUSED_MODEL_SENTENCE.en.replace('Paused', 'This model is paused')} The step did not run.`,
   problemNeedsCanvas: 'This draft has reference cards its videos must use, so it has to be generated on the Nomi canvas. The step did not run.',
   unknown: 'That step did not go through. Check the current state before deciding whether to retry.',
   argumentsWithField: 'Wrong argument: {{issue}}',

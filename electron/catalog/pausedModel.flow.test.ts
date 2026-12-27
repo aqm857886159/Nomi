@@ -9,7 +9,7 @@ vi.mock("electron", async (original) => ({
 }));
 
 import { buildWorld } from "../../tests/world";
-import { matchNomiErrorCode } from "../shared/nomiErrorCodes";
+import { explainedRefusalOf } from "../shared/generationDefiniteSendRefusal";
 import { NOTHING_PAUSED } from "../shared/contracts/pausedFeatures";
 import { adoptPausedList } from "../update/pausedFeatures";
 import { installCatalogBroadcaster } from "./catalogBroadcast";
@@ -45,8 +45,8 @@ it("停一个、放一个：只有那一家的那一个变，窗口当场收到�
     expect(stopped["acme/sketch"]).toEqual({ usable: true });
     expect(stopped["relay/paint"]).toEqual({ usable: true });
     expect(catalogRevisionToken(), "按目录版本缓存的读者都要重算").not.toBe(before);
-    const refused = (() => { try { refusePausedModel("acme", "paint"); } catch (error) { return error as Error; } return null; })();
-    expect(matchNomiErrorCode(refused!.message)).toBe("model-paused");
+    const refused = (() => { try { refusePausedModel("acme", "paint"); } catch (error) { return error; } })();
+    expect(explainedRefusalOf(refused)?.refusalCode).toBe("model-paused");
     expect(() => { refusePausedModel("acme", "sketch"); refusePausedModel("relay", "paint"); }).not.toThrow();
 
     const revision = sent.at(-1)!.revision;

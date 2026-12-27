@@ -43,7 +43,7 @@ import {
   handleReadOperation,
   readinessReceiptFields,
 } from "./generationGateProjections";
-import { refusePausedModel } from "../catalog/pausedModelRefusal";
+import { refusePausedCandidate } from "../catalog/pausedModelRefusal";
 import type { DocumentPlansAuthoring, PlanningCallContext } from "./generationPlanningDependencies";
 import type { GenerationOperation } from "./generationOperationTypes";
 import type { GenerationPlanningCallDependencies, GenerationPlanningHandler } from "./mcpGenerationTools";
@@ -74,7 +74,7 @@ function compileCandidateContract(
   projectId: string,
 ) {
   // 停住的模型不编新合同；已经封好的合同不重编，照常跑完。摆卡那一步不编合同，由账本的 `present` 自己拒。
-  refusePausedModel(candidate.providerId, candidate.modelId);
+  refusePausedCandidate(candidate);
   const referenceSourceUrls = hasMentions(candidate.prompt) && deps.resolveStoryboardReferenceUrl
     ? candidate.references.map((reference) => deps.resolveStoryboardReferenceUrl!(projectId, reference))
     : undefined;

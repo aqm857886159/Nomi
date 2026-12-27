@@ -449,6 +449,7 @@ const DOMAIN_PROBLEM_CLASSES = {
   },
   draft: {
     unknown_model: 'user',
+    model_paused: 'ours',
     no_default_model: 'user',
     mode_not_in_model: 'user',
     ratio_not_in_mode: 'user',
