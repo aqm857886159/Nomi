@@ -1,7 +1,7 @@
 // 「改一块」这一次用哪个模型、哪几个参数。菜单第二行和写字框都问这里，不各挑一遍。
 import type { ModelOption } from '../../../config/models'
 import type { ArchetypeRegionEdit } from '../../../../electron/shared/modelArchetypes/types'
-import { everyBuiltInArchetype } from '../../../../electron/shared/modelArchetypes'
+import { builtInRegionEditPreferredLabel } from '../../../../electron/shared/modelArchetypes'
 import { findModelOptionByIdentifier } from '../adapters/modelOptionsAdapter'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { buildNodeModelChangePatch } from '../nodes/buildNodeModelChangePatch'
@@ -90,6 +90,5 @@ export function chooseRegionEdit(input: Readonly<{
 
 /** 一个都没连时点名去加的那一个：目录里收标注线的那一族。 */
 export function regionEditModelToAdd(): string {
-  const preferred = everyBuiltInArchetype().find((archetype) => archetype.regionEdit?.key === 'markup_url')
-  return preferred?.label ?? ''
+  return builtInRegionEditPreferredLabel()
 }

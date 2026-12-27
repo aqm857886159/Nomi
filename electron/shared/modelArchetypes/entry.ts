@@ -473,3 +473,11 @@ export function builtInParameterKeys(): ReadonlySet<string> {
   }
   return keys;
 }
+
+/**
+ * 目录里支持「改一块」且收标注线（`markup_url`）的那一族名称，供用户尚未连任何局部改图模型时点名引导。
+ * 收拢在档案唯一入口内，避免调用方在入口外遍历整张内置档案表。
+ */
+export function builtInRegionEditPreferredLabel(): string {
+  return MODEL_ARCHETYPES.find((archetype) => archetype.regionEdit?.key === "markup_url")?.label ?? "";
+}
