@@ -12,7 +12,7 @@ import type { StoryboardDesign } from '../../workbenchTypes'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { applySplitSuggestion } from '../../generationCanvas/agent/storyboardStrategy'
 import { editShot, insertShotAt } from '../../generationCanvas/agent/storyboardPlanEdits'
-import { parseStoryboardPlan, storyboardPlanSchema } from '../../generationCanvas/agent/storyboardPlanSchema'
+import { parseStoryboardPlan, storyboardPlanSchema } from '../../../../electron/shared/storyboard/storyboardPlanSchema'
 import { patchAgentStoryboardDesign } from './agentStoryboardDesign'
 
 vi.mock('../../project/projectCanvasReadSurface', () => ({

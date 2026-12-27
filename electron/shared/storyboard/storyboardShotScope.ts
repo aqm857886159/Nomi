@@ -70,7 +70,7 @@ type FilmDefaultSpec = {
 type AspectRow = PlanModelChoice & { params?: Record<string, unknown> }
 
 /**
- * 这一行**自己写着的**画幅（没写 → null）。注意「写着」不等于「覆盖」——见 isAspectOverridden。
+ * 这一行**自己写着的**画幅（没写 → null）。注意「写着」不等于「覆盖」：和整片默认一样的不算，见 overriddenAspectCount。
  * 家是 `aspect_ratio` 槽；老方案和没有档案的自接模型还写在真实键上（`size: '720x1280'`），一样算它自己的——
  * 不认的话，整片默认会把创作者选的竖图盖成横的，换模型也会丢。
  */
@@ -124,18 +124,12 @@ export const FILM_DEFAULT_PARAM_KEYS: readonly string[] = FILM_DEFAULTS.map((spe
 /** 登记在案的整片级 plan 字段名（`check:storyboard-owner` 拿它去核验两处 schema）。 @internal 只给测试用 */
 export const FILM_DEFAULT_PLAN_KEYS: readonly string[] = FILM_DEFAULTS.map((spec) => spec.planKey)
 
-/** 这一行**真的**覆盖了整片默认吗（写了、且与默认不同）。底栏那枚胶囊出不出现只看这一条。 */
-export function isAspectOverridden(plan: StoryboardPlan, shot: PlanShot): boolean {
-  const override = shotAspectOverride(shot)
-  return override !== null && override !== planDefaultAspect(plan)
-}
-
 /** 这一行**生效**的画幅（覆盖优先，否则整片默认）——画面格几何、请求体都读这一个。 */
 export function effectiveShotAspect(plan: StoryboardPlan, shot: PlanShot): string {
   return shotAspectOverride(shot) ?? planDefaultAspect(plan)
 }
 
-/** 覆盖了画幅的行数（整片画幅旁那句"已覆盖画幅的 N 镜不跟着变"读它）。 */
+/** 真的覆盖了画幅的行数：写了、且和默认不同（整片画幅旁那句"已覆盖画幅的 N 镜不跟着变"读它）。 */
 export function overriddenAspectCount(plan: StoryboardPlan): number {
   const film = planDefaultAspect(plan)
   return plan.shots.filter((shot) => ![null, film].includes(shotAspectOverride(shot))).length
