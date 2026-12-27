@@ -662,7 +662,7 @@ test('钩子真入口测试读到的每个文件都会叫醒它（import 闭包�
 })
 
 test('只有静态检查读的清单不让合并请求开全套；主干照旧全开，混了产品改动就按产品改动算', () => {
-  for (const file of ['eslint-suppressions.json', 'dependency-exceptions.json', '.dependency-cruiser.mjs', 'site-demo.html', '.github/pull_request_template.md', '.github/dependabot.yml']) {
+  for (const file of ['eslint-suppressions.json', 'dependency-exceptions.json', '.dependency-cruiser.mjs', 'site-demo.html', 'release-please-config.json', '.release-please-manifest.json', '.github/pull_request_template.md', '.github/dependabot.yml']) {
     assert.deepEqual(surfaces(classifyValidationPolicy([file])), focusedOnly, file)
     assert.equal(classifyValidationPolicy([file], { eventName: 'push' }).failClosed, true, file)
   }

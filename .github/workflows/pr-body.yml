@@ -15,7 +15,8 @@ name: PR Body
 
 on:
   pull_request:
-    types: [opened, edited, synchronize, reopened]
+    # ready_for_review 与 Quality Gate 对齐：GITHUB_TOKEN 开出的草稿 PR（如 release-please）由维护者转待审时同步触发两道必过检查，无需新密钥。
+    types: [opened, edited, synchronize, reopened, ready_for_review]
 
 # actions: write 只用来重跑 Quality Gate 的汇总作业（最后一步）。
 permissions:

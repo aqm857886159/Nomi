@@ -4,7 +4,7 @@
 
 ## 1. 全量提交与能力普查（先扫再写，禁止凭记忆）
 
-切 `release/X.Y.Z` 分支前，必须先跑仓库自动化亮点普查，拉出相对上一正式版的**全部**新增供应商、新增模型快照与用户可见提交：
+定稿发布 PR（`release-please--branches--main`）前，必须先跑仓库自动化亮点普查，拉出相对上一正式版的**全部**新增供应商、新增模型快照与用户可见提交：
 
 ```sh
 node scripts/prepare-release-showcase.mjs --audit-highlights <上一版 tag> HEAD
@@ -63,7 +63,7 @@ node scripts/prepare-release-showcase.mjs --audit-highlights <上一版 tag> HEA
 ## 5. 装机双语核验、正式发版与全渠道分发
 
 1. **应用内验收**：Design Lab 的 `update-reminder` 屏逐一核对 `release-showcase-{zh,en}-light` / `dark` / `ready-zh-dark`；检查放大灯箱、键盘切换、`Esc` 分层关闭、减弱动态效果、断网与运行中任务防误重启；RC 包从「设置 › 关于 › 版本亮点」重看本版。
-2. **随 RC 提交**：清单、素材、生成的同名 Markdown 与（可选）宣发复核记录一并随 `release/X.Y.Z` 提交；晋级时 Markdown 漂移会中止。
+2. **随 RC 提交**：清单、素材、生成的同名 Markdown 与（可选）宣发复核记录一并提交到发布 PR 分支（`release-please--branches--main`）；晋级时 Markdown 漂移会中止。
 3. **发布后直链与宣发同步**：核对双端更新元数据与下载直链通过后，按同一份定稿同步推送微信公众号、微信群、朋友圈与 X 账号。
 
 ## 已发布样例

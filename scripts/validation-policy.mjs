@@ -136,7 +136,7 @@ const RECOGNIZED_ROOT_PATTERNS = [
 // 只有静态检查读的清单：Contracts 每轮都跑，它就是判它们的那道门。以前没登记，合并请求一碰就按「不认识」开全套
 // （30 天 60 轮只因为 eslint-suppressions.json）。主干不收窄，照旧全开。
 const STATIC_ONLY_ROOT_PATTERNS = [
-  /^(?:eslint-suppressions\.json|dependency-exceptions\.json|\.dependency-cruiser\.mjs|knip\.jsonc|\.rgignore|\.github\/(?:pull_request_template\.md|dependabot\.yml))$/,
+  /^(?:eslint-suppressions\.json|dependency-exceptions\.json|\.dependency-cruiser\.mjs|knip\.jsonc|\.rgignore|release-please-config\.json|\.release-please-manifest\.json|\.github\/(?:pull_request_template\.md|dependabot\.yml))$/,
   // 官网的，进不了桌面应用；官网重建由 shouldRunSiteDeployRebuild 开。
   /^(?:marketing-docs\/|(?:wrangler\.json|site-demo\.html|vite\.siteDemo\.config\.ts)$)/,
   ...CONTRACTS_ONLY_INFRASTRUCTURE_PATTERNS,
