@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "generation.plan",
-  "description": "Edit existing shots or reference cards. Changing prompt, title, duration, ratio, model, settings or references. New shots: add_shots; links/layout: arrange_canvas; text nodes: write_node_text. Patch only supplied fields per item; shotId from look_at_canvas or last reply. reset restores defaults; prompts/lists replace; options merge by name. Cannot be undone in Nomi. This local edit grants no new spending permission; use the tool result for any generation status.",
+  "description": "Edit existing shots or reference cards. Changing prompt, title, duration, ratio, model, settings or references. New shots: add_shots; links/layout: arrange_canvas; text nodes: write_node_text. Patch only supplied fields per item; shotId from look_at_canvas or last reply. reset restores defaults; prompts/lists replace; options merge by name. Only the user can undo it (Cmd+Z / Ctrl+Z).",
   "effect": "reversible_local",
   "effectGroups": null,
   "examples": [
@@ -27,6 +27,7 @@
     "timeoutMs": 60000
   },
   "internalGroup": "generation",
+  "mcpGuidelines": null,
   "mcpTransportFields": null,
   "name": "update_shots",
   "nextAction": "none",
@@ -34,11 +35,6 @@
   "profiles": [
     "internal"
   ],
-  "promptGuidelines": [
-    "Read before you write: use only IDs read in this conversation.",
-    "When YOU compose a node prompt (the user asked you to write or polish it, or only described an idea): high-quality generation prompt, in the SAME language as the user (Chinese user → Chinese prompt). Write it as a STRUCTURED skeleton, not a run-on sentence. When the user supplied the exact prompt text, copy it verbatim instead and add nothing (no extra atmosphere, light or style words). The skeleton:\n- character/scene reference card: stable appearance/environment description + unified style keywords (neutral full-body pose for a character, empty wide establishing shot for a scene; no plot action).\n- image / keyframe shot: scene·time·light → subject·action·expression → shot language (wide / close-up / low-angle…) → style keywords.\n- video shot: camera move (push / pull / pan / track…) → on-screen action progression → rhythm & duration feel; do NOT restate the static keyframe description.\nKeep the same subject's appearance description consistent across shots. agent-artifact nodes carry no prompt: send an empty string."
-  ],
-  "promptSnippet": "Edit existing shots or reference cards.",
   "publishedJsonSchema": {
     "additionalProperties": false,
     "properties": {

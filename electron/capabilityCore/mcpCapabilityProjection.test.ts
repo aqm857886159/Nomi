@@ -156,17 +156,19 @@ describe("nomi_timeline_edit caption look", () => {
 });
 
 describe("canvas.read MCP capability projection", () => {
-  it("broadcasts the shared descriptor's empty argument schema, overlaid with only leaseHandle plus an optional project hint", () => {
+  it("derives the shared descriptor's schema, overlaid with only leaseHandle plus an optional project hint", () => {
     expect(CANVAS_READ_MCP_ADAPTER.contract).toBe(CANVAS_READ_CAPABILITY);
     expect(CANVAS_READ_MCP_ADAPTER.transportInputSchema).toEqual({
       type: "object",
       properties: {
         leaseHandle: { type: "string", minLength: 1, description: "From nomi_session_open." },
         projectId: { type: "string", minLength: 1 },
+        nodeIds: { type: "array", items: { type: "string" }, description: "Only these cards, prompts in full." },
       },
       required: ["leaseHandle"],
       additionalProperties: false,
     });
+    // 对外读画布走 nomi_read(target=canvas)，那边整句提示词本来就都在，不广播「点名要整句」。
     expect(findUnsupportedSchemaFeatures(MCP_CAPABILITY_RESOLVER.resolve("nomi_canvas_read")!.inputSchema)).toEqual([]);
     expect(collectKeys(CANVAS_READ_MCP_ADAPTER.transportInputSchema)).not.toEqual(
       expect.arrayContaining(["$schema", "$ref"]),

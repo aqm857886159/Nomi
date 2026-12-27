@@ -171,8 +171,18 @@ export function capabilityOperationAliasesFor(contractId: string, surface: strin
   );
 }
 
+function contractNamed(name: string): AnyCapabilityContract | undefined {
+  return resolveCapabilityAlias(name)?.contract ?? capabilityContractById(name);
+}
+
+/** The user can take it back on the canvas although the `undo` tool cannot. */
+export function capabilityUndoneByUserOnly(name: string): boolean {
+  return contractNamed(name)?.undoable === "user";
+}
+
 /** Presentation capability, not permission to skip approval. Actual undo also needs a live receipt. */
 export function capabilitySupportsUndo(name: string, args?: unknown): boolean {
-  const contract: AnyCapabilityContract | undefined = resolveCapabilityAlias(name)?.contract ?? capabilityContractById(name);
+  const contract = contractNamed(name);
+  if (contract?.undoable === "user") return false;
   return contract?.undoable ?? (contract?.effect === "reversible_write" && capabilityEffectClassOf(contract, args) === "reversible_local");
 }

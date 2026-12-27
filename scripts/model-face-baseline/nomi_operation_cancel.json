@@ -17,6 +17,9 @@
     "timeoutMs": 60000
   },
   "internalGroup": null,
+  "mcpGuidelines": [
+    "Pass operationId from the draft. For an uncertain submission use nomi_operation_control with action=reconcile."
+  ],
   "mcpTransportFields": null,
   "name": "nomi_operation_cancel",
   "nextAction": "none",
@@ -24,10 +27,6 @@
   "profiles": [
     "mcp"
   ],
-  "promptGuidelines": [
-    "Pass operationId from the draft. For an uncertain submission use nomi_operation_control with action=reconcile."
-  ],
-  "promptSnippet": "Cancel one generation draft.",
   "publishedJsonSchema": {
     "additionalProperties": false,
     "properties": {

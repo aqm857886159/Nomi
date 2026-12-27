@@ -354,27 +354,19 @@ function assetReadRequest(data: CapabilityData, projectId: string) {
   // 整包 spread 会把 operation 覆盖回 'list'、还带进 leaseHandle/projectId，两条都直接
   // capability_input_invalid（真宿主旅程当场撞出来的）。所以按面逐字段搭语义输入。
   // 阶段 5a：`operation` **就是**语义动作名。这里原本还有一条
-  // `list/get/inspect/source_range/waveform → search_media/…` 的反向映射链，
+  // `list/get/inspect/source_range → search_media/…` 的反向映射链，
   // 与 MCP 侧 `parseCall` 里那条三元表达式是同一张手写表的两半。两边同源之后两半一起没了。
   const assetId = typeof data.assetId === 'string' ? data.assetId : ''
   const input = data.operation === 'get_media' || data.operation === 'inspect_media'
     ? { operation: data.operation, assetId }
     : data.operation === 'inspect_source_range'
       ? { operation: 'inspect_source_range', assetId, startFrame: data.startFrame, endFrame: data.endFrame }
-      : data.operation === 'read_waveform'
-        ? {
-            operation: 'read_waveform',
-            assetId,
-            ...(data.startSeconds === undefined ? {} : { startSeconds: data.startSeconds }),
-            ...(data.endSeconds === undefined ? {} : { endSeconds: data.endSeconds }),
-            ...(data.buckets === undefined ? {} : { buckets: data.buckets }),
-          }
-        : {
-            operation: 'search_media',
-            query: typeof data.query === 'string' ? data.query : '',
-            ...(Array.isArray(data.kinds) ? { kinds: data.kinds } : {}),
-            ...(data.limit === undefined ? {} : { limit: data.limit }),
-          }
+      : {
+          operation: 'search_media',
+          query: typeof data.query === 'string' ? data.query : '',
+          ...(Array.isArray(data.kinds) ? { kinds: data.kinds } : {}),
+          ...(data.limit === undefined ? {} : { limit: data.limit }),
+        }
   return { projectId, input, target: { kind: 'asset', assetIds: assetId ? [assetId] : [] } }
 }
 
