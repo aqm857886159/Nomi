@@ -609,9 +609,9 @@ body.mp-lock { overflow: hidden; }
 <p>宣传片是「卖点并列」，镜与镜之间可以各自独立；<strong>短剧是「同一个人在连续时空里发生了什么」</strong>——所以：</p>
 <ul>
 <li><strong>角色一致性是命门</strong>，不是加分项。观众一眼就看出第 3 镜和第 7 镜不是同一个人，整条片子就废了。</li>
-<li><strong>必须先立角色圣经、先冻结定妆卡，再批量生成</strong>。这是全行业公认的 make-or-break 第一步；跳过它，
+<li><strong>必须先立角色圣经、先请用户定妆，再批量生成</strong>。这是全行业公认的 make-or-break 第一步；跳过它，
 后面几十个镜头都在赌运气（业界实测约 1/4 镜头要返工）。</li>
-<li><strong>每镜从冻结的定妆图走图生视频</strong>，不要纯文生视频——「给模型照片让它动起来」比「让它凭文字想象一个人」
+<li><strong>每镜从定好的定妆图走图生视频</strong>，不要纯文生视频——「给模型照片让它动起来」比「让它凭文字想象一个人」
 稳一个数量级。</li>
 </ul>
 <h2 id="流程规划">流程规划</h2>
@@ -628,12 +628,13 @@ body.mp-lock { overflow: hidden; }
 </ol>
 <p>然后按「钩子 → 升级 → 反转」切镜。用 <code>add_anchors</code> 建反复出现的角色与场景，拿到卡号后用 <code>add_shots</code> 写分镜。用户要求修改时用 <code>update_shots</code> 改已有镜头。</p>
 <ol start="3">
-<li><p><strong>build 落画布 + 冻结定妆</strong> —— 用户确认方案后落节点：角色/场景定妆卡在前、镜头在后，
-每镜用 <code>arrange_canvas</code> 连上它引用的角色卡（<code>character_ref</code>）。定妆卡出图后<strong>请用户冻结</strong>——
-冻结后整批镜头才放行。如果系统提示「未冻结锚拒发批量」，那是保护你：先让用户看过脸、点头，再往下走。</p>
+<li><p><strong>build 落画布 + 定妆</strong> —— 用户确认方案后落节点：角色/场景定妆卡在前、镜头在后，
+每镜用 <code>arrange_canvas</code> 连上它引用的角色卡（<code>character_ref</code>）。定妆卡出图后<strong>请用户看过脸、在卡上点「定妆」</strong>，
+引用它的镜头才放行。系统提示镜头在等参考卡定妆，就是差这一步，等用户点完再往下走。
+风格、色调没有卡：定一句原话，一字不改地写进每一镜的提示词，系统不会替你带过去。</p>
 </li>
-<li><p><strong>generate 生成</strong> —— 用 <code>generate</code> 按波次跑：先出并冻结定妆卡，再逐镜从冻结参考图生成。
-系统会在每镜生成后自动审片（身份/构图/连贯三轴），不达标的自动定向重滚；救不回的会标红告诉用户。
+<li><p><strong>generate 生成</strong> —— 用 <code>generate</code> 按波次跑：先出定妆卡、请用户定妆，再逐镜从定妆图生成。
+出来以后用 <code>look_at_media</code> 逐镜看身份、构图、和上一镜接不接得上。不对的说清是哪一镜、哪里不对，用户同意了再重出那一镜。
 <strong>这一步花额度</strong>，确认后才跑。</p>
 </li>
 <li><p><strong>assemble 排时间轴</strong> —— 做法照 <code>workbench-generation</code> 的「排片到时间轴」。这类片子的要求：开场 3 秒留钩子，对白说完再切，结尾停在悬念上。</p>
@@ -672,7 +673,7 @@ body.mp-lock { overflow: hidden; }
 </tr>
 </tbody></table>
 <h2 id="写镜头提示词时">写镜头提示词时</h2>
-<p>镜头语言方法论查 <code>director.shot-translation</code>（运镜翻译表、污染词铁律）与 <code>director.consistency</code>（跨镜一致性五维）。
+<p>镜头语言方法论查 <code>director.shot-translation</code>（运镜翻译表、污染词铁律）与 <code>director.consistency</code>（跨镜一致性六维）。
 最容易翻车的两条，这里重复一次：</p>
 <ul>
 <li><strong>运动描述里不要写角色名</strong>——视频模型认不出专有名词。写「短发圆脸的女性抬头」，不要写「小周抬头」。
@@ -684,7 +685,7 @@ body.mp-lock { overflow: hidden; }
 <ul>
 <li>故事里人物关系不清楚（谁是谁的什么人）——猜错了整条情感线都错。</li>
 <li>年代/地域不明确（现代都市？民国？）——影响服化道全套。</li>
-<li>定妆卡出来了——<strong>必须让用户看过并冻结</strong>，这是唯一一次「多问一句省下十几个镜头返工」的机会。</li>
+<li>定妆卡出来了——<strong>必须让用户看过并点「定妆」</strong>，这是唯一一次「多问一句省下十几个镜头返工」的机会。</li>
 </ul>
 <h2 id="输入">输入</h2>
 <ul>

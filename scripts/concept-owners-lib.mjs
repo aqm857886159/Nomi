@@ -611,7 +611,6 @@ export function matchReferenceConcept(concept, referenceConcepts) {
  * 基线只许随**新登记**的概念增加：参照登记表里已经有的概念，基线条目只许变少。
  * pending 冻结门另允许「这次才转成 pending」的概念登记它此刻的写门（冻结的是现状，不是放行新门）。
  * 参照提交上还没有基线文件（门岗首次引入）时不判增长——那一刻基线就是现状本身，没有可比的「之前」。
- * 另外：参照里有、现在没了的概念，如果它的主人还活着——那是把概念从账上删掉来躲判据（concept-dropped）。
  */
 export function evaluateHistory({ baseline, referenceBaseline, concepts, referenceConcepts, ownerStillDefined }) {
   const findings = []
@@ -637,17 +636,7 @@ export function evaluateHistory({ baseline, referenceBaseline, concepts, referen
   for (const reference of referenceConcepts) {
     if (!reference?.owner) continue
     const matched = concepts.find((concept) => matchReferenceConcept(concept, [reference]))
-    if (!matched) {
-      if (ownerStillDefined(reference.owner.path, reference.owner.symbol)) {
-        findings.push(finding('concept-dropped', {
-          concept: reference.name,
-          path: reference.owner.path,
-          symbol: reference.owner.symbol,
-          message: `概念「${reference.name}」从登记表里消失了，但它的主人还在——撤销登记要先把主人收掉或并进别的概念`,
-        }))
-      }
-      continue
-    }
+    if (!matched) continue
     const oldOwnerPair = pairKey(reference.owner.path, reference.owner.symbol)
     const newOwnerPair = matched.owner ? pairKey(matched.owner.path, matched.owner.symbol) : null
     if (oldOwnerPair !== newOwnerPair

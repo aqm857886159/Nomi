@@ -3,6 +3,7 @@ import { createCatalogModuleRegistry } from "./moduleCatalogBootstrap";
 import type { ModuleRegistry } from "./moduleRegistry";
 import { createGenerationDefaultModelResolver, type GenerationStoryboardDefault } from "./generationDefaultModelResolver";
 import { deriveUsableVideoModelCandidates } from "./usableVideoModelCandidates";
+import { agentModelEntriesFromCatalog } from "../catalog/agentModelEntriesFromCatalog";
 import { catalogRevisionToken, readCatalog } from "../catalog/catalogStore";
 import { PROFILE_KINDS, type CatalogState } from "../catalog/types";
 import { normalizedMode } from "./generationCatalogTaskTarget";
@@ -11,6 +12,7 @@ import { createCatalogModelPricingResolver } from "../productionRun/catalogPrici
 import type { ModelPricing, ShotPrice, ShotPricingCandidateInput } from "../productionRun/shotPricing";
 import { readGenerationModelDefaults } from "../settings/generationModelDefaultsSettings";
 import type { GenerationDefaultTaskKind } from "../shared/contracts/generationModelDefaultsContract";
+import type { AgentModelEntry } from "../shared/agentCapabilities/availableModels";
 
 
 export type LiveGenerationRegistry = Pick<ModuleRegistry, "resolve"> & Partial<Pick<ModuleRegistry, "snapshot">>;
@@ -37,6 +39,8 @@ export type GenerationCallCatalog = Readonly<{
 export type LiveGenerationCallCatalog = Required<GenerationCallCatalog> & Readonly<{
   registry: Required<LiveGenerationRegistry>;
   bootstrap: GenerationProviderBootstrap;
+  /** 这一版目录里的模型和它们的档位、方式、参数表（落节点那份 meta 按它写）。 */
+  modelEntries: readonly AgentModelEntry[];
 }>;
 
 /** 生成规划拿目录的唯一方式：每次调用开一版。 */
@@ -87,6 +91,7 @@ export function createLiveGenerationRuntime(factories: LiveGenerationRuntimeFact
     const capturedRegistry = registryFactory(state, capturedBootstrap.readinessByProvider);
     // 候选不是每次调用都用得上，算一次要扫全目录：用到才算，算过就留在这一版上。
     let candidates: ReturnType<typeof deriveUsableVideoModelCandidates> | undefined;
+    let entries: readonly AgentModelEntry[] | undefined;
     const resolveModelPricing = createCatalogModelPricingResolver(state.models);
     return {
       state,
@@ -106,6 +111,7 @@ export function createLiveGenerationRuntime(factories: LiveGenerationRuntimeFact
         }, state);
       },
       get videoModelCandidates() { return candidates ??= deriveUsableVideoModelCandidates(state); },
+      get modelEntries() { return entries ??= agentModelEntriesFromCatalog(state).map(({ entry }) => entry); },
     };
   };
   // 一次现算要几十到上百毫秒（全目录的就绪判定 + 模型表），一个 40 镜的 Run 每镜预览、过门都要问好几次：
@@ -131,6 +137,7 @@ export function createLiveGenerationRuntime(factories: LiveGenerationRuntimeFact
       resolveModelPricing: version.resolveModelPricing,
       resolveShotPrice: version.resolveShotPrice,
       get videoModelCandidates() { return version.videoModelCandidates; },
+      get modelEntries() { return version.modelEntries; },
       defaultModelForTaskKind: (taskKind) => (defaults ??= createGenerationDefaultModelResolver(version.state, readGenerationModelDefaults()))(taskKind),
     };
   };

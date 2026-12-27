@@ -21,13 +21,14 @@ import { useGenerationCanvasStore } from '../generationCanvas/store/generationCa
 import { applyCanvasToolCall, resolveCanvasToolNodeId } from '../generationCanvas/agent/applyCanvasToolCall'
 import { listAvailableModelsForAgent } from '../generationCanvas/agent/availableModels'
 import { getVendorPreference } from '../api/vendorPreferenceApi'
-import { buildModelEntryIndex } from '../generationCanvas/agent/plannedNodeMeta'
+import { buildModelEntryIndex } from '../../../electron/shared/canvas/plannedNodeMeta'
 import {
   materializedNodeIdsByClientId,
   productionShotStampId,
   sanitizeMaterializationOperationId,
 } from '../generationCanvas/agent/materializationStamp'
-import { CANDIDATE_META_KEYS, plannedInputFromCandidate, type LandedShotCandidate } from '../generationCanvas/agent/candidateNodeMeta'
+import { plannedInputFromCandidate, type LandedShotCandidate } from '../../../electron/shared/canvas/materializeShotCandidate'
+import { CANDIDATE_META_KEYS } from '../generationCanvas/agent/candidateNodeMeta'
 import { shotAuthorFields, type ShotAuthorFields } from '../../../electron/shared/generationShotEnvelope'
 import type { CanvasLandingEdit } from '../../../electron/shared/agentLane/draftCanvasLanding'
 import { landedNodeLive, recordLandedWrite, applyAgentRevision, intentStampMeta, placeLandedReferences, projectAnchorEdges } from './landedShotIntent'

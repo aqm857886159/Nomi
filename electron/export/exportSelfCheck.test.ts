@@ -1,8 +1,8 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { cleanupTestTemp, makeTempDir } from "../../scripts/_test-temp.mjs";
 import { buildWorld } from "../../tests/world";
 import { runTechnicalCheck } from "../review/technicalCheck";
 import { ensureWorkspaceProjectIdentity } from "../workspace/workspaceProjectIdentity";
@@ -11,11 +11,11 @@ import { resolveFfmpegPath } from "./ffmpegRunner";
 
 let root: string;
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-export-check-"));
+  root = makeTempDir("nomi-export-check-");
   vi.stubEnv("NOMI_PROJECTS_DIR", root);
   vi.stubEnv("NOMI_SETTINGS_DIR", path.join(root, ".settings"));
 });
-afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
+afterEach(() => cleanupTestTemp(root));
 
 function fixture(color = "red", audio = "sine=frequency=440") {
   const dir = path.join(root, "assets", "imported");

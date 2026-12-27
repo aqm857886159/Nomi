@@ -14,7 +14,7 @@ const anchorRow = stripComments(read('src/workbench/creation/storyboard/anchorZo
 /**
  * 2026-09-11 用户实测：点「生成」之后按钮纹丝不动——没有按下态、没有忙态，
  * 和"没点着"长得一样，于是接着点第二下、第三下（每一下都是一次真实排队）。
- * 所以忙态**不只是回执**，它同时是闸：`disabled` 让第二下点不进去。
+ * 所以忙态**不只是回执**，它同时是闸：第二下点了不动。
  */
 describe('行内「生成」有忙态，而且忙态就是闸', () => {
   it('忙态由行状态派生，不在按钮里自己记一份', () => {
@@ -23,12 +23,13 @@ describe('行内「生成」有忙态，而且忙态就是闸', () => {
   })
 
   // 2026-11-14 三处一套：分镜行的「生成」是和画布同一颗发送钮（带字那一型），四件齐由那颗钮自己保证。
-  it('忙态 = disabled + aria-busy + 转圈 + 换字，四件齐', () => {
+  // 「第二下点不进去、焦点不丢」真点一遍的测试在 ComposerSendButton.test.tsx。
+  it('忙态 = 置灰 + aria-busy + 转圈 + 换字，四件齐', () => {
     expect(composer).toContain('send:')
     expect(composer).toContain('busy: generating')
     expect(composer).toContain("label: t('storyboardEditor.frame.generate')")
     expect(composer).toContain("'data-storyboard-generate-state': generating ? 'busy' : 'idle'")
-    expect(sendButton).toContain('disabled={busy || disabled}')
+    expect(sendButton).toContain('aria-disabled={busy || undefined}')
     expect(sendButton).toContain('aria-busy={busy}')
     expect(sendButton).toContain('animate-spin')
     expect(sendButton).toContain("busy ? t('storyboardEditor.frame.generating') : label")

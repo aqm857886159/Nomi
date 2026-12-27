@@ -87,8 +87,7 @@ const EXCLUDED_FILES = new Set([
   'src/workbench/generationCanvas/nodes/director/model/posePresets.ts', // preset labels are source documentation; UI renders i18n director.pose.* by preset id
   'src/workbench/generationCanvas/nodes/director/migration/legacyPropSpecs.ts', // V1 prop defaults kept verbatim for migration; group names come from the persisted legacy scene
   'src/workbench/library/projectTemplates.ts', // getProjectTemplate selects localized template data
-  'src/workbench/library/tryNowExamples.ts', // dormant authored examples, not rendered
-  'src/workbench/onboarding/demoProject.ts', // explicitly contains parallel zh-CN/en authored demo data
+  'src/siteDemo/kit/robotStoryboard.ts', // explicitly contains parallel zh-CN/en authored demo data
   'src/workbench/onboarding/handbookContent.ts', // handbookContentForLocale selects parallel localized content
   'src/workbench/timeline/timelineTypes.ts', // persisted stable labels; TimelineTrack displays by type key
   'electron/catalog/comfyuiLocal.ts', // translated by renderer model display-text boundary

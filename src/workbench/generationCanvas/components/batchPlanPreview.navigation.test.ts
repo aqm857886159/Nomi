@@ -39,16 +39,24 @@ it('reopens the original list section after hydration and exits detail', async (
 })
 
 it('does not apply a stale reveal to the next project, even if the target id matches', async () => {
+  const store = useWorkbenchStore.getState
+  // Every project he opens holds a storyboard with the same ids, and he is on the canvas, not looking at it.
+  const enter = async (projectId: string) => {
+    await session.open(projectId)
+    store().hydrateWorkbenchDocuments([{ ...store().workbenchDocuments[0]!, id: 'doc' }], 'doc')
+    store().hydrateStoryboardDesigns({})
+    expect(store().addStoryboardDesign({ initiator: 'user', documentId: 'doc', identity: { id: 'plan', title: 'Plan' } })?.id).toBe('plan')
+    store().setActiveStoryboardId(null)
+    store().setWorkspaceMode('generation')
+  }
+  const seen = () => ({ page: store().workspaceMode, storyboard: store().activeStoryboardId })
+  await enter('original')
   const origin = batchPlacement({ kind: 'storyboard', designId: 'plan', documentId: 'doc' })
-  const select = vi.spyOn(useWorkbenchStore.getState(), 'setActiveStoryboardId').mockImplementation(vi.fn())
-  const mode = vi.spyOn(useWorkbenchStore.getState(), 'setWorkspaceMode').mockImplementation(vi.fn())
   await origin.viewResults()
-  expect(select).toHaveBeenCalledWith('plan', 'doc')
-  expect(mode).toHaveBeenCalledWith('storyboard')
-  await session.open('other')
+  expect(seen()).toEqual({ page: 'storyboard', storyboard: 'plan' })
+  await enter('other')
   await origin.viewResults()
-  expect(select).toHaveBeenCalledOnce()
-  expect(mode).toHaveBeenCalledOnce()
+  expect(seen()).toEqual({ page: 'generation', storyboard: null })
 })
 
 it('reveals the frame itself, including collapsed groups, in the originating category', async () => {

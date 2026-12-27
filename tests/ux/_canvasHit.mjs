@@ -323,7 +323,7 @@ export async function findElementHitPoint(page, { selector, withinSelector = nul
 }
 
 /**
- * 找「从这张卡起一条线」时**人按下去的那一点**：起线把手上露出来的那颗图标
+ * **从这张卡起一条线，按住不放**：按的是起线把手上露出来的那颗图标
  * （磁吸档 = 卡外常驻的「+」圈；小圆点档 = 骑在卡边上的圆点）的中心，且那一点的最顶层元素
  * 必须归这个把手（`hit.closest(handle) === handle`）。
  *
@@ -332,23 +332,46 @@ export async function findElementHitPoint(page, { selector, withinSelector = nul
  * 无关的事——2026-09-22 两条走查就是按在这条缝上：左侧把手的缝归卡（确定性红），
  * 右侧把手的缝在 Linux 字体度量下偶尔归卡（只在 CI 红）。人按的是看得见的图标。
  *
+ * 为什么量和按在一起（2026-12-27）：点中一张卡后，画布等生成面板挂好再滑一下让它露出来（useSelectionComposerPan）。
+ * 先量好、过一会儿再按，慢机器上按下时画布已经滑过去，那一点落在卡里。所以量到图标停住、那一点归它，当场就按；
+ * 按下的那一刻产品会停掉没滑完的，画布不再自己动——**落点在这之后再量**。
+ *
  * @param {import('@playwright/test').Page} page
  * @param {{ handleSelector: string }} options 选到**一个**起线把手（`.generation-canvas-react-flow__handle--source[...]`）
- * @returns {Promise<{ x: number, y: number, affordance: string | null } | null>} 找不到返回 null（调用方须 fail-closed）
+ * @returns {Promise<{ x: number, y: number, affordance: string | null }>} 按住的那一点；等不到就报错，不猜
  */
-export async function findConnectionStartPoint(page, { handleSelector }) {
-  return page.evaluate((selector) => {
-    const handle = document.querySelector(selector)
-    const icon = handle?.querySelector('.generation-canvas-react-flow__handle-icon')
-    if (!handle || !icon) return null
-    const rect = icon.getBoundingClientRect()
-    if (rect.width <= 0 || rect.height <= 0) return null
-    const x = rect.left + rect.width / 2
-    const y = rect.top + rect.height / 2
-    const hit = document.elementFromPoint(x, y)
-    if (hit?.closest('.generation-canvas-react-flow__handle') !== handle) return null
-    return { x, y, affordance: handle.getAttribute('data-affordance') }
+export async function pressConnectionStart(page, { handleSelector }) {
+  const read = () => page.evaluate(async (selector) => {
+    const spot = () => {
+      const handle = document.querySelector(selector)
+      const rect = handle?.querySelector('.generation-canvas-react-flow__handle-icon')?.getBoundingClientRect()
+      if (!rect?.width || !rect.height) return null
+      const x = rect.left + rect.width / 2
+      const y = rect.top + rect.height / 2
+      if (document.elementFromPoint(x, y)?.closest('.generation-canvas-react-flow__handle') !== handle) return null
+      return { x, y, affordance: handle.getAttribute('data-affordance') }
+    }
+    const first = spot()
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    const again = spot()
+    return first && again && Math.hypot(again.x - first.x, again.y - first.y) < 0.5 ? again : null
   }, handleSelector)
+  let point = null
+  await expect.poll(async () => {
+    const still = await read()
+    if (!still) return false
+    // 图标会跟着鼠标走：先移过去，再量一次它停在哪，按的就是那里。
+    await page.mouse.move(still.x, still.y)
+    point = await read()
+    return Boolean(point)
+  }, { message: `起线把手停不下来，或它上面压着别的东西：${handleSelector}`, timeout: DEFAULT_TIMEOUT_MS }).toBe(true)
+  await page.mouse.down()
+  const onHandle = await page.evaluate(({ x, y, selector }) => {
+    const hit = document.elementFromPoint(x, y)
+    return { held: hit?.closest('.generation-canvas-react-flow__handle') === document.querySelector(selector), top: `${hit?.tagName}.${hit?.className}`.slice(0, 160) }
+  }, { ...point, selector: handleSelector })
+  if (!onHandle.held) throw new Error(`WALK FAIL: 按下去的那一点不归起线把手（最上面是 ${onHandle.top}）：${handleSelector}`)
+  return point
 }
 
 /**
