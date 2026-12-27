@@ -56,6 +56,7 @@
     { "place": "样片行失败一闪提示：用不提界面元素的中性说明（未单独出图，单测覆盖）", "files": ["src/workbench/generationCanvas/nodes/sampleRow/NodeSampleRow.tsx"], "board": "VendorRejected", "element": "reject.hint" },
     { "place": "分镜表节点失败行（SurfaceFailure：原因 + 指向技术详情的说明，未单独出图）", "files": ["src/workbench/generationCanvas/nodes/shotTable/ShotTableNode.tsx"], "board": "VendorRejected", "element": "reject.hint" },
     { "place": "创作 · AI 改写条失败（SurfaceFailure，未单独出图）", "files": ["src/workbench/creation/aiRewrite/AiRewriteBar.tsx"], "board": "VendorRejected", "element": "reject.hint" },
+    { "place": "画布生成框 · 帮写和翻译没成（SurfaceFailure，未单独出图）", "files": ["src/workbench/generationCanvas/nodes/NodePromptAssistNotice.tsx"], "board": "VendorRejected", "element": "reject.hint" },
     { "place": "时间轴预览导出失败（SurfaceFailure，未单独出图）", "files": ["src/workbench/preview/TimelinePreview.tsx"], "board": "VendorRejected", "element": "reject.hint" },
     { "place": "Agent 面板错误条：说明指向技术详情（设计实验室 agent-panel-v4 屏 v4-errorbar-request-rejected / -en-dark 两格出图，单测 agentPanelV4ErrorBar.requestRejected.test.tsx）", "files": ["src/workbench/ai/v4/AgentPanelV4Receipt.tsx"], "board": "VendorRejected", "element": "reject.hint" }
   ],
