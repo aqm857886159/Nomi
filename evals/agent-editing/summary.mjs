@@ -65,7 +65,7 @@ export function summarize(rows) {
 const verdicts = { pass: '达标', fail: '没达标', incomplete: '遍数不够：没跑满 ' + gate.length * runsPerTask + ' 次，不下结论' }
 const model = row => row.modelKey ? row.provider + '/' + row.modelKey : 'offline'
 const seconds = ms => (ms / 1000).toFixed(1)
-const median = sorted => (sorted[(sorted.length - 1) >> 1] + sorted[sorted.length >> 1]) / 2
+export const median = sorted => (sorted[(sorted.length - 1) >> 1] + sorted[sorted.length >> 1]) / 2
 
 // Each trial's wait per phase, then the middle and the slowest trial of each model. A trial without a number still ran.
 function timingRows(rows) {
