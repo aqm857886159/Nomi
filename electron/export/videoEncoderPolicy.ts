@@ -226,7 +226,8 @@ async function probeSingleHardwareEncoder(
   candidate: VideoEncoderKind,
   options: Required<Pick<ProbeEncoderOptions, "ffmpegPath" | "arch">> & Pick<ProbeEncoderOptions, "ffprobePath" | "signal" | "runProcess">,
 ): Promise<boolean> {
-  const runProcess = options.runProcess ?? runBoundedProcess;
+  const runProcess: RunProbeProcess = options.runProcess
+    ?? ((command, args, opts) => runBoundedProcess(command, args, opts ?? { timeoutMs: 30_000 }));
   const { ffmpegPath, arch, signal } = options;
   if (!(await isEncoderListed(ffmpegPath, candidate, runProcess, signal))) return false;
 
