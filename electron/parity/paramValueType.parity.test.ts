@@ -61,7 +61,7 @@ import { priceRequest } from "../../src/workbench/generationCanvas/spend/useNode
 import { quoteFinalRequest } from "../ai/onboarding/vendorPricePreview";
 import { createEmptyStoryboardPlan, storyboardShotToCreateNodesArgs } from "../../src/workbench/generationCanvas/agent/storyboardPlan";
 import { planModelSelection, updateShotAt } from "../../src/workbench/generationCanvas/agent/storyboardPlanEdits";
-import { buildPlannedNodeMeta } from "../../src/workbench/generationCanvas/agent/plannedNodeMeta";
+import { buildPlannedNodeMeta } from "../shared/canvas/plannedNodeMeta";
 import { projectShotOntoNodeByPlanMode } from "../../src/workbench/creation/storyboard/exec/storyboardProjection";
 import {
   composerEntryIndex,

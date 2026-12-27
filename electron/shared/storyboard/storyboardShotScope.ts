@@ -1,6 +1,6 @@
 import type { PlanModelChoice, PlanShot, StoryboardPlan } from './storyboardPlan'
 import { storyboardProfileForKey } from './storyboardProfiles'
-import { ASPECT_RATIO_SEMANTIC_KEY, aspectRatioControlKey, aspectRatioControlsOf, placeAspectRatio, type AspectRatioControlLike } from '../aspectRatioValue'
+import { ASPECT_RATIO_SEMANTIC_KEY, aspectRatioControlsOf, aspectRatioParameter, authoredRatioOf, placeAspectRatio, shapeControlKey, type AspectRatioControlLike } from '../aspectRatioValue'
 import { resolveModelArchetype, variantRecordedInMeta } from '../modelArchetypes'
 import { clampToRange, isParamValueAllowed, numericRangeOf } from '../videoCapabilities/paramConstraints'
 import type { ModelParameterControl } from '../videoCapabilities/types'
@@ -53,7 +53,7 @@ import type { ModelParameterControl } from '../videoCapabilities/types'
 type FilmDefaultSpec = {
   /** 落进节点 params 的**语义槽**。画幅的槽叫 `aspect_ratio`，但它不是哪一家的参数名：落地那一层
    *  （`buildPlannedNodeMeta` → `placeAspectRatio`）按这一镜模式的比例控件翻成真实键（Z-Image 叫 `size`），
-   *  这个模式没有这一档才诚实缺席（2026-10-05 之前只认同名控件，16:9 落到 Z-Image 上被丢掉）。 */
+   *  没有这一档就用同方向最接近的（21:9 → 16:9），这个模式没有画幅可选才诚实缺席。槽里一直记创作者的原话。 */
   readonly paramKey: string
   /** 它在 `StoryboardPlan` 上住的字段名。门岗据此核验方案 schema 与工具 envelope 都有这个键——
    *  少一个 = 规划师写的整片值在解析那一刻被静默丢弃（这一族 bug 的第二个出口）。 */
@@ -62,13 +62,22 @@ type FilmDefaultSpec = {
   readonly planValue: (plan: StoryboardPlan) => string
   /** 这一行自己写着的值（`null` = 没写）。 */
   readonly shotOverride: (shot: PlanShot) => string | null
-  /** 这个值在这一镜的模式上落不落得下（显示必须等于请求：落不下的界面要如实说）。 */
+  /** 这一镜发出去的就是这个值吗（显示必须等于请求：用了最接近的、或落不下的，界面要如实说）。 */
   readonly placeable: (value: string, controls: readonly AspectRatioControlLike[]) => boolean
 }
 
-/** 这一行**自己写着的**画幅（没写 → null）。注意「写着」不等于「覆盖」——见 isAspectOverridden。 */
-export function shotAspectOverride(shot: PlanShot): string | null {
-  const raw = shot.params?.aspect_ratio
+/** 自己带画幅的一行：镜头或参考卡。 */
+type AspectRow = PlanModelChoice & { params?: Record<string, unknown> }
+
+/**
+ * 这一行**自己写着的**画幅（没写 → null）。注意「写着」不等于「覆盖」：和整片默认一样的不算，见 overriddenAspectCount。
+ * 家是 `aspect_ratio` 槽；老方案和没有档案的自接模型还写在真实键上（`size: '720x1280'`），一样算它自己的——
+ * 不认的话，整片默认会把创作者选的竖图盖成横的，换模型也会丢。
+ */
+export function shotAspectOverride(row: AspectRow): string | null {
+  const { aspect_ratio: slot, ...rest } = row.params ?? {}
+  const written = aspectRatioParameter(rest, 'recommendation')
+  const raw = !written ? slot : shotModeControls(row) ? foldRatioIntoSlot({ ...row.params }, row).aspect_ratio : slot ?? written
   return typeof raw === 'string' && raw ? raw : null
 }
 
@@ -115,20 +124,15 @@ export const FILM_DEFAULT_PARAM_KEYS: readonly string[] = FILM_DEFAULTS.map((spe
 /** 登记在案的整片级 plan 字段名（`check:storyboard-owner` 拿它去核验两处 schema）。 @internal 只给测试用 */
 export const FILM_DEFAULT_PLAN_KEYS: readonly string[] = FILM_DEFAULTS.map((spec) => spec.planKey)
 
-/** 这一行**真的**覆盖了整片默认吗（写了、且与默认不同）。底栏那枚胶囊出不出现只看这一条。 */
-export function isAspectOverridden(plan: StoryboardPlan, shot: PlanShot): boolean {
-  const override = shotAspectOverride(shot)
-  return override !== null && override !== planDefaultAspect(plan)
-}
-
 /** 这一行**生效**的画幅（覆盖优先，否则整片默认）——画面格几何、请求体都读这一个。 */
 export function effectiveShotAspect(plan: StoryboardPlan, shot: PlanShot): string {
   return shotAspectOverride(shot) ?? planDefaultAspect(plan)
 }
 
-/** 覆盖了画幅的行数（整片画幅旁那句"已覆盖画幅的 N 镜不跟着变"读它）。 */
+/** 真的覆盖了画幅的行数：写了、且和默认不同（整片画幅旁那句"已覆盖画幅的 N 镜不跟着变"读它）。 */
 export function overriddenAspectCount(plan: StoryboardPlan): number {
-  return plan.shots.filter((shot) => isAspectOverridden(plan, shot)).length
+  const film = planDefaultAspect(plan)
+  return plan.shots.filter((shot) => ![null, film].includes(shotAspectOverride(shot))).length
 }
 
 /**
@@ -141,34 +145,36 @@ export function overriddenAspectCount(plan: StoryboardPlan): number {
  * 那是诚实缺席，UI 侧用 `unsupportedFilmDefaultKeys` 如实说明，而不是显示一个发不出去的值。
  */
 export function resolveShotParams(plan: StoryboardPlan, shot: PlanShot): Record<string, unknown> {
-  return withFilmDefaults(plan, shot, shot.params)
+  return withFilmDefaults(plan, shot, shot.params, shot)
 }
 
 /**
  * 图片+视频镜的**首帧图节点**携带的生成参数。首帧图必须和它喂的那条视频同画幅——否则首帧被裁/被拉，
- * 运动落点从第一帧就偏了。所以整片默认同样要落到这张图上（首帧模型没有该控件时照样诚实缺席）。
+ * 运动落点从第一帧就偏了。所以首帧自己没写时跟这一镜的画幅（这一镜没写再跟整片；首帧模型没有该控件时照样诚实缺席）。
  */
 export function resolveKeyframeParams(plan: StoryboardPlan, shot: PlanShot): Record<string, unknown> {
-  return withFilmDefaults(plan, shot, shot.keyframe?.enabled === true ? shot.keyframe.params : undefined)
+  const keyframe = shot.keyframe?.enabled === true ? shot.keyframe : {}
+  return withFilmDefaults(plan, shot, keyframe.params, keyframe)
 }
 
 function withFilmDefaults(
   plan: StoryboardPlan,
   shot: PlanShot,
   base: Record<string, unknown> | undefined,
+  model: PlanModelChoice,
 ): Record<string, unknown> {
-  const params: Record<string, unknown> = { ...(base ?? {}) }
+  const params = foldRatioIntoSlot(base ?? {}, model)
   for (const spec of FILM_DEFAULTS) {
-    // 这一行自己写了就用它自己的（`shot.params` 已经在 base 里，不必再写一次）。
-    if (spec.shotOverride(shot) !== null) continue
-    const planValue = spec.planValue(plan)
-    if (planValue) params[spec.paramKey] = planValue
+    // 这一份自己写了就用它自己的；没写跟这一行，行也没写才跟整片。
+    if (params[spec.paramKey]) continue
+    const value = spec.shotOverride(shot) ?? spec.planValue(plan)
+    if (value) params[spec.paramKey] = value
   }
   return params
 }
 
 /**
- * 这一行的模型**吃不下**的整片默认键（该 mode 的参数表里没有这个控件）。
+ * 这一行**不照原样发**的整片默认键：该 mode 没有这个控件，或没有这一档、发的是最接近的。
  *
  * 存在的理由：显示必须等于请求。整片画幅设成 9:16 而这一镜跑的是没有画幅控件的模式时，
  * 那个 9:16 在 `buildPlannedNodeMeta` 会被丢掉——界面上就不能继续把它画成竖的、当没事发生。
@@ -225,30 +231,37 @@ export function foldRatioIntoSlot(
   model: PlanModelChoice,
 ): Record<string, unknown> {
   const out: Record<string, unknown> = { ...params }
-  const controls = shotModeControls(model)
-  const realKey = controls ? aspectRatioControlKey(aspectRatioControlsOf(controls)) : undefined
+  const controls = aspectRatioControlsOf(shotModeControls(model) ?? [])
+  const realKey = shapeControlKey(controls)
   const semantic = out[ASPECT_RATIO_SEMANTIC_KEY]
   if (semantic !== undefined) {
     delete out[ASPECT_RATIO_SEMANTIC_KEY]
     if (realKey && realKey !== 'aspect_ratio') delete out[realKey]
     out.aspect_ratio = semantic
   } else if (realKey && realKey !== 'aspect_ratio' && out[realKey] !== undefined) {
-    out.aspect_ratio = out[realKey]
+    const { [realKey]: landed, ...rest } = out
     delete out[realKey]
+    out.aspect_ratio = authoredRatioOf(landed, controls, rest)
   }
   return out
 }
 
-function withShotAspect(shot: PlanShot, aspect: string | null): PlanShot {
-  if (aspect === null) {
-    const { aspect_ratio: _dropped, ...rest } = shot.params ?? {}
-    if (Object.keys(rest).length === 0) {
-      const { params: _params, ...shotRest } = shot
-      return shotRest
-    }
-    return { ...shot, params: rest }
-  }
-  return { ...shot, params: { ...(shot.params ?? {}), aspect_ratio: aspect } }
+/** 把画幅写给这一行（null = 拿掉）。老方案写在真实键上的那份先收走：两处并排放着，发出去的会是旧的。 */
+export function withOwnAspect<T extends AspectRow>(row: T, aspect: string | null): T {
+  const { aspect_ratio: _dropped, ...rest } = foldRatioIntoSlot(row.params ?? {}, row)
+  if (aspect) return { ...row, params: { ...rest, aspect_ratio: authoredRatioOf(aspect, aspectRatioControlsOf(shotModeControls(row) ?? []), row.params) } }
+  if (Object.keys(rest).length > 0) return { ...row, params: rest }
+  const { params: _params, ...bare } = row
+  return bare as T
+}
+
+/**
+ * 改了一行之后，它自己定的画幅还在。画幅是创作者给**这一镜 / 这张卡**定的，不是哪个模型的参数：换类型、换模型、换方式
+ * 会收掉旧模型的参数，画幅跟着这一行走（记原话，新模型没有这一档时落地取最接近的）。要收回只有 `setShotAspectOverride` 一个口。
+ */
+export function keepOwnAspect<T extends AspectRow>(before: T, after: T): T {
+  const own = shotAspectOverride(before)
+  return own === null || shotAspectOverride(after) !== null ? after : withOwnAspect(after, own)
 }
 
 /**
@@ -265,7 +278,7 @@ export function setPlanDefaultAspect<P extends StoryboardPlan>(plan: P, aspect: 
       const override = shotAspectOverride(shot)
       if (override === null) return shot
       // 旧值 = 当时的默认 → 它本来就是"继承"，清掉让它跟着新默认走。
-      return override === previousDefault ? withShotAspect(shot, null) : shot
+      return override === previousDefault ? withOwnAspect(shot, null) : shot
     }),
   }
 }
@@ -286,9 +299,7 @@ export function adoptSharedShotAspect<P extends StoryboardPlan>(plan: P): P {
 /** 行级覆盖：传画幅 = 覆盖；传 null = 收回覆盖（跟随整片默认，底栏那枚胶囊随之消失）。 */
 export function setShotAspectOverride<P extends StoryboardPlan>(plan: P, position: number, aspect: string | null): P {
   if (position < 0 || position >= plan.shots.length) return plan
-  const normalized = aspect && aspect !== planDefaultAspect(plan) ? aspect : null
-  return {
-    ...plan,
-    shots: plan.shots.map((shot, index) => (index === position ? withShotAspect(shot, normalized) : shot)),
-  }
+  const next = withOwnAspect(plan.shots[position], aspect)
+  const own = shotAspectOverride(next) === planDefaultAspect(plan) ? withOwnAspect(next, null) : next
+  return { ...plan, shots: plan.shots.map((shot, index) => (index === position ? own : shot)) }
 }

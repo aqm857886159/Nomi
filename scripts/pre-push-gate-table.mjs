@@ -44,13 +44,11 @@ export const CI_ONLY = Object.freeze([
     ],
   },
   {
-    reason: '要 tsx 运行器（`pnpm exec tsx`）：推送前入口目前只认 node 命令；单项 3–15 秒，是下一批最该接的候选（接法：gateCommands 认 tsx + 在 GATE_INPUTS 里登记各自的输入范围）',
+    reason: '要 tsx 运行器；单项 3–15 秒，云端红得少，没接进推送前。要接就照 check:mcp-payload：SCAN_TESTS 里用 `node --import tsx` 起，输入范围登记进 GATE_INPUTS',
     gates: [
       'check:orphan-cables',
-      'check:mcp-payload',
       'check:mcp-scope-reachable',
       'check:credential-origin',
-      'check:tool-face',
       'check:reference-contract',
       'check:model-schema',
       'check:release-notes',

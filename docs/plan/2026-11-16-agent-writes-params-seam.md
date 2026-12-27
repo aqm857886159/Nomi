@@ -42,6 +42,17 @@
 
 **还没接上的**：外部 `patch_shots` 没有单改档位的格（写了会被拒，要改档位得重新交整份方案）；点确认时还没有绑定「是哪一份请求」，下一刀做，直接对这张草稿节点造出来的请求算哈希，不另设形状。
 
+#### 7c. 外部助手直接在画布上建一张卡（2026-12-27 补）
+
+`nomi_canvas_edit` 的 `create_canvas_nodes` 不经过上面 4–7 步，以前是一条只写模型名的小路：档位、清晰度、时长收下了，没落，回执也不说。现在它接回同一条路。
+
+| 这一步 | 以前 | 现在 | 谁守着 |
+|---|---|---|---|
+| 收下 | 收 `categoryId`、`metadata`、`anchorCount`、`groupCategoryId`，没人读 | 这几个键删掉，写了当场退回 | `canvasWrite.ts` 的入参表是 strict |
+| 准入 | 只核模型名在不在目录里 | 和 Nomi 自己起草一镜同一个 `admitSingleCandidate`（`electron/capabilityCore/generationDraftAdmission.ts`）；有一个不成立就整份退回，画布上不留半套 | `nodeModelIdentity.class.test.ts` |
+| 写成卡 | 另写一份只有模型身份的 `meta` | 和落地同一个投影 `candidateWire` → `plannedInputFromCandidate` → `plannedNodeMetaOf` | `landingProjectionParity.test.ts`：每个视频模型 × 每一档，两条路逐字段一样 |
+| 回执 | 只报节点号 | 写下的和卡上真有的逐个核，对不上的列进 `adjustments`（要的、落的、为什么） | 同上，每格都故意写一个谁都没有的时长 |
+
 ### 回程：拒收正文 → 面板上的失败行 → Agent 再读到 → 重试或熔断
 
 | # | 这一步是什么 | 谁产出（文件:行 · 函数） | 谁读 | 身份 / 参数叫什么 | 面 | 现在谁守着 | 已知缺口 |

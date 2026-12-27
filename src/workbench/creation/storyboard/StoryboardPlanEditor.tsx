@@ -335,7 +335,7 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
   }
   /**
    * 「交给 Agent 改」（§2.7）：把选中的镜头挂成常驻 Agent 的引用，用户接着用人话说要改什么。
-   * 改表本身走现役 canonical 工具（`nomi_canvas_plan(operation=patch_shots)`），
+   * 改表本身：软件里的助手走 `update_shots`，外部助手走 `patch_shots`。
    * 「就地预览 + 确认卡」的交互语义在 Agent 侧，本合同只保证入口可见。
    */
   const onAgentHandoff = (runtimes: StoryboardRowRuntime[]): void => {
@@ -465,7 +465,7 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
       <div ref={scrollRef} className="overflow-y-auto p-4 flex flex-col gap-4 [container-name:storyboard] [container-type:inline-size]" data-storyboard-scroll="true">
         {/* 执行计划审阅条（切片 3）：主进程同源 resolve 的合并/拆条建议 + 阻断问题，逐条采纳即改方案。
             同一份 resolve 结果还喂给表格行的行内警示（D1：摩擦在行上，提示就在行上）。 */}
-        <StoryboardPlanStrategyPanel plan={plan} state={strategyState} onChange={editPlan} />
+        <StoryboardPlanStrategyPanel plan={plan} state={strategyState} onChange={editPlan} reservedShotIds={reservedShotIds} />
         <StoryboardAnchorZone
           // 正在写的参考卡只进收起条：它还不能改、不能生成。
           cards={writing && !anchorsExpanded ? [...anchorCards, ...writing.cards] : anchorCards}

@@ -301,8 +301,8 @@ describe('生产装配面：没有验证器时，客户端的同意换不来收�
     expect(transport.confirmGenerationInNomi).toHaveBeenCalledTimes(1)
   })
   // 2026-09-10（R2 + 21:00 拍板）：客户端里那段文字**就是**那张确认卡。只给一个总数等于让用户闭眼签字，
-  // 所以摘要必须摊开逐镜价目（镜号 · 模型 · 单价）+ 合计；降到 budget_only 时还要说清「¥X 内不再逐镜问」。
-  it('itemizes每镜价目与合计，并在信任降档时说清 ¥X 内不再逐镜问', async () => {
+  // 所以摘要必须摊开逐镜价目（镜号 · 模型 · 单价）+ 合计；降到 budget_only 时只说做得到的：跳过的是创意方向和样片，花钱照样每次问。
+  it('itemizes每镜价目与合计，信任降档时不许诺「以后花钱不再问」', async () => {
     const frames: unknown[] = []
     const transport: McpTransport = {
       send: (frame) => frames.push(frame),
@@ -333,7 +333,9 @@ describe('生产装配面：没有验证器时，客户端的同意换不来收�
     // 算不出价格的那镜如实写「价格未知」，绝不凑一个 ¥0 出来。
     expect(request.params.message).toContain('#2 收尾 · apimart · kling-v2（i2v） · 价格未知')
     expect(request.params.message).toContain('合计最多 ¥9')
-    expect(request.params.message).toContain('¥9 内不再逐镜问')
+    expect(request.params.message).toContain('每次花钱仍会先问你')
+    expect(request.params.message).toContain('这一下不花钱')
+    expect(request.params.message).not.toContain('不再逐镜问')
   })
 
   // 2026-09-21 未知价开闸：整批定不出价**照样弹**，只是如实说「没有标价、花多少事后才知道」。
@@ -424,7 +426,8 @@ it.each(['en', 'zh-CN'] as const)('elicits localized prices, future authorizatio
   protocol.dispose()
   const { message, requestedSchema: { properties: { confirm } } } = request.params
   for (const field of [message, confirm.title, confirm.description]) expect(/\p{Script=Han}/u.test(field)).toBe(locale === 'zh-CN')
-  for (const value of ['¥5', '¥12', '#1', 'model-x', desktopT('spend.unknownPrice', {}, locale)]) expect(message).toContain(value)
+  expect(message).not.toContain('¥12')
+  for (const value of ['¥5', '#1', 'model-x', desktopT('spend.unknownPrice', {}, locale)]) expect(message).toContain(value)
   expect(confirm.description).toContain(challenge.expiresAt)
   expect(confirm.description).toContain('2')
   const unpriced = spendConfirmationMessage({ ...batch, trustGrant: undefined, maximumCost: null }, locale)

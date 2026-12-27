@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { parseProjectAgentCommittedProposal } from '../../../../electron/shared/projectAgentProposalReceipt'
 import { buildAgentModelEntries } from './availableModels'
-import { buildModelEntryIndex, buildPlannedNodeMeta, replacePlannedModel } from './plannedNodeMeta'
+import { buildModelEntryIndex, buildPlannedNodeMeta, replacePlannedModel } from '../../../../electron/shared/canvas/plannedNodeMeta'
 import { findModelOptionByIdentifier } from '../../../config/modelOptionResolvers'
 import type { ModelOption } from '../../../config/models'
 import { applyCanvasToolCall } from './applyCanvasToolCall'
@@ -86,7 +86,6 @@ describe('Agent 编出来的模型名当场退回', () => {
     useWorkbenchStore.getState().hydrateStoryboardDesigns({})
   })
   const plan = (model: { modelKey: string; modelVendor?: string }) => ({ title: 't', anchors: [], shots: [{ index: 1, durationSec: 3, anchorIds: [], prompt: 'A', ...model }] })
-  const refused = { code: 'capability_input_invalid' }
   const designs = () => useWorkbenchStore.getState().storyboardDesignsByDocumentId['doc-1'] ?? []
   // 外部助手实际收到的那一段话：过端口的放行表与字段说明，不是渲染层抛的对象。
   const externalHears = async (model: { modelKey: string; modelVendor?: string }) => {
@@ -120,10 +119,6 @@ describe('Agent 编出来的模型名当场退回', () => {
     await applyCanvasToolCall('propose_storyboard_plan', plan({ modelKey: 'zz-real-painter' }))
     expect(designs()[0]!.plan.shots[0]!.modelKey).toBe('zz-real-painter')
     expect(designs()[0]!.plan.shots[0]!.modelVendor).toBeUndefined()
-  })
-
-  it('建节点时写假名字：拒绝', async () => {
-    await expect(applyCanvasToolCall('create_canvas_nodes', { nodes: [{ clientId: 'k', kind: 'image', title: 't', prompt: 'p', model: 'zz-made-up' }] })).rejects.toMatchObject(refused)
   })
 
   it.each(['zz-real-painter', 'zz-unprofiled'])('目录里有的照常写进方案（有没有档案都算有）：%s', async (modelKey) => {
