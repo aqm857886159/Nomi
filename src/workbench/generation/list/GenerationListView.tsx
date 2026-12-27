@@ -12,6 +12,7 @@ import { useCanvasMenuPreferenceStore } from '../../generationCanvas/store/canva
 import { selectCanvasNodeById } from '../../generationCanvas/store/canvasNodeGenerationIndex'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import { useWorkbenchStore } from '../../workbenchStore'
+import { isEmptyStoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
 import { planDefaultAspect } from '../../generationCanvas/agent/storyboardShotScope'
 import { CARD_GAP, CARD_MEDIA_HEIGHT, CARD_WIDTH, SIDE_PADDING, buildListRows, columnsFor, useGenerationListModel, viewNodeInCanvas } from './generationListSource'
 import { findGenerationListCard, type GenerationListCard, type GenerationListSection } from './generationListModel'
@@ -32,7 +33,8 @@ function useSectionDefaultAspects(sections: readonly GenerationListSection[]): M
   const designsByDocumentId = useWorkbenchStore((state) => state.storyboardDesignsByDocumentId)
   return React.useMemo(() => {
     const designs = Object.values(designsByDocumentId).flat()
-    const projectDefault = designs.length ? planDefaultAspect(designs[0]!.plan) || null : null
+    const written = designs.find((design) => !isEmptyStoryboardPlan(design.plan))
+    const projectDefault = written ? planDefaultAspect(written.plan) || null : null
     const map = new Map<string, string | null>()
     for (const section of sections) {
       const design = section.storyboard ? designs.find((candidate) => candidate.id === section.storyboard!.designId) : undefined
