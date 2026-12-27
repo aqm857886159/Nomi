@@ -80,6 +80,12 @@ export const PROJECT_SESSION_FIELD_ROLES: Readonly<Record<string, Readonly<Recor
     nodeId: UI_STATE,
     cancelBaseline: { none: '画板会话打开前快照，仅用于 Esc 取消回退，引用来自节点本身或当前编辑草稿，关板与切项目时清空' },
   },
+  'useRegionEditSession': {
+    open: UI_STATE, peekNodeId: UI_STATE,
+    drafts: { none: '「改一块」没发出去的框、那句话和模型参数；改的那张图来自节点本身（已在 content 里）' },
+    sizes: { none: '原图宽高，按图的地址记；图来自节点本身（已在 content 里）' },
+  },
+  'useRegionEditAsks': { asks: { none: '等他点头的那几问：节点 id、问的是哪一版、当时的模型目录；图来自节点本身（已在 content 里）' } },
   'useShotVerifyStore': {
     status: UI_STATE, deviations: { none: '审片偏差说明（文字 + 节点 id），不是素材引用' },
     unverified: { none: '审片未校验说明（原因码 + 节点 id），不是素材引用' }, budget: UI_STATE,
