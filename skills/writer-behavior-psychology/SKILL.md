@@ -13,6 +13,9 @@ metadata:
       summary:
         zh-CN: 行为心理学编剧工具——把认知失调 / 依恋理论 / 防御机制 / 微表情等心理学工具转化为角色行为设计与观众心理操控。Nomi 创作区设计角色行为/心理转折时参考。
         en: Use psychological conflicts to design believable character behavior.
+      creatorSummary:
+        zh-CN: "用动机、潜意识防御和细微行为反应塑造立得住的人物表现与心理转折。"
+        en: "Use motivation, subtext, and subtle behavior to make characters and turns feel believable."
       appliesTo:
       - text
       group:

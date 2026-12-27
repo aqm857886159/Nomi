@@ -2,7 +2,7 @@ export const zhTimelinePreview = {
   player: '预览播放器',
   canvas: '画面预览',
   emptyHint: '点左侧镜头加入时间轴，或直接拖入轨道',
-  gapHint: '播放头处为空隙 · 导出时此段为黑场',
+  gapHint: '这里没有画面 · 导出时会显示黑屏',
   videoPlayFailed: '视频播放失败：{{message}}',
   videoLoadFailed: '视频加载失败：{{message}}',
   exportFailed: '导出失败',
@@ -124,9 +124,9 @@ type TranslationShape<T> = {
 
 export const enTimelinePreview = {
   player: 'Preview player',
-  canvas: 'Canvas preview',
+  canvas: 'Preview',
   emptyHint: 'Click a shot on the left to add to the timeline, or drag onto a track',
-  gapHint: 'Playhead is on a gap · exports as black here',
+  gapHint: 'No video here · exports as black',
   videoPlayFailed: 'Video playback failed: {{message}}',
   videoLoadFailed: 'Video loading failed: {{message}}',
   exportFailed: 'Export failed',
@@ -212,7 +212,7 @@ export const enTimelinePreview = {
   newerContent: "This project has things added in a newer version of Nomi. They aren't shown or applied here, and won't move when you rearrange shots. They're kept, and will be there when you open it in that version.",
   timelineRegion: 'Preview timeline',
   previewInspector: {
-    aria: 'Inspector panel', title: 'Inspector', railLabel: 'Props', collapse: 'Collapse inspector', expand: 'Expand inspector', wholeFilm: 'Whole film', project: 'Project',
+    aria: 'Inspector panel', title: 'Inspector', railLabel: 'Inspector', collapse: 'Collapse inspector', expand: 'Expand inspector', wholeFilm: 'Whole film', project: 'Project',
     types: { video: 'Video clip', image: 'Image clip', audio: 'Audio clip', text: 'Subtitle' },
     groups: { display: 'Display', export: 'Export', time: 'Time', audio: 'Audio', transition: 'Transition', text: 'Text' },
     aspectRatio: 'Canvas ratio', resolution: 'Resolution', quality: 'Quality', overallVolume: 'Overall volume', overallVolumeEmpty: 'No audio clips yet — add music or audio on the timeline', decibels: '{{value}}dB',

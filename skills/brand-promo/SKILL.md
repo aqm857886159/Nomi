@@ -102,6 +102,9 @@ metadata:
       summary:
         zh-CN: 产品/品牌宣传片：产品从头露到尾，一镜一个卖点。说「宣传片 / 产品视频 / promo / 广告片」用我；要先讲道理、最后才出产品，改用「讲道理的广告」。
         en: Product promo film. For ads that explain first, use Explain-first ad.
+      creatorSummary:
+        zh-CN: "把产品卖点做成 15–30 秒商业宣传片：前 3 秒抓人，一镜一个卖点，片尾带行动号召。"
+        en: "Turn product selling points into a fast 15–30s commercial ad with a 3-second hook and closing CTA."
       appliesTo:
       - text
       group:

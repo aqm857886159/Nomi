@@ -38,6 +38,9 @@ metadata:
       summary:
         zh-CN: 先讲道理、产品最后才出来的广告：一件小麻烦，为什么会这样，产品来救场。给一张产品照就能开始。
         en: "An ad that explains first: a small everyday problem, why it happens, and the product arrives last to fix it. Start from one product photo."
+      creatorSummary:
+        zh-CN: "先抛日常小麻烦并讲清原理，最后让产品顺理成章出来救场，给一张产品照就能开拍。"
+        en: "Start with an everyday problem, explain why it happens, and bring the product in last to solve it."
       appliesTo:
         - text
       group:

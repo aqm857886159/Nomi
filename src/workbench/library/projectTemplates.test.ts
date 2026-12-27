@@ -2,8 +2,17 @@ import { describe, expect, it } from 'vitest'
 import { PROJECT_TEMPLATES, PROJECT_TEMPLATE_LIST } from './projectTemplates'
 
 describe('projectTemplates', () => {
-  it('exposes 3 templates', () => {
-    expect(PROJECT_TEMPLATE_LIST.length).toBe(3)
+  it('exposes 5 templates with commercial ad templates ahead of manga-short', () => {
+    expect(PROJECT_TEMPLATE_LIST.length).toBe(5)
+    expect(PROJECT_TEMPLATE_LIST.map((tpl) => tpl.id)).toEqual([
+      'commercial-ad',
+      'explain-first-ad',
+      'product-demo',
+      'free-form',
+      'manga-short',
+    ])
+    expect(PROJECT_TEMPLATES['commercial-ad'].category).toBe('commercial')
+    expect(PROJECT_TEMPLATES['explain-first-ad'].category).toBe('commercial')
     expect(PROJECT_TEMPLATES['manga-short']).toBeDefined()
     expect(PROJECT_TEMPLATES['product-demo']).toBeDefined()
     expect(PROJECT_TEMPLATES['free-form']).toBeDefined()

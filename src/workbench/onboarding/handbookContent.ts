@@ -20,34 +20,34 @@ type HandbookIntentRoute = {
 }
 type HandbookGotcha = { iconKey: string; title: string; body: string }
 
-/** 顶部一行流水线图：写故事 → 拆分镜 → 落画布 → 锁身份/运镜 → 时间轴 → 导出。 */
+/** 顶部一行流水线图：写脚本 / 放产品图 → 拆分镜 → 铺画布 → 锁产品/角色 → 时间轴 → 导出。 */
 const HANDBOOK_PIPELINE: HandbookPipelineStep[] = [
-  { iconKey: 'pencil', label: '写故事' },
+  { iconKey: 'pencil', label: '写脚本 / 放产品图' },
   { iconKey: 'scissors', label: 'AI 拆分镜' },
-  { iconKey: 'layout-grid', label: '落画布' },
-  { iconKey: 'wand', label: '锁身份/运镜' },
+  { iconKey: 'layout-grid', label: '铺画布' },
+  { iconKey: 'wand', label: '锁产品/角色' },
   { iconKey: 'timeline', label: '时间轴' },
   { iconKey: 'movie', label: '导出 MP4', accent: true },
 ]
 
 /** 90 秒先尝甜头：不用读完手册，先看一条片自己跑出来。 */
 const HANDBOOK_FIRST_WIN: HandbookFirstWinStep[] = [
-  { n: 1, title: '看回放', body: '首页点「看 Nomi 怎么出片」，60 秒看整条流水线跑一遍。' },
+  { n: 1, title: '看回放', body: '首页点「看 Nomi 怎么出片」或「新手引导」，60 秒看整条流程跑一遍。' },
   { n: 2, title: '连接模型', body: '点「连接模型」打开 APIMart 官网：注册、充值、建 Key 并复制粘贴，一个账户解锁文 / 图 / 视 / 声音。' },
   {
     n: 3,
-    title: '写一句 + 拆镜',
-    body: '在创作区写下故事，说「拆成镜头」——先生成镜头方案，再在每个镜头里选择图片或视频，一键铺成画布。',
+    title: '写脚本 + 拆镜',
+    body: '在创作区写下产品文案、脚本或故事，说「拆成镜头」——先出分镜方案，确认后一键铺成画布。',
   },
-  { n: 4, title: '生成 + 导出', body: '点镜头卡的生成出图，排进时间轴，右上导出 MP4。' },
+  { n: 4, title: '生成 + 导出', body: '点镜头卡的生成出图，不满意哪镜只重做哪镜，排进时间轴后右上导出 MP4。' },
 ]
 
 /** 「我想做 X → 走这条路」：能做的指清楚路径，做不到的当场标 ⚠️。 */
 const HANDBOOK_INTENT_ROUTES: HandbookIntentRoute[] = [
   {
     iconKey: 'user-check',
-    title: '让同一个人每个镜头长一样',
-    body: '用身份卡锁脸 → 连到每个镜头当参考。Nomi 的招牌能力。',
+    title: '让同一件产品或同一个人每镜长一样',
+    body: '给产品图或人物锁一张参考卡，连到需要的镜头。不满意哪镜只重做哪镜，其余镜头不动。',
   },
   {
     iconKey: 'box',
@@ -57,8 +57,7 @@ const HANDBOOK_INTENT_ROUTES: HandbookIntentRoute[] = [
   {
     iconKey: 'device-gamepad-2',
     title: '让角色走起来、做动作、要运镜',
-    body: '游戏式 3D 操控：WASD 走位 + 动作库 + 摆相机，录一段 take 导出成参考视频喂生成。',
-    badge: '0.16 新',
+    body: '在 3D 导演台摆好机位、走位和动作，录成参考视频再交给生成模型。',
   },
   {
     iconKey: 'plug-connected',
@@ -87,8 +86,8 @@ const HANDBOOK_GOTCHAS: HandbookGotcha[] = [
   },
   {
     iconKey: 'mood-confuzed',
-    title: '每个镜头脸都不一样',
-    body: '把身份卡连到镜头当参考——没连，模型就分不清谁是谁。',
+    title: '产品细节或人物每镜走样',
+    body: '把产品图或人物参考卡锁好并连到对应镜头——没连时模型只能凭空猜外观。',
   },
   {
     iconKey: 'alert-circle',
@@ -103,13 +102,13 @@ const HANDBOOK_GOTCHAS: HandbookGotcha[] = [
 ]
 
 const HANDBOOK_TITLE = 'Nomi 一页上手：从安装到第一条 AI 视频'
-const HANDBOOK_SUBTITLE = '本地优先的 AI 视频创作台 · 从一句话到一条成片'
+const HANDBOOK_SUBTITLE = '本地优先 AI 视频工作台 · 从产品图与脚本到剪好导出，改哪镜只重做哪镜'
 
 const EN_HANDBOOK_PIPELINE: HandbookPipelineStep[] = [
-  { iconKey: 'pencil', label: 'Write story' },
-  { iconKey: 'scissors', label: 'AI splits shots' },
+  { iconKey: 'pencil', label: 'Brief / script' },
+  { iconKey: 'scissors', label: 'Split into shots' },
   { iconKey: 'layout-grid', label: 'Build canvas' },
-  { iconKey: 'wand', label: 'Lock identity / camera' },
+  { iconKey: 'wand', label: 'Lock product / cast' },
   { iconKey: 'timeline', label: 'Timeline' },
   { iconKey: 'movie', label: 'Export MP4', accent: true },
 ]
@@ -118,7 +117,7 @@ const EN_HANDBOOK_FIRST_WIN: HandbookFirstWinStep[] = [
   {
     n: 1,
     title: 'Watch the replay',
-    body: 'From Home, open “See how Nomi makes a video in 60 seconds” to watch the whole workflow without spending credits.',
+    body: 'From Home, open “See how Nomi makes a video” or “Tour” to watch the full workflow in 60 seconds.',
   },
   {
     n: 2,
@@ -127,21 +126,21 @@ const EN_HANDBOOK_FIRST_WIN: HandbookFirstWinStep[] = [
   },
   {
     n: 3,
-    title: 'Write one line and split shots',
-    body: 'Write a story in Creation and ask to “split into shots.” Choose image storyboards to lock visuals first or video storyboards to go directly to motion.',
+    title: 'Write a brief and split shots',
+    body: 'Write a product brief, script, or story in Create and ask to “split into shots.” Review the shot plan, then lay it onto the canvas.',
   },
   {
     n: 4,
     title: 'Generate and export',
-    body: 'Generate from the shot cards, arrange the results on the timeline, then export MP4 from the top right.',
+    body: 'Generate from the shot cards, redo any single shot if needed, arrange clips on the timeline, then export MP4 from the top right.',
   },
 ]
 
 const EN_HANDBOOK_INTENT_ROUTES: HandbookIntentRoute[] = [
   {
     iconKey: 'user-check',
-    title: 'Keep the same person consistent across shots',
-    body: 'Use an identity card to lock the face, then connect it to every shot as a reference.',
+    title: 'Keep the same product or person consistent across shots',
+    body: 'Lock a product or character reference card and link it to the shots that need it. Redo any single shot without touching the rest.',
   },
   {
     iconKey: 'box',
@@ -151,8 +150,7 @@ const EN_HANDBOOK_INTENT_ROUTES: HandbookIntentRoute[] = [
   {
     iconKey: 'device-gamepad-2',
     title: 'Move characters, direct actions, and add camera movement',
-    body: 'Use game-style 3D controls: WASD movement, action presets, and camera placement. Record a take and use the resulting reference video for generation.',
-    badge: 'New in 0.16',
+    body: 'Use 3D Director controls to stage movement, poses, and camera paths, then record a reference clip for generation.',
   },
   {
     iconKey: 'plug-connected',
@@ -180,8 +178,8 @@ const EN_HANDBOOK_GOTCHAS: HandbookGotcha[] = [
   },
   {
     iconKey: 'mood-confuzed',
-    title: 'The face changes in every shot',
-    body: 'Connect the identity card to each shot as a reference. Without it, the model cannot reliably identify the character.',
+    title: 'Product details or faces drift across shots',
+    body: 'Lock and connect the product or character reference card to each shot so the model stops guessing.',
   },
   {
     iconKey: 'alert-circle',
@@ -208,7 +206,7 @@ export function handbookContentForLocale(locale: string) {
   }
   return {
     title: 'Nomi quick-start guide',
-    subtitle: 'A local-first AI video studio · From one sentence to a finished video',
+    subtitle: 'Local-first AI video workbench · From brief and product photos to final cut, redo one shot at a time',
     pipeline: EN_HANDBOOK_PIPELINE,
     firstWin: EN_HANDBOOK_FIRST_WIN,
     intentRoutes: EN_HANDBOOK_INTENT_ROUTES,

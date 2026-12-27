@@ -96,11 +96,11 @@ export const zhOnboardingProviders = {
   journey: {
     finaleAria: '引导结束',
     finaleTitle: '这就是全程，现在轮到你',
-    finaleBody: '从一句话到成片，每一步都在你眼皮底下。要不要用你自己的故事走一遍？',
+    finaleBody: '从文案拆镜、锁定参考到剪辑导出，每一步都在你眼前，哪镜不满意只重做哪镜。要不要拿你自己的片子试一遍？',
     finaleConnectBefore: '出图、出视频要先连一个 APIMart 账户（通常几分钟）。新项目里点',
     finaleConnectQuoted: '「连接模型」',
     finaleConnectAfter: '就行，写好的草稿会留着。',
-    startOwnStory: '走一遍',
+    startOwnStory: '新建我的项目',
     browseFirst: '先逛逛',
     step: '讲解 {{current}}/{{total}}',
     complete: '完成',
@@ -109,20 +109,20 @@ export const zhOnboardingProviders = {
     skip: '跳过',
     beats: {
       write: {
-        title: '① 一切从你的一句话开始',
-        body: '在创作区写下你的故事，AI 一个字一个字陪你码。',
+        title: '① 从脚本或产品文案开始',
+        body: '在创作区写下脚本、产品卖点或故事，AI 陪你一起整理。',
       },
       split: {
-        title: '② AI 把故事拆成镜头',
-        body: '跨镜的人物、场景一致项也帮你锁好。',
+        title: '② AI 把文案拆成逐镜分镜',
+        body: '跨镜要保持一致的产品、人物和场景，也会一起列成参考卡。',
       },
       canvas: {
         title: '③ 一键铺成画布',
         body: '每个镜头一张卡，全在你眼皮底下。',
       },
       character: {
-        title: '同一个人，每镜长一样',
-        body: '靠这张身份卡锁住脸——小孩和小机器人每个镜头都不串。',
+        title: '同一主体，每镜长一样',
+        body: '把参考卡锁好连到各镜——不管是产品包装还是人物角色，跨镜都不走样。',
       },
       staging: {
         title: '谁站哪、朝哪',
@@ -133,8 +133,8 @@ export const zhOnboardingProviders = {
         body: '画一条相机轨迹，AI 复刻这个运镜——比如夕阳下缓缓拉远。',
       },
       generate: {
-        title: '这就是出好的成片',
-        body: '示例已生成好——你自己用时，点每张卡的生成按钮出你的版本。',
+        title: '每镜独立生成，改哪镜重做哪镜',
+        body: '示例已出好——你自己用时，哪一镜客户要改，只重做那一镜，其余镜头、字幕和声音不动。',
       },
       captions: {
         title: '排进时间轴',
@@ -404,7 +404,7 @@ export const zhOnboardingProviders = {
       hintUnsupported:
         '这个代理地址解析不了，已按直连跑。请在「自定义」里填一个有效地址，如 http://127.0.0.1:7897 或 socks5://127.0.0.1:7897。',
       localProxyDetected:
-        '检测到本机跑着 fake-ip 本地代理（Clash / Surge / sing-box 的 TUN 模式）：域名被解析成 {{address}} 这类合成地址，真正的解析由代理在它那侧做。Nomi 看不到代理设置，但流量确实走了代理——所以上面显示「直连」是正常的。取回生成结果时 Nomi 会据此放行，不会把它当成内网地址拦下来。',
+        '检测到本机正在使用系统级代理（代理地址 {{address}}），流量已由代理转发，上面显示「直连」属于正常现象。取回生成结果时 Nomi 会自动放行。',
       sourceEnv: '环境变量',
       sourceSystem: '系统设置',
       sourceCustom: '你的设置',
@@ -473,8 +473,6 @@ export const zhOnboardingProviders = {
   keyOnly: {
     title: '接入 {{name}}',
     subtitle: '已适配平台 · 只需填写 API Key',
-    catalogManaged_one: '已预置 {{count}} 个模型，地址和请求方式都由 Nomi 维护',
-    catalogManaged_other: '已预置 {{count}} 个模型，地址和请求方式都由 Nomi 维护',
     catalogManagedNoModels: '已预置平台地址和请求方式；这家的模型在接入后按需添加',
     showAllModels: '展开全部',
     keyLabel: '{{name}} API Key',
@@ -735,7 +733,7 @@ export const zhOnboardingProviders = {
     // 「连上后允许做什么」——每张客户端卡的第二个开关（此前是设置页里独立的「可信发起方」一栏）。
     trust: {
       title: '允许 {{client}} 自动发起制作',
-      hint: '关闭时它只能发起草稿、查看状态和打开安全深链；发起生成前仍然每次都要你确认。',
+      hint: '关闭时它只能起草方案、查看状态并跳转回 Nomi；发起生成前仍然每次都要你确认。',
     },
     noneDetected: '本机没有检测到 {{clients}}。装好其中任何一个再回来，或用下面的通用配置接入别的客户端。',
     manual: {
@@ -1251,7 +1249,7 @@ export const zhOnboardingProviders = {
       subtitle: '只保存你填的信息，然后直接进入调用脚本工作区。',
       vendorName: '连接名称',
       vendorNamePlaceholder: '例如：我的图像平台',
-      baseUrl: 'API 根地址（可选）',
+      baseUrl: '接入地址（可选）',
       baseUrlHint: '脚本里用绝对 URL 请求时可留空。',
       baseUrlPlaceholder: 'https://api.example.com/v1',
       invalidUrl: '地址需以 http:// 或 https:// 开头。',
@@ -1478,11 +1476,11 @@ export const enOnboardingProviders = {
     finaleAria: 'Tour complete',
     finaleTitle: "That's the full workflow. Now it's your turn.",
     finaleBody:
-      'Every step from a single sentence to the final video stays visible. Want to try it with your own story?',
+      'Every step from brief and storyboard to final cut stays visible—and you can redo any single shot. Ready to start your own project?',
     finaleConnectBefore: 'Generating images and video needs one APIMart account (usually a few minutes). Click ',
     finaleConnectQuoted: '“Connect”',
     finaleConnectAfter: ' in your new project — your draft stays saved.',
-    startOwnStory: 'Try Story',
+    startOwnStory: 'Start a Project',
     browseFirst: 'Explore first',
     step: 'Guide {{current}}/{{total}}',
     complete: 'Finish',
@@ -1491,20 +1489,20 @@ export const enOnboardingProviders = {
     skip: 'Skip',
     beats: {
       write: {
-        title: '① It starts with one sentence',
-        body: 'Write your story in Create, with AI helping as you go.',
+        title: '① Start from a brief or script',
+        body: 'Write your product brief, script, or story in Create with AI.',
       },
       split: {
-        title: '② AI turns the story into shots',
-        body: 'It also keeps characters and locations consistent across shots.',
+        title: '② AI breaks it into shots',
+        body: 'Products, characters, and scenes that stay consistent are extracted as reference cards.',
       },
       canvas: {
         title: '③ Lay it out on the canvas',
         body: 'Each shot becomes a card, with every step visible.',
       },
       character: {
-        title: 'Keep characters consistent',
-        body: 'An identity card locks each face so the child and robot stay consistent in every shot.',
+        title: 'Keep subjects consistent',
+        body: 'Lock a reference card and link it to shots—products and characters stay consistent across every cut.',
       },
       staging: {
         title: 'Choose positions and directions',
@@ -1515,8 +1513,8 @@ export const enOnboardingProviders = {
         body: 'Draw a camera path for AI to reproduce, such as slowly pulling back at sunset.',
       },
       generate: {
-        title: 'Here is the finished result',
-        body: 'The demo is already generated. In your project, use each card’s Generate button to create your version.',
+        title: 'Redo one shot, keep the rest',
+        body: 'The demo is pre-rendered. In your project, redo any single shot without touching the rest of your cut.',
       },
       captions: {
         title: 'Arrange it on the timeline',
@@ -1792,7 +1790,7 @@ export const enOnboardingProviders = {
       hintUnsupported:
         'That proxy address could not be parsed, so Nomi is connecting directly. Enter a valid address under Custom, e.g. http://127.0.0.1:7897 or socks5://127.0.0.1:7897.',
       localProxyDetected:
-        'A local fake-IP proxy is running on this machine (Clash / Surge / sing-box in TUN mode): domain names resolve to synthetic addresses like {{address}}, and the real lookup happens on the proxy side. Nomi cannot see any proxy setting, but traffic does go through it, so "Direct" above is expected. Nomi takes this into account when downloading generated results instead of refusing them as private addresses.',
+        'A system-level local proxy is active on this machine (proxy address {{address}}), so "Direct" above is expected. Nomi handles this automatically when downloading generated results.',
       sourceEnv: 'environment variables',
       sourceSystem: 'system settings',
       sourceCustom: 'your setting',
@@ -1862,8 +1860,6 @@ export const enOnboardingProviders = {
   keyOnly: {
     title: 'Connect {{name}}',
     subtitle: 'Adapted platform · Only an API key is required',
-    catalogManaged_one: '1 preset model — Nomi maintains the endpoint and request behavior',
-    catalogManaged_other: '{{count}} preset models — Nomi maintains the endpoint and request behavior',
     catalogManagedNoModels: 'The endpoint and request behavior are preset; models for this platform are added on demand after you connect',
     showAllModels: 'Show all',
     keyLabel: '{{name}} API Key',
@@ -2124,7 +2120,7 @@ export const enOnboardingProviders = {
     hostApprovalHint: '{{client}} may ask you to approve Nomi once on first use.',
     trust: {
       title: 'Let {{client}} start production on its own',
-      hint: 'When off, it can only start drafts, read status, and open safe deep links. Generation still asks you every time.',
+      hint: 'When off, it can only draft plans, read status, and open Nomi. Generation still asks you every time.',
     },
     noneDetected: 'None of {{clients}} was detected on this computer. Install one and come back, or connect another client with the generic configuration below.',
     manual: {
@@ -2658,7 +2654,7 @@ export const enOnboardingProviders = {
       subtitle: 'Nomi saves only what you enter, then opens the same call-script workspace.',
       vendorName: 'Connection name',
       vendorNamePlaceholder: 'For example: My image platform',
-      baseUrl: 'API base URL (optional)',
+      baseUrl: 'API address (optional)',
       baseUrlHint: 'Leave blank when your script makes requests with absolute URLs.',
       baseUrlPlaceholder: 'https://api.example.com/v1',
       invalidUrl: 'The address must start with http:// or https://.',

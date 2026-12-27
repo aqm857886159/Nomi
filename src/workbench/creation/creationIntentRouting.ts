@@ -21,7 +21,7 @@ type CreationIntent = 'storyboard' | 'fixation' | null
 const STORYBOARD_NOUN_PATTERN = /拆镜头|分镜|拆分|镜头脚本|storyboard|成片|出片/i
 const STORYBOARD_VERB_OBJECT_PATTERN =
   /(?:拆|切|分|变|做|整|铺|排|拍|剪|生成|搞|弄|规划).{0,6}(?:镜头|分镜|画面|场景|视频|短片|片子|一段段|一格格|一幕幕|一幕)/
-const FIXATION_REQUEST_PATTERN = /立角色卡|角色卡|人物卡|定妆|角色设定|建.{0,2}角色/
+const FIXATION_REQUEST_PATTERN = /立角色卡|角色卡|人物卡|产品卡|产品参考|锁参考|锁形象|定妆|角色设定|建.{0,2}(?:角色|产品)/
 
 function isStoryboardRequest(text: string): boolean {
   return STORYBOARD_NOUN_PATTERN.test(text) || STORYBOARD_VERB_OBJECT_PATTERN.test(text)

@@ -13,6 +13,9 @@ metadata:
       summary:
         zh-CN: 剧本审查·导演视角——用视觉叙事/节奏把控/镜头语言/空间调度/情绪曲线等导演维度审一份剧本，找出「读着顺但拍不出/立不住」的问题。Nomi 创作区写完剧本回头检查时用。
         en: Review visual storytelling, pacing and whether scenes can be filmed.
+      creatorSummary:
+        zh-CN: "从导演视角回头审一份脚本，找出读着顺但拍不出画面或节奏拖沓的地方。"
+        en: "Review a script with a director’s eye to catch pacing drag and lines that do not play visually."
       appliesTo:
       - text
       group:

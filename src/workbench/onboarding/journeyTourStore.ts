@@ -113,9 +113,11 @@ export const useJourneyTourStore = create<JourneyTourState>((set) => {
     const firstDemoNodeId = Object.values(map)[0]
     const demoCategoryId = canvas.nodes.find((node) => node.id === firstDemoNodeId)?.categoryId
     ws().requestCanvasFit(demoCategoryId)
-    const nodeSel = (clientId: string, suffix = ''): string[] => {
+    const nodeSel = (clientId: string, ...suffixes: string[]): string[] => {
       const id = map[clientId]
-      return id ? [`[data-node-id="${id}"]${suffix}`, '.generation-canvas-v2-node'] : ['.generation-canvas-v2-node']
+      if (!id) return ['.generation-canvas-v2-node']
+      const targets = suffixes.length ? suffixes.map((suffix) => `[data-node-id="${id}"]${suffix}`) : [`[data-node-id="${id}"]`]
+      return [...targets, '.generation-canvas-v2-node']
     }
     cinematic('canvas')
     await delay(2200)
@@ -125,7 +127,10 @@ export const useJourneyTourStore = create<JourneyTourState>((set) => {
     await spotlight('character', nodeSel(DEMO_CANVAS_SPOTLIGHTS.character))
     await spotlight('staging', nodeSel(DEMO_CANVAS_SPOTLIGHTS.staging))
     await spotlight('trajectory', nodeSel(DEMO_CANVAS_SPOTLIGHTS.trajectory))
-    await spotlight('generate', nodeSel(DEMO_CANVAS_SPOTLIGHTS.generate, ' [aria-label="生成素材"]'))
+    await spotlight(
+      'generate',
+      nodeSel(DEMO_CANVAS_SPOTLIGHTS.generate, ' [aria-label="生成素材"]', ' [aria-label="Generate asset"]'),
+    )
     if (aborted()) return
 
     // ── 预览：排进时间轴 + 字幕 / 导出聚光 ──

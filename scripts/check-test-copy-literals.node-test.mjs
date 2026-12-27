@@ -1,7 +1,7 @@
 // 测试抄文案门岗的自测：先证明会红，再证明不误报，再证明棘轮只减不增。
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { buildCopyIndex, isSentence, regressionsAgainst, scanSource, tightenBaseline } from './check-test-copy-literals.mjs'
+import { buildCopyIndex, isSentence, regressionsAgainst, scanMachineJargon, scanSource, tightenBaseline } from './check-test-copy-literals.mjs'
 
 const index = buildCopyIndex([
   ['', { project: { createBlank: '新建空白项目', saved: 'Saved · Not verified yet', count: '将生成 {{count}} 段文本，放进画布' } }],
@@ -57,4 +57,39 @@ test('收紧基线只减不增：有文件变多就拒绝，降到 0 的条目�
   const baseline = { 'a.test.ts': 2, 'b.test.ts': 1 }
   assert.equal(tightenBaseline(new Map([['a.test.ts', 3]]), baseline).ok, false)
   assert.deepEqual(tightenBaseline(new Map([['a.test.ts', 1]]), baseline), { ok: true, next: { 'a.test.ts': 1 } })
+})
+
+test('机器术语门岗会红：拦住内部工具名、stdio、.nomi/、fake-ip、BaseURL 与退役旧词', () => {
+  const dirty = [
+    ['', {
+      a: '调用 add_anchors 建卡',
+      b: '复制 stdio 配置',
+      c: '检查 .nomi/project.json',
+      d: 'fake-ip 本地代理',
+      e: '接入地址（BaseURL）',
+      f: '只返回 JSON 格式',
+      g: '参考卡定妆照已出',
+      h: '打开安全深链查看轨迹',
+    }],
+  ]
+  const hits = scanMachineJargon(dirty)
+  assert.equal(hits.length, 8)
+  assert.deepEqual(
+    hits.map((hit) => hit.ruleId),
+    ['agent-tool-name', 'transport-jargon', 'internal-dot-nomi-path', 'network-dev-jargon', 'network-dev-jargon', 'transport-jargon', 'retired-manga-term', 'developer-jargon'],
+  )
+})
+
+test('机器术语门岗不误报：面向创作者的正常人话全部放行', () => {
+  const clean = [
+    ['', {
+      a: '在画布上新增产品/道具、角色、场景或风格参考卡',
+      b: '复制接入配置给任意支持 MCP 的助手',
+      c: '保存在当前项目文件夹中',
+      d: '接入地址',
+      e: '参考样图好了——过目后开始生成',
+      f: '查看记录',
+    }],
+  ]
+  assert.deepEqual(scanMachineJargon(clean), [])
 })
