@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
 import * as clipAudio from '../clipAudio'
-import * as clipFraming from '../clipFraming'
 import type { TimelineClip, TimelineState } from '../timelineTypes'
 import { resolveFramingTarget } from '../framingTarget'
 import { editTimeline } from './timelineKernel'
@@ -37,21 +36,16 @@ function makeTimeline(count: number): TimelineState {
 
 describe('looksSame reference-preserving fast path (#214)', () => {
   it('short-circuits immediately for identical timeline reference', () => {
-    const framingSpy = vi.spyOn(clipFraming, 'resolveClipFraming')
     const audioSpy = vi.spyOn(clipAudio, 'resolveClipAudio')
     const timeline = makeTimeline(400)
-    framingSpy.mockClear()
     audioSpy.mockClear()
 
     expect(looksSame(timeline, timeline)).toBe(true)
-    expect(framingSpy).not.toHaveBeenCalled()
     expect(audioSpy).not.toHaveBeenCalled()
-    framingSpy.mockRestore()
     audioSpy.mockRestore()
   })
 
   it('stops at the single trimmed clip without normalizing 399 untouched clips', () => {
-    const framingSpy = vi.spyOn(clipFraming, 'resolveClipFraming')
     const audioSpy = vi.spyOn(clipAudio, 'resolveClipAudio')
     const before = makeTimeline(400)
     const clips = before.tracks[0]!.clips.slice()
@@ -60,29 +54,27 @@ describe('looksSame reference-preserving fast path (#214)', () => {
       ...before,
       tracks: [{ ...before.tracks[0]!, clips }],
     }
-    framingSpy.mockClear()
     audioSpy.mockClear()
 
     expect(looksSame(before, after)).toBe(false)
-    expect(framingSpy).toHaveBeenCalledTimes(2)
     expect(audioSpy).toHaveBeenCalledTimes(2)
-    framingSpy.mockRestore()
     audioSpy.mockRestore()
   })
 
-  it.each(['contain', 'cover'] as const)('keeps authored %s distinct across edits, save, reload and aspect changes', (fit) => {
+  it.each(['contain', 'cover'] as const)('keeps authored %s distinct across edits, save and reload, in its own aspect only', (fit) => {
     const source = { ...makeClip(0), sourceAspectRatio: 480 / 832 }
     const { timeline, unread } = loadTimeline({ aspect: '9:16', tracks: [{ id: 'videoTrack', type: 'video', clips: [source] }] })
-    const target = (state: TimelineState) => resolveFramingTarget(state, [source.id])?.framing
+    const target = (state: TimelineState) => resolveFramingTarget(state, [source.id], '9:16')?.framing
     expect(target(timeline)?.fit).toBe('cover')
-    expect(readTimeline(timeline).tracks.flatMap(track => track.clips)[0].framing.fit).toBe('cover')
+    expect(readTimeline(timeline, { aspectRatio: '9:16' }).tracks.flatMap(track => track.clips)[0].framing.fit).toBe('cover')
     expect(saveTimeline(timeline, unread).tracks.flatMap(track => track.clips ?? [])[0]).not.toHaveProperty('framing')
     const edit = editTimeline(timeline, [{ kind: 'clip-framing', clipId: source.id, framing: { fit } }])
     expect(edit.ok).toBe(true)
     expect(edit.timeline).not.toBe(timeline)
     const reopened = loadTimeline(saveTimeline(edit.timeline, unread)).timeline
     expect(target(reopened)?.fit).toBe(fit)
-    expect(readTimeline(reopened, { aspectRatio: '16:9' }).tracks.flatMap(track => track.clips)[0].framing.fit).toBe(fit)
+    expect(readTimeline(reopened, { aspectRatio: '9:16' }).tracks.flatMap(track => track.clips)[0].framing.fit).toBe(fit)
+    expect(readTimeline(reopened, { aspectRatio: '16:9' }).tracks.flatMap(track => track.clips)[0].framing.fit).toBe('contain')
     expect(looksSame(timeline, reopened)).toBe(false)
   })
 
@@ -94,7 +86,7 @@ describe('looksSame reference-preserving fast path (#214)', () => {
       { kind: 'clip-framing', clipId: 'c-0', framing: { offsetX: 0.1, offsetY: -0.2 } },
     ])
     expect(result.ok).toBe(true)
-    expect(resolveFramingTarget(result.timeline, ['c-0'])?.framing).toEqual({ fit: 'cover', scale: 1.25, offsetX: 0.1, offsetY: -0.2 })
+    expect(resolveFramingTarget(result.timeline, ['c-0'], '9:16')?.framing).toEqual({ fit: 'cover', scale: 1.25, offsetX: 0.1, offsetY: -0.2 })
   })
 
   it('treats unseen-only and explicit default audio changes as identical', () => {

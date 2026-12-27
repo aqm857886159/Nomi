@@ -43,7 +43,8 @@ import CategoryTree from '../workbench/sidebar/CategoryTree'
 import { WorkbenchContextMenu, type WorkbenchMenuNode } from './menu'
 import { useWorkbenchStore } from '../workbench/workbenchStore'
 import { useGenerationCanvasStore } from '../workbench/generationCanvas/store/generationCanvasStore'
-import { BUILTIN_CATEGORIES, type ProjectCategory } from '../workbench/project/projectCategories'
+import type { GenerationCanvasState } from '../workbench/generationCanvas/store/canvasStoreTypes'
+import { BUILTIN_CATEGORIES, createCustomCategory, type ProjectCategory } from '../workbench/project/projectCategories'
 
 type ListenerEntry = { listener: (event: unknown) => void; capture: boolean }
 
@@ -585,9 +586,6 @@ function mountTree(element: React.ReactElement) {
   }
 }
 
-// 仅做 type 引用，避免未使用告警
-type _UnusedCheck = TestHostNode
-
 /**
  * 导演台时间轴的菜单形状：真触发器入口 `WorkbenchContextMenu` 包住一行，皮肤与 escapeLayer 照 DirectorTimeline 的 TIMELINE_MENU_SKIN。
  * （原 director/timeline/TimelineContextMenu.tsx 点位适配层已删；真行 / 真「+」按钮的打开态在 menuTriggerAndCascade.browser.test.ts 里走。）
@@ -626,8 +624,8 @@ describe('右键菜单迁入 WorkbenchMenu 特征测试（换前原版与换后 
     dialogMocks.showUndoToast.mockReset()
     useWorkbenchStore.setState({
       workbenchDocuments: [
-        { id: 'doc-1', title: '第一场剧本', content: '', updatedAt: 100 },
-        { id: 'doc-2', title: '第二场剧本', content: '', updatedAt: 200 },
+        { id: 'doc-1', title: '第一场剧本', version: 1, contentJson: { type: 'doc', content: [] }, updatedAt: 100 },
+        { id: 'doc-2', title: '第二场剧本', version: 1, contentJson: { type: 'doc', content: [] }, updatedAt: 200 },
       ],
       activeDocumentId: 'doc-1',
       activeStoryboardId: null,
@@ -637,8 +635,10 @@ describe('右键菜单迁入 WorkbenchMenu 特征测试（换前原版与换后 
             id: 'design-1',
             documentId: 'doc-1',
             title: '分镜方案 A',
-            shots: [],
+            plan: { title: '分镜方案 A', anchors: [], shots: [] },
             committed: false,
+            status: 'draft',
+            createdAt: 100,
             sourceDocumentUpdatedAt: 100,
             updatedAt: 100,
           },
@@ -646,16 +646,16 @@ describe('右键菜单迁入 WorkbenchMenu 特征测试（换前原版与换后 
       },
       categories: [
         ...BUILTIN_CATEGORIES,
-        { id: 'custom-cat-1', name: '自定义镜头组', order: 10, isBuiltin: false },
+        createCustomCategory({ id: 'custom-cat-1', name: '自定义镜头组', order: 10 }),
       ],
       activeCategoryId: 'shots',
     })
     useGenerationCanvasStore.setState({
       nodes: [
-        { id: 'node-1', kind: 'image', categoryId: 'shots', title: '开场远景', position: { x: 0, y: 0 }, meta: {} } as never,
+        { id: 'node-1', kind: 'image', categoryId: 'shots', title: '开场远景', position: { x: 0, y: 0 }, meta: {} },
       ],
       groups: [
-        { id: 'group-1', categoryId: 'shots', name: '序幕分组', nodeIds: ['node-1'] } as never,
+        { id: 'group-1', categoryId: 'shots', name: '序幕分组', nodeIds: ['node-1'], createdAt: 100, updatedAt: 100 },
       ],
       selectedNodeIds: [],
     })
@@ -668,7 +668,7 @@ describe('右键菜单迁入 WorkbenchMenu 特征测试（换前原版与换后 
   describe('DocumentListSidebar 右键菜单', () => {
     it('单文稿：右键文稿行出 2 项且删除禁用并带保底 title；点击重命名进入行内输入框；Esc 关闭', () => {
       useWorkbenchStore.setState({
-        workbenchDocuments: [{ id: 'doc-1', title: '唯一文稿', content: '', updatedAt: 100 }],
+        workbenchDocuments: [{ id: 'doc-1', title: '唯一文稿', version: 1, contentJson: { type: 'doc', content: [] }, updatedAt: 100 }],
         activeDocumentId: 'doc-1',
       })
       const tree = mountTree(<DocumentListSidebar />)
@@ -735,6 +735,7 @@ describe('右键菜单迁入 WorkbenchMenu 特征测试（换前原版与换后 
       // 复制方案
       tree.activateMenuItem(planItems[1])
       expect(useWorkbenchStore.getState().storyboardDesignsByDocumentId['doc-1'].length).toBe(2)
+      expect(useWorkbenchStore.getState().storyboardDesignsByDocumentId['doc-1'].find((design) => design.id !== 'design-1')?.plan.shots).toEqual([])
 
       // 删除原方案（不弹 confirm，走撤销 toast）
       const planBtnAgain = tree.first((el) => el.getAttribute('data-storyboard-row') === 'design-1')!
@@ -776,13 +777,13 @@ describe('右键菜单迁入 WorkbenchMenu 特征测试（换前原版与换后 
     })
 
     it('节点行出「复制 / 重命名 / 重新生成衍生 / 删除」4 项；分组行出「重命名 / 解散分组 / 连同节点删除」3 项', () => {
-      const copySpy = vi.fn(() => null)
-      const regenSpy = vi.fn()
-      const ungroupSpy = vi.fn()
+      const copySpy = vi.fn<GenerationCanvasState['copyNodeToCategory']>(() => null)
+      const regenSpy = vi.fn<GenerationCanvasState['duplicateNodeForRegeneration']>(() => null)
+      const ungroupSpy = vi.fn<GenerationCanvasState['ungroup']>()
       useGenerationCanvasStore.setState({
-        copyNodeToCategory: copySpy as never,
-        duplicateNodeForRegeneration: regenSpy as never,
-        ungroup: ungroupSpy as never,
+        copyNodeToCategory: copySpy,
+        duplicateNodeForRegeneration: regenSpy,
+        ungroup: ungroupSpy,
       })
       const tree = mountTree(<CategoryTree categories={categoriesProp()} />)
       cleanups.push(tree.unmount)

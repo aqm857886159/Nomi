@@ -16,7 +16,10 @@ describe("脚本收到回话后停不下来：再发先问", () => {
     });
     expect(reopened.runs.resend.decideResend(scope)).toMatchObject({ action: "ask", resultUnknown: true, open: [], release: [] });
     expect(reopened.runs.resend.decideResend({ ...scope, initiator: "agent" }).action).toBe("refuse");
-    expect(reopened.runs.canvasOpenRuns(scope)).toEqual([]);
+    const outstanding = reopened.runs.canvasOpenRuns({ projectId: scope.projectId });
+    expect(outstanding).toMatchObject([{ nodeId: scope.nodeId, reason: "unretrieved", hasTaskId: false }]);
+    expect(reopened.runs.canvasOpenRuns(scope)).toEqual(outstanding);
+    expect(reopened.runs.canvasOpenRuns({ ...scope, nodeId: "other" })).toEqual([]);
     const blocked = { code: "node_generation_in_flight", reason: "resend_confirmation_required" };
     await expect(retry()).rejects.toMatchObject(blocked);
     await expect(retry(stale)).rejects.toMatchObject(blocked);

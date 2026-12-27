@@ -1,0 +1,223 @@
+[
+ {
+  "tag": "keys-labeled",
+  "what": "起点",
+  "value": "button「导出 MP4」"
+ },
+ {
+  "tag": "keys-labeled",
+  "what": "按 Tab",
+  "value": {
+   "focus": "button「其他导出方式」",
+   "ring": true,
+   "menu": 0,
+   "receipt": 0,
+   "drafts": 0,
+   "busy": null,
+   "ipcOpen": 0
+  }
+ },
+ {
+  "tag": "keys-labeled",
+  "what": "按 Enter",
+  "value": {
+   "focus": "menuitem「导出 MP4 · 1080p」",
+   "ring": true,
+   "menu": 2,
+   "receipt": 0,
+   "drafts": 0,
+   "busy": null,
+   "ipcOpen": 0
+  }
+ },
+ {
+  "tag": "keys-labeled",
+  "what": "按 Escape",
+  "value": {
+   "focus": "button「其他导出方式」",
+   "ring": true,
+   "menu": 0,
+   "receipt": 0,
+   "drafts": 0,
+   "busy": null,
+   "ipcOpen": 0
+  }
+ },
+ {
+  "tag": "keys-labeled",
+  "what": "按 Tab",
+  "value": {
+   "focus": "button「其他导出方式」",
+   "ring": true,
+   "menu": 0,
+   "receipt": 0,
+   "drafts": 0,
+   "busy": null,
+   "ipcOpen": 0
+  }
+ },
+ {
+  "tag": "keys-labeled",
+  "what": "按 Enter",
+  "value": {
+   "focus": "menuitem「导出 MP4 · 1080p」",
+   "ring": true,
+   "menu": 2,
+   "receipt": 0,
+   "drafts": 0,
+   "busy": null,
+   "ipcOpen": 0
+  }
+ },
+ {
+  "tag": "keys-labeled",
+  "what": "按 ArrowDown",
+  "value": {
+   "focus": "menuitem「去剪映接着改在剪映里改的，不会回到 Nomi」",
+   "ring": true,
+   "menu": 2,
+   "receipt": 0,
+   "drafts": 0,
+   "busy": null,
+   "ipcOpen": 0
+  }
+ },
+ {
+  "tag": "keys-labeled",
+  "what": "按 Enter",
+  "value": {
+   "focus": "button「知道了」",
+   "ring": true,
+   "menu": 0,
+   "receipt": 1,
+   "drafts": 1,
+   "busy": null,
+   "ipcOpen": 0
+  }
+ },
+ {
+  "tag": "keys-labeled",
+  "what": "按 Tab",
+  "value": {
+   "focus": "button「打开剪映」",
+   "ring": true,
+   "menu": 0,
+   "receipt": 1,
+   "drafts": 1,
+   "busy": null,
+   "ipcOpen": 0
+  }
+ },
+ {
+  "tag": "keys-labeled",
+  "what": "按 Tab",
+  "value": {
+   "focus": "button「知道了」",
+   "ring": true,
+   "menu": 0,
+   "receipt": 1,
+   "drafts": 1,
+   "busy": null,
+   "ipcOpen": 0
+  }
+ },
+ {
+  "tag": "keys-labeled",
+  "what": "按 Tab",
+  "value": {
+   "focus": "button「打开剪映」",
+   "ring": true,
+   "menu": 0,
+   "receipt": 1,
+   "drafts": 1,
+   "busy": null,
+   "ipcOpen": 0
+  }
+ },
+ {
+  "tag": "keys-labeled",
+  "what": "按 Escape",
+  "value": {
+   "focus": "button「其他导出方式」",
+   "ring": true,
+   "menu": 0,
+   "receipt": 0,
+   "drafts": 1,
+   "busy": null,
+   "ipcOpen": 0
+  }
+ },
+ {
+  "tag": "keys-labeled",
+  "what": "按 Enter",
+  "value": {
+   "focus": "menuitem「导出 MP4 · 1080p」",
+   "ring": true,
+   "menu": 2,
+   "receipt": 0,
+   "drafts": 1,
+   "busy": null,
+   "ipcOpen": 0
+  }
+ },
+ {
+  "tag": "keys-labeled",
+  "what": "按 ArrowDown",
+  "value": {
+   "focus": "menuitem「去剪映接着改在剪映里改的，不会回到 Nomi」",
+   "ring": true,
+   "menu": 2,
+   "receipt": 0,
+   "drafts": 1,
+   "busy": null,
+   "ipcOpen": 0
+  }
+ },
+ {
+  "tag": "keys-labeled",
+  "what": "按 Enter",
+  "value": {
+   "focus": "button「其他导出方式」",
+   "ring": true,
+   "menu": 0,
+   "receipt": 0,
+   "drafts": 1,
+   "busy": null,
+   "ipcOpen": 0
+  }
+ },
+ {
+  "tag": "keys-labeled",
+  "what": "按 Shift+Tab",
+  "value": {
+   "focus": "button「正在送到剪映 · 取消」",
+   "ring": true,
+   "menu": 0,
+   "receipt": 0,
+   "drafts": 1,
+   "busy": null,
+   "ipcOpen": 0
+  }
+ },
+ {
+  "tag": "keys-labeled",
+  "what": "按 Enter",
+  "value": {
+   "focus": "button「导出 MP4」",
+   "ring": true,
+   "menu": 0,
+   "receipt": 0,
+   "drafts": 1,
+   "busy": null,
+   "ipcOpen": 0
+  }
+ },
+ {
+  "tag": "keys-labeled",
+  "what": "键盘之后鼠标再送",
+  "value": {
+   "focus": "body",
+   "label": "正在送到剪映 · 取消"
+  }
+ }
+]

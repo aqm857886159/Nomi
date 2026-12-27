@@ -1,0 +1,53 @@
+{
+  "aliasBoundInput": null,
+  "alsoCovers": null,
+  "contractId": "document.read",
+  "description": "Read the full creation document or the user's current selection as plain text. Before editing the script, when splitting it into shots, and when the user is on the creation page and says \"this\" or \"here\" about the script (use scope selection — selection exists only there; on other pages those words mean what is selected on that page). Not for shots or canvas content (look_at_canvas). An empty selection means ask, not guess. scope is full (default) or selection. Long text is truncated to the first 2000 lines or 50KB; the result says so when that happens. Nothing changes; it only reads.",
+  "effect": "read",
+  "effectGroups": null,
+  "examples": [
+    {
+      "arguments": {},
+      "when": "Read the whole document:"
+    },
+    {
+      "arguments": {
+        "scope": "selection"
+      },
+      "when": "Resolve \"this part\":"
+    }
+  ],
+  "execution": {
+    "timeoutMs": 30000
+  },
+  "internalGroup": null,
+  "mcpTransportFields": {
+    "documentId": {
+      "description": "Defaults to the active creation document.",
+      "minLength": 1,
+      "type": "string"
+    }
+  },
+  "name": "read_script",
+  "nextAction": "none",
+  "profileReason": null,
+  "profiles": null,
+  "promptGuidelines": [
+    "Read before you write: use only IDs read in this conversation."
+  ],
+  "promptSnippet": "Read the full creation document or the user's current selection as plain text.",
+  "publishedJsonSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "scope": {
+        "description": "full (default) reads the whole document; selection reads only what the user selected.",
+        "enum": [
+          "full",
+          "selection"
+        ],
+        "type": "string"
+      }
+    },
+    "type": "object"
+  }
+}

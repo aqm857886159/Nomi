@@ -70,6 +70,10 @@
     {
       "path": "electron/capabilityCore/canvasShotResult.ts",
       "symbol": "unretrievedJob"
+    },
+    {
+      "path": "electron/capabilityCore/canvasShotHandover.ts",
+      "symbol": "handOverFailureOf"
     }
   ],
   "forbidden_derivations": [],

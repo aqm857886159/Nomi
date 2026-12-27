@@ -1,0 +1,61 @@
+{
+  "aliasBoundInput": {
+    "operation": "apply_edit_plan"
+  },
+  "alsoCovers": null,
+  "contractId": "timeline.write",
+  "description": "Cut clips in two without moving anything. Returns the new ids.",
+  "effect": "reversible_local",
+  "effectGroups": null,
+  "examples": [],
+  "execution": {
+    "timeoutMs": 60000
+  },
+  "internalGroup": "timeline",
+  "mcpTransportFields": null,
+  "name": "split_clips",
+  "nextAction": "none",
+  "profileReason": "headlessHost",
+  "profiles": [
+    "internal"
+  ],
+  "promptGuidelines": [
+    "Use integer frames at the timeline fps for all positions and durations."
+  ],
+  "promptSnippet": "Cut clips in two without moving anything.",
+  "publishedJsonSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "splits": {
+        "description": "In order",
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "atFrame": {
+              "description": "Timeline frame",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "clipId": {
+              "description": "Clip to cut; repeat the same id for several cuts",
+              "pattern": "\\S",
+              "type": "string"
+            }
+          },
+          "required": [
+            "clipId",
+            "atFrame"
+          ],
+          "type": "object"
+        },
+        "maxItems": 64,
+        "minItems": 1,
+        "type": "array"
+      }
+    },
+    "required": [
+      "splits"
+    ],
+    "type": "object"
+  }
+}

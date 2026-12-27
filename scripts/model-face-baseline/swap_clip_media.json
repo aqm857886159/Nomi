@@ -1,0 +1,50 @@
+{
+  "aliasBoundInput": {
+    "operation": "apply_edit_plan"
+  },
+  "alsoCovers": null,
+  "contractId": "timeline.write",
+  "description": "Show another shot or asset in a clip, or another part of the same one. Its place, length and framing stay. If the source is too short nothing changes and the answer says by how many frames.",
+  "effect": "reversible_local",
+  "effectGroups": null,
+  "examples": [],
+  "execution": {
+    "timeoutMs": 60000
+  },
+  "internalGroup": "timeline",
+  "mcpTransportFields": null,
+  "name": "swap_clip_media",
+  "nextAction": "none",
+  "profileReason": "headlessHost",
+  "profiles": [
+    "internal"
+  ],
+  "promptGuidelines": [
+    "Use integer frames at the timeline fps for all positions and durations."
+  ],
+  "promptSnippet": "Show another shot or asset in a clip, or another part of the same one.",
+  "publishedJsonSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "clipId": {
+        "description": "Target",
+        "pattern": "\\S",
+        "type": "string"
+      },
+      "sourceId": {
+        "description": "A shot, shot:version or asset id",
+        "pattern": "\\S",
+        "type": "string"
+      },
+      "sourceStartFrame": {
+        "description": "First source frame; default 0",
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "clipId"
+    ],
+    "type": "object"
+  }
+}

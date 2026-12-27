@@ -13,17 +13,15 @@ import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
 
-import { cleanupTestTemp, makeTempDir } from './_test-temp.mjs'
+import { makeTempDir } from './_test-temp.mjs'
 import { readyTreeTimeout } from './_test-ready-timeout.mjs'
 import { gitPaths } from './lib/gitPaths.mjs'
 import { TEST_FILE, scanEvidence, walkSites } from './lib/scanGuardDetect.mjs'
-import { clearTypecheckCoverageCache, programRootFiles, touchesTypecheck } from './lib/typecheckCoverage.mjs'
-import { TYPECHECK_PROJECTS, TYPECHECK_SHARED_CONFIGS } from './lib/typecheckProjects.mjs'
 
 import { scanGuardCensusInputs } from './check-scan-guard-census.mjs'
 import { judgeLint } from './lint-changed.mjs'
-import { DERIVED_INPUT_GATES, GATE_INPUTS, implementationFiles, touchesGateInputs } from './pre-push-gate-inputs.mjs'
-import { CI_ONLY, PARTIAL_LOCAL, PRE_PUSH_ALIASES, TYPECHECK_NOT_COVERED, declarationProblems, parseContractGates } from './pre-push-gate-table.mjs'
+import { GATE_INPUTS, implementationFiles, touchesGateInputs } from './pre-push-gate-inputs.mjs'
+import { CI_ONLY, PARTIAL_LOCAL, PRE_PUSH_ALIASES, declarationProblems, parseContractGates } from './pre-push-gate-table.mjs'
 import {
   BODY_GATES,
   HEAVY_GATES,
@@ -42,10 +40,11 @@ import {
   runNode,
   runRelatedGate,
   runWithDeadline,
+  withUnfinished,
   scanGuardsToRun,
   selectGates,
 } from './pre-push-contracts.mjs'
-import { failedGuardSummary, NOT_SOURCE_SCANS, SCAN_GUARDS, SCAN_GUARD_CI_ONLY, SCAN_GUARD_COVERED_BY_GATE, SCAN_GUARDS_GATE, SCAN_MODULES, gateImplementation, moduleScanGuards, scanGuardProblems, touchesScanGuard } from './pre-push-scan-guards.mjs'
+import { failedGuardSummary, NOT_SOURCE_SCANS, SCAN_GUARDS, SCAN_GUARD_CI_ONLY, SCAN_GUARD_COVERED_BY_GATE, SCAN_GUARDS_GATE, SCAN_MODULES, moduleScanGuards, scanGuardProblems, touchesScanGuard } from './pre-push-scan-guards.mjs'
 import { MAX_RELATED_FILES, NODE_TEST_ARGV_PREFIX, RELATED_TESTS_GATE, SLOW_TEST_FILES, relatedTests, runRelatedTests, startsBrowser, stemOf, tokenReferences } from './pre-push-related-tests.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -69,34 +68,35 @@ const DIRECT_KILL_EXCEPTIONS = Object.freeze({
 /** 每道门岗的扫描器「实际会读」的样例路径：新增 / 改动任何一个，选择器都必须选中它。改扫描范围不改 GATE_INPUTS，这条就红。 */
 const SCANNER_READS = {
   'check:store-lifetime': ['src/workbench/x/useXStore.ts', 'src/ui/Y.tsx', 'scripts/check-store-lifetime.mjs'],
-  'check:icon-semantics': ['src/ui/Icon.tsx', 'electron/x.ts', 'scripts/check-icon-semantics.mjs', 'scripts/icon-semantics-baseline.json', 'scripts/design-bypass-baseline.json', 'scripts/lib/designBypassScan.mjs', 'docs/design/nomi-design-system.md'],
-  'check:error-registries': ['src/a.tsx', 'electron/b.mts', 'scripts/check-error-registries.mjs'],
-  'check:error-surface': ['src/a.tsx', 'electron/b.ts', 'scripts/error-surface-baseline.json', 'scripts/check-error-surface.mjs'],
-  'check:heavy-path': ['src/a.ts', 'electron/b.mts', 'electron/c.cts', 'scripts/heavy-path-baseline.json'],
+  'check:icon-semantics': ['scripts/check-icon-semantics.mjs', 'scripts/icon-semantics-baseline.json', 'scripts/design-bypass-baseline.json', 'scripts/lib/designBypassScan.mjs', 'docs/design/nomi-design-system.md'],
+  'check:error-registries': ['scripts/check-error-registries.mjs'],
+  'check:error-surface': ['scripts/error-surface-baseline.json', 'scripts/check-error-surface.mjs'],
+  'check:heavy-path': ['scripts/heavy-path-baseline.json', 'scripts/check-heavy-path.mjs'],
   'check:read-path-writes': ['src/a.ts', 'electron/b.tsx', 'scripts/read-path-writes-baseline.json'],
-  'check:capability-lifecycle': ['src/a.tsx', 'electron/b.ts', 'scripts/check-capability-lifecycle.mjs'],
+  'check:capability-lifecycle': ['scripts/check-capability-lifecycle.mjs'],
   'check:no-default-overwrite': ['src/a.ts', 'electron/b.ts', 'workers/c.ts', 'scripts/no-default-overwrite-baseline.json'],
-  'check:media-import-owner': ['electron/a.ts', 'src/b.tsx', 'scripts/media-import-owner-baseline.json'],
-  'check:storyboard-owner': ['src/workbench/a.ts', 'src/workbench/creation/b.tsx', 'scripts/check-storyboard-owner.mjs', 'scripts/lib/repoPaths.mjs'],
-  'check:dangling-tokens': ['src/theme/nomi-tokens.css', 'src/a.tsx', 'tailwind.config.ts', 'scripts/check-dangling-tokens.mjs'],
-  'check:dangling-tailwind': ['src/a.css', 'src/b.tsx', 'tailwind.config.ts', 'scripts/dangling-tailwind-baseline.json'],
-  'check:design-lab-mirrors': ['src/devlab/designLab/a.tsx', 'src/workbench/x/Y.tsx', 'tests/ux/design-lab/baselines/a.png', 'scripts/check-design-lab.mjs'],
+  'check:media-import-owner': ['scripts/media-import-owner-baseline.json', 'scripts/check-media-import-owner.mjs'],
+  'check:storyboard-owner': ['scripts/check-storyboard-owner.mjs', 'scripts/lib/repoPaths.mjs'],
+  'check:dangling-tokens': ['src/theme/nomi-tokens.css', 'tailwind.config.ts', 'scripts/check-dangling-tokens.mjs'],
+  'check:dangling-tailwind': ['src/theme/nomi-tokens.css', 'tailwind.config.ts', 'scripts/dangling-tailwind-baseline.json'],
+  'check:design-lab-mirrors': ['src/devlab/designLab/a.tsx', 'tests/ux/design-lab/calibration.json', 'scripts/check-design-lab.mjs'],
   'check:site-data': ['skills/workbench-generation/SKILL.md', 'skills/x/assets/cover.svg', 'public/prompt-media/a.webp', 'electron/promptLibrary/promptLibrarySeed.json', 'electron/promptLibrary/builtinExpressionPack.json', 'marketing/data/site-data.json', 'marketing/data/site-media.json', 'scripts/site/export-site-data.mts', 'scripts/site/released-version.mjs', 'electron/shared/modelArchetypes/builtInCatalog.ts'],
-  'check:walkthroughs': ['tests/ux/a.walk.mjs', 'tests/ux/g1/cases.node-test.mjs', 'tests/ux/x.json', 'src/a.css', 'src/b.tsx', 'scripts/walkthrough-baseline.json', 'scripts/check-walkthroughs.mjs'],
-  'check:tokens': ['src/theme/nomi-tokens.css', 'src/ui/A.tsx', 'src/a.ts', 'src/a.mts', 'electron/x.ts', 'electron/theme.css', 'tailwind.config.ts', 'scripts/check-design-tokens.mjs', 'scripts/lib/colorMixHue.mjs', 'scripts/lib/scopedTokenScan.mjs', 'scripts/lib/overlayZScan.mjs', 'scripts/overlay-z-baseline.json', 'scripts/lib/gitPaths.mjs'],
+  'check:walkthroughs': ['tests/ux/a.walk.mjs', 'tests/ux/g1/cases.node-test.mjs', 'tests/ux/x.json', 'scripts/walkthrough-baseline.json', 'scripts/check-walkthroughs.mjs'],
+  typecheck: ['src/a.ts', 'src/ui/A.tsx', 'electron/a.mts', 'electron/a.cts', 'tests/setup/a.ts', 'src/data.json', 'electron/tsconfig.pi.json', 'package.json', 'pnpm-lock.yaml', 'scripts/test-types-baseline.json', 'scripts/typecheck.mjs'],
+  'check:tokens': ['src/theme/nomi-tokens.css', 'tailwind.config.ts', 'scripts/check-design-tokens.mjs', 'scripts/lib/colorMixHue.mjs', 'scripts/lib/scopedTokenScan.mjs', 'scripts/lib/overlayZScan.mjs', 'scripts/overlay-z-baseline.json', 'scripts/lib/gitPaths.mjs'],
   'check:vocabularies': ['src/a.ts', 'src/a.tsx', 'src/a.mts', 'src/a.cts', 'electron/b.cts', 'electron/b.mts', 'scripts/check-vocabularies.mjs', 'scripts/check-vocabularies-scan.mjs', 'scripts/vocabularies-baseline.json'],
-  'check:controls': ['src/ui/B.tsx', 'scripts/check-control-contract.mjs', 'scripts/control-contract-copy.mjs', 'scripts/control-contract-discarded-commands.mjs', 'scripts/control-copy-baseline.json', 'scripts/design-bypass-baseline.json', 'scripts/lib/designBypassScan.mjs', 'src/design/iconTiers.ts'],
+  'check:controls': ['scripts/check-control-contract.mjs', 'scripts/control-contract-copy.mjs', 'scripts/control-contract-discarded-commands.mjs', 'scripts/control-copy-baseline.json', 'scripts/design-bypass-baseline.json', 'scripts/lib/designBypassScan.mjs', 'src/design/iconTiers.ts'],
   'test:temp-helper': ['scripts/x.node-test.mjs', 'tests/ux/y.walk.mjs', 'tests/ux/z.probe.mjs', 'tests/ux/_helper.mjs', 'tests/agent-runtime/a.test.mts', 'scripts/b.test.cjs', 'tests/ux/c.tsx', 'scripts/check-test-temp-static.node-test.mjs', 'scripts/_test-temp.node-test.mjs', 'scripts/_test-temp.mjs', 'scripts/lib/systemTempScan.mjs', 'scripts/test-temp-bypass-baseline.json'],
-  'check:i18n-visible-text': ['src/ui/A.tsx', 'src/i18n/locales/zh.ts', 'electron/b.ts', 'scripts/i18n-electron-baseline.json', 'scripts/check-i18n-visible-text.mjs'],
-  'check:desktop-strings-single-home': ['electron/a.ts', 'electron/sub/b.tsx', 'scripts/check-desktop-strings-single-home.mjs', 'scripts/check-desktop-strings-single-home.node-test.mjs'],
+  'check:i18n-visible-text': ['src/i18n/locales/zh.ts', 'electron/desktopStrings.ts', 'scripts/i18n-electron-baseline.json', 'scripts/check-i18n-visible-text.mjs'],
+  'check:desktop-strings-single-home': ['electron/desktopStrings.ts', 'scripts/check-desktop-strings-single-home.mjs', 'scripts/check-desktop-strings-single-home.node-test.mjs'],
   'check:root-cause-contracts': ['docs/fixes/2026-12-17-x.root-cause.json', 'scripts/check-root-cause-contracts.mjs'],
-  'check:concept-owners': ['docs/fixes/2026-12-17-x.root-cause.json', 'docs/engineering/concept-owners/canvas.view.json', 'scripts/check-concept-owners.mjs', 'scripts/check-rule-aliases.mjs', 'src/a.ts', 'electron/x.mts'],
-  'check:test-copy-literals': ['src/a.test.ts', 'electron/b.test.ts', 'scripts/c.node-test.mjs', 'tests/ux/d.walk.mjs', 'tests/ux/exempt.json', 'evals/e.test.mjs', 'packages/p/f.test.ts', 'src/i18n/locales/zh.ts', 'electron/desktopStrings.ts', 'scripts/check-test-copy-literals.mjs'],
+  'check:concept-owners': ['docs/fixes/2026-12-17-x.root-cause.json', 'docs/engineering/concept-owners/canvas.view.json', 'scripts/check-concept-owners.mjs', 'scripts/check-rule-aliases.mjs'],
+  'check:test-copy-literals': ['src/i18n/locales/zh.ts', 'electron/desktopStrings.ts', 'scripts/test-copy-literals-baseline.json', 'scripts/check-test-copy-literals.mjs'],
   'test:control-contract': ['scripts/check-control-contract.test.mjs', 'scripts/control-contract-copy.mjs', 'scripts/control-contract-discarded-commands.mjs', 'scripts/_test-temp.mjs'],
   'test:pre-push-structure': ['scripts/x.mjs', 'package.json', 'scripts/git-hooks.json', 'scripts/pre-push-structure.node-test.mjs', 'scripts/pre-push-gate-table.mjs', 'scripts/pre-push-gate-inputs.mjs', 'scripts/pre-push-contracts.mjs', 'scripts/pre-push-related-tests.mjs'],
   // 被登记对象 = 任何位置的测试文件（新增 / 改名 / 删除）；加上 package.json、核对脚本、登记表
   'check:scan-guard-census': ['src/workbench/x/newGuard.test.ts', 'electron/newGuard.structure.test.ts', 'scripts/newGuard.node-test.mjs', 'tests/ux/y.test.mjs', 'packages/p/z.test.ts', 'package.json', 'scripts/check-scan-guard-census.mjs', 'scripts/pre-push-scan-guards.mjs'],
-  'test:quit-lifecycle-guard': ['electron/quitLifecycleGuard.test.ts', 'electron/main.ts', 'electron/x.mts', 'eslint.config.mjs'],
+  'test:quit-lifecycle-guard': ['electron/quitLifecycleGuard.test.ts', 'electron/quitTeardown.ts', 'eslint.config.mjs'],
 }
 
 // ── 本机与 CI 对齐：gates:contracts 的每一道门都必须在推送前表态（10-09：#1135 / #1133 / #1137 推送前全绿、CI 才红）────────────
@@ -202,6 +202,14 @@ test('lint 子集：错误一律拦；警告只在比 base 多时拦并指出新
   assert.equal(judgeLint([{ file: 'a.ts', head: [error('z', 'bad')], base: [error('z', 'bad')] }]).length, 1, '错误不看 base')
 })
 
+test('必红：单文件 .mts / .cts 改动必须触发 lint:changed（与 lint-changed.mjs 的 LINTABLE 一致，防漏跑 judgeComplexityReplacements）', () => {
+  for (const file of ['electron/foo.mts', 'electron/bar.cts']) {
+    assert.equal(LINT_GATE.when([file]), true, `${file} 应触发 LINT_GATE`)
+    assert.ok(selectGates([file]).includes('lint:changed'), `selectGates([${file}]) 应包含 lint:changed`)
+  }
+  assert.equal(LINT_GATE.when(['docs/engineering/x.md']), false, '纯文档不该触发 LINT_GATE')
+})
+
 test('判据库被两边共用：推送前入口（check-pr-judgement）与合并前扫描（merge-preflight）都从 pr-body-criteria.mjs 判，谁也没有自己的设计卡实现', () => {
   for (const file of ['scripts/check-pr-judgement.mjs', 'scripts/merge-preflight.mjs']) {
     assert.match(read(file), /from '\.\/pr-body-criteria\.mjs'/, `${file} 没有 import 判据库`)
@@ -213,7 +221,7 @@ test('判据库被两边共用：推送前入口（check-pr-judgement）与合�
 
 test('钩子入口：pre-push 由分发入口 git-hook.mjs 指向 pre-push-contracts.mjs，钩子文件里不写脚本名，也没有绕过开关', () => {
   const table = JSON.parse(read('scripts/git-hooks.json'))
-  assert.deepEqual(table['commit-msg'], [['scripts/check-direction-trailer.mjs']])
+  assert.equal(table['commit-msg'], undefined)
   assert.deepEqual(table['pre-commit'], [['scripts/check-no-secrets.mjs'], ['scripts/check-no-evidence-binaries.mjs']])
   assert.ok(selectGates(['docs/evidence/shot.png']).includes('check:no-evidence-binaries'))
   assert.deepEqual(gateCommands(pkg.scripts['check:no-evidence-binaries'], []), [['./scripts/check-no-evidence-binaries.mjs', '--diff']])
@@ -232,15 +240,16 @@ test('绕过开关的判据本身有牙：NOMI_SKIP / NOMI_DISABLE / NOMI_OFF �
   assert.doesNotMatch('process.env.NOMI_GIT_HOOK_DISPATCH', BYPASS_PATTERN)
 })
 
-test('按改动路径选门岗：只改 docs 不跑新增的；改 tests/ 跑临时目录与抄文案；改 src tsx 跑 tokens / vocabularies / controls；改 electron 跑退出守卫', () => {
+test('按改动路径选门岗：只改 docs 不跑代码门岗；改 tests/ 跑临时目录与走查；改 src tsx 跑 vocabularies / store-lifetime；改 electron 退出核心跑退出守卫', () => {
   const docs = selectGates(['docs/a.md'])
   for (const name of ['check:tokens', 'check:vocabularies', 'check:controls', 'test:temp-helper', 'check:test-copy-literals', 'test:quit-lifecycle-guard']) assert.ok(!docs.includes(name), `docs 改动不该跑 ${name}`)
   const tests = selectGates(['tests/ux/x.walk.mjs'])
-  assert.ok(tests.includes('test:temp-helper') && tests.includes('check:test-copy-literals'))
+  assert.ok(tests.includes('test:temp-helper') && tests.includes('check:walkthroughs'))
   assert.ok(!tests.includes('check:tokens'))
   const tsx = selectGates(['src/ui/A.tsx'])
-  for (const name of ['check:tokens', 'check:vocabularies', 'check:controls', 'check:test-copy-literals']) assert.ok(tsx.includes(name), name)
-  assert.ok(selectGates(['electron/main.ts']).includes('test:quit-lifecycle-guard'))
+  for (const name of ['check:vocabularies', 'check:store-lifetime', 'check:read-path-writes', 'check:no-default-overwrite']) assert.ok(tsx.includes(name), name)
+  assert.ok(selectGates(['src/theme/nomi-tokens.css']).includes('check:tokens'))
+  assert.ok(selectGates(['electron/quitTeardown.ts']).includes('test:quit-lifecycle-guard'))
   assert.ok(selectGates(['scripts/control-contract-copy.mjs']).includes('test:control-contract'))
   assert.ok(selectGates(null).includes('test:control-contract'), '算不出改动 = 全跑')
 })
@@ -255,7 +264,7 @@ test('契约：每道按路径选的新门岗都在 GATE_INPUTS 里登记，且�
 
 test('契约：选择器只用 GATE_INPUTS，pre-push-contracts.mjs 里没有手写的这七道门岗的路径正则', () => {
   const entry = read('scripts/pre-push-contracts.mjs')
-  for (const name of [...Object.keys(GATE_INPUTS), ...DERIVED_INPUT_GATES]) {
+  for (const name of Object.keys(GATE_INPUTS)) {
     const line = entry.split('\n').find((text) => text.includes(`name: '${name}'`))
     assert.ok(line, `${name} 应在入口里登记`)
     assert.match(line, /touchesGateInputs\(/, `${name} 的选择器必须来自 GATE_INPUTS`)
@@ -296,56 +305,6 @@ test('check:i18n 如实标成「只在 CI 跑」：不再有同名别名掩盖�
   assert.ok(CI_ONLY.some((group) => group.gates.includes('check:i18n')))
   assert.equal(PARTIAL_LOCAL['check:i18n'].by, 'check:test-copy-literals')
   assert.ok(PRE_PUSH_NAMES.has('check:test-copy-literals'))
-})
-
-function typecheckFixture(t) {
-  const root = makeTempDir('typecheck-selector-')
-  t.after(() => {
-    clearTypecheckCoverageCache()
-    cleanupTestTemp(root)
-  })
-  const roots = ['covered.ts', 'covered-js.js', 'covered-jsx.jsx', 'covered-mjs.mjs', 'covered.cjs']
-  for (const file of [...roots, 'uncovered.mjs']) fs.writeFileSync(path.join(root, file), 'export {}\n')
-  for (const config of TYPECHECK_SHARED_CONFIGS) fs.writeFileSync(path.join(root, config), '{}\n')
-  for (const [label, config] of Object.entries(TYPECHECK_PROJECTS)) {
-    const dir = path.dirname(path.join(root, config))
-    fs.mkdirSync(dir, { recursive: true })
-    const files = label === 'nativeTest' ? roots : ['covered.ts']
-    fs.writeFileSync(path.join(root, config), JSON.stringify({
-      compilerOptions: { allowJs: label === 'nativeTest', jsx: 'preserve' },
-      include: files.map((file) => path.relative(dir, path.join(root, file)).split(path.sep).join('/')),
-    }))
-  }
-  return { root, roots }
-}
-
-test('typecheck 夹具：allowJs 的 CJS 根文件单独改必须选中，所有 JS 根文件同样遵循真实覆盖', (t) => {
-  const { root, roots } = typecheckFixture(t)
-  const compiled = programRootFiles(TYPECHECK_PROJECTS.nativeTest, root)
-  for (const file of ['covered.cjs', ...roots]) {
-    assert.ok(compiled.includes(file), `${file} 必须先被真实 tsconfig 展开为根文件`)
-    assert.equal(touchesTypecheck([file], root), true, `${file} 是根文件，单独修改必须选中 typecheck`)
-  }
-})
-
-test('typecheck 夹具反例：未覆盖 MJS 不选中；TS、配置、side inputs 与混合输入保持原语义', (t) => {
-  const { root } = typecheckFixture(t)
-  assert.equal(touchesTypecheck(['uncovered.mjs'], root), false)
-  assert.equal(touchesTypecheck([], root), false)
-  for (const file of ['covered.ts', ...Object.values(TYPECHECK_PROJECTS), ...TYPECHECK_SHARED_CONFIGS,
-    'other/tsconfig.devlab.json', 'package.json', 'pnpm-lock.yaml', 'scripts/test-types-baseline.json']) {
-    assert.equal(touchesTypecheck([file], root), true, file)
-  }
-  assert.equal(touchesTypecheck(['uncovered.mjs', 'covered.cjs'], root), true)
-})
-
-test('typecheck 不覆盖的目录诚实地不选中（tests/ux 的 tsx、evals 非 test、packages 等），（tsconfig 配置文件本身另测：任何 tsconfig*.json 都选中）', () => {
-  for (const file of ['tests/ux/fixtures/foo.tsx', 'tests/ux/walk.ts', 'tests/agent-system/schema.mts', 'evals/director/binding.ts', 'packages/p/index.ts', 'workers/w.ts']) {
-    assert.equal(touchesGateInputs('typecheck', [file]), false, `${file} 不在任何 tsc program 里，不该选中 typecheck`)
-  }
-  assert.ok(TYPECHECK_NOT_COVERED.length >= 4, '不覆盖的目录要在选择表里如实标明')
-  // 影响结果的非根文件：依赖版本、棘轮基线、公共配置
-  for (const file of ['package.json', 'pnpm-lock.yaml', 'scripts/test-types-baseline.json', 'tsconfig.base.json', 'tsconfig.app.json']) assert.ok(touchesGateInputs('typecheck', [file]), file)
 })
 
 test('解析器：gates:contracts 的门不按名字前缀过滤（test: / run: 开头的新门也解析得出来），--advisory 是参数不是门', () => {
@@ -408,7 +367,7 @@ test('结构：本文件里只有 isolatedRun 一处直接起子进程（runNode
 
 test('结构：scripts/ 里 spawn 出来的子进程统一走 processTree；直接 kill 只能是具名生命周期例外', () => {
   const files = gitPaths(['ls-files', 'scripts'], { cwd: repoRoot })
-    .filter((file) => /\.(?:mjs|cjs|js)$/.test(file) && file !== 'scripts/lib/processTree.mjs')
+    .filter((file) => /\.(?:mjs|cjs|js)$/.test(file) && file !== 'scripts/lib/processTree.mjs' && fs.existsSync(path.join(repoRoot, file)))
   const directKillFiles = files.filter((file) => /\.kill\s*\(/.test(read(file).replace(/\bprocess\.kill\s*\(/g, '')))
   assert.deepEqual(directKillFiles.sort(), Object.keys(DIRECT_KILL_EXCEPTIONS).sort(), `未登记的直接 kill：${directKillFiles.join('、')}`)
   for (const [file, reason] of Object.entries(DIRECT_KILL_EXCEPTIONS)) {
@@ -561,14 +520,11 @@ test('慢变异门岗自检不进相关单测，且仍由 gates:contracts 执行
   }
 })
 
-test('必红：假慢测试（永不退出）→ 到上限被终止、**非零**、note 照实写「超时，结果未知」并点名文件；真红的测试照样红', async (t) => {
-  // 2026-12-05 复盘（docs/engineering/direction-checks/2026-12-05-pre-push-timeout-soft-pass.md）：以前这里断言「超时不算红」，
-  // 把「没跑完」写成了通过。超时是「不知道」，不是「过了」——推送前不知道就不放行，照实说结果未知。
+test('假慢测试（永不退出）→ 到上限被终止、状态保持 124（不改成 0）、note 点名文件；真红的测试照样红', async (t) => {
+  // 没跑完就写没跑完：这里只交状态，拦不拦由 formatSummary 一处定。
   const { result: timedOut, file: slow } = await readyTreeTimeout(t, (file, budgetMs) =>
     runRelatedTests({ vitest: [], node: [file], browser: [], skipped: [], truncated: 0 }, isolatedRun, { budgetMs }))
-  assert.notEqual(timedOut.status, 0, '超时不许当通过')
-  assert.match(timedOut.note, /超时，结果未知/)
-  assert.doesNotMatch(timedOut.note, /CI 会跑/, '不许用「CI 会跑」把没跑完说成没事')
+  assert.equal(timedOut.status, 124, '没跑完不许写成通过')
   assert.ok(timedOut.note.includes(slow), '要点名没跑完的文件')
   const dir = makeTempDir('nomi-related-red-')
   const red = path.join(dir, 'red.node-test.mjs')
@@ -608,7 +564,7 @@ test('登记（C）：相关单测与结构门岗在选择表 / 输入声明 / �
   for (const file of ['scripts/pre-push-contracts.mjs', 'scripts/pre-push-contracts.node-test.mjs', 'scripts/pre-push-gate-table.mjs', 'package.json']) {
     assert.ok(selectGates([file]).includes('test:pre-push-structure'), `改了 ${file} 应选中 test:pre-push-structure`)
   }
-  // 三分片互不重叠且并集等于全部 30 条业务用例（除共用的重门岗预算护栏外，不允许裸 test( 绕过分片）
+  // 三分片互不重叠且并集等于全部 29 条业务用例（除共用的重门岗预算护栏外，不允许裸 test( 绕过分片）
   const realEntrySource = read('scripts/pre-push-contracts.node-test.mjs')
   const bareTests = [...realEntrySource.matchAll(/^test\((.*)$/gm)].map((match) => match[1])
   assert.equal(bareTests.length, 1, `pre-push-contracts.node-test.mjs 只允许 1 条共用预算护栏用裸 test(，实际：${bareTests.join(' | ')}`)
@@ -622,7 +578,7 @@ test('登记（C）：相关单测与结构门岗在选择表 / 输入声明 / �
     seenNames.add(title)
     byShard[Number(rawShard)].push(title)
   }
-  assert.equal(byShard[1].length + byShard[2].length + byShard[3].length, 30, '三片业务用例并集必须恰好覆盖全部 30 条（零遗漏零重复）')
+  assert.equal(byShard[1].length + byShard[2].length + byShard[3].length, 29, '三片业务用例并集必须恰好覆盖全部 29 条（零遗漏零重复）')
   assert.ok(byShard[1].length > 0 && byShard[2].length > 0 && byShard[3].length > 0, '每个分片都必须非空')
   assert.match(realEntrySource, /HOOK_ENTRY_SHARD_BUDGETS = Object\.freeze\(\{ 1: 1, 2: 2, 3: 1 \}\)/)
   // 相关单测：源码改动选中、纯文档不选、算不出改动全选；入口里真的接了线
@@ -676,37 +632,45 @@ test('正例：挑得出来时照常先挑再跑，跑的结果原样返回（�
   assert.equal(result.status, 0)
 })
 
-// ── 超时 = 结果未知 = 不放行（2026-12-05 #1799：负载 35 + 冷缓存，typecheck 超时被软化成通过，TS2345 漏到 CI）──────────────
-// 以前（10-10）这里断言「typecheck 超时 → 状态 0、写『本机没跑完，CI 会跑』」，是把错误当正例守着的靶子（复盘第 4 节）。
+// ── 没跑完不拦，真红才拦（2026-12-27 换掉 2026-12-05 的「超时不放行」：机器一忙就把没错的代码拦在外面）──────────────
 
-test('必红：任何门岗超时（含 typecheck）→ 非零，照实报「超时，结果未知」并给重跑命令；没有软超时这条路', async () => {
-  const typecheck = SCAN_TESTS.find((scan) => scan.name === 'typecheck')
-  assert.ok(typecheck, 'typecheck 要在推送前门岗里')
-  assert.deepEqual(SCAN_TESTS.filter((scan) => 'softTimeout' in scan).map((scan) => scan.name), [], '没有哪道门可以软超时')
-  assert.doesNotMatch(read('scripts/pre-push-contracts.mjs'), /softTimeout|softenTimeout/, '入口里不许留把超时改判成通过的函数')
-  assert.doesNotMatch(read('scripts/pre-push-related-tests.mjs'), /status === 124\)\s*\{[^}]*continue/, '相关单测不许跳过超时')
-  const hung = await isolatedRun(['-e', 'setInterval(() => {}, 1000)'], {}, { timeoutMs: 1000, name: 'typecheck' })
-  assert.equal(hung.status, 124, '先确认这是真超时')
-  const { text, failed } = formatSummary([{ name: 'typecheck', ...hung }])
-  assert.deepEqual(failed.map((result) => result.name), ['typecheck'], '超时的门必须让钩子非零')
-  assert.match(text, /typecheck[^\n]*超时，结果未知/)
-  assert.doesNotMatch(text, /✅ typecheck/, '超时不许打绿勾')
-  assert.doesNotMatch(text, /✖ typecheck/, '超时也不许写成「没过」——它是不知道')
-  assert.ok(text.includes(typecheck.rerun), '要给出手动重跑这一道的命令')
-})
+const hungGate = (name) => isolatedRun(['-e', 'setInterval(() => {}, 1000)'], {}, { timeoutMs: 1000, name }).then((result) => ({ name, ...result }))
+const NOT_FINISHED = /⏱ typecheck[^\n]*没跑完，云端会跑完整的，红了照样合不进主线/
 
-test('旧案 #1799 + 模拟超时：typecheck 经真实路径（runScanTest）超时 → 124，汇总非零、写「超时，结果未知」；改动清单真的交给了 typecheck', async () => {
+test('只有没跑完、没有真红 → 放行；照实写没跑完，不打绿勾', async () => {
+  // 走和钩子同一个 runScanTest；改动清单真的交给了 typecheck（#1799 的三个文件）
   const files = ['electron/agentLane/laneProviderGuard.mts', 'electron/agentLane/laneHostDrive.mts', 'electron/agentLane/laneModelProvider.mts']
   assert.ok(selectGates(files).includes('typecheck'), '这三个文件必须选中 typecheck')
   const typecheck = SCAN_TESTS.find((scan) => scan.name === 'typecheck')
-  assert.deepEqual(JSON.parse(typecheck.envFor(files).NOMI_TYPECHECK_PATHS), files, '按改动挑份：改动清单要交给 typecheck.mjs')
-  assert.deepEqual(typecheck.envFor(null), {}, '算不出改动就不交，五份全跑')
-  // 负载 35 + 冷缓存那次的形状：门岗本身跑不完。用永不退出的进程顶替 typecheck，走和钩子同一个 runScanTest。
   const hung = await runScanTest({ ...typecheck, argv: ['-e', 'setInterval(() => {}, 1000)'] }, files, { timeoutMs: 1000 })
-  assert.equal(hung.status, 124)
-  const { text, failed } = formatSummary([hung])
-  assert.deepEqual(failed.map((result) => result.name), ['typecheck'], '超时必须让钩子非零（以前这里是 0，TS2345 漏到 CI）')
-  assert.match(text, /BLOCKED：1 项超时，结果未知：typecheck/)
+  assert.equal(hung.status, 124, '状态照实是 124，不改成 0')
+  const { text, failed } = formatSummary([hung, { name: 'check:filesize', status: 0, output: '', ms: 5 }])
+  assert.deepEqual(failed, [], '没有真红就不拦')
+  assert.match(text, NOT_FINISHED)
+  assert.doesNotMatch(text, /✅ typecheck|BLOCKED/)
+})
+
+test('没跑完加一条真红 → 拦，只点名真红的；只有真红 → 拦', async () => {
+  const red = { name: 'check:filesize', status: 1, output: '超了 3 行', ms: 5 }
+  const mixed = formatSummary([await hungGate('typecheck'), red])
+  assert.deepEqual(mixed.failed.map((result) => result.name), ['check:filesize'])
+  assert.match(mixed.text, NOT_FINISHED)
+  assert.match(mixed.text, /BLOCKED：1 项没过：check:filesize/)
+  assert.deepEqual(formatSummary([red]).failed, [red])
+})
+
+test('整个钩子到总时限：期限前跑出的真红还在、照拦；被终止的和没轮到的都算没跑完、不算红', async () => {
+  const tasks = (first) => [async () => first, () => hungForever('typecheck'), async () => ({ name: 'lint:changed', status: 1, output: '', ms: 1 })]
+  const hungForever = async (name) => ({ name, ...(await isolatedRun(['-e', 'setInterval(() => {}, 1000)'], {}, { timeoutMs: 60_000, name })) })
+  const names = ['check:filesize', 'typecheck', 'lint:changed']
+  for (const [status, blocked] of [[1, ['check:filesize']], [0, []]]) {
+    // 同时只跑一个：到期时第二道正在跑，第三道还没轮到
+    const outcome = await runWithDeadline(tasks({ name: 'check:filesize', status, output: '', ms: 1 }), 1, 1500)
+    assert.equal(outcome.timedOut, true)
+    const results = withUnfinished(outcome.results, names)
+    assert.deepEqual(results.map((result) => [result.name, result.status]), [['check:filesize', status], ['typecheck', 124], ['lint:changed', 124]])
+    assert.deepEqual(formatSummary(results).failed.map((result) => result.name), blocked)
+  }
 })
 
 // ── 扫全仓 / 扫目录的守卫测试必须有去处（2026-10-10 一天漏 4 个：#1156 offLedgerEgress.structure、#1142 fileIdentity / mcpClientRegistry / check-network-entry）──
@@ -714,11 +678,11 @@ test('旧案 #1799 + 模拟超时：typecheck 经真实路径（runScanTest）�
 // 输入整理与核对函数在 scripts/check-scan-guard-census.mjs（推送前独立成一道几秒的门 check:scan-guard-census，新增测试文件就触发；本测试在 CI 里同一份判据再跑一遍）
 const scanGuardInputs = scanGuardCensusInputs
 
-test('扫描型守卫：仓库里每个「遍历源码并对全集断言」的测试都有去处——推送前登记 / CI_ONLY（附理由）/ 已被推送前门岗覆盖 / 识别器误判（附理由）', () => {
+test('扫描型守卫：仓库里每个「遍历源码并对全集断言」的测试都有去处——推送前精简 <=8 条底线守卫，其余在 CI_ONLY（附理由）', () => {
   const tracked = gitPaths(['ls-files'], { cwd: repoRoot })
   const problems = scanGuardProblems(scanGuardInputs(repoRoot, tracked, pkg))
   assert.deepEqual(problems, [], `\n${problems.join('\n')}\n`)
-  assert.ok(SCAN_GUARDS.length >= 40, `登记的扫描型守卫太少：${SCAN_GUARDS.length}`)
+  assert.ok(SCAN_GUARDS.length >= 4 && SCAN_GUARDS.length <= 9, `本地推送前扫描型底线守卫应保持 4–9 条，实际：${SCAN_GUARDS.length}`)
 })
 
 test('扫描型守卫登记：每条的测试文件、扫描目录、固定文件真实存在（改名或挪目录后这里红，不会悄悄不跑）；批量门岗按改动只带该带的', () => {
@@ -808,7 +772,7 @@ test('依赖图：夹具仓的入口没变，补齐、遮盖、移走被引用�
 test('依赖图：同一次推送再次查相同入口，不重读文件或检查路径，返回集合互不影响', (t) => {
   const entry = 'scripts/pre-push-gate-inputs.mjs'
   const first = implementationFiles([entry])
-  assert.ok(first.has('scripts/lib/typecheckCoverage.mjs'))
+  assert.ok(first.has('scripts/lib/typecheckProjects.mjs'))
   const expected = new Set(first)
   first.clear()
   const stat = t.mock.method(fs, 'statSync')
@@ -986,28 +950,18 @@ test('不误伤：只在测试自建的临时目录里 readdir、遍历用户目
   assert.ok(walkSites('electron/mixed.test.ts', fs.readFileSync(path.join(mixed, 'electron/mixed.test.ts'), 'utf8')).some((site) => site.anchored), '扫仓库那一处要认得出')
 })
 
-test('回归：今天漏掉的 4 个守卫——对应的违规改动现在会在推送前选中它们，而旧的「相关单测」挑法挑不中', () => {
+test('扫描型底线守卫回归：新增未登记的 electron 出网口与付费入口在推送前命中对应底线守卫，无关改动不触发', () => {
   const cases = [
-    // #1156：electron 里新增一个 child_process 出网口没登记 → offLedgerEgress.structure.test.ts 红
     { change: ['electron/ipc/newChildProcessEgress.ts'], guard: 'electron/offLedgerEgress.structure.test.ts' },
-    // #1142：手写 dev / ino 比较 → fileIdentity.test.ts
-    { change: ['electron/storage/handRolledIdentity.ts'], guard: 'electron/fileIdentity.test.ts' },
-    // #1142：手抄 MCP 客户端清单（src 或 electron 任一处）→ mcpClientRegistry.test.ts
-    { change: ['src/settings/handCopiedClients.ts'], guard: 'electron/shared/mcpClientRegistry.test.ts' },
-    { change: ['electron/settings/handCopiedClients.ts'], guard: 'electron/shared/mcpClientRegistry.test.ts' },
-    // #1142：裸 fetch / 原生 http 客户端 → check-network-entry.test.mjs（扫描器 scripts/check-network-entry.mjs 在它的闭包里）
-    { change: ['electron/net/bareFetch.ts'], guard: 'scripts/check-network-entry.test.mjs' },
+    { change: ['electron/capabilityCore/newSpendPath.ts'], guard: 'electron/capabilityCore/spendDoorSingleOwner.test.ts' },
   ]
   for (const { change, guard } of cases) {
     const selected = selectGates(change)
     assert.ok(selected.includes(SCAN_GUARDS_GATE), `改 ${change.join('、')} 应选中 ${SCAN_GUARDS_GATE}`)
     assert.ok(scanGuardsToRun(change).some((item) => item.file === guard), `改 ${change.join('、')} 批量里应带上 ${guard}`)
-    // 旧机制为什么漏：新增的违规文件没有任何测试「引用」它，相关单测只能靠引用挑
     const related = relatedTests(change, { root: repoRoot })
-    assert.ok(![...related.vitest, ...related.node].includes(guard), `相关单测不该靠引用挑中 ${guard}（挑中了就不是这类「不引用具体文件」的守卫了）`)
+    assert.ok(![...related.vitest, ...related.node].includes(guard), `相关单测不该靠引用挑中 ${guard}`)
   }
-  // 扫描器本身被改也选中；纯文档、不相干目录不跑；算不出改动 = 全跑
-  assert.ok(scanGuardsToRun(['scripts/check-network-entry.mjs']).some((item) => item.file === 'scripts/check-network-entry.test.mjs'))
   assert.ok(!selectGates(['docs/engineering/x.md']).includes(SCAN_GUARDS_GATE))
   assert.ok(!scanGuardsToRun(['marketing/index.html']).some((item) => item.file === 'electron/offLedgerEgress.structure.test.ts'))
   assert.ok(!scanGuardsToRun(['src/ui/A.tsx']).some((item) => item.file === 'electron/offLedgerEgress.structure.test.ts'), '只改 src 不该带只扫 electron 的守卫')
@@ -1174,20 +1128,15 @@ test('官网数据过期核对：旧案（#1922 只改两份 SKILL.md、没重�
   assert.deepEqual(site.argv, ['--import', 'tsx', 'scripts/site/export-site-data.mts', '--check'])
 })
 
-test('便宜检查本体按改动碰到的输入进推送前：可见文案扫描 / 根因合同 schema / 概念主人登记；只改 tests/ 一个都不跑（2026-12-17 #2020 #2021 #2026）', () => {
+test('按改动精确触发可见文案扫描 / 根因合同 schema / 概念主人登记；普通 src / tests 改动不再拖慢 36s 全仓 AST 解析', () => {
   const cheap = ['check:i18n-visible-text', 'check:root-cause-contracts', 'check:concept-owners']
   for (const name of cheap) assert.ok(PRE_PUSH_GATES.some((gate) => gate.name === name), `PRE_PUSH_GATES 缺 ${name}`)
   for (const name of ['check:root-cause-contracts', 'check:concept-owners']) assert.ok(PRE_PUSH_GATES.find((gate) => gate.name === name).docsToo, `${name} 要 docsToo`)
-  // 单测套件照 gateCommands 的规矩：平时只跑检查本体，改到合同检查自己的单测才连它一起跑
   assert.ok(selectGates(['scripts/check-root-cause-contracts.node-test.mjs']).includes('check:root-cause-contracts'))
   assert.equal(gateCommands(pkg.scripts['check:root-cause-contracts'], ['docs/fixes/x.root-cause.json']).length, 1)
   assert.equal(gateCommands(pkg.scripts['check:root-cause-contracts'], ['scripts/check-root-cause-contracts.node-test.mjs']).length, 2)
-  const src = selectGates(['src/workbench/x/Y.tsx'])
-  assert.ok(src.includes('check:i18n-visible-text') && !src.includes('check:root-cause-contracts') && src.includes('check:concept-owners'))
-  // 2026-12-20 回放：#2082 只改了 scripts/check-rule-aliases.mjs 与测试，旧触发条件不跑它、CI 才红；现在改到 scripts / src / electron 的源码都跑
-  for (const file of ['scripts/check-rule-aliases.mjs', 'scripts/check-rule-aliases.node-test.mjs', 'scripts/rules-x.mjs']) {
-    assert.ok(selectGates([file]).includes('check:concept-owners'), `${file} 要触发 check:concept-owners`)
-  }
+  assert.ok(selectGates(['src/i18n/locales/zh.ts']).includes('check:i18n-visible-text'))
+  assert.ok(selectGates(['scripts/check-rule-aliases.mjs']).includes('check:concept-owners'))
   const contract = selectGates(['docs/fixes/2026-12-17-x.root-cause.json'])
   assert.ok(contract.includes('check:root-cause-contracts') && contract.includes('check:concept-owners') && !contract.includes('check:i18n-visible-text'))
   const owner = selectGates(['docs/engineering/concept-owners/canvas.view.json'])

@@ -111,7 +111,7 @@ describe('composition upgrade and 0.25 rollback', () => {
           expect(state.timeline).toMatchObject({
             fps: oldTimeline?.fps ?? 30, scale: oldTimeline?.scale ?? 1, resolution: '1080p', quality: 'standard',
           })
-          if (group === 'v0.24.1-storyboard') expect(state.timeline).toMatchObject({ aspect: '9:16', aspectAuthority: 'storyboard' })
+          if (group === 'v0.24.1-storyboard') expect(state.timeline).toMatchObject({ aspects: ['9:16'], aspectAuthority: 'storyboard' })
           state.setCompositionAspect('4:5')
           state.setCompositionResolution('720p')
           state.setCompositionQuality('high')

@@ -1,0 +1,154 @@
+{
+  "aliasBoundInput": null,
+  "alsoCovers": null,
+  "contractId": "agent.ask",
+  "description": "Ask up to three related questions on one card and wait for his answers. Use it the moment one of these is true: (1) you just read the canvas, the document or the model list and MORE THAN ONE of the things you found matches what he pointed at (\"that one\", \"this\", \"the model\") — ask which, do not pick for him and do not stop; (2) you know exactly what he wants but one fact you cannot read anywhere would change the result (how long, who it is for, which look) — ask that one fact; (3) the next call spends his credit on something he has not described, or cannot be taken back; (4) there is more than one good way to do it and the results would not look the same — two approaches both worth taking, two of his own requirements pulling against each other (a cold look and a warm one), or a target that could sit on another surface or mean more than one thing — name the two or three you mean and let him pick. In all of them, asking costs one card; guessing wrong costs him a rerun, and stopping costs him the turn. Do not ask when a sensible default exists — take it, do the work and say which one you took. Do not ask for something you can look up: read it with look_at_canvas, read_script or list_models first, and when the read comes back with exactly ONE match, that is your answer, not a question. Never ask for confirmation of something you are allowed to do: a reversible edit (rewriting a line of the script, renaming a shot) just happens and the user can undo it, and what a generation costs and whether to pay for it is settled on generate's own card — asking \"shall I?\" about the price is one more click for nothing. Scope is not price: when \"all of them\" could mean the whole canvas or only what he selected, which shots he means is yours to ask before you draft, and no card downstream will ask it for you. Never end a turn on a question you only typed into your reply: prose is not a card — he cannot answer it, the turn is already over, and he is left reading a question nobody is waiting on. If you need his answer, ask it with this tool; if you do not, take a default and say which one you took. questions holds one to 3 questions; he sees them one at a time on one card. Each question is one sentence in his own language, naming the choice itself (\"which one do you want deleted?\"), never a yes/no about one candidate. options is two to four answers he can click: each label is one of the actual candidates, at most about twelve characters, and does not repeat the question. description is one short line that helps him tell this one apart — what he would recognise or what happens if he picks it. Mark at most one recommended. Set multiSelect when several answers can be true at once. Leave options out when there is no short list — he can always type instead. Nothing changes. The turn pauses on a question card in Nomi and this call's result is the user's own answer, so carry on in the same turn once you have it; if he stops the turn instead, you get no answer.",
+  "effect": "read",
+  "effectGroups": null,
+  "examples": [
+    {
+      "arguments": {
+        "questions": [
+          {
+            "options": [
+              {
+                "description": "画布中间那张，还没出过图",
+                "label": "镜 2 · 推门"
+              },
+              {
+                "description": "最右边那张静帧",
+                "label": "镜 3 · 走廊"
+              },
+              {
+                "description": "文字，不在画布上",
+                "label": "文稿最后一段"
+              }
+            ],
+            "question": "要删哪一个？"
+          }
+        ]
+      },
+      "when": "He said \"delete that one\" and three shots could be it:"
+    },
+    {
+      "arguments": {
+        "questions": [
+          {
+            "note": "同一段文案给家长和给同事读，剪法完全不同。",
+            "question": "这支片子想给谁看？"
+          },
+          {
+            "options": [
+              {
+                "description": "发朋友圈那种长度",
+                "label": "15 秒"
+              },
+              {
+                "description": "够讲清一件事",
+                "label": "30 秒",
+                "recommended": true
+              },
+              {
+                "description": "能放进两三个转折",
+                "label": "1 分钟"
+              }
+            ],
+            "question": "多长合适？"
+          }
+        ]
+      },
+      "when": "Two things you need are both missing, so ask them together instead of twice:"
+    }
+  ],
+  "execution": {
+    "timeoutMs": 30000
+  },
+  "internalGroup": null,
+  "mcpTransportFields": null,
+  "name": "ask_user",
+  "nextAction": "user_sees_question_card",
+  "profileReason": "headlessHost",
+  "profiles": [
+    "internal"
+  ],
+  "promptGuidelines": [
+    "Ask when the answer changes what you produce and guessing wrong wastes the user's time or money: you cannot tell which of several things he means, a fact you need is missing and no project default supplies it, or you are about to spend his credit or do something that cannot be taken back. Ask once, in one question.",
+    "When two things he could mean are both plausible, the question names the choice — \"which one do you want removed?\" — and each option is one of the actual candidates. Never write a yes/no about one candidate and make the other options \"no, the other one\": that is two questions wearing one hat, and he has to read all of them to answer the first.",
+    "Never offer an option that means cancel, skip or none of these. Skipping is something the card already does (he can close it or just say something else), so spending one of your two to four slots on it takes a real answer away.",
+    "Write labels and descriptions the way he talks about his own work: a shot's title, a file he recognises, what he will see. Never put an internal name in front of him — node kinds, ids, field names, tool names, anything with an underscore in it. Keep each label to about twelve characters and do not repeat words from the question in it.",
+    "Do not ask when a sensible default exists — take it, do the work, and say in one line which default you took so he can correct it. Never ask for something the project already decided (aspect ratio, which document is open, the model in the picker), never ask permission for a reversible local edit, and never ask a second round of questions where one would have done.",
+    "Two to four options, each a real answer he could pick, and they must not overlap. More than 4 is a list to read, not a question to answer; fewer than 2 is a yes/no you could have decided yourself.",
+    "The card always lets him type his own answer, so never add an option that means \"something else\" or \"let me explain\". What comes back is his words, one entry per question: the labels he clicked, or whatever he typed. Carry on in the same turn.",
+    "Ask the related questions in one call — up to 3. He answers them on one card, one at a time. Asking one, waiting for the answer, then asking the next turns a single interruption into three."
+  ],
+  "promptSnippet": "Ask up to three related questions on one card and wait for his answers.",
+  "publishedJsonSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "questions": {
+        "description": "One to three questions on one card, one at a time. Put related questions in a single call, not ask-wait-ask.",
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "multiSelect": {
+              "description": "True when he may pick several. Default is one answer, submitted on pick.",
+              "type": "boolean"
+            },
+            "note": {
+              "description": "Optional: why you ask. Not a second question.",
+              "pattern": "\\S",
+              "type": "string"
+            },
+            "options": {
+              "description": "Two to four one-click answers; omit if there is no short list (he can always type).",
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "description": {
+                    "description": "One short line on what picking means; omit rather than restate the label.",
+                    "pattern": "\\S",
+                    "type": "string"
+                  },
+                  "id": {
+                    "description": "Your id for this option, echoed back on pick. Omit and Nomi numbers them.",
+                    "pattern": "\\S",
+                    "type": "string"
+                  },
+                  "label": {
+                    "description": "Chip text. Picking it sends exactly these words back.",
+                    "pattern": "\\S",
+                    "type": "string"
+                  },
+                  "recommended": {
+                    "description": "True on at most one option, the one you would pick. Only a mark: nothing is preselected or answered for him.",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "label"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "question": {
+              "description": "One sentence in the user's language, answerable on its own.",
+              "pattern": "\\S",
+              "type": "string"
+            }
+          },
+          "required": [
+            "question"
+          ],
+          "type": "object"
+        },
+        "minItems": 1,
+        "type": "array"
+      }
+    },
+    "required": [
+      "questions"
+    ],
+    "type": "object"
+  }
+}

@@ -13,7 +13,7 @@ describe("转写结果统一成带时间戳句段", () => {
       { text: "(笑声)", start: 1.7, end: 2.0, type: "audio_event" },
       w("This", 2.1, 2.3), sp(2.3), w("is", 2.3, 2.4), sp(2.4), w("great!", 2.4, 2.8),
     ];
-    expect(segmentsFromWords(words)).toEqual([
+    expect(segmentsFromWords(words).map(({ start, end, text }) => ({ start, end, text }))).toEqual([
       { start: 0.1, end: 1.6, text: "大家好，今天聊聊Nomi。" },
       { start: 2.1, end: 2.8, text: "This is great!" },
     ]);
@@ -26,6 +26,30 @@ describe("转写结果统一成带时间戳句段", () => {
     const segments = segmentsFromWords(long);
     expect(segments.length).toBeGreaterThan(1);
     expect(segments.every((s) => s.end - s.start <= MAX_SEGMENT_SECONDS)).toBe(true);
+  });
+
+  it("句子带着自己的词；超长句拆在最后一个逗号后面，不拆在话中间", () => {
+    const sentence = segmentsFromWords([{ text: "先", start: 0, end: 0.2 }, { text: "听。", start: 0.2, end: 0.5 }])[0];
+    expect(sentence.words).toEqual([{ text: "先", start: 0, end: 0.2 }, { text: "听。", start: 0.2, end: 0.5 }]);
+    const long = Array.from({ length: 30 }, (_, i) => ({ text: i === 19 ? "停，" : "话", start: i * 0.5, end: i * 0.5 + 0.5 }));
+    expect(segmentsFromWords(long).map((s) => s.words?.length)).toEqual([20, 10]);
+  });
+
+  it("引擎没给标点的中文按停顿断句；有标点的，换气不断句；称呼后面的点不断句", () => {
+    // 每个字 0.25 秒；`|` 是 0.4 秒的停顿。
+    const say = (script: string, step = 0.25) => {
+      let at = 0;
+      return script.split(" ").flatMap((text) => {
+        if (text === "|") { at += 0.4; return []; }
+        const word = { text, start: at, end: at + step };
+        at += step;
+        return [word];
+      });
+    };
+    expect(segmentsFromWords(say("观 众 也 不 会 走 神 | 如 果 有 停 顿 就 剪 掉 | 记 得 保 留 呼 吸")).map((s) => s.text))
+      .toEqual(["观众也不会走神", "如果有停顿就剪掉", "记得保留呼吸"]);
+    expect(segmentsFromWords(say("先 听 一 遍， | 再 挑 出 需 要 的。")).map((s) => s.text)).toEqual(["先听一遍，再挑出需要的。"]);
+    expect(segmentsFromWords(say("Dr. Whitson served at NASA.")).map((s) => s.text)).toEqual(["Dr. Whitson served at NASA."]);
   });
 
   it("OpenAI 逐词（word 字段、无 spacing）：英文补空格、中文不补", () => {

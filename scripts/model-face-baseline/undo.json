@@ -1,0 +1,40 @@
+{
+  "aliasBoundInput": {
+    "operation": "undo_timeline_edit"
+  },
+  "alsoCovers": null,
+  "contractId": "timeline.write",
+  "description": "Take back your last change; everything on the timeline from one user request goes together. changeId takes back an earlier canvas change. If the user edited the timeline since, nothing changes and the answer says so.",
+  "effect": "reversible_local",
+  "effectGroups": null,
+  "examples": [
+    {
+      "arguments": {},
+      "when": "Take back the last change:"
+    }
+  ],
+  "execution": {
+    "timeoutMs": 60000
+  },
+  "internalGroup": "timeline",
+  "mcpTransportFields": null,
+  "name": "undo",
+  "nextAction": "none",
+  "profileReason": "mcpHandwrittenTransport",
+  "profiles": [
+    "internal"
+  ],
+  "promptGuidelines": null,
+  "promptSnippet": "Take back your last change; everything on the timeline from one user request goes together.",
+  "publishedJsonSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "changeId": {
+        "description": "The changeId a canvas write returned. Omit for your last change.\nmaxLength=200.",
+        "pattern": "\\S",
+        "type": "string"
+      }
+    },
+    "type": "object"
+  }
+}

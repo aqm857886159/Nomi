@@ -8,7 +8,6 @@ import { NodeHoverTimelineHandle } from './NodeFloatingToolbar'
 import { useNodeDragResize } from './useNodeDragResize'
 import { NodeResizeHandles } from './render/CardCommon'
 import { cn } from '../../../utils/cn'
-import { NodeVideoSessionProvider } from './NodeVideoSession'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { useCanvasNodeActions } from '../reactFlow/generationFlowNodeContext'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
@@ -196,9 +195,7 @@ function BaseGenerationNodeImpl({
 }
 
 const BaseGenerationNode = React.memo(
-  (props: BaseGenerationNodeProps) => props.node.result?.type === 'video'
-    ? <NodeVideoSessionProvider key={`${props.node.id}:${props.node.result?.url}`} node={props.node} writable={!props.readOnly}><BaseGenerationNodeImpl {...props} /></NodeVideoSessionProvider>
-    : <BaseGenerationNodeImpl {...props} />,
+  BaseGenerationNodeImpl,
   (prev, next) =>
     prev.node === next.node &&
     prev.selected === next.selected &&

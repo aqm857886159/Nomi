@@ -5,6 +5,7 @@ import { logRendererWarn } from '../../../desktop/rendererLog'
 import { isProjectExecutionContextCurrent, withProjectAction, type ProjectExecutionContext } from '../../project/projectCanvasReadSurface'
 import type { GenerationCanvasNode, GenerationNodeRunRecord } from '../model/generationCanvasTypes'
 import { deliverRunOutcome, isRunTargetLoaded as isTargetLoaded, readRunGraph, type RunProjectTarget } from './runProjectDelivery'
+import type { CanvasAdmission } from '../../../../electron/shared/canvas/canvasResendDecide'
 import type { CanvasShotSettledNotice } from '../../../../electron/shared/canvas/canvasShotSettled'
 import { landTaskResults } from './landTaskResults'
 import { readTaskSettlementErrorMeta } from './catalogTaskResultParse'
@@ -24,6 +25,7 @@ import { deriveProductionShotState, productionShotIdForNode } from '../../../../
 import { productionRunIdOf } from '../../production/productionShotOwnership'
 import { retryProductionRetrievalForNode } from '../../production/retryProductionRetrieval'
 import { productionRunApi } from '../../production/productionRunApi'
+import { readReachableUndoNodes } from '../events/canvasPatchHistory'
 
 const RECOVER_POLL_INTERVAL_MS = 3000
 // 找回轮询自己的上限（10 分钟）：超了仍没终态 → 退回 recoverable，按钮重现，让用户稍后再试。
@@ -155,10 +157,22 @@ async function performRecoverNodeResult(
     })
 
     const startedAt = Date.now()
+    const deadline = startedAt + RECOVER_POLL_TIMEOUT_MS
     const pollIntervalMs = options?.pollIntervalMs ?? RECOVER_POLL_INTERVAL_MS
     let current: TaskResultDto
     try {
       while (true) {
+        if (Date.now() >= deadline) {
+          // 仍没出来 → 退回可找回态，按钮重现，稍后可再拉。
+          await deliverRunOutcome(target, id, {
+            kind: 'status',
+            runId,
+            status: 'recoverable',
+            error: tagNomiError('retrieval-timeout', i18n.t('generationCommon.recoverable.stillUpstream')),
+            ...(options?.transient ? { transient: true } : {}),
+          })
+          return
+        }
         // 找回的这次查询里可能就包着整段下载（主进程查到成片就地落盘，且不为找回广播「开始落地」），
         // 所以按一次媒体传输那一档给时限；到点抛错，由下面的 catch 落回「可找回」，按钮重现。
         // 单镜 Run 路交出去的这一次：经它的 Run 查（主进程记下这一次查询，出片就记进 Run）；旧运行记录没有 Run，照旧路查。
@@ -170,8 +184,10 @@ async function performRecoverNodeResult(
                 ...(options?.transient ? { transient: true } : {}),
               })
             : null
-          if (!viaRun && !payload.taskId) throw new Error(i18n.t('generationCommon.recoverable.missingTask'))
-          return viaRun ? { vendor: payload.vendor, result: viaRun } : fetchWorkbenchTaskResultByVendor({
+          if (viaRun) return { vendor: payload.vendor, result: viaRun }
+          if (!payload.taskId) throw new Error(i18n.t('generationCommon.recoverable.missingTask'))
+          if (Date.now() >= deadline) return null
+          return fetchWorkbenchTaskResultByVendor({
             taskId: payload.taskId,
             vendor: payload.vendor,
             taskKind: payload.taskKind,
@@ -182,20 +198,10 @@ async function performRecoverNodeResult(
           })
         }
         const response = await awaitMediaTransfer(query(), (waitedMs) => new Error(describePhaseSilence('still-generating', waitedMs)))
+        if (!response) continue
         current = response.result
         if (isTerminalTaskStatus(current.status)) break
         if (options?.transient && !isProjectExecutionContextCurrent(project)) {
-          return
-        }
-        if (Date.now() - startedAt > RECOVER_POLL_TIMEOUT_MS) {
-          // 仍没出来 → 退回可找回态，按钮重现，稍后可再拉。
-          await deliverRunOutcome(target, id, {
-            kind: 'status',
-            runId,
-            status: 'recoverable',
-            error: tagNomiError('retrieval-timeout', i18n.t('generationCommon.recoverable.stillUpstream')),
-            ...(options?.transient ? { transient: true } : {}),
-          })
           return
         }
         // 进度只给前台看：原项目不在画布上时不写（那是别的项目的 store），也不为一句进度去写盘。
@@ -213,7 +219,8 @@ async function performRecoverNodeResult(
             await deliverRunOutcome(target, id, { kind: 'progress', runId, transient: true, progress: { runId, taskId, report: { percent } } })
           }
         }
-        await delay(pollIntervalMs)
+        const remaining = deadline - Date.now()
+        if (remaining > 0) await delay(Math.min(pollIntervalMs, remaining))
         if (options?.transient && !isProjectExecutionContextCurrent(project)) {
           return
         }
@@ -250,7 +257,7 @@ export async function resumeRecoverableProjectTasks(
   options?: {
     pollIntervalMs?: number
     concurrency?: number
-    openRuns?: ReadonlyArray<{ nodeId: string; reason: 'in_flight' | 'needs_reconcile'; hasTaskId: boolean }>
+    openRuns?: ReadonlyArray<Pick<CanvasAdmission, 'nodeId' | 'reason' | 'hasTaskId'>>
   },
 ): Promise<void> {
   if (!isProjectExecutionContextCurrent(project)) return
@@ -333,9 +340,19 @@ async function landRetrievedResult(
  * 原项目在前台写画布，不在前台写它的盘上副本；比它新的那次已成功就只进版本历史（nodeRunOutcome 判，这里不判）。
  * 主进程照 Run 账本回话，不联网不花钱。这一条已经成功（渲染层自己等到过）或节点 / 记录已不在：什么都不做。
  */
+function findReachableDeletedNode(target: RunProjectTarget, nodeId: string): GenerationCanvasNode | undefined {
+  if (!isTargetLoaded(target)) return undefined
+  for (const frame of readReachableUndoNodes()) {
+    const found = frame.nodes.find((candidate) => candidate.id === nodeId)
+    if (found) return found
+  }
+  return undefined
+}
+
 export async function landObservedCanvasRun(notice: CanvasShotSettledNotice): Promise<void> {
   const target: RunProjectTarget = { projectId: notice.projectId, immutableProjectUuid: notice.immutableProjectUuid, projectGeneration: notice.projectGeneration }
   const node = (await readRunGraph(target))?.nodes.find((candidate) => candidate.id === notice.nodeId)
+    ?? findReachableDeletedNode(target, notice.nodeId)
   const record = node?.runs?.find((run) => run.id === notice.runRecordId)
   const { runRecordId, stalledAt } = notice
   if (!node || (!record && !stalledAt) || record?.status === 'success') return

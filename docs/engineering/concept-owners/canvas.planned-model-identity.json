@@ -18,6 +18,10 @@
     {
       "path": "src/workbench/generationCanvas/agent/plannedNodeMeta.ts",
       "symbol": "replacePlannedModel"
+    },
+    {
+      "path": "src/workbench/generationCanvas/agent/plannedNodeMeta.ts",
+      "symbol": "plannedNodeMetaOf"
     }
   ],
   "forbidden_derivations": [],
@@ -28,8 +32,9 @@
     "src/workbench/capability/multiShotCanvasLanding.ts",
     "src/workbench/creation/storyboard/shotRow/storyboardComposerModel.ts",
     "src/workbench/generationCanvas/agent/applyCanvasToolCall.ts",
-    "src/workbench/generationCanvas/agent/candidateNodeMeta.ts"
+    "src/workbench/generationCanvas/agent/candidateNodeMeta.ts",
+    "src/workbench/creation/storyboard/exec/storyboardRowDrafts.ts"
   ],
   "since": "2026-12-25",
-  "notes": "选过的 (供应商, 模型) 一定写进节点，查不到也不换别家。合同 docs/fixes/2026-12-24-chosen-model-is-sent.root-cause.json。"
+  "notes": "选过的 (供应商, 模型) 一定写进节点，查不到也不换别家。合同 docs/fixes/2026-12-24-chosen-model-is-sent.root-cause.json。 2026-12-26：整份 meta（模型、档位、方式、参数、身份标记）只由 plannedNodeMetaOf 造，落画布和分镜表问价的草稿同一个造法，报价用的请求就是要发的那一份。合同 docs/fixes/2026-12-26-quote-is-the-request.root-cause.json。"
 }

@@ -68,7 +68,9 @@
         "quote": "顶部面包屑与 eyebrow 重复说了页名，且左侧版本索引已有「更早 N 个版本」；协调 12-12 第 2 轮评审裁决保留面包屑、删掉该行小字及版本总数",
         "date": "2026-12-12"
       },
-      "assertions": ["页面不再渲染重复的 eyebrow 眉标与「共 N 个版本」小字，保留面包屑与左侧更早版本计数"]
+      "assertions": [
+        "页面不再渲染重复的 eyebrow 眉标与「共 N 个版本」小字，保留面包屑与左侧更早版本计数"
+      ]
     },
     {
       "id": "changelog.hero",
@@ -77,7 +79,9 @@
       "component": "scripts/marketing/changelog-page.mjs (renderChangelogPage)",
       "status": "implemented",
       "states": ["zh-en", "dark", "narrow"],
-      "assertions": ["中英标题、副标题与面包屑正确"]
+      "assertions": [
+        "中英标题、副标题与面包屑正确"
+      ]
     },
     {
       "id": "changelog.topic-filter",
@@ -89,7 +93,9 @@
         "quote": "发版说明无主题标记，按关键词猜会分错；协调 12-12 裁决去掉，按版本倒序展示",
         "date": "2026-12-12"
       },
-      "assertions": ["页面不渲染主题筛选按钮"]
+      "assertions": [
+        "页面不渲染主题筛选按钮"
+      ]
     },
     {
       "id": "changelog.version-index",
@@ -98,7 +104,10 @@
       "component": "scripts/marketing/changelog-page.mjs (renderChangelogPage)",
       "status": "implemented",
       "states": ["selected", "hover", "zh-en", "dark", "narrow"],
-      "assertions": ["每项锚点指向同页真实版本卡，更早版本数由脚本算出"]
+      "assertions": [
+        "每项锚点指向同页真实版本卡，更早版本数由脚本算出",
+        "左栏高亮跟着滚动走"
+      ]
     },
     {
       "id": "changelog.latest-badge",
@@ -107,7 +116,9 @@
       "component": "scripts/marketing/changelog-page.mjs (renderReleaseCard)",
       "status": "implemented",
       "states": ["zh-en", "dark"],
-      "assertions": ["仅最新一版展示徽章"]
+      "assertions": [
+        "仅最新一版展示徽章"
+      ]
     },
     {
       "id": "changelog.latest-card",
@@ -116,7 +127,9 @@
       "component": "scripts/marketing/changelog-page.mjs (renderReleaseCard)",
       "status": "implemented",
       "states": ["zh-en", "dark", "narrow"],
-      "assertions": ["v0.25.0 排在最前，日期取自正文或 git tag（2026-12-11），不编造日期"]
+      "assertions": [
+        "v0.25.0 排在最前，日期取自正文或 git tag（2026-12-11），不编造日期"
+      ]
     },
     {
       "id": "changelog.cards",
@@ -125,7 +138,20 @@
       "component": "scripts/marketing/changelog-page.mjs (renderChangelogPage)",
       "status": "implemented",
       "states": ["zh-en", "dark", "narrow", "long-text", "max-count"],
-      "assertions": ["英文页不出现大段中文，通过 check-site-locales 与 check-retired-ui-terms"]
+      "assertions": [
+        "英文页不出现大段中文，通过 check-site-locales 与 check-retired-ui-terms"
+      ]
+    },
+    {
+      "id": "changelog.media",
+      "label": "版本卡里的发版素材：封面片或首张界面截图、配图（来自 docs/release-notes，同源副本）",
+      "anchor": "[data-board=\"changelog.media\"]",
+      "component": "scripts/marketing/changelog-page.mjs (renderCardMedia)",
+      "status": "implemented",
+      "states": ["zh-en", "dark", "narrow"],
+      "assertions": [
+        "没有素材的版本不留空框；视频点了才拉；改进清单折叠"
+      ]
     },
     {
       "id": "changelog.card-links",
@@ -134,7 +160,9 @@
       "component": "scripts/marketing/changelog-page.mjs (renderReleaseCard)",
       "status": "implemented",
       "states": ["hover", "zh-en", "dark", "narrow"],
-      "assertions": ["不页内展开全文，不新增单版路由，外链均带 target=_blank rel=noreferrer"]
+      "assertions": [
+        "不页内展开全文，不新增单版路由，外链均带 target=_blank rel=noreferrer"
+      ]
     },
     {
       "id": "changelog.earlier-archive",
@@ -143,7 +171,9 @@
       "component": "scripts/marketing/changelog-page.mjs (renderEarlierList)",
       "status": "implemented",
       "states": ["zh-en", "dark", "narrow", "long-text", "max-count"],
-      "assertions": ["展示版本号、日期（若有）与 GitHub 链接，英文页注明仅中文说明"]
+      "assertions": [
+        "展示版本号、日期（若有）与 GitHub 链接，英文页注明仅中文说明"
+      ]
     }
   ],
   "functionCensus": [

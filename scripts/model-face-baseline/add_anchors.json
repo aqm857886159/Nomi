@@ -1,0 +1,176 @@
+{
+  "aliasBoundInput": null,
+  "alsoCovers": null,
+  "contractId": "generation.plan",
+  "description": "Write reference cards for a character, place, prop or style that several shots share. Before the shots that show them; then name the returned ids in anchorIds of add_shots. For a one-off, describe it in the shot with add_shots. Written cards change with update_shots. Not for links or layout (arrange_canvas), hand-made artifacts (make_artifact) or staging (stage_shot). Each card is one picture; carrier text keeps it as words. Settings beside anchors apply to all of them. This local change cannot be undone in Nomi. This local edit grants no new spending permission; use the tool result for any generation status.",
+  "effect": "reversible_local",
+  "effectGroups": [
+    "canvas-node-creation"
+  ],
+  "examples": [
+    {
+      "arguments": {
+        "anchors": [
+          {
+            "kind": "character",
+            "prompt": "二十多岁女生，齐肩黑发，米色风衣，正面半身，纯色背景",
+            "staticFeatures": "齐肩黑发，左眉有一颗痣",
+            "title": "小林"
+          }
+        ]
+      },
+      "when": "Create a recurring character."
+    }
+  ],
+  "execution": {
+    "timeoutMs": 60000
+  },
+  "internalGroup": "generation",
+  "mcpTransportFields": null,
+  "name": "add_anchors",
+  "nextAction": "none",
+  "profileReason": "headlessHost",
+  "profiles": [
+    "internal"
+  ],
+  "promptGuidelines": [
+    "Read before you write: use only IDs read in this conversation.",
+    "When YOU compose a node prompt (the user asked you to write or polish it, or only described an idea): high-quality generation prompt, in the SAME language as the user (Chinese user → Chinese prompt). Write it as a STRUCTURED skeleton, not a run-on sentence. When the user supplied the exact prompt text, copy it verbatim instead and add nothing (no extra atmosphere, light or style words). The skeleton:\n- character/scene reference card: stable appearance/environment description + unified style keywords (neutral full-body pose for a character, empty wide establishing shot for a scene; no plot action).\n- image / keyframe shot: scene·time·light → subject·action·expression → shot language (wide / close-up / low-angle…) → style keywords.\n- video shot: camera move (push / pull / pan / track…) → on-screen action progression → rhythm & duration feel; do NOT restate the static keyframe description.\nKeep the same subject's appearance description consistent across shots. agent-artifact nodes carry no prompt: send an empty string."
+  ],
+  "promptSnippet": "Write reference cards for a character, place, prop or style that several shots share.",
+  "publishedJsonSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "anchors": {
+        "description": "Cards",
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "carrier": {
+              "description": "A picture, or words only",
+              "enum": [
+                "visual",
+                "text"
+              ],
+              "type": "string"
+            },
+            "dynamicFeatures": {
+              "description": "Clothes and state",
+              "type": "string"
+            },
+            "kind": {
+              "description": "What it is",
+              "enum": [
+                "character",
+                "scene",
+                "prop",
+                "style"
+              ],
+              "type": "string"
+            },
+            "prompt": {
+              "description": "Plain look, no action\nmaxLength=8000.",
+              "pattern": "[\\s\\S]",
+              "type": "string"
+            },
+            "references": {
+              "description": "Asset ids from look_at_media",
+              "items": {
+                "pattern": "\\S",
+                "type": "string"
+              },
+              "maxItems": 30,
+              "type": "array"
+            },
+            "scope": {
+              "description": "Every shot, or only shots naming it",
+              "enum": [
+                "all",
+                "selective"
+              ],
+              "type": "string"
+            },
+            "staticFeatures": {
+              "description": "Looks that never change",
+              "type": "string"
+            },
+            "title": {
+              "description": "Name in the story\nmaxLength=120.",
+              "pattern": "\\S",
+              "type": "string"
+            },
+            "variants": {
+              "description": "Other looks",
+              "items": {
+                "pattern": "\\S",
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "kind",
+            "title",
+            "prompt"
+          ],
+          "type": "object"
+        },
+        "maxItems": 40,
+        "minItems": 1,
+        "type": "array"
+      },
+      "aspectRatio": {
+        "description": "Such as 16:9, or auto",
+        "pattern": "\\S",
+        "type": "string"
+      },
+      "modeId": {
+        "description": "From list_models; default fits the references",
+        "pattern": "\\S",
+        "type": "string"
+      },
+      "model": {
+        "description": "Full model name; default the user's own",
+        "pattern": "\\S",
+        "type": "string"
+      },
+      "operationId": {
+        "description": "Plan to add to, or \"new\" for a separate one; default this request's plan\nmaxLength=160.",
+        "pattern": "\\S",
+        "type": "string"
+      },
+      "options": {
+        "description": "Other settings of the model, such as resolution",
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "description": "As list_models prints it",
+              "pattern": "\\S",
+              "type": "string"
+            },
+            "value": {
+              "description": "As text",
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "value"
+          ],
+          "type": "object"
+        },
+        "type": "array"
+      },
+      "variantId": {
+        "description": "From list_models",
+        "pattern": "\\S",
+        "type": "string"
+      }
+    },
+    "required": [
+      "anchors"
+    ],
+    "type": "object"
+  }
+}

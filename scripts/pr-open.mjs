@@ -1,13 +1,51 @@
 #!/usr/bin/env node
 // pnpm run pr:open -- [create | edit <PR>] [--title ...] [--draft] --body-file <草稿>
+// pnpm run pr:open -- --print-template
 import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
+import { PR_BODY_TEMPLATE } from './lib/prBodyBlockers.mjs'
 import { execGhWriteSync } from './lib/transientRetry.mjs'
+import { openWorkRoot, openWorkText, ownPlaces } from './open-work.mjs'
 
-function open(argv) {
+export { PR_BODY_TEMPLATE }
+
+export function buildPrBody({
+  what = '',
+  creatorFeel = '',
+  verified = '',
+  moneyAndOldProjects = '',
+  deleted = '',
+  reviewLine = '',
+} = {}) {
+  const lines = [
+    `1. 做了什么：${what}`,
+    `2. 创作者感觉到什么：${creatorFeel}`,
+    `3. 怎么验的（带图）：${verified}`,
+    `4. 碰没碰钱和老项目：${moneyAndOldProjects}`,
+    `5. 删了什么：${deleted}`,
+  ]
+  if (reviewLine) lines.push('', reviewLine)
+  return `${lines.join('\n')}\n`
+}
+
+/** 现在还有谁在改同样的文件：只告诉开请求的人，不拦；算不出来也照开。 */
+async function showOthers() {
+  try {
+    const root = openWorkRoot(process.cwd())
+    const others = await openWorkText(root, (work) => ownPlaces(root, work))
+    if (others) console.log(`\n[pr:open] 还有人在改同样的文件（只是告诉你，不拦）\n${others}\n`)
+  } catch (error) { console.log(`[pr:open] 没算出谁在改同样的文件（不影响开请求）：${String(error.message).split('\n')[0]}`) }
+}
+
+async function open(argv) {
   if (argv[0] === '--') argv.shift()
+  if (argv.includes('--print-template')) {
+    process.stdout.write(PR_BODY_TEMPLATE)
+    return
+  }
   const operation = argv[0] === 'edit' ? 'edit' : 'create'
   if (argv[0] === operation) argv.shift()
   const number = operation === 'edit' ? argv.shift() : null
@@ -26,15 +64,15 @@ function open(argv) {
   const file = values['body-file']
   if (!file || file === '-' || tokens.filter(t => t.name === 'body-file').length !== 1) throw new Error('需要一份 --body-file <路径>')
   const body = readFileSync(file, 'utf8')
-  // 首次创建没有 PR 时间。按现行规则校验编辑和创建，禁止 gh pr view 或继承旧正文。
   const env = {
     ...process.env, NOMI_PR_BODY: body, PR_JUDGEMENT_CREATED_AT: new Date().toISOString(),
     ...(values.title ? { NOMI_PR_TITLE: values.title } : {}),
   }
-  const checks = ['push', 'merge'].map(stage => {
-    const result = spawnSync(process.execPath, [path.join(import.meta.dirname, 'check-pr-judgement.mjs'), `--stage=${stage}`,
-      // 创建时还没有 PR 号，账本的 fixedInPr 填不出来；edit 时编号已有，照旧按合并档。
-      ...(operation === 'create' && stage === 'merge' ? ['--pr-number-pending'] : [])], { env, stdio: 'inherit' })
+  // create 时 PR 尚未建好、碰底线的非作者验收尚未发生，只按推送档拦（仍拦密钥、假运行号、缺老项目证据、明确不通过）；
+  // edit 时按推送档 + 合并档核对，避免合并档红灯反复改正文。
+  const stages = operation === 'create' ? ['push'] : ['push', 'merge']
+  const checks = stages.map(stage => {
+    const result = spawnSync(process.execPath, [path.join(import.meta.dirname, 'check-pr-judgement.mjs'), `--stage=${stage}`], { env, stdio: 'inherit' })
     if (result.error) throw result.error
     return result.status
   })
@@ -46,12 +84,15 @@ function open(argv) {
   for (const key of ['base', 'head', 'title', 'body-file']) {
     if (values[key] !== undefined) args.push('--' + key, values[key])
   }
+  if (operation === 'create') await showOthers()
   execGhWriteSync(args, { stdio: 'inherit' })
 }
 
-try {
-  open(process.argv.slice(2))
-} catch (error) {
-  console.error('[pr:open]', error.message)
-  process.exitCode = error.status || 1
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  try {
+    await open(process.argv.slice(2))
+  } catch (error) {
+    console.error('[pr:open]', error.message)
+    process.exitCode = error.status || 1
+  }
 }

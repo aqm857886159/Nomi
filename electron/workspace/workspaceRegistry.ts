@@ -236,6 +236,11 @@ export async function listRecentWorkspacesAsync(
   return sortRecentWorkspaces(withState);
 }
 
+/** 新建项目只核对登记名，不逐个访问项目目录。 */
+export function registeredProjectNames(settingsRoot: string): string[] {
+  return readRecentWorkspaceEntries(settingsRoot).map(entry => entry.name);
+}
+
 /** 只要已登记项目的 id（不查盘）：「有没有在跑的任务」这类只按 id 找别处记录的读法用它，不必拿全库摘要。 */
 export function listRegisteredProjectIds(settingsRoot: string): string[] {
   return readRecentWorkspaceEntries(settingsRoot).map((entry) => entry.id);
