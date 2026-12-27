@@ -159,7 +159,7 @@ try {
   await expect(capsule, '片子那张卡右下角的纸人头').toHaveCount(1)
   await expect(capsule).toBeVisible()
   const inset = await capsule.evaluate((button) => {
-    const card = button.closest('[data-testid="editing-surface-preview"]').getBoundingClientRect()
+    const card = document.querySelector('[data-testid="editing-surface-preview"]').getBoundingClientRect()
     const box = button.getBoundingClientRect()
     const beside = [...document.querySelectorAll('.workbench-preview [data-preview-controls] button')].map((one) => one.getBoundingClientRect())
     return {
@@ -167,7 +167,7 @@ try {
       covers: beside.filter((one) => one.right > box.left && one.left < box.right && one.bottom > box.top && one.top < box.bottom).length,
     }
   })
-  check('③ 纸人头站在片子那张卡的右下角，不压旁边的按钮', inset.right === 12 && inset.bottom === 12 && inset.covers === 0, JSON.stringify(inset))
+  check('③ 纸人头从片子那张卡的下边探出来、靠右，不压旁边的按钮', inset.right === 4 && inset.bottom === 0 && inset.covers === 0, JSON.stringify(inset))
   await snap(win, '05-editing-nomi-collapsed')
   for (const entry of [toggle, capsule]) {
     await entry.click()
