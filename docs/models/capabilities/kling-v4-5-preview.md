@@ -34,7 +34,7 @@
 | 多镜头 multi_shot / multi_prompt | `multi_shot / multi_prompt ... 传了都会直接返回 400 且不扣费` | 不露出 | `absent:multi_shot` `absent:multi_prompt` `reason:模型无效` |
 | 运镜控制 camera_control | `camera_control ... 传了都会直接返回 400 且不扣费` | 不露出 | `absent:camera_control` `reason:模型无效` |
 | 主体 / 音色 / 视频列表 element_list、voice_list、video_list | `element_list、voice_list、video_list 传了都会直接返回 400 且不扣费` | 不露出 | `absent:element_list` `absent:voice_list` `absent:video_list` `reason:模型无效` |
-| 参考生、视频编辑、续写、参考音频、中间帧 | `传入 video_urls、role: reference_image、video_url + omni_reference_task_type、audio_urls / audio_url 或 role: keyframe 均会直接返回 400 且不扣费` | 不露出 | `absent:video_urls` `absent:video_url` `absent:audio_urls` `absent:audio_url` `reason:模型无效`（要这些能力用 kling-v4） |
+| 参考生、视频编辑、续写、参考音频、中间帧 | `传入 video_urls、role: reference_image、video_url + omni_reference_task_type、audio_urls / audio_url 或 role: keyframe 均会直接返回 400 且不扣费` | 不露出 | `absent:video_urls` `absent:video_url` `absent:audio_urls` `absent:audio_url` `reason:模型无效`（在 Nomi 中，参考生、视频编辑和续写可选 kling-v4，参考生可带音频） |
 | 样片模式 Draft Mode（厂商：先出 480p 样片，再出 1080p 成片） | `Start with a lower-cost 480p draft to test an idea` / `generate the final video in 1080p.` | 不露出 | `reason:现在做不到` `condition:APIMart 接口出现「样片转成片」字段（样片任务号之类）后，按档案的样片规格接 480p 样片和 1080p 成片两档。现在 APIMart 只有 480p 和 1080p 两个清晰度，创作者能先出 480p 再重出 1080p，但两次是独立生成，不是同一条片子的升级` |
 | 精准模式 Precision Mode（厂商企业 API） | `can select Precision Mode via the API for more direct control through their own prompts.` | 不露出 | `reason:现在做不到` `condition:APIMart 文档开放对应字段，或接可灵直连企业 API（博客原话：API access for select enterprise customers and developers）` |
 | MCP / CLI 调用（厂商） | `API access for select enterprise customers and developers` / `plus MCP and CLI support.` | 不露出 | `reason:管道` |

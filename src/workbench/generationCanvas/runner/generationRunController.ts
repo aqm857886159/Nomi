@@ -59,7 +59,7 @@ import {
   type UnmetReferenceDependency,
 } from '../nodes/controls/referenceDependency'
 import { dispatchedAttempt, resolveTaskArchetype } from './catalogTaskResolve'
-import { failedSampleFinalOf, finalsMadeFrom, sampleByTaskId, sampleFinalExecutionNode, type SampleFinalRequest } from '../model/sampleFacts'
+import { failedSampleFinalOf, finalsMadeFrom, sampleByTaskId, sampleFinalExecutionNode, sampleFinalRetryOf, type SampleFinalRequest } from '../model/sampleFacts'
 import { sampleFinalCredits } from '../spend/useSendCost'
 import { priceCandidateOf, type PriceCandidate } from '../spend/useNodePricePreview'
 import i18n from '../../../i18n'
@@ -152,8 +152,11 @@ export async function runGenerationNode(
   }
   const initialNode = initialState?.nodes.find((node) => node.id === id)
   if (!initialState || !initialNode) throw new Error('node not found')
-  const sample = options.sampleFinal ? sampleByTaskId(initialNode, options.sampleFinal.draftTaskId) : null
-  if (options.sampleFinal && !sample) throw new Error(i18n.t('generationCommon.sample.missing'))
+  const final = options.sampleFinal
+  const sample = final ? sampleByTaskId(initialNode, final.draftTaskId) : null
+  if (final && (!sample || !sampleFinalRetryOf(initialNode, final.draftTaskId, Date.now(), final.resolution))) {
+    throw new Error(i18n.t(sample ? 'generationCommon.sample.unavailable' : 'generationCommon.sample.missing'))
+  }
   // 3D-BOX 预演闸（方案 §8）：要花钱的单镜 Run 路由主进程准入问它（appIntegrationCanvasShot）；不花钱的本地 / 文本路在这里问。
   const previewBlock = options.ledger === 'run' ? null : directorPreviewSpendBlock(id, initialState.nodes)
   if (previewBlock) {
@@ -176,8 +179,8 @@ export async function runGenerationNode(
   // 队列登记：批量路径由 runGenerationNodesByPlan 预先整批登记（含后续波次），单发路径自建 1 节点批次。
   // markRunning 只把 queued 翻成 running（幂等），所以两条路都能安全调。
   const ownsBatch = !options.batchId
-  // 出高清只走单发（confirmAndRunNode 不传 batchId），自建批次那一行带上样片号：任务中心按它认出高清、重试只带样片号。
-  const batchId = options.batchId ?? beginSingletonBatch(id, target.projectId, sample?.draftTaskId)
+  // 出高清只走单发，队列和持久化记录都保留原样片号及所选档位。
+  const batchId = options.batchId ?? beginSingletonBatch(id, target.projectId, sample?.draftTaskId, final?.resolution)
   const queue = useGenerationQueueStore.getState()
   for (const entry of queue.entries) {
     if (entry.nodeId === id && entry.batchId !== batchId && entry.state === 'queued'
@@ -190,8 +193,8 @@ export async function runGenerationNode(
   // attempt = 这次发给哪家的哪个模型（提交那一刻从被执行的节点读出）：失败提示点名的是它，
   // 健康记账记到的也是它——不是「失败时节点碰巧选着谁」（运行期间用户可以换家）。
   // 花钱前的确认已冻结 (模型, 供应商)（captureApprovedGenerationInputs）。
-  const attempt = sample
-    ? { vendorKey: sample.vendorKey, modelKey: sample.modelKey, draftTaskId: sample.draftTaskId }
+  const attempt = sample && final
+    ? { vendorKey: sample.vendorKey, modelKey: sample.modelKey, draftTaskId: sample.draftTaskId, sampleFinalResolution: final.resolution }
     : dispatchedAttempt(initialNode)
   const writesText = !sample && getGenerationNodeExecutionKind(initialNode.kind) === 'text'
   const run = {
@@ -223,6 +226,9 @@ export async function runGenerationNode(
     const node = state?.nodes.find((candidate) => candidate.id === id)
     if (!state || !node) throw new Error('node not found')
     options.assertApprovedInputs?.(state, id, run.id)
+    if (sample && final && !sampleFinalRetryOf(node, final.draftTaskId, Date.now(), final.resolution, attempt)) {
+      throw new Error(i18n.t('generationCommon.sample.sourceMismatch'))
+    }
     const nodeMeta = (node.meta || {}) as Record<string, unknown>
     // 出高清不带提示词：台词后缀、QA 后缀都不追加。
     const dialogueArchetype = sample ? null : resolveTaskArchetype(nodeMeta)
@@ -566,6 +572,9 @@ export async function confirmAndRunNode(nodeId: string, opts: SingleNodeRunOptio
       throw Object.assign(new Error(message), { code: first.code, reason: first.reason })
     }
     if (opts.prepareDependencies?.()) return 'nothing-to-run'
+    if (opts.sampleFinal && (!node || !sampleFinalRetryOf(node, opts.sampleFinal.draftTaskId, Date.now(), opts.sampleFinal.resolution))) {
+      throw new Error(i18n.t('generationCommon.sample.unavailable'))
+    }
     let resendDecisionId: string | undefined
     const askToResend = async (decision: Extract<CanvasResendDecision, { action: 'ask' }>): Promise<GenerationRunOutcome | null> => {
       if (!isProjectExecutionContextCurrent(project)) return 'unavailable'

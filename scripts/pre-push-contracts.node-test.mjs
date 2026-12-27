@@ -161,6 +161,18 @@ const SCAN_PROBE = [
  */
 const RED_PROBES = Object.freeze([
   {
+    gate: 'check:mcp-payload',
+    files: ['electron/shared/agentCapabilities/verbs/readVerbs.ts'],
+    apply: () => {
+      const file = path.join(work, 'electron/shared/agentCapabilities/verbs/readVerbs.ts')
+      const source = fs.readFileSync(file, 'utf8')
+      const marker = 'export const READ_GUIDELINES = Object.freeze(['
+      assert.ok(source.includes(marker), '工具说明的来源变了，请改成当前入口再验')
+      const { maxBytes } = JSON.parse(fs.readFileSync(path.join(work, 'scripts/mcp-payload-baseline.json'), 'utf8'))
+      fs.writeFileSync(file, source.replace(marker, marker + '\n  "x".repeat(' + maxBytes + '),'))
+    },
+  },
+  {
     gate: 'check:filesize',
     files: ['electron/main.ts'],
     apply: () => {
@@ -289,6 +301,16 @@ shardTest(3, '共用一次运行不掩盖选择范围：每条证明单独改动
   // build 脚本单独改动时，相关单测必须挑得出 electron-build.test.mjs（vitest 的依赖图看不见它：计算路径动态 import）；转绿那一次里它是 test:related 唯一的来源
   const related = relatedTests(['scripts/build-electron.mjs'], { root: repoRoot })
   assert.ok([...related.vitest, ...related.node].includes('scripts/electron-build.test.mjs'), '只改 build 脚本时相关单测没有挑出 scripts/electron-build.test.mjs——转绿那一次里 test:related 的绿就不再证明它')
+})
+
+shardTest(1, '工具说明超长时，真实推送入口拦下并报出精确超额字节数', () => {
+  const { result } = sharedRedRun()
+  assert.equal(result.status, 1, result.stderr)
+  assert.match(result.stderr, /✖ check:mcp-payload/)
+  const excess = /MCP payload ratchet failed: (\d+) > (\d+) \(over by (\d+) bytes\)/.exec(result.stderr)
+  assert.ok(excess, result.stderr)
+  assert.ok(Number(excess[3]) > 0)
+  assert.equal(Number(excess[3]), Number(excess[1]) - Number(excess[2]))
 })
 
 shardTest(1, '必红：改了 electron/main.ts 超出基线 → 推送前检查红，且报出 check:filesize', () => {

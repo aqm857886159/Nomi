@@ -5,6 +5,8 @@ import { semanticCanvasNodeSnapshotFromGraph } from '../../../../electron/shared
 import { withAssetLocalizationFeedback } from './assetLocalizationFeedback'
 import { getDesktopBridge } from '../../../desktop/bridge'
 import i18n from '../../../i18n'
+import { translateModelDisplayText } from '../../../i18n/modelDisplayText'
+import { referenceDurationIssue } from '../../../../electron/shared/videoCapabilities/crossFieldConstraints'
 import {
   type TaskKind,
   type TaskRequestDto,
@@ -63,7 +65,8 @@ import { collectLocalAssetUrls, resultUrl } from './referenceUrl'
 import { readParameterReferenceContract } from '../../../../electron/catalog/parameterReferenceContract'
 import { GENERIC_REFERENCE_KEYS } from '../../../../electron/shared/modelArchetypes/referenceKeys'
 import { effectiveModeParams } from '../../../../electron/shared/modelArchetypes/modeParams'
-import { SAMPLE_FINAL_MODE_ID } from '../../../../electron/shared/videoCapabilities/sampleMode'
+import { SAMPLE_FINAL_MODE_ID, sampleSourceTaskId } from '../../../../electron/shared/videoCapabilities/sampleMode'
+import { sampleByTaskId } from '../model/sampleFacts'
 import { modelText } from '../../ai/systemPrompt/modelText'
 
 // 重导出：实现已拆到 catalogTaskResolve（节点→vendor/model/kind 选择）与
@@ -133,6 +136,12 @@ function buildReferenceExtras(
       referenceAudios: references.referenceAudios || [],
     }
     const archetypeInput = buildArchetypeInputParams(meta, mode, edgeReferences)
+    if (references.referenceDurations) {
+      const issue = referenceDurationIssue(mode, archetypeInput, references.referenceDurations)
+      if (issue) throw new Error(i18n.t(`generationCommon.runner.${issue.kind}`, {
+        media: translateModelDisplayText(issue.label), seconds: issue.seconds,
+      }))
+    }
     // 标准参考面（camelCase firstFrameUrl/lastFrameUrl/referenceImages）**与档案投影并存**——
     // electron 侧的标准键（reference_images/chat_image_parts/image_url…）由它派生，通用中转模板
     // 只认标准键。旧实现档案分支把 firstFrameUrl/lastFrameUrl 丢掉、archetypeInput 独占参考通道 →
@@ -168,7 +177,10 @@ function buildReferenceExtras(
     // 先一律置 undefined，再只填上面推导出的在用值——漏写的键默认是「不发」。这不是第二份「在用」判断：值全部来自
     // 同一个推导函数，键表只决定「哪些键算参考、要清」。显式参数参考槽（参数契约声明的键）是另一条通道，不在这里清。
     const declaredParameterKeys = new Set(Object.keys(parameterInputs))
-    const cleared = Object.fromEntries([...GENERIC_REFERENCE_KEYS]
+    // Source tasks and document lists require explicit API input. Never replay old node metadata.
+    const sourceTask = mode.attachmentLimits?.sourceTask
+    const apiOnly = sourceTask ? [sourceTask.key, sourceTask.alias] : []
+    const cleared = Object.fromEntries([...GENERIC_REFERENCE_KEYS, ...apiOnly]
       .filter((key) => !declaredParameterKeys.has(key))
       .map((key) => [key, undefined]))
     const derived = {
@@ -222,6 +234,15 @@ function buildSampleFinalRequest(
   const archetype = resolveTaskArchetype(parameterContractRequestMeta(node.meta || {}))
   const final = archetype?.sampleOf?.final
   if (!vendor || !modelKey || !archetype || !final) throw new Error(i18n.t('generationCommon.runner.sampleModelUnknown'))
+  const source = sampleByTaskId(node, sampleFinal.draftTaskId)
+  if (!source || source.vendorKey !== vendor || source.modelKey !== modelKey || source.archetype.id !== archetype.id
+    || sampleSourceTaskId(node.meta) !== sampleFinal.draftTaskId || node.meta?.resolution !== sampleFinal.resolution) {
+    throw new Error(i18n.t('generationCommon.sample.sourceMismatch'))
+  }
+  // 普通下拉框能回默认档，已选定要花钱的成片不能。
+  if (!source.archetype.sampleOf.spec.finalResolutions.includes(sampleFinal.resolution)) {
+    throw new Error(i18n.t('generationCommon.sample.unavailable'))
+  }
   const selection = { archetype, modeId: final.id }
   const stored = { draft_task_id: sampleFinal.draftTaskId, resolution: sampleFinal.resolution }
   const params = fixDropdownsBeforeSend(selection, effectiveModeParams({ ...selection, stored }).params)
@@ -250,7 +271,9 @@ export function buildCatalogTaskRequest(
 ): { vendor: string; request: TaskRequestDto; outputCount?: number } {
   if (options.sampleFinal) return buildSampleFinalRequest(node, options.sampleFinal)
   // 出高清方式只从「出高清」那一下进来（带样片号、过第二次确认）；节点上万一留着这个方式，普通发送一律不发。
-  if ((node.meta?.archetype as { modeId?: unknown } | undefined)?.modeId === SAMPLE_FINAL_MODE_ID) throw new Error('sample_final_needs_draft')
+  if ((node.meta?.archetype as { modeId?: unknown } | undefined)?.modeId === SAMPLE_FINAL_MODE_ID) {
+    throw new Error(i18n.t('generationCommon.sample.sourceMismatch'))
+  }
   const vendor = selectedVendor(node)
   if (!vendor) throw new Error(i18n.t('generationCommon.runner.vendorRequired'))
   const modelKey = selectedModelKey(node)
@@ -266,6 +289,9 @@ export function buildCatalogTaskRequest(
   // 这次按哪种方式发：画布路由解析参考时现算过一次（references.archetypeMode）；没经画布解析（只有这个节点）就按节点自己的输入现算。
   // 定下的方式随这次请求带走（archetype.modeId），参数只问方式参数 owner（effectiveModeParams）——节点上存的偏好和参数原样不动。
   const sendArchetype = resolveTaskArchetype(rawMeta)
+  if ((sendArchetype?.sampleOf || sendArchetype?.sampleMode) && sampleSourceTaskId(rawMeta) !== undefined) {
+    throw new Error(i18n.t('generationCommon.sample.sourceMismatch'))
+  }
   const sendMode = sendArchetype
     ? { archetype: sendArchetype, mode: sendArchetypeMode(sendArchetype, node, references) }
     : null

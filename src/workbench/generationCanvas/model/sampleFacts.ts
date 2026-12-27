@@ -3,7 +3,8 @@
 // 老项目、普通模型出的结果读不出样片档案 → 不是样片（没有节点下方那一行）。
 import { resolveModelArchetype, variantRecordedInMeta } from '../../../../electron/shared/modelArchetypes'
 import type { ModelArchetype } from '../../../../electron/shared/modelArchetypes/types'
-import { findArchetypeMode, SAMPLE_FINAL_MODE_ID, sampleFinalResolution } from '../../../../electron/shared/videoCapabilities/sampleMode'
+import { findArchetypeMode, SAMPLE_FINAL_MODE_ID, sampleFinalResolution, sampleSourceTaskId, validSampleTaskId } from '../../../../electron/shared/videoCapabilities/sampleMode'
+import { builtinVendorKeyOfKey } from '../../../../electron/shared/builtinVendorIdentity'
 import type { GenerationCanvasNode, GenerationNodeResult, GenerationNodeRunRecord } from './generationCanvasTypes'
 
 type SampleArchetype = ModelArchetype & { sampleOf: NonNullable<ModelArchetype['sampleOf']> }
@@ -46,7 +47,7 @@ function frozenSelection(extras: Record<string, unknown> | null): { id: string; 
 /** 这一版是从样片出来的高清版（出高清方式 + 带着样片号）。 */
 export function isSampleFinalResult(result: GenerationNodeResult | null | undefined): boolean {
   const extras = frozenExtras(result)
-  return frozenSelection(extras)?.modeId === SAMPLE_FINAL_MODE_ID && Boolean(text(extras?.draft_task_id))
+  return frozenSelection(extras)?.modeId === SAMPLE_FINAL_MODE_ID && Boolean(sampleSourceTaskId(extras))
 }
 
 /** 这一版若是样片，给出它的事实；不是样片（普通模型、老项目、高清版、没任务号）→ null。 */
@@ -55,18 +56,25 @@ export function sampleFactsOf(node: Pick<GenerationCanvasNode, 'runs'>, result: 
   const draftTaskId = text(result.taskId)
   const extras = frozenExtras(result)
   const selection = frozenSelection(extras)
-  if (!draftTaskId || !extras || !selection || selection.modeId === SAMPLE_FINAL_MODE_ID) return null
-  const vendorKey = text(result.provenance?.provider) || text(extras.modelVendor) || text(extras.vendor)
+  if (!validSampleTaskId(draftTaskId) || !extras || !selection || selection.modeId === SAMPLE_FINAL_MODE_ID
+    || sampleSourceTaskId(extras) !== undefined || extras.draft === false) return null
+  // 通道必须沿用原连接。上游可能只写供应商根名，不能拿它替代发样片的具体连接。
+  const provider = text(result.provenance?.provider)
+  const vendorKey = text(extras.modelVendor) || text(extras.vendor) || provider
   const modelKey = text(extras.modelKey) || text(result.model)
-  if (!vendorKey || !modelKey) return null
-  // 档案只从唯一入口拿（冻结的 extras.archetype.id 就是入口认的显式 id）。
-  const archetype = resolveModelArchetype({ modelKey, vendorKey, meta: extras }, { variant: variantRecordedInMeta(extras, modelKey) })
-  if (!archetype?.sampleOf) return null
+  if (!vendorKey || !modelKey || [provider, text(extras.vendor)].some(key =>
+    key && key !== vendorKey && key !== builtinVendorKeyOfKey(vendorKey))) return null
+  // 单独按回执中的型号查档案，防止旧 meta.archetype.id 压过实际行。
+  const archetype = resolveModelArchetype({ modelKey, vendorKey }, { variant: variantRecordedInMeta(extras, modelKey) })
+  if (!archetype?.sampleOf || archetype.id !== selection.id) return null
   const run = node.runs?.find((candidate) => candidate.resultId === result.id)
+  if (run && (run.status !== 'success' || run.attempt?.draftTaskId)) return null
+  if (run?.attempt && (run.attempt.modelKey !== modelKey || run.attempt.vendorKey !== vendorKey)) return null
   const moments = [run?.startedAt, result.provenance?.timestamp, result.createdAt]
     .filter((value): value is number => typeof value === 'number' && Number.isFinite(value) && value > 0)
   if (!moments.length) return null
-  const remoteExpiresAt = [result.remoteExpiresAt, run?.remoteExpiresAt]
+  // 未声明样片有效期时，视频下载链接的到期时间不能当作任务号失效时间。
+  const remoteExpiresAt = archetype.sampleOf.spec.ttlHours === undefined ? undefined : [result.remoteExpiresAt, run?.remoteExpiresAt]
     .find((value): value is number => typeof value === 'number' && Number.isFinite(value) && value > 0)
   const recordedKind = text(result.taskKind)
   return {
@@ -84,24 +92,30 @@ export function sampleFactsOf(node: Pick<GenerationCanvasNode, 'runs'>, result: 
 }
 
 /** 节点版本栈里（当前版 + 历史）从这条样片出过的高清版。 */
-export function finalsMadeFrom(node: Pick<GenerationCanvasNode, 'result' | 'history'>, draftTaskId: string): GenerationNodeResult[] {
+export function finalsMadeFrom(node: Pick<GenerationCanvasNode, 'result' | 'history'>, draftTaskId: string, resolution?: string): GenerationNodeResult[] {
   const seen = new Set<string>()
   const out: GenerationNodeResult[] = []
   for (const result of [node.result, ...(node.history ?? [])]) {
     if (!result || seen.has(result.id)) continue
     seen.add(result.id)
-    if (isSampleFinalResult(result) && text(frozenExtras(result)?.draft_task_id) === draftTaskId) out.push(result)
+    const extras = frozenExtras(result)
+    if (isSampleFinalResult(result) && sampleSourceTaskId(extras) === draftTaskId
+      && (!resolution || text(extras?.resolution) === resolution)) out.push(result)
   }
   return out
 }
 
 /** 节点版本栈里按样片号找回那条样片（出高清时控制器据此定身份，不看节点现在选着谁）。 */
 export function sampleByTaskId(node: Pick<GenerationCanvasNode, 'result' | 'history' | 'runs'>, draftTaskId: string): SampleFacts | null {
+  let found: SampleFacts | null = null
   for (const result of [node.result, ...(node.history ?? [])]) {
+    if (text(result?.taskId) !== draftTaskId) continue
     const facts = sampleFactsOf(node, result)
-    if (facts && facts.draftTaskId === draftTaskId) return facts
+    if (!facts || facts.draftTaskId !== draftTaskId) continue
+    if (found && (found.vendorKey !== facts.vendorKey || found.modelKey !== facts.modelKey)) return null
+    found ??= facts
   }
-  return null
+  return found
 }
 
 /**
@@ -156,12 +170,15 @@ export function sampleRowOwnsProgress(node: Pick<GenerationCanvasNode, 'status' 
  * 再出一次没成的那次出高清要发的（任务中心那一行的「重试」、「全部重试」里出高清那几行）：只带样片号和清晰度。
  * 样片已不在版本栈里 / 已过期 → null：如实留着失败，不退回按节点设置重新出样片（D-1126-sd-hd-retry-route）。
  */
-export function sampleFinalRetryOf(node: Pick<GenerationCanvasNode, 'result' | 'history' | 'runs'>, draftTaskId: string, now: number): SampleFinalRequest | null {
+export function sampleFinalRetryOf(node: Pick<GenerationCanvasNode, 'result' | 'history' | 'runs'>, draftTaskId: string, now: number, requestedResolution?: string, expected?: GenerationNodeRunRecord['attempt']): SampleFinalRequest | null {
   const sample = draftTaskId ? sampleByTaskId(node, draftTaskId) : null
   if (!sample) return null
+  if (expected && (sample.vendorKey !== expected.vendorKey || sample.modelKey !== expected.modelKey)) return null
   const spec = sample.archetype.sampleOf.spec
   if (sampleExpiry(sample.createdAt, spec.ttlHours, now, sample.remoteExpiresAt)?.kind === 'expired') return null
-  return { draftTaskId, resolution: sampleFinalResolution(spec) }
+  // 升级前只有默认档。新记录有明确档位时，既不借节点当前设置，也不静默降档。
+  const resolution = requestedResolution ?? sampleFinalResolution(spec)
+  return spec.finalResolutions.includes(resolution) ? { draftTaskId, resolution } : null
 }
 
 export type SampleExpiry =

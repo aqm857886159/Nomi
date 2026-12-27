@@ -10,6 +10,7 @@ import {
   AUDIO,
   IMAGE_URLS,
   VIDEO_URLS,
+  AUDIO_URLS,
   FIRST_FRAME_IMAGE,
   LAST_FRAME_IMAGE,
   NEGATIVE_PROMPT,
@@ -30,11 +31,22 @@ export const KLING_V3 = videoModel({
   i2vBody: { mode: MODE, duration: DURATION, image_urls: IMAGE_URLS, audio: AUDIO, negative_prompt: NEGATIVE_PROMPT },
   i2vDrops: ["aspect_ratio"],
 });
-// 可灵 4.0：永远带声音、无 mode；图生 = 首帧（first_frame_image）+ 可选尾帧，比例跟随首帧（i2v 不声明比例）。可灵 3.0 是上一代。
+// 可灵 4.0 的三种新增方式由 fixedParams 区分。编辑和续写按官方允许的单元素 video_urls 发送。
 export const KLING_V4 = videoModel({
   modelKey: "kling-v4", labelZh: "可灵 4.0", archetypeId: "kling-v4",
-  t2vBody: { aspect_ratio: ASPECT, resolution: RESOLUTION, duration: DURATION },
-  i2vBody: { resolution: RESOLUTION, duration: DURATION, first_frame_image: FIRST_FRAME_IMAGE, last_frame_image: LAST_FRAME_IMAGE },
+  t2vBody: { aspect_ratio: ASPECT, resolution: RESOLUTION, duration: DURATION, nsfw_check: "{{request.params.nsfw_check}}" },
+  i2vBody: {
+    resolution: RESOLUTION, duration: DURATION, first_frame_image: FIRST_FRAME_IMAGE, last_frame_image: LAST_FRAME_IMAGE,
+    image_urls: IMAGE_URLS, video_urls: VIDEO_URLS, audio_urls: AUDIO_URLS, aspect_ratio: ASPECT_OPTIONAL,
+    omni_reference_task_type: "{{request.params.omni_reference_task_type}}", audio_setting: "{{request.params.audio_setting}}",
+    nsfw_check: "{{request.params.nsfw_check}}",
+  },
+  paramMap: {
+    rules: [
+      { wire: "aspect_ratio_wire", fromMany: ["aspect_ratio", "omni_reference_task_type"], transform: "kling4InputAspect" },
+      { wire: "audio_setting", fromMany: ["audio_setting", "omni_reference_task_type"], transform: "kling4InputAudio" },
+    ],
+  },
 });
 // 可灵 4.0 Flash（2026-11-12 整页对齐官方页，能力表 docs/models/capabilities/kling-v4-flash.md）：五种方式（文生 / 图生 / 全能参考 / 编辑 / 续写）。
 // 只有 720p（默认，不发清晰度）；比例选「auto」= 不发（omitAuto；图生与续写发比例会 400，由方式的声明保证不带）；

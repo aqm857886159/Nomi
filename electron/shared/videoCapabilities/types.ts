@@ -74,9 +74,13 @@ export type ArchetypeReferenceSlot = {
   max?: number;
   /** A provider may accept fewer inputs than the model itself. */
   vendorMax?: Readonly<Record<string, number>>;
+  /** Playback seconds of the actual media, independent of requested output length. */
+  durationLimits?: { minSeconds?: number; maxSeconds?: number; maxTotalSeconds?: number };
   inputKey?: string;
   asArray?: boolean;
   characterIndexed?: boolean;
+  /** A visible task-ID control can supply this slot instead of the media itself. */
+  sourceTaskIdParam?: string;
   requiresAnyOf?: ArchetypeReferenceSlotKind[];
   /** Filled together with any of these slots, the request is refused before it is sent. */
   excludes?: ArchetypeReferenceSlotKind[];
@@ -117,6 +121,15 @@ export type ArchetypeMode = {
   slots: ArchetypeReferenceSlot[];
   /** Combined file count across this mode's reference slots. */
   maxTotalReferences?: number;
+  /** Limits shared by the planner and the request builder. A task can supply a source instead of an uploaded clip. */
+  attachmentLimits?: {
+    maxBytes: number;
+    minCount?: number;
+    maxImages?: number;
+    files: readonly { slot: ArchetypeReferenceSlotKind; key: string; maxBytes: number }[];
+    documents?: { key: string; max: number; maxBytes: number };
+    sourceTask?: { key: string; alias: string; prefix: string; slot: ArchetypeReferenceSlotKind; enabled: boolean };
+  };
   expressionChannels?: ArchetypeExpressionChannel[];
   params: ModelParameterControl[];
   vendorParams?: Record<string, ModelParameterControl[]>;

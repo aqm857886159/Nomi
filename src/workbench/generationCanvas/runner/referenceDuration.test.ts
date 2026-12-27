@@ -1,0 +1,73 @@
+import { describe, expect, it } from 'vitest'
+import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
+import { resolveGenerationReferences } from './generationReferenceResolver'
+import { buildCatalogTaskRequest } from './catalogTaskActions'
+
+const kling = 'kling-v4'
+const position = { x: 0, y: 0 }
+function media(id: string, seconds?: number, type: 'video' | 'audio' = 'video', name = id): GenerationCanvasNode {
+  return {
+    id, title: id, kind: 'asset', position, meta: { videoDuration: 60, durationSeconds: 60 },
+    result: {
+      id: 'result-' + id, type, assetId: name, createdAt: 1, durationSeconds: seconds,
+      url: 'nomi-local://asset/p/' + name + (type === 'video' ? '.mp4' : '.wav'),
+    },
+  }
+}
+
+function prepare(modelKey: string, modeId: string, connected: GenerationCanvasNode[], unrelated: GenerationCanvasNode[] = []) {
+  const target: GenerationCanvasNode = {
+    id: 'target', kind: 'video', title: '', prompt: 'A quiet sunrise', position,
+    meta: { modelKey, modelVendor: 'apimart', archetype: { id: modelKey, modeId, modeChosenBy: 'human' } },
+  }
+  const nodes = [...unrelated, ...connected, target]
+  const edges = connected.map(({ id }, order) => ({ id: 'e-' + id, source: id, target: target.id, mode: 'reference' as const, order }))
+  const references = resolveGenerationReferences(target, { nodes, edges })
+  expect(references.archetypeMode?.mode.id).toBe(modeId)
+  return () => buildCatalogTaskRequest(target, { references }).request.extras
+}
+
+describe('measured media on the exact inputs sent by the canvas', () => {
+  it('sums only the retained Kling videos and checks each audio separately', () => {
+    const ref = (...sources: GenerationCanvasNode[]) => prepare(kling, 'reference', sources)
+    const v = media('v', 15)
+    const boundary = ref(v, media('w', 15), media('a', 5, 'audio'), media('b', 30, 'audio'))()
+    expect(boundary?.archetypeInput).toMatchObject({ video_urls: [v.result!.url, media('w').result!.url] })
+    expect(boundary).not.toHaveProperty('referenceDurations')
+    expect(ref(v, media('w', 15.01), media('unknown'))).toThrow(/30/)
+    expect(ref(v, media('a', 4.99, 'audio'))).toThrow(/5/)
+    expect(ref(v, media('a', 30.01, 'audio'))).toThrow(/30/)
+    const many = Array.from({ length: 5 }, (_, index) => media('v' + index, 6))
+    expect(ref(...many, media('unused', 45))()?.archetypeInput).toMatchObject({ video_urls: many.map(n => n.result!.url) })
+  })
+
+  it('keeps the edit minimum separate from extension and the provider’s trimming rule', () => {
+    expect(prepare(kling, 'edit', [media('v', 2.99)])).toThrow(/3/)
+    expect(prepare(kling, 'edit', [media('v', 3)])).not.toThrow()
+    expect(prepare(kling, 'edit', [media('v', 31)])).not.toThrow()
+    expect(prepare(kling, 'extend', [media('v', 2)])).not.toThrow()
+  })
+
+  it('checks both Omni channels and both source modes against the current result only', () => {
+    for (const model of ['gemini-omni-1.2-flash', 'gemini-omni-1.2-flash-ext']) {
+      for (const mode of ['edit', 'extend']) {
+        expect(prepare(model, mode, [media('v', 15.01)])).toThrow(/15/)
+        expect(prepare(model, mode, [media('v', 15)])).not.toThrow()
+      }
+    }
+    const omni = 'gemini-omni-1.2-flash'
+    const current = media('v')
+    current.history = [media('old', 33).result!]
+    expect(prepare(omni, 'edit', [current], [media('other', 45, 'video', 'v')])).not.toThrow()
+    expect(prepare(omni, 'edit', [media('bad', Infinity)])).not.toThrow()
+    const fallback = media('fallback', 50)
+    fallback.history = [media('version', 50).result!]
+    fallback.result = undefined
+    fallback.kind = 'video'
+    expect(prepare(omni, 'edit', [fallback])).not.toThrow()
+    const estimated = media('plan', 50)
+    delete estimated.result!.assetId
+    expect(prepare(omni, 'edit', [estimated])).not.toThrow()
+    expect(prepare(omni, 'edit', [media('a', 18), media('copy', 8, 'video', 'a')])).not.toThrow()
+  })
+})

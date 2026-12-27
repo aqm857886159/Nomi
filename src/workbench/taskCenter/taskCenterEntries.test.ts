@@ -305,6 +305,15 @@ describe('出高清那一行按样片号认（D-1126-sd-hd-retry-route）', () =
     expect(view.summary.failed).toBe(1)
   })
 
+  it('同一样片的 4k 失败按原档重试，非法档不能偷偷改成默认档', () => {
+    const retry = (sampleFinalResolution: string) => {
+      const row = { ...hdRow(), sampleFinalResolution }
+      return buildTaskCenterView({ entries: [row], batches, nodes: [sampleNode()], fallbackTitle: 'Shot', now: T0 + 2 * HOUR }).rows[0].action
+    }
+    expect(retry('4k')).toEqual({ kind: 'retry_sample_final', nodeId: 'v', sampleFinal: { draftTaskId: 'draft-1', resolution: '4k' } })
+    expect(retry('2160p')).toBeNull()
+  })
+
   it('更早的出高清失败行（之后又照常生成过）折叠进历史记录但仍保留只走再出高清，不走普通重试', () => {
     const later = entry({ id: 'later', batchId: 'b1', nodeId: 'v', state: 'success', enqueuedAt: T0 + 3 * HOUR })
     const view = buildTaskCenterView({ entries: [hdRow(), later], batches, nodes: [sampleNode()], fallbackTitle: 'Shot', now: T0 + 4 * HOUR })
@@ -328,6 +337,22 @@ describe('出高清那一行按样片号认（D-1126-sd-hd-retry-route）', () =
     expect(landed.rows[0]).toMatchObject({ group: 'done', outcome: 'success' })
     const older = buildTaskCenterView({ entries: [hdRow()], batches, nodes: [sampleNode({ history: [finalAt(T0 + HOUR / 2)] } as Partial<GenerationCanvasNode>)], fallbackTitle: 'Shot', now: T0 + 3 * HOUR })
     expect(older.rows[0]).toMatchObject({ outcome: 'error' })
+  })
+
+  it('FLUX 历史失败按原 hd 重试，不能交给现在的另一个连接', () => {
+    const key = 'flux-3-video-sample'
+    const result = {
+      ...sample, model: key,
+      provenance: { provider: 'apimart', timestamp: T0, params: { extras: { modelKey: key, archetype: { id: key, modeId: 't2v' } } } },
+    }
+    const action = (vendorKey: string) => {
+      const attempt = { vendorKey, modelKey: key, draftTaskId: sample.taskId, sampleFinalResolution: 'hd' }
+      const runs = [{ id: 'hd', status: 'error' as const, startedAt: T0 + HOUR, updatedAt: T0 + HOUR, error: 'HTTP 500 upstream', attempt }]
+      const source = sampleNode({ result, runs } as Partial<GenerationCanvasNode>)
+      return buildTaskCenterView({ entries: [], batches, nodes: [source], fallbackTitle: 'Shot', now: T0 + 2 * HOUR }).rows[0].action
+    }
+    expect(action('apimart')).toEqual({ kind: 'retry_sample_final', nodeId: 'v', sampleFinal: { draftTaskId: 'draft-1', resolution: 'hd' } })
+    expect(action('apimart--other')).toBeNull()
   })
 
   it('反例：普通失败行照旧是普通重试', () => {

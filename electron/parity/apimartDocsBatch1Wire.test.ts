@@ -311,6 +311,30 @@ describe("MiniMax H3-Max（APIMart）：1080P、首尾帧、多模态参考", ()
 describe("Seedream 5.5：透明背景、png、多图参考", () => {
   const K = { modelKey: "seedream-5-5", archetypeId: "seedream-5-5", kind: "image" as const };
 
+  // APIMart generation.md「4K output」2026-12-27。独立抄表，尤其不能用长边 4096 近似。
+  it.each([
+    ["16:9", "3840x2160"], ["9:16", "2160x3840"], ["1:1", "2880x2880"],
+    ["4:3", "3264x2448"], ["3:4", "2448x3264"], ["3:2", "3504x2336"],
+    ["2:3", "2336x3504"], ["21:9", "4368x1872"], ["2:1", "4064x2032"], ["1:2", "2032x4064"],
+  ])("4K %s → %s，文生与改图两条路都省掉 resolution", async (size, pixels) => {
+    const params = { size, resolution: "4K" };
+    for (const modeId of ["t2i", "edit"]) {
+      const edit = modeId === "edit";
+      const images = edit ? [IMG_A, IMG_B] : [];
+      const a = await canvas({ ...K, modeId, params, images });
+      const b = await run({ modelId: K.modelKey, modeId, mode: edit ? "image_edit" : "text_to_image",
+        params, refs: images.map((url) => image(url)) });
+      for (const body of [a, b]) {
+        expect(body).toMatchObject({ model: K.modelKey, size: pixels });
+        expect(body).not.toHaveProperty("resolution");
+        expect(body).not.toHaveProperty("layer_decomposition");
+        if (edit) expect(body.image_urls).toEqual(images);
+        else expect(body).not.toHaveProperty("image_urls");
+      }
+    }
+  });
+
+
   it("文生图透明背景 + png + 1.5K：两条路都发文档里的字段，不发 n / optimize_prompt_options", async () => {
     const params = { size: "16:9", resolution: "1.5K", background: "transparent", output_format: "png", watermark: true, nsfw_check: true };
     const a = await canvas({ ...K, modeId: "t2i", params });
@@ -358,6 +382,14 @@ describe("图层分离（Seedream 5.5 / 5.0 Pro）", () => {
       watermark: false, nsfw_check: false, image_urls: [IMG_A],
     });
   });
+
+  it.each(["auto", "1K", "1.5K", "2K"])("旧节点改图 4K 切分层只发送所选的 %s", async (layer_size) => {
+    const params = { size: "21:9", resolution: "4K", layer_size };
+    const body = await canvas({ ...K55, modeId: "layers", params, images: [IMG_A] });
+    expect(body).toMatchObject({ size: layer_size, layer_decomposition: true, image_urls: [IMG_A] });
+    expect(body).not.toHaveProperty("resolution");
+  });
+
 
   it("5.5 图层分离：开关是真布尔，层数 / 识别文字进选项，清晰度写成 size 档位，不发 background / resolution / 比例", async () => {
     // 节点上残留普通改图的比例 / 背景 / 清晰度：图层分离方式不声明它们，一个都不发。

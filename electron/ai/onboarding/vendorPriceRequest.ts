@@ -12,11 +12,16 @@ import type { PriceUnknownReason, VendorPriceQuery, VendorPriceRequest } from '.
 import { projectChannelFacts, resolveModelArchetype } from '../../shared/modelArchetypes'
 import { SEED_AUDIO_15_MODEL, seedAudioBillingTier, seedAudioReserveSeconds } from '../../shared/audioCapabilities/seedAudio15WireFacts'
 import { sampleBillingRequest } from '../../shared/videoCapabilities/sampleMode'
+import { FLUX_3_VIDEO_ARCHETYPE, MUSE_VIDEO_EXT_ARCHETYPE } from '../../shared/videoCapabilities/museFluxVideo'
+import { SEEDREAM_55_4K_SIZES, SEEDREAM_55_MODEL } from '../../shared/imageCapabilities/seedream55WireFacts'
+import { FLUX_3_VIDEO_SAMPLE_ARCHETYPE } from '../../shared/videoCapabilities/flux3VideoSample'
 import { autoTierCeiling } from '../../shared/videoCapabilities/paramConstraints'
 import { modelKindForTaskKind } from '../../shared/capabilityModeManifest'
 import { builtinVendorKeyOfKey } from '../../shared/builtinVendorIdentity'
 
 const defaultSnapshotFile = parsePriceSnapshot(priceSnapshotJson)
+const seedream55Exact4K = new Set(SEEDREAM_55_4K_SIZES.values())
+const isOmni12 = (modelId: string) => modelId === 'gemini-omni-1.2-flash' || modelId === 'gemini-omni-1.2-flash-ext'
 
 function resolveSnapshot(vendorKey: string, snapshot?: VendorPriceSnapshot | null): VendorPriceSnapshot | null {
   if (snapshot !== undefined) return snapshot
@@ -47,6 +52,8 @@ export const PRICE_IGNORED_KEYS_BY_WIRE_MODEL: Readonly<Record<string, ReadonlyS
   'wan3.0-video-prime': new Set(['generation_type']),
   // magi-2/generation.md: "All three generation modes use the same per-second rate."
   'magi-2': new Set(['omni_reference_task_type']),
+  // Omni 1.2 Ext 的系统指令不改变清晰度和计费秒数。
+  'gemini-omni-1.2-flash-ext': new Set(['system_prompt']),
   // HappyWan：model_parameters（generate_audio / seed / output_format）不改 credits 单价。
   'happywan': new Set(['model_parameters']),
   // 可灵 4.0：2026-12-20 核官方文档 /en/api-reference/videos/kling-v4/generation.md Billing ——
@@ -88,9 +95,13 @@ export const PRICE_UNQUOTABLE_KEYS: Readonly<Record<string, string>> = {
   mode: 'std / pro 档位仅用于匹配公开参考价',
   grounding: '联网检索开关，计费页未核过',
   steps: '采样步数，计费页未核过',
+  document_urls: '文档会占用附件额度，尚未核定其费用',
+  extend_from_task_id: '历史视频的计费规则未核定，仅已核过的型号可以按来源视频询价',
   source_task_id: '来源任务未说明时长。再生成变换有独立计价行时只用它定位来源',
   background: '图片只有 auto 才不改价（priceQueryFromFinalRequest 里单独放行），其余值会改价',
-  draft: '已声明的样片由 sampleBillingRequest 投影到父行，其他带 draft 的请求体不报价',
+  draft: '普通样片投影到父行，FLUX 3 Video 用独立样片单价，其他带 draft 的请求体不报价',
+  draft_from_task_id: '转正片单独全价收费，请求体不含原片时长和是否续拍，不按默认时长报价',
+  safety_tolerance: 'FLUX 3 Video 默认档之外未列出单独费率，仅按基础档粗估',
   draft_task_id: '样片转成片：按 token 单价结算（priceQueryFromFinalRequest 单独认这个键，给 token 原因），不进约价查询',
   thinking_level: '推理思考档位影响 reasoning tokens 用量，按实际 token 结算',
   media_resolution: '参考图细节档位决定每张输入图 token 数',
@@ -120,6 +131,8 @@ export function classifyPriceKey(wireModel: string, key: string, snapshot?: Vend
   if (PRICE_QUERY_KEYS.has(key) || PRICE_MEDIA_INPUT_KEYS.has(key)) return 'query'
   // 2026-12-25 核 /en/api-reference/videos/happywan/generation.md：dynamic_range 仅 happywan-prime 支持。
   if (wireModel === 'happywan-prime' && key === 'dynamic_range') return 'query'
+  if (key === 'extend_from_task_id' && isOmni12(wireModel)) return 'query'
+  if (wireModel === FLUX_3_VIDEO_ARCHETYPE.id && (key === 'mode' || key === 'draft')) return 'query'
   if (PRICE_IGNORED_KEYS.has(key)
       || PRICE_IGNORED_KEYS_BY_WIRE_MODEL[wireModel]?.has(key)
       || snapshot?.requestShape?.ignoredKeys?.includes(key)) return 'ignored'
@@ -247,7 +260,9 @@ export function selectPriceRequest(
   const vendor = catalog.vendors.find(row => row.key === vendorKey && row.enabled)
   if (!vendor) return null
   // 只投影计费请求，令牌和发送仍认原目录行。选映射和补默认值都要用同一份计费身份。
-  const sample = kind === 'video' ? sampleBillingRequest(original, resolveModelArchetype(selectedModel, {
+  // FLUX 样片有独立费率。用子行渲染保留 draft 或 draft_from_task_id，再由原变换归一到父行。
+  const fluxSample = builtinVendorKeyOfKey(vendorKey) === 'apimart' && selectedModel.modelKey === FLUX_3_VIDEO_SAMPLE_ARCHETYPE.id
+  const sample = kind === 'video' && !fluxSample ? sampleBillingRequest(original, resolveModelArchetype(selectedModel, {
     variant: every => variantFromRequestExtras(every, original.extras, selectedModel.modelKey),
   })) : null
   const request = sample ?? original
@@ -307,7 +322,12 @@ export function renderSelectionForSnapshot(
   const roughOnlyTransform = transform && shape.roughOnlyTransforms?.includes(transform)
   if (transform && !roughOnlyTransform && !shape.allowedTransforms?.includes(transform)) return null
   if (!URL.canParse(vendor.baseUrlHint || '')) return null
-  const rendered = renderSelection(selection)
+  // 画布询价在 IPC 前清空提示词。只给要求非空提示词的 FLUX 生成模板一个本地占位，
+  // 保留实际变换及校验。转正片模板没有 prompt，原请求、目录自填价和发送口都不改。
+  const maskedPrompt = builtinVendor === 'apimart' && kind === 'video'
+    && (model.modelKey === FLUX_3_VIDEO_ARCHETYPE.id || model.modelKey === FLUX_3_VIDEO_SAMPLE_ARCHETYPE.id)
+    && isJsonRecord(operation.body) && 'prompt' in operation.body && request.prompt === ''
+  const rendered = renderSelection(maskedPrompt ? { ...selection, request: { ...request, prompt: '…' } } : selection)
   // 模板渲染不出来：这次的选项还凑不成一次可问价的请求。
   if (!rendered) return { reason: 'auto-param' }
   try {
@@ -318,9 +338,10 @@ export function renderSelectionForSnapshot(
       const paths = allowedEndpoints[kind]
       if (!paths || !paths.includes(url.pathname)) return null
     }
-    const body = transform
+    const transformed = transform
       ? applyRequestTransformSync(transform, rendered.body, { baseUrl: vendor.baseUrlHint ?? '', request })
       : rendered.body
+    const body = maskedPrompt && isJsonRecord(transformed) ? { ...transformed, prompt: '' } : transformed
     if (!isJsonRecord(body) || typeof body.model !== 'string' || !body.model.trim()) return { reason: 'not-listed' }
     // 两种来源共用模板。按源文件提交时，最终报文里已经没有任务号。
     const modelId = isJsonRecord(operation.body) && 'source_task_id' in operation.body ? model.modelKey : body.model
@@ -375,12 +396,33 @@ export function priceQueryFromFinalRequest(final: FinalPriceRequest | SnapshotOn
   }
   const resolvedSnapshot = resolveSnapshot(vendorKey, snapshot)
   // 常规报价只允许「会进查询」或「核过不改价」的键。
-  // 样片转成片（请求体带样片号）：按 token 单价结算，用量出完才知道。
+  // FLUX 样片转正片按原模式、时长和目标清晰度全价结算，转正片请求本身缺少前两项。
+  if (body.draft_from_task_id !== undefined) return { reason: 'not-listed' }
+  const apimartVideo = kind === 'video' && builtinVendorKeyOfKey(vendorKey) === 'apimart'
+  const omni = apimartVideo && isOmni12(modelId)
+  const flux = apimartVideo && modelId === FLUX_3_VIDEO_ARCHETYPE.id
+  // Omni 的编辑继承源片时长，续写只计新增秒数。Muse 的同名任务来源没有已核定费率。
+  if (omni && body.nsfw_check === true) return { reason: 'not-listed' }
+  if (omni && (!rendered || body.omni_reference_task_type === 'edit')) return { reason: 'auto-param' }
+  const fromTask = hasMediaValue(body.extend_from_task_id)
+  if (fromTask && (!omni || body.omni_reference_task_type !== 'extend')) return { reason: 'not-listed' }
+  if (apimartVideo && modelId === MUSE_VIDEO_EXT_ARCHETYPE.id && body.duration === 'auto') return { reason: 'auto-param' }
+  // 可灵编辑和带视频参考要另算输入秒数和输入档，普通输出档不能代替。续写仅计新增时长。
+  if (apimartVideo && modelId === 'kling-v4') {
+    if (body.omni_reference_task_type === 'edit' && body.duration == null) return { reason: 'auto-param' }
+    if (body.omni_reference_task_type === 'edit' || (body.omni_reference_task_type === 'reference' && hasMediaValue(body.video_urls))) {
+      return { reason: 'not-listed' }
+    }
+  }
+  const mediaInput = fromTask || [...PRICE_MEDIA_INPUT_KEYS].some(key => hasMediaValue(body[key]))
+  if (flux && (body.mode === 'v2v') !== mediaInput) return { reason: 'not-listed' }
+  // Seedance 样片转成片按 token 单价结算，用量出完才知道。
   if (typeof body.draft_task_id === 'string' && body.draft_task_id.trim()) return { reason: 'token' }
   const quotable = (key: string) => ['query', 'ignored'].includes(classifyPriceKey(modelId, key, resolvedSnapshot))
     || (key === 'source_task_id' && rendered !== null && modelId !== body.model)
     || (key === 'background' && kind === 'image' && body.background === 'auto')
     || (key === 'nsfw_check' && body.nsfw_check === false)
+    || (flux && key === 'safety_tolerance' && body.safety_tolerance === FLUX_3_VIDEO_ARCHETYPE.modes[0]?.params.find(param => param.key === key)?.defaultValue)
     || (key === 'enable_gif' && body.enable_gif === false)
   const row = resolvedSnapshot && resolvedSnapshot.models[snapshotModelId(resolvedSnapshot, modelId)]
   const roughOnly = (row?.billing === 'tiered' || row?.billing === 'token') && row.roughEstimate
@@ -389,7 +431,8 @@ export function priceQueryFromFinalRequest(final: FinalPriceRequest | SnapshotOn
   // 仅识别过的输出选项可以按基础档粗估，未知键、审核费和无法解析的输入仍不进入常规报价。
   const assumedOptions = unsupported.length > 0 && row?.billing === 'per-unit'
     && (rendered?.request.kind === 'text_to_image' || rendered?.request.kind === 'text_to_video' || rendered?.request.kind === 'image_to_video')
-    && unsupported.every(key => key !== 'nsfw_check' && key !== 'draft' && classifyPriceKey(modelId, key, resolvedSnapshot) === 'unquotable')
+    && unsupported.every(key => !['nsfw_check', 'draft', 'extend_from_task_id', 'document_urls'].includes(key)
+      && classifyPriceKey(modelId, key, resolvedSnapshot) === 'unquotable')
   if (unsupported.length && !assumedOptions && !roughOnly) return { reason: 'not-listed' }
 
   const imageUrls = body.image_urls
@@ -444,8 +487,11 @@ export function priceQueryFromFinalRequest(final: FinalPriceRequest | SnapshotOn
   const autoCeiling = archetype && body.duration != null ? autoTierCeiling(archetype.modes, 'duration', body.duration) : undefined
   const defaults = rendered && row?.billing === 'per-unit' ? row : undefined
   const duration = autoCeiling ?? (body.duration === undefined ? channelFacts?.fixedOutput?.durationSeconds ?? defaults?.defaultDurationSec : body.duration)
+  // Seedream 5.5 的 4K 只发官方精确像素。询价从最终尺寸反查，不回填请求或套到分层。
+  const exact4K = rendered?.builtinVendor === 'apimart' && kind === 'image' && modelId === SEEDREAM_55_MODEL
+    && layerMax === undefined && typeof body.size === 'string' && seedream55Exact4K.has(body.size)
   const resolution = body.resolution === undefined
-    ? (roughOnly ? body.mode : defaults?.defaultResolution)
+    ? (exact4K ? '4K' : roughOnly ? body.mode : defaults?.defaultResolution)
     : body.resolution
   // 2026-12-25 核 /en/api-reference/videos/happywan/generation.md：
   // dynamic_range 仅 happywan-prime 支持，且 hdr 须显式配 body.resolution="4K"（排除 body.mode 兜底）。
@@ -461,6 +507,7 @@ export function priceQueryFromFinalRequest(final: FinalPriceRequest | SnapshotOn
     ? new Set([...Object.keys(row.flagSurcharges ?? {}), ...(row.unquotableFlags ?? [])])
     : new Set<string>()
   const flags: Record<string, boolean> = {}
+  if (flux && body.draft === true) flags.draft = true
   for (const key of declaredFlagKeys) {
     if (!(key in body) || body[key] === undefined) continue
     if (typeof body[key] !== 'boolean') return { reason: 'not-listed' }
@@ -477,7 +524,7 @@ export function priceQueryFromFinalRequest(final: FinalPriceRequest | SnapshotOn
       ...(dynamicRange ? { dynamicRange } : {}),
       ...(assumedOptions || rendered?.roughOnlyTransform ? { assumedOptions: true } : {}),
       referenceCount, hasAudio: audio ?? undefined,
-      hasVideoInput: contentMedia || [...PRICE_MEDIA_INPUT_KEYS].some(key => hasMediaValue(body[key])),
+      hasVideoInput: contentMedia || mediaInput,
       ...(Object.keys(flags).length > 0 ? { flags } : {}),
       ...(layerMax ? { layerSplit: { maxImages: layerMax } } : {}),
     },

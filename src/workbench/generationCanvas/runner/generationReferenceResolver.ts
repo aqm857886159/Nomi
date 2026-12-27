@@ -1,4 +1,5 @@
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../model/generationCanvasTypes'
+import type { MeasuredReference } from '../../../../electron/shared/videoCapabilities/crossFieldConstraints'
 import { sortEdgesByOrder } from '../model/graphOps'
 import { archetypeForNode, referenceAssetKindForNode } from '../agent/referenceEdgeCapability'
 import { validateEdgeKinds } from '../../../../electron/shared/canvas/edgeAdmission'
@@ -19,6 +20,7 @@ export type ResolvedGenerationReferences = {
    *  槽——B4 修：此前视频源 URL 漏进 referenceImages 当图片/首帧发，且 video_ref 槽只收 meta 上传。 */
   referenceVideos: string[]
   referenceAudios: string[]
+  referenceDurations?: ReadonlyMap<string, MeasuredReference | null>
   firstFrameUrl?: string
   lastFrameUrl?: string
   styleReferenceImages: string[]
@@ -226,7 +228,21 @@ function resolveReferencesWithFrames(
   let lastFrameEdge: GenerationCanvasEdge | undefined
   let relayEdge: GenerationCanvasEdge | undefined
   const edgeByImageUrl = new Map<string, GenerationCanvasEdge>()
+  const referenceDurations = archetypeMode?.mode.slots.some(slot => slot.durationLimits)
+    ? new Map<string, MeasuredReference | null>() : undefined
   const pushFromEdge = (url: string, edge: GenerationCanvasEdge) => {
+    if (referenceDurations) {
+      // 与这条边实际取出的地址核对。历史回退、海报及仅由剪辑计划推算的结果没有当前素材回执。
+      const result = nodesById.get(edge.source)?.result
+      const seconds = result?.durationSeconds
+      const receipt = result?.assetId || result?.assetRefId || result?.taskId || result?.previewState
+      const item: MeasuredReference | null = result && receipt && asUrl(result.url) === url
+        && (result.type === 'video' || result.type === 'audio') && typeof seconds === 'number' && Number.isFinite(seconds) && seconds > 0
+        ? { kind: result.type === 'video' ? 'video_ref' : 'audio_ref', seconds }
+        : null
+      const prior = referenceDurations.get(url)
+      referenceDurations.set(url, prior === undefined || (prior?.kind === item?.kind && prior?.seconds === item?.seconds) ? item : null)
+    }
     if (!edgeByImageUrl.has(url)) edgeByImageUrl.set(url, edge)
     pushUnique(referenceImages, url)
   }
@@ -430,6 +446,7 @@ function resolveReferencesWithFrames(
     referenceImages: imageReferenceImages,
     referenceVideos,
     referenceAudios,
+    ...(referenceDurations?.size ? { referenceDurations } : {}),
     firstFrameUrl,
     lastFrameUrl,
     styleReferenceImages,

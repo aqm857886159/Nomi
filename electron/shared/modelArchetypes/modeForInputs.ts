@@ -75,7 +75,7 @@ function hasSlot(mode: ArchetypeMode, kind: ArchetypeReferenceSlotKind): boolean
  * 把输入按偏好依次落进这个方式的格子：先落角色明确的（候选槽少的），再落通用的；守每格上限和方式的总数上限。
  * 首帧特意空着时，首尾帧方式的首帧格只收明说是首帧的输入。
  */
-function fitInputs(mode: ArchetypeMode, inputs: readonly ModeInput[], options: ModeForInputsOptions): Fit {
+function fitInputs(mode: ArchetypeMode, inputs: readonly ModeInput[], options: ModeForInputsOptions, allowTaskId = false): Fit {
   const filled = mode.slots.map(() => 0)
   const keepFirstEmpty = Boolean(options.firstFrameEmpty) && hasSlot(mode, 'last_frame')
   let budget = mode.maxTotalReferences ?? Number.POSITIVE_INFINITY
@@ -100,7 +100,8 @@ function fitInputs(mode: ArchetypeMode, inputs: readonly ModeInput[], options: M
       break
     }
   }
-  const required = mode.slots.every((slot, index) => filled[index]! >= slot.min)
+  // 显式选择时可先选方式再填源任务号。自动推断仍要求真实素材，避免单张图片落到改片。
+  const required = mode.slots.every((slot, index) => filled[index]! >= slot.min || (allowTaskId && Boolean(slot.sourceTaskIdParam)))
   return { taken, required, rankSum, relayed, filledKinds, filled }
 }
 
@@ -142,8 +143,8 @@ export function modeIsTaskChoice(mode: ArchetypeMode, archetype?: Pick<ModelArch
  * 没有输入时只有文字类 / 没有必需格的方式收得下。
  */
 export function modeTakesAllInputs(mode: ArchetypeMode, inputs: readonly ModeInput[], options: ModeForInputsOptions = {}): boolean {
-  if (!inputs.length) return mode.slots.every((slot) => slot.min === 0)
-  const fit = fitInputs(mode, inputs, options)
+  if (!inputs.length) return mode.slots.every((slot) => slot.min === 0 || Boolean(slot.sourceTaskIdParam))
+  const fit = fitInputs(mode, inputs, options, true)
   return fit.required && fit.taken === inputs.length
 }
 
@@ -215,6 +216,10 @@ export function modeForInputs(
   if (preferred && modeIsTaskChoice(preferred, archetype)) {
     const fit = fitInputs(preferred, inputs, options)
     return { mode: preferred, status: fit.required ? 'ok' : 'needsInput', taken: fit.taken }
+  }
+
+  if (preferred?.slots.some((slot) => slot.sourceTaskIdParam) && modeTakesAllInputs(preferred, inputs, options)) {
+    return { mode: preferred, status: 'ok', taken: inputs.length }
   }
 
   // ① 没放任何东西 → 文字生成（偏好只在几个文字方式之间挑）。档案没有文字生成：挑一个不要必需格的，否则要先放输入。

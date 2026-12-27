@@ -158,6 +158,8 @@ export type GenerationNodeRunAttempt = {
   modelKey: string
   /** 这次是从这条样片出高清（提交那一刻从请求的 draft_task_id 记下）；普通发送不带。 */
   draftTaskId?: string
+  /** 出高清当次选择。旧记录没有这个字段，按样片规格的默认档读取。 */
+  sampleFinalResolution?: string
 }
 
 /**

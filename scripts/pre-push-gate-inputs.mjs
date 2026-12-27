@@ -7,6 +7,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { executableUnits } from './check-mcp-tool-references-lib.mjs'
 import { TEST_FILE } from './lib/scanGuardDetect.mjs'
 import { TYPECHECK_INPUT } from './lib/typecheckProjects.mjs'
 
@@ -20,6 +21,17 @@ const SOURCE_EXTS = ['ts', 'tsx', 'mts', 'cts']
  * 给「登记类核对」用：触发条件是「新增 / 改动被登记对象」，不能只是核对自己的输入。
  */
 export const GATE_INPUTS = Object.freeze({
+  // 静态依赖随检查脚本的 import 闭包走。这里只补动态装配、扫描目录和从磁盘读取的数据。
+  'check:mcp-payload': { roots: [], exts: [], files: ['scripts/mcp-payload-baseline.json', 'scripts/mcp-payload-ledger.json'], entries: ['scripts/check-mcp-payload.ts'] },
+  'check:tool-face': { roots: ['electron/agentLane', 'electron/shared/agentCapabilities', 'electron/shared/agentLane', 'electron/harness'], exts: ['ts', 'mts', 'cts'], files: ['scripts/tool-face-baseline.json'], entries: ['scripts/check-tool-face.ts'] },
+  'check:agent-facing-tool-names': { roots: [], exts: [], files: ['docs/integrate-with-your-agent.md', 'scripts/agent-facing-tool-names-baseline.json'], entries: ['scripts/check-agent-facing-tool-names.mjs'], match: /^(?:agent-)?skills\/(?:.*\/)?SKILL\.md$/ },
+  'check:agent-tool-face-usecases': { roots: ['evals/datasets', 'docs/plan/agent-tool-face-v2-evidence'], exts: ['json'], files: ['tests/system/agent-tool-face-usecases.json'], entries: ['scripts/check-agent-tool-face-usecases.ts'], match: /^skills\/(?:.*\/)?SKILL\.md$/ },
+  'check:walkthrough-tool-args': { roots: ['tests/ux'], exts: ['mjs', 'mts', 'ts'], files: [], entries: ['scripts/check-walkthrough-tool-args.ts'] },
+  'check:mcp-tool-refs': { roots: [], exts: [], files: ['scripts/retired-tool-names.json'], entries: ['scripts/check-mcp-tool-references.ts'], match: /^(?:(?:docs|tests(?!\/agent-runtime\/))\/.*\.(?:js|mjs|mts|ts|tsx)|skills\/[^/]+\/SKILL\.md)$/, markdown: executableUnits },
+  'check:model-schema': { roots: [], exts: [], files: ['scripts/model-schema-baseline.json'], entries: ['scripts/check-model-schema.ts'] },
+  'check:model-face-snapshot': { roots: ['electron/shared/agentCapabilities', 'electron/agentLane', 'electron/capabilityCore'], exts: SOURCE_EXTS, files: ['scripts/model-face-baseline.json'], entries: ['scripts/check-model-face-frozen.mjs'], match: /^scripts\/model-face-baseline\// },
+  'check:verb-host-shapes': { roots: ['electron/shared/agentCapabilities', 'electron/agentLane', 'electron/capabilityCore'], exts: SOURCE_EXTS, files: ['scripts/provenance-unverifiable-baseline.json', 'electron/shared/generationShotEnvelope.ts', 'electron/shared/capabilityModeManifest.ts'], entries: ['scripts/check-verb-host-conformance.mjs', 'electron/agentLane/laneVerbTransport.ts'] },
+  'test:board-approvals': { roots: [], exts: [], files: [], entries: ['scripts/gates-evidence-approvals.node-test.mjs'], match: /^docs\/design\/boards\// },
   // 整库类型检查：不按工程挑，判据只有 TYPECHECK_INPUT 一条（合并树核验用同一条）
   typecheck: { roots: [], exts: [], files: [], match: TYPECHECK_INPUT, entries: ['scripts/typecheck.mjs', 'scripts/check-test-types.mjs'] },
   // 主题与 Tailwind 令牌门岗：推送前仅在改动主题令牌/Tailwind 配置/基线时触发，全仓扫描由 Cloud CI Contracts 运行
@@ -123,6 +135,12 @@ export function touchesGateInputs(name, changedFiles, root) {
   return changedFiles.map((file) => file.split(path.win32.sep).join('/')).some((file) => {
     if (fixed.has(file) || impl.has(file)) return true
     if (input.match?.test(file)) return true
+    // 与引用门本身共用代码围栏识别，普通 Markdown 不启动 tsx。
+    if (input.markdown && /^docs\/.+\.md$/.test(file)) {
+      const full = path.join(root ?? repoRoot, file)
+      if (!fs.lstatSync(full, { throwIfNoEntry: false })?.isFile()) return false
+      return input.markdown(fs.readFileSync(full, 'utf8'), file).length > 0
+    }
     const ext = path.posix.extname(file).slice(1)
     return input.exts.includes(ext) && input.roots.some((dir) => file.startsWith(`${dir}/`))
   })

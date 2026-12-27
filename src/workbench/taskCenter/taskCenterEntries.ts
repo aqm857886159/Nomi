@@ -166,10 +166,11 @@ function attemptControls(
   if (group === 'done' && outcome === 'error') {
     const draftTaskId = entry?.draftTaskId ?? run?.attempt?.draftTaskId
     if (entry || draftTaskId || (latest && node.status === 'error')) {
-      const error = (useNodeState && node?.error) || entry?.error || run?.error || ''
+      const error = (draftTaskId && (entry?.error || run?.error)) || (useNodeState && node?.error) || entry?.error || run?.error || ''
       const failure = generationFailureActions(error, run ?? node?.runs?.[0])
       if (offersPaidRerun(failure)) {
-        return { cancel: 'none', action: retryActionFor(draftTaskId, nodeId, node, now, latest, failureLeadOf(failure), failure.actionContext) }
+        const resolution = entry?.sampleFinalResolution ?? run?.attempt?.sampleFinalResolution
+        return { cancel: 'none', action: retryActionFor(draftTaskId, nodeId, node, now, latest, failureLeadOf(failure), failure.actionContext, resolution, run?.attempt) }
       }
       if (!recoverable) return { cancel: 'none', action: fixOnlyActionFor(failure, nodeId, node, latest) }
     }

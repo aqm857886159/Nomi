@@ -92,6 +92,7 @@ type GenerationPresentation = {
   primary: GenerationErrorAction
   secondary: GenerationErrorAction | null
   actionContext?: string
+  blockedSampleResolution?: string
   /** 见 errorTaxonomyDomains.UnchangedResend。 */
   unchangedResend: UnchangedResend
   vendorSide: boolean
@@ -255,6 +256,15 @@ function choosePresentation(facts: GenerationFailureEvidence): Draft {
   if ((transport.code === 'submission_not_sent' && !outboundCode?.startsWith('asset-')) || NOT_SENT_ADMISSION_CODES.has(transport.code ?? '')) {
     return local(transport.reason === 'connect_failed' ? 'network' : 'submission-not-sent')
   }
+  if (facts.blockedSampleResolution) {
+    return {
+      ...reportFor('input', facts.fullDisplayRaw, providerMessage),
+      primary: 'view-task', secondary: null, unchangedResend: 'not-offered',
+      blockedSampleResolution: facts.blockedSampleResolution,
+      reason: { key: 'generationCommon.sample.channelLimit' },
+      hint: { key: 'generationCommon.sample.channelLimitHint' },
+    }
+  }
   if (facts.noTextBrain) return local('model-config')
   if (facts.accountGate) {
     return reported('account-gate')
@@ -331,6 +341,14 @@ function choosePresentation(facts: GenerationFailureEvidence): Draft {
   if (['generation_input_changed', 'storyboard_content_conflict'].includes(transport.code ?? '')
     || facts.storyboardChanged) {
     return { ...local('local-refusal'), reason: { key: 'generationCommon.observability.error.storyboardContentChanged' }, primary: 'retry', secondary: null, unchangedResend: 'same-request' }
+  }
+  if (facts.finalRejected) {
+    return {
+      ...reportFor('input', facts.fullDisplayRaw, providerMessage),
+      primary: 'view-task', secondary: null, unchangedResend: 'not-offered',
+      reason: { key: 'generationCommon.sample.finalRejected' },
+      hint: { key: 'generationCommon.sample.finalRejectedHint' },
+    }
   }
   const category = transport.category
   if (category && Object.prototype.hasOwnProperty.call(TRANSPORT_REASON, category)) {

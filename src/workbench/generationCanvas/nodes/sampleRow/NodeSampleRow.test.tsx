@@ -43,7 +43,7 @@ function node(patch: Partial<GenerationCanvasNode> = {}): GenerationCanvasNode {
 const render = (subject: GenerationCanvasNode, props: { readOnly?: boolean } = {}): string =>
   renderToStaticMarkup(<NodeSampleRow node={subject} onFeedback={() => undefined} {...props} />)
 /** 一颗按钮键面上的字（去标签）。 */
-const buttonText = (html: string): string => (html.match(/<button[\s\S]*?<\/button>/)?.[0] ?? '').replace(/<[^>]*>/g, '')
+const buttonText = (html: string): string => (html.match(/<button[^>]*data-sample-make-final[\s\S]*?<\/button>/)?.[0] ?? '').replace(/<[^>]*>/g, '')
 
 beforeEach(() => {
   env.now = T0 + HOUR
@@ -67,6 +67,9 @@ describe('样片还在（★9-1 / ★9-2）', () => {
     expect(html).toContain('data-sample-expiry="days"')
     expect(html).toContain('generationCommon.sample.expiry.days{&quot;count&quot;:2}')
     expect(html).toContain('aria-label="generationCommon.sample.makeFinalAria{&quot;resolution&quot;:&quot;1080p&quot;}"')
+    expect(html).toContain('data-sample-resolution="1080p"')
+    expect(html).toContain('data-sample-resolution="4k"')
+    expect(html).not.toContain('2160p')
     expect(buttonText(html)).toBe('generationCommon.sample.makeFinal21.6')
     expect(html).not.toContain('data-sample-expiry-warning')
   })
@@ -119,6 +122,22 @@ describe('价估不出（★9-6 反例）', () => {
     expect(html).not.toContain('data-sample-cost')
     expect(html).toContain('aria-description="cost.description.unknown"')
   })
+})
+
+it('FLUX 重开保留失败的 hd 档、显示两档与全价提示，不套样片倒计时', () => {
+  const key = 'flux-3-video-sample'
+  const result = {
+    ...sampleResult(), model: key,
+    provenance: { provider: 'apimart', timestamp: T0, params: { extras: { modelKey: key, archetype: { id: key, modeId: 't2v' } } } },
+  } as GenerationNodeResult
+  const attempt = { modelKey: key, vendorKey: 'apimart', draftTaskId: 'draft-1', sampleFinalResolution: 'hd' }
+  const failed: GenerationNodeRunRecord = { id: 'hd', status: 'error', error: 'HTTP 500', startedAt: T0, updatedAt: T0, attempt }
+  const html = render(node({ result, runs: [failed] }))
+  expect(html).toContain('data-sample-resolution="fhd"')
+  expect(html).toContain('data-sample-resolution="hd"')
+  expect(html).toContain('data-sample-expiry="none"')
+  expect(html).toContain('generationCommon.sample.fullPrice')
+  expect(html).toContain('generationCommon.sample.makeFinalAria{&quot;resolution&quot;:&quot;hd&quot;}')
 })
 
 describe('出高清在路上 / 没成', () => {

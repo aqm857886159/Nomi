@@ -40,6 +40,7 @@ export type GenerationQueueEntry = {
    * 任务中心据此认「这一行是不是出高清」、重试时只带样片号；普通生成不带。
    */
   draftTaskId?: string
+  sampleFinalResolution?: string
 }
 
 export type GenerationQueueBatch = {
@@ -96,7 +97,7 @@ type GenerationQueueState = {
   batches: Record<string, GenerationQueueBatch>
   /** 登记整个计划（含后续波次）→ 这就是「排队可见」的全部秘密。返回 batchId。 */
   /** projectId：这批运行所属的项目（提交那一刻签发），不在登记时去读「当前项目」。 */
-  enqueueBatch: (waves: readonly (readonly string[])[], projectId: string, extra?: { draftTaskId?: string }) => string
+  enqueueBatch: (waves: readonly (readonly string[])[], projectId: string, extra?: Pick<GenerationQueueEntry, 'draftTaskId' | 'sampleFinalResolution'>) => string
   markRunning: (batchId: string, nodeId: string) => void
   /** countsTowardBrake=false 用于「上游本批失败 → 下游连带失败」：那不是模型挂了，不该触发刹车。 */
   markSettled: (
@@ -136,6 +137,7 @@ export const useGenerationQueueStore = create<GenerationQueueState>()((set, get)
           state: 'queued',
           enqueuedAt: now,
           ...(extra?.draftTaskId ? { draftTaskId: extra.draftTaskId } : {}),
+          ...(extra?.draftTaskId && extra.sampleFinalResolution ? { sampleFinalResolution: extra.sampleFinalResolution } : {}),
         })
       })
     })
@@ -316,8 +318,9 @@ export async function waitForQueueGate(batchId?: string): Promise<QueueGate> {
 }
 
 /** 单发生成（非批量）也进面板：自建 1 个节点的批次，否则面板对单发是瞎的。出高清带上样片号（只走单发）。 */
-export function beginSingletonBatch(nodeId: string, projectId: string, draftTaskId?: string): string {
-  return useGenerationQueueStore.getState().enqueueBatch([[nodeId]], projectId, draftTaskId ? { draftTaskId } : undefined)
+export function beginSingletonBatch(nodeId: string, projectId: string, draftTaskId?: string, sampleFinalResolution?: string): string {
+  const extra = draftTaskId ? { draftTaskId, ...(sampleFinalResolution ? { sampleFinalResolution } : {}) } : undefined
+  return useGenerationQueueStore.getState().enqueueBatch([[nodeId]], projectId, extra)
 }
 
 /** 该节点当前是否「已排队但还没开跑」——画布节点据此显示「排队中」。 */

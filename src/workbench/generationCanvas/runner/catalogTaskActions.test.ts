@@ -1163,3 +1163,18 @@ describe('resolveTaskKind — kind × 能力面穷举（防「档案桶/兜底�
     }
   })
 })
+
+it('opens a stored Muse text card with defaults and leaves any old source task and PDF behind', () => {
+  const node: GenerationCanvasNode = {
+    id: 'muse', kind: 'video', title: '', position: { x: 0, y: 0 }, prompt: 'waves',
+    meta: {
+      modelKey: 'muse-video-ext', modelVendor: 'apimart', vendor: 'apimart',
+      archetype: { id: 'muse-video-ext', modeId: 't2v' }, aspect_ratio: '16:9',
+      source_task_id: 'task_stale', extend_from_task_id: 'task_stale', document_urls: ['https://example.invalid/stale.pdf'],
+    },
+  }
+  const { request } = buildCatalogTaskRequest(node)
+  expect(request.extras).toMatchObject({ modelKey: 'muse-video-ext', duration: 10, generate_audio: true, aspect_ratio: '16:9' })
+  expect(JSON.stringify(request)).not.toContain('stale')
+  expect(node.meta?.source_task_id).toBe('task_stale')
+})

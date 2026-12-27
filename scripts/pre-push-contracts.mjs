@@ -77,6 +77,14 @@ export const PRE_PUSH_GATES = Object.freeze([
   { name: 'check:error-surface', when: (files) => touchesGateInputs('check:error-surface', files) },
   { name: 'check:heavy-path', when: (files) => touchesGateInputs('check:heavy-path', files) },
   { name: 'check:read-path-writes', when: (files) => touchesGateInputs('check:read-path-writes', files) },
+  // 工具面从 package.json 取同一份判据。可执行示例、接入指南和技能清单也可能只改文档。
+  { name: 'check:tool-face', when: (files) => touchesGateInputs('check:tool-face', files) },
+  { name: 'check:agent-facing-tool-names', docsToo: true, when: (files) => touchesGateInputs('check:agent-facing-tool-names', files) },
+  { name: 'check:mcp-payload', when: (files) => touchesGateInputs('check:mcp-payload', files) },
+  { name: 'check:agent-tool-face-usecases', docsToo: true, when: (files) => touchesGateInputs('check:agent-tool-face-usecases', files) },
+  { name: 'check:walkthrough-tool-args', when: (files) => touchesGateInputs('check:walkthrough-tool-args', files) },
+  { name: 'check:mcp-tool-refs', docsToo: true, when: (files) => touchesGateInputs('check:mcp-tool-refs', files) },
+  { name: 'check:model-schema', when: (files) => touchesGateInputs('check:model-schema', files) },
   { name: 'check:capability-lifecycle', when: (files) => touchesGateInputs('check:capability-lifecycle', files) },
   { name: 'check:no-default-overwrite', when: (files) => touchesGateInputs('check:no-default-overwrite', files) },
   { name: 'check:media-import-owner', when: (files) => touchesGateInputs('check:media-import-owner', files) },
@@ -182,6 +190,10 @@ function scanGuardBatch(files, nodeTests = false) {
  * 它只在改到它自己的文件时由 gateCommands 带上（见 gateCommands）。
  */
 export const SCAN_TESTS = Object.freeze([
+  // 这两项在 CI 中由变异测试驱动。本机只比对当前树，不复制仓库、不改基线。
+  { name: 'check:model-face-snapshot', argv: ['--import', 'tsx', 'scripts/check-model-face-frozen.mjs'], rerun: 'node --import tsx scripts/check-model-face-frozen.mjs', when: (files) => touchesGateInputs('check:model-face-snapshot', files) },
+  { name: 'check:verb-host-shapes', argv: ['--import', 'tsx', 'scripts/check-verb-host-conformance.mjs'], rerun: 'node --import tsx scripts/check-verb-host-conformance.mjs', when: (files) => touchesGateInputs('check:verb-host-shapes', files) },
+  { name: 'test:board-approvals', docsToo: true, argv: ['--test', 'scripts/gates-evidence-approvals.node-test.mjs'], rerun: 'node --test scripts/gates-evidence-approvals.node-test.mjs', when: (files) => touchesGateInputs('test:board-approvals', files) },
   // 设计实验室的纯 node 结构检查（#1145 在 CI 才撞到 mirrors 行号越界）；完整的 check:design-lab（tsc + 像素比对 + python 锁）留在 CI
   { name: 'check:design-lab-mirrors', argv: ['scripts/check-design-lab.mjs', '--mirrors-only'], rerun: 'node scripts/check-design-lab.mjs --mirrors-only', when: (files) => touchesGateInputs('check:design-lab-mirrors', files) },
   // 整库类型检查（10-09 #1137 合 main 后 3 处 TS2345，推送前不跑 typecheck）：增量模式复用 node_modules/.cache/nomi-typecheck 的缓存，首次约 100 秒、之后约 30 秒；最慢，排在任务队列最前。
@@ -241,8 +253,15 @@ export function gateCommands(scriptText, changedFiles) {
   commands.push(check)
   return commands.map((command) => {
     const argv = command.split(/\s+/)
-    if (argv[0] !== 'node') throw new Error(`推送前门岗只认 node 命令，遇到：${command}（要纳入就在 PRE_PUSH_GATES 里换成 node 脚本）`)
-    return argv.slice(1)
+    if (argv[0] === 'node') return argv.slice(1)
+    // 复用本地 tsx 加载器，仍由 runNode 管超时和进程树。只接运行脚本或它的 node:test。
+    if (argv[0] === 'pnpm' && argv[1] === 'exec' && argv[2] === 'tsx') {
+      const scripts = argv.slice(argv[3] === '--test' ? 4 : 3)
+      if (scripts.length && scripts.every((file) => /^(?:\.\/)?scripts\/[\w./-]+\.[cm]?[jt]s$/.test(file) && !file.includes('..'))) {
+        return ['--import', 'tsx', ...argv.slice(3)]
+      }
+    }
+    throw new Error('推送前门岗只认 node 命令或 pnpm exec tsx 脚本，遇到：' + command)
   })
 }
 
@@ -283,7 +302,7 @@ export function selectGates(files, platform = process.platform) {
   const policy = classifyValidationPolicy(files.map((file) => ({ path: file, status: 'M' })))
   const docsOnly = !policy.failClosed && policy.reason === 'docs_only'
   const picked = PRE_PUSH_GATES.filter((gate) => gate.when === null || ((!docsOnly || gate.docsToo) && (gate.when(files) || touchesImplementation(gate.name, files)))).map((gate) => gate.name)
-  if (!docsOnly) picked.push(...SCAN_TESTS.filter((scan) => scan.when(files) || touchesImplementation(scan.name, files)).map((scan) => scan.name))
+  picked.push(...SCAN_TESTS.filter((scan) => (!docsOnly || scan.docsToo) && (scan.when(files) || touchesImplementation(scan.name, files))).map((scan) => scan.name))
   // 相关单测：改了 src / electron / scripts / tests 下的源码才找（找法与不用 vitest related 的原因见 pre-push-related-tests.mjs）
   if (!docsOnly && files.some((file) => SOURCE_FILE.test(file))) picked.push(...related)
   if (!docsOnly && (LINT_GATE.when(files) || touchesImplementation(LINT_GATE.name, files))) picked.push(LINT_GATE.name)

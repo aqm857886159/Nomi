@@ -1,5 +1,6 @@
 // 失败原文里的各类「检测器」：看原文 / 供应商结构化字段，回答「是不是 X」。判定入口在 observability/errorTaxonomy.ts 的 decideProblem；
 // 这里只检测、不决定类别，也不产生任何词条文字。
+import { builtinVendorKeyOfKey } from './builtinVendorIdentity'
 import { detectBalance } from './vendorFailure'
 import { isRetrievalStageCode, matchNomiErrorCode, nomiErrorParams, stripNomiErrorCode } from './nomiErrorCodes'
 import { withoutIpcInvokeWrapper } from './contracts/ipcInvokeFailure'
@@ -583,6 +584,13 @@ export function readGenerationFailureEvidence(input: {
     get modelUnavailable() { return detectModelUnavailableUpstream(structured?.upstreamCode, upstream, raw) },
     /** 服务商这次回了话（非 2xx 或业务码）；本机请求头守卫、连不上之类没有。 */
     vendorAnswered: structured !== null && vendorAnswered(structured),
+    // APIMart 的其他 400 还可能是过期、当前通道离线、内容拒绝等。只认官方列出的这一条。
+    blockedSampleResolution: structured?.httpStatus === 400 && builtinVendorKeyOfKey(structured.vendorKey) === 'apimart'
+      && structured.rejectedFinal?.archetypeId === 'seedance-2.5-apimart-sample'
+      && structured.rejectedFinal.resolution === '4k'
+      && structured.upstreamMsg?.trim().toLowerCase() === 'the account that created this draft cannot render 4k; a video rendered from this draft only supports resolution 1080p (got: 4k)'
+      ? structured.rejectedFinal.resolution : undefined,
+    finalRejected: structured?.httpStatus === 400 && Boolean(structured.rejectedFinal),
     /** 等到一半没等到：主进程说清是哪一种的那句话（等了多少秒、中途断了）。连接层抛出来的英文原因不算。 */
     waitingSentence: structured?.reasonCode === 'response_timeout' ? structured.upstreamMsg?.trim() || undefined : undefined,
     /** 上游码点名了某个参数（见 UPSTREAM_CODE_KINDS 的 input 行）。 */

@@ -414,6 +414,10 @@ export function laneViewModel(
       const denial = denials.get(toolCall.toolCallId)
       const baseReceipt = receiptFor(part, labels, false)
       const { summary: _summary, ...withoutSummary } = baseReceipt
+      if (isError && meta?.stopOutcome === 'stopped') {
+        push({ kind: 'tool', receipt: { ...withoutSummary, status: 'output-denied', stopOutcome: 'stopped' } })
+        continue
+      }
       const text = laneToolTextOf(toolCall)
       const undone = meta?.nextAction?.undone
       let failureEnvelope = isError ? meta?.failure : undefined
@@ -439,6 +443,7 @@ export function laneViewModel(
                 label: labels.answered, summary: redactResidentSensitiveText(denial.reason), trailing: '' }
             : { ...withoutSummary, status: 'output-denied' }
           : { ...(isError ? withoutSummary : baseReceipt), status: settledStatus(isError, false),
+            ...(isError && meta?.stopOutcome === 'check' ? { stopOutcome: 'check' as const } : {}),
             ...(failure ? { summary: redactResidentSensitiveText(failure) } : {}),
             ...(undone ? { summary: labels.toolSummary(toolName, { undone }) } : {}),
             ...(failureEnvelope ? { failure: failureEnvelope } : {}),

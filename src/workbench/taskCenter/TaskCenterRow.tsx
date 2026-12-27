@@ -117,8 +117,9 @@ function resolveActionLabel(
   if (!action) return ''
   if (action.kind === 'reveal_export_output') return t('taskCenter.exportJob.revealOutput')
   if (action.kind === 'return_to_export') return t('taskCenter.exportJob.returnToExport')
-  if (action.kind === 'make_sample_hd') return t('generationCommon.sample.makeFinal')
-  if (action.kind === 'retry_generation' || action.kind === 'retry_sample_final') return t('taskCenter.row.retry')
+  if (action.kind === 'make_sample_hd') return t('generationCommon.sample.paidFinal', { resolution: action.sampleFinal.resolution })
+  if (action.kind === 'retry_sample_final') return t('generationCommon.sample.retryFinal', { resolution: action.sampleFinal.resolution })
+  if (action.kind === 'retry_generation') return t('taskCenter.row.retry')
   if (action.kind === 'fix_failure') return narrateErrorActionLabel(action.lead, 'primary')
   if (action.kind === 'recover_generation') return t('generationCommon.production.runAction.retry-retrieval')
   return row.cancel === 'free' ? t('taskCenter.row.cancel') : t('taskCenter.row.interrupt')
@@ -339,9 +340,6 @@ export function TaskRow({
                   size="sm"
                   variant={isPrimaryAction ? 'primary' : 'default'}
                   data-task-action={row.action.kind}
-                  aria-label={row.action.kind === 'make_sample_hd'
-                    ? t('generationCommon.sample.makeFinalAria', { resolution: row.action.sampleFinal.resolution })
-                    : undefined}
                   onClick={(event) => {
                     event.stopPropagation()
                     onAction()
@@ -401,7 +399,7 @@ export function TaskRow({
                     }}
                     className="shrink-0"
                   >
-                    {t('taskCenter.row.retry')}
+                    {t('generationCommon.sample.retryFinal', { resolution: attempt.action.sampleFinal.resolution })}
                   </WorkbenchButton>
                 ) : null}
               </div>

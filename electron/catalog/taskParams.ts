@@ -19,7 +19,7 @@ import { chatImageParts, jsonImageEditInput } from "./referenceCarrierShapes";
 import type { ParameterReferenceSelection } from "./parameterReferenceContract";
 import { resolveWireModel, WIRE_MODEL_PARAM } from "../shared/modelArchetypes/wireModelIdentity";
 import { serializeReferenceParams } from "./outboundReferenceUrl";
-import { referenceValueCount, slotsOmittedByExcludes, validateModeConstraints, variantAllowsMode, type ModeInputEvidence, type ReferenceCounts } from "../shared/videoCapabilities/crossFieldConstraints";
+import { hasVideoOperation, referenceValueCount, taskSourceFor, slotsOmittedByExcludes, validateModeConstraints, variantAllowsMode, type ModeInputEvidence, type ReferenceCounts } from "../shared/videoCapabilities/crossFieldConstraints";
 import { modeTransportFor } from "../shared/videoCapabilities/modeTransport";
 import type { ArchetypeMode, ArchetypeReferenceSlotKind, ModelArchetype } from "../shared/modelArchetypes/types";
 import { declarationForMode } from "../shared/generationLowering/declarationForMode";
@@ -156,7 +156,20 @@ export function applyHeadlessParamDefaults(
   const resolvedVariant = wireArchetype ? resolveArchetypeVariant(wireArchetype, variant(wireArchetype)) : null;
   const variantIsModeRestricted = Boolean(resolvedVariant?.allowedModeIds);
   const archetype = declaredArchetypeForMode ?? (variantIsModeRestricted ? wireArchetype : null);
-  const explicitModeId = selected.modeId ?? (archetype && variantIsModeRestricted ? explicitModeIdFromFixedParams(archetype, extras) : undefined);
+  // 共用图生模板的改片/续写不能按首个图生方式发。已记录的方式仍由参数主人覆盖旧的固定参数。
+  const videoOperations = archetype?.kind === "video" && archetype.modes.some(hasVideoOperation);
+  const explicitModeId = selected.modeId ?? (archetype && (variantIsModeRestricted || videoOperations)
+    ? explicitModeIdFromFixedParams(archetype, extras) : undefined);
+  if (archetype && videoOperations && !selected.modeId && extras) {
+    const nested = isJsonRecord(extras.archetypeInput) ? extras.archetypeInput : {};
+    for (const candidate of archetype.modes) {
+      for (const key of Object.keys(candidate.fixedParams ?? {})) {
+        if (extras[key] != null && nested[key] != null && extras[key] !== nested[key]) {
+          throw modeInputRefusal(archetype, candidate, {}, { kind: "parameter", key });
+        }
+      }
+    }
+  }
   if (archetype && explicitModeId && !variantAllowsMode(resolvedVariant, explicitModeId)) {
     throw new ModeRouteMissingError(
       `Mode "${explicitModeId}" is not supported by variant "${resolvedVariant?.modelKey ?? resolvedVariant?.id ?? selected.modelKey}".`,
@@ -168,7 +181,8 @@ export function applyHeadlessParamDefaults(
         ? archetype.modes.find((candidate) => modeTransportFor(candidate, archetype, vendorKey) === taskKind)
         : (archetypeId ? modeWhenUnrecorded(archetype, taskKind, vendorKey) : undefined))
     : undefined;
-  if (archetype && variantIsModeRestricted && (!mode || modeTransportFor(mode, archetype, vendorKey) !== taskKind)) {
+  if (archetype && (variantIsModeRestricted || videoOperations) &&
+      (!mode || (explicitModeId && mode.id !== explicitModeId) || modeTransportFor(mode, archetype, vendorKey) !== taskKind)) {
     throw new ModeRouteMissingError(
       `Task kind "${taskKind}" is not supported by variant "${resolvedVariant?.modelKey ?? resolvedVariant?.id ?? selected.modelKey}".`,
     );
@@ -182,7 +196,17 @@ export function applyHeadlessParamDefaults(
     && !sizeDefaultIsRatioSemantic(archetypeId, taskKind, archetypeId && modeSelection ? modeDefaultsOf(modeSelection) : undefined, mappingDefaults)
     ? (() => { const { size: _dropped, ...rest } = extras; return rest; })()
     : extras;
-  const owned = modeSelection ? effectiveModeParams({ ...modeSelection, stored: guarded ?? {} }).params : guarded;
+  // 模板最后铺 archetypeInput。同步剥掉旧方式专属的控件键，保留媒体，不把默认值写回投影。
+  let inputs = guarded;
+  if (videoOperations && modeSelection && guarded && isJsonRecord(guarded.archetypeInput)) {
+    const { dropped } = effectiveModeParams({ ...modeSelection, stored: guarded.archetypeInput });
+    if (dropped.length) {
+      const projection = { ...guarded.archetypeInput };
+      for (const key of dropped) delete projection[key];
+      inputs = { ...guarded, archetypeInput: projection };
+    }
+  }
+  const owned = modeSelection ? effectiveModeParams({ ...modeSelection, stored: inputs ?? {} }).params : inputs;
   // 出口编码：门里的参数值是内部类型（RunningHub 时长 12），这里按档案声明的报文写法编回去（"12"）。放在补供应商操作默认值
   // 之前——那些默认本来就是报文写法，一个字节都不动。方式不知道就看全部方式。
   // 图层分离：① 自定义调用脚本只返回裸媒体地址、带不回图层坐标与顺序，在付费前直接拒发；
@@ -368,6 +392,36 @@ function assertModeAcceptsInputs(
   const evidence = modeInputEvidence(mode, values, createBody, selected, route);
   // The template overlays archetypeInput last. Validate the same effective scalars.
   const effective = isJsonRecord(values.archetypeInput) ? { ...values, ...values.archetypeInput } : values;
+  if (evidence.route === "seen" && archetype.kind === "video" && archetype.modes.some(hasVideoOperation)) {
+    // 同一模板会读多个方式的槽。拒绝显式夹带别的方式的媒体，不能只数本方式接得下的那几件。
+    const accepted = new Set(mode.slots.map((slot) => slot.inputKey));
+    // Unnamed frame slots can consume a template alias (Wan takes its first frame via image_urls).
+    // An explicit source slot must still use its own key, even in a template shared with another mode.
+    const bodyKeys = bodyReferencedParamKeys(createBody);
+    for (const key of bodyKeys) {
+      const family = referenceKeyCapacityDeclarationFor(key, selected)?.family;
+      if (family && mode.slots.some((slot) => !slot.inputKey && SLOT_ACCEPTS[slot.kind].includes(family))) accepted.add(key);
+    }
+    const reject = (key: string): never => {
+      throw modeInputRefusal(archetype, mode, evidence.counts, { kind: "parameter", key });
+    };
+    for (const candidate of archetype.modes) {
+      for (const { inputKey } of candidate.slots) {
+        if (inputKey && !accepted.has(inputKey) && referenceValueCount(effective[inputKey])) reject(inputKey);
+      }
+    }
+    const task = taskSourceFor(mode);
+    if (task) {
+      const nested = isJsonRecord(values.archetypeInput) ? values.archetypeInput : {};
+      for (const key of [task.key, task.alias]) {
+        if (!key || values[key] == null) continue;
+        if (Object.prototype.hasOwnProperty.call(nested, key) && nested[key] !== values[key]) reject(key);
+      }
+      if ((effective[task.key] || (task.alias && effective[task.alias])) && !bodyKeys.includes(task.key)) {
+        reject(task.key);
+      }
+    }
+  }
   const violation = validateModeConstraints(mode, effective, evidence);
   if (!violation) return;
   throw modeInputRefusal(archetype, mode, evidence.counts, violation);

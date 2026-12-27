@@ -4,6 +4,7 @@ import { builtinVendorSeed } from "../../catalog/builtinVendorSeeds";
 import { parsePriceSnapshot, snapshotModelId, type SnapshotUnitRow, type VendorPriceSnapshot } from "../../catalog/priceSnapshotShape";
 import priceSnapshotJson from "../../catalog/priceSnapshot.json";
 import { builtinVendorKeyOfKey } from "../../shared/builtinVendorIdentity";
+import { FLUX_3_VIDEO_ARCHETYPE } from "../../shared/videoCapabilities/museFluxVideo";
 import { modelKindForTaskKind } from "../../shared/capabilityModeManifest";
 import type {
   DurationMultiplierNotice,
@@ -223,6 +224,18 @@ export function priceFromSnapshot(query: VendorPriceQuery, vendor: VendorPriceSn
     const base = autoResolution ? keys.find(k => !/-(input|audio|refvideo)$/.test(k)) : resolution;
     if (!base) return none("not-listed");
     tier = base + (audioRate && query.hasAudio ? "-audio" : "");
+  }
+  if (video && modelId === FLUX_3_VIDEO_ARCHETYPE.id && builtinVendorKeyOfKey(query.vendorKey) === "apimart") {
+    // 参考规格可能没有清晰度。快照首键是 draft，不能让普通生成碰巧按样片价展示。
+    if (query.flags?.draft === true) {
+      if (!autoResolution && resolution !== FLUX_3_VIDEO_ARCHETYPE.sampleMode?.draftResolution) return none("not-listed");
+      tier = "draft";
+    } else if (autoResolution) {
+      const standard = FLUX_3_VIDEO_ARCHETYPE.modes[0]?.params.find(param => param.key === "resolution")?.defaultValue;
+      if (typeof standard !== "string") return none("not-listed");
+      tier = standard;
+    }
+    if (hasVideoInput) tier = `v2v-${tier}`;
   }
   const rate = row.unitRates[tier];
   if (rate === undefined) return none("not-listed");

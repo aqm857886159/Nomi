@@ -396,5 +396,10 @@ export function referenceKeyCapacityDeclarationFor(
 /** 通用参考键全集由同一份带媒体类别的声明表派生。 */
 export const GENERIC_REFERENCE_KEYS: ReadonlySet<string> = new Set([
   ...REFERENCE_KEY_DECLARATIONS.keys(),
+  // Documents are references for cleanup and URL sanitisation. Do not lower them into an image, video or audio slot.
+  ...Array.from(everyBuiltInArchetype()).flatMap((archetype) => archetype.modes.flatMap((mode) => {
+    const docs = mode.attachmentLimits?.documents;
+    return docs ? [docs.key] : [];
+  })),
   REFERENCE_PARKED_KEY,
 ]);

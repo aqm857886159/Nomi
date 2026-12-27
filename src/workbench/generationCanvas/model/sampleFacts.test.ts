@@ -78,13 +78,14 @@ describe('是不是样片：只读结果自己的来历', () => {
   it('样片行出的结果是样片：样片号、发给谁、出片时刻都读得出', () => {
     const facts = sampleFactsOf({ runs: [] }, sampleResult())
     expect(facts).toMatchObject({ draftTaskId: 'draft-1', vendorKey: 'apimart', modelKey: 'doubao-seedance-2.5-sample', createdAt: T0 })
-    expect(facts?.archetype.sampleOf.spec).toEqual({ ttlHours: 72, draftResolution: '480p', finalResolutions: ['1080p'] })
+    expect(facts?.archetype.sampleOf.spec).toEqual({ ttlHours: 72, draftResolution: '480p', finalResolutions: ['1080p', '4k'] })
   })
 
   it('反例：普通 2.5 出的 480p、老项目没来历的结果、高清版本身，都不是样片', () => {
     expect(sampleFactsOf({ runs: [] }, plainResult())).toBeNull()
     expect(sampleFactsOf({ runs: [] }, { ...sampleResult(), provenance: undefined } as GenerationNodeResult)).toBeNull()
     expect(sampleFactsOf({ runs: [] }, finalResult())).toBeNull()
+    expect(sampleFactsOf({ runs: [] }, sampleResult('s2', 'https://example.invalid/video.mp4'))).toBeNull()
     expect(isSampleFinalResult(finalResult())).toBe(true)
     expect(isSampleFinalResult(sampleResult())).toBe(false)
   })
@@ -123,6 +124,27 @@ it('从真实归一化结果读取冻结的文生方式，发送键和高清按�
   expect(final?.request.extras).toMatchObject({ draft_task_id: 'sample-quote', resolution: '1080p', archetype: { modeId: 'sample-final' } })
   expect(priceQueryFromRequest(final!, catalog)).toEqual({ reason: 'token' })
   expect(quoteFinalRequest(final!, catalog)).toMatchObject({ kind: 'unknown', reason: 'token', asOf: '2026-12-25' })
+})
+
+it('FLUX 样片与成片保留原连接，拒绝混搭型号、来源冲突与未完成回执', () => {
+  const key = 'flux-3-video-sample'
+  const extras = { modelVendor: 'apimart--original', modelKey: key, archetype: { id: key, modeId: 'v2v' } }
+  const result = (delta = {}, provider = 'apimart') => ({
+    ...sampleResult('flux', 'task_flux'), model: key, remoteExpiresAt: T0 + HOUR,
+    provenance: { provider, timestamp: T0, params: { extras: { ...extras, ...delta } } },
+  }) as GenerationNodeResult
+  const facts = sampleFactsOf({}, result())
+  expect(facts).toMatchObject({ vendorKey: 'apimart--original', modelKey: key, taskKind: 'image_to_video' })
+  expect(sampleFinalRetryOf(node({ result: result() }), 'task_flux', T0 + 90 * HOUR)).toEqual({ draftTaskId: 'task_flux', resolution: 'fhd' })
+  expect(sampleFactsOf({}, result({ modelKey: 'flux-3-video' }))).toBeNull()
+  expect(sampleFactsOf({}, result({}, 'apimart--other'))).toBeNull()
+  expect(sampleFactsOf({ runs: [run({ id: 'r', resultId: 'flux', status: 'running' })] }, result())).toBeNull()
+  const final = { archetype: { id: key, modeId: 'sample-final' }, draft_from_task_id: 'task_flux', resolution: 'hd' }
+  expect(isSampleFinalResult(result(final))).toBe(true)
+  expect(isSampleFinalResult(result({ ...final, draft_task_id: 'task_wrong' }))).toBe(false)
+  expect(sampleFactsOf({}, result({ draft_from_task_id: 'task_flux' }))).toBeNull()
+  const stale = node({ prompt: 'new', meta: { ...extras, archetype: { id: key, modeId: 't2v' }, draft_from_task_id: 'task_flux' } })
+  expect(() => buildCatalogTaskRequest(stale)).toThrow()
 })
 
 describe('还剩多久（C-D3）', () => {

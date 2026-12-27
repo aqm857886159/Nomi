@@ -74,6 +74,7 @@ const DEFAULT_COLLAPSED: readonly string[] = [
   'pixverse-v6-max',
   'muse-video-ext',
   'flux-3-video',
+  'flux-3-video-sample',
   'Omni-Flash-Ext',
   'gemini-omni-1.2-flash',
   'gemini-omni-1.2-flash-ext',

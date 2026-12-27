@@ -242,6 +242,8 @@ export function checkRequestFields(table: CapabilityTable, requestFields: Readon
 
 // 表 → 官方夹具（tests/fixtures/vendor-official/apimart/<modelKey>.json）。
 const FIXTURE_BY_ARCHETYPE: Record<string, string> = {
+  'kling-v4': 'request-fields/kling-v4',
+  'muse-video-ext': 'request-fields/muse-video-ext',
   'kling-v4-flash': 'kling-v4-flash', 'kling-v4.5-preview': 'kling-v4.5-preview', 'seedance-2-6-apimart': 'seedance-2-6', 'minimax-h3-apimart': 'MiniMax-H3', 'minimax-h3-max': 'MiniMax-H3-Max', 'seedance-2.5-apimart': 'doubao-seedance-2.5',
   'kling-3.0': 'kling-v3', 'veo-3.1': 'veo3.1-fast', 'wan-3.0-apimart': 'wan3.0-video',
   'veo3.1-fast-official': 'request-fields/veo3.1-official', 'veo3.1-quality-official': 'request-fields/veo3.1-official',
@@ -366,7 +368,7 @@ describe('capability tables (docs/models/capabilities) vs archetypes', () => {
     const table = tables.find((t) => t.archetypeId === 'seedance-2.5-apimart')!
     const archetype = archetypeFor(table)
     expect(archetype.sampleMode, '2.5 档案应当声明样片规格').toBeTruthy()
-    const drifted: ModelArchetype = { ...archetype, sampleMode: { ...archetype.sampleMode!, ttlHours: 48, finalResolutions: ['1080p', '4k'] } }
+    const drifted: ModelArchetype = { ...archetype, sampleMode: { ...archetype.sampleMode!, ttlHours: 48, finalResolutions: ['1080p'] } }
     expect(checkTable(table, drifted).filter((p) => p.includes('与档案的样片规格不符'))).toHaveLength(2)
     const untokened = { ...table, rows: table.rows.map((row) => ({ ...row, tokens: row.tokens.filter((t) => t.kind !== 'sample') })) }
     expect(checkTable(untokened, archetype).filter((p) => /样片规格 (ttl|draft|final)/.test(p))).toHaveLength(3)
@@ -389,7 +391,7 @@ describe('capability tables (docs/models/capabilities) vs archetypes', () => {
   })
 
   // 输入约束（requiresAnyOf / slotEmpty）会让主进程发送前拒收，只准写在「文档原话是硬约束」的地方：
-  // 档案要有能力表、表里那一行的引文带 not supported / requires / must。文档只是「建议」（如 Wan 3.0「音频不建议单独使用」）不准写。
+  // 档案要有能力表，原文要明确禁止、强制、限定条件或依赖。限定与依赖句还要逐字核对当前字段的官方夹具。文档只是「建议」（如 Wan 3.0「音频不建议单独使用」）不准写。
   // 能力表之前就有的 Seedance 2.0 家族列在下面，理由写明；新加一个档案的约束而没有表 → 红。
   const CONSTRAINTS_BEFORE_TABLES: Record<string, string> = {
     'seedance-2': '2.0 家族参考音频须配图或视频，能力表之前就声明（2.5 已解除，见 seedance25.ts）',
@@ -399,6 +401,31 @@ describe('capability tables (docs/models/capabilities) vs archetypes', () => {
     'minimax-h3-apimart': '原由 apimart-minimax-h3 请求变换判「音频不能单独输入」，2026-11-14 搬进档案；原文同 H3-Max 表「audio alone is not supported」',
   }
   const HARD_CONSTRAINT_QUOTE = /not supported|requires|must/i
+
+  // Some providers state a dependency as a direct scope or a paired instruction. The rule must
+  // concern the same request field and match its captured documentation, including the qualifier.
+  function quotedDependency(row: TableRow, fields: readonly RequestField[]): boolean {
+    if (HARD_CONSTRAINT_QUOTE.test(row.quote)) return true
+    const named = fieldsClaimedByRow(row)
+    if (!fields.some(field => named.has(field.name) && field.quote === row.quote)) return false
+    if (row.tokens.some(t => t.kind === 'when')) {
+      return /^Only for [a-z -]+ with reference (?:videos|images|audio)\.$/i.test(row.quote)
+    }
+    return row.tokens.some(t => t.kind === 'requires') &&
+      /^To supply an? [a-z -]+, also supply an? [a-z -]+\.$/i.test(row.quote)
+  }
+
+  it('rejects advice, unverified instructions and an unrelated field for direct dependencies', () => {
+    const quote = 'To supply an ending frame, also supply an opening frame.'
+    const source = { name: 'last_frame_image', quote, source: 'test', fetchedAt: 'test' }
+    const row = { item: source.name, quote, disposition: '露出', tokens: [{ kind: 'requires', value: 'auto/last_frame=first_frame' }] }
+    expect(quotedDependency(row, [source])).toBe(true)
+    expect(quotedDependency(row, [])).toBe(false)
+    expect(quotedDependency(row, [{ ...source, name: 'model' }])).toBe(false)
+    const advice = 'For best results, also supply an opening frame.'
+    expect(quotedDependency({ ...row, quote: advice }, [{ ...source, quote: advice }])).toBe(false)
+    expect(quotedDependency({ ...row, tokens: [{ kind: 'when', value: 'auto/video=origin:slotEmpty:video_ref' }] }, [source])).toBe(false)
+  })
 
   function inputConstraintSites(archetype: ModelArchetype): string[] {
     const sites: string[] = []
@@ -422,7 +449,7 @@ describe('capability tables (docs/models/capabilities) vs archetypes', () => {
     for (const id of Object.keys(CONSTRAINTS_BEFORE_TABLES)) expect(inputConstraintSites(getArchetypeById(id) ?? { modes: [] } as unknown as ModelArchetype).length, `${id} 已没有约束，从例外表删掉`).toBeGreaterThan(0)
     for (const table of tables) {
       for (const row of table.rows) {
-        if (row.tokens.some((t) => t.kind === 'requires' || t.kind === 'when')) expect(row.quote, `${table.file}「${row.item}」引文不是硬约束原话`).toMatch(HARD_CONSTRAINT_QUOTE)
+        if (row.tokens.some((t) => t.kind === 'requires' || t.kind === 'when')) expect(quotedDependency(row, requestFieldsFor(table)), `${table.file}「${row.item}」引文不是硬约束原话`).toBe(true)
       }
     }
   })

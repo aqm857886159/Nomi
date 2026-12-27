@@ -95,7 +95,7 @@ export function modeInputRefusal(archetype: ModelArchetype, mode: ArchetypeMode,
       return new Error(desktopT("modelConstraints.parameterCombination", { parameter: violation.key }));
     case "references":
       return new PreSendError("reference-limit-exceeded", desktopT("modelConstraints.referenceTotal", { max: violation.max }), {
-        max: String(violation.max), count: String(Object.values(counts).reduce((sum, value) => sum + (value ?? 0), 0)),
+        max: String(violation.max), count: String(violation.count ?? Object.values(counts).reduce((sum, value) => sum + (value ?? 0), 0)),
       });
   }
 }

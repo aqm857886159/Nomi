@@ -94,7 +94,7 @@ export function generationRowState(
     if (nodeStatus === 'recoverable') return { group: 'attention', outcome: 'error', recoverable: true }
     if (nodeStatus === 'running') return { group: 'running', recoverable: false }
     const landed = entry.draftTaskId
-      ? Boolean(node && finalsMadeFrom(node, entry.draftTaskId).some((result) => result.createdAt >= entry.enqueuedAt))
+      ? Boolean(node && finalsMadeFrom(node, entry.draftTaskId, entry.sampleFinalResolution).some((result) => result.createdAt >= entry.enqueuedAt))
       : nodeStatus === 'success'
     if (landed) return { group: 'done', outcome: 'success', recoverable: false }
   }
@@ -118,7 +118,7 @@ export function persistedRunRowState(
   }
   if (run.status === 'error') {
     const draftTaskId = run.attempt?.draftTaskId
-    if (draftTaskId && finalsMadeFrom(node, draftTaskId).some((result) => result.createdAt >= run.startedAt)) {
+    if (draftTaskId && finalsMadeFrom(node, draftTaskId, run.attempt?.sampleFinalResolution).some((result) => result.createdAt >= run.startedAt)) {
       return { group: 'done', outcome: 'success', recoverable: false }
     }
     if (isLatestForNode && nodeStatus === 'recoverable') return { group: 'attention', outcome: 'error', recoverable: true }
@@ -195,6 +195,8 @@ export function retryActionFor(
   isLatestForNode: boolean,
   lead?: TaskCenterFailureLead,
   leadContext?: string,
+  requestedResolution?: string,
+  expected?: GenerationNodeRunRecord['attempt'],
 ): GenerationTaskCenterProjection['action'] {
   if (!draftTaskId) {
     if (!isLatestForNode && (node?.status === 'success' || node?.status === 'running' || node?.status === 'recoverable')) {
@@ -202,7 +204,7 @@ export function retryActionFor(
     }
     return { kind: 'retry_generation', nodeId, ...(lead ? { lead } : {}), ...(leadContext ? { leadContext } : {}) }
   }
-  const sampleFinal = node ? sampleFinalRetryOf(node, draftTaskId, now) : null
+  const sampleFinal = node ? sampleFinalRetryOf(node, draftTaskId, now, requestedResolution, expected) : null
   return sampleFinal ? { kind: 'retry_sample_final', nodeId, sampleFinal } : null
 }
 
@@ -322,6 +324,7 @@ export function matchRunForEntry(
     const run = node.runs[index]!
     if (matchedRunIds.has(run.id) || isProductionRunRecord(run)) continue
     if ((run.attempt?.draftTaskId ?? '') !== entryDraft) continue
+    if (entryDraft && entry.sampleFinalResolution && run.attempt?.sampleFinalResolution !== entry.sampleFinalResolution) continue
     if (!isRunStatusCompatibleWithEntry(entry.state, run.status, isLatestEntryForNode, node.status)) continue
     const delta = Math.abs((run.startedAt ?? 0) - anchorTime)
     if (delta <= 60_000 && delta < bestDelta) {

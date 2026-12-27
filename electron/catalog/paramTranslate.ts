@@ -18,6 +18,9 @@ import {
 } from "../shared/audioCapabilities/seedAudio15WireFacts";
 import { isJsonRecord, type JsonRecord } from "../jsonUtils";
 import { tagNomiError } from "../shared/nomiErrorCodes";
+import { builtinVendorKeyOfKey } from "../shared/builtinVendorIdentity";
+import { SEEDREAM_55_4K_SIZES, SEEDREAM_55_MODEL, SEEDREAM_55_TIERS } from "../shared/imageCapabilities/seedream55WireFacts";
+import { admitNumber } from "../shared/videoCapabilities/paramValue";
 
 /** 一条翻译规则：产出一个 wire 字段。三种形态（可序列化）。 */
 export type ParamMapRule =
@@ -278,6 +281,56 @@ function anyTrue(values: Array<string | undefined>): boolean | undefined {
   return parsed.some(Boolean);
 }
 
+function invalidParameter(parameter: string): never {
+  throw new Error(desktopT("modelConstraints.parameterCombination", { parameter }));
+}
+
+function validLayerSize(tier: string): boolean {
+  return tier === "auto" || SEEDREAM_55_TIERS.includes(tier);
+}
+
+function seedream55Size([size, resolution, split, layerSize]: Array<string | undefined>): string | undefined {
+  if (toBoolean([split])) {
+    const tier = layerSize?.trim() || "auto";
+    if (!validLayerSize(tier)) invalidParameter("layer_size");
+    return tier;
+  }
+  if (toUpperCase([size]) === "4K") invalidParameter("size");
+  if (toUpperCase([resolution]) !== "4K") return size;
+  // 不猜未知比例，也不把查表失败变成省略两个字段、按默认档收费。
+  return SEEDREAM_55_4K_SIZES.get(size?.trim() ?? "") ?? invalidParameter("size");
+}
+
+function seedream55Resolution([resolution, split]: Array<string | undefined>): string | undefined {
+  return toBoolean([split]) || toUpperCase([resolution]) === "4K" ? undefined : resolution;
+}
+
+function isSeedream55(vendorKey: string, model: unknown): boolean {
+  return model === SEEDREAM_55_MODEL && builtinVendorKeyOfKey(vendorKey) === "apimart";
+}
+
+// 只筛出可能需要提前渲染的无变换操作。真正的取值优先级和合规判定仍在公共渲染路径。
+export function needsImageSizePreflight(vendorKey: string, model: string, extras?: JsonRecord): boolean {
+  if (!isSeedream55(vendorKey, model)) return false;
+  return [extras, extras?.archetypeInput].some((params) => isJsonRecord(params)
+    && [params.size, params.resolution].some((value) => toUpperCase([asStringOrUndefined(value)]) === "4K"));
+}
+
+// 旧连接可持有独立模板，未必随内置映射一起升级。只拒绝非法成品，不改写用户的映射。
+export function assertTranslatedImageSize(vendorKey: string, body: unknown, selected: JsonRecord): void {
+  if (!isJsonRecord(body) || !isSeedream55(vendorKey, body.model)) return;
+  const split = toBoolean([asStringOrUndefined(body.layer_decomposition)]);
+  for (const key of ["size", "resolution"]) {
+    const value = asStringOrUndefined(body[key])?.trim();
+    if (value?.toUpperCase() === "4K" || (split && value && !validLayerSize(value))) invalidParameter(key);
+  }
+  // 模板可能同时丢掉像素转换和档位，或把档位写死。按翻译前的有效选择核对，不能只查字面量。
+  const resolution = asStringOrUndefined(selected.resolution);
+  if (toUpperCase([resolution]) !== "4K" || (split && toBoolean([asStringOrUndefined(selected.layer_decomposition)]))) return;
+  if (split || body.size !== seedream55Size([asStringOrUndefined(selected.size), resolution])) invalidParameter("size");
+  if ("resolution" in body) invalidParameter("resolution");
+}
+
 /**
  * 图层分离选项 `{ max_images, text_recognition }`（Seedream 5.5，docs.apimart.ai seedream-5-5/generation.md 2026-11-26 核）：
  * 层数 2–100 的整数（含底图，是上限），识别文字布尔。层数读不出 → 整个对象不发（上游按默认 30 拆）。
@@ -367,6 +420,14 @@ export const PARAM_TRANSFORMS: Record<string, (values: Array<string | undefined>
   toUpperCase,
   toString,
   omitAuto,
+  omitFalse: (values) => toBoolean(values) || undefined,
+  omitWithCompanion: ([value, companion]) => companion?.trim() ? undefined : value,
+  trimOptionalText: ([value]) => value?.trim() || undefined,
+  omniOutputSeconds: ([value, task]) => task === "edit" || !value?.trim() ? undefined : admitNumber(value) ?? invalidParameter("duration"),
+  // 可灵 4.0 共用图生映射。图生与续写即使带着旧参数也不发比例或声音设置。
+  kling4InputAspect: ([ratio, kind]) => kind === "reference" || kind === "edit" ? omitAuto([ratio]) : undefined,
+  // 参考默认生成新声，省略 auto 也兼容无视频输入。编辑默认保留原声，选 auto 要明确发出。
+  kling4InputAudio: ([audio, kind]) => kind === "edit" ? audio : kind === "reference" ? omitAuto([audio]) : undefined,
   agnesVideoWidth,
   agnesVideoHeight,
   agnesVideoNumFrames,
@@ -375,6 +436,8 @@ export const PARAM_TRANSFORMS: Record<string, (values: Array<string | undefined>
   toBoolean,
   toOptionalBoolean,
   anyTrue,
+  seedream55Size,
+  seedream55Resolution,
   layerDecompositionOptions,
   seedAudioConfig,
   seedAudioInclude,

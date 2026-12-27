@@ -85,6 +85,12 @@ function emitTools(receipts: readonly ToolReceipt[], t: Translate, out: V4FlowIt
     run = []
   }
   for (const receipt of receipts) {
+    // A stopped step or an unconfirmed change must not inherit a neighbouring “all done/failed” label.
+    if (receipt.stopOutcome) {
+      flush()
+      out.push({ kind: 'tool', receipt })
+      continue
+    }
     if (run.length && groupKey(run[0]!) !== groupKey(receipt)) flush()
     run.push(receipt)
   }
@@ -140,7 +146,7 @@ export function collapseV4Flow(
     })
     // An unsuccessful attempt counts as a retry only if the same operation was attempted again.
     const retried = receipts.filter((receipt, at) => receipt.status === 'output-error'
-      && receipts.slice(at + 1).some(next => retryKey(next) === retryKey(receipt)))
+      && receipts.slice(at + 1).some(next => !next.stopOutcome && retryKey(next) === retryKey(receipt)))
     // 「还没解决」只有**回合落定之后**才算得准（2026-09-21）。
     //
     // 回合还在跑的时候，刚被退回、模型正准备重发的那一次后面**当然**还没有后继——
@@ -149,7 +155,7 @@ export function collapseV4Flow(
     // 定稿的规则是「每个时刻只有一个东西在动」＋「失败跟着它那一行走」——跑着的时候
     // 那个「在动的东西」就是过程行自己，它会在摘要里说「第 N 次尝试」。
     const unresolved = running ? [] : receipts.filter((receipt, at) => receipt.status === 'output-error'
-      && !receipts.slice(at + 1).some(next => retryKey(next) === retryKey(receipt)))
+      && !receipts.slice(at + 1).some(next => !next.stopOutcome && retryKey(next) === retryKey(receipt)))
     const duration = turn ? (running ? timing!.elapsedSeconds : (Date.parse(turn.updatedAt) - Date.parse(turn.createdAt)) / 1000) : undefined
     const elapsed = duration !== undefined && Number.isFinite(duration) ? `${Math.max(0, Math.round(duration))}s` : undefined
     // 终态失败的红条**挂在出错那一行下面**，不在对话流里另起一块
@@ -188,7 +194,10 @@ export function collapseV4Flow(
           ?? (attempt > 0 ? t('agentPanelV4.processAttempt', { count: attempt }) : last.label)
         : retried.length
           ? t('agentPanelV4.processSummaryWithRetries', { count: retried.length, tools: receipts.length })
-          : t('agentPanelV4.processSummary', { count: receipts.length }),
+          : !unresolved.length && receipts.some(receipt => receipt.stopOutcome === 'stopped')
+            && !stretch.some(item => item.kind === 'assistant' && item.status === 'interrupted')
+            ? t('agentPanelV4.stoppedNotice')
+            : t('agentPanelV4.processSummary', { count: receipts.length }),
       ...(elapsed ? { elapsed } : {}), details: withErrors,
       segments: work.flatMap(item => item.kind === 'thinking' ? [item.meta || item.label] : []),
     })

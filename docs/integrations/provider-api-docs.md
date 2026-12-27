@@ -16,12 +16,12 @@
 | 1 | 端点 + 方法 + 鉴权 | base 路径各家不同（kie `/api/v1/jobs/createTask` vs apimart `/v1/videos/generations`）|
 | 2 | 每条参考通道的**字段名** | 同一模型不同家名字不同：kie `reference_image_urls` / apimart `image_urls` |
 | 3 | 每条参考通道的**上限** | ← 就是这次栽的地方。别拍脑袋填 |
-| 4 | 首尾帧怎么表达 | kie 用独立字段 `first_frame_url`；apimart 用 `image_with_roles[].role` |
+| 4 | 首尾帧怎么表达 | kie 用独立字段 `first_frame_url`。在 APIMart，Seedance 2.5 推荐用 `image_with_roles[].role`，Gemini Omni 1.2 可用 `first_frame_image` 和 `last_frame_image` |
 | 5 | 标量参数的枚举 / 默认 / 范围 | 默认值尤其容易自己填（16:9 vs adaptive）|
 | 6 | 模式互斥约束 | 如首尾帧与多模态参考不可混用 |
-| 7 | 供应商级硬约束 | 如 apimart：首尾帧模式 `size` 必须 `adaptive` |
+| 7 | 渠道、型号和方式的硬约束 | 例如 APIMart 的 Seedance 2.5 首尾帧模式要求 `size` 为 `adaptive` |
 | 8 | 轮询端点 + 状态词表 | |
-| 9 | 产物在响应里的确切路径 | apimart 是 `data.result.videos[0].url[0]`（数组套数组）|
+| 9 | 产物在响应里的确切路径 | 例如 APIMart 的 Seedance 2.5 取 `data.result.videos[0].url[0]`，Seedream 5.5 普通出图取 `data.result.images[0].url[0]` |
 | 10 | 计费口径 | 如 `duration: -1` 按 30s 预扣后退差价 |
 
 **没查到的写「文档未写明」，不许填我们猜的。** 猜的数字比缺失更坏——缺失会被发现，猜的会被当成真的。
@@ -36,7 +36,7 @@
 
 ### apimart
 - 文档站：https://docs.apimart.ai/cn/api-reference
-- Seedance 2.5：https://docs.apimart.ai/cn/api-reference/videos/doubao-seedance-2-5
+- [Seedance 2.5 生成接口](https://docs.apimart.ai/en/api-reference/videos/seedance-2-5/generation.md)
 - 视频统一入口 `POST /v1/videos/generations`，轮询 `GET /v1/tasks/{task_id}`
 - 密钥：https://apimart.ai/keys
 

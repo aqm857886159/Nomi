@@ -4,6 +4,10 @@
 // reference-cardinality guard used both before spend and immediately before HTTP.
 import { registerRequestTransform, type RequestTransformContext } from "../tasks/requestTransforms";
 import { desktopT } from "../i18n";
+import { FLUX_3_VIDEO_ARCHETYPE } from "../shared/videoCapabilities/museFluxVideo";
+import { FLUX_3_VIDEO_SAMPLE_ARCHETYPE } from "../shared/videoCapabilities/flux3VideoSample";
+import { isParamValueAllowed } from "../shared/videoCapabilities/paramConstraints";
+import { isFiniteNumber } from "../shared/videoCapabilities/paramValue";
 
 type JsonRecord = Record<string, unknown>;
 
@@ -24,6 +28,7 @@ const CANONICAL_MODEL_IDS: Record<string, string> = {
   "doubao-seedance-2-5": "seedance-2.5",
   // 样片行（同一个上游模型，样片 / 出高清靠 body 里的 draft / draft_task_id 区分）。
   "doubao-seedance-2.5-sample": "seedance-2.5",
+  [FLUX_3_VIDEO_SAMPLE_ARCHETYPE.id]: FLUX_3_VIDEO_ARCHETYPE.id,
   "grok-imagine-1.5-video-apimart": "grok-imagine-1.5-video-ext",
   "Omni-Flash-Ext": "gemini-omni-1.1-flash-ext",
 };
@@ -102,7 +107,72 @@ function normalizeVeo31Body(body: unknown): unknown {
   return next;
 }
 
-registerRequestTransform("apimart-canonical-model-id", normalizeApimartCanonicalModelId);
+// 兼容旧调用的单值源视频和清晰度别名。一个请求不能同时指定两个不同的续拍来源。
+function normalizeFluxVideo(input: JsonRecord, sample: boolean): JsonRecord {
+  let body = input;
+  if (input.video_url !== undefined) {
+    const { video_url, video_urls, ...rest } = input;
+    if (video_urls !== undefined && (!Array.isArray(video_urls) || video_urls.length !== 1 || video_urls[0] !== video_url)) {
+      throw new Error(desktopT("vendor.fluxVideo.inputs"));
+    }
+    body = { ...rest, video_urls: [video_url] };
+  }
+  if (!sample && (body.resolution === "720p" || body.resolution === "1080p")) {
+    return { ...body, resolution: body.resolution === "720p" ? "hd" : "fhd" };
+  }
+  return body;
+}
+
+// 在模型别名归一之前区分样片与正片。旧字段若误落普通映射，不能把转正片变成一次新的付费生成。
+function checkedFluxVideo(input: unknown, context: RequestTransformContext): unknown {
+  if (!isRecord(input)) return input;
+  const sample = input.model === FLUX_3_VIDEO_SAMPLE_ARCHETYPE.id;
+  if (!sample && input.model !== FLUX_3_VIDEO_ARCHETYPE.id) return input;
+  const body = normalizeFluxVideo(input, sample);
+  const extras = isRecord(context.request) && isRecord(context.request.extras) ? context.request.extras : {};
+  const nested = isRecord(extras.archetypeInput) ? extras.archetypeInput : {};
+  const wantsFinal = [extras, nested].some((bag) => bag.draft_task_id != null || bag.draft_from_task_id != null);
+  const wantsDraft = [extras, nested].some((bag) => bag.draft === true);
+  const spec = FLUX_3_VIDEO_SAMPLE_ARCHETYPE.sampleOf!.spec;
+  if (sample && body.draft !== true) {
+    if (wantsDraft || typeof body.draft_from_task_id !== "string" || !body.draft_from_task_id.trim()
+      || typeof body.resolution !== "string" || !spec.finalResolutions.includes(body.resolution)
+      || Object.keys(body).some((key) => !["model", "draft_from_task_id", "resolution"].includes(key))) {
+      throw new Error(desktopT("vendor.fluxVideo.sample"));
+    }
+    return body;
+  }
+  if (wantsFinal || body.draft_from_task_id != null || (!sample && (wantsDraft || body.draft === true))
+    || (sample && body.resolution !== spec.draftResolution)) {
+    throw new Error(desktopT("vendor.fluxVideo.sample"));
+  }
+  const profile = sample ? FLUX_3_VIDEO_SAMPLE_ARCHETYPE : FLUX_3_VIDEO_ARCHETYPE;
+  const mode = profile.modes.find((item) => item.fixedParams?.mode === body.mode);
+  if (!mode || typeof body.prompt !== "string" || !body.prompt.trim()) throw new Error(desktopT("vendor.fluxVideo.inputs"));
+  for (const control of mode.params) {
+    const value = body[control.key];
+    if (value === undefined) continue;
+    if (!(isFiniteNumber(value) || typeof value === "boolean" || typeof value === "string")
+      || (control.step === 1 && !Number.isInteger(value)) || !isParamValueAllowed(control, value)) {
+      throw new Error(desktopT("vendor.fluxVideo.parameters"));
+    }
+  }
+  for (const key of ["image_urls", "video_urls"]) {
+    const slot = mode.slots.find((item) => item.inputKey === key);
+    const list = body[key];
+    if (!slot && list === undefined) continue;
+    if (!slot || !Array.isArray(list) || list.length < slot.min || (slot.max !== undefined && list.length > slot.max)
+      || list.some((value) => typeof value !== "string" || !value.trim())) {
+      throw new Error(desktopT("vendor.fluxVideo.inputs"));
+    }
+  }
+  return body;
+}
+
+registerRequestTransform("apimart-canonical-model-id",
+  (body, context) => normalizeApimartCanonicalModelId(checkedFluxVideo(body, context)),
+  (body, context) => { checkedFluxVideo(body, context); },
+);
 registerRequestTransform("apimart-omni-flash-ext-contract", normalizeOmniFlashExtBody, validateOmniFlashExtBody);
 registerRequestTransform("apimart-nano-banana-3-edit", normalizeNanoBanana3EditBody);
 registerRequestTransform("apimart-gpt-image-26-edit", normalizeGptImage26EditBody, validateGptImage26EditBody);

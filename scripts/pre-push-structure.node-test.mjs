@@ -67,6 +67,16 @@ const DIRECT_KILL_EXCEPTIONS = Object.freeze({
 
 /** 每道门岗的扫描器「实际会读」的样例路径：新增 / 改动任何一个，选择器都必须选中它。改扫描范围不改 GATE_INPUTS，这条就红。 */
 const SCANNER_READS = {
+  'check:model-face-snapshot': ['scripts/model-face-baseline/_meta.json', 'electron/shared/agentCapabilities/verbs/newVerb.ts'],
+  'check:tool-face': ['electron/agentLane/laneCodingTools.mts', 'electron/harness/newTool.ts', 'scripts/tool-face-baseline.json'],
+  'check:agent-facing-tool-names': ['agent-skills/demo/SKILL.md', 'skills/demo/SKILL.md', 'docs/integrate-with-your-agent.md'],
+  'check:mcp-payload': ['electron/capabilityCore/mcpToolCatalog.ts', 'electron/shared/agentCapabilities/verbs/readVerbs.ts', 'scripts/mcp-payload-ledger.json'],
+  'check:agent-tool-face-usecases': ['tests/system/agent-tool-face-usecases.json', 'evals/datasets/skill-real-run-bank.json', 'docs/plan/agent-tool-face-v2-evidence/r30-bank.json'],
+  'check:walkthrough-tool-args': ['tests/ux/example.mts', 'scripts/walkthrough-tool-args-lib.mjs'],
+  'check:mcp-tool-refs': ['tests/ux/call.mjs', 'docs/example.ts', 'skills/demo/SKILL.md', 'scripts/retired-tool-names.json'],
+  'check:model-schema': ['electron/agentLane/laneCodingTools.mts', 'scripts/model-schema-baseline.json'],
+  'check:verb-host-shapes': ['electron/agentLane/laneVerbTransport.ts', 'electron/shared/generationShotEnvelope.ts', 'scripts/provenance-unverifiable-baseline.json'],
+  'test:board-approvals': ['docs/design/boards/demo/Sample.board.json', 'docs/design/boards/demo/source/Sample.dc.html'],
   'check:store-lifetime': ['src/workbench/x/useXStore.ts', 'src/ui/Y.tsx', 'scripts/check-store-lifetime.mjs'],
   'check:icon-semantics': ['scripts/check-icon-semantics.mjs', 'scripts/icon-semantics-baseline.json', 'scripts/design-bypass-baseline.json', 'scripts/lib/designBypassScan.mjs', 'docs/design/nomi-design-system.md'],
   'check:error-registries': ['scripts/check-error-registries.mjs'],
@@ -120,7 +130,52 @@ test('命令选取：平时只跑检查脚本本体；改到门岗自己的单�
   const withTests = gateCommands(script, ['scripts/check-test-waits.node-test.mjs'])
   assert.equal(withTests.length, 2)
   assert.deepEqual(withTests[0].slice(0, 2), ['--test', './scripts/check-test-waits.node-test.mjs'])
-  assert.throws(() => gateCommands('pnpm exec tsx scripts/x.ts', []), /只认 node 命令/)
+  assert.deepEqual(gateCommands(pkg.scripts['check:mcp-payload'], []), [['--import', 'tsx', 'scripts/check-mcp-payload.ts']])
+  assert.deepEqual(gateCommands(pkg.scripts['check:model-schema'], ['scripts/check-model-schema.node-test.mjs']), [
+    ['--import', 'tsx', '--test', './scripts/check-model-schema.node-test.mjs'],
+    ['--import', 'tsx', 'scripts/check-model-schema.ts'],
+  ])
+  for (const bad of ['pnpm exec tsx-other scripts/x.ts', 'pnpm exec tsx --eval code', 'pnpm dlx tsx scripts/x.ts', 'bash scripts/x.ts']) {
+    assert.throws(() => gateCommands(bad, []), /只认/)
+  }
+})
+
+test('工具面快检：真实动词改动命中九项，时间轴界面不带任何一项，慢变异自检留在 CI', () => {
+  const expected = [
+    'check:model-face-snapshot', 'check:tool-face', 'check:agent-facing-tool-names', 'check:mcp-payload',
+    'check:agent-tool-face-usecases', 'check:walkthrough-tool-args', 'check:mcp-tool-refs', 'check:model-schema', 'check:verb-host-shapes',
+  ]
+  const read = 'electron/shared/agentCapabilities/verbs/readVerbs.ts'
+  const tool = selectGates([read], 'win32')
+  const ui = selectGates(['src/workbench/timeline/TimelineToolbar.tsx'], 'win32')
+  for (const name of expected) {
+    assert.ok(tool.includes(name), name)
+    assert.ok(!ui.includes(name), name)
+  }
+  const deps = implementationFiles(['electron/capabilityCore/mcpToolCatalog.ts'])
+  assert.ok(deps.has(read))
+  const payload = implementationFiles(GATE_INPUTS['check:mcp-payload'].entries)
+  for (const file of deps) assert.ok(payload.has(file), file)
+  assert.ok(selectGates(['electron/agentLane/laneCodingTools.mts']).includes('check:tool-face'))
+  assert.ok(selectGates(['docs/integrate-with-your-agent.md']).includes('check:agent-facing-tool-names'))
+  assert.ok(selectGates(['skills/demo/SKILL.md']).includes('check:mcp-tool-refs'))
+  assert.ok(!selectGates(['tests/agent-runtime/fixture.mjs']).includes('check:mcp-tool-refs'))
+  for (const [full, local, entry] of [
+    ['check:model-face-frozen', 'check:model-face-snapshot', 'scripts/check-model-face-frozen.mjs'],
+    ['check:verb-host-conformance', 'check:verb-host-shapes', 'scripts/check-verb-host-conformance.mjs'],
+  ]) {
+    assert.ok(!tool.includes(full))
+    assert.equal(PARTIAL_LOCAL[full]?.by, local)
+    assert.deepEqual(SCAN_TESTS.find((gate) => gate.name === local)?.argv, ['--import', 'tsx', entry])
+    assert.match(pkg.scripts[full], /--test/)
+  }
+})
+
+test('样张或清单单独改动也跑审批证据检查，不把它挂到无关文档', () => {
+  const name = 'test:board-approvals'
+  for (const file of SCANNER_READS[name]) assert.ok(selectGates([file]).includes(name), file)
+  assert.ok(!selectGates(['docs/engineering/x.md']).includes(name))
+  assert.deepEqual(SCAN_TESTS.find((gate) => gate.name === name)?.argv, ['--test', 'scripts/gates-evidence-approvals.node-test.mjs'])
 })
 
 test('按改动选门岗：该片地没动就不跑；纯文档只跑登记类；算不出改动全跑', () => {
@@ -564,7 +619,7 @@ test('登记（C）：相关单测与结构门岗在选择表 / 输入声明 / �
   for (const file of ['scripts/pre-push-contracts.mjs', 'scripts/pre-push-contracts.node-test.mjs', 'scripts/pre-push-gate-table.mjs', 'package.json']) {
     assert.ok(selectGates([file]).includes('test:pre-push-structure'), `改了 ${file} 应选中 test:pre-push-structure`)
   }
-  // 三分片互不重叠且并集等于全部 29 条业务用例（除共用的重门岗预算护栏外，不允许裸 test( 绕过分片）
+  // 三分片互不重叠且并集等于全部 30 条业务用例（除共用的重门岗预算护栏外，不允许裸 test( 绕过分片）
   const realEntrySource = read('scripts/pre-push-contracts.node-test.mjs')
   const bareTests = [...realEntrySource.matchAll(/^test\((.*)$/gm)].map((match) => match[1])
   assert.equal(bareTests.length, 1, `pre-push-contracts.node-test.mjs 只允许 1 条共用预算护栏用裸 test(，实际：${bareTests.join(' | ')}`)
@@ -578,7 +633,7 @@ test('登记（C）：相关单测与结构门岗在选择表 / 输入声明 / �
     seenNames.add(title)
     byShard[Number(rawShard)].push(title)
   }
-  assert.equal(byShard[1].length + byShard[2].length + byShard[3].length, 29, '三片业务用例并集必须恰好覆盖全部 29 条（零遗漏零重复）')
+  assert.equal(byShard[1].length + byShard[2].length + byShard[3].length, 30, '三片业务用例并集必须恰好覆盖全部 30 条（零遗漏零重复）')
   assert.ok(byShard[1].length > 0 && byShard[2].length > 0 && byShard[3].length > 0, '每个分片都必须非空')
   assert.match(realEntrySource, /HOOK_ENTRY_SHARD_BUDGETS = Object\.freeze\(\{ 1: 1, 2: 2, 3: 1 \}\)/)
   // 相关单测：源码改动选中、纯文档不选、算不出改动全选；入口里真的接了线
