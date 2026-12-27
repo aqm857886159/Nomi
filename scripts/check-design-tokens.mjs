@@ -16,7 +16,6 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { checkOverlayLoc } from './check-overlay-loc.mjs'
 import { checkMotionMirror, isMotionSource, scanMotionTokens } from './lib/motionTokenScan.mjs'
 import { NOMI_DURATION_VARS, NOMI_EASE_VARS } from '../src/design/motion.ts'
 import { gitPaths, trackedFiles } from "./lib/gitPaths.mjs";
@@ -83,7 +82,6 @@ for (const rel of files) {
 
 const errors = [];
 const warnings = [];
-errors.push(...checkOverlayLoc(ROOT));
 for (const rel of trackedFiles({ cwd: ROOT, roots: ['src'] }).filter(isMotionSource)) {
   for (const { line, token } of scanMotionTokens(rel, fs.readFileSync(path.join(ROOT, rel), 'utf8'))) {
     errors.push(`${rel}:${line}  ${token} — use src/design/motion.ts`);

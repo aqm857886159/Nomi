@@ -5,15 +5,9 @@ import type { LaneRepeatedFailureTracker } from './laneRepeatedFailure.mjs';
 /** 未知工具名在连败计数器里共用的那一个名字（不是任何真实工具名：真实工具名不含括号）。 */
 const LANE_UNKNOWN_TOOL = '(unknown tool)';
 
-export interface LaneQueuedTurnItem {
-  readonly kind: 'steer' | 'followUp';
-  readonly message: AgentMessage;
-}
-
-/** 回合停止权、请求预算与取消后交回的输入；宿主只负责装配和驱动。 */
+/** 回合停止权与请求预算；宿主只负责装配和驱动。 */
 export function createLaneTurnBudget(failures: LaneRepeatedFailureTracker, maxModelRequests: number | undefined) {
   const turn = { runId: '', requests: 0, over: false };
-  const unconsumed: LaneQueuedTurnItem[] = [];
   let batch = failures.forMessage([]);
 
   return {
@@ -30,21 +24,15 @@ export function createLaneTurnBudget(failures: LaneRepeatedFailureTracker, maxMo
         turn.over = false;
       }
     },
-    onBeforeRequest: (input: {
-      runId: string;
-      isRetry: boolean;
-      abortWithQueued: () => readonly LaneQueuedTurnItem[];
-    }): boolean => {
+    /** 这一次请求还发不发；`false` = 这一轮到此为止。 */
+    onBeforeRequest: (input: { runId: string; isRetry: boolean }): boolean => {
       if (input.isRetry) return true;
       if (turn.runId !== input.runId) {
         turn.runId = input.runId;
         turn.requests = 0;
         turn.over = false;
       }
-      if (turn.over || (maxModelRequests !== undefined && turn.requests >= maxModelRequests)) {
-        unconsumed.push(...input.abortWithQueued());
-        return false;
-      }
+      if (turn.over || (maxModelRequests !== undefined && turn.requests >= maxModelRequests)) return false;
       turn.requests += 1;
       return true;
     },
@@ -61,6 +49,5 @@ export function createLaneTurnBudget(failures: LaneRepeatedFailureTracker, maxMo
       const next = batch.block(LANE_UNKNOWN_TOOL)?.reason ?? 'Use a tool from the current tool list.';
       return `This tool is unavailable. Next: ${next}`;
     },
-    drainUnconsumed: (): LaneQueuedTurnItem[] => unconsumed.splice(0),
   };
 }

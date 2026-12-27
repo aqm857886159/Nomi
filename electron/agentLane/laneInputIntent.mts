@@ -72,9 +72,9 @@ export function laneInputIntent(
     const input = isLaneInputMessage(message) ? {
       entryId: entry.id,
       text: message.content,
-      skillKey: message.context.skillKey,
-      documentId: message.context.documentId,
-      attachments: message.context.attachments,
+      skillKey: message.details.skillKey,
+      documentId: message.details.documentId,
+      attachments: message.details.attachments,
     } : message.role === 'user' ? { entryId: entry.id, text: message.content } : undefined;
     if (!input) continue;
     const text = JSON.stringify(input);
@@ -90,14 +90,14 @@ export function laneInputIntent(
     : '';
   const consumed = prepared.at(-1);
   const current = consumed?.message;
-  const continuedFrom = current?.context.continueFromEntryId && current.context.retryFromEntryId;
+  const continuedFrom = current?.details.continueFromEntryId && current.details.retryFromEntryId;
   const original = continuedFrom ? session.getEntry(continuedFrom) : undefined;
   const held = consumed && (
     holdsTurnGeneration(consumed.message.content)
     || (original && holdsTurnGeneration(laneOriginalText(original) ?? ''))
     || recent.some((entry) => entry.seq > consumed.seq && holdsTurnGeneration(userReplyToCard(entry)))
   );
-  const input = current && { ...current, context: { ...current.context, ...(held ? { generationHeld: true as const } : {}) } };
+  const input = current && { ...current, details: { ...current.details, ...(held ? { generationHeld: true as const } : {}) } };
   return { quote, input, catalogInput: prepared[0]?.message };
 }
 

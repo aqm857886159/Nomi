@@ -57,7 +57,11 @@
       "component": "scripts/marketing/shell.mjs (renderNav)",
       "status": "implemented",
       "states": ["zh-en", "dark", "narrow"],
-      "assertions": ["中英所有页面与教程站共用同一份顶栏结构"]
+      "assertions": [
+        "中英所有页面与教程站共用同一份顶栏结构",
+        "往下滚顶栏仍在（停住时收掉一部分上下留白，首屏位置不变）",
+        "页内锚点落在顶栏下面，不被盖住"
+      ]
     },
     {
       "id": "topbar.wordmark",
@@ -66,7 +70,9 @@
       "component": "scripts/marketing/shell.mjs (renderNav)",
       "status": "implemented",
       "states": ["zh-en", "dark"],
-      "assertions": ["中文链 /，英文链 /en/"]
+      "assertions": [
+        "中文链 /，英文链 /en/"
+      ]
     },
     {
       "id": "topbar.links",
@@ -75,7 +81,10 @@
       "component": "scripts/marketing/shell.mjs (NAV_ITEMS + renderNav) & marketing-docs/src/components/SocialIcons.astro",
       "status": "implemented",
       "states": ["selected", "hover", "zh-en", "dark", "narrow", "long-text"],
-      "assertions": ["由 marketing-libraries.static.mjs 逐项核对顺序、地址、高亮与移除社区"]
+      "assertions": [
+        "由 marketing-libraries.static.mjs 逐项核对顺序、地址、高亮与移除社区",
+        "教程站顶栏另带 GitHub 和免费下载两个入口；下载走官网首页的 ?download=1，和官网按钮同一条路"
+      ]
     },
     {
       "id": "topbar.actions",
@@ -84,7 +93,9 @@
       "component": "scripts/marketing/shell.mjs (renderNav)",
       "status": "implemented",
       "states": ["hover", "zh-en", "dark", "narrow"],
-      "assertions": ["390px 窄屏清晰排版不折行、不溢出"]
+      "assertions": [
+        "390px 窄屏清晰排版不折行、不溢出"
+      ]
     },
     {
       "id": "topbar.try-button",
@@ -97,7 +108,9 @@
         "quote": "样张上的「在线试玩」按钮这次不加：/try 页还没上线，不能出现指向不存在页面的链接；它和 /try 同一个 PR 上（任务书第 4 条）",
         "date": "2026-12-12"
       },
-      "assertions": ["本 PR 不输出指向 /try 的死链按钮"]
+      "assertions": [
+        "本 PR 不输出指向 /try 的死链按钮"
+      ]
     },
     {
       "id": "topbar.community-in-footer",
@@ -106,7 +119,9 @@
       "component": "scripts/marketing/shell.mjs (renderFooter)",
       "status": "implemented",
       "states": ["hover", "zh-en", "dark", "narrow"],
-      "assertions": ["首页点击平滑滚动到 #community 二维码区，非首页跳回对应语言首页 #community"]
+      "assertions": [
+        "首页点击平滑滚动到 #community 二维码区，非首页跳回对应语言首页 #community"
+      ]
     }
   ],
   "functionCensus": [

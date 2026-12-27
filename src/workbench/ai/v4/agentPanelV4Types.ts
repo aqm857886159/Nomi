@@ -266,6 +266,8 @@ export type V4FlowItem = { readonly identity?: string } & (
   | { kind: 'assistant'; text: string; status: V4AssistantStatus; continuationEntryId?: string; retryInputEntryId?: string; skill?: string }
   | { kind: 'thinking'; label: string; meta: string; text?: string; streaming?: boolean }
   | { kind: 'tool'; receipt: ToolReceipt }
+  // 前面的对话在这里整理成了要点（拍板图 05）。`text` 是那份要点；原话照旧在它上面。
+  | { kind: 'tidied'; text: string }
   // 同一个工具连着调 N 次时，N 行收据折成的那一行（`agentPanelV4Collapse.ts` 是唯一产地）。
   // 它**不是**第九个积木：展开体里逐条渲染的就是普通的一行收据。
   | {

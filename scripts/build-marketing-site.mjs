@@ -2,10 +2,12 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { writeFileAtomicSync } from './lib/atomicFile.mjs'
+import { changelogMediaFiles } from './marketing/changelog-page.mjs'
 import { expiryInstant, groupQrExpiredForBuild } from './marketing/community-qr.mjs'
 import { assertLocaleParity, shared } from './marketing/content.mjs'
 import { assertFeaturesParity } from './marketing/features.mjs'
 import { listIndexableHtmlFiles, NOT_FOUND_PAGE } from './marketing/html-scan.mjs'
+import { INDEXNOW_KEY, INDEXNOW_KEY_FILE } from './marketing/indexnow.mjs'
 import { assertLibraryCopyParity } from './marketing/library/copy.mjs'
 import { loadSiteData } from './marketing/library/data.mjs'
 import { renderLlmsFullTxt, renderLlmsTxt } from './marketing/llms.mjs'
@@ -22,6 +24,19 @@ const MEDIA_EXTENSIONS = new Set(['.mp4', '.m4v', '.mov', '.webm', '.ogv', '.mp3
 const checkOnly = process.argv.includes('--check')
 // 群码到期：写盘时按当天（北京时间）直接输出过期态；--check 沿用已提交的状态，日期不会让无关 PR 变红。
 const runtimeFacts = Object.freeze({ ...shared, groupQrExpired: groupQrExpiredForBuild(shared.groupQr.expires, { check: checkOnly }) })
+
+// 更新日志的发版素材：照页面要用的清单从 docs/release-notes/ 拷一份同源副本。要在算音视频字节表之前落盘。
+const releaseMedia = changelogMediaFiles().map(({ relativePath, source }) => ({ relativePath, bytes: fs.readFileSync(path.join(root, source)) }))
+const staleReleaseMedia = releaseMedia.filter(({ relativePath, bytes }) => {
+  const target = path.join(root, relativePath)
+  return !fs.existsSync(target) || !fs.readFileSync(target).equals(bytes)
+})
+if (!checkOnly) {
+  for (const { relativePath, bytes } of staleReleaseMedia) {
+    fs.mkdirSync(path.dirname(path.join(root, relativePath)), { recursive: true })
+    fs.writeFileSync(path.join(root, relativePath), bytes)
+  }
+}
 
 function collectMediaSizes(dir = siteDir) {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -59,6 +74,7 @@ const outputs = [
   ...allOutputs.filter(({ prebuilt }) => !prebuilt),
   ...lessonTracks(),
   { relativePath: NOT_FOUND_PAGE, contents: renderNotFound() },
+  { relativePath: INDEXNOW_KEY_FILE, contents: INDEXNOW_KEY },
   { relativePath: 'marketing/llms.txt', contents: renderLlmsTxt(siteData, runtimeFacts) },
   { relativePath: 'marketing/llms-full.txt', contents: renderLlmsFullTxt(siteData, runtimeFacts) },
   // worker 的 /community/qr.png 读它判断回哪张码：过期时刻与路径只从 content.mjs 的 groupQr 来，worker 不抄日期。
@@ -147,6 +163,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
         return !fs.existsSync(target) || fs.readFileSync(target, 'utf8') !== contents
       })
       .map(({ relativePath }) => relativePath)
+      .concat(staleReleaseMedia.map(({ relativePath }) => relativePath))
     if (stale.length) console.error(`Marketing site output is stale:\n${stale.map((item) => `- ${item}`).join('\n')}`)
     if (orphans.length) console.error(`Marketing site has pages the generator no longer produces (run pnpm run build:site to remove them):\n${orphans.map((item) => `- ${item}`).join('\n')}`)
     if (redirectProblems.length) console.error(`Marketing site retired-page 301 check failed:\n${redirectProblems.map((item) => `- ${item}`).join('\n')}`)
