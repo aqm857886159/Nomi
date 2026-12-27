@@ -27,7 +27,6 @@ import {
   bindWorkspaceLocationAsync,
   findRecentWorkspace,
   registeredProjectNames,
-  listRecentWorkspaces,
   listRecentWorkspacesAsync,
   readWorkspaceFolderProjectId,
   removeWorkspaceReference,
@@ -255,7 +254,9 @@ async function hasLegacyProjectFileAsync(rootPath: string): Promise<boolean> {
 }
 
 function findRecentEntry(projectId: string, deps: WorkspaceRepositoryDeps) {
-  return listRecentWorkspaces(deps.settingsRoot).find((entry) => entry.id === projectId) ?? null;
+  // 先按 id 找，再只探测目标目录。单项目读写不应同步等待库里其他盘，仍要求原 id 严格相等。
+  const entry = findRecentWorkspace(deps.settingsRoot, projectId);
+  return entry?.id === projectId ? entry : null;
 }
 
 function readManifestOrMigrateLegacy(rootPath: string): WorkspaceProjectRecordV2 | null {
