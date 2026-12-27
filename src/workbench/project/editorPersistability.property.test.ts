@@ -2,7 +2,7 @@ import fc from 'fast-check'
 import { beforeEach, describe, expect, it } from 'vitest'
 import * as edits from '../generationCanvas/agent/storyboardPlanEdits'
 import * as scope from '../generationCanvas/agent/storyboardShotScope'
-import { createEmptyStoryboardPlan, type StoryboardPlan } from '../generationCanvas/agent/storyboardPlan'
+import { createEmptyStoryboardPlan, stableShotId, type StoryboardPlan } from '../generationCanvas/agent/storyboardPlan'
 import { useWorkbenchStore } from '../workbenchStore'
 import { readCurrentWorkbenchProjectPayload } from './workbenchProjectSession'
 import { normalizePayload, normalizeRecord } from './projectNormalize'
@@ -21,7 +21,9 @@ const EDIT_REGISTRY: Record<string, Transform> = {
   updateAnchor: (p, a) => edits.updateAnchor(p, anchorId(p, a), { name: a.text, description: a.text, staticFeatures: a.text, dynamicFeatures: a.text, variants: [a.text], modelKey: a.text, modelVendor: a.text, variantId: a.text, modeId: a.text, params: { text: a.text, number: a.sec } }),
   rememberAnchorReferenceUrl: (p, a) => edits.rememberAnchorReferenceUrl(p, anchorId(p, a), a.text ? 'https://example.test/reference.png' : ''),
   addExternalReferenceAnchor: (p, a) => edits.addExternalReferenceAnchor(p, { id: 'external', name: a.text, url: 'https://example.test/reference.png', kind: 'image' }).plan,
-  updateShotPrompt: (p, a) => edits.updateShotPrompt(p, pos(p, a), a.text),
+  editShot: (p, a) => edits.editShot(p, p.shots[pos(p, a)] ? stableShotId(p.shots[pos(p, a)]!) : 'absent', () => ({ prompt: a.text, referenceBindings: { image_ref: [{ url: 'https://example.test/reference.png' }] } })),
+  editAnchor: (p, a) => edits.editAnchor(p, anchorId(p, a), () => ({ name: a.text })),
+  applyPlanEdit: (p, a) => edits.applyPlanEdit(p, latest => edits.updateTitle(latest, a.text)),
   changeAnchorKind: (p, a) => edits.changeAnchorKind(p, anchorId(p, a), a.kind),
   removeAnchor: (p, a) => edits.removeAnchor(p, anchorId(p, a)),
   addShot: p => edits.addShot(p),
@@ -39,9 +41,9 @@ const SCOPE_REGISTRY: Record<string, Transform> = {
   setShotAspectOverride: (p, a) => scope.setShotAspectOverride(p, pos(p, a), a.aspect || null),
 }
 
-const READ_ONLY_EDITS = ['planModelSelection', 'makeAnchorId', 'makeSceneId', 'sceneGroupsOf', 'totalDurationSec', 'validatePlan', 'shotTypeOf', 'shotKindPatch']
+const READ_ONLY_EDITS = ['planModelSelection', 'makeAnchorId', 'makeSceneId', 'sceneGroupsOf', 'totalDurationSec', 'validatePlan', 'shotTypeOf', 'shotKindPatch', 'shotPositionOf']
 const READ_ONLY_SCOPE = ['shotAspectOverride', 'planDefaultAspect', 'isAspectOverridden', 'effectiveShotAspect', 'overriddenAspectCount', 'resolveShotParams', 'resolveKeyframeParams', 'unsupportedFilmDefaultKeys', 'shotModeControls', 'landedSeconds', 'foldRatioIntoSlot', 'keepOwnAspect', 'withOwnAspect']
-const STORE_REGISTRY = ['setStoryboardPlan', 'addStoryboardDesign', 'duplicateStoryboardDesign', 'renameStoryboardDesign', 'deleteStoryboardDesign', 'restoreStoryboardDesign', 'commitStoryboardPlan', 'discardStoryboardPlan'] as const
+const STORE_REGISTRY = ['setStoryboardPlan', 'editStoryboardPlan', 'addStoryboardDesign', 'duplicateStoryboardDesign', 'renameStoryboardDesign', 'deleteStoryboardDesign', 'restoreStoryboardDesign', 'commitStoryboardPlan', 'discardStoryboardPlan'] as const
 const registry = { ...EDIT_REGISTRY, ...SCOPE_REGISTRY }
 const summary = { id: 'property-project', name: 'Property', createdAt: 1, updatedAt: 1 }
 function reset() {
@@ -92,6 +94,7 @@ describe('editor persistability matrix and export coverage ratchet', () => {
         else if (key === 'duplicateStoryboardDesign' && design) s.duplicateStoryboardDesign(design.id)
         else if (key === 'commitStoryboardPlan') s.commitStoryboardPlan()
         else if (key === 'discardStoryboardPlan') s.discardStoryboardPlan()
+        else if (key === 'editStoryboardPlan') { if (design) s.editStoryboardPlan({ documentId: 'doc', designId: design.id }, latest => edits.updateTitle(latest, a.text)) }
         else if (key === 'renameStoryboardDesign' && design) s.renameStoryboardDesign(design.id, a.text)
         else if (key === 'deleteStoryboardDesign' && design) { s.deleteStoryboardDesign(design.id) }
         else if (key === 'restoreStoryboardDesign' && design) { s.deleteStoryboardDesign(design.id); s.restoreStoryboardDesign(design, 'doc', 0) }

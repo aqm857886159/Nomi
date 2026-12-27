@@ -2,13 +2,13 @@ import { validateAnchorModelFit, type AnchorModelFitIssue } from './storyboardAn
 import { LEGACY_OMITTED_SHOT_KIND } from '../../../../electron/shared/storyboard/storyboardPlan'
 import { changedShotIndexesSchema, type CanvasWriteInput } from '../../../../electron/shared/agentCapabilities/canvasWrite'
 import { withOwnAspect } from '../../../../electron/shared/storyboard/storyboardShotScope'
-import type { PlanShot, StoryboardPlan } from './storyboardPlan'
-import { shotKindPatch, updateShotAt, type PlanShotPatch } from './storyboardPlanEdits'
+import { stableShotId, type PlanShot, type StoryboardPlan } from './storyboardPlan'
+import { shotKindPatch, shotPositionOf, updateShotAt, type PlanShotPatch } from './storyboardPlanEdits'
 
 export type StoryboardPatchShotsInput = Extract<CanvasWriteInput, { operation: 'patch_shots' }>
 
-export type StoryboardPatchShotsPreview = Readonly<{
-  nextPlan: StoryboardPlan
+export type StoryboardPatchShotsPreview<P extends StoryboardPlan = StoryboardPlan> = Readonly<{
+  nextPlan: P
   changedShotIndexes: number[]
   changedFields: string[]
   anchorIssues: AnchorModelFitIssue[]
@@ -71,16 +71,26 @@ function patchShot(shot: PlanShot, patch: StoryboardPatchShotsInput['patch']): P
   return next
 }
 
-/** Pure preview/apply calculation shared by the real renderer path and its tests. */
-export function previewStoryboardPatchShots(
-  plan: StoryboardPlan,
+/**
+ * Pure preview/apply calculation shared by the real renderer path and its tests.
+ *
+ * `numbered` = 「第几镜」说的是哪一份：查目录的那一会儿他插了一镜、移了一镜，镜号就换了主人。
+ * 按那一份把镜号认成稳定编号，再到 `plan` 里找同一镜；找不到就说它不在了，不改到别的镜上。
+ */
+export function previewStoryboardPatchShots<P extends StoryboardPlan>(
+  plan: P,
   input: StoryboardPatchShotsInput,
-): StoryboardPatchShotsPreview {
-  const positions = selectedPositions(plan, input)
-  const changedShotIndexes = changedShotIndexesSchema.safeParse(positions.map(position => position + 1).sort((a, b) => a - b))
-  if (!changedShotIndexes.success) {
+  numbered: StoryboardPlan = plan,
+): StoryboardPatchShotsPreview<P> {
+  const selected = selectedPositions(numbered, input)
+  if (!changedShotIndexesSchema.safeParse(selected.map((position) => position + 1)).success) {
     throw new StoryboardPatchShotsError('capability_input_invalid', '镜号必须是从 1 开始的整数。')
   }
+  const positions = selected.map((position) => {
+    const now = shotPositionOf(plan, stableShotId(numbered.shots[position]!))
+    if (now < 0) throw new StoryboardPatchShotsError('capability_target_stale', `第 ${position + 1} 镜已经被删掉了，没有改动。请先重新读一遍方案。`)
+    return now
+  })
   let nextPlan = plan
   const changedFields = new Set<string>()
   for (const position of positions) {
@@ -91,7 +101,7 @@ export function previewStoryboardPatchShots(
   return {
     nextPlan,
     anchorIssues: validateAnchorModelFit(nextPlan),
-    changedShotIndexes: changedShotIndexes.data,
+    changedShotIndexes: positions.map((position) => position + 1).sort((a, b) => a - b),
     changedFields: [...changedFields],
   }
 }

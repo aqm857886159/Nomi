@@ -448,7 +448,7 @@ describe('Three Generation Surfaces Parity — Goal Contract', () => {
         modelOptions: [gptImage],
         aspect: '16:9',
         onChangeAspect: () => {},
-        onUpdate: (patch) => patches.push(patch),
+        onUpdate: (edit) => patches.push(edit(shot)),
       }),
     )
     const modeSelect = capturedSelects.find(

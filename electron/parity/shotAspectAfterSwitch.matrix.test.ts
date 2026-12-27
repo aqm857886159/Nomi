@@ -34,12 +34,11 @@ import { buildCatalogTaskRequest } from "../../src/workbench/generationCanvas/ru
 import { resolveGenerationReferences } from "../../src/workbench/generationCanvas/runner/generationReferenceResolver";
 import { referenceSlotStorage } from "../../src/workbench/generationCanvas/nodes/controls/archetypeMeta";
 import { storyboardShotToCreateNodesArgs } from "../../src/workbench/generationCanvas/agent/storyboardPlan";
-import { shotKindPatch } from "../../src/workbench/generationCanvas/agent/storyboardPlanEdits";
+import { editShot, shotKindPatch } from "../../src/workbench/generationCanvas/agent/storyboardPlanEdits";
 import { previewStoryboardPatchShots } from "../../src/workbench/generationCanvas/agent/storyboardPatchShots";
 import { buildPlannedNodeMeta } from "../../src/workbench/generationCanvas/agent/plannedNodeMeta";
 import { projectShotOntoNodeByPlanMode } from "../../src/workbench/creation/storyboard/exec/storyboardProjection";
 import { composerEntryIndex, storyboardModelPick } from "../../src/workbench/creation/storyboard/shotRow/storyboardComposerModel";
-import { applyShotRowPatch } from "../../src/workbench/creation/storyboard/shotRow/applyShotRowPatch";
 import { driveEngineA, installFetchCapture } from "./generationParityTestUtils";
 
 const capture = installFetchCapture();
@@ -84,10 +83,10 @@ const ORIGINS: Record<string, (row: Row, said: string, other: string) => Storybo
     { operation: "patch_shots", select: { kind: "all" }, patch: { aspectRatio: said } }).nextPlan,
 };
 const SWITCHES: Record<string, (plan: StoryboardPlan, row: Row) => StoryboardPlan> = {
-  手动: (plan, row) => applyShotRowPatch(plan, 0, {
-    ...shotKindPatch(plan.shots[0]!, row.kind),
-    ...storyboardModelPick(plan.shots[0]!, null, { modelKey: row.modelKey, modelVendor: row.vendor }, row.kind),
-  }),
+  手动: (plan, row) => editShot(plan, plan.shots[0]!.shotId!, (latest) => ({
+    ...shotKindPatch(latest, row.kind),
+    ...storyboardModelPick(latest, null, { modelKey: row.modelKey, modelVendor: row.vendor }, row.kind),
+  })),
   助手: (plan, row) => previewStoryboardPatchShots(plan, {
     operation: "patch_shots", select: { kind: "indexes", indexes: [1] }, patch: { shotKind: row.kind, modelKey: row.modelKey, modelVendor: row.vendor },
   } as Parameters<typeof previewStoryboardPatchShots>[1]).nextPlan,
