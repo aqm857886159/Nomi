@@ -19,6 +19,7 @@ import assert from 'node:assert/strict'
 import { expect } from '@playwright/test'
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import { launchNomiApp } from './_launchApp.mjs'
+import { isolatedMcpPort } from './_mcpConnectionPort.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { clickOrFail, screenshotSettled } from './_assert.mjs'
 import { newProjectEntry, settingsDialog } from './_shell.mjs'
@@ -76,10 +77,11 @@ async function openPanel(win) {
 }
 
 try {
+  const mcpPort = await isolatedMcpPort()
   launched = await launchNomiApp({
     name: 'mcp-connection-status', tempRoot, capabilityDir,
     // Windows 的主目录看 USERPROFILE 不看 HOME：两个都指临时目录，否则配置会解析到真机主目录（然后被隔离保护拒绝写入）。
-    env: { HOME: testHome, USERPROFILE: testHome, APPDATA: path.join(testHome, 'AppData', 'Roaming'), NOMI_MCP_HTTP_PORT: '0' }, settleMs: 0,
+    env: { HOME: testHome, USERPROFILE: testHome, APPDATA: path.join(testHome, 'AppData', 'Roaming'), NOMI_MCP_HTTP_PORT: mcpPort }, settleMs: 0,
     mainRequire: [path.join(repoRoot, 'tests', 'ux', '_quietWalk.cjs')],
     initialLocalStorage: {
       'nomi:splash:v1': 'seen', 'nomi:journey-tour:v1': 'seen',
@@ -92,6 +94,7 @@ try {
   await clickOrFail(newProjectEntry(win), 'Open a blank project')
   await expect(win.getByRole('textbox', { name: /给 Nomi 的消息|Message Nomi/ }).first()).toBeVisible({ timeout: stationTimeout({ operations: 1 }) })
   const endpoint = await waitForFile(path.join(capabilityDir, 'mcp-http.json'), 60_000)
+  expect(endpoint.port).toBe(Number(mcpPort))
 
   // ① 接入：写了配置，助手还没来过。
   let panel = await openPanel(win)
