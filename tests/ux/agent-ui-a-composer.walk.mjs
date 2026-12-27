@@ -101,6 +101,7 @@ try {
   await composer.locator(COMPOSER_INPUT).click()
   await page.keyboard.press(process.platform === 'darwin' ? 'Meta+v' : 'Control+v')
   await expect(composer.locator(COMPOSER_CHIP), '粘贴截图').toHaveCount(1)
+  await expect(composer.locator(COMPOSER_CHIP).locator('img'), '小条上是这张截图自己的小图').toBeVisible()
   check(true, '粘贴截图挂上一个附件')
   const dropped = await page.evaluateHandle(({ name, bytes }) => {
     const data = new DataTransfer()
