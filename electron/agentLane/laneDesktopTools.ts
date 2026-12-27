@@ -121,9 +121,10 @@ export function createDesktopLaneTools(input: {
       reader.show({ now, fields: [canvasBody(id, body, partial)] })
       return { now, partial }
     }
-    function refresh(id: string, body: string, clipped = false): never {
+    function refresh(id: string, body: string, changed: boolean, clipped = false): never {
       const { now, partial } = show(id, body, clipped)
       throw new LaneDomainFailure({ code: 'capability_target_stale', now,
+        ...(changed && !partial ? { staleReason: 'creator_hand_edit' as const } : {}),
         message: 'The current node text was not in your last complete view. Nothing changed.',
         nextAction: partial ? 'Do not replace an incomplete body. Append to the current text if appropriate.' : 'Revise your edit using the current text.' })
     }
@@ -132,7 +133,7 @@ export function createDesktopLaneTools(input: {
       if (!prepared.body) throw new Error('capability_target_stale')
       const verdict = checkCanvasBody(value, prepared.body, reader)
       if (verdict.action === 'refresh') {
-        if (!verdict.unseenOnly) refresh(prepared.body.id, prepared.body.text)
+        if (!verdict.unseenOnly) refresh(prepared.body.id, prepared.body.text, verdict.changedSinceSeen === true)
         approvals.delete(context.toolCallId)
         return showFirst(show(prepared.body.id, prepared.body.text).now) as unknown as T
       }
@@ -142,7 +143,10 @@ export function createDesktopLaneTools(input: {
     if (!decision.ok && decision.code === 'capability_target_stale' && prepared.body) {
       const read = await readCanvas(context.toolCallId, context.signal)
       const current = read?.ok && canvasReadResultSchema.parse(read.result).nodes.find(node => node.id === prepared.body!.id)
-      if (current && current.kind === 'text') refresh(current.id, current.text ?? '', current.textTruncated)
+      if (current && current.kind === 'text') {
+        const text = current.text ?? ''
+        refresh(current.id, text, text !== prepared.body.text, current.textTruncated)
+      }
     }
     if (decision.ok && !committedProjectAgentReceiptMatchesApproval(input.binding, input.receipts.read(), approval)) {
       throw new Error('capability_receipt_unresolved')

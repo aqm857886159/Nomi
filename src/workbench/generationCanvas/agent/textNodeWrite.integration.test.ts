@@ -235,10 +235,11 @@ async function openTextLane(selected: string[] = []) {
       await lane.toolLifecycle.approved(wire, async () => undefined, { turnId: 'canvas-turn-' + turn } as Parameters<typeof lane.toolLifecycle.approved>[2])
       afterApproval?.()
       const result = await lane.tools.find(tool => tool.name === toolName)!.execute(args, { signal, toolCallId: wire.toolCallId })
-      return { ok: result.ok, text: result.ok ? result.text : renderLaneToolFailure(result.failure) }
+      return { ok: result.ok, text: result.ok ? result.text : renderLaneToolFailure(result.failure),
+        staleReason: result.ok ? undefined : result.failure.staleReason }
     } catch (error) {
       if (!(error instanceof LaneDomainFailure)) throw error
-      return { ok: false, text: renderLaneToolFailure(error.failure) }
+      return { ok: false, text: renderLaneToolFailure(error.failure), staleReason: error.failure.staleReason }
     } finally { lane.toolLifecycle.settled(wire) }
   }
   return {
@@ -258,12 +259,13 @@ describe('Text visible to the model versus the canonical canvas', () => {
     store().writeNodeBody(id, tiptapDocFromPlainText(hand) as TiptapDocJson, { persist: false })
     expect(bodyOf(id)).toBe(hand)
   }
-  async function requireCurrent(lane: Awaited<ReturnType<typeof openTextLane>>, id: string, text: string, afterApproval?: () => void, unseen = false) {
+  async function requireCurrent(lane: Awaited<ReturnType<typeof openTextLane>>, id: string, text: string, afterApproval?: () => void, unseen = false, reason?: 'creator_hand_edit') {
     const result = await lane.replace(id, '夜里，' + first, afterApproval)
     expect(bodyOf(id)).toBe(text)
     expect(receiptHarness.commits).toHaveLength(0)
     // 只是没看过 → 普通结果；他改过 → 拦。两种都不写。
     expect(result.ok, result.text).toBe(unseen)
+    expect(result.staleReason).toBe(reason)
     expect(result.text).toContain(text)
     const shown = result.text.slice(result.text.indexOf(text), result.text.indexOf(text) + text.length)
     const retry = await lane.replace(id, '夜里，' + shown)
@@ -278,7 +280,7 @@ describe('Text visible to the model versus the canonical canvas', () => {
     expect(read.text).toContain(first)
     edit(id)
     lane.nextTurn()
-    await requireCurrent(lane, id, hand)
+    await requireCurrent(lane, id, hand, undefined, false, 'creator_hand_edit')
   })
   it('C02 an unselected 800-character body on an 84-node canvas needs its hidden tail first', async () => {
     const id = addTextNode(long).id
@@ -309,7 +311,7 @@ describe('Text visible to the model versus the canonical canvas', () => {
     const id = addTextNode(first).id
     const lane = await openTextLane()
     expect((await lane.look()).text).toContain(first)
-    await requireCurrent(lane, id, hand, () => edit(id))
+    await requireCurrent(lane, id, hand, () => edit(id), false, 'creator_hand_edit')
   })
   it('C05 a new session after restoration has not implicitly seen the hand-edited body', async () => {
     const id = addTextNode(first).id

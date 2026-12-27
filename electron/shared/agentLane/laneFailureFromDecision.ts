@@ -50,8 +50,8 @@ export { isBareCodeMessage } from "../agentCapabilities/capabilityErrorProjectio
 
 /** The two lane ports must forward the same evidence, including the current content. */
 export function laneDecisionFacts(decision: Extract<RuntimeToolDecision, { ok: false }> | null) {
-  const { code, message, now, admission, issues, problem, diagnostics, submissionStarted } = decision ?? {};
-  return { code, message, now, admission, issues, problem, diagnostics,
+  const { code, message, now, staleReason, admission, issues, problem, diagnostics, submissionStarted } = decision ?? {};
+  return { code, message, now, staleReason, admission, issues, problem, diagnostics,
     submissionStarted: typeof submissionStarted === 'boolean' ? submissionStarted : undefined };
 }
 
@@ -88,6 +88,7 @@ export function laneFailureFromDecision(input: {
   diagnostics?: readonly CapabilityDiagnosticEntry[] | undefined;
   /** 那一面现在的样子（`RuntimeToolDecision.now`）。 */
   now?: string | undefined;
+  staleReason?: LaneToolFailureShape["staleReason"];
   /** 这次调用的入参：只用来认出时间轴失败的是哪种操作（固定词），不进任何文字。 */
   args?: unknown;
 }): LaneToolFailureShape {
@@ -169,6 +170,7 @@ export function laneFailureFromDecision(input: {
   return safeLaneFailure({
     ...(record ? { record } : {}),
     ...(input.now ? { now: input.now } : {}),
+    ...(input.staleReason ? { staleReason: input.staleReason } : {}),
     code,
     message: input.advice?.message ?? projection.message,
     nextAction: input.advice?.nextAction

@@ -20,7 +20,7 @@ export type Edit = Cell & (
 export type Basis = { origin: Origin; fields: readonly Evidence[] }
 export type Observation = { fields: readonly Evidence[]; revision?: string }
 /** unseenOnly：没有一处是「看过以后又变了」，只是这条对话还没看过。给它看现状即可，不算失败。 */
-export type WriteFeedback = { now: string; fields: readonly Evidence[]; unseenOnly?: boolean }
+export type WriteFeedback = { now: string; fields: readonly Evidence[]; unseenOnly?: boolean; changedSinceSeen?: true }
 // 「还没看过，现在是这样」是一份普通结果：什么都没写。模型读到的正文只在这里拼，现状原样带上（记忆按原文认它送到了）。
 export const showFirst = (now: string) => ({ seenFirst: now })
 export function seenFirstText(result: unknown): string | undefined {
@@ -81,7 +81,10 @@ export function checkSeenWrite(origin: Origin, basis: Basis, edits: readonly Edi
     }
   }
   return conflicts.length
-    ? { action: 'refresh' as const, conflicts, unseenOnly: conflicts.every(cell => cell.why === 'unseen') }
+    ? { action: 'refresh' as const, conflicts, unseenOnly: conflicts.every(cell => cell.why === 'unseen'),
+        // A clipped preview can differ from the full body even without an edit.
+        ...(conflicts.some(cell => cell.why === 'changed' && prior.get(key(cell))?.coverage === 'full')
+          ? { changedSinceSeen: true as const } : {}) }
     : { action: 'apply' as const, permit }
 }
 
@@ -209,7 +212,8 @@ export function checkDraftRows(rows: DraftRow[], seen: Basis | undefined): Draft
         })) : cell.field === 'referenceUrl' ? stamp(value) : value
       return label(cell) + ': ' + JSON.stringify(visible ?? null)
     })
-    return { status: 'changed', feedback: { now: lines.join('\n'), fields, unseenOnly: result.unseenOnly } }
+    return { status: 'changed', feedback: { now: lines.join('\n'), fields, unseenOnly: result.unseenOnly,
+      ...(result.changedSinceSeen ? { changedSinceSeen: true as const } : {}) } }
   }
   const { changedElsewhere, overwritten, writes } = result.permit
   const notice = changedElsewhere.length ? 'Kept user changes to ' + changedElsewhere.map(label).join(', ')

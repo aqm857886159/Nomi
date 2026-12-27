@@ -587,7 +587,8 @@ export function createPiGenerationTransportAdapter(
         if (error instanceof UnseenEdit && context?.editReader) {
           context.editReader.show(error.feedback);
           if (error.feedback.unseenOnly) return { ok: true, result: showFirst(error.feedback.now), silent: false };
-          return { ok: false, code: "capability_target_stale", message: error.message, now: error.feedback.now };
+          return { ok: false, code: "capability_target_stale", message: error.message, now: error.feedback.now,
+            ...(error.feedback.changedSinceSeen ? { staleReason: "creator_hand_edit" as const } : {}) };
         }
         if (policyDecisionAttempt && deps.markPolicyDecisionFailed) {
           try { await deps.markPolicyDecisionFailed(policyDecisionAttempt); } catch (markError) {

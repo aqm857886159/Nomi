@@ -251,6 +251,8 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
           if (check.unseenOnly) return { kind: 'seenFirst', now }
           throw new LaneDomainFailure(laneFailureFromDecision({
             toolName: call.toolName, code: 'timeline_edited_since_seen',
+            ...(check.changedSinceSeen && target[0] === 'timeline' && target[1] === 'text' && pages.has(target[2])
+              ? { staleReason: 'creator_hand_edit' as const } : {}),
             message: undefined, now,
             fallbackCode: 'capability_target_stale', nextAction: 'Use the current timeline to revise the edit.',
           }))
