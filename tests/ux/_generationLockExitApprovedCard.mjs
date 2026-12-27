@@ -117,7 +117,14 @@ export async function approvedUnknownResultCardJourney(input) {
     if (locale === 'zh-CN') await shot('WaitingStoryboard')
     const surface = await canvas(waiting.id)
     // board:UnknownResultCard/waiting.card / board:UnknownResultCard/arrow.opens-card
-    await expect(surface.getByRole('button', { name: t('generationCommon.production.runAction.retry-retrieval'), exact: true })).toBeVisible(); await page.locator('[data-composer-host="canvas"] [data-bar-segment="generate"]').click(); await checkDialog('waiting'); if (locale === 'zh-CN') await shot('WaitingCanvasConfirm'); await dialog.locator('[data-spend-confirm-action="cancel"]').click()
+    await expect(surface.getByRole('button', { name: t('generationCommon.production.runAction.retry-retrieval'), exact: true })).toBeVisible()
+    const postsBeforeResend = proxy.records.length
+    await page.locator('[data-composer-host="canvas"] [data-bar-segment="generate"]').click()
+    await checkDialog('unretrieved')
+    if (locale === 'zh-CN') await shot('WaitingCanvasConfirm')
+    await dialog.locator('[data-spend-confirm-action="cancel"]').click()
+    await expect(dialog).not.toBeVisible()
+    assert.equal(proxy.records.length, postsBeforeResend, 'cancel must not dispatch a second request')
     // board:UnknownResultCard/waiting.retrieve — genuine free query, no extra POST.
     const posts = proxy.records.length; fixture.holdTasks(false); await surface.getByRole('button', { name: t('generationCommon.production.runAction.retry-retrieval'), exact: true }).click(); await expect.poll(async () => (await nodes()).find(n => n.id === waiting.id)?.status, { timeout: stationTimeout({ operations: 5 }) }).toBe('success'); assert.equal(proxy.records.length, posts)
     // board:UnknownResultCard/other-failures.red — real provider refusal remains a failure.
