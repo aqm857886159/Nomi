@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dedupeSubmission, pruneExpiredSubmissions, runTaskWithIdempotency } from './submissionLedger'
+import { dedupeSubmission, runTaskWithIdempotency } from './submissionLedger'
 
 type Entry = Parameters<typeof dedupeSubmission>[0] extends Map<string, infer E> ? E : never
 
@@ -96,14 +96,14 @@ describe('dedupeSubmission — 仅进程内的并发提交合并', () => {
     expect(runs).toBe(1)
   })
 
-  it('pruneExpiredSubmissions 清掉过期条目、保留进行中与未过期', async () => {
+  it('下一次提交顺手清掉别的键过期的条目，进行中与未过期的不动', async () => {
     const ledger = new Map<string, Entry>()
     let release: () => void = () => {}
     dedupeSubmission(ledger as never, 'inflight', () => new Promise<string>((res) => { release = () => res('x') }))
     await dedupeSubmission(ledger as never, 'fresh', async () => 'f', { ttlMs: 10000, now: () => 1000 })
     await dedupeSubmission(ledger as never, 'stale', async () => 's', { ttlMs: 10, now: () => 1000 })
 
-    pruneExpiredSubmissions(ledger as never, () => 2000)
+    await dedupeSubmission(ledger as never, 'next', async () => 'n', { now: () => 2000 })
     expect(ledger.has('inflight')).toBe(true) // 进行中不清
     expect(ledger.has('fresh')).toBe(true)    // 未过期保留
     expect(ledger.has('stale')).toBe(false)   // 过期清掉
