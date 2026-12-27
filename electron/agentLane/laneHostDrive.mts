@@ -34,6 +34,7 @@ import { checkedExecutableTools, type LaneExecutableTool } from './laneTools.mjs
 import type { LaneTraceRun } from './laneTrace.mjs';
 import type { attachLaneTrace } from './laneTraceRecorder.mjs';
 import type { createLaneTurnBudget } from './laneTurnBudget.mjs';
+import { isFeaturePaused } from '../update/pausedFeatures.js';
 
 export { interruptedToolCalls };
 export type { LaneOrderObservation, LiveLaneOperation, QueuedMessageRecord };
@@ -124,9 +125,11 @@ export function createLaneHostDrive(deps: {
         trace.phase?.request();
         return composer.compose(op, messages);
       },
-      summarize: (event) => summarizeLaneConversation({
-        session, model, options, streamFn: summaryStreamFn, retry: deps.retryPolicy, event,
-      }),
+      summarize: async (event) => {
+        // 停用时走「摘要没写成」那条老路：这次不整理，原话都在，话照样往下聊。
+        if (isFeaturePaused('tidy')) throw new Error('Tidying is paused.');
+        return summarizeLaneConversation({ session, model, options, streamFn: summaryStreamFn, retry: deps.retryPolicy, event });
+      },
       onSummaryFailed: (error) => {
         if (liveOperation) liveOperation.tidyError = error;
         logWarn('agent', 'lane-compaction-failed', { lane: laneName }, error);

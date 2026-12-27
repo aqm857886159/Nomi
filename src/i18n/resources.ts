@@ -27,6 +27,7 @@ import { enAgentLaneError, zhAgentLaneError } from './locales/agentLaneError'
 import { enAgentToolFailure, zhAgentToolFailure } from './locales/agentToolFailure'
 import { enAppShell, zhAppShell } from './locales/appShell'
 import { enUpdateReminder, zhUpdateReminder } from './locales/updateReminder'
+import { PAUSED_FEATURE_SENTENCE } from '../../electron/shared/contracts/pausedFeatures'
 
 export const zhCN = {
   appShell: zhAppShell,
@@ -37,6 +38,7 @@ export const zhCN = {
   common: {
     language: '语言',
     unavailable: '不可用',
+    featurePaused: PAUSED_FEATURE_SENTENCE.zh,
     chinese: '简体中文',
     english: 'English',
     retry: '重试',
@@ -89,6 +91,10 @@ export const zhCN = {
     updateError: '更新出错',
     checkAvailable: '检查是否有新版本可用',
     checkUpdate: '检查更新',
+    earlyAccess: '抢先体验',
+    earlyAccessDescription: '新版先给你，不用排队；随时能退回上一版',
+    rollback: '退回 {{version}}',
+    rollbackDescription: '下载这一版装回来，项目和设置都在',
     feedbackShare: '反馈',
     feedbackShareDescription: '遇到问题或想分享 Nomi？从这里开始',
   },
@@ -558,6 +564,7 @@ export const en = {
   common: {
     language: 'Language',
     unavailable: 'Unavailable',
+    featurePaused: PAUSED_FEATURE_SENTENCE.en,
     chinese: '简体中文',
     english: 'English',
     retry: 'Retry',
@@ -610,6 +617,10 @@ export const en = {
     updateError: 'Update failed',
     checkAvailable: 'Check whether a new version is available',
     checkUpdate: 'Check Updates',
+    earlyAccess: 'Early access',
+    earlyAccessDescription: 'Get new versions first. Go back to the last one anytime',
+    rollback: 'Go back to {{version}}',
+    rollbackDescription: 'Download and install it. Your projects and settings stay',
     feedbackShare: 'Feedback',
     feedbackShareDescription: 'Report a problem or share Nomi',
   },

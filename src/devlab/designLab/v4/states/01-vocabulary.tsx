@@ -248,7 +248,7 @@ function QueueCell({ pick }: { pick: keyof ReturnType<typeof useV4Fixtures>['que
   )
 }
 
-function ContextCell({ expanded, unknownWindow, tidy }: { expanded: boolean; unknownWindow?: boolean; tidy?: 'idle' | 'busy' }): JSX.Element {
+function ContextCell({ expanded, unknownWindow, tidy }: { expanded: boolean; unknownWindow?: boolean; tidy?: 'idle' | 'busy' | 'paused' }): JSX.Element {
   const fx = useV4Fixtures()
   const labels = useV4Labels()
   // 分母未知那一格：真实目录里的对话模型多半没写 contextWindow（2026-09-06 打包版实测 21/21 都没有）。
@@ -261,7 +261,7 @@ function ContextCell({ expanded, unknownWindow, tidy }: { expanded: boolean; unk
           usage={usage}
           labels={labels.context}
           expanded={expanded}
-          {...(tidy ? { tidy: { labels: labels.tidy, busy: tidy === 'busy', onTidy: () => undefined } } : {})}
+          {...(tidy ? { tidy: { labels: labels.tidy, busy: tidy === 'busy', paused: tidy === 'paused', onTidy: () => undefined } } : {})}
         />
       </div>
     </Piece>
@@ -727,5 +727,12 @@ export const V4_VOCABULARY_STATES: readonly LabState[] = [
     source: '2026-12-26 用量圈拍板图 08',
     coverage: 'component-only',
     render: () => <ContextCell expanded tidy="busy" />,
+  },
+  {
+    id: 'v4-context-tidy-paused',
+    name: '⑧ Context 环 · 整理暂时停用（钮灰着、底下一句话）',
+    source: '2026-12-27 停一个坏了的功能 · 停点①',
+    coverage: 'component-only',
+    render: () => <ContextCell expanded tidy="paused" />,
   },
 ]

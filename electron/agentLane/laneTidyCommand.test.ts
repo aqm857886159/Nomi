@@ -6,6 +6,8 @@ import { expect, it, onTestFinished, vi } from 'vitest'
 import { cleanupTestTemp, makeTempDir } from '../../scripts/_test-temp.mjs'
 import { createHttpFixture, type FixtureReply } from '../../tests/agent-runtime/httpFixture.mjs'
 import { laneErrorCodeOf } from '../shared/agentLane/laneErrorCodes'
+import { NOTHING_PAUSED } from '../shared/contracts/pausedFeatures'
+import { adoptPausedList } from '../update/pausedFeatures'
 import { openLane } from './laneHost.mts'
 
 /** 大约 12500 token 一句：两句就超过 pi 整理时原样留着的那一段。 */
@@ -97,6 +99,23 @@ it('没整理成：说得出真正的原因，对话原样，下一句照样有�
   await lane.execute({ kind: 'prompt', text: '继续' })
   expect(partsOf(lane, 'user')).toEqual([...WORDS, '继续'])
   expect(isSummary(requests.at(-1)!)).toBe(false)
+})
+
+it('停用整理：不发写要点的请求，原话一句不少，话照样往下聊；放回来又能整理', async () => {
+  const { lane, requests } = await longTalk(() => ({ type: 'text', text: '前面定了主角和天气。' }))
+  onTestFinished(() => adoptPausedList(NOTHING_PAUSED, Date.now()))
+  adoptPausedList({ pausedFeatures: ['tidy'], heldUpdates: [] }, Date.now())
+  const refused = await lane.execute({ kind: 'compact' }).catch((error: unknown) => error)
+  expect(laneErrorCodeOf(refused)).toBe('agent_lane_tidy_failed')
+  expect(requests.some(isSummary)).toBe(false)
+  await lane.execute({ kind: 'prompt', text: '继续' })
+  expect(partsOf(lane, 'assistant-text').at(-1)).toBe('好的')
+  expect(partsOf(lane, 'user')).toEqual([...WORDS, '继续'])
+  expect(partsOf(lane, 'tidied')).toEqual([])
+
+  adoptPausedList(NOTHING_PAUSED, Date.now())
+  await lane.execute({ kind: 'compact' })
+  expect(partsOf(lane, 'tidied')).toHaveLength(1)
 })
 
 it('整理到一半按停：停得住，之后不再发请求，对话原样', async () => {

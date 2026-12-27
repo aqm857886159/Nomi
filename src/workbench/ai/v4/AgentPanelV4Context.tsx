@@ -38,7 +38,7 @@ type ContextRingProps = {
     usedOnly: string
   }
   /** 「现在整理」那一栏；没接上动作（样品）就不画。 */
-  tidy?: { labels: V4TidyLabels; busy?: boolean; disabled?: boolean; onTidy: (remember: string) => void }
+  tidy?: { labels: V4TidyLabels; busy?: boolean; disabled?: boolean; paused?: boolean; onTidy: (remember: string) => void }
   expanded?: boolean
   onToggle?: (open: boolean) => void
 }
@@ -177,18 +177,20 @@ function ContextDetails({ usage, labels, tidy, expanded = false, onToggle, rows 
 // ── 把前面的对话整理成要点：圈里点一下的那一栏、正在整理时输入框上沿的一行、整理完留在对话里的那一行。
 // 拍板图：2026-12-26 用量圈 02 / 05 / 08。
 
-type V4TidyLabels = { remember: string; now: string; busy: string; keepsWords: string }
+type V4TidyLabels = { remember: string; now: string; busy: string; keepsWords: string; paused: string }
 
 /** 「现在整理」那一栏。`onTidy` 收到的是他特意要记住的话，可以是空串。 */
-function V4TidyForm({ labels, busy, disabled, onTidy }: {
+function V4TidyForm({ labels, busy, disabled, paused, onTidy }: {
   labels: V4TidyLabels
   busy?: boolean
   /** 助手还在回话：先停下来才能整理。 */
   disabled?: boolean
+  /** 这个功能暂时停用：钮还在、灰着，底下那行说为什么。 */
+  paused?: boolean
   onTidy: (remember: string) => void
 }): JSX.Element {
   const [remember, setRemember] = React.useState('')
-  const locked = busy || disabled
+  const locked = busy || disabled || paused
   return (
     <form
       className="grid grid-cols-1 gap-1.5 border-t border-nomi-line p-2.5"
@@ -216,7 +218,7 @@ function V4TidyForm({ labels, busy, disabled, onTidy }: {
           {busy ? labels.busy : labels.now}
         </WorkbenchButton>
       </div>
-      <p className="m-0 text-nomi-ink-60">{labels.keepsWords}</p>
+      <p className="m-0 text-nomi-ink-60">{paused ? labels.paused : labels.keepsWords}</p>
     </form>
   )
 }

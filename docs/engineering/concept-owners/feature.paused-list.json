@@ -1,0 +1,32 @@
+{
+  "name": "哪几样功能暂时停用、哪次更新不推给这台电脑",
+  "subject": "feature.paused-list",
+  "lifecycle": "host",
+  "authority_kind": "decision",
+  "trust_domain": "main",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": { "path": "electron/update/pausedFeatures.ts", "symbol": "pausedNow" },
+  "write_api": [
+    { "path": "electron/update/pausedFeatures.ts", "symbol": "pausedNow" },
+    { "path": "electron/update/pausedFeatures.ts", "symbol": "adoptPausedList" },
+    { "path": "electron/update/pausedFeatures.ts", "symbol": "isFeaturePaused" },
+    { "path": "electron/update/pausedFeatures.ts", "symbol": "isUpdateHeld" },
+    { "path": "electron/shared/contracts/pausedFeatures.ts", "symbol": "readPausedList" }
+  ],
+  "forbidden_derivations": [
+    { "symbol": "pausedFeatures", "kind": "definition", "why": "停没停只问主人。各功能自己再解析名单或再记一份停用状态，两边会各说各的。" }
+  ],
+  "parity_test": "electron/update/pausedFeatures.test.ts",
+  "allowed_consumers": [
+    "electron/agentLane/laneHostDrive.mts",
+    "electron/export/exportJobIpc.ts",
+    "electron/update/autoUpdater.ts",
+    "electron/update/pausedFeaturesFeed.ts",
+    "electron/video/transcriptListening.ts",
+    "electron/video/videoIpc.ts",
+    "scripts/check-site-paused-features.mts"
+  ],
+  "since": "2026-12-27",
+  "notes": "名单在官网 marketing/paused-features.json，只写得出「停」，写不出「开」。每样功能只在一个入口问一次 isFeaturePaused，只挡开新的；正在跑的照常落地。拿不准（取不到、写坏、超过一天、不认识的名字）一律当没停。加一样要同时加 PAUSABLE_FEATURES 一行、那个入口的一次提问和界面上的灰按钮。放量比例不归它，见 delivery.release-rollout。应急手册 docs/engineering/pause-a-broken-feature.md。"
+}

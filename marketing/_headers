@@ -40,3 +40,6 @@
 /assets/social-preview-en.jpg
   ! Cache-Control
   Cache-Control: public, max-age=3600, must-revalidate
+
+/paused-features.json
+  Cache-Control: public, max-age=0, must-revalidate

@@ -35,6 +35,8 @@ export const SITE_STEPS = [
   ...pair('check-site-notes'),
   ...pair('check-site-layout'),
   ...pair('check-site-no-lang-redirect'),
+  node('paused-features list (tests)', '--test', './scripts/check-site-paused-features.node-test.mjs'),
+  node('paused-features list', '--import', 'tsx', './scripts/check-site-paused-features.mts'),
   node('marketing-home static', 'tests/ux/marketing-home.static.mjs'),
   node('marketing-libraries static', 'tests/ux/marketing-libraries.static.mjs'),
 ]

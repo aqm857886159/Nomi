@@ -5,9 +5,11 @@
 // 与 main.ts 里其余 nomi:video:* handler 语义完全一致。重活模块用动态 import()，避免加载期把
 // ffmpeg/模型编排链一并拉进启动路径。
 import { ipcMain } from "electron";
+import { desktopT } from "../i18n";
 import { assertTrustedSender } from "../ipcSenderGuard";
 import { createIpcRequestRegistry } from "../ipcRequestRegistry";
 import { registerQuitDrain } from "../quitTeardown";
+import { isFeaturePaused } from "../update/pausedFeatures";
 import { registerVideoDepthIpc } from "./depthVideoIpc";
 import type { ProjectInteractionCapture } from "../assets/projectInteractionCapture";
 
@@ -82,6 +84,7 @@ export function registerVideoIpc(captureInteraction: ProjectInteractionCapture):
     // 在任何 await 之前按发起动作的绑定加入窗口的项目会话：已经不是这个窗口的项目 = 已停。
     let assertCurrent: (() => void) | undefined;
     try { assertCurrent = captureInteraction(event, raw); } catch { return null; }
+    if (isFeaturePaused("deconstruct")) throw new Error(desktopT("feature.paused"));
     return deconstructRequests.run(event.sender, requestId, assertCurrent, async (signal) => {
       const { deconstructVideo } = await import("./deconstructVideo");
       const { authorizeDeconstructSpend } = await import("./deconstructSpend");

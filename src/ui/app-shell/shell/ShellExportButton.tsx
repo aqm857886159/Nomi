@@ -6,6 +6,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { IconChevronDown, IconDownload, IconExternalLink } from '@tabler/icons-react'
 import { AnchoredPopover, ICON_TIERS, NomiLoadingMark, WorkbenchButton, WorkbenchMenu } from '../../../design'
 import { getDesktopBridge } from '../../../desktop/bridge'
+import { usePausedFeature } from '../../../desktop/usePausedFeature'
 import { cn } from '../../../utils/cn'
 import { useGenerationCanvasStore } from '../../../workbench/generationCanvas/store/generationCanvasStore'
 import {
@@ -50,6 +51,7 @@ export function ShellExportButton({ compact, projectName }: { compact: boolean; 
   const resolution = useWorkbenchStore(selectCompositionResolution)
   const stageKey = previewExportStageKey(previewExport.status)
   const percent = Math.round(previewExport.progress * 100)
+  const jianyingPaused = usePausedFeature('jianying')
   const jianyingAvailable = shellChromePlatform() === 'mac' && Boolean(getDesktopBridge()?.exports?.sendToJianying)
   // 进行中菜单打不开，但触发按钮原地不动：撤掉它，键盘的焦点就没地方回了。
   const merged = jianyingAvailable && compact
@@ -77,7 +79,8 @@ export function ShellExportButton({ compact, projectName }: { compact: boolean; 
     {
       id: 'jianying',
       label: t('timelinePreview.jianying.continue'),
-      description: t('timelinePreview.jianying.oneWay'),
+      description: t(jianyingPaused ? 'common.featurePaused' : 'timelinePreview.jianying.oneWay'),
+      disabled: jianyingPaused,
       icon: IconExternalLink,
       onSelect: () => { void startJianyingHandoff(projectName) },
     },

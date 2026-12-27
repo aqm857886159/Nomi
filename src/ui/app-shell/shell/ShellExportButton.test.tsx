@@ -6,8 +6,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 ;(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
 
+/** 名单此刻停了哪几样；改它就像主进程刚取到新名单一样，界面当场跟上。 */
+let paused: string[] = []
+let announce = () => {}
+const pause = (names: string[]) => { paused = names; announce() }
+
 function installBridge(exports: Record<string, unknown>): void {
-  Object.assign(window, { nomiDesktop: { platform: 'darwin', exports } })
+  Object.assign(window, { nomiDesktop: { platform: 'darwin', exports, pausedFeatures: {
+    snapshot: async () => paused, onChanged: (callback: () => void) => { announce = callback; return () => {} },
+  } } })
 }
 vi.mock('react-i18next', async (importOriginal) => ({
   ...await importOriginal<typeof import('react-i18next')>(),
@@ -70,6 +77,28 @@ describe('ShellExportButton', () => {
       arrow?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
     })
     expect([...document.querySelectorAll('[data-menu-item]')].map((item) => item.getAttribute('data-menu-item'))).toEqual(['mp4', 'jianying'])
+  })
+
+  it('while going on to Jianying is paused: the item stays, greyed, with the one sentence; MP4 still works; it comes back by itself', async () => {
+    const sendToJianying = vi.fn()
+    await mount({ sendToJianying })
+    const open = async () => {
+      await act(async () => {
+        document.querySelector('[data-shell-export-more]')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+      })
+      return (id: string) => document.querySelector(`[data-menu-item="${id}"]`)!
+    }
+    await act(async () => pause(['jianying']))
+    const item = await open()
+    expect(item('jianying').textContent).toContain('common.featurePaused')
+    expect(item('jianying').getAttribute('aria-disabled')).toBe('true')
+    expect(item('mp4').getAttribute('aria-disabled')).toBeNull()
+    await act(async () => { item('jianying').dispatchEvent(new MouseEvent('click', { bubbles: true })) })
+    expect(sendToJianying).not.toHaveBeenCalled()
+
+    await act(async () => pause([]))
+    expect(item('jianying').getAttribute('aria-disabled')).toBeNull()
+    expect(item('jianying').textContent).toContain('timelinePreview.jianying.oneWay')
   })
 
   it('folds into one menu button when the bar is crowded', async () => {

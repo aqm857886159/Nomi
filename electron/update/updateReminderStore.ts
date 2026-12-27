@@ -24,9 +24,11 @@ type Persisted = {
   pending: Pending | null;
   updatedCard: UpdatedCardData | null;
   pendingInstall: PendingInstall | null;
+  earlyAccess: boolean;
+  rollbackVersion: string | null;
 };
 
-const EMPTY: Persisted = { version: 1, lastRunVersion: null, dismissedBanners: [], pending: null, updatedCard: null, pendingInstall: null };
+const EMPTY: Persisted = { version: 1, lastRunVersion: null, dismissedBanners: [], pending: null, updatedCard: null, pendingInstall: null, earlyAccess: false, rollbackVersion: null };
 
 function isPersisted(value: unknown): boolean {
   return isJsonRecord(value) && value.version === 1;
@@ -44,6 +46,7 @@ export type UpdateReminderStore = {
   clearPendingInstall(): void;
   dismissBanner(version: string): UpdateReminderMemory;
   dismissUpdatedCard(): UpdateReminderMemory;
+  setEarlyAccess(enabled: boolean): UpdateReminderMemory;
 };
 
 /**
@@ -75,9 +78,14 @@ export function openUpdateReminderStore(currentVersion: string, filePath: string
       },
       pending: null,
       lastRunVersion: currentVersion,
+      rollbackVersion: data.earlyAccess ? from : null,
     };
     save();
     onUpgrade?.();
+  } else if (data.lastRunVersion && compareVersions(currentVersion, data.lastRunVersion) < 0) {
+    // 退回了旧版：新版的卡不再出；以后再升上去，照样算一次更新。
+    data = { ...data, lastRunVersion: currentVersion, updatedCard: null, pending: null, rollbackVersion: null };
+    save();
   } else if (!data.lastRunVersion) {
     data = { ...data, lastRunVersion: currentVersion };
     save();
@@ -89,7 +97,10 @@ export function openUpdateReminderStore(currentVersion: string, filePath: string
     save();
   }
 
-  const memory = (): UpdateReminderMemory => ({ dismissedBanners: data.dismissedBanners, updatedCard: data.updatedCard });
+  const memory = (): UpdateReminderMemory => ({
+    dismissedBanners: data.dismissedBanners, updatedCard: data.updatedCard,
+    earlyAccess: data.earlyAccess, rollbackVersion: data.rollbackVersion,
+  });
   return {
     memory,
     rememberPending(pending) {
@@ -117,6 +128,11 @@ export function openUpdateReminderStore(currentVersion: string, filePath: string
     },
     dismissUpdatedCard() {
       data = { ...data, updatedCard: null };
+      save();
+      return memory();
+    },
+    setEarlyAccess(enabled) {
+      data = { ...data, earlyAccess: enabled };
       save();
       return memory();
     },

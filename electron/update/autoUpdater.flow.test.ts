@@ -300,7 +300,7 @@ describe("更新流程：下载 → 退出时装 / 重启装 / 失败重试", ()
       vi.useFakeTimers({ toFake: ["setTimeout"] });
       try {
         const second = await load();
-        (second.updater.checkForUpdates as unknown as { mockResolvedValue: (v: unknown) => void }).mockResolvedValue({ updateInfo: { version: "0.24.0" } });
+        (second.updater.checkForUpdates as unknown as { mockResolvedValue: (v: unknown) => void }).mockResolvedValue({ isUpdateAvailable: true, updateInfo: { version: "0.24.0" } });
         second.updater.downloadUpdate.mockImplementation(async () => {
           second.updater.emit("update-downloaded", { version: "0.24.0", downloadedFile: path.join(root, "Nomi-Setup-0.24.0.exe") });
         });
@@ -321,7 +321,7 @@ describe("更新流程：下载 → 退出时装 / 重启装 / 失败重试", ()
     it("新进程里点一次「重试」：先核对缓存包，再真的重新安装（不用等 30 秒、不用重新下载）", async () => {
       await firstProcessThatFailsToInstall(cacheFile());
       const second = await load();
-      (second.updater.checkForUpdates as unknown as { mockResolvedValue: (v: unknown) => void }).mockResolvedValue({ updateInfo: { version: "0.24.0" } });
+      (second.updater.checkForUpdates as unknown as { mockResolvedValue: (v: unknown) => void }).mockResolvedValue({ isUpdateAvailable: true, updateInfo: { version: "0.24.0" } });
       second.updater.downloadUpdate.mockImplementation(async () => {
         second.updater.emit("update-downloaded", { version: "0.24.0", downloadedFile: path.join(root, "Nomi-Setup-0.24.0.exe") });
       });
@@ -378,7 +378,7 @@ describe("更新流程：下载 → 退出时装 / 重启装 / 失败重试", ()
       const second = await load();
       second.updater.checkForUpdates.mockImplementation(async () => {
         mainBusy.value = true; // 就在这个 await 期间，一个任务开始了
-        return { updateInfo: { version: "0.24.0" } } as never;
+        return { isUpdateAvailable: true, updateInfo: { version: "0.24.0" } } as never;
       });
       second.updater.downloadUpdate.mockImplementation(async () => {
         second.updater.emit("update-downloaded", { version: "0.24.0", downloadedFile: path.join(root, "Nomi-Setup-0.24.0.exe") });

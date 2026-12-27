@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => {
     getExportJobStatus: vi.fn(),
     cancelExportJob: vi.fn(),
     showExportInFolder: vi.fn(),
+    sendToJianying: vi.fn(),
   };
 });
 
@@ -26,6 +27,8 @@ vi.mock("electron", () => ({
 
 vi.mock("../ipcSenderGuard", () => ({ assertTrustedSender: vi.fn() }));
 
+vi.mock("./jianying/jianyingSend", () => ({ sendToJianying: mocks.sendToJianying }));
+
 vi.mock("./exportJobs", () => ({
   startExportJob: mocks.startExportJob,
   waitForExportJob: mocks.waitForExportJob,
@@ -35,6 +38,10 @@ vi.mock("./exportJobs", () => ({
   showExportInFolder: mocks.showExportInFolder,
   subscribeExportJobEvents: mocks.subscribe,
 }));
+
+import { NOTHING_PAUSED } from "../shared/contracts/pausedFeatures";
+import { adoptPausedList } from "../update/pausedFeatures";
+import { desktopT } from "../desktopStrings";
 
 const PROJECT_A: CommittedSurfaceProjectSelection = Object.freeze({
   projectId: "project-a",
@@ -158,5 +165,23 @@ describe("export job IPC project authority", () => {
     await loading;
     expect(mocks.subscribe).not.toHaveBeenCalled();
     dispose();
+  });
+
+  it("去剪映停用：只回那一句话、不动剪映；MP4 照常出；放回来又能送", async () => {
+    const { registerExportJobIpc } = await import("./exportJobIpc");
+    registerExportJobIpc({ getActiveProjectSelection: () => PROJECT_A });
+    const send = () => mocks.handlers.get("nomi:exports:send-to-jianying")!(event(), { projectId: PROJECT_A.projectId });
+    mocks.sendToJianying.mockResolvedValue({ ok: true });
+    mocks.startExportJob.mockResolvedValue({ jobId: "job-1" });
+    adoptPausedList({ pausedFeatures: ["jianying"], heldUpdates: [] }, Date.now());
+    try {
+      expect(await send()).toEqual({ ok: false, code: "failed", sentence: desktopT("feature.paused") });
+      expect(mocks.sendToJianying).not.toHaveBeenCalled();
+      await mocks.handlers.get("nomi:exports:start-job")!(event(), { projectId: PROJECT_A.projectId });
+      expect(mocks.startExportJob).toHaveBeenCalledOnce();
+    } finally {
+      adoptPausedList(NOTHING_PAUSED, Date.now());
+    }
+    expect(await send()).toEqual({ ok: true });
   });
 });

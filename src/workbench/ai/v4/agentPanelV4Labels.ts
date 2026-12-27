@@ -72,6 +72,7 @@ function buildV4Labels(t: TFunction) {
       now: t('agentPanelV4.tidyNow'),
       busy: t('agentPanelV4.tidyBusy'),
       keepsWords: t('agentPanelV4.tidyKeepsWords'),
+      paused: t('common.featurePaused'),
       done: t('agentPanelV4.tidyDone'),
     },
     /** 介入槽里由**投影层**填的那些字（槽头徽章、缺凭证的标题与两个动作、范围说明）。 */

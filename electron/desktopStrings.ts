@@ -10,6 +10,7 @@
 // i18n.ts 引来再原样导出，对既有消费者的公开面不变（P1：函数只此一处定义，i18n 只是转口）。
 
 import { getDesktopLocale, type DesktopLocale } from "./desktopLocale";
+import { PAUSED_FEATURE_SENTENCE } from "./shared/contracts/pausedFeatures";
 import { MAY_STILL_BE_BILLED } from "./shared/nomiErrorCodes";
 import { DIRECT_GENERATION_AUTHORITY_EN } from "./shared/agentCapabilities/capabilityApprovalPolicy";
 
@@ -448,6 +449,7 @@ export const desktopTranslations = {
     "vendor.apimartGpt26.maskMarkupConflict": "GPT Image 2.6 不能同时传 mask_url（蒙版）与 markup_url（涂抹标注），请只保留一种。",
     "vendor.kieGptImage25.ratioOneKOnly": "GPT Image 2.5 的 {{ratio}} 画幅只支持 1K，请把清晰度调回 1K 或换一个画幅。",
     "updater.devUnavailable": "开发模式下不可用，请在安装版中检查更新",
+    "feature.paused": PAUSED_FEATURE_SENTENCE.zh,
     "agent.confirmTimeout": "工具确认超时（长时间无响应，已自动跳过）",
     "agent.sessionCancelled": "会话已取消",
     "agent.processInterrupted": "上一次 Agent 进程在本轮完成前结束了。",
@@ -1137,6 +1139,7 @@ export const desktopTranslations = {
     "vendor.apimartGpt26.maskMarkupConflict": "GPT Image 2.6 cannot combine mask_url and markup_url in the same request.",
     "vendor.kieGptImage25.ratioOneKOnly": "GPT Image 2.5 supports 1K only for the {{ratio}} aspect ratio. Set resolution back to 1K, or pick another aspect ratio.",
     "updater.devUnavailable": "Updates are unavailable in development mode. Check for updates in an installed build.",
+    "feature.paused": PAUSED_FEATURE_SENTENCE.en,
     "agent.confirmTimeout": "Tool confirmation timed out and the action was skipped",
     "agent.sessionCancelled": "The session was cancelled",
     "agent.processInterrupted": "The previous Agent process ended before this turn completed.",

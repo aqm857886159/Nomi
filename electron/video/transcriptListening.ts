@@ -12,6 +12,7 @@ import { isLocalSpeechModelCached, pendingLocalSpeechBytes } from "../localSpeec
 import { LOCAL_SPEECH_MODEL_KEY, LOCAL_SPEECH_VENDOR_KEY } from "../catalog/localSpeech";
 import { LOCAL_SPEECH_DEFAULT_TIER, localSpeechEngineForPlatform, localSpeechTier } from "../shared/localSpeech/localSpeechAssets";
 import { TOKEN_ADMISSION } from "../tasks/taskSpend";
+import { isFeaturePaused } from "../update/pausedFeatures";
 import { resolveTargetMediaAsset, type ProjectMediaAsset } from "./transcriptCache";
 import { resolveTranscribeLeg, transcribeVideo, type TranscribeVideoOutcome } from "./understanding";
 
@@ -26,6 +27,7 @@ export type ListenResult =
   | { state: "heard" }
   | { state: "listening"; secondsLeft: number; detail?: string }
   | { state: "needs_download"; megabytes: number; minutes: number }
+  | { state: "paused" }
   | { state: "failed"; reason: string };
 
 type Job = { done: Promise<TranscribeVideoOutcome>; startedAt: number; expectedSeconds: number; downloading: boolean; detail?: string; settled?: TranscribeVideoOutcome | Error };
@@ -80,6 +82,8 @@ export async function listenToProjectAsset(input: {
   const key = `${input.projectId}::${asset.id}`;
   let job = jobs.get(key);
   if (!job) {
+    // 正在听的那份照常听完；停的只是再开一份。
+    if (isFeaturePaused("listen")) return { state: "paused" };
     const tier = localSpeechTier(LOCAL_SPEECH_DEFAULT_TIER);
     const engine = localSpeechEngineForPlatform();
     if (!tier || !engine) return { state: "failed", reason: desktopT("localSpeech.unsupported-platform", { detail: `${process.platform}-${process.arch}` }) };

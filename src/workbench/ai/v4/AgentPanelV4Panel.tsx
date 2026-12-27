@@ -112,7 +112,7 @@ export type AgentPanelV4PanelProps = {
   queueHint?: string
   context: ContextUsage
   /** 用量圈里「现在整理」那一栏的动作；不给就不画（样品、旧对话）。 */
-  tidy?: { busy?: boolean; disabled?: boolean; onTidy: (remember: string) => void }
+  tidy?: { busy?: boolean; disabled?: boolean; paused?: boolean; onTidy: (remember: string) => void }
   composer?: Omit<AgentPanelV4ComposerProps, 'panelHeight' | 'onEmptyEnter'> & {
     permission?: PermissionTier
     chips?: readonly V4ComposerReference[]

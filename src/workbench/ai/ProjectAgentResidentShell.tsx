@@ -60,6 +60,7 @@ import { buildV4ModelRows, selectedChatModelIcon } from './v4/agentPanelV4ModelR
 import { ResidentThreadMenu } from './resident/ResidentThreadMenu'
 import { openApimartConnect, openModelSettingsHome } from '../../ui/onboarding/apimartConnectRoute'
 import { useHasTextModel } from '../library/useHasTextModel'
+import { usePausedFeature } from '../../desktop/usePausedFeature'
 import { NoTextModelRecoveryCard } from './NoTextModelRecoveryCard'
 
 /**
@@ -223,6 +224,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
   // 顺序反过来读起来就是自相矛盾。
   const sandboxInactive = data.snapshot.active.sandboxInactive
   const compacting = data.snapshot.active.compacting === true
+  const tidyPaused = usePausedFeature('tidy')
   const composerBanner = compacting || sandboxInactive || autoModeBanner ? (
     <>
       {compacting ? <V4TidyingNotice text={t('agentPanelV4.tidying')} /> : null}
@@ -594,7 +596,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
         queue={queue}
         queueHint={t(recovered.length ? 'agentPanelV4.recoveredDraftHint' : 'agentPanelV4.queueHint')}
         context={data.context}
-        tidy={{ busy: compacting, disabled: data.running, onTidy: actions.tidy }}
+        tidy={{ busy: compacting, disabled: data.running, paused: tidyPaused, onTidy: actions.tidy }}
         persona={useProjectedOverride
           ? { status: projectedStatus, face: projectedFace ?? 'idle', pendingCount: projectedPending }
           : { status: dockStatus, face: dockFaceStatus, pendingCount: dockPendingCount }}
