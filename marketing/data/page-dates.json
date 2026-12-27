@@ -352,7 +352,7 @@
     "date": "2026-12-27"
   },
   "/en/skills/brand-promo": {
-    "hash": "e1ab979266f6b2a2",
+    "hash": "00dc6dc42b657139",
     "date": "2026-12-27"
   },
   "/en/skills/camera-previs-guide": {
@@ -372,7 +372,7 @@
     "date": "2026-12-27"
   },
   "/en/skills/director-art-design": {
-    "hash": "e46db00afe78fcb4",
+    "hash": "61cd4e35f2bcc299",
     "date": "2026-12-27"
   },
   "/en/skills/director-beat-edit-kit": {
@@ -380,15 +380,15 @@
     "date": "2026-12-27"
   },
   "/en/skills/director-cinematography": {
-    "hash": "9b4c471b6cad14c2",
+    "hash": "d6a4ca40975c3066",
     "date": "2026-12-27"
   },
   "/en/skills/director-consistency": {
-    "hash": "10bcdf9806e58fb9",
+    "hash": "b9c3ba0590b5b688",
     "date": "2026-12-27"
   },
   "/en/skills/director-guzhuang": {
-    "hash": "9f657d2260a807db",
+    "hash": "ff7967cb7ed4d445",
     "date": "2026-12-27"
   },
   "/en/skills/director-keyframe-review": {
@@ -408,7 +408,7 @@
     "date": "2026-12-27"
   },
   "/en/skills/director-staging": {
-    "hash": "710d6ade8fa2cbc9",
+    "hash": "ac9411fc34759202",
     "date": "2026-12-27"
   },
   "/en/skills/director-style-otomo-wright": {
@@ -420,7 +420,7 @@
     "date": "2026-12-27"
   },
   "/en/skills/drama-short": {
-    "hash": "48c415a0acacb494",
+    "hash": "b28d77bd872233e7",
     "date": "2026-12-27"
   },
   "/en/skills/flux-3-video-guide": {
@@ -464,7 +464,7 @@
     "date": "2026-12-27"
   },
   "/en/skills/skill-author": {
-    "hash": "f6457f110180b1fa",
+    "hash": "c7b3d36103186bd4",
     "date": "2026-12-27"
   },
   "/en/skills/veo-prompt-guide": {
@@ -484,11 +484,11 @@
     "date": "2026-12-27"
   },
   "/en/skills/workbench-generation": {
-    "hash": "1f88928d55aa5d47",
+    "hash": "5ca019e93f2c31af",
     "date": "2026-12-27"
   },
   "/en/skills/workbench-storyboard-planner": {
-    "hash": "35518569d0c1968d",
+    "hash": "de1e9465b8850925",
     "date": "2026-12-27"
   },
   "/en/skills/writer-adaptation": {
@@ -856,15 +856,15 @@
     "date": "2026-12-27"
   },
   "/skills": {
-    "hash": "40e3115ebf222d60",
+    "hash": "c6cf202c49621cd1",
     "date": "2026-12-27"
   },
   "/skills/brand-promo": {
-    "hash": "7ded3c392e628409",
+    "hash": "fb8fcb613845fbfe",
     "date": "2026-12-27"
   },
   "/skills/camera-previs-guide": {
-    "hash": "e38ba17277d890e5",
+    "hash": "3ab43cd87fa663ec",
     "date": "2026-12-27"
   },
   "/skills/creation-edit": {
@@ -872,63 +872,63 @@
     "date": "2026-12-27"
   },
   "/skills/director-3dbox": {
-    "hash": "bf5f9b070c14d808",
+    "hash": "f9af454dcdca3bc8",
     "date": "2026-12-27"
   },
   "/skills/director-action": {
-    "hash": "be1f511177f3d519",
+    "hash": "72a0d6ea75faf877",
     "date": "2026-12-27"
   },
   "/skills/director-art-design": {
-    "hash": "dc7774052cd12960",
+    "hash": "e721bdcb6b4144f2",
     "date": "2026-12-27"
   },
   "/skills/director-beat-edit-kit": {
-    "hash": "66c7eb43c1833af5",
+    "hash": "fbff824d5a01f7db",
     "date": "2026-12-27"
   },
   "/skills/director-cinematography": {
-    "hash": "31400651f66f8e0e",
+    "hash": "85aa80a113a341fc",
     "date": "2026-12-27"
   },
   "/skills/director-consistency": {
-    "hash": "7efc10d72b3d30c0",
+    "hash": "364171a324696040",
     "date": "2026-12-27"
   },
   "/skills/director-guzhuang": {
-    "hash": "2b40e76eca5c12e0",
+    "hash": "8be2b8ecf47973ca",
     "date": "2026-12-27"
   },
   "/skills/director-keyframe-review": {
-    "hash": "0f21df9bc69f5d61",
+    "hash": "c78d7a7288abbaa0",
     "date": "2026-12-27"
   },
   "/skills/director-performance": {
-    "hash": "4c9b154aa0062840",
+    "hash": "044000643756fb6a",
     "date": "2026-12-27"
   },
   "/skills/director-shot-translation": {
-    "hash": "5c00c50fa5bd6a37",
+    "hash": "2e57ce4db932997a",
     "date": "2026-12-27"
   },
   "/skills/director-sound": {
-    "hash": "32968cc331ca6cb5",
+    "hash": "a370b8d475441f5f",
     "date": "2026-12-27"
   },
   "/skills/director-staging": {
-    "hash": "a919158a9fedf34a",
+    "hash": "d8a9b0123c21d316",
     "date": "2026-12-27"
   },
   "/skills/director-style-otomo-wright": {
-    "hash": "ec966424403b52ee",
+    "hash": "3f3af561520f5aac",
     "date": "2026-12-27"
   },
   "/skills/director-transitions": {
-    "hash": "e1976764dfc077f0",
+    "hash": "c0b656b29863a14e",
     "date": "2026-12-27"
   },
   "/skills/drama-short": {
-    "hash": "b3302b42ac41e61a",
+    "hash": "cd84a104947d1107",
     "date": "2026-12-27"
   },
   "/skills/flux-3-video-guide": {
@@ -936,11 +936,11 @@
     "date": "2026-12-27"
   },
   "/skills/h3-acting-facs": {
-    "hash": "4d64293775eb044e",
+    "hash": "1458eaedfe16ddc4",
     "date": "2026-12-27"
   },
   "/skills/h3-storyboard-guide": {
-    "hash": "37dbdeffe6c6d064",
+    "hash": "a2a6790ff9094dc7",
     "date": "2026-12-27"
   },
   "/skills/kling-official-guide": {
@@ -956,7 +956,7 @@
     "date": "2026-12-27"
   },
   "/skills/open-film-skills": {
-    "hash": "3c808b7a591eda0d",
+    "hash": "9724c4d385474904",
     "date": "2026-12-27"
   },
   "/skills/pixverse-official-guide": {
@@ -972,7 +972,7 @@
     "date": "2026-12-27"
   },
   "/skills/skill-author": {
-    "hash": "c724450e12cfd554",
+    "hash": "7e879398258b5957",
     "date": "2026-12-27"
   },
   "/skills/veo-prompt-guide": {
@@ -992,11 +992,11 @@
     "date": "2026-12-27"
   },
   "/skills/workbench-generation": {
-    "hash": "fdb6a02ac98561c7",
+    "hash": "8742629bdd17799f",
     "date": "2026-12-27"
   },
   "/skills/workbench-storyboard-planner": {
-    "hash": "9352912c4137dfdf",
+    "hash": "2a83f65339684eae",
     "date": "2026-12-27"
   },
   "/skills/writer-adaptation": {
