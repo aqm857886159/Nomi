@@ -1,5 +1,7 @@
 import { TEXT_ACTION_INTENT_PROPS } from '../../api/textActionIntent'
 import { V4Row } from './AgentPanelV4Row'
+import { MAX_RESIDENT_CANVAS_SELECTION } from '../resident/residentContextSnapshot'
+import { CanvasSelectionChips, FoldedSelectionChips } from './CanvasSelectionChips'
 // Agent 面板 v4 · 积木 ⑧ composer（AI Elements PromptInput + MiniMax 底栏）
 //
 // 底栏**逐件**照定稿 Composer 板：`[+] [模型名 ▾] ｜ [Skill] …… [权限 ▾] [↑/■]`
@@ -66,7 +68,11 @@ export { V4ModelPopover, type V4ModelRow } from './AgentPanelV4ModelPopover'
 
 const COMPOSER_INPUT_ATTRIBUTES = { 'data-v4-control': 'input', role: 'textbox', 'aria-multiline': 'true' }
 
-function ComposerChip({ chip, removeLabel }: { chip: V4ComposerReference; removeLabel: string }): JSX.Element {
+function ComposerChip({ chip, removeLabel, onRemove = chip.onRemove }: {
+  chip: V4ComposerReference
+  removeLabel: string
+  onRemove?: () => void
+}): JSX.Element {
   const isLibraryChip = chip.kind === 'skill' || chip.kind === 'prompt'
   const content = (
     <span
@@ -96,8 +102,8 @@ function ComposerChip({ chip, removeLabel }: { chip: V4ComposerReference; remove
       <button
         type="button"
         aria-label={`${removeLabel} ${chip.label}`}
-        className="grid size-[18px] shrink-0 place-items-center rounded-sm text-nomi-ink-40 hover:text-nomi-ink"
-        onClick={chip.onRemove}
+        className="grid size-[18px] shrink-0 place-items-center rounded-sm text-nomi-ink-40 hover:text-nomi-ink focus-visible:ring-1 focus-visible:ring-nomi-accent"
+        onClick={onRemove}
       >
         <IconX size={12} />
       </button>
@@ -231,23 +237,38 @@ export function AgentPanelV4Composer({
     return () => observer.disconnect()
   }, [value, editorElement])
   const rows = Math.max(hardRows, measuredRows)
-  const chipRows = chips?.length || focusTag ? 1 : 0
+  const nodes = chips?.filter(chip => chip.kind === 'node') ?? []
+  const clips = chips?.filter(chip => chip.kind === 'clip') ?? []
+  const hasSelection = nodes.length > 0 || clips.length > 0
+  const removeSelection = (chip: V4ComposerReference) => {
+    chip.onRemove()
+    editorRef.current?.view.focus()
+  }
+  const limit = MAX_RESIDENT_CANVAS_SELECTION
+  const overLimit = nodes.length > limit
+  const blockedReason = overLimit
+    ? t('agentPanelV4.canvasLimit', { count: nodes.length, limit })
+    : nodes.some(node => node.deleted) ? t('agentPanelV4.canvasDeleted') : undefined
+  const reasonId = React.useId()
+  const chipRows = overLimit ? 2 : chips?.length || focusTag ? 1 : 0
   const height = useComposerHeight(panelHeight, dock ? 'dock' : mode, rows, chipRows)
   // 高度是**下限 + 上限**，不是写死值：`height` 是规则算出来的自然高（一行 86px、逐行长），
   // 上限由面板高 derive。中间交给内容——附件 chip 换行时框跟着长，不会把文字压没
   // （首版把 height 当固定值，三个 chip 一换行就把 textarea 挤掉了半行）。
+  const baseHeight = useComposerHeight(panelHeight, dock ? 'dock' : mode, 1)
   const cap = maxComposerHeight(panelHeight, dock ? 'dock' : mode)
   const policy = approvalPolicyForTier(permission)
   const running = mode === 'running'
   // 「有东西可发」是**一个**判据，发送钮的长相、它的 disabled、以及 Enter 那条路都从这里取，
   // 免得三处各判一次、以后有人只改了其中一处（长相灰着但 Enter 还能发＝还是在假装能发）。
   const text = value.trim()
-  const written = text !== '/' && Boolean(chips?.length || text)
+  // 自动带入的画布引用本身不是指令。草稿被拦时不能把发送变成停止。
+  const written = text !== '/' && Boolean(text || chips?.some(chip => chip.kind !== 'node'))
   /** 装满了、「先整理」的弹窗正开着：这句发不出去，钮和回车都停用。关着时照样能按，按了就打开它。 */
   const held = written && !running && openPopover === 'context' && context?.usage.full === true
-  const canSend = !admitting && written && !held
+  const canSend = !admitting && written && !blockedReason && !held
   /** 这颗圆钮此刻是「停止」：在跑，而且框里没有要发的东西。 */
-  const stopping = running && !canSend
+  const stopping = running && (admitting || !written)
   // 有东西可发才点亮（文本或已挂 chip）。画布自己两种画法都出现过——
   // 高度① 那格（专门讲空框）画的是灰钮，Flow 三板画的是深钮。
   // 取「空框不该假装能发」这一条：它是那格的**论点**，另两处只是背景。
@@ -263,7 +284,9 @@ export function AgentPanelV4Composer({
   const sendButton = (
     <button
       type="button"
-      disabled={!running && !canSend}
+      disabled={!stopping && !canSend}
+      title={stopping ? undefined : blockedReason}
+      aria-describedby={!stopping && blockedReason ? reasonId : undefined}
       aria-busy={admitting || undefined}
       onClick={stopping ? onStop : () => { if (canSend) onSubmit?.() }}
       aria-label={stopping ? t('agentPanelV4.stop') : t('agentPanelV4.send')}
@@ -313,15 +336,60 @@ export function AgentPanelV4Composer({
         </div>
       ) : null}
       {chips?.length || focusTag ? (
-        <div className="flex shrink-0 flex-wrap gap-1.5 px-2.5 pt-2">
-          {focusTag}
-          {(chips ?? []).map((chip) => (
-            <ComposerChip
-              key={`${chip.kind}:${chip.id}`}
-              chip={chip}
-              removeLabel={t('agentPanelV4.removeChip')}
-            />
-          ))}
+        <div
+          className="flex min-h-0 shrink-0 flex-col gap-1.5 px-2.5 pt-2"
+          style={hasSelection ? { maxHeight: cap - baseHeight } : undefined}
+        >
+          <div className={cn('flex flex-wrap gap-1.5', hasSelection && 'min-h-0 overflow-y-auto overscroll-contain')}>
+            {focusTag}
+            {chips?.filter(chip => chip.kind !== 'node' && chip.kind !== 'clip').map(chip => (
+              <ComposerChip
+                key={`${chip.kind}:${chip.id}`}
+                chip={chip}
+                removeLabel={t('agentPanelV4.removeChip')}
+              />
+            ))}
+            {clips.length > 0 && (
+              <FoldedSelectionChips
+                key={`clips:${clips[0]?.id}`}
+                items={clips}
+                summary={t('timelinePreview.rightCard.many', { count: clips.length })}
+                renderChip={(clip, index) => (
+                  <ComposerChip
+                    key={clip.id}
+                    chip={clip}
+                    removeLabel={t('agentPanelV4.deselectClip', { n: index + 1 })}
+                    onRemove={() => removeSelection(clip)}
+                  />
+                )}
+              />
+            )}
+            {nodes.length > 0 && (
+              <CanvasSelectionChips
+                key={nodes[0]?.id}
+                nodes={nodes}
+                onRemove={removeSelection}
+              />
+            )}
+          </div>
+          {overLimit ? (
+            <div
+              data-board="agent.selection-chip.over-limit"
+              className="flex min-h-7 shrink-0 flex-wrap items-center gap-x-1.5 rounded-nomi-sm bg-nomi-warning-soft pl-2 pr-1 text-caption text-nomi-warning-ink"
+            >
+              <span id={reasonId} role="status">{blockedReason}</span>
+              <button
+                type="button"
+                className="ml-auto h-6 whitespace-nowrap rounded-pill px-2 font-semibold hover:bg-nomi-warning-edge focus-visible:ring-1 focus-visible:ring-nomi-accent"
+                onClick={() => {
+                  nodes.slice(limit).forEach(node => node.onRemove())
+                  editorRef.current?.view.focus()
+                }}
+              >
+                {t('agentPanelV4.canvasKeep', { limit })}
+              </button>
+            </div>
+          ) : blockedReason ? <span className="sr-only" role="status" id={reasonId}>{blockedReason}</span> : null}
         </div>
       ) : null}
       <ReferenceNamesContext.Provider value={referenceNames}>

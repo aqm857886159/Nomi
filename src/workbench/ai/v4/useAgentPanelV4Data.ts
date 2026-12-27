@@ -6,6 +6,9 @@ import type { LanePendingApproval, LaneThinking, LaneWorkspaceProjection } from 
 import { getCommittedProposal, subscribeCommittedProposal } from '../../generationCanvas/agent/proposalUndo'
 import { laneReceiptProposalIds, undoableLaneToolCallId } from '../lane/laneReceiptUndo'
 import { laneClient } from '../lane/laneClient'
+import { useShallow } from 'zustand/react/shallow'
+import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
+import { sentCanvasMediaSelector } from '../resident/sentCanvasMedia'
 import { providerFailureText } from '../lane/laneCommandFailure'
 import { useLogUnclassifiedProviderFailures } from './useLogUnclassifiedProviderFailures'
 import { laneInterventionSource, laneViewModel, showsLaneWaitingRow } from '../lane/laneViewModel'
@@ -260,8 +263,13 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
     void laneClient.setModel(nextModel).catch(() => undefined)
   }, [snapshot.workspaceId, selectedVendorKey, selectedModelKey])
 
+  const owner = laneClient.context()
+  const projectId = owner && owner.subscriptionId === snapshot.workspaceId ? owner.binding.projectId : undefined
+  const selectMedia = React.useMemo(() => sentCanvasMediaSelector(snapshot.active.parts, projectId), [snapshot.active.parts, projectId])
+  const canvasMedia = useGenerationCanvasStore(useShallow(selectMedia))
   const view = React.useMemo(() => { void timelineHead // 撤销栈顶一变就重算回执状态
     return laneViewModel(snapshot.active, {
+    canvasMedia,
     toolLabel: toolDisplayCache.label,
     toolSummary: toolDisplayCache.summary,
     // C5：有结构化信封就按 `code` 查本地词条；没有就不说——**不按正文猜**（2026-11-07 删掉了那条正则老路：
@@ -286,7 +294,7 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
       return found ? { cover: found.cover, preview: found.preview } : undefined
     },
   }, undoableToolCallId, timelineReceiptFacts(laneReceiptProposalIds(snapshot.active.parts), timelineStep?.metadata.receiptProposalId, t)) },
-  [snapshot.active, skills, skillLabel, t, toolDisplayCache, undoableToolCallId, timelineStep, timelineHead])
+  [snapshot.active, skills, skillLabel, t, toolDisplayCache, undoableToolCallId, timelineStep, timelineHead, canvasMedia])
   useLogUnclassifiedProviderFailures(view.items)
   const flow = React.useMemo(() => {
     const items = [...view.items]

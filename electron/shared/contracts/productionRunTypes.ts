@@ -353,6 +353,8 @@ export type GenerationPresentation = {
   shotIds: string[];
   /** Shot candidate revisions captured when this presentation opened (guards idempotent observe re-entry). */
   shotRevisions?: Record<string, number>;
+  /** Current canvas bindings and result versions at quote time. Only the digest travels to consent. */
+  canvasStamps?: Record<string, string>;
   openedAt: string;
   /**
    * 这一次出价开出来时，Run 上已经有几道付费门（`spendAuthorizationGates` 的个数）。在它之后建的门才算「在这一次出价里点的」

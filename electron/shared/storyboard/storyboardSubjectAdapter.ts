@@ -34,8 +34,16 @@ export function storyboardRows(plan: StoryboardPlan, ids: readonly string[]) {
     return entry.kind === 'missing' ? [] : [entry]
   })
 }
-/** `cost` = 这一行「生成」钮上印的约价，渲染层照钮上那个字填进来；不走公开价的没有这一格。 */
+// 主卡同步和文稿写入分开记。只随内部回执传递，不写进方案或 Run。
+export type StoryboardProjection = {
+  state: 'updated' | 'partial' | 'protected' | 'pending' | 'missing' | 'ambiguous' | 'unchanged'
+  nodeId?: string
+  fields: string[]
+}
 export type SavedStoryboardRows = (ReturnType<typeof storyboardRows>[number]['saved'] & {
+  projection?: StoryboardProjection
+  omissions?: readonly import('../agentCapabilities/seenWrite').PromptOmission[]
+  /** `cost` = 这一行「生成」钮上印的约价，渲染层照钮上那个字填进来；不走公开价的没有这一格。 */
   cost?: string
   written?: readonly import('../agentCapabilities/seenWrite').Evidence[]
 })[]

@@ -531,7 +531,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
 
   const card = useEditingCard(surface, data.running)
   // 选中的就是上面摆着属性的那一段，输入框上不再写一遍它的名字；选了好几段才写。
-  const liveChips = useResidentComposerContext(surface, data.skills, data.skillLabel, attachmentApi.removeAttachment)
+  const liveChips = useResidentComposerContext(surface, data.skills, data.skillLabel, attachmentApi.removeAttachment, actions.canvasDraft)
     .filter((chip) => !card?.side || chip.kind !== 'clip')
   const attachmentInput = <input ref={attachmentApi.inputRef} type="file" multiple accept={COMPOSER_ATTACHMENT_ACCEPT}
     className="hidden" tabIndex={-1} aria-hidden="true" onChange={attachmentApi.onInputChange} />
