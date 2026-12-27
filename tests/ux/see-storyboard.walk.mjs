@@ -20,7 +20,7 @@
 import { clickOrFail, DEFAULT_TIMEOUT_MS, expect } from './_assert.mjs'
 import { FIXTURE_APIMART_VENDOR, FIXTURE_TEXT_MODEL_LABEL, flattenRequestText, hasToolResult } from './agent-runtime-fixture.mjs'
 import {
-  CANVAS_PANEL, CREATION_PANEL, DOCUMENT, STORYBOARD_PANEL, TOOL_ERROR,
+  CANVAS_PANEL, CREATION_PANEL, DOCUMENT, STORYBOARD_PANEL, TOOL_RECEIPT,
   chooseAssistantModel, createRuntimeWalk, openCanvas, readProject, recorded, sendCanvas, sendCreation, waitForV4TurnIdle,
 } from './agent-runtime-walk-support.mjs'
 import { backToLibrary, switchWorkspace } from './_shell.mjs'
@@ -90,6 +90,8 @@ async function watchLeft() {
   })
 }
 const seenLeft = () => win.evaluate(() => window.__seeWatch.seen)
+/** 这段对话里助手每动一次手，那一步成没成。 */
+const steps = (panel) => win.locator(`${panel} ${TOOL_RECEIPT}`).evaluateAll((rows) => rows.map((row) => row.getAttribute('data-status')))
 
 /** 他说一句，助手写三镜，再用一句话收尾。返回：放手让助手开始写、等它写完（带回它读到的回执）。 */
 function expectDraft({ label, held = false, pace = PACE }) {
@@ -105,7 +107,7 @@ function expectDraft({ label, held = false, pace = PACE }) {
     async settled(panel) {
       const { body } = await recorded(second.received, `${label}：助手拿到回执`)
       await waitForV4TurnIdle(win, { panel, settledBy: win.locator(panel).getByText(done) })
-      await expect(win.locator(`${panel} ${TOOL_ERROR}`), `${label}：没有一次工具报错`).toHaveCount(0)
+      expect(await steps(panel), `${label}：助手只动了一次手，一次就成`).toEqual(['output-available'])
       return flattenRequestText(body)
     },
   }
@@ -159,7 +161,7 @@ try {
   await sendCreation(win, '第二镜改成夜景')
   await recorded(nightDone.received, '改完的回执')
   await waitForV4TurnIdle(win, { panel: STORYBOARD_PANEL, settledBy: win.locator(STORYBOARD_PANEL).getByText('第二镜换成夜里床头灯下了。') })
-  await expect(win.locator(`${STORYBOARD_PANEL} ${TOOL_ERROR}`), '一次就成，没被拒').toHaveCount(0)
+  expect(await steps(STORYBOARD_PANEL), '写三镜、改一镜，各一次就成，没被拒').toEqual(['output-available', 'output-available'])
   await expectThreeRows([PROMPTS[0], NIGHT, PROMPTS[2]], '改夜景')
   await expect(win.locator(`${STORYBOARD_PANEL} ${POINTER}`), '改的是同一份，指向还是那一条').toHaveCount(1)
   await walk.snap('1-第二镜改成夜景')
@@ -244,10 +246,10 @@ try {
   await clickOrFail(win.locator(DOCUMENT), '点进纸里')
   await win.keyboard.insertText('清晨她在窗边拧开护手霜，慢慢推开，举起手看了看光。')
   await watchLeft()
-  const split = expectDraft({ label: '拆成镜头', pace: {} })
+  const split = expectDraft({ label: '拆这篇稿子', pace: {} })
   await clickOrFail(win.locator('[data-document-storyboard]:visible'), '点「拆成镜头」')
   const says = await split.settled(STORYBOARD_PANEL)
-  await expectThreeRows(PROMPTS, '拆成镜头')
+  await expectThreeRows(PROMPTS, '拆这篇稿子')
   expect(says, '回执说左边开着，左边就真的开着').toContain('open in front of the user')
   walk.report.split = await seenLeft()
   await walk.snap('5-拆成镜头')
