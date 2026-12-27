@@ -13,7 +13,6 @@ import {
   checkBoardClaim,
   checkBodySecrets,
   checkBottomLineReview,
-  checkEscapeContract,
   checkIndependentAcceptance,
   checkPaidRunId,
   classifyAcceptanceVerdict,
@@ -145,7 +144,7 @@ test('目录优先底线分类 + 云端治理棘轮回归（正反例全覆盖�
     assert.equal(res.blocked, false, `${testFile} should pass without review`)
   }
 
-  // 5) 反例：云端治理棘轮（拍板清单合同 / self-written maxLoc 上调 / eslint-suppressions 上涨）无「通过」→ 必拦；带非作者「通过 + 提交号」→ 放行；只推进进度或下调 → 零人工放行
+  // 5) 反例：云端治理棘轮（拍板清单合同 / 性能场景政策 / eslint-suppressions 上涨 / 白名单放宽）无「通过」→ 必拦；带非作者「通过 + 提交号」→ 放行；只推进进度或下调 → 零人工放行
   const baseBoard = { Main: { board: 'Main', stage: 'explored', elements: [{ id: 'btn', label: '确定', status: 'missing', owner: '#1', assertions: [] }] } }
   const progressOnlyBoard = { Main: { board: 'Main', stage: 'built', elements: [{ id: 'btn', label: '确定', status: 'implemented', owner: '#2', assertions: ['a'] }] } }
   const contractChangedBoard = { Main: { board: 'Main', stage: 'explored', elements: [{ id: 'btn', label: '改了文案', status: 'missing', owner: '#1', assertions: [] }] } }
@@ -172,25 +171,46 @@ test('目录优先底线分类 + 云端治理棘轮回归（正反例全覆盖�
     evidence: { headSha: HEAD40, baseBoards: baseBoard, boards: contractChangedBoard },
   }).blocked, false)
 
-  // self-written-loc-baseline.json maxLoc 上调 → 无「通过」必拦，有「通过 + HEAD」放行；下调 → 零人工放行
+  // 性能场景政策（tests/perf/scenarios/*.json）预算改动 / 新增 / 删除 → 无「通过」必拦，有「通过 + HEAD」放行；仅改描述/机器日期 → 零人工放行
+  const basePerf = { id: 'canvas-pan', feature: '画布平移', scale: '100 节点', budget: 16, baseline: { median: 10, p95: 14, runs: 5, machine: 'mac', date: '2026-12-01', commit: 'abc1234' } }
+  const descOnlyPerf = { ...basePerf, feature: '画布平移（更新说明）', baseline: { ...basePerf.baseline, date: '2026-12-27', commit: 'def5678' } }
+  const budgetRaisedPerf = { ...basePerf, budget: 32 }
+  const mkScenarios = ({ base = [basePerf], head = [], removedIds = [] }) => ({
+    ids: [...new Set([...base.map((x) => x.id), ...head.map((x) => x.id)])],
+    byId: new Map([...base, ...head].map((x) => [x.id, x])),
+    baseById: new Map(base.map((x) => [x.id, x])),
+    headById: new Map(head.map((x) => [x.id, x])),
+    removedIds,
+    problems: [],
+  })
   assert.equal(evaluatePrBody({
     body: FIVE_LINE,
-    files: [{ path: 'scripts/self-written-loc-baseline.json', status: 'M' }],
+    files: [{ path: 'tests/perf/scenarios/canvas-pan.json', status: 'M' }],
     stage: 'merge',
-    evidence: { headSha: HEAD40, baseLocBaseline: { maxLoc: 100 }, locBaseline: { maxLoc: 120 } },
+    scenarios: mkScenarios({ head: [descOnlyPerf] }),
+    evidence: { headSha: HEAD40 },
+  }).blocked, false)
+  assert.equal(evaluatePrBody({
+    body: FIVE_LINE,
+    files: [{ path: 'tests/perf/scenarios/canvas-pan.json', status: 'M' }],
+    stage: 'merge',
+    scenarios: mkScenarios({ head: [budgetRaisedPerf] }),
+    evidence: { headSha: HEAD40 },
   }).blocked, true)
   assert.equal(evaluatePrBody({
-    body: `${FIVE_LINE}\n通过：已核对容量上调 ${HEAD40.slice(0, 12)}\n`,
-    files: [{ path: 'scripts/self-written-loc-baseline.json', status: 'M' }],
+    body: `${FIVE_LINE}\n通过：已核对性能预算变更 ${HEAD40.slice(0, 12)}\n`,
+    files: [{ path: 'tests/perf/scenarios/canvas-pan.json', status: 'M' }],
     stage: 'merge',
-    evidence: { headSha: HEAD40, baseLocBaseline: { maxLoc: 100 }, locBaseline: { maxLoc: 120 } },
+    scenarios: mkScenarios({ head: [budgetRaisedPerf] }),
+    evidence: { headSha: HEAD40 },
   }).blocked, false)
   assert.equal(evaluatePrBody({
     body: FIVE_LINE,
-    files: [{ path: 'scripts/self-written-loc-baseline.json', status: 'M' }],
+    files: [{ path: 'tests/perf/scenarios/canvas-pan.json', status: 'D' }],
     stage: 'merge',
-    evidence: { headSha: HEAD40, baseLocBaseline: { maxLoc: 100 }, locBaseline: { maxLoc: 95 } },
-  }).blocked, false)
+    scenarios: mkScenarios({ base: [], removedIds: ['canvas-pan'] }),
+    evidence: { headSha: HEAD40 },
+  }).blocked, true)
 
   // eslint-suppressions.json 上涨 → 无「通过」必拦，有「通过 + HEAD」放行；减少 → 零人工放行
   const baseSupp = { 'scripts/a.mjs': { 'no-unused-vars': { count: 2 } } }
@@ -226,12 +246,58 @@ test('目录优先底线分类 + 云端治理棘轮回归（正反例全覆盖�
   // 7) 治理棘轮文件不享非产品路径复验免除（验收后偷改棘轮文件必须重新验）
   for (const ratchetPath of [
     'docs/design/boards/2026-12-26/Main.board.json',
-    'scripts/self-written-loc-baseline.json',
+    'tests/perf/scenarios/canvas-pan.json',
     'eslint-suppressions.json',
     'docs/engineering/generated-allowlist.json',
   ]) {
     assert.equal(isNonProductReviewPath(ratchetPath), false, `${ratchetPath} must not bypass review reuse`)
   }
+
+  // 8) 改 PR Body 工作流 / 判据脚本 / 自动合并入口归「放行权限」，必须有非作者「通过 + 提交号」（测试文件不误拦）
+  for (const govFile of [
+    '.github/workflows/pr-body.yml',
+    '.github/workflows/quality-gate.yml',
+    'scripts/check-pr-judgement.mjs',
+    'scripts/pr-body-criteria.mjs',
+    'scripts/lib/prBodyBlockers.mjs',
+    'scripts/lib/prEvidenceInputs.mjs',
+    'scripts/lib/governanceRatchets.mjs',
+    'scripts/merge-pr.mjs',
+    'scripts/pr-open.mjs',
+  ]) {
+    const bl = classifyBottomLine([{ path: govFile, status: 'M' }])
+    assert.equal(bl.hit, true, `${govFile} should hit permission`)
+    assert.equal(bl.touchesPermission, true, `${govFile} should hit permission`)
+    assert.equal(evaluatePrBody({ body: FIVE_LINE, files: [{ path: govFile, status: 'M' }], stage: 'merge', evidence: { headSha: HEAD40 } }).blocked, true, `${govFile} must require review`)
+    assert.equal(evaluatePrBody({ body: `${FIVE_LINE}\n通过：已核对判据改动 ${HEAD40.slice(0, 12)}\n`, files: [{ path: govFile, status: 'M' }], stage: 'merge', evidence: { headSha: HEAD40 } }).blocked, false, `${govFile} should pass with review`)
+  }
+  assert.equal(classifyBottomLine([{ path: 'scripts/pr-body-criteria.node-test.mjs', status: 'M' }]).hit, false)
+
+  // 9) 云端合并档默认开启 paidStrict：spend-paid-sample 写「未验证」或空「协调豁免：无」必拦；具体运行号或有效豁免理由放行；算不了提交历史时合并档 fail-closed
+  assert.equal(evaluatePrBody({
+    body: `${FIVE_LINE}\n- spend-paid-sample：未验证：待补\n`,
+    files: docsChange,
+    stage: 'merge',
+    evidence: { headSha: HEAD40 },
+  }).blocked, true, 'merge stage must reject unverified paid sample')
+  assert.equal(evaluatePrBody({
+    body: `${FIVE_LINE}\n- spend-paid-sample：协调豁免：无\n`,
+    files: docsChange,
+    stage: 'merge',
+    evidence: { headSha: HEAD40 },
+  }).blocked, true, 'empty waiver must not bypass paidStrict')
+  assert.equal(evaluatePrBody({
+    body: `${FIVE_LINE}\n- spend-paid-sample：协调豁免：只改文案不碰供应商\n`,
+    files: docsChange,
+    stage: 'merge',
+    evidence: { headSha: HEAD40 },
+  }).blocked, false, 'valid waiver should pass')
+  assert.equal(evaluatePrBody({
+    body: `${FIVE_LINE}\n通过：已核对 ${'1'.repeat(40)}\n`,
+    files: [{ path: 'electron/generation/spendLedger.ts', status: 'M' }],
+    stage: 'merge',
+    evidence: { headSha: HEAD40, headRelation: () => ({ unknown: true, reason: '浅克隆' }) },
+  }).blocked, true, 'unknown git ancestry must fail-closed on merge stage')
 })
 
 test('阻断 1（碰底线四样）：扣钱 / 权限放行 / 存盘格式 / 动用户文件均需非作者「通过」+ 提交号（不认模型/机器/编号格式）', () => {
@@ -271,6 +337,21 @@ test('阻断 1（碰底线四样）：扣钱 / 权限放行 / 存盘格式 / 动
     })
     assert.equal(legacyOk.blocked, false, `${cat} legacy approval should pass\n${legacyOk.lines.join('\n')}`)
   }
+
+  // 回归 #216：## 独立验收 内附带 AI 工具页脚链接（如 Claude Code 署名）不误认成报告链接，不触发 readReport 假红；真报告链接仍正常提取
+  const withClaudeFooter = `${FIVE_LINE}\n## 独立验收\n通过：已核对边界 ${HEAD40}\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n`
+  let readReportCalls = 0
+  const footerRes = evaluatePrBody({
+    body: withClaudeFooter,
+    files: [{ path: 'electron/generation/spendLedger.ts', status: 'M' }],
+    stage: 'merge',
+    evidence: {
+      headSha: HEAD40,
+      readReport: () => { readReportCalls += 1; return null },
+    },
+  })
+  assert.equal(footerRes.blocked, false, `AI footer URL must not be treated as broken report link\n${footerRes.lines.join('\n')}`)
+  assert.equal(readReportCalls, 0)
 
   // 反例：不通过、有条件通过、缺提交号、提交号错、同作者自验均必拦
   const spendFiles = [{ path: 'electron/generation/spendLedger.ts', status: 'M' }]
@@ -579,90 +660,6 @@ test('独立验收报告路径紧跟中文标点也能读取，仍拒绝无效�
   assert.equal(check('：https://example.com/V-x.md').result.ok, true)
   assert.equal(check(String.raw`：C:\reports\V-x.md`).read, String.raw`C:\reports\V-x.md`)
   assert.equal(check('：/Users/a/b/V-x.md，下一项').read, '/Users/a/b/V-x.md')
-})
-
-test('reviewed push admission is exact for every new contract and leaves all settlement/default branches strict', () => {
-  const file = 'docs/fixes/2026-10-12-a.root-cause.json'
-  const contract = { file, added: true, detected_by: 'user' }
-  const options = { stage: 'push', reviewed: [file] }
-  assert.equal(checkEscapeContract('', [contract], [], [], [], options).ok, true)
-  for (const [contracts, admission] of [
-    [[contract], {}], [[contract], { ...options, stage: 'merge' }],
-    [[contract], { ...options, stage: 'unknown' }], [[contract], { stage: 'push', reviewed: [] }],
-    [[{ ...contract, added: false }], options],
-    [[contract, { ...contract, file: 'docs/fixes/2026-10-12-b.root-cause.json' }], options],
-  ]) assert.equal(checkEscapeContract('', contracts, [], [], [], admission).ok, false)
-  assert.equal(checkEscapeContract('', [], ['FB-fixed'], [], [], options).ok, false, 'fixed transition still requires its contract')
-  assert.equal(checkEscapeContract('', [{ ...contract, added: false }], [], [], [file]).ok, true, 'settled revision behavior retained')
-})
-
-test('用户发现的问题转 fixed 的 PR 要有真实场景复现一节：五行答了、修前修后有凭据；该走哪些地方不列清单', () => {
-  const contract = { file: 'docs/fixes/2026-11-02-a.root-cause.json', added: true, detected_by: 'user' }
-  const judge = (body, options = {}) => checkEscapeContract(body, [contract], ['USER-a'], [], [], options)
-  const section = (changes = {}) => {
-    const fields = {
-      用户的流程: '把剧本给 Agent 出分镜，点生成资产图，报错后放着去忙，回来和重启后还卡（用户原话）',
-      我走的: '同样的步骤，真应用真模型，放置和重启都走',
-      差别: '并发上限用本机代理模拟，不改变结论：本机怎么处理这个报错才是问题',
-      修前: '看到同样的报错和锁定 docs/evidence/a/before.log',
-      修后: '同样的步骤走通 https://github.com/o/r/actions/runs/12345678',
-      ...changes,
-    }
-    return `正文\n\n## 真实场景复现\n\n${Object.entries(fields).filter(([, value]) => value !== null).map(([name, value]) => `- ${name}：${value}`).join('\n')}\n\n## 别的\n\n- 修后：这一节外面的不算\n`
-  }
-
-  assert.equal(judge(section()).ok, true)
-  assert.match(judge(section()).lines.join('\n'), /✅ 真实场景复现/)
-  assert.equal(judge(section({ 差别: '无' })).ok, true, '和用户那次一模一样可以写无')
-  assert.equal(judge(section({ 我走的: '只有设置页这一处' })).ok, true, '走哪些地方每个问题自己推，门岗不列清单')
-
-  for (const [body, why] of [
-    ['', '没有这一节'],
-    ['## 验收证据\n\n- 修前：docs/evidence/a.log\n- 修后：docs/evidence/b.log', '别的节不算'],
-    [section({ 用户的流程: null }), '不写用户怎么走的'],
-    [section({ 我走的: null }), '不写自己怎么走的'],
-    [section({ 差别: null }), '不写差别'],
-    [section({ 修前: null }), '没有修前'],
-    [section({ 修后: null }), '没有修后，那一节外面的不算'],
-    [section({ 修前: '复现了' }), '光说不算'],
-    [section({ 修后: '#124' }), '裸 PR 号证明不了谁跑过'],
-    [section({ 修前: '未验证：无' }), '未验证要写清原因'],
-    [section({ 修前: '未验证' }), '未验证要写原因'],
-  ]) {
-    const result = judge(body)
-    assert.equal(result.ok, false, why)
-    assert.match(result.lines.join('\n'), /✖ 这个 PR 修的是用户发现的问题/, why)
-  }
-
-  const unverified = judge(section({ 修前: '未验证：缺对方的中转和 Key' }))
-  assert.equal(unverified.ok, true, 'P3：没有真实资源记 unverified')
-  assert.match(unverified.lines.join('\n'), /⚠ 真实场景复现有没做的（修前：缺对方的中转和 Key）/, '没做要说出来')
-
-  const atPush = judge('', { stage: 'push' })
-  assert.equal(atPush.ok, true, '真付费在验收之后才跑，推送时只提醒')
-  assert.match(atPush.lines.join('\n'), /⚠ 这个 PR 修的是用户发现的问题/)
-
-  assert.equal(judge('', { createdAt: '2026-11-01T23:59:59Z' }).ok, true, '规则生效前开的 PR 只提醒')
-  assert.equal(judge('', { createdAt: '2026-11-02T00:00:00Z' }).ok, false, '生效后开的 PR 要求')
-  assert.equal(judge('', { createdAt: '2026-11-01T23:59:59Z', enforce: true }).ok, false, '回放按已生效')
-
-  // 没有转 fixed 的 PR 不要求：只引用账本条目、修订已结账的合同都不算修用户的问题
-  assert.equal(checkEscapeContract('', [], [], ['USER-a'], []).ok, true)
-  assert.equal(checkEscapeContract('', [{ ...contract, added: false }], [], [], [contract.file]).ok, true)
-
-  // 放回真实 PR 试跑时查出来的：评审发现的问题转 fixed（#1401 的形状）没有用户的流程可写；发版后发现的算用户发现
-  const foundBy = (detected_by) => checkEscapeContract('', [{ ...contract, detected_by }], ['REV-a'], [], [])
-  for (const notUser of ['review', 'walkthrough', 'ci']) assert.equal(foundBy(notUser).ok, true, notUser)
-  assert.doesNotMatch(foundBy('review').lines.join('\n'), /真实场景复现/)
-  assert.equal(foundBy('post-release').ok, false)
-  // 整车多份用户合同时，不能因只结了一份就放过另一份无账本条目的合同（反例红、两份都结绿）
-  const c1 = { file: 'docs/fixes/2026-12-26-a.root-cause.json', added: true, detected_by: 'user' }
-  const c2 = { file: 'docs/fixes/2026-12-26-b.root-cause.json', added: true, detected_by: 'user' }
-  const halfSettled = checkEscapeContract(section(), [c1, c2], ['USER-a'], [], [], { transitionContracts: [c1.file] })
-  assert.equal(halfSettled.ok, false, '两份用户合同只结了一份必须红')
-  assert.match(halfSettled.lines.join('\n'), /2026-12-26-b\.root-cause\.json/)
-  const bothSettled = checkEscapeContract(section(), [c1, c2], ['USER-a', 'USER-b'], [], [], { transitionContracts: [c1.file, c2.file] })
-  assert.equal(bothSettled.ok, true, bothSettled.lines.join('\n'))
 })
 
 test('英文标题提示函数与规则生效宽限辅助仍保持行为一致', () => {

@@ -10,7 +10,6 @@
   "fullWalkJourneys": [],
   "status": "fixed",
   "manualReview": "reviewed",
-  "rootCauseContract": "docs/fixes/2026-11-13-save-item-quarantine.root-cause.json",
   "evidence": [
     "docs/engineering/direction-checks/2026-11-13-save-item-quarantine.md",
     "src/workbench/workbenchDocumentSlice.storyboardGuard.test.ts",

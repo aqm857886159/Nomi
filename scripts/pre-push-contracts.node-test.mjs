@@ -13,10 +13,8 @@ import { fileURLToPath } from 'node:url'
 import { makeTempDir } from './_test-temp.mjs'
 import { gitPaths } from './lib/gitPaths.mjs'
 import { killProcessTree, processTreeSpawnOptions } from './lib/processTree.mjs'
-import { touchesGateInputs } from './pre-push-gate-inputs.mjs'
 import { PRE_PUSH_GATES, SCAN_TESTS, TAG_IN_MAIN_NOTICE, runNode, runWithDeadline } from './pre-push-contracts.mjs'
 import { relatedTests } from './pre-push-related-tests.mjs'
-import { tscCommand } from './lib/tsc-run.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -313,22 +311,19 @@ shardTest(1, '必红：新增未加固的 ipcMain.on → 推送前红', () => {
   assert.match(result.stderr, /✖ check:ipc-sender-binding/)
 })
 
-shardTest(3, '必红：PR 正文用英文「## Design card」→ 推送前就红，并点明要中文标题（以前只有合并前红）', () => {
+shardTest(3, '必红：PR 正文含本机路径泄露 → 推送前就红（不再强求设计卡标题或 ★ 格）', () => {
   commitChange(() => fs.writeFileSync(path.join(work, 'docs/engineering/prepush-note.md'), '# note\n'))
-  const result = prePush({ body: CARD.replace('## 设计卡', '## Design card') })
+  const result = prePush({ body: '## 改动\n调试日志 /Users/alice/project/tmp.log\n' })
   assert.equal(result.status, 1, result.stderr)
-  assert.match(result.stderr, /没有 `## 设计卡` 一节/)
-  assert.match(result.stderr, /英文标题/)
+  assert.match(result.stderr, /check:pr-judgement/)
+  assert.match(result.stderr, /本机路径|路径泄露|\/Users\//)
 })
 
-shardTest(3, '必红：设计卡没有 ★ 格 → 推送前就红；写全了才绿（同一份正文，两边同一个口径）', () => {
+shardTest(3, '纯文档改动且正文干净（无路径泄露/未碰底线）→ 推送前直接通过', () => {
   commitChange(() => fs.writeFileSync(path.join(work, 'docs/engineering/prepush-note.md'), '# note\n'))
-  const empty = prePush({ body: '## 设计卡\n随便写写\n' })
-  assert.equal(empty.status, 1, empty.stderr)
-  assert.match(empty.stderr, /设计卡缺格：1、2、3、4、9/)
-  const full = prePush({ body: CARD })
-  assert.equal(full.status, 0, full.stderr)
-  assert.match(full.stderr, /✅ check:pr-judgement/, full.stderr)
+  const clean = prePush({ body: '## 改动\n更新说明文档。\n' })
+  assert.equal(clean.status, 0, clean.stderr)
+  assert.match(clean.stderr, /✅ check:pr-judgement/, clean.stderr)
 })
 
 shardTest(3, '钩子入口不接受缩小门岗集合的参数：--only 被拒、空值被拒、未知值被拒（只认 --list）', () => {
@@ -484,29 +479,6 @@ shardTest(2, '必红：改了 build 脚本 → 推送前真入口选中并跑 te
   const { result } = sharedGreenRun()
   assert.match(result.stderr, /test:related/, result.stderr)
   assert.match(result.stderr, /✅ test:related（[\d.]+s） vitest \d+ 个文件通过/, '被选中的 vitest 测试（含 electron-build.test.mjs）真的跑过且通过')
-})
-
-// ── typecheck 的选择范围从真实 tsconfig 派生：被选中就一定真被某个 program 编译 ────────────────────────────────
-
-shardTest(3, '探针：每份被 typecheck 实际编译的 tsconfig，取一个它展开的根文件——选择器选中它，且 tsc --listFilesOnly 真的列出它（选择范围 = 实际覆盖）', async () => {
-  const { spawn } = await import('node:child_process')
-  const { programRootFiles } = await import('./lib/typecheckCoverage.mjs')
-  const { TYPECHECK_PROJECTS } = await import('./lib/typecheckProjects.mjs')
-  const probes = Object.entries(TYPECHECK_PROJECTS).map(async ([label, config]) => {
-    const roots = programRootFiles(config, repoRoot)
-    assert.ok(roots.length > 0, `${config} 没有展开出任何根文件`)
-    const sample = roots[roots.length - 1]
-    assert.ok(touchesGateInputs('typecheck', [sample]), `${label}：${sample} 应选中 typecheck`)
-    const listed = await new Promise((resolve) => {
-      let out = ''
-      const child = spawn(...tscCommand(['-p', config, '--listFilesOnly']), { cwd: repoRoot })
-      child.stdout.on('data', (chunk) => { out += chunk })
-      child.on('close', () => resolve(out))
-    })
-    const normalized = listed.split(path.sep).join('/').toLowerCase()
-    assert.ok(normalized.includes(sample.toLowerCase()), `${label}（${config}）：tsc 没有编译 ${sample}——选择范围大于实际覆盖`)
-  })
-  await Promise.all(probes)
 })
 
 // ── 硬超时：任何一道门、整个钩子都不会无限挂住 ───────────────────────────────────────────────────────────

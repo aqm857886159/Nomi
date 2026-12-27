@@ -23,8 +23,7 @@ import { countTextLines } from './lib/gitPaths.mjs'
 /** 登记表在仓库里的位置（门岗、prior-art、周期审计三处共用，不各抄一份路径）。 */
 export const SELF_WRITTEN_FILE = 'docs/engineering/self-written.json'
 
-/** 自写非领域生产源码容量基线（check-self-written 与云端 PR Body 治理棘轮共用唯一路径）。 */
-export const SELF_WRITTEN_LOC_FILE = 'scripts/self-written-loc-baseline.json'
+/** 自写非领域生产源码容量基线（check-self-written、merge-preflight、coord-approve 共用唯一路径）。 */
 
 export const SELF_WRITTEN_STATUSES = Object.freeze(['justified', 'to-replace', 'under-review'])
 
@@ -430,4 +429,9 @@ export function staticPrefixOf(pattern) {
   if (wildcard === -1) return value.replace(/\/$/, '')
   const prefix = value.slice(0, wildcard)
   return prefix.endsWith('/') ? prefix.replace(/\/$/, '') : prefix.slice(0, Math.max(0, prefix.lastIndexOf('/')))
+}
+
+/** 这份改动让登记范围里的非领域生产源码净增几行（负数 = 变少了）。 */
+export function selfWrittenGrowth({ git, base, head, registry }) {
+  return measureTreeSelfWrittenLoc({ git, ref: head, registry }).loc - measureTreeSelfWrittenLoc({ git, ref: base, registry }).loc
 }

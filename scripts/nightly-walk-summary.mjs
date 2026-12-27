@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { makeTempDir, cleanupTestTemp } from './_test-temp.mjs'
 import { BUILD_GATE_STATUS, BUILD_GATE_WALK } from './nightly-build-gate.mjs'
-import { loadNightlyExclusions, nightlyWalkBatchIds, nightlyWalkInventory, walksForBatch } from './nightly-walk-selection.mjs'
+import { nightlyWalkBatchIds, nightlyWalkInventory, PAID_REHEARSAL_BATCH, walksForBatch } from './nightly-walk-selection.mjs'
 import { assessDebt, loadDatedDebts, todayUtc } from './lib/datedDebts.mjs'
 import { execGhReadSync, execGhWriteSync } from './lib/transientRetry.mjs'
 import { nightlyCommentMark } from './lib/nightlyIssueComment.mjs'
@@ -25,7 +25,7 @@ const REPORT_START = '<!-- nightly-report:start -->'
 const REPORT_END = '<!-- nightly-report:end -->'
 const PACKAGED = 'tests/ux/packaged-mcp-smoke.e2e.mjs'
 const PERF_SMOKE = 'perf-smoke'
-const BATCHES = [...nightlyWalkBatchIds(), 'packaged-mac', PERF_SMOKE]
+const BATCHES = [...nightlyWalkBatchIds(), PAID_REHEARSAL_BATCH, 'packaged-mac', PERF_SMOKE]
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const titles = { gate: '构建 / 门岗', env: '环境', unknown: '未定' }
 const cell = (value) => String(value ?? 'unknown').replaceAll('@', '＠').replaceAll('|', '∣').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replace(/[\r\n]/g, ' ')
@@ -95,7 +95,9 @@ export function expectedBatches() {
   const walks = nightlyWalkInventory()
   const perf = perfSmokePlanFor(repoRoot, {})
   // 性能场景冒烟这一批的「应跑」就是登记表里夜里该量的场景（需真素材 / 待测的不在内，另列）。夜跑机器没有素材目录，所以按空环境算。
-  return BATCHES.map((batch) => ({ batch, walks: batch === 'packaged-mac' ? [PACKAGED] : batch === PERF_SMOKE ? perf.runnable : walksForBatch(walks, batch) }))
+  // 演练那一批名下没有走查：它的红由 paid-rehearsal/summary.json 单列，job 成败照常进完整性。
+  const special = { [PAID_REHEARSAL_BATCH]: [], 'packaged-mac': [PACKAGED], [PERF_SMOKE]: perf.runnable }
+  return BATCHES.map((batch) => ({ batch, walks: special[batch] ?? walksForBatch(walks, batch) }))
 }
 
 function readJson(file) {
@@ -215,7 +217,7 @@ export function summarizeRows(rows, readLog = () => null, options = {}) {
     ...batchResults.map((b) => `| ${b.batch} | ${b.result} | ${b.expected} | ${batches.find((x) => x.batch === b.batch).walks.filter((w) => observed.has(w)).length} |`),
     ...Object.keys(titles).flatMap((kind) => ['', `### ${titles[kind]}（${columns[kind].length}）`, '| Walkthrough | Exit | Seconds | 判定 / 日志 |', '|---|---:|---:|---|', ...columns[kind].map(({ row: r, reason }) => `| ${cell(r.walk)} | ${r.status} | ${r.seconds} | ${reason}；[${cell(path.basename(r.log || 'unknown'))}][nightly-logs] |`)]),
     ...(skipped.length ? ['', `### 跳过（${skipped.length}）`, ...skipped.map((r) => `- ${cell(r.walk)} | ${cell(readLog(r)?.split('\n')[0] || 'skipped')}`)] : []),
-    // 付费走查的零花费演练不进 results-*.tsv，红了只让批次 0 的 job 失败；不列出来就没人知道是哪一条（run 51033131598）。
+    // 付费走查的零花费演练不进 results-*.tsv，红了只让演练那一批的 job 失败；不列出来就没人知道是哪一条（run 51033131598）。
     ...(rehearsalReds.length ? ['', `### 付费走查演练红（${rehearsalReds.length}）`, ...rehearsalReds.map((line) => `- ${cell(line).slice(0, 400)}`)] : []),
     ...(missing.length ? ['', `### 缺失（${missing.length}）`, ...missing.map((w) => `- ${cell(w)}`)] : []),
     '', `### 性能场景冒烟（只看有没有数，不判预算）：有数 ${perfPassed.length}/${perfSet.size}，没数 ${perfFailed.length}，缺失 ${perfMissing.length}`,
@@ -332,18 +334,16 @@ function mergeState(result, prior) {
     state.walks[r.walk] = entry
   }
   // 状态账里每一条都得有主人，主人不在了旧红就清出去，否则永远挡着 recovered：
-  // · 走查被登记进夜跑排除名单（tests/ux/nightly-ci-exclusions.json，经评审的显式动作）：它不再属于夜跑；
-  // · 走查键（仓内路径）的主人是那个文件，文件删了就没主人——删走查的 PR 不会顺手改状态账
+  // · 走查键（仓内路径）的主人是今晚的应跑清单：从夜跑表拿掉、文件删了，都不再属于夜跑——改表的 PR 不会顺手改状态账
   //   （vendor-connection-health 11-18 随 #1560 删掉，#1121 的「仍记红」里挂了一个月）；
   // · 性能场景键的主人是场景登记表（和应跑清单同一份），登记表里没了就没主人。
   // 只是「这晚没看到」、主人还在的红照旧保留——没观察到不等于修好了。
   if (result.integrity.complete) {
-    const excluded = loadNightlyExclusions(repoRoot)
     const plan = perfSmokePlanFor(repoRoot, {})
     const scenarios = new Set([...plan.runnable, ...plan.needsRealMedia, ...plan.pending])
-    const hasOwner = (key) => key.includes('/') ? fs.existsSync(path.join(repoRoot, key)) : scenarios.has(key)
+    const hasOwner = (key) => key.includes('/') ? result.expected.includes(key) : scenarios.has(key)
     const observed = new Set(result.stateRows.map((r) => r.walk))
-    for (const walk of Object.keys(state.walks)) if (!observed.has(walk) && (excluded.has(walk) || !hasOwner(walk))) delete state.walks[walk]
+    for (const walk of Object.keys(state.walks)) if (!observed.has(walk) && !hasOwner(walk)) delete state.walks[walk]
   }
   const recovered = !result.debtBlocked && prior.status === 'ok' && result.integrity.complete && result.integrity.jobsSuccessful && result.failed.length === 0 && result.skipped.length === 0 && Object.values(state.walks).every((w) => w.lastKnownStatus === 'green')
   const integrityRegressed = prior.status === 'ok' && prior.state.integrityComplete && !result.integrity.complete

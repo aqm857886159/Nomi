@@ -1,11 +1,12 @@
-// PR 正文 4 条硬阻断判据（唯一实现；Node 内置模块零依赖，供 PR Body 工作流与 check-pr-judgement 共用）：
-//   1. 碰底线四样（扣钱、权限放行、存盘格式、动用户文件）或命中云端治理棘轮（拍板清单合同 / 自写容量上限 / ESLint 抑制上涨 / 白名单放宽）
+// PR 正文 5 条硬阻断判据（唯一实现；Node 内置模块零依赖，供 PR Body 工作流与 check-pr-judgement 共用）：
+//   1. 碰底线四样（扣钱、放行权限、改存盘格式、动用户文件）或命中云端治理棘轮（拍板清单合同 / 性能场景政策 / ESLint 抑制上涨 / 白名单放宽）
 //      要有一份不是作者写的「通过」加提交号（7–40 位，一份就够；不认模型、不认机器、不要编号格式；
 //      基于内容的复验免除：干净合主干/rebase 产品代码未变、合车 merge-tree 自动合并、或验收后仅改非棘轮文档/测试均照算）。
 //      没碰底线且没碰治理棘轮的，零人工直接放行。
 //   2. 真花过钱必须有具体运行号（禁止占位词）。
 //   3. 改了存盘格式必须有老项目打开/迁移的实证（测试文件路径或运行/截图凭据，禁止空白或占位词）。
 //   4. 严禁明文密钥、API key、token、私钥或本机个人路径（/Users/、/private/tmp/、C:\Users\）。
+//   5. 自写登记范围里的行数净增了，要有一行「自写多 N 行：比过谁，为什么接不了」。
 // 其余纯形式/散文审查（设计卡格数、功能分类勾选、先查别人链接数、规则点名、模型接入矩阵、归谁、实现线等）一律不拦。
 import { detectGovernanceRatchets } from './governanceRatchets.mjs'
 
@@ -16,8 +17,10 @@ export const PR_BODY_TEMPLATE = [
   '4. 碰没碰钱和老项目：',
   '5. 删了什么：',
   '',
-  '<!-- 碰底线（扣钱、权限放行、存盘格式、动用户文件）时追加一行非作者「通过」+ 提交号；没碰底线不用写：',
+  '<!-- 碰到钱、权限放行、存盘、用户文件这几类底线时追加一行非作者「通过」+ 提交号；没碰底线不用写：',
   '通过：<一句话> <提交号>（可选附 PR 评论链接）',
+  '自写登记范围里的行数变多了再写一行（N 不小于实测，红灯里会报这个数）：',
+  '自写多 N 行：比过谁，为什么接不了',
   '-->',
   '',
 ].join('\n')
@@ -25,6 +28,12 @@ export const PR_BODY_TEMPLATE = [
 const TEST_OR_FIXTURE_RE = /\.(?:test|spec|node-test|e2e)\.[^.]+$|(?:^|\/)(?:tests?|__tests__|fixtures|__fixtures__|testSupport)\//i
 const PROD_SOURCE_RE = /^(?:src|electron)\/.+\.(?:[cm]?[jt]sx?|json)$/i
 const NON_PROD_UI_EXCLUDES = /^src\/(?:devlab|i18n|styles|theme)\//i
+// 修改 PR Body 工作流、判据脚本或自动合并入口，相当于修改权限放行门岗本身，必须计入「放行权限」由非作者「通过」。
+const GOVERNANCE_PERMISSION_PATTERNS = Object.freeze([
+  /^\.github\/workflows\/(?:pr-body|quality-gate)\.yml$/i,
+  /^scripts\/(?:check-pr-judgement|pr-body-criteria|pr-judgement-lib|perf-scenarios-lib|self-written-lib|check-board-parity|escape-ledger-lib|merge-pr|pr-open)\.mjs$/i,
+  /^scripts\/lib\/(?:prBody|prBodyBlockers|prBodyCheck|prBodyLines|prChanges|prEvidenceInputs|governanceRatchets|statusCheckRollup)\.mjs$/i,
+])
 
 const BOTTOM_LINE_RULES = Object.freeze([
   {
@@ -45,7 +54,7 @@ const BOTTOM_LINE_RULES = Object.freeze([
   },
   {
     category: 'permission',
-    label: '权限放行',
+    label: '放行权限',
     patterns: [
       // 目录优先
       /^electron\/(?:security|preload|diagnostics|feedback)\//i,
@@ -55,7 +64,7 @@ const BOTTOM_LINE_RULES = Object.freeze([
   },
   {
     category: 'save-format',
-    label: '存盘格式',
+    label: '改存盘格式',
     patterns: [
       // 目录优先
       /^electron\/(?:workspace|catalog|agentLane)\//i,
@@ -83,20 +92,28 @@ const BOTTOM_LINE_RULES = Object.freeze([
 const norm = (value) => String(value ?? '').replaceAll('\\', '/')
 
 /**
- * 判定改动是否碰到底线四样（扣钱、权限放行、存盘格式、动用户文件）。
+ * 判定改动是否碰到底线四样（扣钱、放行权限、改存盘格式、动用户文件）。
  * 纯 UI 样式/布局、重构、文档、测试、脚本、devlab、只读视图均不命中底线。
  */
 export function classifyBottomLine(files = []) {
   const hits = []
   const byCategory = new Map()
+  const recordHit = (category, label, path) => {
+    hits.push({ category, label, path })
+    if (!byCategory.has(category)) byCategory.set(category, { label, paths: [] })
+    byCategory.get(category).paths.push(path)
+  }
   for (const file of files) {
     const p = norm(typeof file === 'string' ? file : file?.path)
-    if (!p || !PROD_SOURCE_RE.test(p) || TEST_OR_FIXTURE_RE.test(p) || NON_PROD_UI_EXCLUDES.test(p)) continue
+    if (!p || TEST_OR_FIXTURE_RE.test(p)) continue
+    if (GOVERNANCE_PERMISSION_PATTERNS.some((re) => re.test(p))) {
+      recordHit('permission', '放行权限', p)
+      continue
+    }
+    if (!PROD_SOURCE_RE.test(p) || NON_PROD_UI_EXCLUDES.test(p)) continue
     for (const rule of BOTTOM_LINE_RULES) {
       if (rule.patterns.some((re) => re.test(p))) {
-        hits.push({ category: rule.category, label: rule.label, path: p })
-        if (!byCategory.has(rule.category)) byCategory.set(rule.category, { label: rule.label, paths: [] })
-        byCategory.get(rule.category).paths.push(p)
+        recordHit(rule.category, rule.label, p)
       }
     }
   }
@@ -147,6 +164,9 @@ export function classifyVerdictLine(text) {
 const HEX_SHA_RE = /\b([0-9a-fA-F]{7,40})\b/g
 const EXPLICIT_HEAD_RE = /(?:合车)?(?:验收\s*HEAD|验收头|提交号|commit)\s*[:：=]\s*([^\r\n]+)/gi
 const REPORT_LINK_RE = /https?:\/\/[^\s)>\]"'，,；;）]+|(?:^|[\s:：（(「`])((?:docs|tests|reports?|artifacts)\/[^\s)>\]"'，,；;）`]+\.md)\b/i
+const REPORT_LINK_GLOBAL_RE = /https?:\/\/[^\s)>\]"'，,；;）]+|(?:^|[\s:：（(「`])((?:docs|tests|reports?|artifacts)\/[^\s)>\]"'，,；;）`]+\.md)\b/gi
+// AI 工具自动追加的署名链接（如 Claude Code 页脚）不是独立验收报告链接，隐式扫描必须跳过（#216）
+const SIGNATURE_LINK_RE = /^https?:\/\/(?:www\.)?(?:claude\.com\/claude-code|anthropic\.com|openai\.com|chatgpt\.com|cursor\.com|github\.com\/features\/copilot)(?:[/?#]|$)/i
 const KEY_ONLY_LINE = /^\s*(?:[-*]\s*)?(?:验收\s*HEAD|合车验收\s*HEAD|提交号|验收线|实现线|线\/负责人|作者|报告链接|报告地址|报告)\s*[:：]/i
 const LINE_ID_KEY = (text) => String(text ?? '').replace(/[（(·].*$|^[\s`'"@【]+|[`'"】]/g, '').trim().normalize('NFKC').toLowerCase().replace(/[\s\p{Cf}]/gu, '').replace(/^\p{P}+|\p{P}+$/gu, '')
 
@@ -234,8 +254,13 @@ function parseReviewBlock(body) {
     }
   }
   if (!link && section !== null) {
-    const m = REPORT_LINK_RE.exec(searchText)
-    if (m) link = (m[1] ?? m[0]).trim()
+    for (const m of searchText.matchAll(REPORT_LINK_GLOBAL_RE)) {
+      const candidate = (m[1] ?? m[0]).trim()
+      if (!SIGNATURE_LINK_RE.test(candidate)) {
+        link = candidate
+        break
+      }
+    }
   }
 
   // 4. 非作者校验（不要求模型名、机器名或编号格式；仅当正文显式标了作者与审核人且相同时拦截自验）
@@ -248,13 +273,13 @@ function parseReviewBlock(body) {
 }
 
 /**
- * 阻断 1：碰底线四样（扣钱、权限放行、存盘格式、动用户文件）要有一份不是作者写的「通过」加提交号（7–40 位），一份就够；
+ * 阻断 1：碰底线四样（扣钱、放行权限、改存盘格式、动用户文件）要有一份不是作者写的「通过」加提交号（7–40 位），一份就够；
  * 不认模型、不认机器、不要编号格式。没碰底线的，这一格直接没有。
  * 支持基于内容的复验免除（干净合 main / rebase 产品代码未变、合车 merge-tree 自动合并、验收后仅改文档/测试/登记表）。
  */
 export function checkBottomLineReview(body, { bottomLine, stage = 'merge', headSha = null, readReport = undefined, headRelation = undefined } = {}) {
   if (!bottomLine?.hit) {
-    return { ok: true, applicable: false, lines: ['· 未碰底线（扣钱 / 权限放行 / 存盘格式 / 动用户文件），无需独立验收'] }
+    return { ok: true, applicable: false, lines: ['· 未碰底线（扣钱 / 放行权限 / 改存盘格式 / 动用户文件），无需独立验收'] }
   }
   const parsed = parseReviewBlock(body)
   const lines = []
@@ -311,7 +336,7 @@ export function checkBottomLineReview(body, { bottomLine, stage = 'merge', headS
         flag(`${label} ${heads[0].slice(0, 12)} 与 PR 当前 head ${normalizedHead.slice(0, 12)} 对不上：${lastFailure}`)
         return
       }
-      lines.push(`⚠ ${label} ${heads[0].slice(0, 12)} 不等于 PR 当前 head ${normalizedHead.slice(0, 12)}，当前环境算不了历史（${lastUnknown ?? '无完整历史'}）：需在完整历史下核对`)
+      flag(`${label} ${heads[0].slice(0, 12)} 不等于 PR 当前 head ${normalizedHead.slice(0, 12)}，且当前环境算不了提交历史（${lastUnknown ?? '无完整历史'}，fail-closed）`)
       return
     }
     flag(`${label} ${heads[0].slice(0, 12)} 与 PR 当前 head ${normalizedHead.slice(0, 12)} 不一致（产品代码变更后需按新 HEAD 重验）`)
@@ -346,7 +371,7 @@ export function checkBottomLineReview(body, { bottomLine, stage = 'merge', headS
 
 const PAID_CLAIM_RE = /(?:真花(?:过|了)钱|真花钱了|(?:已|跑了|跑过|完成|执行了|做了)\s*(?:真付费|真花钱|付费实跑|付费抽检)|实际(?:扣费|付费|花费)|花了\s*(?:[$¥￥]\s*\d|\d+(?:\.\d+)?\s*(?:元|美元|块|刀|美金|USD|CNY))|真付费(?:抽检|实跑|验证|通过|完成|跑)|付费(?:抽检|实跑)|真机付费|spend-paid-sample\s*[:：]|(?:ran|executed|completed|verified)\s+(?:a\s+)?(?:paid[\s-]*(?:run|sample|smoke|test)|real[\s-]*spend)|\b(?:paid[\s-]*(?:run|sample|smoke|test)|real[\s-]*spend)\b\s*(?:[:：=]|ok|pass|passed|done))/i
 const PAID_RULE_DESC_RE = /(?:真花(?:过|了)?钱|真付费|付费(?:实跑|抽检)|real[\s-]*spend|paid[\s-]*(?:run|sample))\s*(?:时)?(?:需|须|必须|要|应|才|拦截|检查|阻断|门岗|规则|判据|校验|要求|条款|逻辑)/gi
-const PAID_NEGATION_RE = /(?:没碰钱|未碰钱|不碰钱|没花钱|未花钱|不花钱|无花钱|无真付费|未真付费|没有真花(?:过|了)?钱|未真花(?:过|了)?钱|未触发付费|未执行真付费|不涉及(?:花钱|扣费|付费)|零花费|0\s*元|no\s+paid|zero[\s-]*spend|协调豁免\s*[:：]|按约定由协调|合并前(?:执行|补跑))/i
+const PAID_NEGATION_RE = /(?:没碰钱|未碰钱|不碰钱|没花钱|未花钱|不花钱|无花钱|无真付费|未真付费|没有真花(?:过|了)?钱|未真花(?:过|了)?钱|未触发付费|未执行真付费|不涉及(?:花钱|扣费|付费)|零花费|0\s*元|no\s+paid|zero[\s-]*spend|协调豁免\s*[:：]\s*(?!(?:无|暂无|待填|待定|tbd|todo|n\/a)\s*$)\S{4,}|按约定由协调|合并前(?:执行|补跑))/i
 const PAID_QUESTION_PREFIX_RE = /^\s*(?:[-*]\s*)?\d+\.\s*碰没碰钱和老项目\s*[:：]\s*/
 const REVIEW_QUOTE_LINE_RE = /^\s*(?:[-*]\s*)?(?:报告首行|报告第一行|结论原文)\s*[:：]/
 const PAID_UNVERIFIED_RE = /(?:未验证|不适用)\s*[:：]\s*\S{2,}/
@@ -528,22 +553,41 @@ export function checkBodySecrets(body) {
   }
 }
 
-/** 4 条正文硬阻断 + 云端治理棘轮的一站式汇总（供 evaluatePrBody 调用，保持主文件精简）。 */
+const GROWTH_LINE_RE = /^\s*(?:[-*]\s*)?自写多\s*(\d+)\s*行\s*[:：]\s*(.*)$/
+const EMPTY_REASON_RE = /[<＜>＞]|^(?:待填|待定|待补|无|tbd|todo)|为什么接不了$/i
+
+/**
+ * 阻断 5：这份请求让自写登记范围里的行数净增了，正文要有一行「自写多 N 行：比过谁，为什么接不了」。
+ * growth = 本请求实测净增（head 减 merge-base），按每份请求算：和别人谁先进主干无关。净减、持平、没算（null）都不要求。
+ */
+export function checkSelfWrittenLine(body, { growth = null, stage = 'merge' } = {}) {
+  if (!(growth > 0)) return { ok: true, applicable: false, lines: [] }
+  const said = extractProseLines(body).map((line) => GROWTH_LINE_RE.exec(line)).filter(Boolean)
+    .filter((m) => m[2].trim().length >= 8 && !EMPTY_REASON_RE.test(m[2].trim()))
+  const claimed = said.reduce((sum, m) => sum + Number(m[1]), 0) // 合车的正文一份一行，加起来
+  if (claimed >= growth) return { ok: true, applicable: true, lines: [`✅ 自写多 ${growth} 行：正文写了比过谁`] }
+  const problem = claimed ? `正文写的是 ${claimed} 行，实测多了 ${growth} 行` : `自写登记范围里的行数多了 ${growth} 行，正文没有写比过谁`
+  const fix = `${problem}。加一行「自写多 ${growth} 行：比过谁，为什么接不了」，或把行数删回去`
+  if (stage === 'push') return { ok: true, applicable: true, lines: [`⚠ ${fix}（推送档只提醒，合并档必过）`] }
+  return { ok: false, applicable: true, lines: [`✖ ${fix}`] }
+}
+
+/** 5 条正文硬阻断 + 云端治理棘轮的一站式汇总（供 evaluatePrBody 调用，保持主文件精简）。 */
 export function runBodyBlockers({
   body,
   files,
+  selfWrittenGrowth = null,
   stage = 'merge',
-  paidStrict = false,
+  paidStrict = stage === 'merge',
   headSha = null,
   readReport = undefined,
   headRelation = undefined,
   ratchets = undefined,
   boards = undefined,
   baseBoards = undefined,
+  scenarios = undefined,
   suppressions = undefined,
   baseSuppressions = undefined,
-  locBaseline = undefined,
-  baseLocBaseline = undefined,
   baseAllowlist = undefined,
   headAllowlist = undefined,
 }) {
@@ -552,10 +596,9 @@ export function runBodyBlockers({
     files,
     boards,
     baseBoards,
+    scenarios,
     suppressions,
     baseSuppressions,
-    locBaseline,
-    baseLocBaseline,
     baseAllowlist,
     headAllowlist,
   })
@@ -567,14 +610,15 @@ export function runBodyBlockers({
   const paidRun = checkPaidRunId(body, { bottomLine, paidStrict })
   const saveFormat = checkSaveFormatEvidence(body, { bottomLine })
   const secrets = checkBodySecrets(body)
+  const selfWritten = checkSelfWrittenLine(body, { growth: selfWrittenGrowth, stage })
   const headerLine = bottomLine.hit
     ? `· 底线命中：${bottomLine.labels.join('、')}（${bottomLine.hits.slice(0, 4).map((h) => h.path).join('、')}${bottomLine.hits.length > 4 ? ' …' : ''}）`
-    : '· 未碰底线（扣钱 / 权限放行 / 存盘格式 / 动用户文件）'
+    : '· 未碰底线（扣钱 / 放行权限 / 改存盘格式 / 动用户文件）'
   return {
     bottomLine,
     ratchets: resolvedRatchets,
-    blockers: { review, paidRun, saveFormat, secrets },
-    ok: review.ok && paidRun.ok && saveFormat.ok && secrets.ok,
-    lines: [headerLine, ...resolvedRatchets.lines, ...review.lines, ...paidRun.lines, ...saveFormat.lines, ...secrets.lines],
+    blockers: { review, paidRun, saveFormat, secrets, selfWritten },
+    ok: review.ok && paidRun.ok && saveFormat.ok && secrets.ok && selfWritten.ok,
+    lines: [headerLine, ...resolvedRatchets.lines, ...review.lines, ...paidRun.lines, ...saveFormat.lines, ...secrets.lines, ...selfWritten.lines],
   }
 }

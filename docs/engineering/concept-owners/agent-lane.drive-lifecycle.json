@@ -16,6 +16,14 @@
       "symbol": "createLaneHostDrive"
     },
     {
+      "path": "electron/agentLane/lanePiSession.mts",
+      "symbol": "openLanePiSession"
+    },
+    {
+      "path": "electron/agentLane/laneRequestComposer.mts",
+      "symbol": "createLaneRequestComposer"
+    },
+    {
       "path": "electron/agentLane/laneHostRecovery.mts",
       "symbol": "replayInterruptedToolCalls"
     }
@@ -26,5 +34,5 @@
     "electron/agentLane/laneHost.mts"
   ],
   "since": "2026-12-13",
-  "notes": "A1、A2。摘要失败保留当前上下文。执行异常由当前回合记录，停止和关闭不伪造失败。只有持有当前执行任务的调用才能释放它。"
+  "notes": "一轮话怎么跑（发请求、断了重发、该整理时整理、停）归 pi 的 AgentSession，只从 openLanePiSession 打开，只有驱动用它。驱动只留 pi 没有的：排着的话归谁、这一轮记在哪句话名下、界面状态、重开后先补读再接着跑。整理没做成就保留原来的对话；执行异常由当前回合记录，停止和关闭不伪造失败；同一时间只有一件事在跑。"
 }

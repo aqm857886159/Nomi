@@ -8,15 +8,21 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
-import { sha256Of } from './lib/governanceRatchets.mjs'
+import {
+  BASELINE_PROGRESS_KEYS,
+  DESCRIPTIVE_KEYS,
+  scenarioPolicy,
+  scenarioPolicyHash,
+  scenarioRemovedHash,
+} from './lib/governanceRatchets.mjs'
 import { DRIVERS, METRICS } from './perf-scenarios-drivers.mjs'
 
-export { DRIVERS, METRICS }
+export { BASELINE_PROGRESS_KEYS, DESCRIPTIVE_KEYS, DRIVERS, METRICS, scenarioPolicy, scenarioPolicyHash, scenarioRemovedHash }
 export { readNodeMetricRuns } from './perf-scenarios-drivers.mjs'
 
 export const SCENARIO_DIR = 'tests/perf/scenarios'
 export const MIN_RUNS = 5
-/** 预算状态：proposed = 实现线提议、等安静窗口量完基线由协调定；approved = 已定。不写 = 已定（老条目）。 */
+/** 预算状态：proposed = 实现线提议、量完基线由协调定；approved = 已定。不写 = 已定（老条目）。 */
 export const BUDGET_STATUSES = Object.freeze(['proposed', 'approved'])
 /**
  * 已知超预算（欠账，budgetDebt）：基线量出来就比预算慢、修复线还没修完的场景。登记了欠账：
@@ -135,34 +141,23 @@ export function knownScenarios({ baseEntries = [], prFiles = [], removedFiles = 
  * 都算政策变更，判定一律用 base 的值，PR 要用自己的值得协调确认（哈希绑整份规范化后的内容）。不再维护「政策字段」列表——
  * 列表之外的字段曾是漏洞的来源，现在反过来：除白名单外全算政策。
  */
-export const DESCRIPTIVE_KEYS = Object.freeze(['feature', 'scale', 'group'])
-export const BASELINE_PROGRESS_KEYS = Object.freeze(['machine', 'date', 'commit'])
-export function scenarioPolicy(scenario) {
-  const policy = {}
-  for (const [key, value] of Object.entries(scenario ?? {})) {
-    if (DESCRIPTIVE_KEYS.includes(key)) continue
-    if (key === 'baseline' && value && typeof value === 'object') policy.baseline = Object.fromEntries(Object.entries(value).filter(([field]) => !BASELINE_PROGRESS_KEYS.includes(field)))
-    else policy[key] = value
-  }
-  return policy
-}
-export const scenarioPolicyHash = (scenario) => sha256Of({ id: scenario?.id, policy: scenarioPolicy(scenario) })
-/** 整个场景文件被 PR 删掉时的确认哈希（删掉就是撤掉预算约束）。 */
-export const scenarioRemovedHash = (id) => sha256Of({ id, removed: true })
-
 /**
  * 严格口径下给「判定用的场景」定值。known = knownScenarios 的结果。
- *   · base 已有的场景：规范化内容没变 → 照用；变了 → 判定仍按 base 的值并给出提示；
- *   · base 没有的新场景 / PR 删掉的场景 → 给出提示。
+ *   · base 已有的场景：规范化内容没变 → 照用；变了 → 未获通过时仍按 base 判定并提示，获非作者「通过 + 提交号」后按 PR 头生效；
+ *   · base 没有的新场景 / PR 删掉的场景 → 统一进入云端治理棘轮，要求非作者「通过 + 提交号」。
  * 返回 { known（byId 换成判定用的）, lines, blocked }。
  */
-export function pinScenarioPolicy(known) {
+export function pinScenarioPolicy(known, { approved = false } = {}) {
   const baseById = known.baseById ?? new Map()
   const headById = known.headById ?? new Map()
   const removedIds = known.removedIds ?? []
   if (!headById.size && !removedIds.length) return { known, lines: [], blocked: false }
   const byId = new Map(known.byId)
   const lines = []
+  if (approved) {
+    lines.push('✅ 性能场景政策变更：已随非作者「通过 + 提交号」放行')
+    return { known: { ...known, byId }, lines, blocked: false }
+  }
   for (const id of removedIds) {
     lines.push(`⚠ 性能场景「${id}」被 PR 删掉了（撤掉预算约束）`)
   }

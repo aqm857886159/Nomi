@@ -17,10 +17,8 @@ import { readTreeSnapshot } from './walkthroughBaselineGuard.mjs'
 import {
   BOARD_ASSET_PATH,
   BOARD_TEXT_ASSET,
-  SELF_WRITTEN_LOC_FILE,
   SUPPRESSIONS_FILE,
   collectArtboardBlobs,
-  parseLocBaseline,
 } from './governanceRatchets.mjs'
 
 const defaultRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
@@ -45,6 +43,10 @@ export function localEvidenceInputs({ root = process.env.PR_JUDGEMENT_REPO_ROOT 
     try { return JSON.parse(fs.readFileSync(env.GITHUB_EVENT_PATH, 'utf8'))?.pull_request?.head?.sha ?? null } catch { return null }
   }
   const headSha = (() => {
+    const explicitHead = env.PR_JUDGEMENT_HEAD_REF?.trim()
+    if (explicitHead && !/^0+$/.test(explicitHead)) {
+      try { return git(['rev-parse', '--verify', `${explicitHead}^{commit}`]).trim() || null } catch { /* 往下找 */ }
+    }
     const fromEvent = headFromEvent()
     if (fromEvent) return fromEvent
     try { return git(['rev-parse', 'HEAD']).trim() || null } catch { return null }
@@ -73,8 +75,6 @@ export function localEvidenceInputs({ root = process.env.PR_JUDGEMENT_REPO_ROOT 
     baseBoards: () => manifestsAt(baseSha()),
     suppressions: () => suppressionsAt({ git, sha: headSha }),
     baseSuppressions: () => suppressionsAt({ git, sha: baseSha() }),
-    locBaseline: () => locBaselineAt({ git, sha: headSha }),
-    baseLocBaseline: () => locBaselineAt({ git, sha: baseSha() }),
     headRelation: (accepted, head, opts = {}) => checkHeadAncestry({ git, accepted, head, ...opts }),
     readRaw: (ref) => (isRepoRelativeRef(ref) ? showAtHead(ref) : null),
     readReport: (ref) => (isRepoRelativeRef(ref) ? showAtHead(ref) : undefined),
@@ -85,7 +85,9 @@ export function localEvidenceInputs({ root = process.env.PR_JUDGEMENT_REPO_ROOT 
  * 验收之后允许免重验的非产品路径：文档、测试、非棘轮登记表 / 基线 JSON（不含 src/electron 产品源码、不含治理棘轮文件，且禁止符号链接）。
  */
 export const EVIDENCE_EXTENSIONS = /\.(?:json|md|txt|csv|log)$/i
-const GOVERNANCE_RATCHET_PATH_RE = /^(?:docs\/design\/boards\/|scripts\/self-written-loc-baseline\.json$|eslint-suppressions\.json$|docs\/engineering\/generated-allowlist\.json$)/i
+// 四类云端治理棘轮文件（拍板清单 / 性能场景政策 / ESLint 抑制冻结 / 机器产出白名单）绝不算「非产品免重验路径」，
+// 「通过」之后再改其中任何一类都必须按新 HEAD 重验。
+const GOVERNANCE_RATCHET_PATH_RE = /^(?:docs\/design\/boards\/|tests\/perf\/scenarios\/|eslint-suppressions\.json$|docs\/engineering\/generated-allowlist\.json$)/i
 const NON_PRODUCT_REVIEW_PATTERNS = Object.freeze([
   /^docs\/.+\.(?:md|json|jsonl|txt|csv|log)$/i,
   /\.md$/i,
@@ -292,15 +294,6 @@ export function suppressionsAt({ git, sha }) {
   let text
   try { text = git(['show', `${sha}:${SUPPRESSIONS_FILE}`]) } catch { return {} }
   try { return JSON.parse(text) } catch { return null }
-}
-
-/** 某个提交上的 scripts/self-written-loc-baseline.json：提交或文件取不到 = null；解析失败 = 'invalid'。 */
-export function locBaselineAt({ git, sha }) {
-  if (!sha) return null
-  try { git(['rev-parse', '--verify', '--quiet', `${sha}^{commit}`]) } catch { return null }
-  let text
-  try { text = git(['show', `${sha}:${SELF_WRITTEN_LOC_FILE}`]) } catch { return null }
-  try { return parseLocBaseline(text) } catch { return 'invalid' }
 }
 
 /** PR 的 base / head 分别取证（按 SHA 记忆化）。清单交给 loadManifests，引用只在同一提交的板源和预览里查找。 */

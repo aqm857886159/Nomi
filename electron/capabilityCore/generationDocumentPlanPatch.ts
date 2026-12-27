@@ -4,7 +4,7 @@ import { storyboardAuthorFieldsSchema } from '../shared/agentCapabilities/genera
 import { aspectRatioControlsOf, placeAspectRatio } from '../shared/aspectRatioValue';
 import { parameterChanges } from '../shared/generationParameterPatch';
 import { foldRatioIntoSlot, shotModeControls } from '../shared/storyboard/storyboardShotScope';
-import { storyboardReferenceSlot, type SavedStoryboardRows, type StoryboardPatchRead } from '../shared/storyboard/storyboardSubjectAdapter';
+import { SHOT_TITLE_NOT_SAVED, storyboardReferenceSlot, type SavedStoryboardRows, type StoryboardPatchRead } from '../shared/storyboard/storyboardSubjectAdapter';
 import type { PlanCandidate } from './executionContract';
 import { rejectInvalidShots, settingReceipt, type DraftIssue, type DraftSettingReceipt, type DraftStage } from './generationAuthoredSettings';
 import { resolvePlanPatch } from './generationPlanPatch';
@@ -86,7 +86,8 @@ export async function patchStoryboardAuthoring(
       })();
 
   const address = { projectId, documentId: current.sourceDocumentId, designId };
-  const checkSettings = stage || entries.some(({ patch }) => patch.parameters || patch.modelId || patch.providerId || patch.modeId || patch.taskKind || patch.storyboard);
+  // 只改提示词 / 参考图不必先读这一行；其余字段都要对着这一行核过才写（以前是列白名单，新字段漏列就绕过核对）。
+  const checkSettings = stage || entries.some(({ patch }) => Object.keys(patch).some(key => key !== 'prompt' && key !== 'references'));
   const basis = checkSettings ? await request('storyboard.patch-design', {
     ...address, inspectShots: entries.map(entry => entry.shotId),
   }, STORYBOARD_RENDERER_TIMEOUT_MS) as StoryboardPatchRead : undefined;
@@ -107,22 +108,35 @@ export async function patchStoryboardAuthoring(
       const row = basis?.rows[idx];
       if (row?.kind === 'missing') refuseArgument(shotNotFoundMessage(entry.shotId, row));
       const patch = { ...entry.patch };
-      if (row?.kind === 'shot' && patch.title) {
+      if (patch.mode !== undefined) {
+        // 「图还是视频」在分镜表的一行上只有 `taskKind` 一个家。
+        if (patch.taskKind !== undefined && patch.taskKind !== patch.mode) refuseArgument('mode and taskKind disagree. Next: send taskKind only.', { field: 'taskKind' });
+        patch.taskKind = patch.mode;
+        delete patch.mode;
+      }
+      if (row?.kind === 'shot' && patch.title !== undefined) {
+        const requested = patch.title;
         delete patch.title;
-        receipts.push({ shotId: entry.shotId, clearedParameters: ['title'] });
+        if (!Object.keys(patch).length) refuseArgument(`${SHOT_TITLE_NOT_SAVED} Next: change the prompt, or tell the user nothing was changed.`, { field: 'title' });
+        receipts.push({ shotId: entry.shotId, adjustments: [{ field: 'title', requested, applied: null, reason: SHOT_TITLE_NOT_SAVED }] });
       }
       if (row && (row.modelId || patch.modelId)) {
         if (!catalog) refuseArgument('Model settings cannot be checked. Next: use list_models to confirm the current model before editing.');
         const modelId = patch.modelId ?? row.modelId;
         const providerId = patch.providerId ?? row.providerId;
-        const modeId = patch.modeId ?? (modelId === row.modelId && providerId === row.providerId ? row.modeId : undefined);
-        const identity = documentShotModel({ ...catalog, params: { modelId, providerId, modeId, taskKind: patch.taskKind } },
+        const sameModel = modelId === row.modelId && providerId === row.providerId;
+        const modeId = patch.modeId ?? (sameModel ? row.modeId : undefined);
+        const rowVariantId = sameModel ? row.variantId : undefined;
+        const identity = documentShotModel({ ...catalog, params: { modelId, providerId, modeId, variantId: patch.variantId ?? rowVariantId, taskKind: patch.taskKind } },
           assets ? assets.length > 0 : Boolean(row.references || row.anchors));
+        // 供应商那一侧的执行模块由模型决定，行上没有它的家：写对了是重复，写错了当场说。
+        if (patch.moduleId !== undefined && patch.moduleId !== identity.moduleId) refuseArgument('moduleId follows the model and cannot be set on a storyboard row. Next: name the model instead.', { field: 'moduleId' });
+        delete patch.moduleId;
         // 只还原这一行自己写过的画幅，不把整片的默认值写成逐镜覆盖。模型准入用真实键，比较和写回用文稿槽。
-        const controls = shotModeControls({ modelKey: row.modelId, modelVendor: row.providerId, modeId: row.modeId });
+        const controls = shotModeControls({ modelKey: row.modelId, modelVendor: row.providerId, modeId: row.modeId, variantId: row.variantId });
         const placed = controls && placeAspectRatio(row.parameters, aspectRatioControlsOf(controls));
         const baseCandidate: PlanCandidate = {
-          ...identity, modeId: row.modeId, candidateId: entry.shotId, revision: 1, prompt: row.prompt,
+          ...identity, modeId: row.modeId, ...(rowVariantId ? { variantId: rowVariantId } : {}), candidateId: entry.shotId, revision: 1, prompt: row.prompt,
           parameters: placed?.outcome === 'placed' ? placed.parameters : row.parameters, references: assets ?? [],
         };
         const { storyboard: raw, ...named } = patch;
@@ -135,12 +149,14 @@ export async function patchStoryboardAuthoring(
         receipts.push({ shotId: entry.shotId, ...receipt });
         if (normalizedPatch.parameters) {
           const changes = parameterChanges(row.parameters, foldRatioIntoSlot(normalizedPatch.parameters, {
-            modelKey: identity.modelId, modelVendor: identity.providerId, modeId: normalizedPatch.modeId,
+            modelKey: identity.modelId, modelVendor: identity.providerId, modeId: normalizedPatch.modeId, variantId: normalizedPatch.variantId,
           }));
           if (changes.length) patch.parameters = Object.fromEntries(changes.map(change => [change.key, change.after ?? null]));
           else delete patch.parameters;
         }
         if (patch.modelId) Object.assign(patch, { providerId: identity.providerId, modelId: identity.modelId });
+        // 点了档位（写在 variantId 里，或写进了模型名里）就写回认出来的正名；没点的不替他写死默认那一档。
+        if (patch.variantId !== undefined || receipt.modelNameResolved?.variantId) patch.variantId = normalizedPatch.variantId;
       }
       prepared.push({ shotId: entry.shotId, patch, ...(references ? { references } : {}) });
     } catch (error) {

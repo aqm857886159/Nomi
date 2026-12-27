@@ -77,16 +77,33 @@ export function resolvePullRequestBody({
   }
 
   // CI 的 checkout 是游离 HEAD，`gh pr view` 认不出分支，所以 PR 号由工作流显式传进来。
+  // 一并取 files 与 headRefOid：当环境算不了本地 git 历史时，仍可用 PR 文件列表做底线判定。
   const number = String(env.NOMI_PR_NUMBER ?? '').trim()
   const args = ['pr', 'view']
   if (number) args.push(number)
-  args.push('--json', 'title,body,createdAt')
+  args.push('--json', 'title,body,createdAt,files,headRefOid')
   try {
-    const { title, body, createdAt } = JSON.parse(fetchBody(args, cwd))
+    const parsed = JSON.parse(fetchBody(args, cwd))
+    const { title, body, createdAt } = parsed
     if (typeof title !== 'string' || !title.trim() || typeof body !== 'string') {
       return { available: false, required: true, reason: 'gh pr view 缺少 PR 标题或正文' }
     }
-    return { available: true, title, body, createdAt, source: number ? `gh pr view ${number}` : 'gh pr view' }
+    const prFiles = Array.isArray(parsed.files)
+      ? parsed.files
+          .map((item) => (typeof item === 'string' ? item : item?.path))
+          .filter((filePath) => typeof filePath === 'string' && filePath.trim())
+          .map((filePath) => ({ path: filePath, status: 'M' }))
+      : undefined
+    const headRefOid = typeof parsed.headRefOid === 'string' && parsed.headRefOid.trim() ? parsed.headRefOid.trim() : undefined
+    return {
+      available: true,
+      title,
+      body,
+      createdAt,
+      ...(prFiles ? { files: prFiles } : {}),
+      ...(headRefOid ? { headRefOid } : {}),
+      source: number ? `gh pr view ${number}` : 'gh pr view',
+    }
   } catch (error) {
     // 只有能识别出的「这个分支没有 PR」才允许走草稿 / 跳过；其余（超时、没装 gh、没登录、没权限、网络错）一律是明确的红，写清下一步
     const stderrText = `${error && error.stderr ? error.stderr : ''}${'\n'}${error instanceof Error ? error.message : String(error)}`

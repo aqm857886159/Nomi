@@ -1,9 +1,8 @@
 #!/usr/bin/env node
 // 测试文件类型门岗（棘轮，基线只减不增）。
 //
-// 为什么需要这个门岗：`pnpm typecheck` 走 tsconfig.app.json + electron/tsconfig.json，
-// 两份都 exclude 了 *.test.ts；而 vitest 用 esbuild 转译，**只删类型标注、从不核对**。
-// scripts/**/*.ts 同理：由 tsx 直接跑，没有任何 tsconfig 收它。2026-09-17 生产端给
+// 应用和主进程配置都排除了测试。vitest 转译时不核对类型，pnpm typecheck 因此单列这个检查。
+// 直接用 tsx 运行的 scripts/**/*.ts 也归这个工程覆盖。2026-09-17 生产端给
 // LocalSpeechProgress 加了 starting 阶段，local-speech-live-check.ts 的二元三目原样把它当
 // transcribing 读，脚本一条素材都跑不完——tsc 早就能报 TS2339，只是没人让它看这个目录。
 // 结果是 694 个测试文件的类型无人检查——写在测试里的类型级护栏（Required<T> 夹具 /
@@ -47,11 +46,11 @@ function incrementalArgs(project) {
 
 function runTypecheck(project) {
   return new Promise((resolve) => {
-    const child = spawn(...tscCommand(['-p', project, '--noEmit', '--pretty', 'false', ...incrementalArgs(project)]), { cwd: repoRoot })
+    const child = spawn(...tscCommand(['-p', project, '--pretty', 'false', ...incrementalArgs(project)], 'check'), { cwd: repoRoot })
     let stdout = ''
     let stderr = ''
-    child.stdout.on('data', (chunk) => { stdout += chunk })
-    child.stderr.on('data', (chunk) => { stderr += chunk })
+    child.stdout.setEncoding('utf8').on('data', (chunk) => { stdout += chunk })
+    child.stderr.setEncoding('utf8').on('data', (chunk) => { stderr += chunk })
     child.on('error', (error) => resolve({ error, status: null, stdout, stderr, signal: null }))
     child.on('close', (status, signal) => resolve({ status, signal, stdout, stderr }))
   }).then((result) => {
@@ -124,7 +123,7 @@ if (regressions.length) {
     console.log(`\n  ${file}：基线 ${allowed} → 现在 ${count}（新增 ${count - allowed} 处）`)
     for (const detail of (details.get(file) ?? []).slice(0, 8)) console.log(`    ${detail}`)
   }
-  console.log('\n测试文件不被 `pnpm typecheck` 覆盖，只有这道门看得见它们的类型错。')
+  console.log('\n可用 `pnpm run check:test-types` 单独重跑测试工程的类型检查。')
   console.log('→ 修掉上面的类型错；确属基线下降后的重记账才跑 --update-baseline。')
   process.exit(1)
 }

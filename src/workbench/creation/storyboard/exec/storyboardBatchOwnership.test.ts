@@ -31,11 +31,11 @@ vi.mock('../../../generationCanvas/agent/availableModels', async importOriginal 
   resolveStoryboardImageDefault: async () => ({}), resolveStoryboardVideoDefault: async () => ({}), listAvailableModelsForAgent: async () => [],
 }))
 vi.mock('../../../generationCanvas/agent/applyCanvasToolCall', () => ({
-  applyCanvasToolCall: async (_tool: string, args: { nodes: { clientId: string; prompt?: string; storyboardKeyframe?: boolean; metadata?: Record<string, unknown> }[] }, gesture?: CanvasGestureContext) => {
+  applyCanvasToolCall: async (_tool: string, args: { nodes: { clientId: string; kind?: string; prompt?: string; storyboardKeyframe?: boolean; metadata?: Record<string, unknown> }[] }, gesture?: CanvasGestureContext) => {
     const write = () => {
       const clientIdToNodeId: Record<string, string> = {}
       for (const node of args.nodes) {
-        clientIdToNodeId[node.clientId] = useGenerationCanvasStore.getState().addNode({ kind: 'image', prompt: node.prompt ?? 'fixture', meta: { ...node.metadata, ...(node.storyboardKeyframe ? { storyboardKeyframe: true } : {}) } }).id
+        clientIdToNodeId[node.clientId] = useGenerationCanvasStore.getState().addNode({ kind: node.kind === 'video' ? 'video' : 'image', prompt: node.prompt ?? 'fixture', meta: { ...node.metadata, ...(node.storyboardKeyframe ? { storyboardKeyframe: true } : {}) } }).id
       }
       return { clientIdToNodeId }
     }
@@ -250,7 +250,7 @@ it.each(entries.flatMap(entry => endings.map(ending => ({ entry, ending }))))('B
 
 it.each(['main', 'keyframe'] as const)('B6: taking over the %s with a run excludes the entire keyframe/main shot', async part => {
   const current = plan(); current.shots[1] = { ...current.shots[1], shotKind: 'video', keyframe: { enabled: true } }; seed(current)
-  const main = useGenerationCanvasStore.getState().addNode({ kind: 'image', prompt: 'main', meta: { storyboardDesignId: 'design', shotId: 'shot-2' } })
+  const main = useGenerationCanvasStore.getState().addNode({ kind: 'video', prompt: 'main', meta: { storyboardDesignId: 'design', shotId: 'shot-2' } })
   const key = useGenerationCanvasStore.getState().addNode({ kind: 'image', prompt: 'key', meta: { storyboardDesignId: 'design', shotId: 'shot-2', storyboardKeyframe: true } })
   const release = holdAnchors(), batch = editor(current).runBatch()
   await vi.waitFor(() => expect(calls.execute).toHaveBeenCalledTimes(1))
@@ -275,7 +275,7 @@ it('B6: a previously completed shot explicitly checked on the first card still r
 import { createStoryboardActionGuard } from './storyboardActionGuard'
 it.each(['user', 'agent'] as const)('B6: %s uses the same ownership filter for a changed-price second card', async initiator => {
   const current = plan(); current.shots.push({ ...current.shots[0], index: 3, shotId: 'shot-3' }); seed(current)
-  const guard = createStoryboardActionGuard({ plan: current, designId: 'design', shotIds: current.shots.map(s => s.shotId!), readPlan: async () => readCurrentPlan(), writePlan: next => useWorkbenchStore.getState().setStoryboardPlan(next, 'doc', 'design') })
+  const guard = createStoryboardActionGuard({ plan: current, designId: 'design', shotIds: current.shots.map(s => s.shotId!), readPlan: async () => readCurrentPlan(), editPlan: edit => useWorkbenchStore.getState().editStoryboardPlan({ documentId: 'doc', designId: 'design' }, edit)?.plan ?? null })
   const release = holdAnchors(), onConsented = vi.fn()
   const batch = runStoryboardBatch({ initiator, documentId: 'doc', designId: 'design', plan: current, actionGuard: guard, assertCurrent: () => guard.assertCurrent(), assertAuthorCurrent: guard.assertAuthorCurrent }, rowsOf(current), undefined, onConsented)
   await vi.waitFor(() => expect(calls.execute).toHaveBeenCalledTimes(1))

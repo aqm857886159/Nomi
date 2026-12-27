@@ -207,14 +207,14 @@ test('证据行判据：链接 / 路径 / 截图 / 运行号 / PR 号算；「�
   for (const fake of ['- x：未验证：暂无', '- x：未验证：待补', '- x：未验证：罕见边角', '- x：未验证：TBD', '- x：未验证：--']) {
     assert.equal(evidenceLineVerdict(fake).ok, false, `空话/占位/边角借口不能放行：${fake}`)
   }
-  const fakeToolGap = checkRoutingEvidence('## 验收证据\n- ui-mockup：未验证：工具未建\n- ui-click-census：未验证：工具未建\n- ui-capability-unavailable：docs/x.md\n- ui-ai-walk：未验证：工具未建\n- ui-screens：tests/ux/a.png\n- ui-task-scorecard：docs/x.md', ['ui'], table)
+  const fakeToolGap = checkRoutingEvidence('## 验收证据\n- ui-mockup：未验证：工具未建\n- ui-capability-unavailable：docs/x.md\n- ui-screens：tests/ux/a.png', ['ui'], table)
   assert.equal(fakeToolGap.ok, false, '工具已存在的 ui-mockup 谎报「工具未建」必须红')
   assert.match(fakeToolGap.lines.join('\n'), /工具已存在/)
 })
 
 test('验收证据：必交证据取并集；缺条目红；条目没证据红；未验证:工具未建 接受并列出缺口', () => {
   const req = requiredEvidence(['ui', 'spend'], table).map((item) => item.id)
-  assert.deepEqual(req, ['ui-mockup', 'ui-click-census', 'ui-capability-unavailable', 'ui-ai-walk', 'ui-screens', 'ui-task-scorecard', 'spend-walks', 'spend-paid-sample', 'spend-fault-injection'])
+  assert.deepEqual(req, ['ui-mockup', 'ui-capability-unavailable', 'ui-screens', 'spend-walks', 'spend-paid-sample', 'spend-fault-injection'])
   const none = checkRoutingEvidence('## 设计卡\nx', ['ui'], table)
   assert.equal(none.ok, false)
   assert.match(none.lines.join('\n'), /ui-mockup/)
@@ -223,31 +223,18 @@ test('验收证据：必交证据取并集；缺条目红；条目没证据红�
   const body = [
     '## 验收证据',
     '- ui-mockup：https://example.com/mockup',
-    '- ui-click-census：未验证：工具未建',
-    '- 按钮普查之外：无',
     '- ui-capability-unavailable：docs/plan/example-design-card.md',
-    '- AI 用户走查：未验证：工具未建',
     '- ui-screens：tests/ux/shots/zh-CN.png、tests/ux/shots/en.png、tests/ux/shots/narrow.png',
-    '- ui-task-scorecard：docs/evidence/2026-10-21-ux-scorecard/pr1264-rewrite.scorecard.md',
   ].join('\n')
   const ok = checkRoutingEvidence(body, ['ui'], table)
   assert.equal(ok.ok, true, ok.lines.join('\n'))
-  assert.deepEqual(ok.gaps.map((gap) => gap.id), ['ui-click-census', 'ui-ai-walk'])
-  assert.match(ok.lines.join('\n'), /缺工具：ui-click-census/)
+  assert.deepEqual(ok.gaps, [])
   // 工具已有的证据写「未验证」也接受，但不进缺口
-  const exists = checkRoutingEvidence('## 验收证据\n- ui-mockup：未验证：本次没有新界面\n- ui-click-census：未验证：工具未建\n- ui-capability-unavailable：未验证：本次没有要模型的动作\n- ui-ai-walk：未验证：工具未建\n- ui-screens：未验证：无窄窗\n- ui-task-scorecard：未验证：本次没有真人', ['ui'], table)
+  const exists = checkRoutingEvidence('## 验收证据\n- ui-mockup：未验证：本次没有新界面\n- ui-capability-unavailable：未验证：本次没有要模型的动作\n- ui-screens：未验证：无窄窗', ['ui'], table)
   assert.equal(exists.ok, true)
-  assert.deepEqual(exists.gaps.map((gap) => gap.id), ['ui-click-census', 'ui-ai-walk'])
-})
-
-test('体验成绩单证据：新界面必交，生效日之前开的 PR 不要求，之后开的要求（since）', () => {
-  const ids = (createdAt) => requiredEvidence(['ui'], table, createdAt).map((item) => item.id)
-  assert.ok(ids('2026-10-21T00:00:00Z').every((id) => id !== 'ui-task-scorecard'))
-  assert.ok(ids('2026-10-22T00:00:00Z').includes('ui-task-scorecard'))
-  assert.ok(ids(null).includes('ui-task-scorecard'), '创建时间未知按已生效处理')
-  const miss = checkRoutingEvidence('## 验收证据\n- ui-mockup：https://example.com/m\n', ['ui'], table)
-  assert.match(miss.lines.join('\n'), /ui-task-scorecard/)
-  assert.equal(table.categories.ui.evidence.find((item) => item.id === 'ui-task-scorecard').tool, 'exists')
+  assert.deepEqual(exists.gaps, [])
+  const gap = checkRoutingEvidence('## 验收证据\n- gen-eval-set：未验证：工具未建', ['gen-quality'], table)
+  assert.deepEqual(gap.gaps.map((item) => item.id), ['gen-eval-set'])
 })
 
 test('真付费抽检严格判据（合并前扫描）：运行号 / 报告链接 / 协调豁免过；未验证、裸 PR 号、别名行、缺条目都红（#1203 就是写「未验证」被合进来的）', () => {
@@ -513,11 +500,11 @@ test('规则与门岗改动范围：移到判据库后行为不变；旧 PR 也�
 
 test('体检：路由表里的缺工具清单（tool: missing 的证据 + 层级缺口）', () => {
   const ids = toolGaps(table).map((gap) => gap.id)
-  for (const expected of ['ui-click-census', 'ui-ai-walk', 'gen-eval-set', 'layer-health']) assert.ok(ids.includes(expected), expected)
+  for (const expected of ['gen-eval-set', 'layer-health']) assert.ok(ids.includes(expected), expected)
   const run = spawnSync(process.execPath, [path.join(here, 'check-pr-judgement.mjs'), '--gaps'], { encoding: 'utf8' })
   assert.equal(run.status, 0)
   assert.match(run.stdout, /工具缺口/)
-  assert.match(run.stdout, /ui-click-census/)
+  assert.match(run.stdout, /gen-eval-set/)
   assert.ok(!ids.includes('perf-real-scale'), 'perf-real-scale 的工具（perf:scenarios）已建')
 })
 
@@ -548,7 +535,7 @@ test('端到端：临时 git 仓库里跑 CI 脚本——碰底线无通过红�
   const head = git(root, 'rev-parse', 'HEAD').trim()
   const run = (body, env = {}) => spawnSync(process.execPath, [path.join(here, 'check-pr-judgement.mjs')], {
     encoding: 'utf8',
-    env: { ...process.env, PR_JUDGEMENT_REPO_ROOT: root, PR_JUDGEMENT_BASE_REF: base, PR_JUDGEMENT_CREATED_AT: '2026-12-26T00:00:00Z', NOMI_PR_BODY: body, GITHUB_EVENT_NAME: '', ...env },
+    env: { ...process.env, CI: '', PR_JUDGEMENT_REPO_ROOT: root, PR_JUDGEMENT_BASE_REF: base, PR_JUDGEMENT_CREATED_AT: '2026-12-26T00:00:00Z', NOMI_PR_BODY: body, GITHUB_EVENT_NAME: '', ...env },
   })
   const fiveLine = '1. 做了什么：修扣费\n2. 创作者感觉到什么：不重复扣费\n3. 怎么验的（带图）：单测绿\n4. 碰没碰钱和老项目：碰了钱，仅零花费单测，未真花钱\n5. 删了什么：无\n'
   // 合并档缺通过 → 红
@@ -748,33 +735,10 @@ test('全量跑：路由表 fullRun.commands 里的每一层都是真实存在�
   assert.match(report, /## laws 失败输出/)
   assert.match(report, /没有覆盖的/)
   assert.match(report, /spend-paid-sample/)
-  assert.match(report, /ui-click-census/)
+  assert.match(report, /gen-eval-set/)
   // 抛错的层按红处理，不拖垮整轮
   const thrown = await runFull([table.fullRun.commands[0]], async () => { throw new Error('boom') })
   assert.equal(thrown[0].code, 1)
-})
-
-test('AI 用户走查的工具先试 Stagehand（planned）；缺工具的证据仍列缺口（planned 也算没建）', () => {
-  const walk = table.categories.ui.evidence.find((item) => item.id === 'ui-ai-walk')
-  assert.equal(walk.tool, 'stagehand (planned)')
-  assert.match(walk.toolRef, /Stagehand/)
-  assert.match(walk.toolRef, /Playwright _electron/)
-  assert.equal(isMissingTool('stagehand (planned)'), true)
-  assert.equal(isMissingTool('exists'), false)
-  assert.ok(toolGaps(table).some((gap) => gap.id === 'ui-ai-walk'))
-})
-
-test('按钮预期表字段集：七个字段、catalogField 都落在 ⑫ catalog.mjs 的预期表字段（必填 + 可选）里；ui-click-census 证据按这七字段写', async () => {
-  const { CLICK_TARGET_CONTRACT, STORYBOARD_CLICK_TARGETS } = await import('../tests/ux/full-walk/catalog.mjs')
-  const known = new Set([...CLICK_TARGET_CONTRACT.fields, ...CLICK_TARGET_CONTRACT.optionalFields, ...Object.keys(STORYBOARD_CLICK_TARGETS[0])])
-  const fields = table.buttonExpectationFields.fields
-  assert.deepEqual(fields.map((field) => field.id), ['designSource', 'variantState', 'roleName', 'userAction', 'expectedState', 'testId', 'evidence'])
-  for (const field of fields) {
-    assert.ok(field.catalogField.length > 0, field.id)
-    for (const name of field.catalogField) assert.ok(known.has(name), `${field.id} 映射到 catalog 里不存在的字段 ${name}`)
-  }
-  const census = table.categories.ui.evidence.find((item) => item.id === 'ui-click-census')
-  for (const field of fields) assert.ok(census.label.includes(field.label.split(' / ')[0].split('（')[0]), `ui-click-census 的要求里没写到「${field.label}」`)
 })
 
 test('场景登记表只在要求性能证据且没有外部基线时读取，每次独立判断都重新读', async (t) => {
@@ -910,4 +874,35 @@ test('首次推送尚无 PR 或草稿正文时：check-pr-judgement 仍检查机
   const blocked = runNoPr()
   assert.equal(blocked.status, 1, blocked.stdout + blocked.stderr)
   assert.match(blocked.stdout, /commands\.jsonl 新增 1001 行/)
+})
+
+test('端到端：自写登记范围里净增行数，合并档要正文写比过谁；写了放行，变少不用写', (t) => {
+  const root = makeTempDir('pr-judgement-self-written-')
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  const write = (rel, value) => {
+    fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true })
+    fs.writeFileSync(path.join(root, rel), value)
+  }
+  git(root, 'init', '-q'); git(root, 'config', 'user.email', 't@t'); git(root, 'config', 'user.name', 't'); git(root, 'config', 'commit.gpgsign', 'false')
+  write('docs/engineering/test-routing.json', fs.readFileSync(path.join(here, '..', 'docs/engineering/test-routing.json'), 'utf8'))
+  write('docs/engineering/generated-allowlist.json', '[]')
+  write('docs/engineering/self-written.json', JSON.stringify({ entries: [{ id: 'glue', paths: ['src/glue.ts'] }] }))
+  write('src/glue.ts', 'export const a = 1\nexport const b = 2\n')
+  git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'base')
+  const base = git(root, 'rev-parse', 'HEAD').trim()
+  const run = (body) => spawnSync(process.execPath, [path.join(here, 'check-pr-judgement.mjs'), '--stage=merge'], {
+    encoding: 'utf8',
+    env: { ...process.env, PR_JUDGEMENT_REPO_ROOT: root, PR_JUDGEMENT_BASE_REF: base, NOMI_PR_BODY: body, GITHUB_EVENT_NAME: '' },
+  })
+  write('src/glue.ts', `export const a = 1\nexport const b = 2\n${'export const c = 3\n'.repeat(40)}`)
+  git(root, 'commit', '-qam', 'grow')
+  const silent = run('1. 做了什么：加一段')
+  assert.equal(silent.status, 1, silent.stdout)
+  assert.match(silent.stdout, /多了 40 行/)
+  const told = run('1. 做了什么：加一段\n自写多 40 行：比过 SWR，它不认领域归属')
+  assert.equal(told.status, 0, told.stdout + told.stderr)
+  write('src/glue.ts', 'export const a = 1\n')
+  git(root, 'commit', '-qam', 'shrink')
+  const shrunk = run('1. 做了什么：删一段')
+  assert.equal(shrunk.status, 0, shrunk.stdout + shrunk.stderr)
 })

@@ -19,7 +19,6 @@
     "未验证：Windows 真机（缺机器）；开着真代理的真实提交 / 取回闭环未跑（用回环假上游 + 真 Electron 代替）。"
   ],
   "completionCommits": ["3c0e2022c"],
-  "rootCauseContract": "docs/fixes/2026-11-13-outbound-address-layer-delete.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "electron/outboundNoAddressBlock.test.ts"

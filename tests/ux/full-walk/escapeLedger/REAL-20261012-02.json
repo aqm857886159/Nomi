@@ -16,7 +16,6 @@
     "docs/evidence/2026-10-15-clip-label-handle/after-en-dark.png"
   ],
   "completionCommits": [],
-  "rootCauseContract": "docs/fixes/2026-10-12-clip-label-under-handle.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "src/workbench/generationCanvas/nodes/clipNodeGestureModel.test.ts"

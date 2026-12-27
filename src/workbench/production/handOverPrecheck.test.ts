@@ -91,12 +91,12 @@ describe('handOverPrecheck：依赖波次（画布批量同一份）', () => {
     })
   })
 
-  it('引用了还没定妆的参考卡 → anchor_not_frozen；成环 → reference_cycle', () => {
+  it('引用了有图但没定妆的参考卡 → 直接放行；成环 → reference_cycle（#277）', () => {
     const anchor = {
       id: 'c1', kind: 'character', title: '小女孩', position: { x: 0, y: 0 }, prompt: '',
       meta: { referenceSheet: true }, result: { id: 'r', url: 'nomi-local://asset/p/girl.png' },
     } as unknown as GenerationCanvasNode
-    expect(codes(['v1'], [anchor, video('v1', 'i2v')], [edge('c1', 'v1')])).toEqual({ v1: 'parameter_rejected:anchor_not_frozen' })
+    expect(codes(['v1'], [anchor, video('v1', 'i2v')], [edge('c1', 'v1')])).toEqual({})
     expect(codes(['a', 'b'], [video('a', 'i2v'), video('b', 'i2v')], [edge('a', 'b'), edge('b', 'a')])).toEqual({
       a: 'parameter_rejected:reference_cycle',
       b: 'parameter_rejected:reference_cycle',

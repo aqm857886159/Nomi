@@ -19,14 +19,11 @@ import {
   parseNumstatZ,
   pathMatches,
   registryChanges,
+  selfWrittenGrowth,
   staticPrefixOf,
   validateRegistry,
 } from './self-written-lib.mjs'
-import {
-  evaluateSelfWrittenCapacityIncrease,
-  parseLocBaseline,
-  selfWrittenLocApprovalSubject,
-} from './lib/governanceRatchets.mjs'
+import { checkSelfWrittenLine } from './lib/prBodyBlockers.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..')
@@ -306,8 +303,7 @@ function git(cwd, ...args) {
   return run.stdout
 }
 
-const baseline = 'scripts/self-written-loc-baseline.json'
-function fixture(t, maxLoc = 100) {
+function fixture(t) {
   const root = makeTempDir('self-written-')
   t.after(() => fs.rmSync(root, { recursive: true, force: true }))
   const write = (file, content) => {
@@ -318,46 +314,43 @@ function fixture(t, maxLoc = 100) {
   git(root, 'config', 'user.email', 't@example.com')
   git(root, 'config', 'user.name', 't')
   git(root, 'config', 'commit.gpgsign', 'false')
-  write(baseline, JSON.stringify({ maxLoc }))
   return { root, write }
 }
 
-test('H8 容量按登记的非领域生产文件去重，通用区覆盖领域，超量、抬高或删上限均阻断', (t) => {
-  const { root, write } = fixture(t, 3)
+test('自写净增按登记的非领域生产文件算（通用区覆盖领域），变多要在正文写比过谁', (t) => {
+  const { root, write } = fixture(t)
   const hook = 'electron/productionRun/hooks/useTasks.ts'
   const util = 'electron/agentLane/工具.ts'
-  write(SELF_WRITTEN_FILE, JSON.stringify(registry({
+  const shape = registry({
     domainRoots: [...registry().domainRoots, { path: hook, reason: '验证通用区优先于精确文件豁免' }],
     genericZones: [{ path: '**/hooks/', reason: '通用 hooks' }],
     entries: [{ ...ENTRY, paths: ['electron/productionRun/', 'electron/agentLane/', hook] }],
-  })))
+  })
   write('electron/productionRun/shotSpendSeed.ts', 'export const seed = 1\n')
-  write('electron/productionRun/hooks/useTasks.test.ts', 'test()\n')
-  write(hook, 'export const useTasks = () => []\n')
-  write(util, 'export const x = 1\nexport const y = 2')
+  write(util, 'export const x = 1\n')
   git(root, 'add', '-A')
   git(root, 'commit', '-q', '-m', 'base')
   const base = git(root, 'rev-parse', 'HEAD').trim()
-  const run = () => spawnSync(process.execPath, [path.join(here, 'check-self-written.mjs')], {
-    encoding: 'utf8', env: { ...process.env, SELF_WRITTEN_REPO_ROOT: root, SELF_WRITTEN_BASE_REF: base },
-  })
-  assert.equal(run().status, 0, '上限内应通过')
-  write(util, 'export const x = 1\nexport const y = 2\nexport const z = 3\n')
-  const grown = run()
-  assert.equal(grown.status, 1)
-  assert.match(grown.stderr, /4.*上限.*3/)
-  write(baseline, JSON.stringify({ maxLoc: 4 }))
-  git(root, 'commit', '-qam', 'raise capacity with growth')
-  const raised = run()
-  assert.equal(raised.status, 1)
-  assert.match(raised.stderr, /3.*4.*只许往下调/)
-  write(util, 'export const x = 1\n')
-  write(baseline, JSON.stringify({ maxLoc: 2 }))
-  assert.equal(run().status, 0, '上限内应通过')
-  write(baseline, JSON.stringify({ maxLoc: '2' }))
-  assert.equal(run().status, 1)
-  fs.unlinkSync(path.join(root, baseline))
-  assert.equal(run().status, 1)
+  const gitAt = (args) => git(root, ...args)
+  const growth = () => { git(root, 'add', '-A'); git(root, 'commit', '-q', '--allow-empty', '-m', 'x'); return selfWrittenGrowth({ git: gitAt, base, head: 'HEAD', registry: shape }) }
+  write(util, `export const x = 1\n${'export const y = 2\n'.repeat(38)}`)
+  write(hook, 'export const useTasks = () => []\nexport const a = 1\n')
+  write('electron/productionRun/shotSpendSeed.ts', 'export const seed = 1\nexport const domain = 2\n')
+  write('electron/productionRun/hooks/useTasks.test.ts', 'test()\n')
+  assert.equal(growth(), 40)
+
+  assert.equal(checkSelfWrittenLine('1. 做了什么：加了一段', { growth: 40 }).ok, false, '多 40 行没写 = 红')
+  assert.equal(checkSelfWrittenLine('自写多 39 行：比过 SWR，它不认领域归属', { growth: 40 }).ok, false, '少报 = 红')
+  assert.equal(checkSelfWrittenLine('<!--\n自写多 40 行：比过谁，为什么接不了\n-->', { growth: 40 }).ok, false, '模板注释不算')
+  assert.equal(checkSelfWrittenLine('自写多 40 行：比过谁，为什么接不了', { growth: 40 }).ok, false, '原样照抄不算')
+  assert.equal(checkSelfWrittenLine('- 自写多 40 行：比过 SWR，它不认领域归属', { growth: 40 }).ok, true)
+  assert.equal(checkSelfWrittenLine('自写多 15 行：比过 SWR，它不认领域归属\n自写多 25 行：比过 pdf.js，它只管读不管排版', { growth: 40 }).ok, true, '合车的几行加起来')
+  assert.equal(checkSelfWrittenLine('', { growth: 40, stage: 'push' }).ok, true, '推送档只提醒')
+
+  write(util, '')
+  write(hook, '')
+  assert.ok(growth() < 0)
+  assert.equal(checkSelfWrittenLine('', { growth: growth() }).ok, true, '变少什么都不用写')
 })
 
 test('端到端：新建一个同类文件，警告期放行并出警告，阻断期退出 1；领域豁免与有登记的不报', (t) => {
@@ -609,135 +602,4 @@ test('端到端：修改已有 to-replace 文件且净增行数 > 0 默认阻断
   const shrunk = run()
   assert.equal(shrunk.status, 0, shrunk.stderr)
   assert.doesNotMatch(shrunk.stderr, /to-replace 增厚阻断/)
-})
-
-const LEDGER_ENTRY = (overrides = {}) => ({
-  id: 'new-generic-cap',
-  capability: '新通用能力台账测试',
-  lines: 2,
-  alternativesChecked: [{ name: 'existing-lib', source: 'https://example.com/lib' }],
-  whyNotIntegrated: '领域约束：需保留画布配对 id',
-  ...overrides,
-})
-
-test('maxLoc 台账与只许追加判据（单测）：覆盖无台账 / 虚报 / 未覆盖 / 合法台账转云端 PR Body 审核 / 下调 / 防篡改', () => {
-  const baseBaseline = parseLocBaseline({ maxLoc: 10, increases: [] })
-
-  // 1. 无台账抬高 maxLoc → RED
-  const noLedger = evaluateSelfWrittenCapacityIncrease({
-    baseBaseline,
-    headBaseline: parseLocBaseline({ maxLoc: 12, increases: [] }),
-    baseLoc: 10,
-    headLoc: 12,
-  })
-  assert.equal(noLedger.ok, false)
-  assert.match(noLedger.lines.join('\n'), /只许往下调.*increases/)
-
-  // 2. 台账申报 lines > 实测增量（虚报余量）→ RED
-  const paddedHead = parseLocBaseline({ maxLoc: 13, increases: [LEDGER_ENTRY({ lines: 3 })] })
-  const padded = evaluateSelfWrittenCapacityIncrease({
-    baseBaseline,
-    headBaseline: paddedHead,
-    baseLoc: 10,
-    headLoc: 12,
-  })
-  assert.equal(padded.ok, false)
-  assert.match(padded.lines.join('\n'), /申报新增 3 行.*超过实际测量增量 2 行.*禁止虚报余量/)
-
-  // 2b. maxLoc 增量 > 台账申报 lines（未覆盖部分）→ RED
-  const underCoveredHead = parseLocBaseline({ maxLoc: 13, increases: [LEDGER_ENTRY({ lines: 2 })] })
-  const underCovered = evaluateSelfWrittenCapacityIncrease({
-    baseBaseline,
-    headBaseline: underCoveredHead,
-    baseLoc: 10,
-    headLoc: 13,
-  })
-  assert.equal(underCovered.ok, false)
-  assert.match(underCovered.lines.join('\n'), /上调 3 行.*超过 increases 台账申报的 2 行/)
-
-  // 3. 合法台账（delta <= lines <= actual）→ check-self-written 输出云端 PR Body 复核提醒（由 PR Body 要求非作者「通过 + 提交号」硬拦）
-  const validHead = parseLocBaseline({ maxLoc: 12, increases: [LEDGER_ENTRY({ lines: 2 })] })
-  const validSubject = selfWrittenLocApprovalSubject(baseBaseline, validHead)
-  assert.equal(validSubject.needsApproval, true)
-  const cloudReview = evaluateSelfWrittenCapacityIncrease({
-    baseBaseline,
-    headBaseline: validHead,
-    baseLoc: 10,
-    headLoc: 12,
-  })
-  assert.equal(cloudReview.ok, true)
-  assert.equal(cloudReview.state, 'cloud-review-required')
-  assert.match(cloudReview.lines.join('\n'), /云端 PR Body/)
-
-  // 4. 下调 maxLoc（无台账、无审批）→ GREEN
-  const lowered = evaluateSelfWrittenCapacityIncrease({
-    baseBaseline,
-    headBaseline: parseLocBaseline({ maxLoc: 8, increases: [] }),
-    baseLoc: 10,
-    headLoc: 8,
-  })
-  assert.equal(lowered.ok, true)
-  assert.equal(lowered.state, 'ok')
-
-  // 5. 历史台账只许追加，删除或改写 → RED
-  const withHistory = parseLocBaseline({ maxLoc: 12, increases: [LEDGER_ENTRY({ id: 'hist-1', lines: 2 })] })
-  const deleted = evaluateSelfWrittenCapacityIncrease({
-    baseBaseline: withHistory,
-    headBaseline: parseLocBaseline({ maxLoc: 10, increases: [] }),
-  })
-  assert.equal(deleted.ok, false)
-  assert.match(deleted.lines.join('\n'), /删除了历史 increases 台账条目 hist-1/)
-  const mutated = evaluateSelfWrittenCapacityIncrease({
-    baseBaseline: withHistory,
-    headBaseline: parseLocBaseline({ maxLoc: 10, increases: [LEDGER_ENTRY({ id: 'hist-1', lines: 1 })] }),
-  })
-  assert.equal(mutated.ok, false)
-  assert.match(mutated.lines.join('\n'), /改写了历史 increases 台账条目 hist-1/)
-  assert.throws(() => parseLocBaseline({ maxLoc: 10, increases: [LEDGER_ENTRY({ lines: 0 })] }), /正整数/)
-  assert.throws(() => parseLocBaseline({ maxLoc: 10, increases: [LEDGER_ENTRY({ alternativesChecked: [{ name: 'lib', source: '口头说查过' }] })] }), /没有出处/)
-})
-
-test('端到端：check-self-written CLI 校验无台账 / 虚报 / 合法台账转云端 PR Body / 下调全部情形', (t) => {
-  const { root, write } = fixture(t, 2)
-  const file = 'electron/agentLane/ledgerCapSample.ts'
-  write(SELF_WRITTEN_FILE, JSON.stringify(registry({ entries: [{ ...ENTRY, paths: [file] }] })))
-  write('electron/productionRun/shotSpendSeed.ts', 'export const seed = 1\n')
-  write(file, 'export const a = 1\nexport const b = 2\n')
-  git(root, 'add', '-A')
-  git(root, 'commit', '-q', '-m', 'base')
-  const base = git(root, 'rev-parse', 'HEAD').trim()
-  git(root, 'update-ref', 'refs/remotes/origin/main', base)
-  const run = (extraEnv = {}) => spawnSync(process.execPath, [path.join(here, 'check-self-written.mjs')], {
-    encoding: 'utf8',
-    env: { ...process.env, CI: '', SELF_WRITTEN_REPO_ROOT: root, SELF_WRITTEN_BASE_REF: base, ...extraEnv },
-  })
-
-  // 1. 抬高 maxLoc 但无台账 → RED
-  write(file, 'export const a = 1\nexport const b = 2\nexport const c = 3\nexport const d = 4\n')
-  write(baseline, JSON.stringify({ maxLoc: 4, increases: [] }))
-  git(root, 'commit', '-qam', 'raise without ledger')
-  const r1 = run()
-  assert.equal(r1.status, 1)
-  assert.match(r1.stderr, /只许往下调.*increases/)
-
-  // 2. 有台账但虚报 lines > 实测增量 → RED
-  write(baseline, JSON.stringify({ maxLoc: 5, increases: [LEDGER_ENTRY({ lines: 3 })] }))
-  git(root, 'commit', '-qam', 'raise with padded ledger')
-  const r2 = run()
-  assert.equal(r2.status, 1)
-  assert.match(r2.stderr, /申报新增 3 行.*超过实际测量增量 2 行/)
-
-  // 3. 合法台账（lines == actual == 2）→ 台账校验通过并提示由云端 PR Body 核验非作者「通过 + 提交号」
-  write(baseline, JSON.stringify({ maxLoc: 4, increases: [LEDGER_ENTRY({ lines: 2 })] }))
-  git(root, 'commit', '-qam', 'raise with valid ledger')
-  const r3 = run()
-  assert.equal(r3.status, 0, r3.stderr)
-  assert.match(r3.stderr, /云端 PR Body/)
-
-  // 4. 下调 maxLoc（无台账、无审批）→ GREEN
-  write(file, 'export const a = 1\n')
-  write(baseline, JSON.stringify({ maxLoc: 1, increases: [] }))
-  git(root, 'commit', '-qam', 'lower maxLoc')
-  const r4 = run()
-  assert.equal(r4.status, 0, r4.stderr)
 })

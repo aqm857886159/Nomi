@@ -241,12 +241,12 @@ test('T-8 第 1 类：命中界面候选路径（无论增删改或纯注释）�
   assert.equal(tierOf([M('tests/ux/gpt-image-2-edit-no-size.paid.mjs')]).tier, PROCESS_TIERS.SHORT)
 })
 
-test('三入口接线契约：推送前 / CI check:pr-judgement / PR Body 工作流 全传 prChanges 真实文件列表', () => {
+test('双入口接线契约：推送前与云端 PR Body 工作流全传 prChanges 真实文件列表', () => {
   const root = path.resolve(here, '..')
   const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8')
-  // ① 推送前入口 → check-pr-judgement.mjs；② CI check:pr-judgement → check-pr-judgement.mjs --stage=push；③ PR Body 工作流 → check-pr-judgement.mjs --stage=merge
+  // ① 推送前入口 → check-pr-judgement.mjs；② PR Body 工作流 → check-pr-judgement.mjs --stage=merge
   assert.match(read('scripts/pre-push-contracts.mjs'), /check-pr-judgement\.mjs/)
-  assert.match(read('.github/workflows/pr-body.yml'), /check-pr-judgement\.mjs --stage=merge/)
+  assert.match(read('.github/workflows/pr-body.yml'), /check-pr-judgement\.mjs"? --stage=merge/)
   const judgeCli = read('scripts/check-pr-judgement.mjs')
   assert.match(judgeCli, /prChanges\s*\(/)
   assert.match(judgeCli, /evaluatePrBody\s*\(\{[^}]*\bfiles\b/)

@@ -1,5 +1,5 @@
 // PR 正文判据的**唯一实现**（2026-10-06）：按功能分类决定测试路由 + 规则与门岗的改动范围。
-// PR 正文判据与路由辅助（CI 的 Contracts 判推送档，「PR Body」检查判合并档，调用同一份）。
+// 推送前（pre-push）与云端「PR Body」检查（scripts/check-pr-judgement.mjs）调用同一份，判据只留这一处。
 //
 // 路由表：docs/engineering/test-routing.json（唯一一份）。四类（花钱 / 长跑 / 可打断 / 新界面）的路径判定也在表里（pathRules.legacy），
 // 不另起一套。类别可多选，必交证据取并集；路径推出的类别是下限——设计卡「功能分类」里勾的只能比它多，不能比它少。

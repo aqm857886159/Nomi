@@ -235,7 +235,7 @@ const calculatorCss = `
   background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 28px;
 }
 .calc-summary {
-  flex: 1 1 360px; min-width: 0; position: sticky; top: 24px;
+  flex: 1 1 360px; min-width: 0; position: sticky; top: calc(var(--header-stuck) + 16px);
   display: flex; flex-direction: column; gap: 18px;
   background: var(--paper); border: 1px solid var(--line-strong); border-radius: var(--radius-lg); padding: 28px;
 }

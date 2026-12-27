@@ -24,7 +24,6 @@
     "30301747d",
     "ea724ce51"
   ],
-  "rootCauseContract": "docs/fixes/2026-10-27-deconstruct-cancel.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "electron/video/deconstructCancellation.test.ts"

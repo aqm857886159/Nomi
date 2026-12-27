@@ -1,14 +1,12 @@
-// 云端治理棘轮（Board 合同 / self-written 容量上限 / ESLint 抑制冻结 / 机器产出白名单）的纯函数判据。
-// 零 npm 依赖（仅 node 内置模块 + self-written-lib.mjs），供 PR Body 工作流 / check-pr-judgement / check-self-written / lint:changed 共用。
+// 云端治理棘轮（拍板清单合同 / 性能场景政策 / ESLint 抑制冻结 / 机器产出白名单）的纯函数判据。
+// 零 npm 依赖（仅 node 内置模块），供 PR Body 工作流 / check-pr-judgement / perf-scenarios-lib / lint:changed 共用。
 // 不再使用本机 approvals.jsonl：任何命中治理棘轮的 PR，与碰底线四样共用同一套云端 PR Body「非作者通过 + 提交号」规则。
 import crypto from 'node:crypto'
 import path from 'node:path'
 
-import { SELF_WRITTEN_LOC_FILE, hasSource } from '../self-written-lib.mjs'
-
-export { SELF_WRITTEN_LOC_FILE }
 export const SUPPRESSIONS_FILE = 'eslint-suppressions.json'
 export const GENERATED_ALLOWLIST_PATH = 'docs/engineering/generated-allowlist.json'
+export const PERF_SCENARIO_DIR = 'tests/perf/scenarios'
 
 /** 键排序的规范化 JSON：同一份内容永远同一个哈希。 */
 export function canonicalJson(value) {
@@ -253,163 +251,51 @@ export function describeBoardDiff(subject) {
   return parts.join('；')
 }
 
-// ── 2. 自写非领域生产源码容量上限（scripts/self-written-loc-baseline.json）────────────────────────────────────
+// ── 2. 性能场景政策（tests/perf/scenarios/*.json）──────────────────────────────────────────────────────────────
+// 除白名单（描述字段 + baseline 的机器 / 日期 / 提交）外，任何改动 / 新增 / 删除均算政策变更，统一并入非作者「通过 + 提交号」。
 
-export function parseLocBaseline(raw) {
-  const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    throw new Error('容量基线必须是 JSON 对象')
+export const DESCRIPTIVE_KEYS = Object.freeze(['feature', 'scale', 'group'])
+export const BASELINE_PROGRESS_KEYS = Object.freeze(['machine', 'date', 'commit'])
+
+export function scenarioPolicy(scenario) {
+  const policy = {}
+  for (const [key, value] of Object.entries(scenario ?? {})) {
+    if (DESCRIPTIVE_KEYS.includes(key)) continue
+    if (key === 'baseline' && value && typeof value === 'object') {
+      policy.baseline = Object.fromEntries(Object.entries(value).filter(([field]) => !BASELINE_PROGRESS_KEYS.includes(field)))
+    } else {
+      policy[key] = value
+    }
   }
-  const { maxLoc } = parsed
-  if (!Number.isSafeInteger(maxLoc) || maxLoc < 0) {
-    throw new Error('maxLoc 必须是非负整数')
-  }
-  const rawIncreases = parsed.increases === undefined ? [] : parsed.increases
-  if (!Array.isArray(rawIncreases)) {
-    throw new Error('increases 必须是数组')
-  }
-  const seenIds = new Set()
-  const increases = rawIncreases.map((entry, index) => {
-    const label = `increases[${index}]`
-    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
-      throw new Error(`${label} 必须是对象`)
-    }
-    if (typeof entry.id !== 'string' || !entry.id.trim()) {
-      throw new Error(`${label} 缺 id`)
-    }
-    if (seenIds.has(entry.id)) {
-      throw new Error(`${label} id 重复：${entry.id}`)
-    }
-    seenIds.add(entry.id)
-    if (typeof entry.capability !== 'string' || !entry.capability.trim()) {
-      throw new Error(`increases[${entry.id}] 缺 capability`)
-    }
-    if (!Number.isSafeInteger(entry.lines) || entry.lines <= 0) {
-      throw new Error(`increases[${entry.id}] 的 lines 必须是正整数`)
-    }
-    if (!Array.isArray(entry.alternativesChecked) || entry.alternativesChecked.length === 0) {
-      throw new Error(`increases[${entry.id}] 的 alternativesChecked 至少一条`)
-    }
-    for (const alt of entry.alternativesChecked) {
-      if (typeof alt?.name !== 'string' || !alt.name.trim()) {
-        throw new Error(`increases[${entry.id}] 的 alternativesChecked 条目缺 name`)
-      }
-      if (!hasSource(alt.source)) {
-        throw new Error(`increases[${entry.id}] 的现成方案「${alt.name}」没有出处（URL、file:line 或仓库路径）`)
-      }
-    }
-    if (typeof entry.whyNotIntegrated !== 'string' || !entry.whyNotIntegrated.trim()) {
-      throw new Error(`increases[${entry.id}] 缺 whyNotIntegrated`)
-    }
-    return {
-      id: entry.id,
-      capability: entry.capability,
-      lines: entry.lines,
-      alternativesChecked: entry.alternativesChecked.map((alt) => ({ name: alt.name, source: alt.source })),
-      whyNotIntegrated: entry.whyNotIntegrated,
-    }
-  })
-  return { maxLoc, increases }
+  return policy
 }
 
-export function selfWrittenLocApprovalSubject(baseBaseline, headBaseline) {
-  const baseIds = new Set((baseBaseline?.increases ?? []).map((entry) => entry.id))
-  const addedIncreases = (headBaseline?.increases ?? [])
-    .filter((entry) => !baseIds.has(entry.id))
-    .sort((a, b) => a.id.localeCompare(b.id))
-  const baseMaxLoc = baseBaseline?.maxLoc ?? 0
-  const headMaxLoc = headBaseline?.maxLoc ?? 0
-  const delta = headMaxLoc - baseMaxLoc
-  const ledgerLines = addedIncreases.reduce((sum, entry) => sum + entry.lines, 0)
-  return {
-    needsApproval: delta > 0,
-    baseMaxLoc,
-    headMaxLoc,
-    delta,
-    addedIncreases,
-    ledgerLines,
-    fingerprint: sha256Of({ subject: SELF_WRITTEN_LOC_FILE, baseMaxLoc, headMaxLoc, addedIncreases }),
-  }
-}
+export const scenarioPolicyHash = (scenario) => sha256Of({ id: scenario?.id, policy: scenarioPolicy(scenario) })
+export const scenarioRemovedHash = (id) => sha256Of({ id, removed: true })
 
-export function describeSelfWrittenLocIncrease(subject) {
-  const ids = subject.addedIncreases.map((entry) => `${entry.id}(+${entry.lines})`).join('、')
-  return `maxLoc ${subject.baseMaxLoc}→${subject.headMaxLoc}（+${subject.delta} 行，台账 ${ids || '无'}，合计 +${subject.ledgerLines} 行）`
-}
-
-/**
- * 自写源码容量上限变更的台账完整性校验（check-self-written 用）：
- *   · 历史 increases 条目只许追加、不许删除或改写；
- *   · maxLoc 下调或不变：直接放行；
- *   · maxLoc 上调：必须追加有效 increases 台账且满足 delta ≤ ledgerLines ≤ actualIncrease；
- *     审批放行不再查本机 approvals.jsonl，统一由云端 PR Body 检查核对非作者「通过 + 提交号」。
- */
-export function evaluateSelfWrittenCapacityIncrease({ baseBaseline, headBaseline, baseLoc = null, headLoc = null } = {}) {
-  if (!baseBaseline) return { ok: true, state: 'first', needsApproval: false, lines: [] }
-  const headById = new Map((headBaseline.increases ?? []).map((entry) => [entry.id, entry]))
-  for (const prev of baseBaseline.increases ?? []) {
-    const next = headById.get(prev.id)
-    if (!next) {
-      return { ok: false, state: 'invalid', needsApproval: false, lines: [`${SELF_WRITTEN_LOC_FILE} 删除了历史 increases 台账条目 ${prev.id}（台账只许追加）`] }
+export function perfScenarioPolicyChanges(scenarios) {
+  const changes = []
+  if (!scenarios) return changes
+  for (const problem of scenarios.problems ?? []) {
+    changes.push({ id: '(parse)', kind: 'invalid', detail: String(problem) })
+  }
+  const baseById = scenarios.baseById ?? new Map()
+  const headById = scenarios.headById ?? new Map()
+  for (const id of [...(scenarios.removedIds ?? [])].sort()) {
+    changes.push({ id, kind: 'removed', detail: `性能场景「${id}」被 PR 删掉（撤掉预算约束）` })
+  }
+  for (const id of [...headById.keys()].sort()) {
+    const head = headById.get(id)
+    const base = baseById.get(id)
+    if (!base) {
+      changes.push({ id, kind: 'added', detail: `性能场景「${id}」为 PR 新增，预算与政策需确认` })
+      continue
     }
-    if (canonicalJson(prev) !== canonicalJson(next)) {
-      return { ok: false, state: 'invalid', needsApproval: false, lines: [`${SELF_WRITTEN_LOC_FILE} 改写了历史 increases 台账条目 ${prev.id}（台账只许追加）`] }
+    if (scenarioPolicyHash(base) !== scenarioPolicyHash(head)) {
+      changes.push({ id, kind: 'changed', detail: `性能场景「${id}」的政策字段（预算 / 基线数字 / 欠账 / 量具等）有改动` })
     }
   }
-  const subject = selfWrittenLocApprovalSubject(baseBaseline, headBaseline)
-  if (!subject.needsApproval) {
-    return { ok: true, state: 'ok', needsApproval: false, delta: subject.delta, lines: [] }
-  }
-  if (subject.addedIncreases.length === 0) {
-    return {
-      ok: false,
-      state: 'raised',
-      needsApproval: true,
-      delta: subject.delta,
-      lines: [`${SELF_WRITTEN_LOC_FILE} 的 maxLoc 从 ${subject.baseMaxLoc} 调大到 ${subject.headMaxLoc}，只许往下调；确需上调必须同时在 increases 追加台账（id / capability / lines / alternativesChecked / whyNotIntegrated）并在 PR 正文附非作者「通过 + 提交号」`],
-    }
-  }
-  if (!Number.isSafeInteger(baseLoc) || !Number.isSafeInteger(headLoc)) {
-    return {
-      ok: false,
-      state: 'invalid',
-      needsApproval: true,
-      delta: subject.delta,
-      lines: [`${SELF_WRITTEN_LOC_FILE} 的 maxLoc 从 ${subject.baseMaxLoc} 调大到 ${subject.headMaxLoc}，但无法计算实际行数增量（baseLoc/headLoc 缺失）`],
-    }
-  }
-  const actualIncrease = Math.max(0, headLoc - baseLoc)
-  if (subject.ledgerLines > actualIncrease) {
-    return {
-      ok: false,
-      state: 'raised',
-      needsApproval: true,
-      delta: subject.delta,
-      ledgerLines: subject.ledgerLines,
-      actualIncrease,
-      lines: [`${SELF_WRITTEN_LOC_FILE} 的 increases 台账申报新增 ${subject.ledgerLines} 行，超过实际测量增量 ${actualIncrease} 行（${baseLoc} → ${headLoc}），禁止虚报余量`],
-    }
-  }
-  if (subject.delta > subject.ledgerLines) {
-    return {
-      ok: false,
-      state: 'raised',
-      needsApproval: true,
-      delta: subject.delta,
-      ledgerLines: subject.ledgerLines,
-      actualIncrease,
-      lines: [`${SELF_WRITTEN_LOC_FILE} 的 maxLoc 上调 ${subject.delta} 行（${subject.baseMaxLoc} → ${subject.headMaxLoc}），超过 increases 台账申报的 ${subject.ledgerLines} 行，请补齐台账或下调 maxLoc`],
-    }
-  }
-  return {
-    ok: true,
-    state: 'cloud-review-required',
-    needsApproval: true,
-    delta: subject.delta,
-    ledgerLines: subject.ledgerLines,
-    actualIncrease,
-    lines: [`⚠ ${SELF_WRITTEN_LOC_FILE}：${describeSelfWrittenLocIncrease(subject)}，实测 +${actualIncrease} 行——需在 PR 正文附非作者「通过 + 提交号」（由云端 PR Body 检查核验放行）`],
-  }
+  return changes
 }
 
 // ── 3. ESLint 批量抑制冻结数（eslint-suppressions.json）────────────────────────────────────────────────────────
@@ -493,10 +379,9 @@ export function detectGovernanceRatchets({
   files = [],
   boards = undefined,
   baseBoards = undefined,
+  scenarios = undefined,
   suppressions = undefined,
   baseSuppressions = undefined,
-  locBaseline = undefined,
-  baseLocBaseline = undefined,
   baseAllowlist = undefined,
   headAllowlist = undefined,
 } = {}) {
@@ -516,9 +401,7 @@ export function detectGovernanceRatchets({
     const head = resolveMaybeFn(boards)
     const base = resolveMaybeFn(baseBoards)
     if (!head || !base) {
-      if (touchesBoards || boards !== undefined || baseBoards !== undefined) {
-        addHit('board-contract', '拍板清单合同', '取不到 PR head 或 base 上的拍板清单（fail-closed）')
-      }
+      addHit('board-contract', '拍板清单合同', '取不到 PR head 或 base 上的拍板清单（fail-closed）')
     } else {
       for (const name of [...new Set([...Object.keys(base), ...Object.keys(head)])].sort()) {
         const subject = boardApprovalSubject(name, base[name] ?? null, head[name] ?? null)
@@ -529,22 +412,15 @@ export function detectGovernanceRatchets({
     }
   }
 
-  // (2) 自写源码容量上限上调（scripts/self-written-loc-baseline.json）
-  const touchesLoc = normFiles.includes(SELF_WRITTEN_LOC_FILE)
-  if (touchesLoc || locBaseline !== undefined || baseLocBaseline !== undefined) {
-    const headRaw = resolveMaybeFn(locBaseline)
-    const baseRaw = resolveMaybeFn(baseLocBaseline)
-    if (headRaw === 'invalid' || baseRaw === 'invalid' || !headRaw || !baseRaw) {
-      if (touchesLoc || locBaseline !== undefined || baseLocBaseline !== undefined) {
-        addHit('self-written-loc', '自写代码容量上限', `${SELF_WRITTEN_LOC_FILE} 基线缺失或解析失败（fail-closed）`)
-      }
+  // (2) 性能场景政策变更（tests/perf/scenarios/*.json）
+  const touchesPerfScenarios = normFiles.some((p) => /^tests\/perf\/scenarios\/[^/]+\.json$/i.test(p))
+  if (touchesPerfScenarios || (scenarios !== undefined && scenarios !== null)) {
+    const resolvedScenarios = resolveMaybeFn(scenarios)
+    if (!resolvedScenarios) {
+      addHit('perf-policy', '性能场景政策', '取不到性能场景基线或 PR 头内容（fail-closed）')
     } else {
-      const headMax = Number(headRaw.maxLoc)
-      const baseMax = Number(baseRaw.maxLoc)
-      if (!Number.isSafeInteger(headMax) || !Number.isSafeInteger(baseMax)) {
-        addHit('self-written-loc', '自写代码容量上限', `${SELF_WRITTEN_LOC_FILE} 的 maxLoc 非法（fail-closed）`)
-      } else if (headMax > baseMax) {
-        addHit('self-written-loc', '自写代码容量上限', `${SELF_WRITTEN_LOC_FILE} maxLoc ${baseMax}→${headMax}（+${headMax - baseMax} 行）`)
+      for (const change of perfScenarioPolicyChanges(resolvedScenarios)) {
+        addHit('perf-policy', '性能场景政策', change.detail)
       }
     }
   }
@@ -555,9 +431,7 @@ export function detectGovernanceRatchets({
     const head = resolveMaybeFn(suppressions)
     const base = resolveMaybeFn(baseSuppressions)
     if (!head || !base) {
-      if (touchesSuppressions || suppressions !== undefined || baseSuppressions !== undefined) {
-        addHit('eslint-suppressions', 'ESLint 抑制冻结上涨', `取不到 PR head 或 base 上的 ${SUPPRESSIONS_FILE}（fail-closed）`)
-      }
+      addHit('eslint-suppressions', 'ESLint 抑制冻结上涨', `取不到 PR head 或 base 上的 ${SUPPRESSIONS_FILE}（fail-closed）`)
     } else {
       const subject = suppressionApprovalSubject(base, head)
       if (subject.needsApproval) {

@@ -8,6 +8,7 @@ import { useSpendConfirmStore } from '../../../generationCanvas/spend/spendConfi
 import { getActiveCanvasGestureContext, withCanvasGestureContext, type CanvasGestureContext } from '../../../generationCanvas/events/canvasGestureContext'
 import { deriveStoryboardRowRuntimes } from './storyboardRowStatus'
 import type { PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
+import { applyPlanEdit, type StoryboardPlanEdit } from '../../../generationCanvas/agent/storyboardPlanEdits'
 import { buildAgentModelEntries } from '../../../generationCanvas/agent/availableModels'
 import type { ModelOption } from '../../../../config/models'
 
@@ -81,19 +82,21 @@ it('does not dispatch an item removed from the confirmation checklist', async ()
 
 it('stops before shot dispatch when a selected reference card has no result', async () => {
   const anchor = { id: 'actor', kind: 'character' as const, carrier: 'visual' as const, name: 'Actor', description: 'Actor' }
-  const shot = { index: 1, shotId: 'needs-actor', shotKind: 'image' as const, durationSec: 2, anchorIds: ['actor'], prompt: 'Door' }
+  const shot = { index: 1, shotId: 'needs-actor', shotKind: 'image' as const, durationSec: 2, anchorIds: [], prompt: 'Actor at the door' }
   await runStoryboardBatch(
     { initiator: 'user' as const, documentId: 'doc', designId: 'design', plan: { title: 'Reference', anchors: [anchor], shots: [shot] } },
     runtimeRows([shot]),
   )
-  expect(useGenerationCanvasStore.getState().nodes).toHaveLength(1)
+  // 落下、发出去的只有那张参考卡；镜头没有缺着参考就发。
+  const { nodes } = useGenerationCanvasStore.getState()
+  expect(nodes.map(node => node.meta?.anchorId)).toEqual(['actor'])
   expect(calls.confirm).toHaveBeenCalledOnce()
-  expect(calls.confirm.mock.calls[0][0].waves.flat()).toHaveLength(1)
+  expect(calls.confirm.mock.calls[0][0].waves.flat()).toEqual([nodes[0].id])
 })
 
 it('dispatches selected reference cards before the shots that consume them', async () => {
   const anchor = { id: 'actor', kind: 'character' as const, carrier: 'visual' as const, name: 'Actor', description: 'Actor' }
-  const shot = { index: 1, shotId: 'ordered-shot', shotKind: 'image' as const, durationSec: 2, anchorIds: ['actor'], prompt: 'Door' }
+  const shot = { index: 1, shotId: 'ordered-shot', shotKind: 'image' as const, durationSec: 2, anchorIds: [], prompt: 'Actor at the door' }
   calls.confirm.mockImplementation(async () => {
     const node = useGenerationCanvasStore.getState().nodes.find((candidate) => (candidate.meta as Record<string, unknown>).anchorId === 'actor')
     if (node) useGenerationCanvasStore.getState().updateNode(node.id, { result: { id: 'actor-result', createdAt: 1, type: 'image', url: 'https://fixture.invalid/actor.png' } })
@@ -323,8 +326,8 @@ it('参考卡换成「只靠目录元数据认档案」的模型（自建中转 
 it('A4 phase boundary writes refreshed references, rebases and derives current shot IDs without an editor effect', async () => {
   let current = { title: 'Phase', anchors: [{ id: 'actor', name: 'Actor', description: 'Actor', kind: 'character' as const, carrier: 'visual' as const }],
     shots: [1, 2].map(index => ({ index, shotId: `phase-${index}`, shotKind: 'image' as const, durationSec: 2, anchorIds: ['actor'], prompt: 'Actor walks', modelVendor: 'kie', modelKey: 'seedance-2-5', modeId: 't2v' })) }
-  const writePlan = vi.fn(next => { current = next })
-  const actionGuard = createStoryboardActionGuard({ plan: current, designId: 'design', shotIds: current.shots.map(s => s.shotId), readPlan: async () => current, writePlan })
+  const editPlan = vi.fn((edit: StoryboardPlanEdit) => (current = applyPlanEdit(current, edit) as typeof current))
+  const actionGuard = createStoryboardActionGuard({ plan: current, designId: 'design', shotIds: current.shots.map(s => s.shotId), readPlan: async () => current, editPlan })
   calls.confirm.mockImplementationOnce(async () => {
     const node = useGenerationCanvasStore.getState().nodes.find(n => n.meta?.anchorId === 'actor')!
     useGenerationCanvasStore.getState().updateNode(node.id, { status: 'success', result: { id: 'anchor-image', type: 'image', url: 'https://fixture.invalid/actor.png', createdAt: 1 } })
@@ -333,7 +336,7 @@ it('A4 phase boundary writes refreshed references, rebases and derives current s
   }).mockResolvedValue('started')
   await runStoryboardBatch({ initiator: 'user', documentId: 'doc', designId: 'design', plan: current, actionGuard,
     assertCurrent: actionGuard.assertCurrent, assertAuthorCurrent: actionGuard.assertAuthorCurrent }, runtimeRows(current.shots))
-  expect(writePlan).toHaveBeenCalledOnce()
+  expect(editPlan).toHaveBeenCalledOnce()
   expect(current.shots[0].modeId).toBe('omni')
   expect(current.shots[0].prompt).toContain('@[asset:')
   expect(calls.confirm).toHaveBeenCalledTimes(2)
@@ -370,7 +373,7 @@ it.each(['selected-spend', 'prompt-only', 'unselected-spend', 'late-spend'] as c
   const guard = createStoryboardActionGuard({ plan: current, designId: 'design', shotIds: current.shots.map(s => s.shotId), readPlan: async () => {
     if (change === 'late-spend' && phaseStarted && ++phaseReads === 2) current = { ...current, shots: current.shots.map(s => s.shotId === 'price-2' ? { ...s, params: { resolution: '4k' } } : s) }
     return current
-  }, writePlan: next => { current = next as typeof current } })
+  }, editPlan: edit => (current = applyPlanEdit(current, edit) as typeof current) })
   calls.confirm.mockImplementationOnce(async () => {
     const anchor = useGenerationCanvasStore.getState().nodes.find(n => n.meta?.anchorId === 'actor')!
     useGenerationCanvasStore.getState().updateNode(anchor.id, { status: 'success', result: { id: 'asset', type: 'image', url: 'https://fixture.invalid/actor.png', createdAt: 1 } })

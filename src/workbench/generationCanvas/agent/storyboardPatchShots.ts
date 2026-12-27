@@ -1,12 +1,13 @@
 import { validateAnchorModelFit, type AnchorModelFitIssue } from './storyboardAnchorPolicy'
-import type { CanvasWriteInput } from '../../../../electron/shared/agentCapabilities/canvasWrite'
-import type { PlanShot, StoryboardPlan } from './storyboardPlan'
-import { updateShotAt, type PlanShotPatch } from './storyboardPlanEdits'
+import { LEGACY_OMITTED_SHOT_KIND } from '../../../../electron/shared/storyboard/storyboardPlan'
+import { changedShotIndexesSchema, type CanvasWriteInput } from '../../../../electron/shared/agentCapabilities/canvasWrite'
+import { stableShotId, type PlanShot, type StoryboardPlan } from './storyboardPlan'
+import { shotKindPatch, shotPositionOf, updateShotAt, type PlanShotPatch } from './storyboardPlanEdits'
 
 export type StoryboardPatchShotsInput = Extract<CanvasWriteInput, { operation: 'patch_shots' }>
 
-export type StoryboardPatchShotsPreview = Readonly<{
-  nextPlan: StoryboardPlan
+export type StoryboardPatchShotsPreview<P extends StoryboardPlan = StoryboardPlan> = Readonly<{
+  nextPlan: P
   changedShotIndexes: number[]
   changedFields: string[]
   anchorIssues: AnchorModelFitIssue[]
@@ -43,8 +44,10 @@ function selectedPositions(plan: StoryboardPlan, input: StoryboardPatchShotsInpu
 }
 
 function patchShot(shot: PlanShot, patch: StoryboardPatchShotsInput['patch']): PlanShotPatch {
-  const next: Omit<Partial<PlanShot>, 'modelKey' | 'modelVendor'> = {}
-  if (patch.promptAppend !== undefined) {
+  const { shotKind } = patch
+  const changingKind = shotKind !== undefined && shotKind !== (shot.shotKind ?? LEGACY_OMITTED_SHOT_KIND)
+  const next: PlanShotPatch = changingKind ? shotKindPatch(shot, shotKind) : {}
+  if (patch.promptAppend !== undefined && !shot.prompt.endsWith(patch.promptAppend)) {
     next.prompt = `${shot.prompt}${shot.prompt ? '，' : ''}${patch.promptAppend}`
     next.promptSegments = undefined
   }
@@ -52,22 +55,41 @@ function patchShot(shot: PlanShot, patch: StoryboardPatchShotsInput['patch']): P
     next.prompt = patch.prompt
     next.promptSegments = undefined
   }
-  if (patch.shotKind !== undefined) next.shotKind = patch.shotKind
   if (patch.durationSec !== undefined) next.durationSec = patch.durationSec
-  if (patch.aspectRatio !== undefined) next.params = { ...(shot.params ?? {}), aspect_ratio: patch.aspectRatio }
+  if (patch.aspectRatio !== undefined) {
+    next.params = { ...(changingKind ? next.params : shot.params), aspect_ratio: patch.aspectRatio }
+  }
   // The capability schema already requires modelKey and modelVendor together; the pair is written as one
   // value here too (PlanShotPatch forbids a lone half). A model identity change cannot reuse a mode chosen
   // for the previous model; params stay because aspectRatio may arrive in the same patch.
-  if (patch.modelKey !== undefined) return { ...next, modelKey: patch.modelKey, modelVendor: patch.modelVendor, modeId: undefined }
+  // The variant belongs to the model: naming the same model again keeps the row's variant, a new one starts at its default.
+  if (patch.modelKey !== undefined) {
+    const sameModel = patch.modelKey === shot.modelKey && patch.modelVendor === shot.modelVendor
+    return { ...next, modelKey: patch.modelKey, modelVendor: patch.modelVendor, modeId: undefined, variantId: sameModel ? shot.variantId : undefined }
+  }
   return next
 }
 
-/** Pure preview/apply calculation shared by the real renderer path and its tests. */
-export function previewStoryboardPatchShots(
-  plan: StoryboardPlan,
+/**
+ * Pure preview/apply calculation shared by the real renderer path and its tests.
+ *
+ * `numbered` = 「第几镜」说的是哪一份：查目录的那一会儿他插了一镜、移了一镜，镜号就换了主人。
+ * 按那一份把镜号认成稳定编号，再到 `plan` 里找同一镜；找不到就说它不在了，不改到别的镜上。
+ */
+export function previewStoryboardPatchShots<P extends StoryboardPlan>(
+  plan: P,
   input: StoryboardPatchShotsInput,
-): StoryboardPatchShotsPreview {
-  const positions = selectedPositions(plan, input)
+  numbered: StoryboardPlan = plan,
+): StoryboardPatchShotsPreview<P> {
+  const selected = selectedPositions(numbered, input)
+  if (!changedShotIndexesSchema.safeParse(selected.map((position) => position + 1)).success) {
+    throw new StoryboardPatchShotsError('capability_input_invalid', '镜号必须是从 1 开始的整数。')
+  }
+  const positions = selected.map((position) => {
+    const now = shotPositionOf(plan, stableShotId(numbered.shots[position]!))
+    if (now < 0) throw new StoryboardPatchShotsError('capability_target_stale', `第 ${position + 1} 镜已经被删掉了，没有改动。请先重新读一遍方案。`)
+    return now
+  })
   let nextPlan = plan
   const changedFields = new Set<string>()
   for (const position of positions) {

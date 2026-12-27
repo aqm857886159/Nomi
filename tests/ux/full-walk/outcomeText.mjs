@@ -36,10 +36,11 @@ export const PRICE_WORDING = Object.freeze({
  * 「没花钱 / 不计费 / 免费」这一类**断言**（界面不谈钱：只说事实和下一步）。
  * 费用方向的披露同样不进入界面；只有空间、方向、视图或惯用语里的 free、转述上游原文、结果不明时的「可能扣费」原句，登记在下面的例外键里。
  * 单测会拿整本中英词典核对，命中必须是例外键。
+ * 英文「free up」是腾出空间，不是免费，直接放过；「free up to 5」是免费送几个，照拦。
  */
 export const NO_COST_CLAIMS = Object.freeze({
   'zh-CN': /免费|不花钱|没花钱|没有花钱|不花额度|不(?:会)?消耗(?:生成|模型)?额度|无费用|没有费用|不产生费用|不收费|不另外收费|不扣费|没有扣费|没扣费|未扣费|不计费|未计费|不额外(?:花|收)|省额度|重复扣费|再扣一次钱|勿重复付费|勿再次付费|不重付|并计费|会计费|仍会计费/,
-  en: /\bfree\b|no charge|not charged|nothing was charged|(?:costs?|cost) nothing|no cost|no extra charge|no (?:generation )?quota\b|no credits\b|save credits|charge[sd]? (?:you )?(?:twice|again)|\bstill bill|\band billing|\bnot billed|nothing was spent|paying again|pay again|\brepay/i,
+  en: /\bfree\b(?!\s+up\b(?!\s+to\b))|no charge|not charged|nothing was charged|(?:costs?|cost) nothing|no cost|no extra charge|no (?:generation )?quota\b|no credits\b|save credits|charge[sd]? (?:you )?(?:twice|again)|\bstill bill|\band billing|\bnot billed|nothing was spent|paying again|pay again|\brepay/i,
 })
 
 /**
@@ -104,7 +105,6 @@ export const CHARGE_RISK_DISCLOSURE_KEYS = Object.freeze([
 /** 非金钱同形词：这些 key 的 free 只描述空间、方向、视图或惯用语，不表达费用。 */
 export const NON_MONEY_KEYS = Object.freeze([
   'director.aspect.free',
-  'taskCenter.exportJob.diskFull',
   'assetLibrary.rejectedNoDiskSpace',
   'assetLibrary.pasteLink.message',
   'settings.ai.tikhub.description',
@@ -113,8 +113,6 @@ export const NON_MONEY_KEYS = Object.freeze([
   'director.timeline.toast.noSpace',
   'director.timelineInspector.freeOrientation',
   'director.camera.captureNeedsFree',
-  'generationCommon.production.canvasLanding.actionFailure.ledgerWriteFailed',
-  'runtime.export.media.freeSpace',
 ])
 
 const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')

@@ -21,7 +21,6 @@
     "实现提交已完成，独立验收在 PR 上进行。"
   ],
   "fixedInPr": 1556,
-  "rootCauseContract": "docs/fixes/2026-11-17-hosting-setting-only.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "electron/catalog/referenceLinkDelivery.matrix.test.ts"

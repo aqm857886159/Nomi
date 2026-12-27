@@ -1,10 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
-import { buildGenerationNodeTimelineClip } from './buildGenerationNodeTimelineClip'
+import { buildGenerationNodeTimelineClip, measureClip } from './buildGenerationNodeTimelineClip'
 
 const readAudioDurationSeconds = vi.hoisted(() => vi.fn<(url: string) => Promise<number | null>>())
+const readVideoMetadata = vi.hoisted(() => vi.fn<() => Promise<{ durationSeconds: number | null; aspectRatio?: number } | null>>(async () => ({ durationSeconds: 7, aspectRatio: 9 / 16 })))
 vi.mock('../../media/videoDurationProbe', () => ({
-  readVideoMetadata: vi.fn(async () => ({ durationSeconds: 7, aspectRatio: 9 / 16 })),
+  readVideoMetadata,
+  readImageAspectRatio: vi.fn(async () => null),
 }))
 vi.mock('../../media/audioDurationProbe', () => ({ readAudioDurationSeconds }))
 
@@ -68,6 +70,31 @@ describe('buildGenerationNodeTimelineClip', () => {
       readAudioDurationSeconds.mockResolvedValue(null)
 
       expect(await buildGenerationNodeTimelineClip(music(15), { fps: 30 })).toMatchObject({ type: 'audio', frameCount: 450, endFrame: 450 })
+    })
+
+    it('returns null instead of fabricating 5s or 10s when an unmeasured video or audio cannot be probed', async () => {
+      readAudioDurationSeconds.mockResolvedValue(null)
+      expect(await buildGenerationNodeTimelineClip(music(), { fps: 30 })).toBeNull()
+
+      readVideoMetadata.mockResolvedValueOnce(null)
+      expect(await buildGenerationNodeTimelineClip(videoNode(), { fps: 30 })).toBeNull()
+
+      readVideoMetadata.mockResolvedValueOnce({ durationSeconds: null, aspectRatio: 9 / 16 })
+      expect(await buildGenerationNodeTimelineClip(videoNode(), { fps: 30 })).toBeNull()
+
+      readVideoMetadata.mockResolvedValueOnce({ durationSeconds: null, aspectRatio: 9 / 16 })
+      const probe = {
+        id: 'c1', type: 'video' as const, sourceNodeId: 'node-1', label: 'shot',
+        startFrame: 0, endFrame: 150, frameCount: 150, offsetStartFrame: 0, offsetEndFrame: 0,
+        url: 'nomi-local://asset/project/video.mp4',
+      }
+      expect(await measureClip(probe, 30)).toBeNull()
+
+      const still = videoNode({
+        kind: 'image',
+        result: { id: 'img-1', type: 'image', url: 'nomi-local://asset/project/still.png', createdAt: 1 },
+      })
+      expect(await buildGenerationNodeTimelineClip(still, { fps: 30 })).toMatchObject({ type: 'image', frameCount: 90, endFrame: 90 })
     })
   })
 })

@@ -37,6 +37,16 @@ test('observes committed SessionManager v3 entries without changing roles, entri
   expect(fs.readFileSync(input.file, 'utf8')).toBe(before)
 })
 
+test('reads creator input the same way whether it was written before or after the custom_message change', () => {
+  const at = { id: 'user-1', parentId: null, timestamp: '2026-12-27T00:00:01.000Z' }
+  const context = { attachments: [{ assetId: 'a1', version: 1 }] }
+  const written = [
+    { type: 'message', ...at, message: { role: 'nomi.input', content: '一句话', context } },
+    { type: 'custom_message', ...at, customType: 'nomi.input', content: '一句话', display: true, details: context },
+  ].map((entry) => readLaneTranscripts(fixture([header, entry]).root)[0].entries)
+  expect(written[1]).toEqual(written[0])
+})
+
 test('retains complete records when a live append has an incomplete final line', () => {
   const input = fixture([header])
   fs.appendFileSync(input.file, '{"type":"message","id":"partial"')

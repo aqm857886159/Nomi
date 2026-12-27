@@ -9,6 +9,7 @@ import { parseArgs } from 'node:util'
 import { PR_BODY_TEMPLATE } from './lib/prBodyBlockers.mjs'
 import { execGhReadSync, execGhWriteSync } from './lib/transientRetry.mjs'
 import { enableAutoMerge } from './merge-pr.mjs'
+import { openWorkRoot, openWorkText, ownPlaces } from './open-work.mjs'
 
 export { PR_BODY_TEMPLATE }
 
@@ -48,7 +49,16 @@ function resolveLocalHeadSha(headRef) {
   return (headRef ? tryRev(headRef) : null) ?? tryRev('HEAD')
 }
 
-function open(argv) {
+/** 现在还有谁在改同样的文件：只告诉开请求的人，不拦；算不出来也照开。 */
+async function showOthers() {
+  try {
+    const root = openWorkRoot(process.cwd())
+    const others = await openWorkText(root, (work) => ownPlaces(root, work))
+    if (others) console.log(`\n[pr:open] 还有人在改同样的文件（只是告诉你，不拦）\n${others}\n`)
+  } catch (error) { console.log(`[pr:open] 没算出谁在改同样的文件（不影响开请求）：${String(error.message).split('\n')[0]}`) }
+}
+
+async function open(argv) {
   if (argv[0] === '--') argv.shift()
   if (argv.includes('--print-template')) {
     process.stdout.write(PR_BODY_TEMPLATE)
@@ -98,6 +108,8 @@ function open(argv) {
     if (values[key] !== undefined) args.push(`--${key}`, values[key])
   }
 
+  if (operation === 'create') await showOthers()
+
   if (operation !== 'create' || values.draft) {
     execGhWriteSync(args, { stdio: 'inherit' })
     return
@@ -144,7 +156,7 @@ function open(argv) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    open(process.argv.slice(2))
+    await open(process.argv.slice(2))
   } catch (error) {
     console.error('[pr:open]', error.message)
     process.exitCode = error.status || 1
