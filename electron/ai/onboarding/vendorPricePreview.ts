@@ -114,7 +114,7 @@ function buildSnapshotRoughQuote(
 export const REWRITE_OUTPUT_TOKENS = 3_000;
 
 /** 帮写、改写一次约多少。按目录里的 token 单价；这个模型没登记单价就是 null。 */
-function roughRewritePrice(model: Model | undefined, prompt: string, snapshot: VendorPriceSnapshot | null, vendorName?: string): VendorPriceRough | null {
+function roughRewritePrice(model: Model | null, prompt: string, snapshot: VendorPriceSnapshot | null, vendorName?: string): VendorPriceRough | null {
   const pricing = model?.tokenPricing;
   if (!pricing) return null;
   // 发出去多少字是现成的。一个汉字三个字节、最多算一个 token，英文每个 token 不止三个字母：按三个字节一个算只会多不会少。
