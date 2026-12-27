@@ -43,7 +43,7 @@ import { followMentions, type ReferenceRow } from './shotReferencePlacement'
 import { useReferenceEdits, useReferenceNotice } from './shotReferenceEdits'
 import { ReferenceNamesContext, clipReferenceName, dedupeChipNames } from '../../../assets/referenceNames'
 import ShotComposerBar from './ShotComposerBar'
-import SentAspectNote from './SentAspectNote'
+import ShotSentAspectNote from './ShotSentAspectNote'
 import { storyboardSentAspect } from './storyboardComposerModel'
 import PromptSkeletonSegments from './PromptSkeletonSegments'
 import type { NomiEditorSource } from '../../../common/useNomiRichTextEditor'
@@ -393,7 +393,7 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
           {resolvedMode && ignoredNames ? unusedReferenceText(ignoredNames) : null}
         </span>
       ) : null}
-      <SentAspectNote said={aspect} sent={sentAspect} />
+      <ShotSentAspectNote said={aspect} sent={sentAspect} />
 
       {/* 时长警示（返工 7）：这一镜原样生成会被截断 / 生成不出来——摩擦发生在行上，提示就在行上，
           不必点开上方的执行计划面板才知道是哪一镜。完整机器理由挂 title（和面板「为什么」同一句）。 */}

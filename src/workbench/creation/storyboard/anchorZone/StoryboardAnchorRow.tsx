@@ -32,7 +32,7 @@ import ShotReferenceStrip from '../shotRow/ShotReferenceStrip'
 import { useReferenceNotice } from '../shotRow/shotReferenceEdits'
 import StoryboardComposerParams from '../shotRow/StoryboardComposerParams'
 import { storyboardModelPick, storyboardSentAspect } from '../shotRow/storyboardComposerModel'
-import SentAspectNote from '../shotRow/SentAspectNote'
+import ShotSentAspectNote from '../shotRow/ShotSentAspectNote'
 import { removeBinding } from '../shotRow/shotReferenceSlots'
 import { containedBox, densityBox, frameMediaBox, isPortraitBox, sameAspectAsBox, visualColumnWidth } from '../shotRow/shotFrameGeometry'
 import { useStoryboardRowNarrow } from '../shotRow/storyboardRowDensity'
@@ -262,7 +262,7 @@ export default function StoryboardAnchorRow({
             ) : null}
           </div>
 
-          {runtime.visual ? <SentAspectNote said={ownAspect} sent={sentAspect} /> : null}
+          {runtime.visual ? <ShotSentAspectNote said={ownAspect} sent={sentAspect} /> : null}
 
           {/* 提示词框：参考图 + 描述 + 底栏，与镜头行、画布节点浮框同一副长相。 */}
           <div className="flex flex-1 flex-col rounded-nomi-sm border border-nomi-line bg-nomi-paper">
