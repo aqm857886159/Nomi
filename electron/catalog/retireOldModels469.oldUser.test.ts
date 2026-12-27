@@ -9,8 +9,7 @@ import { describe, expect, it } from "vitest";
 import { applyBuiltinSeeds } from "./seedBuiltins";
 import { createCatalogAvailability } from "./catalogModelAvailability";
 import { buildProfileHttpRequest } from "./profileHttpRequest";
-import { applyHeadlessParamDefaults, taskTemplateParams } from "./taskParams";
-import { applyParamMap } from "./paramTranslate";
+import { applyHeadlessParamDefaults } from "./taskParams";
 import { selectTextModelCandidates } from "../ai/textBrainResolver";
 import { quoteFinalRequest } from "../ai/onboarding/vendorPricePreview";
 import { RETIRED_MODELS, retiredModelFor } from "../shared/modelRetirement";
@@ -579,18 +578,12 @@ describe("nomi-collab#469：v0.25.1 老项目与自定义中转回归", () => {
         prompt: "A quiet lantern by the canal",
         extras: applyHeadlessParamDefaults({}, selection, mapping.create.defaultParams, mapping.create.body),
       };
-      const params = applyParamMap(
-        mapping.create.paramMap,
-        taskTemplateParams(rawRequest, selection),
-        row.primaryTaskKind!,
-      );
       const built = buildProfileHttpRequest({
         vendor,
         model: successor,
         apiKey: "sk-dry-run-fixture",
         request: rawRequest,
         operation: mapping.create,
-        params,
       });
 
       expect(built.method).toBe("POST");
