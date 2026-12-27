@@ -41,13 +41,11 @@ export const zhCN = {
     filmMetaDesc: '从分镜脚本、多角色参考到画布双视图与成片导出的商业级 AI 视频画布。直连自有 API Key、中转站或本地 ComfyUI，每镜发送前明示预估费用，全程无需订阅。',
   },
   price: {
-    label: '01 / 价格',
     titleLines: ['同样的模型，', '价格更低。'],
     body: '内置 APIMart，一把 Key 接通主流视频、图片和音乐模型。每一镜点之前，就知道大概花多少。',
     more: '查看完整价格透明页与出处',
   },
   yours: {
-    label: '02 / 是你的',
     titleLines: ['不收订阅费。', '钱，直接付给模型。'],
     body: '用你自己的 Key、中转站，或本地 ComfyUI。开源，想接什么接什么；项目和成片都在你自己的硬盘上。',
     ways: [
@@ -58,7 +56,6 @@ export const zhCN = {
     repoLabel: 'Nomi 的 GitHub 仓库',
   },
   flow: {
-    label: '03 / 好用',
     titleLines: ['一个故事，', '拆成一镜一镜。'],
     body: '文稿、分镜、画布、时间轴，一个窗口里做完，导出 MP4。',
     shotAlt: '真实界面：生成画布与六个镜头',
@@ -105,10 +102,8 @@ export const zhCN = {
       description: '四步上手 Nomi：下载安装、接一个模型、跟 Agent 说你想拍什么、挑片排片导出。附常见问题：要花多少钱、要不要显卡、素材会不会上传。',
       imageAlt: 'Nomi 快速上手',
     },
-    eyebrow: '快速上手',
     titleLead: '从下载，',
     titleEmphasis: '到第一个镜头。',
-    lede: '四步。唯一要准备的是一个模型供应商的 Key——没有的话，第二步告诉你去哪拿。',
     steps: [
       { id: 'install', label: '下载安装', title: '下载对应你电脑的安装包', description: '安装包暂时没有做签名，第一次打开系统会拦一下，照下面做就行。' },
       { id: 'connect', label: '接模型', title: '接一个模型，贴一个 Key', description: '打开「设置 → 模型」，选 APIMart 或 Kie.ai，贴上在它们官网拿到的 Key，常用的图片、视频、对话模型就都能用了。也可以接你自己的中转站或本地 ComfyUI；不想自己弄，点「用 AI 帮我接入」交给 Claude Code 或 Codex。', image: promoStill('newmodel'), imageAlt: '设置里的「用 AI 帮我接入」卡片' },
