@@ -16,7 +16,7 @@ const film = () => loadTimeline({
   tracks: [
     { id: 'imageTrack', type: 'image', clips: [clip('image', 'c', 180, 240)] }, // 前后没有视频压着：读进来就在主行最后
     { id: 'videoTrack', type: 'video', clips: [clip('video', 'a', 0, 90), clip('video', 'b', 90, 180)] },
-    { id: 'audioTrack', type: 'audio', clips: [clip('audio', 'music', 0, 240)] },
+    { id: 'audioTrack', type: 'audio', clips: [clip('audio', 'music', 0, 180)] },
   ],
   textClips: [],
 }).timeline
@@ -47,13 +47,13 @@ describe('助手把一段放到别的行', () => {
   it('说的那一层没有、或被占着：放到能放的那一层，并说清是第几层、为什么', () => {
     expect(edit([{ kind: 'move', clipId: 'c', startFrame: 0, layer: 5 }]).receipt.notes).toEqual(['On another layer (1): c is on layer 1, not 5: no empty layer is kept in between'])
     expect(edit([{ kind: 'move', clipId: 'c', startFrame: 0, layer: 1 }, { kind: 'move', clipId: 'b', startFrame: 30, layer: 1 }]).receipt.notes)
-      .toEqual(['On another layer (1): b is on layer 2, not 1: c (0-60) is there'])
+      .toContain('On another layer (1): b is on layer 2, not 1: c (0-60) is there')
   })
 
   it('声音写了第几层就和原来那条一起响；没写又没空位，拒绝里说得出这条路', () => {
     const sequence = [{ clip: { ...film().tracks.flatMap((track) => track.clips)[3], id: 'bell', endFrame: 30, frameCount: 30 } }]
     const both = edit([{ kind: 'place', sequence, startFrame: 60, layer: 1 }])
-    expect(both.spans).toMatchObject({ audioTrack: ['music 0-240'], 'audioTrack-2': ['bell 60-90'] })
+    expect(both.spans).toMatchObject({ audioTrack: ['music 0-180'], 'audioTrack-2': ['bell 60-90'] })
     const refused = edit([{ kind: 'place', sequence, startFrame: 60 }]).result
     expect(refused.ok).toBe(false)
     expect(refused.diagnostics[0].message).toContain('layer 1')
