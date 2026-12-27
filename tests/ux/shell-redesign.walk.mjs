@@ -248,21 +248,41 @@ try {
     expect(probeBox.left, '槽没挂在分段右边').toBeGreaterThan(stepperAfter.right)
     await shoot(win, 'check-topbar-slot')
     await win.evaluate(() => document.getElementById('walk-slot-probe')?.remove())
-    // ① 加节点条：横排、水平居中于内容区、贴底（在时间轴窄条之上）。
-    const stage = await rect('.workbench-generation__canvas')
-    const addBar = await rect(CANVAS_ADD_BAR)
-    const buttons = await win.evaluate((bar) => [...document.querySelectorAll(`${bar} [data-add-intent]`)].map((el) => ({ intent: el.getAttribute('data-add-intent'), top: Math.round(el.getBoundingClientRect().top), left: Math.round(el.getBoundingClientRect().left) })), CANVAS_ADD_BAR)
-    expect(buttons.map((b) => b.intent), '常驻位：图片 视频 声音 文字 剪辑 导入').toEqual(['image', 'video', 'audio', 'text', 'clip', 'import-file'])
-    expect(new Set(buttons.map((b) => b.top)).size, '加节点条不是一条横排').toBe(1)
-    expect(Math.abs(addBar.cx - (stage.left + stage.width / 2)), `加节点条中心 ${addBar.cx} 没落在内容区中线 ${stage.left + stage.width / 2}`).toBeLessThanOrEqual(2)
-    // 舞台窄于 820 时加节点条整体上抬 44px，让出左下缩放簇那一排（CanvasToolbar 的 ADD_BAR_SHARES_BOTTOM_ROW_MIN_STAGE_WIDTH）。
-    const lifted = stage.width < 820
-    expect(stage.bottom - addBar.bottom, '加节点条没贴着底').toBeLessThanOrEqual(lifted ? 24 + 44 : 24)
-    // ② 缩放簇：左下，五个控件；⋯ 里原来的控件都在。
-    const zoomBar = await rect(CANVAS_ZOOM_BAR)
-    expect(zoomBar.left - stage.left, '缩放簇不在左下').toBeLessThanOrEqual(24)
-    expect(stage.bottom - zoomBar.bottom, '缩放簇没贴着底').toBeLessThanOrEqual(24)
-    if (!lifted) expect(Math.abs(zoomBar.bottom - addBar.bottom), '缩放簇与加节点条底边不齐').toBeLessThanOrEqual(1)
+    // ① 底边永远一排（#222）：画布 700 / 814 / 1100 三档，看画布（缩放条 + 帮助）和往画布加东西同一条底边、互不压住；
+    //    加东西那条放得下就在正中，放不下就贴着帮助往右排。
+    const browserWindow = await launched.app.browserWindow(win)
+    const resizeContent = async (next) => {
+      await browserWindow.evaluate((w, size) => w.setContentSize(size.width, size.height), { width: next, height })
+      await win.setViewportSize({ width: next, height })
+    }
+    const startWidth = await win.evaluate(() => window.innerWidth)
+    for (const canvasWidth of [700, 814, 1100]) {
+      const current = await rect('.workbench-generation__canvas')
+      await resizeContent(Math.round((await win.evaluate(() => window.innerWidth)) + canvasWidth - current.width))
+      await expect.poll(async () => Math.round((await rect('.workbench-generation__canvas')).width), { message: `画布没调到 ${canvasWidth}`, timeout: DEFAULT_TIMEOUT_MS }).toBe(canvasWidth)
+      const stage = await rect('.workbench-generation__canvas')
+      const addBar = await rect(CANVAS_ADD_BAR)
+      const zoomBar = await rect(CANVAS_ZOOM_BAR)
+      const help = await rect('[data-view-option="controls-help"]')
+      expect(Boolean(addBar?.width && zoomBar?.width && help?.width), `${canvasWidth}: 底边有一组看不见`).toBe(true)
+      const buttons = await win.evaluate((bar) => [...document.querySelectorAll(`${bar} [data-add-intent]`)].map((el) => ({ intent: el.getAttribute('data-add-intent'), top: Math.round(el.getBoundingClientRect().top) })), CANVAS_ADD_BAR)
+      expect(buttons.map((b) => b.intent), '常驻位：图片 视频 声音 文字 剪辑 导入').toEqual(['image', 'video', 'audio', 'text', 'clip', 'import-file'])
+      expect(new Set(buttons.map((b) => b.top)).size, `${canvasWidth}: 加节点条不是一条横排`).toBe(1)
+      expect(Math.abs(zoomBar.bottom - addBar.bottom), `${canvasWidth}: 两组不在同一排`).toBeLessThanOrEqual(1)
+      expect(Math.abs(help.bottom - addBar.bottom), `${canvasWidth}: 帮助不在同一排`).toBeLessThanOrEqual(1)
+      expect(stage.bottom - addBar.bottom, `${canvasWidth}: 加节点条没贴着底`).toBeLessThanOrEqual(24)
+      expect(zoomBar.left - stage.left, `${canvasWidth}: 缩放簇不在左下`).toBeLessThanOrEqual(24)
+      expect(help.left, `${canvasWidth}: 帮助压住缩放簇`).toBeGreaterThanOrEqual(zoomBar.right)
+      expect(addBar.left, `${canvasWidth}: 加节点条压住帮助`).toBeGreaterThanOrEqual(help.right)
+      const corner = await rect('[data-generation-agent-corner-slot] button')
+      if (corner) expect(corner.left, `${canvasWidth}: 加节点条压住右下角的 Nomi`).toBeGreaterThanOrEqual(addBar.right)
+      const stageCenter = stage.left + stage.width / 2
+      if (stageCenter - addBar.width / 2 >= help.right + 8) expect(Math.abs(addBar.cx - stageCenter), `${canvasWidth}: 放得下却没在正中`).toBeLessThanOrEqual(2)
+      else expect(Math.abs(addBar.left - help.right - 8), `${canvasWidth}: 放不下时没贴着帮助`).toBeLessThanOrEqual(1)
+      measures.bottomRow = { ...(measures.bottomRow ?? {}), [canvasWidth]: { zoomBar: [zoomBar.left, zoomBar.right], help: [help.left, help.right], addBar: [addBar.left, addBar.right], corner: corner ? [corner.left, corner.right] : null } }
+      await shoot(win, 'check-canvas-chrome')
+    }
+    await resizeContent(startWidth)
     const zoomBefore = await canvasZoomPercent(win)
     await canvasZoomStep(win, 'in')
     await expect.poll(() => canvasZoomPercent(win), { message: '点 + 没放大', timeout: DEFAULT_TIMEOUT_MS }).toBeGreaterThan(zoomBefore)

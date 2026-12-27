@@ -4,8 +4,8 @@
 // 又不能挡住底部的缩放簇和加节点条；点一下 / ⌘J 叫得回来。
 // 量具（改前这条走查在旧代码上必须红）：
 //   M1 入口高 = 36（旧胶囊 62）；
-//   M2 入口与左下缩放簇的中线差 = 0（旧胶囊 13；底线差今天就是 0，所以不量底线）；
-//   M3 窄舞台（加节点条按现有合同抬到 bottom-60 的宽度）下，入口矩形与加节点条矩形不相交；
+//   M2 入口与左下缩放簇的中线差 = 0（入口 36、底边行 40，居中对齐）；
+//   M3 窄舞台下，入口矩形与加节点条矩形不相交；
 //   M4 没有可见文字、没有 ⌘J；待确认时角标数字常驻（封顶 9+），悬停写全数；
 //   M5 aria-label 含快捷键；形象状态（pose）与槽位（点 / 数字）一一对应。
 // 每个状态 × 亮暗 × 中英截一张图（NOMI_CORNER_SHOTS=<绝对路径>），面板头 38px 形象、顶栏开关也各截一张（形象细调的改前 / 改后并排用）。
@@ -36,7 +36,7 @@ const ZOOM = CANVAS_ZOOM_BAR
 const ADD_BAR = CANVAS_ADD_BAR
 const SURFACES = ['creation', 'storyboard', 'generation', 'preview']
 const WIDE = 1440
-/** 窄舞台档：窗口宽 → 画布舞台宽由页面决定，这里只记真量到的舞台宽（加节点条抬起 ⇔ 舞台 < 820）。 */
+/** 窄舞台档：窗口宽 → 画布舞台宽由页面决定，这里只记真量到的舞台宽。 */
 const NARROW_WINDOWS = [700, 560]
 
 const STATES = [
@@ -87,7 +87,6 @@ const measure = (win) => win.evaluate(([cornerSel, zoomSel, addSel, panelSel]) =
     corner: rect(corner),
     zoom: rect(zoom),
     add: rect(add),
-    addLifted: add ? getComputedStyle(add).bottom : null,
     cornerAria: corner?.getAttribute('aria-label') ?? null,
     cornerTitle: corner?.getAttribute('title') ?? null,
     cornerRadius: style ? parseFloat(style.borderTopLeftRadius) : null,
@@ -162,7 +161,6 @@ async function runRound({ locale, scheme, tag, projectName }) {
         check(`M1 ${label}：入口高 = 36`, m.corner?.height === 36, `高 ${m.corner?.height}`)
         check(`M1 ${label}：入口宽 = 36`, m.corner?.width === 36, `宽 ${m.corner?.width}`)
         check(`M2 ${label}：与左下缩放簇中线差 = 0`, Boolean(m.corner && m.zoom) && Math.abs(m.corner.midY - m.zoom.midY) < 0.5, `入口 midY ${m.corner?.midY} / 缩放簇 midY ${m.zoom?.midY}（差 ${m.corner && m.zoom ? (m.corner.midY - m.zoom.midY).toFixed(1) : '?'}）`)
-        check(`M2 ${label}：底线差 = 0（保持）`, Boolean(m.corner && m.zoom) && Math.abs(m.corner.bottom - m.zoom.bottom) < 0.5, `差 ${m.corner && m.zoom ? (m.corner.bottom - m.zoom.bottom).toFixed(1) : '?'}`)
         check(`M5 ${label}：圆角方（radius 10，不是全圆角）`, m.cornerRadius !== null && m.cornerRadius < 18, `radius ${m.cornerRadius}`)
       }
       check(`M4 ${label}：除槽位里的数字外没有可见文字、没有 ⌘J 行`, m.text.every((s) => s === m.badge?.text) && !m.kbd && m.corner !== null, `文字 ${JSON.stringify(m.text)} / kbd ${m.kbd}`)
@@ -199,13 +197,12 @@ async function runRound({ locale, scheme, tag, projectName }) {
     const topEntry = (await win.locator('[data-shell-topbar] [data-shell-nomi-entry]').first().boundingBox().catch(() => null))
     if (topEntry) await shotClip('topbar-toggle-needs-confirm', { left: topEntry.x, top: topEntry.y, width: topEntry.width, height: topEntry.height }, 20)
 
-    // ── 窄舞台：与抬起的加节点条不重叠 ──
+    // ── 窄舞台：与加节点条不重叠 ──
     await setAgent({ face: 'running', pending: 2 })
     for (const width of NARROW_WINDOWS) {
       await resize(width)
       const m = await measure(win)
-      const lifted = m.addLifted === '60px'
-      note(`窗口 ${m.vw} → 舞台宽 ${m.stageWidth}，加节点条 bottom=${m.addLifted}（抬起 ${lifted}）`)
+      note(`窗口 ${m.vw} → 舞台宽 ${m.stageWidth}`)
       check(`M3 ${tag} 窗口 ${width}（舞台 ${Math.round(m.stageWidth ?? 0)}）：入口与加节点条不相交`, Boolean(m.corner && m.add) && !intersects(m.corner, m.add), `入口 ${JSON.stringify(m.corner && [m.corner.left, m.corner.top, m.corner.right, m.corner.bottom].map(Math.round))} / 加节点条 ${JSON.stringify(m.add && [m.add.left, m.add.top, m.add.right, m.add.bottom].map(Math.round))}`)
       check(`M3 ${tag} 窗口 ${width}：入口与缩放簇不相交`, Boolean(m.corner && m.zoom) && !intersects(m.corner, m.zoom), '')
       await win.screenshot({ path: path.join(shotsDir, `${tag}-narrow-${width}.png`) }).catch(() => undefined)

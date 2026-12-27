@@ -6,8 +6,7 @@ import { ReactFlowProvider } from '@xyflow/react'
 import { describe, expect, it, vi } from 'vitest'
 import i18n from '../../../i18n'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
-import { CanvasNavigationStack, WIDE_NAV_LABELS_MIN_STAGE_WIDTH } from '../components/CanvasNavigationStack'
-import { ADD_BAR_SHARES_BOTTOM_ROW_MIN_STAGE_WIDTH } from '../components/CanvasToolbar'
+import { CanvasNavigationStack } from '../components/CanvasNavigationStack'
 import { NodeDetailMoreMenu } from '../nodes/NodeDetailActionsMenu'
 import * as NodeFloatingToolbarModule from '../nodes/NodeFloatingToolbar'
 import ImageQuickActionsToolbar from './ImageQuickActionsToolbar'
@@ -180,9 +179,7 @@ describe('Batch U-2 canvas toolbar, menu & view nav invariants', () => {
     }
   })
 
-  it('E. CanvasNavigationStack renders flat 1-click actions, responsive icon-only collapse < 1160px, adjacent [?] help, and 100% zoom popover', async () => {
-    expect(WIDE_NAV_LABELS_MIN_STAGE_WIDTH).toBeGreaterThanOrEqual(1160)
-    expect(WIDE_NAV_LABELS_MIN_STAGE_WIDTH).toBeGreaterThan(ADD_BAR_SHARES_BOTTOM_ROW_MIN_STAGE_WIDTH)
+  it('E. CanvasNavigationStack renders flat 1-click icon actions named for screen readers, adjacent [?] help, and 100% zoom popover', async () => {
     await i18n.changeLanguage('zh-CN')
     const onFitView = vi.fn()
     const onTidy = vi.fn()
@@ -213,18 +210,12 @@ describe('Batch U-2 canvas toolbar, menu & view nav invariants', () => {
     try {
       const zoomBar = container.querySelector('[data-board="u2.canvas.view-nav"]')
       expect(zoomBar).not.toBeNull()
-      expect(zoomBar!.getAttribute('data-nav-labels')).toBe('shown')
-      expect(zoomBar!.className).toContain('h-9')
 
-      for (const [option, shortText] of [
-        ['minimap', '地图'],
-        ['tidy', '整理'],
-        ['frame-tool', '编组'],
-        ['fit-view', '适应'],
-      ] as const) {
+      for (const option of ['minimap', 'tidy', 'frame-tool', 'fit-view']) {
         const btn = zoomBar!.querySelector<HTMLButtonElement>(`[data-view-option="${option}"]`)
         expect(btn, option).not.toBeNull()
-        expect(btn!.textContent).toContain(shortText)
+        expect(btn!.getAttribute('aria-label'), option).toBeTruthy()
+        expect(btn!.textContent?.trim(), option).toBe('')
         expect(btn!.hasAttribute('title')).toBe(false)
       }
 
@@ -235,8 +226,6 @@ describe('Batch U-2 canvas toolbar, menu & view nav invariants', () => {
 
       const helpBtn = container.querySelector<HTMLButtonElement>('[data-view-option="controls-help"]')
       expect(helpBtn).not.toBeNull()
-      expect(helpBtn!.className).toContain('size-9')
-
       const trigger = zoomBar!.querySelector<HTMLButtonElement>('[data-canvas-view-trigger="true"]')
       expect(trigger).not.toBeNull()
       expect(trigger!.getAttribute('aria-label')).toBe(i18n.t('generationCommon.navigation.viewOptions'))
@@ -253,62 +242,6 @@ describe('Batch U-2 canvas toolbar, menu & view nav invariants', () => {
       expect(popover!.querySelector('input[type="range"]')).not.toBeNull()
     } finally {
       await cleanup()
-    }
-
-    const narrow = await renderDom(
-      <CanvasNavigationStack
-        readOnly={false}
-        nodes={[IMAGE_NODE]}
-        selectedIds={new Set()}
-        zoom={1}
-        zoomPercent={100}
-        offset={{ x: 0, y: 0 }}
-        stageSize={{ width: 1032, height: 800 }}
-        minimapVisible={false}
-        onToggleMinimap={onToggleMinimap}
-        onJumpToCanvasPoint={vi.fn()}
-        onFitView={onFitView}
-        onResetView={onResetView}
-        onTidy={onTidy}
-        onZoomTo={onZoomTo}
-        frameToolArmed={false}
-        onToggleFrameTool={onToggleFrameTool}
-      />,
-    )
-    try {
-      const narrowBar = narrow.container.querySelector('[data-board="u2.canvas.view-nav"]')
-      expect(narrowBar?.getAttribute('data-nav-labels')).toBe('collapsed')
-      expect(narrowBar?.querySelector('[data-view-option="minimap"]')?.textContent?.trim()).toBe('')
-    } finally {
-      await narrow.cleanup()
-    }
-
-    const wide = await renderDom(
-      <CanvasNavigationStack
-        readOnly={false}
-        nodes={[IMAGE_NODE]}
-        selectedIds={new Set()}
-        zoom={1}
-        zoomPercent={100}
-        offset={{ x: 0, y: 0 }}
-        stageSize={{ width: 1212, height: 800 }}
-        minimapVisible={false}
-        onToggleMinimap={onToggleMinimap}
-        onJumpToCanvasPoint={vi.fn()}
-        onFitView={onFitView}
-        onResetView={onResetView}
-        onTidy={onTidy}
-        onZoomTo={onZoomTo}
-        frameToolArmed={false}
-        onToggleFrameTool={onToggleFrameTool}
-      />,
-    )
-    try {
-      const wideBar = wide.container.querySelector('[data-board="u2.canvas.view-nav"]')
-      expect(wideBar?.getAttribute('data-nav-labels')).toBe('shown')
-      expect(wideBar?.querySelector('[data-view-option="minimap"]')?.textContent).toContain('地图')
-    } finally {
-      await wide.cleanup()
     }
   })
 })

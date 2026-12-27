@@ -126,7 +126,7 @@ describe('页内全屏层的挂载点 = 画布那一格', () => {
   })
 })
 
-describe('生成面右下角列：收起态 Agent 胶囊在迷你预览之上', () => {
+describe('生成面右下角列：迷你预览在底边那一行上面，收起态 Agent 胶囊与底边行齐平', () => {
   it('agent corner slot 与 TimelineMiniPreview 按从上到下顺序住在 data-generation-corner-column 里', () => {
     const marker = source.indexOf('data-generation-corner-column')
     expect(marker).toBeGreaterThan(-1)
@@ -135,13 +135,13 @@ describe('生成面右下角列：收起态 Agent 胶囊在迷你预览之上', 
     expect(openStart).toBeGreaterThan(-1)
     expect(closeIndex).toBeGreaterThan(marker)
     const block = source.slice(openStart, closeIndex + '</div>'.length)
-    for (const token of ['absolute right-3 bottom-3', 'z-[8]', 'flex-col', 'items-end', 'gap-2']) {
+    for (const token of ['absolute right-4 bottom-4', 'z-[8]', 'flex-col', 'items-end', 'gap-2', 'flex h-10 items-center']) {
       expect(block).toContain(token)
     }
     const slotIndex = block.indexOf('data-generation-agent-corner-slot')
     const previewIndex = block.indexOf('<TimelineMiniPreview')
     expect(slotIndex).toBeGreaterThan(-1)
-    expect(previewIndex).toBeGreaterThan(slotIndex)
+    expect(previewIndex).toBeLessThan(slotIndex)
   })
 
   it('ShellAgentHost 把收起态胶囊 portal 进 cornerTarget 并切为 relative', () => {

@@ -182,15 +182,7 @@ type CanvasToolbarProps = {
   // 只给「期望落点」（视口锚换算的画布坐标）；真实 AABB 碰撞避让统一收口在 store.addNode。
   getInsertionPosition: () => { x: number; y: number }
   categoryId?: string
-  /**
-   * 舞台宽。窄到和左下的缩放簇挤在同一条底边上放不下时（Agent 停靠 + 小窗口），
-   * 加节点条整条抬到缩放簇上面一行——宁可高一点，不许两块叠在一起（拍板稿 Main 板只画了 1280 宽的样子）。
-   */
-  stageWidth?: number
 }
-
-/** 加节点条（约 340px）+ 左下缩放簇（约 190px）+ 两边留白放得下的最小舞台宽。 */
-export const ADD_BAR_SHARES_BOTTOM_ROW_MIN_STAGE_WIDTH = 820
 
 const TOOLBAR_BUTTON_CLASS = cn(
   'grid size-8 min-h-8 shrink-0 place-items-center rounded-nomi-sm border-0 bg-transparent p-0 text-nomi-ink-80 cursor-pointer',
@@ -200,7 +192,7 @@ const TOOLBAR_BUTTON_CLASS = cn(
   '[&>svg]:size-[18px]',
 )
 
-export default function CanvasToolbar({ getInsertionPosition, categoryId, stageWidth }: CanvasToolbarProps): JSX.Element {
+export default function CanvasToolbar({ getInsertionPosition, categoryId }: CanvasToolbarProps): JSX.Element {
   const { t } = useTranslation()
   const addNode = useGenerationCanvasStore((state) => state.addNode)
   const workflowTemplates = useGenerationCanvasStore((state) => state.workflowTemplates)
@@ -219,7 +211,6 @@ export default function CanvasToolbar({ getInsertionPosition, categoryId, stageW
 
   const dockRef = React.useRef<HTMLDivElement>(null)
   useCanvasChromeOcclusion(dockRef)
-  const lifted = stageWidth !== undefined && stageWidth < ADD_BAR_SHARES_BOTTOM_ROW_MIN_STAGE_WIDTH
 
   return (
     <div
@@ -227,10 +218,9 @@ export default function CanvasToolbar({ getInsertionPosition, categoryId, stageW
       style={{ zIndex: CANVAS_LAYER.chromeDock }}
       className={cn(
         'generation-canvas-v2-toolbar',
-        // 拍板稿 Main 板：加节点条是内容区底部正中的一条横排（图片 视频 声音 文字 剪辑 | 导入 +），贴着时间轴窄条上沿。
-        'absolute inline-flex items-center gap-0.5 p-1',
-        // 只有靠左那档能换行（要给右下小窗让位）；居中那档被 left-1/2 限在半幅宽里，能换行就会提前折成两排。
-        lifted ? 'left-4 bottom-[60px] min-h-10 max-w-[calc(100%-280px)] flex-wrap' : 'left-1/2 bottom-4 h-10 max-w-[calc(100%-32px)] -translate-x-1/2',
+        // 拍板稿 Main 板：加节点条是内容区底部正中的一条横排（图片 视频 声音 文字 剪辑 | 导入 +）。位置归 CanvasBottomRow。
+        // 最窄的画布又多出流程模板那颗时在条内横滑，不换行、不去压右下角的 Nomi。
+        'inline-flex h-10 min-w-0 items-center gap-0.5 p-1 pointer-events-auto overflow-x-auto [scrollbar-width:none]',
         'border border-workbench-border rounded-nomi bg-nomi-paper shadow-workbench-md',
       )}
       // 常驻底部：选择浮条 / 时间轴胶囊得让开这一块（同左下缩放簇）。

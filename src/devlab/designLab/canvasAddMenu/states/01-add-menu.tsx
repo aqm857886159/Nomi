@@ -7,6 +7,7 @@
 // 顺序有意义：`labStates.mjs` 按本屏目录里 `NN-*.tsx` 的文件名排序解析，汇总口按同样顺序拼接。
 import React, { type JSX } from 'react'
 import CanvasToolbar, { NodeAddMenu } from '../../../../workbench/generationCanvas/components/CanvasToolbar'
+import { CanvasBottomRow } from '../../../../workbench/generationCanvas/components/CanvasBottomRow'
 import { CanvasAddStage } from '../canvasAddMenuLabKit'
 import type { LabState } from '../../labScreen'
 
@@ -14,7 +15,13 @@ const noop = (): void => {}
 const insertionPosition = (): { x: number; y: number } => ({ x: 0, y: 0 })
 
 function Rail(): JSX.Element {
-  return <CanvasToolbar getInsertionPosition={insertionPosition} categoryId="lab" />
+  // 位置归底边那一行：左格空着，加东西条落在正中。
+  return (
+    <CanvasBottomRow>
+      <div />
+      <CanvasToolbar getInsertionPosition={insertionPosition} categoryId="lab" />
+    </CanvasBottomRow>
+  )
 }
 
 export const CANVAS_ADD_MENU_STATES: readonly LabState[] = [

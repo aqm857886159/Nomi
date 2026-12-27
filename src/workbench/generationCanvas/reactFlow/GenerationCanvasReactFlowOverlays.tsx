@@ -3,6 +3,7 @@ import { lazyWithChunkBoundary } from '../../../ui/chunkBoundary'
 import { logRendererWarn } from '../../../desktop/rendererLog'
 import { CanvasEmptyState } from '../components/CanvasEmptyState'
 import { resolveCanvasCreationSurface } from '../components/canvasToolbarModel'
+import { CanvasBottomRow } from '../components/CanvasBottomRow'
 import { CanvasNavigationStack } from '../components/CanvasNavigationStack'
 import NodeContextMenu, { type NodeContextMenuAction } from '../components/NodeContextMenu'
 import FrameContextMenu, { type FrameContextMenuAction } from '../components/FrameContextMenu'
@@ -129,8 +130,6 @@ export function GenerationCanvasReactFlowOverlays({
       {screenshotOverlay}
       {nodes.length === 0 ? (
         <CanvasEmptyState activeCategoryId={activeCategoryId} getInsertionPosition={getInsertionPosition} readOnly={readOnly} />
-      ) : resolveCanvasCreationSurface({ readOnly, nodeCount: nodes.length }) === 'toolbar' ? (
-        <CanvasToolbar getInsertionPosition={getInsertionPosition} categoryId={activeCategoryId} stageWidth={stageSize.width || undefined} />
       ) : null}
       <CanvasPickModeLayer />
       {contextNodeMenu && contextNodeMenu.target !== 'blank' ? (
@@ -204,24 +203,29 @@ export function GenerationCanvasReactFlowOverlays({
           </AssetPickerPopover>
         </div>
       ) : null}
-      <CanvasNavigationStack
-        readOnly={readOnly}
-        nodes={nodes}
-        selectedIds={selectedSet}
-        zoom={zoom}
-        zoomPercent={zoomPercent}
-        offset={offset}
-        stageSize={stageSize}
-        minimapVisible={minimapVisible}
-        onToggleMinimap={onToggleMinimap}
-        onJumpToCanvasPoint={onJumpToCanvasPoint}
-        onFitView={onFitView}
-        onResetView={onResetView}
-        onTidy={onTidy}
-        onZoomTo={onZoomTo}
-        frameToolArmed={frameToolArmed}
-        onToggleFrameTool={onToggleFrameTool}
-      />
+      <CanvasBottomRow>
+        <CanvasNavigationStack
+          readOnly={readOnly}
+          nodes={nodes}
+          selectedIds={selectedSet}
+          zoom={zoom}
+          zoomPercent={zoomPercent}
+          offset={offset}
+          stageSize={stageSize}
+          minimapVisible={minimapVisible}
+          onToggleMinimap={onToggleMinimap}
+          onJumpToCanvasPoint={onJumpToCanvasPoint}
+          onFitView={onFitView}
+          onResetView={onResetView}
+          onTidy={onTidy}
+          onZoomTo={onZoomTo}
+          frameToolArmed={frameToolArmed}
+          onToggleFrameTool={onToggleFrameTool}
+        />
+        {resolveCanvasCreationSurface({ readOnly, nodeCount: nodes.length }) === 'toolbar' ? (
+          <CanvasToolbar getInsertionPosition={getInsertionPosition} categoryId={activeCategoryId} />
+        ) : null}
+      </CanvasBottomRow>
       {hasBatchPlanPreview ? (
         // 批量确认条：舞台层，与导航簇、加节点条平级（不是导航簇的孩子）；波次徽标由它自己经 ViewportPortal 落到节点上。
         <React.Suspense fallback={null}>
