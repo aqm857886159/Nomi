@@ -422,7 +422,7 @@ export function NomiSelect({
         },
       }}
     >
-      <Combobox.Target>
+      <Combobox.Target withExpandedAttribute>
         {iconOnly ? <TooltipTrigger asChild>{triggerButton}</TooltipTrigger> : triggerButton}
       </Combobox.Target>
 
