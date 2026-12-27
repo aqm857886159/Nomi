@@ -10,9 +10,9 @@
 // Run: pnpm run build && node tests/ux/edit-one-area-agent.walk.mjs
 import { clickOrFail, expect, expectAbsent, proveProbe } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
-import { FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
+import { flattenRequestText } from './agent-runtime-fixture.mjs'
 import {
-  APPROVAL_CARD, CANVAS_PANEL, INTERVENTION_CONFIRM, chooseAssistantModel, createRuntimeWalk, hasToolResult, openCanvas, recorded, sendCanvas, waitForV4TurnIdle,
+  APPROVAL_CARD, CANVAS_PANEL, INTERVENTION_CONFIRM, createRuntimeWalk, hasToolResult, openCanvas, recorded, sendCanvas, waitForV4TurnIdle,
 } from './agent-runtime-walk-support.mjs'
 import { selectOrAddCanvasNode, selectedNodeComposer } from './_shell.mjs'
 
@@ -23,7 +23,6 @@ let failure
 try {
   const { win } = await walk.start({ first: true })
   await walk.newProject()
-  await chooseAssistantModel(win, FIXTURE_TEXT_MODEL_LABEL)
   await openCanvas(win)
   await selectOrAddCanvasNode(win, 'image', '加一张图片卡')
   const composer = selectedNodeComposer(win)
