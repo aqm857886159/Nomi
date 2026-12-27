@@ -2,14 +2,8 @@ import fs from 'node:fs'
 import process from 'node:process'
 import { setTimeout as sleep } from 'node:timers/promises'
 // An independent host process, with no Electron profile or credentials.
-import Module from 'node:module'
-import { require as load } from 'tsx/cjs/api'
-const original = Module._load
-Module._load = function (id, ...args) {
-  if (id === 'electron') return { app: { getPath: () => process.argv[2], getName: () => 'Nomi' }, ipcMain: { on() {}, handle() {} } }
-  return original.call(this, id, ...args)
-}
-const { createSubmissionIntent } = load('../../electron/productionRun/submissionIntent.ts', import.meta.url)
+// Started from the bundle that bundleColdProcess() makes (cold-host-electron.cjs stands in for electron).
+const { createSubmissionIntent } = await import('../../electron/productionRun/submissionIntent.ts')
 
 // argv[4], all optional:
 //   scope         the identity to claim (the default is what the shared tests use)
