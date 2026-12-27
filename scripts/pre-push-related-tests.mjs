@@ -117,7 +117,7 @@ export function stemOf(file) {
   return path.posix.basename(file).replace(/\.(?:node-)?test(?=\.)/, '').replace(/\.[cm]?[jt]sx?$/, '').replace(/\.json$/, '')
 }
 
-/** 在测试文件里「按引号 / 斜杠 + 主名 + 可选扩展名 + 引号」提到该文件的正则（git grep -E）。index 文件改按它所在目录名找。 */
+/** 在测试文件里「按引号 / 斜杠 + 主名 + 可选扩展名 + 引号」提到该文件的正则（git grep -P）。index 文件改按它所在目录名找。 */
 export function referencePattern(file) {
   const stem = stemOf(file)
   const tail = `['"\`]`
@@ -126,6 +126,15 @@ export function referencePattern(file) {
     return `[/'"\`]${escapeRegex(parent)}(/index${REFERENCE_EXT})?${tail}`
   }
   return `[/'"\`]${escapeRegex(stem)}${REFERENCE_EXT}${tail}`
+}
+
+/**
+ * 把许多模式拼成一条 `a|b|c`：每行只扫一遍（97 个改动文件，CPU 从 55.8 秒降到 2.9 秒，命中一样）。
+ * 每 100 个一段：PCRE 编译后有 64K 上限，400 个拼成一条时 git 直接退出 128。
+ */
+function joinedPatterns(patterns, size = 100) {
+  return Array.from({ length: Math.ceil(patterns.length / size) }, (_, i) =>
+    patterns.slice(i * size, (i + 1) * size).map((pattern) => `(?:${pattern})`).join('|'))
 }
 
 function gitLines(root, args) {
@@ -174,7 +183,7 @@ export function relatedTests(files, { root, exclude = new Set(), maxFiles = MAX_
   if (patterns.length > 0) {
     let lines = []
     try {
-      lines = gitLines(root, ['grep', '-n', '-E', ...patterns.flatMap((pattern) => ['-e', pattern]), '--', '*.test.ts', '*.test.tsx', '*.test.mjs', '*.test.js', '*.test.cjs', '*.node-test.mjs'])
+      lines = gitLines(root, ['grep', '-n', '-P', ...joinedPatterns(patterns).flatMap((pattern) => ['-e', pattern]), '--', '*.test.ts', '*.test.tsx', '*.test.mjs', '*.test.js', '*.test.cjs', '*.node-test.mjs'])
     } catch (error) {
       if (error.status !== 1) throw error
     }
