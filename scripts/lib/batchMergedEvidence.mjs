@@ -101,7 +101,7 @@ function requiredBy(policies) {
   if (policies.some((p) => p.canvas === 'full')) shards('Canvas Acceptance (Linux)', 2)
   if (any('performance')) shards('Canvas Performance (Linux)', 2)
   // 短末行的片数随那个提交的格数变，这里只点必有的第 1 片；任何一片没过，Quality Gate 就不是 success。
-  // 画面对照只在合并请求上跑，不进合后收据（2026-12-27）。
+  // 画面对照每天单独跑一次，不进合后收据（2026-12-27）。
   if (any('orphan')) names.push('Design Lab (Linux) orphan (1)')
   return {
     names,
