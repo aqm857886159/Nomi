@@ -11,7 +11,7 @@ const calls = vi.hoisted(() => ({ execute: vi.fn(), disk: new Map<string, Workbe
 const applyCanvasNodePatch = vi.hoisted(() => vi.fn())
 vi.mock('./approvedCanvasRequest', async importOriginal => ({
   ...await importOriginal<typeof import('./approvedCanvasRequest')>(),
-  approveCanvasRequests: (await import('./approvedCanvasRequestTestUtils')).approveAllForTest,
+  ...(await import('./approvedCanvasRequestTestUtils')).approvalsForTest,
 }))
 vi.mock('../../../desktop/bridge', () => ({
   getDesktopBridge: () => ({ projects: { applyCanvasNodePatch } }),

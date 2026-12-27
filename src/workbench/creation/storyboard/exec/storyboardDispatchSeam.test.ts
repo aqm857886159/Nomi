@@ -25,7 +25,7 @@ import { PRICED_SHOT } from './storyboardLandingTestUtils'
 const calls = vi.hoisted(() => ({ execute: vi.fn(), disk: new Map<string, unknown>(), consent: vi.fn(), unknown: vi.fn(), release: vi.fn(async (_input: { runRecordId: string }) => undefined), withdraw: vi.fn(), notify: vi.fn() }))
 vi.mock('../../../generationCanvas/runner/approvedCanvasRequest', async importOriginal => ({
   ...await importOriginal<typeof import('../../../generationCanvas/runner/approvedCanvasRequest')>(),
-  approveCanvasRequests: (await import('../../../generationCanvas/runner/approvedCanvasRequestTestUtils')).approveAllForTest,
+  ...(await import('../../../generationCanvas/runner/approvedCanvasRequestTestUtils')).approvalsForTest,
 }))
 vi.mock('../../../../desktop/bridge', () => ({ getDesktopBridge: () => ({ projects: { applyCanvasNodePatch: vi.fn(async () => ({ applied: true })) } }) }))
 vi.mock('../../../library/localProjectStore', () => ({

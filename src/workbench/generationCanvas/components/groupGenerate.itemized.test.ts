@@ -23,7 +23,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('../runner/approvedCanvasRequest', async importOriginal => ({
   ...await importOriginal<typeof import('../runner/approvedCanvasRequest')>(),
-  approveCanvasRequests: (await import('../runner/approvedCanvasRequestTestUtils')).approveAllForTest,
+  ...(await import('../runner/approvedCanvasRequestTestUtils')).approvalsForTest,
 }))
 vi.mock('../../../ui/toast', () => ({ toast: vi.fn(), useToastStore: { getState: () => ({ push: vi.fn(), remove: vi.fn() }) } }))
 vi.mock('../../api/taskApi', () => ({

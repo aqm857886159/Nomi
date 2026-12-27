@@ -76,14 +76,8 @@ export function spendCostKind(kind: GenerationNodeKind): Exclude<GenerationCostK
 }
 
 /** 一批节点的产物口径：全同则取该类，混合则 'mixed'，喂给 describeGenerationCost 报对名词。 */
-export function spendCostKindForNodes(ids: string[]): GenerationCostKind {
-  const nodes = useGenerationCanvasStore.getState().nodes
-  const kinds = new Set(
-    ids
-      .map((id) => nodes.find((n) => n.id === id))
-      .filter((n): n is GenerationCanvasNode => Boolean(n))
-      .map((n) => spendCostKind(n.kind)),
-  )
+export function spendCostKindForNodes(nodes: readonly (GenerationCanvasNode | undefined)[]): GenerationCostKind {
+  const kinds = new Set(nodes.flatMap((node) => (node ? [spendCostKind(node.kind)] : [])))
   if (kinds.size === 1) return [...kinds][0]
   return kinds.size === 0 ? 'image' : 'mixed'
 }
@@ -228,7 +222,7 @@ export const useSpendConfirmStore = create<SpendConfirmState>()((set, get) => ({
  * 又白挡一次点击——ComfyUI 用户一天点几十次生成，这一下下全是白费的摩擦。
  * 付费确认卡的存在意义是「别让人意外花钱」；不花钱就没有要防的东西。
  */
-export function generationSpendsCredits(nodes: Array<{ meta?: Record<string, unknown> | null } | undefined>): boolean {
+export function generationSpendsCredits(nodes: readonly ({ meta?: Record<string, unknown> | null } | undefined)[]): boolean {
   // 每一个都认得出是本机的才免问；有一个认不出供应商就当付费（宁可多问一次，不可偷偷花钱）。
   if (nodes.length === 0) return true
   return !nodes.every((node) => isComfyuiVendorKey(parameterReferenceModelIdentity(node?.meta ?? undefined).vendorKey))
@@ -281,7 +275,7 @@ function askInProject(project: ProjectExecutionContext | null, req: SpendConfirm
  * `graph` = 这几个节点读参考的那张图，缺省就是画布；还没落到画布上的草稿传草稿图。
  */
 export async function confirmGenerationSpend(
-  nodes: Array<GenerationCanvasNode | undefined>,
+  nodes: readonly (GenerationCanvasNode | undefined)[],
   opts: { project: ProjectExecutionContext | null; title: string; message: string; confirmLabel?: string; initiator: SpendInitiator; price: readonly PriceCandidate[]; graph?: ComposerGraph; changedSinceShown?: boolean; planRows?: readonly PlanRow[]; onPlanToggle?: (row: PlanRow, checked: boolean) => void },
 ): Promise<boolean> {
   if (!generationSpendsCredits(nodes)) return true

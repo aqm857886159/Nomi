@@ -16,7 +16,7 @@ const world = vi.hoisted(() => ({
 
 vi.mock('../generationCanvas/runner/approvedCanvasRequest', async importOriginal => ({
   ...await importOriginal<typeof import('../generationCanvas/runner/approvedCanvasRequest')>(),
-  approveCanvasRequests: (await import('../generationCanvas/runner/approvedCanvasRequestTestUtils')).approveAllForTest,
+  ...(await import('../generationCanvas/runner/approvedCanvasRequestTestUtils')).approvalsForTest,
 }))
 vi.mock('../project/projectCanvasReadSurface', () => ({
   withProjectAction: (run: (project: unknown) => unknown) => run({

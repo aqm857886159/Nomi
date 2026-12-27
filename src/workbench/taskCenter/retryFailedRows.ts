@@ -9,7 +9,7 @@ import { sampleByTaskId, sampleFinalExecutionNode, type SampleFinalRequest } fro
 import { unsendableNow } from '../generationCanvas/runner/approvedCanvasRequest'
 import { confirmAndRunNode } from '../generationCanvas/runner/generationRunController'
 import { planCanvasGenerationScope } from '../generationCanvas/runner/generationScopeFacts'
-import { confirmGenerationSpend, describeGenerationCost, generationCostContextForNodes, spendCostKind, withGenerationEtaStats } from '../generationCanvas/spend/spendConfirm'
+import { confirmGenerationSpend, describeGenerationCost, generationCostContextForNodes, spendCostKindForNodes, withGenerationEtaStats } from '../generationCanvas/spend/spendConfirm'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { planQuotes } from '../generationCanvas/spend/shownQuote'
 import { priceCandidateOf } from '../generationCanvas/spend/useNodePricePreview'
@@ -71,7 +71,6 @@ export async function retryFailedGenerationRows(rows: readonly TaskCenterProject
   const unsendable = await unsendableNow({ plan, graph, projectTarget: project.binding })
   const sendable = plan.waves.flat().filter((id) => !unsendable.has(id))
   const spendNodes = [...sendable.map((id) => nodesById.get(id)), ...finalNodes]
-  const kinds = new Set(spendNodes.flatMap((node) => (node ? [spendCostKind(node.kind)] : [])))
   // 卡上的预估：普通那几镜问发送键那一份，出高清那几镜问出高清钮那一份（按样片号，传原节点）。读不到节点的那一笔计「价未知」，不丢。
   const regenerateQuotes = planQuotes(plan, graph, sendable)
   const price = [
@@ -84,7 +83,7 @@ export async function retryFailedGenerationRows(rows: readonly TaskCenterProject
     price,
     title: i18n.t('generationCommon.batchPlan.startTitle'),
     message: [
-      describeGenerationCost(spendNodes.length, kinds.size === 1 ? [...kinds][0] : 'mixed', await withGenerationEtaStats(generationCostContextForNodes(spendNodes, project.binding.projectId)), price),
+      describeGenerationCost(spendNodes.length, spendCostKindForNodes(spendNodes), await withGenerationEtaStats(generationCostContextForNodes(spendNodes, project.binding.projectId)), price),
       unsendableNotice(unsendable),
     ].filter(Boolean).join('\n'),
     confirmLabel: i18n.t('generationCommon.batchPlan.confirmGenerate'),

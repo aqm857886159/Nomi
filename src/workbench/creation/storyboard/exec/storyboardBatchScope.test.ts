@@ -19,7 +19,7 @@ import type { PriceCandidate } from '../../../generationCanvas/spend/useNodePric
 const calls = vi.hoisted(() => ({ execute: vi.fn(), consent: vi.fn(), open: vi.fn(), imageDefault: {} as { modelKey?: string; modelVendor?: string } }))
 vi.mock('../../../generationCanvas/runner/approvedCanvasRequest', async importOriginal => ({
   ...await importOriginal<typeof import('../../../generationCanvas/runner/approvedCanvasRequest')>(),
-  approveCanvasRequests: (await import('../../../generationCanvas/runner/approvedCanvasRequestTestUtils')).approveAllForTest,
+  approveCanvasRequests: (await import('../../../generationCanvas/runner/approvedCanvasRequestTestUtils')).approvalsForTest.approveCanvasRequests,
 }))
 vi.mock('../../../../desktop/bridge', () => ({ getDesktopBridge: () => ({ projects: { applyCanvasNodePatch: vi.fn(async () => ({ applied: true })) } }) }))
 vi.mock('../../../library/localProjectStore', () => ({

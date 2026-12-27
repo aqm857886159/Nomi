@@ -1,4 +1,3 @@
-import { spendCostKind, spendCostKindForNodes } from '../spend/spendConfirm'
 import { requiresResendConfirmation } from '../../../../electron/shared/generationFailureDetect'
 import { classifyGenerationError } from '../../observability/classifyError'
 import { declareStoreLifetime } from '../../project/storeLifetime'
@@ -11,7 +10,7 @@ import { isProjectExecutionContextCurrent, withProjectAction, type ProjectExecut
 import { captureApprovedGenerationInputs, type RunGraph, type RunProjectTarget } from '../runner/runProjectDelivery'
 import { type GenerationConfirmationGuards } from '../runner/generationRunController'
 import { runGenerationNodesByPlan } from '../runner/generationRunWaves'
-import { confirmGenerationSpend, describeGenerationCost, generationCostContextForNodes, planRowTicked, withGenerationEtaStats } from '../spend/spendConfirm'
+import { confirmGenerationSpend, describeGenerationCost, generationCostContextForNodes, planRowTicked, spendCostKindForNodes, withGenerationEtaStats } from '../spend/spendConfirm'
 import { canvasOpenRuns, consentCanvasShots, withdrawCanvasShots } from '../../api/taskApi'
 import { approveCanvasRequests, consentRecordIds, consentsOf, unsendableNow, type CanvasConsent, type CanvasConsents } from '../runner/approvedCanvasRequest'
 import { narrowGenerationScope, type GenerationScopePlan, type ScopeFacts } from '../../../../electron/shared/agentCapabilities/generationShotScope'
@@ -154,6 +153,36 @@ function previewItemizedScope(
   return { ids, blockedPlan: ids.length || defaultPlan.blocked.length ? defaultPlan : fallbackBlocked }
 }
 
+/** 出这一批的确认卡：张数、约价只算发得出去的，发不出去的写明为什么；给了清单就逐项勾。回他点没点同意。 */
+async function askOnCard({ project, options, stuck, waves, nodes, price, rows, onToggle }: {
+  project: ProjectExecutionContext
+  options: BatchPlanOptions
+  stuck: ReadonlyMap<string, Error>
+  waves: GenerationScopePlan['waves']
+  nodes: readonly (GenerationCanvasNode | undefined)[]
+  /** 卡上的预估问的是这批每一个要发的节点（逐项时含默认没勾的，卡上按勾选过滤），和发送键 / 批量条同一个问价入口。 */
+  price: readonly PriceCandidate[]
+  rows: readonly PlanRow[] | undefined
+  onToggle: (id: string, checked: boolean) => void
+}): Promise<boolean> {
+  const card = { project, initiator: options.initiator, changedSinceShown: Boolean(options.shown), title: i18n.t('generationCommon.batchPlan.startTitle'), confirmLabel: i18n.t('generationCommon.batchPlan.confirmGenerate'), price, graph: options.deferredMaterialization?.graph }
+  if (rows) return confirmGenerationSpend(nodes, {
+    ...card,
+    message: '',
+    planRows: rows.map((row): PlanRow => {
+      const error = row.id ? stuck.get(row.id) : undefined
+      return error ? { id: row.id, label: row.label, checked: false, disabled: true, detail: classifyGenerationError(error.message).reason } : row
+    }),
+    onPlanToggle: (row, checked) => { if (row.id && !row.disabled) onToggle(row.id, checked) },
+  })
+  const cost = describeGenerationCost(nodes.length, spendCostKindForNodes(nodes), await withGenerationEtaStats({
+    ...generationCostContextForNodes(nodes, project.binding.projectId),
+    concurrency: normalizeCanvasBatchConcurrency(options.concurrency),
+    waveSizes: waves.map((wave) => wave.filter((id) => !stuck.has(id)).length).filter(Boolean),
+  }), price)
+  return confirmGenerationSpend(nodes, { ...card, message: [cost, unsendableNotice(stuck)].filter(Boolean).join('\n') })
+}
+
 /**
  * 用户直发批量（框选「生成 N 个」）：轻确认 + 卡上这一批开出价 + 跑。取消则零调用零扣费。
  * 一张批量卡 = 一份授权，盖住卡上列出的节点（发动机收敛第一刀第 3 步）：点了确认，主进程为其中的每一个媒体节点
@@ -220,38 +249,13 @@ export async function confirmAndRunPlan(
     ? await unsendableNow({ plan: itemized ? narrowGenerationScope(plan, ids, facts) : executionPlan, graph: useGenerationCanvasStore.getState(), projectTarget: project.binding, unticked: new Set(selectableIds.filter((id) => !checkedIds.has(id))) })
     : new Map<string, Error>())
   const payable = ids.filter((id) => !stuck.has(id))
-  const draftNodes = deferred ? deferred.draftNodes : payable.map((id) => nodesById.get(id)).filter((node): node is GenerationCanvasNode => Boolean(node))
-  const draftKinds = new Set(draftNodes.map((node) => spendCostKind(node.kind)))
-  const draftCostKind = draftKinds.size === 1 ? [...draftKinds][0] : draftKinds.size === 0 ? 'image' : 'mixed'
-  const price = !asks ? [] : deferred ? deferred.price : quotesOf(draftNodes.map((node) => node.id))
-  const ok = !asks || !payable.length
-    ? true
-    : await confirmGenerationSpend(deferred ? [...draftNodes] : payable.map((id) => nodesById.get(id)), {
-      project,
-      initiator: options.initiator,
-      changedSinceShown: Boolean(shown),
-      title: i18n.t('generationCommon.batchPlan.startTitle'),
-      message: [
-        describeGenerationCost(payable.length, deferred ? draftCostKind : spendCostKindForNodes(payable), await withGenerationEtaStats({
-          ...generationCostContextForNodes(draftNodes, project.binding.projectId),
-          concurrency: normalizeCanvasBatchConcurrency(options.concurrency),
-          waveSizes: executionPlan.waves.map((wave) => wave.filter((id) => !stuck.has(id)).length).filter(Boolean),
-        }), price),
-        unsendableNotice(stuck),
-      ].filter(Boolean).join('\n'),
-      confirmLabel: i18n.t('generationCommon.batchPlan.confirmGenerate'),
-      // 卡上的预估问的是这批每一个要发的节点（逐项时含默认没勾的，卡上按勾选过滤），和发送键 / 批量条同一个问价入口。
-      price,
-      ...(deferred ? { graph: deferred.graph } : {}),
-      ...(itemized ? {
-        message: '',
-        planRows: itemized.rows.filter(row => !row.id || row.disabled || quotedIds.has(row.id)).map((row): PlanRow => {
-          const error = row.id ? stuck.get(row.id) : undefined
-          return error ? { id: row.id, label: row.label, checked: false, disabled: true, detail: classifyGenerationError(error.message).reason } : row
-        }),
-        onPlanToggle: (row: PlanRow, checked: boolean) => { if (!row.id || row.disabled) return; toggled = true; if (checked) checkedIds.add(row.id); else checkedIds.delete(row.id) },
-      } : {}),
-    })
+  const ok = !asks || !payable.length || await askOnCard({
+    project, options, stuck, waves: executionPlan.waves,
+    nodes: deferred ? deferred.draftNodes : payable.map((id) => nodesById.get(id)),
+    price: deferred ? deferred.price : quotesOf(payable),
+    rows: itemized?.rows.filter(row => !row.id || row.disabled || quotedIds.has(row.id)),
+    onToggle: (id, checked) => { toggled = true; if (checked) checkedIds.add(id); else checkedIds.delete(id) },
+  })
   // **这一行就是那个结局**：2026-09-22 之前它是一个裸 `return`，Agent 那一侧因此读不到
   // 「他点了取消」，`generate` 只好报 `generation_approval_unavailable`（见 `generationRunOutcome.ts`）。
   // 换了项目被收走的卡没有人答过，不能算他取消。
