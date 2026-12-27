@@ -27,7 +27,7 @@ export function prepareAspectModels(base: CanvasSnapshot, next: CanvasSnapshot, 
     if (!address.modelKey) continue
     lookup ??= catalogRowSnapshot()
     if (!lookup) return models
-    const row = lookup(address.vendorKey, address.modelKey)
+    const row = lookup(address.vendorKey, address.modelKey, 'saved-video-aspect')
     if (row) models.set(node.id, { ...address, row })
   }
   return models
@@ -46,7 +46,8 @@ export function seedAdmittedVideoTargets(
     if (!prepared || node.kind !== 'video' || !meta || meta[ASPECT_EXPLICIT_META_KEY] === true) return node
     const { modelKey, vendorKey } = parameterReferenceModelIdentity(meta)
     if (modelKey !== prepared.modelKey || vendorKey !== prepared.vendorKey) return node
-    const archetype = resolveModelArchetype({ modelKey, vendorKey, ...prepared.row },
+    // 上面的核对用节点当初保存的身份，只有读档案时才代入目录解析出的商家。
+    const archetype = resolveModelArchetype({ ...prepared.row, modelKey, vendorKey: vendorKey || prepared.row.vendorKey },
       { variant: variantRecordedInMeta(meta, modelKey) })
     if (archetype?.kind !== 'video') return node
     const { resolution: { mode }, inputs, options } = resolveCanvasMode(archetype, node, graph)

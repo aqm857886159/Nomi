@@ -310,6 +310,25 @@ describe('外部 MCP 连线（applyExternalGraph）', () => {
     state().applyExternalGraph({ base, next: { ...base, edges: [...base.edges, edge] }, ...(restoredEdgeIds ? { restoredEdgeIds } : {}) })
   }
 
+  it('已有视频只记模型名时接竖图首帧按目录铺画幅，不写回商家或替换点名的商家', () => {
+    const meta = { modelKey: VIDU, aspect_ratio: '16:9' }
+    const pinned = { ...meta, modelVendor: 'absent' }
+    state().restoreSnapshot({ nodes: [
+      image('tall', '9:16'), { ...video('legacy'), meta }, { ...video('pinned'), meta: pinned },
+    ], edges: [], groups: [] })
+    const base = state().readDocumentSnapshot()
+    expect(metaOf('legacy')).toEqual(meta)
+    state().applyExternalGraph({ base, next: { ...base, edges: [
+      { id: 'one', source: 'tall', target: 'legacy', mode: 'first_frame' },
+      { id: 'two', source: 'tall', target: 'pinned', mode: 'first_frame' },
+    ] } })
+    expect(state().edges.map(edge => edge.target).sort()).toEqual(['legacy', 'pinned'])
+    expect(metaOf('pinned')).toEqual(pinned)
+    expect(metaOf('legacy')).toEqual({ ...meta, aspect_ratio: '9:16' })
+    state().undo()
+    expect(state().readDocumentSnapshot()).toEqual(base)
+  })
+
   it('连线画幅要计入已有上传、源视频和先放一边的图片，保留手选方式偏好', () => {
     const url = 'nomi-local://asset/upload.png'
     const meta = { modelKey: 'happyhorse', modelVendor: 'kie', aspect_ratio: '16:9' }
