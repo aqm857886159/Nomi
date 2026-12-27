@@ -56,8 +56,8 @@
   "boundarySheet": [
     {
       "where": "边读边填 · 最多镜",
-      "max": "一条片子最多切 121 镜，最多 6 镜同时在读",
-      "source": "electron/video/detectShotCuts.ts（最多切点）、electron/video/deconstructVideo.ts（并发）",
+      "max": "一条片子最多切 121 镜，最多 4 镜同时在读",
+      "source": "electron/video/detectShotCuts.ts（MAX_CUTS）、electron/video/deconstructVideo.ts（DECONSTRUCT_CONCURRENCY）",
       "layout": "切出来几镜就摆几行，表自己滚到正在读的那一行；只有头一镜没读回来的转圈",
       "board": "RemakeFilm",
       "element": "remake.reading"

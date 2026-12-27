@@ -12,7 +12,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 import { DEFAULT_TIMEOUT_MS, clickOrFail, expect, waitForVisualQuiescence } from './_assert.mjs'
-import { ASK, FILM_SHOTS, canvasNodes, customerFiles, dropCustomerFiles, readCanvasReceipt, readFilmFrames } from './_remakeFilm.mjs'
+import { ASK, FILM_SHOTS, canvasNodes, customerFiles, dropCustomerFiles, lookAtTable, readCanvasReceipt, readFilmFrames } from './_remakeFilm.mjs'
 import { canvasFitView } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { CANVAS_PANEL, createRuntimeWalk, openCanvas, sendCanvas } from './agent-runtime-walk-support.mjs'
@@ -47,10 +47,13 @@ try {
   // 三镜读回来、存好了，另外四镜在路上：这时他把软件关了。
   const kept = () => { const dir = path.join(projectRoot, '.nomi', 'cache', 'shot-readings'); return fs.existsSync(dir) ? fs.readdirSync(dir).filter((file) => file.endsWith('.json')).length : 0 }
   await expect.poll(() => [kept(), reads.hits], { message: '读回来三镜、四镜在路上', timeout: stationTimeout({ operations: 4 }) }).toEqual([READ_BEFORE_CLOSING, READ_BEFORE_CLOSING + ON_THE_WAY])
-  await waitForVisualQuiescence(win)
-  await canvasFitView(win, '拆到一半的那张表')
-  await walk.snap('half-read')
   const [half] = await tableOf(win, projectId)
+  // 边读边填：切出来的八镜都摆着，读回来的三镜填上了，正在读的那一镜转圈。
+  const table = await lookAtTable(win, half.id)
+  await expect(table.locator('[data-reading-row]'), '切出来几镜就摆几行').toHaveCount(FILM_SHOTS)
+  await expect(table.getByText(/次读到的画面/), '读回来一镜填一镜').toHaveCount(READ_BEFORE_CLOSING)
+  await expect(table.locator('[data-reading]'), '看得见正在读哪一镜').toHaveCount(1)
+  await walk.snap('half-read')
   await walk.stopApp()
   letGo()
 

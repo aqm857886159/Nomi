@@ -15,7 +15,7 @@ const SCENES = {
   pick: { canvas: { stage: 'first', retaken: 8 }, turns: [{ said: ['泡沫一直是蓝的，没变白', 'The foam stays blue, it never turns white'], shot: 8, replied: ['第 8 镜的新一条好了。原来那条还在，你点了才换。', 'The new take of shot 8 is ready. The old one stays until you pick.'] }] },
   film: { canvas: { stage: 'done' }, film: true, filmName: '刷了几秒', turns: [FILM] },
   filmPick: { height: 900, canvas: { stage: 'done', retaken: 3 }, film: true, turns: [FILM, { said: ['第三镜换成夜里', 'Make shot 3 at night'], shot: 3, replied: ['第 3 镜的新一条好了。原来那条还在，你点了才换。', 'The new take of shot 3 is ready. The old one stays until you pick.'] }] },
-  narrowDarkEn: { locale: 'en', width: 320, height: 900, canvas: { stage: 'done', retaken: 3 }, film: true, filmName: 'How many seconds did you really brush this morning, the thirty-second cut for social', turns: [FILM, { said: ['第三镜换成夜里', 'Make shot 3 at night'], shot: 3, replied: ['好了。', 'The new take of shot 3 is ready.'] }] },
+  narrowDarkEn: { locale: 'en', width: 320, height: 900, canvas: { stage: 'done', retaken: 3 }, film: true, landscape: true, filmName: 'How many seconds did you really brush this morning, the thirty-second cut for social', turns: [FILM, { said: ['第三镜换成夜里', 'Make shot 3 at night'], shot: 3, replied: ['好了。', 'The new take of shot 3 is ready.'] }] },
   oneNarrow: { width: 320, height: 760, canvas: { stage: 'first', bare: 9 }, turns: [SHOOT_ONE], asking: REST },
   sixty: { canvas: { shots: 60, stage: 'first' }, turns: [SHOOT_ONE], asking: Array.from({ length: 60 }, (_, index) => `shot-${index + 1}`).filter((id) => id !== 'shot-8') },
 } satisfies Record<string, RemadeChatScene>

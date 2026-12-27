@@ -36,6 +36,12 @@ import { isFinishedTake, nodeWhenTaken, selectFinishedFilm, selectTakeShot, take
 const TAKE_FRAME = { thumbWidth: 160, thumbHeight: 178 }
 const FILM_FRAME = { thumbWidth: 180, thumbHeight: 231 }
 
+/** 画面放一行左边：横的片子在最窄的面板里最多占一半，右边的按钮才放得下。 */
+function besideText(metrics: typeof FILM_FRAME, aspect: number | undefined): React.CSSProperties {
+  const { width, height } = frameInRow(metrics, aspect)
+  return { width, maxWidth: '50%', aspectRatio: width / height }
+}
+
 /** 一条片子的画面：指着静音播，点一下做事（放大带声音看 / 去预览页看整条）。 */
 function FilmFrame({ take, label, onOpen, className, style, children }: {
   take: Pick<GenerationNodeResult, 'type' | 'url' | 'thumbnailUrl'>
@@ -127,7 +133,7 @@ function FinishedTake({ node, shot }: { node: GenerationCanvasNode & { result: G
         </>
       ) : (
         <div className="flex items-center gap-3">
-          <FilmFrame take={choice.now} label={playLabel} onOpen={() => open(choice.now)} style={frameInRow(TAKE_FRAME, aspect)} />
+          <FilmFrame take={choice.now} label={playLabel} onOpen={() => open(choice.now)} style={besideText(TAKE_FRAME, aspect)} />
           <div className="min-w-0 text-body-sm text-nomi-ink">
             <b className="font-medium">{[name, facts.durationSec ? t('shotTable.remade.seconds', { seconds: Math.round(facts.durationSec * 10) / 10 }) : ''].filter(Boolean).join(' · ')}</b>
             <p className="my-[3px] line-clamp-5 [overflow-wrap:anywhere]">{shot.words.map((words) => t('shotTable.remade.quoted', { words })).join(' / ') || shot.look}</p>
@@ -164,7 +170,7 @@ export function RemakeFilmCard({ filmName }: { filmName?: string }): JSX.Element
   const name = filmName?.trim() && !filmName.startsWith(t('runtime.project.untitled')) ? filmName.trim() : t('shotTable.remade.newFilm')
   return (
     <div className="flex items-center gap-3 px-2" data-v4-block="remake-film">
-      <FilmFrame take={film.cover} label={t('shotTable.remade.playFilm')} onOpen={play} style={frameInRow(FILM_FRAME, aspectFromText(aspect))}>
+      <FilmFrame take={film.cover} label={t('shotTable.remade.playFilm')} onOpen={play} style={besideText(FILM_FRAME, aspectFromText(aspect))}>
         <span className="absolute bottom-[5px] right-[7px] text-caption tabular-nums text-nomi-media-ink [text-shadow:0_0_3px_var(--nomi-scrim)]">{formatClock(computeTimelineDuration(timeline) / timeline.fps)}</span>
       </FilmFrame>
       <div className="flex min-w-0 flex-col items-start gap-2 text-body-sm text-nomi-ink">

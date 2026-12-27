@@ -29,6 +29,8 @@ export type RemadeChatScene = Readonly<{
   asking?: readonly string[]
   /** 时间轴上铺好了没有：重拍过的那一镜铺的是旧的那条。 */
   film?: boolean
+  /** 横屏的片子（不写就是竖屏）。 */
+  landscape?: boolean
   filmName?: string
 }>
 
@@ -55,7 +57,7 @@ const pendingRead = (nodeIds: readonly string[] | undefined): PendingSpendRead =
   shots: nodeIds.map((nodeId, index) => ({ shotId: nodeId, nodeId, index: index + 1, kind: nodeId.startsWith('shot-') ? 'video' : 'image', draftedModel: { providerId: 'apimart', modelId: nodeId.startsWith('shot-') ? 'doubao-seedance-2.0' : 'gpt-image-2' }, offer: 'undecided' })),
 } satisfies PendingSpendConfirm] : [] })
 
-function seedChat({ canvas, turns, asking, film, locale = 'zh-CN' }: RemadeChatScene): void {
+function seedChat({ canvas, turns, asking, film, landscape, locale = 'zh-CN' }: RemadeChatScene): void {
   useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [], edges: [], groups: [] }, PROJECT)
   seedRemade({ ...canvas, locale })
   const past = turns.flatMap(({ shot }, index) => (shot ? [offerRun(`turn-${index}`, [`shot-${shot}`], index, false)] : []))
@@ -70,7 +72,7 @@ function seedChat({ canvas, turns, asking, film, locale = 'zh-CN' }: RemadeChatS
     at += frames
     return clip
   }) : []
-  useWorkbenchStore.setState((state) => ({ activeCategoryId: 'shots', timeline: { ...state.timeline, tracks: state.timeline.tracks.map((track, index) => ({ ...track, clips: index ? [] : clips })) } as typeof state.timeline }))
+  useWorkbenchStore.setState((state) => ({ activeCategoryId: 'shots', timeline: { ...state.timeline, aspects: [landscape ? '16:9' : '9:16'], tracks: state.timeline.tracks.map((track, index) => ({ ...track, clips: index ? [] : clips })) } as typeof state.timeline }))
 }
 
 const flowOf = (scene: RemadeChatScene): V4FlowItem[] => {
