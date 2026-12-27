@@ -71,9 +71,7 @@ const { APIMART_STATUS_MAPPING, APIMART_VIDEO_QUERY_OP } = await import("../cata
 type Mapping = import("../catalog/types").Mapping;
 type Model = import("../catalog/types").Model;
 type Vendor = import("../catalog/types").Vendor;
-type TaskAdmission = import("./taskSpend").TaskAdmission;
-
-const FREE_ADMISSION = { spendGate: async () => {} } as unknown as TaskAdmission;
+const { approvedSend } = await import("./approvedRunTestUtils");
 
 function vendor(): Vendor {
   return {
@@ -163,7 +161,6 @@ function firstLastFrameRequest(first: string, last: string) {
         modelKey: "doubao-seedance-2.0",
         projectId: "project-1",
         nodeId: "node-1",
-        grantId: "test-grant",
         resolution: "480p",
         duration: 4,
         archetypeInput: {
@@ -177,7 +174,7 @@ function firstLastFrameRequest(first: string, last: string) {
 
 /** 跑到终态：创建一次，然后一直查到 succeeded（查询次数 = POLLS_BEFORE_DONE + 1）。 */
 async function createThenPollToDone(payload: ReturnType<typeof firstLastFrameRequest>) {
-  const created = await runTask(payload, FREE_ADMISSION);
+  const created = await runTask(...approvedSend(payload));
   expect(created.status).toBe("queued");
   const uploadsAtCreate = wire.filter((w) => w.url === "/v1/uploads/images").length;
   for (let i = 0; i < POLLS_BEFORE_DONE; i += 1) {
@@ -217,7 +214,7 @@ describe("查任务不重传参考素材（#1279 真付费样本复现：每次�
   });
 
   it("症状 2：提交之后参考图被删掉 / 随项目搬走——已付费的任务照样查得到、成片照样落地（查任务不再依赖参考文件）", async () => {
-    const created = await runTask(firstLastFrameRequest(FIRST, LAST), FREE_ADMISSION);
+    const created = await runTask(...approvedSend(firstLastFrameRequest(FIRST, LAST)));
     expect(created.status).toBe("queued");
     localFiles.clear();
     const firstPoll = await fetchTaskResult({ taskId: created.id }).then(() => null, (caught: Error) => caught);
@@ -234,7 +231,7 @@ describe("查任务不重传参考素材（#1279 真付费样本复现：每次�
 
   it("类：用户自配映射把参考写进查询步——查询当场拦下，不发本机地址、不重传参考，也不说「还没请求服务商」", async () => {
     queryOverride = { method: "POST", path: "/v1/tasks/{{providerMeta.task_id}}", body: { first: "{{request.params.first_frame_image}}", refs: "{{request.params.image_with_roles}}" }, response_mapping: { status: "data.status" } } as import("../catalog/types").HttpOperation;
-    const created = await runTask(firstLastFrameRequest(FIRST, LAST), FREE_ADMISSION);
+    const created = await runTask(...approvedSend(firstLastFrameRequest(FIRST, LAST)));
     const error = await fetchTaskResult({ taskId: created.id }).then(() => null, (caught: Error) => caught);
     expect(error?.message ?? "").toMatch(/查任务[\s\S]*任务已经提交/);
     expect(error?.message ?? "").not.toMatch(/NOMI_ERR::asset-|还没请求/);

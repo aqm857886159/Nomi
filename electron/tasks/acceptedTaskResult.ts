@@ -163,7 +163,7 @@ async function recoverAcceptedTaskInner(receipt: PaidSubmissionReceipt, request:
         saveCustomCallMedia({ projectId, nodeId, model, vendor, taskId, type }, bytes, ext, contentType),
       taskKind: call.taskKind,
       modeId: call.modeId,
-      replayCreate: { requestHash: receipt.scriptCall.requestHash, response },
+      admission: { kind: "recovery", requestHash: receipt.scriptCall.requestHash, response },
     });
     urls = executed.assets;
   }

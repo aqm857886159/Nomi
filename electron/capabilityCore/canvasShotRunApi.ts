@@ -228,13 +228,12 @@ export function canvasAwareOutputMaterializer(projectRoot: string, generic: Pick
     || generic.materialize({ projectId: input.projectId, providerTaskId: input.providerTaskId, output: input.output, providerId: input.job.provider });
 }
 
-/** 一个画布节点这一次生成的候选：冻进合同的就是渲染层拼好的那一份请求（`parameters = { vendor, request }`）。 */
+/** 一个画布节点这一次生成的候选：点头和冻进合同的都是渲染层拼好的那一份请求（`parameters = { vendor, request }`）。 */
 export function canvasCandidate(
   runId: string,
   vendor: string,
   modelKey: string,
-  request: CanvasShotRequest | null,
-  kind: string,
+  request: CanvasShotRequest,
   revision: number,
 ): PlanCandidate {
   return {
@@ -243,8 +242,8 @@ export function canvasCandidate(
     moduleId: "generation.canvas",
     providerId: canvasProviderId(vendor),
     modelId: modelKey,
-    mode: kind,
-    prompt: request?.prompt ?? "",
+    mode: request.kind,
+    prompt: request.prompt,
     parameters: { vendor, request },
     references: [],
   };

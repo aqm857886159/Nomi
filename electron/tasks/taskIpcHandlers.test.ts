@@ -11,6 +11,7 @@ type QuitEvent = { preventDefault: () => void };
 const mocks = vi.hoisted(() => ({
   handlers: new Map<string, Handler>(), quitHandler: undefined as undefined | ((event: QuitEvent) => void),
   guard: vi.fn(), quit: vi.fn(), cancel: vi.fn(), cancelOwner: vi.fn(), cancelAll: vi.fn(),
+  traceCompleted: vi.fn(),
 }));
 vi.mock("electron", () => ({
   ipcMain: { handle: (name: string, fn: Handler) => mocks.handlers.set(name, fn) },
@@ -21,6 +22,8 @@ vi.mock("../submissionLedger", () => ({ runTaskWithIdempotency: (_payload: unkno
 vi.mock("../catalog/antigravityImageOperation", () => ({ antigravityImageJobs: {
   cancel: mocks.cancel, cancelOwner: mocks.cancelOwner, cancelAll: mocks.cancelAll,
 } }));
+vi.mock("../events/vendorCallTrace", () => ({ traceVendorCompleted: mocks.traceCompleted }));
+import { VendorRequestError } from "../shared/vendorFailure";
 import { registerTaskIpcHandlers } from "./taskIpcHandlers";
 import { installQuitTeardown, resetQuitTeardownForTests } from "../quitTeardown";
 
@@ -75,6 +78,21 @@ describe("task IPC local operation lifecycle", () => {
       expect(() => call("canvas-submit", owner, { ...payload, scopeSnapshot: "snapshot", scopeStamp: invalid })).toThrow("invalid");
     }
     expect(submitCanvasShot).toHaveBeenCalledTimes(2);
+  });
+  it("takes only the declared outputs for an approved shot, and records a refused send against that shot", async () => {
+    const submitCanvasShot = vi.fn();
+    registerTaskIpcHandlers(async () => ({}) as Runtime, async () => ({ submitCanvasShot }) as never);
+    const owner = sender(31);
+    const shot = { projectId: "project-a", nodeId: "node-1", runRecordId: "run-1" };
+    const fill = { request: 0, values: {} };
+    await call("canvas-submit", owner, { ...shot, fill });
+    expect(submitCanvasShot).toHaveBeenLastCalledWith(expect.objectContaining({ ...shot, fill }));
+    const request = { kind: "text_to_image", prompt: "boat", extras: { projectId: shot.projectId, nodeId: shot.nodeId } };
+    expect(() => call("canvas-submit", owner, { ...shot, fill, vendor: "acme", request })).toThrow("invalid");
+    expect(submitCanvasShot).toHaveBeenCalledTimes(1);
+    submitCanvasShot.mockRejectedValueOnce(new VendorRequestError("refused", { vendorKey: "acme", method: "POST", url: "https://provider.invalid", upstreamMsg: "", category: "auth", httpStatus: 401, retryable: false }));
+    await expect(call("canvas-submit", owner, { ...shot, fill })).rejects.toThrow();
+    expect(mocks.traceCompleted).toHaveBeenCalledExactlyOnceWith("project-a", expect.objectContaining({ nodeId: "node-1", status: "failed" }));
   });
   it("forwards a boolean transient flag from canvas-poll to the shot owner", async () => {
     const pollCanvasShot = vi.fn();
@@ -157,16 +175,17 @@ describe("canvas batch consent and withdrawal", () => {
 
   it("consent passes the validated shots and the real sender, never a payload-claimed owner", async () => {
     const { consentCanvasShots } = core();
-    const shot = { nodeId: "node-1", runRecordId: "r1", vendor: "acme", modelKey: "m", kind: "image", senderId: 999 };
+    const approved = { requests: [{ kind: "text_to_image", prompt: "雨夜", extras: { modelKey: "m", projectId: "project-a", nodeId: "node-1" } }], awaits: [] };
+    const shot = { nodeId: "node-1", runRecordId: "r1", vendor: "acme", approved, senderId: 999 };
     await expect(call("canvas-consent", sender(51), { projectId: "project-a", shots: [shot], senderId: 999 })).resolves.toEqual({ runIds: ["canvas-r1"] });
-    expect(consentCanvasShots).toHaveBeenCalledWith({ projectId: "project-a", senderId: 51, shots: [{ nodeId: "node-1", runRecordId: "r1", vendor: "acme", modelKey: "m", kind: "image" }] });
+    expect(consentCanvasShots).toHaveBeenCalledWith({ projectId: "project-a", senderId: 51, shots: [{ nodeId: "node-1", runRecordId: "r1", vendor: "acme", approved }] });
     expect(mocks.guard).toHaveBeenCalled();
   });
 
   it("consent refuses an empty card or a shot without its identity: nothing is opened", async () => {
     const { consentCanvasShots } = core();
     await expect(call("canvas-consent", sender(52), { projectId: "project-a", shots: [] })).rejects.toThrow(/consent is invalid/);
-    await expect(call("canvas-consent", sender(52), { projectId: "project-a", shots: [{ nodeId: "node-1", vendor: "acme", kind: "image" }] })).rejects.toThrow(/consent is invalid/);
+    await expect(call("canvas-consent", sender(52), { projectId: "project-a", shots: [{ nodeId: "node-1", vendor: "acme", approved: { requests: [{ kind: "text_to_image", prompt: "雨夜" }], awaits: [] } }] })).rejects.toThrow(/consent is invalid/);
     expect(consentCanvasShots).not.toHaveBeenCalled();
   });
 

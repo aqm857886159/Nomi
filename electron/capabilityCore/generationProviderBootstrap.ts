@@ -6,7 +6,7 @@ import { builtinVendorScopeMatches, isBuiltinDirectKeyVendor } from "../catalog/
 import { hasBuiltinCuratedExecution } from "../catalog/seedBuiltins";
 import { isCertificationOwnedConnection } from "../catalog/certificationOwnership";
 import type { GenerationProvider } from "./generationRuntimeAdapter";
-import { createCatalogGenerationProvider } from "./apimartGenerationProvider";
+import { createCatalogGenerationProvider, type CatalogProvider } from "./apimartGenerationProvider";
 import type { GenerationProviderReadiness, GenerationProviderReadinessMap } from "./moduleCatalogBootstrap";
 import { modelHasPublishedExecution } from "../shared/modelPublication";
 import { e2eFixtureApiKey, e2eFixtureVendorKey, productionFixtureBaseOrigin } from "../shared/productionRunE2eFixtureGate";
@@ -83,10 +83,10 @@ function hasSafeDirectKeyScope(state: CatalogState, vendorKey: string): boolean 
 export function createGenerationProviderBootstrap(
   state: CatalogState = readCatalog(),
   options: GenerationProviderBootstrapOptions = {},
-): GenerationProviderBootstrap {
+): GenerationProviderBootstrap & { providers: readonly CatalogProvider[] } {
   const readinessByProvider: Record<string, GenerationProviderReadiness> = {};
   for (const vendor of state.vendors) readinessByProvider[vendor.key] = readiness(false, noRecovery, ["configured_provider"]);
-  const providers: GenerationProvider[] = [];
+  const providers: CatalogProvider[] = [];
   const catalogReader = options.catalogReader ?? readCatalog;
   const fixtureBaseUrl = productionFixtureBaseOrigin(options.fixtureBaseUrlOverride, process.env);
   const fixtureApiKey = e2eFixtureApiKey(fixtureBaseUrl);

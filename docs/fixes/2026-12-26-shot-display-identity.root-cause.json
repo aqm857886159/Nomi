@@ -1,0 +1,295 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-26-shot-display-identity",
+  "problem_type": "Visual references lose the identity of an unbound shot or the selected take.",
+  "symptom": "A direct video has no shot number on the canvas, in the edit bin or on its clip. A flat color in the composer cannot distinguish selected takes. A first frame linked to a storyboard video can lose its rename target and show an extra shot label in chat.",
+  "direct_cause": "The three surfaces asked only for a storyboard binding. The selection renderer ignored the selected clip ID when drawing its face. A projected label carries the video design ID even when the frame itself has no storyboard binding.",
+  "class_root": "The display layer conflated storyboard membership with visual shot identity and had no link from a selection face to the playback projection.",
+  "affected_population": [
+    "Projects combining direct shots, plan variants, paired frames and multiple clips from the same node."
+  ],
+  "scope_paths": [
+    "src/workbench/generation/list/storyboardLabels.ts",
+    "src/workbench/generation/list/CanvasListLinks.tsx",
+    "src/workbench/generation/list/useDisplayShotLabel.ts",
+    "src/workbench/preview/PreviewSourcePanel.tsx",
+    "src/workbench/preview/canvasShotSources.ts",
+    "src/workbench/timeline/useTimelineClipName.ts",
+    "src/workbench/timeline/TimelineClipLayers.tsx",
+    "src/workbench/timeline/timelineClipPreview.ts",
+    "src/workbench/ai/v4/AgentPanelV4Composer.tsx",
+    "src/workbench/ai/v4/TimelineSelectionChip.tsx",
+    "src/workbench/ai/resident/timelineAgentSurface.tsx",
+    "src/workbench/ai/v4/agentPanelV4Types.ts",
+    "src/workbench/generationCanvas/nodes/BaseGenerationNode.tsx",
+    "src/workbench/generationCanvas/nodes/render/EditableNodeTitle.tsx"
+  ],
+  "entry_points": [
+    "Canvas node header and edit bin",
+    "Timeline clip name, short caption and spoken name",
+    "Selected media and captions above the composer",
+    "Chat pointers and editable or read-only canvas headers for paired frames"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "Existing shotNumbering, the storyboard resolver, timeline playback and resident selection define these internal identities.",
+  "invariants": [
+    "A declared design can only use its own resolved plan number. A direct owner uses its existing valid number. Titles never assign numbers.",
+    "An unbound frame borrows its unique video’s number on canvas. Its own title remains editable there and appears without a storyboard badge in chat.",
+    "A chip keeps the selected member ID, title and removal action. Media comes from that clip and its visible in point."
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/generation/list/storyboardLabels.ts",
+    "tests": [
+      "src/workbench/generation/list/storyboardShotLabel.surfaces.test.ts",
+      "src/workbench/ai/v4/TimelineSelectionChip.test.tsx"
+    ]
+  },
+  "detected_by": "walkthrough",
+  "recurrence_check_on": "2027-01-09",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "src/workbench/ai/resident/ResidentComposerContext.tsx",
+      "symbol": "useResidentTimelineReferences"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/export/timelineMedia.ts",
+      "symbol": "timelineClipName"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/ClipNodeTimeline.tsx",
+      "symbol": "useTimelineClipName"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/PreviewSourcePanel.tsx",
+      "symbol": "selectCanvasShotSourcesFromStore"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/TimelineClip.tsx",
+      "symbol": "useTimelineClipName"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/TimelineClip.tsx",
+      "symbol": "usePlayableClip"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/TimelineToolbar.tsx",
+      "symbol": "useTimelineClipName"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/useClipState.ts",
+      "symbol": "useTimelineClipName"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/useTimelineClipName.ts",
+      "symbol": "timelineClipName"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/ai/v4/TimelineSelectionChip.tsx",
+      "symbol": "usePlayableClip"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/ai/v4/TimelineSelectionChip.tsx",
+      "symbol": "filmstripCell"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/ai/v4/TimelineSelectionChip.tsx",
+      "symbol": "useTimelineClipName"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generation/list/CanvasListLinks.tsx",
+      "symbol": "useDisplayShotLabel"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generation/list/storyboardLabels.ts",
+      "symbol": "resolveDisplayShotLabel"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generation/list/useDisplayShotLabel.ts",
+      "symbol": "resolveDisplayShotLabel"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/PreviewSourcePanel.tsx",
+      "symbol": "useDisplayShotLabel"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/TimelineClipLayers.tsx",
+      "symbol": "filmstripCell"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/ai/pointer/NodePointer.tsx",
+      "symbol": "NodeShotLabel"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/components/LightweightGenerationNode.tsx",
+      "symbol": "NodeShotLabel"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/BaseGenerationNode.tsx",
+      "symbol": "NodeShotLabel"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/ai/resident/timelineAgentSurface.tsx",
+      "symbol": "resolveResidentSelectionMembers"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/ai/v4/AgentPanelV4Composer.tsx",
+      "symbol": "TimelineSelectionChip"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/ai/v4/agentPanelV4Types.ts",
+      "symbol": "TimelineClip"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/render/EditableNodeTitle.tsx",
+      "symbol": "displayValue"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/canvasShotSources.ts",
+      "symbol": "isValidShotIndex"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/timelineClipPreview.ts",
+      "symbol": "TimelineClip"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/timelineClipPreview.ts",
+      "symbol": "frameCount"
+    }
+  ],
+  "door_reduction": {
+    "before": 15,
+    "after": 27,
+    "why_not": "Existing timeline, selection and canvas readers keep their individual hosts. The new reads project the selected clip and filmstrip, validate the display number and let an editable header show that number while editing the original title. Full, lightweight and chat hosts share NodeShotLabel. No new writes."
+  },
+  "generality_proof": "The display resolver checks explicit bindings before direct ownership regardless of node order. Clip IDs and the playable source distinguish splits, same-number variants and stored local copies.",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/generation/list/storyboardLabels.ts",
+      "symbol": "resolveDisplayShotLabel",
+      "responsibility": "Project the existing identity for display without granting storyboard membership."
+    },
+    {
+      "path": "src/workbench/timeline/timelineClipPreview.ts",
+      "symbol": "filmstripCell",
+      "responsibility": "Map a source frame to the same tile on the clip and in the selection."
+    },
+    {
+      "path": "src/workbench/generation/list/CanvasListLinks.tsx",
+      "symbol": "NodeShotLabel",
+      "responsibility": "Use the node’s own resolved binding for the chat label, storyboard marker and default-title editor."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/generation/list/CanvasListLinks.tsx",
+      "entry_point": "NodeShotLabel",
+      "disposition": "enforced",
+      "evidence": "Full and lightweight cards share the projected number. Only editable cards can rename an unbound frame through its number. Chat keeps that frame’s own title."
+    },
+    {
+      "path": "src/workbench/preview/PreviewSourcePanel.tsx",
+      "entry_point": "ShotGrid",
+      "disposition": "enforced",
+      "evidence": "The bin uses the same label with a compact numeric badge."
+    },
+    {
+      "path": "src/workbench/ai/v4/TimelineSelectionChip.tsx",
+      "entry_point": "TimelineSelectionChip",
+      "disposition": "enforced",
+      "evidence": "The selected member uses the timeline name, playback version and tile position."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Every direct shot and every media selection could reproduce this on any project.",
+    "same_class_scan": [
+      "Traced NodeShotLabel in full and lightweight nodes, ShotGrid and timelineClipName including export diagnostics.",
+      "Traced resident selection to composer and timelinePlaybackUrl to clipTake. Checked that missingShots and arrangeableShots use the storyboard-only resolver.",
+      "Compared the NodePointer title with usePointerModel and checked the same frame through BaseGenerationNode and LightweightGenerationNode."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/workbench/generation/list/storyboardLabels.ts",
+    "invariant": "Every visual reference reads the existing shot identity and every selected thumbnail follows the actual clip.",
+    "failure_mode": "Broken bindings and ambiguous first frames cannot fall through to unrelated numbers. Missing media keeps a type icon and the selected title.",
+    "exception_policy": "none",
+    "strategy": "Replace the bin-specific metadata reconstruction and flat chip swatch with shared display and playback projections. Never allocate a number or choose the newest take by title. NodeShotLabel checks the resolved design against the node’s own binding once for all three hosts.",
+    "artifacts": [
+      "src/workbench/generation/list/storyboardLabels.ts",
+      "src/workbench/generation/list/CanvasListLinks.tsx",
+      "src/workbench/generation/list/useDisplayShotLabel.ts",
+      "src/workbench/preview/PreviewSourcePanel.tsx",
+      "src/workbench/preview/canvasShotSources.ts",
+      "src/workbench/timeline/useTimelineClipName.ts",
+      "src/workbench/timeline/TimelineClipLayers.tsx",
+      "src/workbench/timeline/timelineClipPreview.ts",
+      "src/workbench/ai/v4/AgentPanelV4Composer.tsx",
+      "src/workbench/ai/v4/TimelineSelectionChip.tsx",
+      "src/workbench/ai/resident/timelineAgentSurface.tsx",
+      "src/workbench/ai/v4/agentPanelV4Types.ts",
+      "src/workbench/generationCanvas/nodes/BaseGenerationNode.tsx",
+      "src/workbench/generationCanvas/nodes/render/EditableNodeTitle.tsx"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/generation/list/storyboardShotLabel.surfaces.test.ts",
+    "src/workbench/ai/v4/TimelineSelectionChip.test.tsx"
+  ],
+  "class_regression_tests": [
+    "src/workbench/generation/list/storyboardShotLabel.surfaces.test.ts",
+    "src/workbench/ai/v4/TimelineSelectionChip.test.tsx"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/preview/PreviewSourcePanel.tsx",
+      "src/workbench/preview/canvasShotSources.ts",
+      "src/workbench/ai/v4/AgentPanelV4Composer.tsx"
+    ],
+    "rationale": "Removed the lossy storyboard-only bin lookup and the fixed video swatch for every selected item."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "Domain projection only. No dependency controls shot numbering, selection or playback identity.",
+    "exit_criteria": []
+  },
+  "migration": "Read existing graph and timeline fields only. Selection and persisted data are unchanged.",
+  "residual_risks": [
+    "Desktop review must compare direct shots 04 and 09, long titles in both languages, failed images and mixed removal in both themes. No test or visual pass claimed."
+  ],
+  "context": {
+    "kind": "multi-source-drift",
+    "evidence": "画布直接出的视频没有镜号，媒体库、时间轴片段和输入框三处各自只认分镜绑定，结果三处都不显示。"
+  }
+}

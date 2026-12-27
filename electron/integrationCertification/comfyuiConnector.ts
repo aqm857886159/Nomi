@@ -21,6 +21,9 @@ import { resolveComfyWorkflowOutput } from "../catalog/comfyuiWorkflowOutput";
 import { certifyMediaArtifact, type CertificationMediaDependencies, type CertificationMediaEvidence, type CertificationMediaInput, type CertificationMediaKind } from "../providerAdapter/certificationMedia";
 import type { TaskStatus } from "../tasks/responseParsing";
 
+/** ComfyUI 自己说这一单跑失败了。和「没查到、断网、成功却没给东西」不是一回事：只有这一种能结案。 */
+export class ComfyTaskFailedError extends Error {}
+
 /**
  * The ComfyUI certification adapter deliberately contains no second parser or
  * Catalog writer. It prepares the same API workflow/mapping used by the
@@ -237,7 +240,8 @@ export class ComfyUiConnector {
       history = await deps.readHistory(promptId);
       if (history.status === "succeeded" || history.status === "failed") break;
     }
-    if (!history || history.status !== "succeeded") throw new Error(history?.error || "comfy_history_incomplete");
+    if (history?.status === "failed") throw new ComfyTaskFailedError(history.error || "comfy_task_failed");
+    if (history?.status !== "succeeded") throw new Error("comfy_history_incomplete");
     const outputs = history.outputs || [];
     if (outputs.length === 0) throw new Error("comfy_output_missing");
     const expectedKind = deps.expectedKind || prepared.imported.kind;

@@ -305,7 +305,9 @@ function applyCatalogRequestTransform(
   }
 }
 
-type CatalogProvider = GenerationProvider & {
+// 这一家自己按报文指纹封存批过的那一份（`preparedByPayloadHash`），所以不另收 `approvedRequestHash`。
+export type CatalogProvider = Omit<GenerationProvider, "submit"> & {
+  submit: (request: unknown, idempotencyKey: string) => ReturnType<GenerationProvider["submit"]>;
   submitWithContext: (request: unknown, key: string, input: GenerationProviderRequestInputV1) => ReturnType<GenerationProvider["submit"]>;
 };
 

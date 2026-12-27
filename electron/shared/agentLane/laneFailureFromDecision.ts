@@ -13,6 +13,7 @@
 // 这是 2026-09-18 当天第三次撞见同一个形状：修在一个调用点，兄弟调用点没跟上，而且两边都不报错。
 // 所以这次不补那一行，把两个出口收敛到这里：**裸码进不来，出去的一定是人话 + 下一步。**
 
+import type { RuntimeToolDecision } from "../agentCapabilities/transportContracts";
 import { VERB_DECLARATIONS } from "../agentCapabilities/verbDeclarations";
 import { verbMaySubmitGeneration, type VerbEffect, type VerbNextAction } from "../agentCapabilities/verbDeclaration";
 import { safeLaneFailure, scrubGenerationProblem, type LaneToolFailureShape } from "./laneToolContract";
@@ -44,6 +45,13 @@ function submissionFacetsOf(toolName: string): readonly [VerbEffect, VerbNextAct
 
 /** 这个工具发得出付费提交吗。「别重复付费」这类话只说给发得出的。 */
 export const toolMaySubmitGeneration = (toolName: string): boolean => verbMaySubmitGeneration(...submissionFacetsOf(toolName));
+
+/** The two lane ports must forward the same evidence, including the current content. */
+export function laneDecisionFacts(decision: Extract<RuntimeToolDecision, { ok: false }> | null) {
+  const { code, message, now, staleReason, admission, issues, problem, diagnostics, submissionStarted } = decision ?? {};
+  return { code, message, now, staleReason, admission, issues, problem, diagnostics,
+    submissionStarted: typeof submissionStarted === 'boolean' ? submissionStarted : undefined };
+}
 
 export type LaneFailureAdvice = Pick<LaneToolFailureShape, 'message' | 'nextAction' | 'preserveNextActionOnStop'>;
 
@@ -78,6 +86,7 @@ export function laneFailureFromDecision(input: {
   diagnostics?: readonly CapabilityDiagnosticEntry[] | undefined;
   /** 那一面现在的样子（`RuntimeToolDecision.now`）。 */
   now?: string | undefined;
+  staleReason?: LaneToolFailureShape["staleReason"];
   /** 这次调用的入参：只用来认出时间轴失败的是哪种操作（固定词），不进任何文字。 */
   args?: unknown;
 }): LaneToolFailureShape {
@@ -159,6 +168,7 @@ export function laneFailureFromDecision(input: {
   return safeLaneFailure({
     ...(record ? { record } : {}),
     ...(input.now ? { now: input.now } : {}),
+    ...(input.staleReason ? { staleReason: input.staleReason } : {}),
     code,
     message: input.advice?.message ?? projection.message,
     nextAction: input.advice?.nextAction

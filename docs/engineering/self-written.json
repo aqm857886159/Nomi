@@ -43,6 +43,14 @@
       "reason": "制作流程 ProductionRun：按镜头花钱的持久编排——调度、暂停收尾、返工与续拍、预算账本，Nomi 独有"
     },
     {
+      "path": "electron/productionRun/appBatch.ts",
+      "reason": "一次点头发很多单：问的是哪些、答过的直接用、断了怎么接，都是花钱领域规则；记账和防重用现成的 submissionIntent，不另写"
+    },
+    {
+      "path": "electron/productionRun/appOrder.ts",
+      "reason": "不属于项目的一单（试跑脚本、读接入说明、查参考）先记进 ProductionRun 再发，回来分答了、没收、不知道三种，决定能不能再花一次钱"
+    },
+    {
       "path": "electron/productionRun/appSpendDecision.ts",
       "reason": "读图、接入认证和试模型共用 ProductionRun 待批身份，按网页来源、原单结果、显式新单和本地报价决定是否请创作者确认。"
     },
@@ -213,6 +221,10 @@
     {
       "path": "electron/productionRun/resumeOutlook.ts",
       "reason": "制作流程 ProductionRun：按镜头花钱的持久编排——调度、暂停收尾、返工与续拍、预算账本，Nomi 独有"
+    },
+    {
+      "path": "electron/productionRun/runApprovedAdmission.ts",
+      "reason": "一次任务凭哪张同意能发：同意绑住那一份请求的指纹，只放行一次；没有批过的一律不放行——花钱语义，Nomi 独有"
     },
     {
       "path": "electron/productionRun/shot*",
@@ -545,6 +557,10 @@
     {
       "path": "electron/shared/agentCapabilities/shotDiagnosticFields.ts",
       "reason": "写镜拒绝的诊断词表只认三个动词和随包模型档案中的字段，不采集用户设置名或值"
+    },
+    {
+      "path": "electron/shared/agentCapabilities/seenWrite.ts",
+      "reason": "创作对象手改保护。核对分镜草稿及其画布投影、文本节点和时间轴字幕可见字段，区分局部读取、作者新改与 Agent 本次写入。"
     },
     {
       "path": "electron/shared/agentCapabilities/skillWrite.ts",
@@ -1009,6 +1025,14 @@
     {
       "path": "electron/shared/canvas/externalCanvasWrite.ts",
       "reason": "画布节点状态、镜头顺序与时间的领域规则"
+    },
+    {
+      "path": "electron/shared/canvas/approvedRequest.ts",
+      "reason": "点头那一刻封下的请求：哪几处允许晚填（同批先出的图、首尾帧、文字）、发之前怎么填回去——画布镜头之间的先后和花钱语义，Nomi 独有"
+    },
+    {
+      "path": "electron/shared/canvas/approvedRequestSchema.ts",
+      "reason": "上面那份请求过进程边界时的形状"
     },
     {
       "path": "electron/shared/canvas/generationNodeStatus.ts",
@@ -1859,10 +1883,6 @@
       "reason": "生成任务的提交、轮询、取片与本地化，按真钱语义处理失败"
     },
     {
-      "path": "electron/tasks/taskSpend.ts",
-      "reason": "生成任务的提交、轮询、取片与本地化，按真钱语义处理失败"
-    },
-    {
       "path": "electron/tasks/unlocalizedTaskAsset.ts",
       "reason": "生成任务的提交、轮询、取片与本地化，按真钱语义处理失败"
     },
@@ -2300,7 +2320,7 @@
     },
     {
       "path": "electron/browser/prompt/browserPromptExtractionRun.ts",
-      "reason": "内置浏览器里「把一张图写成提示词」：每次读图前问人、按这一次调用铸令牌——按次花钱的领域语义（问人与铸令牌走现成的 confirmSpendAndMintGrant，不自写）"
+      "reason": "内置浏览器里「把一张图写成提示词」：每次读图前问人、这一次调用自己一个 Run——按次花钱的领域语义（问人与发送走现成的 claimAppTask，不自写）"
     },
     {
       "path": "src/workbench/ai/lane/laneClient.ts",
@@ -2512,6 +2532,10 @@
       "exclude": [
         "src/workbench/ai/resident/*Scroll*"
       ]
+    },
+    {
+      "path": "src/workbench/ai/v4/TimelineSelectionChip.tsx",
+      "reason": "选中时间轴片段的只读缩略图，按所用版本、裁剪起点和画布镜号复用现有播放与选区投影"
     },
     {
       "path": "src/workbench/ai/resident/timelineAgentSurface.tsx",
@@ -4070,6 +4094,10 @@
       "reason": "画布上的花钱确认：哪一下回车算点头花钱（⌘ 回车发送的连发不算）"
     },
     {
+      "path": "src/workbench/generationCanvas/spend/nodeMadeWith.ts",
+      "reason": "付费确认卡上写这一镜拿什么做：模型菜单里那一行的名字加参数钮上那一句，同一个模型接了两家写明走哪一家；是 Nomi 确认卡自己要说的话，没有外部库"
+    },
+    {
       "path": "src/workbench/generationCanvas/spend/productionContractView.ts",
       "reason": "画布上的花钱确认：报价卡、锚点检查"
     },
@@ -4082,6 +4110,10 @@
       "reason": "画布上的花钱确认：报价卡、锚点检查"
     },
     {
+      "path": "src/workbench/generationCanvas/spend/shownQuote.ts",
+      "reason": "卡上报过的那一份和现在要发的是不是同一份：是就不再弹，不是照现价再问一次"
+    },
+    {
       "path": "src/workbench/generationCanvas/spend/spendConfirm.ts",
       "reason": "画布上的花钱确认：报价卡、锚点检查"
     },
@@ -4092,6 +4124,14 @@
     {
       "path": "src/workbench/generationCanvas/runner/audioActions.ts",
       "reason": "画布节点的生成执行：提交、轮询、失败归属"
+    },
+    {
+      "path": "src/workbench/generationCanvas/runner/approvedCanvasRequest.ts",
+      "reason": "点头之前把这一批要发的每一份请求造好，随同意交给主进程——画布节点到供应商请求，花钱语义"
+    },
+    {
+      "path": "src/workbench/generationCanvas/runner/canvasNodeTask.ts",
+      "reason": "一个画布节点要发哪一种任务：报价、点头、真发共用这一处判断"
     },
     {
       "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
@@ -7038,6 +7078,10 @@
       "reason": "官网活演示舞台的界面：只挂生产的 GenerationWorkspace / GenerationCanvas"
     },
     {
+      "path": "electron/shared/canvas/projectCoverDerive.ts",
+      "reason": "Nomi 项目封面选哪一张：先成片版本，再画布第一镜，属项目与镜头领域"
+    },
+    {
       "path": "src/config/offlineCatalogBridge.ts",
       "reason": "Nomi 模型目录（档案模型 seedance-2 / gpt-image-2 与供应商行）的离线只读夹具：从设计实验室 nodeComposerBarLabKit 原样搬出，供实验室与官网活演示共用；内容是 Nomi 自己的目录契约，不是通用能力"
     },
@@ -9845,6 +9889,32 @@
       ],
       "whyNotIntegrated": "领域约束：权限回调和调试开关均使用 Electron 原生接口。Nomi 决定哪些会话仅记录权限请求、哪些浏览器配置拒绝请求，以及哪些未打包的开发或端到端测试进程可启用调试端口。",
       "revisitWhen": "当 Nomi 结束会话权限观察期或取消开发及端到端测试的远程调试入口时，复核并删除不再需要的策略分支。"
+    },
+    {
+      "id": "shot-media-display",
+      "capability": "素材抽屉按项目和生成版本显示、搜索镜名，画布和剪辑片库跟随同一镜号",
+      "status": "justified",
+      "paths": [
+        "src/workbench/assets/useAssetLibrarySource.ts",
+        "src/workbench/assets/mentionSuggestionItem.ts",
+        "src/workbench/generation/list/useDisplayShotLabel.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "SWR 条件查询与同键请求去重，已用于读取其他项目的镜名",
+          "source": "https://github.com/vercel/swr/blob/main/src/index/use-swr.ts"
+        },
+        {
+          "name": "Zustand useShallow，两个入口都用它复用浅比较相等的选择结果",
+          "source": "https://github.com/pmndrs/zustand/blob/main/src/react/shallow.ts"
+        },
+        {
+          "name": "TanStack Query 的查询键也能按项目隔离缓存",
+          "source": "https://tanstack.com/query/latest/docs/framework/react/guides/query-keys"
+        }
+      ],
+      "whyNotIntegrated": "查询和订阅已交给 SWR 和 Zustand。素材候选的显示名同时供可见文字、键盘和读屏使用，原始引用名留给已有项目和跨项目复制。换查询库仍要把项目内的生成文件交给 assetShotNames 匹配镜头与版本，导入或归属不唯一时保留文件名。画布和片库通过 selectShotIdentity 找无表首帧唯一对应的视频，再由 resolveDisplayShotLabel 按所属分镜表或已有镜号显示，不能从文件名猜号。",
+      "revisitWhen": "当素材索引能直接返回按项目和结果版本区分的实时镜名，或画布按节点提供含首帧归属的展示镜号时，删掉对应的读取和订阅适配。"
     },
     {
       "id": "browser-test-product-page",

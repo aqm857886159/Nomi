@@ -25,6 +25,43 @@ export function createLaneRequestComposer(deps: {
   const { session, options, tools, gate, renderModelIndex, systemPromptForRun } = deps;
   let consumedContext: LaneComposerContext | undefined;
 
+  // pi 按次复制消息。只给已消费的原话附一次选区，后续请求复用当时的正文。
+  let selection: { input: AgentMessage; persistedAt?: number; text?: string; release?: () => void } | undefined;
+  function changeInput(input?: AgentMessage, persistedAt?: number) {
+    selection?.release?.();
+    selection = input ? { input, persistedAt } : undefined;
+  }
+
+  // custom_message 落盘时 pi 另记时间。刚发送和重建历史时分别认这两个时间，
+  // 但正文和原选区也必须相符，不能只凭同一时刻或同一段文字借用选区。
+  function sameInput(message: AgentMessage) {
+    if (!selection) return false;
+    const { input, persistedAt } = selection;
+    if (isLaneInputMessage(message) && isLaneInputMessage(input)) {
+      return (message.timestamp === input.timestamp || message.timestamp === persistedAt)
+        && message.content === input.content && JSON.stringify(message.details) === JSON.stringify(input.details);
+    }
+    return input.role === 'user' && message.role === 'user' && message.timestamp === input.timestamp
+      && JSON.stringify(message.content) === JSON.stringify(input.content);
+  }
+
+  async function projectEdits(op: LiveLaneOperation, conversation: readonly AgentMessage[], expanded: AgentMessage[]) {
+    let index = conversation.length - 1;
+    while (index >= 0 && conversation[index].role !== 'user' && !isLaneInputMessage(conversation[index])) index--;
+    if (selection && (index < 0 || !sameInput(conversation[index]))) changeInput();
+    const current = selection;
+    const source = expanded[index];
+    const first = !!current && !op.abortRequested && source?.role === 'user'
+      && index === expanded.length - 1 && current.text === undefined;
+    const selected = await options.toolLifecycle?.modelInput?.(session.metadata.id, expanded, first);
+    if (!current || selection !== current || source?.role !== 'user' || op.abortRequested) return;
+    current.text ??= selected ? selected.text : '';
+    if (!current.text) return;
+    expanded[index] = { ...source, content: typeof source.content === 'string'
+      ? source.content + '\n\n' + current.text : [...source.content, { type: 'text', text: current.text }] };
+    if (selected) current.release = selected.attached();
+  }
+
   async function expandCreatorInputs(messages: readonly AgentMessage[]): Promise<AgentMessage[]> {
     options.input?.resetPdfStash?.();
     return Promise.all(messages.map(async (message, index): Promise<AgentMessage> => {
@@ -51,6 +88,7 @@ export function createLaneRequestComposer(deps: {
 
   return {
     /** 这一次请求用的是哪句话的选区和版本号（点头时要核对它没过期）。 */
+    changeInput,
     consumedContext: () => consumedContext,
     compose: async (op: LiveLaneOperation, messages: readonly AgentMessage[]): Promise<AgentMessage[]> => {
       // 存进对话文件的系统行只是 pi 记工具表用的，真正的头在下面现拼。
@@ -71,6 +109,7 @@ export function createLaneRequestComposer(deps: {
       consumedContext = input?.details;
       if (input) options.input?.activate(input.details);
       const expanded = await expandCreatorInputs(conversation);
+      await projectEdits(op, conversation, expanded);
       return head ? [head, ...expanded] : expanded;
     },
   };

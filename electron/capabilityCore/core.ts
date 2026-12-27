@@ -50,7 +50,7 @@ type TaskResultLike = {
 /** runTask 的形状（注入式）：传输层把它递给模型试跑（model.onboarding.try），那一路与画布同一个执行器。 */
 export type RunTaskFn = (
   payload: { vendor: string; request: unknown },
-  admission: import("../tasks/taskSpend").RunApprovedAdmission,
+  admission: import("../productionRun/runApprovedAdmission").RunApprovedAdmission,
   options: { idempotencyKey: import("../shared/generationIdempotencyKey").BoundIdempotencyKey },
 ) => Promise<TaskResultLike>
 
