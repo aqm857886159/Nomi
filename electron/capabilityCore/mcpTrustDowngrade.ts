@@ -46,7 +46,7 @@ export async function handleTrustDowngrade(
   const runId = typeof input.built.runId === 'string' ? input.built.runId : ''
   let challenge: GenerationGateChallengeProjection
   try {
-    challenge = await deps.invokeForRequest('production.trust-challenge', { projectId, runId }) as GenerationGateChallengeProjection
+    challenge = await deps.invokeForRequest('production.trust-challenge', { projectId, leaseHandle: input.built.leaseHandle, runId }) as GenerationGateChallengeProjection
   } catch (error) {
     // 算不出正数上限 → 不弹、直接拒绝（永不 ¥0）。其余错误照常上抛，别把真故障洗成「没批准」。
     if ((error as { code?: unknown })?.code === 'human_approval_required') {
