@@ -38,6 +38,8 @@ export const METRICS = Object.freeze([
   'rejectedPerTurn',
   'editBatchMs',
   'captionBatchMs',
+  'autoCaptionsMs',
+  'trimWithCaptionsMs',
   'landingSyncWork',
   'landingDirManifestReads',
   'landingSyncIpcCalls',

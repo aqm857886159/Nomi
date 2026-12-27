@@ -101,6 +101,13 @@ export const zhTimelinePreview = {
     panels: { source: '镜头 / 素材', inspector: '属性', assistant: 'Nomi' },
     presets: { default: '默认', focus: '专注剪辑', result: '结果全屏', portrait: '竖屏预览' },
   },
+  autoCaptions: {
+    action: '自动字幕', noSound: '时间轴上还没有带声音的片段（静音的不算）', busy: '正在听',
+    ask: '第一次要先下载识别文件，约 {{megabytes}} MB，大概 {{minutes}} 分钟', download: '下载', later: '先不下',
+    listening: '在听第 {{at}} 段，共 {{of}} 段', secondsLeft: '约还要 {{seconds}} 秒', minutesLeft: '约还要 {{minutes}} 分钟', stop: '停',
+    added: '加了 {{lines}} 句字幕', silent: '没听到有人说话', already: '说话的地方都有字幕了',
+    failed: '{{clips}} 段没听成', lost: '{{clips}} 段的原文件找不到了', join: '，', retry: '再试一次', view: '查看', close: '关闭',
+  },
   textStyle: {
     sample: '字幕', color: '颜色', position: '位置', all: '应用到全部字幕', captions: '字幕',
     size: '字号',
@@ -224,6 +231,13 @@ export const enTimelinePreview = {
     title: 'Layout', panelsTitle: 'Panels', presetsTitle: 'Presets', reset: 'Restore defaults',
     panels: { source: 'Shots / assets', inspector: 'Inspector', assistant: 'Nomi' },
     presets: { default: 'Default', focus: 'Focus edit', result: 'Result fullscreen', portrait: 'Portrait preview' },
+  },
+  autoCaptions: {
+    action: 'Auto captions', noSound: 'No clip with sound on the timeline yet (muted ones don’t count)', busy: 'Listening',
+    ask: 'First use needs the speech files: about {{megabytes}} MB, roughly {{minutes}} min', download: 'Download', later: 'Not now',
+    listening: 'Listening to clip {{at}} of {{of}}', secondsLeft: 'about {{seconds}}s left', minutesLeft: 'about {{minutes}} min left', stop: 'Stop',
+    added: 'Captions added: {{lines}}', silent: 'No speech found', already: 'All speech already has captions',
+    failed: 'Clips that failed: {{clips}}', lost: 'Clips with missing files: {{clips}}', join: ' · ', retry: 'Try again', view: 'View', close: 'Close',
   },
   textStyle: {
     sample: 'Sub', color: 'Color', position: 'Position', all: 'Apply to all captions', captions: 'Captions',

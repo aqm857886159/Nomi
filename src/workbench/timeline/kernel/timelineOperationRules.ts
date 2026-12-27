@@ -22,9 +22,12 @@ import { copyOf, paste, type TimelineClipboard } from './timelinePaste'
 export type TimelinePlacement = { clip: TimelineClip; startFrame: number; trackId?: string }
 
 /** 只有我们自己代码能用的操作和参数。给模型的那张表里没有它们，模型填了会在解析时被拒。 */
+export type SpokenLine = Span & Pick<TimelineTextClip, 'text' | 'sourceNodeId'>
 export type CaptionEdit = { preset: string } | { color: string } | { scale: number } | { y: number } | { fontFamily: TextFontId }
 
 type HostOperations = {
+  /** 从声音里听出来的字幕，一次上齐。放哪几帧由 spokenCaptions.ts 算好，互相不叠。 */
+  'spoken-captions': { lines: readonly SpokenLine[] }
   /** 换成片画幅。谁换的（创作者、分镜）决定换得动换不动，见 composition.ts。 */
   aspect: { aspectRatio: PreviewAspectRatio; authority: 'storyboard' | 'explicit' }
   'caption-look': { clipId: string; applyToAll: boolean; edit: CaptionEdit }
@@ -46,7 +49,7 @@ type TimelineOperationKind = ModelTimelineOperation['kind'] | keyof HostOperatio
 type OperationOf<K extends TimelineOperationKind> = K extends keyof HostOperations ? { kind: K } & HostOperations[K] : Extract<ModelTimelineOperation, { kind: K }>
 export type TimelineOperation = { [K in TimelineOperationKind]: OperationOf<K> }[TimelineOperationKind]
 
-/** 镜头挪了位置或长短的操作交回 ShotsChanged，别的轨统一在 applyOperationRule 里跟；其余操作直接交回时间轴。换素材（replace）也直接交回：只许动那一镜自己。 */
+/** 镜头挪了位置或长短的操作交回 ShotsChanged，别的轨统一在 applyOperationRule 里跟；其余操作直接交回时间轴。 */
 type Rule<K extends TimelineOperationKind> = (timeline: KeptTimeline, operation: OperationOf<K>, notes: Notes) => KeptTimeline | KeptShots
 
 /** 成组拖动最多能挪多少：选中的不压到没选中的，也不越过 0。跟着选中镜头一起走的不算挡路。 */
@@ -187,7 +190,7 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
       textClips: without(timeline.textClips, (clip) => ids.has(clip.id)),
       transitions: timeline.transitions && without(timeline.transitions, (item) => ids.has(item.fromClipId) || ids.has(item.toClipId)),
     }
-    if (!ripple && !closeAllGaps) return after
+    if (!ripple && !closeAllGaps) return { after, wordsOnly: true }
     // 只收真正空出来的时间：还有别的镜头占着的不收。背景图、声音、字幕不算占着。
     const shots = shotsOf(timeline).all, left: Span[] = shots.filter((shot) => !ids.has(shot.id))
     const freed = closeAllGaps ? uncovered({ startFrame: 0, endFrame: lastEndOf(left) }, left)
@@ -220,7 +223,7 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
     const shots = shotsOf(timeline)
     if (ripple && !shots.all.includes(clip)) refuse('trim_ripple_needs_shot', 'operation.ripple', `${clipId} is not a shot of its own, so no later shot follows its length`)
     const image = clip.type === 'image'
-    const captions = timeline.textClips.filter((item) => item.startFrame >= clip.startFrame && item.startFrame <= clip.endFrame && shotUnder(shots, item) === clip).length
+    const captions = timeline.textClips.filter((item) => item.startFrame >= clip.startFrame && item.startFrame <= clip.endFrame && !item.spoken && shotUnder(shots, item) === clip).length
     // 变长多少（负数是变短），停在先碰到的那条边界上。现在的边永远算合法：老项目里已经重叠的片段也能照常裁。
     const wanted = edge === 'left' ? -deltaFrame : deltaFrame, least = Math.min(0, Math.max(1, captions) - clip.endFrame + clip.startFrame)
     const inSource = image ? Infinity : edge === 'left' ? clip.offsetStartFrame : clip.startFrame - clip.offsetStartFrame + clip.frameCount - clip.endFrame
@@ -272,6 +275,15 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
     const issue = resolveTimelineTransitionFeedback(timeline.tracks, transitions).find((entry) => samePair(entry.transition) && entry.reason)
     if (issue?.reason) refuseTransition(timeline, issue.reason, fromClipId, toClipId)
     return { ...timeline, transitions }
+  },
+  'spoken-captions'(timeline, { lines }) {
+    const taken = takenIds(timeline)
+    const added = lines.map((line) => {
+      const id = freeId(taken, 'spoken-caption')
+      taken.add(id)
+      return bringIn(withDefaultLook({ ...line, id, style: 'caption', spoken: true }))
+    })
+    return { ...timeline, textClips: [...timeline.textClips, ...added] }
   },
   'caption-look'(timeline, { clipId, applyToAll, edit }) {
     return applyTextLayout(timeline, clip => {
@@ -410,7 +422,7 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
       ...source, unseen: current.unseen, id: clipId, startFrame: current.startFrame, endFrame: current.startFrame + shown, frameCount: image ? shown : next.frameCount,
       offsetStartFrame: from, offsetEndFrame: image ? 0 : left - shown, ...(current.framings ? { framings: current.framings } : {}), ...(current.audio && !image ? { audio: resolveClipAudio(current.audio, shown) } : {}),
     }
-    if (trackAccepts(track, swapped.type)) return withClip(timeline, at, swapped)
+    if (trackAccepts(track, swapped.type)) return { after: withClip(timeline, at, swapped), wordsOnly: true, resized: true }
     const target = requireTrack(timeline, trackFor(timeline, swapped, 'operation.sourceId'), 'operation.sourceId')
     return { after: withTrackClips(withTrackClips(timeline, track.id, without(track.clips, (clip) => clip === current)), target.id, [...target.clips, swapped]) }
   },

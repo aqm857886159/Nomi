@@ -1057,3 +1057,4 @@
 - [2026-12-24-agent-timeline-tools-flat](2026-12-24-agent-timeline-tools-flat.md)
 - [2026-12-24-canvas-text-blocks](2026-12-24-canvas-text-blocks.md)
 - [2026-12-24-canvas-text-writing](2026-12-24-canvas-text-writing.md)
+- [2026-12-27-auto-captions](2026-12-27-auto-captions.md)

@@ -32,7 +32,7 @@ export const LOCAL_SPEECH_ARCHETYPE: ModelArchetype = {
       checkedAt: "2026-09-17",
       vendorKey: "local-speech",
       covers:
-        "whisper-server POST /inference multipart: file + language(auto) + response_format(verbose_json) + temperature; 回 {text, segments[{start,end,text}], detected_language, detected_language_probability}。2026-09-17 以 0.0.10 二进制对真素材实跑验证过该请求与响应形状。",
+        "whisper-server POST /inference multipart: file + language + response_format(verbose_json); 回 {text, segments[{start,end,text}], detected_language}。以 0.0.10 二进制对真素材实跑验证过该请求与响应形状。",
     },
   ],
   modes: [

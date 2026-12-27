@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { wrapTextToWidth } from './textLayout'
+import { CAPTION_PRESETS, resolveTextBox, wrapTextToWidth } from './textLayout'
+import type { TimelineTextClip } from './timelineTypes'
 
 // 等宽度量：每个码点算 1 个单位宽。让折行断言可预测（真实 canvas 传 ctx.measureText().width）。
 const unitMeasure = (text: string): number => Array.from(text).length
@@ -41,5 +42,29 @@ describe('wrapTextToWidth（预览 word-break:break-word 的单一折行规范�
 
   it('限宽至少为 1，避免 0/负宽死循环', () => {
     expect(wrapTextToWidth('ab', 0, unitMeasure)).toEqual(['a', 'b'])
+  })
+})
+
+describe('字幕没挪过时放在哪', () => {
+  const caption = (extra: Partial<TimelineTextClip> = {}): TimelineTextClip =>
+    ({ id: 'c', text: '今天我们聊聊剪辑', style: 'caption', startFrame: 0, endFrame: 30, look: { preset: 'classic-white-stroke' }, ...extra })
+  /** 两行字的最低处，占画面高的几成。 */
+  const lowest = (clip: TimelineTextClip, width: number, height: number) => {
+    const box = resolveTextBox(clip, width, height)
+    return (box.centerY + box.fontSizePx * (box.lineHeight + (box.hasBackdrop ? 0.26 : 0))) / height
+  }
+  const newLooks = CAPTION_PRESETS.filter(({ preset }) => preset !== 'legacy-bar').map(({ preset }) => preset)
+
+  it.each(newLooks)('竖屏：%s 两行也不低过画面的 76%，短视频软件底下那排字和按钮挡不住', (preset) => {
+    for (const [width, height] of [[1080, 1920], [1080, 1440], [1080, 1350]]) {
+      expect(lowest(caption({ look: { preset } }), width, height)).toBeLessThanOrEqual(0.76)
+      expect(resolveTextBox(caption({ look: { preset } }), width, height).centerY).toBeGreaterThan(height * 0.6)
+    }
+  })
+
+  it('横屏、旧样式、自己挪过的都不动', () => {
+    expect(resolveTextBox(caption(), 1920, 1080).centerY).toBeCloseTo(1080 * 0.86)
+    expect(resolveTextBox(caption({ look: undefined }), 1080, 1920).centerY).toBeCloseTo(1920 * 0.86)
+    expect(resolveTextBox(caption({ position: { x: 0.5, y: 0.9 } }), 1080, 1920).centerY).toBeCloseTo(1920 * 0.9)
   })
 })

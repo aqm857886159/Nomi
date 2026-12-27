@@ -20,6 +20,12 @@ const state = vi.hoisted(() => ({
     ],
   } as Record<string, unknown>,
   nextError: null as Error | null,
+  // 本机引擎每一句都带词的时间；关掉 = 云端那种只有句子的稿。
+  timed: true,
+}));
+const withWords = vi.hoisted(() => (raw: Record<string, unknown>) => ({
+  ...raw,
+  segments: (raw.segments as { start: number; end: number; text: string }[]).map((s) => ({ words: [{ start: s.start, end: s.end, text: s.text }], ...s })),
 }));
 
 vi.mock("electron", () => ({
@@ -82,7 +88,7 @@ vi.mock("../audioTaskRunner", () => ({
   runAudioTask: vi.fn(async (input: unknown) => {
     state.audioTaskCalls.push(input);
     if (state.nextError) throw state.nextError;
-    return { id: "task-audio-1", kind: "transcribe", status: "succeeded", assets: [], raw: state.nextRaw };
+    return { id: "task-audio-1", kind: "transcribe", status: "succeeded", assets: [], raw: state.timed ? withWords(state.nextRaw) : state.nextRaw };
   }),
 }));
 
@@ -120,7 +126,7 @@ import {
   runTranscription,
   transcribeVideo,
 } from "./understanding";
-import { projectTranscriptSegments, secondsToFrame } from "./transcriptCache";
+import { persistCachedTranscriptAsset, projectTranscriptSegments, secondsToFrame } from "./transcriptCache";
 
 const LEG = { vendorKey: "local-speech", modelKey: "whisper-cpp-local" };
 /** 已经点过头的那一单：发这一份，照真的准入走一遍。 */
@@ -184,6 +190,7 @@ beforeEach(() => {
   state.audioTaskCalls = [];
   state.nextTrack = { url: "nomi-local://cache/audio.mp3", hasAudio: true, durationSeconds: 12 };
   state.nextError = null;
+  state.timed = true;
   state.nextRaw = {
     text: "Hello world Price is fifty",
     language: "en",
@@ -429,12 +436,46 @@ describe("understanding.ts · single transcription owner", () => {
     expect(() => readTranscript({ projectId: project.id, sourceAssetId: image.id })).toThrow(TranscriptServiceError);
   });
 
-  it("每个词的时间一路存进素材的稿、重开后还在；没有词的旧稿照样一句不丢", async () => {
+  it.each([
+    ["本机旧版听的稿时间不准：当没听过，重听", "local-speech", "untranscribed", 0],
+    ["云端的稿本来就没有词：照用", "openai", "complete", 1],
+  ])("一个词的时间都没有的稿：%s", async (_what, vendorKey, status, count) => {
+    const project = setupProjectWorld();
+    const video = writeVideoAsset(project.id, "old.mp4", "old-bytes");
+    state.timed = false;
+    state.nextRaw = { language: "zh", segments: [{ start: 2, end: 3, text: "只有句子" }] };
+    const { asset } = await transcribeVideo({
+      projectId: project.id, videoUrl: video.url, sourceAssetId: video.id,
+      leg: LEG, send: sendApproved(project.id), signal: new AbortController().signal,
+    });
+    persistCachedTranscriptAsset(project.id, { ...asset, vendorKey });
+    expect(readTranscript({ projectId: project.id, sourceAssetId: video.id })).toMatchObject({ status, totalSegments: count });
+    resetTranscriptCacheForTests();
+    expect(readTranscript({ projectId: project.id, sourceAssetId: video.id })).toMatchObject({ status, totalSegments: count });
+  });
+
+  it("两边同时要同一份：先来的停了，还要的那边照样拿到稿", async () => {
+    const project = setupProjectWorld();
+    const video = writeVideoAsset(project.id, "shared.mp4", "shared-bytes");
+    const ask = (signal: AbortSignal) => transcribeVideo({
+      projectId: project.id, videoUrl: video.url, sourceAssetId: video.id,
+      leg: LEG, send: sendApproved(project.id), signal,
+    });
+    const stop = new AbortController();
+    const stopped = ask(stop.signal);
+    const wanted = ask(new AbortController().signal);
+    stop.abort();
+    await expect(stopped).rejects.toThrow();
+    await expect(wanted).resolves.toMatchObject({ hasAudio: true, segments: [{ text: "Hello world" }, {}, {}] });
+  });
+
+  it("每个词的时间一路存进素材的稿、重开后还在；缺了词的那句照样不丢", async () => {
     const project = setupProjectWorld();
     await setProjectFps(project.id, 30);
     const video = writeVideoAsset(project.id, "talk.mp4", "talk-bytes");
     const words = [{ start: 0.5, end: 0.8, text: "先" }, { start: 0.8, end: 1.1, text: "听。" }];
     state.nextRaw = { language: "zh", segments: [{ start: 0.5, end: 1.1, text: "先听。", words }, { start: 2, end: 3, text: "旧稿这句没有词" }] };
+    state.timed = false;
     await transcribeVideo({
       projectId: project.id, videoUrl: video.url, sourceAssetId: video.id,
       leg: LEG, send: sendApproved(project.id), signal: new AbortController().signal,

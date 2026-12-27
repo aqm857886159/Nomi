@@ -63,6 +63,8 @@ export function timelineProject(id, timeline, fixtures = [], viewport = { width:
     nomiDir: path.join(root, '.nomi'),
     /** 项目目录：要在外面动它的素材文件时用。 */
     root,
+    /** 设置和项目放在哪：要预先放一份软件自己存过的东西时用。 */
+    world,
     savedTimeline() {
       const saved = JSON.parse(fs.readFileSync(projectFile, 'utf8'))
       return saved.payload?.timeline ?? saved.timeline

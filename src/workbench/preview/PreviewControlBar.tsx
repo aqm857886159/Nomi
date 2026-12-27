@@ -1,10 +1,11 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconChevronDown, IconLetterCase, IconMaximize, IconMinimize, IconPlayerPause, IconPlayerPlay, IconPlayerSkipBack, IconPlayerSkipForward, IconSubtitles, IconVolume, IconVolumeOff } from '@tabler/icons-react'
-import { WorkbenchButton, WorkbenchIconButton } from '../../design'
+import { ICON_TIERS, WorkbenchButton, WorkbenchIconButton } from '../../design'
 import { cn } from '../../utils/cn'
 import { timelineTimecodePrecise } from '../timeline/timelineTimecode'
 import { useWorkbenchStore } from '../workbenchStore'
+import { AutoCaptionsButton, AutoCaptionsNotice } from './AutoCaptions'
 import { CONTROL_ICON_BUTTON_CLASS } from './previewControlTokens'
 
 // 播放器控制条（2026-08-03 从 TimelinePreview 抽出：那个文件已 812 行超 800 门岗，
@@ -20,6 +21,7 @@ import { CONTROL_ICON_BUTTON_CLASS } from './previewControlTokens'
 // 契约（设计系统 §4.1 C1/C4）：可点即有效，否则禁用 + 说明为什么。
 // 禁用的 <button> 自己不触发 title，得靠外层 <span title> —— 沿用 NodeGenerationComposer 的既有范式。
 
+const TEXT_MENU_ITEM = 'flex w-full items-center gap-2 rounded-[var(--nomi-radius-sm)] px-2 py-1.5 text-left text-caption text-[var(--workbench-ink)] hover:enabled:bg-[var(--workbench-hover)] disabled:opacity-40'
 const CURRENT_FIELD = '__CURRENT_TIME__'
 
 function PreviewTimecode({
@@ -71,6 +73,7 @@ export const PreviewControlBar = React.memo(function PreviewControlBar({
   const { t } = useTranslation()
   return (
     <div className={cn('workbench-preview-player__control-bar', 'relative z-[3] h-10 shrink-0 w-full flex items-center justify-between px-2', 'border-t border-nomi-line-soft bg-[var(--workbench-surface)] [container-type:inline-size]')} role="toolbar" aria-label={t('timelinePreview.controls')}>
+      <AutoCaptionsNotice className="absolute bottom-full right-2 mb-1 max-w-[calc(100%-16px)]" />
       <div className="workbench-preview-player__control-group flex min-w-0 flex-1 items-center gap-1" data-control-scope="transport" aria-label={t('timelinePreview.controls')}>
         <WorkbenchIconButton className={cn('workbench-preview-player__play', 'h-7 w-7 rounded-full border-0 bg-[var(--nomi-ink)] text-[var(--nomi-paper)]')} label={playing ? t('timelinePreview.pause') : t('timelinePreview.play')} icon={playing ? <IconPlayerPause size={15} /> : <IconPlayerPlay size={15} />} onClick={onTogglePlayback} disabled={isEmpty} title={isEmpty ? t('timelinePreview.emptyTimeline') : undefined} />
         <WorkbenchIconButton className={CONTROL_ICON_BUTTON_CLASS} label={t('timelinePreview.previousFrame')} title={t('timelinePreview.previousFrameShortcut')} icon={<IconPlayerSkipBack size={15} />} onClick={() => onStepFrame(-1)} disabled={isEmpty} />
@@ -83,7 +86,8 @@ export const PreviewControlBar = React.memo(function PreviewControlBar({
             <IconSubtitles size={14} /><span className="[@container_(max-width:440px)]:hidden">{t('timelinePreview.text')}</span><IconChevronDown size={12} />
           </WorkbenchButton>
           {textMenuOpen ? <div className="absolute bottom-full right-0 z-[5] mb-1 min-w-[148px] rounded-[var(--nomi-radius)] border border-[var(--workbench-border)] bg-[var(--nomi-paper)] p-1 shadow-workbench-pop" role="menu">
-            {(['caption', 'title'] as const).map((style) => <button key={style} type="button" role="menuitem" className="flex w-full items-center gap-2 rounded-[var(--nomi-radius-sm)] px-2 py-1.5 text-left text-caption text-[var(--workbench-ink)] hover:bg-[var(--workbench-hover)]" onClick={() => onAddText(style)}><IconLetterCase size={14} /><span>{style === 'caption' ? t('timelinePreview.caption') : t('timelinePreview.titleCard')}</span></button>)}
+            <AutoCaptionsButton role="menuitem" className={cn(TEXT_MENU_ITEM, 'h-auto justify-start border-0 bg-transparent font-normal')} onClick={() => onTextMenuOpenChange(false)} />
+            {(['caption', 'title'] as const).map((style) => <button key={style} type="button" role="menuitem" className={TEXT_MENU_ITEM} onClick={() => onAddText(style)}><IconLetterCase {...ICON_TIERS.corner} /><span>{style === 'caption' ? t('timelinePreview.caption') : t('timelinePreview.titleCard')}</span></button>)}
           </div> : null}
         </div>
         <WorkbenchIconButton className={CONTROL_ICON_BUTTON_CLASS} label={muted ? t('timelinePreview.unmute') : t('timelinePreview.mute')} title={muted ? t('timelinePreview.unmute') : t('timelinePreview.mute')} icon={muted ? <IconVolumeOff size={15} /> : <IconVolume size={15} />} onClick={() => onMutedChange(!muted)} />

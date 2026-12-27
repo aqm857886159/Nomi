@@ -36,7 +36,7 @@ export function captionPaint(clip: TimelineTextClip) {
 export function resolveOverlayTransform(clip: TimelineTextClip, portrait = false): OverlayTransform {
   const raised = portrait && captionPreset(clip).preset !== 'legacy-bar'
   return {
-    position: clip.position ?? (raised ? { x: 0.5, y: 0.78 } : DEFAULT_TEXT_POSITION[clip.style]),
+    position: clip.position ?? (raised ? { x: 0.5, y: 0.68 } : DEFAULT_TEXT_POSITION[clip.style]),
     scale: clampScale(clip.scale ?? 1),
     rotation: clip.rotation ?? 0,
   }
