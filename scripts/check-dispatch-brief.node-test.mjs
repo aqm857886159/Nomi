@@ -338,7 +338,8 @@ describe('归谁：实现线和设计线派工前点名现成库或唯一主人'
     assert.deepEqual(checkDesign('归谁：唯一主人（electron/shared/canvas/edgeAdmission.ts）'), [])
     assert.deepEqual(checkDesign('- **归谁**: 现成库(zod)'), [])
     assert.deepEqual(checkDesign('归谁: @xyflow/react'), [])
-    assert.deepEqual(checkDesign('归谁: `scripts/check-dispatch-brief.mjs`'), [])
+    // 点一个仓里没有的路径：点真文件的话，结果跟着那个文件最近被修过几次变（发版候选那趟就是这么红的）。
+    assert.deepEqual(checkDesign('归谁: `scripts/no-such-owner.mjs`'), [])
   })
 
   test('直接按文件名或首行识别派工类型，验收和调研不要求归属', () => {
