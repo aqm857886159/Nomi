@@ -1,4 +1,5 @@
 import { MAY_STILL_BE_BILLED } from '../../../electron/shared/nomiErrorCodes'
+import { PAUSED_WORD } from '../../../electron/shared/contracts/pausedFeatures'
 export const zhOnboardingProviders = {
   apimartConnect: {
     pageTitle: '连接 APIMart',
@@ -462,7 +463,7 @@ export const zhOnboardingProviders = {
     configuring: '配置中',
     needsSetup: '待设置',
     disabled: '已关闭',
-    paused: '暂时停用',
+    paused: PAUSED_WORD.zh,
     notConnected: '待接入',
     count: {
       ready: '{{count}} 个可使用',
@@ -1854,7 +1855,7 @@ export const enOnboardingProviders = {
     configuring: 'Configuring',
     needsSetup: 'Needs setup',
     disabled: 'Disabled',
-    paused: 'Paused for now',
+    paused: PAUSED_WORD.en,
     notConnected: 'Not connected',
     count: {
       ready: '{{count}} ready to use',

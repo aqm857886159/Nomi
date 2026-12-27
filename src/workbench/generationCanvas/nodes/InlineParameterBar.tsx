@@ -189,7 +189,7 @@ export default function InlineParameterBar({
   const modelSelectValue = unavailableModel ? SAVED_MODEL_VALUE : forceLeadingModelSelected && leadingModelOption ? '' : modelSelect.modelValue
   const neverTruncateModel = Boolean(leadingModelOption?.neverTruncate && modelSelectValue === '')
   const retiredLabel = t('generationCommon.parameters.retired')
-  // 选着的模型被名单停住：名字留着、后面跟那句话，发送键灰着（价钱照印）。换一个就好；已经发出去的不受影响。
+  // 选着的模型被名单停住：名字留着、后面跟「暂时停用」，整句在点开的菜单里，发送键灰着（价钱照印）。换一个就好；已经发出去的不受影响。
   const pausedSentence = unavailableModel?.paused ? t('common.modelPaused') : undefined
   const mergedModelOptions = React.useMemo(() => {
     const base = leadingModelOption ? [{ value: '', ...leadingModelOption }, ...modelSelect.modelOptions] : modelSelect.modelOptions
@@ -556,7 +556,7 @@ export default function InlineParameterBar({
           triggerWrap={yielding}
           boardAnchor={unavailableModel?.retired ? 'retired.node-model-chip' : pausedSentence ? 'paused.model-chip' : modelChipBoardAnchor ?? 'bar.model'}
           className={modelChipClass}
-          triggerBadge={unavailableModel?.retired ? { text: retiredLabel, tone: 'danger' } : pausedSentence ? { text: pausedSentence, tone: 'muted' } : undefined}
+          triggerBadge={unavailableModel?.retired ? { text: retiredLabel, tone: 'danger' } : pausedSentence ? { text: t('common.pausedWord'), tone: 'muted' } : undefined}
           value={modelSelectValue}
           options={mergedModelOptions}
           onChange={(id) => (id || !leadingModelOption ? modelSelect.onModelPick(id) : onModelChange(''))}

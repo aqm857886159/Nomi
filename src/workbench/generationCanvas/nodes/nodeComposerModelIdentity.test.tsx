@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MantineProvider } from '@mantine/core'
 import { expect, it, vi } from 'vitest'
-import { PAUSED_MODEL_SENTENCE } from '../../../../electron/shared/contracts/pausedFeatures'
+import { PAUSED_MODEL_SENTENCE, PAUSED_WORD } from '../../../../electron/shared/contracts/pausedFeatures'
 import { RETIRED_MODELS } from '../../../../electron/shared/modelRetirement'
 import i18n from '../../../i18n'
 import { buildNomiTheme } from '../../../theme/nomiTheme'
@@ -120,7 +120,11 @@ it.each(['zh-CN', 'en'])('says the chosen model is paused next to its name, grey
     const stopped = footerOf('stopped')
     const chip = stopped.querySelector('[data-board="paused.model-chip"]')
     expect(chip?.textContent).toContain('Stopped Paint')
-    expect(chip?.textContent).toContain(PAUSED_MODEL_SENTENCE[locale === 'en' ? 'en' : 'zh'])
+    // 钮上只放得下一个词；整句在菜单里和发送键上。
+    const spoken = locale === 'en' ? 'en' : 'zh'
+    expect(chip?.textContent).toContain(PAUSED_WORD[spoken])
+    expect(chip?.textContent).not.toContain(PAUSED_MODEL_SENTENCE[spoken])
+    expect(stopped.innerHTML).toContain(PAUSED_MODEL_SENTENCE[spoken])
     expect(stopped.querySelector<HTMLButtonElement>(`button[aria-label^="${sendLabel}"]`)?.disabled).toBe(true)
     expect(stopped.textContent).toContain('12')
     // 没被停的那个：钮照常能点，不出现那句话。

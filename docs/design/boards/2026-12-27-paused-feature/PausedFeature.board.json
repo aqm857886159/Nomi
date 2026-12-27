@@ -69,8 +69,8 @@
     },
     {
       "where": "模型钮后面 · 最长的模型名加英文最长",
-      "max": "「Seedance 2.5 Pro Fast」加「Paused for now. Pick another to keep going.」",
-      "source": "electron/shared/contracts/pausedFeatures.ts（PAUSED_MODEL_SENTENCE）",
+      "max": "「Seedance 2.5 Pro Fast」加「Paused」；中文加「暂时停用」",
+      "source": "electron/shared/contracts/pausedFeatures.ts（PAUSED_WORD）",
       "layout": "底栏放不下时换到第二行，发送键和价钱不动",
       "board": "PausedFeature",
       "element": "paused.model-chip"
@@ -317,13 +317,13 @@
       "status": "implemented",
       "anchor": "未定",
       "assertions": [
-        "停着时点不动、说同一句话；对话照样能发"
+        "停着时钮和前面那个空格都灰着、点不动，说同一句话；对话照样能发"
       ]
     },
     {
       "id": "paused.model-chip",
       "region": "图片、视频、声音节点底栏的模型钮",
-      "label": "模型名后面跟灰色小字「暂时停用，换一个能接着做」；价钱照印，旁边的发送键灰着",
+      "label": "模型名后面跟灰色小字「暂时停用」，整句在点开的菜单第一行；价钱照印，旁边的发送键灰着",
       "change": "added",
       "states": [
         "disabled",
@@ -335,7 +335,7 @@
       "status": "implemented",
       "anchor": "未定",
       "assertions": [
-        "名单停了选着的模型，十分钟内名字后面出现那句话、发送键点不动；已经发出去的照常出结果",
+        "名单停了选着的模型，十分钟内名字后面出现「暂时停用」、发送键点不动；已经发出去的照常出结果",
         "换一个模型，发送键马上能点；名单改回来，原来那个也自己恢复"
       ]
     },

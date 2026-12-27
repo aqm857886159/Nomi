@@ -29,6 +29,9 @@ export const PAUSED_MODEL_SENTENCE = {
   en: 'Paused for now. Pick another to keep going.',
 } as const
 
+/** 地方窄的时候（模型钮、设置里那一行的状态）只说这个词，整句在点开的菜单里。 */
+export const PAUSED_WORD = { zh: '暂时停用', en: 'Paused' } as const
+
 const pausedModelSchema = z.object({
   /** 目录里的供应商和型号，按字面相等：同一个型号别家还能用，就只停这一家的。 */
   vendor: z.string().trim().min(1),

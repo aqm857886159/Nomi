@@ -39,6 +39,7 @@ const tag = `${locale === 'en' ? 'en' : 'zh'}-${scheme}`
 const evidence = walkEvidenceDir({ checkouts: [repoRoot] })
 const SENTENCE = uiText(locale, 'common.featurePaused')
 const MODEL_SENTENCE = uiText(locale, 'common.modelPaused')
+const PAUSED_WORD = uiText(locale, 'common.pausedWord')
 const ID = 'paused-feature'
 const SAVED = 'paused-features.json'
 /** 名单变了到界面跟上：产品自己说的十分钟（或压短后的两秒），再给一次取回和一次重画。 */
@@ -319,9 +320,9 @@ await scene('one-model', async ({ site, vendor, open }) => {
 
   site.reply = listOfModels('paint-one')
   await expect(chip, '名字还在，后面说停用').toContainText('Paint One', { timeout: NEXT_ROUND })
-  await expect(chip).toContainText(MODEL_SENTENCE)
+  await expect(chip).toContainText(PAUSED_WORD)
   await expect(send).toBeDisabled()
-  ok(`停一个模型：名字后面写着「${MODEL_SENTENCE}」，发送键灰着`)
+  ok(`停一个模型：名字后面写着「${PAUSED_WORD}」，发送键灰着`)
   await shot({ win }, '4-model-paused')
   vendor.release()
   await expect(node.locator('img[src^="nomi-local:"]').first(), '停之前发出去的那张照常出图').toBeVisible({ timeout: NEXT_ROUND })
@@ -336,7 +337,7 @@ await scene('one-model', async ({ site, vendor, open }) => {
   const option = (name) => win.locator('[role="option"]:not([data-board="node.picker-auto-option"])').filter({ hasText: name })
   await option('Paint Two').click()
   await expect(send, '换一个马上能发').toBeEnabled({ timeout: NEXT_ROUND })
-  await expect(bar).not.toContainText(MODEL_SENTENCE)
+  await expect(bar).not.toContainText(PAUSED_WORD)
   ok('换成另一个模型，发送键马上能点')
   await bar.locator('[data-board="bar.model"]').click()
   await expect(win.getByRole('listbox')).not.toContainText('Paint One')

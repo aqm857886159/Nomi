@@ -27,7 +27,7 @@ import { enAgentLaneError, zhAgentLaneError } from './locales/agentLaneError'
 import { enAgentToolFailure, zhAgentToolFailure } from './locales/agentToolFailure'
 import { enAppShell, zhAppShell } from './locales/appShell'
 import { enUpdateReminder, zhUpdateReminder } from './locales/updateReminder'
-import { PAUSED_FEATURE_SENTENCE, PAUSED_MODEL_SENTENCE } from '../../electron/shared/contracts/pausedFeatures'
+import { PAUSED_FEATURE_SENTENCE, PAUSED_MODEL_SENTENCE, PAUSED_WORD } from '../../electron/shared/contracts/pausedFeatures'
 
 export const zhCN = {
   appShell: zhAppShell,
@@ -40,6 +40,7 @@ export const zhCN = {
     unavailable: '不可用',
     featurePaused: PAUSED_FEATURE_SENTENCE.zh,
     modelPaused: PAUSED_MODEL_SENTENCE.zh,
+    pausedWord: PAUSED_WORD.zh,
     chinese: '简体中文',
     english: 'English',
     retry: '重试',
@@ -567,6 +568,7 @@ export const en = {
     unavailable: 'Unavailable',
     featurePaused: PAUSED_FEATURE_SENTENCE.en,
     modelPaused: PAUSED_MODEL_SENTENCE.en,
+    pausedWord: PAUSED_WORD.en,
     chinese: '简体中文',
     english: 'English',
     retry: 'Retry',

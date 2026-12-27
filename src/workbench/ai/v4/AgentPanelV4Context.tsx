@@ -212,7 +212,7 @@ function V4TidyForm({ labels, busy, disabled, paused, onTidy }: {
           placeholder={labels.remember}
           aria-label={labels.remember}
           data-v4-control="tidy-remember"
-          className="h-7 min-w-0 flex-1 text-ellipsis rounded-nomi-sm border border-nomi-line bg-nomi-paper px-2 text-caption text-nomi-ink placeholder:text-nomi-ink-40"
+          className="h-7 min-w-0 flex-1 text-ellipsis rounded-nomi-sm border border-nomi-line bg-nomi-paper px-2 text-caption text-nomi-ink placeholder:text-nomi-ink-40 disabled:cursor-not-allowed disabled:opacity-40"
         />
         <WorkbenchButton type="submit" variant="primary" size="sm" className="shrink-0" disabled={locked} data-v4-control="tidy-now">
           {busy ? labels.busy : labels.now}
