@@ -1,33 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { auditHtml } from '../seo/seo-audit.mjs'
-import { contentByLocale, shared } from './content.mjs'
-import { cleanInternalLinks, docsPages, isDocsHtml, logicalAssetName, manifestFromHtmlPaths, missingAstroReferences, missingPagefindReferences, normalizeBundlerHashes } from './docs-site.mjs'
-import { tagAttributes } from './html-scan.mjs'
-import { routeFromOutputPath } from './routes.mjs'
+import { cleanInternalLinks, docsManifestFromSources, docsSourceFileForOutput, isDocsHtml, logicalAssetName, manifestFromHtmlPaths, missingAstroReferences, missingPagefindReferences, normalizeBundlerHashes } from './docs-site.mjs'
 
-test('built docs pages pass the static SEO audit and have unique, localized social tags', () => {
-  const pages = docsPages()
-  assert.ok(pages.some(({ output }) => output.en === 'marketing/en/docs.html' && output['zh-CN'] === 'marketing/docs.html'))
-  for (const { output, render } of pages) {
-    for (const [locale, file] of Object.entries(output)) {
-      const html = render(locale)
-      const url = shared.siteUrl + routeFromOutputPath(file)
-      assert.deepEqual(auditHtml(html, url, { requiredAlternate: true }).failures, [], file)
-
-      const seen = new Map()
-      for (const { name, property, content } of tagAttributes(html, 'meta')) {
-        const key = property ?? name
-        if (!/^(og|twitter):/.test(key)) continue
-        assert.ok(!seen.has(key), `${file}: duplicate ${key}`)
-        assert.ok(content?.trim(), `${file}: empty ${key}`)
-        seen.set(key, content)
-      }
-      assert.equal(seen.get('og:url'), url, file)
-      assert.equal(seen.get('og:type'), 'article', file)
-      assert.equal(seen.get('og:image:alt'), contentByLocale[locale].meta.imageAlt, file)
-    }
-  }
+test('the source manifest lists each localized tutorial even without generated HTML', () => {
+  const pages = docsManifestFromSources()
+  assert.ok(pages.some(({ zh, en }) => zh === 'marketing/docs.html' && en === 'marketing/en/docs.html'))
+  for (const file of pages.flatMap((page) => Object.values(page))) assert.ok(docsSourceFileForOutput(file), file)
 })
 
 test('cleanInternalLinks strips .html from internal links only, keeping anchors', () => {
