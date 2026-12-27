@@ -26,6 +26,9 @@ export const REWRITE_TRANSLATE_INSTRUCTIONS = {
   ja: '翻译成日文。',
 } as const
 
+/** 改写发出去的那一份请求；先问约多少的也用它，问的和发的不会是两份。 */
+export const rewriteTaskRequest = (prompt: string, modelKey: string) => ({ kind: 'prompt_refine' as const, prompt, extras: { modelKey } })
+
 const BOM = String.fromCharCode(0xfeff)
 
 /** 去掉 SKILL.md 开头的 frontmatter，只留方法正文。 */

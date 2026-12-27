@@ -110,7 +110,7 @@
     },
     {
       "id": "write.n",
-      "label": "点一下 N 就写，不开小输入框；在写的时候 N 换成转圈，再点一下是停",
+      "label": "点一下 N 就写，不开小输入框；指着它写约多少，没有价钱资料就不写；灰字还没收时写「重写」；在写的时候 N 换成转圈，再点一下是停",
       "anchor": "[data-board=\"write.n\"]",
       "status": "in-progress",
       "owner": "feat/prompt-tab-write",

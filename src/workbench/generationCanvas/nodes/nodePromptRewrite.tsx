@@ -2,7 +2,7 @@ import React from 'react'
 import type { Editor } from '@tiptap/react'
 import type { LibraryPrompt } from '../../api/promptLibraryApi'
 import { insertPromptCommand } from '../../assets/promptCommandExtension'
-import type { PromptIntent } from '../../assets/promptRewrite'
+import { preparePromptRewrite, type PromptIntent } from '../../assets/promptRewrite'
 import { canvasSlashRows } from '../../assets/promptSlashRows'
 import type { PromptSlashSource } from '../../assets/promptSuggestionMenu'
 import { useAiRewrite, type AiRewrite } from '../../creation/aiRewrite/aiRewriteBinding'
@@ -11,6 +11,8 @@ import { PromptAssistIcon } from './NodePromptOptimizer'
 export type NodePromptAssist = AiRewrite & {
   /** 点 N、或在「/帮写 …」里按回车。没说要求就接着他的字往下写。模型只在这两下才调。 */
   write(requirement?: string): void
+  /** 此刻点 N 会发给模型的字，给气泡算约多少；点了不会叫模型时是 null。 */
+  writePrompt(): string | null
   translate(): void
 }
 
@@ -45,9 +47,12 @@ export function useNodePromptAssist({ editor, nodeId, enabled, isVideo, getDraft
   shot(): string
 }): NodePromptAssist {
   const rewrite = useAiRewrite(editor, enabled ? nodeId : null)
-  const { controller } = rewrite
-  const start = (intent: PromptIntent, requirement: string, context?: string) => {
-    if (!controller?.open(intent)) return
+  const { controller, session } = rewrite
+  const intent = isVideo ? 'video' : 'image'
+  // 框空着，也查不到这一镜写了什么：没有可接的，点 N 是请他说一句。
+  const hasWords = () => Boolean(getDraft().trim() || shot().trim())
+  const start = (promptIntent: PromptIntent, requirement: string, context?: string) => {
+    if (!controller?.open(promptIntent)) return
     controller.submit({ text: requirement, instruction: requirement, skill: null, shot: context })
     // 没什么可写、可翻的，这一次就没开始。
     if (controller.session()?.status === 'menu') controller.discard()
@@ -57,11 +62,12 @@ export function useNodePromptAssist({ editor, nodeId, enabled, isVideo, getDraft
     write(requirement = '') {
       if (!editor || editor.isDestroyed) return
       editor.commands.focus('end')
-      const context = shot()
-      // 框空着，也查不到这一镜写了什么：没有可接的，请他说一句。
-      if (!requirement && !getDraft().trim() && !context.trim()) insertPromptCommand(editor)
-      else start(isVideo ? 'video' : 'image', requirement, context)
+      if (!requirement && !hasWords()) insertPromptCommand(editor)
+      else start(intent, requirement, shot())
     },
+    writePrompt: () => controller && session?.status !== 'running' && hasWords()
+      ? preparePromptRewrite(getDraft(), '', intent, shot())?.prompt ?? null
+      : null,
     translate: () => start('translate', ''),
   }
 }

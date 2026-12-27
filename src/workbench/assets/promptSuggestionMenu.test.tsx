@@ -23,6 +23,9 @@ import { runRewriteModel } from '../creation/aiRewrite/rewriteModel'
 import { TooltipProvider } from '../../design'
 
 vi.mock('../creation/aiRewrite/rewriteModel', () => ({ runRewriteModel: vi.fn() }))
+vi.mock('../api/promptLibraryApi', async original => ({
+  ...await original<typeof import('../api/promptLibraryApi')>(), getTextBrain: async () => ({ vendor: 'apimart', modelKey: 'gemini-4-neon' }),
+}))
 vi.mock('../generationCanvas/nodes/NodeParameterControls', () => ({
   default: ({ footer, onOpenMentions }: { footer?: { tools: React.ReactNode }; onOpenMentions?: () => void }) => footer
     ? <NodePromptToolCluster ariaLabel="Tools">{footer.tools}</NodePromptToolCluster>
@@ -473,6 +476,48 @@ describe('PromptAssistInline and canvas slash commands', () => {
     await press('Tab')
     expect(draft).toBe('/night/day')
     expect(menu()).toBeNull()
+  })
+
+  it.each(['zh-CN', 'en'])('pointing at N says about how much this press costs, and that a press on waiting grey words writes again in %s', async locale => {
+    await i18n.changeLanguage(locale)
+    const price = { kind: 'rough', mediaKind: 'text', origin: 'snapshot', basis: 'official-token', sourceReason: 'token', source: 't', asOf: '2026-12-23',
+      unit: 'usd', usd: 0.04, credits: 0.4, creditsConversionAsOf: '2026-12-01' }
+    const ask = vi.fn(async (_request: unknown): Promise<unknown> => price)
+    vi.stubGlobal('nomiDesktop', { onboarding: { vendorPricePreview: ask } })
+    const point = async (into: boolean) => act(async () => {
+      board('write.n')!.dispatchEvent(new MouseEvent(into ? 'pointerover' : 'pointerout', { bubbles: true, relatedTarget: document.body }))
+      if (into) board('write.n')!.dispatchEvent(new MouseEvent('pointermove', { bubbles: true }))
+      else board('write.n')!.dispatchEvent(new MouseEvent('pointerleave'))
+    })
+    const settled = (check: () => void) => vi.waitFor(async () => {
+      await act(async () => { await new Promise(resolve => setTimeout(resolve)) })
+      check()
+    }, { timeout: 3_000 })
+    const tip = (key: 'aria' | 'again', cost = '') => settled(() =>
+      expect(document.querySelector('[role=tooltip]')?.textContent).toBe(i18n.t(`generationCommon.optimizer.${key}`) + cost))
+    const cost = locale === 'zh-CN' ? ' ≈0.4 积分' : ' ≈0.4 Credits'
+    await canvas('rain')
+    expect(ask).not.toHaveBeenCalled()
+    await point(true)
+    await tip('aria', cost)
+    // 问的就是点下去会发的那一份，报读的名字不带钱数。
+    expect(ask.mock.calls[0]![0]).toMatchObject({ vendorKey: 'apimart', request: { kind: 'prompt_refine', prompt: expect.stringContaining('rain'), extras: { modelKey: 'gemini-4-neon' } } })
+    expect(board('write.n')?.getAttribute('aria-label')).toBe(i18n.t('generationCommon.optimizer.aria'))
+    await point(false)
+    model.mockResolvedValueOnce({ ok: true, text: ' at night.' })
+    await click(board('write.n'))
+    await written()
+    await point(true)
+    await tip('again', cost)
+    await point(false)
+    // 没有价钱资料：只说做什么，不写「价未知」。
+    await press('Escape')
+    ask.mockResolvedValue(null)
+    await type('y')
+    await point(true)
+    await settled(() => expect(ask).toHaveBeenLastCalledWith(expect.objectContaining({ request: expect.objectContaining({ prompt: expect.stringContaining('rainy') }) })))
+    await tip('aria')
+    expect(model).toHaveBeenCalledTimes(1)
   })
 
   it('pressing N again while it writes stops it', async () => {

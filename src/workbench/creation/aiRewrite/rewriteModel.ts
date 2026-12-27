@@ -4,7 +4,7 @@ import { runWorkbenchTextTaskStream, textTaskFailureText } from '../../api/taskA
 import { isProjectExecutionContextCurrent, withProjectAction } from '../../project/projectCanvasReadSurface'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { preparePromptRewrite, type PromptIntent } from '../../assets/promptRewrite'
-import { buildRewritePrompt, cleanRewriteOutput } from './rewritePrompt'
+import { buildRewritePrompt, cleanRewriteOutput, rewriteTaskRequest } from './rewritePrompt'
 import type { RewriteRequirement } from './rewriteSession'
 
 type RewriteModelOutcome =
@@ -53,7 +53,7 @@ export async function runRewriteModel(input: {
   try {
     await runWorkbenchTextTaskStream(
       brain.vendor,
-      { kind: 'prompt_refine', prompt, extras: { modelKey: brain.modelKey } },
+      rewriteTaskRequest(prompt, brain.modelKey),
       project.binding.projectId,
       { signal: input.signal, onDelta: (delta) => { streamed += delta } },
     )
