@@ -7,7 +7,7 @@
       "says": [
         "碰扣钱、权限放行、存盘格式、用户文件的，合之前看"
       ],
-      "caughtBy": "coordinator-tool:scripts/merge-preflight.mjs",
+      "caughtBy": "gate:.github/workflows/pr-body.yml",
       "level": "always",
       "why": "钱和密钥：正式包能明文存密钥、界面能自己签花钱授权。碰扣钱和权限放行，合之前由协调看一遍"
     },
