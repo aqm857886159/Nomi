@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { require as tsxRequire } from 'tsx/cjs/api'
+import { releasePullRequests } from './lib/releasePullRequests.mjs'
 import {
   auditReleaseHighlights,
   findPreviousReleaseTag,
@@ -134,8 +135,9 @@ export function compress(input, prefix) {
 }
 
 function runAuditCli(args) {
-  const usage = 'Usage: --audit-highlights <prevTag> [targetRef] [--showcase vX.Y.Z|file] [--check] [--allow-omit k1,k2] [--json]'
+  const usage = 'Usage: --audit-highlights <prevTag> [targetRef] [--showcase vX.Y.Z|file] [--check] [--allow-omit k1,k2] [--pr-snapshot path] [--json]'
   const positional = []
+  let snapshot
   let showcaseArg
   let allowOmitRaw = ''
   let check = false
@@ -153,6 +155,11 @@ function runAuditCli(args) {
     const arg = args[i]
     if (arg === '--check') { check = true; continue }
     if (arg === '--json') { json = true; continue }
+    if (arg === '--pr-snapshot' || arg.startsWith('--pr-snapshot=')) {
+      const inline = arg.includes('=') ? arg.slice('--pr-snapshot='.length) : undefined
+      ;[snapshot, i] = readValue(i, '--pr-snapshot', inline)
+      continue
+    }
     if (arg === '--showcase' || arg.startsWith('--showcase=')) {
       const inline = arg.includes('=') ? arg.slice('--showcase='.length) : undefined
       ;[showcaseArg, i] = readValue(i, '--showcase', inline)
@@ -175,7 +182,8 @@ function runAuditCli(args) {
   const allowOmit = allowOmitRaw.split(',').map((s) => s.trim()).filter(Boolean)
   const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
   const changelog = requiresPrAudit(showcase?.version) ? fs.readFileSync(path.join(repoRoot, 'CHANGELOG.md'), 'utf8') : undefined
-  const report = auditReleaseHighlights({ repoRoot, prevTag, targetRef, showcase, allowOmit, changelog })
+  const pullRequests = releasePullRequests(repoRoot, prevTag, targetRef, snapshot)
+  const report = auditReleaseHighlights({ repoRoot, prevTag, targetRef, showcase, allowOmit, changelog, pullRequests })
   if (json) {
     const compact = {
       ...report,

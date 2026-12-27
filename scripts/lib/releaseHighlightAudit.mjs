@@ -1,8 +1,10 @@
-import { spawnSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import path from 'node:path'
 import { marked } from 'marked'
 import ts from 'typescript'
 import { isTestFilePath } from '../self-written-lib.mjs'
+import { parseCatFileBatch } from './entryDirectory.mjs'
+import { gitPaths } from './gitPaths.mjs'
 
 const VENDOR_INDEX = 'electron/catalog/builtinVendorSeeds.ts'
 const PRICE_SNAPSHOT = 'electron/catalog/priceSnapshot.json'
@@ -172,14 +174,14 @@ export function extractBuiltinVendorsFromSource(indexSource, readFile) {
   return result
 }
 
-export function extractBuiltinVendors(repoRoot, ref) {
-  const indexSource = gitShow(repoRoot, ref, VENDOR_INDEX)
+export function extractBuiltinVendors(repoRoot, ref, readFile = (file) => gitShow(repoRoot, ref, file)) {
+  const indexSource = readFile(VENDOR_INDEX)
   if (indexSource === null) throw new Error(`Missing ${VENDOR_INDEX} at ref ${ref}`)
-  return extractBuiltinVendorsFromSource(indexSource, (relPath) => gitShow(repoRoot, ref, relPath))
+  return extractBuiltinVendorsFromSource(indexSource, readFile)
 }
 
-export function extractPriceSnapshotModels(repoRoot, ref) {
-  const raw = gitShow(repoRoot, ref, PRICE_SNAPSHOT)
+export function extractPriceSnapshotModels(repoRoot, ref, readFile = (file) => gitShow(repoRoot, ref, file)) {
+  const raw = readFile(PRICE_SNAPSHOT)
   if (raw === null) return {}
   let data
   try {
@@ -196,49 +198,173 @@ export function extractPriceSnapshotModels(repoRoot, ref) {
   return out
 }
 
+// Read both tagged trees, not the checkout. Batch the blobs so hundreds of dictionaries
+// and vendor imports don't spawn a separate git process for each file on Windows.
+function versionSources(repoRoot, ref) {
+  const paths = gitPaths(['ls-tree', '-r', '--name-only', ref, '--', 'src/i18n/locales', 'electron/catalog', 'skills'], { cwd: repoRoot })
+  const skills = new Set(paths.filter((file) => /^skills\/[^/]+\//.test(file)).map((file) => file.split('/')[1]))
+  const locales = paths.filter((file) => /^src\/i18n\/locales\/[^/]+\.ts$/.test(file) && !isTestFilePath(file))
+  const files = paths.filter((file) => /^electron\/catalog\/.*\.ts$/.test(file) && !isTestFilePath(file))
+  const specs = [...locales, ...files, PRICE_SNAPSHOT].map((file) => `${ref}:${file}`)
+  const data = execFileSync('git', ['cat-file', '--batch'], {
+    cwd: repoRoot, input: specs.join('\n') + '\n', maxBuffer: 64 * 1024 * 1024,
+  })
+  const source = parseCatFileBatch(data, specs)
+  const readFile = (file) => {
+    const spec = `${ref}:${file}`
+    if (!source.has(spec)) source.set(spec, gitShow(repoRoot, ref, file))
+    return source.get(spec)
+  }
+  return { skills, locales, readFile }
+}
+
+// Evaluate the exported data, never execute code from an arbitrary release ref.
+// A new expression form must be handled explicitly, not silently counted as deleted text.
+function dictionaryWords({ locales, readFile }) {
+  const modules = new Map()
+  const words = new Map()
+  function moduleAt(file) {
+    if (modules.has(file)) return modules.get(file)
+    const source = parseSource(file, readFile(file))
+    const imports = findNamedImports(source)
+    const values = new Map()
+    function resolve(name) {
+      if (values.has(name)) return values.get(name)
+      const dep = imports.get(name)
+      const imported = dep && resolveRelativeModule(file, dep.specifier, readFile)
+      const init = findLocalConstInitializer(source, name)
+      if (!imported && !init) throw new Error(`Unknown dictionary reference: ${file} ${name}`)
+      const result = imported ? moduleAt(imported.path).resolve(dep.exportName) : value(init)
+      values.set(name, result)
+      return result
+    }
+    function value(expr) {
+      const node = unwrapExpression(expr)
+      if (ts.isStringLiteralLike(node)) return node.text
+      if (ts.isIdentifier(node)) return resolve(node.text)
+      if (ts.isArrayLiteralExpression(node)) return node.elements.map(value)
+      if (ts.isObjectLiteralExpression(node)) {
+        const obj = Object.create(null)
+        for (const prop of node.properties) {
+          if (ts.isSpreadAssignment(prop)) Object.assign(obj, value(prop.expression))
+          else if (ts.isShorthandPropertyAssignment(prop)) obj[prop.name.text] = resolve(prop.name.text)
+          else if (ts.isPropertyAssignment(prop) && prop.name.text !== undefined) obj[prop.name.text] = value(prop.initializer)
+          else throw new Error(`Unsupported dictionary property in ${file}: ${prop.getText(source)}`)
+        }
+        return obj
+      }
+      if (ts.isTemplateExpression(node)) {
+        return node.head.text + node.templateSpans.map((part) => value(part.expression) + part.literal.text).join('')
+      }
+      if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken) return value(node.left) + value(node.right)
+      if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) {
+        const obj = value(node.expression)
+        const key = ts.isPropertyAccessExpression(node) ? node.name.text : value(node.argumentExpression)
+        if (Object.hasOwn(obj, key)) return obj[key]
+      }
+      if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === 'join') {
+        const parts = value(node.expression.expression)
+        if (Array.isArray(parts)) return parts.join(node.arguments.length ? value(node.arguments[0]) : undefined)
+      }
+      throw new Error(`Unsupported dictionary expression in ${file}: ${node.getText(source).slice(0, 100)}`)
+    }
+    const mod = { source, resolve }
+    modules.set(file, mod)
+    return mod
+  }
+  function collect(obj, name) {
+    for (const item of Object.values(obj)) {
+      if (typeof item === 'string' && /[\u4e00-\u9fff]/.test(item) && !words.has(item)) words.set(item, name)
+      else if (item && typeof item === 'object') collect(item, name)
+    }
+  }
+  for (const file of locales) {
+    const { source, resolve } = moduleAt(file)
+    for (const stmt of source.statements) {
+      if (!ts.isVariableStatement(stmt) || !stmt.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)) continue
+      for (const decl of stmt.declarationList.declarations) {
+        const result = resolve(decl.name.text)
+        if (result && typeof result === 'object') collect(result, path.posix.basename(file, '.ts'))
+      }
+    }
+  }
+  return words
+}
+
+function compareVersions(before, after, difference) {
+  return { before: before.size, after: after.size, added: difference(after, before), removed: difference(before, after) }
+}
+
+function compareWords(a, b) {
+  const words = [...a.keys()].filter((word) => !b.has(word))
+  return { ...Object.groupBy(words, (word) => a.get(word)) }
+}
+
 function fileKind(file) {
-  if (isTestFilePath(file) || /\.(?:walk|probe|fixture)\.[cm]?[jt]sx?$/.test(file)) return '测试'
+  if (isTestFilePath(file) || /\.fixture|__fixtures__|\.(?:walk|probe)\.[cm]?[jt]sx?$/.test(file)) return '测试'
+  if (file.startsWith('skills/')) return '产品'
   if (/^(?:docs|marketing-docs)\/|\.mdx?$/i.test(file)) return '文档'
   if (/^\.github\//.test(file)) return 'CI'
   if (/^scripts\//.test(file)) return '门岗/脚本'
-  if (/^(?:src|electron)\//.test(file) && !file.startsWith('src/devlab/')) return '产品'
+  if (/^(?:src|electron)\//.test(file) && !file.includes('devlab')) return '产品'
   return '其他工程'
 }
 
-export function classifyReleaseCommit({ subject, files = [] }) {
-  const product = files.filter((file) => fileKind(file) === '产品')
-  if (!product.length) return 'internal'
-  if (product.some((file) => VENDOR_MODEL_PATH.test(file))) return 'vendorsAndModels'
-  if (/(?:^|[/: ])feat\b/i.test(subject)) return 'userFeatures'
-  if (/(?:^|[/: ])fix\b/i.test(subject)) return 'userFixes'
-  return 'otherProduct'
-}
-
-function collectReleaseCommits(repoRoot, prevTag, targetRef) {
-  // Release branches can merge the mainline. Traverse both parents, but measure each PR
-  // against its first parent and never count its individual work commits a second time.
-  const result = spawnSync('git', ['log', '-z', '--topo-order', '--diff-merges=first-parent', '--no-renames',
-    '--name-only', '--format=%x00%H%x1f%P%x1f%s', `${prevTag}..${targetRef}`, '--'], {
-    cwd: repoRoot,
-    encoding: 'utf8',
-    maxBuffer: 64 * 1024 * 1024,
-    stdio: ['ignore', 'pipe', 'pipe'],
+// The offline changelog gate has only Git's explicit PR numbers (merges or squashes).
+// The full release audit always supplies GitHub's PR records, including closed requests.
+function localChangelogRefs(repoRoot, range) {
+  const log = execFileSync('git', ['log', '-z', '--diff-merges=first-parent', '--no-renames',
+    '--name-only', '--format=%x00%H%x1f%P%x1f%s', range, '--'], {
+    cwd: repoRoot, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024,
   })
-  if (result.status !== 0) throw new Error(`git log failed for ${prevTag}..${targetRef}: ${result.stderr.trim()}`)
-  const buckets = { vendorsAndModels: [], userFeatures: [], userFixes: [], otherProduct: [], internal: [] }
-  let firstParent
-  for (const record of result.stdout.slice(1, -1).split('\0\0')) {
+  const refs = []
+  for (const record of log.slice(1, -1).split('\0\0')) {
     if (!record) continue
     const [header, ...files] = record.split('\0')
-    const [sha, parents, subject] = header.split('\x1f')
-    const onMainline = firstParent === undefined || sha === firstParent
-    if (onMainline) firstParent = parents.split(' ')[0]
-    const merge = parents.includes(' ')
-    const number = merge ? /^Merge pull request #(\d+)\b/.exec(subject)?.[1] : /\(#(\d+)\)$/.exec(subject)?.[1]
-    if (merge ? !number : !onMainline) continue
+    const [oid, parents, title] = header.split('\x1f')
+    const number = parents.includes(' ') ? /^Merge pull request #(\d+)\b/.exec(title)?.[1] : /\(#(\d+)\)$/.exec(title)?.[1]
+    if (!number) continue
     if (files.length) files[0] = files[0].replace(/^\n/, '')
-    const commit = { sha: sha.slice(0, 9), pr: number ? Number(number) : null, subject, files, kinds: [...new Set(files.map(fileKind))] }
-    buckets[classifyReleaseCommit(commit)].push(commit)
+    refs.push({ number: Number(number), title, files, commits: [oid], headRefOid: oid })
+  }
+  return refs
+}
+
+function collectReleaseRequests(repoRoot, range, pullRequests) {
+  const history = execFileSync('git', ['rev-list', '--parents', range, '--'], {
+    cwd: repoRoot, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024,
+  })
+  const reachable = new Set()
+  const merged = new Map()
+  for (const line of history.trim().split('\n')) {
+    const [oid, , ...otherParents] = line.split(' ')
+    if (oid) reachable.add(oid)
+    for (const parent of otherParents) merged.set(parent, oid)
+  }
+  const buckets = { vendorsAndModels: [], product: [], internal: [] }
+  for (const pr of pullRequests.toSorted((a, b) => a.number - b.number)) {
+    const whole = reachable.has(pr.headRefOid)
+    const hits = pr.commits.filter((oid) => reachable.has(oid))
+    const hit = whole ? pr.headRefOid : hits.at(-1)
+    if (!hit) continue
+    let files = pr.files
+    let mergeSha
+    if (pr.totalFiles > files.length) {
+      // The API only gave the first page (often all docs). Prefer the actual merge's
+      // first-parent diff, even for an unnamed merge inside a release train.
+      const merge = whole && merged.get(pr.headRefOid)
+      if (merge) mergeSha = merge.slice(0, 10)
+      const oids = merge ? [merge] : [...new Set([...hits, hit])]
+      const paths = gitPaths(['show', '--pretty=format:', '--diff-merges=first-parent',
+        '--no-renames', '--name-only', ...oids, '--'], { cwd: repoRoot })
+      files = [...new Set([...files, ...paths])]
+    }
+    const product = files.filter((file) => fileKind(file) === '产品')
+    const bucket = !product.length ? 'internal' : product.some((file) => VENDOR_MODEL_PATH.test(file)) ? 'vendorsAndModels' : 'product'
+    buckets[bucket].push({
+      sha: hit.slice(0, 9), mergeSha, pr: pr.number, subject: pr.title, summary: pr.summary, state: pr.state,
+      files, kinds: [...new Set(files.map(fileKind))], whole,
+    })
   }
   return buckets
 }
@@ -347,15 +473,17 @@ export function findPreviousReleaseTag(repoRoot, currentVersion) {
   return candidates[0]?.tag ?? null
 }
 
-export function auditReleaseHighlights({ repoRoot, prevTag, targetRef = 'HEAD', showcase = null, allowOmit = [], changelog, version = showcase?.version }) {
+export function auditReleaseHighlights({ repoRoot, prevTag, targetRef = 'HEAD', showcase = null, allowOmit = [], changelog, version = showcase?.version, pullRequests }) {
   if (!resolveGitRef(repoRoot, prevTag)) throw new Error(`Previous ref not found: ${prevTag}`)
   if (!resolveGitRef(repoRoot, targetRef)) throw new Error(`Target ref not found: ${targetRef}`)
-  const oldVendors = new Set(extractBuiltinVendors(repoRoot, prevTag).map((v) => v.key))
-  const newVendors = extractBuiltinVendors(repoRoot, targetRef)
+  const before = versionSources(repoRoot, prevTag)
+  const after = versionSources(repoRoot, targetRef)
+  const oldVendors = new Set(extractBuiltinVendors(repoRoot, prevTag, before.readFile).map((v) => v.key))
+  const newVendors = extractBuiltinVendors(repoRoot, targetRef, after.readFile)
   const addedVendors = newVendors.filter((v) => !oldVendors.has(v.key))
 
-  const oldModels = extractPriceSnapshotModels(repoRoot, prevTag)
-  const newModels = extractPriceSnapshotModels(repoRoot, targetRef)
+  const oldModels = extractPriceSnapshotModels(repoRoot, prevTag, before.readFile)
+  const newModels = extractPriceSnapshotModels(repoRoot, targetRef, after.readFile)
   const addedModels = {}
   for (const [vendorKey, ids] of Object.entries(newModels)) {
     const prevSet = new Set(oldModels[vendorKey] ?? [])
@@ -363,9 +491,13 @@ export function auditReleaseHighlights({ repoRoot, prevTag, targetRef = 'HEAD', 
     if (added.length) addedModels[vendorKey] = added
   }
 
-  const commits = collectReleaseCommits(repoRoot, prevTag, targetRef)
+  const range = `${prevTag}..${targetRef}`
+  const requests = pullRequests ?? (requiresPrAudit(version) ? localChangelogRefs(repoRoot, range) : [])
+  const commits = collectReleaseRequests(repoRoot, range, requests)
+  const uiText = pullRequests && compareVersions(dictionaryWords(before), dictionaryWords(after), compareWords)
+  const skills = compareVersions(before.skills, after.skills, (a, b) => [...a].filter((name) => !b.has(name)).sort())
   const prErrors = requiresPrAudit(version)
-    ? checkPullRequests(changelog ?? '', version, commits, `${prevTag}..${targetRef}`)
+    ? checkPullRequests(changelog ?? '', version, commits, range)
     : []
   const omitted = new Set(allowOmit.map((k) => String(k).trim().toLowerCase()).filter(Boolean))
   const missingVendors = []
@@ -380,7 +512,7 @@ export function auditReleaseHighlights({ repoRoot, prevTag, targetRef = 'HEAD', 
       if (missingIn.length) missingVendors.push({ ...vendor, missingIn })
     }
   }
-  return { prevTag, targetRef, addedVendors, addedModels, commits, missingVendors, prErrors, ok: missingVendors.length === 0 && prErrors.length === 0 }
+  return { prevTag, targetRef, addedVendors, addedModels, commits, uiText, skills, missingVendors, prErrors, ok: missingVendors.length === 0 && prErrors.length === 0 }
 }
 
 export function formatHighlightAuditMarkdown(report) {
@@ -398,16 +530,35 @@ export function formatHighlightAuditMarkdown(report) {
       : ['- （无快照差异）']),
     '',
   ]
-  for (const [key, title] of Object.entries({
-    vendorsAndModels: '供应商 / 模型相关改动', userFeatures: '新功能候选', userFixes: '修复候选',
-    otherProduct: '其他产品改动（待核实）', internal: '内部工程（不可写入用户说明）',
-  })) {
-    const list = report.commits[key]
-    lines.push(`## ${title}（${list.length}）`, ...list.map((c) => {
-      const files = key === 'internal' ? c.files : c.files.filter((file) => fileKind(file) === '产品')
-      return `- \`${c.sha}\` ${c.subject} · ${fileSummary(files, 3)}`
-    }), '')
+  const { commits, uiText, skills } = report
+  const products = [...commits.vendorsAndModels, ...commits.product].sort((a, b) => a.pr - b.pr)
+  const cell = (text = '') => text.replace(/\s+/g, ' ').replace(/\|/g, '\\|')
+  lines.push(`## 进入这版的请求（${products.length + commits.internal.length}）`, '',
+    `### 动到产品的请求（${products.length}）`, '',
+    '逐行填「归哪」为亮点、改进、修好的或不写（附原因）。只并了部分提交、包含上游合并的请求需先核实实际交付。', '',
+    '| 请求 | 标题 | 正文摘要 | 证据 | 归哪 |', '|---|---|---|---|---|')
+  for (const request of products) {
+    const files = request.files.filter((file) => fileKind(file) === '产品')
+    const label = `#${request.pr}${request.whole ? '' : '（只并了一部分）'}`
+    const proof = request.mergeSha ? `合入 \`${request.mergeSha}\`` : `可达 \`${request.sha}\``
+    lines.push(`| ${label} | ${cell(request.subject)} | ${cell(request.summary)} | ${proof} · ${cell(fileSummary(files, 3))} | |`)
   }
+  lines.push('')
+  if (uiText) {
+    lines.push(`## 中文界面文字（${uiText.before} → ${uiText.after}）`, '')
+    for (const [title, groups] of [['新出现', uiText.added], ['不再出现', uiText.removed]]) {
+      lines.push(`### ${title}（${Object.values(groups).flat().length}）`)
+      for (const [name, words] of Object.entries(groups).sort((a, b) => b[1].length - a[1].length)) {
+        lines.push(`- **${name}**（${words.length}）${words.map((text) => text.replace(/\n/g, ' ')).join('；')}`)
+      }
+      lines.push('')
+    }
+  }
+  lines.push(`## 自带技能（${skills.before} → ${skills.after}）`,
+    `- 新增（${skills.added.length}）${skills.added.join('、')}`,
+    `- 移除（${skills.removed.length}）${skills.removed.join('、')}`, '',
+    `## 内部工程（不可写入用户说明）（${commits.internal.length}）`,
+    ...commits.internal.map((request) => `- #${request.pr} ${request.whole ? '' : '（只并了一部分）'}${cell(request.subject)} · ${fileSummary(request.files, 3)}`), '')
   if (report.prErrors.length) lines.push('## ✖ PR 核对', ...report.prErrors.map((error) => `- ${error}`))
   if (report.missingVendors.length) {
     lines.push(
