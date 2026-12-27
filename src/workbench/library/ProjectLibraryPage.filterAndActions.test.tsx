@@ -71,6 +71,7 @@ describe('ProjectLibraryPage source filter visibility and card action placement'
   let container: HTMLDivElement
   let onOpenProject: ReturnType<typeof vi.fn<(projectId: string) => void>>
   let onDeleteProject: ReturnType<typeof vi.fn<(project: LocalProjectSummary) => void>>
+  let onOpenFirstFilm: ReturnType<typeof vi.fn<() => void>>
 
   const chooseProjectRef = React.createRef<() => void>()
   const renderPage = () => {
@@ -82,6 +83,7 @@ describe('ProjectLibraryPage source filter visibility and card action placement'
           onDeleteProject={onDeleteProject}
           onRenameProject={() => undefined}
           onNewProject={() => undefined}
+          onOpenFirstFilm={onOpenFirstFilm}
           onRevealProjectFolder={() => undefined}
         />,
       )
@@ -92,6 +94,7 @@ describe('ProjectLibraryPage source filter visibility and card action placement'
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
     onOpenProject = vi.fn<(projectId: string) => void>()
     onDeleteProject = vi.fn<(project: LocalProjectSummary) => void>()
+    onOpenFirstFilm = vi.fn<() => void>()
     state.projects = []
     state.inspections = {}
     container = document.createElement('div')
@@ -103,26 +106,6 @@ describe('ProjectLibraryPage source filter visibility and card action placement'
     act(() => root.unmount())
     container.remove()
     vi.unstubAllGlobals()
-  })
-
-  it('paints the portrait backdrop from the one visible frame and drops it on source changes', () => {
-    state.projects = [makeProject('portrait', { thumbnail: 'portrait.jpg' })]
-    renderPage()
-    const card = container.querySelector('[data-project-id="portrait"]')!
-    const image = card.querySelector('img')!
-    const backdrop = card.querySelector('canvas')!
-    const drawImage = vi.fn()
-    Object.defineProperties(image, { naturalWidth: { value: 540 }, naturalHeight: { value: 960 } })
-    Object.defineProperty(backdrop, 'getContext', { value: () => ({ drawImage }) })
-    act(() => { image.dispatchEvent(new Event('load')) })
-    expect(image.classList.contains('object-contain')).toBe(true)
-    expect(drawImage).toHaveBeenCalledWith(image, 0, expect.any(Number), backdrop.width, expect.any(Number))
-    expect(drawImage.mock.calls[0][2]).toBeLessThan(0)
-    state.projects = [makeProject('portrait', { coverVideoUrl: 'first.mp4' })]
-    renderPage()
-    expect(card.querySelector('canvas')).not.toBe(backdrop)
-    expect(card.querySelectorAll('video')).toHaveLength(1)
-    expect(card.querySelector('video')?.classList.contains('object-contain')).toBe(true)
   })
 
   it('focuses the projects tab for a canvas deep link without opening an arbitrary project', () => {
@@ -199,7 +182,7 @@ describe('ProjectLibraryPage source filter visibility and card action placement'
       const card = container.querySelector<HTMLElement>(`[data-project-card="true"][data-project-id="${project.id}"]`)
       expect(card).not.toBeNull()
 
-      const cover = card!.querySelector<HTMLElement>('.aspect-video')
+      const cover = card!.querySelector<HTMLElement>('[data-project-cover]')
       expect(cover).not.toBeNull()
       expect(cover!.querySelector(`button[aria-label="library.deleteNamedProject:${project.name}"]`)).toBeNull()
 
@@ -228,6 +211,31 @@ describe('ProjectLibraryPage source filter visibility and card action placement'
     expect(onDeleteProject).toHaveBeenCalledTimes(3)
     expect(onDeleteProject.mock.calls.map((call) => call[0].id)).toEqual(['normal-1', 'missing-1', 'broken-1'])
     expect(onOpenProject).not.toHaveBeenCalled()
+  })
+
+  it('makes each card as wide as its own picture and trusts the picture over a stale record', () => {
+    state.projects = [
+      makeProject('portrait', { thumbnail: 'https://cdn/p.png', coverAspectRatio: 9 / 16 }),
+      makeProject('stale', { thumbnail: 'https://cdn/s.png', coverAspectRatio: 16 / 9 }),
+      makeProject('banner', { thumbnail: 'https://cdn/b.png', coverAspectRatio: 6 }),
+    ]
+    renderPage()
+    const card = (id: string) => container.querySelector<HTMLElement>(`[data-project-id="${id}"]`)!
+    const ratio = (id: string) => Number(card(id).style.getPropertyValue('--r'))
+    expect(ratio('portrait')).toBe(9 / 16)
+    expect(ratio('banner')).toBe(2.4)
+
+    const picture = card('stale').querySelector('img')!
+    Object.defineProperties(picture, { naturalWidth: { value: 1080 }, naturalHeight: { value: 1080 } })
+    act(() => { picture.dispatchEvent(new Event('load')) })
+    expect(ratio('stale')).toBe(1)
+  })
+
+  it('shows how the script opens when a project has no picture yet, and stays blank when nothing is written', () => {
+    state.projects = [makeProject('script', { scriptOpening: 'Scene 1\n\nThe machine sits by the window.' }), makeProject('empty')]
+    renderPage()
+    expect(container.querySelector('[data-project-id="script"] [data-project-script-cover]')?.textContent).toBe('Scene 1The machine sits by the window.')
+    expect(container.querySelector('[data-project-id="empty"] [data-project-script-cover]')).toBeNull()
   })
 
   it('does not record recency or reorder cards when a project card is clicked twice before open completes', () => {

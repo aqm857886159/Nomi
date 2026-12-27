@@ -8,14 +8,14 @@
 | `pnpm build` | Vite 构建 + electron tsc |
 | `pnpm run test` | Vitest 单测 |
 | `pnpm run gates` | 本机完整自检（按风险分档）：contracts 全部 + **改动相关**的测试 + build；碰测试基础设施 / 认不出的路径 / 空 diff 自动升全量并打印原因。推送前不必跑（推送只过快检，完整门岗以 CI 为准），想先自己兜底时用 |
-| `pnpm run check:design-lab` | 查设计实验室的类型、登记结构、`mirrors` 行号和「生产包里没有它」。画面由合并请求上的「Design Lab changes」改前改后各拍一遍来比，图变了就在正文写 `图看过 <图号>`。想先在本机看，加 `-- --screen <屏>`：和 `git merge-base HEAD origin/main` 同机对比，结果在 `outputs/design-lab/relative.json`（缓存在 `~/.cache/nomi/design-lab/`，留最近 4 份） |
+| `pnpm run check:design-lab` | 查设计实验室的类型、登记结构、`mirrors` 行号和「生产包里没有它」。画面不拦合并：主干每天清早在云端把前一天改到的格各拍两版来比（`lab-daily.yml`），变了哪几格、是哪几份请求碰的，写在 Issue #2505 上。想先在本机看，加 `-- --screen <屏>`：和 `git merge-base HEAD origin/main` 同机对比，结果在 `outputs/design-lab/relative.json`（缓存在 `~/.cache/nomi/design-lab/`，留最近 4 份） |
 | `pnpm run gates:full` | 同上的全量档（全量测试）：改测试基础设施、手动发布边界时用 |
 | `pnpm run test:core-smoke -- --fixture <empty\|used\|profile-copy>` | 核心流程冒烟（空节点 composer / 「2 版」托盘 / 编组框删除+⌘Z / 平移手势）：非纯文档 PR 与 main push 必跑，CI 两遍（空项目 / 用过的项目）；`profile-copy` 只在本机、深拷贝真实资料跑完即删。清单唯一 owner `tests/ux/core-smoke/scenarios.mjs` |
 | `pnpm run test:system:focused` | 普通 PR 的 changed/sibling/related tests；仍须配合 contracts |
 | `pnpm run test:system:full` | 测试基础设施或手动发布边界的显式全量本地验证 |
 | `node scripts/line-capacity.mjs [--need N]` | 协调开写码线前看本机余量：磁盘扣掉留底、可用内存够不够，给出还能开几条；不设固定条数，只读线不受限 |
 | `pnpm run delivery:preflight` | 任务开始前有界刷新远端基线并验证独立干净分支 |
-| `node scripts/pre-push-contracts.mjs` | 推送前自动跑（pre-push 钩子，无需手动）：按 origin/main...HEAD 的改动选出该跑的门岗（`--list` 看清单），并行跑、一次列出全部失败项；PR 正文取 `gh pr view`，还没有 PR 就读仓库根 `.tmp-pr-body.md`。不接受缩小门岗集合的参数；单独重跑某道就 `pnpm run` 加那道门岗的名字 |
+| `node scripts/pre-push-contracts.mjs` | 推送前自动跑（pre-push 钩子，无需手动）：按 origin/main...HEAD 的改动选出该跑的门岗（`--list` 看清单），并行跑、一次列出全部失败项；请求还是草稿或还没开时，钩子只查密钥和隐私、大文件和证据图、真冲突，手动跑仍是全套；PR 正文取 `gh pr view`，还没有 PR 就读仓库根 `.tmp-pr-body.md`。不接受缩小门岗集合的参数；单独重跑某道就 `pnpm run` 加那道门岗的名字 |
 | `pnpm run delivery:verify-merged -- --expected-sha <SHA>` | 按合入 SHA 取 main 收据。运行被取消时可由第一父链首个全覆盖的绿色后继批验，不本地重跑 |
 | `pnpm run test:e2e` | Playwright smoke（零额度，CI-ready） |
 | `NOMI_PAID_REHEARSAL=no-key node tests/ux/<x>.paid.mjs` | 付费走查的免费演练（先 `pnpm build`；和 `NOMI_SPEND_OK` 同时设会被拒）：同一份脚本，放行名单为空，用假钥匙，APIMart 和上传中转改道到本机替身（只答免费探测和上传，别的请求只记录、从不转发）。收据记走到了哪一站，真付费入口只认走到这份脚本终点的收据（缺省到创建请求；不发创建请求的在 `_paidRun.mjs#REHEARSAL_ENDPOINTS` 声明），脚本、辅助模块或构建变了也拒跑；读账本判请求体的脚本演练时照样判。只授权非 APIMart 模型的脚本在本机用 `NOMI_PAID_REHEARSAL=real-key`（装真凭据、出不了网）。批量：`node tests/ux/_paidRehearsalBatch.mjs [--only a.paid.mjs,…] [--nightly]` 出过 / 不过 / 跳过清单；夜跑单独一格（夜跑表里已有同名演练走查的不重复跑）按 `tests/ux/_paidRehearsalList.mjs` 只减不增的「今天不过」名单判。唯一 owner `tests/ux/_paidRun.mjs` |

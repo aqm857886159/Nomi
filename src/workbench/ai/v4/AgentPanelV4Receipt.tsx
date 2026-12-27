@@ -149,7 +149,7 @@ export function V4ToolReceipt({
         {row}
       </V4Row>
       <div className="ml-1.5 mt-1 border-l border-nomi-line py-0.5 pl-2.5 text-caption text-nomi-ink-60">
-        {receipt.output ? <ReceiptBlock labelKey="agentPanelV4.output" value={receipt.output} markdown /> : null}
+        {receipt.output ? <ReceiptBlock value={receipt.output} markdown /> : null}
       </div>
     </details>
     {hint}
@@ -166,12 +166,12 @@ export function V4ReceiptNotice({ text }: { text: string }): JSX.Element {
   )
 }
 
-function ReceiptBlock({ labelKey, value, markdown = false }: { labelKey: string; value: string; markdown?: boolean }): JSX.Element {
+function ReceiptBlock({ value, markdown = false }: { value: string; markdown?: boolean }): JSX.Element {
   const { t } = useTranslation()
   const content = markdown ? projectToolOutput(value) : { technical: value }
   return (
     <div className="mb-1.5 last:mb-0">
-      <div className="mb-0.5 text-micro text-nomi-ink-40">{t(labelKey)}</div>
+      <div className="mb-0.5 text-micro text-nomi-ink-40">{t('agentPanelV4.output')}</div>
       {content.markdown !== undefined ? <AgentPanelV4Markdown text={content.markdown} /> : null}
       {content.technical !== undefined ? <pre className="m-0 whitespace-pre-wrap rounded-nomi-sm bg-nomi-ink-05 px-2 py-1.5 font-nomi-mono text-micro text-nomi-ink-80">
         {content.technical}

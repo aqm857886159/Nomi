@@ -21,7 +21,7 @@ const isTagRef = (ref) => ref.remoteRef.startsWith('refs/tags/')
  *   · 具名豁免 TAG_IN_MAIN：只对 refs/tags/*，且本地 SHA 已是 origin/main 的祖先（inMain(sha)）→ 跳过并打印 TAG_IN_MAIN_NOTICE；
  *   · 其余所有非零更新（分支、非 tag 的 ref、不在 main 的 tag）→ 都要判，且 SHA 必须等于当前工作树 HEAD——
  *     门岗跑的是工作树，不一致就阻断（fail-closed），哪怕那个 SHA 在 main 上。
- * 没有任何 ref 行（手动重跑）= 判当前 HEAD。返回 { check, reason?, blocked?, notices? }。
+ * 没有任何 ref 行（手动重跑）= 判当前 HEAD。返回 { check, reason?, blocked?, draft? }；draft = 云端这时不跑全套，见 onlyDrafts。
  */
 export function pushDecision(refs, headSha, inMain = () => false, options = {}) {
   const live = refs.filter((ref) => !ZERO_SHA.test(ref.localSha))
@@ -37,7 +37,8 @@ export function pushDecision(refs, headSha, inMain = () => false, options = {}) 
     .map(ref => ref.remoteRef.slice('refs/heads/'.length)))
   if (branches.size && options.remoteUrl) {
     try {
-      checkPushRound(branches, options)
+      // 标签、别的 ref 和分支一起推时按正式的算。
+      if (checkPushRound(branches, { ...options, onlyBranches: branches.size === toCheck.length })) return { check: true, draft: true }
     } catch (error) {
       return { check: true, blocked: error.message }
     }
@@ -45,18 +46,37 @@ export function pushDecision(refs, headSha, inMain = () => false, options = {}) 
   return { check: true }
 }
 
-// 只检查非删除的远端分支。手动快检、tag 和本地镜像没有对应的 Actions 运行。
+/**
+ * 要推的每条分支，请求都还是草稿、或者还没开请求。草稿在云端不跑全套（quality-gate.yml 每个作业的 if），
+ * 转正式那一刻对同一份代码全跑，所以本机也只查推出去就收不回的。只问 GitHub，没有开关；读不到、推主干，都按正式的算。
+ */
+function onlyDrafts({ repo, branches, ask, log }) {
+  try {
+    return [...branches].every((branch) => {
+      if (branch === 'main') return false
+      const drafts = ask(['api', `repos/${repo}/pulls?state=open&per_page=100&head=${encodeURIComponent(`${repo.split('/')[0]}:${branch}`)}`, '--jq', '[.[].draft]'])
+      if (!Array.isArray(drafts)) throw new Error('返回格式异常')
+      return drafts.every((draft) => draft === true)
+    })
+  } catch (error) {
+    log(`[pre-push] 没读到请求是不是草稿，按正式的查：${error.message.split('\n')[0]}`)
+    return false
+  }
+}
+
+// 只检查非删除的远端分支。手动快检、tag 和本地镜像没有对应的 Actions 运行。返回「这次推的全是草稿」。
 function checkPushRound(branches, {
-  remoteUrl, cwd = process.cwd(), checkBase = checkFreshBase,
+  remoteUrl, onlyBranches = true, cwd = process.cwd(), checkBase = checkFreshBase,
   read = execGhReadSync, reason = process.env.NOMI_PUSH_SUPERSEDE_REASON, log = console.error, ...rest
 }) {
   checkBase(cwd)
   let repo
   try { repo = parseGitHubRepository(remoteUrl) } catch {
     log('[pre-push] 非 GitHub 远端，未查询 Quality Gate。')
-    return
+    return false
   }
   const ask = (args) => JSON.parse(read(args, { cwd, timeout: 20_000, killSignal: 'SIGKILL' }, { attempts: 2 }))
+  if (onlyBranches && onlyDrafts({ repo, branches, ask, log })) return true
   for (const branch of branches) {
     // 一次取回所有状态再挑，不分开查排队和运行中，也就不会漏掉两次查询之间变了状态的那一轮。
     let runs
@@ -74,6 +94,7 @@ function checkPushRound(branches, {
     }
     checkRedRounds({ repo, branch, runs, ask, cwd, log, ...rest })
   }
+  return false
 }
 
 const runsOf = (repo, branch) => ['api', `repos/${repo}/actions/workflows/quality-gate.yml/runs?branch=${encodeURIComponent(branch)}&per_page=50`,
@@ -108,17 +129,18 @@ function redRounds(runs, { since, mainRuns, redsOf, onlyMainMerged }) {
   return rounds
 }
 
-/** 每一轮在云端红了哪几条：注解带标题的写标题（哪条测试、哪道门岗），没有就写红的那一步。 */
-function readReds(runs, ask) {
+/** 每一轮在云端红了哪几条：注解带标题的写标题（哪条测试、哪道门岗）和它的原话，没有就写红的那一步。 */
+export function readReds(runs, ask) {
   const query = `{nodes(ids:${JSON.stringify(runs.map((run) => run.suite))}){... on CheckSuite{id
     checkRuns(first:30,filterBy:{checkType:LATEST,conclusions:[FAILURE,TIMED_OUT]}){nodes{name
-      steps(first:60){nodes{name conclusion}} annotations(first:50){nodes{title annotationLevel}}}}}}}`
+      steps(first:60){nodes{name conclusion}} annotations(first:50){nodes{title annotationLevel path message}}}}}}}`
   const suites = ask(['api', 'graphql', '-f', `query=${query}`]).data.nodes
   return new Map(suites.map((suite) => [suite.id, suite.checkRuns.nodes.filter((job) => job.name !== SUMMARY_JOB).flatMap((job) => {
-    const titles = job.annotations.nodes.filter((note) => note.annotationLevel === 'FAILURE' && note.title).map((note) => note.title)
+    const notes = new Map(job.annotations.nodes.filter((note) => note.annotationLevel === 'FAILURE' && note.title).map((note) => [note.title, note]))
+    const titles = [...notes.keys()]
     const steps = job.steps.nodes.filter((step) => step.conclusion === 'FAILURE').map((step) => step.name)
     // 红的步骤不止一个时，把步骤名也带上：有的步骤红了不报标题。
-    return [...new Set(titles.length && steps.length < 2 ? titles : [...titles, ...steps])].map((what) => ({ job: job.name, what }))
+    return [...new Set(titles.length && steps.length < 2 ? titles : [...titles, ...steps])].map((what) => ({ job: job.name, what, path: notes.get(what)?.path, message: notes.get(what)?.message ?? '' }))
   })]))
 }
 

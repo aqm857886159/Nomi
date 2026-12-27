@@ -38,9 +38,14 @@ vi.mock("../../src/workbench/generationCanvas/components/batchPlanPreview", asyn
 vi.mock("../../src/workbench/api/vendorPreferenceApi", () => ({ getVendorPreference: async () => ({ schemaVersion: 1, orderedVendorKeys: ["apimart"] }) }));
 
 import { buildWorld } from "../../tests/world";
-import { listModelCatalogMappings, listModelCatalogModels, listModelCatalogVendors } from "../catalog/catalogStore";
+import { listModelCatalogMappings, listModelCatalogModels, listModelCatalogVendors, readCatalog } from "../catalog/catalogStore";
 import { selectTaskMapping, type ProfileKind } from "../catalog/types";
 import { makeApiKeyRecordFromPlain } from "../catalog/secrets";
+import { quoteFinalRequest } from "../ai/onboarding/vendorPricePreview";
+import { summarizeDraftedShotsForModel } from "../shared/agentLane/draftCanvasLanding";
+import type { VendorPriceQuote, VendorPriceRequest } from "../shared/contracts/vendorPricePreview";
+import i18n from "../../src/i18n";
+import { sendCostPillText } from "../../src/workbench/generationCanvas/spend/sendCostFormat";
 import { agentStoryboardLane } from "../../tests/parity/agentStoryboardLane.testkit";
 import { createLiveGenerationRuntime } from "../capabilityCore/liveGenerationRuntime";
 import { canvasWriteSemanticInputSchema } from "../shared/agentCapabilities/canvasWrite";
@@ -66,6 +71,7 @@ import { useGenerationCanvasStore } from "../../src/workbench/generationCanvas/s
 import { createStoryboardActionGuard } from "../../src/workbench/creation/storyboard/exec/storyboardActionGuard";
 import { materializeShotRow, runStoryboardBatch, type RowActionContext } from "../../src/workbench/creation/storyboard/exec/storyboardRowActions";
 import { storyboardBatchDrafts, storyboardBatchPrice } from "../../src/workbench/creation/storyboard/exec/storyboardRowDrafts";
+import { cardPriceKey, shotPriceKey, storyboardRowRequests } from "../../src/workbench/creation/storyboard/exec/storyboardRowPrices";
 import { deriveStoryboardRowRuntimes } from "../../src/workbench/creation/storyboard/exec/storyboardRowStatus";
 import { useWorkbenchStore } from "../../src/workbench/workbenchStore";
 
@@ -272,8 +278,8 @@ const SCENARIOS: Scenario[] = [
     sends: ["doubao-seedance-2.0 · t2v · 720p · 9:16 · 5 秒"] },
   { name: "首帧还没出图：先发首帧，镜头按带一张首帧报",
     plan: planOf([seedanceShot({ modeId: "firstlast", keyframe: KEYFRAME })]),
-    card: ["本镜首帧 · GPT Image 2 · 自动 · 1K\nSeedance 2.0 Mini · 9:16 · 480p · 5s"],
-    sends: ["gpt-image-2 · t2i · 1K · auto", "doubao-seedance-2.0 · mini · firstlast · 480p · 9:16 · 5 秒 · 1 张图"] },
+    card: ["本镜首帧 · GPT Image 2 · 9:16 · 1K\nSeedance 2.0 Mini · 9:16 · 480p · 5s"],
+    sends: ["gpt-image-2 · t2i · 1K · 9:16", "doubao-seedance-2.0 · mini · firstlast · 480p · 9:16 · 5 秒 · 1 张图"] },
   { name: "首帧还没出图、画幅跟整片默认",
     plan: planOf([seedanceShot({ modeId: "firstlast", params: { resolution: "480p" }, keyframe: KEYFRAME })]),
     card: ["本镜首帧 · GPT Image 2 · 自动 · 1K\nSeedance 2.0 Mini · 自动 · 480p · 5s"],
@@ -332,7 +338,7 @@ describe("分镜表报价 = 真要发的那一份", () => {
     store.hydrateStoryboardDesigns({});
     clearCanvas();
   });
-  afterEach(() => session.dispose());
+  afterEach(() => { vi.unstubAllGlobals(); session.dispose(); });
   afterAll(() => { leaveWorld(); world.cleanup(); });
 
   it("目录里有带档位的模型，矩阵不是空转", () => {
@@ -406,7 +412,7 @@ describe("分镜表报价 = 真要发的那一份", () => {
     const plan = planOf([seedanceShot({ modeId: "firstlast", keyframe: KEYFRAME })]);
     const [drafts] = [...(await storyboardBatchDrafts(context(plan), { anchors: [], rows: await rowsOf(plan) })).values()];
     await confirmGenerationSpend(drafts.map(({ node }) => node), { project: null, title: "生成", message: "", initiator: "user", price: [], graph: drafts.at(-1)!.graph });
-    expect(details).toEqual([{ label: "GPT Image 2", value: "自动 · 1K" }, { label: "Seedance 2.0 Mini", value: "9:16 · 480p · 5s" }]);
+    expect(details).toEqual([{ label: "GPT Image 2", value: "9:16 · 1K" }, { label: "Seedance 2.0 Mini", value: "9:16 · 480p · 5s" }]);
   }, 60_000);
 
   // 卡上点过头，参考卡先出图，这几十秒里别处改了东西：轮到镜头时，换了就照现在的价再问，没换就不问。
@@ -474,11 +480,54 @@ describe("分镜表报价 = 真要发的那一份", () => {
     expect(card).toEqual(Array(2).fill("Seedance 2.0 Mini · 9:16 · 480p · 5s"));
   }, 60_000);
 
+  // 每一行「生成」上印的价：问的就是按下那一颗要发的那几份（首帧先、镜头后），不是整批那张卡的。
+  for (const scenario of SCENARIOS) {
+    it(`单按一行：${scenario.name}`, async () => {
+      await scenario.before?.();
+      const shots = await rowsOf(scenario.plan);
+      const asked = await storyboardRowRequests(context(scenario.plan), { shots, cards: scenario.plan.anchors });
+      const tidy = (request: ReturnType<typeof requestOf> | null) => withOrdinalImages(request && { ...request, request: asSent(request.request) });
+      expect(asked.size).toBe(shots.length + scenario.plan.anchors.length);
+      for (const { shot, mode } of shots) {
+        const landed = await materializeShotRow(context(scenario.plan), shot, mode);
+        const node = (id: string) => canvas().nodes.find((candidate) => candidate.id === id)!;
+        const sent: Array<ReturnType<typeof requestOf>> = [];
+        if (landed.keyframeNodeId && node(landed.keyframeNodeId).status !== "success") {
+          sent.push(requestOf(node(landed.keyframeNodeId), canvas()));
+          canvas().updateNode(landed.keyframeNodeId, { status: "success", result: { id: "kf", type: "image", url: "nomi-local://asset/keyframe.png", createdAt: 1 } });
+        }
+        sent.push(requestOf(node(landed.shotNodeId), canvas()));
+        const quoted = asked.get(shotPriceKey(shot))!.map((request) => tidy(request as ReturnType<typeof requestOf> | null));
+        expect(quoted, differences(quoted, sent.map(tidy)).join("；")).toEqual(sent.map(tidy));
+      }
+      for (const anchor of scenario.plan.anchors) expect(asked.get(cardPriceKey(anchor))).toEqual([expect.objectContaining({ vendorKey: VENDOR })]);
+    }, 60_000);
+  }
+
+  it("写完、改完读到的回执：每一镜都带约价，和真发的那一份在发送键上印的是同一个数；换了档位数跟着变", async () => {
+    vi.stubGlobal("window", { nomiDesktop: { onboarding: { vendorPricePreview: async (payload: VendorPriceRequest) => quoteFinalRequest(payload, readCatalog()) } } });
+    const send = inApp();
+    const costs = (reply: { result?: Record<string, unknown> }) => [...(summarizeDraftedShotsForModel(reply.result) ?? "").matchAll(/shotId=(shot-\d)\).*?cost=([^,]+),/g)].map(([, shotId, cost]) => [shotId, cost]);
+    const printed = async (index: number) => {
+      const [design] = savedDesigns();
+      const row = (await rowsOf(design.plan, design.id))[index];
+      const landed = await materializeShotRow(context(design.plan, design.id), row.shot, row.mode);
+      const sent = requestOf(canvas().nodes.find((node) => node.id === landed.shotNodeId)!, canvas());
+      return sendCostPillText(quoteFinalRequest(sent as VendorPriceRequest, readCatalog()) as VendorPriceQuote, "zh-CN", "credits", i18n.t.bind(i18n));
+    };
+    const drafted = costs(await send("draft")({ ...PICK, model: MODEL, variantId: "standard", shots: SHOTS }));
+    expect(drafted).toEqual([["shot-1", await printed(0)], ["shot-2", await printed(1)]]);
+    expect(drafted[0][1]).toMatch(/^约 \d.* 积分$/);
+    const edited = costs(await send("edit")({ operationId: savedDesigns()[0].id, items: [{ shotId: "shot-2", variantId: "mini" }] }));
+    expect(edited).toEqual([["shot-2", await printed(1)]]);
+    expect(edited[0][1]).not.toBe(drafted[1][1]);
+  }, 60_000);
+
   /** 外部助手交一份只有一镜的方案。 */
   const propose = async (shot: Record<string, unknown>) => applyCanvasToolCall("propose_storyboard_plan", canvasWriteSemanticInputSchema.parse({
     operation: "propose_storyboard_plan", title: "雨夜", anchors: [], shots: [{ index: 1, shotKind: "video", anchorIds: [], ...SHOTS[0], modelKey: SEEDANCE, ...shot }] }));
   it.each([
-    ["没有的档位", { variantId: "turbo" }, /shots\.0\.variantId: use one of: standard, fast, mini/],
+    ["没有的档位", { variantId: "turbo" }, /shots\.0\.variantId: .*Use one of: standard, fast, mini/],
     ["台词", { dialogue: "林薇：走吧" }, /dialogue/],
     ["字幕", { subtitle: "走吧" }, /subtitle/],
     ["转场", { transition: { type: "fade" } }, /transition/],

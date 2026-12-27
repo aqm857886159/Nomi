@@ -1,0 +1,9 @@
+{
+  "release": "v0.18.0",
+  "sourceCommit": "64ee4f903607a46b0a7d6c5dc5b4144a9b2b570f",
+  "generator": "generators/zzExampleTourGen.ts.txt",
+  "projectId": "workspace-28b80026-eb11-4e70-bacc-7965fa2cee0a",
+  "folder": "userData/Nomi Projects/robot-example",
+  "cardsWithImages": 11,
+  "timelineClips": 0
+}

@@ -4,6 +4,11 @@ import path from "node:path";
 
 const DATE_SLICE_LENGTH = 10;
 
+/** 同一位置的文件是否换过，原子替换即使保留大小和修改时间也要认出来。 */
+export function workspaceFileStamp(stat: fs.BigIntStats): string {
+  return `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}`;
+}
+
 function workspaceBoundaryError(): Error {
   return new Error("Path must stay inside the selected workspace");
 }

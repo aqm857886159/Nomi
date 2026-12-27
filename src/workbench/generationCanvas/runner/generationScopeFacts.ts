@@ -15,7 +15,7 @@ import {
 import { matchNomiErrorCode } from '../../../../electron/shared/nomiErrorCodes'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { GENERATION_NODE_KINDS, getGenerationNodeExecutionKind } from '../model/generationNodeKinds'
-import { isAnchorFrozen, isVisualAnchorNode } from '../model/anchorBibleKeys'
+import { isAnchorFrozen, isVisualAnchorNode } from '../../../../electron/shared/canvas/anchorBible'
 import { isTextPromptEdge } from '../agent/referenceEdgeCapability'
 import { asksToWrite } from './textGenerationDocument'
 import { isGenerationNodeBusy } from '../components/canvasProductionScope'

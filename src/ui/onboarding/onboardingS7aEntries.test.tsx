@@ -179,7 +179,6 @@ describe('T-5 S7a 全部剩余入口指路收口与 F-D 契约核对', () => {
       <AgentPanelV4Panel
         flow={[]}
         emptyOverride={<NoTextModelRecoveryCard initialRecoverable={null} />}
-        context={{ used: 0, max: 128000 }}
         slotHandlers={{ onPlanToggle: vi.fn(), onCollapsePlan: vi.fn() }}
       />,
     )
@@ -193,7 +192,6 @@ describe('T-5 S7a 全部剩余入口指路收口与 F-D 契约核对', () => {
     const runningHtml = renderWithTheme(
       <AgentPanelV4Panel
         flow={[]}
-        context={{}}
         persona={{ status: 'running', face: 'running', pendingCount: 0 }}
         slotHandlers={{ onPlanToggle: vi.fn(), onCollapsePlan: vi.fn() }}
       />,
@@ -205,7 +203,6 @@ describe('T-5 S7a 全部剩余入口指路收口与 F-D 契约核对', () => {
     const confirmHtml = renderWithTheme(
       <AgentPanelV4Panel
         flow={[]}
-        context={{}}
         persona={{ status: 'needs-confirm', face: 'idle', pendingCount: 2 }}
         slotHandlers={{ onPlanToggle: vi.fn(), onCollapsePlan: vi.fn() }}
       />,
@@ -217,7 +214,6 @@ describe('T-5 S7a 全部剩余入口指路收口与 F-D 契约核对', () => {
     const doneHtml = renderWithTheme(
       <AgentPanelV4Panel
         flow={[]}
-        context={{}}
         persona={{ status: 'done', face: 'done', pendingCount: 0 }}
         slotHandlers={{ onPlanToggle: vi.fn(), onCollapsePlan: vi.fn() }}
       />,
@@ -228,7 +224,6 @@ describe('T-5 S7a 全部剩余入口指路收口与 F-D 契约核对', () => {
     const failedHtml = renderWithTheme(
       <AgentPanelV4Panel
         flow={[]}
-        context={{}}
         persona={{ status: 'failed', face: 'failed', pendingCount: 0 }}
         slotHandlers={{ onPlanToggle: vi.fn(), onCollapsePlan: vi.fn() }}
       />,

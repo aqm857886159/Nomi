@@ -12,6 +12,7 @@
 |---|---|---|
 | 2026-09-24 Windows 反斜杠写法漏认 | 清单按 `/` 写，补了一次「反斜杠换成 `/`」 | 比的是写法，不是那个文件 |
 | 2026-12-27 `Application\ Support/Nomi` 落到能「记住」的确认卡 | 上一条补丁把转义的反斜杠也换成了 `/` | 同上 |
+| 2026-12-27 `cat ../../x`、`cd ~ && ls` 在沙箱里直接放行 | 「碰没碰项目外」另有一份扫描，只认写成 `/x`、`~/x` 的 | 同上 |
 | 2026-12-27 五份管「谁能进来」的文件被判「没碰底线」 | 名单靠文件名里有没有 `permission` 这类词 | 同上 |
 
 ### 2. 为什么这一类会一直出现
@@ -24,6 +25,7 @@
 |---|---|
 | 不用跑就读得出的写法又漏一种 | `codingCommandPolicy.test.ts` 的写法表 |
 | 项目自己的文件被误拒 | 同一份测试的三条反例 |
+| 平常命令多弹确认 | 同一份测试的「没出项目的照旧不问」；改判法时拿本机近 30 天真跑过的命令重放 |
 | 管权限的文件挪走或新长一份，名单没跟上 | PR Body 检查里的 `permissionListDrift`，每个请求都跑 |
 
 ### 4. 靶子独立性检查
@@ -34,7 +36,7 @@
 
 这一整块：把一句 shell 命令读成它真正指向的文件。
 归谁：shell-quote 1.12.0，https://github.com/ljharb/shell-quote
-我们哪里绕开了它：`codingCommandPolicy.ts` 的 `hardListView` 用两次字符串替换代替了读命令。
+我们哪里绕开了它：`codingCommandPolicy.ts` 的 `hardListView` 用两次字符串替换代替了读命令；`extractAbsolutePaths` 又拿正则另扫了一遍路径（已删，两处都用 `readCommand`）。
 
 **成熟实现对照（必填）**　Codex 判命令能不能放行前，先用语法树把它读成词再比：https://github.com/openai/codex/blob/main/codex-rs/shell-command/src/bash.rs 。我们只要词，不要整棵树，所以接 shell-quote（无依赖、自带类型），不接要带 wasm 的 tree-sitter。`~`、`..`、`cd` 换目录它不管，留在我们这边。
 
