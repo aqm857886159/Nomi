@@ -1,0 +1,26 @@
+{
+  "name": "素材抽屉里的画面叫什么：镜号、镜头名和第几版",
+  "subject": "asset.shot-names",
+  "lifecycle": "project-data",
+  "authority_kind": "projection",
+  "trust_domain": "renderer",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "src/workbench/assets/assetShotNames.ts",
+    "symbol": "assetShotNames"
+  },
+  "write_api": [
+    {
+      "path": "src/workbench/assets/assetShotNames.ts",
+      "symbol": "assetShotNames"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "src/workbench/assets/assetShotNames.test.ts",
+  "allowed_consumers": [
+    "src/workbench/assets/useAssetLibrarySource.ts"
+  ],
+  "since": "2026-12-26",
+  "notes": "合同 docs/fixes/2026-12-26-project-media-identity.root-cause.json：名字由媒体地址对到画布上的镜头，镜号仍归 shotNumbering；对不上的显示原文件名。"
+}

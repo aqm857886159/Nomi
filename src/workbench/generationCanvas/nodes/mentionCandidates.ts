@@ -20,7 +20,7 @@ import { referenceAssetKindForNode } from '../agent/referenceEdgeCapability'
 import { resolveReferenceSlots } from '../runner/referenceSlots'
 import { resultUrl } from '../runner/referenceUrl'
 import { withoutImageSuffix, type PromptReference } from '../../assets/promptMentions'
-import type { AssetOrigin } from '../../assets/assetTypes'
+import { mentionFilter, type AssetOrigin } from '../../assets/assetTypes'
 import { visualAnchorKindOf, type VisualAnchorKind } from '../../../../electron/shared/visualAnchorKind'
 
 type MentionCandidateGroup = 'current' | 'canvas' | 'library'
@@ -33,6 +33,7 @@ export type MentionCandidate = {
   /** React key / 去重键。 */
   key: string
   url: string
+  displayLabel?: string
   label: string
   kind?: MentionMediaKind
   /** 落盘边界派生的预览；候选列表画它。 */
@@ -68,12 +69,6 @@ export type MentionHost = Readonly<{ canConnect: boolean; projectId: string | nu
 
 /** 候选上限：打 @ 是为了快速挑一个，铺几百条反而找不着。 */
 export const MENTION_CANDIDATE_LIMIT = 24
-
-function matches(label: string, query: string): boolean {
-  const q = query.trim().toLowerCase()
-  if (!q) return true
-  return label.toLowerCase().includes(q)
-}
 
 /** 当前节点 image_ref 槽里已填好的图片参考（有 URL 的那些），顺序 = 发送时的 `@imageN` 顺序。 */
 export function currentReferenceUrls(
@@ -118,11 +113,13 @@ export function buildMentionCandidates(params: {
   nodes: readonly GenerationCanvasNode[]
   edges: readonly GenerationCanvasEdge[]
   libraryAssets: readonly { id: string; name: string; url: string; kind?: MentionMediaKind; thumbnailUrl?: string; origin?: AssetOrigin }[]
+  matchName?: ReturnType<typeof mentionFilter>
   query: string
   limit?: number
   currentLabel: (index: number, kind: MentionMediaKind) => string
 }): MentionCandidate[] {
   const { target, nodes, edges, libraryAssets, query, currentLabel } = params
+  const match = params.matchName ?? mentionFilter(query)
   const current = currentReferenceMedia(target, nodes, edges)
   const seen = new Set(current.map((reference) => reference.url))
   const out: MentionCandidate[] = []
@@ -130,7 +127,9 @@ export function buildMentionCandidates(params: {
   current.forEach(({ url, kind, index, label: sourceLabel, sourceNodeId }) => {
     const indexedLabel = currentLabel(index, kind)
     const label = withoutImageSuffix(sourceLabel ?? '') || indexedLabel
-    if (matches(label, query) || matches(indexedLabel, query)) out.push({
+    const name = match(label, url, sourceNodeId ? { source: 'canvas', nodeId: sourceNodeId } : undefined, indexedLabel)
+    if (name) out.push({
+      ...name,
       key: `current:${url}`,
       url,
       label,
@@ -148,20 +147,22 @@ export function buildMentionCandidates(params: {
     const kind = referenceAssetKindForNode(node)
     if (!kind) continue
     const label = withoutImageSuffix((node.title || '').trim() || url.split('/').pop() || node.id)
-    if (!matches(label, query)) continue
+    const name = match(label, url, { source: 'canvas', nodeId: node.id }, node.title)
+    if (!name) continue
     seen.add(url)
     const thumbnailUrl = String(node.result?.thumbnailUrl || '').trim()
     const role = visualAnchorKindOf(node)
-    out.push({ key: `canvas:${node.id}`, url, label, group: 'canvas', sourceNodeId: node.id, ...(role ? { role } : {}), ...(kind === 'image' ? {} : { kind }), ...(thumbnailUrl ? { thumbnailUrl } : {}) })
+    out.push({ key: `canvas:${node.id}`, url, label, ...name, group: 'canvas', sourceNodeId: node.id, ...(role ? { role } : {}), ...(kind === 'image' ? {} : { kind }), ...(thumbnailUrl ? { thumbnailUrl } : {}) })
   }
 
   for (const asset of libraryAssets) {
     if (!asset.url || seen.has(asset.url)) continue
     const label = (asset.name || '').trim() || asset.url.split('/').pop() || asset.id
-    if (!matches(label, query)) continue
+    const name = match(label, asset.url, asset.origin)
+    if (!name) continue
     seen.add(asset.url)
     const kind = asset.kind ?? 'image'
-    out.push({ key: `library:${asset.id}`, url: asset.url, label, group: 'library', ...(kind === 'image' ? {} : { kind }), ...(asset.thumbnailUrl ? { thumbnailUrl: asset.thumbnailUrl } : {}), ...(asset.origin ? { origin: asset.origin } : {}) })
+    out.push({ key: `library:${asset.id}`, url: asset.url, label, ...name, group: 'library', ...(kind === 'image' ? {} : { kind }), ...(asset.thumbnailUrl ? { thumbnailUrl: asset.thumbnailUrl } : {}), ...(asset.origin ? { origin: asset.origin } : {}) })
   }
 
   return out.slice(0, params.limit ?? MENTION_CANDIDATE_LIMIT)

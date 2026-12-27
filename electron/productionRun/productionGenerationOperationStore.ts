@@ -1,5 +1,5 @@
-import { productionShotIdForNode } from "../shared/productionShotJobs";
-import { anySubmissionMayHaveReachedProvider } from "../shared/productionShotJobs";
+import { productionShotIdForNode, anySubmissionMayHaveReachedProvider } from "../shared/productionShotJobs";
+import type { CanvasLandingEdit, CheckedCanvasEdit } from "../shared/agentLane/draftCanvasLanding";
 import { GenerationOperationNotFoundError, ProductionRunNotFoundError } from './productionRunErrors';
 import type { GenerationOperation, GenerationOperationDraftShot, GenerationOperationStore } from "../capabilityCore/mcpGenerationTools";
 import type { ExecutionContractV1, PlanCandidate } from "../capabilityCore/executionContract";
@@ -71,7 +71,7 @@ function operationFromRun(run: ReturnType<ProductionRunService["readFull"]>): Ge
  * block or fail a durable draft command.
  */
 export type ProductionGenerationOperationStoreHooks = {
-  onPlanChanged?: (projectId: string, operationId: string) => void;
+  onPlanChanged?: (projectId: string, operationId: string, edit?: CanvasLandingEdit) => void;
   /** Optional project run listing used for advisory duplicate-generating checks on create. */
   listRuns?: (projectId: string) => readonly ProductionRun[];
 };
@@ -120,15 +120,15 @@ export function createProductionGenerationOperationStore(
   hooks: ProductionGenerationOperationStoreHooks = {},
 ): GenerationOperationStore {
   // Never let a landing observer's throw surface as a draft-command failure.
-  const notifyPlanChanged = (projectId: string, operationId: string): void => {
+  const notifyPlanChanged = (projectId: string, operationId: string, edit?: CanvasLandingEdit): void => {
     if (!hooks.onPlanChanged) return;
     try {
-      hooks.onPlanChanged(projectId, operationId);
+      hooks.onPlanChanged(projectId, operationId, ...(edit ? [edit] as const : []));
     } catch {
       // best-effort projection; the durable plan is already committed.
     }
   };
-  const read = (projectId: string, operationId: string): GenerationOperation => {
+  const readPlan = (projectId: string, operationId: string) => {
     let run;
     try { run = owner.readFull(projectId, operationId); }
     catch (error) {
@@ -137,8 +137,25 @@ export function createProductionGenerationOperationStore(
     }
     const operation = operationFromRun(run);
     if (!operation) throw new GenerationOperationNotFoundError();
-    return operation;
+    return { run, operation };
   };
+  const read = (projectId: string, operationId: string) => readPlan(projectId, operationId).operation;
+  function changed(run: ProductionRun, checked?: CheckedCanvasEdit) {
+    const operation = operationFromRun(run);
+    if (!operation) throw new Error("Production Run lost its generation plan");
+    const candidate = operation.shots?.find(shot => shot.shotId === checked?.shotId)?.candidate ?? operation.candidate;
+    notifyPlanChanged(operation.projectId, operation.operationId, checked && { ...checked, revision: candidate.revision });
+    return operation;
+  }
+  const editMembership = (type: 'generation.shot.remove' | 'generation.shot.restore'): NonNullable<GenerationOperationStore['removeShot']> =>
+    async (projectId, operationId, shotId, now) => {
+      const { revision } = readPlan(projectId, operationId).run;
+      const result = await owner.command(projectId, operationId, {
+        commandId: `${type}:${operationId}:${shotId}:${revision}`,
+        type, expectedRevision: revision, payload: { shotId }, issuedAt: now,
+      });
+      return changed(result.run);
+    };
   const assertTarget = (run: ReturnType<GenerationRunOwner['readFull']>, target: Parameters<GenerationOperationStore['patch']>[5]): void => {
     if (target && (target.projectId !== run.projectId
       || target.sourceDocumentId !== run.origin.sourceDocument?.documentId
@@ -226,15 +243,13 @@ export function createProductionGenerationOperationStore(
         expectedRevision: runRevision,
         type: "generation.append", payload: { shots }, issuedAt: now,
       });
-      const operation = operationFromRun(result.run);
-      if (!operation) throw new Error("Production Run lost its generation plan");
-      notifyPlanChanged(projectId, operationId);
-      return operation;
+      return changed(result.run);
     },
-    async patch(projectId, operationId, patch, now, shotId, target, envelope) {
-      const current = read(projectId, operationId);
-      const targetRun = owner.readFull(projectId, operationId);
+    async patch(projectId, operationId, patch, now, shotId, target, envelope, verify) {
+      // Verify the same immutable snapshot whose revision guards this command.
+      const { operation: current, run: targetRun } = readPlan(projectId, operationId);
       assertTarget(targetRun, target);
+      const checked = verify?.(current);
       // 改勾选会切换顶层候选。幂等键跟着目标镜自己的 revision 走，旧平铺 Run 保留 planVersion。
       const { shot } = resolveGenerationPatchTarget(current, shotId);
       const result = await owner.command(projectId, operationId, {
@@ -246,11 +261,8 @@ export function createProductionGenerationOperationStore(
         payload: { patch, ...(shot ? { shotId: shot.shotId } : {}), ...(shot && envelope ? { envelope } : {}) },
         issuedAt: now,
       });
-      const operation = operationFromRun(result.run);
-      if (!operation) throw new Error("Production Run lost its generation plan");
       // 改草稿同样立刻投影：已落的节点按候选 revision 重绑定 prompt/模型（不新建第二条落地链）。
-      notifyPlanChanged(operation.projectId, operation.operationId);
-      return operation;
+      return changed(result.run, checked);
     },
     async abandonWaitingAuthorization(projectId, operationId, now) {
       read(projectId, operationId);
@@ -262,41 +274,10 @@ export function createProductionGenerationOperationStore(
         payload: {},
         issuedAt: now,
       });
-      const operation = operationFromRun(result.run);
-      if (!operation) throw new Error("Production Run lost its generation plan");
-      notifyPlanChanged(operation.projectId, operation.operationId);
-      return operation;
+      return changed(result.run);
     },
-    async removeShot(projectId, operationId, shotId, now) {
-      read(projectId, operationId);
-      const revision = owner.readFull(projectId, operationId).revision;
-      const result = await owner.command(projectId, operationId, {
-        commandId: `generation.shot.remove:${operationId}:${shotId}:${revision}`,
-        expectedRevision: revision,
-        type: "generation.shot.remove",
-        payload: { shotId },
-        issuedAt: now,
-      });
-      const operation = operationFromRun(result.run);
-      if (!operation) throw new Error("Production Run lost its generation plan");
-      notifyPlanChanged(operation.projectId, operation.operationId);
-      return operation;
-    },
-    async restoreShot(projectId, operationId, shotId, now) {
-      read(projectId, operationId);
-      const revision = owner.readFull(projectId, operationId).revision;
-      const result = await owner.command(projectId, operationId, {
-        commandId: `generation.shot.restore:${operationId}:${shotId}:${revision}`,
-        expectedRevision: revision,
-        type: "generation.shot.restore",
-        payload: { shotId },
-        issuedAt: now,
-      });
-      const operation = operationFromRun(result.run);
-      if (!operation) throw new Error("Production Run lost its generation plan");
-      notifyPlanChanged(operation.projectId, operation.operationId);
-      return operation;
-    },
+    removeShot: editMembership("generation.shot.remove"),
+    restoreShot: editMembership("generation.shot.restore"),
     async present(projectId, operationId, now, requested, target, policySnapshot) {
       read(projectId, operationId);
       const run = owner.readFull(projectId, operationId);
@@ -310,11 +291,8 @@ export function createProductionGenerationOperationStore(
         payload: { ...(requested === undefined ? {} : { shotIds: requested }), ...(policySnapshot ? { policySnapshot } : {}) },
         issuedAt: now,
       });
-      const operation = operationFromRun(result.run);
-      if (!operation) throw new Error("Production Run lost its generation plan");
       // 卡从「藏着」变「可见」也是一次 plan 变化：面板的报价卡读通道跟着这条事件刷新。
-      notifyPlanChanged(operation.projectId, operation.operationId);
-      return operation;
+      return changed(result.run);
     },
     async seal(projectId, operationId, contract: ExecutionContractV1, now, multiShot, authorization) {
       read(projectId, operationId);
@@ -346,12 +324,9 @@ export function createProductionGenerationOperationStore(
         payload: { ...(reason ? { reason } : {}) },
         issuedAt: now,
       });
-      const operation = operationFromRun(result.run);
-      if (!operation) throw new Error("Production Run lost its generation plan");
       // 交给画布、还没轮到的那几镜不在这里收：账本的变更订阅（`withdrawQueuedHandOvers`）对每一条关卡的写入都收一次。
       // 卡从「可见」回到「藏着」同样是一次 plan 变化：面板的报价卡读通道据此收卡。
-      notifyPlanChanged(operation.projectId, operation.operationId);
-      return operation;
+      return changed(result.run);
     },
     // 停 = 没花的钱不再花，花出去的如实说。交给过画布的计划分两步：先和付费卡「取消」走同一条收回链（出价一关，
     // 还没交出去的同意当场收回）；一镜都没发出去过才把计划记成 cancelled，否则逐镜报撤不回 / 没发。
