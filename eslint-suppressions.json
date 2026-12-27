@@ -72,11 +72,6 @@
       "count": 4
     }
   },
-  "electron/assets/autoSaveAsset.ts": {
-    "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 1
-    }
-  },
   "electron/assets/downloadAsset.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
       "count": 2
