@@ -22,6 +22,7 @@ import {
   isGrandfathered,
   mergeReport,
 } from './pr-body-criteria.mjs'
+import { BOTTOM_LINE_PATHS_FILE, PERMISSION_FILES, permissionListDrift } from './lib/bottomLinePaths.mjs'
 import { checkHeadAncestry, isNonProductReviewPath } from './lib/prEvidenceInputs.mjs'
 
 const FIVE_LINE = [
@@ -62,6 +63,29 @@ test('5 行极简正文与旧版长正文：不碰底线时一律放行，不再
   for (const line of ['1. 做了什么：', '2. 创作者感觉到什么：', '3. 怎么验的（带图）：', '4. 碰没碰钱和老项目：', '5. 删了什么：']) {
     assert.ok(PR_BODY_TEMPLATE.includes(line), line)
   }
+})
+
+// 2026-12-27：外部助手进门的五份文件全被判成「没碰底线」（#2490 正文就这么写着）。名单原来靠文件名里有没有 permission 这类词。
+const DOORS = ['rpcServer', 'security', 'mcpConnectionContext', 'projectSessionAuthority', 'localProjectSessionTransportPolicy']
+  .map((name) => `electron/capabilityCore/${name}.ts`)
+
+test('权限放行：管谁能进来、能动什么、要不要真人点头的文件都算碰底线，改名单也算', () => {
+  for (const file of [...DOORS, 'electron/shared/agentCapabilities/codingCommandPolicy.ts', BOTTOM_LINE_PATHS_FILE]) {
+    assert.deepEqual(classifyBottomLine([{ path: file, status: 'M' }]).labels, ['放行权限'], file)
+  }
+})
+
+test('权限放行名单跟着代码走：点名的都在，全仓的判据都在名单里；挪走一份、新长一份都红', () => {
+  const root = path.resolve(import.meta.dirname, '..')
+  const read = (file) => (fs.existsSync(path.join(root, file)) ? fs.readFileSync(path.join(root, file), 'utf8') : null)
+  const tracked = execFileSync('git', ['ls-files', '-z', 'electron', 'src'], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28 }).split('\0').filter(Boolean)
+  assert.deepEqual(PERMISSION_FILES.filter((file) => read(file) === null), [])
+  assert.deepEqual(permissionListDrift(tracked.map((file) => ({ path: file, status: 'M' })), read), [])
+
+  const moved = permissionListDrift([{ path: DOORS[0], status: 'D' }, { path: 'electron/mcp/door.ts', status: 'A' }], () => 'if (!crypto.timingSafeEqual(a, b)) throw denied()')
+  assert.equal(moved.length, 2, moved.join('\n'))
+  assert.match(moved[0], /rpcServer\.ts/)
+  assert.match(moved[1], /electron\/mcp\/door\.ts/)
 })
 
 test('阻断 1（碰底线四样）：扣钱 / 权限放行 / 存盘格式 / 动用户文件均需非作者「通过」+ 提交号（不认模型/机器/编号格式）', () => {
