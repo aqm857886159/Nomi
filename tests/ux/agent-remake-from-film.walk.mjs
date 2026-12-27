@@ -77,8 +77,8 @@ try {
     { name: 'add_shots', args: ({ previous }) => {
       seen.operationId = operationIdOf(previous)
       ;[seen.person] = draftShotIdsOf(previous)
-      return { operationId: seen.operationId, media: 'video', model: VIDEO, variantId: 'mini', aspectRatio: '9:16', options: [{ name: 'resolution', value: '480p' }], filmTableId: seen.tableNodeId,
-        shots: SHOTS.map((shot, index) => ({ title: shot.title, prompt: shot.prompt, durationSec: shot.seconds, filmRowIds: [shot.from], ...(index ? {} : { filmNote: '多半在讲成分和证书' }), anchorIds: [seen.person], ...(shot.product ? { references: seen.products } : {}) })) }
+      return { operationId: seen.operationId, media: 'video', model: VIDEO, variantId: 'mini', aspectRatio: '9:16', options: [{ name: 'resolution', value: '480p' }], filmTableId: seen.tableNodeId, filmNote: '多半在讲成分和证书',
+        shots: SHOTS.map((shot) => ({ title: shot.title, prompt: shot.prompt, durationSec: shot.seconds, filmRowIds: [shot.from], anchorIds: [seen.person], ...(shot.product ? { references: seen.products } : {}) })) }
     } },
     { name: 'generate', args: ({ previous }) => { seen.shots = draftShotIdsOf(previous).slice(-SHOTS.length); return { operationId: seen.operationId, shotIds: [seen.person] } } },
     { name: 'check_job', args: () => ({ domain: 'generation', jobId: seen.operationId, untilDone: true }) },
@@ -109,7 +109,7 @@ try {
   let cardSeen
   const nod = async (label, button) => {
     await expect(card, `${label}：付费卡在对话里等他`).toBeVisible({ timeout: stationTimeout({ operations: 2 }) })
-    await expect(card.locator(INTERVENTION_CONFIRM), `${label}：按钮写清按下去拍的是哪几镜`).toHaveText(button, { timeout: stationTimeout({ operations: 2 }) })
+    await expect(card.locator(INTERVENTION_CONFIRM), `${label}：按钮写清按下去拍的是哪几镜`).toHaveAccessibleName(button, { timeout: stationTimeout({ operations: 2 }) })
     cardSeen = await proveProbe(card, label)
     await waitForVisualQuiescence(win)
     await walk.snap(label)
@@ -118,6 +118,7 @@ try {
   }
 
   await made.arrivals[7]
+  expect(seen.shots, '四镜都写进了草稿').toHaveLength(SHOTS.length)
   await canvasFitView(win, '看整张画布')
   await nod('nod-1-person', uiTextWith('zh-CN', 'shotTable.remade.makePictures', { count: 1 }))
   await expect.poll(() => walk.fixture.images.length, { message: '只出人的那一张，产品不另外画', timeout: DEFAULT_TIMEOUT_MS }).toBe(1)
