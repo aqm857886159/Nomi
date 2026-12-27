@@ -86,6 +86,8 @@ export const timelineWriteResultSchema = z.discriminatedUnion("operation", [
       code: canonicalIdSchema.max(120).optional(),
       undone: z.boolean(),
       changeId: changeIdSchema.optional(),
+      /** 回到留过的一版时，换掉的那一版的编号：拿它再撤一次就回到退之前。 */
+      previousCut: changeIdSchema.optional(),
     })
     .strict(),
 ]);

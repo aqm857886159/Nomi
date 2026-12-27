@@ -3,8 +3,8 @@ import { useWorkbenchStore } from '../../workbenchStore'
 import { itemsOf } from '../kernel/timelineKernel'
 import { loadTimeline, type UnreadTimelineContent } from '../kernel/timelineSavedForm'
 import { inPresentView, liveTimeline, shownTimeline } from '../timelineCommit'
-import { openVersionKeeper } from './timelineVersionKeeper'
-import { timelineVersionBridge } from './timelineVersionStore'
+import { contentIdOf, openVersionKeeper } from './timelineVersionKeeper'
+import { timelineVersionBridge, useTimelineVersionStore } from './timelineVersionStore'
 
 /** 打开留过的那一版。它是另存的一份，看它不动现在这条片子。 */
 export async function readCut(id: string): Promise<ReturnType<typeof loadTimeline>> {
@@ -19,13 +19,15 @@ const allRecognized = (unread: UnreadTimelineContent | null) => !unread || (!unr
  * 回到这一版。先把现在这版留好（留不成就停住，一处不动），再换上那一版。
  * 换的只有怎么剪：清晰度、质量、缩放都留在原处，和撤销一个分法；播放头也留在原处，那一版短就停在片尾。
  * 在撤销看来这是普通的一步，⌘Z 也退得回来。他正看着的是另一版（助手替他回的），眼前就不动。
+ * 给回换掉的那一版是哪一行：回到它就是退之前。原来是空片子就没有。
  */
-export async function goBackToCut(id: string): Promise<void> {
+export async function goBackToCut(id: string): Promise<string | undefined> {
   const keeper = openVersionKeeper()
   const cut = await readCut(id)
   // 留的那一刻要是又有人动了，再留一次：换掉的一定是留过的那一份。
   while (keeper && await keeper.keepNow() !== useWorkbenchStore.getState().timeline);
   if (!keeper || openVersionKeeper() !== keeper) throw new Error('project closed while going back')
+  const { timeline: left } = useWorkbenchStore.getState()
   useWorkbenchStore.setState((state) => {
     const { timelineVersionsOpen: open } = state
     const another = open?.viewed && open.viewed.id !== id
@@ -45,4 +47,6 @@ export async function goBackToCut(id: string): Promise<void> {
       timelinePlaying: false,
     }
   })
+  const content = await contentIdOf(left)
+  return useTimelineVersionStore.getState().rows?.find((row) => row.content === content)?.id
 }

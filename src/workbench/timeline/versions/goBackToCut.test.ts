@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeTempDir } from '../../../../scripts/_test-temp.mjs'
 import { keepTimelineVersion, listTimelineVersions, readTimelineVersion } from '../../../../electron/projects/timelineVersions'
 import { makeChangeId } from '../../../../electron/shared/agentCapabilities/changeId'
+import { openTimelineLane } from '../../../../tests/setup/timelineLane'
 import i18n from '../../../i18n'
 import { createWorkbenchAdoptionPorts } from '../../adoption/adoptionStorePorts'
 import type { TimelineAgentUndoMetadata } from '../../history/historyMiddleware'
@@ -79,7 +80,7 @@ function open(saved?: unknown): void {
   useTimelineVersionStore.setState({ rows: null })
   store().timelineHistory.release()
   store().setTimeline(saved)
-  startKeepingVersions('project-1', SAVED_AT)
+  startKeepingVersions('project-a', SAVED_AT)
 }
 const saved = () => saveTimeline(liveTimeline(store()), store().unreadTimelineContent, store().persistedTimelineScale)
 /** 时钟是假的，算内容号是真的：先等手头这一下记上，再往后拨。不等的话，机器一忙，五分钟就从还没记上的时候开始数。 */
@@ -97,7 +98,7 @@ function assistantEdits(turnId: string, ...operations: TimelineOperation[]): voi
   expect(result.ok, JSON.stringify(result.diagnostics)).toBe(true)
   step += 1
   createWorkbenchAdoptionPorts().commitTimeline(result.timeline, base, {
-    projectId: 'project-1', planId: `plan-${step}`, planSignature: '', beforeRevision: timelineRevision(base), afterRevision: timelineRevision(result.timeline),
+    projectId: 'project-a', planId: `plan-${step}`, planSignature: '', beforeRevision: timelineRevision(base), afterRevision: timelineRevision(result.timeline),
     changeId: makeChangeId('timeline', `${step}`), receipt: {}, receiptProposalId: `${step}`, approvalId: '', actionHash: '', turnId,
   } as unknown as TimelineAgentUndoMetadata)
 }
@@ -259,5 +260,57 @@ describe('回到那一版', () => {
     expect(JSON.parse(JSON.stringify(saved()))).toEqual(asWritten)
     await goBackToCut(rows()[0].id)
     expect(JSON.parse(JSON.stringify(saved()))).toEqual(changed)
+  })
+})
+
+describe('对助手说一句就到', () => {
+  /** 助手读一次时间轴，看到的那几行。 */
+  async function linesSeenBy(assistant: Awaited<ReturnType<typeof openTimelineLane>>): Promise<string[] | undefined> {
+    const read = await assistant.call('read_timeline')
+    if (!read.ok) throw new Error(read.failure.message)
+    return (JSON.parse(read.text) as { versions?: { recent: string[] } }).versions?.recent
+  }
+  const idIn = (line: string) => line.match(/version:v1:\S+/)![0]
+
+  it('一版都没留过，读回来的一个字都不多', async () => {
+    const read = await (await openTimelineLane()).call('read_timeline')
+    expect(read.ok && read.text).not.toContain('version')
+  })
+
+  it('回到加字幕之前：用的是界面上那同一版；说「算了」就回到退之前，再说一次又过去', async () => {
+    const assistant = await openTimelineLane()
+    await afternoon()
+    store().nudgeTimelineClip('music', 15)
+    const [left, listed] = [heard(store().timeline), await linesSeenBy(assistant)]
+    // 六版只给最近五版，一行一版，和「历史版本」里写的一样；现在这版标着「现在」。
+    expect(listed!.map((line) => line.replace(/ · version:v1:\S+/, ''))).toEqual([
+      '今天 12:28 · 你 · 调配乐 · 现在', '今天 12:27 · 助手 · 调声音：「s1」', '今天 12:20 · 你 · 删「s4」，去掉 1 句字幕', '今天 12:20 · 助手 · 加 3 句字幕', '今天 12:12 · 你 · 调配乐',
+    ].map((line) => expect.stringMatching(new RegExp(line.replace(/\d\d:\d\d/, '\\d\\d:\\d\\d')))))
+    const before = idIn(listed![listed!.findIndex((line) => line.includes('加 3 句字幕')) + 1])
+
+    const went = await assistant.call('undo', { changeId: before })
+    expect(went.ok && went.nextAction?.userSees).toContain('undo without a changeId puts it back')
+    expect(store().timeline.textClips).toEqual([])
+    const there = heard(store().timeline)
+    expect(there).toEqual(heard((await readCut(before.slice('version:v1:'.length))).timeline))
+    expect(rows()).toHaveLength(6)
+    expect((await linesSeenBy(assistant))!.find((line) => line.endsWith(' · 现在'))).toContain(before)
+
+    expect(await assistant.call('undo')).toMatchObject({ ok: true })
+    expect(heard(store().timeline)).toEqual(left)
+    expect(await assistant.call('undo')).toMatchObject({ ok: true })
+    expect(heard(store().timeline)).toEqual(there)
+    expect(rows()).toHaveLength(6)
+  })
+
+  it('对不上的编号、别的项目的历史：说没找到，片子一处不动', async () => {
+    const assistant = await openTimelineLane()
+    const { id } = await afternoon()
+    const before = store().timeline
+    expect(await assistant.call('undo', { changeId: 'version:v1:20200101T000000Z-0000000000000000' })).toMatchObject({ ok: false, failure: { code: 'undo_token_invalid' } })
+    startKeepingVersions('project-b', SAVED_AT)
+    expect(await linesSeenBy(assistant)).toBeUndefined()
+    expect(await assistant.call('undo', { changeId: makeChangeId('version', id) })).toMatchObject({ ok: false, failure: { code: 'undo_token_invalid' } })
+    expect(store().timeline).toBe(before)
   })
 })

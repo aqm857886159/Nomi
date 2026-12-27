@@ -5,6 +5,8 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // 后悔了回得到退之前那一版；关掉重开每一版都在；那一版用的素材后来没了，说清是哪一镜，那里空着、别的照常。
 //
 // 判据全在盘上：片子变没变、变成什么样，读 project.json 那一份时间轴，不看界面说了什么。
+// 对助手说「回到去掉字幕之前」也一样：它读到的就是那几行，回去走的是同一个入口；说「算了」再回来。
+//
 // 零额度：文本模型是本机 loopback fixture，无生成、隔离 profile。
 // Run: pnpm run build && node tests/ux/go-back-to-a-cut.walk.mjs
 // 换语言 / 主题：WALK_LOCALE=en WALK_THEME=dark node tests/ux/go-back-to-a-cut.walk.mjs
@@ -113,20 +115,21 @@ async function savedCut() {
 const savedVersions = () => win.evaluate(async (id) => (await window.nomiDesktop.projects.timelineVersions.list(id)).value.rows, projectId)
 const shotsOf = (cut) => cut.tracks.flatMap((track) => track.type === 'audio' ? [] : track.clips)
 
-/** 对助手说一句，它改几处。 */
+/** 对助手说一句，它先读时间轴，再改几处。要看读回来什么才知道怎么改的，edits 给函数。 */
 let turn = 0
 async function assistant(prompt, edits) {
   const tag = `cut-${++turn}`
-  const calls = edits.map(([name, args], at) => ({ id: `${tag}-edit-${at + 1}`, name, args }))
   const read = fixture.expectText({ label: `${tag}: read`, match: (body) => flattenRequestText(body).includes(prompt) && !hasToolResult(body, `${tag}-read-1`), reply: { type: 'tool', id: `${tag}-read-1`, name: 'read_timeline', args: {} } })
-  const edit = fixture.expectText({ label: `${tag}: edit`, match: (body) => hasToolResult(body, `${tag}-read-1`) && !hasToolResult(body, calls[0].id), reply: { type: 'hold' } })
-  const done = fixture.expectText({ label: `${tag}: done`, match: (body) => hasToolResult(body, calls[0].id), reply: { type: 'text', text: `WALK_${tag}_DONE` } })
+  const edit = fixture.expectText({ label: `${tag}: edit`, match: (body) => hasToolResult(body, `${tag}-read-1`) && !hasToolResult(body, `${tag}-edit-1`), reply: { type: 'hold' } })
+  const done = fixture.expectText({ label: `${tag}: done`, match: (body) => hasToolResult(body, `${tag}-edit-1`), reply: { type: 'text', text: `WALK_${tag}_DONE` } })
   const panel = win.locator(PREVIEW_PANEL)
   const before = JSON.stringify(await savedCut())
   await panel.locator(COMPOSER_INPUT).fill(prompt)
   await clickOrFail(panel.locator(COMPOSER_SEND), `对助手说：${prompt}`)
   await recorded(read.received, `${tag} read`)
-  await recorded(edit.received, `${tag} edit`)
+  const { body } = await recorded(edit.received, `${tag} edit`)
+  const seen = flattenRequestText({ messages: body.messages.filter((message) => message.tool_call_id === `${tag}-read-1`) })
+  const calls = (typeof edits === 'function' ? edits(seen) : edits).map(([name, args], at) => ({ id: `${tag}-edit-${at + 1}`, name, args }))
   edit.release(calls.length > 1 ? { type: 'batch', calls } : { type: 'tool', ...calls[0] })
   await recorded(done.received, `${tag} done`)
   await expect(panel).toContainText(`WALK_${tag}_DONE`)
@@ -139,6 +142,7 @@ async function byHand(label, key) {
   await clip(label).click()
   await win.keyboard.press(key)
   await expect.poll(async () => JSON.stringify(await savedCut()) !== before, { message: `自己动${label}，存下来`, timeout: DEFAULT_TIMEOUT_MS }).toBe(true)
+  return savedCut()
 }
 async function openList() {
   await clickOrFail(versionsButton(), '点「历史版本」')
@@ -158,6 +162,8 @@ async function goBack(text, wanted, message) {
 const FIRST = locale === 'en' ? 'Do a first pass: shorter opening, a dissolve, two captions, music down' : '先剪一遍：开场短一点，加一处叠化，配两句字幕，音乐小一点'
 const SECOND = locale === 'en' ? 'Drop the captions and open on the pour' : '字幕先去掉，手冲特写放到最前面'
 const THIRD = locale === 'en' ? 'Tighten the ending and add a title' : '结尾再紧一点，加一个片名'
+const BEFORE = locale === 'en' ? 'Go back to before you dropped the captions' : '回到去掉字幕之前'
+const NEVER_MIND = locale === 'en' ? 'Never mind, go back to where we were' : '算了，还是刚才那版'
 const LINES = locale === 'en' ? ['Rain again tonight', 'Come in for a cup'] : ['今晚又下雨了', '进来喝一杯吧']
 
 let failure
@@ -175,7 +181,7 @@ try {
     ['add_texts', { texts: LINES.map((text, at) => ({ style: 'caption', text, startFrame: 20 + at * 120, endFrame: 80 + at * 120 })) }],
   ])
   expect([shotsOf(first).length, first.textClips.length, first.transitions.length], '第一轮：五镜、两句字幕、一处叠化').toEqual([5, 2, 1])
-  await byHand('望向窗外', 'Backspace')
+  const captioned = await byHand('望向窗外', 'Backspace')
   await assistant(SECOND, [
     ['remove_clips', { clipIds: first.textClips.map(({ id }) => id) }],
     ['move_clips', { moves: [{ clipId: 's3', beforeClipId: 's1' }] }],
@@ -239,6 +245,20 @@ try {
   await goBack(THIRD, last, '后悔了：回得到退之前那一版')
   await goBack(word('done.opened_other', { count: 5 }), opened, '最早打开时那一份也回得去')
   await goBack(THIRD, last, '再回到最后那一版')
+
+  // 对助手说一句也到：它读回来的几行里，「去掉字幕」下面那一行就是那之前。回去以后说算了，又是刚才那版。
+  await ensureAgentPanelOpen(win, '叫出 Nomi')
+  const saidBack = await assistant(BEFORE, (seen) => {
+    const { recent } = JSON.parse(seen).versions
+    expect(recent.length, '助手看得到最近五版').toBe(5)
+    const dropped = recent.findIndex((line) => line.includes(word('done.captionsRemoved_other', { count: 2 })))
+    return [['undo', { changeId: recent[dropped + 1].match(/version:v1:\S+/)[0] }]]
+  })
+  expect(saidBack, '说一句就回到去掉字幕之前：镜头、字幕、声音、转场逐项一样').toEqual(captioned)
+  await shot('10-said-back')
+  expect(await assistant(NEVER_MIND, [['undo', {}]]), '说算了，又回到刚才那版').toEqual(last)
+  expect((await savedVersions()).length, '这一来一回没多出一行').toBe(6)
+  await openList()
   await resize(760, 640)
   await look(FIRST)
   await expect(goBackButton(), '窄窗里「回到这版」也在眼前').toBeInViewport()
