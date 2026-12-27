@@ -44,11 +44,10 @@ afterEach(async () => {
 function open(nodes: GenerationCanvasNode[], attachments: ComposerAttachment[] = []) {
   useGenerationCanvasStore.setState({ projectId: 'p', nodes: [...nodes, target], edges: [] })
   pool.assets = nodes.flatMap(canvasNodeToAssetRefs)
-  const bind = vi.fn(() => true)
   let row!: ReturnType<typeof useShotMentionSource>
   let agent!: ReturnType<typeof useAgentReferenceMentions>
   function Input() {
-    row = useShotMentionSource({ index: 1, durationSec: 3, anchorIds: [], prompt: '' }, [], [], bind,
+    row = useShotMentionSource({ index: 1, durationSec: 3, anchorIds: [], prompt: '' }, [],
       { canvasAssets: pool.assets, projectAssets: [] })
     agent = useAgentReferenceMentions({ projectId: 'p', conversationKey: 'test', attachments, api: row.mentionUpload,
       draft: '', setDraft: vi.fn(), onError: vi.fn() })
@@ -57,7 +56,7 @@ function open(nodes: GenerationCanvasNode[], attachments: ComposerAttachment[] =
   renderToStaticMarkup(<Input />)
   const search = createMentionSearch({ node: target, access: { latestNode: () => target, updateNode: vi.fn() },
     libraryAssets: [], t: i18n.t.bind(i18n) })
-  return { row, agent, bind, searches: [search, row.mentionSearch, agent.mentionSearch] }
+  return { row, agent, searches: [search, row.mentionSearch, agent.mentionSearch] }
 }
 
 const text = (item: MentionSuggestionItem) => renderToStaticMarkup(<MentionContent item={item} />).replace(/<[^>]+>/g, '')
@@ -80,14 +79,14 @@ it('同步镜名，画布、时间轴和抽屉不把两种语言的类型占位�
 
 it('同步镜名，三处 @ 先按镜号找再取 24 条，改名后换显示但绑定和原稿不变', async () => {
   const node = media(7)
-  const { searches, row, bind } = open([...Array.from({ length: 25 }, (_, i) => media(i + 30)), node])
+  const { searches, row } = open([...Array.from({ length: 25 }, (_, i) => media(i + 30)), node])
   for (const search of searches) {
     expect(search('')).toHaveLength(24)
     for (const query of ['镜 07', '镜07', '镜7']) expect(search(query).map(text)).toEqual(['镜 07'])
   }
   const item = row.mentionSearch('镜07')[0]
   expect(row.onMentionSelect(item)).toBe(1)
-  expect(bind).toHaveBeenCalledWith({ url: node.result!.url, name: '图片', sourceNodeId: node.id, kind: 'image' })
+  expect(row.referenceByUrl(item.url)).toEqual({ url: node.result!.url, name: '图片', sourceNodeId: node.id, kind: 'image' })
   await i18n.changeLanguage('en')
   useGenerationCanvasStore.setState({ nodes: [{ ...node, title: 'Night Road' }, target] })
   for (const search of searches) {

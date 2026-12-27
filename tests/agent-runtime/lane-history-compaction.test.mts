@@ -196,9 +196,7 @@ test('S25 explicit Continue still addresses the original stopped entry after com
 test('independent R04 live lifecycle: short steer survives two lossy SDK compactions with long seed', async t => {
   const f = await createLaneFixture(t, [
     { type: 'message', parts: [{ type: 'text', text: 'material '.repeat(18000) }, { type: 'toolCall', id: 'read-one', name: 'read_script', arguments: { scope: 'full' } }], usage: { input: 81000, output: 100 } },
-    // Compaction #1 is a split turn once nomi.input is recognized as a turn start:
-    // pi calls generateSummaryWithUsage (seed) and generateTurnPrefixSummary (steer).
-    { type: 'text', text: 'summary deliberately omits task' },
+    // pi tidies up first and only then picks up the steer, so the steer never goes through this summary.
     { type: 'text', text: 'summary deliberately omits task' },
     { type: 'message', parts: [{ type: 'text', text: 'material '.repeat(18000) }, { type: 'toolCall', id: 'read-two', name: 'read_script', arguments: { scope: 'full' } }], usage: { input: 81000, output: 100 } },
     { type: 'text', text: 'summary deliberately omits task' },

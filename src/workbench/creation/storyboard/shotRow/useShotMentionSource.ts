@@ -12,11 +12,8 @@
  *   「素材库」   = 项目图片/视频/音频资产
  *   「上传」     = useComposerAttachments 完成的上传
  *
- * onMentionSelect 语义（2026-09-30）：@ 一个素材 = **往这一行的参考列里放一张**（referenceBindings），
- * chip 编号就是它在参考列里的位置。发出去的参考图只有参考列里摆着的——@ 不再往 anchorIds 里记关系，
- * 那个关系会被展开成看不见的追加与参考边（「巨龙」变人物的成因）。
- *   - 「当前绑定」：参考列里已有这张 → 直接返回 chip index（1-based）
- *   - 其余：交给 onBindReference 放进参考列；这一行当前模式没有能收它的槽 → 返回 null（拒绝插入，不假装会用）
+ * 选中只管把图插进字里。发出去的参考图只有参考列里摆着的；字里多出来的图由 `followMentions` 放进参考列，
+ * 这里不写方案。@ 不往 anchorIds 里记关系，那个关系会被展开成看不见的追加与参考边（「巨龙」变人物的成因）。
  */
 import React from 'react'
 import { useTranslation } from 'react-i18next'
@@ -24,8 +21,9 @@ import { mentionShotNames } from '../../../assets/assetShotNames'
 import { useAssetPool, type AssetPool } from '../../../assets/useAssetPool'
 import type { MentionSuggestionItem } from '../../../assets/AssetMentionSuggestionList'
 import type { AnchorCardRuntime } from '../exec/storyboardRowStatus'
-import type { PlanAnchor, PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
+import type { PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
 import { shotBindsAnchor } from './shotRowModel'
+import { orderedReferenceUrls, referenceFromAddress, type ShotReferencePick } from './shotReferenceSlots'
 import { useComposerAttachments } from '../../../ai/composer/useComposerAttachments'
 import type { ComposerAttachment } from '../../../ai/composer/composerAttachmentTypes'
 import { useOpenProjectId } from '../../../project/useOpenProjectId'
@@ -34,10 +32,12 @@ const MENTION_LIMIT = 24
 const MEDIA_KINDS = new Set(['image', 'video', 'audio'])
 
 type ShotMentionCallbacks = {
+  /** 按地址认出一张图是谁（参考卡 → 画布结果 → 项目文件 → 刚上传的）；都不是就只按地址认。 */
+  referenceByUrl: (url: string) => ShotReferencePick
   /** 按 query 返回候选列表（传给 PromptEditor.mentionSearch）。 */
   mentionSearch: (query: string) => MentionSuggestionItem[]
-  /** 选中候选后的动作；返回 chip index（1-based）；返回 null = 拒绝插入。 */
-  onMentionSelect: (item: MentionSuggestionItem) => number | null
+  /** 选中候选后插进字里的编号（1-based）：已在参考列里的是它的位置，新来的排在最后。 */
+  onMentionSelect: (item: MentionSuggestionItem) => number
   /** @ 候选中的当前绑定媒体 url 有序列表（传给 PromptEditor.mentionCandidates 供 chip 编号）。 */
   currentReferenceUrls: string[]
   mentionUpload: ReturnType<typeof useComposerAttachments>
@@ -64,16 +64,12 @@ export function useShotMentionPool(projectId?: string | null): ShotMentionPool {
  * 分镜行 @ 引用候选源。
  *
  * @param shot      当前镜头（读 referenceBindings 以判断「已绑定」）
- * @param anchors   完整锚列表（plan.anchors）
  * @param anchorCards   锚 runtime 列表（含 resultUrl；deriveAnchorCardRuntimes 产出）
- * @param onBindReference 把选中的素材放进这一行的参考列；放不进（模式没有槽 / 槽满）返回 false
  * @param pool      整张表共用的素材池（`useShotMentionPool`）
  */
 export function useShotMentionSource(
   shot: PlanShot,
-  anchors: readonly PlanAnchor[],
   anchorCards: readonly AnchorCardRuntime[],
-  onBindReference: (reference: { url: string; name: string; kind: 'image' | 'video' | 'audio'; anchorId?: string; sourceNodeId?: string }) => boolean,
   pool: ShotMentionPool,
 ): ShotMentionCallbacks {
   const { t } = useTranslation()
@@ -98,7 +94,7 @@ export function useShotMentionSource(
 
   // 有序参考 url = 这一行参考列里摆着的全部绑定（供 chip 编号；发出去的就是它们）
   const currentReferenceUrls = React.useMemo(
-    () => Object.values(shot.referenceBindings ?? {}).flatMap((bindings) => (Array.isArray(bindings) ? bindings : []).map((binding) => binding?.url).filter((url): url is string => Boolean(url))),
+    () => orderedReferenceUrls(shot.referenceBindings),
     [shot.referenceBindings],
   )
 
@@ -204,25 +200,19 @@ export function useShotMentionSource(
     [boundVisualCards, libraryAssets, projectId, resultAssets, t, unboundCards, uploadedAssets],
   )
 
-  const onMentionSelect = React.useCallback(
-    (item: MentionSuggestionItem): number | null => {
-      if (item.group === 'current') {
-        // 已绑定锚：直接给 chip index（1-based）
-        const idx = currentReferenceUrls.indexOf(item.url)
-        return idx < 0 ? null : idx + 1
-      }
-      const anchorId = item.group === 'canvas' && item.key.startsWith('anchor:') ? item.key.replace(/^anchor:/, '') : undefined
-      if (anchorId && !anchors.some((candidate) => candidate.id === anchorId)) return null
-      const sourceNodeId = item.group === 'canvas' && item.key.startsWith('shot-result:')
-        ? item.key.slice('shot-result:'.length).split(':')[0]
-        : undefined
-      const bound = onBindReference({ url: item.url, name: item.label, kind: item.kind ?? 'image', ...(anchorId ? { anchorId } : {}), ...(sourceNodeId ? { sourceNodeId } : {}) })
-      if (!bound) return null
-      const existing = currentReferenceUrls.indexOf(item.url)
-      return existing >= 0 ? existing + 1 : currentReferenceUrls.length + 1
-    },
-    [anchors, currentReferenceUrls, onBindReference],
-  )
+  const onMentionSelect = React.useCallback((item: MentionSuggestionItem): number => {
+    const position = currentReferenceUrls.indexOf(item.url)
+    return (position < 0 ? currentReferenceUrls.length : position) + 1
+  }, [currentReferenceUrls])
 
-  return { mentionSearch, onMentionSelect, currentReferenceUrls, mentionUpload }
+  const referenceByUrl = React.useCallback((url: string): ShotReferencePick => {
+    const card = anchorCards.find((candidate) => candidate.visual && candidate.resultUrl === url)
+    if (card) return { url, name: card.anchor.name.trim() || t('storyboardEditor.unnamed'), kind: 'image', anchorId: card.anchor.id }
+    const asset = [...canvasAssets, ...projectAssets].find((candidate) => candidate.renderUrl === url)
+    if (asset) return { url, name: asset.name, kind: asset.kind, ...(asset.origin.source === 'canvas' ? { sourceNodeId: asset.origin.nodeId } : {}) }
+    const uploaded = uploadedAssets.find((attachment) => attachment.url === url)
+    return { ...referenceFromAddress(url), ...(uploaded ? { name: uploaded.fileName } : {}) }
+  }, [anchorCards, canvasAssets, projectAssets, t, uploadedAssets])
+
+  return { mentionSearch, onMentionSelect, referenceByUrl, currentReferenceUrls, mentionUpload }
 }

@@ -11,10 +11,13 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { require as tsxRequire } from 'tsx/cjs/api'
+import { tsImport } from 'tsx/esm/api'
 import { MIN_WINDOW, MIN_WINDOW_SOURCE } from '../_minWindow.mjs'
 import { STALE_AFTER_MS } from './spinnerVerdict.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..')
+// 这一份里真用到 pi，pi 只给 import、不给 require。
+const { laneCompactionSettings } = await tsImport('../../../electron/agentLane/laneContextBudget.mts', import.meta.url)
 
 export const INVARIANTS = Object.freeze([
   Object.freeze({
@@ -171,9 +174,8 @@ export function loadLimits() {
   if (cachedLimits) return cachedLimits
   const base = import.meta.url
   const { GENERATION_PHASE_DEADLINE } = tsxRequire('../../../src/workbench/generationCanvas/runner/generationPhaseDeadline.ts', base)
-  const { laneCompactionSettings } = tsxRequire('../../../electron/agentLane/laneContextBudget.mts', base)
   const { modelContextWindow } = tsxRequire('../../../electron/shared/modelContextWindow.ts', base)
-  // 没登记窗口的按 laneModelProvider.mts 的默认 128_000（那份只能走 import，这里同步读不了）；
+  // 没登记窗口的按 laneModelProvider.mts 的默认 128_000（写在函数里，没有单独导出）；
   // 越过整理线的那一趟最多再带一份「最近原样留着的」，但装不过窗口。
   const inputLimit = (modelId) => {
     const contextWindow = modelContextWindow(undefined, modelId) ?? 128_000
