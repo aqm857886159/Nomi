@@ -41,7 +41,7 @@ describe('AI 助手连接 · 状态框', () => {
     const recent = () => text(html({ box: 'recent', usage }))
     expect(recent()).toContain('最近一次使用：3小时前 · 尝试调用「读取项目与制作状态」')
     expect(recent()).not.toContain('private-host')
-    expect(text(html({}))).not.toContain('正在使用 Nomi')
+    expect(text(html({}))).not.toContain(i18n.t('onboardingProviders.assistant.box.usingTitle', { client: props({}).client }))
     const contact = text(html({ box: 'recent', usage: { ...usage, lastCall: null, callCount: 0 } }))
     expect(contact).toContain('刚刚连接过')
     expect(contact).not.toContain('调用')

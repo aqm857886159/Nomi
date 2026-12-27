@@ -83,6 +83,13 @@ const profileLock = createDirectoryLeaseLock({
   },
 })
 
+function releaseProfileLock(lease: DirectoryLease): void {
+  try { profileLock.release(lease) } catch (error) {
+    // Another writer can own the directory by now. Preserve unrelated release errors.
+    if (!(error instanceof ProfileLockLost)) throw error
+  }
+}
+
 function updateProfile(key: string, profile: McpClientProfile | null): boolean {
   const file = profilesPath()
   const dir = path.dirname(file)
@@ -111,11 +118,7 @@ function updateProfile(key: string, profile: McpClientProfile | null): boolean {
     if (error instanceof ProfileLockBusy || error instanceof ProfileLockLost) return false
     throw error
   } finally {
-    if (lease) {
-      try { profileLock.release(lease) } catch (error) {
-        if (!(error instanceof ProfileLockLost)) throw error
-      }
-    }
+    if (lease) releaseProfileLock(lease)
   }
 }
 
