@@ -107,6 +107,7 @@ export const ASSET_IMPORT_FAILURE_REASONS = [
   'unsupported-kind',
   'no-disk-space',
   'over-hard-cap',
+  'unreadable-photo',
   'link-expired',
   'link-unreachable',
   'import-failed',

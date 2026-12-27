@@ -34,6 +34,7 @@ test('green: the keep-exceptions, in-src files, comments and plain strings pass'
     ["src/ui/d2.ts", "const IMPORT_SOURCE = 'docs/plan/2026-09-14-import-progress-reveal.md'"], // 字面里带 import 字样不算
     ["electron/ai/x.ts", 'const dir = path.join(cwd, ".agents")'], // 运行时相对用户目录，不是构建输入
     ["src/ui/e.test.ts", "import guide from '../../docs/guide/intro.md?raw'"], // 测试文件不进构建
+    ["electron/testSupport/x.testkit.ts", "const dir = path.resolve(__dirname, '../../tests/fixtures')"], // 测试工具也不进
   ]
   for (const [rel, source] of cases) expect(scan(rel, source), source).toEqual([])
 })

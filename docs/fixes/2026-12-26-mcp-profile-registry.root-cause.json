@@ -1,0 +1,176 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-26-mcp-profile-registry",
+  "problem_type": "Unverified or stale profile snapshots replacing an existing registry",
+  "symptom": "Adding or discovering a client can drop earlier profiles or replace an explicitly configured path with a detected entry.",
+  "direct_cause": "Registration and removal rebuild from a filtered list. Detection independently interprets parse or I/O errors as an empty array. Startup creates an empty array after a separate existence check.",
+  "class_root": "No single registry owner requires a fresh, successfully read snapshot under the same file lease for all key-level changes.",
+  "affected_population": [
+    "Custom MCP clients sharing one capability directory across desktop instances, including previous profile arrays"
+  ],
+  "scope_paths": [
+    "electron/capabilityCore/mcpCustomProfiles.ts",
+    "electron/capabilityCore/mcpDetectedClients.ts",
+    "electron/capabilityCore/mcpProfiles.ts"
+  ],
+  "entry_points": [
+    "Trusted custom profile registration and removal IPC",
+    "External client discovery on the desktop HTTP session",
+    "Startup profile watcher"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "Nomi controls the file name, key precedence, IPC contract and startup observer. Existing repository file leases and atomic replacement already supply the filesystem operations.",
+  "invariants": [
+    "Only confirmed absence allows initialization. Failed reads and unusable top-level shapes leave the original file unchanged.",
+    "All writers merge by key under one lease. Detection only inserts absent keys. Manual registration may upgrade detection. Unrelated raw rows keep their contents and order.",
+    "The startup watcher observes creation without seeding the file."
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/capabilityCore/mcpCustomProfiles.ts",
+    "tests": [
+      "electron/capabilityCore/mcpConfig.test.ts"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-25",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpConfig.ts",
+      "symbol": "listCustomMcpProfiles"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpProfiles.ts",
+      "symbol": "listCustomMcpProfiles"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpVerify.ts",
+      "symbol": "listCustomMcpProfiles"
+    },
+    {
+      "kind": "read",
+      "path": "electron/main.ts",
+      "symbol": "watchMcpProfiles"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpCustomProfiles.ts",
+      "symbol": "updateProfile"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpDetectedClients.ts",
+      "symbol": "registerCustomMcpProfile"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpHttpDesktop.ts",
+      "symbol": "recordDetectedMcpClient"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpProfiles.ts",
+      "symbol": "registerCustomMcpProfile"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpProfiles.ts",
+      "symbol": "removeCustomMcpProfile"
+    }
+  ],
+  "door_reduction": {
+    "before": 8,
+    "after": 9,
+    "why_not": "The scan includes the new internal updateProfile call and detection now calls registration. Both replace direct file writes. HTTP detection, IPC registration and removal must stay separately callable, while verification, listing and startup observation are reads. All actual registry writes converge in updateProfile."
+  },
+  "generality_proof": "Register, remove and detect all use one mutation boundary. It acquires the same directory lease before loading raw data, rejects ambiguous reads, preserves unrelated entries, verifies ownership before atomic replacement and releases in finally. No startup initializer competes for the file.",
+  "shared_boundaries": [
+    {
+      "path": "electron/capabilityCore/mcpCustomProfiles.ts",
+      "symbol": "updateProfile",
+      "responsibility": "Own the fresh registry read, by-key decision, ownership check and atomic replacement for all mutations."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/capabilityCore/mcpCustomProfiles.ts",
+      "entry_point": "registerCustomMcpProfile",
+      "disposition": "enforced",
+      "evidence": "Registration normalizes only the incoming profile. A detected payload submitted through IPC cannot replace a manual row."
+    },
+    {
+      "path": "electron/capabilityCore/mcpCustomProfiles.ts",
+      "entry_point": "removeCustomMcpProfile",
+      "disposition": "enforced",
+      "evidence": "Remove only a matching key in the current snapshot. No write on absent keys or an unreadable registry."
+    },
+    {
+      "path": "electron/capabilityCore/mcpDetectedClients.ts",
+      "entry_point": "recordDetectedMcpClient",
+      "disposition": "enforced",
+      "evidence": "Discovery forwards a detected profile through the same registration function without its own snapshot or file replacement."
+    },
+    {
+      "path": "electron/capabilityCore/mcpProfiles.ts",
+      "entry_point": "watchMcpProfiles",
+      "disposition": "enforced",
+      "evidence": "Startup observes a missing target directly and cannot erase a concurrent first registration."
+    }
+  ],
+  "recurrence_of": "2026-09-21-config-never-silently-lost",
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Manual registration, removal and detection all previously rebuilt an entire array. Any transient read failure, malformed file or overlapping process could trigger loss again.",
+    "same_class_scan": [
+      "Searched electron and src for mcp-client-profiles.json and profilesPath. Startup in mcpProfiles.ts also wrote the registry.",
+      "Traced recordDetectedMcpClient from mcpHttpDesktop.ts and registerCustomMcpProfile/removeCustomMcpProfile in mcpProfiles.ts. mcpConfig.ts and mcpVerify.ts consume the filtered read view.",
+      "Compared the config-never-silently-lost failure class and configFileStore.test.ts read-failure and recovery examples. The profile registry has separate directory, array and merge rules."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/capabilityCore/mcpCustomProfiles.ts",
+    "invariant": "No caller commits a fallback, a list projection or an unlocked snapshot.",
+    "failure_mode": "On read failure, invalid shape, lost ownership or exhausted contention budget, do not commit. Discovery remains optional. A later call acquires and reads anew.",
+    "exception_policy": "none",
+    "strategy": "Replace independent mutation paths with one shared updateProfile transaction and remove startup initialization.",
+    "artifacts": [
+      "electron/capabilityCore/mcpCustomProfiles.ts",
+      "electron/capabilityCore/mcpDetectedClients.ts",
+      "electron/capabilityCore/mcpProfiles.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/capabilityCore/mcpConfig.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/capabilityCore/mcpConfig.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/capabilityCore/mcpCustomProfiles.ts",
+      "electron/capabilityCore/mcpDetectedClients.ts",
+      "electron/capabilityCore/mcpProfiles.ts"
+    ],
+    "rationale": "Removed filtered-list rewrites, the detector’s independent read/replace path and the startup check-then-write."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "This is an internal ownership and key-merging defect. Reuse createDirectoryLeaseLock and writeJsonFileAtomic without changing their implementations or dependencies.",
+    "exit_criteria": []
+  },
+  "migration": "The existing mcp-client-profiles.json array and directory remain unchanged. No conversion, quarantine, deletion or rewrite on read. Older readers continue to receive the same format.",
+  "residual_risks": [
+    "Writers that do not honor this lease, including older binaries or external editors, are not serialized.",
+    "The synchronous API can briefly delay the main thread on lock contention."
+  ],
+  "context": {
+    "kind": "multi-source-drift",
+    "evidence": "Manual registration, detection and startup replaced the same file from independent snapshots. Interleaving these paths could lose another key."
+  }
+}

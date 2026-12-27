@@ -13,6 +13,7 @@ import { objectFieldKeys } from '../shared/agentCapabilities/verbs/verbProjectio
 import { laneToolPublicFailure, renderLaneToolFailure, type LaneToolFailureShape } from '../shared/agentLane/laneToolContract'
 import { creatorSentenceOf } from '../shared/agentLane/laneToolFailureEnvelope'
 import { desktopT } from '../desktopStrings'
+import { SAVED_STORYBOARD_ROWS, describeDraftCanvasLanding, draftCanvasLandingOf } from '../shared/agentLane/draftCanvasLanding'
 import {
   LANE_TOOL_NEXT_ACTION_REFS, renderLaneToolNextAction, type LaneToolNextAction,
 } from '../shared/agentLane/laneToolNextAction'
@@ -253,6 +254,15 @@ describe('工具回执从真实审批结论派生', () => {
       expect(says).toMatch(/NOT on the canvas/)
       expect(says).toMatch(/Place on canvas/)
       expect(says).not.toMatch(/already on the canvas/)
+      // 渲染层没报「开着」，就只能说点一下能到，不许说他正看着。
+      expect(says).toMatch(/one click away/)
+      expect(says).not.toMatch(/in front of the user/)
+    })
+
+    it('document-origin plan already on screen: do not read it back to the user', async () => {
+      const landing = { state: 'not_placed', reason: 'document_plan' } as const
+      const says = describeDraftCanvasLanding(draftCanvasLandingOf({ canvasLanding: landing, storyboardExtended: { [SAVED_STORYBOARD_ROWS]: [], opened: true } }))
+      expect(says).toMatch(/open in front of the user, so do not list its shots again/)
     })
 
     it('project not open: not on the canvas yet, appears on open', async () => {
@@ -379,6 +389,14 @@ describe('add_shots 回执首行写实际落成状态（复用 effectiveModePara
       ok: boolean; text?: string; nextAction?: LaneToolNextAction
     }>
   }
+
+  it('改镜头的回执说得出改的是哪份方案；一次改了两份就不点名', async () => {
+    const row = (operationId: string) => ({ operationId, state: 'draft' })
+    const planOf = async (result: unknown) => (await runDraft(result)).nextAction
+    expect(await planOf(row('op-1'))).toMatchObject({ operationId: 'op-1' })
+    expect(await planOf({ revised: [row('op-1')], unchanged: ['s2'] })).toMatchObject({ operationId: 'op-1' })
+    expect(await planOf({ revised: [row('op-1'), row('op-2')], unchanged: [] })).not.toHaveProperty('operationId')
+  })
 
   it('只向模型回编辑结果和当前队列事实，省去宿主对象与没改的镜', async () => {
     const outcome = await runDraft({

@@ -39,8 +39,6 @@ import { AssetPreviewDialog } from '../../../../workbench/assets/AssetPreviewDia
 import { ComfyuiWorkflowSettingsPage } from '../../../../ui/onboarding/workflowPage/ComfyuiWorkflowSettingsPage'
 import { ScreenshotCropOverlay } from '../../../../workbench/generationCanvas/components/ScreenshotCropOverlay'
 import NodeShotCutPanel from '../../../../workbench/generationCanvas/nodes/NodeShotCutPanel'
-import { JourneyTourController } from '../../../../workbench/onboarding/JourneyTourController'
-import { useJourneyTourStore } from '../../../../workbench/onboarding/journeyTourStore'
 import { NomiBrowserDialogView } from '../../../../ui/browser/dialog/NomiBrowserDialogView'
 import type { DesktopBridge } from '../../../../desktop/bridge'
 
@@ -129,10 +127,6 @@ function ComfyWorkspace(): JSX.Element {
   })
   return <ComfyuiWorkflowSettingsPage vendorKey="comfyui-local" initialModelKey="census" onClose={noop} onChanged={noop} />
 }
-function JourneyWorkspace(): JSX.Element {
-  React.useState(() => useJourneyTourStore.setState({ active: true, phase: 'finale' }))
-  return <JourneyTourController onStartReal={noop} />
-}
 function BrowserWorkspace(): JSX.Element {
   const ref = React.useRef<HTMLDivElement>(null)
   const tab = { id: 'census', viewId: null, title: 'Nomi', url: 'about:blank', canGoBack: false, canGoForward: false, loading: false }
@@ -164,7 +158,6 @@ function DialogStage({ kind }: { kind: string }): JSX.Element {
   if (kind === 'media' || kind === 'crop' || kind === 'shotcut') return <><span data-dialog-census-workspace="[role=dialog] button, [role=dialog] input" /><CanvasWorkspace kind={kind} /></>
   if (kind === 'asset') return <><span data-dialog-census-workspace="[role=dialog] button" /><AssetPreviewDialog asset={{ id: 'census', kind: 'image', name: 'Census', renderUrl: selectionNode.result!.url!, source: 'canvas', origin: { source: 'canvas', nodeId: 'census' } }} onClose={noop} /></>
   if (kind === 'comfy') return <><span data-dialog-census-workspace="[data-comfyui-workflow-page] button, [data-comfyui-workflow-page] input, [data-comfyui-workflow-page] textarea, [data-comfyui-workflow-page] select" /><ComfyWorkspace /></>
-  if (kind === 'journey') return <><span data-dialog-census-workspace="[data-journey-tour=finale] button" /><JourneyWorkspace /></>
   if (kind === 'browser') return <><span data-dialog-census-workspace=".nomi-browser-dialog-root button, .nomi-browser-dialog-root input" /><BrowserWorkspace /></>
   if (kind === 'handbook') return <HandbookPanel opened onClose={noop} />
   if (kind === 'shortcuts') return <TimelineShortcutsDialog onClose={noop} />
@@ -382,13 +375,6 @@ export const DIALOG_STATES: readonly LabState[] = [
     source: 'docs/plan/2026-11-09-min-window-dialog-clip.md · 协调续派',
     mirrors: ['src/workbench/generationCanvas/nodes/NodeShotCutPanel.tsx:168'], coverage: 'shell', capture: 'viewport',
     render: () => <LocalizedDialog kind="shotcut" />,
-  },
-  {
-    id: 'ps-46-journey-dialog',
-    name: 'journey · 最小窗口普查',
-    source: 'docs/plan/2026-11-09-min-window-dialog-clip.md · 协调续派',
-    mirrors: ['src/workbench/onboarding/JourneyTourController.tsx:36'], coverage: 'shell', capture: 'viewport',
-    render: () => <LocalizedDialog kind="journey" />,
   },
   {
     id: 'ps-47-browser-dialog',

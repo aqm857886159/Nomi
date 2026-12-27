@@ -1,0 +1,265 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-26-mcp-observed-host-target",
+  "problem_type": "Host configuration edits lose the intended resource across read, confirmation and lock acquisition",
+  "symptom": "A repair can resurrect a deleted connection. A revoke or batch migration can operate on a replacement. A Codex edit can absorb an adjacent quoted project table.",
+  "direct_cause": "Bare client keys and transport labels survived the handoff, while entry versions and source ranges did not. Numeric tokens in a JSON document were rounded before comparison and serialization. Mixed migration results also hid outcomes that required a different next action.",
+  "class_root": "The host write callback lacked a comparison against the exact entry selected for this operation. Read and splice used independent interpretations of the same source.",
+  "affected_population": [
+    "Built-in or manually registered presences in JSON and TOML, including v3 launchers, old HTTP entries and profiles sharing an installation."
+  ],
+  "scope_paths": [
+    "electron/capabilityCore/mcpConfig.ts",
+    "electron/capabilityCore/mcpHostEntries.ts",
+    "electron/capabilityCore/mcpHostMigration.ts",
+    "electron/capabilityCore/mcpProfiles.ts",
+    "electron/preload/runtimeBridge.ts",
+    "electron/shared/mcpConnectionContract.ts",
+    "src/desktop/bridge.ts",
+    "src/desktop/mcpBridgeTypes.ts",
+    "src/devlab/designLab/hostConfig/migrationStage.tsx",
+    "src/devlab/designLab/hostConfig/statusStage.tsx",
+    "src/i18n/locales/onboardingProviders.ts",
+    "src/ui/onboarding/ConnectAssistantCard.tsx"
+  ],
+  "entry_points": [
+    "Startup repair",
+    "Connect, rewrite, switch and revoke in the assistant card",
+    "Migration prompt and retry"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "Nomi owns its installation/profile identity, serialized launcher forms and UI confirmation lifetime. No network protocol or approval setting is changed.",
+  "invariants": [
+    "A target version covers the selected client, resolved file, format, destination and full entry. Foreign edits elsewhere do not revoke the condition.",
+    "Only explicitly switching can rebind an existing profile. Neither startup nor bulk migration can take it over.",
+    "A Codex edit consumes only ranges from the same observation.",
+    "Compare and emit numeric tokens from the same JSON source. A change to an unknown field on the selected entry invalidates the confirmation. A numeric edit on an unrelated entry survives a successful change.",
+    "A successful migration is never submitted again. Retrying a write error preserves the exact version first authorized. Only a changed target receives a fresh confirmation, independent of action order."
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/capabilityCore/mcpConfig.ts",
+    "tests": [
+      "electron/capabilityCore/mcpHostMigration.test.ts",
+      "electron/preload/runtimeBridge.test.ts",
+      "src/ui/onboarding/connectAssistantCard.behavior.test.tsx"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-02",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpConfig.ts",
+      "symbol": "readNomiDocument"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpConfig.ts",
+      "symbol": "targetRevision"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpConfig.ts",
+      "symbol": "parseNomiDocument"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpHostEntries.ts",
+      "symbol": "parseNomiDocument"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpHostEntries.ts",
+      "symbol": "readNomiDocument"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpHostMigration.ts",
+      "symbol": "readNomiDocument"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpHostMigration.ts",
+      "symbol": "targetRevision"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpHostMigration.ts",
+      "symbol": "parseNomiDocument"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpProfiles.ts",
+      "symbol": "readMcpMigrationState"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpVerify.ts",
+      "symbol": "configuredMcpEntry"
+    },
+    {
+      "kind": "read",
+      "path": "electron/main.ts",
+      "symbol": "readMcpInfo"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/AiAssistedOnboardingSection.tsx",
+      "symbol": "readMcpInfo"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/appIntegration.ts",
+      "symbol": "repairStaleMcpConfigs"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpProfiles.ts",
+      "symbol": "migrateMcpHostsToHttp"
+    },
+    {
+      "kind": "write",
+      "path": "electron/main.ts",
+      "symbol": "installMcp"
+    },
+    {
+      "kind": "write",
+      "path": "electron/main.ts",
+      "symbol": "uninstallMcp"
+    },
+    {
+      "kind": "write",
+      "path": "src/ui/onboarding/ConnectAssistantCard.tsx",
+      "symbol": "installMcp"
+    },
+    {
+      "kind": "write",
+      "path": "src/ui/onboarding/ConnectAssistantCard.tsx",
+      "symbol": "migrateMcpHosts"
+    },
+    {
+      "kind": "write",
+      "path": "src/ui/onboarding/ConnectAssistantCard.tsx",
+      "symbol": "uninstallMcp"
+    }
+  ],
+  "door_reduction": {
+    "before": 12,
+    "after": 19,
+    "why_not": "Static comparison with a8bf309f41 for the same symbol set gives seven writer pairs and five reader pairs before this change. The new document and revision reads contribute eight local reader pairs. The old mcpConfig.ts call to configuredMcpEntry is gone. There are still seven writer pairs. Exclude the unrelated private targetRevision in providerRemoval.ts in both counts."
+  },
+  "generality_proof": "The main process derives targetRevision from the selected client, resolved path, format, intended launcher and complete document entry. writeClientConfig and migrateOne both compare this value in their locked callbacks. parseNomiDocument supplies the same read and replacement ranges.",
+  "shared_boundaries": [
+    {
+      "path": "electron/capabilityCore/mcpHostEntries.ts",
+      "symbol": "parseNomiDocument",
+      "responsibility": "One source for projection, identity and edits."
+    },
+    {
+      "path": "electron/capabilityCore/mcpConfig.ts",
+      "symbol": "writeClientConfig",
+      "responsibility": "Revalidate the resolved location, format, targetRevision and intended operation under the host lock before replacing or revoking a single entry."
+    },
+    {
+      "path": "electron/capabilityCore/mcpHostMigration.ts",
+      "symbol": "migrateOne",
+      "responsibility": "Recheck targetRevision and migration eligibility in the locked callback. An already identical destination is a no-op."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/capabilityCore/mcpConfig.ts",
+      "entry_point": "repairStaleMcpConfigs",
+      "disposition": "enforced",
+      "evidence": "The locked callback rechecks both the original revision and the exact repair category."
+    },
+    {
+      "path": "electron/capabilityCore/mcpConfig.ts",
+      "entry_point": "installMcp",
+      "disposition": "enforced",
+      "evidence": "Connect, repair and explicit profile switching supply the observed revision and intent to writeClientConfig. Only an explicit switch can select a different profile."
+    },
+    {
+      "path": "electron/capabilityCore/mcpConfig.ts",
+      "entry_point": "uninstallMcp",
+      "disposition": "enforced",
+      "evidence": "Revoke carries the original condition. An unrelated server survives."
+    },
+    {
+      "path": "electron/capabilityCore/mcpHostMigration.ts",
+      "entry_point": "readMcpMigrationState",
+      "disposition": "enforced",
+      "evidence": "Offers and writes use isNomiStdioEntry."
+    },
+    {
+      "path": "src/ui/onboarding/ConnectAssistantCard.tsx",
+      "entry_point": "handleRetryMigration",
+      "disposition": "enforced",
+      "evidence": "Intersect failures with the retained original batch, never with fresh same-name rows."
+    }
+  ],
+  "recurrence_of": "2026-09-17-mcp-launcher-ownership",
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "The same file can change before any request lands and every host can contain multiple entries.",
+    "same_class_scan": [
+      "rg -l \"installMcp|uninstallMcp|migrateMcpHosts\" electron src tests scripts",
+      "rg -n \"parseNomiEntry|bootableMcpConfig|readNomiEntry|mcpInfo\" src electron tests/ux",
+      "Compared the ownership invariant in 2026-09-17-mcp-launcher-ownership with startup, explicit reconnection, revoke and batch migration. The callback also needs the observed version to reject a viable replacement."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/capabilityCore/mcpConfig.ts",
+    "invariant": "No client-key-only mutation. The compared document is the document edited.",
+    "failure_mode": "Malformed requests and ambiguous documents fail closed. Stale observations require renewed selection. Neighbors stay editable.",
+    "exception_policy": "none",
+    "strategy": "Remove key-only writes and divergent range detection. Strongly typed IPC carries the selected observation into a single locked edit of its source.",
+    "artifacts": [
+      "electron/capabilityCore/mcpHostEntries.ts",
+      "electron/capabilityCore/mcpConfig.ts",
+      "electron/capabilityCore/mcpHostMigration.ts",
+      "src/ui/onboarding/ConnectAssistantCard.tsx"
+    ]
+  },
+  "regression_tests": [
+    "electron/capabilityCore/mcpHostMigration.test.ts",
+    "electron/preload/runtimeBridge.test.ts",
+    "src/ui/onboarding/connectAssistantCard.behavior.test.tsx",
+    "electron/capabilityCore/mcpConfig.test.ts",
+    "electron/capabilityCore/mcpConfigOfficialFixture.test.ts",
+    "electron/capabilityCore/mcpHostMigration.realHost.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/capabilityCore/mcpHostMigration.test.ts",
+    "electron/preload/runtimeBridge.test.ts",
+    "src/ui/onboarding/connectAssistantCard.behavior.test.tsx"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/capabilityCore/mcpConfig.ts",
+      "electron/capabilityCore/mcpHostEntries.ts",
+      "electron/capabilityCore/mcpHostMigration.ts",
+      "src/ui/onboarding/ConnectAssistantCard.tsx"
+    ],
+    "rationale": "Removed independent Codex removal grammar, naked key dispatch and lock-external eligibility decisions."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "Comparison and intended action are Nomi policy. No SDK API, user data version or package changed.",
+    "exit_criteria": []
+  },
+  "migration": "No persisted field. Old v3 and signed HTTP launchers use existing upgrade policy. A missing confirmation condition requires reloading the card.",
+  "residual_risks": [
+    "Synthetic configurations only. No live user files, actual host applications or interactive window verification.",
+    "Codex support covers the recognized target forms and their owned source spans. It is not a complete TOML validator. JSON rewrites may change formatting of unrelated sections.",
+    "The number-preserving path depends on JSON parse source context and JSON.rawJSON. It may require fresh confirmation when only a numeric representation changes. It does not preserve formatting or duplicate keys. Tests cover synthetic files and the real UI component with a local bridge fixture, without a live host."
+  ],
+  "context": {
+    "kind": "runtime-stale",
+    "evidence": "The target shown at confirmation could be replaced or removed before lock acquisition. The locked writer has to revalidate the same intent against the live entry."
+  }
+}

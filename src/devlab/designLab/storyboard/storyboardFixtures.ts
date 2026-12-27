@@ -1,5 +1,6 @@
 import type { ModelOption } from '../../../config/models'
 import type { PlanAnchor, PlanShot, StoryboardPlan } from '../../../workbench/generationCanvas/agent/storyboardPlan'
+import type { GenerationCanvasNode } from '../../../workbench/generationCanvas/model/generationCanvasTypes'
 import type { ShotRowExec, AnchorCardRuntime } from '../../../workbench/creation/storyboard/exec/storyboardRowStatus'
 import type { ShotVariant } from '../../../workbench/creation/storyboard/shotRow/shotVariants'
 
@@ -123,10 +124,15 @@ export function labExec(over?: Partial<ShotRowExec>): ShotRowExec {
   }
 }
 
+/** 在分镜表里出的参考图，画布上都有对应那张卡；图下「重新出 / 锁住」只在有卡时画，所以样板给了图就带上卡。 */
+function labAnchorNode(anchor: PlanAnchor, url: string): GenerationCanvasNode {
+  return { id: `lab-${anchor.id}`, kind: 'image', title: anchor.name, position: { x: 0, y: 0 }, status: 'success', result: { id: `lab-${anchor.id}-v1`, type: 'image', url, createdAt: 0 } }
+}
+
 export function labAnchorRuntime(anchor: PlanAnchor, over?: Partial<AnchorCardRuntime>): AnchorCardRuntime {
   return {
     anchor,
-    node: null,
+    node: over?.resultUrl ? labAnchorNode(anchor, over.resultUrl) : null,
     visual: anchor.carrier === 'visual',
     resultUrl: null,
     generating: false,

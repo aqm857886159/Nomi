@@ -12,7 +12,6 @@
 **动作** `actions.tsx`
 - `WorkbenchButton` / `WorkbenchIconButton` —— 工作区原生按钮，密集面（画布 / 时间轴 / 节点 / 侧栏）。主力（35 / 15 个文件在用）。
 - `DesignButton` / `IconActionButton` —— Mantine-backed，设置 / 模型管理 / 分享这类 Mantine 面（22 / 10 个文件）。
-- `ActionCard` —— 起始页页面级主入口大卡（1 个文件）。
 - `DecisionBar`（`decisionBar.tsx`）—— 决定栏：取消（文字）在左、主动作在最右、无 ✓、具体动词（设计系统 §1.9）。一排里有主动作就用它，不自己排；分镜画面格用 `size="xs"`。
 
 **表单与选择**
@@ -49,7 +48,7 @@
 `DesignPageShell`（4 个 Tailwind 类的 div）、`DesignDrawer`（全仓无抽屉形态）、
 `DesignAlert`（且透传裸 Mantine `color`，绕过 tone 词表）、`DesignFileInput`
 （全仓 13 处走的是「隐藏 input + 按钮」，与 Mantine 可见文本框形态不是一回事）。
-同批删掉 20 个全仓零 CSS 定义的 `tc-*` 钩子类；只留 `tc-action-card`（两条 e2e 走查拿它当锚点）。
+同批删掉 20 个全仓零 CSS 定义的 `tc-*` 钩子类；最后一个 `tc-action-card` 随起始页动作卡在 2026-12-27 一起删了。
 
 ## 纪律
 

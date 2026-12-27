@@ -16,7 +16,7 @@ import { LaneDomainFailure, laneFailureOfThrown, safeLaneFailure } from '../shar
 import type { LaneToolFailureShape, LaneToolNextAction, LaneToolSpec } from '../shared/agentLane/laneToolContract';
 import type { RuntimeToolCall } from '../shared/agentCapabilities/transportContracts'
 import type { LaneComposerContext, LaneInputMessage } from '../shared/agentLane/laneDesktopContracts'
-import type { LaneHoldOutcome } from '../shared/agentLane/laneContracts'
+import type { LaneHoldOutcome, LaneTidyAt } from '../shared/agentLane/laneContracts'
 import type { NomiModelConfig } from '../shared/agentLane/laneModelConfig'
 import type { ProjectAgentApprovalPolicy, ProjectAgentWorkMode } from '../shared/agentCapabilities/capabilityApprovalPolicy';
 import type { LaneApprovalSubjectResolver } from '../shared/agentLane/laneApproval'
@@ -253,6 +253,8 @@ export interface OpenLaneOptions {
    * 下一次模型请求的索引就该跟上。不传 = 索引里没有默认那一段（影子夹具 / 没有设置的宿主）。
    */
   modelDefaults?: () => LaneDeclaredDefaults
+  /** 创作者选的「装到多少自动整理」。给函数不给快照：开着的对话当场照新的来。一秒会问几十次，别在里面读盘。 */
+  tidyAt?: () => LaneTidyAt
   /**
    * 传输层看门狗的两个预算（毫秒）。缺省是 `laneProviderGuard` 的 `LANE_STREAM_WATCHDOG`。
    *

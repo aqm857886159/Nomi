@@ -20,15 +20,12 @@ export type CanvasNodeFactorySpec = {
   x?: number
   y?: number
   references?: string[]
-  /** 已备好的 meta（如 UI 从目录组装的完整模型绑定）——原样并入，优先于 vendor/modelKey 派生。 */
+  /** 已备好的 meta（模型身份、档位、方式、参数都在里面，由 `plannedNodeMetaOf` 造）——原样并入。 */
   meta?: Record<string, unknown>
   /** 显式尺寸覆盖（切图瓦片等）；缺则用注入的 per-kind 默认尺寸。 */
   size?: { width: number; height: number }
   /** 显式分类覆盖（整批强制同分类等）；缺则由 kind 推。 */
   categoryId?: string
-  /** 外部调用方（MCP）给的模型身份——绑进 meta 的解析器可见四件（与 UI 身份部分一致）。 */
-  vendor?: string
-  modelKey?: string
 }
 
 /** 工厂注入依赖：把「与 registry/i18n 绑定」的一切外置，本函数只做组装。 */
@@ -49,15 +46,6 @@ export type NodeFactoryDeps = {
   isShotNumbered: (node: { kind: string; categoryId?: string; meta?: Record<string, unknown> }) => boolean
   /** 下一个可用镜号（max+1）。传入「本次落地前的既有节点集」。 */
   nextShotIndex: (existing: readonly { shotIndex?: number }[]) => number
-  /**
-   * 校验调用方给的模型身份（`spec.vendor` / `spec.modelKey`），不合法就**抛**。
-   *
-   * 为什么是注入而不是本文件自己判：本文件零 import（可在纯 Node 单测），目录在 electron 那边；
-   * 而「校验留在 UI」那句旧注释对 MCP 这条路根本不成立——UI 路压根不传 vendor/modelKey
-   * （它传已组装好的 meta），所以那层校验对这条路等于不存在。
-   * 缺省不传 = 不校验（渲染层那条路没有外来身份可校）。
-   */
-  assertModelIdentity?: (identity: { vendor?: string; modelKey?: string; kind: string }) => void
 }
 
 /** 工厂产出的规范节点记录（= generationCanvasNodeSchema 的可写子集，渲染层载入照 zod 归一）。 */
@@ -77,34 +65,6 @@ export type CanvasNodeRecord = {
 }
 
 /**
- * 把外部给的 vendor/modelKey 绑成解析器可见的**身份四件**（runner/catalogTaskResolve 读
- * meta.modelVendor||meta.vendor + meta.modelKey||meta.modelAlias）。二者都缺 → 返回原 meta
- * （保持空 → 触发渲染层 auto-select）。
- *
- * 2026-09-21：给了就**校验**（`deps.assertModelIdentity`）。旧注释说「非法/未知值原样存——校验留在
- * UI」，但走这条路的是 MCP，UI 那层校验在这条路上根本不存在：外部宿主写错一个 modelKey，
- * 节点照样建出来、看起来一切正常，直到点生成才发现这个模型不存在；而 `canvasRead` 又不返回
- * 模型字段，连读都读不回来，错误因此完全不可观测。
- */
-function bindModelIdentity(
-  meta: Record<string, unknown>,
-  kind: string,
-  deps: NodeFactoryDeps,
-  vendor?: string,
-  modelKey?: string,
-): Record<string, unknown> {
-  const v = typeof vendor === 'string' ? vendor.trim() : ''
-  const k = typeof modelKey === 'string' ? modelKey.trim() : ''
-  if (!v && !k) return meta
-  deps.assertModelIdentity?.({ ...(v ? { vendor: v } : {}), ...(k ? { modelKey: k } : {}), kind })
-  return {
-    ...meta,
-    ...(k ? { modelKey: k, modelAlias: k } : {}),
-    ...(v ? { modelVendor: v, vendor: v } : {}),
-  }
-}
-
-/**
  * 建一个规范节点记录。与渲染层 store.addNode 的 nextNode 构造**逐字段等价**（除 id/落点）：
  * - createGenerationNode 那套：title(缺省注入)/size(缺省注入)/prompt('')/references([])/history([])/status('idle')/meta({})
  * - addNode 覆盖：meta（有则并入，否则 {})/size（有则覆盖）/categoryId（缺省 kind 推）/shotIndex（占镜号才有）
@@ -121,8 +81,7 @@ export function buildCanvasNode(
   const categoryId = (spec.categoryId && spec.categoryId.trim()) || deps.resolveCategory(kind)
   const title = (spec.title && spec.title.trim()) || deps.resolveDefaultTitle(kind)
   const size = spec.size ? { ...spec.size } : deps.resolveSize(kind)
-  const baseMeta = spec.meta ? { ...spec.meta } : {}
-  const meta = bindModelIdentity(baseMeta, kind, deps, spec.vendor, spec.modelKey)
+  const meta = spec.meta ? { ...spec.meta } : {}
 
   const record: CanvasNodeRecord = {
     id: deps.createId(kind),

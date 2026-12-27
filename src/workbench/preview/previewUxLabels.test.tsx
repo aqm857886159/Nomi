@@ -6,9 +6,7 @@ import { enPreviewSource, zhPreviewSource } from '../../i18n/locales/previewSour
 import { enTimelineEditor, zhTimelineEditor } from '../../i18n/locales/timelineEditor'
 import { enTimelinePreview, zhTimelinePreview } from '../../i18n/locales/timelinePreview'
 import type { TimelineState } from '../timeline/timelineTypes'
-import { TOUR_BEATS } from '../onboarding/journeyTour'
 import { PanelRail } from './PanelRail'
-import { PreviewControlBar } from './PreviewControlBar'
 import PreviewInspector from './inspector/PreviewInspector'
 
 const mockState = vi.hoisted(() => ({
@@ -81,27 +79,6 @@ function renderInspector(locale: 'en' | 'zh' = 'en', timeline = SAMPLE_TIMELINE)
   mockState.timeline = timeline
   return renderToStaticMarkup(<MantineProvider><PreviewInspector /></MantineProvider>)
 }
-
-describe('「60 秒看 Nomi 怎么出片」讲加字幕那一步', () => {
-  it.each(['en', 'zh'] as const)('%s：指着的就是片子下面那颗「添加文字」', (locale) => {
-    mockState.locale = locale
-    mockState.timeline = SAMPLE_TIMELINE
-    const nothing = () => {}
-    const markup = renderToStaticMarkup(
-      <MantineProvider>
-        <PreviewControlBar
-          narrow={false} cornerTaken={false} clip={null}
-          playing={false} isEmpty={false} onTogglePlayback={nothing} onStepFrame={nothing} onRewind={nothing} totalTime="0:15.00"
-          muted={false} onMutedChange={nothing} volume={1} onVolumeChange={nothing} isFullscreen={false} onToggleFullscreen={nothing} onAddText={nothing}
-        />
-      </MantineProvider>,
-    )
-    const [target] = TOUR_BEATS.find(({ id }) => id === 'captions')!.selectors!
-    const button = (markup.match(/<button[^>]*>/g) ?? []).filter((tag) => tag.includes(target.slice(1, -1)))
-    expect(button).toHaveLength(1)
-    expect(button[0]).toContain(locale === 'en' ? 'aria-label="Add text"' : 'aria-label="添加文字"')
-  })
-})
 
 describe('preview and timeline copy', () => {
   it('points to both paths for adding a shot', () => {

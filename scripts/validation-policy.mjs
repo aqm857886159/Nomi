@@ -149,21 +149,26 @@ const PACKAGE_PATTERNS = [
   /^tests\/ux\/packaged-mcp-smoke/,
 ]
 
-// 合并请求上只有这些才开那台 Mac：决定包怎么打、里面装哪些二进制、装好以后从哪起的文件。
-// 上面那张表多出来的两行（整个 capabilityCore/ 和动作清单）只改包里装的代码，Linux 那几台已经测过，合入后那一遍再打包。
-// 来由：30 天 1300 轮合并请求有 505 轮开了打包，真红 6 次，6 次都落在这张表里；托管的 Mac 夜里常常分不到，白等一轮 16 到 20 分钟。
+// 合并请求上只有这些才开那台 Mac：打包那一步自己会读的，加上只有装好了才走得到的。
+// 从 mac-package 那个作业和 package.json 的打包配置倒推，少写一份 validation-policy.node-test.mjs 就红。
+// 包里装的代码（主进程入口、整个 capabilityCore/、动作清单、类型检查配置）Linux 那几台已经构建过、开过，合入后那一遍再打包；
+// 认不出的新路径照旧开全套，只是不带这台：打包只收 package.json 里写明的那几个目录。
+// 来由：30 天里合并请求上这台真红 6 次，都落在依赖和 MCP 起动链上，入口代码一次都没有；托管的 Mac 常常分不到，一格等着整份都合不了。
 const PULL_REQUEST_PACKAGE_PATTERNS = [
   /^(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.pnpmrc|\.npmrc)$/,
   /^electron-builder(?:\.[^/]+)?\.(?:cjs|js|json|ya?ml)$/,
   /^(?:build|patches)\//,
+  // 界面构建在那台 Mac 上内存撑爆过（12-14），Linux 没红。
   /^vite\.config\.(?:ts|mts|cts|js|mjs|cjs)$/,
-  /^tsconfig[^/]*\.json$/,
-  /^scripts\/(?:packaging\/|(?:after-pack-mac|build-electron|package-build-stamp|check-packaged-deps|audit-package|ensure-electron-signature|ensure-ffmpeg-binary|install-electron-runtime|electron-install-identity|release-contract)(?:\.|$))/,
-  /^electron\/(?:main|preload|runtimePaths|mainProcessLifecycle|shared\/asarUnpackedPath)\.(?:ts|tsx|js|mjs|cjs)$/,
+  /^scripts\/(?:packaging\/|(?:after-pack-mac|build-electron|electron-build-artifacts|package-build-stamp|ensure-electron-signature|ensure-ffmpeg-binary|install-electron-runtime|check-electron-install|electron-install-identity)(?:\.|$))/,
+  /^electron\/(?:runtimePaths|shared\/asarUnpackedPath)\.(?:ts|tsx|js|mjs|cjs)$/,
   // 装好以后，外部助手从包里起的那一串：起动脚本、转发、端口和本机登记。只有真打了包才走得到（12-23 #2246 就红在这）。
   /^electron\/capabilityCore\/(?:mcpNodeLauncher|mcpHttpForwarder|mcpHttpEndpoint|mcpInstanceBoot|mcpConfig|instanceAdvert)\.ts$/,
   /^tests\/ux\/packaged-mcp-smoke/,
 ]
+
+/** 合并请求上，这份改动要不要真打一次包。 */
+const touchesPackaging = ({ path, packagingUnchanged }) => !packagingUnchanged && matchesAny(path, PULL_REQUEST_PACKAGE_PATTERNS)
 
 /** package.json 里决定怎么打包的那部分：除了 scripts 全算，scripts 里只算打包这条路上跑到的。 */
 const PACKAGING_SCRIPT = /^(?:build(?::(?:renderer|electron))?|dist(?::.*)?|postinstall|check:electron-install)$/
@@ -435,6 +440,12 @@ function failClosed(files, reason, { release = false } = {}) {
   }
 }
 
+/**
+ * 改到这么多个文件就算「大改动」：草稿也先在云端把 Contracts 和单测跑一遍（quality-gate.yml），推送前也按它判要不要等上一轮。
+ * 2026-12-27 回放近 30 天：不到 50 个文件的请求，等到上一轮跑完，22 次只多看出 1 处新的红；50 个以上的 18 次里有 7 次。
+ */
+export const LARGE_CHANGE_FILES = 50
+
 export function classifyValidationPolicy(changedFiles, options = {}) {
   const files = normalizeEntries(changedFiles)
   const eventName = options.eventName || 'pull_request'
@@ -444,7 +455,8 @@ export function classifyValidationPolicy(changedFiles, options = {}) {
   if (eventName === 'workflow_dispatch') {
     return failClosed(files, 'workflow_dispatch_release_boundary', { release: true })
   }
-  if (files.length === 0) return failClosed(files, 'empty_diff_fail_closed')
+  // 改动是空的，多半是没算出来，照旧全开；真比过、和主干合起来一个字不差（sameTree）就没有东西要验，往下按纯文档走。
+  if (files.length === 0 && !options.sameTree) return failClosed(files, 'empty_diff_fail_closed')
   const pullRequest = eventName === 'pull_request'
   // Prove the whole diff is documentation before exempting deletion uncertainty.
   // Image extensions alone cannot distinguish docs from shipped/test assets.
@@ -471,7 +483,10 @@ export function classifyValidationPolicy(changedFiles, options = {}) {
       && !matchesAny(entry.path, VALIDATION_INFRASTRUCTURE_PATTERNS)
       && !matchesAny(entry.path, PACKAGE_PATTERNS)
       && !(pullRequest && (matchesAny(entry.path, PULL_REQUEST_PACKAGE_PATTERNS) || matchesAny(entry.path, STATIC_ONLY_ROOT_PATTERNS))))
-    if (unrecognized) return failClosed(files, `unrecognized_path_fail_closed:${unrecognized.path}`)
+    if (unrecognized) {
+      const policy = failClosed(files, `unrecognized_path_fail_closed:${unrecognized.path}`)
+      return pullRequest ? { ...policy, package: touched.some(touchesPackaging) } : policy
+    }
   }
   const policy = validationInfrastructure.length > 0
     ? {
@@ -570,11 +585,12 @@ export function classifyValidationPolicy(changedFiles, options = {}) {
       policy.performance = true
       policy.reasons.push(`performance:${path}`)
     }
-    if (matchesAny(path, pullRequest ? PULL_REQUEST_PACKAGE_PATTERNS : PACKAGE_PATTERNS)) {
+    if (matchesAny(path, PACKAGE_PATTERNS) || (pullRequest && matchesAny(path, PULL_REQUEST_PACKAGE_PATTERNS))) {
+      const packages = !pullRequest || touchesPackaging({ path, packagingUnchanged })
       policy.unit = 'full'
       policy.desktop = true
-      policy.package ||= !(pullRequest && packagingUnchanged)
-      policy.reasons.push(`package:${path}`)
+      policy.package ||= packages
+      policy.reasons.push(`${packages ? 'package' : 'build'}:${path}`)
     }
   }
 
@@ -587,7 +603,7 @@ export function classifyValidationPolicy(changedFiles, options = {}) {
   // 先合并全部风险，再豁免。基础设施、打包、量具、视觉等任何已有选道都优先。
   // 本机 gates 默认按 PR 判；push / merge_group 仍跑冒烟，合后收据不变。
   if (
-    pullRequest && !policy.failClosed && policy.reasons.length === 0 &&
+    pullRequest && !docsOnly && !policy.failClosed && policy.reasons.length === 0 &&
     files.every(({ status, path }) => (status === 'A' || status === 'M') && STATIC_CHECK_FILES.has(path))
   ) {
     policy.coreSmoke = false

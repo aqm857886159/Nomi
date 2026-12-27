@@ -95,14 +95,6 @@
       ],
       "board": "BrandFigure",
       "element": "figure.peek"
-    },
-    {
-      "place": "项目库第一次打开",
-      "files": [
-        "src/workbench/library/ProjectLibraryPage.tsx"
-      ],
-      "board": "BrandFigure",
-      "element": "figure.peek"
     }
   ],
   "functionCensus": [
@@ -197,7 +189,7 @@
     {
       "id": "figure.peek",
       "region": "纸人（全产品只有这一种画法）",
-      "label": "从一条边后面探头：角上、打招呼、项目库头宽 96，面板头 56，大小只在 src/design/brandPlaces.mts。平时露一颗头，在做露到胸口，等你确认露到腰，没成缩下去；站在右半边就看左；换姿势动一下（站起来 360ms、蹲下 150ms），其余时间一帧不画。旁边那句话只在做事和等你确认时有，头上不挂数字。三处小按钮不放纸人，用铅笔",
+      "label": "从一条边后面探头：角上、打招呼头宽 96，面板头 56，剪辑角上 46，剪辑提问 50，大小只在 src/design/brandPlaces.mts。平时露一颗头，在做露到胸口，等你确认露到腰，没成缩下去；站在右半边就看左；换姿势动一下（站起来 360ms、蹲下 150ms），其余时间一帧不画。旁边那句话只在做事和等你确认时有，头上不挂数字。三处小按钮不放纸人，用铅笔",
       "change": "changed",
       "states": [
         "hover",

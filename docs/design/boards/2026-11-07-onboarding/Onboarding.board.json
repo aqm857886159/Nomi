@@ -320,6 +320,7 @@
     },
     {
       "id": "entry.library-main-card",
+      "supersededBy": "FirstFilm/first.account-card",
       "artboard": "O0-library",
       "label": "项目库首屏主卡（没有项目、也一个能用的连接都没有时才出现，在「开始一个项目」上面）。r8 只留四样字：一行标题「连一个 APIMart 账户，85 个模型都能用」（85 运行时按目录现数，出处 调研事实表（未入库））、一行钱「$5 大约能出 470 张图（按公开价估算）」（出处同 depart.cost-time）、一个主按钮「连接模型」→ 大页、一行「用别家服务？去设置」。左边 3 张真作品 108×108、圆角 10、间距 12，角上只写模型名（Seedance 2.0、Nano Banana 2、Nano Banana）；r7 图下那句说明和「各家最新一代 / 通常几分钟」一句删掉（大页里都有）。不可关，连好就消失；取代首屏那条提示条和项目库形象胶囊",
       "change": "added",
@@ -339,6 +340,7 @@
     },
     {
       "id": "entry.library-other-provider",
+      "supersededBy": "FirstFilm/first.account-card",
       "artboard": "O0-library",
       "label": "主卡里一行小字「用别家服务？去设置」（r8 缩短）→ 设置 › 模型首页（「用 AI 帮我接入」那一行在那儿）；入口不做别家直填（10-30 定：别家走 Agent 接入）",
       "change": "added",
@@ -354,8 +356,9 @@
     },
     {
       "id": "entry.library-start-cards",
+      "supersededBy": "FirstFilm/first.film",
       "artboard": "O0-library",
-      "label": "三张起始卡（「新建空白项目」2026-12-27 从第一张挪到最后一张，别的布局不动）：主卡在时「新建空白项目」从深色降成普通卡（一屏一个主动作，§1.8 规则 1），连好后恢复深色；第三张第一次进来叫「看 Nomi 怎么出片」（生产按 journeyTourSeen 二选一，看过才叫「重看一遍引导」；r5d 背景误画成后者）",
+      "label": "三张起始卡（06-12 起始页布局不动）：主卡在时「新建空白项目」从深色降成普通卡（一屏一个主动作，§1.8 规则 1），连好后恢复深色；第三张第一次进来叫「看 Nomi 怎么出片」（生产按 journeyTourSeen 二选一，看过才叫「重看一遍引导」；r5d 背景误画成后者）",
       "change": "changed",
       "states": [
         "dark",
@@ -366,11 +369,6 @@
       "anchor": "未定",
       "status": "implemented",
       "owner": "S7b 首屏主卡与大页（主卡）",
-      "userDecision": {
-        "quote": "简单，你把那个左边那个上传放到最右边，以后也这样，就是那些东西应该往右侧放，这个应该是一个通用规则。",
-        "date": "2026-12-27",
-        "supersedes": "「新建空白项目」排第一张"
-      },
       "assertions": ["board:Onboarding/entry.library-start-cards"]
     },
     {
@@ -389,6 +387,7 @@
     },
     {
       "id": "entry.finale-line",
+      "supersededBy": "FirstFilm/hint.next-step",
       "artboard": "O0-finale",
       "label": "示例旅程收尾卡：标题、正文、「走一遍 / 先逛逛」都不动；只在没连模型时正文下多一行「出图、出视频要先连一个 APIMart 账户（通常几分钟）。新项目里点「连接模型」就行，写好的草稿会留着。」不加按钮：从这里去连接没有可回的原稿，Q4 的「回原节点」接不上",
       "change": "changed",

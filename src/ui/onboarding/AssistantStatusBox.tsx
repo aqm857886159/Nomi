@@ -23,6 +23,10 @@ export type AssistantStatusBoxProps = {
   detail?: React.ReactNode
   /** 通栏主按钮文案（升级接入 / 修复接入 / 一键接入 / 切到这一份）；没有就不画。 */
   primaryLabel?: string
+  /** No app marker means the status is evidence only. */
+  readOnly?: boolean
+  /** An observed call need not come from a user-level configuration. */
+  setupAvailable?: boolean
   test: AssistantTestState
   busy: boolean
   confirmingRevoke: boolean
@@ -46,18 +50,34 @@ export type AssistantStatusBoxProps = {
 
 const TEXT_BUTTON = 'text-caption disabled:opacity-50 disabled:cursor-not-allowed'
 
+function LastProjectSession({ usage, now }: Pick<AssistantStatusBoxProps, 'usage' | 'now'>): JSX.Element | null {
+  const { t, i18n } = useTranslation()
+  const session = usage?.lastProjectSession
+  if (!session) return null
+  const locale = i18n.language === 'en' ? 'en' : 'zh-CN'
+  const when = formatUsageAgo(session.at, now, locale, t('onboardingProviders.assistant.box.justNow'))
+  return (
+    <div className="mt-0.5 break-words text-caption leading-relaxed text-nomi-ink-60">
+      {session.name
+        ? t('onboardingProviders.assistant.box.lastOpened', { name: session.name, when })
+        : t('onboardingProviders.assistant.box.lastSession', { when })}
+    </div>
+  )
+}
+
 export function AssistantStatusBox(props: AssistantStatusBoxProps): JSX.Element {
   const { t, i18n } = useTranslation()
   const { box, client, usage, now, busy } = props
   const locale = i18n.language === 'en' ? 'en' : 'zh-CN'
   const tool = usage?.lastCall ? mcpToolDisplayTitle(usage.lastCall.tool, locale) : ''
   const count = usage?.callCount ?? 0
-
   const good = box === 'using' || box === 'recent'
   const Icon = box === 'broken' || box === 'elsewhere' ? IconAlertTriangle : good ? IconCircleCheck : IconPlugConnected
 
   const title = {
-    using: t('onboardingProviders.assistant.box.usingTitle', { client }),
+    using: usage?.inFlight
+      ? t('onboardingProviders.assistant.box.usingTitle', { client })
+      : t('onboardingProviders.assistant.box.recentTitle', { client }),
     recent: t('onboardingProviders.assistant.box.recentTitle', { client }),
     written: t('onboardingProviders.assistant.box.writtenTitle', { client }),
     'host-approval': t('onboardingProviders.assistant.box.hostApprovalTitle', { client }),
@@ -71,8 +91,15 @@ export function AssistantStatusBox(props: AssistantStatusBoxProps): JSX.Element 
       return usage.inFlight > 0 ? t('onboardingProviders.assistant.box.usingRunning', { tool, count }) : t('onboardingProviders.assistant.box.usingJust', { tool, count })
     }
     if (box === 'recent') {
-      const at = Math.max(usage?.lastSeenAt ?? 0, usage?.lastCall?.at ?? 0)
-      return t('onboardingProviders.assistant.box.recentBody', { when: formatUsageAgo(at, now, locale, t('onboardingProviders.assistant.box.justNow')) })
+      // A later handshake or RPC close must not move an earlier tool call forward in time.
+      const at = usage?.lastCall?.at ?? usage?.lastSeenAt
+      if (at == null) return null
+      const when = formatUsageAgo(at, now, locale, t('onboardingProviders.assistant.box.justNow'))
+      if (!usage?.lastCall) return t('onboardingProviders.assistant.box.recentContact', { when })
+      const lastUsed = t('onboardingProviders.assistant.box.recentBody', { when })
+      // Unknown tool labels can come from a caller-supplied header.
+      if (tool === usage.lastCall.tool) return lastUsed
+      return t('onboardingProviders.assistant.box.recentAttempt', { lastUsed, tool })
     }
     if (box === 'written') return t('onboardingProviders.assistant.restartClient', { client })
     if (box === 'none') return t('onboardingProviders.assistant.description', { client })
@@ -81,8 +108,9 @@ export function AssistantStatusBox(props: AssistantStatusBoxProps): JSX.Element 
 
   const testing = props.test === 'running'
   const testOk = typeof props.test === 'object' ? props.test : null
-  const showTest = box === 'using' || box === 'recent' || box === 'written' || box === 'host-approval'
-  const showRevoke = box !== 'none'
+  const showSetup = props.setupAvailable ?? (box === 'none')
+  const showTest = !showSetup && (box === 'using' || box === 'recent' || box === 'written' || box === 'host-approval')
+  const showRevoke = !showSetup
 
   return (
     <div
@@ -103,6 +131,7 @@ export function AssistantStatusBox(props: AssistantStatusBoxProps): JSX.Element 
             // 路径 / 命令这类没有空格可断的长串才允许在任意处断行；人话正文照常按词换行。
             <div className={cn('mt-0.5 text-caption leading-relaxed text-nomi-ink-60', (box === 'broken' || box === 'elsewhere') && 'break-all')}>{body}</div>
           ) : null}
+          {good && <LastProjectSession usage={usage} now={now} />}
           {box === 'host-approval' && props.approvalHint ? (
             <div className="mt-1 text-caption text-nomi-ink-40">{props.approvalHint}</div>
           ) : null}
@@ -118,7 +147,7 @@ export function AssistantStatusBox(props: AssistantStatusBoxProps): JSX.Element 
           ) : null}
         </div>
       </div>
-      {props.primaryLabel ? (
+      {!props.readOnly && props.primaryLabel ? (
         <div className="px-3 pb-2">
           <button
             type="button"
@@ -131,12 +160,12 @@ export function AssistantStatusBox(props: AssistantStatusBoxProps): JSX.Element 
               'hover:bg-nomi-accent disabled:opacity-50 disabled:cursor-not-allowed',
             )}
           >
-            {box === 'none' ? <IconPlugConnected size={15} stroke={1.8} /> : <IconRefresh size={15} stroke={1.8} />}
+            {showSetup ? <IconPlugConnected size={15} stroke={1.8} /> : <IconRefresh size={15} stroke={1.8} />}
             {props.primaryLabel}
           </button>
         </div>
       ) : null}
-      <div data-assistant-actions className="flex items-center gap-3 px-3 pb-2">
+      {!props.readOnly ? <div data-assistant-actions className="flex items-center gap-3 px-3 pb-2">
         {props.confirmingRevoke ? (
           <>
             <span className="min-w-0 text-caption text-nomi-ink-80">{t('onboardingProviders.assistant.box.revokeAsk', { client })}</span>
@@ -160,7 +189,7 @@ export function AssistantStatusBox(props: AssistantStatusBoxProps): JSX.Element 
             {/* 撤销在左、其余在右：中间的弹性空档把两组推开。 */}
             <span className="flex-1" aria-hidden="true" />
             <span className="flex shrink-0 items-center gap-3">
-              {box === 'none' ? (
+              {showSetup ? (
                 <button type="button" data-assistant-client-copy onClick={props.onCopy} className={cn(TEXT_BUTTON, 'inline-flex items-center gap-1 text-nomi-ink-60 hover:text-nomi-ink')}>
                   {props.copied ? <IconCheck size={13} stroke={1.8} /> : <IconCopy size={13} stroke={1.6} />}
                   {props.copied ? t('onboardingProviders.assistant.copied') : t('onboardingProviders.assistant.copyConfig', { client })}
@@ -179,7 +208,7 @@ export function AssistantStatusBox(props: AssistantStatusBoxProps): JSX.Element 
             </span>
           </>
         )}
-      </div>
+      </div> : null}
     </div>
   )
 }

@@ -7,7 +7,7 @@ const boom = () => Promise.reject(new TypeError("fetch failed"));
 describe("probeTargets — 从图床声明 derive，不另抄一份地址", () => {
   it("给出免配置上传链两个 host 的 origin（去重、无路径）", () => {
     const targets = probeTargets();
-    expect(targets).toEqual(["https://litterbox.catbox.moe", "https://tmpfiles.org"]);
+    expect(targets).toEqual(["https://tmpfiles.org", "https://litterbox.catbox.moe"]);
   });
 });
 

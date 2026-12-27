@@ -1,4 +1,5 @@
 // 付费口普查（2026-10-27，docs/plan/2026-10-27-browser-extract-grant.md ★3）：少接一个口就红，旧的花钱令牌复活也红。
+// 口少了也红：这张表管扣钱，扫描器认不出新写法时「登记了却扫不到」是唯一会响的地方。
 //
 // 数门不写第二个扫描器：用 scripts/door-map.mjs 的 doorsForTargets 数出全部 runTask / runWorkbenchTaskByVendor 门，
 // 删掉的旧路用同一个函数数 mintSpendGrant / confirmSpendAndMintGrant；登记表与判定住在 scripts/spend-token-doors.mjs。

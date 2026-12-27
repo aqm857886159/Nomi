@@ -1,4 +1,5 @@
 import type { MigrateLaneLegacy } from '../shared/agentLane/laneLegacyMigrationContract';
+import type { SeedBundledConversation } from '../shared/agentLane/bundledConversationContract';
 import type { SkillToolAuthorityPlacement } from '../shared/agentLane/skillPromptPlacement';
 import type { OpenDesktopLaneWorkspace, RunLaneSingleShot } from './laneRuntimePort';
 import type { CallModelOnce, PrewarmModelCall, TokenCostUsd } from '../shared/agentLane/modelCallPort';
@@ -46,6 +47,9 @@ export const tokenCostUsd: TokenCostUsd = (pricing, tokens) =>
 
 export const migrateLaneLegacy: MigrateLaneLegacy = async (options) =>
   (await import('./laneLegacyMigration.mjs')).migrateLaneLegacy(options);
+
+export const seedBundledConversation: SeedBundledConversation = async (options) =>
+  (await import('./laneBundledConversation.mjs')).seedBundledConversation(options);
 
 export const openLaneTraceDirectory = async (projectDir: string, laneName?: string): Promise<string> =>
   (await import('./laneSession.mjs')).openLaneTraceDirectory(projectDir, laneName);
