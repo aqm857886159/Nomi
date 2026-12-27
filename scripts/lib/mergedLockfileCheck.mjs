@@ -65,15 +65,17 @@ function extractTreeFiles(git, treeOid, dir, { pkgOid, lockOid }) {
  * 核对 `git merge-tree --write-tree baseSha headSha` 的合并后依赖锁文件是否通过 pnpm 冻结校验。
  * @returns {{ ok: boolean, state: 'unchanged' | 'ok' | 'conflict' | 'mismatch' | 'unverified', line: string | null }}
  */
-export function mergedLockfileCheckVerdict({ git, baseSha, headSha, runPnpm = defaultRunPnpm }) {
-  let treeOid
-  try {
-    treeOid = git(['merge-tree', '--write-tree', baseSha, headSha]).split('\n')[0].trim()
-  } catch (error) {
-    return {
-      ok: false,
-      state: 'conflict',
-      line: `✖ 合并树检查失败（base 与 PR 存在合并冲突，无法核对合并后依赖锁文件）：${firstLine(error?.message ?? error)}`,
+export function mergedLockfileCheckVerdict({ git, baseSha, headSha, treeOid: precomputedTreeOid = null, runPnpm = defaultRunPnpm }) {
+  let treeOid = precomputedTreeOid
+  if (!treeOid) {
+    try {
+      treeOid = git(['merge-tree', '--write-tree', baseSha, headSha]).split('\n')[0].trim()
+    } catch (error) {
+      return {
+        ok: false,
+        state: 'conflict',
+        line: `✖ 合并树检查失败（base 与 PR 存在合并冲突，无法核对合并后依赖锁文件）：${firstLine(error?.message ?? error)}`,
+      }
     }
   }
 

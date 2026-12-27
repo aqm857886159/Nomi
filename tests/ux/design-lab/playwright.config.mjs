@@ -1,4 +1,4 @@
-// 设计实验室视觉基线的 Playwright 配置。
+// 设计实验室画面对照的 Playwright 配置。单独跑它没有参考图，要经 localRelative.mjs（它给参考图目录和报告位置）。
 //
 // 用现役标准件（`toHaveScreenshot`）而不是自写像素 diff：稳定性等待（连续两帧一致才比）、
 // 容差语义（YIQ 感知色差 + 差异像素比）、差异图产出（-expected/-actual/-diff）都是它自带的，
@@ -28,24 +28,18 @@ export default defineConfig({
   // 像素被信任之前先证明答话的服务器是本树的（见 labOwnershipSetup.mjs）。
   globalSetup: './labOwnershipSetup.mjs',
   testMatch: /.*\.visual\.spec\.mjs$/,
-  // 基线路径：tests/ux/design-lab/__baselines__/<屏>/<id>.png。
-  // 屏这一层由 `toHaveScreenshot([screen, id + '.png'])` 的**数组形式**给出——数组的每一项是一段
+  // 参考图放哪由 localRelative.mjs 每趟指定（<目录>/<屏>/<id>.png），仓库里不存。屏这一层由 `toHaveScreenshot([screen, id + '.png'])` 的**数组形式**给出——数组的每一项是一段
   // 路径，才会真的落成目录；写成 `toHaveScreenshot('agent-panel/x.png')` 里的 `/` 会被
   // Playwright 的文件名消毒换成 `-`，出来是扁平的 `agent-panel-x.png`。
-  // 刻意不带 {platform}/{projectName} 后缀——只维护一套（darwin）基线，别的平台由
-  // check-design-lab.mjs 按 calibration.json 判定「不跑视觉道」，而不是让 Playwright
-  // 去找一份根本不存在的 linux 基线然后报「snapshot missing」（那是假红，看不出真因）。
-  snapshotPathTemplate: '{testDir}/__baselines__/{arg}{ext}',
   outputDir: LAB_RESULTS_DIR,
   fullyParallel: false,
   workers: 1,
   reporter: [['list']],
-  // 任何一趟都不写基线：基线只从 CI 那次运行的 -actual.png 取回（pnpm run design-lab:accept）。
+  // 只有录参考那一趟才写图，由 localRelative.mjs 显式打开。
   updateSnapshots: 'none',
-  // 容差**按屏**给（calibration.json 的 screens.<屏>.tolerance），由 spec 在每次
-  // toHaveScreenshot 上显式传——一格 340×620 与一格 900×1268 差 5 倍面积，同一个"差异像素比"
-  // 在大格上宽到能放过一整行控件改色（2026-09-06 实测：113 像素的真实改动在旧比例下是绿的）。
-  // 这里只留与容差无关的公共项。
+  // 容差由 spec 在每次 toHaveScreenshot 上显式传（pairTolerance.mjs），用绝对像素数不用比例：
+  // 一格 340×620 与一格 900×1268 差 5 倍面积，同一个比例在大格上宽到能放过一整行控件改色
+  // （2026-09-06 实测：113 像素的真实改动在旧比例下是绿的）。这里只留与容差无关的公共项。
   expect: {
     toHaveScreenshot: {
       animations: 'disabled',
@@ -63,7 +57,7 @@ export default defineConfig({
     // 对着**打包产物**跑（2026-11-14，labBundle.mjs）：先打包实验室入口，再用 vite preview 静态托管。
     // 开页到就绪从约 1.3 秒降到约 0.3 秒；开发服务器冷启动的预打包、整页重载、预热一并没有了。
     // Tailwind 产物在 public/ 里、打包时拷进产物，不先生成就整页无样式——
-    // 那会渲染出一套「所有 token 都不在」的基线，比红更糟。
+    // 那会渲染出一套「所有 token 都不在」的图，比红更糟。
     command: [
       'node scripts/build-tailwind.mjs',
       'npx vite build --config tests/ux/design-lab/vite.lab.config.mjs --logLevel warn',

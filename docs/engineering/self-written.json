@@ -11,6 +11,26 @@
   "enforceFrom": "2026-10-08",
   "domainRoots": [
     {
+      "path": "electron/export/jianying/jianying*",
+      "reason": "去剪映接着改：Nomi 时间轴到外部剪辑器的映射、每次另建一份和差异回执。剪映草稿格式本身归 capcut-cli。"
+    },
+    {
+      "path": "electron/shared/contracts/jianyingTypes.ts",
+      "reason": "去剪映接着改：Nomi 时间轴到外部剪辑器的映射、每次另建一份和差异回执。剪映草稿格式本身归 capcut-cli。"
+    },
+    {
+      "path": "src/workbench/export/jianying/jianying*",
+      "reason": "去剪映接着改：Nomi 时间轴到外部剪辑器的映射、每次另建一份和差异回执。剪映草稿格式本身归 capcut-cli。"
+    },
+    {
+      "path": "src/ui/app-shell/shell/JianyingReceipt.tsx",
+      "reason": "去剪映接着改：Nomi 时间轴到外部剪辑器的映射、每次另建一份和差异回执。剪映草稿格式本身归 capcut-cli。"
+    },
+    {
+      "path": "electron/shared/projectNaming.ts",
+      "reason": "项目命名：空白项目重名编号、剧本标题与手动改名归属"
+    },
+    {
       "path": "src/workbench/capability/storyboardUnavailableShots.ts",
       "reason": "分镜按镜头花钱：哪几镜因所选模型停用、没连上或服务商已删而发不出去，回给 Agent 点名，Nomi 独有"
     },
@@ -1963,6 +1983,10 @@
       "reason": "创作向视频处理：抽帧、切镜检测、深度、拆解"
     },
     {
+      "path": "electron/video/transcriptListening.ts",
+      "reason": "素材听写的编排：读没听过的素材时起一次本机转写、报还要多久、缺文件先问创作者；识别引擎是 whisper.cpp，结果只落在 transcriptCache"
+    },
+    {
       "path": "electron/video/understanding.ts",
       "reason": "创作向视频处理：抽帧、切镜检测、深度、拆解"
     },
@@ -3694,10 +3718,6 @@
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
     {
-      "path": "src/workbench/generationCanvas/nodes/nodeSlotReferencePick.ts",
-      "reason": "画布节点：各类生成节点的界面与状态呈现"
-    },
-    {
       "path": "src/workbench/generationCanvas/nodes/nodeStageHostContext.ts",
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
@@ -4066,6 +4086,10 @@
       "reason": "画布上的花钱确认：报价卡、锚点检查"
     },
     {
+      "path": "src/workbench/generationCanvas/spend/confirmEnter.ts",
+      "reason": "画布上的花钱确认：哪一下回车算点头花钱（⌘ 回车发送的连发不算）"
+    },
+    {
       "path": "src/workbench/generationCanvas/spend/productionContractView.ts",
       "reason": "画布上的花钱确认：报价卡、锚点检查"
     },
@@ -4232,6 +4256,10 @@
     {
       "path": "src/workbench/generationCanvas/store/canvasAutoReference.ts",
       "reason": "画布节点的状态仓"
+    },
+    {
+      "path": "src/workbench/generationCanvas/store/referenceChange.ts",
+      "reason": "一步连图改了哪些线、参考和方式，退回和重做各写哪一半：只有画布的卡和线有这层关系"
     },
     {
       "path": "src/workbench/generationCanvas/store/canvasClipboard.ts",
@@ -4790,6 +4818,10 @@
       "reason": "能力落地到画布 / 分镜的渲染层写入点"
     },
     {
+      "path": "src/workbench/capability/productionCapabilityOps.ts",
+      "reason": "制作流程沿用 Nomi 的分镜落图操作标识、镜头验收和成片就绪条件，将已批准的分镜写入画布、排片并导出。"
+    },
+    {
       "path": "src/workbench/capability/productionHandOverShotsOp.ts",
       "reason": "能力落地到画布 / 分镜的渲染层写入点"
     },
@@ -5098,8 +5130,24 @@
       "reason": "素材库界面：项目素材的浏览、分组、拖入画布"
     },
     {
+      "path": "src/workbench/assets/PromptReferenceStatus.tsx",
+      "reason": "提示词里写到参考图的名字时跟出来的那颗标签：读屏念的一句，念的是本片的参考图名字"
+    },
+    {
+      "path": "src/workbench/assets/PromptReferenceTag.tsx",
+      "reason": "提示词里写到参考图的名字时跟出来的那颗标签：头像、「连上」和键帽的样子，按拍板图画"
+    },
+    {
+      "path": "src/workbench/assets/ReferenceFace.tsx",
+      "reason": "提示词里写到参考图的名字时跟出来的那颗标签：参考图的小头像，图片本身仍由 AssetThumb 画"
+    },
+    {
       "path": "src/workbench/assets/PromptSuggestionPanel.tsx",
       "reason": "画布和 Agent 的提示词候选展示与选择，按入口组合项目素材引用、技能、提示词和画布帮写工具，定位与长列表复用 Floating UI 和 TanStack Virtual"
+    },
+    {
+      "path": "src/workbench/assets/referenceTagExtension.ts",
+      "reason": "提示词里写到参考图的名字时跟出来的那颗标签：什么时候出、Tab 归谁。画在字后面用的是 Tiptap 自带的 addDecorations 和 Decoration.Widget，这里只写本片参考图的规矩"
     },
     {
       "path": "src/workbench/assets/ThumbCornerX.tsx",
@@ -5112,6 +5160,10 @@
     {
       "path": "src/workbench/assets/deleteAssetResult.ts",
       "reason": "素材库界面：项目素材的浏览、分组、拖入画布"
+    },
+    {
+      "path": "src/workbench/assets/faceView.ts",
+      "reason": "角色卡的小图只取脸，创作者靠脸认人。找脸用 Chromium 自带的 FaceDetector（Mac 走 Vision，Windows 走系统找脸），不自写识别；这里只写定妆图里几张脸取哪一张、四周留多少"
     },
     {
       "path": "src/workbench/assets/importAudioToLibrary.ts",
@@ -7271,7 +7323,8 @@
         "src/workbench/api/textActionIntent.ts",
         "electron/ai/modelCallBridge.ts",
         "electron/ai/modelCallFetch.ts",
-        "electron/ai/modelImageInput.ts"
+        "electron/ai/modelImageInput.ts",
+        "electron/agentLane/laneModelImages.mts"
       ],
       "alternativesChecked": [
         {
@@ -7289,6 +7342,10 @@
         {
           "name": "pi-ai 的图片入参 ImageContent（只收 base64，不取 URL）",
           "source": "node_modules/@earendil-works/pi-ai/dist/types.d.ts:251"
+        },
+        {
+          "name": "pi-coding-agent 的 resizeImage（缩图本身用它，不自写；仓内只留「在唯一出口调它、同一张图只缩一次」）",
+          "source": "node_modules/@earendil-works/pi-coding-agent/dist/utils/image-resize.js:69"
         },
         {
           "name": "pi-ai 的子路径导出（createModels / createProvider / InMemoryCredentialStore 只在入口 index 导出，冷装约 2s，无法按需只装用得到的部分）",
@@ -7558,7 +7615,7 @@
     },
     {
       "id": "lane-context-config",
-      "capability": "压缩设置换算与摘要指令、模型 provider 装配、桌面领域端口的适配",
+      "capability": "压缩设置换算与摘要指令、按体积挑哪几张旧图去掉、模型 provider 装配、桌面领域端口的适配",
       "status": "justified",
       "paths": [
         "electron/agentLane/laneContextBudget.mts",
@@ -7585,7 +7642,7 @@
         }
       ],
       "whyNotIntegrated": "都是配置与适配：压缩摘要提示词要保留节点 id、modelKey / modeId（pi 的六节摘要为写代码调）；provider 装配把目录单价换成 pi 的 ModelCost；桌面端口把领域事实（默认生成模型、附件声明、任务状态）交给 lane。",
-      "revisitWhen": "pi 的压缩提示词可按领域注入字段，或提供附件 / 默认模型的宿主原语时"
+      "revisitWhen": "pi 的压缩提示词可按领域注入字段，或提供附件 / 默认模型的宿主原语时；pi 自己按 maxRequestBytes 去旧图时，删掉 dropOldestPictures"
     },
     {
       "id": "telemetry-pipeline",
@@ -9256,6 +9313,7 @@
       "paths": [
         "electron/shared/timeline/timelineOperations.ts",
         "electron/shared/timeline/timelineTools.ts",
+        "electron/shared/timeline/transitionTypes.ts",
         "src/workbench/timeline/composition.ts",
         "src/workbench/timeline/kernel/timelineClips.ts",
         "src/workbench/timeline/kernel/timelineFollow.ts",

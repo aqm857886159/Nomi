@@ -48,6 +48,7 @@ export const HAND_OVER_FAILURE_COPY = {
   generation_reference_scope_changed: 'agentPanelV4.spendCard.failure.generation_reference_scope_changed',
   project_not_open: 'agentPanelV4.spendCard.failure.project_not_open',
   canvas_node_missing: 'agentPanelV4.spendCard.failure.canvas_node_missing',
+  resend_confirmation_required: 'agentPanelV4.spendCard.failure.resend_confirmation_required',
   node_generation_in_flight: 'agentPanelV4.spendCard.failure.node_generation_in_flight',
   node_needs_reconcile: 'agentPanelV4.spendCard.failure.node_needs_reconcile',
   asset_hosting_denied: 'agentPanelV4.spendCard.failure.asset_hosting_denied',
@@ -65,7 +66,6 @@ export const HAND_OVER_FAILURE_COPY = {
   reference_required: 'agentPanelV4.spendCard.failure.reference_required',
   reference_combination_invalid: 'agentPanelV4.spendCard.failure.reference_combination_invalid',
   prompt_required: 'agentPanelV4.spendCard.failure.prompt_required',
-  anchor_not_frozen: 'agentPanelV4.spendCard.failure.anchor_not_frozen',
   upstream_not_ready: 'agentPanelV4.spendCard.failure.upstream_not_ready',
   reference_cycle: 'agentPanelV4.spendCard.failure.reference_cycle',
 } as const satisfies Readonly<Record<string, TranslationKey>>

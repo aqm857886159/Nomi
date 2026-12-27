@@ -533,11 +533,21 @@ export function describeSuppressionGrowth(subject) {
 
 // ── 确认记录文件 ──────────────────────────────────────────────────────────────────────────────────────────────
 /**
+ * 解析唯一协调确认记录路径（消除多处分叉回落）：
+ *   1. 只认环境变量 `NOMI_COORD_APPROVALS`；
+ *   2. 未设置直接返回 null（fail-closed，不再回落到旧版分叉路径，也不写死任何仓库名或用户主目录）。
+ */
+export function resolveApprovalsPath({ env = process.env } = {}) {
+  const explicit = typeof env?.[APPROVAL_ENV] === 'string' ? env[APPROVAL_ENV].trim() : ''
+  return explicit || null
+}
+
+/**
  * 合并前扫描用：读本机确认记录，返回 approvals = { mode: 'local', lookup(kind, name, sha256) → boolean, unavailable?: 原因 }。
  * 环境变量没设 / 文件读不了 → unavailable（需要确认的项一律红，不当没有要求）。
  */
 export function localApprovals({ pr, env = process.env, readFile = (file) => fs.readFileSync(file, 'utf8') } = {}) {
-  const file = env[APPROVAL_ENV]
+  const file = resolveApprovalsPath({ env })
   if (!file) return { mode: 'local', pr, lookup: () => false, unavailable: `环境变量 ${APPROVAL_ENV} 没设置（协调确认记录文件的路径）` }
   let text
   try { text = readFile(file) } catch (error) { return { mode: 'local', pr, lookup: () => false, unavailable: `${APPROVAL_ENV} 指向的文件读不了：${String(error?.message ?? error).split('\n')[0]}` } }
@@ -545,6 +555,7 @@ export function localApprovals({ pr, env = process.env, readFile = (file) => fs.
   return {
     mode: 'local',
     pr,
+    file,
     lookup: (kind, name, sha256) => records.some((record) => record?.kind === kind && record?.name === name && record?.sha256 === sha256 && samePr(kind, record?.pr, pr)),
   }
 }

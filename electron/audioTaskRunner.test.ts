@@ -226,8 +226,8 @@ describe("runAudioTask（音频同步执行路径）", () => {
     });
     expect([...posted!.entries()].find(([key]) => key === "file")?.[1]).toBeInstanceOf(File);
     expect((result.raw as { segments?: unknown }).segments).toEqual([
-      { start: 0, end: 0.5, text: "你好。" },
-      { start: 1.6, end: 1.9, text: "Hi." },
+      { start: 0, end: 0.5, text: "你好。", words: [{ start: 0, end: 0.5, text: "你好。" }] },
+      { start: 1.6, end: 1.9, text: "Hi.", words: [{ start: 1.6, end: 1.9, text: "Hi." }] },
     ]);
   });
 

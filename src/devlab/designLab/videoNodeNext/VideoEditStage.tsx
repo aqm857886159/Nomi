@@ -29,7 +29,6 @@ export function VideoEditStage({ locale, initial = 'open', mode: initialMode = '
   const seeded = useSeededSource(node)
   const localeReady = useLocaleHold(locale)
   const videoRef = React.useRef<HTMLVideoElement>(null)
-  const readyRelease = React.useRef<(() => void) | null>(null)
   const timer = React.useRef<ReturnType<typeof setInterval> | null>(null)
   const serial = React.useRef(100)
   const [editing, setEditing] = React.useState(!initial.startsWith('capture') && !['done', 'split-done'].includes(initial))
@@ -76,10 +75,10 @@ export function VideoEditStage({ locale, initial = 'open', mode: initialMode = '
   }
   const cancel = (): void => { stopTimer(); setPhase('idle'); setProgress(0) }
   const close = (): void => { cancel(); pause(); setEditing(false); setAdvanced(false) }
-  React.useLayoutEffect(() => {
-    readyRelease.current = holdDesignLabReady('video-edit:real-media')
-    return () => { readyRelease.current?.(); if (timer.current) clearInterval(timer.current) }
-  }, [])
+  // 画面落定 = 首帧到了、跳到的那一刻也解出来了；这两件事谁先到不一定，都到了才让拍照。
+  const settling = !ready || seeking
+  React.useLayoutEffect(() => settling ? holdDesignLabReady('video-edit:real-media') : undefined, [settling])
+  React.useEffect(() => stopTimer, [])
   React.useEffect(() => {
     const key = (event: KeyboardEvent): void => {
       if (event.key === 'Escape') { close(); document.querySelector<HTMLButtonElement>('[data-toolbar-action="trim"]')?.focus() }
@@ -129,7 +128,7 @@ export function VideoEditStage({ locale, initial = 'open', mode: initialMode = '
   }
   const retry = (): void => {
     if (phase === 'partial') run('running', () => { append(SEGMENTS.slice(1).map((item) => ({ ...item, type: mode, image: thumb(item.start) }))); setPhase('idle'); setEditing(false) })
-    else if (phase === 'unavailable') { setPhase('idle'); setBroken(false); videoRef.current?.load() }
+    else if (phase === 'unavailable') { setPhase('idle'); setBroken(false); setReady(false); videoRef.current?.load() }
     else submit(false)
   }
   const changeRange = (edge: 'start' | 'end', seconds: number): void => {
@@ -164,9 +163,9 @@ export function VideoEditStage({ locale, initial = 'open', mode: initialMode = '
         <div className="relative h-full w-full overflow-hidden rounded-nomi bg-nomi-ink-05 shadow-nomi-md ring-1 ring-nomi-accent">
           <video ref={videoRef} src={VIDEO} playsInline muted={muted} preload="auto" className="h-full w-full object-contain"
             onLoadedMetadata={(event) => { setDuration(event.currentTarget.duration); event.currentTarget.currentTime = initial.startsWith('capture') ? 2.2 : initial === 'open' ? 0 : initial === 'review' || initial === 'capped' ? previewSegment.start : 1 }}
-            onLoadedData={() => { setReady(true); if (initial === 'preview') void videoRef.current?.play().catch(() => setPlaying(false)); readyRelease.current?.() }} onSeeking={() => setSeeking(true)} onSeeked={() => { setSeeking(false); if (initial === 'capture-done' && serial.current === 100) capture() }}
+            onLoadedData={() => { setReady(true); if (initial === 'preview') void videoRef.current?.play().catch(() => setPlaying(false)) }} onSeeking={() => setSeeking(true)} onSeeked={() => { setSeeking(false); if (initial === 'capture-done' && serial.current === 100) capture() }}
             onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onTimeUpdate={(event) => setTime(event.currentTarget.currentTime)}
-            onError={() => { setBroken(true); setPhase('unavailable'); readyRelease.current?.() }} />
+            onError={() => { setBroken(true); setPhase('unavailable'); setReady(true) }} />
           {initial === 'loading' && <div role="status" className="absolute inset-0 grid place-content-center bg-nomi-media-veil/60 text-nomi-media-ink"><NomiLoadingMark size={24} /><span className="mt-2 text-caption">{c('正在读取视频', 'Loading video')}</span></div>}
           <WorkbenchIconButton className={`absolute left-2 top-2 bg-nomi-overlay-chip ${INK}`} icon={muted ? <IconVolumeOff /> : <IconVolume />} label={c(muted ? '取消静音' : '静音', muted ? 'Unmute' : 'Mute')} onClick={() => setMuted(!muted)} />
           <div className="absolute inset-x-0 bottom-0 flex items-center gap-1.5 bg-gradient-to-t from-nomi-media-veil to-transparent px-2 pb-2 pt-8 text-nomi-media-ink" data-frame-controls style={{ width: `${zoom * 100}%`, transform: `scale(${1 / zoom})`, transformOrigin: 'bottom left' }}>

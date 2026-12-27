@@ -17,6 +17,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { canonicalEvidenceUrl } from '../../scripts/walkthrough-url-shape.cjs'
 import { clickOrFail, expect, expectAbsent, expectVisible, proveProbe } from './_assert.mjs'
+import { composerPlus, uploadThroughPlus } from './_composerPlus.mjs'
 import { CANVAS_ARRIVAL_HINT_SELECTOR, CANVAS_STAGE_SELECTOR, findNodeHitPoint, waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { bringButtonIntoReach } from './_generateReach.mjs'
 import { canvasFitView, collapseAgentPanel } from './_shell.mjs'
@@ -112,10 +113,6 @@ export function judgeRefusalRetry(observed, { aliveLink }) {
 // ── 在真界面上走的步骤 ─────────────────────────────────────────────────────────────────────────────────
 const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
-function assetUrlIn(node) {
-  return JSON.stringify(node ?? {}).match(/nomi-local:\/\/asset\/[^"\\]+/)?.[0] ?? null
-}
-
 /** nomi-local://asset/<项目>/<相对路径> → 项目目录里的绝对路径。 */
 function assetFileOf(url, projectRoot) {
   const relative = url.replace(/^nomi-local:\/\/asset\/[^/]+\//, '').split('/').map(decodeURIComponent)
@@ -150,7 +147,7 @@ async function addReferenceNode({ win, projectId, projectRoot, prompt }) {
     await waitForCanvasViewportSettled(win)
   }
   await proveProbe(node, '新建的图片节点已挂载')
-  const addTile = node.locator('[data-asset-add-tile]').first()
+  const addTile = composerPlus(node)
   if (!(await addTile.isVisible())) {
     const point = await findNodeHitPoint(win, { nodeSelector })
     if (point) await win.mouse.click(point.x, point.y)
@@ -159,16 +156,10 @@ async function addReferenceNode({ win, projectId, projectRoot, prompt }) {
   await expectVisible(addTile, '图片节点显示参考图添加入口')
   await node.locator('[contenteditable="true"]').last().fill(prompt)
   await bringButtonIntoReach(win, addTile, '参考图添加')
-  await addTile.click()
-  await win.locator('[data-testid="asset-picker"]').first().locator('input[type="file"]').setInputFiles(REFERENCE_IMAGE)
-  // 上传的图是一个新的上游节点，连线指到这个节点上（参考走连线，目标节点自己不存图片地址）。
-  const referenceUrl = async () => {
-    const canvas = (await readProject(win, projectId)).payload.generationCanvas
-    const sourceIds = new Set((canvas.edges ?? []).filter((edge) => edge.target === nodeId).map((edge) => edge.source))
-    return (canvas.nodes ?? []).filter((candidate) => sourceIds.has(candidate.id)).map(assetUrlIn).find(Boolean) ?? ''
-  }
-  await expect.poll(referenceUrl, { message: '参考图被产品放进项目并连到节点上', timeout: stationTimeout() }).toMatch(/^nomi-local:\/\/asset\//)
-  await win.keyboard.press('Escape')
+  await uploadThroughPlus(node, REFERENCE_IMAGE, '参考图添加')
+  // 上传的图记在这张卡自己的参考里（2026-12-26 起，「+」和打 @ 同一条路；以前是另建一张素材卡再连线）。
+  const referenceUrl = async () => (await nodesOnDisk()).find((candidate) => candidate.id === nodeId)?.meta?.referenceImageUrls?.[0] ?? ''
+  await expect.poll(referenceUrl, { message: '参考图被产品放进项目、记到这张卡上', timeout: stationTimeout() }).toMatch(/^nomi-local:\/\/asset\//)
   const assetFile = assetFileOf(await referenceUrl(), projectRoot)
   expect(fs.existsSync(assetFile), '参考图真的在项目目录里').toBe(true)
   // 花钱之前核：节点落在被授权的那一个模型上，且就是图生图（带着参考）。

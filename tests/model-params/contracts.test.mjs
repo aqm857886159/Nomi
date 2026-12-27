@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { setCatalogRowLookup } from '../../electron/capabilityCore/modelAdmissionSchema.ts'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { models, cases, missing, identity, illegal, surface, paramKeysOf, planWrites, samplesOf, planOpens } from './corpus.mjs'
-import { entrances } from './entrances.mjs'
+import { columnsOf, entrances } from './entrances.mjs'
 import { projectFixture, openProject, adjustmentEvidence, openOperation } from './observation.mjs'
 
 const writePlans = new Map(entrances.map(entrance => [entrance, planWrites(entrance)]))
@@ -194,11 +194,12 @@ const knownGaps = new Set([
   'canvas-mode/legal', 'canvas-mode/explanation', 'canvas-mode/open',
   'canvas-variant/legal', 'canvas-variant/explanation', 'canvas-variant/open',
   'storyboard-model/legal', 'storyboard-model/explanation', 'storyboard-model/open',
-  'storyboard-kind/legal', 'storyboard-kind/explanation', 'storyboard-kind/open',
+  'storyboard-kind/legal', 'storyboard-kind/open',
   'storyboard-mode/legal', 'storyboard-mode/explanation', 'storyboard-mode/open',
   'storyboard-reference-mode/legal', 'storyboard-reference-mode/open',
   'storyboard-duration/legal', 'storyboard-duration/open',
   'agent-patch/legal', 'agent-patch/open',
+  'agent-patch-kind/legal', 'agent-patch-kind/open',
   'agent-node/explanation', 'agent-node/open',
   'agent-draft/open',
   'deterministic-planner/legal', 'deterministic-planner/explanation', 'deterministic-planner/open',
@@ -208,7 +209,7 @@ const knownGaps = new Set([
 describe('C1 parameters / catalog × entrance × three invariants', () => {
   it('has catalog models, mode/variant pairs, cross-kind pairs and seeds', { retry: 0 }, () => {
     expect(models.length).toBeGreaterThan(50)
-    for (const axis of ['models', 'kinds', 'modes', 'variants', 'values']) expect(cases(axis).next().done, axis).toBe(false)
+    for (const axis of ['same-kind-models', 'kinds', 'modes', 'variants', 'values']) expect(cases(axis).next().done, axis).toBe(false)
   })
   it('project fixtures reopen through the production parser and duration warnings are observable', { retry: 0 }, () => {
     const row = models.find(row => row.model.kind === 'video' && row.archetype.modes.some(mode => mode.params.some(control => control.key === 'duration' && control.min > 3)))
@@ -240,8 +241,7 @@ describe('C1 parameters / catalog × entrance × three invariants', () => {
       })
     }
   }
-  const columns = ['legal', 'explanation', 'open']
-  for (const entrance of entrances) for (const column of columns) {
+  for (const entrance of entrances) for (const column of columnsOf(entrance)) {
     const key = `${entrance.id}/${column}`
     const check = knownGaps.has(key) ? it.fails : it
     check(key, { retry: 0 }, async () => {
@@ -255,7 +255,7 @@ describe('C1 parameters / catalog × entrance × three invariants', () => {
   }
   it('has no infrastructure errors hidden by it.fails', { retry: 0 }, () => {
     expect(infrastructureErrors).toEqual([])
-    expect(measurements.size).toBe(entrances.length * 3)
+    expect(measurements.size).toBe(entrances.flatMap(columnsOf).length)
     expect([...measurements.values()].every(row => row.samples > 0)).toBe(true)
     expect(backfilledWriteBatches.size).toBe(0)
     expect(backfilledOpenBatches.size).toBe(0)
@@ -264,7 +264,7 @@ describe('C1 parameters / catalog × entrance × three invariants', () => {
     expect(completedWriteBatches.size).toBe(allWriteBatches.length)
     expect(completedOpenBatches.size).toBe(allOpenBatches.length)
     expect(openedCache.size).toBe([...openPlans.values()].reduce((total, plan) => total + plan.items.length, 0))
-    for (const entrance of entrances) for (const column of columns) {
+    for (const entrance of entrances) for (const column of columnsOf(entrance)) {
       const key = `${entrance.id}/${column}`
       expect(measurements.get(key)?.samples, key).toBe(expectedSamples(entrance, column))
     }

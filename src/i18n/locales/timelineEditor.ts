@@ -113,11 +113,13 @@ export const zhTimelineEditor = {
     position: '中心位置（左起 {{x}}，上起 {{y}}）',
     scale: '缩放至 {{scale}}',
     framing: '调整「{{clip}}」取景：{{changes}}',
+    framingIn: '调整「{{clip}}」在 {{aspect}} 里的取景：{{changes}}',
     offsetX: '水平偏移 {{offset}}',
     offsetY: '垂直偏移 {{offset}}',
     textEdit: '字幕「{{clip}}」：{{changes}}',
     textWords: '改成「{{text}}」',
     textTime: '{{start}} 到 {{end}}',
+    captionAppearance: '调整字幕样式',
     textStyle_caption: '字幕体',
     textStyle_title: '标题体',
     audio: '「{{clip}}」{{changes}}',
@@ -145,13 +147,11 @@ export const zhTimelineEditor = {
     why_neighbour: '碰到{{clips}}了',
   },
   transition: {
-    pickerTitle: '转场', close: '关闭转场选择器', addDefault: '加叠化', durationLabel: '时长', durationShorter: '转场调短一帧', durationLonger: '转场调长一帧', remove: '删除转场', unsupportedNotice: '预览与导出暂不支持，将保持硬切', fpsHint: '{{fps}} fps',
+    pickerTitle: '转场', close: '关闭转场选择器', addDefault: '加叠化', durationLabel: '时长', durationShorter: '转场调短一帧', durationLonger: '转场调长一帧', remove: '删除转场', fpsHint: '{{fps}} fps',
     types: {
       cut: '硬切',
       dissolve: '叠化',
       fade: '淡入淡出',
-      match_cut: '匹配剪辑',
-      whip_pan: '甩镜',
     },
     reasons: {
       missing_endpoint: '端点片段不存在',
@@ -162,7 +162,6 @@ export const zhTimelineEditor = {
       not_contiguous: '两个片段之间有空隙',
       invalid_duration: '时长必须短于两端片段',
       duplicate_connection: '片段已有同方向转场',
-      unsupported_type: '预览与导出暂不支持，将保持硬切',
     },
   },
   track: {
@@ -313,11 +312,13 @@ export const enTimelineEditor = {
     position: 'Center {{x}} from left, {{y}} from top',
     scale: 'Scale to {{scale}}',
     framing: 'Reframe “{{clip}}” · {{changes}}',
+    framingIn: 'Reframe “{{clip}}” in {{aspect}} · {{changes}}',
     offsetX: 'Horizontal offset {{offset}}',
     offsetY: 'Vertical offset {{offset}}',
     textEdit: 'Subtitle “{{clip}}”: {{changes}}',
     textWords: 'now “{{text}}”',
     textTime: '{{start}} to {{end}}',
+    captionAppearance: 'Change caption appearance',
     textStyle_caption: 'caption',
     textStyle_title: 'title',
     audio: '“{{clip}}” {{changes}}',
@@ -345,13 +346,11 @@ export const enTimelineEditor = {
     why_neighbour: 'blocked by {{clips}}',
   },
   transition: {
-    pickerTitle: 'Transition', close: 'Close transition picker', addDefault: 'Add dissolve', durationLabel: 'Duration', durationShorter: 'One frame shorter', durationLonger: 'One frame longer', remove: 'Remove transition', unsupportedNotice: 'Preview and export do not support this effect; it remains a hard cut', fpsHint: '{{fps}} fps',
+    pickerTitle: 'Transition', close: 'Close transition picker', addDefault: 'Add dissolve', durationLabel: 'Duration', durationShorter: 'One frame shorter', durationLonger: 'One frame longer', remove: 'Remove transition', fpsHint: '{{fps}} fps',
     types: {
       cut: 'Cut',
       dissolve: 'Dissolve',
       fade: 'Fade',
-      match_cut: 'Match cut',
-      whip_pan: 'Whip pan',
     },
     reasons: {
       missing_endpoint: 'A transition endpoint is missing',
@@ -362,7 +361,6 @@ export const enTimelineEditor = {
       not_contiguous: 'There is a gap between the clips',
       invalid_duration: 'Duration must be shorter than both clips',
       duplicate_connection: 'The clip already has a transition in this direction',
-      unsupported_type: 'Preview and export do not support this effect; it remains a hard cut',
     },
   },
   track: {

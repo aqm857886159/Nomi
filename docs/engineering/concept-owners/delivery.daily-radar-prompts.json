@@ -23,7 +23,6 @@
   "forbidden_derivations": [],
   "parity_test": "scripts/daily-radar-session.node-test.mjs",
   "allowed_consumers": [
-    "scripts/check-hook-behavior.mjs",
     "scripts/claude-hooks/daily-radar.sh"
   ],
   "since": "2026-12-15",

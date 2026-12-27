@@ -1,0 +1,69 @@
+{
+  "machine": "win32 x64 13th Gen Intel(R) Core(TM) i9-13900H x20 / 64GB",
+  "commit": "ca3c6cbdc3",
+  "head": "ca3c6cbdc3b73598dcde9dd57c920f7e82f2f874",
+  "dirty": false,
+  "sourceTree": "b5555a9509763fdd05906b95dc8da4f4b519cbc6",
+  "date": "2026-12-26",
+  "runs": 5,
+  "results": [
+    {
+      "id": "timeline-preview-play",
+      "machine": "win32 x64 13th Gen Intel(R) Core(TM) i9-13900H x20 / 64GB",
+      "metrics": {
+        "frameGapP95": {
+          "runs": 5,
+          "median": 17.7,
+          "p95": 17.7
+        },
+        "longTasks": {
+          "runs": 5,
+          "median": 0,
+          "p95": 0
+        }
+      },
+      "samples": {
+        "frameGapP95": [
+          17.6,
+          17.5,
+          17.7,
+          17.7,
+          17.7
+        ],
+        "longTasks": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "scriptMs": [
+          189.8,
+          189.3,
+          174.4,
+          195.9,
+          170.6
+        ],
+        "response": [],
+        "keyP50Ms": [],
+        "keyMaxMs": [],
+        "mainRoundTripMax": [],
+        "mediaRequests": [],
+        "blankCardPct": []
+      },
+      "budget": 33,
+      "baseline": {
+        "median": 13.3,
+        "p95": 16.8,
+        "runs": 5,
+        "machine": "win32 x64 13th Gen Intel(R) Core(TM) i9-13900H x20 / 64GB",
+        "date": "2026-10-16",
+        "commit": "94724f860"
+      },
+      "verdict": {
+        "status": "regression",
+        "note": "中位数 17.7 比基线 13.3 差 33%"
+      }
+    }
+  ]
+}

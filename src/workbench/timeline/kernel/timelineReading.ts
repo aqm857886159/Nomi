@@ -1,8 +1,9 @@
+import { previewRatioOf } from '../../preview/previewAspectRatios'
 import type { PreviewAspectRatio } from '../../workbenchTypes'
 import { resolveClipAudio, type ResolvedClipAudio } from '../clipAudio'
 import { resolveClipFraming, type ClipFraming } from '../clipFraming'
 import { clipSource, type ClipSource } from '../clipSource'
-import { selectCompositionAspectRatio, selectCompositionResolution, type CompositionResolution } from '../composition'
+import { selectCompositionResolution, type CompositionResolution } from '../composition'
 import { computeTimelineDuration } from '../timelineMath'
 import { savedTrackType, type TimelineClip, type TimelineClipType, type TimelineState, type TimelineTextClip, type TimelineTransition } from '../timelineTypes'
 
@@ -11,24 +12,20 @@ const RESOLUTION_SIZE: Record<CompositionResolution, { width: number; height: nu
   '1080p': { width: 1920, height: 1080 },
 }
 
-const ASPECT_RATIO_VALUE: Record<PreviewAspectRatio, number> = {
-  '16:9': 16 / 9,
-  '9:16': 9 / 16,
-  '1:1': 1,
-  '4:5': 4 / 5,
-  '3:4': 3 / 4,
-  '4:3': 4 / 3,
-  '21:9': 21 / 9,
+export const isPortrait = (aspect: PreviewAspectRatio) => {
+  const { width, height } = previewRatioOf(aspect)
+  return width < height
 }
 
 function even(value: number): number {
   return Math.max(2, Math.round(value / 2) * 2)
 }
 
-function frameSize(resolution: CompositionResolution, aspectRatio: PreviewAspectRatio): { width: number; height: number } {
+export function frameSize(resolution: CompositionResolution, aspectRatio: PreviewAspectRatio): { width: number; height: number } {
   if (aspectRatio === '16:9') return RESOLUTION_SIZE[resolution]
   const base = RESOLUTION_SIZE[resolution].height
-  const ratio = ASPECT_RATIO_VALUE[aspectRatio]
+  const { width, height } = previewRatioOf(aspectRatio)
+  const ratio = width / height
   if (ratio >= 1) return { width: even(base * ratio), height: even(base) }
   return { width: even(base), height: even(base / ratio) }
 }
@@ -85,7 +82,7 @@ function assetIdOf(ids: Map<string, Map<string, string>>, clip: TimelineClip): s
   return id
 }
 
-function readClip(clip: TimelineClip, assetId: string): ReadClip {
+function readClip(clip: TimelineClip, assetId: string, aspectRatio: PreviewAspectRatio): ReadClip {
   return {
     id: clip.id,
     type: clip.type,
@@ -96,15 +93,15 @@ function readClip(clip: TimelineClip, assetId: string): ReadClip {
     sourceStartFrame: clip.offsetStartFrame,
     sourceEndFrame: Math.max(clip.offsetStartFrame + 1, clip.frameCount - clip.offsetEndFrame),
     speed: 1,
-    framing: resolveClipFraming(clip),
+    framing: resolveClipFraming(clip, aspectRatio),
     audio: resolveClipAudio(clip.audio, clip.endFrame - clip.startFrame),
   }
 }
 
-/** 给导出器的只读入口：MP4、剪辑软件草稿都从这里拿，不各自去拆时间轴。只算不改，也不进存盘。 */
+/** 给导出器的只读入口：MP4、剪辑软件草稿都从这里拿，不各自去拆时间轴。只算不改，也不进存盘。导的是哪种画幅由要的人说清，不替他挑。 */
 export function readTimeline(
   timeline: TimelineState,
-  { aspectRatio = selectCompositionAspectRatio({ timeline }), resolution = selectCompositionResolution({ timeline }) }: { aspectRatio?: PreviewAspectRatio; resolution?: CompositionResolution } = {},
+  { aspectRatio, resolution = selectCompositionResolution({ timeline }) }: { aspectRatio: PreviewAspectRatio; resolution?: CompositionResolution },
 ): TimelineReading {
   const ids = new Map<string, Map<string, string>>()
   const assets: Record<string, ReadAsset> = {}
@@ -120,7 +117,7 @@ export function readTimeline(
         totalFrames: clip.type === 'image' ? null : Math.max(clip.frameCount, seen.totalFrames ?? 0),
         ...(typeof hasAudio === 'boolean' ? { hasAudio } : {}),
       }
-      return readClip(clip, assetId)
+      return readClip(clip, assetId, aspectRatio)
     }),
   }))
   return {

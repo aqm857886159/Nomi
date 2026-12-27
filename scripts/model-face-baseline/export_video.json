@@ -1,0 +1,79 @@
+{
+  "aliasBoundInput": null,
+  "alsoCovers": null,
+  "contractId": "export.write",
+  "description": "Start exporting the timeline to an MP4 file at one exact revision. The user asks to export, render out or save the video. Not before reading the current timeline (read_timeline); stale revisions and empty timelines are rejected. To stop a running export use cancel_job; to follow it use check_job. expectedRevision from read_timeline; outputName, aspectRatio, resolution and quality are optional. After the user confirms, the job runs and can be followed with the matching status tool; it cannot be undone.",
+  "effect": "irreversible",
+  "effectGroups": null,
+  "examples": [
+    {
+      "arguments": {
+        "expectedRevision": "revision-3",
+        "resolution": "1080p"
+      },
+      "when": "Export at 1080p:"
+    }
+  ],
+  "execution": {
+    "timeoutMs": 60000
+  },
+  "internalGroup": "media",
+  "mcpTransportFields": null,
+  "name": "export_video",
+  "nextAction": "job_running",
+  "profileReason": "mcpHandwrittenTransport",
+  "profiles": [
+    "internal"
+  ],
+  "promptGuidelines": null,
+  "promptSnippet": "Start exporting the timeline to an MP4 file at one exact revision.",
+  "publishedJsonSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "aspectRatio": {
+        "description": "Output aspect ratio.",
+        "enum": [
+          "16:9",
+          "9:16",
+          "1:1",
+          "4:5",
+          "3:4",
+          "4:3",
+          "21:9"
+        ],
+        "type": "string"
+      },
+      "expectedRevision": {
+        "description": "The timeline revision from read_timeline.\nmaxLength=64.",
+        "pattern": "\\S",
+        "type": "string"
+      },
+      "outputName": {
+        "description": "File name without extension.\nmaxLength=120.",
+        "pattern": "\\S",
+        "type": "string"
+      },
+      "quality": {
+        "description": "Encoding quality preset.",
+        "enum": [
+          "small",
+          "standard",
+          "high"
+        ],
+        "type": "string"
+      },
+      "resolution": {
+        "description": "Output resolution.",
+        "enum": [
+          "720p",
+          "1080p"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "expectedRevision"
+    ],
+    "type": "object"
+  }
+}

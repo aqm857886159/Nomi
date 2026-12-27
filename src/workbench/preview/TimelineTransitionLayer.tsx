@@ -3,6 +3,7 @@ import React, { type JSX } from 'react'
 import { NomiImage } from '../../design/media'
 import { cn } from '../../utils/cn'
 import type { TimelineClip } from '../timeline/timelineTypes'
+import type { PreviewAspectRatio } from '../workbenchTypes'
 import { resolveOpacities, type ResolvedTimelineTransition, type VisualLayer } from '../timeline/timelineTransition'
 import { resolveClipFraming } from '../timeline/clipFraming'
 import { useMissingFiles } from '../timeline/timelineFiles'
@@ -12,12 +13,12 @@ import { videoStageOverlay } from './previewVideoStagePlan'
 
 type StageSize = { width: number; height: number } | null
 
-export function StageImage({ clip, stageSize, backdrop }: {
-  clip: TimelineClip; stageSize: StageSize; backdrop?: boolean
+export function StageImage({ clip, aspectRatio, stageSize, backdrop }: {
+  clip: TimelineClip; aspectRatio: PreviewAspectRatio; stageSize: StageSize; backdrop?: boolean
 }): JSX.Element | null {
   const missing = useMissingFiles()
   if (!clip.url || missing.has(clip.url)) return null
-  const framing = resolveClipFraming(clip)
+  const framing = resolveClipFraming(clip, aspectRatio)
   return (
     <NomiImage
       eager
@@ -91,14 +92,14 @@ export function PreviewStageLayer({ resolved, playing, zIndex, outgoingOnTop = f
   )
 }
 
-export function BackdropLayer({ layer, playing, stageSize }: {
-  layer: VisualLayer; playing: boolean; stageSize: StageSize
+export function BackdropLayer({ layer, playing, aspectRatio, stageSize }: {
+  layer: VisualLayer; playing: boolean; aspectRatio: PreviewAspectRatio; stageSize: StageSize
 }): JSX.Element {
   const { clip, transition } = layer
-  if (!transition) return <StageImage clip={clip} stageSize={stageSize} backdrop />
+  if (!transition) return <StageImage clip={clip} aspectRatio={aspectRatio} stageSize={stageSize} backdrop />
   const frame = (image: TimelineClip, opacity: number) => (
     <div className="absolute inset-0" style={{ opacity, backgroundColor: filmFrame.background }} aria-hidden="true">
-      <StageImage clip={image} stageSize={stageSize} />
+      <StageImage clip={image} aspectRatio={aspectRatio} stageSize={stageSize} />
     </div>
   )
   return (

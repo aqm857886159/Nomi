@@ -21,6 +21,6 @@
   "group": "④ 新建节点",
   "measurement": {
     "state": "pending",
-    "reason": "实现线已在本机量过 5 次并把数字贴进 PR；基线待协调会话在安静窗口用 --update-baseline 写入（实现线不许写基线）"
+    "reason": "本机量过 5 次、数字在 PR 里，还没写成基线：跑一遍 --update-baseline"
   }
 }

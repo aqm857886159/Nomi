@@ -129,7 +129,7 @@ edit_timeline {
 | `trim` 裁 | `clipId` 编号、`edge` 二选一 `left/right`、`ripple?` 开关，加上裁多少：`deltaFrame` 差值，或 `durationFrames` 剪完剩多少帧。**两种写法比一次，只留一种**（规则 12） | 从尾部剪掉 1 秒并合拢（原来 120 帧）：`{kind:"trim", clipId:"clip-c", edge:"right", deltaFrame:-30, ripple:true}`，或 `{kind:"trim", clipId:"clip-c", edge:"right", durationFrames:90, ripple:true}` |
 | `remove` 删 | `clipId` 编号或 `clipIds` 编号列表，片段和字幕的编号都收；`ripple?` 开关 | `{kind:"remove", clipId:"clip-b", ripple:true}` |
 | `split` 切 | `clipId` 编号、`atFrame` 帧、`rightClipId?` 自己起的名 | `{kind:"split", clipId:"clip-a", atFrame:120}` |
-| `transition` 转场 | `action` 二选一 `set/remove`、`fromClipId` 编号、`toClipId` 编号、`type` 五选一 `cut/dissolve/fade/match_cut/whip_pan`、`durationFrames?` 大于 0 的整数 | `{kind:"transition", action:"set", fromClipId:"clip-a", toClipId:"clip-b", type:"dissolve", durationFrames:15}` |
+| `transition` 转场 | `action` 二选一 `set/remove`、`fromClipId` 编号、`toClipId` 编号、`type` 三选一 `cut/dissolve/fade`、`durationFrames?` 大于 0 的整数 | `{kind:"transition", action:"set", fromClipId:"clip-a", toClipId:"clip-b", type:"dissolve", durationFrames:15}` |
 | `text` 字幕 | `action` 三选一：`add`（`id` 自己起的名、`text` 文字、`style` 二选一 `caption/title`、`startFrame` 帧、`endFrame` 帧）；`edit`（`clipId` 编号，加上要改的字段：文字、样式、起止、位置、大小、字体，至少一个）；`from-speech`（`clipIds?` 编号列表）。删字幕用 `remove` | 改一句：`{kind:"text", action:"edit", clipId:"caption-1", text:"回来了"}`；给口播加字幕：`{kind:"text", action:"from-speech", clipIds:["vo"]}` |
 | `clip-audio` 音量 | `clipId` 编号；`audio`：`gainDb?` 数字、`muted?` 开关、`fadeInFrames?` 帧、`fadeOutFrames?` 帧，至少一个 | `{kind:"clip-audio", clipId:"vo", audio:{fadeOutFrames:15}}` |
 | `clip-framing` 取景 | `clipId` 编号；`framing`：`fit?` 铺满或完整、`scale?` 数字、`offsetX?` 数字、`offsetY?` 数字，至少一个 | `{kind:"clip-framing", clipId:"clip-a", framing:{fit:"cover"}}` |

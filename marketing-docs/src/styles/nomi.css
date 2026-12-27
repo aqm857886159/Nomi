@@ -117,6 +117,10 @@ h1#_top {
 .nomi-nav a:hover {
   color: var(--nomi-ink);
 }
+.nomi-nav a.nomi-download {
+  font-weight: 600;
+  color: var(--nomi-accent);
+}
 .nomi-locale {
   font-family: var(--sl-font-mono);
   font-size: 12px;
@@ -141,6 +145,10 @@ h1#_top {
   .nomi-nav a {
     font-size: 16px;
     padding-block: 6px;
+  }
+  /* 菜单底部：语言胶囊别跟着左边那一列链接拉成长条。 */
+  .mobile-preferences {
+    align-items: flex-start;
   }
 }
 

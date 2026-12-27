@@ -1,0 +1,67 @@
+{
+  "aliasBoundInput": null,
+  "alsoCovers": null,
+  "contractId": "canvas.write",
+  "description": "Add your own SVG, HTML, Markdown, table or text to the canvas. The user wants a chart, table, mood board, comparison sheet or diagram that you can author directly without a generation model. Not for images or video that need a model (add_shots or add_anchors), not for links or layout (arrange_canvas), not for staging references (stage_shot). fileType, title and content; the content is the whole file.",
+  "effect": "reversible_local",
+  "effectGroups": [
+    "canvas-node-creation"
+  ],
+  "examples": [
+    {
+      "arguments": {
+        "content": "| Shot | Content |\n|---|---|\n| 1 | Opening |",
+        "fileType": "table",
+        "title": "Shot comparison"
+      },
+      "when": "A shot comparison table:"
+    }
+  ],
+  "execution": {
+    "timeoutMs": 60000
+  },
+  "internalGroup": null,
+  "mcpTransportFields": null,
+  "name": "make_artifact",
+  "nextAction": "none",
+  "profileReason": "mcpHandwrittenTransport",
+  "profiles": [
+    "internal"
+  ],
+  "promptGuidelines": [
+    "Local and reversible. Report only what userSees confirms."
+  ],
+  "promptSnippet": "Add your own SVG, HTML, Markdown, table or text to the canvas.",
+  "publishedJsonSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "content": {
+        "description": "The whole artifact content.",
+        "pattern": "[\\s\\S]",
+        "type": "string"
+      },
+      "fileType": {
+        "description": "Which kind of file the content is.",
+        "enum": [
+          "svg",
+          "html",
+          "markdown",
+          "table",
+          "text"
+        ],
+        "type": "string"
+      },
+      "title": {
+        "description": "Node title in the user's language.\nmaxLength=120.",
+        "pattern": "\\S",
+        "type": "string"
+      }
+    },
+    "required": [
+      "fileType",
+      "title",
+      "content"
+    ],
+    "type": "object"
+  }
+}

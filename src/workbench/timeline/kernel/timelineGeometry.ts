@@ -135,11 +135,10 @@ export function timelineRulerStep(fps: number, scale: number): { major: number; 
 
 export function resolveTimelineRulerEndFrame(params: {
   durationFrame: number
-  playheadFrame: number
   fps: number
 }): number {
   const fps = Math.max(1, params.fps)
-  return Math.max(fps * 10, params.durationFrame, params.playheadFrame)
+  return Math.max(fps * 10, params.durationFrame)
 }
 
 export const spansFrame = (clip: Span, frame: number): boolean => clip.startFrame < frame && frame < clip.endFrame

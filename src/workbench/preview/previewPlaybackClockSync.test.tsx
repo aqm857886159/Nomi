@@ -4,14 +4,17 @@ import path from 'node:path'
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { describe, expect, it, vi } from 'vitest'
-import { host, instrumentMediaElement, makeTimeline, makeVideoClip, mountPlaying, tick, translation, makeAudioClip } from './testSupport/previewPlayback.test.utils'
+import { host, instrumentMediaElement, makeTimeline, makeVideoClip, mountPlaying, mountStage, tick, translation, makeAudioClip } from './testSupport/previewPlayback.test.utils'
+import { toggleTimelinePlayback } from '../timeline/useTimelinePlaybackClock'
 import * as transitions from '../timeline/timelineTransition'
 import { buildPreviewStageRenderKey } from './previewStageSnapshot'
 import { enTimelinePreview, zhTimelinePreview } from '../../i18n/locales/timelinePreview'
 import { useWorkbenchStore } from '../workbenchStore'
 import type { TimelineClip } from '../timeline/timelineTypes'
 import * as previewMediaFraming from './previewMediaFraming'
-import TimelinePreview from './TimelinePreview'
+import TimelinePreview, { CaptionLayer } from './TimelinePreview'
+import { renderTextOverlays } from '../export/textOverlayPng'
+import { CAPTION_PRESETS } from '../timeline/textLayout'
 import { PreviewAudioHost } from './PreviewMediaHost'
 import { PreviewStagePlayer } from './PreviewWorkspace'
 import { usePreviewVideoPlayheadSync } from './usePreviewVideoPlayheadSync'
@@ -32,6 +35,74 @@ const PLAYBACK_DRIFT_MATRIX = [
 ] as const
 
 describe('preview iGPU playback clock sync and render isolation', () => {
+  it('keeps actual gap notices but shows the final shot after an out-of-range seek or step', () => {
+    const timeline = makeTimeline({ video: [
+      makeVideoClip({ endFrame: 30 }),
+      makeVideoClip({ id: 'last', startFrame: 60, endFrame: 90 }),
+    ] })
+    useWorkbenchStore.setState({ timeline })
+    mountStage(<PreviewStagePlayer timeline={timeline} aspectRatio="16:9" />)
+    const seek = (frame: number) => act(() => useWorkbenchStore.getState().setTimelinePlayhead(frame))
+    const gap = () => host.querySelector('[data-playhead-notice="gap"]')
+    seek(45)
+    expect(gap()).toBeTruthy()
+    seek(120)
+    act(() => host.querySelector<HTMLButtonElement>('button[aria-label="timelinePreview.nextFrame"]')!.click())
+    expect(useWorkbenchStore.getState().timelinePlayheadFrame).toBe(90)
+    expect(host.querySelector('[data-has-media="true"]')).toBeTruthy()
+    expect(gap()).toBeNull()
+  })
+
+  it.each(['video', 'audio', 'one frame'] as const)('holds the final frame until %s playback ends and restarts from zero', (kind) => {
+    const endFrame = kind === 'one frame' ? 1 : 30
+    const timeline = kind === 'video' ? makeTimeline({ video: [makeVideoClip({ endFrame })] })
+      : makeTimeline({ audio: [makeAudioClip({ endFrame })] })
+    const store = useWorkbenchStore.getState
+    let callback: FrameRequestCallback
+    vi.spyOn(performance, 'now').mockReturnValue(0)
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((fn) => { callback = fn; return 1 })
+    vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => undefined)
+    useWorkbenchStore.setState({ timeline, timelinePlayheadFrame: Math.max(0, endFrame - 2) })
+    mountStage(<PreviewStagePlayer timeline={timeline} aspectRatio="16:9" />)
+    const video = kind === 'video' ? instrumentMediaElement(host.querySelector('video')!, { readyState: 4 }) : undefined
+    act(() => toggleTimelinePlayback())
+    video?.setRawCurrentTime((endFrame - 1) / 30)
+    act(() => callback(endFrame === 1 ? 10 : 35))
+    expect(store().timelinePlayheadFrame).toBe(endFrame - 1)
+    expect(store().timelinePlaying).toBe(true)
+    video?.setRawCurrentTime(endFrame / 30)
+    act(() => callback(70))
+    expect(store().timelinePlaying).toBe(false)
+    expect(store().timelinePlayheadFrame).toBe(endFrame)
+    expect(store().timelinePlayheadSeekEpoch).toBe(0)
+    expect(host.querySelector('[data-playhead-notice="gap"]')).toBeNull()
+    act(() => toggleTimelinePlayback())
+    expect(store().timelinePlaying).toBe(true)
+    expect(store().timelinePlayheadFrame).toBe(0)
+  })
+
+  it('includes trailing audio and titles, leaves empty films stopped and does not rewind on pause', () => {
+    const store = useWorkbenchStore.getState
+    useWorkbenchStore.setState({ timeline: makeTimeline() })
+    store().setTimelinePlayhead(900)
+    toggleTimelinePlayback()
+    expect(store().timelinePlayheadFrame).toBe(0)
+    expect(store().timelinePlaying).toBe(false)
+    const video = [makeVideoClip({ endFrame: 30 })]
+    const audio = [makeAudioClip({ endFrame: 60 })]
+    useWorkbenchStore.setState({ timeline: makeTimeline({ video, audio }) })
+    store().setTimelinePlayhead(900)
+    expect(store().timelinePlayheadFrame).toBe(60)
+    store().setTimelinePlaying(true)
+    toggleTimelinePlayback()
+    expect(store().timelinePlayheadFrame).toBe(60)
+    expect(store().timelinePlaying).toBe(false)
+    const textClips = [{ id: 'title', style: 'title' as const, text: 'End', startFrame: 60, endFrame: 90 }]
+    useWorkbenchStore.setState({ timeline: makeTimeline({ video, audio, textClips }) })
+    store().setTimelinePlayhead(900)
+    expect(store().timelinePlayheadFrame).toBe(90)
+  })
+
   it('triggers zero video.currentTime and audio.currentTime hard-seek writes on 400ms iGPU decode lag during continuous playback', () => {
     const videoClip = makeVideoClip()
     const audioClip = makeAudioClip()
@@ -405,10 +476,8 @@ describe('preview iGPU playback clock sync and render isolation', () => {
   })
 
   it('attaches will-change-transform and inline transform only when video framing is non-identity, and writes video.volume only when changed', () => {
-    const transformedClip = makeVideoClip({
-      framing: { fit: 'contain', scale: 1.25, offsetX: 0.1, offsetY: 0 },
-    })
-    const timeline = makeTimeline({ video: [transformedClip] })
+    const timeline = makeTimeline({ video: [makeVideoClip()] })
+    timeline.tracks.flatMap((track) => track.clips)[0].framings = { every: { fit: 'contain', scale: 1.25, offsetX: 0.1, offsetY: 0 } }
     useWorkbenchStore.setState({ timeline, timelinePlayheadFrame: 0, timelinePlaying: false })
 
     const root = createRoot(host)
@@ -520,5 +589,32 @@ describe('preview iGPU playback clock sync and render isolation', () => {
       const source = fs.readFileSync(fullPath, 'utf8')
       expect(source).not.toMatch(/playing\s*\?\s*0\.3\s*:\s*0\.04/)
     }
+  })
+})
+
+describe.each([[1920, 1080], [1080, 1920]])('caption preview and MP4 at %i × %i', (width, height) => {
+  it.each(CAPTION_PRESETS)('$preset produces the same canvas commands in both paths', ({ preset, outline, weight }) => {
+    const commands: unknown[][] = []
+    const record = (name: string) => (...args: unknown[]) => { commands.push([name, ...args]) }
+    const context = new Proxy({
+      clearRect() {},
+      measureText: (s: string) => ({ width: s.length * 30 }),
+    }, {
+      get: (target, key) => Reflect.get(target, key) ?? record(String(key)),
+      set: (_, key, value) => { commands.push([key, value]); return true },
+    })
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as never)
+    vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,YQ==')
+    const clip = { id: 'test', style: 'caption' as const, text: 'Sub', look: { preset }, startFrame: 10, endFrame: 70 }
+    const root = createRoot(host)
+    act(() => root.render(<CaptionLayer clip={clip} width={width} height={height} />))
+    const preview = commands.splice(0)
+    act(() => root.unmount())
+    expect(renderTextOverlays(makeTimeline({ textClips: [clip] }), width, height)).toMatchObject([{ startFrame: 10, endFrame: 70 }])
+    expect(commands).toEqual(preview)
+    expect(commands).toContainEqual(['font', expect.stringMatching(new RegExp('^' + weight + ' '))])
+    expect(commands.some(([name]) => name === 'strokeText')).toBe(outline > 0)
+    expect(commands.some(([name]) => name === 'fill')).toBe(outline === 0)
+    expect(commands.at(-2)).toMatchObject(['fillText', 'Sub', width / 2, expect.any(Number)])
   })
 })
