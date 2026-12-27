@@ -134,6 +134,7 @@ export function normalizeCatalogTaskResults(
       // 预览两栏和时长只走落盘回执的那一个投影；旧缓存结果里 thumbnailUrl = url 的形状在这里就被拒掉。
       ...canvasPreviewFieldsFromReceipt(type, asset, asset.url),
       ...(asset.providerUrl ? { providerUrl: asset.providerUrl } : {}),
+      ...(asset.lastFrame ? { lastFrame: asset.lastFrame } : {}),
       model: selectedModelKey(node) || undefined,
       taskId: result.id,
       taskKind: type,

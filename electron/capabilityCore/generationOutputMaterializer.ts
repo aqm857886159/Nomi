@@ -115,6 +115,8 @@ export type GenerationOutputMaterializationReceipt = {
   width?: number;
   height?: number;
   durationSeconds?: number;
+  /** 要了尾帧才有；`projectRelativePath: null` = 这次没拿到。 */
+  lastFrame?: { projectRelativePath: string | null };
 };
 
 function extensionFor(kind: GenerationProviderOutput["kind"]): string {
@@ -238,6 +240,26 @@ export function createGenerationOutputMaterializer(deps: GenerationOutputMateria
         logWarn("production-run", "generation-poster-retrieval-failed", { providerTaskId: input.providerTaskId }, error);
       }
     }
+    let lastFrame: GenerationOutputMaterializationReceipt["lastFrame"];
+    if (input.output.lastFrame) {
+      lastFrame = { projectRelativePath: null };
+      // 尾帧和海报一个道理：顺手给的一张图，取不回来只算「这次没给」，这一镜照样算成。
+      const url = input.output.lastFrame.url;
+      if (url) {
+        try {
+          const frame = await fetchOutput(url, { ...route, allowContentTypes: ["image/", "application/octet-stream"] });
+          const frameType = (frame.contentType || "image/png").toLowerCase().split(";")[0]?.trim() || "image/png";
+          const stored = await storeAsset(input.projectId, frame.bytes, `${path.parse(fileNameFor(input.output)).name}-last-frame${frameType === "image/jpeg" ? ".jpg" : ".png"}`, frameType, {
+            kind: "generated", source: "external-mcp", providerTaskId: input.providerTaskId,
+            providerOutputId: `${input.output.providerOutputId || input.output.url}:last-frame`,
+          }, "image", `${materializationKey}:last-frame`) as StoredAsset;
+          const relativePath = typeof stored.data?.relativePath === "string" ? stored.data.relativePath.trim() : "";
+          lastFrame = { projectRelativePath: relativePath || null };
+        } catch (error) {
+          logWarn("production-run", "generation-last-frame-retrieval-failed", { providerTaskId: input.providerTaskId }, error);
+        }
+      }
+    }
     return {
       artifactId,
       kind: input.output.kind,
@@ -247,6 +269,7 @@ export function createGenerationOutputMaterializer(deps: GenerationOutputMateria
       ...(previewState ? { previewState } : {}),
       ...(width && height ? { width, height } : {}),
       ...(durationSeconds ? { durationSeconds } : {}),
+      ...(lastFrame ? { lastFrame } : {}),
     };
   }
 
