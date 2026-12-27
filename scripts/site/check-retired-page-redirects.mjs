@@ -40,23 +40,38 @@ export function readBaselineText(repoRoot, ref, relativePath) {
   return result.stdout
 }
 
+const BASELINE_ROUTE_ARCHIVE_PATHS = Object.freeze([
+  'package.json',
+  'scripts',
+  'marketing/content',
+  'marketing/data',
+  'marketing-docs/src/content/docs',
+  'src/i18n/locales/agentPanelV4.ts',
+  'electron/shared/releaseShowcase.ts',
+  'electron/export/exportTypes.ts',
+])
+
 /**
  * 当基线提交已经不再把 marketing/sitemap.xml 入库（#434 起）时，
- * 把基线源码解包到隔离临时目录，直接调基线自己的 sitePages(loadSiteData()) 算出当时的已上线路由。
+ * 把基线源码（仅代码与内容输入，跳过大体积静态媒体）解包到隔离临时目录，直接调基线自己的 sitePages(loadSiteData()) 算出当时的已上线路由。
  */
 export function deriveBaselineRoutesFromSource(repoRoot, ref) {
   const hasSiteData = spawnSync('git', ['cat-file', '-e', `${ref}:marketing/data/site-data.json`], { cwd: repoRoot, encoding: 'utf8' })
   if (hasSiteData.status !== 0) return []
-  const tempDir = makeTempDir('retired-baseline-')
+  const presentPaths = BASELINE_ROUTE_ARCHIVE_PATHS.filter((rel) =>
+    spawnSync('git', ['cat-file', '-e', `${ref}:${rel}`], { cwd: repoRoot, encoding: 'utf8' }).status === 0,
+  )
+  const tempParent = makeTempDir('retired-baseline-')
+  const tarPath = path.join(tempParent, 'baseline.tar')
+  const tempDir = path.join(tempParent, 'src')
+  fs.mkdirSync(tempDir, { recursive: true })
   try {
-    const archive = spawnSync('git', ['archive', '--format=tar', ref], {
+    const archive = spawnSync('git', ['archive', '--format=tar', `--output=${tarPath}`, ref, '--', ...presentPaths], {
       cwd: repoRoot,
-      maxBuffer: 256 * 1024 * 1024,
-      stdio: ['ignore', 'pipe', 'pipe'],
+      encoding: 'utf8',
     })
     if (archive.status !== 0) throw new Error(`git archive ${ref} failed: ${String(archive.stderr || '').trim()}`)
-    const extract = spawnSync('tar', ['-xf', '-', '-C', tempDir], {
-      input: archive.stdout,
+    const extract = spawnSync('tar', ['-xf', tarPath, '-C', tempDir], {
       encoding: 'utf8',
     })
     if (extract.status !== 0) throw new Error(`tar extract ${ref} failed: ${String(extract.stderr || '').trim()}`)
@@ -82,7 +97,7 @@ export function deriveBaselineRoutesFromSource(repoRoot, ref) {
     }
     return parsed
   } finally {
-    cleanupTestTemp(tempDir)
+    cleanupTestTemp(tempParent)
   }
 }
 
