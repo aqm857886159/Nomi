@@ -82,7 +82,11 @@ export type CatalogTaskActionOptions = {
 }
 
 /** 真正提交一次任务的选项：运行所属项目（提交那一刻签发）必填。任务身份、结果本地化、接力抽帧只认它，不读「当前项目」。 */
-export type CatalogTaskRunOptions = CatalogTaskActionOptions & { projectTarget: ProjectBinding }
+export type CatalogTaskRunOptions = CatalogTaskActionOptions & {
+  projectTarget: ProjectBinding
+  /** 只造出来看发不发得出去，不发：接上一条视频的那几镜不真抽尾帧。 */
+  lookOnly?: boolean
+}
 
 export function asTrimmedString(value: unknown): string {
   return typeof value === 'string' ? value.trim() : ''

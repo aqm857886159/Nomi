@@ -86,7 +86,7 @@ export function registerVideoIpc(captureInteraction: ProjectInteractionCapture):
       const { deconstructVideo } = await import("./deconstructVideo");
       return deconstructVideo(payload, {
         signal,
-        // 这条通道只收主窗口里他亲手点的那一下（上面 assertTrustedSender 已核）。
+        // 这条通道只收主窗口里起的（上面 assertTrustedSender 已核）：他亲手点的、应用内助手替他起的，一样待遇（D-1216-a3）。
         origin: { kind: "nomi-ui-click" },
         onPhase: (phase, detail) => {
           if (!event.sender.isDestroyed()) {

@@ -12,7 +12,7 @@ import { type GenerationConfirmationGuards } from '../runner/generationRunContro
 import { runGenerationNodesByPlan } from '../runner/generationRunWaves'
 import { confirmGenerationSpend, describeGenerationCost, generationCostContextForNodes, planRowTicked, withGenerationEtaStats } from '../spend/spendConfirm'
 import { canvasOpenRuns, consentCanvasShots, withdrawCanvasShots } from '../../api/taskApi'
-import { approveCanvasRequests, consentRecordIds, consentsOf, type CanvasConsent, type CanvasConsents } from '../runner/approvedCanvasRequest'
+import { approveCanvasRequests, consentRecordIds, consentsOf, unsendableNow, type CanvasConsent, type CanvasConsents } from '../runner/approvedCanvasRequest'
 import { narrowGenerationScope, type GenerationScopePlan, type ScopeFacts } from '../../../../electron/shared/agentCapabilities/generationShotScope'
 import { noRunSinceAsk, runAtAsk, scopeFactsOf, type ScopeGraph } from '../runner/generationScopeFacts'
 import type { GenerationRunOutcome } from '../runner/generationRunOutcome'
@@ -20,6 +20,7 @@ import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import i18n from '../../../i18n'
 import { normalizeCanvasBatchConcurrency } from './canvasProductionScope'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
+import type { ComposerGraph } from '../nodes/composerGraphSnapshot'
 import type { PlanRow } from '../../shared/PlanRows'
 import type { PriceCandidate } from '../spend/useNodePricePreview'
 import { planQuotes, stillAsShown, type ShownQuotes } from '../spend/shownQuote'
@@ -30,6 +31,8 @@ export type BatchPlanOptions = GenerationConfirmationGuards & {
   onConsented?: (runIds: string[]) => void
   /** 前一张卡上他看过价的那几份（分镜整批、任务中心「全部重试」）：现在要发的每一份都还是它，就不再弹第二张。 */
   shown?: ShownQuotes
+  /** 前一张卡上已经写明发不出去、没算在里面的那几个：不因为它们再弹一张，也不替他发。 */
+  unsendable?: ReadonlyMap<string, Error>
   deferredMaterialization?: DeferredStoryboardPlan
   /** 一张付费确认里按项勾选。 */
   itemized?: ItemizedBatch
@@ -44,6 +47,8 @@ export type DeferredStoryboardPlan = {
   draftNodes: readonly GenerationCanvasNode[]
   /** 草稿要问的价：草稿接在哪张图上只有造草稿的一方知道（分镜那边按草稿的边连好再经 `priceCandidateOf` 问）。 */
   price: readonly PriceCandidate[]
+  /** 这几份草稿读参考的那张图：卡上写画幅、时长要对着它看。 */
+  graph: ComposerGraph
   materialize: () => Promise<GenerationScopePlan>
 }
 
@@ -103,11 +108,18 @@ export function describeBlockedNotice(plan: Pick<GenerationScopePlan, 'blocked'>
  * 卡上点了确认之后，这一批里每一个要花钱的节点：先把要发的那一份请求造好，再交主进程各开一份出价并封住它
  * （一镜一个单镜 Run，出价开着 = 这一镜这一份请求他同意了）。文本节点不在里面。
  */
-async function consentMediaNodes(plan: GenerationScopePlan, projectTarget: RunProjectTarget): Promise<{ consents: Map<string, CanvasConsent>; runIds: string[]; unsendable: Map<string, Error> }> {
+async function consentMediaNodes(plan: GenerationScopePlan, projectTarget: RunProjectTarget, known: ReadonlyMap<string, Error>): Promise<{ consents: Map<string, CanvasConsent>; runIds: string[]; unsendable: Map<string, Error> }> {
   const { nodes, edges } = useGenerationCanvasStore.getState()
-  const { shots, unsendable } = await approveCanvasRequests({ plan, graph: { nodes, edges }, projectTarget })
+  const { shots, unsendable } = await approveCanvasRequests({ plan, graph: { nodes, edges }, projectTarget, known })
   const runIds = shots.length ? await consentCanvasShots({ projectId: projectTarget.projectId, shots }) : []
   return { consents: new Map(consentsOf(shots)), runIds, unsendable }
+}
+
+/** 卡上那一句「另有 N 个现在发不出去，没算在里面：为什么」。都发得出去 → 空。 */
+export function unsendableNotice(stuck: ReadonlyMap<string, Error>): string {
+  if (!stuck.size) return ''
+  const reasons = new Set([...stuck.values()].map((error) => classifyGenerationError(error.message).reason))
+  return i18n.t('generationCommon.batchPlan.unsendable', { count: stuck.size, reason: [...reasons].join(i18n.t('generationCommon.batchPlan.detailSeparator')) })
 }
 
 /** 逐项确认前预估可跑节点：先按默认勾选项分波，再从原计划探查默认未勾项，避免被拦未勾项传染下游或被占同辈裁掉未勾项。 */
@@ -171,7 +183,7 @@ export async function confirmAndRunPlan(
   const priceTargets = options.itemized && options.filterBeforeEnqueue ? new Set(options.filterBeforeEnqueue(options.itemized.rows.flatMap(row => row.id ? [row.id] : []))) : null
   const shown = options.shown
   const quotesOf = (nodeIds: readonly string[]) => planQuotes(executionPlan, useGenerationCanvasStore.getState(), nodeIds)
-  const asks = !shown || quotesOf(executionPlan.waves.flat()).some((now) => !stillAsShown(shown.get(now.rowId), now))
+  const asks = !shown || quotesOf(executionPlan.waves.flat().filter((id) => !options.unsendable?.has(id))).some((now) => !stillAsShown(shown.get(now.rowId), now))
   const itemized = asks && options.itemized ? { rows: options.itemized.rows.filter(row => !row.id || (!occupied.has(row.id) && (!priceTargets || priceTargets.has(row.id)))) } : undefined
   // 逐项勾选时候选 = 行里没锁的全部（含默认没勾的）：托管披露、出价前的输入快照都按这个超集算，勾什么由用户在卡上定。
   const selectableIds = itemized ? itemized.rows.filter((row) => !row.disabled && row.id).map((row) => row.id!) : []
@@ -197,28 +209,41 @@ export async function confirmAndRunPlan(
   // 卡开着时他在节点上单独出过的那一镜（还在出、已经出完都算）归那一次点击：确认后不再发、不再扣。草稿还没有节点，没有这回事。
   const askedRuns = new Map(ids.map((id) => [id, runAtAsk(nodesById.get(id))]))
   const stillThisCard = (id: string) => !askedRuns.has(id) || noRunSinceAsk(useGenerationCanvasStore.getState().nodes.find((node) => node.id === id), askedRuns.get(id) ?? null)
-  const draftNodes = deferred ? deferred.draftNodes : ids.map((id) => nodesById.get(id)).filter((node): node is GenerationCanvasNode => Boolean(node))
+  // 此刻就发不出去的（模型停用、没写提示词……）不上价、不算张数：卡上写明为什么，点头以后也不替他发，节点上照原因记失败。
+  // 分镜草稿还没落到画布，到点头时才查；它一次只有一镜。
+  const stuck = options.unsendable ?? (asks && !deferred
+    ? await unsendableNow({ plan: itemized ? narrowGenerationScope(plan, ids, facts) : executionPlan, graph: useGenerationCanvasStore.getState(), projectTarget: project.binding, unticked: new Set(selectableIds.filter((id) => !checkedIds.has(id))) })
+    : new Map<string, Error>())
+  const payable = ids.filter((id) => !stuck.has(id))
+  const draftNodes = deferred ? deferred.draftNodes : payable.map((id) => nodesById.get(id)).filter((node): node is GenerationCanvasNode => Boolean(node))
   const draftKinds = new Set(draftNodes.map((node) => spendCostKind(node.kind)))
   const draftCostKind = draftKinds.size === 1 ? [...draftKinds][0] : draftKinds.size === 0 ? 'image' : 'mixed'
   const price = !asks ? [] : deferred ? deferred.price : quotesOf(draftNodes.map((node) => node.id))
-  const ok = !asks
+  const ok = !asks || !payable.length
     ? true
-    : await confirmGenerationSpend(ids.map((id) => nodesById.get(id)), {
+    : await confirmGenerationSpend(deferred ? [...draftNodes] : payable.map((id) => nodesById.get(id)), {
       project,
       initiator: options.initiator,
       changedSinceShown: Boolean(shown),
       title: i18n.t('generationCommon.batchPlan.startTitle'),
-      message: describeGenerationCost(ids.length, deferred ? draftCostKind : spendCostKindForNodes(ids), await withGenerationEtaStats({
-        ...generationCostContextForNodes(draftNodes, project.binding.projectId),
-        concurrency: normalizeCanvasBatchConcurrency(options.concurrency),
-        waveSizes: executionPlan.waves.map((wave) => wave.length),
-      }), price),
+      message: [
+        describeGenerationCost(payable.length, deferred ? draftCostKind : spendCostKindForNodes(payable), await withGenerationEtaStats({
+          ...generationCostContextForNodes(draftNodes, project.binding.projectId),
+          concurrency: normalizeCanvasBatchConcurrency(options.concurrency),
+          waveSizes: executionPlan.waves.map((wave) => wave.filter((id) => !stuck.has(id)).length).filter(Boolean),
+        }), price),
+        unsendableNotice(stuck),
+      ].filter(Boolean).join('\n'),
       confirmLabel: i18n.t('generationCommon.batchPlan.confirmGenerate'),
       // 卡上的预估问的是这批每一个要发的节点（逐项时含默认没勾的，卡上按勾选过滤），和发送键 / 批量条同一个问价入口。
       price,
+      ...(deferred ? { graph: deferred.graph } : {}),
       ...(itemized ? {
         message: '',
-        planRows: itemized.rows.filter(row => !row.id || row.disabled || quotedIds.has(row.id)),
+        planRows: itemized.rows.filter(row => !row.id || row.disabled || quotedIds.has(row.id)).map((row): PlanRow => {
+          const error = row.id ? stuck.get(row.id) : undefined
+          return error ? { id: row.id, label: row.label, checked: false, disabled: true, detail: classifyGenerationError(error.message).reason } : row
+        }),
         onPlanToggle: (row: PlanRow, checked: boolean) => { if (!row.id || row.disabled) return; toggled = true; if (checked) checkedIds.add(row.id); else checkedIds.delete(row.id) },
       } : {}),
     })
@@ -258,7 +283,7 @@ export async function confirmAndRunPlan(
     ids = executionPlan.waves.flat()
     assertApprovedInputs = captureApprovedGenerationInputs(ids)
   }
-  const { consents, runIds: consentedRunIds, unsendable } = await consentMediaNodes(executionPlan, project.binding)
+  const { consents, runIds: consentedRunIds, unsendable } = await consentMediaNodes(executionPlan, project.binding, stuck)
   const consentNodeIds = [...consents.keys()]
   // 开出价那一下（一次 IPC）里换了项目：还没交任何东西，收回刚开的出价，这一批算没开始（与提交前换项目 = 取消同一条）。
   if (!isProjectExecutionContextCurrent(project)) {

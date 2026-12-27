@@ -14,6 +14,8 @@ import { getDesktopBridge } from '../../../desktop/bridge'
 import type { PlanRow } from '../../shared/PlanRows'
 import type { SendCostUnit } from './sendCostUnitStore'
 import type { PriceCandidate } from './useNodePricePreview'
+import type { ComposerGraph } from '../nodes/composerGraphSnapshot'
+import { madeWithDetails, madeWithLine, nodeMadeWith } from './nodeMadeWith'
 
 /** 付费卡上这一行这次算不算进去（勾着且没锁）。确认后真跑哪几项、卡上合计算哪几项，都只认这一个判据。 */
 export function planRowTicked(row: PlanRow): boolean {
@@ -275,10 +277,12 @@ function askInProject(project: ProjectExecutionContext | null, req: SpendConfirm
  * 卡上印这一批的**预估**（用户 2026-11-15 改口：可以印标明「预估」的约数，不断言实扣、算不出不写 0）：
  * `price` 必填——每个入口都得说清这一批每一笔问的是哪一份请求（`priceCandidateOf`），漏了编译不过，
  * 不会再出现「卡弹了、价没有」的入口。批准与记账在制作流程的 Run 里。
+ * 拿什么做（模型、画幅、清晰度、时长）也只在这里写上去：有勾选清单的写在各自那一行底下，没有的归成几行。
+ * `graph` = 这几个节点读参考的那张图，缺省就是画布；还没落到画布上的草稿传草稿图。
  */
 export async function confirmGenerationSpend(
-  nodes: Array<{ meta?: Record<string, unknown> | null } | undefined>,
-  opts: { project: ProjectExecutionContext | null; title: string; message: string; confirmLabel?: string; initiator: SpendInitiator; price: readonly PriceCandidate[]; changedSinceShown?: boolean; planRows?: readonly PlanRow[]; onPlanToggle?: (row: PlanRow, checked: boolean) => void },
+  nodes: Array<GenerationCanvasNode | undefined>,
+  opts: { project: ProjectExecutionContext | null; title: string; message: string; confirmLabel?: string; initiator: SpendInitiator; price: readonly PriceCandidate[]; graph?: ComposerGraph; changedSinceShown?: boolean; planRows?: readonly PlanRow[]; onPlanToggle?: (row: PlanRow, checked: boolean) => void },
 ): Promise<boolean> {
   if (!generationSpendsCredits(nodes)) return true
   const required = spendConfirmationRequirement({
@@ -287,12 +291,19 @@ export async function confirmGenerationSpend(
     changedSinceShown: opts.changedSinceShown,
   })
   if (!required) return true
+  const graph = opts.graph ?? useGenerationCanvasStore.getState()
+  const made = new Map(await Promise.all(nodes.map(async (node) => [node?.id, node ? await nodeMadeWith(node, graph) : null] as const)))
   return askInProject(opts.project, {
     title: opts.title,
     message: opts.message,
     ...(opts.confirmLabel ? { confirmLabel: opts.confirmLabel } : {}),
     price: opts.price,
-    ...(opts.planRows?.length ? { planRows: opts.planRows, ...(opts.onPlanToggle ? { onPlanToggle: opts.onPlanToggle } : {}) } : {}),
+    ...(opts.planRows?.length
+      ? {
+        planRows: opts.planRows.map((row) => row.detail || !madeWithLine(made.get(row.id) ?? null) ? row : { ...row, detail: madeWithLine(made.get(row.id) ?? null) }),
+        ...(opts.onPlanToggle ? { onPlanToggle: opts.onPlanToggle } : {}),
+      }
+      : { details: madeWithDetails([...made.values()]) }),
   })
 }
 

@@ -44,7 +44,10 @@ export async function askForAppSpend(
   return reply?.confirmed === true;
 }
 
-/** 谁起的这一批：他在主窗口里亲手点的，还是别处（外部助手）替他起的。 */
+/**
+ * 谁起的这一批（D-1216-a3）：主窗口里起的——他亲手点的、应用内助手替他起的，走同一条通道、一样待遇（30 次以内直接做，
+ * 31 次起整批问一次）；还是外部助手从别处起的（每次都问）。
+ */
 export type AppBatchOrigin = { kind: "nomi-ui-click" } | { kind: "remote" };
 
 /** 一批里的一单：点头时就定死的那份请求，还没做出来的文件（帧、音轨）放一个声明过的占位。 */

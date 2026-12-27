@@ -32,10 +32,11 @@ import {
   anchorRowId,
   canvasState,
   currentShotRows,
-  draftModelLine,
   existingRowBindings,
   lazyModelEntryIndex,
   liveModelEntryIndex,
+  rowMadeWith,
+  rowUnsendable,
   shotRowArgs,
   shotRowDrafts,
   shotRowId,
@@ -192,9 +193,9 @@ export async function generateShotRow(
   const drafts = await shotRowDrafts(ctx, shot, prepared, lazyModelEntryIndex())
   await ctx.assertCurrent?.()
   if (drafts.length === 1) {
-    const [{ node, price }] = drafts
+    const [{ node, graph, price }] = drafts
     const deferredMaterialization: DeferredNodeMaterialization = {
-      draftNode: node, price, materialize: async () => (await finishMaterializedShotRow(ctx, shot, prepared, false)).shotNodeId,
+      draftNode: node, graph, price, materialize: async () => (await finishMaterializedShotRow(ctx, shot, prepared, false)).shotNodeId,
     }
     await confirmAndRunNode(node.id, { ...confirmationGuards(ctx), deferredMaterialization })
     return
@@ -206,6 +207,7 @@ export async function generateShotRow(
     deferredMaterialization: {
       draftNodes,
       price: drafts.map((draft) => draft.price),
+      graph: drafts[drafts.length - 1].graph,
       materialize: async () => {
         const materialized = await finishMaterializedShotRow(ctx, shot, prepared, false)
         const state = canvasState()
@@ -281,6 +283,7 @@ export async function generateAnchorCard(ctx: RowActionContext, anchor: PlanAnch
       deferredMaterialization: {
         draftNode: draft.node,
         price: draft.price,
+        graph: draft.graph,
         materialize: async () => {
           const clientIdToNodeId = await applyCreate(args, ctx.gesture, ctx.assertCurrent)
           const nodeId = clientIdToNodeId[anchor.id]
@@ -324,14 +327,20 @@ function storyboardBatchSelection(ctx: RowActionContext, rows: readonly Storyboa
   return { rows: [...rows], anchors: cards.filter((anchor) => picked.has(anchor.id)) }
 }
 
-/** 卡上的行。行尾写的模型和清晰度读那一行随后真要发的草稿（报价也是它），不去翻方案里写了什么。用到哪张还没图的参考卡，镜头那行就要先有它。 */
-async function storyboardBatchRows(ctx: RowActionContext, { rows, anchors }: StoryboardBatchSelection, drafts: ReadonlyMap<string, readonly RowDraft[]>): Promise<PlanRow[]> {
+/**
+ * 卡上的行。名字底下写的模型和参数读那一行随后真要发的草稿（报价也是它），不去翻方案里写了什么；此刻就发不出去的灰着、那里写为什么。
+ * 用到哪张还没图的参考卡，镜头那行就要先有它。
+ */
+async function storyboardBatchRows(ctx: RowActionContext, { rows, anchors }: StoryboardBatchSelection, drafts: ReadonlyMap<string, readonly RowDraft[]>, project: ProjectExecutionContext | null): Promise<PlanRow[]> {
   const { cardsFor } = afterReferenceWave(ctx)
   const nameOf = (anchor: PlanAnchor) => anchor.name.trim() || anchor.id
   const row = async (id: string, label: string, group: string, cards: readonly PlanAnchor[] = []): Promise<PlanRow> => {
-    const aside = await draftModelLine(drafts.get(id)?.at(-1))
+    const own = drafts.get(id) ?? []
+    const unsendable = project ? await rowUnsendable(own, project.binding) : undefined
+    if (unsendable) return { id, label, checked: false, disabled: true, group, detail: unsendable }
+    const detail = await rowMadeWith(own)
     const needs = cards.map((card) => ({ rowId: anchorRowId(card), missing: i18n.t('storyboardEditor.batch.needsReference', { name: nameOf(card) }) }))
-    return { id, label, checked: true, group, ...(aside ? { aside } : {}), ...(needs.length ? { needs } : {}) }
+    return { id, label, checked: true, group, ...(detail ? { detail } : {}), ...(needs.length ? { needs } : {}) }
   }
   return settlePlanRows(await Promise.all([
     ...anchors.map((anchor) => row(anchorRowId(anchor), nameOf(anchor), i18n.t('storyboardEditor.batch.groupAnchors', { count: anchors.length }))),
@@ -354,12 +363,13 @@ async function confirmStoryboardBatch(ctx: RowActionContext, rows: readonly Stor
   const selection = storyboardBatchSelection(ctx, rows, occupied)
   if (selection.rows.length + selection.anchors.length === 0) return { rows: [], anchors: [], skipped, drafts: new Map() }
   const drafts = await storyboardBatchDrafts(ctx, selection)
-  const planRows = await storyboardBatchRows(ctx, selection, drafts)
+  const planRows = await storyboardBatchRows(ctx, selection, drafts, project)
   const checked = new Set(planRows.filter((row) => row.checked).map((row) => row.id))
+  const count = planRows.filter(planRowTicked).length
   const ok = await confirmStoryboardPlanBatch({
     project,
-    title: i18n.t('storyboardEditor.batch.title', { count: planRows.length }),
-    confirmLabel: i18n.t('storyboardEditor.batch.confirm', { count: planRows.length }),
+    title: i18n.t(count ? 'storyboardEditor.batch.title' : 'storyboardEditor.batch.noneSendable', { count }),
+    confirmLabel: i18n.t('storyboardEditor.batch.confirm', { count }),
     cancelLabel: i18n.t('storyboardEditor.batch.cancel'),
     planRows,
     onPlanToggle: (row, isChecked) => {
@@ -367,7 +377,7 @@ async function confirmStoryboardBatch(ctx: RowActionContext, rows: readonly Stor
       if (isChecked) checked.add(row.id)
       else checked.delete(row.id)
     },
-    price: storyboardBatchPrice(drafts),
+    price: storyboardBatchPrice(new Map([...drafts].filter(([rowId]) => planRows.some((row) => row.id === rowId && !row.disabled)))),
   })
   if (!ok) return null
   const picked = new Set(settlePlanRows(planRows.map((row) => ({ ...row, checked: checked.has(row.id) }))).filter(planRowTicked).map((row) => row.id))

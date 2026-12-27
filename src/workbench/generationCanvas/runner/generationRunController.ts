@@ -61,6 +61,7 @@ import type { CanvasConsents } from './approvedCanvasRequest'
 import { failedSampleFinalOf, finalsMadeFrom, sampleByTaskId, sampleFinalExecutionNode, type SampleFinalRequest } from '../model/sampleFacts'
 import { sampleFinalCredits } from '../spend/useSendCost'
 import { priceCandidateOf, type PriceCandidate } from '../spend/useNodePricePreview'
+import type { ComposerGraph } from '../nodes/composerGraphSnapshot'
 import i18n from '../../../i18n'
 
 import type { MediaDimensions } from '../nodes/nodeSizing'
@@ -87,6 +88,8 @@ export type DeferredNodeMaterialization = {
   draftNode: GenerationCanvasNode
   /** 草稿要问的价：草稿接在哪张图上只有造草稿的一方知道（分镜那边按草稿的边连好再经 `priceCandidateOf` 问）。 */
   price: PriceCandidate
+  /** 草稿读参考的那张图：卡上写画幅、时长要对着它看。 */
+  graph: ComposerGraph
   materialize: () => Promise<string>
 }
 
@@ -556,6 +559,7 @@ export async function confirmAndRunNode(nodeId: string, opts: SingleNodeRunOptio
       project,
       initiator: opts.initiator,
       price,
+      ...(opts.deferredMaterialization ? { graph: opts.deferredMaterialization.graph } : {}),
       title: variant || opts.title || i18n.t('generationCommon.spend.startGeneration'),
       message: eta ? describeGenerationCost(1, kind, eta, price) : '',
       confirmLabel: variant || opts.confirmLabel || i18n.t('generationCommon.spend.generate'),

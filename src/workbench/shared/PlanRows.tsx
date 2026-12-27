@@ -5,6 +5,7 @@ import { cn } from '../../utils/cn'
 export type PlanRow = Readonly<{
   id?: string
   label: string
+  /** 名字底下的小字：这一行拿什么做，或者为什么这次发不出去。 */
   detail?: string
   technical?: string
   checked: boolean
@@ -34,7 +35,7 @@ export function PlanRows({
     renderLabel ? renderLabel(row) : (
       <>
         {row.label}
-        {row.detail ? <span className="block text-micro text-nomi-ink-60">{row.detail}</span> : null}
+        {row.detail ? <span className="block whitespace-pre-line text-micro text-nomi-ink-60">{row.detail}</span> : null}
       </>
     )
   return (

@@ -1,6 +1,9 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../../../utils/cn'
+import i18n from '../../../i18n'
+import { toast } from '../../../ui/toast'
+import { logRendererCrash } from '../../../desktop/rendererLog'
 import { IconCoin, IconFileText, IconRobot, IconMovie, IconPhoto, IconUser } from '@tabler/icons-react'
 import { DecisionBar, DesignModal, type DesignModalProps, NOMI_OVERLAY_Z_INDEX, WorkbenchButton } from '../../../design'
 import { planRowTicked, useSpendConfirmStore, type SpendConfirmState } from './spendConfirm'
@@ -432,6 +435,29 @@ function multiShotCardParts(props: {
 }
 
 /**
+ * 确认卡画的时候出错：这一张当「没同意」收掉（不发、不扣），说一句，排在后面的卡照常出。
+ * 不收的话，错误一路冒到最外层，整个工作台换成「出错了」；等着这张卡的那次生成也永远停在「等待确认」。
+ */
+class SpendCardBoundary extends React.Component<{ children: React.ReactNode }, { failed: boolean }> {
+  state = { failed: false }
+
+  static getDerivedStateFromError(): { failed: boolean } {
+    return { failed: true }
+  }
+
+  componentDidCatch(error: Error, info: React.ErrorInfo): void {
+    logRendererCrash('spend-confirm-boundary', error, info.componentStack, { boundary: 'spend-confirm' })
+    useSpendConfirmStore.getState().resolvePending(false)
+    toast(i18n.t('generationCommon.spend.cardFailed'), 'error')
+    this.setState({ failed: false })
+  }
+
+  render(): React.ReactNode {
+    return this.state.failed ? null : this.props.children
+  }
+}
+
+/**
  * 付费确认卡在整个 app 里唯一的挂载点：画布、列表、分镜、Agent、试用与取回等所有确认请求都经 requestConfirm
  * 进同一个队列，由这里把队首变成画面。工作台根组件静态引入它，不能「用到才加载」：按需加载时，每次打开 Nomi
  * 后第一张卡要先挂起等代码，React 19 揭开挂起内容又固定节流 300ms，用户点了生成、屏幕上 0.3 秒什么都没有。
@@ -452,5 +478,5 @@ export function SpendConfirmHost(): JSX.Element | null {
       // localStorage 不可用 → 跳过
     }
   }, [])
-  return pending ? <SpendConfirmDialog /> : null
+  return pending ? <SpendCardBoundary><SpendConfirmDialog /></SpendCardBoundary> : null
 }
