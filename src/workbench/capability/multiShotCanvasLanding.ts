@@ -304,9 +304,10 @@ export async function materializeShots(payload: MaterializeShotsPayload): Promis
     const rawMap = applied?.clientIdToNodeId && typeof applied.clientIdToNodeId === 'object' && !Array.isArray(applied.clientIdToNodeId)
       ? applied.clientIdToNodeId as Record<string, unknown>
       : {}
+    const liveNodes = useGenerationCanvasStore.getState().nodes
     for (const shot of missing) {
       const mapped = rawMap[shot.shotId]
-      const nodeId = typeof mapped === 'string' && mapped.trim() ? mapped : resolveCanvasToolNodeId(shot.shotId)
+      const nodeId = typeof mapped === 'string' && mapped.trim() ? mapped : resolveCanvasToolNodeId(shot.shotId, liveNodes)
       if (nodeId) {
         clientIdToNodeId[shot.shotId] = nodeId
         createdNodeIds.push(nodeId)
