@@ -5050,10 +5050,6 @@
       "reason": "拿着片段靠近时间轴边上自动滚：滚的是按帧排的这一条，滚一下就得按新位置重算落在第几帧"
     },
     {
-      "path": "src/workbench/timeline/useTimelineMarquee.ts",
-      "reason": "时间轴空处拖出一个框，把碰到的片段选进多选：框的是帧和行，结果写进片子的选区"
-    },
-    {
       "path": "src/workbench/timeline/TimelineAddMenu.tsx",
       "reason": "时间轴左上角「＋」：点画面或声音，左边素材库只列那一种；菜单本身是设计组件"
     },
@@ -9376,6 +9372,7 @@
         "electron/shared/timeline/timelineTools.ts",
         "electron/shared/timeline/transitionTypes.ts",
         "src/workbench/timeline/composition.ts",
+        "src/workbench/timeline/kernel/timelineCaptions.ts",
         "src/workbench/timeline/kernel/timelineClips.ts",
         "src/workbench/timeline/kernel/timelineFollow.ts",
         "src/workbench/timeline/kernel/timelineGeometry.ts",
@@ -9427,13 +9424,15 @@
         "src/workbench/timeline/TimelineTrack.tsx",
         "src/workbench/timeline/TimelineTrackHead.tsx",
         "src/workbench/timeline/timelineClipFace.ts",
+        "src/workbench/timeline/timelineDragSlice.ts",
         "src/workbench/timeline/timelineFiles.ts",
         "src/workbench/timeline/timelinePanelBounds.ts",
         "src/workbench/timeline/timelineShortcuts.ts",
         "src/workbench/timeline/timelineViewport.ts",
         "src/workbench/timeline/useClipSound.ts",
         "src/workbench/timeline/useClipState.ts",
-        "src/workbench/timeline/useTimelineClipName.ts"
+        "src/workbench/timeline/useTimelineClipName.ts",
+        "src/workbench/timeline/useTimelineMarquee.ts"
       ],
       "alternativesChecked": [
         {
