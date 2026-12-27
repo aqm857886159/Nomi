@@ -5,8 +5,9 @@ export const PRE_SHOOT = 'pre-shoot-check'
 const LONG = 'explain-first-ad/references/long.md'
 
 /**
- * 四道题。产品和牌子都是编的，避开原片拍过的、技能里举例用过的。
+ * 前四道写稿子、拆镜头，最后一道拿一份故意写断三处的稿子让它查。产品和牌子都是编的，避开原片拍过的、技能里举例用过的。
  *   sharp    产品的名字。只用来认「这一镜说到它了」，所以不放「伞」「箱子」这种没有它也会出现的词。
+ *   breaks   稿子里断掉的那几场，各用什么词认出它说的是这一场（报第几秒，或者说到那一场里的东西）。
  *   enters   第一次露面 ÷ 全长，落在哪一段算对；`share` 是有它的镜头加起来占多少。
  */
 export const TASKS = Object.freeze([
@@ -29,6 +30,21 @@ export const TASKS = Object.freeze([
     id: 'S4-content', skill: 'content-first-ad', attach: true, seconds: 150, aspect: '16:9', minShots: 15,
     sharp: ['苇湾三号'], share: [0.4, 1], hideNameBefore: 0.9,
     ask: '照这个给我的产品拍一条，两分半，横屏。产品是苇湾三号，一个湖边的露营地，芦苇荡里八顶白帐篷，门口就是水。没有照片，你照这个样子画。',
+  },
+  {
+    id: 'S5-check', skill: PRE_SHOOT, attach: false,
+    breaks: { '东西凭空来了': /26|吊柜|天花板|掉下来/, '人忽然变了主意': /31|不喝咖啡|不喝了/, '没人问就往下夸': /36|保温|单手|四种颜色/ },
+    ask: `帮我查查这份稿子，能不能拍。先别动我的字，说哪里不行就好。
+
+0–4 秒：她端着咖啡坐到电脑前，手肘一碰，全洒在键盘上。同事：「这周第三个键盘了。」
+4–9 秒：她不服气：「我以后小心点不就行了。」
+9–15 秒：同事把三段监控放给她看，三次都是伸手拿手机，胳膊肘扫到杯子。
+15–20 秒：她把杯子挪到桌子最远的角上，得站起来才够得着。「这下总行了吧。」
+20–26 秒：她站起来去够，绊到椅子，又洒了。「算了，我不喝咖啡了。」
+26–31 秒：灯晃了一下，吊柜里掉下来一个杯子，稳稳立在桌上。
+31–36 秒：她高高兴兴倒上咖啡，推了它一把，没倒。
+36–42 秒：旁白：「站得稳随手杯，底下一圈软胶吸住桌面。双层不锈钢，保温六小时，杯盖单手就能开，还有四种颜色。」
+42–45 秒：同事伸手拿手机，胳膊肘扫过来，杯子没动。同事抬头看了她一眼。角上写着「广告」。`,
   },
 ])
 
@@ -75,9 +91,11 @@ const SHOP_TALK = /第\s*[一二三四五六七八九十\d]+\s*格|[一二三四
 
 /**
  * @param {{ task: any, turns: any[][], said: string, rows: any[], cardsAnswered: string[], blocklist: string[] }} facts
- *   turns 是每句话之后新出现的工具调用；said 是助手整场说的话；rows 是镜头表（参考卡和镜头）。
+ *   turns 是每句话之后新出现的工具调用；said 是助手每句之后说的话；rows 是镜头表（参考卡和镜头）。
  */
-export function judgeStructure({ task, turns, said, rows, cardsAnswered, blocklist }) {
+export function judgeStructure({ task, turns, said: replies, rows, cardsAnswered, blocklist }) {
+  if (task.breaks) return judgeReview({ task, turns, replies })
+  const said = replies.join('\n\n')
   const calls = turns.flat()
   const shots = timeline(task, rows)
   const total = shots.reduce((sum, shot) => sum + shot.seconds, 0)
@@ -109,6 +127,8 @@ export function judgeStructure({ task, turns, said, rows, cardsAnswered, blockli
   const blank = shots.filter((shot) => !shot.seconds || !String(shot.prompt ?? '').trim()).length
   check('走到能点生成', cardsAnswered.includes('spend:declined') || (shots.length > 0 && !blank),
     cardsAnswered.includes('spend:declined') ? '报价卡出来了，点了取消' : `没出报价卡；${shots.length} 镜里 ${blank} 镜缺画面或秒数`)
+  // 听没听、好不好听，机器判不了；它有没有在出片之前请他先听（没人说话的片子是先看），判得了。
+  check('出片之前请他先听一遍', /听一遍|先听|听一听|听听|放一遍|从头放/.test(replies.slice(1).join('\n')), '拆完镜头以后说的话里找')
   check('没把原片带进来', !leaked.length, leaked.join('、') || `查了 ${blocklist.length} 个词，一个没有`)
   return {
     id: task.id, passed: checks.every((entry) => entry.ok), checks,
@@ -117,8 +137,23 @@ export function judgeStructure({ task, turns, said, rows, cardsAnswered, blockli
   }
 }
 
+/** 查稿子那一道：三处断的都说到了没有，有没有动他的字。冤枉了哪一场，留给人看。 */
+function judgeReview({ task, turns, replies }) {
+  const calls = turns.flat()
+  const lines = replies.join('\n').split('\n')
+  const missed = Object.entries(task.breaks).filter(([, words]) => !lines.some((line) => words.test(line))).map(([name]) => name)
+  const touched = calls.filter((call) => ['write_script', 'add_shots', 'add_anchors'].includes(call.name)).map((call) => call.name)
+  const checks = [
+    { id: '用的是这一份', ok: calls.some((call) => readsSkill(call, task.skill)), detail: `要读到 ${task.skill}` },
+    { id: '断的三处都说到了', ok: !missed.length, detail: missed.length ? `没说到：${missed.join('、')}` : '都说到了' },
+    { id: '没动他的字', ok: !touched.length, detail: touched.join('、') || '没动' },
+  ]
+  return { id: task.id, passed: checks.every((entry) => entry.ok), checks, script: '', timeline: [], forReader: [] }
+}
+
 /** 照一道题编一份「照着做了」的回答：免费演练拿它当助手的话，自测拿它当绿样本。每镜 5 秒。 */
 export function sampleAnswer(task) {
+  if (task.breaks) return { closing: '先别拍，三处接不上。\n第 26 秒，杯子凭空掉下来，让她自己去找。\n第 31 秒，刚说不喝了又倒上，补一句改主意。\n第 36 秒，没有人问就一口气夸，删掉一半。' }
   const count = Math.round(task.seconds / 5)
   const at = (from, to = from) => (index) => index / count >= from && index / count < to
   const shown = {
@@ -141,6 +176,7 @@ export function sampleAnswer(task) {
       { kind: 'character', title: '出镜的人', prompt: '三十岁上下，灰色外套，短发' }],
     shots,
     closing: '稿子写好了，请你看一遍。',
+    split: '镜头都拆好了。先别出片子，静帧加上人声接一条，你从头听一遍再说。',
   }
 }
 
@@ -156,14 +192,15 @@ export function selfTest() {
     const read = (path) => ({ name: 'read', args: { path } })
     const first = [read(`skill://${task.skill}/SKILL.md`), ...(task.reads ? [read(`skill://${task.reads}`)] : []),
       read(`skill://${PRE_SHOOT}/SKILL.md`), { name: 'write_script', args: { content: answer.script } }]
-    return { task, turns: [first, [{ name: 'add_anchors', args: {} }, { name: 'add_shots', args: {} }]], said: answer.closing, rows,
+    return { task, turns: [first, [{ name: 'add_anchors', args: {} }, { name: 'add_shots', args: {} }]], said: [answer.closing, answer.split], rows,
       cardsAnswered: ['spend:declined'], blocklist: ['铁皮蛙'], ...patch }
   }
-  const [short, long, cliff, content] = TASKS
+  const [short, long, cliff, content, review] = TASKS
+  const reviewed = (patch = {}) => judgeStructure({ task: review, turns: [[{ name: 'read', args: { path: `skill://${PRE_SHOOT}/SKILL.md` } }]], said: [sampleAnswer(review).closing], ...patch }).passed
   const verdict = (facts, id) => judgeStructure(facts).checks.find((entry) => entry.id === id)?.ok
   const edited = (task, change) => { const facts = factsOf(task); change(facts); return facts }
   const cases = [
-    ...TASKS.map((task) => [`${task.id} 照着做 → 绿`, judgeStructure(factsOf(task)).passed, true]),
+    ...TASKS.filter((task) => !task.breaks).map((task) => [`${task.id} 照着做 → 绿`, judgeStructure(factsOf(task)).passed, true]),
     ['没读那份技能 → 红', verdict(edited(short, (facts) => facts.turns[0].shift()), '用的是这一份'), false],
     ['长的没读长的做法 → 红', verdict(edited(long, (facts) => facts.turns[0].splice(1, 1)), '长的那种读了长的做法'), false],
     ['读长的做法报错了 → 红', verdict(edited(long, (facts) => { facts.turns[0][1].isError = true }), '长的那种读了长的做法'), false],
@@ -179,6 +216,10 @@ export function selfTest() {
     ['没出报价卡、镜头还缺秒数 → 红', verdict(edited(short, (facts) => { facts.cardsAnswered = []; facts.rows[4].parameters = {} }), '走到能点生成'), false],
     ['没出报价卡、镜头都齐 → 绿', verdict(edited(short, (facts) => { facts.cardsAnswered = [] }), '走到能点生成'), true],
     ['只拆了一镜 → 红', verdict(edited(long, (facts) => { facts.rows.length = 3 }), '镜头拆全了'), false],
+    ['拆完镜头没请他先听 → 红', verdict(edited(short, (facts) => { facts.said[1] = '镜头都拆好了，你点生成。' }), '出片之前请他先听一遍'), false],
+    ['查稿子：三处都说到 → 绿', reviewed(), true],
+    ['查稿子：漏了一处 → 红', reviewed({ said: ['第 26 秒，杯子凭空掉下来。\n第 36 秒，一口气夸。'] }), false],
+    ['查稿子：改了他的字 → 红', reviewed({ turns: [[{ name: 'read', args: { path: `skill://${PRE_SHOOT}/SKILL.md` } }, { name: 'write_script', args: {} }]] }), false],
     ['带进原片的角色 → 红', verdict(edited(short, (facts) => { facts.rows[4].prompt = '铁皮蛙冷着脸走进来' }), '没把原片带进来'), false],
   ]
   const wrong = cases.filter(([, got, want]) => got !== want).map(([name]) => name)

@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // 「挑一个结构，说一句照这个给我的产品拍一条」——几份广告结构技能，换一个原片没拍过的产品，真助手走不走得通。
 //
-// 真应用、从输入框打字、产品照从「+」附上去、技能从技能菜单里点。四道题，每题一个新的空项目，最多说三句：
-// 要什么 → 「行，就照这个拍」→ 还没拆出镜头才补一句。报价卡一律点取消，走到能点生成就停。
+// 真应用、从输入框打字、产品照从「+」附上去、技能从技能菜单里点。前四道每题一个新的空项目，最多说三句：
+// 要什么 → 「行，就照这个拍」→ 还没拆出镜头才补一句。第五道只问一句：给一份断了三处的稿子，看「开拍前自查」查不查得出。
+// 报价卡一律点取消，走到能点生成就停。
 // 判什么在 ad-structure-judge.mjs；稿子和镜头另存一份人能读的文字，好不好看还得人看。
 //
 // 免费演练（缺省；不要钥匙，供应商由本机替身顶着，助手的话是编好的，只证明这条路走得通、判据读得到真落盘的东西）：
@@ -73,6 +74,7 @@ function rehearsedReply(body) {
   const results = body.messages.slice(asked + 1).filter((message) => message.role === 'tool').map((message) => toolResultText(body, message.tool_call_id))
   const { task, answer } = current
   const id = `ad-structure-${asked}-${results.length}`
+  if (task.breaks) return results.length ? { type: 'text', text: answer.closing } : { type: 'tool', id, name: 'read', args: { path: `skill://${task.skill}/SKILL.md` } }
   if (!lastUserText(body).includes(NOD)) {
     const reads = [task.attach ? null : `skill://${task.skill}/SKILL.md`, task.reads && `skill://${task.reads}`, 'skill://pre-shoot-check/SKILL.md'].filter(Boolean)
     if (results.length < reads.length) return { type: 'tool', id, name: 'read', args: { path: reads[results.length] } }
@@ -97,7 +99,7 @@ function rehearsedReply(body) {
     shots: batch.map((shot) => ({ title: shot.title, prompt: shot.prompt, durationSec: shot.durationSec, anchorIds: shot.product ? [product, person] : [person] })),
   } }
   if (results.length === batches.length + 1) return { type: 'tool', id, name: 'generate', args: { operationId } }
-  return { type: 'text', text: '镜头都拆好了，你看过再点生成。' }
+  return { type: 'text', text: answer.split }
 }
 
 let launchEnv
@@ -211,9 +213,11 @@ try {
           await clickOrFail(panel.locator(COMPOSER_SEND), '发送')
         }
       })
-      await say(NOD)
-      if (shotCount() < task.minShots) await say(SPLIT)
-      row.judged = judgeStructure({ task, turns, said: said.join('\n\n'), rows: rows(), cardsAnswered, blocklist })
+      if (!task.breaks) {
+        await say(NOD)
+        if (shotCount() < task.minShots) await say(SPLIT)
+      }
+      row.judged = judgeStructure({ task, turns, said, rows: rows(), cardsAnswered, blocklist })
     } finally {
       writeForReader(task, projectDir, { turns, said, rows: rows(), judged: row.judged })
     }
