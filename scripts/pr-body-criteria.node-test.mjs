@@ -331,7 +331,13 @@ const DOORS = ['rpcServer', 'security', 'mcpConnectionContext', 'projectSessionA
   .map((name) => `electron/capabilityCore/${name}.ts`)
 
 test('权限放行：管谁能进来、能动什么、要不要真人点头的文件都算碰底线，改名单也算', () => {
-  for (const file of [...DOORS, 'electron/shared/agentCapabilities/codingCommandPolicy.ts', BOTTOM_LINE_PATHS_FILE]) {
+  for (const file of [
+    ...DOORS,
+    'electron/shared/agentCapabilities/codingCommandPolicy.ts',
+    'electron/logging/redact.ts',
+    'electron/shared/redaction/redactKernel.ts',
+    BOTTOM_LINE_PATHS_FILE,
+  ]) {
     assert.deepEqual(classifyBottomLine([{ path: file, status: 'M' }]).labels, ['放行权限'], file)
   }
 })

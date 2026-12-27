@@ -45,6 +45,9 @@ export const PERMISSION_FILES = Object.freeze([
   'electron/shared/localArtifactPolicy.ts',
   'electron/vendor/vendorOutboundGuard.ts',
   'electron/windowNavigation.ts',
+  // 密钥与隐私脱敏：改坏会把密钥或隐私写进日志，收不回来
+  'electron/logging/redact.ts',
+  'electron/shared/redaction/redactKernel.ts',
   // 要不要真人点头：判要不要问、记下点过的头、把头和那件事绑在一起
   'electron/agentHost/acpHost.ts',
   'electron/agentLane/laneApprovalGate.ts',
