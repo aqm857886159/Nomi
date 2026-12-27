@@ -84,6 +84,8 @@ export type ResidentCanvasMember = ResidentSelectionMember & Readonly<{
   canvasResult?: CanvasVersionChoice
   cover?: string
   deleted?: true
+  /** Keep the label of a removed selection without giving it a sendable result handle. */
+  deletedVersionNo?: number
 }>
 
 export type ResidentSelection = Readonly<{
@@ -189,7 +191,7 @@ function selectCanvas(canvas: CanvasInput | null | undefined) {
         id, title: displayTitle(node.title, id),
         ...(result ? { canvasResult: { resultId: result.id, versionNo: result.versionNo } } : {}),
         ...(cover ? { cover } : {}),
-        ...(visual && !result ? { deleted: true } : {}),
+        ...(visual && !result ? { deleted: true, deletedVersionNo: choice?.versionNo } : {}),
       }
       return { id, node, member }
     })

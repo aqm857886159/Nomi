@@ -93,7 +93,7 @@ function useCanvasReferences(
   if (!canvas) return []
   return members.map(member => ({
     id: `canvas-node:${member.id}`, kind: 'node', label: member.title,
-    cover: member.cover, versionNo: member.canvasResult?.versionNo, deleted: member.deleted,
+    cover: member.cover, versionNo: member.canvasResult?.versionNo ?? member.deletedVersionNo, deleted: member.deleted,
     onRemove: () => {
       if (isCurrent() && select(useGenerationCanvasStore.getState()) === canvas) omitResidentCanvasMember(draft, canvas, member.id)
     },
