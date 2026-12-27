@@ -9,7 +9,7 @@
 //   ④ 一条先出好、一条没出成：好了的是小图，没成的写在那一行；
 //   ⑤ 关掉重开：下一张卡停在 720p；英文、深色、最窄；菜单里写的那一档就是切过去以后真发的那一档；
 //   ⑥ 另一份资料，老用户：没有两格、行和以前一样；同价时按钮左边多一句一共多少（协作仓 #81），别的字不变。
-import { clickOrFail, expect } from './_assert.mjs'
+import { clickOrFail, expect, expectAbsent, proveProbe } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { CANVAS_PANEL, COMPOSER, COMPOSER_PERMISSION, PERMISSION_POPOVER, closeSpendCard, createRuntimeWalk, openCanvas, permissionTier, recorded } from './agent-runtime-walk-support.mjs'
 import { CARD_PARAMS, CARD_PRIMARY, SPEND_CARD, armCanvasBridges, createPresenter, pointerAway, pressPrimary, primaryLabel, say, shotNodes } from './_spendCardWalk.mjs'
@@ -139,6 +139,7 @@ async function newInstall() {
     await expectTierCard(second.card, { locale: 'zh-CN', selected: '720p', seconds: 15, money: cny })
     await pointerAway(win)
     const beforeGenerate = await viewportOf(win)
+    const cardUp = await proveProbe(win.locator(SPEND_CARD), '点之前确认卡开着')
     await pressPrimary(second.card, '「生成 3 条」')
     await expect.poll(() => walk.fixture.videos.length, { message: '供应商真收到三笔', timeout: stationTimeout({ operations: 6 }) }).toBe(3)
     for (const [index, body] of videosSince(walk, 0).entries()) {
@@ -150,7 +151,7 @@ async function newInstall() {
     const rows = win.locator(`${CANVAS_PANEL} [data-v4-block="generation-receipt-pointers"][data-operation-id="${second.operationId}"]`)
     await expect(rows.locator('[data-node-pointer="line"][data-node-pointer-face="generating"]'), '三行原地变成在出').toHaveCount(3, { timeout: stationTimeout({ operations: 4 }) })
     await expect(rows.locator(SENT), '写着三条都发出去了、扣多少').toHaveText(say('zh-CN', 'agentPanelV4.spendCard.line.sent', { count: 3, amount: cny('720p', 15) }))
-    await expect(win.locator(SPEND_CARD), '确认卡收掉').toHaveCount(0)
+    await expectAbsent(win.locator(SPEND_CARD), { provenBy: cardUp, message: '确认卡收掉' })
     expect(await viewportOf(win), '点了「生成」画布不挪').toBe(beforeGenerate)
     const taskIds = walk.fixture.videos.map((record) => record.taskId)
     walk.fixture.setTaskProgress(taskIds[0], 25)
@@ -219,11 +220,13 @@ async function oldUser() {
     const offer = await present(walk, win, { locale: 'zh-CN', kind: 'video', aspectRatio: '9:16', shots: shots('zh-CN') })
     await pointerAway(win)
     await expect(offer.card.locator(TOTAL), '#81：同价时按钮左边写着一共多少').toBeVisible({ timeout: stationTimeout({ operations: 2 }) })
-    expect(await offer.card.locator(TIER).count(), '没有两格').toBe(0)
-    expect(await win.locator(LINE).count(), '行还是以前那一种').toBe(0)
+    const cardAlive = await proveProbe(offer.card.locator('[data-v4-block="spend-total"]'), '卡画出来了、按钮左边那一处在')
+    await expectAbsent(offer.card.locator(TIER), { provenBy: cardAlive, message: '没有两格' })
     await expect(win.locator(OLD_ROW)).toHaveCount(3)
+    const rowsAlive = await proveProbe(win.locator(OLD_ROW), '三行还是以前那一种')
+    await expectAbsent(win.locator(LINE), { provenBy: rowsAlive, message: '没有新装的人那一种行' })
     await expect(offer.card.locator(CARD_PRIMARY)).toContainText(primaryLabel('zh-CN', { count: 3, kind: 'video' }))
-    expect(await offer.card.locator('[data-v4-block="spend-account"]').count(), '不多写账户那一行').toBe(0)
+    await expectAbsent(offer.card.locator('[data-v4-block="spend-account"]'), { provenBy: cardAlive, message: '不多写账户那一行' })
     // 除了那一句总数，卡上就这几样：参数一行、「取消」、主按钮。
     const said = squash(await offer.card.innerText())
     const expected = [await offer.card.locator(CARD_PARAMS).innerText(), await offer.card.locator(TOTAL).last().innerText(), say('zh-CN', 'agentPanelV4.spendCard.decline'), primaryLabel('zh-CN', { count: 3, kind: 'video' }), '⏎']

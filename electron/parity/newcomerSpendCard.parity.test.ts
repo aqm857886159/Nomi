@@ -35,24 +35,27 @@ vi.mock("../../src/workbench/api/modelCatalogApi", async (importOriginal) => ({
 import { buildWorld, seedOldUserData, type World } from "../../tests/world";
 import type { GenerationModelDefaults } from "../shared/contracts/generationModelDefaultsContract";
 import type { VendorPricePreview, VendorPriceRequest } from "../shared/contracts/vendorPricePreview";
+import { readGenerationDefaultModelResolver } from "../capabilityCore/generationDefaultModelResolver";
 import { registerOnboardingIpc } from "../ai/onboarding/onboardingIpc";
 import { setMainWindow } from "../appWindowRegistry";
 import { listModelCatalogModels, listModelCatalogVendors } from "../catalog/catalogStore";
 import { makeApiKeyRecordFromPlain } from "../catalog/secrets";
 import { registerGenerationModelDefaultsIpc } from "../settings/generationModelDefaultsIpc";
 import { readGenerationModelDefaults } from "../settings/generationModelDefaultsSettings";
+import { registerVendorPreferenceIpc } from "../settings/vendorPreferenceIpc";
 import i18n from "../../src/i18n";
 import { notifyModelOptionsRefresh, preloadModelOptions } from "../../src/config/modelCatalogCache";
 import { createReactTestRenderer } from "../../src/workbench/ai/v4/testReactRenderer";
 import { useAgentPanelSpendCard, type AgentPanelSpendCard } from "../../src/workbench/ai/v4/useAgentPanelSpendCard";
 import type { PendingSpendConfirm, PendingSpendRead } from "../../src/desktop/productionRunBridgeTypes";
-import { getStarterVideoResolution, loadGenerationModelDefaults, resetGenerationModelDefaultsForTest } from "../../src/workbench/generationCanvas/model/generationModelDefaults";
+import { getStarterVideoResolution, loadGenerationModelDefaults, resetGenerationModelDefaultsForTest, saveGenerationModelDefaults } from "../../src/workbench/generationCanvas/model/generationModelDefaults";
 import { applyPickedNodeModel } from "../../src/workbench/generationCanvas/nodes/buildNodeModelChangePatch";
 import { computeNodeAutoModel } from "../../src/workbench/generationCanvas/nodes/nodeAutoModelPicker";
 import { approveCanvasRequests } from "../../src/workbench/generationCanvas/runner/approvedCanvasRequest";
 import { setSendCostUnit } from "../../src/workbench/generationCanvas/spend/sendCostUnitStore";
+import { useStarterClipPrice } from "../../src/workbench/generationCanvas/spend/useStarterClipPrice";
 import { useGenerationCanvasStore } from "../../src/workbench/generationCanvas/store/generationCanvasStore";
-import type { PriceTotalsPlain } from "../../src/workbench/generationCanvas/spend/sendCostFormat";
+import { printableQuote, type PriceTotalsPlain } from "../../src/workbench/generationCanvas/spend/sendCostFormat";
 
 const NOW = "2026-12-27T00:00:00.000Z";
 const KEYS = { apimart: makeApiKeyRecordFromPlain("test-key", "apimart", true, NOW, NOW) };
@@ -170,6 +173,7 @@ beforeAll(() => {
   setMainWindow(ipc.window as unknown as Electron.BrowserWindow);
   registerOnboardingIpc();
   registerGenerationModelDefaultsIpc();
+  registerVendorPreferenceIpc();
 });
 beforeEach(async () => {
   await i18n.changeLanguage("zh-CN");
@@ -261,6 +265,47 @@ describe("新装的人：卡上写的 = 封住要发的 = 记住的", () => {
     await reopen();
     await openCard();
     expect(card.body!.tier!.selected).toBe("720p");
+  });
+});
+
+describe("别的入口说的、挑的是同一个", () => {
+  it("菜单里「一条 5 秒多少钱」= 只有一条 5 秒时卡上那一格的数", async () => {
+    await enter(fresh());
+    await landVideos([{ seconds: 5 }]);
+    await openCard();
+    for (const resolution of ["480p", "720p"] as const) {
+      let clip: ReturnType<typeof useStarterClipPrice> | undefined;
+      const renderer = createReactTestRenderer();
+      const Menu = (): null => { clip = useStarterClipPrice(resolution); return null; };
+      renderer.render(React.createElement(Menu));
+      await vi.waitFor(() => { renderer.flushPassiveEffects(); expect(clip?.quote).toBeTruthy(); });
+      const said = clip?.quote;
+      if (!printableQuote(said) || !("usd" in said)) throw new Error(`${resolution}：菜单那句没问到价`);
+      expect(`¥${(said.usd! * 6.712).toFixed(2)}`).toBe(cells()[resolution]);
+      renderer.close();
+    }
+  });
+
+  it.each([[["apimart", "kie"]], [["kie", "apimart"]]])("几家都接了，先走哪家按 %j：助手起草挑的 = 画布上「自动」挑的", async (order) => {
+    await enter(buildWorld({ projects: [], encryptedApiKeys: { ...KEYS, kie: makeApiKeyRecordFromPlain("test-key", "kie", true, NOW, NOW) } }));
+    await ipc.call("nomi:settings:vendor-preference-set", { orderedVendorKeys: order });
+    const drafted = readGenerationDefaultModelResolver()("text_to_video")!.starter!;
+    const options = await preloadModelOptions("video", "any-published");
+    for (const [seconds, picked] of [[5, drafted.short], [20, drafted.long]] as const) {
+      const shown = computeNodeAutoModel("video", options, order, { duration: seconds })!;
+      expect({ providerId: shown.vendorKey, modelId: shown.modelKey, variantId: shown.starter!.variantId }).toEqual({ providerId: picked!.providerId, modelId: picked!.modelId, variantId: picked!.variantId });
+      expect(picked!.providerId).toBe(order[0]);
+    }
+  });
+
+  it("在设置里只改默认图片模型：便宜那一档还在，两格照旧", async () => {
+    await enter(fresh());
+    await saveGenerationModelDefaults({ image: { vendorKey: "apimart", modelKey: "gpt-image-2.6-sunburst" } });
+    await reopen();
+    expect(readGenerationModelDefaults()).toEqual({ schemaVersion: 2, byKind: { image: { vendorKey: "apimart", modelKey: "gpt-image-2.6-sunburst" } }, starterVideoResolution: "480p" });
+    await landVideos([{ seconds: 5 }]);
+    await openCard();
+    expect(card.body!.tier!.selected).toBe("480p");
   });
 });
 

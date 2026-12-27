@@ -69,6 +69,7 @@ describe("这个节点归不归卡上那两格管", () => {
     ["他换了同一个型号的别的档", { ...auto, archetype: { ...auto.archetype, variantId: "fast" } }, APIMART_20],
     ["时长和型号对不上", { ...auto, duration: 20 }, APIMART_20],
     ["根本不是这两个型号", auto, KLING],
+    ["样片那一行只出一档", { modelAuto: true, duration: 20, resolution: "480p" }, { modelKey: "doubao-seedance-2.5-sample", vendorKey: "apimart" }],
   ])("%s：不归它管", (_why, meta, model) => {
     expect(starterResolutionInMeta(meta, model)).toBeNull();
   });

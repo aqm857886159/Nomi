@@ -3,6 +3,7 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconPlayerPlayFilled } from '../../../vendor/tablerIcons'
+import { WorkbenchButton } from '../../../design'
 import { ICON_TIERS } from '../../../design/iconTiers'
 import { cn } from '../../../utils/cn'
 import { useStoryboardShotLabel } from '../../generation/list/storyboardLabels'
@@ -80,7 +81,7 @@ function ShotLineThumb({ model, nodeId, layout }: { model: PointerModel; nodeId:
       ? <img src={reference} alt="" draggable={false} className="absolute inset-0 size-full object-cover object-[50%_25%]" />
       : <PointerFaceArt model={model} size="thumb" located={false} />
   return (
-    <span className="relative shrink-0 overflow-hidden rounded-[5px] bg-nomi-ink-05" style={size} aria-hidden="true">
+    <span className="relative shrink-0 overflow-hidden rounded-nomi-sm bg-nomi-ink-05" style={size} aria-hidden="true">
       {art}
       {face.kind === 'result' && model.node?.kind === 'video' ? (
         <IconPlayerPlayFilled {...ICON_TIERS.corner} className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-nomi-media-ink drop-shadow" />
@@ -111,8 +112,7 @@ function ShotLine({ subject, index, count, layout, sent, accessory }: {
   const note = state ? '' : subject.note ?? ''
   const lead = note && subject.noteModel ? subject.noteModel : ''
   const row = (
-    <button
-      type="button"
+    <WorkbenchButton
       title={[text, note, state?.full].filter(Boolean).join('\n')}
       aria-disabled={locatable ? undefined : true}
       data-node-pointer="line"
@@ -126,9 +126,9 @@ function ShotLine({ subject, index, count, layout, sent, accessory }: {
       onFocus={hover.on}
       onBlur={hover.off}
       className={cn(
-        'flex size-full min-w-0 items-center rounded-nomi-sm text-left text-body',
+        'flex size-full min-w-0 justify-start rounded-nomi-sm border-0 bg-transparent text-left enabled:active:scale-100 text-body font-normal',
         two ? 'gap-[5px] px-[3px]' : 'gap-2.5 px-1.5',
-        locatable ? 'hover:bg-nomi-ink-05' : 'cursor-default',
+        locatable ? 'hover:bg-nomi-ink-05 active:bg-nomi-ink-05' : 'cursor-default hover:bg-transparent active:bg-transparent',
         located && 'bg-nomi-ink-05',
         accessory && (accessory.pinned ? 'pr-14' : 'group-focus-within/pointer-row:pr-9 group-hover/pointer-row:pr-9'),
       )}
@@ -154,7 +154,7 @@ function ShotLine({ subject, index, count, layout, sent, accessory }: {
           <span className={cn(lead && !two ? 'shrink-0' : 'min-w-0 truncate')}>{two ? note.slice(lead.length).replace(/^ · /, '') : note.slice(lead.length)}</span>
         </span>
       ) : null}
-    </button>
+    </WorkbenchButton>
   )
   return accessory ? <PointerRow row={row} accessory={accessory} /> : <div className="min-w-0">{row}</div>
 }

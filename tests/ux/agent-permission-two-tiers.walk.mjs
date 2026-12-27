@@ -7,7 +7,7 @@
 //   ② 点「直接生成」：当场切过去，菜单收掉，那颗钮写着「直接生成」，没有出任何卡；
 //   ③ 再点回「请求批准」：也不问，字收回去。
 // 不灌 store、不直调桥：全部是真点击。不发生任何生成、不碰网络（远端是 loopback 夹具，本走查一个字节都不发）。
-import { clickOrFail, expect } from './_assert.mjs'
+import { clickOrFail, expect, expectAbsent, proveProbe } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 import {
@@ -48,14 +48,15 @@ try {
       await expect(popover.locator(`[data-v4-permission-why="${tier}"]`), `${tag} ${tier} 那一句`).not.toHaveText('')
     }
     await expect(popover.locator('[data-tier="request"][data-active="true"]'), `${tag} 默认是请求批准 · board:CheapFirst/permission.menu`).toBeVisible()
+    const menuUp = await proveProbe(popover, `${tag} 菜单开着`)
     await walk.snap(`${tag}-01-menu-two-rows`)
 
     // ② 点一下就切：没有第二张卡，菜单收掉，那颗钮写上字
     await clickOrFail(panel.locator(permissionTier('direct')), `${tag} 点直接生成`)
     await expect(panel.locator(COMPOSER), `${tag} 点一下就切`).toHaveAttribute('data-approval-mode', 'direct')
     await expect(trigger, `${tag} 切完那颗钮写着字 · board:CheapFirst/permission.trigger`).toHaveText(label('permission.direct'))
-    await expect(popover, `${tag} 菜单收掉`).toHaveCount(0)
-    expect(await card.count(), `${tag} 切档不出第二张卡`).toBe(0)
+    await expectAbsent(popover, { provenBy: menuUp, message: `${tag} 菜单收掉` })
+    await expectAbsent(card, { provenBy: await proveProbe(panel.locator(COMPOSER), `${tag} 面板在`), message: `${tag} 切档不出第二张卡` })
     await walk.snap(`${tag}-02-direct-on`)
 
     // ③ 切回来也不问，字收回去

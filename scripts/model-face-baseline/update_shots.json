@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "generation.plan",
-  "description": "Edit existing shots or reference cards. Changing prompt, title, duration, ratio, model, settings or references. New shots: add_shots; links/layout: arrange_canvas; text nodes: write_node_text. Patch only supplied fields per item; shotId from look_at_canvas or last reply. reset restores defaults; prompts/lists replace; options merge by name. Cannot be undone in Nomi. This local edit grants no new spending permission; use the tool result for any generation status.",
+  "description": "Edit existing shots or reference cards. Changing prompt, lines, duration, model, settings or references. New shots: add_shots; links/layout: arrange_canvas; text nodes: write_node_text. Patch only supplied fields per item; shotId from look_at_canvas or last reply. reset restores defaults; options merge by name. Cannot be undone in Nomi. This local edit grants no new spending permission; use the tool result for any generation status.",
   "effect": "reversible_local",
   "effectGroups": null,
   "examples": [
@@ -99,22 +99,26 @@
               },
               "type": "object"
             },
+            "dialogue": {
+              "description": "New lines, empty = none",
+              "type": "string"
+            },
             "durationSec": {
               "description": "Seconds",
               "type": "number"
             },
             "firstFrameModel": {
-              "description": "Image model for first frame",
+              "description": "Image model",
               "pattern": "\\S",
               "type": "string"
             },
             "firstFramePrompt": {
-              "description": "First-frame still prompt\nmaxLength=8000.",
+              "description": "First-frame still\nmaxLength=8000.",
               "pattern": "[\\s\\S]",
               "type": "string"
             },
             "media": {
-              "description": "image or video",
+              "description": "Kind",
               "enum": [
                 "image",
                 "video"
