@@ -214,14 +214,11 @@ export function renderModelComparePage(locale, runtimeFacts, data, helpers) {
 
   const main = [
     renderLibraryHero({
-      eyebrow: c.eyebrow,
       titleLead: c.titleLead,
       titleEmphasis: c.titleEmphasis,
-      lede: c.lede,
       anchors: c.anchors,
       actions: [
         { label: c.ctaDownload, href: '#download-options', download: true, primary: true },
-        { label: c.ctaAllModels, href: libraryPaths.models },
         { label: c.ctaPricing, href: '/pricing' },
       ],
       crumbs,
@@ -229,14 +226,12 @@ export function renderModelComparePage(locale, runtimeFacts, data, helpers) {
     }),
     `<section class="block lib-section" id="picks" aria-labelledby="picks-title">
   <div class="wrap">
-    <p class="spec-head">${escapeText(c.picksKicker)}</p>
     <h2 id="picks-title">${escapeText(c.picksTitle)}</h2>
     <div class="compare-picks">${picksHtml}</div>
   </div>
 </section>`,
     `<section class="block lib-section" id="video-matrix" aria-labelledby="video-matrix-title">
   <div class="wrap">
-    <p class="spec-head">${escapeText(c.videoKicker)}</p>
     <h2 id="video-matrix-title">${escapeText(c.videoTitle)}</h2>
     <div class="compare-table-wrap cmp-wrap">
       ${renderCompareTable({ locale, tableClass: 'compare-matrix', cols: c.videoCols, rows: videoRows })}
@@ -246,7 +241,6 @@ export function renderModelComparePage(locale, runtimeFacts, data, helpers) {
 </section>`,
     `<section class="block lib-section" id="image-matrix" aria-labelledby="image-matrix-title">
   <div class="wrap">
-    <p class="spec-head">${escapeText(c.imageKicker)}</p>
     <h2 id="image-matrix-title">${escapeText(c.imageTitle)}</h2>
     <div class="compare-table-wrap cmp-wrap">
       ${renderCompareTable({ locale, tableClass: 'compare-matrix', cols: c.imageCols, rows: imageRows })}
@@ -257,7 +251,6 @@ export function renderModelComparePage(locale, runtimeFacts, data, helpers) {
     `<section class="block lib-section" id="compare-faq" aria-labelledby="compare-faq-title">
   <div class="wrap">
     <div class="prose-wrap">
-      <p class="spec-head">${escapeText(c.faqKicker)}</p>
       <h2 id="compare-faq-title">${escapeText(c.faqTitle)}</h2>
       <div class="compare-faq-list">${faqHtml}</div>
     </div>
