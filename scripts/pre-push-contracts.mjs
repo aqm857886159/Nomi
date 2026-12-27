@@ -13,7 +13,7 @@
 //   · 只有作为钩子被调用（分发器设的 NOMI_GIT_HOOK_DISPATCH=pre-push 标记 + 收到 <remote名> <url>，缺一不可）才读 stdin 的 ref 行；手动跑（无参数）不读 stdin、按「推当前 HEAD」检查——
 //     子 agent 的 shell 里 stdin 是永不关闭的管道，读它会一直挂（2026-10-09 挂了 600–1700 秒）。
 //   · 取不到 origin/main = 全部门岗都跑（宁可多跑，不拿算不出来当通过）。
-//   · 请求还是草稿、或还没开请求：按 selectDraftGates 检查证据、改动过的测试等待与分层。是不是草稿只从 GitHub 读（lib/pushRound.mjs 的 onlyDrafts），没有参数能指定。
+//   · 请求还是草稿、或还没开请求：按 selectDraftGates 检查证据、测试等待、分层与控件。是不是草稿只从 GitHub 读（lib/pushRound.mjs 的 onlyDrafts），没有参数能指定。
 //   · 超过 60 秒的门岗不放进推送前（见 SLOW_GATES），它们仍在 CI 的 Contracts 里；清单和理由写在下面。
 //
 // 用法（钩子自动调；手动重跑同一套）：
@@ -109,7 +109,7 @@ export const PRE_PUSH_GATES = Object.freeze([
   { name: 'check:concept-owners', docsToo: true, when: (files) => touchesGateInputs('check:concept-owners', files) },
 ])
 
-/** 草稿原本只查公开证据。转正式不会再触发 Git，这里补两类容易到云端才发现的错误。 */
+/** 草稿原本只查公开证据。转正式不会再触发 Git，这里先检查与改动有关的规则。 */
 export const DRAFT_GATES = Object.freeze(['check:no-evidence-binaries'])
 
 export function useChangedWaits(files) {
@@ -542,7 +542,7 @@ export async function main(argv = process.argv.slice(2), { stdinText = null, hoo
 
   if (files === null) console.error('[pre-push] 算不出 origin/main...HEAD 的改动（本地没有 origin/main？）——全部门岗都跑')
   const selected = new Set(decision.draft ? selectDraftGates(files) : [...selectGates(files), ...BODY_GATES])
-  if (decision.draft) console.error('[pre-push] 请求还是草稿（或还没开），本机按文件查公开证据、测试等待和分层；转正式时云端全跑。想现在就全查：node scripts/pre-push-contracts.mjs')
+  if (decision.draft) console.error('[pre-push] 请求还是草稿（或还没开），本机按文件查公开证据、测试等待、分层与控件；转正式时云端全跑。想现在就全查：node scripts/pre-push-contracts.mjs')
   const changed = files ?? []
   console.error(`[pre-push] 改动 ${files === null ? '（未知）' : `${files.length} 个文件`}，跑：${[...selected].join('、')}`)
 
