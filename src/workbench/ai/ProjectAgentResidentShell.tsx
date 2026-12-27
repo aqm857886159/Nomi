@@ -439,6 +439,14 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
     requestResidentComposerFocus()
   }, [actions, flow, setDraft, t])
 
+  /** 对话太长那条错误上的「新对话」：开一段新的，没答上的那句带过去等他按发送；他正写着别的就不动。 */
+  const continueInNewThread = React.useCallback((index: number) => {
+    const unanswered = flow.slice(0, index).reverse().find(row => row.kind === 'user')
+    actions.newThread()
+    if (!draft.trim() && unanswered?.kind === 'user') setDraft(unanswered.text)
+    requestResidentComposerFocus()
+  }, [actions, draft, flow, setDraft])
+
   const submit = React.useCallback((choice: 'primary' | 'secondary' = 'primary') => {
     const text = draft.trim()
     if (!text) return
@@ -622,6 +630,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
           onUndoTool: actions.undoTool,
           onShowTool: actions.showTool,
           onErrorAction: recoverFromFailure,
+          onNewThread: continueInNewThread,
           // 失败面之一（四处共用同一张卡）。那句人话**已经是** Agent 域自己 owner 的产物：
           // `laneFailureText()` 按码取的本地化文案，走投影落到了 `item.reason`。
           // 反馈这一侧不再翻一次码，也不做第六张码表（src/ui/community/feedbackSummary.ts）。

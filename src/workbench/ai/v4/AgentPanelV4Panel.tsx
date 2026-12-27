@@ -63,6 +63,8 @@ export type V4FlowHandlers = Readonly<{
   onUndoTool?: (toolCallId: string) => void
   onShowTool?: (toolCallId: string) => void
   onErrorAction?: (index: number) => void
+  /** 对话太长那条错误上的「新对话」。 */
+  onNewThread?: (index: number) => void
   /** 失败行上的「反馈」。宿主接了才画那颗钮（#789 的规矩：画出来的必须接得上）。 */
   onFeedback?: (index: number, reason: string, problem: NomiProblemIdentity, turnId?: string) => void
 }>
@@ -228,6 +230,7 @@ function V4FlowRowImpl({
       identity={assistantFaultProblem(item.fault)}
       action={item.action}
       onAction={handlers?.onErrorAction ? () => handlers.onErrorAction?.(at) : undefined}
+      onNewThread={item.fault?.kind === 'context-overflow' && handlers?.onNewThread ? () => handlers.onNewThread?.(at) : undefined}
       onFeedback={handlers?.onFeedback ? (problem, summary) => handlers.onFeedback?.(at, summary, problem, item.turnId) : undefined}
     />
   )

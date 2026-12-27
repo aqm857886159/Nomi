@@ -14,13 +14,13 @@ import { openLane } from './laneHost.mts'
 const LONG = 'long '.repeat(10_000)
 const isSummary = (raw: string) => raw.includes('context summarization assistant')
 
-async function longTalk(summary: () => FixtureReply) {
+async function longTalk(summary: () => FixtureReply, answer?: () => FixtureReply | undefined) {
   const projectDir = makeTempDir('nomi-tidy-')
   const requests: string[] = []
   const http = await createHttpFixture(({ raw }) => {
     requests.push(raw)
     if (isSummary(raw)) return summary()
-    return { type: 'text', text: requests.length <= 3 ? LONG : '好的' }
+    return answer?.() ?? { type: 'text', text: requests.length <= 3 ? LONG : '好的' }
   })
   onTestFinished(async () => { await http.close(); cleanupTestTemp(projectDir) })
   const options = {
@@ -116,6 +116,26 @@ it('停用整理：不发写要点的请求，原话一句不少，话照样往�
   adoptPausedList(NOTHING_PAUSED, Date.now())
   await lane.execute({ kind: 'compact' })
   expect(partsOf(lane, 'tidied')).toHaveLength(1)
+})
+
+it('停用整理时又聊到特别长：说得出是太长，不发写要点的请求，原话一句不少；放回来，同一段对话能接着聊', async () => {
+  let full = false
+  const { lane, requests } = await longTalk(
+    () => { full = false; return { type: 'text', text: '前面定了主角和天气。' } },
+    () => (full ? { type: 'error', status: 400, message: "This model's maximum context length is 96000 tokens. However, your messages resulted in 120000 tokens." } : undefined),
+  )
+  onTestFinished(() => adoptPausedList(NOTHING_PAUSED, Date.now()))
+  adoptPausedList({ pausedFeatures: ['tidy'], heldUpdates: [] }, Date.now())
+  full = true
+  await lane.execute({ kind: 'prompt', text: '继续' })
+  expect(requests.some(isSummary)).toBe(false)
+  expect(lane.projection().parts.at(-1)).toMatchObject({ kind: 'error', fault: { kind: 'context-overflow' } })
+  expect(partsOf(lane, 'user')).toEqual([...WORDS, '继续'])
+
+  adoptPausedList(NOTHING_PAUSED, Date.now())
+  await lane.execute({ kind: 'prompt', text: '再来一次' })
+  expect(partsOf(lane, 'tidied')).toHaveLength(1)
+  expect(partsOf(lane, 'assistant-text').at(-1)).toBe('好的')
 })
 
 it('整理到一半按停：停得住，之后不再发请求，对话原样', async () => {
