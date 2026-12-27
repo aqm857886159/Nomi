@@ -15,7 +15,7 @@ export async function elicitCreativeGateDecision(
   const projectId = typeof args.projectId === 'string' ? args.projectId : ''
   const runId = typeof args.runId === 'string' ? args.runId : ''
   const gateId = typeof args.gateId === 'string' ? args.gateId : ''
-  const projection = await invokeForRequest('production.get', { projectId, runId }) as Record<string, unknown>
+  const projection = await invokeForRequest('production.get', { projectId, leaseHandle: args.leaseHandle, runId }) as Record<string, unknown>
   const gates = Array.isArray(projection.gates) ? projection.gates as Array<Record<string, unknown>> : []
   const gate = gates.find((candidate) => candidate.gateId === gateId && candidate.status === 'waiting')
   if (!gate) throw new Error(`Production gate is not waiting: ${gateId}`)
