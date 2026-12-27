@@ -10,6 +10,7 @@ import ts from 'typescript'
 import { trackedFiles } from './lib/gitPaths.mjs'
 import { tscCommand } from './lib/tsc-run.mjs'
 import { TYPECHECK_PROJECTS } from './lib/typecheckProjects.mjs'
+import { makeTempDir } from './_test-temp.mjs'
 import { TYPECHECK_JOBS, runTypecheckJobs } from './typecheck.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -30,6 +31,19 @@ test('检查用原生 7，旧 API 和产出仍用相同的兼容编译器', () =
   const { scripts } = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'))
   for (const name of ['replay:shadow', 'test:agent-runtime', 'test:agent-system:l1', 'test:agent-system:m0-m1']) {
     assert.match(scripts[name], /node scripts\/lib\/tsc-run\.mjs -p tests\/agent-(runtime|system)\/tsconfig\.json/)
+  }
+})
+
+test('编译测试前清掉旧产物：源码删了的测试不会接着跑；.tmp 以外的输出目录不动', () => {
+  const dir = makeTempDir('tsc-run-')
+  const cli = path.join(repoRoot, 'scripts/lib/tsc-run.mjs')
+  fs.writeFileSync(path.join(dir, 'kept.test.mts'), 'export const kept = 1\n')
+  for (const [outDir, left] of [['.tmp/out', ['kept.test.mjs']], ['dist', ['gone.test.mjs', 'kept.test.mjs']]]) {
+    fs.mkdirSync(path.join(dir, outDir), { recursive: true })
+    fs.writeFileSync(path.join(dir, outDir, 'gone.test.mjs'), '')
+    fs.writeFileSync(path.join(dir, 'tsconfig.json'), JSON.stringify({ compilerOptions: { module: 'nodenext', types: [], outDir }, files: ['kept.test.mts'] }))
+    execFileSync(process.execPath, [cli, '-p', path.join(dir, 'tsconfig.json')])
+    assert.deepEqual(fs.readdirSync(path.join(dir, outDir)).sort(), left)
   }
 })
 

@@ -13,6 +13,7 @@
  *   发出 = 画布那条 `buildCatalogTaskRequest` → `runTask`；外部助手那条走真宿主的编译口（`videoCompileOptions` 给的参数表）。
  * 出站全部被 installFetchCapture 接走（第一格先证明这一点），不连任何供应商。
  */
+import { isDeepStrictEqual } from "node:util";
 import { afterAll, describe, expect, it, vi } from "vitest";
 
 vi.mock("electron", async () => {
@@ -104,9 +105,6 @@ const { createGenerationRuntimeAdapter } = await import("../capabilityCore/gener
 const bootstrap = createGenerationProviderBootstrap(catalog, { catalogReader: () => store.readCatalog() });
 const registry = createCatalogModuleRegistry(catalog, { readinessByProvider: bootstrap.readinessByProvider });
 const videoCandidates = deriveUsableVideoModelCandidates();
-
-/** 不走网络、靠本机装的程序发的供应商（即梦 CLI 等）：抓不到报文，真跑又会用创作者自己的账号，一律不发。 */
-const sentByLocalProgram = new Set(catalog.mappings.filter((mapping) => mapping.create?.process).map((mapping) => mapping.vendorKey));
 
 type Row = { vendor: string; modelKey: string; kind: "video" | "image" | "audio"; archetype: ModelArchetype; option: ModelOption };
 const rows: Row[] = catalog.models.flatMap((model): Row[] => {
@@ -204,8 +202,7 @@ function pricingFor(key: string, declared: ModelParameterControl): ModelPricing 
 function priceOnNode(row: Row, node: GenerationCanvasNode, pricing: ModelPricing): number | undefined {
   const payload = priceRequest(node, { nodes: [node], edges: [] });
   if (!payload) return undefined;
-  const now = store.readCatalog();
-  const priced = { ...now, models: now.models.map((model) => model.vendorKey === row.vendor && model.modelKey === row.modelKey ? { ...model, pricing: { ...pricing, specCosts: [...pricing.specCosts] } } : model) };
+  const priced = { ...catalog, models: catalog.models.map((model) => model.vendorKey === row.vendor && model.modelKey === row.modelKey ? { ...model, pricing: { ...pricing, specCosts: [...pricing.specCosts] } } : model) };
   const price = quoteFinalRequest(payload, priced);
   return price && price.kind !== "unknown" && price.origin === "catalog" ? price.credits : undefined;
 }
@@ -225,9 +222,10 @@ function bodyOf(call: CapturedCall | undefined): Record<string, unknown> {
   return sink;
 }
 
-/** 画布那条：节点 → 请求 → 引擎 A（画布单镜、批量确认、Run 共用的那一处出口）。 */
+/** 画布那条：节点 → 请求 → 引擎 A（画布单镜、批量确认、Run 共用的那一处出口）。引擎只看请求：请求一样，报文就一样。 */
+const requestOf = (node: GenerationCanvasNode) => buildCatalogTaskRequest(node, { references: resolveGenerationReferences(node, { nodes: [node], edges: [] }) }).request;
 async function sendNode(node: GenerationCanvasNode): Promise<Sent> {
-  const request = buildCatalogTaskRequest(node, { references: resolveGenerationReferences(node, { nodes: [node], edges: [] }) }).request;
+  const request = requestOf(node);
   const sent = await driveEngineA(capture, {
     vendorKey: String(metaOf(node).vendor), kind: request.kind, prompt: request.prompt,
     extras: { ...(request.extras as Record<string, unknown>), projectId: PROJECT_ID },
@@ -438,7 +436,7 @@ function createdNode(row: Row, plan: StoryboardPlan, shot: PlanShot): Generation
  * 所以必填槽在投影之后再放上——相当于这一镜挂了锚点。
  */
 function writtenBackNode(row: Row, plan: StoryboardPlan, shot: PlanShot): GenerationCanvasNode {
-  const node = canvasNode(row, shot.modeId!, {});
+  const node = canvasNode(row, shot.modeId!, { modelLabel: row.option.label });
   const projected = projectShotOntoNodeByPlanMode(plan, shot, node);
   return { ...node, ...projected, meta: { ...(projected.meta ?? metaOf(node)), ...requiredSlotMeta(modeOf(row, shot.modeId!)) } } as GenerationCanvasNode;
 }
@@ -485,28 +483,45 @@ describe("行上的秒数新模型收不下：行上写的 = 节点存的 = 约�
     return [...values].sort((a, b) => Math.abs(a - seconds) - Math.abs(b - seconds) || a - b)[0]!;
   }
 
-  /** 真发出过报文的方式：有几个方式在参数之外就被供应商规则拦下（例如还缺素材），那里只能比「拦得一样」。 */
-  const reachedTheWire = new Set<string>();
+  /** 比请求用：值是 undefined 的键等于没写。 */
+  const plainRequestOf = (node: GenerationCanvasNode) => JSON.parse(JSON.stringify(requestOf(node))) as ReturnType<typeof requestOf>;
+  /** 同一镜新建出来的节点和请求只造一次：20 个秒数里很多落到同一档。 */
+  const madeOnce = new Map<string, { node: GenerationCanvasNode; request: ReturnType<typeof requestOf> }>();
+  function created(row: Row, shot: PlanShot) {
+    const key = `${row.vendor} ${JSON.stringify(shot)}`;
+    const made = madeOnce.get(key);
+    if (made) return made;
+    const node = createdNode(row, planWith(shot), shot);
+    const fresh = { node, request: plainRequestOf(node) };
+    madeOnce.set(key, fresh);
+    return fresh;
+  }
 
-  async function expectSameSeconds(row: Row, shot: PlanShot, seconds: number, send = true): Promise<string[]> {
+  /**
+   * 发出去的那一处比请求：引擎只看请求，和「行上直接写着 seconds 秒」那个节点的请求一字不差，报文就一样；请求里带的就是 seconds。
+   * 每格都真发要两百多秒，请求一样时一个字也多验不出来，所以只有 `send`（下面点名的几例）真发出去比报文。
+   */
+  async function expectSameSeconds(row: Row, shot: PlanShot, seconds: number, send = false): Promise<string[]> {
     const wrong: string[] = [];
     const where = `${row.vendor}/${row.modelKey}/${shot.modeId} 写着 ${shot.durationSec} 秒，该是 ${seconds} 秒`;
     const declared = rawDeclaration(row, shot.modeId!, "duration")!;
     const headline = rowHeadlineSeconds(row, shot);
     if (!headline || !new RegExp(`^${seconds}(\\D|$)`).test(headline)) wrong.push(`${where}：行上写 ${headline}`);
-    const plan = planWith(shot);
-    const exact = !send || sentByLocalProgram.has(row.vendor) ? null : await sendNode(createdNode(row, planWith({ ...shot, durationSec: seconds }), { ...shot, durationSec: seconds }));
-    if (exact && !exact.failure) reachedTheWire.add(blockedKey(row, shot.modeId!));
-    for (const [path, node] of [["新建节点", createdNode(row, plan, shot)], ["写回节点", writtenBackNode(row, plan, shot)]] as const) {
+    const exact = created(row, { ...shot, durationSec: seconds });
+    const back = writtenBackNode(row, planWith(shot), shot);
+    for (const [path, { node, request }] of [["新建节点", created(row, shot)], ["写回节点", { node: back, request: plainRequestOf(back) }]] as const) {
       const stored = admitNumber(metaOf(node).duration);
       if (stored !== seconds) wrong.push(`${where}：${path}存 ${stored}`);
       if (declared.type === "select") {
         const price = priceOnNode(row, node, pricingFor("duration", declared));
         if (price !== 100 + seconds) wrong.push(`${where}：${path}约价按 ${price === undefined ? "报不出" : price - 100} 秒`);
       }
-      if (!exact) continue;
+      const asked = admitNumber((request.extras as Record<string, unknown>).duration);
+      if (asked !== seconds) wrong.push(`${where}：${path}的请求里是 ${asked} 秒`);
+      if (!isDeepStrictEqual(request, exact.request)) wrong.push(`${where}：${path}的请求不一样 ${JSON.stringify(request)}，该是 ${JSON.stringify(exact.request)}`);
+      if (!send) continue;
       const sent = await sendNode(node);
-      if (JSON.stringify(sent) !== JSON.stringify(exact)) wrong.push(`${where}：${path}发 ${sent.failure ?? JSON.stringify(sent.body)}`);
+      if (sent.failure || !isDeepStrictEqual(sent, await sendNode(exact.node))) wrong.push(`${where}：${path}发 ${sent.failure ?? JSON.stringify(sent.body)}`);
     }
     return wrong;
   }
@@ -519,7 +534,7 @@ describe("行上的秒数新模型收不下：行上写的 = 节点存的 = 约�
       const switched = updateShotAt(planWith(seedance), 0, planModelSelection(modelKey, vendor)).shots[0]!;
       // 创作者写的秒数不改写：换回 Seedance 还是他选的那个。
       expect(switched).toMatchObject({ modelKey, modelVendor: vendor, durationSec: seconds });
-      expect(await expectSameSeconds(row, { ...switched, modeId: row.archetype.defaultModeId }, 4)).toEqual([]);
+      expect(await expectSameSeconds(row, { ...switched, modeId: row.archetype.defaultModeId }, 4, true)).toEqual([]);
     });
 
   it("目录里每个有时长的视频方式 × 1 到 20 秒：四处是同一个数", async () => {
@@ -531,15 +546,13 @@ describe("行上的秒数新模型收不下：行上写的 = 节点存的 = 约�
         if (!declared || BLOCKED_BEFORE_PARAMS.has(blockedKey(row, mode.id)) || !modeTransportFor(mode, row.archetype, row.vendor)) continue;
         for (let seconds = 1; seconds <= 20; seconds += 1) {
           cells += 1;
-          // 行上、节点、约价每一秒都比；报文比三处：低于下限、中间、高于上限。
-          wrong.push(...await expectSameSeconds(row, rowShot(row, mode.id, seconds), expectedSeconds(declared, seconds), [1, 5, 20].includes(seconds)));
+          wrong.push(...await expectSameSeconds(row, rowShot(row, mode.id, seconds), expectedSeconds(declared, seconds)));
         }
       }
     }
     expect(cells).toBeGreaterThan(3000);
-    expect(reachedTheWire.size, [...reachedTheWire].join(" ")).toBeGreaterThan(150);
     expect(wrong.slice(0, 40), `${wrong.length} 处对不上`).toEqual([]);
-  }, 600_000);
+  });
 });
 
 describe("旧目录配置（时长键叫 durationSeconds）的模型在分镜行改时长（设计卡 ★9.12：先复现）", () => {
