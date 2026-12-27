@@ -409,6 +409,7 @@ export function startRpcServer(options: RpcServerOptions): Promise<RpcServerHand
           makeGateway: (projectId) => createProjectGateway(projectId, requestController.signal),
           productionRuns,
           origin: { host: origin },
+          ...(hasMcpTransportClaims ? { mcpCaller: true } : {}),
           generationContext: options.generationContext,
           generationPlanning: options.generationPlanning,
           projectRevisionResolver: options.projectRevisionResolver,
