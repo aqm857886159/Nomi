@@ -5,6 +5,7 @@ import i18n from '../../../i18n'
 import { useFilmstrip } from '../../../media/useFilmstrip'
 import type { GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
+import { loadTimeline } from '../../timeline/kernel/timelineSavedForm'
 import type { TimelineClip } from '../../timeline/timelineTypes'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { useResidentTimelineReferences } from '../resident/timelineAgentSurface'
@@ -38,11 +39,10 @@ describe('the selected clip keeps its own take and title', () => {
       return null
     }
     try {
-      state.timeline = {
-        ...timeline,
-        tracks: [{ id: 'videoTrack', type: 'visual', label: '', clips: [{ ...clip, id: 'head', label: '开头', offsetStartFrame: 0 }, clip] }],
+      state.timeline = loadTimeline({
+        tracks: [{ id: 'videoTrack', type: 'video', label: '', clips: [{ ...clip, id: 'head', label: '开头', offsetStartFrame: 0 }, clip] }],
         textClips: [{ id: 'caption', style: 'caption', text: '字幕', startFrame: 1, endFrame: 15 }],
-      }
+      }).timeline
       state.selectedTimelineClipIds = ['cut', 'caption', 'head', 'cut', 'missing']
       state.deselectTimelineItem = remove
       renderToStaticMarkup(<Selection />)
