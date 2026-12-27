@@ -2399,6 +2399,10 @@
       "reason": "对话里照片子拍的三张卡：先拍的那一镜、新旧两条挑一条、片子剪好了，都指向画布上那几镜"
     },
     {
+      "path": "src/workbench/ai/pointer/RemakePicturesCard.tsx",
+      "reason": "对话里照片子拍的一张卡：参考图出好了放大给他认，指向画布上那几张图；放大看用现成的素材预览窗"
+    },
+    {
       "path": "src/workbench/ai/pointer/remakeFilmFacts.ts",
       "reason": "对话里照片子拍的三张卡：先拍的那一镜、新旧两条挑一条、片子剪好了，都指向画布上那几镜"
     },
