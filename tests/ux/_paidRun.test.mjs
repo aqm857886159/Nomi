@@ -383,7 +383,7 @@ const PRODUCT_FILES = [...PRODUCT_SOURCE_DIRS, ':(exclude)*.test.*', ':(exclude)
 /** 产品源码里（src/、electron/，不含测试文件）有没有这句原文：git grep 搜工作树（含还没 add 的新文件）。 */
 function inProductSource(text) {
   try {
-    execFileSync('git', ['grep', '--untracked', '-q', '-F', '-e', text, '--', ...PRODUCT_FILES], { cwd: repoRoot, stdio: 'pipe' })
+    execFileSync('git', ['grep', '--untracked', '-I', '-q', '-F', '-e', text, '--', ...PRODUCT_FILES], { cwd: repoRoot, stdio: 'pipe' })
     return true
   } catch (error) {
     if (error.status === 1) return false
@@ -407,7 +407,7 @@ function scanBuildMarkers(scripts, cwd = repoRoot) {
     fs.writeFileSync(patterns, lines.join('\n') + '\n')
     let files
     try {
-      files = gitPaths(['grep', '--untracked', '--no-color', '-l', '-F', '-f', patterns, '--', ...PRODUCT_FILES], { cwd, stdio: 'pipe' })
+      files = gitPaths(['grep', '--untracked', '-I', '--no-color', '-l', '-F', '-f', patterns, '--', ...PRODUCT_FILES], { cwd, stdio: 'pipe' })
     } catch (error) {
       if (error.status !== 1 || error.signal || error.code || error.stderr?.length) throw error
       files = []
@@ -458,15 +458,18 @@ describe('build markers stay in product source (zero cost, before any paid day)'
       fs.writeFileSync(path.join(cwd, 'src', 'ignored.ts'), 'ignored')
       fs.writeFileSync(path.join(cwd, 'src', 'guard.test.ts'), 'test-only')
       fs.writeFileSync(path.join(cwd, 'src', '__tests__', 'only.ts'), 'in-tests')
+      fs.writeFileSync(path.join(cwd, 'src', 'image.dat'), Buffer.from('\0binary-only'))
       const scripts = new Map([
         ['a.mjs', "run({ buildMarkers: ['-同一行', '同一', '下半段', 'ignored', 'test-only', 'in-tests'] })"],
-        ['b.mjs', "run({ buildMarkers: [`上半段\n下半段`, 'ignored'] })"],
+        ['b.mjs', "run({ buildMarkers: [`上半段\n下半段`, 'ignored', 'binary-only'] })"],
       ])
       const expected = paidBuildMarkerProblems([...scripts.keys()], (file) => scripts.get(file), {
         sourceIncludes: (text) => ['-同一行', '同一', '下半段'].includes(text), uiTextOf: uiText,
       })
-      expect(expected).toHaveLength(5)
+      expect(expected).toHaveLength(6)
       expect(scanBuildMarkers(scripts, cwd)).toEqual(expected)
+      fs.writeFileSync(path.join(cwd, 'src', 'valid.ts'), '上半段\n下半段\nbinary-only\nignored\ntest-only\nin-tests')
+      expect(scanBuildMarkers(scripts, cwd)).toEqual([])
     } finally {
       cleanupTestTemp(cwd)
     }
