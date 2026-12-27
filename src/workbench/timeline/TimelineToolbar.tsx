@@ -150,10 +150,10 @@ function NamedTool({ hint, label, pressed, icon, onClick, ...props }: { hint?: s
 /** 看多大一段。改片子和看留过的一版时都在，看的是眼前那一份。 */
 function ZoomTools({ run, viewportWidth }: Pick<TimelineToolbarProps, 'run' | 'viewportWidth'>): JSX.Element {
   const { t } = useTranslation()
-  const { scale, fps, ...timeline } = useWorkbenchStore(shownTimeline)
+  const shown = useWorkbenchStore(shownTimeline)
   const setTimelineZoom = useWorkbenchStore((state) => state.setTimelineZoom)
-  const duration = computeTimelineDuration({ ...timeline, scale, fps })
-  const lowest = Math.log2(minTimelineScale(duration, viewportWidth, fps))
+  const duration = computeTimelineDuration(shown)
+  const lowest = Math.log2(minTimelineScale(duration, viewportWidth, shown.fps))
   return (
     <div role="group" aria-label={t('timelineEditor.toolbar.zoom')} className={cn('flex flex-none items-center gap-0.5', duration === 0 && 'opacity-[0.45]')} inert={duration === 0}>
       <Tool small item="zoom-out" label={t('timelineEditor.zoomOut')} shortcut="−" icon={<IconMinus />} onClick={() => run({ type: 'zoom', direction: 'out' })} />
@@ -165,7 +165,7 @@ function ZoomTools({ run, viewportWidth }: Pick<TimelineToolbarProps, 'run' | 'v
         min={lowest}
         max={Math.log2(TIMELINE_MAX_SCALE)}
         step={0.05}
-        value={Math.log2(scale)}
+        value={Math.log2(shown.scale)}
         onChange={(value) => setTimelineZoom(2 ** value)}
       />
       <Tool small item="zoom-in" label={t('timelineEditor.zoomIn')} shortcut="＋" icon={<IconPlus />} onClick={() => run({ type: 'zoom', direction: 'in' })} />

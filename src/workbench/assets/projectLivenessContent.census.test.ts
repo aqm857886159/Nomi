@@ -42,6 +42,7 @@ const WORKBENCH_ADDRESS_FIELDS: AddressVerdicts<ReturnType<typeof useWorkbenchSt
   timeline: true, unreadTimelineContent: true, storyboardDesignsByDocumentId: true, projectAgentDraftIntent: true, selectedLibraryPrompt: true,
   projectAgentAttachments: true,
   timelineHistory: true, detachedTimelineClips: true, timelineClipboard: true,
+  timelineVersionsOpen: '正在看的那一版从盘上的历史版本读出来，它用着的文件已经记在 useTimelineVersionStore.files',
   projectAgentRecoveredDrafts: true, // 窗口寿命，不在归类表里；装配口单独读它（recoveredAgentDrafts）
 }
 const CANVAS_ADDRESS_FIELDS: AddressVerdicts<ReturnType<typeof useGenerationCanvasStore.getState>> = {

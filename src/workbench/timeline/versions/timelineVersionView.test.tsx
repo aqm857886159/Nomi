@@ -109,7 +109,7 @@ describe('看着旧版时', () => {
     改字幕: () => store().updateTimelineTextClip(store().timeline.textClips[0].id, '没有'),
     挪字幕: () => store().retimeTimelineTextClip(store().timeline.textClips[0].id, 40, 80),
     摆字幕: () => store().updateTimelineTextClipTransform(store().timeline.textClips[0].id, { scale: 2 }),
-    字幕字体: () => store().updateTimelineTextClipFont(store().timeline.textClips[0].id, 'serif'),
+    字幕字体: () => store().updateTimelineTextClipFont(store().timeline.textClips[0].id, 'songti'),
     加一种画幅: () => store().setCompositionAspect('1:1'),
     去一种画幅: () => store().dropCompositionAspect(store().timeline.aspects![0]),
   }
