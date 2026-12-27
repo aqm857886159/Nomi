@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect } from "vitest";
 import { executeMultipartOperation, runMultipartProfileOperation } from "./multipartOperation";
 import { OPENAI_MULTIPART_IMAGE_EDIT_OP } from "./newapiTransport";
 import { taskTemplateParams } from "./taskParams";
@@ -91,7 +91,6 @@ describe("multipart 图生图（/v1/images/edits）请求装配", () => {
         apiKey: "k",
         request: { prompt: "改图", extras: { referenceImages: ["nomi-local://adapter-test/reference.png"] } } as never,
         operation: OPENAI_MULTIPART_IMAGE_EDIT_OP,
-        stage: "create",
         localAssetReader: () => ({ bytes: Buffer.from([1, 2, 3, 4]), contentType: "image/png", fileName: "ref.png" }),
       },
       async (_u, _h, _q, form) => {
@@ -102,22 +101,6 @@ describe("multipart 图生图（/v1/images/edits）请求装配", () => {
     const files = sentForm!.getAll("image[]") as File[];
     expect(files).toHaveLength(1);
     expect(files[0].size).toBe(4);
-  });
-
-  // 2026-10-22 那条规则（参考只在提交那一步交）只管到了 JSON 路；multipart 路在它前面就返回了，
-  // 用户自配的映射把文件写进查询步，每轮询一次就重读、重传一遍。
-  it.each([
-    ["query", "nomi-local://asset/p/a.png"], ["query", "https://cdn.test/a.png"], ["result", "nomi-local://asset/p/a.png"],
-  ] as const)("%s 步要传文件（%s）→ 当场报错，一个字节不读、一个请求不发", async (stage, url) => {
-    const localAssetReader = vi.fn(() => null);
-    const send = vi.fn(async () => ({}));
-    await expect(runMultipartProfileOperation({
-      vendor: { key: "v", baseUrlHint: "https://x" } as never, model: { modelKey: "gpt-image-2" } as never, apiKey: "k",
-      request: { prompt: "改图", extras: { referenceImages: [url] } } as never,
-      operation: OPENAI_MULTIPART_IMAGE_EDIT_OP, stage, localAssetReader,
-    }, send)).rejects.toThrow(/任务已经提交/);
-    expect(localAssetReader).not.toHaveBeenCalled();
-    expect(send).not.toHaveBeenCalled();
   });
 
   it("取字节失败（resolver 返 null）→ 抛，不静默丢图发半套", async () => {

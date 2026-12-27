@@ -2,7 +2,7 @@ import { checkpointPaidResponse, checkpointProfileCreate } from "./productionRun
 import { profileMediaResponseHandler, profileMediaTaskResult, profileResponseReceipt } from "./capabilityCore/generationOutputMaterializer";
 import crypto from "node:crypto";
 import { assertLocalAssetTransportReady } from "./catalog/assetLocalization";
-import { assertNoReferencesOutsideSubmit, stageSubmitsReferences } from "./catalog/referenceStage";
+import { assertFollowUpReferenceFreeBeforeSpend, assertNoReferencesOutsideSubmit, stageSubmitsReferences } from "./catalog/referenceStage";
 import { assetIngestionResolver, assetLocalizationOptions, localizeForSend } from "./catalog/assetTransportRuntime";
 import { readNomiLocalAsset, postJsonForAssetUpload, postMultipartForAssetUpload, putBinaryForAssetUpload } from "./assets/localAssetFile";
 import { writeGeneratedAsset, writeGeneratedDeterministicAsset } from "./assets/projectAssetStore";
@@ -16,12 +16,13 @@ import { extractProviderCostActual, readApimartRequestLogSettlement, type Provid
 import { traceVendorCompleted, traceVendorRequested } from "./events/vendorCallTrace";
 import { localizeTaskAsset, localizeTaskAssets } from "./assets/localizeTaskAsset";
 export { localizeTaskAsset };
+import { landTaskLastFrame } from "./assets/landTaskLastFrame";
 import { extractTaskId as extractTaskIdShared } from "./ai/requestPipeline";
 import { assertCanonicalAntigravityOperation, executeProcessOperation, prepareAntigravityCreateOperation } from "./catalog/processOperation"; import type { AntigravityProcessStage } from "./catalog/antigravityCatalog";
 import { executeTextTask } from "./textTaskRunner";
 import { runAudioTask } from "./audioTaskRunner";
 import { firstString, trim, type JsonRecord } from "./jsonUtils";
-import { taskFailureMessageFromResponse } from "./tasks/responseParsing"; import { expectedMediaKind, readTaskResponse, requestEchoUrls } from "./tasks/taskResultReading";
+import { taskFailureMessageFromResponse } from "./tasks/responseParsing"; import { expectedMediaKind, readTaskLastFrame, readTaskResponse, requestEchoUrls } from "./tasks/taskResultReading";
 import { layersForLandedResult } from "./tasks/taskLayerReading";
 import { taskCache } from "./tasks/taskCache";
 import { tagNomiError } from "./shared/nomiErrorCodes";
@@ -256,6 +257,9 @@ export async function buildProfileTaskResult(input: {
     materialize: (url, index) => input.projectId
       ? localizeTaskAsset(input.projectId, url, type, input.nodeId, input.vendor, certification.evidence[index])
       : Promise.resolve(unlocalizedTaskAsset(type, url)) });
+  const lastFrame = status === "succeeded" && type === "video" && input.projectId && assets[0]
+    ? await landTaskLastFrame(input.projectId, input.vendor, readTaskLastFrame({ vendorKey: input.vendor?.key, parameters: input.request.extras, createBody: input.mapping.create.body, response, videoUrl: assetUrls[0], echoUrls: requestEchoUrls(input.request.extras) }))
+    : undefined;
   const logSettlement = (status === "succeeded" || status === "failed") && telemetry.settledCredits === undefined && Boolean(input.mapping.query) && input.operation !== input.mapping.create && (!input.mapping.result || input.operation === input.mapping.result)
     ? await readApimartRequestLogSettlement({ vendor: input.vendor, apiKey: input.apiKey, taskId, status })
     : undefined;
@@ -272,7 +276,7 @@ export async function buildProfileTaskResult(input: {
       id: taskId,
       kind: input.request.kind,
       status,
-      assets,
+      assets: lastFrame ? [{ ...assets[0], lastFrame }, ...assets.slice(1)] : assets,
       raw: input.response,
       ...telemetry,
       ...(settledCredits !== undefined ? { settledCredits } : {}),
@@ -340,6 +344,7 @@ async function dispatchTask(
     return runAudioTask({ vendor, model, apiKey, request, kind, taskId, projectId, nodeId, mapping });
   }
   if (mapping) {
+    assertFollowUpReferenceFreeBeforeSpend(mapping);
     await validateProfileRequestBeforeSpend({ vendor, model, apiKey, request, operation: mapping.create });
     const uploadCatalog = readCatalog();
     if (!mapping.create.multipart && !mapping.create.process) {

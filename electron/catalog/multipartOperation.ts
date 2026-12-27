@@ -9,9 +9,8 @@ import { readNomiLocalAsset } from "../assets/localAssetFile";
 import { appFetch } from "../appFetch";
 import { templateContext, buildProfileHttpRequest } from "./profileHttpRequest";
 import type { HttpOperation, Model, Vendor } from "./types";
-import type { ProfileOperationStage, TaskRequest } from "../runtime";
+import type { TaskRequest } from "../runtime";
 import type { LocalAssetReader } from "./assetLocalization";
-import { assertNoReferencesOutsideSubmit } from "./referenceStage";
 
 type MultipartSpec = NonNullable<HttpOperation["multipart"]>;
 
@@ -45,14 +44,6 @@ export type MultipartSender = (form: FormData) => Promise<unknown>;
 
 const REF_URL_RE = /^(https?:\/\/|nomi-local:\/\/|data:|blob:|\/)/i;
 
-/** 整 token 渲染 → string | string[]；只留 URL 形状的值。 */
-function multipartFileUrls(spec: MultipartSpec, context: Record<string, unknown>): string[] {
-  const source = renderTemplateValue(spec.fileSource || spec.imageSource, context);
-  return (Array.isArray(source) ? source : [source]).filter(
-    (u): u is string => typeof u === "string" && REF_URL_RE.test(u.trim()),
-  );
-}
-
 /** 渲染 multipart op → FormData → 发送。文本字段走模板；fileSource 解析出的参考媒体逐个上传。 */
 export async function executeMultipartOperation(input: {
   multipart: MultipartSpec;
@@ -79,8 +70,11 @@ export async function executeMultipartOperation(input: {
     }
   }
 
-  // 2. 参考媒体 URL(s)。
-  const urls = multipartFileUrls(spec, input.context);
+  // 2. 参考媒体 URL(s)。整 token 渲染 → string | string[]；只留 URL 形状的值。
+  const source = renderTemplateValue(fileSource, input.context);
+  const urls = (Array.isArray(source) ? source : [source]).filter(
+    (u): u is string => typeof u === "string" && REF_URL_RE.test(u.trim()),
+  );
   const picked = fileField ? (spec.multiple ? urls : urls.slice(0, 1)) : [];
   if (fileField && picked.length === 0) {
     const missingFile = `${fileKind === "image" ? "图生图缺参考图" : "缺少待上传媒体"}：multipart 端点需要至少一个文件`;
@@ -138,8 +132,6 @@ export async function runMultipartProfileOperation(
   input: {
     vendor: Vendor; model: Model; apiKey: string; request: TaskRequest; operation: HttpOperation;
     providerMeta?: Record<string, unknown>;
-    /** 任务走到哪一步：查任务 / 取结果不许再传参考，规则归 referenceStage。 */
-    stage: ProfileOperationStage;
     /** 调用方注入的本地资产读取口（认证探针用它喂 fixture 参考图）。缺省走生产解析器。 */
     localAssetReader?: LocalAssetReader;
   },
@@ -148,10 +140,6 @@ export async function runMultipartProfileOperation(
   // 与 JSON 路共用 profileHttpRequest 构造（P1 不另造一套）：context 渲染 multipart.fields，built 出 url/headers。
   const context = templateContext(input.request, input.model, input.apiKey, input.providerMeta || {}, input.operation);
   const built = buildProfileHttpRequest(input);
-  const spec = input.operation.multipart!;
-  assertNoReferencesOutsideSubmit(input.stage, {
-    url: built.url, query: built.query, body: renderTemplateValue(spec.fields || {}, context), files: multipartFileUrls(spec, context),
-  });
   // JSON 路一直尊重 localAssetReader（runtime.ts:269），multipart 路此前写死生产解析器 → 认证探针注进来的
   // fixture 参考图（nomi-local://adapter-test/…）取不到字节，multipart 改图通道**永远认证不过**，于是该模型
   // 落库时没有 image_edit mapping，用户连了参考图只会看到「没有图生图通道」。真实用户的 http/data/nomi-local
@@ -164,7 +152,7 @@ export async function runMultipartProfileOperation(
       }
     : resolveReferenceMediaBytes;
   return executeMultipartOperation({
-    multipart: spec,
+    multipart: input.operation.multipart!,
     context,
     resolveFile,
     send: (form) => sendMultipart(built.url, built.headers, built.query, form),

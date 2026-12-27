@@ -73,7 +73,7 @@ function jsonBodyModel(request: TaskRequest, model: Model, operation: HttpOperat
 async function multipartModel(request: TaskRequest, model: Model): Promise<unknown> {
   let sent: FormData | null = null;
   await runMultipartProfileOperation(
-    { vendor: relayVendor(), model, apiKey: "sk-test", request, operation: OPENAI_MULTIPART_IMAGE_EDIT_OP, stage: "create" },
+    { vendor: relayVendor(), model, apiKey: "sk-test", request, operation: OPENAI_MULTIPART_IMAGE_EDIT_OP },
     async (_url, _headers, _query, form) => {
       sent = form;
       return { data: [{ url: "https://relay.test/out.png" }] };
