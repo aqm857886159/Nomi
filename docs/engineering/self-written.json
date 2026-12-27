@@ -2103,6 +2103,10 @@
       "reason": "本机项目位置表的行格式与保全。完整表和残表用同一个校验口，恢复前独占留存用户的原字节。"
     },
     {
+      "path": "src/workbench/library/useProjectSyncActions.ts",
+      "reason": "项目库的打开、重查及副本选择共用同一打开意图。打开冲突副本不能确认原件的新内容，晚到的回执不能改开另一个项目。"
+    },
+    {
       "path": "electron/workspace/workspaceRegistryOrigins.ts",
       "reason": "按项目身份、原生目录和已确认正本判断同级改名。区别首见原件、已移除项目、移动与复制，不能误接同名副本。"
     },

@@ -62,8 +62,9 @@ export async function rememberLegacyOrigins(settingsRoot: string, observed: Read
       if (exists || !await verifiedWorkspaceSnapshot(id, prior, rootPath)
         || instance !== await nativeDirectoryInstanceAsync(rootPath)) return;
       await fsp.writeFile(file, instance, { flag: "wx", mode: 0o600 });
-    } catch {
+    } catch (error) {
       // 无法补证不影响列出旧项目。此后改名只能由用户选回。
+      if ((error as NodeJS.ErrnoException)?.code !== "EEXIST") logWarn("workspace", "legacy-origin-unavailable", { projectId: id });
     }
   })));
 }
