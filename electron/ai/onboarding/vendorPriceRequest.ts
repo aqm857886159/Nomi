@@ -358,7 +358,7 @@ export function renderFinalPriceRequest(
 
 /** 只有省略数量才表示一份。损坏的数量在常规和粗估路径都不得转成一。 */
 function priceOutputCount(body: Record<string, unknown>): number {
-  const raw = body.n === undefined ? body.count : body.n
+  const raw = body.n !== undefined ? body.n : body.num_images !== undefined ? body.num_images : body.count
   if (raw === undefined) {
     // 批量放大（upscale）省略 n 时，每张输入图对应一张输出图（1–14 张）。
     if ((body.task === 'upscale' || body.generation_type === 'upscale')

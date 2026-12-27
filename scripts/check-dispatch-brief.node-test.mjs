@@ -331,6 +331,7 @@ describe('调用方作答', () => {
 
 describe('归谁：实现线和设计线派工前点名现成库或唯一主人', () => {
   const design = `${GOOD}\n${CALLER_NONE}`
+  // 注入空热点列表，避免单测结果随主干近 14 天真实提交记录漂移。
   const checkDesign = (line, extra = {}) => checkDispatchBrief(`${design}\n${line}`, { design: true, hotspots: [], ...extra })
 
   test('实现线点名现成库、设计线点名唯一主人均通过', () => {
