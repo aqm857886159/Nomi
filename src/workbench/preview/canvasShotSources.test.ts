@@ -72,17 +72,20 @@ describe('selectCanvasShotSources', () => {
     expect(selectCanvasShotSources(nodes).map((s) => s.nodeId)).toEqual(['numbered', 'high', 'low'])
   })
 
-  // 画布上每张卡都会自动领存储号，所以「没归进分镜」只能看它挂没挂在哪份分镜上，不能看有没有号。
+  // 画布上每张卡都会自动领存储号，所以「归没归进分镜」不能看有没有号。
   it('分镜里的镜头按镜号在前；没归进分镜的，视频排在图片前面，各自保持原来的先后', () => {
     const image = (id: string, shotIndex: number, meta = {}) => withResult(id, { kind: 'image', shotIndex, meta, result: { id: `r-${id}`, type: 'image', url: `${id}.png`, createdAt: 0 } })
     const nodes = [
       image('定妆一', 1), image('定妆二', 2), withResult('片子一', { shotIndex: 3 }), withResult('片子二', { shotIndex: 4 }),
       withResult('没领号的片子', { categoryId: 'cast' }),
-      withResult('第二镜', { shotIndex: 6, meta: { storyboardDesignId: 'd', shotId: 's2' } }),
-      image('第一镜还是图', 5, { storyboardDesignId: 'd', shotId: 's1' }),
+      withResult('文稿分镜第二镜', { shotIndex: 6, meta: { storyboardDesignId: 'd', shotId: 's2' } }),
+      image('文稿分镜第一镜还是图', 5, { storyboardDesignId: 'd', shotId: 's1' }),
+      withResult('助手分镜第二镜', { shotIndex: 8, meta: { productionRunId: 'run', productionShotId: 'p2' } }),
+      image('助手分镜第一镜还是图', 7, { productionRunId: 'run', productionShotId: 'p1' }),
     ]
-    expect(selectCanvasShotSources(nodes).map((s) => s.nodeId))
-      .toEqual(['第一镜还是图', '第二镜', '片子一', '片子二', '没领号的片子', '定妆一', '定妆二'])
+    expect(selectCanvasShotSources(nodes).map((s) => s.nodeId)).toEqual([
+      '文稿分镜第一镜还是图', '文稿分镜第二镜', '助手分镜第一镜还是图', '助手分镜第二镜', '片子一', '片子二', '没领号的片子', '定妆一', '定妆二',
+    ])
   })
 
   it('空画布返回空数组（左栏据此出空态）', () => {

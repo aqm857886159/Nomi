@@ -1,6 +1,7 @@
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
 import type { GenerationCanvasState } from '../generationCanvas/store/canvasStoreTypes'
 import { isShotNumberedNode } from '../generationCanvas/model/shotNumbering'
+import { isStoryboardOriginal } from '../generationCanvas/model/storyboardOverrides'
 import { listStableNodeMediaResults } from '../generationCanvas/model/nodeResultLifecycle'
 import { readNodeMediaAspectRatio } from '../generationCanvas/nodes/nodeSizing'
 
@@ -14,8 +15,9 @@ import { readNodeMediaAspectRatio } from '../generationCanvas/nodes/nodeSizing'
  * - 只收有产物（result.url）且产物是图/视频的节点——音频不在这里（配乐在最左边的「素材」）。
  * - 镜号直接读 node.shotIndex（存储身份，见 shotNumbering 头注释），**绝不按位置重排自造编号**；
  *   没领号的节点（参考卡/首帧图/非分镜分类）不显示号，但仍可入轨。
- * - 排序：挂在分镜里的镜头按镜号在前；没挂的散卡，视频在前、图片在后（剪的时候先找片子），各自保持原来的先后
- *   （有存储号的按号，没号的按画布 y/x）。存储号每张卡都会自动领，**不等于**归进了分镜。
+ * - 排序：分镜里的镜头（文稿分镜、助手做的分镜都算，认 `isStoryboardOriginal`）按镜号在前；散着的卡，视频在前、
+ *   图片在后（剪的时候先找片子），各自保持原来的先后（有存储号的按号，没号的按画布 y/x）。
+ *   存储号每张卡都会自动领，**不等于**归进了分镜。
  */
 export type CanvasShotSource = {
   nodeId: string
@@ -42,14 +44,8 @@ function resultMediaType(node: GenerationCanvasNode): 'image' | 'video' | null {
   return null
 }
 
-/** 分镜里的镜头 → 散着的视频 → 散着的图片。 */
-function shotRank({ storyboard, shotIndex, mediaType }: CanvasShotSource): number {
-  if (storyboard && shotIndex !== null) return 0
-  return mediaType === 'video' ? 1 : 2
-}
-
 export function selectCanvasShotSources(nodes: readonly GenerationCanvasNode[]): CanvasShotSource[] {
-  const sources: Array<CanvasShotSource & { y: number; x: number }> = []
+  const sources: Array<CanvasShotSource & { rank: number; y: number; x: number }> = []
   for (const node of nodes) {
     const mediaType = resultMediaType(node)
     if (!mediaType) continue
@@ -70,20 +66,20 @@ export function selectCanvasShotSources(nodes: readonly GenerationCanvasNode[]):
       ratio: readNodeMediaAspectRatio(node),
       seconds: mediaType === 'video' && node.result?.durationSeconds ? node.result.durationSeconds : null,
       versions: listStableNodeMediaResults(node).length,
+      // 分镜里的镜头 → 散着的视频 → 散着的图片
+      rank: isStoryboardOriginal(node) ? 0 : mediaType === 'video' ? 1 : 2,
       y: node.position?.y ?? 0,
       x: node.position?.x ?? 0,
     })
   }
   sources.sort((left, right) => {
-    const leftRank = shotRank(left)
-    const rightRank = shotRank(right)
-    if (leftRank !== rightRank) return leftRank - rightRank
+    if (left.rank !== right.rank) return left.rank - right.rank
     if (left.shotIndex !== right.shotIndex) return (left.shotIndex ?? Infinity) - (right.shotIndex ?? Infinity)
     if (left.y !== right.y) return left.y - right.y
     if (left.x !== right.x) return left.x - right.x
     return left.nodeId.localeCompare(right.nodeId)
   })
-  return sources.map(({ y: _y, x: _x, ...source }) => source)
+  return sources.map(({ rank: _rank, y: _y, x: _x, ...source }) => source)
 }
 
 /**
