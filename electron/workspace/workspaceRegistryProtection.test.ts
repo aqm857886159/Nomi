@@ -150,7 +150,7 @@ describe("registry damage and creation", () => {
     const file = recentWorkspacesPath(d.settingsRoot);
     const original = fs.readFileSync(file);
     fs.writeFileSync(file, "{}");
-    await expect(listWorkspaceProjects(d)).rejects.toThrow("Invalid workspace registry");
+    await expect(async () => { await listWorkspaceProjects(d); }).rejects.toThrow("Invalid workspace registry");
     expect(fs.readFileSync(file, "utf8")).toBe("{}");
     fs.writeFileSync(file, original);
     await createWorkspaceProjectAsync({ rootPath: path.join(d.defaultProjectsRoot, "z"), record: { id: "z", name: "z" } }, d);

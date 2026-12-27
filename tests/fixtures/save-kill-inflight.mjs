@@ -17,7 +17,13 @@ if (!root.startsWith(fs.realpathSync(os.tmpdir()) + path.sep)) throw new Error('
 
 let currentSave = 0
 let bigWrites = 0
-const dieNow = () => process.kill(process.pid, 'SIGKILL')
+const manifest = path.join(root, 'projects', 'project', '.nomi', 'project.json')
+const dieNow = () => {
+  // Sync marker ties Windows' otherwise ambiguous exit status to this exact I/O.
+  fs.writeSync(1, `killing ${currentSave} ${input.killAt}\n`)
+  process.kill(process.pid, 'SIGKILL')
+  throw new Error('SIGKILL unexpectedly returned')
+}
 const armed = () => currentSave === input.killSave
 const [killKind, killNth] = String(input.killAt).split(':')
 const openFds = new Map()
@@ -38,6 +44,10 @@ const realWriteSync = fs.writeSync.bind(fs)
 const realWriteFileSync = fs.writeFileSync.bind(fs)
 const realRename = fs.rename.bind(fs)
 const realRenameSync = fs.renameSync.bind(fs)
+const realRenameAsync = fs.promises.rename.bind(fs.promises)
+const beforeRename = to => {
+  if (armed() && killKind === 'rename' && String(to) === manifest) dieNow()
+}
 
 fs.open = function patchedOpen(target, ...rest) {
   const cb = rest[rest.length - 1]
@@ -134,11 +144,15 @@ fs.writeFileSync = function patchedWriteFileSync(target, data, ...rest) {
   return realWriteFileSync(target, data, ...rest)
 }
 fs.rename = function patchedRename(from, to, ...rest) {
-  if (armed() && killKind === 'rename' && String(to).endsWith('project.json')) dieNow()
+  beforeRename(to)
   return realRename(from, to, ...rest)
 }
+fs.promises.rename = function patchedAsyncRename(from, to) {
+  beforeRename(to)
+  return realRenameAsync(from, to)
+}
 fs.renameSync = function patchedRenameSync(from, to) {
-  if (armed() && killKind === 'rename' && String(to).endsWith('project.json')) dieNow()
+  beforeRename(to)
   return realRenameSync(from, to)
 }
 
