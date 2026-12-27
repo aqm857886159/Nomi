@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { RUNWAY_OFFICIAL_MODELS } from "./runwayOfficial";
 import { modeSlotReach } from "./referenceReachability";
-import { specializeArchetypeForVendor } from "../shared/modelArchetypes";
+import { specializeArchetypeForVendor } from "../shared/modelArchetypes/entry";
 import { MODEL_ARCHETYPES } from "../shared/modelArchetypes/builtInCatalog";
 import {
   RUNWAY_IMAGE_RATIO_ENUMS,

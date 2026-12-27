@@ -2,7 +2,7 @@ import React, { type JSX } from 'react'
 import { createOverflowManager, type OverflowManager } from '@fluentui/priority-overflow'
 import { IconDots } from '@tabler/icons-react'
 import { cn } from '../utils/cn'
-import { WorkbenchMenu, type WorkbenchMenuAction, type WorkbenchMenuAnchorRect, type WorkbenchMenuCheckbox, type WorkbenchMenuNode } from './menu'
+import { WorkbenchMenu, type WorkbenchMenuAction, type WorkbenchMenuAnchorRect, type WorkbenchMenuCheckbox, type WorkbenchMenuNode, type WorkbenchMenuProps } from './menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from './tooltip'
 
 /**
@@ -26,8 +26,10 @@ export type NomiOverflowRowItem = Readonly<{
   id: string
   /** 平时画在这一排上的那颗按钮。 */
   node: React.ReactNode
-  /** 收进「⋯」后在菜单里的那一项（图标 + 名字）。 */
-  menuItem: Omit<WorkbenchMenuAction, 'id'> | Omit<WorkbenchMenuCheckbox, 'id'>
+  /** 收进「⋯」后在菜单里的那一项（图标 + 名字）；这颗本来就点开一张菜单时，给它那几段。 */
+  menuItem: Omit<WorkbenchMenuAction, 'id'> | Omit<WorkbenchMenuCheckbox, 'id'> | readonly WorkbenchMenuNode[]
+  /** 数越大越晚收；不给都是 0，从右往左收。 */
+  priority?: number
   /**
    * 从这一项起靠行尾：它前面放一块 flex-1 占位（不登记给测量器，不占「放得下」的账）。
    * 这一项收起后占位还在，于是「⋯」接着靠行尾——放得下时它靠右，收起时「⋯」靠右，同一个占位。
@@ -44,6 +46,10 @@ export type NomiOverflowRowProps = {
   overflowLabel: string
   /** 「⋯」按钮的附加类（尺寸跟同一排的按钮走）。 */
   overflowButtonClassName?: string
+  /** 菜单往哪边开；这一排贴着底时给 top。 */
+  overflowSide?: WorkbenchMenuProps['side']
+  /** 「⋯」前面那道分隔线。 */
+  overflowDivider?: boolean
   className?: string
 }
 
@@ -60,18 +66,22 @@ function useOverflowManager(): OverflowManager {
   return manager
 }
 
-function OverflowItem({ id, groupId, children }: { id: string; groupId: string; children: React.ReactNode }): JSX.Element {
+function OverflowItem({ id, groupId, priority, children }: { id: string; groupId: string; priority: number; children: React.ReactNode }): JSX.Element {
   const manager = useOverflowManager()
   const ref = React.useRef<HTMLDivElement>(null)
   React.useLayoutEffect(() => {
     const element = ref.current
     if (!element) return
-    manager.addItem({ element, id, groupId, priority: 0 })
+    manager.addItem({ element, id, groupId, priority })
+    // 测量器只盯这一排自己的宽；按钮里的字换了、变宽了，得叫它重量一次。
+    const width = new ResizeObserver(() => manager.update())
+    width.observe(element)
     return () => {
+      width.disconnect()
       element.removeAttribute(DATA_OVERFLOWING)
       manager.removeItem(id)
     }
-  }, [manager, id, groupId])
+  }, [manager, id, groupId, priority])
   return (
     <div ref={ref} data-overflow-item={id} className="inline-flex shrink-0 pr-1 data-[overflowing]:hidden">
       {children}
@@ -95,11 +105,13 @@ function OverflowMenuButton({
   items,
   label,
   buttonClassName,
+  side,
   withDivider,
 }: {
   items: readonly WorkbenchMenuNode[]
   label: string
   buttonClassName?: string
+  side: WorkbenchMenuProps['side']
   withDivider: boolean
 }): JSX.Element {
   const manager = useOverflowManager()
@@ -150,6 +162,7 @@ function OverflowMenuButton({
         open={open}
         onOpenChange={setOpen}
         anchorRect={rect}
+        side={side}
         align="end"
         items={items}
         ariaLabel={label}
@@ -160,7 +173,7 @@ function OverflowMenuButton({
   )
 }
 
-export function NomiOverflowRow({ groups, overflowItems = [], overflowLabel, overflowButtonClassName, className }: NomiOverflowRowProps): JSX.Element {
+export function NomiOverflowRow({ groups, overflowItems = [], overflowLabel, overflowButtonClassName, overflowSide, overflowDivider = true, className }: NomiOverflowRowProps): JSX.Element {
   const containerRef = React.useRef<HTMLDivElement>(null)
   const [manager] = React.useState(() => createOverflowManager())
   const snapshot = React.useSyncExternalStore(manager.subscribe, manager.getSnapshot, manager.getSnapshot)
@@ -193,7 +206,7 @@ export function NomiOverflowRow({ groups, overflowItems = [], overflowLabel, ove
     .filter((group) => group.items.length > 0)
   const items: WorkbenchMenuNode[] = hiddenGroups.flatMap((group, index) => [
     ...(index > 0 ? [{ kind: 'separator' as const, id: `sep-${group.id}` }] : []),
-    ...group.items.map((item) => ({ ...item.menuItem, id: item.id })),
+    ...group.items.flatMap(({ id, menuItem }): readonly WorkbenchMenuNode[] => Array.isArray(menuItem) ? menuItem : [{ ...menuItem, id } as WorkbenchMenuNode]),
   ])
   if (items.length && hasMenuItems) items.push({ kind: 'separator', id: 'sep-overflow-only' })
   items.push(...overflowItems)
@@ -209,7 +222,7 @@ export function NomiOverflowRow({ groups, overflowItems = [], overflowLabel, ove
             {group.items.map((item) => (
               <React.Fragment key={item.id}>
                 {item.pushToEnd ? <div aria-hidden="true" data-overflow-push-end className="min-w-0 flex-1" /> : null}
-                <OverflowItem id={item.id} groupId={group.id}>{item.node}</OverflowItem>
+                <OverflowItem id={item.id} groupId={group.id} priority={item.priority ?? 0}>{item.node}</OverflowItem>
               </React.Fragment>
             ))}
           </React.Fragment>
@@ -219,7 +232,8 @@ export function NomiOverflowRow({ groups, overflowItems = [], overflowLabel, ove
             items={items}
             label={overflowLabel}
             buttonClassName={overflowButtonClassName}
-            withDivider={!firstGroupGone}
+            side={overflowSide}
+            withDivider={overflowDivider && !firstGroupGone}
           />
         ) : null}
       </div>

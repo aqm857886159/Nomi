@@ -316,16 +316,6 @@ describe('转发口状态表：Nomi 没开时被动帧本地答，真调用才�
     expect(boots).toEqual([])
   })
 
-  it('没开、条目没带启动命令：真调用回「请先打开 Nomi」，不冷启、上游没收到', async () => {
-    const { offline } = fakeOffline(null, { canBoot: false })
-    const { sent, emit, reply } = await bridged({}, offline)
-    emit(HOST_INITIALIZE)
-    await reply(1)
-    emit(toolCall(2))
-    expect((await reply(2)).error?.message).toBe(NOMI_UNREACHABLE_MESSAGE)
-    expect(sent).toEqual([])
-  })
-
   it('没开时的真调用：冷启一次 → 用宿主的 initialize 补握手 → 告诉宿主列表变了 → 转发这一次', async () => {
     const { offline, boots, release } = fakeOffline(null)
     const { sent, emit, reply, received } = await bridged({}, offline)

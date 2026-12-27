@@ -9,7 +9,6 @@ import {
   __projectDirManifestReadsForTests,
   createWorkspaceProject,
   deleteWorkspaceProject,
-  removeWorkspaceProjectReference,
   resolveWorkspaceProjectDir,
   saveWorkspaceProject,
   type WorkspaceRepositoryDeps,
@@ -87,7 +86,7 @@ describe("resolveWorkspaceProjectDir remembers the folder it already verified", 
     const created = createWorkspaceProject({ rootPath: root, record: { name: "Unbound", payload: {} } }, repoDeps);
     expect(resolveWorkspaceProjectDir(created.id, repoDeps)).toBe(path.resolve(root));
 
-    removeWorkspaceProjectReference(created.id, repoDeps);
+    await deleteWorkspaceProject(created.id, repoDeps, async () => { throw new Error("external folders must never reach the trash"); });
 
     expect(fs.existsSync(root)).toBe(true);
     expect(resolveWorkspaceProjectDir(created.id, repoDeps)).toBeNull();

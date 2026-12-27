@@ -5,7 +5,7 @@
 
 **结论**（每条独立，别当成一个问题去修）：
 1. **门岗里的路径**：`path.relative()` 在 Windows 给反斜杠，白名单 / 基线键是正斜杠 → 恒不命中，用 `.split(path.sep).join("/")`；`new URL(".", import.meta.url).pathname` 给 `/C:/…` 会拼出翻倍盘符，用 `fileURLToPath`；手拼 `file://` 用 `pathToFileURL(p).href`。TS 编译器 API 的 `fileName` 任何平台都是正斜杠，不能与 `path.join` 结果直接比。基线更新脚本会把反斜杠键写进基线 JSON 污染 macOS / CI。**一个门岗一行不打印就过了 → 先怀疑入口判断，不是通过**。
-2. **残留 CRLF**：工作树在换行规范生效前检出时，blob 是 LF 而工作区文件是 CRLF，`check:agents-sync` 报“少 N 行多 N 行”而 `git status` 干净。修法是重新检出该文件，不是跑 `gen:agents`（那只会把 CRLF 写进生成物让门岗变绿）。
+2. **残留 CRLF**：工作树在换行规范生效前检出时，blob 是 LF 而工作区文件是 CRLF，按字节比对的检查报“少 N 行多 N 行”而 `git status` 干净。修法是重新检出该文件。
 3. **Python / PowerShell 写文件**：Python `open(p,"w")` 默认把 `\n` 写成 `\r\n`，要 `newline=""`；PowerShell 5.1 的 `Set-Content` / `>` 默认写 GBK 或带 BOM，开头带 BOM 的 `.mjs` 在 Linux 上 node 解析即崩（`#!` 前多三个字节）。推送前扫：对改动文件 `head -c3` 查 `ef bb bf`；Windows 本机的 mjs-parse 往往在干净 main 上就红，看不出来。
 4. **应用商店的 python3 别名**：`python3` 是 WindowsApps 下的商店别名，一旦 stdin 是管道就退出 49 零输出，会让依赖 `python3` 做词法分析的提交 / 推送钩子恒判“无法解析”而 fail-closed，连放行的纯文档推送也拦。钩子应探测可用解释器并回落 `python`；临时办法是在 PATH 前放一个转调 `python` 的 `python3.cmd`。
 5. **推送闸门按字面找推送动词**：命令文字里任何地方出现（包括 heredoc 里内联脚本的 `.push(` 调用）都会被拦。把脚本先写成文件再执行。

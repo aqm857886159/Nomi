@@ -20,6 +20,10 @@
     "timeoutMs": 60000
   },
   "internalGroup": null,
+  "mcpGuidelines": [
+    "Check provider docs, then nomi_read target=onboarding_kit for schema, rules and examples.",
+    "Correct rejected fields per source docs and resend the whole card."
+  ],
   "mcpTransportFields": null,
   "name": "submit_model_declaration",
   "nextAction": "none",
@@ -27,11 +31,6 @@
   "profiles": [
     "mcp"
   ],
-  "promptGuidelines": [
-    "Check provider docs, then nomi_read target=onboarding_kit for schema, rules and examples.",
-    "Correct rejected fields per source docs and resend the whole card."
-  ],
-  "promptSnippet": "Register provider and models from a full card.",
   "publishedJsonSchema": {
     "additionalProperties": false,
     "properties": {

@@ -113,7 +113,6 @@ const LIVE_CURRENT_PROJECT_READERS = new Map<string, string>([
 ])
 export const CURRENT_PROJECT_READER_ALLOWLIST: Record<string, { reads: number; reason: string }> = {
   'src/workbench/project/projectCanvasReadSurface.ts': { reads: 1, reason: 'owner: withMainProjectAction compares the binding main issued with this window\'s current epoch' },
-  'src/workbench/capability/capabilityApplyHandler.ts': { reads: 1, reason: 'host request start: capture the surface transport binding before the first await to seal the planner snapshot main verifies' },
   'src/workbench/generationCanvas/agent/applyCanvasToolCall.ts': { reads: 1, reason: 'agent tool call start: capture the artifact binding before any await; IO never retargets later' },
   'src/workbench/generationCanvas/nodes/ClipNode.tsx': { reads: 1, reason: 'display: which project library the clip asset picker lists (pick/upload issue their own context)' },
   'src/workbench/generationCanvas/nodes/NodeInputReferenceEntry.tsx': { reads: 1, reason: 'display: existing picker library and cancellation lifetime; addAssetInput/addUploadedInput issue their own write context' },
@@ -121,7 +120,6 @@ export const CURRENT_PROJECT_READER_ALLOWLIST: Record<string, { reads: number; r
   'src/workbench/creation/aiRewrite/aiRewriteBinding.ts': { reads: 1, reason: 'display: AI 编辑会话身份（项目 + 文稿或画布节点）的一半，只用来判「编辑器里换了项目 / 文稿」让旧会话作废，不发任何 IO、不授权（改写调用自己在点下去时签发上下文）' },
   'src/workbench/creation/storyboard/shotRow/ShotReferenceStrip.tsx': { reads: 1, reason: 'display: asset reference picker listing (upload issues its own context)' },
   'src/workbench/creation/storyboard/shotRow/useShotMentionSource.ts': { reads: 1, reason: 'display: @-mention asset suggestions when the host passes no project' },
-  'src/workbench/preview/PreviewSourcePanel.tsx': { reads: 1, reason: 'display: preview source asset listing' },
   'src/workbench/production/useActiveProductionRun.ts': { reads: 1, reason: 'display: task center reads the open project\'s production run' },
   'src/workbench/ai/ProjectAgentResidentShell.tsx': { reads: 1, reason: 'display: project-scoped inline reference pool and cancellation lifetime; canonical admission still issues its own context' },
   'src/workbench/ai/resident/useShotVerifyFeedback.tsx': { reads: 1, reason: 'display: show only the open project\'s verify card (fix issues its own context)' },

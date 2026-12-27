@@ -11,6 +11,7 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { WorkbenchButton, WorkbenchIconButton } from '../../../../../../design'
+import { toast } from '../../../../../../ui/toast'
 import { IconBulb, IconChevronRight, IconCube, IconFolderOpen, IconMan, IconPhoto, IconPlus, IconUser, IconUsersGroup, IconVideo, IconWoman } from '../../../../../../vendor/tablerIcons'
 import { useDirectorStore, useDirectorStoreApi } from '../../DirectorEditorContext'
 import { transformCameraPose } from '../../model/cameraCoordinateSpace'
@@ -58,19 +59,23 @@ export function AddObjectMenu({ onOpenAssets, onActionPreviewReady }: { onOpenAs
     const preset = CAMERA_PRESETS.find((item) => item.id === presetId)
     if (!preset) return
     const state = store.getState()
-    const count = state.activeScene().cameras.length + 1
-    const view = apiRef.current?.getViewPose()
-    // 预设机位直接叫预设名（「正面中景」），只有「当前视角」叫「机位 N」
+    if (preset.isCurrent) {
+      const view = apiRef.current?.getViewPose()
+      if (!view) return
+      const scene = state.activeScene()
+      const name = t('director.creation.cameraName', { index: scene.cameras.length + 1 })
+      const id = state.captureCurrentView(transformCameraPose(view, invertFrame(sceneFrame(scene.sceneConfig))), name)
+      if (!id) toast(t('director.camera.captureNeedsFree'), 'warning')
+      close()
+      return
+    }
     const camera = buildCameraFromPreset({
       preset,
       id: createCameraId(),
-      name: preset.isCurrent ? t('director.creation.cameraName', { index: count }) : t(`director.cameraPreset.${preset.id}`),
+      name: t(`director.cameraPreset.${preset.id}`),
       subject: subject ? frameTransform(objectWorldFrame(state.activeScene().objects, subject.id)) : null,
-      currentView: view ? transformCameraPose(view, invertFrame(sceneFrame(state.activeScene().sceneConfig))) : null,
     })
     const id = state.addCamera(camera)
-    // 新机位同时成为预览机位（画中画切过去），主体取消选中
-    state.setPreviewCamera(id)
     state.select({ cameraId: id, objectId: null, lightId: null, multiObjectIds: [] })
     close()
   }

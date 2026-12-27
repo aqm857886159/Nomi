@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { countShotUsage, waitingForFrameSource } from './useNodeRelationships'
+import { countShotUsage } from './useNodeRelationships'
+import { waitingForFrameSource } from '../runner/generationReferenceResolver'
 import type { GenerationCanvasNode, GenerationCanvasEdge } from '../model/generationCanvasTypes'
 
 function node(id: string, categoryId: string, title = ''): GenerationCanvasNode {

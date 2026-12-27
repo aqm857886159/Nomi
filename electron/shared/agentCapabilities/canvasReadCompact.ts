@@ -1,5 +1,6 @@
 import { stamp, type Evidence, type Observation } from './seenWrite'
 import type { CanvasReadResult } from "./canvasRead";
+import { parsePromptSegments } from "../storyboard/promptMentions";
 import { SHOT_TABLE_COMPACT_CHARACTERS, formatShotTableForAgent } from "./canvasReadShotTable";
 
 export const MAX_CANVAS_PROMPT_CHARACTERS = 12_000;
@@ -114,6 +115,109 @@ export function selectedBodiesForAgent(result: CanvasReadResult, ids: ReadonlySe
   return { text, fields }
 }
 
+type CanvasCard = CanvasReadResult["nodes"][number];
+
+/** 一张卡的身份行；`words` 是提示词和正文那一格，总表放摘要，点名读时整句另起一段。 */
+function cardLine(node: CanvasCard, selected: boolean, words: string): string {
+  const storyboardDesignId = (node as unknown as { meta?: { storyboardDesignId?: unknown } }).meta?.storyboardDesignId;
+  const flags = [
+    selected ? "选中" : null,
+    node.hasResult ? "已有结果" : null,
+    node.status !== "idle" && node.status !== "success" ? node.status : null,
+  ].filter(Boolean);
+  const role = node.shotRole === "first_frame" ? "首帧图" : node.shotRole === "video" ? "视频" : "";
+  // 分镜镜头只说分镜号（node.shotLabel，已含「首帧图」）；其余节点没有镜号，只有角色（首帧图 / 视频）。
+  const shotLabel = node.shotLabel ?? role;
+  const owners = boundedJoin(node.shotOwnerNodeIds ?? [], 260, ", ", (id) => compactHead(id, 120)).text;
+  const resultIds = boundedJoin(node.resultIds ?? [], 260, ", ", (id) => compactHead(id, 120)).text;
+  return [
+    `- ${compactHead(node.id, 120)} | ${compactHead(node.kind, 40)}`,
+    shotLabel ? ` | ${shotLabel}` : "",
+    owners ? ` | shotOwnerNodeIds: ${owners}` : "",
+    typeof storyboardDesignId === "string" && storyboardDesignId.trim() ? ` | storyboard:${storyboardDesignId.trim()}` : "",
+    ` | ${compactHead(node.title, 80)}`,
+    flags.length ? ` | ${flags.join(",")}` : "",
+    words,
+    node.currentResultId ? ` | currentResultId: ${compactHead(node.currentResultId, 120)}` : "",
+    resultIds && resultIds !== node.currentResultId ? ` | resultIds: ${resultIds}` : "",
+    node.operationId ? ` | operationId: ${compactHead(node.operationId, 120)}` : "",
+    node.shotId ? ` | shotId: ${compactHead(node.shotId, 120)}` : "",
+    node.taskRef ? ` | taskRef: ${JSON.stringify(node.taskRef)}` : "",
+    node.shotTable ? ` | 分镜表 ${node.shotTable.rowCount} 镜（行见下方）` : "",
+    node.director ? ` | 3D-BOX revision=${node.director.revision} shots=${boundedJoin(node.director.shots, 120, ",", (name) => compactHead(name, 40)).text} actors=${boundedJoin(node.director.actors, 80, ",", (name) => compactHead(name, 40)).text}${node.director.setPieces.length ? ` setPieces=${boundedJoin(node.director.setPieces, 60, ",", (name) => compactHead(name, 40)).text}` : ""} issues=${node.director.issueCount} preview=${node.director.preview}${node.director.previewTargetNodeId ? `→${compactHead(node.director.previewTargetNodeId, 120)}` : ""}${node.director.previewAssetId ? ` previewAssetId=${compactHead(node.director.previewAssetId, 120)}` : ""}` : "",
+  ].join("");
+}
+
+/** 只在标点或空格后面断开，露出来的那半句从头读得通；相同的不到 20 字就不省。 */
+function sharedOpening(text: string, others: readonly string[]): number {
+  let cut = 0;
+  for (const other of others) {
+    let at = 0;
+    while (at < text.length - 1 && text[at] === other[at]) at += 1;
+    if (other !== text) cut = Math.max(cut, at);
+  }
+  while (cut > 0 && !/[\s,.;:!?，。；：！？、]/.test(text[cut - 1])) cut -= 1;
+  return cut < 20 ? 0 : cut;
+}
+
+/**
+ * 总表里提示词那 60 字。几张卡开头一样（同一套人物和画风），那段开头只在第一张卡上写，后面的从不一样的地方写起，
+ * 不然一排卡看上去都是同一句。素材标记是一长串地址，这里只说有一个。
+ */
+function promptHeads(nodes: readonly CanvasCard[]): (node: CanvasCard) => string {
+  const textOf = new Map(nodes.map((node) => [node.id, parsePromptSegments(node.prompt)
+    .map((segment) => segment.type === "text" ? segment.value : "@素材").join("").replace(/\s+/g, " ").trim()]));
+  const all = [...new Set(textOf.values())];
+  const listed: string[] = [];
+  return (node) => {
+    const text = textOf.get(node.id) ?? "";
+    const seen = sharedOpening(text, listed);
+    const common = sharedOpening(text, all);
+    listed.push(text);
+    if (node.prompt.length <= 60) return compactHead(node.prompt, 60);
+    return `${seen ? "…" : ""}${compactHead(text.slice(seen, common), 60)}${compactHead(text.slice(common), 60)}`;
+  };
+}
+
+/** 点了名的那几张：身份行，加整句提示词、正文、分镜表。放不下的和画布上没有的都把编号说出来。 */
+function namedCards(result: CanvasReadResult, nodeIds: readonly string[]): CanvasAgentProjection {
+  const byId = new Map(result.nodes.map((node) => [node.id, node]));
+  const selectedIds = new Set(result.selectedNodeIds ?? []);
+  const wanted = [...new Set(nodeIds)];
+  const unknown = wanted.filter((id) => !byId.has(id));
+  const left: string[] = [];
+  let shownSelected = 0;
+  const fields: Evidence[] = [];
+  // 留 1,000 字给最后那两句编号。
+  const writer = createPromptWriter(MAX_CANVAS_PROMPT_CHARACTERS - 1_000);
+  for (const id of wanted) {
+    const node = byId.get(id);
+    if (!node) continue;
+    const card = [
+      cardLine(node, selectedIds.has(id), ""),
+      node.prompt ? `完整提示词:\n${node.prompt}` : "",
+      node.text ? `文本正文${node.textTruncated ? "(已截断)" : ""}:\n${node.text}` : "",
+      node.shotTable ? formatShotTableForAgent({ id, title: node.title, table: node.shotTable }, SHOT_TABLE_COMPACT_CHARACTERS) : "",
+    ].filter(Boolean).join("\n");
+    // 头一张再长也给，截在哪看得见；后面的整张放得下才给。
+    let cut = false;
+    if (!writer.text()) cut = writer.appendRemaining(card);
+    else if (!writer.appendLine(`\n${card}`)) { left.push(id); continue; }
+    if (selectedIds.has(id)) shownSelected += 1;
+    if (node.text) fields.push(canvasBody(id, node.text, cut || node.textTruncated));
+  }
+  const ids = (list: readonly string[]) => boundedJoin(list, 400, ", ", (id) => compactHead(id, 120)).text;
+  return {
+    text: [
+      writer.text(),
+      left.length ? `这次没放下，再点名读一次: ${ids(left)}` : "",
+      unknown.length ? `画布上没有这些编号: ${ids(unknown)}` : "",
+    ].filter(Boolean).join("\n\n"),
+    selection: { total: shownSelected, listed: shownSelected, omitted: 0 },
+    observed: { fields },
+  };
+}
+
 /** Compact Pi presentation of the canonical, already-safe canvas.read result. */
 export function formatCanvasForAgent(result: CanvasReadResult): string {
   return projectCanvasForAgent(result).text;
@@ -121,10 +225,11 @@ export function formatCanvasForAgent(result: CanvasReadResult): string {
 
 /**
  * 紧凑文本的唯一 owner。选区那一块的不变量：节点行上的「选中」标记与总数对得上；
- * 选中的节点优先进入节点预算，放不下就明说列出了多少。截断不是静默的——`…` 只用来说节点 / 边 / 分镜表被截了。
+ * 选中的节点优先进入节点预算，放不下就明说列出了多少。给了 `nodeIds` 就只回那几张，账也只算那几张。截断不是静默的——`…` 说的是节点 / 边 / 分镜表被截了；写在提示词最前面，是说开头和上面某张相同。
  */
-export function projectCanvasForAgent(result: CanvasReadResult): CanvasAgentProjection {
+export function projectCanvasForAgent(result: CanvasReadResult, nodeIds: readonly string[] = []): CanvasAgentProjection {
   if (result.nodes.length === 0) return { text: "画布当前为空。", selection: EMPTY_SELECTION };
+  if (nodeIds.length) return namedCards(result, nodeIds);
 
   const selectedAll = result.selectedNodeIds ?? [];
   const selectedIds = new Set(selectedAll);
@@ -134,36 +239,10 @@ export function projectCanvasForAgent(result: CanvasReadResult): CanvasAgentProj
   ];
 
   const titleById = new Map(result.nodes.map((node) => [node.id, compactHead(node.title, 80)]));
+  const promptHeadOf = promptHeads(orderedNodes);
   const nodes = boundedJoin(orderedNodes, NODE_SUMMARY_BUDGET, "\n", (node) => {
-    const storyboardDesignId = (node as unknown as { meta?: { storyboardDesignId?: unknown } }).meta?.storyboardDesignId;
-    const flags = [
-      selectedIds.has(node.id) ? "选中" : null,
-      node.hasResult ? "已有结果" : null,
-      node.status !== "idle" && node.status !== "success" ? node.status : null,
-    ].filter(Boolean);
-    const role = node.shotRole === "first_frame" ? "首帧图" : node.shotRole === "video" ? "视频" : "";
-    // 分镜镜头只说分镜号（node.shotLabel，已含「首帧图」）；其余节点没有镜号，只有角色（首帧图 / 视频）。
-    const shotLabel = node.shotLabel ?? role;
-    const owners = boundedJoin(node.shotOwnerNodeIds ?? [], 260, ", ", (id) => compactHead(id, 120)).text;
-    const promptHead = compactHead(node.prompt, 60);
-    const resultIds = boundedJoin(node.resultIds ?? [], 260, ", ", (id) => compactHead(id, 120)).text;
-    return [
-      `- ${compactHead(node.id, 120)} | ${compactHead(node.kind, 40)}`,
-      shotLabel ? ` | ${shotLabel}` : "",
-      owners ? ` | shotOwnerNodeIds: ${owners}` : "",
-      typeof storyboardDesignId === "string" && storyboardDesignId.trim() ? ` | storyboard:${storyboardDesignId.trim()}` : "",
-      ` | ${compactHead(node.title, 80)}`,
-      flags.length ? ` | ${flags.join(",")}` : "",
-      promptHead ? ` | prompt: ${promptHead}` : "",
-      node.text ? ` | text: ${compactHead(node.text, 60)}${node.textTruncated ? "(正文已截断)" : ""}` : "",
-      node.currentResultId ? ` | currentResultId: ${compactHead(node.currentResultId, 120)}` : "",
-      resultIds ? ` | resultIds: ${resultIds}` : "",
-      node.operationId ? ` | operationId: ${compactHead(node.operationId, 120)}` : "",
-      node.shotId ? ` | shotId: ${compactHead(node.shotId, 120)}` : "",
-      node.taskRef ? ` | taskRef: ${JSON.stringify(node.taskRef)}` : "",
-      node.shotTable ? ` | 分镜表 ${node.shotTable.rowCount} 镜（行见下方）` : "",
-      node.director ? ` | 3D-BOX revision=${node.director.revision} shots=${boundedJoin(node.director.shots, 120, ",", (name) => compactHead(name, 40)).text} actors=${boundedJoin(node.director.actors, 80, ",", (name) => compactHead(name, 40)).text}${node.director.setPieces.length ? ` setPieces=${boundedJoin(node.director.setPieces, 60, ",", (name) => compactHead(name, 40)).text}` : ""} issues=${node.director.issueCount} preview=${node.director.preview}${node.director.previewTargetNodeId ? `→${compactHead(node.director.previewTargetNodeId, 120)}` : ""}${node.director.previewAssetId ? ` previewAssetId=${compactHead(node.director.previewAssetId, 120)}` : ""}` : "",
-    ].join("");
+    const promptHead = promptHeadOf(node);
+    return cardLine(node, selectedIds.has(node.id), `${promptHead ? ` | prompt: ${promptHead}` : ""}${node.text ? ` | text: ${compactHead(node.text, 60)}${node.textTruncated ? "(正文已截断)" : ""}` : ""}`);
   });
   const shown = orderedNodes.slice(0, nodes.listed).filter(node => node.text)
   const fullBodies = new Set(shown.filter(node => node.text === compactHead(node.text!, 60)).map(node => node.id))
@@ -174,7 +253,7 @@ export function projectCanvasForAgent(result: CanvasReadResult): CanvasAgentProj
   const edges = boundedJoin(result.edges, EDGE_SUMMARY_BUDGET, ", ", (edge) =>
     `${titleById.get(edge.source) || compactHead(edge.source, 120)}→${titleById.get(edge.target) || compactHead(edge.target, 120)}`);
   const writer = createPromptWriter(MAX_CANVAS_PROMPT_CHARACTERS);
-  writer.appendLine(`画布节点 ${result.nodes.length} 个(id | 类型 | 镜头号与角色 | 归属节点 | 标题 | 状态 | prompt 摘要 | 结果身份):`);
+  writer.appendLine(`画布节点 ${result.nodes.length} 个(id | 类型 | 镜头号与角色 | 归属节点 | 标题 | 状态 | prompt 摘要，和上面某张相同的开头写成 … | 结果身份):`);
   writer.appendLine(selectionLine(selection));
   writer.appendLine(nodes.text);
   writer.appendLine(`引用边: ${edges.text || "无"}`);

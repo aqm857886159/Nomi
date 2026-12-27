@@ -22,27 +22,3 @@ export type ProvenanceProjection = Readonly<Omit<ProvenanceMark, "assetSourceEvi
   assetEvidenceRef?: string;
 }>;
 
-function assetTrust(evidence: AssetSourceEvidence | undefined): ProvenanceTrust {
-  return evidence?.usageStatus === "cleared" ? "trusted" : "untrusted";
-}
-
-export function createProvenanceMark(
-  source: ProvenanceSource,
-  sourceRef: string,
-  assetSourceEvidence?: AssetSourceEvidence,
-): ProvenanceMark {
-  const trust: ProvenanceTrust = source === "project_asset"
-    ? assetTrust(assetSourceEvidence)
-    : source === "user_input"
-      ? "user"
-      : source === "host_derived"
-        ? "trusted"
-        : "untrusted";
-  return Object.freeze({
-    source,
-    sourceRef,
-    trust,
-    tainted: trust === "untrusted",
-    ...(assetSourceEvidence ? { assetSourceEvidence } : {}),
-  });
-}

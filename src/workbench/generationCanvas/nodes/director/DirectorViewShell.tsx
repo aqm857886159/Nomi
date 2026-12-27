@@ -11,11 +11,9 @@
  */
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useDirectorStore, useDirectorStoreApi } from './DirectorEditorContext'
+import { useDirectorStore } from './DirectorEditorContext'
 import type { DirectorHotkeyScope } from './model/hotkeys'
 import { activeShotIndexAt, summarizeDirectorShots } from './model/directorShotSummaries'
-import { directorOverviewPose } from './model/directorOverviewPose'
-import { useViewportApi } from './scene/ViewportApiContext'
 import type { BoxDrawApi } from './scene/creation/useBoxDraw'
 import type { CharacterPlacementApi } from './scene/creation/useCharacterPlacement'
 import type { DirectorViewportTheme } from './scene/sceneTheme'
@@ -41,34 +39,9 @@ type Props = {
   produce: ProduceControl
 }
 
-const OVERVIEW_WAIT_FRAMES = 600
-
-/** 进导演视图时自由相机落到「看全场」位姿一次（之后随用户转动）：画布里的 ViewCamera 晚于外壳挂上，等它登记了视口 API 再套。 */
-function useOverviewOnEnter(): void {
-  const apiRef = useViewportApi()
-  const store = useDirectorStoreApi()
-  React.useEffect(() => {
-    let frame = 0
-    let handle = 0
-    const tick = () => {
-      const api = apiRef.current
-      if (api) {
-        const pose = directorOverviewPose(store.getState().activeScene())
-        if (pose) api.applyViewPose(pose)
-        return
-      }
-      frame += 1
-      if (frame < OVERVIEW_WAIT_FRAMES) handle = requestAnimationFrame(tick)
-    }
-    handle = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(handle)
-  }, [apiRef, store])
-}
-
 export function DirectorViewShell({ nodeTitle, scopeRef, placement, boxDraw, cancelCreationRef, theme, viewSettings, onExit, onViewModeChange, produce }: Props): JSX.Element {
   const { t } = useTranslation()
   const labels = useShotLabels()
-  useOverviewOnEnter()
   const project = useDirectorStore((state) => state.project)
   const currentTime = useDirectorStore((state) => state.timeline.currentTime)
   const shots = React.useMemo(() => summarizeDirectorShots(project), [project])

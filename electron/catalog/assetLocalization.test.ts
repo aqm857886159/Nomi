@@ -1,18 +1,7 @@
 import { desktopT } from "../desktopStrings";
 import { beforeEach, describe, it, expect, vi } from "vitest";
-import {
-  collectLocalAssetUrls,
-  assertLocalAssetTransportReady,
-  replaceLocalAssetUrls,
-  localizeAssetsForVendor,
-  resolveAssetIngestion,
-  resolveAssetIngestionWithFallback,
-  isLocalAssetUrl,
-  assertLocalAssetMediaBytes,
-  nomiAssetRelayCandidateFromEnvironment,
-  nomiPublicAssetRelayCandidate,
-  type LocalAsset,
-} from "./assetLocalization";
+import { collectLocalAssetUrls, assertLocalAssetTransportReady, replaceLocalAssetUrls, localizeAssetsForVendor, resolveAssetIngestionWithFallback, isLocalAssetUrl, assertLocalAssetMediaBytes, nomiAssetRelayCandidateFromEnvironment, nomiPublicAssetRelayCandidate, type LocalAsset } from "./assetLocalization";
+import { resolveAssetIngestion } from "./assetIngestionRegistry";
 import { LITTERBOX_INGESTION, TMPFILES_INGESTION, ANON_UPLOAD_CHAIN } from "./assetIngestionRegistry";
 import type { AssetIngestion } from "./types";
 import { matchNomiErrorCode } from "../shared/nomiErrorCodes";

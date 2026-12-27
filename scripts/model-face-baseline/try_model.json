@@ -19,6 +19,9 @@
     "timeoutMs": 60000
   },
   "internalGroup": null,
+  "mcpGuidelines": [
+    "Use the redacted provider reply to identify invalid card fields."
+  ],
   "mcpTransportFields": null,
   "name": "try_model",
   "nextAction": "user_sees_spend_card",
@@ -26,10 +29,6 @@
   "profiles": [
     "mcp"
   ],
-  "promptGuidelines": [
-    "Use the redacted provider reply to identify invalid card fields."
-  ],
-  "promptSnippet": "Run or observe a trial and get its durable ID and provider reply.",
   "publishedJsonSchema": {
     "additionalProperties": false,
     "properties": {

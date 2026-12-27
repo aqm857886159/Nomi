@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { CatalogGenerationProviderError } from "../capabilityCore/apimartGenerationProvider";
+import { ApimartGenerationProviderError as CatalogGenerationProviderError } from "../capabilityCore/apimartGenerationErrors";
 import { compileExecutionContract, type PlanCandidate } from "../capabilityCore/executionContract";
 import { createModuleRegistry } from "../capabilityCore/moduleRegistry";
 import type { GenerationProvider } from "../capabilityCore/generationRuntimeAdapter";
