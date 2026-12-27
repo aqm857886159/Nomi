@@ -1,0 +1,396 @@
+{
+  "$comment": "新装的人第一次出视频：花钱确认卡上两档清晰度都写价，每条说什么看得见，点完原地看它们在出。原稿 21 张、能点的小样和试用记录在设计资料库（priorArt 那一行），这里只记清单。",
+  "board": "CheapFirst",
+  "stage": "built",
+  "manifestOnly": true,
+  "approvedOn": "2026-12-27",
+  "brand": {
+    "shows": "none",
+    "why": "花钱那一刻，创作者在担心：什么都不放"
+  },
+  "approval": {
+    "status": "已拍板",
+    "date": "2026-12-27",
+    "approver": "Mac 协调（设计由协调自批，2026-12-14、2026-12-25 用户定）",
+    "source": "设计资料库 designs/assistant/2026-12-27-cheap-first 的 README；用户 12-26 看完旧权限菜单后的原话见 functionCensus 里被替掉的那几项",
+    "note": "图由另一条线画，三个没见过的人试用后改过五处，写代码的人没有参与定稿。"
+  },
+  "designIntent": "刚装上的人敢点第一次「生成」：看得见三条各说什么、一共多少钱；想清楚一点，在同一张卡上点一下就换，价当场变；点完，那三行原地变成在出，不用去找。已经在用的人看到的和以前一样，只多一句一共多少。",
+  "priorArt": "designs/assistant/2026-12-27-cheap-first@4c37652",
+  "boundarySheet": [
+    {
+      "where": "两格 · 最窄面板、英文、美元",
+      "max": "窗口最窄 700 宽时面板约 330 宽；一批 40 条、含超过 15 秒的那几条时右边的数最长",
+      "source": "electron/shared/storyboard 一次起草的镜头上限；src/workbench/ai/ProjectAgentResidentShell.tsx 的最窄宽度",
+      "layout": "一格里先让出「更清楚」，再让出「约」；清晰度和数字不截、不折行，两格同高",
+      "board": "CheapFirst",
+      "element": "card.tier"
+    },
+    {
+      "where": "「N 条一共」· 顶行",
+      "max": "模型名长、比例、秒数同时在一行，英文",
+      "source": "顶行的参数由 src/workbench/ai/v4/agentPanelSpendCard.ts 投影",
+      "layout": "左边的参数截断带省略号、悬停看全；右端条数不截",
+      "board": "CheapFirst",
+      "element": "card.count"
+    },
+    {
+      "where": "按钮左边那一处钱 · 余额不够、金额长",
+      "max": "英文美元加一行账户余额；余额不够时换成「还差 X」",
+      "source": "src/workbench/ai/v4/spendCardMoney.ts",
+      "layout": "放不下时自己占一行，两颗按钮折到下面仍是一组、靠右；换成「还差」不推动按钮",
+      "board": "CheapFirst",
+      "element": "card.total"
+    },
+    {
+      "where": "对话里那几行 · 条数",
+      "max": "一批最多 40 条",
+      "source": "一次起草的镜头上限（electron/shared/storyboard）",
+      "layout": "放得下一列就一列，放不下排两列；行高 24 到 40，不出省略按钮",
+      "board": "CheapFirst",
+      "element": "rows.group"
+    },
+    {
+      "where": "一行里的对白 · 最长",
+      "max": "对白没有长度上限，英文比中文长一倍",
+      "source": "electron/shared/storyboard/shotDialogue.ts",
+      "layout": "一行截断，点那一行在画布的生成框里看全、能改",
+      "board": "CheapFirst",
+      "element": "rows.line"
+    },
+    {
+      "where": "生成框里的对白 · 最长",
+      "max": "同上",
+      "source": "electron/shared/storyboard/shotDialogue.ts",
+      "layout": "自动长高，框内滚动，不把生成键推出去",
+      "board": "CheapFirst",
+      "element": "canvas.dialogue"
+    },
+    {
+      "where": "权限菜单 · 最窄面板、英文",
+      "max": "「不再问，视频按 720p，5 秒约 X」英文最长",
+      "source": "src/i18n/locales/agentPanelV4.ts",
+      "layout": "菜单和确认卡同宽，每档一行；窄时先让出「不再问，」，完整的规矩在悬停提示里",
+      "board": "CheapFirst",
+      "element": "permission.menu"
+    }
+  ],
+  "components": [
+    "src/workbench/ai/v4/SpendTierChoice.tsx",
+    "src/workbench/ai/v4/AgentPanelV4SpendBar.tsx",
+    "src/workbench/ai/v4/AgentPanelV4SpendCardBody.tsx",
+    "src/workbench/ai/v4/AgentPanelPermissionMenu.tsx",
+    "src/workbench/ai/pointer/ShotLineRows.tsx",
+    "src/workbench/generationCanvas/nodes/NodeDialogueLine.tsx"
+  ],
+  "appearsIn": [
+    {
+      "place": "助手面板（主窗、弹出窗）输入框上方的花钱确认卡",
+      "files": [
+        "src/workbench/ai/ProjectAgentResidentShell.tsx",
+        "src/workbench/ai/v4/AgentPanelV4Cards.tsx",
+        "src/workbench/ai/v4/AgentPanelV4SpendCardBody.tsx"
+      ],
+      "board": "CheapFirst",
+      "element": "card.tier"
+    },
+    {
+      "place": "助手面板对话里生成记录下面那一组",
+      "files": [
+        "src/workbench/ai/pointer/GenerationReceiptPointers.tsx"
+      ],
+      "board": "CheapFirst",
+      "element": "rows.group"
+    },
+    {
+      "place": "画布节点的生成框",
+      "files": [
+        "src/workbench/generationCanvas/nodes/NodeGenerationComposer.tsx"
+      ],
+      "board": "CheapFirst",
+      "element": "canvas.dialogue"
+    },
+    {
+      "place": "设计实验室 · 付费确认屏",
+      "files": [
+        "src/devlab/designLab/spendCard/spendCardLabKit.tsx"
+      ],
+      "board": "CheapFirst",
+      "element": "card.total"
+    }
+  ],
+  "appearsInExcluded": [
+    {
+      "file": "src/workbench/ai/v4/useAgentPanelSpendCard.ts",
+      "reason": "只算卡上要摆什么，自己不画"
+    }
+  ],
+  "priorDecisions": [
+    {
+      "what": "请示不顺带改参数，助手面板不放清晰度开关",
+      "source": "docs/design/nomi-design-system.md §1.0 边界 2；docs/design/boards/2026-11-26-sample-mode/SampleMode.board.json",
+      "stillValid": "只在这一处开口子：没定过默认视频模型的新装的人、花钱确认这一种请示、只有这两档。边界写在 docs/engineering/direction-checks/2026-12-27-cheap-first.md"
+    },
+    {
+      "what": "卡上不加型号菜单、不加逐条的按钮、不能改张数",
+      "source": "用户 2026-10-22",
+      "stillValid": "算数：两格一起管整批，点名过型号的那几条不跟着变"
+    },
+    {
+      "what": "同价的一批不写金额，不同价才折出逐镜明细",
+      "source": "docs/design/boards/2026-12-09-spend-card-price SpendCardQ1 板 card.per-shot",
+      "stillValid": "一半作数：明细照旧只在价不同时出现；同价时按钮左边多一句一共多少，所有人都有"
+    },
+    {
+      "what": "行尾的「去掉这一镜」、恢复、超过 4 行折起",
+      "source": "docs/design/boards/2026-11-15-spend-ask-split/SpendAskSplit.board.json 的 chat.rows、chat.rows.more、chat.rows.exclude",
+      "stillValid": "已经在用的人不变。新装的人这一组换成这里的 rows.*：全摊开不折起，不要的那条在画布上去掉"
+    },
+    {
+      "what": "发完那一句「已发出 N 段」",
+      "source": "同上，chat.receipt",
+      "stillValid": "已经在用的人不变；新装的人整批都交出去了才写「都发出去了，扣约多少」，没交全、没价时仍是原来那一句"
+    },
+    {
+      "what": "切进「直接生成」先弹确认、开着时常驻一条提醒",
+      "source": "docs/design/boards/2026-10-16/AgentPermissionTiers.board.json",
+      "stillValid": "不再有效（用户 2026-12-26）：点一下就切；档位有几种、怎么放行、不可逆的仍会问，一样没动"
+    }
+  ],
+  "elements": [
+    {
+      "id": "card.tier",
+      "label": "两格：左边清晰度、右边这一批在这一档一共多少；选中的描一圈边；点一格整批换，卡不长高；几条不在同一档时两格都不选中；估不出写「价未知」",
+      "anchor": "[data-board=\"card.tier\"]",
+      "status": "implemented",
+      "owner": "feat/cheap-first-card",
+      "component": {
+        "file": "src/workbench/ai/v4/SpendTierChoice.tsx",
+        "action": "new"
+      },
+      "states": [
+        "selected",
+        "disabled",
+        "narrow",
+        "dark",
+        "zh-en",
+        "long-text"
+      ]
+    },
+    {
+      "id": "card.count",
+      "label": "顶行右端「3 条一共」：说明两格里的数是整批的",
+      "anchor": "[data-board=\"card.count\"]",
+      "status": "implemented",
+      "owner": "feat/cheap-first-card",
+      "component": {
+        "file": "src/workbench/ai/v4/AgentPanelV4SpendCardBody.tsx",
+        "action": "modify"
+      },
+      "states": [
+        "narrow",
+        "dark",
+        "zh-en",
+        "long-text"
+      ]
+    },
+    {
+      "id": "card.total",
+      "label": "按钮左边「扣约多少」= 选中那一格的数；下面一行小字是从谁的账户扣、还剩多少，点开就是那一家的账户页；余额不够换成「还差多少」。已经在用的人同价时只多第一句",
+      "anchor": "[data-board=\"card.total\"]",
+      "status": "implemented",
+      "owner": "feat/cheap-first-card",
+      "component": {
+        "file": "src/workbench/ai/v4/AgentPanelV4SpendBar.tsx",
+        "action": "modify"
+      },
+      "states": [
+        "error",
+        "narrow",
+        "dark",
+        "zh-en",
+        "long-text"
+      ]
+    },
+    {
+      "id": "rows.group",
+      "label": "对话里那一组：一条一行全摊开，条数多了排两列",
+      "anchor": "[data-board=\"rows.group\"]",
+      "status": "implemented",
+      "owner": "feat/cheap-first-card",
+      "component": {
+        "file": "src/workbench/ai/pointer/ShotLineRows.tsx",
+        "action": "new"
+      },
+      "states": [
+        "loading",
+        "error",
+        "narrow",
+        "dark",
+        "zh-en",
+        "max-count"
+      ]
+    },
+    {
+      "id": "rows.line",
+      "label": "一行：小图、序号、这一条说什么（没人说话写画面，颜色浅一点）；点哪一行画布才去哪一张；发出后同一行变成在出、出好了、没出成",
+      "anchor": "[data-board=\"rows.line\"]",
+      "status": "implemented",
+      "owner": "feat/cheap-first-card",
+      "component": {
+        "file": "src/workbench/ai/pointer/ShotLineRows.tsx",
+        "action": "new"
+      },
+      "states": [
+        "selected",
+        "hover",
+        "loading",
+        "error",
+        "narrow",
+        "dark",
+        "zh-en",
+        "long-text"
+      ]
+    },
+    {
+      "id": "rows.sent",
+      "label": "点完那一句「3 条都发出去了，扣约多少」；确认卡收掉，画布不挪",
+      "anchor": "[data-board=\"rows.sent\"]",
+      "status": "implemented",
+      "owner": "feat/cheap-first-card",
+      "component": {
+        "file": "src/workbench/ai/pointer/ShotLineRows.tsx",
+        "action": "new"
+      },
+      "states": [
+        "dark",
+        "zh-en",
+        "narrow"
+      ]
+    },
+    {
+      "id": "canvas.dialogue",
+      "label": "画布生成框里单独一行对白，能看全、能改；声音关着时写明不会念",
+      "anchor": "[data-board=\"canvas.dialogue\"]",
+      "status": "implemented",
+      "owner": "feat/cheap-first-card",
+      "component": {
+        "file": "src/workbench/generationCanvas/nodes/NodeDialogueLine.tsx",
+        "action": "new"
+      },
+      "states": [
+        "empty",
+        "narrow",
+        "dark",
+        "zh-en",
+        "long-text"
+      ]
+    },
+    {
+      "id": "permission.menu",
+      "label": "两档菜单，和确认卡同宽，每档一行：「请求批准」先给看要出什么、花多少；「直接生成」写此刻会按哪一档出、一条多少。点一下就切",
+      "anchor": "[data-board=\"permission.menu\"]",
+      "status": "implemented",
+      "owner": "feat/cheap-first-card",
+      "component": {
+        "file": "src/workbench/ai/v4/AgentPanelPermissionMenu.tsx",
+        "action": "new"
+      },
+      "states": [
+        "selected",
+        "narrow",
+        "dark",
+        "zh-en",
+        "long-text"
+      ]
+    },
+    {
+      "id": "permission.trigger",
+      "label": "输入框里那颗钮：开着「直接生成」时写着字，没有常驻提醒条",
+      "anchor": "[data-board=\"permission.trigger\"]",
+      "status": "implemented",
+      "owner": "feat/cheap-first-card",
+      "component": {
+        "file": "src/workbench/ai/v4/AgentPanelV4Composer.tsx",
+        "action": "modify"
+      },
+      "states": [
+        "selected",
+        "hover",
+        "narrow",
+        "dark",
+        "zh-en"
+      ]
+    },
+    {
+      "id": "settings.system-prompt",
+      "label": "「编辑系统提示词」在 设置 → Agent 与协作，打开的是同一个编辑器",
+      "anchor": "[data-board=\"settings.system-prompt\"]",
+      "status": "implemented",
+      "owner": "feat/cheap-first-card",
+      "component": {
+        "file": "src/workbench/settings/AutomationPermissionsSection.tsx",
+        "action": "modify"
+      },
+      "states": [
+        "zh-en",
+        "dark"
+      ]
+    }
+  ],
+  "functionCensus": [
+    {
+      "function": "付钱前看这一批一共多少",
+      "before": "同价的一批卡上不写；价不同时折在逐镜明细里",
+      "after": "card.total",
+      "placement": "direct",
+      "ifRemoved": "点头的时候不知道会扣多少"
+    },
+    {
+      "function": "换清晰度",
+      "before": "离开卡，去每一个节点里换",
+      "after": "card.tier",
+      "placement": "direct",
+      "ifRemoved": "嫌糊的人不知道有另一档、也不知道贵多少"
+    },
+    {
+      "function": "看每一条拍什么",
+      "before": "SpendAskSplit/chat.rows 的标题",
+      "after": "rows.line",
+      "placement": "direct",
+      "ifRemoved": "要一张张点开才知道说了什么"
+    },
+    {
+      "function": "生成到哪了",
+      "before": "SpendAskSplit/chat.receipt 一句「已发出」，进度只在画布上",
+      "after": "rows.group",
+      "placement": "direct",
+      "ifRemoved": "点完不知道是不是真在出，会再点一次"
+    },
+    {
+      "function": "改这一条的台词",
+      "before": "在提示词全文里找",
+      "after": "canvas.dialogue",
+      "placement": "direct",
+      "ifRemoved": "改一句话要在一大段提示词里找"
+    },
+    {
+      "function": "切成不再问",
+      "before": "菜单里点了再弹一张确认，切完留一条提醒",
+      "after": "permission.menu",
+      "placement": "menu",
+      "frequency": "不知道",
+      "peerPlacement": "同类的编程助手也在输入框旁的菜单里切，点一下生效",
+      "ifRemoved": "每一批都要点一次"
+    },
+    {
+      "function": "编辑系统提示词",
+      "before": "权限菜单最底下",
+      "after": "settings.system-prompt",
+      "placement": "menu",
+      "frequency": "不知道",
+      "peerPlacement": "同类产品放在设置里",
+      "ifRemoved": "改过提示词的人找不到改回去的地方"
+    }
+  ]
+}

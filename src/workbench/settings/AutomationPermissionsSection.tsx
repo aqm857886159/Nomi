@@ -74,7 +74,7 @@ export function AutomationPermissionsSection({ settings, onChange }: Props): JSX
 
   if (page === 'prompt') {
     return (
-      <div ref={rootRef} className="flex h-full min-h-0 flex-col overflow-hidden" data-settings-section="system-prompt" onKeyDown={escapeToMain}>
+      <div ref={rootRef} className="flex h-full min-h-0 flex-col overflow-hidden" data-settings-section="system-prompt" data-board="settings.system-prompt" onKeyDown={escapeToMain}>
         <SettingsPageHeader
           title={t('settings.ai.systemPrompt.title')}
           onBack={() => setPage('main')}

@@ -1,18 +1,18 @@
 #!/usr/bin/env node
 // 真实用户任务（R13，D2 第③步）：**目录里填了价**的那一档——我让 Agent 生成一张图，卡上问我，我按「生成」，
 // 账本按目录那一行的价记下，图真的落回我刚才那个节点。
-// 合同 contract-moneycopy（#1099）+ 10-08「界面不谈钱」（D2 Q2 照它）：界面不出 Nomi 按价目表算的金额——
-// 卡上动作行左边只写「N 张」（每一张都算得出价时才写；算不出整行不印），主按钮不带金额。
+// 合同 contract-moneycopy（#1099）：主按钮不带金额。一共扣多少写在按钮左边一处（CheapFirst 板 card.total）：
+// 一张、或几张同价时写「扣约 X」；价不同走「逐镜」明细，左边不再写一遍。
 //
 // D2 之后按「生成」= 把这一镜交给画布（和节点 ↑ 同一条画布单节点提交）：钱的那一下记在画布那一镜的单镜 Run 上
 // （它封合同时冻住的授权信封），制作 Run 自己不派作业。夹具模式真正的保险是**出站只认回环**，钱本来就花不出去。
 //
-//   ① 有价这一档：动作行左边「1 张」、没有「算不出」那一格；主按钮是「生成」；卡上不出金额；
+//   ① 有价这一档：按钮左边写这一张扣多少（= 目录那一行的价）；主按钮是「生成」、不带金额；
 //   ② 按下去：供应商真的收到一次生成请求，送的就是卡上那一镜、那个模型；
 //   ③ **账本记的是同一个数**：画布那一镜的单镜 Run 冻住的授权信封里 `price.maximum` = 目录那一行的价，未知计数是 0；
 //   ④ 产物真的落回草稿那一刻建的那个节点，卡收起来；
 //   ⑤ 英文一样（EN 串长 1.5-2 倍，截断只有眼睛看得出）；
-//   ⑥ 两张一起摆：主按钮「全部生成（2）」不带金额，动作行只有取消和主按钮，主按钮的文字占一行（数行盒，不看盒子高度）。中英各拍一张；
+//   ⑥ 两张一起摆：主按钮「全部生成（2）」不带金额，左边写两张一共多少，动作行只有取消和主按钮，主按钮的文字占一行（数行盒，不看盒子高度）。中英各拍一张；
 //   ⑦ 两张价不同（第二张 2K，目录里 2K 加价）：卡上出「逐镜」明细，每一行的字和单位就是那一镜节点发送键上印的那一格
 //      （价只有一个主人 `quoteFinalRequest`，卡和键走同一条约价 IPC、同一个印价出口）。中英各拍一张。
 //      明细展开着在节点上换比例（不影响价）：卡重问价那一下明细不消失、不被收起，回来后仍 = 发送键。
@@ -21,7 +21,7 @@ import { stationTimeout } from './_station-budget.mjs'
 import { FIXTURE_APIMART_MODEL, FIXTURE_APIMART_VENDOR } from './agent-runtime-fixture.mjs'
 import {
   CARD_PER_SHOT, CARD_PRIMARY, MONEY, NODE_COMPOSER, armCanvasBridges, canvasRunsOf, createPresenter, offerFacts, pointerAway, pressPrimary,
-  pointerFace, primaryLabel, readRun, shotNodes,
+  pointerFace, primaryLabel, readRun, say, shotNodes,
 } from './_spendCardWalk.mjs'
 import { closeSpendCard, createRuntimeWalk, openCanvas, recorded } from './agent-runtime-walk-support.mjs'
 
@@ -31,6 +31,12 @@ delete process.env.NOMI_WALK_UNPRICED_MODEL
 
 /** 目录里那一行价目的基价（`agent-runtime-fixture.mjs` 的 `APIMART_FIXTURE_PRICING`）。 */
 const BASE_PRICE = 0.3
+/** 1 美元换 10 积分（`builtinPriceTable` 的换算；这台机器没挑过单位，写的是积分）。 */
+const CREDITS_PER_USD = 10
+const CARD_TOTAL = '[data-v4-block="spend-total-amount"]'
+const chargeLine = (locale, count) => say(locale, 'agentPanelV4.spendCard.total.charge', {
+  amount: say(locale, 'generationCommon.composer.sendCost.creditsWords', { value: String(Math.round(BASE_PRICE * CREDITS_PER_USD * count)) }),
+})
 const present = createPresenter('S_PRICED')
 const IMAGE = `${FIXTURE_APIMART_MODEL}@${FIXTURE_APIMART_VENDOR}`
 const teacups = (lines) => (tag) => lines.map((line, index) => ({
@@ -64,7 +70,8 @@ async function twoShotPricedCard(walk, win, locale, lines) {
   await pointerAway(win)
   const row = await pricedRow(two.card, `${locale} two`)
   expect(row.primary, `${locale}：主按钮「全部生成（2）」`).toBe(primaryLabel(locale, { count: 2, kind: 'image' }))
-  expect(row.primary, `${locale}：动作行不出金额`).not.toMatch(MONEY)
+  expect(row.primary, `${locale}：主按钮不带金额`).not.toMatch(MONEY)
+  await expect(two.card.locator(CARD_TOTAL), `${locale}：两张同价，左边写着一共多少`).toHaveText(chargeLine(locale, 2))
   expect(row.actionCount, `${locale}：动作行只保留取消和主按钮`).toBe(2)
   expect(row.lineBoxes, `${locale}：主按钮的文字占一行，不折行`).toBe(1)
   const file = await walk.snap(`priced-two-shots-${locale}`)
@@ -86,6 +93,7 @@ async function perShotPricesMatchSendKeys(walk, win, locale, lines) {
   const fold = two.card.locator(CARD_PER_SHOT)
   await expect(fold, `${locale}：两镜价不同，卡上出逐镜明细`).toBeVisible({ timeout: stationTimeout() })
   await clickOrFail(fold.locator('summary'), `${locale}：展开逐镜明细`)
+  await expect(two.card.locator(CARD_TOTAL), `${locale}：价不同时数在明细里，左边不再写一遍`).toHaveCount(0)
   const cardAmounts = fold.locator('[data-v4-price-amount]')
   await expect(cardAmounts, `${locale}：逐镜明细一镜一行`).toHaveCount(2)
   const onCard = await cardAmounts.evaluateAll((cells) => cells.map((cell) => ({ text: cell.textContent.trim(), unit: cell.getAttribute('data-v4-price-amount') })))
@@ -143,14 +151,14 @@ try {
   const { projectId } = await walk.newProject()
   await openCanvas(win)
 
-  // ── ① 有价这一档，卡上不出金额 ──
+  // ── ① 有价这一档 ──
   const { card, operationId, turnDone } = await present(walk, win, { locale: 'zh-CN', kind: 'image', model: IMAGE, shots: teacups(['一只青瓷茶杯，晨光斜照']) })
   const cardProbe = await proveProbe(card, '有价的付费卡摆在介入槽里')
-  // 新卡算不出价时整行不印（没有「暂时算不出价格」那一格可找）：有价这一档要证的是那一格真的在。
   await pointerAway(win)
   const single = await pricedRow(card, 'zh-CN single')
   expect(single.primary, '单张的主按钮是「生成」').toBe(primaryLabel('zh-CN', { count: 1, kind: 'image', single: true }))
-  expect(await card.innerText(), '卡上不出金额').not.toMatch(MONEY)
+  expect(single.primary, '主按钮不带金额').not.toMatch(MONEY)
+  await expect(card.locator(CARD_TOTAL), '左边写着这一张扣多少').toHaveText(chargeLine('zh-CN', 1))
   expect(walk.fixture.images, '卡还没按之前，一次供应商生成都没发生').toHaveLength(0)
   await walk.snap('priced-card-zh')
 
@@ -193,7 +201,8 @@ try {
   await pointerAway(win)
   const enRow = await pricedRow(en.card, 'en single')
   expect(enRow.primary, 'EN：Generate').toBe(primaryLabel('en', { count: 1, kind: 'image', single: true }))
-  expect(await en.card.innerText(), 'EN：卡上不出金额').not.toMatch(MONEY)
+  expect(enRow.primary, 'EN: the primary button carries no amount').not.toMatch(MONEY)
+  await expect(en.card.locator(CARD_TOTAL), 'EN: the charge sits left of the buttons').toHaveText(chargeLine('en', 1))
   await walk.snap('priced-card-en')
   // EN 这张只是来看长相的；看完就答（「取消」），让等它的那个回合收尾。
   await closeSpendCard(en.card, 'close the EN card')

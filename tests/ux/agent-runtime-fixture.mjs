@@ -218,13 +218,14 @@ async function builtinApimartSlice(priced) {
   }
 }
 
-async function modelCatalog(baseURL, { generationProvider, apimartKey, extraImageVendor = false }) {
+async function modelCatalog(baseURL, { generationProvider, apimartKey, extraImageVendor = false, seeded = null }) {
   const common = { vendorKey: FIXTURE_VENDOR, enabled: true, createdAt: NOW, updatedAt: NOW }
   const priced = process.env.NOMI_WALK_UNPRICED_MODEL !== '1'
   const builtinVendorKey = generationProvider === 'higgsfield' ? FIXTURE_NON_APIMART_VENDOR : FIXTURE_APIMART_VENDOR
-  const builtin = generationProvider === 'apimart' || generationProvider === 'higgsfield'
+  // `seeded`：App 自己在空资料上第一次启动时建的那份目录（新装的人），原样用，不另造一份。
+  const builtin = seeded ?? (generationProvider === 'apimart' || generationProvider === 'higgsfield'
     ? await builtinApimartSlice(priced)
-    : null
+    : null)
   return {
     version: builtin?.version ?? 8,
     // 顺序有意义：`resolveOnboardingAgentFromCatalog` 按目录顺序取**第一个**可用的文本大脑。
@@ -434,10 +435,12 @@ export function sendReply(state, reply) {
  * release(text/tool) also works before arrival and is harmless after cancellation/close/completion.
  * close owns server connections, not caller directories. Call assertClean before closing a walk.
  *
+ * `freshInstall`：先不放目录。App 在空资料上第一次启动、自己把内置目录和默认建好之后，走查再调 `installCatalog()`
+ * 把对话模型和钥匙加进去——「新装的人」就是这样来的，不手写默认文件。
  * `videoResultPath`：apimart 档出片地址的路径段（缺省 `/fixture/video.mp4`）。真供应商的产物地址常带一个很长的
  * basename（签名段 / 哈希段），落盘时怎么起名要靠它复现（2026-09-26 长文件名被截成 `.bin`）。
  */
-export async function createAgentRuntimeFixture({ rootDir, settingsDir, generationProvider = 'loopback', userDataDir, appName, videoResultPath = '/fixture/video.mp4', usage = 'fixed', extraImageVendor = false, contextLimitTokens = null, seedApimartKey = true }) {
+export async function createAgentRuntimeFixture({ rootDir, settingsDir, generationProvider = 'loopback', userDataDir, appName, videoResultPath = '/fixture/video.mp4', usage = 'fixed', extraImageVendor = false, contextLimitTokens = null, seedApimartKey = true, freshInstall = false }) {
   if (!/^\/fixture\/[^/?#]+$/.test(videoResultPath)) throw new TypeError('videoResultPath must be /fixture/<name>')
   if (!['fixed', 'measured'].includes(usage)) throw new TypeError("usage must be 'fixed' or 'measured'")
   if (!path.isAbsolute(rootDir) || !path.isAbsolute(settingsDir)) {
@@ -490,6 +493,8 @@ export async function createAgentRuntimeFixture({ rootDir, settingsDir, generati
   // 真视频要跑**几分钟**：受理之后供应商一直回 `processing`，直到走查说「供应商那边出片了」。
   // 默认就压着——一条走查若不 release，它看到的正是用户看到的「还在生成」。
   let videosHeld = true
+  /** 账户里还剩多少积分（`setAccountCredits` 改）。 */
+  let accountCredits = 52.3
   const unexpected = []
   /** 启动对账发来的只读模型清单请求（见 handleRequest）；走查想核时可读。 */
   const modelListProbes = []
@@ -578,8 +583,8 @@ export async function createAgentRuntimeFixture({ rootDir, settingsDir, generati
       }
       if (task.kind === 'video') {
         // apimart 视频：结果在 data.result.videos[0].url[0]（url 本身是数组，见 APIMART_VIDEO_QUERY_OP）。
-        jsonResponse(response, 200, { code: 200, data: videosHeld
-          ? { id: taskQuery[1], status: 'processing' }
+        jsonResponse(response, 200, { code: 200, data: videosHeld && !task.released
+          ? { id: taskQuery[1], status: 'processing', ...(task.progress === undefined ? {} : { progress: task.progress }) }
           : { id: taskQuery[1], status: 'completed', result: { videos: [{ url: [`${fixtureOrigin}${videoResultPath}`] }] } } })
         return
       }
@@ -641,7 +646,7 @@ export async function createAgentRuntimeFixture({ rootDir, settingsDir, generati
       }
       if (record.path === '/v1/user/balance') {
         accountBalanceProbes.push(record)
-        jsonResponse(response, 200, { success: true, remain_credits: 52.3 })
+        jsonResponse(response, 200, { success: true, remain_credits: accountCredits })
       } else {
         balanceProbes.push(record)
         jsonResponse(response, 200, { remain_balance: -1 })
@@ -795,13 +800,16 @@ export async function createAgentRuntimeFixture({ rootDir, settingsDir, generati
     const baseURL = `http://127.0.0.1:${server.address().port}`
     fixtureOrigin = baseURL
     await mkdir(settingsDir, { recursive: true })
-    const catalog = await modelCatalog(baseURL, {
-      generationProvider, extraImageVendor,
+    const catalogFile = path.join(settingsDir, 'model-catalog.json')
+    const installCatalog = async (seeded = null) => writeFile(catalogFile, `${JSON.stringify(await modelCatalog(baseURL, {
+      generationProvider, extraImageVendor, seeded,
       // seedApimartKey: false = 目录里不预置那把钥匙，由走查自己走可见的接入页把 key 填进去（付费走查 env-key 路的演练）。
       ...(builtinMode && seedApimartKey ? { apimartKey: encryptApimartKey({ rootDir, userDataDir, appName }) } : {}),
-    })
-    await writeFile(path.join(settingsDir, 'model-catalog.json'), `${JSON.stringify(catalog, null, 2)}\n`, { flag: 'wx' })
+    }), null, 2)}\n`, seeded ? undefined : { flag: 'wx' })
+    if (!freshInstall) await installCatalog()
     return {
+      /** 只给 `freshInstall`：App 已经自己建好目录并关掉之后，把对话模型和钥匙加进那一份。 */
+      async installCatalog() { await installCatalog(JSON.parse(await readFile(catalogFile, 'utf8'))) },
       baseURL, requests, images, videos, speeches, uploads, unexpected, modelListProbes, balanceProbes, accountBalanceProbes, close, generationProvider,
       /** 已受理的 apimart 图片任务先停在 `processing`（true），放开后下一次轮询照常出图（false）。 */
       holdTasks(on) { holdTasks = Boolean(on) },
@@ -821,6 +829,11 @@ export async function createAgentRuntimeFixture({ rootDir, settingsDir, generati
       },
       /** 供应商那边出片了：此后每次查询都回 completed + 真 mp4 的地址。 */
       releaseVideos() { videosHeld = false },
+      /** 只放这一条出片，别的照旧在出。 */
+      releaseVideo(taskId) { tasks.get(taskId).released = true },
+      /** 这一条从此刻起回「失败」（受理以后才没成）。 */
+      failTask(taskId, message) { tasks.get(taskId).behavior = { fail: { message } } },
+      setAccountCredits(credits) { accountCredits = credits },
       taskPolls(taskId) { return tasks.get(taskId)?.polls ?? 0 },
       setTaskProgress(taskId, progress) { tasks.get(taskId).progress = progress },
       /** 每个视频任务被查询过几次（证「宿主一直在问」而不是停手了）。 */

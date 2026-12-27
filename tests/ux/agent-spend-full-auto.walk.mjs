@@ -59,7 +59,7 @@ try {
   await expect(panel.locator(COMPOSER), '默认档是「请求批准」').toHaveAttribute('data-approval-mode', 'request')
   const asked = await present(walk, win, { locale: LOCALE, ...settings, shots: oneImage('正面') })
   const askedFacts = await cardFacts(win)
-  expect(askedFacts.cardText, '卡上不出钱（10-08「界面不谈钱」）').not.toMatch(MONEY)
+  expect(askedFacts.confirm?.text ?? '', '主按钮不带金额').not.toMatch(MONEY)
   await expectAbsent(win.locator(FAILURES), {
     provenBy: await proveProbe(asked.card, '请求批准档已展示生成卡'),
     message: '等待批准时面板上没有失败',

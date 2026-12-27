@@ -62,6 +62,10 @@
     {
       "file": "src/devlab/designLab/v4/states/03-flow.tsx",
       "reason": "设计实验室里的样张夹具，不是生产界面；生产芯片的改动（去掉后缀、与发出内容一致）不在样张里体现。"
+    },
+    {
+      "file": "src/workbench/ai/v4/AgentPanelPermissionMenu.tsx",
+      "reason": "只算权限菜单第二档那一句写什么，画的还是输入框里同一个弹层"
     }
   ],
   "boundarySheet": {

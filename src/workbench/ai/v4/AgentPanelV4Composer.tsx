@@ -373,6 +373,7 @@ export function AgentPanelV4Composer({
                     openPopover === 'permission' && 'bg-nomi-ink-05',
                   )}
                   data-v4-control="permission"
+                  data-board="permission.trigger"
                 >
                   <PermissionIcon tier={permission} />
                   {permission === 'direct' ? t('agentPanelV4.permission.direct') : null}
@@ -472,6 +473,7 @@ export function V4PermissionPopover({
     <aside
       className="overflow-hidden rounded-nomi border border-nomi-line bg-nomi-paper p-0.5 shadow-nomi-md [container-type:inline-size]"
       data-v4-popover="permission"
+      data-board="permission.menu"
     >
       <TooltipProvider delayDuration={500} disableHoverableContent>
       <div role="radiogroup" className="flex flex-col" aria-label={t('agentPanelV4.permissionGroup')}>

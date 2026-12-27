@@ -135,6 +135,10 @@
     {
       "file": "src/ui/app-shell/shell/agentFormProbe.testkit.ts",
       "reason": "单测探针夹具（供 ShellAgentHost.formProbe.test.tsx 挂载验证形态状态机），非用户可见界面或设计实验室屏幕"
+    },
+    {
+      "file": "src/workbench/ai/v4/AgentPanelPermissionMenu.tsx",
+      "reason": "只算权限菜单第二档那一句写什么，画的还是输入框里同一个弹层"
     }
   ],
   "boundarySheet": [

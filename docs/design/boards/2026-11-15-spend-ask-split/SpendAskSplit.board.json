@@ -132,6 +132,10 @@
     {
       "file": "src/workbench/ai/v4/AgentPanelV4Cards.tsx",
       "reason": "介入槽分发壳 V4Intervention（把所有 kind === 'spend' 转发给 V4SpendBar，本身不是独立界面处；实际出现处在 ProjectAgentResidentShell / AgentPanelV4Panel / spendCardLabKit，已在 appearsIn 列出）"
+    },
+    {
+      "file": "src/workbench/ai/pointer/ShotLineRows.tsx",
+      "reason": "新装的人看到的那几行，登记在 docs/design/boards/2026-12-27-cheap-first（rows.*）；这里只借一个取图的小件"
     }
   ],
   "priorDecisions": [

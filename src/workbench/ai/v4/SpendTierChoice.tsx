@@ -17,7 +17,7 @@ export function SpendTierChoice({ tier, disabled, onChange }: {
 }): JSX.Element {
   const { t } = useTranslation()
   return (
-    <div data-v4-block="spend-tier">
+    <div data-v4-block="spend-tier" data-board="card.tier">
       <NomiSegmented
         density="compact"
         ariaLabel={t('agentPanelV4.spendCard.tier.label')}

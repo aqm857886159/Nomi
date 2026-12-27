@@ -62,7 +62,7 @@ function V4PriceRow({ price }: { price: NonNullable<InterventionData['price']> }
 function V4SpendTotal({ total }: { total: NonNullable<InterventionData['total']> }): JSX.Element {
   const { text, reserve, short, account } = total
   return (
-    <span className="flex shrink-0 grow flex-col justify-center tabular-nums" data-v4-block="spend-total" {...(short ? { 'data-short': true } : {})}>
+    <span className="flex shrink-0 grow flex-col justify-center tabular-nums" data-v4-block="spend-total" data-board="card.total" {...(short ? { 'data-short': true } : {})}>
       {text ? (
         <span className="grid text-body-sm font-semibold leading-tight">
           {reserve ? <span aria-hidden="true" className="invisible col-start-1 row-start-1">{reserve}</span> : null}

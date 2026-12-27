@@ -163,6 +163,12 @@
       "element": "composer.stop-send-pair"
     }
   ],
+  "appearsInExcluded": [
+    {
+      "file": "src/workbench/ai/v4/AgentPanelPermissionMenu.tsx",
+      "reason": "只算权限菜单第二档那一句写什么，画的还是输入框里同一个弹层"
+    }
+  ],
   "priorDecisions": [
     {
       "what": "P0-U1 四条约束：6 态只读主进程一份执行状态、Ask/Spend 礼让由同一份状态决定；文案短到 320 不截断、截断只给工具名；右下球 52×52 拖在外壳安全区内、缩窗收回、保留按钮与 ⌘J、5px 分界；加画外壳安全区与窄窗生成框两块",

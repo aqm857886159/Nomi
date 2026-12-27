@@ -109,7 +109,12 @@
       "element": "agent.model-menu.reasoning-row"
     }
   ],
-  "appearsInExcluded": [],
+  "appearsInExcluded": [
+    {
+      "file": "src/workbench/ai/v4/AgentPanelPermissionMenu.tsx",
+      "reason": "只算权限菜单第二档那一句写什么，画的还是输入框里同一个弹层"
+    }
+  ],
   "boundarySheet": [
     {
       "where": "输入栏模型钮：16px 品牌标 + 最长模型名 + 最长档位，默认停靠面板 340（行宽 314）",

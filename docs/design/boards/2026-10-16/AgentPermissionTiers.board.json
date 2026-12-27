@@ -159,13 +159,13 @@
     {
       "function": "全自动：切进去先弹二次确认（autoModeConfirm*）",
       "before": "useAgentPanelAutoMode（tier === 'project'）",
-      "after": "CheapFirst/permission.menu",
+      "after": "permission.switch-confirm",
       "disposition": "removed：2026-12-27 起点一下就切；那几句搬进菜单行的悬停提示"
     },
     {
       "function": "全自动：开着时的常驻提醒条、「回到自动改」、× 不再显示",
       "before": "V4AutoModeBanner（回到自动改）",
-      "after": "CheapFirst/permission.trigger",
+      "after": "permission.reminder-banner",
       "disposition": "removed：2026-12-27 起不留条，权限钮自己写着「直接生成」；回去就再点一下那颗钮"
     },
     {
@@ -177,7 +177,7 @@
     {
       "function": "弹层底部「编辑系统提示词」",
       "before": "V4PermissionPopover 底部一行",
-      "after": "CheapFirst/settings.system-prompt",
+      "after": "permission.popover.system-prompt",
       "disposition": "moved：2026-12-27 起在 设置 → Agent 与协作"
     },
     {

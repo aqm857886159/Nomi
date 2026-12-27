@@ -63,7 +63,7 @@ export function AgentPanelV4SpendCardBody({ operationId, pointers, asking, summa
       {summary ? (
         <p className="m-0 flex min-w-0 gap-2.5 text-caption text-nomi-ink-80">
           <span className="min-w-0 flex-1 truncate" data-v4-block="spend-params" title={summary}>{summary}</span>
-          {tier && tier.count > 1 ? <span className="shrink-0 text-nomi-ink" data-v4-block="spend-tier-count">{t('agentPanelV4.spendCard.tier.totalOf', { count: tier.count })}</span> : null}
+          {tier && tier.count > 1 ? <span className="shrink-0 text-nomi-ink" data-v4-block="spend-tier-count" data-board="card.count">{t('agentPanelV4.spendCard.tier.totalOf', { count: tier.count })}</span> : null}
         </p>
       ) : null}
       {tier ? <SpendTierChoice tier={tier} disabled={busy} onChange={onTier} /> : null}
