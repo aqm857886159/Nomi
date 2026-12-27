@@ -243,6 +243,22 @@ export function registerAssetsIpc(captureInteraction: ProjectInteractionCapture)
     const requestId = typeof (payload as { requestId?: unknown } | null)?.requestId === "string" ? String((payload as { requestId: string }).requestId).trim() : "";
     return previewRequests.cancel(event.sender.id, requestId);
   });
+  // 助手剪片前问一条素材哪几段有声。按了停、窗口没了就不再量；文件由主进程按项目内地址自己找。
+  const soundRequests = createIpcRequestRegistry();
+  ipcMain.handle("nomi:assets:read-sound", async (event, payload) => {
+    assertTrustedSender(event);
+    const { projectId, url, range, requestId } = (payload || {}) as { projectId?: unknown; url?: unknown; range?: { startSeconds?: unknown; endSeconds?: unknown }; requestId?: unknown };
+    const startSeconds = Number(range?.startSeconds), endSeconds = Number(range?.endSeconds);
+    const { readAssetSound } = await import("./assetSound");
+    return soundRequests.run(event.sender, String(requestId || ""), undefined, (signal) => readAssetSound({
+      projectId: String(projectId || ""), url: String(url || ""),
+      ...(range && startSeconds >= 0 && endSeconds > startSeconds ? { range: { startSeconds, endSeconds } } : {}),
+    }, signal));
+  });
+  ipcMain.handle("nomi:assets:cancel-read-sound", (event, payload) => {
+    assertTrustedSender(event);
+    return soundRequests.cancel(event.sender.id, String((payload as { requestId?: unknown } | null)?.requestId || ""));
+  });
   // 引导示例项目的预置成图 → 真项目资产（拿稳定 nomi-local URL；构建产物 URL 不配写进用户数据）。
   ipcMain.handle("nomi:assets:seed-onboarding-demo", async (event, payload) => {
     assertTrustedSender(event);
