@@ -22,10 +22,6 @@
     {
       "path": "electron/telemetry/trajectoryProjection.ts",
       "symbol": "projectTrajectorySubmission"
-    },
-    {
-      "path": "electron/shared/contracts/trajectorySubmission.ts",
-      "symbol": "trajectoryResultText"
     }
   ],
   "forbidden_derivations": [],
