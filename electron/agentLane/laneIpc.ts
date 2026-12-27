@@ -2,7 +2,7 @@
 import { ipcMain, type IpcMainInvokeEvent, type WebContents } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { assertTrustedSender } from '../ipcSenderGuard'
-import { LANE_IPC_CHANNELS, type LaneWorkspaceHandle, type LaneWorkspaceProjection } from '../shared/agentLane/laneContracts'
+import { LANE_IPC_CHANNELS, laneCommandForConversation, type LaneWorkspaceHandle, type LaneWorkspaceProjection } from '../shared/agentLane/laneContracts'
 import { trimWorkspaceProjectionForIpc } from '../shared/agentLane/laneProjection'
 import { LaneCommandError, parseLaneCommand } from './laneCommandCodec'
 import { LaneAttachmentError } from './laneDesktopAttachments'
@@ -187,14 +187,14 @@ export function registerAgentLaneIpc(dependencies: LaneIpcDependencies): LaneIpc
         return { ok: true as const, ...dependencies.receipt(event, wire, active.workspace) }
       }
       const command = parseLaneCommand(wire)
-      const changesLane = command.kind === 'lane-select' || command.kind === 'lane-create' || command.kind === 'lane-delete'
+      const forConversation = laneCommandForConversation(command.kind)
       const address = wire as { expectedLane?: unknown; expectedSessionId?: unknown }
-      const expectedConversation = !changesLane && typeof address.expectedLane === 'string' && typeof address.expectedSessionId === 'string'
+      const expectedConversation = forConversation && typeof address.expectedLane === 'string' && typeof address.expectedSessionId === 'string'
         ? { laneName: address.expectedLane, sessionId: address.expectedSessionId } : undefined
       const assertCurrent = () => {
         assertCurrentWorkspace()
         const conversation = laneConversationOf(owner.workspace.projection())
-        if (!changesLane && (!expectedConversation || !conversation
+        if (forConversation && (!expectedConversation || !conversation
           || conversation.laneName !== expectedConversation.laneName || conversation.sessionId !== expectedConversation.sessionId)) {
           throw new Error('agent_lane_workspace_stale')
         }

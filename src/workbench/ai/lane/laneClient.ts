@@ -13,7 +13,7 @@
 // `laneComposerIntent`，与主进程侧的验收门共用同一份。这一层只是照着它发命令。
 //
 import {
-  laneTidyAtOf,
+  laneCommandForConversation, laneTidyAtOf,
   type LaneApprovalAction, type LaneProjection, type LaneSummary, type LaneThinkingLevel, type LaneTidyAt,
   type LaneWorkspaceProjection,
 } from '../../../../electron/shared/agentLane/laneContracts'
@@ -263,9 +263,7 @@ export function createLaneClient(bridge: LaneBridge | undefined = resolveLaneBri
     const startedEpoch = epoch
     const input = command.kind === 'prompt' || command.kind === 'steer' || command.kind === 'follow-up'
     const submission = input ? { submittedAt: Date.now() } : {}
-    const scoped = input || command.kind === 'trace-visible-ack'
-      || command.kind === 'abort' || command.kind === 'approval' || command.kind === 'cancel-queued'
-      || command.kind === 'history-older' || command.kind === 'thinking-level' || command.kind === 'compact'
+    const scoped = laneCommandForConversation(command.kind)
     let address = scoped ? expected ?? conversation() : null
     // open / close 本身不能等自己（那是死锁），只有「装进这条对话」的命令要等。
     if (opening && command.kind !== 'workspace-open' && command.kind !== 'workspace-close') {

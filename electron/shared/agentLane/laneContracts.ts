@@ -633,6 +633,17 @@ export type LaneCommand =
   /** 创作者改了最近一次整理出来的要点。`entryId` 是对话里那一行的。 */
   | { readonly kind: 'edit-summary'; readonly entryId: string; readonly text: string }
 
+/** 说的是正开着的那条对话，还是在换、建、删对话。新加一种命令不在这里填，就编译不过。 */
+const LANE_COMMAND_FOR_CONVERSATION: Readonly<Record<LaneCommand['kind'], boolean>> = {
+  'trace-visible-ack': true, prompt: true, abort: true, 'history-older': true, approval: true, steer: true, 'follow-up': true,
+  'cancel-queued': true, 'thinking-level': true, compact: true, 'edit-summary': true,
+  'lane-select': false, 'lane-create': false, 'lane-delete': false,
+}
+
+/** 渲染层发这条命令时要带上是哪条对话，主进程照同一张表核对他看着的那条没换过。 */
+export const laneCommandForConversation = (kind: string): boolean =>
+  (LANE_COMMAND_FOR_CONVERSATION as Readonly<Record<string, boolean | undefined>>)[kind] === true
+
 /**
  * 一条命令执行完之后，主进程有没有东西要交还给用户。
  *
