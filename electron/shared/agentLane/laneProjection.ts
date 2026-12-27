@@ -25,11 +25,13 @@ import type { LaneSnapshot } from './laneSnapshotTypes.js';
 
 export type { LaneSnapshot } from './laneSnapshotTypes.js';
 import { draftInputFromMessage, isLaneInputMessage } from './laneInputMessage.js';
+import type { LaneComposerContext } from './laneDesktopContracts.js';
+import { isCanvasResult } from '../agentContextSnapshot.js';
 import type { NomiPricingBasis } from './laneModelConfig.js';
 import { LANE_LEGACY_NOTE, LANE_LEGACY_COMPLETE_NOTE, LANE_LEGACY_TOOLS_NOTE, LANE_RETIRED_TASK_NOTE, laneLegacyFacts } from './laneLegacyNote.js';
 import {
   type LaneAttachmentResolver, type LaneMetric, type LanePart, type LanePendingApproval, type LaneProjection,
-  type LaneWorkspaceProjection,
+  type LaneWorkspaceProjection, type LaneCanvasReference,
   type LaneQueueKind, type LaneQueuedMessage, type LaneThinking, type LaneThinkingLevel,
   type LaneToolMeta, type ToolCall, type ToolCallContent, type ToolKind,
   withLaneToolMeta,
@@ -293,6 +295,22 @@ function toolCallArgsOf(parts: readonly LanePart[], toolIndexById: ReadonlyMap<s
   return part?.kind === 'tool' ? part.toolCall.rawInput : undefined;
 }
 
+/** Keep only what this message named. An explicitly empty target excludes even still-highlighted cards. */
+function sentCanvasReferences({ target, contextSnapshot }: LaneComposerContext): LaneCanvasReference[] {
+  if (target?.kind !== 'canvas' || !Array.isArray(target.nodeIds) || !Array.isArray(contextSnapshot?.handles)) return [];
+  const remaining = new Set(target.nodeIds);
+  const references: LaneCanvasReference[] = [];
+  for (const handle of contextSnapshot.handles) {
+    if (handle?.kind !== 'canvasNode' || handle.intentRole !== 'subject') continue;
+    const { targetId, display, canvasResult } = handle;
+    if (typeof targetId !== 'string' || !targetId || typeof display?.title !== 'string' || !remaining.delete(targetId)) continue;
+    // A legacy card without a version keeps its label. Never infer a result from title, poster or current selection.
+    references.push({ targetId, title: display.title,
+      ...(isCanvasResult(canvasResult) ? { canvasResult: { resultId: canvasResult.resultId, versionNo: canvasResult.versionNo } } : {}) });
+  }
+  return references;
+}
+
 export function projectLaneSnapshot(
   snapshot: LaneSnapshot,
   facts: LaneModelFacts,
@@ -341,6 +359,7 @@ export function projectLaneSnapshot(
       // 技能只从**这条消息自己**的 context 读。用「当前选中的技能」去补历史那几条，
       // 会把今天选的技能追认到昨天那句话上——那是编一个用户没做过的操作。
       const skillKey = isLaneInputMessage(message) ? message.details.skillKey : undefined;
+      const canvasReferences = isLaneInputMessage(message) ? sentCanvasReferences(message.details) : [];
       // 附件同理只从**这条消息自己**的 context 读——发出去的那一刻挂了什么，重开项目后就还是什么。
       const claims = isLaneInputMessage(message) ? message.details.attachments : undefined;
       const attached = claims?.length
@@ -350,6 +369,7 @@ export function projectLaneSnapshot(
         kind: 'user', text: isLaneInputMessage(message) ? message.details.displayText ?? message.content : textOf(message.content),
         ...(skillKey ? { skillKey } : {}),
         ...(attached?.length ? { attachments: attached } : {}),
+        ...(canvasReferences.length ? { canvasReferences } : {}),
         ...(isLaneInputMessage(message) && message.details.storyboardTarget ? { storyboardTarget: message.details.storyboardTarget } : {}),
         ...(isLaneInputMessage(message) && message.details.skillSnapshot ? { skillSnapshot: message.details.skillSnapshot } : {}) });
       continue;

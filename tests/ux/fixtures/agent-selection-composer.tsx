@@ -49,9 +49,9 @@ const draftOwner: NomiEditorOwner<string> = {
   write: next => useWorkbenchStore.getState().setProjectAgentDraft(next),
 }
 function Harness() {
-  references = useResidentComposerContext('preview', [], label, removeFile)
   const snapshot = React.useSyncExternalStore(laneClient.subscribe, laneClient.workspace, laneClient.workspace)
   const actions = useAgentPanelV4Actions('preview', { snapshot } as AgentPanelV4Data)
+  references = useResidentComposerContext('preview', [], label, removeFile, actions.canvasDraft)
   const draft = useWorkbenchStore(state => state.projectAgentDraft)
   return <div data-selection-ready="true" data-selection-owner={laneClient.context() ? 'connected' : 'disconnected'}><AgentPanelV4Composer chips={references} draft={draftOwner}
     onSubmit={() => { void actions.send(draft) }} />

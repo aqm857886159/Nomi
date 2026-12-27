@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next'
 import type { GenerationCanvasNode } from '../../model/generationCanvasTypes'
 import { listNodeResultVersions, resultIdentity } from '../../model/nodeResultLifecycle'
 import { useGenerationCanvasStore } from '../../store/generationCanvasStore'
+import { focusCanvasVersion } from '../../agent/canvasVersionFocus'
 import { removeAssetVersion } from '../../../assets/removeAssetVersion'
 import { isProjectExecutionContextCurrent, withProjectAction } from '../../../project/projectCanvasReadSurface'
 import { logRendererError } from '../../../../desktop/rendererLog'
@@ -202,6 +203,10 @@ export function NodeVersionCardsHost({ node, readOnly, nodeSize, onFeedback, ent
   }, [node, onFeedback, t])
 
   if (entries.length < 2) return null
+  const previewVersion = (entry: VersionCardEntry) => {
+    if (!readOnly) focusCanvasVersion(node, entry)
+    setPreview(entry)
+  }
   const previewIndex = preview ? entries.findIndex((entry) => entry.identity === preview.identity) : -1
   const previewUrl = preview ? preview.url || preview.previewUrl : ''
   return (
@@ -218,7 +223,7 @@ export function NodeVersionCardsHost({ node, readOnly, nodeSize, onFeedback, ent
           altHeld={altHeld}
           hoveredIdentity={hovered}
           onHoverChange={setHovered}
-          onPreview={setPreview}
+          onPreview={previewVersion}
           onSetPrimary={(entry) => { void setPrimary(entry) }}
           onDownload={download}
           onDelete={(entry) => { void remove(entry) }}
@@ -237,7 +242,7 @@ export function NodeVersionCardsHost({ node, readOnly, nodeSize, onFeedback, ent
           {...(entries.length > 1 ? {
             onStep: (delta: 1 | -1) => {
               const next = entries[(previewIndex + delta + entries.length) % entries.length]
-              if (next) setPreview(next)
+              if (next) previewVersion(next)
             },
           } : {})}
         />

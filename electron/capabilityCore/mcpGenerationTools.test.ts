@@ -1286,6 +1286,40 @@ describe('canvas version ID resolution before pinAssetReference', () => {
   const resolveAssetReferenceIdentity = (_projectId: string, assetId: string) =>
     assetId === 'asset-lib-1' ? { contentHash: imageHash, version: 1, kind: 'image' as const } : undefined
 
+  it('pins the sent canvas image version before a same-id library match and never falls back after deletion', async () => {
+    const operations = createInMemoryGenerationOperationStore()
+    const subject = { targetId: 'second', revision: '41', canvasResult: { resultId: 'r2', versionNo: 2 } }
+    const origin = { host: 'nomi', actorId: 'project-agent-host' }
+    let available = true
+    const requestRenderer = vi.fn(async (op: string, payload: unknown) => {
+      expect(op).toBe('canvas.resolve-asset-ids')
+      expect(payload).toEqual({ projectId: lease.projectId, ids: [], canvasSubjects: [subject] })
+      return { resolved: available ? { second: 'asset-lib-1' } : {}, unhosted: [] }
+    })
+    const handler = createGenerationPlanningHandler(withFixedCatalog({
+      registry: refRegistry, operations, requestRenderer,
+      resolveAssetReferenceIdentity: (projectId, id) => id === 'r2'
+        ? { contentHash: 'b'.repeat(64), version: 1, kind: 'image' as const }
+        : resolveAssetReferenceIdentity(projectId, id),
+    }))
+    const draft = (assetId: string) => handler({
+      capability: 'create', lease, origin, canvasSubjects: [subject],
+      params: { shots: [{ prompt: 'brighten', taskKind: 'image_edit', modelId: 'fixture-model',
+        providerId: 'fixture-provider', references: [{ assetId }] }] },
+    }) as Promise<{ operation: GenerationOperation }>
+    for (const key of ['r2', 'second', 'second:r2']) {
+      const { operation } = await draft(key)
+      expect(operation.shots?.[0]?.candidate.references).toEqual([
+        { assetId: 'asset-lib-1', contentHash: imageHash, version: 1, kind: 'image' },
+      ])
+      expect(operation.state).toBe('draft')
+    }
+    await expect(draft('second:r3')).rejects.toThrow(/重新选择/)
+    available = false
+    await expect(draft('r2')).rejects.toThrow(/重新选择/)
+    expect(requestRenderer).toHaveBeenCalledTimes(4)
+  })
+
   it('resolves canvas version IDs on create and skips IPC for library asset IDs', async () => {
     const operations = createInMemoryGenerationOperationStore()
     const requestRenderer = vi.fn(async (op: string, payload: unknown) => {

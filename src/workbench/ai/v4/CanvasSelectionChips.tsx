@@ -1,0 +1,84 @@
+import React, { type JSX } from 'react'
+import { useTranslation } from 'react-i18next'
+import { NomiImage } from '../../../design/media'
+import { cn } from '../../../utils/cn'
+import { IconX } from './AgentPanelV4Icons'
+import type { V4Chip } from './agentPanelV4Types'
+
+const VISIBLE_NODES = 3
+
+/** 仅折叠显示，发送、上限判断和批量移除始终使用原数组。 */
+export function CanvasSelectionChips<T extends V4Chip>({ nodes, onRemove }: {
+  nodes: readonly T[]
+  onRemove?: (node: T) => void
+}): JSX.Element {
+  const { t } = useTranslation()
+  const [expanded, setExpanded] = React.useState(false)
+  const more = nodes.length - VISIBLE_NODES
+  const render = (node: T) => (
+    <CanvasSelectionChip key={node.id} chip={node} onRemove={onRemove && (() => onRemove(node))} />
+  )
+  return (
+    <>
+      {nodes.slice(0, VISIBLE_NODES).map(render)}
+      {more > 0 && (
+        <button
+          type="button"
+          aria-expanded={expanded}
+          className="h-[26px] shrink-0 rounded-nomi-sm bg-nomi-ink-05 px-2 text-caption text-nomi-ink-80 hover:bg-nomi-ink-10 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-nomi-accent"
+          onClick={() => setExpanded(value => !value)}
+        >
+          {expanded ? t('agentPanelV4.collapse') : t('nodePointer.more', { count: more })}
+        </button>
+      )}
+      {expanded && nodes.slice(VISIBLE_NODES).map(render)}
+    </>
+  )
+}
+
+/** 输入框与已发气泡共享版本和缩略图。历史没有移除动作，也不回画布查当前主图。 */
+function CanvasSelectionChip({ chip, onRemove }: { chip: V4Chip; onRemove?: () => void }): JSX.Element {
+  const { t } = useTranslation()
+  const [failedCover, setFailedCover] = React.useState<string>()
+  const version = chip.versionNo == null ? '' : t('generationCommon.versionCards.versionShort', { n: chip.versionNo })
+  const deleted = chip.deleted ? t('nodePointer.deleted') : ''
+  const title = [chip.label, version, deleted].filter(Boolean).join(' · ')
+  const removeLabel = `${t('agentPanelV4.removeChip')} ${title}`
+  return (
+    <span
+      data-board="agent.selection-chip"
+      data-v4-chip={chip.kind}
+      data-v4-chip-id={chip.id}
+      title={title}
+      className={cn(
+        'group/node-chip inline-flex min-w-0 max-w-full shrink-0 items-center gap-1.5 rounded-nomi-sm border pl-1 text-caption',
+        onRemove ? 'h-[26px] pr-1' : 'h-6 pr-2',
+        chip.deleted
+          ? 'border-dashed border-nomi-warning-edge bg-nomi-warning-soft text-nomi-warning-ink'
+          : 'border-nomi-line text-nomi-ink-80',
+        onRemove && !chip.deleted && 'bg-nomi-paper hover:bg-nomi-ink-05 focus-within:bg-nomi-ink-05',
+      )}
+    >
+      {!chip.deleted && chip.cover && failedCover !== chip.cover && (
+        <NomiImage src={chip.cover} alt="" className="size-[18px] shrink-0 rounded-sm object-cover" onError={() => setFailedCover(chip.cover)} />
+      )}
+      <span className="min-w-0 max-w-[150px] truncate">{chip.label}</span>
+      {version && <span className={cn('shrink-0 whitespace-nowrap', onRemove && !chip.deleted && 'text-nomi-ink-60')}>{onRemove ? version : `· ${version}`}</span>}
+      {deleted && <span className="shrink-0 whitespace-nowrap">{deleted}</span>}
+      {onRemove && (
+        <button
+          type="button"
+          aria-label={removeLabel}
+          title={removeLabel}
+          className={cn(
+            'grid size-[18px] shrink-0 place-items-center rounded-sm focus-visible:ring-1 focus-visible:ring-nomi-accent',
+            !chip.deleted && 'text-nomi-ink-40 group-hover/node-chip:text-nomi-ink-80 focus-visible:text-nomi-ink',
+          )}
+          onClick={onRemove}
+        >
+          <IconX size={12} aria-hidden="true" />
+        </button>
+      )}
+    </span>
+  )
+}

@@ -95,6 +95,17 @@ describe("resident semantic generation transport", () => {
     expect(planning).not.toHaveBeenCalled();
   });
 
+  it('transports sent canvas subjects separately from model-controlled plan arguments', async () => {
+    const planning = vi.fn(async () => ({ operationId: 'draft' }))
+    const adapter = createPiGenerationTransportAdapter(binding, { planning, leaseFor: () => lease })
+    const canvasSubjects = [{ targetId: 'n2', revision: '41', canvasResult: { resultId: 'r2', versionNo: 2 } }]
+    await adapter.tryExecute(call('nomi_generation_plan', { operation: 'create', prompt: 'test' }),
+      new AbortController().signal, { canvasSubjects })
+    expect(planning).toHaveBeenCalledWith(expect.objectContaining({
+      canvasSubjects, params: expect.not.objectContaining({ canvasSubjects: expect.anything() }),
+    }))
+  })
+
   it("injects the verified binding lease and keeps planning provider-free", async () => {
     const planning = vi.fn(async ({ capability, params, lease: received }) => ({ capability, params, projectId: received?.projectId }));
     const leaseFor = vi.fn(() => lease);

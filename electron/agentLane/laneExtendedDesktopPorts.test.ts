@@ -293,6 +293,26 @@ describe('deferred desktop domain authority', () => {
       proposal: { proposalId: String(authority.receiptProposalId), hostApprovalId: String(authority.approvalId), hostActionHash: String(authority.actionHash), summary: 'Export', stepLabels: [], compensation: [], watchNodes: [], reconciliationOk: true } })
     expect(await f.execute(value)).toMatchObject({ ok: true })
   })
+  it('add_shots 只把准备时的已发版本送到生成域，选中变动和 @ 都不换图', async () => {
+    const f = setup(), value = call('add_shots', { media: 'image', shots: [{ prompt: 'test shot' }] })
+    const canvasResult = { resultId: 'r2', versionNo: 2 }
+    const node = { kind: 'canvasNode', revision: '41', display: { title: '同名' } } as const
+    f.input.context = () => ({ admissionSurface: 'canvas', target: { kind: 'canvas', nodeIds: ['n2'] },
+      approvalPolicy: { mode: 'request' }, contextSnapshot: { version: 1, handles: [
+        { ...node, id: 'one', targetId: 'n1', intentRole: 'source' },
+        { ...node, id: 'two', targetId: 'n2', intentRole: 'subject', canvasResult, locator: { type: 'canvasSelection', nodeIds: ['n2'] } },
+      ] } })
+    const tryExecute = vi.fn(async () => ({ ok: true as const, result: { operationId: 'run-1' } }))
+    vi.mocked(f.input.generation).mockReturnValue({ tryExecute, dispose: vi.fn() } as never)
+    await f.assembly.toolLifecycle.prepare(value, signal)
+    canvasResult.resultId = 'r3'
+    await f.assembly.toolLifecycle.approved(value, f.record)
+    await f.execute(value)
+    expect(tryExecute).toHaveBeenCalledWith(expect.anything(), signal, expect.objectContaining({
+      canvasSubjects: [{ targetId: 'n2', revision: '41', canvasResult: { resultId: 'r2', versionNo: 2 } }],
+    }))
+  })
+
   it('does not lose a delayed generation owner, and never falls back to another runtime', async () => {
     // 动词名是 20 动词面的 `add_shots`（旧的 `nomi_generation_status` 已退役），它是写动词，
     // 所以先过 prepare/approve 才轮到生成域。

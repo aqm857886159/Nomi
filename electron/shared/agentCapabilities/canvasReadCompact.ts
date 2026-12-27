@@ -1,5 +1,6 @@
 import { stamp, type Evidence, type Observation } from './seenWrite'
 import type { CanvasReadResult } from "./canvasRead";
+import type { CanvasResultSubject } from "../agentContextSnapshot";
 import { SHOT_TABLE_COMPACT_CHARACTERS, formatShotTableForAgent } from "./canvasReadShotTable";
 
 export const MAX_CANVAS_PROMPT_CHARACTERS = 12_000;
@@ -123,7 +124,7 @@ export function formatCanvasForAgent(result: CanvasReadResult): string {
  * 紧凑文本的唯一 owner。选区那一块的不变量：节点行上的「选中」标记与总数对得上；
  * 选中的节点优先进入节点预算，放不下就明说列出了多少。截断不是静默的——`…` 只用来说节点 / 边 / 分镜表被截了。
  */
-export function projectCanvasForAgent(result: CanvasReadResult): CanvasAgentProjection {
+export function projectCanvasForAgent(result: CanvasReadResult, subjects?: readonly CanvasResultSubject[]): CanvasAgentProjection {
   if (result.nodes.length === 0) return { text: "画布当前为空。", selection: EMPTY_SELECTION };
 
   const selectedAll = result.selectedNodeIds ?? [];
@@ -133,9 +134,11 @@ export function projectCanvasForAgent(result: CanvasReadResult): CanvasAgentProj
     ...result.nodes.filter((node) => !selectedIds.has(node.id)),
   ];
 
+  const versions = subjects?.length ? new Map(subjects.map(item => [item.targetId, item.canvasResult])) : undefined;
   const titleById = new Map(result.nodes.map((node) => [node.id, compactHead(node.title, 80)]));
   const nodes = boundedJoin(orderedNodes, NODE_SUMMARY_BUDGET, "\n", (node) => {
     const storyboardDesignId = (node as unknown as { meta?: { storyboardDesignId?: unknown } }).meta?.storyboardDesignId;
+    const sent = versions?.get(node.id);
     const flags = [
       selectedIds.has(node.id) ? "选中" : null,
       node.hasResult ? "已有结果" : null,
@@ -154,6 +157,7 @@ export function projectCanvasForAgent(result: CanvasReadResult): CanvasAgentProj
       typeof storyboardDesignId === "string" && storyboardDesignId.trim() ? ` | storyboard:${storyboardDesignId.trim()}` : "",
       ` | ${compactHead(node.title, 80)}`,
       flags.length ? ` | ${flags.join(",")}` : "",
+      sent ? ` | canvasResult: ${JSON.stringify(sent)}` : "",
       promptHead ? ` | prompt: ${promptHead}` : "",
       node.text ? ` | text: ${compactHead(node.text, 60)}${node.textTruncated ? "(正文已截断)" : ""}` : "",
       node.currentResultId ? ` | currentResultId: ${compactHead(node.currentResultId, 120)}` : "",

@@ -92,14 +92,14 @@ try {
     const toolbar = node.getByRole('toolbar', { name: uiText(locale, `${key}.aria`), exact: true })
     const order = await toolbar.getByRole('button').evaluateAll((buttons) =>
       buttons.map((button) => button.getAttribute('aria-label') || button.getAttribute('title') || button.textContent?.trim()))
-    assert(order.length > 0, `${kind} 工具栏浮出（${order.length} 个按钮）`)
+    assert(order[0] === uiText(locale, 'generationCommon.selection.askNomi'), `${kind} 工具栏第一颗交给助手（${order[0]}）`)
     if (kind === 'image') {
       const moreTrigger = toolbar.locator('[data-toolbar-action-menu="more-actions"]')
       const moreLabel = await moreTrigger.getAttribute('aria-label')
       const moreIdx = order.indexOf(moreLabel)
-      assert(order.length <= 6, `图片浮条直出按钮 ≤ 6（实得 ${order.length}）`)
+      assert(order.slice(1).length <= 6, `交给助手之后保留至多 6 颗图片操作（实得 ${order.length - 1}）`)
       assert(moreIdx > 0, `image 「更多 ⋯」在创作动作后（idx=${moreIdx}）`)
-      assert(order[0] === uiText(locale, 'creationAi.selection.video'), `图片工具栏最左保留创作动作（${order[0]}）`)
+      assert(order[1] === uiText(locale, 'creationAi.selection.video'), `交给助手后紧接视频（${order[1]}）`)
       await screenshotSettled(win, { path: path.join(outDir, `${shot}.png`) })
       await moreTrigger.click()
       const menu = win.getByTestId('toolbar-action-menu-more-actions')

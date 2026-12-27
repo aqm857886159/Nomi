@@ -16,8 +16,12 @@ import { toSemanticInput } from "../shared/agentCapabilities/modelFacingTools";
 import { DIRECTOR_WRITE_CAPABILITY, type DirectorWriteInput, type DirectorWriteResult } from "../shared/agentCapabilities/directorWrite";
 import { LaneDomainFailure } from "../shared/agentLane/laneToolContract";
 
+import { sentCanvasSelection } from './laneModelContext'
+import type { LaneComposerContext } from '../shared/agentLane/laneDesktopContracts'
+
 /** 领域侧。lane 不认识 React Flow，只认识「读一次画布」和「提一次可撤销的改动」。 */
 export interface CanvasLanePort {
+  context?(): Pick<LaneComposerContext, 'target' | 'contextSnapshot'>;
   read(context: LaneToolExecutionContext): Promise<unknown>;
   write(input: CanvasWriteInput, context: LaneToolExecutionContext): Promise<CanvasWriteResult>;
   /**
@@ -33,8 +37,21 @@ export function createCanvasLaneTools(port: CanvasLanePort): LaneToolDescriptor[
   return specs.map((spec) => {
     if (spec.contractId === "canvas.read") {
       return bindLaneTool(spec, async (_args, context) => {
+        const sent = port.context && sentCanvasSelection(port.context());
         const result: CanvasReadResult = canvasReadResultSchema.parse(await port.read(context));
-        const projection = projectCanvasForAgent(result);
+        if (sent) {
+          const nodes = new Map(result.nodes.map(node => [node.id, node]));
+          for (const { targetId, canvasResult } of sent.subjects) {
+            const node = nodes.get(targetId);
+            if (node?.currentResultId !== canvasResult.resultId && !node?.resultIds?.includes(canvasResult.resultId)) {
+              throw new LaneDomainFailure({ code: "capability_target_stale",
+                message: "The selected canvas version is no longer available in this view.",
+                nextAction: "Ask the user to reselect the version. Do not substitute the current image." });
+            }
+          }
+          result.selectedNodeIds = [...sent.ids].filter(id => nodes.has(id));
+        }
+        const projection = projectCanvasForAgent(result, sent?.subjects);
         return { ok: true, text: projection.text, observed: projection.observed, details: { nodeCount: result.nodes.length, selection: projection.selection } };
       });
     }

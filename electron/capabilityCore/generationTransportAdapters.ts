@@ -350,6 +350,7 @@ export function createPiGenerationTransportAdapter(
       } } : {}),
       ...(context?.editReader ? { editReader: context.editReader } : {}),
       ...(context?.storyboardTarget ? { storyboardTarget: context.storyboardTarget } : {}),
+      ...(context?.canvasSubjects?.length ? { canvasSubjects: context.canvasSubjects } : {}),
       ...(context?.modelNames ? { modelNames: context.modelNames } : {}),
       ...(deps.approvalPolicy ? { approvalPolicy: deps.approvalPolicy() } : {}),
     })),

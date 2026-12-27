@@ -32,6 +32,7 @@ import { taskReferenceSchema } from '../shared/agentCapabilities/taskReference'
 import { GENERATE_USER_DECISION_KEY, type GenerateUserDecision } from '../shared/agentLane/generateUserDecision'
 import type { GenerationInvocationContext } from '../shared/agentCapabilities/generationInvocationContext'
 import type { LaneComposerContext } from '../shared/agentLane/laneDesktopContracts'
+import { sentCanvasSelection } from './laneModelContext'
 import type { AgentModelEntry } from '../shared/agentCapabilities/availableModels'
 import type { DraftShotModelDefaults } from '../shared/agentCapabilities/verbs/draftShotsProjection'
 import { recordTurnGenerationHold, TURN_GENERATION_HOLD_MESSAGE, TURN_GENERATION_HOLD_NEXT } from './turnGenerationHold'
@@ -180,7 +181,10 @@ function captureGenerationContext(
     && typeof context.preconditions.document.contentHash === 'string'
     ? { documentId: context.documentId, revision: context.preconditions.document.revision, contentHash: context.preconditions.document.contentHash }
     : undefined;
-  return source || modelNames.modelNames ? { ...modelNames, ...(source ? { sourceDocument: source } : {}) } : undefined;
+  const canvasSubjects = sentCanvasSelection(context)?.subjects;
+  return source || modelNames.modelNames || canvasSubjects?.length
+    ? { ...modelNames, ...(source ? { sourceDocument: source } : {}), ...(canvasSubjects?.length ? { canvasSubjects } : {}) }
+    : undefined;
 }
 
 /**

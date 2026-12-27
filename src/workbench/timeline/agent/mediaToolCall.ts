@@ -1,3 +1,5 @@
+import { isCanvasResult } from '../../../../electron/shared/agentContextSnapshot'
+import { listNodeResultVersions } from '../../generationCanvas/model/nodeResultLifecycle'
 import type { DesktopAssetDto } from '../../../desktop/bridge'
 import { getDesktopBridge } from '../../../desktop/bridge'
 import { logRendererWarn } from '../../../desktop/rendererLog'
@@ -306,6 +308,22 @@ async function requireMedia(assetId: string, runtime: MediaToolRuntime, boundPro
   throw Object.assign(new Error(`media_not_found: ${fields}`), { code: 'media_not_found', fields })
 }
 
+// 先认发出时那张卡的那一版，再在本项目素材里找它。当前选中、标题和主图都不能代替身份。
+function selectedImageAsset(nodes: readonly GenerationCanvasNode[], assets: readonly ProjectMediaAsset[], targetId: string, result: unknown) {
+  if (!isCanvasResult(result)) return
+  const cards = nodes.filter(node => node.id === targetId)
+  if (cards.length !== 1) return
+  const card = cards[0]!
+  if ((card.history ?? []).filter(entry => entry.id === result.resultId).length > 1) return
+  const version = listNodeResultVersions(card).find(entry => entry.type === 'image'
+    && entry.id === result.resultId && entry.versionNo === result.versionNo)
+  if (!version) return
+  const pinned = version.assetId || version.assetRefId
+  const candidates = assets.filter(asset => asset.kind === 'image'
+    && (pinned ? asset.id === pinned : assetMatchesVersion(asset, version)))
+  return candidates.length === 1 ? candidates[0]?.id : undefined
+}
+
 /** Resolve canvas version/result IDs (including `nodeId:resultId`) in the open project to library asset IDs. */
 export async function resolveCanvasAssetIdsOp(
   data: Record<string, unknown>,
@@ -324,16 +342,28 @@ export async function resolveCanvasAssetIdsOp(
     const version = versionOfCanvasSource(shot)
     if (version) matches.push({ id, version })
   }
-  if (matches.length === 0) return { resolved: {}, unhosted: [] }
+  const subjects = Array.isArray(data.canvasSubjects) ? data.canvasSubjects : []
+  if (matches.length === 0 && subjects.length === 0) return { resolved: {}, unhosted: [] }
   const assets = await mediaAssets(runtime, projectId)
-  const resolved: Record<string, string> = {}
+  const resolved = new Map<string, string>()
   const unhosted: string[] = []
   for (const { id, version } of matches) {
     const asset = assets.find((candidate) => assetMatchesVersion(candidate, version))
-    if (asset) resolved[id] = asset.id
+    if (asset) resolved.set(id, asset.id)
     else unhosted.push(id)
   }
-  return { resolved, unhosted }
+  if (subjects.length) {
+    // 读库期间可能删版、换主图甚至关闭项目。重新从当前项目取卡，不保留 await 前的结果。
+    const nodes = openCanvasNodes(projectId)
+    for (const raw of subjects) {
+      const { targetId, canvasResult } = asRecord(raw)
+      if (typeof targetId !== 'string' || !targetId) continue
+      const assetId = selectedImageAsset(nodes, assets, targetId, canvasResult)
+      if (assetId) resolved.set(targetId, assetId)
+      else unhosted.push(targetId)
+    }
+  }
+  return { resolved: Object.fromEntries(resolved), unhosted }
 }
 
 function clipUsesAsset(clip: TimelineClip, asset: ProjectMediaAsset): boolean {

@@ -16,6 +16,7 @@ import { AgentPanelV4Markdown } from './AgentPanelV4Markdown'
 import { ActionIcon, IconBooks, IconBulb, IconCheck, IconChevronRight, IconCopy, IconRefresh } from './AgentPanelV4Icons'
 import { Message, MessageActions, MessageResponse } from './vendor/aiElementsPrimitives'
 import { SkillMedia } from '../../skillLibrary/SkillMedia'
+import { CanvasSelectionChips } from './CanvasSelectionChips'
 import type { V4AssistantStatus, V4Chip } from './agentPanelV4Types'
 
 /**
@@ -81,9 +82,10 @@ export function V4UserBubble({
     >
       {visibleChips?.length ? (
         <div className="mb-1.5 flex flex-wrap gap-1.5">
-          {visibleChips.map((chip) => (
+          {visibleChips.filter(chip => chip.kind !== 'node').map((chip) => (
             <BubbleChip key={chip.id ?? chip.label} chip={chip} onDark={false} />
           ))}
+          <CanvasSelectionChips nodes={visibleChips.filter(chip => chip.kind === 'node')} />
         </div>
       ) : null}
       {lines.length > 12 ? (

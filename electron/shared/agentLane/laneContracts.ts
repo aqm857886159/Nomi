@@ -24,6 +24,7 @@ import type { ProjectAgentAttachmentClaim, ProjectAgentAttachmentRef } from '../
 import type { LaneToolNextAction } from './laneToolNextAction'
 import type { LaneToolPublicFailure } from './laneToolFailureEnvelope'
 import type { LaneDraftIntent } from './laneDesktopContracts'
+import type { AgentContextHandle } from '../agentContextSnapshot'
 
 /** 一段 = 模型一轮回复里的一个小块，或转录里的一条记录。顺序由 `sequence` 唯一决定。 */
 export interface LanePartIdentity {
@@ -113,6 +114,13 @@ export function laneToolTextOf(toolCall: ToolCall): string {
     .join('')
 }
 
+/** Read-only projection of a sent canvas subject. Media stays with the project. */
+export type LaneCanvasReference = Readonly<{
+  targetId: string
+  title: string
+  canvasResult?: AgentContextHandle['canvasResult']
+}>
+
 export type LanePart =
   | (LanePartIdentity & {
       readonly kind: 'error'
@@ -137,6 +145,7 @@ export type LanePart =
       readonly storyboardTarget?: StoryboardRequestTarget
       /** 发这句话时挂着的附件（顺序 = 用户挂的顺序）。缺席 = 这句话没挂附件。 */
       readonly attachments?: readonly LaneUserAttachment[]
+      readonly canvasReferences?: readonly LaneCanvasReference[]
       readonly skillKey?: string
       /** 主进程确实注入了这份技能的凭据。`name` 是 SKILL.md 的标识（与 skillKey 同值），不是显示名。 */
       readonly skillSnapshot?: { name: string; contentHash: string }
