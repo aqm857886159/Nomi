@@ -83,7 +83,7 @@ export async function openTidyingTalk(input: TidyInput) {
   })
   let tidying!: ReturnType<typeof createLaneTidying>
   const pi = await openTidyPi(input, (streamFn) => (tidying = createLaneTidying({
-    laneName: 'main', session, options, model: faux.getModel(), meter, streamFn, retry, tools: () => [], stopped: () => false, publish: () => undefined,
+    laneName: 'main', session, options, model: faux.getModel(), meter, streamFn, retry, tools: () => [], stopped: () => false, failed: () => false, publish: () => undefined,
   })))
   return {
     requests: pi.requests,

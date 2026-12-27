@@ -104,6 +104,7 @@ export function createLaneHostDrive(deps: {
     streamFn: createLaneStreamFn(models, options, { rewritePayload: false }),
     tools: deps.executableTools,
     stopped: () => liveOperation?.abortRequested === true,
+    failed: () => liveOperation?.tidyError !== undefined,
   });
   const isOver = (op: LiveLaneOperation) => op.abortRequested || isClosed();
 

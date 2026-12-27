@@ -240,7 +240,14 @@ describe('快装满时', () => {
     await one.say('接着说', { answer: '接着答' })
     expect(one.summaries()).toHaveLength(1)
     expect(one.parts('assistant-text').at(-1)).toBe('接着答')
+    // 过了线也一样：他说一句只再试一次，不是助手每走一步都试。
+    await one.say('写长一点', { answer: long(15_000, '很长') })
+    const tried = one.summaries().length
+    await one.say('都读一遍', { reads: ['read_script', 'look_at_canvas', 'read_script', 'look_at_canvas'], answer: '读完了' })
+    expect(one.summaries()).toHaveLength(tried + 1)
+    expect(one.parts('assistant-text').at(-1)).toBe('读完了')
     expect(one.parts('tidied')).toEqual([])
+    expect(one.refused).toEqual([])
   })
 })
 

@@ -21,24 +21,27 @@ const saw = (lane: Awaited<ReturnType<typeof openLane>>, kind: string, text: str
   lane.projection().parts.filter((part) => part.kind === kind && 'text' in part && part.text === text).length
 
 it('整理旧对话没做成，这一句和下一句照样有回答，创作者的话一句不少', async () => {
+  const words = ['first', 'second', 'next', 'last']
   let tidyAttempts = 0
-  let answers = 0
+  // 前两句答得很长，把对话撑过整理线：从第三句起，每次开口前都会先去整理。
+  const talk: FixtureReply[] = [
+    { type: 'text', text: 'long '.repeat(40_000), usage: { input: 8_000, output: 55_000 } },
+    { type: 'text', text: 'more '.repeat(11_000), usage: { input: 63_000, output: 16_000 } },
+  ]
   const config = await options(({ body }) => {
     const { messages } = body as { messages: { content: unknown }[] }
     if (JSON.stringify(messages[0]).includes('context summarization assistant')) {
       tidyAttempts += 1
       return { type: 'error', status: 400, message: 'summary unavailable' }
     }
-    answers += 1
-    // 第一句答得很长，把对话撑过整理线：从第二句起，每次开口前都会先去整理。
-    return answers === 1 ? { type: 'text', text: 'long '.repeat(20_000), usage: { input: 81_000, output: 100 } } : READY
+    return talk.shift() ?? READY
   })
   const lane = await openLane(config)
   try {
-    for (const text of ['first', 'next', 'last']) await lane.execute({ kind: 'prompt', text })
+    for (const text of words) await lane.execute({ kind: 'prompt', text })
     expect(tidyAttempts).toBeGreaterThanOrEqual(1)
     expect(saw(lane, 'assistant-text', 'ready')).toBe(2)
-    expect(['first', 'next', 'last'].map((text) => saw(lane, 'user', text))).toEqual([1, 1, 1])
+    expect(words.map((text) => saw(lane, 'user', text))).toEqual([1, 1, 1, 1])
     expect(lane.projection().running).toBe(false)
   } finally { await lane.close() }
 })

@@ -57,6 +57,8 @@ export function createLaneTidying(deps: {
   tools: () => readonly LaneExecutableTool[];
   /** 创作者按了停，这一轮正在收尾。 */
   stopped: () => boolean;
+  /** 这一轮里整理已经没做成过一次：他说下一句之前不再自己试，助手每走一步都试就是每一步都让他等、花他的钱。 */
+  failed: () => boolean;
   publish: () => void;
 }) {
   const { laneName, session, options, model, meter } = deps;
@@ -68,7 +70,7 @@ export function createLaneTidying(deps: {
     const { rows, total } = meter.read();
     const { tidyAt, line, capacity, keep } = meter.limits();
     const { reach, cut } = recentTail(rows, keep);
-    const over = total > line && tokensOf(foldable(rows, cut)) >= capacity * WORTHWHILE;
+    const over = !deps.failed() && total > line && tokensOf(foldable(rows, cut)) >= capacity * WORTHWHILE;
     return {
       enabled: tidyAt !== 'off',
       reserveTokens: over ? model.contextWindow : 0,
@@ -95,7 +97,7 @@ export function createLaneTidying(deps: {
 
   function startDraft(): void {
     // 写坏的那次也占着位置：同一段对话不在后台反复花钱，到线时再正经写一次。
-    if (closed || deps.stopped() || (draft && draftHolds(draft))) return;
+    if (closed || deps.stopped() || deps.failed() || (draft && draftHolds(draft))) return;
     dropDraft();
     const controller = new AbortController();
     const work = (async () => {
