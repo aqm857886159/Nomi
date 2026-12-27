@@ -680,11 +680,6 @@
       "count": 2
     }
   },
-  "scripts/canvas-store-subscriptions.test.mjs": {
-    "no-control-regex": {
-      "count": 1
-    }
-  },
   "scripts/check-app-icons.cjs": {
     "@typescript-eslint/no-require-imports": {
       "count": 4

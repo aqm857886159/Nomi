@@ -1,5 +1,5 @@
 import React, { type JSX } from 'react'
-import { useViewport } from '@xyflow/react'
+import { useViewportStore } from '@xyflow/react'
 import type { ConnectionAnchorSide } from '../store/canvasStoreTypes'
 import type { CanvasFrameInteraction, CanvasGroupBox } from './GroupFrame'
 import type { CanvasFrameRect } from '../model/canvasFrameBounds'
@@ -133,25 +133,25 @@ function LiveGroupToolbarHost({
   boxes: readonly CanvasGroupBox[]
   host: CanvasGroupToolbarHostProps & { selectedGroup: NodeGroup }
 }): JSX.Element | null {
-  const viewport = useViewport()
+  const [x, y, zoom] = useViewportStore((state) => state.transform)
   const anchorRef = React.useRef<HTMLDivElement>(null)
-  const selectedNodeIds = useGenerationCanvasStore((state) => state.selectedNodeIds)
+  const singleSelectedNodeId = useGenerationCanvasStore((state) => (state.selectedNodeIds.length === 1 ? state.selectedNodeIds[0]! : null))
   const { readOnly, allNodes, visibleNodeIds, selectedGroup } = host
   const candidate = React.useMemo(() => {
-    if (readOnly || selectedNodeIds.length !== 1) return
-    const node = allNodes.find((item) => item.id === selectedNodeIds[0])
+    if (readOnly || !singleSelectedNodeId) return
+    const node = allNodes.find((item) => item.id === singleSelectedNodeId)
     if (!node || !visibleNodeIds.has(node.id) || !selectedGroup.nodeIds.includes(node.id)) return
     return { node, visualSize: resolveNodeVisualSize(node), hasSampleRow: Boolean(sampleRowOf(node)) }
-  }, [allNodes, readOnly, selectedGroup, selectedNodeIds, visibleNodeIds])
+  }, [allNodes, readOnly, selectedGroup, singleSelectedNodeId, visibleNodeIds])
   const active = useShouldMountGenerationComposer(candidate?.node) ? candidate : undefined
   const measured = useComposerMeasurements(anchorRef, active?.node.id, active?.visualSize.height ?? 0, active?.hasSampleRow ?? false)
   const toolbar = useCanvasGroupToolbar({
     selectedGroup,
     allNodes,
     visibleNodeIds,
-    canvasZoom: viewport.zoom,
-    canvasOffsetX: viewport.x,
-    canvasOffsetY: viewport.y,
+    canvasZoom: zoom,
+    canvasOffsetX: x,
+    canvasOffsetY: y,
     stageWidth: host.stageWidth,
     stageHeight: host.stageHeight,
     readOnly,
@@ -163,7 +163,6 @@ function LiveGroupToolbarHost({
   const avoidRects: GroupToolbarScreenRect[] = []
   if (active) {
     const { node, visualSize } = active
-    const { zoom, x, y } = viewport
     const anchor = composerCanvasPlacement(visualSize, zoom, node.kind === 'text' ? 'match-node' : 'standard', measured?.below ?? 0)
     const left = (node.position.x + anchor.left) * zoom + x - anchor.width / 2
     const top = (node.position.y + anchor.top) * zoom + y
