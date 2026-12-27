@@ -1,7 +1,7 @@
 import { progressViewOf } from '../generationCanvas/model/progressView'
 import { generationFeedback } from '../observability/generationFeedback'
 import { generationFailureActions } from '../observability/generationFailureActions'
-import { allowsFallbackRetry, offersPaidRerun } from '../../../electron/shared/generationFailureCopy'
+import { offersPaidRerun } from '../../../electron/shared/generationFailureCopy'
 import { narrateTaskOutcome } from '../observability/narrate'
 import { translateModelDisplayText } from '../../i18n/modelDisplayText'
 import { isProductionRunRecord } from '../../../electron/shared/productionShotPhase'
@@ -108,7 +108,7 @@ function rowContext(now: number, fallbackTitle: string) {
     if (!info) {
       const failure = generationFailureActions(raw)
       const { kind, reason } = failure
-      const stoppedHere = !allowsFallbackRetry(failure)
+      const stoppedHere = failure.unchangedResend === 'stops-here' || failure.unchangedResend === 'trimmed-request'
         || kind === 'submission-not-sent' || kind === 'custom-script-stalled-local' || kind === 'local-refusal'
       info = { reason: kind === 'unknown' ? outcomeCopy.error : reason, stoppedHere }
       errors.set(raw, info)
@@ -171,7 +171,8 @@ function attemptControls(
       // 高清有自己的样片号和失败原因，不能借用当前普通生成的错误或任务号。
       const error = draftTaskId ? entry?.error || run?.error || '' : node?.error || entry?.error || run?.error || ''
       const failure = generationFailureActions(error, run ?? (draftTaskId ? undefined : node?.runs?.[0]))
-      if (offersPaidRerun(failure)) {
+      // 旧高清在本机被拦下，不能借后续普通失败重提。当前行仍可修好后重试。
+      if (offersPaidRerun(failure) && (latest || failure.unchangedResend !== 'stops-here')) {
         return { cancel: 'none', action: retryActionFor(draftTaskId, nodeId, node, now, latest, failureLeadOf(failure), failure.actionContext) }
       }
       if (!recoverable) return { cancel: 'none', action: fixOnlyActionFor(failure, nodeId, node, latest) }

@@ -42,7 +42,7 @@ const RETRY_ANYWAY = L('action.retry.alt')
 const CHECK_MODEL = L('action.modelAccess.main')
 /** 每种失败该读回的：原因、主次动作名（动作表的值）、按钮上的字。结果不明不走主次表，读回「再发一次 / 查看任务」。 */
 const EXPECT = Object.freeze({
-  guard: { reason: L('error.requestHeaderInvalid.reason'), primary: 'open-model-access', secondary: null, buttons: [CHECK_MODEL] },
+  guard: { reason: L('error.requestHeaderInvalid.reason'), primary: 'open-model-access', secondary: 'retry', buttons: [CHECK_MODEL, RETRY] },
   rejected: { reason: L('error.requestRejected.reason'), primary: 'switch-model', secondary: 'retry', buttons: [SWITCH, RETRY_ANYWAY] },
   ratelimit: { reason: L('error.quota.reason'), primary: 'retry', secondary: 'switch-model', buttons: [RETRY, SWITCH] },
   'insufficient-balance': { reason: L('error.balance.reason'), primary: 'open-model-access', secondary: 'retry', buttons: [CHECK_MODEL, RETRY_ANYWAY] },
@@ -170,7 +170,7 @@ function assertTaskRows(rows, mode) {
     assert.equal(attempt.text, null, `${label}：失败主行不列次数`)
     if (mode === 'guard') {
       assert.deepEqual(row.lead, { action: 'open-model-access', label: CHECK_MODEL }, `${label}：主「检查模型」`)
-      assert.deepEqual(row.actions, [], `${label}：本机拦截只给检查入口`)
+      assert.deepEqual(row.actions, [{ kind: 'retry_generation', label: RETRY }], `${label}：次「重试」（在节点外面修好原样再发）`)
     } else if (mode === 'rejected') {
       assert.deepEqual(row.lead, { action: 'switch-model', label: SWITCH }, `${label}：主「换个模型」`)
       assert.deepEqual(row.actions, [{ kind: 'retry_generation', label: RETRY_ANYWAY }], `${label}：次「仍要重试」仍是 retry_generation`)

@@ -181,10 +181,8 @@ export default function StoryboardAnchorRow({
   )
 
 
-  // 配置拦截只给修复动作，修好后仍能从本行原来的生成入口继续。
-  const failure = runtime.failed ? generationFailureActions(runtime.errorMessage ?? '') : null
-  const fixElsewhere = failure?.unchangedResend === 'stops-here' && (failure.primary === 'open-model-access' || failure.primary === 'open-script')
-  const canGenerate = runtime.visual && !runtime.resultUrl && !runtime.generating && !runtime.recoverable && (!runtime.failed || fixElsewhere)
+  // 失败时由画面格提供修正和重试，底栏只管首次生成。
+  const canGenerate = runtime.visual && !runtime.resultUrl && !runtime.generating && !runtime.failed && !runtime.recoverable
 
   return (
     <StoryboardRowShell

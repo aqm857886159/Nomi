@@ -72,7 +72,6 @@ const CARD_FACTS = `(() => {
     aria: card.getAttribute('aria-label') || '',
     cardText: card.innerText,
     bodyText: body ? body.innerText : '',
-    actions: Array.from(card.querySelectorAll('button'), button => button.getAttribute('aria-label') || button.textContent.trim()),
     primary: footer && footer.querySelector('button') ? (footer.querySelector('button').getAttribute('aria-label') || footer.querySelector('button').textContent.trim()) : '',
     quoteText: text ? text.textContent : null,
     clamped: text ? text.classList.contains('line-clamp-2') : null,
@@ -189,7 +188,7 @@ try {
 }
 assertVendorSawSubmit('long')
 
-// ③ 本机请求头守卫拦下，只给修正入口，服务商没有收到提交。
+// ③ 本机请求头守卫拦下：说清原因、不说服务商拒绝，主按钮检查模型、「重试」作次动作，没有冒充的「服务商原话」；假服务商一笔提交都没收到。
 try {
   await blockLocallyAndOpenCard('guard')
   const facts = read(CARD_FACTS)
@@ -197,11 +196,9 @@ try {
   assert.ok(facts.aria.includes(uiText(locale, 'generationCommon.observability.error.requestHeaderInvalid.reason')), `卡片原因应是请求头那一句：${facts.aria}`)
   assert.ok(!facts.cardText.includes(reason), '不说服务商拒绝')
   assert.equal(facts.primary, uiText(locale, 'generationCommon.observability.action.modelAccess.main'), '主按钮去模型接入（在节点外面修）')
-  for (const key of ['retry.main', 'retry.alt']) {
-    assert.ok(!facts.actions.includes(uiText(locale, 'generationCommon.observability.action.' + key)), '本机阻断不提供重试')
-  }
+  assert.ok(facts.cardText.includes(uiText(locale, 'generationCommon.observability.action.retry.main')), '「重试」留作次动作')
   assert.equal(facts.quoteText, null, '我们自己的话不冒充服务商原话')
-  console.log('✓ 本机守卫拦下，指出请求头原因，检查模型，不盲重试')
+  console.log('✓ 本机守卫拦下：说清请求头原因、主按钮检查模型、重试作次动作')
 } finally {
   ui('down')
 }

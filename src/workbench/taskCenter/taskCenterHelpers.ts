@@ -1,5 +1,6 @@
+import type { UnchangedResend } from '../../../electron/shared/observability/errorTaxonomyDomains'
 import { isProductionRunRecord } from '../../../electron/shared/productionShotPhase'
-import { offersPaidRerun, pickFailureButtons } from '../../../electron/shared/generationFailureCopy'
+import { joinsBatchRetry, offersPaidRerun, pickFailureButtons } from '../../../electron/shared/generationFailureCopy'
 import type { GenerationErrorAction } from '../../../electron/shared/observability/errorTaxonomy'
 import { sampleFinalResolution } from '../../../electron/shared/videoCapabilities/sampleMode'
 import type {
@@ -204,16 +205,16 @@ export function retryActionFor(
   return sampleFinal ? { kind: 'retry_sample_final', nodeId, sampleFinal } : null
 }
 
-/** 需要先修正的失败不提供单条或整批重跑。 */
+/** 表里没给重试的失败（参考超上限 / 参考发不出）：任务中心只摆领头动作，不长重跑入口。 */
 export function fixOnlyActionFor(
-  failure: Readonly<{ primary: GenerationErrorAction; secondary: GenerationErrorAction | null; actionContext?: string }>,
+  failure: Readonly<{ primary: GenerationErrorAction; secondary: GenerationErrorAction | null; unchangedResend: UnchangedResend; actionContext?: string }>,
   nodeId: string,
   node: GenerationCanvasNode | undefined,
   isLatestForNode: boolean,
 ): GenerationTaskCenterProjection['action'] {
   const lead = failureLeadOf(failure)
   if (!lead || offersPaidRerun(failure) || !isLatestForNode || node?.status !== 'error') return null
-  return { kind: 'fix_failure', nodeId, lead, ...(failure.actionContext ? { leadContext: failure.actionContext } : {}) }
+  return { kind: 'fix_failure', nodeId, lead, ...(failure.actionContext ? { leadContext: failure.actionContext } : {}), ...(joinsBatchRetry(failure) ? { batchRetry: true as const } : {}) }
 }
 
 export function indexNodeResults(node: GenerationCanvasNode | undefined): ReadonlyMap<string, GenerationNodeResult> {

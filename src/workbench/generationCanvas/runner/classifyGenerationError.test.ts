@@ -655,7 +655,7 @@ describe('动作表：每类主 / 次动作都写在表里，改一类不许带�
     'model-disabled': true, 'request-header-invalid': true, 'connector-invalid': true, 'network-not-ready': true,
   }
 
-  it('按每类失败核对次动作，前置条件不满足时不出重试', () => {
+  it('已下线、读不出来以外的每一类，次动作都和改表前的规则一样（主动作是重试 / 一键改对 → 换个模型；其余 → 重试）', () => {
     for (const kind of Object.keys(EVERY_KIND) as GenerationReason[]) {
       const { primary, secondary } = actionsOfKind(kind)
       const before = primary === 'retry' || primary === 'fix-model-kind' || primary === 'switch-same-capability' ? 'switch-model' : 'retry'
@@ -664,10 +664,8 @@ describe('动作表：每类主 / 次动作都写在表里，改一类不许带�
       // 已生成、取回失败 / 已提交、这次没取回：只指路「重新取回」，不给第二个动作（重试 = 再生成一份）。
       // 本机处理失败或应用网络设置未就绪：换模型无用，只留重试。
       // 脚本停不下来：先改脚本。可能已计费的一笔从节点上再发还会先问。
-      if (['reference-limit-exceeded', 'api-key-missing', 'model-not-published', 'custom-script-failed', 'model-disabled', 'request-header-invalid', 'connector-invalid'].includes(kind)) {
-        expect({ kind, secondary }).toEqual({ kind, secondary: null })
-        continue
-      }
+      // 参考超上限 / 发不出：得改这个节点自己的参考才能过，不给重试。去别处能修好的几类走默认（次按钮是重试）。
+      if (kind === 'reference-limit-exceeded') { expect({ kind, secondary }).toEqual({ kind, secondary: null }); continue }
       if (kind === 'reference-unsendable') { expect({ kind, secondary }).toEqual({ kind, secondary: 'edit-references' }); continue }
       expect({ kind, secondary }).toEqual({ kind, secondary: kind === 'model-retired' || kind === 'output-unreadable' || kind === 'output-retrieval-failed' || kind === 'retrieval-incomplete' || kind === 'local-processing' || kind === 'network-not-ready' || kind === 'local-refusal' || kind === 'custom-script-stalled-local' || kind === 'custom-script-stalled' ? null : kind === 'submission-unknown' ? 'reconcile' : before })
     }

@@ -214,10 +214,10 @@ describe('buildTaskCenterView', () => {
 })
 
 it.each([
-  ['NOMI_ERR::custom-script-failed?%7B%22subject%22%3A%22boom%22%7D:: boom', { kind: 'fix_failure', nodeId: 'n', lead: 'open-script', leadContext: 'fixElsewhere' }],
-  ['NOMI_ERR::api-key-missing?%7B%22subject%22%3A%22Acme%22%7D:: no key', { kind: 'fix_failure', nodeId: 'n', lead: 'open-model-access', leadContext: 'apiKey' }],
+  ['NOMI_ERR::custom-script-failed?%7B%22subject%22%3A%22boom%22%7D:: boom', { kind: 'retry_generation', nodeId: 'n', lead: 'open-script', leadContext: 'fixElsewhere' }],
+  ['NOMI_ERR::api-key-missing?%7B%22subject%22%3A%22Acme%22%7D:: no key', { kind: 'retry_generation', nodeId: 'n', lead: 'open-model-access', leadContext: 'apiKey' }],
   ['NOMI_ERR::reference-limit-exceeded?%7B%22max%22%3A1%2C%22count%22%3A2%7D:: too many', { kind: 'fix_failure', nodeId: 'n', lead: 'edit-references' }],
-])('发送前拦下的行：只摆修正动作，保留具体去处（%s）', (error, action) => {
+])('发送前拦下的行：能去别处修好的带重试，要改参考的只摆领头动作（%s）', (error, action) => {
   const queued = entry({ nodeId: 'n', state: 'error', error })
   const persisted = node('n', { status: 'error', error, runs: [{ id: 'failed', status: 'error', error, startedAt: 1000, updatedAt: 1500 }] })
   for (const view of [
