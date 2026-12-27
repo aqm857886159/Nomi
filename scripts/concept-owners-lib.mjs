@@ -11,6 +11,7 @@
 // 本文件只放纯函数：输入是登记表、基线、扫描结果，输出是 findings。读文件、跑 git 都在 scan / check 两个文件里。
 import { CONCEPT_SUBJECT_PATTERN as SUBJECT_PATTERN } from './concept-registry-lib.mjs'
 import { IDENTITY_DIMENSIONS, isScannableSource, normalizePath, PRODUCTION_ROOTS, rootOf } from './concept-owners-scan.mjs'
+import { noteShrunk } from './lib/baselineCompare.mjs'
 
 export const REGISTRY_SCHEMA_VERSION = 2
 export const BASELINE_VERSION = 1
@@ -579,15 +580,9 @@ export function evaluateBaseline({ baseline, observed, include = () => true }) {
           : `pending 概念的旧路 ${entry.symbol} 多了一扇生产写门`,
       }))
     }
-    for (const entry of baseline[bucket] ?? []) {
-      if (!include(entry.concept) || live.has(entryKey(entry))) continue
-      findings.push(finding('baseline-stale', {
-        concept: entry.concept,
-        path: entry.path,
-        symbol: entry.symbol,
-        message: `${bucket} 里这一条已经不存在了——删掉它（棘轮只减不增，别让基线替一个不存在的口子背书）`,
-      }))
-    }
+    noteShrunk(`concept-owners-baseline.json [${bucket}]`, (baseline[bucket] ?? [])
+      .filter((entry) => include(entry.concept) && !live.has(entryKey(entry)))
+      .map((entry) => `${entry.concept}::${entry.path}::${entry.symbol}`))
   }
   return findings
 }
