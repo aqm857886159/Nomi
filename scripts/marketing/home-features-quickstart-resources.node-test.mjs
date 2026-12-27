@@ -6,7 +6,7 @@ import { test } from 'node:test'
 import { renderFeatures } from './features.mjs'
 import { renderHomepage, renderQuickstart } from './template.mjs'
 import { contentByLocale, homeShot, macFloorForElectron, shared } from './content.mjs'
-import { tagAttributes } from './html-scan.mjs'
+import { h1TextOf, jsonLdBlocks, tagAttributes } from './html-scan.mjs'
 import { INDEXNOW_KEY, INDEXNOW_KEY_FILE, indexNowPayload } from './indexnow.mjs'
 import { loadSiteData } from './library/data.mjs'
 import { renderLlmsTxt } from './llms.mjs'
@@ -130,6 +130,42 @@ const bodyLinks = (route) => {
 }
 const prefixes = ['', '/en']
 const audio = new Set(siteData.models.filter((model) => model.kind === 'audio').map((model) => model.slug))
+
+test('readers can jump to a billing question before the reference prices in every FAQ language', () => {
+  for (const prefix of [...prefixes, '/ja']) {
+    const html = routeHtml.get(prefix + '/faq')
+    const billing = html.match(/<section [^>]*id="billing"[^>]*>([\s\S]*?)<\/section>/)[1]
+    const questions = billing.indexOf('<summary>')
+    const rates = billing.indexOf('class="faq-price-box"')
+    assert.ok(questions >= 0 && questions < rates, prefix + '/faq')
+    const graph = jsonLdBlocks(html).flatMap((text) => JSON.parse(text)['@graph'])
+    const answers = graph.find((item) => item['@type'] === 'FAQPage').mainEntity
+    assert.equal(answers.length, tagAttributes(html, 'details').filter((item) => item.class === 'faq-item').length)
+  }
+})
+
+test('collection names ending in a model number are separated from the entry count', () => {
+  const collection = routeHtml.get('/prompts/collections/evolink-gpt-image-2')
+  const heading = collection.match(/<h1[^>]*>([\s\S]*?)<\/h1>/)[1].replace(/<[^>]+>/g, '')
+  assert.match(heading, /GPT Image 2\s+·\s+\d+ 条/)
+})
+
+test('library titles count the available entries and keep the guide in navigation', () => {
+  for (const prefix of prefixes) {
+    const skills = routeHtml.get(prefix + '/skills')
+    const expressions = routeHtml.get(prefix + '/prompts/expressions')
+    const cards = tagAttributes(skills, 'a').filter((item) => item.class === 'card-frame')
+    assert.ok(cards.length && h1TextOf(skills).includes(String(cards.length)))
+    assert.ok(h1TextOf(expressions).includes(String(siteData.expressions.length)))
+    for (const route of ['/skills', '/skills/director-cinematography', '/prompts', '/prompts/camera', '/prompts/expressions']) {
+      const html = routeHtml.get(prefix + route)
+      const hero = html.match(/<section class="lib-hero[^"]*">([\s\S]*?)<\/section>/)[1]
+      assert.ok(tagAttributes(html, 'a').some(({ href }) => href === prefix + '/quickstart'), route)
+      assert.match(hero, /data-download-nomi href="#download-options"/)
+      assert.doesNotMatch(hero, /class="eyebrow"|href="(?:\/en)?\/quickstart"/)
+    }
+  }
+})
 
 test('quickstart, docs home and every model page link the storyboarding lesson and the comparison table', () => {
   for (const prefix of prefixes) {
