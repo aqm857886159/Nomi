@@ -185,7 +185,7 @@ type CanvasToolbarProps = {
 }
 
 const TOOLBAR_BUTTON_CLASS = cn(
-  'grid size-8 min-h-8 min-w-6 place-items-center rounded-nomi-sm border-0 bg-transparent p-0 text-nomi-ink-80 cursor-pointer',
+  'grid size-8 min-h-8 min-w-7 place-items-center rounded-nomi-sm border-0 bg-transparent p-0 text-nomi-ink-80 cursor-pointer',
   'transition-colors hover:bg-nomi-ink-05 hover:text-nomi-ink active:bg-nomi-ink-10',
   'focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-nomi-ink',
   'disabled:cursor-not-allowed disabled:opacity-40',
@@ -219,7 +219,7 @@ export default function CanvasToolbar({ getInsertionPosition, categoryId }: Canv
       className={cn(
         'generation-canvas-v2-toolbar',
         // 拍板稿 Main 板：加节点条是内容区底部正中的一条横排（图片 视频 声音 文字 剪辑 | 导入 +）。位置归 CanvasBottomRow。
-        // 空间不足时各按钮平分收窄，命中区最小 24px；再窄才在条内横滑。
+        // 按钮至少 28px；缩放百分比偏宽时，导入分隔线两侧的留白也能收窄。
         'inline-flex h-10 min-w-0 items-center gap-0.5 p-1 pointer-events-auto overflow-x-auto [scrollbar-width:none]',
         'border border-workbench-border rounded-nomi bg-nomi-paper shadow-workbench-md',
       )}
@@ -236,7 +236,7 @@ export default function CanvasToolbar({ getInsertionPosition, categoryId }: Canv
           return (
             <React.Fragment key={intent.id}>
               {/* 导入和「生成什么」不是一类：Claude Design 拍板稿里它前面有一道竖线。 */}
-              {intent.id === 'import-file' && index > 0 ? <span className="mx-1 h-[18px] w-px shrink-0 bg-nomi-line" aria-hidden="true" /> : null}
+              {intent.id === 'import-file' && index > 0 ? <span className="grid h-[18px] w-[9px] justify-center before:w-px before:bg-nomi-line" aria-hidden="true" /> : null}
               <Tooltip>
                 <TooltipTrigger asChild>
                   <button
@@ -257,7 +257,7 @@ export default function CanvasToolbar({ getInsertionPosition, categoryId }: Canv
           )
         })}
         {workflowTemplates.length ? (
-          <label className="relative grid size-8 min-w-6 place-items-center rounded-nomi-sm text-nomi-ink-60 hover:bg-nomi-ink-05" title={t('generationCommon.selection.workflowMenu')}>
+          <label className="relative grid size-8 min-w-7 place-items-center rounded-nomi-sm text-nomi-ink-60 hover:bg-nomi-ink-05" title={t('generationCommon.selection.workflowMenu')}>
             <IconRoute size={18} stroke={1.6} />
             <select
               aria-label={t('generationCommon.selection.workflowMenu')}

@@ -101,16 +101,21 @@ it('keeps view controls, help and add bar on one bottom row at every canvas widt
     await assertTailwindApplied(page, 'canvas bottom row')
     await page.locator('[data-shell-agent-collapsed-capsule]').waitFor()
     const menu = page.locator('.generation-canvas-v2-toolbar select')
-    const cases = WIDTHS.flatMap((width) => [false, true].map((saved) => ({ width, saved })))
-    for (const { width, saved } of cases) {
+    const cases = WIDTHS.flatMap((width) => [false, true].map((saved) => ({ width, saved, wideZoom: false })))
+    // Linux 的 100% 比 Windows 更宽。保留各平台默认字宽，再让所有平台都量一次偏宽的缩放入口。
+    cases.push({ width: 632, saved: true, wideZoom: true })
+    for (const { width, saved, wideZoom } of cases) {
       await page.evaluate(({ width, saved }) => {
         (window as unknown as { __setStage: (n: number, saved: boolean) => void }).__setStage(width, saved)
       }, { width, saved })
       await page.locator('.generation-canvas-v2-toolbar').waitFor()
       await expect.poll(() => menu.count()).toBe(Number(saved))
       await expect.poll(() => page.locator('[data-stage]').evaluate((el) => el.getBoundingClientRect().width)).toBe(width)
+      if (wideZoom) {
+        await page.locator('[data-canvas-view-trigger]').evaluate((el) => { el.style.minWidth = '44px' })
+      }
       const { stage, nav, help, add, addTops, nomi, more, workflow, intents, navCount, misses, minTarget } = await measure(page)
-      const context = `${width}px / ${saved ? '已有流程' : '无流程'}`
+      const context = `${width}px / ${saved ? '已有流程' : '无流程'}${wideZoom ? ' / 宽缩放入口' : ''}`
       expect(intents, context).toEqual(expect.arrayContaining(['image', 'video', 'audio', 'text', 'clip', 'import-file']))
       expect(navCount, context).toBeGreaterThanOrEqual(7)
       expect([!!nomi, !!more, !!workflow], context).toEqual([true, true, saved])
