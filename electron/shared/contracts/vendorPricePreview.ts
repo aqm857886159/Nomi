@@ -7,7 +7,11 @@ export type VendorPriceRequest = { vendorKey: string; request: TaskRequest };
 export type VendorPriceQuery = {
   vendorKey: string; modelId: string; kind: "image" | "video" | "audio"; resolution?: string; dynamicRange?: string; size?: string; quality?: string;
   audioTier?: "text" | "reference" | "reference-video" | "separate" | "dubbing";
+  /** 批量放大：官方只收实际出图，输入图不收（gemini-nano-banana-3/generation.md「bills only actual image output tokens」）。 */
+  inputImagesFree?: true;
   durationSec?: number; count: number; referenceCount: number; hasAudio?: boolean; hasVideoInput?: boolean;
+  /** 仅当请求体真带视频参考（非纯音频参考）时为真；省略时回落到 hasVideoInput。 */
+  hasVideoReference?: boolean;
   flags?: Readonly<Record<string, boolean>>;
   /** 已知有未计价的输出选项，只允许显示基础档。 */
   assumedOptions?: true;

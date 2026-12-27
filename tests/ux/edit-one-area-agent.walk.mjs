@@ -85,7 +85,7 @@ try {
   expect(flattenRequestText((await recorded(refused.received, '助手读到还没框', LONG)).body)).toContain('He has not boxed an area')
   await waitForV4TurnIdle(win, { panel: CANVAS_PANEL, settledBy: win.locator(CANVAS_PANEL).getByText('在图上拖一下', { exact: false }).first() })
   await expect(win.locator('[data-region-composer]:visible textarea').first(), '那句话已经填好').toHaveValue('鞋换成白色')
-  await expect(ask, '没有那一格，也就没有付钱的键').toHaveCount(0)
+  await expectAbsent(ask, { provenBy: askProbe, message: '没有那一格，也就没有付钱的键' })
   expect(walk.fixture.images, '一次都没多发').toHaveLength(2)
   await walk.snap('agent-waits-for-box')
   walk.report.verified = ['agent-reads-the-box', 'one-slot-one-send', 'edit-lands-on-the-same-card', 'no-box-no-guess-no-spend']
