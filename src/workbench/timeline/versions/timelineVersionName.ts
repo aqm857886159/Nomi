@@ -1,5 +1,5 @@
 import type { TFunction } from 'i18next'
-import type { TimelineVersionDone } from '../../../../electron/shared/contracts/timelineVersions'
+import type { TimelineVersionDone, TimelineVersionRow } from '../../../../electron/shared/contracts/timelineVersions'
 import type { TranslationKey } from '../../../i18n/translationKey'
 import { previewRatioOf } from '../../preview/previewAspectRatios'
 import type { PreviewAspectRatio } from '../../workbenchTypes'
@@ -36,6 +36,10 @@ const WORDS: Record<Exclude<VersionFact, 'aspect'>, { all: TranslationKey; only?
   soundsChanged: { all: 'timelineVersions.done.soundsChanged' },
 }
 
+/** 这一镜在句子里怎么写：「镜 11」，没有镜号就写标题。 */
+export const clipWord = (clip: TimelineVersionDone['clip'], t: TFunction): string =>
+  clip?.number ? t('generationList.shot', { index: clip.number }) : clip?.title ? t('timelineVersions.titled', { title: clip.title }) : ''
+
 function factText({ what, count = 1, clip, aspect }: TimelineVersionDone, t: TFunction): string {
   if (what === 'aspect') {
     const { label, width, height } = previewRatioOf(aspect as PreviewAspectRatio)
@@ -45,7 +49,7 @@ function factText({ what, count = 1, clip, aspect }: TimelineVersionDone, t: TFu
   // 更新的 Nomi 写下的、这一版还不会说的事，不编。
   const words = what in WORDS ? WORDS[what as keyof typeof WORDS] : undefined
   if (!words) return t('timelineVersions.done.other')
-  const name = clip?.number ? t('generationList.shot', { index: clip.number }) : clip?.title ? t('timelineVersions.titled', { title: clip.title }) : ''
+  const name = clipWord(clip, t)
   return words.only && count === 1 && name ? t(words.only, { clip: name }) : t(words.all, { count })
 }
 
@@ -55,4 +59,16 @@ export function versionName(done: readonly TimelineVersionDone[], t: TFunction, 
   if (said.length === 0) return t('timelineVersions.done.other')
   const facts = said.slice(0, most).join(t('timelineVersions.join'))
   return said.length > most ? t('timelineVersions.more', { facts }) : facts
+}
+
+/** 哪天、几点：今天、昨天，再早写日期，不是今年的带上年。 */
+export function versionWhen({ at }: Pick<TimelineVersionRow, 'at'>, t: TFunction, locale: string): { day: string; time: string } {
+  const [then, now] = [new Date(at), new Date()]
+  const midnight = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime()
+  const daysAgo = Math.round((midnight(now) - midnight(then)) / 86_400_000)
+  return {
+    day: daysAgo === 0 ? t('timelineVersions.today') : daysAgo === 1 ? t('timelineVersions.yesterday')
+      : new Intl.DateTimeFormat(locale, { month: 'long', day: 'numeric', ...(then.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) }).format(then),
+    time: new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(then),
+  }
 }

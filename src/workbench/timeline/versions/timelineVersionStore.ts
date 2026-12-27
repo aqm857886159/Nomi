@@ -7,16 +7,24 @@ import { declareStoreLifetime } from '../../project/storeLifetime'
 /**
  * 这条片子留过的每一版：rows 是列表上的那几行（最近的在前），files 是它们一共用着哪些文件。
  * 内容在磁盘上，这里只是读出来的。null = 还没读到，或者读不出来。
+ * refused = 看着留过的那一版时他刚动手改、要导出，没收；顶上那句话说为什么，说完就空回去。
  */
-type TimelineVersionState = { rows: readonly TimelineVersionRow[] | null; files: readonly string[] | null }
+type TimelineVersionState = { rows: readonly TimelineVersionRow[] | null; files: readonly string[] | null; refused: 'edit' | 'export' | null }
 
-export const useTimelineVersionStore = create<TimelineVersionState>()(() => ({ rows: null, files: null }))
+export const useTimelineVersionStore = create<TimelineVersionState>()(() => ({ rows: null, files: null, refused: null }))
 
 declareStoreLifetime({
   store: 'useTimelineVersionStore',
-  fields: { rows: 'project', files: 'project' },
-  releaseProject: () => useTimelineVersionStore.setState({ rows: null, files: null }),
+  fields: { rows: 'project', files: 'project', refused: 'project' },
+  releaseProject: () => useTimelineVersionStore.setState({ rows: null, files: null, refused: null }),
 })
+
+let said: ReturnType<typeof setTimeout> | undefined
+export function sayLookingBack(refused: 'edit' | 'export'): void {
+  clearTimeout(said)
+  useTimelineVersionStore.setState({ refused })
+  said = setTimeout(() => useTimelineVersionStore.setState({ refused: null }), 2500)
+}
 
 export const timelineVersionBridge = () => getDesktopBridge()?.projects?.timelineVersions
 

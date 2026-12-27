@@ -5,6 +5,7 @@ import { WorkbenchIconButton } from '../../design'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../design/tooltip'
 import { cn } from '../../utils/cn'
 import { useWorkbenchStore } from '../workbenchStore'
+import { refusedWhileLookingBack, shownTimeline } from './timelineCommit'
 import { frameToPixel } from './kernel/timelineGeometry'
 import { CLIP_HANDLES_MIN_WIDTH } from './timelineClipFace'
 import { TIMELINE_CLIP_LAYERS, TIMELINE_ROW_HEIGHT } from './timelinePanelBounds'
@@ -32,7 +33,7 @@ function TimelineSeam({ feedback, empty, roomy, left, top }: {
   top: number
 }): JSX.Element {
   const { t } = useTranslation()
-  const fps = useWorkbenchStore((state) => state.timeline.fps)
+  const fps = useWorkbenchStore((state) => shownTimeline(state).fps)
   const splitMode = useWorkbenchStore((state) => state.timelineSplitMode)
   const setTimelineTransition = useWorkbenchStore((state) => state.setTimelineTransition)
   const [open, setOpen] = React.useState(false)
@@ -75,7 +76,7 @@ function TimelineSeam({ feedback, empty, roomy, left, top }: {
             onClick={(event) => {
               event.stopPropagation()
               if (empty) setTimelineTransition({ ...transition, durationFrames: durationFrames ?? undefined })
-              else setOpen((value) => !value)
+              else if (!refusedWhileLookingBack(useWorkbenchStore.getState())) setOpen((value) => !value)
             }}
             icon={(
               <span className={cn(
@@ -101,7 +102,7 @@ export function TimelineSeams({ track, kind, transitions, still }: {
   transitions: readonly TimelineTransitionFeedback[]
   still: boolean
 }): JSX.Element {
-  const scale = useWorkbenchStore((state) => state.timeline.scale)
+  const scale = useWorkbenchStore((state) => shownTimeline(state).scale)
   const layers = TIMELINE_CLIP_LAYERS[kind]
   const top = layers.head + (TIMELINE_ROW_HEIGHT[kind] - layers.head - layers.wave - SEAM_HIT) / 2
   const roomy = new Set(track.clips.filter((clip) => frameToPixel(clip.endFrame - clip.startFrame, scale) - 1 >= CLIP_HANDLES_MIN_WIDTH).map((clip) => clip.id))

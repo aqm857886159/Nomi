@@ -7,7 +7,7 @@ import { filmFrame } from '../../../electron/shared/filmFrameColors'
 import { ratioShape } from '../generationCanvas/nodes/aspectRatioShape'
 import { decibelsFromPercent, resolveClipsMaxGainDb, volumePercent } from '../timeline/clipAudio'
 import { resolveClipFraming } from '../timeline/clipFraming'
-import { selectViewedAspect } from '../timeline/composition'
+import { selectShownAspect, shownTimeline } from '../timeline/timelineCommit'
 import { useTimelineSlider } from '../timeline/timelineGesture'
 import { workspaceInputAttributes } from '../shortcutSurface'
 import { timelineHasVisualClips } from '../timeline/timelineMath'
@@ -36,8 +36,8 @@ const RATIO_ICONS = Object.fromEntries(PREVIEW_RATIOS.map(({ value }) => [value,
  *  `children` = 同一排后面的几颗：在角上时小图自己竖着叠，「＋」和它们站一排。 */
 function AspectKinds({ clip, corner, narrow, children }: { clip: TimelineClip | null | undefined; corner: boolean; narrow: boolean; children: React.ReactNode }): JSX.Element {
   const { t } = useTranslation()
-  const viewed = useWorkbenchStore(selectViewedAspect)
-  const aspects = useWorkbenchStore((state) => state.timeline.aspects) ?? [viewed]
+  const viewed = useWorkbenchStore(selectShownAspect)
+  const aspects = useWorkbenchStore((state) => shownTimeline(state).aspects) ?? [viewed]
   const choose = useWorkbenchStore((state) => state.setCompositionAspect)
   const view = useWorkbenchStore((state) => state.viewCompositionAspect)
   const drop = useWorkbenchStore((state) => state.dropCompositionAspect)
@@ -45,7 +45,7 @@ function AspectKinds({ clip, corner, narrow, children }: { clip: TimelineClip | 
   const many = aspects.length > 1
   const items = (): WorkbenchMenuNode[] => [{
     kind: 'group', id: 'aspects', labelClassName: 'text-body-sm font-semibold text-nomi-ink',
-    label: many ? t('timelinePreview.aspect.addMore') : timelineHasVisualClips(useWorkbenchStore.getState().timeline) ? t('timelinePreview.aspect.add', { name: aspectName(t, viewed) }) : t('timelinePreview.aspect.title'),
+    label: many ? t('timelinePreview.aspect.addMore') : timelineHasVisualClips(shownTimeline(useWorkbenchStore.getState())) ? t('timelinePreview.aspect.add', { name: aspectName(t, viewed) }) : t('timelinePreview.aspect.title'),
     items: PREVIEW_RATIOS.map(({ value, note }): WorkbenchMenuNode => {
       const row = { id: value, label: value, note: t(note), icon: RATIO_ICONS[value], dataAttributes: { 'data-aspect': value } }
       return aspects.includes(value)
@@ -100,7 +100,7 @@ function VolumeButton({ muted, onMutedChange, volume, onVolumeChange }: Pick<Pre
 function MusicVolume(): JSX.Element {
   const { t } = useTranslation()
   const shift = useWorkbenchStore((state) => state.shiftTimelineClipAudioGain)
-  const tracks = useWorkbenchStore((state) => state.timeline.tracks)
+  const tracks = useWorkbenchStore((state) => shownTimeline(state).tracks)
   const clips = React.useMemo(() => tracks.filter((track) => track.type === 'audio').flatMap((track) => track.clips), [tracks])
   const setPercent = (percent: number): void => shift(clips.map((clip) => clip.id), decibelsFromPercent(Math.min(100, percent)))
   const slide = useTimelineSlider(setPercent)

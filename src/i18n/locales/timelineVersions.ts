@@ -1,6 +1,21 @@
 // 历史版本：时间轴工具条上的入口、右侧那张列表、看旧版时顶上那一行。
 // done.* 是一版「动了什么」：和时间一起认出是哪一版，所以短、动词在前；shot 开头的那几条是只动了一处、点得出名字的时候。
 export const zhTimelineVersions = {
+  title: '历史版本',
+  close: '关掉历史版本',
+  assistant: '助手', you: '你', now: '现在', today: '今天', yesterday: '昨天',
+  goBack: '回到这一版', leave: '不看了',
+  viewing: '在看{{day}} {{time}} 那一版',
+  after: '回去以后：{{facts}}',
+  lostAfter: '{{lost}}，回去以后那里空着',
+  listed: '、', lostMany: '{{clips}} 等 {{count}} 段',
+  differs: '和现在不一样的地方',
+  editFirst: '在看旧版，先回到这一版再改',
+  exportFirst: '先回到这一版，或点「不看了」，再导出',
+  empty: '还没有留过的版本', emptyHint: '剪过以后会自动留，不用你存。',
+  unread: '历史版本没读出来', retry: '再读一次',
+  cannotOpen: '这一版打不开了，片子没动',
+  notBack: '没回去，片子没动。{{reason}}',
   done: {
     opened_one: '之前剪好的，{{count}} 镜', opened_other: '之前剪好的，{{count}} 镜',
     first_one: '剪出第一遍，{{count}} 镜', first_other: '剪出第一遍，{{count}} 镜',
@@ -36,6 +51,21 @@ export const zhTimelineVersions = {
 }
 
 export const enTimelineVersions = {
+  title: 'Version history',
+  close: 'Close version history',
+  assistant: 'Assistant', you: 'You', now: 'Current', today: 'Today', yesterday: 'Yesterday',
+  goBack: 'Go back to this version', leave: 'Stop viewing',
+  viewing: 'Viewing {{day}} {{time}}',
+  after: 'If you go back: {{facts}}',
+  lostAfter: '{{lost}}. It will be blank if you go back.',
+  listed: ', ', lostMany: '{{clips}} and more ({{count}} in all)',
+  differs: 'Different from the current version',
+  editFirst: 'This is an old version. Go back to it before editing.',
+  exportFirst: 'Go back to this version or stop viewing it, then export',
+  empty: 'No versions yet', emptyHint: 'Versions are kept as you edit. Nothing to save.',
+  unread: 'Could not read version history', retry: 'Try again',
+  cannotOpen: 'This version cannot be opened. Your film is unchanged.',
+  notBack: 'Did not go back. Your film is unchanged. {{reason}}',
   done: {
     opened_one: 'Already here, {{count}} shot', opened_other: 'Already here, {{count}} shots',
     first_one: 'First cut, {{count}} shot', first_other: 'First cut, {{count}} shots',

@@ -11,7 +11,7 @@ import { startGenerationNodeDrag } from '../timeline/timelineDragPayload'
 import { addGenerationNodeToTimelineEnd } from '../timeline/addNodeToTimelineEnd'
 import { clipSource } from '../timeline/clipSource'
 import { resolveClipFraming } from '../timeline/clipFraming'
-import { selectViewedAspect } from '../timeline/composition'
+import { selectShownAspect, shownTimeline } from '../timeline/timelineCommit'
 import { resolveActiveClipsAtFrame } from '../timeline/timelineMath'
 import { timelineSeconds, timelineTimecodePrecise } from '../timeline/timelineTimecode'
 import type { TimelineClip } from '../timeline/timelineTypes'
@@ -71,9 +71,9 @@ export function ShotGrid(): JSX.Element {
   // 关的拖动帧产出同一列表引用 → 面板不重渲（保住 S3 画布外零重渲）；真发生重排才发新引用。
   const sources = useGenerationCanvasStore(selectCanvasShotSourcesFromStore)
   const designs = useWorkbenchStore((state) => state.storyboardDesignsByDocumentId)
-  const aspect = useWorkbenchStore(selectViewedAspect)
-  const tracks = useWorkbenchStore((state) => state.timeline.tracks)
-  const fps = useWorkbenchStore((state) => state.timeline.fps) || 30
+  const aspect = useWorkbenchStore(selectShownAspect)
+  const tracks = useWorkbenchStore((state) => shownTimeline(state).tracks)
+  const fps = useWorkbenchStore((state) => shownTimeline(state).fps) || 30
   const selected = useWorkbenchStore((state) => state.selectedTimelineClipIds)
   // 这一镜在片子里用了哪一段、一共用了多久：黑边照它的，角标写它（没用上的写原片多长），选中它时这一格也标出来。
   const { used, on } = React.useMemo(() => {
@@ -126,13 +126,13 @@ export function ShotGrid(): JSX.Element {
 /** 「字幕」：片子里的每一句字按先后排，点一句就跳过去并选中。 */
 function CaptionList(): JSX.Element {
   const { t } = useTranslation()
-  const lines = useWorkbenchStore((state) => state.timeline.textClips)
-  const tracks = useWorkbenchStore((state) => state.timeline.tracks)
-  const fps = useWorkbenchStore((state) => state.timeline.fps)
+  const lines = useWorkbenchStore((state) => shownTimeline(state).textClips)
+  const tracks = useWorkbenchStore((state) => shownTimeline(state).tracks)
+  const fps = useWorkbenchStore((state) => shownTimeline(state).fps)
   const selected = useWorkbenchStore((state) => state.selectedTimelineClipIds)
   const rows = React.useMemo(() => [...lines].sort((a, b) => a.startFrame - b.startFrame).map((line) => ({
     line,
-    cover: resolveActiveClipsAtFrame({ ...useWorkbenchStore.getState().timeline, tracks }, line.startFrame).find((clip) => clip.type !== 'audio' && clip.thumbnailUrl)?.thumbnailUrl,
+    cover: resolveActiveClipsAtFrame({ ...shownTimeline(useWorkbenchStore.getState()), tracks }, line.startFrame).find((clip) => clip.type !== 'audio' && clip.thumbnailUrl)?.thumbnailUrl,
   })), [lines, tracks])
   if (rows.length === 0) {
     return <DesignEmptyState density="inline" icon={<IconSubtitles size={30} stroke={1.4} className="text-nomi-ink-30" />} title={t('previewSource.captions.emptyTitle')} description={t('previewSource.captions.emptyDescription')} />

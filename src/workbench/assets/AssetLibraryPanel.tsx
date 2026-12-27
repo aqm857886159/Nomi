@@ -43,6 +43,7 @@ import { filterCanvasLibraryAssets, filterPlayableAssets } from './assetLibraryS
 import { deleteAssetResult, notDeletedMessages, type DeleteAssetResultOutcome } from './deleteAssetResult'
 import { readPendingAssetDeletionsVersion, subscribePendingAssetDeletions, withoutFilesAwaitingTrash } from './pendingAssetDeletions'
 import { addAssetToTimelineEnd, assetRefFromDragPayload } from '../timeline/addAssetToTimeline'
+import { refusedWhileLookingBack } from '../timeline/timelineCommit'
 import { materializeAssetLibraryItems } from './assetLibraryMaterialize'
 import { useAssetLibraryLocalImport } from './assetLibraryLocalImport'
 import { logRendererError } from '../../desktop/rendererLog'
@@ -377,6 +378,7 @@ export function AssetLibraryContent({
   const activateAsset = React.useCallback((asset: AssetRef, event: AssetGridActivationEvent): void => {
     if (!shouldRunAssetItemAction(itemAction, event.detail)) return
     if (itemAction === 'append') {
+      if (refusedWhileLookingBack(useWorkbenchStore.getState())) return
       // 别的项目的素材先复制进本项目（与拖放同一个关口 materializeAssetLibraryItems），
       // 时间轴只写本项目自己的地址。
       withProjectAction((project) => {

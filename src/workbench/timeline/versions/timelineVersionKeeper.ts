@@ -64,8 +64,8 @@ function whoMadeIt(): Who {
 }
 const turnRunning = () => laneClient.projection().running
 
-/** 这一镜那时候叫什么：和时间轴上写的同一个名字。 */
-function called(clip: TimelineClip) {
+/** 这一镜叫什么：和时间轴上写的同一个名字。 */
+export function called(clip: TimelineClip) {
   const node = selectCanvasNodeById(useGenerationCanvasStore.getState(), clip.sourceNodeId)
   const { number, title } = timelineClipName(clip, node, storyboardLabelSource(useWorkbenchStore.getState().storyboardDesignsByDocumentId), i18n.t)
   return number ? { number } : title ? { title } : {}

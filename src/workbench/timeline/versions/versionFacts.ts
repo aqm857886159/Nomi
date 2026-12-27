@@ -1,6 +1,6 @@
 import equal from 'fast-deep-equal'
 import type { TimelineVersionDone } from '../../../../electron/shared/contracts/timelineVersions'
-import { timelineChanges, isClip, lengthOf } from '../agent/timelineChanges'
+import { timelineChanges, isClip, lengthOf, type TimelineChange, type TimelineMark } from '../agent/timelineChanges'
 import { sameAspects } from '../composition'
 import { shotsOf, shotUnder, type Item } from '../kernel/timelineFollow'
 import { itemsOf } from '../kernel/timelineKernel'
@@ -67,6 +67,14 @@ function gapsOf(shots: readonly TimelineClip[]): Map<string, { after?: string; f
   return new Map(shots.map((shot, index) => [shot.id, { after: shots[index - 1]?.id, frames: shot.startFrame - (shots[index - 1]?.endFrame ?? 0) }]))
 }
 
+/** 两版的改动名单。切开的从素材认出来，不然会当成删一段加一段。 */
+const changesBetween = (before: TimelineState, after: TimelineState): TimelineChange[] =>
+  timelineChanges(before, after, splitIds(before, after).map((clipId) => ({ kind: 'split', clipId, atFrame: 0 }) as const))
+
+/** 看旧版时时间轴上框哪几段：旧版里和现在不一样的。旧版里没有的画不出来，顶上「回去以后」那句说。 */
+export const versionMarks = (now: TimelineState, viewed: TimelineState): TimelineMark[] =>
+  changesBetween(now, viewed).flatMap(({ marks }) => marks).filter(({ kind }) => kind !== 'removed')
+
 const captionStyle = ({ text: _text, startFrame: _start, endFrame: _end, ...style }: TimelineTextClip) => shownItem({ ...style, text: '', startFrame: 0, endFrame: 1 })
 
 export function versionFacts(before: TimelineState, after: TimelineState, called: ClipCalled): TimelineVersionDone[] {
@@ -96,8 +104,7 @@ export function versionFacts(before: TimelineState, after: TimelineState, called
     const moved = was.startFrame !== now.startFrame && !(together && was.startFrame - from.startFrame === now.startFrame - to.startFrame)
     return moved || (lengthOf(was) !== lengthOf(now) && !(together && lengthOf(from) !== lengthOf(to)))
   }
-  const splits = splitIds(before, after).map((clipId) => ({ kind: 'split', clipId, atFrame: 0 }) as const)
-  for (const change of timelineChanges(before, after, splits)) {
+  for (const change of changesBetween(before, after)) {
     if (change.kind === 'added') {
       const { now } = change
       say(!isClip(now) ? 'captionsAdded' : isShot(now) ? 'shotsAdded' : following.isBed(now) ? 'musicAdded' : 'soundsAdded', now)

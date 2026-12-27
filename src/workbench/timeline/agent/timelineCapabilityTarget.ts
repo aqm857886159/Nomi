@@ -13,7 +13,7 @@ import { requireCapabilityProjectId } from '../../capability/capabilityProjectBi
 import { capabilityOfAdoptedNode, trackTimelineAdopted } from '../../adoption/adoptGenerationNode'
 import { createWorkbenchAdoptionPorts, readWorkbenchTimeline, readWorkbenchTimelineSnapshot } from '../../adoption/adoptionStorePorts'
 import { useWorkbenchStore } from '../../workbenchStore'
-import { withFilmShape } from '../timelineCommit'
+import { isLookingBack, withFilmShape } from '../timelineCommit'
 import {
   applyTimelineOperations,
   editTimeline,
@@ -536,10 +536,11 @@ async function applyPlan(request: TimelineWriteTargetExecution & { input: Extrac
   const placed = operations.flatMap((operation) => operation.kind === 'place' ? operation.sequence : [])
   for (const { clip } of placed) trackTimelineAdopted(capabilityOfAdoptedNode(nodes.find(({ id }) => id === clip.sourceNodeId), clip.type), 'agent')
   remember()
-  // 应用内 Agent 直接改：播放头带到这一轮第一处改动，和高亮读同一份名单。
+  // 应用内 Agent 直接改：播放头带到这一轮第一处改动，和高亮读同一份名单。他正看着留过的一版，眼前就不跳。
   const step = request.turnId ? liveTimelineAgentStep() : undefined
   const frame = step && landingFrame(step.changes, landed)
-  if (frame !== undefined) useWorkbenchStore.getState().setTimelinePlayhead(frame)
+  const eyes = useWorkbenchStore.getState()
+  if (frame !== undefined && !isLookingBack(eyes)) eyes.setTimelinePlayhead(frame)
   return { ...done, applied: true, replayed: false, changeId }
 }
 

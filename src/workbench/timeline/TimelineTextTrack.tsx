@@ -2,6 +2,7 @@ import React, { type JSX } from 'react'
 import { useTimelineEditSession } from './timelineGesture'
 import { useTranslation } from 'react-i18next'
 import { useWorkbenchStore } from '../workbenchStore'
+import { shownTimeline } from './timelineCommit'
 import { requestPreviewTextEdit } from '../preview/previewExportRequest'
 import { cn } from '../../utils/cn'
 import { clientXToFrame, frameToPixel, pixelToFrame } from './kernel/timelineGeometry'
@@ -54,9 +55,9 @@ const TimelineTextClipItem = React.memo(function TimelineTextClipItem({
 /** 文字轨：一句都没有时不占行，只在预览标签出现；点选把 playhead 移到起点供编辑，拖动改时间。 */
 export default function TimelineTextTrack(): JSX.Element | null {
   const { t } = useTranslation()
-  const textClips = useWorkbenchStore((state) => state.timeline.textClips)
-  const scale = useWorkbenchStore((state) => state.timeline.scale)
-  const fps = useWorkbenchStore((state) => state.timeline.fps)
+  const textClips = useWorkbenchStore((state) => shownTimeline(state).textClips)
+  const scale = useWorkbenchStore((state) => shownTimeline(state).scale)
+  const fps = useWorkbenchStore((state) => shownTimeline(state).fps)
   const selectedClipIds = useWorkbenchStore((state) => state.selectedTimelineClipIds)
   const retimeTimelineTextClip = useWorkbenchStore((state) => state.retimeTimelineTextClip)
   const setTimelinePlayhead = useWorkbenchStore((state) => state.setTimelinePlayhead)
