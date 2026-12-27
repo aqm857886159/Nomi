@@ -14,12 +14,13 @@ vi.mock('react-i18next', async (original) => ({
 let root: Root
 let host: HTMLDivElement
 let saved: AutoSaveSettings
+const getAutoSavePrefs = vi.fn(async () => saved)
 const setAutoSavePrefs = vi.fn(async (next: AutoSavePrefs) => (saved = { ...next, folderMissing: false }))
 const pickSaveDir = vi.fn(async () => ({ dir: '' }))
 
 async function open(settings: AutoSaveSettings): Promise<void> {
   saved = settings
-  vi.stubGlobal('nomiDesktop', { assets: { getAutoSavePrefs: async () => saved, setAutoSavePrefs, pickSaveDir } })
+  vi.stubGlobal('nomiDesktop', { assets: { getAutoSavePrefs, setAutoSavePrefs, pickSaveDir } })
   await act(async () => root.render(<MantineProvider><AutoSaveSection /></MantineProvider>))
 }
 const toggle = () => host.querySelector<HTMLInputElement>('input[type=checkbox]')!
@@ -30,6 +31,7 @@ const shownPath = () => host.querySelector('[data-auto-save-path]')?.textContent
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }))
+  getAutoSavePrefs.mockClear()
   setAutoSavePrefs.mockClear()
   pickSaveDir.mockReset().mockResolvedValue({ dir: '' })
   host = document.body.appendChild(document.createElement('div'))
@@ -80,4 +82,20 @@ it('写不进设置 → 开关停在原样，说没改成', async () => {
   await click(toggle())
   expect(toggle().checked).toBe(true)
   expect(problem()).toBe('settings.autoSave.saveFailed')
+})
+
+it('读失败时不显示假开关，重试读回原设置，期间不写也不选目录', async () => {
+  getAutoSavePrefs.mockRejectedValueOnce(new Error('EBUSY'))
+  await open({ enabled: true, dir: '/out/原目录', folderMissing: false })
+  expect(problem()).toBe('settings.autoSave.readFailed')
+  expect(toggle()).toBeNull()
+  const retry = host.querySelector('button')!
+  expect(retry.textContent).toContain('common.retry')
+  await click(retry)
+  expect(getAutoSavePrefs).toHaveBeenCalledTimes(2)
+  expect(toggle().checked).toBe(true)
+  expect(shownPath()).toBe('/out/原目录')
+  expect(problem()).toBeNull()
+  expect(setAutoSavePrefs).not.toHaveBeenCalled()
+  expect(pickSaveDir).not.toHaveBeenCalled()
 })

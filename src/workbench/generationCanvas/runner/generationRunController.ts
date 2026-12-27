@@ -271,7 +271,7 @@ export async function runGenerationNode(
     for (const result of results) {
       landedInOpenProject = await deliverOwnOutcome({ kind: 'result', result, runId: run.id, ...(mediaDimensions ? { mediaDimensions } : {}) })
     }
-    autoSaveGenerated(results, (initialNode.title || '').trim())
+    autoSaveGenerated(results, (initialNode.title || '').trim(), target)
     // 批量重生成也要走回填闸（与单发路径同款）：位置不变、clip 换新产物 URL；无引用时 no-op。
     // 只有这张图就是当前图才对账（D7）：比它新的运行已经成功时，它只进了版本历史，时间轴不动。
     const latest = results[results.length - 1]!

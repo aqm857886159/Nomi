@@ -45,14 +45,14 @@ export function autoSaveFileName(suggestedName: string, rawUrl: string): string 
 /** 设置页和每次另存读的是同一份：开没开、存到哪、那个文件夹这一刻还在不在。 */
 export function readAutoSaveSettings(): AutoSaveSettings {
   const prefs = getAutoSavePrefs();
-  return { ...prefs, folderMissing: Boolean(prefs.dir) && !isDirectory(prefs.dir) };
+  return { ...prefs, folderMissing: prefs.enabled && Boolean(prefs.dir) && !isDirectory(prefs.dir) };
 }
 
 export async function autoSaveAssetToDisk(url: string, suggestedName: string): Promise<AutoSaveOutcome> {
-  const { enabled, dir, folderMissing } = readAutoSaveSettings();
-  if (!enabled || !dir) return { ok: false, reason: "off" };
-  if (folderMissing) return { ok: false, reason: "folder-missing" };
   try {
+    const { enabled, dir, folderMissing } = readAutoSaveSettings();
+    if (!enabled || !dir) return { ok: false, reason: "off" };
+    if (folderMissing) return { ok: false, reason: "folder-missing" };
     const rawUrl = String(url || "").trim();
     const bytes = await fetchAssetBytes(rawUrl);
     return { ok: true, path: await writeNewFile(dir, autoSaveFileName(suggestedName, rawUrl), bytes) };

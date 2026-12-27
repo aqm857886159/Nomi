@@ -12,15 +12,24 @@ export function AutoSaveSection(): JSX.Element | null {
   const assets = getDesktopBridge()?.assets
   const [settings, setSettings] = React.useState<AutoSaveSettings | null>(null)
   const [busy, setBusy] = React.useState(false)
+  const [readVersion, retry] = React.useReducer((version: number) => version + 1, 0)
   const [error, setError] = React.useState<'readFailed' | 'saveFailed' | null>(null)
 
   React.useEffect(() => {
     let active = true
     void assets?.getAutoSavePrefs?.()
-      .then((value) => { if (active) setSettings(value) })
-      .catch(() => { if (active) setError('readFailed') })
+      .then((value) => {
+        if (!active) return
+        setSettings(value)
+        setError(null)
+      })
+      .catch(() => {
+        if (!active) return
+        setSettings(null)
+        setError('readFailed')
+      })
     return () => { active = false }
-  }, [assets])
+  }, [assets, readVersion])
 
   if (!assets?.getAutoSavePrefs || !assets.setAutoSavePrefs || !assets.pickSaveDir) return null
   const { setAutoSavePrefs, pickSaveDir } = assets
@@ -58,14 +67,18 @@ export function AutoSaveSection(): JSX.Element | null {
       <SettingsRow
         wideHint
         title={t('settings.autoSave.switch')}
-        trailing={(
+        trailing={settings ? (
           <DesignSwitch
             aria-label={t('settings.autoSave.switch')}
             checked={enabled}
-            disabled={!settings || busy}
+            disabled={busy}
             onChange={(event) => toggle(event.currentTarget.checked)}
           />
-        )}
+        ) : error === 'readFailed' ? (
+          <DesignButton type="button" size="xs" variant="default" onClick={() => { setError(null); retry() }}>
+            {t('common.retry')}
+          </DesignButton>
+        ) : null}
       />
       {enabled || problem ? (
         <div className="space-y-2 p-3">

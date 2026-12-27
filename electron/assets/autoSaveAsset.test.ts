@@ -1,14 +1,14 @@
-// 自动另存：真的临时文件夹、真的写盘；只有「取字节」和落盘的开关是假的。
+// 自动另存：真的临时设置、文件夹和写盘；只有「取字节」是假的。
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ getAutoSavePrefs: vi.fn(), fetchAssetBytes: vi.fn(), logCrash: vi.fn() }));
+const mocks = vi.hoisted(() => ({ fetchAssetBytes: vi.fn(), logCrash: vi.fn() }));
 vi.mock("electron", () => ({ app: {}, dialog: {} }));
-vi.mock("./downloadPrefs", async (original) => ({
-  ...await original<typeof import("./downloadPrefs")>(),
-  getAutoSavePrefs: mocks.getAutoSavePrefs,
+vi.mock("../runtimePaths", async (original) => ({
+  ...await original<typeof import("../runtimePaths")>(),
+  getSettingsRoot: () => path.join(root, "settings"),
 }));
 vi.mock("./downloadAsset", async (original) => ({
   ...await original<typeof import("./downloadAsset")>(),
@@ -16,19 +16,26 @@ vi.mock("./downloadAsset", async (original) => ({
 }));
 vi.mock("../crashLog", () => ({ logCrash: mocks.logCrash }));
 
+import * as download from "./downloadAsset";
+import { getLastDownloadDir, rememberDownloadDir, setAutoSavePrefs } from "./downloadPrefs";
 import { autoSaveAssetToDisk, autoSaveFileName, readAutoSaveSettings } from "./autoSaveAsset";
 
 let root: string;
 let dir: string;
+let prefsFile: string;
 beforeEach(() => {
   Object.values(mocks).forEach((mock) => mock.mockReset());
   root = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-auto-save-"));
   dir = path.join(root, "成片");
   fs.mkdirSync(dir);
-  mocks.getAutoSavePrefs.mockReturnValue({ enabled: true, dir });
+  prefsFile = path.join(root, "settings", "download-prefs.json");
+  setAutoSavePrefs({ enabled: true, dir });
   mocks.fetchAssetBytes.mockResolvedValue(Buffer.from("x"));
 });
-afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
+afterEach(() => {
+  vi.restoreAllMocks();
+  fs.rmSync(root, { recursive: true, force: true });
+});
 
 describe("autoSaveFileName — 扩展名补齐", () => {
   it.each([
@@ -41,6 +48,44 @@ describe("autoSaveFileName — 扩展名补齐", () => {
 });
 
 describe("autoSaveAssetToDisk", () => {
+  it("真的没有设置才默认关闭；旧配置临时被占用时不假装关闭、不覆盖，恢复后接着另存", async () => {
+    rememberDownloadDir(root);
+    const old = fs.readFileSync(prefsFile);
+    // 同 configFileStore.test.ts，用 EISDIR 复现临时读失败，旧文件完整保留在原目录里。
+    const settings = path.dirname(prefsFile);
+    const held = path.join(root, "held");
+    fs.renameSync(settings, held);
+    fs.mkdirSync(prefsFile, { recursive: true });
+    expect(() => readAutoSaveSettings()).toThrow();
+    await expect(autoSaveAssetToDisk("https://x.com/a.png", "图")).resolves.toEqual({ ok: false, reason: "failed" });
+    expect(() => setAutoSavePrefs({ enabled: false, dir })).toThrow();
+    expect(fs.statSync(prefsFile).isDirectory()).toBe(true);
+    expect(mocks.fetchAssetBytes).not.toHaveBeenCalled();
+    expect(fs.readdirSync(dir)).toEqual([]);
+    fs.rmdirSync(prefsFile);
+    fs.rmdirSync(settings);
+    fs.renameSync(held, settings);
+    expect(fs.readFileSync(prefsFile)).toEqual(old);
+    expect(readAutoSaveSettings()).toEqual({ enabled: true, dir, folderMissing: false });
+    await expect(autoSaveAssetToDisk("https://x.com/a.png", "图")).resolves.toMatchObject({ ok: true });
+    expect(fs.readFileSync(path.join(dir, "图.png"), "utf8")).toBe("x");
+    setAutoSavePrefs({ enabled: false, dir });
+    expect(getLastDownloadDir()).toBe(root);
+    fs.unlinkSync(prefsFile);
+    expect(readAutoSaveSettings()).toEqual({ enabled: false, dir: "", folderMissing: false });
+  });
+
+  it("关掉后读设置和出图都不再探测旧目录，重开仍记得原位置", async () => {
+    const probe = vi.spyOn(download, "isDirectory");
+    setAutoSavePrefs({ enabled: false, dir });
+    expect(readAutoSaveSettings()).toEqual({ enabled: false, dir, folderMissing: false });
+    await expect(autoSaveAssetToDisk("https://x.com/a.png", "图")).resolves.toEqual({ ok: false, reason: "off" });
+    expect(probe).not.toHaveBeenCalled();
+    setAutoSavePrefs({ enabled: true, dir });
+    expect(readAutoSaveSettings().folderMissing).toBe(false);
+    expect(probe).toHaveBeenCalledExactlyOnceWith(dir);
+  });
+
   it("开着 → 复制进选好的文件夹；同名的排 -1、-2，不互相顶掉", async () => {
     for (const name of ["镜头.png", "镜头-1.png", "镜头-2.png"]) {
       await expect(autoSaveAssetToDisk("https://x.com/a.png", "镜头")).resolves.toEqual({ ok: true, path: path.join(dir, name) });
@@ -62,7 +107,7 @@ describe("autoSaveAssetToDisk", () => {
     ["关着", () => ({ enabled: false, dir })],
     ["开着但还没选文件夹", () => ({ enabled: true, dir: "" })],
   ])("%s → 不取字节、不写盘", async (_name, prefs) => {
-    mocks.getAutoSavePrefs.mockReturnValue(prefs());
+    setAutoSavePrefs(prefs());
     await expect(autoSaveAssetToDisk("https://x.com/a.png", "a")).resolves.toEqual({ ok: false, reason: "off" });
     expect(mocks.fetchAssetBytes).not.toHaveBeenCalled();
     expect(fs.readdirSync(dir)).toEqual([]);
