@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { cleanupTestTemp, makeTempDir } from '../_test-temp.mjs'
 import { loadReleaseEntries, readCommittedReleaseDates } from '../marketing/changelog-page.mjs'
 import { shouldRunSiteDeployRebuild } from '../validation-policy.mjs'
-import { buildCloudflareBuildEnv, evaluateShallowMarketingStatus } from './check-shallow-site-build.mjs'
+import { buildCloudflareBuildEnv, compareBuildSnapshots, evaluateShallowMarketingStatus } from './check-shallow-site-build.mjs'
 import { refreshSiteReleases } from './refresh-releases.mjs'
 import { isReleasedForSite, latestStableVersion, readSiteRelease } from './released-version.mjs'
 
@@ -275,4 +275,27 @@ test('模拟部署门岗的构建环境是显式白名单：不带 CI 变量，�
   assert.equal(env.CI, 'true')
   assert.equal(env.PATH, '/usr/bin')
   assert.equal(env.NOMI_SITE_QR_STATE, 'committed') // 检查路径不读墙上时间
+})
+
+test('浅克隆两次构建快照比对：逐字相同与 JSON 等价放行，内容漂移或漏文件判红', () => {
+  const snapA = new Map([
+    ['marketing/index.html', { kind: 'sha256', digest: 'aaa' }],
+    ['marketing/sitemap.xml', { kind: 'sha256', digest: 'bbb' }],
+    ['marketing/pagefind/pagefind-entry.json', { kind: 'json', raw: '{"a":1,"b":2}' }],
+  ])
+  const snapB = new Map([
+    ['marketing/index.html', { kind: 'sha256', digest: 'aaa' }],
+    ['marketing/sitemap.xml', { kind: 'sha256', digest: 'bbb' }],
+    ['marketing/pagefind/pagefind-entry.json', { kind: 'json', raw: '{"b":2,"a":1}' }],
+  ])
+  assert.deepEqual(compareBuildSnapshots(snapA, snapB), { ok: true, diffs: [] })
+
+  const drifted = new Map(snapA)
+  drifted.set('marketing/sitemap.xml', { kind: 'sha256', digest: 'CHANGED' })
+  assert.equal(compareBuildSnapshots(snapA, drifted).ok, false)
+  assert.match(compareBuildSnapshots(snapA, drifted).diffs[0], /sitemap\.xml/)
+
+  const missing = new Map(snapA)
+  missing.delete('marketing/index.html')
+  assert.equal(compareBuildSnapshots(snapA, missing).ok, false)
 })

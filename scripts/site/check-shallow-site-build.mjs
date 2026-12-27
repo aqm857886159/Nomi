@@ -1,8 +1,13 @@
 #!/usr/bin/env node
 // 模拟 Cloudflare Workers Builds 无标签浅克隆部署重建门岗：
 // 从当前检出 git clone --depth 1 --no-tags 到隔离临时目录，软链接复用当前 node_modules，
-// 在显式构造的 Cloudflare 构建环境（见 buildCloudflareBuildEnv）下跑 pnpm run build:site，要求 marketing/ 零差异（唯一例外 pagefind-entry.json 按 JSON 深比较）。
+// 在显式构造的 Cloudflare 构建环境（见 buildCloudflareBuildEnv）下跑 WORKERS_CI=1 pnpm run build:site：
+//   1. 构建与活演示 / Workers 25 MiB 单文件上限检查全部通过；
+//   2. 已跟踪源码与字节表零漂移、无逃逸 .gitignore 的未跟踪文件；
+//   3. 关键部署产物齐全且站内链接与双语 hreflang / sitemap 门岗通过；
+//   4. 同浅克隆下第二次重跑页面与 sitemap 构建，所有生成产物逐字一致（pagefind-entry.json 按 JSON 深比较）。
 import { execFileSync, spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -16,6 +21,32 @@ import { shouldRunSiteDeployRebuild } from '../validation-policy.mjs'
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const PAGEFIND_ENTRY_PATH = 'marketing/pagefind/pagefind-entry.json'
+
+const REQUIRED_BUILT_FILES = Object.freeze([
+  'marketing/index.html',
+  'marketing/en/index.html',
+  'marketing/ja/index.html',
+  'marketing/404.html',
+  'marketing/docs.html',
+  'marketing/en/docs.html',
+  'marketing/sitemap.xml',
+  'marketing/robots.txt',
+  'marketing/llms.txt',
+  'marketing/llms-full.txt',
+  'marketing/data/docs-pages.json',
+  'marketing/data/page-dates.json',
+  'marketing/assets/community/current.json',
+  'marketing/assets/demo/site-demo.html',
+  PAGEFIND_ENTRY_PATH,
+])
+
+const GENERATED_SNAPSHOT_EXTENSIONS = new Set(['.html', '.xml', '.txt', '.vtt'])
+const GENERATED_SNAPSHOT_EXACT = new Set([
+  'marketing/data/docs-pages.json',
+  'marketing/data/page-dates.json',
+  'marketing/assets/community/current.json',
+  PAGEFIND_ENTRY_PATH,
+])
 
 // 构建子进程的环境是显式构造的白名单，不继承父进程环境：Cloudflare Workers Builds 的构建环境里
 // 没有 GitHub Actions 的变量（ROOT_CAUSE_BASE_REF、GITHUB_*、VOCAB_BASE_REF 等），门岗必须看到同一份。
@@ -41,7 +72,7 @@ export function buildCloudflareBuildEnv(parentEnv = process.env) {
   for (const key of BUILD_TOOLCHAIN_ENV_KEYS) {
     if (parentEnv[key] !== undefined) env[key] = parentEnv[key]
   }
-  // 这是检查不是部署：群码过期态沿用已提交首页，不读墙上时间（真部署仍按当下时间构建）。
+  // 这是检查不是部署：群码过期态沿用固定非墙上时间状态（真部署仍按当下时间构建）。
   return { ...env, ...CLOUDFLARE_DEFAULT_BUILD_ENV, [QR_STATE_ENV]: 'committed' }
 }
 
@@ -72,6 +103,59 @@ export function evaluateShallowMarketingStatus({
   return { ok: unexpected.length === 0, unexpected }
 }
 
+/** 采集一次构建后所有生成产物的指纹，供两次构建确定性比对。 */
+export function snapshotGeneratedMarketing(repoDir) {
+  const marketingDir = path.join(repoDir, 'marketing')
+  const snapshot = new Map()
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name)
+      const rel = path.relative(repoDir, full).split(path.sep).join('/')
+      if (entry.isDirectory()) {
+        if (rel === 'marketing/assets/demo' || rel === 'marketing/content' || rel === 'marketing/docs-media') continue
+        walk(full)
+        continue
+      }
+      const ext = path.extname(entry.name).toLowerCase()
+      const isWatchVtt = ext === '.vtt' && rel.startsWith('marketing/assets/video/watch/')
+      const isGenerated = GENERATED_SNAPSHOT_EXACT.has(rel)
+        || (GENERATED_SNAPSHOT_EXTENSIONS.has(ext) && (ext !== '.vtt' || isWatchVtt) && !rel.startsWith('marketing/assets/'))
+        || isWatchVtt
+      if (!isGenerated) continue
+      const content = fs.readFileSync(full, 'utf8')
+      if (rel === PAGEFIND_ENTRY_PATH) {
+        snapshot.set(rel, { kind: 'json', raw: content })
+      } else {
+        snapshot.set(rel, { kind: 'sha256', digest: createHash('sha256').update(content).digest('hex') })
+      }
+    }
+  }
+  walk(marketingDir)
+  return snapshot
+}
+
+/** 比对同浅克隆下连续两次构建的生成产物快照：任何增删或内容漂移均判红。 */
+export function compareBuildSnapshots(first, second) {
+  const diffs = []
+  const allKeys = [...new Set([...first.keys(), ...second.keys()])].sort()
+  for (const rel of allKeys) {
+    const a = first.get(rel)
+    const b = second.get(rel)
+    if (!a) { diffs.push(`+ ${rel} (only in second build)`); continue }
+    if (!b) { diffs.push(`- ${rel} (missing in second build)`); continue }
+    if (a.kind === 'json' && b.kind === 'json') {
+      try {
+        if (!isDeepStrictEqual(JSON.parse(a.raw), JSON.parse(b.raw))) diffs.push(`M ${rel} (JSON mismatch)`)
+      } catch {
+        diffs.push(`M ${rel} (invalid JSON)`)
+      }
+    } else if (a.digest !== b.digest) {
+      diffs.push(`M ${rel} (non-deterministic content)`)
+    }
+  }
+  return { ok: diffs.length === 0, diffs }
+}
+
 function overlayUncommittedWorkingTree(sourceRepo, cloneDir) {
   const dirtyRaw = execFileSync('git', ['-c', 'core.quotePath=false', 'status', '--porcelain=v1', '-z', '--untracked-files=all'], {
     cwd: sourceRepo,
@@ -99,7 +183,7 @@ function overlayUncommittedWorkingTree(sourceRepo, cloneDir) {
     }
     const srcFile = path.join(sourceRepo, relPath)
     const dstFile = path.join(cloneDir, relPath)
-    if (!fs.existsSync(srcFile)) {
+    if (xy[0] === 'D' || xy[1] === 'D' || !fs.existsSync(srcFile)) {
       fs.rmSync(dstFile, { recursive: true, force: true })
       changedAny = true
     } else {
@@ -155,12 +239,14 @@ export function verifyShallowSiteBuild({ repoRoot = REPO_ROOT, log = console.log
       return 1
     }
 
-    fs.symlinkSync(nodeModules, path.join(cloneDir, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir')
+    const linkType = process.platform === 'win32' ? 'junction' : 'dir'
+    fs.symlinkSync(nodeModules, path.join(cloneDir, 'node_modules'), linkType)
 
+    const cfEnv = buildCloudflareBuildEnv()
     const pnpm = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm'
     const build = spawnSync(pnpm, ['run', 'build:site'], {
       cwd: cloneDir,
-      env: buildCloudflareBuildEnv(),
+      env: cfEnv,
       stdio: 'inherit',
       shell: process.platform === 'win32',
     })
@@ -169,31 +255,62 @@ export function verifyShallowSiteBuild({ repoRoot = REPO_ROOT, log = console.log
       return build.status ?? 1
     }
 
+    // 1. 已跟踪源码/数据/字节表不得漂移，且无逃逸 .gitignore 的生成文件
     const rawStatus = execFileSync(
       'git',
-      ['-c', 'core.quotePath=false', 'status', '--porcelain=v1', '--untracked-files=all', '--', 'marketing/'],
+      ['-c', 'core.quotePath=false', 'status', '--porcelain=v1', '--untracked-files=all', '--', 'marketing/', 'worker/'],
       { cwd: cloneDir, encoding: 'utf8' },
     )
     const statusLines = rawStatus.split('\n').filter((line) => line.trim().length > 0)
-    const touchesPagefindEntry = statusLines.some((line) => line.slice(3).trim() === PAGEFIND_ENTRY_PATH)
-    const committedPagefindEntry = touchesPagefindEntry
-      ? execFileSync('git', ['show', `HEAD:${PAGEFIND_ENTRY_PATH}`], { cwd: cloneDir, encoding: 'utf8' })
-      : null
-    const currentPagefindEntry = touchesPagefindEntry && fs.existsSync(path.join(cloneDir, PAGEFIND_ENTRY_PATH))
-      ? fs.readFileSync(path.join(cloneDir, PAGEFIND_ENTRY_PATH), 'utf8')
-      : null
-
-    const verdict = evaluateShallowMarketingStatus({
-      statusLines,
-      committedPagefindEntry,
-      currentPagefindEntry,
-    })
+    const verdict = evaluateShallowMarketingStatus({ statusLines })
     if (!verdict.ok) {
-      error(`✖ 无标签浅克隆下 WORKERS_CI=1 pnpm run build:site 产出的 marketing/ 与已提交内容不一致（${verdict.unexpected.length} 处）：`)
+      error(`✖ 无标签浅克隆下 WORKERS_CI=1 pnpm run build:site 改动了已跟踪文件或产出了未忽略文件（${verdict.unexpected.length} 处）：`)
       for (const line of verdict.unexpected) error(`  ${line}`)
       return 1
     }
-    log('✅ 模拟无标签浅克隆部署重建通过：marketing/ 与仓库已提交内容一致')
+
+    // 2. 必备部署产物齐全
+    const missingRequired = REQUIRED_BUILT_FILES.filter((rel) => !fs.existsSync(path.join(cloneDir, rel)))
+    if (missingRequired.length) {
+      error(`✖ 无标签浅克隆构建缺少必备部署产物：\n${missingRequired.map((item) => `  - ${item}`).join('\n')}`)
+      return 1
+    }
+
+    // 3. 在浅克隆构建产物上验证站内零死链与双语 hreflang / sitemap 一致
+    for (const script of ['scripts/check-site-links.mjs', 'scripts/check-site-locales.mjs']) {
+      const check = spawnSync(process.execPath, [script, '--root', cloneDir], {
+        cwd: cloneDir,
+        env: cfEnv,
+        stdio: 'inherit',
+      })
+      if ((check.status ?? 1) !== 0) {
+        error(`✖ 无标签浅克隆构建产物未通过 ${script}`)
+        return check.status ?? 1
+      }
+    }
+
+    // 4. 确定性复建：同浅克隆再跑一次页面与 sitemap 构建，所有生成产物必须逐字一致
+    const firstSnapshot = snapshotGeneratedMarketing(cloneDir)
+    for (const script of ['scripts/build-marketing-site.mjs', 'scripts/build-marketing-sitemap.mjs']) {
+      const rebuild = spawnSync(process.execPath, [script], {
+        cwd: cloneDir,
+        env: cfEnv,
+        stdio: 'inherit',
+      })
+      if ((rebuild.status ?? 1) !== 0) {
+        error(`✖ 无标签浅克隆二次复建失败：${script}`)
+        return rebuild.status ?? 1
+      }
+    }
+    const secondSnapshot = snapshotGeneratedMarketing(cloneDir)
+    const determinism = compareBuildSnapshots(firstSnapshot, secondSnapshot)
+    if (!determinism.ok) {
+      error(`✖ 无标签浅克隆二次复建产物不一致（${determinism.diffs.length} 处）：`)
+      for (const diff of determinism.diffs.slice(0, 20)) error(`  ${diff}`)
+      return 1
+    }
+
+    log(`✅ 模拟无标签浅克隆部署重建通过：${firstSnapshot.size} 份生成产物确定性一致、零死链、已跟踪文件零漂移、Workers 单文件上限通过`)
     return 0
   } finally {
     cleanupTestTemp(tempParent)

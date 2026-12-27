@@ -16,11 +16,14 @@ const pair = (name, extraTests = []) => [
 
 export const SITE_STEPS = [
   node('site-data', '--import', 'tsx', 'scripts/site/export-site-data.mts', '--check'),
-  node('docs-site (tests)', '--test', './scripts/marketing/docs-site.node-test.mjs', './scripts/marketing/community-qr.node-test.mjs', './scripts/marketing/home-features-quickstart-resources.node-test.mjs', './scripts/marketing/calculator-changelog.node-test.mjs'),
+  // 生成产物不再入库（#434）：检查前现构建（落入 .gitignore 忽略路径，--check-tracked 守住已入库字节表与发版素材不漂移）。
+  node('marketing docs (build)', 'scripts/build-marketing-docs.mjs'),
+  node('marketing site (build & check tracked)', 'scripts/build-marketing-site.mjs', '--check-tracked'),
+  node('sitemap (build)', 'scripts/build-marketing-sitemap.mjs'),
+  node('marketing site (verify)', 'scripts/build-marketing-site.mjs', '--check'),
+  node('sitemap (verify)', 'scripts/build-marketing-sitemap.mjs', '--check'),
+  node('docs-site (tests)', '--test', './tests/ux/marketing-pages.static.mjs', './scripts/marketing/docs-site.node-test.mjs', './scripts/marketing/community-qr.node-test.mjs', './scripts/marketing/home-features-quickstart-resources.node-test.mjs', './scripts/marketing/calculator-changelog.node-test.mjs'),
   node('alternatives (tests)', '--test', './scripts/marketing/alternatives.node-test.mjs'),
-  node('marketing docs', 'scripts/build-marketing-docs.mjs', '--check'),
-  node('marketing site', 'scripts/build-marketing-site.mjs', '--check'),
-  node('sitemap', 'scripts/build-marketing-sitemap.mjs', '--check'),
   ...pair('check-site-live-demos'),
   ...pair('check-site-editorial', ['./scripts/marketing/library/models-pages.node-test.mjs']),
   ...pair('check-site-works'),

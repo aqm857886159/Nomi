@@ -11,8 +11,51 @@ import { counterpartOutputPath, localizedRoutes, routeFromOutputPath } from './r
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 
 export const DOCS_MANIFEST = 'marketing/data/docs-pages.json'
+export const DOCS_CONTENT_ROOT = 'marketing-docs/src/content/docs'
 /** Astro 产物里整目录搬进 marketing/ 的静态资源（哈希文件名的脚本样式、Pagefind 搜索索引）。 */
 export const DOCS_ASSET_DIRS = ['_astro', 'pagefind']
+
+function walkRelativeFiles(directory, base = directory) {
+  if (!fs.existsSync(directory)) return []
+  return fs.readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+    const file = path.join(directory, entry.name)
+    return entry.isDirectory() ? walkRelativeFiles(file, base) : [path.relative(base, file).split(path.sep).join('/')]
+  })
+}
+
+/** 教程源文件（marketing-docs/src/content/docs/...mdx）→ 落盘相对 marketing/ 的 HTML 路径。 */
+export function docsHtmlPathFromSource(sourceRelativePath) {
+  const normalized = String(sourceRelativePath).replaceAll('\\', '/')
+  if (!/\.(?:mdx|md)$/i.test(normalized)) return null
+  const withoutExt = normalized.replace(/\.(?:mdx|md)$/i, '')
+  const htmlPath = withoutExt.endsWith('/index')
+    ? `${withoutExt.slice(0, -'/index'.length)}.html`
+    : `${withoutExt}.html`
+  return isDocsHtml(htmlPath) ? htmlPath : null
+}
+
+/** 落盘路径（如 marketing/docs.html 或 marketing/en/docs/start/first-project.html）→ 对应教程源文件路径。 */
+export function docsSourceFileForOutput(relativePath, root = repoRoot) {
+  const stripped = String(relativePath).replace(/^marketing\//, '').replace(/\.html$/, '')
+  for (const candidate of [
+    `${DOCS_CONTENT_ROOT}/${stripped}.mdx`,
+    `${DOCS_CONTENT_ROOT}/${stripped}.md`,
+    `${DOCS_CONTENT_ROOT}/${stripped}/index.mdx`,
+    `${DOCS_CONTENT_ROOT}/${stripped}/index.md`,
+  ]) {
+    if (fs.existsSync(path.join(root, candidate))) return candidate
+  }
+  return null
+}
+
+/** 从已入库的教程源码直接推导页面清单（无需先跑 Astro 即可得到与 docs-pages.json 同构的清单）。 */
+export function docsManifestFromSources(root = repoRoot) {
+  const htmlPaths = walkRelativeFiles(path.join(root, DOCS_CONTENT_ROOT))
+    .map(docsHtmlPathFromSource)
+    .filter(Boolean)
+  if (htmlPaths.length === 0) return []
+  return manifestFromHtmlPaths(htmlPaths)
+}
 
 /** 只发布已有译文的教程页，不搬 Starlight 自动补出的默认语言副本。 */
 export function isDocsHtml(relativePath) {
@@ -59,8 +102,8 @@ export const formatManifest = (pages) => `${JSON.stringify({
 
 export function readDocsManifest(root = repoRoot) {
   const file = path.join(root, DOCS_MANIFEST)
-  if (!fs.existsSync(file)) return []
-  return JSON.parse(fs.readFileSync(file, 'utf8')).pages
+  if (fs.existsSync(file)) return JSON.parse(fs.readFileSync(file, 'utf8')).pages
+  return docsManifestFromSources(root)
 }
 
 /**
@@ -72,9 +115,10 @@ export function docsPages(root = repoRoot) {
     prebuilt: true,
     output: { 'zh-CN': output.zh, en: output.en, ...(output.ja ? { ja: output.ja } : {}) },
     render: (locale) => {
-      const target = path.join(root, locale === 'zh-CN' ? output.zh : output[locale])
-      if (!fs.existsSync(target)) throw new Error(`教程页 ${path.relative(root, target)} 不在磁盘上：先跑 pnpm run build:docs`)
-      return fs.readFileSync(target, 'utf8')
+      const relativeOutput = locale === 'zh-CN' ? output.zh : output[locale]
+      const target = path.join(root, relativeOutput)
+      if (fs.existsSync(target)) return fs.readFileSync(target, 'utf8')
+      throw new Error(`教程页 ${path.relative(root, target)} 不在磁盘上：先跑 pnpm run build:docs`)
     },
   }))
 }

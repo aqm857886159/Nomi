@@ -110,17 +110,15 @@ export function auditHtml(html, url, options = {}) {
 const extractSitemapEntries = (xml) => [...xml.matchAll(/<url>\s*<loc>([^<]+)<\/loc>\s*<lastmod>([^<]+)<\/lastmod>[\s\S]*?<\/url>/gi)]
   .map(([block, url, lastmod]) => ({ url: url.trim(), lastmod: lastmod.trim(), defaultAlternate: /hreflang=["']x-default["']/i.test(block) }))
 
-/**
- * 每周巡检默认查哪些页面：仓库里提交的 marketing/sitemap.xml 列的全部页面——它是页面生成器的输出，
- * check:site 保证它是新的。不再是手写的 5 个；新页面一上线就自动进每周检查（方案 §8）。
- * 读的是一份纯 XML，所以每周巡检这条流水线仍然不需要 pnpm install。
- */
-export const loadMarketingPages = (file = path.join(root, 'marketing/sitemap.xml')) => extractSitemapEntries(fs.readFileSync(file, 'utf8'))
+// 干净检出没有发布产物。巡检读线上同一份 sitemap，指定本地目录时只读那个目录的构建。
+const toManifest = (xml) => extractSitemapEntries(xml)
+  .filter(({ url }) => URL.canParse(url))
   .map(({ url, lastmod, defaultAlternate }) => ({ path: new URL(url).pathname, updatedAt: lastmod, defaultAlternate }))
 
-const marketingPages = loadMarketingPages()
+export const loadMarketingPages = (file = path.join(root, 'marketing/sitemap.xml')) =>
+  fs.existsSync(file) ? toManifest(fs.readFileSync(file, 'utf8')) : []
 
-export function auditSitemap(xml, manifest = marketingPages, baseUrl = DEFAULT_BASE_URL) {
+export function auditSitemap(xml, manifest = loadMarketingPages(), baseUrl = DEFAULT_BASE_URL) {
   const failures = []
   const entries = extractSitemapEntries(xml)
   const entryByUrl = new Map(entries.map((entry) => [entry.url, entry]))
@@ -129,7 +127,7 @@ export function auditSitemap(xml, manifest = marketingPages, baseUrl = DEFAULT_B
     const entry = entryByUrl.get(url)
     if (!entry) {
       failures.push(failure('SITEMAP-MISSING-URL', `Sitemap is missing ${url}`, url, 'Add the public route to the generated sitemap.'))
-    } else if (entry.lastmod < page.updatedAt) {
+    } else if (page.updatedAt && entry.lastmod < page.updatedAt) {
       failures.push(failure('SITEMAP-STALE', `Sitemap lastmod is older than the page manifest for ${url}`, `${entry.lastmod} < ${page.updatedAt}`, 'Regenerate marketing/sitemap.xml after a public page change.'))
     }
   }
@@ -349,7 +347,7 @@ export async function auditRedirects(fetchImpl, fetchOrigin, redirects = [], che
   return { checked, failures }
 }
 
-async function fetchPagesAndMeta({ fetchImpl, fetchOrigin, origin, paths, routes, defaultAlternates, manifest }) {
+async function fetchPagesAndMeta({ fetchImpl, fetchOrigin, origin, paths, manifest }) {
   const networkFailures = []
   const pages = []
   const localizedPages = []
@@ -361,7 +359,19 @@ async function fetchPagesAndMeta({ fetchImpl, fetchOrigin, origin, paths, routes
       return null
     }
   }
-  for (const pagePath of paths) {
+  const requestSitemap = () => capture('NETWORK-SITEMAP', 'Could not fetch sitemap.xml', 'Keep robots.txt and sitemap.xml publicly reachable.', `${fetchOrigin}/sitemap.xml`)
+  let sm
+  const expected = new Map(manifest.map((page) => [page.path, page]))
+  if (!expected.size && !paths) {
+    // 线上清单可发现新页，不能用它自己证明没有漏页。即使 XML 为空，也要检查独立配置的入口。
+    sm = await requestSitemap()
+    if (sm) for (const page of toManifest(sm.body)) expected.set(page.path, page)
+    for (const route of publicPaths) if (!expected.has(route)) expected.set(route, { path: route })
+  }
+  const auditPaths = paths ?? [...expected.keys()]
+  const routes = new Set([...publicPaths, ...auditPaths, ...expected.keys()])
+  const defaultAlternates = new Set([...expected.values()].filter((p) => p.defaultAlternate).map((p) => p.path))
+  for (const pagePath of auditPaths) {
     const canonicalUrl = `${origin}${pagePath}`
     const fetched = await capture('NETWORK-PAGE', `Could not fetch ${canonicalUrl}`, 'Retry the scheduled audit and investigate origin availability.', `${fetchOrigin}${pagePath}`)
     if (!fetched) continue
@@ -375,11 +385,11 @@ async function fetchPagesAndMeta({ fetchImpl, fetchOrigin, origin, paths, routes
     }
   }
   for (const { page, links, pagePath, counterpart } of localizedPages) auditAlternates(page, links, defaultAlternates.has(pagePath) || defaultAlternates.has(counterpart))
-  const sm = await capture('NETWORK-SITEMAP', 'Could not fetch sitemap.xml', 'Keep robots.txt and sitemap.xml publicly reachable.', `${fetchOrigin}/sitemap.xml`)
+  if (sm === undefined) sm = await requestSitemap()
   const rb = await capture('NETWORK-ROBOTS', 'Could not fetch robots.txt', 'Keep robots.txt publicly reachable.', `${fetchOrigin}/robots.txt`)
   return {
     pages,
-    sitemap: sm ? auditSitemap(sm.body, manifest, origin) : { checked: manifest.length, entries: [], failures: [] },
+    sitemap: sm ? auditSitemap(sm.body, [...expected.values()], origin) : { checked: expected.size, entries: [], failures: [] },
     robots: rb ? auditRobots(rb.body, origin) : { checked: 2, failures: [] },
     networkFailures,
   }
@@ -388,8 +398,8 @@ async function fetchPagesAndMeta({ fetchImpl, fetchOrigin, origin, paths, routes
 async function runAuditOnce({
   baseUrl = DEFAULT_BASE_URL,
   fetchBaseUrl = null,
-  paths = marketingPages.map((p) => p.path),
-  manifest = marketingPages,
+  paths = null,
+  manifest = [],
   redirects = [],
   checkPublicPaths = [],
   fetchImpl = globalThis.fetch,
@@ -402,9 +412,7 @@ async function runAuditOnce({
   if (typeof fetchImpl !== 'function') throw new Error('A fetch implementation is required')
   const origin = baseUrl.replace(/\/$/, '')
   const fetchOrigin = (fetchBaseUrl || origin).replace(/\/$/, '')
-  const routes = new Set([...publicPaths, ...paths, ...manifest.map((p) => p.path)])
-  const defaultAlternates = new Set(manifest.filter((p) => p.defaultAlternate).map((p) => p.path))
-  const { pages, sitemap, robots, networkFailures } = await fetchPagesAndMeta({ fetchImpl, fetchOrigin, origin, paths, routes, defaultAlternates, manifest })
+  const { pages, sitemap, robots, networkFailures } = await fetchPagesAndMeta({ fetchImpl, fetchOrigin, origin, paths, manifest })
   const redirectAudit = redirects.length || checkPublicPaths.length ? await auditRedirects(fetchImpl, fetchOrigin, redirects, checkPublicPaths) : { checked: 0, failures: [] }
   let performance
   try {
@@ -438,7 +446,7 @@ export async function runAudit({ dir = null, fallbackDir = null, ...options } = 
   const runFromDir = async (targetDir, auditSource) => {
     const dirPath = path.resolve(root, targetDir)
     const dirSitemap = path.join(dirPath, 'sitemap.xml')
-    const dirManifest = options.manifest ?? (fs.existsSync(dirSitemap) ? loadMarketingPages(dirSitemap) : marketingPages)
+    const dirManifest = options.manifest ?? loadMarketingPages(dirSitemap)
     const server = await startStaticSiteServer(dirPath)
     const dirFetch = auditSource === 'local-fallback' ? options.localFetchImpl ?? globalThis.fetch : options.fetchImpl ?? globalThis.fetch
     try {
@@ -458,7 +466,7 @@ export async function runAudit({ dir = null, fallbackDir = null, ...options } = 
   }
   if (dir) return runFromDir(dir, 'local-dir')
   const live = await runAuditOnce({ ...options, auditSource: 'live' })
-  if (fallbackDir && live.summary.networkFailures > 0) {
+  if (fallbackDir && live.summary.networkFailures > 0 && fs.existsSync(path.join(path.resolve(root, fallbackDir), 'sitemap.xml'))) {
     const fallbackReport = await runFromDir(fallbackDir, 'local-fallback')
     return { ...fallbackReport, liveFallbackReason: live.failures.find((i) => i.rule.startsWith('NETWORK-'))?.evidence ?? 'Live origin unreachable' }
   }
