@@ -25,7 +25,9 @@
       "@anthropic-ai/sandbox-runtime",
       "use-stick-to-bottom",
       "@modelcontextprotocol/server",
-      "@agentclientprotocol/sdk"
+      "@agentclientprotocol/sdk",
+      "@floating-ui/dom",
+      "@floating-ui/react"
     ]
   },
   "advisory": {
@@ -1813,6 +1815,61 @@
               "id": "no-hand-rolled-acp-jsonrpc",
               "pattern": "(?:JSON\\.stringify\\(\\{\\s*jsonrpc|\\bjsonrpc\\s*:\\s*['\"]2\\.0['\"]|Content-Length:)",
               "why": "Hand-rolling JSON-RPC framing bypasses ndJsonStream size limits, protocol validation, and cancellation."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "floating-ui",
+      "packages": [
+        "@floating-ui/dom",
+        "@floating-ui/react"
+      ],
+      "version": "1.8.0",
+      "fourColumnTable": "docs/research/2026-12-27-floating-ui-reference-implementation-conformance.md",
+      "why": "2026-12-27 #85 S0：锚定浮层的相对摆位、视口/舞台边界夹取、自动翻边、可用宽高收缩与点外关闭统一委托已装的 @floating-ui/dom（1.8.0）与 @floating-ui/react（0.27.20）。节点浮条（NodeFloatingToolbar.tsx）与上下文用量气泡（AgentPanelV4Context.tsx）已迁入 computePosition / useFloating + offset / flip / shift / size，同提交删除手写 floatingToolbarClamp.ts 与 anchoredPlacement.ts。",
+      "referenceConformance": {
+        "doc": "docs/research/2026-12-27-floating-ui-reference-implementation-conformance.md",
+        "verifiedAt": "2026-12-27",
+        "upstreamVersion": "1.8.0",
+        "layers": [
+          "控制流",
+          "扩展 API",
+          "观测与测试"
+        ],
+        "note": "参考实现 = @floating-ui/dom@1.8.0（computePosition / autoUpdate / offset / flip / shift / size / detectOverflow / platform）与 @floating-ui/react@0.27.20（useFloating / useDismiss / useInteractions / FloatingTree / FloatingNode / FloatingPortal）。九层裁掉工具、转录渲染、会话、上下文、模型与花费、安全六层（渲染层浮层定位与交互原语库不涉及模型调用、持久化会话、付费授权或沙箱）。"
+      },
+      "capabilities": [
+        {
+          "id": "floating-positioning-and-clamp",
+          "provides": "computePosition / useFloating 与 offset / flip / shift / size 中间件统一负责锚定浮层的相对摆位、视口/容器边界夹取、自动翻边与可用宽高收缩；autoUpdate 经 AnchoredPopover.trackAnchoredPopover 单入口跟踪位置变化。",
+          "evidence": "https://floating-ui.com/docs/computePosition; https://floating-ui.com/docs/shift; https://floating-ui.com/docs/size; node_modules/@floating-ui/dom/dist/floating-ui.dom.d.ts:119 (computePosition); node_modules/@floating-ui/react/dist/floating-ui.react.d.ts (useFloating)",
+          "scope": [
+            "src/workbench/generationCanvas/nodes/",
+            "src/workbench/ai/v4/"
+          ],
+          "forbidden": [
+            {
+              "id": "hand-rolled-floating-clamp",
+              "pattern": "\\b(?:floatingToolbarShift|nextFloatingToolbarPlacement|resolveAnchoredPlacement)\\b",
+              "why": "手写浮条/气泡边界夹取与翻边算式会重复造 @floating-ui 的 shift / flip / size 轮子，并易在画布缩放滞后帧下引发净缩放发散（React #185）；统一由 @floating-ui/dom 与 @floating-ui/react 承担。"
+            }
+          ]
+        },
+        {
+          "id": "outside-press-dismiss",
+          "provides": "useFloating + useDismiss + useInteractions（经 src/design/overlayLayers.ts 的 useFloatingOutsideDismiss 统一挂载）负责浮层点外关闭（pointerdown capture）与嵌套 FloatingTree 逐层关闭。",
+          "evidence": "https://floating-ui.com/docs/useDismiss; docs/plan/2026-11-24-floating-ui-outside-press.md; src/design/overlayLayers.ts#useFloatingOutsideDismiss",
+          "scope": [
+            "src/design/",
+            "src/workbench/generationCanvas/nodes/director/panels/"
+          ],
+          "forbidden": [
+            {
+              "id": "hand-rolled-outside-press-listener",
+              "pattern": "\\blistenOutsidePress\\b",
+              "why": "手写 document 外部按下监听会绕开 @floating-ui/react useDismiss 对 Portal 合成树、滚动条拖拉与画布 d3-zoom capture 时机的统一处理。"
             }
           ]
         }

@@ -9,12 +9,13 @@
 // `0%` 是一个断言（「你几乎没用上下文」），而我们那一刻其实是「不知道这个模型多大」。
 // 分项同理：宿主没给的行整行不渲染，不留 `0` 也不留 `—` 占位——空行是噪音。
 import React, { type JSX } from 'react'
+import { flip, offset, shift, size, useFloating, type Boundary, type Middleware } from '@floating-ui/react'
 import { cn } from '../../../utils/cn'
 import { WorkbenchButton } from '../../../design'
+import { trackAnchoredPopover } from '../../../design/AnchoredPopover'
 import { AgentPanelV4Markdown } from './AgentPanelV4Markdown'
 import { V4Row, V4Shimmer } from './AgentPanelV4Row'
 import { formatV4Tokens } from './agentPanelV4UsageFormat'
-import { resolveAnchoredPlacement } from '../../generationCanvas/nodes/anchoredPlacement'
 import { IconChevronDown, IconChevronRight } from './AgentPanelV4Icons'
 import type { ContextUsage } from './agentPanelV4Types'
 
@@ -44,7 +45,58 @@ type ContextRingProps = {
 }
 
 /** 平时放得下英文的「What to keep (optional)」和旁边那颗钮；钮变成「Summarizing…」时占位字收成省略号。 */
-const POPOVER_WIDTH = 288
+export const CONTEXT_POPOVER_WIDTH = 288
+const CONTEXT_POPOVER_GAP = 4
+
+function contextBoundaryElement(reference: unknown): Element | Element[] {
+  if (!(reference instanceof Element)) return []
+  return reference.closest('[data-v4-panel], [data-agent-panel], .workbench-generation__ai') ?? reference.parentElement?.parentElement ?? []
+}
+
+/**
+ * 上下文用量气泡的 `@floating-ui/react` 摆位管线（offset → flip bestFit → 水平 shift → size 限宽限高 → 垂直兜底 shift）。
+ * 锚点占满边界导致上下空间均为 0 时，退回边界总高并靠末尾 shift 推回边界内，保持正高度与可交互。
+ */
+// eslint-disable-next-line react-refresh/only-export-components -- 供同层摆位几何测试直接复用生产管线
+export function createContextPopoverMiddleware(options?: {
+  boundary?: Boundary | ((reference: unknown) => Boundary)
+  maxWidth?: number
+  gap?: number
+  onSize?: (dims: { maxWidth: number; maxHeight: number }) => void
+}): Middleware[] {
+  const resolveBoundary = (reference: unknown): Boundary => {
+    if (typeof options?.boundary === 'function') return options.boundary(reference)
+    if (options?.boundary !== undefined) return options.boundary
+    return contextBoundaryElement(reference)
+  }
+  const maxWidth = options?.maxWidth ?? CONTEXT_POPOVER_WIDTH
+  const gap = options?.gap ?? CONTEXT_POPOVER_GAP
+  return [
+    offset(gap),
+    flip(({ elements }) => ({ boundary: resolveBoundary(elements.reference), crossAxis: false, fallbackStrategy: 'bestFit' })),
+    shift(({ elements }) => ({ boundary: resolveBoundary(elements.reference), mainAxis: true, crossAxis: false })),
+    size(({ elements }) => {
+      const boundary = resolveBoundary(elements.reference)
+      return {
+        boundary,
+        async apply({ availableWidth, availableHeight, elements: el, platform, strategy }) {
+          const width = Math.max(0, Math.min(maxWidth, availableWidth))
+          const height = availableHeight > 0
+            ? availableHeight
+            : Math.max(0, (await platform.getClippingRect({ element: el.floating, boundary, rootBoundary: 'viewport', strategy })).height)
+          if (typeof HTMLElement !== 'undefined' && el.floating instanceof HTMLElement) {
+            el.floating.style.maxWidth = `${width}px`
+            el.floating.style.maxHeight = `${height}px`
+          }
+          options?.onSize?.({ maxWidth: width, maxHeight: height })
+        },
+      }
+    }),
+    shift(({ elements }) => ({ boundary: resolveBoundary(elements.reference), mainAxis: false, crossAxis: true })),
+  ]
+}
+
+const CONTEXT_POPOVER_MIDDLEWARE = createContextPopoverMiddleware()
 
 export function V4ContextRing(props: ContextRingProps): JSX.Element | null {
   const { usage, labels, expanded } = props
@@ -68,32 +120,32 @@ function ContextDetails({ usage, labels, tidy, expanded = false, onToggle, rows 
   // 画布写的是「62.4K / 200K」不是「62,400 / 200,000」——这么窄的卡里，
   // 千分位把这一行挤成两截，而用户要的是一眼看出比例。
   const anchorRef = React.useRef<HTMLDetailsElement>(null)
-  const popoverRef = React.useRef<HTMLDivElement>(null)
   const [open, setOpen] = React.useState(expanded)
-  const [position, setPosition] = React.useState<React.CSSProperties>({ left: 0 })
+  const { refs, floatingStyles, update } = useFloating({
+    open,
+    placement: 'bottom',
+    strategy: 'absolute',
+    transform: false,
+    whileElementsMounted: open ? trackAnchoredPopover : undefined,
+    middleware: CONTEXT_POPOVER_MIDDLEWARE,
+  })
   React.useLayoutEffect(() => {
     const anchor = anchorRef.current
-    const popover = popoverRef.current
-    if (!open || !anchor || !popover) return
-    const panel = anchor.closest('[data-v4-panel], [data-agent-panel], .workbench-generation__ai') ?? anchor.parentElement?.parentElement
-    const update = () => {
-      const bounds = panel?.getBoundingClientRect()
-      const node = anchor.getBoundingClientRect()
-      const placement = resolveAnchoredPlacement({
-        stage: { left: Math.max(0, bounds?.left ?? 0), right: Math.min(window.innerWidth, bounds?.right ?? window.innerWidth), top: Math.max(0, bounds?.top ?? 0), bottom: Math.min(window.innerHeight, bounds?.bottom ?? window.innerHeight) },
-        anchor: node, width: POPOVER_WIDTH, height: popover.scrollHeight, gap: 4, aboveClearance: 0,
-      })
-      setPosition({ left: placement.left - node.left, top: placement.top - node.top, width: placement.width, maxHeight: placement.height })
-    }
+    if (!open || !anchor) return undefined
     update()
-    const observer = new ResizeObserver(update)
-    if (panel) observer.observe(panel)
-    window.addEventListener('resize', update)
-    return () => { observer.disconnect(); window.removeEventListener('resize', update) }
-  }, [open])
+    const panel = contextBoundaryElement(anchor)
+    if (!(panel instanceof Element) || typeof ResizeObserver === 'undefined') return undefined
+    const observer = new ResizeObserver(() => { void update() })
+    observer.observe(panel)
+    return () => observer.disconnect()
+  }, [open, update])
+  const setAnchor = React.useCallback((node: HTMLDetailsElement | null) => {
+    anchorRef.current = node
+    refs.setReference(node)
+  }, [refs])
   return (
     <details
-      ref={anchorRef}
+      ref={setAnchor}
       className="relative"
       open={expanded}
       data-v4-block="context"
@@ -125,7 +177,7 @@ function ContextDetails({ usage, labels, tidy, expanded = false, onToggle, rows 
             : labels.unknown}
         <IconChevronDown size={11} />
       </V4Row>
-      <div ref={popoverRef} style={{ width: POPOVER_WIDTH, ...position }} className="absolute left-0 top-full z-40 overflow-auto rounded-nomi border border-nomi-line bg-nomi-paper text-caption shadow-nomi-md">
+      <div ref={refs.setFloating} style={{ width: CONTEXT_POPOVER_WIDTH, ...floatingStyles }} className="absolute left-0 top-full z-40 overflow-auto rounded-nomi border border-nomi-line bg-nomi-paper text-caption shadow-nomi-md">
         <div className="p-2.5 pb-0">
           <V4Row as="div" className="">
             <strong>{percent === undefined ? labels.unknown : `${percent}%`}</strong>
