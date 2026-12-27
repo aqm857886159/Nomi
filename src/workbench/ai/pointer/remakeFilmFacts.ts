@@ -23,7 +23,7 @@ const pictureClips = (timeline: Tracks): readonly TimelineClip[] =>
   timeline.tracks.filter((track) => track.type !== 'audio').flatMap((track) => track.clips).sort((left, right) => left.startFrame - right.startFrame)
 
 /** 照片子拍的一镜刚拍好：结果是视频，能当场放给他看。 */
-export function isFinishedTake(node: GenerationCanvasNode | undefined): node is GenerationCanvasNode {
+export function isFinishedTake(node: GenerationCanvasNode | undefined): node is GenerationCanvasNode & { result: GenerationNodeResult } {
   return Boolean(node && node.status === 'success' && node.result?.type === 'video' && node.result.url && shotLearnedFrom(node.meta))
 }
 

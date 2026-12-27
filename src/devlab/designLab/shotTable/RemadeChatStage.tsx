@@ -1,13 +1,13 @@
 // 照一条片子拍自己的：右边对话那一半。真面板、真花钱条、真大卡，全从画布 / 时间轴 / 那几次出价现算；手写的只有双方说的话。
 import React, { type JSX } from 'react'
-import type { PendingSpendConfirm, PendingSpendRead } from '../../../../electron/shared/contracts/pendingSpendConfirmContract'
+import type { PendingSpendConfirm, PendingSpendRead } from '../../../../electron/shared/contracts/pendingSpendConfirm'
 import { AgentPanelV4Panel } from '../../../workbench/ai/v4/AgentPanelV4Panel'
 import { AgentPanelV4SpendCardBody } from '../../../workbench/ai/v4/AgentPanelV4SpendCardBody'
 import type { V4FlowItem } from '../../../workbench/ai/v4/agentPanelV4Types'
 import { useAgentPanelSpendCard } from '../../../workbench/ai/v4/useAgentPanelSpendCard'
 import { useGenerationCanvasStore } from '../../../workbench/generationCanvas/store/generationCanvasStore'
 import { useProductionCanvasLandingStore } from '../../../workbench/production/productionCanvasLandingStore'
-import type { TimelineClip } from '../../../workbench/timeline/timelineTypes'
+import type { TimelineClip, TimelineState } from '../../../workbench/timeline/timelineTypes'
 import { useWorkbenchStore } from '../../../workbench/workbenchStore'
 import { LabLocaleGate } from '../labLocaleGate'
 import { holdDesignLabReady } from '../labReadyHold'
@@ -70,7 +70,7 @@ function seedChat({ canvas, turns, asking, film, locale = 'zh-CN' }: RemadeChatS
     at += frames
     return clip
   }) : []
-  useWorkbenchStore.setState((state) => ({ activeCategoryId: 'shots', timeline: { ...state.timeline, tracks: state.timeline.tracks.map((track, index) => ({ ...track, clips: index ? [] : clips })) } }))
+  useWorkbenchStore.setState((state) => ({ activeCategoryId: 'shots', timeline: { ...state.timeline, tracks: state.timeline.tracks.map((track, index) => ({ ...track, clips: index ? [] : clips })) } as TimelineState }))
 }
 
 const flowOf = (scene: RemadeChatScene): V4FlowItem[] => {

@@ -115,7 +115,7 @@ export function flowItemGenerations(item: V4FlowItem): string[] {
   return []
 }
 
-type FlowRow = { item: V4FlowItem; index: number } | { operationId: string } | { film: true }
+type FlowRow = { item: V4FlowItem; index: number } | { operationId: string }
 
 /** 每轮以用户消息为界。仅移动指向组，保留所有消息原文、动作索引和组的 React 身份。 */
 export function flowWithReceipts(flow: readonly V4FlowItem[], offerId: string | undefined): FlowRow[] {
@@ -150,7 +150,7 @@ function cutFilm(item: V4FlowItem): boolean {
 }
 
 /** 片子那张卡跟在最后一次剪好的那一轮末尾，整段对话只有一张；那一轮还在做就先不摆。 */
-export function flowWithFilm(rows: readonly FlowRow[], working: boolean): readonly FlowRow[] {
+export function flowWithFilm(rows: readonly FlowRow[], working: boolean): readonly (FlowRow | { film: true })[] {
   const cut = rows.reduce((last, row, index) => ('item' in row && cutFilm(row.item) ? index : last), -1)
   if (cut < 0) return rows
   const next = rows.findIndex((row, index) => index > cut && 'item' in row && row.item.kind === 'user')

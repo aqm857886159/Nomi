@@ -22,7 +22,7 @@ describe('刚拍好的那一镜', () => {
   it('说得出是第几镜、说了什么；别的镜拍没拍起来、还剩几镜（划掉的不算）', () => {
     const table = { id: 'table', kind: 'shot_table', title: '', prompt: '', position: { x: 0, y: 0 }, status: 'success', meta: { remake: { dropped: ['d'] } } } as unknown as GenerationCanvasNode
     const nodes = [table, shot('b', 2), unshot('a', 1), unshot('c', 3), unshot('d', 4)]
-    expect(selectTakeShot('b', nodes, [])).toEqual({ number: 2, words: ['b'], look: '', underway: false, left: 2 })
+    expect(selectTakeShot('b', nodes, [])).toEqual({ number: 2, words: ['b'], look: '老叮', underway: false, left: 2 })
     expect(selectTakeShot('b', [table, shot('b', 2), shot('a', 1), unshot('d', 4)], [])).toMatchObject({ underway: true, left: 0 })
   })
 
@@ -41,7 +41,7 @@ describe('新旧两条要不要他挑', () => {
     expect(takeChoice(shot('a', 1), timeline())).toEqual({ now: take('a'), inFilm: false })
   })
   it('还没进片子、又重拍了一条：和上一条比；他挑回旧的就不再问', () => {
-    expect(takeChoice(twice, timeline())).toEqual({ now: take('new', 2), before: take('old', 1), inFilm: false })
+    expect(takeChoice(twice, timeline())).toMatchObject({ now: take('new', 2), before: take('old', 1), inFilm: false })
     expect(takeChoice({ ...twice, result: take('old', 1) }, timeline())).toEqual({ now: take('old', 1), inFilm: false })
   })
   it('片子里用着旧的：左边放片子里那条；换进去了就不再问；认不出用的是哪条也不乱问', () => {

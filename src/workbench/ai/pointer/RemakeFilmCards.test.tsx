@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { GenerationCanvasNode, GenerationNodeResult } from '../../generationCanvas/model/generationCanvasTypes'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import { onPreviewExportRequested } from '../../preview/previewExportRequest'
-import type { TimelineClip } from '../../timeline/timelineTypes'
+import type { TimelineClip, TimelineState } from '../../timeline/timelineTypes'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { createReactTestRenderer } from '../v4/testReactRenderer'
 import { RemakeFilmCard, RemakeTakeCard } from './RemakeFilmCards'
@@ -24,7 +24,7 @@ function put(nodes: GenerationCanvasNode[], clipUrl?: string): void {
   useGenerationCanvasStore.getState().restoreSnapshot({ nodes, edges: [], groups: [] }, 'project-film')
   useWorkbenchStore.setState((state) => ({ remakeLauncher: say, timeline: { ...state.timeline, tracks: state.timeline.tracks.map((track, index) => index ? track : {
     ...track, clips: clipUrl ? [{ id: 'clip-a', type: 'video', label: 'a', sourceNodeId: 'a', url: clipUrl, startFrame: 0, endFrame: 60, offsetStartFrame: 0, offsetEndFrame: 0, frameCount: 120 } as TimelineClip] : [],
-  }) } }))
+  }) } as TimelineState }))
 }
 
 function mount(element: React.ReactElement) {
@@ -38,7 +38,7 @@ function mount(element: React.ReactElement) {
 
 const timeline = useWorkbenchStore.getState().timeline
 beforeEach(() => say.mockClear())
-afterEach(() => { useWorkbenchStore.setState({ timeline, remakeLauncher: null, workspaceMode: 'generation' }) })
+afterEach(() => { vi.unstubAllGlobals(); useWorkbenchStore.setState({ timeline, remakeLauncher: null, workspaceMode: 'generation' }) })
 
 describe('新旧两条你挑', () => {
   it('还没进片子：还用原来的 = 节点换回那一条，再替他接着说一句（还有镜没拍）', () => {
@@ -68,6 +68,7 @@ describe('片子好了', () => {
     put([node('a', 1, { result: take('new', 2) })], 'nomi-local://new.mp4')
     const { renderer, press } = mount(<RemakeFilmCard filmName="刷了几秒" />)
     const exported = vi.fn()
+    vi.stubGlobal('window', new EventTarget())
     try {
       press(0)
       expect(useWorkbenchStore.getState().workspaceMode).toBe('preview')
