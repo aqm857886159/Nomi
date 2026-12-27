@@ -57,6 +57,6 @@ export function ReshootMenu({ node, number, bare, onMoreModels }: {
             ...(price ? { trailing: t('shotTable.remade.about', { price }) } : {}) }
         }) },
       { kind: 'separator', id: 'reshoot-more' },
-      { id: 'reshoot-other-models', label: t('shotTable.remade.moreModels'), onSelect: onMoreModels },
+      { id: 'reshoot-other-models', label: t('shotTable.remade.moreModels'), trailing: '›', onSelect: onMoreModels },
     ]} />
 }

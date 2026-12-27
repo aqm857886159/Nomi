@@ -111,10 +111,9 @@ export const RemadeRow = React.memo(function RemadeRow({ shot, film, open, frame
   const goToCard = (): void => { window.dispatchEvent(new CustomEvent(FOCUS_GENERATION_NODE_EVENT, { detail: { nodeId } })) }
 
   const wording = React.useMemo(() => {
-    const names = shot.references.flatMap((reference) => reference.name ?? [])
-    const now = splitSpokenLines(shot.text, names)
+    const now = splitSpokenLines(shot.text, shot.cast)
     const before = textWhenShot(shot)
-    return { now, before: before === undefined ? undefined : splitSpokenLines(before, names) }
+    return { now, before: before === undefined ? undefined : splitSpokenLines(before, shot.cast) }
   }, [shot])
   const linesOf = (lines: typeof wording.now.lines, joiner: string): string => lines.map((line) => line.who ? t('shotTable.remade.says', { who: line.who, words: line.words }) : line.words).join(joiner)
   const spoken = (joiner: string): ReactNode => wording.before ? <Changed parts={markChange(linesOf(wording.before.lines, joiner), linesOf(wording.now.lines, joiner))} /> : linesOf(wording.now.lines, joiner)
@@ -170,7 +169,7 @@ export const RemadeRow = React.memo(function RemadeRow({ shot, film, open, frame
       </span>
       : <span className="flex min-w-0 flex-1 flex-col gap-px">{words}</span>}
     {shot.dropped
-      ? onDrop && <WorkbenchButton variant="text" size="sm" data-testid="remade-bring-back" onDoubleClick={quiet} onClick={(event) => { quiet(event); onDrop(nodeId, false) }} className="h-7 shrink-0 font-normal">{t('shotTable.remade.bringBack')}</WorkbenchButton>
+      ? onDrop && <WorkbenchButton size="sm" data-testid="remade-bring-back" onDoubleClick={quiet} onClick={(event) => { quiet(event); onDrop(nodeId, false) }} className="h-7 shrink-0 font-normal text-nomi-ink-60">{t('shotTable.remade.bringBack')}</WorkbenchButton>
       : !expanded && <span className="ml-auto flex shrink-0 flex-col items-end gap-1 text-caption leading-4 tabular-nums text-nomi-ink-60">
         {seconds !== null && <span>{t('shotTable.duration', { duration: seconds })}</span>}
         {status || note || (!filmed && shot.references.length > 0 && <References references={shot.references} />)}

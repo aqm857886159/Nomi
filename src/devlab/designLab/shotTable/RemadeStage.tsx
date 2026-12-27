@@ -84,10 +84,16 @@ const filmRows = (locale: Locale, unread?: number): ShotTableFactRow[] => [...NE
   })
 }).sort((left, right) => left.order - right.order)
 
+const SEEDANCE = 'doubao-seedance-2.0'
+
 /** 只替价目主人回数（同一个取数口）：拍一秒、画一张、读一镜各多少美元，1 积分 = 0.1 美元。 */
 const PER_SECOND: Record<string, Record<string, number>> = { mini: { '480p': 0.0182, '720p': 0.039 }, fast: { '480p': 0.0398, '720p': 0.0856 }, standard: { '480p': 0.066, '720p': 0.142, '1080p': 0.354, '4k': 1.4 } }
 function installPrices(): void {
   installPointerCatalog()
+  // 真目录里 APIMart 的 Seedance 2.0 是一行、三档（标准 / Fast / Mini）：四档的名字和价钱从这一行认出来。
+  const catalog = (window as unknown as { nomiDesktop: { modelCatalog: { listModels: (params?: { kind?: string }) => Array<Record<string, unknown>> } } }).nomiDesktop.modelCatalog
+  const rows = catalog.listModels
+  catalog.listModels = (params) => [...rows(params), ...(params?.kind && params.kind !== 'video' ? [] : [{ ...rows({ kind: 'video' })[0], modelKey: SEEDANCE, modelAlias: undefined, labelZh: 'Seedance 2.0', meta: { archetypeId: 'seedance-2-apimart' } }])]
   const vendorPricePreview = async ({ request, vendorKey }: VendorPriceRequest): Promise<VendorPricePreview | null> => {
     const extras = request.extras ?? {}
     const variant = String((extras.archetype as { variantId?: unknown } | undefined)?.variantId ?? 'fast')
@@ -135,7 +141,7 @@ function seed({ locale = 'zh-CN', width = 718, height = 694, stage = 'script', p
       ...(shooting === undefined ? {} : { progress: { report: { phase: 'generating', percent: shooting, updatedAt: Date.now() }, updatedAt: Date.now() } }),
       ...(filmed ? { result: { ...film(n), ...(revised ? { provenance: { prompt: sent } } : {}) } as GenerationNodeResult } : {}),
       meta: {
-        modelKey: 'seedance-2', modelVendor: 'apimart', archetype: { id: 'seedance-2-apimart', variantId: 'mini', modeId: 'omni' }, aspect_ratio: '9:16', resolution: '480p', duration: shot.shoots ?? Math.max(4, Math.ceil(shot.seconds)),
+        modelKey: SEEDANCE, modelVendor: 'apimart', archetype: { id: 'seedance-2-apimart', variantId: 'mini', modeId: 'omni' }, aspect_ratio: '9:16', resolution: '480p', duration: shot.shoots ?? Math.max(4, Math.ceil(shot.seconds)),
         learnedFrom: { tableNodeId: 'table-specimen', rowIds: shots > NEW_SHOTS.length ? [`film-${n}`] : Array.from({ length: shot.from[1] - shot.from[0] + 1 }, (_row, k) => `film-${shot.from[0] + k}`), seconds: shot.seconds, ...(i || silent || shots > NEW_SHOTS.length ? {} : { note: say(NOTE) }) },
       },
     }

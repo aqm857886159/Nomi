@@ -25,6 +25,8 @@ export type RemadeShot = Readonly<{
   pictures: readonly string[]
   /** 提示词里 @ 着的参考换成名字之后，给人读的那一段。 */
   text: string
+  /** 这条新片里有名有姓的（人物、产品），整条片子一份：只出声、没露面的那一镜也认得出是谁在说。 */
+  cast: readonly string[]
   /** 在新片里占几秒（可能比拍出来的短：多拍的剪掉）。 */
   duration?: number
   /** 助手写在这一镜上的话：第一行砍掉的是什么，第二行最大的改动。 */
@@ -53,10 +55,15 @@ export function selectRemadeShots(
   // 新片次序 = 镜头落到画布时拿到的序号，和排进时间轴用的是同一个。
   mine.sort((left, right) => (left.node.shotIndex ?? Number.MAX_SAFE_INTEGER) - (right.node.shotIndex ?? Number.MAX_SAFE_INTEGER))
   const byId = new Map(nodes.map((node) => [node.id, node]))
+  const carriedBy = new Map(mine.map(({ node }) => [node.id, carriedReferences(node, nodes, edges)]))
+  const cast = [...new Set([...carriedBy.values()].flat().flatMap(({ sourceNodeId }) => {
+    const source = sourceNodeId ? byId.get(sourceNodeId) : undefined
+    return isShotStillNode(source) ? [] : source?.title?.trim() || []
+  }))]
   const shots = mine.map(({ node, learned, rowIds }, index) => {
     const from = (reference: CarriedReference) => reference.sourceNodeId ? byId.get(reference.sourceNodeId) : undefined
     const still = byId.get(edges.find((edge) => edge.target === node.id && isShotStillNode(byId.get(edge.source)))?.source ?? '')
-    const carried = carriedReferences(node, nodes, edges)
+    const carried = carriedBy.get(node.id)!
     const pictures = [...new Set([...carried, ...(still ? [{ sourceNodeId: still.id }, ...carriedReferences(still, nodes, edges)] : [])].flatMap((reference) => reference.sourceNodeId ?? []))]
     const references = carried.filter((reference) => !isShotStillNode(from(reference))).map((reference): NamedReference => {
       const name = from(reference)?.title?.trim()
@@ -65,7 +72,7 @@ export function selectRemadeShots(
     const nameOf = (url: string): string => references.find((reference) => reference.url === url)?.name ?? mentionAsFileName(url)
     const duration = learned.seconds ?? readDurationSeconds(node) ?? undefined
     return {
-      node, number: index + 1, source: rows.filter((row) => rowIds.has(row.id)), references, pictures, ...(still ? { still } : {}),
+      node, number: index + 1, source: rows.filter((row) => rowIds.has(row.id)), references, pictures, cast, ...(still ? { still } : {}),
       text: projectPromptForDisplay(node.prompt ?? '', [], nameOf),
       ...(duration !== undefined ? { duration } : {}), ...(learned.note ? { note: learned.note } : {}),
       dropped: isDroppedShot(node, (id) => byId.get(id)), unshot: canDropShot(node),
