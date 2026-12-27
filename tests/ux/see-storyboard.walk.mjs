@@ -11,13 +11,14 @@
 //   ② 正在纸上写字：写分镜的全程左边没换过，字、光标、滚动都在原处；点指向才到那一份。
 //   ③ 窄窗：点指向到那一份，「回到对话」不压着底栏，点它回得来。
 //   ④ 在画布页说：不翻页，指向指到那三张卡；分镜表里不多出一份。
-//   ⑤ 点「拆成镜头」、一口气写完（不分段）：回执说打开了，左边真的就是那一份。
+//   ⑤ 点「拆成镜头」、一口气写完（不分段）：回执说打开了，左边真的就是那一份；用键盘点「生成」，焦点留在钮上，再按不多发。
 //
 // 两种偷懒都会红：一律不打开 → ① ⑤ 红；一律抢过去 → ② 红。
 // 只有供应商是本机夹具（零额度）；SDK、IPC、渲染层、存盘全是真的。工具参数照真对话的样子写，按真模型的节奏一段段吐。
 //
 // Run: pnpm run build && node tests/ux/see-storyboard.walk.mjs
 import { clickOrFail, DEFAULT_TIMEOUT_MS, expect } from './_assert.mjs'
+import { stationTimeout } from './_station-budget.mjs'
 import { FIXTURE_APIMART_VENDOR, FIXTURE_TEXT_MODEL_LABEL, flattenRequestText, hasToolResult } from './agent-runtime-fixture.mjs'
 import {
   CANVAS_PANEL, CREATION_PANEL, DOCUMENT, STORYBOARD_PANEL, TOOL_RECEIPT,
@@ -254,8 +255,21 @@ try {
   walk.report.split = await seenLeft()
   await walk.snap('5-拆成镜头')
 
+  // 就在这份上用键盘点「生成」：真浏览器会把焦点从禁用的钮上拿走，所以这一处只有真窗口量得出来。
+  const send = win.locator(`${ROW(1)} [data-composer-action="generate"]`)
+  await send.focus()
+  await win.keyboard.press('Enter')
+  await expect(send, '变成「生成中」').toHaveAttribute('aria-busy', 'true', { timeout: DEFAULT_TIMEOUT_MS })
+  await expect.poll(() => walk.fixture.videos.length, { message: '供应商收到这一镜', timeout: DEFAULT_TIMEOUT_MS }).toBe(1)
+  await expect(send, '焦点还在这颗钮上').toBeFocused()
+  await win.keyboard.press('Enter')
+  await walk.snap('5-键盘点生成-焦点还在')
+  walk.fixture.releaseVideos()
+  await expect(win.locator(`${ROW(1)} [data-storyboard-frame="done"]`), '这一镜拍完了').toBeVisible({ timeout: stationTimeout({ operations: 4 }) })
+  expect(walk.fixture.videos, '忙的时候再按一下，不多发').toHaveLength(1)
+
   walk.report.verified = ['left-grows-shot-by-shot-while-writing', 'edit-one-shot-lands-first-try', 'typing-is-never-interrupted',
-    'pointer-opens-that-plan', 'return-pill-clears-the-bottom-bar', 'canvas-page-stays-and-points-at-cards', 'split-button-receipt-is-true']
+    'pointer-opens-that-plan', 'return-pill-clears-the-bottom-bar', 'canvas-page-stays-and-points-at-cards', 'split-button-receipt-is-true', 'focus-stays-on-generate']
 } catch (error) {
   failure = error
   process.exitCode = 1
