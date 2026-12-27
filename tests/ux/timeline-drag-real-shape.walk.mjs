@@ -289,14 +289,15 @@ async function carryToEdge(kit, index, { layer, side, dxPx = 0 }) {
   const shown = await outline.count() ? await kit.box(outline.first()) : null
   const jumped = Math.round(Math.abs((await kit.box(still)).y - top) * 10) / 10
   const strip = await lit.count() ? (await kit.box(lit.first())).height : 0
+  const between = await lit.count() > 0 && await lit.first().getAttribute('data-timeline-new-row') === 'between'
   await kit.shot(`hold-${index}`)
   const held = (await kit.box(still)).y
   await kit.win.mouse.up()
   await kit.win.waitForTimeout(400)
   const landed = await kit.box(loc)
   await kit.shot(`drop-${index}`)
-  // 松手那一下：落下的在亮着的框里，别的行一像素不动，上下左右都算。
-  const offBy = shown && Math.round(Math.max(Math.abs(shown.x - landed.x), Math.abs(shown.y - landed.y), Math.abs((await kit.box(still)).y - held)) * 10) / 10
+  // 松手那一下：落下的在亮着的框里，别的行一像素不动，上下左右都算。插在两行中间时亮的是一条线：新的一行从线往上长，下沿贴着线。
+  const offBy = shown && Math.round(Math.max(Math.abs(shown.x - landed.x), between ? Math.abs(shown.y - landed.y - landed.height) : Math.abs(shown.y - landed.y), Math.abs((await kit.box(still)).y - held)) * 10) / 10
   return { said, jumped, strip, offBy, rows: await rowsNow(kit) }
 }
 const says = (key) => uiText(LOCALE === 'en' ? 'en' : 'zh-CN', `timelineEditor.track.${key}`)

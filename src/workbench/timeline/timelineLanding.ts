@@ -39,14 +39,12 @@ export function rowTargetAt(rows: TimelineRowsMeasured, kind: RowKind, clientY: 
  * 行自己挪了、手没动，不算换行：先照行没挪时认，手上下走多少就还多少，还完就照屏上的认。
  */
 export function aimAtRows(measure: () => TimelineRowsMeasured): (kind: RowKind, clientY: number) => TimelineRowTarget {
-  let last: { top: number; clientY: number } | undefined, owed = 0
+  let last: { kind: RowKind; top: number; clientY: number } | undefined, owed = 0
   return (kind, clientY) => {
     const rows = measure(), top = rows.find((row) => row.kind === kind && row.layer === 0)?.top
-    if (top !== undefined) {
-      if (last) owed += top - last.top
-      owed = Math.sign(owed) * Math.max(0, Math.abs(owed) - Math.abs(clientY - (last?.clientY ?? clientY)))
-      last = { top, clientY }
-    }
+    if (top === undefined || last?.kind !== kind) owed = 0
+    else owed = Math.sign(owed + top - last.top) * Math.max(0, Math.abs(owed + top - last.top) - Math.abs(clientY - last.clientY))
+    last = top === undefined ? undefined : { kind, top, clientY }
     return rowTargetAt(rows, kind, clientY + owed)
   }
 }

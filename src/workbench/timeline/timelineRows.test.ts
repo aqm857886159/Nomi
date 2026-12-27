@@ -106,7 +106,7 @@ describe('往空处拖，多出一行', () => {
       { id: 'videoTrack', type: 'video', clips: [clip('a', 0, 60), clip('b', 60, 120), clip('c', 120, 180)] },
       { id: 'audioTrack', type: 'audio', clips: [clip('va', 5, 55, 'audio'), clip('vb', 62, 118, 'audio'), clip('vc', 122, 178, 'audio')] },
     ] }).timeline
-    let timeline = before, landing: TimelineLanding | null = null
+    let timeline: KernelTimeline = before, landing: TimelineLanding | null = null
     // 面板贴着窗口的底（0），越往上越小。
     const measure = (): TimelineRowsMeasured => {
       let bottom = 0
