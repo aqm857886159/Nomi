@@ -79,6 +79,9 @@ export type ProjectLeaseIssueOptions = {
   scopeCeiling?: readonly string[]
 }
 
+/** 读制作进度的范围。同一条连接开过的项目一直能读：钥匙到期只拦写。 */
+export const PRODUCTION_READ_SCOPE = 'production:read'
+
 export type ProjectLeaseExpectation = {
   connection: McpConnectionContext
   projectHint?: string
@@ -218,6 +221,7 @@ export function createProjectLeaseAuthority(deps: ProjectLeaseAuthorityDeps) {
   const now = deps.now ?? (() => new Date().toISOString())
   const randomId = deps.randomId ?? (() => crypto.randomUUID())
   const defaultTtlMs = deps.defaultTtlMs ?? 5 * 60_000
+  const revokedHashes = new Set<string>()
   /**
    * handleId → 签名 token 的进程内映射。
    *
@@ -382,20 +386,24 @@ export function createProjectLeaseAuthority(deps: ProjectLeaseAuthorityDeps) {
 
   async function verifyLease(token: string, expected: ProjectLeaseExpectation): Promise<ProjectLeaseV2> {
     const lease = verifySigned<ProjectLeaseV2>(token, 'lease')
-    checkExpiry(lease, now())
+    // 只有读进度不看到期时间；签名、连接、项目、代次和撤销照常核。
+    const readOnly = expected.scope === PRODUCTION_READ_SCOPE
+    if (!readOnly) checkExpiry(lease, now())
     if (!validIdentity(lease) || !lease.manifestDigest || !lease.leasePrincipal || !lease.sessionId
       || !lease.connectionNonce || !Array.isArray(lease.scopeSet)
       || lease.scopeHash !== digest(normalizeScope(lease.scopeSet))) {
       throw new ProjectLeaseScopeError('Project lease fields are invalid')
     }
     assertTransportBinding(lease, expected.connection)
-    const stored = deps.store.read(digest(token))
-    if (!stored || stored.lease.projectId !== lease.projectId
+    const stored = deps.store.read(digest(token), { includeExpired: readOnly })
+    // 过期记录会从盘上清掉，所以过期后读进度时查不到记录是正常的；撤销另在内存里记着。
+    const pruned = !stored && readOnly && Date.parse(now()) >= Date.parse(lease.expiresAt)
+    if (!pruned && (!stored || stored.lease.projectId !== lease.projectId
       || stored.lease.immutableProjectUuid !== lease.immutableProjectUuid
-      || stored.lease.projectGeneration !== lease.projectGeneration) {
+      || stored.lease.projectGeneration !== lease.projectGeneration)) {
       throw new ProjectLeaseScopeError('Project lease is not registered')
     }
-    if (stored.revokedAt) throw new ProjectLeaseRevokedError()
+    if (stored?.revokedAt || revokedHashes.has(digest(token))) throw new ProjectLeaseRevokedError()
     if (expected.projectHint !== undefined && expected.projectHint !== lease.projectId) {
       throw new ProjectLeaseScopeError('Project lease project hint does not match the current scope')
     }
@@ -454,6 +462,7 @@ export function createProjectLeaseAuthority(deps: ProjectLeaseAuthorityDeps) {
 
   function revoke(token: string): void {
     verifySigned<ProjectLeaseV2>(token, 'lease')
+    revokedHashes.add(digest(token))
     deps.store.revoke(digest(token), now())
   }
 

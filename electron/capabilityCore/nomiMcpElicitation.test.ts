@@ -157,7 +157,7 @@ describe('nomi-mcp · 创意门由服务端强制 elicitation', () => {
     const response = await harness.next()
     expect(response.id).toBe(2)
     expect(response.result).not.toMatchObject({ isError: true })
-    expect(harness.invoke).toHaveBeenNthCalledWith(1, 'production.get', { projectId: 'project-1', runId: 'run-1' }, expect.anything())
+    expect(harness.invoke).toHaveBeenNthCalledWith(1, 'production.get', { projectId: 'project-1', leaseHandle: 'lease-1', runId: 'run-1' }, expect.anything())
     expect(harness.invoke).toHaveBeenNthCalledWith(2, 'production.decide-gate', {
       leaseHandle: 'lease-1',
       projectId: 'project-1', runId: 'run-1', gateId: 'gate-direction-v1', decision: 'approved', choiceKey: 'studio',

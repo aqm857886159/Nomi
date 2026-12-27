@@ -125,6 +125,9 @@ export const READ_TARGETS = Object.freeze(Object.keys(READ_METHOD_BY_TARGET))
 /** Read targets served with an MCP Apps widget. */
 export const READ_RUN_DATA_TARGETS = Object.freeze(['run', 'run_events', 'artifact', 'operation'])
 
+/** 读 Run 也要交项目钥匙；没带就不传，由主进程按统一说法拒绝。 */
+const leaseOf = (a: Record<string, unknown>) => (typeof a.leaseHandle === 'string' ? { leaseHandle: a.leaseHandle } : {})
+
 const READ_TOOL = {
   // 名字的 owner 在 shared/agentCapabilities/mcpTransportNames.ts：只投对外 profile 的动词
   // 要在说明书里点名它，装配期得认得出来（见那份文件的文件头）。
@@ -147,7 +150,7 @@ const READ_TOOL = {
       target: { type: 'string', enum: READ_TARGETS, description: 'models=list;model=spec;projects=handles' },
       model: { type: 'string', pattern: '\\S', description: 'Full name from models' },
       projectId: { type: 'string' },
-      leaseHandle: { type: 'string', description: 'canvas/timeline*/generation_context/operation' },
+      leaseHandle: { type: 'string', description: 'Project lease' },
       ...timelineFields,
       runId: RUN_EVENT_FIELDS.runId,
       operationId: { type: 'string' },
@@ -195,12 +198,12 @@ const READ_TOOL = {
       case 'model':
         return { modelId: a.model }
       case 'run':
-        return { projectId: a.projectId, runId: a.runId }
+        return { ...leaseOf(a), projectId: a.projectId, runId: a.runId }
       case 'run_events':
-        return { projectId: a.projectId, runId: a.runId, afterCursor: a.afterCursor ?? 0, waitMs: a.waitMs ?? 0 }
+        return { ...leaseOf(a), projectId: a.projectId, runId: a.runId, afterCursor: a.afterCursor ?? 0, waitMs: a.waitMs ?? 0 }
       case 'artifact':
       case 'artifact_content':
-        return { projectId: a.projectId, runId: a.runId, artifactId: a.artifactId }
+        return { ...leaseOf(a), projectId: a.projectId, runId: a.runId, artifactId: a.artifactId }
       case 'setup':
         // 「查一眼 vs 等到好」用同一个长轮询习语（与 target=run_events 逐字相同），模型不用学第二种等法。
         return { ...(typeof a.setupId === 'string' ? { setupId: a.setupId } : {}), waitMs: a.waitMs ?? 0 }
@@ -215,19 +218,20 @@ const ASSET_IMPORT_TOOL = {
   name: 'nomi_asset_import',
   annotations: LOCAL_EDIT_ANNOTATIONS,
   title: '导入本机素材',
-  description: 'Import local image/video (<=64MB, absolute path; rejects ~/.ssh, ~/.nomi).',
+  description: 'Import local image/video (<=64MB; blocks ~/.ssh, ~/.nomi).',
   inputSchema: {
     type: 'object',
     properties: {
       projectId: { type: 'string' },
+      leaseHandle: { type: 'string' },
       path: { type: 'string' },
       title: { type: 'string' },
     },
-    required: ['projectId', 'path'],
+    required: ['projectId', 'leaseHandle', 'path'],
     additionalProperties: false,
   },
   method: 'asset.import',
-  build: (a: Record<string, unknown>): Record<string, unknown> => ({ projectId: a.projectId, path: a.path, ...(a.title ? { title: a.title } : {}) }),
+  build: (a: Record<string, unknown>): Record<string, unknown> => ({ projectId: a.projectId, leaseHandle: a.leaseHandle, path: a.path, ...(a.title ? { title: a.title } : {}) }),
 } as const
 
 const RUN_PROJECT_FIELDS = {
