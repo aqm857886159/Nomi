@@ -299,15 +299,15 @@
                 "fields": {
                   "enabled": {
                     "verdict": "derived",
-                    "at": "electron/agentLane/laneTidying.mts:73"
+                    "at": "electron/agentLane/laneTidying.mts:76"
                   },
                   "reserveTokens": {
                     "verdict": "derived",
-                    "at": "electron/agentLane/laneTidying.mts:74"
+                    "at": "electron/agentLane/laneTidying.mts:77"
                   },
                   "keepRecentTokens": {
                     "verdict": "derived",
-                    "at": "electron/agentLane/laneTidying.mts:75"
+                    "at": "electron/agentLane/laneTidying.mts:78"
                   }
                 }
               }

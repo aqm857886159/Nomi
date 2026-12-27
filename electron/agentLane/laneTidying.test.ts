@@ -212,6 +212,20 @@ describe('快装满时', () => {
     expect((await one.entries()).filter(({ type }) => type === 'compaction')).toHaveLength(1)
   })
 
+  it('每一句都重读一遍长剧本、一读就过线：先清旧的接着答，要点在后台写，他一次也不停下来等', async () => {
+    let version = 0
+    let waited = 0
+    const one: Talking = await talk({
+      window: 64_000, rules: long(17_000, '规矩'), script: () => long(14_000, `剧本第 ${++version} 版`),
+      summary: () => { waited += one.lane().projection().compacting ? 1 : 0; return { type: 'text', text: '要点正文' } },
+    })
+    for (let index = 1; index <= 10; index += 1) await one.say(`收紧第 ${index} 场`, { reads: ['read_script'], answer: long(2_000, `第 ${index} 场`) })
+    expect(waited).toBe(0)
+    expect(one.refused).toEqual([])
+    expect(one.parts('tidied').length).toBeGreaterThan(0)
+    expect(one.summaries().length).toBeLessThan(6)
+  })
+
   it('后台写要点花的钱，用没用上都算进「已花」', async () => {
     const one = await talk()
     one.options.model = { ...one.options.model, tokenPricing: { inputPerMTokUsd: 1, outputPerMTokUsd: 2 } }
@@ -357,6 +371,17 @@ describe('他改过的要点', () => {
     // 改过的话再整理一遍，仍然只有最近的一份能改。
     await one.reopen()
     expect(one.lane().projection().parts.flatMap((part) => (part.kind === 'tidied' ? [part.editable === true] : []))).toEqual([false, true])
+  })
+
+  it('写要点的没照他改的写：他那几句放在最前面，不会落到别的小标题下面', async () => {
+    const one = await talk({ window: 32_000, tidyAt: 'off', summary: () => ({ type: 'text', text: '主角穿红外套\n\n还没定\n开头要不要雨声' }) })
+    for (let turn = 0; turn < 5; turn += 1) await one.say(`第 ${turn} 句话`, { answer: long(1_500, `回答 ${turn}`) })
+    await one.lane().execute({ kind: 'compact' })
+    const { entryId } = one.lane().projection().parts.find((part) => part.kind === 'tidied')!
+    await one.lane().execute({ kind: 'edit-summary', entryId: entryId!, text: '主角穿蓝外套\n\n还没定\n开头要不要雨声' })
+    for (const text of ['改完以后', '再来一句']) await one.say(text, { answer: long(3_000, text) })
+    await one.lane().execute({ kind: 'compact' })
+    expect(one.parts('tidied').at(-1)).toBe('主角穿蓝外套\n\n还没定\n开头要不要雨声')
   })
 
   it('他看到、改到的只有要点；他说过的原话照样跟着发给助手，改完、再整理一次都在', async () => {

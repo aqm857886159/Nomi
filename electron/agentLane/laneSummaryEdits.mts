@@ -48,10 +48,11 @@ export function creatorSummaryEditsForModel({ written, removed }: CreatorSummary
   ].filter(Boolean).join('\n\n');
 }
 
+/** 写要点的没照他改的写时，删掉的再删一遍，他写的那几句放在最前面：接在末尾会落到最后一个小标题下面，意思就变了。 */
 export function applyCreatorSummaryEdits(notes: string, { written, removed }: CreatorSummaryEdits): string {
   const lines = notes.split('\n').filter((line) => !removed.has(line.trim()));
   const kept = new Set(lines.map((line) => line.trim()));
-  return [lines.join('\n').trim(), written.filter((line) => !kept.has(line)).join('\n')].filter(Boolean).join('\n\n');
+  return [written.filter((line) => !kept.has(line)).join('\n'), lines.join('\n').trim()].filter(Boolean).join('\n\n');
 }
 
 /** 存下创作者改过的要点，交回新添的那几条。只有最近一次的能改：更早的已经并进它里面了。 */
