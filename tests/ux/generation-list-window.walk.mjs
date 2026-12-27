@@ -6,6 +6,7 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { launchNomiApp } from './_launchApp.mjs'
 import { clickOrFail, expect, expectAbsent, proveProbe, DEFAULT_TIMEOUT_MS, screenshotSettled } from './_assert.mjs'
 import { collapseAgentPanel, ensureAgentPanelOpen, switchGenerationView } from './_shell.mjs'
+import { resizeWindow } from './_timelineProject.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 import fs from 'node:fs'
 import http from 'node:http'
@@ -117,7 +118,7 @@ const design = {
       { id: 'lin', kind: 'character', name: T('林薇', 'Lin Wei'), description: '', carrier: 'visual' },
       { id: 'watch', kind: 'prop', name: T('怀表', 'Pocket watch'), description: '', carrier: 'visual' },
     ],
-    shots: shots.map((prompt, index) => ({ shotId: `s${index + 1}`, index: index + 1, shotKind: 'video', durationSec: 4, anchorIds: index === 0 ? ['lin'] : [], prompt })),
+    shots: shots.map((prompt, index) => ({ shotId: `s${index + 1}`, index: index + 1, shotKind: 'image', durationSec: 4, anchorIds: index === 0 ? ['lin'] : [], prompt })),
   },
 }
 const project = {
@@ -147,9 +148,6 @@ async function launch(name) {
   const launched = await launchNomiApp({ name, userDataDir, settingsDir, projectsDir, env: { NOMI_CAPABILITY_DIR: capabilityDir }, args: ['--disable-gpu'], timeout: 300000, settleMs: 1200 })
   app = launched.app
   win = app.windows().find((candidate) => !candidate.isClosed()) || app.firstWindow()
-  const browserWindow = await app.browserWindow(win)
-  await browserWindow.evaluate((windowRef, bounds) => windowRef.setBounds(bounds), { x: 0, y: 0, width: 1280, height: 800 })
-  await win.waitForTimeout(500)
 }
 async function shutdown() {
   await win?.close().catch(() => {})
@@ -300,16 +298,13 @@ try {
   })
   const gap1280 = await centerGap()
   expect(gap1280 <= 1, '1280 宽：预览与生成框的水平中心差 ' + gap1280.toFixed(1) + 'px，超过 1px').toBe(true)
-  const browserWindowRef = await app.browserWindow(win)
-  await browserWindowRef.evaluate((windowRef, bounds) => windowRef.setBounds(bounds), { x: 0, y: 0, width: 1600, height: 800 })
-  await win.waitForTimeout(700)
+  await resizeWindow(app, win, 1600, 800)
   const gap1600 = await centerGap()
   expect(gap1600 <= 1, '1600 宽：预览与生成框的水平中心差 ' + gap1600.toFixed(1) + 'px，超过 1px').toBe(true)
-  await browserWindowRef.evaluate((windowRef, bounds) => windowRef.setBounds(bounds), { x: 0, y: 0, width: 1280, height: 800 })
-  await win.waitForTimeout(700)
+  await resizeWindow(app, win, 1280, 933)
   const listStates = await composerStates('[data-inspector-composer] [data-composer-host="inline"]')
 
-  // ⑤b 助手收起来站在右下角：最小窗口里也不许压住生成框的 ↑（nomi-collab#305 是盖住一半）。直接打开一镜、打开以后再改窗口大小，两种都核。
+  // ⑤b 助手收起来站在右下角：最小窗口里也不许压住生成框的 ↑（以前盖住一半）。直接打开一镜、打开以后再改窗口大小，两种都核。
   await collapseAgentPanel(win)
   const sendPressedByAgent = () => win.evaluate((cornerSelector) => {
     const send = document.querySelector('[data-inspector-composer] [data-bar-segment="generate"]')
@@ -324,8 +319,7 @@ try {
     }
   }, '.workbench-generation [data-shell-agent-collapsed-capsule]')
   for (const [width, height] of [[1280, 800], [700, 720]]) {
-    await browserWindowRef.evaluate((windowRef, bounds) => windowRef.setBounds(bounds), { x: 0, y: 0, width, height })
-    await win.waitForTimeout(700)
+    await resizeWindow(app, win, width, height)
     expect(await sendPressedByAgent(), `${width}×${height}：改了窗口大小，助手压住了 ↑`).toEqual({ corner: 'standing', missed: 0, overlap: false })
     await clickOrFail(win.locator('[data-list-detail-back]'), '从详情退出来')
     await clickOrFail(win.locator('[data-list-card="shot-4"]'), '重新打开镜 04')
@@ -334,8 +328,7 @@ try {
     expect(await sendPressedByAgent(), `${width}×${height}：打开一镜，助手压住了 ↑`).toEqual({ corner: 'standing', missed: 0, overlap: false })
     await shot(`detail-agent-${width}`)
   }
-  await browserWindowRef.evaluate((windowRef, bounds) => windowRef.setBounds(bounds), { x: 0, y: 0, width: 1280, height: 800 })
-  await win.waitForTimeout(700)
+  await resizeWindow(app, win, 1280, 933)
   await ensureAgentPanelOpen(win)
 
   // ⑥ 「去画布」→ 画布，镜 04 被选中：分镜号角标；页面里没有任何「去列表」入口，只有顶栏那一个图标。
