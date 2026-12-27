@@ -38,7 +38,7 @@ export function restoreWorkbenchProjectPayload(payload: WorkbenchProjectPayload,
   // P4：恢复整套分镜方案映射。用 hydrateStoryboardDesigns（非 setStoryboardPlan）载入不标脏。
   const store = useWorkbenchStore.getState()
   store.hydrateStoryboardDesigns(payload.storyboardDesignsByDocumentId ?? {})
-  if (payload.editingPanelLayout) store.setEditingPanelLayout(payload.editingPanelLayout, false)
+  if (payload.editingPanelLayout) store.restoreEditingPanelLayout(payload.editingPanelLayout)
   useGenerationCanvasStore.getState().restoreSnapshot(payload.generationCanvas, projectId)
 }
 

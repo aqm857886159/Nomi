@@ -14,7 +14,7 @@ import { require as tsxRequire } from 'tsx/cjs/api'
 import { launchNomiApp, repoRoot } from '../ux/_launchApp.mjs'
 import { buildWorld } from '../ux/_world.mjs'
 import { requireRealMediaAssets } from '../ux/fixtures/realMedia.mjs'
-import { uiText, uiTextWith } from '../ux/full-walk/invariants.mjs'
+import { uiText } from '../ux/full-walk/invariants.mjs'
 import { buildVideoPresentationProbeScript, summarizeVideoProbeResult } from './canvas-scale/previewCutOracle.mjs'
 
 const { createDefaultWorkbenchProjectPayload } = tsxRequire('../../src/workbench/project/projectRecordSchema.ts', import.meta.url)
@@ -151,11 +151,11 @@ async function measure(page, project) {
   await page.locator(`[data-project-card][data-project-id="${project.id}"]`).click({ timeout: 30_000 })
   await page.locator('.nomi-stepper__step[data-mode="preview"]').click({ timeout: 30_000 })
   const preview = page.locator('.workbench-preview')
-  const transport = preview.locator('[data-control-scope="transport"]')
+  const transport = preview.locator('[data-preview-controls]')
   const play = transport.getByRole('button', { name: uiText(locale, 'timelinePreview.play'), exact: true })
   const pause = transport.getByRole('button', { name: uiText(locale, 'timelinePreview.pause'), exact: true })
   const total = `${Math.floor(durationMs / 60_000)}:${(durationMs / 1000 % 60).toFixed(2).padStart(5, '0')}`
-  await transport.getByText(uiTextWith(locale, 'timelinePreview.timeSummary', { current: '0:00.00', total }), { exact: true }).waitFor()
+  await transport.locator('[data-preview-timecode]').filter({ hasText: `/ ${total}` }).filter({ hasText: '0:00.00' }).waitFor()
   await page.waitForFunction(({ id, src }) => {
     const root = document.querySelector('.workbench-preview')
     const head = root?.querySelector('.workbench-timeline__playhead')

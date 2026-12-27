@@ -5,7 +5,7 @@ import { createLayoutHistory, createTimelineHistory } from './history/historyMid
 // 这份 42 个字段的声明进去就撞线。声明与 store 分家不影响门岗——
 // `check:store-lifetime` 按 store 名匹配声明，不按文件。
 import { DEFAULT_PROJECT_AGENT_APPROVAL_POLICY } from '../../electron/shared/agentCapabilities/capabilityApprovalPolicy'
-import { cloneEditingPanelLayout, EDITING_PANEL_DEFAULTS } from './preview/panelLayout'
+import { EDITING_PANEL_DEFAULTS } from './preview/panelLayout'
 import { declareStoreLifetime } from './project/storeLifetime'
 import { cloneBuiltinCategories, DEFAULT_CATEGORY_ID } from './project/projectCategories'
 import { createDefaultTimeline } from './timeline/kernel/timelineSavedForm'
@@ -90,8 +90,8 @@ export const workbenchStoreLifetime = declareStoreLifetime({
     timelineClipboard: 'project',
     editingPanelLayout: 'project',
     editingPanelHistory: 'project',
-    // 「两侧栏放不下时留哪边」：上一个项目里点开的是哪边，与新项目无关。
-    editingPanelKeep: 'project',
+    // 「窗口窄时刚点开片库」：上一个项目里点的，与新项目无关。
+    editingSourceOpenedNow: 'project',
     previewAssetKinds: 'project',
   },
   releaseProject: () => {
@@ -132,9 +132,9 @@ export const workbenchStoreLifetime = declareStoreLifetime({
       timelineSplitMode: false,
       timelineHistory: createTimelineHistory(),
       detachedTimelineClips: {},
-      editingPanelLayout: cloneEditingPanelLayout(EDITING_PANEL_DEFAULTS),
+      editingPanelLayout: EDITING_PANEL_DEFAULTS,
       editingPanelHistory: createLayoutHistory(),
-      editingPanelKeep: 'source',
+      editingSourceOpenedNow: false,
       previewAssetKinds: null,
     })
   },

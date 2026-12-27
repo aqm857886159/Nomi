@@ -5102,6 +5102,10 @@
       "reason": "按画布节点和指定产物版本构造采纳片段并对齐产物实长"
     },
     {
+      "path": "src/workbench/preview/inspector/ClipVersions.tsx",
+      "reason": "片子里的一镜用它出过的第几版、再出一版要多少钱：版本、价钱、重新生成都读画布现成的那一份，这里只管换片子里的这一段"
+    },
+    {
       "path": "src/workbench/timeline/clipSource.ts",
       "reason": "说清时间轴上这一段来自哪个镜头或素材、用的是哪一版，读的地方不再各自猜"
     },
@@ -9627,10 +9631,11 @@
         "src/workbench/preview/PanelRail.tsx",
         "src/workbench/preview/PreviewControlBar.tsx",
         "src/workbench/preview/PreviewWorkspace.tsx",
+        "src/workbench/preview/ShotCover.tsx",
         "src/workbench/preview/editingPanelLayoutSlice.ts",
         "src/workbench/preview/inspector/PreviewInspector.tsx",
         "src/workbench/preview/panelLayout.ts",
-        "src/workbench/preview/previewControlTokens.ts"
+        "src/workbench/preview/inspector/InspectorRow.tsx"
       ],
       "alternativesChecked": [
         {
