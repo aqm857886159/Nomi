@@ -135,10 +135,10 @@ export function spendCardTotalLine(
 ): SpendTotal | undefined {
   const totals = spendCardTotals(shots)
   const plain = priceTotalsPlain(totals, options.locale, options.unit, t)
-  const say = (key: string): string => t(`agentPanelV4.spendCard.total.${key}`, { amount: plain.words })
-  if (!tier) return plain.words && totals.unknownCount === 0 ? { text: say(plain.atLeast ? 'chargeAtLeast' : 'charge') } : undefined
+  const charge = (): string => t(plain.atLeast ? 'agentPanelV4.spendCard.total.chargeAtLeast' : 'agentPanelV4.spendCard.total.charge', { amount: plain.words })
+  if (!tier) return plain.words && totals.unknownCount === 0 ? { text: charge() } : undefined
   const { payee } = options
-  if (!payee) return { text: plain.words ? say(plain.atLeast ? 'chargeAtLeast' : 'charge') : t('agentPanelV4.spendCard.total.unknown') }
+  if (!payee) return { text: plain.words ? charge() : t('agentPanelV4.spendCard.total.unknown') }
   const account = accountOf(totals, options, t)
   const line = {
     text: account
@@ -149,7 +149,7 @@ export function spendCardTotalLine(
   }
   if (!plain.words) return { text: t('agentPanelV4.spendCard.total.unknown'), account: line }
   // 账户那一行已经说了「扣」，上面就只写数。
-  const text = account ? say(plain.atLeast ? 'chargeAtLeast' : 'charge') : say(plain.atLeast ? 'amountAtLeast' : 'amount')
+  const text = account ? charge() : t(plain.atLeast ? 'agentPanelV4.spendCard.total.amountAtLeast' : 'agentPanelV4.spendCard.total.amount', { amount: plain.words })
   if (account?.short) return { text: t('agentPanelV4.spendCard.total.short', { amount: account.short }), short: true, reserve: text, account: line }
   // 选的就是积分、又停在一格上：格子里写着扣多少了，这里只留账户那一行。
   return tier.selected && plain.parts.every((part) => part.unit === 'credits') ? { account: line } : { text, account: line }

@@ -1332,6 +1332,7 @@ showUndoToast({ message, onUndo, isUndoable, watchUndoable })
 | 中英互译提示词（选中段或整段，原地替换）| `IconLanguage` | 生成节点浮框 B 簇 `NodePromptTranslator`，在「优化」左边。词典里没有现成的：`IconWorld` 读成「联网/公开」、`IconAbc`/`IconLetterCase` 读成「大小写/字体」——「文/A」双字形是各家翻译按钮的通用图形，遮住文字也说得出是翻译 |
 | 模型是谁家的（模型菜单每行 + 底栏模型格）| **品牌图标，不是 Tabler**：`@lobehub/icons-static-svg`（MIT）单色 svg，一张「模型家族 → 图标」表（`src/config/modelFamilyIcons.ts`），表里没有的显示名字首字母方块；组件里不按供应商 / 模型名分支 | 模型菜单行（28px 方块，`NomiIdentityIcon` `size="lg"`）与底栏模型格（同一枚 sm / md，底栏挤时参数格先让、模型名最后让、图标永不让）。**只认档案里写明的家族**——自定义模型不借别家的脸；单色图标暗色下反相。品牌图是「身份」不是「动作」，不进 `check:icon-semantics` 词典，也不能拿来当按钮图标（2026-11-14，样张 K6）|
 | 你的项目和素材留在本机、这次操作不动它（一句保证，放在动作前的说明行里）| `IconShieldCheck` | 应用内更新弹窗 `UpdateDialog` 的「项目和素材都在你电脑上，更新只换 Nomi 本身」那一行（2026-10-09）。词典里没有现成的：`IconLock` 已是「自动化与权限 / 受限」的语义，在这里会读成「被锁住」；`IconFolder` 读成「文件夹入口」而不是「保证」；`IconCircleCheck` 只表状态完成，不表保护。|
+| 花钱、覆盖之前先停下问你（「请求批准」这一档）| `IconHandStop` | 助手输入框左下的档位键，默认档只画图标；切到「直接生成」换成 `IconBolt` 并带上字（nomi-collab#339 批过的样张）。词典里没有现成的：`IconLock` 是「定稿」、`IconShieldCheck` 是「一句保证」，都不说「停下等你」 |
 | 定稿（这一张 / 这一镜锁定不再改）| `IconLock` | 分镜表、列表、节点菜单和下载菜单都用这一把锁，由 `threeSurfacesParity.goal.test.tsx` 守；取消定稿用 `IconLockOpen` 或打勾态（原写在出图流程里，2026-12-26 挪来） |
 | 剪辑（取视频的一段，拖入点 / 出点）| `IconCut` | 视频节点浮条「剪辑」钮（样张 `video-node-next`，2026-10-09 待拍板）。与剪辑节点「分割片段」同一把刀：都是在时间轴上切 |
 | 裁掉播放头一侧（时间轴工具条「向左裁剪 / 向右裁剪」两颗）| `IconBoxAlignRight`（向左裁剪）/ `IconBoxAlignLeft`（向右裁剪） | `TimelineToolbar.tsx`（2026-12-24）。图形画的是裁完留下的那一半。词典里没有现成的：`IconCut`、`IconScissors` 是「切开」，两半都留着 |
