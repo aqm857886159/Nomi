@@ -14,7 +14,7 @@ import {
   type CreateGenerationNodeToolInput,
 } from './generationCanvasTools'
 import { listAvailableModelsForAgent } from './availableModels'
-import { plannedNameOrRefuse, plannedVariantOrRefuse, planModelNameResolver, resolvePlanModelNames, shotSettingsCheck } from './planModelNames'
+import { planModelNameResolver, resolvePlanModelNames, shotSettingsCheck } from './planModelNames'
 import { isAgentConfigurableModel } from '../../../../electron/shared/agentCapabilities/availableModels'
 import { getVendorPreference } from '../../api/vendorPreferenceApi'
 import { buildModelEntryIndex, plannedNodeMetaOf } from '../../../../electron/shared/canvas/plannedNodeMeta'
