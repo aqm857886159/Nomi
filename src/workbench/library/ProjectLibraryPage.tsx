@@ -243,13 +243,6 @@ export default function ProjectLibraryPage({
   ]
   const actionCards = (
     <section className="flex flex-wrap items-end justify-center gap-4" aria-label={t('library.startProject')}>
-      <ActionCard
-        variant={showHeroCard ? 'default' : 'primary'}
-        icon={<IconPlus size={18} stroke={1.8} />}
-        title={t('library.newBlankProject')}
-        description={t('library.newBlankProjectDescription')}
-        onClick={() => onNewProject()}
-      />
       {onOpenFolder ? (
         <ActionCard
           icon={<IconFolderOpen size={18} stroke={1.6} />}
@@ -269,6 +262,13 @@ export default function ProjectLibraryPage({
           />
         </div>
       ) : null}
+      <ActionCard
+        variant={showHeroCard ? 'default' : 'primary'}
+        icon={<IconPlus size={18} stroke={1.8} />}
+        title={t('library.newBlankProject')}
+        description={t('library.newBlankProjectDescription')}
+        onClick={() => onNewProject()}
+      />
     </section>
   )
   // ── 已有项目但未连模型 → 顶部一行提示条（O1b-library；老用户有任一可用连接时不出） ──
