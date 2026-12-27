@@ -424,12 +424,12 @@ export async function executeCanvasPlanPatchBatch<Op extends {
         ? patchRest
         : { ...patchRest, references: input.resolvePatchReferences(projectId, patchedReferences) };
       // 照着片子拍的一镜改秒数，改的是它在片子里占几秒；拍几秒跟着往上取整。
-      const film = targetShot?.learnedFrom && filmAndClipSeconds(targetShot.learnedFrom, paramSeconds(patchRest.parameters));
-      if (film?.clipSeconds) userPatch.parameters = { ...userPatch.parameters, duration: film.clipSeconds };
+      const film = targetShot && targetShot.role !== "anchor" && targetShot.learnedFrom && filmAndClipSeconds(targetShot.learnedFrom, paramSeconds(patchRest.parameters));
+      if (film && film.clipSeconds) userPatch.parameters = { ...userPatch.parameters, duration: film.clipSeconds };
       const still = isShotStill(targetShot);
       const resolved = resolvePlanPatch({
         baseCandidate, role: targetShot?.role,
-        storyboard: still ? undefined : film?.clipSeconds ? { ...patchedStoryboard, learnedFrom: film.learnedFrom } : patchedStoryboard,
+        storyboard: still ? undefined : film && film.clipSeconds ? { ...patchedStoryboard, learnedFrom: film.learnedFrom } : patchedStoryboard,
         userPatch,
         resolveAsset: input.resolveAsset,
         registry: input.registry,

@@ -10,7 +10,8 @@ import { writeGenerationModelDefaults } from "./generationModelDefaultsSettings"
 import type { GenerationProviderBootstrap } from "../capabilityCore/generationProviderBootstrap";
 import { createPiGenerationTransportAdapterForTest } from "../capabilityCore/generationPlanning.testkit";
 import { createLiveGenerationRuntime } from "../capabilityCore/liveGenerationRuntime";
-import { createGenerationPlanningHandler, createInMemoryGenerationOperationStore } from "../capabilityCore/mcpGenerationTools";
+import { createGenerationPlanningHandler } from "../capabilityCore/mcpGenerationTools";
+import { createInMemoryGenerationOperationStore } from "../capabilityCore/mcpGenerationOperationMemoryStore";
 import { lease } from "../capabilityCore/agentPanelSpendConfirmTestUtils";
 
 vi.mock("electron", async () => (await import("../parity/parityElectronMock")).electronStub("/nonexistent"));

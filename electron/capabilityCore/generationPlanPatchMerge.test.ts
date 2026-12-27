@@ -65,7 +65,7 @@ describe("照着片子拍的一镜改秒数", () => {
   const revised = async (parameters: Record<string, string | number>, learnedFrom?: { tableNodeId: string; rowIds: string[]; seconds: number }) => {
     const candidate = base("runway", "veo3.1_fast", "text_to_video", { duration: 6 });
     const applied: unknown[] = [];
-    const current = { operationId: "op", candidate, shots: [{ shotId: "shot-1", role: "shot", ...(learnedFrom ? { learnedFrom } : {}), candidate }] };
+    const current = { operationId: "op", candidate, shots: [{ shotId: "shot-1", role: "shot" as const, ...(learnedFrom ? { learnedFrom } : {}), candidate }] };
     const result = await executeCanvasPlanPatchBatch({
       current, params: { shotId: "shot-1", patch: { parameters } }, registry, projectId: "p", operationId: "op",
       now: () => "2026-12-27", resolvePatchReferences: () => [],

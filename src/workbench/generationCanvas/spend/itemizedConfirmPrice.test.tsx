@@ -213,7 +213,7 @@ describe('逐项勾选的「开始生成」卡上有价，跟着勾选变', () =
 
   it('拆一条长片先问他的那张卡：印主进程逐单问好的价，读图的粗估也算进去', async () => {
     const host = mountCard()
-    const lines = Array.from({ length: 66 }, () => ({ vendorKey: 'apimart', modelKey: 'eyes', price: { ...quote(0.04), kind: 'rough' as const } }))
+    const lines = Array.from({ length: 66 }, () => ({ vendorKey: 'apimart', modelKey: 'eyes', price: { ...quote(0.04), kind: 'rough', mediaKind: 'image', basis: 'official-token', sourceReason: 'token' } as VendorPricePreview }))
     void handleCapabilityApply('spend.confirm', { intent: 'deconstruct', vendor: 'apimart', modelKey: 'eyes', callCount: 66, legs: [{ role: 'vision', vendor: 'apimart', modelKey: 'eyes' }], quote: { lines } })
     await cardShows(host, () => host.querySelector('[data-spend-confirm-dialog]') !== null)
     const { amount } = priceTotalsText(sumPricesByUnit(lines, { countRough: true }), i18n.language, getSendCostUnit(), i18n.t.bind(i18n))

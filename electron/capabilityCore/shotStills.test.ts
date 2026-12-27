@@ -2,7 +2,8 @@
 // 走助手起草 / 改稿的真入口（add_anchors / add_shots / update_shots → 规划处理器），看落进草稿里的是什么。
 import { describe, expect, it } from "vitest";
 import { createModuleRegistry } from "./moduleRegistry";
-import { createGenerationPlanningHandler, createInMemoryGenerationOperationStore } from "./mcpGenerationTools";
+import { createGenerationPlanningHandler } from "./mcpGenerationTools";
+import { createInMemoryGenerationOperationStore } from "./mcpGenerationOperationMemoryStore";
 import { createPiGenerationTransportAdapterForTest } from "./generationPlanning.testkit";
 import { withFixedCatalog } from "./generationFixedCatalog.testkit";
 import { buildVideoModelCandidates } from "../shared/videoCapabilities";

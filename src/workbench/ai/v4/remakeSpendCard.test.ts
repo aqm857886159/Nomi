@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { PricedItem } from '../../../../electron/shared/contracts/vendorPriceTotals'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
 import { addPictureReferences } from '../../generationCanvas/quickActions/nodeInputActions'
-import { __resetGenerationCanvasHistoryForTests, useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
+import { clearHistory } from '../../generationCanvas/events/canvasPatchHistory'
+import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import { filmConfirmLabel, filmNotices, selectFilmOffer, type FilmOffer } from './remakeSpendCard'
 
 const t = (key: string, options?: Record<string, unknown>): string =>
@@ -79,10 +80,10 @@ describe('这一批和那条新片的关系', () => {
 describe('「带上」', () => {
   const store = () => useGenerationCanvasStore.getState()
   beforeEach(() => {
-    __resetGenerationCanvasHistoryForTests()
+    clearHistory()
     store().restoreSnapshot({ nodes: [product('tube'), product('box'), shot('a', 1), shot('b', 2), shot('c', 3)], edges: [edge('tube', 'a'), edge('box', 'a'), edge('tube', 'b'), edge('box', 'b')], groups: [] })
   })
-  afterEach(() => __resetGenerationCanvasHistoryForTests())
+  afterEach(() => clearHistory())
 
   it('补的是别的镜都带着的那几张；补完那句红字就没了；一步撤回', () => {
     const before = selectFilmOffer(['c'], store().nodes, store().edges)!
