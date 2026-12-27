@@ -79,6 +79,7 @@ it('开口第一轮：身份、回复语言、每个工具的整段说明都在�
   const sent = new Map(first!.tools.map((tool) => [tool.function.name, tool.function.description]))
   // 不会先想再答的模型，说明后面还跟着一条例子，所以比开头。
   expect(LANE_MODEL_TOOL_CATALOG.filter((spec) => !sent.get(spec.name)?.startsWith(spec.description)).map((spec) => spec.name)).toEqual([])
+  expect(LANE_MODEL_TOOL_CATALOG.filter((spec) => system.content.includes(spec.description)).map((spec) => spec.name)).toEqual([])
   // 前面那一段每次都一样，服务商才认得出是同一段、按便宜的价钱算。
   for (const later of [second!, third!]) expect(later.messages[0]).toEqual(system)
   expect(third!.tools).toEqual(second!.tools)
