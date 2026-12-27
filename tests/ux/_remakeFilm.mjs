@@ -57,6 +57,9 @@ async function dropFile(win, file, point) {
   }, point)
 }
 
+/** 界面上印着的几个价，按出现的次序（积分前面是硬币记号、不是字，所以认价格那一格，不从整句里抠）。 */
+export const printedPrices = (scope) => scope.locator('[data-price-unit]').evaluateAll((cells) => cells.map((cell) => ({ unit: cell.dataset.priceUnit, amount: Number(/[\d.]+/.exec(cell.textContent)?.[0]) })))
+
 export const canvasNodes = async (win, projectId) => (await readProject(win, projectId)).payload.generationCanvas.nodes
 
 /** 他做的头一件事：片子放左边，三张产品图放右边。 */

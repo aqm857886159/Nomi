@@ -504,7 +504,7 @@ export async function approvePendingIntervention(win, panel) {
  *   `videoResultPath` 透传给夹具（出片地址的路径段）；`env` 追加到被测 App 的进程环境（如把公网出口指到一个
  *   只记账不放行的本地代理，证明走查碰不到真供应商）。都不传 = 老样子。
  */
-export async function createRuntimeWalk(name, { generationProvider = 'loopback', videoResultPath, env: extraEnv = {}, profileDir, mainRequire, seedApimartKey, trustFixtureOrigin = false } = {}) {
+export async function createRuntimeWalk(name, { generationProvider = 'loopback', videoResultPath, env: extraEnv = {}, profileDir, mainRequire, seedApimartKey, trustFixtureOrigin = false, officialVendorOrigin = false } = {}) {
   const args = process.argv.slice(2)
   if (args.length && (args.length !== 2 || args[0] !== '--packaged' || !path.isAbsolute(args[1]))) {
     throw new Error('Usage: node <walk.mjs> [--packaged /absolute/Nomi.app/Contents/MacOS/Nomi]')
@@ -577,7 +577,9 @@ export async function createRuntimeWalk(name, { generationProvider = 'loopback',
         ...(trustFixtureOrigin ? { NOMI_LAB_TRUSTED_PRIVATE_ORIGINS: fixture.baseURL } : {}),
         // 这三个是同一个口子的三把钥匙（`safeFixtureBaseUrl` 只接受 http(s) 的 127.0.0.1/localhost/::1）：
         // 少一把就装不出可提交的生成供应商。默认仍是 '0'，老走查一个字都不变。
-        ...(generationProvider === 'apimart' || generationProvider === 'higgsfield'
+        // `officialVendorOrigin`：这条走查看的是官方价目写出来的价。夹具口会把供应商地址换成本机回环，价目主人认不出这是官方那一家、
+        // 照规矩只说「价未知」；这时不开夹具口，地址和钥匙都用目录里那一份，请求只在网络层改道到夹具（上面的 redirects）。
+        ...((generationProvider === 'apimart' || generationProvider === 'higgsfield') && !officialVendorOrigin
           ? {
             NOMI_E2E_PRODUCTION_FIXTURE: '1',
             NOMI_E2E_FIXTURE_BASE_URL: fixture.baseURL,

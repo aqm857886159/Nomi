@@ -20,7 +20,7 @@ import { buildModelEntryIndex, plannedNodeMetaOf } from './plannedNodeMeta'
 import { indexMaterializedNodes, materializationKey, readNodeInputStamp } from './materializationStamp'
 import { withCanvasGestureContext, type CanvasGestureContext } from '../events/canvasGestureContext'
 import { layoutPlannedNodes, layoutStoryboardNodes } from './trajectoryLayout'
-import { resolveNodeVisualSize } from '../nodes/nodeSizing'
+import { plannedNodeSize, resolveNodeVisualSize } from '../nodes/nodeSizing'
 import { placeBlockInVisibleArea } from '../store/canvasVisibleArea'
 import { shotLearnedFrom } from '../../../../electron/shared/canvas/remake'
 import { parseStoryboardPlan } from './storyboardPlanSchema'
@@ -479,8 +479,10 @@ export async function applyCanvasToolCall(
           meta: { artifact: { fileType: artifact.fileType, url: artifact.url } },
         }
       }
+      const size = plannedNodeSize({ kind, meta })
       return {
         kind,
+        ...(size ? { size } : {}),
         // groupCategoryId 在则整批落同一分类（分镜方案：角色/场景/镜头落在一起）；否则按 kind
         // 归类（镜头→分镜、角色→cast、场景→scene）。character/scene kind 不参与 shotIndex，
         // 故落进 shots 也不抢「镜头 N」编号（见 model/shotNumbering.ts）。

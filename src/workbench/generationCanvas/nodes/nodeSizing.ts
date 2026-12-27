@@ -483,6 +483,18 @@ export function buildAspectRatioNodePatch(
     };
 }
 
+/**
+ * 计划里已经写明画幅的图 / 视频卡，一落地就是那个形状，和他自己在卡上选完这个比例一样大。
+ * 不给 = 按缺省的横版落：占位和框都照横版算，出片变成竖版以后，框（只长不缩）右边就空出一大块。
+ */
+export function plannedNodeSize(
+    node: Pick<GenerationCanvasNode, "kind" | "meta">,
+): { width: number; height: number } | undefined {
+    if (node.kind !== "image" && node.kind !== "video") return undefined;
+    const blank = { kind: node.kind, position: { x: 0, y: 0 }, size: GENERATION_NODE_PLUGIN_BY_KIND[node.kind].defaultSize } as GenerationCanvasNode;
+    return buildAspectRatioNodePatch(blank, {}, readNodeAspectRatio({ ...blank, meta: node.meta })).size;
+}
+
 export function findTimelineDropTarget(
     clientX: number,
     clientY: number,
