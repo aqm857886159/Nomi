@@ -17,7 +17,10 @@ const header = z.object({
   otherAspects: z.array(aspect).nonempty().max(aspect.options.length - 1),
   viewAspect: aspect.optional(),
 });
-const archive = header.extend({ owner: fingerprint, frames: z.record(fingerprint, frame.strict()) }).strict();
+const sourceFrame = z.number().int().nonnegative();
+const span = z.tuple([sourceFrame, sourceFrame]).refine(([start, end]) => start < end);
+const savedFrame = frame.extend({ source: span.optional() }).strict();
+const archive = header.extend({ owner: fingerprint, frames: z.record(fingerprint, savedFrame) }).strict();
 type Archive = z.infer<typeof archive>;
 
 function validRatios(data: z.infer<typeof header>): boolean {
@@ -30,6 +33,15 @@ function shotKey(clip: Row): string | undefined {
   if (clip.type !== "video" && clip.type !== "image") return;
   const identity = [clip.id, clip.type, clip.sourceNodeId, clip.url];
   if (identity.every(value => typeof value === "string" && value.trim())) return digest(identity);
+}
+
+// 旧版可能删掉右半段再拆，沿用同一个片段编号。比素材帧区间，不能用片段在时间轴上的位置。
+function sourceSpan(clip: Row): [number, number] | undefined {
+  const { frameCount, offsetStartFrame: start, offsetEndFrame: trim } = clip;
+  if (clip.type !== "video" || typeof frameCount !== "number" || typeof start !== "number" || typeof trim !== "number") return;
+  if (![frameCount, start, trim].every(value => Number.isSafeInteger(value) && value >= 0)) return;
+  const end = frameCount - trim;
+  if (start < end) return [start, end];
 }
 
 function timelineOf(record: Row) {
@@ -50,7 +62,7 @@ function capture(record: Row): Archive | undefined {
       const key = shotKey(clip);
       if (!key) continue;
       const parsedFrame = frame.safeParse(clip);
-      if (parsedFrame.success) frames[key] = parsedFrame.data;
+      if (parsedFrame.success) frames[key] = { ...parsedFrame.data, source: sourceSpan(clip) };
     }
   }
   return { ...parsed.data, owner: owner(record), frames };
@@ -75,6 +87,10 @@ function restoreClip(clip: unknown, copy: Archive, primary: Archive["aspect"]) {
   const key = shotKey(clip);
   const saved = key && copy.frames[key];
   if (!saved) return clip;
+  if (saved.source) {
+    const source = sourceSpan(clip);
+    if (!source || source[0] >= saved.source[1] || source[1] <= saved.source[0]) return clip;
+  }
   const others = { ...saved.framingIn };
   if (saved.framing) others[copy.aspect] = saved.framing;
   const target = others[primary];
