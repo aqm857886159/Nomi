@@ -695,11 +695,6 @@
       "count": 1
     }
   },
-  "scripts/check-doc-status.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
   "scripts/check-error-surface.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
@@ -734,11 +729,6 @@
     }
   },
   "scripts/check-icon-semantics.node-test.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "scripts/check-main-guard.node-test.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
@@ -892,11 +882,6 @@
       "count": 3
     }
   },
-  "scripts/fix-churn.node-test.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "scripts/fixtures/storyboardTableReleaseWriter.probe.ts": {
     "@typescript-eslint/ban-ts-comment": {
       "count": 1
@@ -1046,18 +1031,8 @@
       "count": 1
     }
   },
-  "scripts/pr-judgement-lib.node-test.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "scripts/pre-push-contracts.mjs": {
     "no-useless-assignment": {
-      "count": 1
-    }
-  },
-  "scripts/pre-push-structure.node-test.mjs": {
-    "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },
@@ -1252,17 +1227,7 @@
       "count": 1
     }
   },
-  "src/workbench/creation/storyboard/exec/storyboardProjection.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "src/workbench/creation/storyboard/exec/storyboardRowActions.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/workbench/creation/storyboard/shotRow/ShotReferenceStrip.tsx": {
     "complexity": {
       "count": 1
     }
@@ -2417,7 +2382,7 @@
   },
   "tests/ux/storyboard-table-phasec.walk.mjs": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 2
+      "count": 1
     }
   },
   "tests/ux/storyboard-table-structure.walk.mjs": {

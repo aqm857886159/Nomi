@@ -357,8 +357,72 @@ function startEncoder(session: Session & { plan: VideoDepthProcessingPlan }): Ch
       else reject(new VideoDepthJobError("media-failed", `ffmpeg encode failed (code ${code}): ${stderr.trim().slice(-300)}`, true));
     });
   });
+  // 编码器可能在 finishVideoDepthJob await 之前因磁盘满/取消早退，提前挂 catch 防主进程 UnhandledRejection。
+  session.encoderExit.catch(() => undefined);
   session.encoder = child;
   return child;
+}
+
+function hasProcessExited(child: ChildProcessWithoutNullStreams): boolean {
+  return typeof child.exitCode === "number" || child.signalCode != null;
+}
+
+function waitForStdinDrain(session: Session, encoder: ChildProcessWithoutNullStreams): Promise<void> {
+  if (session.cancelled || session.prepareAbort.signal.aborted) {
+    return Promise.reject(new VideoDepthJobError("media-failed", "job was cancelled", false));
+  }
+  if (hasProcessExited(encoder) || encoder.stdin.destroyed || encoder.stdin.writableEnded) {
+    return session.encoderExit
+      ? session.encoderExit.then(() => { throw new VideoDepthJobError("media-failed", "encoder stdin closed early", true); })
+      : Promise.reject(new VideoDepthJobError("media-failed", "encoder stdin closed early", true));
+  }
+  return new Promise<void>((resolve, reject) => {
+    let settled = false;
+    const cleanup = () => {
+      encoder.stdin.off("drain", onDrain);
+      encoder.stdin.off("close", onClosed);
+      encoder.stdin.off("error", onClosed);
+      encoder.off("close", onClosed);
+      encoder.off("error", onClosed);
+      session.prepareAbort.signal.removeEventListener("abort", onAbort);
+    };
+    const onDrain = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve();
+    };
+    const onAbort = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(new VideoDepthJobError("media-failed", "job was cancelled", false));
+    };
+    const onClosed = (error?: unknown) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      if (session.cancelled || session.prepareAbort.signal.aborted) {
+        reject(new VideoDepthJobError("media-failed", "job was cancelled", false));
+        return;
+      }
+      if (session.encoderExit) {
+        void session.encoderExit.then(
+          () => reject(new VideoDepthJobError("media-failed", "encoder exited unexpectedly during write", true)),
+          reject,
+        );
+        return;
+      }
+      const message = error instanceof Error ? error.message : "encoder stdin closed during write";
+      reject(new VideoDepthJobError("media-failed", message, true));
+    };
+    encoder.stdin.once("drain", onDrain);
+    encoder.stdin.once("close", onClosed);
+    encoder.stdin.once("error", onClosed);
+    encoder.once("close", onClosed);
+    encoder.once("error", onClosed);
+    session.prepareAbort.signal.addEventListener("abort", onAbort, { once: true });
+  });
 }
 
 /** 把一批裸帧写进编码器 stdin。第一次调用时才真正拉起 ffmpeg（取消得早就一次也不拉）。 */
@@ -366,12 +430,20 @@ export async function writeVideoDepthFrames(payload: { jobId: string; frames: Ui
   const session = requirePreparedSession(payload.jobId);
   if (session.cancelled) throw new VideoDepthJobError("media-failed", "job was cancelled", false);
   const encoder = session.encoder ?? startEncoder(session);
-  for (const frame of payload.frames) {
-    const buffer = Buffer.from(frame.buffer, frame.byteOffset, frame.byteLength);
-    if (!encoder.stdin.write(buffer)) {
-      // 背压：等排空再继续，否则内存里会攒下整段裸像素——正是这条管线要避免的东西。
-      await new Promise<void>((resolve) => encoder.stdin.once("drain", resolve));
+  try {
+    for (const frame of payload.frames) {
+      if (session.cancelled || session.prepareAbort.signal.aborted) {
+        throw new VideoDepthJobError("media-failed", "job was cancelled", false);
+      }
+      const buffer = Buffer.from(frame.buffer, frame.byteOffset, frame.byteLength);
+      if (!encoder.stdin.write(buffer)) {
+        // 背压：同时等排空、编码器退出/报错或取消，防磁盘满等早退场景永久卡死。
+        await waitForStdinDrain(session, encoder);
+      }
     }
+  } catch (error) {
+    disposeSession(session);
+    throw error;
   }
 }
 

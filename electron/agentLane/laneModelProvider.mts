@@ -23,7 +23,7 @@ import { modelCallFailure } from '../ai/runtimeVendorError.js';
 import { VendorRequestError } from '../shared/vendorFailure.js';
 import { describeAgentError } from '../ai/agentError.js';
 import { illegalHeaderRequestError } from '../jsonUtils.js';
-import { logWarn } from '../logging/logger.js';
+import { appVersion, logWarn } from '../logging/logger.js';
 
 export type { NomiStreamGuard } from './laneProviderGuard.mjs';
 
@@ -326,6 +326,10 @@ export async function createNomiProvider(input: NomiModelConfig, fetchRequest: t
   const native = protocol.streams();
   const requestOptions = <T extends StreamOptions>(options: T | undefined, recorder: ModelCallRecorder) => ({
     ...options,
+    // 对供应商报的是 Nomi，不是 pi。
+    identity: { userAgent: { custom: `Nomi/${appVersion()}` }, attribution: null },
+    // 等多久算断由我们的看门狗说（`LANE_STREAM_WATCHDOG`）；pi 自己那份数会变成一个请求头发出去。
+    timeoutMs: undefined,
     // pi requires a nonempty constructor key, even for keyless servers. This is
     // NOT a credential: the public null header suppression removes it on wire.
     ...(config.authType === 'none' ? { apiKey: 'nomi-keyless-constructor-only' } : {}),

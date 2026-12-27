@@ -290,8 +290,8 @@ describe('Three Generation Surfaces Parity — Goal Contract', () => {
       expect(gridContainer.querySelectorAll('[data-add-intent]')).toHaveLength(0)
 
       // 首行为画布分组（右侧有「生成全部」兜位）时，严格使用默认 align="start" 左缘对齐
-      const groupedNode1 = createGenerationNode({ id: 'grid-shot-g1', kind: 'image', title: '镜 1', categoryId: 'shots' })
-      const groupedNode2 = createGenerationNode({ id: 'grid-shot-g2', kind: 'image', title: '镜 2', categoryId: 'shots' })
+      const groupedNode1 = createGenerationNode({ id: 'grid-shot-g1', kind: 'image', title: '镜 1' })
+      const groupedNode2 = createGenerationNode({ id: 'grid-shot-g2', kind: 'image', title: '镜 2' })
       await act(async () => {
         useGenerationCanvasStore.getState().restoreSnapshot({
           nodes: [groupedNode1, groupedNode2],
@@ -448,7 +448,7 @@ describe('Three Generation Surfaces Parity — Goal Contract', () => {
         modelOptions: [gptImage],
         aspect: '16:9',
         onChangeAspect: () => {},
-        onUpdate: (patch) => patches.push(patch),
+        onUpdate: (edit) => patches.push(edit(shot)),
       }),
     )
     const modeSelect = capturedSelects.find(

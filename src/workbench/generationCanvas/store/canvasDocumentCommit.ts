@@ -30,7 +30,7 @@ import { bumpPersistRevision } from './canvasGuards'
 import { deriveTargetAfterConnect } from './canvasConnectDerivations'
 import { clearClipboard } from './canvasClipboard'
 import { reportSkippedEdges } from './canvasEdgeWrite'
-import { reconcileTimelineForNodeSetChange, reconcileTimelineForRestoredNodes } from './canvasTimelineBridge'
+import { reconcileTimelineForNodeSetChange, reconcileTimelineForRestoredNodes, travelPrimaryChange } from './canvasTimelineBridge'
 import { convergeStuckMidFlightNodes, normalizeStoreSnapshot, withoutDroppedPromptCopy } from './canvasSnapshotNormalizer'
 import { loadCanvas } from './canvasSavedForm'
 import { nodeRunOutcomePatch, reapplyLandedOutcomes, type HeldNodeOutcome } from './nodeRunOutcome'
@@ -62,6 +62,7 @@ function readOutcome(landed: Readonly<Record<string, unknown>>): HeldNodeOutcome
   if (landed.kind === 'content' && landed.contentJson && typeof landed.contentJson === 'object') return landed as unknown as HeldNodeOutcome
   if (landed.kind === 'status' && typeof landed.status === 'string') return landed as unknown as HeldNodeOutcome
   if (landed.kind === 'run-started' && landed.run && typeof landed.run === 'object') return landed as unknown as HeldNodeOutcome
+  if (landed.kind === 'host-open-run' && typeof landed.runId === 'string') return landed as unknown as HeldNodeOutcome
   return null
 }
 
@@ -331,14 +332,14 @@ export const createCanvasDocumentActions: CanvasSliceCreator<CanvasDocumentActio
   return {
     restoreSnapshot: (snapshot, projectId) => commit({ kind: 'load', snapshot, projectId }),
     applyEventTail: (events) => commit({ kind: 'load-tail', events }),
-    undo: () => {
+    undo: () => travelPrimaryChange('undo', () => {
       const restore = popUndo()
       if (restore) commit({ kind: 'rewind', restore, direction: 'undo' })
-    },
-    redo: () => {
+    }),
+    redo: () => travelPrimaryChange('redo', () => {
       const restore = popRedo()
       if (restore) commit({ kind: 'rewind', restore, direction: 'redo' })
-    },
+    }),
     applyExternalGraph: ({ base, next, restoredEdgeIds }) => commit({ kind: 'external', base, next, ...(restoredEdgeIds ? { restoredEdgeIds } : {}) }),
     restoreGraph: (nodes, edges) => commit({ kind: 'put-back', nodes, edges }),
     restoreNodeFields: (nodeId, meta, prompt) => commit({ kind: 'node-fields', nodeId, meta, prompt }),

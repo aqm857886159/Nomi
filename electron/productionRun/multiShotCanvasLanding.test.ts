@@ -187,7 +187,7 @@ describe('落地线带上参考（D2 第③步：发出读节点，参考必须�
 
 describe('buildMaterializeShotsPayload projects each shot\'s run state onto its node', () => {
   const job = (shotId: string, status: ProductionJob['status'], extra: Partial<ProductionJob> = {}): ProductionJob => ({
-    jobId: `job-${shotId}`, stageId: 'generate', status, attempt: 1, provider: 'apimart', model: 'video', idempotencyKey: `k-${shotId}`,
+    jobId: `job-${shotId}`, stageId: 'generate', status, attempt: 1, provider: 'apimart', model: 'kling-v3', taskKind: 'text_to_video', idempotencyKey: `k-${shotId}`,
     metadata: { shotId }, createdAt: NOW, updatedAt: NOW, ...extra,
   })
 
@@ -256,7 +256,8 @@ describe('buildMaterializeShotsPayload projects each shot\'s run state onto its 
         fs.writeFileSync(path.join(projectRoot, rel), `png-${index + 1}`)
         return { artifactId: `art-${index + 1}`, stageId: 'generate', jobId: 'job-s1', kind: 'image', status: 'ready', version: 1, projectRelativePath: rel, createdAt: NOW }
       })
-      const project = () => buildMaterializeShotsPayload(run([shot('s1')], [job('s1', 'ready')], artifacts), { projectRoot })!.shots[0]!
+      const imageShot = shot('s1', { candidate: { ...shot('s1').candidate, modelId: 'image', mode: 'text_to_image' } })
+      const project = () => buildMaterializeShotsPayload(run([imageShot], [job('s1', 'ready', { model: 'gpt-image-2', taskKind: 'text_to_image' })], artifacts), { projectRoot })!.shots[0]!
       const s1 = project()
       expect(s1.generation).toBeUndefined()
       expect(s1.runRecordId).toBe('production-job-s1')
@@ -286,7 +287,8 @@ describe('buildMaterializeShotsPayload projects each shot\'s run state onto its 
     try {
       const jobs: ProductionJob[] = [{ jobId: 'job-s1', stageId: 'generate', status: 'adopted', attempt: 1, provider: 'apimart', model: 'image', idempotencyKey: 'k', metadata: { shotId: 's1' }, createdAt: NOW, updatedAt: NOW }]
       const artifacts: ProductionArtifact[] = [{ artifactId: 'art-1', stageId: 'generate', jobId: 'job-s1', kind: 'image', status: 'ready', version: 1, projectRelativePath: rel, createdAt: NOW }]
-      const stuck = { ...run([shot('s1', { canvasDetached: true })], jobs, artifacts), status: 'needs_attention' as const }
+      const imageShot = shot('s1', { canvasDetached: true, candidate: { ...shot('s1').candidate, modelId: 'image', mode: 'text_to_image' } })
+      const stuck = { ...run([imageShot], jobs, artifacts), status: 'needs_attention' as const }
       const s1 = buildMaterializeShotsPayload(stuck, { projectRoot })!.shots[0]
       expect(s1).toMatchObject({ shotId: 's1', existingOnly: true })
       expect(s1.results?.[0]?.url).toBe(`nomi-local://asset/proj-1/${rel}`)
@@ -342,4 +344,280 @@ describe('landCanvasForRun lifecycle guard', () => {
     expect(result).toBe(false)
     expect(bindShotNodes).not.toHaveBeenCalled()
   })
+})
+
+describe('buildMaterializeShotsPayload · cross-kind isolation (#160)', () => {
+  function writeArtifactFile(projectRoot: string, rel: string, body = 'media'): void {
+    fs.mkdirSync(path.dirname(path.join(projectRoot, rel)), { recursive: true })
+    fs.writeFileSync(path.join(projectRoot, rel), body)
+  }
+
+  it.each(['with-task-kind', 'legacy-no-task-kind'] as const)(
+    'old image artifact on a video shot does not attach results or mark it done (%s)',
+    (variant) => {
+      const projectRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-kind-img-to-vid-'))
+      const rel = 'assets/generated/materialized/old-still.png'
+      writeArtifactFile(projectRoot, rel, 'fake-png')
+      try {
+        const videoShot = shot('s1', { candidate: { ...shot('s1').candidate, mode: 'text_to_video' } })
+        const jobs: ProductionJob[] = [{
+          jobId: 'job-img', stageId: 'generate', status: 'ready', attempt: 1,
+          provider: 'apimart', model: 'image', idempotencyKey: 'k-img',
+          ...(variant === 'with-task-kind' ? { taskKind: 'text_to_image' } : {}),
+          metadata: { shotId: 's1' }, createdAt: NOW, updatedAt: NOW,
+        }]
+        const artifacts: ProductionArtifact[] = [{
+          artifactId: 'art-img', stageId: 'generate', jobId: 'job-img',
+          kind: 'image', status: 'ready', version: 1, projectRelativePath: rel,
+          width: 1024, height: 1024, createdAt: NOW,
+        }]
+        const payload = buildMaterializeShotsPayload(run([videoShot], jobs, artifacts), { projectRoot })!
+        const projected = payload.shots[0]!
+        expect(projected.kind).toBe('video')
+        expect(projected.results).toBeUndefined()
+        expect(projected.runRecordId).toBeUndefined()
+        expect(projected.mediaDimensions).toBeUndefined()
+        expect(projected.generation).toEqual({ state: 'ended' })
+      } finally {
+        fs.rmSync(projectRoot, { recursive: true, force: true })
+      }
+    },
+  )
+
+  it('reverse: old video artifact on an image shot does not attach results', () => {
+    const projectRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-kind-vid-to-img-'))
+    const rel = 'assets/generated/materialized/old-clip.mp4'
+    writeArtifactFile(projectRoot, rel, 'fake-mp4')
+    try {
+      const imageShot = shot('s1', { candidate: { ...shot('s1').candidate, modelId: 'image', mode: 'text_to_image' } })
+      const jobs: ProductionJob[] = [{
+        jobId: 'job-vid', stageId: 'generate', status: 'ready', attempt: 1,
+        provider: 'apimart', model: 'video', idempotencyKey: 'k-vid', taskKind: 'text_to_video',
+        metadata: { shotId: 's1' }, createdAt: NOW, updatedAt: NOW,
+      }]
+      const artifacts: ProductionArtifact[] = [{
+        artifactId: 'art-vid', stageId: 'generate', jobId: 'job-vid',
+        kind: 'video', status: 'ready', version: 1, projectRelativePath: rel,
+        width: 1920, height: 1080, createdAt: NOW,
+      }]
+      const payload = buildMaterializeShotsPayload(run([imageShot], jobs, artifacts), { projectRoot })!
+      const projected = payload.shots[0]!
+      expect(projected.kind).toBe('image')
+      expect(projected.results).toBeUndefined()
+      expect(projected.runRecordId).toBeUndefined()
+      expect(projected.generation).toEqual({ state: 'ended' })
+    } finally {
+      fs.rmSync(projectRoot, { recursive: true, force: true })
+    }
+  })
+
+  it('keeps both image and video job results isolated by (shotId, kind) across kind switches', () => {
+    const projectRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-kind-both-'))
+    const imgRel = 'assets/generated/materialized/s1.png'
+    const vidRel = 'assets/generated/materialized/s1.mp4'
+    writeArtifactFile(projectRoot, imgRel, 'fake-png')
+    writeArtifactFile(projectRoot, vidRel, 'fake-mp4')
+    try {
+      const jobs: ProductionJob[] = [
+        { jobId: 'job-img', stageId: 'generate', status: 'ready', attempt: 1, provider: 'apimart', model: 'image', idempotencyKey: 'k-1', taskKind: 'text_to_image', metadata: { shotId: 's1' }, createdAt: NOW, updatedAt: NOW },
+        { jobId: 'job-vid', stageId: 'generate', status: 'ready', attempt: 2, provider: 'apimart', model: 'video', idempotencyKey: 'k-2', taskKind: 'text_to_video', metadata: { shotId: 's1' }, createdAt: NOW, updatedAt: NOW },
+      ]
+      const artifacts: ProductionArtifact[] = [
+        { artifactId: 'art-img', stageId: 'generate', jobId: 'job-img', kind: 'image', status: 'ready', version: 1, projectRelativePath: imgRel, createdAt: NOW },
+        { artifactId: 'art-vid', stageId: 'generate', jobId: 'job-vid', kind: 'video', status: 'ready', version: 1, projectRelativePath: vidRel, createdAt: NOW },
+      ]
+      const asVideo = buildMaterializeShotsPayload(run([shot('s1', { candidate: { ...shot('s1').candidate, mode: 'text_to_video' } })], jobs, artifacts), { projectRoot })!
+      expect(asVideo.shots[0]!.runRecordId).toBe('production-job-vid')
+      expect(asVideo.shots[0]!.results?.map((item) => item.type)).toEqual(['video'])
+
+      const asImage = buildMaterializeShotsPayload(run([shot('s1', { candidate: { ...shot('s1').candidate, mode: 'text_to_image' } })], jobs, artifacts), { projectRoot })!
+      expect(asImage.shots[0]!.runRecordId).toBe('production-job-img')
+      expect(asImage.shots[0]!.results?.map((item) => item.type)).toEqual(['image'])
+      expect(materializeShotsSignature(asVideo)).not.toBe(materializeShotsSignature(asImage))
+    } finally {
+      fs.rmSync(projectRoot, { recursive: true, force: true })
+    }
+  })
+
+  it('does not leak an old image failure onto a video shot, while projecting a video failure normally', () => {
+    const videoShot = shot('s1', { candidate: { ...shot('s1').candidate, mode: 'text_to_video' } })
+    const failedImgJob: ProductionJob = {
+      jobId: 'job-img-fail', stageId: 'generate', status: 'needs_attention', attempt: 1,
+      provider: 'apimart', model: 'image', idempotencyKey: 'k-1', taskKind: 'text_to_image',
+      errorCode: 'provider_task_failed', errorMessage: 'image failed',
+      metadata: { shotId: 's1' }, createdAt: NOW, updatedAt: NOW,
+    }
+    const afterSwitch = buildMaterializeShotsPayload(run([videoShot], [failedImgJob]), { projectRoot: null })!
+    expect(afterSwitch.shots[0]!.generation).toEqual({ state: 'ended' })
+
+    const failedVidJob: ProductionJob = {
+      jobId: 'job-vid-fail', stageId: 'generate', status: 'needs_attention', attempt: 2,
+      provider: 'apimart', model: 'video', idempotencyKey: 'k-2', taskKind: 'text_to_video',
+      errorCode: 'provider_task_failed', errorMessage: 'video failed',
+      metadata: { shotId: 's1' }, createdAt: NOW, updatedAt: NOW,
+    }
+    const afterVideoFail = buildMaterializeShotsPayload(run([videoShot], [failedImgJob, failedVidJob]), { projectRoot: null })!
+    expect(afterVideoFail.shots[0]!.generation).toMatchObject({ state: 'failed', runRecordId: 'production-job-vid-fail', message: 'video failed' })
+  })
+
+  it('preserves each kind failure independently when image and video jobs fail sequentially (both directions)', () => {
+    const imageShot = shot('s1', { candidate: { ...shot('s1').candidate, modelId: 'image', mode: 'text_to_image' } })
+    const videoShot = shot('s1', { candidate: { ...shot('s1').candidate, modelId: 'video', mode: 'text_to_video' } })
+
+    const imgFirst: ProductionJob[] = [
+      {
+        jobId: 'job-img-fail', stageId: 'generate', status: 'needs_attention', attempt: 1,
+        provider: 'apimart', model: 'image', idempotencyKey: 'k-1', taskKind: 'text_to_image',
+        errorCode: 'provider_task_failed', errorMessage: 'image failed',
+        metadata: { shotId: 's1' }, createdAt: '2026-08-25T00:00:00.000Z', updatedAt: NOW,
+      },
+      {
+        jobId: 'job-vid-fail', stageId: 'generate', status: 'needs_attention', attempt: 2,
+        provider: 'apimart', model: 'video', idempotencyKey: 'k-2', taskKind: 'text_to_video',
+        errorCode: 'provider_task_failed', errorMessage: 'video failed',
+        metadata: { shotId: 's1' }, createdAt: '2026-08-25T00:01:00.000Z', updatedAt: NOW,
+      },
+    ]
+    const backToImage = buildMaterializeShotsPayload(run([imageShot], imgFirst), { projectRoot: null })!
+    expect(backToImage.shots[0]!.generation).toMatchObject({ state: 'failed', runRecordId: 'production-job-img-fail', message: 'image failed' })
+    const asVideo = buildMaterializeShotsPayload(run([videoShot], imgFirst), { projectRoot: null })!
+    expect(asVideo.shots[0]!.generation).toMatchObject({ state: 'failed', runRecordId: 'production-job-vid-fail', message: 'video failed' })
+
+    const vidFirst: ProductionJob[] = [
+      { ...imgFirst[1]!, attempt: 1, createdAt: '2026-08-25T00:00:00.000Z' },
+      { ...imgFirst[0]!, attempt: 2, createdAt: '2026-08-25T00:01:00.000Z' },
+    ]
+    const backToVideo = buildMaterializeShotsPayload(run([videoShot], vidFirst), { projectRoot: null })!
+    expect(backToVideo.shots[0]!.generation).toMatchObject({ state: 'failed', runRecordId: 'production-job-vid-fail', message: 'video failed' })
+    const asImage = buildMaterializeShotsPayload(run([imageShot], vidFirst), { projectRoot: null })!
+    expect(asImage.shots[0]!.generation).toMatchObject({ state: 'failed', runRecordId: 'production-job-img-fail', message: 'image failed' })
+  })
+
+  it('does not let a legacy failure missing taskKind from an image node mark a video node as error (and reverse)', () => {
+    const nodeKinds = new Map<string, 'image' | 'video'>([
+      ['node-img-1', 'image'],
+      ['node-vid-1', 'video'],
+    ])
+    const resolveNodeKind = (nodeId: string) => nodeKinds.get(nodeId)
+
+    const legacyImgFail: ProductionJob = {
+      jobId: 'job-legacy-img-fail', stageId: 'generate', status: 'needs_attention', attempt: 1,
+      provider: 'apimart', model: 'custom-legacy-model', idempotencyKey: 'k-legacy-img',
+      nodeId: 'node-img-1', errorCode: 'provider_task_failed', errorMessage: 'legacy image failed',
+      metadata: { shotId: 's1' }, createdAt: NOW, updatedAt: NOW,
+    }
+    const videoShot = shot('s1', { nodeId: 'node-vid-1', candidate: { ...shot('s1').candidate, mode: 'text_to_video' } })
+    const imageShot = shot('s1', { nodeId: 'node-img-1', candidate: { ...shot('s1').candidate, modelId: 'image', mode: 'text_to_image' } })
+
+    // With node kind resolver: image legacy failure never marks video node as error, but preserves same-kind image failure.
+    expect(buildMaterializeShotsPayload(run([videoShot], [legacyImgFail]), { projectRoot: null, resolveNodeKind })!.shots[0]!.generation)
+      .toEqual({ state: 'ended' })
+    expect(buildMaterializeShotsPayload(run([imageShot], [legacyImgFail]), { projectRoot: null, resolveNodeKind })!.shots[0]!.generation)
+      .toMatchObject({ state: 'failed', runRecordId: 'production-job-legacy-img-fail', message: 'legacy image failed' })
+
+    // Even without resolveNodeKind: unknown-kind or node-mismatched legacy failure never contaminates video node.
+    expect(buildMaterializeShotsPayload(run([videoShot], [legacyImgFail]), { projectRoot: null })!.shots[0]!.generation)
+      .toEqual({ state: 'ended' })
+    const legacyImgModelFail: ProductionJob = { ...legacyImgFail, jobId: 'job-legacy-img-model', model: 'image', nodeId: undefined }
+    expect(buildMaterializeShotsPayload(run([videoShot], [legacyImgModelFail]), { projectRoot: null })!.shots[0]!.generation)
+      .toEqual({ state: 'ended' })
+
+    // Reverse (video -> image): legacy video failure never marks image node as error, while preserving same-kind video failure.
+    const legacyVidFail: ProductionJob = {
+      jobId: 'job-legacy-vid-fail', stageId: 'generate', status: 'needs_attention', attempt: 1,
+      provider: 'apimart', model: 'custom-legacy-model', idempotencyKey: 'k-legacy-vid',
+      nodeId: 'node-vid-1', errorCode: 'provider_task_failed', errorMessage: 'legacy video failed',
+      metadata: { shotId: 's1' }, createdAt: NOW, updatedAt: NOW,
+    }
+    expect(buildMaterializeShotsPayload(run([imageShot], [legacyVidFail]), { projectRoot: null, resolveNodeKind })!.shots[0]!.generation)
+      .toEqual({ state: 'ended' })
+    expect(buildMaterializeShotsPayload(run([videoShot], [legacyVidFail]), { projectRoot: null, resolveNodeKind })!.shots[0]!.generation)
+      .toMatchObject({ state: 'failed', runRecordId: 'production-job-legacy-vid-fail', message: 'legacy video failed' })
+    expect(buildMaterializeShotsPayload(run([imageShot], [legacyVidFail]), { projectRoot: null })!.shots[0]!.generation)
+      .toEqual({ state: 'ended' })
+    const legacyVidModelFail: ProductionJob = { ...legacyVidFail, jobId: 'job-legacy-vid-model', model: 'video', nodeId: undefined }
+    expect(buildMaterializeShotsPayload(run([imageShot], [legacyVidModelFail]), { projectRoot: null })!.shots[0]!.generation)
+      .toEqual({ state: 'ended' })
+  })
+
+  it('literal "image" / "video" as job.model (not in builtInModeManifest) fails closed and does NOT project failed', () => {
+    const imageShot = shot('s1', { candidate: { ...shot('s1').candidate, modelId: 'gpt-image-2', mode: 'text_to_image' } })
+    const videoShot = shot('s1', { candidate: { ...shot('s1').candidate, modelId: 'kling-v3', mode: 'text_to_video' } })
+
+    const literalImgFail: ProductionJob = {
+      jobId: 'job-literal-img', stageId: 'generate', status: 'needs_attention', attempt: 1,
+      provider: 'apimart', model: 'image', idempotencyKey: 'k-lit-img',
+      errorCode: 'provider_task_failed', errorMessage: 'literal image model failed',
+      metadata: { shotId: 's1' }, createdAt: NOW, updatedAt: NOW,
+    }
+    const literalVidFail: ProductionJob = {
+      jobId: 'job-literal-vid', stageId: 'generate', status: 'needs_attention', attempt: 1,
+      provider: 'apimart', model: 'video', idempotencyKey: 'k-lit-vid',
+      errorCode: 'provider_task_failed', errorMessage: 'literal video model failed',
+      metadata: { shotId: 's1' }, createdAt: NOW, updatedAt: NOW,
+    }
+    expect(buildMaterializeShotsPayload(run([imageShot], [literalImgFail]), { projectRoot: null })!.shots[0]!.generation)
+      .toEqual({ state: 'ended' })
+    expect(buildMaterializeShotsPayload(run([videoShot], [literalVidFail]), { projectRoot: null })!.shots[0]!.generation)
+      .toEqual({ state: 'ended' })
+
+    // Positive control: a real single-kind built-in manifest model infers its kind and projects failed only for that kind.
+    const builtInImgFail: ProductionJob = { ...literalImgFail, jobId: 'job-builtin-img', model: 'gpt-image-2' }
+    const builtInVidFail: ProductionJob = { ...literalVidFail, jobId: 'job-builtin-vid', model: 'kling-v3' }
+    expect(buildMaterializeShotsPayload(run([imageShot], [builtInImgFail]), { projectRoot: null })!.shots[0]!.generation)
+      .toMatchObject({ state: 'failed', runRecordId: 'production-job-builtin-img' })
+    expect(buildMaterializeShotsPayload(run([videoShot], [builtInImgFail]), { projectRoot: null })!.shots[0]!.generation)
+      .toEqual({ state: 'ended' })
+    expect(buildMaterializeShotsPayload(run([videoShot], [builtInVidFail]), { projectRoot: null })!.shots[0]!.generation)
+      .toMatchObject({ state: 'failed', runRecordId: 'production-job-builtin-vid' })
+    expect(buildMaterializeShotsPayload(run([imageShot], [builtInVidFail]), { projectRoot: null })!.shots[0]!.generation)
+      .toEqual({ state: 'ended' })
+  })
+
+  it.each(['ready', 'adopted'] as const)(
+    'cross-node legacy %s artifact (job.nodeId !== shot.nodeId, no taskKind) is ignored and does NOT overwrite target node newer failure',
+    (legacyStatus) => {
+      const projectRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-cross-node-legacy-'))
+      const rel = 'assets/generated/materialized/cross-node-old.mp4'
+      writeArtifactFile(projectRoot, rel, 'fake-mp4')
+      try {
+        const videoShot = shot('s1', {
+          nodeId: 'node-vid-target',
+          candidate: { ...shot('s1').candidate, modelId: 'kling-v3', mode: 'text_to_video' },
+        })
+        const crossNodeLegacyJob: ProductionJob = {
+          jobId: 'job-legacy-other-node', stageId: 'generate', status: legacyStatus, attempt: 1,
+          provider: 'apimart', model: 'custom-legacy-model', idempotencyKey: 'k-old',
+          nodeId: 'node-img-other',
+          metadata: { shotId: 's1' }, createdAt: '2026-08-25T00:00:00.000Z', updatedAt: NOW,
+        }
+        const newerTargetFailure: ProductionJob = {
+          jobId: 'job-target-fail', stageId: 'generate', status: 'needs_attention', attempt: 2,
+          provider: 'apimart', model: 'kling-v3', taskKind: 'text_to_video', idempotencyKey: 'k-new',
+          nodeId: 'node-vid-target', errorCode: 'provider_task_failed', errorMessage: 'target video failed',
+          metadata: { shotId: 's1' }, createdAt: '2026-08-25T00:01:00.000Z', updatedAt: NOW,
+        }
+        const artifacts: ProductionArtifact[] = [{
+          artifactId: 'art-cross-node', stageId: 'generate', jobId: 'job-legacy-other-node',
+          kind: 'video', status: 'ready', version: 1, projectRelativePath: rel,
+          width: 1920, height: 1080, createdAt: '2026-08-25T00:00:00.000Z',
+        }]
+        const payload = buildMaterializeShotsPayload(
+          run([videoShot], [crossNodeLegacyJob, newerTargetFailure], artifacts),
+          { projectRoot, resolveNodeKind: (nodeId) => (nodeId === 'node-vid-target' ? 'video' : 'image') },
+        )!
+        const projected = payload.shots[0]!
+        expect(projected.results).toBeUndefined()
+        expect(projected.runRecordId).toBeUndefined()
+        expect(projected.mediaDimensions).toBeUndefined()
+        expect(projected.generation).toMatchObject({
+          state: 'failed',
+          runRecordId: 'production-job-target-fail',
+          message: 'target video failed',
+        })
+      } finally {
+        fs.rmSync(projectRoot, { recursive: true, force: true })
+      }
+    },
+  )
 })

@@ -295,6 +295,10 @@
     {
       "file": "src/workbench/assets/referenceTagExtension.ts",
       "reason": "只问列表开没开着，开着时那颗标签不出；标签另有板 PromptReferenceTab"
+    },
+    {
+      "file": "src/workbench/generationCanvas/spend/confirmEnter.ts",
+      "reason": "只借用「输入法正在选字」的判断来决定哪一下回车算确认花钱，不出 / 菜单。"
     }
   ],
   "priorDecisions": [

@@ -65,7 +65,7 @@ describe('BaseGenerationNode hover timeline handle (R256-04)', () => {
   })
 
   it('reserves right-side space on NodeLabelRow when timeline hover handle is active', () => {
-    const html = renderToStaticMarkup(React.createElement(NodeLabelRow, { reserveTimelineHandle: true }, 'Title'))
+    const html = renderToStaticMarkup(<NodeLabelRow reserveTimelineHandle>Title</NodeLabelRow>)
     expect(html).toContain('right-11')
   })
 })

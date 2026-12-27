@@ -124,7 +124,7 @@
       "id": "tab.tag",
       "label": "写完名字，字后面跟出「头像 连上 tab」；字早写好的卡末尾写「连上 N 张」；写「图2」出第二张的头像和名字；长名字写一半，灰字补全；放满写「已满 N 张」、没有键帽",
       "anchor": "[data-board=\"tab.tag\"]",
-      "status": "in-progress",
+      "status": "implemented",
       "owner": "feat/tab-connects-reference",
       "component": {
         "file": "src/workbench/assets/PromptReferenceTag.tsx",
@@ -143,7 +143,7 @@
       "id": "tab.all",
       "label": "还有别的没连时跟着「全部 N 张 ⇧tab」，N 是真能连上的张数；只剩一张不出这一截",
       "anchor": "[data-board=\"tab.all\"]",
-      "status": "in-progress",
+      "status": "implemented",
       "owner": "feat/tab-connects-reference",
       "component": {
         "file": "src/workbench/assets/PromptReferenceTag.tsx",
@@ -161,7 +161,7 @@
       "id": "tab.face",
       "label": "小方格里认得出人：有脸就只取脸（系统自带的找脸，本机算），没有脸取图的上部；字里前面的字就是这个名字时只留头像，否则照旧带名字",
       "anchor": "[data-board=\"tab.face\"]",
-      "status": "in-progress",
+      "status": "implemented",
       "owner": "feat/tab-connects-reference",
       "component": {
         "file": "src/workbench/assets/referenceTagExtension.ts",
@@ -175,7 +175,7 @@
       "id": "tab.swap",
       "label": "两张卡同名时头像上多一个小箭头，点开换一张：头像、参考、线一起换，张数不变",
       "anchor": "[data-board=\"tab.swap\"]",
-      "status": "in-progress",
+      "status": "implemented",
       "owner": "feat/tab-connects-reference",
       "component": {
         "file": "src/workbench/assets/AssetMentionChip.tsx",
@@ -191,7 +191,7 @@
       "id": "tab.plus",
       "label": "参考那一排只剩一个 +，在最左边；点开和打 @ 是同一张列表，底部从画布点选、上传参考",
       "anchor": "[data-board=\"tab.plus\"]",
-      "status": "in-progress",
+      "status": "implemented",
       "owner": "feat/tab-connects-reference",
       "component": {
         "file": "src/workbench/assets/AssetReference.tsx",
@@ -207,7 +207,7 @@
       "id": "tab.role",
       "label": "@ 清单里名字后面写它是角色、场景还是道具；普通图片和素材库的不写",
       "anchor": "[data-board=\"tab.role\"]",
-      "status": "in-progress",
+      "status": "implemented",
       "owner": "feat/tab-connects-reference",
       "component": {
         "file": "src/workbench/assets/AssetMentionSuggestionList.tsx",
@@ -224,7 +224,7 @@
       "id": "tab.full-mark",
       "label": "放满了在最后一格右边写「3/3」，不再在每一格上标 ①②③",
       "anchor": "[data-board=\"tab.full-mark\"]",
-      "status": "in-progress",
+      "status": "implemented",
       "owner": "feat/tab-connects-reference",
       "component": {
         "file": "src/workbench/assets/AssetReference.tsx",

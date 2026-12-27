@@ -1,4 +1,4 @@
-import { selectCompositionAspectRatio, selectCompositionQuality, selectCompositionResolution } from '../timeline/composition'
+import { selectPrimaryAspect, selectCompositionQuality, selectCompositionResolution } from '../timeline/composition'
 import { computeTimelineDuration } from '../timeline/timelineMath'
 import type { TimelineState } from '../timeline/timelineTypes'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
@@ -158,7 +158,7 @@ export async function exportProductionTimeline(projectId: string) {
       projectId,
       timeline: state.timeline,
       generationNodes: useGenerationCanvasStore.getState().nodes,
-      aspectRatio: selectCompositionAspectRatio(state),
+      aspectRatio: selectPrimaryAspect(state),
       resolution: selectCompositionResolution(state),
       quality: selectCompositionQuality(state),
     })

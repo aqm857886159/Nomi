@@ -13,7 +13,9 @@ import test from 'node:test'
 
 import { REPO_ROOT } from './check-board-parity.mjs'
 import { buildApproval } from './coord-approve.mjs'
-import { checkIndependentAcceptance, evaluatePrBody } from './pr-body-criteria.mjs'
+import { checkBoardClaim, checkIndependentAcceptance, evaluatePrBody } from './pr-body-criteria.mjs'
+import { checkRoutingEvidence, inferRoutes } from './pr-judgement-lib.mjs'
+import { pinScenarioPolicy } from './perf-scenarios-lib.mjs'
 import { boardApprovalSubject, checkSuppressionContracts, ciApprovals, localApprovals, pushApprovals, suppressionApprovalSubject } from './lib/coordApprovals.mjs'
 import { gitPaths } from './lib/gitPaths.mjs'
 import { readTreeTexts } from './lib/walkthroughBaselineGuard.mjs'
@@ -87,16 +89,21 @@ const RAW_127 = JSON.stringify({ machine: 'm', commit: 'abc1234', date: '2026-10
 const perfBody = `${CARD}\n## 验收证据\n- perf-scenario：sample-type 中位数 20 / p95 127 / 预算 100 / 原始结果 tests/perf/results/sample-type.json\n- ui-mockup：未验证：工具未建`
 const perfFiles = [{ path: 'src/workbench/generationCanvas/x.ts', status: 'M' }, { path: 'tests/perf/scenarios/sample-type.json', status: 'M' }]
 const perfRun = (known, approvals) => evalBody(perfBody.replace(/## 独立验收[\s\S]*?实现线：I-x\n?/, ''), { files: perfFiles, scenarios: known, evidence: { readRaw: () => RAW_127, approvals } })
+const perfBudgetRun = (known, approvals) => {
+  const pinned = pinScenarioPolicy(known, approvals)
+  const evidence = checkRoutingEvidence(perfBody, ['perf'], TABLE, CREATED, pinned.known, { readRaw: () => RAW_127 })
+  return { blocked: pinned.blocked || !evidence.ok, lines: [...pinned.lines, ...evidence.lines] }
+}
 
 test('B1·可信 base 的场景比 p95、p95 127 超预算 100：红（基线对照）', () => {
-  const result = perfRun(scenarioFiles(sc(), null), ciApprovals)
+  const result = perfBudgetRun(scenarioFiles(sc(), null), ciApprovals)
   assert.equal(result.blocked, true, text(result))
   assert.match(text(result), /p95 127/)
 })
 
 test('B1·PR 把同一场景改成按中位数比（放宽）：CI 入口仍按 base 判红并提示待协调确认；本机入口没有确认记录红', () => {
   const relaxed = sc({ budgetStatistic: 'median' })
-  const ci = perfRun(scenarioFiles(sc(), relaxed), ciApprovals)
+  const ci = perfBudgetRun(scenarioFiles(sc(), relaxed), ciApprovals)
   assert.equal(ci.blocked, true, text(ci))
   assert.match(text(ci), /待协调确认/)
   const local = perfRun(scenarioFiles(sc(), relaxed), noRecords())
@@ -107,7 +114,7 @@ test('B1·PR 把同一场景改成按中位数比（放宽）：CI 入口仍按 
 
 test('B1·改预算 / p95Budget / 欠账 / 噪声基线 / 主指标放宽，同样按 base 判', () => {
   for (const relaxed of [sc({ budget: 200 }), sc({ budgetStatistic: 'median', p95Budget: 500 }), sc({ budgetDebt: { owner: 'P-x', state: 'assigned', note: '先欠着不修', since: '2026-10-21' }, baseline: { median: 20, p95: 127, runs: 5, machine: 'm', date: 'd', commit: 'c' } }), sc({ metrics: ['longTasks'] })]) {
-    const result = perfRun(scenarioFiles(sc(), relaxed), ciApprovals)
+    const result = perfBudgetRun(scenarioFiles(sc(), relaxed), ciApprovals)
     assert.equal(result.blocked, true, `${JSON.stringify(relaxed).slice(0, 80)}\n${text(result)}`)
   }
 })
@@ -155,19 +162,21 @@ const boardsOf = (manifest, name = 'Foo') => ({ [name]: manifest })
 const FOO = { board: 'Foo', elements: [ELEMENT({ status: 'implemented', assertions: ['x'] }), ELEMENT({ id: 'b', status: 'implemented', assertions: ['x'] })] }
 const claimBody = (claim) => `${CARD.split('## 独立验收')[0]}\n## 拍板图\n${claim}\n${NOT_APPLICABLE_PERF}`
 
-test('B2·空认领（空串 / 逗号 / 中文逗号 / 顿号 / 空白的各种组合）不算认领：完整入口红', () => {
+test('B2·空认领（空串 / 逗号 / 中文逗号 / 顿号 / 空白的各种组合）不算认领：checkBoardClaim 判红', () => {
+  const inferred = inferRoutes(tsxModified, '', TABLE)
   for (const junk of [',', '，', '、', ' , ', '，，、', ', ，、 ', '、、、,', ' ，  ,']) {
-    const result = evalBody(claimBody(`- Foo: ${junk}`), { files: tsxModified, evidence: { boards: boardsOf(FOO) } })
-    assert.equal(result.blocked, true, `${JSON.stringify(junk)}\n${text(result)}`)
+    const result = checkBoardClaim(claimBody(`- Foo: ${junk}`), { inferred, files: tsxModified, strict: true, table: TABLE, boards: boardsOf(FOO) })
+    assert.equal(result.ok, false, `${JSON.stringify(junk)}\n${text(result)}`)
     assert.match(text(result), /没有元素 id|没有合法的元素 id/)
   }
-  const ok = evalBody(claimBody('- Foo: a、 b'), { files: tsxModified, evidence: { boards: boardsOf(FOO), baseBoards: boardsOf(FOO) } })
-  assert.equal(ok.blocked, false, text(ok))
+  const ok = checkBoardClaim(claimBody('- Foo: a、 b'), { inferred, files: tsxModified, strict: true, table: TABLE, boards: boardsOf(FOO), baseBoards: boardsOf(FOO) })
+  assert.equal(ok.ok, true, text(ok))
 })
 
 test('B2·认领里夹着非法的 id（带引号 / 斜杠）→ 红', () => {
-  const result = evalBody(claimBody('- Foo: a, "b";rm'), { files: tsxModified, evidence: { boards: boardsOf(FOO) } })
-  assert.equal(result.blocked, true)
+  const inferred = inferRoutes(tsxModified, '', TABLE)
+  const result = checkBoardClaim(claimBody('- Foo: a, "b";rm'), { inferred, files: tsxModified, strict: true, table: TABLE, boards: boardsOf(FOO) })
+  assert.equal(result.ok, false)
 })
 
 // ── B3 新增生产 tsx 不许用例外（含 src/design/components）；改令牌可以 ───────────────────────────────────────────
@@ -175,8 +184,9 @@ const exceptionBody = (reason = '只调整了一个令牌的颜色值，不增�
 
 test('B3·新增 src/design/components/NewPanel.tsx + 例外 → 红；新增 src/workbench 下同理 → 红', () => {
   for (const file of ['src/design/components/NewPanel.tsx', 'src/workbench/NewPanel.tsx', 'src/design/NewThing.tsx']) {
-    const result = evalBody(exceptionBody(), { files: [{ path: file, status: 'A' }] })
-    assert.equal(result.blocked, true, `${file}\n${text(result)}`)
+    const files = [{ path: file, status: 'A' }]
+    const result = checkBoardClaim(exceptionBody(), { inferred: inferRoutes(files, '', TABLE), files, strict: true, table: TABLE })
+    assert.equal(result.ok, false, `${file}\n${text(result)}`)
     assert.match(text(result), /新增了界面文件/)
   }
 })
@@ -189,7 +199,7 @@ test('B3·只改令牌 / 样式（改动已有文件）可以用例外 → 绿�
 })
 
 test('B3·理由是重复字符（哈哈哈哈哈哈哈哈）→ 红（S2）', () => {
-  assert.equal(evalBody(exceptionBody('哈哈哈哈哈哈哈哈'), { files: tsxModified }).blocked, true)
+  assert.equal(checkBoardClaim(exceptionBody('哈哈哈哈哈哈哈哈'), { inferred: inferRoutes(tsxModified, '', TABLE), files: tsxModified, strict: true, table: TABLE }).ok, false)
 })
 
 // ── B4 清单的批准身份 ───────────────────────────────────────────────────────────────────────────────────────
