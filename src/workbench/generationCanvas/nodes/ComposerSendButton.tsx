@@ -44,13 +44,37 @@ export type ComposerSendLowBalanceProp = {
   onTopUp: () => void
 }
 
+function chainEvent<E>(
+  first: ((event: E) => void) | undefined,
+  second: ((event: E) => void) | undefined,
+): ((event: E) => void) | undefined {
+  if (!first) return second
+  if (!second) return first
+  return (event: E) => {
+    first(event)
+    second(event)
+  }
+}
+
 // 未启用约价时只保留布局、子节点和原生说明，Radix 注入的状态、描述和事件均不透传。
 const CostTriggerSpan = React.forwardRef<HTMLSpanElement, React.ComponentPropsWithoutRef<'span'> & {
   active: boolean
   inactiveTitle?: string
-}>(function CostTriggerSpan({ active, inactiveTitle, className, children, ...triggerProps }, ref) {
+  disabledHandlers?: Pick<React.ComponentPropsWithoutRef<'span'>, 'onClick' | 'onPointerEnter' | 'onPointerLeave' | 'onMouseEnter' | 'onMouseLeave'>
+}>(function CostTriggerSpan({ active, inactiveTitle, disabledHandlers, className, children, ...triggerProps }, ref) {
+  const { onClick, onPointerEnter, onPointerLeave, onMouseEnter, onMouseLeave, ...restTriggerProps } = triggerProps
+  const spanProps = active
+    ? {
+        ...restTriggerProps,
+        onClick: chainEvent(onClick, disabledHandlers?.onClick),
+        onPointerEnter: chainEvent(onPointerEnter, disabledHandlers?.onPointerEnter),
+        onPointerLeave: chainEvent(onPointerLeave, disabledHandlers?.onPointerLeave),
+        onMouseEnter: chainEvent(onMouseEnter, disabledHandlers?.onMouseEnter),
+        onMouseLeave: chainEvent(onMouseLeave, disabledHandlers?.onMouseLeave),
+      }
+    : { title: inactiveTitle, ...disabledHandlers }
   return (
-    <span ref={ref} className={className} {...(active ? triggerProps : { title: inactiveTitle })}>
+    <span ref={ref} className={className} {...spanProps}>
       {children}
     </span>
   )
@@ -69,6 +93,7 @@ const CostTriggerSpan = React.forwardRef<HTMLSpanElement, React.ComponentPropsWi
  */
 export function ComposerSendButton({
   label, busy = false, disabled = false, ariaLabel, title, onClick, attrs, cost, lowBalance,
+  onDisabledHoverChange, onDisabledClick,
 }: {
   /** 钮上的字（分镜传「生成」）；不传 = 圆形 ↑。 */
   label?: string
@@ -89,6 +114,9 @@ export function ComposerSendButton({
    * 余额不够时的缺额与去充值（板 ModelSurfaces cost.low-balance）。只有画布圆钮用；忙着或余额未知时不出现。
    */
   lowBalance?: ComposerSendLowBalanceProp
+  /** 禁用时指向修复目标（如模型不可用 → 指向模型钮）：悬停高亮目标，点击把焦点落到目标上。 */
+  onDisabledHoverChange?: (hovered: boolean) => void
+  onDisabledClick?: (event: React.MouseEvent<HTMLSpanElement>) => void
 }): JSX.Element {
   const { t } = useTranslation()
   // 底栏窄时第①步让法：带字钮只剩「↑」。让到第几步只在 InlineParameterBar 算一次、经 context 发来；不在底栏里 = 默认不收。
@@ -133,6 +161,18 @@ export function ComposerSendButton({
   const activeUnit: ComposerSendCostUnit | 'none' = cost?.unit ?? 'credits'
   const usesCostTooltip = !label && !busy && !lowBalance && cost !== undefined
   const showPrice = usesCostTooltip && !hasUnitSwitcher && credits !== undefined
+  const hasDisabledRedirect = Boolean(disabled && !busy && onDisabledClick)
+  const disabledHandlers = disabled && !busy && (onDisabledClick || onDisabledHoverChange)
+    ? {
+        ...(onDisabledClick ? { onClick: (event: React.MouseEvent<HTMLSpanElement>) => { event.stopPropagation(); onDisabledClick(event) } } : {}),
+        ...(onDisabledHoverChange ? {
+          onPointerEnter: () => onDisabledHoverChange(true),
+          onPointerLeave: () => onDisabledHoverChange(false),
+          onMouseEnter: () => onDisabledHoverChange(true),
+          onMouseLeave: () => onDisabledHoverChange(false),
+        } : {}),
+      }
+    : undefined
   const unitMenu = usesCostTooltip && hasUnitSwitcher && cost.unitOptions && cost.onUnitChange ? (
     <SendCostUnitMenuButton
       displayText={credits}
@@ -248,12 +288,16 @@ export function ComposerSendButton({
           <CostTriggerSpan
             active={usesCostTooltip}
             inactiveTitle={title}
+            disabledHandlers={disabledHandlers}
             data-send-cost-trigger={usesCostTooltip ? '' : undefined}
             data-send-cost-group={unitMenu ? '' : undefined}
             data-board={unitMenu ? cost?.boardAnchor : undefined}
-            className={unitMenu
-              ? '-my-0.5 -mr-0.5 inline-flex h-[34px] shrink-0 items-center gap-1 rounded-pill bg-nomi-ink-10 py-0 pl-1 pr-0.5'
-              : 'inline-flex shrink-0'}
+            className={cn(
+              unitMenu
+                ? '-my-0.5 -mr-0.5 inline-flex h-[34px] shrink-0 items-center gap-1 rounded-pill bg-nomi-ink-10 py-0 pl-1 pr-0.5'
+                : 'inline-flex shrink-0',
+              hasDisabledRedirect && 'cursor-pointer',
+            )}
             onPointerEnter={handleCostTriggerPointerEnter}
             onPointerLeave={handleCostTriggerPointerLeaveOrDown}
             onPointerDown={handleCostTriggerPointerLeaveOrDown}
@@ -267,10 +311,11 @@ export function ComposerSendButton({
                     sendPress,
                     'inline-flex h-[30px] w-[30px] shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-nomi-ink text-nomi-paper',
                     'hover:enabled:bg-nomi-accent disabled:cursor-not-allowed disabled:bg-nomi-ink-20 disabled:text-nomi-ink-40',
+                    hasDisabledRedirect && 'pointer-events-none',
                   )
                 : showPrice
-                  ? cn('group -my-0.5 -mr-0.5 inline-flex h-[34px] shrink-0 cursor-pointer items-center gap-1.5 rounded-pill border-0 bg-nomi-ink-10 py-0 pl-2.5 pr-0.5 disabled:cursor-not-allowed', sendPress)
-                  : cn(GENERATE_BUTTON_CLASS, sendPress)}
+                  ? cn('group -my-0.5 -mr-0.5 inline-flex h-[34px] shrink-0 cursor-pointer items-center gap-1.5 rounded-pill border-0 bg-nomi-ink-10 py-0 pl-2.5 pr-0.5 disabled:cursor-not-allowed', sendPress, hasDisabledRedirect && 'pointer-events-none')
+                  : cn(GENERATE_BUTTON_CLASS, sendPress, hasDisabledRedirect && 'pointer-events-none')}
               aria-label={ariaLabel}
               aria-description={usesCostTooltip ? cost?.description : undefined}
               aria-busy={busy}

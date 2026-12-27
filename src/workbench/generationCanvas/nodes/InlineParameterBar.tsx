@@ -23,6 +23,14 @@ import { ParameterOptionGroup, ParameterPanelGroup } from './controls/ParameterC
 import { NODE_SCROLL_REGION_CLASS_NAME } from './nodeScrollRegionClassName'
 import { CatalogStatusNote, ComposerFooterConnectButton, EmptyModelCatalogControl } from './InlineParameterBarParts'
 
+function stripSendDisabledTarget(
+  send: NonNullable<ComposerFooterSlots['send']>,
+): React.ComponentProps<typeof ComposerSendButton> {
+  const { disabledTarget, ...rest } = send
+  void disabledTarget
+  return rest
+}
+
 function revealInScrollParent(el: HTMLElement): void {
   let scroller: HTMLElement | null = el.parentElement
   while (scroller) {
@@ -143,7 +151,10 @@ export type ComposerFooterSlots = {
   /** 数量这类紧挨「走」钮左边的东西。 */
   trailing?: React.ReactNode
   /** 最右的生成钮只交数据，唯一实例由底栏画。状态标签放 trailing。 */
-  send?: React.ComponentProps<typeof ComposerSendButton>
+  send?: React.ComponentProps<typeof ComposerSendButton> & {
+    /** 禁用原因为模型不可用时指到左侧模型钮：悬停高亮、点击聚焦模型钮，模型钮本身也挂上这句原因。 */
+    disabledTarget?: 'model'
+  }
   /** 未连模型时最右「连接模型」主按钮的悬停说明（O1a-canvas entry.composer-connect）。 */
   connectTooltip?: string
   /** 只放流式布局放不下就整颗换行（分镜行最窄一档）；画布一行不换。 */
@@ -403,6 +414,25 @@ export default function InlineParameterBar({
 
   const controlWiring = { meta, onCatalogControlChange, onParameterControlChange }
   const showFooterConnect = noUsableModels && isConfirmedEmptyCatalogStatus(modelCatalogStatus.status) && Boolean(footer?.send)
+  const sendConfig = footer?.send
+  const sendDisabled = Boolean(
+    sendConfig?.disabled
+    || (noUsableModels && (
+      modelCatalogStatus.status === 'loading'
+      || modelCatalogStatus.status === 'api_unreachable'
+      || modelCatalogStatus.status === 'incomplete'
+    )),
+  )
+  const pointsToModel = Boolean(sendDisabled && !sendConfig?.busy && sendConfig?.disabledTarget === 'model')
+  const [modelPointed, setModelPointed] = React.useState(false)
+  const highlightModel = pointsToModel && modelPointed
+  const modelButtonTitle = pointsToModel ? sendConfig?.title : undefined
+  const focusModelButton = React.useCallback(() => {
+    const trigger = footerRowRef.current?.querySelector<HTMLButtonElement>('[data-bar-segment="model-params"] button')
+    if (!trigger) return
+    trigger.focus({ preventScroll: true })
+    setModelPointed(true)
+  }, [])
 
   /**
    * 有底栏就把参数格放进整条底栏（四处同一份排法）；没有就只交参数格。
@@ -429,17 +459,12 @@ export default function InlineParameterBar({
             <ComposerFooterConnectButton connectTooltip={footer.connectTooltip} />
           ) : (
             <ComposerBarYieldContext.Provider value={yieldContext}>
-              {footer.send ? (
+              {sendConfig ? (
                 <ComposerSendButton
-                  {...footer.send}
-                  disabled={
-                    footer.send.disabled
-                    || (noUsableModels && (
-                      modelCatalogStatus.status === 'loading'
-                      || modelCatalogStatus.status === 'api_unreachable'
-                      || modelCatalogStatus.status === 'incomplete'
-                    ))
-                  }
+                  {...stripSendDisabledTarget(sendConfig)}
+                  disabled={sendDisabled}
+                  onDisabledHoverChange={pointsToModel ? setModelPointed : sendConfig.onDisabledHoverChange}
+                  onDisabledClick={pointsToModel ? focusModelButton : sendConfig.onDisabledClick}
                 />
               ) : null}
             </ComposerBarYieldContext.Provider>
@@ -451,7 +476,7 @@ export default function InlineParameterBar({
       <div className={cn('flex w-full min-w-0 shrink-0 flex-col', footer.className)} {...footer.attrs}>
         {yielding ? (
           <div ref={footerRowRef} data-node-composer-footer data-node-composer-footer-wrapped={yieldStep.wrapped ? 'true' : undefined} className="flex w-full min-w-0 flex-wrap items-center gap-1.5">
-            <div data-bar-segment="model-params" className="flex min-w-0 max-w-full items-center">{params}</div>
+            <div data-bar-segment="model-params" data-model-pointed={highlightModel ? 'true' : undefined} className="flex min-w-0 max-w-full items-center">{params}</div>
             <div ref={footerTailRef} data-bar-tail="" className="flex min-w-0 max-w-full grow flex-wrap items-center justify-end gap-2">
               {summarySlot}
               {actions}
@@ -459,7 +484,7 @@ export default function InlineParameterBar({
           </div>
         ) : (
           <div ref={footerRowRef} data-node-composer-footer className={cn('flex w-full min-w-0 items-center gap-2', footer.wrap ? 'flex-wrap' : 'flex-nowrap')}>
-            <div data-bar-segment="model-params" className="flex min-w-0 flex-1 items-center">{params}</div>
+            <div data-bar-segment="model-params" data-model-pointed={highlightModel ? 'true' : undefined} className="flex min-w-0 flex-1 items-center">{params}</div>
             {actions}
           </div>
         )}
@@ -479,6 +504,8 @@ export default function InlineParameterBar({
             wrap={wrap}
             options={modelSelect.modelOptions}
             onModelPick={modelSelect.onModelPick}
+            modelTitle={modelButtonTitle}
+            modelHighlight={highlightModel}
           />
         }
         modelCatalogStatus={modelCatalogStatus}
@@ -541,7 +568,10 @@ export default function InlineParameterBar({
   // 有底栏（四处）时谁留下由重要性清单说了算（composerBarYield.ts）：模型名永远写全、不截，全收了一行还放不下就整组折成两行
   // （D-1220-bar-wrap-full-name）；模型格可缩、字在格内折行（名字单独比整条还宽才会发生）。变体是短枚举，从不缩（2026-09-21 走查：「Variant 5.0」被压成「Variant E」）。
   // 没有底栏的（实验室里只要参数格的地方）照旧：模型那枚让位、摘要最宽 240；最窄一档（wrap）放不下就整颗换行，身份两枚不缩（§1.5.4）。
-  const modelChipClass = yielding ? undefined : wrap || neverTruncateModel ? 'shrink-0' : undefined
+  const modelChipClass = cn(
+    yielding ? undefined : wrap || neverTruncateModel ? 'shrink-0' : undefined,
+    highlightModel && 'border-nomi-warning ring-2 ring-nomi-warning/35',
+  ) || undefined
   const identityRow = (): JSX.Element => (
     // 判据：参数条一行里相邻两颗控件不许相压（`tests/ux/design-lab-ask-card-in-panel.walk.mjs` 的重叠断言，原样保留、照跑）。
     <div data-yield-item="" className={cn('flex items-center gap-1.5', !yielding && neverTruncateModel ? 'shrink-0' : 'min-w-0')}>
@@ -549,6 +579,7 @@ export default function InlineParameterBar({
         <NomiSelect
           ariaLabel={t('generationCommon.parameters.model')}
           placeholder={t('generationCommon.parameters.selectModel')}
+          title={modelButtonTitle}
           triggerMaxWidth={yielding || neverTruncateModel ? undefined : wrap ? 260 : 200}
           triggerWrap={yielding}
           boardAnchor={unavailableModel?.retired ? 'retired.node-model-chip' : modelChipBoardAnchor ?? 'bar.model'}

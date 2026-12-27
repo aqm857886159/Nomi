@@ -133,6 +133,19 @@ type GenerationRunContext = {
 
 class QueueGateStoppedError extends Error {}
 
+function unrunnableNodeErrorMessage(node: GenerationCanvasNode, context: GenerationRunContext): string {
+  const executionKind = getGenerationNodeExecutionKind(node.kind)
+  if (
+    (executionKind === 'image' || executionKind === 'audio' || executionKind === 'video' || executionKind === 'model3d')
+    && !hasUsableModelForGenerationNode(node, context)
+  ) {
+    return i18n.t('generationCommon.composer.modelUnavailable')
+  }
+  if (node.kind === 'video') return i18n.t('generationCommon.runner.videoNodeNeedsUpstream')
+  if (executionKind === 'model3d') return i18n.t('generationCommon.composer.model3dReferenceRequired')
+  return i18n.t('generationCommon.runner.unsupportedNodeKind', { kind: node.kind })
+}
+
 // target 必填：运行属于哪个项目在提交那一刻就定死。
 export async function runGenerationNode(
   nodeId: string,
@@ -160,16 +173,11 @@ export async function runGenerationNode(
   if (previewBlock) {
     throw new Error(i18n.t(directorPreviewSpendBlockMessageKey(previewBlock)))
   }
+  const runContext = { nodes: initialState.nodes, edges: initialState.edges }
   const runnable = options.claimAdmittedByHost ? generationNodeInputsReady : canRunGenerationNode
   // 出高清不要上游输入（样片号带着样片的一切），上游图删了也照样能出。
-  if (!sample && !runnable(initialNode, { nodes: initialState.nodes, edges: initialState.edges })) {
-    throw new Error(
-      initialNode.kind === 'video'
-        ? i18n.t('generationCommon.runner.videoNodeNeedsUpstream')
-        : getGenerationNodeExecutionKind(initialNode.kind) === 'model3d'
-          ? i18n.t('generationCommon.composer.model3dReferenceRequired')
-          : i18n.t('generationCommon.runner.unsupportedNodeKind', { kind: initialNode.kind }),
-    )
+  if (!sample && !runnable(initialNode, runContext)) {
+    throw new Error(unrunnableNodeErrorMessage(initialNode, runContext))
   }
 
   if (!sample) whenRunTargetLoaded(target, () => stampUpstreamRefSnapshot(id, { nodes: initialState.nodes, edges: initialState.edges }))

@@ -62,6 +62,7 @@ import { calledName, mentionUrlsInOrder } from '../../assets/promptMentions'
 import { peekAllProjectAssets } from '../../assets/useAllProjectAssets'
 import {
   findModelOptionByIdentifier,
+  hasUsableModelForGenerationNode,
   requiredModeForGenerationNode,
   useGenerationModelOptionsState,
 } from '../adapters/modelOptionsAdapter'
@@ -186,8 +187,12 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
   // 「这一镜归制作流程生成」也是 canRunGenerationNode 的一个判据：它读的是制作落地 store，所以单独订它的 runs。
   const productionLandingRuns = useProductionCanvasLandingStore((state) => state.runs)
   const canGenerate = React.useMemo(
-    () => { void productionLandingRuns; void modelOptions; return canRunGenerationNode(node, graph) },
-    [node, graph, productionLandingRuns, modelOptions],
+    () => { void productionLandingRuns; void modelOptionsState; return canRunGenerationNode(node, graph) },
+    [node, graph, productionLandingRuns, modelOptionsState],
+  )
+  const modelUnavailable = React.useMemo(
+    () => { void modelOptionsState; return !hasUsableModelForGenerationNode(node, graph) },
+    [node, graph, modelOptionsState],
   )
   // 跨槽依赖未满足（档案 slot.requiresAnyOf；如 Seedance 2.0 只放了参考音频、缺图/视频）。
   // 与 canGenerate 同一个判定（unmetReferenceDependencyForNode），composer 不再按 node.kind 重猜原因。
@@ -206,7 +211,8 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
   const sendCost = useSendCost(node, graph, { idle: !isGenerating && !hasPendingRefs })
   const sendCostLowBalance = useSendCostLowBalance(sendCost.vendorKey, sendCost.quote, { idle: !isGenerating && !hasPendingRefs })
   // 视频缺参考本会禁用「生成」；但若缺的是「连了线、只是还没生成」的上游 → 仍可点（去备齐），不禁用。
-  const canGenerateNow = canGenerate || hasPendingRefs
+  // 模型不在可用清单时，即使上游有待生成参考也不能直接点，先换模型。
+  const canGenerateNow = !modelUnavailable && (canGenerate || hasPendingRefs)
   const productionBinding = productionMetaOf(node)
   const productionRun = useProductionRunStore((state) => state.run?.runId === productionBinding?.runId ? state.run : null)
   const productionClaim = productionRun && productionBinding
@@ -374,15 +380,17 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
   // 「走」钮点不了时说清为什么（§1.6 C1/C4）；点得了时说点了会怎样。
   const disabledReason = directorPreviewBlock
     ? t(directorPreviewBlock)
+    : productionClaimBlocked
+    ? t(productionClaimCopy
+      ? `generationCommon.observability.error.shotClaimed.${productionClaimCopy.key}.reason`
+      : 'generationCommon.observability.error.shotClaimed.generic.reason')
+    : modelUnavailable
+    ? t('generationCommon.composer.modelUnavailable')
     : unmetDependency
     ? t('generationCommon.composer.referenceCompanionRequired', {
         slot: unmetDependency.slotLabel,
         companions: unmetDependency.companionLabels.join(t('generationCommon.composer.companionOr')),
       })
-    : productionClaimBlocked
-    ? t(productionClaimCopy
-      ? `generationCommon.observability.error.shotClaimed.${productionClaimCopy.key}.reason`
-      : 'generationCommon.observability.error.shotClaimed.generic.reason')
     : !canGenerateNow && !isGenerating
     ? layerSplit && layerSplit.inputCount === 0
       ? t('generationCommon.layerSplitComposer.needImage')
@@ -587,6 +595,7 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
               lowBalance: sendCostLowBalance,
               attrs: sendCost.source ? { 'data-price-source': sendCost.source } : undefined,
               disabled: !canGenerateNow || productionClaimBlocked || directorPreviewBlock !== null,
+              disabledTarget: modelUnavailable ? 'model' : undefined,
               onClick: handleGenerate,
             },
             connectTooltip: nodeExecutionKind === 'image'

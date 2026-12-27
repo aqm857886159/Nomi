@@ -12,6 +12,7 @@ import {
   WorkbenchButton,
   type NomiSelectOption,
 } from '../../../design'
+import { cn } from '../../../utils/cn'
 import { openApimartConnect } from '../../../ui/onboarding/apimartConnectRoute'
 
 function handleComposerApimartConnect(event: MouseEvent<HTMLButtonElement>): void {
@@ -89,14 +90,19 @@ export function EmptyModelCatalogControl({
   wrap,
   options,
   onModelPick,
+  modelTitle,
+  modelHighlight = false,
 }: {
   status: ModelCatalogStatus
   hideModel: boolean
   wrap: boolean
   options: NomiSelectOption[]
   onModelPick: (id: string) => void
+  modelTitle?: string
+  modelHighlight?: boolean
 }): JSX.Element {
   const { t } = useTranslation()
+  const selectClass = cn('shrink-0 text-nomi-ink-60', modelHighlight && 'border-nomi-warning ring-2 ring-nomi-warning/35')
   switch (status) {
     case 'loading':
       return (
@@ -112,8 +118,9 @@ export function EmptyModelCatalogControl({
         <NomiSelect
           ariaLabel={t('generationCommon.parameters.model')}
           placeholder={t('onboardingProviders.entries.modelChipEmpty')}
+          title={modelTitle}
           triggerMaxWidth={wrap ? 260 : 200}
-          className="shrink-0 text-nomi-ink-60"
+          className={selectClass}
           value=""
           options={options}
           onChange={onModelPick}
@@ -138,8 +145,9 @@ export function EmptyModelCatalogControl({
         <NomiSelect
           ariaLabel={t('generationCommon.parameters.model')}
           placeholder={t('onboardingProviders.entries.modelChipEmpty')}
+          title={modelTitle}
           triggerMaxWidth={wrap ? 260 : 200}
-          className="shrink-0 text-nomi-ink-60"
+          className={selectClass}
           value=""
           options={options}
           onChange={onModelPick}
