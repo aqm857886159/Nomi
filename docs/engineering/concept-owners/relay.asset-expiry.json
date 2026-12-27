@@ -22,6 +22,10 @@
     {
       "path": "workers/nomi-asset-relay/src/index.mjs",
       "symbol": "scanUsage"
+    },
+    {
+      "path": "workers/nomi-asset-relay/src/index.mjs",
+      "symbol": "usageSnapshot"
     }
   ],
   "forbidden_derivations": [],

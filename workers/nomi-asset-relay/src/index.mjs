@@ -1,4 +1,4 @@
-/* global Headers, Response, URL, Uint8Array, crypto, console */
+/* global Headers, Response, URL, crypto, console */
 
 import {
   MaxFileSizeExceededError,

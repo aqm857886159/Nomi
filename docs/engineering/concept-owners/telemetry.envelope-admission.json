@@ -1,0 +1,27 @@
+{
+  "name": "一条用量事件算不算认识的形状",
+  "subject": "telemetry.envelope-admission",
+  "lifecycle": "host",
+  "authority_kind": "gateway",
+  "trust_domain": "main",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/telemetry/telemetryEvents.ts",
+    "symbol": "isTelemetryEnvelope"
+  },
+  "write_api": [
+    {
+      "path": "electron/telemetry/telemetryEvents.ts",
+      "symbol": "isTelemetryEnvelope"
+    }
+  ],
+  "forbidden_derivations": [],
+  "allowed_consumers": [
+    "electron/telemetry/legacyTelemetryEnvelope.ts",
+    "electron/telemetry/telemetryOutbox.ts",
+    "infra/feedback-worker/src/worker.mjs"
+  ],
+  "since": "2026-12-27",
+  "notes": "客户端队列与收件服务共用同一份白名单校验，不做类型转换。测试 infra/feedback-worker/test/worker.node-test.mjs。"
+}
