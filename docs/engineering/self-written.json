@@ -27,6 +27,10 @@
       "reason": "去剪映接着改：Nomi 时间轴到外部剪辑器的映射、每次另建一份和差异回执。剪映草稿格式本身归 capcut-cli。"
     },
     {
+      "path": "electron/shared/projectCover.ts",
+      "reason": "项目库卡片上放哪张画面：从画布产物和剧本里挑，Nomi 独有"
+    },
+    {
       "path": "electron/shared/projectNaming.ts",
       "reason": "项目命名：空白项目重名编号、剧本标题与手动改名归属"
     },
@@ -5267,10 +5271,6 @@
     },
     {
       "path": "src/workbench/project/projectCategoryMigration.ts",
-      "reason": "项目：分类、封面、备份、创建流程"
-    },
-    {
-      "path": "src/workbench/project/projectCoverDerive.ts",
       "reason": "项目：分类、封面、备份、创建流程"
     },
     {

@@ -12,6 +12,7 @@ import { readParameterReferenceSlotsContract } from "../shared/contracts/paramet
 import { GENERIC_REFERENCE_KEYS } from "../shared/modelArchetypes/referenceKeys";
 import { readJson } from "../runtimePaths";
 import { isProductionRunRecord, productionJobResults } from "../shared/productionShotPhase";
+import { deriveProjectCover, type ProjectCover } from "../shared/projectCover";
 import { redactDeep } from "../shared/redaction/redactKernel";
 import { workspaceProjectBackupFile } from "./workspacePaths";
 
@@ -186,11 +187,10 @@ export function repairCanvasLogDamage<T extends { id: string }>(manifest: T, roo
 }
 
 /** 项目库封面：推出来的地址坏了，才按补过的画布再推一次；还是坏的不拿去当封面。 */
-export function coverWithoutDamage<C extends { imageUrls: string[]; videoUrl?: string }>(
-  manifest: { id: string }, rootPath: string, derive: (manifest: unknown) => C,
-): { imageUrls: string[]; videoUrl?: string } {
-  const cover = derive(manifest);
+export function coverWithoutDamage(manifest: { id: string }, rootPath: string): ProjectCover {
+  const cover = deriveProjectCover(manifest);
   if (!hasUnknownAddress(cover)) return cover;
-  const { imageUrls, videoUrl } = derive(repairCanvasLogDamage(manifest, rootPath));
+  // 宽高比说的是第一件；它可能正是丢了的那件，所以不带，卡片等画面到了自己量。
+  const { imageUrls, videoUrl } = deriveProjectCover(repairCanvasLogDamage(manifest, rootPath));
   return { imageUrls: imageUrls.filter((url) => !isLostAddress(url)), ...(videoUrl && !isLostAddress(videoUrl) ? { videoUrl } : {}) };
 }

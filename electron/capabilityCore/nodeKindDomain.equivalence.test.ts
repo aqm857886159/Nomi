@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 // 反漂移守恒：electron 侧 nodeKindDomain 是 src 单一真相源的**纯镜像**（electron production 反向
 // import 不了 src，故要一份本地表）。本测试在 vitest 下（可 import src）把镜像逐项钉死 === src registry，
-// 任何一方改了值另一方没跟 → 立刻红。这是「重复 + 等价测试守恒」模式（同 thumbnailDerive.equivalence）。
+// 任何一方改了值另一方没跟 → 立刻红。这是「重复 + 等价测试守恒」模式。
 import {
   NODE_KIND_DEFAULT_SIZE,
   NODE_KIND_DEFAULT_TITLE,

@@ -26,10 +26,6 @@ import { storyboardDraftPlanSchema } from '../generationCanvas/agent/storyboardP
 import { renumberStoryboardShots } from '../../../electron/shared/storyboard/storyboardSubjectIdentity'
 import i18n from '../../i18n'
 
-// 封面派生已收口到 ./projectCoverDerive（媒体类型分流版，2026-08-01）：
-// 旧 extractCanvasThumbnailUrls / extractThumbnailUrlsFromRaw 对视频/音频结果也取 url 塞
-// 进 <img>，纯导入视频项目封面必「加载失败」。派生真相源与 main 侧等价关系见那边头注释。
-
 export function normalizeSummary(input: unknown): WorkbenchProjectSummary | null {
   if (!input || typeof input !== 'object') return null
   const raw = input as Record<string, unknown>

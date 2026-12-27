@@ -46,7 +46,7 @@ import {
   normalizeSummary,
   seedDocFromMarkdown,
 } from './projectNormalize'
-import { deriveProjectCoverFromNodes, deriveProjectCoverFromRaw, type ProjectCover } from './projectCoverDerive'
+import { deriveProjectCover, projectCardCover, type ProjectCover } from '../../../electron/shared/projectCover'
 import i18n, { getAppLocale } from '../../i18n'
 import { invalidateAllProjectAssets } from '../assets/useAllProjectAssets'
 
@@ -113,14 +113,6 @@ function writeIndex(items: readonly WorkbenchProjectSummary[]): void {
   writeJson(PROJECT_INDEX_KEY, items)
 }
 
-/** 封面字段统一从现场派生的 ProjectCover 铺进 summary（imageUrls 才进 thumbnail 字段；视频兜底走 coverVideoUrl）。 */
-function summaryCoverFields(cover: ProjectCover): Pick<WorkbenchProjectSummary, 'thumbnail' | 'thumbnailUrls' | 'coverVideoUrl'> {
-  return {
-    ...(cover.imageUrls.length ? { thumbnail: cover.imageUrls[0], thumbnailUrls: cover.imageUrls } : {}),
-    ...(cover.videoUrl ? { coverVideoUrl: cover.videoUrl } : {}),
-  }
-}
-
 /**
  * 项目列表摘要的唯一读面（异步）。桌面端走主进程的异步摘要读口，渲染层不再 sendSync 干等主进程扫完全库。
  * 浏览器预览（无桌面桥）读 localStorage，同样以 Promise 返回，调用方只有一种写法。
@@ -137,7 +129,7 @@ export async function listLocalProjects(): Promise<WorkbenchProjectSummary[]> {
       const raw = readJson(projectRecordKey(summary.id))
       if (raw) {
         const { thumbnail: _t, thumbnailUrls: _ts, ...rest } = summary
-        return { ...rest, ...summaryCoverFields(deriveProjectCoverFromRaw(raw)) }
+        return { ...rest, ...projectCardCover(raw) }
       }
     } catch {
       // ignore
@@ -373,7 +365,7 @@ export async function saveProjectRecord(
   const existingRevision = existing?.revision ?? 0
   // 封面 = 本次保存内容的现场派生（媒体类型分流）。刻意不沿用 existing 旧封面：
   // 「派生为空就 keep 旧值」会让陈旧 URL（换环境失效 / 视频 url 混 <img>）永远钉在列表里。
-  const cover = deriveProjectCoverFromNodes(state.generationCanvas.nodes)
+  const cover = deriveProjectCover(state)
   const summary: WorkbenchProjectSummary = {
     id,
     name: existing?.name || i18n.t('runtime.project.untitled'),
@@ -413,7 +405,7 @@ export async function saveProjectRecord(
 function commitLocalRecord(
   id: string,
   normalized: ReturnType<typeof normalizePayloadWithQuarantine>,
-  cover: ReturnType<typeof deriveProjectCoverFromNodes>,
+  cover: ProjectCover,
   expectedBinding: ProjectBinding | undefined,
 ): WorkbenchProjectRecordV1 {
   const payload = normalized.payload

@@ -3,7 +3,7 @@
 // 为什么存在这份表：单一真相源在 src（registry.defaultSize / getGenerationNodeDefaultTitle /
 // getDefaultCategoryForNodeKind / shotNumbering），但 electron production 反向 import 不了 src。
 // 故这里放一份**纯镜像**，并由 `nodeKindDomain.equivalence.test.ts` 钉死 === src registry 值——
-// 漂移即测试红（本仓既有「重复 + 等价测试守恒」模式：thumbnailDerive.equivalence / dreaminaSeed）。
+// 漂移即测试红（本仓既有「重复 + 等价测试守恒」模式：dreaminaSeed）。
 // 渲染层**不用**这份表：它注入 src 真函数，故 UI 路径永远吃单一真相源。
 //
 // 纯净：零 import（可在纯 Node 单测）。

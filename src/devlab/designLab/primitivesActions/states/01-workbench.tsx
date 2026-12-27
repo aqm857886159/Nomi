@@ -174,9 +174,9 @@ export const WORKBENCH_ACTION_STATES: readonly LabState[] = [
     name: 'ActionCard · primary / default（项目库主入口，全仓仅此 3 张）',
     source: 'src/design/actions.tsx ActionCard · docs/design/nomi-design-system.md §3.2',
     mirrors: [
-      'src/workbench/library/ProjectLibraryPage.tsx:321',
-      'src/workbench/library/ProjectLibraryPage.tsx:329',
-      'src/workbench/library/ProjectLibraryPage.tsx:337',
+      'src/workbench/library/ProjectLibraryPage.tsx:194',
+      'src/workbench/library/ProjectLibraryPage.tsx:202',
+      'src/workbench/library/ProjectLibraryPage.tsx:210',
     ],
     coverage: 'shell',
     // 一页至多一张 primary（组件头注的设计约束）。
