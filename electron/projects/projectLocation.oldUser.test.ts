@@ -7,7 +7,7 @@
  *   · 「External Project」：打开过的别处文件夹（folder）；
  *   · 「App Data Project」：把「新项目默认位置」设到应用数据目录下面之后建的（native）——旧版本没有任何拦截，
  *     本分支的位置判定会拒绝把新项目放在那里。最终设置就停在这里：新项目默认位置 = 应用数据目录下面。
- * 同一套断言跑两份：0.24.0 落的（清单带 immutableProjectUuid / projectGeneration）和 0.20.0 落的（没有这两个字段）。
+ * 0.24.1 单独跑合法默认位置与外盘离线再接回。更早两份共用断言：0.24.0 落的（清单带 immutableProjectUuid / projectGeneration）和 0.20.0 落的（没有这两个字段）。
  *
  * 五条，每条都从刚拷出来的真数据开始（只把 electron 的目录接口换成指向临时目录的桩）：
  *   1. 什么都不做：三个项目都在、读得出、存得了——包括在应用数据目录里的那个（位置判定只管新选的位置，不管已有的项目）；
@@ -75,7 +75,7 @@ import { createProject, deleteProject, diagnoseProject, listProjects, projectDir
 const FIXTURES = fileURLToPath(new URL("../../tests/fixtures/old-user-data/projects", import.meta.url));
 const RELEASES = ["v0.24.0-library", "v0.20.0-library"] as const;
 
-type FixtureProject = { key: "docs" | "external" | "appData"; id: string; name: string; marker: string; folder: string };
+type FixtureProject = { key: "docs" | "external" | "appData" | "current"; id: string; name: string; marker: string; folder: string };
 type Fixture = { projects: FixtureProject[]; defaultLocation: string };
 
 let base = "";
@@ -173,6 +173,63 @@ async function realT(language: "zh-CN" | "en"): Promise<TFunction> {
   await i18n.init({ lng: language, resources, interpolation: { escapeValue: false } });
   return i18n.t.bind(i18n) as TFunction;
 }
+
+it("0.24.1 项目库升级：外盘离线时保留登记，编辑正常项目后外盘原件能按原身份接回", async () => {
+  const release = "v0.24.1-library";
+  const metadata = JSON.parse(fs.readFileSync(path.join(FIXTURES, release, "manifest.json"), "utf8"));
+  expect(metadata).toMatchObject({
+    release: "v0.24.1",
+    sourceCommit: "21beebc789803925e2540d1eb4bd3e6255790673",
+    sourceTree: "a2c64fab3d3cee2c3a859c1b45c5983b48b99ef0",
+    generator: "generators/zzProjectLibraryGen.ts.txt",
+    offlineFolder: "offline/External Project",
+  });
+  const old = installFixture(release);
+  const external = old.projects.find(item => item.key === "external");
+  const current = old.projects.find(item => item.key === "current");
+  if (!external || !current) throw new Error("Incomplete 0.24.1 library");
+  expect(old.projects.map(item => item.key).sort()).toEqual(["current", "docs", "external"]);
+  expect(external.folder).toBe(path.join(home(), "Elsewhere", "External Project"));
+  expect(old.defaultLocation).toBe(path.join(home(), "Studio"));
+  expect(getProjectLocationState()).toEqual({ source: "custom", path: old.defaultLocation });
+  expect(path.dirname(current.folder)).toBe(old.defaultLocation);
+  const parked = path.join(base, "offline", "External Project");
+  const expected = old.projects.map(({ id, folder }) => ({ id, rootPath: folder })).sort((a, b) => a.id.localeCompare(b.id));
+  const original = filesOf(base);
+  const parkedFiles = filesOf(parked);
+  expect(Object.keys(parkedFiles).sort()).toEqual([".nomi/project.backup.json", ".nomi/project.json"]);
+  expect(fs.existsSync(external.folder)).toBe(false);
+  // 旧版落盘当时外盘还在，升级应按真实目录重算，不能只信历史 missing。
+  expect(rawRegistry().find(row => row.id === external.id)).toMatchObject({ source: "folder", missing: false });
+  const cards = await startApp();
+  expect(sortedIds(cards)).toEqual(sortedIds(old.projects));
+  expect(cards.filter(card => card.missing).map(card => card.id)).toEqual([external.id]);
+  expect(registered()).toEqual(expected);
+  for (const item of old.projects.filter(item => item.key !== "external")) {
+    expect(readProject(item.id)).toMatchObject({ id: item.id, name: item.name, payload: { marker: item.marker } });
+    expect(findRecentWorkspace(getSettingsRoot(), item.id)).toMatchObject({ source: "native", missing: false });
+  }
+  expect(filesOf(base)).toEqual(original);
+
+  const edited = { marker: current.marker, editedAfterUpgrade: true };
+  await saveProject(current.id, { name: current.name, payload: edited });
+  expect((await startApp()).filter(item => item.missing).map(item => item.id)).toEqual([external.id]);
+  expect(registered()).toEqual(expected);
+  expect(fs.existsSync(external.folder)).toBe(false);
+  expect(filesOf(parked)).toEqual(parkedFiles);
+  expect(readProject(current.id)?.payload).toEqual(edited);
+
+  fs.mkdirSync(path.dirname(external.folder), { recursive: true });
+  fs.renameSync(parked, external.folder);
+  const reconnected = await startApp();
+  expect(sortedIds(reconnected)).toEqual(sortedIds(old.projects));
+  expect(reconnected.filter(item => item.missing)).toEqual([]);
+  expectBoundTo(external.id, external.folder);
+  expect(readProject(external.id)).toMatchObject({ id: external.id, payload: { marker: external.marker } });
+  expect(findRecentWorkspace(getSettingsRoot(), external.id)?.source).toBe("folder");
+  expect(registered()).toEqual(expected);
+  expect(filesOf(external.folder)).toEqual(parkedFiles);
+});
 
 describe.each(RELEASES)("老用户的项目库（%s 落的）", (release) => {
   let old: Fixture;
