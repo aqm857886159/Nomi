@@ -8,7 +8,7 @@ import { uiText } from './full-walk/invariants.mjs'
 import { laneMessages, readLaneTranscripts } from './agent-lane-observer.mjs'
 import { FIXTURE_APIMART_VENDOR, FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
 import {
-  COMPOSER_SEND, CREATION_PANEL, DOCUMENT, PROCESS_FAILED, chooseAssistantModel,
+  CREATION_PANEL, DOCUMENT, PROCESS_FAILED, chooseAssistantModel,
   createRuntimeWalk, hasToolResult, recorded, sendCreation, waitForV4TurnIdle,
 } from './agent-runtime-walk-support.mjs'
 
