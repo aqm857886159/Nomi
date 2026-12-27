@@ -2099,6 +2099,18 @@
       "reason": "项目工作区：项目身份、清单、迁移的盘上形态"
     },
     {
+      "path": "electron/workspace/workspaceRegistryFile.ts",
+      "reason": "本机项目位置表的行格式与保全。完整表和残表用同一个校验口，恢复前独占留存用户的原字节。"
+    },
+    {
+      "path": "electron/workspace/workspaceRegistryOrigins.ts",
+      "reason": "按项目身份、原生目录和已确认正本判断同级改名。区别首见原件、已移除项目、移动与复制，不能误接同名副本。"
+    },
+    {
+      "path": "electron/workspace/workspaceProjectSummary.ts",
+      "reason": "项目库从登记和工作区清单构造卡片，区分断开的盘、越界元数据和只可预览的还原件。"
+    },
+    {
       "path": "electron/workspace/workspaceRegistryLock.ts",
       "reason": "项目位置表沿用旧版占位路径。复用共享进程租约，排他发布可识别的本机登记标记，核对同一文件后才回收，不抢旧版空锁。"
     },
@@ -2113,6 +2125,10 @@
     {
       "path": "electron/workspace/workspaceTimelineAspects.ts",
       "reason": "旧版回存工程时保留多画幅逐镜取景，按同一工程同一片段和素材恢复"
+    },
+    {
+      "path": "electron/workspace/workspaceTrashReceipt.ts",
+      "reason": "原位置项目移入回收站后保留机器内短期凭据，只在位置表锁内更新，恢复不能凭此重绑项目。"
     },
     {
       "path": "electron/workspace/workspaceTypes.ts",
@@ -5286,6 +5302,10 @@
       "reason": "项目库与工作流库界面"
     },
     {
+      "path": "src/workbench/library/useProjectSyncActions.ts",
+      "reason": "项目卡与外部改动共用打开意图，打开独立同步副本不代表确认原件的新版本。"
+    },
+    {
       "path": "src/workbench/library/workflowLibrary.ts",
       "reason": "项目库与工作流库界面"
     },
@@ -5484,6 +5504,10 @@
     {
       "path": "src/workbench/taskCenter/task*",
       "reason": "任务中心：制作与生成任务的总览"
+    },
+    {
+      "path": "src/workbench/project/workspaceConflictCopies.ts",
+      "reason": "项目保存提醒只认主进程交付的副本标识，按标识另开独立项目，保留原件和项目库中的找回入口。"
     },
     {
       "path": "src/workbench/promptLibrary/PromptCard.tsx",

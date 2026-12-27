@@ -64,7 +64,7 @@ import { registerCustomMcpProfileIpc, watchMcpProfiles } from "./capabilityCore/
 import { registerLocalProtocol } from "./protocol/localProtocol";
 import { installMainWindowInteractions } from "./mainWindowInteractions";
 import { DEFAULT_DEV_RENDERER_URL, getMainWindow, resolveExplicitRendererUrl } from "./appWindowRegistry";
-import { adoptMainWindow, installMainWindowOwner, mainWindowPhase, openMainWindow, rebuildMainWindow, revealMainWindow } from "./mainWindowPresence";
+import { adoptMainWindow, hasOpenDesktopWindows, installMainWindowOwner, mainWindowPhase, openMainWindow, rebuildMainWindow, revealMainWindow } from "./mainWindowPresence";
 import { assertTrustedFireAndForget, assertTrustedSender, assertTrustedSync, assertTrustedUiSender } from "./ipcSenderGuard";
 import { registerDirectorMobileIpc } from "./director/mobileBridgeIpc";
 import { registerScreenshotIpc } from "./screenshot/screenshotIpc";
@@ -614,7 +614,7 @@ if (hasSingleInstanceLock)
       await recoverLibraryAtStartup({
         dialog, inspect: () => inspectWorkspaceRecovery(getWorkspaceRepositoryDeps()),
         // 退出用的 busyGate 本身要读位置表，坏表恒为忙。这里还未注册 IPC、Run 或外部 RPC。
-        isSafe: () => exclusiveDesktop() && !getMainWindow() && BrowserWindow.getAllWindows().length === 0
+        isSafe: () => exclusiveDesktop() && !hasOpenDesktopWindows()
           && !hasInFlightTasks() && activeExportCount() === 0,
         isLocal: localRecoveryDestination,
       });

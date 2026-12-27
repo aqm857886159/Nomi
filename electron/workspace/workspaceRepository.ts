@@ -1,7 +1,7 @@
 import { PROJECT_DELETE_STATE_CHANGED_ERROR_NAME } from "../shared/projectDeleteIntent";
 import { WorkspaceImageWrite } from "./workspaceEmbeddedImages";
 import { availableProjectName, projectNameAfterSave } from "../shared/projectNaming";
-import { projectCardCover, type ProjectCardCover } from "../shared/canvas/projectCoverDerive";
+import { readWorkspaceProjectSummary, type WorkspaceProjectSummary } from "./workspaceProjectSummary";
 import { isViewportSave, withSavedViewports } from "../shared/canvas/canvasViewports";
 import { assertProjectAgentBinding, sameProjectAgentBinding, type ProjectBinding } from "../shared/projectBinding";
 import fs from "node:fs";
@@ -14,7 +14,6 @@ import {
   hasWorkspaceManifest,
   initializeWorkspace,
   initializeWorkspaceAsync,
-  isWorkspaceBoundaryError,
   readWorkspaceManifest,
   readWorkspaceManifestAsync,
   readWorkspaceManifestSnapshot,
@@ -38,13 +37,11 @@ import {
 import {
   normalizeWorkspaceProjectRecord,
   workspaceProjectRecordSchema,
-  type RecentWorkspaceEntry,
   type WorkspaceOrigin,
-  type WorkspaceProjectSource,
   type WorkspaceProjectRecordV2,
 } from "./workspaceTypes";
 import { workspaceFileStamp, workspaceProjectBackupFile, workspaceProjectFile, workspaceProjectOriginalFile } from "./workspacePaths";
-import { coverWithoutDamage, repairCanvasLogDamage } from "./canvasLogDamageRepair";
+import { repairCanvasLogDamage } from "./canvasLogDamageRepair";
 import {
   drainWorkspaceSyncBaselines, hasWorkspaceReadTarget, nativeDirectoryInstance, nativeDirectoryInstanceAsync, readWorkspaceSyncBaseline,
   readWorkspaceSyncBaselineAsync, writeWorkspaceSyncBaseline, writeWorkspaceSyncBaselineAsync,
@@ -52,7 +49,6 @@ import {
 import { WorkspaceManifestLockBusyError, releaseWorkspaceManifestLock, tryAcquireWorkspaceManifestLock } from "./workspaceManifestLock";
 import { nativeTrashReceipt } from "./workspaceTrashReceipt";
 import { restoredWorkspaceSnapshot } from "./workspaceRegistryRecovery";
-import { logWarn } from "../logging/logger";
 import type { WorkspaceConflictNotice } from "../shared/workspaceSyncContracts";
 
 export type WorkspaceRepositoryDeps = {
@@ -126,22 +122,7 @@ export function recoverWorkspaceProject(projectId: string, deps: WorkspaceReposi
 
 
 
-export type WorkspaceProjectSummary = Omit<WorkspaceProjectRecordV2, "payload"> & ProjectCardCover & {
-  rootPath: string;
-  missing: boolean;
-  source: WorkspaceProjectSource;
-  /**
-   * 这一项的数据读不出来（不是暂时忙）：卡片置灰、不能打开，删除只解绑登记、不删盘。
-   * outside-workspace = 项目数据经链接指向了项目文件夹外，按边界规则拒读；unreadable = 其余读不出来的情况。
-   */
-  unreadableReason?: WorkspaceProjectUnreadableReason;
-};
-
-type WorkspaceProjectUnreadableReason = "outside-workspace" | "unreadable";
-
-function persistedProjectSource(entry: RecentWorkspaceEntry): WorkspaceProjectSource {
-  return entry.source === "native" && entry.nativeRootPath ? "native" : "folder";
-}
+export type { WorkspaceProjectSummary };
 
 type RecordInput = {
   id?: unknown;
@@ -164,21 +145,6 @@ function inputName(input: unknown): string | undefined {
 function inputPayload(input: unknown): unknown {
   const objectInput = asRecordInput(input);
   return Object.prototype.hasOwnProperty.call(objectInput, "payload") ? objectInput.payload : input;
-}
-
-function withoutPayload(
-  record: WorkspaceProjectRecordV2,
-  rootPath: string,
-  missing: boolean,
-  source: WorkspaceProjectSource,
-): WorkspaceProjectSummary {
-  const { payload: _payload, ...summary } = record;
-  return {
-    ...summary,
-    rootPath,
-    missing,
-    source,
-  };
 }
 
 function hasLegacyProjectFile(rootPath: string): boolean {
@@ -334,47 +300,7 @@ export async function listWorkspaceProjects(deps: WorkspaceRepositoryDeps): Prom
   const limit = pLimit(WORKSPACE_LIST_IO_CONCURRENCY);
   const entries = await listRecentWorkspacesAsync(deps.settingsRoot, limit);
   const summaries = await Promise.all(
-    entries.map((entry) =>
-      limit(async (): Promise<WorkspaceProjectSummary> => {
-        const source = persistedProjectSource(entry);
-        // 注册表里有、但清单读不出来 / 文件夹不在：用注册表里记的名字和最近打开时间兜一张卡，坏项目不从列表里消失。
-        const registryCard = (missing: boolean): WorkspaceProjectSummary =>
-          withoutPayload(
-            normalizeWorkspaceProjectRecord({
-              id: entry.id,
-              name: entry.name,
-              version: 2,
-              createdAt: entry.lastOpenedAt,
-              updatedAt: entry.lastOpenedAt,
-              savedAt: entry.lastOpenedAt,
-              revision: 0,
-              lastKnownRootPath: entry.rootPath,
-            }),
-            entry.rootPath,
-            missing,
-            source,
-          );
-        if (entry.missing) {
-          const preview = await restoredWorkspaceSnapshot(deps.settingsRoot, entry.id, entry.rootPath);
-          return preview ? withoutPayload({ ...preview, lastKnownRootPath: entry.rootPath }, entry.rootPath, false, "folder")
-            : registryCard(true);
-        }
-        // 每一项的读取错误只落在这一张卡上，绝不让一项拖垮整页（V-plibrary N2）：
-        // 别的写者正锁着清单 = 暂时的，退回普通登记卡、下次刷新就好；其余读不出来 = 置灰卡，说清原因。
-        let manifest: WorkspaceProjectRecordV2 | null;
-        try {
-          manifest = (await readWorkspaceManifestSnapshotAsync(entry.rootPath)) ?? readWorkspaceManifest(entry.rootPath);
-        } catch (error) {
-          if (error instanceof WorkspaceManifestLockBusyError) return registryCard(false);
-          const unreadableReason: WorkspaceProjectUnreadableReason = isWorkspaceBoundaryError(error) ? "outside-workspace" : "unreadable";
-          logWarn("workspace", "list-item-unreadable", { reason: unreadableReason }, error);
-          return { ...registryCard(false), unreadableReason };
-        }
-        if (!manifest || manifest.id !== entry.id) return registryCard(false);
-        const summary = withoutPayload({ ...manifest, lastKnownRootPath: entry.rootPath }, entry.rootPath, false, source);
-        return { ...summary, ...projectCardCover(manifest, coverWithoutDamage(manifest, entry.rootPath)) };
-      }),
-    ),
+    entries.map((entry) => limit(() => readWorkspaceProjectSummary(entry, deps.settingsRoot))),
   );
   // 读面只给事实、不做展示上的取舍：所有登记过的项目都在（V-plibrary2 r3，用户 2026-10-22 拍板 B）。
   // 项目库页面、全部项目素材、MCP 项目列表、工作流来源名、走查都读这一份，都默认「列表 = 所有登记过的项目」；
@@ -391,7 +317,7 @@ export function readWorkspaceProject(
   if (!entry || entry.missing) {
     return null;
   }
-  if (entry.source === "native") readWorkspaceSyncBaseline(deps.settingsRoot, projectId, entry.rootPath);
+  if (entry.source === "native") readWorkspaceSyncBaseline(deps.settingsRoot, projectId, entry.rootPath, "registered");
   const manifest = readManifestOrMigrateLegacy(entry.rootPath);
   if (!manifest || manifest.id !== projectId) {
     return null;

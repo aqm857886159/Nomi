@@ -75,6 +75,40 @@ function beforeStage(target: string, observe: () => void | Promise<void>) {
 }
 
 describe("desktop foreground reads", () => {
+  // readFileSync(path) 可直接读取。先 openSync 再按 fd 读则只有打开时带路径。
+  function observeSyncReads(control: string) {
+    const direct = new Set<string>();
+    const opened = new Set<string>();
+    const read = fs.readFileSync.bind(fs);
+    const open = fs.openSync.bind(fs);
+    vi.spyOn(fs, "readFileSync").mockImplementation((...args) => {
+      if (typeof args[0] !== "number") direct.add(String(args[0]));
+      return read(...args);
+    });
+    vi.spyOn(fs, "openSync").mockImplementation((file, flags, mode) => {
+      const readable = typeof flags === "number"
+        ? (flags & fs.constants.O_WRONLY) === 0
+        : flags.startsWith("r") || flags.includes("+");
+      if (readable) opened.add(String(file));
+      return open(file, flags, mode);
+    });
+
+    // 用本例已落盘的表逐一校准，再开始观察。写入时的只写打开不算读取。
+    fs.readFileSync(control, "utf8");
+    expect(direct.has(control)).toBe(true);
+    opened.clear();
+    fs.closeSync(fs.openSync(control, fs.constants.O_RDONLY));
+    expect(opened.has(control)).toBe(true);
+    direct.clear();
+    opened.clear();
+    return (...files: string[]) => {
+      for (const file of files) {
+        expect(direct.has(file), file).toBe(false);
+        expect(opened.has(file), file).toBe(false);
+      }
+    };
+  }
+
   function fixture() {
     const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "nomi-foreground-")));
     dirs.push(base);
@@ -95,11 +129,16 @@ describe("desktop foreground reads", () => {
     const readProject = vi.fn();
     registerWorkspaceSyncIpc({ readProject });
     const inspect = handle.mock.calls.find(([name]) => name === "nomi:workspace:sync-inspect-many")![1];
-    const sync = vi.spyOn(fs, "readFileSync");
-    const reads = vi.spyOn(fsp, "readFile");
+    const expectNoSyncReads = observeSyncReads(registry);
+    const read = fsp.readFile.bind(fsp);
+    let registryReads = 0;
+    vi.spyOn(fsp, "readFile").mockImplementation((...args) => {
+      if (args[0] === registry) registryReads++;
+      return read(...args);
+    });
     await expect(inspect({} as IpcMainInvokeEvent, [id, id])).resolves.toMatchObject({ [id]: { status: "ready" } });
-    expect(sync.mock.calls.filter(([file]) => file === registry || file === baseline)).toHaveLength(0);
-    expect(reads.mock.calls.filter(([file]) => file === registry)).toHaveLength(1);
+    expectNoSyncReads(registry, baseline);
+    expect(registryReads).toBe(1);
     expect(readProject).not.toHaveBeenCalled();
   });
 
@@ -111,8 +150,13 @@ describe("desktop foreground reads", () => {
     const roots = new Map([first, second, queued].map(project => [project.id, project.lastKnownRootPath] as const));
     const table = JSON.parse(fs.readFileSync(baseline, "utf8"));
     expect(table.projects[queued.id].nativeInstance).toMatch(/^[a-f0-9]{64}$/);
-    const sync = vi.spyOn(fs, "readFileSync");
-    const reads = vi.spyOn(fs, "readFile");
+    const expectNoSyncReads = observeSyncReads(baseline);
+    const read = fs.readFile.bind(fs);
+    let tableReads = 0;
+    vi.spyOn(fs, "readFile").mockImplementation((...args) => {
+      if (args[0] === baseline) tableReads++;
+      return read(...args);
+    });
     const stats = vi.spyOn(fs, "lstatSync");
     let replaced = false;
     const result = await inspectProjectsSyncBatch(path.dirname(baseline), [...roots.keys()], {
@@ -130,8 +174,8 @@ describe("desktop foreground reads", () => {
     expect(result[first.id]?.status).toBe("ready");
     expect(result[second.id]?.status).toBe("ready");
     expect(result[queued.id]).toBeNull();
-    expect(sync.mock.calls.filter(([file]) => file === baseline)).toHaveLength(0);
-    expect(reads.mock.calls.filter(([file]) => file === baseline)).toHaveLength(2);
+    expectNoSyncReads(baseline);
+    expect(tableReads).toBe(2);
     const targets = new Set([...roots.values()].flatMap(root => [path.dirname(root), root, path.join(root, ".nomi")]));
     expect(stats.mock.calls.filter(([file]) => targets.has(String(file)))).toHaveLength(0);
   });
@@ -140,9 +184,16 @@ describe("desktop foreground reads", () => {
     const { registry } = fixture();
     const { id, lastKnownRootPath: root } = await rendererCreate({ name: "A" });
     const deps = { settingsRoot: path.dirname(registry) };
-    const access = vi.spyOn(fs.promises, "access");
+    const access = fs.promises.access.bind(fs.promises);
+    let rootChecks = 0;
+    vi.spyOn(fs.promises, "access").mockImplementation((file, mode) => {
+      if (file === root) rootChecks++;
+      return access(file, mode);
+    });
     await expect(readWorkspaceProjectAsync(id, deps)).resolves.toMatchObject({ id });
-    expect(access.mock.calls.filter(([file]) => file === root)).toHaveLength(0);
+    expect(rootChecks).toBe(0);
+    await fs.promises.access(root);
+    expect(rootChecks).toBe(1);
     fs.renameSync(root, root + "-offline");
     await expect(readWorkspaceProjectAsync(id, deps)).resolves.toBeNull();
     expect(fs.existsSync(root)).toBe(false);
@@ -185,13 +236,12 @@ describe("desktop foreground reads", () => {
   it("creates an auto-named draft without synchronous registry or initial identity reads", async () => {
     const { registry, baseline } = fixture();
     await rendererCreate({ name: "Film" });
-    const reads = vi.spyOn(fs, "readFileSync");
+    const expectNoSyncReads = observeSyncReads(registry);
     const created = await rendererCreate({ name: "Film", autoName: true, draft: true });
     expect(created.name).toBe("Film (2)");
     const root = created.lastKnownRootPath;
-    const targets = new Set([registry, baseline, path.join(root, "project.json"),
-      path.join(root, ".nomi", "project.json"), path.join(root, ".nomi", "project.backup.json")]);
-    expect(reads.mock.calls.map(([file]) => String(file)).filter(file => targets.has(file))).toEqual([]);
+    expectNoSyncReads(registry, baseline, path.join(root, "project.json"),
+      path.join(root, ".nomi", "project.json"), path.join(root, ".nomi", "project.backup.json"));
     expect(JSON.parse(fs.readFileSync(workspaceProjectFile(root), "utf8")))
       .toMatchObject({ id: created.id, name: "Film (2)", draft: true, autoName: true });
   });
@@ -204,10 +254,10 @@ describe("desktop foreground reads", () => {
     const readProject = vi.fn();
     registerWorkspaceSyncIpc({ readProject });
     const inspect = handle.mock.calls.find(([name]) => name === "nomi:workspace:sync-inspect")![1];
-    const reads = vi.spyOn(fs, "readFileSync");
+    const expectNoSyncReads = observeSyncReads(registry);
     await expect(inspect({} as IpcMainInvokeEvent, { projectId: id, adopt: false })).resolves.toMatchObject({ status: "ready" });
     expect(readProject).not.toHaveBeenCalled();
-    expect(reads.mock.calls.filter(([file]) => file === registry || file === baseline)).toEqual([]);
+    expectNoSyncReads(registry, baseline);
   });
 
   it("opens the registered manifest without synchronous registry reads or target existsSync", async () => {
@@ -219,10 +269,10 @@ describe("desktop foreground reads", () => {
     // 只截住返回后排入下一轮的清理，避免临时库销毁后再查目录。
     vi.useFakeTimers({ toFake: ["setImmediate"] });
     try {
-      const reads = vi.spyOn(fs, "readFileSync");
+      const expectNoSyncReads = observeSyncReads(registry);
       const probes = vi.spyOn(fs, "existsSync");
       await expect(readProjectForOpening(id)).resolves.toMatchObject({ id, lastKnownRootPath: root, payload: { cut: 7 } });
-      expect(reads.mock.calls.filter(([file]) => file === registry || file === location || file === path.join(root, ".nomi", "project.json"))).toEqual([]);
+      expectNoSyncReads(registry, location, path.join(root, ".nomi", "project.json"));
       expect(probes).not.toHaveBeenCalledWith(root);
       expect(probes).not.toHaveBeenCalledWith(location);
     } finally {

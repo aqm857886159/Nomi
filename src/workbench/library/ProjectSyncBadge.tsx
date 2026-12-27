@@ -2,6 +2,7 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconInfoCircle, IconRefresh } from '@tabler/icons-react'
 import { AnchoredPopover } from '../../design'
+import { WorkbenchButton } from '../../design/actions'
 import { savedCopyIds } from '../project/workspaceConflictCopies'
 import { syncFaceOf, SYNC_TONE_CLASS } from './projectSyncFace'
 import { cn } from '../../utils/cn'
@@ -109,14 +110,17 @@ export default function ProjectSyncBadge({
                 <div className="mt-2 grid gap-1.5" aria-busy={opening}>
                   {copies.map((id, index) => (
                     <div key={id}>
-                      <button
+                      <WorkbenchButton
                         type="button"
+                        size="sm"
+                        variant="primary"
                         disabled={opening}
-                        className="inline-flex min-h-7 w-full items-center justify-center rounded-nomi-sm border-0 bg-nomi-ink px-2.5 py-1 text-micro font-medium text-nomi-paper cursor-pointer hover:bg-nomi-accent disabled:opacity-50"
+                        aria-label={copies.length === 1 ? t('library.syncOpenConflict') : undefined}
+                        className="w-full rounded-nomi-sm px-2.5 text-micro"
                         onClick={() => { void openCopy(id) }}
                       >
-                        {copies.length === 1 ? t('library.syncOpenConflict') : t('library.syncOpenConflictNumber', { number: index + 1 })}
-                      </button>
+                        {copies.length === 1 ? t('library.syncOpenConflictLabel') : t('library.syncOpenConflictNumber', { number: index + 1 })}
+                      </WorkbenchButton>
                       {failed === id ? <div role="alert" className="mt-1 text-micro text-nomi-danger">{t('library.syncOpenConflictFailed')}</div> : null}
                     </div>
                   ))}

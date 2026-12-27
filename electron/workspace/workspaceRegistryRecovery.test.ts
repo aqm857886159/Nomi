@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { restoreProjectBackup } from "../../tests/world/replicateProject";
 import fsp from "node:fs/promises";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
@@ -253,7 +254,17 @@ describe("explicit location recovery", () => {
     expect((await valid.commit({ confirmed: true, isSafe: () => true, backupPath: f.archive })).status).toBe("committed");
     expect(fs.readFileSync(f.archive, "utf8")).toBe(bytes);
     expect(JSON.parse(fs.readFileSync(f.file, "utf8"))).toContainEqual(entries.find((item: {id: string}) => item.id === "y"));
+    const after = fs.readFileSync(f.file);
+    const candidate = await prepareWorkspaceRegistration(f.deps, moved);
+    if (candidate.status !== "candidate") throw new Error(candidate.status);
+    expect(candidate.item.previousRoot).toBe(f.y);
+    expect(fs.readFileSync(f.file)).toEqual(after);
+    // A moved original may be proposed for explicit confirmation. Bringing a copy
+    // back to the registered address invalidates that proposal without publishing.
+    restoreProjectBackup(moved, f.y);
+    expect((await candidate.commit({ confirmed: true, isSafe: () => true })).status).toBe("changed");
     expect((await prepareWorkspaceRegistration(f.deps, moved)).status).toBe("blocked");
+    expect(fs.readFileSync(f.file)).toEqual(after);
   });
 
   it("detects an exchanged instance and a competing default folder before publication", async () => {

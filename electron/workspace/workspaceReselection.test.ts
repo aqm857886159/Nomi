@@ -1,7 +1,9 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { inspectProjectsSyncBatch } from "./workspaceSyncIpc";
+import { withWorkspaceManifestStagedTransaction } from "./workspaceManifestTransaction";
 import { createWorkspaceProjectAsync, listWorkspaceProjects, readWorkspaceProjectAsync, saveWorkspaceProject } from "./workspaceRepository";
 import { prepareWorkspaceRegistration } from "./workspaceRegistryRecovery";
 import { findRecentWorkspace, recentWorkspacesPath, removeWorkspaceReference } from "./workspaceRegistry";
@@ -90,6 +92,43 @@ describe("reselect a project through the desktop registration gate", () => {
     fs.mkdirSync(f.root);
     expect((await choice.commit(confirm)).status).toBe("changed");
     expect(f.files()).toEqual(before);
+  });
+
+
+  it.each([false, true])("a half-published move cannot adopt unconfirmed content (edited=%s)", async edited => {
+    const f = await fixture(true);
+    fs.renameSync(f.root, f.next);
+    const baseline = fs.readFileSync(f.baseline);
+    const move = await f.select(f.next);
+    if (move.status !== "candidate") throw new Error(move.status);
+    const rename = fs.renameSync;
+    const failing = vi.spyOn(fs, "renameSync").mockImplementation((from, to) => {
+      if (to === f.baseline) throw Object.assign(new Error("Volume full"), { code: "ENOSPC" });
+      return rename(from, to);
+    });
+    try {
+      expect((await move.commit(confirm)).status).toBe("unverified");
+    } finally {
+      failing.mockRestore();
+    }
+    expect(findRecentWorkspace(f.deps.settingsRoot, f.id)?.rootPath).toBe(f.next);
+    if (edited) {
+      const current = JSON.parse(fs.readFileSync(workspaceProjectFile(f.next), "utf8"));
+      await withWorkspaceManifestStagedTransaction(f.next, tx => {
+        tx.replaceJson(tx.manifestPath, { ...current, name: "尚未确认的外部修订" });
+      });
+    }
+    const result = await inspectProjectsSyncBatch(f.deps.settingsRoot, [f.id], { rootPathOf: () => f.next });
+    expect(result[f.id]).toBeNull();
+    expect(fs.readFileSync(f.baseline)).toEqual(baseline);
+    const retry = await f.select(f.next);
+    if (edited) {
+      expect(retry.status).toBe("blocked");
+      return;
+    }
+    if (retry.status !== "candidate") throw new Error(retry.status);
+    expect((await retry.commit(confirm)).status).toBe("committed");
+    await expect(readWorkspaceProjectAsync(f.id, f.deps)).resolves.toMatchObject({ payload: { cut: 1 } });
   });
 
   it("never adopts a replacement merely because both manifests give it the original id", async () => {

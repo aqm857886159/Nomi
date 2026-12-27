@@ -262,7 +262,7 @@ const SHAPES: Shape[] = [
     label: "经桌面上的符号链接指进去",
     candidate: (place) => {
       const link = path.join(home(), "Desktop", `通往 ${path.basename(place)}`);
-      if (!fs.existsSync(link)) fs.symlinkSync(place, link, "dir");
+      if (!fs.existsSync(link)) fs.symlinkSync(place, link, process.platform === "win32" ? "junction" : "dir");
       return path.join(link, "projects");
     },
   },
@@ -469,7 +469,7 @@ const STATES: StateCase[] = [
     arrange: async () => {
       const project = await createExternal(path.join(base, "D_drive", "作品", "链接的短片"), "链接的短片");
       const pick = path.join(home(), "Desktop", "短片的捷径");
-      fs.symlinkSync(project.root, pick, "dir");
+      fs.symlinkSync(project.root, pick, process.platform === "win32" ? "junction" : "dir");
       return { project, pick };
     },
     open: "bound",

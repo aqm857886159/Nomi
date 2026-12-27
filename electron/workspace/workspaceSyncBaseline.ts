@@ -212,7 +212,9 @@ export function relocateWorkspaceBaselines(settingsRoot: string, moves: Workspac
 
 // 自动找回只投影已核对的同一实体。不能靠一次读取把旧位置或未确认的正文改掉。
 function located(entry: WorkspaceSyncBaseline | undefined, root: string, observed: string | undefined) {
-  if (entry?.pending && root !== entry.rootPath) throw new Error("Workspace folder changed");
+  // 登记写完、位置凭据写失败时，旧外部目录没有实例字段。异址拒绝首登，
+  // 否则「重新检查」会把用户从未确认的外部改动记成基线。
+  if (entry && root !== entry.rootPath && (entry.pending || !entry.nativeInstance)) throw new Error("Workspace folder changed");
   if (!entry?.nativeInstance) return entry;
   if (observed !== entry.nativeInstance) throw Object.assign(new Error("Workspace folder changed"), { code: "workspace_folder_changed" });
   return { ...entry, rootPath: root };
@@ -223,10 +225,13 @@ function content(entry: WorkspaceSyncBaseline): WorkspaceSyncBaseline {
   return value;
 }
 
-export function readWorkspaceSyncBaseline(settingsRoot: string, projectId: string, rootPath: string) {
+export function readWorkspaceSyncBaseline(settingsRoot: string, projectId: string, rootPath: string, use: "lookup" | "registered" = "lookup") {
   const state = readStore(settingsRoot);
   const id = String(projectId || "").trim();
-  return baselineForRoot(settingsRoot, id, rootPath, state, registeredProject(state.store, id, undefined)?.nativeInstance ? nativeDirectoryInstance(rootPath) : undefined);
+  const prior = registeredProject(state.store, id, unrecorded.get(publicationKey(baselinePath(settingsRoot), id)));
+  // 登记前查询不同位置，旧表不能拿来复用。登记后的检查必须拦住只写成了一半的位置变更。
+  if (use === "lookup" && prior && !prior.nativeInstance && !prior.pending && prior.rootPath !== path.resolve(rootPath)) return null;
+  return baselineForRoot(settingsRoot, id, rootPath, state, prior?.nativeInstance ? nativeDirectoryInstance(rootPath) : undefined);
 }
 
 function observeRoot(state: ReturnType<typeof readStore>, id: string, rootPath: string) {

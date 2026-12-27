@@ -3,7 +3,8 @@ import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { readWorkspaceManifestSnapshotAsync } from "./workspaceManifest";
 import { nativeDirectoryInstanceAsync, nativeOrigins, type WorkspaceRelocation } from "./workspaceSyncBaseline";
-import { inspectRegistryForRecovery, verifiedWorkspaceSnapshot, type WorkspaceLocationBinding } from "./workspaceRegistry";
+import { verifiedWorkspaceSnapshot } from "./workspaceRegistryOrigins";
+import { inspectRegistryForRecovery, type WorkspaceLocationBinding } from "./workspaceRegistry";
 
 export type RecoveryDeps = { settingsRoot: string; defaultProjectsRoot: string };
 export type RecoveryItem = {
@@ -244,7 +245,8 @@ export async function prepareWorkspaceRegistration(input: RecoveryDeps, selected
     const origins = await nativeOrigins(deps.settingsRoot);
     const prior = origins.confirmed(id);
     const same = registered && await stat(registered.rootPath);
-    const needsConsent = registered ? !same || !await origins.accepts(id, registered.rootPath)
+    const incomplete = registered && prior && !prior.nativeInstance && !samePath(prior.rootPath, registered.rootPath);
+    const needsConsent = registered ? incomplete || !same || !await origins.accepts(id, registered.rootPath)
       : candidate.files.length > 2 || (prior && !samePath(prior.rootPath, selected)) || !await origins.accepts(id, selected, true);
     if (needsConsent) {
       if (snapshot.readOnly) return { status: "unavailable" };

@@ -2394,6 +2394,55 @@
       ],
       "reason": "nomi_read(target=operation) 的线上 executionState 投影词表（沿用既有操作回执合约的 submitted / succeeded 词汇，由 projectHandedOverBatchProgress 与批次 state 同步产出）。与批次展示态 running / completed 不同层，不可互替。",
       "site": "electron/shared/productionGenerationPresentation.ts::type:HandedOverBatchProgress/property:executionState/type-union"
+    },
+    {
+      "members": [
+        "initialize",
+        "open",
+        "picking",
+        "used"
+      ],
+      "reason": "原生文件夹选择器按窗口主帧记录本次选择从等待、可打开、可初始化到已使用的阶段，防止旧选择被再次使用。目录检查结果无法说明这次操作还可不可以执行。",
+      "site": "electron/workspace/workspaceIpc.ts::type:PickerIntent/property:phase/type-union"
+    },
+    {
+      "members": [
+        "healthy",
+        "unavailable",
+        "unknown"
+      ],
+      "reason": "启动时检查整份项目登记表，这三种结果都没有可预览的恢复计划。只有确认登记表损坏的分支才提供预览，单个项目的同步状态无法判断整表是否需要恢复。",
+      "site": "electron/workspace/workspaceRegistryRecovery.ts::type:RecoveryInspection/property:status/type-union"
+    },
+    {
+      "members": [
+        "add",
+        "blocked",
+        "keep",
+        "missing"
+      ],
+      "reason": "恢复预览逐项说明哪些目录新增、沿用、暂缺或阻止提交。暂缺仍保留原登记，冲突才阻止整批提交，单个素材是否存在无法表达这些决定。",
+      "site": "electron/workspace/workspaceRegistryRecovery.ts::type:RecoveryItem/property:state/type-union"
+    },
+    {
+      "members": [
+        "backup-failed",
+        "blocked",
+        "changed",
+        "unavailable",
+        "unverified"
+      ],
+      "reason": "恢复登记表和登记单个项目共用的提交回执。未确认可被拒绝，提交前发现变化、无法备份与写后无法核实需要分别处理，只有确认提交的分支才返回项目编号。",
+      "site": "electron/workspace/workspaceRegistryRecovery.ts::type:RecoveryResult/property:status/type-union"
+    },
+    {
+      "members": [
+        "blocked",
+        "unavailable",
+        "uninitialized"
+      ],
+      "reason": "打开选中目录时这三种结果都没有可用的项目绑定或登记候选。仅确认目录尚未初始化时才可请用户新建，目录冲突或登记不可用时不得新建。",
+      "site": "electron/workspace/workspaceRegistryRecovery.ts::type:RegistrationInspection/property:status/type-union"
     }
   ],
   "debt": [

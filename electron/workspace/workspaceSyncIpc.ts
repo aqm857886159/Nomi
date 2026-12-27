@@ -27,7 +27,7 @@ async function inspectProjectSync(
   initial?: ReturnType<typeof readWorkspaceSyncBaselineAsync>,
 ): Promise<WorkspaceOpenInspection> {
   const adopt = intent === "adopt";
-  const read = () => readWorkspaceSyncBaseline(settingsRoot, id, rootPath);
+  const read = () => readWorkspaceSyncBaseline(settingsRoot, id, rootPath, "registered");
   const baseline = initial ? await initial : intent === "open" ? await readWorkspaceSyncBaselineAsync(settingsRoot, id, rootPath) : read();
   const unavailable = () => new Error("Workspace sync registration unavailable");
   const recheck = (fallback: NonNullable<typeof baseline> | null) => inspect(rootPath, id, () => {
