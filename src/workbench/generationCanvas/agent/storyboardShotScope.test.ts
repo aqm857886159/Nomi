@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { appendStoryboardSubjects } from '../../../../electron/shared/storyboard/storyboardSubjectIdentity'
 import type { PlanShot, StoryboardPlan } from './storyboardPlan'
 import {
   FILM_DEFAULT_PARAM_KEYS,
@@ -11,7 +12,6 @@ import {
   setPlanDefaultAspect,
   setShotAspectOverride,
   shotAspectOverride,
-  unsupportedFilmDefaultKeys,
 } from './storyboardShotScope'
 
 const shot = (index: number, aspect?: string, extra?: Record<string, unknown>): PlanShot => ({
@@ -70,6 +70,14 @@ describe('storyboardShotScope', () => {
     const same = setShotAspectOverride(plan, 0, '9:16')
     expect(shotAspectOverride(same.shots[0])).toBeNull()
     expect(overriddenAspectCount(same)).toBe(0)
+  })
+
+  it('老方案没写整片画幅、每一镜都写着 9:16：给其中一镜再点一次 9:16，它还是 9:16（以前这一镜的画幅就没了）', () => {
+    for (const shots of [[shot(1, '9:16')], [shot(1, '9:16'), shot(2, '9:16')]]) {
+      const plan = planOf(shots)
+      const again = setShotAspectOverride(plan, 0, '9:16')
+      expect(again.shots.map((row) => resolveShotParams(again, row).aspect_ratio)).toEqual(shots.map(() => '9:16'))
+    }
   })
 
   it('越界位置 no-op；无镜方案的默认是空串（按模型默认走，不编造 9:16）', () => {
@@ -153,40 +161,14 @@ describe('片种模板声明的画幅', () => {
   it('没选片种 → 不拿 free-form 的 16:9 当兜底（那是替用户硬定横屏）', () => {
     expect(planDefaultAspect(planOf([shot(1), shot(2)]))).toBe('')
   })
-})
 
-const select = (key: string, values: string[]) => ({ key, label: key, type: 'select' as const, options: values.map((value) => ({ value, label: value })) })
-
-describe('unsupportedFilmDefaultKeys：这一镜的模式落不下这个值时如实说明', () => {
-  it('该 mode 没有比例控件 → 报出来（界面不许继续显示一个发不出去的值）', () => {
-    const plan = planOf([shot(1)], '9:16')
-    expect(unsupportedFilmDefaultKeys(plan, plan.shots[0], [select('duration', ['5', '10']), select('resolution', ['720p', '1080p'])]))
-      .toEqual(['aspect_ratio'])
-  })
-
-  it('该 mode 有比例控件且有这一档 → 不报', () => {
-    const plan = planOf([shot(1)], '9:16')
-    expect(unsupportedFilmDefaultKeys(plan, plan.shots[0], [select('aspect_ratio', ['16:9', '9:16'])])).toEqual([])
-  })
-
-  it('比例控件不叫 aspect_ratio（Z-Image 叫 size）也认——落画布时会翻成那个键（2026-10-05 之前这里报「不支持」）', () => {
-    const plan = planOf([shot(1)], '9:16')
-    expect(unsupportedFilmDefaultKeys(plan, plan.shots[0], [select('size', ['1:1', '16:9', '9:16'])])).toEqual([])
-  })
-
-  it('有比例控件但没有这一档 → 报', () => {
-    const plan = planOf([shot(1)], '21:9')
-    expect(unsupportedFilmDefaultKeys(plan, plan.shots[0], [select('size', ['1:1', '16:9', '9:16'])])).toEqual(['aspect_ratio'])
-  })
-
-  it('整片默认本来就没定 → 不报（没有值要丢，就不是"被丢了"）', () => {
-    const plan = planOf([shot(1)])
-    expect(unsupportedFilmDefaultKeys(plan, plan.shots[0], [select('duration', ['5'])])).toEqual([])
-  })
-
-  it('无模型/无档案 → 无契约可判，不瞎报', () => {
-    const plan = planOf([shot(1)], '9:16')
-    expect(unsupportedFilmDefaultKeys(plan, plan.shots[0], null)).toEqual([])
+  it('全镜同为 9:16 且未写 plan.aspectRatio 时，追加不带画幅的新镜不丢整片 9:16（助手起草后补镜场景）', () => {
+    const drafted = planOf([shot(1, '9:16'), shot(2, '9:16'), shot(3, '9:16')])
+    expect(drafted.aspectRatio).toBeUndefined()
+    const { plan: extended } = appendStoryboardSubjects(drafted, [shot(4)], { assignIds: true })
+    expect(extended.aspectRatio).toBe('9:16')
+    expect(planDefaultAspect(extended)).toBe('9:16')
+    expect(resolveShotParams(extended, extended.shots[3])).toEqual({ aspect_ratio: '9:16' })
   })
 })
 
