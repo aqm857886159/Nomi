@@ -218,11 +218,11 @@ async function setup({ now = (): string => sealedAt, withAuthority = true, proje
   return { seal, readOldRun, expectUnchanged, verifyApproval, repository, service, command, receipts, kick, drives, tasks, provider };
 }
 
-async function setupExternal() {
+async function setupExternal(clock: { now?: () => string } = {}) {
   const world = buildWorld({ builtinSeeds: false, projects: [{ id: oldProjectId, name: "Gate test" }] });
   cleanups.push(world.cleanup, world.activate());
   const project = externalProject.parse(world.projects[0]);
-  const harness = await setup({ project });
+  const harness = await setup({ project, ...clock });
   return { ...harness, project };
 }
 
@@ -255,14 +255,14 @@ async function requestExternalGate(h: Awaited<ReturnType<typeof setupExternal>>)
   const ready = { providerReady: true, capabilities };
   vi.spyOn(catalog, "openCall").mockReturnValue({
     registry, bootstrap: { providers: [provider], readinessByProvider: { loopback: ready } },
-    providerReadiness: () => ready, videoModelCandidates: [], defaultModelForTaskKind: () => undefined,
+    providerReadiness: () => ready, modelEntries: [], videoModelCandidates: [], defaultModelForTaskKind: () => undefined,
     resolveModelPricing: () => undefined, resolveShotPrice: () => ({ known: true, amount: 6 }),
   });
-  const ctx: DispatchContext = {
+  let ctx: DispatchContext = {
     productionRuns: service, origin: { host: "codex" }, trustedHosts: () => ["codex"], approvalPolicy: () => ({ mode: "request" }),
     projectSession: { authority, connection }, generationPlanning: planning, approvalReceiptAuthority: receipts.reader,
     ...createRunOwnedGenerationGateAuthority({ owner: service, operations, planning, receipts: receipts.reader }),
-    runTask: vi.fn(), makeGateway: vi.fn(),
+    runTask: vi.fn(), makeGateway: vi.fn(), admitCanvasNodes: null,
   };
   const created = await dispatch("nomi_operation_create", {
     projectId, leaseHandle, candidate: {
@@ -275,7 +275,7 @@ async function requestExternalGate(h: Awaited<ReturnType<typeof setupExternal>>)
   expect(operationId).toMatch(/^op-/);
   const params = { projectId, leaseHandle, operationId };
   const draft = service.readFull(projectId, operationId);
-  const gate = await dispatch("nomi_request_generation_gate", params, ctx) as { handoff: { challengeToken: string } };
+  let gate = await dispatch("nomi_request_generation_gate", params, ctx) as { handoff: { challengeToken: string } };
   const read = () => service.readFull(projectId, operationId);
   const run = read();
   expect(run.generationPlan?.state).toBe("sealed");
@@ -290,7 +290,16 @@ async function requestExternalGate(h: Awaited<ReturnType<typeof setupExternal>>)
     expect(read().gates[0]).toMatchObject({ status: "approved", receiptId });
     return () => dispatch("nomi_start_generation", { ...params, leaseHandle: decision.leaseHandle, receiptId }, ctx);
   }
-  return { draft, run, read, approveFromClient };
+  /** 助手关掉重开（换了会话），过一阵子对同一份草稿再要一次确认；之后的「确认」答的就是这一张。 */
+  async function askAgain(secondsLater: number) {
+    vi.setSystemTime(Date.parse(sealedAt) + secondsLater * 1000);
+    const reopened = { ...connection, sessionId: `mcp-session:${secondsLater}`, connectionNonce: `connection-${secondsLater}` };
+    ctx = { ...ctx, projectSession: { authority, connection: reopened } };
+    params.leaseHandle = (await authority.open({ bootstrap: { mode: "current_project" } }, reopened)).leaseHandle;
+    gate = await dispatch("nomi_request_generation_gate", params, ctx) as typeof gate;
+    return gate.handoff.challengeToken;
+  }
+  return { draft, run, read, approveFromClient, askAgain, firstChallenge: gate.handoff.challengeToken };
 }
 
 async function approveFromTaskCenter(run: ProductionRun) {
@@ -345,6 +354,19 @@ describe("Task Center gate.decide through trusted production IPC", () => {
     expect(submitted.generationPlan?.state).toBe("submitted");
     expect(submitted.jobs).toMatchObject([{ providerTaskId: "loopback-task-1" }]);
     expect(h.tasks).toEqual([{ key: submitted.jobs[0].providerIdempotencyKey, providerTaskId: "loopback-task-1" }]);
+  });
+
+  it("asks for the same confirmation again after a pause, and for a fresh one once the sealed quote lapsed", async () => {
+    const h = await setupExternal({ now: () => new Date().toISOString() });
+    const { read, askAgain, firstChallenge } = await requestExternalGate(h);
+    // 这一份还没过期：同一张确认，不另封一份。
+    expect(await askAgain(90)).toBe(firstChallenge);
+    expect(read().gates.map(gate => gate.status)).toEqual(["waiting"]);
+    // 十分钟没人答，那一份批不了了：撤掉、重封、重问，不是从此要不到确认。
+    expect(await askAgain(700)).not.toBe(firstChallenge);
+    expect(read().gates.map(gate => gate.status).sort()).toEqual(["revoked", "waiting"]);
+    expect(read().jobs.map(job => job.status)).toEqual(["authorization_required"]);
+    expect(h.tasks).toHaveLength(0);
   });
 
   it("keeps an unsubmitted external plan sealed after a client receipt without a human gesture", async () => {

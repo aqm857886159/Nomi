@@ -377,8 +377,8 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
    * 监听里把重试那句话填进 composer。异常卡随 v4 接线删掉之后，那个事件就只剩监听方——
    * 一个永远打不开的入口。这里把同一件事改成**直接调用**：动作就长在渲染它的那一行旁边，
    * 没有中间人，也就不会有「监听还在、派发没了」这种半截接线。
-   * 有 `turnId` 时直接按原输入重放（与回复气泡上的重试同一个原语；文本回合重放不会绕过
-   * `spendConfirmGrant`）。没有 `turnId` 时退回把上一句填进 composer 并聚焦，交给用户发送。
+   * 有 `turnId` 时直接按原输入重放（与回复气泡上的重试同一个原语；要花钱的那一步
+   * 仍要他重新点头，凭据是 `approvedRequest`）。没有 `turnId` 时退回把上一句填进 composer 并聚焦，交给用户发送。
    */
   const recoverFromFailure = React.useCallback((index: number) => {
     const target = flow[index]

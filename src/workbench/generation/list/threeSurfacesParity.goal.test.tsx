@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../../i18n'
 import type { ModelOption } from '../../../config/models'
 import { useWorkbenchStore } from '../../workbenchStore'
-import { reconcileModeSwitchParams } from '../../generationCanvas/agent/plannedNodeMeta'
+import { reconcileModeSwitchParams } from '../../../../electron/shared/canvas/plannedNodeMeta'
 import type { PlanShot } from '../../generationCanvas/agent/storyboardPlan'
 import type { PlanShotPatch } from '../../generationCanvas/agent/storyboardPlanEdits'
 import type { GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
@@ -770,8 +770,8 @@ describe('Three Generation Surfaces Parity — Goal Contract', () => {
     }
   })
 
-  it('4c. [N1/N2/N3] reconcileModeSwitchParams rejects unsupported aspect_ratio, canvasPickMode scopes unmount grace & external exits, and switchNodeMainVersion guards stale async races', async () => {
-    // N1: unsupported aspect_ratio on a non-aspect_ratio ratio control (size) must NOT be resurrected
+  it('4c. [N1/N2/N3] reconcileModeSwitchParams keeps the said aspect_ratio, canvasPickMode scopes unmount grace & external exits, and switchNodeMainVersion guards stale async races', async () => {
+    // N1: the slot holds what the creator said; a mode without that ratio lands it on the nearest one when sending, never rewrites it here.
     const sizeControls: ModelParameterControl[] = [
       {
         key: 'size',
@@ -784,15 +784,10 @@ describe('Three Generation Surfaces Parity — Goal Contract', () => {
         ],
       },
     ]
-    const droppedOnly = reconcileModeSwitchParams(sizeControls, { aspect_ratio: '21:9' })
-    expect(droppedOnly?.aspect_ratio).toBeUndefined()
-
-    const fallbackFromInvalidSize = reconcileModeSwitchParams(sizeControls, { aspect_ratio: '21:9', size: '999:999' })
-    expect(fallbackFromInvalidSize?.aspect_ratio).toBeUndefined()
-    expect(fallbackFromInvalidSize?.size).toBe('1024:1024')
-
-    const validResult = reconcileModeSwitchParams(sizeControls, { aspect_ratio: '9:16' })
-    expect(validResult).toEqual({ aspect_ratio: '9:16' })
+    for (const aspect_ratio of ['21:9', '9:16']) {
+      expect(reconcileModeSwitchParams(sizeControls, { aspect_ratio, size: '999:999' })).toEqual({ aspect_ratio })
+    }
+    expect(reconcileModeSwitchParams(sizeControls, { size: '999:999' })).toEqual({ size: '1024:1024' })
 
     // N2a: one-shot list unmount grace only absorbs the first unmount cleanup; a second dispose cancels
     useGenerationViewStore.setState({ view: 'list', inspectorKey: 'shot-1' })

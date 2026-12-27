@@ -72,6 +72,7 @@
 | `projects/v0.20.0-library` | 0.20.0（清单没有上面那两个字段） | 同上，在 0.20.0 的导出里跑 | 同上 |
 | `projects/v0.24.1-storyboard` | 0.24.1（源码提交见 manifest.json） | 在 v0.24.1 导出里跑 `generators/zzStoryboardGen.ts.txt`，真实编辑 store → normalizePayload → createProject/saveProject | 两镜、5/8秒、模型供应商、9:16整片与16:9逐镜覆盖、场、参考锚/绑定、首帧开关和草稿；由 `electron/projects/storyboard.oldUser.test.ts` 走真实读取和 hydration，核对不写项目盘 |
 | `projects/v0.18.0-robot-example` | 0.18.0（源码提交见 manifest.json） | 在 v0.18.0 导出里跑 `generators/zzExampleTourGen.ts.txt`：那一版自己的新手引导从第一步演到最后一步 → `normalizePayload` → `createProject`/`saveProject` | 「示例：修好一个小机器人」：11 张有图的卡，图的地址还是那一版安装包里面的，盘上没有这些图；由 `electron/projects/robotExample.oldUser.test.ts` 走真实打开，核对 11 张图都落进项目、和随包原图一字节不差 |
+| `projects/v0.25.1-storyboard-words-only-cards` | 0.25.1（源码提交见 manifest.json） | 同上，在 v0.25.1 导出里跑同一个生成器，带 `V_RELEASE=v0.25.1`、`V_WORDS_ONLY=1` | 同上那份分镜，再加两张只有字的卡：一张「全片风格」（`kind: style`）、一张选了「仅提示词」的角色（`carrier: text`）。0.26 起不能再新建这两种；同一个测试核对照样打得开、不写盘，能改名、能删、能改成会出图的卡 |
 | `projects/v0.25.0-timeline`、`projects/v0.25.1-timeline` | 0.25.0、0.25.1（源码提交见各自的 manifest.json） | 在那一版的导出里跑 `generators/zzTimelineGen.ts.txt`：那一版自己的素材转片段函数 → 真实编辑 store → normalizePayload → createProject/saveProject | 剪过的时间轴：三镜视频、一张压在视频下的图片、一张跨三镜的背景图、一张自己算一镜的图片、一段配乐、一段配音（只有一条声音轨，被旧版自己排到配乐后面）、三句字幕、一个转场，带素材文件；由 `electron/projects/timelineKeepOriginal.test.ts` 走真实打开、改一刀、存盘 |
 | `projects/v0.25.1-multipage` | 0.25.1（源码提交见 manifest.json） | 在 v0.25.1 导出里跑 `generators/zzMultipageGen.ts.txt`：真实 `addCategory` / `addNodes` / `createGroup` / `buildClipFromAssetRef` → `normalizePayload` → `createProject`/`saveProject` | 默认「分镜」3 张视频卡（镜号 1–3）、自建页「第二集」（`cat-6`）2 张视频卡（无镜号）加 1 个包住两卡的组框（`categoryId: 'cat-6'`）、时间轴 2 段视频（`0-60`、`60-120`）；由 `electron/projects/v0251LegacyRoundtrip.oldUser.test.ts` 走打开 → 保存 → 重开，核对组框可见、分镜镜号与时间轴不变、第二集续号 4–5 且新增分镜为 6 不重号 |
 | `projects/v0.24.1-multiturn-session` | 0.24.1（已发版打包 `Nomi.app`，Pi v4 会话格式，`header.v=4`、`storageVersion=1`） | 隔离临时 `userData/settings/projects` + 本机回环零花费假服务（`authType=none`），真实窗口新建项目完成 4 轮 Agent 对话后拷出 `.nomi/agent-sessions/` 的 jsonl（不含 trace 目录、字节未改，见 `manifest.json`） | 42 行、73,386 字节：1 条 v4 header + 17 条数组事务行 + 24 条单条记录，共 4 `nomi.input` + 4 `assistant` + 4 `nomi.ui.trace`（含否掉第 2 版、50 块预算、禁用霓虹色与俯拍修改）；由 `electron/agentLane/laneOldConversation.test.ts` 重开，核对人说的话条数、内容、顺序（界面读的和 pi 真发给模型的两路），老行一个字节不变，接着说一句再开还在 |
@@ -155,7 +156,7 @@ pnpm exec vitest run electron/projects/projectLocation.oldUser.test.ts
 
 ### 分镜夹具生成与升级复验
 
-把 `generators/zzStoryboardGen.ts.txt` 复制到 v0.24.1 导出的 `electron/projects/zzStoryboardGen.test.ts`。设 `V_OUT` 为临时产物目录，`V_SOURCE_REPO` 为含 v0.24.1 tag 的仓库，运行该文件；输出的 `.nomi` 由旧版自己的函数落盘，只有根路径换成占位符。`manifest.json` 记录版本、来源提交、身份及编辑输入。地址为 example.invalid，不发送请求、不含凭据。
+把 `generators/zzStoryboardGen.ts.txt` 复制到那一版（v0.24.1 或 v0.25.1）导出的 `electron/projects/zzStoryboardGen.test.ts`。设 `V_OUT` 为产物目录、`V_RELEASE` 为版本号（缺省 v0.24.1）、`V_SOURCE_REPO` 为含该 tag 的仓库，要带两张只有字的卡就再设 `V_WORDS_ONLY=1`，运行该文件。项目文件由那一版的仓库直接写进 `V_OUT`，脚本自己一个字不写；跑完用下面时间轴一节的同一条 `perl` 命令把根路径换成占位符。`manifest.json` 记录版本、来源提交、身份及编辑输入。地址为 example.invalid，不发送请求、不含凭据。
 
 升级测试：`pnpm exec vitest run electron/projects/storyboard.oldUser.test.ts`。把夹具拷到临时目录后经真实主进程项目读取、renderer repository、hydration/service/store 打开；比较每镜与参考，项目文件字节和 mtime 不变，保存入口零调用。删除一个 durationSec 应红，恢复后绿。
 
@@ -170,6 +171,10 @@ pnpm exec vitest run electron/projects/projectLocation.oldUser.test.ts
 把 `generators/zzTimelineGen.ts.txt` 复制到 v0.25.0（或 v0.25.1）导出的 `electron/projects/zzTimelineGen.test.ts`，在那份导出里装好依赖，设 `V_OUT` 为产物目录、`V_RELEASE` 为 `v0.25.0`（或 `v0.25.1`）、`V_SOURCE_REPO` 为含这两个 tag 的仓库，运行该文件。项目文件由那一版的仓库直接写进 `V_OUT`，脚本自己一个字不写；跑完用 `perl -pi -e 's{\Q$ENV{V_OUT}\E/library}{__OLD_USER_ROOT__/projects}g' "$V_OUT"/project/.nomi/*.json` 把里面记的本机目录换成占位符。每一段的位置、长短、排法都是那一版自己算的，素材是 `tests/ux/fixtures` 里的测试文件，不发送请求、不含凭据。
 
 升级测试：`pnpm exec vitest run electron/projects/timelineKeepOriginal.test.ts src/workbench/timeline/kernel/timelineSavedForm.test.ts`。前一份拷到临时目录后经真实打开和自动保存改一刀，没改到的逐字节相同，存十次旁边也不多出原文件；后一份逐份核对读进来再存回去不变。真窗口里打开不写盘见 `tests/ux/open-writes-nothing.walk.mjs`。
+
+退回 0.25.1 再保存也要验。用独立副本打开 `projects/v0.25.1-timeline`，在新版把第一镜调成横版、竖版和方版三种构图，分别设不同的缩放和偏移，停在方版后保存。用 0.25.1 打开同一份，改两次文稿，每次等保存完成。回新版后核对新文稿、三种画幅的取景和最后查看的画幅。只打开时，项目文件应逐字节不变。再主动删掉副画幅，重复往返，已删的不能复活。
+
+`pnpm exec vitest run electron/workspace/workspaceTimelineAspects.test.ts` 检查上述保存边界。0.25.1 回存时只认识主画幅，兼容数据随同一份 `.nomi/project.json` 原子写入顶层 `timelineAspectsV1`。原有单画幅工程不增加字段。旧版换了素材、删了镜头或改过主画幅取景时，保留旧版这次的修改。这个测试用旧版写出的字段形态复现覆盖，发版前仍用安装版往返核验。
 
 ## 匿名统计的同意与待发队列（`telemetry/`）
 

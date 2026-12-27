@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { toPublishedJsonSchema } from '../../../../electron/shared/agentCapabilities/modelVisibleJsonSchema'
 import { LEGACY_OMITTED_SHOT_KIND } from '../../../../electron/shared/storyboard/storyboardPlan'
 import { effectiveShotDurationSec, storyboardShotToCreateNodesArgs, type StoryboardPlan } from './storyboardPlan'
-import { storyboardPlanSchema } from './storyboardPlanSchema'
+import { storyboardPlanSchema } from '../../../../electron/shared/storyboard/storyboardPlanSchema'
 
 // 对账：发给规划 LLM 的 schema 说明里写的「省略 shotKind 是什么」，必须等于落画布时省略真正建出的节点种类。
 // 说明与落画布共用 LEGACY_OMITTED_SHOT_KIND；这条测试再从真实落画布结果反推一次，任何一边被改成手写字面量都会红。

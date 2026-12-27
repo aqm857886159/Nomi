@@ -488,23 +488,6 @@ export function parseJsonConfig(original: Buffer | string | null): Record<string
   }
 }
 
-export function readJsonConfig(target: string): Record<string, unknown> | null {
-  if (!fs.existsSync(target)) return {}
-  try {
-    return parseJsonConfig(fs.readFileSync(target))
-  } catch {
-    return null
-  }
-}
-
-export function readText(target: string): string {
-  try {
-    return fs.readFileSync(target, 'utf8')
-  } catch {
-    return ''
-  }
-}
-
 /** TOML 双引号字符串里的转义。 */
 export function tomlEscapeValue(value: string): string {
   return value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')

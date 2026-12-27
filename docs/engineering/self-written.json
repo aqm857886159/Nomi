@@ -255,10 +255,6 @@
       "reason": "视觉锚判定：角色 / 场景 / 道具谁算「要定妆的锚」——主进程与渲染层共用的唯一一份，按镜头花钱前的冻结门判据，Nomi 独有"
     },
     {
-      "path": "electron/capabilityCore/anchor*",
-      "reason": "锚点圣经：分镜一致性的领域模型"
-    },
-    {
       "path": "electron/capabilityCore/document*",
       "reason": "文稿领域的读写面与传输适配"
     },
@@ -987,6 +983,10 @@
       "reason": "分镜：镜头表、编译与出站的领域规则"
     },
     {
+      "path": "electron/shared/storyboard/shotFields.ts",
+      "reason": "一镜有哪些内容、外部助手能写哪几格、换模型和加一镜时怎么跟，是分镜这件事自己的规矩；校验和类型交给 zod 与 TypeScript。"
+    },
+    {
       "path": "electron/shared/storyboard/storyboardPlan.ts",
       "reason": "分镜：镜头表、编译与出站的领域规则"
     },
@@ -1025,6 +1025,18 @@
     {
       "path": "electron/shared/canvas/externalCanvasWrite.ts",
       "reason": "画布节点状态、镜头顺序与时间的领域规则"
+    },
+    {
+      "path": "electron/shared/canvas/anchorBible.ts",
+      "reason": "锚点圣经：分镜一致性的领域模型"
+    },
+    {
+      "path": "electron/shared/canvas/aspectExplicit.ts",
+      "reason": "节点上「比例是明确选过的」标记"
+    },
+    {
+      "path": "electron/shared/canvas/plannedNodeMeta.ts",
+      "reason": "建镜头卡时把模型、档位、方式、参数落成节点那一份"
     },
     {
       "path": "electron/shared/canvas/approvedRequest.ts",
@@ -2087,6 +2099,10 @@
       "reason": "项目工作区：项目身份、清单、迁移的盘上形态"
     },
     {
+      "path": "electron/workspace/workspaceTimelineAspects.ts",
+      "reason": "旧版回存工程时保留多画幅逐镜取景，按同一工程同一片段和素材恢复"
+    },
+    {
       "path": "electron/workspace/workspaceTypes.ts",
       "reason": "项目工作区：项目身份、清单、迁移的盘上形态"
     },
@@ -2758,10 +2774,6 @@
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
     {
-      "path": "src/workbench/generationCanvas/nodes/anchoredPlacement.ts",
-      "reason": "画布节点：各类生成节点的界面与状态呈现"
-    },
-    {
       "path": "src/workbench/generationCanvas/nodes/artifact/ArtifactBody.tsx",
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
@@ -2779,10 +2791,6 @@
     },
     {
       "path": "src/workbench/generationCanvas/nodes/artifact/rasterizeArtifactToReferenceAsset.ts",
-      "reason": "画布节点：各类生成节点的界面与状态呈现"
-    },
-    {
-      "path": "src/workbench/generationCanvas/nodes/aspectExplicit.ts",
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
     {
@@ -3966,10 +3974,6 @@
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
     {
-      "path": "src/workbench/generationCanvas/model/anchorBibleKeys.ts",
-      "reason": "画布节点与连线的领域模型"
-    },
-    {
       "path": "src/workbench/generationCanvas/model/artifactMeta.ts",
       "reason": "画布节点与连线的领域模型"
     },
@@ -4467,10 +4471,6 @@
     },
     {
       "path": "src/workbench/generationCanvas/agent/materializationStamp.ts",
-      "reason": "Agent 对画布的读写落地"
-    },
-    {
-      "path": "src/workbench/generationCanvas/agent/plannedNodeMeta.ts",
       "reason": "Agent 对画布的读写落地"
     },
     {
@@ -5303,10 +5303,6 @@
     },
     {
       "path": "src/workbench/project/projectCategoryMigration.ts",
-      "reason": "项目：分类、封面、备份、创建流程"
-    },
-    {
-      "path": "src/workbench/project/projectCoverDerive.ts",
       "reason": "项目：分类、封面、备份、创建流程"
     },
     {
@@ -7091,7 +7087,7 @@
     },
     {
       "path": "electron/shared/canvas/projectCoverDerive.ts",
-      "reason": "Nomi 项目封面选哪一张：先成片版本，再画布第一镜，属项目与镜头领域"
+      "reason": "Nomi 项目封面选哪一张：先成片版本，再画布第一镜，都没有就放剧本开头，属项目与镜头领域"
     },
     {
       "path": "src/config/offlineCatalogBridge.ts",

@@ -13,7 +13,7 @@
     "electron/workspace/workspaceRepository.ts",
     "src/workbench/project/projectCoverDerive.ts",
     "src/workbench/library/ProjectLibraryPage.tsx",
-    "src/workbench/library/ProjectCoverMedia.tsx",
+    "src/workbench/library/ProjectCardCover.tsx",
     "src/workbench/assets/assetShotNames.ts",
     "src/workbench/assets/AssetLibraryPanel.tsx",
     "src/workbench/assets/AssetLibraryPanelParts.tsx",
@@ -33,9 +33,7 @@
   "invariant_owner_layer": {
     "layer": "electron/shared/canvas/projectCoverDerive.ts",
     "tests": [
-      "src/workbench/project/projectCoverDerive.test.ts",
-      "electron/workspace/thumbnailDerive.equivalence.test.ts",
-      "src/workbench/library/ProjectCoverMedia.test.tsx",
+      "electron/shared/canvas/projectCoverDerive.test.ts",
       "src/workbench/assets/assetShotNames.test.ts",
       "src/workbench/assets/AssetLibraryPanelParts.test.ts",
       "src/workbench/library/ProjectLibraryPage.filterAndActions.test.tsx"
@@ -46,8 +44,8 @@
   "doors": [
     {
       "kind": "read",
-      "path": "electron/workspace/workspaceRepository.ts",
-      "symbol": "deriveProjectCover"
+      "path": "electron/workspace/canvasLogDamageRepair.ts",
+      "symbol": "deriveProjectCoverFromRaw"
     },
     {
       "kind": "read",
@@ -91,13 +89,13 @@
     },
     {
       "kind": "read",
-      "path": "src/workbench/library/ProjectCoverMedia.tsx",
-      "symbol": "ProjectCoverMedia"
+      "path": "src/workbench/library/ProjectCardCover.tsx",
+      "symbol": "ProjectCardCover"
     },
     {
       "kind": "read",
-      "path": "src/workbench/library/ProjectLibraryPage.tsx",
-      "symbol": "ProjectCoverMedia"
+      "path": "src/workbench/library/ProjectCard.tsx",
+      "symbol": "ProjectCardCover"
     },
     {
       "kind": "read",
@@ -107,7 +105,7 @@
     {
       "kind": "read",
       "path": "src/workbench/project/projectRepository.ts",
-      "symbol": "deriveProjectCoverFromNodes"
+      "symbol": "deriveProjectCoverFromRaw"
     }
   ],
   "door_reduction": {
@@ -168,23 +166,19 @@
     "strategy": "删除主进程平行算法。画面和素材卡片共用各自的展示投影。",
     "artifacts": [
       "electron/shared/canvas/projectCoverDerive.ts",
-      "src/workbench/library/ProjectCoverMedia.tsx",
+      "src/workbench/library/ProjectCardCover.tsx",
       "src/workbench/assets/assetShotNames.ts",
       "src/workbench/assets/AssetLibraryPanel.tsx"
     ]
   },
   "regression_tests": [
-    "src/workbench/project/projectCoverDerive.test.ts",
-    "electron/workspace/thumbnailDerive.equivalence.test.ts",
-    "src/workbench/library/ProjectCoverMedia.test.tsx",
+    "electron/shared/canvas/projectCoverDerive.test.ts",
     "src/workbench/assets/assetShotNames.test.ts",
     "src/workbench/assets/AssetLibraryPanelParts.test.ts",
     "src/workbench/library/ProjectLibraryPage.filterAndActions.test.tsx"
   ],
   "class_regression_tests": [
-    "src/workbench/project/projectCoverDerive.test.ts",
-    "electron/workspace/thumbnailDerive.equivalence.test.ts",
-    "src/workbench/library/ProjectCoverMedia.test.tsx",
+    "electron/shared/canvas/projectCoverDerive.test.ts",
     "src/workbench/assets/assetShotNames.test.ts",
     "src/workbench/assets/AssetLibraryPanelParts.test.ts",
     "src/workbench/library/ProjectLibraryPage.filterAndActions.test.tsx"

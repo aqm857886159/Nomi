@@ -1,0 +1,47 @@
+{
+  "name": "一镜有哪些内容：谁能写、换模型时清不清、后面加一镜时跟不跟",
+  "subject": "storyboard.shot-content",
+  "lifecycle": "project-data",
+  "authority_kind": "schema",
+  "trust_domain": "shared",
+  "fact_kind": "value-object",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/shared/storyboard/shotFields.ts",
+    "symbol": "SHOT_FIELDS"
+  },
+  "write_api": [
+    {
+      "path": "electron/shared/storyboard/shotFields.ts",
+      "symbol": "SHOT_FIELDS"
+    },
+    {
+      "path": "electron/shared/storyboard/shotFields.ts",
+      "symbol": "askedShape"
+    },
+    {
+      "path": "electron/shared/storyboard/shotFields.ts",
+      "symbol": "clearedWith"
+    },
+    {
+      "path": "electron/shared/storyboard/shotFields.ts",
+      "symbol": "inheritFrom"
+    }
+  ],
+  "forbidden_derivations": [
+    {
+      "symbol": "inheritedModelChoice",
+      "kind": "definition",
+      "why": "加一镜时带走哪几格，以前加在最后和插在中间各抄一份，插镜那份漏了先出首帧图。走 inheritFrom。"
+    },
+    {
+      "symbol": "promptSegmentRangeSchema",
+      "kind": "definition",
+      "why": "镜头一格的校验只写在 SHOT_FIELDS 那一行里。"
+    }
+  ],
+  "parity_test": "electron/shared/storyboard/shotFields.test.ts",
+  "allowed_consumers": [],
+  "since": "2026-12-27",
+  "notes": "加一格内容 = 在 SHOT_FIELDS 加一行，每一列都要填：接上，或者写明为什么不接，少一列编不过。盘上的校验、PlanShot 类型、外部助手写整稿和改镜的入参、换模型清哪几格、加一镜带哪几格都从它算，不要在别处再写一份一镜的格子名单。index 和 shotId 是身份，归 storyboard.subject-identity。方向检查 docs/engineering/direction-checks/2026-12-27-shot-fields.md。"
+}
