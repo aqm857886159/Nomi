@@ -1,3 +1,4 @@
+import { gateDecisionLapsed } from "./anchorCheckpoint";
 import { applyBudgetEntry, summarizeBudgetLedger, type BudgetLedger, type BudgetLedgerEntry } from "./budgetLedger";
 import { assertProductionPolicyReady } from "./productionPolicyReadiness";
 import type { Approval, ProductionRun, RunCommand } from "./productionRunTypes";
@@ -101,7 +102,7 @@ export function bufferApprovedGateSideLedgers(
   const gateId = typeof command.payload.gateId === "string" ? command.payload.gateId.trim() : "";
   const gate = current.gates.find((item) => item.gateId === gateId);
   if (!gate) throw new Error(`Production gate not found: ${gateId}`);
-  if (Date.parse(timestamp) >= Date.parse(gate.expiresAt)) throw new Error("Production gate has expired");
+  if (gateDecisionLapsed(gate, Date.parse(timestamp))) throw new Error("Production gate has expired");
   // The budget authorization + policy-readiness check is ONLY for a spend gate (budget_envelope).
   // P4 S4 adds anchor_checkpoint gates that carry the anchor jobIds for reference but authorize NO
   // budget — the checkpoint asks "does the face look right?", not "may Nomi spend?" (the receipt

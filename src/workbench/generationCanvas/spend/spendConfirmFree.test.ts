@@ -20,6 +20,11 @@ describe('本地 ComfyUI 不花额度 → 不该弹付费确认卡（真机走�
     expect(generationSpendsCredits([node('comfyui-local'), node('apimart')])).toBe(true)
   })
 
+  it('批量里混了一个认不出供应商的 → 照弹（不能因为旁边是本地的就当它也不花钱）', () => {
+    expect(generationSpendsCredits([node('comfyui-local'), node()])).toBe(true)
+    expect(generationSpendsCredits([node('comfyui-local'), undefined])).toBe(true)
+  })
+
   it('不回归：云端模型照弹', () => {
     expect(generationSpendsCredits([node('volcengine')])).toBe(true)
   })

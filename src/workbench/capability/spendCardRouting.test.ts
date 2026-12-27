@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../i18n'
 import { enRuntime, zhRuntime } from '../../i18n/locales/runtime'
 import { encodePromptExtractionSubject } from '../../../electron/shared/contracts/browserPromptExtraction'
-import { UNCERTAIN_PRIOR_TRIAL_SPEND_INTENT } from '../../../electron/shared/contracts/modelTrialSpend'
+import { SCRIPT_TRIAL_SPEND_INTENT, UNCERTAIN_PRIOR_TRIAL_SPEND_INTENT } from '../../../electron/shared/contracts/modelTrialSpend'
 import { useSpendConfirmStore } from '../generationCanvas/spend/spendConfirm'
 import { handleCapabilityApply } from './capabilityApplyHandler'
 import { dedicatedSpendCardFor } from './spendCardByIntent'
@@ -91,6 +91,12 @@ describe('付费确认卡按 intent 分流', () => {
     } finally {
       await i18n.changeLanguage('zh-CN')
     }
+  })
+
+  it('试跑脚本要再下一单：是他自己点的试跑，不写「AI 助手想…」', async () => {
+    const confirm = vi.spyOn(useSpendConfirmStore.getState(), 'requestConfirm').mockResolvedValue(true)
+    await expect(handleCapabilityApply('spend.confirm', { intent: SCRIPT_TRIAL_SPEND_INTENT, vendor: 'relay', modelKey: 'mystery-paint' })).resolves.toEqual({ confirmed: true })
+    expect(confirm.mock.calls[0][0]).toMatchObject({ source: 'user', title: zhRuntime.modelTrial.scriptOrderTitle, message: zhRuntime.modelTrial.scriptOrderMessage })
   })
 
   it('试跑开新单的卡取消了就是没确认', async () => {

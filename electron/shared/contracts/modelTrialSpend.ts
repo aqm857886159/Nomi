@@ -2,3 +2,6 @@
 
 /** 付费确认卡按它查表取专用措辞（src/workbench/capability/spendCardByIntent.ts）。 */
 export const UNCERTAIN_PRIOR_TRIAL_SPEND_INTENT = "model-trial-uncertain-prior";
+
+/** 试跑请求脚本，脚本要再下一单。 */
+export const SCRIPT_TRIAL_SPEND_INTENT = "script-trial-another-order";
