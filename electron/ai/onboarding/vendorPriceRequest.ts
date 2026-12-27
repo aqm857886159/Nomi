@@ -250,7 +250,7 @@ export function selectPriceRequest(
   if (!kind || selectedModel.kind !== kind) return null
   const vendor = catalog.vendors.find(row => row.key === vendorKey && row.enabled)
   if (!vendor) return null
-  // 只投影计费请求，令牌和发送仍认原目录行。选映射和补默认值都要用同一份计费身份。
+  // 只投影计费请求，点头和发送仍认原目录行。选映射和补默认值都要用同一份计费身份。
   const sample = kind === 'video' ? sampleBillingRequest(original, resolveModelArchetype(selectedModel, {
     variant: every => variantFromRequestExtras(every, original.extras, selectedModel.modelKey),
   })) : null

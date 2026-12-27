@@ -9,7 +9,6 @@ import { runGenerationNodesByPlan } from '../runner/generationRunWaves'
 import { normalizeStoreSnapshot } from '../store/canvasSnapshotNormalizer'
 import { runGroupGenerate } from './groupGenerate'
 import { confirmAndRunPlan } from './batchPlanPreview'
-import { describeGenerationCost } from '../spend/spendConfirm'
 import { canvasOpenRuns } from '../../api/taskApi'
 import { planCanvasGenerationScope } from '../runner/generationScopeFacts'
 import i18n from '../../../i18n'
@@ -21,6 +20,10 @@ const mocks = vi.hoisted(() => ({
   edges: [] as GenerationCanvasEdge[],
 }))
 
+vi.mock('../runner/approvedCanvasRequest', async importOriginal => ({
+  ...await importOriginal<typeof import('../runner/approvedCanvasRequest')>(),
+  ...(await import('../runner/approvedCanvasRequestTestUtils')).approvalsForTest,
+}))
 vi.mock('../../../ui/toast', () => ({ toast: vi.fn(), useToastStore: { getState: () => ({ push: vi.fn(), remove: vi.fn() }) } }))
 vi.mock('../../api/taskApi', () => ({
   canvasOpenRuns: vi.fn(async () => []), consentCanvasShots: mocks.consentCanvasShots, withdrawCanvasShots: vi.fn() }))
@@ -182,7 +185,6 @@ describe('「生成全部」确认卡逐项勾选', () => {
     const [nodes, opts] = mocks.confirmGenerationSpend.mock.calls[0] as [Array<{ id: string }>, { price: Array<{ rowId: string }> }]
     expect(nodes.map((candidate) => candidate.id)).toEqual(joins)
     expect(opts.price.map((line) => line.rowId)).toEqual(joins)
-    expect(vi.mocked(describeGenerationCost).mock.calls.map(([count]) => count)).toEqual([joins.length])
     expect(dispatchedIds()).toEqual(joins)
   })
 

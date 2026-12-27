@@ -1,5 +1,6 @@
 import http from "node:http";
 import { afterEach, describe, expect, it } from "vitest";
+import { WHOLE_SCRIPT_APPROVED } from "./customCallAdmission";
 import { runCustomCallScript } from "./customCallRunner";
 import type { Model, Vendor } from "./types";
 
@@ -46,6 +47,7 @@ describe("custom call cancellation reaches the real HTTP socket", () => {
       vendor,
       model,
       apiKey: "",
+      admission: WHOLE_SCRIPT_APPROVED,
       prompt: "test",
       params: {},
       taskKind: "text_to_image",
