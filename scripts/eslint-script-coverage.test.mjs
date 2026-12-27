@@ -458,7 +458,7 @@ describe('批量抑制的判据（lint:changed / PR 正文判据 / coord-approve
     expect(() => buildApproval({ argv: ['--board', 'x'], git, now: () => 'T', fetch: false })).toThrow(/用法/)
   })
 
-  it('存量变少却没收紧 → 拦，并给出收紧命令；超出冻结数时只报错误、不重复报「没收紧」', () => {
+  it('存量变少却没收紧 → 给出收紧命令（不拦）；超出冻结数时只报错误、不重复提示', () => {
     expect(judgeUnprunedSuppressions([{ file: 'scripts/a.mjs', suppressedByRule: { 'no-unused-vars': 2 } }], frozen)).toEqual([])
     const [stale] = judgeUnprunedSuppressions([{ file: 'scripts/a.mjs', suppressedByRule: { 'no-unused-vars': 1 } }], frozen)
     expect(stale).toContain('冻结 2，实际 1')
