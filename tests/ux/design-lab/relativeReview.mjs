@@ -67,8 +67,25 @@ const labels = { failed: '画不出来', changed: '变化', added: '新增', rem
 const sides = { changed: ['base', 'head', 'diff'], added: ['head'], removed: ['base'] }
 const pixels = (row, side) => 'parts/' + row.shard + '/' + row.name + '-' + side + '.png'
 
+/** 变了的那一块（对照图里标红的点围出来的），四周多留一点看得出是哪儿。 */
+function changedArea(diff) {
+  const canvas = createCanvas(diff.width, diff.height), ctx = canvas.getContext('2d')
+  ctx.drawImage(diff, 0, 0)
+  const { data } = ctx.getImageData(0, 0, diff.width, diff.height)
+  let left = diff.width, top = diff.height, right = 0, bottom = 0
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i] !== 255 || data[i + 1] || data[i + 2]) continue
+    const x = i / 4 % diff.width, y = Math.floor(i / 4 / diff.width)
+    left = Math.min(left, x); right = Math.max(right, x); top = Math.min(top, y); bottom = Math.max(bottom, y)
+  }
+  if (left > right) return { x: 0, y: 0, width: diff.width, height: diff.height }
+  const x = Math.max(0, left - 24), y = Math.max(0, top - 24)
+  return { x, y, width: Math.min(diff.width, right + 25) - x, height: Math.min(diff.height, bottom + 25) - y }
+}
+
 async function overview(dir, screen, rows) {
   // Keep the two revisions on the same row. Use more columns for long screens.
+  // 只放变了的那一块：整格缩成邮票大小，谁也看不出哪里变了。
   const columns = Math.max(1, Math.ceil(Math.sqrt(rows.length / 6)))
   const canvas = createCanvas(columns * 500, 40 + Math.ceil(rows.length / columns) * 160)
   const ctx = canvas.getContext('2d')
@@ -84,11 +101,13 @@ async function overview(dir, screen, rows) {
   for (const [i, row] of rows.entries()) {
     const x = (i % columns) * 500, y = Math.floor(i / columns) * 160 + 40
     ctx.fillText(row.kind + '   ' + row.name, x + 10, y + 15, 476)
+    const area = row.sides.includes('diff') ? changedArea(await loadImage(path.join(dir, pixels(row, 'diff')))) : undefined
     for (const [index, side] of ['base', 'head'].entries()) {
       if (!row.sides.includes(side)) continue
       const image = await loadImage(path.join(dir, pixels(row, side)))
-      const scale = Math.min(235 / image.width, 124 / image.height, 1)
-      ctx.drawImage(image, x + index * 245 + 10, y + 24, image.width * scale, image.height * scale)
+      const { x: left, y: top, width, height } = area ?? { x: 0, y: 0, width: image.width, height: image.height }
+      const scale = Math.min(235 / width, 124 / height, 1)
+      ctx.drawImage(image, left, top, width, height, x + index * 245 + 10, y + 24, width * scale, height * scale)
     }
   }
   const file = screen + '-overview.png'
@@ -110,7 +129,7 @@ div{display:grid;gap:16px;grid-auto-flow:column;grid-auto-columns:1fr}a{color:#1
 const why = row => (row.side === 'base' ? '前一版' : '这一版') + '画不出来：' + stripVTControlCharacters(row.reason).replace(/[\s`<>&]+/g, ' ').trim().slice(0, 200)
 const whose = (plan, row) => {
   const merges = plan.touched[row.name] ?? []
-  return merges.length ? '碰过它：' + merges.slice(0, 3).join('、') + (merges.length > 3 ? ` 等 ${merges.length} 份` : '') : '没查到碰过它的请求'
+  return merges.length ? '碰过它：' + merges.map(({ number, file }) => `${number}（${path.basename(file)}）`).join('、') : '没查到碰过它的请求'
 }
 
 // 一条 Issue 正文最多六万多字，所以格数有上限；全的那份在附件里。
@@ -123,14 +142,15 @@ function summaryOf(plan, rows, title) {
   const lines = [`**${title}**`, '', `从 ${plan.commit} 到 ${plan.head}`]
   if (failed.length) lines.push('', '### 画不出来', ...failed.slice(0, LISTED).map(row => `- \`${row.name}\` · ${whose(plan, row)}<br>\`${why(row)}\``))
   for (const [screen, entries] of Object.entries(Object.groupBy(changed.slice(0, LISTED), row => row.name.split('/')[0]))) {
-    lines.push('', `### ${screen} · 变了 ${entries.length} 格`, ...entries.map(row => `- \`${row.name}\` · ${whose(plan, row)}`))
+    lines.push('', `### ${screen} · 变了 ${entries.length} 格`)
+    for (const [who, same] of Object.entries(Object.groupBy(entries, row => whose(plan, row)))) lines.push(`- ${who}<br>${same.map(row => `\`${row.name.split('/')[1]}\``).join('、')}`)
   }
   if (Math.max(failed.length, changed.length) > LISTED) lines.push('', `只列到第 ${LISTED} 格，全的在附件的 index.html 里。`)
   for (const kind of ['added', 'removed']) {
     const names = of(kind).map(row => `\`${row.name}\``)
     if (names.length) lines.push('', `${labels[kind]} ${names.length} 格：${names.slice(0, 60).join('、')}${names.length > 60 ? ' 等' : ''}`)
   }
-  const named = new Set([...failed, ...changed].flatMap(row => plan.touched[row.name]?.slice(0, 3) ?? []))
+  const named = new Set([...failed, ...changed].flatMap(row => plan.touched[row.name] ?? []).map(merge => merge.number))
   const merges = plan.merges.filter(merge => named.has(merge.number))
   // 标题放进代码字体：里面的「#号」多半是别处的单号，不让它变成链接。
   if (merges.length) lines.push('', '### 碰过这些格的请求', ...merges.map(({ number, title: name }) => `- ${number} \`${name.replaceAll('`', "'")}\``))
@@ -150,12 +170,11 @@ export async function writeReview(dir, plan, parts) {
     // 少一张图就别交半份对照。
     for (const row of entries) for (const side of row.sides) fs.accessSync(path.join(dir, pixels(row, side)))
     html.push('<section><h2>' + heading + ' · ' + entries.length + ' 格</h2>')
-    const many = rows.length > 60 && heading !== labels.failed
-    if (many) {
+    if (heading !== labels.failed) {
       const image = await overview(dir, heading, entries)
       html.push('<a href="' + image + '"><img src="' + image + '" alt="' + heading + '"></a>')
     }
-    html.push('<details' + (many ? '' : ' open') + '><summary>查看单格</summary>')
+    html.push('<details' + (rows.length > 60 && heading !== labels.failed ? '' : ' open') + '><summary>查看单格</summary>')
     for (const row of entries) {
       html.push('<h3>' + labels[row.kind] + ' · ' + row.name + '</h3><p>' + whose(plan, row) + (row.kind === 'failed' ? '。' + why(row) : '') + '</p><div>' + preview(row, 'base') + preview(row, 'head') + (row.kind === 'changed' ? preview(row, 'diff') : '') + '</div>')
     }

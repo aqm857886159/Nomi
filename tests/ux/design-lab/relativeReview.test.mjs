@@ -8,7 +8,7 @@ import { collectReview, writeReview } from './relativeReview.mjs'
 import { partitionTiles } from './pairedSelection.mjs'
 
 const commit = 'a'.repeat(40), head = 'b'.repeat(40)
-const plan = { commit, head, passes: 1, parts: 1, tiles: ['sheet/a', 'sheet/b', 'sheet/c', 'sheet/d'], added: ['sheet/c'], removed: ['sheet/d'], touched: { 'sheet/a': ['#1'] }, merges: [] }
+const plan = { commit, head, passes: 1, parts: 1, tiles: ['sheet/a', 'sheet/b', 'sheet/c', 'sheet/d'], added: ['sheet/c'], removed: ['sheet/d'], touched: {}, merges: [] }
 const run = { compared: 2, unstable: [], failures: [], changed: [{ name: 'sheet/b' }], added: plan.added, removed: plan.removed }
 const part = {
   shard: 1, parts: 1, status: 'complete', runner: { platform: 'linux' }, browser: 'same',
@@ -66,17 +66,18 @@ test('all four partitions must agree on the browser and account for every pass',
   assert.throws(() => collectReview(self, parts), /same commit/)
 })
 
-test('many changes yield one overview per screen with the original on the left, candidate on the right and each detail linked', async () => {
+test('one overview per screen: only the changed area, the original on the left, candidate on the right and each detail linked', async () => {
   const dir = makeTempDir('lab-relative-gallery-')
   const tiles = Array.from({ length: 61 }, (_, i) => (i ? 'panel' : 'sheet') + '/tile' + i)
   const state = { ...plan, tiles, added: [], removed: [] }
   const packet = { ...part, selected: tiles, baseline: tiles, runs: [{ ...run, compared: 61, changed: tiles.map(name => ({ name })), added: [], removed: [] }] }
-  const canvas = createCanvas(8, 8)
+  // 一张大图里只有角上 8×8 变了：总览要看得见这一块，不是把整张缩小。
+  const canvas = createCanvas(900, 640)
   const ctx = canvas.getContext('2d')
   const file = (tile, side) => path.join(dir, 'parts/1', tile + '-' + side + '.png')
-  for (const [side, color] of Object.entries({ base: 'red', head: 'blue', diff: 'green' })) {
+  for (const [side, color] of Object.entries({ base: 'lime', head: 'blue', diff: 'red' })) {
     ctx.fillStyle = color
-    ctx.fillRect(0, 0, 8, 8)
+    ctx.fillRect(800, 500, 8, 8)
     const png = canvas.toBuffer('image/png')
     for (const name of tiles) {
       fs.mkdirSync(path.dirname(file(name, side)), { recursive: true })
@@ -94,20 +95,20 @@ test('many changes yield one overview per screen with the original on the left, 
   const overview = await loadImage(path.join(dir, 'sheet-overview.png'))
   const drawing = createCanvas(overview.width, overview.height).getContext('2d')
   drawing.drawImage(overview, 0, 0)
-  assert.deepEqual([...drawing.getImageData(12, 66, 1, 1).data], [255, 0, 0, 255])
-  assert.deepEqual([...drawing.getImageData(257, 66, 1, 1).data], [0, 0, 255, 255])
+  assert.deepEqual([...drawing.getImageData(12 + 24, 66 + 24, 1, 1).data], [0, 255, 0, 255])
+  assert.deepEqual([...drawing.getImageData(257 + 24, 66 + 24, 1, 1).data], [0, 0, 255, 255])
   fs.unlinkSync(file('sheet/tile0', 'diff'))
   await assert.rejects(writeReview(dir, state, [packet]), /ENOENT/)
 })
 
-test('文字版：画不出来的写原因，每格写碰过它的请求，别处的单号不变成链接；0 格也有一份', async () => {
+test('文字版：画不出来的写原因，碰过它的请求相同的格写在一起，别处的单号不变成链接；0 格也有一份', async () => {
   const dir = makeTempDir('lab-relative-summary-')
   const png = createCanvas(4, 4).toBuffer('image/png')
   for (const name of ['a-base', 'a-head', 'a-diff', 'b-base', 'c-head', 'd-base']) {
     fs.mkdirSync(path.join(dir, 'parts/1/sheet'), { recursive: true })
     fs.writeFileSync(path.join(dir, 'parts/1/sheet', name + '.png'), png)
   }
-  const touched = { 'sheet/a': ['#5', '#4', '#3', '#2'], 'sheet/b': [] }
+  const touched = { 'sheet/a': [{ number: '#5', file: 'src/ui/Bar.tsx' }, { number: '#4', file: 'src/theme/tokens.ts' }], 'sheet/b': [] }
   const merges = [{ number: '#5', title: 'fix: 收掉 `x` (#85)' }, { number: '#2', title: 'feat: 没列到的' }]
   const pass = { ...run, compared: 1, failures: [{ name: 'sheet/b', reason: '\u001b[31mTimeout\u001b[39m\n <waiting>' }], changed: [{ name: 'sheet/a' }] }
   await writeReview(dir, { ...plan, touched, merges }, [{ ...part, runs: [pass] }])
@@ -115,7 +116,7 @@ test('文字版：画不出来的写原因，每格写碰过它的请求，别�
   assert.equal(text, [
     '**画不出来 1 格 · 变了 1 格 · 新增 1 格 · 移除 1 格（拍了 4 格）**', '', `从 ${commit} 到 ${head}`, '',
     '### 画不出来', '- `sheet/b` · 没查到碰过它的请求<br>`这一版画不出来：Timeout waiting`', '',
-    '### sheet · 变了 1 格', '- `sheet/a` · 碰过它：#5、#4、#3 等 4 份', '',
+    '### sheet · 变了 1 格', '- 碰过它：#5（Bar.tsx）、#4（tokens.ts）<br>`a`', '',
     '新增 1 格：`sheet/c`', '', '移除 1 格：`sheet/d`', '',
     '### 碰过这些格的请求', "- #5 `fix: 收掉 'x' (#85)`", '',
   ].join('\n'))

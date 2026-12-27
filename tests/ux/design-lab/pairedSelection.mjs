@@ -73,17 +73,18 @@ function tilesOf(file, side) {
   return common ? side.all : side.owners.get(file) ?? []
 }
 
-/** 每一格是哪几份请求碰到的，碰得最专的排前面：只牵动几格的文件，比每一格都用到的文件更可能是原因。 */
+/** 每一格最可能是哪几份请求改的，最多三份，带上凭的是哪个文件。碰得最专的排前面：只牵动几格的文件，比每一格都用到的文件更可能是原因。 */
 export function touchedBy(tiles, merges, base, head) {
   const found = new Map(tiles.map(tile => [tile, new Map()]))
   for (const { number, files } of merges) for (const file of files.map(fileName)) for (const side of [base, head]) {
     const touched = [...tilesOf(file, side)]
     for (const tile of touched) {
       const seen = found.get(tile)
-      seen?.set(number, Math.min(seen.get(number) ?? Infinity, touched.length))
+      if (seen && !(seen.get(number)?.reach <= touched.length)) seen.set(number, { number, file, reach: touched.length })
     }
   }
-  return Object.fromEntries([...found].map(([tile, seen]) => [tile, [...seen].sort((a, b) => a[1] - b[1] || b[0] - a[0]).map(([number]) => number)]))
+  return Object.fromEntries([...found].map(([tile, seen]) => [tile,
+    [...seen.values()].sort((a, b) => a.reach - b.reach).slice(0, 3).map(({ number, file }) => ({ number, file }))]))
 }
 
 export function affectedTiles(files, base, head) {

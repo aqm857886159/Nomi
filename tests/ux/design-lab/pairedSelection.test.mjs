@@ -44,15 +44,20 @@ test('docs and unreachable code take zero shots, and an empty graph fails closed
   assert.throws(() => tilesByFile(modules, { ...states, 'two.tsx': ['a/one'] }))
 })
 
-test('每一格写得出是哪几份请求碰的，只牵动几格的排在动了全局的前面', () => {
+test('每一格写得出最可能是哪几份请求、凭哪个文件：只牵动几格的排在动了全局的前面，最多三份', () => {
   const merges = [
     { number: '#1', files: ['public/mono.woff2'] },
     { number: '#2', files: ['two.tsx', 'docs/a.md'] },
     { number: '#3', files: ['shared.ts', 'view.tsx'] },
     { number: '#4', files: ['docs/a.md'] },
+    { number: '#5', files: ['public/mono.woff2'] },
+    { number: '#6', files: ['public/mono.woff2'] },
   ]
-  assert.deepEqual(touchedBy(all, merges, before, after), {
-    'a/new': ['#1'], 'a/one': ['#3', '#1'], 'a/other': ['#3', '#1'], 'b/two': ['#2', '#3', '#1'],
+  const said = Object.entries(touchedBy(all, merges, before, after)).map(([tile, found]) => [tile, found.map(({ number, file }) => `${number} ${file}`).join('，')])
+  const font = number => `${number} public/mono.woff2`
+  assert.deepEqual(Object.fromEntries(said), {
+    'a/new': [font('#1'), font('#5'), font('#6')].join('，'), 'a/one': ['#3 view.tsx', font('#1'), font('#5')].join('，'),
+    'a/other': ['#3 view.tsx', font('#1'), font('#5')].join('，'), 'b/two': ['#2 two.tsx', '#3 shared.ts', font('#1')].join('，'),
   })
 })
 
