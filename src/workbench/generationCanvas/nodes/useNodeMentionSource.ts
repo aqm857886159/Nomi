@@ -30,6 +30,7 @@ import type { MentionSuggestionItem } from '../../assets/AssetMentionSuggestionL
 import type { MentionSelection } from '../../assets/AssetMentionSuggestion'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import type { AssetOrigin, AssetRef } from '../../assets/assetTypes'
+import { mentionShotNames } from '../../assets/assetShotNames'
 import { loadAllProjectAssets, peekAllProjectAssets } from '../../assets/useAllProjectAssets'
 import { sameFlatRecords, sameStrings, useContentStable, type ComposerGraph } from './composerGraphSnapshot'
 import { materializeAssetLibraryItems } from '../../assets/assetLibraryMaterialize'
@@ -169,6 +170,7 @@ export function createMentionSearch(deps: Readonly<{ node: GenerationCanvasNode;
       nodes: state.nodes,
       edges: state.edges,
       libraryAssets,
+      matchName: mentionShotNames(query),
       query,
       currentLabel: (index, kind) => t(
         kind === 'video'

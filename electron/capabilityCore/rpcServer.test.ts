@@ -899,4 +899,47 @@ describe("capabilityCore/rpcServer", () => {
     expect(parsed.result?.name).toBe(name);
     expect(parsed.result?.name).not.toContain("\uFFFD");
   });
+
+  it("preserves HTTP routing, invalid JSON, 8MB body limit, and preview delegation parity over Hono", async () => {
+    const getRpc = await fetch(`http://127.0.0.1:${server!.port}/rpc`);
+    expect(getRpc.status).toBe(404);
+    expect(await getRpc.json()).toEqual({ ok: false, error: "仅支持 POST /rpc" });
+
+    const wrongPath = await fetch(`http://127.0.0.1:${server!.port}/other`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}` },
+      body: "{}",
+    });
+    expect(wrongPath.status).toBe(404);
+    expect(await wrongPath.json()).toEqual({ ok: false, error: "仅支持 POST /rpc" });
+
+    const withQuery = await fetch(`http://127.0.0.1:${server!.port}/rpc?extra=1`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}` },
+      body: "{}",
+    });
+    expect(withQuery.status).toBe(404);
+    expect(await withQuery.json()).toEqual({ ok: false, error: "仅支持 POST /rpc" });
+
+    const badJson = await fetch(`http://127.0.0.1:${server!.port}/rpc`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+      body: "{bad",
+    });
+    expect(badJson.status).toBe(400);
+    expect(await badJson.json()).toEqual({ ok: false, error: "请求体非合法 JSON" });
+
+    const oversized = await fetch(`http://127.0.0.1:${server!.port}/rpc`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+      body: "x".repeat(8 * 1024 * 1024 + 16),
+    });
+    expect(oversized.status).toBe(413);
+    expect(await oversized.json()).toMatchObject({ ok: false, error: { code: "capability_input_invalid" } });
+    expect(await rpc("ping")).toMatchObject({ status: 200, body: { ok: true } });
+
+    const preview = await fetch(`http://127.0.0.1:${server!.port}/production-preview?preview=invalid`);
+    expect(preview.status).toBe(404);
+    expect(await preview.text()).toBe("Production preview not found");
+  });
 });
