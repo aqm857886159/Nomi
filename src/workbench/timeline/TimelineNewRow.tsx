@@ -42,7 +42,7 @@ export function TimelineNewRow({ edge, landed, width, between = false, note }: {
   const scale = useWorkbenchStore((state) => state.timeline.scale)
   const from = useHiddenLeft(0, width), to = width - useHiddenRight(0, width)
   const label = t(NEW_ROW_LABEL[edge])
-  const room = textWidth(note ? `${label}　${note}` : label)
+  const room = textWidth(note ? `${label}\u3000${note}` : label)
   const box = landed ? { left: frameToPixel(landed.clip.startFrame, scale), right: frameToPixel(landed.clip.endFrame, scale) } : null
   // 字放在看得见的这一截正中；框挡住了就挪到框的旁边。
   const middle = (from + to - room) / 2

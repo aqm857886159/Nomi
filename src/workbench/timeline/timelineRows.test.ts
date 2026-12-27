@@ -122,10 +122,10 @@ describe('老项目：图片垫在视频下面', () => {
         const before = [image, video].flatMap((row) => row.filter(covers(frame))).map((item) => item.id)
         expect([seen(opened, frame), pictureShownAt(opened, frame)?.id]).toEqual([before, before.at(-1)])
       }
-      const ids = (row: readonly object[] | undefined) => (row ?? []).map((item) => (item as { id: string }).id)
+      const ids = (row: readonly unknown[] | undefined) => (row ?? []).map((item) => (item as { id: string }).id)
       const saved = saveTimeline(opened, null).tracks
       expect(['imageTrack', 'videoTrack'].map((id) => ids(saved.find((track) => track.id === id)?.clips))).toEqual([ids(image), ids(video)])
-      expect(saved.filter((track) => (track.clips ?? []).length > 0 && !['imageTrack', 'videoTrack'].includes(track.id))).toEqual([])
+      expect(saved.filter((track) => (track.clips ?? []).length > 0 && track.id !== 'imageTrack' && track.id !== 'videoTrack')).toEqual([])
     }))
   })
 })
