@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { createTimelineHistory } from '../../history/historyMiddleware'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { commitTimelineEdit } from '../timelineCommit'
+import { pictureShownAt } from '../timelineMath'
 import { drawnRows, pictureRows, soundRows, underRows, type TimelineClip, type TimelineRowTarget } from '../timelineTypes'
 import type { TimelineOperation } from './timelineKernel'
 import { loadTimeline, saveTimeline, type KernelTimeline } from './timelineSavedForm'
@@ -15,7 +16,7 @@ const clip = (type: TimelineClip['type'], id: string, startFrame: number, endFra
 const FILM = () => loadTimeline({
   fps: 30, scale: 1,
   tracks: [
-    { id: 'imageTrack', type: 'image', clips: [clip('image', 'b', 90, 150)] }, // 主行上的图片在文件里也放这一格
+    { id: 'imageTrack', type: 'image', clips: [clip('image', 'old', 20, 70), clip('image', 'b', 90, 150)] }, // old 是老项目里垫在底下的；b 在主行，主行上的图片在文件里也放这一格
     { id: 'videoTrack', type: 'video', clips: [clip('video', 'a', 0, 90), clip('video', 'c', 180, 300)] },
     { id: 'audioTrack', type: 'audio', clips: [clip('audio', 'm', 0, 200)] },
     { id: 'videoTrack-2', type: 'video', clips: [clip('video', 'over', 30, 80)] },
@@ -36,6 +37,8 @@ type Step = typeof step extends fc.Arbitrary<infer T> ? T : never
 
 const live = () => useWorkbenchStore.getState().timeline
 const clipsOf = (timeline: KernelTimeline) => timeline.tracks.flatMap((track) => track.clips)
+/** 垫在底下的老图片挪开以后，下次打开就在主行：换了行，段数、位置和每一帧看到的都不变。 */
+const byId = (timeline: KernelTimeline) => clipsOf(timeline).sort((a, b) => a.id.localeCompare(b.id))
 
 function operationOf({ kind, which, at, delta, layer, insert, flag }: Step, index: number): TimelineOperation | null {
   const clips = clipsOf(live()), picked = clips[which % Math.max(1, clips.length)]
@@ -76,7 +79,10 @@ describe('随手乱剪', () => {
         if (live() !== before) { changed += 1; holds(live()) }
       }
       const kept = JSON.stringify(saveTimeline(live(), null))
-      expect(JSON.stringify(saveTimeline(loadTimeline(JSON.parse(kept)).timeline, null))).toBe(kept)
+      const reopened = loadTimeline(JSON.parse(kept)).timeline
+      expect(byId(reopened)).toEqual(byId(live()))
+      for (let frame = 0; frame < 600; frame += 7) expect(pictureShownAt(reopened, frame)?.id, `第 ${frame} 帧`).toBe(pictureShownAt(live(), frame)?.id)
+      expect(JSON.stringify(saveTimeline(reopened, null))).toBe(kept)
       for (const _ of steps) useWorkbenchStore.getState().undoTimeline()
       expect(JSON.stringify(saveTimeline(live(), null))).toBe(opened)
     }), { numRuns: 100, seed: 331 })
