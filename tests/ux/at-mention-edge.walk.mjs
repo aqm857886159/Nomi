@@ -128,7 +128,7 @@ await snap(win, 'library')
 // 打开构造的项目：多策略（继续创作 / 双击卡 / 文件夹图标），进画布判据=DOM 出现「生成方式/全能参考/导出」。
 const card = win.getByText('@候选连线图走查', { exact: false }).first()
 console.log('  project card count:', await card.count())
-const inCanvas = async () => win.evaluate(() => /生成方式|全能参考|导出|时间轴|预览/.test(document.body.innerText) && !/Nomi 项目库|新建空白项目/.test(document.body.innerText))
+const inCanvas = async () => win.evaluate(() => /生成方式|全能参考|导出|时间轴|预览/.test(document.body.innerText) && !/Nomi 项目库|新建项目/.test(document.body.innerText))
 if (await card.count()) {
   // 项目名区域单击按设计只用于改名；从卡片 hover 层点「继续创作」才是稳定打开入口。
   const projectCard = win.locator('[data-project-card="true"]', { hasText: '@候选连线图走查' }).first()

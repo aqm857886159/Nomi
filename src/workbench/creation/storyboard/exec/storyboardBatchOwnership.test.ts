@@ -200,7 +200,7 @@ import { startGenerationFromComposer } from '../../../generationCanvas/nodes/com
 import { runGroupGenerate } from '../../../generationCanvas/components/groupGenerate'
 import { regenerateShotRow, toggleNodeFrozen } from './storyboardRowActions'
 import { RecoverableTimeoutError } from '../../../generationCanvas/runner/recoverableTimeout'
-import { isAnchorFrozen } from '../../../generationCanvas/model/anchorBibleKeys'
+import { isAnchorFrozen } from '../../../../../electron/shared/canvas/anchorBible'
 
 const entries = ['row', 'retry', 'canvas', 'list', 'group'] as const
 const endings = ['success', 'running', 'error', 'recoverable', 'locked'] as const

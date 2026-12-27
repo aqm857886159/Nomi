@@ -4,9 +4,7 @@ import { useGenerationCanvasStore } from '../generationCanvas/store/generationCa
 import { selectShotIdentity } from '../generationCanvas/hooks/useNodeRelationships'
 import { z } from 'zod'
 import { resolveShotIdentities, type ShotIdentity } from '../../../electron/shared/canvas/shotNumbering'
-import {
-  storyboardLabelSourceFromDesigns, type StoryboardLabelSource,
-} from '../../../electron/shared/canvas/storyboardShotLabel'
+import type { StoryboardLabelSource } from '../../../electron/shared/canvas/storyboardShotLabel'
 import { parseNomiLocalAssetUrl } from '../../media/nomiLocalAssetUrl'
 import { buildWorkspaceFileUrl } from '../explorer/workspaceFileDrag'
 import { storyboardDesignSchema } from '../creation/storyboard/storyboardDesignSchema'
@@ -81,7 +79,7 @@ export function readAssetShotNames(projectId: string, raw: unknown): AssetShotNa
   const nodes = generationCanvas.nodes.flatMap(node => shotNode.safeParse(node).data ?? [])
   const edges = generationCanvas.edges.flatMap(edge => generationCanvasEdgeSchema.safeParse(edge).data ?? [])
   const designs = Object.values(savedDesigns.parse(rest.storyboardDesignsByDocumentId)).flat().flatMap(design => storyboardDesignSchema.safeParse(design).data ?? [])
-  return assetShotNames(projectId, nodes, resolveShotIdentities(nodes, edges), storyboardLabelSourceFromDesigns({ designs }))
+  return assetShotNames(projectId, nodes, resolveShotIdentities(nodes, edges), storyboardLabelSource({ designs }))
 }
 
 // 仅在搜索短号时去掉镜号的补零。表名、标题和版本号按原文匹配。

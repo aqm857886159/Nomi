@@ -1,13 +1,26 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
+import { openModalInputLayer } from '../design/modalInputLayer'
 import { registerTimelineHistoryShortcut, dispatchTimelineShortcut } from './timeline/timelineShortcuts'
-import { dispatchHistoryShortcut, installShortcutSurfaceTracker, resetShortcutSurfaceForTest, shortcutSurfaceMayHandle } from './shortcutSurface'
+import { dispatchHistoryShortcut, installShortcutSurfaceTracker, pressedInEditingArea, resetShortcutSurfaceForTest, shortcutSurfaceMayHandle } from './shortcutSurface'
 
-type FakeSurface = { name: string; offsetParent: object | null; isConnected: boolean; active: boolean; closest(selector: string): FakeSurface | null }
+type FakeSurface = {
+  name: string
+  offsetParent: object | null
+  isConnected: boolean
+  active: boolean
+  closest(selector: string): FakeSurface | null
+  contains(node: unknown): boolean
+}
 
 function surface(name: string, shown = true): FakeSurface {
-  const value: FakeSurface = { name, offsetParent: shown ? {} : null, isConnected: true, active: shown,
+  const value: FakeSurface = {
+    name,
+    offsetParent: shown ? {} : null,
+    isConnected: true,
+    active: shown,
     closest: (selector) => selector.includes('="false"') ? (value.active ? null : value) : value,
+    contains: (node) => node === value,
   }
   return value
 }
@@ -15,8 +28,22 @@ function surface(name: string, shown = true): FakeSurface {
 /** 一次真的 pointerdown（捕获期），目标落在某一面里（或哪一面都不是）。 */
 function pointerDownIn(target: EventTarget, owner: FakeSurface | null): void {
   const event = new Event('pointerdown')
-  Object.defineProperty(event, 'target', { value: { closest: () => owner } })
+  Object.defineProperty(event, 'target', {
+    value: {
+      closest: (selector: string) => (selector === '[data-shortcut-surface]' ? owner : null),
+      parentElement: owner,
+    },
+  })
   target.dispatchEvent(event)
+}
+
+function deleteKey(): KeyboardEvent {
+  const event = new Event('keydown', { cancelable: true })
+  Object.defineProperties(event, {
+    key: { value: 'Delete' }, code: { value: 'Delete' }, metaKey: { value: false }, ctrlKey: { value: false }, shiftKey: { value: false }, altKey: { value: false },
+    target: { value: { closest: () => null } },
+  })
+  return event as KeyboardEvent
 }
 
 function modZ(): KeyboardEvent {
@@ -103,5 +130,62 @@ describe('shortcut surface ownership', () => {
     unregister()
     vi.unstubAllGlobals()
     expect(shortcutSurfaceMayHandle(null)).toBe(false)
+  })
+
+  it('clicking inside a full-window modal does not clear timeline editing-area ownership after close', () => {
+    vi.stubGlobal('document', { documentElement: { contains: () => false }, querySelector: () => null, addEventListener: () => undefined, removeEventListener: () => undefined })
+    try {
+      const eventWindow = new EventTarget()
+      installShortcutSurfaceTracker(eventWindow as Window)
+      const timeline = surface('timeline')
+      pointerDownIn(eventWindow, timeline)
+      expect(pressedInEditingArea(timeline as unknown as Element)).toBe(true)
+
+      const modal = openModalInputLayer(null)
+      pointerDownIn(eventWindow, null)
+      modal.close()
+
+      expect(pressedInEditingArea(timeline as unknown as Element)).toBe(true)
+      const onAction = vi.fn()
+      expect(dispatchTimelineShortcut(deleteKey(), { ...CONTEXT, hasSelection: true }, onAction, timeline as unknown as Element)).toBe(true)
+      expect(onAction).toHaveBeenCalledWith({ type: 'remove-selection' })
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('a regional modal ignores clicks inside its covered region, while clicks on an uncovered timeline still claim it', () => {
+    vi.stubGlobal('document', { documentElement: { contains: () => false }, querySelector: () => null, addEventListener: () => undefined, removeEventListener: () => undefined })
+    try {
+      const eventWindow = new EventTarget()
+      installShortcutSurfaceTracker(eventWindow as Window)
+      const canvas = surface('canvas')
+      const timeline = surface('timeline')
+      pointerDownIn(eventWindow, timeline)
+      expect(pressedInEditingArea(timeline as unknown as Element)).toBe(true)
+
+      const lightbox = openModalInputLayer(canvas as unknown as Element)
+      // 点在灯箱盖住的画布区域内：不抢走原本的时间轴编辑区归属。
+      const insideCanvas = new Event('pointerdown')
+      Object.defineProperty(insideCanvas, 'target', {
+        value: { closest: (selector: string) => (selector === '[data-shortcut-surface]' ? canvas : null), parentElement: canvas },
+      })
+      const canvasAsElement = canvas as unknown as Element
+      canvas.contains = (node) => node === canvas || node === insideCanvas.target
+      eventWindow.dispatchEvent(insideCanvas)
+      expect(pressedInEditingArea(timeline as unknown as Element)).toBe(true)
+      expect(pressedInEditingArea(canvasAsElement)).toBe(false)
+
+      // 先把最后按下移出时间轴，再在灯箱开着时点露着的时间轴：露着的那一面照常接管。
+      lightbox.close()
+      pointerDownIn(eventWindow, null)
+      expect(pressedInEditingArea(timeline as unknown as Element)).toBe(false)
+      const lightbox2 = openModalInputLayer(canvasAsElement)
+      pointerDownIn(eventWindow, timeline)
+      expect(pressedInEditingArea(timeline as unknown as Element)).toBe(true)
+      lightbox2.close()
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })

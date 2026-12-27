@@ -900,9 +900,11 @@ export default {
         'body-sm': '13px',
         caption: '12px',
         title: '16px',
+        lead: '18px',
         h2: '20px',
         h1: '24px',
         display: '28px',
+        hero: '40px',
       },
       fontFamily: {
         'nomi-sans': 'var(--nomi-font-sans)',

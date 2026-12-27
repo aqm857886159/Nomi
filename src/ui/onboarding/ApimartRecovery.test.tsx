@@ -102,7 +102,7 @@ it('rechecks topup on empty Enter and debounces billing', async () => {
   await enter()
   expect(recheck).toHaveBeenCalledOnce()
   expect(save).toHaveBeenCalledOnce()
-  clickExternal(document.querySelector('[data-apimart-topup] button')!, '/billing')
+  clickExternal(document.querySelector('[data-apimart-topup] [data-decision-group] > :last-child button')!, '/billing')
 })
 
 it.each([

@@ -57,7 +57,7 @@ export const PROJECT_SESSION_FIELD_ROLES: Readonly<Record<string, Readonly<Recor
     timelineHistory: 'session-undo', detachedTimelineClips: 'session-undo', timelineClipboard: 'session-undo',
     workspaceMode: UI_STATE, activeCategoryId: UI_STATE, canvasFitNonce: UI_STATE, canvasFitCategoryId: UI_STATE,
     creationAiModeId: UI_STATE, storyboardPlannerLauncher: { none: '视图发布的回调函数，不是数据' },
-    activeStoryboardId: UI_STATE, storyboardRowFocus: UI_STATE, projectAgentDraftRevision: UI_STATE, projectAgentAdmissionId: UI_STATE,
+    activeStoryboardId: UI_STATE, storyboardRowFocus: UI_STATE, storyboardFollow: UI_STATE, projectAgentDraftRevision: UI_STATE, projectAgentAdmissionId: UI_STATE,
     projectAgentApprovalPolicy: UI_STATE, projectAgentDockCollapsed: UI_STATE, timelinePlaying: UI_STATE,
     selectedTimelineClipIds: UI_STATE, timelineSnapGuide: UI_STATE, timelineSplitMode: UI_STATE,
     editingPanelHistory: { none: '面板尺寸 / 显隐的撤销，不装文件' }, editingSourceOpenedNow: UI_STATE, previewAssetKinds: UI_STATE,
@@ -74,7 +74,7 @@ export const PROJECT_SESSION_FIELD_ROLES: Readonly<Record<string, Readonly<Recor
     pendingConnectionSourceSide: UI_STATE, pendingConnectionSourceKind: UI_STATE, canUndo: UI_STATE, canRedo: UI_STATE, hasClipboard: UI_STATE,
     generationAiCollapsed: UI_STATE,
   },
-  'useAgentFormViewStore': { machineBySurface: UI_STATE },
+  'useAgentFormViewStore': { machineBySurface: UI_STATE, canvasFollows: UI_STATE },
   'useNodePromptFocusStore': { request: UI_STATE },
   'useWhiteboardSession': { nodeId: UI_STATE },
   'useShotVerifyStore': {
@@ -90,7 +90,7 @@ export const PROJECT_SESSION_FIELD_ROLES: Readonly<Record<string, Readonly<Recor
   'useBatchPlanPreviewStore': { plan: { none: '批量生成预览：引用来自节点本身（已在 content 里）' }, running: UI_STATE },
   'useNodeLivePreviewStore': { byNode: { none: '生成中的实时预览帧，不是项目文件' } },
   'useSavedLinks': { local: { none: '网页链接存成了哪份本机文件（地址、小图、时长）。画布节点存过的也在里面，整张算在用，没人用的素材就删不掉了；时间轴正在放哪几份，由 `projectLivenessContent.ts` 单独算' } },
-  'useResidentActivityStore': { dotClassName: UI_STATE, label: UI_STATE, dockStatus: UI_STATE, dockFaceStatus: UI_STATE, dockPendingCount: UI_STATE, dockUnreadCount: UI_STATE },
+  'useResidentActivityStore': { dotClassName: UI_STATE, label: UI_STATE, talking: UI_STATE, dockStatus: UI_STATE, dockFaceStatus: UI_STATE, dockPendingCount: UI_STATE, dockUnreadCount: UI_STATE },
   'useResidentComposerFocusStore': { request: UI_STATE },
   'useProductionRunStore': {
     projectId: UI_STATE, run: { none: '制作运行台账的只读镜像：记的是过去发生过什么（主进程台账同理）' }, cursor: UI_STATE,

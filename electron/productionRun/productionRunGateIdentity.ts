@@ -33,8 +33,8 @@ export function isSpendGate(gate: Pick<ProductionRun['gates'][number], 'gateId' 
 }
 
 /**
- * 「以后 ¥X 内别再逐镜问」= 把 Run 降到 budget_only 这一档。这个降档**会替真人放行后续付费提交**
- * （逐镜确认门从此不再生成），所以它和付费门同权：必须有一次真人答过的确认。
+ * 把 Run 降到 budget_only 这一档：创意方向和样片不再停下来问，付费门照样每次问。少问也得真人自己
+ * 答应，所以它和付费门用同一种凭证：必须有一次真人答过的确认。
  *
  * 这两个函数是那次确认的**身份**——收据签在什么上、验的时候拿什么比：
  * - `trustGrantGateId`：合成门 id。刻意不用 `gate-` 前缀，于是一张信任收据永远落不进 `gate.decide`

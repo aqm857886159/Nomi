@@ -145,7 +145,7 @@ if (want('library-empty')) {
     close = launched.close
     const win = launched.win
     await expect(win.locator('[data-shell-topbar]'), '空项目库没有 44px 顶栏').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
-    await expect(win.locator('[data-library-tab-button="projects"]'), '项目库没有页签').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
+    await expect(win.locator('[data-library-first-run]'), '空项目库没有第一屏').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
     measures.libraryEmpty = { topbar: await box(win, '[data-shell-topbar]'), rail: await box(win, '[data-shell-rail]') }
     await shoot(win, 'library-empty')
   } finally {

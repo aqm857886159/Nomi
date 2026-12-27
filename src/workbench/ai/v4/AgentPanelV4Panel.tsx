@@ -4,9 +4,9 @@ import type { V4DockStatus } from './agentPanelV4DockStatus'
 // Agent 面板 v4 · 整块面板的装配壳
 //
 // 定稿三张 Flow 板（创作 / 生成 / 预览）+ Rendering + Dark 板画的都是**同一个壳**装不同内容：
-//   头部（活形象 NomiAgentFigure 头档 + Nomi + 实时状态 + Context 环 …… 历史 / 收起）→ 对话流 → 介入槽（永远在 composer 正上方）
+//   头部（活形象 NomiAgentFigure 头档 + Nomi + 实时状态 …… 历史 / 收起）→ 对话流 → 介入槽（永远在 composer 正上方）
 //   → 队列（只在运行中还继续输入时）→ composer。
-//   新开空对话且空闲（无 emptyOverride）：纸人全身档（panelGreeting）站在输入框上，面板顶上不放头——同一状态推出，不会同时出现。
+//   新开空对话且空闲（没连模型也一样）：纸人全身档（panelGreeting）站在输入框上，面板顶上不放头——同一状态推出，不会同时出现。
 //
 // 2026-11-28 方案 A（开合移交舞台 · 一个角色一个真身）：软件标 [N] 留在左上角等应用级位置，退出本面板头；
 // 面板打开时唯一活小人坐镇本头部左上角并显示实时状态短句，收起时移交顶栏 ShellNomiEntry 值班。
@@ -24,7 +24,7 @@ import type { LaneLegacyFacts } from '../../../../electron/shared/agentLane/lane
 import { useTranslation } from 'react-i18next'
 import { cn } from '../../../utils/cn'
 import { AgentPanelV4Composer, type AgentPanelV4ComposerProps } from './AgentPanelV4Composer'
-import { V4ContextRing, V4Tidied } from './AgentPanelV4Context'
+import { V4Tidied } from './AgentPanelV4Context'
 import { V4InterventionSlot, V4Queue, type V4InterventionHandlers } from './AgentPanelV4Cards'
 import type { RejectFollowUpState } from './AgentPanelV4SlotShell'
 import { V4AssistantMessage, V4Thinking, V4UserBubble } from './AgentPanelV4Message'
@@ -35,17 +35,15 @@ import { flowItemNotices } from './useDirectorPatchNotices'
 import { useStore } from 'zustand'
 import { GenerationReceiptPointers } from '../pointer/GenerationReceiptPointers'
 import { createSpendOfferRowsStore, SpendOfferRowsContext } from './spendCardOfferRows'
+import { StoryboardFirstWritePointer, StoryboardPointer } from '../pointer/StoryboardPointer'
 import { flowWithReceipts } from '../pointer/generationReceiptFacts'
-import { V4EmptyState } from './AgentPanelV4Empty'
 import { IconHistory, IconLayoutSidebarRightCollapse, IconX } from './AgentPanelV4Icons'
 import { V4DockDragHint, V4HeaderStatus } from './AgentPanelV4Row'
 import { AGENT_HEADER_COMPACT_WIDTH, AgentPanelHeaderSlotContext, useDockedHeaderDragAttempt, type AgentPanelHeaderSlot } from '../../../ui/app-shell/shell/agentPanelHeaderSlot'
 import { WorkbenchIconButton, WorkbenchMenu, type WorkbenchMenuNode } from '../../../design'
 import { IconArrowDown, IconDots } from '@tabler/icons-react'
 import { useV4Labels } from './agentPanelV4Labels'
-import type { ResidentSurface } from '../resident/residentShellDisplay'
 import {
-  type ContextUsage,
   InterventionData,
   PermissionTier,
   QueueRowData,
@@ -64,12 +62,8 @@ export type AgentPanelV4PanelProps = {
   legacy?: LaneLegacyFacts
   /** Live domain feedback remains outside the conversation transcript. */
   flowTail?: React.ReactNode
-  /** 未连文本模型时替代默认起手 chip 的指路 / 一键自愈卡（O1c-agent）。 */
-  emptyOverride?: React.ReactNode
-  /** 空态从这里派生它那三条起手（哪个面能做什么）。 */
-  surface?: ResidentSurface
-  /** 点空态起手 chip：把那句话填进 composer 并聚焦，**不发送**。 */
-  onStarter?: (prompt: string) => void
+  /** 对话还空着时摆什么（`V4EmptyState`，由外壳按项目给）。来了第一条消息它就不再出现。 */
+  empty?: React.ReactNode
   slot?: InterventionData
   /**
    * 介入槽的**卡体**。付费卡放指向元素 + 一行只读摘要 + 说明行（`AgentPanelV4SpendCardBody`，SpendCardQ1 板）。
@@ -97,9 +91,6 @@ export type AgentPanelV4PanelProps = {
   composerBanner?: React.ReactNode
   queue?: readonly QueueRowData[]
   queueHint?: string
-  context: ContextUsage
-  /** 用量圈里「现在整理」那一栏的动作；不给就不画（样品、旧对话）。 */
-  tidy?: { busy?: boolean; disabled?: boolean; onTidy: (remember: string) => void }
   composer?: Omit<AgentPanelV4ComposerProps, 'panelHeight' | 'onEmptyEnter'> & {
     permission?: PermissionTier
     chips?: readonly V4ComposerReference[]
@@ -170,7 +161,11 @@ function V4FlowRowImpl({
       />
     )
   }
-  if (item.kind === 'tidied') return <V4Tidied label={labels.tidy.done} text={item.text} />
+  if (item.kind === 'tidied') {
+    const save = handlers?.onSaveNotes
+    return <V4Tidied text={item.text} source={item.source} onEditing={handlers?.onEditNotes}
+      {...(save ? { onSave: (text: string) => save(item.entryId, text) } : {})} />
+  }
   if (item.kind === 'thinking') return <V4Thinking label={item.label} meta={item.meta} text={item.text} streaming={item.streaming} />
   if (item.kind === 'tool') {
     return (
@@ -238,9 +233,7 @@ export function AgentPanelV4Panel({
   flow,
   legacy,
   flowTail,
-  emptyOverride,
-  surface = 'creation',
-  onStarter,
+  empty,
   slot,
   slotBody,
   slotWaiting,
@@ -248,8 +241,6 @@ export function AgentPanelV4Panel({
   composerBanner,
   queue,
   queueHint,
-  context,
-  tidy,
   composer,
   width = 390,
   height = 620,
@@ -282,14 +273,13 @@ export function AgentPanelV4Panel({
   // 单一状态决定这一刻画「全身迎宾」还是「面板头」：两者由同一个联合值推出，结构上不可能同时出现（BrandFigure 板）。
   const panelFigurePlace: 'panelGreeting' | 'panelHeader' | null = !showLivePersona
     ? null
-    : flow.length === 0 && !emptyOverride && personaFace === 'idle'
+    : flow.length === 0 && personaFace === 'idle'
       ? 'panelGreeting'
       : 'panelHeader'
   const { buttonRef: spendConfirmButton, confirmDisplayedSpend } = useSpendEnterConfirmation(
     slot?.spendConfirmationId, !headerSlot?.collapsed,
   )
   const labels = useV4Labels()
-  const contextRing = <V4ContextRing usage={context} labels={labels.context} ringOnly={Boolean(card)} {...(tidy ? { tidy: { ...tidy, labels: labels.tidy } } : {})} />
   const flowHandlersRef = React.useRef(flowHandlers)
   flowHandlersRef.current = flowHandlers
   const flowHandlerKeys = flowHandlers
@@ -298,12 +288,12 @@ export function AgentPanelV4Panel({
   const stableFlowHandlers = React.useMemo(() => {
     if (!flowHandlerKeys) return undefined
     const stable: { -readonly [K in keyof V4FlowHandlers]?: V4FlowHandlers[K] } = {}
-    const stableByKey = stable as unknown as Record<string, ((...args: never[]) => void) | undefined>
+    const stableByKey = stable as unknown as Record<string, ((...args: never[]) => unknown) | undefined>
     for (const keyText of flowHandlerKeys.split('\u0000')) {
       const key = keyText as keyof V4FlowHandlers
       stableByKey[keyText] = (...args: never[]) => {
-        const latest = flowHandlersRef.current?.[key] as ((...values: never[]) => void) | undefined
-        latest?.(...args)
+        const latest = flowHandlersRef.current?.[key] as ((...values: never[]) => unknown) | undefined
+        return latest?.(...args)
       }
     }
     return stable
@@ -319,7 +309,10 @@ export function AgentPanelV4Panel({
   const offerId = useStore(spendOfferRows, state => state.offer?.operationId)
   const rows = React.useMemo(() => flowWithReceipts(flow, offerId), [flow, offerId])
   const quiet = Boolean(card?.side)
+  /** 空对话是一页从头看的内容，不是「最新一条」：它不归跟到底管，窗口矮也从第一行看起。 */
+  const blank = flow.length === 0 && !quiet
   const drawRow = (row: (typeof rows)[number]): JSX.Element => {
+    if ('storyboard' in row) return <StoryboardPointer key={`storyboard-${row.storyboard.operationId}`} {...row.storyboard} handedOver={row.handedOver} />
     if ('operationId' in row) return <GenerationReceiptPointers key={`receipt-${row.operationId}`} operationId={row.operationId} />
     const { item, index } = row
     return (
@@ -440,7 +433,7 @@ export function AgentPanelV4Panel({
       observer.disconnect()
       node.removeEventListener('scroll', remember)
     }
-  }, [contentRef, scrollRef, scrollToBottom, stopScroll, syncStickToBottomNow])
+  }, [blank, contentRef, scrollRef, scrollToBottom, stopScroll, syncStickToBottomNow])
   React.useEffect(() => {
     const node = scrollRef.current
     if (!node) return
@@ -542,17 +535,19 @@ export function AgentPanelV4Panel({
         {legacyNotice && !quiet ? <p className="shrink-0 truncate px-3 pt-2 text-micro text-nomi-ink-60" title={legacyNotice} data-v4-legacy="true">{legacyNotice}</p> : null}
         <div className={cn('relative flex min-h-0 flex-1 flex-col', quiet && 'hidden')}>
           <div
+            key={blank ? 'blank' : 'flow'}
             ref={scrollRef}
             className={cn('flex min-h-0 flex-1 flex-col overflow-y-auto px-3.5 py-3', card && 'px-4 pt-2 [mask-image:linear-gradient(transparent,#000_22px)]')}
             data-v4-flow="true"
           >
             {/* 跟到底量的是这一层的高度；`grow` 让空态在内容不满时照样垂直居中。 */}
-            <div ref={contentRef} className="flex shrink-0 grow flex-col gap-3 [&>*]:shrink-0" data-v4-flow-rows="true">
+            <div ref={blank ? undefined : contentRef} className="flex shrink-0 grow flex-col gap-3 [&>*]:shrink-0" data-v4-flow-rows="true">
               {/* 空态只在**流为空**时占这块地方：来了第一条消息它就永远不再出现，
                   所以它不是常驻件、不参与控件预算（设计系统 §1.5）。 */}
               {historyError ? <div role="alert">{t('agentPanelV4.historyLoadFailed')}</div> : null}
-              {flow.length === 0 ? (emptyOverride ?? <V4EmptyState surface={surface} onStarter={onStarter} />) : null}
+              {blank ? empty : null}
               {rows.map(drawRow)}
+              <StoryboardFirstWritePointer />
               {flowTail}
             </div>
           </div>
@@ -597,11 +592,6 @@ export function AgentPanelV4Panel({
           </div>
         ) : null}
         <div className={cn('flex shrink-0 flex-col px-2 pb-2.5', errorBanner ? 'gap-1.5' : 'gap-1', !slot && !rejectFollowUp && !queue?.length && 'pt-1.5', card && 'px-2.5')}>
-          {card ? null : (
-          <div className="flex items-center justify-end px-1 empty:hidden">
-            {contextRing}
-          </div>
-          )}
           {errorBanner}
           {composerBanner}
           <div className="flex shrink-0 flex-col">
@@ -613,6 +603,7 @@ export function AgentPanelV4Panel({
             <AgentPanelV4Composer
               panelHeight={height}
               {...composer}
+              fresh={flow.length === 0}
               onEmptyEnter={confirmDisplayedSpend}
               onSubmit={onComposerSubmit ? submitAndFollow : undefined}
               mode={composer?.mode ?? 'idle'}
@@ -622,7 +613,6 @@ export function AgentPanelV4Panel({
                 brief: quiet,
                 // 有事等人答、或者刚没做成，位置让给那张卡，形象不再占一格。
                 face: slot || personaStatus === 'failed' ? undefined : <NomiAgentFigure place="editAsk" pose={personaFace} />,
-                ring: contextRing,
               }}
             />
           </div>

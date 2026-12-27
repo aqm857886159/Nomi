@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import { loadConceptRegistry } from './concept-registry-lib.mjs'
 import { gitNameStatus, trackedFiles } from './lib/gitPaths.mjs'
 import { filesReaching } from './pre-push-gate-inputs.mjs'
-import { classifyValidationPolicy, isPureTestOrDocFile, packagingManifest, SPEND_WALK_REACHES, VALIDATION_POLICY_OUTPUTS } from './validation-policy.mjs'
+import { classifyValidationPolicy, isPureTestOrDocFile, LARGE_CHANGE_FILES, packagingManifest, SPEND_WALK_REACHES, VALIDATION_POLICY_OUTPUTS } from './validation-policy.mjs'
 
 const SHA_PATTERN = /^[0-9a-f]{40}$/
 
@@ -69,7 +69,9 @@ function resolveProfileAndBase(env = process.env, cwd = process.cwd()) {
   const head = env.NOMI_HEAD_SHA || 'HEAD'
   const base = resolveComparisonBase({ cwd, eventName, base: rawBase, head })
   const entries = changedEntries({ cwd, base, head })
-  return { base, result: classifyValidationPolicy(entries, { eventName, requestedMode, spendReach: spendReachOf(entries, { cwd, base }) }) }
+  // 两头都有、比出来是空的：这份请求和主干合起来没有差别（常见的是同一处改动已经从别的请求进去了）。
+  const sameTree = eventName === 'pull_request' && Boolean(base && head) && entries.length === 0
+  return { base, result: classifyValidationPolicy(entries, { eventName, requestedMode, sameTree, spendReach: spendReachOf(entries, { cwd, base }) }) }
 }
 
 export function resolveProfileFromEnvironment(env = process.env, cwd = process.cwd()) {
@@ -88,7 +90,7 @@ export function writeGithubOutput(result, outputPath = process.env.GITHUB_OUTPUT
   }
   fs.appendFileSync(
     outputPath,
-    `${[...values, `reason=${result.reason}`, `changed_count=${result.files.length}`].join('\n')}\n`,
+    `${[...values, `reason=${result.reason}`, `changed_count=${result.files.length}`, `large=${result.files.length >= LARGE_CHANGE_FILES}`].join('\n')}\n`,
   )
 }
 
@@ -96,6 +98,6 @@ if (process.argv[1] && process.argv[1].endsWith('select-quality-gate-profile.mjs
   const { base, result } = resolveProfileAndBase()
   writeGithubOutput(result, process.env.GITHUB_OUTPUT, base)
   console.log(
-    `quality-gate policy: unit=${result.unit}, desktop=${result.desktop}, journeys=${result.journeys}, spendWalks=${result.spendWalks}, canvas=${result.canvas}, performance=${result.performance}, package=${result.package}, visual=${result.visual}, popup=${result.popup}, orphan=${result.orphan}, hooks=${result.hooks}, evals=${result.evals} (${result.reason}; ${result.files.length} changed files)`,
+    `quality-gate policy: unit=${result.unit}, desktop=${result.desktop}, journeys=${result.journeys}, spendWalks=${result.spendWalks}, canvas=${result.canvas}, performance=${result.performance}, package=${result.package}, popup=${result.popup}, orphan=${result.orphan}, hooks=${result.hooks}, evals=${result.evals} (${result.reason}; ${result.files.length} changed files)`,
   )
 }

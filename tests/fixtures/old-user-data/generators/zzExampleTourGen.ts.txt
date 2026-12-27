@@ -1,0 +1,50 @@
+// Copy to electron/projects/zzExampleTourGen.test.ts in a v0.18.0 export; run with V_OUT and V_SOURCE_REPO.
+// Then swap the two local paths for placeholders (the command is in the README).
+// Only Electron directories are mocked. The release's own guided tour plays from the first beat to the last; its own store, serializer and repository write the project.
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { execFileSync } from 'node:child_process'
+import { expect, it, vi } from 'vitest'
+const dirs = vi.hoisted(() => ({ root: '' }))
+vi.mock('electron', () => ({ app: { isPackaged: false, getPath: (name: string) => path.join(dirs.root, name), getAppPath: () => process.cwd(), getName: () => 'Nomi', getVersion: () => '0.18.0', on: () => undefined } }))
+import { createProject, saveProject } from './repository'
+import { DEMO_PROJECT_SEED_KEY, getDemoProjectName } from '../../src/workbench/onboarding/demoProject'
+import { readCurrentWorkbenchProjectPayload } from '../../src/workbench/project/workbenchProjectSession'
+import { normalizePayload } from '../../src/workbench/project/projectNormalize'
+
+it('saves the project the release\'s guided tour leaves behind', async () => {
+  const out = process.env.V_OUT
+  expect(out, 'V_OUT is required').toBeTruthy()
+  dirs.root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-old-example-')))
+  vi.stubEnv('NOMI_SETTINGS_DIR', path.join(dirs.root, 'settings'))
+  const library = path.join(out!, 'library')
+  vi.stubEnv('NOMI_PROJECTS_DIR', library)
+  vi.stubGlobal('window', Object.assign(globalThis, { localStorage: { getItem: () => null, setItem: () => undefined, removeItem: () => undefined } }))
+  try {
+    const { useJourneyTourStore } = await import('../../src/workbench/onboarding/journeyTourStore')
+    const project = createProject({ name: getDemoProjectName(), seedKey: DEMO_PROJECT_SEED_KEY, payload: normalizePayload(readCurrentWorkbenchProjectPayload()) })
+    useJourneyTourStore.getState().start()
+    // 每一拍都按「下一步」，直到它自己说演完了。
+    await vi.waitFor(() => {
+      useJourneyTourStore.getState().advance()
+      expect(useJourneyTourStore.getState().phase).toBe('finale')
+    }, { timeout: 110_000, interval: 200 })
+    const payload = normalizePayload(readCurrentWorkbenchProjectPayload())
+    await saveProject(project.id, { ...project, payload })
+    const registry = JSON.parse(fs.readFileSync(path.join(dirs.root, 'settings/recent-workspaces.json'), 'utf8'))
+    const folder = registry.find((entry: { id: string }) => entry.id === project.id).rootPath
+    for (const name of fs.readdirSync(path.join(folder, '.nomi'))) {
+      if (name.endsWith('.lock') || name === 'workspace-sync-baseline.json') fs.rmSync(path.join(folder, '.nomi', name), { recursive: true })
+    }
+    fs.renameSync(folder, path.join(out!, 'project'))
+    fs.rmSync(library, { recursive: true })
+    const cards = payload.generationCanvas.nodes.filter((node) => node.result?.url)
+    fs.writeFileSync(path.join(out!, 'manifest.json'), JSON.stringify({
+      release: 'v0.18.0', sourceCommit: execFileSync('git', ['rev-parse', 'v0.18.0^{commit}'], { cwd: process.env.V_SOURCE_REPO, encoding: 'utf8' }).trim(),
+      generator: 'generators/zzExampleTourGen.ts.txt', projectId: project.id, folder: 'project',
+      cardsWithImages: cards.length, timelineClips: payload.timeline.tracks.flatMap((track) => track.clips).length,
+    }, null, 2) + '\n')
+    expect(cards).toHaveLength(11)
+  } finally { fs.rmSync(dirs.root, { recursive: true, force: true }) }
+}, 120_000)

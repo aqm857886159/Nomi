@@ -1,6 +1,9 @@
 import crypto from 'node:crypto'
+import { contentHashForFile } from './assetBytes'
+export { contentHashForFile } from './assetBytes'
 import fs from 'node:fs'
 import path from 'node:path'
+import { assertInsideWorkspace } from '../workspace/workspacePaths'
 import { isJsonRecord, type JsonRecord } from '../jsonUtils'
 import { projectDirById } from '../projects/repository'
 import { assetBucketFromMeta, localAssetUrl, stableAssetId } from './assetPaths'
@@ -20,12 +23,6 @@ import { desktopT } from '../desktopStrings'
 
 export function isContentAddressedUpload(meta: unknown): boolean {
   return isJsonRecord(meta) && ['upload', 'imported', 'local'].includes(String(meta.kind || '').toLowerCase())
-}
-
-export async function contentHashForFile(filePath: string, signal?: AbortSignal): Promise<string> {
-  const hash = crypto.createHash('sha256')
-  for await (const chunk of fs.createReadStream(filePath, { signal })) hash.update(chunk as Buffer)
-  return hash.digest('hex')
 }
 
 export function storedAssetRecord(projectId: string, absolutePath: string, fileName: string, contentType: string, meta: JsonRecord, contentHash: string, context?: AssetWriteContext) {
@@ -49,11 +46,19 @@ type PreparedUpload = PublicationFiles & {
   size: number
 }
 
+// Check the bound storage location before reuse and again when publishing after async work.
+function uploadFolders(context: AssetWriteContext, hash: string) {
+  const imported = path.join(context.root, 'assets', 'imported')
+  const hashDirectory = path.join(imported, 'sha256')
+  const directory = assertInsideWorkspace(context.root, path.join(hashDirectory, hash))
+  return { imported, hashDirectory, directory }
+}
+
 function uploadPath(context: AssetWriteContext, { fileName, contentType, hash, meta }: PreparedUpload) {
   if (!isContentAddressedUpload(meta)) {
     return uniqueAssetPath(context.projectId, fileName, contentType, assetBucketFromMeta(meta), context).absolutePath
   }
-  const directory = path.join(context.root, 'assets', 'imported', 'sha256', hash)
+  const { directory } = uploadFolders(context, hash)
   fs.mkdirSync(directory, { recursive: true })
   const parsed = path.parse(path.basename(fileName))
   let target = path.join(directory, path.basename(fileName))
@@ -88,8 +93,7 @@ function publish(context: AssetWriteContext, upload: PreparedUpload | PreparedGe
 }
 
 async function findStoredUpload(context: AssetWriteContext, size: number, hash: string, incoming: JsonRecord) {
-  const imported = path.join(context.root, 'assets', 'imported')
-  const hashDirectory = path.join(imported, 'sha256')
+  const { imported, hashDirectory } = uploadFolders(context, hash)
   const walk = async (directory: string): Promise<string | null> => {
     let entries: fs.Dirent[]
     try { entries = await fs.promises.readdir(directory, { withFileTypes: true }) }
@@ -136,7 +140,9 @@ async function reuseStoredUpload(context: AssetWriteContext, { size, hash, conte
   if (!isContentAddressedUpload(incoming)) return null
   const found = await findStoredUpload(context, size, hash, incoming)
   if (!found) return null
-  const meta: unknown = JSON.parse(await fs.promises.readFile(`${found}.meta`, 'utf8'))
+  assertInsideWorkspace(context.root, found)
+  const metaPath = assertInsideWorkspace(context.root, `${found}.meta`)
+  const meta: unknown = JSON.parse(await fs.promises.readFile(metaPath, 'utf8'))
   if (!isJsonRecord(meta) || !isContentAddressedUpload(meta) || meta.originalRelativePath !== incoming.originalRelativePath) return null
   const decision = reconcileReuse(meta, incoming)
   if (!decision.reuse) return null

@@ -36,7 +36,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { upsertModelCatalogMapping, upsertModelCatalogModel, upsertModelCatalogVendor, upsertModelCatalogVendorApiKey } from "./catalog/catalogStore";
+import { mutateCatalog, upsertModelCatalogModel, upsertModelCatalogVendor, upsertModelCatalogVendorApiKey } from "./catalog/catalogStore";
 import { applyHeadlessParamDefaults } from "./catalog/taskParams";
 import { imageEditGuardRefusal } from "./catalog/taskParamsGuard";
 import { desktopT } from "./desktopStrings";
@@ -125,10 +125,10 @@ describe("runTask × 第一闸（applyHeadlessParamDefaults）：自写能力合
     upsertModelCatalogVendor({ key: "custom-relay", name: "Relay", baseUrlHint: "https://relay.example/v1", authType: "bearer", enabled: true });
     upsertModelCatalogVendorApiKey("custom-relay", { apiKey: "sk-relay-1", enabled: true });
     upsertModelCatalogModel({ vendorKey: "custom-relay", modelKey: "custom-video-v1", kind: "video", enabled: true, meta: { customCapabilityContract } });
-    upsertModelCatalogMapping({
+    mutateCatalog((tx) => tx.upsertMapping({
       id: "custom-relay-image_to_video", vendorKey: "custom-relay", modelKey: "custom-video-v1", taskKind: "image_to_video", name: "Custom references", enabled: true,
       create: { method: "POST", path: "/videos", body: { model: "{{model.modelKey}}", prompt: "{{request.prompt}}", image_urls: "{{request.params.image_urls}}" }, response_mapping: { task_id: "id" } },
-    });
+    }));
   });
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -183,7 +183,7 @@ describe("runTask × 零参数模板请求体拒发", () => {
     upsertModelCatalogVendor({ key: "zero-param-relay", name: "Zero Param Relay", enabled: true, authType: "bearer", authHeader: "Authorization", baseUrlHint: "https://relay.example" });
     upsertModelCatalogVendorApiKey("zero-param-relay", { apiKey: "test-key" });
     upsertModelCatalogModel({ vendorKey: "zero-param-relay", modelKey: "zero-param-t2i", kind: "image", labelZh: "零参数图像", enabled: true });
-    upsertModelCatalogMapping({
+    mutateCatalog((tx) => tx.upsertMapping({
       id: "zero-param-relay-t2i",
       vendorKey: "zero-param-relay",
       modelKey: "zero-param-t2i",
@@ -196,7 +196,7 @@ describe("runTask × 零参数模板请求体拒发", () => {
         body: { model: "{{model.modelKey}}", prompt: "{{request.prompt}}" },
         response_mapping: { task_id: "id" },
       },
-    });
+    }));
   });
 
   afterEach(() => {

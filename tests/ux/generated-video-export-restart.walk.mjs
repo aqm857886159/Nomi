@@ -21,7 +21,10 @@ const userDataDir = path.join(tempRoot, 'user-data')
 const settingsDir = path.join(tempRoot, 'settings')
 const projectsDir = path.join(tempRoot, 'projects')
 const fixtureVideo = path.join(tempRoot, 'loopback-result.mp4')
-for (const dir of [userDataDir, settingsDir, projectsDir]) fs.mkdirSync(dir, { recursive: true })
+// 以前开过「自动另存」的人：设置文件里早就写着开着、存到哪。升级之后打开 Nomi，生成完副本要接着进这个文件夹。
+const autoSaveDir = path.join(tempRoot, 'auto-save')
+for (const dir of [userDataDir, settingsDir, projectsDir, autoSaveDir]) fs.mkdirSync(dir, { recursive: true })
+fs.writeFileSync(path.join(settingsDir, 'download-prefs.json'), JSON.stringify({ autoSaveEnabled: true, autoSaveDir }))
 
 // Deterministic, valid H.264 MP4 returned by the loopback endpoint. It is not a fake URL:
 // ffprobe and Chromium must both decode these bytes.
@@ -173,6 +176,9 @@ try {
   check(generatedNode?.result?.type === 'video' && typeof generatedNode?.result?.url === 'string', '项目 payload 保存视频 result URL')
   check(generatedNode.result.url.startsWith('nomi-local://'), '远端视频已落成本地 nomi-local 资产')
   check(Math.abs(generatedNode.result.durationSeconds - 2) < 0.1, '存下来那一刻就记了多长（2 秒），放进剪辑节点不用猜', String(generatedNode.result.durationSeconds))
+  await expect.poll(() => fs.readdirSync(autoSaveDir).map((name) => fs.readFileSync(path.join(autoSaveDir, name)).equals(videoBytes)), {
+    message: '自动另存：文件夹里正好一份副本，字节与生成的视频一致', timeout: stationTimeout(),
+  }).toEqual([true])
   await snap(win, 'generated-video-node')
 
   // The generated-node affordance appends the real node result to the video track and probes duration.

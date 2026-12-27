@@ -1,5 +1,6 @@
-import { deriveProjectCoverFromRaw as deriveProjectCover } from "../shared/canvas/projectCoverDerive";
+import { WorkspaceImageWrite } from "./workspaceEmbeddedImages";
 import { availableProjectName, projectNameAfterSave } from "../shared/projectNaming";
+import { projectCardCover, type ProjectCardCover } from "../shared/canvas/projectCoverDerive";
 import { isViewportSave, withSavedViewports } from "../shared/canvas/canvasViewports";
 import { assertProjectAgentBinding, sameProjectAgentBinding, type ProjectBinding } from "../shared/projectBinding";
 import fs from "node:fs";
@@ -40,7 +41,7 @@ import {
   type WorkspaceProjectSource,
   type WorkspaceProjectRecordV2,
 } from "./workspaceTypes";
-import { workspaceProjectBackupFile, workspaceProjectFile, workspaceProjectOriginalFile } from "./workspacePaths";
+import { workspaceFileStamp, workspaceProjectBackupFile, workspaceProjectFile, workspaceProjectOriginalFile } from "./workspacePaths";
 import { coverWithoutDamage, repairCanvasLogDamage } from "./canvasLogDamageRepair";
 import { drainWorkspaceSyncBaselines, followWorkspaceSyncBaselineAfterOwnWrite, writeWorkspaceSyncBaseline, writeWorkspaceSyncBaselineAsync } from "./workspaceSyncBaseline";
 import { WorkspaceManifestLockBusyError, releaseWorkspaceManifestLock, tryAcquireWorkspaceManifestLock } from "./workspaceManifestLock";
@@ -117,16 +118,10 @@ export function recoverWorkspaceProject(projectId: string, deps: WorkspaceReposi
 
 
 
-export type WorkspaceProjectSummary = Omit<WorkspaceProjectRecordV2, "payload"> & {
+export type WorkspaceProjectSummary = Omit<WorkspaceProjectRecordV2, "payload"> & ProjectCardCover & {
   rootPath: string;
   missing: boolean;
   source: WorkspaceProjectSource;
-  // 列表封面取自剪入的画面或画布产物，每次读取时派生。
-  // thumbnail/thumbnailUrls 只装可 <img> 渲染的 URL；coverVideoUrl 是无图封面时的视频兜底
-  //（卡片用 <video> 首帧当封面），同样 transient、每次 list 现场派生。
-  thumbnail?: string;
-  thumbnailUrls?: string[];
-  coverVideoUrl?: string;
   /**
    * 这一项的数据读不出来（不是暂时忙）：卡片置灰、不能打开，删除只解绑登记、不删盘。
    * outside-workspace = 项目数据经链接指向了项目文件夹外，按边界规则拒读；unreadable = 其余读不出来的情况。
@@ -139,8 +134,6 @@ type WorkspaceProjectUnreadableReason = "outside-workspace" | "unreadable";
 function persistedProjectSource(entry: RecentWorkspaceEntry): WorkspaceProjectSource {
   return entry.source === "native" && entry.nativeRootPath ? "native" : "folder";
 }
-
-export { deriveProjectCover };
 
 type RecordInput = {
   id?: unknown;
@@ -275,7 +268,7 @@ export async function createWorkspaceProjectAsync(
     try {
       const contentHash = crypto.createHash("sha256").update(await fs.promises.readFile(manifestPath)).digest("hex");
       const createdStamp = manifestStamp(rootPath);
-      rememberResolvedProjectDir(resolvedProjectDirKey(record.id, deps), rootPath, createdStamp);
+      rememberResolvedProjectDir(resolvedProjectDirKey(record.id, deps), rootPath, createdStamp, record);
       await writeWorkspaceSyncBaselineAsync(deps.settingsRoot, record.id, { rootPath, revision: record.revision, contentHash });
     } catch (error) {
       if ((error as NodeJS.ErrnoException)?.code !== "ENOENT") throw error;
@@ -333,12 +326,7 @@ export async function listWorkspaceProjects(deps: WorkspaceRepositoryDeps): Prom
         }
         if (!manifest || manifest.id !== entry.id) return registryCard(false);
         const summary = withoutPayload({ ...manifest, lastKnownRootPath: entry.rootPath }, entry.rootPath, false, source);
-        const cover = coverWithoutDamage(manifest, entry.rootPath, deriveProjectCover);
-        return {
-          ...summary,
-          ...(cover.imageUrls.length ? { thumbnailUrls: cover.imageUrls, thumbnail: cover.imageUrls[0] } : {}),
-          ...(cover.videoUrl ? { coverVideoUrl: cover.videoUrl } : {}),
-        };
+        return { ...summary, ...projectCardCover(manifest, coverWithoutDamage(manifest, entry.rootPath)) };
       }),
     ),
   );
@@ -481,7 +469,10 @@ export async function updateWorkspaceProject(
     await beforeWrite?.(entry.rootPath);
     // 锁前的字节只用来核对同步基线。视角和内容都从锁内现值合并。
     const before = kind === "viewports" ? await fs.promises.readFile(workspaceProjectFile(entry.rootPath)) : null;
-    const outcome = await withWorkspaceManifestStagedMutation(entry.rootPath, (context) => {
+    const outcome = await withWorkspaceManifestStagedMutation<{
+      written: WorkspaceProjectRecordV2 | null; existing: WorkspaceProjectRecordV2;
+      contentHash?: string | null; beforeHash?: string | null;
+    } | null>(entry.rootPath, (context) => {
       const existing = context.current;
       if (!existing || existing.id !== projectId) return null;
       const record = change(existing);
@@ -535,8 +526,10 @@ export async function updateWorkspaceProject(
           : (context.currentRaw ?? existing);
         context.replaceBackup(backupCandidate);
       }
-      const saved = context.replace(next);
-      return { written: saved, existing, contentHash: context.manifestContentHash(), beforeHash: null };
+      return new WorkspaceImageWrite(projectId, payload, (images) => {
+        const saved = context.replace(next, images);
+        return { written: saved, existing, contentHash: context.manifestContentHash(), beforeHash: null };
+      });
     }, {}, { localizeEmbeddedMedia: kind === "content" });
     if (!outcome) return null;
     if (!outcome.written) return normalizeWorkspaceProjectRecord({ ...outcome.existing, lastKnownRootPath: entry.rootPath });
@@ -550,7 +543,7 @@ export async function updateWorkspaceProject(
     }
     // 刚在锁里核过编号写下的这一份：就地换目录解析的凭据，保存不让下一次「找目录」重读整份项目文件。
     const savedStamp = manifestStamp(entry.rootPath);
-    rememberResolvedProjectDir(resolvedProjectDirKey(projectId, deps), entry.rootPath, savedStamp);
+    rememberResolvedProjectDir(resolvedProjectDirKey(projectId, deps), entry.rootPath, savedStamp, written);
     if (kind === "viewports") {
       if (beforeHash && contentHash) followWorkspaceSyncBaselineAfterOwnWrite(deps.settingsRoot, written.id, {
         beforeHash, after: { revision: written.revision, contentHash },
@@ -609,7 +602,7 @@ export async function deleteWorkspaceProject(
  *   · 目录还在、里面的项目文件被换了（复制、同步盘、别的程序改写）→ stat（含设备号和 inode）对不上，重认，编号不对照旧回 null。
  * 本进程自己保存项目（`saveWorkspaceProject`）写完就地换凭据，所以保存不会让下一次解析重读。
  */
-type ResolvedProjectDir = { manifestStamp: string };
+type ResolvedProjectDir = { manifestStamp: string; label?: ProjectBinding & { name: string } };
 const resolvedProjectDirs = new Map<string, ResolvedProjectDir>();
 /** 找目录时真去读项目文件的次数（测试看它涨没涨；按 fd 读的 fs spy 会恒空，不能拿它数）。 */
 let projectDirManifestReads = 0;
@@ -618,24 +611,35 @@ export function __projectDirManifestReadsForTests(): number {
   return projectDirManifestReads;
 }
 
-function resolvedProjectDirKey(projectId: string, deps: WorkspaceRepositoryDeps): string {
+function resolvedProjectDirKey(projectId: string, deps: Pick<WorkspaceRepositoryDeps, "settingsRoot">): string {
   return `${path.resolve(deps.settingsRoot)}\u0000${projectId}`;
 }
 
 function manifestStamp(rootPath: string): string | null {
   try {
     const stat = fs.statSync(workspaceProjectFile(rootPath), { bigint: true });
-    return `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}`;
+    return workspaceFileStamp(stat);
   } catch {
     return null;
   }
 }
 
 /** 认过编号之后记凭据：读之前和读之后 stat 一致才记（读的当口文件被换了就不记，下次再认）。 */
-function rememberResolvedProjectDir(key: string, rootPath: string, stampBeforeRead: string | null): void {
+function rememberResolvedProjectDir(key: string, rootPath: string, stampBeforeRead: string | null, record: WorkspaceProjectRecordV2): void {
   const stamp = manifestStamp(rootPath);
-  if (stamp && stamp === stampBeforeRead) resolvedProjectDirs.set(key, { manifestStamp: stamp });
-  else resolvedProjectDirs.delete(key);
+  if (!stamp || stamp !== stampBeforeRead) {
+    resolvedProjectDirs.delete(key);
+    return;
+  }
+  const { id: projectId, immutableProjectUuid, projectGeneration, name } = record;
+  const label = immutableProjectUuid && projectGeneration ? { projectId, immutableProjectUuid, projectGeneration, name } : undefined;
+  resolvedProjectDirs.set(key, { manifestStamp: stamp, label });
+}
+
+/** 只给刚完成目录核验的回执取当时的清单名；不查盘、不以名称或编号推断身份，不能用来授权。 */
+export function resolvedWorkspaceProjectName(binding: ProjectBinding, deps: Pick<WorkspaceRepositoryDeps, "settingsRoot">): string | null {
+  const label = resolvedProjectDirs.get(resolvedProjectDirKey(binding.projectId, deps))?.label;
+  return label && sameProjectAgentBinding(label, binding) ? label.name.trim() || null : null;
 }
 
 export function resolveWorkspaceProjectDir(projectId: string, deps: WorkspaceRepositoryDeps): string | null {
@@ -655,6 +659,6 @@ export function resolveWorkspaceProjectDir(projectId: string, deps: WorkspaceRep
     return null;
   }
   // 旧格式迁移会新写项目文件：迁移前没有凭据，这一次不记，下一次按迁移后的文件认一次再记。
-  rememberResolvedProjectDir(key, entry.rootPath, stamp);
+  rememberResolvedProjectDir(key, entry.rootPath, stamp, manifest);
   return entry.rootPath;
 }

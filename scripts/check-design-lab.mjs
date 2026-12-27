@@ -24,8 +24,8 @@
 //   本格只是能力展示、生产尚无调用点）。缺字段红；指到不存在的文件或越界的行号也红——
 //   陈旧的指路牌比没有指路牌更糟。
 //
-// 画面有没有变不在这里判（2026-12-27）：合并请求上由 Quality Gate 的「Design Lab changes」在一台 Linux 上把改前、改后各拍一遍再比，
-// 图变了而写的人没看过才拦（scripts/ci/labChangesSeen.mjs）。仓库里不再存参考图，也不再要一台固定的 Mac。
+// 画面有没有变不在这里判（2026-12-27）：主干每天在一台 Linux 上把改前、改后各拍一遍再比（.github/workflows/lab-daily.yml），
+// 变了哪几格写在一条固定的 Issue 上，不拦合并。仓库里不再存参考图，也不再要一台固定的 Mac。
 // 本机想先看一屏变了什么：`pnpm run check:design-lab --screen <屏>`，和同机渲染的主分支 merge-base 比，
 // 变化不阻断；服务器、页面或基准渲染失败非零，不能冒充没变（tests/ux/design-lab/localRelative.mjs）。
 import fs from 'node:fs'
@@ -303,7 +303,7 @@ console.log(
   + `${MIRROR_REQUIRED_SCREENS.length} 块陈列屏的每一格都声明了它镜像的真实调用点`,
 )
 if (requestedScreenArg === undefined) {
-  console.log('↷ 画面有没有变由合并请求上的 Design Lab changes 判；本机先看一屏：pnpm run check:design-lab --screen <屏>')
+  console.log('↷ 画面有没有变，主干每天比一次；本机先看一屏：pnpm run check:design-lab --screen <屏>')
   finish(0)
 }
 

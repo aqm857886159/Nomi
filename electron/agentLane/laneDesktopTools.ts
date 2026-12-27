@@ -25,7 +25,7 @@ import { canvasReadSurfaceRuntime } from '../capabilityCore/canvasReadSurfaceRun
 import { createPiCanvasReadTransportAdapter } from '../capabilityCore/canvasReadTransportAdapters'
 import { createPiDocumentReadTransportAdapter } from '../capabilityCore/documentReadTransportAdapters'
 import { createPiDocumentWriteTransportAdapter, type PreparedDocumentWrite } from '../capabilityCore/documentWriteTransportAdapters'
-import { createPiCanvasWriteTransportAdapter, type PreparedCanvasWrite, } from '../capabilityCore/canvasWriteTransportAdapters'
+import { createPiCanvasWriteTransportAdapter, projectCanonicalCanvasDisplayArgs, type PreparedCanvasWrite, } from '../capabilityCore/canvasWriteTransportAdapters'
 import { createPiTimelineReadTransportAdapter, createPiTimelineWriteTransportAdapter } from '../capabilityCore/timelineTransportAdapters'
 import { createPiPhase4SurfaceTransportAdapter } from '../capabilityCore/phase4SurfaceTransportAdapters'
 import { createPiTranscriptReadTransportAdapter } from '../capabilityCore/transcriptReadTransportAdapters'
@@ -242,6 +242,10 @@ export function createDesktopLaneTools(input: {
       }
       if (prepared || preparedDocuments.has(call.toolCallId)) approvedCalls.add(call.toolCallId)
     },
+    displayArgs: (toolCallId) => {
+      const prepared = preparedCanvases.get(toolCallId)
+      return prepared ? projectCanonicalCanvasDisplayArgs(prepared.call.args, prepared.invocation.input) : undefined
+    },
   }
   let installedFactory: ResidentGenerationAdapterFactory['factory'] | undefined
   let generation: PiGenerationTransportAdapter | undefined
@@ -283,6 +287,7 @@ export function createDesktopLaneTools(input: {
       approved: async (call, record, host) => { await toolLifecycle.approved(call, record, host); await extended.toolLifecycle.approved(call, record, host) },
       settled: (call) => { toolLifecycle.settled(call); extended.toolLifecycle.settled(call) },
       nothingToRevoke: (toolCallId) => extended.toolLifecycle.nothingToRevoke(toolCallId),
+      displayArgs: (toolCallId) => toolLifecycle.displayArgs?.(toolCallId) ?? extended.toolLifecycle.displayArgs(toolCallId),
     } satisfies Required<NonNullable<OpenLaneOptions['toolLifecycle']>>,
     dispose: () => {
       extended.dispose(); generation?.dispose()

@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "generation.plan",
-  "description": "Create reference cards for recurring characters, places, props or styles. Before add_shots; pass returned ids in anchorIds. One-offs go in add_shots; edit cards with update_shots. Not for arrange_canvas, make_artifact or stage_shot. Only the user can undo it (Cmd+Z / Ctrl+Z).",
+  "description": "Create reference cards for recurring characters, places or props. Before add_shots; pass returned ids in anchorIds. One-offs, styles and colour tones go in add_shots; edit cards with update_shots. Not for arrange_canvas, make_artifact or stage_shot. Each card is one picture, made from its prompt alone. Only the user can undo it (Cmd+Z / Ctrl+Z).",
   "effect": "reversible_local",
   "effectGroups": [
     "canvas-node-creation"
@@ -13,8 +13,7 @@
         "anchors": [
           {
             "kind": "character",
-            "prompt": "二十多岁女生，齐肩黑发，米色风衣，正面半身，纯色背景",
-            "staticFeatures": "齐肩黑发，左眉有一颗痣",
+            "prompt": "二十多岁女生，齐肩黑发，左眉有一颗痣，米色风衣，正面半身，纯色背景",
             "title": "小林"
           }
         ]
@@ -42,30 +41,17 @@
         "items": {
           "additionalProperties": false,
           "properties": {
-            "carrier": {
-              "description": "Image or text-only",
-              "enum": [
-                "visual",
-                "text"
-              ],
-              "type": "string"
-            },
-            "dynamicFeatures": {
-              "description": "Clothes/state",
-              "type": "string"
-            },
             "kind": {
-              "description": "Card kind",
+              "description": "What the picture shows. A style or colour tone has no card: write it in every shot's prompt",
               "enum": [
                 "character",
                 "scene",
-                "prop",
-                "style"
+                "prop"
               ],
               "type": "string"
             },
             "prompt": {
-              "description": "Plain look, no action\nmaxLength=8000.",
+              "description": "Full look (face, clothes, marks), no action\nmaxLength=8000.",
               "pattern": "[\\s\\S]",
               "type": "string"
             },
@@ -78,30 +64,10 @@
               "maxItems": 30,
               "type": "array"
             },
-            "scope": {
-              "description": "All or named shots",
-              "enum": [
-                "all",
-                "selective"
-              ],
-              "type": "string"
-            },
-            "staticFeatures": {
-              "description": "Unchanging features",
-              "type": "string"
-            },
             "title": {
               "description": "Name\nmaxLength=120.",
               "pattern": "\\S",
               "type": "string"
-            },
-            "variants": {
-              "description": "Other looks",
-              "items": {
-                "pattern": "\\S",
-                "type": "string"
-              },
-              "type": "array"
             }
           },
           "required": [

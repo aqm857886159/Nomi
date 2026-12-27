@@ -343,9 +343,6 @@ try {
   await expect(agentPointer, BOARD.agentPointer).toContainText(
     uiText('zh-CN', 'onboardingProviders.entries.agentPointerTitle'),
   )
-  await expect(agentPointer, BOARD.agentPointer).toContainText(
-    uiText('zh-CN', 'onboardingProviders.entries.agentPointerSubtitle'),
-  )
   await expect(agentPanel.locator('[data-v4-control="model"]'), BOARD.agentPointer).toContainText(
     uiText('zh-CN', 'onboardingProviders.entries.modelChipEmpty'),
   )
@@ -390,7 +387,7 @@ try {
 
   // ── 3. 已有项目未连模型提示条与全仓六处「连接模型」统一（O1b-library：entry.library-banner + entry.copy-unify）──
   await backToLibrary(win, { label: '返回已有项目的项目库' })
-  await expectCount(win.locator('[data-library-hero-card]'), 0, '已有项目时不出首屏主卡')
+  await expectCount(win.locator('[data-library-first-run]'), 0, '已有项目时不出第一屏')
   const modelBanner = win.locator('[data-model-banner="true"]')
   await expectVisible(modelBanner, BOARD.libraryBanner)
   await expect(modelBanner, BOARD.libraryBanner).toContainText(uiText('zh-CN', 'library.textModelMissing'))
