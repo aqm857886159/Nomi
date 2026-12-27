@@ -1,8 +1,8 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { cleanupTestTemp, makeTempDir } from "../../scripts/_test-temp.mjs";
 import { buildWorld } from "../../tests/world";
 import { ensureWorkspaceProjectIdentity } from "../workspace/workspaceProjectIdentity";
 import type { ExportJobProjectIdentity } from "./exportJobManager";
@@ -18,7 +18,7 @@ const old = JSON.parse(fs.readFileSync(path.join(fixture, "manifest.json"), "utf
 let root: string;
 let identity: ExportJobProjectIdentity;
 beforeEach(async () => {
-  root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "nomi-old-export-")));
+  root = makeTempDir("nomi-old-export-");
   vi.stubEnv("NOMI_PROJECTS_DIR", root);
   vi.stubEnv("NOMI_SETTINGS_DIR", path.join(root, ".settings"));
   buildWorld({ rootDir: root, projectsDir: root, settingsDir: path.join(root, ".settings"), builtinSeeds: false,
@@ -42,7 +42,7 @@ beforeEach(async () => {
     fs.writeFileSync(file, JSON.stringify(data, null, 2));
   }
 });
-afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
+afterEach(() => cleanupTestTemp(root));
 
 it("升级后打开项目：没做完的录屏导出有明确结局，做完的照样在，还能再导一次", async () => {
   const interruptedDir = path.join(root, ".nomi", "jobs", old.interruptedJobId);
