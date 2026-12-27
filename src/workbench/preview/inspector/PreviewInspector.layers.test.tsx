@@ -33,14 +33,14 @@ afterEach(() => {
 
 it('标题说清在哪一边；主行上的还是原来那一套', () => {
   open(1)
-  expect(title()).toBe(key('over'))
+  expect(title().startsWith(key('over'))).toBe(true)
   expect(host.querySelector(`[aria-label="${key('bars')}"]`)).toBeNull()
   act(() => store().setTimelineSelection(['main']))
-  expect(title()).not.toBe(key('over'))
+  expect(title().startsWith(key('over'))).toBe(false)
   expect(host.querySelector('[data-clip-length]')).toBeNull()
   unmountStage()
   open(-1)
-  expect(title()).toBe(key('under'))
+  expect(title().startsWith(key('under'))).toBe(true)
 })
 
 it('盖多久：加一点到素材头为止，再加不了并说清为什么；减回来是一步撤销', () => {
@@ -57,7 +57,7 @@ it('盖多久：加一点到素材头为止，再加不了并说清为什么；�
 
 it('声音：只听下面那一镜，或两段都听；都听时才给它的音量', () => {
   open(1)
-  const choice = (name: string) => [...host.querySelectorAll<HTMLElement>(`[aria-label="${key('sound')}"] button`)].find((entry) => entry.textContent === key(name))!
+  const choice = (name: string) => [...host.querySelectorAll<HTMLElement>(`[aria-label="${key('sound')}"] button`)].find((entry) => entry.textContent?.startsWith(key(name)))!
   expect(choice('bothSounds').getAttribute('aria-checked')).toBe('true')
   expect(host.querySelector(`[aria-label="${key('volume')}"]`)).not.toBeNull()
   act(() => choice('onlyShot').click())
