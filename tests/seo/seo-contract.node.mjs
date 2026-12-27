@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { registerHooks } from 'node:module'
 import path from 'node:path'
 import test from 'node:test'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, URL } from 'node:url'
 import { renderRobotsTxt, renderSitemap } from '../../scripts/build-marketing-sitemap.mjs'
 import { shared } from '../../scripts/marketing/content.mjs'
 import { loadSiteData } from '../../scripts/marketing/library/data.mjs'
@@ -73,11 +74,21 @@ test('SEO Observatory public paths all resolve to real generated pages', () => {
 
 test('the weekly SEO audit checks every page in the sitemap and needs no installed dependencies', async () => {
   assert.ok(entries.length > 100, 'generated sitemap lists the libraries, not just the four onboarding pages')
-  // .github/workflows/seo-radar.yml 不装依赖就直接跑 `pnpm seo:audit`：只要它没有安装步骤，
-  // 这个脚本就只许 import Node 内置模块和一个零依赖的界限文件（给它加了依赖，每周巡检会在 CI 上悄悄变成 ERR_MODULE_NOT_FOUND）。
+  // 周检不安装依赖。用 Node 实际解析入口和预览模块，侧效导入、跨行声明、再导出也要受检。
   if (!/pnpm install/.test(read('.github/workflows/seo-radar.yml'))) {
-    const imports = [...read('scripts/seo/seo-audit.mjs').matchAll(/^import [^\n]* from '([^']+)'/gm)].map((match) => match[1])
-    for (const specifier of imports) assert.ok(specifier.startsWith('node:') || specifier === '../marketing/seo-limits.mjs', `seo-audit.mjs may not import ${specifier} while the radar workflow installs nothing`)
+    const audit = new URL('../../scripts/seo/seo-audit.mjs', import.meta.url)
+    const preview = new URL('./site-preview.mjs', audit)
+    const guard = registerHooks({
+      resolve(specifier, context, nextResolve) {
+        const from = context.parentURL
+        if (from === audit.href || from === preview.href) {
+          const local = from === audit.href && ['../marketing/seo-limits.mjs', './site-preview.mjs'].includes(specifier)
+          assert.ok(local || specifier.startsWith('node:'), `${path.basename(from)} may not import ${specifier} while the radar workflow installs nothing`)
+        }
+        return nextResolve(specifier, context)
+      },
+    })
+    try { await import(audit.href) } finally { guard.deregister() }
     assert.doesNotMatch(read('scripts/marketing/seo-limits.mjs'), /^import /m, 'seo-limits.mjs stays dependency-free')
   }
 })
