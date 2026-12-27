@@ -12,6 +12,7 @@ metadata:
       - text
     library:
       kind: skill
+      indexTier: resident
       title:
         zh-CN: 创作助手
         en: Writing assistant

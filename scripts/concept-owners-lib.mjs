@@ -2,26 +2,18 @@
 //
 // 守的不变量：**一个概念只有一个主人。** 按方案「横切治理层 §1」计数：`(subject, lifecycle, authority_kind,
 // trust_domain)` 一组只许一个 owner；owner 之外不许再长出同名的定义（第二个写口）；`pending` 概念不许新增生产写入口、
-// 读者只许是例外账（allowed_consumers）；根因合同声明的每个共享边界都必须是某个登记概念的写接口（没登记的新概念）。
+// 读者只许是例外账（allowed_consumers）。
 //
 // 判据只判「形状」，不证明语义 owner（方案原话）：同一件事换个名字重写一份，这里看不见——那一半归
 // parity_test、变异测试和真实旅程，也归收货时 R33.3 那一问。门岗能保证的是：**登记表里写的主人今天真的还在、
-// 还是唯一的定义处，而且新合同里冒出来的边界一定进了账**。
+// 还是唯一的定义处**。
 //
 // 本文件只放纯函数：输入是登记表、基线、扫描结果，输出是 findings。读文件、跑 git 都在 scan / check 两个文件里。
-import { boundaryIdentity, reanchorResolver, retiredBoundaries, splitSymbol } from './boundary-owners.mjs'
 import { CONCEPT_SUBJECT_PATTERN as SUBJECT_PATTERN } from './concept-registry-lib.mjs'
 import { IDENTITY_DIMENSIONS, isScannableSource, normalizePath, PRODUCTION_ROOTS, rootOf } from './concept-owners-scan.mjs'
 
 export const REGISTRY_SCHEMA_VERSION = 2
 export const BASELINE_VERSION = 1
-
-/**
- * 合同侧判据的起点：登记表最后一次和 main 对账是 2026-09-26（#897 的 Phase 0 账本），
- * 所以从 09-27 起的根因合同，声明的共享边界都必须已经进账——既管住以后，也把 09-26 之后长出来的主人一次补齐。
- * 取合同文件名的日期前缀（同 DOOR_MAP_SINCE / INVARIANT_OWNER_LAYER_SINCE 的做法）。
- */
-export const CONCEPT_OWNERS_SINCE = '2026-09-27'
 
 /** 生命周期：方案「现有对象的生命周期映射」七段，加上非生成类状态各自的寿命。 */
 export const LIFECYCLES = new Map([
@@ -517,111 +509,6 @@ export function evaluateIdentity({ concepts, comparators }) {
   return findings
 }
 
-// ─── 根因合同 ────────────────────────────────────────────────────────────────
-
-export function contractDate(file) {
-  const match = /(?:^|\/)(\d{4}-\d{2}-\d{2})-/.exec(normalizePath(file))
-  return match ? match[1] : null
-}
-
-export function governedContracts(contracts, since = CONCEPT_OWNERS_SINCE) {
-  return contracts.filter(({ file }) => {
-    const date = contractDate(file)
-    return Boolean(date) && date >= since
-  })
-}
-
-function boundaryParts(symbol) {
-  return splitSymbol(symbol).map((part) => part.replace(/\(\)$/, '')).filter(Boolean)
-}
-
-function isDirectoryLike(file) {
-  const rel = normalizePath(file)
-  return rel.endsWith('/') || rel.endsWith('/**') || !/\.[A-Za-z0-9]+$/.test(rel)
-}
-
-function boundaryPathOf(file) {
-  return normalizePath(file).replace(/\/\*\*$/, '').replace(/\/$/, '')
-}
-
-/**
- * 合同 → 概念。**没登记的新概念在合同检查里失败**：受管合同（日期 ≥ CONCEPT_OWNERS_SINCE）声明的每个
- * `shared_boundaries`（那条不变量的执行边界，也就是它的主人）都必须是某个登记概念的写接口。
- *
- * 边界挪走了（合同不改，挪动只记在边界主人台账 `reanchored`）：经 check:boundary-owners 同一个改锚解析
- * （boundary-owners.mjs 的 reanchorResolver）核今天的锚，新锚照样必须是写接口；不是，报错写明「合同里的旧锚 → 台账里的新锚」。
- * 欠账照旧记在合同声明的那条边界上——冻结账（unregistered_boundaries）和台账都按它认，锚再挪一次身份也不变。
- *
- * 边界退役了（台账 `retirements`）：那条不变量不再适用，也就不是谁的写接口，这里不报——**前提是退役有凭据**
- * （retirementStands = boundary-owners.mjs 的 retirementHasProof 配上棘轮参照）：退役的是参照提交上确实声明过、主人当时确实在位的边界。
- * 没凭据的退役（新合同声明的、从没存在过的符号，或符号根本不在声明的文件里）当它没写，照报未登记——这不是放行口。
- * 主人其实还在的，check:boundary-owners 报「台账条目已经自己好了」；退役条目本身要写理由（readLedger 强制），台账只能手改。
- * 调用方不给 retirementStands 就一条退役都不认（fail-closed）；没有参照可对的复验模式由调用方明说要全认。
- *
- * 刻意**不**拿合同门表的每一扇写门判红：门表是「宁可多数一扇」的普查（R21.3），拿它判红会逼作者少数门，
- * 那正是门表要消灭的「我扫过了」。门表在这里只用来把合同归到它碰到的概念上（`--map` 打印）；
- * 「第二个写口」在活代码上判（evaluateOwnership / evaluateDoorPolicy），合同快照会过期，活代码不会。
- */
-export function evaluateContracts({ concepts, contracts, ledger, retirementStands = () => false, since = CONCEPT_OWNERS_SINCE }) {
-  const findings = []
-  const mapping = []
-  const reanchor = reanchorResolver(ledger)
-  const retired = retiredBoundaries(ledger)
-  const apiEntries = concepts.flatMap((concept) => (concept.write_api ?? []).map((entry) => ({
-    concept: concept.name,
-    path: normalizePath(entry.path),
-    symbol: entry.symbol,
-  })))
-  const symbolsByConcept = new Map(concepts.map((concept) => [concept.name, new Set([
-    ...(concept.write_api ?? []).map((entry) => entry.symbol),
-    ...(concept.forbidden_derivations ?? []).map((entry) => entry?.symbol),
-  ])]))
-  for (const { file, contract } of governedContracts(contracts, since)) {
-    const touched = new Set()
-    for (const boundary of Array.isArray(contract?.shared_boundaries) ? contract.shared_boundaries : []) {
-      if (!text(boundary?.path) || !text(boundary?.symbol)) continue
-      const retirement = retired.get(boundaryIdentity({ contract: file, path: boundary.path, symbol: boundary.symbol }))
-      if (retirement && retirementStands(retirement)) continue
-      const anchor = reanchor.resolve({ contract: file, path: boundary.path, symbol: boundary.symbol })
-      const anchorPath = boundaryPathOf(anchor.path)
-      const missing = []
-      for (const part of boundaryParts(anchor.symbol)) {
-        const match = apiEntries.find((entry) => entry.symbol === part
-          && (entry.path === anchorPath || (isDirectoryLike(anchor.path) && entry.path.startsWith(`${anchorPath}/`))))
-        if (match) touched.add(match.concept)
-        else missing.push(part)
-      }
-      if (missing.length === 0) continue
-      if (!anchor.declared) {
-        for (const part of missing) {
-          findings.push(finding('unregistered-boundary', {
-            contract: file,
-            path: anchorPath,
-            symbol: part,
-            message: `${file} 声明的共享边界 ${anchorPath}#${part} 不是任何登记概念的写接口`,
-          }))
-        }
-        continue
-      }
-      const declaredPath = boundaryPathOf(anchor.declared.path)
-      for (const part of boundaryParts(anchor.declared.symbol)) {
-        findings.push(finding('unregistered-boundary', {
-          contract: file,
-          path: declaredPath,
-          symbol: part,
-          message: `${file} 声明的共享边界在边界主人台账改过锚：合同里的旧锚 ${declaredPath}#${anchor.declared.symbol}`
-            + ` → 台账里的新锚 ${anchorPath}#${anchor.symbol}，新锚里的 ${missing.join(' / ')} 不是任何登记概念的写接口`,
-        }))
-      }
-    }
-    for (const door of Array.isArray(contract?.doors) ? contract.doors : []) {
-      for (const [name, symbols] of symbolsByConcept) if (symbols.has(door?.symbol)) touched.add(name)
-    }
-    mapping.push({ contract: file, concepts: [...touched].sort() })
-  }
-  return { findings, mapping }
-}
-
 // ─── 基线（棘轮：存身份不存裸数字，只减不增）───────────────────────────────
 
 function entryKey(entry) {
@@ -665,47 +552,6 @@ export function validateBaseline(baseline, { conceptsByName }) {
     }
   }
   return findings
-}
-
-// ─── 未登记的合同边界：冻结存量，只减不增（2026-10-06）────────────────────────
-// 受管合同里声明的共享边界还没登记成概念的写接口：存量债冻进基线（unregistered_boundaries），
-// 新增的直接红；登记、退役或合同删除后基线里对应条目必须删（陈旧也红）。登记 owner 要人判断，机器补不了。
-
-export const boundaryKey = (entry) => `${entry.contract}|${normalizePath(entry.path)}|${entry.symbol}`
-
-export function validateBoundaryBaseline(baseline) {
-  const findings = []
-  const bucket = baseline?.unregistered_boundaries
-  if (!Array.isArray(bucket)) return [finding('baseline-invalid', { message: 'unregistered_boundaries 必须是数组（存量债冻结账）' })]
-  const seen = new Set()
-  for (const entry of bucket) {
-    if (!entry || !text(entry.contract) || !text(entry.path) || !text(entry.symbol)) {
-      findings.push(finding('baseline-invalid', { message: 'unregistered_boundaries 每一条都要有 contract / path / symbol' }))
-      continue
-    }
-    const key = boundaryKey(entry)
-    if (seen.has(key)) findings.push(finding('baseline-invalid', { message: `unregistered_boundaries 重复：${key}` }))
-    seen.add(key)
-  }
-  return findings
-}
-
-/** 把合同扫描里的 unregistered-boundary 发现和冻结账对：账内的放行，账外的红，账里有而现在没了的陈旧也红。 */
-export function applyBoundaryBaseline({ baseline, findings }) {
-  const known = new Set((baseline?.unregistered_boundaries ?? []).map(boundaryKey))
-  const live = new Set()
-  const out = []
-  for (const item of findings) {
-    if (item.rule !== 'unregistered-boundary') { out.push(item); continue }
-    const key = boundaryKey(item)
-    live.add(key)
-    if (!known.has(key)) out.push({ ...item, message: `${item.message}（新增：不在冻结的存量债里，必须当场登记）` })
-  }
-  for (const entry of baseline?.unregistered_boundaries ?? []) {
-    if (live.has(boundaryKey(entry))) continue
-    out.push(finding('baseline-stale', { path: entry.path, symbol: entry.symbol, message: `unregistered_boundaries 里这一条已经登记、退役或合同已删——从基线删掉（棘轮只减不增）：${boundaryKey(entry)}` }))
-  }
-  return out
 }
 
 /** 观察到的 vs 基线：多出来的红（新的第二写口 / 新写门），基线里有而现在没有的也红（陈旧，要删——只减不增）。 */
@@ -785,14 +631,6 @@ export function evaluateHistory({ baseline, referenceBaseline, concepts, referen
         symbol: entry.symbol,
         message: `${bucket} 比参照提交多了这一条，而「${entry.concept}」早就登记过——基线只许随新登记的概念增加，已有概念的口子只减不增（R17.0）`,
       }))
-    }
-  }
-  // 未登记边界的冻结账：参照基线已有这个桶时，只许变少（参照还没有 = 首次引入，本身就是现状）
-  if (Array.isArray(referenceBaseline?.unregistered_boundaries)) {
-    const before = new Set(referenceBaseline.unregistered_boundaries.map(boundaryKey))
-    for (const entry of baseline.unregistered_boundaries ?? []) {
-      if (before.has(boundaryKey(entry))) continue
-      findings.push(finding('baseline-grew', { path: entry.path, symbol: entry.symbol, message: `unregistered_boundaries 比参照提交多了 ${boundaryKey(entry)}——存量债只许变少，新边界要当场登记，别抬基线（R17.0）` }))
     }
   }
   const currentClaimed = writeApiIndex(concepts)

@@ -33,7 +33,6 @@
     "d2b307a3f",
     "d8508e75c"
   ],
-  "rootCauseContract": "docs/fixes/2026-10-27-agent-composer-focus.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "scripts/focus-by-tag-lookup.test.mjs"

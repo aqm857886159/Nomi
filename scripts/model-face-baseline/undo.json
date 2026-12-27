@@ -4,7 +4,7 @@
   },
   "alsoCovers": null,
   "contractId": "timeline.write",
-  "description": "Take back your last change; everything on the timeline from one user request goes together. changeId takes back an earlier canvas change. If the user edited the timeline since, nothing changes and the answer says so.",
+  "description": "Undo your last change (or a canvas changeId); timeline edits from one request undo together.",
   "effect": "reversible_local",
   "effectGroups": null,
   "examples": [
@@ -25,12 +25,12 @@
     "internal"
   ],
   "promptGuidelines": null,
-  "promptSnippet": "Take back your last change; everything on the timeline from one user request goes together.",
+  "promptSnippet": "Undo your last change (or a canvas changeId); timeline edits from one request undo together.",
   "publishedJsonSchema": {
     "additionalProperties": false,
     "properties": {
       "changeId": {
-        "description": "The changeId a canvas write returned. Omit for your last change.\nmaxLength=200.",
+        "description": "Canvas changeId (omit for last change).\nmaxLength=200.",
         "pattern": "\\S",
         "type": "string"
       }

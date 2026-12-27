@@ -451,7 +451,8 @@ test('S54 · 三臂都从那一个参数可达；after_body 走的是 pi parseSk
   // 默认值就是暂定的那个臂；改常量即切换，不必改任何调用点。
   assert.equal(renderSelectedSkillPrompt(skill), renderSelectedSkillPrompt(skill, SKILL_TOOL_AUTHORITY_PLACEMENT));
   // 指向按名字不按方位。
-  assert.ok(after.includes('`Available tools`') && after.includes('`Tool usage`'));
+  assert.ok(after.includes('`Available tools`') && after.includes('工具定义'));
+  assert.ok(!after.includes('`Tool usage`'));
   assert.ok(!after.includes('以上面的工具清单'));
 });
 

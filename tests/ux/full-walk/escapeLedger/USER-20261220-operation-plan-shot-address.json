@@ -19,7 +19,6 @@
     "kind": "matrix",
     "file": "electron/productionRun/productionGenerationOperationStore.test.ts"
   },
-  "rootCauseContract": "docs/fixes/2026-12-20-p0-m2-operation-plan-shot-address.root-cause.json",
   "evidence": [
     "electron/productionRun/productionGenerationOperationStore.test.ts"
   ],

@@ -4,7 +4,7 @@
   },
   "alsoCovers": null,
   "contractId": "timeline.write",
-  "description": "Change wording, time or look of captions and titles; only the fields you write change. Remove them with remove_clips.",
+  "description": "Patch captions or titles (supplied fields only; remove with remove_clips).",
   "effect": "reversible_local",
   "effectGroups": null,
   "examples": [],
@@ -22,7 +22,7 @@
   "promptGuidelines": [
     "Use integer frames at the timeline fps for all positions and durations."
   ],
-  "promptSnippet": "Change wording, time or look of captions and titles; only the fields you write change.",
+  "promptSnippet": "Patch captions or titles (supplied fields only; remove with remove_clips).",
   "publishedJsonSchema": {
     "additionalProperties": false,
     "properties": {
@@ -86,13 +86,13 @@
               "type": "string"
             },
             "x": {
-              "description": "0-1 of the width",
+              "description": "0-1 width",
               "maximum": 1,
               "minimum": 0,
               "type": "number"
             },
             "y": {
-              "description": "0-1 of the height",
+              "description": "0-1 height",
               "maximum": 1,
               "minimum": 0,
               "type": "number"

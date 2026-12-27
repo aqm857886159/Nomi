@@ -4,9 +4,9 @@
 # 把整个 E2E job 拖到 40 分钟上限被取消、一条走查都没跑；同一时段别的 PR 装同一个浏览器只要 25–80 秒。
 #
 # 分两步，因为两步挂住的方式不一样（2026-10-07 main 4c88addfc 的 Unit 红就是没分开）：
-#   1. 系统依赖（apt，sudo 起的 root 进程）：只跑一次，靠 apt 自己的超时 / 重试 / 等锁兜住。
-#      不在外面套 timeout——外层 timeout 杀得掉 pnpm、杀不掉 sudo 起的 apt-get，
-#      留下的 apt-get 占着 dpkg 锁，后面每次重试都报「Could not get lock」。
+#   1. 系统依赖（apt）：交给 scripts/ci-apt-install.sh，限时下载、慢了换站。
+#      整条用 sudo 起，timeout 和 apt-get 同是 root，杀得掉；从外面用普通用户杀，
+#      留下的 apt-get 会占着 dpkg 锁，后面每次重试都报「Could not get lock」。
 #   2. 浏览器下载（普通用户进程）：每次限时，超时就把这一次起的整个进程组结束掉再重试，
 #      不留半截下载占着 Playwright 的目录锁。
 set -euo pipefail
@@ -100,9 +100,9 @@ if command -v apt-get >/dev/null 2>&1; then
     backup=${2:-$(mktemp -d)}
     isolate_ubuntu_apt_sources "$apt_dir" "$backup"
   fi
-  echo 'Acquire::Retries "3"; Acquire::http::Timeout "30"; Acquire::https::Timeout "30"; DPkg::Lock::Timeout "300";' \
-    | sudo tee "$apt_dir/apt.conf.d/99nomi-ci" >/dev/null
-  pnpm exec playwright install-deps chromium
+  # 直接起 playwright 的入口、不经 pnpm：root 跑 pnpm 会在仓库里留下 root 的文件。
+  sudo env "PATH=$PATH" "NOMI_APT_DIR=$apt_dir" bash "$(dirname "$0")/ci-apt-install.sh" \
+    node node_modules/playwright/cli.js install-deps chromium
 fi
 
 # 在自己的进程组里跑一条命令，超时就结束整组（先 TERM，5 秒后 KILL）。返回 124 表示超时。
