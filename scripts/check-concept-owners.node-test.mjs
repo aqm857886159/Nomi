@@ -427,7 +427,7 @@ const PENDING_FILES = {
   'electron/canvasSpend.ts': "import { mintLegacyGrant } from './legacyGrant'\nexport const grant = mintLegacyGrant('q')\n",
 }
 
-test('pending：旧路冻结——例外账里的文件多一扇写门也红；删掉冻结的那扇 → 基线陈旧只提示不红', () => {
+test('pending：旧路冻结——例外账里的文件多一扇写门也红；删掉冻结的那扇 → 基线陈旧也红', () => {
   const frozen = { concept: '待决身份', path: 'electron/canvasSpend.ts', symbol: 'mintLegacyGrant' }
   const consumers = ['electron/legacyGrant.ts', 'electron/canvasSpend.ts', 'electron/agentSpend.ts']
   const repo = makeRepo({
@@ -447,7 +447,7 @@ test('pending：旧路冻结——例外账里的文件多一扇写门也红；�
 
     write(repo.root, { 'electron/agentSpend.ts': 'export const agent = 1\n', 'electron/canvasSpend.ts': 'export const grant = 1\n' })
     const stale = run(repo)
-    assert.equal(stale.status, 0, stale.output)
+    assert.equal(stale.status, 1, stale.output)
     assert.match(stale.output, /baseline-stale/)
   } finally {
     cleanup(repo)

@@ -237,12 +237,15 @@ async function main() {
   }
 
   if (removed.length > 0) {
-    console.warn(`\n⚠ 基线提示：${removed.length} 处违规已消失，仍留在基线里（不阻断，可顺手收紧）：`)
-    for (const { rule, id } of removed) console.warn(`   · [${rule}] ${id}`)
-    console.warn(`  可跑：node ./scripts/check-boundaries.mjs --update-baseline 收紧 ${rel(baselinePath)}`)
+    console.error(`\n✖ 基线过期：${removed.length} 处违规已消失，但仍留在基线里（成了永久豁免）：`)
+    for (const { rule, id } of removed) console.error(`   · [${rule}] ${id}`)
+    console.error('')
+    console.error(`  你修好了一处边界——请从 ${rel(baselinePath)} 删掉对应行以锁定战果（棘轮只减不增）。`)
+    console.error('  或直接跑：node ./scripts/check-boundaries.mjs --update-baseline')
+    process.exit(1)
   }
 
-  console.log('✅ 分层边界棘轮通过（无新增越界/硬环）。')
+  console.log('✅ 分层边界棘轮通过（无新增越界/硬环；基线只减不增）。')
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

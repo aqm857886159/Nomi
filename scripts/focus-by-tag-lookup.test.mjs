@@ -122,17 +122,9 @@ describe('普查：现存的只在名单里，只减不增', () => {
     }
   }, 120_000)
 
-  it('src 下每个文件的命中处数不超过名单，名单外 0 处（少了的只提示）', () => {
-    const regressions = []
-    for (const [file, count] of Object.entries(census)) {
-      const allowed = FOCUS_BY_INPUT_IMPL_EXITS[file]?.count ?? 0
-      if (count > allowed) regressions.push(`${file}: ${count} > 基线 ${allowed}`)
-    }
-    for (const [file, exit] of Object.entries(FOCUS_BY_INPUT_IMPL_EXITS)) {
-      const count = census[file] ?? 0
-      if (count < exit.count) console.warn(`⚠ FOCUS_BY_INPUT_IMPL_EXITS 可收紧：${file} 实际 ${count} < 基线 ${exit.count}`)
-    }
-    expect(regressions).toEqual([])
+  it('src 下每个文件的命中处数与名单逐一相等，名单外 0 处', () => {
+    const expected = Object.fromEntries(Object.entries(FOCUS_BY_INPUT_IMPL_EXITS).map(([file, exit]) => [file, exit.count]))
+    expect(census).toEqual(expected)
   })
 })
 
@@ -227,17 +219,8 @@ describe('普查：tests/ux 与 evals 里按标签名判焦点的写法只在名
     }
   }, 120_000)
 
-  it('每个文件的命中处数不超过名单，名单外 0 处（少了的只提示）', () => {
-    const regressions = []
-    for (const [file, count] of Object.entries(census)) {
-      const allowed = WALK_FOCUS_BY_TAG_EXITS[file]?.count ?? 0
-      if (count > allowed) regressions.push(`${file}: ${count} > 基线 ${allowed}`)
-    }
-    for (const [file, exit] of Object.entries(WALK_FOCUS_BY_TAG_EXITS)) {
-      const count = census[file] ?? 0
-      if (count < exit.count) console.warn(`⚠ WALK_FOCUS_BY_TAG_EXITS 可收紧：${file} 实际 ${count} < 基线 ${exit.count}`)
-    }
-    expect(regressions).toEqual([])
+  it('每个文件的命中处数与名单逐一相等，名单外 0 处', () => {
+    expect(census).toEqual(Object.fromEntries(Object.entries(WALK_FOCUS_BY_TAG_EXITS).map(([file, exit]) => [file, exit.count])))
   })
 })
 

@@ -246,7 +246,7 @@ export function validateRegistry(registry, { exists = () => true, isDirectory = 
       errors.push(`${label}: under-review 必须写 reviewBy（YYYY-MM-DD）——评估也有期限`)
     }
     if (entry.status === 'to-replace' && Array.isArray(entry.paths) && entry.paths.length > 0 && entry.paths.every((path) => !exists(path))) {
-      stale.push(`${label}: to-replace 的 paths 已经全部不存在——已替换，可顺手删这条登记`)
+      errors.push(`${label}: to-replace 的 paths 已经全部不存在——已替换，请删这条登记（登记表不留死账）`)
     }
     if (entry.renewed !== undefined) {
       const renewed = Array.isArray(entry.renewed) ? entry.renewed : null
@@ -354,7 +354,7 @@ export function evaluateToReplaceAccretion({ registry, baseRegistry = null, modi
  * 主判：`added` = diff（merge-base..HEAD）里**新增**的文件 [{ path, content }]。
  * - 登记表形状错误：永远是 errors；
  * - 未被认领的新增模块：`today < enforceFrom` 出 warnings，之后出 errors；
- * - 陈旧登记（路径不存在 / to-replace 已全部替换）：始终只进 warnings 提示，不阻断；
+ * - 陈旧登记（路径不存在）：同上分档；
  * - `modifiedFiles` = 已有文件改动统计 [{ path, additions, deletions }]，对 `to-replace` 净增默认阻断（除非同 PR 更新 `plan` 或 `revisitWhen`）。
  */
 export function evaluateSelfWritten({ registry, added, today, exists, isDirectory, baseRegistry = null, changedFiles = null, modifiedFiles = [] }) {
@@ -364,10 +364,11 @@ export function evaluateSelfWritten({ registry, added, today, exists, isDirector
     ...evaluateReviewDeadlines({ registry, baseRegistry, changedFiles, today }),
     ...evaluateToReplaceAccretion({ registry, baseRegistry, modifiedFiles }),
   ]
-  const warnings = [...shape.stale]
+  const warnings = []
   const advisories = []
   const enforcing = typeof registry?.enforceFrom === 'string' && today >= registry.enforceFrom
   const bucket = enforcing ? errors : warnings
+  for (const message of shape.stale) bucket.push(message)
 
   const { inDomain, registered } = selfWrittenScope(registry)
   const violations = []

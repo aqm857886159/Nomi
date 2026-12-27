@@ -55,30 +55,20 @@ export function deniedClasses(html) {
   return [...found].sort()
 }
 
-/** 页面登记表对不对：超基线和手写类名判红。`pages` 是 { 页面路径: 页面 HTML }。 */
+/** 页面登记表对不对：条数、类名。`pages` 是 { 页面路径: 页面 HTML }。 */
 export function pageProblems(pages, baseline) {
   const problems = []
+  for (const page of Object.keys(baseline)) {
+    if (pages[page] === undefined) problems.push(`${page}：基线里有这页，站里没有（删掉这条登记）`)
+  }
   for (const [page, html] of Object.entries(pages)) {
     const expected = baseline[page] ?? 0
     const count = noteCount(html)
     if (count > expected) problems.push(`${page}：说明小字 ${count} 条，基线 ${expected} 条。新增一句就要同时删掉一句，不许加`)
+    if (count < expected) problems.push(`${page}：说明小字只剩 ${count} 条，基线还写着 ${expected}。把 ${NOTE_BASELINE_FILE} 降到 ${count}（只减不增的棘轮）`)
     for (const token of deniedClasses(html)) problems.push(`${page}：出现手写小字类名「${token}」。说明句只能经 note() 写出`)
   }
   return problems
-}
-
-/** 基线里多出来的（已删页面或条数已下降）只提示不红。 */
-export function pageWarnings(pages, baseline) {
-  const warnings = []
-  for (const page of Object.keys(baseline)) {
-    if (pages[page] === undefined) warnings.push(`${page}：基线里有这页，站里没有（可顺手删掉这条登记）`)
-  }
-  for (const [page, html] of Object.entries(pages)) {
-    const expected = baseline[page] ?? 0
-    const count = noteCount(html)
-    if (count < expected) warnings.push(`${page}：说明小字只剩 ${count} 条，基线还写着 ${expected}（可顺手把 ${NOTE_BASELINE_FILE} 降到 ${count}）`)
-  }
-  return warnings
 }
 
 /** 生成器源码：`class="note"` 只许在 note.mjs；`.note {` 样式只许定义一次。 */
@@ -152,15 +142,13 @@ export function main({ root = rootFromArgs(), log = console.log, error = console
   const base = resolveMergeBase(root)
   const before = base ? (readJsonAtRevision(root, base, NOTE_BASELINE_FILE)?.pages ?? undefined) : null
   const problems = [...pageProblems(pages, baseline), ...sourceProblems(root), ...growthProblems(baseline, before)]
-  const warnings = pageWarnings(pages, baseline)
-  return { baseline, pages: Object.keys(pages), problems, warnings, log, error, root }
+  return { baseline, pages: Object.keys(pages), problems, log, error, root }
 }
 
 async function run() {
-  const { baseline, pages, problems, warnings, log, error, root } = main()
+  const { baseline, pages, problems, log, error, root } = main()
   const small = await measureSmallText({ siteDir: path.join(root, 'marketing'), pages })
   for (const hit of small) problems.push(`${hit.page}：<${hit.tag}.${hit.className}> 里有字号小于 15px 的文字不在 note() 或登记的界面叶子里：「${hit.text}」`)
-  for (const line of warnings) console.warn(`⚠ ${line}`)
   if (problems.length) {
     error(`✖ 官网说明小字门岗未通过（${problems.length} 处）`)
     for (const line of problems) error(`  - ${line}`)

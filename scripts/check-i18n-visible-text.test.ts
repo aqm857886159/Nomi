@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process'
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -130,12 +130,13 @@ function runGate({ script = (s) => s, seam = (s) => s, baseline, files = {} }: M
   const gateCopy = path.join(tempDir, 'gateCopy.mjs')
   fs.writeFileSync(gateCopy, script(fs.readFileSync(GATE, 'utf8')))
 
-  // cwd = 语料目录：门岗的 ROOT/SRC_ROOT/ELECTRON_ROOT 全从 cwd 派生，于是只扫这几十字节。
-  const result = spawnSync('node', [gateCopy], { cwd: corpus, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
-  return {
-    code: result.status ?? 1,
-    output: `${result.stdout ?? ''}${result.stderr ?? ''}`,
-    baselineAfter: fs.readFileSync(baselineFile, 'utf8'),
+  try {
+    // cwd = 语料目录：门岗的 ROOT/SRC_ROOT/ELECTRON_ROOT 全从 cwd 派生，于是只扫这几十字节。
+    const stdout = execFileSync('node', [gateCopy], { cwd: corpus, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+    return { code: 0, output: stdout, baselineAfter: fs.readFileSync(baselineFile, 'utf8') }
+  } catch (error) {
+    const failure = error as { status?: number; stdout?: string; stderr?: string }
+    return { code: failure.status ?? 1, output: `${failure.stdout ?? ''}${failure.stderr ?? ''}`, baselineAfter: fs.readFileSync(baselineFile, 'utf8') }
   }
 }
 
@@ -211,20 +212,16 @@ describe('vendor 展示名翻译契约（check:i18n）', () => {
     expect(output).toContain('豁免理由已失效')
   })
 
-  it('豁免名单里挂着已不存在的供应商 → 只提示不红', () => {
-    const { code, output } = runGate({
-      script: mustReplace(`  ['Meshy', `, `  ['ThisVendorIsGone', '已下线的供应商'],\n  ['Meshy', `),
-    })
-    expect(code).toBe(0)
+  it('豁免名单里挂着已不存在的供应商 → 红（名单不许烂在这儿）', () => {
+    const { code, output } = runGate({ script: mustReplace(`  ['Meshy', `, `  ['ThisVendorIsGone', `) })
+    expect(code).not.toBe(0)
     expect(output).toContain('没有任何在册供应商种子叫这个名字')
   })
 
-  it('已经有译名的名字还挂着豁免 → 只提示不红（多余的豁免可顺手清理）', () => {
-    // 语料里「本地模型」有译文，额外挂进语言中立名单就构成「多余豁免」。
-    const { code, output } = runGate({
-      script: mustReplace(`  ['Meshy', `, `  ['本地模型', '多余的语言中立豁免'],\n  ['Meshy', `),
-    })
-    expect(code).toBe(0)
+  it('已经有译名的名字还挂着豁免 → 红（多余的豁免＝死条目）', () => {
+    // 语料里「本地模型」有译文，拿它顶掉 Meshy 就构成「多余豁免」。
+    const { code, output } = runGate({ script: mustReplace(`  ['Meshy', `, `  ['本地模型', `) })
+    expect(code).not.toBe(0)
     expect(output).toContain('豁免是多余的')
   })
 

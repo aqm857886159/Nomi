@@ -173,10 +173,9 @@ for (const entry of found) {
   }
 }
 const foundKeys = new Set(found.map(pairKey))
-const warnings = []
 for (const key of registered.keys()) {
   if (!foundKeys.has(key)) {
-    warnings.push(`${key}: 登记在案但已经不可达这扇写盘门（可顺手删掉这一条）`)
+    failures.push(`${key}: 登记在案但已经不可达这扇写盘门（收敛掉了就把这条删掉——棘轮只减不增）`)
   }
 }
 
@@ -187,5 +186,4 @@ if (failures.length) {
     + '\n同形状教训：docs/lessons/mcp-read-path-must-not-write-host-configs.md')
   process.exit(1)
 }
-for (const warning of warnings) console.warn(`  ⚠ ${warning}`)
 console.log(`check:read-path-writes 通过（读路径可达写盘门 ${found.length} 处，全部已登记并说明）`)

@@ -95,7 +95,7 @@ test('债条目必须绑方案与到期日；缺一即红（登记是有时限�
   assert.ok(noDue.errors.some((error) => error.includes('due 必须是 YYYY-MM-DD')))
 })
 
-test('棘轮单向：同文件命中变多要红，变少而基线没降只提示不红', () => {
+test('棘轮双向：同文件命中变多要红，变少而基线没降也要红', () => {
   const more = scanSources(new Map([[
     'app/runtime/session.ts', 'writeOwnSessionFile(a)\nwriteOwnSessionFile(b)\n',
   ]]), registry)
@@ -104,8 +104,7 @@ test('棘轮单向：同文件命中变多要红，变少而基线没降只提�
 
   const cleared = scanSources(new Map([['app/runtime/session.ts', 'const ok = 1\n']]), registry)
   const stale = evaluate({ hits: cleared, baseline: { debt: [debtEntry] }, today: '2026-09-07' })
-  assert.deepEqual(stale.errors, [])
-  assert.ok(stale.dueSoon.some((warning) => warning.includes('基线里的债已不存在')))
+  assert.ok(stale.errors.some((error) => error.includes('基线里的债已不存在')))
 })
 
 test('抹注释保持行号等高（报出来的 file:line 必须点得开）', () => {
@@ -397,12 +396,8 @@ test('mcp jsonrpc capacity negative: extra literal or raised/new cap fails the g
     .some((error) => error.includes(`调大到 ${sampleCap + 1}`)))
   const loweredCounts = new Map(counts)
   loweredCounts.set(sampleFile, sampleCap - 1)
-  const loweredWarnings = []
-  assert.deepEqual(
-    evaluateCapacity({ capacityFile: mcpCapFile, capacity: mcpCap, baseCapacity: mcpCap, fileCounts: loweredCounts, warnings: loweredWarnings }),
-    [],
-  )
-  assert.ok(loweredWarnings.some((warning) => warning.includes(`低于上限 ${sampleCap}`)))
+  assert.ok(evaluateCapacity({ capacityFile: mcpCapFile, capacity: mcpCap, baseCapacity: mcpCap, fileCounts: loweredCounts })
+    .some((error) => error.includes(`低于上限 ${sampleCap}`)))
 })
 
 test('mcp jsonrpc capacity positive: live literals match cap plus comment-only mcpProgress.ts pass', () => {

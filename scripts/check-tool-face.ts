@@ -332,11 +332,13 @@ async function main(): Promise<void> {
     return;
   }
   if (removed.length > 0) {
-    console.warn(`\n⚠ 基线提示：${removed.length} 处违规已消失，仍留在基线里（不阻断，可顺手收紧）：`);
-    for (const line of removed) console.warn(`   · ${line}`);
-    console.warn("  可跑：pnpm exec tsx scripts/check-tool-face.ts --update-baseline 收紧");
+    console.error(`\n✖ 基线过期：${removed.length} 处违规已消失，但仍留在基线里：`);
+    for (const line of removed) console.error(`   · ${line}`);
+    console.error("  跑：pnpm exec tsx scripts/check-tool-face.ts --update-baseline");
+    process.exitCode = 1;
+    return;
   }
-  console.log("✅ check:tool-face 通过（单一 owner / 互相裁决 / 无幽灵别名）。");
+  console.log("✅ check:tool-face 通过（单一 owner / 互相裁决 / 无幽灵别名；棘轮只减不增）。");
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) void main();

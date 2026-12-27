@@ -196,10 +196,9 @@ for (const entry of found) {
       + `见 electron/configFileStore.ts。`)
   }
 }
-const warnings = []
 for (const site of registered.keys()) {
   if (!found.some((entry) => identity(entry) === site)) {
-    warnings.push(`${site}：登记在案但已经不在了（可顺手从 baseline 删掉）。`)
+    failures.push(`${site}：登记在案但已经不在了——收敛掉就把这一行从 baseline 删掉（棘轮只减不增，不留永久豁免）。`)
   }
 }
 
@@ -210,5 +209,4 @@ if (failures.length) {
     + '\n方案：docs/plan/2026-09-21-config-never-silently-lost.md')
   process.exit(1)
 }
-for (const warning of warnings) console.warn(`  ⚠ ${warning}`)
 console.log(`check:no-default-overwrite 通过（读失败写默认 ${found.length} 处，全部已登记）`)

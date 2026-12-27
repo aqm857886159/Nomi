@@ -67,7 +67,7 @@ const RULE_TEXT = {
   'identity-comparator': ['登记表之外又长出一份身份比对（原 check:identity-compare）', '改成 import 主人那一份比对函数；确实是另一种身份，就登记一个身份概念并写明 identity_fields。'],
   'identity-drift': ['身份维度漂了', '维度变了就是身份变了：改回去，或者更新登记的 identity_fields 并说明为什么。'],
   'baseline-invalid': ['基线结构不对', '修正 scripts/concept-owners-baseline.json；结构坏了不能当放行。'],
-  'baseline-stale': ['基线里有已经不存在的口子（不阻断）', '可顺手删掉那一条收紧基线。'],
+  'baseline-stale': ['基线里有已经不存在的口子', '删掉那一条：棘轮只减不增，基线必须等于现状。'],
   'baseline-grew': ['基线比参照提交长了', '已登记概念的第二写口 / 冻结写门只许变少。修代码，别抬基线挤过门岗（R17.0 第 4 条）。'],
   'concept-dropped': ['概念从登记表里消失了，但主人还在', '撤销登记前先把主人收掉或并进别的概念；改名不算撤销（按名字、主人、计数键都能认出来）。'],
   'superseded-owner-retained': ['替换概念主人后旧实现仍在代码里（遗留双轨）', '推翻或调整旧决定做单源演进时，同提交删掉旧主人的定义（或在过渡期显式设为 pending 并写 migration_strategy），不留无主兼容双轨（P1 / R33）。'],
@@ -274,16 +274,12 @@ export function run({ repoRoot, sourceRef = null, conceptFilter = [], environmen
   if (!baseline) findings.push({ rule: 'baseline-invalid', message: `缺少 ${BASELINE_PATH}` })
   const baselineFindings = validateBaseline(effectiveBaseline, { conceptsByName })
   findings.push(...baselineFindings)
-  const staleBaseline = []
   if (baselineFindings.length === 0) {
-    for (const item of evaluateBaseline({
+    findings.push(...evaluateBaseline({
       baseline: effectiveBaseline,
       observed: { secondWritePorts: ownership.secondWritePorts, pendingWriteDoors },
       include,
-    })) {
-      if (item.rule === 'baseline-stale') staleBaseline.push(item)
-      else findings.push(item)
-    }
+    }))
   }
   if (reference && !reference.error) {
     const ownerStillDefined = (file, symbol) => {
@@ -304,7 +300,6 @@ export function run({ repoRoot, sourceRef = null, conceptFilter = [], environmen
 
   // ⑦ 报告
   for (const line of deadlines.dueSoon) log(`⚠️ ${line}`)
-  for (const item of staleBaseline) log(`⚠️ [baseline-stale] ${item.concept} · ${item.path} · ${item.symbol}：${item.message}`)
   if (sourceRef) log(`源码取自${source.label}；登记表与基线用工作树里的——复验「现在这本账拦不拦得住那份代码」。`)
   if (diagnostic) log(`诊断模式：只判 ${selected.map((concept) => `「${concept.name}」`).join('、') || '（无）'} 的代码侧判据，历史棘轮不判。`)
   if (findings.length > 0) {

@@ -128,34 +128,24 @@ describe('普查：现存金额只在出口名单里，只减不增', () => {
     }
   }, 120_000)
 
-  it('src 下每个文件的命中处数不超过出口名单，名单外 0 处（少了的只提示）', () => {
-    const regressions = []
-    for (const [file, count] of Object.entries(census.money)) {
-      const allowed = MONEY_FORMAT_EXITS[file]?.count ?? 0
-      if (count > allowed) regressions.push(`${file}: ${count} > 基线 ${allowed}`)
-    }
-    for (const [file, exit] of Object.entries(MONEY_FORMAT_EXITS)) {
-      const count = census.money[file] ?? 0
-      if (count < exit.count) console.warn(`⚠ MONEY_FORMAT_EXITS 可收紧：${file} 实际 ${count} < 基线 ${exit.count}`)
-    }
-    expect(regressions).toEqual([])
+  it('src 下每个文件的命中处数与出口名单逐一相等，名单外 0 处', () => {
+    const expected = Object.fromEntries(Object.entries(MONEY_FORMAT_EXITS).map(([file, exit]) => [file, exit.count]))
+    expect(census.money).toEqual(expected)
   })
 
-  it('货币格式化函数的 import 只在名单内（名单外红，名单里不再 import 的只提示）', () => {
-    const unlisted = census.importers.filter((file) => !(file in FORMAT_MONEY_IMPORTERS))
-    const live = new Set(census.importers)
-    const stale = Object.keys(FORMAT_MONEY_IMPORTERS).filter((file) => !live.has(file))
-    if (stale.length > 0) console.warn(`⚠ FORMAT_MONEY_IMPORTERS 陈旧项（可顺手删）：${stale.join(', ')}`)
-    expect(unlisted).toEqual([])
+  // 名单只拦「名单外的文件 import」，不管「名单里的文件还在不在 import」：出口删了、放行位还留着，
+  // 下次有人顺手 import 回来 lint 不报（2026-10-27 删 Agent 面板任务卡那一位时补的这条对账）。
+  it('货币格式化函数的 import 名单与 src 里真实 import 它的文件逐一相等（名单外 0 处，名单里不再 import 的 0 处）', () => {
+    expect([...census.importers].sort()).toEqual(Object.keys(FORMAT_MONEY_IMPORTERS).sort())
   })
 
-  it('名单里每条都写清印的是什么（文件已删的只提示）', () => {
+  it('名单里的文件都还在，各自写清印的是什么', () => {
     for (const [file, exit] of Object.entries(MONEY_FORMAT_EXITS)) {
-      if (!fs.existsSync(path.join(root, file))) console.warn(`⚠ MONEY_FORMAT_EXITS 文件已删（可顺手删）：${file}`)
+      expect(fs.existsSync(path.join(root, file)), file).toBe(true)
       expect(exit.what.trim().length, file).toBeGreaterThan(0)
     }
     for (const [file, what] of Object.entries(FORMAT_MONEY_IMPORTERS)) {
-      if (!fs.existsSync(path.join(root, file))) console.warn(`⚠ FORMAT_MONEY_IMPORTERS 文件已删（可顺手删）：${file}`)
+      expect(fs.existsSync(path.join(root, file)), file).toBe(true)
       expect(what.trim().length, file).toBeGreaterThan(0)
     }
   })
@@ -176,8 +166,7 @@ describe('接线：仓库 eslint 配置真的拦', () => {
   })
 
   it('出口文件原样不报（名单只记账，不在 lint 上红）', async () => {
-    const file = Object.keys(MONEY_FORMAT_EXITS).find((candidate) => fs.existsSync(path.join(root, candidate)))
-    expect(file).toBeTruthy()
+    const file = Object.keys(MONEY_FORMAT_EXITS)[0]
     expect(await ruleIds(fs.readFileSync(path.join(root, file), 'utf8'), file)).not.toContain('ui-money/no-restricted-syntax')
   })
 
@@ -185,7 +174,6 @@ describe('接线：仓库 eslint 配置真的拦', () => {
     const outside = "import { formatMoney } from '../ai/v4/formatMoney'\nexport const label = formatMoney('en', 'CNY', 1)\n"
     expect(await ruleIds(outside, 'src/workbench/production/uiMoneyProbe.ts')).toContain('ui-money/no-restricted-imports')
     for (const file of Object.keys(FORMAT_MONEY_IMPORTERS)) {
-      if (!fs.existsSync(path.join(root, file))) continue
       expect(await ruleIds(fs.readFileSync(path.join(root, file), 'utf8'), file), file).not.toContain('ui-money/no-restricted-imports')
     }
   })

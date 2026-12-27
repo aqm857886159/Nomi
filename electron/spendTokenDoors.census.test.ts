@@ -23,12 +23,9 @@ const kinds = (findings: ReadonlyArray<{ kind: string; door: string }>) => findi
 const EXTRACTION_RUN = "write|electron/browser/prompt/browserPromptExtractionRun.ts|runTask";
 
 describe("付费口普查", () => {
-  it("每一扇付费门都登记了凭什么能发，没有一处铸令牌（多出来的红，表里过期的只提示）", () => {
+  it("每一扇付费门都登记了凭什么能发，表里没有过期的行，没有一处铸令牌（零条）", () => {
     expect(doors.length).toBeGreaterThan(10);
-    const findings = judge({});
-    const stale = findings.filter((finding) => finding.kind === "stale");
-    if (stale.length > 0) console.warn(`⚠ spendTokenDoors 陈旧行（可顺手删）：${stale.map((finding) => finding.door).join(", ")}`);
-    expect(findings.filter((finding) => finding.kind !== "stale")).toEqual([]);
+    expect(judge({})).toEqual([]);
   });
 
   it("自己发得出付费调用的口都只认 Run，各点名一份测试；渲染层只剩一扇门", () => {

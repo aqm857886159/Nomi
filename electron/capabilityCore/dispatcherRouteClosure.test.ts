@@ -67,10 +67,9 @@ describe('dispatcher 路由闭包（名单外不许 fail-open）', () => {
     expect(both).toEqual([])
   })
 
-  it('登记表里的陈旧行只提示不红（删了 case 不必逼着同提交改表）', () => {
+  it('登记表里没有陈旧行（登记了一个已经不存在的 case = 判词没人核）', () => {
     const methods = new Set(cases.map((entry) => entry.method))
-    const stale = Object.keys(LOCAL_BEARER_ROUTE_REGISTER).filter((method) => !methods.has(method))
-    if (stale.length > 0) console.warn(`⚠ LOCAL_BEARER_ROUTE_REGISTER 陈旧行（可顺手删）：${stale.join(', ')}`)
+    expect(Object.keys(LOCAL_BEARER_ROUTE_REGISTER).filter((method) => !methods.has(method))).toEqual([])
   })
 
   it('每条登记都写了「靠什么把关」，不许空判词', () => {

@@ -82,9 +82,8 @@ export const APPROVED_LANDING_EXCEPTIONS = Object.freeze({
   'electron/integrationCertification/integrationSession.ts::runTask': 'site',
 })
 
-export function auditGenerationEntrances(root = repoRoot) {
+export function checkGenerationEntrances(root = repoRoot) {
   const problems = []
-  const warnings = []
   const ledger = JSON.parse(fs.readFileSync(path.join(root, 'scripts', 'generation-entrances-ledger.json'), 'utf8'))
   const entrancesSource = fs.readFileSync(path.join(root, 'electron', 'parity', 'generationEntrances.ts'), 'utf8')
   const casesSource = fs.readFileSync(path.join(root, 'electron', 'parity', 'parityCases.ts'), 'utf8')
@@ -104,7 +103,7 @@ export function auditGenerationEntrances(root = repoRoot) {
     if (count > entry.count) problems.push(`${key} 的调用点从 ${entry.count} 涨到 ${count}：新长出来的那一处也要有裁决。`)
   }
   for (const [key, entry] of registered) {
-    if (!scanned.has(key)) warnings.push(`登记表里的 ${key} 已经不存在（${entry.entrances?.join('/') ?? entry.reason}）：可顺手删掉这一行。`)
+    if (!scanned.has(key)) problems.push(`登记表里的 ${key} 已经不存在（${entry.entrances?.join('/') ?? entry.reason}）：同 commit 删掉这一行，别留成永久豁免。`)
   }
 
   // ② 每条登记都要有裁决
@@ -172,16 +171,11 @@ export function auditGenerationEntrances(root = repoRoot) {
   for (const match of entrancesSource.matchAll(/dispatchSite: "([^":]+)/g)) {
     if (!dispatchFiles.has(match[1])) problems.push(`入口登记的 dispatchSite ${match[1]} 不在反向扫到的调用点文件里。`)
   }
-  return { problems, warnings }
-}
-
-export function checkGenerationEntrances(root = repoRoot) {
-  return auditGenerationEntrances(root).problems
+  return problems
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const { problems, warnings } = auditGenerationEntrances()
-  for (const warning of warnings) console.warn(`⚠ ${warning}`)
+  const problems = checkGenerationEntrances()
   if (problems.length) {
     console.error('✗ 生成入口门岗（check:generation-entrances）：')
     for (const problem of problems) console.error(`  · ${problem}`)

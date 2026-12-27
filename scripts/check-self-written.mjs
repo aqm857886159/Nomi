@@ -92,7 +92,7 @@ function exists(file, section) {
 const { errors, warnings, advisories, violations, enforcing } = evaluateSelfWritten({
   registry, added, today, exists, isDirectory, baseRegistry, changedFiles, modifiedFiles,
 })
-for (const message of warnings) console.warn(enforcing ? `⚠️ ${message}` : `⚠️ [警告期，${registry.enforceFrom} 起阻断] ${message}`)
+for (const message of warnings) console.warn(`⚠️ [警告期，${registry.enforceFrom} 起阻断] ${message}`)
 for (const advisory of advisories) console.warn(advisory)
 if (errors.length > 0) {
   console.error('✖ 自写登记门岗失败（P0：Nomi 自己写的只有领域本身）：')

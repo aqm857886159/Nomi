@@ -109,16 +109,13 @@ describe('availability owner, 18 readers, and VENDOR_CONNECTION_PREDICATES wirin
     }
   })
 
-  it('keeps VENDOR_CONNECTION_PREDICATES documented (stale exemptions warn without failing)', () => {
+  it('keeps VENDOR_CONNECTION_PREDICATES documented and free of stale exemptions', () => {
     for (const [file, reason] of Object.entries(VENDOR_CONNECTION_PREDICATES)) {
       expect(reason.length, `${file} reason too short`).toBeGreaterThan(10)
       const full = path.join(root, file)
-      if (!fs.existsSync(full)) {
-        console.warn(`⚠ VENDOR_CONNECTION_PREDICATES 文件已删（可顺手删）：${file}`)
-        continue
-      }
+      expect(fs.existsSync(full), `exempt file missing: ${file}`).toBe(true)
       const hits = scanSource(file, fs.readFileSync(full, 'utf8'))
-      if (hits.length === 0) console.warn(`⚠ VENDOR_CONNECTION_PREDICATES 陈旧豁免（可顺手删）：${file}`)
+      expect(hits.length, `stale VENDOR_CONNECTION_PREDICATES entry: ${file}`).toBeGreaterThan(0)
     }
   })
 })

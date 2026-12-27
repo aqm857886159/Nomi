@@ -232,13 +232,12 @@ describe("不经 appFetch 的出网口全部登记（派发账看得见，或不
     expect(missing, "新的不经 appFetch 的出网口：在付费派发里就要让派发账看得见（或改走 appFetch），否则在这里写清为什么不在付费派发里").toEqual([]);
   });
 
-  it("登记表里代码已删除的出网口只提示不红", () => {
-    const stale = Object.keys(REGISTRY).filter((key) => !found.has(key));
-    if (stale.length > 0) console.warn(`⚠ offLedgerEgress REGISTRY 陈旧项（可顺手删）：${stale.join(", ")}`);
+  it("登记表不烂：登记了的出网口代码里都还在", () => {
+    expect(Object.keys(REGISTRY).filter((key) => !found.has(key))).toEqual([]);
   });
 
   it("只有异步子进程能登记成 ledger（只有它有诊断通道替它记账）", () => {
-    const wrong = Object.entries(REGISTRY).filter(([key, entry]) => found.has(key) && entry.disposition === "ledger" && found.get(key) !== "child-process");
+    const wrong = Object.entries(REGISTRY).filter(([key, entry]) => entry.disposition === "ledger" && found.get(key) !== "child-process");
     expect(wrong.map(([key]) => key)).toEqual([]);
   });
 
@@ -260,15 +259,13 @@ describe("每个能发 HTTP 请求的文件都说清花不花钱", () => {
     .filter(({ file, source }) => httpSendersTaken(file, source).length > 0)
     .map(({ file }) => file);
 
-  it("新加一个会发请求的文件没登记就红；登记了代码里已经没有的只提示不红", () => {
+  it("新加一个会发请求的文件没登记就红；登记了代码里已经没有的也红", () => {
     expect(senders.filter((file) => !HTTP_SENDERS[file]), "会花钱的先过准入（runTask / placeAppOrder），登记写 behind；不花钱的写 free 和为什么").toEqual([]);
-    const stale = Object.keys(HTTP_SENDERS).filter((file) => !senders.includes(file));
-    if (stale.length > 0) console.warn(`⚠ offLedgerEgress HTTP_SENDERS 陈旧项（可顺手删）：${stale.join(", ")}`);
+    expect(Object.keys(HTTP_SENDERS).filter((file) => !senders.includes(file))).toEqual([]);
   });
 
   it("写了 behind 的，那个文件里真有一道准入", () => {
-    const liveSenders = new Set(senders);
-    const gates = [...new Set(Object.entries(HTTP_SENDERS).flatMap(([file, sender]) => (liveSenders.has(file) && "behind" in sender ? [sender.behind] : [])))];
+    const gates = [...new Set(Object.values(HTTP_SENDERS).flatMap((sender) => ("behind" in sender ? [sender.behind] : [])))];
     expect(gates.filter((file) => !ADMISSION.test(fs.readFileSync(path.join(repoRoot, file), "utf8")))).toEqual([]);
   });
 

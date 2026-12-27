@@ -4,7 +4,7 @@ import { makeTempDir } from './_test-temp.mjs'
 import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { deniedClasses, growthProblems, loadBaseline, measureSmallText, noteCount, pageProblems, pageWarnings, sourceProblems } from './check-site-notes.mjs'
+import { deniedClasses, growthProblems, loadBaseline, measureSmallText, noteCount, pageProblems, sourceProblems } from './check-site-notes.mjs'
 import { note } from './marketing/note.mjs'
 import { listHtmlFiles } from './marketing/html-scan.mjs'
 import { isGeneratedPage } from './check-site-layout.mjs'
@@ -25,14 +25,12 @@ test('反例 1：旧首页的手写小字类名判红（清理前的形态）', 
   assert.ok(pageProblems({ '/index.html': old }, { '/index.html': 0 }).length >= 3)
 })
 
-test('反例 2：多写一条 note() 红；删了一条不降基线只提示不红', () => {
+test('反例 2：多写一条 note() 红；删了一条不降基线也红（棘轮两头都收）', () => {
   const html = note('a') + note('b')
   assert.equal(noteCount(html), 2)
   assert.ok(pageProblems({ '/p.html': html }, { '/p.html': 1 })[0].includes('不许加'))
-  assert.deepEqual(pageProblems({ '/p.html': html }, { '/p.html': 3 }), [])
-  assert.ok(pageWarnings({ '/p.html': html }, { '/p.html': 3 })[0].includes('降到 2'))
+  assert.ok(pageProblems({ '/p.html': html }, { '/p.html': 3 })[0].includes('降到 2'))
   assert.deepEqual(pageProblems({ '/p.html': html }, { '/p.html': 2 }), [])
-  assert.deepEqual(pageWarnings({ '/p.html': html }, { '/p.html': 2 }), [])
 })
 
 test('反例 3：生成器别处手写 class="note" 红；.note 样式多定义一处也红；现在的源码干净', () => {

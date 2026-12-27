@@ -7,7 +7,7 @@ import path from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
-import { APPROVED_LANDING_EXCEPTIONS, auditGenerationEntrances, checkGenerationEntrances, scanDispatchSites } from './check-generation-entrances.mjs'
+import { APPROVED_LANDING_EXCEPTIONS, checkGenerationEntrances, scanDispatchSites } from './check-generation-entrances.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -54,16 +54,15 @@ test('阳性对照①：新长出一个未登记的调用点 → 红', () => {
     `期望报出未登记的 ${removed.site}，实际：${problems.join(' | ')}`)
 })
 
-test('阳性对照②：登记表留着一条已经不存在的门 → 只提示不红', () => {
+test('阳性对照②：登记表留着一条已经不存在的门 → 红', () => {
   const root = sandbox()
   fs.cpSync(path.join(repoRoot, 'electron'), path.join(root, 'electron'), { recursive: true })
   fs.cpSync(path.join(repoRoot, 'src'), path.join(root, 'src'), { recursive: true })
   const ledger = readLedger(root)
   ledger.sites.push({ site: 'electron/ghost/vanished.ts::runTask', count: 1, reason: '已经被删掉的门' })
   writeLedger(root, ledger)
-  const { problems, warnings } = auditGenerationEntrances(root)
-  assert.deepEqual(problems, [])
-  assert.ok(warnings.some((warning) => warning.includes('已经不存在')), warnings.join(' | '))
+  const problems = checkGenerationEntrances(root)
+  assert.ok(problems.some((problem) => problem.includes('已经不存在')), problems.join(' | '))
 })
 
 test('阳性对照③：登记条目既没有 entrances 也没有 reason → 红', () => {

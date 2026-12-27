@@ -18,7 +18,7 @@
 //   · `runGate()`      在副本里跑一次门岗，返回 `{ red, output }`——**不抛**，因为「红了」是这里的正常结果；
 //   · `withMutation()` 在副本的一组 [文件, 找, 换] 上改代码、跑 body、还原副本。
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { makeTempDir } from './_test-temp.mjs'
@@ -109,11 +109,14 @@ export function createGateMutationHarness({ gate, shareDirs = [], copyDirs = [] 
 
   function runGate(args = []) {
     const root = ensureCopy()
-    // 不经 pnpm：Windows 上 pnpm 是 pnpm.cmd，execFileSync('pnpm') 直接 ENOENT（输出为空，门岗自检于是在 Windows 上全红）。
-    // 用当前 node + tsx 的 --import，与 `pnpm exec tsx <脚本>` 同一加载器，平台无关；spawnSync 在退出 0 时也保留 stdout/stderr 提示。
-    const result = spawnSync(process.execPath, ['--import', 'tsx', path.join(root, gate), ...args], { cwd: root, encoding: 'utf8', stdio: 'pipe' })
-    const output = `${result.stdout ?? ''}${result.stderr ?? ''}${result.error ? String(result.error) : ''}`
-    return { red: Boolean(result.error) || result.status !== 0, output }
+    try {
+      // 不经 pnpm：Windows 上 pnpm 是 pnpm.cmd，execFileSync('pnpm') 直接 ENOENT（输出为空，门岗自检于是在 Windows 上全红）。
+      // 用当前 node + tsx 的 --import，与 `pnpm exec tsx <脚本>` 同一加载器，平台无关。
+      execFileSync(process.execPath, ['--import', 'tsx', path.join(root, gate), ...args], { cwd: root, encoding: 'utf8', stdio: 'pipe' })
+      return { red: false, output: '' }
+    } catch (error) {
+      return { red: true, output: `${error.stdout ?? ''}${error.stderr ?? ''}` }
+    }
   }
 
   function withMutation(edits, body) {

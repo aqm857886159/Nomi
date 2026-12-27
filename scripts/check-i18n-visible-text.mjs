@@ -733,21 +733,18 @@ if (srcFindings.length > 0 || missingModelLabels.length > 0) {
 }
 
 // 供应商展示名(设置→模型 里的那行标题)也是硬零:每个在册种子的 name 要么有英文译名,
-// 要么登记成语言中立品牌名;名单里陈旧的豁免只提示不阻断。
-if (vendorNames.untranslated.length > 0) {
+// 要么登记成语言中立品牌名;名单本身也不许烂掉。
+if (vendorNames.untranslated.length > 0 || vendorNames.staleExemptions.length > 0) {
   failed = true
   console.error(`\ni18n visible-text gate (vendor seed names) 未通过——设置→模型 的供应商标题会在英文界面显示中文:`)
   for (const seed of vendorNames.untranslated) {
     console.error(`- ${JSON.stringify(seed.name)}  ${seed.identifier} @ ${seed.file}  —— ${seed.note}`)
   }
+  for (const stale of vendorNames.staleExemptions) {
+    console.error(`- 语言中立名单里的 ${JSON.stringify(stale.name)} 已失效:${stale.why}(登记理由:${stale.reason})`)
+  }
   console.error(`  → 真该译的补进 src/i18n/locales/modelDisplayText.ts;`)
   console.error(`     全球统一拉丁写法的品牌名登记进 scripts/check-i18n-visible-text.mjs 的 LOCALE_NEUTRAL_VENDOR_NAMES 并写明理由。`)
-}
-if (vendorNames.staleExemptions.length > 0) {
-  console.warn(`\n⚠ i18n visible-text gate (vendor seed names) 语言中立名单存在陈旧豁免（不阻断，可顺手清理）:`)
-  for (const stale of vendorNames.staleExemptions) {
-    console.warn(`- 语言中立名单里的 ${JSON.stringify(stale.name)} 已失效:${stale.why}(登记理由:${stale.reason})`)
-  }
 }
 
 // electron/ 侧棘轮:任何文件的计数超过基线即红;基线里没有的文件(新引入中文)也红。

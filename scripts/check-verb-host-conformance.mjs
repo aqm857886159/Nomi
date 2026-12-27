@@ -637,11 +637,11 @@ function provenanceRatchetFailures() {
   const current = Object.keys(PROVENANCE_UNVERIFIABLE)
   const added = current.filter((name) => !baseline.includes(name))
   const stale = baseline.filter((name) => !Object.hasOwn(PROVENANCE_UNVERIFIABLE, name))
-  const problems = added.map((name) => `PROVENANCE_UNVERIFIABLE 棘轮禁止新增身份：${name}`)
-  for (const name of stale) {
-    console.warn(`⚠ PROVENANCE_UNVERIFIABLE 基线有陈旧身份：${name}（可顺手删掉）`)
-  }
-  if (!problems.length) console.log(`✅ PROVENANCE_UNVERIFIABLE 棘轮：${current.length} 条，无新增身份`)
+  const problems = [
+    ...added.map((name) => `PROVENANCE_UNVERIFIABLE 棘轮禁止新增身份：${name}`),
+    ...stale.map((name) => `PROVENANCE_UNVERIFIABLE 基线有陈旧身份：${name}；请随修复删掉，不能留给下次回涨`),
+  ]
+  if (!problems.length) console.log(`✅ PROVENANCE_UNVERIFIABLE 棘轮：${current.length} 条，身份基线一致`)
   return problems
 }
 
