@@ -4,7 +4,7 @@ import { useGenerationCanvasStore } from '../generationCanvas/store/generationCa
 import type { ProjectExecutionContext } from '../project/projectCanvasReadSurface'
 import { takeApartVideoOp } from './takeApartVideoOp'
 
-type Progress = { requestId: string; projectId: string; phase: number; detail?: string }
+type Progress = { requestId: string; projectId: string; phase: number; detail?: string; nextShot?: number }
 const bridge = { deconstruct: vi.fn(), cancelDeconstruct: vi.fn(async () => undefined), onDeconstructionProgress: vi.fn() }
 vi.mock('../ai/resolveUsableAssistantModelPref', () => ({ resolveUsableAssistantModelPref: async () => undefined }))
 
