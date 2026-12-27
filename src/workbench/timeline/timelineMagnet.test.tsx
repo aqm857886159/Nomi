@@ -37,7 +37,7 @@ beforeEach(() => {
   document.body.innerHTML = '<div data-workspace-input-active="true"></div>'
   host = document.body.firstElementChild as HTMLDivElement
   root = createRoot(host)
-  act(() => root.render(<TooltipProvider><TimelineClip clip={clipB()} /></TooltipProvider>))
+  act(() => root.render(<TooltipProvider><TimelineClip clip={clipB()} role="main" /></TooltipProvider>))
 })
 afterEach(() => { act(() => root.unmount()) })
 
@@ -63,7 +63,7 @@ describe('⌥ drag', () => {
 describe('drag hint', () => {
   function Live() {
     const clip = useWorkbenchStore((state) => state.timeline.tracks.find((track) => track.id === 'videoTrack')!.clips.find((item) => item.id === 'b')!)
-    return <TooltipProvider><TimelineClip clip={clip} /></TooltipProvider>
+    return <TooltipProvider><TimelineClip clip={clip} role="main" /></TooltipProvider>
   }
   const hint = () => host.querySelector('[data-timeline-track-feedback]')?.textContent ?? null
   const start = (captions: number) => {

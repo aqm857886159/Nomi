@@ -15,7 +15,7 @@ import type { CaptionEdit } from './timeline/kernel/timelineOperationRules'
 import { DEFAULT_TEXT_CLIP_SECONDS } from './timeline/textLayout'
 import type { TextFontId } from './timeline/textFonts'
 import { sameAspects, selectViewedAspect, viewedAspect, type CompositionQuality, type CompositionResolution } from './timeline/composition'
-import type { TimelineClip, TimelineState, TimelineTextStyle, TimelineTransition } from './timeline/timelineTypes'
+import type { TimelineClip, TimelineRowTarget, TimelineState, TimelineTextStyle, TimelineTransition } from './timeline/timelineTypes'
 import { copyOf, cutOf, cutSideOperation, itemsOf, withTimelineProfile, withTimelineView, type TimelineClipboard } from './timeline/kernel/timelineKernel'
 import { clampInteger, clipUnderFrame, fitTimelineScale, minTimelineScale, primaryClipIdOf } from './timeline/kernel/timelineGeometry'
 import { createDefaultTimeline, loadTimeline, type KernelTimeline, type UnreadTimelineContent } from './timeline/kernel/timelineSavedForm'
@@ -39,6 +39,7 @@ import { DEFAULT_PROJECT_AGENT_APPROVAL_POLICY, type ProjectAgentApprovalPolicy 
 import { createEditingPanelLayoutSlice, type EditingPanelLayoutSlice } from './preview/editingPanelLayoutSlice'
 import { createTimelineClipWritesSlice, type TimelineClipWritesSlice } from './timeline/timelineClipWritesSlice'
 import { readDockCollapsed, writeDockCollapsed } from './generation/dockCollapsePrefs'
+import { nextLanding, type TimelineLanding } from './timeline/timelineLanding'
 import { clampTimelinePanelHeight } from './timeline/timelinePanelBounds'
 import { registerTimelineReconciler, travelPrimaryChange } from './generationCanvas/store/canvasTimelineBridge'
 
@@ -113,6 +114,8 @@ type WorkbenchState = WorkbenchDocumentSlice & EditingPanelLayoutSlice & Timelin
   /** 选中的文字（字幕/标题卡）clip id。与媒体 clip 选择互斥，避免 Delete 歧义。 */
   /** 拖动中临时吸附辅助线（非持久化，停手即清） */
   timelineSnapGuide: TimelineSnapGuide | null
+  /** 手里拎着一段时，松手会落在哪。 */
+  timelineLanding: TimelineLanding | null
   /** 剪刀模式：进入后悬停片段出切点线、点击在光标处分割；平时点片段是选中。 */
   timelineSplitMode: boolean
   /** 生成页底部时间轴收起/展开（会话级 UI 态；节点「加入时间轴」成功后会展开它）。 */
@@ -172,7 +175,9 @@ type WorkbenchState = WorkbenchDocumentSlice & EditingPanelLayoutSlice & Timelin
   setTimelinePlaying: (playing: boolean) => void
   addTimelineClipAtFrame: (clip: TimelineClip, startFrame: number) => void
   /** 单片拖动 / 成组拖动 / 裁边：拖动中每次都从按下之前的时间轴重算，deltaFrame 是从按下算起的总位移。 */
-  dragTimelineClipTo: (clipId: string, startFrame: number) => void
+  /** target 不写就留在自己那一行。 */
+  dragTimelineClipTo: (clipId: string, startFrame: number, target?: TimelineRowTarget) => void
+  setTimelineLanding: (landing: TimelineLanding | null) => void
   shiftTimelineClips: (clipIds: string[], deltaFrame: number) => void
   resizeTimelineClip: (clipId: string, edge: 'left' | 'right', deltaFrame: number) => void
   setTimelineSnapGuide: (guide: TimelineSnapGuide | null) => void
@@ -379,6 +384,7 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
   selectedTimelineClipIds: [],
   timelineClipboard: null,
   timelineSnapGuide: null,
+  timelineLanding: null,
   timelineSplitMode: false,
   // 默认折叠以保持最小窗口的 composer 可用空间；用户仍可拖拽展开。
   timelinePanelCollapsed: readDockCollapsed('timelinePanel'),
@@ -436,6 +442,7 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
       selectedTimelineClipIds: [],
       timelineClipboard: null,
       timelineSnapGuide: null,
+      timelineLanding: null,
     }))
   },
   setTimelinePlaying: (timelinePlaying) => {
@@ -458,10 +465,12 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
     const edit = commitTimelineEdit(state, [{ kind: 'place', clips: [{ clip, startFrame: clampInteger(startFrame, 0) }] }])
     return edit ? { ...edit, selectedTimelineClipIds: [clip.id] } : state
   }),
-  dragTimelineClipTo: (clipId, startFrame) => set(state => {
-    const edit = commitTimelineEdit(state, [{ kind: 'move', clipId, startFrame: clampInteger(startFrame, 0) }], { whileDragging: true })
-    return edit ? { ...edit, selectedTimelineClipIds: onlySelect(state, clipId) } : state
+  dragTimelineClipTo: (clipId, startFrame, target) => set(state => {
+    const edit = commitTimelineEdit(state, [{ kind: 'move', clipId, startFrame: clampInteger(startFrame, 0), ...target }], { whileDragging: true })
+    const timelineLanding = nextLanding(state.timelineLanding, { clipId, before: state.timelineHistory.gestureBase() ?? state.timeline, after: edit?.timeline ?? state.timeline })
+    return edit ? { ...edit, timelineLanding, selectedTimelineClipIds: onlySelect(state, clipId) } : timelineLanding === state.timelineLanding ? state : { timelineLanding }
   }),
+  setTimelineLanding: timelineLanding => set({ timelineLanding }),
   shiftTimelineClips: (ids, deltaFrame) => set(state => {
     const clipIds = stillThere(state.timelineHistory.gestureBase() ?? state.timeline, ids)
     const edit = commitTimelineEdit(state, [{ kind: 'shift', clipIds, deltaFrame }], { whileDragging: true })

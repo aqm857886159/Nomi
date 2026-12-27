@@ -152,7 +152,7 @@ type TimelineEditSessionInput = {
   onMove?: (event: PointerEvent) => void
   /** 按下那一刻就算开始：滑块点一下轨道，值当场就跳了。 */
   fromPress?: boolean
-  /** 横向挪多少像素以内还算点击。 */
+  /** 挪多少像素以内还算点击。 */
   clickSlop?: number
   onCancel?: () => void
   onEnd?: () => void
@@ -166,12 +166,12 @@ export function useTimelineEditSession(): (input: TimelineEditSessionInput) => v
   const startSession = usePointerSession()
   return React.useCallback(({ event, onMove, fromPress = false, clickSlop = 0, onCancel, onEnd }) => {
     const store = useWorkbenchStore.getState
-    const startX = event.clientX
+    const { clientX: startX, clientY: startY } = event
     let token: symbol | undefined
     startSession({
       event,
       onMove: (move) => {
-        if (!token && clickSlop && Math.abs(move.clientX - startX) <= clickSlop) return
+        if (!token && clickSlop && Math.max(Math.abs(move.clientX - startX), Math.abs(move.clientY - startY)) <= clickSlop) return
         token ??= store().captureTimelineUndo()
         onMove?.(move)
       },

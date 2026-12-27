@@ -96,7 +96,7 @@ function Surfaces({ zoom }: { zoom: number }): JSX.Element | null {
       <BaseGenerationNode node={node} selected={false} readOnly />
     </div>
     <div data-process-task className="w-full rounded-nomi border border-nomi-line bg-nomi-paper">{row ? <TaskRow row={row} /> : null}</div>
-    <div data-process-timeline className="relative h-16"><TooltipProvider><TimelineClip clip={clip} /></TooltipProvider></div>
+    <div data-process-timeline className="relative h-16"><TooltipProvider><TimelineClip clip={clip} role="main" /></TooltipProvider></div>
   </div>
 }
 

@@ -155,6 +155,8 @@ const DEFAULT_TRANSITION_FRAMES = 15;
  * below well-defined; do not drop it.
  */
 const TRANSITION_BLEND_FORMAT = "gbrp";
+/** 叠在主行上面的转场多带一层透明度，先乘进颜色里：同一条算式连透明度一起混，没画面的地方一直露着下面那行，不闪黑。 */
+const CLEAR_BLEND_FORMAT = "gbrap";
 
 function transitionBlendExpression(type: NomiRenderTransition["type"], offset: number, duration: number): string {
   // Escape the expression commas because they are filtergraph separators.
@@ -407,6 +409,7 @@ function buildTransitionClipFrame(
   profile: NomiRenderManifestV1["profile"],
   fps: number,
   index: number,
+  clear: boolean,
 ): string {
   const clipKey = `${resolved.clip.id}_transition_${index}`;
   const segmentLabel = labelForClip(clipKey, "segment");
@@ -418,9 +421,10 @@ function buildTransitionClipFrame(
 
   filters.push(placeOnTimeline(resolved.clip, sourceLabel, fps, segmentLabel, 0));
   filters.push(framingFilters(framing, profile.width, profile.height, segmentLabel, fittedLabel));
-  filters.push(`color=${filmFrame.background}:size=${profile.width}x${profile.height}:rate=${fps}:duration=${formatSeconds(duration)}[${backgroundLabel}]`);
+  filters.push(`color=${filmFrame.background}${clear ? "@0" : ""}:size=${profile.width}x${profile.height}:rate=${fps}:duration=${formatSeconds(duration)}${clear ? ",format=rgba" : ""}[${backgroundLabel}]`);
   const { x, y } = framingOverlayPosition(framing);
-  filters.push(`[${backgroundLabel}][${fittedLabel}]overlay=x='${x}':y='${y}':eof_action=pass,format=${profile.pixelFormat}[${fullLabel}]`);
+  const finish = clear ? `:format=rgb,format=${CLEAR_BLEND_FORMAT},premultiply=inplace=1` : `,format=${profile.pixelFormat}`;
+  filters.push(`[${backgroundLabel}][${fittedLabel}]overlay=x='${x}':y='${y}':eof_action=pass${finish}[${fullLabel}]`);
   return fullLabel;
 }
 
@@ -498,22 +502,23 @@ function buildVisualGraph(
       const { x, y } = framingOverlayPosition(framing);
       return { label: fittedLabel, position: `x='${x}':y='${y}'` };
     }
-    let previousLabel = buildTransitionClipFrame(first, sourceLabelForVisual(first), filters, profile, fps, 0);
+    const clear = first.track.over === true, blendFormat = clear ? CLEAR_BLEND_FORMAT : TRANSITION_BLEND_FORMAT;
+    let previousLabel = buildTransitionClipFrame(first, sourceLabelForVisual(first), filters, profile, fps, 0, clear);
     if (rest.length === 0) {
       const only = labelForClip(unit.id, "only");
-      filters.push(`[${previousLabel}]format=${TRANSITION_BLEND_FORMAT}[${only}]`);
+      filters.push(`[${previousLabel}]format=${blendFormat}[${only}]`);
       previousLabel = only;
     }
     const clock = unit.fromFrame > 0 ? `,setpts=N+${unit.fromFrame}` : "";
     rest.forEach((current, offset) => {
       const index = offset + 1;
-      const currentLabel = buildTransitionClipFrame(current, sourceLabelForVisual(current), filters, profile, fps, index);
+      const currentLabel = buildTransitionClipFrame(current, sourceLabelForVisual(current), filters, profile, fps, index, clear);
       const transition = unit.transitions[offset];
       const heldPrevious = labelForClip(`${unit.clips[offset].clip.id}_transition_held`, "video");
       const paddedCurrent = labelForClip(`${current.clip.id}_transition_padded`, "video");
       // 前一段放完后由 blend 的 eof_action=repeat 停在末帧，后一段用首帧垫到自己的起始帧。
-      filters.push(`[${previousLabel}]format=${TRANSITION_BLEND_FORMAT}${clock}[${heldPrevious}]`);
-      filters.push(`[${currentLabel}]tpad=start_mode=clone:start=${unit.padFrames[index]},format=${TRANSITION_BLEND_FORMAT}${clock}[${paddedCurrent}]`);
+      filters.push(`[${previousLabel}]format=${blendFormat}${clock}[${heldPrevious}]`);
+      filters.push(`[${currentLabel}]tpad=start_mode=clone:start=${unit.padFrames[index]},format=${blendFormat}${clock}[${paddedCurrent}]`);
       const outputLabel = labelForClip(`${first.clip.id}_transition_blend`, String(index));
       const blend = transitionBlendExpression(
         transition.type,
@@ -524,7 +529,8 @@ function buildVisualGraph(
       previousLabel = outputLabel;
     });
     const timelineLabel = labelForClip(unit.id, "timeline");
-    filters.push(`[${previousLabel}]setpts=N+${unit.startFrame}[${timelineLabel}]`);
+    // 混完把颜色还原成没乘过透明度的：overlay 按亮度色度叠已经乘过的，会把整幅压暗一截。
+    filters.push(`[${previousLabel}]setpts=N+${unit.startFrame}${clear ? ",unpremultiply=inplace=1" : ""}[${timelineLabel}]`);
     return { label: timelineLabel, position: "0:0" };
   });
 

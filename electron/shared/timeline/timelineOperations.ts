@@ -18,6 +18,8 @@ const landing = {
   beforeClipId: canonicalIdSchema.optional().describe("Insert before"),
   startFrame: startFrame.optional(),
 };
+/** 叠在第几层：0 是一镜接一镜的主行，往上盖住下面的；声音从上往下数。不写就不换行。 */
+const layer = z.number().int().nonnegative().optional().describe("Row: 0 = main, higher covers lower");
 const oneLanding = (value: { beforeClipId?: string; startFrame?: number }) => value.beforeClipId === undefined || value.startFrame === undefined;
 export const exactlyOneLanding = [(value: { beforeClipId?: string; startFrame?: number }) => oneLanding(value) && (value.beforeClipId ?? value.startFrame) !== undefined,
   { message: "write exactly one of beforeClipId and startFrame" }] as const;
@@ -124,7 +126,7 @@ export const TIMELINE_OPERATIONS = {
   },
   move: {
     tools: ["move_clips"],
-    forms: [form("move", { clipId: targetClip, ...landing, beforeClipId: landing.beforeClipId.describe('"end" = last') })
+    forms: [form("move", { clipId: targetClip, ...landing, beforeClipId: landing.beforeClipId.describe('"end" = last'), layer })
       .refine(...exactlyOneLanding)],
     refusals: {
       ...orderRefusals,

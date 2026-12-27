@@ -14,7 +14,9 @@ import { TimelineEmpty } from './TimelineEmpty'
 import { TimelineRuler } from './TimelineRuler'
 import { createTimelineViewport, TimelineViewportContext, useHiddenLeft } from './timelineViewport'
 import { readTimelineIncoming, type TimelineIncoming } from './timelineDragPayload'
-import { trackAccepts, trackForClipType } from './timelineTypes'
+import { landedIn, type TimelineEdge } from './timelineLanding'
+import { TimelineNewRow } from './TimelineNewRow'
+import { drawnRows, trackAccepts, trackForClipType, type TimelineTrack as TimelineTrackData } from './timelineTypes'
 import { frameToPixel, pixelToFrame, primaryClipIdOf, resolveTimelineRulerEndFrame } from './kernel/timelineGeometry'
 import { buildSnapPoints, resolveSnap, pixelThresholdToFrames, snapLabel } from './snapping'
 import { notify } from '../../ui/notificationPolicy'
@@ -204,6 +206,18 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
   // 正拖进来的素材：收得下它的那一行亮起来；那一行本来没有东西、没画出来的，这时也画出来。
   const [incoming, setIncoming] = React.useState<TimelineIncoming | null>(null)
   const landingTrack = incoming ? trackForClipType(timeline, incoming.kind) : undefined
+  // 手里拎着一段去别的行：画着的还是按下那一刻的那几行，里面的东西照松手以后的样子。
+  const landing = useWorkbenchStore((state) => state.timelineLanding)
+  const pressed = landing?.before ?? timeline
+  const shown = landing?.after ?? timeline
+  const landed = landing ? landedIn(pressed, shown, landing.clipId) : null
+  const rows = drawnRows(pressed, landingTrack)
+  const nowIn = (track: TimelineTrackData) => landing ? shown.tracks.find((item) => item.id === track.id) ?? { ...track, clips: [] } : track
+  const heldFrom = landing ? pressed.tracks.flatMap((track) => track.clips).find((clip) => clip.id === landing.clipId) : undefined
+  const heldIn = (track: TimelineTrackData) => heldFrom && landed && track.clips.includes(heldFrom) && landed.trackId !== track.id ? { clip: landed.clip, from: heldFrom } : null
+  const newRow = (edge: TimelineEdge) => landing?.rooms.includes(edge) ? <TimelineNewRow landed={landed?.outermost && landed.edge === edge ? landed : null} width={rulerWidth} /> : null
+  /** 画面的最后一行：垫在下面的新行接在它后面。 */
+  const lastPicture = rows.findLast(({ role }) => role === 'main' || role === 'overlay')
 
   const frameFromClientX = React.useCallback((clientX: number): number => {
     const rect = rulerContentRef.current?.getBoundingClientRect()
@@ -384,15 +398,32 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
           <div className="flex flex-1 flex-col gap-0.5 pt-1 [backface-visibility:hidden]">
             {/* 字幕在最上面，和预览里字压在画面上一个次序；下面轨道列表里有几条就画几行。空的那条不占位置。 */}
             {showTextTrack ? <TimelineTextTrack /> : null}
-            {timeline.tracks.filter((track) => track.clips.length > 0 || track === landingTrack).map((track) => (
-              <TimelineTrack
-                key={track.id}
-                track={track}
-                transitionFeedback={transitionFeedbackByTrack.get(track.id)}
-                incoming={incoming && trackAccepts(track, incoming.kind) ? incoming : null}
-                onFeedback={setFeedback}
-              />
-            ))}
+            {newRow('over')}
+            {rows.map(({ track, role, layer }) => {
+              // 插在两行中间：线画在上面那一行的下沿。盖在上面的，上面那行就是它自己要让开的那一行；别的，是它里面那一行。
+              const upper = landed && { over: landed.layer, under: landed.layer + 1, sound: landed.layer - 1 }[landed.edge]
+              const between = landed?.opens && !landed.outermost && role !== 'backdrop' && landed.kind === (role === 'sound' ? 'sound' : 'picture') && layer === upper
+              const row = (
+                <TimelineTrack
+                  key={track.id}
+                  track={nowIn(track)}
+                  role={role}
+                  layer={layer}
+                  held={heldIn(track)}
+                  landing={landed?.trackId === track.id && !(heldFrom && track.clips.includes(heldFrom)) ? landed.clip : null}
+                  transitionFeedback={transitionFeedbackByTrack.get(track.id)}
+                  incoming={incoming && trackAccepts(track, incoming.kind) ? incoming : null}
+                  onFeedback={setFeedback}
+                />
+              )
+              return (
+                <React.Fragment key={track.id}>
+                  <div className="relative">{row}{between ? <TimelineNewRow between landed={landed} width={rulerWidth} /> : null}</div>
+                  {track === lastPicture?.track ? newRow('under') : null}
+                </React.Fragment>
+              )
+            })}
+            {newRow('sound')}
             {/* 拎着东西进来就让位：这时只亮能落的那一行。 */}
             {durationFrame === 0 && !incoming ? <TimelineEmpty onCanvas={Boolean(onCollapse)} onArrange={handleArrange} /> : null}
           </div>

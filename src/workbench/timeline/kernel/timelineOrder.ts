@@ -1,7 +1,7 @@
 import { withDefaultLook } from '../textLayout'
 import { refusalText } from '../../../../electron/shared/timeline/timelineOperations'
-import { trackForClipType, type TimelineClip, type TimelineState, type TimelineTextClip, type TimelineTransition } from '../timelineTypes'
-import { bringIn, refuse, requireClip, takenIds, type Kept, type KeptShots, type KeptTimeline } from './timelineClips'
+import { pictureRows, trackForClipType, type TimelineClip, type TimelineRowTarget, type TimelineState, type TimelineTextClip, type TimelineTransition } from '../timelineTypes'
+import { bringIn, placeInRow, refuse, requireClip, requireFrame, takenIds, type Kept, type KeptShots, type KeptTimeline } from './timelineClips'
 import { closeTime, openTime, shotsOf, uncovered, type TimeMap } from './timelineFollow'
 import { appendFrame, blocksOf, insertionFrame, moveTo, nearestLegalStart, withClipStartFrame, type Span } from './timelineGeometry'
 import { freeId, type Notes } from './timelineInspect'
@@ -14,7 +14,8 @@ export type PlaceInOrder = {
   sequence: readonly { clip: TimelineClip; caption?: UntimedCaption; /** 到这一串里下一段的转场。 */ transition?: Omit<TimelineTransition, 'fromClipId' | 'toClipId'> }[]
   beforeClipId?: string
   startFrame?: number
-}
+  /** 指着哪一行放（拖进来的都写）。画面声音都有时，说的是第一段那一类，另一类自己找空位。 */
+} & Partial<TimelineRowTarget>
 
 /** 点名的那一段画面从第几帧开始。声音没有先后，不能当参照。 */
 export function frameBefore(timeline: TimelineState, pictures: readonly Span[], clipId: string): number {
@@ -23,18 +24,34 @@ export function frameBefore(timeline: TimelineState, pictures: readonly Span[], 
   return insertionFrame(pictures, clip.startFrame)
 }
 
-/** 一串连着放。画面插进次序里，后面的整体后移；声音不推别人，压到了留给整批做完那次检查去拒绝。 */
-export function placeInOrder(timeline: KeptTimeline, { sequence, beforeClipId, startFrame }: PlaceInOrder, notes: Notes): KeptShots {
+/**
+ * 一串连着放。没说哪一行，或说的是主行：画面插进次序里，后面的整体后移；指着主行的空当，就原样放在那一帧。
+ * 说的是别的行：不推别人，那儿放不下就另找一行。
+ * 声音没说哪一行时也不推别人，压到了留给整批做完那次检查去拒绝。
+ */
+export function placeInOrder(timeline: KeptTimeline, { sequence, beforeClipId, startFrame, layer, insert }: PlaceInOrder, notes: Notes): KeptShots {
+  if (startFrame !== undefined) requireFrame(startFrame, 'operation.startFrame')
+  const isSound = ({ clip }: { clip: TimelineClip }) => clip.type === 'audio'
+  const target = (sound: boolean): TimelineRowTarget | undefined =>
+    layer === undefined ? undefined : sequence.length > 0 && isSound(sequence[0]) === sound ? { layer, insert } : { layer: 0 }
+  const pictureTarget = target(false), over = pictureTarget && (pictureTarget.insert || pictureTarget.layer !== 0) ? pictureTarget : undefined
   const pictures = shotsOf(timeline).all
-  const at = beforeClipId !== undefined ? frameBefore(timeline, pictures, beforeClipId)
-    : startFrame !== undefined ? insertionFrame(pictures, startFrame) : appendFrame(timeline, 'video')
   const lengthOf = (sound: boolean) => sequence.reduce((sum, { clip }) => (clip.type === 'audio') === sound ? sum + clip.endFrame - clip.startFrame : sum, 0)
-  const later = pictures.filter((clip) => clip.startFrame >= at)
+  const seam = () => {
+    if (beforeClipId !== undefined) return frameBefore(timeline, pictures, beforeClipId)
+    if (startFrame === undefined) return appendFrame(timeline, 'video')
+    if (over) return startFrame
+    if (!pictureTarget) return insertionFrame(pictures, startFrame)
+    const end = appendFrame(timeline, 'video'), main = pictureRows(timeline)[0]?.clips ?? []
+    return startFrame < end && nearestLegalStart(main, lengthOf(false), startFrame) === startFrame ? startFrame : insertionFrame(pictures, Math.min(startFrame, end))
+  }
+  const at = seam()
+  const later = over ? [] : pictures.filter((clip) => clip.startFrame >= at)
   const push = later.reduce((most, clip) => Math.max(most, at + lengthOf(false) - clip.startFrame), 0)
   const time = openTime(at, push)
   const sounds = trackForClipType(timeline, 'audio')?.clips ?? []
   const soundAt = startFrame ?? (beforeClipId === undefined ? 0 : at)
-  const fits = lengthOf(true) > 0 ? nearestLegalStart(sounds, lengthOf(true), soundAt) : soundAt
+  const fits = lengthOf(true) > 0 && !target(true) ? nearestLegalStart(sounds, lengthOf(true), soundAt) : soundAt
   if (fits !== soundAt) {
     const holders = sounds.filter((clip) => clip.endFrame > soundAt && clip.startFrame < soundAt + lengthOf(true)).map((clip) => `${clip.id} (${clip.startFrame}-${clip.endFrame})`)
     notes.occupied = { code: 'place_occupied', severity: 'error', path: 'operation.startFrame', message: refusalText('place_occupied', `Sound from frame ${soundAt} would cover ${holders.join(', ')}, and there is one sound track`, fits) }
@@ -60,13 +77,17 @@ export function placeInOrder(timeline: KeptTimeline, { sequence, beforeClipId, s
   })
   const homeless = placed.find((clip) => !trackForClipType(timeline, clip.type))
   if (homeless) refuse('track_not_found', 'operation.clips', `No track takes ${homeless.type} clips`)
-  const tracks = timeline.tracks.map((track) => ({
+  const asked = [over, target(true)], runs = [false, true].map((sound) => placed.filter((clip) => (clip.type === 'audio') === sound))
+  const [mainRow] = pictureRows(timeline)
+  // 没指着别的行的，跟今天一样进自己那一行。
+  const inOrderTracks = timeline.tracks.map((track) => ({
     ...track,
     clips: [
-      ...track.clips.map((clip) => clip.type === 'video' ? moveTo(clip, time(clip.startFrame)) : clip),
-      ...placed.filter((clip) => trackForClipType(timeline, clip.type) === track),
+      ...track === mainRow ? track.clips.map((clip) => moveTo(clip, time(clip.startFrame))) : track.clips,
+      ...runs.flatMap((run, index) => asked[index] ? [] : run.filter((clip) => trackForClipType(timeline, clip.type) === track)),
     ],
   }))
+  const { tracks } = runs.reduce((next, run, index) => asked[index] && run.length > 0 ? placeInRow(next, run, asked[index]) : next, { ...timeline, tracks: inOrderTracks })
   const inOrder = sequence.flatMap(({ clip, transition }) => clip.type === 'audio' ? [] : [{ id: clip.id, transition }])
   const transitions = inOrder.slice(0, -1).flatMap(({ id, transition }, index) => transition ? [bringIn({ fromClipId: id, toClipId: inOrder[index + 1].id, ...transition })] : [])
   return {

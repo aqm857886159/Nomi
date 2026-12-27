@@ -348,9 +348,7 @@ describe('preview iGPU playback clock sync and render isolation', () => {
       const [expected] = transitions.resolveTimelineTransitionsAtFrame(timeline, frame)
       expect(layer.dataset.transitionProgress).toBe(expected.progress.toFixed(3))
       const opacities = [...layer.children].map(child => Number((child as HTMLElement).style.opacity))
-      expect(opacities).toEqual(kind === 'video'
-        ? [expected.outgoingOpacity, 1, 1 - expected.incomingOpacity]
-        : [expected.outgoingOpacity, expected.incomingOpacity])
+      expect(opacities).toEqual([expected.outgoingOpacity * (1 - expected.incomingOpacity), 1, ...(type === 'fade' ? [1 - expected.incomingOpacity] : [])])
       if (kind === 'video') expect(layer.querySelectorAll('video')[1].volume).toBe(expected.progress)
     }
     render.mockClear()
@@ -375,7 +373,7 @@ describe('preview iGPU playback clock sync and render isolation', () => {
     act(() => useWorkbenchStore.getState().setTimelinePlaying(true))
     tick(42)
     expect(host.querySelector('[data-transition-type]')).toBeNull()
-    expect(host.contains(layer)).toBe(kind === 'video')
+    expect(host.contains(layer)).toBe(true)
   })
 
   it('isolates PreviewTimecode updates so PreviewStagePlayer skips per-frame re-renders and avoids redundant video.volume writes', () => {

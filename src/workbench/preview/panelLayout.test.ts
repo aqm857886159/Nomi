@@ -157,7 +157,7 @@ describe('时间轴高度 — 窗口变矮不改存下的高度', () => {
   const clips = (count: number) => Array.from({ length: count }, (_, index) => ({ id: `c${index}` }))
   /** 画面两段、配乐一段、图片一段、字幕一句：每种都有。 */
   const everyRow = {
-    tracks: [{ id: 'imageTrack', type: 'media', clips: clips(1) }, { id: 'videoTrack', type: 'media', clips: clips(2) }, { id: 'audioTrack', type: 'audio', clips: clips(1) }],
+    tracks: [{ id: 'imageTrack', type: 'visual', clips: clips(1) }, { id: 'videoTrack', type: 'visual', clips: clips(2) }, { id: 'audioTrack', type: 'audio', clips: clips(1) }],
     textClips: [{ id: 't' }],
   } as unknown as Parameters<typeof timelineHeightForRows>[0]
   const onlyVideo = { tracks: [everyRow.tracks[1]], textClips: [] }

@@ -1,5 +1,5 @@
-import { trackForClipType, type TimelineClip, type TimelineState } from '../timelineTypes'
-import { bringIn, placeAudioClip, refuse, requireClip, requireFrame, takenIds, withTrackClips, type KeptTimeline } from './timelineClips'
+import { BACKDROP_TRACK_ID, pictureRows, trackForClipType, underRows, UNDER_TRACK_ID, type TimelineClip, type TimelineState } from '../timelineTypes'
+import { bringIn, layerOf, placeInRow, refuse, requireClip, requireFrame, takenIds, withTrackClips, type KeptTimeline } from './timelineClips'
 import { dropBrokenSeams, followShots, itemsOf, shotsOf, shotUnder, type Item } from './timelineFollow'
 import { nearestLegalStart, withClipStartFrame, type Span } from './timelineGeometry'
 import { freeId, type Notes } from './timelineInspect'
@@ -72,11 +72,13 @@ export function paste(timeline: KeptTimeline, { pictures, riders }: TimelineClip
       next = { ...next, textClips: [...next.textClips, withClipStartFrame(bringIn({ ...item, id: rename(item.id) }), landing(next.textClips))] }
       continue
     }
-    if (item.type === 'audio') {
-      next = placeAudioClip(next, bringIn({ ...item, id: rename(item.id) }), desiredStart, trackId, 'operation.clipboard')
+    // 主行以外的贴回它那一层，那一层已经收掉了就放到同一边的最外面；声音回原来那一行。老项目垫底的图片还垫回底下。
+    if (trackId !== BACKDROP_TRACK_ID) {
+      const outside = item.type === 'audio' ? 0 : trackId?.startsWith(UNDER_TRACK_ID) ? -1 - underRows(next).length : pictureRows(next).length
+      next = placeInRow(next, [withClipStartFrame(bringIn({ ...item, id: rename(item.id) }), desiredStart)], { layer: layerOf(next, trackId) ?? outside }, 'operation.clipboard')
       continue
     }
-    const track = trackForClipType(next, item.type) ?? refuse('track_not_found', 'operation.clipboard', `No track takes ${item.type} clips`)
+    const track = next.tracks.find((candidate) => candidate.id === BACKDROP_TRACK_ID) ?? trackForClipType(next, item.type) ?? refuse('track_not_found', 'operation.clipboard', `No track takes ${item.type} clips`)
     next = withTrackClips(next, track.id, [...track.clips, withClipStartFrame(bringIn({ ...item, id: rename(item.id) }), landing(track.clips))])
   }
   return next

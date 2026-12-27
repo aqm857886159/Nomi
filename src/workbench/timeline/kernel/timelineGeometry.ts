@@ -1,4 +1,4 @@
-import type { TimelineClip, TimelineClipType, TimelineState } from '../timelineTypes'
+import { backdropRow, pictureRows, soundRows, type TimelineClip, type TimelineClipType, type TimelineState } from '../timelineTypes'
 
 const compareByStartAndId = (left: { startFrame: number; id: string }, right: { startFrame: number; id: string }): number =>
   left.startFrame - right.startFrame || left.id.localeCompare(right.id)
@@ -83,9 +83,9 @@ export const moveTo = <T extends Span>(clip: T, startFrame: number): T =>
   startFrame === clip.startFrame ? clip : withClipStartFrame(clip, startFrame)
 export const lastEndOf = (clips: readonly { endFrame: number }[]) => clips.reduce((end, clip) => Math.max(end, clip.endFrame), 0)
 
-/** 「加到末尾」是第几帧：画面接在最后一个画面后面，图片和视频算同一层；声音接在最后一段声音后面。 */
-export const appendFrame = ({ tracks }: Pick<TimelineState, 'tracks'>, type: TimelineClipType): number =>
-  lastEndOf(tracks.flatMap((track) => (track.type === 'audio') === (type === 'audio') ? track.clips : []))
+/** 「加到末尾」是第几帧：画面接在主行最后一段后面，叠在上面的不算；声音接在最后一段声音后面。 */
+export const appendFrame = (timeline: Pick<TimelineState, 'tracks'>, type: TimelineClipType): number =>
+  lastEndOf((type === 'audio' ? soundRows(timeline) : [pictureRows(timeline)[0], backdropRow(timeline)]).flatMap((track) => track?.clips ?? []))
 
 /** 互相叠着的几段合成一整段（老项目里有）；挨着不算叠着。插入和换次序都按整段算，不会插进一叠中间。 */
 export function blocksOf(clips: readonly Readonly<Span>[]): Span[] {

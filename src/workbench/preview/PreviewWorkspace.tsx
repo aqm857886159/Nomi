@@ -208,7 +208,9 @@ export default function PreviewWorkspace({ active = true, agentDockRef, agentCor
     alignedRef.current = true
   }, [fits, setRightCardFits])
   useApplyGroupLayout(stageGroupRef, stageWidth, frame ? [[STAGE_PANEL.source, frame.source.width], [STAGE_PANEL.preview, frame.preview]] : null)
-  const timelineHeight = columnHeight > 0 ? resolveEditingTimelineHeight(columnHeight, layout.timelineHeight, timelineHeightForRows(timeline)) : 0
+  // 手里拎着一段时，面板照按下那一刻的行数算高，松手才跟着变：不然行在手底下跑。
+  const landing = useWorkbenchStore((state) => state.timelineLanding)
+  const timelineHeight = columnHeight > 0 ? resolveEditingTimelineHeight(columnHeight, layout.timelineHeight, timelineHeightForRows(landing?.before ?? timeline)) : 0
   useApplyGroupLayout(columnGroupRef, columnHeight, timelineHeight > 0 ? [
     [COLUMN_PANEL.stage, columnHeight - timelineHeight],
     [COLUMN_PANEL.timeline, timelineHeight],

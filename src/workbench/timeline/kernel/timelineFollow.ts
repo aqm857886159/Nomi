@@ -1,6 +1,6 @@
 import { resolveTimelineTransitionFeedback } from '../timelineVisualFeedback'
 import type { KeptTimeline, KeptShots } from './timelineClips'
-import type { TimelineClip, TimelineState, TimelineTextClip } from '../timelineTypes'
+import { backdropRow, pictureRows, underRows, type TimelineClip, type TimelineState, type TimelineTextClip } from '../timelineTypes'
 import { byStart, lastEndOf, moveTo, normalizeKernelTimeline, type Span } from './timelineGeometry'
 import type { Notes } from './timelineInspect'
 
@@ -56,21 +56,22 @@ export function uncovered(span: Span, covers: readonly Span[]): Span[] {
   }
   return cursor < span.endFrame ? [...free, { startFrame: cursor, endFrame: span.endFrame }] : free
 }
-/** 镜头 = 视频，加上没被视频盖住一半以上的图片。 */
-type Shots = { all: TimelineClip[]; videos: Lane; stills: Lane }
+/** 镜头 = 主行的每一段，加上老项目垫在底下、露出一半以上的图片。主行上面下面另外放的都不是镜头，跟着同一刻的那一镜走。 */
+type Shots = { all: TimelineClip[]; main: Lane; stills: Lane; /** 主行有哪几段；垫在底下的有哪几段。 */ inMain: ReadonlySet<string>; inBackdrop: ReadonlySet<string> }
+const idsOf = (clips: readonly { id: string }[] = []) => new Set(clips.map((clip) => clip.id))
 export function shotsOf(timeline: TimelineState): Shots {
-  const clips = timeline.tracks.flatMap((track) => track.clips).sort(byStart)
-  const videos = laneOf(clips.filter((clip) => clip.type === 'video'))
-  const stills = clips.filter((clip) => clip.type === 'image' && uncovered(clip, under(videos, clip)).reduce((sum, span) => sum + lengthOf(span), 0) * 2 >= lengthOf(clip))
-  return { all: [...videos.clips, ...stills], videos, stills: laneOf(stills) }
+  const [mainRow] = pictureRows(timeline), backdrop = backdropRow(timeline)?.clips ?? []
+  const main = laneOf([...(mainRow?.clips ?? [])].sort(byStart))
+  const stills = backdrop.filter((clip) => uncovered(clip, under(main, clip)).reduce((sum, span) => sum + lengthOf(span), 0) * 2 >= lengthOf(clip)).sort(byStart)
+  return { all: [...main.clips, ...stills], main, stills: laneOf(stills), inMain: idsOf(main.clips), inBackdrop: idsOf(backdrop) }
 }
-/** 归哪一镜。字幕看开头落在哪。图片和声音归它压着一半以上的那一镜；把「它压着一半以上的那一镜」和「它盖住一半或以上的镜头」放在一起，里面只要有两镜前后不重叠，就算铺底，不跟着任何一镜走。图片和视频重叠时归视频。视频自己就是镜头，从不归谁。 */
-export function shotUnder({ videos, stills }: Shots, item: Item): TimelineClip | undefined {
-  if (!('type' in item)) { const start = { startFrame: item.startFrame, endFrame: item.startFrame + 1 }; return under(videos, start)[0] ?? under(stills, start)[0] }
-  if (item.type === 'video') return undefined
+/** 归哪一镜。字幕看开头落在哪。别的行上的归它压着一半以上的那一镜；把「它压着一半以上的那一镜」和「它盖住一半或以上的镜头」放在一起，里面只要有两镜前后不重叠，就算铺底，不跟着任何一镜走。主行自己就是镜头，从不归谁；垫在底下的图片只归主行。 */
+export function shotUnder({ main, stills, inMain, inBackdrop }: Shots, item: Item): TimelineClip | undefined {
+  if (!('type' in item)) { const start = { startFrame: item.startFrame, endFrame: item.startFrame + 1 }; return under(main, start)[0] ?? under(stills, start)[0] }
+  if (inMain.has(item.id)) return undefined
   const holds = (shot: TimelineClip) => overlapOf(shot, item) * 2 > lengthOf(item)
-    && ![shot, ...[...under(videos, item), ...under(stills, item)].filter((other) => overlapOf(other, item) * 2 >= lengthOf(other))].some((one, _, all) => all.some((other) => overlapOf(one, other) === 0))
-  return under(videos, item).find(holds) ?? (item.type === 'audio' ? under(stills, item).find(holds) : undefined)
+    && ![shot, ...[...under(main, item), ...under(stills, item)].filter((other) => overlapOf(other, item) * 2 >= lengthOf(other))].some((one, _, all) => all.some((other) => overlapOf(one, other) === 0))
+  return under(main, item).find(holds) ?? (inBackdrop.has(item.id) ? undefined : under(stills, item).find(holds))
 }
 /** 现在有几条字幕归这几段：拖着走、拖着复制时，跟它们一起去的就是这些。 */
 export function captionsRidingWith(timeline: TimelineState, clipIds: readonly string[]): number {
@@ -129,17 +130,18 @@ const recordYielded = (notes: Notes, item: Item, own: Item) => {
 /** 别的轨跟着镜头走，唯一的入口。没有要挪的轨原样返回，引用不变。 */
 export function followShots(before: TimelineState, { after, time: mapTime = (frame) => frame, rearranged }: KeptShots, notes: Notes): KeptTimeline {
   const shots = shotsOf(before)
-  const stills = new Set(shots.stills.clips.map((clip) => clip.id))
+  const stills = idsOf(shots.stills.clips), [mainRow, ...overlays] = pictureRows(after)
+  const settled = idsOf(mainRow?.clips), apart = idsOf([...overlays, ...underRows(after)].flatMap((track) => track.clips))
   const was = new Map(itemsOf(before).map((item) => [item.id, item]))
   const now = new Map(after.tracks.flatMap((track) => track.clips).map((clip) => [clip.id, clip]))
   const place = new Map<string, Item>()
   const ride = <T extends Item>(items: readonly T[]): Rider<T>[] => items.flatMap((item) => {
-    const kind = 'type' in item ? item.type : 'caption'
-    if (kind === 'video') return [{ was: item, now: item }]
+    if (settled.has(item.id)) return [{ was: item, now: item }]
     const old = was.get(item.id) as T | undefined, owner = old && shotUnder(shots, old), shot = owner && now.get(owner.id)
     if (!old || old.startFrame !== item.startFrame) return [{ was: old ?? item, now: item, owner, shot }]
-    if (owner && !shot) return []
-    const backdrop = kind !== 'caption' && !stills.has(item.id)
+    // 镜头删了，它的字幕、配音和老项目垫底的图一起删；上面下面另外放的是单独一段，留着。
+    if (owner && !shot && !apart.has(item.id)) return []
+    const backdrop = 'type' in item && !stills.has(item.id)
     const start = owner && shot ? (lengthOf(shot) === lengthOf(owner) ? old.startFrame + shot.startFrame - owner.startFrame : mapTime(old.startFrame))
       : backdrop && (rearranged || old.startFrame === 0) ? old.startFrame : mapTime(old.startFrame)
     return [{ was: old, now: moveTo(item, start), owner, shot }]

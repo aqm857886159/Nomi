@@ -46,6 +46,8 @@ export type NomiRenderTrack = {
   id: string;
   kind?: string;
   type?: string;
+  /** 叠在主行上面的画面行：没画面的地方露出下面那行，转场也不铺黑底。 */
+  over?: boolean;
   clips: NomiRenderClip[];
 };
 
@@ -210,6 +212,7 @@ function assertValidTrack(value: unknown, fieldName: string): asserts value is N
   if (value.kind === undefined && value.type === undefined) {
     throw new Error(`${fieldName} must include kind or type`);
   }
+  assertOptionalBoolean(value.over, `${fieldName}.over`);
 
   if (!Array.isArray(value.clips)) {
     throw new Error(`${fieldName}.clips must be an array`);

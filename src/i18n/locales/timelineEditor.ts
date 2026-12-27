@@ -167,13 +167,18 @@ export const zhTimelineEditor = {
   track: {
     mute: '静音轨道', unmute: '取消轨道静音', muteShortcut: '静音轨道', unmuteShortcut: '取消轨道静音',
     placeAt: '放到 {{timecode}}',
+    newRow: '松手，放到新的一行',
+    newRowOver: '松手，盖在上面一行',
+    newRowUnder: '松手，垫在下面一行',
     copyAt: '复制到 {{timecode}}',
     withCaptions_one: '带 {{count}} 条字幕',
     withCaptions_other: '带 {{count}} 条字幕',
     // rail*Label = 轨道头图标的名字（悬停和读屏用，屏上不写字）；
     // *Label = 句子里用的描述名（如 wrongType「…需要放到{{track}}」），要读得通顺。
-    railImageLabel: '图片',
-    railVideoLabel: '视频',
+    railOverlayLabel: '叠在上面',
+    railUnderLabel: '垫在下面',
+    railMainLabel: '画面',
+    railBackdropLabel: '底图',
     railAudioLabel: '配乐',
     imageLabel: '图片轨',
     videoLabel: '视频轨',
@@ -366,13 +371,18 @@ export const enTimelineEditor = {
   track: {
     mute: 'Mute track', unmute: 'Unmute track', muteShortcut: 'Mute track', unmuteShortcut: 'Unmute track',
     placeAt: 'Place at {{timecode}}',
+    newRow: 'Release to put it on a new row',
+    newRowOver: 'Release to lay it on top, on a new row',
+    newRowUnder: 'Release to put it underneath, on a new row',
     copyAt: 'Copy to {{timecode}}',
     withCaptions_one: 'with {{count}} caption',
     withCaptions_other: 'with {{count}} captions',
     // rail*Label: names of the track-head icons (tooltip and screen readers only, never drawn).
     // *Label (no rail prefix): descriptive names used inside sentences (e.g. wrongType), kept readable.
-    railImageLabel: 'Images',
-    railVideoLabel: 'Videos',
+    railOverlayLabel: 'Overlay',
+    railUnderLabel: 'Underlay',
+    railMainLabel: 'Visuals',
+    railBackdropLabel: 'Backdrop',
     railAudioLabel: 'Music',
     imageLabel: 'Image track',
     videoLabel: 'Video track',

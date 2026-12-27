@@ -8,9 +8,9 @@ import { isPortrait } from './timelineReading'
 import { resolveOverlayTransform, withDefaultLook } from '../textLayout'
 import type { PreviewAspectRatio } from '../../workbenchTypes'
 import type { TextFontId } from '../textFonts'
-import { trackAccepts, trackForClipType, type TimelineClip, type TimelineState, type TimelineTextClip, type TimelineTransition } from '../timelineTypes'
+import { BACKDROP_TRACK_ID, pictureRows, soundRows, trackAccepts, trackForClipType, type TimelineClip, type TimelineRowTarget, type TimelineState, type TimelineTextClip, type TimelineTransition } from '../timelineTypes'
 import { resolveTimelineTransitionFeedback, type TimelineTransitionFeedbackReason } from '../timelineVisualFeedback'
-import { allClipIds, bringIn, choose, findClip, listed, placeAudioClip, refuse, requireClip, requireDelta, requireFrame, requireTrack, shiftClip, takenIds, withClip, withTextClip, withTrackClips, withVisibleRange, without, type Kept, type KeptShots, type KeptTimeline } from './timelineClips'
+import { allClipIds, bringIn, choose, findClip, layerOf, listed, mapMainRow, placeInRow, refuse, requireClip, requireDelta, requireFrame, requireTrack, shiftClip, takenIds, withClip, withTextClip, withTrackClips, withVisibleRange, without, type Kept, type KeptShots, type KeptTimeline } from './timelineClips'
 import { closeTime, dropBrokenSeams, followShots, itemsOf, openTime, shotsOf, shotUnder, uncovered } from './timelineFollow'
 import { blocksOf, lastEndOf, moveTo, nearestLegalStart, withClipStartFrame, type Span } from './timelineGeometry'
 import { freeId, isFrame, isInteger, type Notes } from './timelineInspect'
@@ -19,7 +19,8 @@ import { copyOf, paste, type TimelineClipboard } from './timelinePaste'
 
 // 每个操作怎么改时间轴，只在这一个文件里。界面、Agent、画布剪辑节点、采纳和对账都递操作进来，不自己算。
 
-export type TimelinePlacement = { clip: TimelineClip; startFrame: number; trackId?: string }
+/** 不写放哪一行 = 主行 / 第一行声音里最近的空位。trackId 只给撤销用：放回原来那一行，那一行已经收掉了就照 layer 重新开。 */
+export type TimelinePlacement = { clip: TimelineClip; startFrame: number; trackId?: string; layer?: number }
 
 /** 只有我们自己代码能用的操作和参数。给模型的那张表里没有它们，模型填了会在解析时被拒。 */
 export type CaptionEdit = { preset: string } | { color: string } | { scale: number } | { y: number } | { fontFamily: TextFontId }
@@ -45,7 +46,10 @@ type HostOperations = {
   replace: { clipId: string } & ({ clip: TimelineClip; /** 画布上重新生成的结果：一定换上，放多长见 RULES.replace。 */ regenerated?: true } | { sourceStartFrame: number })
 }
 type TimelineOperationKind = ModelTimelineOperation['kind'] | keyof HostOperations
-type OperationOf<K extends TimelineOperationKind> = K extends keyof HostOperations ? { kind: K } & HostOperations[K] : Extract<ModelTimelineOperation, { kind: K }>
+/** 模型那张表里也有的操作，我们自己另外多填的。 */
+type HostFields = { move: Pick<TimelineRowTarget, 'insert'> }
+type OperationOf<K extends TimelineOperationKind> = K extends keyof HostOperations ? { kind: K } & HostOperations[K]
+  : Extract<ModelTimelineOperation, { kind: K }> & (K extends keyof HostFields ? HostFields[K] : unknown)
 export type TimelineOperation = { [K in TimelineOperationKind]: OperationOf<K> }[TimelineOperationKind]
 
 /** 镜头挪了位置或长短的操作交回 ShotsChanged，别的轨统一在 applyOperationRule 里跟；其余操作直接交回时间轴。换素材（replace）也直接交回：只许动那一镜自己。 */
@@ -66,11 +70,19 @@ function clampShift(timeline: TimelineState, ids: ReadonlySet<string>, deltaFram
   return low > high ? 0 : Math.max(low, Math.min(high, deltaFrame))
 }
 
-/** 收掉这几段时间：后面的视频前移，别的轨照这张对照跟。 */
-function closeShots(timeline: KeptTimeline, freed: readonly Span[]): KeptShots {
+/** 收掉这几段时间：主行后面的前移，别的行照这张对照跟。 */
+function closeShots(timeline: KeptTimeline, freed: readonly Span[]): Required<Pick<KeptShots, 'after' | 'time'>> {
   const time = closeTime(freed)
-  const close = (clip: Kept<TimelineClip>) => clip.type === 'video' ? moveTo(clip, time(clip.startFrame)) : clip
-  return { after: { ...timeline, tracks: timeline.tracks.map((track) => ({ ...track, clips: track.clips.map(close) })) }, time }
+  return { after: mapMainRow(timeline, (clip) => moveTo(clip, time(clip.startFrame))), time }
+}
+
+/** 把一段换到别的行。从主行拿走一镜，空出来的时间跟着收掉（和删掉一镜一样）；放进主行就按次序插进去，后面的让开。 */
+function changeRow(timeline: KeptTimeline, clip: Kept<TimelineClip>, startFrame: number, target: TimelineRowTarget, notes: Notes): KeptShots {
+  const shots = shotsOf(timeline).all, others = shots.filter((shot) => shot !== clip)
+  const lifted = closeShots({ ...timeline, tracks: timeline.tracks.map((track) => ({ ...track, clips: without(track.clips, (item) => item === clip) })) }, shots.includes(clip) ? uncovered(clip, others) : [])
+  if (clip.type === 'audio' || target.insert || target.layer !== 0) return { after: placeInRow(lifted.after, [withClipStartFrame(clip, startFrame)], target, 'operation'), time: lifted.time }
+  const placed = placeInOrder(lifted.after, { sequence: [{ clip }], startFrame: lifted.time(startFrame), layer: 0 }, notes)
+  return { after: placed.after, time: (frame) => (placed.time ?? ((at: number) => at))(lifted.time(frame)) }
 }
 
 /** 这一帧落在哪一段空当里（后面还有镜头才算）。没有 = null。 */
@@ -157,7 +169,7 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
   aspect: (timeline, { aspectRatio, authority }) => withAspectChosen(timeline, aspectRatio, authority),
   'aspect-away': (timeline, { aspectRatio }) => withoutAspect(timeline, aspectRatio),
   /** beforeClipId 写 "end" = 排到最后。声音和字幕没有先后，只认第几帧。 */
-  move(timeline, { clipId, startFrame, beforeClipId }) {
+  move(timeline, { clipId, startFrame, beforeClipId, layer, insert }, notes) {
     const clip = requireItem(timeline, clipId, 'operation.clipId'), shots = shotsOf(timeline).all
     if (beforeClipId !== undefined) {
       const others = shots.filter((shot) => shot !== clip)
@@ -166,16 +178,23 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
         return refuse('position_needs_picture', 'operation.clipId', `${clipId} is ${'type' in clip ? 'sound' : `a ${clip.style}`}, and only pictures have an order`, there)
       }
       const before = beforeClipId === 'end' ? lastEndOf(others) : frameBefore(timeline, others, beforeClipId), blocks = blocksOf(others)
+      if (layerOf(timeline, requireClip(timeline, clipId).track.id) !== 0) return changeRow(timeline, clip, before, { layer: 0 }, notes)
       const { stays, at, time } = reorder(clip, blocks, blocks.filter((block) => block.startFrame < before).length, before)
       if (stays) return timeline
-      const tracks = timeline.tracks.map((item) => ({ ...item, clips: item.clips.map((other) => other === clip ? withClipStartFrame(clip, at) : other.type === 'video' ? moveTo(other, time(other.startFrame)) : other) }))
-      return { after: { ...timeline, tracks }, rearranged: true, time }
+      return { after: mapMainRow(timeline, (other) => other === clip ? withClipStartFrame(clip, at) : moveTo(other, time(other.startFrame))), rearranged: true, time }
     }
     if (startFrame === undefined) return refuse('move_position_required', 'operation', `Nothing says where ${clipId} should go`)
     requireFrame(startFrame, 'operation.startFrame')
+    if (!('type' in clip)) return startFrame === clip.startFrame ? timeline : { ...timeline, textClips: insertInOrder(timeline.textClips, clip, startFrame).clips }
+    const { track } = requireClip(timeline, clipId), from = layerOf(timeline, track.id)
+    // 这一行只有它自己，在它紧里面或紧外面新开一行等于没换。
+    const beside = from !== undefined && layer !== undefined && (layer === from || layer === from + (from < 0 ? -1 : 1))
+    const same = layer === undefined || (insert ? track.clips.length === 1 && (Boolean(from) || clip.type === 'audio') && beside : layer === from)
+    if (!same) return changeRow(timeline, clip, startFrame, { layer, insert }, notes)
     if (startFrame === clip.startFrame) return timeline
-    if (!('type' in clip)) return { ...timeline, textClips: insertInOrder(timeline.textClips, clip, startFrame).clips }
-    const { track } = requireClip(timeline, clipId), { clips, time } = insertInOrder(track.clips, clip, startFrame)
+    // 主行以外的各放各的，不推别人；这一行放不下就往外找。
+    if (clip.type !== 'audio' && from) return changeRow(timeline, clip, startFrame, { layer: from }, notes)
+    const { clips, time } = insertInOrder(track.clips, clip, startFrame)
     return { after: withTrackClips(timeline, track.id, clips), rearranged: true, time: shots.includes(clip) ? time : undefined }
   },
 
@@ -235,8 +254,8 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
     if (!ripple) return { after: withClip(timeline, at, trimmed), resized: true }
     const from = tail ? clip.endFrame : clip.startFrame
     const time = grow > 0 ? openTime(from, grow) : closeTime(uncovered(tail ? { startFrame: from + grow, endFrame: from } : { startFrame: from, endFrame: from - grow }, shots.all.filter((shot) => shot !== clip)))
-    const follow = (item: Kept<TimelineClip>) => item === clip ? moveTo(trimmed, grow > 0 ? clip.startFrame : time(trimmed.startFrame)) : item.type === 'video' ? moveTo(item, time(item.startFrame)) : item
-    return { after: { ...timeline, tracks: timeline.tracks.map((item) => ({ ...item, clips: item.clips.map(follow) })) }, resized: true, time }
+    const rippled = mapMainRow(timeline, (item) => item === clip ? item : moveTo(item, time(item.startFrame)))
+    return { after: withClip(rippled, requireClip(rippled, clipId), moveTo(trimmed, grow > 0 ? clip.startFrame : time(trimmed.startFrame))), resized: true, time }
   },
   'source-window'(timeline, { clipId, sourceStartFrame, sourceEndFrame }) {
     const at = requireClip(timeline, clipId), { clip, track, index } = at
@@ -254,7 +273,7 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
     if (deltaFrame === 0) return timeline
     const shots = new Set(shotsOf(timeline).all)
     const tracks = timeline.tracks.map((track, index) => {
-      if (track.type === 'audio') return track
+      if (track.type === 'audio' || layerOf(timeline, track.id)) return track
       const cut = track.clips.find((clip) => clip.startFrame < fromFrame && clip.endFrame > fromFrame)
       if (cut) refuse('ripple_inside_clip', `tracks[${index}]`, `Frame ${fromFrame} is inside ${cut.id} (${cut.startFrame}-${cut.endFrame})`)
       const [ours, riding] = [true, false].map((mine) => track.clips.filter((clip) => shots.has(clip) === mine))
@@ -372,15 +391,20 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
     if ('sequence' in operation) return placeInOrder(timeline, operation, notes)
     const { clips, transitions = [], whenOccupied } = operation
     let next = timeline
-    for (const { clip, startFrame, trackId } of clips) {
+    for (const { clip, startFrame, trackId, layer } of clips) {
       requireFrame(startFrame, 'operation.clips')
-      const track = requireTrack(next, trackId ?? trackFor(next, clip, 'operation.clips'), 'operation.clips')
-      if (!trackAccepts(track, clip.type)) refuse('track_type_mismatch', 'operation.clips', `Track ${track.id} does not take ${clip.type} clips`)
       if (allClipIds(next).has(clip.id)) refuse('clip_id_duplicate', 'operation.clips', `Duplicate clip id: ${clip.id}`)
       const duration = clip.endFrame - clip.startFrame
       if (duration < 1) refuse('end_frame_invalid', 'operation.clips', `Clip ${clip.id} has no visible frames`)
+      const home = trackId === undefined ? undefined : next.tracks.find((item) => item.id === trackId)
+      if (layer !== undefined && !home) {
+        next = placeInRow(next, [withClipStartFrame(bringIn(clip), startFrame)], { layer, insert: trackId !== undefined }, 'operation.clips', trackId)
+        continue
+      }
+      const track = home ?? requireTrack(next, trackId ?? trackFor(next, clip, 'operation.clips'), 'operation.clips')
+      if (!trackAccepts(track, clip.type)) refuse('track_type_mismatch', 'operation.clips', `Track ${track.id} does not take ${clip.type} clips`)
       if (clip.type === 'audio' && whenOccupied === 'refuse') {
-        next = placeAudioClip(next, bringIn(clip), startFrame, track.id, 'operation.clips')
+        next = placeInRow(next, [withClipStartFrame(bringIn(clip), startFrame)], { layer: layerOf(next, track.id) ?? 0 })
         continue
       }
       const start = nearestLegalStart(track.clips, duration, startFrame)
@@ -397,7 +421,7 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
    * 重新生成的结果一定换上：不够长从前放或缩短，即使原来放到素材末尾也不拉长剪好的镜头。
    */
   replace(timeline, operation) {
-    const { clipId } = operation, at = requireClip(timeline, clipId), { clip: current, track } = at
+    const { clipId } = operation, at = requireClip(timeline, clipId), { clip: current } = at
     const next = 'clip' in operation ? operation.clip : { ...current, offsetStartFrame: operation.sourceStartFrame }
     requireFrame(next.offsetStartFrame, 'operation.sourceStartFrame')
     const image = next.type === 'image'
@@ -413,16 +437,22 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
       ...source, unseen: current.unseen, id: clipId, startFrame: current.startFrame, endFrame: current.startFrame + shown, frameCount: image ? shown : next.frameCount,
       offsetStartFrame: from, offsetEndFrame: image ? 0 : left - shown, ...(current.framings ? { framings: current.framings } : {}), ...(current.audio && !image ? { audio: resolveClipAudio(current.audio, shown) } : {}),
     }
-    if (trackAccepts(track, swapped.type)) return withClip(timeline, at, swapped)
-    const target = requireTrack(timeline, trackFor(timeline, swapped, 'operation.sourceId'), 'operation.sourceId')
-    return { after: withTrackClips(withTrackClips(timeline, track.id, without(track.clips, (clip) => clip === current)), target.id, [...target.clips, swapped]) }
+    return withClip(timeline, at, swapped)
   },
 }
 
 export function applyOperationRule(timeline: TimelineState, operation: TimelineOperation, notes: Notes): TimelineState {
   const rule = RULES[operation.kind] as Rule<typeof operation.kind>
   const changed = rule(timeline as KeptTimeline, operation as never, notes)
-  if (!('after' in changed)) return changed
+  if (!('after' in changed)) return dropEmptiedRows(timeline, changed)
   const next = followShots(timeline, changed, notes)
-  return changed.resized ? next : dropBrokenSeams(timeline, next)
+  return dropEmptiedRows(timeline, changed.resized ? next : dropBrokenSeams(timeline, next))
+}
+
+/** 这一下拖空、删空的行收掉。主行和第一行声音一直在；本来就空着的不管。 */
+function dropEmptiedRows(before: TimelineState, after: TimelineState): TimelineState {
+  const held = new Set(before.tracks.flatMap((track) => track.clips.length > 0 ? [track.id] : []))
+  const always = new Set([BACKDROP_TRACK_ID, pictureRows(before)[0]?.id, soundRows(before)[0]?.id])
+  const tracks = without(after.tracks, (track) => track.clips.length === 0 && held.has(track.id) && !always.has(track.id))
+  return tracks === after.tracks ? after : { ...after, tracks }
 }
