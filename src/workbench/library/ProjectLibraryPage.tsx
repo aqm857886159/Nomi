@@ -311,26 +311,29 @@ export default function ProjectLibraryPage({
         {projectFeedback?.message && !filteredProjects.some((project) => project.id === projectFeedback.projectId) ? <p role="alert" className="m-0 text-caption text-nomi-danger">{projectFeedback.message}</p> : null}
         {/* ── 页签行：项目 · Skill · 提示词；项目页签有项目时同一行是筛选、搜索与右上两颗按钮 ── */}
         <section className="flex min-h-8 shrink-0 flex-wrap items-center gap-x-3 gap-y-2">
-          <div className="flex items-baseline gap-5" role="tablist" aria-label={t('appShell.library.tabsAria')}>
-            {tabs.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                role="tab"
-                aria-selected={tab === item.id}
-                ref={item.id === 'projects' ? projectsTab : undefined}
-                data-library-tab-button={item.id}
-                onClick={() => setTab(item.id)}
-                className={cn(
-                  'h-8 border-0 bg-transparent p-0 text-title font-semibold transition-colors',
-                  'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-nomi-ink',
-                  tab === item.id ? 'text-nomi-ink' : 'text-nomi-ink-40 hover:text-nomi-ink-80',
-                )}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
+          {/* 一个项目都没有的人先看片子，三个标签等他有了项目再露。正停在 Skill / 提示词里时不收，收了就回不来。 */}
+          {firstRun && !libraryTab ? null : (
+            <div className="flex items-baseline gap-5" role="tablist" aria-label={t('appShell.library.tabsAria')}>
+              {tabs.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === item.id}
+                  ref={item.id === 'projects' ? projectsTab : undefined}
+                  data-library-tab-button={item.id}
+                  onClick={() => setTab(item.id)}
+                  className={cn(
+                    'h-8 border-0 bg-transparent p-0 text-title font-semibold transition-colors',
+                    'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-nomi-ink',
+                    tab === item.id ? 'text-nomi-ink' : 'text-nomi-ink-40 hover:text-nomi-ink-80',
+                  )}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          )}
           {libraryTab ? <div ref={setLibraryToolbar} className="contents" data-library-toolbar={tab} /> : null}
           {tab === 'projects' && !firstRun ? (
             <>

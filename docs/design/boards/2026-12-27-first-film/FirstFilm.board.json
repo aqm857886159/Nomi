@@ -258,8 +258,7 @@
       "states": ["empty", "zh-en", "dark"],
       "component": { "file": "src/workbench/library/ProjectLibraryPage.tsx", "action": "modify" },
       "anchor": "未定",
-      "owner": "feat/newcomer-first-film",
-      "status": "in-progress"
+      "status": "implemented"
     },
     {
       "id": "first.toolbar-tour",

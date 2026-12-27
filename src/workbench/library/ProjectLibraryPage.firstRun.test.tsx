@@ -119,9 +119,15 @@ describe('库里一个项目都没有', () => {
     expect(at('data-library-first-run')).toBeNull()
   })
 
-  it('有项目的人：照旧是项目卡，片子从工具行的「新手引导」进', () => {
+  it('一个项目都没有时不露三个标签', () => {
+    show()
+    expect(page.querySelectorAll('[role="tab"]')).toHaveLength(0)
+  })
+
+  it('有项目的人：照旧是三个标签和项目卡，片子从工具行的「新手引导」进', () => {
     state.projects = [project]
     show()
+    expect(page.querySelectorAll('[role="tab"]')).toHaveLength(3)
     expect(at('data-library-first-run')).toBeNull()
     expect(page.querySelectorAll('[data-project-card]')).toHaveLength(1)
     act(() => at('data-library-tour')!.click())
