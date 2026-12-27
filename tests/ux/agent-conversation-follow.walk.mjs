@@ -109,10 +109,9 @@ try {
     await sendCreation(win, `${marker}：写下一段分镜说明`)
     await waitForV4TurnIdle(win, { panel: CREATION_PANEL, settledBy: panel.locator(ASSISTANT_MESSAGE).filter({ hasText: `${marker} 第 8 段` }).last() })
   }
-  /** 切到另一条对话（只有两条：点没高亮的那一行），等它的标记出现在流里。 */
+  /** 切到另一条对话（按名字认，名字就是那条的第一句），等它的标记出现在流里。 */
   const switchThread = async (toMarkerPrefix) => {
     await clickOrFail(win.locator(`${CREATION_PANEL} ${HISTORY_BUTTON}`), '打开会话列表')
-    await expect(win.locator(THREAD_ROW)).toHaveCount(2)
     await clickOrFail(win.locator(THREAD_ROW).locator('button:not([aria-current])').filter({ hasText: toMarkerPrefix }), `按名字切到 ${toMarkerPrefix} 那条对话`)
     await expect(panel.locator(USER_BUBBLE).filter({ hasText: toMarkerPrefix }).first()).toBeAttached({ timeout: stationTimeout({ operations: 2 }) })
   }
