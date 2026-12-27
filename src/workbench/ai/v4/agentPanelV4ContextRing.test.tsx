@@ -7,7 +7,6 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import type { LaneTidyAt } from '../../../../electron/shared/agentLane/laneContracts'
 import i18n from '../../../i18n'
 import { zhAgentPanelV4 as zh } from '../../../i18n/locales/agentPanelV4'
-import { fixedEditorOwner } from '../../../devlab/designLab/fixedEditorOwner'
 import { AgentPanelV4Composer } from './AgentPanelV4Composer'
 import { V4ContextRing, V4Tidied } from './AgentPanelV4Context'
 import type { ContextUsage } from './agentPanelV4Types'
@@ -151,14 +150,15 @@ describe('点开', () => {
 })
 
 it('装满了按发送：弹窗里说清为什么没发，发送钮跟着灰掉；弹窗关着、没写话、助手在回话时都不这样', () => {
+  const written = (text: string) => ({ id: 'fixed', subscribe: () => () => undefined, getSnapshot: () => text, write: () => undefined })
   const composer = (props: Partial<Parameters<typeof AgentPanelV4Composer>[0]>) => {
-    show(<AgentPanelV4Composer draft={fixedEditorOwner('再加一镜')} openPopover="context"
+    show(<AgentPanelV4Composer draft={written('再加一镜')} openPopover="context"
       context={{ usage: { ...USAGE, full: true, tidyAt: 'off' }, tidy: { onTidy: () => undefined, onTidyAt: () => undefined } }} {...props} />)
     return { why: find('[data-v4-context-held]')?.textContent, sendable: !(find('[data-v4-control="send"]') as HTMLButtonElement).disabled }
   }
   expect(composer({})).toEqual({ why: zh.contextFull, sendable: false })
   expect(composer({ openPopover: null })).toEqual({ why: undefined, sendable: true })
-  expect(composer({ draft: fixedEditorOwner('') })).toEqual({ why: undefined, sendable: false })
+  expect(composer({ draft: written('') })).toEqual({ why: undefined, sendable: false })
   expect(composer({ mode: 'running' })).toEqual({ why: undefined, sendable: true })
 })
 
