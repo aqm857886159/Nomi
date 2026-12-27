@@ -58,7 +58,7 @@ it('留着一句要新画面的话：价钱是他那一段的，连好回到那�
 
 it('左边是他手上那条片子的最后一眼；手上还没有片子，就是随包那条', async () => {
   const picture = async () => {
-    await vi.waitFor(() => expect(host.querySelector('[data-film-last-frame] :is(img, video)')).not.toBeNull(), { timeout: 5000 })
+    await act(async () => { await vi.dynamicImportSettled() })
     return host.querySelector<HTMLImageElement>('[data-film-last-frame] :is(img, video)')!.src
   }
   await show([])
