@@ -73,17 +73,17 @@ function OverflowItem({ id, groupId, priority, children }: { id: string; groupId
     const element = ref.current
     if (!element) return
     manager.addItem({ element, id, groupId, priority })
-    // 测量器只盯这一排自己的宽；按钮里的字换了、变宽了，得叫它重量一次。被它自己收起、放出来不算变宽，
-    // 否则一次收起又引出一轮重量，浏览器报「ResizeObserver loop」。
-    let measured = element.offsetWidth
+    // 测量器只盯这一排自己的宽；按钮里的字换了、变宽了，得叫它重量一次。
+    // 等到下一帧再量：重量可能把这颗收掉，在回调里当场收，等于一边量一边改，浏览器会报尺寸绕圈。
+    let frame = 0
     const width = new ResizeObserver(() => {
-      if (element.hasAttribute(DATA_OVERFLOWING) || element.offsetWidth === measured) return
-      measured = element.offsetWidth
-      manager.update()
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(manager.update)
     })
     width.observe(element)
     return () => {
       width.disconnect()
+      cancelAnimationFrame(frame)
       element.removeAttribute(DATA_OVERFLOWING)
       manager.removeItem(id)
     }
