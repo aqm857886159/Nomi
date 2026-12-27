@@ -14,13 +14,12 @@ import { LINT_GATE, PRE_PUSH_GATES, SCAN_TESTS, TAG_IN_MAIN_NOTICE, runNode, run
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
-const CARD = [
-  '## 设计卡',
-  '| ★1 用户怎么用 | 谁在什么时刻 | 创作者推送前就看到全部门岗结果以便当场改掉 | 人工 |',
-  '| ★2 谁说了算 | 状态归谁 | 门岗清单归 package.json 的 gates:contracts | git grep |',
-  '| ★3 一致与复用 | 同类别处 | 复用 pr-body-criteria，没有第二份定义 | git grep |',
-  '| ★4 全状态 | 每个状态 | 全过 红 取不到基线 无 PR 各一句话 | 截图 |',
-  '| ★9 验收与回滚 | 验收 | 本测试表加回滚 revert 本提交 | 命令 |',
+const BODY = [
+  '1. 做了什么：改一处说明',
+  '2. 创作者感觉到什么：没有变化',
+  '3. 怎么验的：本测试',
+  '4. 碰没碰钱和老项目：没碰',
+  '5. 删了什么：没有',
 ].join('\n')
 
 let work
@@ -110,7 +109,7 @@ function hookEnv(extra) {
 }
 const entry = () => path.join(work, 'scripts/pre-push-contracts.mjs')
 /** 起一次真入口；called = 这一次真被叫到的假命令。真钩子调用时 git 会传 <remote名> <url>，ref 行走 stdin。 */
-function prePush({ body = CARD, args = ['origin', 'https://example.invalid/r.git'], refLine, dispatched = true, red, env = {} } = {}) {
+function prePush({ body = BODY, args = ['origin', 'https://example.invalid/r.git'], refLine, dispatched = true, red, env = {} } = {}) {
   fs.writeFileSync(calls, '')
   const sha = git('rev-parse', 'HEAD')
   const result = spawnSync(process.execPath, [entry(), ...args], {
@@ -154,18 +153,15 @@ test('只改文档：代码那几道一道不叫；全过就放行', () => {
   assert.match(stderr, /CI 才是最终裁判/)
 })
 
-test('请求正文真的交到判据手里：英文标题红并点明要中文；缺格红；写全才绿', () => {
+test('请求正文真的交到判据手里：带着本机路径就红并点名，去掉才绿', () => {
   commitChange(DOC_CHANGE)
-  const english = prePush({ body: CARD.replace('## 设计卡', '## Design card') })
-  assert.equal(english.status, 1, english.stderr)
-  assert.match(english.stderr, /没有 `## 设计卡` 一节/)
-  assert.match(english.stderr, /英文标题/)
-  const empty = prePush({ body: '## 设计卡\n随便写写\n' })
-  assert.equal(empty.status, 1, empty.stderr)
-  assert.match(empty.stderr, /设计卡缺格：1、2、3、4、9/)
-  const full = prePush()
-  assert.equal(full.status, 0, full.stderr)
-  assert.match(full.stderr, /✅ check:pr-judgement/)
+  const leaked = prePush({ body: `${BODY}\n截图在 ${['', 'Users', 'someone', 'shot.png'].join('/')}` })
+  assert.equal(leaked.status, 1, leaked.stderr)
+  assert.deepEqual([...new Set(marked(leaked.stderr, '✖'))], ['check:pr-judgement'], leaked.stderr)
+  assert.match(leaked.stderr, /本机|个人路径/)
+  const clean = prePush()
+  assert.equal(clean.status, 0, clean.stderr)
+  assert.match(clean.stderr, /✅ check:pr-judgement/)
 })
 
 // ── 推的是什么 ────────────────────────────────────────────────────────────────────────────────
@@ -229,7 +225,7 @@ test('入口不接受缩小门集合的参数（只认 --list）', () => {
 test('手动跑可以用 NOMI_PR_BODY_FILE 给正文；文件读不了 = 明确报错退出，不是跳过', () => {
   commitChange(DOC_CHANGE)
   const bodyFile = path.join(path.dirname(work), 'body.md')
-  fs.writeFileSync(bodyFile, CARD)
+  fs.writeFileSync(bodyFile, BODY)
   const ok = prePush({ body: null, args: [], dispatched: false, env: { NOMI_PR_BODY_FILE: bodyFile } })
   assert.equal(ok.status, 0, ok.stderr)
   assert.match(ok.stderr, /PR 正文取自 NOMI_PR_BODY_FILE/)
