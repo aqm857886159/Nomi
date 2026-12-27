@@ -29,7 +29,7 @@ import { V4InterventionSlot, V4Queue, type V4InterventionHandlers } from './Agen
 import type { RejectFollowUpState } from './AgentPanelV4SlotShell'
 import { V4AssistantMessage, V4Thinking, V4UserBubble } from './AgentPanelV4Message'
 import { assistantFaultProblem } from '../lane/laneCommandFailure'
-import { V4LastExchange } from './AgentPanelV4ReceiptExchange'
+import { V4LastExchange, V4ReceiptUndoScope } from './AgentPanelV4ReceiptExchange'
 import { V4ErrorBar, V4Process, V4ReceiptNotice, V4ToolFailureRow, V4ToolGroup, V4ToolReceipt } from './AgentPanelV4Receipt'
 import { flowItemNotices } from './useDirectorPatchNotices'
 import { useStore } from 'zustand'
@@ -494,7 +494,7 @@ export function AgentPanelV4Panel({
     followLatest()
     onComposerSubmit?.(choice)
   }, [followLatest, onComposerSubmit])
-  return (
+  const panel = (
     <SpendOfferRowsContext.Provider value={spendOfferRows}>
       <section
         // `overflow-clip` 而不是 `overflow-hidden`：hidden 仍然是一个**可以被程序滚动**的
@@ -630,6 +630,7 @@ export function AgentPanelV4Panel({
       </section>
     </SpendOfferRowsContext.Provider>
   )
+  return <V4ReceiptUndoScope rows={rows} conversationKey={conversationKey}>{panel}</V4ReceiptUndoScope>
 }
 
 /**
