@@ -9,6 +9,7 @@ import type { ArchetypeRegionEdit, ModelArchetype } from '../../../../electron/s
 import { ASPECT_RATIO_META_KEYS } from '../../../../electron/shared/aspectRatioValue'
 import { modesInTask } from '../../../../electron/shared/modelArchetypes/modeForInputs'
 import { GENERIC_REFERENCE_KEYS } from '../../../../electron/shared/modelArchetypes/referenceKeys'
+import { blobToDataUrl } from '../../../lib/removeBackground'
 import { modelText } from '../../ai/systemPrompt/modelText'
 import { getGenerationNodeExecutionKind } from '../model/generationNodeKinds'
 import type { GenerationCanvasNode, GenerationNodeResult } from '../model/generationCanvasTypes'
@@ -31,6 +32,8 @@ export type RegionEditRequest = Readonly<{
   meta: Readonly<Record<string, unknown>>
   paint: Readonly<Pick<ArchetypeRegionEdit, 'key' | 'paint'> & { url: string }>
 }>
+/** 冻住了、圈图还没画：发送只收画好的那种，漏画一步在类型上就过不去。 */
+export type FrozenRegionEdit = Omit<RegionEditRequest, 'paint'> & Readonly<{ paint: Omit<RegionEditRequest['paint'], 'url'> }>
 
 /** 一次只要一张；比例固定跟原图（留着卡上选的比例，新旧两版就对不上）；台词只跟着整张画走。 */
 const DROPPED_META_KEYS: ReadonlySet<string> = new Set(['n', 'dialogue', ...ASPECT_RATIO_META_KEYS])
@@ -121,15 +124,14 @@ export function drawRegionPaint(context: PaintContext, paint: ArchetypeRegionEdi
   context.fillRect(box.x, box.y, box.width, box.height)
 }
 
-/** 只有几条直边、和原图同尺寸的 PNG，几 KB；就地带着走，不落进项目素材。 */
-function paintToPng(paint: ArchetypeRegionEdit['paint'], rect: RegionRect, size: PixelSize): string {
-  const canvas = document.createElement('canvas')
-  canvas.width = size.width
-  canvas.height = size.height
+/** 照冻住的那一份画圈：只有几条直边、和原图同尺寸的 PNG，几 KB；就地带着走，不落进项目素材。编码是异步的，不卡界面。 */
+export async function paintRegionEdit(frozen: FrozenRegionEdit): Promise<RegionEditRequest> {
+  const { source, rect, paint } = frozen
+  const canvas = new OffscreenCanvas(source.width, source.height)
   const context = canvas.getContext('2d')
   if (!context) throw new Error('region paint: no 2d context')
-  drawRegionPaint(context, paint, rect, size)
-  return canvas.toDataURL('image/png')
+  drawRegionPaint(context, paint.paint, rect, source)
+  return { ...frozen, paint: { ...paint, url: await blobToDataUrl(await canvas.convertToBlob({ type: 'image/png' })) } }
 }
 
 /** 给模型的那句话：说清圈的意思、只动哪里。创作者写的原样放进去。 */
@@ -154,8 +156,7 @@ const sourceTier = (size: PixelSize): string => size.width * size.height <= 1024
 /** 点下去那一刻：把那一版、圈、那句话、模型和参数冻成一次请求。冻不成就说为什么，不退成整张重画。 */
 export function freezeRegionEdit(
   input: Readonly<{ node: GenerationCanvasNode; size: PixelSize | null; rect: RegionRect; text: string; meta: Record<string, unknown>; spec: ArchetypeRegionEdit }>,
-  render: typeof paintToPng = paintToPng,
-): RegionEditRequest | RegionEditBlock {
+): FrozenRegionEdit | RegionEditBlock {
   const { node, size, rect, spec } = input
   const source = regionEditSourceOf(node)
   if (!source || !size) return 'no-picture'
@@ -166,7 +167,7 @@ export function freezeRegionEdit(
     rect,
     text: input.text.trim(),
     meta: spec.keepsSourceSize ? { ...input.meta, resolution: sourceTier(size) } : input.meta,
-    paint: { key: spec.key, paint: spec.paint, url: render(spec.paint, rect, size) },
+    paint: { key: spec.key, paint: spec.paint },
   }
 }
 

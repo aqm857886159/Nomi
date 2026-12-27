@@ -13,7 +13,7 @@ import { peekRegionBefore, useMeasuredRegionSource, useRegionSourceSize, type Re
 
 const WHOLE: RegionRect = { x: 0, y: 0, width: 1, height: 1 }
 /** 只问价、不发送：圈图的内容不影响价，用一个不存在的地址占位，不为问价去画一张。 */
-const PRICED_PAINT = (): string => 'nomi-local://asset/region-paint-price-placeholder.png'
+const PRICED_PAINT = 'nomi-local://asset/region-paint-price-placeholder.png'
 const NO_CONTROLS: DynamicModelControl[] = []
 
 export type RegionEditOffer = Readonly<{
@@ -50,8 +50,8 @@ export function useRegionEditOffer({ node, draft, options, readMappings }: {
   const text = draft.text.trim()
   const priced = React.useMemo(() => {
     if (!node || !pick) return null
-    const request = freezeRegionEdit({ node, size, rect: WHOLE, text: '', meta: pick.meta, spec: pick.spec }, PRICED_PAINT)
-    return typeof request === 'string' ? null : request
+    const frozen = freezeRegionEdit({ node, size, rect: WHOLE, text: '', meta: pick.meta, spec: pick.spec })
+    return typeof frozen === 'string' ? null : { ...frozen, paint: { ...frozen.paint, url: PRICED_PAINT } }
   }, [node, pick, size])
   const cost = useRegionEditCost(node, priced, { idle: !busy })
 
@@ -68,9 +68,9 @@ export function useRegionEditOffer({ node, draft, options, readMappings }: {
     if (missing || !node || !pick || !draft.rect) return
     peekRegionBefore(null)
     // 发出去的圈图按量过的原图画（卡上记的大小只够判断收不收）。
-    const request = freezeRegionEdit({ node, size: measured, rect: draft.rect, text, meta: pick.meta, spec: pick.spec })
-    if (typeof request === 'string') throw new Error(t('generationCommon.regionEdit.failed'))
-    await sendRegionEdit(node.id, request)
+    const frozen = freezeRegionEdit({ node, size: measured, rect: draft.rect, text, meta: pick.meta, spec: pick.spec })
+    if (typeof frozen === 'string') throw new Error(t('generationCommon.regionEdit.failed'))
+    await sendRegionEdit(node.id, frozen)
   }
   return { choice, pick, controls, cost, busy, blocked, missing, send }
 }

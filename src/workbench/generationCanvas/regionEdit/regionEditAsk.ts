@@ -10,7 +10,7 @@ import type { VendorMappingsReader } from '../nodes/controls/useChannelCreateBod
 import { confirmAndRunNode } from '../runner/generationRunController'
 import type { GenerationRunOutcome } from '../runner/generationRunOutcome'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
-import type { RegionEditRequest } from './regionEdit'
+import { paintRegionEdit, type FrozenRegionEdit } from './regionEdit'
 import { regionDraftKey } from './regionEditSession'
 
 export type RegionEditAsk = Readonly<{
@@ -63,18 +63,25 @@ export function askRegionEdit(input: Omit<RegionEditAsk, 'nodeId' | 'draftKey' |
   })
 }
 
+/** 按下去了、还没开跑的那几张卡：画圈要一小会儿，这期间再点一下不能多发一份。 */
+const starting = new Set<string>()
+
 /** 他按下去的那一下。助手正问着这张，这一下就是回答。 */
-export async function sendRegionEdit(nodeId: string, request: RegionEditRequest): Promise<GenerationRunOutcome> {
+export async function sendRegionEdit(nodeId: string, frozen: FrozenRegionEdit): Promise<GenerationRunOutcome> {
+  if (starting.has(nodeId)) return 'nothing-to-run'
+  starting.add(nodeId)
   const id = useRegionEditAsks.getState().asks.find((ask) => ask.nodeId === nodeId)?.id
   if (id) useRegionEditAsks.setState((state) => ({ asks: state.asks.map((ask) => (ask.id === id ? { ...ask, sending: true } : ask)) }))
   const answer = (outcome: GenerationRunOutcome): void => { if (id) answerRegionEditAsk(id, outcome) }
   // 「开跑了」只认 onStarted：提交前就停下的那几种，不能对助手说成已经发出去、正在扣钱。
   let missed: GenerationRunOutcome = 'unavailable'
   try {
-    const outcome = await confirmAndRunNode(nodeId, { initiator: 'user', regionEdit: request, onStarted: () => answer('started') })
+    const regionEdit = await paintRegionEdit(frozen)
+    const outcome = await confirmAndRunNode(nodeId, { initiator: 'user', regionEdit, onStarted: () => { starting.delete(nodeId); answer('started') } })
     if (outcome === 'declined') missed = outcome
     return outcome
   } finally {
+    starting.delete(nodeId)
     answer(missed)
   }
 }

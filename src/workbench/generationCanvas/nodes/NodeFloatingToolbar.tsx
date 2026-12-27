@@ -180,22 +180,27 @@ type ToolbarButtonProps = {
   className?: string
   /** 走查 / 单测按它找这颗钮（`data-toolbar-action`），不靠文案。 */
   actionId?: string
+  /** 开关钮：此刻是不是按下的（给了才报 aria-pressed、才有按下的底）。 */
+  pressed?: boolean
+  onPointerDown?: (event: React.PointerEvent<HTMLButtonElement>) => void
   onClick?: (event: React.MouseEvent) => void
   draggable?: boolean
   onDragStart?: (event: React.DragEvent<HTMLButtonElement>) => void
 }
 
 /** 带文字的工具栏按钮（定妆 / 裁剪 / 下载 / 抽首帧…）。 */
-export function ToolbarButton({ icon, label, accent, disabled, ariaBusy, title, ariaLabel, className, actionId, onClick }: ToolbarButtonProps): JSX.Element {
+export function ToolbarButton({ icon, label, accent, disabled, ariaBusy, title, ariaLabel, className, actionId, pressed, onPointerDown, onClick }: ToolbarButtonProps): JSX.Element {
   return (
     <button
       type="button"
       data-toolbar-action={actionId}
-      className={cn(toolbarButtonClass(accent), 'gap-1.5 px-2.5', accent && 'font-medium', className)}
+      className={cn(toolbarButtonClass(accent), 'gap-1.5 px-2.5', accent && 'font-medium', pressed && 'bg-nomi-ink-05 text-nomi-ink', className)}
       title={title}
       aria-label={ariaLabel ?? label}
       aria-busy={ariaBusy || undefined}
+      aria-pressed={pressed}
       disabled={disabled}
+      onPointerDown={onPointerDown}
       onClick={onClick}
     >
       {icon}
