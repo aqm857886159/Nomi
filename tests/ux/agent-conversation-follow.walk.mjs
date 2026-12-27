@@ -16,7 +16,7 @@ import path from 'node:path'
 import { clickOrFail, expect, expectAbsent, proveProbe, screenshotSettled } from './_assert.mjs'
 import { FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
 import {
-  ASSISTANT_MESSAGE, COLLAPSE_BUTTON, COLLAPSED_DOCK, COMPOSER, CREATION_PANEL, HISTORY_BUTTON, THREAD_MENU, USER_BUBBLE, V4_FLOW,
+  ASSISTANT_MESSAGE, COLLAPSE_BUTTON, COLLAPSED_DOCK, COMPOSER, CREATION_PANEL, HISTORY_BUTTON, THREAD_ROW, USER_BUBBLE, V4_FLOW,
   chooseAssistantModel, createRuntimeWalk, expandResidentPanel, newConversation, sendCreation, waitForV4TurnIdle,
 } from './agent-runtime-walk-support.mjs'
 import { uiText } from './full-walk/invariants.mjs'
@@ -108,16 +108,11 @@ try {
     await sendCreation(win, `${marker}：写下一段分镜说明`)
     await waitForV4TurnIdle(win, { panel: CREATION_PANEL, settledBy: panel.locator(ASSISTANT_MESSAGE).filter({ hasText: `${marker} 第 8 段` }).last() })
   }
-  const threadRows = (locale) => win.locator(`${THREAD_MENU} > div:has(> button[aria-label="${uiText(locale, 'agentResident.removeThread')}"])`)
   /** 切到另一条对话（只有两条：点没高亮的那一行），等它的标记出现在流里。 */
-  const switchThread = async (locale, toMarkerPrefix) => {
+  const switchThread = async (toMarkerPrefix) => {
     await clickOrFail(win.locator(`${CREATION_PANEL} ${HISTORY_BUTTON}`), '打开会话列表')
-    const rows = threadRows(locale)
-    await expect(rows).toHaveCount(2)
-    const classes = await rows.evaluateAll((nodes) => nodes.map((node) => String(node.className)))
-    const inactive = classes.findIndex((name) => !name.includes('bg-nomi-accent-soft'))
-    if (inactive < 0) throw new Error(`会话列表里两行都高亮着：${JSON.stringify(classes)}`)
-    await clickOrFail(rows.nth(inactive).locator('button').first(), `切到 ${toMarkerPrefix} 那条对话`)
+    await expect(win.locator(THREAD_ROW)).toHaveCount(2)
+    await clickOrFail(win.locator(THREAD_ROW).locator('button:not([aria-current])').filter({ hasText: toMarkerPrefix }), `按名字切到 ${toMarkerPrefix} 那条对话`)
     await expect(panel.locator(USER_BUBBLE).filter({ hasText: toMarkerPrefix }).first()).toBeAttached({ timeout: stationTimeout({ operations: 2 }) })
   }
   /** 挂载时可能还没执行滚到底的 RAF。保留初值，逐帧检查 250ms 内落底且不回弹，1 秒时复核。 */
@@ -178,18 +173,18 @@ try {
   /** 一轮：切线程落点（A→B→A，离开 B 时人翻在半路）、收起 / 展开还原、往上翻时不被拽 + 回到最新、流式跟随、往上翻着发送回到底。 */
   async function round(locale, label) {
     // ① 切线程落点。当前在 B 的底部。
-    await switchThread(locale, 'CF-A-')
+    await switchThread('CF-A-')
     const toA = await landing()
     record(label, 'switch-B-to-A-lands-at-bottom', landedAtBottom(toA), toA)
     await shot(`${label}-switch-to-A`)
-    await switchThread(locale, 'CF-B-')
+    await switchThread('CF-B-')
     const toB = await landing()
     record(label, 'switch-A-to-B-lands-at-bottom', landedAtBottom(toB), toB)
     await shot(`${label}-switch-to-B`)
     // 离开 B 时人正翻在半路：切回 A 仍要落到底（不把 B 的「我在读」带过去）。
     await wheel(-1200)
     const leftB = await geometry()
-    await switchThread(locale, 'CF-A-')
+    await switchThread('CF-A-')
     const backToA = await landing()
     record(label, 'switch-back-to-A-after-reading-B-midway-lands-at-bottom', landedAtBottom(backToA), { leftBGap: leftB.gap, ...backToA })
     await shot(`${label}-switch-back-to-A`)

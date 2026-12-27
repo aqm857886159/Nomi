@@ -10,7 +10,6 @@ import { projectDomainProblem, type NomiProblemIdentity } from '../../../../elec
 import type { PreconditionSet } from '../../../../electron/shared/capabilityTargeting'
 import { laneClient, type LaneCommandResult } from '../lane/laneClient'
 import { deleteLaneWithUndo } from '../lane/pendingLaneDeletes'
-import { showUndoToast } from '../../../utils/showUndoToast'
 import { openFeedbackFor } from '../../../ui/community/FeedbackButton'
 import { withProjectAction } from '../../project/projectCanvasReadSurface'
 import { useWorkbenchStore } from '../../workbenchStore'
@@ -407,8 +406,7 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
     newThread: () => run(() => checked(laneClient.createLane(newLaneName()))),
     activateThread: (name) => run(() => checked(laneClient.selectLane(name))),
     removeThread: (name) => deleteLaneWithUndo({
-      name, client: laneClient, newLaneName, checked, showUndoToast,
-      message: t('agentResident.threadDeleted', { name: name === 'main' ? t('agentResident.untitledThread') : name }),
+      name, client: laneClient, newLaneName, checked,
       onError: error => setFailure(projectActionFailure(error, t)),
     }),
     undoTool: (toolCallId) => {

@@ -931,6 +931,8 @@ export default {
           '0%, 100%': { opacity: '0.5' },
           '50%': { opacity: '0.8' },
         },
+        // 「已删 · 撤销」那一行的底色慢慢走满：走满 = 真删（时长与 pendingLaneDeletes 的 LANE_UNDO_MS 同一个数，有测试对着）。
+        'nomi-undo-fill': { from: { transform: 'scaleX(0)' }, to: { transform: 'scaleX(1)' } },
         // 窗口拉宽跨回窄窗阈值（WindowNarrow 板 agent.collapse-motion）：面板从右侧展回停靠栏（拉窄时收进顶栏入口，不播动画）。
         // 每次跨阈值**只播一次**，减弱动效时由调用处的 motion-safe: 直接换掉。
         'nomi-agent-dock-in': {
@@ -943,6 +945,7 @@ export default {
         'nomi-panel-pop': 'nomi-panel-pop var(--nomi-duration-fast) var(--nomi-ease-out)',
         'remove-bg-pulse': 'remove-bg-pulse 1.2s var(--nomi-ease-in-out) infinite',
         'remove-bg-pulse-slow': 'remove-bg-pulse 1.5s var(--nomi-ease-in-out) infinite',
+        'nomi-undo-fill': 'nomi-undo-fill 5s linear both',
         'nomi-agent-dock-in': 'nomi-agent-dock-in var(--nomi-duration-normal) var(--nomi-ease-out) 1',
       },
       // 层级刻度由 NOMI_OVERLAY_Z_INDEX 派生（见 src/design/overlayLayers.ts）。

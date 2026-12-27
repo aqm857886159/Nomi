@@ -37,11 +37,12 @@ export const COLLAPSED_DOCK = NOMI_ENTRY_COLLAPSED
 export const PANEL_ERROR = '[data-agent-error="true"]'
 export const THREAD_MENU = '[data-agent-thread-menu="true"]'
 /**
- * 对话列表里「一条对话」那一行。菜单的直接子 `div` 不全是对话：第一格是表头（「对话 · 新对话」），
- * 414bf19a9（2026-09-10）起末尾还多一格「查看轨迹」——数 `> div` 会把它也数进去。
- * 认行的判据是这一行自己带的那颗「删除对话」钮。
+ * 对话列表里「一条对话」那一行，值是它的 laneName（main = 项目自带的第一条）。行上写的名字是创作者说的第一句话，
+ * 换一句就变，所以认行不认字。删掉还能撤的那几秒，这一行原地换成 THREAD_DELETED。
  */
-export const THREAD_ROW = `${THREAD_MENU} > div:has(> button[aria-label="删除对话"])`
+export const THREAD_ROW = `${THREAD_MENU} [data-agent-thread-row]`
+export const threadRow = (laneName) => `${THREAD_MENU} [data-agent-thread-row="${laneName}"]`
+export const THREAD_DELETED = `${THREAD_MENU} [data-agent-thread-deleted]`
 
 /**
  * 创作文档的正文。认的是编辑器自带的 `data-creation-editor` 锚，不是无障碍名：无障碍名跟着界面语言变
@@ -461,17 +462,9 @@ export async function newConversation(win, panel) {
   await clickOrFail(win.locator(THREAD_MENU).getByRole('button', { name: '新对话', exact: true }), '当前 Agent 新对话')
 }
 
-export async function selectConversation(win, panel, title) {
+export async function selectConversation(win, panel, laneName) {
   await clickOrFail(win.locator(`${panel} ${HISTORY_BUTTON}`), '当前 Agent 会话列表')
-  await clickOrFail(win.locator(THREAD_MENU).getByRole('button', { name: title, exact: true }), `恢复当前 Agent 会话 ${title}`)
-}
-
-/** Select the actual rendered lane row when its title is intentionally empty. */
-export async function selectConversationAt(win, panel, index) {
-  await clickOrFail(win.locator(`${panel} ${HISTORY_BUTTON}`), '当前 Agent 会话列表')
-  // 菜单第一行是「历史会话 / 新对话」那条头，线程行从第二个 div 起。
-  const rows = win.locator(`${THREAD_MENU} > div`)
-  await clickOrFail(rows.nth(index + 1).getByRole('button').first(), `恢复当前 Agent 第 ${index + 1} 个会话`)
+  await clickOrFail(win.locator(threadRow(laneName)).getByRole('button').first(), `恢复当前 Agent 会话 ${laneName}`)
 }
 
 /**

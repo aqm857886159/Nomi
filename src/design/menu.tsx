@@ -237,8 +237,12 @@ export type WorkbenchContextMenuProps = WorkbenchMenuSkinProps & {
 /** 面板与项的默认皮肤 = 2026-08-20 用户拍板的节点右键菜单那一套。 */
 // max-height 用 Radix 量出来的「这一边还剩多高」：两边都放不下时菜单收高度、里面滚动，而不是被推回去压住锚点。
 // 用 popper 层的变量名——DropdownMenu 与 ContextMenu 各自的别名都映射到它，一处兼容两个 Root。
-const CONTENT_CLASS =
-  'grid gap-0.5 p-[6px] border border-workbench-border rounded-nomi bg-nomi-paper shadow-workbench-pop max-h-[var(--radix-popper-available-height,100vh)] overflow-y-auto'
+/** 菜单的壳：底色、线、圆角、影子。不是菜单但长得该和菜单一样的小窗（助手的历史）用同一份，不另配颜色。 */
+export const WORKBENCH_MENU_PANEL_CLASS = 'p-[6px] border border-workbench-border rounded-nomi bg-nomi-paper shadow-workbench-pop'
+const CONTENT_CLASS = cn(
+  'grid gap-0.5 max-h-[var(--radix-popper-available-height,100vh)] overflow-y-auto',
+  WORKBENCH_MENU_PANEL_CLASS,
+)
 const ITEM_CLASS = cn(
   'group/menu-item inline-flex items-center justify-between gap-2 w-full min-h-8 px-2 rounded-nomi',
   'font-[inherit] text-caption text-workbench-ink outline-none select-none cursor-pointer',
@@ -251,7 +255,7 @@ const ITEM_CLASS = cn(
 // disabled 态不挂 data-danger，由 data-[disabled] 正常走灰字。
 const DANGER_ITEM_CLASS = 'data-[danger]:text-workbench-danger data-[danger]:[&_svg]:text-workbench-danger'
 const SHORTCUT_CLASS = 'text-nomi-ink-40 tabular-nums'
-const SEPARATOR_CLASS = 'h-px my-1 mx-2 bg-nomi-line'
+export const WORKBENCH_MENU_SEPARATOR_CLASS = 'h-px my-1 mx-2 bg-nomi-line'
 const GROUP_LABEL_CLASS = 'px-2 py-1 text-micro text-workbench-muted select-none'
 /**
  * 分段与单选组的盒子也要是一列 grid，和面板本身同一个间距。项是 `inline-flex`：直接挂在面板（grid）下
@@ -370,7 +374,7 @@ function renderNodes(nodes: readonly WorkbenchMenuNode[], ctx: RenderContext): R
       return (
         <p.Separator
           key={node.id}
-          className={cn(SEPARATOR_CLASS, ctx.separatorClassName)}
+          className={cn(WORKBENCH_MENU_SEPARATOR_CLASS, ctx.separatorClassName)}
         />
       )
     }
