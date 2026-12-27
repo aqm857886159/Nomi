@@ -249,6 +249,7 @@ export function createLaneHostDrive(deps: {
         turn.onMessageEnd(op.id, message);
         let stamp: LaneTracePublish | undefined;
         if (message.role === 'user' || isLaneInputMessage(message)) {
+          composer.changeInput(message, entry.timestamp);
           if (op.turnId === undefined) {
             begin(op, entry);
             return;
@@ -384,6 +385,7 @@ export function createLaneHostDrive(deps: {
       }
     } finally {
       const endedAt = Date.now();
+      composer.changeInput();
       liveOperation = null;
       await flushDeferredNotes();
       publish(op.turnId === undefined ? undefined

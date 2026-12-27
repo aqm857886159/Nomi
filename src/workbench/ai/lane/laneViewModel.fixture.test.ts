@@ -26,6 +26,7 @@ const labels: LaneViewModelLabels = {
   retryLabel: (attempt, maxAttempts) => `[retry ${attempt}/${maxAttempts}]`,
   attachmentUnavailable: '[attachment-unavailable]',
   answered: '[answered]',
+  rereadAfterHandEdit: '[reread-after-hand-edit]',
   skillLabel: (key) => `[skill:${key}]`,
 }
 
