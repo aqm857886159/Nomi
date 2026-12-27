@@ -36,6 +36,8 @@ import { resolveStoryboardShotLabel } from '../../../../electron/shared/canvas/s
 import { nodePointerSummaryFacts } from '../pointer/nodePointerFace'
 import { revealNodeFromChat } from '../pointer/revealNodeFromChat'
 import { carriedReferences, shotsLeftWithoutReferences } from '../../generationCanvas/model/referenceInputSlots'
+import { setShotDropped } from '../../generationCanvas/nodes/shotTable/shotTableActions'
+import { isDroppedShot, shotLearnedFrom } from '../../../../electron/shared/canvas/remake'
 import { projectSpendCard, spendCardStoppedMessage, type SpendCardModel, type SpendCardShotFacts } from './agentPanelSpendCard'
 import { spendActionFailureCopy, type SpendActionOutcome } from './spendCardFailure'
 import { missingCardReasonOfUnreadable, missingInterventionCard } from './missingInterventionCard'
@@ -93,6 +95,17 @@ function precheckSignature(state: CanvasTables, ids: string, memo: { current: Si
   })
 }
 
+/** 他在拆解表里说了「不拍了」的那几个节点。 */
+function droppedSignature(state: CanvasTables, ids: string, memo: { current: SignatureMemo | null }): string {
+  return memoSignature(state, ids, memo, () => {
+    const byId = new Map(state.nodes.map((node) => [node.id, node]))
+    return ids.split('\n').filter((id) => {
+      const node = byId.get(id)
+      return node ? isDroppedShot(node, (other) => byId.get(other)) : false
+    }).join('\n')
+  })
+}
+
 /** 还没决定的那几镜里，别的都带着参考、就它没带的那几个节点（读的是节点此刻真会带的参考）。 */
 function bareSignature(state: CanvasTables, ids: string, memo: { current: SignatureMemo | null }): string {
   return memoSignature(state, ids, memo, () => [...shotsLeftWithoutReferences(new Map(ids.split('\n').flatMap((id) => {
@@ -122,6 +135,10 @@ export function useAgentPanelSpendCard(read: PendingSpendRead | undefined): Agen
   const blocked = React.useMemo(() => new Map<string, GenerationHandOverFailure>(precheckKey ? JSON.parse(precheckKey) as Array<[string, GenerationHandOverFailure]> : []), [precheckKey])
   const bareMemo = React.useRef<SignatureMemo | null>(null)
   const bareKey = useGenerationCanvasStore((state) => (canvasReady && undecidedIds ? bareSignature(state, undecidedIds, bareMemo) : ''))
+  const shotNodeIds = nodeIds.filter(Boolean).join('\n')
+  const droppedMemo = React.useRef<SignatureMemo | null>(null)
+  const droppedKey = useGenerationCanvasStore((state) => (canvasReady && shotNodeIds ? droppedSignature(state, shotNodeIds, droppedMemo) : ''))
+  const droppedIds = React.useMemo(() => new Set(droppedKey.split('\n').filter(Boolean)), [droppedKey])
   const designs = useWorkbenchStore((state) => state.storyboardDesignsByDocumentId)
   const modelLabel = useModelLabels()
   // 逐镜价：每一镜问的就是它发送键问的那一份请求（同一条 IPC、同一个价目主人），印法也跟着键上选的单位走。
@@ -149,8 +166,9 @@ export function useAgentPanelSpendCard(read: PendingSpendRead | undefined): Agen
       price: pricedItem?.price ?? null,
       ...(precheck ? { blocked: precheck } : {}),
       ...(bare ? { bare } : {}),
+      ...(shot.nodeId && droppedIds.has(shot.nodeId) ? { dropped: true } : {}),
     }
-  }), [shots, nodes, canvasReady, designs, modelLabel, blocked, bareKey, priced, t])
+  }), [shots, nodes, canvasReady, designs, modelLabel, blocked, bareKey, droppedIds, priced, t])
 
   // ── 卡上这一下的状态（只有「在路上」与「正在停」两样，其余全读宿主与节点）──
   const [busy, setBusy] = React.useState(false)
@@ -321,9 +339,34 @@ export function useAgentPanelSpendCard(read: PendingSpendRead | undefined): Agen
       })
   }, [t])
 
+  // 照着片子拍的镜，「拍不拍」只有拆解表里那一份名单说了算；宿主那本账跟着它改（助手读到的回执、「生成剩下 N 段」都读那本账）。
+  // 出价来之前就划掉的、卡开着的时候在表里划掉 / 找回的，走的都是这一处。宿主不收就留个日志：卡上已经不数它，交接那一步也不发它。
+  // 一份出价里每一镜只问一次：改成了主进程会推一份新的来，没改成也不追着问。
+  const mirrored = React.useRef(new WeakMap<PendingSpendConfirm, Set<string>>())
+  React.useEffect(() => {
+    if (!pending || !canvasReady || busy) return
+    const card = pending.shots.find((shot, index) => {
+      const node = nodes[index]
+      if (!node || !shotLearnedFrom(node.meta)) return false
+      const behind = droppedIds.has(node.id) ? shot.offer === 'undecided' || shot.offer === 'not_sent' : shot.offer === 'removed'
+      return behind && !mirrored.current.get(pending)?.has(shot.shotId)
+    })
+    if (!card) return
+    const removing = card.offer !== 'removed'
+    mirrored.current.set(pending, (mirrored.current.get(pending) ?? new Set()).add(card.shotId))
+    void (removing ? productionRunApi.removeSpendShot : productionRunApi.restoreSpendShot)(pending.projectId, pending.operationId, pending.quoteId, card.shotId, cardIdentity(pending))
+      .then((result) => { if (!result.ok) logRendererWarn('spend-drop-not-mirrored', { code: result.message ?? result.code, reason: result.reason }) })
+      .catch((error: unknown) => logRendererWarn('spend-drop-not-mirrored', { code: 'ipc' }, error))
+  }, [pending, nodes, droppedIds, canvasReady, busy])
+
   const exclusion = React.useCallback((shotId: string, restore: boolean): void => {
     const target = pendingRef.current
     if (!target) return
+    const shotNodeId = target.shots.find((shot) => shot.shotId === shotId)?.nodeId
+    if (shotNodeId && shotLearnedFrom(shownNodes.current.find((node) => node?.id === shotNodeId)?.meta)) {
+      setShotDropped(shotNodeId, !restore)
+      return
+    }
     act(target, () => (restore ? productionRunApi.restoreSpendShot : productionRunApi.removeSpendShot)(target.projectId, target.operationId, target.quoteId, shotId, cardIdentity(target)))
   }, [act])
 

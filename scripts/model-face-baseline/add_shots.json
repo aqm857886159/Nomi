@@ -12,12 +12,6 @@
       "arguments": {
         "aspectRatio": "16:9",
         "media": "video",
-        "options": [
-          {
-            "name": "resolution",
-            "value": "720p"
-          }
-        ],
         "shots": [
           {
             "durationSec": 5,
@@ -58,8 +52,13 @@
         "description": "Seconds",
         "type": "number"
       },
+      "filmNote": {
+        "description": "2 lines: what was cut; biggest change",
+        "pattern": "\\S",
+        "type": "string"
+      },
       "filmTableId": {
-        "description": "Shot table of the film these learn from",
+        "description": "Shot table of the film followed",
         "pattern": "\\S",
         "type": "string"
       },
@@ -132,7 +131,7 @@
               "type": "number"
             },
             "filmRowIds": {
-              "description": "Its rows there, e.g. fact-3",
+              "description": "Rows there, e.g. fact-3",
               "items": {
                 "pattern": "\\S",
                 "type": "string"

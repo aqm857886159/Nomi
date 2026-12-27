@@ -2,15 +2,15 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "video.take-apart",
-  "description": "Take a finished film on the canvas apart into a shot table: each shot's length, picture, spoken words and on-screen text. To make something like an existing film, or to study its shots, rhythm or script. Do it yourself. A finished table is on the canvas: look_at_canvas. One clip's speech: read_transcript. Long films show the user a quote first. While shots are still being read, call again.",
+  "description": "Take a film on the canvas apart into a shot table: each shot's length, picture, speech and on-screen text. To make something like an existing film, or study its shots or script. Do it yourself. Table already on canvas: look_at_canvas. One clip's speech: read_transcript. Long films quote the user first. Shots still being read: call again.",
   "effect": "reversible_local",
   "effectGroups": null,
   "examples": [
     {
       "arguments": {
-        "nodeId": "node-video-1"
+        "nodeId": "video-1"
       },
-      "when": "Study the film the user dropped in:"
+      "when": "User dropped a film in:"
     }
   ],
   "execution": {

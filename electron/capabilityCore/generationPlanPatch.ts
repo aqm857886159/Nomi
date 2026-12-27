@@ -22,6 +22,8 @@ import { generationCandidateSchema, type ShotAddress, type ShotRevision, type St
 import { generationTaskReference } from "../shared/agentCapabilities/taskReference";
 import { mergeNamedParameters, parameterChanges } from "../shared/generationParameterPatch";
 import type { ReferenceDemand } from "../shared/canvas/edgeAdmission";
+import { filmAndClipSeconds, type ShotLearnedFrom } from "../shared/storyboard/storyboardPlan";
+import { paramSeconds } from "../shared/videoCapabilities/paramValue";
 import { resolveAnchorIds } from "../shared/visualAnchorKind";
 import { resolveGenerationPatchTarget } from "../productionRun/productionGenerationPlanEdits";
 
@@ -356,7 +358,7 @@ function recordObject(value: unknown, label: string): Record<string, unknown> {
 export async function executeCanvasPlanPatchBatch<Op extends {
   operationId: string;
   candidate: PlanCandidate;
-  shots?: ReadonlyArray<{ shotId: string; role?: string; anchorKind?: string; candidate: PlanCandidate }>;
+  shots?: ReadonlyArray<{ shotId: string; role?: string; anchorKind?: string; learnedFrom?: ShotLearnedFrom; candidate: PlanCandidate }>;
 }>(input: {
   current: Op;
   params: Record<string, unknown>;
@@ -395,8 +397,12 @@ export async function executeCanvasPlanPatchBatch<Op extends {
       const userPatch: Partial<Omit<PlanCandidate, "candidateId" | "revision">> = patchedReferences === undefined
         ? patchRest
         : { ...patchRest, references: input.resolvePatchReferences(projectId, patchedReferences) };
+      // 照着片子拍的一镜改秒数，改的是它在片子里占几秒；拍几秒跟着往上取整。
+      const film = targetShot?.learnedFrom && filmAndClipSeconds(targetShot.learnedFrom, paramSeconds(patchRest.parameters));
+      if (film?.clipSeconds) userPatch.parameters = { ...userPatch.parameters, duration: film.clipSeconds };
       const resolved = resolvePlanPatch({
-        baseCandidate, role: targetShot?.role, storyboard: patchedStoryboard,
+        baseCandidate, role: targetShot?.role,
+        storyboard: film?.clipSeconds ? { ...patchedStoryboard, learnedFrom: film.learnedFrom } : patchedStoryboard,
         userPatch,
         resolveAsset: input.resolveAsset,
         registry: input.registry,
@@ -417,7 +423,7 @@ export async function executeCanvasPlanPatchBatch<Op extends {
         ...(userPatch.prompt !== undefined && userPatch.prompt !== baseCandidate.prompt ? ["prompt"] : []),
         ...(title !== undefined && title !== previousTitle ? ["title"] : []),
         ...(userPatch.references !== undefined ? ["references"] : []),
-        ...(story && Object.keys(story).length ? ["storyboard"] : []),
+        ...(story && patchedStoryboard && Object.keys(patchedStoryboard).length ? ["storyboard"] : []),
         ...(resolved.changeset?.modelChanged ? ["model"] : []),
         ...(resolved.changeset?.modeChanged ? ["mode"] : []),
         ...(Array.isArray(resolved.changeset?.changedParameters)

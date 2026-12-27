@@ -45,6 +45,8 @@ export type SpendCardShotFacts = Readonly<{
   price: VendorPricePreview | null
   /** 本机预检（`handOverPrecheck`）判得出这一镜此刻交不出去：原因。只对还没决定的镜有意义。 */
   blocked?: GenerationHandOverFailure
+  /** 他在拆解表里说了这一镜「不拍了」（`isDroppedShot`）。 */
+  dropped?: boolean
 }>
 
 export type SpendCardView = Readonly<{
@@ -98,6 +100,8 @@ type Entry = Readonly<{ shot: PendingSpendShot; facts: SpendCardShotFacts; role:
 
 /** 这一镜在这一次出价里此刻是哪一种（只看宿主的结局 + 节点在不在 + 本机预检）。 */
 function roleOf(shot: PendingSpendShot, facts: SpendCardShotFacts): Role {
+  // 拆解表里说了「不拍了」、宿主那本账还没跟上的一瞬：已经是去掉了，不当成要处理的那一镜。
+  if (facts.dropped && facts.present && (shot.offer === 'undecided' || shot.offer === 'not_sent')) return 'excluded'
   switch (shot.offer) {
     case 'removed': return facts.present ? 'excluded' : 'deleted'
     case 'taken_by_canvas': return 'taken'

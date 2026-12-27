@@ -238,6 +238,13 @@ describe('付费卡投影 · 不生成 / 恢复 / 删除 / 节点上点过 ↑',
     expect(card.primary).toEqual({ kind: 'generate', shotIds: [] })
   })
 
+  it('拆解表里说了「不拍了」的一镜：和去掉一样，不数它、不算它的钱、不说成没发出去；宿主那本账晚一步也一样', () => {
+    const card = project([shot(1), shot(2), shot(3, { offer: 'not_sent' })], [facts(1), facts(2, { dropped: true }), facts(3, { dropped: true })])
+    expect(card.primary).toEqual({ kind: 'generate', shotIds: ['s1'] })
+    expect(card.slot).not.toHaveProperty('failed')
+    expect(card.pointers.map((pointer) => [pointer.exclusion, pointer.outcome])).toEqual([['exclude', undefined], ['restore', undefined], ['restore', undefined]])
+  })
+
   it('节点被删：指向元素「已删除」、不能恢复，N 跟着变（3.12）；宿主还没记上删除时也不交它', () => {
     const card = project(
       [shot(1), shot(2, { offer: 'removed' }), shot(3)],

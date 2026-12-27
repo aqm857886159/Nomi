@@ -90,7 +90,8 @@ const { transcriptReadInputForAlias } = await load('electron/shared/agentCapabil
 const TRANSLATOR_CONSUMED = {
   'check_job/domain': 'laneVerbTransport.verbToTransportCall 消费为 generation/export lane；域内宿主只接收自己的 jobId/operationId，不再次选择任务域',
   'check_job/untilDone': 'laneExtendedDesktopPorts 在预检期自己消费（等到没有在跑的再读一次）；域内宿主只管读，不知道有人在等',
-  'add_shots/filmTableId': 'draftShotsProjection 把它和每一镜的 filmRowIds 合成 storyboard.learnedFrom；一镜都没写行号就没有来处可记',
+  'add_shots/filmTableId': 'draftShotsProjection 把它和每一镜的 filmRowIds、durationSec 合成 storyboard.learnedFrom',
+  'add_shots/filmNote': '同上：合进 storyboard.learnedFrom.note；没给 filmTableId 就没有表可以写它',
   'cancel_job/domain': 'laneVerbTransport.verbToTransportCall 消费为 generation/export lane；laneExtendedDesktopPorts 先要求明确任务域，禁止用取消失败探测另一个域',
   'read_script/scope': 'scope 是契约的 operation 判别值，翻译成 full/selection 后由方法名承载',
   'write_script/where': '同上：where 翻成 document.write 的 operation（insert/replace/append）',

@@ -61,6 +61,31 @@ describe("修改前核对原供应商", () => {
   });
 });
 
+describe("照着片子拍的一镜改秒数", () => {
+  const revised = async (parameters: Record<string, string | number>, learnedFrom?: { tableNodeId: string; rowIds: string[]; seconds: number }) => {
+    const candidate = base("runway", "veo3.1_fast", "text_to_video", { duration: 6 });
+    const applied: unknown[] = [];
+    const current = { operationId: "op", candidate, shots: [{ shotId: "shot-1", role: "shot", ...(learnedFrom ? { learnedFrom } : {}), candidate }] };
+    const result = await executeCanvasPlanPatchBatch({
+      current, params: { shotId: "shot-1", patch: { parameters } }, registry, projectId: "p", operationId: "op",
+      now: () => "2026-12-27", resolvePatchReferences: () => [],
+      applyPatch: (patch, _now, _shotId, envelope) => { applied.push(patch.parameters, envelope); return current; },
+    });
+    return { applied, changed: (result.editedShots as Array<{ changedFields: string[] }>)[0]!.changedFields };
+  };
+  const learned = { tableNodeId: "table", rowIds: ["fact-3"], seconds: 6 };
+
+  it("片子里占的秒数照他说的记，拍几秒往上取；学的是哪几行不变", async () => {
+    expect(await revised({ duration: 3.5 }, learned)).toEqual({
+      applied: [{ duration: 4 }, { learnedFrom: { ...learned, seconds: 3.5 } }], changed: ["duration"],
+    });
+  });
+  it("没改秒数就不动它；不是照片子拍的一镜不取整、也不长出来处", async () => {
+    expect((await revised({ aspect_ratio: "720:1280" }, learned)).applied[1]).toBeUndefined();
+    expect((await revised({ duration: 8 })).applied).toEqual([{ duration: 8 }, undefined]);
+  });
+});
+
 describe("改草稿只改被点名的参数", () => {
   it("只改比例：清晰度 4K 留着（以前掉回 1K）；changeset 只列比例那一项", () => {
     const { normalizedPatch, changeset } = revise(nanoBanana({ aspect_ratio: "16:9", resolution: "4K" }), { parameters: { aspectRatio: "9:16" } });

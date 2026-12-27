@@ -12,7 +12,7 @@ import { admitNumber, SECONDS_KEYS } from "../../videoCapabilities/paramValue";
 import { ASPECT_RATIO_SEMANTIC_KEY, sameAspectRatio } from "../../aspectRatioValue";
 import { generationProblemFrom } from "../../generationProblem";
 import { GENERATION_INPUT_INVALID_CODE } from "../admissionRejectionHints";
-import { planModelChoiceOf } from "../../storyboard/storyboardPlan";
+import { filmAndClipSeconds, planModelChoiceOf } from "../../storyboard/storyboardPlan";
 import type { ShotWrite } from "../isShotWrite";
 import { addAnchorsSchema, addShotsSchema, updateShotsSchema } from "./writeVerbs";
 
@@ -23,7 +23,7 @@ type Plan = z.infer<typeof generationPlanInputSchema>;
 type PlanShot = NonNullable<Extract<Plan, { operation: "create" }>["shots"]>[number];
 type Update = z.infer<typeof updateShotsSchema>["items"][number];
 type LaneModelRow = ModelHandleRow & Readonly<{ kind?: string }>;
-type Input = Omit<Update, "shotId"> & { kind?: StoryboardAuthorFields["kind"]; filmTableId?: string; filmRowIds?: string[] };
+type Input = Omit<Update, "shotId"> & { kind?: StoryboardAuthorFields["kind"]; filmTableId?: string; filmRowIds?: string[]; filmNote?: string };
 const LIST_MODELS_NEXT = "Copy a full name exactly as list_models or the model index prints it.";
 
 function modelNameRejected(tool: ShotWrite, issues: readonly ToolInputIssue[], unknown: Readonly<{ path: string; written: string; nearest?: string }> | undefined): LaneDomainFailure {
@@ -74,7 +74,7 @@ export function projectShotWrite(tool: ShotWrite, args: unknown, rows: readonly 
   };
   const project = (item: Input, index: number): ShotRevision["items"][number]["patch"] => {
     const { title, prompt, media, references, anchorIds, model, modeId, variantId, options, reset, aspectRatio, durationSec,
-      firstFramePrompt, firstFrameModel, sceneId, kind, card, filmTableId, filmRowIds, ...unhandled } = item;
+      firstFramePrompt, firstFrameModel, sceneId, kind, card, filmTableId, filmRowIds, filmNote, ...unhandled } = item;
     void (unhandled satisfies Record<string, never>);
     const path = tool === "update_shots" ? `items[${index}].` : "";
     const refs = Boolean(references?.length);
@@ -87,12 +87,16 @@ export function projectShotWrite(tool: ShotWrite, args: unknown, rows: readonly 
       ...(reset ?? []).map(key => [key === "durationSec" ? "duration" : key, null]),
       ...(options ?? []).map(({ name, value }) => [name, value]),
     ]);
+    // 照着一条拆过的片子写：每一镜都记得归哪张表（没写行号 = 原片没有、自己加的），剧本的秒数留给剪辑，拍的时候往上取整。
+    const film = filmTableId
+      ? filmAndClipSeconds({ tableNodeId: filmTableId, rowIds: filmRowIds ?? [], ...(filmNote && { note: filmNote }) }, durationSec)
+      : undefined;
     const at = path || (kind ? `anchors[${index}].` : `shots[${index}].`);
     if (durationSec !== undefined) {
       if (SECONDS_KEYS.some(key => parameters[key] != null && admitNumber(parameters[key]) !== durationSec)) {
         issues.push({ path: at + "durationSec", kind: "not_allowed", note: "Conflicting lengths. Next: keep one durationSec and remove the length from options." });
       }
-      parameters.duration = durationSec;
+      parameters.duration = film?.clipSeconds ?? durationSec;
     }
     if (aspectRatio !== undefined) {
       const other = parameters[ASPECT_RATIO_SEMANTIC_KEY];
@@ -106,7 +110,7 @@ export function projectShotWrite(tool: ShotWrite, args: unknown, rows: readonly 
     }
     const storyboard: StoryboardAuthorFields = {
       ...card, ...(kind && { kind }), ...(anchorIds && { anchorIds }), ...(sceneId && { sceneId }),
-      ...(filmTableId && filmRowIds?.length && { learnedFrom: { tableNodeId: filmTableId, rowIds: filmRowIds } }),
+      ...(film && { learnedFrom: film.learnedFrom }),
       ...(firstFramePrompt || still ? { keyframe: {
         ...(firstFramePrompt && { enabled: true, prompt: firstFramePrompt }),
         ...(still && planModelChoiceOf({ modelKey: still.modelId, modelVendor: still.providerId, modeId: still.modeId, variantId: still.variantId })),

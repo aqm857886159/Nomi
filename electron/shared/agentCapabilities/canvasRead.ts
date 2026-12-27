@@ -8,6 +8,7 @@ import { generationNodeStatusSchema, parseGenerationNodeStatus } from "../canvas
 import { DIRECTOR_PREVIEW_STATUSES } from "../director/directorPreviewStatus";
 import type { CapabilityContract } from "./capabilityContract";
 import { textNodeBody } from "../canvas/textNodeBody";
+import type { RemadeNodeFacts } from "../canvas/remake";
 import { canvasReadShotTableSchema, projectShotTableForAgent } from "./canvasReadShotTable";
 
 const URI_SCHEME_RESULT_ID = /^[a-z][a-z0-9+.-]*:/i;
@@ -305,7 +306,7 @@ function projectDirectorBox(meta: UnknownRecord | undefined): CanvasReadNode["di
   };
 }
 
-function projectNode(value: unknown, seen: Set<string>): CanvasReadNode | undefined {
+function projectNode(value: unknown, seen: Set<string>, canvas: readonly RemadeNodeFacts[]): CanvasReadNode | undefined {
   const node = asRecord(value);
   const id = nonEmptyString(node?.id);
   const kind = nonEmptyString(node?.kind);
@@ -332,7 +333,7 @@ function projectNode(value: unknown, seen: Set<string>): CanvasReadNode | undefi
   const body = kind === "text" ? textNodeBody(node as Parameters<typeof textNodeBody>[0]) : "";
   const textTruncated = body.length > MAX_CANVAS_TEXT_NODE_CHARACTERS;
   const director = kind === "director" ? projectDirectorBox(meta) : undefined;
-  const shotTable = kind === "shot_table" ? projectShotTableForAgent(node.meta) : undefined;
+  const shotTable = kind === "shot_table" ? projectShotTableForAgent(node.meta, id, canvas) : undefined;
 
   return {
     id,
@@ -421,8 +422,10 @@ export function projectCanvasRead(source: unknown): CanvasReadResult {
   });
   const identityInputs: Array<Parameters<typeof resolveShotIdentities>[0][number]> = [];
   const seenNodeIds = new Set<string>();
-  const nodes = (Array.isArray(canvas?.nodes) ? canvas.nodes : []).flatMap((value): CanvasReadNode[] => {
-    const node = projectNode(value, seenNodeIds);
+  const rawNodes = Array.isArray(canvas?.nodes) ? canvas.nodes as unknown[] : [];
+  const facts = rawNodes.flatMap((value) => (nonEmptyString(asRecord(value)?.id) ? [value as RemadeNodeFacts] : []));
+  const nodes = rawNodes.flatMap((value): CanvasReadNode[] => {
+    const node = projectNode(value, seenNodeIds, facts);
     if (!node) return [];
     const raw = asRecord(value)!;
     identityInputs.push({

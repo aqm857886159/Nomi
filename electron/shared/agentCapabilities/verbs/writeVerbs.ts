@@ -62,7 +62,7 @@ const shotFields = {
   anchorIds: names.optional().describe("Cards from add_anchors"),
   firstFramePrompt: prompt.optional().describe("First-frame still prompt"),
   sceneId: text.optional().describe("Shared scene id"),
-  filmRowIds: names.optional().describe("Its rows there, e.g. fact-3"),
+  filmRowIds: names.optional().describe("Rows there, e.g. fact-3"),
 };
 export const addShotsSchema = z.object({
   shots: z.array(z.object(shotFields).strict()).min(1).max(40).describe("In story order"),
@@ -70,7 +70,8 @@ export const addShotsSchema = z.object({
   durationSec: shotFields.durationSec,
   ...shotModelSettings,
   firstFrameModel: text.optional().describe("Image model for firstFramePrompt"),
-  filmTableId: text.optional().describe("Shot table of the film these learn from"),
+  filmTableId: text.optional().describe("Shot table of the film followed"),
+  filmNote: text.optional().describe("2 lines: what was cut; biggest change"),
   operationId: newPlan,
 }).strict();
 export const addAnchorsSchema = z.object({
@@ -176,7 +177,7 @@ export function writeVerbs(): VerbDeclaration[] {
       notWhen: "Edit existing shots with update_shots. Create recurring subjects first with add_anchors. Not for links/layout (arrange_canvas), artifacts (make_artifact) or staging (stage_shot). Call generate only when asked.",
       params: "Top-level settings apply to all. Unsupported values snap or drop (report both).",
     },
-    examples: [{ when: "Write two new shots.", arguments: {"media":"video","aspectRatio":"16:9","options":[{"name":"resolution","value":"720p"}],"shots":[{"title":"雨夜街口","prompt":"远景，雨夜街口，镜头缓慢推近一盏路灯","durationSec":5},{"title":"推门","prompt":"近景，手推开店门，暖光涌出","durationSec":4}]} }],
+    examples: [{ when: "Write two new shots.", arguments: {"media":"video","aspectRatio":"16:9","shots":[{"title":"雨夜街口","prompt":"远景，雨夜街口，镜头缓慢推近一盏路灯","durationSec":5},{"title":"推门","prompt":"近景，手推开店门，暖光涌出","durationSec":4}]} }],
     prepareArguments: modelArgumentTolerance({ arrayFields: ["shots"] }),
   };
   const addAnchors: VerbDeclaration = {
@@ -232,9 +233,9 @@ export function writeVerbs(): VerbDeclaration[] {
         fromId: z.string().trim().min(1).describe("Source node."),
         toId: z.string().trim().min(1).describe("Target node."),
         role: plannedEdgeSchema.shape.mode,
-      }).strict()).max(48).optional().describe("Reference links."),
-      tidy: z.boolean().optional().describe("Re-lay out the canvas."),
-      categoryId: z.string().trim().min(1).optional().describe("With tidy: only this canvas category."),
+      }).strict()).max(48).optional().describe("Links."),
+      tidy: z.boolean().optional().describe("Tidy the canvas."),
+      categoryId: z.string().trim().min(1).optional().describe("With tidy: this category only."),
     }).strict().superRefine((value, context) => {
       // 两个分支**互斥**：给了 links 就是连边，给了 tidy 就是重排。都不给的那次过去会在翻译层抛一个
       // 裸 Error（模型收到的不是一条说得清的拒绝）；两个都给时 tidy 被静默忽略。约束写在声明上，

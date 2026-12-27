@@ -7,12 +7,12 @@ export function takeApartVerbs(): VerbDeclaration[] {
     name: TAKE_APART_VIDEO_CAPABILITY.aliases.pi, contractId: TAKE_APART_VIDEO_CAPABILITY.id,
     profiles: ["internal"], profileReason: "headlessHost", effect: "reversible_local", nextAction: "none", internalGroup: "media",
     describe: {
-      does: "Take a finished film on the canvas apart into a shot table: each shot's length, picture, spoken words and on-screen text.",
-      useWhen: "To make something like an existing film, or to study its shots, rhythm or script. Do it yourself.",
-      notWhen: "A finished table is on the canvas: look_at_canvas. One clip's speech: read_transcript.",
-      params: "Long films show the user a quote first. While shots are still being read, call again.",
+      does: "Take a film on the canvas apart into a shot table: each shot's length, picture, speech and on-screen text.",
+      useWhen: "To make something like an existing film, or study its shots or script. Do it yourself.",
+      notWhen: "Table already on canvas: look_at_canvas. One clip's speech: read_transcript.",
+      params: "Long films quote the user first. Shots still being read: call again.",
     },
     schema: takeApartVideoInputSchema,
-    examples: [{ when: "Study the film the user dropped in:", arguments: { nodeId: "node-video-1" } }],
+    examples: [{ when: "User dropped a film in:", arguments: { nodeId: "video-1" } }],
   }];
 }

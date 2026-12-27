@@ -49,8 +49,11 @@ const storyboardProfileSchema = z.object({
   })),
 })
 
-export const shotLearnedFromSchema = z.object({ tableNodeId: z.string().min(1), rowIds: z.array(z.string().min(1)) }).strict()
-  .describe('Shots of a taken-apart film this one follows: its table node id, row ids in film order (none = newly added).')
+export const shotLearnedFromSchema = z.object({
+  tableNodeId: z.string().min(1), rowIds: z.array(z.string().min(1)),
+  seconds: z.number().positive().optional(), note: z.string().optional(),
+}).strict()
+  .describe('Shots of a taken-apart film this one follows: its table node id, row ids in film order (none = newly added), its seconds in the new film (the clip may run longer), and a note on what was cut and what changed.')
 
 export const planShotSchema = z.object({
   index: z.number().int(),

@@ -10,6 +10,7 @@
 // 不许再长出第二个「把 meta.shotTable 变成模型读得懂的东西」的函数。
 import { z } from "zod";
 import { filmRhythm } from "../canvas/filmRhythm";
+import { isDroppedShot, shotLearnedFrom, type RemadeNodeFacts } from "../canvas/remake";
 import { deconstructionShotTableSchema, readShotTable, type ShotTableDocument } from "../canvas/shotTable";
 
 /**
@@ -91,6 +92,8 @@ export const canvasReadShotTableSchema = z.object({
   rhythm: rhythmSchema.optional(),
   /** 用户勾选的镜号，按表序。 */
   selectedShots: z.array(z.number().finite()).max(SHOT_TABLE_READ_LIMITS.selectedShots),
+  /** 照着这张表写的新镜头里，用户说「不拍了」的那几个节点。没有就缺席。 */
+  droppedNodeIds: z.array(identitySchema).max(SHOT_TABLE_READ_LIMITS.selectedShots).optional(),
   rows: z.array(shotTableReadRowSchema).max(SHOT_TABLE_READ_LIMITS.rows),
   /** 有行没放进 rows，或有格子 / 列被截断。 */
   truncated: z.literal(true).optional(),
@@ -145,7 +148,7 @@ function projectRow(row: FactRow, columns: readonly CanvasReadShotTable["columns
  * 分镜表节点的 meta → Agent 读到的那一块。读不出表（老格式 / 坏数据）→ undefined：分镜表那一侧 fail closed，
  * 这里不猜（`readShotTable` 失败的表在界面上也是「表找不到」）。
  */
-export function projectShotTableForAgent(meta: unknown): CanvasReadShotTable | undefined {
+export function projectShotTableForAgent(meta: unknown, tableNodeId = "", canvas: readonly RemadeNodeFacts[] = []): CanvasReadShotTable | undefined {
   const table = readShotTable(meta);
   if (!table) return undefined;
   const flag = { cut: false };
@@ -182,6 +185,9 @@ export function projectShotTableForAgent(meta: unknown): CanvasReadShotTable | u
   }
   if (admitted.size < table.rows.length) flag.cut = true;
 
+  const nodeById = (id: string) => canvas.find((node) => node.id === id);
+  const dropped = canvas.filter((node) => shotLearnedFrom(node.meta)?.tableNodeId === tableNodeId && isDroppedShot(node, nodeById)).map((node) => node.id);
+
   const source = table.source;
   const rhythm = filmRhythm(table.rows);
   const notice = source.errorMessage?.trim() ? capText(source.errorMessage, limits.fieldCharacters, flag) : undefined;
@@ -198,6 +204,7 @@ export function projectShotTableForAgent(meta: unknown): CanvasReadShotTable | u
     rowCount: table.rows.length,
     ...(rhythm ? { rhythm } : {}),
     selectedShots: selectedRows.slice(0, limits.selectedShots).map((row) => row.order),
+    ...(dropped.length ? { droppedNodeIds: dropped.slice(0, limits.selectedShots) } : {}),
     rows: table.rows.flatMap((row) => admitted.get(row.rowId) ?? []),
     ...(flag.cut ? { truncated: true as const } : {}),
   };
@@ -296,6 +303,7 @@ export function formatShotTableForAgent(input: { id: string; title: string; tabl
   if (table.notice) lines.push(`表顶提示: ${oneLine(table.notice)}`);
   if (table.progress) lines.push(`进度: ${oneLine(table.progress)}`);
   if (table.rhythm) lines.push(rhythmLine(table.rhythm, table));
+  if (table.droppedNodeIds) lines.push(`用户划掉、不拍的新镜头: ${table.droppedNodeIds.join(", ")}（别再请他生成；要不要找回由他在表里点）`);
   if (table.rows.length) lines.push(HOW_TO_LEARN_FROM_IT);
 
   const omittedNote = (shots: readonly number[]) => `…未列出 ${shots.length} 镜: ${shotRanges(shots)}（要读它们：请用户在表里勾选，勾选的镜永远先列出）`;

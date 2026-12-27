@@ -92,7 +92,7 @@ const RAW: Readonly<Record<string, Readonly<Record<string, readonly VerbFieldPro
   },
   check_job: { jobId: ["from-read:generate.taskRef.jobId"], domain: ["from-read:generate.taskRef.domain"], untilDone: ["model-authored"] },
   cancel_job: { jobId: ["from-read:generate.taskRef.jobId"], domain: ["from-read:generate.taskRef.domain"] },
-  add_shots: { ...settings, shots: [...writable, "from-read:look_at_canvas.rows"], filmTableId: ["from-read:look_at_canvas.id"], firstFrameModel: settings.model, media: ["model-authored"], durationSec: ["model-authored"] },
+  add_shots: { ...settings, shots: [...writable, "from-read:look_at_canvas.rows"], filmTableId: ["from-read:look_at_canvas.id"], filmNote: ["model-authored"], firstFrameModel: settings.model, media: ["model-authored"], durationSec: ["model-authored"] },
   add_anchors: { ...settings, anchors: writable },
   update_shots: { operationId: planRef, items: [...writable, "from-read:look_at_canvas.id", "from-read:add_shots.shotId",
     ...settings.model, ...settings.modeId, ...settings.options, ...settings.variantId] },

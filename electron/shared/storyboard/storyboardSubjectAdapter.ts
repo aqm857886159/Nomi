@@ -2,7 +2,7 @@ import { z } from 'zod'
 import type { StoryboardAuthorFields } from '../agentCapabilities/generationPlanSchemas'
 import { modelKindForTaskKind } from '../capabilityModeManifest'
 import type { PlanCandidate } from '../../capabilityCore/executionContract'
-import { planModelChoiceOf, type PlanAnchor, type PlanModelChoice, type PlanShot, type StoryboardPlan } from './storyboardPlan'
+import { filmAndClipSeconds, planModelChoiceOf, type PlanAnchor, type PlanModelChoice, type PlanShot, type StoryboardPlan } from './storyboardPlan'
 import { planAnchorSchema, planShotSchema } from './storyboardPlanSchema'
 import { effectiveShotAspect, foldRatioIntoSlot } from './storyboardShotScope'
 import { mergeNamedParameters } from '../generationParameterPatch'
@@ -162,6 +162,7 @@ export function patchStoryboardSubject(plan: StoryboardPlan, shotId: string, raw
     ...(patch.prompt !== undefined && patch.prompt !== shot.prompt && authored?.promptSegments === undefined ? { promptSegments: undefined } : {}),
     // Match creation: an explicit author duration overrides the candidate parameter.
     ...(authored?.durationSec === undefined && duration !== undefined ? { durationSec: duration } : {}),
+    ...(shot.learnedFrom && authored?.learnedFrom === undefined ? { learnedFrom: filmAndClipSeconds(shot.learnedFrom, duration).learnedFrom } : {}),
     ...(authored?.keyframe ? { keyframe: { ...shot.keyframe, ...authored.keyframe,
       ...patchedModelChoice(shot.keyframe ?? {}, authored.keyframe, ['storyboard', 'keyframe']),
       ...(authored.keyframe.params ? { params: { ...shot.keyframe?.params, ...authored.keyframe.params } } : {}) } } : {}),
