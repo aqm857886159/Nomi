@@ -90,11 +90,6 @@ function RailRow({ card, active, onSelect }: { card: GenerationListCard; active:
   )
 }
 
-/** 列表大详情左轨与 `[` / `]` 键盘切镜共用的可巡检卡片顺序（不含画布专属工具卡）。 */
-export function detailNavigableCards(sections: readonly GenerationListSection[]): GenerationListCard[] {
-  return sections.flatMap((section) => section.cards.filter((card) => card.variant !== 'tool'))
-}
-
 /** 左边 288 窄列：同一份投影，点别的镜即切换；打开或切镜时自动滚到当前激活行。 */
 export function DetailRail({ sections, activeKey, onSelect }: { sections: readonly GenerationListSection[]; activeKey: string; onSelect: (key: string) => void }): JSX.Element {
   const { t } = useTranslation()

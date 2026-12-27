@@ -14,11 +14,11 @@ import { useGenerationCanvasStore } from '../../generationCanvas/store/generatio
 import { useWorkbenchStore } from '../../workbenchStore'
 import { planDefaultAspect } from '../../generationCanvas/agent/storyboardShotScope'
 import { CARD_GAP, CARD_MEDIA_HEIGHT, CARD_WIDTH, SIDE_PADDING, buildListRows, columnsFor, useGenerationListModel, viewNodeInCanvas } from './generationListSource'
-import { findGenerationListCard, type GenerationListCard, type GenerationListSection } from './generationListModel'
+import { detailNavigableCards, findGenerationListCard, type GenerationListCard, type GenerationListSection } from './generationListModel'
 import { useGenerationViewStore } from './generationViewStore'
 import { GenerationListCardView } from './GenerationListCard'
 import { useModelLabels } from './generationListModelLabels'
-import { DetailRail, GenerationListDetail, detailNavigableCards } from './GenerationListDetail'
+import { DetailRail, GenerationListDetail } from './GenerationListDetail'
 import { GenerationListEmpty, ListCreateMenuButton, UnreferencedAssetStrip } from './GenerationListParts'
 import { GenerationListSectionHeader } from './GenerationListSectionHeader'
 
