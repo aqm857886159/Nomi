@@ -54,7 +54,7 @@ export function TimelineVersionBar({ children }: { children: JSX.Element }): JSX
   const after = lost ? t('timelineVersions.lostAfter', { lost }) : t('timelineVersions.after', { facts: versionName(facts, t) })
   return (
     <div className="flex h-full min-w-0 flex-1 items-center whitespace-nowrap pl-2 text-body-sm text-nomi-ink" data-version-bar="true">
-      <div role="status" className="flex min-w-0 flex-1 items-center">
+      <div role="status" className="flex min-w-0 items-center">
         {refused ? <span className="truncate font-semibold" data-version-refused={refused}>{t(refused === 'edit' ? 'timelineVersions.editFirst' : 'timelineVersions.exportFirst')}</span> : <>
           {row ? <span className="flex-none font-semibold tabular-nums">{t('timelineVersions.viewing', versionWhen(row, t, i18n.language))}</span> : null}
           <span className={cn('ml-3 flex min-w-0 items-center gap-1.5', lost ? 'text-nomi-danger-ink' : 'text-nomi-ink-60')} title={after}>
@@ -64,7 +64,7 @@ export function TimelineVersionBar({ children }: { children: JSX.Element }): JSX
         </>}
       </div>
       <WorkbenchButton size="sm" className="ml-3 mr-1 flex-none rounded-nomi-sm border-0 bg-nomi-ink-10 text-body-sm font-semibold" onClick={leave} data-version-leave="true">{t('timelineVersions.leave')}</WorkbenchButton>
-      <div className="flex-none [@container_(max-width:788px)]:hidden">{children}</div>
+      <div className="ml-auto flex-none [@container_(max-width:788px)]:hidden">{children}</div>
     </div>
   )
 }
