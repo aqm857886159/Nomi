@@ -16,18 +16,19 @@ const CHECKS = [
   { script: 'check:verb-host-conformance' },
   { script: 'check:concept-owners' },
   { script: 'check:framework-boundary' },
+  { script: 'ui-money-format', args: ['exec', 'vitest', 'run', 'scripts/ui-money-format.test.mjs'] },
 ]
 
-const run = (args) => spawnSync('pnpm', ['run', '--silent', ...args], { encoding: 'utf8', shell: process.platform === 'win32', maxBuffer: 64 * 1024 * 1024 })
+const run = (args) => spawnSync('pnpm', args, { encoding: 'utf8', shell: process.platform === 'win32', maxBuffer: 64 * 1024 * 1024 })
 const fix = process.argv.includes('--fix')
 const lines = []
-for (const { script, rewrite } of CHECKS) {
-  const result = run([script])
+for (const { script, rewrite, args = ['run', '--silent', script] } of CHECKS) {
+  const result = run(args)
   const hints = `${result.stdout}\n${result.stderr}`.split('\n').filter((line) => line.includes(SHRUNK_MARK))
   lines.push(...hints.map((line) => `- ${script}：${line.slice(line.indexOf(SHRUNK_MARK) + SHRUNK_MARK.length).trim()}`))
   if (result.status !== 0) lines.push(`- ${script}：这次没跑绿（它自己在合并请求里拦），没有改它的清单`)
-  else if (fix && rewrite && hints.length > 0) run([script, '--update-baseline'])
+  else if (fix && rewrite && hints.length > 0) run([...args, '--update-baseline'])
 }
-const report = ['## 清单里可以清掉的行', ...(lines.length ? lines : ['- 没有'])].join('\n')
+const report = ['## 清单里可以清掉的行', ...(lines.length ? new Set(lines) : ['- 没有'])].join('\n')
 console.log(report)
 if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${report}\n`)
