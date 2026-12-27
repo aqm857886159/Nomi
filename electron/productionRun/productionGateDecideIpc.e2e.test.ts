@@ -340,6 +340,8 @@ describe("Task Center gate.decide through trusted production IPC", () => {
     await Promise.all(h.drives);
     const submitted = read();
     expect(submitted.generationPlan?.state).toBe("submitted");
+    // 发出去就该显示在跑：开拍没先把计划记成已提交，调度器认不出这一批，状态就一直停在草稿。
+    expect(submitted.status).toBe("running");
     expect(submitted.jobs).toMatchObject([{ providerTaskId: "loopback-task-1" }]);
     expect(h.tasks).toEqual([{ key: submitted.jobs[0].providerIdempotencyKey, providerTaskId: "loopback-task-1" }]);
   });
