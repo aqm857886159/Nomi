@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
@@ -62,7 +63,7 @@ export type WorkspaceManifestMutationContext = {
 
 export type WorkspaceManifestMutationOptions = {
   localizeEmbeddedMedia?: boolean;
-  sync?: { settingsRoot: string; rootPath: string; registerIfMissing?: boolean };
+  sync?: Omit<NonNullable<WorkspaceManifestTransaction["sync"]>, "id" | "revision">;
 };
 
 function isDataMediaUrl(value: unknown): value is string {
@@ -633,14 +634,14 @@ export function createWorkspaceManifestSnapshotReader(rootPath: string) {
 /** 快照读的异步版：走线程池读盘，不占主进程事件循环（项目库一次读几十份清单）；判定与同步版共用。 */
 export async function readWorkspaceManifestSnapshotAsync(
   rootPath: string,
-  options?: { requireSettledIdentity: true },
+  options?: { requireSettledIdentity: true; expectedHash?: string },
 ): Promise<WorkspaceProjectRecordV2 | null> {
   try {
     const manifestFile = await resolveWorkspaceReadFile(rootPath, "manifest");
     if (!manifestFile) return null;
-    const rawRecord = toProjectRecordObject(
-      JSON.parse(await retryOnSharingViolationAsync(() => fsp.readFile(manifestFile, "utf8"))),
-    );
+    const bytes = await retryOnSharingViolationAsync(() => fsp.readFile(manifestFile));
+    if (options?.expectedHash && crypto.createHash("sha256").update(bytes).digest("hex") !== options.expectedHash) return null;
+    const rawRecord = toProjectRecordObject(JSON.parse(bytes.toString("utf8")));
     if (!rawRecord) return null;
     const backupFile = await resolveWorkspaceReadFile(rootPath, "backup");
     const backup =

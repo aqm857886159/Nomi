@@ -5,9 +5,9 @@ import { getSettingsRoot } from "../settings/settingsRoot";
 import pLimit from "p-limit";
 import type { WorkspaceOpenInspection, WorkspaceSyncInspection } from "../shared/workspaceSyncContracts";
 import { readWorkspaceManifestSnapshotAsync } from "./workspaceManifest";
-import { findRegisteredWorkspaceRootAsync, listRegisteredWorkspaceRoots } from "./workspaceRegistry";
+import { findRegisteredWorkspaceRootAsync, listRegisteredWorkspaceRootsAsync } from "./workspaceRegistry";
 import { inspectWorkspaceSync, quarantineWorkspaceConflict } from "./workspaceSync";
-import { readWorkspaceSyncBaseline, readWorkspaceSyncBaselineAsync, writeWorkspaceSyncBaselineAsync } from "./workspaceSyncBaseline";
+import { batchWorkspaceSyncReader, readWorkspaceSyncBaseline, readWorkspaceSyncBaselineAsync, writeWorkspaceSyncBaselineAsync } from "./workspaceSyncBaseline";
 
 type ProjectLookup = (projectId: string) => unknown | Promise<unknown>;
 
@@ -23,10 +23,11 @@ async function inspectProjectSync(
   rootPath: string,
   intent: "inspect" | "open" | "adopt",
   inspect: typeof inspectWorkspaceSync = inspectWorkspaceSync,
+  initial?: ReturnType<typeof readWorkspaceSyncBaselineAsync>,
 ): Promise<WorkspaceOpenInspection> {
   const adopt = intent === "adopt";
   const read = () => readWorkspaceSyncBaseline(settingsRoot, id, rootPath);
-  const baseline = intent === "open" ? await readWorkspaceSyncBaselineAsync(settingsRoot, id, rootPath) : read();
+  const baseline = initial ? await initial : intent === "open" ? await readWorkspaceSyncBaselineAsync(settingsRoot, id, rootPath) : read();
   const unavailable = () => new Error("Workspace sync registration unavailable");
   const recheck = (fallback: NonNullable<typeof baseline> | null) => inspect(rootPath, id, () => {
     const latest = read();
@@ -91,6 +92,7 @@ export async function inspectProjectsSyncBatch(
   },
 ): Promise<Record<string, WorkspaceSyncInspection | null>> {
   const limit = pLimit(deps.concurrency ?? SYNC_INSPECT_BATCH_CONCURRENCY);
+  const initial = batchWorkspaceSyncReader(settingsRoot);
   const ids = [...new Set(projectIds.map((id) => String(id || "").trim()).filter(Boolean))];
   const entries = await Promise.all(
     ids.map((id) =>
@@ -98,7 +100,7 @@ export async function inspectProjectsSyncBatch(
         const rootPath = deps.rootPathOf(id);
         if (!rootPath) return [id, null];
         try {
-          const result = await inspectProjectSync(settingsRoot, id, rootPath, deps.readOnly ? "open" : "inspect", deps.inspect);
+          const result = await inspectProjectSync(settingsRoot, id, rootPath, deps.readOnly ? "open" : "inspect", deps.inspect, initial(id, rootPath));
           return [id, result.status === "registration-unknown" ? null : result];
         } catch {
           return [id, null];
@@ -133,7 +135,7 @@ export function registerWorkspaceSyncIpc(deps: { readProject: ProjectLookup }): 
     assertTrustedSender(event);
     const ids = Array.isArray(projectIds) ? projectIds.map((id) => String(id || "")) : [];
     const settingsRoot = getSettingsRoot();
-    const roots = listRegisteredWorkspaceRoots(settingsRoot);
+    const roots = await listRegisteredWorkspaceRootsAsync(settingsRoot);
     return inspectProjectsSyncBatch(settingsRoot, ids, { rootPathOf: (id) => roots.get(id) ?? null });
   });
 

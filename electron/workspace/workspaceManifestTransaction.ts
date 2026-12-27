@@ -23,7 +23,10 @@ export type WorkspaceManifestTransaction = {
   exists: (filePath: string) => boolean;
   readJson: (filePath: string) => unknown | null;
   replaceJson: (filePath: string, value: unknown) => unknown;
-  sync?: { settingsRoot: string; rootPath: string; id: string; revision: number; registerIfMissing?: boolean };
+  sync?: {
+    settingsRoot: string; rootPath: string; id: string; revision: number;
+    registerIfMissing?: boolean; beforeCommit?: () => Promise<void>;
+  };
   writtenContentHash: (filePath: string) => string | null;
   copyFile: (sourcePath: string, targetPath: string) => void;
   writeFile: (filePath: string, data: Uint8Array) => void;
@@ -232,6 +235,10 @@ function createTransaction(
       }
     },
     async commitAsync() {
+      if (this.transaction.sync?.beforeCommit) {
+        await assertWorkspaceManifestLockOwnedAsync(lease);
+        await this.transaction.sync.beforeCommit();
+      }
       for (const operation of operations) {
         await assertWorkspaceManifestLockOwnedAsync(lease);
         if (operation.type === "replace-json") {

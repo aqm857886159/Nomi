@@ -47,6 +47,23 @@ function fixture() {
 }
 
 describe("explicit location recovery", () => {
+  it("R185-F reuses each folder entry within one preview and rechecks a later preview", async () => {
+    const f = fixture();
+    const entries = JSON.parse(fs.readFileSync(f.file, "utf8"));
+    fs.writeFileSync(f.file, JSON.stringify([...entries, { id: "broken" }]));
+    const state = await inspectWorkspaceRecovery(f.deps);
+    if (state.status !== "damaged") throw new Error(state.status);
+    const stats = vi.spyOn(fsp, "lstat");
+    const preview = await state.preview([]);
+    expect(preview.canCommit).toBe(true);
+    for (const target of [f.x, f.y, f.deps.defaultProjectsRoot]) {
+      expect(stats.mock.calls.filter(([file]) => file === target)).toHaveLength(1);
+    }
+    fs.renameSync(f.y, f.y + "-moved");
+    const next = await state.preview([]);
+    expect(next.items).toContainEqual(expect.objectContaining({ id: "y", state: "missing" }));
+  });
+
   it("allows retry, both projects retain their locations when an offline id appears under the default root", async () => {
     const f = fixture();
     vi.stubEnv("NOMI_SETTINGS_DIR", f.deps.settingsRoot);

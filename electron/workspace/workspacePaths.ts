@@ -31,6 +31,11 @@ function assertRelativeInsideRoot(rootPath: string, targetPath: string): string 
   return targetPath;
 }
 
+// 同步旧入口、目录边界和登记锁使用相同的不跟随链接的文件身份。异步打开和保存走 fs.promises。
+export function workspaceEntryStatSync(entry: string): fs.BigIntStats {
+  return fs.lstatSync(entry, { bigint: true });
+}
+
 function assertExistingAncestorsStayInsideWorkspace(workspaceRoot: string, targetPath: string): void {
   if (!fs.existsSync(workspaceRoot)) {
     return;
@@ -46,7 +51,7 @@ function assertExistingAncestorsStayInsideWorkspace(workspaceRoot: string, targe
     if (!fs.existsSync(cursor)) {
       break;
     }
-    const stat = fs.lstatSync(cursor);
+    const stat = workspaceEntryStatSync(cursor);
     if (stat.isSymbolicLink()) {
       assertRelativeInsideRoot(realRoot, fs.realpathSync(cursor));
     }

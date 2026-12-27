@@ -138,8 +138,9 @@ export async function saveLocalProject(
 }
 
 /** 列表页「双击改名」：只改名（不动内容），存回后刷新列表卡片。空名/未变=no-op。 */
-export async function renameLocalProject(projectId: string, name: string): Promise<LocalProjectRecord | null> {
-  const record = await renameProjectRecord(projectId, name)
+export async function renameLocalProject(projectId: string, name: string, expectedRootPath?: string): Promise<LocalProjectRecord | null> {
+  const record = expectedRootPath === undefined ? await renameProjectRecord(projectId, name)
+    : await renameProjectRecord(projectId, name, expectedRootPath)
   if (record) publishLocalProjectRecord(record)
   return record
 }

@@ -292,11 +292,17 @@ export async function readLocalProjectAsync(projectId: string): Promise<Workbenc
 }
 
 /** 打开项目：盘上的内容只经 `opening` 读，它读之前先在主进程登记「正在打开」。 */
-export async function openLocalProject(projectId: string, opening: Pick<ProjectOpening, 'readProject'>): Promise<WorkbenchProjectRecordV1 | null> {
+export async function openLocalProject(
+  projectId: string, opening: Pick<ProjectOpening, 'readProject'>, captureRoot?: (root: string) => void,
+): Promise<WorkbenchProjectRecordV1 | null> {
   const id = String(projectId || '').trim()
   if (!id) return null
   const read = await opening.readProject(id)
   if (!read && getDesktopBridge()) throw new SurfacePortWireError('surface_port_unavailable')
+  const raw = read?.record
+  if (raw && typeof raw === 'object' && 'lastKnownRootPath' in raw && typeof raw.lastKnownRootPath === 'string') {
+    captureRoot?.(raw.lastKnownRootPath)
+  }
   return receiveProjectRecord(id, read)
 }
 
@@ -323,7 +329,7 @@ async function receiveProjectRecord(id: string, read: Readonly<{ record: unknown
  * （renameLocalProject），自动保存等内容写口拿「打开那一刻的旧名」写回去会把别的路径改的名字盖掉。
  * 桌面端不发 name。只有创建时生成的默认名可由剧本命名一次，桌面端在清单锁内判断。
  */
-export type SaveProjectRecordOptions = {
+export type SaveProjectRecordOptions = { expectedRootPath?: string } & ({
   /** Pre-known previous record (e.g. unload flush): skips async pre-read so IPC save dispatches synchronously. */
   previousRecord?: WorkbenchProjectRecordV1 | null
   viewportsOnly?: false
@@ -331,7 +337,7 @@ export type SaveProjectRecordOptions = {
   /** 离开项目时只有视角变了。保留盘上原始内容、草稿身份和排序。 */
   viewportsOnly: true
   previousRecord: WorkbenchProjectRecordV1
-}
+})
 
 export async function saveProjectRecord(
   projectId: string,
@@ -342,6 +348,8 @@ export async function saveProjectRecord(
   const id = String(projectId || '').trim()
   if (!id) throw new Error('projectId is required')
   const desktop = getDesktopBridge()
+  // 只用这次打开的目录。下方为版本号和旧内容做的预读不能改写它。
+  const origin = options?.expectedRootPath === undefined ? {} : { expectedRootPath: options.expectedRootPath }
   if (options?.viewportsOnly) {
     if (expectedBinding) throw new ProjectBindingValidationError()
     const quarantined: QuarantinedItem[] = []
@@ -350,7 +358,7 @@ export async function saveProjectRecord(
     if (!categoryViewports || quarantined.length) return options.previousRecord
     const payload = { categoryViewports }
     if (desktop) {
-      const saved = await desktop.projects.save(id, { viewportsOnly: true, payload })
+      const saved = await desktop.projects.save(id, { ...origin, viewportsOnly: true, payload })
       return unwrapIpcResult(saved, 'nomi:projects:save-async') as WorkbenchProjectRecordV1
     }
     const raw = readJson(projectRecordKey(id))
@@ -400,7 +408,7 @@ export async function saveProjectRecord(
     // 顺序：先把被隔离的项另存好，再覆盖项目文件。另存不成就抛（保存失败、盘上不动），那一项不会三处同时消失。
     if (needsQuarantineStash) await stashQuarantineBeforeWrite(id, normalized.quarantined)
     const keepOriginal = originalOwedByProject.get(id)
-    const saved = unwrapIpcResult(await desktop.projects.save(id, { ...contentRecord, ...(expectedBinding ? { expectedBinding } : {}), ...(keepOriginal?.length ? { keepOriginal } : {}) }), 'nomi:projects:save-async') as WorkbenchProjectRecordV1
+    const saved = unwrapIpcResult(await desktop.projects.save(id, { ...contentRecord, ...origin, ...(expectedBinding ? { expectedBinding } : {}), ...(keepOriginal?.length ? { keepOriginal } : {}) }), 'nomi:projects:save-async') as WorkbenchProjectRecordV1
     if (originalOwedByProject.get(id) === keepOriginal) originalOwedByProject.delete(id)
     rememberQuarantine(saved, normalized.quarantined)
     return saved
@@ -469,7 +477,7 @@ function commitLocalRecord(
  * 也绝不经 saveProjectRecord 的内容窄接口（那会重置 categories、丢 storyboardPlan）。payload 一个字节都不重写。
  * 列表页改的是**任意项目**（可能没打开），更不能拿当前内存状态覆盖它。空名/未变 → no-op 返回原 record。
  */
-export async function renameLocalProject(projectId: string, name: string): Promise<WorkbenchProjectRecordV1 | null> {
+export async function renameLocalProject(projectId: string, name: string, expectedRootPath?: string): Promise<WorkbenchProjectRecordV1 | null> {
   const id = String(projectId || '').trim()
   if (!id) return null
   const desktop = getDesktopBridge()
@@ -481,7 +489,10 @@ export async function renameLocalProject(projectId: string, name: string): Promi
   const now = Date.now()
   // 原样展开：payload 及所有未知字段照搬，只换名字与时间戳。
   const next = { ...(raw as Record<string, unknown>), name: nextName, autoName: undefined, updatedAt: now, savedAt: now, revision: (current.revision ?? 0) + 1 }
-  if (desktop) return unwrapIpcResult(await desktop.projects.save(id, next), 'nomi:projects:save-async') as WorkbenchProjectRecordV1
+  if (desktop) {
+    const input = expectedRootPath === undefined ? next : { ...next, expectedRootPath }
+    return unwrapIpcResult(await desktop.projects.save(id, input), 'nomi:projects:save-async') as WorkbenchProjectRecordV1
+  }
   rememberProjectBackup(id, raw)
   writeJson(projectRecordKey(id), next)
   writeIndex([{ ...current, name: nextName, autoName: undefined, updatedAt: now, savedAt: now, revision: next.revision }, ...readMergedProjectSummaries().filter((item) => item.id !== id)])

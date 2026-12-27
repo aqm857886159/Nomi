@@ -24,6 +24,7 @@ import {
 } from "../workspace/workspaceRegistry";
 import { hasTrashReceipt, pendingTrashReceipts, returnedNativeProjects } from "../workspace/workspaceTrashReceipt";
 import { assertUserOwnedLocation } from "../workspace/workspaceLocationPolicy";
+import type { RecentWorkspaceEntry } from "../workspace/workspaceTypes";
 import { resolveWorkspaceRelativePath, workspaceNomiDir } from "../workspace/workspacePaths";
 import { WorkspaceManifestLockBusyError } from "../workspace/workspaceManifestLock";
 import { logCanvasChange } from "./canvasChangeLog";
@@ -167,7 +168,8 @@ export async function listProjects(): Promise<Array<Omit<ProjectRecord, "payload
   // discoverLegacyProjectsOnce 拿 settingsRoot 先跳过所有已注册目录（0 次 manifest 读），
   // 只对真正的新项目走无锁快照读；随后一次批量写 registry（而不是 N 次全量重写）。
   // 扫描和登记均成功才完成首次发现，失败后同一进程应能重试。
-  await discoverLegacyProjectsOnce(deps.defaultProjectsRoot, { settingsRoot: deps.settingsRoot }, async discovered => {
+  const observed = new Map<string, RecentWorkspaceEntry>();
+  await discoverLegacyProjectsOnce(deps.defaultProjectsRoot, { settingsRoot: deps.settingsRoot, observed }, async discovered => {
     const pending = await pendingTrashReceipts(deps.settingsRoot);
     const registered = pending.length ? new Set(listRegisteredProjectIds(deps.settingsRoot)) : null;
     const returned = registered ? await returnedNativeProjects(
@@ -176,6 +178,7 @@ export async function listProjects(): Promise<Array<Omit<ProjectRecord, "payload
       deps.settingsRoot,
       discovered.map((found) => ({ ...found, origin: { source: "native", nativeRootPath: deps.defaultProjectsRoot } as const })),
       returned,
+      observed,
     );
     for (const conflict of conflicts) logWarn("workspace", "discovery-copy-skipped", { projectId: conflict.binding.id });
   });
@@ -297,15 +300,23 @@ export { drainWorkspacePersistenceWrites };
 
 export async function saveProject(projectId: string, input: unknown): Promise<ProjectRecord> {
   const id = String(projectId || "").trim();
-  if (findRecentWorkspace(getWorkspaceRepositoryDeps().settingsRoot, id)) {
-    return saveWorkspaceProject(id, input, getWorkspaceRepositoryDeps());
-  }
+  const deps = getWorkspaceRepositoryDeps();
+  const target = findRecentWorkspace(deps.settingsRoot, id);
+  if (target) return saveWorkspaceProject(id, input, deps, target.rootPath);
 
   if (input && typeof input === "object" && "expectedBinding" in input) throw new Error("project_binding_stale");
-  return enqueueProjectWrite(id, getWorkspaceRepositoryDeps(), async () => {
+  return enqueueProjectWrite(id, deps, async () => {
     const projectDir = legacyProjectDirById(id);
     if (!projectDir) throw new Error("Cannot save unknown workspace project");
-    const { keepOriginal: _keepOriginal, ...content } = input as JsonRecord;
+    // 失去登记的工作区不能借根目录旧格式保存绕回原写口。
+    if (input && typeof input === "object" && "expectedRootPath" in input && input.expectedRootPath !== undefined) {
+      const manifest = path.join(workspaceNomiDir(projectDir), PROJECT_FILE);
+      if (input.expectedRootPath !== projectDir
+        || await fs.promises.access(manifest).then(() => true, (error: NodeJS.ErrnoException) => error.code !== "ENOENT")) {
+        throw new Error("project_binding_stale");
+      }
+    }
+    const { keepOriginal: _keepOriginal, expectedRootPath: _expectedRootPath, ...content } = input as JsonRecord;
     const record = isViewportSave(input)
       ? withSavedViewports(await readJsonFileAsync(path.join(projectDir, PROJECT_FILE), { retrySharingViolation: true }) as ProjectRecord, input.payload)
       : normalizeProjectRecord({ ...content, id });
@@ -330,13 +341,14 @@ export async function updateProject(
 ): Promise<ProjectRecord | null> {
   const id = String(projectId || "").trim();
   const deps = getWorkspaceRepositoryDeps();
-  if (findRecentWorkspace(deps.settingsRoot, id)) {
+  const target = findRecentWorkspace(deps.settingsRoot, id);
+  if (target) {
     let before: ProjectRecord | undefined;
     const written = await updateWorkspaceProject(id, (current) => {
       const next = change(current);
       if (next) before = current;
       return next;
-    }, deps);
+    }, deps, "content", undefined, target.rootPath);
     if (before && written) logCanvasChange(id, before, written);
     return written;
   }

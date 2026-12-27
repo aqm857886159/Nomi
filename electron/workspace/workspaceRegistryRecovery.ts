@@ -2,6 +2,7 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { readWorkspaceManifestSnapshotAsync } from "./workspaceManifest";
+import { nativeOrigins } from "./workspaceSyncBaseline";
 import { inspectRegistryForRecovery, type WorkspaceLocationBinding } from "./workspaceRegistry";
 
 export type RecoveryDeps = { settingsRoot: string; defaultProjectsRoot: string };
@@ -36,16 +37,18 @@ async function stat(file: string) {
 }
 const samePath = (a: string, b: string) => path.relative(a, b) === "";
 
-async function directoryIdentity(root: string) {
-  const dir = await stat(root);
+type DirectoryEntry = NonNullable<Awaited<ReturnType<typeof stat>>>;
+
+async function directoryIdentity(root: string, observed?: DirectoryEntry) {
+  const dir = observed ?? await stat(root);
   if (!dir?.isDirectory()) throw new Error("Directory unavailable");
   return { canonical: await fsp.realpath(root), dev: dir.dev, ino: dir.ino, birth: dir.birthtimeNs };
 }
 
 // lstat 检查各项本身，拒绝链接。实际读取走 resolveWorkspaceReadFile 的异步真实路径边界。
-async function inspectFolder(root: string) {
+async function inspectFolder(root: string, observed?: DirectoryEntry) {
   if (!path.isAbsolute(root) || root.trim() !== root) throw new Error("Invalid selection");
-  const directory = await directoryIdentity(root);
+  const directory = await directoryIdentity(root, observed);
   const metadata = path.join(root, ".nomi");
   const meta = await stat(metadata);
   if (meta && !meta.isDirectory()) throw new Error("Invalid metadata directory");
@@ -64,7 +67,8 @@ async function inspectFolder(root: string) {
   };
 }
 
-async function collect(snapshot: Snapshot, defaults: string, selected: readonly string[]) {
+async function collect(snapshot: Snapshot, defaults: string, selected: readonly string[], settingsRoot: string) {
+  const origins = await nativeOrigins(settingsRoot);
   const items: RecoveryItem[] = [];
   const bindings: WorkspaceLocationBinding[] = [];
   const proof: unknown[] = [];
@@ -81,19 +85,20 @@ async function collect(snapshot: Snapshot, defaults: string, selected: readonly 
         return;
       }
       seen.push(rootPath);
-      if (previous && !await stat(rootPath)) {
+      const observed = previous ? await stat(rootPath) : undefined;
+      if (previous && !observed) {
         items.push({ id: previous.id, name: previous.name, rootPath, state: "missing", source: previous.source ?? "unknown" });
         ids.add(previous.id);
         return;
       }
-      const candidate = await inspectFolder(rootPath);
+      const candidate = await inspectFolder(rootPath, observed ?? undefined);
       if (typeof candidate === "string") {
         if (requested || previous) block(rootPath);
         return;
       }
       const { id, immutableProjectUuid } = candidate.identity;
       const { canonical } = candidate.directory;
-      const conflict = ids.has(id) || realRoots.has(canonical) || identities.has(immutableProjectUuid)
+      const conflict = !await origins.accepts(id, rootPath, !previous) || ids.has(id) || realRoots.has(canonical) || identities.has(immutableProjectUuid)
         || (previous && previous.id !== id)
         || snapshot.rejected.some(row => row.id === id || (row.rootPath && path.isAbsolute(row.rootPath) && samePath(row.rootPath, rootPath)));
       const source = previous ? previous.source ?? "unknown" : samePath(path.dirname(rootPath), defaults) ? "native" : "folder";
@@ -110,8 +115,9 @@ async function collect(snapshot: Snapshot, defaults: string, selected: readonly 
   }
   for (const row of snapshot.entries) await visit(row.rootPath, false, row);
   for (const root of selected) await visit(root, true);
-  if (await stat(defaults)) {
-    proof.push(await directoryIdentity(defaults));
+  const parent = await stat(defaults);
+  if (parent) {
+    proof.push(await directoryIdentity(defaults, parent));
     for (const dir of (await fsp.readdir(defaults, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name))) {
       if (dir.isDirectory()) await visit(path.join(defaults, dir.name), false);
     }
@@ -148,7 +154,7 @@ async function archiveAllowed(target: string, deps: RecoveryDeps, items: Recover
 
 async function plan(snapshot: Snapshot, deps: RecoveryDeps, roots: readonly string[]): Promise<RecoveryPreview> {
   const selected = [...roots];
-  const scan = () => collect(snapshot, deps.defaultProjectsRoot, selected);
+  const scan = () => collect(snapshot, deps.defaultProjectsRoot, selected, deps.settingsRoot);
   const original = await scan();
   let used = false;
   return {
@@ -208,13 +214,16 @@ export async function prepareWorkspaceRegistration(input: RecoveryDeps, selected
           || path.basename(registeredRoot).toLowerCase() !== path.basename(selected).toLowerCase()
           || snapshot.entries.some(row => row !== registered && path.resolve(row.rootPath).toLowerCase() === selected.toLowerCase())
           || !candidate.directory.dev || !candidate.directory.ino || !candidate.directory.birth) return { status: "blocked" };
-        if (!await stat(registeredRoot)) return { status: "blocked" };
-        const prior = await inspectFolder(registeredRoot);
+        const observed = await stat(registeredRoot);
+        if (!observed) return { status: "blocked" };
+        const prior = await inspectFolder(registeredRoot, observed);
         if (typeof prior === "string" || prior.directory.canonical.toLowerCase() !== candidate.directory.canonical.toLowerCase()
           || !isDeepStrictEqual(candidate, { ...prior, directory: { ...prior.directory, canonical: candidate.directory.canonical } })) {
           return { status: "blocked" };
         }
       }
+      const origins = await nativeOrigins(deps.settingsRoot);
+      if (!await origins.accepts(id, registeredRoot)) return { status: "blocked" };
       return { status: "existing", id, registeredRoot, proof: candidate };
     }
     const preview = await plan(snapshot, deps, [selectedRoot]);

@@ -50,6 +50,7 @@ async function open(letter: 'A' | 'B' | 'C', beforeBind?: () => void, prepare?: 
   const readDisk = project.read
   const original = readDisk()
   const { id } = original
+  const read = vi.fn((projectId: string) => readWorkspaceProject(projectId, deps))
   const readAsync = vi.fn(async (projectId: string) => readWorkspaceProject(projectId, deps))
   const save = vi.fn(async (projectId: string, input: Record<string, unknown>) => ({
     ok: true, value: await saveWorkspaceProject(projectId, input, deps),
@@ -65,7 +66,7 @@ async function open(letter: 'A' | 'B' | 'C', beforeBind?: () => void, prepare?: 
   vi.stubGlobal('window', Object.assign(new EventTarget(), {
     localStorage: { getItem: () => null, setItem: vi.fn() },
     nomiDesktop: { events, projects: {
-      readAsync,
+      read, readAsync,
       save, listAsync: () => listWorkspaceProjects(deps),
     } },
   }))
@@ -81,7 +82,8 @@ async function open(letter: 'A' | 'B' | 'C', beforeBind?: () => void, prepare?: 
   })
   beforeBind?.()
   dispose = bind()
-  return { original, originalBytes, readDisk, readAsync, bytes, save, bind, events, reopen: () => service.hydrateProject(id, guard) }
+  return { service, hydrated, rootPath: project.rootPath, read, original, originalBytes, readDisk, readAsync, bytes, save, bind, events,
+    reopen: () => service.hydrateProject(id, guard) }
 }
 
 afterEach(async () => {
@@ -105,8 +107,24 @@ describe('v0.24.1 project persistence', () => {
     expect(bytes() === originalBytes).toBe(true)
   })
 
+  it('R185-S keeps the opening path for autosave, rename and the following save across fresh reads', async () => {
+    const { hydrated, service, rootPath, readAsync, read, save } = await open('A')
+    const reread = readAsync.getMockImplementation()!
+    readAsync.mockImplementationOnce(async id => {
+      const latest = await reread(id)
+      return latest && { ...latest, lastKnownRootPath: rootPath + '-moved' }
+    })
+    canvas().updateNodePrompt(canvas().nodes[0]!.id, 'still editing the opened project')
+    await persistActiveWorkbenchProjectNow()
+    expect(readAsync).toHaveBeenCalledWith(hydrated.id)
+    const latest = read(hydrated.id)!
+    read.mockReturnValueOnce({ ...latest, lastKnownRootPath: rootPath + '-moved' })
+    await service.renameProjectAndPersist({ ...hydrated, name: 'Edited title' }, readCurrentWorkbenchProjectPayload())
+    expect(save.mock.calls.map(([, input]) => input.expectedRootPath)).toEqual([rootPath, rootPath, rootPath])
+  })
+
   it('remembers each category across a pan-only close without saving content, history or recency', async () => {
-    const { original, readDisk, save, reopen, bytes, originalBytes } = await open('A')
+    const { original, readDisk, save, reopen, bytes, originalBytes, rootPath } = await open('A')
     const order = async () => (await listLocalProjects()).map(project => project.id)
     const initialOrder = await order()
     expect(initialOrder.length).toBeGreaterThan(1)
@@ -131,7 +149,7 @@ describe('v0.24.1 project persistence', () => {
     expect(saved.updatedAt).toBe(original.updatedAt)
     expect(saved.revision).toBe(original.revision)
     expect(await order()).toEqual(initialOrder)
-    expect(save.mock.calls[0]?.[1]).toEqual({ viewportsOnly: true, payload: { categoryViewports: { shots, cast } } })
+    expect(save.mock.calls[0]?.[1]).toEqual({ expectedRootPath: rootPath, viewportsOnly: true, payload: { categoryViewports: { shots, cast } } })
     expect(saved.payload).toEqual({ ...original.payload, categoryViewports: { shots, cast } })
     expect(save).toHaveBeenCalledTimes(1)
     await dispose?.()
@@ -159,7 +177,7 @@ describe('v0.24.1 project persistence', () => {
   })
 
   it('keeps opening fit out of a node edit and a later cast-only close', async () => {
-    const { readDisk, save } = await open('A')
+    const { readDisk, save, rootPath } = await open('A')
     workbench().rememberCategoryViewport('shots', { zoom: 0.2, offset: { x: 16, y: 16 }, automatic: true })
     const projected = readCurrentWorkbenchProjectPayload()
     canvas().updateNodePrompt(canvas().nodes[0]!.id, 'manual edit')
@@ -171,7 +189,7 @@ describe('v0.24.1 project persistence', () => {
     workbench().setActiveCategoryId('cast')
     workbench().rememberCategoryViewport('cast', cast)
     await persistActiveWorkbenchProjectNow('close')
-    expect(save.mock.calls[1]?.[1]).toEqual({ viewportsOnly: true, payload: { categoryViewports: { cast } } })
+    expect(save.mock.calls[1]?.[1]).toEqual({ expectedRootPath: rootPath, viewportsOnly: true, payload: { categoryViewports: { cast } } })
     expect(readDisk().payload.categoryViewports).toEqual({ cast })
   })
 

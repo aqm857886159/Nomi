@@ -68,6 +68,10 @@ describe("workspace repository", () => {
     await expect(removing).rejects.toThrow(/ProjectDeleteStateChangedError:/);
     expect(transfer).not.toHaveBeenCalled();
     expect(fs.readFileSync(workspaceProjectFile(rootPath))).toEqual(fs.readFileSync(workspaceProjectFile(original)));
+    expect(findRecentWorkspace(config.settingsRoot, id)?.rootPath).toBe(rootPath);
+    expect(() => readWorkspaceProject(id, config)).toThrow("Workspace folder changed");
+    fs.renameSync(rootPath, path.join(makeTempDir(), "copy"));
+    fs.renameSync(original, rootPath);
     expect(readWorkspaceProject(id, config)?.id).toBe(id);
   });
 
@@ -381,6 +385,46 @@ describe("workspace repository", () => {
     expect(fs.readFileSync(manifestPath, "utf8")).toBe(corrupt);
   });
 
+  it("R185-V2 keeps the registered path after a 0.25.1-shaped rewrite but cannot infer a later rename", async () => {
+    const config = deps();
+    const rootPath = path.join(config.defaultProjectsRoot, "film");
+    const origin = { source: "native" as const, nativeRootPath: config.defaultProjectsRoot };
+    const { id } = createWorkspaceProject({ rootPath, record: { name: "Film" }, origin }, config);
+    const file = path.join(config.settingsRoot, "workspace-sync-baseline.json");
+    const state = JSON.parse(fs.readFileSync(file, "utf8"));
+    const { revision, contentHash } = state.projects[id];
+    // v0.25.1 normalizeStore retains exactly these three fields, including on an unrelated save.
+    state.projects[id] = { rootPath, revision, contentHash };
+    fs.writeFileSync(file, JSON.stringify(state));
+    expect(readWorkspaceProject(id, config)?.name).toBe("Film");
+    await saveWorkspaceProject(id, { name: "After" }, config);
+    expect(readWorkspaceProject(id, config)?.name).toBe("After");
+    expect(JSON.parse(fs.readFileSync(file, "utf8")).projects[id]).not.toHaveProperty("nativeInstance");
+    const old = findRecentWorkspace(config.settingsRoot, id)!;
+    const moved = rootPath + "-renamed";
+    fs.renameSync(rootPath, moved);
+    await bindWorkspaceLocations(config.settingsRoot, [{ id, name: "After", rootPath: moved, origin }], [], new Map([[id, old]]));
+    expect(findRecentWorkspace(config.settingsRoot, id)).toMatchObject({ rootPath, missing: true });
+  });
+
+  it("R185-V2 drops a rename seen before an unbind while still adding an unrelated neighbour", async () => {
+    const config = deps();
+    const rootPath = path.join(config.defaultProjectsRoot, "film");
+    const origin = { source: "native" as const, nativeRootPath: config.defaultProjectsRoot };
+    const { id } = createWorkspaceProject({ rootPath, record: { name: "Film" }, origin }, config);
+    const old = findRecentWorkspace(config.settingsRoot, id)!;
+    const moved = rootPath + "-renamed";
+    fs.renameSync(rootPath, moved);
+    await removeWorkspaceProjectReference(id, config);
+    const other = makeTempDir();
+    fs.writeFileSync(path.join(other, "project.json"), JSON.stringify({ id: "next", name: "Next" }));
+    await bindWorkspaceLocations(config.settingsRoot, [
+      { id, rootPath: moved, name: "Scan", origin }, { id: "next", name: "Next", rootPath: other },
+    ], [], new Map([[id, old]]));
+    expect(findRecentWorkspace(config.settingsRoot, id)).toBeNull();
+    expect(findRecentWorkspace(config.settingsRoot, "next")?.rootPath).toBe(other);
+  });
+
   it("stale discovery can add a new neighbour without overwriting a save made after the scan", async () => {
     const config = deps();
     const rootPath = makeTempDir();
@@ -427,6 +471,10 @@ describe("workspace repository", () => {
     expect(moved).toEqual({ id, deleted: true });
     expect(fs.existsSync(workspaceProjectFile(binned))).toBe(true);
     expect(findRecentWorkspace(config.settingsRoot, id)?.rootPath).toBe(path.resolve(reopened));
+    expect(fs.readFileSync(workspaceProjectFile(reopened))).toEqual(fs.readFileSync(workspaceProjectFile(binned)));
+    expect(() => readWorkspaceProject(id, config)).toThrow("Workspace folder changed");
+    fs.renameSync(reopened, path.join(makeTempDir(), "copy"));
+    fs.renameSync(binned, reopened);
     expect(readWorkspaceProject(id, config)?.id).toBe(id);
   });
 

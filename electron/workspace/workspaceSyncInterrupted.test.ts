@@ -87,6 +87,101 @@ describe("desktop foreground reads", () => {
     };
   }
 
+  it("R185-F checks ready cards through the batch IPC without synchronous registry or baseline reads", async () => {
+    const { registry, baseline } = fixture();
+    const { id } = await rendererCreate({ name: "Batch" });
+    const handle = vi.spyOn(ipcMain, "handle").mockImplementation(() => undefined);
+    vi.spyOn(senderGuard, "assertTrustedSender").mockImplementation(() => undefined);
+    const readProject = vi.fn();
+    registerWorkspaceSyncIpc({ readProject });
+    const inspect = handle.mock.calls.find(([name]) => name === "nomi:workspace:sync-inspect-many")![1];
+    const sync = vi.spyOn(fs, "readFileSync");
+    const reads = vi.spyOn(fsp, "readFile");
+    await expect(inspect({} as IpcMainInvokeEvent, [id, id])).resolves.toMatchObject({ [id]: { status: "ready" } });
+    expect(sync.mock.calls.filter(([file]) => file === registry || file === baseline)).toHaveLength(0);
+    expect(reads.mock.calls.filter(([file]) => file === registry)).toHaveLength(1);
+    expect(readProject).not.toHaveBeenCalled();
+  });
+
+  it("R185-F two cards starting together share one async table read, the queued card needs fresh evidence", async () => {
+    const { baseline } = fixture();
+    const first = await rendererCreate({ name: "A" });
+    const second = await rendererCreate({ name: "B" });
+    const queued = await rendererCreate({ name: "C" });
+    const roots = new Map([first, second, queued].map(project => [project.id, project.lastKnownRootPath] as const));
+    const table = JSON.parse(fs.readFileSync(baseline, "utf8"));
+    expect(table.projects[queued.id].nativeInstance).toMatch(/^[a-f0-9]{64}$/);
+    const sync = vi.spyOn(fs, "readFileSync");
+    const reads = vi.spyOn(fs, "readFile");
+    const stats = vi.spyOn(fs, "lstatSync");
+    let replaced = false;
+    const result = await inspectProjectsSyncBatch(path.dirname(baseline), [...roots.keys()], {
+      concurrency: 2,
+      rootPathOf: id => roots.get(id) ?? null,
+      inspect: async (...args) => {
+        if (!replaced) {
+          replaced = true;
+          table.projects[queued.id].nativeInstance = table.projects[first.id].nativeInstance;
+          fs.writeFileSync(baseline, JSON.stringify(table));
+        }
+        return inspectWorkspaceSync(...args);
+      },
+    });
+    expect(result[first.id]?.status).toBe("ready");
+    expect(result[second.id]?.status).toBe("ready");
+    expect(result[queued.id]).toBeNull();
+    expect(sync.mock.calls.filter(([file]) => file === baseline)).toHaveLength(0);
+    expect(reads.mock.calls.filter(([file]) => file === baseline)).toHaveLength(2);
+    const targets = new Set([...roots.values()].flatMap(root => [path.dirname(root), root, path.join(root, ".nomi")]));
+    expect(stats.mock.calls.filter(([file]) => targets.has(String(file)))).toHaveLength(0);
+  });
+
+  it("R185-F opens an observed native directory without probing it twice, still distinguishes an offline folder", async () => {
+    const { registry } = fixture();
+    const { id, lastKnownRootPath: root } = await rendererCreate({ name: "A" });
+    const deps = { settingsRoot: path.dirname(registry) };
+    const access = vi.spyOn(fs.promises, "access");
+    await expect(readWorkspaceProjectAsync(id, deps)).resolves.toMatchObject({ id });
+    expect(access.mock.calls.filter(([file]) => file === root)).toHaveLength(0);
+    fs.renameSync(root, root + "-offline");
+    await expect(readWorkspaceProjectAsync(id, deps)).resolves.toBeNull();
+    expect(fs.existsSync(root)).toBe(false);
+  });
+
+  it("R185-V2 same-path substitution cannot claim either fingerprint, the original still opens", async () => {
+    const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "nomi-instance-")));
+    dirs.push(base);
+    const settingsRoot = path.join(base, "settings");
+    const deps = { settingsRoot, defaultProjectsRoot: path.join(base, "projects") };
+    const root = path.join(deps.defaultProjectsRoot, "Film");
+    const origin = { source: "native" as const, nativeRootPath: deps.defaultProjectsRoot };
+    const { id } = await createWorkspaceProjectAsync({ rootPath: root, record: { name: "Film", payload: { cut: 1 } }, origin }, deps);
+    const registry = path.join(settingsRoot, "recent-workspaces.json");
+    const baseline = path.join(settingsRoot, "workspace-sync-baseline.json");
+    const state = JSON.parse(fs.readFileSync(baseline, "utf8"));
+    const entry = state.projects[id];
+    entry.pending = { revision: entry.revision + 1, contentHash: "b".repeat(64) };
+    fs.writeFileSync(baseline, JSON.stringify(state));
+    const original = root + "-original";
+    fs.renameSync(root, original);
+    // Replace only the outer directory. Keep even the original .nomi instance and all owner-written bytes.
+    fs.mkdirSync(root);
+    fs.renameSync(path.join(original, ".nomi"), path.join(root, ".nomi"));
+    const before = [registry, baseline].map(file => fs.readFileSync(file));
+    await expect(readWorkspaceProjectAsync(id, deps)).rejects.toThrow("Workspace folder changed");
+    await expect(createWorkspaceProjectAsync({ rootPath: root, record: { name: "Copy" } }, deps))
+      .rejects.toThrow("Workspace folder changed");
+    expect([registry, baseline].map(file => fs.readFileSync(file))).toEqual(before);
+    fs.renameSync(path.join(root, ".nomi"), path.join(original, ".nomi"));
+    fs.renameSync(root, root + "-empty");
+    fs.renameSync(original, root);
+    await expect(readWorkspaceProjectAsync(id, deps)).resolves.toMatchObject({ id, payload: { cut: 1 } });
+    expect(readWorkspaceSyncBaseline(settingsRoot, id, root)).toMatchObject({
+      revision: entry.revision, contentHash: entry.contentHash, pending: entry.pending,
+    });
+    expect([registry, baseline].map(file => fs.readFileSync(file))).toEqual(before);
+  });
+
   it("creates an auto-named draft without synchronous registry or initial identity reads", async () => {
     const { registry, baseline } = fixture();
     await rendererCreate({ name: "Film" });

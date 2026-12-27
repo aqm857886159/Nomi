@@ -5,7 +5,7 @@ import { ensureWorkspaceFolders, ensureWorkspaceFoldersAsync, hasWorkspaceManife
 import { logWarn } from "../logging/logger";
 import { listRegisteredRootPaths } from "./workspaceRegistry";
 import { workspaceNomiDir } from "./workspacePaths";
-import { normalizeWorkspaceProjectRecord, type WorkspaceProjectRecordV2 } from "./workspaceTypes";
+import { normalizeWorkspaceProjectRecord, type RecentWorkspaceEntry, type WorkspaceProjectRecordV2 } from "./workspaceTypes";
 
 const LEGACY_PROJECT_FILE = "project.json";
 const REMOVED_FROM_LIBRARY_MARKER = "removed-from-library";
@@ -124,6 +124,8 @@ export async function migrateLegacyProjectFolderAsync(rootPath: string): Promise
 }
 
 export type LegacyDiscoveryOptions = {
+  /** 与跳过已知目录共用同一次读取，供登记锁内判断扫描结果是否已经过期。 */
+  observed?: Map<string, RecentWorkspaceEntry>;
   /**
    * 设置根：用它读出 registry 已知的 rootPath 集合，做增量对账。
    * 省略时退化为「registry 全空」= 全盘发现（仅用于没有 registry 语境的直接调用/测试）。
@@ -168,7 +170,7 @@ export function discoverLegacyProjects(
   }
 
   // 先拿已知集合（一次 registry 读），再扫目录：任何 manifest 读之前就完成对账。
-  const known = options.settingsRoot ? listRegisteredRootPaths(options.settingsRoot) : new Set<string>();
+  const known = options.settingsRoot ? listRegisteredRootPaths(options.settingsRoot, options.observed) : new Set<string>();
 
   const projects: DiscoveredWorkspace[] = [];
   for (const entry of fs.readdirSync(root, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {

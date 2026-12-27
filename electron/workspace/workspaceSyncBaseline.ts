@@ -1,6 +1,9 @@
+import crypto from "node:crypto";
+import fs from "node:fs";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import pLimit from "p-limit";
+import { workspaceEntryStatSync } from "./workspacePaths";
 import { readJsonFile, readJsonFileAsync, writeJsonFileAtomic, writeJsonFileAtomicAsync } from "../jsonFile";
 
 const SCHEMA_VERSION = 1;
@@ -30,7 +33,32 @@ export type WorkspaceSyncBaseline = {
   revision: number;
   contentHash: string;
   pending?: { revision: number; contentHash: string };
+  /** 仅本机首次新建时写入，同级改名与内容确认相互独立。 */
+  nativeInstance?: string;
 };
+
+function directories(root: string) {
+  return [path.dirname(root), root, path.join(root, ".nomi")];
+}
+
+function instanceKey(root: string, stats: fs.BigIntStats[]): string | undefined {
+  const parent = path.dirname(root);
+  if (!path.isAbsolute(root) || root !== path.resolve(root) || parent === root || /^(?:\\\\|\/\/)/.test(root)
+    || stats.some(s => !s.isDirectory() || !s.ino || !s.dev || s.birthtimeNs <= 0n || s.dev !== stats[0].dev)) return;
+  // 父目录、项目目录和 .nomi 均不能是链接。保留 bigint 精度，不包含会因改名变化的目录名和 ctime。
+  const stamps = stats.map(s => [s.dev, s.ino, s.birthtimeNs].map(String));
+  return crypto.createHash("sha256").update(JSON.stringify([parent, stamps])).digest("hex");
+}
+
+export function nativeDirectoryInstance(root: string) {
+  try { return instanceKey(root, directories(root).map(workspaceEntryStatSync)); }
+  catch { return undefined; }
+}
+
+export async function nativeDirectoryInstanceAsync(root: string) {
+  try { return instanceKey(root, await Promise.all(directories(root).map(dir => fs.promises.lstat(dir, { bigint: true })))); }
+  catch { return undefined; }
+}
 
 type BaselineStore = {
   schemaVersion: typeof SCHEMA_VERSION;
@@ -60,8 +88,9 @@ function normalizeStore(raw: Partial<BaselineStore> | null | undefined) {
       typeof item.contentHash === "string" &&
       item.contentHash.length > 0
     ) {
-      const { pending } = item;
+      const { pending, nativeInstance } = item;
       const baseline: WorkspaceSyncBaseline = { rootPath: path.resolve(item.rootPath), revision, contentHash: item.contentHash };
+      if (typeof nativeInstance === "string" && /^[a-f0-9]{64}$/.test(nativeInstance)) baseline.nativeInstance = nativeInstance;
       if (pending && (pending.revision === revision || pending.revision === revision + 1)
         && typeof pending.contentHash === "string" && /^[a-f0-9]{64}$/.test(pending.contentHash)) {
         baseline.pending = { revision: pending.revision, contentHash: pending.contentHash };
@@ -109,7 +138,8 @@ function matches(entry: WorkspaceSyncBaseline, value: WorkspaceSyncBaseline) {
 
 function registeredProject(store: BaselineStore, id: string, local: LocalPublication | undefined) {
   const entry = Object.prototype.hasOwnProperty.call(store.projects, id) ? store.projects[id] : undefined;
-  return local && entry && matches(entry, local.from) ? local.to : entry;
+  if (!local || !entry || !matches(entry, local.from)) return entry;
+  return entry.nativeInstance ? { ...local.to, nativeInstance: entry.nativeInstance } : local.to;
 }
 
 /** 仅供本机删除凭据核对地址摘要。基线自身不证明来源、身份或授权。 */
@@ -127,20 +157,88 @@ export async function recordedWorkspaceSyncRoots(settingsRoot: string, ids: read
   return roots;
 }
 
+// 批量读取一次。损坏的表不能为自动找回作证，不用本进程内尚未落盘的推定。
+export async function nativeOrigins(settingsRoot: string) {
+  const { store, writable } = await readStoreAsync(settingsRoot).catch(missingStore);
+  const file = baselinePath(settingsRoot);
+  return {
+    async available(id: string, root: string) {
+      const proof = registeredProject(store, id, undefined)?.nativeInstance;
+      if (proof) return proof === await nativeDirectoryInstanceAsync(root);
+      return fs.promises.access(root).then(() => true, () => false);
+    },
+    async accepts(id: string, root: string, adding = false) {
+      const entry = registeredProject(store, id, undefined);
+      // 旧版重写后没有凭据：不妨碍原登记重开，也不能据此在不同地址自动新增同号项目。
+      if (entry && root !== entry.rootPath && (entry.pending || (adding && !entry.nativeInstance))) return false;
+      return !entry?.nativeInstance || entry.nativeInstance === await nativeDirectoryInstanceAsync(root);
+    },
+    settled(id: string) {
+      const entry = registeredProject(store, id, undefined);
+      return writable && entry?.nativeInstance && !entry.pending && activeAsyncBaselineWrites.get(file)?.id !== id
+        && !unrecorded.has(publicationKey(file, id)) ? entry : null;
+    },
+  };
+}
+
+// 位置表是当前路径的唯一主人。目录相同才投影到当前地址，换址本身永远不改基线文件。
+function located(entry: WorkspaceSyncBaseline | undefined, root: string, observed: string | undefined) {
+  if (entry?.pending && root !== entry.rootPath) throw new Error("Workspace folder changed");
+  if (!entry?.nativeInstance) return entry;
+  if (observed !== entry.nativeInstance) throw new Error("Workspace folder changed");
+  return { ...entry, rootPath: root };
+}
+
+function content(entry: WorkspaceSyncBaseline): WorkspaceSyncBaseline {
+  const { nativeInstance: _instance, ...value } = entry;
+  return value;
+}
+
 export function readWorkspaceSyncBaseline(settingsRoot: string, projectId: string, rootPath: string) {
-  return baselineForRoot(settingsRoot, projectId, rootPath, readStore(settingsRoot));
+  const state = readStore(settingsRoot);
+  const id = String(projectId || "").trim();
+  return baselineForRoot(settingsRoot, id, rootPath, state, registeredProject(state.store, id, undefined)?.nativeInstance ? nativeDirectoryInstance(rootPath) : undefined);
+}
+
+function observeRoot(state: ReturnType<typeof readStore>, id: string, rootPath: string) {
+  return registeredProject(state.store, id, undefined)?.nativeInstance ? nativeDirectoryInstanceAsync(rootPath) : undefined;
+}
+
+async function readAtRoot(settingsRoot: string, projectId: string, rootPath: string, state: ReturnType<typeof readStore>) {
+  const id = String(projectId || "").trim();
+  return baselineForRoot(settingsRoot, id, rootPath, state, await observeRoot(state, id, rootPath));
 }
 
 export async function readWorkspaceSyncBaselineAsync(settingsRoot: string, projectId: string, rootPath: string) {
-  const state = await readStoreAsync(settingsRoot).catch(missingStore);
-  return baselineForRoot(settingsRoot, projectId, rootPath, state);
+  return readAtRoot(settingsRoot, projectId, rootPath, await readStoreAsync(settingsRoot).catch(missingStore));
 }
 
-function baselineForRoot(settingsRoot: string, projectId: string, rootPath: string, { store, writable }: ReturnType<typeof readStore>) {
-  const id = String(projectId || "").trim();
-  const baseline = registeredProject(store, id, unrecorded.get(publicationKey(baselinePath(settingsRoot), id)));
-  if (!baseline || baseline.rootPath !== path.resolve(rootPath)) return writable ? null : undefined;
-  return baseline;
+/** 仅同一批同时起步的卡片共读磁盘。启动读盘时就丢掉共享引用，排队或复核不能复用旧表。 */
+export function batchWorkspaceSyncReader(settingsRoot: string) {
+  let pending: ReturnType<typeof readStoreAsync> | undefined;
+  return async (id: string, rootPath: string) => {
+    pending ??= Promise.resolve().then(() => {
+      pending = undefined;
+      return readStoreAsync(settingsRoot).catch(missingStore);
+    });
+    return readAtRoot(settingsRoot, id, rootPath, await pending);
+  };
+}
+
+/** 打开时有目录身份就已确认根存在。旧表和探测失败仍区分“找不到”与“已换入”。 */
+export async function hasWorkspaceReadTarget(settingsRoot: string, id: string, rootPath: string) {
+  const state = await readStoreAsync(settingsRoot).catch(missingStore);
+  const observed = await observeRoot(state, id, rootPath);
+  if (!observed && !await fs.promises.access(rootPath).then(() => true, () => false)) return false;
+  baselineForRoot(settingsRoot, id, rootPath, state, observed);
+  return true;
+}
+
+function baselineForRoot(settingsRoot: string, id: string, rootPath: string, { store, writable }: ReturnType<typeof readStore>, observed?: string) {
+  const root = path.resolve(rootPath);
+  const baseline = located(registeredProject(store, id, unrecorded.get(publicationKey(baselinePath(settingsRoot), id))), root, observed);
+  if (!baseline || baseline.rootPath !== root) return writable ? null : undefined;
+  return content(baseline);
 }
 
 /** 重新检查落后于另一次保存时，不能拿旧检查结果盖掉新的登记或准备写入的指纹。 */
@@ -155,8 +253,12 @@ export function writeWorkspaceSyncBaseline(
   if (beforeHash && active?.id === id) return false;
   const { store, writable } = readStore(settingsRoot);
   if (!writable) return false;
-  const prior = store.projects[id];
-  const updated = { rootPath: path.resolve(baseline.rootPath), revision: baseline.revision, contentHash: baseline.contentHash };
+  const prior = registeredProject(store, id, undefined);
+  if (!beforeHash && prior && (prior.pending || prior.nativeInstance || baseline.nativeInstance)) return false;
+  const nativeInstance = prior?.nativeInstance ?? baseline.nativeInstance;
+  if (nativeInstance && nativeDirectoryInstance(baseline.rootPath) !== nativeInstance) return false;
+  const updated = { rootPath: path.resolve(baseline.rootPath), revision: baseline.revision, contentHash: baseline.contentHash,
+    ...(nativeInstance ? { nativeInstance } : {}) };
   if (beforeHash && (prior?.rootPath !== updated.rootPath || prior.contentHash !== beforeHash
     || prior.pending?.contentHash !== updated.contentHash || prior.pending.revision !== updated.revision)) return false;
   store.projects[id] = updated;
@@ -198,12 +300,18 @@ export async function writeWorkspaceSyncBaselineAsync(
             return missingStore(error);
           });
           const key = publicationKey(target, id);
-          const local = unrecorded.get(key);
-          const registered = concurrentSync.get(id) ?? registeredProject(store, id, local);
           const rootPath = path.resolve(baseline.rootPath);
+          const observed = registeredProject(store, id, undefined)?.nativeInstance || baseline.nativeInstance
+            ? await nativeDirectoryInstanceAsync(rootPath) : undefined;
+          const local = unrecorded.get(key);
+          const registered = located(concurrentSync.get(id) ?? registeredProject(store, id, local), rootPath, observed);
+          if (operation && "created" in operation && registered
+            && (registered.pending || registered.nativeInstance || baseline.nativeInstance)) return false;
+          const nativeInstance = registered?.nativeInstance ?? baseline.nativeInstance;
+          if (nativeInstance && observed !== nativeInstance) throw new Error("Workspace folder changed");
           const { revision, contentHash } = baseline;
           if (inspection && !writable && !registered) throw new Error("Workspace sync registration unavailable");
-          if (inspection && !isDeepStrictEqual(inspection.inspected, registered?.rootPath === rootPath ? registered : null)) return false;
+          if (inspection && !isDeepStrictEqual(inspection.inspected, registered?.rootPath === rootPath ? content(registered) : null)) return false;
           const persist = async (entry: WorkspaceSyncBaseline): Promise<boolean> => {
             if (!writable) return false;
             store.projects[id] = entry;
@@ -229,12 +337,13 @@ export async function writeWorkspaceSyncBaselineAsync(
             unrecorded.delete(key);
             return store.projects[id] === entry;
           };
-          const confirmed = { rootPath, revision, contentHash };
+          const proof = nativeInstance ? { nativeInstance } : {};
+          const confirmed = { rootPath, revision, contentHash, ...proof };
           if (publication) {
             // 上次正本已落盘但确认没写完，编辑器可能不经过项目库就直接重试。
             const prior = registered?.pending?.contentHash === publication.beforeHash
               && registered.pending.revision === publication.beforeRevision
-              ? { rootPath: registered.rootPath, ...registered.pending } : registered;
+              ? { rootPath: registered.rootPath, ...registered.pending, ...proof } : registered;
             const { beforeHash, beforeRevision } = publication;
             const divergent = prior && (prior.rootPath !== rootPath || prior.contentHash !== beforeHash
               || (beforeRevision !== undefined && prior.revision !== beforeRevision));

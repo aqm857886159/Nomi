@@ -563,7 +563,7 @@
   },
   "electron/workspace/workspaceRegistry.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 12
+      "count": 9
     },
     "main-sync-wait/no-restricted-syntax": {
       "count": 1

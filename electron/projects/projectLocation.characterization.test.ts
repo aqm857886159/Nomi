@@ -47,16 +47,19 @@ import { checkProjectLocation, pickProjectLocation, revealProjectLocation } from
 import { readProjectLocationSettings, writeProjectsRoot } from "../settings/projectLocationSettings";
 import { getSettingsRoot } from "../settings/settingsRoot";
 import { getWorkspaceRepositoryDeps } from "../runtimePaths";
-import { createWorkspaceProject } from "../workspace/workspaceRepository";
+import { createWorkspaceProject, enqueueProjectWrite } from "../workspace/workspaceRepository";
+import { assertProjectAgentBinding } from "../shared/projectBinding";
 import { projectLocationRejection, workspaceFolderCopy } from "../shared/contracts/projectLocation";
 import { listProjectAssets } from "../assets/projectAssetStore";
 import { localAssetUrl } from "../assets/assetPaths";
 import { parseLocalAssetUrl } from "../protocol/localProtocol";
 import { assessWorkspaceFolderSafety, openWorkspaceFolder } from "../workspace/workspaceIpc";
 import { resetLegacyDiscoveryGuard } from "../workspace/legacyProjectMigration";
-import { findRecentWorkspace, listRecentWorkspaces } from "../workspace/workspaceRegistry";
+import { bindWorkspaceLocations, findRecentWorkspace, listRecentWorkspaces } from "../workspace/workspaceRegistry";
 import { releaseWorkspaceManifestLock, tryAcquireWorkspaceManifestLock } from "../workspace/workspaceManifestLock";
 import { workspaceProjectFile } from "../workspace/workspacePaths";
+import { readWorkspaceSyncBaseline } from "../workspace/workspaceSyncBaseline";
+import { prepareWorkspaceRegistration } from "../workspace/workspaceRegistryRecovery";
 
 type Card = { id: string; missing?: boolean; source?: string; rootPath?: string };
 type Created = { id: string; lastKnownRootPath: string };
@@ -300,6 +303,80 @@ describe("问题 2：在资源管理器里给项目文件夹改名", () => {
     expect((readProject(project.id) as { payload?: { marker?: string } } | null)?.payload?.marker).toBe("改名前存下的内容");
   });
 
+  function savedFiles(root: string) {
+    return {
+      files: treeSnapshot(root),
+      registry: fs.readFileSync(path.join(getSettingsRoot(), "recent-workspaces.json")),
+      baseline: fs.readFileSync(path.join(getSettingsRoot(), "workspace-sync-baseline.json")),
+    };
+  }
+
+  it.each([false, true])("R185-S 逐字节换入的副本不能先收到原件保全或备份，带三元=%s", async bound => {
+    await defaultLocation();
+    const { id, lastKnownRootPath: root } = createAtDefault("原件");
+    await saveProject(id, { payload: { marker: "开窗前" } });
+    const { immutableProjectUuid, projectGeneration } = JSON.parse(fs.readFileSync(workspaceProjectFile(root), "utf8"));
+    const expectedBinding = { projectId: id, immutableProjectUuid, projectGeneration };
+    assertProjectAgentBinding(expectedBinding);
+    const original = path.join(base, "移出的原件");
+    fs.renameSync(root, original);
+    fs.cpSync(original, root, { recursive: true });
+    const before = savedFiles(root);
+    expect(treeSnapshot(original)).toEqual(before.files);
+    const write = saveProject(id, {
+      expectedRootPath: root, payload: { marker: "不应发布" },
+      keepOriginal: [{ reason: "future-data", content: "unrecognized" }],
+      ...(bound ? { expectedBinding } : {}),
+    });
+    await expect(write).rejects.toThrow();
+    expect(savedFiles(root)).toEqual(before);
+    expect(treeSnapshot(original)).toEqual(before.files);
+  });
+
+  it("R185-S 已排队的旧请求不随原件改名漂移，重新打开后可写，旧窗口再来仍拒绝", async () => {
+    const nativeRootPath = await defaultLocation();
+    const { id, lastKnownRootPath: original } = createAtDefault("错位保存");
+    const deps = getWorkspaceRepositoryDeps();
+    const prior = findRecentWorkspace(deps.settingsRoot, id)!;
+    const { immutableProjectUuid, projectGeneration } = JSON.parse(fs.readFileSync(workspaceProjectFile(original), "utf8"));
+    const expectedBinding = { projectId: id, immutableProjectUuid, projectGeneration };
+    assertProjectAgentBinding(expectedBinding);
+    const moved = original + "-新位置";
+    let resume!: () => void;
+    const suspended = new Promise<void>(resolve => { resume = resolve; });
+    const priorWrite = enqueueProjectWrite(id, deps, () => suspended);
+    const queued = saveProject(id, { payload: { marker: "入队时只带编号" } }).then(() => "published", () => "refused");
+    let before: ReturnType<typeof savedFiles>;
+    try {
+      fs.renameSync(original, moved);
+      await bindWorkspaceLocations(deps.settingsRoot, [
+        { id, name: prior.name, rootPath: moved, origin: { source: "native", nativeRootPath } },
+      ], [], new Map([[id, prior]]));
+      expect(findRecentWorkspace(deps.settingsRoot, id)?.rootPath).toBe(moved);
+      before = savedFiles(moved);
+    } finally {
+      resume();
+      await priorWrite;
+    }
+    expect.soft(await queued).toBe("refused");
+    expect.soft(savedFiles(moved)).toEqual(before);
+    const reopened = readProject(id) as unknown as Created;
+    expect(reopened.lastKnownRootPath).toBe(moved);
+    await saveProject(id, { expectedRootPath: reopened.lastKnownRootPath, payload: { marker: "新窗口" } });
+    expect(readProject(id)).toMatchObject({ payload: { marker: "新窗口" } });
+    expect.soft(readWorkspaceSyncBaseline(deps.settingsRoot, id, moved)?.revision).toBe(1);
+    const settled = savedFiles(moved);
+    for (const input of [
+      { payload: { marker: "旧窗口" } },
+      { name: "旧标题", expectedBinding, payload: { marker: "旧三元" } },
+      { viewportsOnly: true, payload: { categoryViewports: { cast: { offset: { x: 2, y: 4 }, zoom: 1 } } } },
+    ]) {
+      await expect(saveProject(id, { ...input, expectedRootPath: original })).rejects.toThrow("project_binding_stale");
+    }
+    expect(savedFiles(moved)).toEqual(settled);
+    expect(fs.existsSync(original)).toBe(false);
+  });
+
   it("已翻（第一刀，坏行为 2f）：复制一份项目文件夹、用选文件夹打开副本：拒绝（说原文件夹在哪），不改绑，两个文件夹都不写", async () => {
     await defaultLocation();
     const original = createAtDefault("原片");
@@ -372,6 +449,58 @@ describe("问题 2：在资源管理器里给项目文件夹改名", () => {
 
     restart();
     expect(await cardsOf([project.id])).toEqual([expect.objectContaining({ missing: false, source: "native", rootPath: renamed })]);
+  });
+
+  it("R185-Origin 复制品排在前面也只接回同一实体，换址不确认内容", async () => {
+    const parent = await defaultLocation();
+    const { id, lastKnownRootPath: old } = createAtDefault("同名");
+    await saveProject(id, { payload: { marker: "one" } });
+    const file = path.join(getSettingsRoot(), "workspace-sync-baseline.json");
+    const bytes = fs.readFileSync(file);
+    const previous = readWorkspaceSyncBaseline(getSettingsRoot(), id, old);
+    expect(previous).toBeTruthy();
+    const copy = path.join(parent, "a-copy");
+    const moved = path.join(parent, "z-original");
+    fs.cpSync(old, copy, { recursive: true });
+    fs.renameSync(old, moved);
+    const before = treeSnapshot(copy);
+    restart();
+    expect(await cardsOf([id])).toEqual([expect.objectContaining({ rootPath: moved, missing: false })]);
+    expect(fs.readFileSync(file)).toEqual(bytes);
+    expect(readWorkspaceSyncBaseline(getSettingsRoot(), id, moved)).toEqual({ ...previous, rootPath: moved });
+    expect(treeSnapshot(copy)).toEqual(before);
+    expect(treeSnapshot(moved)).toEqual(before);
+  });
+
+  it("R185-Origin 原地址换成相同字节副本，不能按同名认回", async () => {
+    await defaultLocation();
+    const { id, lastKnownRootPath: old } = createAtDefault("换物");
+    const file = path.join(getSettingsRoot(), "workspace-sync-baseline.json");
+    const bytes = fs.readFileSync(file);
+    const moved = path.join(base, "moved");
+    fs.renameSync(old, moved);
+    fs.cpSync(moved, old, { recursive: true });
+    restart();
+    expect(await cardsOf([id])).toEqual([expect.objectContaining({ rootPath: old, missing: true })]);
+    await expect(prepareWorkspaceRegistration({ settingsRoot: getSettingsRoot(), defaultProjectsRoot: path.dirname(old) }, old))
+      .resolves.toMatchObject({ status: "blocked" });
+    expect(() => readWorkspaceSyncBaseline(getSettingsRoot(), id, old)).toThrow("Workspace folder changed");
+    expect(fs.readFileSync(file)).toEqual(bytes);
+  });
+
+  it("R185-Origin 有未确认记录时保留原登记与两份内容依据", async () => {
+    await defaultLocation();
+    const { id, lastKnownRootPath: old } = createAtDefault("预记");
+    const file = path.join(getSettingsRoot(), "workspace-sync-baseline.json");
+    const state = JSON.parse(fs.readFileSync(file, "utf8"));
+    const entry = state.projects[id];
+    entry.pending = { revision: entry.revision + 1, contentHash: "a".repeat(64) };
+    fs.writeFileSync(file, JSON.stringify(state));
+    const bytes = fs.readFileSync(file);
+    fs.renameSync(old, old + "-moved");
+    restart();
+    expect(await cardsOf([id])).toEqual([expect.objectContaining({ rootPath: old, missing: true })]);
+    expect(fs.readFileSync(file)).toEqual(bytes);
   });
 });
 
