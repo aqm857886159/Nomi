@@ -10,7 +10,8 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../../
 import { SendCostUnitMenuButton, type SendCostUnitMenuOption } from '../spend/SendCostUnitMenuButton'
 import { SendCostAmount, SendCostTotalsAmount, type SendCostLabel } from '../spend/SendCostAmount'
 
-const sendPress = cn('transition-[transform,background-color,opacity]', TEXT_BUTTON_PRESS)
+const sendMotion = 'transition-[transform,background-color,opacity]'
+const sendPress = cn(sendMotion, TEXT_BUTTON_PRESS)
 
 // 带字框 = 左右内边距 + 图标 + 间距；校准走查对照实际绘制，不能用它们反过来画 CSS。
 // eslint-disable-next-line react-refresh/only-export-components -- 量宽必须复用绘制组件的定义，校准测试防止两者漂移。
@@ -63,7 +64,8 @@ const CostTriggerSpan = React.forwardRef<HTMLSpanElement, React.ComponentPropsWi
  * 今天主线就有的样子不改），画布是圆形 ↑。
  *
  * 忙态的闸两处不一样，都是有意的（别把它们并成一个「能不能按」）：
- * - 带字两支（分镜行 / 参考卡）：`busy` 时 `disabled`，第二下点不进去（2026-09-11 用户实测连点三下 = 排队三次）。
+ * - 带字两支（分镜行 / 参考卡）：`busy` 时置灰、第二下点了不动（2026-09-11 用户实测连点三下 = 排队三次）。
+ *   用 `aria-disabled` 不用 `disabled`：浏览器会把焦点从禁用的钮上拿走，解禁也不还，用键盘的人就掉回页首。
  * - 圆形支（画布节点 / 画布列表详情）：生成中不置灰（3797fde0c，用户 2026-11-02「人亲手点不再被拒」）。按下去由
  *   `confirmAndRunNode` 先问「再发一次？上一次还没结束，可能再扣」，确认才发；同一次点击只发一次靠 `preparingSingleGeneration`。
  */
@@ -160,10 +162,11 @@ export function ComposerSendButton({
       type="button"
       data-bar-segment="generate"
       {...(sendIconOnly ? { 'data-icon-only': '' } : {})}
-      onClick={onClick}
-      disabled={busy || disabled}
+      onClick={event => busy ? event.stopPropagation() : onClick(event)}
+      disabled={disabled && !busy}
+      aria-disabled={busy || undefined}
       className={cn(
-        sendPress,
+        busy ? sendMotion : sendPress,
         'inline-flex h-7 shrink-0 items-center rounded-nomi-sm bg-nomi-ink text-nomi-paper',
         sendIconOnly ? 'w-7 justify-center' : 'gap-1 px-2.5 text-caption font-medium',
         busy || disabled ? 'cursor-default opacity-60' : 'hover:opacity-90 active:opacity-80',

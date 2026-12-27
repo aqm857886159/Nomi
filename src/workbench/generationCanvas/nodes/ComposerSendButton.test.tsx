@@ -109,6 +109,11 @@ describe('带字钮从按下到「生成中」是同一颗钮', () => {
       await view.rerender(<ComposerSendButton {...props} onClick={onClick} labelCost={labelCost} busy />)
       expect(view.button()).toBe(pressed)
       expect(document.activeElement).toBe(pressed)
+      // 真浏览器把焦点从 `disabled` 的钮上拿走（jsdom 不会，所以直接看属性）；不禁用，就得自己挡住第二下。
+      expect(pressed.disabled).toBe(false)
+      expect(pressed.getAttribute('aria-disabled')).toBe('true')
+      await act(() => pressed.click())
+      expect(onClick).toHaveBeenCalledTimes(1)
     } finally { await view.done() }
   })
 
