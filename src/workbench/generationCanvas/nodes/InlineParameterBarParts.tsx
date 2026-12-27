@@ -1,5 +1,6 @@
-import { type JSX, type MouseEvent } from 'react'
+import { type JSX, type MouseEvent, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
+import { IconChevronDown } from '@tabler/icons-react'
 
 import { assertNever } from '../../../../electron/shared/contracts/remoteState'
 import type { ModelCatalogStatus } from '../../../config/modelCatalogStatus'
@@ -13,7 +14,110 @@ import {
   type NomiSelectOption,
 } from '../../../design'
 import { cn } from '../../../utils/cn'
+import { shouldReduceMotion } from '../../../design/motion'
 import { openApimartConnect } from '../../../ui/onboarding/apimartConnectRoute'
+
+export function revealInScrollParent(el: HTMLElement): void {
+  let scroller: HTMLElement | null = el.parentElement
+  while (scroller) {
+    const overflowY = getComputedStyle(scroller).overflowY
+    if ((overflowY === 'auto' || overflowY === 'scroll') && scroller.scrollHeight > scroller.clientHeight + 1) break
+    scroller = scroller.parentElement
+  }
+  if (!scroller) return
+  const box = el.getBoundingClientRect()
+  const view = scroller.getBoundingClientRect()
+  const viewTop = view.top + scroller.clientTop
+  const viewBottom = viewTop + scroller.clientHeight
+  if (box.bottom <= viewBottom + 0.5 && box.top >= viewTop - 0.5) return
+  const delta = box.height > scroller.clientHeight ? box.top - viewTop : box.bottom > viewBottom ? box.bottom - viewBottom : box.top - viewTop
+  scroller.scrollBy({ top: delta, behavior: shouldReduceMotion() ? 'auto' : 'smooth' })
+}
+
+export function InlineParameterSummaryTrigger({
+  text,
+  fullSummaryText,
+  emptySummaryText,
+  summaryIconNode,
+  summaryBoardAnchor,
+  staticSummary,
+  hasPanel,
+  panelOpen,
+  onTogglePanel,
+  triggerRef,
+  summaryTextRef,
+  fitCandidates,
+  wrap,
+  yielding,
+}: {
+  text: string
+  fullSummaryText: string
+  emptySummaryText: string
+  summaryIconNode: ReactNode
+  summaryBoardAnchor?: string
+  staticSummary: boolean
+  hasPanel: boolean
+  panelOpen: boolean
+  onTogglePanel: () => void
+  triggerRef: RefObject<HTMLButtonElement | null>
+  summaryTextRef: RefObject<HTMLSpanElement | null>
+  fitCandidates: boolean
+  wrap: boolean
+  yielding: boolean
+}): JSX.Element | null {
+  const { t } = useTranslation()
+  if (staticSummary) {
+    return (
+      <span
+        data-parameter-summary={text}
+        data-parameter-summary-static="true"
+        data-board={summaryBoardAnchor ?? 'bar.params'}
+        data-yield-item=""
+        title={fullSummaryText}
+        aria-label={fullSummaryText}
+        className="inline-flex h-7 shrink-0 items-center gap-1 rounded-pill border border-nomi-line bg-nomi-ink-05 pl-2.5 pr-2.5 text-caption text-nomi-ink-80 min-w-0"
+      >
+        {summaryIconNode}
+        <span ref={summaryTextRef} className="min-w-0 truncate">{text}</span>
+      </span>
+    )
+  }
+  if (!hasPanel) return null
+  return (
+    <WorkbenchButton
+      ref={triggerRef}
+      variant="text"
+      size="sm"
+      iconTier="corner"
+      data-parameter-summary={text}
+      data-board={summaryBoardAnchor ?? 'bar.params'}
+      data-yield-item=""
+      aria-label={t('generationCommon.parameters.generationParameters')}
+      aria-expanded={panelOpen}
+      title={(fitCandidates ? fullSummaryText : text) || t('generationCommon.parameters.generationParameters')}
+      onClick={onTogglePanel}
+      className={cn(
+        'inline-flex items-center gap-1 h-7 pl-2.5 pr-2 rounded-pill border border-nomi-line bg-nomi-ink-05',
+        fitCandidates || wrap || yielding ? 'shrink-0' : 'shrink',
+        'justify-between text-caption text-nomi-ink-80 cursor-pointer min-w-0 font-normal',
+        'hover:border-nomi-ink-20 focus:outline-none focus-visible:border-nomi-ink-40',
+      )}
+      style={fitCandidates || wrap || yielding ? undefined : { maxWidth: 240 }}
+    >
+      {summaryIconNode}
+      <span ref={summaryTextRef} className="min-w-0 truncate" style={{ maxWidth: wrap || fitCandidates || yielding ? 'none' : 240 }}>
+        {text || emptySummaryText}
+      </span>
+      <IconChevronDown
+        className={cn(
+          'shrink-0 text-nomi-ink-40 pointer-events-none transition-transform',
+          panelOpen && 'rotate-180',
+        )}
+        aria-hidden
+      />
+    </WorkbenchButton>
+  )
+}
 
 function handleComposerApimartConnect(event: MouseEvent<HTMLButtonElement>): void {
   event.preventDefault()

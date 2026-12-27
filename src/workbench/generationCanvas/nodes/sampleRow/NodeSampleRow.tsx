@@ -5,7 +5,7 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TranslationKey } from '../../../../i18n/translationKey'
 import { IconAlertCircle, IconClock, IconX } from '../../../../vendor/tablerIcons'
-import { ICON_TIERS } from '../../../../design'
+import { ICON_TIERS, WorkbenchButton, WorkbenchIconButton } from '../../../../design'
 import { TEXT_BUTTON_PRESS } from '../../../../design/motion'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../../../../design/tooltip'
 import { cn } from '../../../../utils/cn'
@@ -109,14 +109,14 @@ export function NodeBelowFailureStrip({
       >
         <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{infoMessage}</span>
         {onDismissInfo ? (
-          <button
-            type="button"
+          <WorkbenchIconButton
+            icon={<IconX aria-hidden />}
+            iconTier="corner"
+            size="sm"
+            label={t('common.close')}
             onClick={(event) => { event.stopPropagation(); onDismissInfo() }}
-            aria-label={t('common.close')}
-            className="-mr-0.5 inline-grid size-5 shrink-0 cursor-pointer place-items-center rounded-nomi-sm border-0 bg-transparent text-nomi-ink-40 hover:bg-nomi-ink-05 hover:text-nomi-ink"
-          >
-            <IconX size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} aria-hidden />
-          </button>
+            className="-mr-0.5 size-5 shrink-0 rounded-nomi-sm bg-transparent text-nomi-ink-40 hover:bg-nomi-ink-05 hover:text-nomi-ink"
+          />
         ) : null}
       </div>
     )
@@ -158,23 +158,24 @@ export function NodeBelowFailureStrip({
       <IconAlertCircle size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} className="mt-0.5 shrink-0" aria-hidden />
       <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{message}</span>
       {action ? (
-        <button
-          type="button"
+        <WorkbenchButton
+          variant="text"
+          size="sm"
           onClick={(event) => { event.stopPropagation(); action.onClick() }}
-          className="shrink-0 cursor-pointer whitespace-nowrap border-0 bg-transparent px-1 font-medium text-nomi-accent hover:underline"
+          className="h-auto shrink-0 whitespace-nowrap bg-transparent px-1 py-0 text-caption font-medium text-nomi-accent hover:bg-transparent hover:underline"
         >
           {action.label}
-        </button>
+        </WorkbenchButton>
       ) : null}
-      <button
-        type="button"
-        onClick={handleDismiss}
-        aria-label={t('generationCommon.error.dismiss')}
+      <WorkbenchIconButton
+        icon={<IconX aria-hidden />}
+        iconTier="corner"
+        size="sm"
+        label={t('generationCommon.error.dismiss')}
         title={t('generationCommon.error.dismiss')}
-        className="-mr-0.5 inline-grid size-5 shrink-0 cursor-pointer place-items-center rounded-nomi-sm border-0 bg-transparent text-nomi-ink-40 hover:bg-nomi-ink-05 hover:text-nomi-ink"
-      >
-        <IconX size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} aria-hidden />
-      </button>
+        onClick={handleDismiss}
+        className="-mr-0.5 size-5 shrink-0 rounded-nomi-sm bg-transparent text-nomi-ink-40 hover:bg-nomi-ink-05 hover:text-nomi-ink"
+      />
     </div>
   )
 }

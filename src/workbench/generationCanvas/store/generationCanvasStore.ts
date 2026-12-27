@@ -204,11 +204,19 @@ export const useGenerationCanvasStore = create<GenerationCanvasState>()(subscrib
   readDocumentSnapshot: () => {
     // 持久化视图(S5-b-0 session 摘除):选区与版本叠展态是会话态,不进项目文件(tldraw document/session 分离)
     const state = get()
+    const nodes = state.nodes.some((n) => n.resultStackOpen !== undefined || n.resultStackSide !== undefined)
+      ? state.nodes.map(stripEphemeralNodeViewState)
+      : state.nodes
+    const workflowTemplates = state.workflowTemplates.some((tpl) =>
+      tpl.nodes.some((entry) => entry.node.resultStackOpen !== undefined || entry.node.resultStackSide !== undefined),
+    )
+      ? state.workflowTemplates.map(stripEphemeralTemplateViewState)
+      : state.workflowTemplates
     return {
-      nodes: state.nodes.map(stripEphemeralNodeViewState),
+      nodes,
       edges: state.edges,
       groups: state.groups,
-      workflowTemplates: state.workflowTemplates.map(stripEphemeralTemplateViewState),
+      workflowTemplates,
     }
   },
   ...createCanvasNodeActions(set, get, store),

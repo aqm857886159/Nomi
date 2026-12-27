@@ -1,11 +1,9 @@
-import { shouldReduceMotion } from '../../../design/motion'
 import { useSavedModelChip } from './retiredModelChip'
 import React, { type JSX } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import { IconChevronDown } from '@tabler/icons-react'
 import { cn } from '../../../utils/cn'
-import { ICON_TIERS, NOMI_OVERLAY_Z_INDEX, NomiSelect, type NomiSelectOption } from '../../../design'
+import { NOMI_OVERLAY_Z_INDEX, NomiSelect, type NomiSelectOption } from '../../../design'
 import type { ModelParameterControl } from '../../../config/modelCatalogMeta'
 import type { ModelOption } from '../../../config/models'
 import { isConfirmedEmptyCatalogStatus, type ModelCatalogStatus } from '../../../config/modelCatalogStatus'
@@ -21,7 +19,7 @@ import { NodePromptToolCluster } from './NodePromptToolCluster'
 import { PANEL_W, useParameterPanelPlacement } from './parameterPanelPlacement'
 import { ParameterOptionGroup, ParameterPanelGroup } from './controls/ParameterControlBody'
 import { NODE_SCROLL_REGION_CLASS_NAME } from './nodeScrollRegionClassName'
-import { CatalogStatusNote, ComposerFooterConnectButton, EmptyModelCatalogControl } from './InlineParameterBarParts'
+import { CatalogStatusNote, ComposerFooterConnectButton, EmptyModelCatalogControl, InlineParameterSummaryTrigger, revealInScrollParent } from './InlineParameterBarParts'
 
 function stripSendDisabledTarget(
   send: NonNullable<ComposerFooterSlots['send']>,
@@ -29,24 +27,6 @@ function stripSendDisabledTarget(
   const { disabledTarget, ...rest } = send
   void disabledTarget
   return rest
-}
-
-function revealInScrollParent(el: HTMLElement): void {
-  let scroller: HTMLElement | null = el.parentElement
-  while (scroller) {
-    const overflowY = getComputedStyle(scroller).overflowY
-    if ((overflowY === 'auto' || overflowY === 'scroll') && scroller.scrollHeight > scroller.clientHeight + 1) break
-    scroller = scroller.parentElement
-  }
-  if (!scroller) return
-  const box = el.getBoundingClientRect()
-  const view = scroller.getBoundingClientRect()
-  const viewTop = view.top + scroller.clientTop
-  const viewBottom = viewTop + scroller.clientHeight
-  if (box.bottom <= viewBottom + 0.5 && box.top >= viewTop - 0.5) return
-  const delta = box.height > scroller.clientHeight ? box.top - viewTop : box.bottom > viewBottom ? box.bottom - viewBottom : box.top - viewTop
-  const reduce = shouldReduceMotion()
-  scroller.scrollBy({ top: delta, behavior: reduce ? 'auto' : 'smooth' })
 }
 
 type InlineParameterBarProps = {
@@ -610,58 +590,24 @@ export default function InlineParameterBar({
   const summaryIconNode = summaryIcon ? <span aria-hidden className="inline-flex shrink-0 text-nomi-ink-60">{summaryIcon}</span> : null
 
   /** 触发器：一颗报当前配置的摘要 pill，点开是参数面板。 */
-  const summaryTrigger = (text = summaryText): JSX.Element | null => staticSummary ? (
-    <span
-      // 走查锚点同摘要 pill；不是按钮（没有 role、点了什么都不开）。
-      data-parameter-summary={text}
-      data-parameter-summary-static="true"
-      data-board={summaryBoardAnchor ?? 'bar.params'}
-      data-yield-item=""
-      title={fullSummaryText}
-      aria-label={fullSummaryText}
-      className="inline-flex h-7 shrink-0 items-center gap-1 rounded-pill border border-nomi-line bg-nomi-ink-05 pl-2.5 pr-2.5 text-caption text-nomi-ink-80 min-w-0"
-    >
-      {summaryIconNode}
-      <span ref={summaryTextRef} className="min-w-0 truncate">{text}</span>
-    </span>
-  ) : hasPanel ? (
-    <button
-      ref={triggerRef}
-      type="button"
-      // 走查锚点：断言得能拿到那串摘要本身，
-      // 不能靠中文 aria-label 去找（换个语言就断了）。
-      data-parameter-summary={text}
-      data-board={summaryBoardAnchor ?? 'bar.params'}
-      data-yield-item=""
-      aria-label={t('generationCommon.parameters.generationParameters')}
-      aria-expanded={panelOpen}
-      title={(fitCandidates ? fullSummaryText : summaryText) || t('generationCommon.parameters.generationParameters')}
-      onClick={() => (panelOpen ? closePanel() : openPanel())}
-      className={cn(
-        'inline-flex items-center gap-1 h-7 pl-2.5 pr-2 rounded-pill border border-nomi-line bg-nomi-ink-05',
-        // 在让的底栏里摘要不缩（有值的放不下就少一个值；一个值都没有、只写「参数」的也不缩——缩了就是「Param…」，
-        // 放不下交给让法往下一级让）；没有底栏的照旧最宽 240、可收。
-        fitCandidates || wrap || yielding ? 'shrink-0' : 'shrink',
-        'justify-between text-caption text-nomi-ink-80 cursor-pointer min-w-0',
-        'hover:border-nomi-ink-20 focus:outline-none focus-visible:border-nomi-ink-40',
-      )}
-      style={fitCandidates || wrap || yielding ? undefined : { maxWidth: 240 }}
-    >
-      {summaryIconNode}
-      <span ref={summaryTextRef} className="min-w-0 truncate" style={{ maxWidth: wrap || fitCandidates || yielding ? 'none' : 240 }}>
-        {text || emptySummaryText}
-      </span>
-      <IconChevronDown
-        size={ICON_TIERS.corner.size}
-        stroke={ICON_TIERS.corner.stroke}
-        className={cn(
-          'shrink-0 text-nomi-ink-40 pointer-events-none transition-transform',
-          panelOpen && 'rotate-180',
-        )}
-        aria-hidden
-      />
-    </button>
-  ) : null
+  const summaryTrigger = (text = summaryText): JSX.Element | null => (
+    <InlineParameterSummaryTrigger
+      text={text}
+      fullSummaryText={fullSummaryText}
+      emptySummaryText={emptySummaryText}
+      summaryIconNode={summaryIconNode}
+      summaryBoardAnchor={summaryBoardAnchor}
+      staticSummary={staticSummary}
+      hasPanel={hasPanel}
+      panelOpen={panelOpen}
+      onTogglePanel={() => (panelOpen ? closePanel() : openPanel())}
+      triggerRef={triggerRef}
+      summaryTextRef={summaryTextRef}
+      fitCandidates={Boolean(fitCandidates)}
+      wrap={Boolean(wrap)}
+      yielding={yielding}
+    />
+  )
 
   // 静止浮层：portal 到 body，打开时定位一次、之后不跟随。
   const panelPortal = panelOpen && panelInit ? createPortal(renderParameterPanel(), document.body) : null

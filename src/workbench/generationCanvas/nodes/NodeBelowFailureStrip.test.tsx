@@ -312,7 +312,7 @@ describe('Shared dismissible below-card failure strip & keeping good image uncov
             <NodeBelowFailureStrip
               node={node}
               failure={null}
-              info="已保存到本地"
+              info={i18n.t('generationCommon.resultDownload.saved')}
               onDismissInfo={onDismissInfo}
               onSpace={onSpace}
             />
@@ -323,7 +323,7 @@ describe('Shared dismissible below-card failure strip & keeping good image uncov
       const infoStrip = container.querySelector<HTMLElement>('[data-node-below-info-strip="true"]')
       expect(infoStrip).not.toBeNull()
       expect(infoStrip!.className).not.toContain('text-nomi-danger-ink')
-      expect(infoStrip!.textContent).toContain('已保存到本地')
+      expect(infoStrip!.textContent).toContain(i18n.t('generationCommon.resultDownload.saved'))
       // Reported space includes gap + measured strip height (28px).
       expect(onSpace).toHaveBeenCalledWith(expect.any(Number))
       expect(onSpace.mock.calls.at(-1)?.[0]).toBeGreaterThan(28)

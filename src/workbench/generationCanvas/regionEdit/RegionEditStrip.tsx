@@ -2,7 +2,7 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconAlertCircle, IconArrowBackUp, IconCheck, IconWifiOff, IconX, IconZoomIn } from '@tabler/icons-react'
 import { cn } from '../../../utils/cn'
-import { NomiLoadingMark } from '../../../design'
+import { NomiLoadingMark, WorkbenchButton } from '../../../design'
 import { classifyGenerationError } from '../../observability/classifyError'
 import { useGenerationFeedbackClock } from '../../observability/useGenerationFeedback'
 import { formatElapsed } from '../../taskCenter/taskCenterEntries'
@@ -121,8 +121,9 @@ function PeekButton({ nodeId }: { nodeId: string }): JSX.Element {
     window.addEventListener('pointercancel', release)
   }
   return (
-    <button
-      type="button"
+    <WorkbenchButton
+      variant="text"
+      size="sm"
       data-toolbar-action="region-peek"
       aria-pressed={peeking}
       title={t('generationCommon.regionEdit.peek')}
@@ -131,7 +132,7 @@ function PeekButton({ nodeId }: { nodeId: string }): JSX.Element {
       onClick={(event) => { if (event.detail === 0) peekRegionBefore(peeking ? null : nodeId) }}
     >
       {t(peeking ? 'generationCommon.regionEdit.after' : 'generationCommon.regionEdit.before')}
-    </button>
+    </WorkbenchButton>
   )
 }
 
