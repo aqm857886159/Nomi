@@ -62,9 +62,7 @@ export function resolveTextBox(clip: TimelineTextClip, width: number, height: nu
 }
 
 /**
- * 文字折行的「单一规范」。预览 DOM 用 CSS（white-space:pre-wrap + word-break:break-word）自动折，
- * 导出 canvas（textOverlayCanvas）拿不到 DOM 折行，过去用「逐字贪心」手搓 → 拉丁单词被拦腰截断，
- * 与预览断行不一致（P2）。此函数把 word-break:break-word 的语义集中实现：
+ * 文字折行的「单一规范」：预览、导出成片、去剪映前的画面看到的断行都出自这里。语义：
  *   1) 显式 `\n` 为硬换行（段落）；空段落保留为空行。
  *   2) 段内按空格断词，优先整词换行（不截断单词）——尽量同行装箱（贪心）。
  *   3) 单个词放不进限宽时逐字断（覆盖 CJK 无空格、长 URL/长串）——绝不丢字。
@@ -130,6 +128,29 @@ export function wrapTextToWidth(
     out.push(line)
   }
   return out
+}
+
+/** 量宽的尺子由画布提供：给字体和字距，回一个量一段字多宽的函数。 */
+export type TextRuler = (font: string, letterSpacingPx: number | null) => (segment: string) => number
+
+/** 一条字在这个画幅上排成什么样（画布像素）：断在哪、框多大、放哪。预览和导出都问它。 */
+export function layoutTextBlock(clip: TimelineTextClip, width: number, height: number, ruler: TextRuler) {
+  const box = resolveTextBox(clip, width, height)
+  const { preset, legacy, fontSizePx: em } = box
+  const padX = box.hasBackdrop ? em * (legacy ? 0.7 : 0.62) : 0
+  const padY = box.hasBackdrop ? em * (legacy ? 0.32 : 0.26) : 0
+  const innerWidth = Math.max(1, box.maxWidthPx - padX * 2)
+  const letterSpacingPx = legacy ? null : em * preset.spacing
+  const measure = ruler(`${box.fontWeight} ${em}px ${box.fontFamily}`, letterSpacingPx)
+  const lines = wrapTextToWidth((clip.text || '').trim(), innerWidth, measure)
+  const lineHeightPx = em * box.lineHeight
+  const widestLine = lines.reduce((max, line) => Math.max(max, measure(line)), 0)
+  const boxWidth = Math.min(box.maxWidthPx, widestLine + padX * 2)
+  const boxHeight = lines.length * lineHeightPx + padY * 2
+  return {
+    box, lines, lineHeightPx, innerWidth, letterSpacingPx,
+    left: box.centerX - boxWidth / 2, top: box.centerY - boxHeight / 2, width: boxWidth, height: boxHeight,
+  }
 }
 
 /** 字幕默认时长（秒）——加一条字幕/标题卡时的默认可见区间。 */
