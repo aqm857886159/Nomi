@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../../model/generationCanvasTypes'
-import { rowsLeftOut, selectRemadeShots } from './remadeShots'
+import { withShotDropped } from '../../../../../electron/shared/canvas/remake'
+import { selectRemadeShots } from './remadeShots'
 import type { ShotTableRowView } from './selectShotTableRows'
 
 const rows: ShotTableRowView[] = [1, 2, 3, 4].map(index => ({ id: `r${index}`, index, prompt: '' }))
@@ -19,13 +20,26 @@ describe('照这条片子拍的新片', () => {
   it('按新片次序排，配上它学的那几镜；自己加的一镜没有原片', () => {
     const remade = selectRemadeShots('table', rows, [shot('b', 2, []), shot('a', 1, ['r3', 'r2', 'gone'])], [])
     expect(remade.map(item => [item.node.id, item.number, item.source.map(row => row.id)])).toEqual([['a', 1, ['r2', 'r3']], ['b', 2, []]])
-    expect(rowsLeftOut(rows, remade).map(row => row.id)).toEqual(['r1', 'r4'])
   })
 
   it('别的镜都带着产品图、只有它没带：标出来；谁都没带就不标', () => {
     const nodes = [product, shot('a', 1, ['r1']), shot('b', 2, ['r2'])]
     expect(selectRemadeShots('table', rows, nodes, [carry('a')]).map(item => item.bare)).toEqual([false, true])
     expect(selectRemadeShots('table', rows, nodes, []).map(item => item.bare)).toEqual([false, false])
+  })
+
+  it('划掉的一镜留在原位、号不变，也不算「没带图」的那一镜', () => {
+    const table = { id: 'table', kind: 'shot_table', title: '', prompt: '', position: { x: 0, y: 0 }, meta: withShotDropped({}, 'b', true) } as GenerationCanvasNode
+    const nodes = [table, product, shot('a', 1, ['r1']), shot('b', 2, ['r2']), shot('c', 3, [])]
+    const remade = selectRemadeShots('table', rows, nodes, [carry('a')])
+    expect(remade.map(item => [item.number, item.dropped, item.unshot, item.bare])).toEqual([[1, false, true, false], [2, true, true, false], [3, false, true, true]])
+  })
+
+  it('秒数按片子里占多久算，不按拍了多久；@ 的参考写它的名字', () => {
+    const url = 'nomi-local://p.png'
+    const named = { ...product, title: '知时' }
+    const [a] = selectRemadeShots('table', rows, [named, shot('a', 1, ['r1'], { prompt: `@[asset:${encodeURIComponent(url)}] 立在台面上`, meta: { duration: 4, learnedFrom: { tableNodeId: 'table', rowIds: ['r1'], seconds: 2.5 } } })], [carry('a')])
+    expect([a.duration, a.text, a.references.map(reference => reference.name)]).toEqual([2.5, '知时 立在台面上', ['知时']])
   })
 
   it('连着的产品图还没出来也算带着，不误报', () => {

@@ -1,6 +1,26 @@
 import type { LabState } from '../../labScreen'
-import { RemadeShotTableStage, ShotTableStage } from '../ShotTableStage'
+import { ShotTableStage } from '../ShotTableStage'
+import { RemadeStage, type RemadeLabScene } from '../RemadeStage'
 const SOURCE = 'docs/plan/2026-09-10-left-sidebar-and-shot-table-node.md'
+const REMADE = 'docs/engineering/direction-checks/2026-12-27-remake-from-a-film.md'
+const SCENES = {
+  script: {},
+  gone: { click: '[data-testid="remade-gist"]' },
+  dropped: { dropped: 4, painted: true },
+  bare: { stage: 'first', bare: 9 },
+  first: { stage: 'first' },
+  making: { stage: 'making' },
+  stopped: { stage: 'stopped' },
+  done: { stage: 'done' },
+  revised: { stage: 'revised' },
+  reshoot: { stage: 'done', click: '[data-remade-row="shot-4"] [data-testid="remade-reshoot"]' },
+  sixty: { shots: 60, painted: true },
+  wide: { width: 960, height: 420, silent: true, unread: 9 },
+  dark: { stage: 'first' },
+  narrowDarkEn: { locale: 'en', width: 560, height: 600, stage: 'first' },
+  scriptEn: { locale: 'en', width: 690, height: 600 },
+  far: { stage: 'making', far: true },
+} satisfies Record<string, RemadeLabScene>
 // 分镜表 / Agent 分镜表节点 0.24 退役（镜头在生成页「列表」里）；画布上的表只剩参考片拆解表。
 export const SHOT_TABLE_STATES: readonly LabState[] = [
   {
@@ -20,23 +40,116 @@ export const SHOT_TABLE_STATES: readonly LabState[] = [
   {
     id: 'shot-table-remade-script',
     name: '拆解表 · 新片剧本挨着原片',
-    source: SOURCE,
+    source: REMADE,
     coverage: 'shell',
-    render: () => <RemadeShotTableStage />,
+    render: () => <RemadeStage scene={SCENES.script} />,
   },
   {
-    id: 'shot-table-remade-filmed-dark',
-    name: '拆解表 · 新片拍到一半（深色）',
-    source: SOURCE,
+    id: 'shot-table-remade-gone',
+    name: '拆解表 · 砍掉的几段点开',
+    source: REMADE,
+    coverage: 'shell',
+    render: () => <RemadeStage scene={SCENES.gone} />,
+  },
+  {
+    id: 'shot-table-remade-dropped',
+    name: '拆解表 · 划掉第四镜',
+    source: REMADE,
+    coverage: 'shell',
+    render: () => <RemadeStage scene={SCENES.dropped} />,
+  },
+  {
+    id: 'shot-table-remade-bare',
+    name: '拆解表 · 有一镜没带产品图',
+    source: REMADE,
+    coverage: 'shell',
+    render: () => <RemadeStage scene={SCENES.bare} />,
+  },
+  {
+    id: 'shot-table-remade-first',
+    name: '拆解表 · 先拍好的那一镜自己摊开',
+    source: REMADE,
+    coverage: 'shell',
+    render: () => <RemadeStage scene={SCENES.first} />,
+  },
+  {
+    id: 'shot-table-remade-making',
+    name: '拆解表 · 其余八镜在拍',
+    source: REMADE,
+    coverage: 'shell',
+    render: () => <RemadeStage scene={SCENES.making} />,
+  },
+  {
+    id: 'shot-table-remade-stopped',
+    name: '拆解表 · 拍到一半停下',
+    source: REMADE,
+    coverage: 'shell',
+    render: () => <RemadeStage scene={SCENES.stopped} />,
+  },
+  {
+    id: 'shot-table-remade-done',
+    name: '拆解表 · 都拍好了',
+    source: REMADE,
+    coverage: 'shell',
+    render: () => <RemadeStage scene={SCENES.done} />,
+  },
+  {
+    id: 'shot-table-remade-revised',
+    name: '拆解表 · 第三镜改成夜里',
+    source: REMADE,
+    coverage: 'shell',
+    render: () => <RemadeStage scene={SCENES.revised} />,
+  },
+  {
+    id: 'shot-table-remade-reshoot',
+    name: '拆解表 · 重拍挑型号',
+    source: REMADE,
+    coverage: 'shell',
+    capture: 'viewport',
+    render: () => <RemadeStage scene={SCENES.reshoot} />,
+  },
+  {
+    id: 'shot-table-remade-sixty',
+    name: '拆解表 · 六十镜',
+    source: REMADE,
+    coverage: 'shell',
+    render: () => <RemadeStage scene={SCENES.sixty} />,
+  },
+  {
+    id: 'shot-table-remade-wide',
+    name: '拆解表 · 画布上默认那么大，没写砍了什么、一镜没读出来',
+    source: REMADE,
+    coverage: 'shell',
+    render: () => <RemadeStage scene={SCENES.wide} />,
+  },
+  {
+    id: 'shot-table-remade-dark',
+    name: '拆解表 · 先拍好一镜（深色）',
+    source: REMADE,
     coverage: 'shell',
     scheme: 'dark',
-    render: () => <RemadeShotTableStage filmed />,
+    render: () => <RemadeStage scene={SCENES.dark} />,
+  },
+  {
+    id: 'shot-table-remade-narrow-dark-en',
+    name: '拆解表 · 最窄（英文深色）',
+    source: REMADE,
+    coverage: 'shell',
+    scheme: 'dark',
+    render: () => <RemadeStage scene={SCENES.narrowDarkEn} />,
+  },
+  {
+    id: 'shot-table-remade-script-en',
+    name: '拆解表 · 新片剧本（英文）',
+    source: REMADE,
+    coverage: 'shell',
+    render: () => <RemadeStage scene={SCENES.scriptEn} />,
   },
   {
     id: 'shot-table-remade-far',
-    name: '拆解表 · 新片拍到一半（远看）',
-    source: SOURCE,
+    name: '拆解表 · 拍到一半（远看）',
+    source: REMADE,
     coverage: 'shell',
-    render: () => <RemadeShotTableStage filmed far />,
+    render: () => <RemadeStage scene={SCENES.far} />,
   },
 ]

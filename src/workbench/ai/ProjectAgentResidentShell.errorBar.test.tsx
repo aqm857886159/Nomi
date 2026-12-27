@@ -58,6 +58,7 @@ const hoisted = vi.hoisted(() => {
     projectAgentApprovalPolicy: { mode: 'request' as const },
     setProjectAgentApprovalPolicy: vi.fn(),
     setStoryboardPlannerLauncher: vi.fn(),
+    setShotReshootLauncher: vi.fn(),
     timeline: null,
     activeDocumentId: 'doc-1',
     storyboardDesignsByDocumentId: {},

@@ -138,7 +138,12 @@ function edgeReferenceInputs(
   return inputs
 }
 
-export type CarriedReference = Readonly<{ url: string | null; kind: ReferenceInputKind }>
+export type CarriedReference = Readonly<{
+  url: string | null
+  kind: ReferenceInputKind
+  /** 连着画布上哪张卡；直接放进自己格子里的没有。 */
+  sourceNodeId?: string
+}>
 
 /**
  * 这一镜照此刻的样子发出去会带哪几件参考（连着的、放在自己格子里的都算；连着但还没出图的 url 是 null）。
@@ -151,10 +156,14 @@ export function carriedReferences(
 ): CarriedReference[] {
   return [
     ...resolveReferenceSlots(target, nodes as GenerationCanvasNode[], edges as GenerationCanvasEdge[])
-      .flatMap((slot) => slot.fills.map((fill) => ({ url: fill.url, kind: referenceSlotAccept(slot.slotKind) }))),
+      .flatMap((slot) => slot.fills.map((fill) => ({
+        url: fill.url, kind: referenceSlotAccept(slot.slotKind), ...(fill.origin.type === 'edge' ? { sourceNodeId: fill.origin.sourceNodeId } : {}),
+      }))),
     ...resolveParameterReferenceAssignments(target, nodes, edges).flatMap(({ slot, edge }) => {
       const url = edge ? resultUrl(nodes.find((node) => node.id === edge.source)?.result) || null : target.meta?.[slot.key]
-      return edge || (typeof url === 'string' && url) ? [{ url: typeof url === 'string' ? url : null, kind: slot.mediaKind ?? 'image' as const }] : []
+      return edge || (typeof url === 'string' && url)
+        ? [{ url: typeof url === 'string' ? url : null, kind: slot.mediaKind ?? 'image' as const, ...(edge ? { sourceNodeId: edge.source } : {}) }]
+        : []
     }),
   ]
 }

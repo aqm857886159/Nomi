@@ -25,7 +25,7 @@ function RemadeFrame({ nodeId }: { nodeId: string }): JSX.Element {
 }
 
 /** 拆解表远档卡片（拍板稿图 4）：标题 · 镜数 · 时长 · 没读出几镜 · 关键帧条；有照它拍的新片就再来一条。还在拆、或拆到一半停了，写现在到哪（`standing`），不写「0 镜」。 */
-export function ShotTableFarCard({ title, rows, totalSeconds, remade, remadeSeconds, standing }: { title: string; rows: readonly ShotTableRowView[]; totalSeconds?: number; standing?: string; remade: readonly RemadeShot[]; remadeSeconds: number }): JSX.Element {
+export function ShotTableFarCard({ title, rows, totalSeconds, remade, remadeTotal, standing }: { title: string; rows: readonly ShotTableRowView[]; totalSeconds?: number; standing?: string; remade: readonly RemadeShot[]; remadeTotal?: string }): JSX.Element {
   const { t } = useTranslation()
   const unread = rows.filter(row => row.visionFailed).length
   const meta = standing ?? [
@@ -42,8 +42,8 @@ export function ShotTableFarCard({ title, rows, totalSeconds, remade, remadeSeco
         ? <img key={row.id} src={row.thumbnail} alt="" className="h-5 w-9 rounded-nomi-sm object-cover" />
         : <div key={row.id} className="h-5 w-9 rounded-nomi-sm bg-nomi-ink-05" />)}</Strip>}
       {remade.length > 0 && <>
-        <span className="text-caption text-nomi-ink">{t('shotTable.remade.total', { count: remade.length, duration: remadeSeconds })}</span>
-        <Strip>{remade.slice(0, STRIP_FRAMES).map(shot => <RemadeFrame key={shot.node.id} nodeId={shot.node.id} />)}</Strip>
+        <span className="text-caption text-nomi-ink">{remadeTotal}</span>
+        <Strip>{remade.filter(shot => !shot.dropped).slice(0, STRIP_FRAMES).map(shot => <RemadeFrame key={shot.node.id} nodeId={shot.node.id} />)}</Strip>
       </>}
     </div>
   </div>

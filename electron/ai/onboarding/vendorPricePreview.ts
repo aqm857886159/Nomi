@@ -44,6 +44,12 @@ const LAYER_SPLIT_RESERVE_TIER: Readonly<Record<string, Readonly<Record<string, 
   "seedream-5-5": { "1k": "1K", "1.5k": "1K", "2k": "2K", auto: "2K" },
 };
 
+/**
+ * 读一张图大约用多少 token：这一路实测过的单次用量（`gemini-3.8-flash` 的前任读一镜：1178 进、1160 出，见 `electron/catalog/apimartTexts.ts` 文件头）。
+ * 读图按 token 结算，发之前不知道会写多长，所以只能乘官方单价给个约数；只给人看，不进授权、不进账本。
+ */
+const ONE_IMAGE_READING_TOKENS = { input: 1178, output: 1160 } as const;
+
 function snapshotAmount(amount: number, vendor: VendorPriceSnapshot): VendorPriceQuoteAmount | null {
   if (!Number.isFinite(amount) || amount <= 0) return null;
   if (vendor.unit === "usd") {
@@ -364,6 +370,13 @@ export function quoteFinalRequest(payload: VendorPriceRequest, catalog: CatalogS
   }
   // 音频只对快照已收录的目录行查公开价。其余音频仍只用用户填价。
   const requestKind = typeof payload?.request?.kind === "string" ? modelKindForTaskKind(payload.request.kind) : undefined;
+  // 读一张图（拆片逐镜读画面、反推提示词）：目录行带着官方 token 单价，乘一次读图的实测用量给约数。
+  if (snapshot && payload.request.kind === "image_to_prompt" && model?.tokenPricing) {
+    const { inputPerMTokUsd, outputPerMTokUsd, source } = model.tokenPricing;
+    const usd = (ONE_IMAGE_READING_TOKENS.input * inputPerMTokUsd + ONE_IMAGE_READING_TOKENS.output * outputPerMTokUsd) / 1e6;
+    const rough = snapshot.unit === "usd" ? buildSnapshotRoughQuote("image", "official-token", usd, { ...snapshot, asOf: source.checkedAt }, source.url, undefined, vendorName) : null;
+    return rough ? { ...rough, perCall: true } : null;
+  }
   if (!snapshot || (requestKind !== "image" && requestKind !== "video" && requestKind !== "audio")) return null;
   if (requestKind === "audio" && (!model || snapshot.models[snapshotModelId(snapshot, model.modelKey)]?.category !== "audio")) return null;
   const final = selection ? renderSelectionForSnapshot(selection, snapshot) : null;

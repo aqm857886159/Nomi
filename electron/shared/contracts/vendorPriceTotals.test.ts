@@ -26,6 +26,13 @@ describe("sumPricesByUnit — 不同单位永不相加", () => {
     expect(sumPricesByUnit([...rough, ...firm])).toEqual({ ...sumPricesByUnit(firm), itemCount: 4, unknownCount: 2 });
   });
 
+  it("预算行自己写着「约」，说了 countRough 才把粗估加进来；真的估不出的照旧占一个名额", () => {
+    const rough = { ...usdWithCredits(3, 30), kind: "rough", mediaKind: "video", basis: "input-media-assumed", sourceReason: "input-media" } as VendorPricePreview;
+    const items = [{ vendorKey: "a", price: rough }, { vendorKey: "a", price: usdWithCredits(1, 10) }, { vendorKey: "a", price: unknown }];
+    expect(sumPricesByUnit(items)).toMatchObject({ subtotals: [{ usd: 1, credits: 10 }], unknownCount: 2 });
+    expect(sumPricesByUnit(items, { countRough: true })).toMatchObject({ subtotals: [{ usd: 4, credits: 40 }], unknownCount: 1 });
+  });
+
   it("美元和某家的点数分成两个桶，美元在前", () => {
     const totals = sumPricesByUnit([
       { vendorKey: "metaso", price: credits(5, "秘塔") },

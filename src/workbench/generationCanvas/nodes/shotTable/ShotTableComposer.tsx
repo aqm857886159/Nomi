@@ -9,7 +9,7 @@ import { ComposerAnchor } from '../composerAnchor'
 import { DeconstructModelPicker } from './DeconstructModelPicker'
 import { useDeconstructLegChoice } from './deconstructLegChoice'
 import { cancelDeconstruction, deconstructToShotTable } from './factBridge'
-import { canRestartDeconstruction } from './deconstructionLifecycle'
+import { canRestartDeconstruction, deconstructionRunningText } from './deconstructionLifecycle'
 import { editShotTableFacts } from './shotTableActions'
 
 type Props = {
@@ -87,7 +87,7 @@ export function ShotTableComposer({ nodeId, table, visualSize, sourceAvailable, 
                 <span data-testid="shot-table-source-line" className="truncate text-body-sm">{sourceSeconds !== undefined && sourceSeconds > 0
                   ? t('shotTable.node.composerTitleWithLength', { title: table.source.title || t('shotTable.title'), length: clockOf(sourceSeconds) })
                   : t('shotTable.node.composerTitle', { title: table.source.title || t('shotTable.title') })}</span>
-                <span className="line-clamp-2 text-micro text-nomi-ink-60">{table.source.status === 'ready' ? t('shotTable.node.readyHint') : hasRows ? t('shotTable.node.composerHint') : t('shotTable.node.idleHint')}</span>
+                <span className="line-clamp-2 text-micro text-nomi-ink-60">{running ? deconstructionRunningText(table.source, t) : table.source.status === 'ready' ? t('shotTable.node.readyHint') : hasRows ? t('shotTable.node.composerHint') : t('shotTable.node.idleHint')}</span>
               </span>
             </div>
             <div className="h-px bg-nomi-line-soft" />

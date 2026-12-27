@@ -31,7 +31,7 @@ declareStoreLifetime({
  * 调好的手感，和打开哪个项目无关，每换一次项目还原一次就是在跟他作对。
  *
  * 原清单漏掉的两个项目级字段，这次归位：
- * - `storyboardPlannerLauncher`：由 `ProjectAgentResidentShell.tsx` 的 useEffect 发布的
+ * - `storyboardPlannerLauncher`（`shotReshootLauncher` 同理）：由 `ProjectAgentResidentShell.tsx` 的 useEffect 发布的
  *   **视图函数**（审计 §1.3 点名的「同一个病的第二例」）。它捕获着上一个项目那次挂载的闭包，
  *   留在 store 里 = 新项目的分镜规划入口指着旧项目。
  * - `canvasFitNonce` / `canvasFitCategoryId`：一次「把画布缩放到合适」的请求。
@@ -63,6 +63,7 @@ export const workbenchStoreLifetime = declareStoreLifetime({
     creationActiveSkill: 'project',
     selectedLibraryPrompt: 'project',
     storyboardPlannerLauncher: 'project',
+    shotReshootLauncher: 'project',
     storyboardDesignsByDocumentId: 'project',
     activeStoryboardId: 'project',
     storyboardRowFocus: 'project',
@@ -109,6 +110,7 @@ export const workbenchStoreLifetime = declareStoreLifetime({
       creationActiveSkill: null,
       selectedLibraryPrompt: null,
       storyboardPlannerLauncher: null,
+      shotReshootLauncher: null,
       storyboardDesignsByDocumentId: {},
       activeStoryboardId: null,
       storyboardRowFocus: null,

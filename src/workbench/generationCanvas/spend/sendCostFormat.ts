@@ -1,6 +1,6 @@
 import type { TFunction } from 'i18next'
 import type { PriceQuoteKind, PriceUnknownReason, RoughPriceBasis, VendorPricePreview, VendorPriceQuote, VendorPriceQuoteAmount, VendorPriceRough, VendorPriceUnknown } from '../../../../electron/shared/contracts/vendorPricePreview'
-import type { PriceSubtotal, PriceTotals } from '../../../../electron/shared/contracts/vendorPriceTotals'
+import { sumPricesByUnit, type PricedItem, type PriceSubtotal, type PriceTotals } from '../../../../electron/shared/contracts/vendorPriceTotals'
 import { formatMoney } from '../../ai/v4/formatMoney'
 import type { SendCostUnit } from './sendCostUnitStore'
 
@@ -191,6 +191,60 @@ export function priceTotalsText(
     amount: parts.length > 0 ? parts.map((part) => part.text).join(PRICE_TOTALS_JOINER) : null,
     unknownCount: totals.unknownCount,
   }
+}
+
+/** 每种单位平常印到小数点后几位（更小的按两位有效数字）；和上面三个印法同一把尺子。 */
+const PRINTED_DIGITS: Record<SendCostUnit, number> = { credits: 2, cny: 2, usd: 3 }
+
+function roundedAsPrinted(value: number, unit: SendCostUnit): number {
+  const digits = PRINTED_DIGITS[unit]
+  return value < 10 ** -digits ? Number(value.toPrecision(2)) : Number(value.toFixed(digits))
+}
+
+export type PriceLinesPrinted = Readonly<{
+  /** 每一段各印成什么（不带「≈」：这一行自己写着「约」）。没有能印的数的那一段是空。 */
+  lines: readonly (readonly SendCostPrinted[])[]
+  total: readonly SendCostPrinted[]
+  /** 有估不出的没算进来，实际只多不少。 */
+  atLeast: boolean
+}>
+
+/**
+ * 一条片子的预算行（拆片 + 参考图 + 几镜 + 重拍）：几段各印一个数，再印一个总数。
+ * 每段先按印出来的那一位取整再加，所以他拿眼睛把几段加起来，正好是那个总数；整行同一种单位。
+ */
+export function priceLinesText(groups: readonly (readonly PricedItem[])[], locale: string, preferred: SendCostUnit, t?: PriceTranslate): PriceLinesPrinted {
+  const all = sumPricesByUnit(groups.flat(), { countRough: true })
+  const dollars = all.subtotals.find((subtotal) => subtotal.unit === 'usd')
+  const dollarUnit = dollars ? resolveSendCostUnit(dollars, preferred) : 'usd'
+  const totals = new Map<string, { value: number; unit: SendCostUnit; own: boolean }>()
+  const print = (value: number, unit: SendCostUnit, own: boolean): SendCostPrinted => {
+    if (unit === 'cny') return { text: publicEstimateCny({ unit: 'usd', usd: value / BUILTIN_USD_TO_CNY_RATE }, locale), unit }
+    if (unit === 'usd') return { text: publicEstimateUsd({ unit: 'usd', usd: value }, locale), unit }
+    const credits = formatCreditValue(value, locale)
+    return { text: own && t ? t('generationCommon.composer.sendCost.creditsPill', { value: credits }) : credits, unit }
+  }
+  const lines = groups.map((group) => sumPricesByUnit(group, { countRough: true }).subtotals.map((subtotal) => {
+    const own = subtotal.unit === 'credits'
+    const unit = own ? 'credits' : dollarUnit
+    const raw = subtotal.unit === 'credits' || unit === 'credits' ? subtotal.credits ?? 0 : unit === 'cny' ? subtotal.usd * BUILTIN_USD_TO_CNY_RATE : subtotal.usd
+    const value = roundedAsPrinted(raw, unit)
+    totals.set(subtotal.bucket, { value: (totals.get(subtotal.bucket)?.value ?? 0) + value, unit, own })
+    return print(value, unit, own)
+  }))
+  return { lines, total: [...totals.values()].map(({ value, unit, own }) => print(value, unit, own)), atLeast: all.unknownCount > 0 || all.includesLowerBound }
+}
+
+/**
+ * 一句话里的一个价（「约 0.73 积分」「约 ¥0.49」）：没有硬币图标可画的地方用，所以积分自己带上单位字；「约」由那句话写。
+ * 有估不出的（或一个数都没有）→ null，那句话就不提钱。
+ */
+export function priceInWords(items: readonly PricedItem[], locale: string, preferred: SendCostUnit, t: PriceTranslate): string | null {
+  const { total, atLeast } = priceLinesText([items], locale, preferred, t)
+  if (atLeast || total.length !== 1) return null
+  const { text, unit } = total[0]!
+  // 供应商自己的点数已经带着单位了，只有换算出来的积分是光一个数。
+  return unit === 'credits' && /^[\d.,\s]+$/.test(text) ? t('generationCommon.composer.sendCost.creditsWords', { value: text }) : text
 }
 
 /**

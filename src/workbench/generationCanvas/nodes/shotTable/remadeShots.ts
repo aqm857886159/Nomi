@@ -1,17 +1,33 @@
 // 「照这条片子拍的新片」在拆解表里长什么样：哪几个画布节点是照着它的哪几镜写的。
 // 新的一镜就是画布上那个节点，这里只把它们按新片次序排到原片旁边，不另存一份——节点改了、删了、撤销回来，表跟着变。
-import { shotLearnedFromSchema } from '../../../../../electron/shared/storyboard/storyboardPlanSchema'
+import { canDropShot, isDroppedShot, shotLearnedFrom } from '../../../../../electron/shared/canvas/remake'
+import { mentionAsFileName, projectPromptForDisplay } from '../../../../../electron/shared/storyboard/promptMentions'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../../model/generationCanvasTypes'
 import { carriedReferences, shotsLeftWithoutReferences, type CarriedReference } from '../../model/referenceInputSlots'
+import { isPaintedReference } from '../../spend/filmCost'
+import { readDurationSeconds } from '../../../generation/list/generationListMediaFacts'
 import type { ShotTableRowView } from './selectShotTableRows'
+
+/** 带着的一件参考、它在画布上叫什么（没起名、或直接放进格子里的没有名字），是不是他自己给的（不是这里画出来的）。 */
+export type NamedReference = CarriedReference & Readonly<{ name?: string; given: boolean }>
 
 export type RemadeShot = Readonly<{
   node: GenerationCanvasNode
-  /** 新片里的第几镜（表里写给人看的那个号）。 */
+  /** 新片里的第几镜（表里写给人看的那个号）；划掉一镜，别的号不变。 */
   number: number
   /** 它照着的那几镜，按原片次序；空 = 原片里没有、自己加的。 */
   source: readonly ShotTableRowView[]
-  references: readonly CarriedReference[]
+  references: readonly NamedReference[]
+  /** 提示词里 @ 着的参考换成名字之后，给人读的那一段。 */
+  text: string
+  /** 在新片里占几秒（可能比拍出来的短：多拍的剪掉）。 */
+  duration?: number
+  /** 助手写在这一镜上的话：第一行砍掉的是什么，第二行最大的改动。 */
+  note?: string
+  /** 他说「不拍了」。 */
+  dropped: boolean
+  /** 还没拍过、也不在拍：这时候才能划掉。 */
+  unshot: boolean
   /** 新片别的镜都带了参考，它一件没带：发之前要看得见。 */
   bare: boolean
 }>
@@ -25,22 +41,28 @@ export function selectRemadeShots(
   edges: readonly GenerationCanvasEdge[],
 ): readonly RemadeShot[] {
   const mine = nodes.flatMap((node) => {
-    if (!node.meta?.learnedFrom) return []
-    const learned = shotLearnedFromSchema.safeParse(node.meta.learnedFrom)
-    return learned.success && learned.data.tableNodeId === tableNodeId ? [{ node, rowIds: new Set(learned.data.rowIds) }] : []
+    const learned = shotLearnedFrom(node.meta)
+    return learned?.tableNodeId === tableNodeId ? [{ node, learned, rowIds: new Set(learned.rowIds) }] : []
   })
   if (!mine.length) return NONE
   // 新片次序 = 镜头落到画布时拿到的序号，和排进时间轴用的是同一个。
   mine.sort((left, right) => (left.node.shotIndex ?? Number.MAX_SAFE_INTEGER) - (right.node.shotIndex ?? Number.MAX_SAFE_INTEGER))
-  const shots = mine.map(({ node, rowIds }, index) => ({
-    node, number: index + 1, source: rows.filter((row) => rowIds.has(row.id)), references: carriedReferences(node, nodes, edges),
-  }))
-  const bare = shotsLeftWithoutReferences(new Map(shots.map((shot) => [shot.node.id, shot.references])))
+  const byId = new Map(nodes.map((node) => [node.id, node]))
+  const shots = mine.map(({ node, learned, rowIds }, index) => {
+    const references = carriedReferences(node, nodes, edges).map((reference): NamedReference => {
+      const from = reference.sourceNodeId ? byId.get(reference.sourceNodeId) : undefined
+      const name = from?.title?.trim()
+      return { ...reference, given: !isPaintedReference(from), ...(name ? { name } : {}) }
+    })
+    const nameOf = (url: string): string => references.find((reference) => reference.url === url)?.name ?? mentionAsFileName(url)
+    const duration = learned.seconds ?? readDurationSeconds(node) ?? undefined
+    return {
+      node, number: index + 1, source: rows.filter((row) => rowIds.has(row.id)), references,
+      text: projectPromptForDisplay(node.prompt ?? '', [], nameOf),
+      ...(duration !== undefined ? { duration } : {}), ...(learned.note ? { note: learned.note } : {}),
+      dropped: isDroppedShot(node, (id) => byId.get(id)), unshot: canDropShot(node),
+    }
+  })
+  const bare = shotsLeftWithoutReferences(new Map(shots.filter((shot) => !shot.dropped).map((shot) => [shot.node.id, shot.references])))
   return shots.map((shot) => ({ ...shot, bare: bare.has(shot.node.id) }))
-}
-
-/** 原片里没有哪一镜新片照着它拍的那些行。 */
-export function rowsLeftOut(rows: readonly ShotTableRowView[], remade: readonly RemadeShot[]): readonly ShotTableRowView[] {
-  const used = new Set(remade.flatMap((shot) => shot.source.map((row) => row.id)))
-  return rows.filter((row) => !used.has(row.id))
 }

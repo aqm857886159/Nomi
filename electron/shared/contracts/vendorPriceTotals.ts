@@ -88,7 +88,11 @@ export function priceBucketAmount(item: PricedItem): { bucket: PriceBucketKey; a
     : { bucket: `credits:${item.vendorKey}`, amount: price.credits };
 }
 
-export function sumPricesByUnit(items: readonly PricedItem[]): PriceTotals {
+/**
+ * `countRough`：把粗估也加进来，只给「这条片子拍完大约多少」这种自己就写着「约」的预算行用。
+ * 报价、点头、扣减都不传它——粗估在那里照旧算估不出。
+ */
+export function sumPricesByUnit(items: readonly PricedItem[], options: { countRough?: true } = {}): PriceTotals {
   const buckets = new Map<PriceBucketKey, Bucket>();
   let unknownCount = 0;
   let includesLowerBound = false;
@@ -96,12 +100,12 @@ export function sumPricesByUnit(items: readonly PricedItem[]): PriceTotals {
     const price = item.price;
     // 本机跑（本地 ComfyUI）：已知不要钱——不进任何单位的桶（不让 0 美元搅乱换算），也不算「估不出」。
     if (price?.kind === "local") continue;
-    if (!price || price.kind === "unknown" || price.kind === "rough") {
+    if (!price || price.kind === "unknown" || (price.kind === "rough" && !options.countRough)) {
       unknownCount += 1;
       continue;
     }
     if (price.kind === "lower-bound") includesLowerBound = true;
-    const key = priceBucketAmount(item)!.bucket;
+    const key: PriceBucketKey = price.unit === "usd" ? "usd" : `credits:${item.vendorKey}`;
     const existing = buckets.get(key);
     const bucket: Bucket = existing ?? {
       key,
