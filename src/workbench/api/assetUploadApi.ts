@@ -55,7 +55,7 @@ function requireDesktopRuntime(feature: string): DesktopBridge {
 export async function importWorkbenchLocalAssetFile(
   file: File,
   name: string | undefined,
-  meta: UploadWorkbenchAssetMeta,
+  meta: UploadWorkbenchAssetMeta & { surface?: 'agent-composer' },
 ): Promise<WorkbenchAssetDto> {
   meta.assertCurrent()
   const desktop = requireDesktopRuntime('local asset import')
@@ -65,6 +65,7 @@ export async function importWorkbenchLocalAssetFile(
     fileName: name || file.name || 'asset',
     contentType: file.type || 'application/octet-stream',
     kind: 'upload' as const,
+    ...(meta.surface ? { surface: meta.surface } : {}),
     // 导入进度广播的收件人：主进程按它把「已拷贝字节 / 总字节」回报给画布上那张卡。
     ownerNodeId: meta?.ownerNodeId || null,
   }

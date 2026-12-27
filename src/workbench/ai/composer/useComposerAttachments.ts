@@ -1,5 +1,9 @@
 import React from 'react'
 import i18n from '../../../i18n'
+import { LANE_COMPOSER_CONTEXT_LIMITS } from '../../../../electron/shared/agentLane/laneDesktopContracts'
+import { mediaKindFromContentType, mediaKindFromExtension } from '../../../../electron/assets/mediaTypes'
+import { admitMediaImport, type MediaKind } from '../../../../electron/shared/contracts/mediaImportPolicy'
+import { mediaImportRejectionMessage } from '../../assets/mediaImportMessage'
 import type { AssetRef } from '../../assets/assetTypes'
 import { canvasNodeToAssetRefs } from '../../assets/assetTypes'
 import { listNodeMediaResults, resultIdentity } from '../../generationCanvas/model/nodeResultLifecycle'
@@ -17,6 +21,16 @@ import {
 // 传输层格式无关（nomi-local），这里只做友好筛选 + 体验提示。
 export const COMPOSER_ATTACHMENT_ACCEPT =
   'image/*,video/*,audio/*,.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.md,.markdown'
+
+function oversizedAttachment(name: string): string {
+  return i18n.t('runtime.attachments.tooLarge', { name, limit: formatAttachmentSize(COMPOSER_ATTACHMENT_MAX_BYTES) })
+}
+
+function agentFileRejection(name: string, kind: MediaKind | null, sizeBytes: number): string | null {
+  const admission = admitMediaImport('agent-composer', { kind, sizeBytes }, null)
+  if (admission.ok) return null
+  return admission.reason === 'over-hard-cap' ? oversizedAttachment(name) : mediaImportRejectionMessage(name, admission)
+}
 
 type SetAttachments = (updater: (prev: ComposerAttachment[]) => ComposerAttachment[]) => void
 
@@ -56,11 +70,13 @@ export type UseComposerAttachments = {
 export function useComposerAttachments(opts: {
   attachments: ComposerAttachment[]
   setAttachments: SetAttachments
+  /** 只有助手把附件交给模型。分镜行的素材导入仍按项目存储处理。 */
+  surface?: 'agent-composer'
   /** A resident host may have moved this upload into a recovered draft while it awaited I/O. */
   settleAttachment?: (context: ProjectExecutionContext, id: string, update: (item: ComposerAttachment) => ComposerAttachment) => void
   onError?: (message: string) => void
 }): UseComposerAttachments {
-  const { setAttachments, settleAttachment, onError } = opts
+  const { setAttachments, settleAttachment, onError, surface } = opts
   const inputRef = React.useRef<HTMLInputElement>(null)
   const attachmentsRef = React.useRef(opts.attachments)
   attachmentsRef.current = opts.attachments
@@ -68,6 +84,15 @@ export function useComposerAttachments(opts: {
   const referenceImports = React.useRef(new Map<string, Promise<{ url: string } | null>>())
   const onErrorRef = React.useRef(onError)
   onErrorRef.current = onError
+
+  const available = React.useCallback((count: number) => {
+    if (!surface) return true
+    const limit = LANE_COMPOSER_CONTEXT_LIMITS.maxAttachments
+    const remaining = Math.max(0, limit - attachmentsRef.current.length)
+    if (count <= remaining) return true
+    onErrorRef.current?.(i18n.t('runtime.attachments.batchLimit', { limit, remaining }))
+    return false
+  }, [surface])
 
   const uploadOne = React.useCallback(async (id: string, file: File | AssetRef, context: ProjectExecutionContext) => {
     const settle = (update: (item: ComposerAttachment) => ComposerAttachment) => {
@@ -80,13 +105,13 @@ export function useComposerAttachments(opts: {
       const meta = { projectBinding: context.binding, assertCurrent: context.assertCurrent }
       const asset = 'origin' in file
         ? await importWorkbenchRemoteAssetUrl(file.renderUrl, file.name, meta)
-        : await importWorkbenchLocalAssetFile(file, file.name, meta)
+        : await importWorkbenchLocalAssetFile(file, file.name, { ...meta, surface })
       context.assertCurrent()
       const url = readAssetUrl(asset)
       const contentHash = readAssetContentHash(asset)
       if (!asset.id || !url || !contentHash) throw new Error(i18n.t('runtime.attachments.uploadNoUrl'))
       const size = typeof asset.data.size === 'number' ? asset.data.size : undefined
-      if (size !== undefined && size > COMPOSER_ATTACHMENT_MAX_BYTES) throw new Error(i18n.t('runtime.attachments.tooLarge', { name: file.name, limit: formatAttachmentSize(COMPOSER_ATTACHMENT_MAX_BYTES) }))
+      if (size !== undefined && size > COMPOSER_ATTACHMENT_MAX_BYTES) throw new Error(oversizedAttachment(file.name))
       settle(item => {
         if (item.previewUrl) {
           try { if (item.previewUrl.startsWith('blob:')) URL.revokeObjectURL(item.previewUrl) } catch { /* noop */ }
@@ -109,7 +134,7 @@ export function useComposerAttachments(opts: {
       onErrorRef.current?.(i18n.t('runtime.attachments.uploadFailedWithName', { name: file.name, message }))
       return null
     }
-  }, [setAttachments, settleAttachment])
+  }, [setAttachments, settleAttachment, surface])
 
   const addAsset = React.useCallback((selected: AssetRef) => {
     return withProjectAction(context => {
@@ -141,6 +166,12 @@ export function useComposerAttachments(opts: {
         }
         return existing.status === 'ready' && existing.url ? Promise.resolve({ url: existing.url }) : referenceImports.current.get(existing.id) ?? Promise.resolve(null)
       }
+      if (!available(1)) return Promise.resolve(null)
+      if (surface) {
+        const reason = agentFileRejection(asset.name, asset.kind, 0)
+        onErrorRef.current?.(reason ?? '')
+        if (reason) return Promise.resolve(null)
+      }
       const id = nextAttachmentId()
       const attachment: ComposerAttachment = { id, referenceSource: source, fileName: asset.name,
         ...(referenceNode ? { referenceNode } : {}),
@@ -157,22 +188,22 @@ export function useComposerAttachments(opts: {
       referenceImports.current.set(id, imported)
       return imported
     }, () => Promise.resolve(null))
-  }, [setAttachments, uploadOne])
+  }, [setAttachments, uploadOne, available, surface])
 
   const addFiles = React.useCallback((files: FileList | File[] | null | undefined) => {
     const list = files ? Array.from(files) : []
     if (!list.length) return
     withProjectAction((context) => {
+      if (!available(list.length)) return
       const accepted: Array<{ id: string; file: File }> = []
+      const rejected: string[] = []
       const nextAttachments: ComposerAttachment[] = []
       for (const file of list) {
-        if (file.size > COMPOSER_ATTACHMENT_MAX_BYTES) {
-          onErrorRef.current?.(
-            i18n.t('runtime.attachments.tooLarge', {
-              name: file.name,
-              limit: formatAttachmentSize(COMPOSER_ATTACHMENT_MAX_BYTES),
-            }),
-          )
+        if (surface) {
+          const reason = agentFileRejection(file.name, mediaKindFromExtension(file.name) ?? mediaKindFromContentType(file.type), file.size)
+          if (reason) { rejected.push(reason); continue }
+        } else if (file.size > COMPOSER_ATTACHMENT_MAX_BYTES) {
+          onErrorRef.current?.(oversizedAttachment(file.name))
           continue
         }
         const id = nextAttachmentId()
@@ -189,13 +220,17 @@ export function useComposerAttachments(opts: {
         })
         accepted.push({ id, file })
       }
+      if (surface) onErrorRef.current?.(rejected.join(' '))
       if (!nextAttachments.length) return
+      // 在下次渲染前锁定这批名额，和从素材库选入共用同一份计数。
+      attachmentsRef.current = [...attachmentsRef.current, ...nextAttachments]
       setAttachments((prev) => isProjectExecutionContextCurrent(context) ? [...prev, ...nextAttachments] : prev)
       for (const { id, file } of accepted) void uploadOne(id, file, context)
     })
-  }, [setAttachments, uploadOne])
+  }, [setAttachments, uploadOne, available, surface])
 
   const removeAttachment = React.useCallback((id: string) => {
+    if (surface) onErrorRef.current?.('')
     attachmentsRef.current = attachmentsRef.current.filter(item => item.id !== id)
     setAttachments((prev) => {
       const target = prev.find((item) => item.id === id)
@@ -204,7 +239,7 @@ export function useComposerAttachments(opts: {
       }
       return prev.filter((item) => item.id !== id)
     })
-  }, [setAttachments])
+  }, [setAttachments, surface])
 
   const onInputChange = React.useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
     addFiles(event.currentTarget.files)

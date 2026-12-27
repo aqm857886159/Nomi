@@ -250,7 +250,7 @@ describe('composer sends commit local cleanup only after current admission', () 
     expect(fixture.models).not.toHaveBeenCalled()
   })
 
-  it('clamps oversized storyboard plans, titles, shotIds, and attachments to LANE_COMPOSER_CONTEXT_LIMITS at capture', async () => {
+  it('agent file boundary: preserves all oversized draft attachments, sends exactly the limit and keeps storyboard bounds', async () => {
     fixture.say.mockResolvedValue({ ok: true })
     fixture.state.activeStoryboardId = 'plan-0'
     fixture.state.storyboardDesignsByDocumentId = {
@@ -277,15 +277,25 @@ describe('composer sends commit local cleanup only after current admission', () 
       contentType: 'image/png',
       kind: 'image' as const,
     }))
-    const actions = mountActions('creation')
+    const renderer = createReactTestRenderer()
+    const latest = { current: undefined as AgentPanelV4Actions | undefined }
+    const actions = mountActions('creation', renderer, latest)
+    const before = fixture.state.projectAgentAttachments
+    expect(await actions.send('update storyboard')).toBe(false)
+    renderer.flushPassiveEffects()
+    expect(latest.current?.failure?.localizedReason).toBe('runtime.attachments.sendLimit')
+    expect(fixture.say).not.toHaveBeenCalled()
+    expect(fixture.state.projectAgentAttachments).toBe(before)
+    fixture.state.projectAgentAttachments = before.slice(0, LANE_COMPOSER_CONTEXT_LIMITS.maxAttachments)
     expect(await actions.send('update storyboard')).toBe(true)
     const context = fixture.say.mock.calls[0][2]
     expect(context.storyboardTarget.plans).toHaveLength(LANE_COMPOSER_CONTEXT_LIMITS.maxStoryboardPlans)
     expect(context.storyboardTarget.plans[0].title).toHaveLength(LANE_COMPOSER_CONTEXT_LIMITS.maxStoryboardPlanTitleLength)
     expect(context.storyboardTarget.shotIds).toHaveLength(LANE_COMPOSER_CONTEXT_LIMITS.maxStoryboardShotIds)
     expect(context.attachments).toHaveLength(LANE_COMPOSER_CONTEXT_LIMITS.maxAttachments)
-    expect(fixture.state.projectAgentAttachments).toHaveLength(10)
+    expect(fixture.state.projectAgentAttachments).toHaveLength(0)
     expect(fixture.state.projectAgentReferences).toHaveLength(20)
+    renderer.close()
   })
 
   it('preserves structured LaneCommandFailure identity, raw diagnostic, and localizedReason in projectActionFailure', () => {

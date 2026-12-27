@@ -3,7 +3,8 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AssetRef } from '../../assets/assetTypes'
 import type { GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
-import type { ComposerAttachment } from './composerAttachmentTypes'
+import { COMPOSER_ATTACHMENT_MAX_BYTES, type ComposerAttachment } from './composerAttachmentTypes'
+import { LANE_COMPOSER_CONTEXT_LIMITS } from '../../../../electron/shared/agentLane/laneDesktopContracts'
 import type { Editor } from '@tiptap/react'
 import { encodeMention } from '../../assets/promptMentions'
 import { promptToContent } from '../../assets/promptEditorContent'
@@ -63,18 +64,19 @@ function browserContainer() {
 
 describe('composer reference admission and delayed settlement', () => {
   let root: Root
+  const onError = vi.fn()
   let api: UseComposerAttachments
   let attachments: ComposerAttachment[]
   let replace: React.Dispatch<React.SetStateAction<ComposerAttachment[]>>
   function Harness() {
     const [items, setItems] = React.useState<ComposerAttachment[]>([])
     attachments = items; replace = setItems
-    api = useComposerAttachments({ attachments: items, setAttachments: setItems })
+    api = useComposerAttachments({ attachments: items, setAttachments: setItems, surface: 'agent-composer', onError })
     return null
   }
   beforeEach(async () => {
     fixture.projectId = 'project-a'; fixture.nodes = []
-    fixture.remote.mockReset(); fixture.local.mockReset()
+    onError.mockReset(); fixture.remote.mockReset(); fixture.local.mockReset()
     root = createRoot(browserContainer())
     await act(async () => root.render(<Harness />))
   })
@@ -162,6 +164,73 @@ describe('composer reference admission and delayed settlement', () => {
     expect(fixture.remote.mock.calls[0][0]).toBe(chosenUrl)
     await act(async () => { pending.resolve(receipt('chosen-history')); await admission })
     expect(attachments[0]).toMatchObject({ status: 'ready', assetId: 'chosen-history' })
+  })
+
+  const limit = LANE_COMPOSER_CONTEXT_LIMITS.maxAttachments
+  const documents = (count: number) => Array.from({ length: count }, (_, i) => new File(['text'], 'brief-' + i + '.txt'))
+  const stored = (count: number): ComposerAttachment[] => documents(count).map((file, i) => ({
+    id: 'stored-' + i, status: 'ready', kind: 'file', fileName: file.name, contentType: 'text/plain', sizeBytes: file.size,
+  }))
+
+  it('agent file boundary: filters non-agent drops before project storage while accepting documents', async () => {
+    const names = ['brief.pdf', 'script.docx', 'stats.xls', 'stats.xlsx', 'items.csv', 'intro.txt', 'story.md', 'more.markdown']
+    const files = [new File(['model'], 'model.glb', { type: 'image/png' }), ...names.map(name => new File(['ok'], name))]
+    fixture.local.mockImplementation((file: File) => Promise.resolve(receipt(file.name)))
+    await act(async () => {
+      api.dropTarget.onDrop({ dataTransfer: { types: ['Files'], files }, preventDefault: vi.fn() } as unknown as React.DragEvent<HTMLElement>)
+    })
+    expect(fixture.local.mock.calls.map(([file]) => file.name)).toEqual(names)
+    expect(fixture.local.mock.calls.every(([, , options]) => options.surface === 'agent-composer')).toBe(true)
+    expect(attachments.map(file => file.fileName)).toEqual(names)
+    expect(onError).toHaveBeenLastCalledWith('assetLibrary.rejectedUnsupportedKind')
+  })
+
+  it('agent file boundary: rejects 3D references and reports the original size limit in the selected language', async () => {
+    await act(async () => { await api.addAsset({ ...projectAsset(), kind: 'model3d', name: 'statue.glb' }) })
+    expect(fixture.remote).not.toHaveBeenCalled()
+    expect(onError).toHaveBeenLastCalledWith('assetLibrary.rejectedUnsupportedKind')
+    const [big] = documents(1)
+    Object.defineProperty(big, 'size', { value: COMPOSER_ATTACHMENT_MAX_BYTES + 1 })
+    await act(async () => { api.addFiles([big]) })
+    expect(fixture.local).not.toHaveBeenCalled()
+    expect(attachments).toEqual([])
+    expect(onError).toHaveBeenLastCalledWith('runtime.attachments.tooLarge')
+  })
+
+  it('agent file boundary: rejects a whole over-limit batch at once and across renders without starting I/O', async () => {
+    await act(async () => { api.addFiles(documents(limit + 1)) })
+    expect(fixture.local).not.toHaveBeenCalled()
+    expect(attachments).toEqual([])
+    expect(onError).toHaveBeenLastCalledWith('runtime.attachments.batchLimit')
+    const before = stored(limit - 1)
+    await act(async () => replace(before))
+    await act(async () => { api.addFiles(documents(2)) })
+    expect(fixture.local).not.toHaveBeenCalled()
+    expect(attachments).toBe(before)
+    expect(onError).toHaveBeenLastCalledWith('runtime.attachments.batchLimit')
+  })
+
+  it('agent file boundary: paste and reference selection cannot race for the same last slot', async () => {
+    const pending = deferred()
+    fixture.local.mockReturnValue(pending.promise)
+    fixture.remote.mockResolvedValue(receipt('remote'))
+    await act(async () => replace(stored(limit - 1)))
+    await act(async () => {
+      api.composerEntry.onPasteCapture({ clipboardData: { files: documents(1), getData: () => '' }, preventDefault: vi.fn() } as unknown as React.ClipboardEvent)
+      api.addFiles(documents(1))
+      await api.addAsset(projectAsset())
+    })
+    expect(fixture.local).toHaveBeenCalledTimes(1)
+    expect(fixture.remote).not.toHaveBeenCalled()
+    expect(attachments).toHaveLength(limit)
+    expect(onError).toHaveBeenLastCalledWith('runtime.attachments.batchLimit')
+    const old = attachments[limit - 1].id
+    await act(async () => { api.removeAttachment(old); await api.addAsset(projectAsset()) })
+    await act(async () => pending.resolve(receipt('late')))
+    expect(fixture.remote).toHaveBeenCalledTimes(1)
+    expect(attachments).toHaveLength(limit)
+    expect(attachments[limit - 1]).toMatchObject({ assetId: 'remote', status: 'ready' })
+    expect(onError).toHaveBeenLastCalledWith('')
   })
 
   it('takes a pasted screenshot or a file copied in Finder, and leaves text copied from Office to the editor', async () => {

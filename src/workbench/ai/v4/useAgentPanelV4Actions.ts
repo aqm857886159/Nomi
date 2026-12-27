@@ -245,7 +245,12 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
     const capturedDraftRevision = state.projectAgentDraftRevision
     const capturedSkill = replaying ? null : state.creationActiveSkill
     const capturedPrompt = replaying ? null : state.selectedLibraryPrompt
-    const capturedAttachments = replaying ? [] : state.projectAgentAttachments.slice(0, LANE_COMPOSER_CONTEXT_LIMITS.maxAttachments)
+    const capturedAttachments = replaying ? [] : state.projectAgentAttachments
+    const limit = LANE_COMPOSER_CONTEXT_LIMITS.maxAttachments
+    if (capturedAttachments.length > limit) {
+      setFailure({ localizedReason: t('runtime.attachments.sendLimit', { limit, excess: capturedAttachments.length - limit }), raw: 'attachments_too_many' })
+      return false
+    }
     const capturedIntent = replaying ? null : state.projectAgentDraftIntent
     if (capturedAttachments.some((attachment) => attachment.status === 'uploading')) {
       setFailure({ localizedReason: t('creationAi.attachmentsUploading'), raw: 'attachments_uploading' })

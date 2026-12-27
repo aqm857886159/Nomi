@@ -270,7 +270,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
     document.addEventListener('pointerdown', onPointerDown, true)
     return () => document.removeEventListener('pointerdown', onPointerDown, true)
   }, [popover, slashMenu])
-  const attachmentApi = useComposerAttachments({ attachments, setAttachments, settleAttachment: settleProjectAgentAttachment, onError: setReferenceError })
+  const attachmentApi = useComposerAttachments({ surface: 'agent-composer', attachments, setAttachments, settleAttachment: settleProjectAgentAttachment, onError: setReferenceError })
   const conversationId = `${openProjectId}:${data.activeThreadId}`
   const mentions = useAgentReferenceMentions({ projectId: openProjectId, conversationKey: conversationId, attachments, api:attachmentApi, draft, setDraft, onError:setReferenceError })
   // 草稿一个项目一份，换对话照旧跟着；身份带上对话，换了对话撤销从头记，退不出别的对话已经发出去的话。
@@ -425,6 +425,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
   const submit = React.useCallback((choice: 'primary' | 'secondary' = 'primary') => {
     const text = draft.trim()
     if (!text) return
+    setReferenceError('')
     void actions.send(text, { choice })
   }, [actions, draft])
 

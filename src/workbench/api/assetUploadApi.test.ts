@@ -16,6 +16,20 @@ afterEach(() => {
 })
 
 describe('local asset upload transport', () => {
+  it('agent file boundary: both native-file and byte imports keep the assistant surface, ordinary imports do not', async () => {
+    const importNativeFile = vi.fn(async () => null)
+    const importFile = vi.fn(async () => ({ ok: true, asset: { id: 'brief' } }))
+    const assets = { importNativeFile, importFile }
+    Object.defineProperty(globalThis, 'window', { configurable: true, value: { nomiDesktop: { assets } } })
+    const file = new File(['outline'], 'brief.txt')
+    await importWorkbenchLocalAssetFile(file, file.name, { ...issued('p'), surface: 'agent-composer' })
+    expect(importNativeFile).toHaveBeenCalledWith(file, expect.objectContaining({ surface: 'agent-composer' }))
+    expect(importFile).toHaveBeenCalledWith(expect.objectContaining({ surface: 'agent-composer', bytes: expect.any(ArrayBuffer) }))
+    await importWorkbenchLocalAssetFile(file, file.name, issued('p'))
+    expect(importNativeFile).toHaveBeenNthCalledWith(2, file, expect.not.objectContaining({ surface: 'agent-composer' }))
+    expect(importFile).toHaveBeenNthCalledWith(2, expect.not.objectContaining({ surface: 'agent-composer' }))
+  })
+
   it.each([['zh-CN', 'importFile'], ['en', 'importNativeFile']] as const)('shows the %s playback warning from %s while returning the imported asset', async (locale, method) => {
     const warning = desktopT('assets.partialVideo', { name: 'shot.mp4' }, locale)
     const asset = { id: 'shot', data: { url: 'nomi-local://asset/p/shot.mp4' }, warning }

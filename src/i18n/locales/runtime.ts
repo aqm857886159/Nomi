@@ -102,6 +102,8 @@ export const zhRuntime = {
     uploadFailed: '附件上传失败',
     uploadFailedWithName: '附件「{{name}}」上传失败：{{message}}',
     tooLarge: '附件「{{name}}」超过 {{limit}} 上限。',
+    batchLimit: '这批文件没加上。每条消息最多带 {{limit}} 个附件，还能加 {{remaining}} 个。请分批发送。',
+    sendLimit: '每条消息最多带 {{limit}} 个附件。请先移除 {{excess}} 个，再分批发送。',
   },
   capability: {
     intent: {
@@ -339,6 +341,8 @@ export const enRuntime = {
     uploadFailed: 'Attachment upload failed',
     uploadFailedWithName: 'Failed to upload “{{name}}”: {{message}}',
     tooLarge: '“{{name}}” exceeds the {{limit}} attachment limit.',
+    batchLimit: 'No files added. You have {{remaining}} of {{limit}} attachment slots left. Split the files across messages.',
+    sendLimit: 'Each message can include up to {{limit}} attachments. Remove {{excess}} and send them separately.',
   },
   capability: {
     intent: {
