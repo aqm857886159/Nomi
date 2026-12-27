@@ -221,7 +221,7 @@ test('判据库被两边共用：推送前入口（check-pr-judgement）与合�
 test('钩子入口：pre-push 由分发入口 git-hook.mjs 指向 pre-push-contracts.mjs，钩子文件里不写脚本名，也没有绕过开关', () => {
   const table = JSON.parse(read('scripts/git-hooks.json'))
   assert.equal(table['commit-msg'], undefined)
-  assert.deepEqual(table['pre-commit'], [['scripts/check-no-secrets.mjs'], ['scripts/check-no-evidence-binaries.mjs']])
+  assert.deepEqual(table['pre-commit'], [['scripts/check-no-secrets.mjs'], ['scripts/check-no-evidence-binaries.mjs'], ['scripts/check-test-copy-literals.mjs']])
   assert.ok(selectGates(['docs/evidence/shot.png']).includes('check:no-evidence-binaries'))
   assert.deepEqual(gateCommands(pkg.scripts['check:no-evidence-binaries'], []), [['./scripts/check-no-evidence-binaries.mjs', '--diff']])
   // 第一步只查新推的提交说明（同一脚本认 NOMI_GIT_HOOK_DISPATCH），不读 stdin，ref 行原样留给第二步

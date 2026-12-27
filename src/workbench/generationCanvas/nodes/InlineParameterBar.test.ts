@@ -225,7 +225,6 @@ describe('InlineParameterBar semantic option presentation wiring', () => {
 })
 
 // 2026-10-11 走查 §4：清单「加载中」不许被画成「没有模型」——那是点节点先闪空态的根因。
-// 特征钉子（方向检查 docs/engineering/direction-check-2026-10-11-model-catalog-lifecycle.md §4）。
 describe('InlineParameterBar 清单空态（走查 §4）', () => {
   function renderEmpty(
     status: 'loading' | 'ready' | 'api_unreachable' | 'incomplete',

@@ -1,5 +1,5 @@
 import { makeTempDir } from './_test-temp.mjs'
-// 方向检查计数器 + commit-msg 校验的测试：全部走真 git 仓库（临时目录），不 mock 提交历史。
+// 方向检查计数器的测试：全部走真 git 仓库（临时目录），不 mock 提交历史。
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -7,7 +7,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, test } from 'node:test'
 import { conceptUnits, CONCEPT_MAX_FILES, isSeamProduction, loadSeams, loadUnits, seamUnits, selfWrittenUnits } from './fix-churn-units.mjs'
-import { rangeReport, seamFixCommits, churnFor,desktopNamespaceLines, directionMessage, findHotspots, isDictionaryFile, isUnitSource, isFixSubject, isRevertOfFix, namespaceLines, parseDirectionTrailer, parseHunks, PRIOR_FIX_THRESHOLD, ROOT_NS, stagedNamespaces, touchedNamespaces } from './fix-churn.mjs'
+import { seamFixCommits, churnFor, desktopNamespaceLines, directionMessage, findHotspots, isDictionaryFile, isUnitSource, isFixSubject, isRevertOfFix, namespaceLines, parseHunks, PRIOR_FIX_THRESHOLD, ROOT_NS, stagedNamespaces, touchedNamespaces } from './fix-churn.mjs'
 
 const SCRIPTS = path.dirname(fileURLToPath(import.meta.url))
 
@@ -105,38 +105,6 @@ describe('fix-churn 计数', () => {
   test('git 失败则不命中（fail-open）', () => {
     const git = () => { throw new Error('boom') }
     assert.equal(churnFor('/x', 'src/a.ts', { git }).hot, false)
-  })
-})
-
-describe('trailer 解析', () => {
-  test('parseDirectionTrailer 解析 trailer（忽略注释行）', () => {
-    assert.equal(parseDirectionTrailer('fix: a\n\nDirection-Check: docs/plan/x.md\n'), 'docs/plan/x.md')
-    assert.equal(parseDirectionTrailer('fix: a\n# Direction-Check: docs/x.md\n'), null)
-  })
-})
-
-describe('--range 审计：trailer 按提交自己的版本判', () => {
-  test('旧案：复盘后来被并进别的文档、旧路径删掉，老提交的 trailer 仍有效；反例：指向从来没存在过的路径，无效', () => {
-    const r = repo(['feat: add', 'fix: one', 'fix: two'])
-    try {
-      const base = r.git('rev-parse', 'HEAD').trim()
-      fs.mkdirSync(path.join(r.root, 'docs'), { recursive: true })
-      fs.writeFileSync(path.join(r.root, 'docs', 'review.md'), '复盘'.repeat(300))
-      fs.writeFileSync(path.join(r.root, 'src/feature/a.ts'), 'export const v = 99\n')
-      r.git('add', '-A'); r.git('commit', '-q', '-m', 'fix: three\n\nDirection-Check: docs/review.md')
-      // 后来把这份复盘并进另一份、删掉旧路径（P1：一个概念只留一处）。
-      fs.writeFileSync(path.join(r.root, 'docs', 'merged.md'), '复盘'.repeat(600))
-      fs.rmSync(path.join(r.root, 'docs', 'review.md'))
-      r.git('add', '-A'); r.git('commit', '-q', '-m', 'docs: 两份复盘并成一份')
-      fs.writeFileSync(path.join(r.root, 'src/feature/a.ts'), 'export const v = 100\n')
-      r.git('add', '-A'); r.git('commit', '-q', '-m', 'fix: four\n\nDirection-Check: docs/never-existed.md')
-      const rows = rangeReport(r.root, `${base}..HEAD`, undefined, [])
-      // 行按 git log 新在前。
-      assert.deepEqual(rows.map((row) => [row.subject, row.trailer, row.docOk]), [
-        ['fix: four', 'docs/never-existed.md', false],
-        ['fix: three', 'docs/review.md', true],
-      ])
-    } finally { r.cleanup() }
   })
 })
 
@@ -253,26 +221,6 @@ describe('真 git 时间窗口：文件、复盘与登记单位', () => {
       assert.equal(hit.file.fixes, 1)
       assert.match(hit.reasons[0], /文件近 60 天已有 9 个 fix.*第 10 个/)
       assert.deepEqual(churnFor(r.root, file), hit)
-      fs.appendFileSync(path.join(r.root, file), '// next\n')
-      r.git('commit', '-qam', 'fix: next')
-      const rows = rangeReport(r.root, 'HEAD~2..HEAD', undefined, [])
-      assert.deepEqual(rows.map(row => row.subject), ['fix: next'])
-      assert.match(rows[0].hits[0].reasons[0], /60 天已有 9 个 fix/)
-    } finally { r.cleanup() }
-  })
-
-  test('--range 以每次提交时的复盘年龄为准，后来更新不能抹去过期复用', () => {
-    const file = 'src/feature/hot.ts'
-    const doc = 'docs/review.md'
-    const subject = `fix: reuse\n\nDirection-Check: ${doc}`
-    const r = dated([
-      { file: doc, daysAgo: 65, subject: 'docs: review', content: 'x'.repeat(400) },
-      ...[42, 41, 40, 34].map(daysAgo => ({ file, daysAgo, subject })),
-      { file: doc, daysAgo: 1, subject: 'docs: reopen', content: 'y'.repeat(400) },
-    ])
-    try {
-      const rows = rangeReport(r.root, 'HEAD~3..HEAD', undefined, [])
-      assert.deepEqual(rows.map(row => row.docOk), [false, true])
     } finally { r.cleanup() }
   })
 
@@ -438,7 +386,7 @@ describe('交接处表与计数', () => {
     assert.match(problems[0], /全图/)
     assert.match(problems[1], /前缀/)
   })
-  test('交接处单位：14 天 / 已有 1 个 fix 就是第 2 次；不进 loadUnits（提交时的方向检查不认它）', () => {
+  test('交接处单位：14 天 / 已有 1 个 fix 就是第 2 次；不进 loadUnits', () => {
     const units = seamUnits(doc)
     assert.equal(units.length, doc.seams.length)
     assert.ok(units.every((u) => u.kind === 'seam' && u.windowDays === 14 && u.prior === 1 && u.productionOnly))
