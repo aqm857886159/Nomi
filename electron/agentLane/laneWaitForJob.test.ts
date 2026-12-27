@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import type { RuntimeToolDecision } from '../shared/agentCapabilities/transportContracts'
+import { desktopT } from '../desktopStrings'
 import { waitForJob } from './laneWaitForJob'
 
 const shots = (...ids: string[]) => ids.map((shotId) => ({ shotId }))
@@ -10,15 +11,22 @@ const batch = (running: string[], ready: string[], failed: string[] = []): Runti
 function job(steps: RuntimeToolDecision[], options: { wroteAtLook?: number; signal?: AbortSignal } = {}) {
   let looked = 0
   const look = vi.fn(async () => steps[Math.min(looked++, steps.length - 1)]!)
-  const outcome = waitForJob({ look, lookEveryMs: 1, signal: options.signal ?? new AbortController().signal,
+  const onProgress = vi.fn()
+  const outcome = waitForJob({ look, onProgress, lookEveryMs: 1, signal: options.signal ?? new AbortController().signal,
     userWrote: () => options.wroteAtLook !== undefined && looked >= options.wroteAtLook })
-  return { look, outcome }
+  return { look, outcome, onProgress }
 }
 
 it('还有在跑的就一直等，等到没有在跑的才回来', async () => {
   const world = job([batch(['a', 'b', 'c'], []), batch(['b', 'c'], ['a']), batch([], ['a', 'b', 'c'])])
   expect(await world.outcome).toEqual(batch([], ['a', 'b', 'c']))
   expect(world.look).toHaveBeenCalledTimes(3)
+})
+
+it('等的时候说得出等几个、好了几个：早就出好的不算进来，没出来的不说成好了', async () => {
+  const world = job([batch(['b', 'c', 'd'], ['a']), batch(['c', 'd'], ['a', 'b']), batch(['d'], ['a', 'b'], ['c']), batch([], ['a', 'b', 'd'], ['c'])])
+  await world.outcome
+  expect(world.onProgress.mock.calls.map(([note]) => note)).toEqual([0, 1, 1].map((ready) => desktopT('agent.waitingForShots', { total: 3, ready })))
 })
 
 it('有一条没出来不卡住：别的出完就回来，哪条没好还在结果里', async () => {

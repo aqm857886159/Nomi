@@ -18,7 +18,7 @@ import type { createLaneApprovalGate } from './laneApprovalGate.js';
 import { recordSupersededReadEdits, summarizeLaneConversation } from './laneContextBudget.mjs';
 import type { openLaneHistoryPage } from './laneHistoryPage.mjs';
 import {
-  continuationTurnId, interruptedToolCalls, replayInterruptedToolCalls,
+  continuationTurnId, interruptedToolCalls, replayInterruptedToolCalls, trackRunningTool,
   type LaneOrderObservation, type LiveLaneOperation, type QueuedMessageRecord,
 } from './laneHostRecovery.mjs';
 import { wrapTimedExecutableTools } from './lanePhaseTiming.mjs';
@@ -228,11 +228,13 @@ export function createLaneHostDrive(deps: {
         toolInput.beginPreparingCall(event.toolCallId);
         trace.onToolStart({ runId: op.id, toolCallId: event.toolCallId, toolName: toolField(event.toolName) || 'unknown' });
         return;
+      case 'tool_execution_update':
+        if (trackRunningTool(op, event)) publish();
+        return;
       case 'tool_execution_end':
         toolInput.endPreparingCall(event.toolCallId);
         trace.onToolEnd({ runId: op.id, toolCallId: event.toolCallId, toolName: event.toolName, isError: event.isError });
-        op.runningTools = op.runningTools.filter((tool) => tool.toolCallId !== event.toolCallId);
-        publish();
+        if (trackRunningTool(op, event)) publish();
         return;
       case 'message_end': {
         const { message } = event;

@@ -16,7 +16,7 @@ export { readNodeMetricRuns } from './perf-scenarios-drivers.mjs'
 
 export const SCENARIO_DIR = 'tests/perf/scenarios'
 export const MIN_RUNS = 5
-/** 预算状态：proposed = 实现线提议、等安静窗口量完基线由协调定；approved = 已定。不写 = 已定（老条目）。 */
+/** 预算状态：proposed = 实现线提议、量完基线由协调定；approved = 已定。不写 = 已定（老条目）。 */
 export const BUDGET_STATUSES = Object.freeze(['proposed', 'approved'])
 /**
  * 已知超预算（欠账，budgetDebt）：基线量出来就比预算慢、修复线还没修完的场景。登记了欠账：

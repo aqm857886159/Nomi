@@ -28,9 +28,10 @@ for (const screen of LAB_SCREEN_IDS) {
     test('注册表与活页面一致（这把源码正则还活着的唯一证据）', async ({ page }) => {
       if (DIRECTOR_SCREENS.has(screen)) await page.setViewportSize({ width: 1280, height: 933 })
       await page.goto(`/design-lab.html?screen=${screen}&frame=1&state=${states[0].id}`)
-      await expect.poll(() => page.evaluate(() => window.__designLabReady === true)).toBe(true)
-      const live = await page.evaluate(() => window.__designLabStates)
-      expect(live).toEqual(states.map((state) => state.id))
+      // 登记在渲染之前就写在页面上了，这条不看画面，所以不等画面：3D 那屏在云端画一格要五六秒，
+      // 等它就变成比机器快慢（2026-12-27，director-refine）。画没画出来，由下面每一格自己等。
+      const live = await page.waitForFunction(() => window.__designLabStates)
+      expect(await live.jsonValue()).toEqual(states.map((state) => state.id))
     })
 
     // 画布卡片的图排队加载，轮到之前页面上连 <img> 都没有。旗不等它，截到的就是占位（2026-12-24，pf-fx-final-reveal 差 8314 像素）。
@@ -117,19 +118,21 @@ for (const screen of LAB_SCREEN_IDS) {
         if (actionPreview) {
           const canvas = page.getByRole('dialog').locator('canvas')
           await expect(canvas).toBeVisible()
-          // R3F 取父容器的实测宽高。弹窗入场缩放时量到的 392px 会留在 404px 容器里，单看 canvas 自己仍会通过。
           await expect(page.getByRole('dialog').locator('.animate-spin')).toHaveCount(0)
           await canvas.evaluate(async node => {
             const parents = document.getAnimations().filter(a =>
               a.effect?.target?.contains(node) && Number.isFinite(a.effect.getComputedTiming().endTime))
             await Promise.allSettled(parents.map(a => a.finished))
-            window.dispatchEvent(new Event('resize'))
           })
-          await expect.poll(() => canvas.evaluate(node => {
-            const { width, height } = node.parentElement.getBoundingClientRect()
-            const dpr = Math.min(2, Math.max(1, devicePixelRatio))
-            return width > 0 && height > 0 && node.width === Math.floor(width * dpr) && node.height === Math.floor(height * dpr)
-          })).toBe(true)
+          // 改前改后两遍共用这份脚本，两边的画布可以各有各的量法，所以只等「量完了、不再变」，不替哪一边算该是多大。
+          // 画布有没有铺满弹窗，由这张图自己说；按布局尺寸量，由 fencedCanvas.invariant.test.ts 守。
+          let last
+          await expect.poll(async () => {
+            const size = await canvas.evaluate(node => `${node.width}x${node.height}`)
+            const settled = size === last
+            last = size
+            return settled
+          }).toBe(true)
         }
         if (warm && state.id.startsWith('vn-05-clip-preview-')) {
           const preview = shot.locator('[data-edit-source] video')

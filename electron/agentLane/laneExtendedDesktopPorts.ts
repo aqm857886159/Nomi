@@ -260,7 +260,7 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
     },
     async approved(call, record, host) {
       if (host && call.toolName === 'check_job' && (call.args as { untilDone?: unknown } | null)?.untilDone === true) {
-        waited.set(call.toolCallId, await waitForJob({ look: () => executeRead(call, host.signal), userWrote: host.userWrote, signal: host.signal }))
+        waited.set(call.toolCallId, await waitForJob({ look: () => executeRead(call, host.signal), userWrote: host.userWrote, onProgress: host.onProgress, signal: host.signal }))
         return
       }
       const entry = pending.get(call.toolCallId)
@@ -363,9 +363,9 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
     }
   }
 
-  async function executeRead(call: RuntimeToolCall, signal: AbortSignal): Promise<RuntimeToolDecision> {
+  async function executeRead(call: RuntimeToolCall, signal: AbortSignal, onProgress?: (note: string) => void): Promise<RuntimeToolDecision> {
     const { lane, call: transport } = translate(call, currentModels(), currentDefaults())
-    if (lane === 'transcript') return await input.transcriptRead.tryExecute(transport, signal) ?? failure('capability_unsupported')
+    if (lane === 'transcript') return await input.transcriptRead.tryExecute(transport, signal, onProgress) ?? failure('capability_unsupported')
     if (lane === 'librarySearch') return await input.librarySearch.tryExecute(transport) ?? failure('capability_unsupported')
     if (lane === 'media' || lane === 'export') return await input.phase4.tryExecuteRead(transport, signal) ?? failure('capability_unsupported')
     if (lane === 'generation') {
@@ -374,7 +374,7 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
     return failure('capability_unsupported')
   }
 
-  async function execute(call: RuntimeToolCall, signal: AbortSignal): Promise<RuntimeToolDecision> {
+  async function execute(call: RuntimeToolCall, signal: AbortSignal, onProgress?: (note: string) => void): Promise<RuntimeToolDecision> {
     if (disposed || signal.aborted) return failure('capability_cancelled')
     const spec = byName.get(call.toolName)
     if (!spec) return failure('capability_unsupported')
@@ -388,7 +388,7 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
     // 不再是这里按 `internalGroup` 手写的分支树。`origin/main` 那棵树里的 `production` 一支随
     // 37 个内部名一起退役（v2 的声明里没有 `production` 组）；生成面不在时的那句相由
     // `generationSurfaceUnavailable()` 说（#785 的 owner），在 `executeRead` 里。
-    if (contract.effect === 'read') return waited.get(call.toolCallId) ?? executeRead(normalizedCall, signal)
+    if (contract.effect === 'read') return waited.get(call.toolCallId) ?? executeRead(normalizedCall, signal, onProgress)
     const entry = pending.get(call.toolCallId)
     if (!entry?.approved || entry.call.toolName !== normalizedCall.toolName
       || JSON.stringify(entry.call.args) !== JSON.stringify(normalizedCall.args)) return failure('capability_authority_invalid')

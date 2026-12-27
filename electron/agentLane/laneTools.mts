@@ -245,7 +245,7 @@ export function createLaneTools(
       ...(descriptor.prepareArguments
         ? { prepareArguments: descriptor.prepareArguments }
         : {}),
-      execute: async (toolCallId, params, parentSignal) => {
+      execute: async (toolCallId, params, parentSignal, onUpdate) => {
         parentSignal?.throwIfAborted();
         let stoppedSentence: string | undefined;
         const stoppedByUser = (): unknown => {
@@ -293,6 +293,7 @@ export function createLaneTools(
           toolCallId,
           signal,
           ifStopped: (sentence) => { stoppedSentence = sentence; },
+          ...(onUpdate ? { onProgress: (note: string) => onUpdate({ content: [{ type: 'text', text: note }], details: {} }) } : {}),
           ...(() => { const decision = approvalDecision?.(toolCallId); return decision ? { approvalDecision: decision } : {}; })(),
           ...(() => { const answer = approvalAnswer?.(toolCallId); return answer ? { approvalAnswer: answer } : {}; })(),
         });

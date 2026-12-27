@@ -35,5 +35,5 @@
   "forbidden_derivations": [],
   "allowed_consumers": [],
   "since": "2026-10-12",
-  "notes": "合同 docs/fixes/2026-10-12-reference-gesture-ownership.root-cause.json：已声明槽位保留原加号，共享参考头部没有第二个加号；AssetActionTile 是方形框唯一主人，AssetAddTile 是素材库添加的原虚线方块，AssetReferenceButton 只是画布取点入口；CanvasPickModeLayer 把完整的原生指针手势吃到 click 之后才退出取点模式。"
+  "notes": "合同 docs/fixes/2026-10-12-reference-gesture-ownership.root-cause.json：已声明槽位保留原加号，共享参考头部没有第二个加号；AssetActionTile 是方形框唯一主人，AssetAddTile 是素材库添加的原虚线方块，AssetReferenceButton 只是助手输入框的画布取点入口（2026-12-26 起生成框参考那一排只剩一颗 +，不再放它）；CanvasPickModeLayer 把完整的原生指针手势吃到 click 之后才退出取点模式。"
 }

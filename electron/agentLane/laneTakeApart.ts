@@ -67,7 +67,10 @@ export function createTakeApartLaneTools(projectId: string, options: Readonly<{
       const until = Date.now() + readingSliceMs
       const state = await follow(nodeId, await ask(started.has(context.toolCallId) ? 'look' : 'start', nodeId), context.signal,
         (now) => over(now) || Date.now() >= until,
-        (now) => context.ifStopped?.(stoppedSentence(now)))
+        (now) => {
+          context.ifStopped?.(stoppedSentence(now))
+          if (now.detail) context.onProgress?.(now.detail)
+        })
       return outcomeOf(state)
     })),
   }

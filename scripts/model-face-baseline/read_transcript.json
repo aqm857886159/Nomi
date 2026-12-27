@@ -4,7 +4,7 @@
   },
   "alsoCovers": null,
   "contractId": "transcript.read",
-  "description": "Read cached timestamped dialogue segments of a video or audio asset. Needing spoken lines, frame bounds, or transcript availability. Not for keyword search (find_transcript) or waveforms (look_at_media).",
+  "description": "Timestamped dialogue of a media asset on project frames; listens if needed. Needing spoken lines, frame bounds, or whether anyone speaks. Not for keyword search (find_transcript) or waveforms (look_at_media).",
   "effect": "read",
   "effectGroups": null,
   "examples": [
@@ -31,13 +31,17 @@
   "publishedJsonSchema": {
     "additionalProperties": false,
     "properties": {
+      "allowDownload": {
+        "description": "User agreed to download.",
+        "type": "boolean"
+      },
       "fromFrame": {
-        "description": "Start frame (inclusive) at project fps.",
+        "description": "First frame.",
         "minimum": 0,
         "type": "integer"
       },
       "maxSegments": {
-        "description": "Max segments per page (default 200).",
+        "description": "Default 200 per page.",
         "maximum": 500,
         "minimum": 1,
         "type": "integer"
@@ -48,7 +52,7 @@
         "type": "string"
       },
       "toFrame": {
-        "description": "End frame (exclusive, > fromFrame) at project fps.",
+        "description": "End frame, exclusive.",
         "exclusiveMinimum": 0,
         "type": "integer"
       }

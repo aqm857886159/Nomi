@@ -58,6 +58,8 @@ export type LaneToolOutcome =
 export type LaneToolExecutionContext = {
   toolCallId: string
   signal: AbortSignal
+  /** 跑得久的工具给创作者报一句进度；对话里那一行原地换字。 */
+  onProgress?: (note: string) => void
   /** 「他要是现在叫停，就跟他说这句。」跑得久的工具一边跑一边改：停在哪只有它知道，等停了再问就来不及了。 */
   ifStopped?(sentence: string): void
   /**
@@ -148,6 +150,8 @@ type LaneToolPreflightHost = Readonly<{
   waitForUser(): Readonly<{ outcome: Promise<LaneHoldOutcome>; settle(outcome: Exclude<LaneHoldOutcome, { kind: 'cancelled' }>): boolean }>
   /** 他有没有新打字、还排在队里没轮到。等片子出完的人看见是，就放手，让 Agent 先答他。 */
   userWrote(): boolean
+  /** 等得久的时候给他报一句等到哪了；对话里那一行原地换字，和执行期的 `onProgress` 同一处。 */
+  onProgress(note: string): void
 }>
 
 type LaneProviderContentMode = 'provider' | 'compaction'

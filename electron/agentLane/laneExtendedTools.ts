@@ -16,7 +16,7 @@ import { isTimelineTool } from '../shared/timeline/timelineTools'
 import { TURN_GENERATION_HOLD_MESSAGE, TURN_GENERATION_HOLD_NEXT } from './turnGenerationHold'
 
 export interface LaneExtendedPort {
-  execute(call: RuntimeToolCall, signal: AbortSignal): Promise<RuntimeToolDecision>
+  execute(call: RuntimeToolCall, signal: AbortSignal, onProgress?: (note: string) => void): Promise<RuntimeToolDecision>
   isGenerationHeld?: () => boolean
 }
 
@@ -280,7 +280,7 @@ export const LANE_EXTENDED_TOOL_CATALOG = Object.freeze(LANE_DEFERRED_TOOL_CATAL
 export function createExtendedLaneTools(port: LaneExtendedPort): LaneToolDescriptor[] {
   return LANE_EXTENDED_TOOL_CATALOG
     .map(spec => bindLaneTool(spec, async (args, context) => {
-      const decision = await port.execute({ toolCallId: context.toolCallId, toolName: spec.name, args }, context.signal)
+      const decision = await port.execute({ toolCallId: context.toolCallId, toolName: spec.name, args }, context.signal, context.onProgress)
       // 域端口给了一句比 code 更具体的话（#785：常驻生成面此刻的相——按配置关掉 / 还在起 / 装配抛了）
       // 就带给模型；只有 code 的照旧。否则 owner 说得再清楚，模型看到的仍是一句零信息的「不可用」。
       if (!decision.ok) throw new LaneDomainFailure(laneFailureFromDecision({

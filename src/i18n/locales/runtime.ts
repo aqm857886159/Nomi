@@ -189,6 +189,7 @@ export const zhRuntime = {
       clip: '{{time}} 处的「{{name}}」',
       at: '{{time}} 处的片段',
       separator: '、',
+      total: '{{names}} 等 {{total}} 段',
       of: '{{names}}的',
       // 播放时提示就盖在那段视频上，中文不用再说是哪一段。
       ofThisClip: '',
@@ -415,6 +416,7 @@ export const enRuntime = {
       clip: '"{{name}}" at {{time}}',
       at: 'the clip at {{time}}',
       separator: ', ',
+      total: '{{names}} and others ({{total}} clips)',
       of: '{{names}}: ',
       ofThisClip: 'This clip: ',
       'link-expired': '{{of}}the {{kind}} link has expired',

@@ -8,10 +8,13 @@ describe("buildTrimVideoArgs：精确切 + 重编码", () => {
     expect(args[args.indexOf("-ss") + 1]).toBe("6.000");
     expect(args[args.indexOf("-t") + 1]).toBe("12.000");
   });
-  it("重编码（不是流拷贝：流拷贝只能切在关键帧上）、不缩放、音轨可有可无", () => {
+  it("重编码（不是流拷贝：流拷贝只能切在关键帧上）、偶数尺寸兜底（防奇数分辨率 libx264 必败，不强缩 1080p）、音轨可有可无", () => {
     expect(args).toContain("libx264");
     expect(args).not.toContain("copy");
-    expect(args.join(" ")).not.toMatch(/scale=|pad=/);
+    expect(args.slice(args.indexOf("-vf"), args.indexOf("-vf") + 2)).toEqual([
+      "-vf",
+      "scale=max(2\\,trunc(iw/2)*2):max(2\\,trunc(ih/2)*2)",
+    ]);
     expect(args).toContain("0:a:0?");
   });
   it("进度走 -progress pipe:1", () => {

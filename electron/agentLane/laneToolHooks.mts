@@ -12,7 +12,7 @@ import type { LaneComposerContext } from '../shared/agentLane/laneDesktopContrac
 import { laneFailureOfThrown, laneToolPublicFailure, renderLaneToolFailure } from '../shared/agentLane/laneToolContract.js';
 import { laneToolFailureOf } from '../shared/agentLane/laneToolFailureEnvelope.js';
 import type { createLaneApprovalGate } from './laneApprovalGate.js';
-import { settleLaneToolResult, toolCallArgsInTranscript, type LiveLaneOperation } from './laneHostRecovery.mjs';
+import { settleLaneToolResult, toolCallArgsInTranscript, trackRunningTool, type LiveLaneOperation } from './laneHostRecovery.mjs';
 import type { OpenLaneOptions } from './laneRuntimePort.js';
 import type { LaneSession } from './laneSession.mjs';
 import { beforeToolRefusal, type createLaneToolInputBoundary } from './laneToolInputBoundary.mjs';
@@ -144,13 +144,15 @@ export function createLaneToolHooks(deps: {
           };
         },
         userWrote: hasQueuedMessages,
+        onProgress: (note) => {
+          if (preflightSignal.aborted) return;
+          trackRunningTool(op, { type: 'started', toolCallId, toolName, args });
+          if (trackRunningTool(op, { type: 'tool_execution_update', toolCallId, partialResult: { content: [{ type: 'text', text: note }] } })) publish();
+        },
       },
     );
     if (!signal?.aborted && op) {
-      op.runningTools = [
-        ...op.runningTools.filter((running) => running.toolCallId !== toolCallId),
-        { toolCallId, toolName, args },
-      ];
+      trackRunningTool(op, { type: 'started', toolCallId, toolName, args });
       publish();
     }
     return undefined;

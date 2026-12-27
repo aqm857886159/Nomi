@@ -226,7 +226,7 @@ describe('deferred desktop domain authority', () => {
     const seen = [at('a'), at()]
     const read = vi.fn(async (_call: RuntimeToolCall) => ({ ok: true as const, result: { batchProgress: seen.shift() ?? at() } }))
     vi.mocked(f.input.generation).mockReturnValue({ tryExecute: read, withdrawPresentation: vi.fn(async () => undefined), readPresentationOutcome: vi.fn(async () => undefined), dispose: vi.fn() })
-    const host = { signal, canAskUser: true, userWrote: () => false, waitForUser: vi.fn() }
+    const host = { signal, canAskUser: true, userWrote: () => false, onProgress: () => undefined, waitForUser: vi.fn() }
     const waiting = call('check_job', { domain: 'generation', jobId: 'plan-1', untilDone: true })
     await f.assembly.toolLifecycle.prepare(waiting, signal)
     await f.assembly.toolLifecycle.approved(waiting, f.record, host as never)
@@ -358,7 +358,7 @@ describe('generate：等用户住在预检期，结局以成功形状交给 exec
     vi.mocked(f.input.generation).mockReturnValue(generation as never)
     const gate = createLaneApprovalGate({ specs: [], hasUserInterface: true, spendPolicy: () => ({ mode: 'request' }) })
     const controller = new AbortController()
-    const host = { signal: controller.signal, canAskUser: true, userWrote: () => false,
+    const host = { signal: controller.signal, canAskUser: true, userWrote: () => false, onProgress: () => undefined,
       waitForUser: () => ({ outcome: gate.hold({ toolCallId: generateCall.toolCallId, toolName: 'generate' }, controller.signal),
         settle: (outcome: Parameters<typeof gate.settleHold>[1]) => gate.settleHold(generateCall.toolCallId, outcome) }) }
     return { gate, controller, host }
@@ -559,7 +559,7 @@ describe('generate：等用户住在预检期，结局以成功形状交给 exec
 // ── 3D-BOX 花钱闸：出卡之前问预演；挡着就不出卡、不花钱，原因交给模型 ──
 describe('generate × 3D-BOX 预演闸', () => {
   const generateCall: RuntimeToolCall = { toolName: 'generate', args: { operationId: 'op-1', shotIds: ['shot-1'] }, toolCallId: 'call-generate' }
-  const host = { signal, canAskUser: true, userWrote: () => false, waitForUser: () => { throw new Error('must not wait: no card is shown') } }
+  const host = { signal, canAskUser: true, userWrote: () => false, onProgress: () => undefined, waitForUser: () => { throw new Error('must not wait: no card is shown') } }
 
   async function run(directorPreviewBlocks: LaneExtendedDesktopPortsInput['directorPreviewBlocks'], presented: Record<string, unknown> = { nextAction: 'await_user' }, candidateReferences: Record<string, string[]> = { 'shot-1': [] }, durationSeconds: Record<string, number> = {}) {
     const f = setup()

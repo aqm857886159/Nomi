@@ -73,6 +73,8 @@ export interface LaneToolMeta {
   readonly resultEntrySeq?: number
   /** True when a settled tool-result arrived without its originating toolCall in the loaded page. */
   readonly resultOnly?: true
+  /** A running tool's one-line progress for the creator. */
+  readonly progressNote?: string
 }
 
 export type LaneToolCallPart = LanePartIdentity & {

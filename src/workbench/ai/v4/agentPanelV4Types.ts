@@ -101,6 +101,8 @@ export type ToolReceipt = Readonly<{
   status: V4ToolStatus
   /** 行中摘要（「3 段 · 9.0s」）。 */
   summary?: string
+  /** 还在跑时报的一句进度（「在听 xx，约还要 40 秒」）。写在收起的那一行上，不用点开。 */
+  progress?: string
   /** 行尾用时或原因。 */
   trailing?: string
   /** 展开体：给人看的回包正文（没有原始入参 / JSON，见 laneViewModel）。只有「还有内容可看」才带 ›。 */
