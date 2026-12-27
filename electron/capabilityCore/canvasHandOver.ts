@@ -154,9 +154,19 @@ export function createCanvasHandOver(deps: CanvasHandOverDeps) {
       const landing = await admitShotsForDispatch({ repository: deps.runs, land: deps.landShots, projectId, runId, shotIds });
       for (const shotId of landing.unlanded) failures.set(shotId, { kind: "not_sent", code: landing.landingFailure?.code ?? "canvas_landing_failed" });
       const run = deps.runs.read(projectId, runId);
+      const quote = currentPresentation(before.generationPlan);
       const targets = run ? shotIds.flatMap((shotId) => {
         const nodeId = failures.has(shotId) ? undefined : landedNodeOf(run, shotId);
-        return nodeId ? [{ shotId, nodeId }] : [];
+        const canvasStamp = quote?.canvasStamps?.[shotId];
+        if (canvasStamp) {
+          const plan = run.generationPlan;
+          const candidate = plan?.shots?.length ? plan.shots.find(shot => shot.shotId === shotId)?.candidate : plan?.candidate;
+          if (!candidate || candidate.revision !== quote?.shotRevisions?.[shotId]) {
+            failures.set(shotId, { kind: "not_sent", code: "generation_quote_changed" });
+            return [];
+          }
+        }
+        return nodeId ? [{ shotId, nodeId, ...(canvasStamp ? { canvasStamp } : {}) }] : [];
       }) : [];
       // ③ 渲染层按画布批量那一条路开同意（绑交接）并开跑；只等同意开好。
       if (targets.length > 0) {

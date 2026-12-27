@@ -13,10 +13,10 @@ import { modeTransportFor } from "../shared/videoCapabilities/modeTransport";
 import { statedMode } from "../shared/modelArchetypes/modeForInputs";
 import type { ResolvedModelName } from "../shared/agentCapabilities/modelHandle";
 import { landedCells, type LandedWrite, checkDraftRows, stamp, UnseenEdit, type DraftRow, type EditReader } from "../shared/agentCapabilities/seenWrite";
-import { WRITTEN_DRAFT_FIELDS, type CheckedCanvasEdit } from "../shared/agentLane/draftCanvasLanding";
+import { DRAFT_PROMPT_OMISSIONS, WRITTEN_DRAFT_FIELDS, type CheckedCanvasEdit } from "../shared/agentLane/draftCanvasLanding";
 import { shotLabel, generationShotEnvelopeOf, withShotAuthorFields, shotAuthorFields, type GenerationShotEnvelope, type ShotAuthorPatch } from "../shared/generationShotEnvelope";
 import type { GenerationInvocationContext } from "../shared/agentCapabilities/generationInvocationContext";
-import { generationCandidateSchema, type ShotAddress, type ShotRevision, type StoryboardAuthorFields } from "../shared/agentCapabilities/generationPlanSchemas";
+import { generationCandidateSchema, type PresentationTarget, type ShotAddress, type ShotRevision, type StoryboardAuthorFields } from "../shared/agentCapabilities/generationPlanSchemas";
 import { generationTaskReference } from "../shared/agentCapabilities/taskReference";
 import { mergeNamedParameters, parameterChanges } from "../shared/generationParameterPatch";
 import { SECONDS_KEYS } from "../shared/videoCapabilities/paramValue";
@@ -30,6 +30,94 @@ function mergeEdit(left: RevisionItem["patch"], right: RevisionItem["patch"]): R
   if (left.storyboard?.keyframe && right.storyboard?.keyframe) fields.keyframe = { ...left.storyboard.keyframe, ...right.storyboard.keyframe };
   return { ...left, ...right, ...(Object.keys(fields).length ? { storyboard: fields } : {}),
     ...(left.parameters || right.parameters ? { parameters: { ...left.parameters, ...right.parameters } } : {}) };
+}
+
+export type AddressedPresentation = {
+  operationId: string; sourceDocumentId?: string; shotIds?: string[];
+  presentationTargets?: PresentationTarget[]; excludedShotIds?: string[];
+};
+
+/** History is evidence of a former binding, never evidence that the card still belongs to it. */
+export async function addressPresentation(
+  projectId: string, params: Record<string, unknown>, target: GenerationInvocationContext["storyboardTarget"],
+  { operations, requestRenderer }: Pick<GenerationPlanningCoreDependencies, "operations" | "requestRenderer">,
+): Promise<AddressedPresentation | undefined> {
+  const planId = typeof params.operationId === "string" ? params.operationId.trim() : undefined;
+  const names = params.shotIds as string[] | undefined;
+  const reject = (why: string): never => refuseArgument(
+    why + " No card was offered. Use look_at_canvas for current node ids and name cards of one plan at a time.", { field: "shotIds" });
+  if (!planId && !names?.length) return reject("Name canvas cards or a plan.");
+  if (target && target.projectId !== projectId) return reject("The project has changed.");
+
+  const history = (operations.canvasShots?.(projectId, names ?? [], "present") ?? []).filter(row =>
+    (row.operationId === planId && (!names || names.includes(row.shotId))) || row.nodeIds.some(id => names?.includes(id)));
+  if (planId && !history.some(row => row.nodeIds.length) && (!names || !requestRenderer)) return;
+  if (!requestRenderer) return reject("The current bindings could not be verified.");
+  const canvasTargets = target ? [] : history.filter(row => !row.sourceDocumentId && row.nodeIds.length);
+  const reply = await requestRenderer("storyboard.has-design", { projectId, inspectTargets: true, forPresentation: true,
+    ...(target ? { documentId: target.sourceDocumentId } : {}), canvasTargets }, 15_000);
+  if (!Array.isArray(reply)) return reject("The current bindings could not be verified.");
+
+  const allowed = (row: ShotAddress) => !target || (row.sourceDocumentId === target.sourceDocumentId
+    && target.plans.some(plan => plan.id === row.operationId) && (!target.designId || row.operationId === target.designId)
+    && (!target.shotIds || target.shotIds.includes(row.shotId)));
+  const same = (a: ShotAddress, b: ShotAddress) => a.operationId === b.operationId && a.shotId === b.shotId && a.sourceDocumentId === b.sourceDocumentId;
+  const live = (reply as ShotAddress[]).filter(row => {
+    const point = row.presentation;
+    if (!allowed(row) || !point || point.shotId !== row.shotId || row.nodeIds.length !== 1 || row.nodeIds[0] !== point.nodeId) return false;
+    if (row.sourceDocumentId) return true;
+    return canvasTargets.some(saved => same(saved, row) && saved.nodeIds.includes(point.nodeId) &&
+      typeof saved.prior === "number" && saved.prior === point.prior);
+  });
+  const excludedShotIds = history.filter(row => row.operationId === planId && row.nodeIds.length &&
+    !live.some(current => same(current, row) && row.nodeIds.includes(current.presentation!.nodeId))).map(row => row.shotId);
+  if (!names) {
+    // A canvas result can predate this Run's offer ledger. It may only subtract from the
+    // pending set. Never turn this inspection into an explicit request for all other cards.
+    const presentationTargets = live.flatMap(row => {
+      if (row.operationId !== planId || row.sourceDocumentId || !row.presentation) return [];
+      if (row.presentation.hasResult) {
+        excludedShotIds.push(row.shotId);
+        return [];
+      }
+      return [row.presentation];
+    });
+    if (!planId || (!excludedShotIds.length && !presentationTargets.length)) return;
+    const sourceDocumentId = history.find(row => row.operationId === planId)?.sourceDocumentId;
+    return { operationId: planId, sourceDocumentId, ...(excludedShotIds.length ? { excludedShotIds } : {}),
+      ...(presentationTargets.length ? { presentationTargets } : {}) };
+  }
+
+  const selected: ShotAddress[] = [];
+  for (const name of names) {
+    // A plan + stable shot id may also refer to a draft which has never been materialized.
+    const byShot = planId && history.find(row => row.operationId === planId && row.shotId === name);
+    const byNode = live.filter(row => row.presentation!.nodeId === name);
+    if (byNode.length) {
+      if (byNode.length !== 1) return reject(name + " has conflicting current bindings.");
+      selected.push(byNode[0]);
+      continue;
+    }
+    if (!planId) return reject(name + " is not a unique current canvas card in this selection.");
+    const rows = (reply as ShotAddress[]).filter(row => row.operationId === planId && row.shotId === name && allowed(row));
+    if (excludedShotIds.includes(name) || rows.length > 1 || rows.some(row => row.nodeIds.length && !live.includes(row))) {
+      return reject(name + " is no longer bound to this plan.");
+    }
+    if (rows.length) selected.push(rows[0]);
+    else if (byShot && !byShot.sourceDocumentId && !byShot.nodeIds.length && !target) selected.push(byShot);
+    else return reject(name + " is not in this plan or selection.");
+  }
+  const first = selected[0];
+  if (!first) return reject("No cards were named.");
+  if (selected.some(row => row.operationId !== first.operationId || row.sourceDocumentId !== first.sourceDocumentId ||
+    (planId && row.operationId !== planId))) {
+    return reject(selected.map((row, i) => names[i] + " belongs to " + row.operationId + " (" + row.shotId + ").").join("\n"));
+  }
+  const shotIds = selected.map(row => row.shotId);
+  if (new Set(shotIds).size !== shotIds.length) return reject("Name each card only once.");
+  const presentationTargets = selected.flatMap(row => row.presentation ? [row.presentation] : []);
+  return { operationId: first.operationId, sourceDocumentId: first.sourceDocumentId, shotIds,
+    ...(presentationTargets.length ? { presentationTargets } : {}) };
 }
 
 /** A node id is an address, never an instruction to pick the latest plan. */
@@ -509,6 +597,7 @@ export async function executeCanvasPlanPatchBatch<Op extends {
     const notice = checks.map(check => check.notice).filter(Boolean).join("; ");
     return {
       operation,
+      [DRAFT_PROMPT_OMISSIONS]: checks.flatMap(check => check.omissions ?? []),
       [WRITTEN_DRAFT_FIELDS]: checks.flatMap(check => check.written),
       ...(notice ? { notice } : {}),
       taskRef: generationTaskReference(operation.operationId ?? operationId),

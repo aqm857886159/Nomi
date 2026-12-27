@@ -13,6 +13,10 @@ import type { ProjectBinding } from "../shared/projectBinding";
 import type { ProjectLeaseV2 } from "./projectLease";
 import { legacyMethodSchemaForTest } from "./generationTransportAdapters";
 import { createPiGenerationTransportAdapterForTest as createPiGenerationTransportAdapter } from "./generationPlanning.testkit";
+import { createGenerationPlanningHandler, createInMemoryGenerationOperationStore } from "./mcpGenerationTools";
+import { withFixedCatalog } from "./generationFixedCatalog.testkit";
+import { createModuleRegistry } from "./moduleRegistry";
+import { createSeenWriteMemory } from "../shared/agentCapabilities/seenWrite";
 import { generationPlanInputSchema } from "../shared/agentCapabilities/generationPlanSchemas";
 import { GENERATION_METHODS } from "../shared/agentCapabilities/generation";
 import { GENERATION_RESOLVE_CAPABILITY } from "../shared/agentCapabilities/generation";
@@ -448,6 +452,58 @@ describe('creation request target enforcement', () => {
   const target = { projectId: binding.projectId, sourceDocumentId: 'doc-a', sourceDocumentRevision: 3,
     sourceDocumentContentHash: 'hash-a', targetKind: 'storyboard' as const, requestId: 'request-a',
     plans: [{ id: 'op-existing', title: 'Existing plan' }] };
+  it('carries the desktop edit through a named offer and never grants that turn to fill-in or client fields', async () => {
+    const memory = createSeenWriteMemory({ ...binding, sessionId: 'session-a' });
+    const editReader = { origin: memory.origin, capture: memory.capture, show: vi.fn() };
+    const context = { storyboardTarget: target, editReader, turnId: 'host-turn' };
+    const point = { shotId: 'shot-3', nodeId: 'card-3', prior: 3, resultId: 'v3', versionNo: 3 };
+    const requestRenderer = vi.fn(async (op: string, payload: unknown) => {
+      if (op === 'storyboard.has-design') return (payload as { inspectTargets?: boolean }).inspectTargets
+        ? [{ operationId: 'op-existing', sourceDocumentId: 'doc-a', shotId: 'shot-3', nodeIds: ['card-3'], presentation: point }]
+        : true;
+      if (op === 'storyboard.patch-design') return { status: 'saved', shotId: 'shot-3', savedRows: [
+        { role: 'shot', shotId: 'shot-3', projection: { state: 'updated', nodeId: 'card-3', fields: ['prompt'] } },
+      ] };
+      throw new Error(op);
+    });
+    const decision = vi.fn(async (_op: string, _payload: unknown) =>
+      ({ status: 'presented', designId: 'op-existing', shotIds: ['shot-3'], decision: 'declined' }));
+    const planning = createGenerationPlanningHandler(withFixedCatalog({
+      registry: createModuleRegistry([]), operations: createInMemoryGenerationOperationStore(),
+      requestRenderer, requestRendererDecision: decision,
+    }));
+    const draftLanding = vi.fn(async () => ({ state: 'not_placed' as const, reason: 'document_plan' as const }));
+    const adapter = createPiGenerationTransportAdapter(binding, { planning, leaseFor: () => lease, draftLanding });
+    const send = (args: unknown, ctx = context) =>
+      adapter.tryExecute(call('nomi_generation_plan', args), new AbortController().signal, ctx);
+
+    expect(await send({ operation: 'patch', operationId: 'op-existing', shotId: 'shot-3', patch: { prompt: 'new' } }))
+      .toMatchObject({ ok: true });
+    expect(requestRenderer).toHaveBeenCalledWith('storyboard.patch-design', expect.objectContaining({
+      turnId: 'host-turn', seen: expect.objectContaining({ origin: memory.origin }),
+    }), expect.any(Number));
+    expect(draftLanding).not.toHaveBeenCalled();
+
+    const named = { operation: 'present', shotIds: ['card-3'] };
+    const plan = { projectId: binding.projectId, designId: 'op-existing', sourceDocumentId: 'doc-a' };
+    const scoped = { ...plan, shotIds: ['shot-3'], presentationTargets: [point] };
+    expect(await send(named)).toMatchObject({ ok: true });
+    expect(decision).toHaveBeenLastCalledWith('storyboard.present', { ...scoped, origin: memory.origin, turnId: 'host-turn' });
+    expect(await send({ operation: 'present', operationId: 'op-existing' })).toMatchObject({ ok: true });
+    expect(decision).toHaveBeenLastCalledWith('storyboard.present', plan);
+
+    const wrongGeneration = createSeenWriteMemory({ ...memory.origin.scope, projectGeneration: binding.projectGeneration + 1 });
+    expect(await send(named, { ...context, editReader: { ...editReader,
+      origin: wrongGeneration.origin, capture: wrongGeneration.capture,
+    } })).toMatchObject({ ok: true });
+    expect(decision).toHaveBeenLastCalledWith('storyboard.present', scoped);
+    for (const [key, value] of Object.entries({ origin: memory.origin, turnId: 'host-turn', editReader: {},
+      presentationTargets: [point], excludedShotIds: ['shot-2'], checkPresentation: true })) {
+      expect(await send({ ...named, [key]: value })).toMatchObject({ ok: false, code: 'generation_input_invalid' });
+    }
+    expect(decision).toHaveBeenCalledTimes(3);
+  });
+
   it('lets the model create a new plan or name an existing one, and never rewrites its choice', async () => {
     const planning = vi.fn().mockResolvedValue({ operation: { operationId: 'op-existing', runRevision: 0 } });
     const adapter = createPiGenerationTransportAdapter(binding, { planning, leaseFor: () => lease });

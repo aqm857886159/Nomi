@@ -83,7 +83,7 @@ export type GenerationAuthorizationPreparation = Readonly<{
 }>;
 
 export type GenerationOperationStore = {
-  canvasShots?(projectId: string, ids: readonly string[]): import("../shared/agentCapabilities/generationPlanSchemas").ShotAddress[];
+  canvasShots?(projectId: string, ids: readonly string[], inspection?: "present"): import("../shared/agentCapabilities/generationPlanSchemas").ShotAddress[];
   // P4 S6.5: `shots` seeds a multi-shot draft (anchor + video shots). Absent → single-shot (unchanged).
   create(input: { operationId: string; projectId: string; candidate: PlanCandidate; now: string; origin?: { host: string; actorId?: string; sourceDocument?: { documentId: string; revision: number; contentHash: string } }; shots?: ReadonlyArray<GenerationOperationDraftShot>; cardHidden?: boolean; policySnapshot?: ProjectAgentApprovalPolicy }): GenerationOperation | Promise<GenerationOperation>;
   read(projectId: string, operationId: string): GenerationOperation | null | Promise<GenerationOperation | null>;
@@ -97,7 +97,7 @@ export type GenerationOperationStore = {
    * `generate` 动词：摆出这一次出价，报价卡从这一刻起可投影。`requested` 是模型给的 `shotIds` 原样（`undefined` = 没点名）：
    * 摆哪几镜只由 Run 主人按出价账算（`resolveUndecidedGenerationShotScope`），调用方不预解析、不补缺省。
    */
-  present(projectId: string, operationId: string, now: string, requested: unknown, target?: GenerationInvocationContext['storyboardTarget'], policySnapshot?: ProjectAgentApprovalPolicy): GenerationOperation | Promise<GenerationOperation>;
+  present(projectId: string, operationId: string, now: string, requested: unknown, target?: GenerationInvocationContext['storyboardTarget'], policySnapshot?: ProjectAgentApprovalPolicy, bindings?: { presentationTargets?: import("../shared/agentCapabilities/generationPlanSchemas").PresentationTarget[]; excludedShotIds?: string[] }): GenerationOperation | Promise<GenerationOperation>;
   // P4 S6.5: `multiShot` seals per-shot sub-contracts + planHash (reducer freezes the whole batch). Absent
   // → single-shot seal of the one top-level contract (byte-identical to today).
   seal(projectId: string, operationId: string, contract: ExecutionContractV1, now: string, multiShot?: GenerationSealMultiShot, authorization?: GenerationAuthorizationPreparation): GenerationOperation | Promise<GenerationOperation>;

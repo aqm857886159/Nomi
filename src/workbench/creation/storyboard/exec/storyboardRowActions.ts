@@ -68,6 +68,8 @@ export type RowActionContext = GenerationApprovalGuards & {
   designId: string
   plan: StoryboardPlan
   actionGuard?: StoryboardActionGuard
+  /** A host-addressed card must still be the same version after the asynchronous consent call. */
+  targetCurrent?: (shotId: string) => boolean
 } & (
   | { gesture: CanvasGestureContext; initiator?: never }
   | { gesture?: undefined; initiator: GenerationConfirmationGuards['initiator'] }
@@ -352,6 +354,7 @@ async function confirmStoryboardBatch(ctx: RowActionContext, rows: readonly Stor
   const drafts = await storyboardBatchDrafts(ctx, selection)
   const planRows = await storyboardBatchRows(selection, drafts)
   const checked = new Set(planRows.filter(planRowTicked).map((row) => row.id))
+  if (ctx.targetCurrent) await ctx.assertCurrent?.()
   const ok = await confirmStoryboardPlanBatch({
     title: i18n.t('storyboardEditor.batch.title', { count: planRows.length }),
     confirmLabel: i18n.t('storyboardEditor.batch.confirm', { count: planRows.length }),
@@ -365,6 +368,7 @@ async function confirmStoryboardBatch(ctx: RowActionContext, rows: readonly Stor
     price: storyboardBatchPrice(drafts),
   })
   if (!ok) return null
+  if (ctx.targetCurrent) await ctx.assertCurrent?.()
   return {
     skipped, confirmations,
     rows: selection.rows.filter((row) => checked.has(shotRowId(row.shot))),
@@ -492,6 +496,7 @@ export async function runStoryboardBatch(
     : autoReferenceFromCanvas(ctx.plan, ctx.designId, canvasState().nodes, useGenerationQueueStore.getState().entries)
   const currentRows = await currentShotRows(ctx, confirmed.rows.map(row => row.shot))
   const stillOwned = (row: StoryboardRowRuntime) =>
+    ctx.targetCurrent?.(stableShotId(row.shot)) !== false &&
     storyboardBatchShotUnclaimed(ctx, row.shot, confirmedShotRuns.get(stableShotId(row.shot)))
   const stillOwnedRows = () => currentRows.filter(stillOwned)
   const runIds: string[] = []

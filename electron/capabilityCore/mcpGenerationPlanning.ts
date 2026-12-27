@@ -27,7 +27,7 @@ import {
 } from "./mcpGenerationVideoResolve";
 import type { ProjectLeaseV2 } from "./projectLease";
 import { GenerationProviderCapabilityError } from "./generationRuntimeAdapter";
-import { applyShotRevision, executeCanvasPlanPatchBatch, newDraftReceipt, normalizeStoredDraft, resolvePatchReferencesFor } from "./generationPlanPatch";
+import { addressPresentation, type AddressedPresentation, applyShotRevision, executeCanvasPlanPatchBatch, newDraftReceipt, normalizeStoredDraft, resolvePatchReferencesFor } from "./generationPlanPatch";
 import { declaredDefaultDeviations } from "./semanticGenerationCandidate";
 import { createDraftAdmission, draftContinuationNextAction, persistCreatedDraft, type DraftNamesReceipt } from "./generationDraftAdmission";
 import { settingReceipt, type DraftStage } from "./generationAuthoredSettings";
@@ -57,6 +57,20 @@ function candidateFrom(value: unknown): PlanCandidate {
 }
 
 type PlanningInput = Parameters<GenerationPlanningHandler>[0];
+
+function inDesktopLane(input: PlanningInput) {
+  return input.origin?.host === "nomi" && input.origin.actorId === "project-agent-host";
+}
+
+// Only the reader issued for this desktop turn can identify an earlier write.
+// The model's params and the renderer's storyboardTarget are selectors, not credentials.
+function desktopEditTurn(input: PlanningInput, lease: ProjectLeaseV2) {
+  const origin = input.editReader?.origin;
+  if (!inDesktopLane(input) || !input.turnId?.trim() || origin?.kind !== "desktop"
+    || !origin.scope.sessionId || origin.scope.immutableProjectUuid !== lease.immutableProjectUuid
+    || origin.scope.projectGeneration !== lease.projectGeneration) return;
+  return { origin, turnId: input.turnId };
+}
 
 /**
  * 一份候选 → 一份执行合同。**全仓唯一的编译口**（preview / gate_request / 多镜密封都走它）。
@@ -158,6 +172,7 @@ async function handlePresentOperation(
   input: PlanningInput,
   lease: ProjectLeaseV2,
   operationId: string,
+  bindings?: AddressedPresentation,
 ): Promise<unknown> {
   // `generate` 动词：把草稿摆到用户面前。草稿一字不动，只让报价卡可投影；点头/花钱仍是用户在卡上的动作。
   // The durable owner validates lifecycle and preserves prior execution evidence.
@@ -165,7 +180,7 @@ async function handlePresentOperation(
   // × 收回的是**这一次出价**，不是那份计划——对同一份草稿再 `generate` 就是重新出价，必须放行。
   // 2026-10-27：`shotIds` 原样交给 Run 主人，摆哪几镜只在 `presentGenerationPlan` 按出价账算（不点名 = 最近一张卡上还没定的，
   // 一镜不剩就拒）；这里不预解析。回执的 `shots` 就是这一次出价摆的镜。
-  const operation = await ctx.deps.operations.present(lease.projectId, operationId, ctx.now(), input.params.shotIds, input.storyboardTarget, input.approvalPolicy);
+  const operation = await ctx.deps.operations.present(lease.projectId, operationId, ctx.now(), input.params.shotIds, input.storyboardTarget, input.approvalPolicy, ...(bindings ? [bindings] as const : []));
   const shots = shotsOnOffer(operation);
   return { operation, taskRef: generationTaskReference(operation.operationId), shots, nextAction: "await_user" };
 }
@@ -178,7 +193,8 @@ async function reviseShots(ctx: PlanningCallContext, input: PlanningInput, lease
     if (current && current.sourceDocumentId !== sourceDocumentId) refuseArgument("Stale plan address. Next: read the project again.");
     if (current && current.state !== "draft") refuseArgument(`${operationId} was approved as a whole and no longer takes changes. Next: use add_shots with operationId "new".`);
     if (sourceDocumentId) {
-      await patchStoryboardAuthoring({ sourceDocumentId, editReader: input.editReader }, params, projectId, operationId, ctx.resolvePatchReferences, ctx.deps.resolveStoryboardReferenceUrl, requestRenderer, ctx.deps, stage);
+      await patchStoryboardAuthoring({ sourceDocumentId, editReader: input.editReader, turnId: desktopEditTurn(input, lease)?.turnId },
+        params, projectId, operationId, ctx.resolvePatchReferences, ctx.deps.resolveStoryboardReferenceUrl, requestRenderer, ctx.deps, stage);
     } else if (current) await handlePlanPatchOperation(ctx, current, { ...input, params }, lease, operationId, stage, addresses);
     else refuseArgument("The draft no longer exists. Next: read the project again.");
   }, input.editReader);
@@ -311,16 +327,19 @@ async function dispatchOperationCapability(
   operationId: string,
   current: GenerationOperation | null,
   storedLeftovers: readonly unknown[],
+  addressed?: AddressedPresentation,
 ): Promise<unknown> {
   const { params } = input;
   const docResult = await dispatchDocumentAuthoringCapability({
     capability: input.capability,
     operationId,
     current,
-    resolveDocumentId: () => ctx.documentPlans.resolveDesignDocument(lease.projectId, operationId, input.storyboardTarget),
+    resolveDocumentId: async () => addressed?.sourceDocumentId ?? ctx.documentPlans.resolveDesignDocument(lease.projectId, operationId, input.storyboardTarget),
     preview: (sourceDocumentId) => ctx.documentPlans.previewDocumentPlan(lease.projectId, sourceDocumentId, operationId, current),
-    present: (sourceDocumentId) => presentStoryboardAuthoring(sourceDocumentId, lease.projectId, operationId, params.shotIds, ctx.deps.requestRendererDecision),
-    patch: (sourceDocumentId) => patchStoryboardAuthoring({ sourceDocumentId, editReader: input.editReader }, params, lease.projectId, operationId, ctx.resolvePatchReferences, ctx.deps.resolveStoryboardReferenceUrl, ctx.deps.requestRenderer, ctx.deps),
+    present: (sourceDocumentId) => presentStoryboardAuthoring(sourceDocumentId, lease.projectId, operationId, params.shotIds,
+      ctx.deps.requestRendererDecision, addressed?.presentationTargets, addressed?.excludedShotIds, desktopEditTurn(input, lease)),
+    patch: (sourceDocumentId) => patchStoryboardAuthoring(
+      { sourceDocumentId, editReader: input.editReader, turnId: desktopEditTurn(input, lease)?.turnId }, params, lease.projectId, operationId, ctx.resolvePatchReferences, ctx.deps.resolveStoryboardReferenceUrl, ctx.deps.requestRenderer, ctx.deps),
   });
   if (docResult !== undefined) return docResult;
   if (!current) throw new GenerationOperationNotFoundError();
@@ -328,7 +347,7 @@ async function dispatchOperationCapability(
     case "extend":
       return handleExtendOperation(ctx, current, lease, params);
     case "present":
-      return handlePresentOperation(ctx, input, lease, operationId);
+      return handlePresentOperation(ctx, input, lease, operationId, addressed);
     case "plan":
       return handlePlanPatchOperation(ctx, current, input, lease, operationId);
     case "preview":
@@ -413,14 +432,23 @@ export function planningForCall(deps: GenerationPlanningCallDependencies, docume
     if (input.capability === "plan" && Array.isArray(input.params.items)) {
       return reviseShots(ctx, input, input.lease, shotRevisionSchema.parse({ operation: "patch", ...input.params }));
     }
-    const operationId = typeof input.params.operationId === "string" && input.params.operationId.trim()
-      ? input.params.operationId.trim()
-      : `op-${crypto.randomUUID()}`;
+    const addressed = input.capability === "present" && inDesktopLane(input)
+      ? await addressPresentation(input.lease.projectId, input.params, input.storyboardTarget, deps) : undefined;
+    const supplied = typeof input.params.operationId === "string" ? input.params.operationId.trim() : "";
+    if (input.capability === "present" && !addressed && !supplied) refuseArgument("Name the plan or its current canvas cards.", { field: "operationId" });
+    const operationId = addressed?.operationId ?? (supplied || `op-${crypto.randomUUID()}`);
+    const prepared = addressed?.shotIds ? { ...input, params: { ...input.params, operationId, shotIds: addressed.shotIds } } : input;
     if (input.capability === "create") return handleCreateOperation(ctx, input, input.lease, operationId);
     const stored = await readOperationAllowMissing(deps.operations.read, input.lease.projectId, operationId);
+    if (addressed && (stored ? stored.sourceDocumentId !== addressed.sourceDocumentId : !addressed.sourceDocumentId))
+      refuseArgument("The card no longer belongs to this plan. Check the canvas again.", { field: "shotIds" });
+    if (addressed?.shotIds && input.checkPresentation) {
+      const blocked = await input.checkPresentation(operationId, addressed.shotIds);
+      if (blocked) return { blockedPresentation: blocked };
+    }
     // 文稿预览读编辑器正本，不用首批 Run 清理旧镜头。改稿和补镜只核各自目标镜，preview、gate_request 等读点共用整稿清理。
     if (!stored || input.capability === "plan" || input.capability === "extend" || (stored.sourceDocumentId && input.capability === "preview")) {
-      return dispatchOperationCapability(ctx, input, input.lease, operationId, stored, []);
+      return dispatchOperationCapability(ctx, prepared, input.lease, operationId, stored, [], addressed);
     }
     const normalizedDraft = await normalizeStoredDraft({
       operation: stored,
@@ -431,6 +459,6 @@ export function planningForCall(deps: GenerationPlanningCallDependencies, docume
       videoModelCandidates: deps.videoModelCandidates,
       patch: (projectId, id, patch, at, shotId) => deps.operations.patch(projectId, id, patch, at, shotId),
     });
-    return dispatchOperationCapability(ctx, input, input.lease, operationId, normalizedDraft.operation as typeof stored, normalizedDraft.clearedParameters);
+    return dispatchOperationCapability(ctx, prepared, input.lease, operationId, normalizedDraft.operation as typeof stored, normalizedDraft.clearedParameters, addressed);
   };
 }

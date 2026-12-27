@@ -233,6 +233,7 @@ export function applyProductionCommand(
           command.payload.policySnapshot && typeof command.payload.policySnapshot === "object"
             ? (command.payload.policySnapshot as Parameters<typeof presentGenerationPlan>[3])
             : undefined,
+          command.payload.canvasStamps as Parameters<typeof presentGenerationPlan>[4],
         ),
         eventType: "generation.plan.presented",
         message: current.runId,

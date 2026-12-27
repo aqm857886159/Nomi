@@ -22,11 +22,13 @@ import { useGenerationCanvasStore } from '../generationCanvas/store/generationCa
 import { isProjectExecutionContextCurrent, withProjectAction, type ProjectExecutionContext } from '../project/projectCanvasReadSurface'
 import { handOverPrecheck } from '../production/handOverPrecheck'
 import { SurfacePortWireError } from '../../../electron/shared/surfacePortBinding'
-import type { HandOverShotsReply } from '../../../electron/shared/contracts/canvasHandOver'
+import type { HandOverShotsReply, HandOverShotsRequest } from '../../../electron/shared/contracts/canvasHandOver'
+import { stamp } from '../../../electron/shared/agentCapabilities/seenWrite'
+import { canvasOfferTarget } from './landedShotIntent'
 
 type HandOverShotsAnswer = Readonly<{ skipped: NonNullable<HandOverShotsReply['skipped']> }>
 
-type HandOverTarget = Readonly<{ shotId: string; nodeId: string }>
+type HandOverTarget = HandOverShotsRequest['shots'][number]
 
 type HandOverShotsInput = Readonly<{ projectId: string; runId: string; shots: readonly HandOverTarget[] }>
 
@@ -37,7 +39,8 @@ function parseInput(data: Record<string, unknown>): HandOverShotsInput {
     const record = entry && typeof entry === 'object' ? entry as Record<string, unknown> : {}
     const shotId = text(record.shotId)
     const nodeId = text(record.nodeId)
-    return shotId && nodeId ? [{ shotId, nodeId }] : []
+    if (record.canvasStamp !== undefined && !text(record.canvasStamp)) throw new SurfacePortWireError('capability_input_invalid')
+    return shotId && nodeId ? [{ shotId, nodeId, ...(record.canvasStamp ? { canvasStamp: text(record.canvasStamp) } : {}) }] : []
   }) : []
   const projectId = text(data.projectId)
   const runId = text(data.runId)
@@ -85,6 +88,13 @@ export async function handOverShotsOp(data: Record<string, unknown>): Promise<Ha
   const graph = useGenerationCanvasStore.getState()
   const failures = handOverPrecheck(input.shots.map((target) => target.nodeId), graph)
   const ready = input.shots.filter((target) => {
+    if (target.canvasStamp) {
+      const live = canvasOfferTarget(graph.nodes, input.runId, target.shotId)
+      if (live?.nodeId !== target.nodeId || stamp(live) !== target.canvasStamp) {
+        skipped.push({ shotId: target.shotId, failure: notSent('generation_quote_changed') })
+        return false
+      }
+    }
     const failure = failures.get(target.nodeId)
     if (failure) skipped.push({ shotId: target.shotId, failure })
     return !failure

@@ -35,10 +35,10 @@ function userAnsweredACard(decision: LaneApprovalDecision | undefined): boolean 
  * 封印 → 铸收据 → 决门 → **已经开跑**。认得出它，`generate` 的回执才说得出真话。
  */
 /**
- * 文稿方案那条路的「没得跑」：`presentStoryboardAuthoring` 在范围里一张确认框都没弹过时回它。
+ * 文稿方案的 `nothing-to-run` 只说明本次没有启动生成。shots 记录的是范围，不能当作逐镜结果。
  * 它**不是**一个用户决定，所以不走 `GenerateUserDecision`——不给模型编一个他没做过的选择。
  */
-function nothingNeededGenerating(result: unknown): boolean {
+function nothingNeededGenerating(result: unknown): result is { status: 'nothing_to_generate'; shots?: unknown } {
   const record = result && typeof result === 'object' ? result as Record<string, unknown> : {}
   return record.status === 'nothing_to_generate'
 }
@@ -219,10 +219,13 @@ function generateDecisionAction(result: unknown, decision: ReturnType<typeof gen
       userSees: `While the priced card was waiting, the user wrote: "${decision.userSaid}". That is his answer to the card: this quote was withdrawn, nothing was generated and nothing was spent, and the draft is kept as it was. Do what he wrote (revise the draft with update_shots if he asked for changes), then call generate again only if he still wants it generated.` }
   }
   if (policyStartedGeneration(result)) return startedGenerationAction(result)
-  // 文稿方案：范围里一张卡都没弹过——该生成的都已经有结果了。没有决定可报，也没有东西坏了。
+  // 手改是否保留看逐镜编辑回执。点名失去绑定由查址端拒绝，不能从空范围推断。
   if (nothingNeededGenerating(result)) {
+    const scope = Array.isArray(result.shots) && result.shots.length === 0
+      ? 'This generation scope is empty.'
+      : 'There was nothing to generate in this request.'
     return { kind: 'none',
-      userSees: 'Everything in that scope already has a result, so no priced card was shown and nothing was spent. Tell him it is already generated; do not call generate again for it.' }
+      userSees: `${scope} No approval to generate was recorded. Nothing started and nothing was spent. Preserve the user's edits and existing versions. Base any explanation on the shot receipts and current canvas. Do not retry automatically.` }
   }
   // 卡摆出去了，却没有任何结论随结果回来：预检期那次等待没跑（宿主没接 `toolLifecycle.approved`）。
   // 这里**不许**顺着说「已经开始生成」——那句话只属于上面那一支。照实报错，模型据此不会谎报。

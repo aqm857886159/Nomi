@@ -2,7 +2,7 @@ import { showFirst, UnseenEdit } from "../shared/agentCapabilities/seenWrite";
 import { assertIssuedGenerationPlanning } from "./generationPlanningIssue";
 import { stopHasNothingToRecall } from "./canvasShotRunApi";
 import { landedDraftReceipt } from "./generationPlanPatch";
-import { DRAFT_CANVAS_LANDING_KEY, WRITTEN_DRAFT_FIELDS, WRITTEN_SHOT_IDS, readEditEffects, type DraftCanvasLanding } from "../shared/agentLane/draftCanvasLanding";
+import { DRAFT_CANVAS_LANDING_KEY, WRITTEN_DRAFT_FIELDS, WRITTEN_SHOT_IDS, draftCanvasLandingOf, readEditEffects, type DraftCanvasLanding } from "../shared/agentLane/draftCanvasLanding";
 import { undecidedShotIds, type GeneratePresentationOutcome } from "../shared/productionGenerationPresentation";
 import { GenerationScopeRefusal, NO_CURRENT_OFFER, resolveUndecidedGenerationShotScope } from '../shared/agentCapabilities/generationShotScope';
 import { productionTaskAbsenceCode } from '../productionRun/productionRunErrors';
@@ -342,6 +342,12 @@ export function createPiGenerationTransportAdapter(
       lease: currentLease,
       origin: { host: "nomi", actorId: "project-agent-host", ...(context?.sourceDocument ? { sourceDocument: context.sourceDocument } : {}) },
       ...(context?.turnId ? { turnId: context.turnId } : {}),
+      ...(capability === "present" && context?.checkPresentation ? { checkPresentation: async (id: string, ids: readonly string[]) => {
+        if (disposed || signal.aborted) throw abortError();
+        const blocked = await context.checkPresentation!(id, ids);
+        if (disposed || signal.aborted) throw abortError();
+        return blocked;
+      } } : {}),
       ...(context?.editReader ? { editReader: context.editReader } : {}),
       ...(context?.storyboardTarget ? { storyboardTarget: context.storyboardTarget } : {}),
       ...(context?.modelNames ? { modelNames: context.modelNames } : {}),
@@ -478,6 +484,7 @@ export function createPiGenerationTransportAdapter(
 
   const withLanding = async (result: unknown, id: string | undefined, changed: unknown[], projectId: string) => {
     if (!id || !deps.draftLanding || !result || typeof result !== "object" || Array.isArray(result)) return result;
+    if (draftCanvasLandingOf(result)?.state === "edited") return result;
     const landing = await deps.draftLanding(projectId, id);
     if (!landing) return result;
     if (landing.state !== "placed") return { ...result, [DRAFT_CANVAS_LANDING_KEY]: landing };
@@ -527,16 +534,21 @@ export function createPiGenerationTransportAdapter(
             : { ok: true, result, silent: true };
         }
         if (!capability) throw Object.assign(new Error("generation_input_invalid"), { code: "generation_input_invalid" });
-        if (capability === "plan" && Array.isArray(args.items)) {
-          const extra = [...draftedFromDocument].flatMap(([id, doc]) => doc === storyboardTarget?.sourceDocumentId ? [{ id, title: "" }] : []);
-          const scoped = storyboardTarget ? { ...context, storyboardTarget: { ...storyboardTarget, plans: [...storyboardTarget.plans, ...extra] } } : context;
+        const byCard = call.toolName === GENERATION_METHODS.plan && capability === "present" && args.operationId === undefined && Array.isArray(args.shotIds) && args.shotIds.length > 0;
+        const multiEdit = capability === "plan" && Array.isArray(args.items);
+        let scoped = context;
+        if (storyboardTarget && (capability === "present" || multiEdit)) {
+          const extra = [...draftedFromDocument].flatMap(([id, doc]) => doc === storyboardTarget.sourceDocumentId ? [{ id, title: "" }] : []);
+          scoped = { ...context, storyboardTarget: { ...storyboardTarget, plans: [...storyboardTarget.plans, ...extra] } };
+        }
+        if (multiEdit) {
           const edit = await plan(capability, args, currentLease, signal, scoped) as {
             revised: { operationId: string; [WRITTEN_SHOT_IDS]?: string[] }[]; unchanged: string[];
           };
           const revised = await Promise.all(edit.revised.map(row => withLanding(row, row.operationId, row[WRITTEN_SHOT_IDS] ?? [], currentLease.projectId)));
           return { ok: true, result: revised.length === 1 && !edit.unchanged.length ? revised[0] : { revised, unchanged: edit.unchanged } };
         }
-        if (storyboardTarget?.shotIds) {
+        if (storyboardTarget?.shotIds && !byCard) {
           const allowed = storyboardTarget.shotIds;
           if (capability === 'plan' && (!changed.length || changed.some(id => typeof id !== 'string' || !allowed.includes(id)))) {
             refuseArgument(`This request covers only these shots: ${allowed.join(', ')}. Next: use only these shotIds.`, { field: 'shotId', allowed });
@@ -547,10 +559,11 @@ export function createPiGenerationTransportAdapter(
           // rather than silently retargeted.
           if ((capability === 'plan' || capability === 'present') && args.operationId !== storyboardTarget.designId) refuseArgument(`This request is about plan ${storyboardTarget.designId}. Use that operationId.`);
         }
-        // operationId is required by every non-create descriptor. Parsing it
-        // here keeps malformed model calls out of the durable operation store.
-        if (capability !== "context" && capability !== "create") operationId(args);
-        const result = await plan(capability, args, currentLease, signal, context);
+        if (capability !== "context" && capability !== "create" && !byCard) operationId(args);
+        const result = await plan(capability, args, currentLease, signal, scoped);
+        if (capability === "present" && result && typeof result === "object" && "blockedPresentation" in result) {
+          return result.blockedPresentation as Extract<RuntimeToolDecision, { ok: false }>;
+        }
           addressed = draftedOperationIdOrNone(result, args) ?? addressed;
           // 记下「这份方案是这条 lane 从哪份文稿起草的」。只记 create 成功的那一刻，键是宿主发的 id。
           if (capability === "create" && storyboardTarget) {
@@ -559,7 +572,7 @@ export function createPiGenerationTransportAdapter(
           }
           // 代答只发生在出价时：`present`，或建草稿时直接出价（`cardHidden` 不为 true）。
           // 修改已出价的草稿只更新候选。下一次代答仍要从 `present` 进。
-          const cardShown = capability === "present"
+          const cardShown = (capability === "present" && !!draftedOperation(result))
             || (capability === "create" && args.cardHidden !== true && draftedOperation(result)?.cardHidden !== true);
           const verdict = cardShown ? policyVerdict(result, args, currentLease) : undefined;
           if (verdict && !verdict.decided && verdict.brake && deps.markPolicyDecisionFailed) {

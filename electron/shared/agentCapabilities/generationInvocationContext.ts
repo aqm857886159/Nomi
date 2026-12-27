@@ -66,6 +66,9 @@ export type GenerationInvocationContext = Readonly<{
   turnId?: string;
   /** Main-process only. Never parse the read basis out of tool arguments. */
   editReader?: import('./seenWrite').EditReader;
+  /** Main-process only. Give preflight canonical ids before any quote or policy decision. */
+  checkPresentation?: (operationId: string, shotIds: readonly string[]) =>
+    Promise<Extract<import('./transportContracts').RuntimeToolDecision, { ok: false }> | undefined>;
   storyboardTarget?: StoryboardRequestTarget;
   /**
    * `${vendor}/${modelId}` → 用户在界面上看到的模型名（渲染层随这条消息给的 `AgentModelEntry.displayName`）。

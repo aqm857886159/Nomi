@@ -43,6 +43,8 @@ vi.mock('../generationCanvas/runner/generationRunWaves', () => ({
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
 import { handOverShotsOp } from './productionHandOverShotsOp'
+import { stamp } from '../../../electron/shared/agentCapabilities/seenWrite'
+import { canvasOfferTarget } from './landedShotIntent'
 
 function shot(id: string, extra: Partial<GenerationCanvasNode> = {}): GenerationCanvasNode {
   return {
@@ -68,6 +70,31 @@ beforeEach(() => {
 })
 
 describe('handOverShotsOp', () => {
+  it('keeps the original quote bound to its shot, prompt and result version until consent', async () => {
+    const original = shot('n1')
+    const node = { ...original, meta: { ...original.meta, productionRunId: 'run-1', productionShotId: 's1', productionCandidateRevision: 2 },
+      result: { id: 'r1', type: 'video' as const, url: 'nomi-local://r1.mp4', createdAt: 1, versionNo: 1 } }
+    const canvasStamp = stamp(canvasOfferTarget([node], 'run-1', 's1'))
+    expect(canvasStamp).toBeTruthy()
+    const input = { ...request([]), shots: [{ shotId: 's1', nodeId: 'n1', canvasStamp }] }
+    for (const changed of [
+      { ...node, result: { ...node.result, id: 'r2', versionNo: 2 } },
+      { ...node, prompt: 'changed before consent' },
+      { ...node, meta: { ...node.meta, productionCandidateRevision: 3 } },
+      { ...node, meta: { ...node.meta, productionRunId: 'another-plan' } },
+    ]) {
+      useGenerationCanvasStore.setState({ nodes: [changed] })
+      expect((await handOverShotsOp(input)).skipped).toEqual([
+        { shotId: 's1', failure: { kind: 'not_sent', code: 'generation_quote_changed' } },
+      ])
+    }
+    expect(world.consents).toHaveLength(0)
+    expect(world.dispatches).toHaveLength(0)
+    useGenerationCanvasStore.setState({ nodes: [node] })
+    expect((await handOverShotsOp(input)).skipped).toEqual([])
+    expect(world.consents).toHaveLength(1)
+  })
+
   it('入参坏了才抛（capability_input_invalid）；预期之中的失败都写进回话', async () => {
     await expect(handOverShotsOp({ projectId: 'p1', runId: 'run-1', shots: [] })).rejects.toMatchObject({ code: 'capability_input_invalid' })
   })

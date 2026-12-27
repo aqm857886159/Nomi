@@ -177,16 +177,32 @@ export function changedFields(target: Target, before: Record<string, unknown>, a
 /** 落画布这一笔自己写上去的格子和落地值；`created` = 节点是这一笔新建的。写之前就在画布上的手改不在里面。 */
 export type LandedWrite = { shotId: string; created: boolean; fields: string[]; live: Record<string, unknown> }
 export type DraftRow = { target: Target; before: object; after: object; live?: Record<string, unknown> }
+// 提示的原句与写入凭据分开。只有后者可以交给会话记忆。
+export type PromptOmission = { shotId: string; field: string; parts: string[] }
 export type DraftCheck = { status: 'changed'; feedback: WriteFeedback }
-  | { status: 'ready'; written: readonly Evidence[]; notice?: string }
+  | { status: 'ready'; written: readonly Evidence[]; notice?: string; omissions?: PromptOmission[] }
+
+// 只比较原句是否还在，空白只用于比较。链接不是要转述的原句。
+function missingSentences(before: unknown, after: unknown): string[] {
+  if (typeof before !== 'string' || before === after) return []
+  const compact = (text: string) => text.replace(/\s+/gu, '')
+  const next = compact(typeof after === 'string' ? after : '')
+  const lines = before.replace(/\b(?:https?|file|nomi-local):\/\/[^\s，。！？；、【】]+/giu, '\n').split(/[，。！？；、\n,.!?;【】]|(?<=[:：])/u)
+  return [...new Set(lines.map(line => line.trim()).filter(line => compact(line).length > 1 && !next.includes(compact(line))))]
+}
 
 // Compare the actual result after aliases, implicit clears and named setting merges.
 // A landed node can have a newer prompt than its originating operation.
 export function checkDraftRows(rows: DraftRow[], seen: Basis | undefined): DraftCheck {
+  const prompts = new Map<string, [unknown, unknown]>()
   const current = new Map<string, unknown>()
   const edits = rows.flatMap(({ target, before, after, live }) => {
     const prior = fieldsOf(before)
-    return changedFields(target, prior, fieldsOf(after)).map(edit => {
+    const next = fieldsOf(after)
+    return changedFields(target, prior, next).map(edit => {
+      if (seen?.origin.kind === 'desktop' && edit.effect === 'replace' && (edit.field === 'prompt' || edit.field === 'keyframe.prompt')) {
+        prompts.set(key(edit), [live?.[edit.field] ?? prior[edit.field], next[edit.field]])
+      }
       const { value, differs } = cellValue(edit.field, prior, live)
       current.set(key(edit), value)
       if (!differs) return edit
@@ -216,9 +232,14 @@ export function checkDraftRows(rows: DraftRow[], seen: Basis | undefined): Draft
       ...(result.changedSinceSeen ? { changedSinceSeen: true as const } : {}) } }
   }
   const { changedElsewhere, overwritten, writes } = result.permit
+  const omissions = writes.flatMap(cell => {
+    const pair = prompts.get(key(cell))
+    const missing = pair && missingSentences(...pair)
+    return missing?.length ? [{ shotId: cell.target.at(-1)!, field: cell.field, parts: missing }] : []
+  })
   const notice = changedElsewhere.length ? 'Kept user changes to ' + changedElsewhere.map(label).join(', ')
     : overwritten.length ? 'Replaced ' + overwritten.map(label).join(', ') : undefined
-  return { status: 'ready', written: writes, ...(notice ? { notice } : {}) }
+  return { status: 'ready', written: writes, ...(notice ? { notice } : {}), ...(omissions.length ? { omissions } : {}) }
 }
 
 // 一格此刻的值：画布上另有一份就两份一起算。核对和「落地后记成见过」只从这里取。

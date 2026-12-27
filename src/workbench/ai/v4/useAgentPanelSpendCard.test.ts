@@ -281,6 +281,42 @@ describe('按下那一刻：卡上画着的 = 交出去的', () => {
     expect(host.handOverSpend.mock.calls[0]![0]).toMatchObject({ shotIds: ['s1', 's2'] })
   })
 
+  it.each(['reference', 'resolution'] as const)('付费卡换输入时只承认眼前这份价，更新后只交一次 %s', async change => {
+    const quote = (credits: number) => ({ kind: 'estimate', origin: 'catalog', unit: 'usd', usd: credits / 10,
+      credits, creditsConversionAsOf: '2026-11-23', source: 'catalog:acme/img-model' })
+    const replacement = deferred<ReturnType<typeof quote>>()
+    const vendorPricePreview = vi.fn().mockResolvedValueOnce(quote(2)).mockResolvedValueOnce(quote(3))
+      .mockReturnValueOnce(replacement.promise).mockResolvedValueOnce(quote(3))
+    vi.stubGlobal('window', { nomiDesktop: { onboarding: { vendorPricePreview } } })
+    const view = mount(ready(offer([shot(1), shot(2)])))
+    await view.settle()
+    const prices = (first: number) => ({ price: { perItem: [{ amount: '≈' + first }, { amount: '≈3' }] } })
+    expect(api.slot).toMatchObject(prices(2))
+
+    if (change === 'reference') {
+      // 换参考图，模型、提示词和 meta 都不变。画布已更新，卡还没重渲。
+      useGenerationCanvasStore.setState(({ nodes }) => ({
+        nodes: nodes.map(n => n.id === 'n1' ? { ...n, references: ['https://fixture.invalid/new.png'] } : n),
+      }))
+    } else {
+      editNode('n1', { resolution: '2K' })
+      view.flush() // 已重渲，新价没回来，仍印着上次的数。
+    }
+    expect(api.slot).toMatchObject(prices(2))
+    api.primary()
+    expect(host.handOverSpend).not.toHaveBeenCalled()
+    expect(host.toast).toHaveBeenCalledWith(i18n.t('agentPanelV4.spendActionCardChanged'), 'error')
+
+    view.flush()
+    expect(vendorPricePreview).toHaveBeenCalledTimes(4)
+    replacement.resolve(quote(7))
+    await view.settle()
+    expect(api.slot).toMatchObject(prices(7))
+    api.primary()
+    expect(host.handOverSpend).toHaveBeenCalledTimes(1)
+    expect(host.handOverSpend.mock.calls[0]![0]).toMatchObject({ shotIds: ['s1', 's2'] })
+  })
+
   it('确认条的共同参数读节点：节点上改了比例，条上那一行和那一镜那一行跟着变（不等宿主再推一份）', () => {
     const view = mount(ready(offer([shot(1), shot(2)])))
     expect(api.body?.summary).toContain('16:9')

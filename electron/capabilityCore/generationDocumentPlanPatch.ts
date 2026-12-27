@@ -54,7 +54,7 @@ function shotNotFoundMessage(shotId: string, reply: { shots?: unknown; anchorHol
 }
 
 export async function patchStoryboardAuthoring(
-  current: { sourceDocumentId?: string; editReader?: EditReader },
+  current: { sourceDocumentId?: string; editReader?: EditReader; turnId?: string },
   params: Record<string, unknown>,
   projectId: string,
   designId: string,
@@ -165,7 +165,7 @@ export async function patchStoryboardAuthoring(
   const ids = prepared.map(row => row.shotId);
   const submit = async (validateOnly = false) => {
     const reply = await request('storyboard.patch-design', {
-      ...target, ...(single ?? { patches: prepared }), ...(validateOnly ? { validateOnly } : {}),
+      ...target, ...(single ?? { patches: prepared }), ...(validateOnly ? { validateOnly } : current.turnId ? { turnId: current.turnId } : {}),
     }, STORYBOARD_RENDERER_TIMEOUT_MS) as {
       status?: unknown; shotId?: unknown; shotIds?: unknown; shots?: unknown; anchorHoldsShotNumber?: unknown;
       failures?: Array<{ index?: unknown; kind?: unknown; shotId?: unknown; shots?: unknown; anchorHoldsShotNumber?: unknown; issues?: Array<{ path?: unknown; problem?: unknown }> }>;

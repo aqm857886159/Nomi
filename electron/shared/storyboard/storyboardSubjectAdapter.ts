@@ -34,7 +34,15 @@ export function storyboardRows(plan: StoryboardPlan, ids: readonly string[]) {
     return entry.kind === 'missing' ? [] : [entry]
   })
 }
+// 主卡同步和文稿写入分开记。只随内部回执传递，不写进方案或 Run。
+export type StoryboardProjection = {
+  state: 'updated' | 'partial' | 'protected' | 'pending' | 'missing' | 'ambiguous' | 'unchanged'
+  nodeId?: string
+  fields: string[]
+}
 export type SavedStoryboardRows = (ReturnType<typeof storyboardRows>[number]['saved'] & {
+  projection?: StoryboardProjection
+  omissions?: readonly import('../agentCapabilities/seenWrite').PromptOmission[]
   written?: readonly import('../agentCapabilities/seenWrite').Evidence[]
 })[]
 

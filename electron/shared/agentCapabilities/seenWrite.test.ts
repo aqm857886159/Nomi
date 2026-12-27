@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checkSeenWrite, createSeenWriteMemory, type Edit, type Evidence, type Target, type Origin, type Basis } from './seenWrite'
+import { checkDraftRows, checkSeenWrite, createSeenWriteMemory, stamp, type Edit, type Evidence, type Target, type Origin, type Basis } from './seenWrite'
 
 const scope = { immutableProjectUuid: 'a', projectGeneration: 12, sessionId: 'one' }
 const desktop: Origin = { kind: 'desktop', scope }
@@ -175,6 +175,20 @@ describe('The same gate for all three owners', () => {
 })
 
 describe('Older-session compatibility and owner obligations', () => {
+  it('原稿有、新稿没有 · 只对照获准替换的内容，不给外部写入者旧稿，也不复述链接', () => {
+    const prompt = '旧稿保留。https://fixture.invalid/private.jpg\n夜幕落下。'
+    const change = { target: row, before: { prompt }, after: { prompt: '旧稿保留。' } }
+    const fields = [evidence(row, 'prompt', stamp(prompt))]
+    const saved = checkDraftRows([change], { origin: desktop, fields })
+    expect(saved).toMatchObject({ status: 'ready', omissions: [{ shotId: 'shot-1', field: 'prompt', parts: ['夜幕落下'] }] })
+    if (saved.status !== 'ready') throw new Error('expected a committed write')
+    expect(JSON.stringify([saved.notice, saved.written])).not.toMatch(/夜幕落下|fixture.invalid/)
+    expect(JSON.stringify(checkDraftRows([change], { origin: external, fields: [] }))).not.toContain('夜幕落下')
+    expect(checkDraftRows([change], { origin: desktop, fields: [] })).toMatchObject({ status: 'changed' })
+    expect(checkDraftRows([change], { origin: external, fields: [] })).toMatchObject({ status: 'ready', notice: 'Replaced shot-1 prompt' })
+    expect(checkDraftRows([{ ...change, after: change.before }], { origin: desktop, fields })).toEqual({ status: 'ready', written: [] })
+  })
+
   it('protects a blind append on reopen and an append to a body changed after preview', () => {
     const ledger = createSeenWriteMemory(scope)
     const append: Edit = { target: canvas, field: 'body', stamp: hand, effect: 'append', result: 'exact', next: hand + '\n后续' }

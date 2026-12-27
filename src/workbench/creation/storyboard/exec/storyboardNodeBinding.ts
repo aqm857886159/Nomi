@@ -1,3 +1,5 @@
+import type { PresentationTarget } from '../../../../../electron/shared/agentCapabilities/generationPlanSchemas'
+import { CANDIDATE_META_KEYS } from '../../../generationCanvas/agent/candidateNodeMeta'
 import { LEGACY_OMITTED_SHOT_KIND } from '../../../../../electron/shared/storyboard/storyboardPlan'
 import type { GenerationCanvasNode } from '../../../generationCanvas/model/generationCanvasTypes'
 import type { PlanAnchor, PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
@@ -27,19 +29,50 @@ function preferOriginal(matches: GenerationCanvasNode[]): GenerationCanvasNode |
   return matches.find((node) => !node.regeneratedFrom) ?? matches[0] ?? null
 }
 
-/** 该镜行绑定的画布节点（图片镜/视频镜本体；首帧图节点不算）。 */
-export function findShotNode(
+/** 该镜行绑定的画布主节点（图片镜/视频镜本体；首帧图节点不算）。 */
+function shotNodes(
   nodes: readonly GenerationCanvasNode[],
   designId: string,
   shot: Pick<PlanShot, 'shotId' | 'index' | 'shotKind'>,
-): GenerationCanvasNode | null {
+) {
   const shotId = stableShotId(shot)
   const kind = shot.shotKind ?? LEGACY_OMITTED_SHOT_KIND
-  return preferOriginal(nodes.filter((node) => {
+  return nodes.filter((node) => {
     const meta = metaOf(node)
     return node.kind === kind && belongsToDesign(node, designId) && meta.shotId === shotId && meta.storyboardKeyframe !== true
       && !node.regeneratedFrom && !node.derivedFrom
-  }))
+  })
+}
+
+export function findShotNode(...args: Parameters<typeof shotNodes>): GenerationCanvasNode | null {
+  return preferOriginal(shotNodes(...args))
+}
+
+// A quote or a write receipt must never pick a winner among competing originals.
+function uniqueOwner(matches: GenerationCanvasNode[], designId: string, shotId: string) {
+  if (matches.length !== 1) return undefined
+  const [node] = matches
+  const { productionRunId, productionShotId } = metaOf(node)
+  if ((productionRunId && productionRunId !== designId) || (productionShotId && productionShotId !== shotId)) return undefined
+  return node
+}
+
+export function findUniqueShotNode(...args: Parameters<typeof shotNodes>) {
+  return uniqueOwner(shotNodes(...args), args[1], stableShotId(args[2]))
+}
+
+export function findUniqueAnchorNode(nodes: readonly GenerationCanvasNode[], designId: string, anchor: PlanAnchor) {
+  const matches = nodes.filter(node => belongsToDesign(node, designId) && metaOf(node).anchorId === anchor.id
+    && !node.regeneratedFrom && !node.derivedFrom && metaOf(node).storyboardKeyframe !== true)
+  const owner = uniqueOwner(matches, designId, anchor.id)
+  return owner && findAnchorNode(nodes, designId, anchor) === owner ? owner : undefined
+}
+
+export function presentationTarget(shotId: string, node: GenerationCanvasNode): PresentationTarget {
+  const prior = node.meta?.[CANDIDATE_META_KEYS.candidateRevision]
+  return { shotId, nodeId: node.id, ...(typeof prior === 'number' ? { prior } : {}),
+    ...(node.result?.id ? { resultId: node.result.id } : {}),
+    ...(node.result?.versionNo !== undefined ? { versionNo: node.result.versionNo } : {}) }
 }
 
 /** 该镜行（图片+视频模式）绑定的首帧图节点。 */

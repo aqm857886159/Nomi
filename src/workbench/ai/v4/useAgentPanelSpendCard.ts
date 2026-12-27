@@ -109,7 +109,7 @@ export function useAgentPanelSpendCard(read: PendingSpendRead | undefined): Agen
   const designs = useWorkbenchStore((state) => state.storyboardDesignsByDocumentId)
   const optionOf = useNodeModelOption()
   // 逐镜价：每一镜问的就是它发送键问的那一份请求（同一条 IPC、同一个价目主人），印法也跟着键上选的单位走。
-  const priced = useNodesPricePreview(nodeIds)
+  const { items: priced, currentFor } = useNodesPricePreview(nodeIds)
   const [priceUnit] = useSendCostUnit()
 
   const facts = React.useMemo<readonly SpendCardShotFacts[]>(() => (shots ?? []).map((shot, index) => {
@@ -180,8 +180,8 @@ export function useAgentPanelSpendCard(read: PendingSpendRead | undefined): Agen
   const modelRef = React.useRef(model)
   modelRef.current = model
   // 卡上此刻摆着的那几镜节点（按下那一刻拿来和画布比：卡上看到的 = 交出去的）。
-  const shownNodes = React.useRef(nodes)
-  shownNodes.current = nodes
+  const shownCard = React.useRef({ nodes, currentFor })
+  shownCard.current = { nodes, currentFor }
 
   const slot = React.useMemo<InterventionData | undefined>(() => {
     // 读不到的时候**先**出那张会说话的卡：此刻我们并不知道有没有待确认的一笔，而「不知道」正是必须说出口的那一种。
@@ -223,13 +223,16 @@ export function useAgentPanelSpendCard(read: PendingSpendRead | undefined): Agen
   /** 按下那一刻，卡上画着的那几镜节点和画布上此刻的是不是同一份（模型 / 参数 / 提示词 / 种类）。不是就不交：卡刚变了，看一眼再按。 */
   const shownIsCurrent = (target: PendingSpendConfirm, shotIds: readonly string[]): boolean => {
     const state = useGenerationCanvasStore.getState()
-    return target.shots.every((shot, index) => {
+    const selected = new Set<string>()
+    const matches = target.shots.every((shot, index) => {
       if (!shotIds.includes(shot.shotId) || !shot.nodeId) return true
-      const shown = shownNodes.current[index]
+      selected.add(shot.nodeId)
+      const shown = shownCard.current.nodes[index]
       const now = selectCanvasNodeById(state, shot.nodeId)
       if (!shown || !now) return shown === now
       return shown.meta === now.meta && shown.prompt === now.prompt && shown.kind === now.kind
     })
+    return matches && shownCard.current.currentFor(selected)
   }
 
   const primary = React.useCallback((): void => {

@@ -22,7 +22,7 @@
 import type { z } from 'zod'
 
 import type { RuntimeToolCall } from '../shared/agentCapabilities/transportContracts'
-import { generationPlanInputSchema, generationStatusInputSchema } from '../shared/agentCapabilities/generationPlanSchemas'
+import { generationPlanInputSchema, generationStatusInputSchema, lanePresentationFields } from '../shared/agentCapabilities/generationPlanSchemas'
 import { GENERATION_METHODS, type GenerationMethodName } from '../shared/agentCapabilities/generation'
 import { TIMELINE_WRITE_ALIASES, type inAppTimelineEditPlanSchema, type undoTimelineEditInputBaseSchema } from '../shared/agentCapabilities/timelineWrite'
 import { timelineEditOf } from '../shared/timeline/timelineTools'
@@ -69,6 +69,7 @@ type Args = Record<string, unknown>
 type GenerationTransportArgs =
   | z.infer<typeof generationPlanInputSchema>
   | ShotRevision
+  | z.infer<typeof lanePresentationFields>
   | z.infer<typeof generationStatusInputSchema>
 
 type PlanInput = z.infer<typeof inAppTimelineEditPlanSchema>

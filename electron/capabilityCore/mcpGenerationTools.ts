@@ -197,6 +197,7 @@ export type GenerationPlanningHandler = (input: {
   lease?: ProjectLeaseV2;
   origin?: { host: string; actorId?: string; sourceDocument?: { documentId: string; revision: number; contentHash: string } };
   turnId?: string;
+  checkPresentation?: GenerationInvocationContext['checkPresentation'];
   storyboardTarget?: GenerationInvocationContext['storyboardTarget'];
   editReader?: GenerationInvocationContext['editReader'];
   modelNames?: GenerationInvocationContext['modelNames'];
