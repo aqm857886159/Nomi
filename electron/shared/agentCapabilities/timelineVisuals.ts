@@ -38,7 +38,7 @@ export const textLayoutSchema = z.strictObject({
 /** 只写要改的：位置也可以只写一个方向，另一个留原来的。 */
 export const textLayoutPatchSchema = textLayoutSchema.partial().extend({
   look: captionLookSchema.partial().refine(({ preset, color }) => (preset ?? color) !== undefined, 'write preset, color or both').optional(),
-  position: textLayoutSchema.shape.position.partial().refine(({ x, y }) => (x ?? y) !== undefined, { message: 'write x, y or both' }).optional(),
+  position: textLayoutSchema.shape.position.partial().refine(({ x, y }) => (x ?? y) !== undefined, { message: 'write x, y or both' }).describe('Text center').optional(),
 })
 export type TextLayoutPatch = z.infer<typeof textLayoutPatchSchema>
 

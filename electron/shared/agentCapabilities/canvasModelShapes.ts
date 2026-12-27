@@ -41,7 +41,7 @@ const storyboardAnchorSchema = z.strictObject({
     .string()
     .min(1)
     .describe("Stable ID becomes canvas clientId."),
-  kind: z.enum(["character", "scene", "prop", "style"]),
+  kind: z.enum(["character", "scene", "prop", "style"]).describe("Anchor kind."),
   name: z.string().describe("Name and shot key in the user's language."),
   description: z
     .string()
@@ -72,7 +72,9 @@ const storyboardShotSchema = z.strictObject({
   durationSec: z
     .number()
     .describe("Seconds capped by model. Stills use 0."),
-  anchorIds: z.array(z.string()),
+  anchorIds: z
+    .array(z.string())
+    .describe("Referenced anchor ids."),
   prompt: z
     .string()
     .describe("Action and camera only. Omit static anchors."),
@@ -143,7 +145,7 @@ export const grayModelPropsSchema = z
         "car", "building", "tree", "streetlamp", "wall", "suv", "bus",
         "bicycle", "scooter", "sofa", "diningTable", "fridge",
         "washingMachine", "trashBins", "atm", "backpack",
-      ]),
+      ]).describe("Gray-model prop kind."),
       position: z.array(z.number()).length(2).optional().describe("Ground [x,z] in meters from subject."),
       rotationY: z.number().optional().describe("Yaw in degrees."),
       scale: z.number().optional().describe("Uniform scale (0.1–10, default 1)."),
@@ -197,17 +199,17 @@ export const stagingReferenceParamsSchema = z.object({
     .describe("Layout: side-by-side is a row; line is a front-to-back queue."),
   camera: z
     .object({
-      angle: z.enum(["front", "three-quarter", "side", "back"]).optional(),
+      angle: z.enum(["front", "three-quarter", "side", "back"]).describe("Reference camera angle.").optional(),
       height: z
         .enum(["eye", "low", "high", "overhead"])
         .optional()
         .describe("low looks up, high down, overhead straight down."),
-      shot: z.enum(["wide", "medium", "close"]).optional(),
+      shot: z.enum(["wide", "medium", "close"]).describe("Reference framing.").optional(),
     })
     .optional(),
   environment: z.enum(["studio", "day", "night"]).optional(),
   crowd: z
-    .object({ rows: z.int(), columns: z.int() })
+    .object({ rows: z.int().describe("Crowd row count."), columns: z.int().describe("Crowd column count.") })
     .optional()
     .describe("Optional background crowd grid behind the main characters."),
   // 灰模布景（走 UI 同一套 builder）：整套场景模板 + 单件语义道具，给参考图一个可读的环境/尺度背景。

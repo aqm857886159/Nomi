@@ -65,7 +65,7 @@ export const plannedNodeSchema = z
     position: z.object({ x: z.number(), y: z.number() }).optional(),
     categoryId: z.string().trim().min(1).optional(),
     model: z.string().trim().min(1).describe("Full model name from nomi_read(target=models).").optional(),
-    modeId: z.string().trim().min(1).optional(),
+    modeId: z.string().trim().min(1).describe("Catalog mode ID.").optional(),
     variantId: z
       .string()
       .trim()
@@ -73,7 +73,7 @@ export const plannedNodeSchema = z
       .optional()
       .describe("Variant for model, e.g. fast."),
     params: z.record(z.string(), canvasNodeMetaValueSchema).optional(),
-    referenceSheet: z.boolean().optional(),
+    referenceSheet: z.boolean().describe("Reusable reference sheet.").optional(),
     storyboardKeyframe: z.boolean().optional(),
     staticFeatures: z.string().describe("Preserve these features.").optional(),
     dynamicFeatures: z.string().describe("Motion over time.").optional(),
