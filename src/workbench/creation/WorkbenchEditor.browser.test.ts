@@ -1,3 +1,7 @@
+import { readFileSync } from 'node:fs'
+import postcss from 'postcss'
+import tailwindcss from 'tailwindcss'
+import tailwindConfig from '../../../tailwind.config'
 import { chromium, type Browser, type Page } from 'playwright'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { drainWorkspacePersistenceWrites, readWorkspaceProject, saveWorkspaceProject } from '../../../electron/workspace/workspaceRepository'
@@ -94,6 +98,24 @@ window.show = () => root.render(
   <NomiPreviewHost locale="zh-CN"><div style={{ width: 800, height: 500 }}><WorkbenchEditor /></div><Notifications /></NomiPreviewHost>,
 )
 
+// 复现 700 × 720 工作区。只替换外壳的可移动浮窗，文稿、选区、按钮与滚动沿用产品。
+window.withWritingPanel = locale => {
+  useWorkbenchStore.setState({ storyboardPlannerLauncher: text => { window.receivedSelection = text } })
+  window.writeFromOutside('A', Array.from({ length: 30 }, (_, i) => 'A small boat ' + i))
+  root.render(
+    <NomiPreviewHost locale={locale} colorScheme={locale === 'en' ? 'dark' : 'light'}>
+      <div data-shell-content style={{ position: 'absolute', left: 60, top: 44, width: 632, height: 668 }}>
+        <WorkbenchEditor />
+        <div data-shell-agent-layer data-agent-form="collapsed" style={{ position: 'absolute', inset: 0, zIndex: 60, pointerEvents: 'none' }}>
+          <div hidden style={{ position: 'absolute', width: 386, height: 503, pointerEvents: 'auto' }}>
+            <section data-agent-float="creation" style={{ width: '100%', height: '100%', background: 'var(--nomi-paper)' }}><input /></section>
+          </div>
+        </div>
+      </div>
+    </NomiPreviewHost>,
+  )
+}
+
 // 只有跨进程这一跳由测试桥接。写盘和重新打开走正常项目路径，编辑器重建时不回放输入。
 window.saveDraft = async previousRecord => {
   const bridge = window.nomiDesktop
@@ -177,6 +199,63 @@ beforeEach(openEditorPage, 30_000)
 afterEach(async () => {
   try { expect(await call('window.pageErrors')).toEqual([]) } finally { await page.close() }
 })
+
+it.each(['zh-CN', 'en'])('700px 写作浮窗移动和收起后，原段十个动作仍能命中 · %s', async locale => {
+  await page.setViewportSize({ width: 700, height: 720 })
+  const content = ['src/workbench/creation/*.tsx', 'src/workbench/common/*.tsx', 'src/workbench/WorkspacePanelFrame.ts', 'src/design/actions*.tsx']
+  const css = await postcss([tailwindcss({ ...tailwindConfig, content, safelist: [] })])
+    .process('@tailwind base; @tailwind utilities;', { from: undefined })
+  await page.addStyleTag({ content: css.css + readFileSync('src/theme/nomi-tokens.css', 'utf8') + readFileSync('src/workbench/workbench.css', 'utf8') })
+  await call('window.withWritingPanel("' + locale + '")')
+  await page.locator(EDITOR).filter({ hasText: 'A small boat' }).waitFor()
+  await call('window.liveEditor().chain().focus().setTextSelection({from: 35, to: 57}).run()')
+  const bar = page.locator('.workbench-selection-popover')
+  await bar.waitFor()
+  const available = () => bar.locator('button:enabled').evaluateAll(buttons => buttons.filter(button => {
+    const { left, right, top, height } = button.getBoundingClientRect()
+    return [(left + right) / 2, right - 3].every(x => button.contains(document.elementFromPoint(x, top + height / 2)))
+  }).length)
+  const selection = () => call('window.liveEditor().state.selection.toJSON()')
+  const scroll = page.locator('.workbench-editor__scroll')
+  const original = await docNow()
+  const selected = await selection()
+  const offset = await scroll.evaluate(el => el.scrollTop)
+  expect(selected).toEqual({ type: 'text', anchor: 35, head: 57 })
+  expect(await bar.getAttribute('data-placement')).toBe('dock')
+  expect(await available()).toBe(10)
+
+  const layer = page.locator('[data-shell-agent-layer]')
+  const move = (x: number, y: number) => layer.evaluate((el, [x, y]) => {
+    if (el.getAttribute('data-agent-form') !== 'float') el.setAttribute('data-agent-form', 'float')
+    const box = el.firstElementChild as HTMLElement
+    if (box.hidden) box.hidden = false
+    box.style.transform = 'translate(' + x + 'px,' + y + 'px)'
+  }, [x, y])
+  await move(231, 151)
+  await layer.locator('input').click()
+  await expect.poll(available).toBe(10)
+  expect(await selection()).toEqual(selected)
+  expect(await scroll.evaluate(el => el.scrollTop)).toBe(offset)
+  expect(await docNow()).toEqual(original)
+
+  // 横向没有一组格式按钮的空间时整条让路，保持高度和选区。只改 transform 也要恢复。
+  await move(123, 151)
+  await expect.poll(() => bar.evaluate(el => el instanceof HTMLElement && el.inert && getComputedStyle(el).visibility === 'hidden')).toBe(true)
+  expect(await available()).toBe(0)
+  await move(123, 0)
+  await expect.poll(available).toBe(10)
+  await move(231, 151)
+  await expect.poll(available).toBe(10)
+  await layer.evaluate(el => { el.setAttribute('data-agent-form', 'dock'); el.firstElementChild!.remove() })
+  await expect.poll(available).toBe(10)
+  expect(await selection()).toEqual(selected)
+  await bar.locator('[data-rich-text-action="bold"]').click()
+  expect(await call('window.liveEditor().isActive("bold")')).toBe(true)
+  await press(UNDO)
+  expect(await docNow()).toEqual(original)
+  await bar.locator('[data-selection-action="storyboard"]').click()
+  expect(await call('window.receivedSelection')).toBe('small boat 2\nA small')
+}, 30_000)
 
 describe('写作页：两篇文稿各是各的', () => {
   it('甲乙互切，不管撤销多少次，两篇都还是自己的字', async () => {

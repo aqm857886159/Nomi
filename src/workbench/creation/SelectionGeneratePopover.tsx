@@ -96,9 +96,17 @@ function resolveSelectionPosition(editor: Editor, root: HTMLElement | null, popo
   }
   const preferredLeft = center - rootRect.left - width / 2
   const left = Math.max(12, Math.min(preferredLeft, Math.max(12, rootRect.width - width - 12)))
-  const above = nearestClearTop(contentBlock(editor, from), selectionTop, viewport.top + 8, height, 'top')
+  // 选区在上方、下方留出的空隙也可能被浮窗占用。按候选位置投影按钮，仍优先复用原有空位。
+  const panel = floatIn(root.closest('[data-shell-content]')?.querySelector('[data-shell-agent-layer]') ?? null)?.getBoundingClientRect()
+  const clear = (top: number | null) => {
+    if (top === null || !popover || !panel?.width || !panel.height || top >= panel.bottom || top + height <= panel.top) return top
+    const bounds = popover.getBoundingClientRect()
+    // 已在底行折行意味着原宽在两侧都放不下，不拿临时窄宽度反复试放。
+    return popover.style.maxWidth || coversAction(popover, panel, rootRect.left + left - bounds.left, top - bounds.top) ? null : top
+  }
+  const above = clear(nearestClearTop(contentBlock(editor, from), selectionTop, viewport.top + 8, height, 'top'))
   // 释放底行后可用的是编辑器底边。比较浮条靠近选区一侧的距离，同距仍优先上方。
-  const below = nearestClearTop(contentBlock(editor, to), selectionBottom, rootRect.bottom - 8, height, 'bottom')
+  const below = clear(nearestClearTop(contentBlock(editor, to), selectionBottom, rootRect.bottom - 8, height, 'bottom'))
   if (above !== null && (below === null || selectionTop - above - height <= below - selectionBottom)) {
     return { left, top: above - rootRect.top, placement: 'top' }
   }
@@ -106,21 +114,60 @@ function resolveSelectionPosition(editor: Editor, root: HTMLElement | null, popo
   return { left: 0, top: 0, placement: 'dock' }
 }
 
-// 先量未避让的底行。窄窗换行后，只有背景碰到助手角标时不用挪动按钮。
-function fitDock(bar: HTMLElement, layer: Element | null): number {
+function floatIn(layer: Element | null): Element | null {
+  return layer?.matches('[data-agent-form="float"]') ? layer.querySelector('[data-agent-float="creation"]') : null
+}
+
+function coversAction(bar: HTMLElement, obstacle: DOMRect, dx = 0, dy = 0): boolean {
+  return Array.from(bar.querySelectorAll('button')).some(button => {
+    const rect = button.getBoundingClientRect()
+    return rect.left + dx < obstacle.right && rect.right + dx > obstacle.left &&
+      rect.top + dy < obstacle.bottom && rect.bottom + dy > obstacle.top
+  })
+}
+
+// 底行和正文分开排版。先让同一组动作在浮窗较宽的一侧自然折行；最窄的一组也放不下时，
+// 整条暂避但保留占位，防止半截按钮或键盘焦点留在浮窗后面。收起、移开都沿用原选区。
+function fitBesideFloat(bar: HTMLElement, host: DOMRect, panel: DOMRect): void {
+  if (!coversAction(bar, panel)) return
+  const left = panel.left - host.left
+  const right = host.right - panel.right
+  const room = Math.floor(Math.max(left, right) - 12 - 6)
+  bar.style.maxWidth = Math.max(0, room) + 'px'
+  const bounds = bar.getBoundingClientRect()
+  if (bounds.width > room || bar.scrollWidth > bar.clientWidth || bounds.height > host.height / 2) {
+    bar.style.maxWidth = ''
+    bar.style.visibility = 'hidden'
+    bar.inert = true
+    return
+  }
+  const shift = left >= right ? Math.floor(panel.left - 6 - bounds.right) : Math.ceil(panel.right + 6 - bounds.left)
+  bar.style.translate = shift + 'px'
+}
+
+function clearDockFit(bar: HTMLElement): void {
   bar.style.translate = ''
   bar.style.marginBottom = ''
+  bar.style.maxWidth = ''
+  bar.style.visibility = ''
+  bar.inert = false
+}
+
+// 先量未避让的底行。窄窗换行后，只有背景碰到助手角标时不用挪动按钮。
+function fitDock(bar: HTMLElement, layer: Element | null): number {
+  clearDockFit(bar)
+  const panel = floatIn(layer)?.getBoundingClientRect()
+  if (panel?.width && panel.height && bar.parentElement) {
+    fitBesideFloat(bar, bar.parentElement.getBoundingClientRect(), panel)
+    return 0
+  }
   const capsule = layer?.querySelector('[data-shell-agent-collapsed-capsule]')
   if (!capsule || capsule.checkVisibility?.() === false || !bar.parentElement) return 0
   const corner = capsule.getBoundingClientRect()
   if (!corner.width || !corner.height) return 0
   const bounds = bar.getBoundingClientRect()
   if (bounds.right <= corner.left || bounds.bottom <= corner.top) return 0
-  const covered = Array.from(bar.querySelectorAll('button')).some(button => {
-    const rect = button.getBoundingClientRect()
-    return rect.left < corner.right && rect.right > corner.left && rect.top < corner.bottom && rect.bottom > corner.top
-  })
-  if (!covered) return 0
+  if (!coversAction(bar, corner)) return 0
 
   // 优先在同一行内平移，保留原有的左右 12px 窗边距。放不下才加高底行。
   const shift = Math.ceil(bounds.right - corner.left)
@@ -203,11 +250,11 @@ export default function SelectionGeneratePopover({
     const bar = rootRef.current
     const root = bar?.parentElement
     if (!placement || !bar || !root || !editor) return
-    const layer = placement === 'dock' ? root.closest('[data-shell-content]')?.querySelector('[data-shell-agent-layer]') : null
+    const layer = root.closest('[data-shell-content]')?.querySelector('[data-shell-agent-layer]') ?? null
     let previous = 0
     const layout = () => {
       if (placement === 'dock') {
-        const height = bar.offsetHeight + fitDock(bar, layer ?? null)
+        const height = bar.offsetHeight + fitDock(bar, layer)
         const scroll = root.querySelector('.workbench-editor__scroll')
         // 只补偿底行新增的高度，手动滚动时不把人拉回来。
         if (scroll && height > previous && !editor.isDestroyed) {
@@ -222,18 +269,34 @@ export default function SelectionGeneratePopover({
       }
       updatePosition()
     }
-    layout()
     const observer = new ResizeObserver(layout)
     observer.observe(bar)
     observer.observe(root)
-    // 收起和浮窗互切时，写作区尺寸可能完全不变。
-    const form = layer ? new MutationObserver(layout) : null
-    if (layer) form?.observe(layer, { childList: true, attributes: true, attributeFilter: ['data-agent-form'] })
+    // 浮窗只拖动时变的是外层 transform，尺寸和正文都不变。不订阅聊天内容的变化。
+    let panel: Element | null = null
+    let frame = 0
+    const motion = new MutationObserver(() => {
+      if (!frame) frame = requestAnimationFrame(() => { frame = 0; layout() })
+    })
+    const attach = () => {
+      motion.disconnect()
+      if (panel) observer.unobserve(panel)
+      panel = floatIn(layer)
+      if (panel?.parentElement) {
+        observer.observe(panel)
+        motion.observe(panel.parentElement, { attributes: true, attributeFilter: ['style'] })
+      }
+      layout()
+    }
+    const form = new MutationObserver(attach)
+    if (layer) form.observe(layer, { childList: true, attributes: true, attributeFilter: ['data-agent-form'] })
+    attach()
     return () => {
+      cancelAnimationFrame(frame)
       observer.disconnect()
-      form?.disconnect()
-      bar.style.translate = ''
-      bar.style.marginBottom = ''
+      motion.disconnect()
+      form.disconnect()
+      clearDockFit(bar)
     }
   }, [editor, placement, updatePosition])
 
