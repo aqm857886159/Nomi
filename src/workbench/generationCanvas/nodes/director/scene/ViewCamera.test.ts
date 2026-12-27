@@ -80,6 +80,36 @@ beforeEach(() => {
 })
 afterEach(() => { cleanups.forEach((fn) => fn()); vi.unstubAllGlobals() })
 
+describe('view changes within an editor session', () => {
+  it('restores the free orbit across a canvas remount, including a detour through POV', () => {
+    const first = setup()
+    first.camera.position.set(2, 6, 11)
+    first.camera.fov = 39
+    first.orbit.target.set(3, 1, -2)
+    first.orbit.update()
+    const remount = () => {
+      cleanups.forEach((fn) => fn())
+      runtime.effects = []
+      runtime.frames = []
+      return setup()
+    }
+    const next = remount()
+    expect(next.camera.position.toArray()).toEqual([2, 6, 11])
+    expect(next.orbit.target.toArray()).toEqual([3, 1, -2])
+    expect(next.camera.fov).toBe(39)
+    const state = runtime.store.getState()
+    const id = state.addCamera(buildCameraFromPreset({ preset: CAMERA_PRESETS[1], id: 'pov', name: 'POV' }))
+    expect(state.enterCameraPOV(id).allowed).toBe(true)
+    const pov = remount()
+    expect(pov.camera.position.toArray()).not.toEqual([2, 6, 11])
+    state.exitCameraPOV()
+    const back = remount()
+    expect(back.camera.position.toArray()).toEqual([2, 6, 11])
+    expect(back.orbit.target.toArray()).toEqual([3, 1, -2])
+    expect(back.camera.fov).toBe(39)
+  })
+})
+
 describe('director keyboard navigation boundary', () => {
   it.each([{ ctrlKey: true }, { metaKey: true }, { altKey: true }, { isComposing: true }])('does not fly from shortcut/composition %j', (fields) => {
     const { camera, frame } = setup(); const start = camera.position.clone()

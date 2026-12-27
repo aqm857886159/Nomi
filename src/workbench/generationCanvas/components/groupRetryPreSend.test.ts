@@ -1,5 +1,4 @@
-// 发送前被拦下的镜头进不进整组重试：去别处能修好的（密钥、发布、脚本、接入）带上，卡上也给「重试」；
-// 整组和任务中心「全部重试」带不带，只看原因表里「原样再发会怎样」：会改少了再发的（参考超上限）不带。
+// 已知原样再发仍停在本机的行，只给修正入口。其他可重试行不受影响。
 import { describe, expect, it } from 'vitest'
 import { tagNomiError, type NomiErrorCode } from '../../../../electron/shared/nomiErrorCodes'
 import { createGenerationNode } from '../model/graphOps'
@@ -9,7 +8,7 @@ import { buildTaskCenterView } from '../../taskCenter/taskCenterEntries'
 import { canBatchRetryNode, canRetryNode, groupGenerateRows } from './groupGenerate'
 import { canRunGenerationNode } from '../runner/generationRunController'
 import { planCanvasGenerationScope } from '../runner/generationScopeFacts'
-import { offersPaidRerun } from '../../../../electron/shared/generationFailureCopy'
+import { allowsFallbackRetry, offersPaidRerun } from '../../../../electron/shared/generationFailureCopy'
 import { GENERATION } from '../../../../electron/shared/observability/errorTaxonomyDomains'
 
 const failed = (id: string, code: NomiErrorCode) => ({
@@ -32,31 +31,34 @@ function retriedFromTaskCenter(nodes: ReturnType<typeof failed>[]): string[] {
   return splitFailedRetries(view.rows).regenerate.sort()
 }
 
-describe('去别处修好就能原样再发的', () => {
+describe('配置、发布、脚本等前置条件未满足', () => {
   const codes: NomiErrorCode[] = ['api-key-missing', 'model-not-published', 'model-disabled', 'request-header-invalid', 'connector-invalid', 'custom-script-failed']
-  it.each(codes)('%s：卡上能重试，整组和全部重试都带上', (code) => {
-    const nodes = [failed('a', code), failed('b', code)]
-    expect(nodes.map(canRetryNode)).toEqual([true, true])
-    expect(nodes.map(canBatchRetryNode)).toEqual([true, true])
-    expect(retriedFromTaskCenter(nodes)).toEqual(['a', 'b'])
+  it.each(codes)('%s：修正前不直接重发，混合重试只选可重试的那张', (code) => {
+    const blocked = failed('blocked', code)
+    const retryable = { ...blocked, id: 'quota', error: '429 concurrency limit exceeded' }
+    expect(canRetryNode(blocked)).toBe(false)
+    expect(canBatchRetryNode(blocked)).toBe(false)
+    expect(canRetryNode(retryable)).toBe(true)
+    expect(canBatchRetryNode(retryable)).toBe(true)
+    expect(retriedFromTaskCenter([blocked, retryable])).toEqual(['quota'])
   })
 })
 
-it('卡住的脚本要先改，单个和整组都不直接重试，普通脚本报错仍可重试', () => {
+it('卡住和本机执行失败的脚本都要先改', () => {
   const stopped = [failed('local', 'custom-script-stalled-local'), failed('answered', 'custom-script-stalled')]
   for (const node of stopped) {
     expect(canRetryNode(node)).toBe(false)
     expect(canBatchRetryNode(node)).toBe(false)
   }
-  expect(retriedFromTaskCenter([...stopped, failed('fixed', 'custom-script-failed')])).toEqual(['fixed'])
+  expect(retriedFromTaskCenter([...stopped, failed('broken', 'custom-script-failed')])).toEqual([])
 })
 
-describe('参考发不出：卡上不给重试，原样再发还停在本机，整组带得上', () => {
+describe('参考发不出：只修参考或切换模型，批量不盲重试', () => {
   it('reference-unsendable', () => {
     const nodes = [failed('a', 'reference-unsendable')]
     expect(canRetryNode(nodes[0])).toBe(false)
-    expect(canBatchRetryNode(nodes[0])).toBe(true)
-    expect(retriedFromTaskCenter(nodes)).toEqual(['a'])
+    expect(canBatchRetryNode(nodes[0])).toBe(false)
+    expect(retriedFromTaskCenter(nodes)).toEqual([])
   })
 })
 
@@ -65,7 +67,7 @@ describe('参考超上限：原样再发会按截短后的参考真发出去，�
     const nodes = [failed('a', 'reference-limit-exceeded'), failed('b', 'api-key-missing')]
     expect(canRetryNode(nodes[0])).toBe(false)
     expect(canBatchRetryNode(nodes[0])).toBe(false)
-    expect(retriedFromTaskCenter(nodes)).toEqual(['b'])
+    expect(retriedFromTaskCenter(nodes)).toEqual([])
   })
 
   it('改好参考（断开连线）后有路可走：节点能点生成，整组生成的勾选卡里默认勾上', () => {
@@ -85,7 +87,8 @@ describe('参考超上限：原样再发会按截短后的参考真发出去，�
 
 describe('「原样再发会怎样」和卡上给不给重试对得上', () => {
   it.each(Object.entries(GENERATION))('%s', (_kind, { actions }) => {
-    if (offersPaidRerun(actions)) expect(['same-request', 'stops-here']).toContain(actions.unchangedResend)
+    if (offersPaidRerun(actions)) expect(actions.unchangedResend).toBe('same-request')
+    if (actions.unchangedResend === 'stops-here') expect(allowsFallbackRetry(actions)).toBe(false)
     if (actions.unchangedResend === 'not-offered') expect(offersPaidRerun(actions)).toBe(false)
   })
 })

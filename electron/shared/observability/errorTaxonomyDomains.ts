@@ -13,10 +13,9 @@ export type UnchangedResend = 'same-request' | 'stops-here' | 'trimmed-request' 
 const RETRY_FIRST: GenerationErrorActions = { primary: 'retry', secondary: 'switch-model', unchangedResend: 'same-request' }
 const SWITCH_FIRST: GenerationErrorActions = { primary: 'switch-model', secondary: 'retry', unchangedResend: 'same-request' }
 const ACCESS_FIRST: GenerationErrorActions = { primary: 'open-model-access', secondary: 'retry', unchangedResend: 'same-request' }
-// 发出之前就拦下的原因，按一条规矩给不给「重试」：同一份请求，人去别处修好（密钥、发布、脚本、接入）以后原样再发就能成的，
-// 次按钮留「重试」；得改这个节点自己的内容才能成的（参考超上限 / 发不出），不给。人已经修好了，按钮字是「重试」不是「仍要重试」。
+// 已知原样再发仍会停在本机，失败面只给修正入口。改好后走正常生成。
 function fixElsewhere(primary: GenerationErrorAction, actionContext = 'fixElsewhere'): GenerationErrorActions {
-  return { primary, secondary: 'retry', unchangedResend: 'stops-here', actionContext }
+  return { primary, secondary: null, unchangedResend: 'stops-here', actionContext }
 }
 
 /**

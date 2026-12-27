@@ -3,7 +3,7 @@ import type { PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
 import { slotAsArray } from '../../../generationCanvas/nodes/controls/archetypeMeta'
 import { droppedMentionUrls, mentionUrlsInOrder } from '../../../assets/promptMentions'
 import { imageReferenceMode } from '../exec/storyboardAutoReference'
-import { appendBinding, bindingsOf, dropBindingsForUrls, slotForReference, type ShotReferencePick } from './shotReferenceSlots'
+import { appendBinding, bindingsOf, boundUrls, dropBindingsForUrls, slotForReference, type ShotReferencePick } from './shotReferenceSlots'
 
 /**
  * 往一行里放一张参考图：参考条的「+」、提示词里 @、粘贴、撤销回来，问的都是这里。
@@ -68,7 +68,10 @@ export function followMentions(
   const before = new Set(mentionUrlsInOrder(latest.prompt))
   for (const url of mentionUrlsInOrder(nextPrompt)) {
     const { referenceBindings } = { ...latest, ...patch }
-    const alreadySent = row.mode?.slots.some((slot) => bindingsOf(referenceBindings, slot.kind).some((binding) => binding.url === url))
+    // 未知档案只允许引用已经存在的绑定，不能凭候选新建槽位。明确的模式仍只认生效槽。
+    const alreadySent = !row.mode && !row.archetype
+      ? boundUrls(referenceBindings).has(url)
+      : row.mode?.slots.some((slot) => bindingsOf(referenceBindings, slot.kind).some((binding) => binding.url === url))
     if (before.has(url) || alreadySent) continue
     const placement = placeReference(row, { referenceBindings }, referenceByUrl(url), false)
     if (placement.status === 'placed') patch = { ...patch, ...placement.patch }

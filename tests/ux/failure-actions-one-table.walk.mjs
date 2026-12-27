@@ -42,7 +42,7 @@ const RETRY_ANYWAY = L('action.retry.alt')
 const CHECK_MODEL = L('action.modelAccess.main')
 /** 每种失败该读回的：原因、主次动作名（动作表的值）、按钮上的字。结果不明不走主次表，读回「再发一次 / 查看任务」。 */
 const EXPECT = Object.freeze({
-  guard: { reason: L('error.requestHeaderInvalid.reason'), primary: 'open-model-access', secondary: 'retry', buttons: [CHECK_MODEL, RETRY] },
+  guard: { reason: L('error.requestHeaderInvalid.reason'), primary: 'open-model-access', secondary: null, buttons: [CHECK_MODEL] },
   rejected: { reason: L('error.requestRejected.reason'), primary: 'switch-model', secondary: 'retry', buttons: [SWITCH, RETRY_ANYWAY] },
   ratelimit: { reason: L('error.quota.reason'), primary: 'retry', secondary: 'switch-model', buttons: [RETRY, SWITCH] },
   'insufficient-balance': { reason: L('error.balance.reason'), primary: 'open-model-access', secondary: 'retry', buttons: [CHECK_MODEL, RETRY_ANYWAY] },
@@ -163,14 +163,14 @@ function assertTaskRows(rows, mode) {
     const title = row.reasonLayout.title
     assert.ok(title && !title.lineHasModel, `${label}：标题行里没有模型名 ${JSON.stringify(title)}`)
     assert.ok(title.clientWidth >= title.lineWidth - title.timeWidth - 8 - 1, `${label}：标题宽不小于改前（${title.clientWidth} >= 行宽 ${title.lineWidth} - 时间 ${title.timeWidth} - 间距）`)
-    // 次数跟在「仍要重试」同一行，原因行里不含次数文字。
+    // 历史可查，主行不再显示次数。
     const { attempt } = row.reasonLayout
     assert.equal(attempt.reasonHasCount, false, `${label}：原因行里不含次数文字 ${JSON.stringify(attempt)}`)
     assert.equal(attempt.inReasonLine, false, `${label}：次数不在原因行 ${JSON.stringify(attempt)}`)
-    if (attempt.text) assert.ok(attempt.sameLineAsRetry || !row.actions.length, `${label}：次数跟在「仍要重试」同一行 ${JSON.stringify(attempt)}`)
+    assert.equal(attempt.text, null, `${label}：失败主行不列次数`)
     if (mode === 'guard') {
       assert.deepEqual(row.lead, { action: 'open-model-access', label: CHECK_MODEL }, `${label}：主「检查模型」`)
-      assert.deepEqual(row.actions, [{ kind: 'retry_generation', label: RETRY }], `${label}：次「重试」（在节点外面修好原样再发）`)
+      assert.deepEqual(row.actions, [], `${label}：本机拦截只给检查入口`)
     } else if (mode === 'rejected') {
       assert.deepEqual(row.lead, { action: 'switch-model', label: SWITCH }, `${label}：主「换个模型」`)
       assert.deepEqual(row.actions, [{ kind: 'retry_generation', label: RETRY_ANYWAY }], `${label}：次「仍要重试」仍是 retry_generation`)
@@ -280,15 +280,15 @@ for (const mode of modes) {
       }
       measureNames('default')
 
-      // 重试一次：行高不超过改前的 123，次数跟在「仍要重试」后；展开重试记录，历史里的原因整行显示。
+      // 重试一次后仍可展开历史，原因整行显示。
       ui('click', 'css:[data-task-id*="video"] [data-task-action="retry_generation"]')
       await expect.poll(() => {
         if (read('!!document.querySelector(\'[data-spend-confirm-action="confirm"]\')')) ui('click', 'css:[data-spend-confirm-action="confirm"]')
-        return read('!!document.querySelector(\'[data-task-id*="video"] [data-task-attempt-count]\')')
-      }, { message: `${mode} · 重试一次后出现「试了 2 次」`, timeout: stationTimeout({ operations: 4 }) }).toBe(true)
-      record.afterRetry = read(`(() => { const r = document.querySelector('[data-task-id*="video"]'); const a = r.querySelector('[data-task-attempt-count]'); const b = r.querySelector('[data-task-action="retry_generation"]'); return { height: r.getBoundingClientRect().height, attempt: a.innerText.trim(), sameLine: a.parentElement === b.parentElement, text: r.innerText } })()`)
+        return read('!!document.querySelector(\'[data-task-id*="video"]:has([data-task-history-toggle]) [data-task-action="retry_generation"]\')')
+      }, { message: `${mode} · 重试一次后出现历史入口`, timeout: stationTimeout({ operations: 4 }) }).toBe(true)
+      record.afterRetry = read(`(() => { const r = document.querySelector('[data-task-id*="video"]'); const a = r.querySelector('[data-task-attempt-count]'); return { height: r.getBoundingClientRect().height, attempt: a?.innerText ?? null, text: r.innerText } })()`)
       assert.ok(record.afterRetry.height <= 123, `${mode}：重试一次后行高 ≤ 改前的 123（${record.afterRetry.height}）`)
-      assert.ok(record.afterRetry.sameLine, `${mode}：「试了 N 次」和「仍要重试」在同一行`)
+      assert.equal(record.afterRetry.attempt, null, `${mode}：重试后失败主行仍不显示次数`)
       assert.ok(record.afterRetry.text.includes(RETRY_ANYWAY), `${mode}：重试后「仍要重试」还在 ${JSON.stringify(record.afterRetry.text)}`)
       ui('shot', shotName(mode, 'task-after-retry'))
       measureNames('after-retry')

@@ -243,6 +243,19 @@ it('A9: runtime author validation targets only the executing node', async () => 
   await expect(guards.assertAuthorCurrent({ nodes, edges: [] }, nodes.find(n => n.meta?.shotId === 'shot-1')!.id)).resolves.toBeUndefined()
   await expect(guards.assertAuthorCurrent({ nodes, edges: [] }, nodes.find(n => n.meta?.shotId === 'shot-2')!.id)).rejects.toThrow('storyboard_content_conflict')
 })
+it('复制的成品图不进入助手的参考卡生成和询价', async () => {
+  editPlan(next => {
+    next.anchors = [{ id: 'actor', kind: 'character', carrier: 'visual', name: 'Actor', description: 'Actor',
+      referenceKind: 'image', referenceUrl: 'nomi-local://asset/p/assets/generated/main.png' }]
+  })
+  const result = await presentStoryboard(input(['actor']))
+  expect(result).toMatchObject({ status: 'presented', shotIds: ['actor'], decision: 'nothing-to-run' })
+  expect(calls.single).not.toHaveBeenCalled()
+  expect(calls.spend).not.toHaveBeenCalled()
+  expect(calls.confirm).not.toHaveBeenCalled()
+  expect(shotNodes()).toEqual([])
+})
+
 it('A5: Agent explicitly refreshes reference images and modes between anchor and shot phases without an editor', async () => {
   editPlan(next => {
     next.anchors = [{ id: 'actor', kind: 'character', carrier: 'visual', name: 'Actor', description: 'Actor' }]

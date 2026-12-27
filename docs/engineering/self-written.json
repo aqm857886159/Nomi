@@ -5638,6 +5638,10 @@
       "reason": "素材 / 分组侧栏"
     },
     {
+      "path": "src/workbench/sidebar/TreeNameEditor.tsx",
+      "reason": "素材 / 分组侧栏的新建草稿与旧行改名共用同一输入"
+    },
+    {
       "path": "src/workbench/sidebar/GroupItem.tsx",
       "reason": "素材 / 分组侧栏"
     },

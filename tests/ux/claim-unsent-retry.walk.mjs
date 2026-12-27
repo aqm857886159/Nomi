@@ -173,14 +173,14 @@ try {
   check('local-refusal-hover-has-technical-details', /技术详情：|Technical details: /.test(String(localHint)), localHint)
   check('local-refusal-is-released', /submission_not_sent/.test(Buffer.from(String(O.localRefusal.nodeError.match(/NOMI_VENDOR_ERR_B64::([^:]+)::/)?.[1] ?? ''), 'base64').toString('utf8')), O.localRefusal.nodeError)
 
-  // 请求头这一类在节点外面修：主按钮去模型接入，次按钮「重试」（改好原样再发就能成）。
+  // 失败面只给修正动作，修好后走本行原有的生成入口。
   const faceButtons = (await alley.locator('[data-anchor-face="failed"] button').allInnerTexts()).map((text) => text.trim())
-  check('local-refusal-primary-check-model', faceButtons[0] === CHECK_MODEL && faceButtons[1] === RETRY, faceButtons)
+  check('local-refusal-primary-check-model', faceButtons[0] === CHECK_MODEL && !faceButtons.includes(RETRY) && !faceButtons.includes(RETRY_ANYWAY), faceButtons)
 
-  // ④ 把请求头改对，点「重试」：认领放行，真的出图（回环这时才收到第一笔）。
+  // ④ 改好请求头后，照常生成；回环此时才收到第一笔。
   setFixtureVendorHeader('')
   mark('alley:retry(fixture)')
-  await alley.locator('[data-anchor-face="failed"] [data-storyboard-retry-state]').click()
+  await alley.locator('[data-storyboard-composer-bar] [data-storyboard-generate-state]').click()
   const localDone = await waitFace('done', alley)
   await settle(800)
   await snap('04-fixed-header-retry-succeeds')

@@ -19,7 +19,7 @@ export type UpdateStoreState = {
   updater: UpdaterState
   memory: UpdateReminderMemory
   dialogOpen: boolean
-  replayVersion: string | null
+  replay: { version: string; leaveSettings?: () => void } | null
   /** Mac：点「去下载新版」后弹窗停在第二屏显示三步。 */
   macStepsShown: boolean
   /** 主进程拒绝了立即重启安装（有任务在跑）：弹窗如实回到「有任务在跑，退出时自动装好」。关弹窗或状态变了就清掉。 */
@@ -32,7 +32,7 @@ export const useUpdateStore = create<UpdateStoreState>(() => ({
   updater: UPDATER_INITIAL_STATE,
   memory: EMPTY_MEMORY,
   dialogOpen: false,
-  replayVersion: null,
+  replay: null,
   macStepsShown: false,
   installBlocked: false,
 }))
@@ -95,7 +95,7 @@ export function resetUpdateStoreForTests(): void {
   stopSync?.()
   stopSync = null
   subscribers = 0
-  useUpdateStore.setState({ updater: UPDATER_INITIAL_STATE, memory: EMPTY_MEMORY, dialogOpen: false, replayVersion: null, macStepsShown: false, installBlocked: false })
+  useUpdateStore.setState({ updater: UPDATER_INITIAL_STATE, memory: EMPTY_MEMORY, dialogOpen: false, replay: null, macStepsShown: false, installBlocked: false })
 }
 
 /** ✕ 热修横幅：先在本地立刻收起，再让主进程记住（一次性，之后不再出）。 */
@@ -104,13 +104,14 @@ export function dismissHotfixBanner(version: string): void {
   void getDesktopBridge()?.update?.dismiss({ kind: 'banner', version }).catch(() => undefined)
 }
 
-export function openWhatsNew(version: string): void {
-  useUpdateStore.setState({ replayVersion: version, dialogOpen: false })
+/** 重看亮点时保留原来的设置页。只有主动前往画布或手册才请求离开设置。 */
+export function openWhatsNew(version: string, leaveSettings?: () => void): void {
+  useUpdateStore.setState({ replay: { version, leaveSettings }, dialogOpen: false })
 }
 
 export function closeWhatsNew(): void {
-  if (useUpdateStore.getState().replayVersion) {
-    useUpdateStore.setState({ replayVersion: null })
+  if (useUpdateStore.getState().replay) {
+    useUpdateStore.setState({ replay: null })
     return
   }
   useUpdateStore.setState((prev) => ({ memory: { ...prev.memory, updatedCard: null } }))
@@ -140,5 +141,5 @@ export async function requestInstall(update: { install: () => Promise<{ ok: bool
  */
 declareStoreLifetime({
   store: 'useUpdateStore',
-  fields: { updater: 'process', memory: 'process', dialogOpen: 'window', replayVersion: 'window', macStepsShown: 'window', installBlocked: 'window' },
+  fields: { updater: 'process', memory: 'process', dialogOpen: 'window', replay: 'window', macStepsShown: 'window', installBlocked: 'window' },
 })

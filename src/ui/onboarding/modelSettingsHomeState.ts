@@ -13,6 +13,7 @@ type StatusRow = Pick<ChipModel, 'availability' | 'formatInProgress'>
 /** 标签翻译仍只此一份；组件模块只导出组件，以保留 Fast Refresh 边界。 */
 export function useModelStatusLabel(status: ModelStatusPresentation | ConnectionStatusPresentation): string {
   const { t } = useTranslation()
+  if (status.state === 'empty') return t(status.labelKey, { total: status.count })
   return 'count' in status && typeof status.count === 'number'
     ? t(status.labelKey, { count: status.count })
     : t(status.labelKey)
@@ -31,10 +32,12 @@ export function modelHomeStatus(model: StatusRow): ModelStatusPresentation {
 /** 一条连接：列表行和连接详情卡头同取这里。`keyMissing` 只有调用方确知「这家要 key 而没有」时才给。 */
 export function connectionHomeStatus(connection: {
   keyMissing?: boolean
+  signedInAccount?: boolean
   models: readonly StatusRow[]
 }): ConnectionStatusPresentation {
   return presentConnectionStatus({
     keyMissing: connection.keyMissing,
+    signedInAccount: connection.signedInAccount,
     models: connection.models.map((model) => ({ availability: model.availability, formatInProgress: model.formatInProgress })),
   })
 }

@@ -7,6 +7,8 @@ import sample from '../../../docs/release-notes/v0.25.1.showcase.json'
 import { releaseShowcaseSchema } from '../../../electron/shared/releaseShowcase'
 import { withReleaseShowcase } from '../../../electron/shared/updateReminder'
 import i18n from '../../i18n'
+import { NomiColorSchemeProvider } from '../../theme/NomiColorSchemeProvider'
+import { SettingsDialog } from '../../workbench/settings/SettingsDialog'
 import { WhatsNewDialog, WhatsNewDialogCard } from './WhatsNewDialog'
 import { openWhatsNew, resetUpdateStoreForTests, useUpdateStore } from './updateStore'
 
@@ -54,6 +56,48 @@ afterEach(async () => {
 })
 
 describe('What’s New', () => {
+  it.each(['Escape', 'outside'])('returns from About replay to the same settings window on %s', async (dismiss) => {
+    vi.stubGlobal('nomiDesktop', { update: {
+      appInfo: async () => ({ version: sample.version, platform: 'win32', arch: 'x64' }),
+      onEvent: () => () => undefined,
+      snapshot: async () => ({ state: useUpdateStore.getState().updater, memory: useUpdateStore.getState().memory }),
+    } })
+    function Shell() {
+      const [settings, setSettings] = React.useState(true)
+      return (
+        <NomiColorSchemeProvider>
+          {settings && <SettingsDialog initialTab="about" onClose={() => setSettings(false)} />}
+          <WhatsNewDialog openCanvas={openCanvas} />
+        </NomiColorSchemeProvider>
+      )
+    }
+    // Mantine's test environment disables portals, hiding regressions behind the isolated app root.
+    await act(async () => {
+      root.render(<MantineProvider theme={{ respectReducedMotion: true }}><Shell /></MantineProvider>)
+    })
+    const about = button(i18n.t('updateReminder.showcase.title'))
+    const settings = about.closest('[role="dialog"]')
+    expect(settings).toBeTruthy()
+    await click(about)
+    const replay = document.querySelector<HTMLElement>('[data-testid="whats-new-dialog"]')!
+    const settingsPortal = settings?.closest('[data-portal]')
+    expect(settingsPortal).toBeTruthy()
+    expect(replay.closest('[data-portal]')).toBe(settingsPortal)
+    expect(replay.textContent).toContain(sample.version)
+    if (dismiss === 'Escape') {
+      replay.focus()
+      await press('Escape')
+    } else {
+      await click(replay.closest('.mantine-Modal-root')!.querySelector<HTMLElement>('.mantine-Modal-overlay')!)
+    }
+    expect(document.querySelector('[data-testid="whats-new-dialog"]')).toBeNull()
+    expect(document.querySelector('[role="dialog"]')).toBe(settings)
+    expect(about.isConnected).toBe(true)
+    expect(settings?.querySelector('[data-settings-tab-id="about"]')?.getAttribute('aria-current')).toBe('page')
+    await press('Escape')
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
+  })
+
   it('retains skipped versions, consumes first launch once and reopens independently from About', async () => {
     const notes = withReleaseShowcase([], sample.version, { ...sample, preview: undefined })
     useUpdateStore.setState({ memory: { dismissedBanners: [], updatedCard: {
@@ -68,11 +112,12 @@ describe('What’s New', () => {
     await act(async () => openWhatsNew(sample.version))
     expect(document.body.textContent).toContain(i18n.t('updateReminder.showcase.title'))
     await press('Escape')
-    expect(useUpdateStore.getState().replayVersion).toBeNull()
+    expect(document.querySelector('[data-testid="whats-new-dialog"]')).toBeNull()
   })
 
   it('arrows move between cards, zoom uses one modal, Escape backs out and Try opens the canvas', async () => {
-    await mount(<WhatsNewDialogCard showcase={preview} localMedia navigation={{ openCanvas }} onClose={close} />)
+    const navigation = { openCanvas, leaveSettings: vi.fn() }
+    await mount(<WhatsNewDialogCard showcase={preview} localMedia navigation={navigation} onClose={close} />)
     const cards = document.querySelectorAll('article')
     await press('ArrowRight')
     expect(cards[0].contains(document.activeElement)).toBe(true)
@@ -93,7 +138,9 @@ describe('What’s New', () => {
     await press('Escape')
     expect(document.activeElement).toBe(trigger)
     expect(close).not.toHaveBeenCalled()
+    expect(navigation.leaveSettings).not.toHaveBeenCalled()
     await click(button(preview.highlights[0].action!.label.en))
+    expect(navigation.leaveSettings).toHaveBeenCalledOnce()
     expect(close).toHaveBeenCalledOnce()
     expect(openCanvas).toHaveBeenCalledOnce()
   })

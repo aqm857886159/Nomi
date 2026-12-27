@@ -294,18 +294,17 @@ export function offersPaidRerun(actions: FailureButtons): boolean {
   return actions.primary === 'retry' || actions.secondary === 'retry'
 }
 
-/** 对话条上表里没有可摆的动作时，还给不给「重试」：要改节点参考才能过的不给（那里没有改参考的去处，原样再按不会成）。 */
+/** 对话条接不上修复动作时，也不能把已知的本机阻断或截短请求退回重试。 */
 export function allowsFallbackRetry({ unchangedResend }: Pick<NomiProblemDetails, 'unchangedResend'>): boolean {
-  return unchangedResend !== 'trimmed-request'
+  return unchangedResend !== 'trimmed-request' && unchangedResend !== 'stops-here'
 }
 
 /**
  * 整组「重试失败的 N 个」和任务中心「全部重试」带不带上。只读表里那一句「原样再发会怎样」，不按按钮名猜：
- * 发同一份的、还会停在本机的带上（后者一个请求都不发）；会改少了再发的不带——批量一点就少发几张参考还照常收钱，
- * 创作者事先看不到。那种节点改好参考后在节点上点「生成」，或在「整组生成」的勾选卡里勾上。
+ * 只选能原样重发的。前置条件不满足或会截掉参考的，修正后走正常生成。
  */
 export function joinsBatchRetry({ unchangedResend }: Pick<NomiProblemDetails, 'unchangedResend'>): boolean {
-  return unchangedResend === 'same-request' || unchangedResend === 'stops-here'
+  return unchangedResend === 'same-request'
 }
 
 /**

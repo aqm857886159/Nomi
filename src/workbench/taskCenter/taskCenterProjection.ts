@@ -21,8 +21,8 @@ export type TaskCancelKind = 'free' | 'interrupt' | 'none'
 
 export type TaskCenterHistoryAttempt = {
   id: string
-  /** 1-based chronological attempt number for this shot (oldest = 1). */
-  attemptIndex: number
+  /** 本机拦截保留记录，不占生成序号。 */
+  attemptIndex?: number
   outcome: TaskCenterOutcome
   phaseText: string
   settledCredits?: number
@@ -65,7 +65,7 @@ export type GenerationTaskCenterProjection = TaskCenterProjectionBase & {
   sampleExpiry?: SampleExpiry | null
   /** 同镜头更早的尝试记录（折叠在 ▾ 内，主列表一镜一行）。 */
   historyAttempts?: readonly TaskCenterHistoryAttempt[]
-  /** 该镜头总尝试次数（含当前主行）；≥2 时主行展示「试了 N 次」与折叠箭头。 */
+  /** 同镜头尝试次数，不计明确在本机被拦下的记录。 */
   attemptCount?: number
   target: { kind: 'canvas_node'; nodeId: string }
   action:
@@ -77,7 +77,7 @@ export type GenerationTaskCenterProjection = TaskCenterProjectionBase & {
      */
     | { kind: 'retry_generation'; nodeId: string; lead?: TaskCenterFailureLead; leadContext?: string }
     /** 再按一次结果不会变的失败：只给修它的动作（`lead`），不给重跑。 */
-    | { kind: 'fix_failure'; nodeId: string; lead: TaskCenterFailureLead; leadContext?: string; batchRetry?: true }
+    | { kind: 'fix_failure'; nodeId: string; lead: TaskCenterFailureLead; leadContext?: string }
     /** 出高清没成：再出一次高清（只带样片号和清晰度），不是照节点设置重新生成一条样片；「全部重试」里也按它走。 */
     | { kind: 'retry_sample_final'; nodeId: string; sampleFinal: SampleFinalRequest }
     /** 已完成且未过期的样片：行内直接给「出高清」按钮（与 NodeSampleRow 同源走 confirmAndRunNode）。 */
