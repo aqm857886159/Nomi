@@ -16,7 +16,7 @@ import type { V4DockStatus } from '../../../../workbench/ai/v4/agentPanelV4DockS
 import { V4AssistantMessage, V4Thinking, V4UserBubble } from '../../../../workbench/ai/v4/AgentPanelV4Message'
 import { VENDOR_ERROR_IPC_MARKER } from '../../../../../electron/shared/vendorFailure'
 import { V4ErrorBar, V4ToolFailureRow, V4ToolReceipt } from '../../../../workbench/ai/v4/AgentPanelV4Receipt'
-import { V4FlowRow } from '../../../../workbench/ai/v4/AgentPanelV4FlowRow'
+import { V4FlowRow } from '../../../../workbench/ai/v4/AgentPanelV4Panel'
 import { useV4Labels } from '../../../../workbench/ai/v4/agentPanelV4Labels'
 import type { ToolReceipt, V4AssistantStatus } from '../../../../workbench/ai/v4/agentPanelV4Types'
 import { labViewModelLabels, Piece, useV4Fixtures, useV4Locale, V4_LAB_SLOT_HANDLERS } from '../agentPanelV4LabKit'

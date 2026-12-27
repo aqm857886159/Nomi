@@ -20,7 +20,7 @@
       "symbol": "replaceEqualDeep"
     },
     {
-      "path": "src/workbench/ai/v4/AgentPanelV4FlowRow.tsx",
+      "path": "src/workbench/ai/v4/AgentPanelV4Panel.tsx",
       "symbol": "V4FlowRow"
     }
   ],
