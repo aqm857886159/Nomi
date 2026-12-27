@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { type JSX } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('./revealStoryboardFromChat', () => ({ revealStoryboardFromChat: vi.fn() }))
