@@ -7,7 +7,7 @@ import type { GenerationCanvasNode, GenerationNodeResult } from '../model/genera
 import { getDesktopBridge } from '../../../desktop/bridge'
 import { logRendererWarn } from '../../../desktop/rendererLog'
 import { getGenerationNodeExecutionKind } from '../model/generationNodeKinds'
-import { hasUsableModelForGenerationNode } from '../adapters/modelOptionsAdapter'
+import { canAttemptModelForGenerationNode } from '../adapters/modelOptionsAdapter'
 import type { TaskCancelRoute } from '../model/taskCancelRoute'
 import type { GenerationRunOutcome, RunGenerationNodesBatchResult } from './generationRunOutcome'
 import { persistActiveWorkbenchProjectNow } from '../../project/workbenchProjectSession'
@@ -136,7 +136,7 @@ function unrunnableNodeErrorMessage(node: GenerationCanvasNode, context: Generat
   const executionKind = getGenerationNodeExecutionKind(node.kind)
   if (
     (executionKind === 'image' || executionKind === 'audio' || executionKind === 'video' || executionKind === 'model3d')
-    && !hasUsableModelForGenerationNode(node, context)
+    && !canAttemptModelForGenerationNode(node, context)
   ) {
     return i18n.t('generationCommon.composer.modelUnavailable')
   }

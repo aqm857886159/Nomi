@@ -11,6 +11,7 @@ import type { ModelOption, NodeKind } from '../../../config/models'
 import type { ProfileKind } from '../../api/modelCatalogApi'
 import type { GenerationCanvasEdge, GenerationCanvasNode, GenerationNodeKind } from '../model/generationCanvasTypes'
 import { getGenerationNodeCatalogKind } from '../model/generationNodeKinds'
+import { retiredModelFor } from '../../../../electron/shared/modelRetirement'
 import { resolveGenerationReferences } from '../runner/generationReferenceResolver'
 import { resolveTaskKind } from '../runner/catalogTaskResolve'
 import { nodeSelectedModelAddress } from '../nodes/controls/parameterControlModel'
@@ -118,5 +119,24 @@ export function hasUsableModelForGenerationNode(
   if (options.length === 0) return false
   const { vendorKey, modelKey } = nodeSelectedModelAddress(node.meta || {})
   return !modelKey || Boolean(findModelOptionByIdentifier(options, modelKey, vendorKey))
+}
+
+/**
+ * 画布单镜生成框与控制器是否允许点「生成」：
+ * - 现役且已连接可用（`hasUsableModelForGenerationNode` 为真）→ `true`；
+ * - 节点存着下架表（`retiredModelFor`）里的已下线模型，且该供应商此刻已连接可用（`options` 里有同 `vendor` 的现役行）→
+ *   渲染层不置灰抢答（与 `retiredRowParity` `renderer: "defer"` 对齐），交由执行侧 `findExecutableModel` 零出站落成
+ *   `Model is retired: …` 失败卡 / 下方条，露出「换成 〈后继〉」（含旧音色映射说明）；
+ * - 供应商断连 / 未启用或当前类型无任何可用模型 → `false`（置灰报 `modelUnavailable` 并指向模型钮）。
+ */
+export function canAttemptModelForGenerationNode(
+  node: GenerationCanvasNode,
+  context: { nodes?: GenerationCanvasNode[]; edges?: GenerationCanvasEdge[] } = {},
+): boolean {
+  if (hasUsableModelForGenerationNode(node, context)) return true
+  const options = peekGenerationNodeModelOptions(node, context)
+  if (!options || options.length === 0) return false
+  const { vendorKey, modelKey } = nodeSelectedModelAddress(node.meta || {})
+  return Boolean(vendorKey && retiredModelFor(vendorKey, modelKey) && options.some((option) => option.vendor === vendorKey))
 }
 

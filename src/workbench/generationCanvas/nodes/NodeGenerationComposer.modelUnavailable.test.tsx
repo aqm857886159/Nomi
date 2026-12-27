@@ -38,8 +38,8 @@ const unavailableRow = (vendorKey: string, modelKey: string, labelZh: string, ki
   availability: { usable: false, reason: 'vendor_disabled' }, createdAt: '2026-01-01', updatedAt: '2026-01-01',
 })
 
-const usableOption = (kind: 'image' | 'video', modelKey: string, label: string, vendor = 'other-relay'): ModelOption => ({
-  value: modelKey, label, vendor, vendorName: 'Other Relay', modelKey, kind,
+const usableOption = (kind: 'image' | 'video' | 'audio', modelKey: string, label: string, vendor = 'other-relay'): ModelOption => ({
+  value: modelKey, label, vendor, vendorName: vendor === 'apimart' ? 'APIMart' : 'Other Relay', modelKey, kind,
 } as ModelOption)
 
 describe('NodeGenerationComposer：模型不在可用清单且参考齐全时，禁用原因报模型并指向模型钮', () => {
@@ -186,5 +186,76 @@ describe('NodeGenerationComposer：模型不在可用清单且参考齐全时，
     expect(sendWrapper?.getAttribute('title')).toBe(expectedReason)
     expect(sendWrapper?.getAttribute('title')).not.toBe(i18n.t('generationCommon.composer.imageReferenceRequired'))
     expect(sendWrapper?.getAttribute('title')).not.toBe(i18n.t('generationCommon.composer.imageConnectionRequired'))
+  })
+
+  it('老项目已下线模型（nomi-audio）且原供应商已连接 → 不置灰发送键，交由执行侧落「已下线 / 换成后继」条', async () => {
+    const retiredAudio = {
+      id: 'a-retired', kind: 'audio', title: 'dub', position: { x: 0, y: 0 }, prompt: '海风轻拂',
+      meta: { modelVendor: 'apimart', modelKey: 'nomi-audio' },
+    } as GenerationCanvasNode
+
+    useGenerationCanvasStore.getState().restoreSnapshot({
+      nodes: [retiredAudio],
+      edges: [],
+      groups: [],
+      selectedNodeIds: ['a-retired'],
+    })
+
+    seedModelCatalogForTests(
+      HEALTH,
+      [{ kind: 'audio', requiredMode: 'text_to_audio', options: [usableOption('audio', 'seed-audio-1.5', 'Seed Audio 1.5', 'apimart')] }],
+    )
+
+    await act(async () => root.render(
+      <MantineProvider env="test">
+        <NodeGenerationComposer
+          node={retiredAudio}
+          visualSize={{ width: 340, height: 80 }}
+          host="inline"
+          onFeedback={vi.fn()}
+        />
+      </MantineProvider>,
+    ))
+
+    const sendButton = stage.querySelector<HTMLButtonElement>('button[data-composer-action="generate"]')
+    const sendWrapper = sendButton?.parentElement as HTMLSpanElement | null
+    expect(sendButton).not.toBeNull()
+    expect(sendButton!.disabled).toBe(false)
+    expect(sendWrapper?.getAttribute('title')).not.toBe(i18n.t('generationCommon.composer.modelUnavailable'))
+  })
+
+  it('老项目已下线模型（nomi-audio）但原供应商断连（清单只有别家） → 仍置灰并报 modelUnavailable', async () => {
+    const retiredAudio = {
+      id: 'a-retired-disconnected', kind: 'audio', title: 'dub', position: { x: 0, y: 0 }, prompt: '海风轻拂',
+      meta: { modelVendor: 'apimart', modelKey: 'nomi-audio' },
+    } as GenerationCanvasNode
+
+    useGenerationCanvasStore.getState().restoreSnapshot({
+      nodes: [retiredAudio],
+      edges: [],
+      groups: [],
+      selectedNodeIds: ['a-retired-disconnected'],
+    })
+
+    seedModelCatalogForTests(
+      HEALTH,
+      [{ kind: 'audio', requiredMode: 'text_to_audio', options: [usableOption('audio', 'other-tts', 'Other TTS', 'other-relay')] }],
+    )
+
+    await act(async () => root.render(
+      <MantineProvider env="test">
+        <NodeGenerationComposer
+          node={retiredAudio}
+          visualSize={{ width: 340, height: 80 }}
+          host="inline"
+          onFeedback={vi.fn()}
+        />
+      </MantineProvider>,
+    ))
+
+    const sendButton = stage.querySelector<HTMLButtonElement>('button[data-composer-action="generate"]')
+    const sendWrapper = sendButton?.parentElement as HTMLSpanElement | null
+    expect(sendButton?.disabled).toBe(true)
+    expect(sendWrapper?.getAttribute('title')).toBe(i18n.t('generationCommon.composer.modelUnavailable'))
   })
 })
