@@ -1,8 +1,8 @@
 import { withDefaultLook } from '../textLayout'
 import { refusalText } from '../../../../electron/shared/timeline/timelineOperations'
 import { pictureRows, trackForClipType, type TimelineClip, type TimelineRowTarget, type TimelineState, type TimelineTextClip, type TimelineTransition } from '../timelineTypes'
-import { bringIn, placeInRow, refuse, requireClip, requireFrame, takenIds, type Kept, type KeptShots, type KeptTimeline } from './timelineClips'
-import { closeTime, openTime, shotsOf, uncovered, type TimeMap } from './timelineFollow'
+import { bringIn, placeInRow, refuse, requireClip, requireFrame, takenIds, without, type Kept, type KeptShots, type KeptTimeline } from './timelineClips'
+import { closeShots, closeTime, freedBy, openTime, shotsOf, uncovered, type TimeMap } from './timelineFollow'
 import { appendFrame, blocksOf, byStart, insertionFrame, lastEndOf, moveTo, nearestLegalStart, withClipStartFrame, type Span } from './timelineGeometry'
 import { freeId, type Notes } from './timelineInspect'
 
@@ -96,6 +96,14 @@ export function placeInOrder(timeline: KeptTimeline, { sequence, beforeClipId, s
     after: { ...timeline, tracks, textClips: [...timeline.textClips, ...captions], ...(transitions.length > 0 ? { transitions: [...(timeline.transitions ?? []), ...transitions] } : {}) },
     ...(push > 0 ? { time } : {}),
   }
+}
+
+/** 把一段（或排好先后的几段）换到别的行，开头落在 startFrame。从主行拿走镜头，空出来的时间跟着收掉（和删掉一样）；放进主行就按次序插进去，后面的让开。 */
+export function changeRow(timeline: KeptTimeline, clips: readonly Kept<TimelineClip>[], startFrame: number, target: TimelineRowTarget, notes: Notes): KeptShots {
+  const lifted = closeShots({ ...timeline, tracks: timeline.tracks.map((track) => ({ ...track, clips: without(track.clips, (item) => clips.includes(item)) })) }, freedBy(shotsOf(timeline).all, (shot) => clips.some(({ id }) => id === shot.id)))
+  if (clips[0].type === 'audio' || target.insert || target.layer !== 0) return { after: placeInRow(lifted.after, clips.map((clip) => withClipStartFrame(clip, clip.startFrame + startFrame - clips[0].startFrame)), target, 'operation'), time: lifted.time }
+  const placed = placeInOrder(lifted.after, { sequence: clips.map((clip) => ({ clip })), startFrame: lifted.time(startFrame), layer: 0 }, notes)
+  return { after: placed.after, time: (frame) => (placed.time ?? ((at: number) => at))(lifted.time(frame)) }
 }
 
 const totalOf = (spans: readonly Span[]) => spans.reduce((sum, { startFrame, endFrame }) => sum + endFrame - startFrame, 0)

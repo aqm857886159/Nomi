@@ -100,7 +100,7 @@ type CanvasDragWritebackContext = {
 }
 
 /** 画布上的卡片拖到了时间轴上面：亮出会落在哪。没在时间轴上面是 null；还没出片的放不了，没有 drop。 */
-export function carryNodeOverTimeline(event: CanvasDragWritebackContext['event'], nodeId: string): { node: GenerationCanvasNode; drop: TimelineDrop | null } | null {
+function carryNodeOverTimeline(event: CanvasDragWritebackContext['event'], nodeId: string): { node: GenerationCanvasNode; drop: TimelineDrop | null } | null {
   const point = 'changedTouches' in event ? event.changedTouches[0] : event
   const tracks = point ? timelineUnder(point) : null
   const node = tracks && useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === nodeId)
@@ -109,6 +109,19 @@ export function carryNodeOverTimeline(event: CanvasDragWritebackContext['event']
   if (!tracks || !node) return null
   const { metaKey, ctrlKey } = event
   return { node, drop: incoming && carryOverTimeline(tracks, { clientX: point.clientX, clientY: point.clientY, metaKey, ctrlKey }, incoming) }
+}
+
+/** 拖着的时候：会放进时间轴哪儿、会进出哪个框，都先亮出来。只写本地预览，不碰 store。 */
+export function previewCanvasNodeDrag(
+  event: CanvasDragWritebackContext['event'],
+  draggedNode: GenerationFlowNode,
+  draggedNodes: readonly GenerationFlowNode[],
+  { dragStartPositionsRef, duplicateDragIdsRef, frameMembership }: Pick<Parameters<typeof finishCanvasNodeDrag>[0], 'dragStartPositionsRef' | 'duplicateDragIdsRef' | 'frameMembership'>,
+): void {
+  carryNodeOverTimeline(event, draggedNode.id)
+  frameMembership.handleNodeDrag((draggedNodes.length ? draggedNodes : [draggedNode])
+    .filter((node) => dragStartPositionsRef.current.has(node.id))
+    .map((node) => ({ ...node, id: duplicateDragIdsRef.current.get(node.id) ?? node.id })))
 }
 
 export function commitCanvasNodeDragStop({

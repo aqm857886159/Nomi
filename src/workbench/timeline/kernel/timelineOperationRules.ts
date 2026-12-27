@@ -11,10 +11,10 @@ import { BACKDROP_TRACK_ID, pictureRows, soundRows, trackAccepts, trackForClipTy
 import { resolveTimelineTransitionFeedback, type TimelineTransitionFeedbackReason } from '../timelineVisualFeedback'
 import { applyTextLayout, atFreeSpan, requireTextRange, retimeText, written } from './timelineCaptions'
 import { allClipIds, bringIn, choose, findClip, layerOf, listed, mapMainRow, placeInRow, refuse, requireClip, requireDelta, requireFrame, requireTrack, shiftClip, takenIds, withClip, withTextClip, withTrackClips, withVisibleRange, without, type Kept, type KeptShots, type KeptTimeline } from './timelineClips'
-import { closeTime, dropBrokenSeams, followShots, itemsOf, openTime, shotsOf, shotUnder, uncovered } from './timelineFollow'
+import { closeShots, closeTime, dropBrokenSeams, followShots, freedBy, itemsOf, openTime, shotsOf, shotUnder, uncovered } from './timelineFollow'
 import { blocksOf, lastEndOf, moveTo, nearestLegalStart, sourceLeft, withClipStartFrame, type Span } from './timelineGeometry'
 import { freeId, isFrame, isInteger, type Notes } from './timelineInspect'
-import { frameBefore, insertTogether, placeInOrder, reorder, type PlaceInOrder } from './timelineOrder'
+import { changeRow, frameBefore, insertTogether, placeInOrder, reorder, type PlaceInOrder } from './timelineOrder'
 import { copyOf, paste, type TimelineClipboard } from './timelinePaste'
 
 // 每个操作怎么改时间轴，只在这一个文件里。界面、Agent、画布剪辑节点、采纳和对账都递操作进来，不自己算。
@@ -71,26 +71,6 @@ function clampShift(timeline: TimelineState, ids: ReadonlySet<string>, deltaFram
     }
   }
   return low > high ? 0 : Math.max(low, Math.min(high, deltaFrame))
-}
-
-/** 收掉这几段时间：主行后面的前移，别的行照这张对照跟。 */
-function closeShots(timeline: KeptTimeline, freed: readonly Span[]): Required<Pick<KeptShots, 'after' | 'time'>> {
-  const time = closeTime(freed)
-  return { after: mapMainRow(timeline, (clip) => moveTo(clip, time(clip.startFrame))), time }
-}
-
-/** 拿走这几镜，真正空出来的时间：还有别的镜头占着的不算。背景图、声音、字幕不算占着。 */
-function freedBy(shots: readonly TimelineClip[], gone: (shot: TimelineClip) => boolean): Span[] {
-  const left = shots.filter((shot) => !gone(shot))
-  return shots.filter(gone).reduce<Span[]>((free, shot) => [...free, ...uncovered(shot, [...left, ...free])], [])
-}
-
-/** 把一段（或排好先后的几段）换到别的行，开头落在 startFrame。从主行拿走镜头，空出来的时间跟着收掉（和删掉一样）；放进主行就按次序插进去，后面的让开。 */
-function changeRow(timeline: KeptTimeline, clips: readonly Kept<TimelineClip>[], startFrame: number, target: TimelineRowTarget, notes: Notes): KeptShots {
-  const lifted = closeShots({ ...timeline, tracks: timeline.tracks.map((track) => ({ ...track, clips: without(track.clips, (item) => clips.includes(item)) })) }, freedBy(shotsOf(timeline).all, (shot) => clips.some(({ id }) => id === shot.id)))
-  if (clips[0].type === 'audio' || target.insert || target.layer !== 0) return { after: placeInRow(lifted.after, clips.map((clip) => withClipStartFrame(clip, clip.startFrame + startFrame - clips[0].startFrame)), target, 'operation'), time: lifted.time }
-  const placed = placeInOrder(lifted.after, { sequence: clips.map((clip) => ({ clip })), startFrame: lifted.time(startFrame), layer: 0 }, notes)
-  return { after: placed.after, time: (frame) => (placed.time ?? ((at: number) => at))(lifted.time(frame)) }
 }
 
 /** 这一帧落在哪一段空当里（后面还有镜头才算）。没有 = null。 */

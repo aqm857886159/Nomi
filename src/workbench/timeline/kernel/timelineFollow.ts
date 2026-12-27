@@ -1,5 +1,5 @@
 import { resolveTimelineTransitionFeedback } from '../timelineVisualFeedback'
-import { isFree, placeInRow, type KeptTimeline, type KeptShots } from './timelineClips'
+import { isFree, mapMainRow, placeInRow, type KeptTimeline, type KeptShots } from './timelineClips'
 import { backdropRow, pictureRows, soundRows, underRows, type TimelineClip, type TimelineState, type TimelineTextClip } from '../timelineTypes'
 import { byStart, moveTo, normalizeKernelTimeline, type Span } from './timelineGeometry'
 import type { Notes } from './timelineInspect'
@@ -235,4 +235,16 @@ export function dropBrokenSeams(before: TimelineState, after: KeptTimeline, copi
     return resolveTimelineTransitionFeedback(tracks, [moved])[0]?.connected ? [moved] : []
   })
   return { ...after, transitions }
+}
+
+/** 收掉这几段时间：主行后面的前移，别的行照这张对照跟。 */
+export function closeShots(timeline: KeptTimeline, freed: readonly Span[]): Required<Pick<KeptShots, 'after' | 'time'>> {
+  const time = closeTime(freed)
+  return { after: mapMainRow(timeline, (clip) => moveTo(clip, time(clip.startFrame))), time }
+}
+
+/** 拿走这几镜，真正空出来的时间：还有别的镜头占着的不算。背景图、声音、字幕不算占着。 */
+export function freedBy(shots: readonly TimelineClip[], gone: (shot: TimelineClip) => boolean): Span[] {
+  const left = shots.filter((shot) => !gone(shot))
+  return shots.filter(gone).reduce<Span[]>((free, shot) => [...free, ...uncovered(shot, [...left, ...free])], [])
 }
