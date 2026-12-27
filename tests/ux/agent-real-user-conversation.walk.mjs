@@ -469,7 +469,7 @@ try {
   await recorded(failCall.received, 'failing tool request')
   const toolLine = canvas.locator(`${TOOL_RECEIPT}[data-status="output-error"]`)
   await expect(toolLine, '有一步失败了，那一行收据必须自己变成失败态')
-    .toBeAttached({ timeout: 30_000 })
+    .toBeAttached({ timeout: stationTimeout({ operations: 2 }) })
   record('failedToolItems', lanes().flatMap(laneMessages)
     .filter((message) => message.role === 'toolResult' && message.isError)
     .map((message) => ({ toolName: message.toolName, toolCallId: message.toolCallId, isError: message.isError })))
@@ -478,7 +478,7 @@ try {
   await expect(canvas).toContainText('K_FAIL_DONE')
   await expect.poll(shotNodeIds, { message: '失败的那一步不许在画布上留下半个节点', timeout: stationTimeout({ operations: 2 }) })
     .toHaveLength(3)
-  await expect(canvas.locator(PROCESS).last().locator(PROCESS_FAILED), '收起的那一行就要写着哪一步没成').toBeVisible({ timeout: 30_000 })
+  await expect(canvas.locator(PROCESS).last().locator(PROCESS_FAILED), '收起的那一行就要写着哪一步没成').toBeVisible()
   await walk.snap('09b-failed-step-visible-while-collapsed')
   note('目录外的工具调用真的失败了：工具行 data-state=failed + 收起的那一行写着哪一步没成')
 
