@@ -64,6 +64,30 @@ describe('model menu actions', () => {
     await i18n.changeLanguage(originalLanguage)
   })
 
+  it('Escape closes only the open model menu before it can dismiss the parent detail', async () => {
+    await act(async () => root.render(
+      <NomiColorSchemeProvider>
+        <MantineProvider env="test"><Menu onChange={vi.fn()} /></MantineProvider>
+      </NomiColorSchemeProvider>,
+    ))
+    const trigger = host.querySelector('button')!
+    trigger.focus()
+    await act(async () => trigger.click())
+    expect(trigger.getAttribute('aria-expanded')).toBe('true')
+    const outer = vi.fn()
+    const escape = () => trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }))
+    window.addEventListener('keydown', outer)
+    try {
+      await act(async () => { escape() })
+      expect(trigger.getAttribute('aria-expanded')).toBe('false')
+      expect(outer).not.toHaveBeenCalled()
+      await act(async () => { escape() })
+      expect(outer).toHaveBeenCalledTimes(1)
+    } finally {
+      window.removeEventListener('keydown', outer)
+    }
+  })
+
   it.each([
     ['zh-CN', '更多', '展开更多模型（2）', '管理显示与排序 · 已隐藏 3'],
     ['en', 'More', 'Show 2 more models', 'Manage models · 3 hidden'],
