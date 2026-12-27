@@ -207,10 +207,6 @@ contextBridge.exposeInMainWorld("nomiDesktop", {
     antigravityCancel: () => ipcRenderer.invoke("nomi:antigravity:cancel"),
     httpConnectionConfigure: (payload: unknown) =>
       ipcRenderer.invoke("nomi:integration-certification:http:configure", payload),
-    httpCertificationStart: (payload: unknown) =>
-      ipcRenderer.invoke("nomi:integration-certification:http:start", payload),
-    certificationGet: (payload: unknown) =>
-      ipcRenderer.invoke("nomi:integration-certification:get", payload),
     certificationCancel: (payload: unknown) =>
       ipcRenderer.invoke("nomi:integration-certification:cancel", payload),
     certificationList: (payload: unknown) =>

@@ -42,7 +42,7 @@ async function seedAsyncVendor(): Promise<void> {
     kind: "video",
     enabled: true,
   });
-  store.upsertModelCatalogMapping({
+  store.mutateCatalog((tx) => tx.upsertMapping({
     vendorKey: "missing-id-provider",
     modelKey: "async-video",
     taskKind: "text_to_video",
@@ -58,7 +58,7 @@ async function seedAsyncVendor(): Promise<void> {
       path: "/tasks/{{providerMeta.task_id}}",
       response_mapping: { status: "status" },
     },
-  });
+  }));
 }
 
 describe("async provider request-id guard", () => {

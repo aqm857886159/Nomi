@@ -242,7 +242,7 @@ describe("importComfyWorkflowToCatalog（S3 落库）", () => {
       listModelCatalogMappings,
       upsertModelCatalogVendor,
       upsertModelCatalogModel,
-      upsertModelCatalogMapping,
+      mutateCatalog,
     } = await import("./catalogStore");
     const oldText = videoWorkflow("old i2v");
     const oldBinding = (analyzeComfyWorkflowText(oldText) as { analysis: { suggested: unknown } }).analysis.suggested;
@@ -268,7 +268,7 @@ describe("importComfyWorkflowToCatalog（S3 落库）", () => {
         adapter: { state: "verified", activeRevision: "comfy-active", modes: [{ taskKind: "image_to_video", state: "verified" }] },
       },
     });
-    upsertModelCatalogMapping({ ...stagedMapping, enabled: true });
+    mutateCatalog((tx) => tx.upsertMapping({ ...stagedMapping, enabled: true }));
     expect(listModelCatalogMappings({ vendorKey: initial.vendorKey }) as ReadonlyArray<{ taskKind: string; modelKey?: string }>)
       .toContainEqual(expect.objectContaining({ modelKey, taskKind: "image_to_video" }));
 
