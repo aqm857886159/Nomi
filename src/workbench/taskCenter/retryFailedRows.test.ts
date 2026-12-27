@@ -74,19 +74,19 @@ beforeEach(() => {
 describe('splitFailedRetries', () => {
   it('每个节点只重试一次，按最新那一行（行是新的在前）的种类；没有重试动作的行不进', () => {
     const split = splitFailedRetries([
-      row('r1', 'sample-v', { kind: 'retry_sample_final', nodeId: 'sample-v', sampleFinal: hd }),
+      row('r1', 'sample-v', { kind: 'retry_one_off', nodeId: 'sample-v', run: { sampleFinal: hd } }),
       row('r0', 'sample-v', { kind: 'retry_generation', nodeId: 'sample-v' }),
       row('r2', 'plain-a', { kind: 'retry_generation', nodeId: 'plain-a' }),
       row('r3', 'gone', null),
     ])
-    expect(split).toEqual({ regenerate: ['plain-a'], sampleFinals: [{ nodeId: 'sample-v', sampleFinal: hd }] })
+    expect(split).toEqual({ regenerate: ['plain-a'], oneOffs: [{ nodeId: 'sample-v', run: { sampleFinal: hd } }] })
   })
 })
 
 describe('retryFailedGenerationRows', () => {
   it('混着普通失败和出高清失败：问一次（3 笔），普通的照计划跑、出高清的只带样片号，没有重新出样片的那一笔', async () => {
     const failures = await retryFailedGenerationRows([
-      row('r1', 'sample-v', { kind: 'retry_sample_final', nodeId: 'sample-v', sampleFinal: hd }),
+      row('r1', 'sample-v', { kind: 'retry_one_off', nodeId: 'sample-v', run: { sampleFinal: hd } }),
       row('r2', 'plain-a', { kind: 'retry_generation', nodeId: 'plain-a' }),
       row('r3', 'plain-b', { kind: 'retry_generation', nodeId: 'plain-b' }),
     ])
@@ -102,7 +102,7 @@ describe('retryFailedGenerationRows', () => {
   it('卡上取消：什么都不发', async () => {
     calls.approve = false
     await retryFailedGenerationRows([
-      row('r1', 'sample-v', { kind: 'retry_sample_final', nodeId: 'sample-v', sampleFinal: hd }),
+      row('r1', 'sample-v', { kind: 'retry_one_off', nodeId: 'sample-v', run: { sampleFinal: hd } }),
       row('r2', 'plain-a', { kind: 'retry_generation', nodeId: 'plain-a' }),
     ])
     expect(calls.plan).toEqual([])
@@ -122,7 +122,7 @@ describe('retryFailedGenerationRows', () => {
   it('某一镜没发出去：交回那一镜的号（面板挂到它那一行上）', async () => {
     vi.mocked(confirmAndRunNode).mockRejectedValueOnce(new Error('node_generation_in_flight'))
     const failures = await retryFailedGenerationRows([
-      row('r1', 'sample-v', { kind: 'retry_sample_final', nodeId: 'sample-v', sampleFinal: hd }),
+      row('r1', 'sample-v', { kind: 'retry_one_off', nodeId: 'sample-v', run: { sampleFinal: hd } }),
       row('r2', 'plain-a', { kind: 'retry_generation', nodeId: 'plain-a' }),
     ])
     expect(failures.map((failure) => failure.nodeId)).toEqual(['sample-v'])

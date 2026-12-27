@@ -301,7 +301,7 @@ describe('出高清那一行按样片号认（D-1126-sd-hd-retry-route）', () =
   it('节点照成功画，这一行仍是失败；「重试」只带样片号和清晰度', () => {
     const view = buildTaskCenterView({ entries: [hdRow()], batches, nodes: [sampleNode()], fallbackTitle: 'Shot', now: T0 + 2 * HOUR })
     expect(view.rows[0]).toMatchObject({ group: 'done', outcome: 'error' })
-    expect(view.rows[0].action).toEqual({ kind: 'retry_sample_final', nodeId: 'v', sampleFinal: { draftTaskId: 'draft-1', resolution: '1080p' } })
+    expect(view.rows[0].action).toEqual({ kind: 'retry_one_off', nodeId: 'v', run: { sampleFinal: { draftTaskId: 'draft-1', resolution: '1080p' } } })
     expect(view.summary.failed).toBe(1)
   })
 
@@ -310,9 +310,9 @@ describe('出高清那一行按样片号认（D-1126-sd-hd-retry-route）', () =
     const view = buildTaskCenterView({ entries: [hdRow(), later], batches, nodes: [sampleNode()], fallbackTitle: 'Shot', now: T0 + 4 * HOUR })
     expect(view.rows).toHaveLength(1)
     expect(view.rows[0]?.historyAttempts?.find((attempt) => attempt.id === 'hd')?.action).toEqual({
-      kind: 'retry_sample_final',
+      kind: 'retry_one_off',
       nodeId: 'v',
-      sampleFinal: { draftTaskId: 'draft-1', resolution: '1080p' },
+      run: { sampleFinal: { draftTaskId: 'draft-1', resolution: '1080p' } },
     })
   })
 

@@ -4,6 +4,7 @@ export type {
   ArchetypeMode,
   ArchetypeReferenceSlot,
   ArchetypeReferenceSlotKind,
+  ArchetypeRegionEdit,
   ArchetypeTransportTaskKind,
   FixedVideoOutput,
   ModelArchetype,

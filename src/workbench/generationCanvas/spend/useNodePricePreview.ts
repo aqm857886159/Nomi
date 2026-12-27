@@ -7,6 +7,7 @@ import type { ComposerGraph } from '../nodes/composerGraphSnapshot'
 import { buildCatalogTaskRequest } from '../runner/catalogTaskActions'
 import { resolveGenerationReferences } from '../runner/generationReferenceResolver'
 import { layerSplitComposerState } from '../nodes/layerSplitComposerState'
+import { regionEditExecutionNode, type RegionEditRequest } from '../regionEdit/regionEdit'
 import { sampleByTaskId, type SampleFacts, type SampleFinalRequest } from '../model/sampleFacts'
 import type { PricedItem } from '../../../../electron/shared/contracts/vendorPriceTotals'
 import type { GenerationCanvasState } from '../store/canvasStoreTypes'
@@ -28,7 +29,7 @@ const LAYER_SPLIT_PRICE_PLACEHOLDER = 'nomi-local://asset/layer-split-price-plac
  * 图层分离一次只拆 1 张：还没放图（发送键灰着）时按「放进那一张之后」要发的请求问价——价只随层数 / 清晰度变，
  * 键上的数不因参考被拿掉而消失（板 2026-11-26-layer-split · layers.no-image-hint「价照印」）。
  */
-function generationPriceCandidate(node: GenerationCanvasNode, graph: ComposerGraph, rowId: string): PriceCandidate {
+function generationPriceCandidate(node: GenerationCanvasNode, graph: ComposerGraph, rowId: string, regionEdit?: RegionEditRequest): PriceCandidate {
   // 目录行能带用户填价的媒体节点都问价目主人，由它判断自填价和官方价目是否适用。
   // 按节点登记表的出图 / 出视频 / 出音频种类认，不按 kind 字面：角色卡、场景卡、首帧卡也是出图节点（旧写法只认 image / video，
   // 它们的发送键、确认卡上永远是「价未知」）。
@@ -40,7 +41,8 @@ function generationPriceCandidate(node: GenerationCanvasNode, graph: ComposerGra
       ? { ...prompted, meta: { ...(prompted.meta ?? {}), referenceImageUrls: [LAYER_SPLIT_PRICE_PLACEHOLDER] } }
       : prompted
     const references = resolveGenerationReferences(draft, { nodes: graph.nodes, edges: graph.edges })
-    const { vendor, request, outputCount } = buildCatalogTaskRequest(draft, { references })
+    // 改一块的比例按源图定（建请求时从这张图里读源图尺寸），问价和真发给的是同一张图，约价才不会按方图报。
+    const { vendor, request, outputCount } = buildCatalogTaskRequest(draft, { references, ...(regionEdit ? { regionEdit, referenceContext: graph } : {}) })
     return { rowId, ...(outputCount ? { outputCount } : {}),
       request: { vendorKey: vendor, request: { ...request, prompt: '', negativePrompt: undefined } } }
   } catch {
@@ -92,15 +94,20 @@ export type PriceCandidate = Readonly<{ rowId: string; request: VendorPriceReque
 
 /**
  * 一个要发出去的节点的问价单——确认卡唯一的造法（画布批量、列表「生成全部」、单节点、任务中心重试、分镜批量都从这里造）：
- * 普通生成问的是发送键那一份（`priceRequest`）；出高清问的是出高清钮那一份（`sampleFinalPriceRequest`，按样片号）。
+ * 普通生成问的是发送键那一份（`priceRequest`）；出高清问的是出高清钮那一份（`sampleFinalPriceRequest`，按样片号）；
+ * 改一块问的是写字框那一份（带圈图、比例照源图）。
  * `graph` 是这个节点读参考的那张图（还没落到画布上的草稿传草稿图）。
  */
 export function priceCandidateOf(
   node: GenerationCanvasNode,
   graph: ComposerGraph,
-  options: { rowId?: string; sampleFinal?: SampleFinalRequest } = {},
+  options: { rowId?: string; sampleFinal?: SampleFinalRequest; regionEdit?: RegionEditRequest } = {},
 ): PriceCandidate {
   const rowId = options.rowId ?? node.id
+  if (options.regionEdit) {
+    const edited = regionEditExecutionNode(node, options.regionEdit)
+    return generationPriceCandidate(edited, { nodes: [edited], edges: [] }, rowId, options.regionEdit)
+  }
   if (!options.sampleFinal) return generationPriceCandidate(node, graph, rowId)
   const sample = sampleByTaskId(node, options.sampleFinal.draftTaskId)
   return { rowId, request: sample ? sampleFinalPriceRequest(sample, options.sampleFinal.resolution) : null }

@@ -121,7 +121,7 @@ function buildBatchGroups(generationRows: readonly TaskCenterRow[]): {
     const hasActive = rows.some((row) => row.group !== 'done')
     const cancellableCount = rows.filter((row) => row.cancel === 'free').length
     const failedRetries = splitFailedRetries(rows)
-    const retryableFailedCount = failedRetries.regenerate.length + failedRetries.sampleFinals.length
+    const retryableFailedCount = failedRetries.regenerate.length + failedRetries.oneOffs.length
     const dominantGroup: TaskCenterGroup = rows.some((r) => r.group === 'attention')
       ? 'attention'
       : rows.some((r) => r.group === 'running')
@@ -265,7 +265,7 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
   const standaloneDefaultCollapsed = hasActiveBatch && !standaloneHasActive
   const isStandaloneCollapsed = collapsedGroups.__standalone ?? standaloneDefaultCollapsed
   const standaloneFailedRetries = splitFailedRetries(standaloneRows)
-  const standaloneRetryableFailedCount = standaloneFailedRetries.regenerate.length + standaloneFailedRetries.sampleFinals.length
+  const standaloneRetryableFailedCount = standaloneFailedRetries.regenerate.length + standaloneFailedRetries.oneOffs.length
   const standaloneCancellableCount = standaloneRows.filter((row) => row.cancel === 'free').length
   const standaloneNeedsAttentionRows = standaloneRows.filter((row) => row.group !== 'done' || isActiveFailedRow(row))
   const standaloneCompletedRows = standaloneRows.filter((row) => row.group === 'done' && !isActiveFailedRow(row))
@@ -299,7 +299,7 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
     try {
       for (const failure of await retryFailedGenerationRows(targetRows)) present(failure.nodeId, failure.error)
     } catch (error) {
-      for (const nodeId of [...failedRetries.regenerate, ...failedRetries.sampleFinals.map((entry) => entry.nodeId)]) present(nodeId, error)
+      for (const nodeId of [...failedRetries.regenerate, ...failedRetries.oneOffs.map((entry) => entry.nodeId)]) present(nodeId, error)
     }
   }
 
@@ -343,9 +343,9 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
       else if (action.kind === 'cancel_generation_queue') cancelQueued(row as TaskCenterRow)
       else if (action.kind === 'interrupt_generation') interruptRunning(row as TaskCenterRow)
       else if (action.kind === 'retry_generation') await confirmAndRunNode(action.nodeId, { initiator: 'user' })
-      else if (action.kind === 'retry_sample_final' || action.kind === 'make_sample_hd') {
-        await confirmAndRunNode(action.nodeId, { initiator: 'user', sampleFinal: action.sampleFinal })
-      } else if (row.kind === 'export_job') {
+      else if (action.kind === 'retry_one_off') await confirmAndRunNode(action.nodeId, { initiator: 'user', ...action.run })
+      else if (action.kind === 'make_sample_hd') await confirmAndRunNode(action.nodeId, { initiator: 'user', sampleFinal: action.sampleFinal })
+      else if (row.kind === 'export_job') {
         if (!(await runExportJobTaskAction(row.action))) throw new Error('Export destination unavailable')
         if (row.action.kind === 'return_to_export') onClose()
       }
@@ -361,10 +361,10 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
   }
 
   const runHistoryAction = async (row: TaskCenterRow, attempt: TaskCenterHistoryAttempt): Promise<void> => {
-    if (attempt.action?.kind !== 'retry_sample_final') return
+    if (attempt.action?.kind !== 'retry_one_off') return
     setActionErrors((current) => { const next = { ...current }; delete next[row.id]; return next })
     try {
-      await confirmAndRunNode(attempt.action.nodeId, { initiator: 'user', sampleFinal: attempt.action.sampleFinal })
+      await confirmAndRunNode(attempt.action.nodeId, { initiator: 'user', ...attempt.action.run })
     } catch (error) {
       logRendererError('task-center-history-action-failed', error)
       notify({

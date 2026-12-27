@@ -30,6 +30,8 @@ export type GenerationNodeExecutorContext = {
   onMediaDimensions?: (dimensions: MediaDimensions) => void
   /** 出高清（样片两步的第二步）：只带样片号和目标清晰度；不解析参考、不并连线提示词、不追加提示词后缀。 */
   sampleFinal?: CatalogTaskActionOptions['sampleFinal']
+  /** 改一块：节点、nodes、edges 都已经换成那一次执行的样子，这里只把圈图带到建请求那一步。 */
+  regionEdit?: CatalogTaskActionOptions['regionEdit']
 }
 
 export type GenerationNodeExecutor = (
@@ -48,6 +50,7 @@ export const generationNodeExecutor: GenerationNodeExecutor = async (node, conte
     ...(context.canvasRun ? { canvasRun: context.canvasRun } : {}),
     ...(context.idempotencyKey ? { idempotencyKey: context.idempotencyKey } : {}),
     ...(context.promptSuffix ? { promptSuffix: context.promptSuffix } : {}),
+    ...(context.regionEdit ? { regionEdit: context.regionEdit } : {}),
   }
   if (executionKind === 'image') {
     const references = resolveGenerationReferences(node, context)

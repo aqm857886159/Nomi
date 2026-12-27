@@ -169,7 +169,7 @@ function attemptControls(
       const error = (useNodeState && node?.error) || entry?.error || run?.error || ''
       const failure = generationFailureActions(error, run ?? node?.runs?.[0])
       if (offersPaidRerun(failure)) {
-        return { cancel: 'none', action: retryActionFor(draftTaskId, nodeId, node, now, latest, failureLeadOf(failure), failure.actionContext) }
+        return { cancel: 'none', action: retryActionFor({ draftTaskId, regionEdit: entry?.regionEdit }, nodeId, node, now, latest, failureLeadOf(failure), failure.actionContext) }
       }
       if (!recoverable) return { cancel: 'none', action: fixOnlyActionFor(failure, nodeId, node, latest) }
     }
