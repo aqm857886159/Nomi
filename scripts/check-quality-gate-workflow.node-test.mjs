@@ -96,7 +96,6 @@ test('scope exposes every independent validation surface from the shared classif
     visual: '${{ steps.profile.outputs.visual }}',
     popup: '${{ steps.profile.outputs.popup }}',
     orphan: '${{ steps.profile.outputs.orphan }}',
-    hooks: '${{ steps.profile.outputs.hooks }}',
     evals: '${{ steps.profile.outputs.evals }}',
     release: '${{ steps.profile.outputs.release }}',
     fail_closed: '${{ steps.profile.outputs.fail_closed }}',
@@ -380,38 +379,13 @@ test('quality gate uses Node 24-native actions without a forced runtime shim', (
     (job) => job.steps?.flatMap((step) => (typeof step.uses === 'string' ? [step.uses] : [])) ?? [],
   )
 
-  assert.equal(actionUses.filter((uses) => uses === 'actions/checkout@v7').length, 9)
-  assert.equal(actionUses.filter((uses) => uses === './.github/actions/setup-env').length, 9)
+  assert.equal(actionUses.filter((uses) => uses === 'actions/checkout@v7').length, 8)
+  assert.equal(actionUses.filter((uses) => uses === './.github/actions/setup-env').length, 8)
   assert.ok(actionUses.includes('actions/upload-artifact@v7'))
   assert.ok(actionUses.every((uses) => !/@v4$/.test(uses)))
   for (const job of Object.values(workflow.jobs)) {
     assert.equal(job.env?.FORCE_JAVASCRIPT_ACTIONS_TO_NODE24, undefined)
   }
-})
-
-test('contracts-hooks 是 Contracts 拆出的并行作业：分类器选中才跑、与 Contracts 共用比较基线、跑同一份清单里被 --except 的那道门', () => {
-  const hooks = workflow.jobs['contracts-hooks']
-  assert.equal(hooks.needs, 'scope')
-  assert.equal(hooks.if, ready + " && needs.scope.outputs.hooks == 'true'", '唯一开关是分类器的 hooks，不许再挂别的条件')
-  assert.ok(runCommands(hooks).includes('pnpm run test:system:contracts-hooks'))
-  assert.equal(workflow.jobs.contracts.if, ready, '静态作业除草稿外每次都跑')
-  assert.equal(packageJson.scripts['test:system:contracts-hooks'], 'python3 scripts/with-gates-lock.py -- node scripts/test-system.mjs ci-contracts-hooks')
-  assert.deepEqual(PROFILES['ci-contracts-hooks'], ['contracts-hooks'])
-  // 切开的两半：一边 --except、一边 --only，点名同一道门；两边都走 gates:contracts（同一份清单）
-  assert.deepEqual(STAGES.contracts.args, ['run', 'gates:contracts', '--except=check:claude-hooks-real-entry'])
-  assert.deepEqual(STAGES['contracts-hooks'].args, ['run', 'gates:contracts', '--only=check:claude-hooks-real-entry'])
-  // 合并请求一台跑完整份，主干分三台；片数按真表达式算，两边都不许少跑一片。
-  const evaluate = (expression, context) => vm.runInNewContext(/^\$\{\{ (.+) \}\}$/.exec(expression)[1], { fromJSON: JSON.parse, ...context })
-  assert.equal(hooks.strategy['fail-fast'], false)
-  const shardsOf = (event) => [...evaluate(hooks.strategy.matrix.shard, { github: { event_name: event } })]
-  assert.deepEqual(shardsOf('pull_request'), ['all'])
-  assert.deepEqual(shardsOf('push'), [1, 2, 3])
-  const hookStep = hooks.steps.find((step) => step.run === 'pnpm run test:system:contracts-hooks')
-  const entryShard = (shard) => String(evaluate(hookStep.env.HOOK_ENTRY_SHARD, { matrix: { shard } }))
-  assert.equal(entryShard('all'), '', '空 = 不分片，整份都跑（pre-push-contracts.node-test.mjs 的 parseHookEntryShard）')
-  assert.deepEqual([1, 2, 3].map(entryShard), ['1', '2', '3'])
-  // 两个作业的环境一致（同一批 *_BASE_REF / GH_*），否则「挪位置」会变成「换条件」
-  assert.deepEqual(hooks.env, workflow.jobs.contracts.env)
 })
 
 test('依赖漏洞扫描是 Quality Gate 必须等的一项：没跑、跳过、失败都红', () => {
@@ -915,7 +889,6 @@ test('design lab measures orphan lines on sharded Linux, without repo writes', (
 
 test('system profiles expose separated surfaces and explicit full/release still include performance', () => {
   assert.deepEqual(PROFILES['ci-contracts'], ['contracts'])
-  assert.deepEqual(PROFILES['ci-contracts-hooks'], ['contracts-hooks'])
   assert.deepEqual(PROFILES['ci-unit'], ['unit'])
   assert.deepEqual(PROFILES['ci-desktop'], ['build', 'e2e'])
   assert.deepEqual(PROFILES['ci-journeys'], ['journeys-ci', 'real-user-journeys'])
@@ -966,7 +939,6 @@ test('Quality Gate requires mandatory jobs and every risk-selected optional surf
   assert.deepEqual(quality.needs, [
     'scope',
     'contracts',
-    'contracts-hooks',
     'unit',
     'core-smoke',
     'desktop-linux',
@@ -994,7 +966,7 @@ test('Quality Gate requires mandatory jobs and every risk-selected optional surf
   for (const jobId of ['scope', 'contracts', 'unit']) {
     assert.match(command, new RegExp(`needs\\.${jobId}\\.result`))
   }
-  for (const output of ['desktop', 'journeys', 'canvas', 'performance', 'package', 'visual', 'popup', 'orphan', 'hooks']) {
+  for (const output of ['desktop', 'journeys', 'canvas', 'performance', 'package', 'visual', 'popup', 'orphan']) {
     assert.match(command, new RegExp(`needs\\.scope\\.outputs\\.${output}`))
   }
   // 每个风险面独立聚合：full 走查、perf 预算拆成并行 job 后仍必须逐面要求 success，
@@ -1048,8 +1020,8 @@ test('aggregate still rejects upstream failures, missing selected jobs and a fai
   assert.equal(verdict({ 'needs.contracts.result': 'failure' }), 1)
   assert.equal(verdict({ "needs['canvas-acceptance'].result": 'skipped' }), 1)
   assert.equal(verdict({ 'steps.ci-hygiene.outcome': 'failure' }), 1)
-  // 按触发面开的三道：选中没跑 / 没选中却跑了 / 开关本身没传过来，都不放行；明说没选中且真跳过才过。
-  for (const [output, job] of [['hooks', 'contracts-hooks'], ['orphan', 'design-lab-orphan']]) {
+  // 按触发面开的：选中没跑 / 没选中却跑了 / 开关本身没传过来，都不放行；明说没选中且真跳过才过。
+  for (const [output, job] of [['orphan', 'design-lab-orphan']]) {
     const key = `needs.scope.outputs.${output}`, result = `needs['${job}'].result`
     assert.equal(verdict({ [result]: 'skipped' }), 1, output)
     assert.equal(verdict({ [key]: '', [result]: 'skipped' }), 1, output)
@@ -1416,17 +1388,15 @@ test('Quality Gate never judges the PR body: that lives in PR Body, the push hoo
   assert.doesNotMatch(JSON.stringify(workflow.jobs.quality.needs), /pr-body/i)
 })
 
-test('H4b focused Unit uses the validation base and both Contracts jobs use the diff baseline', () => {
-  const { scope, unit, contracts, 'contracts-hooks': hooks } = workflow.jobs
+test('H4b focused Unit uses the validation base and Contracts uses the diff baseline', () => {
+  const { scope, unit, contracts } = workflow.jobs
   assert.equal(scope.outputs.base_sha, '${{ steps.profile.outputs.base_sha }}')
   const focused = unit.steps.find((step) => step.run === 'pnpm run test:system:focused')
   assert.equal(focused.env.NOMI_CHANGED_BASE, '${{ needs.scope.outputs.base_sha }}')
-  for (const job of [contracts, hooks]) {
-    assert.equal(job.needs, 'scope')
-    assert.equal(Object.hasOwn(job.env, 'KNIP_BASE_REF'), false)
-    for (const key of ['LINT', 'VOCAB', 'ROOT_CAUSE', 'PRIOR_ART', 'DOOR_MAP']) {
-      assert.equal(job.env[`${key}_BASE_REF`], '${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}')
-    }
+  assert.equal(contracts.needs, 'scope')
+  assert.equal(Object.hasOwn(contracts.env, 'KNIP_BASE_REF'), false)
+  for (const key of ['LINT', 'VOCAB', 'ROOT_CAUSE', 'PRIOR_ART', 'DOOR_MAP']) {
+    assert.equal(contracts.env[`${key}_BASE_REF`], '${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}')
   }
 })
 
@@ -1552,7 +1522,6 @@ test('H4b full receipt checks match the workflow matrix', scopeFixtureOptions, (
   // The rename selects full. Receipt checks must exactly match the current workflow matrix.
   const jobs = workflow.jobs
   const names = [jobs.quality.name, jobs.scope.name, jobs.contracts.name,
-    ...[1, 2, 3].map((n) => `${jobs['contracts-hooks'].name} (${n})`),
     jobs['mac-package'].name, ...CORE_SMOKE_BLOCKING_CHECK_NAMES]
   for (const id of ['unit', 'desktop-linux', 'canvas-acceptance', 'canvas-performance']) {
     const job = jobs[id]

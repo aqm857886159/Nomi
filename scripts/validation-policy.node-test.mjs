@@ -12,7 +12,6 @@ import { selectJourneys } from './real-user-test-gates.mjs'
 import { REAL_USER_TEST_MANIFEST } from '../tests/system/real-user-test-gates.mjs'
 import { writeGithubOutput } from './select-quality-gate-profile.mjs'
 import { inferRoutes, requiredEvidence } from './pr-judgement-lib.mjs'
-import { implementationFiles } from './pre-push-gate-inputs.mjs'
 import { SPEND_BLOCKING_WALKS, SPEND_WALK_FILES, classifyValidationPolicy, CORE_SMOKE_ADVISORY_CHECK_NAMES, CORE_SMOKE_ADVISORY_FIXTURES, CORE_SMOKE_BLOCKING_CHECK_NAMES, CORE_SMOKE_BLOCKING_FIXTURES, CORE_SMOKE_FIXTURES, packagingManifest, shouldRunSiteDeployRebuild } from './validation-policy.mjs'
 
 function surfaces(result) {
@@ -524,7 +523,6 @@ test('GitHub output exposes every policy dimension with stable snake-case names'
     visual: 'false',
     popup: 'false',
     orphan: 'false',
-    hooks: 'false',
     evals: 'false',
     release: 'false',
     fail_closed: 'false',
@@ -578,14 +576,14 @@ test('认不出的改动和点名全跑都开对照；合入后那一遍按整�
   assert.equal(classifyValidationPolicy(['electron/preload.ts'], { eventName: 'push' }).orphan, false)
 })
 
-// ---- 只在碰到被看的东西时才开的三道：弹层几何普查 popup / 短末行 orphan / 钩子真入口 hooks ----
+// ---- 只在碰到被看的东西时才开的两道：弹层几何普查 popup / 短末行 orphan ----
 const narrowed = (files, options) => {
-  const { popup, orphan, hooks } = classifyValidationPolicy(files, options)
-  return { popup, orphan, hooks }
+  const { popup, orphan } = classifyValidationPolicy(files, options)
+  return { popup, orphan }
 }
 
-test('合并请求：普通产品改动三道都不开，碰到被看的东西才开对应的那一道', () => {
-  const off = { popup: false, orphan: false, hooks: false }
+test('合并请求：普通产品改动两道都不开，碰到被看的东西才开对应的那一道', () => {
+  const off = { popup: false, orphan: false }
   for (const [file, on] of [
     ['src/workbench/timeline/TimelinePanel.tsx', {}],
     ['electron/agentLane/laneHost.mts', {}],
@@ -602,12 +600,10 @@ test('合并请求：普通产品改动三道都不开，碰到被看的东西�
     ['src/theme/nomiTheme.ts', { popup: true, orphan: true }],
     ['src/design/unbalancedText.json', { popup: true, orphan: true }],
     ['tests/ux/design-lab/design-lab.orphan-lines.spec.mjs', { orphan: true }],
-    ['scripts/lib/orphanLineProbe.mjs', { orphan: true, hooks: true }],
-    ['scripts/pre-push-contracts.node-test.mjs', { hooks: true }], // 它自己是测试文件，也要认
-    ['package.json', { hooks: true }],
-    // 改「哪种改动开哪几台」本身，三道都真跑一次
-    ['.github/workflows/quality-gate.yml', { popup: true, orphan: true, hooks: true }],
-    ['scripts/validation-policy.mjs', { popup: true, orphan: true, hooks: true }],
+    ['scripts/lib/orphanLineProbe.mjs', { orphan: true }],
+    // 改「哪种改动开哪几台」本身，两道都真跑一次
+    ['.github/workflows/quality-gate.yml', { popup: true, orphan: true }],
+    ['scripts/validation-policy.mjs', { popup: true, orphan: true }],
   ]) assert.deepEqual(narrowed([file]), { ...off, ...on }, file)
 })
 
@@ -634,29 +630,16 @@ test('规矩文字评测的演练：碰到它或它判分用的脚本才跑，�
   assert.deepEqual(list('false'), all.filter((file) => !file.startsWith('evals/t-text/')))
 })
 
-test('合入主干那一遍不收窄：三道按收窄之前的规矩开，认不出的改动全开', () => {
+test('合入主干那一遍不收窄：两道按收窄之前的规矩开，认不出的改动全开', () => {
   for (const eventName of ['push', 'merge_group']) {
     for (const file of ['docs/plan/x.md', 'src/workbench/timeline/TimelinePanel.tsx', 'electron/preload.ts', 'src/workbench/generationCanvas/components/CanvasArrivalHint.tsx', 'scripts/check-file-sizes.mjs']) {
       const result = classifyValidationPolicy([file], { eventName })
-      assert.equal(result.hooks, true, file)
       assert.equal(result.orphan, result.visual, file)
       assert.equal(result.popup, result.desktop || result.journeys || result.canvas === 'critical', file)
     }
   }
   for (const result of [classifyValidationPolicy([]), classifyValidationPolicy([{ status: 'D', path: 'src/a.tsx' }], { eventName: 'push' }), classifyValidationPolicy(['new-root/x.js'])]) {
-    assert.deepEqual([result.popup, result.orphan, result.hooks], [true, true, true])
-  }
-})
-
-test('钩子真入口测试读到的每个文件都会叫醒它（import 闭包现读，不手抄）', () => {
-  const root = fileURLToPath(new URL('..', import.meta.url))
-  const files = [...implementationFiles(['scripts/pre-push-contracts.node-test.mjs'], root)]
-  assert.ok(files.includes('scripts/pre-push-contracts.mjs') && files.length > 30, '闭包空了，下面的断言等于没做')
-  assert.deepEqual(files.filter((file) => !classifyValidationPolicy([file]).hooks), [])
-  // 不是 import、但测试运行时真读的。
-  for (const file of ['package.json', 'scripts/git-hooks.json', 'scripts/install-git-hooks.cjs', 'scripts/vocabularies-baseline.json', 'docs/engineering/supply-chain-pins.json']) {
-    assert.ok(fs.existsSync(path.join(root, file)), file)
-    assert.equal(classifyValidationPolicy([file]).hooks, true, file)
+    assert.deepEqual([result.popup, result.orphan], [true, true])
   }
 })
 

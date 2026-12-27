@@ -34,7 +34,6 @@ export const CI_ONLY = Object.freeze([
     reason: '慢：单项本机 > 15 秒（或 90 秒内跑不完），超出推送前「典型 PR 60 秒内」的预算',
     gates: [
       'check:claude-hooks', // > 90 秒
-      'check:claude-hooks-real-entry', // 约 8 分钟：钩子真入口测试整份（从 check:claude-hooks 拆出，CI 里单独一个并行作业）
       'check:generation-entrances', // 约 85 秒
       'check:packaged-deps', // 约 47 秒
       'check:git-delivery', // 约 43 秒

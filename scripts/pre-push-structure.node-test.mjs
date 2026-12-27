@@ -538,12 +538,10 @@ test('登记（C）：相关单测与结构门岗在选择表 / 输入声明 / �
     assert.ok(selectGates([file]).includes('test:pre-push-structure'), `改了 ${file} 应选中 test:pre-push-structure`)
   }
   assert.ok(!selectGates(['docs/engineering/x.md']).includes('test:pre-push-structure'))
-  // CI 里仍然跑它（check:claude-hooks 的命令列着）；慢的那份真入口测试拆到 check:claude-hooks-real-entry，两处合起来一份不少
+  // 结构和真入口两份都在 check:claude-hooks 里跑
   assert.match(pkg.scripts['check:claude-hooks'], /pre-push-structure\.node-test\.mjs/)
-  assert.doesNotMatch(pkg.scripts['check:claude-hooks'], /pre-push-contracts\.node-test\.mjs/, '重测试不能在两处各跑一遍')
-  assert.match(pkg.scripts['check:claude-hooks-real-entry'], /pre-push-contracts\.node-test\.mjs/)
-  assert.ok(CI_ONLY.some((group) => group.gates.includes('check:claude-hooks-real-entry')), '新拆出的门要在推送前门表里表态')
-  // 改了门表 / 入口 / package.json 仍选中结构门岗（它盯着上面这几条）；真入口那份整份只在 CI
+  assert.match(pkg.scripts['check:claude-hooks'], /pre-push-contracts\.node-test\.mjs/)
+  // 改了门表 / 入口 / package.json 仍选中结构门岗（它盯着上面这几条）
   for (const file of ['scripts/pre-push-contracts.mjs', 'scripts/pre-push-contracts.node-test.mjs', 'scripts/pre-push-gate-table.mjs', 'package.json']) {
     assert.ok(selectGates([file]).includes('test:pre-push-structure'), `改了 ${file} 应选中 test:pre-push-structure`)
   }

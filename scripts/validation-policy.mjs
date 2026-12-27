@@ -33,7 +33,6 @@ const FULL_POLICY = Object.freeze({
   visual: true,
   popup: true,
   orphan: true,
-  hooks: true,
   evals: true,
 })
 
@@ -53,7 +52,6 @@ const VALIDATION_INFRASTRUCTURE_POLICY = Object.freeze({
   visual: false,
   popup: false,
   orphan: false,
-  hooks: false,
   evals: false,
 })
 
@@ -311,20 +309,6 @@ const ORPHAN_PATTERNS = [
   /^tests\/ux\/design-lab\/(?:[^/]*orphan-lines[^/]*|lab(?:Budget|Bundle|Page|Server|States)\.mjs|vite\.lab\.config\.mjs)$/,
 ]
 
-// 钩子真入口测试（scripts/pre-push-contracts.node-test.mjs）起真的 pre-push / pre-commit。
-// 它的 import 闭包不在这里猜：validation-policy.node-test.mjs 用 implementationFiles() 现读，漏一个就红。
-const HOOK_ENTRY_PATTERNS = [
-  ...RUN_SELECTION_PATTERNS,
-  /^scripts\/(?:lib|ci)\//,
-  /^scripts\/(?:pre-push|git-|install-git-hooks|typecheck|concept-registry-lib|_test-temp)/,
-  /^scripts\/check-(?:board-parity|fresh-base|supply-chain-pins|vocabularies)/,
-  /^scripts\/dependency-audit\.mjs$/,
-  /^scripts\/vocabularies-baseline\.json$/,
-  /^docs\/engineering\/supply-chain-pins\.json$/,
-  /^src\/design\/brandPlaces\.mts$/,
-  /^(?:package\.json|tsconfig[^/]*\.json|electron\/tsconfig[^/]*\.json|vitest\.config\.ts)$/,
-]
-
 // 规矩文字评测的离线演练（evals/t-text 的 node 测试）：30 天在合并请求上真抓到 0 件、拦错 3 次，碰到它或它判分用的脚本才跑，合入主干那一遍带着。
 const EVAL_REHEARSAL_PATTERNS = [
   /^evals\/t-text\//,
@@ -548,7 +532,6 @@ export function classifyValidationPolicy(changedFiles, options = {}) {
         visual: false,
         popup: false,
         orphan: false,
-        hooks: false,
         evals: false,
         release: false,
         failClosed: false,
@@ -570,8 +553,6 @@ export function classifyValidationPolicy(changedFiles, options = {}) {
       policy.performance = true
       policy.reasons.push(`performance-instrument:${path}`)
     }
-    // 钩子入口的实现就是一份测试文件，要在「纯测试跳过」之前判。
-    if (matchesAny(path, HOOK_ENTRY_PATTERNS)) policy.hooks = true
     if (matchesAny(path, EVAL_REHEARSAL_PATTERNS)) {
       policy.evals = true
       policy.unit = 'full'
@@ -638,11 +619,10 @@ export function classifyValidationPolicy(changedFiles, options = {}) {
     }
   }
 
-  // 合入后那一遍不收窄：三道都按收窄之前的规矩开。
+  // 合入后那一遍不收窄：两道都按收窄之前的规矩开。
   if (!pullRequest) {
     policy.popup = policy.desktop || policy.journeys || policy.canvas === 'critical'
     policy.orphan = policy.visual
-    policy.hooks = true
     policy.evals = true
   }
 
@@ -674,7 +654,6 @@ export const VALIDATION_POLICY_OUTPUTS = Object.freeze([
   'visual',
   'popup',
   'orphan',
-  'hooks',
   'evals',
   'release',
   'failClosed',
