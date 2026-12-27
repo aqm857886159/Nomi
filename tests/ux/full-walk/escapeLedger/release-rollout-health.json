@@ -10,7 +10,6 @@
   "fullWalkJourneys": [],
   "status": "fixed",
   "manualReview": "reviewed",
-  "rootCauseContract": "docs/fixes/2026-10-29-release-safety-net.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "scripts/release-rollout.node-test.mjs"

@@ -28,7 +28,6 @@
     "02fba146c",
     "4d6a093cb"
   ],
-  "rootCauseContract": "docs/fixes/2026-11-07-agent-tool-failure-boundary.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "electron/agentLane/laneToolInputBoundary.test.ts"

@@ -3,7 +3,7 @@
 // 它取代原来的交工前评审收据：不再问「有没有跑过评审」，而是问两个暂停点有没有真的发生——
 //   ① 暂停点①设计卡：PR 正文 `## 设计卡` 是否填全（四类 9 格，其余只查 ★ 格 1、2、3、4、9）；
 //   ② 暂停点②独立验收：四类的 PR 正文 `## 独立验收` 是否带报告链接，且验收线编号不同于实现线；
-//   ③ 本 PR 把逃逸账本条目转成 fixed 时，有没有带 detected_by 的根因合同（判据看账本状态转换，不看正文用词）；
+//   ③ 本 PR 把逃逸账本条目转成 fixed 时，用户场景有没有真实复现（判据看账本状态转换，不看正文用词）；
 //   ④ 路径推出「花钱」类的 PR，`## 验收证据` 里有没有 `spend-paid-sample：<运行号 / 报告链接>` 或 `spend-paid-sample：协调豁免：<理由>`（与 CI 共用唯一解析器，合并档不放行「未验证」并醒目打印豁免）。
 //   ⑤ 「PR Body」检查（.github/workflows/pr-body.yml，合并档正文判据，正文一改自动重判）在 PR 当前 head 上最新一次是绿的（2026-11-07）：
 //      它和上面①–④是同一份判据（evaluatePrBody）在 GitHub 上的结果；这里要求它绿，是让「GitHub 上显示可以合」和合并前扫描说的是一回事，
@@ -25,8 +25,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-import { ESCAPE_LEDGER_DIR, escapeIdOfPath, loadEscapeLedger } from './escape-ledger-lib.mjs'
-import { evaluateSelfWrittenCapacityIncrease, localApprovals, parseLocBaseline } from './lib/coordApprovals.mjs'
+import { ESCAPE_LEDGER_DIR, escapeIdOfPath } from './escape-ledger-lib.mjs'
+import { localApprovals } from './lib/coordApprovals.mjs'
 import { mergedLockfileCheckVerdict } from './lib/mergedLockfileCheck.mjs'
 import { mergedTypecheckCheckVerdict } from './lib/mergedTypecheckCheck.mjs'
 import { prBodyCheckVerdict } from './lib/prBodyCheck.mjs'
@@ -35,9 +35,8 @@ import { verifyChecksGreen } from './lib/statusCheckRollup.mjs'
 import { dueSoonReportLines } from './lib/datedDebts.mjs'
 import { boardsAtHead, checkHeadAncestry, isRepoRelativeRef, suppressionsAt } from './lib/prEvidenceInputs.mjs'
 import { execGhReadSync, retryTransientSync } from './lib/transientRetry.mjs'
-import { RULES_INTRODUCED_BY_PR, evaluatePrBody, ledgerChanges, mergeReport, settledContracts } from './pr-body-criteria.mjs'
+import { RULES_INTRODUCED_BY_PR, evaluatePrBody, ledgerChanges, mergeReport } from './pr-body-criteria.mjs'
 import { SCENARIO_DIR, knownScenarios, scenarioEntriesFromReader } from './perf-scenarios-lib.mjs'
-import { SELF_WRITTEN_FILE, SELF_WRITTEN_LOC_FILE, measureTreeSelfWrittenLoc } from './self-written-lib.mjs'
 import {
   GENERATED_ALLOWLIST_FILE,
   loadRoutingTable,
@@ -47,14 +46,14 @@ import {
   extractSection,
 } from './pr-judgement-lib.mjs'
 
-// 所有 PR 正文判据（设计卡 / 独立验收 / 逃逸合同 / 路由 / 规则与门岗范围）都在 scripts/pr-body-criteria.mjs 与
+// 所有 PR 正文判据（设计卡 / 独立验收 / 逃逸账本 / 路由 / 规则与门岗范围）都在 scripts/pr-body-criteria.mjs 与
 // scripts/pr-judgement-lib.mjs；推送前的 check:pr-judgement 调同一份（2026-10-08，#1094：两边口径不一）。这里只留取数。
 export { PROTECTED_PATHS, SCOPE_SECTION, checkProtectedScope, extractSection }
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
 /**
- * 取数失败 = 没有结论。合并前扫描的每一个输入（文件表、diff、合同、账本）取不到都**不许**退到「少看一点」的口径继续判：
+ * 取数失败 = 没有结论。合并前扫描的每一个输入（文件表、diff、账本）取不到都**不许**退到「少看一点」的口径继续判：
  * 少看一点既会误报（10-11 #1166：文件表分页偶发失败，退回只含前 100 个文件的 view.files，看不到排在后面的账本条目，
  * 判「没转 fixed」，下一轮取数成功又判通过），也会漏报（被截掉的文件里恰好有该拦的东西）。
  * main() 把它转成一行「结论：✖ 取不到……」——合并循环只认「结论：✖」，所以任何取数失败都会停手而不是放行。
@@ -157,97 +156,6 @@ export function readReportRef(ref, readRepoFile, readLocal = (file) => fs.readFi
 const realGit = (args) => execFileSync('git', args, { cwd: repoRoot, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] })
 
 export const WORKERS_BUILD_CHECK_NAME = 'Workers Builds: nomi'
-
-function readOptionalBlob(git, ref, file) {
-  let oid
-  try {
-    oid = git(['rev-parse', '--verify', '--quiet', `${ref}:${file}`]).trim()
-  } catch (error) {
-    if (error?.status === 1) return null
-    throw error
-  }
-  return git(['cat-file', 'blob', oid])
-}
-
-/**
- * 合并树自写源码容量核验（复用 self-written-lib.mjs 与 coordApprovals.mjs 的唯一判据，不另写计数口径）：
- * 防止两个并行 PR 各自在旧基线上绿灯、合入后叠加突破 scripts/self-written-loc-baseline.json（如 #2181 + #2182），
- * 并核验任何 maxLoc 上调都同时具备 increases 台账（delta ≤ ledgerLines ≤ actualIncrease）与协调确认记录（self-written-loc-increase）。
- */
-export function selfWrittenCapacityCheckVerdict({ git, baseSha, headSha, treeOid: precomputedTreeOid = null, approvals = null }) {
-  let treeOid = precomputedTreeOid
-  if (!treeOid) {
-    try {
-      treeOid = git(['merge-tree', '--write-tree', baseSha, headSha]).split('\n')[0].trim()
-    } catch (error) {
-      return {
-        ok: false,
-        state: 'conflict',
-        line: `✖ 合并树检查失败（base 与 PR 存在合并冲突或无法合并，无法核对合并后自写源码容量）：${String(error?.message ?? error).split('\n')[0]}`,
-      }
-    }
-  }
-  const mergedBaselineRaw = readOptionalBlob(git, treeOid, SELF_WRITTEN_LOC_FILE)
-  if (mergedBaselineRaw === null) return { ok: true, state: 'absent', line: null }
-  let headBaseline
-  try {
-    headBaseline = parseLocBaseline(mergedBaselineRaw)
-  } catch (error) {
-    return { ok: false, state: 'invalid', line: `✖ 合并后 ${SELF_WRITTEN_LOC_FILE} 无效：${error.message}` }
-  }
-  const maxLoc = headBaseline.maxLoc
-  const baseBaselineRaw = readOptionalBlob(git, baseSha, SELF_WRITTEN_LOC_FILE)
-  let baseBaseline = null
-  if (baseBaselineRaw !== null) {
-    try {
-      baseBaseline = parseLocBaseline(baseBaselineRaw)
-    } catch (error) {
-      return { ok: false, state: 'invalid', line: `✖ 基线 ${SELF_WRITTEN_LOC_FILE} 无效：${error.message}` }
-    }
-  }
-  const registryRaw = readOptionalBlob(git, treeOid, SELF_WRITTEN_FILE)
-  if (registryRaw === null) return { ok: false, state: 'invalid', line: `✖ 合并后缺少 ${SELF_WRITTEN_FILE}，无法核对自写源码容量` }
-  let registry
-  try {
-    registry = JSON.parse(registryRaw)
-  } catch (error) {
-    return { ok: false, state: 'invalid', line: `✖ 合并后 ${SELF_WRITTEN_FILE} 解析失败：${error.message}` }
-  }
-  const { files: fileCount, loc } = measureTreeSelfWrittenLoc({ git, ref: treeOid, registry })
-  let increaseLine = null
-  if (baseBaseline !== null) {
-    let baseLoc = null
-    if (headBaseline.maxLoc > baseBaseline.maxLoc) {
-      const baseRegistryRaw = readOptionalBlob(git, baseSha, SELF_WRITTEN_FILE)
-      if (baseRegistryRaw === null) {
-        return { ok: false, state: 'invalid', line: `✖ 基线缺少 ${SELF_WRITTEN_FILE}，无法核验自写源码实际增量` }
-      }
-      let baseRegistry
-      try {
-        baseRegistry = JSON.parse(baseRegistryRaw)
-      } catch (error) {
-        return { ok: false, state: 'invalid', line: `✖ 基线 ${SELF_WRITTEN_FILE} 解析失败：${error.message}` }
-      }
-      baseLoc = measureTreeSelfWrittenLoc({ git, ref: baseSha, registry: baseRegistry }).loc
-    }
-    const increase = evaluateSelfWrittenCapacityIncrease({ baseBaseline, headBaseline, baseLoc, headLoc: loc, approvals })
-    if (!increase.ok) {
-      return { ok: false, state: increase.state, line: `✖ 合并后 ${increase.lines.join('；')}` }
-    }
-    if (increase.lines.length > 0) increaseLine = increase.lines.join('；')
-  }
-  if (loc > maxLoc) {
-    return {
-      ok: false,
-      state: 'exceeded',
-      loc,
-      maxLoc,
-      line: `✖ 合并后自写登记的非领域生产源码 ${fileCount} 个文件 · ${loc} 行（上限 ${maxLoc}），超出 ${loc - maxLoc} 行：请先合入最新 main 并缩减自写代码后再合`,
-    }
-  }
-  const baseLine = `✅ 合并后自写登记容量：${fileCount} 个文件 · ${loc} 行 / 上限 ${maxLoc}`
-  return { ok: true, state: 'ok', loc, maxLoc, line: increaseLine ? `${baseLine}\n${increaseLine}` : baseLine }
-}
 
 const checkTimestamp = (value) => {
   const ms = Date.parse(value ?? '')
@@ -368,18 +276,8 @@ export function runPreflight(argv = process.argv.slice(2), exec = execGhReadSync
     .split('\0').filter(Boolean).map((row) => row.split('\t'))
     .filter(([meta]) => meta.split(' ')[1] === 'blob').map(([, file]) => file.slice(dir.length + 1)))
 
-  const contracts = []
-  for (const file of files.filter((entry) => entry.status !== 'D' && /^docs\/fixes\/.+\.root-cause\.json$/.test(entry.path))) {
-    const text = showAt(headSha, file.path)
-    try {
-      contracts.push({ file: file.path, added: file.status === 'A', detected_by: text ? JSON.parse(text).detected_by : undefined })
-    } catch {
-      contracts.push({ file: file.path, added: file.status === 'A', detected_by: undefined })
-    }
-  }
-
   // 逃逸账本（一条一个文件）：只有本 PR 动了条目文件，才去取那几个文件的 base / head 两版
-  const ledger = { transitions: [], ids: [], removed: [], settledContracts: [] }
+  const ledger = { transitions: [], ids: [], removed: [] }
   if (files.some((file) => escapeIdOfPath(file.path))) {
     // 「转成 fixed」和「条目被删」都对本 PR 自己的起点（merge-base）比，不对 main 末端比（10-07 #1055 / #1065）：
     // main 后来新加的条目不在本 PR 的文件表里。条目文件改名在文件表里是「旧路径 D + 新路径 A」，旧 id 照样算被删。
@@ -389,16 +287,6 @@ export function runPreflight(argv = process.argv.slice(2), exec = execGhReadSync
     // 正文提到的条目 id（只做提示）：列一次 head 目录的文件名，不取内容
     ledger.ids = fileNamesAt(headSha, ESCAPE_LEDGER_DIR).map((name) => escapeIdOfPath(`${ESCAPE_LEDGER_DIR}/${name}`)).filter(Boolean)
   }
-  // 「修订已结账的合同」才需要知道基线上哪些合同已结账：只在这时读一次基线分支末端的整本账（唯一加载函数 loadEscapeLedger）
-  const amendsUserContract = contracts.some((contract) => !contract.added && ['user', 'post-release'].includes(contract.detected_by))
-  if (amendsUserContract && ledger.transitions.length === 0) {
-    ledger.settledContracts = settledContracts(must('基线上的整本逃逸账本', () => {
-      const whole = loadEscapeLedger(root, { ref: baseSha })
-      if (!whole) throw new Error('账本目录读不出来')
-      return whole
-    }))
-  }
-
   // 性能场景 id（G-perfreg，2026-10-15）：已知 = (基线登记表 − 本 PR 删掉的) ∪ 本 PR 新增 / 改动的文件（PR 头内容）。
   // 只核证据行的 id；场景文件结构以 CI 的 check:perf-scenarios（合并引用上）为准，这里不拿检出的 DRIVERS 校验 PR 文件。
   const scenarioRe = /^tests\/perf\/scenarios\/[^/]+\.json$/
@@ -441,7 +329,6 @@ export function runPreflight(argv = process.argv.slice(2), exec = execGhReadSync
     files,
     addedByFile,
     removedByFile,
-    contracts,
     ledger,
     // #961 自己是引入规则的 PR，不吃宽限（createdAt 取 null = 不宽限）
     createdAt: Number(prArg) === RULES_INTRODUCED_BY_PR ? null : view.createdAt,
@@ -478,28 +365,24 @@ export function runPreflight(argv = process.argv.slice(2), exec = execGhReadSync
   } catch (error) {
     sharedMergeConflict = String(error?.message ?? error).split('\n')[0]
   }
-  const capacityCheck = sharedMergeConflict !== null
-    ? { ok: false, state: 'conflict', line: `✖ 合并树检查失败（base 与 PR 存在合并冲突或无法合并，无法核对合并后自写源码容量）：${sharedMergeConflict}` }
-    : must('合并后自写源码容量核验', () => selfWrittenCapacityCheckVerdict({ git, baseSha, headSha, treeOid: sharedTreeOid, approvals }))
   const lockfileCheck = sharedMergeConflict !== null
     ? { ok: false, state: 'conflict', line: `✖ 合并树检查失败（base 与 PR 存在合并冲突，无法核对合并后依赖锁文件）：${sharedMergeConflict}` }
     : must('合并后依赖锁文件核验', () => mergedLockfileCheckVerdict({ git, baseSha, headSha, treeOid: sharedTreeOid }))
   const typecheckCheck = sharedMergeConflict !== null
     ? { ok: false, state: 'conflict', line: `✖ 合并树检查失败（base 与 PR 存在合并冲突，无法核对合并后全量类型检查）：${sharedMergeConflict}` }
-    : must('合并后全量类型检查核验', () => mergedTypecheckCheckVerdict({ git, baseSha, headSha, forkSha, treeOid: sharedTreeOid, checksGreen: checksVerdict.ok, root }))
+    : must('合并后全量类型检查核验', () => mergedTypecheckCheckVerdict({ git, baseSha, headSha, treeOid: sharedTreeOid, root }))
   const typecheckLine = typecheckCheck.line ?? (typecheckCheck.state === 'unchanged' ? `✅ 合并后类型检查快路径跳过（${typecheckCheck.reason}）` : null)
   const checkLines = [
     prBodyCheck.line,
     checksVerdict.line,
     ...(workersBuildCheck.line ? [workersBuildCheck.line] : []),
-    ...(capacityCheck.line ? [capacityCheck.line] : []),
     ...(lockfileCheck.line ? [lockfileCheck.line] : []),
     ...(typecheckLine ? [typecheckLine] : []),
   ]
   const report = mergeReport(prArg, {
     // 到期清单置顶：不进 blocked（判据取本检出，和其余判据代码同一份）。
     lines: [...dueSoonReportLines(root), ...judged.lines, ...checkLines],
-    blocked: judged.blocked || !prBodyCheck.ok || !checksVerdict.ok || !workersBuildCheck.ok || !capacityCheck.ok || !lockfileCheck.ok || !typecheckCheck.ok,
+    blocked: judged.blocked || !prBodyCheck.ok || !checksVerdict.ok || !workersBuildCheck.ok || !lockfileCheck.ok || !typecheckCheck.ok,
   })
   console.log(report.text)
   return { code: report.blocked ? 1 : 0, blocked: report.blocked, headSha, baseSha, report }

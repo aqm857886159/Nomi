@@ -15,7 +15,6 @@
   "status": "fixed",
   "fixedInPr": 1916,
   "manualReview": "reviewed",
-  "rootCauseContract": "docs/fixes/2026-12-13-agent-ipc-models-and-error-masking.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "electron/agentLane/laneDesktopAvailableModels.test.ts"

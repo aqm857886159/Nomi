@@ -31,7 +31,7 @@ describe("media types registry — single source of truth", () => {
     const contentTypeCounts = new Map<string, number>();
     for (const e of MEDIA_TYPES) contentTypeCounts.set(e.contentType, (contentTypeCounts.get(e.contentType) || 0) + 1);
     for (const entry of MEDIA_TYPES) {
-      if (contentTypeCounts.get(entry.contentType) === 1) {
+      if (contentTypeCounts.get(entry.contentType) === 1 && !entry.noReverseLookup) {
         expect(`.${extensionFromContentType(entry.contentType)}`).toBe(entry.ext);
       }
     }

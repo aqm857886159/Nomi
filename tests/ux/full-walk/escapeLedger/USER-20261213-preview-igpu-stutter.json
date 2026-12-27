@@ -11,7 +11,6 @@
   "status": "fixed",
   "fixedInPr": 1913,
   "manualReview": "reviewed",
-  "rootCauseContract": "docs/fixes/2026-12-13-preview-igpu-stutter.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "src/workbench/preview/previewPlaybackClockSync.test.tsx"

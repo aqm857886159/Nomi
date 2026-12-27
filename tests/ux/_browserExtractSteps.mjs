@@ -156,7 +156,7 @@ async function installOutboundCounter(app) {
     const channels = process.getBuiltinModule('node:diagnostics_channel')
     channels.subscribe('undici:request:create', ({ request }) => {
       if (request?.method !== 'POST') return
-      if (/\/chat\/completions|\/v1\/messages|generateContent|\/responses/.test(String(request.path ?? ''))) counts.model += 1
+      if (/\/chat\/completions|\/v1\/messages|[gG]enerateContent|\/responses/.test(String(request.path ?? ''))) counts.model += 1
       else counts.other += 1
     })
   })

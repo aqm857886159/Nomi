@@ -60,6 +60,16 @@ const PARAMS: ModelParameterControl[] = [
   // 要加得连 electron/catalog/kieSeedance25.ts 的 body 和存量用户的 mapping 一起改，另开一件。
 ];
 
+// fal 专属参数（B 分层 vendorParams）：fal `bytedance/seedance-2.5` 比例枚举为 `"auto"`（非 `"adaptive"`，发 `"adaptive"` 422）、
+// 清晰度原生含 480p/720p/1080p/4k、支持 bitrate_mode(standard|high)，且无 return_last_frame 字段。
+const FAL_PARAMS: ModelParameterControl[] = [
+  { key: "resolution", label: "清晰度", type: "select", options: toOptions(["480p", "720p", "1080p", "4k"]), defaultValue: "720p" },
+  { key: "aspect_ratio", label: "比例", type: "select", options: toOptions(["auto", "16:9", "9:16", "1:1", "4:3", "3:4", "21:9"]), defaultValue: "auto" },
+  { key: "duration", label: "时长", type: "number", options: [], min: 4, max: 30, defaultValue: 5 },
+  { key: "generate_audio", label: "生成音频", type: "boolean", options: [], defaultValue: true },
+  { key: "bitrate_mode", label: "码率模式", type: "select", options: [{ value: "standard", label: "标准" }, { value: "high", label: "高码率" }], defaultValue: "standard" },
+];
+
 export const SEEDANCE_2_5_ARCHETYPE: ModelArchetype = {
   id: "seedance-2.5",
   family: "seedance",
@@ -99,6 +109,7 @@ export const SEEDANCE_2_5_ARCHETYPE: ModelArchetype = {
       promptRequired: true,
       slots: [],
       params: PARAMS,
+      vendorParams: { fal: FAL_PARAMS },
       transportTaskKind: "text_to_video",
     },
     {
@@ -109,6 +120,7 @@ export const SEEDANCE_2_5_ARCHETYPE: ModelArchetype = {
       promptRequired: true,
       slots: [{ kind: "first_frame", label: "首帧", min: 1, max: 1 }],
       params: PARAMS,
+      vendorParams: { fal: FAL_PARAMS },
     },
     {
       id: "firstlast",
@@ -121,6 +133,7 @@ export const SEEDANCE_2_5_ARCHETYPE: ModelArchetype = {
         { kind: "last_frame", label: "尾帧", min: 1, max: 1 },
       ],
       params: PARAMS,
+      vendorParams: { fal: FAL_PARAMS },
     },
     {
       // 多模态参考：kie 文档示例实证 reference_image_urls / reference_video_urls / reference_audio_urls
@@ -145,6 +158,7 @@ export const SEEDANCE_2_5_ARCHETYPE: ModelArchetype = {
       ],
       transportTaskKind: "image_to_video",
       params: PARAMS,
+      vendorParams: { fal: FAL_PARAMS },
     },
   ],
 };

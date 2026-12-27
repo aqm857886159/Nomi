@@ -20,7 +20,6 @@
     "59c836ee8",
     "62932ad80"
   ],
-  "rootCauseContract": "docs/fixes/2026-10-23-rich-text-controls-single-source.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "src/workbench/common/richTextActions.structure.test.ts"

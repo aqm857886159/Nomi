@@ -17,7 +17,6 @@
   "completionCommits": [
     "44dec5632"
   ],
-  "rootCauseContract": "docs/fixes/2026-10-10-empty-node-ratios.root-cause.json",
   "fixedInPr": 1164,
   "classCheck": {
     "kind": "matrix",

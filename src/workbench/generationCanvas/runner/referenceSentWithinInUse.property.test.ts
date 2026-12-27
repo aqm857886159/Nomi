@@ -227,17 +227,9 @@ function seededTransport(modelKey: string, vendorKey: string, archetypeId: strin
 
 /** 档案没声明、内置请求体里有的供应商标量参数（不是参考素材）。每条写理由；台账不留死条目（下面有一条断言）。 */
 const UNDECLARED_SCALAR_BODY_KEYS: Readonly<Record<string, string>> = {
-  num_images: 'fal 图片接口的出图张数（整数）；档案没有数量参数',
-  bitrate_mode: 'fal Seedance 2.5 的码率档位（枚举，官方默认 standard）',
-  enable_safety_checker: 'fal 的安全审查开关（布尔）',
-  enable_texture: 'fal hitem3d 是否出贴图（布尔）',
   end_user_id: 'fal Seedance 2.5 的终端用户标识（供应商侧风控用的 id，不是素材）',
-  export_format: 'fal hitem3d 的导出格式（枚举）',
-  face_count: 'fal hitem3d 的面数（整数）',
   model_parameters: '秘塔 HappyWan 的嵌套非参考参数对象（generate_audio / seed / output_format）',
   prompt_expansion_mode: 'fal MiniMax H3-Max 的提示词扩写档位（枚举）',
-  shading: 'fal hitem3d 的着色方式（枚举）',
-  shot_type: 'fal Kling V3 Pro 的镜头类型（枚举）',
 }
 
 /** 声明过的非参考参数键（来源见上）。 */

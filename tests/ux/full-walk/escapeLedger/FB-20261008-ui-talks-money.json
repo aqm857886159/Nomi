@@ -32,7 +32,6 @@
     "00b3932be",
     "a4a77e844"
   ],
-  "rootCauseContract": "docs/fixes/2026-10-07-money-copy-truth.root-cause.json",
   "fixedInPr": 1099,
   "classCheck": {
     "kind": "matrix",

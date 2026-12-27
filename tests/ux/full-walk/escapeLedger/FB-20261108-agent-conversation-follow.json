@@ -24,7 +24,6 @@
     "08f7803930f787c977451dca4c0a3fda58c118f0",
     "c6f87434ce7568b93578fa6dc3a575ec140a9c0e"
   ],
-  "rootCauseContract": "docs/fixes/2026-11-09-agent-conversation-stick-to-bottom.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "tests/ux/agent-conversation-follow.walk.mjs"

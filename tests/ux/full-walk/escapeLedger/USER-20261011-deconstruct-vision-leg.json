@@ -16,7 +16,6 @@
     "docs/evidence/2026-10-11-canvas-ux-8/s1-shot-table-vision-en-dark.png"
   ],
   "completionCommits": [],
-  "rootCauseContract": "docs/fixes/2026-10-11-deconstruct-vision-leg.root-cause.json",
   "fixedInPr": 1171,
   "classCheck": {
     "kind": "matrix",
