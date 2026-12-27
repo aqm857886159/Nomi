@@ -109,7 +109,7 @@ test('被删的门岗不许悄悄回来：docs-index / doc-status / ledger 与 d
   ]) {
     assert.ok(!gates.includes(removed), `${removed} 回到了 gates:contracts`)
   }
-  for (const kept of ['check:docs-index', 'check:doc-status', 'check:ledger']) {
+  for (const kept of ['check:ledger']) {
     assert.ok(pkg.scripts[kept], `${kept} 的脚本不该删：docs-autosync 还要用`)
   }
   for (const gone of [

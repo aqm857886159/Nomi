@@ -217,11 +217,6 @@
       "kind": "debt"
     },
     {
-      "file": "scripts/overlay-loc-baseline.json",
-      "gate": "check:tokens",
-      "kind": "capacity"
-    },
-    {
       "file": "scripts/overlay-z-baseline.json",
       "gate": "check:tokens",
       "kind": "debt"
