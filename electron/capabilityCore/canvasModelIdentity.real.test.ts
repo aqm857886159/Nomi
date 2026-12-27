@@ -14,7 +14,7 @@ const state = applyBuiltinSeeds(
   { version: 4, vendors: [], models: [], mappings: [], apiKeysByVendor: {} },
   "2026-09-22T00:00:00.000Z",
 ).state;
-/** 生产里递进来的就是这一份（`core.addProjectNodes` → `listAvailableModels()`）。 */
+/** 与生产里递进来的同一个来源（`canvasNodeAdmission` 取的那一版目录，也由 `deriveModelListing` 投影）。 */
 const listing: ModelIdentityRow[] = deriveModelListing(state);
 
 const pick = (kind: string): ModelIdentityRow => {

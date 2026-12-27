@@ -302,8 +302,7 @@ test('SM-gates-B2 锁死受控主人白名单、package.json 禁包与 dependenc
   ])
   assert.deepEqual([...PRODUCTION_GENERATE_NODE_HOMES], ['electron/productionRun/productionRunE2eFixture.ts'])
   assert.deepEqual([...FROZEN_JUDGMENT_HOMES], [
-    'electron/capabilityCore/anchorBible.ts',
-    'src/workbench/generationCanvas/model/anchorBibleKeys.ts',
+    'electron/shared/canvas/anchorBible.ts',
   ])
   assert.deepEqual(Object.keys(MODEL_IDENTITY_FROZEN_ALLOWLIST).sort(), [
     'src/workbench/ai/assistantModelIdentity.ts',

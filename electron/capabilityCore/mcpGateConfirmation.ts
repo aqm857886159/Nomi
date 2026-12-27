@@ -31,8 +31,8 @@ export type GenerationGateChallengeProjection = {
   /** P4 S3a — optional multi-shot projection: present → multi-shot card, absent → flat single-shot card (mcpProtocol). */
   shots?: MultiShotGateProjection
   /**
-   * 2026-09-10：这次确认是不是「以后 ¥X 内别再逐镜问」（降到 budget_only）。present ⇒ 摘要里加那句话，
-   * 并把标题换成信任降档的口吻——用户要一眼看出他答的是「这一次」还是「以后」。
+   * 这次确认是不是降到 budget_only。present ⇒ 标题和摘要换成信任降档的口吻——用户要一眼看出他答的是
+   * 「这一次」还是「以后」。降档只让创意方向和样片不再停，花钱照样每次问，所以话里不许诺「¥X 内不再问」。
    */
   trustGrant?: { currency: string; maximum: number }
   handoff?: Record<string, unknown> // Opaque server handoff data. It never belongs in user-facing copy.
@@ -104,12 +104,11 @@ export function spendConfirmationMessage(challenge: GenerationGateChallengeProje
   const currency = challenge.currency || ''
   const unknown = challenge.unknownShotCount ?? 0
   const lines = challenge.shots?.shots.length ? shotPriceLines(challenge.shots, locale) : [`· ${challenge.model}`]
-  const limit = challenge.trustGrant && `${challenge.trustGrant.currency}${challenge.trustGrant.maximum}`
   const project = challenge.projectName
     ? desktopT('spend.project', { name: challenge.projectName }, locale)
     : desktopT('spend.current', {}, locale)
-  const head = limit
-    ? desktopT('spend.grant', { project, limit }, locale)
+  const head = challenge.trustGrant
+    ? desktopT('spend.grant', { project }, locale)
     : desktopT('spend.generate', {
         project, model: challenge.model, summary: challenge.shotSummary || desktopT('spend.shot', {}, locale),
       }, locale)
@@ -120,8 +119,8 @@ export function spendConfirmationMessage(challenge: GenerationGateChallengeProje
     : unknown > 0
       ? desktopT('spend.subtotal', { amount, unknown }, locale)
       : desktopT('spend.total', { amount }, locale)
-  const tail = limit
-    ? desktopT('spend.scope', { total, limit }, locale)
+  const tail = challenge.trustGrant
+    ? desktopT('spend.scope', { total }, locale)
     : desktopT(unknown > 0 ? 'spend.acceptUnknown' : 'spend.summary', { total }, locale)
   return [head, ...lines, tail].join('\n')
 }
