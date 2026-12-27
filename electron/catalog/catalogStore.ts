@@ -203,6 +203,10 @@ export function registerCatalogBroadcaster(broadcast: (channel: string, snapshot
 function writeCatalog(state: CatalogState): CatalogState { file.assertCatalogWritable(); config.writeConfigFileAtomic(file.catalogPath(), state); return state; }
 function commitCatalogChange(state: CatalogState): void {
   writeCatalog(state);
+  republishCatalog();
+}
+/** 盘上没变、可用性变了（停用名单换了一份）也算新的一版：按版本缓存的读者全部重算，界面收到新的一份。 */
+export function republishCatalog(): void {
   catalogReadCache = null;
   catalogSnapshotRevision += 1;
   lastSnapshotToken = null;

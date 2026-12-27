@@ -22,7 +22,7 @@ import { assertNever } from '../../../../electron/shared/contracts/remoteState'
 import { listWorkbenchSkills, type SkillListItemDto } from '../../api/skillApi'
 import { skillForKey, skillLabelForKey } from '../../skillLibrary/skillDisplay'
 import { onSkillLibraryChanged } from '../../skillLibrary/skillLibraryChanged'
-import { decodeModelIdentity, encodeModelIdentity, filterUsableAssistantTextModels, labelForModel, reconcileAssistantModelPref } from '../assistantModelIdentity'
+import { decodeModelIdentity, encodeModelIdentity, filterUsableAssistantTextModels, pausedAssistantTextModels, labelForModel, reconcileAssistantModelPref } from '../assistantModelIdentity'
 import { getAssistantModelPref, setAssistantModelPref } from '../assistantModelPref'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { useLiveTimelineAgentStep } from '../../timeline/agent/timelineAgentEdits'
@@ -148,8 +148,9 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
   const spend = useAgentPanelSpendCard(snapshot.spend)
   const primaryPending = snapshot.active.pending
   const catalogState = useCatalogStoreState()
-  const { models, vendors, generationModels } = React.useMemo<{
+  const { models, pausedModels, vendors, generationModels } = React.useMemo<{
     models: readonly ModelCatalogModelDto[]
+    pausedModels: readonly ModelCatalogModelDto[]
     vendors: Readonly<Record<string, string>>
     generationModels: readonly ModelCatalogModelDto[]
   }>(() => {
@@ -166,12 +167,13 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
           return assertNever(catalogState)
       }
     })()
-    if (!snap) return { models: [], vendors: {}, generationModels: [] }
+    if (!snap) return { models: [], pausedModels: [], vendors: {}, generationModels: [] }
     const enabledModels = snap.models.filter((row) => row.enabled)
     const textRows = enabledModels.filter((row) => row.kind === 'text')
     const genRows = Object.freeze(enabledModels.filter((row) => row.kind === 'image' || row.kind === 'video'))
     return {
       models: filterUsableAssistantTextModels(textRows),
+      pausedModels: pausedAssistantTextModels(textRows),
       vendors: Object.fromEntries(snap.vendors.map((row) => [row.key, row.name])),
       generationModels: genRows,
     }
@@ -195,9 +197,9 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
   }, [])
 
   const catalogReady = catalogState.status === 'ready' && catalogState.data.fullModelsLoaded
-  const reconcileStoredPref = React.useCallback((usable: readonly ModelCatalogModelDto[]) => {
+  const reconcileStoredPref = React.useCallback((usable: readonly ModelCatalogModelDto[], paused: readonly ModelCatalogModelDto[]) => {
     const currentPref = getAssistantModelPref()
-    const reconciled = reconcileAssistantModelPref(currentPref, usable)
+    const reconciled = reconcileAssistantModelPref(currentPref, usable, paused)
     if (reconciled.kind === 'clear') {
       // 目录里已经没有这个模型（也没有登记过的后继）：清掉偏好，别让钮上继续显示一个按不动的名字。
       if (currentPref !== null) setAssistantModelPref(null)
@@ -213,15 +215,15 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
 
   React.useEffect(() => {
     if (!catalogReady) return
-    reconcileStoredPref(models)
+    reconcileStoredPref(models, pausedModels)
     const onPrefChange = (): void => {
-      reconcileStoredPref(models)
+      reconcileStoredPref(models, pausedModels)
     }
     window.addEventListener('nomi:assistant-model-changed', onPrefChange)
     return () => {
       window.removeEventListener('nomi:assistant-model-changed', onPrefChange)
     }
-  }, [catalogReady, models, reconcileStoredPref])
+  }, [catalogReady, models, pausedModels, reconcileStoredPref])
 
   const reloadModels = React.useCallback(() => {
     notifyModelOptionsRefresh('all')
@@ -241,7 +243,7 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
     return onSkillLibraryChanged(reloadSkills)
   }, [reloadSkills])
 
-  const selectedModel = models.find((model) => encodeModelIdentity(model) === selectedModelId)
+  const selectedModel = [...models, ...pausedModels].find((model) => encodeModelIdentity(model) === selectedModelId)
     ?? models.find((model) => model.vendorKey === snapshot.active.model?.provider
       && (model.modelKey === snapshot.active.model.modelId || model.modelAlias === snapshot.active.model.modelId))
   const modelLabel = selectedModel

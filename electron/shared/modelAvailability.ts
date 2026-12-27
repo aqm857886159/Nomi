@@ -35,6 +35,8 @@ export const MODEL_UNUSABLE_REASONS = [
   "vendor_disabled",
   /** 这一行模型自己被停用。 */
   "model_disabled",
+  /** 名单里停住的模型（electron/update/pausedFeatures.ts）：创作者能做的是换一个，修好会自己回来。 */
+  "model_paused",
   /**
    * 目录发布资格不成立：适配器没有任何可执行 mapping/脚本。
    * 这是 MCP 接入走到一半停下时**最常见**的一档——模型行在、启用着、钥匙也在，就是没发布。
@@ -74,6 +76,8 @@ export type ModelAvailabilityInput = {
    * 的本地家（ComfyUI）根本没有钥匙可解，急切求值会去解一把陈旧密文并吐一行假的解密失败日志。
    */
   credentialStatus: () => ApiKeyDecryptStatus;
+  /** 这一行此刻在不在停用名单上。 */
+  paused?: boolean;
   /** 发布资格的证据（mapping 表）。与 `derivePublishedExecution` 同一份输入，不另算一遍。 */
   evidence?: PublishedExecutionEvidence;
 };
@@ -82,7 +86,7 @@ export type ModelAvailabilityInput = {
  * 纯函数：一条模型 + 它的供应商 + 这家钥匙的健康度 → 能不能用（不能就说清是哪一档）。
  *
  * 顺序是**用户该先修哪个**的顺序，不是代码顺手的顺序：供应商没了/停了 → 声明缺字段 →
- * 就算打开也没有请求格式 → 模型停了 → 钥匙。反过来（先报「没钥匙」）会把人送去填一把根本不缺的 key。
+ * 就算打开也没有请求格式 → 模型停了 → 名单停住了 → 钥匙。反过来（先报「没钥匙」）会把人送去填一把根本不缺的 key。
  *
  * 「缺格式」排在「模型被关」前面（D-1117-delete-verification，协调 2026-11-18 批）：`enabled:false`
  * 有三个写口是系统写的（没格式时强制关、非文本登记时先关、格式没编出来保持关），不是创作者关的。
@@ -100,6 +104,7 @@ export function deriveModelAvailability(input: ModelAvailabilityInput): ModelAva
     return { usable: false, reason: "model_unpublished" };
   }
   if (!model.enabled) return { usable: false, reason: "model_disabled" };
+  if (input.paused) return { usable: false, reason: "model_paused" };
   if (vendor.authType === "none") return USABLE;
   switch (credentialStatus()) {
     case "ok":

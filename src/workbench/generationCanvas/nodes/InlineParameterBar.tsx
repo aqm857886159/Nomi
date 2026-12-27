@@ -189,6 +189,8 @@ export default function InlineParameterBar({
   const modelSelectValue = unavailableModel ? SAVED_MODEL_VALUE : forceLeadingModelSelected && leadingModelOption ? '' : modelSelect.modelValue
   const neverTruncateModel = Boolean(leadingModelOption?.neverTruncate && modelSelectValue === '')
   const retiredLabel = t('generationCommon.parameters.retired')
+  // 选着的模型被名单停住：名字留着、后面跟那句话，发送键灰着（价钱照印）。换一个就好；已经发出去的不受影响。
+  const pausedSentence = unavailableModel?.paused ? t('common.modelPaused') : undefined
   const mergedModelOptions = React.useMemo(() => {
     const base = leadingModelOption ? [{ value: '', ...leadingModelOption }, ...modelSelect.modelOptions] : modelSelect.modelOptions
     if (!unavailableModel) return base
@@ -198,9 +200,10 @@ export default function InlineParameterBar({
     const savedRow: NomiSelectOption = {
       value: SAVED_MODEL_VALUE, label: unavailableLabel, icon: unavailableModel.icon, disabled: true, dividerAfter: true,
       ...(unavailableModel.retired ? { trailing: retiredLabel, trailingTone: 'danger' as const, boardAnchor: 'retired.node-model-row' } : {}),
+      ...(pausedSentence ? { description: pausedSentence, boardAnchor: 'paused.model-row' } : {}),
     }
     return [savedRow, ...base]
-  }, [leadingModelOption, modelSelect.modelOptions, unavailableModel, retiredLabel])
+  }, [leadingModelOption, modelSelect.modelOptions, unavailableModel, retiredLabel, pausedSentence])
   const panelControls = footer ? renderedControls.filter((control) => parameterPlacement(control) === 'panel') : renderedControls
   const advancedControls = footer ? renderedControls.filter((control) => parameterPlacement(control) === 'advanced') : []
   const advancedChanged = advancedControls.some((control) => controlDiffersFromDefault(control, meta))
@@ -431,8 +434,9 @@ export default function InlineParameterBar({
               {footer.send ? (
                 <ComposerSendButton
                   {...footer.send}
+                  {...(pausedSentence ? { title: pausedSentence } : {})}
                   disabled={
-                    footer.send.disabled
+                    footer.send.disabled || Boolean(pausedSentence)
                     || (emptyCatalog && (
                       modelCatalogStatus.status === 'loading'
                       || modelCatalogStatus.status === 'api_unreachable'
@@ -550,9 +554,9 @@ export default function InlineParameterBar({
           placeholder={t('generationCommon.parameters.selectModel')}
           triggerMaxWidth={yielding || neverTruncateModel ? undefined : wrap ? 260 : 200}
           triggerWrap={yielding}
-          boardAnchor={unavailableModel?.retired ? 'retired.node-model-chip' : modelChipBoardAnchor ?? 'bar.model'}
+          boardAnchor={unavailableModel?.retired ? 'retired.node-model-chip' : pausedSentence ? 'paused.model-chip' : modelChipBoardAnchor ?? 'bar.model'}
           className={modelChipClass}
-          triggerBadge={unavailableModel?.retired ? { text: retiredLabel, tone: 'danger' } : undefined}
+          triggerBadge={unavailableModel?.retired ? { text: retiredLabel, tone: 'danger' } : pausedSentence ? { text: pausedSentence, tone: 'muted' } : undefined}
           value={modelSelectValue}
           options={mergedModelOptions}
           onChange={(id) => (id || !leadingModelOption ? modelSelect.onModelPick(id) : onModelChange(''))}

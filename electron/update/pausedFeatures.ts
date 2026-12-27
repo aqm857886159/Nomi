@@ -1,4 +1,4 @@
-// 「哪几样暂时停用、哪次更新不推给这台电脑」只在这里答。名单从哪来、多久取一次在 pausedFeaturesFeed.ts。
+// 「哪几样功能、哪个模型暂时停用，哪次更新不推给这台电脑」只在这里答。名单从哪来、多久取一次在 pausedFeaturesFeed.ts。
 //
 // 停的只是「开新的」：正在跑的活照常跑完落地，花了的钱照常结算，取消和查看都不问这里。
 // 拿不准一律当没停：没取到过、存着的超过一天、电脑的钟对不上，都照常能用。
@@ -20,6 +20,11 @@ export function pausedNow(): PausedList {
 
 export function isFeaturePaused(feature: PausableFeature): boolean {
   return pausedNow().pausedFeatures.includes(feature);
+}
+
+/** 这一家的这个模型是不是停了。界面和助手不直接问：它们读目录行上的可用性（`model_paused`）。 */
+export function isModelPaused(vendorKey: string, modelKey: string): boolean {
+  return pausedNow().pausedModels.some((paused) => paused.vendor === vendorKey && paused.model === modelKey);
 }
 
 /** 这一版是不是不推给这台电脑。 */

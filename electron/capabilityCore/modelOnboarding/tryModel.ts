@@ -161,6 +161,13 @@ function unusableTrialFailure(
         needs: ["the model enabled in Nomi"],
         nextAction: "Ask the user to enable this model in Nomi model settings before retrying nomi_try_model.",
       };
+    case "model_paused":
+      return {
+        ok: false, code: "needs_input",
+        message: `${modelKey} on ${vendorName} is paused by Nomi for now because it is failing, so nothing can be sent. It comes back by itself once fixed.`,
+        needs: ["another model"],
+        nextAction: "Tell the user this model is paused for now and offer another usable model from nomi_read target=models.",
+      };
     case "capability_incomplete":
       return {
         ok: false, code: "needs_input",

@@ -5,6 +5,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { BUILTIN_VENDOR_SEEDS } from '../electron/catalog/builtinVendorSeeds'
+import { builtinCatalogModelKeys } from '../electron/catalog/seedBuiltins'
 import { PAUSABLE_FEATURES, readPausedList } from '../electron/shared/contracts/pausedFeatures'
 
 const file = process.argv[2] ?? path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'marketing', 'paused-features.json')
@@ -15,5 +17,14 @@ if (problems.length) {
   process.exitCode = 1
 } else {
   const held = list.heldUpdates.map(({ version, platform, arch }) => [version, platform ?? '所有系统', arch ?? '所有芯片'].join(' '))
-  console.log(`✅ 停用名单：停用的功能 ${list.pausedFeatures.join('、') || '没有'}；停住的更新 ${held.join('、') || '没有'}`)
+  const models = list.pausedModels.map(({ vendor, model }) => `${vendor}/${model}`)
+  console.log(`✅ 停用名单：停用的功能 ${list.pausedFeatures.join('、') || '没有'}；停用的模型 ${models.join('、') || '没有'}；停住的更新 ${held.join('、') || '没有'}`)
+  // 只提醒不拦：创作者自己加的模型也能停，而它们不在内置目录里。
+  for (const { vendor, model } of list.pausedModels) {
+    const known = builtinCatalogModelKeys(vendor)
+    if (known.has(model)) continue
+    console.warn(known.size
+      ? `⚠️ ${vendor} 的内置模型里没有「${model}」。打错一个字就停不住；内置的有：${[...known].join('、')}`
+      : `⚠️ 内置供应商里没有「${vendor}」。打错一个字就停不住；内置的有：${BUILTIN_VENDOR_SEEDS.map((seed) => seed.key).join('、')}`)
+  }
 }

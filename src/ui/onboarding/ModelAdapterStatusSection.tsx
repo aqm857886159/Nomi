@@ -22,7 +22,7 @@ const TONE_CLASS: Record<ModelStatusTone, string> = {
   warning: 'border-nomi-warning-edge bg-nomi-warning-soft',
 }
 
-/** 正文按「接下来做什么」说；没事可做时按五个状态词之一说现状。键写全，不拼字符串。 */
+/** 正文按「接下来做什么」说；没事可做时按状态词之一说现状。键写全，不拼字符串。 */
 const STEP_BODY_KEY = {
   adapting: 'onboardingProviders.workspace.adapter.body.adapting',
   needsCapability: 'onboardingProviders.workspace.adapter.body.needsCapability',
@@ -34,6 +34,7 @@ const STATUS_BODY_KEY = {
   configuring: 'onboardingProviders.workspace.adapter.body.adapting',
   needsSetup: 'onboardingProviders.workspace.adapter.body.needsSetup',
   disabled: 'onboardingProviders.workspace.adapter.body.disabled',
+  paused: 'onboardingProviders.workspace.adapter.body.paused',
   notConnected: 'onboardingProviders.workspace.adapter.body.notConnected',
 } as const satisfies Record<ModelStatusState, string>
 

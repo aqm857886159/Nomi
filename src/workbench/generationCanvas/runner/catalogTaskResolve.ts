@@ -179,6 +179,11 @@ export async function resolveExecutableNodeFromCatalog(
       const matching = rows.filter((row) => row.kind === kind && row.enabled)
       const usable = matching.find((row) => row.availability.usable)
       if (usable) return { ...node, meta: projectCatalogExecutionMeta(node.meta || {}, usable.meta) }
+      const paused = matching.find((row) => !row.availability.usable && row.availability.reason === 'model_paused')
+      if (paused) {
+        const subject = paused.labelZh?.trim() || modelKey
+        throw new Error(tagNomiError('model-paused', i18n.t('generationCommon.observability.error.modelPaused.reason', { subject }), { subject }))
+      }
 
       // 与 findExecutableModel 同序：当前 kind 没有启用候选时，以同名登记行诊断。
       // 行已退役或类型错配时保留节点身份，主进程会在发送前给出具体原因与修复目标。

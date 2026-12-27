@@ -97,6 +97,8 @@ export const GENERATION = {
   'custom-script-stalled-local': STALLED_SCRIPT,
   'custom-script-stalled': STALLED_SCRIPT,
   'model-disabled': generation('user', 'modelDisabled', fixElsewhere('open-model-access'), false),
+  // 名单停住的模型：去模型接入没有可打开的东西，重试还会停在这里，能接着做的只有换一个。
+  'model-paused': generation('ours', 'modelPaused', { primary: 'switch-model', secondary: null, unchangedResend: 'not-offered' }, false),
   'request-header-invalid': generation('account', 'requestHeaderInvalid', fixElsewhere('open-model-access'), false),
   'connector-invalid': generation('user', 'connectorInvalid', fixElsewhere('open-model-access'), false),
   unknown: generation('unknown', 'unknown', RETRY_FIRST, false),
@@ -340,6 +342,7 @@ const DOMAIN_PROBLEM_CLASSES = {
     'custom-script-stalled-local': GENERATION['custom-script-stalled-local'].class,
     'custom-script-stalled': GENERATION['custom-script-stalled'].class,
     'model-disabled': GENERATION['model-disabled'].class,
+    'model-paused': GENERATION['model-paused'].class,
     'request-header-invalid': GENERATION['request-header-invalid'].class,
     'network-not-ready': GENERATION['network-not-ready'].class,
     'connector-invalid': GENERATION['connector-invalid'].class,

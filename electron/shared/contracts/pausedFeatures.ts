@@ -1,4 +1,4 @@
-// 「暂时停用」名单的形状：能停哪几样、停住哪次更新、创作者看见的那一句话。主进程、界面、官网检查共用这一份。
+// 「暂时停用」名单的形状：能停哪几样功能、哪个模型、哪次更新，和创作者看见的那句话。主进程、界面、官网检查共用这一份。
 //
 // 名单只能让一样东西停下，写不出「打开」：远程打开付费或权限在形状上就不存在。
 // 读法对软件是宽的（认得的照办，不认得的跳过），对改名单的人是严的：`problems` 不空，名单上不了官网。
@@ -23,6 +23,19 @@ export const PAUSED_FEATURE_SENTENCE = {
   en: 'Paused for now. It’ll be back once it’s fixed.',
 } as const
 
+/** 停的是一个模型时说这一句：别的模型都在，换一个就能接着做。 */
+export const PAUSED_MODEL_SENTENCE = {
+  zh: '暂时停用，换一个能接着做',
+  en: 'Paused for now. Pick another to keep going.',
+} as const
+
+const pausedModelSchema = z.object({
+  /** 目录里的供应商和型号，按字面相等：同一个型号别家还能用，就只停这一家的。 */
+  vendor: z.string().trim().min(1),
+  model: z.string().trim().min(1),
+}).strict()
+export type PausedModel = Readonly<z.infer<typeof pausedModelSchema>>
+
 const heldUpdateSchema = z.object({
   /** 按字面相等，不写范围：停的是查清楚有毛病的那一版。 */
   version: z.string().regex(/^\d+\.\d+\.\d+$/),
@@ -34,9 +47,10 @@ export type HeldUpdate = Readonly<z.infer<typeof heldUpdateSchema>>
 
 export type PausedList = Readonly<{
   pausedFeatures: readonly PausableFeature[]
+  pausedModels: readonly PausedModel[]
   heldUpdates: readonly HeldUpdate[]
 }>
-export const NOTHING_PAUSED: PausedList = { pausedFeatures: [], heldUpdates: [] }
+export const NOTHING_PAUSED: PausedList = { pausedFeatures: [], pausedModels: [], heldUpdates: [] }
 
 const pausableFeatureSchema = z.enum(PAUSABLE_FEATURES)
 
@@ -72,6 +86,7 @@ export function readPausedList(text: string): { list: PausedList; problems: stri
     })
   }
   const pausedFeatures = [...new Set(entries('pausedFeatures', pausableFeatureSchema))]
+  const pausedModels = entries('pausedModels', pausedModelSchema)
   const heldUpdates = entries('heldUpdates', heldUpdateSchema)
-  return { list: { pausedFeatures, heldUpdates }, problems }
+  return { list: { pausedFeatures, pausedModels, heldUpdates }, problems }
 }

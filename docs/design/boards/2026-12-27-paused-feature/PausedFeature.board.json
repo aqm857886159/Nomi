@@ -66,6 +66,30 @@
       "layout": "和原来那行小字同一个位置，菜单宽不变，放不下就折行",
       "board": "PausedFeature",
       "element": "paused.jianying"
+    },
+    {
+      "where": "模型钮后面 · 最长的模型名加英文最长",
+      "max": "「Seedance 2.5 Pro Fast」加「Paused for now. Pick another to keep going.」",
+      "source": "electron/shared/contracts/pausedFeatures.ts（PAUSED_MODEL_SENTENCE）",
+      "layout": "底栏放不下时换到第二行，发送键和价钱不动",
+      "board": "PausedFeature",
+      "element": "paused.model-chip"
+    },
+    {
+      "where": "模型列表第一行 · 英文最长",
+      "max": "「Paused for now. Pick another to keep going.」",
+      "source": "electron/shared/contracts/pausedFeatures.ts（PAUSED_MODEL_SENTENCE）",
+      "layout": "名字下面单独一行，菜单宽不变",
+      "board": "PausedFeature",
+      "element": "paused.model-row"
+    },
+    {
+      "where": "对话太长那条 · 英文最长",
+      "max": "「This conversation is too long for the model. Continue in a new conversation, and this one stays here. Or pick a model with a larger context.」",
+      "source": "src/i18n/locales/agentResident.ts（faultContextOverflow）",
+      "layout": "折成三四行，下面一排按钮",
+      "board": "PausedFeature",
+      "element": "paused.tidy-too-long"
     }
   ],
   "components": [
@@ -73,7 +97,9 @@
     "src/workbench/generationCanvas/nodes/shotTable/ShotTableGrid.tsx",
     "src/ui/app-shell/shell/ShellExportButton.tsx",
     "src/workbench/ai/v4/AgentPanelV4Context.tsx",
-    "src/workbench/settings/AboutSection.tsx"
+    "src/workbench/settings/AboutSection.tsx",
+    "src/workbench/generationCanvas/nodes/InlineParameterBar.tsx",
+    "src/workbench/ai/v4/AgentPanelV4Receipt.tsx"
   ],
   "appearsIn": [
     {
@@ -116,6 +142,30 @@
       ],
       "board": "PausedFeature",
       "element": "about.early-access"
+    },
+    {
+      "place": "画布上图片、视频、声音节点的底栏",
+      "files": [
+        "src/workbench/generationCanvas/nodes/NodeParameterControls.tsx"
+      ],
+      "board": "PausedFeature",
+      "element": "paused.model-chip"
+    },
+    {
+      "place": "分镜里镜头和参考卡的底栏",
+      "files": [
+        "src/workbench/creation/storyboard/shotRow/StoryboardComposerParams.tsx"
+      ],
+      "board": "PausedFeature",
+      "element": "paused.model-chip"
+    },
+    {
+      "place": "对话里，模型说装不下那一轮的下面",
+      "files": [
+        "src/workbench/ai/v4/AgentPanelV4Panel.tsx"
+      ],
+      "board": "PausedFeature",
+      "element": "paused.tidy-too-long"
     }
   ],
   "appearsInExcluded": [
@@ -125,6 +175,10 @@
     },
     {
       "file": "src/devlab/designLab/v4/states/03-flow.tsx",
+      "reason": "设计实验室的样品页，只在开发时看，用的就是同一个生产组件"
+    },
+    {
+      "file": "src/devlab/designLab/nodeComposerBar/nodeComposerBarLabKit.tsx",
       "reason": "设计实验室的样品页，只在开发时看，用的就是同一个生产组件"
     }
   ],
@@ -152,6 +206,22 @@
       "after": "about.rollback",
       "placement": "direct",
       "ifRemoved": "先试的人出了问题没有退路，下次不敢再先试"
+    },
+    {
+      "censusId": "PF-4",
+      "function": "选着的模型出了毛病，知道别再点、换一个就好",
+      "before": "没有。照样能点，一次次失败，有人连点几十次",
+      "after": "paused.model-chip",
+      "placement": "direct",
+      "ifRemoved": "会一直点同一个坏模型，白花钱白等"
+    },
+    {
+      "censusId": "PF-5",
+      "function": "整理停着、对话又太长时还能接着聊",
+      "before": "只有一句「太长了」，按钮是重试，再试还是装不下",
+      "after": "paused.tidy-too-long",
+      "placement": "direct",
+      "ifRemoved": "卡在这一段对话里，不知道该怎么往下走"
     }
   ],
   "priorDecisions": [
@@ -169,6 +239,11 @@
       "what": "整理对话那一栏在用量圈点开后的最下面",
       "source": "docs/design/boards/2026-12-26-usage-ring/ContextTidy.board.json（tidy.form）",
       "stillValid": "算数：停着时只换最下面那行字、压灰"
+    },
+    {
+      "what": "上游下线的模型，在模型钮上带一个红色的「已下线」",
+      "source": "src/workbench/generationCanvas/nodes/InlineParameterBar.tsx（retired.node-model-chip）",
+      "stillValid": "算数：同一个位置、同一种小字；暂时停用用灰的，因为修好会回来"
     }
   ],
   "elements": [
@@ -243,6 +318,61 @@
       "anchor": "未定",
       "assertions": [
         "停着时点不动、说同一句话；对话照样能发"
+      ]
+    },
+    {
+      "id": "paused.model-chip",
+      "region": "图片、视频、声音节点底栏的模型钮",
+      "label": "模型名后面跟灰色小字「暂时停用，换一个能接着做」；价钱照印，旁边的发送键灰着",
+      "change": "added",
+      "states": [
+        "disabled",
+        "long-text",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/generationCanvas/nodes/InlineParameterBar.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "名单停了选着的模型，十分钟内名字后面出现那句话、发送键点不动；已经发出去的照常出结果",
+        "换一个模型，发送键马上能点；名单改回来，原来那个也自己恢复"
+      ]
+    },
+    {
+      "id": "paused.model-row",
+      "region": "点开模型钮，列表第一行",
+      "label": "停着的那个灰着、点不动，下面一行同一句话；别的模型照常能选",
+      "change": "added",
+      "states": [
+        "disabled",
+        "long-text",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/generationCanvas/nodes/InlineParameterBar.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "停着的那一行点不动、说同一句话；下面的都能选"
+      ]
+    },
+    {
+      "id": "paused.tidy-too-long",
+      "region": "对话里那条错误",
+      "label": "「这段对话太长了」，一颗「新对话」；点了开一段新的，没发出去的那句留在输入框，旧的还在",
+      "change": "added",
+      "states": [
+        "error",
+        "long-text",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/ai/v4/AgentPanelV4Receipt.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "整理停着、模型说装不下，出这一条；点了能接着聊，旧的那段还在列表里"
       ]
     },
     {

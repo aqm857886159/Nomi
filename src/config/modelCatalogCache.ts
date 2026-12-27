@@ -373,6 +373,14 @@ export function peekExactCatalogRowLabel(vendorKey: string, modelKey: string): s
   return activeSnapshot()?.models.find(row => row.vendorKey === vendor && row.modelKey === key)?.labelZh?.trim() || undefined
 }
 
+/** 这一家的这个型号现在是不是被名单停住（主进程算好的可用性，渲染层不重算）。 */
+export function isCatalogRowPaused(vendorKey: string, modelKey: string): boolean {
+  const vendor = vendorKey.trim()
+  const key = modelKey.trim()
+  const availability = activeSnapshot()?.models.find(row => row.vendorKey === vendor && row.modelKey === key)?.availability
+  return availability !== undefined && !availability.usable && availability.reason === 'model_paused'
+}
+
 /** 旧稿只有型号时显示目录中的名称。此查询不确定供应商，不能用来选择或发送任务。 */
 export function peekCatalogLabelByModelOnly(vendorKey: null | undefined | '', modelKey: string): string | undefined {
   const key = modelKey.trim()

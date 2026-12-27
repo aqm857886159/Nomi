@@ -10,7 +10,7 @@
 // i18n.ts 引来再原样导出，对既有消费者的公开面不变（P1：函数只此一处定义，i18n 只是转口）。
 
 import { getDesktopLocale, type DesktopLocale } from "./desktopLocale";
-import { PAUSED_FEATURE_SENTENCE } from "./shared/contracts/pausedFeatures";
+import { PAUSED_FEATURE_SENTENCE, PAUSED_MODEL_SENTENCE } from "./shared/contracts/pausedFeatures";
 import { MAY_STILL_BE_BILLED } from "./shared/nomiErrorCodes";
 import { DIRECT_GENERATION_AUTHORITY_EN } from "./shared/agentCapabilities/capabilityApprovalPolicy";
 
@@ -46,6 +46,7 @@ export const desktopTranslations = {
     "catalog.keyLocked": "{{vendorName}} 的 API Key 已保存但当前宿主身份解不开（多见于 MCP/命令行宿主与 Nomi 主程序加密身份不一致）；请在 Nomi 应用里重新保存该 Key，或让宿主以正确身份运行",
     "catalog.missingFields": "{{vendorName}} 的这个模型声明还缺 {{fields}}，暂时不能调用；请在 Nomi 应用的模型接入里补全",
     "catalog.modelDisabled": "这个模型在 {{vendorName}} 下被停用了；请在 Nomi 应用的模型接入里启用它",
+    "catalog.modelPaused": PAUSED_MODEL_SENTENCE.zh,
     "catalog.resaveKey": "{{vendorName}} 的 API Key 来自旧版明文存储；请在 Nomi 应用里重新保存后再使用",
     "catalog.unpublished": "{{vendorName}} 的这个模型还没有请求格式，暂时不能调用；请在 Nomi 应用的模型接入里补上它的请求格式",
     "catalog.usable": "已接入且可用",
@@ -738,6 +739,7 @@ export const desktopTranslations = {
     "catalog.keyLocked": "{{vendorName}}: The saved API key is locked. Save it again in Nomi or run under the correct identity.",
     "catalog.missingFields": "{{vendorName}}: Complete the declaration in Nomi settings. Missing: {{fields}}",
     "catalog.modelDisabled": "{{vendorName}}: Enable this model in Nomi settings.",
+    "catalog.modelPaused": PAUSED_MODEL_SENTENCE.en,
     "catalog.resaveKey": "{{vendorName}}: Save the legacy API key again in Nomi before use.",
     "catalog.unpublished": "{{vendorName}}: Add a request format for this model in Nomi settings.",
     "catalog.usable": "Connected and usable",
