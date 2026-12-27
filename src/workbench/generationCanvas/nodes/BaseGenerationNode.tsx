@@ -154,13 +154,13 @@ function BaseGenerationNodeImpl({
             ? <NodeInlineImageTitle nodeId={node.id} value={node.title || ''} readOnly={readOnly} />
             : null}
         </NodeShotLabel>
+        <NodeLastFrameStatus node={node} inTitleRow />
       </NodeLabelRow>
       <div data-node-inline-status className="pointer-events-none absolute inset-x-0 bottom-[calc(100%+40px)] z-[4] flex h-7 items-center gap-2 [&_[data-generation-message]]:truncate [&_[data-generation-status]]:bg-nomi-paper/90">
         <div className={cn('contents pointer-events-auto', (outsideRowsHidden || labelCovered) && 'invisible')}>
           <TechnicalReviewBadge meta={node.meta} />
           <DerivedReadyBadge node={node} />
           {!whiteboardOpen ? <NodeLayerSplitStatus node={node} /> : null}
-          <NodeLastFrameStatus node={node} />
           {node.derivedFrom ? <NodeDerivedCopyBadge derivedFrom={node.derivedFrom} /> : null}
         </div>
         {sampleRowOwnsProgress(node) ? null : <NodeGenerationStatus node={node} summaryInCard />}

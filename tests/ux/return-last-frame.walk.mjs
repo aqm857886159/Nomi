@@ -119,12 +119,14 @@ try {
   console.log(`✓ next shot request carries the first frame: ${sentImages.slice(0, 200)}`)
 
   // ③ 这一次供应商没给尾帧：视频照样成、不报红、卡上一句话、不多图。
-  await until(visible(`${nodeSel(next.id)} [data-node-last-frame-status="missing"]`), 'missing last frame says so on the card', 4)
+  await until(visible(`${nodeSel(next.id)} [data-node-label-row] [data-node-last-frame-status="missing"]`), 'missing last frame says so on the card', 4)
   const after = nodes().find((n) => n.id === next.id)
   assert.equal(after.result?.type, 'video', 'video still succeeded')
   assert.notEqual(after.status, 'error', 'no error state')
   assert.equal(nodes().filter((n) => n.result?.type === 'image').length, 1, 'no extra image card')
   assert.equal(read(`document.querySelector(${JSON.stringify(`${nodeSel(next.id)} [data-node-last-frame-status]`)})?.textContent?.trim()`), L.missing)
+  const gap = read(`(() => { const card = document.querySelector(${JSON.stringify(nodeSel(next.id))}); return card.querySelector('[data-node-last-frame-status]').getBoundingClientRect().left - card.querySelector('[data-node-label-row] [data-node-inline-title]').getBoundingClientRect().right })()`)
+  assert.ok(gap >= -1 && gap <= 12, `missing-last-frame note sits right after its own title, gap ${gap}px`)
   ui('press', 'Escape')
   clickCenter('.react-flow__pane')
   shot('LF04-no-last-frame')
