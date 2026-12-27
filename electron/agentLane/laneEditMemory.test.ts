@@ -9,6 +9,7 @@ import { createHttpFixture } from '../../tests/agent-runtime/httpFixture.mjs'
 import { useWorkbenchStore } from '../../src/workbench/workbenchStore'
 import { renderLaneToolFailure } from '../shared/agentLane/laneToolContract'
 import { writeVerbs } from '../shared/agentCapabilities/verbs/writeVerbs'
+import { checkSeenWrite } from '../shared/agentCapabilities/seenWrite'
 import { createLaneEditMemory } from './laneEditMemory'
 import { openLane } from './laneHost.mjs'
 import type { LaneToolDescriptor, LaneToolOutcome } from './laneRuntimePort'
@@ -319,6 +320,28 @@ it('T11 an earlier read dispatched after a sibling write cannot undo that receip
   memory.written({ origin: reader.origin, writes: [saved] })
   memory.modelInput('first', [{ role: 'toolResult', toolCallId: 'read', content: [{ type: 'text', text: 'earlier' }] }])
   expect(reader.capture([target]).fields).toEqual([saved])
+})
+
+it('T12 pi clones the visible tool result on each request, but a clipped replacement must lose access', () => {
+  const memory = createLaneEditMemory()
+  memory.modelInput('same', [])
+  const reader = memory.reader('look')
+  const target = ['timeline', 'text', 'title'] as const
+  const cell = { target, field: 'text', stamp: 'one', coverage: 'full' as const }
+  const text = '她抬手，手里有一朵花'
+  reader.show({ now: text, fields: [cell] })
+  const reply = { role: 'toolResult', toolCallId: 'look', content: [{ type: 'text', text }] }
+  const allowed = () => checkSeenWrite(reader.origin, reader.capture([target]), [
+    { ...cell, effect: 'replace', next: 'two', result: 'exact' },
+  ]).action === 'apply'
+  memory.modelInput('same', [reply])
+  expect(allowed()).toBe(true)
+  memory.modelInput('same', [structuredClone(reply)])
+  expect(allowed()).toBe(true)
+  memory.modelInput('same', [{ ...reply, content: [{ type: 'text', text: text.slice(0, -1) }] }])
+  expect(allowed()).toBe(false)
+  memory.modelInput('same', [structuredClone(reply)])
+  expect(allowed()).toBe(false)
 })
 
 it('T10 only a complete correction sent to the same conversation grants a retry', () => {

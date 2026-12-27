@@ -15,7 +15,7 @@
     "electron/agentLane/laneExtendedDesktopPorts.ts",
     "electron/agentLane/laneExtendedTools.ts",
     "electron/agentLane/laneHostDrive.mts",
-    "electron/agentLane/laneOriginalInput.mts",
+    "electron/agentLane/laneRequestComposer.mts",
     "electron/agentLane/laneRuntimePort.ts",
     "electron/agentLane/laneTimelineTools.ts",
     "electron/capabilityCore/canvasWriteTransportAdapters.ts",
@@ -170,21 +170,6 @@
       "kind": "read",
       "path": "electron/agentLane/laneExtendedTools.ts",
       "symbol": "laneDecisionFacts"
-    },
-    {
-      "kind": "read",
-      "path": "electron/agentLane/laneHostDrive.mts",
-      "symbol": "resolveLaneProviderInputs"
-    },
-    {
-      "kind": "read",
-      "path": "electron/agentLane/laneHostDrive.mts",
-      "symbol": "modelInput"
-    },
-    {
-      "kind": "read",
-      "path": "electron/agentLane/laneOriginalInput.mts",
-      "symbol": "providerContent"
     },
     {
       "kind": "read",
@@ -452,151 +437,6 @@
       "symbol": "DEFAULT_TEXT_POSITION"
     },
     {
-      "kind": "write",
-      "path": "electron/agentLane/laneDesktopTools.ts",
-      "symbol": "forInput"
-    },
-    {
-      "kind": "write",
-      "path": "electron/agentLane/laneEditMemory.ts",
-      "symbol": "forInput"
-    },
-    {
-      "kind": "write",
-      "path": "electron/agentLane/laneExtendedDesktopPorts.ts",
-      "symbol": "offerAddedTimelineTexts"
-    },
-    {
-      "kind": "write",
-      "path": "electron/agentLane/laneExtendedDesktopPorts.ts",
-      "symbol": "withTimelineHost"
-    },
-    {
-      "kind": "write",
-      "path": "electron/agentLane/laneExtendedDesktopPorts.ts",
-      "symbol": "prepareTimeline"
-    },
-    {
-      "kind": "write",
-      "path": "electron/agentLane/laneHostDrive.mts",
-      "symbol": "changeInput"
-    },
-    {
-      "kind": "write",
-      "path": "electron/capabilityCore/generationDocumentPlan.ts",
-      "symbol": "upsertStoryboardDesign"
-    },
-    {
-      "kind": "write",
-      "path": "electron/capabilityCore/generationDocumentPlanPatch.ts",
-      "symbol": "resolvePlanPatch"
-    },
-    {
-      "kind": "write",
-      "path": "electron/capabilityCore/generationPlanPatch.ts",
-      "symbol": "resolvePlanPatch"
-    },
-    {
-      "kind": "write",
-      "path": "electron/capabilityCore/mcpGenerationPlanning.ts",
-      "symbol": "patchStoryboardAuthoring"
-    },
-    {
-      "kind": "write",
-      "path": "electron/capabilityCore/mcpGenerationTools.ts",
-      "symbol": "planningForCall"
-    },
-    {
-      "kind": "write",
-      "path": "src/workbench/capability/canonicalCanvasPlanPatch.ts",
-      "symbol": "executeCanvasWriteTarget"
-    },
-    {
-      "kind": "write",
-      "path": "src/workbench/capability/capabilityApplyHandler.ts",
-      "symbol": "executeTimelineWriteTarget"
-    },
-    {
-      "kind": "write",
-      "path": "src/workbench/capability/capabilityApplyHandler.ts",
-      "symbol": "extendAgentStoryboardDesign"
-    },
-    {
-      "kind": "write",
-      "path": "src/workbench/capability/capabilityApplyHandler.ts",
-      "symbol": "patchAgentStoryboardDesign"
-    },
-    {
-      "kind": "write",
-      "path": "src/workbench/capability/capabilityApplyHandler.ts",
-      "symbol": "upsertAgentStoryboardDesign"
-    },
-    {
-      "kind": "write",
-      "path": "src/workbench/creation/storyboard/agentStoryboardDesign.ts",
-      "symbol": "patchStoryboardSubject"
-    },
-    {
-      "kind": "write",
-      "path": "src/workbench/generationCanvas/agent/applyCanvasToolCall.ts",
-      "symbol": "setNodeText"
-    },
-    {
-      "kind": "write",
-      "path": "src/workbench/generationCanvas/agent/proposalUndo.ts",
-      "symbol": "restoreNodeBody"
-    },
-    {
-      "kind": "write",
-      "path": "src/workbench/generationCanvas/components/canvasStageDrop.ts",
-      "symbol": "writeNodeBody"
-    },
-    {
-      "kind": "write",
-      "path": "src/workbench/generationCanvas/nodes/render/TextDocumentNode.tsx",
-      "symbol": "writeNodeBody"
-    },
-    {
-      "kind": "write",
-      "path": "src/workbench/generationCanvas/reactFlow/generationFlowNodeContext.tsx",
-      "symbol": "writeNodeBody"
-    },
-    {
-      "kind": "write",
-      "path": "src/workbench/generationCanvas/store/canvasNodeActions.ts",
-      "symbol": "writeNodeBody"
-    },
-    {
-      "kind": "write",
-      "path": "src/workbench/NomiStudioApp.tsx",
-      "symbol": "executeCanvasWriteTarget"
-    },
-    {
-      "kind": "write",
-      "path": "src/workbench/NomiStudioApp.tsx",
-      "symbol": "executeTimelineWriteTarget"
-    },
-    {
-      "kind": "write",
-      "path": "electron/agentLane/laneDesktopTools.ts",
-      "symbol": "createLaneEditMemory"
-    },
-    {
-      "kind": "write",
-      "path": "electron/agentLane/laneDesktopTools.ts",
-      "symbol": "modelInput"
-    },
-    {
-      "kind": "write",
-      "path": "electron/agentLane/laneEditMemory.ts",
-      "symbol": "createSeenWriteMemory"
-    },
-    {
-      "kind": "write",
-      "path": "electron/agentLane/laneHostDrive.mts",
-      "symbol": "modelInput"
-    },
-    {
       "kind": "read",
       "path": "electron/capabilityCore/mcpCapabilityProjection.ts",
       "symbol": "nodeWriteResultSchema"
@@ -630,11 +470,6 @@
       "kind": "read",
       "path": "electron/agentLane/laneDesktopTools.ts",
       "symbol": "checkCanvasBody"
-    },
-    {
-      "kind": "read",
-      "path": "electron/agentLane/laneHostDrive.mts",
-      "symbol": "laneToolFailureOf"
     },
     {
       "kind": "read",
@@ -767,11 +602,6 @@
       "symbol": "projectCanvasBody"
     },
     {
-      "kind": "write",
-      "path": "src/workbench/capability/capabilityApplyHandler.ts",
-      "symbol": "executeCanonicalCanvasPlanPatch"
-    },
-    {
       "kind": "read",
       "path": "src/workbench/generationCanvas/agent/canvasWriteTarget.ts",
       "symbol": "captureCanvasWriteRawEvidence"
@@ -780,12 +610,202 @@
       "kind": "read",
       "path": "src/workbench/NomiStudioApp.tsx",
       "symbol": "captureCanvasWriteRawEvidence"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneRequestComposer.mts",
+      "symbol": "changeInput"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneHostDrive.mts",
+      "symbol": "createLaneRequestComposer"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneRequestComposer.mts",
+      "symbol": "sameInput"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneRequestComposer.mts",
+      "symbol": "modelInput"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneRequestComposer.mts",
+      "symbol": "providerContent"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneRequestComposer.mts",
+      "symbol": "expandCreatorInputs"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneToolHooks.mts",
+      "symbol": "laneToolFailureOf"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneDesktopTools.ts",
+      "symbol": "forInput"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneEditMemory.ts",
+      "symbol": "forInput"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneExtendedDesktopPorts.ts",
+      "symbol": "offerAddedTimelineTexts"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneExtendedDesktopPorts.ts",
+      "symbol": "withTimelineHost"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneExtendedDesktopPorts.ts",
+      "symbol": "prepareTimeline"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/generationDocumentPlan.ts",
+      "symbol": "upsertStoryboardDesign"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/generationDocumentPlanPatch.ts",
+      "symbol": "resolvePlanPatch"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/generationPlanPatch.ts",
+      "symbol": "resolvePlanPatch"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpGenerationPlanning.ts",
+      "symbol": "patchStoryboardAuthoring"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpGenerationTools.ts",
+      "symbol": "planningForCall"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/capability/canonicalCanvasPlanPatch.ts",
+      "symbol": "executeCanvasWriteTarget"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/capability/capabilityApplyHandler.ts",
+      "symbol": "executeTimelineWriteTarget"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/capability/capabilityApplyHandler.ts",
+      "symbol": "extendAgentStoryboardDesign"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/capability/capabilityApplyHandler.ts",
+      "symbol": "patchAgentStoryboardDesign"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/capability/capabilityApplyHandler.ts",
+      "symbol": "upsertAgentStoryboardDesign"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/creation/storyboard/agentStoryboardDesign.ts",
+      "symbol": "patchStoryboardSubject"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/agent/applyCanvasToolCall.ts",
+      "symbol": "setNodeText"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/agent/proposalUndo.ts",
+      "symbol": "restoreNodeBody"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/components/canvasStageDrop.ts",
+      "symbol": "writeNodeBody"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/render/TextDocumentNode.tsx",
+      "symbol": "writeNodeBody"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/reactFlow/generationFlowNodeContext.tsx",
+      "symbol": "writeNodeBody"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/store/canvasNodeActions.ts",
+      "symbol": "writeNodeBody"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/NomiStudioApp.tsx",
+      "symbol": "executeCanvasWriteTarget"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/NomiStudioApp.tsx",
+      "symbol": "executeTimelineWriteTarget"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneDesktopTools.ts",
+      "symbol": "createLaneEditMemory"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneDesktopTools.ts",
+      "symbol": "modelInput"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneEditMemory.ts",
+      "symbol": "createSeenWriteMemory"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/capability/capabilityApplyHandler.ts",
+      "symbol": "executeCanonicalCanvasPlanPatch"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneHostDrive.mts",
+      "symbol": "changeInput"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneRequestComposer.mts",
+      "symbol": "changeInput"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneRequestComposer.mts",
+      "symbol": "projectEdits"
     }
   ],
   "door_reduction": {
     "before": 64,
-    "after": 132,
-    "why_not": "The original count predates the wider scan of existing body, layout and input consumers. Editor writes, compensation, prompt assembly and model delivery need the same body. Range reads and paged lookups serve different purposes. All three domains retain their own commit checks and share checkSeenWrite. The model input scan also counts the existing host and desktop forwarding calls separately from the declaration and the shared ledger. No extra persistence or mutation path is introduced. The receipt extension maps 33 existing and 40 resulting calls across the desktop and MCP flows. The earlier inventory already covers 3 of these. Pure disclosure, comparison, receipt and schema helpers count as reads. Only the existing canonical write changes a project. The new calls share the same bounded projection and reason checks."
+    "after": 136,
+    "why_not": "The original count predates the wider scan of existing body, layout and input consumers. Editor writes, compensation, prompt assembly and model delivery need the same body. Range reads and paged lookups serve different purposes. All three domains retain their own commit checks and share checkSeenWrite. The model input scan also counts the existing host and desktop forwarding calls separately from the declaration and the shared ledger. No extra persistence or mutation path is introduced. The receipt extension maps 33 existing and 40 resulting calls across the desktop and MCP flows. The earlier inventory already covers 3 of these. Pure disclosure, comparison, receipt and schema helpers count as reads. Only the existing canonical write changes a project. The new calls share the same bounded projection and reason checks. The native pi host now binds each consumed message to the request composer. Its pure projections are reads and its temporary bindings expire after delivery or turn completion."
   },
   "generality_proof": "The same comparison checks actual mutations and required dependencies against a conversation's visible observations. The emitting boundary holds back partial reads and results produced after a model request. Commits record only exact fields that their own operation established.",
   "shared_boundaries": [
@@ -807,7 +827,12 @@
     {
       "path": "electron/agentLane/laneHostDrive.mts",
       "symbol": "createLaneHostDrive",
-      "responsibility": "Bind the selected text to the mapped user entry and register its temporary evidence only after attachment."
+      "responsibility": "Bind the actual consumed message and saved timestamp to the request composer and release both at turn end."
+    },
+    {
+      "path": "electron/agentLane/laneRequestComposer.mts",
+      "symbol": "createLaneRequestComposer",
+      "responsibility": "Register evidence only when the corresponding original text is projected into this model request."
     },
     {
       "path": "electron/shared/agentCapabilities/timelineRead.ts",

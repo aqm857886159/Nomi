@@ -1,6 +1,6 @@
 // 对话记着实际看过和写成的格子，以及尚未撤回的操作。工具和模型都不用持有版本参数。
 // 只在内存里：重开项目就是一条什么都没看过、没改过的对话。
-import { createSeenWriteMemory, key, seenFirstText, type EditReader, type OwnWrites, type Observation, type Scope } from '../shared/agentCapabilities/seenWrite'
+import { createSeenWriteMemory, key, stamp, seenFirstText, type EditReader, type OwnWrites, type Observation, type Scope } from '../shared/agentCapabilities/seenWrite'
 import { writtenDraftFields } from '../shared/agentLane/draftCanvasLanding'
 import { isShotWrite } from '../shared/agentCapabilities/isShotWrite'
 import { parseChangeId } from '../shared/agentCapabilities/changeId'
@@ -18,8 +18,9 @@ export function createLaneEditMemory(binding?: Pick<Scope, 'immutableProjectUuid
     projectGeneration: binding?.projectGeneration ?? 0, sessionId: session ?? 'direct' })
   let ledger = create()
   const pending = new Map<string, Observation & { expected: string }>()
-  // pi reuses unedited messages. A context_edit keeps the call id but replaces the message.
-  const sources = new WeakMap<object, symbol>()
+  // pi copies its request. Keep only the previous projection's call and text fingerprints.
+  type Source = { token: symbol; fingerprint: string | null }
+  let sources = new Map<string, Source>()
   const writtenCalls = new Map<string, symbol>()
   let executing: string | undefined
   let changes: Change[] = []
@@ -68,9 +69,10 @@ export function createLaneEditMemory(binding?: Pick<Scope, 'immutableProjectUuid
   }
 
   return {
-    modelInput(id: string, messages: readonly { role: string; toolCallId?: string; content?: unknown }[]) {
+    modelInput(id: string, messages: readonly { role: string; toolCallId?: string; content?: unknown; timestamp?: number }[]) {
       if (session !== id) {
         session = id
+        sources.clear()
         ledger = create()
         pending.clear()
         writtenCalls.clear()
@@ -79,30 +81,37 @@ export function createLaneEditMemory(binding?: Pick<Scope, 'immutableProjectUuid
         seen = undefined
         turnId = undefined
       }
-      const visible = new Set<symbol>()
+      const visible = new Map<string, Source>()
       const batch = writtenCalls.size ? messages.filter(message => message.role === 'assistant').at(-1) : undefined
       for (const message of messages) {
         const content = Array.isArray(message.content) ? message.content : []
         if (message.role === 'assistant') {
           for (const part of content) {
             if (part?.type !== 'toolCall') continue
-            const source = sources.get(part) ?? (message === batch ? writtenCalls.get(part.id) : undefined)
-            if (source) { sources.set(part, source); visible.add(source) }
+            const id = 'write:' + part.id
+            const previous = sources.get(id)
+            const receipt = message === batch ? writtenCalls.get(part.id) : undefined
+            if (!previous && !receipt) continue
+            const fingerprint = stamp([message.timestamp, part.name, part.arguments])
+            if (receipt) visible.set(id, { token: receipt, fingerprint })
+            else if (previous?.fingerprint === fingerprint) visible.set(id, previous)
           }
         }
         if (message.role !== 'toolResult' || !message.toolCallId) continue
-        const retained = sources.get(message)
-        if (retained) { visible.add(retained); continue }
+        const id = 'read:' + message.toolCallId
+        const previous = sources.get(id)
         const item = pending.get(message.toolCallId)
-        if (!item) continue
-        if (content.some(part => part?.type === 'text' && typeof part.text === 'string' && part.text.includes(item.expected))) {
-          const source = Symbol()
-          sources.set(message, source)
-          visible.add(source)
-          delivered(item, id, source)
-        }
+        if (!item && !previous) continue
+        const texts = content.flatMap(part => part?.type === 'text' && typeof part.text === 'string' ? [part.text as string] : [])
+        const fingerprint = stamp([message.timestamp, texts])
+        if (item && texts.some(text => text.includes(item.expected))) {
+          const token = Symbol()
+          visible.set(id, { token, fingerprint })
+          delivered(item, session, token)
+        } else if (!item && previous?.fingerprint === fingerprint) visible.set(id, previous)
       }
-      ledger.retain(visible)
+      sources = visible
+      ledger.retain(new Set(Array.from(visible.values(), source => source.token)))
       pending.clear()
       writtenCalls.clear()
     },

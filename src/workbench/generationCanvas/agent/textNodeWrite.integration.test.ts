@@ -538,7 +538,7 @@ describe('Text visible to the model versus the canonical canvas', () => {
       const id = addTextNode(initial).id
       const selected = [id]
       store().selectNodes(selected.slice())
-      const { http, lane, projectDir } = await textChat(selected, 1_000_000)
+      const { http, lane, projectDir } = await textChat(selected, 96_000)
       const sawTool = !own && variant !== 'selection-hand'
       const reselect = variant === 'read-reselect'
       const live = own || variant === 'read-same' ? original : newer
@@ -561,13 +561,14 @@ describe('Text visible to the model versus the canonical canvas', () => {
       selected.length = 0
       store().selectNodes([])
       const before = await recordedRows(projectDir)
-      const inputRow = before.find(r => r.type === 'message' && r.message?.role === 'nomi.input' && r.message.content === prompt)
+      const inputRow = before.find(r => r.type === 'custom_message' && r.customType === 'nomi.input' && r.content === prompt)
       expect(inputRow).toBeDefined()
       // 工具回执与用户原话分开保存。
-      expect(inputRow.message.content).toBe(prompt)
-      expect(inputRow.message.context.target.nodeIds).toEqual([id])
+      expect(inputRow.content).toBe(prompt)
+      expect(inputRow.details.target.nodeIds).toEqual([id])
       expect(JSON.stringify(inputRow)).not.toContain(initial)
       expect(before.some(r => r.type === 'compaction')).toBe(false)
+      // The 96k model reserves 16,384 tokens. Cross its actual compaction threshold.
       http.push(
         { type: 'text', text: '历史材料。'.repeat(18000), usage: { input: 81000, output: 100 } },
         // The cut falls within a turn, so pi summarizes history and the turn prefix separately.
