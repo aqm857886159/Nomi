@@ -4,7 +4,7 @@
 //
 // 用户在接入页点「保存验证」，`probeDirectKeyCredential` 当场发一次真实
 // `POST /chat/completions`（`max_tokens:1`）——**用户的钱**，而且这条路经 `appFetch`
-// 直接出门、不碰 `runtime.ts`、没有 `grantId`，所以报价卡在结构上永远不可能为它出现
+// 直接出门、不碰 `runtime.ts`、没有经过付费闸，所以报价卡在结构上永远不可能为它出现
 // （钱的闸 = 每次提交看报价确认，用户 2026-09-09 拍板；09-11 群反馈撞上）。
 //
 // 顺带说清一条边界：`VendorSeed.livenessProbe` 是**每周雷达的逐模型存活探针**，那一次按定义

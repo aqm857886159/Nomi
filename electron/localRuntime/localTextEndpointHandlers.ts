@@ -2,7 +2,7 @@
 // 语义：两个都是异步网络问询（ipcMain.handle）；纯装配已有原语，不新造运行时。
 import { ipcMain } from "electron";
 import { assertTrustedSender } from "../ipcSenderGuard";
-import { probeLocalTextEndpoints } from "./localTextEndpoints";
+import { isKnownLocalTextEndpoint, probeLocalTextEndpoints } from "./localTextEndpoints";
 import { probeLocalTextCapability } from "./localTextCapabilityProbe";
 
 export function registerLocalTextEndpointIpc(): void {
@@ -17,7 +17,7 @@ export function registerLocalTextEndpointIpc(): void {
     const raw = (payload && typeof payload === "object" ? payload : {}) as Record<string, unknown>;
     const baseUrl = String(raw.baseUrl || "").trim();
     const modelId = String(raw.modelId || "").trim();
-    if (!/^https?:\/\//i.test(baseUrl) || !modelId) {
+    if (!isKnownLocalTextEndpoint(baseUrl) || !modelId) {
       return Promise.resolve({ verdict: "unknown" as const, detail: "invalid_request" });
     }
     return probeLocalTextCapability({ baseUrl, modelId });

@@ -2,7 +2,7 @@
 //
 // Metadata reads and looking at the film share the verified timeline port.
 import {
-  answersPreview, projectTimelineReadResult, splitPreview,
+  timelineObservation, answersPreview, projectTimelineReadResult, splitPreview,
   type TimelineReadInput,
   type TimelineReadResult,
 } from "../shared/agentCapabilities/timelineRead";
@@ -27,7 +27,7 @@ export function createTimelineLaneTools(port: TimelineLanePort): LaneToolDescrip
         const { metadata, images } = splitPreview(result, port.imageInput?.() !== "unsupported");
         return { ok: true, text: JSON.stringify(metadata), details: metadata, images };
       }
-      return { ok: true, text: JSON.stringify(result), details: { operation: input.operation, ...("revision" in result ? { revision: result.revision } : {}) } };
+      return { ok: true, text: JSON.stringify(result), observed: timelineObservation(result), details: { operation: input.operation, ...("revision" in result ? { revision: result.revision } : {}) } };
     }),
   );
 }

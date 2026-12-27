@@ -35,6 +35,7 @@ import { NodeFailureReport } from './NodeErrorReport'
 import { NodeDetailMoreMenu, NodeDetailTimelineButton } from './NodeDetailActionsMenu'
 import { NodeGeneratingOverlay } from './NodeGeneratingOverlay'
 import { NodeLayerSplitStatus } from './NodeLayerSplitStatus'
+import { NodeLastFrameStatus } from './NodeLastFrameStatus'
 import { resolveNodeVisualSize } from './nodeSizing'
 import { NodeStageHostContext, type NodeStageHost } from './nodeStageHostContext'
 import { getNodeSurfaceContract } from './nodeSurfaceContract'
@@ -397,6 +398,11 @@ function NodeStageSurfaceBody({
       {!whiteboardOpen && readLayerSplitMark(node.result) ? (
         <div className="mt-2 flex items-center justify-center">
           <NodeLayerSplitStatus node={node} />
+        </div>
+      ) : null}
+      {node.result?.lastFrame?.url === null ? (
+        <div className="mt-2 flex items-center justify-center">
+          <NodeLastFrameStatus node={node} />
         </div>
       ) : null}
     </div>

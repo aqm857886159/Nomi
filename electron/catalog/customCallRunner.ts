@@ -13,6 +13,7 @@ import { createHash } from "node:crypto";
 import { isJsonRecord, type JsonRecord } from "../jsonUtils";
 import { requestBinary, vendorResponseLimitForKind, VendorRequestError, type BinaryVendorResponse } from "../vendor/vendorHttp";
 import { CustomCallSandboxError, runCustomCallSandbox } from "./customCallSandbox";
+import { createBilledRequestReader, type ScriptAdmission } from "./customCallAdmission";
 import { CustomCallScriptError, hasPendingWrite, isScriptWrite } from "./customCallScriptError";
 import type { Model, ProfileKind, Vendor } from "./types";
 import { desktopT } from "../i18n";
@@ -245,7 +246,8 @@ export async function runCustomCallScript(input: {
   signal?: AbortSignal;
   timeoutMs?: number;
   onHttpResponse?: (call: { method: string; url: string; requestHash: string; contentType: string }, response: unknown) => void;
-  replayCreate?: { requestHash: string; response: unknown };
+  /** 凭什么能往外发。没有默认值：漏了编译不过。 */
+  admission: ScriptAdmission;
   /**
    * 把脚本拿到的二进制落成本地资产，返回可用的 URL（注入避免 ↔ runtime 循环依赖，同 localizeTaskAsset）。
    * 没有它，「上游只给字节流不给 URL」那类模型（Sora 的下载端点、Stability v2beta）只能转成
@@ -310,20 +312,26 @@ export async function runCustomCallScript(input: {
     const body = restoredForm ?? init.body;
     const method = restoredForm ? "POST" : String(init.method || "POST");
     const requestHash = createHash("sha256").update(JSON.stringify([method.toUpperCase(), url, init.query, init.body])).digest("hex");
-    if (input.replayCreate && isScriptWrite(method)) {
-      if (requestHash !== input.replayCreate.requestHash) throw new Error("Script recovery requires a new write");
-      return Promise.resolve(structuredClone(input.replayCreate.response));
+    const call = { method, url, query: init.query, body: init.body };
+    const { admission } = input;
+    if (admission.kind === "recovery") {
+      if (isScriptWrite(method) || billed.carriesPrompt(call)) {
+        if (requestHash !== admission.requestHash) throw new Error("Script recovery requires a new write");
+        return Promise.resolve(structuredClone(admission.response));
+      }
+      if (new URL(url).origin !== new URL(baseUrl).origin) throw new Error("Script recovery requires its original connection");
     }
-    if (input.replayCreate && new URL(url).origin !== new URL(baseUrl).origin) throw new Error("Script recovery requires its original connection");
-    return record(method, url, body, async () => {
+    const send = () => record(method, url, body, async () => {
       const wire = await requestBinary(vendor, apiKey, method, url, headers, init.query || {}, body, controller.signal, {
           maxResponseBytes: vendorResponseLimitForKind(input.model.kind),
           paidSubmit: isScriptWrite(method),
         });
       const response = decodeCustomCallHttpResponse(wire);
       input.onHttpResponse?.({ method, url, requestHash, contentType: wire.contentType }, response);
+      billed.replied(response);
       return response;
     });
+    return admission.kind === "per-request" && billed.bills(call) ? admission.sendBilled(send, controller.signal) : send();
   };
 
   const references = referencesViewFromParams(input.params);
@@ -332,6 +340,7 @@ export async function runCustomCallScript(input: {
   const modelId = typeof input.params[WIRE_MODEL_PARAM] === "string" && input.params[WIRE_MODEL_PARAM]
     ? String(input.params[WIRE_MODEL_PARAM])
     : connectionWireModel(input.model);
+  const billed = createBilledRequestReader({ prompt: input.prompt, model: modelId });
   const globals: Record<string, unknown> = {
     prompt: input.prompt,
     taskKind: input.taskKind,

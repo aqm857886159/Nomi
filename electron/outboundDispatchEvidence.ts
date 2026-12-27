@@ -182,8 +182,8 @@ export function providerExplicitlyRejected(error: unknown): boolean {
 const RESULT_LANDING_EVIDENCE = Symbol("nomi.resultLandingAfterAnswer");
 
 /**
- * **只给结果落地门用**（`assets/localizeTaskAsset.ts`，door-map 数得出只有这一扇）：落地门只收供应商回答里的结果地址，
- * 它失败的那一刻，供应商已经答过了。同步供应商（创建请求的回答就是结果：火山 Seedream 直连、用户自接的中转……）把
+ * **只给「供应商的回答已经拿在手里」的地方用**，今天两处：结果落地门（`assets/localizeTaskAsset.ts`，只收供应商回答里的结果地址，
+ * 它失败的那一刻，供应商已经答过了）和云端转写答了却没有字（`audioTaskRunner.ts`）。同步供应商（创建请求的回答就是结果：火山 Seedream 直连、用户自接的中转……）把
  * 「受理」「出结果」「落地」压在同一次提交里，提交出口看不见「受理」那一刻，只能靠这份证据知道「答过了」。
  * 原样返回同一个错误对象（类型、码、结构化字段都不变）；对象不许再加属性时才包一层（cause 链上仍是原错误）。
  */

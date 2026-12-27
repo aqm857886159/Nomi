@@ -3,13 +3,15 @@
 // 和这一行自己的「重试」同一条路，不会顺手按节点设置再出一条样片。
 import i18n from '../../i18n'
 import { batchPlacement } from '../generationCanvas/components/batchPlacement'
-import { confirmAndRunPlan } from '../generationCanvas/components/batchPlanPreview'
+import { confirmAndRunPlan, unsendableNotice } from '../generationCanvas/components/batchPlanPreview'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
 import { sampleByTaskId, sampleFinalExecutionNode, type SampleFinalRequest } from '../generationCanvas/model/sampleFacts'
+import { unsendableNow } from '../generationCanvas/runner/approvedCanvasRequest'
 import { confirmAndRunNode } from '../generationCanvas/runner/generationRunController'
 import { planCanvasGenerationScope } from '../generationCanvas/runner/generationScopeFacts'
-import { confirmGenerationSpend, describeGenerationCost, generationCostContextForNodes, spendCostKind, withGenerationEtaStats } from '../generationCanvas/spend/spendConfirm'
+import { confirmGenerationSpend, describeGenerationCost, generationCostContextForNodes, spendCostKindForNodes, withGenerationEtaStats } from '../generationCanvas/spend/spendConfirm'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
+import { planQuotes } from '../generationCanvas/spend/shownQuote'
 import { priceCandidateOf } from '../generationCanvas/spend/useNodePricePreview'
 import { isProjectExecutionContextCurrent, withProjectAction } from '../project/projectCanvasReadSurface'
 import type { TaskCenterProjection } from './taskCenterProjection'
@@ -66,23 +68,29 @@ export async function retryFailedGenerationRows(rows: readonly TaskCenterProject
     const sample = node ? sampleByTaskId(node, sampleFinal.draftTaskId) : null
     return node && sample ? [sampleFinalExecutionNode(node, sample, sampleFinal)] : []
   })
-  const spendNodes = [...plan.waves.flat().map((id) => nodesById.get(id)), ...finalNodes]
-  const kinds = new Set(spendNodes.flatMap((node) => (node ? [spendCostKind(node.kind)] : [])))
+  const unsendable = await unsendableNow({ plan, graph, projectTarget: project.binding })
+  const sendable = plan.waves.flat().filter((id) => !unsendable.has(id))
+  const spendNodes = [...sendable.map((id) => nodesById.get(id)), ...finalNodes]
   // 卡上的预估：普通那几镜问发送键那一份，出高清那几镜问出高清钮那一份（按样片号，传原节点）。读不到节点的那一笔计「价未知」，不丢。
+  const regenerateQuotes = planQuotes(plan, graph, sendable)
   const price = [
-    ...plan.waves.flat().map((id) => { const node = nodesById.get(id); return node ? priceCandidateOf(node, graph) : { rowId: id, request: null } }),
+    ...regenerateQuotes,
     ...sampleFinals.map(({ nodeId, sampleFinal }) => { const node = nodesById.get(nodeId); return node ? priceCandidateOf(node, graph, { sampleFinal }) : { rowId: nodeId, request: null } }),
   ]
   const ok = await confirmGenerationSpend(spendNodes, {
+    project,
     initiator: 'user',
     price,
     title: i18n.t('generationCommon.batchPlan.startTitle'),
-    message: describeGenerationCost(spendNodes.length, kinds.size === 1 ? [...kinds][0] : 'mixed', await withGenerationEtaStats(generationCostContextForNodes(spendNodes, project.binding.projectId)), price),
+    message: [
+      describeGenerationCost(spendNodes.length, spendCostKindForNodes(spendNodes), await withGenerationEtaStats(generationCostContextForNodes(spendNodes, project.binding.projectId)), price),
+      unsendableNotice(unsendable),
+    ].filter(Boolean).join('\n'),
     confirmLabel: i18n.t('generationCommon.batchPlan.confirmGenerate'),
   })
   if (!ok || !isProjectExecutionContextCurrent(project)) return []
   const sends = [
-    ...(regenerate.length ? [{ nodeIds: regenerate, send: confirmAndRunPlan(plan, { placement, initiator: 'user', skipSpendConfirmation: true }) }] : []),
+    ...(regenerate.length ? [{ nodeIds: regenerate, send: confirmAndRunPlan(plan, { placement, initiator: 'user', shown: new Map(regenerateQuotes.map((quote) => [quote.rowId, quote])), unsendable }) }] : []),
     ...sampleFinals.map(({ nodeId, sampleFinal }) => ({ nodeIds: [nodeId], send: confirmAndRunNode(nodeId, { initiator: 'user', sampleFinal }) })),
   ]
   const settled = await Promise.allSettled(sends.map(({ send }) => send))

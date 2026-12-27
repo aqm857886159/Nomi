@@ -197,7 +197,7 @@ export type DesktopBrowserSurface = {
   /** 项目由主进程按发起窗口（浮层 = 父窗口）已提交的项目面决定，渲染层不报 projectId。 */
   readPromptExtractionSettings?: () => Promise<{ ok: boolean; settings: unknown | null; error?: string }>
   writePromptExtractionSettings?: (payload: { settings: unknown }) => Promise<{ ok: boolean; settings?: unknown; error?: string }>
-  /** 整次提取在主进程跑：弹卡问人 → 铸令牌 → 发一次读图调用（只认主窗口）。 */
+  /** 整次提取在主进程跑：弹卡问人 → 在账上领这一单 → 发一次读图调用（只认主窗口）。 */
   runPromptExtraction?: (payload: BrowserPromptExtractionRunRequest) => Promise<BrowserPromptExtractionRunOutcome>
   selectPromptScreenshot?: (payload: { viewId: number }) => Promise<DesktopBrowserPromptScreenshotSelection>
   setResourceCapture?: (payload: { viewId: number; enabled: boolean }) => void
