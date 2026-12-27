@@ -3,6 +3,7 @@ import fsp from 'node:fs/promises'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanupTestTemp, makeTempDir } from '../../scripts/_test-temp.mjs'
+import { canCreateSymlink } from '../testSupport/canCreateSymlink'
 import { createLaneSkillIndexSource, discoverSkillRecords } from './laneSkillCatalog.mjs'
 import type { SkillDiscoveryRoot } from '../skills/skillStore'
 
@@ -136,7 +137,7 @@ describe('laneSkillCatalog 单槽目录树指纹记忆（反例覆盖新增/改 
     expect(index.current().promptSection).toContain('Updated frontmatter description')
   })
 
-  it('反例 3：两次发送之间删除技能或替换为软链，第二次 refresh 必须立刻失效并踢出', async () => {
+  async function checkReplacedSkill(linkType: 'dir' | 'junction') {
     const userRoot = tempRoot('nomi-skill-rm-user-')
     const outside = tempRoot('nomi-skill-outside-')
     await writeSkill(userRoot, 'victim-skill')
@@ -146,14 +147,25 @@ describe('laneSkillCatalog 单槽目录树指纹记忆（反例覆盖新增/改 
     const first = await discoverSkillRecords(roots)
     expect(first.records.map((r) => r.name)).toEqual(['victim-skill'])
 
-    // 把技能包替换成指向外部目录的软链
-    await fsp.rm(path.join(userRoot, 'victim-skill'), { recursive: true, force: true })
-    await fsp.symlink(path.join(outside, 'outside-skill'), path.join(userRoot, 'victim-skill'))
+    const victim = path.join(userRoot, 'victim-skill')
+    await fsp.rm(victim, { recursive: true, force: true })
+    await fsp.symlink(path.join(outside, 'outside-skill'), victim, linkType)
+    expect((await fsp.lstat(victim)).isSymbolicLink()).toBe(true)
 
     const second = await discoverSkillRecords(roots)
     expect(second.records).toEqual([])
     expect(second.diagnostics.some((d) => d.code === 'symlink')).toBe(true)
-  })
+  }
+
+  it.runIf(process.platform !== 'win32' || canCreateSymlink('dir'))(
+    '反例 3：技能被替换成目录符号链接，第二次 refresh 必须立刻失效并踢出',
+    () => checkReplacedSkill('dir'),
+  )
+  if (process.platform === 'win32') {
+    // 普通 Windows 账号也能创建 junction。仍要经过真实目录替换和相同的 lstat 拒绝路径。
+    it('反例 3：技能被替换成 Windows 目录联接，第二次 refresh 必须立刻失效并踢出',
+      () => checkReplacedSkill('junction'))
+  }
 
   it('反例 4：修改技能包内子文件（assets/note.txt），指纹立刻变化并重算 contentHash', async () => {
     const userRoot = tempRoot('nomi-skill-nested-user-')

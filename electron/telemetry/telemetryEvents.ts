@@ -176,6 +176,11 @@ function isPrimitive(value: unknown): value is string | number | boolean {
   return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
 }
 
+/** 白名单查表不做类型转换：外来值可能是数组、对象，`String()` 会让 `['en']` 混过去、让 `{toString:null}` 抛错。 */
+function inSet(set: ReadonlySet<string>, value: unknown): boolean {
+  return set.has(value as string)
+}
+
 function hasExactKeys(value: Record<string, unknown>, keys: readonly string[]): boolean {
   const actual = Object.keys(value).sort()
   return actual.length === keys.length && actual.every((key, index) => key === [...keys].sort()[index])
@@ -189,21 +194,21 @@ function hasExactKeys(value: Record<string, unknown>, keys: readonly string[]): 
 const GENERATION_BASE_KEYS = ['capability', 'durationBucket', 'result', 'mode', 'modelClass', 'submitDuration', 'waitDuration'] as const
 function isGenerationProps(props: Record<string, unknown>): boolean {
   if (!(CAPABILITY_SET.has(props.capability as CapabilitySlot) && DURATION_SET.has(props.durationBucket as DurationBucket) && RESULT_SET.has(props.result as TelemetryResult)
-    && MODE_SET.has(String(props.mode)) && MODEL_CLASS_SET.has(String(props.modelClass))
-    && STAGE_DURATION_SET.has(String(props.submitDuration)) && STAGE_DURATION_SET.has(String(props.waitDuration)))) return false
+    && inSet(MODE_SET, props.mode) && inSet(MODEL_CLASS_SET, props.modelClass)
+    && inSet(STAGE_DURATION_SET, props.submitDuration) && inSet(STAGE_DURATION_SET, props.waitDuration))) return false
   if (props.result === 'cancel') return hasExactKeys(props, GENERATION_BASE_KEYS)
   if (props.result === 'success') return hasExactKeys(props, [...GENERATION_BASE_KEYS, 'upstreamStatus']) && props.upstreamStatus === 'ok'
   return hasExactKeys(props, [...GENERATION_BASE_KEYS, 'upstreamStatus', 'class', 'code', 'failureStage'])
-    && UPSTREAM_SET.has(String(props.upstreamStatus))
+    && inSet(UPSTREAM_SET, props.upstreamStatus)
     // 上游答「成了」的失败只可能在取回 / 落地两段（钱花了、失败在我们这一侧）。
     && (props.upstreamStatus !== 'ok' || props.failureStage === 'fetch' || props.failureStage === 'land')
-    && FAILURE_STAGE_SET.has(String(props.failureStage)) && isProblemIdentity(props)
+    && inSet(FAILURE_STAGE_SET, props.failureStage) && isProblemIdentity(props)
 }
 
 /** perf 汇总 = 渲染层那一份（`isPerfSummaryProps` 的白名单）+ 主进程补的两格。 */
 function isPerfSessionSummaryProps(props: Record<string, unknown>): boolean {
   const { mainStallMax, mainStallCount, ...renderer } = props
-  return MAIN_STALL_MAX_SET.has(String(mainStallMax)) && MAIN_STALL_COUNT_SET.has(String(mainStallCount)) && isPerfSummaryProps(renderer)
+  return inSet(MAIN_STALL_MAX_SET, mainStallMax) && inSet(MAIN_STALL_COUNT_SET, mainStallCount) && isPerfSummaryProps(renderer)
 }
 
 /** 成功和取消只有基础字段，失败必须携带匹配的一对分类与码。 */
@@ -223,11 +228,11 @@ function hasAgentToolFailedKeys(props: Record<string, unknown>): boolean {
 function hasAppStartedKeys(props: Record<string, unknown>): boolean {
   const base = ['appMajor', 'appMinor', 'osFamily', 'locale', 'lastExit']
   if (!('installAgeBucket' in props)) return hasExactKeys(props, base)
-  return hasExactKeys(props, [...base, 'installAgeBucket']) && INSTALL_AGE_SET.has(String(props.installAgeBucket))
+  return hasExactKeys(props, [...base, 'installAgeBucket']) && inSet(INSTALL_AGE_SET, props.installAgeBucket)
 }
 
 function isOnboardingStepProps(props: Record<string, unknown>): boolean {
-  if (!ONBOARDING_STEP_SET.has(String(props.step)) || !MODEL_CLASS_SET.has(String(props.providerClass))) return false
+  if (!inSet(ONBOARDING_STEP_SET, props.step) || !inSet(MODEL_CLASS_SET, props.providerClass)) return false
   return acceptsOutcome(props, ['step', 'providerClass'], props.step === 'verify_failed')
 }
 
@@ -242,8 +247,8 @@ function isAgentTurnCompletedProps(props: Record<string, unknown>): boolean {
   const base = ['result', 'durationBucket', 'modelClass', 'toolCallsBucket', 'retryCount', 'breakerTripped']
   const baseValid = RESULT_SET.has(props.result as TelemetryResult)
     && DURATION_SET.has(props.durationBucket as DurationBucket)
-    && MODEL_CLASS_SET.has(String(props.modelClass))
-    && AGENT_TOOL_CALLS_SET.has(String(props.toolCallsBucket))
+    && inSet(MODEL_CLASS_SET, props.modelClass)
+    && inSet(AGENT_TOOL_CALLS_SET, props.toolCallsBucket)
     && typeof props.retryCount === 'number' && AGENT_RETRY_COUNT_SET.has(props.retryCount)
     && typeof props.breakerTripped === 'boolean'
   return baseValid && acceptsOutcome(props, base, props.result === 'failure')
@@ -263,17 +268,17 @@ export function isTelemetryProps(value: unknown, eventName: TelemetryEventName):
   if (eventName === 'agent.trajectory.submitted') return isTrajectorySubmissionProps(props)
   if (eventName === 'task.settled') return isTaskSettledProps(props)
   if (Object.values(props).some((item) => !isPrimitive(item))) return false
-  if (eventName === 'app.started') return hasAppStartedKeys(props) && Number.isInteger(props.appMajor) && Number.isInteger(props.appMinor) && ['macos', 'windows', 'linux', 'other'].includes(String(props.osFamily)) && ['zh-CN', 'en'].includes(String(props.locale)) && LAST_EXIT_SET.has(String(props.lastExit))
+  if (eventName === 'app.started') return hasAppStartedKeys(props) && Number.isInteger(props.appMajor) && Number.isInteger(props.appMinor) && (['macos', 'windows', 'linux', 'other'] as readonly unknown[]).includes(props.osFamily) && (['zh-CN', 'en'] as readonly unknown[]).includes(props.locale) && inSet(LAST_EXIT_SET, props.lastExit)
   if (eventName === 'onboarding.step') return isOnboardingStepProps(props)
   if (eventName === 'generation.completed') return isGenerationProps(props)
-  if (eventName === 'timeline.adopted') return hasExactKeys(props, ['capability', 'source']) && CAPABILITY_SET.has(props.capability as CapabilitySlot) && TIMELINE_ADOPTED_SOURCE_SET.has(String(props.source))
+  if (eventName === 'timeline.adopted') return hasExactKeys(props, ['capability', 'source']) && CAPABILITY_SET.has(props.capability as CapabilitySlot) && inSet(TIMELINE_ADOPTED_SOURCE_SET, props.source)
   if (eventName === 'export.completed') return isExportCompletedProps(props)
   if (eventName === 'update.action') return acceptsOutcome(props, ['action', 'result'], props.result === 'failure') && UPDATE_SET.has(props.action as UpdateAction) && RESULT_SET.has(props.result as TelemetryResult)
   if (eventName === 'agent.tool.failed') return hasAgentToolFailedKeys(props)
     && typeof props.toolName === 'string' && TELEMETRY_IDENTIFIER_PATTERN.test(props.toolName)
     && typeof props.failureCode === 'string' && TELEMETRY_IDENTIFIER_PATTERN.test(props.failureCode)
     && Number.isInteger(props.attempt) && (props.attempt as number) >= 1 && (props.attempt as number) <= 5
-    && typeof props.breakerTripped === 'boolean' && MODEL_CLASS_SET.has(String(props.modelClass))
+    && typeof props.breakerTripped === 'boolean' && inSet(MODEL_CLASS_SET, props.modelClass)
   if (eventName === 'agent.turn.completed') return isAgentTurnCompletedProps(props)
   if (eventName === 'perf.session.summary') return isPerfSessionSummaryProps(props)
   return false
@@ -297,9 +302,9 @@ export function isTelemetryEnvelope(value: unknown): value is TelemetryEnvelope 
   const system = envelope.systemProps as Record<string, unknown>
   const historical = system.appMajor === 0 && typeof system.appMinor === 'number' && system.appMinor <= 24 && !('appPatch' in system)
   const systemKeys = ['locale', 'osFamily', 'appMajor', 'appMinor', ...(historical ? [] : ['appPatch']), ...('automated' in system ? ['automated'] : [])]
-  const validSystem = Boolean(hasExactKeys(system, systemKeys) && (!('automated' in system) || system.automated === true) && ['zh-CN', 'en'].includes(String(system.locale)) && ['macos', 'windows', 'linux', 'other'].includes(String(system.osFamily)) && Number.isInteger(system.appMajor) && Number.isInteger(system.appMinor) && (historical || Number.isInteger(system.appPatch)))
+  const validSystem = Boolean(hasExactKeys(system, systemKeys) && (!('automated' in system) || system.automated === true) && (['zh-CN', 'en'] as readonly unknown[]).includes(system.locale) && (['macos', 'windows', 'linux', 'other'] as readonly unknown[]).includes(system.osFamily) && Number.isInteger(system.appMajor) && Number.isInteger(system.appMinor) && (historical || Number.isInteger(system.appPatch)))
   return hasExactKeys(envelope, ['schemaVersion', 'timestamp', 'sessionId', 'eventName', 'props', 'systemProps']) && envelope.schemaVersion === TELEMETRY_SCHEMA_VERSION && typeof envelope.timestamp === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(envelope.timestamp)
-    && typeof envelope.sessionId === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(envelope.sessionId) && EVENT_SET.has(String(envelope.eventName)) && validSystem && (isTelemetryProps(envelope.props, envelope.eventName as TelemetryEventName)
+    && typeof envelope.sessionId === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(envelope.sessionId) && inSet(EVENT_SET, envelope.eventName) && validSystem && (isTelemetryProps(envelope.props, envelope.eventName as TelemetryEventName)
       || (historical && envelope.eventName === 'generation.completed' && isHistoricalGeneration(envelope.props)))
 }
 

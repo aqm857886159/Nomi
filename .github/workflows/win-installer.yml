@@ -9,16 +9,20 @@
 # tests/installer/installerScenarios.test.mjs（默认 vitest 车道）核对本文件跑全部场景、不带 --only、反例开着。
 #
 # 触发：
-#   · 动到安装器相关文件的推送（任何分支，推上去就跑）；合入默认分支后也能在 Actions 里手动跑（workflow_dispatch）；
+#   · 合并请求对主干的差里有安装器相关文件（pull_request + paths）；随时能在 Actions 里手动跑（workflow_dispatch）。
+#     不用 push：分支第一次推、或推的里面并了主干时，GitHub 拿很早的提交来比，没动安装器的分支也会跑
+#     （2026-12-21 到 12-27 的 100 次里只有 10 次真动了安装器）；
+#   · 每周六跑一次主干（schedule）：发版、预览那几条平时没人跑，也用 windows-2025。没人动安装器的那几周，
+#     靠这一趟看见它还在不在；机器要是被 GitHub 下线，不会到发版那天才发现；
 #   · 发版硬门：desktop-rc.yml 的 windows-installer 作业调用本工作流（workflow_call），它红了候选版的 finalize 不跑、
 #     整次候选版运行不是 success，desktop-release.yml 就拒绝晋级。被调用时 github.sha 就是候选版的提交
 #     （desktop-rc 的 validate 第一步核过 inputs.ref 解析出来等于 github.sha），这里的 checkout 默认就取它。
-# Windows runner 计费 2 倍、单跑一个多小时，所以推送只认这几条路径，不挂每次推送。
-# electron-builder 升级会先让普查测试的模板指纹红，更新指纹要改 tests/installer/ 下的文件，于是推送时本作业一定会跑。
+# 单跑约半小时、占一台 Windows，所以只认这几条路径，不挂每份请求。
+# electron-builder 升级会先让普查测试的模板指纹红，更新指纹要改 tests/installer/ 下的文件，于是那份请求一定会跑本作业。
 name: Win Installer Scenarios
 
 on:
-  push:
+  pull_request:
     paths:
       - build/installer.nsh
       - scripts/packaging/installer-manifest.cjs
@@ -27,10 +31,12 @@ on:
       - electron/video/shotCutDetectRule.cjs
       - tests/installer/**
       - .github/workflows/win-installer.yml
+  schedule:
+    - cron: '17 19 * * 6' # 每周六 19:17 UTC
   workflow_dispatch:
     inputs:
       old_version:
-        description: '升级起点的旧版本号（x.y.z，需有对应 GitHub Release，含 Nomi-win-x64.exe 与 SHA256SUMS.txt）。只在手动触发时可改；推送与发版硬门没有这个输入，永远是 0.24.0。'
+        description: '升级起点的旧版本号（x.y.z，需有对应 GitHub Release，含 Nomi-win-x64.exe 与 SHA256SUMS.txt）。只在手动触发时可改；合并请求与发版硬门没有这个输入，永远是 0.24.0。'
         required: false
         default: '0.24.0'
         type: string
@@ -39,10 +45,10 @@ on:
 permissions:
   contents: read
 
-# 同一分支连推只留最新一次；候选版调用（github.workflow 是调用方的名字）自成一组、从不被取消。
+# 同一份请求连推只留最新一次；候选版调用（github.workflow 是调用方的名字）自成一组、从不被取消。
 concurrency:
   group: win-installer-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'push' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   # 拉代码连着 60 秒不到 100 KB/s 就断开，actions/checkout 自己重来（最多三次）；没有它，网络挂死会等满整个作业。
@@ -55,7 +61,7 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 150
     env:
-      # 旧版本号只在这里定一次：手动触发取输入，推送与发版硬门（workflow_call，无此输入）回落到 0.24.0。
+      # 旧版本号只在这里定一次：手动触发取输入，合并请求与发版硬门（workflow_call，无此输入）回落到 0.24.0。
       OLD_VERSION: ${{ inputs.old_version || '0.24.0' }}
     steps:
       - name: Enable Git long paths on Windows

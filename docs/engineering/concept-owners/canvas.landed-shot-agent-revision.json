@@ -26,6 +26,14 @@
     {
       "path": "src/workbench/capability/landedShotIntent.ts",
       "symbol": "projectAnchorEdges"
+    },
+    {
+      "path": "src/workbench/capability/landedShotIntent.ts",
+      "symbol": "landedNodeLive"
+    },
+    {
+      "path": "src/workbench/capability/landedShotIntent.ts",
+      "symbol": "recordLandedWrite"
     }
   ],
   "forbidden_derivations": [],
