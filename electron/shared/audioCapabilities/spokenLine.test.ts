@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BUILTIN_VOICE_SUCCESSORS, carrySpokenLine, spokenLineOf, spokenLinePrompt, spokenLineSeconds, voiceSuccessorFor } from './spokenLine'
+import { BUILTIN_VOICE_SUCCESSORS, carrySpokenLine, spokenLineOf, spokenLinePrompt, spokenLineSeconds, voiceSuccessorFor } from './seedAudio15WireFacts'
 
 const VOICES = Object.values(BUILTIN_VOICE_SUCCESSORS)
 /** 旧自带配音菜单里的六个音色，一个都不能少（少了的老卡会悄悄落到默认嗓子上）。 */

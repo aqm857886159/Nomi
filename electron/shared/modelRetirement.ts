@@ -17,7 +17,7 @@
 // 早年种的几条路由没带 modelKey（只按 taskKind 寻址），够不着，用 `legacyMappingIds` 精确点名。
 // 留存旁注法（`disposition: "keep_unlisted"`）：历史「列着但调不通」的 APIMart 文本行，行不删、用户启用态不动，只落一次 `unlisted: true` + `catalogLifecycle: "legacy"`。
 import type { ActiveBuiltinModelRefForKind, BuiltinModelKind } from "./modelFacts.generated";
-import { BUILTIN_VOICE_SUCCESSORS, type SeedAudioVoice } from "./audioCapabilities/spokenLine";
+import { BUILTIN_VOICE_RETIREMENT, type SeedAudioVoice } from "./audioCapabilities/seedAudio15WireFacts";
 
 export type RetiredModelKind = BuiltinModelKind;
 export type RetiredModelDisposition = "prune" | "keep_unlisted";
@@ -141,12 +141,12 @@ export const RETIRED_MODELS: readonly RetiredModel[] = [
   },
   // ── 自带的配音「声音」（一行两种用法：配音 gpt-4o-mini-tts、转写 whisper-1）。
   {
-    vendorKey: "apimart", modelKey: "nomi-audio", label: "声音", kind: "audio", since: "2026-12-27", disposition: "prune",
+    vendorKey: "apimart", modelKey: "nomi-audio", label: BUILTIN_VOICE_RETIREMENT.label, kind: "audio", since: "2026-12-27", disposition: "prune",
     // 为什么：上游 2027-01-06 停用 gpt-4o-mini-tts（https://platform.openai.com/docs/deprecations）
     successor: { vendorKey: "apimart", modelKey: "seed-audio-1.5" },
     legacyMappingIds: ["seed-apimart-nomi-audio-text_to_audio", "seed-apimart-nomi-audio-transcribe"],
     movedModes: { transcribe: { vendorKey: "apimart", modelKey: "whisper-1" } },
-    voiceSuccessors: BUILTIN_VOICE_SUCCESSORS,
+    voiceSuccessors: BUILTIN_VOICE_RETIREMENT.voiceSuccessors,
   },
 ];
 

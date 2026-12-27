@@ -37,7 +37,7 @@
 
 ### 5. 这一整块归谁（P0）
 
-归谁：停用与换成谁归 `modelRetirement.ts`；嗓子对照、台词写法、念几秒归 `electron/shared/audioCapabilities/spokenLine.ts`；报价归 `quoteFinalRequest`。没有新的自写件。
+归谁：停用与换成谁归 `modelRetirement.ts`；嗓子对照、台词写法、念几秒归 `electron/shared/audioCapabilities/seedAudio15WireFacts.ts`；报价归 `quoteFinalRequest`。没有新的自写件。
 
 **成熟实现对照（必填）**
 

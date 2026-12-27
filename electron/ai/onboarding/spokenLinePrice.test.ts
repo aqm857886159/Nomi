@@ -9,7 +9,7 @@ import { buildCatalogTaskRequest } from '../../../src/workbench/generationCanvas
 import { priceRequest } from '../../../src/workbench/generationCanvas/spend/useNodePricePreview'
 import { buildWorld } from '../../../tests/world'
 import { readCatalog } from '../../catalog/catalogStore'
-import { BUILTIN_VOICE_SUCCESSORS, spokenLinePrompt, spokenLineSeconds } from '../../shared/audioCapabilities/spokenLine'
+import { BUILTIN_VOICE_SUCCESSORS, spokenLinePrompt, spokenLineSeconds } from '../../shared/audioCapabilities/seedAudio15WireFacts'
 import { quoteFinalRequest } from './vendorPricePreview'
 
 const USD_PER_SECOND = 0.15 / 60

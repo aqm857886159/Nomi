@@ -1,4 +1,4 @@
-import { voiceSuccessorFor, type SeedAudioVoice } from '../../../../electron/shared/audioCapabilities/spokenLine'
+import { voiceSuccessorFor, type SeedAudioVoice } from '../../../../electron/shared/audioCapabilities/seedAudio15WireFacts'
 import { retiredModelFor } from '../../../../electron/shared/modelRetirement'
 import type { ModelOption } from '../../../config/models'
 import { findModelOptionByIdentifier } from '../adapters/modelOptionsAdapter'

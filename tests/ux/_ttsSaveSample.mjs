@@ -6,7 +6,7 @@ import { clickOrFail } from './_assert.mjs'
 import { probeLandedMedia } from './_agentVideoPaid.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 
-const { BUILTIN_VOICE_SUCCESSORS, spokenLinePrompt } = tsxRequire('../../electron/shared/audioCapabilities/spokenLine.ts', import.meta.url)
+const { BUILTIN_VOICE_SUCCESSORS, spokenLinePrompt } = tsxRequire('../../electron/shared/audioCapabilities/seedAudio15WireFacts.ts', import.meta.url)
 const { actualChargeOf, settleSampleTask, taskResultOf } = tsxRequire('./catalogLatestSamples.ts', import.meta.url)
 
 export const DUBBING_MODEL = { vendorKey: 'apimart', modelKey: 'seed-audio-1.5' }

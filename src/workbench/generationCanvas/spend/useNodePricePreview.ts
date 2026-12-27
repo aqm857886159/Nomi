@@ -1,6 +1,6 @@
 import React from 'react'
 import type { VendorPricePreview, VendorPriceRequest } from '../../../../electron/shared/contracts/vendorPricePreview'
-import { spokenLineSeconds } from '../../../../electron/shared/audioCapabilities/spokenLine'
+import { spokenLineSeconds } from '../../../../electron/shared/audioCapabilities/seedAudio15WireFacts'
 import { getDesktopBridge } from '../../../desktop/bridge'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { getGenerationNodeExecutionKind, isGenerationNodeKind } from '../model/generationNodeKinds'

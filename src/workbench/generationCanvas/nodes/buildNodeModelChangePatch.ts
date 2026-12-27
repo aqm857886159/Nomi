@@ -1,5 +1,5 @@
 import type { NodeWriteAccess } from './nodeWriteAccess'
-import { carrySpokenLine } from '../../../../electron/shared/audioCapabilities/spokenLine'
+import { carrySpokenLine } from '../../../../electron/shared/audioCapabilities/seedAudio15WireFacts'
 import { retiredModelFor } from '../../../../electron/shared/modelRetirement'
 import { resolveModelParams } from '../../../../electron/shared/videoCapabilities/resolveModelParams'
 import type { ModelOption } from '../../../config/models'
@@ -36,6 +36,19 @@ export function applyPickedNodeModel(input: BuildNodeModelChangePatchInput, upda
   const { node } = input
   const patch = buildNodeModelChangePatch(input)
   updateNode(node.id, patch)
+}
+
+/** 停掉的配音换成它的后继：嗓子和语速按下架表带过去；台词写成后继认得的样子，创作者在提示词框里看得见、改得了。别的换法原样。 */
+function carryRetiredVoice(
+  node: GenerationCanvasNode,
+  from: ReturnType<typeof nodeSelectedModelAddress>,
+  to: ModelOption | null,
+  meta: Record<string, unknown>,
+): { meta: Record<string, unknown>; prompt?: string } {
+  const retired = retiredModelFor(from.vendorKey, from.modelKey)
+  if (!retired?.voiceSuccessors || retired.successor?.vendorKey !== to?.vendor || retired.successor?.modelKey !== to?.modelKey) return { meta }
+  const carried = carrySpokenLine(retired.voiceSuccessors, { meta, prompt: node.prompt })
+  return carried.prompt === node.prompt ? { meta: carried.meta } : { meta: carried.meta, prompt: carried.prompt }
 }
 
 /** Single source of truth for both the per-node picker and bulk model changes. */
@@ -116,13 +129,7 @@ export function buildNodeModelChangePatch({
     nextMeta = applyVideoAspectSeed(nextMeta, aspectPatch)
   }
 
-  // 停掉的配音换成它的后继：嗓子和语速按下架表带过去；台词写成后继认得的样子，创作者在提示词框里看得见、改得了。
-  const retired = retiredModelFor(currentAddress.vendorKey, currentAddress.modelKey)
-  if (retired?.voiceSuccessors && retired.successor?.vendorKey === nextOption?.vendor && retired.successor?.modelKey === nextOption?.modelKey) {
-    const carried = carrySpokenLine(retired.voiceSuccessors, { meta: nextMeta, prompt: node.prompt })
-    return carried.prompt === node.prompt ? { meta: carried.meta } : { meta: carried.meta, prompt: carried.prompt }
-  }
-  return { meta: nextMeta }
+  return carryRetiredVoice(node, currentAddress, nextOption, nextMeta)
 }
 
 /** 人手切方式（视频底栏方式菜单 / 声音方式栏）：写偏好，并让视频未手选比例问唯一出处 videoAspectSeed。 */

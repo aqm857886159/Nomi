@@ -22,7 +22,7 @@ import { DUBBING_LINES, DUBBING_MODEL, runDubbingSample } from './_ttsSaveSample
 import { copyOldUserData, resolveOldUserData } from '../world/oldUserData.mjs'
 import { repoRoot } from '../../scripts/lib/repoPaths.mjs'
 
-const { spokenLinePrompt, voiceSuccessorFor, BUILTIN_VOICE_SUCCESSORS } = tsxRequire('../../electron/shared/audioCapabilities/spokenLine.ts', import.meta.url)
+const { spokenLinePrompt, voiceSuccessorFor, BUILTIN_VOICE_SUCCESSORS } = tsxRequire('../../electron/shared/audioCapabilities/seedAudio15WireFacts.ts', import.meta.url)
 
 const vitest = path.join(repoRoot, 'node_modules/vitest/vitest.mjs')
 const result = spawnSync(process.execPath, [vitest, 'run',
