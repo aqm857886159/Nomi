@@ -91,7 +91,8 @@
     {
       "place": "Agent 面板对话流收据与工具组（被拒绝的命令回执）",
       "files": [
-        "src/workbench/ai/ProjectAgentResidentShell.tsx"
+        "src/workbench/ai/ProjectAgentResidentShell.tsx",
+        "src/workbench/ai/v4/AgentPanelV4FlowRow.tsx"
       ],
       "board": "CommandConfirm",
       "element": "command.receipt.denied-group"

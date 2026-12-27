@@ -21,7 +21,6 @@ import type { NomiEditorOwner } from '../common/useNomiRichTextEditor'
 import { useTranslation } from 'react-i18next'
 import { DesignModal } from '../../design'
 import { SystemPromptSection } from './systemPrompt/SystemPromptSection'
-import { storyboardLaunchMessage } from '../generationCanvas/agent/storyboardLauncher'
 import { useWorkbenchStore } from '../workbenchStore'
 import { useAgentReferenceMentions } from './resident/useAgentReferenceMentions'
 import { useComposerAttachments, COMPOSER_ATTACHMENT_ACCEPT } from './composer/useComposerAttachments'
@@ -52,6 +51,7 @@ import { V4SandboxNotice } from './v4/AgentPanelV4SandboxNotice'
 import { V4TidyingNotice } from './v4/AgentPanelV4Context'
 import { v4SandboxNoticeText } from './v4/agentPanelV4SandboxReason'
 import { useShotVerifyFeedback } from './resident/useShotVerifyFeedback'
+import { useResidentLaunchers } from './resident/useResidentLaunchers'
 import { useV4Labels } from './v4/agentPanelV4Labels'
 import { usePromptLibrary } from '../promptLibrary/usePromptLibrary'
 import { useUserPrompts } from '../promptLibrary/useUserPrompts'
@@ -110,8 +110,6 @@ export default function ProjectAgentResidentShell({ surface, projectName }: { su
   const setAttachments = useWorkbenchStore((state) => state.setProjectAgentAttachments)
   const activeSkill = useWorkbenchStore((state) => state.creationActiveSkill)
   const setActiveSkill = useWorkbenchStore((state) => state.setCreationActiveSkill)
-  const setStoryboardPlannerLauncher = useWorkbenchStore((state) => state.setStoryboardPlannerLauncher)
-  const setRemakeLauncher = useWorkbenchStore((state) => state.setRemakeLauncher)
 
   const data = useAgentPanelV4Data()
   const { hasTextModel } = useHasTextModel()
@@ -334,27 +332,7 @@ export default function ProjectAgentResidentShell({ surface, projectName }: { su
   }, [pendingReferencePick, surface, openProjectId, data.activeThreadId, addInlineReference])
   const timelineEditHighlight = useTimelineAgentEditHighlight(surface, t('agentResident.timelineEditHighlight'))
 
-  // 常驻 Agent 是分镜启动器的**唯一** owner。桥只在创作面活着，切面时立刻摘掉，
-  // 免得一个隐藏的创作坞在之后接到点击。
-  React.useEffect(() => {
-    if (surface !== 'creation') return
-    // 这是用户亲手点「拆分镜」：挂分镜规划技能，结果方案照常替他打开（Agent 自己决定建的方案才不打开）。
-    const launch = (displayPrompt?: string): void => {
-      const { text, options } = storyboardLaunchMessage(t('agentResident.storyboardRequest'), displayPrompt)
-      void actions.send(text, options)
-    }
-    setStoryboardPlannerLauncher(launch)
-    return () => setStoryboardPlannerLauncher(null)
-  }, [actions, setStoryboardPlannerLauncher, surface, t])
-
-  // 拆解表上「重拍 ∨」和对话里「用新的」同理：点一下就替他说。画布上面板收着就先打开，让他看见要花多少；别的页那句话是从面板里点出来的，它本来就开着。
-  React.useEffect(() => {
-    setRemakeLauncher(({ text, options }) => {
-      if (surface === 'generation') machineHold('generation', 'open')
-      void actions.send(text, options)
-    })
-    return () => setRemakeLauncher(null)
-  }, [actions, setRemakeLauncher, surface])
+  useResidentLaunchers(surface, actions.send)
 
   // 收起后那颗状态点读的是同一份判据（`residentActivity` 只是它的投影口，
   // 图标条不在这棵子树里，够不着回合状态）。

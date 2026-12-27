@@ -284,6 +284,10 @@
       "reason": "只取品牌加载标 NomiLoadingMark 给拆解表里正在读的那一行转圈，不是顶栏入口，不算入口真身出现的一处"
     },
     {
+      "file": "src/workbench/ai/resident/useResidentLaunchers.ts",
+      "reason": "不画入口：点「重拍」「用新的」时面板收着就先打开，只调 machineHold"
+    },
+    {
       "file": "src/workbench/ai/resident/timelineAgentSurface.tsx",
       "reason": "不画入口：只读此刻是不是放在小窗里，决定选中一段时右边那张卡换不换成属性"
     },

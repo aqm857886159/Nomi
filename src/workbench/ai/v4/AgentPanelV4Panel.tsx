@@ -24,13 +24,12 @@ import type { LaneLegacyFacts } from '../../../../electron/shared/agentLane/lane
 import { useTranslation } from 'react-i18next'
 import { cn } from '../../../utils/cn'
 import { AgentPanelV4Composer, type AgentPanelV4ComposerProps } from './AgentPanelV4Composer'
-import { V4ContextRing, V4Tidied } from './AgentPanelV4Context'
+import { V4ContextRing } from './AgentPanelV4Context'
 import { V4InterventionSlot, V4Queue, type V4InterventionHandlers } from './AgentPanelV4Cards'
 import type { RejectFollowUpState } from './AgentPanelV4SlotShell'
-import { V4AssistantMessage, V4Thinking, V4UserBubble } from './AgentPanelV4Message'
-import { assistantFaultProblem } from '../lane/laneCommandFailure'
+import { V4FlowRow, type V4FlowHandlers } from './AgentPanelV4FlowRow'
 import { V4LastExchange } from './AgentPanelV4ReceiptExchange'
-import { V4ErrorBar, V4Process, V4ReceiptNotice, V4ToolFailureRow, V4ToolGroup, V4ToolReceipt } from './AgentPanelV4Receipt'
+import { V4ReceiptNotice } from './AgentPanelV4Receipt'
 import { flowItemNotices } from './useDirectorPatchNotices'
 import { useStore } from 'zustand'
 import { GenerationReceiptPointers } from '../pointer/GenerationReceiptPointers'
@@ -43,7 +42,6 @@ import { V4DockDragHint, V4HeaderStatus } from './AgentPanelV4Row'
 import { AGENT_HEADER_COMPACT_WIDTH, AgentPanelHeaderSlotContext, useDockedHeaderDragAttempt, type AgentPanelHeaderSlot } from '../../../ui/app-shell/shell/agentPanelHeaderSlot'
 import { WorkbenchIconButton, WorkbenchMenu, type WorkbenchMenuNode } from '../../../design'
 import { IconArrowDown, IconDots } from '@tabler/icons-react'
-import type { NomiProblemIdentity } from '../../../../electron/shared/observability/errorTaxonomy'
 import { useV4Labels } from './agentPanelV4Labels'
 import type { ResidentSurface } from '../resident/residentShellDisplay'
 import {
@@ -58,18 +56,6 @@ import {
 import { DEFAULT_PERMISSION_TIER } from './agentPanelV4Types'
 
 export type { V4FlowItem, V4InterventionHandlers }
-
-/** 对话流里某一条的动作。`index` 是流内序号——调用方用它换回宿主的 itemId。 */
-export type V4FlowHandlers = Readonly<{
-  onCopy?: (text: string) => void
-  onRetry?: (index: number) => void
-  onContinue?: (index: number) => void
-  onUndoTool?: (toolCallId: string) => void
-  onShowTool?: (toolCallId: string) => void
-  onErrorAction?: (index: number) => void
-  /** 失败行上的「反馈」。宿主接了才画那颗钮（#789 的规矩：画出来的必须接得上）。 */
-  onFeedback?: (index: number, reason: string, problem: NomiProblemIdentity, turnId?: string) => void
-}>
 
 export type V4QueueHandlers = Readonly<{
   onAction?: (rowIndex: number, action: string) => void
@@ -154,94 +140,6 @@ export type AgentPanelV4PanelProps = {
   /** 剪辑页右边那张卡。不给 = 另外三页的样子。 */
   card?: V4PanelCard
 }
-
-/** 对话流里的一条 = 一个积木；哪个积木由 kind 决定，壳不认识内容。 */
-function V4FlowRowImpl({
-  item,
-  index,
-  darkMode,
-  inProcess,
-  handlers,
-}: {
-  item: V4FlowItem
-  index?: number
-  darkMode: boolean
-  inProcess?: boolean
-  handlers?: V4FlowHandlers
-}): JSX.Element {
-  const labels = useV4Labels()
-  const at = index ?? 0
-  if (item.kind === 'user') return <V4UserBubble text={item.text} chips={item.chips} aboutClipId={item.aboutClipId} darkMode={darkMode} />
-  if (item.kind === 'assistant') {
-    // 每个动作**接了才画钮**：没有 handler 的钮和能用的钮长得一模一样，而按下去一个有事、
-    // 一个没事（2026-09-14 用户报的「重试点了没反应」）。「继续」还要多一个条件——
-    // 没有 `continuationEntryId` 就是没有半句话可接，宿主那边本来也会原地返回。
-    return (
-      <V4AssistantMessage
-        text={item.text}
-        status={item.status}
-        {...(item.skill ? { skill: item.skill } : {})}
-        labels={labels.assistant}
-        {...(handlers?.onCopy ? { onCopy: handlers.onCopy } : {})}
-        {...(handlers?.onRetry ? { onRetry: () => handlers.onRetry?.(at) } : {})}
-        {...(handlers?.onContinue && item.continuationEntryId
-          ? { onContinue: () => handlers.onContinue?.(at) } : {})}
-      />
-    )
-  }
-  if (item.kind === 'tidied') return <V4Tidied label={labels.tidy.done} text={item.text} />
-  if (item.kind === 'thinking') return <V4Thinking label={item.label} meta={item.meta} text={item.text} streaming={item.streaming} />
-  if (item.kind === 'tool') {
-    return (
-      <V4ToolReceipt
-        receipt={item.receipt}
-        statusLabel={labels.toolStatus[item.receipt.status]}
-        undoLabel={labels.task.undo}
-        onUndo={() => { if (item.receipt.toolCallId) handlers?.onUndoTool?.(item.receipt.toolCallId) }}
-        viewLabel={labels.task.view}
-        onView={() => { if (item.receipt.toolCallId) handlers?.onShowTool?.(item.receipt.toolCallId) }}
-      />
-    )
-  }
-  if (item.kind === 'tool-group') {
-    return <V4ToolGroup group={item} statusLabel={labels.toolStatus[item.status]} undoLabel={labels.task.undo} onUndo={handlers?.onUndoTool} viewLabel={labels.task.view} onView={handlers?.onShowTool} />
-  }
-  if (item.kind === 'process') return <V4Process {...item}>{item.details?.map((detail, position) => (
-    <V4FlowRow key={position} item={detail.item} index={detail.index} darkMode={darkMode} inProcess handlers={handlers} />
-  ))}</V4Process>
-  if (item.recovered) {
-    return <div className="px-2.5 text-caption text-nomi-ink-40" data-v4-block="error-recovered">{item.reason}</div>
-  }
-  if (inProcess) {
-    return (
-      <V4ToolFailureRow
-        reason={item.reason}
-        raw={item.raw}
-        localizedReason={item.fault || item.failure ? item.reason : undefined}
-        failure={item.failure}
-        identity={assistantFaultProblem(item.fault)}
-        action={item.action}
-        onAction={handlers?.onErrorAction ? () => handlers.onErrorAction?.(at) : undefined}
-        onFeedback={handlers?.onFeedback ? (problem, summary) => handlers.onFeedback?.(at, summary, problem, item.turnId) : undefined}
-      />
-    )
-  }
-  return (
-    <V4ErrorBar
-      reason={item.reason}
-      raw={item.raw}
-      transient={item.transient}
-      localizedReason={item.fault || item.failure ? item.reason : undefined}
-      failure={item.failure}
-      identity={assistantFaultProblem(item.fault)}
-      action={item.action}
-      onAction={handlers?.onErrorAction ? () => handlers.onErrorAction?.(at) : undefined}
-      onFeedback={handlers?.onFeedback ? (problem, summary) => handlers.onFeedback?.(at, summary, problem, item.turnId) : undefined}
-    />
-  )
-}
-
-export const V4FlowRow = React.memo(V4FlowRowImpl)
 
 /**
  * 选着一段时，光标一离开输入块它就收起一行，它上面的几块（一问一答、排队的话、要他点头的卡）跟着往下挪。

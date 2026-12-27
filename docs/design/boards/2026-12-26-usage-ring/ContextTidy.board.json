@@ -86,6 +86,7 @@
     {
       "place": "助手对话里，整理发生的那个位置",
       "files": [
+        "src/workbench/ai/v4/AgentPanelV4FlowRow.tsx",
         "src/workbench/ai/v4/AgentPanelV4Panel.tsx"
       ],
       "board": "ContextTidy",

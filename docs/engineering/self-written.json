@@ -247,6 +247,10 @@
       "reason": "制作流程 ProductionRun：按镜头花钱的持久编排——调度、暂停收尾、返工与续拍、预算账本，Nomi 独有"
     },
     {
+      "path": "electron/capabilityCore/shotStills.ts",
+      "reason": "一镜的静帧在画布草稿里怎么落：自己一行、照那一镜的人物卡和产品图、出好了接回那一镜"
+    },
+    {
       "path": "electron/capabilityCore/canvas*",
       "reason": "画布领域的读写能力：节点工厂、版式、画布图、读写面端口与传输适配"
     },

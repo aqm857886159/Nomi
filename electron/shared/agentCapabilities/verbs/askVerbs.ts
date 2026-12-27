@@ -2,7 +2,7 @@
 //
 // 为什么它常驻（没有 `internalGroup`）：能问一句话必须在每一轮都够得着。把它放进延迟披露组，
 // 就等于「只有先猜对该问什么、才能问」——那正是 2026-09-21 实测 0/16 的形状换一个说法。
-import { AGENT_ASK_CAPABILITY, ASK_USER_OPTION_RANGE, askUserInputSchema } from "../askUser";
+import { AGENT_ASK_CAPABILITY, ASK_USER_OPTION_RANGE, ASK_USER_QUESTION_RANGE, askUserInputSchema } from "../askUser";
 import type { VerbDeclaration } from "../verbDeclaration";
 
 export function askVerbs(): readonly VerbDeclaration[] {
@@ -15,7 +15,7 @@ export function askVerbs(): readonly VerbDeclaration[] {
     effect: "read",
     nextAction: "user_sees_question_card",
     describe: {
-      does: "Ask 1-3 related questions on one card and wait for answers.",
+      does: `Ask ${ASK_USER_QUESTION_RANGE.min}-${ASK_USER_QUESTION_RANGE.max} related questions on one card and wait for answers.`,
       useWhen: "Call when: >1 candidate matches after reading; an unreadable fact changes the result; next step spends credit on unspecified scope or is irreversible; or distinct approaches/conflicting asks need user choice.",
       notWhen: "Not when a default works, not for readable facts (look_at_canvas, read_script, list_models), and not to confirm reversible edits or generate price (ask ambiguous scope, not price). Never end a turn with prose questions.",
       params: `${ASK_USER_OPTION_RANGE.min}-${ASK_USER_OPTION_RANGE.max} short labels (<=12 chars, no internal names or cancel/skip/other) or omit for free text.`,

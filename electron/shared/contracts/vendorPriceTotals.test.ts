@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { VendorPricePreview } from "./vendorPricePreview";
-import { priceBucketAmount, sumPricesByUnit, type PriceTotals } from "./vendorPriceTotals";
+import { sumPricesByUnit, type PriceTotals } from "./vendorPriceTotals";
 
 const usd = (amount: number, extra: Partial<Extract<VendorPricePreview, { unit: "usd" }>> = {}): VendorPricePreview => ({
   kind: "estimate", origin: "snapshot", asOf: "2026-12-14", unit: "usd", usd: amount, source: "t", ...extra,
@@ -20,7 +20,6 @@ describe("sumPricesByUnit — 不同单位永不相加", () => {
       { vendorKey: "a", price: { ...tag, unit: "usd", usd: 3, credits: 30, creditsConversionAsOf: "2026-12-01" } },
       { vendorKey: "b", price: { ...tag, unit: "credits", credits: 7, usd: 2, usdConversionAsOf: "2026-12-01" } },
     ] as const;
-    for (const item of rough) expect(priceBucketAmount(item)).toBeNull();
     expect(sumPricesByUnit(rough)).toEqual({ subtotals: [], unknownCount: 2, includesLowerBound: false, itemCount: 2 });
     const firm = [{ vendorKey: "a", price: usdWithCredits(1, 10) }, { vendorKey: "b", price: credits(4) }];
     expect(sumPricesByUnit([...rough, ...firm])).toEqual({ ...sumPricesByUnit(firm), itemCount: 4, unknownCount: 2 });

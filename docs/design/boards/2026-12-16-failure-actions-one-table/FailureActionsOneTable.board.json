@@ -91,6 +91,7 @@
       "place": "Agent 面板对话流里这一轮的错误条",
       "files": [
         "src/workbench/ai/v4/AgentPanelV4Receipt.tsx",
+        "src/workbench/ai/v4/AgentPanelV4FlowRow.tsx",
         "src/workbench/ai/v4/AgentPanelV4Panel.tsx"
       ],
       "board": "FailureActionsOneTable",

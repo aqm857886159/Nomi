@@ -822,6 +822,10 @@
     {
       "file": "src/devlab/designLab/primitivesSurfaces/states/04-dialogs.tsx",
       "reason": "设计实验室的通用确认框样张，不画第二次出高清这一种"
+    },
+    {
+      "file": "src/workbench/generation/list/generationListModelLabels.ts",
+      "reason": "只把型号的显示名交给列表和详情，不画模型行"
     }
   ],
   "priorDecisions": [
