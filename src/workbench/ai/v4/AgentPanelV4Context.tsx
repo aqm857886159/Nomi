@@ -51,10 +51,12 @@ export function V4ContextRing({ usage, tidy, open = false, held = false, coversC
       <TooltipProvider delayDuration={250} disableHoverableContent>
         <Tooltip>
           <TooltipTrigger asChild>
-            <button
+            <WorkbenchIconButton
               ref={anchorRef}
-              type="button"
-              aria-label={hint}
+              size="sm"
+              label={hint}
+              // 悬停出字用同一排按钮那种提示，不再叠一层浏览器自带的。
+              title=""
               aria-haspopup="dialog"
               aria-expanded={open}
               onClick={() => onToggle?.(!open)}
@@ -62,13 +64,12 @@ export function V4ContextRing({ usage, tidy, open = false, held = false, coversC
               data-context-percent={percent}
               data-context-full={full ? 'true' : undefined}
               className={cn(
-                'grid h-7 shrink-0 place-items-center whitespace-nowrap rounded-nomi-sm text-caption tabular-nums text-nomi-ink-60 hover:bg-nomi-ink-05',
-                known ? 'w-7 [@container_(max-width:293px)]:w-6' : 'px-[3px]',
+                'shrink-0 whitespace-nowrap rounded-nomi-sm text-caption tabular-nums hover:bg-nomi-ink-05',
+                known ? '[@container_(max-width:293px)]:w-6' : 'w-auto px-[3px]',
                 open && 'bg-nomi-ink-05',
-                full && 'text-nomi-warning-ink',
+                full ? 'text-nomi-warning-ink hover:text-nomi-warning-ink' : 'text-nomi-ink-60 hover:text-nomi-ink-60',
               )}
-            >
-              {known ? (
+              icon={known ? (
                 <svg viewBox="0 0 16 16" width="16" height="16" fill="none" strokeWidth="2" aria-hidden="true">
                   <circle cx="8" cy="8" r="6" className="stroke-nomi-ink-20" />
                   {percent > 0 ? (
@@ -80,7 +81,7 @@ export function V4ContextRing({ usage, tidy, open = false, held = false, coversC
                   <span className="[@container_(max-width:403px)]:hidden">{t('agentPanelV4.contextUsedWord')}</span>{used}
                 </span>
               )}
-            </button>
+            />
           </TooltipTrigger>
           <TooltipContent side="top" data-v4-context-hint>{hint}</TooltipContent>
         </Tooltip>
@@ -125,10 +126,10 @@ function V4ContextDetails({ usage, tidy, held, onClose }: { usage: ContextUsage;
     >
       <div className="flex items-center gap-2 pb-0.5 pl-3.5 pr-1.5 pt-1.5">
         <strong id={title} className="text-body-sm font-semibold text-nomi-ink">{t('agentPanelV4.contextTitle')}</strong>
-        <span data-v4-context-amount="">
+        <span className="min-w-0 flex-1" data-v4-context-amount="">
           {percent === undefined ? t('agentPanelV4.contextUsed', { amount: used }) : t('agentPanelV4.contextShare', { amount: amountOf(usage) })}
         </span>
-        <WorkbenchIconButton size="sm" className="ml-auto" icon={<IconX />} label={t('agentPanelV4.contextClose')} onClick={onClose} />
+        <WorkbenchIconButton size="sm" icon={<IconX />} label={t('agentPanelV4.contextClose')} onClick={onClose} />
       </div>
       <div className="px-3.5 pb-2.5">
         {held ? <p className="m-0 mb-1 text-nomi-warning-ink" data-v4-context-held="">{t('agentPanelV4.contextFull')}</p> : null}
@@ -139,16 +140,16 @@ function V4ContextDetails({ usage, tidy, held, onClose }: { usage: ContextUsage;
         )}
         <dl className="m-0 grid gap-[3px]" data-v4-context-rows="">
           {rows.map(([name, value]) => (
-            <div key={name} className="flex justify-between gap-2.5">
-              <dt>{name}</dt>
+            <div key={name} className="flex gap-2.5">
+              <dt className="flex-1">{name}</dt>
               <dd className="m-0 font-medium tabular-nums text-nomi-ink">{value}</dd>
             </div>
           ))}
         </dl>
       </div>
       {percent === undefined ? null : (
-        <div className="flex items-center justify-between gap-2.5 border-t border-nomi-line-soft px-3.5 py-2">
-          <span className="whitespace-nowrap font-medium text-nomi-ink">{t('agentPanelV4.tidyAt')}</span>
+        <div className="flex items-center gap-2.5 border-t border-nomi-line-soft px-3.5 py-2">
+          <span className="flex-1 whitespace-nowrap font-medium text-nomi-ink">{t('agentPanelV4.tidyAt')}</span>
           <NomiSegmented
             density="compact"
             fit="content"
