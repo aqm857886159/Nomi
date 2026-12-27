@@ -336,7 +336,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
   // 免得一个隐藏的创作坞在之后接到点击。
   React.useEffect(() => {
     if (surface !== 'creation') return
-    // 这是用户亲手点「拆分镜」：挂分镜规划技能，结果方案照常替他打开（Agent 自己决定建的方案才不打开）。
+    // 这是用户亲手点「拆分镜」：挂分镜规划技能；写出来的那份开不开由 followAssistant 判（点完没再改过稿子就打开）。
     const launch = (displayPrompt?: string): void => {
       const { text, options } = storyboardLaunchMessage(t('agentResident.storyboardRequest'), displayPrompt)
       void actions.send(text, options)

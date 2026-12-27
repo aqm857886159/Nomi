@@ -28,9 +28,9 @@
   "external_sources": [],
   "internal_only_reason": "Repository-internal invariant (which owner shapes a transcript user message, who reads the declared default, who may change what the user is looking at); no third-party documentation or source decides it.",
   "invariants": [
-    "Only a user action changes which plan/document the user is viewing",
+    "Nothing the user is using on the left (text on the paper, the caret, another plan, another workspace) is ever replaced by a program; an empty left side may be filled while the Agent writes (narrowed 2026-12-27)",
     "The initiator is a required input (StoryboardInitiator) of every creating call - no default",
-    "The Agent is told the plan was saved but not opened and where to open it (storyboardSaved)"
+    "The Agent is told whether the plan is really open in front of the user, as reported by the renderer after the write"
   ],
   "doors": [
     {
@@ -133,7 +133,7 @@
   "prevention": {
     "kind": "type-system",
     "enforcement_path": "src/workbench/workbenchDocumentSlice.ts",
-    "invariant": "Creation never activates unless initiator is 'user'.",
+    "invariant": "Creation activates only for initiator 'user', or for 'agent' when followAssistant finds the left side empty.",
     "failure_mode": "A caller that omits the initiator does not compile (addStoryboardDesign) or cannot create (createNew is explicit).",
     "exception_policy": "none",
     "strategy": "Required StoryboardInitiator input plus one activation function; concept workbench.storyboard-activation registered.",
@@ -165,7 +165,7 @@
   },
   "migration": "No persisted state changes: activeStoryboardId is not persisted across sessions.",
   "residual_risks": [
-    "The planner button in the storyboard editor now leaves the new plan unopened (opened by the user from the left list); this is the intended rule but changes that flow.",
+    "2026-12-27: 'never open for the Agent' was replaced. On an empty project it left the user looking at a blank page while three shots were written (tests/ux/see-storyboard.walk.mjs covers both the empty and the busy left side).",
     "Other program-driven surface changes (task center, panels) are outside this contract."
   ],
   "invariant_owner_layer": {
