@@ -2,7 +2,7 @@
 // 从哪一句切、写进对话文件都是 pi 真做的，量法、时机、要点怎么写都是我们的真代码。假的只有写要点的那个模型。
 import type { StreamFn } from '@earendil-works/pi-agent-core'
 import { createModels, InMemoryCredentialStore, type FauxProviderHandle } from '@earendil-works/pi-ai'
-import type { AgentSession, CompactionResult, CompactionSettings, SessionBeforeCompactEvent } from '@earendil-works/pi-coding-agent'
+import type { AgentSession, CompactionResult, SessionBeforeCompactEvent, SettingsManager } from '@earendil-works/pi-coding-agent'
 import type { LaneEntry } from '../../electron/shared/agentLane/laneSnapshotTypes.js'
 import { summarizeLaneConversation } from '../../electron/agentLane/laneContextBudget.mjs'
 import { createLaneContextMeter } from '../../electron/agentLane/laneContextMeter.mjs'
@@ -20,11 +20,13 @@ interface TidyInput {
   options: OpenLaneOptions
 }
 
+type TidySettings = ReturnType<SettingsManager['getCompactionSettings']>
+
 const retry = { enabled: false, maxRetries: 0, baseDelayMs: 0 }
 
 async function openTidyPi(
   { session, faux, options }: TidyInput,
-  tidy: (streamFn: StreamFn) => { settings: () => CompactionSettings; summarize: (event: SessionBeforeCompactEvent) => Promise<CompactionResult> },
+  tidy: (streamFn: StreamFn) => { settings: () => TidySettings; summarize: (event: SessionBeforeCompactEvent) => Promise<CompactionResult> },
 ) {
   const requests: string[] = []
   const models = createModels()
@@ -59,7 +61,7 @@ async function openTidyPi(
 
 /** 创作者点了「现在整理」。`asked` 是他说的「要记住什么」。 */
 export async function tidySession(
-  input: TidyInput & { settings: CompactionSettings; asked?: string },
+  input: TidyInput & { settings: TidySettings; asked?: string },
 ): Promise<{ entry: LaneCompactionEntry; requests: string[] }> {
   const { session, faux, options, settings, asked } = input
   const pi = await openTidyPi(input, (streamFn) => ({
@@ -81,7 +83,7 @@ export async function openTidyingTalk(input: TidyInput) {
   })
   let tidying!: ReturnType<typeof createLaneTidying>
   const pi = await openTidyPi(input, (streamFn) => (tidying = createLaneTidying({
-    laneName: 'main', session, options, model: faux.getModel(), meter, streamFn, retry, tools: () => [], publish: () => undefined,
+    laneName: 'main', session, options, model: faux.getModel(), meter, streamFn, retry, tools: () => [], stopped: () => false, publish: () => undefined,
   })))
   return {
     requests: pi.requests,

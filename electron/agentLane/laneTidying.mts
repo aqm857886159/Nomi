@@ -55,6 +55,8 @@ export function createLaneTidying(deps: {
   streamFn: StreamFn;
   retry: RetryPolicy;
   tools: () => readonly LaneExecutableTool[];
+  /** 创作者按了停，这一轮正在收尾。 */
+  stopped: () => boolean;
   publish: () => void;
 }) {
   const { laneName, session, options, model, meter } = deps;
@@ -93,7 +95,7 @@ export function createLaneTidying(deps: {
 
   function startDraft(): void {
     // 写坏的那次也占着位置：同一段对话不在后台反复花钱，到线时再正经写一次。
-    if (closed || (draft && draftHolds(draft))) return;
+    if (closed || deps.stopped() || (draft && draftHolds(draft))) return;
     dropDraft();
     const controller = new AbortController();
     const work = (async () => {
@@ -200,6 +202,8 @@ export function createLaneTidying(deps: {
     choiceChanged: (): void => {
       if (meter.limits().tidyAt === 'off') dropDraft();
     },
+    /** 按停以后一次请求也不多：要点分两份写时，第二份还没发，得一起停。 */
+    stop: dropDraft,
     dispose: (): void => {
       closed = true;
       dropDraft();

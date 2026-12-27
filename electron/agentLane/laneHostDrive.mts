@@ -103,6 +103,7 @@ export function createLaneHostDrive(deps: {
     laneName, session, options, model, meter: deps.meter, retry: deps.retryPolicy, publish,
     streamFn: createLaneStreamFn(models, options, { rewritePayload: false }),
     tools: deps.executableTools,
+    stopped: () => liveOperation?.abortRequested === true,
   });
   const isOver = (op: LiveLaneOperation) => op.abortRequested || isClosed();
 
@@ -532,6 +533,7 @@ export function createLaneHostDrive(deps: {
       const unsaid = takeQueue();
       gate?.cancelAll(cause);
       if (liveOperation) liveOperation.abortRequested = true;
+      tidying.stop();
       recoveryAbort?.abort();
       const aborted = pi?.abort();
       await active?.catch(() => undefined);
