@@ -584,16 +584,14 @@ export function AgentPanelV4Panel({
             />
           )}
         </div>
-        {card ? (
-          <V4LastExchange
-            shown={quiet}
-            rows={rows}
-            running={composer?.mode === 'running'}
-            conversationKey={conversationKey}
-            drawRow={drawRow}
-            onUndo={(toolCallId) => stableFlowHandlers?.onUndoTool?.(toolCallId)}
-          />
-        ) : null}
+        <V4LastExchange
+          shown={quiet}
+          rows={rows}
+          running={composer?.mode === 'running'}
+          conversationKey={conversationKey}
+          drawRow={drawRow}
+          onUndo={(toolCallId) => stableFlowHandlers?.onUndoTool?.(toolCallId)}
+        />
         <V4InterventionSlot
           slot={slot}
           slotBody={slotBody}

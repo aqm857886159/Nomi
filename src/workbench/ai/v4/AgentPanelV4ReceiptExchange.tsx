@@ -26,6 +26,7 @@ type FlowRow = ReturnType<typeof flowWithReceipts>[number]
 /**
  * 剪辑页选中一段时，属性下面只露这次说的那一问一答（设计图 06）：做完的过程不露，刚改的那几处收成最后一行「撤销」，
  * 没做成的、还在做的照原样。打开项目前的旧话不露，点「×」回到对话才看得到。
+ * 在哪一页都挂着，只在剪辑页选中一段时露：去画布看一眼再回来，刚改的那几处还能撤。
  */
 export function V4LastExchange({ shown, rows, running, conversationKey, drawRow, onUndo }: {
   shown: boolean

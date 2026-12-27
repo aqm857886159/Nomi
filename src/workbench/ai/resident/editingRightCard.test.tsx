@@ -27,10 +27,11 @@ const FLOW: V4FlowItem[] = [
 
 const undone = vi.fn()
 let mode: 'idle' | 'running' = 'running'
+let surface: 'preview' | 'generation' = 'preview'
 let queue: readonly QueueRowData[] = []
 function Card({ flow }: { flow: V4FlowItem[] }): JSX.Element {
-  const card = useEditingCard('preview', mode === 'running')
-  return <AgentPanelV4Panel flow={flow} card={card} surface="preview" conversationKey="c1" queue={queue} context={{}} composer={{ mode } as never} slotHandlers={{ onPlanToggle: () => {}, onCollapsePlan: () => {} }} flowHandlers={{ onUndoTool: undone }} onHistory={() => {}} />
+  const card = useEditingCard(surface, mode === 'running')
+  return <AgentPanelV4Panel flow={flow} card={card} surface={surface} conversationKey="c1" queue={queue} context={{}} composer={{ mode } as never} slotHandlers={{ onPlanToggle: () => {}, onCollapsePlan: () => {} }} flowHandlers={{ onUndoTool: undone }} onHistory={() => {}} />
 }
 
 let root: Root
@@ -54,6 +55,7 @@ beforeEach(() => {
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
   vi.stubGlobal('IntersectionObserver', class { observe() {} unobserve() {} disconnect() {} })
   mode = 'running'
+  surface = 'preview'
   queue = []
   undone.mockClear()
   const shot = (id: string, startFrame: number) => ({ id, type: 'video', sourceNodeId: `node-${id}`, label: id, startFrame, endFrame: startFrame + 135, frameCount: 150, offsetStartFrame: 0, offsetEndFrame: 15 })
@@ -132,6 +134,18 @@ describe('剪辑页右边那张卡', () => {
     // 按在回话的字上照旧，还能选中复制；输入块自己的按钮也照旧。
     expect(kept(one('[data-v4-last-exchange]')!.querySelector('p'))).toBe(false)
     expect(kept(ask.querySelector('button:not(:disabled)'))).toBe(false)
+  })
+
+  it('说完去画布看一眼再回来：刚改的那几处还能撤', async () => {
+    await select('a')
+    await draw()
+    mode = 'idle'
+    surface = 'generation'
+    await draw()
+    expect(one('[data-v4-last-exchange]')).toBeNull()
+    surface = 'preview'
+    await draw()
+    expect(said().endsWith('撤销这 2 处')).toBe(true)
   })
 
   it('打开项目还没说过话：属性下面不翻出旧话', async () => {

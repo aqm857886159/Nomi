@@ -19,7 +19,6 @@
     "kind": "matrix",
     "file": "electron/productionRun/productionGateDecideIpc.e2e.test.ts"
   },
-  "rootCauseContract": "docs/fixes/2026-12-19-gate-decide-colon-id.root-cause.json",
   "evidence": [
     "electron/productionRun/productionGateDecideIpc.e2e.test.ts",
     "electron/productionRun/productionRunIpc.test.ts",

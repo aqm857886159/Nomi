@@ -17,7 +17,6 @@
     "协调会话 10-09 亲眼核对 docs/evidence/2026-10-09-clip-drop-zoom/ 手柄改前改后截图（中英、光暗；浅色悬停手柄可见）"
   ],
   "completionCommits": [],
-  "rootCauseContract": "docs/fixes/2026-10-09-clip-drop-zoom.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "src/workbench/timeline/timelineGesture.structure.test.ts"

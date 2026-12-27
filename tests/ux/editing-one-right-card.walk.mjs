@@ -7,7 +7,7 @@
 //   ③ 右边只有一张卡：点一镜是它的属性，点「×」回到对话，没发出去的话还在，助手还是同一个（没有重新挂一遍）；
 //   ④ 只有人亲手拖才记宽：片库的宽跟项目走，右边那张卡的宽只留在这台电脑；
 //   ⑤ 布局菜单四种都点一遍，⌘Z 能撤回；助手自己关了再开，看得见；
-//   ⑥ 竖的、横的、两种一起：按钮在角上还是在下面都不压画面，两种的小图都看得全；
+//   ⑥ 竖的、横的、两种一起，窗口多宽都一样：画面下面横着一排，播放在正中，画面两边没有东西；窄了画幅在菜单里换；
 //   ⑦ 页面藏着时改窗口宽，再回来三块卡还对（面板库 4.12.3 在页面藏着时把宽套错列，2026-11）；
 //   ⑧ 一镜在竖的里放大、在方的里去掉黑边，两边互不动；关掉重开，几种画幅和两边的摆法都在。
 // 不花钱：片子是仓库里那段真拍素材拼的，助手一句话都不发。
@@ -18,7 +18,7 @@ import { uiText, uiTextWith } from './full-walk/invariants.mjs'
 import { longTimeline } from './_longTimeline.mjs'
 import { NOMI_ENTRY_COLLAPSED, switchWorkspace } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
-import { LOCALE, resizeWindow, snapTo, timelineProject } from './_timelineProject.mjs'
+import { LOCALE, playerBarWrong, resizeWindow, snapTo, timelineProject } from './_timelineProject.mjs'
 
 const words = (key, values) => (values ? uiTextWith(LOCALE, key, values) : uiText(LOCALE, key))
 const GAP = 8
@@ -93,8 +93,8 @@ async function expectRow(label, [source, preview, right]) {
     const cut = await cutOff(selector)
     check(`${label}：${name}里没有东西出边`, cut.length === 0, cut.join('、'))
   }
-  const pressed = await pressedTogether()
-  check(`${label}：画面整个露着，播放那排不压画面、自己也不挤在一起`, pressed.length === 0, pressed.join('、'))
+  const wrong = [...await pressedTogether(), ...await playerBarWrong(win)]
+  check(`${label}：画面整个露着，两边没有东西；播放那排在它下面，一排、播放在正中、不挤`, wrong.length === 0, wrong.join('、'))
 }
 /** 看着画面才调得了它：画面、播放那排的每一颗、右边那张卡、纸人头，谁也不压谁。 */
 const pressedTogether = () => win.evaluate((card) => {
@@ -108,13 +108,14 @@ const pressedTogether = () => win.evaluate((card) => {
     ...one('纸人头', root.querySelector('[data-shell-agent-collapsed-capsule]')),
   ]
   const across = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5
+  const [stage, bar] = ['.workbench-preview-player__stage', '[data-preview-controls]'].map((selector) => root.querySelector(selector).getBoundingClientRect())
   const kinds = root.querySelector('[data-preview-controls] [role="radiogroup"]')
   return [
+    ...(bar.top >= stage.bottom && bar.height < 40 ? [] : [`播放那排从 ${bar.top} 开始、高 ${bar.height}，画面到 ${stage.bottom}`]),
     ...all.flatMap((a, at) => all.slice(at + 1).filter((b) => across(a.box, b.box)).map((b) => `${a.name} 压着 ${b.name}`)),
     ...(kinds && kinds.scrollWidth > kinds.clientWidth + 1 ? ['画幅小图没露全'] : []),
   ].slice(0, 5)
 }, CARD)
-const expectControls = (where, label) => expect(win.locator('.workbench-preview [data-preview-controls]'), label).toHaveAttribute('data-preview-controls', where)
 /** 画幅菜单里点一项：没有的加上，有的点掉。菜单开关都走按钮，点完收起来。 */
 const aspectMenu = async (aspect, label) => {
   await clickOrFail(win.locator('.workbench-preview').locator('[data-aspect-pill], [data-aspect-more]'), `${label}：打开画幅菜单`)
@@ -207,17 +208,13 @@ try {
   await kept('来回切了两次')
 
   console.log('\n── 竖的、横的、两种一起 ──')
-  await expectControls('below', '横的：两边空不出，按钮在片子下面')
   await aspectMenu('9:16', '再加一种竖的')
-  await expectControls('corner', '看着竖的：按钮在两个角上')
   await expectRow('1440 · 两种画幅，看着竖的', ROWS[1440])
   await snapTo(win, '05-two-aspects-tall')
   await aspectMenu('16:9', '横的不要了')
-  await expectControls('corner', '只有竖的：按钮还在两个角上')
   await expectRow('1440 · 只有竖的', ROWS[1440])
   await snapTo(win, '05-tall')
   await aspectMenu('16:9', '横的加回来')
-  await expectControls('below', '看着横的：按钮回到片子下面')
 
   console.log('\n── 五档窗口宽（两种画幅都留着，那一排最挤） ──')
   await resizeWindow(app, win, 1200)
@@ -236,6 +233,12 @@ try {
     await kept(`${width}`)
     await putAway()
     await expectRow(`${width} · 收回去`, ROWS[width])
+  }
+  for (const aspect of ['9:16', '16:9']) {
+    await clickOrFail(win.locator('.workbench-preview [data-aspect-pill]'), '700：点开画幅')
+    await clickOrFail(win.locator(`[role="menu"] [data-aspect-view="${aspect}"]`), `700：看 ${aspect}`)
+    await expectVisible(win.locator(`.workbench-preview [data-aspect-pill="${aspect}"]`), `700：换成 ${aspect}`)
+    await expectRow(`700 · 看着 ${aspect}`, ROWS[700])
   }
   await clickOrFail(win.locator('[data-testid="editing-surface-source"] .workbench-panel-rail').first(), '700：点开片库')
   await expectRow('700 · 点开片库', [240, 384, 'away'])

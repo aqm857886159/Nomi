@@ -17,11 +17,12 @@
     "J01-generate-image",
     "J07-switch-model"
   ],
-  "status": "candidate",
-  "manualReview": "pending",
+  "status": "reviewed",
+  "manualReview": "reviewed",
   "evidence": [
     "src/workbench/generationCanvas/nodes/controls/parameterControlModel.ts 的 isEmptyInputControl；seed 一类影响 10 个模型",
-    "2026-10-24 D2 第③步：付费卡不再配参数（只指向节点 + 一行只读摘要），这一类只剩节点底栏与分镜行；reachabilityLedger.json 里 spend-card 那三类随入口一起删"
+    "2026-10-24 D2 第③步：付费卡不再配参数（只指向节点 + 一行只读摘要），这一类只剩节点底栏与分镜行；reachabilityLedger.json 里 spend-card 那三类随入口一起删",
+    "isPlumbingInputControl 仅过滤 webhook/callback 传输层键，并在各档案声明合理占位提示；reachabilityLedger.json 11 条 LAW11-EMPTY-INPUT 缺口清零，tests/experience-laws/parameterReachability.test.mjs 棘轮锁定"
   ],
   "completionCommits": []
 }

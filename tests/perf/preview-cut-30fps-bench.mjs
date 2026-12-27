@@ -151,7 +151,7 @@ async function measure(page, project) {
   await page.locator(`[data-project-card][data-project-id="${project.id}"]`).click({ timeout: 30_000 })
   await page.locator('.nomi-stepper__step[data-mode="preview"]').click({ timeout: 30_000 })
   const preview = page.locator('.workbench-preview')
-  const transport = preview.locator('[data-control-scope="transport"]')
+  const transport = preview.locator('[data-preview-controls]')
   const play = transport.getByRole('button', { name: uiText(locale, 'timelinePreview.play'), exact: true })
   const pause = transport.getByRole('button', { name: uiText(locale, 'timelinePreview.pause'), exact: true })
   const total = `${Math.floor(durationMs / 60_000)}:${(durationMs / 1000 % 60).toFixed(2).padStart(5, '0')}`

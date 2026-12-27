@@ -23,7 +23,6 @@
     "tests/ux/relay-video-onboarding.walk.mjs 与 relay-video-onboarding-real.rehearsal.walk.mjs：最终构建上中英两协议真窗和零费用演练均退出 0，每次生成 POST=1、任务=1，成品落库可播放，截图已亲读。",
     "修复：声明卡能表达文件字节结果和纯文本 multipart，已受理任务只重新 GET；未知连接不生成默认路由，没有声明的视频模型停在发请求前并指去模型接入（#1392）。"
   ],
-  "rootCauseContract": "docs/fixes/2026-10-30-relay-video-protocol.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "tests/relay-onboarding/protocol.test.mjs"

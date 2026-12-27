@@ -24,7 +24,6 @@
     "da261bfea",
     "eebdcaa2b"
   ],
-  "rootCauseContract": "docs/fixes/2026-11-07-tts-save-expected-kind.root-cause.json",
   "fixedInPr": 1442,
   "classCheck": {
     "kind": "matrix",

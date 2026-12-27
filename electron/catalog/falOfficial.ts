@@ -100,8 +100,8 @@ export const FAL_OFFICIAL_MODELS: FalModel[] = [
   {
     modelKey: "bytedance/seedream/v5/pro", labelZh: "Seedream 5.0 Pro · fal", kind: "image", archetypeId: "seedream-5-pro",
     mappings: [
-      withCreateOptions(mapping("bytedance/seedream/v5/pro", "text_to_image", "t2i", "Seedream 5.0 Pro · 文生图", "bytedance/seedream/v5/pro/text-to-image", { prompt: "{{request.prompt}}", image_size: p("image_size"), num_images: p("num_images"), output_format: p("output_format"), enable_safety_checker: p("enable_safety_checker") }, "images[*]"), { paramMap: { drops: ["size", "resolution"], rules: [] } }),
-      withCreateOptions(mapping("bytedance/seedream/v5/pro", "image_edit", "edit", "Seedream 5.0 Pro · 改图", "bytedance/seedream/v5/pro/edit", { prompt: "{{request.prompt}}", image_urls: p("image_urls"), image_size: p("image_size"), num_images: p("num_images"), output_format: p("output_format"), enable_safety_checker: p("enable_safety_checker") }, "images[*]"), { paramMap: { drops: ["size", "resolution"], rules: [] } }),
+      withCreateOptions(mapping("bytedance/seedream/v5/pro", "text_to_image", "t2i", "Seedream 5.0 Pro · 文生图", "bytedance/seedream/v5/pro/text-to-image", { prompt: "{{request.prompt}}", image_size: p("image_size"), num_images: p("num_images"), output_format: p("output_format"), enable_safety_checker: p("enable_safety_checker") }, "images[*]"), { paramMap: { rules: [{ wire: "image_size", fromMany: ["size", "resolution"], transform: "ratioResToFalSeedreamImageSize" }] } }),
+      withCreateOptions(mapping("bytedance/seedream/v5/pro", "image_edit", "edit", "Seedream 5.0 Pro · 改图", "bytedance/seedream/v5/pro/edit", { prompt: "{{request.prompt}}", image_urls: p("image_urls"), image_size: p("image_size"), num_images: p("num_images"), output_format: p("output_format"), enable_safety_checker: p("enable_safety_checker") }, "images[*]"), { paramMap: { rules: [{ wire: "image_size", fromMany: ["size", "resolution"], transform: "ratioResToFalSeedreamImageSize" }] } }),
     ],
   },
   {
@@ -114,7 +114,7 @@ export const FAL_OFFICIAL_MODELS: FalModel[] = [
   {
     modelKey: "bytedance/seedance-2.5", labelZh: "Seedance 2.5 · fal", kind: "video", archetypeId: "seedance-2.5",
     mappings: [
-      withCreateOptions(mapping("bytedance/seedance-2.5", "text_to_video", "t2v", "Seedance 2.5 · 文生视频", "bytedance/seedance-2.5/text-to-video", { prompt: "{{request.prompt}}", resolution: p("resolution"), duration: p("duration"), aspect_ratio: p("aspect_ratio"), generate_audio: p("generate_audio"), bitrate_mode: p("bitrate_mode"), end_user_id: p("end_user_id") }, "video.url"), { paramMap: { drops: ["return_last_frame"], rules: [] } }),
+      withCreateOptions(mapping("bytedance/seedance-2.5", "text_to_video", "t2v", "Seedance 2.5 · 文生视频", "bytedance/seedance-2.5/text-to-video", { prompt: "{{request.prompt}}", resolution: p("resolution"), duration: p("duration"), aspect_ratio: p("aspect_ratio"), generate_audio: p("generate_audio"), bitrate_mode: p("bitrate_mode"), end_user_id: p("end_user_id") }, "video.url"), { paramMap: { rules: [{ wire: "aspect_ratio", fromMany: ["aspect_ratio"], transform: "adaptiveToAuto" }] } }),
       // 档案 `seedance-2.5` 的 first / firstlast / omni 三个图模式，在 fal 上落到**两个不同端点**
       // （image-to-video 与 reference-to-video）。此前只有一条 `modeId:"i2v"`，三个模式全靠
       // selectTaskMapping 的单候选回落借它——U1 收紧后暴露为「无 mapping」。这里按官方 schema
@@ -131,23 +131,23 @@ export const FAL_OFFICIAL_MODELS: FalModel[] = [
       // `{{request.params.first_frame_url}}` 已经是「读 canonical、落 wire 位」，值经 ...extras 直达
       // （types.ts:445「改名/identity 透传不必写」）。再加一条 `{wire:"image_url",from:"first_frame_url"}`
       // 是同一件事的第二份真相，删掉它测试逐字节不变（已用变异实验验证）——按 P1 不留并行实现。
-      withCreateOptions(mapping("bytedance/seedance-2.5", "image_to_video", "first", "Seedance 2.5 · 首帧", "bytedance/seedance-2.5/image-to-video", { prompt: "{{request.prompt}}", image_url: p("first_frame_url"), resolution: p("resolution"), duration: p("duration"), aspect_ratio: p("aspect_ratio"), generate_audio: p("generate_audio"), bitrate_mode: p("bitrate_mode"), end_user_id: p("end_user_id") }, "video.url"), { paramMap: { drops: ["return_last_frame"], rules: [] } }),
-      withCreateOptions(mapping("bytedance/seedance-2.5", "image_to_video", "firstlast", "Seedance 2.5 · 首尾帧", "bytedance/seedance-2.5/image-to-video", { prompt: "{{request.prompt}}", image_url: p("first_frame_url"), end_image_url: p("last_frame_url"), resolution: p("resolution"), duration: p("duration"), aspect_ratio: p("aspect_ratio"), generate_audio: p("generate_audio"), bitrate_mode: p("bitrate_mode"), end_user_id: p("end_user_id") }, "video.url"), { paramMap: { drops: ["return_last_frame"], rules: [] } }),
-      withCreateOptions(mapping("bytedance/seedance-2.5", "image_to_video", "omni", "Seedance 2.5 · 全能参考", "bytedance/seedance-2.5/reference-to-video", { prompt: "{{request.prompt}}", image_urls: p("reference_image_urls"), video_urls: p("reference_video_urls"), audio_urls: p("reference_audio_urls"), resolution: p("resolution"), duration: p("duration"), aspect_ratio: p("aspect_ratio"), generate_audio: p("generate_audio"), bitrate_mode: p("bitrate_mode"), end_user_id: p("end_user_id") }, "video.url"), { paramMap: { drops: ["return_last_frame"], rules: [] } }),
+      withCreateOptions(mapping("bytedance/seedance-2.5", "image_to_video", "first", "Seedance 2.5 · 首帧", "bytedance/seedance-2.5/image-to-video", { prompt: "{{request.prompt}}", image_url: p("first_frame_url"), resolution: p("resolution"), duration: p("duration"), aspect_ratio: p("aspect_ratio"), generate_audio: p("generate_audio"), bitrate_mode: p("bitrate_mode"), end_user_id: p("end_user_id") }, "video.url"), { paramMap: { rules: [{ wire: "aspect_ratio", fromMany: ["aspect_ratio"], transform: "adaptiveToAuto" }] } }),
+      withCreateOptions(mapping("bytedance/seedance-2.5", "image_to_video", "firstlast", "Seedance 2.5 · 首尾帧", "bytedance/seedance-2.5/image-to-video", { prompt: "{{request.prompt}}", image_url: p("first_frame_url"), end_image_url: p("last_frame_url"), resolution: p("resolution"), duration: p("duration"), aspect_ratio: p("aspect_ratio"), generate_audio: p("generate_audio"), bitrate_mode: p("bitrate_mode"), end_user_id: p("end_user_id") }, "video.url"), { paramMap: { rules: [{ wire: "aspect_ratio", fromMany: ["aspect_ratio"], transform: "adaptiveToAuto" }] } }),
+      withCreateOptions(mapping("bytedance/seedance-2.5", "image_to_video", "omni", "Seedance 2.5 · 全能参考", "bytedance/seedance-2.5/reference-to-video", { prompt: "{{request.prompt}}", image_urls: p("reference_image_urls"), video_urls: p("reference_video_urls"), audio_urls: p("reference_audio_urls"), resolution: p("resolution"), duration: p("duration"), aspect_ratio: p("aspect_ratio"), generate_audio: p("generate_audio"), bitrate_mode: p("bitrate_mode"), end_user_id: p("end_user_id") }, "video.url"), { paramMap: { rules: [{ wire: "aspect_ratio", fromMany: ["aspect_ratio"], transform: "adaptiveToAuto" }] } }),
     ],
   },
   {
     modelKey: "fal-ai/kling-video/v3/pro", labelZh: "Kling V3 Pro · fal", kind: "video", archetypeId: "kling-3.0",
     mappings: [
-      withCreateOptions(mapping("fal-ai/kling-video/v3/pro", "text_to_video", "t2v", "Kling V3 Pro · 文生视频", "fal-ai/kling-video/v3/pro/text-to-video", { prompt: "{{request.prompt}}", duration: p("duration"), generate_audio: p("generate_audio"), shot_type: p("shot_type"), aspect_ratio: p("aspect_ratio"), negative_prompt: p("negative_prompt"), cfg_scale: p("cfg_scale") }, "video.url"), { paramMap: { drops: ["mode", "sound"], rules: [] } }),
-      withCreateOptions(mapping("fal-ai/kling-video/v3/pro", "image_to_video", "i2v", "Kling V3 Pro · 图生视频", "fal-ai/kling-video/v3/pro/image-to-video", { prompt: "{{request.prompt}}", image_urls: p("image_urls"), duration: p("duration"), generate_audio: p("generate_audio"), shot_type: p("shot_type"), aspect_ratio: p("aspect_ratio"), negative_prompt: p("negative_prompt"), cfg_scale: p("cfg_scale") }, "video.url"), { request_transform: "fal-kling-v3-image-slots", paramMap: { drops: ["mode", "sound"], rules: [] } }),
+      mapping("fal-ai/kling-video/v3/pro", "text_to_video", "t2v", "Kling V3 Pro · 文生视频", "fal-ai/kling-video/v3/pro/text-to-video", { prompt: "{{request.prompt}}", duration: p("duration"), generate_audio: p("sound"), shot_type: p("shot_type"), aspect_ratio: p("aspect_ratio"), negative_prompt: p("negative_prompt"), cfg_scale: p("cfg_scale") }, "video.url"),
+      withCreateOptions(mapping("fal-ai/kling-video/v3/pro", "image_to_video", "i2v", "Kling V3 Pro · 图生视频", "fal-ai/kling-video/v3/pro/image-to-video", { prompt: "{{request.prompt}}", image_urls: p("image_urls"), duration: p("duration"), generate_audio: p("sound"), shot_type: p("shot_type"), aspect_ratio: p("aspect_ratio"), negative_prompt: p("negative_prompt"), cfg_scale: p("cfg_scale") }, "video.url"), { request_transform: "fal-kling-v3-image-slots" }),
     ],
   },
   {
     modelKey: "google/gemini-omni-flash/v1.1", labelZh: "Gemini Omni Flash 1.1 · fal", kind: "video", archetypeId: "gemini-omni-1.1",
     mappings: [
-      withCreateOptions(mapping("google/gemini-omni-flash/v1.1", "text_to_video", "t2v", "Gemini Omni 1.1 · 文生视频", "google/gemini-omni-flash/v1.1/text-to-video", { prompt: "{{request.prompt}}", aspect_ratio: p("aspect_ratio"), resolution: p("resolution"), duration: p("duration") }, "video.url"), { paramMap: { drops: ["seed"], rules: [] } }),
-      withCreateOptions(mapping("google/gemini-omni-flash/v1.1", "image_to_video", "reference", "Gemini Omni 1.1 · 参考生视频", "google/gemini-omni-flash/v1.1/reference-to-video", { prompt: "{{request.prompt}}", image_urls: p("image_urls"), reference_video_urls: p("reference_video_urls"), aspect_ratio: p("aspect_ratio"), resolution: p("resolution"), duration: p("duration") }, "video.url"), { paramMap: { drops: ["seed"], rules: [] } }),
+      mapping("google/gemini-omni-flash/v1.1", "text_to_video", "t2v", "Gemini Omni 1.1 · 文生视频", "google/gemini-omni-flash/v1.1/text-to-video", { prompt: "{{request.prompt}}", aspect_ratio: p("aspect_ratio"), resolution: p("resolution"), duration: p("duration") }, "video.url"),
+      mapping("google/gemini-omni-flash/v1.1", "image_to_video", "reference", "Gemini Omni 1.1 · 参考生视频", "google/gemini-omni-flash/v1.1/reference-to-video", { prompt: "{{request.prompt}}", image_urls: p("image_urls"), reference_video_urls: p("reference_video_urls"), aspect_ratio: p("aspect_ratio"), resolution: p("resolution"), duration: p("duration") }, "video.url"),
       // 档案 `gemini-omni-1.1` 的 firstlast（首帧必填 + 尾帧可选）此前无自己的 mapping，靠单候选
       // 回落借了上面 `modeId:"reference"` 那条——borrow 之后尾帧根本没有落点（reference 端点没有
       // 尾帧键），「首尾帧」实为「单参考图」。fal 有**独立的** image-to-video 端点正好表达这件事。
@@ -159,7 +159,7 @@ export const FAL_OFFICIAL_MODELS: FalModel[] = [
       //   —— 无 image_urls / reference_video_urls / first_frame_url / last_frame_url。
       // 档案该模式的槽已显式声明 inputKey first_frame_url / last_frame_url；body 模板直接读这两个
       // canonical 键并落在 fal 的 image_url / end_image_url 位上，无需再写 paramMap 改名（同上）。
-      withCreateOptions(mapping("google/gemini-omni-flash/v1.1", "image_to_video", "firstlast", "Gemini Omni 1.1 · 首尾帧", "google/gemini-omni-flash/v1.1/image-to-video", { prompt: "{{request.prompt}}", image_url: p("first_frame_url"), end_image_url: p("last_frame_url"), aspect_ratio: p("aspect_ratio"), resolution: p("resolution"), duration: p("duration") }, "video.url"), { paramMap: { drops: ["seed"], rules: [] } }),
+      mapping("google/gemini-omni-flash/v1.1", "image_to_video", "firstlast", "Gemini Omni 1.1 · 首尾帧", "google/gemini-omni-flash/v1.1/image-to-video", { prompt: "{{request.prompt}}", image_url: p("first_frame_url"), end_image_url: p("last_frame_url"), aspect_ratio: p("aspect_ratio"), resolution: p("resolution"), duration: p("duration") }, "video.url"),
     ],
   },
   {
@@ -172,7 +172,7 @@ export const FAL_OFFICIAL_MODELS: FalModel[] = [
   },
   {
     modelKey: "hitem3d/hi3d/v3.0", labelZh: "Hi3D v3.0 · fal", kind: "model3d", archetypeId: "hitem3d",
-    mappings: [withCreateOptions(mapping("hitem3d/hi3d/v3.0", "image_to_3d", "image", "Hi3D v3.0 · 图生 3D", "hitem3d/hi3d/v3.0/image-to-3d", { model: p("model"), resolution: p("resolution"), enable_texture: p("enable_texture"), enable_pbr: p("enable_pbr"), face_count: p("face_count"), export_format: p("export_format"), enable_safety_checker: p("enable_safety_checker"), image_url: p("image_url"), shading: p("shading") }, "model_mesh.url"), { paramMap: { drops: ["requestType", "face"], rules: [] } })],
+    mappings: [mapping("hitem3d/hi3d/v3.0", "image_to_3d", "image", "Hi3D v3.0 · 图生 3D", "hitem3d/hi3d/v3.0/image-to-3d", { model: p("model"), resolution: p("resolution"), enable_texture: p("enable_texture"), enable_pbr: p("enable_pbr"), face_count: p("face_count"), export_format: "glb", enable_safety_checker: p("enable_safety_checker"), image_url: p("imageUrl"), shading: p("shading") }, "model_mesh.url")],
   },
 ];
 

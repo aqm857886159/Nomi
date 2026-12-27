@@ -156,21 +156,25 @@ try {
   const toggle = win.locator(`${NOMI_ENTRY_COLLAPSED}[data-shape="toggle"]`)
   const capsule = win.locator('[data-shell-agent-collapsed-capsule]')
   await expect(toggle, '顶栏那颗开关').toHaveCount(1)
-  await expect(capsule, '片子右下角的纸人头').toHaveCount(1)
+  await expect(capsule, '片子那张卡右下角的纸人头').toHaveCount(1)
   await expect(capsule).toBeVisible()
   const inset = await capsule.evaluate((button) => {
-    const layer = button.closest('[data-shell-agent-layer]').getBoundingClientRect()
+    const card = button.closest('[data-testid="editing-surface-preview"]').getBoundingClientRect()
     const box = button.getBoundingClientRect()
-    return { right: layer.right - box.right, bottom: layer.bottom - box.bottom }
+    const beside = [...document.querySelectorAll('.workbench-preview [data-preview-controls] button')].map((one) => one.getBoundingClientRect())
+    return {
+      right: Math.round(card.right - box.right), bottom: Math.round(card.bottom - box.bottom),
+      covers: beside.filter((one) => one.right > box.left && one.left < box.right && one.bottom > box.top && one.top < box.bottom).length,
+    }
   })
-  check('③ 剪辑页胶囊位于内容区右下，两侧留 20px', Math.abs(inset.right - 20) <= 1 && Math.abs(inset.bottom - 20) <= 1, JSON.stringify(inset))
+  check('③ 纸人头站在片子那张卡的右下角，不压旁边的按钮', inset.right === 12 && inset.bottom === 12 && inset.covers === 0, JSON.stringify(inset))
   await snap(win, '05-editing-nomi-collapsed')
   for (const entry of [toggle, capsule]) {
     await entry.click()
     await expect(win.locator(AGENT_PANEL).first(), '点叫回入口应展开面板').toBeVisible()
     await collapseAgentPanel(win)
   }
-  check('③ 剪辑页收起后，只有顶栏开关与右下胶囊，两者都能叫回 Nomi', true)
+  check('③ 剪辑页收起后，只有顶栏开关与片子右下的纸人头，两者都能叫回 Nomi', true)
 } catch (error) {
   console.log(`  FAIL walk crashed: ${error?.stack || error}`)
   results.push({ name: 'crash', ok: false })

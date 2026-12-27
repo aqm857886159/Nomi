@@ -18,7 +18,6 @@
     "electron/shared/agentCapabilities/capabilityApprovalTwoTiers.test.ts"
   ],
   "completionCommits": [],
-  "rootCauseContract": "docs/fixes/2026-10-12-agent-permission-tiers-indistinct.root-cause.json",
   "fixedInPr": 1203,
   "classCheck": {
     "kind": "matrix",

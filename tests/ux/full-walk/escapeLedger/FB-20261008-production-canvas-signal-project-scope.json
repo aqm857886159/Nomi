@@ -29,7 +29,6 @@
     "0dac0f679"
   ],
   "fixedInPr": 1096,
-  "rootCauseContract": "docs/fixes/2026-10-08-canvas-explicit-delete-write-port.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "src/workbench/production/redoReattachesProductionShots.test.ts",

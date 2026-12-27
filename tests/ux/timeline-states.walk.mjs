@@ -11,7 +11,7 @@ import { clickOrFail, expect, expectAbsent, expectVisible, proveProbe } from './
 import { longTimeline, shotClipId } from './_longTimeline.mjs'
 import { collapseGenerationTimeline, railDrawerPanel, switchWorkspace } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
-import { LOCALE, playerBarWrong, resizeWindow, snapTo, timelineProject } from './_timelineProject.mjs'
+import { fullscreenReachable, LOCALE, playerBarWrong, resizeWindow, snapTo, timelineProject } from './_timelineProject.mjs'
 import { uiText, uiTextWith } from './full-walk/invariants.mjs'
 
 const EN = LOCALE === 'en'
@@ -227,9 +227,10 @@ try {
       seen.gaps.every(({ spill }) => spill <= 1) ? '' : '空档里的字溢出来了',
     ].filter(Boolean)
     await until(`窗口 ${width}：工具一颗不少，谁也不压谁、不用横着滚，窄到放不下先收滑杆`, now, fits)
-    // 剪辑页片子上的按钮：地方不够先收字，再收总长；全屏一直在最右边，点得到。
-    await until(`窗口 ${width}：播放条的按钮一颗没压扁，全屏整颗在条里，现在的时间看得全，总长要么写全要么不写`, () => playerBarWrong(win), (wrong) => wrong)
-    for (const button of [win.getByRole('button', { name: uiText(LOCALE, 'timelinePreview.fullscreen') }).first(), tool('more')]) await button.click({ trial: true, timeout })
+    // 剪辑页片子下面那排：地方不够先收字，再收进「⋯」和收总长；播放一直在正中，全屏一直点得到。
+    await until(`窗口 ${width}：播放条的按钮一颗没压扁，播放在正中，现在的时间看得全，总长要么写全要么不写`, () => playerBarWrong(win), (wrong) => wrong)
+    await fullscreenReachable(win)
+    await tool('more').click({ trial: true, timeout })
     ok(`窗口 ${width}：全屏、更多都点得到`)
     await snapTo(win, `25-window-${width}`)
   }

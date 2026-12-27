@@ -49,7 +49,7 @@ function assertLedgerExplainsBaseline(toolNames: ReadonlySet<string>): void {
     if (Number.isInteger(from) && Number.isInteger(to) && bytes !== (to as number) - (from as number)) {
       problems.push(`${label}: bytes 必须等于 toBytes - fromBytes`)
     }
-    if (!decision) problems.push(`${label}: 缺 decision（凭哪条用户拍板／哪份根因合同）`)
+    if (!decision) problems.push(`${label}: 缺 decision（凭哪条用户拍板／哪次修复）`)
     if (why.length < 40) problems.push(`${label}: why 太短——要写清这不是散文漂移，而是什么能力买来的`)
     if (Number.isInteger(to)) cursor = to as number
   })

@@ -21,7 +21,6 @@
     "c7bfbbf74",
     "693d890d7"
   ],
-  "rootCauseContract": "docs/fixes/2026-10-29-ready-timeout-fixtures.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "scripts/pre-push-structure.node-test.mjs"

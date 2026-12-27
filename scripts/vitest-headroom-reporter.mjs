@@ -41,27 +41,52 @@ export function formatHeadroomFailure(violations, ratio = HEADROOM_RATIO) {
   ].join('\n')
 }
 
+/** 分片跑全量时，把每个文件真花的秒数（装载 + 用例）打进日志，scripts/refresh-unit-durations.mjs 从这里读。慢的逐份打，其余只打合计。 */
+const LISTED_FILE_SECONDS = 3
+export const UNIT_FILE_LINE = /\[unit-file\] (\d+(?:\.\d+)?)s (\S+)(?: (\d+))?$/u
+
+export function formatUnitFileLines(rows) {
+  const listed = rows.filter((row) => row.seconds >= LISTED_FILE_SECONDS)
+  const others = rows.filter((row) => row.seconds < LISTED_FILE_SECONDS)
+  return [
+    ...listed.sort((a, b) => b.seconds - a.seconds).map((row) => `[unit-file] ${row.seconds.toFixed(1)}s ${row.file}`),
+    `[unit-file] ${others.reduce((sum, row) => sum + row.seconds, 0).toFixed(1)}s 其余 ${others.length}`,
+  ]
+}
+
 export default class HeadroomReporter {
   constructor() {
     this.cases = []
     this.defaultTimeout = undefined
+    this.sharded = false
     this.root = process.cwd()
   }
 
   onInit(vitest) {
     this.defaultTimeout = vitest?.config?.testTimeout
     this.root = vitest?.config?.root ?? this.root
+    this.sharded = Boolean(vitest?.config?.shard)
+  }
+
+  #file(testModule) {
+    return path.relative(this.root, testModule.moduleId).replaceAll('\\', '/')
   }
 
   onTestCaseResult(testCase) {
     const diagnostic = testCase.diagnostic?.()
     if (!diagnostic || testCase.options?.mode === 'skip' || testCase.options?.mode === 'todo') return
     const timeoutMs = testCase.options?.timeout ?? this.defaultTimeout
-    const file = path.relative(this.root, testCase.module.moduleId).replaceAll('\\', '/')
-    this.cases.push({ file, name: testCase.fullName, durationMs: diagnostic.duration, timeoutMs })
+    this.cases.push({ file: this.#file(testCase.module), name: testCase.fullName, durationMs: diagnostic.duration, timeoutMs })
   }
 
-  onTestRunEnd() {
+  onTestRunEnd(testModules = []) {
+    if (this.sharded) {
+      const rows = testModules.map((testModule) => {
+        const { environmentSetupDuration, prepareDuration, collectDuration, setupDuration, duration } = testModule.diagnostic()
+        return { file: this.#file(testModule), seconds: (environmentSetupDuration + prepareDuration + collectDuration + setupDuration + duration) / 1000 }
+      })
+      console.log(`\n${formatUnitFileLines(rows).join('\n')}`)
+    }
     if (this.cases.length > 0) {
       const over = headroomViolations(this.cases)
       const top = slowestCases(this.cases).map((item) => `${item.file} > ${item.name} ${seconds(item.durationMs)}s / ${seconds(item.timeoutMs)}s（${Math.round((item.durationMs / item.timeoutMs) * 100)}%）`)

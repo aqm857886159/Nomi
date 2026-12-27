@@ -19,7 +19,6 @@
   "completionCommits": [
     "bdc40247a"
   ],
-  "rootCauseContract": "docs/fixes/2026-10-06-open-render-media-shimmer.root-cause.json",
   "fixedInPr": 1045,
   "classCheck": {
     "kind": "matrix",

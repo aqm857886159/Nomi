@@ -4,7 +4,6 @@ import { IconLayoutSidebarLeftCollapse, IconMovie, IconPhoto, IconSubtitles } fr
 import { PanelRail } from './PanelRail'
 import { cn } from '../../utils/cn'
 import { DesignEmptyState, WorkbenchIconButton } from '../../design'
-import { NomiImage } from '../../design/media'
 import { useWorkbenchStore } from '../workbenchStore'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { startGenerationNodeDrag } from '../timeline/timelineDragPayload'
@@ -14,22 +13,22 @@ import { resolveClipFraming } from '../timeline/clipFraming'
 import { selectShownAspect, shownTimeline } from '../timeline/timelineCommit'
 import { resolveActiveClipsAtFrame } from '../timeline/timelineMath'
 import { timelineSeconds, timelineTimecodePrecise } from '../timeline/timelineTimecode'
-import type { TimelineClip } from '../timeline/timelineTypes'
-import { filmFrame } from '../../../electron/shared/filmFrameColors'
+import type { PreviewAspectRatio } from '../workbenchTypes'
 import { selectCanvasShotSourcesFromStore, type CanvasShotSource } from './canvasShotSources'
-import { previewRatioOf } from './previewAspectRatios'
+import { closestPreviewAspectRatio, previewRatioOf } from './previewAspectRatios'
 import { ShotCover } from './ShotCover'
+import { AspectThumb } from './PreviewControlBar'
 import { storyboardLabelSource, timelineClipName } from '../generation/list/storyboardLabels'
 
 /**
  * 剪辑页左边的片库。两页：
- *  - 「镜头」= 画布上已出片的镜头，小图就是它在片子里的样子（跟着正在看的画幅）；拖进时间轴，点一下加到片尾。
+ *  - 「镜头」= 画布上已出片的镜头，每张都按它自己的样子看全；拖进时间轴，点一下加到片尾。
  *  - 「字幕」= 片子里的每一句字，点一句就跳过去并选中它。
  * 选别的素材（配乐、导入的）在最左边那一列的「素材」，这里不放第二份。
  */
 const CHIP = 'absolute h-[18px] rounded-field px-[5px] text-micro leading-[18px] tabular-nums bg-nomi-overlay-chip-strong text-nomi-media-ink'
 
-const ShotCard = React.memo(function ShotCard({ source, seconds, name, ratio, fit, on }: { source: CanvasShotSource; seconds: string; name: { number: string; text: string }; ratio: string; fit: 'cover' | 'contain'; on: boolean }): JSX.Element {
+const ShotCard = React.memo(function ShotCard({ source, seconds, name, cell, on }: { source: CanvasShotSource; seconds: string; name: { number: string; text: string }; cell: PreviewAspectRatio; on: boolean }): JSX.Element {
   const { t } = useTranslation()
   const nodeNow = () => useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === source.nodeId)
   return (
@@ -47,10 +46,10 @@ const ShotCard = React.memo(function ShotCard({ source, seconds, name, ratio, fi
       onClick={() => { const node = nodeNow(); if (node) void addGenerationNodeToTimelineEnd(node) }}
     >
       <span
-        className={cn('relative block overflow-hidden rounded-nomi-sm group-hover:brightness-95 group-focus-visible:outline group-focus-visible:outline-2 group-focus-visible:outline-nomi-ink', on && 'shadow-[0_0_0_2px_var(--nomi-paper),0_0_0_4px_var(--nomi-ink)]')}
-        style={{ aspectRatio: ratio, background: filmFrame.background }}
+        className={cn('relative block overflow-hidden rounded-nomi-sm bg-nomi-ink-05 group-hover:brightness-95 group-focus-visible:outline group-focus-visible:outline-2 group-focus-visible:outline-nomi-ink', on && 'shadow-[0_0_0_2px_var(--nomi-paper),0_0_0_4px_var(--nomi-ink)]')}
+        style={{ aspectRatio: previewRatioOf(cell).css }}
       >
-        <ShotCover type={source.mediaType} url={source.url} thumbnailUrl={source.thumbnailUrl} fit={fit} />
+        <ShotCover type={source.mediaType} url={source.url} thumbnailUrl={source.thumbnailUrl} fit={resolveClipFraming({ type: source.mediaType, sourceAspectRatio: source.ratio ?? undefined }, cell).fit} />
         {name.number ? <b className={cn(CHIP, 'left-[5px] top-[5px] font-semibold')}>{name.number}</b> : null}
         {source.versions > 1 ? <span className={cn(CHIP, 'right-[5px] top-[5px]')}>{t('previewSource.shots.versions', { count: source.versions })}</span> : null}
         {seconds ? <span className={cn(CHIP, 'bottom-[5px] right-[5px]')}>{t('timelinePreview.seconds', { value: seconds })}</span> : null}
@@ -60,7 +59,15 @@ const ShotCard = React.memo(function ShotCard({ source, seconds, name, ratio, fi
   )
 })
 
-const NOT_USED: ReadonlyMap<string, { clip: TimelineClip; frames: number }> = new Map()
+const NOT_USED: ReadonlyMap<string, number> = new Map()
+
+/** 这一组排成什么格子：都横着或都竖着，照里面最接近方的那种；横竖混着就用方格，横的竖的都看得全、一样大。 */
+function cellOf(sources: readonly CanvasShotSource[], film: PreviewAspectRatio): PreviewAspectRatio {
+  const shapes = sources.map(({ ratio }) => ratio ? closestPreviewAspectRatio(ratio) : film)
+  const lean = (shape: PreviewAspectRatio) => { const { width, height } = previewRatioOf(shape); return Math.log(width / height) }
+  const squarest = shapes.reduce((best, shape) => Math.abs(lean(shape)) < Math.abs(lean(best)) ? shape : best)
+  return shapes.every((shape) => Math.sign(lean(shape)) === Math.sign(lean(squarest))) ? squarest : '1:1'
+}
 
 /** 左栏「目录」抽屉在剪辑页也用这一格（协调裁决第 32 项）。 */
 export function ShotGrid(): JSX.Element {
@@ -75,15 +82,14 @@ export function ShotGrid(): JSX.Element {
   const tracks = useWorkbenchStore((state) => shownTimeline(state).tracks)
   const fps = useWorkbenchStore((state) => shownTimeline(state).fps) || 30
   const selected = useWorkbenchStore((state) => state.selectedTimelineClipIds)
-  // 这一镜在片子里用了哪一段、一共用了多久：黑边照它的，角标写它（没用上的写原片多长），选中它时这一格也标出来。
+  // 这一镜在片子里一共用了多久：角标写它（没用上的写原片多长），选中它时这一格也标出来。
   const { used, on } = React.useMemo(() => {
-    const uses = new Map<string, { clip: TimelineClip; frames: number }>()
+    const uses = new Map<string, number>()
     let selectedNode = ''
     for (const clip of tracks.flatMap((track) => track.clips)) {
       const source = clipSource(clip)
       if (source?.kind !== 'canvas-node') continue
-      const before = uses.get(source.nodeId)
-      uses.set(source.nodeId, { clip: before?.clip ?? clip, frames: (before?.frames ?? 0) + clip.endFrame - clip.startFrame })
+      uses.set(source.nodeId, (uses.get(source.nodeId) ?? 0) + clip.endFrame - clip.startFrame)
       if (selected.length === 1 && selected[0] === clip.id) selectedNode = source.nodeId
     }
     return { used: uses.size ? uses : NOT_USED, on: selectedNode }
@@ -107,20 +113,24 @@ export function ShotGrid(): JSX.Element {
     )
   }
 
-  const { width, height } = previewRatioOf(aspect)
-  return (
-    // 332 宽：竖片一排四张，横片三张；窄到 240 各少一张。
-    <div className={cn('grid gap-x-2 gap-y-[9px] px-2.5 pb-2.5 pt-1', width > height ? 'grid-cols-[repeat(auto-fill,minmax(96px,1fr))]' : 'grid-cols-[repeat(auto-fill,minmax(68px,1fr))]')}>
-      {sources.map((source) => {
-        const use = used.get(source.nodeId)
-        return <ShotCard
-          key={source.nodeId} source={source} name={names.get(source.nodeId)!} ratio={`${width} / ${height}`}
-          seconds={use ? timelineSeconds(use.frames, fps) : source.seconds ? timelineSeconds(source.seconds, 1) : ''}
-          fit={resolveClipFraming(use?.clip, aspect).fit} on={on === source.nodeId}
-        />
-      })}
-    </div>
-  )
+  // 分镜里的镜头一组，人物、场景这些图一组：各按自己那组的形状排。
+  const groups = [sources.filter((source) => source.shotIndex !== null), sources.filter((source) => source.shotIndex === null)].filter((group) => group.length > 0)
+  return <>
+    {groups.map((group) => {
+      const cell = cellOf(group, aspect)
+      const { width, height } = previewRatioOf(cell)
+      // 332 宽：竖的一排四张，横的、方的三张；窄到 240 各少一张。
+      return <div key={group[0].shotIndex === null ? 'others' : 'shots'} data-shot-cell={cell} className={cn('grid gap-x-2 gap-y-[9px] px-2.5 pb-2.5 pt-1', width >= height ? 'grid-cols-[repeat(auto-fill,minmax(96px,1fr))]' : 'grid-cols-[repeat(auto-fill,minmax(68px,1fr))]')}>
+        {group.map((source) => {
+          const frames = used.get(source.nodeId)
+          return <ShotCard
+            key={source.nodeId} source={source} name={names.get(source.nodeId)!} cell={cell} on={on === source.nodeId}
+            seconds={frames ? timelineSeconds(frames, fps) : source.seconds ? timelineSeconds(source.seconds, 1) : ''}
+          />
+        })}
+      </div>
+    })}
+  </>
 }
 
 /** 「字幕」：片子里的每一句字按先后排，点一句就跳过去并选中。 */
@@ -130,9 +140,11 @@ function CaptionList(): JSX.Element {
   const tracks = useWorkbenchStore((state) => shownTimeline(state).tracks)
   const fps = useWorkbenchStore((state) => shownTimeline(state).fps)
   const selected = useWorkbenchStore((state) => state.selectedTimelineClipIds)
+  const aspect = useWorkbenchStore(selectShownAspect)
+  const { width, height } = previewRatioOf(aspect)
   const rows = React.useMemo(() => [...lines].sort((a, b) => a.startFrame - b.startFrame).map((line) => ({
     line,
-    cover: resolveActiveClipsAtFrame({ ...shownTimeline(useWorkbenchStore.getState()), tracks }, line.startFrame).find((clip) => clip.type !== 'audio' && clip.thumbnailUrl)?.thumbnailUrl,
+    cover: resolveActiveClipsAtFrame({ ...shownTimeline(useWorkbenchStore.getState()), tracks }, line.startFrame).find((clip) => clip.type !== 'audio'),
   })), [lines, tracks])
   if (rows.length === 0) {
     return <DesignEmptyState density="inline" icon={<IconSubtitles size={30} stroke={1.4} className="text-nomi-ink-30" />} title={t('previewSource.captions.emptyTitle')} description={t('previewSource.captions.emptyDescription')} />
@@ -148,9 +160,7 @@ function CaptionList(): JSX.Element {
               className={cn('flex h-[59px] w-full cursor-pointer items-center gap-3 rounded-nomi-sm border-0 bg-transparent px-2 text-left text-nomi-ink hover:bg-nomi-ink-05', on && 'bg-[color-mix(in_srgb,var(--workbench-text)_10%,var(--nomi-paper))] hover:bg-[color-mix(in_srgb,var(--workbench-text)_10%,var(--nomi-paper))]')}
               onClick={() => { const store = useWorkbenchStore.getState(); store.selectTimelineClip(line.id); store.setTimelinePlayhead(line.startFrame) }}
             >
-              <span className="block h-[49px] w-7 flex-none overflow-hidden rounded" style={{ background: filmFrame.background }}>
-                {cover ? <NomiImage className="size-full object-cover" src={cover} alt="" /> : null}
-              </span>
+              <AspectThumb aspect={aspect} clip={cover} height={width > height ? 34 : 49} />
               <span className="min-w-0">
                 <span className={cn('block truncate text-body font-medium leading-5', on && 'font-semibold')}>{line.text}</span>
                 <span className="block text-caption leading-[18px] tabular-nums text-nomi-ink-60">{timelineTimecodePrecise(line.startFrame, fps)}</span>

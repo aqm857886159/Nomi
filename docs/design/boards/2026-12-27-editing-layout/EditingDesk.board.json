@@ -25,7 +25,7 @@
       "where": "一条片里有几种画幅",
       "max": "7 种",
       "source": "src/workbench/preview/previewAspectRatios.ts:12",
-      "layout": "角上放不下时只有正在看的写字，别的只剩小图；再放不下，整排落到片子下面",
+      "layout": "两三种并排放小图，只有正在看的写字；再多或者卡窄，收成一颗，看哪种在它的菜单里挑",
       "board": "EditingDesk",
       "element": "aspect.switch"
     },
@@ -414,8 +414,8 @@
     },
     {
       "id": "stage.time",
-      "region": "片子那张卡 · 左下",
-      "label": "大字写到哪了和整条多长；下一排是「片头」、上一格、播放、下一格",
+      "region": "片子那张卡 · 下面那排的左边",
+      "label": "现在几秒、一共几秒，两个数一样大；一共几秒写不下就整个不写",
       "change": "changed",
       "states": [
         "zh-en",
@@ -426,13 +426,13 @@
       "owner": "I-edit-layout-329（本 PR）",
       "anchor": "未定",
       "assertions": [
-        "走查 editing-one-right-card：1440 宽、竖片时，时间和播放在卡的左下角，不占片子的高"
+        "走查 editing-one-right-card：现在的时间看得全，一共几秒要么写全要么不写"
       ]
     },
     {
       "id": "stage.actions",
-      "region": "片子那张卡 · 右下",
-      "label": "画幅、喇叭、全屏。喇叭点开是两行：配乐多大声（会进成片）、我听的声音",
+      "region": "片子那张卡 · 下面那排的右边",
+      "label": "文字、画幅、喇叭、全屏，放不下的收进「更多」，先收文字。喇叭点开是两行：配乐多大声（会进成片）、我听的声音",
       "change": "changed",
       "states": [
         "zh-en",
@@ -444,26 +444,25 @@
       "owner": "I-edit-layout-329（本 PR）",
       "anchor": "未定",
       "assertions": [
-        "走查 editing-one-right-card：1440 宽、竖片时在右下角，不压画面；横片时在片子下面"
+        "走查 timeline-states：窗口多窄，全屏都点得到，在那一排上或者在「更多」里"
       ]
     },
     {
       "id": "stage.below",
       "region": "片子那张卡 · 下面一排",
-      "label": "卡窄于 692，或者两边空不出 200：时间、播放、画幅、喇叭、全屏一起落到片子下面，占它自己那么高，不盖画面；一排站不开就换行",
+      "label": "横的竖的都一样：画面在上，两边不放东西；下面横着一排占满整张卡，播放在正中，片头和前后一格挨着它。多窄都是一排",
       "change": "changed",
       "states": [
         "zh-en",
         "dark",
         "narrow"
       ],
-      "component": "src/workbench/preview/previewStageLayout.ts + src/workbench/preview/PreviewControlBar.tsx",
+      "component": "src/workbench/preview/PreviewControlBar.tsx",
       "status": "implemented",
       "owner": "I-edit-layout-329（本 PR）",
       "anchor": "未定",
       "assertions": [
-        "单测 previewStageLayout：竖片 692 放角上，691 放下面；横片放下面；角上两边各空出 200",
-        "走查 editing-one-right-card：五档窗口宽、横的竖的两种一起，画面、时间、每一颗按钮、右边那张卡谁也不压谁，画幅小图看得全"
+        "走查 editing-one-right-card：五档窗口宽、横的竖的两种一起，画面、时间、每一颗按钮、右边那张卡谁也不压谁；播放离正中不到 1 像素"
       ]
     },
     {
@@ -488,7 +487,7 @@
     {
       "id": "aspect.switch",
       "region": "画幅按钮",
-      "label": "有两种以后变成一排小图，点哪个看哪个；正在看的写字，放不下时别的只剩小图",
+      "label": "两三种时是一排小图，点哪个看哪个，正在看的写字；再多或者卡窄，收成一颗，点开挑看哪种",
       "change": "changed",
       "states": [
         "zh-en",
@@ -698,7 +697,7 @@
     {
       "id": "source.shots",
       "region": "片库 · 镜头",
-      "label": "竖片一排四张，横片一排三张，小图跟着画幅；左上写镜号，右下写在片子里用了多久（没用上的写原片多长）；停下来总在整排",
+      "label": "竖的一排四张，横的、方的一排三张，横竖混着放进方格；每张都看全，不裁人。人物、场景这些图另起一组，照它自己的样子排。左上写镜号，右下写在片子里用了多久（没用上的写原片多长）；停下来总在整排",
       "change": "changed",
       "states": [
         "zh-en",

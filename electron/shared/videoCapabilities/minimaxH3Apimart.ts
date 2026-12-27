@@ -23,6 +23,7 @@ const MODES: ModelArchetype["modes"] = [
     transportTaskKind: "text_to_video",
     slots: [],
     params: [RESOLUTION, RATIO_REQUIRED, DURATION, WATERMARK],
+    vendorParams: { minimax: [RESOLUTION, RATIO_REQUIRED, DURATION] },
   },
   {
     id: "first",
@@ -36,6 +37,7 @@ const MODES: ModelArchetype["modes"] = [
       { kind: "last_frame", label: "尾帧", min: 0, max: 1, inputKey: "last_frame_image" },
     ],
     params: [RESOLUTION, DURATION, WATERMARK],
+    vendorParams: { minimax: [RESOLUTION, DURATION] },
   },
   {
     id: "firstlast",
@@ -49,6 +51,7 @@ const MODES: ModelArchetype["modes"] = [
       { kind: "last_frame", label: "尾帧", min: 1, max: 1, inputKey: "last_frame_image" },
     ],
     params: [RESOLUTION, DURATION, WATERMARK],
+    vendorParams: { minimax: [RESOLUTION, DURATION] },
   },
   {
     id: "ref",
@@ -65,6 +68,7 @@ const MODES: ModelArchetype["modes"] = [
       { kind: "audio_ref", label: "参考音频", min: 0, max: 3, inputKey: "audio_urls", requiresAnyOf: ["image_ref", "video_ref"] },
     ],
     params: [RESOLUTION, RATIO_ADAPTIVE, DURATION, WATERMARK],
+    vendorParams: { minimax: [RESOLUTION, RATIO_ADAPTIVE, DURATION] },
   },
 ];
 

@@ -1,4 +1,5 @@
-// 音频成时间轴一等公民 R13 走查 —— 真 app 真 mp3，验三件：
+// 音频成时间轴一等公民 R13 走查 —— 真 app 真 mp3，验四件：
+//  ⓪ 上传框认音频和视频的扩展名；mp3、flac、m4a 三种传进来都留得住（flac、m4a 曾经「上传成功却不见了」）
 //  ① 素材库音频拖到「音频轨」成 audio clip（Playwright 合成拖拽不带自定义 MIME，故用真 DragEvent+DataTransfer）
 //  ② 预览播放能听到（<audio> 元素挂载 + 播放中 currentTime 推进）
 //  ③ 真实 ffmpeg 导出 mp4 带 aac 音轨（ffprobe 实证 = 终极证明）
@@ -23,6 +24,8 @@ fs.mkdirSync(shotsDir, { recursive: true })
 const temp = makeTempDir('nomi-audio-timeline-')
 const AUDIO = path.join(temp, 'probe-tone-3s.mp3')
 execFileSync(FFMPEG, ['-y', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=3', '-c:a', 'libmp3lame', '-q:a', '4', AUDIO], { stdio: 'pipe' })
+const OTHER_FORMATS = ['flac', 'm4a'].map((ext) => path.join(temp, `other-tone.${ext}`))
+for (const file of OTHER_FORMATS) execFileSync(FFMPEG, ['-y', '-i', AUDIO, file], { stdio: 'pipe' })
 
 const userData = path.join(temp, 'user-data')
 const projectsDir = path.join(temp, 'projects')
@@ -70,7 +73,11 @@ try {
   // 上传 mp3 进库（音频走项目文件源）
   await getWin().evaluate(() => window.dispatchEvent(new CustomEvent('nomi-open-files-panel')))
   await getWin().waitForTimeout(800)
-  await getWin().locator('input[aria-label="素材文件选择器"]').setInputFiles(AUDIO).catch((e) => console.log('upload err', e.message))
+  const picker = getWin().locator('input[aria-label="素材文件选择器"]')
+  const accept = (await picker.getAttribute('accept').catch(() => '')) || ''
+  const unpickable = ['.mp3', '.wav', '.flac', '.m4a', '.mp4', '.mov'].filter((ext) => !accept.includes(ext))
+  check('上传框认得音频和视频的扩展名', unpickable.length === 0, unpickable.length ? `不认 ${unpickable.join(' ')}，accept="${accept}"` : '')
+  await picker.setInputFiles([AUDIO, ...OTHER_FORMATS]).catch((e) => console.log('upload err', e.message))
   await getWin().waitForTimeout(4000)
   await getWin().keyboard.press('Escape').catch(() => {})
 
@@ -87,6 +94,7 @@ try {
     walk(listed.items || [])
     const audio = flat.find((f) => f.kind === 'audio' && /probe-tone/.test(f.name))
     if (!audio) return { ok: false, why: 'audio not in workspace files', kinds: flat.map((f) => f.kind) }
+    const audioNames = flat.filter((f) => f.kind === 'audio').map((f) => f.name)
     const renderUrl = `nomi-local://asset/${encodeURIComponent(pid)}/${audio.relativePath.split('/').map(encodeURIComponent).join('/')}`
     const payload = JSON.stringify({ kind: 'audio', name: audio.name, renderUrl, origin: { source: 'project', projectId: pid, relativePath: audio.relativePath } })
     const dt = new DataTransfer()
@@ -104,9 +112,11 @@ try {
     trackClips.dispatchEvent(new DragEvent('dragenter', opts))
     trackClips.dispatchEvent(new DragEvent('dragover', opts))
     trackClips.dispatchEvent(new DragEvent('drop', opts))
-    return { ok: true, name: audio.name }
+    return { ok: true, name: audio.name, audioNames }
   }, projectId).catch((e) => ({ ok: false, why: e.message }))
   check('音频在项目文件源 + 投放到音频轨', dropResult.ok, dropResult.why || dropResult.name)
+  const lost = OTHER_FORMATS.map((file) => path.extname(file)).filter((ext) => !dropResult.audioNames?.some((name) => name.endsWith(ext)))
+  check('flac、m4a 传进来也留得住', lost.length === 0, lost.length ? `不见了：${lost.join(' ')}` : '')
   await getWin().waitForTimeout(2500) // readAudioDurationSeconds(异步) + 落 clip
 
   const clipProbe = await getWin().evaluate(() => {

@@ -4,7 +4,7 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 //
 // 入口导航只写这一份。2026-09 模型设置改版后，ComfyUI 被收进了「其他方式」分组，
 // 而各条走查各抄了一份旧导航，结果一起过期、一起报红。所以锚点改用组件自带的
-// data-model-home-* 标记（与 model-access-journeys/ui-driver.mjs 同一套），不按翻译文案找。
+// data-model-home-* 标记，不按翻译文案找。
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
