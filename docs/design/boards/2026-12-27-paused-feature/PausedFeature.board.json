@@ -1,0 +1,285 @@
+{
+  "$comment": "新版里有一块坏了，先停住它：停着的那颗按钮还在、灰着，旁边一句话。设置的「关于」页多一个「抢先体验」开关，开着它升上来的人多一行「退回」。没有新画的样子，全部是现成组件自己的灰着、小字和开关。",
+  "board": "PausedFeature",
+  "approvedOn": "2026-12-27",
+  "stage": "built",
+  "manifestOnly": true,
+  "approval": {
+    "status": "待协调看图",
+    "date": "2026-12-27",
+    "approver": "Mac 协调（小的可见改动由协调自批，2026-12-14 决定）",
+    "quote": "「点到被关的功能，原地一句『暂时停用，修好会回来』，按钮还在、灰着」「抢先体验：设置里『更新』那一行旁边一个开关，照现有设置行的样子」",
+    "canvas": "真软件截图，浅色深色、中文英文（不进仓库）",
+    "source": "PR 正文的「拍板图」"
+  },
+  "designIntent": "创作者赶片子的时候点到一块坏的，最想知道的是：是我弄错了，还是软件坏了；等一等有没有用。按钮留在原处说明功能没被拿走，灰着说明现在点不了，一句话答完两件事。不弹窗、不加横幅、不加图标：别的都照常，没道理打断他。抢先体验放在「检查更新」旁边，因为它改的就是新版什么时候到。",
+  "brand": {
+    "shows": "none",
+    "why": "创作者这一刻在担心手上的活做不做得完，什么都不放"
+  },
+  "priorArt": "designs/library/2026-12-27-paused-feature@159ee554fc",
+  "boundarySheet": [
+    {
+      "where": "单镜重试那一格 · 英文最长",
+      "max": "「Paused for now. It’ll be back once it’s fixed.」",
+      "source": "electron/shared/contracts/pausedFeatures.ts（PAUSED_FEATURE_SENTENCE）",
+      "layout": "格子宽不变，句子折行，那一行跟着长高",
+      "board": "PausedFeature",
+      "element": "paused.retry-shot"
+    },
+    {
+      "where": "拆解栏 · 英文最长",
+      "max": "同一句",
+      "source": "electron/shared/contracts/pausedFeatures.ts（PAUSED_FEATURE_SENTENCE）",
+      "layout": "按钮那一行的下面单独占一行，放得下，不挤模型选择",
+      "board": "PausedFeature",
+      "element": "paused.deconstruct"
+    },
+    {
+      "where": "用量圈点开后的那一栏 · 英文最长",
+      "max": "同一句",
+      "source": "electron/shared/contracts/pausedFeatures.ts（PAUSED_FEATURE_SENTENCE）",
+      "layout": "弹窗宽 288 不变，换掉「原话都留着」那行，折成两行",
+      "board": "PausedFeature",
+      "element": "paused.tidy"
+    },
+    {
+      "where": "关于页「抢先体验」· 英文最长",
+      "max": "「Get new versions first. Go back to the last one anytime」",
+      "source": "src/i18n/resources.ts（about.earlyAccessDescription）",
+      "layout": "说明折行，开关不被挤小",
+      "board": "PausedFeature",
+      "element": "about.early-access"
+    },
+    {
+      "where": "关于页「退回」· 最长",
+      "max": "「Go back to 0.26.10」加「Download and install it. Your projects and settings stay」",
+      "source": "src/i18n/resources.ts（about.rollback / about.rollbackDescription）",
+      "layout": "说明折行，箭头不被挤小",
+      "board": "PausedFeature",
+      "element": "about.rollback"
+    },
+    {
+      "where": "导出菜单第二项 · 英文最长",
+      "max": "「Paused for now. It’ll be back once it’s fixed.」",
+      "source": "electron/shared/contracts/pausedFeatures.ts（PAUSED_FEATURE_SENTENCE）",
+      "layout": "和原来那行小字同一个位置，菜单宽不变，放不下就折行",
+      "board": "PausedFeature",
+      "element": "paused.jianying"
+    }
+  ],
+  "components": [
+    "src/workbench/generationCanvas/nodes/shotTable/ShotTableComposer.tsx",
+    "src/workbench/generationCanvas/nodes/shotTable/ShotTableGrid.tsx",
+    "src/ui/app-shell/shell/ShellExportButton.tsx",
+    "src/workbench/ai/v4/AgentPanelV4Context.tsx",
+    "src/workbench/settings/AboutSection.tsx"
+  ],
+  "appearsIn": [
+    {
+      "place": "画布上点开拆解表，表下面的操作栏",
+      "files": [
+        "src/workbench/generationCanvas/nodes/shotTable/ShotTableNode.tsx"
+      ],
+      "board": "PausedFeature",
+      "element": "paused.deconstruct"
+    },
+    {
+      "place": "拆解表里没读出来的那一镜，重试那一格",
+      "files": [
+        "src/workbench/generationCanvas/nodes/shotTable/ShotTableNode.tsx"
+      ],
+      "board": "PausedFeature",
+      "element": "paused.retry-shot"
+    },
+    {
+      "place": "顶栏「导出 MP4」旁边的小箭头菜单（Mac）",
+      "files": [
+        "src/ui/app-shell/shell/ShellTopBar.tsx"
+      ],
+      "board": "PausedFeature",
+      "element": "paused.jianying"
+    },
+    {
+      "place": "助手面板用量圈点开后的卡片最下面",
+      "files": [
+        "src/workbench/ai/v4/AgentPanelV4Panel.tsx",
+        "src/workbench/ai/ProjectAgentResidentShell.tsx"
+      ],
+      "board": "PausedFeature",
+      "element": "paused.tidy"
+    },
+    {
+      "place": "设置 › 关于，版本那一行下面",
+      "files": [
+        "src/workbench/settings/SettingsDialog.tsx"
+      ],
+      "board": "PausedFeature",
+      "element": "about.early-access"
+    }
+  ],
+  "appearsInExcluded": [
+    {
+      "file": "src/devlab/designLab/v4/states/01-vocabulary.tsx",
+      "reason": "设计实验室的样品页，只在开发时看，用的就是同一个生产组件"
+    },
+    {
+      "file": "src/devlab/designLab/v4/states/03-flow.tsx",
+      "reason": "设计实验室的样品页，只在开发时看，用的就是同一个生产组件"
+    }
+  ],
+  "functionCensus": [
+    {
+      "censusId": "PF-1",
+      "function": "点到坏掉的功能时知道是软件的事、会回来",
+      "before": "没有。点了报一句看不懂的错，或者一直转",
+      "after": "paused.deconstruct",
+      "placement": "direct",
+      "ifRemoved": "会以为自己弄错了，换模型、重装、重拆，白花时间和钱"
+    },
+    {
+      "censusId": "PF-2",
+      "function": "新版一出就先拿到",
+      "before": "没有。放量时轮到谁是抽签",
+      "after": "about.early-access",
+      "placement": "direct",
+      "ifRemoved": "愿意先试的人只能去官网手动装"
+    },
+    {
+      "censusId": "PF-3",
+      "function": "先试的那一版不好用，回到上一版",
+      "before": "没有。要自己翻旧版下载页",
+      "after": "about.rollback",
+      "placement": "direct",
+      "ifRemoved": "先试的人出了问题没有退路，下次不敢再先试"
+    }
+  ],
+  "priorDecisions": [
+    {
+      "what": "关于页是一张版本检查更新的卡，下面是帮助与引导",
+      "source": "docs/design/boards/2026-11-29-settings-redesign/SettingsRedesign.board.json（settings.about.unified）",
+      "stillValid": "算数：两行加在同一张卡里，用同一种设置行，别的没动"
+    },
+    {
+      "what": "导出菜单两项：导出 MP4、去剪映接着改，第二项带一行小字",
+      "source": "src/ui/app-shell/shell/ShellExportButton.tsx",
+      "stillValid": "算数：停着时只换那行小字、压灰，顺序和位置不动"
+    },
+    {
+      "what": "整理对话那一栏在用量圈点开后的最下面",
+      "source": "docs/design/boards/2026-12-26-usage-ring/ContextTidy.board.json（tidy.form）",
+      "stillValid": "算数：停着时只换最下面那行字、压灰"
+    }
+  ],
+  "elements": [
+    {
+      "id": "paused.deconstruct",
+      "region": "拆解表下面的操作栏",
+      "label": "「拆解 / 重新拆解」灰着，下面一行灰色小字「暂时停用，修好会回来」；表格、选模型、加列照常",
+      "change": "added",
+      "states": [
+        "disabled",
+        "long-text",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/generationCanvas/nodes/shotTable/ShotTableComposer.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "名单停了拆解，十分钟内按钮点不动、出现那句话；导出 MP4 照常能点",
+        "名单改回来，不用重开，按钮又能点、那句话没了"
+      ]
+    },
+    {
+      "id": "paused.retry-shot",
+      "region": "拆解表里没读出来的那一镜",
+      "label": "那一镜的「重试」灰着，下面同一句话",
+      "change": "added",
+      "states": [
+        "disabled",
+        "long-text",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/generationCanvas/nodes/shotTable/ShotTableGrid.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "停着时单镜重试点不动，说同一句话"
+      ]
+    },
+    {
+      "id": "paused.jianying",
+      "region": "导出菜单第二项",
+      "label": "「去剪映接着改」灰着，下面那行小字换成同一句话；「导出 MP4」照常",
+      "change": "added",
+      "states": [
+        "disabled",
+        "long-text",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/ui/app-shell/shell/ShellExportButton.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "停着时这一项点不动，说同一句话；第一项照常"
+      ]
+    },
+    {
+      "id": "paused.tidy",
+      "region": "用量圈点开后最下面那一栏",
+      "label": "「现在整理」灰着，下面那行「原话都留着」换成同一句话；聊天照常",
+      "change": "added",
+      "states": [
+        "disabled",
+        "long-text",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/ai/v4/AgentPanelV4Context.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "停着时点不动、说同一句话；对话照样能发"
+      ]
+    },
+    {
+      "id": "about.early-access",
+      "region": "设置 › 关于，版本那一行下面",
+      "label": "一行「抢先体验」：新版先给你，不用排队；随时能退回上一版。右边一个开关，默认关",
+      "change": "added",
+      "states": [
+        "long-text",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/settings/AboutSection.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "打开后不看放量比例，一有新版就收到；关掉回到排队",
+        "关掉软件再开，开关还是他拨的样子"
+      ]
+    },
+    {
+      "id": "about.rollback",
+      "region": "「抢先体验」下面，只在开着它升上来以后出现",
+      "label": "一行「退回 0.26.0」：下载这一版装回来，项目和设置都在。点了打开那一版的下载页",
+      "change": "added",
+      "states": [
+        "long-text",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/settings/AboutSection.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "没开过抢先体验的人看不到这一行",
+        "点了给的是自己这台电脑的安装包，同时离开抢先体验"
+      ]
+    }
+  ]
+}

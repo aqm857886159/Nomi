@@ -3,7 +3,6 @@
 类别：[新界面][其他]。方向检查：`docs/engineering/direction-checks/2026-12-27-paused-features.md`。出事时怎么按：`docs/engineering/pause-a-broken-feature.md`。
 
 归谁：唯一主人（`electron/update/pausedFeatures.ts`）
-对照表：`designs/library/2026-12-27-paused-feature/对照表.md`（协作仓）
 
 ## ★0 先查别人
 
