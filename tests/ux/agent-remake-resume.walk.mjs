@@ -73,8 +73,9 @@ try {
 
   // 是他自己关的软件，不是坏了：写明停在哪、怎么接着走，不写「失败」。
   const panel = win.locator(CANVAS_PANEL)
-  await expect(panel, '说得出会从第几镜续上').toContainText(`从第 ${nextShot} 镜续上`, { timeout: DEFAULT_TIMEOUT_MS })
-  expect(await panel.innerText(), '没有一处写「失败」「没做成」').not.toMatch(/失败|没做成/)
+  // 要眼睛看得见：收起来的那几行里写着不算（2026-12-27：过程改成一直收着，这句话就藏进去了，走查还是绿的）。
+  await expect(panel.getByText(`从第 ${nextShot} 镜续上`).first(), '不用点开就说得出会从第几镜续上').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
+  expect(await panel.innerText(), '没有一处写「失败」「没做成」「没成」').not.toMatch(/失败|没做成|没成/)
 
   let receipt
   const again = scriptTurn(walk.fixture, { label: 'again', marker: '接着来', steps: [

@@ -74,7 +74,7 @@ describe('③ 同一个工具连着调 N 次 → 一行', () => {
     )
     expect(flow.map(item => item.kind)).toEqual(['process'])
     // 是哪一步没成写在收起的那一行上，不用点开。
-    expect(flow[0]?.kind === 'process' && flow[0].failed).toBe('agentPanelV4.processFailed(1,创建或修改镜头卡)')
+    expect(flow[0]?.kind === 'process' && flow[0].failed).toBe('agentPanelV4.processFailed(创建或修改镜头卡)')
     // 红条挂在那一行下面，且一组里只挂第一条（后面五条是同一堵墙的复读）。
     expect(errorsUnderRows(flow[0])).toEqual([{ after: '创建或修改镜头卡', reason: 'nodes：必须是数组（收到 字符串）' }])
     const group = flow[0]?.kind === 'process' ? flow[0].details?.[0]?.item : undefined
@@ -281,7 +281,7 @@ describe('回合还在跑的时候：安静披露，不弹红条', () => {
     // 以前会挂一条写着「停止任务」的红条——把一个**动作名**说成一个原因（设计实验室
     // v4-wired-failure 那一屏看得见）。行上照样写着是哪一步没成。
     const flow = collapseV4Flow([tool('停止任务', 'output-error')], t)
-    expect(flow[0]?.kind === 'process' && flow[0].failed).toBe('agentPanelV4.processFailed(1,停止任务)')
+    expect(flow[0]?.kind === 'process' && flow[0].failed).toBe('agentPanelV4.processFailed(停止任务)')
     expect(errorsUnderRows(flow[0])).toEqual([])
   })
 
@@ -290,7 +290,7 @@ describe('回合还在跑的时候：安静披露，不弹红条', () => {
       [tool('创建或修改镜头卡', 'output-error', '必须是数组'), tool('创建或修改镜头卡', 'output-error', '还是不对')],
       t,
     )
-    expect(flow[0]?.kind === 'process' && flow[0].failed).toBe('agentPanelV4.processFailed(1,创建或修改镜头卡)')
+    expect(flow[0]?.kind === 'process' && flow[0].failed).toBe('agentPanelV4.processFailed(创建或修改镜头卡)')
     expect(flow[0]?.kind === 'process' && flow[0].retryNote).toBeUndefined()
     expect(errorsUnderRows(flow[0])).toHaveLength(1)
   })
@@ -310,6 +310,19 @@ describe('回合还在跑的时候：安静披露，不弹红条', () => {
     expect(process.retries).toBe(1)
     expect(process.failed).toBeUndefined()
     expect(errorsUnderRows(process)).toEqual([])
+  })
+
+  it('他叫停或关了软件，那一行写停在哪、怎么接着来，不写没成；真没成的照写', () => {
+    const sentence = 'stopped at shot 4, say continue'
+    const stopped = (failure?: ToolReceipt['failure']): V4FlowItem => ({ kind: 'tool',
+      receipt: { ...receipt('take apart', 'output-error', sentence), ...(failure ? { failure } : {}) } })
+    const [halted] = collapseV4Flow([tool('look', 'output-available'), stopped({ code: 'capability_cancelled' })], t)
+    expect(halted).toMatchObject({ kind: 'process', label: sentence, stopped: true })
+    expect(halted).not.toHaveProperty('failed')
+    expect(errorsUnderRows(halted)).toEqual([])
+    const [broken] = collapseV4Flow([tool('look', 'output-available'), stopped()], t)
+    expect(broken).toMatchObject({ failed: 'agentPanelV4.processFailed(take apart)' })
+    expect(broken).not.toHaveProperty('stopped')
   })
 })
 

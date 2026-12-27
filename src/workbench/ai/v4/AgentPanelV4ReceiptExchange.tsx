@@ -52,7 +52,7 @@ export function V4LastExchange({ shown, rows, running, conversationKey, drawRow,
       undo.push(<V4ChangesUndo key={`undo-${receipt.toolCallId}`} receipt={receipt} onUndo={() => { if (receipt.toolCallId) onUndo(receipt.toolCallId) }} />)
       return false
     }
-    return item.kind !== 'process' || Boolean(item.running || item.failed || flowItemNotices(item).length)
+    return item.kind !== 'process' || Boolean(item.running || item.failed || item.stopped || flowItemNotices(item).length)
   })
   return <div className="flex max-h-[50%] shrink-0 flex-col gap-3 overflow-y-auto border-t border-nomi-line-soft px-4 pb-2.5 pt-2 [&>*]:shrink-0" data-v4-last-exchange="true">
     {said.map(drawRow)}{undo}

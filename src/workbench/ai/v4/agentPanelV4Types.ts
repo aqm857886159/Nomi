@@ -302,6 +302,8 @@ export type V4FlowItem = { readonly identity?: string } & (
       kind: 'process'; label: string; segments: readonly string[]; running?: boolean; toolCount?: number; retries?: number; elapsed?: string
       /** 哪一步没成（「准备生成没成」）：只算**还没解决**的失败，回合落定后才有。写在收起的那一行上，过程行不自己展开。 */
       failed?: string
+      /** 他叫停或关了软件，停在这儿：`label` 就是停在哪、怎么接着来那一句。不是失败。 */
+      stopped?: true
       /** 回合**进行中**、这一步正在重来时，展开过程行才看见的那句灰字。 */
       retryNote?: string
       details?: readonly { item: V4FlowItem; index: number }[]
