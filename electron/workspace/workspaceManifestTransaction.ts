@@ -26,8 +26,8 @@ export type WorkspaceManifestTransaction = {
   replaceJson: (filePath: string, value: unknown) => unknown;
   sync?: {
     settingsRoot: string; rootPath: string; id: string; revision: number;
-    registerIfMissing?: boolean; beforeCommit?: () => Promise<void>;
-    retained?: (key: string) => void;
+    kind: "content" | "viewports"; beforeCommit?: () => Promise<void>;
+    retained?: (key: string, created: boolean) => void;
   };
   writtenContentHash: (filePath: string) => string | null;
   copyFile: (sourcePath: string, targetPath: string) => void;
@@ -248,18 +248,18 @@ function createTransaction(
           const sync = operation.target === manifestPath && this.transaction.sync;
           // 旧内嵌素材和本次编辑都可能暂存正本。只发布最终字节，让预记、备份与实际正本相符。
           if (sync && operation.bytes !== stagedJsonBytes.get(manifestPath)) continue;
-          const publish = async () => {
+          const publish = async (beforeReplace?: () => Promise<void>) => {
             await assertWorkspaceManifestLockOwnedAsync(lease);
-            await writeJsonBytesAtomicAsync(operation.target, operation.bytes);
+            await writeJsonBytesAtomicAsync(operation.target, operation.bytes, { beforeReplace });
           };
           if (sync && initial?.status === "ok" && initial.original) {
-            const { settingsRoot, rootPath, id, revision, registerIfMissing, retained } = sync;
+            const { settingsRoot, rootPath, id, revision, kind, retained } = sync;
             const contentHash = contentHashes.get(operation.target)!;
             const old = initial.value as { id?: unknown; revision?: number } | null;
             const beforeRevision = old?.id === id ? old.revision ?? 0 : undefined;
             const { key: beforeHash, bytes, stamp } = initial.original;
             const retain = async (key: string, data: Buffer) => {
-              if (key !== contentHash && await retainWorkspaceConflict(rootPath, key, data)) retained?.(key);
+              if (key !== contentHash && retained) retained(key, await retainWorkspaceConflict(rootPath, key, data));
             };
             if (retained && old) {
               for await (const side of workspaceConflictCopies(manifestPath, id, old, { sidesOnly: true })) {
@@ -267,20 +267,24 @@ function createTransaction(
               }
             }
             await writeWorkspaceSyncBaselineAsync(settingsRoot, id, { rootPath, revision, contentHash }, {
-              beforeHash, beforeRevision, registerIfMissing,
+              beforeHash, beforeRevision, kind,
               preserve: retained ? () => retain(beforeHash, bytes) : undefined,
-              publish: async () => {
-                // 同步工具不认本机清单锁。排队、写预记期间换过正本时，连后到的这一份也要留下。
-                if (retained && workspaceFileStamp(await fs.promises.lstat(manifestPath, { bigint: true })) !== stamp) {
-                  const latest = await fs.promises.readFile(await canonicalTransactionPathAsync(lease, manifestPath));
-                  const key = workspaceFingerprint(latest);
-                  if (key !== beforeHash) {
-                    if (!old || !parseWorkspaceConflict(latest, id, old)) throw new Error("project_binding_stale");
-                    await retain(key, latest);
-                  }
+              publish: () => publish(async () => {
+                await assertWorkspaceManifestLockOwnedAsync(lease);
+                if (!retained) return;
+                const current = workspaceFileStamp(await fs.promises.lstat(manifestPath, { bigint: true }));
+                if (current === stamp) return;
+                const latest = await fs.promises.readFile(await canonicalTransactionPathAsync(lease, manifestPath));
+                const key = workspaceFingerprint(latest);
+                if (key !== beforeHash) {
+                  // Never publish a viewport-only snapshot over a newer story.
+                  if (kind === "viewports" || !old || !parseWorkspaceConflict(latest, id, old)) throw new Error("project_binding_stale");
+                  await retain(key, latest);
                 }
-                await publish();
-              },
+                // While preserving that copy, another delivery may have arrived.
+                await assertWorkspaceManifestLockOwnedAsync(lease);
+                if (workspaceFileStamp(await fs.promises.lstat(manifestPath, { bigint: true })) !== current) throw new Error("project_binding_stale");
+              }),
             });
           } else await publish();
           await assertWorkspaceManifestLockOwnedAsync(lease);

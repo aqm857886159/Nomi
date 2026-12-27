@@ -421,6 +421,9 @@ export async function readWorkspaceProjectAsync(
 
 const projectSaveLimits = new Map<string, ReturnType<typeof pLimit>>();
 const pendingWorkspaceWrites = new Set<Promise<void>>();
+// A copy can survive a failed publish. Only retry its notice if the next save
+// verifies the same bytes in the same project and folder. Reopens use the library.
+const pendingConflictNotices = new Set<string>();
 
 function trackWorkspaceWrite<T>(promise: Promise<T>): Promise<T> {
   const settled = promise.then(() => undefined, () => undefined);
@@ -524,6 +527,7 @@ export async function updateWorkspaceProject(
     const entry = findRecentEntry(projectId, deps);
     if (!entry || entry.missing) return null;
     if (submittedRoot !== entry.rootPath) throw new Error("project_binding_stale");
+    const noticeKey = (hash: string) => `${resolvedProjectDirKey(projectId, deps)}\u0000${entry.rootPath}\u0000${hash}`;
     const checkInstance = () => readWorkspaceSyncBaselineAsync(deps.settingsRoot, projectId, entry.rootPath);
     await checkInstance();
     // 只有根目录 project.json 的老项目：还没人打开过就先迁移，锁内才有现值可改。
@@ -583,8 +587,12 @@ export async function updateWorkspaceProject(
     }, {}, {
       localizeEmbeddedMedia: kind === "content",
       sync: {
-        settingsRoot: deps.settingsRoot, rootPath: entry.rootPath, registerIfMissing: kind === "content",
-        retained: (key) => copies.add(key),
+        settingsRoot: deps.settingsRoot, rootPath: entry.rootPath, kind,
+        retained: (key, created) => {
+          const notice = noticeKey(key);
+          if (created) pendingConflictNotices.add(notice);
+          if (pendingConflictNotices.has(notice)) copies.add(key);
+        },
         // 等清单锁期间可能换了同名目录。锁内核对，先于保全副本、备份、内嵌素材及正本。
         beforeCommit: async () => {
           const [root] = await Promise.all([findRegisteredWorkspaceRootAsync(deps.settingsRoot, projectId), checkInstance()]);
@@ -606,6 +614,7 @@ export async function updateWorkspaceProject(
     // 刚在锁里核过编号写下的这一份：就地换目录解析的凭据，保存不让下一次「找目录」重读整份项目文件。
     const savedStamp = manifestStamp(entry.rootPath);
     rememberResolvedProjectDir(resolvedProjectDirKey(projectId, deps), entry.rootPath, savedStamp, written);
+    for (const key of copies) pendingConflictNotices.delete(noticeKey(key));
     return copies.size ? { ...written, syncConflictIds: [...copies] } : written;
   });
 }

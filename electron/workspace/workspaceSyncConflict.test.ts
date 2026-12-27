@@ -1,3 +1,4 @@
+import { replicateProject } from "../../tests/world/replicateProject";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -20,7 +21,7 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
 });
 
-async function pair() {
+async function pair(native = false) {
   const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "nomi-two-editors-")));
   dirs.push(base);
   const machine = (key: string) => ({
@@ -30,7 +31,8 @@ async function pair() {
   vi.stubEnv("NOMI_SETTINGS_DIR", a.settingsRoot);
   vi.stubEnv("NOMI_PROJECTS_DIR", a.defaultProjectsRoot);
   const da = path.join(a.defaultProjectsRoot, "cut"), db = path.join(b.defaultProjectsRoot, "cut");
-  const { id } = createWorkspaceProject({ rootPath: da, record: { name: "cut", payload: { shots: [1] } } }, a);
+  const origin = native ? { source: "native" as const, nativeRootPath: a.defaultProjectsRoot } : undefined;
+  const { id } = createWorkspaceProject({ rootPath: da, record: { name: "cut", payload: { shots: [1] } }, origin }, a);
   const deliver = (from: string, to: string) => withWorkspaceManifestStagedTransaction(to,
     (tx) => tx.writeFile(tx.manifestPath, fs.readFileSync(workspaceProjectFile(from))));
   fs.mkdirSync(db, { recursive: true });
@@ -49,6 +51,132 @@ async function pair() {
 }
 
 const hash = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
+
+function beforeStage(target: string, observe: () => void | Promise<void>) {
+  const prefix = path.join(path.dirname(target), `.${path.basename(target)}.`);
+  const open = fs.open.bind(fs) as (...args: unknown[]) => void;
+  vi.spyOn(fs, "open").mockImplementation(((...args: unknown[]) => {
+    if (!String(args[0]).startsWith(prefix)) return open(...args);
+    void Promise.resolve().then(observe).then(() => open(...args), args.at(-1) as (error: Error) => void);
+  }) as typeof fs.open);
+}
+
+it("closing a view on an external edit neither prepares nor acknowledges that edit", async () => {
+  const { a, b, da, id, file, sync, inspect } = await pair();
+  const baseline = path.join(a.settingsRoot, "workspace-sync-baseline.json");
+  const prior = fs.readFileSync(baseline);
+  const remote = await saveWorkspaceProject(id, { payload: { shots: ["home"] } }, b);
+  await sync();
+  const unseen = fs.readFileSync(file);
+  const key = hash(unseen);
+  const cast = { zoom: 1, offset: { x: 11, y: 20 } };
+  let atPublish: Buffer | undefined;
+  beforeStage(file, () => { atPublish = fs.readFileSync(baseline); });
+  await saveWorkspaceProject(id, { viewportsOnly: true, payload: { categoryViewports: { cast } } }, a);
+  expect(JSON.parse(fs.readFileSync(file, "utf8"))).toMatchObject({
+    revision: remote.revision, payload: { shots: ["home"], categoryViewports: { cast } },
+  });
+  expect(fs.readFileSync(workspaceProjectOriginalFile(da, "sync", key))).toEqual(unseen);
+  expect(atPublish).toEqual(prior);
+  expect(fs.readFileSync(baseline)).toEqual(prior);
+  expect(await inspect()).toMatchObject({ status: "external-change", syncConflictIds: [key] });
+});
+
+it("preserves a synced manifest arriving during the final temporary write", async () => {
+  const { a, b, da, db, id, file } = await pair();
+  await saveWorkspaceProject(id, { payload: { shots: ["late"] } }, b);
+  const incoming = fs.readFileSync(workspaceProjectFile(db));
+  const key = hash(incoming);
+  let delivered = false;
+  beforeStage(file, () => {
+    if (delivered) return;
+    replicateProject(db, da);
+    delivered = true;
+  });
+  const saved = await saveWorkspaceProject(id, { payload: { shots: ["local"] } }, a);
+  expect(delivered).toBe(true);
+  expect(JSON.parse(fs.readFileSync(file, "utf8")).payload.shots).toEqual(["local"]);
+  expect(saved.syncConflictIds).toContain(key);
+  expect(fs.readFileSync(workspaceProjectOriginalFile(da, "sync", key))).toEqual(incoming);
+});
+
+it("rechecks the destination on a sharing retry without staging the body again", async () => {
+  const { a, b, da, db, id, file } = await pair();
+  await saveWorkspaceProject(id, { payload: { shots: ["between-attempts"] } }, b);
+  const incoming = fs.readFileSync(workspaceProjectFile(db));
+  const key = hash(incoming);
+  let staged = 0;
+  beforeStage(file, () => { staged += 1; });
+  let candidate = "";
+  const rename = fs.promises.rename.bind(fs.promises);
+  const hook = vi.spyOn(fs.promises, "rename").mockImplementation(async (from, to) => {
+    if (String(to) !== file) return rename(from, to);
+    candidate = String(from);
+    hook.mockRestore();
+    replicateProject(db, da);
+    throw Object.assign(new Error("busy destination"), { code: "EBUSY" });
+  });
+  const saved = await saveWorkspaceProject(id, { payload: { shots: ["local"] } }, a);
+  expect(staged).toBe(1);
+  expect(candidate).not.toBe("");
+  expect(fs.existsSync(candidate)).toBe(false);
+  expect(JSON.parse(fs.readFileSync(file, "utf8")).payload.shots).toEqual(["local"]);
+  expect(saved.syncConflictIds).toEqual([key]);
+  expect(fs.readFileSync(workspaceProjectOriginalFile(da, "sync", key))).toEqual(incoming);
+});
+
+it("reports a retained version on the first successful save after publication failed", async () => {
+  const { a, b, da, db, id, file, inspect } = await pair();
+  await saveWorkspaceProject(id, { payload: { shots: ["previously-unseen"] } }, b);
+  const incoming = fs.readFileSync(workspaceProjectFile(db));
+  const key = hash(incoming);
+  const copy = workspaceProjectOriginalFile(da, "sync", key);
+  let delivered = false;
+  beforeStage(file, () => {
+    if (delivered) return;
+    replicateProject(db, da);
+    delivered = true;
+  });
+  const rename = fs.promises.rename.bind(fs.promises);
+  let blocked = "";
+  const hook = vi.spyOn(fs.promises, "rename").mockImplementation(async (from, to) => {
+    if (String(to) === file) {
+      blocked = String(from);
+      throw Object.assign(new Error("publication denied"), { code: "EIO" });
+    }
+    return rename(from, to);
+  });
+  const edit = () => saveWorkspaceProject(id, { payload: { shots: ["local"] } }, a);
+  await expect(edit()).rejects.toThrow("publication denied");
+  hook.mockRestore();
+  expect(delivered).toBe(true);
+  expect(blocked).not.toBe("");
+  expect(fs.existsSync(blocked)).toBe(false);
+  expect(fs.readFileSync(file)).toEqual(incoming);
+  expect(fs.readFileSync(copy)).toEqual(incoming);
+  const saved = await edit();
+  expect(JSON.parse(fs.readFileSync(file, "utf8")).payload.shots).toEqual(["local"]);
+  expect(await inspect()).toMatchObject({ status: "ready", syncConflictIds: [key] });
+  expect(saved.syncConflictIds).toEqual([key]);
+  expect((await edit()).syncConflictIds).toBeUndefined();
+});
+
+it("does not populate an identical replacement folder from a stale conflict action", async () => {
+  const { a, id, da, file, inspect, open } = await pair(true);
+  const side = Buffer.from(JSON.stringify({ ...JSON.parse(fs.readFileSync(file, "utf8")), payload: { shots: ["away"] } }));
+  fs.writeFileSync(path.join(path.dirname(file), "project-OTHER.json"), side);
+  const key = hash(side);
+  expect((await inspect()).syncConflictIds).toEqual([key]);
+  const original = da + "-original";
+  fs.renameSync(da, original);
+  fs.mkdirSync(da);
+  fs.renameSync(path.join(original, ".nomi"), path.join(da, ".nomi"));
+  const target = workspaceProjectOriginalFile(da, "sync", key);
+  expect(fs.existsSync(target)).toBe(false);
+  await expect(saveWorkspaceProject(id, { payload: { shots: ["stale"] } }, a)).rejects.toThrow("Workspace folder changed");
+  await expect(open(key)).rejects.toThrow("Workspace folder changed");
+  expect(fs.existsSync(target)).toBe(false);
+});
 
 it("retains the unseen bytes before saving, survives backup rotation and reopens as an independent editable project", async () => {
   const { a, b, da, id, file, sync, inspect, open } = await pair();

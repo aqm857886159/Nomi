@@ -284,7 +284,7 @@ type WorkspacePublication = {
   beforeRevision?: number;
   publish: () => Promise<void>;
   preserve?: () => Promise<void>;
-  registerIfMissing?: boolean;
+  kind?: "content" | "viewports";
 };
 
 /** 只规划本次可认领的字节。先保全，再预记，发布失败时仍能还原旧登记。 */
@@ -303,7 +303,8 @@ function planPublication(
   const divergent = prior && (prior.rootPath !== rootPath || prior.contentHash !== beforeHash
     || (beforeRevision !== undefined && prior.revision !== beforeRevision));
   // 同摘要却不同版号属于坏登记，不能借留档认领。混合版本表保持只读。
-  const preserved = prior && divergent && publication.preserve && writable && beforeRevision !== undefined
+  // 只收视角时仍保全外来原件，不能借合并视角替用户确认正文。
+  const preserved = prior && divergent && publication.kind === "content" && publication.preserve && writable && beforeRevision !== undefined
     && prior.rootPath === rootPath && prior.contentHash !== beforeHash && prior.pending?.contentHash !== beforeHash
     ? { revision: beforeRevision, contentHash: beforeHash } : undefined;
   const prepared = prior && (!divergent || preserved)
@@ -398,7 +399,7 @@ export async function writeWorkspaceSyncBaselineAsync(
             }
             if ((divergent && !preserved) || concurrentSync.has(id)) return false;
             if (staged) return await finish(confirmed);
-            if (!prior && writable) return publication.registerIfMissing ? await persist(confirmed) : false;
+            if (!prior && writable) return publication.kind === "content" ? await persist(confirmed) : false;
             if (beforeRevision !== undefined) {
               const before = { rootPath, revision: beforeRevision, contentHash: beforeHash };
               const from = preserved && prior ? prior : local && matches(local.to, before) ? local.from : before;

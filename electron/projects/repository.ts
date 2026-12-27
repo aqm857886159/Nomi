@@ -30,6 +30,7 @@ import type { RecentWorkspaceEntry } from "../workspace/workspaceTypes";
 import { createAssetProbe, resolveWorkspaceRelativePath, workspaceNomiDir } from "../workspace/workspacePaths";
 import { availableProjectName } from "../shared/projectNaming";
 import { prepareWorkspaceConflict, workspaceAssetReferences } from "../workspace/workspaceSync";
+import { hasWorkspaceReadTarget } from "../workspace/workspaceSyncBaseline";
 import { localAssetUrl, stableAssetId } from "../assets/assetPaths";
 import { readAssetSidecarMeta, writeAssetSidecarMeta } from "../assets/assetSidecar";
 import type { WorkspaceConflictNotice } from "../shared/workspaceSyncContracts";
@@ -249,7 +250,7 @@ export async function openWorkspaceConflict(projectId: string, conflictId: strin
   const id = "workspace-" + conflictId;
   return enqueueProjectWrite(id, deps, async () => {
     const root = await findRegisteredWorkspaceRootAsync(deps.settingsRoot, projectId);
-    if (!root) throw new Error("Workspace unavailable");
+    if (!root || !await hasWorkspaceReadTarget(deps.settingsRoot, projectId, root)) throw new Error("Workspace unavailable");
     const source = await prepareWorkspaceConflict(root, projectId, conflictId);
     const key = "workspace-conflict-" + conflictId;
     const existing = await readWorkspaceProjectAsync(id, deps);
