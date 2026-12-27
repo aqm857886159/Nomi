@@ -12,7 +12,7 @@ import { useWorkbenchStore } from '../workbenchStore'
 import { loadTimeline } from './kernel/timelineSavedForm'
 import { edgeSpeed, followEdges } from './timelineEdgeScroll'
 import TimelinePanel from './TimelinePanel'
-import { timelineTimecodePrecise } from './timelineTimecode'
+import { signedTimecode, timelineTimecodePrecise } from './timelineTimecode'
 import type { TimelineClip } from './timelineTypes'
 
 // 拖放签发的是此刻打开的项目（替身）；图片的宽高读不出来不碍事。
@@ -118,7 +118,10 @@ describe('⌥ 拖', () => {
     expect(spans().filter((row) => row.length > 0)).toEqual([[['a', 0, 60], ['b', 60, 120]], [['over', 30, 50], ['b-copy', 70, 130]]])
     fire(window, 'pointermove', 80, 5, { altKey: true })
     expect(spans().filter((row) => row.length > 0)).toEqual([[['a', 0, 60], ['b', 60, 120]], [['over', 30, 50]], [['b-copy', 70, 130]]])
-    expect(host.querySelector('[data-timeline-new-row]')).not.toBeNull()
+    // 第几秒、挪了多少写在新开的那一条上：手里那一段会有半截伸到面板外面，字跟着它会被切掉。
+    const said = [i18n.t('timelineEditor.track.newRowOver'), i18n.t('timelineEditor.track.copyAt', { timecode: timelineTimecodePrecise(70, 30) }), signedTimecode(10, 30)]
+    expect(host.querySelector('[data-timeline-new-row="lit"]')?.textContent?.replaceAll('\u3000', '')).toBe(said.join(''))
+    expect(host.querySelector('[data-timeline-track-feedback]')).toBeNull()
     fire(window, 'pointerup', 80, 5, { altKey: true })
     act(() => store().undoTimeline())
     expect(spans()).toEqual(before)

@@ -8,7 +8,8 @@ import type { AssetKind } from '../assets/assetTypes'
 import { ASSET_KIND_FILTER_VALUES } from '../assets/assetLibraryPanelFilters'
 import { clipSource } from './clipSource'
 import { clampTimelinePlayhead, computeTimelineDuration } from './timelineMath'
-import { timelineTimecodePrecise } from './timelineTimecode'
+import { dropReading } from './timelineTimecode'
+import { captionsRidingWith } from './kernel/timelineFollow'
 import TimelineTrack from './TimelineTrack'
 import TimelineTextTrack from './TimelineTextTrack'
 import { TimelineEmpty } from './TimelineEmpty'
@@ -216,10 +217,10 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
   const landed = landing ? landedIn(pressed, shown, landing.clipId) : null
   const rows = drawnRows(pressed, pressed.tracks.find((track) => track.id === landed?.trackId))
   const rulerWidth = Math.max(frameToPixel(resolveTimelineRulerEndFrame({ durationFrame: computeTimelineDuration(shown), fps: timeline.fps }), timeline.scale), contentViewportWidth)
-  const note = landing?.after && landed ? t('timelineEditor.track.placeAt', { timecode: timelineTimecodePrecise(landed.clip.startFrame, timeline.fps) }) : undefined
   const nowIn = (track: TimelineTrackData) => landing ? shown.tracks.find((item) => item.id === track.id) ?? { ...track, clips: [] } : track
   const heldFrom = landing ? pressed.tracks.flatMap((track) => track.clips).find((clip) => clip.id === (landing.fromId ?? landing.clipId)) : undefined
   const heldIn = (track: TimelineTrackData) => heldFrom && landed && track.clips.includes(heldFrom) && landed.trackId !== track.id ? { clip: landing?.fromId ? { ...landed.clip, id: heldFrom.id } : landed.clip, from: heldFrom, copy: Boolean(landing?.fromId) } : null
+  const note = landing && landed ? dropReading(t, timeline.fps, { start: landed.clip.startFrame, copy: Boolean(landing.fromId), ...(heldFrom ? { moved: landed.clip.startFrame - heldFrom.startFrame, captions: captionsRidingWith(shown, [landing.clipId]) } : {}) }).join('\u3000') : undefined
   const newRow = (edge: TimelineEdge) => landing?.rooms.includes(edge) ? <TimelineNewRow edge={edge} landed={landed?.outermost && landed.edge === edge ? landed : null} width={rulerWidth} note={note} /> : null
   /** 画面的最后一行：垫在下面的新行接在它后面。 */
   const lastPicture = rows.filter(({ role }) => role === 'main' || role === 'overlay').at(-1)
@@ -431,7 +432,7 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
                   role={role}
                   layer={layer}
                   held={heldIn(track)}
-                  landing={landed?.trackId === track.id && !(heldFrom && track.clips.includes(heldFrom)) ? { clip: landed.clip, note } : null}
+                  landing={landed?.trackId === track.id && !(heldFrom && track.clips.includes(heldFrom)) ? { clip: landed.clip, note: landing?.after && note } : null}
                   waiting={track.clips.length === 0}
                   carrying={dragging}
                   transitionFeedback={transitionFeedbackByTrack.get(track.id)}

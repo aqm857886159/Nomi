@@ -10,7 +10,7 @@ import { clipVisibleFrames, frameToPixel, pixelToFrame, sourceLeft } from './ker
 import { buildSnapPoints, heldSnap, resolveSnap, pixelThresholdToFrames, snapEnds, snapLabel, type SnapResult } from './snapping'
 import { createDragSnapSwitch } from './snapping/dragSnapSwitch'
 import type { TimelineClip as TimelineClipData, TimelineRowRole } from './timelineTypes'
-import { measureTimelineRows, rowTargetAt } from './timelineLanding'
+import { landedIn, measureTimelineRows, rowTargetAt } from './timelineLanding'
 import { ClipHint, TimelineClipDissolve, TimelineClipHead, TimelineClipPicture, TimelineClipWave, TimelineDragHint, type ClipHintTarget } from './TimelineClipLayers'
 import { TimelineGenerationFeedback } from './TimelineGenerationFeedback'
 import { useClipSound, type ClipSound } from './useClipSound'
@@ -19,7 +19,7 @@ import { CLIP_HANDLES_MIN_WIDTH, fullClipName } from './timelineClipFace'
 import { TIMELINE_CLIP_LAYERS, TIMELINE_ROW_HEIGHT } from './timelinePanelBounds'
 import { usePlayableClip } from './timelinePlaybackUrl'
 import { useTimelineEditSession } from './timelineGesture'
-import { timelineTimecodePrecise } from './timelineTimecode'
+import { dropReading, signedTimecode, timelineTimecodePrecise } from './timelineTimecode'
 import { useTimelineClipName } from './useTimelineClipName'
 
 type ClipHandleProps = {
@@ -81,9 +81,6 @@ type TimelineClipProps = {
   /** 叠的是哪一段；没有就是从黑场进来。 */
   enterFrom?: TimelineClipData
 }
-
-/** 多了还是少了多少，总带着正负号。 */
-const signedTimecode = (frames: number, fps: number): string => `${frames < 0 ? '−' : '+'}${timelineTimecodePrecise(Math.abs(frames), fps)}`
 
 const EDGE_FIELD = { left: 'startFrame', right: 'endFrame' } as const
 /** 这一段此刻停在哪：拖动中内核可能让它换了位、停在别处。 */
@@ -275,14 +272,16 @@ function ClipBody({ clip, role, played, enterFrames, enterFrom, fps, name, durat
         else now.dragTimelineClipTo(clip.id, desiredStart, target)
 
         // 下面写的、画的都是内核这次排完的结果：手里那一段（或它的副本）落在哪、跟着几条字幕。
-        const { timeline, selectedTimelineClipIds: landed } = useWorkbenchStore.getState()
+        const { timeline, selectedTimelineClipIds: landed, timelineLanding } = useWorkbenchStore.getState()
         const starts = (of: typeof timeline, ids: readonly string[]) => of.tracks.flatMap((track) => track.clips).filter((item) => ids.includes(item.id)).sort((a, b) => a.startFrame - b.startFrame)
         const held = starts(timeline, landed)[starts(pressed, selection).findIndex((item) => item.id === clip.id)]
         const away = selection.length === 1 && Boolean(held) && !timeline.tracks.find((track) => track.id === home?.id)?.clips.includes(held)
         setLift(away ? { clientY, grab } : null)
         applySnapGuide(held ? heldSnap(guide, [held.startFrame, held.endFrame], timeline, { ...targets, excludeClipIds: new Set([...selection, ...landed]) }) : null)
         const outside = area?.height && (clientX < area.left || clientX > area.right || clientY < area.top || clientY > area.bottom)
-        if (outside) setLanding(null)
+        // 要多出一行时，这几句写在那一条上：手里这一段可能有半截伸到面板外面。
+        const opens = held && timelineLanding && landedIn(timelineLanding.before, timeline, held.id)?.opens
+        if (outside || opens) setLanding(null)
         else if (held) setLanding({ start: held.startFrame, moved: held.startFrame - clip.startFrame, captions: captionsRidingWith(timeline, landed), copy: altKey })
       }
     },
@@ -398,9 +397,7 @@ function ClipBody({ clip, role, played, enterFrames, enterFrom, fps, name, durat
       ) : null}
       {landing ? (
         <TimelineDragHint offset={frameToPixel(landing.start - clip.startFrame, scale)}>
-          {t(landing.copy ? 'timelineEditor.track.copyAt' : 'timelineEditor.track.placeAt', { timecode: timelineTimecodePrecise(landing.start, fps) })}
-          <span className="ml-[1em]">{signedTimecode(landing.moved, fps)}</span>
-          {landing.captions > 0 ? <span className="ml-[1em]">{t('timelineEditor.track.withCaptions', { count: landing.captions })}</span> : null}
+          {dropReading(t, fps, landing).map((words, index) => <span key={index} className={cn(index > 0 && 'ml-[1em]')}>{words}</span>)}
         </TimelineDragHint>
       ) : null}
       {trimming ? (
