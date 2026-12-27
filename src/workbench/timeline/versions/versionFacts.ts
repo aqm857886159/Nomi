@@ -1,6 +1,6 @@
 import equal from 'fast-deep-equal'
 import type { TimelineVersionDone } from '../../../../electron/shared/contracts/timelineVersions'
-import { timelineChanges, isClip, lengthOf, type TimelineChange, type TimelineMark } from '../agent/timelineChanges'
+import { timelineChanges, isClip, lengthOf, markOf, type TimelineChange, type TimelineMark } from '../agent/timelineChanges'
 import { sameAspects } from '../composition'
 import { shotsOf, shotUnder, type Item } from '../kernel/timelineFollow'
 import { itemsOf } from '../kernel/timelineKernel'
@@ -71,21 +71,14 @@ function gapsOf(shots: readonly TimelineClip[]): Map<string, { after?: string; f
 const changesBetween = (before: TimelineState, after: TimelineState): TimelineChange[] =>
   timelineChanges(before, after, splitIds(before, after).map((clipId) => ({ kind: 'split', clipId, atFrame: 0 }) as const))
 
-/** 看旧版时时间轴上框哪几段：旧版里和现在不一样的。旧版里没有的画不出来，顶上「回去以后」那句说。 */
-export const versionMarks = (now: TimelineState, viewed: TimelineState): TimelineMark[] =>
-  changesBetween(now, viewed).flatMap(({ marks }) => marks).filter(({ kind }) => kind !== 'removed')
-
 const captionStyle = ({ text: _text, startFrame: _start, endFrame: _end, ...style }: TimelineTextClip) => shownItem({ ...style, text: '', startFrame: 0, endFrame: 1 })
 
-export function versionFacts(before: TimelineState, after: TimelineState, called: ClipCalled): TimelineVersionDone[] {
-  const [had, has] = [itemsOf(before), itemsOf(after)]
-  const shotCount = inOrder(after).length
-  if (had.length === 0 && has.length > 0) return [{ what: 'first', count: shotCount || has.length }]
-  if (had.length > 0 && has.length === 0) return [{ what: 'cleared' }]
-
-  const hit = new Map<VersionFact, Map<string, TimelineClip | undefined>>()
-  const say = (what: VersionFact, item: Item, clip: TimelineClip | undefined = isShot(item) ? item : undefined) =>
-    hit.set(what, (hit.get(what) ?? new Map()).set(item.id, clip))
+/** 动了哪几件事，每件事是哪几段。名字和框都从这里出：写「剪短 6 镜」，框着的就是那 6 镜。 */
+type Hit = { clip?: TimelineClip; marks: readonly TimelineMark[] }
+function factsBetween(before: TimelineState, after: TimelineState): Map<VersionFact, Map<string, Hit>> {
+  const hit = new Map<VersionFact, Map<string, Hit>>()
+  const say = (what: VersionFact, item: Item, { clip = isShot(item) ? item : undefined, marks = [markOf('changed', item)] }: Partial<Hit> = {}) =>
+    hit.set(what, (hit.get(what) ?? new Map<string, Hit>()).set(item.id, { clip, marks }))
 
   const [shotsWas, shotsNow] = [inOrder(before), inOrder(after)]
   const moved = reordered(shotsWas, shotsNow)
@@ -107,14 +100,16 @@ export function versionFacts(before: TimelineState, after: TimelineState, called
   for (const change of changesBetween(before, after)) {
     if (change.kind === 'added') {
       const { now } = change
-      say(!isClip(now) ? 'captionsAdded' : isShot(now) ? 'shotsAdded' : following.isBed(now) ? 'musicAdded' : 'soundsAdded', now)
+      say(!isClip(now) ? 'captionsAdded' : isShot(now) ? 'shotsAdded' : following.isBed(now) ? 'musicAdded' : 'soundsAdded', now, change)
     } else if (change.kind === 'removed') {
       const { was } = change
-      say(!isClip(was) ? 'captionsRemoved' : isShot(was) ? 'shotsRemoved' : followed.isBed(was) ? 'musicRemoved' : 'soundsRemoved', was)
-    } else if (change.kind === 'cut') say(change.lost.some((frames) => frames > 0) ? 'shorter' : 'split', change.was)
+      say(!isClip(was) ? 'captionsRemoved' : isShot(was) ? 'shotsRemoved' : followed.isBed(was) ? 'musicRemoved' : 'soundsRemoved', was, { marks: [] })
+    } else if (change.kind === 'cut') say(change.lost.some((frames) => frames > 0) ? 'shorter' : 'split', change.was, change)
     else if (change.kind === 'seam') {
       const [was, now] = [seamShown(change.was), seamShown(change.now)]
-      if (was || now) say(!was ? 'transitionsAdded' : now ? 'transitionsChanged' : 'transitionsRemoved', { ...change.to, id: `${change.from.id}>${change.to.id}` }, undefined)
+      const { from, to } = change
+      const marks = now ? [markOf('changed', { ...to, endFrame: to.startFrame + Math.max(1, now.frames ?? 1) })] : []
+      if (was || now) say(!was ? 'transitionsAdded' : now ? 'transitionsChanged' : 'transitionsRemoved', { ...to, id: `${from.id}>${to.id}` }, { marks })
     } else {
       const { was, now } = change
       if (!isClip(was) || !isClip(now)) {
@@ -138,12 +133,29 @@ export function versionFacts(before: TimelineState, after: TimelineState, called
       } else if (heardDifferently || was.url !== now.url || retimed(was, now)) say(following.isBed(now) ? 'musicChanged' : 'soundsChanged', now)
     }
   }
+  return hit
+}
 
+/**
+ * 看旧版时时间轴上框哪几段：旧版里和现在不一样的镜头、字幕、转场。框是一整列，落在已经框住的那一段里的就不再套一层。
+ * 旧版里没有的画不出来；声音也不框，配乐一框就是整条片子。这两样顶上「回去以后」那句说。
+ */
+export function versionMarks(now: TimelineState, viewed: TimelineState): TimelineMark[] {
+  const marks = [...factsBetween(now, viewed)].flatMap(([what, items]) => /^(sound|music)/.test(what) ? [] : [...items.values()].flatMap((item) => item.marks))
+  const wider = (one: TimelineMark, other: TimelineMark) => one.startFrame <= other.startFrame && one.endFrame >= other.endFrame
+  return marks.filter((mark, index) => !marks.some((other, at) => at !== index && wider(other, mark) && (!wider(mark, other) || at < index)))
+}
+
+export function versionFacts(before: TimelineState, after: TimelineState, called: ClipCalled): TimelineVersionDone[] {
+  const [had, has] = [itemsOf(before), itemsOf(after)]
+  if (had.length === 0 && has.length > 0) return [{ what: 'first', count: inOrder(after).length || has.length }]
+  if (had.length > 0 && has.length === 0) return [{ what: 'cleared' }]
+  const hit = factsBetween(before, after)
   return VERSION_FACTS.flatMap((what): TimelineVersionDone[] => {
     const items = hit.get(what)
     if (!items) return what === 'aspect' && !sameAspects(before, after) ? [{ what, ...aspectChange(before, after) }] : []
     const [only] = items.values()
-    return [{ what, count: items.size, ...(items.size === 1 && only ? { clip: called(only) } : {}) }]
+    return [{ what, count: items.size, ...(items.size === 1 && only.clip ? { clip: called(only.clip) } : {}) }]
   })
 }
 

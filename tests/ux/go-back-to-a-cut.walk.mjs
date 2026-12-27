@@ -15,6 +15,7 @@ import path from 'node:path'
 import { launchNomiApp, repoRoot } from './_launchApp.mjs'
 import { clickOrFail, expect, expectAbsent, proveProbe, screenshotSettled, DEFAULT_TIMEOUT_MS } from './_assert.mjs'
 import { collapseAgentPanel, ensureAgentPanelOpen } from './_shell.mjs'
+import { resizeWindow } from './_timelineProject.mjs'
 import { putRealFilm } from './_timelineRealFilm.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
 import { buildWorld } from './_world.mjs'
@@ -71,14 +72,9 @@ async function openProject() {
   win = app.windows().find((page) => /[?&]projectId=/.test(page.url())) ?? win
   win.on('pageerror', (error) => console.log(`[renderer:pageerror] ${error.message}`))
   await win.waitForLoadState('domcontentloaded')
-  await resize(1440, 920)
+  await resizeWindow(app, win, 1440)
   await clickOrFail(win.locator('nav.nomi-stepper [data-mode="preview"]').first(), '进剪辑页')
   await expect(clip('雨夜街角'), '时间轴上有第一镜').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
-}
-async function resize(width, height) {
-  const browserWindow = await app.browserWindow(win)
-  await browserWindow.evaluate((windowRef, bounds) => { windowRef.setBounds({ x: 0, y: 0, ...bounds }); windowRef.center() }, { width, height })
-  await expect.poll(() => win.evaluate(() => innerWidth), { message: '窗口变到这么宽', timeout: DEFAULT_TIMEOUT_MS }).toBe(width)
 }
 
 const clip = (label) => win.locator('.workbench-preview .workbench-timeline [data-testid="timeline-clip"]').filter({ hasText: label }).first()
@@ -88,7 +84,7 @@ const rowOf = (text) => rows().filter({ hasText: text }).first()
 const bar = () => win.locator('[data-version-bar]')
 const goBackButton = () => win.locator('[data-version-go-back]')
 const exportButton = () => win.locator('[data-shell-export]')
-const marks = () => win.locator('.workbench-preview [data-plan-preview-band]')
+const markOf = (id) => win.locator(`.workbench-preview [data-plan-preview-clip-id="${id}"]`)
 
 /** 盘上这条片子怎么剪的。播放头和放大多少不是剪法。 */
 async function savedCut() {
@@ -191,7 +187,8 @@ try {
   // 先看：眼前换了，盘上一个字没动；动手改不收，导出是灰的。
   await look(FIRST)
   await expect(clip('望向窗外'), '后来删掉的那一镜又看得见').toBeVisible()
-  await expect(marks().first(), '和现在不一样的地方标出来').toBeVisible()
+  await expect(markOf('s5'), '后来删掉的那一镜框着').toBeVisible()
+  await expect(markOf('s2'), '后来剪短的那一镜也框着').toBeVisible()
   await expect(exportButton(), '看旧版时不能导出').toBeDisabled()
   await shot('02-viewing')
   await exportButton().locator('..').hover()
@@ -245,7 +242,7 @@ try {
   expect(await assistant(NEVER_MIND, [['undo', {}]]), '说算了，又回到刚才那版').toEqual(last)
   expect((await savedVersions()).length, '这一来一回没多出一行').toBe(6)
   await openList()
-  await resize(760, 640)
+  await resizeWindow(app, win, 760, 640)
   await look(FIRST)
   await expect(goBackButton(), '窄窗里「回到这版」也在眼前').toBeInViewport()
   await shot('06-narrow')

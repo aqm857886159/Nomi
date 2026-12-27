@@ -5,7 +5,7 @@ import { editTimeline, type TimelineOperation } from '../kernel/timelineKernel'
 import { loadTimeline } from '../kernel/timelineSavedForm'
 import type { TimelineClip, TimelineState } from '../timelineTypes'
 import { versionName } from './timelineVersionName'
-import { versionFacts } from './versionFacts'
+import { versionFacts, versionMarks } from './versionFacts'
 
 const [zh, en] = (['zh-CN', 'en'] as const).map((locale) => i18n.getFixedT(locale) as unknown as TFunction)
 const clip = (type: TimelineClip['type'], id: string, startFrame: number, endFrame: number) => ({
@@ -66,5 +66,22 @@ describe('一版动了什么', () => {
     expect(versionName([{ what: 'aspect', aspect: '16:9' }], zh)).toBe('换成横版 16:9')
     expect(versionName([{ what: 'somethingNewer', count: 3 }], zh)).toBe(zh('timelineVersions.done.other'))
     expect(versionName([], zh)).toBe(zh('timelineVersions.done.other'))
+  })
+})
+
+describe('看旧版时框哪几段', () => {
+  const trim = (clipId: string): TimelineOperation => ({ kind: 'trim', clipId, edge: 'right', deltaFrame: -30, ripple: true })
+  it.each<[string, TimelineOperation[], string[]]>([
+    ['后来剪短的那一镜框着，跟着合拢的不框', [trim('s2')], ['s2']],
+    ['后来剪短的每一镜都框着', [trim('s1'), trim('s4')], ['s1', 's4']],
+    ['后来删掉的那一镜框着，跟它一起没的字幕不再套一层', [{ kind: 'remove', clipIds: ['s4'], ripple: true }], ['s4']],
+    ['后来改过的那句字幕框着', [{ kind: 'text', action: 'edit', clipId: 'c3', text: '改过了' }], ['c3']],
+    ['后来去掉的转场框着接缝', [{ kind: 'transition', action: 'remove', fromClipId: 's1', toClipId: 's2' }], ['s2']],
+    ['后来只调了声音，不框', [{ kind: 'clip-audio', clipId: 'music', audio: { gainDb: -6 } }], []],
+  ])('%s', (_what, operations, boxed) => {
+    const viewed = film()
+    const now = editTimeline(film(), operations)
+    expect(now.ok, JSON.stringify(now.diagnostics)).toBe(true)
+    expect(versionMarks(now.timeline, viewed).map(({ clipId }) => clipId)).toEqual(boxed)
   })
 })
