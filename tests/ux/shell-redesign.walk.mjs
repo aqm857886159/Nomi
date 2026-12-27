@@ -959,7 +959,7 @@ try {
     await clickOrFail(bar.getByRole('button', { name: '播放' }), '#33 播放')
     await expect(bar.getByRole('button', { name: '暂停' }), '#33 播放后没变暂停').toBeVisible({ timeout: stationTimeout() })
     await clickOrFail(bar.getByRole('button', { name: '暂停' }), '#33 暂停')
-    const timeText = () => bar.locator('[data-preview-timecode] b').innerText()
+    const timeText = () => bar.locator('[data-preview-timecode] > span').first().innerText()
     const t0 = await timeText()
     await clickOrFail(bar.getByRole('button', { name: '下一帧' }), '#33 下一帧')
     await clickOrFail(bar.getByRole('button', { name: '下一帧' }), '#33 下一帧')

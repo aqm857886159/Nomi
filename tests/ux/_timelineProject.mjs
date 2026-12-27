@@ -4,6 +4,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { clickOrFail, expectVisible, screenshotSettled } from './_assert.mjs'
+import { uiText } from './full-walk/invariants.mjs'
 import { launchNomiApp } from './_launchApp.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
@@ -25,22 +26,35 @@ export async function resizeWindow(app, win, width, height = 900) {
   await win.waitForTimeout(600)
 }
 
-/** 剪辑页片子上的按钮哪里不对：一颗都不许压扁，左右两组不许叠上，全屏要整颗在条里，现在的时间看得全，总长要么写全、要么整个不写。没有不对的就是空的。 */
+/** 剪辑页片子上的按钮哪里不对：一颗都不许压扁，播放在整排正中，左中右三块不许叠上，右边几颗整颗在条里（放不下的在「⋯」里），现在的时间看得全，总长要么写全、要么整个不写。没有不对的就是空的。 */
 export const playerBarWrong = (win) => win.locator('[data-preview-controls]:visible').first().evaluate((element) => {
   const box = (part) => part.getBoundingClientRect()
+  const buttons = [...element.querySelectorAll('button')].filter((button) => button.checkVisibility())
   const time = element.querySelector('[data-preview-timecode]')
-  const [bar, whole, current, total, fullscreen] = [element, time, ...time.children, [...element.querySelectorAll('button')].at(-1)].map(box)
-  // 挤的时候先吃亏的是播放键和前后一帧：全屏还在，它们却被压成一条。
-  const squashed = [...element.querySelectorAll('button')].filter((button) => box(button).width < box(button).height - 0.5)
-  const [left, right] = [...element.children].map(box)
+  const [bar, whole, current, total, play, last] = [element, time, ...time.children, element.querySelector('[data-preview-play]'), buttons.at(-1)].map(box)
+  // 挤的时候先吃亏的是播放键和前后一帧：别的还在，它们却被压成一条。
+  const squashed = buttons.filter((button) => box(button).width < box(button).height - 0.5)
+  const parts = [...element.children].map(box)
+  const off = (play.left + play.right - bar.left - bar.right) / 2
   return [
-    left.right <= right.left || left.bottom <= right.top ? '' : `左边一组到 ${left.right}，右边一组从 ${right.left} 开始`,
+    Math.abs(off) <= 1 ? '' : `播放偏了 ${off}`,
+    parts.every((part, at) => at === 0 || parts[at - 1].right <= part.left + 0.5) ? '' : '左中右叠上了',
     squashed.length ? `压扁了：${squashed.map((button) => button.getAttribute('aria-label')).join('、')}` : '',
-    fullscreen.left >= bar.left && fullscreen.right <= bar.right ? '' : `全屏在 ${fullscreen.left}–${fullscreen.right}，条到 ${bar.right}`,
+    last.left >= bar.left && last.right <= bar.right ? '' : `最右一颗在 ${last.left}–${last.right}，条到 ${bar.right}`,
     current.right <= whole.right ? '' : '现在的时间被切了',
     total.top >= whole.bottom || total.right <= whole.right ? '' : `总长切在 ${whole.right}，要到 ${total.right}`,
   ].filter(Boolean)
 })
+
+/** 全屏点得到：在那一排上，或者在「⋯」里。 */
+export async function fullscreenReachable(win) {
+  const [bar, name] = [win.locator('[data-preview-controls]:visible').first(), uiText(LOCALE, 'timelinePreview.fullscreen')]
+  const [button, more] = [bar.getByRole('button', { name, exact: true }), bar.locator('[data-overflow-trigger]')]
+  if (await button.isVisible()) return button.click({ trial: true, timeout: stationTimeout() })
+  await clickOrFail(more, '点开片子下面那颗「⋯」')
+  await expectVisible(win.getByRole('menuitem', { name, exact: true }), '「⋯」里有全屏')
+  await win.keyboard.press('Escape')
+}
 
 /**
  * timeline 给一张时间轴，或给 (素材写到哪个目录) => 项目内容（要带画布节点、分镜方案的长片用，见 _longTimeline.mjs）。
