@@ -512,6 +512,8 @@ describe('约价链：一个读取处、一处格式化、链上不发生成也�
       // 一批的按单位合计（A2.1）：批量条和「开始生成」确认卡共用这一格，印字同样只经格式化出口。
       'src/workbench/generationCanvas/spend/PriceTotalsEstimate.tsx',
       'src/workbench/generationCanvas/spend/sendCostLowBalance.ts',
+      // 「帮写」的悬停里写的约价：只拿格式化好的那句字。
+      'src/workbench/generationCanvas/spend/useRewriteCost.ts',
       'src/workbench/generationCanvas/spend/useSendCost.ts',
     ])
     expect(users(/generationCommon\.composer\.sendCost\./)).toEqual([
@@ -526,6 +528,7 @@ describe('约价链：一个读取处、一处格式化、链上不发生成也�
       'electron/shared/contracts/vendorPricePreview.ts',
       'src/workbench/generationCanvas/spend/useNodePricePreview.ts',
       'src/workbench/generationCanvas/spend/useSendCost.ts',
+      'src/workbench/generationCanvas/spend/useRewriteCost.ts',
       'src/workbench/generationCanvas/spend/sendCostFormat.ts',
     ]
     for (const file of chain) {

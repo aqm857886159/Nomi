@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 // Electron 的 Node 同步装 ESM，主进程这段时间什么 IPC 都不接。
 //
 // 清单只有一份：electron/agentLane/laneNativeLoader.entries.json（入口登记表，按 open / use 分阶段）。
-// 它的完整性由下面第一条普查保证：从 laneNativeLoader.cts 源码取出全部 `import('./X.mjs')`，与登记表双向比对；
+// 它的完整性由下面第一条普查保证：从 laneNativeLoader.cts 源码取出全部 `import('./X.mjs')` / `require('./X.mjs')`，与登记表双向比对；
 // 再扫整个 electron/ 确认主进程没有第二座 CJS → 岛的桥。新增入口忘了登记 = 第一条红。
 // 每个 open 入口在子进程里用 Node 官方 module.registerHooks 的 load 钩子数真装载的文件（不受本进程已装模块影响）。
 
@@ -30,7 +30,7 @@ const registry = JSON.parse(fs.readFileSync(path.join(repoRoot, REGISTRY_FILE), 
   entries: Record<string, { phase: Phase; via: string; when: string }>;
 };
 const ENTRY = /pi-coding-agent\/dist\/index\.js$/; // file: URL 的分隔符永远是 /
-const DYNAMIC_ISLAND_IMPORT = /\bimport\(\s*['"](\.{1,2}\/[^'"]+\.mjs)['"]\s*\)/g;
+const DYNAMIC_ISLAND_IMPORT = /\b(?:import|require)\(\s*['"](\.{1,2}\/[^'"]+\.mjs)['"]\s*\)/g;
 
 /** 去掉注释再找 import：注释里举例的写法不算入口。 */
 function code(file: string): string {

@@ -283,6 +283,7 @@ const ROUGH_HOVER_KEYS = {
   'auto-param-default': {
     image: 'generationCommon.composer.sendCost.roughDefaultImage',
     video: 'generationCommon.composer.sendCost.roughDefaultVideo',
+    text: 'generationCommon.composer.sendCost.roughToken',
   },
   'input-media-assumed': 'generationCommon.composer.sendCost.roughInput',
   'flag-assumed': 'generationCommon.composer.sendCost.roughFlag',
