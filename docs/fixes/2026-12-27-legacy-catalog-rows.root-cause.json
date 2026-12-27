@@ -1,0 +1,153 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-27-legacy-catalog-rows",
+  "context": {
+    "kind": "multi-source-drift",
+    "evidence": "A version 2 catalog stores one row per HTTP role. Reading the query row before the create row filled the create slot with the status request, and a row whose operation sat in requestProfile or in create was dropped, so the upgraded provider either polled when it should submit or lost its connection."
+  },
+  "problem_type": "Role lost while migrating old provider rows, and secondary secrets deleted with a neighbouring field",
+  "symptom": "After an upgrade an old provider connection can submit to its status address or disappear, and emptying the custom fields or removing a key inside a catalog transaction also removes the saved proxy and request headers.",
+  "direct_cause": "normalizeLegacyMappings wrote each row straight into the target mapping in file order and only read two of the places an operation can live; three write paths (the transaction delete and both ways of emptying the custom fields) deleted the whole credential record instead of the field being cleared.",
+  "class_root": "The shape of an old catalog row and the lifetime of a credential record were each decided again at every caller, so validation, migration and deletion could disagree about the same bytes.",
+  "affected_population": [
+    "Creators upgrading a version 1 or 2 model catalog",
+    "Creators who saved a proxy or request headers and later cleared the key or the custom fields"
+  ],
+  "scope_paths": [
+    "electron/catalog/legacyMappingMigration.ts",
+    "electron/catalog/catalogFileAccess.ts",
+    "electron/catalog/catalogMigrations.ts",
+    "electron/catalog/catalogStore.ts",
+    "electron/catalog/customConfigStore.ts",
+    "electron/catalog/networkConfigStore.ts"
+  ],
+  "entry_points": [
+    "Opening an old model catalog, saving to it, clearing an API key, and clearing custom fields"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "The version 1 and 2 row layout and the grouping of a provider's secrets are Nomi's own file format.",
+  "invariants": [
+    "The same set of old rows migrates to the same mapping in any order, a row that passes the disk check always reaches the migrated catalog, and clearing one secret never removes another."
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/catalog/legacyMappingMigration.ts",
+    "tests": [
+      "electron/catalog/catalogNeverOverwrites.test.ts",
+      "electron/catalog/catalogPersistenceIsolation.test.ts",
+      "electron/catalog/networkConfigSecrets.test.ts"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-26",
+  "doors": [
+    {
+      "kind": "write",
+      "path": "electron/catalog/catalogMigrations.ts",
+      "symbol": "normalizeLegacyMappings"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/legacyMappingMigration.ts",
+      "symbol": "extractLegacyMappingRowStages"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/catalogFileAccess.ts",
+      "symbol": "extractLegacyMappingRowStages"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/catalogStore.ts",
+      "symbol": "clearApiKeyPreservingSecondarySecrets"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/customConfigStore.ts",
+      "symbol": "clearCustomConfigPreservingSecondarySecrets"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/networkConfigStore.ts",
+      "symbol": "clearApiKeyPreservingSecondarySecrets"
+    }
+  ],
+  "door_reduction": {
+    "before": 6,
+    "after": 6,
+    "why_not": "The callers are different creator actions and each keeps its own door. What was reduced is the rule behind them: one row reader and one keep-the-rest delete replace the copies each caller had."
+  },
+  "generality_proof": "Rows are first sorted into create and query roles by one reader and only then combined, so no order can overwrite a role. The disk check asks the same reader, so it cannot accept a row the migration would drop. Record deletion happens only inside the helper that checks every remaining secret.",
+  "shared_boundaries": [
+    {
+      "path": "electron/catalog/legacyMappingMigration.ts",
+      "symbol": "extractLegacyMappingRowStages",
+      "responsibility": "Decide which operation of an old row is the submission and which is the status request."
+    },
+    {
+      "path": "electron/catalog/networkConfigStore.ts",
+      "symbol": "clearApiKeyPreservingSecondarySecrets",
+      "responsibility": "Clear the key and keep every other secret of the same provider."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/catalog/catalogFileAccess.ts",
+      "entry_point": "validateCatalogDiskShape",
+      "disposition": "enforced",
+      "evidence": "Uses the same row reader as the migration and reports an unreadable row instead of dropping it."
+    },
+    {
+      "path": "electron/catalog/customConfigStore.ts",
+      "entry_point": "replaceCustomCallConfig",
+      "disposition": "enforced",
+      "evidence": "Clears only the custom fields and keeps the encrypted network settings."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Every new field added to a provider's credential record or found in an old row passes through these callers.",
+    "same_class_scan": [
+      "Listed every caller of normalizeLegacyMappings, extractLegacyMappingRowStages and extractLegacyStages with scripts/door-map.mjs.",
+      "Searched production code for a direct delete of a provider's credential record."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/catalog/legacyMappingMigration.ts",
+    "invariant": "Validation and migration share one reader for an old row, and rows are grouped by role before they are combined.",
+    "failure_mode": "A row without a usable operation is reported as an unreadable catalog and the file stays untouched and read-only.",
+    "exception_policy": "none",
+    "strategy": "Read the role once in extractLegacyMappingRowStages, combine afterwards, and clear secrets only through the helpers that keep the remaining ones.",
+    "artifacts": [
+      "electron/catalog/legacyMappingMigration.ts",
+      "electron/catalog/networkConfigStore.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/catalog/catalogNeverOverwrites.test.ts",
+    "electron/catalog/catalogPersistenceIsolation.test.ts",
+    "electron/catalog/networkConfigSecrets.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/catalog/catalogNeverOverwrites.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/catalog/catalogStore.ts"
+    ],
+    "rationale": "catalogFromBytes, the second parser of the catalog bytes inside catalogStore.ts, is gone, and so is the merge that depended on row order; both callers use the shared reader."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "No library reads Nomi's old catalog rows.",
+    "exit_criteria": []
+  },
+  "migration": "Old catalogs are read as before and upgraded on open; the bytes of the old version are kept beside the file before the first upgraded write.",
+  "residual_risks": [
+    "The unreadable-catalog notice has not been looked at in a packaged window."
+  ]
+}
