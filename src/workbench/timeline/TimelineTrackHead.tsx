@@ -1,6 +1,6 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { IconMovie, IconMusic, IconPhoto, IconStack2, IconStackBack, IconSubtitles, IconVolume, IconVolumeOff } from '@tabler/icons-react'
+import { IconMovie, IconMusic, IconPhoto, IconStackBack, IconStackFront, IconSubtitles, IconVolume, IconVolumeOff } from '@tabler/icons-react'
 import { WorkbenchIconButton } from '../../design'
 import { ICON_TIERS } from '../../design/iconTiers'
 import { useWorkbenchStore } from '../workbenchStore'
@@ -10,7 +10,7 @@ import type { TimelineTrack } from './timelineTypes'
 const RAIL_CLASS = 'sticky left-0 z-10 flex h-full w-[var(--workbench-timeline-label-width)] flex-none items-center bg-workbench-lane pl-1'
 
 const KINDS = {
-  overlay: { Icon: IconStack2, label: 'timelineEditor.track.railOverlayLabel' },
+  overlay: { Icon: IconStackFront, label: 'timelineEditor.track.railOverlayLabel' },
   under: { Icon: IconStackBack, label: 'timelineEditor.track.railUnderLabel' },
   main: { Icon: IconMovie, label: 'timelineEditor.track.railMainLabel' },
   backdrop: { Icon: IconPhoto, label: 'timelineEditor.track.railBackdropLabel' },

@@ -1,7 +1,7 @@
 import equal from 'fast-deep-equal'
 import type { createTimelineHistory } from '../history/historyMiddleware'
 import { sameAspects, withFirstVisualAspect } from './composition'
-import { editTimeline, keepShownClips, withTimelineProfile, withTimelineView, type TimelineOperation } from './kernel/timelineKernel'
+import { editTimeline, itemsOf, keepShownClips, withTimelineProfile, withTimelineView, type TimelineOperation } from './kernel/timelineKernel'
 import type { KernelTimeline } from './kernel/timelineSavedForm'
 import type { TimelineState } from './timelineTypes'
 
@@ -60,4 +60,17 @@ export function commitTimelineEdit(
     state.timelineHistory.record(liveTimeline(state), view.timeline)
   }
   return { ...view, persistRevision: state.persistRevision + 1 }
+}
+
+/** 编号里现在还在的那些：选区可能留着刚被别处删掉的。 */
+export function stillThere(timeline: TimelineState, ids: readonly string[]): string[] {
+  const live = new Set([...timeline.tracks.flatMap(track => track.clips), ...timeline.textClips].map(clip => clip.id))
+  return ids.filter(id => live.has(id))
+}
+
+/** 复制、粘贴多出来的那几段：贴完选中的就是它们。 */
+export const selectAdded = (before: TimelineState, edit: ReturnType<typeof commitTimelineEdit>) => {
+  if (!edit) return null
+  const had = new Set(itemsOf(before).map((item) => item.id))
+  return { ...edit, selectedTimelineClipIds: itemsOf(edit.timeline).filter((item) => !had.has(item.id)).map((item) => item.id) }
 }

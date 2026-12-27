@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { useWorkbenchStore } from '../workbenchStore'
 import { requestPreviewTextEdit } from '../preview/previewExportRequest'
 import { cn } from '../../utils/cn'
-import { clientXToFrame, frameToPixel, pixelToFrame } from './kernel/timelineGeometry'
+import { frameToPixel, pixelToFrame } from './kernel/timelineGeometry'
 import { ClipHint } from './TimelineClipLayers'
 import { TimelineTrackHead } from './TimelineTrackHead'
 import { shortText } from './timelineClipFace'
@@ -95,12 +95,18 @@ export default function TimelineTextTrack(): JSX.Element | null {
         onMove: (move) => {
           draggedRef.current = true
           const moved = frameAt(move.clientX) - pressedAt
-          if (part === 'right') return retimeTimelineTextClip(id, startFrame, Math.max(endFrame + moved, startFrame + 1))
           const start = Math.max(0, startFrame + moved)
-          if (part === 'left') return retimeTimelineTextClip(id, Math.min(start, endFrame - 1), endFrame)
+          if (part !== 'body') {
+            if (part === 'left') retimeTimelineTextClip(id, Math.min(start, endFrame - 1), endFrame)
+            else retimeTimelineTextClip(id, startFrame, Math.max(endFrame + moved, startFrame + 1))
+            // 和裁镜头一样，大画面看着手里这一头。
+            const { timeline, setTimelineTrimFrame } = useWorkbenchStore.getState(), now = timeline.textClips.find((item) => item.id === id)
+            return setTimelineTrimFrame(now ? (part === 'left' ? now.startFrame : now.endFrame - 1) : null)
+          }
           if (group) return useWorkbenchStore.getState().shiftTimelineClips(selection, moved)
           retimeTimelineTextClip(id, start, start + endFrame - startFrame)
         },
+        onEnd: () => useWorkbenchStore.getState().setTimelineTrimFrame(null),
       })
     },
     [retimeTimelineTextClip, startEditSession],
@@ -117,7 +123,6 @@ export default function TimelineTextTrack(): JSX.Element | null {
       <div
         ref={clipsRef}
         className="workbench-timeline-track__clips relative h-full w-[var(--workbench-timeline-content-width)] flex-none cursor-crosshair"
-        onPointerDown={(event) => { const rect = clipsRef.current?.getBoundingClientRect(); if (rect) setTimelinePlayhead(clientXToFrame(event.clientX, rect.left, scale)) }}
       >
         {textClips.map((clip) => (
           <TimelineTextClipItem key={clip.id} clip={clip} scale={scale} fps={fps} selected={selectedClipIds.includes(clip.id)} emptyText={emptyText} titleCardLabel={titleCardLabel} captionLabel={captionLabel} resizeLeftLabel={resizeLeftLabel} resizeRightLabel={resizeRightLabel} beginEdit={beginEdit} onClickClip={onClickClip} />

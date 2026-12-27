@@ -20,7 +20,6 @@ import type { TimelineClip } from './timelineTypes'
 
 const run = vi.fn()
 const regenerate = vi.fn()
-const addMusic = vi.fn()
 const clip = (id: string, startFrame: number, endFrame: number, rest: Partial<TimelineClip> = {}) => ({
   id, type: 'video', sourceNodeId: `node-${id}`, label: id, url: `nomi-local://${id}`, startFrame, endFrame,
   frameCount: endFrame - startFrame, offsetStartFrame: 0, offsetEndFrame: 0, ...rest,
@@ -47,7 +46,7 @@ function hint(name: string): string {
 }
 const show = () => act(() => root.render(
   <MantineProvider><TooltipProvider>
-    <TimelineToolbar run={run} viewportWidth={1200} onRegenerate={regenerate} onAddMusic={addMusic} onArrange={() => {}} onOpenShortcuts={() => {}} onCollapse={() => {}} />
+    <TimelineToolbar run={run} viewportWidth={1200} onRegenerate={regenerate} onArrange={() => {}} onOpenShortcuts={() => {}} onCollapse={() => {}} />
   </TooltipProvider></MantineProvider>,
 ))
 const select = (...ids: string[]) => act(() => useWorkbenchStore.setState({ selectedTimelineClipIds: ids }))
@@ -59,7 +58,6 @@ beforeEach(async () => {
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }))
   run.mockClear()
   regenerate.mockClear()
-  addMusic.mockClear()
   const { timeline } = loadTimeline({
     fps: 30, scale: 2,
     tracks: [
@@ -92,13 +90,6 @@ describe('没选中任何一段', () => {
     expect(item('delete').disabled).toBe(true)
     expect(hint('delete')).toBe(i18n.t('timelineEditor.toolbar.selectFirst'))
     expect(hint('undo')).toBe(i18n.t('timelineEditor.toolbar.undoNone'))
-  })
-
-  it('「更多」里加得了配乐：生成页的素材栏不列音频，这一颗是那边唯一能点的入口', () => {
-    act(() => { item('more').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 })) })
-    const entry = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((one) => one.textContent?.includes(i18n.t('timelineEditor.toolbar.addMusic')))!
-    act(() => entry.click())
-    expect(addMusic).toHaveBeenCalledOnce()
   })
 
   it('分割切的是播放头压着的那一镜，名字说出来；键盘上的 S 这时切不了，就不写这个键', () => {

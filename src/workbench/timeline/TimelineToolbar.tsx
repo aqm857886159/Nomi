@@ -124,7 +124,6 @@ export type TimelineToolbarProps = {
   viewportWidth: number
   onRegenerate: (clipId: string) => void
   onArrange: () => void
-  onAddMusic: () => void
   onOpenShortcuts: () => void
   /** 只有真能收起的那一页才给。 */
   onCollapse?: () => void
@@ -135,7 +134,7 @@ export type TimelineToolbarProps = {
  * 面板窄了只有中间那一段横着滚；「更多」和「收起」钉在右边——收起钮滚出屏幕，用户就以为收不回去了。
  * 指针在标尺上每动一下面板都要画那条预告线，工具条不陪着重画。
  */
-export const TimelineToolbar = React.memo(function TimelineToolbar({ run, viewportWidth, onRegenerate, onArrange, onAddMusic, onOpenShortcuts, onCollapse }: TimelineToolbarProps): JSX.Element {
+export const TimelineToolbar = React.memo(function TimelineToolbar({ run, viewportWidth, onRegenerate, onArrange, onOpenShortcuts, onCollapse }: TimelineToolbarProps): JSX.Element {
   const { t } = useTranslation()
   const named = useSpokenClipName()
   const timeline = useWorkbenchStore((state) => state.timeline)
@@ -251,7 +250,6 @@ export const TimelineToolbar = React.memo(function TimelineToolbar({ run, viewpo
             trigger={<WorkbenchIconButton size="sm" className={cn(TOOL, WORKBENCH_MENU_TRIGGER_OPEN_CLASS)} label={t('timelineEditor.toolbar.more')} title="" data-toolbar-item="more" icon={<IconDots />} />}
             items={() => [
               { id: 'duplicate', label: t('timelineEditor.context.duplicate'), shortcut: timelineKeyLabel('duplicate'), disabled: !hasSelection, disabledReason: t('timelineEditor.toolbar.selectFirst'), onSelect: () => run({ type: 'duplicate-selection' }) },
-              { id: 'add-music', label: t('timelineEditor.toolbar.addMusic'), onSelect: onAddMusic },
               { ...arrangeMenuItem(), onSelect: onArrange },
               { id: 'shortcuts', label: t('timelineEditor.shortcuts.title'), shortcut: '?', onSelect: () => {
                 // 面板关掉时把焦点还给打开它时拿着焦点的那个；菜单项那时已经不在了，先交回「更多」。

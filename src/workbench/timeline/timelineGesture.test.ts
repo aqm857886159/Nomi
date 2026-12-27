@@ -45,7 +45,7 @@ function start() {
   const target = new FakeElement()
   const calls: string[] = []
   const session = beginPointerSession({
-    event: { pointerId: 1, currentTarget: target },
+    event: { pointerId: 1, clientX: 0, clientY: 0, currentTarget: target },
     onMove: () => calls.push('move'),
     onCommit: () => calls.push('commit'),
     onCancel: (reason) => calls.push(`cancel:${reason}`),

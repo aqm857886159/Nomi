@@ -1,5 +1,14 @@
 import React from 'react'
 import { watchMediaVisibility } from '../../media/useFilmstrip'
+import { TIMELINE_RULER_HEIGHT } from './timelinePanelBounds'
+
+/** 滚动区里真露着轨道的那一块（屏上的位置）：左边让开行头，上面让开标尺。 */
+export function visibleLanes(scroller: HTMLElement): { left: number; right: number; top: number; bottom: number } {
+  const box = scroller.getBoundingClientRect()
+  const labels = Number.parseFloat(getComputedStyle(scroller).getPropertyValue('--workbench-timeline-label-width')) || 0
+  const right = box.left + scroller.clientWidth
+  return { left: Math.min(right, box.left + labels), right, top: box.top + TIMELINE_RULER_HEIGHT, bottom: box.top + scroller.clientHeight }
+}
 
 /**
  * 时间轴轨道区横向滚到哪、看得见多宽。片段名字要贴着看得见的左边，胶片条和标尺只画看得见的那一截，都从这里读。

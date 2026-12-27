@@ -1,18 +1,18 @@
 import type { ModelTimelineOperation } from '../../../../electron/shared/timeline/timelineOperations'
-import { framingPatchSchema, hasTextLayout, resolveCaptionLook, textLayoutPatchSchema, type TextLayoutPatch } from '../../../../electron/shared/agentCapabilities/timelineVisuals'
+import { framingPatchSchema, hasTextLayout } from '../../../../electron/shared/agentCapabilities/timelineVisuals'
 import { MAX_CLIP_GAIN_DB, MIN_CLIP_GAIN_DB, resolveClipAudio } from '../clipAudio'
 import { resolveClipFraming, withFramingAt } from '../clipFraming'
 import { viewedAspect, withAspectChosen, withoutAspect } from '../composition'
 import { isFramableClip } from '../framingTarget'
-import { isPortrait } from './timelineReading'
-import { resolveOverlayTransform, withDefaultLook } from '../textLayout'
+import { withDefaultLook } from '../textLayout'
 import type { PreviewAspectRatio } from '../../workbenchTypes'
 import type { TextFontId } from '../textFonts'
 import { BACKDROP_TRACK_ID, pictureRows, soundRows, trackAccepts, trackForClipType, type TimelineClip, type TimelineRowTarget, type TimelineState, type TimelineTextClip, type TimelineTransition } from '../timelineTypes'
 import { resolveTimelineTransitionFeedback, type TimelineTransitionFeedbackReason } from '../timelineVisualFeedback'
+import { applyTextLayout, freeTextSpan, requireTextRange, retimeText, written } from './timelineCaptions'
 import { allClipIds, bringIn, choose, findClip, layerOf, listed, mapMainRow, placeInRow, refuse, requireClip, requireDelta, requireFrame, requireTrack, shiftClip, takenIds, withClip, withTextClip, withTrackClips, withVisibleRange, without, type Kept, type KeptShots, type KeptTimeline } from './timelineClips'
 import { closeTime, dropBrokenSeams, followShots, itemsOf, openTime, shotsOf, shotUnder, uncovered } from './timelineFollow'
-import { blocksOf, lastEndOf, moveTo, nearestLegalStart, withClipStartFrame, type Span } from './timelineGeometry'
+import { blocksOf, lastEndOf, moveTo, nearestLegalStart, sourceLeft, withClipStartFrame, type Span } from './timelineGeometry'
 import { freeId, isFrame, isInteger, type Notes } from './timelineInspect'
 import { frameBefore, insertInOrder, placeInOrder, reorder, type PlaceInOrder } from './timelineOrder'
 import { copyOf, paste, type TimelineClipboard } from './timelinePaste'
@@ -105,43 +105,6 @@ function rippleLane<T extends { startFrame: number; endFrame: number }>(clips: T
   if (shifted.some((clip) => clip.startFrame < 0)) refuse('ripple_before_zero', path, `${deltaFrame} frames would move a clip before frame 0`)
   if (deltaFrame < 0 && shifted.some((clip) => clip.startFrame < lastEndOf(staying))) refuse('ripple_overlap', path, `${deltaFrame} frames would push a clip onto an earlier one`)
   return [...staying, ...shifted]
-}
-
-const written = <T extends object>(patch: T): Partial<T> => Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined)) as Partial<T>
-
-function applyTextLayout(timeline: KeptTimeline, patchFor: (clip: TimelineTextClip) => TextLayoutPatch | undefined): KeptTimeline {
-  const portrait = isPortrait(viewedAspect(timeline))
-  const textClips = timeline.textClips.map(clip => {
-    const patch = patchFor(clip)
-    if (!patch) return clip
-    const { position, scale, fontFamily, look } = patch
-    const parsed = textLayoutPatchSchema.safeParse({ position, scale, fontFamily, look })
-    if (!parsed.success) return refuse('text_layout_invalid', 'operation', parsed.error.issues[0].message)
-    const next = { ...clip, ...written({ scale, fontFamily }) }
-    if (look) next.look = resolveCaptionLook(clip.look, look)
-    return position ? { ...next, position: { ...resolveOverlayTransform(next, portrait).position, ...written(position) } } : next
-  })
-  return { ...timeline, textClips }
-}
-
-/** 字幕改时间：长短不变或新旧不挨着 = 整条挪走（按次序插入，与镜头和配音走同一条路）；其余 = 改长短，碰到相邻字幕停住。 */
-function retimeText(timeline: KeptTimeline, clip: Kept<TimelineTextClip>, startFrame: number, endFrame: number): KeptTimeline {
-  const duration = endFrame - startFrame
-  if (duration === clip.endFrame - clip.startFrame || endFrame <= clip.startFrame || startFrame >= clip.endFrame) return { ...timeline, textClips: insertInOrder(timeline.textClips, clip, startFrame, duration).clips }
-  const others = timeline.textClips.filter((item) => item.id !== clip.id)
-  const previousEnd = lastEndOf(others.filter((item) => item.startFrame < clip.startFrame))
-  const nextStart = others.reduce((start, item) => item.startFrame >= clip.startFrame ? Math.min(start, item.startFrame) : start, Number.MAX_SAFE_INTEGER)
-  return withTextClip(timeline, clip.id, { startFrame: Math.max(startFrame, Math.min(clip.startFrame, previousEnd)), endFrame: Math.min(endFrame, Math.max(clip.endFrame, nextStart)) })
-}
-
-function requireTextRange(startFrame: number, endFrame: number): void {
-  if (!isFrame(startFrame) || !isInteger(endFrame) || endFrame <= startFrame) refuse('text_time_invalid', 'operation', `Text cannot run from ${startFrame} to ${endFrame}`)
-}
-
-/** 字幕想放的地方被占着，就滑到最近的空位。 */
-function freeTextSpan(others: readonly TimelineTextClip[], startFrame: number, endFrame: number): Span {
-  const start = nearestLegalStart(others, endFrame - startFrame, startFrame)
-  return { startFrame: start, endFrame: start + endFrame - startFrame }
 }
 
 /** 这种素材该去哪条轨。 */
@@ -245,9 +208,8 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
     const captions = timeline.textClips.filter((item) => item.startFrame >= clip.startFrame && item.startFrame <= clip.endFrame && shotUnder(shots, item) === clip).length
     // 变长多少（负数是变短），停在先碰到的那条边界上。现在的边永远算合法：老项目里已经重叠的片段也能照常裁。
     const wanted = edge === 'left' ? -deltaFrame : deltaFrame, least = Math.min(0, Math.max(1, captions) - clip.endFrame + clip.startFrame)
-    const inSource = image ? Infinity : edge === 'left' ? clip.offsetStartFrame : clip.startFrame - clip.offsetStartFrame + clip.frameCount - clip.endFrame
     const toNeighbour = ripple ? Infinity : edge === 'left' ? clip.startFrame - lastEndOf(track.clips.slice(0, index)) : (track.clips[index + 1]?.startFrame ?? Infinity) - clip.endFrame
-    const grow = Math.max(least, Math.min(wanted, Math.max(0, Math.min(inSource, toNeighbour))))
+    const grow = Math.max(least, Math.min(wanted, Math.max(0, Math.min(sourceLeft(clip, edge), toNeighbour))))
     if (grow === 0) return timeline
     const tail = edge === 'right' || Boolean(ripple && image)
     const trimmed = tail ? withVisibleRange(clip, clip.startFrame, clip.endFrame + grow) : withVisibleRange(clip, clip.startFrame - grow, clip.endFrame)

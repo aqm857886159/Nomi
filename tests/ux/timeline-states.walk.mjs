@@ -174,9 +174,9 @@ try {
   const menu = win.getByRole('menu')
   await expectVisible(menu, '「更多」菜单')
   expect(await menu.getByRole('menuitem').allInnerTexts().then((texts) => texts.map((text) => text.split('\n')[0]))).toEqual([
-    uiText(LOCALE, 'timelineEditor.context.duplicate'), uiText(LOCALE, 'timelineEditor.toolbar.addMusic'), uiText(LOCALE, 'timelineEditor.toolbar.arrangeShots'), uiText(LOCALE, 'timelineEditor.shortcuts.title'),
+    uiText(LOCALE, 'timelineEditor.context.duplicate'), uiText(LOCALE, 'timelineEditor.toolbar.arrangeShots'), uiText(LOCALE, 'timelineEditor.shortcuts.title'),
   ])
-  ok('四样：创建副本、添加配乐、按顺序排好镜头、快捷键')
+  ok('三样：创建副本、按顺序排好镜头、快捷键')
   await snapTo(win, '22-more')
   const arrange = menu.locator('[data-menu-item="arrange"]')
   const said = async () => [await arrange.innerText(), await arrange.getAttribute('title'), await arrange.getAttribute('aria-disabled')].join('｜')
@@ -260,12 +260,12 @@ try {
   await host.locator('[role="separator"]').first().dblclick()
   await until('双击把手，回到贴着内容的高度', tall, (height) => (height === fitted ? [] : [`${fitted} → ${height}`]))
   await win.mouse.move(5, 5)
-  await clickOrFail(lower.locator('[data-toolbar-item="more"]'), '生成页点「更多」')
-  await clickOrFail(win.getByRole('menuitem', { name: uiText(LOCALE, 'timelineEditor.toolbar.addMusic') }), '更多 → 添加配乐')
+  await clickOrFail(lower.locator('[data-timeline-add]'), '生成页点时间轴左上角的「＋」')
+  await clickOrFail(win.locator('[data-menu-item="add-sound"]'), '＋ → 声音')
   const assets = railDrawerPanel(win, 'assets')
-  await expectVisible(assets, '添加配乐：带到剪辑页，打开最左边的「素材」')
+  await expectVisible(assets, '＋ → 声音：带到剪辑页，打开最左边的「素材」')
   const songs = assets.locator('[role="button"][aria-label]')
-  await until('生成页也加得了配乐：更多 → 添加配乐，带到剪辑页、打开最左边的「素材」，先只列声音', () => songs.evaluateAll((cells) => cells.map((cell) => cell.getAttribute('aria-label'))), (names) => (names.length ? names.filter((name) => !name.endsWith('.mp3')) : ['一样都没列']))
+  await until('生成页也加得了配乐：＋ → 声音，带到剪辑页、打开最左边的「素材」，先只列声音', () => songs.evaluateAll((cells) => cells.map((cell) => cell.getAttribute('aria-label'))), (names) => (names.length ? names.filter((name) => !name.endsWith('.mp3')) : ['一样都没列']))
   await snapTo(win, '26-add-music')
   const music = panel.locator('[data-track-type="audio"] [data-testid="timeline-clip"]')
   const before = await music.count()

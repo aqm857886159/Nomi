@@ -496,11 +496,11 @@ try {
   await closeRailDrawer(win, 'assets')
 
   // ══ 第 11 步：配乐进音频轨 → 轨道头静音 → 整体音量滑杆解禁并写盘 ══════════════════
-  await clickOrFail(timelinePanel.locator('[data-toolbar-item="more"]'), '点「更多」')
-  await clickOrFail(win.getByRole('menuitem', { name: uiText('zh-CN', 'timelineEditor.toolbar.addMusic') }), '更多 → 添加配乐')
-  await expectVisible(assets, '「添加配乐」没有打开最左边的「素材」')
+  await clickOrFail(timelinePanel.locator('[data-timeline-add]'), '点时间轴左上角的「＋」')
+  await clickOrFail(win.locator('[data-menu-item="add-sound"]'), '＋ → 声音')
+  await expectVisible(assets, '「＋ → 声音」没有打开最左边的「素材」')
   await clickOrFail(assets.getByRole('button', { name: MUSIC_FILE }).first(), `点一下配乐 ${MUSIC_FILE}`)
-  check('「更多 → 添加配乐」打开最左边的「素材」，点一下就接到配乐行', true)
+  check('「＋ → 声音」打开最左边的「素材」，点一下就接到配乐行', true)
   await expect.poll(async () => ((await persisted()).tracks.find((track) => track.id === 'audioTrack')?.clips ?? []).length,
     { message: '配乐没有落到音频轨', timeout: DEFAULT_TIMEOUT_MS }).toBe(1)
   // 第一段配乐必须铺在片头：落在播放头上会让 15 秒的片子导出成 22 秒，多出来的那一截是黑场。

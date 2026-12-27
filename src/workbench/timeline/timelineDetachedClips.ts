@@ -1,8 +1,9 @@
+import { layerOf } from './kernel/timelineClips'
 import type { TimelineClip, TimelineState, TimelineTransition } from './timelineTypes'
 
-/** 画布节点被删时从时间轴摘下的那一批：连同所在轨与被牵连的转场，供撤销原样放回。 */
+/** 画布节点被删时从时间轴摘下的那一批：连同所在的行与被牵连的转场，供撤销原样放回。摘空的那一行会收掉，所以还记着它是第几层。 */
 export type DetachedClips = {
-  clips: Array<{ trackId: string; clip: TimelineClip }>
+  clips: Array<{ trackId: string; layer: number | undefined; clip: TimelineClip }>
   transitions: TimelineTransition[]
 }
 
@@ -12,7 +13,7 @@ const DETACHED_CLIPS_LIMIT = 500
 /** 这些画布节点在时间轴上的全部片段（跨轨、含同节点的多个产物）和挂在它们身上的转场；没有就返回 null。 */
 export function clipsOfNodes(timeline: TimelineState, nodeIds: readonly string[]): DetachedClips | null {
   const wanted = new Set(nodeIds.map((id) => String(id || '').trim()).filter(Boolean))
-  const clips = timeline.tracks.flatMap((track) => track.clips.filter((clip) => wanted.has(clip.sourceNodeId)).map((clip) => ({ trackId: track.id, clip })))
+  const clips = timeline.tracks.flatMap((track) => track.clips.filter((clip) => wanted.has(clip.sourceNodeId)).map((clip) => ({ trackId: track.id, layer: layerOf(timeline, track.id), clip })))
   if (clips.length === 0) return null
   const ids = new Set(clips.map(({ clip }) => clip.id))
   return { clips, transitions: (timeline.transitions ?? []).filter((item) => ids.has(item.fromClipId) || ids.has(item.toClipId)) }

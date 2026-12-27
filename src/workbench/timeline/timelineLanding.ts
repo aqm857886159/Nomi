@@ -78,6 +78,8 @@ export function landingOf(timeline: TimelineState, operation: TimelineOperation,
 /** 手里拎着一段的时候屏上画什么。没拎着、或只在自己那一行里左右挪时是 null。 */
 export type TimelineLanding = {
   clipId: string
+  /** 复制着走：手里是哪一段的副本，原来那段留在原处。 */
+  fromId?: string
   /** 按下那一刻：有哪几行照它画，松手前不多不少，行不在手底下跑。 */
   before: TimelineState
   /** 松手以后。拖的是时间轴上已有的，时间轴此刻就是它，不另带一份。 */
@@ -86,11 +88,11 @@ export type TimelineLanding = {
   rooms: readonly TimelineEdge[]
 }
 
-export function nextLanding(current: TimelineLanding | null, { clipId, before, after }: Omit<TimelineLanding, 'after' | 'rooms'> & { after: TimelineState }, incoming = false): TimelineLanding | null {
+export function nextLanding(current: TimelineLanding | null, { clipId, fromId, before, after }: Omit<TimelineLanding, 'after' | 'rooms'> & { after: TimelineState }, incoming = false): TimelineLanding | null {
   const landed = landedIn(before, after, clipId)
-  const stays = !incoming && !current && before.tracks.some((track) => track.id === landed?.trackId && track.clips.some((clip) => clip.id === clipId))
+  const stays = !incoming && !current && before.tracks.some((track) => track.id === landed?.trackId && track.clips.some((clip) => clip.id === (fromId ?? clipId)))
   if (!landed || stays) return current?.clipId === clipId ? current : null
   const held = current?.rooms ?? [], rooms = landed.outermost && !held.includes(landed.edge) ? [...held, landed.edge] : held
   if (current?.clipId === clipId && current.before === before && current.rooms === rooms && !incoming) return current
-  return { clipId, before, rooms, ...(incoming ? { after } : {}) }
+  return { clipId, ...(fromId ? { fromId } : {}), before, rooms, ...(incoming ? { after } : {}) }
 }

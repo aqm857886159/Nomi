@@ -75,20 +75,23 @@ describe('drag hint', () => {
     fire(window, 'pointermove', { clientX: 260 })
   }
 
-  it('says where it lands and how many captions come along; ⌥ says copy; release clears it', () => {
+  const moved = (frames: number) => `${frames < 0 ? '−' : '+'}${timelineTimecodePrecise(Math.abs(frames), 30)}`
+
+  it('says where it lands, how far it moved and how many captions come along; ⌥ says copy; release clears it', () => {
     start(2)
-    const placed = i18n.t('timelineEditor.track.placeAt', { timecode: timelineTimecodePrecise(clipB().startFrame, 30) })
+    const placed = i18n.t('timelineEditor.track.placeAt', { timecode: timelineTimecodePrecise(clipB().startFrame, 30) }) + moved(clipB().startFrame - 90)
     expect(hint()).toBe(placed + i18n.t('timelineEditor.track.withCaptions', { count: 2 }))
     act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Alt', altKey: true, bubbles: true })) })
     // 复制只带选中的：副本身上没有字幕，就不写后半句。
-    expect(hint()).toBe(i18n.t('timelineEditor.track.copyAt', { timecode: timelineTimecodePrecise(store().timeline.tracks.flatMap((track) => track.clips).find((item) => item.id === 'b-copy')!.startFrame, 30) }))
+    const copied = store().timeline.tracks.flatMap((track) => track.clips).find((item) => item.id === 'b-copy')!.startFrame
+    expect(hint()).toBe(i18n.t('timelineEditor.track.copyAt', { timecode: timelineTimecodePrecise(copied, 30) }) + moved(copied - 90))
     fire(window, 'pointerup', { clientX: 260 })
     expect(hint()).toBeNull()
   })
 
   it('leaves the caption half out when nothing rides along, and Esc clears it', () => {
     start(0)
-    expect(hint()).toBe(i18n.t('timelineEditor.track.placeAt', { timecode: timelineTimecodePrecise(clipB().startFrame, 30) }))
+    expect(hint()).toBe(i18n.t('timelineEditor.track.placeAt', { timecode: timelineTimecodePrecise(clipB().startFrame, 30) }) + moved(clipB().startFrame - 90))
     act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
     expect(hint()).toBeNull()
   })

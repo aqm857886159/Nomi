@@ -91,6 +91,19 @@ export function layerOf(timeline: TimelineState, trackId: string | undefined): n
   const under = at(underRows(timeline)), out = Math.max(at(pictureRows(timeline)), at(soundRows(timeline)))
   return under >= 0 ? -1 - under : out >= 0 ? out : undefined
 }
+/** 从现在这一行往上、往下挪一行，该去哪；已经在最外面、那一行又只有它，就没有地方可去。 */
+export function rowBeside(timeline: TimelineState, clipId: string, way: 'up' | 'down'): TimelineRowTarget | undefined {
+  const found = findClip(timeline, clipId)
+  if (!found) return undefined
+  const sound = found.clip.type === 'audio', from = layerOf(timeline, found.track.id)
+  // 老项目里垫底的那一行没有层数，只能挪上主行。
+  if (from === undefined) return way === 'up' ? { layer: 0 } : undefined
+  const layer = from + ((way === 'up') === sound ? -1 : 1)
+  if (sound && layer < 0) return undefined
+  const outward = Math.abs(layer) > Math.abs(from)
+  const there = (sound ? soundRows(timeline) : [...pictureRows(timeline), ...underRows(timeline)]).some((row) => layerOf(timeline, row.id) === layer)
+  return outward && !there && found.track.clips.length === 1 ? undefined : { layer }
+}
 export const withClip = (timeline: KeptTimeline, { track, index }: LocatedClip<Kept<TimelineClip>>, clip: Kept<TimelineClip>): KeptTimeline =>
   withTrackClips(timeline, track.id, track.clips.map((item, at) => at === index ? clip : item))
 export const withTextClip = (timeline: KeptTimeline, id: string, patch: Partial<TimelineTextClip>): KeptTimeline =>

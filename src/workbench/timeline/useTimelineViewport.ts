@@ -5,6 +5,7 @@ import { useWorkbenchStore } from '../workbenchStore'
 import { pressedInEditingArea, shortcutSurfaceMayHandle } from '../shortcutSurface'
 import { isTimelineGestureActive } from './timelineGesture'
 import { frameToPixel } from './kernel/timelineGeometry'
+import { visibleLanes } from './timelineViewport'
 
 const WHEEL_ZOOM_FACTOR = 1.24
 
@@ -16,8 +17,7 @@ function zoomAroundFrame(scroller: HTMLElement, frame: number, nextScale: number
 }
 
 /** 时间轴内容露出来多宽（不算左边的轨道名）。 */
-const visibleWidth = (scroller: HTMLElement, content: HTMLElement): number =>
-  scroller.clientWidth - (content.getBoundingClientRect().left - scroller.getBoundingClientRect().left + scroller.scrollLeft)
+const visibleWidth = (scroller: HTMLElement): number => { const { left, right } = visibleLanes(scroller); return right - left }
 
 export function useTimelineViewport(
   scrollerRef: React.RefObject<HTMLDivElement | null>,
@@ -31,7 +31,7 @@ export function useTimelineViewport(
     const content = contentRef.current
     if (!scroller || !content) return
     const { timeline, timelinePlayheadFrame: frame } = useWorkbenchStore.getState()
-    const visible = visibleWidth(scroller, content)
+    const visible = visibleWidth(scroller)
     const x = frame * timeline.scale
     const seen = x >= scroller.scrollLeft && x <= scroller.scrollLeft + visible
     zoomAroundFrame(scroller, frame, nextScale)
@@ -63,7 +63,7 @@ export function useTimelineViewport(
     const scroller = scrollerRef.current
     const content = contentRef.current
     if (state.timelinePlayheadFrame === previous.timelinePlayheadFrame || !scroller || !content || isTimelineGestureActive()) return
-    const visible = visibleWidth(scroller, content)
+    const visible = visibleWidth(scroller)
     const x = frameToPixel(state.timelinePlayheadFrame, state.timeline.scale)
     if (visible > 0 && (x < scroller.scrollLeft || x > scroller.scrollLeft + visible)) scroller.scrollLeft = Math.max(0, x - 8)
   }), [scrollerRef, contentRef])

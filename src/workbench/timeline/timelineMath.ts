@@ -1,4 +1,4 @@
-import type { TimelineClip, TimelineState, TimelineTextClip } from './timelineTypes'
+import { pictureStack, type TimelineClip, type TimelineState, type TimelineTextClip } from './timelineTypes'
 
 export function toFiniteNonNegativeInteger(value: unknown, fallback: number): number {
   const next = typeof value === 'number' ? value : Number(value)
@@ -53,6 +53,10 @@ export function resolveActiveClipsAtFrame(timeline: TimelineState, frame: number
     track.clips.filter((clip) => clip.startFrame <= targetFrame && targetFrame < clip.endFrame),
   )
 }
+
+/** 这一帧上看得见的那一段画面：叠着几层时是最上面的那一段。 */
+export const pictureShownAt = (timeline: Pick<TimelineState, 'tracks'>, frame: number): TimelineClip | undefined =>
+  pictureStack(timeline).reverse().flatMap((track) => track.clips).find((clip) => clip.startFrame <= frame && frame < clip.endFrame)
 
 export function resolveActiveTextClipsAtFrame(timeline: TimelineState, frame: number): TimelineTextClip[] {
   const targetFrame = toFiniteNonNegativeInteger(frame, 0)

@@ -143,7 +143,7 @@ export function TimelineClipHead({ clip, name, duration, left, width, height, se
     >
       {/* 名字贴着看得见的左边，时长贴着看得见的右边：片段哪一头滚出屏幕，两样都还在。 */}
       <span className="sticky flex flex-none items-center gap-1.5" style={{ left: `calc(var(--workbench-timeline-label-width) + ${centered ? 0 : padding}px)` }}>
-        {still ? <span className="h-[18px] flex-none overflow-hidden rounded-[2px] bg-nomi-ink-10" style={{ width: THUMB_WIDTH }}>{still.kind === 'image' ? <NomiImage className="block h-full w-full object-cover" src={still.src} alt="" /> : null}</span> : null}
+        {still ? <span className="h-[18px] flex-none overflow-hidden rounded-nomi-sm bg-nomi-ink-10" style={{ width: THUMB_WIDTH }}>{still.kind === 'image' ? <NomiImage className="block h-full w-full object-cover" src={still.src} alt="" /> : null}</span> : null}
         {alarm && face.mode !== 'none' && !centered ? <IconAlertTriangle {...ICON_TIERS.corner} className="flex-none" aria-hidden="true" /> : null}
         {face.text ? <span className="truncate" style={{ maxWidth: centered ? undefined : face.textRoom }}>{face.text}</span> : null}
         {muted && face.mode !== 'none' && !centered ? <IconVolumeOff {...ICON_TIERS.corner} className="flex-none" aria-hidden="true" /> : null}

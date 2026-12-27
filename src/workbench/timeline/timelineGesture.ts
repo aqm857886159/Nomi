@@ -19,13 +19,15 @@ import { workspaceInputSurfaceIsActive } from '../shortcutSurface'
 import React from 'react'
 import { CANVAS_DRAGGING_OWNER, beginCanvasDragging } from '../generationCanvas/components/canvasDraggingFlag'
 import { useWorkbenchStore } from '../workbenchStore'
+import { followEdges } from './timelineEdgeScroll'
 
 type PointerSessionEndReason = 'release' | 'interrupted' | 'escape' | 'dispose'
 
 export type PointerSessionInput = {
   /** 触发手势的 pointerdown（React 合成事件或原生事件都行）。 */
-  event: { pointerId: number; currentTarget: EventTarget | null }
-  onMove?: (event: PointerEvent) => void
+  event: { pointerId: number; clientX: number; clientY: number; currentTarget: EventTarget | null }
+  /** travelled = 从按下到现在走了多远，时间轴自己滚过去的那一截也算。 */
+  onMove?: (event: PointerEvent, travelled: { x: number; y: number }) => void
   /** 只有松手会走到这里。 */
   onCommit?: (event: PointerEvent) => void
   /** 除松手外的所有终止：状态必须回到按下之前。 */
@@ -75,11 +77,18 @@ export function beginPointerSession(input: PointerSessionInput): PointerSession 
   })
 
   let lastMove: PointerEvent | null = null
+  // 按在时间轴的轨道区里才跟着边滚；别处用这份生命周期的手势（画布上的剪辑卡、属性栏的滑杆）没有它。
+  const edges = followEdges(target?.closest<HTMLElement>('.workbench-timeline__tracks') ?? null, input.event, () => { if (lastMove) send(lastMove) })
+  const send = (event: PointerEvent) => {
+    if (finished) return
+    lastMove = event
+    edges.move(event)
+    input.onMove?.(event, edges.travelled())
+  }
   const handleMove = (event: PointerEvent) => {
     if (event.pointerId !== pointerId || finished) return
     if (!workspaceInputSurfaceIsActive(target)) { finish('interrupted', null); return }
-    lastMove = event
-    input.onMove?.(event)
+    send(event)
   }
   const handleUp = (event: PointerEvent) => {
     if (event.pointerId !== pointerId) return
@@ -87,10 +96,10 @@ export function beginPointerSession(input: PointerSessionInput): PointerSession 
   }
   // ⌘ / Ctrl / ⌥ 按下松开不产生指针事件：用最后一次的位置重放一遍，拖到一半也立刻生效。
   const handleModifier = (event: KeyboardEvent) => {
-    if (!['Meta', 'Control', 'Alt'].includes(event.key) || !lastMove || finished) return
+    if (!['Meta', 'Control', 'Alt'].includes(event.key) || !lastMove) return
     const { clientX, clientY } = lastMove
     const { metaKey, ctrlKey, shiftKey, altKey } = event
-    input.onMove?.({ pointerId, clientX, clientY, metaKey, ctrlKey, shiftKey, altKey, preventDefault: () => {} } as PointerEvent)
+    send({ pointerId, clientX, clientY, metaKey, ctrlKey, shiftKey, altKey, preventDefault: () => {} } as PointerEvent)
   }
   const handleKeyDown = (event: KeyboardEvent) => {
     handleModifier(event)
@@ -102,6 +111,7 @@ export function beginPointerSession(input: PointerSessionInput): PointerSession 
   function finish(reason: PointerSessionEndReason, upEvent: PointerEvent | null): void {
     if (finished) return
     finished = true
+    edges.stop()
     bumpActiveSessions(-1)
     window.removeEventListener('pointermove', handleMove)
     window.removeEventListener('pointerup', handleUp)
@@ -149,7 +159,7 @@ export function usePointerSession(): (input: PointerSessionInput) => PointerSess
 type TimelineEditSessionInput = {
   event: { pointerId: number; clientX: number; clientY: number; currentTarget: EventTarget | null }
   /** 每次移动都从按下之前的时间轴重算，所以这里传总位移对应的结果，不传增量。滑块自己有 onChange，不用传。 */
-  onMove?: (event: PointerEvent) => void
+  onMove?: PointerSessionInput['onMove']
   /** 按下那一刻就算开始：滑块点一下轨道，值当场就跳了。 */
   fromPress?: boolean
   /** 挪多少像素以内还算点击。 */
@@ -170,10 +180,10 @@ export function useTimelineEditSession(): (input: TimelineEditSessionInput) => v
     let token: symbol | undefined
     startSession({
       event,
-      onMove: (move) => {
+      onMove: (move, travelled) => {
         if (!token && clickSlop && Math.max(Math.abs(move.clientX - startX), Math.abs(move.clientY - startY)) <= clickSlop) return
         token ??= store().captureTimelineUndo()
-        onMove?.(move)
+        onMove?.(move, travelled)
       },
       onCommit: () => { if (token) store().commitTimelineGesture(token) },
       onCancel: () => {

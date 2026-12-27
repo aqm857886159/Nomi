@@ -1,8 +1,13 @@
+import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
+import { readTimeline } from './kernel/timelineReading'
 import { editTimeline, type TimelineOperation } from './kernel/timelineKernel'
 import { loadTimeline, saveTimeline, type KernelTimeline } from './kernel/timelineSavedForm'
+import { clipsOfNodes } from './timelineDetachedClips'
 import { landingOf, rowTargetAt, type TimelineRowsMeasured } from './timelineLanding'
 import { drawnRows, type TimelineClip, type TimelineState } from './timelineTypes'
+import { clipUnderFrame } from './kernel/timelineGeometry'
+import { pictureShownAt } from './timelineMath'
 import { createTimelineLayerReader } from './timelineTransition'
 
 const clip = (id: string, startFrame: number, endFrame: number, type: TimelineClip['type'] = 'video'): TimelineClip => ({
@@ -65,6 +70,16 @@ describe('往空处拖，多出一行', () => {
     expect(drawn(edit(over, { kind: 'remove', clipIds: ['a', 'b'] }))).toEqual([[1, 'c@30'], [0], [0, 'song@0']])
   })
 
+  it('画布上删掉它的卡片，那一行收了；撤销把卡片放回来，它回到原来那一行、那一帧', () => {
+    for (const y of [-10, 29]) {
+      const before = carry(start(), 'c', 30, y).after, detached = clipsOfNodes(before, ['node-c', 'node-song'])!
+      const gone = edit(before, { kind: 'remove', clipIds: ['c', 'song'] })
+      expect(drawn(gone)[0]).toEqual([0, 'a@0', 'b@60'])
+      const back = edit(gone, { kind: 'place', clips: detached.clips.map((item) => ({ ...item, startFrame: item.clip.startFrame })) })
+      expect([drawn(back), back.tracks.map((track) => track.id)]).toEqual([drawn(before), before.tracks.map((track) => track.id)])
+    }
+  })
+
   it('声音不进画面行，画面不进声音行', () => {
     const rows = measured(start())
     expect(rowTargetAt(rows, 'sound', 5)).toEqual({ layer: 0 })
@@ -82,5 +97,51 @@ describe('垫在下面的那一行存得下', () => {
       ['imageTrack', 'image', []], ['videoTrack', 'video', ['a']], ['videoTrack-2', 'video', ['b']], ['underTrack', 'video', ['c']], ['audioTrack', 'audio', ['song']],
     ])
     expect(loadTimeline(saved).timeline).toEqual(under)
+  })
+})
+
+describe('老项目：图片垫在视频下面', () => {
+  type Shot = [kind: 'image' | 'video', gap: number, length: number]
+  const old = (shots: readonly Shot[]) => {
+    const end = { image: 0, video: 0 }
+    const rows = { image: [] as TimelineClip[], video: [] as TimelineClip[] }
+    shots.forEach(([kind, gap, length], index) => {
+      const from = end[kind] + gap
+      end[kind] = from + length
+      rows[kind].push(clip(`${kind}-${index}`, from, end[kind], kind))
+    })
+    return rows
+  }
+  const covers = (frame: number) => (item: TimelineClip) => item.startFrame <= frame && frame < item.endFrame
+
+  it('打开以后每一帧都和从前一样：视频在上，图片只在没有视频的地方露出来；存回去还在原来那两行', () => {
+    fc.assert(fc.property(fc.array(fc.tuple(fc.constantFrom('image' as const, 'video' as const), fc.nat(12), fc.integer({ min: 1, max: 20 })), { minLength: 1, maxLength: 12 }), (shots) => {
+      const { image, video } = old(shots)
+      const opened = loadTimeline({ tracks: [{ id: 'imageTrack', type: 'image', clips: image }, { id: 'videoTrack', type: 'video', clips: video }] }).timeline
+      for (let frame = 0; frame < 400 && [...image, ...video].some((item) => item.endFrame > frame); frame += 1) {
+        const before = [image, video].flatMap((row) => row.filter(covers(frame))).map((item) => item.id)
+        expect([seen(opened, frame), pictureShownAt(opened, frame)?.id]).toEqual([before, before.at(-1)])
+      }
+      const ids = (row: readonly object[] | undefined) => (row ?? []).map((item) => (item as { id: string }).id)
+      const saved = saveTimeline(opened, null).tracks
+      expect(['imageTrack', 'videoTrack'].map((id) => ids(saved.find((track) => track.id === id)?.clips))).toEqual([ids(image), ids(video)])
+      expect(saved.filter((track) => (track.clips ?? []).length > 0 && !['imageTrack', 'videoTrack'].includes(track.id))).toEqual([])
+    }))
+  })
+})
+
+describe('上面盖住下面，只有一份先后', () => {
+  it('大画面、导出、「这一帧是谁」都照它：垫底的老图片、下面那行、主行、上面那行；没选中就按 S，切的是主行那一段', () => {
+    const timeline = edit(loadTimeline({ tracks: [
+      { id: 'imageTrack', type: 'image', clips: [clip('photo', 0, 240, 'image')] },
+      { id: 'videoTrack', type: 'video', clips: [clip('a', 0, 60), clip('b', 60, 120), clip('c', 120, 180), clip('d', 180, 240)] },
+    ] }).timeline, { kind: 'move', clipId: 'd', startFrame: 30, layer: 1, insert: true }, { kind: 'move', clipId: 'c', startFrame: 90, layer: -1, insert: true })
+    const exported = (frame: number) => readTimeline(timeline, { aspectRatio: '16:9' }).tracks.flatMap((track) => track.clips.filter((item) => item.startFrame <= frame && frame < item.endFrame).map((item) => item.id))
+    const stacks = { 10: ['photo', 'a'], 40: ['photo', 'a', 'd'], 100: ['photo', 'c', 'b'], 130: ['photo', 'c'] }
+    for (const [at, stack] of Object.entries(stacks)) {
+      const frame = Number(at)
+      expect([seen(timeline, frame), exported(frame), pictureShownAt(timeline, frame)?.id]).toEqual([stack, stack, stack.at(-1)])
+    }
+    expect([10, 40, 100, 130].map((frame) => clipUnderFrame(timeline, frame))).toEqual(['a', 'a', 'b', 'c'])
   })
 })
