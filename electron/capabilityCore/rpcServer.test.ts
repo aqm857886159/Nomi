@@ -368,16 +368,16 @@ describe("capabilityCore/rpcServer", () => {
     const created = await rpc("project.create", { name: "signed-origin" });
     const projectId = (created.body.result as { id: string }).id;
     const codexProof = signMcpClient("codex")!;
+    const leased = await leasedCanvasWriteFixture(projectId, "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD");
     const signed = await rpc(
       "production.start",
-      {
-        projectId,
+      leased.params({
         playbook: "brand.promo",
         host: "cursor",
         brief: { goal: "signed origin" },
-      },
+      }),
       token,
-      { client: "codex", proof: codexProof },
+      leased.connection,
     );
     expect((signed.body.result as { origin: { host: string } }).origin.host).toBe("codex");
 
@@ -605,6 +605,11 @@ describe("capabilityCore/rpcServer", () => {
     for (const method of ["skills.list", "project.list"]) {
       const missingAttestation = await rpc(method, {}, token, { ...base, proof: "invalid-proof" });
       expect(missingAttestation).toMatchObject({ status: 403, body: { ok: false, error: { code: "mcp_connection_unauthenticated" } } });
+    }
+    // 有效签名但没有连接证明：没有会话，也不许退回内部通道去开别的项目。
+    for (const method of ["asset.import", "production.get"]) {
+      const noConnection = await rpc(method, { projectId: "p1", runId: "r1", path: "/tmp/a.png" }, token, base);
+      expect(noConnection).toMatchObject({ status: 403, body: { ok: false, error: { code: "lease_required" } } });
     }
   });
 

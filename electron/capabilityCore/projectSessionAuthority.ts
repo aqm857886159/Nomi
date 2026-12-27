@@ -78,11 +78,22 @@ function scopeForGenerationCapability(capability: McpGenerationCapability): stri
   }
 }
 
-/** These scopes bind Run mutations to a project. They never grant generation or spend approval. */
-export const PRODUCTION_WRITE_METHODS: ReadonlySet<string> = new Set([
+/** These scopes bind a method to a project. They never grant generation or spend approval. */
+const PRODUCTION_WRITE_METHODS: ReadonlySet<string> = new Set([
   'production.start', 'production.control', 'production.decide-gate',
   'production.artifact.revise', 'production.artifact.review', 'production.storyboard.materialize',
 ])
+
+const PRODUCTION_READ_METHODS: ReadonlySet<string> = new Set([
+  'production.get', 'production.events', 'production.artifact', 'production.artifact.read',
+])
+
+/** The lease scope that a project-scoped dispatcher method must carry. Unknown methods stay ungranted. */
+export function projectMethodScope(method: string): string {
+  if (method === 'asset.import') return 'asset:write'
+  if (PRODUCTION_READ_METHODS.has(method)) return 'production:read'
+  return method === 'production.trust-challenge' ? 'production.control' : method
+}
 
 /** The session bootstrap can only grant server-owned, non-submit scopes. */
 export function deriveProjectSessionScopes(): readonly string[] {
@@ -106,6 +117,8 @@ export function deriveProjectSessionScopes(): readonly string[] {
     'layout:write',
     'export:read',
     'asset:read',
+    'asset:write',
+    'production:read',
     // 接模型（App 级能力，`nomi_model_setup` / `nomi_remove_provider`）。同样是「scope 是传输能力，
     // 不是批准」：接一家的人闸在贴 key 页——**没有用户在那一页上粘贴并保存，这条路一步都走不完**，
     // 而工具本身连地址都决定不了（§6.1）；删一家的人闸是宿主按 destructiveHint 弹的那一下，

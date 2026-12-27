@@ -42,6 +42,7 @@ export function registerMcpResourceAndPromptHandlers(
   server: Server,
   host: Required<McpHost>,
   withRequestSignal: (params: Record<string, unknown>, signal?: AbortSignal) => Record<string, unknown>,
+  leaseFor: (projectId: string) => string | undefined,
 ): void {
   const locale = () => host.getLocale?.() ?? 'zh-CN'
   const invalidParams = (message: string) => new ProtocolError(ProtocolErrorCode.InvalidParams, message)
@@ -63,7 +64,10 @@ export function registerMcpResourceAndPromptHandlers(
     }
     let result: unknown
     try {
-      result = await invoke(artifact ? 'production.artifact.read' : 'skills.read', identity)
+      // 没开过这个项目就没有钥匙，由主进程按统一说法拒绝。
+      result = artifact
+        ? await invoke('production.artifact.read', { ...identity, leaseHandle: leaseFor((identity as { projectId: string }).projectId) })
+        : await invoke('skills.read', identity)
     } catch (error) {
       if (isResourceNotFound(error)) throw missing()
       throw invalidParams(desktopT('resource.unavailable', {}, locale()))
