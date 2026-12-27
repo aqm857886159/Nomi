@@ -3,6 +3,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
+import { assetIdentityOf } from "../assets/assetReferenceIdentity";
 import { readJsonFile, readJsonFileAsync, writeJsonBytesAtomic, writeJsonBytesAtomicAsync } from "../jsonFile";
 import { assertInsideWorkspace, workspaceProjectBackupFile, workspaceProjectFile } from "./workspacePaths";
 import {
@@ -24,13 +25,14 @@ export type WorkspaceManifestTransaction = {
   replaceJson: (filePath: string, value: unknown) => unknown;
   writtenContentHash: (filePath: string) => string | null;
   copyFile: (sourcePath: string, targetPath: string) => void;
-  writeFile: (filePath: string, data: Uint8Array) => void;
+  /** 只想新建时，排队期间即使目标被别人抢先写入也不得覆盖。 */
+  writeFile: (filePath: string, data: Uint8Array, flag?: "wx") => void;
 };
 
 type StagedWorkspaceManifestOperation =
   | { type: "replace-json"; target: string; bytes: Buffer }
   | { type: "copy-file"; source: string; target: string }
-  | { type: "write-file"; target: string; data: Uint8Array };
+  | { type: "write-file"; target: string; data: Uint8Array; flag: "w" | "wx" };
 
 type WorkspaceManifestTransactionExecution = {
   transaction: WorkspaceManifestTransaction;
@@ -45,10 +47,12 @@ type PreloadedJsonEntry =
 
 function canonicalTransactionPath(lease: WorkspaceManifestLockLease, filePath: string): string {
   const resolved = path.resolve(filePath);
-  if (fs.existsSync(resolved)) {
+  try {
     return assertInsideWorkspace(lease.canonicalRootPath, fs.realpathSync(resolved));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    return assertInsideWorkspace(lease.canonicalRootPath, resolved);
   }
-  return assertInsideWorkspace(lease.canonicalRootPath, resolved);
 }
 
 async function canonicalTransactionPathAsync(lease: WorkspaceManifestLockLease, filePath: string): Promise<string> {
@@ -86,19 +90,35 @@ async function persistJsonBytesAsync(lease: WorkspaceManifestLockLease, target: 
   await assertWorkspaceManifestLockOwnedAsync(lease);
 }
 
-function persistFile(lease: WorkspaceManifestLockLease, target: string, data: Uint8Array): void {
+function persistFile(lease: WorkspaceManifestLockLease, target: string, data: Uint8Array, flag: "w" | "wx"): void {
   assertWorkspaceManifestLockOwned(lease);
   const verifiedTarget = canonicalTransactionPath(lease, target);
   fs.mkdirSync(path.dirname(verifiedTarget), { recursive: true });
-  fs.writeFileSync(verifiedTarget, data);
+  try {
+    fs.writeFileSync(verifiedTarget, data, { flag });
+  } catch (error) {
+    if (flag !== "wx" || (error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    const existing = canonicalTransactionPath(lease, verifiedTarget);
+    // 仅同步入口遭遇外部抢写时才会走到这里；常规窗口保存走下面的异步提交。
+    const stat = fs.statSync(existing);
+    if (!stat.isFile() || stat.size !== data.byteLength ||
+        assetIdentityOf({ data: { absolutePath: existing } })?.contentHash !== crypto.createHash("sha256").update(data).digest("hex")) throw error;
+  }
   assertWorkspaceManifestLockOwned(lease);
 }
 
-async function persistFileAsync(lease: WorkspaceManifestLockLease, target: string, data: Uint8Array): Promise<void> {
+async function persistFileAsync(lease: WorkspaceManifestLockLease, target: string, data: Uint8Array, flag: "w" | "wx"): Promise<void> {
   await assertWorkspaceManifestLockOwnedAsync(lease);
   const verifiedTarget = await canonicalTransactionPathAsync(lease, target);
   await fs.promises.mkdir(path.dirname(verifiedTarget), { recursive: true });
-  await fs.promises.writeFile(verifiedTarget, data);
+  try {
+    await fs.promises.writeFile(verifiedTarget, data, { flag });
+  } catch (error) {
+    if (flag !== "wx" || (error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    const existing = await canonicalTransactionPathAsync(lease, verifiedTarget);
+    const stat = await fs.promises.stat(existing);
+    if (!stat.isFile() || stat.size !== data.byteLength || !(await fs.promises.readFile(existing)).equals(data)) throw error;
+  }
   await assertWorkspaceManifestLockOwnedAsync(lease);
 }
 
@@ -192,15 +212,15 @@ function createTransaction(
     }
   };
 
-  const writeFile = (filePath: string, data: Uint8Array): void => {
+  const writeFile = (filePath: string, data: Uint8Array, flag: "w" | "wx" = "w"): void => {
     checkStageOwner();
     const target = canonicalTransactionPath(lease, filePath);
     const bytes = Uint8Array.from(data);
     if (mode === "staged") {
-      operations.push({ type: "write-file", target, data: bytes });
+      operations.push({ type: "write-file", target, data: bytes, flag });
       stagedPaths.add(target);
     } else {
-      persistFile(lease, target, bytes);
+      persistFile(lease, target, bytes, flag);
     }
   };
 
@@ -224,7 +244,7 @@ function createTransaction(
           fs.copyFileSync(operation.source, operation.target);
           assertWorkspaceManifestLockOwned(lease);
         } else {
-          persistFile(lease, operation.target, operation.data);
+          persistFile(lease, operation.target, operation.data, operation.flag);
         }
       }
     },
@@ -237,7 +257,7 @@ function createTransaction(
           await fs.promises.copyFile(operation.source, operation.target);
           await assertWorkspaceManifestLockOwnedAsync(lease);
         } else {
-          await persistFileAsync(lease, operation.target, operation.data);
+          await persistFileAsync(lease, operation.target, operation.data, operation.flag);
         }
       }
     },

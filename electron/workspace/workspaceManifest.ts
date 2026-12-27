@@ -4,6 +4,7 @@ import path from "node:path";
 
 import { extensionFromMime, localAssetUrl } from "../assets/assetPaths";
 import { parseDataUrl } from "../assets/assetBytes";
+import { imageTaskId, type PreparedImages } from "./workspaceEmbeddedImages";
 import { readJsonFile, retryOnSharingViolation, retryOnSharingViolationAsync } from "../jsonFile";
 import {
   withWorkspaceManifestTransaction,
@@ -62,6 +63,7 @@ export type WorkspaceManifestMutationContext = {
 
 export type WorkspaceManifestMutationOptions = {
   localizeEmbeddedMedia?: boolean;
+  images?: PreparedImages;
 };
 
 function isDataMediaUrl(value: unknown): value is string {
@@ -124,6 +126,7 @@ function localizeEmbeddedMediaUrls<T>(
   input: T,
   transaction: WorkspaceManifestTransaction,
   onUnrecoverableBuildArtifact?: (url: string) => void,
+  images?: PreparedImages,
 ): { value: T; changed: boolean } {
   const rootRecord = toProjectRecordObject(input);
   const projectId = typeof rootRecord?.id === "string" && rootRecord.id.trim() ? rootRecord.id.trim() : "";
@@ -139,8 +142,18 @@ function localizeEmbeddedMediaUrls<T>(
   let localizedCount = 0;
   const localizedByDataUrl = new Map<string, string>();
 
-  const visit = (value: unknown): unknown => {
+  const staged = new Set<string>();
+  const visit = (value: unknown, taskId = ""): unknown => {
     if (isDataMediaUrl(value)) {
+      const image = images?.get(taskId)?.get(value);
+      if (image) {
+        if (image.bytes && !staged.has(image.relativePath)) {
+          transaction.writeFile(path.join(rootPath, image.relativePath), image.bytes, "wx");
+          staged.add(image.relativePath);
+        }
+        changed = true;
+        return localAssetUrl(projectId, image.relativePath);
+      }
       const cached = localizedByDataUrl.get(value);
       if (cached) {
         changed = true;
@@ -161,7 +174,7 @@ function localizeEmbeddedMediaUrls<T>(
       let next: unknown[] | null = null;
       for (let index = 0; index < value.length; index += 1) {
         const current = value[index];
-        const localized = visit(current);
+        const localized = visit(current, taskId);
         if (localized !== current) {
           if (!next) next = [...value];
           next[index] = localized;
@@ -174,7 +187,7 @@ function localizeEmbeddedMediaUrls<T>(
 
     let next: Record<string, unknown> | null = null;
     for (const [key, current] of Object.entries(record)) {
-      const localized = visit(current);
+      const localized = visit(current, key === "raw" ? imageTaskId(record, projectId) : taskId);
       if (localized !== current) {
         if (!next) next = { ...record };
         next[key] = localized;
@@ -424,6 +437,7 @@ function createMutationContext(
               merged,
               transaction,
               rejectNewBuildArtifactUrl(collectBuildArtifactUrls(mainRawBaseline)),
+              options.images,
             ).value;
       const saved = persistValidated(transaction.manifestPath, persistedValue, "manifest", authoritativeIdentity);
       manifestReplaced = true;
