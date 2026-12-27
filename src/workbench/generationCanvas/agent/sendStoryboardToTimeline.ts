@@ -1,5 +1,6 @@
 import { isPreviewAspectRatio } from '../../preview/previewAspectRatios'
 import { planDefaultAspect } from './storyboardShotScope'
+import { storyboardIdToScope } from '../../creation/storyboard/activeStoryboardDesign'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import {
@@ -72,10 +73,11 @@ export async function arrangeStoryboardToTimeline(
   options: ArrangeStoryboardToTimelineOptions = {},
 ): Promise<SendStoryboardToTimelineResult> {
   const canvasState = useGenerationCanvasStore.getState()
-  const activeCategoryId = options.categoryId ?? useWorkbenchStore.getState().activeCategoryId
+  const workbench = useWorkbenchStore.getState()
+  const activeCategoryId = options.categoryId ?? workbench.activeCategoryId
   const { units, skipped, storyboardDesignId, scopeError } = planStoryboardTimeline(canvasState.nodes, canvasState.edges, {
     nodeIds: options.nodeIds,
-    storyboardDesignId: options.storyboardDesignId,
+    storyboardDesignId: storyboardIdToScope(options.storyboardDesignId, workbench.storyboardDesignsByDocumentId) ?? undefined,
     categoryId: activeCategoryId,
   })
   if (scopeError) {

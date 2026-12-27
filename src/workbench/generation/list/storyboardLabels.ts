@@ -6,11 +6,11 @@ import i18n from '../../../i18n'
 import { useWorkbenchStore } from '../../workbenchStore'
 import type { StoryboardDesign } from '../../workbenchTypes'
 import type { GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
+import { isEmptyStoryboardPlan, stableShotId } from '../../generationCanvas/agent/storyboardPlan'
 import { generationNodeDefaultTitles } from '../../generationCanvas/model/generationNodeKinds'
 import { isShotNumberedNode, isValidShotIndex } from '../../../../electron/shared/canvas/shotNumbering'
 import {
   resolveStoryboardShotLabel,
-  storyboardLabelSourceFromDesigns,
   type StoryboardLabelSource,
   type StoryboardShotLabel,
 } from '../../../../electron/shared/canvas/storyboardShotLabel'
@@ -20,11 +20,16 @@ type DesignsByDocumentId = Readonly<Record<string, readonly StoryboardDesign[]>>
 
 const sourceCache = new WeakMap<object, StoryboardLabelSource>()
 
-/** 分镜方案 → 编号源；同一份 designs 引用只算一次。 */
+/** 分镜方案 → 编号源（只带编号要的那几个字段）；同一份 designs 引用只算一次。 */
 export function storyboardLabelSource(designsByDocumentId: DesignsByDocumentId): StoryboardLabelSource {
   const cached = sourceCache.get(designsByDocumentId)
   if (cached) return cached
-  const source = storyboardLabelSourceFromDesigns(designsByDocumentId)
+  const source = Object.values(designsByDocumentId).flat().map((design) => ({
+    designId: design.id,
+    title: (design.title || design.plan.title || '').trim(),
+    ...(isEmptyStoryboardPlan(design.plan) ? { blank: true as const } : {}),
+    shots: design.plan.shots.map((shot) => ({ shotId: stableShotId(shot), index: shot.index })),
+  }))
   sourceCache.set(designsByDocumentId, source)
   return source
 }

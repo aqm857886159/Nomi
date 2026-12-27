@@ -201,11 +201,16 @@ createRoot(document.getElementById('root')).render(
 )
 `
 
+let composerRunIntercepted = false
 /** 发送之后的确认、排队、真模型换成 window.composerRun；按下的入口和写完以后的事都走产品代码。 */
 const FAKE_RUN = {
   name: 'fake-run',
   setup(build: { onLoad: (options: { filter: RegExp }, load: () => { contents: string; loader: string }) => void }) {
-    build.onLoad({ filter: /nodes\/composerRun\.ts$/ }, () => ({ contents: 'export const startGenerationFromComposer = (node) => window.composerRun(node)', loader: 'ts' }))
+    // esbuild 在这里给的是本机文件路径，Windows 上还没有变成浏览器 URL。
+    build.onLoad({ filter: /[\\/]generationCanvas[\\/]nodes[\\/]composerRun\.ts$/ }, () => {
+      composerRunIntercepted = true
+      return { contents: 'export const startGenerationFromComposer = (node) => window.composerRun(node)', loader: 'ts' }
+    })
   },
 }
 
@@ -306,6 +311,7 @@ const pressUntilStill = async (key: string): Promise<string[][]> => {
 
 beforeAll(async () => {
   script = await bundleProduct(HARNESS, { plugins: [FAKE_RUN] })
+  if (!composerRunIntercepted) throw new Error('FAKE_RUN 未接管文字卡的生成入口，停止打开测试页面')
   browser = await chromium.launch()
 }, 120_000)
 afterAll(async () => { await browser?.close() })
