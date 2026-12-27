@@ -10,7 +10,7 @@
 | 同一样东西的几个叫法 | [`GLOSSARY.md`](GLOSSARY.md) |
 | 画界面从哪开始、怎么算过 | [`engineering/design-pipeline.md`](engineering/design-pipeline.md) |
 | 颜色、字号、组件、文案怎么用 | [`design/nomi-design-system.md`](design/nomi-design-system.md) |
-| 点过头的样张 | [`../designs/`](../designs/)，按页面分；2026-10-08 那四份见 [`design/2026-10-08-approved-designs.md`](design/2026-10-08-approved-designs.md) |
+| 点过头的样张 | [`design/2026-10-08-approved-designs.md`](design/2026-10-08-approved-designs.md)，更新的样张在维护者的私有仓 |
 | 走一遍软件、写走查 | [`engineering/acceptance-walkthrough-doctrine.md`](engineering/acceptance-walkthrough-doctrine.md) |
 | 推分支、审查、合并、状态怎么说 | [`engineering/delivery-and-review.md`](engineering/delivery-and-review.md) |
 | 派助手、接力、收货 | [`engineering/agent-orchestration-playbook.md`](engineering/agent-orchestration-playbook.md) |

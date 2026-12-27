@@ -66,7 +66,6 @@ metadata:
     author: "@nomi"                  # 可选
     audience: mcp                    # 可选，internal（默认）| mcp。用户导入的技能一律强制 internal
     selectable-in-workbench: true    # 可选，让单段内置技能出现在 Workbench 选择器
-    requested-capabilities: []       # 可选，现在只校验、不生效，见下
     tools: [create_canvas_nodes, connect_canvas_edges]   # 必填，工作流元数据
     required-providers: [text, image]                    # 必填，text | image | video 的子集
     stages: []                       # 可选，多段 playbook 骨架，见 §5
@@ -79,13 +78,9 @@ metadata:
 
 改写栏只接收工作台可见、清单有效的单段文本技能。`required-providers` 可填 `[]` 或 `[text]`。如有 `library`，`appliesTo` 需包含 `text`。`rewrite-in-place` 只接受布尔值，填入 `"yes"` 或 `1` 会导致清单校验失败。`metadata.nomi` 和各个 `stages` 条目中的未知字段会被忽略。
 
-### `requested-capabilities`：现在只校验，不改变权限
-
-值必须是 Capability Registry 的规范 id，写错一个整块校验失败。写了它**不会**让助手少用或多用任何工具：技能是给助手看的一段做法，助手能做什么由用户在对话里选的权限决定。别拿它当安全边界。
-
 ### `tools` / `required-providers`
 
-`required-providers` 驱动技能卡上的 ✓/⚠ 模态芯片（缺哪个模态就提示去接入）。`tools` 是工作流元数据，**不授权任何东西**。
+`required-providers` 驱动技能卡上的 ✓/⚠ 模态芯片（缺哪个模态就提示去接入）。`tools` 是工作流元数据，**不授权任何东西**。清单里没有一格能放宽或收窄权限：技能是给助手看的一段做法，助手每次动手都由用户在对话里选的权限决定。
 
 ---
 

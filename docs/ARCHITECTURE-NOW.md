@@ -9,7 +9,7 @@
 **每块都要的**
 - 界面（`src/`）不直接 import 主进程（`electron/`），走 `src/desktop/bridge.ts`；两边都要用的放 `electron/shared/`。新增一处越界 `check:boundaries` 就红，它会说改走哪条路。
 - 新建代码文件：在 `docs/engineering/self-written.json` 登记一条，或放进它列的领域目录；写完就跑 `node scripts/check-self-written.mjs`，不到一秒，别等推的时候才红。
-- 类型：`node scripts/typecheck.mjs`，连测试文件一起查。`npx tsc -p tsconfig.json` 只看界面代码，过了不算过。
+- 类型：`node scripts/typecheck.mjs --incremental`，界面、主进程、测试一起查，和推送时跑的是同一条，第二次起半分钟左右。`npx tsc` 只看界面代码，过了不算过。
 - 测试：`pnpm exec vitest run <改到的那几份>`；走查 `node tests/ux/<名字>.walk.mjs`，先 `pnpm build`。
 - 界面文字按键从词典取，测试里也一样（`uiText`、`desktopT`），抄一句提交时就红。
 
