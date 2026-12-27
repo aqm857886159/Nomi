@@ -7,9 +7,11 @@
 //   · 派发之后的投影（草稿投影 / Run 跟随 / 打开项目对账，`landCanvasForRun`）：只让画布跟上账本，失败只记 warn。
 //
 // 幂等（§3.4）：materializationOperationId = `canvas-landing:{runId}`（每 Run 一个稳定 op），跑两次不重复建节点/组。
-import { readEditEffects, type GenerationEditEffect } from "../shared/agentLane/draftCanvasLanding";
+import { readEditEffects, readRemakePace, type GenerationEditEffect } from "../shared/agentLane/draftCanvasLanding";
+import type { RemakePace } from "../shared/canvas/remake";
 import { shotAuthorFields, type ShotAuthorFields } from "../shared/generationShotEnvelope";
 import { generationShotKind, type GenerationShotKind } from "../shared/generationShotKind";
+import { takesPlanCards, type PlanCardKind } from "../shared/visualAnchorKind";
 import { modelKindForTaskKind } from "../shared/capabilityModeManifest";
 import { archetypeIdForModel, builtInModeManifest } from "../shared/modelArchetypes";
 import { resolveOwnedArtifactFile, safeProjectRelativePath } from "./artifactProjection";
@@ -48,7 +50,7 @@ type MaterializeShotWire = ShotAuthorFields & {
   role?: "anchor" | "shot";
   kind?: "image" | "video";
   /** 视觉锚的种类（只有角色 / 场景 / 道具参考卡才有）：渲染层据它选节点 kind，道具再写 `meta.anchorKind`。 */
-  anchorKind?: "character" | "scene" | "prop";
+  anchorKind?: PlanCardKind;
   /** 视频镜引用的视觉锚的 shotId（起草 / 改稿准入已解析）：渲染层据它把「锚 → 视频」的边建出来。 */
   anchorIds?: string[];
   title?: string;
@@ -451,7 +453,7 @@ export function buildMaterializeShotsPayload(
       kind,
       ...(shot.role === "anchor" && shot.anchorKind ? { anchorKind: shot.anchorKind } : {}),
       ...(shot.role !== "anchor" ? shotAuthorFields(shot) : {}),
-      ...(shot.role !== "anchor" && shot.anchorIds?.length ? { anchorIds: [...shot.anchorIds] } : {}),
+      ...(takesPlanCards(shot) && shot.anchorIds?.length ? { anchorIds: [...shot.anchorIds] } : {}),
       // 空标题**不发**：发空串会盖掉渲染层的 i18n 兜底，和发硬编码中文是同一个 bug。
       ...(shotLabel(shot) ? { title: shotLabel(shot) } : {}),
       prompt: shot.candidate?.prompt ?? "",
@@ -479,7 +481,7 @@ export function buildMaterializeShotsPayload(
 export type CanvasLandingDeps = {
   requestRenderer: (op: string, payload: unknown, timeoutMs: number) => Promise<unknown>;
   /** 渲染层报回的、此刻画布上真有的「锚 → 视频」边（节点 id 对）：草稿回执读它（见 draftCanvasLanding）。 */
-  anchorEdgesReported?: (edges: ReadonlyArray<{ source: string; target: string }>, effects: GenerationEditEffect[]) => void;
+  anchorEdgesReported?: (edges: ReadonlyArray<{ source: string; target: string }>, effects: GenerationEditEffect[], sparse?: RemakePace) => void;
   /** 执行一条 Run 命令（bind-shot-nodes 写回 nodeId）。 */
   bindShotNodes: (projectId: string, runId: string, expectedRevision: number, bindings: Array<{ shotId: string; nodeId: string }>) => Promise<void>;
   projectRoot: string | null;
@@ -528,12 +530,12 @@ export async function landCanvasForRunOrThrow(run: ProductionRun, deps: CanvasLa
   });
   if (!payload) return false;
   if (deps.isCurrent && !deps.isCurrent()) return false;
-  const rendered = (await deps.requestRenderer("production.materialize-shots", payload, 60_000)) as { bindings?: unknown; anchorEdges?: unknown; editEffects?: unknown } | null;
+  const rendered = (await deps.requestRenderer("production.materialize-shots", payload, 60_000)) as { bindings?: unknown; anchorEdges?: unknown; editEffects?: unknown; sparse?: unknown } | null;
   if (deps.anchorEdgesReported && Array.isArray(rendered?.anchorEdges)) {
     deps.anchorEdgesReported(rendered!.anchorEdges.flatMap((raw) => {
       const edge = raw && typeof raw === "object" && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
       return typeof edge.source === "string" && typeof edge.target === "string" ? [{ source: edge.source, target: edge.target }] : [];
-    }), readEditEffects(rendered?.editEffects));
+    }), readEditEffects(rendered?.editEffects), readRemakePace(rendered?.sparse));
   }
   const rawBindings = Array.isArray(rendered?.bindings) ? rendered!.bindings : [];
   const bindings = rawBindings

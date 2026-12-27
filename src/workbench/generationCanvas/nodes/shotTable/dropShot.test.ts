@@ -36,6 +36,18 @@ describe('这一镜不拍了', () => {
     expect(canvas().nodes.map((node) => node.id)).toContain('new-2')
   })
 
+  it('划掉的镜，只给它用的静帧也不出；别的镜还用着的那张照出', () => {
+    const still = (id: string): GenerationCanvasNode => ({ id, kind: 'image', title: '', prompt: '第一眼', position: at, status: 'idle',
+      meta: { modelVendor: 'apimart', modelKey: 'gpt-image-2', anchorKind: 'frame' } })
+    const uses = (source: string, target: string) => ({ id: `${source}-${target}`, source, target, mode: 'reference' as const })
+    canvas().restoreSnapshot({ nodes: [structuredClone(table), ...structuredClone(SHOTS), still('own'), still('shared')],
+      edges: [uses('own', 'new-2'), uses('shared', 'new-2'), uses('shared', 'new-3')], groups: [], selectedNodeIds: [] })
+    const stopped = () => Object.entries(codes(['own', 'shared', 'new-2'])).filter(([, code]) => code === 'shot_dropped').map(([id]) => id)
+    expect(stopped()).toEqual([])
+    setShotDropped('new-2', true)
+    expect(stopped()).toEqual(['own', 'new-2'])
+  })
+
   it('存盘再开，「不拍了」还在', () => {
     setShotDropped('new-2', true)
     canvas().restoreSnapshot(JSON.parse(JSON.stringify(canvas().readSnapshot())))

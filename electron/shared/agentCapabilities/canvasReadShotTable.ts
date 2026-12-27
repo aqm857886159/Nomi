@@ -71,6 +71,7 @@ const rhythmSchema = z.object({
   secondsPerShot: seconds,
   secondsPerShotByThird: z.tuple([seconds, seconds, seconds]),
   shotsInFirst3Seconds: z.number().int().nonnegative(),
+  shotsInOpening: z.array(z.object({ seconds, shots: z.number().int().nonnegative() }).strict()).max(3),
   spokenPerSecond: seconds.optional(),
   longestSilence: z.object({ startSeconds: seconds, endSeconds: seconds }).strict().optional(),
   shotsWithScreenText: z.number().int().nonnegative(),
@@ -274,7 +275,7 @@ function rowLine(row: ReadRow, labels: ReadonlyMap<string, string>, detail: RowD
 function rhythmLine(rhythm: NonNullable<CanvasReadShotTable["rhythm"]>, table: CanvasReadShotTable): string {
   const [opening, middle, ending] = rhythm.secondsPerShotByThird;
   return [
-    `节奏: ${table.durationSeconds !== undefined ? `全长 ${table.durationSeconds} 秒，` : ""}平均 ${rhythm.secondsPerShot} 秒换一镜（开头 ${opening}、中间 ${middle}、结尾 ${ending}），前 3 秒 ${rhythm.shotsInFirst3Seconds} 镜`,
+    `节奏: ${table.durationSeconds !== undefined ? `全长 ${table.durationSeconds} 秒，` : ""}平均 ${rhythm.secondsPerShot} 秒换一镜（开头 ${opening}、中间 ${middle}、结尾 ${ending}），${[{ seconds: 3, shots: rhythm.shotsInFirst3Seconds }, ...rhythm.shotsInOpening].map(({ seconds, shots }) => `前 ${seconds} 秒 ${shots} 镜`).join("、")}`,
     rhythm.spokenPerSecond !== undefined ? `说话每秒 ${rhythm.spokenPerSecond} 个字` : "表里没有对白",
     ...(rhythm.longestSilence ? [`最长一段没人说话在 ${rhythm.longestSilence.startSeconds}–${rhythm.longestSilence.endSeconds}s`] : []),
     `${rhythm.shotsWithScreenText} 镜屏幕上有字`,
@@ -282,7 +283,7 @@ function rhythmLine(rhythm: NonNullable<CanvasReadShotTable["rhythm"]>, table: C
 }
 
 /** 照着一条片子拍新的，学什么、不拿什么。只有这一处说，工具说明和技能都不再各写一遍。 */
-const HOW_TO_LEARN_FROM_IT = "镜号就是用户在表里看到的编号。照着它拍新片时，学镜头次序、每镜多长、话怎么一步步递进、产品第几镜才出来；"
+const HOW_TO_LEARN_FROM_IT = "镜号就是用户在表里看到的编号。照着它拍新片时，学镜头次序、每镜多长、每一镜的景别和机位、它把那句话演成了什么动作、话怎么一步步递进、产品第几镜才出来；"
   + "人、场景、台词、牌子、商标、功效说法都换成用户自己的，不把它的 imagePrompt 当起草提示词。用户只说复刻哪几镜、没给自己的东西，才以那一镜的 imagePrompt（没有就用 visual）起草。产品第几秒出来，看它第一次出现在哪一镜的 visual 里，用那一镜的起始秒。";
 
 /**

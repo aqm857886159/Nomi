@@ -1,6 +1,7 @@
 // 「照这条片子拍的新片」在拆解表里长什么样：哪几个画布节点是照着它的哪几镜写的。
 // 新的一镜就是画布上那个节点，这里只把它们按新片次序排到原片旁边，不另存一份——节点改了、删了、撤销回来，表跟着变。
 import { canDropShot, isDroppedShot, shotLearnedFrom } from '../../../../../electron/shared/canvas/remake'
+import { isShotStillNode } from '../../../../../electron/shared/visualAnchorKind'
 import { mentionAsFileName, projectPromptForDisplay } from '../../../../../electron/shared/storyboard/promptMentions'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../../model/generationCanvasTypes'
 import { carriedReferences, shotsLeftWithoutReferences, type CarriedReference } from '../../model/referenceInputSlots'
@@ -18,6 +19,10 @@ export type RemadeShot = Readonly<{
   /** 它照着的那几镜，按原片次序；空 = 原片里没有、自己加的。 */
   source: readonly ShotTableRowView[]
   references: readonly NamedReference[]
+  /** 给这一镜画的静帧（它的第一眼）；没写就没有。它不算「带着的参考」：带没带产品图不看它。 */
+  still?: GenerationCanvasNode
+  /** 为了拍这一镜用到的画布图：它带的参考、它的静帧、静帧照着画的那几张。算钱从这里找要画的图。 */
+  pictures: readonly string[]
   /** 提示词里 @ 着的参考换成名字之后，给人读的那一段。 */
   text: string
   /** 在新片里占几秒（可能比拍出来的短：多拍的剪掉）。 */
@@ -49,15 +54,18 @@ export function selectRemadeShots(
   mine.sort((left, right) => (left.node.shotIndex ?? Number.MAX_SAFE_INTEGER) - (right.node.shotIndex ?? Number.MAX_SAFE_INTEGER))
   const byId = new Map(nodes.map((node) => [node.id, node]))
   const shots = mine.map(({ node, learned, rowIds }, index) => {
-    const references = carriedReferences(node, nodes, edges).map((reference): NamedReference => {
-      const from = reference.sourceNodeId ? byId.get(reference.sourceNodeId) : undefined
-      const name = from?.title?.trim()
-      return { ...reference, given: !isPaintedReference(from), ...(name ? { name } : {}) }
+    const from = (reference: CarriedReference) => reference.sourceNodeId ? byId.get(reference.sourceNodeId) : undefined
+    const still = byId.get(edges.find((edge) => edge.target === node.id && isShotStillNode(byId.get(edge.source)))?.source ?? '')
+    const carried = carriedReferences(node, nodes, edges)
+    const pictures = [...new Set([...carried, ...(still ? [{ sourceNodeId: still.id }, ...carriedReferences(still, nodes, edges)] : [])].flatMap((reference) => reference.sourceNodeId ?? []))]
+    const references = carried.filter((reference) => !isShotStillNode(from(reference))).map((reference): NamedReference => {
+      const name = from(reference)?.title?.trim()
+      return { ...reference, given: !isPaintedReference(from(reference)), ...(name ? { name } : {}) }
     })
     const nameOf = (url: string): string => references.find((reference) => reference.url === url)?.name ?? mentionAsFileName(url)
     const duration = learned.seconds ?? readDurationSeconds(node) ?? undefined
     return {
-      node, number: index + 1, source: rows.filter((row) => rowIds.has(row.id)), references,
+      node, number: index + 1, source: rows.filter((row) => rowIds.has(row.id)), references, pictures, ...(still ? { still } : {}),
       text: projectPromptForDisplay(node.prompt ?? '', [], nameOf),
       ...(duration !== undefined ? { duration } : {}), ...(learned.note ? { note: learned.note } : {}),
       dropped: isDroppedShot(node, (id) => byId.get(id)), unshot: canDropShot(node),

@@ -17,6 +17,8 @@ import { referenceDemandForRole, referenceDemandsForCandidate, type ReferenceDem
 import { validateModeConstraints } from "../videoCapabilities/crossFieldConstraints";
 import type { SavedStoryboardRows } from "../storyboard/storyboardSubjectAdapter";
 import { modelHandleOf } from "../agentCapabilities/modelHandle";
+import { isShotStill } from "../visualAnchorKind";
+import { LEAST_REMAKE_DENSITY, type RemakePace } from "../canvas/remake";
 
 export const DRAFT_CANVAS_LANDING_KEY = "canvasLanding";
 
@@ -38,6 +40,11 @@ export function readEditEffects(value: unknown, ids?: ReadonlySet<unknown>): Gen
   });
 }
 
+export function readRemakePace(value: unknown): RemakePace | undefined {
+  const { seconds, shots, filmShots } = (value ?? {}) as Partial<RemakePace>;
+  return typeof seconds === "number" && typeof shots === "number" && typeof filmShots === "number" ? { seconds, shots, filmShots } : undefined;
+}
+
 export type DraftCanvasLanding =
   /** 草稿的镜头已有节点在画布上（`nodes` = 已绑定的；`shotCount` = 草稿一共几镜，可能多于已落的）。 */
   | Readonly<{
@@ -47,6 +54,8 @@ export type DraftCanvasLanding =
     editEffects?: readonly GenerationEditEffect[];
     /** 画布上此刻真有的「锚 → 视频」边（渲染层落地后报回的事实）。回执里「参考件数 / 接没接上」只读它，不读计划里的意图。 */
     edges?: ReadonlyArray<Readonly<{ anchorNodeId: string; shotNodeId: string }>>;
+    /** 照着一条片子拍，可切得比它稀太多：两边各几镜。 */
+    sparse?: RemakePace;
   }>
   /**
    * 没落到画布：
@@ -77,8 +86,13 @@ export function draftCanvasLandingOf(result: unknown): DraftCanvasLanding | unde
       })
     : undefined;
   const editEffects = readEditEffects(record.editEffects);
-  return { state: "placed", nodes, shotCount: record.shotCount, ...(edges ? { edges } : {}), ...(editEffects.length ? { editEffects } : {}) };
+  const sparse = readRemakePace(record.sparse);
+  return { state: "placed", nodes, shotCount: record.shotCount, ...(edges ? { edges } : {}), ...(editEffects.length ? { editEffects } : {}), ...(sparse ? { sparse } : {}) };
 }
+
+/** 切得太稀：两边的数和下一步。说在起草的回执里，助手给用户看之前就能补。 */
+const tooFewCuts = ({ seconds, shots, filmShots }: RemakePace): string =>
+  ` Too few cuts: the film he gave you cuts ${filmShots} times in its first ${seconds}s, this one has ${shots} shots in ${seconds}s. Before showing it to him, split lines across more shots (at least ${Math.ceil(filmShots * LEAST_REMAKE_DENSITY)} cuts, counting cuts written inside one clip), each with its own framing and one visible action, not a person standing and talking.`;
 
 /** 给模型转述的一句话（英文，对模型说、带下一步）。`undefined` = 宿主没报落地结果，回执就不提画布。 */
 export function describeDraftCanvasLanding(landing: DraftCanvasLanding | undefined): string | undefined {
@@ -92,7 +106,7 @@ export function describeDraftCanvasLanding(landing: DraftCanvasLanding | undefin
     const linked = edgeCount > 0
       ? ` ${edgeCount} anchor-to-video connection${edgeCount === 1 ? " is" : "s are"} on the canvas; do not draw those connections again.`
       : "";
-    return `The draft is saved AND is already on the canvas: ${landing.nodes.length} node${landing.nodes.length === 1 ? "" : "s"} exist for it now (${ids}) and the user can see them. This edit did not start generation or incur a charge. Do not tell the user the canvas has no nodes, and do not create the same nodes again with canvas tools; edit the draft with update_shots and the nodes follow.${linked}${partial}`;
+    return `The draft is saved AND is already on the canvas: ${landing.nodes.length} node${landing.nodes.length === 1 ? "" : "s"} exist for it now (${ids}) and the user can see them. This edit did not start generation or incur a charge. Do not tell the user the canvas has no nodes, and do not create the same nodes again with canvas tools; edit the draft with update_shots and the nodes follow.${linked}${partial}${landing.sparse ? tooFewCuts(landing.sparse) : ""}`;
   }
   if (landing.reason === "document_plan") {
     return "The draft is saved as a plan on the user's document and is NOT on the canvas: the user places it with \"Place on canvas\" on that plan. This edit did not start generation or incur a charge. Do not say canvas nodes exist for it.";
@@ -119,6 +133,7 @@ type DraftShotLike = Readonly<{
   shotId: string;
   title?: string;
   role?: string;
+  anchorKind?: string;
   candidate: DraftCandidateLike;
   storyboard?: Readonly<{ carrier?: string; anchorIds?: readonly string[] }>;
 }>;
@@ -161,6 +176,7 @@ function draftShotsFromResult(result: unknown): DraftShotLike[] {
         shotId,
         ...(typeof entry.title === "string" && entry.title.trim() ? { title: entry.title.trim() } : {}),
         ...(typeof entry.role === "string" ? { role: entry.role } : {}),
+        ...(typeof entry.anchorKind === "string" ? { anchorKind: entry.anchorKind } : {}),
         candidate,
         ...(isRecord(entry.storyboard) ? { storyboard: entry.storyboard as DraftShotLike["storyboard"] } : {}),
       });
@@ -324,7 +340,8 @@ export function summarizeDraftedShotsForModel(result: unknown, operationId?: str
     return `- ${label} ${JSON.stringify(row.title)} (shotId=${row.shotId}): ${facts.filter(Boolean).join(", ")}`;
   }) : shots.map(({ shot, index }) => {
     const { candidate } = shot;
-    const label = shot.role === "anchor" ? `Anchor ${index + 1}` : `Shot ${index + 1}`;
+    // 静帧的号就是它那一镜的号加 `-frame`（`shotStillId`）：标题写明，助手才知道一起 generate 哪几个。
+    const label = shot.role !== "anchor" ? `Shot ${index + 1}` : isShotStill(shot) ? "Still" : `Anchor ${index + 1}`;
     const nodeId = nodeByShot.get(shot.shotId);
     const targetId = nodeId ? `shotId=${shot.shotId}, nodeId=${nodeId}` : `shotId=${shot.shotId}`;
     const handle = modelHandleOf({ vendor: candidate.providerId, modelId: candidate.modelId });

@@ -41,7 +41,7 @@ describe('改了哪几个字', () => {
 
   const shot = (prompt: string, sent?: string): Parameters<typeof textWhenShot>[0] => ({
     node: { id: 'n', kind: 'video', title: '', prompt, position: { x: 0, y: 0 }, ...(sent ? { result: { id: 'r', type: 'video', url: 'nomi-local://v.mp4', createdAt: 1, provenance: { prompt: sent } } } : {}) } as GenerationCanvasNode,
-    references: [{ url: 'nomi-local://ding.png', kind: 'image', name: '老叮' }], text: prompt,
+    references: [{ url: 'nomi-local://ding.png', kind: 'image', name: '老叮', given: false }], text: prompt,
   })
   it('拍过又改：给得出拍的时候那段；没拍过、没改过都没有', () => {
     expect(textWhenShot(shot('夜里，老叮跳起来', '清早，@image1跳起来'))).toBe('清早，老叮跳起来')

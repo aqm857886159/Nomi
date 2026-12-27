@@ -42,6 +42,13 @@ describe('照这条片子拍的新片', () => {
     expect([a.duration, a.text, a.references.map(reference => reference.name)]).toEqual([2.5, '知时 立在台面上', ['知时']])
   })
 
+  it('这一镜的静帧单独放，不冒充产品图：只连了静帧的一镜照样提醒没带图；算钱时静帧和它照着的人物图都在', () => {
+    const still = { id: 'still', kind: 'image', title: '', prompt: '第一眼', position: { x: 0, y: 0 }, status: 'idle', meta: { anchorKind: 'frame' } } as GenerationCanvasNode
+    const edges = [carry('a'), carry('still'), { id: 'e-still', source: 'still', target: 'b', mode: 'reference' as const }]
+    const remade = selectRemadeShots('table', rows, [product, still, shot('a', 1, ['r1']), shot('b', 2, ['r2'])], edges)
+    expect(remade.map(item => [item.still?.id, item.references.length, item.bare, item.pictures])).toEqual([[undefined, 1, false, ['product']], ['still', 0, true, ['still', 'product']]])
+  })
+
   it('连着的产品图还没出来也算带着，不误报', () => {
     const waiting = { ...product, status: 'running' as const, result: undefined }
     const [a] = selectRemadeShots('table', rows, [waiting, shot('a', 1, ['r1'])], [{ ...carry('a') }])

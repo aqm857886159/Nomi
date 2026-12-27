@@ -17,7 +17,7 @@
 //
 // 所以这里给的是「整只搬」而不是「列举」：投影镜头时 spread `envelopeOf(shot)`，别再手写列表。
 import type { PlanShot } from "./storyboard/storyboardPlan";
-import type { VisualAnchorKind } from "./visualAnchorKind";
+import { isShotStill, takesPlanCards, type PlanCardKind } from "./visualAnchorKind";
 
 // 加字段时只改本文件的类型 + 键名常量，两者由下面那行编译期断言钉在一起，漏改当场报错。
 
@@ -37,9 +37,10 @@ type EnvelopeBase = {
 
 /**
  * `anchor` = 定妆/场景参考图（先生成、并拦住后面的视频镜）。`anchorKind` 是起草准入读一次、写进来的视觉锚种类
- * （只有会落成参考卡的角色 / 场景 / 道具才有；文本锚、style 不写）：落地据它建角色 / 场景节点或道具图节点。
+ * （只有会落成参考卡的角色 / 场景 / 道具，和一镜的静帧才有；文本锚、style 不写）：落地据它建角色 / 场景节点或图片节点。
+ * `anchorIds` 只有静帧有：它照着那一镜的人物卡出。
  */
-type AnchorShotEnvelope = EnvelopeBase & { role: "anchor"; anchorKind?: VisualAnchorKind };
+type AnchorShotEnvelope = EnvelopeBase & { role: "anchor"; anchorKind?: PlanCardKind; anchorIds?: readonly string[] };
 
 /**
  * `shot`（或缺省）= 视频镜。`anchorIds` = 起草准入解析后的、本镜引用的视觉锚的 shotId（只作落地的输入：
@@ -72,7 +73,7 @@ void _envelopeKeysAreExhaustive;
 
 /**
  * 把信封整只搬过去（只带真正有值的可选字段，形状与各处手写版逐字节一致）。
- * **任何投影镜头的地方都用它**——手写列表下一次还会漏。按支搬：锚支只带锚种类，视频支只带锚 id。
+ * **任何投影镜头的地方都用它**——手写列表下一次还会漏。按支搬：锚支带锚种类（静帧另带它照着的人物卡），视频支带锚 id。
  */
 export function generationShotEnvelopeOf(shot: GenerationShotEnvelope): GenerationShotEnvelope {
   const base = {
@@ -80,14 +81,15 @@ export function generationShotEnvelopeOf(shot: GenerationShotEnvelope): Generati
     ...(shot.included !== undefined ? { included: shot.included } : {}),
     ...(shot.title ? { title: shot.title } : {}),
   };
+  const cards = takesPlanCards(shot) && shot.anchorIds?.length ? { anchorIds: [...shot.anchorIds] } : {};
   if (shot.role === "anchor") {
-    return { ...base, role: "anchor", ...(shot.anchorKind ? { anchorKind: shot.anchorKind } : {}) };
+    return { ...base, role: "anchor", ...(shot.anchorKind ? { anchorKind: shot.anchorKind } : {}), ...cards };
   }
   return {
     ...base,
     ...shotAuthorFields(shot),
     ...(shot.role ? { role: shot.role } : {}),
-    ...(shot.anchorIds && shot.anchorIds.length > 0 ? { anchorIds: [...shot.anchorIds] } : {}),
+    ...cards,
   };
 }
 
@@ -95,6 +97,7 @@ export function generationShotEnvelopeOf(shot: GenerationShotEnvelope): Generati
 export function withShotAuthorFields<T extends GenerationShotEnvelope>(shot: T, patch?: ShotAuthorPatch): T {
   if (!patch) return shot;
   const named = patch.title ? { ...shot, title: patch.title } : shot;
+  if (isShotStill(named)) return patch.anchorIds ? { ...named, anchorIds: [...patch.anchorIds] } : named;
   if (named.role === "anchor") return named;
   const result = { ...named } as T & VideoShotEnvelope;
   if (patch.sceneId) result.sceneId = patch.sceneId;

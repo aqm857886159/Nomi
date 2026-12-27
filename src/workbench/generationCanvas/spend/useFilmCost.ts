@@ -10,7 +10,7 @@ import { priceLinesText, type SendCostPrinted } from './sendCostFormat'
 import { useSendCostUnit } from './sendCostUnitStore'
 import { useNodesPricePreview, usePricePreview } from './useNodePricePreview'
 
-export type FilmShot = Readonly<{ node: GenerationCanvasNode; dropped: boolean; references: readonly Readonly<{ sourceNodeId?: string }>[] }>
+export type FilmShot = Readonly<{ node: GenerationCanvasNode; dropped: boolean; pictures: readonly string[] }>
 
 /** 读原片这一笔：读一镜问的是哪份请求、一共读几镜、还有没有另外付费的转写。 */
 export type FilmReading = Readonly<{ request: VendorPriceRequest | null; shots: number; paidTranscript: boolean }>
@@ -31,7 +31,7 @@ export type FilmCost = Readonly<{
 export function useFilmCost(film: readonly FilmShot[], reading: FilmReading): FilmCost | undefined {
   const { t, i18n } = useTranslation()
   const [unit] = useSendCostUnit()
-  const sources = React.useMemo(() => [...new Set(film.flatMap((shot) => shot.references.flatMap((reference) => reference.sourceNodeId ?? [])))], [film])
+  const sources = React.useMemo(() => [...new Set(film.flatMap((shot) => shot.pictures))], [film])
   const painted = useGenerationCanvasStore(useShallow((state) => sources.map((id) => selectCanvasNodeById(state, id)).filter(isPaintedReference)))
   const nodes = React.useMemo(() => [...film.map((shot) => shot.node), ...painted], [film, painted])
   const prices = useNodesPricePreview(React.useMemo(() => nodes.map((node) => node.id), [nodes]))
@@ -39,7 +39,7 @@ export function useFilmCost(film: readonly FilmShot[], reading: FilmReading): Fi
   const readingPending = perShot.pending && !perShot.quote
   return React.useMemo(() => {
     if (!prices || prices.length !== nodes.length || readingPending) return undefined
-    const used = new Set(film.filter((shot) => !shot.dropped).flatMap((shot) => [shot.node.id, ...shot.references.map((reference) => reference.sourceNodeId)]))
+    const used = new Set(film.filter((shot) => !shot.dropped).flatMap((shot) => [shot.node.id, ...shot.pictures]))
     const costs = nodes.flatMap((node, index) => used.has(node.id) ? [{ shot: index < film.length, ...nodeCost(node, prices[index]!) }] : [])
     const readOne = { vendorKey: perShot.vendorKey ?? '', price: perShot.quote }
     const { lines, total, atLeast } = priceLinesText([

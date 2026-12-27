@@ -6,7 +6,7 @@ import { shotRuns, summarizeRemake } from './remadeSummary'
 
 const rows: ShotTableRowView[] = Array.from({ length: 9 }, (_, i) => ({ id: `r${i + 1}`, index: i + 1, duration: 2.5, start: i * 2.5, end: (i + 1) * 2.5, prompt: '', cells: { visual: i > 5 ? '讲证书' : `第${i + 1}个画面` } }))
 const shot = (number: number, from: number[], extra: Partial<RemadeShot> = {}): RemadeShot => ({
-  node: { id: `n${number}` } as GenerationCanvasNode, number, source: rows.filter((row) => from.includes(row.index)), references: [], text: '', duration: 3, dropped: false, unshot: true, bare: false, ...extra,
+  node: { id: `n${number}` } as GenerationCanvasNode, number, source: rows.filter((row) => from.includes(row.index)), references: [], pictures: [], text: '', duration: 3, dropped: false, unshot: true, bare: false, ...extra,
 })
 
 describe('留了几段、砍了几段', () => {

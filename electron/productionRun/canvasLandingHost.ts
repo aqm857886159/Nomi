@@ -19,6 +19,7 @@ import type { GenerationShotKind } from "../shared/generationShotKind";
 import type { ProductionRun } from "./productionRunTypes";
 import { ProductionRunRevisionConflictError } from "./productionRunRepository";
 import type { DraftCanvasLanding, GenerationEditEffect } from "../shared/agentLane/draftCanvasLanding";
+import type { RemakePace } from "../shared/canvas/remake";
 import { openProjectLease, type LandingProjectAccess, type LandingProjectLease } from "./landingProjectAccess";
 
 export type CanvasLandingHostDeps = {
@@ -82,7 +83,7 @@ export type CanvasLandingHost = {
 };
 
 /** 纯函数：一份 Run + 项目开没开着 → 它此刻在画布上的真实状态。 */
-type LandingFacts = { edges: ReadonlyArray<{ source: string; target: string }>; effects: GenerationEditEffect[] };
+type LandingFacts = { edges: ReadonlyArray<{ source: string; target: string }>; effects: GenerationEditEffect[]; sparse?: RemakePace };
 function draftCanvasLandingOfRun(run: ProductionRun, projectOpen: boolean, facts?: LandingFacts): DraftCanvasLanding | undefined {
   const plan = run.generationPlan;
   if (!plan) return undefined;
@@ -94,7 +95,8 @@ function draftCanvasLandingOfRun(run: ProductionRun, projectOpen: boolean, facts
     shot.shotId === item.shotId && shot.nodeId === item.nodeId && shot.candidate.revision === item.revision)) : undefined;
   if (nodes.length > 0) return { state: "placed", nodes, shotCount: shots.length,
     ...(facts ? { edges: facts.edges.map(edge => ({ anchorNodeId: edge.source, shotNodeId: edge.target })) } : {}),
-    ...(editEffects?.length ? { editEffects } : {}) };
+    ...(editEffects?.length ? { editEffects } : {}),
+    ...(facts?.sparse ? { sparse: facts.sparse } : {}) };
   if (run.origin.sourceDocument) return { state: "not_placed", reason: "document_plan" };
   return { state: "not_placed", reason: projectOpen ? "not_landed" : "project_closed" };
 }
@@ -175,7 +177,7 @@ export function createCanvasLandingHost(deps: CanvasLandingHostDeps): CanvasLand
   ): CanvasLandingDeps => ({
     requestRenderer: deps.requestRenderer,
     projectRoot: deps.resolveProjectRoot(projectId),
-    anchorEdgesReported: (edges, effects) => { landingByRun.set(runKey(projectId, landing.runId), { edges, effects }); },
+    anchorEdgesReported: (edges, effects, sparse) => { landingByRun.set(runKey(projectId, landing.runId), { edges, effects, ...(sparse ? { sparse } : {}) }); },
     planName: landing.authoring?.title ?? landing.brief?.goal,
     ...(deps.resolveReferenceUrl ? { resolveReferenceUrl: deps.resolveReferenceUrl } : {}),
     ...(resolveNodeKind ? { resolveNodeKind } : {}),

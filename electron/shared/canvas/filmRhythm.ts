@@ -12,6 +12,8 @@ export type FilmRhythm = {
   secondsPerShotByThird: [number, number, number];
   /** 前 3 秒里有几镜。 */
   shotsInFirst3Seconds: number;
+  /** 前 15、30、60 秒各切了几镜，片子有多长给到多长：新片做成那么长，切得有没有它密，拿这几个数对。 */
+  shotsInOpening: { seconds: number; shots: number }[];
   /** 有人说话的那些镜头里，平均每秒说几个字（中日韩按字、别的按词）；整条没人说话就没有这一项。 */
   spokenPerSecond?: number;
   /** 最长一段没人说话，从第几秒到第几秒；不到 1 秒的停顿不算。 */
@@ -27,6 +29,9 @@ const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hang
 /** 中日韩一个字算一个，拉丁字母和数字连成一串算一个；标点不算。 */
 const spokenCount = (text: string) =>
   (text.match(CJK)?.length ?? 0) + (text.replace(CJK, " ").match(/[\p{L}\p{N}]+(?:['’]\p{L}+)*/gu)?.length ?? 0);
+
+/** 开头这么多秒里切了几镜。 */
+export const shotsWithin = (rows: readonly Pick<Shot, "startSeconds">[], seconds: number): number => rows.filter((row) => row.startSeconds < seconds).length;
 
 /** 没有镜头（还没拆、没拆成）就没有节奏可言。 */
 export function filmRhythm(rows: readonly Shot[]): FilmRhythm | undefined {
@@ -56,7 +61,8 @@ export function filmRhythm(rows: readonly Shot[]): FilmRhythm | undefined {
   return {
     secondsPerShot: averageLength(shots),
     secondsPerShotByThird: [third(0), third(1), third(2)],
-    shotsInFirst3Seconds: shots.filter((shot) => shot.startSeconds < 3).length,
+    shotsInFirst3Seconds: shotsWithin(shots, 3),
+    shotsInOpening: [15, 30, 60].filter((seconds) => seconds <= total).map((seconds) => ({ seconds, shots: shotsWithin(shots, seconds) })),
     ...(spoken && spokenSeconds > 0 ? { spokenPerSecond: oneDecimal(spoken / spokenSeconds) } : {}),
     // 整条都没人说话时「最长一段」就是全片，说了等于没说。
     ...(spoken && longest.endSeconds - longest.startSeconds >= 1 ? { longestSilence: longest } : {}),

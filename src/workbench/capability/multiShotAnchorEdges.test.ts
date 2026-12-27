@@ -80,6 +80,21 @@ describe('#5/#8 落地后画布上有「锚 → 视频」的边', () => {
   })
 })
 
+describe('每镜的静帧（起草时写了首帧提示词）', () => {
+  it('落成一张图，跟着那一镜叫名字：人物 → 静帧 → 视频连上，不当定妆卡、不占镜号', async () => {
+    const still: MaterializeShotInput = { shotId: 's-1-frame', role: 'anchor', kind: 'image', anchorKind: 'frame', anchorIds: ['a-char'], prompt: '竖幅特写', candidate: { candidateId: 'c-still', revision: 1 } }
+    const landed = await materializeShots({ materializationOperationId: OP, runId: 'run-1', shots: [anchor('a-char', 'character', '老叮'), { ...video('s-1', ['s-1-frame', 'a-char']), title: '老叮登场' }, still] })
+    const [person, frame, shot] = ['a-char', 's-1-frame', 's-1'].map((id) => nodeOf(landed, id)) as [ReturnType<typeof nodeOf>, ReturnType<typeof nodeOf>, ReturnType<typeof nodeOf>]
+    expect(frame.kind).toBe('image')
+    expect(frame.title).toContain('老叮登场')
+    expect(isVisualAnchorNode(frame)).toBe(false)
+    const pairs = state().edges.map((edge) => [edge.source, edge.target])
+    expect(pairs).toHaveLength(3)
+    expect(pairs).toEqual(expect.arrayContaining([[person.id, frame.id], [frame.id, shot.id], [person.id, shot.id]]))
+    expect(frame.meta?.referenceSheet).toBe(true)
+  })
+})
+
 describe('#6 文本锚、没落成节点的锚、未知锚 id 不连', () => {
   it('锚 id 指向不存在的镜头 / 不是视觉锚的镜头：不连、不抛', async () => {
     const textAnchor: MaterializeShotInput = { shotId: 'a-style', role: 'anchor', kind: 'image', prompt: '胶片质感', candidate: { candidateId: 'c-style', revision: 1 } }

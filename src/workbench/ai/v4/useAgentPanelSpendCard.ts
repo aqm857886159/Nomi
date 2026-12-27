@@ -37,7 +37,7 @@ import { nodePointerSummaryFacts } from '../pointer/nodePointerFace'
 import { revealNodeFromChat } from '../pointer/revealNodeFromChat'
 import { carriedReferences, shotsLeftWithoutReferences } from '../../generationCanvas/model/referenceInputSlots'
 import { setShotDropped } from '../../generationCanvas/nodes/shotTable/shotTableActions'
-import { isDroppedShot, shotLearnedFrom } from '../../../../electron/shared/canvas/remake'
+import { droppedNodeIds, shotLearnedFrom } from '../../../../electron/shared/canvas/remake'
 import { projectSpendCard, spendCardStoppedMessage, type SpendCardModel, type SpendCardShotFacts } from './agentPanelSpendCard'
 import { spendActionFailureCopy, type SpendActionOutcome } from './spendCardFailure'
 import { missingCardReasonOfUnreadable, missingInterventionCard } from './missingInterventionCard'
@@ -95,14 +95,11 @@ function precheckSignature(state: CanvasTables, ids: string, memo: { current: Si
   })
 }
 
-/** 他在拆解表里说了「不拍了」的那几个节点。 */
+/** 他在拆解表里说了「不拍了」的那几个节点，和只给它们用的静帧。 */
 function droppedSignature(state: CanvasTables, ids: string, memo: { current: SignatureMemo | null }): string {
   return memoSignature(state, ids, memo, () => {
-    const byId = new Map(state.nodes.map((node) => [node.id, node]))
-    return ids.split('\n').filter((id) => {
-      const node = byId.get(id)
-      return node ? isDroppedShot(node, (other) => byId.get(other)) : false
-    }).join('\n')
+    const dropped = droppedNodeIds(state.nodes, state.edges)
+    return ids.split('\n').filter((id) => dropped.has(id)).join('\n')
   })
 }
 
@@ -343,16 +340,21 @@ export function useAgentPanelSpendCard(read: PendingSpendRead | undefined): Agen
   // 出价来之前就划掉的、卡开着的时候在表里划掉 / 找回的，走的都是这一处。宿主不收就留个日志：卡上已经不数它，交接那一步也不发它。
   // 一份出价里每一镜只问一次：改成了主进程会推一份新的来，没改成也不追着问。
   const mirrored = React.useRef(new WeakMap<PendingSpendConfirm, Set<string>>())
+  // 静帧跟着它那一镜去掉、跟着找回；他自己在卡上去掉的静帧不替他放回来。
+  const followed = React.useRef(new Set<string>())
   React.useEffect(() => {
     if (!pending || !canvasReady || busy) return
     const card = pending.shots.find((shot, index) => {
       const node = nodes[index]
-      if (!node || !shotLearnedFrom(node.meta)) return false
-      const behind = droppedIds.has(node.id) ? shot.offer === 'undecided' || shot.offer === 'not_sent' : shot.offer === 'removed'
+      if (!node) return false
+      const behind = droppedIds.has(node.id)
+        ? shot.offer === 'undecided' || shot.offer === 'not_sent'
+        : shot.offer === 'removed' && (Boolean(shotLearnedFrom(node.meta)) || followed.current.has(shot.shotId))
       return behind && !mirrored.current.get(pending)?.has(shot.shotId)
     })
     if (!card) return
     const removing = card.offer !== 'removed'
+    followed.current[removing ? 'add' : 'delete'](card.shotId)
     mirrored.current.set(pending, (mirrored.current.get(pending) ?? new Set()).add(card.shotId))
     void (removing ? productionRunApi.removeSpendShot : productionRunApi.restoreSpendShot)(pending.projectId, pending.operationId, pending.quoteId, card.shotId, cardIdentity(pending))
       .then((result) => { if (!result.ok) logRendererWarn('spend-drop-not-mirrored', { code: result.message ?? result.code, reason: result.reason }) })

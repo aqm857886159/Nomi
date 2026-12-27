@@ -11,6 +11,11 @@ it("开头切得快、后面慢：分三段说，不拿一个平均数抹平", (
   expect(rhythm).toMatchObject({ secondsPerShot: 2.4, secondsPerShotByThird: [1.3, 4, 4], shotsInFirst3Seconds: 3, shotsWithScreenText: 1 });
 });
 
+it("片子多长就给到多长：40 秒的片子给前 15、30 秒各几镜，不给前 60 秒", () => {
+  const rhythm = filmRhythm(Array.from({ length: 20 }, (_, index) => shot(index * 2, index * 2 + 2)))!;
+  expect(rhythm.shotsInOpening).toEqual([{ seconds: 15, shots: 8 }, { seconds: 30, shots: 15 }]);
+});
+
 it("一句话跨了两镜：第二镜格子空着，但嘴没停，不算没人说话", () => {
   const rhythm = filmRhythm([
     shot(0, 2, "你平时刷牙，刷几秒？"), shot(2, 4, "", { carriedOver: true }), shot(4, 7), shot(7, 9), shot(9, 10, "OK, 十几二十秒"),

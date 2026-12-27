@@ -1989,6 +1989,7 @@ export const zhGenerationCommon = {
       groupName: '组·{{name}}',
       groupFallbackName: '组',
       shotFallbackTitle: '镜头 {{shot}}',
+      stillTitle: '{{shot}} · 静帧',
       // 没点就不叫排队中：卡正摆着它 → 等你确认；从没被批过、也没人在问 → 还没生成（都不转圈）。
       awaitingConfirmation: '等你确认',
       notGenerated: '还没生成',
@@ -4076,6 +4077,7 @@ export const enGenerationCommon = {
       groupName: 'Group · {{name}}',
       groupFallbackName: 'Group',
       shotFallbackTitle: 'Shot {{shot}}',
+      stillTitle: '{{shot}} · still',
       // Not clicked means not queued: on the card → waiting for the user; never approved and nobody asking → not generated.
       awaitingConfirmation: 'Waiting for you',
       notGenerated: 'Not generated',

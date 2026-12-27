@@ -24,7 +24,7 @@ import { mergeNamedParameters, parameterChanges } from "../shared/generationPara
 import type { ReferenceDemand } from "../shared/canvas/edgeAdmission";
 import { filmAndClipSeconds, type ShotLearnedFrom } from "../shared/storyboard/storyboardPlan";
 import { paramSeconds } from "../shared/videoCapabilities/paramValue";
-import { resolveAnchorIds } from "../shared/visualAnchorKind";
+import { isShotStill, resolveAnchorIds } from "../shared/visualAnchorKind";
 import { resolveGenerationPatchTarget } from "../productionRun/productionGenerationPlanEdits";
 
 type RevisionItem = ShotRevision["items"][number];
@@ -400,16 +400,17 @@ export async function executeCanvasPlanPatchBatch<Op extends {
       // 照着片子拍的一镜改秒数，改的是它在片子里占几秒；拍几秒跟着往上取整。
       const film = targetShot?.learnedFrom && filmAndClipSeconds(targetShot.learnedFrom, paramSeconds(patchRest.parameters));
       if (film?.clipSeconds) userPatch.parameters = { ...userPatch.parameters, duration: film.clipSeconds };
+      const still = isShotStill(targetShot);
       const resolved = resolvePlanPatch({
         baseCandidate, role: targetShot?.role,
-        storyboard: film?.clipSeconds ? { ...patchedStoryboard, learnedFrom: film.learnedFrom } : patchedStoryboard,
+        storyboard: still ? undefined : film?.clipSeconds ? { ...patchedStoryboard, learnedFrom: film.learnedFrom } : patchedStoryboard,
         userPatch,
         resolveAsset: input.resolveAsset,
         registry: input.registry,
         videoModelCandidates: input.videoModelCandidates,
         ...(input.defaultModelForTaskKind ? { defaultModelForTaskKind: input.defaultModelForTaskKind } : {}),
       });
-      const story = targetShot?.role === "anchor" ? undefined : resolved.storyboard;
+      const story = still ? patchedStoryboard : targetShot?.role === "anchor" ? undefined : resolved.storyboard;
       const envelope: PlanPatchEnvelope | undefined = targetShot && (story || title) ? {
         ...(title ? { title } : {}),
         ...shotAuthorFields(story),

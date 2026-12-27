@@ -54,6 +54,7 @@ describe("nomi_operation_plan shot addressing", () => {
     const operations = createProductionGenerationOperationStore(service);
     const handler = createGenerationPlanningHandler(withFixedCatalog({
       registry: mediaRegistry, operations, now,
+      defaultModelForTaskKind: (mode: string) => ({ moduleId: "generation.single-shot", providerId: "acme", modelId: "img-model", mode }),
       resolveModelPricing: () => ({ enabled: true, cost: 2, specCosts: [{ specKey: "duration:7", cost: 5, enabled: true }] }),
     }));
     const shots = ["opening", "close"].map((shotId, index) => ({
@@ -104,7 +105,8 @@ describe("nomi_operation_plan shot addressing", () => {
     expect(read()).toEqual(before);
     await edit({});
     const shot = read().generationPlan!.shots![1]!;
-    expect(shot).toMatchObject({ sceneId: "pier", keyframe: { enabled: true, prompt: "First" }, candidate: { parameters: { duration: 7 } } });
+    expect(shot).toMatchObject({ sceneId: "pier", anchorIds: ["close-frame"], candidate: { parameters: { duration: 7 } } });
+    expect(read().generationPlan!.shots!.at(-1)).toMatchObject({ shotId: "close-frame", role: "anchor", anchorKind: "frame", candidate: { prompt: "First" } });
     expect(shot.candidate).not.toHaveProperty("storyboard");
     expect(shot.candidate).not.toHaveProperty("sceneId");
     expect(shot.candidate).not.toHaveProperty("keyframe");

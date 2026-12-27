@@ -26,6 +26,7 @@ import { ASPECT_RATIO_ALIAS_KEY, isAspectRatioControl } from '../generationCanva
 import { stableHash } from '../adoption/adoptionProposalKey'
 import { resolveMentionReference } from '../generationCanvas/model/canvasReferenceConnection'
 import { isVisualAnchorNode } from '../generationCanvas/model/anchorBibleKeys'
+import { isShotStillNode } from '../../../electron/shared/visualAnchorKind'
 
 /** 一镜从起草写进节点的那一份意图：候选（模型身份 / 方式 / 变体 / 参数 / 参考）+ 提示词 + 标题。 */
 type LandedShotIntent = Readonly<ShotAuthorFields & { candidate?: LandedShotCandidate; prompt?: string; title?: string }>
@@ -307,7 +308,7 @@ export function projectAnchorEdges(input: {
       const state = useGenerationCanvasStore.getState()
       const source = sourceId ? state.nodes.find((candidate) => candidate.id === sourceId) : undefined
       const target = state.nodes.find((candidate) => candidate.id === input.nodeId)
-      if (!sourceId || !source || !target || !isVisualAnchorNode(source)) continue
+      if (!sourceId || !source || !target || !(isVisualAnchorNode(source) || isShotStillNode(source))) continue
       // 这一对已经有边（出图桥先连的、用户手拖的）：认它，不再连第二条；也不记进「Agent 连的」，之后拆锚时不动它。
       if (state.edges.some((edge) => edge.source === sourceId && edge.target === input.nodeId)) continue
       const route = resolveMentionReference(target, state.nodes, state.edges, 'image')
