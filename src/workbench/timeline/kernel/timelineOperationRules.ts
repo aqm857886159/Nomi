@@ -9,7 +9,7 @@ import type { PreviewAspectRatio } from '../../workbenchTypes'
 import type { TextFontId } from '../textFonts'
 import { BACKDROP_TRACK_ID, pictureRows, soundRows, trackAccepts, trackForClipType, type TimelineClip, type TimelineRowTarget, type TimelineState, type TimelineTextClip, type TimelineTransition } from '../timelineTypes'
 import { resolveTimelineTransitionFeedback, type TimelineTransitionFeedbackReason } from '../timelineVisualFeedback'
-import { applyTextLayout, freeTextSpan, requireTextRange, retimeText, written } from './timelineCaptions'
+import { applyTextLayout, atFreeSpan, requireTextRange, retimeText, written } from './timelineCaptions'
 import { allClipIds, bringIn, choose, findClip, layerOf, listed, mapMainRow, placeInRow, refuse, requireClip, requireDelta, requireFrame, requireTrack, shiftClip, takenIds, withClip, withTextClip, withTrackClips, withVisibleRange, without, type Kept, type KeptShots, type KeptTimeline } from './timelineClips'
 import { closeTime, dropBrokenSeams, followShots, itemsOf, openTime, shotsOf, shotUnder, uncovered } from './timelineFollow'
 import { blocksOf, lastEndOf, moveTo, nearestLegalStart, sourceLeft, withClipStartFrame, type Span } from './timelineGeometry'
@@ -151,7 +151,7 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
     }
     if (startFrame === undefined) return refuse('move_position_required', 'operation', `Nothing says where ${clipId} should go`)
     requireFrame(startFrame, 'operation.startFrame')
-    if (!('type' in clip)) return startFrame === clip.startFrame ? timeline : { ...timeline, textClips: insertInOrder(timeline.textClips, clip, startFrame).clips }
+    if (!('type' in clip)) return startFrame === clip.startFrame ? timeline : retimeText(timeline, clip, startFrame, startFrame + clip.endFrame - clip.startFrame)
     const { track } = requireClip(timeline, clipId), from = layerOf(timeline, track.id)
     // 这一行只有它自己，在它紧里面或紧外面新开一行等于没换。
     const beside = from !== undefined && layer !== undefined && (layer === from || layer === from + (from < 0 ? -1 : 1))
@@ -283,7 +283,7 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
       const { id, text, style, startFrame, endFrame, sourceNodeId } = operation
       if (takenIds(timeline).has(id)) refuse('text_id_conflict', 'operation.id', `${id} is already used`)
       requireTextRange(startFrame, endFrame)
-      const added = bringIn(withDefaultLook({ id, text, style, ...(sourceNodeId ? { sourceNodeId } : {}), ...freeTextSpan(timeline.textClips, startFrame, endFrame) }))
+      const added = atFreeSpan(timeline, bringIn(withDefaultLook({ id, text, style, ...(sourceNodeId ? { sourceNodeId } : {}), startFrame, endFrame })))
       return layout({ ...timeline, textClips: [...timeline.textClips, added] }, id)
     }
     const id = operation.clipId
@@ -352,10 +352,7 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
     const rest = { ...timeline, textClips: without(timeline.textClips, (clip) => loose.includes(clip)) }
     const tracks = rest.tracks.map((track) => track.clips.some((clip) => media.has(clip.id)) ? { ...track, clips: track.clips.map((clip) => media.has(clip.id) ? shiftClip(clip, delta) : clip) } : track)
     const moved = media.size > 0 ? dropBrokenSeams(rest, followShots(rest, { after: { ...rest, tracks }, rearranged: true }, notes)) : rest
-    return loose.reduce((next, clip) => {
-      const start = nearestLegalStart(next.textClips, clip.endFrame - clip.startFrame, clip.startFrame + delta)
-      return { ...next, textClips: [...next.textClips, withClipStartFrame(clip, start)] }
-    }, moved)
+    return loose.reduce((next, clip) => ({ ...next, textClips: [...next.textClips, atFreeSpan(next, shiftClip(clip, delta))] }), moved)
   },
   'mute-track'(timeline, { trackId, muted }) {
     const track = requireTrack(timeline, trackId, 'operation.trackId')

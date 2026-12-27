@@ -14,7 +14,7 @@ import { useGenerationCanvasStore } from '../../generationCanvas/store/generatio
 import { useWorkbenchStore } from '../../workbenchStore'
 import { selectViewedAspect, selectCompositionResolution } from '../composition'
 import { timelineRevision } from '../kernel/timelineKernel'
-import { drawTextBox } from '../textOverlayCanvas'
+import { drawnTextClips, drawTextBox } from '../textOverlayCanvas'
 import { timelineTimecodePrecise } from '../timelineTimecode'
 import { resolveTimelinePlaybackUrls, useSavedLinks } from '../timelinePlaybackUrl'
 import { executeTimelineReadTarget, previewTimelineEditPlan } from './timelineCapabilityTarget'
@@ -83,7 +83,7 @@ export async function readTimelineSurface({ input, projectId, signal }: {
 
   const { width, height } = manifest.profile
   const cells = pickFilmCells(tracks, range)
-  const captions = timeline.textClips.filter((clip) => clip.startFrame < endFrame && clip.endFrame > startFrame)
+  const captions = drawnTextClips(timeline, width, height).filter((clip) => clip.startFrame < endFrame && clip.endFrame > startFrame)
   const ruler = canvasOf(1, 1).context
   const textBoxes = captions.flatMap(({ id, style, ...clip }, index): FilmTextBox[] => {
     const box = drawTextBox(ruler, captions[index], width, height)

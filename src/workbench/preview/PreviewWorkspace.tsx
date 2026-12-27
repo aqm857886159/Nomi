@@ -211,7 +211,8 @@ export default function PreviewWorkspace({ active = true, agentDockRef, agentCor
   }, [fits, setRightCardFits])
   useApplyGroupLayout(stageGroupRef, stageWidth, frame ? [[STAGE_PANEL.source, frame.source.width], [STAGE_PANEL.preview, frame.preview]] : null)
   const landing = useWorkbenchStore((state) => state.timelineLanding)
-  const timelineHeight = columnHeight > 0 ? resolveEditingTimelineHeight(columnHeight, layout.timelineHeight, timelineHeightForRows(timeline, landing)) : 0
+  const captionRowsHeld = useWorkbenchStore((state) => state.timelineCaptionRowsHeld)
+  const timelineHeight = columnHeight > 0 ? resolveEditingTimelineHeight(columnHeight, layout.timelineHeight, timelineHeightForRows(timeline, landing, captionRowsHeld)) : 0
   useApplyGroupLayout(columnGroupRef, columnHeight, timelineHeight > 0 ? [
     [COLUMN_PANEL.stage, columnHeight - timelineHeight],
     [COLUMN_PANEL.timeline, timelineHeight],

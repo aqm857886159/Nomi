@@ -58,7 +58,7 @@ export function resolveActiveClipsAtFrame(timeline: TimelineState, frame: number
 export const pictureShownAt = (timeline: Pick<TimelineState, 'tracks'>, frame: number): TimelineClip | undefined =>
   pictureStack(timeline).reverse().flatMap((track) => track.clips).find((clip) => clip.startFrame <= frame && frame < clip.endFrame)
 
-export function resolveActiveTextClipsAtFrame(timeline: TimelineState, frame: number): TimelineTextClip[] {
+export function resolveActiveTextClipsAtFrame(timeline: { textClips?: readonly TimelineTextClip[] }, frame: number): TimelineTextClip[] {
   const targetFrame = toFiniteNonNegativeInteger(frame, 0)
   return (timeline.textClips ?? []).filter((clip) => clip.startFrame <= targetFrame && targetFrame < clip.endFrame)
 }

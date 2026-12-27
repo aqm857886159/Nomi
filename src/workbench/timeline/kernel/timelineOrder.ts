@@ -56,7 +56,8 @@ export function placeInOrder(timeline: KeptTimeline, { sequence, beforeClipId, s
     const holders = sounds.filter((clip) => clip.endFrame > soundAt && clip.startFrame < soundAt + lengthOf(true)).map((clip) => `${clip.id} (${clip.startFrame}-${clip.endFrame})`)
     notes.occupied = { code: 'place_occupied', severity: 'error', path: 'operation.startFrame', message: refusalText('place_occupied', `Sound from frame ${soundAt} would cover ${holders.join(', ')}`, fits) }
   }
-  const captioned = new Set(timeline.textClips.map((clip) => clip.sourceNodeId))
+  // 字幕认的素材会跟着它现在那一镜换，编号不会：两样有一样在，就是已经上过了。
+  const captioned = new Set(timeline.textClips.flatMap((clip) => [clip.sourceNodeId, clip.id]))
   // 一串里都是新来的，编号要和看不到的那些也不撞；撤销删节点按原编号放回，走的是 place 的另一种写法。
   const taken = takenIds(timeline)
   const used = sequence.map(({ clip }) => clip.id).find((id, index, ids) => taken.has(id) || ids.indexOf(id) !== index)
@@ -67,8 +68,8 @@ export function placeInOrder(timeline: KeptTimeline, { sequence, beforeClipId, s
     const lane = clip.type === 'audio' ? 'sound' : 'picture'
     const landed = withClipStartFrame(bringIn(clip), cursor[lane])
     cursor[lane] = landed.endFrame
-    // 字幕说的是正片那一条线；另放一行的画面不带自己的字幕来，免得和下面那一镜的撞上。
-    if (caption && !(over && lane === 'picture') && !captioned.has(caption.sourceNodeId)) {
+    // 字幕说的是正片那一条线：另放一行的画面是盖在上面的插图，不带自己的字幕来。
+    if (caption && !(over && lane === 'picture') && !captioned.has(caption.sourceNodeId) && !captioned.has(caption.id)) {
       const id = freeId(taken, caption.id)
       taken.add(id)
       captioned.add(caption.sourceNodeId)

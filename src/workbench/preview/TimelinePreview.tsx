@@ -19,6 +19,7 @@ import { PreviewControlBar } from './PreviewControlBar'
 import { framingOffsetFromDrag } from './previewMediaFraming'
 import { fitPreviewStageSize } from './previewStageLayout'
 import PreviewTextLayer from './PreviewTextLayer'
+import { drawnTextClips } from '../timeline/textOverlayCanvas'
 import type { PreviewAspectRatio } from '../workbenchTypes'
 import { PreviewAudioHost } from './PreviewMediaHost'
 import { usePreviewBgmPlayback } from './usePreviewBgmPlayback'
@@ -321,7 +322,9 @@ export default function TimelinePreview({
   }, [visibleMediaClip, visibleFraming.offsetX, visibleFraming.offsetY, framingClipId, setTimelineSelection, startEditSession, stageSize, setTimelineClipFraming])
 
   // 文字叠加层（字幕/标题卡）：当前帧 active 的文字 clip。怎么画、放哪见 PreviewTextLayer。
-  const activeTextClips = resolveActiveTextClipsAtFrame(timeline, shownFrameAt(timeline, playheadFrame))
+  const { width: filmWidth, height: filmHeight } = frameSize(exportResolution, aspectRatio), { tracks, textClips } = timeline
+  const drawnText = React.useMemo(() => drawnTextClips({ tracks, textClips }, filmWidth, filmHeight), [tracks, textClips, filmWidth, filmHeight])
+  const activeTextClips = resolveActiveTextClipsAtFrame({ textClips: drawnText }, shownFrameAt(timeline, playheadFrame))
   const visibleExportError = exportError && isProjectOpen(exportError.projectId) && exportFailureStands(exportError.failure, timeline) ? exportError : null
   return (
     <section className={cn(
@@ -401,7 +404,7 @@ export default function TimelinePreview({
         {stageSize && activeTextClips.length > 0 ? (
           <PreviewTextLayer
             clips={activeTextClips}
-            frame={frameSize(exportResolution, aspectRatio)}
+            frame={{ width: filmWidth, height: filmHeight }}
             stage={stageSize}
             selectedIds={selectedClipIds}
             editingId={editingTextId}

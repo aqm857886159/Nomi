@@ -1,5 +1,6 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
+import { captionRows } from './kernel/timelineCaptions'
 import { readTimeline } from './kernel/timelineReading'
 import { editTimeline, type TimelineOperation } from './kernel/timelineKernel'
 import { loadTimeline, saveTimeline, type KernelTimeline } from './kernel/timelineSavedForm'
@@ -85,6 +86,47 @@ describe('往空处拖，多出一行', () => {
     expect(rowTargetAt(rows, 'sound', 5)).toEqual({ layer: 0 })
     expect(rowTargetAt(rows, 'sound', 100)).toEqual({ layer: 1, insert: true })
     expect(rowTargetAt(rows, 'picture', 100)).toEqual({ layer: -1, insert: true })
+  })
+})
+
+describe('提上去的那一镜带着自己的字幕，谁都不动别人的字幕', () => {
+  const words = (id: string, startFrame: number, endFrame: number, extra = {}) => ({ id, text: id, style: 'caption', startFrame, endFrame, ...extra })
+  const told = (): KernelTimeline => loadTimeline({
+    ...saveTimeline(start(), null),
+    textClips: [words('ta', 5, 55), words('手写的', 62, 118), words('tc', 122, 178, { sourceNodeId: 'node-c' })],
+  }).timeline
+  const spoken = (timeline: TimelineState) => timeline.textClips.map(({ text, startFrame, endFrame }) => [text, startFrame, endFrame])
+  const over = (timeline: KernelTimeline) => edit(timeline, { kind: 'move', clipId: 'b', startFrame: 20, layer: 1, insert: true })
+  /** 从分镜把这一镜重新排一遍：镜头带着分镜里写的那句台词来。 */
+  const fromBoard = (id: string): TimelineOperation => ({ kind: 'place', sequence: [{ clip: { ...clip(`${id}-again`, 0, 60), sourceNodeId: `node-${id}` }, caption: { id: `storyboard-caption-node-${id}`, sourceNodeId: `node-${id}`, text: '分镜里的台词', style: 'caption' } }] })
+
+  it('提上去再拖回来：旁边两镜的字幕一帧没变，同一刻的两条都在；存盘重开也一样', () => {
+    const before = told(), up = over(before)
+    expect(spoken(up)).toEqual([['ta', 5, 55], ['手写的', 22, 78], ['tc', 62, 118]])
+    const reopened = loadTimeline(JSON.parse(JSON.stringify(saveTimeline(up, null)))).timeline
+    expect(spoken(reopened)).toEqual(spoken(up))
+    const back = edit(reopened, { kind: 'move', clipId: 'b', startFrame: 60, layer: 0 })
+    expect([spoken(back), drawn(back)]).toEqual([spoken(before), drawn(before)])
+  })
+
+  it('字幕行按需要变成两层：下面那一镜的在下层不动，提上去的在上层，互不遮挡；不叠就还是一层', () => {
+    expect(captionRows(told()).count).toBe(1)
+    const up = over(told()), { count, rowOf } = captionRows(up)
+    expect([count, ...up.textClips.map((item) => rowOf(item.id))]).toEqual([2, 0, 1, 0])
+    // 两层的各走各的：拖下面那条，上面那条不让。
+    const dragged = edit(up, { kind: 'text', action: 'time', clipId: 'ta', startFrame: 0, endFrame: 50 })
+    expect(spoken(dragged)).toEqual([['ta', 0, 50], ['手写的', 22, 78], ['tc', 62, 118]])
+  })
+
+  it('手写的那条认得自己那一镜以后，从分镜重排、重出、删这一镜，都不改它一个字，不多也不少一条', () => {
+    const up = over(told()), kept = (...operations: TimelineOperation[]) => edit(up, ...operations).textClips.filter((item) => item.text === '手写的' || item.text === '分镜里的台词').map((item) => item.text)
+    expect(up.textClips.find((item) => item.text === '手写的')).toMatchObject({ id: '手写的', sourceNodeId: 'node-b' })
+    expect(kept(fromBoard('b'))).toEqual(['手写的'])
+    expect(kept({ kind: 'remove', clipIds: ['b'] })).toEqual(['手写的'])
+    expect(kept({ kind: 'remove', clipIds: ['b'] }, fromBoard('b'))).toEqual(['手写的'])
+    const again = edit(up, { kind: 'replace', clipId: 'b', clip: { ...clip('b', 0, 60), sourceNodeId: 'node-new' } })
+    expect(spoken(again)).toEqual(spoken(up))
+    expect(spoken(edit(again, { kind: 'move', clipId: 'b', startFrame: 60, layer: 0 }))).toEqual(spoken(told()))
   })
 })
 

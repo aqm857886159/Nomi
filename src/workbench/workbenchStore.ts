@@ -411,6 +411,7 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
       timelineSnapGuide: null,
       timelineLanding: null,
       timelineTrimFrame: null,
+      timelineCaptionRowsHeld: 0,
     }))
   },
   setTimelinePlaying: (timelinePlaying) => {

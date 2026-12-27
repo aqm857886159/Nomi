@@ -37,7 +37,7 @@ import {
   type TimelineTrack,
   type TimelineTransition,
 } from '../timelineTypes'
-import { byStart, nearestLegalStart, type Span } from './timelineGeometry'
+import { byStart, type Span } from './timelineGeometry'
 import { freeId } from './timelineInspect'
 
 // 存盘那份（version 1，轨道类型写旧名 image / video / audio）和内存那份之间只在这里换算。
@@ -383,12 +383,7 @@ export function loadTimeline(saved?: unknown, legacy: { previewAspect?: unknown;
     ...builtIn.filter((track) => track.type === 'audio'),
     ...others.filter((track) => track.type === 'audio'),
   ]
-  const textClips = known(textRows).reduce<TimelineTextClip[]>((placed, clip) => {
-    const duration = Math.max(1, clip.endFrame - clip.startFrame)
-    const startFrame = nearestLegalStart(placed, duration, clip.startFrame)
-    placed.push({ ...clip, startFrame, endFrame: startFrame + duration })
-    return placed
-  }, [])
+  const textClips = known(textRows)
   const composition: Composition = {
     ...settings,
     aspects: [primary, ...otherAspects],

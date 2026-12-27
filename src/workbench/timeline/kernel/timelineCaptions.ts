@@ -1,9 +1,10 @@
 import { resolveCaptionLook, textLayoutPatchSchema, type TextLayoutPatch } from '../../../../electron/shared/agentCapabilities/timelineVisuals'
 import { viewedAspect } from '../composition'
 import { resolveOverlayTransform } from '../textLayout'
-import type { TimelineTextClip } from '../timelineTypes'
-import { refuse, withTextClip, type Kept, type KeptTimeline } from './timelineClips'
-import { lastEndOf, nearestLegalStart, type Span } from './timelineGeometry'
+import type { TimelineState, TimelineTextClip } from '../timelineTypes'
+import { layerOf, refuse, withTextClip, type Kept, type KeptTimeline } from './timelineClips'
+import { shotsOf, shotUnder } from './timelineFollow'
+import { byStart, lastEndOf, nearestLegalStart, withClipStartFrame } from './timelineGeometry'
 import { isFrame, isInteger } from './timelineInspect'
 import { insertInOrder } from './timelineOrder'
 import { isPortrait } from './timelineReading'
@@ -28,13 +29,46 @@ export function applyTextLayout(timeline: KeptTimeline, patchFor: (clip: Timelin
   return { ...timeline, textClips }
 }
 
-/** 字幕改时间：长短不变或新旧不挨着 = 整条挪走（按次序插入，与镜头和配音走同一条路）；其余 = 改长短，碰到相邻字幕停住。 */
+/** 它那一镜在第几层（主行和没有镜头的是 0，上面 1、2，下面 -1、-2）。同一层的字幕互相让，不同层的各走各的。 */
+function captionLayer(timeline: Pick<TimelineState, 'tracks'>): (caption: TimelineTextClip) => number {
+  const state = timeline as TimelineState, shots = shotsOf(state)
+  const layers = new Map(state.tracks.flatMap((track) => track.type === 'audio' ? [] : track.clips.map((clip) => [clip.id, layerOf(state, track.id) ?? 0] as const)))
+  return (caption) => layers.get(shotUnder(shots, caption)?.id ?? '') ?? 0
+}
+/** 别的字幕，按和这一条在不在同一层分开。 */
+function captionsAround(timeline: KeptTimeline, caption: TimelineTextClip): { beside: Kept<TimelineTextClip>[]; apart: Kept<TimelineTextClip>[] } {
+  const layer = captionLayer(timeline), own = layer(caption), others = timeline.textClips.filter((item) => item.id !== caption.id)
+  return { beside: others.filter((item) => layer(item) === own), apart: others.filter((item) => layer(item) !== own) }
+}
+
+type CaptionRows = { count: number; rowOf: (id: string) => number }
+const rowsKnown = new WeakMap<readonly TimelineTextClip[], { tracks: TimelineState['tracks']; rows: CaptionRows }>()
+/** 字幕行要画几层，哪条在第几层（0 在最下面）。同一刻叠着才多一层：主行那一镜的先占下层，离主行越远越往上。时间轴、大画面、成片和去剪映都照它。 */
+export function captionRows({ tracks, textClips }: Pick<TimelineState, 'tracks' | 'textClips'>): CaptionRows {
+  const known = rowsKnown.get(textClips)
+  if (known?.tracks === tracks) return known.rows
+  const sorted = [...textClips].sort(byStart), lanes: TimelineTextClip[][] = [], placed = new Map<string, number>()
+  if (sorted.every((clip, index) => index === 0 || sorted[index - 1].endFrame <= clip.startFrame)) lanes.push(sorted)
+  else {
+    const layer = captionLayer({ tracks })
+    for (const { clip } of sorted.map((clip) => ({ clip, out: Math.abs(layer(clip)) })).sort((left, right) => left.out - right.out)) {
+      const free = lanes.findIndex((lane) => lane.every((other) => other.endFrame <= clip.startFrame || clip.endFrame <= other.startFrame))
+      const at = free < 0 ? lanes.push([]) - 1 : free
+      lanes[at].push(clip)
+      placed.set(clip.id, at)
+    }
+  }
+  const rows: CaptionRows = { count: textClips.length > 0 ? lanes.length : 0, rowOf: (id) => placed.get(id) ?? 0 }
+  rowsKnown.set(textClips, { tracks, rows })
+  return rows
+}
+
+/** 字幕改时间：长短不变或新旧不挨着 = 整条挪走（按次序插入，与镜头和配音走同一条路）；其余 = 改长短，碰到同一层相邻的字幕停住。 */
 export function retimeText(timeline: KeptTimeline, clip: Kept<TimelineTextClip>, startFrame: number, endFrame: number): KeptTimeline {
-  const duration = endFrame - startFrame
-  if (duration === clip.endFrame - clip.startFrame || endFrame <= clip.startFrame || startFrame >= clip.endFrame) return { ...timeline, textClips: insertInOrder(timeline.textClips, clip, startFrame, duration).clips }
-  const others = timeline.textClips.filter((item) => item.id !== clip.id)
-  const previousEnd = lastEndOf(others.filter((item) => item.startFrame < clip.startFrame))
-  const nextStart = others.reduce((start, item) => item.startFrame >= clip.startFrame ? Math.min(start, item.startFrame) : start, Number.MAX_SAFE_INTEGER)
+  const duration = endFrame - startFrame, { beside, apart } = captionsAround(timeline, clip)
+  if (duration === clip.endFrame - clip.startFrame || endFrame <= clip.startFrame || startFrame >= clip.endFrame) return { ...timeline, textClips: [...apart, ...insertInOrder(beside, clip, startFrame, duration).clips] }
+  const previousEnd = lastEndOf(beside.filter((item) => item.startFrame < clip.startFrame))
+  const nextStart = beside.reduce((start, item) => item.startFrame >= clip.startFrame ? Math.min(start, item.startFrame) : start, Number.MAX_SAFE_INTEGER)
   return withTextClip(timeline, clip.id, { startFrame: Math.max(startFrame, Math.min(clip.startFrame, previousEnd)), endFrame: Math.min(endFrame, Math.max(clip.endFrame, nextStart)) })
 }
 
@@ -42,8 +76,9 @@ export function requireTextRange(startFrame: number, endFrame: number): void {
   if (!isFrame(startFrame) || !isInteger(endFrame) || endFrame <= startFrame) refuse('text_time_invalid', 'operation', `Text cannot run from ${startFrame} to ${endFrame}`)
 }
 
-/** 字幕想放的地方被占着，就滑到最近的空位。 */
-export function freeTextSpan(others: readonly TimelineTextClip[], startFrame: number, endFrame: number): Span {
-  const start = nearestLegalStart(others, endFrame - startFrame, startFrame)
-  return { startFrame: start, endFrame: start + endFrame - startFrame }
+/** 放到想放的地方；同一层那儿已经有一条，就滑到最近的空位。 */
+export function atFreeSpan(timeline: KeptTimeline, caption: Kept<TimelineTextClip>): Kept<TimelineTextClip> {
+  const startIn = (others: readonly TimelineTextClip[]) => nearestLegalStart(others, caption.endFrame - caption.startFrame, caption.startFrame)
+  if (startIn(timeline.textClips) === caption.startFrame) return caption
+  return withClipStartFrame(caption, startIn(captionsAround(timeline, caption).beside))
 }

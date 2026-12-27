@@ -16,6 +16,7 @@ export type TimelineDragSlice = {
   timelineLanding: TimelineLanding | null
   /** 正裁着的那一头是第几帧：这时大画面看的是它，不是播放头那一帧；播放头不动。 */
   timelineTrimFrame: number | null
+  timelineCaptionRowsHeld: TimelineHost['timelineCaptionRowsHeld']
   /** target 不写就留在自己那一行。 */
   dragTimelineClipTo: (clipId: string, startFrame: number, target?: TimelineRowTarget) => void
   /** 键盘和右键：原地换到上一行、下一行，外面没有行就多开一行。 */
@@ -38,6 +39,7 @@ export const createTimelineDragSlice: StateCreator<DragHostState, [['zustand/sub
   timelineSnapGuide: null,
   timelineLanding: null,
   timelineTrimFrame: null,
+  timelineCaptionRowsHeld: 0,
   dragTimelineClipTo: (clipId, startFrame, target) => set(state => {
     const edit = commitTimelineEdit(state, [{ kind: 'move', clipId, startFrame: clampInteger(startFrame, 0), ...target }], { whileDragging: true })
     const timelineLanding = nextLanding(state.timelineLanding, { clipId, before: state.timelineHistory.gestureBase() ?? state.timeline, after: edit?.timeline ?? state.timeline })

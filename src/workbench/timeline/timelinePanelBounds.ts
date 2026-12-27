@@ -1,3 +1,4 @@
+import { captionRows } from './kernel/timelineCaptions'
 import type { TimelineEdge, TimelineLanding } from './timelineLanding'
 import { drawnRows, type TimelineState } from './timelineTypes'
 
@@ -55,9 +56,14 @@ type RowsShown = { timeline: Pick<TimelineState, 'tracks'>; timelineLanding?: Ti
 const trackRowsHeight = ({ timeline, timelineLanding }: RowsShown): number =>
   [...drawnRows(timelineLanding?.before ?? timeline).map(({ role }) => TIMELINE_ROW_HEIGHT[role]), ...(timelineLanding?.rooms ?? []).map(newRowHeight)].reduce((sum, height) => sum + height + TIMELINE_ROW_GAP, 0)
 
+/** 字幕行的第 row 层（0 在最下面）离这一行的底有多远；画 count 层一共多高，就是最上面那层再加它自己。 */
+export const captionRowBottom = (row: number): number => row * (TIMELINE_ROW_HEIGHT.text + TIMELINE_ROW_GAP)
+export const captionRowsHeight = (count: number): number => count > 0 ? captionRowBottom(count - 1) + TIMELINE_ROW_HEIGHT.text : 0
+
 /** 预览页那条贴着内容要多高：有内容的轨加字幕，每一行都看得见、下面不空。一行都没有是 0，高度由空状态自己定。 */
-export function timelineHeightForRows(timeline: Pick<TimelineState, 'tracks' | 'textClips'>, timelineLanding?: TimelineLanding | null): number {
-  const rows = trackRowsHeight({ timeline, timelineLanding }) + (timeline.textClips.length > 0 ? TIMELINE_ROW_HEIGHT.text + TIMELINE_ROW_GAP : 0)
+export function timelineHeightForRows(timeline: Pick<TimelineState, 'tracks' | 'textClips'>, timelineLanding?: TimelineLanding | null, captionRowsHeld = 0): number {
+  const captions = captionRowsHeight(Math.max(captionRows(timeline).count, captionRowsHeld))
+  const rows = trackRowsHeight({ timeline, timelineLanding }) + (captions && captions + TIMELINE_ROW_GAP)
   return rows && rows - TIMELINE_ROW_GAP + TIMELINE_PREVIEW_CHROME
 }
 

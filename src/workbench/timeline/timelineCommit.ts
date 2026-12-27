@@ -1,6 +1,7 @@
 import equal from 'fast-deep-equal'
 import type { createTimelineHistory } from '../history/historyMiddleware'
 import { sameAspects, withFirstVisualAspect } from './composition'
+import { captionRows } from './kernel/timelineCaptions'
 import { editTimeline, itemsOf, keepShownClips, withTimelineProfile, withTimelineView, type TimelineOperation } from './kernel/timelineKernel'
 import type { KernelTimeline } from './kernel/timelineSavedForm'
 import type { TimelineState } from './timelineTypes'
@@ -11,6 +12,8 @@ export type TimelineHost = {
   timelinePlayheadSeekEpoch: number
   timelineHistory: ReturnType<typeof createTimelineHistory>
   persistRevision: number
+  /** 拖着的时候字幕行最多变到过几层：只多不少，别的行才不在手底下来回跑。没在拖是 0。 */
+  timelineCaptionRowsHeld: number
 }
 
 /** 播放头平时单独存，撤销快照、存盘和读取要的是带着当前播放头的那一份。 */
@@ -30,6 +33,7 @@ export function timelineEditView(state: TimelineHost, next: KernelTimeline, play
   const timeline = withTimelineView(next, { scale: state.timeline.scale, playheadFrame })
   return {
     timeline,
+    timelineCaptionRowsHeld: 0,
     timelinePlayheadFrame: timeline.playheadFrame,
     timelinePlayheadSeekEpoch: state.timelinePlayheadSeekEpoch + (timeline.playheadFrame === state.timelinePlayheadFrame ? 0 : 1),
   }
@@ -52,7 +56,10 @@ export function commitTimelineEdit(
   const next = withFilmShape(state.timeline, edited.timeline)
   if (sameTimelineContent(state.timeline, next)) return null
   // 拖的时候不动播放头，松手再收进片子里：它要是一路跟着片尾缩，拖最后一段会吸到自己身上。
-  if (base) return { timeline: keepShownClips(state.timeline, withTimelineView(next, state.timeline)), persistRevision: state.persistRevision }
+  if (base) {
+    const timeline = keepShownClips(state.timeline, withTimelineView(next, state.timeline))
+    return { timeline, timelineCaptionRowsHeld: Math.max(state.timelineCaptionRowsHeld, captionRows(state.timeline).count, captionRows(timeline).count), persistRevision: state.persistRevision }
+  }
   const view = timelineEditView(state, next, playheadFrame)
   if (!undoable) {
     state.timelineHistory.rebaseGesture((pressed) => withTimelineView(editTimeline(pressed, operations).timeline, {}))
