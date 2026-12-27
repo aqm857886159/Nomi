@@ -23,7 +23,6 @@
     "6f4bce242",
     "4f00f8b21"
   ],
-  "rootCauseContract": "docs/fixes/2026-10-07-external-write-keeps-landed.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "src/workbench/capability/externalCanvasWriteKeepsLanded.test.ts"

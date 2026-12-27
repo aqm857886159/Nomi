@@ -157,7 +157,7 @@ try {
       if (request?.method !== 'POST') return
       const target = String(request.path ?? '')
       if (/\/audio\/transcriptions/.test(target)) counts.transcribe += 1
-      else if (/\/chat\/completions|\/v1\/messages|generateContent/.test(target)) {
+      else if (/\/chat\/completions|\/v1\/messages|[gG]enerateContent/.test(target)) {
         counts.vision += 1
       }
       else counts.other += 1

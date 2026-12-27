@@ -2,8 +2,8 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // R13 走查：控件分层法 U2（顶栏 + 项目库 + 设置归位）落地后的真机取证。
 // 零额度——只截静态界面，绝不触发任何生成。
 //   ① 项目库顶栏首屏截图（原判据「弱入口 = 3」已随外壳重设计退役：项目库与项目里是同一条顶栏）
-//   ② 设置「通用」：语言分段 + 外观（从两处顶栏 + 品牌弹窗归位来的）
-//   ③ 设置「关于」：版本 + 上手手册 + 重看开屏动画 + 检查更新（原品牌弹窗整块搬来）
+//   ② 设置「通用」：语言分段（恰好一档选中）+ 外观；两样都不在顶栏常驻
+//   ③ 设置「关于」：版本 + 上手手册 + 4 步指引 + 检查更新；开屏回放已移除
 //   ④ studio 顶栏（生成页）：右簇按钮清单 + 任务入口常驻（原判据「分 3 组 / 分隔线 3 / 主行动叫去出片」已退役：右簇不再分组画线，导出只在预览页顶栏）
 //   ⑤ 预览页顶栏：「去出片」整颗消失，控制条的「导出 MP4」是唯一导出入口
 // 用法: pnpm run build && node tests/ux/control-hierarchy-u2.walk.mjs
@@ -110,6 +110,7 @@ try {
 
   await getWin().waitForTimeout(600)
   const localeBtns = await getWin().locator('[data-settings-locale]').count()
+  const activeLocales = await getWin().locator('[data-settings-locale][aria-pressed="true"]').count()
   const hasAppearance = await getWin().locator('[role="dialog"]').getByText('外观', { exact: false }).count()
   note('设置·通用', `语言分段 ${localeBtns} 个 / 外观行 ${hasAppearance ? '有' : '无'}`)
   await snap('02-settings-general.png')
@@ -118,7 +119,7 @@ try {
   await getWin().waitForTimeout(700)
   const aboutTexts = await getWin().evaluate(() => {
     const d = document.querySelector('[data-board="settings.about.unified"]')
-    return d ? (d.textContent || '').replace(/\s+/g, ' ').slice(0, 300) : ''
+    return d ? (d.textContent || '').replace(/\s+/g, ' ').slice(0, 600) : ''
   })
   const onboardingEntry = getWin().locator('[data-about-onboarding-entry="true"]')
   const onboardingEntryTitle = uiText('zh-CN', 'settings.about.onboardingRowTitle')
@@ -182,19 +183,21 @@ try {
   await snapTopBar('06-preview-topbar.png')
 
   console.log('\n=== 判据 ===')
-  const verdicts = [
-    ['设置·通用有语言分段 2 段', localeBtns === 2],
-    ['设置·关于含「上手 4 步指引」并可打开 4 步清单', onboardingEntryOk && onboardingChecklistSteps === 4],
-    ['设置·关于含版本号', /当前版本|Version/.test(aboutTexts)],
-    // 任务入口必须常驻：否则重启后内存队列为空，用户连任务面板和通知设置都找不到。
-    ['无任务时仍有「任务」入口', (rightCluster?.labels || []).some((l) => /^任务$/.test(l))],
-    ['悬浮任务入口显示名称', taskTooltipVisible],
-    ['点击任务入口打开面板', taskPanelVisible],
-    ['预览页顶栏无「去出片」', !(previewState.topLabels || []).some((l) => /去出片/.test(l))],
-    ['全页导出入口恰好 1 个', previewState.exportButtons.length === 1],
-  ]
+  const barLabels = rightCluster?.labels || []
   let failed = 0
-  for (const [name, ok] of verdicts) { console.log(`  ${ok ? '✅' : '❌'} ${name}`); if (!ok) failed++ }
+  const check = (name, ok) => { console.log(`  ${ok ? '✅' : '❌'} ${name}`); if (!ok) failed++ }
+  check('设置·通用有语言分段 2 段、恰好一段选中', localeBtns === 2 && activeLocales === 1)
+  check('设置·通用有外观切换', hasAppearance > 0)
+  check('语言和外观都不在顶栏常驻', barLabels.length > 0 && !barLabels.some((l) => /语言|中文|English|外观|亮色|暗色|主题/.test(l)))
+  check('设置·关于含「上手 4 步指引」并可打开 4 步清单', onboardingEntryOk && onboardingChecklistSteps === 4)
+  check('设置·关于含版本号、上手手册、检查更新', /当前版本/.test(aboutTexts) && /上手手册/.test(aboutTexts) && /检查更新/.test(aboutTexts))
+  check('设置·关于已没有开屏回放', aboutTexts.length > 0 && !/重看|回放/.test(aboutTexts))
+  // 任务入口必须常驻：否则重启后内存队列为空，用户连任务面板和通知设置都找不到。
+  check('无任务时仍有「任务」入口', barLabels.some((l) => /^任务$/.test(l)))
+  check('悬浮任务入口显示名称', taskTooltipVisible)
+  check('点击任务入口打开面板', taskPanelVisible)
+  check('预览页顶栏无「去出片」', !(previewState.topLabels || []).some((l) => /去出片/.test(l)))
+  check('全页导出入口恰好 1 个', previewState.exportButtons.length === 1)
   console.log(`\n截图目录：${outDir}`)
   process.exitCode = failed ? 1 : 0
 } catch (error) {

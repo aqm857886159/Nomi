@@ -22,7 +22,6 @@
     "1541e6d7f",
     "d1b66a8bd"
   ],
-  "rootCauseContract": "docs/fixes/2026-10-24-spend-card-one-engine.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "electron/parity/draftNodeSendParity.test.ts"

@@ -58,7 +58,7 @@ function scanTable(source, walks, errors) {
     }
     const { mode, positiveWalk } = Object.fromEntries(row.properties.map((prop) => [prop.name.text, prop.initializer.text]))
     if (mode === 'allow' && !walks.has(positiveWalk)) {
-      errors.push(`${at} allow requires an existing, non-excluded nightly positiveWalk under tests/ux/: ${positiveWalk}`)
+      errors.push(`${at} allow requires a positiveWalk listed in tests/ux/nightly-walks.json: ${positiveWalk}`)
     }
   }
 }

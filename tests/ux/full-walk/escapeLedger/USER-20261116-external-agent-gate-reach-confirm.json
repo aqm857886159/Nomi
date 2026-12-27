@@ -23,7 +23,6 @@
     "2f7dfc6ede633e0825ca4e0db8a9944231131a37"
   ],
   "fixedInPr": 1584,
-  "rootCauseContract": "docs/fixes/2026-11-16-external-agent-gate-reach-confirm.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "electron/capabilityCore/externalAgentGateReachConfirm.test.ts"

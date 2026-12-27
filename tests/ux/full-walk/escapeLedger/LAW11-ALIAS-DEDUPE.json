@@ -25,7 +25,6 @@
   "completionCommits": [
     "a16564746"
   ],
-  "rootCauseContract": "docs/fixes/2026-10-05-param-alias-dedupe.root-cause.json",
   "classCheck": {
     "kind": "iron-law",
     "file": "tests/experience-laws/parameterReachability.test.mjs",

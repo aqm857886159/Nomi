@@ -26,7 +26,6 @@
     "37b729a19",
     "bad1f4439"
   ],
-  "rootCauseContract": "docs/fixes/2026-12-05-project-readonly-open-r256.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "src/workbench/generationCanvas/runner/recoverTaskActions.projectIdentity.test.ts"

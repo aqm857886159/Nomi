@@ -1,0 +1,51 @@
+name: Unit Durations
+
+# 单测按每个文件上次真跑多久分到几台机器（scripts/lib/unitShardPlan.mjs）。这里每周从最近一次绿的主干日志重新读一遍时长，
+# 有变化就开一个只含那张表的合并请求。表旧了只会让某一片稍长，不会漏跑，所以一周一次够了。
+on:
+  schedule:
+    - cron: '11 3 * * 1' # 每周一 03:11 UTC，跟 seo-radar（01:31）、site-data-sync（02:47）错开
+  workflow_dispatch: {}
+
+permissions:
+  actions: read
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: unit-durations
+  cancel-in-progress: false
+
+env:
+  # 拉代码连着 60 秒不到 100 KB/s 就断开，actions/checkout 自己重来（最多三次）；没有它，网络挂死会等满整个作业。
+  GIT_HTTP_LOW_SPEED_LIMIT: "100000"
+  GIT_HTTP_LOW_SPEED_TIME: "60"
+
+jobs:
+  refresh:
+    name: Refresh unit durations
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-env
+        with:
+          pnpm: 'false'
+          package-manager-cache: 'false'
+      # 只用 node 内置模块和 gh，不装依赖。
+      - name: Read the last green main run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/refresh-unit-durations.mjs
+      - name: Open the table-only pull request if anything changed
+        uses: peter-evans/create-pull-request@v7
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          branch: automation/unit-durations
+          delete-branch: false
+          commit-message: "chore(ci): weekly unit durations"
+          title: "chore(ci): weekly unit durations"
+          body: |
+            单测时长表每周刷新一次，只用来把单测在几台机器上摊匀，不改变跑哪些测试。
+          add-paths: |
+            scripts/unit-durations.json

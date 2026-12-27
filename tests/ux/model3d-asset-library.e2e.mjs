@@ -1,13 +1,15 @@
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 
 import { expect } from '@playwright/test'
 
 import { launchNomiApp, repoRoot } from './_launchApp.mjs'
+import { openRailDrawer, switchWorkspace } from './_shell.mjs'
+import { stationTimeout } from './_station-budget.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 import { seedFinishedJourneyProject } from './fixtures/journey-project-fixture.mjs'
 
 const require = createRequire(import.meta.url)
@@ -17,13 +19,12 @@ const userDataDir = path.join(root, 'user-data')
 const settingsDir = path.join(root, 'settings')
 const projectsDir = path.join(root, 'projects')
 const capabilityDir = path.join(root, 'capability')
-const outDir = path.join(repoRoot, '.model3d-asset-library-walk')
+const outDir = walkEvidenceDir()
 const projectName = '3D 素材闭环走查'
 const modelName = 'meshy-7-turntable.glb'
 const sourceModel = path.join(repoRoot, 'src', 'assets', 'ue-mannequin-retopology.glb')
 const downloadPath = path.join(root, 'downloads', modelName)
 
-fs.mkdirSync(outDir, { recursive: true })
 fs.mkdirSync(path.dirname(downloadPath), { recursive: true })
 const fixture = seedFinishedJourneyProject({ projectsDir, projectId: 'model3d-asset-library', projectName })
 const storedModel = path.join(fixture.projectRoot, 'assets', 'generated', modelName)
@@ -97,13 +98,9 @@ async function openProjectAssetLibrary(win) {
   const projectCard = win.locator('[data-project-card="true"]').filter({ hasText: projectName }).first()
   await projectCard.waitFor({ state: 'visible', timeout: 12_000 })
   await projectCard.click()
-  await win.locator('[data-workspace-mode]').waitFor({ state: 'visible', timeout: 12_000 })
-  await win.getByRole('button', { name: /^(生成|Generate)$/ }).first().click({ timeout: 12_000 })
-  const assetTab = win.getByRole('button', { name: /素材库|Asset library/ }).first()
-  if (await assetTab.count()) await assetTab.click()
-  const projectTab = win.getByRole('tab', { name: /项目素材|Project assets/ }).first()
-  await projectTab.waitFor({ state: 'visible', timeout: 12_000 })
-  await projectTab.click()
+  await switchWorkspace(win, 'generation')
+  const drawer = await openRailDrawer(win, 'assets')
+  await drawer.getByRole('tab', { name: /项目素材|Project assets/ }).first().click({ timeout: stationTimeout() })
   const tile = win.getByRole('button', { name: modelName, exact: true }).first()
   await tile.waitFor({ state: 'visible', timeout: 12_000 })
   return tile
