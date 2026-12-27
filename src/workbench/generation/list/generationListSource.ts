@@ -80,12 +80,13 @@ export function useGenerationListModel(): GenerationListModel {
   const nodes = useStoreWithEqualityFn(useGenerationCanvasStore, selectStableCanvasNodes, sameListNodes)
   const edges = useStoreWithEqualityFn(useGenerationCanvasStore, (state) => state.edges, sameListEdges)
   const groups = useGenerationCanvasStore((state) => state.groups)
+  const projectId = useGenerationCanvasStore((state) => state.projectId)
   const designsByDocumentId = useWorkbenchStore((state) => state.storyboardDesignsByDocumentId)
   const imageModelOptions = useModelOptionsState('image').options
   const videoModelOptions = useModelOptionsState('video').options
   return React.useMemo(
-    () => deriveGenerationList({ nodes, edges, groups, designsByDocumentId, imageModelOptions, videoModelOptions }),
-    [nodes, edges, groups, designsByDocumentId, imageModelOptions, videoModelOptions],
+    () => deriveGenerationList({ nodes, edges, groups, designsByDocumentId, projectId, imageModelOptions, videoModelOptions }),
+    [nodes, edges, groups, designsByDocumentId, projectId, imageModelOptions, videoModelOptions],
   )
 }
 

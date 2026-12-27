@@ -120,6 +120,15 @@ async function uploadStatus(e, content = "hello") {
   return (await handler.fetch(new Request("https://assets.example/v1/assets", { method: "POST", headers: { Authorization: "Bearer secret" }, body: form }), e)).status;
 }
 
+test("accepts a file exactly at the upload limit and rejects one byte more without storing it", async () => {
+  const e = env();
+  e.MAX_UPLOAD_BYTES = "5";
+  assert.equal(await uploadStatus(e, "hello!"), 413);
+  assert.equal(e.ASSETS.values.size, 0);
+  assert.equal(await uploadStatus(e, "hello"), 201);
+  assert.equal(e.ASSETS.values.size, 1);
+});
+
 async function usageOf(e) {
   const response = await handler.fetch(new Request("https://assets.example/v1/usage", { headers: { Authorization: "Bearer secret" } }), e);
   assert.equal(response.status, 200);

@@ -10,7 +10,7 @@ vi.mock('../generationCanvas/agent/availableModels', async (importOriginal) => (
 
 import { useWorkbenchStore } from '../workbenchStore'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
-import { resetClientIdRegistry } from '../generationCanvas/agent/applyCanvasToolCall'
+import { resetClientIdRegistry } from '../generationCanvas/agent/clientIdRegistry'
 import { arrangeStoryboardToTimeline } from '../generationCanvas/agent/sendStoryboardToTimeline'
 import { deriveGenerationList } from '../generation/list/generationListModel'
 import { countArrangeableShots } from '../timeline/arrangeableShots'

@@ -10,7 +10,8 @@ import { MODEL_ARCHETYPES } from "../modelArchetypes/builtInCatalog";
 import { combineChannelForMode, slotJoinsCombine } from "../videoCapabilities/referenceChannels";
 import { SEEDANCE_2_APIMART_ARCHETYPE } from "../videoCapabilities/seedanceApimart";
 import { declarationForMode } from "./declarationForMode";
-import { lowerGenerationIntent, loweringInputKey, type GenerationDeclaration, type ReferenceBinding } from "./lowerGenerationIntent";
+import { lowerGenerationIntent, type GenerationDeclaration, type ReferenceBinding } from "./lowerGenerationIntent";
+import { loweringInputKey } from "./slotInputKeys";
 
 const A = "https://cdn.example/a.png";
 const B = "https://cdn.example/b.png";

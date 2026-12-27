@@ -499,6 +499,7 @@ type RunwayVideoSpec = {
 // the receiving archetypes spell the same role differently (`first` / `frame` / `firstlast` /
 // `i2v`), and the id must stay stable when a mode is renamed. Roles a model's Runway union does
 // not offer are simply absent — grok/veo/happyhorse/gemini have no reference field.
+/** @internal 只给测试用 */
 export const RUNWAY_VIDEO_MAPPING_IDS = [
   "seed-runway-seedance2-t2v", "seed-runway-seedance2-image", "seed-runway-seedance2-refs",
   "seed-runway-seedance2_fast-t2v", "seed-runway-seedance2_fast-image", "seed-runway-seedance2_fast-refs",
@@ -512,6 +513,7 @@ export const RUNWAY_VIDEO_MAPPING_IDS = [
   "seed-runway-gemini_omni_flash-t2v", "seed-runway-gemini_omni_flash-image",
 ] as const;
 
+/** @internal 只给测试用 */
 export const RUNWAY_IMAGE_MAPPING_IDS = [
   "seed-runway-muse_image-t2i", "seed-runway-muse_image-i2i",
   "seed-runway-grok_imagine_image_2-t2i", "seed-runway-grok_imagine_image_2-i2i",
@@ -674,41 +676,3 @@ export const RUNWAY_OFFICIAL_MODELS: RunwayModel[] = [
   ...RUNWAY_IMAGE_SPECS.map(runwayImageModel),
 ];
 
-export const RUNWAY_OFFICIAL_ENDPOINTS = [
-  "POST /v1/text_to_video",
-  "POST /v1/image_to_video",
-  "POST /v1/video_to_video",
-  "POST /v1/text_to_image",
-  "POST /v1/image_upscale",
-  "POST /v1/video_upscale",
-  "POST /v1/video_to_hdr",
-  "POST /v1/avatar_videos",
-  "POST /v1/character_performance",
-  "POST /v1/sound_effect",
-  "POST /v1/text_to_speech",
-  "POST /v1/speech_to_speech",
-  "POST /v1/voice_dubbing",
-  "POST /v1/voice_isolation",
-  "GET /v1/tasks/{id}",
-  "POST /v1/uploads",
-  "POST signed upload",
-] as const;
-
-/**
- * Official catalog entries that are intentionally not published as mappings.
- * Aleph 2 is video-to-video only and Act Two requires a character/reference
- * object with performance controls; neither has a faithful existing ProfileKind
- * or archetype slot. Keeping this declaration explicit prevents accidental
- * coercion into image_to_video and makes the gap visible in certification.
- */
-export const RUNWAY_OFFICIAL_BLOCKERS = [
-  { modelKey: "aleph2", reason: "video_to_video_only_profile_kind_missing" },
-  { modelKey: "act_two", reason: "specialized_character_performance_schema_missing" },
-  { modelKey: "gwm1_avatars", reason: "realtime_avatar_profile_kind_missing" },
-  { modelKey: "magnific_precision_upscaler_v2", reason: "image_upscale_profile_kind_missing" },
-  { modelKey: "magnific_video_upscaler_creative", reason: "video_upscale_profile_kind_missing" },
-  { modelKey: "ruby", reason: "video_to_hdr_profile_kind_missing" },
-  { modelKey: "eleven_voice_isolation", reason: "audio_to_audio_profile_kind_missing" },
-  { modelKey: "eleven_voice_dubbing", reason: "audio_to_audio_profile_kind_missing" },
-  { modelKey: "eleven_multilingual_sts_v2", reason: "audio_to_audio_profile_kind_missing" },
-] as const;

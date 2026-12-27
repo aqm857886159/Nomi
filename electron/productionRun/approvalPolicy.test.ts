@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import type { Approval, ProductionJob } from "./productionRunTypes";
 import {
   authorizeSubmission,
-  intersectAutomationPolicies,
   type EffectiveAutomationPolicy,
 } from "./approvalPolicy";
 
@@ -98,27 +97,5 @@ describe("authorizeSubmission", () => {
     expect(authorizeSubmission(request({ estimatedCost: null }))).toEqual({ ok: true });
     expect(authorizeSubmission(request({ estimatedCost: 13 }))).toEqual({ ok: false, reason: "approval-budget-exceeded" });
     expect(authorizeSubmission(request({ policy: policy({ maxSpend: 4 }) }))).toEqual({ ok: false, reason: "policy-budget-exceeded" });
-  });
-});
-
-describe("intersectAutomationPolicies", () => {
-  it("keeps the most restrictive allowlists, ceiling, and retry limit", () => {
-    expect(intersectAutomationPolicies([
-      policy({
-        trustedHosts: ["codex", "claude"],
-        allowedProviders: ["tapcanvas", "other"],
-        allowedModels: ["seedance-1.0", "other-model"],
-        maxSpend: 50,
-        maxAttemptsPerJob: 4,
-      }),
-      policy({ maxSpend: 20, maxAttemptsPerJob: 2 }),
-      policy({ maxSpend: 30, maxAttemptsPerJob: 3 }),
-    ])).toEqual({
-      trustedHosts: ["codex"],
-      allowedProviders: ["tapcanvas"],
-      allowedModels: ["seedance-1.0"],
-      maxSpend: 20,
-      maxAttemptsPerJob: 2,
-    });
   });
 });

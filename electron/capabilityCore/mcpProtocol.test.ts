@@ -8,7 +8,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { createTestMcpHost } from './__tests__/mcpHostTestUtils'
 import { MCP_VERIFY_PROBE_NAME } from './mcpHttpEndpoint'
 import { CANVAS_READ_MCP_ADAPTER, createMcpCapabilityResolver } from './mcpCapabilityProjection'
-import { createMcpProtocol, createNomiMcpServer, validateToolArguments, type McpTransport } from './mcpProtocol'
+import { createMcpProtocol, createNomiMcpServer, type McpTransport } from './mcpProtocol'
+import { validateToolArguments } from './mcpInputValidationDetails'
 import { skillResourceUri } from './mcpSkillResources'
 import { MCP_TOOL_CATALOG } from './mcpToolCatalog'
 import { mcpProfileTools, specsForCapability } from '../shared/agentCapabilities/modelFacingToolRegistry'
@@ -161,7 +162,7 @@ describe('MCP list_changed notifications', () => {
         const name = source.name === CANVAS_READ_CAPABILITY.aliases.mcp ? 'nomi_read' : source.name
         const actual = listed.tools.find(tool => tool.name === name)
         expect(actual, `${source.name} is retained directly or in its approved aggregate`).toBeDefined()
-        for (const guideline of new Set(source.specs.flatMap(spec => spec.promptGuidelines ?? []))) {
+        for (const guideline of new Set(source.specs.flatMap(spec => spec.mcpGuidelines ?? []))) {
           expect(actual?.description, `${name} retains its shared guideline`).toContain(guideline)
         }
       }

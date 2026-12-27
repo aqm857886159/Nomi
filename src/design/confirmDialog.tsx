@@ -66,6 +66,8 @@ export function ConfirmDialogHost(): JSX.Element {
   }
 
   const cancelValue = active?.kind === 'prompt' ? null : false
+  const invalid = active?.kind === 'prompt' && active.validate?.(inputValue) === false
+  const emptyLabel = active?.kind === 'prompt' && !inputValue.trim() ? active.emptyConfirmLabel : undefined
   const tone = active?.tone ?? 'default'
   const ToneIcon = tone === 'info' ? IconInfoCircle : tone === 'danger' ? IconAlertTriangle : null
 
@@ -133,7 +135,9 @@ export function ConfirmDialogHost(): JSX.Element {
             )}
             onChange={(event) => setInputValue(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key === 'Enter') settle(inputValue)
+              if (event.key !== 'Enter' || invalid) return
+              if (active.validate && (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229)) return
+              settle(inputValue)
             }}
           />
         ) : null}
@@ -141,7 +145,8 @@ export function ConfirmDialogHost(): JSX.Element {
           cancelLabel={active?.kind !== 'alert' ? (active?.cancelLabel ?? t('runtime.design.cancel')) : undefined}
           onCancel={() => settle(cancelValue)}
           cancelProps={{ 'data-confirm-dialog-cancel': 'true' }}
-          primaryLabel={active?.confirmLabel ??
+          primaryDisabled={invalid}
+          primaryLabel={emptyLabel ?? active?.confirmLabel ??
             (active?.kind === 'alert' ? t('runtime.design.gotIt') : t('runtime.design.confirm'))}
           onPrimary={() => settle(
             active?.kind === 'prompt' ? inputValue : active?.toggle ? (toggleOn ? 'toggle-on' : 'toggle-off') : true,

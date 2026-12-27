@@ -73,7 +73,8 @@ describe('③ 同一个工具连着调 N 次 → 一行', () => {
       t,
     )
     expect(flow.map(item => item.kind)).toEqual(['process'])
-    expect(flow[0]?.kind === 'process' && flow[0].failed).toBe(true)
+    // 是哪一步没成写在收起的那一行上，不用点开。
+    expect(flow[0]?.kind === 'process' && flow[0].failed).toBe('agentPanelV4.processFailed(1,创建或修改镜头卡)')
     // 红条挂在那一行下面，且一组里只挂第一条（后面五条是同一堵墙的复读）。
     expect(errorsUnderRows(flow[0])).toEqual([{ after: '创建或修改镜头卡', reason: 'nodes：必须是数组（收到 字符串）' }])
     const group = flow[0]?.kind === 'process' ? flow[0].details?.[0]?.item : undefined
@@ -272,18 +273,18 @@ describe('回合还在跑的时候：安静披露，不弹红条', () => {
   it('说不出原因就不挂那一条——行尾已经写着「失败」，复述行标签不是信息', () => {
     // 真实夹具里有这种：宿主只给了「这一步失败了」，没有任何原因字段。
     // 以前会挂一条写着「停止任务」的红条——把一个**动作名**说成一个原因（设计实验室
-    // v4-wired-failure 那一屏看得见）。行仍然标 failed、过程行仍然自己展开。
+    // v4-wired-failure 那一屏看得见）。行上照样写着是哪一步没成。
     const flow = collapseV4Flow([tool('停止任务', 'output-error')], t)
-    expect(flow[0]?.kind === 'process' && flow[0].failed).toBe(true)
+    expect(flow[0]?.kind === 'process' && flow[0].failed).toBe('agentPanelV4.processFailed(1,停止任务)')
     expect(errorsUnderRows(flow[0])).toEqual([])
   })
 
-  it('回合落定之后同一批收据才出红条，并且标 failed', () => {
+  it('回合落定之后同一批收据才出红条，并且写出是哪一步没成', () => {
     const flow = collapseV4Flow(
       [tool('创建或修改镜头卡', 'output-error', '必须是数组'), tool('创建或修改镜头卡', 'output-error', '还是不对')],
       t,
     )
-    expect(flow[0]?.kind === 'process' && flow[0].failed).toBe(true)
+    expect(flow[0]?.kind === 'process' && flow[0].failed).toBe('agentPanelV4.processFailed(1,创建或修改镜头卡)')
     expect(flow[0]?.kind === 'process' && flow[0].retryNote).toBeUndefined()
     expect(errorsUnderRows(flow[0])).toHaveLength(1)
   })

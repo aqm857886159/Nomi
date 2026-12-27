@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { useGenerationCanvasStore, __resetGenerationCanvasHistoryForTests } from './generationCanvasStore'
+import { useGenerationCanvasStore } from './generationCanvasStore'
+import { clearHistory as __resetGenerationCanvasHistoryForTests } from '../events/canvasPatchHistory'
 import { projectParameterReferenceSlots } from '../model/parameterReferenceSlots'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { getClipboard } from './canvasClipboard'

@@ -22,7 +22,6 @@ export const PRE_PUSH_ALIASES = Object.freeze({
  * 推送前的输出会把这类门单独点名（「完整版只在 CI 跑，本机只跑了 X」），不用同名别名掩盖只覆盖了一部分。
  */
 export const PARTIAL_LOCAL = Object.freeze({
-  'check:i18n': { by: 'check:i18n-key-refs', note: '它的五道检查推送前都会按改动跑（键引用、两边对齐、花钱说法、按文案判断、测试抄文案），只有这些检查自己的单测留在 CI' },
   'check:design-lab': { by: 'check:design-lab-mirrors', note: '完整版要 python 锁 + tsc（本机约 30 秒）；推送前只跑纯 node 的结构 + mirrors 行号检查（2–3 秒）。画面不在这道门里比，由合并请求上的「Design Lab changes」比' },
   'check:site': { by: 'check:site-data', note: '完整 check:site 要整套官网构建产物与链接检查（本机约 150 秒以上）；推送前只跑其中的「官网数据是否过期」一项（单跑约 2 秒），输入范围见 GATE_INPUTS' },
   'lint:ci': { by: 'lint:changed', note: '全库 eslint 总警告数只在 CI 数；推送前只查改动文件（警告数不得比 base 多、错误一律拦）' },
@@ -34,14 +33,11 @@ export const CI_ONLY = Object.freeze([
     reason: '慢：单项本机 > 15 秒（或 90 秒内跑不完），超出推送前「典型 PR 60 秒内」的预算',
     gates: [
       'check:claude-hooks', // > 90 秒
-      'check:claude-hooks-real-entry', // 约 8 分钟：钩子真入口测试整份（从 check:claude-hooks 拆出，CI 里单独一个并行作业）
       'check:generation-entrances', // 约 85 秒
       'check:packaged-deps', // 约 47 秒
       'check:git-delivery', // 约 43 秒
-      'check:framework-surface', // 约 41 秒
       'check:secrets', // 约 32 秒（提交时 pre-commit 已扫暂存区）
       'check:boundaries', // 约 24 秒
-      'check:i18n', // 22–29 秒（完整版）；推送前按改动跑它的五道检查，见 PARTIAL_LOCAL
       'check:deadcode-knip', // Knip 全库扫描约 15 秒，含 node-test 约 18 秒；只在 CI 的 gates:contracts 跑
       'check:quality-gate-workflow', // 约 13 秒，且只在改 .github / 校验策略时有意义
       'lint:ci', // 全库 eslint；推送前只查改动文件，见 PARTIAL_LOCAL
@@ -52,13 +48,7 @@ export const CI_ONLY = Object.freeze([
     gates: [
       'check:orphan-cables',
       'check:mcp-scope-reachable',
-      'check:mcp-tool-refs',
-      'check:guide-mcp-hosts',
-      'check:skill-tool-binding',
-      'check:walkthrough-tool-args',
       'check:credential-origin',
-      'check:agent-facing-tool-names',
-      'check:agent-tool-face-usecases',
       'check:reference-contract',
       'check:model-schema',
       'check:release-notes',
@@ -74,17 +64,14 @@ export const CI_ONLY = Object.freeze([
     reason: '要网络 / 浏览器 / 构建产物 / python 锁 / electron 二进制，或随机器环境而变',
     gates: [
       'check:design-lab',
-      'check:package-budget',
       'check:feedback-worker',
       'check:site',
-      'check:gates-lock', // python3 锁（Windows 上 python3 商店别名会让它假红）
       'check:electron-install', // 要 electron 二进制已下载
     ],
   },
   {
     reason: '2026-10-10 Windows 路径问题已修（scripts/lib/repoPaths.mjs，storyboard-owner / transport-assembly / spend-receipt 已接进推送前）；这三道在本机 Windows 实测绿，但要在进程里加载整个 electron/capabilityCore 的 TS 导入闭包并做变异自检（5–43 秒）、输入范围是 electron 全树，每次碰 electron 都跑一遍太贵，留在 CI',
     gates: [
-      'check:mcp-operation-constructible',
       'check:model-face-frozen',
       'check:verb-host-conformance',
     ],

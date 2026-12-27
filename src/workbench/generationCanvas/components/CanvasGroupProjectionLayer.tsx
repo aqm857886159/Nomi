@@ -17,7 +17,7 @@ import { useCanvasChromeOcclusionController } from './useCanvasChromeOcclusion'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { composerCanvasPlacement, composerFocusFootprint } from '../nodes/composerCanvasPlacement'
 import { useShouldMountGenerationComposer } from '../nodes/generationComposerVisibility'
-import { resolveNodeVisualSize } from '../nodes/nodeSizing'
+import { resolveNodeVisualSize, safeNodePosition } from '../nodes/nodeSizing'
 import { sampleRowOf } from '../model/sampleFacts'
 
 export type CanvasGroupToolbarHostProps = {
@@ -165,8 +165,9 @@ function LiveGroupToolbarHost({
     const { node, visualSize } = active
     const { zoom, x, y } = viewport
     const anchor = composerCanvasPlacement(visualSize, zoom, node.kind === 'text' ? 'match-node' : 'standard', measured?.below ?? 0)
-    const left = (node.position.x + anchor.left) * zoom + x - anchor.width / 2
-    const top = (node.position.y + anchor.top) * zoom + y
+    const position = safeNodePosition(node)
+    const left = (position.x + anchor.left) * zoom + x - anchor.width / 2
+    const top = (position.y + anchor.top) * zoom + y
     const height = measured?.height ?? composerFocusFootprint(node.kind)?.height ?? 0
     avoidRects.push({ left, top, right: left + anchor.width, bottom: top + height })
   }

@@ -29,6 +29,7 @@ export const PROJECT_SESSION_ONLY_METHODS: ReadonlySet<string> = new Set([
  * `dispatcherRouteClosure.test.ts`：dispatcher 的每一个 `case` 都必须在
  * `PROJECT_SESSION_ONLY_METHODS` 或下面这张登记表里被点名，且凡是能走到
  * `PROJECT_CONTENT_MUTATORS` 的 case 必须拿租约或进会话名单——**新 case 不登记即红**。
+ * @internal 只给测试用
  */
 export const PROJECT_CONTENT_MUTATORS: readonly string[] = Object.freeze([
   'addProjectNodes',
@@ -42,6 +43,7 @@ export const PROJECT_CONTENT_MUTATORS: readonly string[] = Object.freeze([
 /**
  * 裸 bearer 够得到的 dispatcher 方法 —— 每一行写的是「这一格现在靠什么把关」，不是「为什么可以不把关」。
  * 只减不增：要加一行，先说清它写的是哪个对象、那个对象的门在哪一层。
+ * @internal 只给测试用
  */
 export const LOCAL_BEARER_ROUTE_REGISTER: Readonly<Record<string, string>> = Object.freeze({
   // 只读投影，不落任何状态。

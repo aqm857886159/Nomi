@@ -597,8 +597,7 @@ describe('v0.24.1 project persistence', () => {
     save.mockClear()
     readSpy.mockClear()
     const baseLayout = original.payload.editingPanelLayout ?? {
-      sourceWidth: 320, inspectorWidth: 320, assistantWidth: 390, timelineHeight: 220,
-      visibility: { source: true, inspector: true, assistant: true }, preset: 'custom' as const,
+      sourceWidth: 320, assistantWidth: 390, timelineHeight: 220, visibility: { source: true },
     }
     const payload = { ...original.payload, editingPanelLayout: { ...baseLayout, assistantWidth: 310 } }
     const promise = saveProjectRecord(original.id, payload, undefined, { previousRecord: original })

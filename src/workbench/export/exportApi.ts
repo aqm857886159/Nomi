@@ -74,6 +74,7 @@ function withTextImages(plan: ReturnType<typeof createTimelineRenderPlan>) {
   return plan
 }
 
+/** @internal 只给测试用 */
 export function createTimelineExportManifest(
   options: TimelineManifestOptions & { timeline: LocalTimeline },
 ): ReturnType<typeof createTimelineRenderPlan> {

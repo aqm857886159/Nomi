@@ -34,7 +34,7 @@ export const CANVAS_ORIGIN_HOST = "canvas";
 /** Same key shape as AuthenticatedMcpClient (security.ts), kept electron-free for renderer imports. */
 const SPEND_CARD_ORIGIN_HOST_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
-/** Agent lane 自己发起的那条路（`generationTransportAdapters` 的 `plan()` 盖的章）。 */
+/** Agent lane 自己发起的那条路（`generationTransportAdapters` 的 `plan()` 盖的章）。 @internal 只给测试用 */
 export const IN_APP_AGENT_ORIGIN_HOST = "nomi";
 
 /**

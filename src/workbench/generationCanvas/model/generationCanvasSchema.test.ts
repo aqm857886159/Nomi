@@ -12,7 +12,7 @@ import {
   nodeGroupSchema,
 } from './generationCanvasSchema'
 import type { GenerationNodeStatus } from './generationCanvasTypes'
-import { normalizeGenerationCanvasSnapshot } from '../../workbenchPersistence'
+import { normalizeStoreSnapshot } from '../store/canvasSnapshotNormalizer'
 
 const legacySnapshot = {
   nodes: [
@@ -46,7 +46,7 @@ describe('generationCanvasSchema Phase E.2 groups', () => {
 
   it('defaults missing groups to an empty array for legacy snapshots', () => {
     expect(generationCanvasSnapshotSchema.parse(legacySnapshot).groups).toEqual([])
-    expect(normalizeGenerationCanvasSnapshot(legacySnapshot).groups).toEqual([])
+    expect(normalizeStoreSnapshot(legacySnapshot).groups).toEqual([])
   })
 
   it('keeps the storyboard materialization stamp across a snapshot read (10-10: 分镜组判断靠它)', () => {

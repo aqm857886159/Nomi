@@ -42,7 +42,7 @@ function heldTool(name: string) {
     name,
     contractId: 'document.read',
     description: 'Reads the document, but only returns once the test lets it go.',
-    promptSnippet: 'read the document.', nextAction: 'none', describe: FIXTURE_DESCRIBE,
+    nextAction: 'none', describe: FIXTURE_DESCRIBE,
     effect: 'read',
     // 读类预算。这个工具会一直卡到测试放行它，所以预算大小不影响这一族——
     // 但契约要求每个工具都说出自己的上限（3c 的工具级超时），不许留空。

@@ -2,7 +2,6 @@
 // 覆盖：
 //   · 场景 1 & 2：导演 stage_shot 入参 edits.0.value.{kind,window} 与 /shots/<id>/window schema
 //   · 场景 3：wan-… 家族同义词与档案 variants 模型解析
-//   · 场景 4：工具单步超时竞态（子阶段超时先于 laneTools 死锁护栏落定）
 //   · 场景 5：单次输出长度上限截断（stopReason === 'length' / max_tokens / max_output_tokens）双轨提示与上下文保留
 //   · 场景 6：HTTP 200 SSE 流内报错（OpenAI Chat / OpenAI Responses / Anthropic Messages）结构化载荷与抹密
 //   · 场景 7：通用协议 invalid_request_error 对话侧与生成侧同源归类（含 401 invalid_api_key 反例）
@@ -11,7 +10,6 @@ import fs from 'node:fs'
 import http from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { z } from 'zod'
 import i18n from '../../src/i18n'
 import { enAgentResident, zhAgentResident } from '../../src/i18n/locales/agentResident'
 import { enGenerationCommon, zhGenerationCommon } from '../../src/i18n/locales/generationCommon'
@@ -20,10 +18,7 @@ import { providerFailureIsUnclassified, providerFailureText } from '../../src/wo
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { nomiModelConfigFor } from '../ai/vendorModelConnection'
 import type { Model, Vendor } from '../catalog/types'
-import { createMainCapabilityExecutorRegistry } from '../capabilityCore/capabilityExecutorRegistry'
-import { createInternalDocumentReadVerifiedInvocationFactory } from '../capabilityCore/verifiedCapabilityInvocation'
 import { resolveModelHandle, resolvedModelNameOf } from '../shared/agentCapabilities/modelHandle'
-import { MODEL_TOOL_READ_TIMEOUT_MS_VALUE } from '../shared/agentCapabilities/verbDeclaration'
 import { LANE_VENDOR_FAILURE_DIAGNOSTIC, laneVendorFailureText } from '../shared/agentLane/laneAssistantFault'
 import { parseDirectorPlan } from '../shared/director/directorPlanSchema'
 import { applyDirectorPlanEdits, directorPlanRevision } from '../shared/director/planPatch'
@@ -35,15 +30,12 @@ import { categorizeVendorFailure } from '../shared/vendorFailure'
 import { createCanvasLaneTools } from './laneCanvasTools'
 import { openLane } from './laneHost.mjs'
 import { callModelOnce } from './laneModelCall.mjs'
-import type { LaneToolDescriptor } from './laneRuntimePort'
-import { createLaneTools, takeLaneToolFailure } from './laneTools.mts'
 import { createDocumentLaneTools } from './laneDocumentTools'
 
 const tempDirs: string[] = []
 const servers = new Set<http.Server>()
 
 afterEach(async () => {
-  takeLaneToolFailure('fc-timeout-call')
   vi.restoreAllMocks()
   vi.useRealTimers()
   await i18n.changeLanguage('zh-CN')
@@ -183,51 +175,6 @@ describe('F-C · 场景 1–4 前序闭合防线对账', () => {
 
     expect(resolveModelHandle(catalog, 'wan-2.7-image-pro')).toMatchObject({ ok: true, handle: 'wan2.7-image-pro@apimart' })
     expect(resolveModelHandle(catalog, 'wan/3-0-video-prime@kie')).toMatchObject({ ok: true, handle: 'wan/3-0-video@kie', variantId: 'prime' })
-  })
-
-  it('场景 4：工具单步超时竞态 —— 能力执行器子阶段超时先于 laneTools 死锁护栏落定，不吞子阶段原因', async () => {
-    vi.useFakeTimers()
-    vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
-      const controller = new AbortController()
-      setTimeout(() => controller.abort(new DOMException('Deadline expired', 'TimeoutError')), ms)
-      return controller.signal
-    })
-    const never = () => new Promise<never>(() => undefined)
-    const invocation = await createInternalDocumentReadVerifiedInvocationFactory({
-      verifyBearer: async () => true,
-      resolveProjectIdentity: async () => ({
-        projectId: 'project-fc',
-        immutableProjectUuid: '00000000-0000-4000-8000-000000000099',
-        projectGeneration: 1,
-        canonicalRootPath: 'fixture-root',
-        canonicalRootDigest: 'fixture-digest',
-      }),
-      randomId: () => 'op-fc-timeout',
-    }).mint({ bearer: 'fixture', requestBody: { projectId: 'project-fc', documentId: 'doc-1', scope: 'selection' } })
-    const registry = createMainCapabilityExecutorRegistry({
-      resolveCanvasReadPort: () => ({ read: never }),
-      resolveDocumentReadPort: () => ({ read: never }),
-    })
-    const descriptor: LaneToolDescriptor = {
-      contractId: 'document.read',
-      name: 'read_script',
-      description: 'Read script',
-      promptSnippet: 'Read script',
-      describe: { does: '', useWhen: '', notWhen: '', params: '' },
-      examples: [],
-      nextAction: 'none',
-      effect: 'read',
-      schema: z.object({}),
-      execution: { timeoutMs: MODEL_TOOL_READ_TIMEOUT_MS_VALUE },
-      execute: (_params, { signal }) => registry.execute(invocation, { signal }).then(() => ({ ok: true as const, text: 'ok' })),
-    }
-    const [tool] = createLaneTools([descriptor])
-    const pending = tool.execute('fc-timeout-call', {}, undefined, () => undefined).catch((err: unknown) => err)
-    await vi.advanceTimersByTimeAsync(MODEL_TOOL_READ_TIMEOUT_MS_VALUE)
-    const settled = await pending
-    expect(settled).toBeInstanceOf(Error)
-    expect((settled as Error).message).not.toContain('did not finish within')
-    expect(takeLaneToolFailure('fc-timeout-call')?.code).not.toBe('tool_timeout')
   })
 })
 

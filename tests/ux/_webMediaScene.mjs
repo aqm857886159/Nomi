@@ -18,6 +18,7 @@ import { walkEvidenceDir } from './_walkEvidence.mjs'
 import { buildWorld } from './_world.mjs'
 import { requireRealMediaAssets } from './fixtures/realMedia.mjs'
 import { createAgentRuntimeFixture } from './agent-runtime-fixture.mjs'
+import { startPreviewExport } from './_previewExport.mjs'
 
 const ffmpeg = createRequire(import.meta.url)('ffmpeg-static')
 export const outDir = walkEvidenceDir()
@@ -182,7 +183,7 @@ export async function scene(name, { locale = 'zh-CN', clips, whileOpening, agent
         self.disconnect()
       }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-export-busy'] })
     })
-    await win.locator('[data-export-busy]').first().click()
+    await startPreviewExport(win)
   }
   const exportEnds = () => win.waitForFunction(
     () => window.__nomiExportWasBusy && document.querySelector('[data-export-busy="false"]'),
