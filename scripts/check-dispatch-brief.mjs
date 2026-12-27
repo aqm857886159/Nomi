@@ -422,7 +422,7 @@ export function checkDispatchBrief(text, {
   implementation = isImplementationBrief(text, name),
   design = isDesignBrief(text, name),
   acceptance = false,
-  root = REPO_ROOT, ref = 'origin/main', warnings = [], seamOptions = {},
+  root = REPO_ROOT, ref = 'origin/main', warnings = [], seamOptions = {}, hotspots = undefined,
 } = {}) {
   const problems = []
   // 「」引号里、代码块里的是举例（讲反面例子、测试样本），不是指令。
@@ -458,7 +458,7 @@ export function checkDispatchBrief(text, {
   }
   const files = scopedPaths.filter((file) =>
     !path.isAbsolute(file) && !file.split(/[\\/]/).includes('..') && fs.existsSync(path.join(root, file)) && fs.statSync(path.join(root, file)).isFile())
-  const hits = files.length ? findHotspots(root, files, { ref }) : []
+  const hits = hotspots ?? (files.length ? findHotspots(root, files, { ref }) : [])
   const fileHits = hits.filter((hit) => !hit.unit && hit.reasons.some((reason) => !reason.startsWith('目录 ')))
   const advisory = hits.filter((hit) => !fileHits.includes(hit))
   if (advisory.length) warnings.push(`仅提示（目录 / 概念热点，不拦）：\n${advisory.map((hit) => `${hit.path}：${hit.reasons.join('；')}`).join('\n')}`)
