@@ -15,7 +15,7 @@ import { isE2eModeEnabled } from "../shared/productionRunE2eFixtureGate";
 import { hardenedFetch } from "../hardenedFetch";
 import { firstString, isJsonRecord, trim, type JsonRecord } from "../jsonUtils";
 import { formatTikhubErrorMessage, type TikhubErrorKind } from "../shared/contracts/tikhubErrorKinds";
-import { TIKHUB_CONNECTOR_ID, TIKHUB_HOSTS } from "./tikhubHosts";
+import { TIKHUB_HOSTS } from "./tikhubHosts";
 import { resolveTikhubHost, failoverTikhubHost } from "./tikhubRoute";
 import { buildSearchResult, extractMediaUrls } from "./referenceSearch";
 import {

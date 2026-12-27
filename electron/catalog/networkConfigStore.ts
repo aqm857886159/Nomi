@@ -314,6 +314,17 @@ function normalizedExtraHeaders(raw: unknown): Record<string, string> {
   return collectCanonicalHeaders(raw, { strict: true });
 }
 
+/** 盘上的明文和同名的加密值比：有一个解不开就算 locked，全一样才是 same。 */
+function comparePlainWithEncrypted(
+  plain: string,
+  matches: ReadonlyArray<{ secret: EncryptedSecretValue }>,
+  decryptSecret: (secret: EncryptedSecretValue) => string,
+): "locked" | "same" | "different" {
+  const values = matches.map((match) => decryptSecret(match.secret).trim());
+  if (values.some((value) => !value)) return "locked";
+  return values.every((value) => value === plain) ? "same" : "different";
+}
+
 /**
  * Reconcile persisted on-disk vendors against their encrypted networkConfig records (F29 recovery):
  *   - Clean vendors (no plaintext proxyUrl/extraHeaders and no duplicate encrypted header variants)
@@ -367,25 +378,10 @@ export function reconcilePersistedCatalogNetworkConfig(
         const plainVal = typeof rawValue === "string" ? rawValue.trim() : "";
         const encMatches = name ? findEncryptedHeaders(encrypted.extraHeaders, name) : [];
         if (name && plainVal && encMatches.length > 0) {
-          let anyLocked = false;
-          let allEqual = true;
-          for (const match of encMatches) {
-            const decrypted = decryptSecret(match.secret).trim();
-            if (!decrypted) {
-              anyLocked = true;
-              allEqual = false;
-            } else if (decrypted !== plainVal) {
-              allEqual = false;
-            }
-          }
-          if (anyLocked) {
-            hadLockedCheck = true;
-            keptHeaders[rawName] = rawValue;
-          } else if (allEqual) {
-            headersStripped = true;
-          } else {
-            keptHeaders[rawName] = rawValue;
-          }
+          const verdict = comparePlainWithEncrypted(plainVal, encMatches, decryptSecret);
+          if (verdict === "locked") hadLockedCheck = true;
+          if (verdict === "same") headersStripped = true;
+          else keptHeaders[rawName] = rawValue;
         } else {
           keptHeaders[rawName] = rawValue;
         }
