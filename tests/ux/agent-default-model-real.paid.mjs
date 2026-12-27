@@ -107,7 +107,7 @@ try {
       }
       await newConversation(win, CANVAS_PANEL)
       // 新对话的空态出现 = 会话真的换好了；换好之前发的话会被面板以「对话已经换过了」拒掉。
-      await expect(win.locator(`${CANVAS_PANEL} [data-v4-block="empty"]`), '新对话的空态').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
+      await expect(win.locator(`${CANVAS_PANEL} [data-v4-panel-greeting]`), '新对话的空态').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
       const noShare = win.getByRole('button', { name: '不分享', exact: true }).first()
       if (await noShare.isVisible().catch(() => false)) await noShare.click()
       if (process.env.NOMI_REAL_ATTACH_TWO === '1') {

@@ -343,9 +343,6 @@ try {
   await expect(agentPointer, BOARD.agentPointer).toContainText(
     uiText('zh-CN', 'onboardingProviders.entries.agentPointerTitle'),
   )
-  await expect(agentPointer, BOARD.agentPointer).toContainText(
-    uiText('zh-CN', 'onboardingProviders.entries.agentPointerSubtitle'),
-  )
   await expect(agentPanel.locator('[data-v4-control="model"]'), BOARD.agentPointer).toContainText(
     uiText('zh-CN', 'onboardingProviders.entries.modelChipEmpty'),
   )

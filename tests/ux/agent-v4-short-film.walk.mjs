@@ -31,8 +31,8 @@ import {
   CREATION_PANEL,
   COLLAPSE_BUTTON,
   DOCUMENT,
+  EMPTY_CONTENT,
   EMPTY_STARTER,
-  EMPTY_STATE,
   ERROR_BAR,
   PERMISSION_POPOVER,
   TOOL_RECEIPT,
@@ -54,9 +54,9 @@ import {
   sendCreation,
   waitForV4TurnIdle, clearComposerText, expectComposerText, expectComposerPlaceholder } from './agent-runtime-walk-support.mjs'
 
-// 空态第一条起手（创作面 = 写脚本）。它的字住 i18n（`agentPanelV4.starterWriteScriptPrompt`），
-// 这里抄一份是为了断言「chip 填进去的就是这句」；两边漂了这条走查会当场红。
-const STARTER_FIRST = '把我的想法写成一版脚本'
+// 第一次打开那条广告的句子。它的字住 i18n（`agentPanelV4.firstFilmAdLine`），
+// 这里抄一份是为了断言「填进去的就是这句」；两边漂了这条走查会当场红。
+const STARTER_FIRST = '给牙膏拍一条 30 秒的广告，让人看见泡沫由蓝变白。'
 const BRIEF = '我要做一条 20 秒的短片：咖啡馆推门那段。先把脚本写出来。'
 const SCRIPT = '清晨，她推开咖啡馆的门。红色杯子落在白色桌面上，侧光打在杯沿。她坐下，按下录制键。'
 const TIGHTEN = '把结尾收紧一点，别拖。'
@@ -101,18 +101,19 @@ try {
   })
   // 空框的发送钮是真 disabled，不是「灰着但能按」。
   await expect(panel.locator(COMPOSER_SEND)).toBeDisabled()
-  // 面板主体不能是一片白：一句话说清这里能干什么 + 三条**这个面真做得到**的起手。
-  const empty = panel.locator(EMPTY_STATE)
+  // 面板主体不能是一片白：一条真片子在动，旁边是拍它要说的那句话，下面三条可换。
+  const empty = panel.locator(EMPTY_CONTENT)
   await expect(empty).toBeVisible()
   await expect(empty).toHaveAttribute('data-v4-empty-surface', 'creation')
-  await expect(empty.locator(EMPTY_STARTER)).toHaveCount(3)
+  await expect(empty.locator('[data-v4-first-film-pick]')).toHaveCount(3)
   await walk.snap('01-cold-start')
 
-  // 点第一颗起手 = 把那句话交给 composer 并把光标给用户，**不替他发送**。
-  await clickOrFail(empty.locator(EMPTY_STARTER).first(), '空态第一条起手')
+  // 点「改成我的」= 整句交给 composer，最该换的词已经选上，**不替他发送**。
+  await clickOrFail(empty.locator(EMPTY_STARTER), '「改成我的」')
   await expectComposerText(panel.locator(COMPOSER_INPUT), STARTER_FIRST, '起手句交给了输入框')
   // 「把光标给用户」：焦点真进了输入框（起手句和 ⌘J 走同一扇门，由输入框的主人落焦点）。
   await expectComposerFocused(win, CREATION_PANEL, '点了起手句，光标没进 Agent 输入框')
+  await expect.poll(() => win.evaluate(() => document.getSelection()?.toString()), '「牙膏」已经选上，打字就换掉').toBe('牙膏')
   await expect(panel.locator(COMPOSER_SEND)).toBeEnabled()
   // 「没发出去」的正面证据：真发了就会多一条用户气泡、空态也就永远消失了。
   await expect(empty).toBeVisible()

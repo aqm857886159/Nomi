@@ -105,7 +105,7 @@ it.each([true, false])('starts the 500ms review after Mod+J (button in viewport 
     const [quote, updateQuote] = React.useState('first')
     setQuote = updateQuote
     useResidentComposerFocusRequest(focusEditor)
-    return <AgentPanelV4Panel flow={[]} context={{}} emptyOverride={<span />}
+    return <AgentPanelV4Panel flow={[]} context={{}}
       slot={{ kind: 'spend', title: quote, spendConfirmationId: quote }}
       slotHandlers={{ onConfirm, onPlanToggle: vi.fn(), onCollapsePlan: vi.fn() }}
       composer={{ draft: { id: 'fixed', subscribe: () => () => {}, getSnapshot: () => '', write: () => {} } }} />

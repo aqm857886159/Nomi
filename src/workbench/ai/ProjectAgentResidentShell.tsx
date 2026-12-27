@@ -26,12 +26,13 @@ import { useWorkbenchStore } from '../workbenchStore'
 import { useAgentReferenceMentions } from './resident/useAgentReferenceMentions'
 import { useComposerAttachments, COMPOSER_ATTACHMENT_ACCEPT } from './composer/useComposerAttachments'
 import { useResidentActivityStore } from './residentActivity'
-import { focusEditorAtEnd, requestResidentComposerFocus, useResidentComposerFocusRequest } from './residentComposerFocus'
+import { focusComposerEditor, requestResidentComposerFocus, useResidentComposerFocusRequest } from './residentComposerFocus'
 import { TimelineAgentReceiptEffect } from './resident/TimelineAgentReceiptEffect'
 import { useEditingCard, useTimelineAgentEditHighlight } from './resident/timelineAgentSurface'
 import type { ResidentSurface } from './resident/residentShellDisplay'
 import { ResidentPanelNotices } from './residentPanelNotices'
 import { AgentPanelV4Panel, type V4InterventionHandlers } from './v4/AgentPanelV4Panel'
+import { V4EmptyState } from './v4/AgentPanelV4Empty'
 import { planConfirmDecision } from './v4/agentPanelV4Intervention'
 import { laneClient } from './lane/laneClient'
 import { discardRecoveredAgentDraft, takeRecoveredAgentDraft, settleProjectAgentAttachment } from './projectAgentDraftRecovery'
@@ -449,19 +450,19 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
    * 已经在框里就不动光标；否则放到句末。返回的是焦点真的进了编辑器没有——收起时面板还在看不见的容器里，
    * 这一帧落空，请求留到下一帧。
    */
-  const focusComposer = React.useCallback(() => focusEditorAtEnd(mentions.editorRef.current), [mentions.editorRef])
+  const focusComposer = React.useCallback((select?: string) => focusComposerEditor(mentions.editorRef.current, select), [mentions.editorRef])
   useResidentComposerFocusRequest(focusComposer)
 
   /**
-   * 空态起手 chip：把那句话填进 composer 并把光标交给用户——**不发送**。
+   * 对话还空着时点的那一句：填进 composer 并把光标交给用户——**不发送**。最该换的词（`select`）已经选上。
    *
-   * 发送要花钱、要动项目，第一句话该由他自己按下去；chip 只负责替他省掉「不知道该说什么」。
+   * 发送要花钱、要动项目，第一句话该由他自己按下去；这里只替他省掉「不知道该说什么」。
    * 聚焦是请求而不是在回调里直接 `focus()`：那一刻 `value` 还是旧的，光标会落在字符串开头，
    * 用户接着打字就插在句首。请求在这次提交之后才取，新句子已经在框里，插入点放到末尾。
    */
-  const startFromStarter = React.useCallback((prompt: string) => {
+  const startFromStarter = React.useCallback((prompt: string, select?: string) => {
     setDraft(prompt)
-    requestResidentComposerFocus()
+    requestResidentComposerFocus(select)
   }, [setDraft])
 
   /**
@@ -578,10 +579,9 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
           return laneClient.projection().history?.before
         } : undefined}
         flowTail={hasTextModel === false && flow.length > 0 ? <>{shotVerifyFeedback}<NoTextModelRecoveryCard /></> : shotVerifyFeedback}
-        {...(hasTextModel === false ? { emptyOverride: <NoTextModelRecoveryCard /> } : {})}
-        surface={surface}
+        empty={collapsed ? null : <V4EmptyState surface={surface} onStarter={startFromStarter} width={size.width} height={size.height}
+          connect={hasTextModel === false ? <NoTextModelRecoveryCard /> : undefined} />}
         card={card}
-        onStarter={startFromStarter}
         slot={activeSlot}
         {...(!autoMode.slot && spend.slot && spendBody ? { slotBody: spendBody } : {})}
         {...(panelErrorBanner ? { errorBanner: panelErrorBanner } : {})}
