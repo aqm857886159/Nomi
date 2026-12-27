@@ -51,6 +51,7 @@ import {
 } from "./workspaceSyncBaseline";
 import { WorkspaceManifestLockBusyError, releaseWorkspaceManifestLock, tryAcquireWorkspaceManifestLock } from "./workspaceManifestLock";
 import { nativeTrashReceipt } from "./workspaceTrashReceipt";
+import { restoredWorkspaceSnapshot } from "./workspaceRegistryRecovery";
 import { logWarn } from "../logging/logger";
 import type { WorkspaceConflictNotice } from "../shared/workspaceSyncContracts";
 
@@ -353,7 +354,11 @@ export async function listWorkspaceProjects(deps: WorkspaceRepositoryDeps): Prom
             missing,
             source,
           );
-        if (entry.missing) return registryCard(true);
+        if (entry.missing) {
+          const preview = await restoredWorkspaceSnapshot(deps.settingsRoot, entry.id, entry.rootPath);
+          return preview ? withoutPayload({ ...preview, lastKnownRootPath: entry.rootPath }, entry.rootPath, false, "folder")
+            : registryCard(true);
+        }
         // 每一项的读取错误只落在这一张卡上，绝不让一项拖垮整页（V-plibrary N2）：
         // 别的写者正锁着清单 = 暂时的，退回普通登记卡、下次刷新就好；其余读不出来 = 置灰卡，说清原因。
         let manifest: WorkspaceProjectRecordV2 | null;
@@ -399,7 +404,16 @@ export async function readWorkspaceProjectAsync(
   deps: Pick<WorkspaceRepositoryDeps, "settingsRoot">,
 ): Promise<WorkspaceProjectRecordV2 | null> {
   const rootPath = await findRegisteredWorkspaceRootAsync(deps.settingsRoot, projectId);
-  if (!rootPath || !await hasWorkspaceReadTarget(deps.settingsRoot, projectId, rootPath)) return null;
+  if (!rootPath) return null;
+  try {
+    if (!await hasWorkspaceReadTarget(deps.settingsRoot, projectId, rootPath)) return null;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException)?.code === "workspace_folder_changed") {
+      const preview = await restoredWorkspaceSnapshot(deps.settingsRoot, projectId, rootPath);
+      if (preview) return { ...preview, lastKnownRootPath: rootPath };
+    }
+    throw error;
+  }
   const manifest = await readManifestOrMigrateLegacyAsync(rootPath);
   if (!manifest || manifest.id !== projectId) {
     return null;

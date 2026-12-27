@@ -57,6 +57,8 @@ import { writeProjectsRoot } from "../settings/projectLocationSettings";
 import { getSettingsRoot } from "../settings/settingsRoot";
 import { projectLocationRejection, workspaceFolderCopy, type AppOwnedLocationKind } from "../shared/contracts/projectLocation";
 import { resetLegacyDiscoveryGuard } from "../workspace/legacyProjectMigration";
+import { getWorkspaceRepositoryDeps } from "../runtimePaths";
+import { prepareWorkspaceRegistration } from "../workspace/workspaceRegistryRecovery";
 import { openWorkspaceFolder, selectWorkspaceFolder } from "../workspace/workspaceIpc";
 import { findRecentWorkspace, listRecentWorkspaces } from "../workspace/workspaceRegistry";
 import { rendererCreate } from "./__tests__/rendererCreate";
@@ -144,6 +146,23 @@ async function openFolder(rootPath: string, initialize = false, name?: string): 
     name ? { rootPath, initialize, name } : { rootPath, initialize },
     { createProject, selectedRootPaths: new Set([path.resolve(rootPath)]), confirmInitialize: () => true, homedir: home() },
   )) as { id: string; name: string; lastKnownRootPath: string };
+}
+
+// 桌面上选回搬过的目录时必须经过位置确认。只登记时用登记表读回结果，不能拿输入的 id 代替。
+async function selectKnownFolder(rootPath: string) {
+  const root = path.resolve(rootPath);
+  const result = await openWorkspaceFolder({ rootPath: root, initialize: false }, {
+    createProject, selectedRootPaths: new Set([root]), homedir: home(),
+    registration: {
+      prepare: selected => prepareWorkspaceRegistration(getWorkspaceRepositoryDeps(), selected),
+      isSafe: () => true,
+      confirm: async () => true,
+    },
+  });
+  expect(result).not.toMatchObject({ canceled: true });
+  const found = listRecentWorkspaces(getSettingsRoot()).filter(row => path.resolve(row.rootPath) === root);
+  expect(found).toHaveLength(1);
+  return found[0]!;
 }
 
 type Entrance = {
@@ -507,7 +526,8 @@ describe("二、状态 × 入口（不变量 ①②③⑤）", () => {
       return;
     }
 
-    const opened = await openFolder(pick);
+    // 旧的符号链接别名入口单独守兼容。目录本人走桌面注册入口。
+    const opened = fs.lstatSync(pick).isSymbolicLink() ? await openFolder(pick) : await selectKnownFolder(pick);
     expect(opened.id).toBe(project.id);
     expectBoundTo(project.id, pick);
     expect(readProject(project.id)).toMatchObject({ id: project.id, name: project.name });
@@ -645,7 +665,7 @@ describe("删除：卡片状态 × 确认框 × 主进程 × 重启", () => {
     delete after[added[0]];
     expect(after).toEqual(disk);
 
-    expect((await openFolder(renamed)).id).toBe(project.id);
+    expect((await selectKnownFolder(renamed)).id).toBe(project.id);
     expectBoundTo(project.id, renamed);
     await startApp();
     expectBoundTo(project.id, renamed);

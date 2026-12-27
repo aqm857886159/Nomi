@@ -8,7 +8,6 @@ import { parseDataUrl } from "../assets/assetBytes";
 import { imageOwner, type PreparedImages, type WorkspaceImageWrite } from "./workspaceEmbeddedImages";
 import { readJsonFile, retryOnSharingViolation, retryOnSharingViolationAsync } from "../jsonFile";
 import {
-  withWorkspaceManifestTransaction,
   withWorkspaceManifestTransactionSync,
   withWorkspaceManifestStagedTransaction,
   type WorkspaceManifestTransaction,
@@ -463,19 +462,6 @@ export function withWorkspaceManifestMutationSync<T>(
   mutationOptions: WorkspaceManifestMutationOptions = {},
 ): T {
   return withWorkspaceManifestTransactionSync<T>(
-    rootPath,
-    (transaction) => callback(createMutationContext(transaction, mutationOptions)),
-    lockOptions,
-  );
-}
-
-export function withWorkspaceManifestMutation<T>(
-  rootPath: string,
-  callback: (context: WorkspaceManifestMutationContext) => T | Promise<T>,
-  lockOptions: WorkspaceManifestLockOptions = {},
-  mutationOptions: WorkspaceManifestMutationOptions = {},
-): Promise<T> {
-  return withWorkspaceManifestTransaction(
     rootPath,
     (transaction) => callback(createMutationContext(transaction, mutationOptions)),
     lockOptions,

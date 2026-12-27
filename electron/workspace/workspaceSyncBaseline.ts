@@ -33,7 +33,7 @@ export type WorkspaceSyncBaseline = {
   revision: number;
   contentHash: string;
   pending?: { revision: number; contentHash: string; preserved?: { revision: number; contentHash: string } };
-  /** 仅本机首次新建时写入，同级改名与内容确认相互独立。 */
+  /** 目录身份只用于本机位置核对，不能替代内容确认。 */
   nativeInstance?: string;
 };
 
@@ -167,7 +167,13 @@ export async function recordedWorkspaceSyncRoots(settingsRoot: string, ids: read
 export async function nativeOrigins(settingsRoot: string) {
   const { store, writable } = await readStoreAsync(settingsRoot).catch(missingStore);
   const file = baselinePath(settingsRoot);
+  function confirmed(id: string) {
+    const entry = registeredProject(store, id, undefined);
+    return writable && entry && !entry.pending && activeAsyncBaselineWrites.get(file)?.id !== id
+      && !unrecorded.has(publicationKey(file, id)) ? entry : null;
+  }
   return {
+    confirmed,
     async available(id: string, root: string) {
       const proof = registeredProject(store, id, undefined)?.nativeInstance;
       if (proof) return proof === await nativeDirectoryInstanceAsync(root);
@@ -180,18 +186,35 @@ export async function nativeOrigins(settingsRoot: string) {
       return !entry?.nativeInstance || entry.nativeInstance === await nativeDirectoryInstanceAsync(root);
     },
     settled(id: string) {
-      const entry = registeredProject(store, id, undefined);
-      return writable && entry?.nativeInstance && !entry.pending && activeAsyncBaselineWrites.get(file)?.id !== id
-        && !unrecorded.has(publicationKey(file, id)) ? entry : null;
+      const entry = confirmed(id);
+      return entry?.nativeInstance ? entry : null;
     },
   };
 }
 
-// 位置表是当前路径的唯一主人。目录相同才投影到当前地址，换址本身永远不改基线文件。
+export type WorkspaceRelocation = { id: string; prior: WorkspaceSyncBaseline; rootPath: string; instance: string };
+
+/** 用户确认换址或老项目同级改名时，只迁移位置凭据，绝不把新读到的正文当作已经确认。 */
+export function relocateWorkspaceBaselines(settingsRoot: string, moves: WorkspaceRelocation[]): boolean {
+  const file = baselinePath(settingsRoot);
+  if (!moves.length || activeAsyncBaselineWrites.has(file)) return false;
+  const { store, writable } = readStore(settingsRoot);
+  if (!writable) return false;
+  for (const { id, prior, rootPath, instance } of moves) {
+    if (!instance || prior.pending || unrecorded.has(publicationKey(file, id))
+      || !isDeepStrictEqual(registeredProject(store, id, undefined), prior)
+      || nativeDirectoryInstance(rootPath) !== instance) return false;
+    store.projects[id] = { ...prior, rootPath, nativeInstance: instance };
+  }
+  writeJsonFileAtomic(file, store);
+  return true;
+}
+
+// 自动找回只投影已核对的同一实体。不能靠一次读取把旧位置或未确认的正文改掉。
 function located(entry: WorkspaceSyncBaseline | undefined, root: string, observed: string | undefined) {
   if (entry?.pending && root !== entry.rootPath) throw new Error("Workspace folder changed");
   if (!entry?.nativeInstance) return entry;
-  if (observed !== entry.nativeInstance) throw new Error("Workspace folder changed");
+  if (observed !== entry.nativeInstance) throw Object.assign(new Error("Workspace folder changed"), { code: "workspace_folder_changed" });
   return { ...entry, rootPath: root };
 }
 

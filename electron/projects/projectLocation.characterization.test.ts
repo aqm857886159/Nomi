@@ -253,7 +253,7 @@ describe("问题 2：在资源管理器里给项目文件夹改名", () => {
     expect(read).toMatchObject({ id: project.id, name: "我的短片", lastKnownRootPath: `${project.lastKnownRootPath}-改名` });
   });
 
-  it("现状（第二刀翻，删除清单第 5 条）：改名后还没重开时，readProject 经按 id 扫默认根读根上的 project.json，现造一份别的 id 的空记录（不写盘）", async () => {
+  it("改名还没重开时，拒绝把扫描到的根目录文件装成另一个空项目", async () => {
     await defaultLocation();
     const project = createAtDefault("我的短片");
     const renamed = `${project.lastKnownRootPath}-改名`;
@@ -261,8 +261,7 @@ describe("问题 2：在资源管理器里给项目文件夹改名", () => {
     const before = treeSnapshot(renamed);
 
     const read = readProject(project.id) as { id: string; name: string } | null;
-    expect(read?.id).not.toBe(project.id);
-    expect(read).toMatchObject({ name: "Untitled Project" });
+    expect(read).toBeNull();
     expect(treeSnapshot(renamed)).toEqual(before);
   });
 
@@ -472,7 +471,7 @@ describe("问题 2：在资源管理器里给项目文件夹改名", () => {
     expect(treeSnapshot(moved)).toEqual(before);
   });
 
-  it("R185-Origin 原地址换成相同字节副本，不能按同名认回", async () => {
+  it("R185-Origin 同址同字节能预览，选回前不能按同名接管保存或删除", async () => {
     await defaultLocation();
     const { id, lastKnownRootPath: old } = createAtDefault("换物");
     const file = path.join(getSettingsRoot(), "workspace-sync-baseline.json");
@@ -481,9 +480,12 @@ describe("问题 2：在资源管理器里给项目文件夹改名", () => {
     fs.renameSync(old, moved);
     fs.cpSync(moved, old, { recursive: true });
     restart();
-    expect(await cardsOf([id])).toEqual([expect.objectContaining({ rootPath: old, missing: true })]);
-    await expect(prepareWorkspaceRegistration({ settingsRoot: getSettingsRoot(), defaultProjectsRoot: path.dirname(old) }, old))
-      .resolves.toMatchObject({ status: "blocked" });
+    expect(await cardsOf([id])).toEqual([expect.objectContaining({ rootPath: old, missing: false, source: "folder" })]);
+    const selection = await prepareWorkspaceRegistration({ settingsRoot: getSettingsRoot(), defaultProjectsRoot: path.dirname(old) }, old);
+    expect(selection).toMatchObject({ status: "candidate", item: { id, source: "folder" } });
+    if (selection.status === "candidate") {
+      expect(await selection.commit({ confirmed: true, isSafe: () => false })).toEqual({ status: "blocked" });
+    }
     expect(() => readWorkspaceSyncBaseline(getSettingsRoot(), id, old)).toThrow("Workspace folder changed");
     expect(fs.readFileSync(file)).toEqual(bytes);
   });
@@ -540,15 +542,19 @@ describe("问题 3 里属于「项目在哪」的媒体解析事实（画布图�
     expect(parseLocalAssetUrl(url)).not.toBeNull();
   });
 
-  it("现状（第二刀翻，删除清单第 4 / 5 条）：当前项目在默认根里被改名、还没重开：媒体解析靠按 id 扫默认根仍能出图，同一时刻 readProject 却给出别的 id 的空记录（两条读路径答案不一致）", async () => {
+  it("默认目录里改名后，媒体和项目本身只认同一个登记位置，启动找回后才一起恢复", async () => {
     const project = await currentProject();
     const renamed = `${project.lastKnownRootPath}-改名`;
     fs.renameSync(project.lastKnownRootPath, renamed);
     await listProjects(); // 库刷新：登记还在、标 missing
 
+    expect(parseLocalAssetUrl(localAssetUrl(project.id, rel))).toBeNull();
+    expect(readProject(project.id)).toBeNull();
+    restart();
+    await listProjects();
+    expect(readProject(project.id)).toMatchObject({ id: project.id, lastKnownRootPath: renamed });
     const target = parseLocalAssetUrl(localAssetUrl(project.id, rel));
     expect(fs.realpathSync(String(target?.filePath))).toBe(fs.realpathSync(path.join(renamed, rel)));
-    expect((readProject(project.id) as { id?: string } | null)?.id).not.toBe(project.id);
   });
 });
 

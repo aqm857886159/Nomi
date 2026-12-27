@@ -2,12 +2,12 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { readWorkspaceManifestSnapshotAsync } from "./workspaceManifest";
-import { nativeOrigins } from "./workspaceSyncBaseline";
-import { inspectRegistryForRecovery, type WorkspaceLocationBinding } from "./workspaceRegistry";
+import { nativeDirectoryInstanceAsync, nativeOrigins, type WorkspaceRelocation } from "./workspaceSyncBaseline";
+import { inspectRegistryForRecovery, verifiedWorkspaceSnapshot, type WorkspaceLocationBinding } from "./workspaceRegistry";
 
 export type RecoveryDeps = { settingsRoot: string; defaultProjectsRoot: string };
 export type RecoveryItem = {
-  id: string; name: string; rootPath: string;
+  id: string; name: string; rootPath: string; previousRoot?: string;
   source: "native" | "folder" | "unknown";
   state: "add" | "keep" | "missing" | "blocked";
 };
@@ -22,7 +22,7 @@ export type RecoveryPreview = {
 export type RecoveryInspection = { status: "healthy" | "unknown" | "unavailable" } |
   { status: "damaged"; preview: (selectedRoots: readonly string[]) => Promise<RecoveryPreview> };
 export type RegistrationInspection = { status: "uninitialized" | "blocked" | "unavailable" } |
-  { status: "existing"; id: string; registeredRoot: string; proof: Exclude<Awaited<ReturnType<typeof inspectFolder>>, string> } |
+  { status: "existing"; id: string; registeredRoot: string; readOnly?: boolean; proof: Exclude<Awaited<ReturnType<typeof inspectFolder>>, string> } |
   { status: "candidate"; item: RecoveryItem; commit: (options: Confirmation) => Promise<RecoveryResult> };
 
 type Snapshot = NonNullable<Awaited<ReturnType<typeof inspectRegistryForRecovery>>>;
@@ -46,13 +46,14 @@ async function directoryIdentity(root: string, observed?: DirectoryEntry) {
 }
 
 // lstat 检查各项本身，拒绝链接。实际读取走 resolveWorkspaceReadFile 的异步真实路径边界。
-async function inspectFolder(root: string, observed?: DirectoryEntry) {
+async function inspectFolder(root: string, observed?: DirectoryEntry, explicit = false) {
   if (!path.isAbsolute(root) || root.trim() !== root) throw new Error("Invalid selection");
   const directory = await directoryIdentity(root, observed);
   const metadata = path.join(root, ".nomi");
   const meta = await stat(metadata);
   if (meta && !meta.isDirectory()) throw new Error("Invalid metadata directory");
-  if (await stat(path.join(metadata, "removed-from-library"))) return "removed";
+  const removed = await stat(path.join(metadata, "removed-from-library"));
+  if (removed && (!explicit || !removed.isFile())) return "removed";
   const lock = path.join(metadata, "manifest-transaction.lock");
   const [main, backup] = await Promise.all([stat(path.join(metadata, "project.json")), stat(path.join(metadata, "project.backup.json"))]);
   if (!main && !backup && !await stat(path.join(root, "project.json"))) return "empty";
@@ -63,11 +64,37 @@ async function inspectFolder(root: string, observed?: DirectoryEntry) {
   const { id, immutableProjectUuid, projectGeneration } = record;
   return {
     directory, identity: { id, immutableProjectUuid, projectGeneration }, name: record.name, revision: record.revision,
-    files: [main, backup].map(file => [file.dev, file.ino, file.size, file.mtimeNs, file.ctimeNs]),
+    files: [main, backup, ...(removed ? [removed] : [])].map(file => [file.dev, file.ino, file.size, file.mtimeNs, file.ctimeNs]),
   };
 }
 
-async function collect(snapshot: Snapshot, defaults: string, selected: readonly string[], settingsRoot: string) {
+/** 原址还原可读已确认字节，不能据此认领新目录、迁移元数据、处理旧写入或取得删除权。 */
+export async function restoredWorkspaceSnapshot(settingsRoot: string, id: string, rootPath: string) {
+  try {
+    if (!await nativeDirectoryInstanceAsync(rootPath)) return null;
+    const prior = (await nativeOrigins(settingsRoot)).settled(id);
+    if (!prior || prior.rootPath !== rootPath) return null;
+    const selected = await inspectFolder(rootPath, undefined, true);
+    if (typeof selected === "string" || selected.identity.id !== id) return null;
+    return await verifiedWorkspaceSnapshot(id, prior, rootPath);
+  } catch { return null; }
+}
+
+/** 只有用户亲手选回时才允许变更位置。原址父目录也读不到时不能把断开的盘当作已迁走。 */
+async function relocation(snapshot: Snapshot, settingsRoot: string, id: string, rootPath: string) {
+  const prior = (await nativeOrigins(settingsRoot)).confirmed(id);
+  if (!prior || snapshot.damaged || snapshot.readOnly) return;
+  const registered = snapshot.entries.find(row => row.id === id);
+  for (const old of new Set([prior.rootPath, registered?.rootPath])) {
+    if (!old || samePath(old, rootPath)) continue;
+    if (await stat(old) || !(await stat(path.dirname(old)))?.isDirectory()) return;
+  }
+  const instance = await nativeDirectoryInstanceAsync(rootPath);
+  if (!instance || !await verifiedWorkspaceSnapshot(id, prior, rootPath)) return;
+  return { id, prior, rootPath, instance };
+}
+
+async function collect(snapshot: Snapshot, defaults: string, selected: readonly string[], settingsRoot: string, move?: WorkspaceRelocation) {
   const origins = await nativeOrigins(settingsRoot);
   const items: RecoveryItem[] = [];
   const bindings: WorkspaceLocationBinding[] = [];
@@ -91,17 +118,22 @@ async function collect(snapshot: Snapshot, defaults: string, selected: readonly 
         ids.add(previous.id);
         return;
       }
-      const candidate = await inspectFolder(rootPath, observed ?? undefined);
+      const reselect = !!move && requested && rootPath === move.rootPath;
+      const candidate = await inspectFolder(rootPath, observed ?? undefined, reselect);
       if (typeof candidate === "string") {
         if (requested || previous) block(rootPath);
         return;
       }
       const { id, immutableProjectUuid } = candidate.identity;
       const { canonical } = candidate.directory;
-      const conflict = !await origins.accepts(id, rootPath, !previous) || ids.has(id) || realRoots.has(canonical) || identities.has(immutableProjectUuid)
+      const accepted = reselect
+        ? isDeepStrictEqual(move, await relocation(snapshot, settingsRoot, id, rootPath))
+        : await origins.accepts(id, rootPath, !previous);
+      const conflict = !accepted || ids.has(id) || realRoots.has(canonical) || identities.has(immutableProjectUuid)
         || (previous && previous.id !== id)
         || snapshot.rejected.some(row => row.id === id || (row.rootPath && path.isAbsolute(row.rootPath) && samePath(row.rootPath, rootPath)));
-      const source = previous ? previous.source ?? "unknown" : samePath(path.dirname(rootPath), defaults) ? "native" : "folder";
+      // 重新指定的副本没有原目录的删除授权，即便用户把它放在默认目录下。
+      const source = previous ? previous.source ?? "unknown" : !reselect && samePath(path.dirname(rootPath), defaults) ? "native" : "folder";
       items.push({ id, name: candidate.name, rootPath, source, state: conflict ? "blocked" : previous ? "keep" : "add" });
       ids.add(id);
       identities.add(immutableProjectUuid);
@@ -113,7 +145,9 @@ async function collect(snapshot: Snapshot, defaults: string, selected: readonly 
       });
     } catch { block(rootPath); }
   }
-  for (const row of snapshot.entries) await visit(row.rootPath, false, row);
+  for (const row of snapshot.entries) {
+    if (row.id !== move?.id) await visit(row.rootPath, false, row);
+  }
   for (const root of selected) await visit(root, true);
   const parent = await stat(defaults);
   if (parent) {
@@ -152,9 +186,9 @@ async function archiveAllowed(target: string, deps: RecoveryDeps, items: Recover
   return true;
 }
 
-async function plan(snapshot: Snapshot, deps: RecoveryDeps, roots: readonly string[]): Promise<RecoveryPreview> {
+async function plan(snapshot: Snapshot, deps: RecoveryDeps, roots: readonly string[], move?: WorkspaceRelocation): Promise<RecoveryPreview> {
   const selected = [...roots];
-  const scan = () => collect(snapshot, deps.defaultProjectsRoot, selected, deps.settingsRoot);
+  const scan = () => collect(snapshot, deps.defaultProjectsRoot, selected, deps.settingsRoot, move);
   const original = await scan();
   let used = false;
   return {
@@ -169,7 +203,7 @@ async function plan(snapshot: Snapshot, deps: RecoveryDeps, roots: readonly stri
         if (snapshot.damaged && !await archiveAllowed(backupPath, deps, original.items)) return { status: "backup-failed" };
         const verify = async () => isSafe() === true && (!snapshot.damaged || await archiveAllowed(backupPath, deps, original.items))
           && isDeepStrictEqual(original, await scan()) && isSafe() === true;
-        const status = await snapshot.publish(original.bindings, snapshot.damaged ? backupPath : null, verify, isSafe);
+        const status = await snapshot.publish(original.bindings, snapshot.damaged ? backupPath : null, verify, isSafe, move);
         if (status !== "committed") return { status };
         return { status, ids: original.items.map(item => item.id) };
       } catch { return { status: "unavailable" }; }
@@ -196,16 +230,33 @@ export async function inspectWorkspaceRecovery(input: RecoveryDeps): Promise<Rec
 export async function prepareWorkspaceRegistration(input: RecoveryDeps, selectedRoot: string): Promise<RegistrationInspection> {
   const deps = { ...input };
   try {
-    const snapshot = await inspectRegistryForRecovery(deps.settingsRoot);
+    const snapshot = await inspectRegistryForRecovery(deps.settingsRoot, true);
     if (!snapshot || snapshot.damaged) return { status: "unavailable" };
-    const candidate = await inspectFolder(selectedRoot);
+    const candidate = await inspectFolder(selectedRoot, undefined, true);
     const selected = path.resolve(selectedRoot);
     const named = snapshot.entries.filter(row => samePath(row.rootPath, selected));
+    if (snapshot.readOnly && (!named.length || typeof candidate === "string")) return { status: "unavailable" };
     if (candidate === "empty" && !named.length) return { status: "uninitialized" };
     if (typeof candidate === "string") return { status: "blocked" };
     const { id } = candidate.identity;
     const registered = snapshot.entries.find(row => row.id === id);
     if (named.some(row => row !== registered)) return { status: "blocked" };
+    const origins = await nativeOrigins(deps.settingsRoot);
+    const prior = origins.confirmed(id);
+    const same = registered && await stat(registered.rootPath);
+    const needsConsent = registered ? !same || !await origins.accepts(id, registered.rootPath)
+      : candidate.files.length > 2 || (prior && !samePath(prior.rootPath, selected)) || !await origins.accepts(id, selected, true);
+    if (needsConsent) {
+      if (snapshot.readOnly) return { status: "unavailable" };
+      if (registered && !registered.source && !same) return { status: "blocked" };
+      const move = await relocation(snapshot, deps.settingsRoot, id, selected);
+      if (!move) return { status: "blocked" };
+      const preview = await plan(snapshot, deps, [selected], move);
+      const item = preview.items.find(row => row.state === "add" && row.id === id && row.rootPath === selected);
+      if (!preview.canCommit || !item) return { status: "blocked" };
+      const previousRoot = registered?.rootPath ?? move.prior.rootPath;
+      return { status: "candidate", item: { ...item, previousRoot }, commit: options => preview.commit({ ...options, backupPath: "" }) };
+    }
     if (registered) {
       const registeredRoot = path.resolve(registered.rootPath);
       if (registeredRoot !== selected) {
@@ -222,9 +273,7 @@ export async function prepareWorkspaceRegistration(input: RecoveryDeps, selected
           return { status: "blocked" };
         }
       }
-      const origins = await nativeOrigins(deps.settingsRoot);
-      if (!await origins.accepts(id, registeredRoot)) return { status: "blocked" };
-      return { status: "existing", id, registeredRoot, proof: candidate };
+      return { status: "existing", id, registeredRoot, proof: candidate, ...(snapshot.readOnly ? { readOnly: true } : {}) };
     }
     const preview = await plan(snapshot, deps, [selectedRoot]);
     const item = preview.items.find(row => row.state === "add" && samePath(row.rootPath, selectedRoot));

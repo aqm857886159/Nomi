@@ -240,7 +240,7 @@ export async function openWorkspaceFolder(payload: WorkspaceOpenFolderPayload, d
       const { id, registeredRoot } = choice;
       if (listRegisteredWorkspaceRoots(settingsRoot).get(id) !== registeredRoot) return reject("changed");
       const batch = await inspectProjectsSyncBatch(settingsRoot, [id], {
-        rootPathOf: () => registeredRoot, readOnly: registeredRoot !== rootPath,
+        rootPathOf: () => registeredRoot, readOnly: choice.readOnly || registeredRoot !== rootPath,
       });
       const rechecked = await registration.prepare(rootPath);
       if (!isDeepStrictEqual(choice, rechecked) || listRegisteredWorkspaceRoots(settingsRoot).get(id) !== registeredRoot) {
@@ -354,7 +354,8 @@ function describeLocation(item: RecoveryItem): string {
   const state = item.state === "blocked" ? "blockedItem" : item.state;
   const plain = (value: string) => value.replace(/[\r\n\u202a-\u202e\u2066-\u2069]/gu, " ");
   const label = [recoveryText(state), recoveryText(source), plain(item.name)].filter(Boolean).join(" · ");
-  return [label, plain(item.rootPath)].join("\n");
+  const before = item.previousRoot && item.previousRoot !== item.rootPath ? [plain(item.previousRoot) + " →"] : [];
+  return [label, ...before, plain(item.rootPath)].join("\n");
 }
 
 // 只接受主目录同卷的普通本地目录。拒绝 UNC、已知云盘和中途改道；归档目标的排他创建归位置主人。
