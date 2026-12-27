@@ -57,7 +57,10 @@ export async function approvedUnknownResultCardJourney(input) {
     await canvas(unknown.id); proxy.dropNextReply(); await page.locator('[data-composer-host="canvas"] [data-bar-segment="generate"]').click()
     await expect.poll(async () => (await nodes()).find(n => n.id === unknown.id)?.status, { timeout: stationTimeout({ operations: 5 }) }).toBe('error')
     for (const [name, open] of [['Storyboard', storyboard], ['Canvas', canvas], ['List', list]]) {
-      const surface = await open(unknown.id), card = name === 'Storyboard' ? surface : surface.locator('[role="status"]')
+      const surface = await open(unknown.id)
+      const card = name === 'Storyboard'
+        ? surface
+        : surface.getByRole('status', { name: t('generationCommon.observability.error.submissionUnknown.reason'), exact: true })
       // board:UnknownResultCard/restart.card / board:UnknownResultCard/restart.storyboard-cell
       await expectToken(card, 'background-color', 'nomi-paper'); await expectToken(card, 'border-top-color', 'nomi-line')
       await expectToken(card.locator('svg').first(), 'color', 'nomi-warning-ink')
