@@ -93,11 +93,16 @@ export function V4HeaderShellActions({ slot, compact, onHistory, historyLabel, m
   historyLabel: string
   moreLabel: string
 }): JSX.Element {
+  const moreButton = React.useRef<HTMLButtonElement>(null)
   const [menu, setMenu] = React.useState<{ left: number; top: number; width: number; height: number } | null>(null)
   const iconButton = 'grid size-7 shrink-0 place-items-center rounded-nomi-sm text-nomi-ink-60 hover:bg-nomi-ink-05 hover:text-nomi-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink'
   if (compact) {
     const items: WorkbenchMenuNode[] = [
-      { id: 'history', label: historyLabel, icon: IconHistory, onSelect: () => onHistory?.() },
+      { id: 'history', label: historyLabel, icon: IconHistory, onSelect: () => {
+        // 菜单项随下拉消失。和宽栏一样，把焦点留在面板内，让下一次 Esc 交给这里的历史会话。
+        moreButton.current?.focus({ preventScroll: true })
+        onHistory?.()
+      } },
       { kind: 'separator', id: 'sep' },
       ...(slot.menuItems ?? []).map((item) => ({ id: item.id, label: item.label, onSelect: item.onSelect, disabled: item.disabled, disabledReason: item.disabledReason })),
     ]
@@ -110,6 +115,7 @@ export function V4HeaderShellActions({ slot, compact, onHistory, historyLabel, m
           title={moreLabel}
           aria-haspopup="menu"
           data-v4-control="more"
+          ref={moreButton}
           onClick={(event) => {
             const box = event.currentTarget.getBoundingClientRect()
             setMenu(menu ? null : { left: box.left, top: box.top, width: box.width, height: box.height })
