@@ -174,14 +174,16 @@ export function createLaneTidying(deps: {
     afterMessage: async (): Promise<void> => {
       await dropOldestPictures(session);
       const { rows, total } = meter.read();
-      const { tidyAt, line, capacity } = meter.limits();
+      const { tidyAt, line, capacity, keep } = meter.limits();
       const auto = tidyAt !== 'off';
       if (total >= (auto ? line - capacity * HEADROOM : line)) {
         const stale = staleReads(session, options.tools);
         const staleIds = new Set(stale.map(({ id }) => id));
         const saved = tokensOf(rows.filter(({ id }) => staleIds.has(id)));
-        if (auto ? total - saved < line - 2 * capacity * HEADROOM : saved >= capacity * WORTHWHILE) await clearReads(session, stale);
-        else if (auto) startDraft();
+        const enough = (freed: number) => total - freed < line - 2 * capacity * HEADROOM;
+        if (auto ? enough(saved) : saved >= capacity * WORTHWHILE) await clearReads(session, stale);
+        // 收起来也腾不出多少（刚说完的那一条自己就占了大半）时先不写：写了到线也用不上，白花一次。
+        else if (auto && enough(tokensOf(foldable(rows, recentTail(rows, keep).cut)))) startDraft();
       }
     },
     /** pi 说该整理了（到线、装不下、或创作者点了「现在整理」）：交出要点，并把片子现状放回去。 */

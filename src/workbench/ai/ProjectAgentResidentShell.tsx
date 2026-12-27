@@ -49,7 +49,7 @@ import { assertAnnouncedCardRendered } from './v4/missingInterventionCard'
 import { useAgentPanelAutoMode } from './v4/useAgentPanelAutoMode'
 import { V4AutoModeBanner } from './v4/AgentPanelV4AutoMode'
 import { V4SandboxNotice } from './v4/AgentPanelV4SandboxNotice'
-import { V4ContextNotice, V4TidyingNotice } from './v4/AgentPanelV4Context'
+import { v4TidyNotice } from './v4/AgentPanelV4Context'
 import { v4SandboxNoticeText } from './v4/agentPanelV4SandboxReason'
 import { useShotVerifyFeedback } from './resident/useShotVerifyFeedback'
 import { useV4Labels } from './v4/agentPanelV4Labels'
@@ -228,13 +228,9 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
   // 顺序反过来读起来就是自相矛盾。
   const sandboxInactive = data.snapshot.active.sandboxInactive
   const compacting = data.snapshot.active.compacting === true
-  // 弹窗开着时不写这两句：弹窗里正在说同一件事，它的下沿也压在这一行上。
   const [editingNotes, setEditingNotes] = React.useState(false)
-  const tidyNotice = compacting ? <V4TidyingNotice text={t('agentPanelV4.tidying')} />
-    : popover === 'context' ? null
-      : actions.tidyFailure ? <V4ContextNotice tone="failed" text={actions.tidyFailure} />
-        : data.context.full && !data.running && draft.trim() ? <V4ContextNotice tone="full" text={t('agentPanelV4.contextFull')} />
-          : null
+  const full = data.context.full && !data.running && draft.trim() !== ''
+  const tidyNotice = v4TidyNotice(t, { compacting, detailsOpen: popover === 'context', failure: actions.tidyFailure, full })
   const composerBanner = tidyNotice || sandboxInactive || autoModeBanner ? (
     <>
       {tidyNotice}
@@ -668,13 +664,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
           awaitingAnswer: activeSlot?.kind === 'question',
           context: {
             usage: data.context,
-            tidy: {
-              busy: compacting,
-              disabled: data.running || editingNotes,
-              failed: Boolean(actions.tidyFailure),
-              onTidy: actions.tidy,
-              onTidyAt: actions.setTidyAt,
-            },
+            tidy: { ...actions.tidy, busy: compacting, disabled: data.running || editingNotes },
           },
           // 用量弹窗挂在页面最上层：面板收起时得一起不见。
           openPopover: collapsed && popover === 'context' ? null : popover,

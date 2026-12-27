@@ -117,7 +117,7 @@ try {
   // ⑤ 第一次没整理成：原话和草稿都在，说得出来；再点一次就成了，过程里看得见在做什么。
   walk.fixture.expectText({ label: 'notes refused', match: isSummary, reply: { type: 'http-error', status: 400, json: { error: { message: 'bad request' } } } })
   await openDetails()
-  await clickOrFail(win.locator(`${DETAILS} ${TIDY_NOW}`), '现在整理')
+  await clickOrFail(win.locator(`${DETAILS} ${TIDY_NOW}`), '第一次点整理')
   await expect(win.locator(FAILED)).toBeVisible()
   await expectComposerText(win.locator(`${CREATION_PANEL} ${COMPOSER_INPUT}`), DRAFT)
   await walk.snap('tidy-failed')
@@ -145,7 +145,7 @@ try {
   await walk.snap('notes-open')
   const editNotes = async () => {
     await openNotes()
-    await clickOrFail(win.locator(TIDIED).last().locator('[data-v4-control="notes-edit"]'), '编辑要点')
+    await clickOrFail(win.locator(TIDIED).last().locator('[data-v4-control="notes-edit"]'), '要点上的铅笔')
     await expect(win.locator(NOTES_INPUT)).toBeFocused()
   }
   await looks('notes-editing', editNotes)

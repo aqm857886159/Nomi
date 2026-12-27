@@ -224,6 +224,16 @@ describe('快装满时', () => {
     expect(spent.state === 'known' && spent.value).toBeCloseTo(cost, 6)
   })
 
+  it('刚说完的一句自己就占了大半：收起来腾不出地方，先不写；有得收了才写，也只写一次', async () => {
+    const one = await talk()
+    await one.say('写一整部', { answer: long(68_000, '一整部') })
+    await one.say('接着说', { answer: '接着答' })
+    expect(one.summaries()).toEqual([])
+    await chatUntil(one, tidied(one))
+    expect(one.summaries()).toHaveLength(1)
+    expect(one.refused).toEqual([])
+  })
+
   it('写坏了：对话照常，不在后台一遍遍花钱', async () => {
     const one = await talk({ summary: () => ({ type: 'error', status: 400, message: 'summary model is gone' }) })
     await chatUntil(one, drafting(one))

@@ -4,7 +4,7 @@ import { storyboardShotIdsForTarget, isStoryboardReference } from '../resident/r
 // Composer intent and input remain local; the lane owns execution, model catalog resolution, and approvals.
 import React from 'react'
 import { useTranslation } from 'react-i18next'
-import type { LaneThinkingLevel, LaneTidyAt } from '../../../../electron/shared/agentLane/laneContracts'
+import type { LaneThinkingLevel } from '../../../../electron/shared/agentLane/laneContracts'
 import { LANE_COMPOSER_CONTEXT_LIMITS, truncateUtf8ToBytes, type LaneComposerContext } from '../../../../electron/shared/agentLane/laneDesktopContracts'
 import { projectDomainProblem, type NomiProblemIdentity } from '../../../../electron/shared/observability/errorTaxonomy'
 import type { PreconditionSet } from '../../../../electron/shared/capabilityTargeting'
@@ -29,6 +29,7 @@ import type { PermissionTier } from './agentPanelV4Types'
 import { answerToolResult, type V4QuestionReply } from './agentPanelV4Question'
 import { approvalPolicyForTier } from './agentPanelV4Logic'
 import { attachmentNames } from './agentPanelV4Intervention'
+import type { V4TidyControls } from './AgentPanelV4Context'
 import type { AgentPanelV4Data } from './useAgentPanelV4Data'
 import type { LibraryPrompt } from '../../api/promptLibraryApi'
 import type { StoryboardRequestTarget } from '../../../../electron/shared/agentCapabilities/generationInvocationContext'
@@ -73,12 +74,10 @@ export type AgentPanelV4Actions = Readonly<{
   /** True means the lane accepted the input, not that the model or generation succeeded. */
   send: (text: string, options?: { skillKey?: string; displayText?: string; continueFromEntryId?: string; retryFromEntryId?: string; choice?: 'primary' | 'secondary'; openStoryboardResult?: true }) => Promise<boolean>
   stop: () => void
-  /** 现在就把前面的对话整理成要点。`remember` 是他特意要记住的话，可以是空串。 */
-  tidy: (remember: string) => void
+  /** 用量弹窗里能点的：现在就整理（可以带一句要记住的话），和装到多少自动整理（整台机器一份，不跟项目走）。 */
+  tidy: Pick<V4TidyControls, 'failed' | 'onTidy' | 'onTidyAt'>
   /** 刚才没整理成：写在输入框上面的那一句。再整理、再发话、换对话就没了。 */
   tidyFailure?: string
-  /** 装到多少自动整理。整台机器一份，不跟项目走。 */
-  setTidyAt: (at: LaneTidyAt) => void
   /** 存他改过的要点；没存成返回 false，他写的还在框里。 */
   editNotes: (entryId: string, text: string) => Promise<boolean>
   approve: () => void
@@ -201,6 +200,7 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
   const visibleConversation = laneConversationOf(data.snapshot)
   const visibleAddress = React.useMemo(() => owner && visibleConversation && data.snapshot.workspaceId === owner.subscriptionId
     ? { ...visibleConversation, workspaceId: owner.subscriptionId } : undefined, [owner, visibleConversation, data.snapshot.workspaceId])
+  const untidied = tidyFailure?.sessionId === visibleAddress?.sessionId ? tidyFailure?.reason : undefined
   const checked = React.useCallback(async (command: Promise<LaneCommandResult>) => {
     const draftRevision = useWorkbenchStore.getState().projectAgentDraftRevision
     const result = await command
@@ -409,16 +409,19 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
       }
       run(() => checked(laneClient.abort(visibleAddress)))
     },
-    tidy: (remember) => {
-      if (!visibleAddress) return
-      setFailure(null)
-      setTidyFailure(null)
-      void checked(laneClient.compact(remember, chosen(), visibleAddress)).catch((caught: unknown) => {
-        setTidyFailure({ sessionId: visibleAddress.sessionId, reason: projectActionFailure(caught, t).localizedReason })
-      })
+    tidy: {
+      failed: untidied !== undefined,
+      onTidy: (remember) => {
+        if (!visibleAddress) return
+        setFailure(null)
+        setTidyFailure(null)
+        void checked(laneClient.compact(remember, chosen(), visibleAddress)).catch((caught: unknown) => {
+          setTidyFailure({ sessionId: visibleAddress.sessionId, reason: projectActionFailure(caught, t).localizedReason })
+        })
+      },
+      onTidyAt: (at) => run(() => checked(laneClient.setTidyAt(at))),
     },
-    ...(tidyFailure && tidyFailure.sessionId === visibleAddress?.sessionId ? { tidyFailure: tidyFailure.reason } : {}),
-    setTidyAt: (at) => run(() => checked(laneClient.setTidyAt(at))),
+    ...(untidied === undefined ? {} : { tidyFailure: untidied }),
     editNotes: async (entryId, text) => {
       if (!visibleAddress) return false
       try {
