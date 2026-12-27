@@ -76,7 +76,7 @@
     "下载地址钉在不可变版本上：HF 用 40 位 commit、GitHub 用 release tag，不许出现 main/latest",
     "sha256 边下边算，不匹配即删文件；压缩包校验通过之后还要逐个成员文件复验",
     "安装是原子的：引擎目录存在 == 里面每个文件都验过；半成品一律清掉",
-    "分段游标严格前进：acceptChunkSegments 永不返回不前进的游标（否则一段静音就能把循环拖死）",
+    "分段游标严格前进：每一块都从上一块的终点往后切，不重叠（2026-12-26 起由 planChunks 负责，acceptChunkSegments 已删）",
     "任何失败都带得出原因与类别，且**不许自动切云端**——切换只能是用户点的那一下",
     "sidecar 只听 127.0.0.1，随机端口，任务结束必收进程",
     "引擎与权重不进安装包，只落 userData 的缓存目录"
@@ -95,7 +95,7 @@
     },
     {
       "path": "electron/localSpeech/localSpeechSegments.ts",
-      "symbol": "acceptChunkSegments",
+      "symbol": "planChunks",
       "responsibility": "分段接缝与游标前进的唯一判据（纯函数，单测钉死终止性）。"
     }
   ],

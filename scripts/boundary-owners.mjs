@@ -348,7 +348,9 @@ export function evaluate({ results, ledger }) {
     const anchor = reanchor.resolve(result);
     const inLedger = anchor.declared !== null || retirements.has(identity) || unverified.has(identity);
 
-    if (result.verdict === VERDICT.UNREADABLE) {
+    // 带连字符的名字（CI 作业名）只能按原文搜，主人删了就和「看不懂的写法」分不开：登记过去处的照台账走。
+    const accounted = anchor.declared !== null || retirements.has(identity);
+    if (result.verdict === VERDICT.UNREADABLE && !accounted) {
       if (!unreadable.has(identity)) {
         errors.push(`合同写了机器读不了的 symbol，且没进普查表：${identity}\n    → symbol 要写成标识符（可用 / , and 分隔），或写成文件里能原样搜到的字面量`);
       }

@@ -164,15 +164,6 @@ const arrayGroup = () => targetComposer().locator('[data-asset-slot-group="array
 const targetNode = () => readProject().nodes.find((node) => node.id === 'target')
 const boundEdges = () => readProject().edges.filter((edge) => edge.target === 'target')
 
-async function pickOnCanvas(reference) {
-  await clickOrFail(targetComposer().getByRole('button', { name: '加参考', exact: true }), '从画布点选参考')
-  const pickBar = win.locator('[data-canvas-pick-bar]')
-  await expect(pickBar).toBeVisible()
-  await clickOrFail(win.locator(`.react-flow__node[data-id="${reference.id}"]`), `连入${reference.title}`)
-  await expect(pickBar).toBeHidden()
-  await expect.poll(() => boundEdges().map((edge) => edge.source)).toContain(reference.id)
-}
-
 async function pickAsset(reference) {
   await clickOrFail(targetComposer().getByRole('button', { name: uiText('zh-CN', 'assetLibrary.refRow.addMenu'), exact: true }), '打开参考素材选择器')
   const picker = win.getByTestId('asset-picker')
@@ -208,16 +199,18 @@ async function expectReadyReferences(theme) {
   }
 }
 
-async function connectFirstImage() {
+/** 拖线连上画布上的一张。这份工作流没有提示词，「+」开的是素材选择器，画布上的图靠拖线连。 */
+async function connectByDrag(reference) {
   await win.locator('[data-node-id="target"]').first().hover()
   const handle = await win.locator('.react-flow__node[data-id="target"] .generation-canvas-react-flow__handle--source[data-side="left"] .generation-canvas-react-flow__handle-icon').boundingBox()
-  const source = await win.locator('[data-node-id="source-1"]').first().boundingBox()
+  const source = await win.locator(`[data-node-id="${reference.id}"]`).first().boundingBox()
   expect(handle).toBeTruthy()
   expect(source).toBeTruthy()
   await win.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2)
   await win.mouse.down()
   await win.mouse.move(source.x + source.width / 2, source.y + source.height / 2, { steps: 16 })
   await win.mouse.up()
+  await expect.poll(() => boundEdges().map((edge) => edge.source)).toContain(reference.id)
 }
 
 try {
@@ -263,7 +256,7 @@ try {
   await clickOrFail(settings.getByRole('button', { name: '关闭', exact: true }), '返回画布连接三张图')
   const composer = targetComposer()
   // #1489: materialized inputs determine the video modes offered by the model picker.
-  await connectFirstImage()
+  await connectByDrag(red)
   await expect.poll(() => boundEdges().map(edge => edge.source)).toEqual(['source-1'])
   const modelPicker = composer.getByRole('button', { name: '模型', exact: true })
   await clickOrFail(modelPicker, '选取刚导入的工作流')
@@ -271,10 +264,10 @@ try {
   await clickOrFail(win.getByRole('option').getByText(workflowName, { exact: true }), '使用三输入视频工作流')
   await expect(modelPicker).toHaveAttribute('title', workflowName)
 
-  // Canvas picks occupy ordered edges. The shared asset picker appends URLs and
+  // Canvas drags occupy ordered edges. The shared asset picker appends URLs and
   // offers a kind when adding it can satisfy the workflow's required counts.
-  await pickOnCanvas(green)
-  if (withVideo) await pickOnCanvas(videoRef)
+  await connectByDrag(green)
+  if (withVideo) await connectByDrag(videoRef)
   await pickAsset(blue)
   await expectImages(red, green, blue)
   await expect.poll(() => targetNode().meta.referenceImageUrls).toEqual([blue.url])
@@ -297,7 +290,7 @@ try {
   expect(boundEdges()).toEqual(neighbors.filter((edge) => edge.source !== red.id))
 
   const beforeDrag = targetNode()
-  await connectFirstImage()
+  await connectByDrag(red)
   await expect.poll(() => boundEdges().filter((edge) => edge.source === red.id)).toHaveLength(1)
   const afterDrag = targetNode()
   expect({ position: afterDrag.position, size: afterDrag.size }).toEqual({ position: beforeDrag.position, size: beforeDrag.size })
@@ -332,7 +325,7 @@ try {
   await launch()
   await openProject()
   await expectReadyReferences('light')
-  // Reopening may promote picked canvas URLs to ordered edges. The original
+  // Reopening may promote picked asset URLs to ordered edges. The original
   // drag connection and the displayed input order must survive both reloads.
   expect(boundEdges()).toContainEqual(imageEdge)
   await snap('03-three-restored-light')

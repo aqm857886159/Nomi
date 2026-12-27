@@ -1,29 +1,26 @@
-// 设计实验室 · 视觉基线（每屏每状态一张）。
+// 设计实验室 · 画面对照（每屏每状态一格）。
 //
-// 这是「UI 交付 = 实验室截图拍板 + 视觉基线绿」里的**绿**那一半：
-// 拍板过的那一格长什么样，逐像素钉在 `__baselines__/<屏>/<id>.png` 里；
-// 谁改动了 token、间距、控件，这里当场红，并给出 -expected/-actual/-diff 三张图。
-//
-// 基线只从 CI 的 macOS 机器取回：`pnpm run design-lab:accept -- --run <运行号>`（见 visualMode.mjs）。
-// 拍板配置写死 updateSnapshots:'none'。Linux 配对只在隔离目录生成参考图。
+// 仓库里不存参考图：localRelative.mjs 在同一台机器上先拿改前那一版跑本文件录下参考，再拿改后那一版跑本文件来比，
+// 差了就给出 -expected/-actual/-diff 三张图。变没变、哪几格变了由它汇总；这里只管把每一格拍稳。
+// 两版跑的是同一份本文件（会拷进两棵被测树），所以只引用改前那一版的 labStates.mjs 也有的导出。
 import fs from 'node:fs'
-import { visualScreen } from './visualMode.mjs'
+import { pairTolerance } from './pairTolerance.mjs'
 import { expect, test } from '@playwright/test'
-import { LAB_SCREEN_IDS } from './labStates.mjs'
+import { LAB_SCREEN_IDS, readLabStates } from './labStates.mjs'
 
 // Match the real macOS GPU backend for WebGL states; software shader compilation can block the page.
-if (process.platform === 'darwin') test.use({ launchOptions: { args: ['--use-angle=metal'] } })
+// 大图不许先拿空白顶着、晚一拍再补画（Chromium 的 checker imaging）：`complete` 已经是真，图还没画出来，
+// 截到的有时是空的（video-node-next/vn-02 的截帧）。关掉它，画面里有图就一定画好了才出帧。
+test.use({ launchOptions: { args: ['--disable-checker-imaging', ...(process.platform === 'darwin' ? ['--use-angle=metal'] : [])] } })
 // 导演台两屏按真机走查窗口内容区取景（1280×933），格子与真机截图同尺寸才能并排比
 const DIRECTOR_SCREENS = new Set(['director-3dbox', 'director-refine'])
-const paired = process.env.NOMI_LAB_PAIR_FILE
-const included = paired && new Set(JSON.parse(fs.readFileSync(paired, 'utf8')))
+const selection = process.env.NOMI_LAB_PAIR_FILE
+const included = selection && new Set(JSON.parse(fs.readFileSync(selection, 'utf8')))
 const requestedScreen = process.env.NOMI_DESIGN_LAB_SCREEN
 
 for (const screen of LAB_SCREEN_IDS) {
   if (requestedScreen && screen !== requestedScreen) continue
-  const plan = visualScreen(screen, paired)
-  if (!plan) continue
-  const { states, tolerance } = plan
+  const states = readLabStates(screen)
   const selected = included ? states.filter(state => included.has(`${screen}/${state.id}`)) : states
   if (!selected.length) continue
 
@@ -31,9 +28,10 @@ for (const screen of LAB_SCREEN_IDS) {
     test('注册表与活页面一致（这把源码正则还活着的唯一证据）', async ({ page }) => {
       if (DIRECTOR_SCREENS.has(screen)) await page.setViewportSize({ width: 1280, height: 933 })
       await page.goto(`/design-lab.html?screen=${screen}&frame=1&state=${states[0].id}`)
-      await expect.poll(() => page.evaluate(() => window.__designLabReady === true)).toBe(true)
-      const live = await page.evaluate(() => window.__designLabStates)
-      expect(live).toEqual(states.map((state) => state.id))
+      // 登记在渲染之前就写在页面上了，这条不看画面，所以不等画面：3D 那屏在云端画一格要五六秒，
+      // 等它就变成比机器快慢（2026-12-27，director-refine）。画没画出来，由下面每一格自己等。
+      const live = await page.waitForFunction(() => window.__designLabStates)
+      expect(await live.jsonValue()).toEqual(states.map((state) => state.id))
     })
 
     // 画布卡片的图排队加载，轮到之前页面上连 <img> 都没有。旗不等它，截到的就是占位（2026-12-24，pf-fx-final-reveal 差 8314 像素）。
@@ -67,18 +65,18 @@ for (const screen of LAB_SCREEN_IDS) {
     }
 
     for (const state of selected) {
-      test(`状态 ${state.id} · ${state.name}`, async ({ page }, testInfo) => {
+      test(`状态 ${state.id} · ${state.name}`, async ({ page }) => {
         if (DIRECTOR_SCREENS.has(screen)) await page.setViewportSize({ width: 1280, height: 933 })
         if (screen === 'storyboard' && state.id === 'sb-row-06-generating') {
           // Fix only Date: real animation/timers still run, while elapsed narration is deterministic.
           await page.clock.setFixedTime(new Date('2026-09-10T00:00:00Z'))
         }
         if ((screen === 'primitives-surfaces' && state.id === 'ps-28-feedback-dialog')
-          || (paired && screen === 'agent-panel-v4' && state.id.startsWith('v4-feedback-report-idle'))) {
+          || (screen === 'agent-panel-v4' && state.id.startsWith('v4-feedback-report-idle'))) {
           // 反馈卡第一行印「这次对话停下了 · 时:分」，取的是当前时间——不固定时钟，这一格每趟都差几十个像素。
           await page.clock.setFixedTime(new Date('2026-09-10T00:00:00Z'))
         }
-        const actionPreview = paired && screen === 'director-crowd' && /^crowd-03-action-picker-(zh|en)$/.test(state.id)
+        const actionPreview = screen === 'director-crowd' && /^crowd-03-action-picker-(zh|en)$/.test(state.id)
         if (actionPreview) {
           // THREE.Clock 的起点和采样均取 performance.now()。只固定这两页的采样时间，保留真实加载、渲染帧和骨骼。
           await page.addInitScript(() => Object.defineProperty(performance, 'now', { value: () => 0 }))
@@ -94,7 +92,7 @@ for (const screen of LAB_SCREEN_IDS) {
           })
         }
         // 浮条在挂载时按字宽测量。字体落地后用实验室现成的重挂入口，保持语言、尺寸和内容不变。
-        const warm = paired && (screen === 'video-node-next' || actionPreview)
+        const warm = screen === 'video-node-next' || actionPreview
         await page.goto(`/design-lab.html?screen=${screen}&frame=1&state=${state.id}${warm ? '&orphan=1' : ''}`)
         const settled = () => expect.poll(async () => {
           if (screen === 'process-feedback') await page.clock.runFor(32)
@@ -120,19 +118,21 @@ for (const screen of LAB_SCREEN_IDS) {
         if (actionPreview) {
           const canvas = page.getByRole('dialog').locator('canvas')
           await expect(canvas).toBeVisible()
-          // R3F 取父容器的实测宽高。弹窗入场缩放时量到的 392px 会留在 404px 容器里，单看 canvas 自己仍会通过。
           await expect(page.getByRole('dialog').locator('.animate-spin')).toHaveCount(0)
           await canvas.evaluate(async node => {
             const parents = document.getAnimations().filter(a =>
               a.effect?.target?.contains(node) && Number.isFinite(a.effect.getComputedTiming().endTime))
             await Promise.allSettled(parents.map(a => a.finished))
-            window.dispatchEvent(new Event('resize'))
           })
-          await expect.poll(() => canvas.evaluate(node => {
-            const { width, height } = node.parentElement.getBoundingClientRect()
-            const dpr = Math.min(2, Math.max(1, devicePixelRatio))
-            return width > 0 && height > 0 && node.width === Math.floor(width * dpr) && node.height === Math.floor(height * dpr)
-          })).toBe(true)
+          // 改前改后两遍共用这份脚本，两边的画布可以各有各的量法，所以只等「量完了、不再变」，不替哪一边算该是多大。
+          // 画布有没有铺满弹窗，由这张图自己说；按布局尺寸量，由 fencedCanvas.invariant.test.ts 守。
+          let last
+          await expect.poll(async () => {
+            const size = await canvas.evaluate(node => `${node.width}x${node.height}`)
+            const settled = size === last
+            last = size
+            return settled
+          }).toBe(true)
         }
         if (warm && state.id.startsWith('vn-05-clip-preview-')) {
           const preview = shot.locator('[data-edit-source] video')
@@ -141,7 +141,7 @@ for (const screen of LAB_SCREEN_IDS) {
           await preview.evaluate(video => { video.pause(); video.currentTime = 1 })
           await expect.poll(() => preview.evaluate(video => video.paused && !video.seeking && video.readyState >= 2 && video.currentTime === 1)).toBe(true)
         }
-        if (paired && screen === 'update-reminder' && /^release-showcase-(zh|en)-(light|dark)$/.test(state.id)) {
+        if (screen === 'update-reminder' && /^release-showcase-(zh|en)-(light|dark)$/.test(state.id)) {
           // 等真视频出画再停回第一帧，不能拿未加载的占位图通过。
           const hero = page.locator('[data-showcase-media] video')
           await expect(hero).toHaveCSS('opacity', '1')
@@ -149,7 +149,7 @@ for (const screen of LAB_SCREEN_IDS) {
           await expect.poll(() => hero.evaluate(video => video.paused && !video.seeking && video.readyState >= 2 && video.currentTime === 0)).toBe(true)
         }
         // 格子里的画布节点卡必须以格子内的元素为定位祖先（2026-10-18）：生产里卡在 React Flow 外壳里是 relative；
-        // 实验室裸放时会吃到全局的 absolute，去找格子外的祖先、撑出格子，截出来的不是真样子却照样能录成基线
+        // 实验室裸放时会吃到全局的 absolute，去找格子外的祖先、撑出格子，截出来的不是真样子却照样能通过对照
         // （拆解表就这样丢了底栏）。宿主用 src/devlab/designLab/labCanvasViewport.tsx 的 LabCanvasNodeHost。
         if (state.capture !== 'viewport') {
           const escaped = await shot.evaluate((cell) => [...cell.querySelectorAll('.generation-canvas-v2-node')]
@@ -160,19 +160,12 @@ for (const screen of LAB_SCREEN_IDS) {
         // 浮层类形态走 BodyPortal + fixed 定位，根本不在舞台的子树里——按元素截会截出
         // 「浮层没打开」的假证据，所以这一族改截整屏（注册项里显式声明 capture: 'viewport'）。
         const target = state.capture === 'viewport' ? page : shot
-        // 新状态的第一张基线（2026-11-13）：配置写死 updateSnapshots:'none'，这时缺基线只会报
-        // 「A snapshot doesn't exist」、不落 -actual.png，CI 产物里没有图可取，新状态就永远拿不到基线
-        //（两个界面 PR 因此挂了 4 天）。这里只在基线文件不存在时把这一格存成 design-lab:accept 认的那个
-        // 路径；下面的比对照旧判红，基线仍然只能经 accept、由人看过后提交。
         // 动作弹窗右侧是实时 3D 预览：模型异步加载、加载完就一直在动，这一块的像素每趟都不同
         //（加载中 / 不同的动画帧）。这一格钉的是弹窗在最小窗口里的布局，预览区整块遮住不比。
         const mask = screen === 'primitives-surfaces' && state.id === 'ps-33-action-dialog' ? [page.getByRole('dialog').locator('div.bg-nomi-ink')] : undefined
         // 遮罩按预览区的底色类名找：预览容器哪天换了类名，遮罩会悄悄一个都遮不到、这一格重新变得每趟不同——先断言遮得到。
         if (mask) await expect(mask[0], `${state.id}：遮罩没找到预览区`).toHaveCount(1)
-        if (!paired && !fs.existsSync(testInfo.snapshotPath(screen, `${state.id}.png`))) {
-          await target.screenshot({ path: testInfo.outputPath(screen, `${state.id}-actual.png`), animations: 'disabled', caret: 'hide', scale: 'css', mask })
-        }
-        await expect(target).toHaveScreenshot([screen, `${state.id}.png`], mask ? { ...tolerance, mask } : tolerance)
+        await expect(target).toHaveScreenshot([screen, `${state.id}.png`], mask ? { ...pairTolerance, mask } : pairTolerance)
         expect(errors, `渲染 ${state.id} 时页面抛错`).toEqual([])
       })
     }

@@ -1,6 +1,8 @@
 # 设计实验室截图比对搬进 CI（macOS 机器）
 
-日期：2026-10-18 · 状态：用户已确认，实现中 · 方向：用户 2026-10-18 拍板方案 A
+日期：2026-10-18 · 状态：⛔ 已废弃（2026-12-27，由 `docs/plan/2026-12-25-design-lab-change-review.md` 取代）· 方向：用户 2026-10-18 拍板方案 A
+
+> 2026-12-27 起不再占苹果机器，仓库里也不再存底图：合并请求上由 `.github/workflows/design-lab-pair.yml` 在同一台 Linux 上把改前改后各拍一遍再比（[做法](2026-12-25-design-lab-change-review.md)），下面讲的 Mac 任务、`design-lab:accept`、`pendingApprovalScreens` 都已删除。依据见 [方向检查](../engineering/direction-checks/2026-12-27-ci-second-cut.md)。
 
 ## 问题
 

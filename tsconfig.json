@@ -6,7 +6,7 @@
     "jsx": "react-jsx",
     "module": "ESNext",
     "moduleResolution": "Bundler",
-    "baseUrl": ".",
+    "types": ["node", "react", "react-dom", "js-yaml", "qrcode", "three", "ws"],
     "resolveJsonModule": true,
     "isolatedModules": true,
     "noEmit": true,
