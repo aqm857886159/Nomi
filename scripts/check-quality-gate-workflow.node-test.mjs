@@ -417,6 +417,8 @@ test('only Contracts and Unit read repository history beyond the checked-out com
       continue
     }
     assert.equal(checkouts.length, 1, id)
+    // 合并请求上不写 ref = 检出和主干合好的那棵树。推送前「合得出来就不拦」（check-fresh-base.mjs）靠的就是它。
+    assert.equal(checkouts[0].with?.ref, undefined, id)
     assert.equal(checkouts[0].with?.['fetch-depth'], ['contracts', 'unit'].includes(id) ? 0 : 1, id)
   }
 })
