@@ -10,8 +10,6 @@
     "src/desktop/bridge.ts -> electron/export/exportJobManager.ts",
     "src/desktop/bridge.ts -> electron/workspace/workspaceFileIndex.ts",
     "src/desktop/modelCatalogBridgeTypes.ts -> electron/catalog/types.ts",
-    "src/desktop/onboardingBridgeTypes.ts -> electron/integrationCertification/types.ts",
-    "src/desktop/productionRunBridgeTypes.ts -> electron/productionRun/productionRunService.ts",
     "src/ui/onboarding/ModelCapabilitySummary.tsx -> electron/catalog/types.ts",
     "src/ui/onboarding/ModelSettingsWorkspacePages.tsx -> electron/catalog/types.ts",
     "src/ui/onboarding/customCallTestFixture.ts -> electron/catalog/types.ts",

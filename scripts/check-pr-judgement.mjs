@@ -26,6 +26,7 @@ import { evaluatePrBody, ledgerChanges, resolveJudgementStage } from './pr-body-
 import { knownScenarios, scenarioEntriesFromReader } from './perf-scenarios-lib.mjs'
 import { evaluatePlans, evaluatePullRequest, referencedPlans, scopePlansToChanged } from './prior-art-lib.mjs'
 import { GENERATED_ALLOWLIST_FILE, checkGeneratedWeight, loadRoutingTable, ROUTING_FILE, toolGaps } from './pr-judgement-lib.mjs'
+import { permissionListDrift } from './lib/bottomLinePaths.mjs'
 import { pushApprovals, resolveEffectiveAllowlist } from './lib/coordApprovals.mjs'
 import defaultAllowlist from '../docs/engineering/generated-allowlist.json' with { type: 'json' }
 import { SELF_WRITTEN_FILE, registryChanges, selfWrittenGrowth } from './self-written-lib.mjs'
@@ -159,6 +160,11 @@ function main() {
   const labels = result.bottomLine?.labels ?? []
   console.log(`PR 正文判据（${stage === 'merge' ? '合并档' : '推送档'}，正文取自 ${pr.source}）：底线命中 = ${labels.length ? labels.join('、') : '（无）'}`)
   for (const line of result.lines) console.log(line)
+  const drift = permissionListDrift(files, (file) => show('HEAD', file))
+  if (drift.length) {
+    for (const line of drift) console.error(`✖ ${line}`)
+    return 1
+  }
   if (result.blocked) {
     // 合并档跑在「PR Body」检查里，正文一改（edited）它自动重判；推送档只在推送前的钩子里跑。
     if (!result.weight.ok) console.error('✖ 请修正上述文件或登记表后重新提交。')
