@@ -27,7 +27,7 @@ import { AgentPanelV4Composer, type AgentPanelV4ComposerProps } from './AgentPan
 import { V4ContextRing } from './AgentPanelV4Context'
 import { V4InterventionSlot, V4Queue, type V4InterventionHandlers } from './AgentPanelV4Cards'
 import type { RejectFollowUpState } from './AgentPanelV4SlotShell'
-import { V4FlowRow, type V4FlowHandlers } from './AgentPanelV4FlowRow'
+import { V4FlowRow } from './AgentPanelV4FlowRow'
 import { V4LastExchange } from './AgentPanelV4ReceiptExchange'
 import { V4ReceiptNotice } from './AgentPanelV4Receipt'
 import { flowItemNotices } from './useDirectorPatchNotices'
@@ -50,17 +50,14 @@ import {
   PermissionTier,
   QueueRowData,
   V4ComposerReference,
+  type V4FlowHandlers,
   V4FlowItem,
   type V4PanelCard,
+  type V4QueueHandlers,
 } from './agentPanelV4Types'
 import { DEFAULT_PERMISSION_TIER } from './agentPanelV4Types'
 
 export type { V4FlowItem, V4InterventionHandlers }
-
-export type V4QueueHandlers = Readonly<{
-  onAction?: (rowIndex: number, action: string) => void
-  onDestructiveAction?: (rowIndex: number) => void
-}>
 
 export type AgentPanelV4PanelProps = {
   flow: readonly V4FlowItem[]

@@ -41,7 +41,7 @@ const doc = promptDoc(prompt)
 
 function onePause() {
   const started = performance.now()
-  const offer = promptReferenceOffer({ doc, caret: null, whole: true, skipped: new Set() }, canvasCallSheet(nodes, edges, writing, false))
+  const offer = promptReferenceOffer({ doc, caret: null, whole: true, skipped: new Set() }, { ...canvasCallSheet(nodes, edges, writing, false), shot: prompt })
   const elapsed = performance.now() - started
   if (offer?.picks?.length !== MENTIONED) throw new Error(`the pause offered ${offer?.picks?.length ?? 0} pictures instead of ${MENTIONED}`)
   return Number(elapsed.toFixed(2))

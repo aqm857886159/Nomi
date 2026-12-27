@@ -1,24 +1,11 @@
 // 对话流里的一条：哪一种内容画成哪一个积木。装配壳（AgentPanelV4Panel）只管把它们排好，不认识内容。
 import React, { type JSX } from 'react'
-import type { NomiProblemIdentity } from '../../../../electron/shared/observability/errorTaxonomy'
 import { assistantFaultProblem } from '../lane/laneCommandFailure'
 import { V4Tidied } from './AgentPanelV4Context'
 import { V4AssistantMessage, V4Thinking, V4UserBubble } from './AgentPanelV4Message'
 import { V4ErrorBar, V4Process, V4ToolFailureRow, V4ToolGroup, V4ToolReceipt } from './AgentPanelV4Receipt'
 import { useV4Labels } from './agentPanelV4Labels'
-import type { V4FlowItem } from './agentPanelV4Types'
-
-/** 对话流里某一条的动作。`index` 是流内序号——调用方用它换回宿主的 itemId。 */
-export type V4FlowHandlers = Readonly<{
-  onCopy?: (text: string) => void
-  onRetry?: (index: number) => void
-  onContinue?: (index: number) => void
-  onUndoTool?: (toolCallId: string) => void
-  onShowTool?: (toolCallId: string) => void
-  onErrorAction?: (index: number) => void
-  /** 失败行上的「反馈」。宿主接了才画那颗钮（#789 的规矩：画出来的必须接得上）。 */
-  onFeedback?: (index: number, reason: string, problem: NomiProblemIdentity, turnId?: string) => void
-}>
+import type { V4FlowHandlers, V4FlowItem } from './agentPanelV4Types'
 
 /** 对话流里的一条 = 一个积木；哪个积木由 kind 决定，壳不认识内容。 */
 function V4FlowRowImpl({
