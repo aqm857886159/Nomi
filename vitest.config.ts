@@ -1,8 +1,9 @@
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 import { OTHER_LANES, VITEST_LANE, assertTestsClaimed, findOrphanTests, isTestStyleFile, ruleClaims } from "./scripts/lib/testLanes.mjs";
 import { DurationSequencer } from "./scripts/lib/unitShardPlan.mjs";
+import { ownProcessReasons } from "./scripts/lib/sharedProcessTests.mjs";
 import { ownerFreezePlugin } from "./tests/world/ownerFreezePlugin";
 
 export { OTHER_LANES, VITEST_LANE, findOrphanTests, ruleClaims };
@@ -40,26 +41,33 @@ export function listTestStyleFiles(repoRoot: string): string[] {
 }
 
 // 配置期自检：有孤儿就让 vitest 起不来。
-assertTestsClaimed(listTestStyleFiles(fileURLToPath(new URL(".", import.meta.url))));
+const REPO_ROOT = fileURLToPath(new URL(".", import.meta.url));
+const TEST_STYLE_FILES = listTestStyleFiles(REPO_ROOT);
+assertTestsClaimed(TEST_STYLE_FILES);
 
-export default defineConfig({
+// 不改进程里任何共享东西的单测文件共用进程、不逐个重载模块；判法与理由见 scripts/lib/sharedProcessTests.mjs。
+const SHARED_PROCESS_TESTS = TEST_STYLE_FILES.filter((file) =>
+  VITEST_LANE.some((rule) => ruleClaims(rule, file))
+  && ownProcessReasons(readFileSync(`${REPO_ROOT}/${file}`, "utf8")).length === 0);
+
+const BASE = {
   // 测试世界：冻结主人模块的命名空间（spyOn / defineProperty 做不出来），见 tests/world/ownerFreezePlugin.ts。
   plugins: [ownerFreezePlugin()],
-  test: {
+  resolve: {
+    alias: {
+      // node 单测不得加载真 electron 运行时（import 即抛"failed to install"）。
+      // 统一指向无副作用的桩；真实构建走 vite.config.ts，不受影响。
+      electron: fileURLToPath(new URL("./tests/stubs/electron.ts", import.meta.url)),
+    },
+  },
+};
+
+/** 两个项目（独占进程 / 共用进程）同一套跑法，只有收哪些文件和隔不隔离不同。 */
+const PROJECT_TEST = {
     // scripts/ 两种后缀都收：历史门岗脚本是 .mjs，需要 import 仓库 TS 的脚本（如 model-radar 要
     // 从 seedBuiltins/档案 derive「我们接了哪些模型」）只能是 .ts。漏掉 .ts 的后果是**测试文件静静躺着不跑**
     // ——比没写测试更糟，因为它看起来有覆盖。
-    include: VITEST_LANE.map((r) => `${r.root}/**/*${r.suffix}`),
-    // 真素材腿**不进这条车道**。它们按设计「缺素材就硬红」（R13 四件真实第④件 / R17：
-    // 登记即放绿的 skip 是自欺），而 CI runner 上没有那 1.38GB 素材——放进来只会让每个 PR
-    // 红在一件与改动无关的事上，红灯一旦不可信，人就开始绕过它。
-    // 登记表 tests/ux/real-media-fixtures.json 里其余 live 条目（.probe.mjs / .walk.mjs /
-    // scripts/*.ts）天然落在 include 之外，本行只是把同一条规矩写给 *.realMedia.test.ts。
-    // 跑它：`pnpm run test:real-media`（缺素材照样硬红，不 skip）。
-    exclude: [...REAL_MEDIA_TESTS, ...BUILD_ARTIFACTS],
     environment: "node",
-    // CI 把单测分到几台机器时，按每个文件上次真跑多久摊匀（只在 --shard 时起作用）。
-    sequence: { sequencer: DurationSequencer },
     // test.unstubEnvs: fork workers reuse a child process across files; restore every vi.stubEnv
     // mutation before the next test can observe it.
     unstubEnvs: true,
@@ -77,7 +85,6 @@ export default defineConfig({
       fileURLToPath(new URL("./tests/setup/modelCallBridge.ts", import.meta.url)),
       // 每个用例后核模块级单例里有没有没落定的后台任务（跨用例泄漏），见文件头。
       fileURLToPath(new URL("./tests/setup/inflightWork.ts", import.meta.url))],
-    globalSetup: [fileURLToPath(new URL("./tests/setup/tempWorkspace.ts", import.meta.url)), fileURLToPath(new URL("./tests/setup/worldGlobal.ts", import.meta.url))],
     // flake 的另一条腿：测试自己不 fsync 了，但**邻居进程**打满文件系统时（这台机器 20+ worktree
     // 并行跑 gates 是常态），最重的编排测试仍会被外部负载从 ~300ms 拖过 5s——2026-08-25 实测：
     // 8 个 fsync 锤子进程加载下，durability 修复后 productionGateIdempotency / productionQaVerify
@@ -89,6 +96,19 @@ export default defineConfig({
     // 「文件 / 测试名 / 重试几次」。自己一行代码都没写——这就是现成能力。本机不重试：红就是红，不被重试盖住。
     // 重试只在真失败时才多跑一次，全绿的一次运行零额外耗时。
     retry: process.env.GITHUB_ACTIONS === "true" ? 1 : 0,
+    // 浏览器 fixture 的 beforeAll/beforeEach 也要共享同一份 CI 资源余量；默认 10s 会在
+    // full lane 的多个 Vite/Chromium fixture 并行初始化时误报超时。长 hook 仍受测试本身的
+    // assertions 和 process 退出约束，不改变产品运行时。
+    hookTimeout: 30_000,
+};
+
+export default defineConfig({
+  ...BASE,
+  test: {
+    // CI 把单测分到几台机器时，按每个文件上次真跑多久摊匀（只在 --shard 时起作用）。
+    sequence: { sequencer: DurationSequencer },
+    // 主进程启动准备只挂在根上（整轮一次），它给的值两个项目都读得到。
+    globalSetup: [fileURLToPath(new URL("./tests/setup/tempWorkspace.ts", import.meta.url)), fileURLToPath(new URL("./tests/setup/worldGlobal.ts", import.meta.url))],
     // 显式写 reporters 就不再自动补 github-actions，所以 CI 里三个都要列：default / github-actions（失败注解 + Job Summary）/
     // 我们的十来行 reporter（把重试后才过的变成「疑似不稳定」warning 注解，PR 检查结果里能读到）。
     // 余量量具（scripts/vitest-headroom-reporter.mjs，2026-12-06）：每次都跑，结尾打印最慢几条与「用掉超时一半以上」的条数，
@@ -98,16 +118,32 @@ export default defineConfig({
       ...(process.env.GITHUB_ACTIONS === "true" ? ["github-actions", fileURLToPath(new URL("./scripts/vitest-flaky-reporter.mjs", import.meta.url))] : []),
       fileURLToPath(new URL("./scripts/vitest-headroom-reporter.mjs", import.meta.url)),
     ],
-    // 浏览器 fixture 的 beforeAll/beforeEach 也要共享同一份 CI 资源余量；默认 10s 会在
-    // full lane 的多个 Vite/Chromium fixture 并行初始化时误报超时。长 hook 仍受测试本身的
-    // assertions 和 process 退出约束，不改变产品运行时。
-    hookTimeout: 30_000,
-  },
-  resolve: {
-    alias: {
-      // node 单测不得加载真 electron 运行时（import 即抛"failed to install"）。
-      // 统一指向无副作用的桩；真实构建走 vite.config.ts，不受影响。
-      electron: fileURLToPath(new URL("./tests/stubs/electron.ts", import.meta.url)),
-    },
+    projects: [
+      {
+        ...BASE,
+        test: {
+          ...PROJECT_TEST,
+          name: "own-process",
+          include: VITEST_LANE.map((r) => `${r.root}/**/*${r.suffix}`),
+          // 真素材腿**不进这条车道**。它们按设计「缺素材就硬红」（R13 四件真实第④件 / R17：
+          // 登记即放绿的 skip 是自欺），而 CI runner 上没有那 1.38GB 素材——放进来只会让每个 PR
+          // 红在一件与改动无关的事上，红灯一旦不可信，人就开始绕过它。
+          // 登记表 tests/ux/real-media-fixtures.json 里其余 live 条目（.probe.mjs / .walk.mjs /
+          // scripts/*.ts）天然落在 include 之外，本行只是把同一条规矩写给 *.realMedia.test.ts。
+          // 跑它：`pnpm run test:real-media`（缺素材照样硬红，不 skip）。
+          exclude: [...REAL_MEDIA_TESTS, ...BUILD_ARTIFACTS, ...SHARED_PROCESS_TESTS],
+        },
+      },
+      {
+        ...BASE,
+        test: {
+          ...PROJECT_TEST,
+          name: "shared-process",
+          isolate: false,
+          include: SHARED_PROCESS_TESTS,
+          exclude: [...REAL_MEDIA_TESTS, ...BUILD_ARTIFACTS],
+        },
+      },
+    ],
   },
 });
