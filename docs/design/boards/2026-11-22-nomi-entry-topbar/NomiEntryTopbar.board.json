@@ -280,6 +280,10 @@
       "reason": "只取品牌加载标 NomiLoadingMark 做导出忙态，不是顶栏入口，不算入口真身出现的一处"
     },
     {
+      "file": "src/workbench/generationCanvas/nodes/shotTable/ReadingTable.tsx",
+      "reason": "只取品牌加载标 NomiLoadingMark 给拆解表里正在读的那一行转圈，不是顶栏入口，不算入口真身出现的一处"
+    },
+    {
       "file": "src/workbench/timeline/TimelineGenerationFeedback.tsx",
       "reason": "只取品牌加载标 NomiLoadingMark 给时间轴上正在生成的那一段转圈，不是顶栏入口，不算入口真身出现的一处"
     },

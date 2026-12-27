@@ -50,6 +50,9 @@ const ReadingRow = React.memo(function ReadingRow({ shot, current, film, onRetry
   </div>
 })
 
+/** 正在读的那一行上面留的地方：吸顶的表头（28）加刚读完的四行（每行至少 50）。 */
+const ROOM_ABOVE_CURRENT = 228
+
 /** 还在拆：切出来几镜就先摆几行，读完一镜填一行。整份读完后换成那张能改的表。 */
 export function ReadingTable({ shots, film, onRetry }: { shots: readonly ShotBeingRead[]; film?: Readonly<{ url: string; aspect: number }>; onRetry?: (shot: number) => void }): JSX.Element {
   const { t } = useTranslation()
@@ -60,7 +63,7 @@ export function ReadingTable({ shots, film, onRetry }: { shots: readonly ShotBei
   React.useEffect(() => {
     const box = scroller.current
     const row = followed.current && current !== undefined ? box?.querySelector<HTMLElement>(`[data-reading-row="${current}"]`) : null
-    if (box && row && row.offsetTop + row.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = row.offsetTop + row.offsetHeight - box.clientHeight / 2
+    if (box && row) box.scrollTop = row.offsetTop - ROOM_ABOVE_CURRENT
   }, [current])
   const latest = React.useRef(onRetry)
   React.useEffect(() => { latest.current = onRetry })
