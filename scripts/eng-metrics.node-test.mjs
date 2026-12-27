@@ -1,5 +1,5 @@
 import { cleanupTestTemp, makeTempDir } from './_test-temp.mjs'
-// scripts/eng-metrics.mjs 的行为测试：先声明 recurrence_of、后 Simple S-sym 兜底估算、两数严格分报、--candidates 候选推荐、永远 exit 0。
+// scripts/eng-metrics.mjs 的行为测试：门岗误报、Mac/环境取消、版本钉到期、逃逸账本上下文归因、永远 exit 0。
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -8,7 +8,7 @@ import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import * as engMetrics from './eng-metrics.mjs'
 import { ESCAPE_LEDGER_DIR, escapeEntryPath } from './escape-ledger-lib.mjs'
-import { CONTEXT_ATTRIBUTION_LABELS, CONTEXT_LAYERS, normalizeContextAttribution } from './lib/context-attribution.mjs'
+import { CONTEXT_ATTRIBUTION_LABELS, CONTEXT_LAYERS } from './lib/context-attribution.mjs'
 import { META_FILE } from './lib/entryDirectory.mjs'
 
 const {
@@ -19,241 +19,14 @@ const {
   buildContextReport,
   computeContextMetrics,
   formatContextReport,
-  computeDue,
-  computeEscape,
   computeFalsePositive,
-  computeRecurrence,
   fetchRuns,
-  findRecurrenceCandidates,
-  formatCandidates,
   formatLine,
-  parseCsv,
-  readContracts,
 } = engMetrics
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 
-function repoWith(contracts) {
-  const repo = makeTempDir('nomi-eng-metrics-')
-  const dir = path.join(repo, 'docs', 'fixes')
-  fs.mkdirSync(dir, { recursive: true })
-  for (const [name, body] of Object.entries(contracts)) fs.writeFileSync(path.join(dir, name), JSON.stringify(body))
-  return repo
-}
-
-const contractWith = ({
-  files = ['electron/a.ts'],
-  boundaries = [],
-  change_kind,
-  recurrence_of,
-  detected_by,
-  recurrence_check_on,
-  problem_type,
-} = {}) => {
-  const doc = { scope_paths: files }
-  if (boundaries.length > 0) {
-    doc.shared_boundaries = boundaries.map(([p, symbol]) => ({ path: p, symbol, responsibility: 'guard' }))
-  }
-  if (change_kind !== undefined) doc.change_kind = change_kind
-  if (recurrence_of !== undefined) doc.recurrence_of = recurrence_of
-  if (detected_by !== undefined) doc.detected_by = detected_by
-  if (recurrence_check_on !== undefined) doc.recurrence_check_on = recurrence_check_on
-  if (problem_type !== undefined) doc.problem_type = problem_type
-  return doc
-}
-
-test('30 天复发：声明复发（recurrence_of）与旧合同兜底估算（Simple S-sym）严格拆成两个数，排除 structural', () => {
-  const repo = repoWith({
-    // 旧合同（未填 recurrence_of）
-    '2026-10-01-legacy-a.root-cause.json': contractWith({
-      files: ['electron/a.ts', 'electron/b.ts'],
-      boundaries: [['electron/a.ts', 'guardA']],
-    }),
-    // 同非枢纽边界符号且 ≤30 天 -> 旧合同兜底命中
-    '2026-10-10-legacy-b.root-cause.json': contractWith({
-      files: ['electron/a.ts', 'electron/c.ts'],
-      boundaries: [['electron/a.ts', 'guardA']],
-    }),
-    // 仅共享文件/同路径不同符号 -> Simple S-sym 不误报
-    '2026-10-12-legacy-c.root-cause.json': contractWith({
-      files: ['electron/a.ts', 'electron/b.ts'],
-      boundaries: [['electron/a.ts', 'otherSymbol']],
-    }),
-    // 超过 30 天 -> 不算 30 天复发
-    '2026-12-01-legacy-d.root-cause.json': contractWith({
-      files: ['electron/a.ts'],
-      boundaries: [['electron/a.ts', 'guardA']],
-    }),
-    // structural 合同 -> 排除出复发分母与命中
-    '2026-10-08-struct.root-cause.json': contractWith({
-      files: ['electron/a.ts'],
-      boundaries: [['electron/a.ts', 'guardA']],
-      change_kind: 'structural',
-    }),
-    // 新合同：显式声明 recurrence_of: null（不复发）
-    '2026-10-15-declared-null.root-cause.json': contractWith({
-      files: ['electron/a.ts'],
-      boundaries: [['electron/a.ts', 'guardA']],
-      recurrence_of: null,
-    }),
-    // 新合同：显式声明 recurrence_of 指向 30 天内旧合同（声明复发）
-    '2026-10-20-declared-hit.root-cause.json': contractWith({
-      files: ['electron/z.ts'],
-      recurrence_of: '2026-10-01-legacy-a',
-    }),
-    // 新合同：显式声明 recurrence_of 指向超过 30 天的旧合同（不算 30 天内复发）
-    '2026-11-25-declared-old.root-cause.json': contractWith({
-      files: ['electron/z.ts'],
-      recurrence_of: ['2026-10-01-legacy-a.root-cause.json'],
-    }),
-  })
-  const result = computeRecurrence(readContracts(repo))
-  assert.deepEqual(result, {
-    declared: { recurred: 1, total: 3 },
-    estimated: { recurred: 1, total: 4 },
-  })
-  cleanupTestTemp(repo)
-})
-
-test('逃逸率：只数带 detected_by 的合同；没有样本时 formatLine 写「—」不写 0%', () => {
-  assert.deepEqual(computeEscape([{ detected_by: 'user' }, { detected_by: 'ci' }, { detected_by: 'post-release' }, {}]), { escaped: 2, total: 3 })
-  const line = formatLine({
-    escape: computeEscape([]),
-    recurrence: { declared: { recurred: 0, total: 0 }, estimated: { recurred: 0, total: 0 } },
-    falsePositive: { error: '今天没查成：gh 不可用或没登录' },
-    due: { declared: { due: 0, recurredAfter: 0 }, estimated: { due: 0, recurredAfter: 0 } },
-  })
-  assert.match(line, /逃逸率 —（合同还没带 detected_by）/)
-  assert.match(line, /30 天复发 声明 —（0\/0） \/ 旧合同估算 —（0\/0）/)
-  assert.match(line, /门岗误报 —（今天没查成/)
-  assert.match(line, /Mac\/环境取消 —（今天没查成/)
-  assert.match(line, /到期合同 声明 0 份（复发 0 份） \/ 旧合同估算 0 份（复发 0 份）/)
-  assert.doesNotMatch(line, /0%/)
-})
-
-test('到期合同：声明与旧合同估算分开统计，排除 structural，老合同不追溯', () => {
-  const repo = repoWith({
-    '2026-09-01-old.root-cause.json': contractWith({
-      files: ['electron/a.ts'],
-      boundaries: [['electron/a.ts', 'guardA']],
-    }),
-    // 旧合同到期（2026-11-02），17 天后被同边界符号旧合同命中
-    '2026-10-03-legacy-due.root-cause.json': contractWith({
-      files: ['electron/a.ts'],
-      boundaries: [['electron/a.ts', 'guardA']],
-    }),
-    '2026-10-20-legacy-again.root-cause.json': contractWith({
-      files: ['electron/a.ts'],
-      boundaries: [['electron/a.ts', 'guardA']],
-    }),
-    // structural 到期不计入
-    '2026-10-04-struct-due.root-cause.json': contractWith({
-      files: ['electron/a.ts'],
-      change_kind: 'structural',
-    }),
-    // 声明合同到期（2026-11-04），被后继合同显式 recurrence_of 指认
-    '2026-10-05-declared-due.root-cause.json': contractWith({
-      files: ['electron/x.ts'],
-      recurrence_of: null,
-    }),
-    '2026-10-25-declared-followup.root-cause.json': contractWith({
-      files: ['electron/y.ts'],
-      recurrence_of: '2026-10-05-declared-due',
-    }),
-    // 显式声明 recurrence_of: null 的后继合同即使共享边界符号，也不得被兜底估算覆盖为前任复发
-    '2026-10-10-legacy-clean.root-cause.json': contractWith({
-      files: ['electron/clean.ts'],
-      boundaries: [['electron/clean.ts', 'guardClean']],
-    }),
-    '2026-10-18-declared-not-recurrence.root-cause.json': contractWith({
-      files: ['electron/clean.ts'],
-      boundaries: [['electron/clean.ts', 'guardClean']],
-      recurrence_of: null,
-    }),
-    // 同日显式指认（后继 slug 字母序排在前任之前）也必须计入前任到期复发
-    '2026-10-06-zzz-first.root-cause.json': contractWith({
-      files: ['electron/same-day.ts'],
-      recurrence_of: null,
-    }),
-    '2026-10-06-aaa-second.root-cause.json': contractWith({
-      files: ['electron/same-day.ts'],
-      recurrence_of: '2026-10-06-zzz-first',
-    }),
-    // 显式 recurrence_check_on 在未来
-    '2026-12-01-explicit.root-cause.json': contractWith({
-      files: ['electron/k.ts'],
-      recurrence_of: null,
-      recurrence_check_on: '2026-12-31',
-    }),
-  })
-  const contracts = readContracts(repo)
-  assert.deepEqual(computeDue(contracts, '2026-11-15'), {
-    declared: { due: 3, recurredAfter: 2 },
-    estimated: { due: 2, recurredAfter: 1 },
-  })
-  assert.deepEqual(computeDue(contracts, '2026-11-20'), {
-    declared: { due: 4, recurredAfter: 2 },
-    estimated: { due: 3, recurredAfter: 1 },
-  })
-  assert.deepEqual(computeDue(contracts, '2026-10-05'), {
-    declared: { due: 0, recurredAfter: 0 },
-    estimated: { due: 0, recurredAfter: 0 },
-  })
-  assert.deepEqual(computeDue(contracts, '2027-01-02'), {
-    declared: { due: 6, recurredAfter: 2 },
-    estimated: { due: 3, recurredAfter: 1 },
-  })
-  cleanupTestTemp(repo)
-})
-
-test('--candidates 候选推荐：优先共享非枢纽边界符号，其次边界路径与文件交集，排除自身与 structural', () => {
-  const repo = repoWith({
-    '2026-10-01-exact-sym.root-cause.json': contractWith({
-      files: ['electron/pay.ts', 'electron/outbox.ts'],
-      boundaries: [['electron/pay.ts', 'submitOnce']],
-      problem_type: 'paid submit blind resend',
-    }),
-    '2026-10-05-same-path.root-cause.json': contractWith({
-      files: ['electron/pay.ts', 'electron/other.ts'],
-      boundaries: [['electron/pay.ts', 'otherHelper']],
-      problem_type: 'same boundary file different symbol',
-    }),
-    '2026-10-08-file-only.root-cause.json': contractWith({
-      files: ['electron/outbox.ts', 'electron/unrelated.ts'],
-      boundaries: [['electron/unrelated.ts', 'noop']],
-      problem_type: 'only scope file overlap',
-    }),
-    '2026-10-09-struct.root-cause.json': contractWith({
-      files: ['electron/pay.ts'],
-      boundaries: [['electron/pay.ts', 'submitOnce']],
-      change_kind: 'structural',
-      problem_type: 'structural refactor',
-    }),
-    '2026-10-10-draft.root-cause.json': contractWith({
-      files: ['electron/pay.ts', 'electron/outbox.ts'],
-      boundaries: [['electron/pay.ts', 'submitOnce']],
-      problem_type: 'new draft contract',
-    }),
-  })
-  const contracts = readContracts(repo)
-  const target = contracts.find((c) => c.slug === '2026-10-10-draft')
-  const candidates = findRecurrenceCandidates(target, contracts)
-  assert.deepEqual(
-    candidates.map((c) => c.slug),
-    ['2026-10-01-exact-sym', '2026-10-05-same-path', '2026-10-08-file-only'],
-  )
-  assert.deepEqual(candidates[0].sharedBoundarySymbols, ['electron/pay.ts::submitOnce'])
-  const text = formatCandidates(candidates, target.slug)
-  assert.match(text, /2026-10-01-exact-sym/)
-  assert.match(text, /electron\/pay\.ts::submitOnce/)
-
-  const draftPath = path.join(repo, 'docs', 'fixes', '2026-10-10-draft.root-cause.json')
-  const cli = spawnSync(process.execPath, [path.join(here, 'eng-metrics.mjs'), '--candidates', draftPath, '--repo', repo], { encoding: 'utf8' })
-  assert.equal(cli.status, 0)
-  assert.match(cli.stdout, /2026-10-01-exact-sym/)
-  assert.doesNotMatch(cli.stdout, /2026-10-09-struct/)
-  cleanupTestTemp(repo)
-})
+const repoWith = () => makeTempDir('nomi-eng-metrics-')
 
 test('门岗误报代理：失败 run 的同一 head SHA 后来又成功 = 重跑就绿；窗口外不算', () => {
   const runs = [
@@ -295,7 +68,7 @@ test('门岗误报与 Mac/环境取消分列：(a) 真实门岗抖动 (b) 纯环
     { name: 'Quality Gate', conclusion: 'failure' },
   ]), 'real-failure')
 
-  const repo = repoWith({})
+  const repo = repoWith()
   const cacheFile = path.join(repo, '.claude', 'eng-metrics-cache.json')
   const listJson = JSON.stringify([
     // (a) 真实门岗抖动：run 101 attempt 1 里 Contracts 真失败
@@ -365,10 +138,7 @@ test('门岗误报与 Mac/环境取消分列：(a) 真实门岗抖动 (b) 纯环
   // 真实抖动：101 + 105 + 106 + 107(API 失败保守归入，标 unclassified=1) = 4；真实失败分母：4 + 108(still-red) = 5；纯环境取消：102 + 103 = 2
   assert.deepEqual(fp, { rerunGreen: 4, failed: 5, infraCancelled: 2, unclassified: 1, coveredDays: 2 })
   const line = formatLine({
-    escape: { escaped: 0, total: 0 },
-    recurrence: { declared: { recurred: 0, total: 0 }, estimated: { recurred: 0, total: 0 } },
     falsePositive: fp,
-    due: { declared: { due: 0, recurredAfter: 0 }, estimated: { due: 0, recurredAfter: 0 } },
   })
   assert.match(line, /门岗误报 80%（4\/5，近 2 天，含 1 次未查明）/)
   assert.match(line, /Mac\/环境取消 2 次（近 2 天）/)
@@ -377,14 +147,11 @@ test('门岗误报与 Mac/环境取消分列：(a) 真实门岗抖动 (b) 纯环
 
 test('门岗误报那一段印出实际覆盖的天数；缺字段的旧缓存当天作废重取', () => {
   const line = formatLine({
-    escape: { escaped: 0, total: 0 },
-    recurrence: { declared: { recurred: 0, total: 0 }, estimated: { recurred: 0, total: 0 } },
     falsePositive: { rerunGreen: 8, failed: 39, infraCancelled: 0, coveredDays: 9 },
-    due: { declared: { due: 0, recurredAfter: 0 }, estimated: { due: 0, recurredAfter: 0 } },
   })
   assert.match(line, /门岗误报 21%（8\/39，近 9 天）/)
   assert.match(line, /Mac\/环境取消 0 次（近 9 天）/)
-  const repo = repoWith({})
+  const repo = repoWith()
   const cacheFile = path.join(repo, '.claude', 'eng-metrics-cache.json')
   fs.mkdirSync(path.dirname(cacheFile), { recursive: true })
   fs.writeFileSync(cacheFile, JSON.stringify({
@@ -398,7 +165,7 @@ test('门岗误报那一段印出实际覆盖的天数；缺字段的旧缓存�
 })
 
 test('CI 数据每天只打一次 API：同一天第二次读缓存；gh 不可用时明说没查成，不用旧缓存冒充', () => {
-  const repo = repoWith({})
+  const repo = repoWith()
   const cacheFile = path.join(repo, '.claude', 'eng-metrics-cache.json')
   let calls = 0
   const ghRun = () => {
@@ -415,25 +182,14 @@ test('CI 数据每天只打一次 API：同一天第二次读缓存；gh 不可�
   cleanupTestTemp(repo)
 })
 
-test('buildReport 把四项拼成一行且复发两数分报；parseCsv 认带引号的逗号', () => {
-  const repo = repoWith({
-    '2026-10-03-new.root-cause.json': contractWith({
-      files: ['electron/a.ts', 'electron/b.ts'],
-      detected_by: 'user',
-      recurrence_of: null,
-    }),
-  })
-  const line = buildReport({ repo, today: '2026-11-20', noCi: true })
-  assert.match(
-    line,
-    /^逃逸率 100%（1\/1） · 30 天复发 声明 0%（0\/1） \/ 旧合同估算 —（0\/0） · 门岗误报 —（本次没查 CI） · Mac\/环境取消 —（本次没查 CI） · 到期合同 声明 1 份（复发 0 份） \/ 旧合同估算 0 份（复发 0 份）$/,
-  )
-  assert.deepEqual(parseCsv('a,"b,c",d\n1,2,3\n'), [['a', 'b,c', 'd'], ['1', '2', '3']])
-  cleanupTestTemp(repo)
+test('buildReport 拼成一行，不再带依赖根因合同的三项', () => {
+  const line = buildReport({ repo: repoWith(), today: '2026-11-20', noCi: true })
+  assert.match(line, /^门岗误报 —（本次没查 CI） · Mac\/环境取消 —/)
+  assert.doesNotMatch(line, /逃逸率|复发|到期合同/)
 })
 
 test('版本钉到期提示：差 13 天出现在开工那一行，差 30 天不出现', () => {
-  const repo = repoWith({})
+  const repo = repoWith()
   fs.mkdirSync(path.join(repo, 'docs/engineering'), { recursive: true })
   fs.writeFileSync(
     path.join(repo, 'docs/engineering/supply-chain-pins.json'),
@@ -451,10 +207,7 @@ test('命令行永远 exit 0，且只打印一行', () => {
   const result = spawnSync(process.execPath, [path.join(here, 'eng-metrics.mjs'), '--no-ci'], { encoding: 'utf8' })
   assert.equal(result.status, 0)
   assert.equal(result.stdout.trim().split('\n').length, 1)
-  assert.match(
-    result.stdout,
-    /逃逸率 .* · 30 天复发 声明 .* \/ 旧合同估算 .* · 门岗误报 .* · Mac\/环境取消 .* · 到期合同 声明 \d+ 份（复发 \d+ 份） \/ 旧合同估算 \d+ 份（复发 \d+ 份）/,
-  )
+  assert.match(result.stdout, /^门岗误报 .* · Mac\/环境取消 /)
 })
 
 function writeEscapes(repo, entries) {
@@ -472,42 +225,32 @@ function contextCli(repo, ...flags) {
   return result.stdout.trim()
 }
 
-test('context 历史缺失为未分类，合同与逃逸各自按身份去重，排除结构重构', () => {
-  const legacy = { slug: 'same', date: '2026-12-14' }
-  const escape = { id: 'same', since: legacy.date }
-  const metrics = computeContextMetrics({
-    contracts: [legacy, legacy, { ...legacy, slug: 'refactor', change_kind: 'structural' }],
-    escapeEntries: [escape, escape],
-  })
-  for (const source of [metrics.contracts, metrics.escapeLedger]) {
-    assert.equal(source.total, 1)
-    assert.equal(source.classified, 0)
-    assert.equal(source.unclassified, 1)
-    assert.equal(source.counts['not-context-related'], 0)
-    assert.equal(source.staleContextRateOverClassified, null)
-    assert.equal(source.staleContextRateOverTotal, 0)
-  }
+test('context 历史缺失为未分类，逃逸账本按身份去重', () => {
+  const escape = { id: 'same', since: '2026-12-14' }
+  const { escapeLedger } = computeContextMetrics({ escapeEntries: [escape, escape] })
+  assert.equal(escapeLedger.total, 1)
+  assert.equal(escapeLedger.classified, 0)
+  assert.equal(escapeLedger.unclassified, 1)
+  assert.equal(escapeLedger.counts['not-context-related'], 0)
+  assert.equal(escapeLedger.staleContextRateOverClassified, null)
+  assert.equal(escapeLedger.staleContextRateOverTotal, 0)
 })
 
 test('context 归因错误不能增加枚举键或产生 NaN，账本原始数据不能自报有效', () => {
   const context = { status: 'valid', kind: 'stale-context', layer: 'G' }
-  const { contracts, escapeLedger } = computeContextMetrics({
-    contracts: [
-      { slug: 'layer', context },
-      { slug: 'kind', context: { status: 'valid', kind: 'unknown', layer: null } },
+  const { escapeLedger } = computeContextMetrics({
+    escapeEntries: [
+      { id: 'invalid', context: { ...context, layer: 'A' } },
+      { id: 'kind', context: { status: 'valid', kind: 'unknown', layer: null } },
     ],
-    escapeEntries: [{ id: 'invalid', context: { ...context, layer: 'A' } }],
   })
-  assert.equal(contracts.invalid, 2)
-  assert.equal(escapeLedger.invalid, 1)
-  for (const source of [contracts, escapeLedger]) {
-    assert.equal(source.classified, 0)
-    assert.deepEqual(Object.values(source.counts), [0, 0, 0, 0])
-    assert.deepEqual(Object.values(source.byLayer), [0, 0, 0, 0, 0, 0])
-  }
+  assert.equal(escapeLedger.invalid, 2)
+  assert.equal(escapeLedger.classified, 0)
+  assert.deepEqual(Object.values(escapeLedger.counts), [0, 0, 0, 0])
+  assert.deepEqual(Object.values(escapeLedger.byLayer), [0, 0, 0, 0, 0, 0])
 })
 
-test('context 四类与各层按来源独立计数，已分类和全部的分母不同', () => {
+test('context 四类与各层独立计数，已分类和全部的分母不同', () => {
   const evidence = '使用旧版配置复现了问题'
   const contexts = [
     ...CONTEXT_LAYERS.map((layer) => ({
@@ -524,104 +267,65 @@ test('context 四类与各层按来源独立计数，已分类和全部的分母
     { kind: 'stale-context', layer: 'A' },
     null,
   ]
-  const contracts = contexts.map((context, index) => ({
-    slug: String(index),
-    context: normalizeContextAttribution(context),
-  }))
-  const escapeEntries = contexts.slice(1).map((context, index) => ({ id: String(index), context }))
-  const metrics = computeContextMetrics({ contracts, escapeEntries })
-  for (const [source, stale] of [
-    [metrics.contracts, 6],
-    [metrics.escapeLedger, 5],
-  ]) {
-    assert.equal(source.total, stale + 6)
-    assert.equal(source.classified, stale + 3)
-    assert.equal(source.unclassified, 1)
-    assert.equal(source.invalid, 2)
-    assert.deepEqual(source.counts, {
-      'stale-context': stale,
-      'runtime-stale': 1,
-      'multi-source-drift': 1,
-      'not-context-related': 1,
-    })
-    assert.deepEqual(source.byLayer, { A: stale - 5, B: 1, C: 1, D: 1, E: 1, F: 1 })
-    assert.equal(source.staleContextRateOverClassified, stale / (stale + 3))
-    assert.equal(source.staleContextRateOverTotal, stale / (stale + 6))
-  }
+  const escapeEntries = contexts.map((context, index) => ({ id: String(index), context }))
+  const metrics = computeContextMetrics({ escapeEntries })
+  const source = metrics.escapeLedger
+  assert.equal(source.total, 12)
+  assert.equal(source.classified, 9)
+  assert.equal(source.unclassified, 1)
+  assert.equal(source.invalid, 2)
+  assert.deepEqual(source.counts, { 'stale-context': 6, 'runtime-stale': 1, 'multi-source-drift': 1, 'not-context-related': 1 })
+  assert.deepEqual(source.byLayer, { A: 1, B: 1, C: 1, D: 1, E: 1, F: 1 })
+  assert.equal(source.staleContextRateOverClassified, 6 / 9)
+  assert.equal(source.staleContextRateOverTotal, 6 / 12)
   const text = formatContextReport(metrics)
   for (const [kind, label] of Object.entries(CONTEXT_ATTRIBUTION_LABELS)) {
     assert.ok(text.includes(kind))
     assert.ok(text.includes(label))
   }
   assert.match(text, /6\/9.*6\/12/)
-  assert.match(text, /5\/8.*5\/11/)
 })
 
-test('context CLI 本地读取闭区间，区分非法归因、损坏合同与无法读取的账本', (t) => {
+test('context CLI 本地读取闭区间，区分非法归因与无法读取的账本', (t) => {
   const from = '2026-12-15'
   const to = '2027-01-13'
-  const context = { kind: 'not-context-related' }
-  const repo = repoWith({
-    '2026-12-14-before.root-cause.json': {},
-    '2026-12-15-start.root-cause.json': { context },
-    '2027-01-13-end.root-cause.json': { context: { kind: 'bogus' } },
-    '2027-01-14-after.root-cause.json': { context },
-    'undated.root-cause.json': {},
-  })
+  const repo = repoWith()
   t.after(() => cleanupTestTemp(repo))
-  for (const date of ['2026-12-14', from]) {
-    fs.writeFileSync(path.join(repo, 'docs/fixes', date + '-broken.root-cause.json'), '{bad JSON')
-  }
   writeEscapes(repo, [
     { id: 'before', since: '2026-12-14' },
-    { id: 'start', since: from, context },
+    { id: 'start', since: from, context: { kind: 'not-context-related' } },
     { id: 'end', since: to, context: [] },
     { id: 'after', since: '2027-01-14' },
   ])
-  const records = readContracts(repo)
-  assert.equal(records.length, 4)
-  assert.deepEqual(records[0].context, normalizeContextAttribution(undefined))
-  assert.deepEqual(records[1].context, normalizeContextAttribution(context))
   const args = ['--from', from, '--to', to]
   const json = JSON.parse(contextCli(repo, ...args, '--json'))
   assert.deepEqual(json, JSON.parse(buildContextReport({ repo, from, to, json: true })))
-  assert.equal(json.contracts.parseErrors, 1)
   assert.equal(json.escapeLedger.loadError, null)
-  for (const source of [json.contracts, json.escapeLedger]) {
-    assert.equal(source.total, 2)
-    assert.equal(source.invalid, 1)
-    assert.equal(source.counts['not-context-related'], 1)
-  }
+  assert.equal(json.escapeLedger.total, 2)
+  assert.equal(json.escapeLedger.invalid, 1)
+  assert.equal(json.escapeLedger.counts['not-context-related'], 1)
   const text = contextCli(repo, ...args)
   assert.ok(text.includes(`[${from}..${to}]`))
-  assert.match(text, /parseErrors=1/)
   assert.match(text, /invalid=1/)
   fs.writeFileSync(path.join(repo, escapeEntryPath('end')), '{')
   const broken = JSON.parse(contextCli(repo, '--json'))
   assert.match(broken.escapeLedger.loadError, /end\.json/)
-  assert.equal(broken.contracts.parseErrors, 2)
-  assert.equal(broken.contracts.unclassified, 2)
 })
 
-test('context 无样本时报告两组零值与空比例，命令行保持成功', (t) => {
-  const repo = repoWith({})
+test('context 无样本时报告零值与空比例，命令行保持成功', (t) => {
+  const repo = repoWith()
   t.after(() => cleanupTestTemp(repo))
   writeEscapes(repo, [])
-  const empty = computeContextMetrics({ contracts: [], escapeEntries: [] })
+  const empty = computeContextMetrics({ escapeEntries: [] })
   assert.deepEqual(JSON.parse(contextCli(repo, '--json')), empty)
-  for (const source of [empty.contracts, empty.escapeLedger]) {
-    assert.deepEqual([source.total, source.classified, source.unclassified, source.invalid], [0, 0, 0, 0])
-    assert.deepEqual(Object.values(source.counts), [0, 0, 0, 0])
-    assert.deepEqual(Object.values(source.byLayer), [0, 0, 0, 0, 0, 0])
-    assert.equal(source.staleContextRateOverClassified, null)
-    assert.equal(source.staleContextRateOverTotal, null)
-  }
-  assert.equal(empty.contracts.parseErrors, 0)
-  assert.equal(empty.escapeLedger.loadError, null)
+  const source = empty.escapeLedger
+  assert.deepEqual([source.total, source.classified, source.unclassified, source.invalid], [0, 0, 0, 0])
+  assert.equal(source.staleContextRateOverClassified, null)
+  assert.equal(source.staleContextRateOverTotal, null)
+  assert.equal(source.loadError, null)
   const text = contextCli(repo, '--no-ci')
   assert.equal(text, formatContextReport(empty))
-  assert.match(text, /根因合同/)
   assert.match(text, /逃逸账本/)
-  assert.equal(text.split('—（0/0）').length - 1, 4)
+  assert.equal(text.split('—（0/0）').length - 1, 2)
   assert.doesNotMatch(text, /NaN|Infinity/)
 })

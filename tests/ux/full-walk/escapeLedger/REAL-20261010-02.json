@@ -23,6 +23,5 @@
   "classCheck": {
     "kind": "matrix",
     "file": "src/workbench/generationCanvas/components/groupFrameCensus.test.ts"
-  },
-  "rootCauseContract": "docs/fixes/2026-10-10-group-header-chrome.root-cause.json"
+  }
 }

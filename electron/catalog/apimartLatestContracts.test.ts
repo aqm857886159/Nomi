@@ -34,7 +34,8 @@ function unknownFields(body: unknown, allowed: string[]): string[] {
 function preview(modelKey: string, extras: Record<string, unknown> = {}) {
   const model = APIMART_AUDIO_MODELS.find(row => row.modelKey === modelKey)!;
   const modeId = typeof extras.modeId === 'string' ? extras.modeId : undefined;
-  const mapping = model.mappings.find(row => row.taskKind === 'text_to_audio' && (!modeId || row.modeId === modeId))!;
+  const mapping = model.mappings.find(row => row.taskKind === 'text_to_audio' && (!modeId || row.modeId === modeId))
+    ?? model.mappings.find(row => row.taskKind === 'text_to_audio')!;
   const selection = { vendorKey: 'apimart', modelKey, modelMeta: { archetypeId: model.archetypeId }, taskKind: 'text_to_audio', ...(modeId ? { modeId } : {}) };
   const request = { kind: 'text_to_audio' as const, prompt: 'A thunderstorm with distant bells',
     extras: applyHeadlessParamDefaults(extras, selection, mapping.create.defaultParams, mapping.create.body) };

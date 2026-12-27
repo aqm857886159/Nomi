@@ -23,7 +23,6 @@
     "设计卡 docs/plan/2026-10-16-async-result-retrieval.md；方向检查 docs/engineering/direction-checks/2026-10-16-async-result-retrieval.md"
   ],
   "completionCommits": [],
-  "rootCauseContract": "docs/fixes/2026-10-16-relay-video-result-retrieval.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "electron/catalog/videoQueryContractMatrix.test.ts"

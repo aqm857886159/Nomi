@@ -22,10 +22,6 @@
     {
       "path": "scripts/ci/labChangesSeen.mjs",
       "symbol": "labChangesVerdict"
-    },
-    {
-      "path": "scripts/ci-install-lab-fonts.sh",
-      "symbol": "install_fonts"
     }
   ],
   "forbidden_derivations": [],
