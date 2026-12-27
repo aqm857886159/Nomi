@@ -1,3 +1,4 @@
+import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -24,5 +25,19 @@ export function tscCommand(args, purpose = 'build') {
   return [process.execPath, [compiler, ...args, ...host, ...noEmit]]
 }
 
+// 编译不会删掉源码里已经没有的旧产物，测试却按 *.test.mjs 全跑：先清空输出目录，跑到的才只有现在的源码。
+// 只清 .tmp 里的，别处（如 dist-electron）不动。
+function clearTestOutput(args) {
+  const ts = require('typescript')
+  const { project } = ts.parseCommandLine(args).options
+  if (!project) return
+  const host = { ...ts.sys, onUnRecoverableConfigFileDiagnostic: () => {} }
+  const outDir = ts.getParsedCommandLineOfConfigFile(path.resolve(project), {}, host)?.options.outDir
+  if (outDir && path.dirname(outDir).split(/[\\/]/).includes('.tmp')) fs.rmSync(outDir, { recursive: true, force: true })
+}
+
 // 原生测试脚本按旧版编译后的文件执行，不能让 PATH 中重名的 tsc 改写测试产物。
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) require(buildCompiler)
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  clearTestOutput(process.argv.slice(2))
+  require(buildCompiler)
+}
