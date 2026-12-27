@@ -48,8 +48,9 @@ const measureLook = (panel) => panel.evaluate((el) => {
   })
   const send = el.querySelector('[data-v4-control="send"]')
   const sendBox = box(send)
-  const inset = 4
-  const corners = [[sendBox.left + inset, sendBox.top + inset], [sendBox.right - inset, sendBox.top + inset], [sendBox.left + inset, sendBox.bottom - inset], [sendBox.right - inset, sendBox.bottom - inset]]
+  // 圆钮：四个角本来就在钮外，取中心和上下左右贴边的四点
+  const [midX, midY, reach] = [sendBox.left + sendBox.width / 2, sendBox.top + sendBox.height / 2, sendBox.width / 2 - 2]
+  const touch = [[midX, midY], [midX - reach, midY], [midX + reach, midY], [midX, midY - reach], [midX, midY + reach]]
   const process = [...el.querySelectorAll('[data-v4-block="process"]')].filter((node) => node.querySelector('[data-v4-process-failed]')).at(-1)
   const failed = process?.querySelector('[data-v4-process-failed]')
   const text = getComputedStyle(answer.querySelector('p'))
@@ -64,7 +65,7 @@ const measureLook = (panel) => panel.evaluate((el) => {
     dot: getComputedStyle(answer.querySelector('li'), '::marker').color,
     rightGap: { lines: gaps.length, average: Math.round(gaps.reduce((sum, gap) => sum + gap, 0) / Math.max(1, gaps.length)), widest: Math.round(Math.max(0, ...gaps)) },
     clipped: [header, flow, answer, ...paragraphs].filter((node) => node.scrollWidth > node.clientWidth + 1).map((node) => node.tagName),
-    sendUncovered: corners.every(([x, y]) => send.contains(document.elementFromPoint(x, y))),
+    sendUncovered: touch.every(([x, y]) => send.contains(document.elementFromPoint(x, y))),
     process: process ? { open: process.open, height: Math.round(box(process).height), failed: failed.innerText, whole: failed.scrollWidth <= failed.clientWidth } : null,
   }
 })
