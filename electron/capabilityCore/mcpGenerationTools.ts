@@ -182,7 +182,7 @@ export function createGenerationPlanningHandler<Call extends GenerationCallCatal
       defaultModelForTaskKind: call.defaultModelForTaskKind,
       get videoModelCandidates() { return call.videoModelCandidates; },
       ...inCall,
-    }, documentPlans)({ ...input, params });
+    }, documentPlans, input.editReader)({ ...input, params });
   };
 }
 
@@ -195,6 +195,7 @@ export type GenerationPlanningHandler = (input: {
   origin?: { host: string; actorId?: string; sourceDocument?: { documentId: string; revision: number; contentHash: string } };
   turnId?: string;
   storyboardTarget?: GenerationInvocationContext['storyboardTarget'];
+  editReader?: GenerationInvocationContext['editReader'];
   modelNames?: GenerationInvocationContext['modelNames'];
   approvalPolicy?: ProjectAgentApprovalPolicy;
 }) => unknown | Promise<unknown>;

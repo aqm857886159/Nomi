@@ -1,6 +1,7 @@
 import React from 'react'
 import { useTranslation } from 'react-i18next'
 import { storyboardLabelSource, timelineClipName, type TimelineClipName } from '../generation/list/storyboardLabels'
+import { selectFrameOwner } from '../generation/list/useDisplayShotLabel'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
 import { selectCanvasNodeById } from '../generationCanvas/store/canvasNodeGenerationIndex'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
@@ -19,8 +20,9 @@ export function useClipSourceNode(clip: TimelineClip | undefined): GenerationCan
 export function useTimelineClipName(clip: TimelineClip | undefined): TimelineClipName {
   const { t } = useTranslation()
   const sourceNode = useClipSourceNode(clip)
+  const frameOwner = useGenerationCanvasStore(state => selectFrameOwner(state, sourceNode))
   const designs = useWorkbenchStore((state) => state.storyboardDesignsByDocumentId)
-  return React.useMemo(() => timelineClipName(clip ?? {}, sourceNode, storyboardLabelSource(designs), t), [clip, sourceNode, designs, t])
+  return React.useMemo(() => timelineClipName(clip ?? {}, sourceNode, storyboardLabelSource(designs), t, frameOwner), [clip, sourceNode, designs, t, frameOwner])
 }
 
 /** 句子里怎么称呼这一段：镜头叫「镜 04」，别的写它的名字。`short` 不带是哪份分镜的。 */

@@ -20,7 +20,7 @@ describe("what the model reads when a storyboard write is refused", () => {
     const text = refusal().message;
     expect(text).toContain("shots[1].durationSec needs number");
     expect(text).toContain("status Invalid enum value. Expected 'draft' | 'ready'");
-    expect(text).toMatch(/not saved and nothing changed/);
+    expect(text).toMatch(/not saved and nothing was changed/);
   });
 
   it("refusals without argument snapshots stop at the progressive message limit", () => {
