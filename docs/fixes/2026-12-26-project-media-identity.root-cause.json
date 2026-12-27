@@ -1,0 +1,215 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-26-project-media-identity",
+  "problem_type": "项目列表和素材抽屉丢失媒体的创作身份",
+  "symptom": "封面显示裁掉头的定妆图，生成视频只能凭磁盘文件名区分。",
+  "direct_cause": "两个进程按画布顺序优先填图片桶，抽屉先按文件名列举，缺少所属项目与结果的关联。",
+  "class_root": "媒体展示未复用剪入版本和当前镜头身份，验证只比较两份实现输出是否相同。",
+  "affected_population": [
+    "含成片、竖屏或多版画布结果的本地项目"
+  ],
+  "scope_paths": [
+    "electron/shared/canvas/projectCoverDerive.ts",
+    "electron/workspace/workspaceRepository.ts",
+    "src/workbench/project/projectCoverDerive.ts",
+    "src/workbench/library/ProjectLibraryPage.tsx",
+    "src/workbench/library/ProjectCoverMedia.tsx",
+    "src/workbench/assets/assetShotNames.ts",
+    "src/workbench/assets/AssetLibraryPanel.tsx",
+    "src/workbench/assets/AssetLibraryPanelParts.tsx",
+    "src/workbench/assets/useAssetLibrarySource.ts",
+    "src/workbench/assets/assetTypes.ts"
+  ],
+  "entry_points": [
+    "桌面列表、浏览器列表、保存后的内存卡片",
+    "素材抽屉的全部和项目页签"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "成片和镜头身份由本仓的轨道、镜号与结果生命周期决定，外部媒体标准无法定义其优先级。",
+  "invariants": [
+    "成片首个可用画面优先于画布，保留剪入版；前景不裁切。",
+    "生成素材由所属项目和实际结果决定镜名，导入与未知归属保留文件名。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/shared/canvas/projectCoverDerive.ts",
+    "tests": [
+      "src/workbench/project/projectCoverDerive.test.ts",
+      "electron/workspace/thumbnailDerive.equivalence.test.ts",
+      "src/workbench/library/ProjectCoverMedia.test.tsx",
+      "src/workbench/assets/assetShotNames.test.ts",
+      "src/workbench/assets/AssetLibraryPanelParts.test.ts",
+      "src/workbench/library/ProjectLibraryPage.filterAndActions.test.tsx"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-09",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/workspace/workspaceRepository.ts",
+      "symbol": "deriveProjectCover"
+    },
+    {
+      "kind": "read",
+      "path": "src/devlab/designLab/noAccentOutline/noAccentOutlineLabKit.tsx",
+      "symbol": "AssetGridCell"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/assets/AssetLibraryPanel.tsx",
+      "symbol": "useAllProjectAssets"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/assets/AssetLibraryPanel.tsx",
+      "symbol": "useAssetLibrarySource"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/assets/AssetLibraryPanel.tsx",
+      "symbol": "AssetGridCell"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/assets/AssetLibraryPanelParts.tsx",
+      "symbol": "AssetGridCell"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/assets/assetShotNames.ts",
+      "symbol": "assetShotNames"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/assets/useAssetLibrarySource.ts",
+      "symbol": "assetShotNames"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/library/localProjectStore.ts",
+      "symbol": "deriveProjectCoverFromRaw"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/library/ProjectCoverMedia.tsx",
+      "symbol": "ProjectCoverMedia"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/library/ProjectLibraryPage.tsx",
+      "symbol": "ProjectCoverMedia"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/project/projectRepository.ts",
+      "symbol": "deriveProjectCoverFromRaw"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/project/projectRepository.ts",
+      "symbol": "deriveProjectCoverFromNodes"
+    }
+  ],
+  "door_reduction": {
+    "before": 9,
+    "after": 13,
+    "why_not": "原来 9 处读取。拆出共享封面组件和素材显示投影后，数门还包含组件定义及调用、活动画布与外部项目两个输入。原项目列表、保存后卡片、设计实验室与网格各有独立宿主，均需保留。"
+  },
+  "generality_proof": "桌面与浏览器从同一记录选择封面，抽屉两种排版先从同一素材名称投影读取，不创建持久名称。",
+  "shared_boundaries": [
+    {
+      "path": "electron/shared/canvas/projectCoverDerive.ts",
+      "symbol": "deriveProjectCoverFromRaw",
+      "responsibility": "按可渲染的成片版本与画布镜头选择封面。"
+    },
+    {
+      "path": "src/workbench/assets/assetShotNames.ts",
+      "symbol": "assetShotNames",
+      "responsibility": "用项目内媒体地址、既有镜号和版本生成抽屉展示名。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/workspace/workspaceRepository.ts",
+      "entry_point": "listWorkspaceProjects",
+      "disposition": "enforced",
+      "evidence": "coverWithoutDamage 使用共享派生函数。"
+    },
+    {
+      "path": "src/workbench/library/localProjectStore.ts",
+      "entry_point": "toProjectSummary",
+      "disposition": "enforced",
+      "evidence": "保存回执和桌面列表共用记录派生。"
+    },
+    {
+      "path": "src/workbench/assets/AssetLibraryPanel.tsx",
+      "entry_point": "AssetLibraryContent",
+      "disposition": "enforced",
+      "evidence": "两个筛选来源展示相同结果的当前镜名。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "每个先有定妆图再剪片或有多个结果的项目都能触发。",
+    "same_class_scan": [
+      "rg deriveProjectCover src electron 定位桌面列表、浏览器列表和保存后摘要。",
+      "rg 'useAllProjectAssets|AssetGridCell' src 定位两页签与网格、实验室。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/shared/canvas/projectCoverDerive.ts",
+    "invariant": "同一记录只由一个选择器决定媒体，素材展示名只从真实结果推导。",
+    "failure_mode": "无片段看已出图镜头，再保留原有媒体兜底和空占位；未确认归属不给镜号。",
+    "exception_policy": "none",
+    "strategy": "删除主进程平行算法。画面和素材卡片共用各自的展示投影。",
+    "artifacts": [
+      "electron/shared/canvas/projectCoverDerive.ts",
+      "src/workbench/library/ProjectCoverMedia.tsx",
+      "src/workbench/assets/assetShotNames.ts",
+      "src/workbench/assets/AssetLibraryPanel.tsx"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/project/projectCoverDerive.test.ts",
+    "electron/workspace/thumbnailDerive.equivalence.test.ts",
+    "src/workbench/library/ProjectCoverMedia.test.tsx",
+    "src/workbench/assets/assetShotNames.test.ts",
+    "src/workbench/assets/AssetLibraryPanelParts.test.ts",
+    "src/workbench/library/ProjectLibraryPage.filterAndActions.test.tsx"
+  ],
+  "class_regression_tests": [
+    "src/workbench/project/projectCoverDerive.test.ts",
+    "electron/workspace/thumbnailDerive.equivalence.test.ts",
+    "src/workbench/library/ProjectCoverMedia.test.tsx",
+    "src/workbench/assets/assetShotNames.test.ts",
+    "src/workbench/assets/AssetLibraryPanelParts.test.ts",
+    "src/workbench/library/ProjectLibraryPage.filterAndActions.test.tsx"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/workspace/workspaceRepository.ts",
+      "src/workbench/project/projectCoverDerive.ts",
+      "src/workbench/library/ProjectLibraryPage.tsx",
+      "src/workbench/assets/AssetLibraryPanelParts.tsx"
+    ],
+    "rationale": "去掉重复选图、裁切前景与重复视频角标。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "媒体身份和排序属于产品内项目数据，不依赖外部服务或库的行为变更。",
+    "exit_criteria": []
+  },
+  "migration": "沿用旧记录与结果身份，不引入磁盘字段。",
+  "residual_risks": [
+    "需在真实窗口复核竖屏视频解码、双语窄卡、跨项目与标题更新。"
+  ],
+  "context": {
+    "kind": "multi-source-drift",
+    "evidence": "同一段视频，画布上叫「镜 09」，素材抽屉里只有磁盘文件名；首页封面又按图片优先另选了一张定妆图。"
+  }
+}

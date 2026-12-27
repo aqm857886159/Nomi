@@ -1,34 +1,45 @@
 // 画布节点标题行上的镜头号（用户 10-10：页面里不再有「去列表」入口，切换只在顶栏那一个图标）：
-//   - 镜头号：分镜镜头只显示分镜号（「镜 03」/「<分镜名> · 镜 03」，2026-10-08 用户「只留分镜里的号」），
-//     不再显示画布全局号「镜头 N」；默认标题「镜头 N」也不再重复一遍。不是分镜镜头的节点照旧。
+//   - 挂表只显示分镜号；无表真镜沿用创建时的号。两者共用一枚标签。
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
-import { generationNodeDefaultTitles } from '../../generationCanvas/model/generationNodeKinds'
+import { EditableNodeTitle } from '../../generationCanvas/nodes/render/EditableNodeTitle'
 import { cn } from '../../../utils/cn'
-import { formatStoryboardShotLabel, isAutoStoryboardShotTitle, useStoryboardShotLabel } from './storyboardLabels'
+import { customShotTitle, formatStoryboardShotLabel, isAutoStoryboardShotTitle } from './storyboardLabels'
+import { useDisplayShotLabel } from './useDisplayShotLabel'
 
-/** 镜号归分镜，节点名保留行内编辑。聊天指向元素沿用自己的标题间距。 */
-export function NodeShotLabel({ node, canvas = false, children }: {
+/** 画布只排镜号和自定义名称。聊天指向保留分镜胶囊，不给无表镜补号。 */
+export function NodeShotLabel({ node, canvas = false, editable = false, children }: {
   node: GenerationCanvasNode
   canvas?: boolean
+  editable?: boolean
   children?: React.ReactNode
 }): JSX.Element {
   const { t } = useTranslation()
-  const label = useStoryboardShotLabel(node)
+  const label = useDisplayShotLabel(node)
   if (!label) return <>{children}</>
-  const autoTitle = isAutoStoryboardShotTitle(node.title, label.number)
-    || (canvas && generationNodeDefaultTitles().has(node.title?.trim() ?? ''))
+  // 无表首帧可借唯一视频的镜号，但不继承视频的分镜绑定。
+  const hasOwnBinding = 'designId' in label && node.meta?.storyboardDesignId === label.designId
+  if (!canvas && !hasOwnBinding) return <>{children}</>
+  const autoTitle = canvas ? !customShotTitle(node.title, label.number) : isAutoStoryboardShotTitle(node.title, label.number)
   const title = autoTitle ? null : children
-  const attributes = { 'data-shot-number': 'true', 'data-storyboard-shot-label': String(label.number) }
+  const attributes = {
+    'data-shot-number': 'true',
+    'data-storyboard-shot-label': hasOwnBinding ? String(label.number) : undefined,
+  }
+  const text = formatStoryboardShotLabel(t, canvas ? { ...label, firstFrame: false } : label)
   return (
     <>
       {canvas ? (
         <span {...attributes} className="font-normal tabular-nums">
-          {formatStoryboardShotLabel(t, { ...label, firstFrame: false })}
+          {editable && autoTitle && children && !hasOwnBinding ? (
+            <span className="pointer-events-auto" data-node-inline-title="true" onPointerDown={event => event.stopPropagation()}>
+              <EditableNodeTitle nodeId={node.id} value={node.title || ''} displayValue={text} className="text-[length:inherit] font-normal text-nomi-ink-60" />
+            </span>
+          ) : text}
         </span>
       ) : (
-        <ShotNumberPill attributes={attributes}>{formatStoryboardShotLabel(t, label)}</ShotNumberPill>
+        <ShotNumberPill attributes={attributes}>{text}</ShotNumberPill>
       )}
       {canvas && title ? ' · ' : null}
       {title}
