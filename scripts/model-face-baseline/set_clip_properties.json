@@ -4,7 +4,7 @@
   },
   "alsoCovers": null,
   "contractId": "timeline.write",
-  "description": "Change length, sound or framing of clips; each item has its own values and only the fields you write change. A new length is cut from or given back at the end. For other footage use swap_clip_media.",
+  "description": "Patch clip length, audio or framing (only supplied fields change). New length trims/extends the end; use swap_clip_media to change footage.",
   "effect": "reversible_local",
   "effectGroups": null,
   "examples": [
@@ -39,7 +39,7 @@
   "promptGuidelines": [
     "Use integer frames at the timeline fps for all positions and durations."
   ],
-  "promptSnippet": "Change length, sound or framing of clips; each item has its own values and only the fields you write change.",
+  "promptSnippet": "Patch clip length, audio or framing (only supplied fields change).",
   "publishedJsonSchema": {
     "additionalProperties": false,
     "properties": {
@@ -54,7 +54,7 @@
               "type": "string"
             },
             "durationFrames": {
-              "description": "New length on the timeline",
+              "description": "New length (frames)",
               "exclusiveMinimum": 0,
               "type": "integer"
             },
@@ -77,7 +77,7 @@
               "type": "string"
             },
             "gainDb": {
-              "description": "0 = as recorded, lower is quieter",
+              "description": "Gain dB (0=as recorded)",
               "type": "number"
             },
             "muted": {
@@ -93,7 +93,7 @@
               "type": "number"
             },
             "ripple": {
-              "description": "Later shots follow the new end",
+              "description": "Shift later clips",
               "type": "boolean"
             },
             "scale": {
@@ -103,7 +103,7 @@
               "type": "number"
             },
             "trimStartFrames": {
-              "description": "Take this many frames off the start; negative gives them back",
+              "description": "Trim frames from start (negative extends)",
               "type": "integer"
             }
           },

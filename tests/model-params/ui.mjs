@@ -17,7 +17,7 @@ vi.mock('../../src/workbench/creation/storyboard/shotRow/StoryboardShotFrame.tsx
 export function composerWrite(shot, option, action) {
   let patch
   captured.props = null
-  renderToStaticMarkup(React.createElement(ShotComposerBar, { shot, modelOptions: [option], aspect: '', onChangeAspect: () => {}, onUpdate: value => { patch = value } }))
+  renderToStaticMarkup(React.createElement(ShotComposerBar, { shot, modelOptions: [option], aspect: '', onChangeAspect: () => {}, onUpdate: edit => { patch = edit(shot) } }))
   if (!captured.props) throw new Error('ShotComposerBar did not render its parameter child')
   action(captured.props)
   if (!patch) throw new Error('ShotComposerBar callback did not write')
@@ -26,9 +26,9 @@ export function composerWrite(shot, option, action) {
 export function referenceModeWrite(shot, option, modeId) {
   let patch
   captured.reference = null
-  renderRow(shot, option, { onUpdate: value => { patch = value } })
-  if (!captured.reference?.onSwitchMode) throw new Error('reference mode callback not rendered')
-  captured.reference.onSwitchMode(modeId)
+  renderRow(shot, option, { onUpdate: edit => { patch = edit(shot); return { ...shot, ...patch } } })
+  if (!captured.reference?.canSwitchMode) throw new Error('reference mode switch not offered')
+  captured.reference.onEdit(() => ({ modeId }))
   if (!patch) throw new Error('reference mode callback did not write')
   return patch
 }

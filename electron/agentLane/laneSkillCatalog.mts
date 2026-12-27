@@ -369,6 +369,7 @@ function toLaneSkillIndexEntryForLocale(
 export interface LaneSkillIndex {
   readonly entries: readonly LaneSkillIndexEntry[];
   readonly trustedSkillRoots: readonly string[];
+  readonly skillLocations: Readonly<Record<string, string>>;
   readonly promptSection: string;
 }
 
@@ -380,12 +381,13 @@ export interface LaneSkillIndexSource {
 const EMPTY_INDEX: LaneSkillIndex = Object.freeze({
   entries: Object.freeze([]) as readonly LaneSkillIndexEntry[],
   trustedSkillRoots: Object.freeze([]) as readonly string[],
+  skillLocations: Object.freeze({}),
   promptSection: '',
 });
 
 function fingerprint(records: readonly SkillRecord[], locale: DesktopLocale): string {
   return `${locale}\u0002` + records
-    .map((record) => [record.filePath, record.name, resolveSkillIndexDescription(record, locale),
+    .map((record) => [record.directoryName, record.filePath, record.name, resolveSkillIndexDescription(record, locale),
       record.disableModelInvocation === true ? '1' : '0', record.requiresCodingTools ? '1' : '0',
       resolveSkillIndexTier(record), record.contentHash].join('\u0000'))
     .join('\u0001');
@@ -411,11 +413,10 @@ export function createLaneSkillIndexSource(
       if (seen === next) return index;
       const entries = records.map((record) => toLaneSkillIndexEntryForLocale(record, locale));
       const trustedSkillRoots = [...new Set(records.map((record) => record.packageDir))];
+      const skillLocations = Object.freeze(Object.fromEntries(records.map((record) => [record.directoryName, record.filePath])));
       const promptEntries = entries.filter((_, i) => resolveSkillIndexTier(records[i]) !== 'search-only');
-      const promptSection = promptEntries.length > 0
-        ? renderLaneSkillSection(await (formatter ??= loadFormatter()), promptEntries)
-        : '';
-      index = Object.freeze({ entries, trustedSkillRoots, promptSection });
+      const promptSection = promptEntries.length > 0 ? renderLaneSkillSection(await (formatter ??= loadFormatter()), promptEntries) : '';
+      index = Object.freeze({ entries, trustedSkillRoots, skillLocations, promptSection });
       seen = next;
       return index;
     },

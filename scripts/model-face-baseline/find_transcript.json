@@ -4,7 +4,7 @@
   },
   "alsoCovers": null,
   "contractId": "transcript.read",
-  "description": "Search cached transcripts for spoken phrases and return matching frame ranges. You need when a word or phrase was spoken in project media. Not for paging dialogue (use read_transcript) or media files (use look_at_media). Non-empty query; optional sourceAssetId and maxMatches (default 20). Nothing changes; it only reads.",
+  "description": "Search cached transcripts for spoken phrases and frame ranges. Finding when a phrase was spoken in project media. Not for paging dialogue (read_transcript) or media files (look_at_media). Read-only.",
   "effect": "read",
   "effectGroups": null,
   "examples": [
@@ -27,7 +27,7 @@
   "promptGuidelines": [
     "Read before you write: use only IDs read in this conversation."
   ],
-  "promptSnippet": "Search cached transcripts for spoken phrases and return matching frame ranges.",
+  "promptSnippet": "Search cached transcripts for spoken phrases and frame ranges.",
   "publishedJsonSchema": {
     "additionalProperties": false,
     "properties": {

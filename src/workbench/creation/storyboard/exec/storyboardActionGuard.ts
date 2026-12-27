@@ -9,6 +9,7 @@ import { useGenerationCanvasStore } from '../../../generationCanvas/store/genera
 import { useGenerationQueueStore } from '../../../generationCanvas/runner/generationQueueStore'
 import { findAnchorNode, findShotKeyframeNode, findShotNode } from './storyboardNodeBinding'
 import { autoReferenceFromCanvas } from './storyboardAutoReference'
+import type { EditStoryboardPlan } from '../../../generationCanvas/agent/storyboardPlanEdits'
 
 /** Compare the same JSON shape that project persistence retains, including Agent optional fields. */
 function storyboardComparableContent(value: unknown): string {
@@ -21,7 +22,7 @@ export function createStoryboardActionGuard(input: {
   designId: string
   shotIds: readonly string[]
   readPlan: () => Promise<StoryboardPlan | undefined>
-  writePlan: (plan: StoryboardPlan) => void
+  editPlan: EditStoryboardPlan
 }) {
   let baseline = structuredClone(input.plan)
   const scope = new Set(input.shotIds)
@@ -56,9 +57,9 @@ export function createStoryboardActionGuard(input: {
       if (compare && compare(await currentPlan()) === 'content') throw new Error('storyboard_content_conflict')
     }, { inspect }),
     async refreshReferences() {
+      const referenced = <P extends StoryboardPlan>(plan: P): P => autoReferenceFromCanvas(plan, input.designId, useGenerationCanvasStore.getState().nodes, useGenerationQueueStore.getState().entries)
       const current = await currentPlan()
-      const next = autoReferenceFromCanvas(current, input.designId, useGenerationCanvasStore.getState().nodes, useGenerationQueueStore.getState().entries)
-      if (next !== current) input.writePlan(next)
+      if (referenced(current) !== current) input.editPlan(referenced)
       // Re-read the canonical plan after the write; the editor effect can have committed first.
       baseline = structuredClone(await currentPlan())
       return baseline
@@ -99,7 +100,7 @@ export async function runStoryboardAction({ projectId, documentId, designId, pla
           : (await readRunProjectRecord(project.binding))?.payload.storyboardDesignsByDocumentId
         return designs?.[documentId]?.find(value => value.id === designId)?.plan
       },
-      writePlan: next => { project.assertCurrent(); useWorkbenchStore.getState().setStoryboardPlan(next, documentId, designId) },
+      editPlan: edit => { project.assertCurrent(); return useWorkbenchStore.getState().editStoryboardPlan({ documentId, designId }, edit)?.plan ?? null },
     })
     const assertAuthorCurrent = actionGuard.assertAuthorCurrent
     const assertCurrent = async () => {

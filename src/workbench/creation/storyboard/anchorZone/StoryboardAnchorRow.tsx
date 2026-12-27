@@ -19,7 +19,7 @@ import { WorkbenchMenu, type WorkbenchMenuNode } from '../../../../design/menu'
 import type { ModelOption } from '../../../../config/models'
 import { AutoGrowTextarea } from '../../../ai/composer/AutoGrowTextarea'
 import type { PlanAnchorKind } from '../../../generationCanvas/agent/storyboardPlan'
-import { ANCHOR_KINDS, type PlanAnchorPatch } from '../../../generationCanvas/agent/storyboardPlanEdits'
+import { ANCHOR_KINDS, type PlanAnchorEdit } from '../../../generationCanvas/agent/storyboardPlanEdits'
 import { useVendorPreferenceOrder } from '../../../common/useVendorPreference'
 import { findModelOptionByIdentifier } from '../../../../config/modelOptionResolvers'
 import { recoverableHintKey } from '../../../generationCanvas/model/recoverableCopy'
@@ -27,6 +27,7 @@ import type { AnchorCardRuntime } from '../exec/storyboardRowStatus'
 import { storyboardFailureCopy } from '../exec/storyboardFailureCopy'
 import StoryboardRowShell from '../shotRow/StoryboardRowShell'
 import ShotReferenceStrip from '../shotRow/ShotReferenceStrip'
+import { useReferenceNotice } from '../shotRow/shotReferenceEdits'
 import StoryboardComposerParams from '../shotRow/StoryboardComposerParams'
 import { storyboardModelPick } from '../shotRow/storyboardComposerModel'
 import { removeBinding } from '../shotRow/shotReferenceSlots'
@@ -63,7 +64,8 @@ type Props = {
   aspect: string
   modelOptions?: ModelOption[]
   nameInvalid?: boolean
-  onUpdate: (patch: PlanAnchorPatch) => void
+  /** 改这张卡：最新的这张卡进、补丁出（null = 没写进去）。`runtime.anchor` 是画面用的，不拿它算补丁。 */
+  onUpdate: (edit: PlanAnchorEdit) => object | null
   onChangeKind: (kind: PlanAnchorKind) => void
   onRemove: () => void
   onGenerate: () => void
@@ -115,6 +117,7 @@ export default function StoryboardAnchorRow({
   const orderedVendorKeys = useVendorPreferenceOrder()
   const modelOption = findModelOptionByIdentifier(modelOptions, anchor.modelKey, anchor.modelVendor, orderedVendorKeys)
   const resolved = resolveShotArchetypeMode(modelOption, anchor)
+  const referenceNotice = useReferenceNotice()
   const [menuOpen, setMenuOpen] = React.useState(false)
   const [menuAnchor, setMenuAnchor] = React.useState({ left: 0, top: 0, width: 0, height: 0 })
   const menuTriggerRef = React.useRef<HTMLButtonElement>(null)
@@ -137,7 +140,7 @@ export default function StoryboardAnchorRow({
       kind: 'radio',
       id: 'carrier',
       value: anchor.carrier,
-      onValueChange: (value) => onUpdate({ carrier: value === 'text' ? 'text' : 'visual' }),
+      onValueChange: (value) => { onUpdate(() => ({ carrier: value === 'text' ? 'text' : 'visual' })) },
       options: [
         { id: 'carrier-visual', value: 'visual', label: t('storyboardEditor.anchor.carrierVisual') },
         { id: 'carrier-text', value: 'text', label: t('storyboardEditor.anchor.carrierText') },
@@ -218,9 +221,15 @@ export default function StoryboardAnchorRow({
               mode={resolved?.mode ?? null}
               archetype={resolved?.archetype ?? null}
               bindings={anchor.referenceBindings}
-              onChangeBindings={(next) => onUpdate({ referenceBindings: next })}
-              onRemove={(slotKey, index) => { const next = removeBinding(anchor.referenceBindings, slotKey, index); if (next) onUpdate({ referenceBindings: next }) }}
-              onSwitchMode={runtime.resultUrl || runtime.generating ? undefined : (modeId) => onUpdate({ modeId })}
+              onEdit={onUpdate}
+              onRemove={(slotKey, url) => {
+                onUpdate((latest) => {
+                  const next = removeBinding(latest.referenceBindings, slotKey, url)
+                  return next ? { referenceBindings: next } : {}
+                })
+              }}
+              canSwitchMode={!runtime.resultUrl && !runtime.generating}
+              notice={referenceNotice}
               layout={portrait
                 ? { placement: 'right', columnWidth: visualColumnWidth(filmBox), frameWidth: filmBox.width, frameHeight: filmBox.height }
                 : { placement: 'below', width: filmBox.width }}
@@ -234,7 +243,7 @@ export default function StoryboardAnchorRow({
             <input
               data-storyboard-anchor-name="true"
               value={anchor.name}
-              onChange={(event) => onUpdate({ name: event.target.value })}
+              onChange={(event) => { const name = event.target.value; onUpdate(() => ({ name })) }}
               placeholder={t('storyboardEditor.anchor.namePlaceholder')}
               aria-label={t('storyboardEditor.anchor.nameAria')}
               className={cn(
@@ -258,7 +267,7 @@ export default function StoryboardAnchorRow({
           <div className="flex flex-1 flex-col rounded-nomi-sm border border-nomi-line bg-nomi-paper">
             <AutoGrowTextarea
               value={anchor.description}
-              onChange={(event) => onUpdate({ description: event.target.value })}
+              onChange={(event) => { const description = event.target.value; onUpdate(() => ({ description })) }}
               aria-label={t('storyboardEditor.anchor.descriptionAria')}
               placeholder={anchor.carrier === 'visual' ? t('storyboardEditor.anchor.visualPlaceholder') : t('storyboardEditor.anchor.textPlaceholder')}
               className="w-full border-0 bg-transparent px-2.5 py-2 text-body-sm leading-normal text-nomi-ink-80 outline-none"
@@ -270,12 +279,12 @@ export default function StoryboardAnchorRow({
                   target={anchor}
                   kind="image"
                   modelOptions={modelOptions}
-                  onModelChange={(picked) => onUpdate(storyboardModelPick(anchor, modelOption, picked, 'image'))}
-                  onModeChange={(modeId) => onUpdate({ modeId })}
+                  onModelChange={(picked) => onUpdate((latest) => storyboardModelPick(latest, modelOption, picked, 'image'))}
+                  onModeChange={(modeId) => onUpdate(() => ({ modeId }))}
                   onChange={(change) => {
                     // 锚没有整片默认那一段：比例就写进它自己的参数（语义槽 aspect_ratio，落地时按模式翻成真实键）。
                     const key = change.kind === 'param' ? change.key : 'aspect_ratio'
-                    onUpdate({ params: { ...(anchor.params ?? {}), [key]: change.value } })
+                    onUpdate((latest) => ({ params: { ...(latest.params ?? {}), [key]: change.value } }))
                   }}
                   footer={{
                     attrs: { 'data-storyboard-composer-bar': 'anchor' },
