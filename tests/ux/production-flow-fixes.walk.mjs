@@ -21,7 +21,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { require as tsxRequire } from 'tsx/cjs/api'
 
-import { DEFAULT_TIMEOUT_MS, clickOrFail, expect, screenshotSettled, waitForVisualQuiescence } from './_assert.mjs'
+import { DEFAULT_TIMEOUT_MS, clickOrFail, expect, expectAbsent, proveProbe, screenshotSettled, waitForVisualQuiescence } from './_assert.mjs'
 import { bringNodeIntoView, findCanvasBlankPoint, findNodeHitPoint } from './_canvasHit.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { FIXTURE_APIMART_API_KEY, FIXTURE_APIMART_MODEL, FIXTURE_APIMART_VENDOR, FIXTURE_TEXT_MODEL_LABEL } from './agent-runtime-fixture.mjs'
@@ -289,7 +289,11 @@ async function assertNoBudgetCopy(win, nodeIds, where, canvasGroup) {
         await expect(panel.locator(`[data-task-node-id="${id}"][data-task-group="${canvasGroup}"]`)).toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
       }
       if (canvasGroup === 'done') {
-        await expect(panel.locator(`[data-task-id="production-run:${walk.report.seed.operationId}"]`)).toHaveCount(0)
+        const doneRow = panel.locator(`[data-task-id][data-task-node-id="${expectedIds[0]}"][data-task-group="done"]`)
+        await expectAbsent(panel.locator(`[data-task-id="production-run:${walk.report.seed.operationId}"]`), {
+          provenBy: await proveProbe(doneRow, '本次已交接的镜头在已完成任务中有自己的任务编号'),
+          message: '逐镜任务完成后不再重复显示原制作批次',
+        })
       }
     } else {
       await openTaskCard(win)
@@ -361,7 +365,10 @@ async function startSchedulerBatch(win, projectRoot, { shots, beforeGenerate }) 
   const card = win.locator(`${CANVAS_PANEL} ${APPROVAL_CARD}[data-kind="spend"]`)
   const confirm = card.locator(INTERVENTION_CONFIRM)
   await expect(confirm).toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
-  await expect(win.locator('[data-spend-confirm-dialog]')).toHaveCount(0)
+  await expectAbsent(win.locator('[data-spend-confirm-dialog]'), {
+    provenBy: await proveProbe(confirm, '本批次在助手内已有可见的花费确认按钮'),
+    message: '本批次不应再弹出第二份花费确认',
+  })
   await walk.snap('G1-zh-pending-spend')
   expect(submissions()).toBe(initialSubmissions)
   await clickOrFail(confirm, '在 Nomi 确认本次语义制作批次')
@@ -674,7 +681,10 @@ try {
             expect(facts.handOvers).toHaveLength(3)
             expect(facts.handOvers.every(entry => entry.by === 'gesture')).toBe(true)
             expect(new Set(facts.handOvers.map(entry => entry.shotId))).toEqual(new Set(facts.shotIds))
-            await expect(win.locator('[data-anchor-checkpoint-card]:visible')).toHaveCount(0)
+            await expectAbsent(win.locator('[data-anchor-checkpoint-card]:visible'), {
+              provenBy: await proveProbe(win.locator(`[data-node-id="${anchor.nodeId}"]:visible`), '这次仍在生成的参考图卡已在画布上可见'),
+              message: '等待本批参考图时不应再次要求确认形象',
+            })
             await assertNoBudgetCopy(win, nodeIds, '等参考时', 'running')
             expect(submittedVideos()).toHaveLength(0)
             return { handOvers: facts.handOvers.length, videos: 0 }

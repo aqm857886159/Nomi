@@ -1,7 +1,8 @@
 import { reducedMotionQuery } from '../../../design/motion'
 import React, { type JSX } from 'react'
-import { IconX } from '@tabler/icons-react'
-import { WorkbenchIconButton } from '../../../design'
+import { IconDots, IconX } from '@tabler/icons-react'
+import { IconHistory } from './AgentPanelV4Icons'
+import { WorkbenchIconButton, WorkbenchMenu, type WorkbenchMenuNode } from '../../../design'
 import type { AgentPanelHeaderSlot } from '../../../ui/app-shell/shell/agentPanelHeaderSlot'
 import { cn } from '../../../utils/cn'
 import type { V4DockStatus } from './agentPanelV4DockStatus'
@@ -78,5 +79,54 @@ export function V4DockDragHint({ hint }: { hint: NonNullable<AgentPanelHeaderSlo
         className="size-5 shrink-0 text-nomi-info-ink opacity-80 hover:bg-nomi-ink-05 hover:text-nomi-info-ink hover:opacity-100"
       />
     </V4Row>
+  )
+}
+
+/**
+ * 外壳插口给了形态切换时的头部右端（10-08 外壳拍板稿 CanvasAgent / CreationDoc）：历史 · 小球 / 浮窗 / 停靠。
+ * 浮窗被拖窄（< AGENT_HEADER_COMPACT_WIDTH）时两样一起收进一颗「⋯」，菜单里是同几件事（协调裁决第 57 项）。
+ */
+export function V4HeaderShellActions({ slot, compact, onHistory, historyLabel, moreLabel }: {
+  slot: AgentPanelHeaderSlot
+  compact: boolean
+  onHistory?: () => void
+  historyLabel: string
+  moreLabel: string
+}): JSX.Element {
+  const [menu, setMenu] = React.useState<{ left: number; top: number; width: number; height: number } | null>(null)
+  const iconButton = 'grid size-7 shrink-0 place-items-center rounded-nomi-sm text-nomi-ink-60 hover:bg-nomi-ink-05 hover:text-nomi-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink'
+  if (compact) {
+    const items: WorkbenchMenuNode[] = [
+      { id: 'history', label: historyLabel, icon: IconHistory, onSelect: () => onHistory?.() },
+      { kind: 'separator', id: 'sep' },
+      ...(slot.menuItems ?? []).map((item) => ({ id: item.id, label: item.label, onSelect: item.onSelect, disabled: item.disabled, disabledReason: item.disabledReason })),
+    ]
+    return (
+      <>
+        <button
+          type="button"
+          className={iconButton}
+          aria-label={moreLabel}
+          title={moreLabel}
+          aria-haspopup="menu"
+          data-v4-control="more"
+          onClick={(event) => {
+            const box = event.currentTarget.getBoundingClientRect()
+            setMenu(menu ? null : { left: box.left, top: box.top, width: box.width, height: box.height })
+          }}
+        >
+          <IconDots size={16} stroke={1.5} />
+        </button>
+        <WorkbenchMenu open={menu !== null} onOpenChange={(next) => { if (!next) setMenu(null) }} anchorRect={menu ?? { left: 0, top: 0, width: 0, height: 0 }} items={items} ariaLabel={moreLabel} />
+      </>
+    )
+  }
+  return (
+    <span className="flex shrink-0 items-center gap-0.5">
+      <button type="button" className={iconButton} aria-label={historyLabel} title={historyLabel} onClick={onHistory} data-v4-control="history">
+        <IconHistory size={16} stroke={1.5} />
+      </button>
+      {slot.actions}
+    </span>
   )
 }
