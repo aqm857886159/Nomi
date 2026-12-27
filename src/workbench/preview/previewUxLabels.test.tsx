@@ -7,7 +7,6 @@ import { enTimelineEditor, zhTimelineEditor } from '../../i18n/locales/timelineE
 import { enTimelinePreview, zhTimelinePreview } from '../../i18n/locales/timelinePreview'
 import type { TimelineState } from '../timeline/timelineTypes'
 import { PanelRail } from './PanelRail'
-import { PreviewControlBar } from './PreviewControlBar'
 import PreviewInspector from './inspector/PreviewInspector'
 
 const mockState = vi.hoisted(() => ({

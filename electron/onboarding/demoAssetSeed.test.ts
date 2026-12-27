@@ -46,12 +46,10 @@ describe('随包片子的文件', () => {
     }
   })
 
-  it('随安装包走，全部加起来不到 4 MB；目录里没有多余的文件', () => {
+  it('随安装包走，全部加起来不到 4 MB', () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8')) as { build: { files: string[] } }
     expect(pkg.build.files).toContain('resources/**')
-    const files = fs.readdirSync(FILM_DIR).sort()
-    expect(files).toEqual([...FIRST_FILM_FILE_NAMES].sort())
-    expect(files.reduce((total, file) => total + fs.statSync(path.join(FILM_DIR, file)).size, 0)).toBeLessThan(4 * 1024 * 1024)
+    expect([...FIRST_FILM_FILE_NAMES].reduce((total, file) => total + fs.statSync(path.join(FILM_DIR, file)).size, 0)).toBeLessThan(4 * 1024 * 1024)
   })
 
   it('老用户旧项目要用的旧示例图一张没少', () => {

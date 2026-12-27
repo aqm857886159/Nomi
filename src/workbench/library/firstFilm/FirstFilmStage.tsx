@@ -7,7 +7,7 @@ import { NomiImage } from '../../../design/media'
 import { lazyWithChunkBoundary } from '../../../ui/chunkBoundary'
 import { cn } from '../../../utils/cn'
 import { IconVolume, IconVolumeOff } from '../../../vendor/tablerIcons'
-import { SELECTION_HANDLES, SELECTION_HANDLE_CLASS, SELECTION_OUTLINE_CLASS } from '../../preview/OverlaySelectionBox'
+import { SELECTION_OUTLINE_CLASS, SelectionHandles } from '../../preview/OverlaySelectionBox'
 import { FilmLine, type FilmBox, type FilmSize } from './FilmLine'
 
 const FirstFilmPlayer = lazyWithChunkBoundary('i18n:studio.firstFilm', () => import('./FirstFilmPlayer'))
@@ -54,7 +54,7 @@ export function FirstFilmStage({ locale, onOpen, className }: { locale: FirstFil
           {box ? (
             // 「改这行字」那颗按钮的大靶子：直接点句子也行。读屏和 Tab 只走那颗按钮，不念两遍。
             <div aria-hidden="true" onClick={onOpen} className={cn('absolute cursor-pointer rounded-nomi-sm', SELECTION_OUTLINE_CLASS)} style={box} data-first-film-line>
-              {SELECTION_HANDLES.map(({ key, position }) => <span key={key} className={cn(SELECTION_HANDLE_CLASS, position)} />)}
+              <SelectionHandles />
             </div>
           ) : null}
         </>

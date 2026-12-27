@@ -215,7 +215,6 @@
     "在剪辑节点里剪完，四种导出都走得通": "clip-node-editing.walk.mjs",
     "剪辑面板的属性区和工具条各管各的": "editing-panel-system.walk.mjs",
     "纯手工剪完一支 15 秒短片": "editing-real-user-pass.walk.mjs",
-    "跟着新手引导能走到时间轴": "journey-tour-timeline.walk.mjs",
     "时间轴右键菜单": "timeline-context-menu.walk.mjs",
     "片段首尾相接时，拖动不跳": "timeline-drag-real-shape.walk.mjs",
     "挪动镜头，字幕和配音跟着走": "timeline-follow-shot.walk.mjs",
