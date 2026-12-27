@@ -224,7 +224,7 @@ describe("whole-script format protection", () => {
     expect(receipt).not.toMatch(/applied|undo|cmd\+z|ctrl\+z/i);
     for (const lng of ["zh-CN", "en"]) {
       const t = i18n.getFixedT(lng);
-      expect(laneToolFailureSummary((key) => t(key as never), laneToolPublicFailure(result.failure))).toBe(t("generationCommon.textDocument.unread"));
+      expect(laneToolFailureSummary((key) => t(key as never), laneToolPublicFailure(result.failure))).toBe(i18n.t("generationCommon.textDocument.unread", { lng }));
     }
   });
 

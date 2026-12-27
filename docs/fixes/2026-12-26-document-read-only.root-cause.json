@@ -132,7 +132,7 @@
       "path": "electron/capabilityCore/documentSurface.ts",
       "entry_point": "writeDocumentContent",
       "disposition": "not-affected",
-      "evidence": "未打开项目的磁盘网关不经写作页会话，本次不改变该路径。"
+      "evidence": "未打开项目的磁盘网关不经写作页会话。点名找不到时读写都拒绝，未引入编辑器的只读判定。"
     }
   ],
   "recurrence_of": [
@@ -184,6 +184,6 @@
   },
   "migration": "无需迁移。保留已存正文，零块稿仍可写第一段，只读稿仍可选取和复制。",
   "residual_risks": [
-    "进程内测试不覆盖真实键盘、系统剪贴板、落盘重开或模型最终转述。"
+    "进程内测试不覆盖原生输入法、系统剪贴板、未打开项目的只读兼容或模型最终转述。浏览器另验可写稿的落盘重开和撤销。"
   ]
 }

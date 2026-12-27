@@ -28,7 +28,7 @@ async function openPlan(locale: string, select = false) {
   })
   try {
     await i18n.changeLanguage(locale)
-    const doc = { id: 'doc-341', title: 'Script', contentJson: { type: 'doc', content: [] }, updatedAt: 1 }
+    const doc = { id: 'doc-341', version: 1 as const, title: 'Script', contentJson: { type: 'doc', content: [] }, updatedAt: 1 }
     useWorkbenchStore.setState({ workbenchDocuments: [doc], activeDocumentId: doc.id, activeStoryboardId: null, storyboardDesignsByDocumentId: {} })
     await act(async () => { root.render(<MantineProvider env="test"><DocumentListSidebar /></MantineProvider>) })
     act(() => { container.querySelector<HTMLButtonElement>('[data-add-storyboard]')!.click() })

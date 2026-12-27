@@ -53,3 +53,11 @@
 - `electron/capabilityCore/documentWriteTransportAdapters.selection.test.ts` 的 whole-script format protection，另有旧选区和光标用例。
 - `src/workbench/capability/capabilityApplyHandler.documentWrite.test.ts` 的新建空稿追加和替换。
 - `src/workbench/generationCanvas/nodes/render/TextDocumentNode.browser.test.ts` 已有键入和鼠标选择用例，真窗另验。
+
+## 点名、输入有效性与旧文稿
+
+助手要改哪篇、这篇能否修改、改写内容是否有效，是三个独立判断。磁盘网关沿用 documentSurface.locate 定位。用户或调用方给出文稿编号后，读取和写入找不到该篇都返回 document_not_found。没有给编号时保留当前篇及旧项目首篇回退。这个改动没有把编辑器的 schema 检查搬到磁盘网关。
+
+write_script 的分段数组只在所有项都是文字时拼接。混合输入保留给原校验拒绝，避免删掉其中一部分后继续写。选段改写的 Markdown 没产生正文块时，编辑器在替换前退出，调用方收到输入无效的反馈。普通标题、列表和段内加粗仍走同一个编辑器事务。
+
+跨传输读写与选段拒绝见 documentWriteTransportAdapters.selection.test.ts 和 mcpSemanticOperationMatrix.test.ts。正文能改时用 WorkbenchEditor.browser.test.ts 在隔离项目里核落盘、重开及一步撤销。
