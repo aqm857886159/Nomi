@@ -5,6 +5,7 @@ import crypto from 'node:crypto'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { launchNomiApp } from './_launchApp.mjs'
 import { buildWorld } from './_world.mjs'
@@ -51,6 +52,8 @@ async function main() {
           `C51 ${client} ${method} rejects an unverified client with the stable authentication code`)
       }
       check(!denied.childExited(), 'C51 rejection keeps stdio framing alive')
+      const exit = await Promise.race([denied.disconnect(), delay(10_000, null, { ref: false })])
+      check(exit?.code === 0 && !exit.signal, 'C51 closing the host input pipe stops the server without killing it')
     } finally { await denied.terminate() }
   }
   const dirs = makeIsolatedDirs('nomi-mcp-l1-')

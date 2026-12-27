@@ -29,6 +29,7 @@ const readEmpty = (panel) => panel.evaluate((root) => {
   const block = root.querySelector('[data-timeline-empty]')
   const inside = block ? [...block.children].map((child) => ({ ...box(child), text: child.innerText.trim(), button: child.tagName === 'BUTTON', lines: child.getClientRects().length, cut: child.scrollWidth > child.clientWidth + 1 })) : []
   const frame = block && box(block)
+  const ghost = root.querySelector('.workbench-timeline__ghost-playhead')
   return {
     state: block?.dataset.timelineEmpty ?? '',
     buttons: inside.filter(({ button }) => button).map((child) => child.text),
@@ -38,7 +39,8 @@ const readEmpty = (panel) => panel.evaluate((root) => {
     rows: [...root.querySelectorAll('[data-testid="timeline-track"]')].map((row) => row.dataset.trackType).sort(),
     lit: [...root.querySelectorAll('[data-testid="timeline-track"]')].filter((row) => row.querySelector('[data-drop-valid="true"]')).map((row) => row.dataset.trackType),
     landing: root.querySelector('[data-drag-over="true"]')?.innerText.trim() ?? '',
-    ghost: Boolean(root.querySelector('.workbench-timeline__ghost-playhead')),
+    ghost: Boolean(ghost),
+    ghostLeft: ghost?.getBoundingClientRect().left,
     clips: [...root.querySelectorAll('[data-testid="timeline-clip"]')].map((clip) => ({ id: clip.dataset.clipId, left: clip.getBoundingClientRect().left })).sort((a, b) => a.left - b.left),
     dead: [...root.querySelectorAll('[data-toolbar-item]')].filter((tool) => tool.disabled || tool.closest('[inert]')).map((tool) => tool.dataset.toolbarItem).join(' '),
   }
@@ -90,8 +92,19 @@ try {
   await switchWorkspace(win, 'preview', '回预览页')
   await clickOrFail(arrangeButton, arrange)
   await until(`${SHOTS} 段按镜号首尾相接`, saved, (clips) => (clips.length === SHOTS && clips.every((clip, index) => clip.sourceNodeId === `node-${index + 1}` && clip.startFrame === (index ? clips[index - 1].endFrame : 0)) ? [] : [JSON.stringify(clips.map(({ sourceNodeId, startFrame, endFrame }) => [sourceNodeId, startFrame, endFrame]))]))
-  await until('排好以后，指针那条竖线照常跟着', now, ({ ghost }) => (ghost ? [] : ['没有竖线']))
   await until('提示让位给片段，每段都写着镜号', async () => [await now(), await panel.locator('[data-clip-layer="head"]').allInnerTexts()], ([{ state, clips }, names]) => (state === '' && clips.length === SHOTS && names.every((name) => name.trim()) ? [] : [`${state} ${names.join('|')}`]))
+  // 按钮被点时还是空轴。排好后扫过两处标尺，不能把空轴上一次移动留下的帧当成这次悬停。
+  const ruler = await panel.locator('[data-timeline-ruler]').boundingBox()
+  if (!ruler) throw new Error('排好后找不到时间轴标尺')
+  for (const index of [1, 4]) {
+    const { clips } = await now()
+    const x = (clips[index].left + clips[index + 1].left) / 2
+    await win.mouse.move(x, ruler.y + ruler.height / 2)
+    await until('排好以后，指针那条竖线照常跟着', now, ({ ghost }) => (ghost ? [] : ['没有竖线']))
+    await until(`预告线落在第 ${index + 1} 段`, now, ({ ghostLeft, clips: current }) => (
+      ghostLeft >= current[index].left && ghostLeft < current[index + 1].left ? [] : [JSON.stringify({ x, ghostLeft, current })]
+    ))
+  }
   await win.mouse.move(5, 5)
   await snapTo(win, '53-arranged')
   await win.keyboard.press('ControlOrMeta+z')
