@@ -16,6 +16,7 @@ import { requireCredential, recordBlocked } from '../tests/ux/g1/credential-prec
 import { realNomiProfile } from '../tests/ux/_realProfile.mjs'
 import { c0Invocation } from '../tests/ux/g1/sweep-c0.mjs'
 import { runSurface } from '../tests/ux/g1/sweep-surfaces.mjs'
+import { newProjectEntry } from '../tests/ux/_shell.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const { values } = parseArgs({ options: { packaged: { type: 'string' }, 'real-text': { type: 'boolean' },
@@ -109,7 +110,7 @@ for (const entry of cases) for (const input of entry.inputs) {
         for (const key of ['nomi:splash:v1','nomi:journey-tour:v1','nomi:canvas-gesture-hint:v1']) localStorage.setItem(key, 'seen')
       })
       await launched.win.reload({ waitUntil: 'domcontentloaded' })
-      await launched.win.getByRole('button', { name: /^新建空白项目/ }).click()
+      await newProjectEntry(launched.win).click()
       await launched.win.locator(DOCUMENT).waitFor()
       const projects = await launched.win.evaluate(() => window.nomiDesktop.projects.listAsync())
       projectId = projects[0].id

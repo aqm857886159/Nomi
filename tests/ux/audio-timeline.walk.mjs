@@ -12,6 +12,7 @@ import { createRequire } from 'node:module'
 import { execFileSync } from 'node:child_process'
 import { screenshotSettled } from './_assert.mjs'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
+import { newProjectEntry } from './_shell.mjs'
 
 const require = createRequire(import.meta.url)
 const FFMPEG = require('ffmpeg-static')
@@ -60,7 +61,8 @@ try {
   await dismiss()
 
   // 空 NOMI_PROJECTS_DIR → 点「新建空白项目」建并进项目。
-  await clickText('button, [role="button"]', '新建空白项目', 2600)
+  await newProjectEntry(getWin()).click()
+  await getWin().waitForTimeout(2600)
   await dismiss()
   await getWin().waitForTimeout(1500)
   const projectId = (/projectId=([^&]+)/.exec(getWin().url()) || [])[1] || ''

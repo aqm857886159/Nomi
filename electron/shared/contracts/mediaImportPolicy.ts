@@ -142,6 +142,7 @@ export type MediaImportRejection =
   | { reason: 'unsupported-kind'; kind: MediaKind | null; accepted: readonly MediaKind[]; narrowedBecause: string | null }
   | { reason: 'no-disk-space'; fileBytes: number; freeBytes: number; neededBytes: number }
   | { reason: 'over-hard-cap'; fileBytes: number; capBytes: number; because: string }
+  | { reason: 'unreadable-photo' }
 
 /**
  * 把 `{ ok: false }` 分配到每个拒绝分支上，而不是写成 `{ ok: false } & MediaImportRejection`。

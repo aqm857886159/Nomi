@@ -7,6 +7,7 @@
 // 用法：node tests/ux/cold-start.e2e.mjs
 import { launchNomiApp } from "./_launchApp.mjs";
 import { newProjectEntry } from "./_shell.mjs";
+import { stationTimeout } from "./_station-budget.mjs";
 import { expectAbsent, proveProbe } from "./_assert.mjs";
 import fs from "node:fs";
 import os from "node:os";
@@ -62,50 +63,20 @@ try {
   check("全新安装：项目库为空（0 张项目卡）", !initial.projectCards, `projectCards=${initial.projectCards}`);
   check("全新安装：模型目录查询成功", initial.textModels >= 0, `textModels=${initial.textModels}`);
 
-  // CS1：空库直接落标准项目库页——动作卡片「新建空白项目 / 打开已有文件夹」可见可点。
-  const libraryProbe = await win.evaluate(() => {
-    const cards = Array.from(document.querySelectorAll(".tc-action-card"));
-    const titles = cards.map((el) => el.querySelector("span span")?.textContent?.trim() || "");
-    return {
-      actionCardCount: cards.length,
-      hasNewBlank: titles.some((t) => /新建空白项目/.test(t)),
-      hasOpenFolder: titles.some((t) => /打开已有文件夹/.test(t)),
-      // hero 已删：确认不再渲染旧的「30 秒体验」主 CTA / 介绍标题
-      heroGone: !document.querySelector("[data-try-now-hero-cta], [data-hero-title]"),
-      titles,
-    };
-  });
-  console.log("\n── CS1：空库 = 标准项目库页（动作卡片入口）──");
-  check("空库渲染动作卡片（≥2 张 .tc-action-card）", libraryProbe.actionCardCount >= 2, `count=${libraryProbe.actionCardCount}`);
-  check("可见「新建空白项目」主入口", libraryProbe.hasNewBlank, `titles=${JSON.stringify(libraryProbe.titles)}`);
-  check("可见「打开已有文件夹」入口", libraryProbe.hasOpenFolder, `titles=${JSON.stringify(libraryProbe.titles)}`);
-  check("旧空库介绍 hero / 「30 秒体验」CTA 已删除（不再渲染）", libraryProbe.heroGone);
+  // CS1：空库第一屏 = 随包的那条片子 + 右上「新建项目」。连没连模型都是这一屏；没连的才看得见「不用注册」那句。
+  const open = win.locator("[data-first-film-open]").first();
+  await open.waitFor({ state: "visible", timeout: stationTimeout() }).catch(() => {});
+  console.log("\n── CS1：空库第一屏 = 随包片子 ──");
+  check("第一屏有「改这行字」", await open.isVisible().catch(() => false));
+  check("第一屏右上有「新建项目」", await newProjectEntry(win).isVisible().catch(() => false));
+  const noAccount = await win.locator("[data-first-film-no-account]").first().isVisible().catch(() => false);
+  check("「不用注册」那句只给没连模型的人看", initial.textModels > 0 ? !noAccount : noAccount, `models=${initial.textModels}, shown=${noAccount}`);
 
-  // CS2：目录状态决定首屏引导形态（T-5 S7b / Q19）：
-  // 0 项目且无可用连接时由首屏主卡 [data-library-hero-card] 承载「连接模型」主入口；已有连接时不出现首屏主卡。
-  const hero = win.locator("[data-library-hero-card]").first();
-  await hero.waitFor({ state: "visible", timeout: 4000 }).catch(() => {});
-  const heroProbe = await win.evaluate(() => {
-    const el = document.querySelector("[data-library-hero-card]");
-    if (!el) return { shown: false, hasCta: false };
-    const ctaBtn = el.querySelector("[data-library-hero-connect]");
-    return { shown: true, hasCta: Boolean(ctaBtn) };
-  });
-  console.log("\n── CS2：模型目录状态与首屏主卡一致 ──");
-  check("首屏主卡与可用模型状态一致", initial.textModels > 0 ? !heroProbe.shown : heroProbe.shown,
-    `models=${initial.textModels}, hero=${heroProbe.shown}`);
-  if (initial.textModels === 0) check("首屏主卡带「连接模型」按钮", heroProbe.hasCta);
-
-  if (initial.textModels === 0 && heroProbe.shown && heroProbe.hasCta) {
-    // 点首屏主卡「连接模型」→ 打开整窗连接 APIMart 大页，让用户当场能填 key 往下走（不死路）。
-    await win.locator("[data-library-hero-connect]").first().click().catch(() => {});
-    await win.waitForTimeout(800);
-    await win.screenshot({ path: path.join(shotsDir, "cold-02-after-model-cta.png") });
-    const onboardingOpen = await win.evaluate(() =>
-      Boolean(document.querySelector('[data-apimart-connect-page]')),
-    );
-    check("点「连接模型」打开整窗接入大页（不死路）", onboardingOpen, `onboardingOpen=${onboardingOpen}`);
-  }
+  // CS2：点进去当场就在片子里（不死路）。
+  await open.click().catch(() => {});
+  const inFilm = await win.waitForURL(/projectId=/, { timeout: stationTimeout() }).then(() => true, () => false);
+  await win.screenshot({ path: path.join(shotsDir, "cold-02-after-open-film.png") });
+  check("点「改这行字」打开片子（不死路）", inFilm, win.url());
 
   console.log(`\n冷启动 J3：${passed} 项达标，${findings.length} 项断路/缺口`);
   if (findings.length) {

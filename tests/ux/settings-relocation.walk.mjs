@@ -67,11 +67,8 @@ try {
   await win.waitForLoadState('domcontentloaded')
   await win.waitForTimeout(1800)
   await resize()
-  const firstLaunchLibraryOk = await getWin().locator('[data-library-hero-card]').isVisible().catch(() => false)
-  const heroConnectVisible = await getWin().locator('[data-library-hero-connect]').isVisible().catch(() => false)
-  const watchHowVisible = await getWin().getByText(uiText('zh-CN', 'library.watchHow'), { exact: false }).isVisible().catch(() => false)
-  const replayGuideVisible = await getWin().getByText(uiText('zh-CN', 'library.replayGuide'), { exact: false }).isVisible().catch(() => false)
-  check('首次启动直接进入项目库并展示主动引导', firstLaunchLibraryOk && heroConnectVisible && (watchHowVisible || replayGuideVisible), `hero=${firstLaunchLibraryOk} connect=${heroConnectVisible} guide=${watchHowVisible || replayGuideVisible}`)
+  const firstFilmVisible = await getWin().locator('[data-first-film-open]').isVisible().catch(() => false)
+  check('首次启动直接进入项目库，第一屏是随包的那条片子', firstFilmVisible)
   for (let i = 0; i < 5; i++) {
     const skip = getWin().locator('button:has-text("跳过")').first()
     if (await skip.isVisible().catch(() => false)) await skip.click({ timeout: 800 }).catch(() => {})

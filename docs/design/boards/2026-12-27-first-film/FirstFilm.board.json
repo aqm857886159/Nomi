@@ -1,0 +1,355 @@
+{
+  "$comment": "第一次打开 Nomi 的人，先做出一条自己的片子，再谈开户。原稿十六张和能点的网页在设计资料库里（见 priorArt 指的那一份），不放进仓库。文字和图对不上的，以图为准。",
+  "board": "FirstFilm",
+  "approvedOn": "2026-12-27",
+  "stage": "explored",
+  "manifestOnly": true,
+  "brand": {
+    "shows": "none",
+    "place": "libraryFirstRun",
+    "why": "这一屏的主角是一条做好的片子和说过的五句话，助手没有正在做的事；开户那一页要付钱、填密钥，也不放"
+  },
+  "approval": {
+    "status": "已拍板",
+    "date": "2026-12-27",
+    "approver": "Mac 协调（12-27 看图定第二版）。「没有项目时不露项目 / Skill / 提示词三个标签」这一处等用户定",
+    "quote": "「第二版，协调 12-27 看过，照这版定。」",
+    "canvas": "设计资料库 designs/library/2026-12-27-free-first：十四张整屏图、两张 1024 宽，外加一份能点的网页",
+    "source": "设计资料库同目录 README.md；接手任务的十条提交说明"
+  },
+  "designIntent": "第一次打开的人不注册、不花钱，几分钟后手里有一条视频：画面是他自己的照片，最后那句是他自己的话。这时才跟他说开户，而且他说得出这一段要多少、下一步去哪办。",
+  "priorArt": "designs/library/2026-12-27-free-first@62506c4",
+  "boundarySheet": [
+    {
+      "where": "第一屏 · 左边那段字",
+      "max": "英文最长；1024×700 的窗",
+      "source": "src/i18n/locales/firstFilm.ts",
+      "layout": "左列最宽 403，自己折行；窗窄于 1240 时五句话挪到片子下面，字和片子留在第一屏",
+      "board": "FirstFilm",
+      "element": "first.headline"
+    },
+    {
+      "where": "第一屏 · 说过的五句话",
+      "max": "5 句，随片子定死；最长一句英文三行",
+      "source": "electron/shared/firstFilm.ts（FIRST_FILM_OPENING_LINES）",
+      "layout": "气泡最宽等于这一列，折行不截断；放不下时整页往下滚",
+      "board": "FirstFilm",
+      "element": "first.five-lines"
+    },
+    {
+      "where": "他打的字",
+      "max": "没有字数上限；图里画过 21 个字两行",
+      "source": "src/workbench/timeline/textLayout.ts（宽到画面 96% 折行）",
+      "layout": "框跟着字长高；项目名跟着改，放不下带省略号",
+      "board": "FirstFilm",
+      "element": "edit.line"
+    },
+    {
+      "where": "他放的照片",
+      "max": "片子是 3 段画面，用前 3 张；多的留在素材里",
+      "source": "electron/shared/firstFilm.ts",
+      "layout": "一张用三次，两张轮着用；总长永远 426 格",
+      "board": "FirstFilm",
+      "element": "swap.photos"
+    },
+    {
+      "where": "打不开的照片",
+      "max": "一次全是坏的",
+      "source": "src/workbench/assets/mediaImportMessage.ts",
+      "layout": "点名是哪一张，好的照常进来；名字太长带省略号",
+      "board": "FirstFilm",
+      "element": "import.phone-photo"
+    },
+    {
+      "where": "没连模型时他说的那句话",
+      "max": "没有字数上限",
+      "source": "src/workbench/ai/NoTextModelRecoveryCard.tsx",
+      "layout": "他的话照聊天气泡原样折行；卡里只写几秒和大约多少，不重复他的话",
+      "board": "FirstFilm",
+      "element": "ask.account-card"
+    }
+  ],
+  "components": [
+    "src/workbench/library/firstFilm/FirstFilmScreen.tsx",
+    "src/workbench/library/firstFilm/StartElsewhere.tsx"
+  ],
+  "appearsIn": [
+    {
+      "place": "项目库，一个项目都没有的时候（连没连模型都是这一屏）",
+      "files": [
+        "src/workbench/library/ProjectLibraryPage.tsx"
+      ],
+      "board": "FirstFilm",
+      "element": "first.film"
+    }
+  ],
+  "functionCensus": [
+    {
+      "censusId": "FF-1",
+      "function": "新建空白项目",
+      "before": "LibraryEmpty/libraryempty.card-new、Onboarding/entry.library-start-cards",
+      "after": "first.new-project",
+      "placement": "direct",
+      "ifRemoved": "想直接开工的人没有门"
+    },
+    {
+      "censusId": "FF-2",
+      "function": "打开已有文件夹",
+      "before": "LibraryEmpty/libraryempty.card-open",
+      "after": "first.open-folder",
+      "placement": "menu",
+      "frequency": "不知道",
+      "peerPlacement": "这一屏是第一次打开，手上还没有 Nomi 项目文件夹；有项目以后它仍直接摆在工具条上",
+      "ifRemoved": "换电脑、拷了项目过来的人打不开自己的东西"
+    },
+    {
+      "censusId": "FF-3",
+      "function": "看 Nomi 怎么出片（九步引导）",
+      "before": "LibraryEmpty/libraryempty.card-tour、Onboarding/entry.library-start-cards 第三张",
+      "after": "first.film",
+      "placement": "direct",
+      "ifRemoved": "不知道 Nomi 能做出什么"
+    },
+    {
+      "censusId": "FF-4",
+      "function": "有项目以后再看一遍引导",
+      "before": "工具条「新手引导」，进九步引导",
+      "after": "first.toolbar-tour",
+      "placement": "direct",
+      "ifRemoved": "回头想再试一遍的人找不到"
+    },
+    {
+      "censusId": "FF-5",
+      "function": "第一屏的开户主卡：模型数、价钱、三张作品图、「用别家服务？去设置」",
+      "before": "Onboarding/entry.library-main-card、entry.library-other-provider",
+      "after": "first.account-card",
+      "placement": "dropped"
+    },
+    {
+      "censusId": "FF-6",
+      "function": "引导收尾那张卡",
+      "before": "Onboarding/entry.finale-line",
+      "after": "hint.next-step",
+      "placement": "direct",
+      "ifRemoved": "做完一步不知道下一步"
+    },
+    {
+      "censusId": "FF-7",
+      "function": "拖文件夹进来的那句提示",
+      "before": "LibraryEmpty/libraryempty.drop-hint",
+      "after": "first.open-folder",
+      "placement": "menu",
+      "frequency": "不知道",
+      "peerPlacement": "拖进来照旧能开，只是不再写一句",
+      "ifRemoved": "拖进来没反应"
+    },
+    {
+      "censusId": "FF-8",
+      "function": "项目 / Skill / 提示词三个标签",
+      "before": "LibraryEmpty/library.tabs，没有项目时也在",
+      "after": "first.tabs",
+      "placement": "direct",
+      "ifRemoved": "有了项目以后找不到自己装的 Skill 和提示词"
+    },
+    {
+      "censusId": "FF-9",
+      "function": "没连模型时那条提示和「连接模型」",
+      "before": "LibraryEmpty/library.assistant-banner、library.assistant-connect、Onboarding/entry.library-banner",
+      "after": "ask.account-card",
+      "placement": "direct",
+      "ifRemoved": "想让 Nomi 拍新画面的人不知道去哪开户"
+    }
+  ],
+  "priorDecisions": [
+    {
+      "what": "第一屏最上面放一张开户主卡（模型数、价钱、三张作品图）",
+      "source": "docs/design/boards/2026-11-07-onboarding/Onboarding.board.json（entry.library-main-card）",
+      "stillValid": "不再有效。用户 2026-12-26 看过那一页后说它没解决新手的问题；三个人试过，也都停在开户那一步"
+    },
+    {
+      "what": "三张起始卡和九步引导",
+      "source": "docs/design/boards/2026-10-08/LibraryEmpty.board.json、docs/design/boards/2026-11-07-onboarding/Onboarding.board.json",
+      "stillValid": "不再有效。一屏只留一个大按钮；引导换成一条能直接改的片子"
+    },
+    {
+      "what": "形象登记表里，第一次打开放一个全身纸人",
+      "source": "src/design/brandPlaces.mts（libraryFirstRun，2026-12-26 登记，还没有哪个页面用上）",
+      "stillValid": "改成不放。这一屏助手没有正在做的事，主角是片子；登记表同一个改动里改"
+    },
+    {
+      "what": "一屏只有一个主要动作；同一句话不写两遍",
+      "source": "docs/design/nomi-design-system.md §1.0、§1.8",
+      "stillValid": "有效。这一屏只有「改这行字」是实心的"
+    },
+    {
+      "what": "老用户的项目库和今天一样",
+      "source": "docs/design/boards/2026-11-07-onboarding/Onboarding.board.json（entry.old-user-nothing）",
+      "stillValid": "有效。有项目的人这一屏不变，只有工具条的「新手引导」点进去换成这条片子"
+    }
+  ],
+  "elements": [
+    {
+      "id": "first.film",
+      "region": "第一屏 · 中间",
+      "label": "随包的片子「冬禾护手霜」，竖屏 9:16，自己静音放、有配乐；放到结尾停住，最后那句大字带着选中框，看得出能改。喇叭钮带声音从头放",
+      "change": "added",
+      "states": ["loading", "error", "narrow", "zh-en", "dark"],
+      "component": { "file": "src/workbench/library/firstFilm/FirstFilmPlayer.tsx", "action": "new" },
+      "anchor": "未定",
+      "status": "implemented",
+      "assertions": ["断网也能放", "放完停在最后那句"]
+    },
+    {
+      "id": "first.headline",
+      "region": "第一屏 · 左边",
+      "label": "「跟 Nomi 说了五句话，做出了这条片子」，下面一句「先拿它试手：这行字换成你的，画面换成你的照片」",
+      "change": "added",
+      "states": ["long-text", "narrow", "zh-en", "dark"],
+      "component": { "file": "src/workbench/library/firstFilm/FirstFilmScreen.tsx", "action": "new" },
+      "anchor": "未定",
+      "status": "implemented"
+    },
+    {
+      "id": "first.edit-line",
+      "region": "第一屏 · 左边",
+      "label": "唯一的实心按钮「改这行字」；没连模型的人在下面看见「不用注册，不花钱。要 Nomi 替你拍新画面，才要开户充值。」，连了的人看不见这句",
+      "change": "added",
+      "states": ["loading", "hover", "zh-en", "dark"],
+      "component": { "file": "src/workbench/library/firstFilm/FirstFilmScreen.tsx", "action": "new" },
+      "anchor": "未定",
+      "status": "implemented",
+      "assertions": ["再点一次打开的还是他改过的那份", "他删掉以后再点，出一份新的"]
+    },
+    {
+      "id": "first.five-lines",
+      "region": "第一屏 · 右边",
+      "label": "做这条片子时说过的五句话，配上当时出来的产品图和三段画面；窗窄于 1240 时挪到片子下面",
+      "change": "added",
+      "states": ["long-text", "narrow", "zh-en", "dark"],
+      "component": { "file": "src/workbench/library/firstFilm/FirstFilmScreen.tsx", "action": "new" },
+      "anchor": "未定",
+      "status": "implemented"
+    },
+    {
+      "id": "first.new-project",
+      "region": "第一屏 · 右上角",
+      "label": "白底一颗「新建项目」",
+      "change": "changed",
+      "states": ["hover", "zh-en", "dark"],
+      "component": { "file": "src/workbench/library/firstFilm/StartElsewhere.tsx", "action": "new" },
+      "anchor": "未定",
+      "status": "implemented"
+    },
+    {
+      "id": "first.open-folder",
+      "region": "第一屏 · 右上角",
+      "label": "「新建项目」旁边一颗小箭头，点开是「打开文件夹」。图里没画，补的",
+      "change": "changed",
+      "states": ["hover", "zh-en", "dark"],
+      "component": { "file": "src/workbench/library/firstFilm/StartElsewhere.tsx", "action": "new" },
+      "anchor": "未定",
+      "status": "implemented"
+    },
+    {
+      "id": "first.tabs",
+      "region": "第一屏 · 顶上",
+      "label": "一个项目都没有的时候不露「项目 / Skill / 提示词」三个标签；有了项目，三个标签照旧。等用户定",
+      "change": "changed",
+      "states": ["empty", "zh-en", "dark"],
+      "component": { "file": "src/workbench/library/ProjectLibraryPage.tsx", "action": "modify" },
+      "anchor": "未定",
+      "owner": "feat/newcomer-first-film",
+      "status": "in-progress"
+    },
+    {
+      "id": "first.toolbar-tour",
+      "region": "有项目以后 · 工具条",
+      "label": "「新手引导」还在原处，点开的是这条片子",
+      "change": "changed",
+      "states": ["zh-en", "dark"],
+      "component": { "file": "src/workbench/library/ProjectLibraryPage.tsx", "action": "modify" },
+      "anchor": "未定",
+      "status": "implemented"
+    },
+    {
+      "id": "first.account-card",
+      "region": "第一屏",
+      "label": "删除：开户主卡（模型数、价钱、三张作品图、「用别家服务？去设置」）。开户改在他想拍新画面的那一刻说",
+      "change": "removed",
+      "states": ["zh-en"],
+      "component": "（删：src/workbench/library/LibraryOnboardingHeroCard.tsx）",
+      "anchor": "未定",
+      "status": "dropped",
+      "userDecision": {
+        "quote": "「这个页面设计的很丑」「而且新手引导 我们这个页面根本没解决新手的问题啊 要以用户角度思考」",
+        "date": "2026-12-26"
+      }
+    },
+    {
+      "id": "edit.line",
+      "region": "剪辑页 · 画面上",
+      "label": "一进来那行字已经全选，旁边一句「直接打你想说的，按回车」；21 个字框长成两行；Esc 不改；能撤销。项目名跟着这句话走",
+      "change": "added",
+      "states": ["selected", "long-text", "zh-en", "dark"],
+      "component": { "file": "src/workbench/preview/TimelinePreview.tsx", "action": "modify" },
+      "anchor": "未定",
+      "owner": "feat/newcomer-first-film",
+      "status": "in-progress"
+    },
+    {
+      "id": "swap.photos",
+      "region": "剪辑页 · 提示",
+      "label": "「画面也换成你的 [选三张照片] 照片在手机里？ 先不换」。选了或拖进来，三段一起换，护手霜那几句跟着去掉，一次撤销全回来；两段画面各留一个空的「加一句」，旁边写「不填就不出现」",
+      "change": "added",
+      "states": ["empty", "error", "max-count", "zh-en", "dark"],
+      "component": { "file": "src/workbench/preview/TimelinePreview.tsx", "action": "modify" },
+      "anchor": "未定",
+      "owner": "feat/newcomer-first-film",
+      "status": "in-progress"
+    },
+    {
+      "id": "hint.next-step",
+      "region": "剪辑页 · 提示",
+      "label": "一次只有一句，按片子现在的样子算：从头看一遍 → 满意就存成一个视频，发给谁都行 → 存好以后「手上没有的画面，让 Nomi 替你拍」，说过就不再说",
+      "change": "added",
+      "states": ["zh-en", "dark"],
+      "component": { "file": "src/workbench/preview/TimelinePreview.tsx", "action": "modify" },
+      "anchor": "未定",
+      "owner": "feat/newcomer-first-film",
+      "status": "in-progress"
+    },
+    {
+      "id": "ask.account-card",
+      "region": "对话",
+      "label": "没连模型时他说一个想要的画面：「这句我先留着。」加一张卡，写这一段几秒、大约多少，按钮「连接模型」。他打的话不丢。随手打字先告诉他画面上的字怎么改",
+      "change": "changed",
+      "states": ["empty", "long-text", "zh-en", "dark"],
+      "component": { "file": "src/workbench/ai/NoTextModelRecoveryCard.tsx", "action": "modify" },
+      "anchor": "未定",
+      "owner": "feat/newcomer-first-film",
+      "status": "in-progress"
+    },
+    {
+      "id": "account.page",
+      "region": "开户页",
+      "label": "左边是他那条片子的最后一帧和这一段的价钱，右边三步：注册、充值、建 Key 并复制。去掉模型数、「最新一代」和折扣那三个大数",
+      "change": "changed",
+      "states": ["empty", "narrow", "zh-en", "dark"],
+      "component": { "file": "src/ui/onboarding/ApimartConnectPage.tsx", "action": "modify" },
+      "anchor": "未定",
+      "owner": "feat/newcomer-first-film",
+      "status": "in-progress"
+    },
+    {
+      "id": "import.phone-photo",
+      "region": "哪里都能放照片的地方",
+      "label": "苹果手机的 HEIC 照片放进来就是能用的 JPG，方向对；他的原图不动。坏的那张点名，好的照常进来",
+      "change": "added",
+      "states": ["error", "long-text", "zh-en"],
+      "component": { "file": "electron/assets/phonePhoto.ts", "action": "new" },
+      "anchor": "未定",
+      "status": "implemented",
+      "assertions": ["electron/assets/phonePhotoImport.test.ts"]
+    }
+  ]
+}

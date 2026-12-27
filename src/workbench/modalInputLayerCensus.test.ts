@@ -119,7 +119,6 @@ const LAYER_HOSTS: Readonly<Record<string, 'window' | 'canvas-cell'>> = {
   'src/workbench/generationCanvas/components/ScreenshotCropOverlay.tsx': 'canvas-cell',
   'src/workbench/generationCanvas/nodes/NodeMediaPreviewDialog.tsx': 'canvas-cell',
   'src/workbench/generationCanvas/nodes/NodeShotCutPanel.tsx': 'canvas-cell',
-  'src/workbench/onboarding/JourneyTourController.tsx': 'window',
   'src/workbench/promptLibrary/PromptPreviewOverlay.tsx': 'window',
 }
 
@@ -139,7 +138,6 @@ const NOT_A_LAYER: Readonly<Record<string, string>> = {
   'src/workbench/generationCanvas/nodes/director/panels/Popover.tsx': '导演台浮层原语，非模态；导演台自己的 Esc 归属链管它',
   'src/workbench/generationCanvas/spend/AnchorCheckpointCard.tsx': '形象确认卡的放大看图，只活在 SpendConfirmDialog 里面；外层付费确认卡走 DesignModal，外壳已登记输入层',
   'src/workbench/library/ProjectSyncBadge.tsx': '项目卡上的同步状态小卡，非模态；项目库没有工作区面',
-  'src/workbench/onboarding/OnboardingSpotlight.tsx': '教学聚光灯：高亮区要让用户真的操作工作区，不是模态',
   'src/workbench/taskCenter/TaskCenterPanel.tsx': '任务中心右侧面板，画布还露着还能操作，非模态',
   'src/workbench/timeline/TimelineTransitionPicker.tsx': '时间轴转场的锚定选择器，非模态',
 }
@@ -283,7 +281,6 @@ const GLOBAL_LISTENERS: Readonly<Record<string, { role: ListenerRole; why: strin
   'src/workbench/generationCanvas/components/useCanvasContextNodeMenu.ts': { role: 'state', why: '指针被系统取消时清掉待开的菜单状态' },
   'src/workbench/generationCanvas/nodes/parameterPanelPlacement.ts': { role: 'boundary', why: '参数面板的外点和 Esc' },
   'src/workbench/onboarding/HandbookPanel.tsx': { role: 'own-layer', why: '手册自己的 Esc' },
-  'src/workbench/onboarding/OnboardingSpotlight.tsx': { role: 'own-layer', why: '教学聚光灯自己的 Esc / 外点' },
   'src/workbench/preview/EditingLayoutMenu.tsx': { role: 'own-layer', why: '布局菜单自己的 Esc' },
   'src/workbench/project/useProjectWindowLifecycle.ts': { role: 'window-command', why: '窗口硬刷新前先存盘，和有没有弹层无关' },
   'src/workbench/taskCenter/TaskCenterPanel.tsx': { role: 'own-layer', why: '任务中心自己的 Esc' },

@@ -2176,6 +2176,12 @@
       "path": ".github/workflows/quality-gate.yml",
       "symbol": "design-lab-macos",
       "reason": "「像素比对与短末行在苹果机器上分两台跑，免得同机端口残留连累对方」不再适用：苹果机器那台删除。短末行仍阻断（design-lab-orphan，Linux 三片）；画面改由 .github/workflows/design-lab-pair.yml 在各自的机器上比，变了没人看过由 scripts/ci/labChangesSeen.mjs 在汇总作业里拦（方向检查 docs/engineering/direction-checks/2026-12-27-ci-second-cut.md）。"
+    },
+    {
+      "contract": "docs/fixes/2026-12-25-intro-document-history.root-cause.json",
+      "path": "src/workbench/onboarding/journeyTypewriter.ts",
+      "symbol": "playTypewriter",
+      "reason": "「一个示例的一次播放只用一篇文稿」这条不变量不再适用：自动播放的引导整套删除，没有任何东西再替他往创作页打字。第一次打开改成一条能直接改的现成片子，由 electron/shared/firstFilm.ts 定义（方向检查 docs/engineering/direction-checks/2026-12-27-newcomer-first-film.md）。"
     }
   ],
   "unverified": [

@@ -20,8 +20,8 @@ const tempRoot = path.join(repoRoot, '.tmp', 'nomi-telemetry-consent-copy')
 fs.rmSync(tempRoot, { recursive: true, force: true })
 
 const LOCALES = [
-  { locale: 'zh-CN', settings: /设置/, general: '通用', newProject: /新建空白项目/ },
-  { locale: 'en', settings: /Settings/, general: 'General', newProject: /New blank project/ },
+  { locale: 'zh-CN', settings: /设置/, general: '通用', newProject: /新建项目/ },
+  { locale: 'en', settings: /Settings/, general: 'General', newProject: /New project/ },
 ]
 const CJK = /[㐀-鿿]/
 

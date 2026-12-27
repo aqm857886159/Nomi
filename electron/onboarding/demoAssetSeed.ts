@@ -1,75 +1,60 @@
-// 引导示例项目的预置成图 → 项目资产（走和真生成产物同一条落盘路）。
+// 随包片子「冬禾护手霜」→ 他自己项目里的素材和对话（走和真生成产物同一条落盘路）。
 //
-// 为什么要有这一层（2026-07-30 根因修复，见 docs/plan/2026-07-30-demo-asset-persisted-bundle-url.md）：
-// 引导回放会把成图 URL 通过 addNodeResult **写进项目文件**。此前给的是**构建产物 URL**
-// （`new URL('./assets/robot/kid.jpg', import.meta.url)`）——dev 下是 `http://127.0.0.1:5273/src/...`、
-// 打包版是 `file://…/dist/assets/kid-<hash>.jpg`。两者都是易变值：换环境、重新构建（哈希变）、
-// 换机器（路径变）之后统统失效，用户看到裂图 + CSP 报错。
-// 构建产物 URL 不配写进用户数据。这里把随包的示例图写成该项目的真实资产，返回稳定的
-// `nomi-local://asset/<projectId>/…`——CSP 已放行，且重建/升级/换机/导出都还成立。
+// 写进项目的只有 `nomi-local://asset/<projectId>/…`：构建产物地址换环境、重新构建、换机器就失效，
+// 不配写进用户数据（2026-07-30 根因修复，见 docs/plan/2026-07-30-demo-asset-persisted-bundle-url.md）。
+// 片子有哪些文件、哪几句对话只有 electron/shared/firstFilm.ts 一份；画布和时间轴由渲染层照同一份摆。
+import { createRequire } from "node:module";
+
+import { attachStoredAssetPreview } from "../assets/assetPreview";
 import { listProjectAssets, writeAsset } from "../assets/projectAssetStore";
 import type { JsonRecord } from "../jsonUtils";
-import { logError } from "../logging/logger";
-import { DEMO_ASSET_FILES, DEMO_ASSET_KIND } from "../shared/onboardingDemoAssets";
-import { readOnboardingDemoAssetBytes } from "./demoAssetSource";
+import { projectDirById } from "../projects/repository";
+import type { SeedBundledConversation } from "../shared/agentLane/bundledConversationContract";
+import { canvasPreviewFieldsFromReceipt } from "../shared/canvas/canvasMediaPreview";
+import {
+  FIRST_FILM_ASSET_KIND, FIRST_FILM_CONVERSATION, FIRST_FILM_LANE, FIRST_FILM_MEDIA, FIRST_FILM_MEDIA_KEYS,
+  isFirstFilmLocale, type FirstFilmAsset, type FirstFilmAssets, type FirstFilmMediaKey,
+} from "../shared/firstFilm";
+import { readFirstFilmBytes } from "./demoAssetSource";
 
-function assetUrlOf(dto: unknown): string {
-  const data = (dto as { data?: JsonRecord } | null)?.data;
+const seedConversationOnIsland: SeedBundledConversation = (options) =>
+  (createRequire(__filename)("../agentLane/laneNativeLoader.cjs") as { seedBundledConversation: SeedBundledConversation })
+    .seedBundledConversation(options);
+
+function projectAsset(record: unknown, contentType: string): FirstFilmAsset {
+  const data = (record as { data?: JsonRecord } | null)?.data;
   const url = typeof data?.url === "string" ? data.url.trim() : "";
-  return url;
-}
-
-/** 已 seed 过的示例资产：originalName → nomi-local URL（幂等复用的依据）。 */
-function existingDemoAssets(projectId: string): Map<string, string> {
-  const found = new Map<string, string>();
-  const { items } = listProjectAssets({ projectId, kind: DEMO_ASSET_KIND, limit: 500 });
-  for (const item of items) {
-    const url = assetUrlOf(item);
-    const name = String((item as { name?: unknown }).name || "").trim();
-    if (url && name && !found.has(name)) found.set(name, url);
-  }
-  return found;
+  if (!url) throw new Error("first film asset has no project url");
+  const { thumbnailUrl, previewState } = canvasPreviewFieldsFromReceipt(contentType.split("/")[0], data, url);
+  return { url, ...(thumbnailUrl ? { thumbnailUrl } : {}), ...(previewState ? { previewState } : {}) };
 }
 
 /**
- * 把示例图落成项目资产，返回 clientId → nomi-local URL。
- * 幂等：同一项目重复调用复用已落盘的那份（按 sidecar kind + 文件名；旧项目里构建产物地址被迁移成的
- * 资产也是这个形状，见 electron/workspace/workspaceManifest.ts）。
- * 单张读盘/落盘失败不阻断整条引导——该 clientId 缺席，画布上那个节点保持空态（诚实，不裂图）。
+ * 把片子写进一个项目，返回每份素材在项目里的地址。写到一半断了再来一次：写过的素材认出来接着用，对话接着补。
+ * 少一份素材就不是这条片子，所以任何一份写不进去都照实抛出，由入口报「没建成」。
  */
-export function seedOnboardingDemoAssets(payload: unknown): Record<string, string> {
-  const raw = payload as JsonRecord | undefined;
+export async function seedFirstFilm(payload: unknown, seedConversation: SeedBundledConversation = seedConversationOnIsland): Promise<FirstFilmAssets> {
+  const raw = payload as { projectId?: unknown; locale?: unknown } | undefined;
   const projectId = String(raw?.projectId || "").trim();
   if (!projectId) throw new Error("projectId is required");
+  const locale = isFirstFilmLocale(raw?.locale) ? raw.locale : "en";
+  const projectDir = projectDirById(projectId);
+  if (!projectDir) throw new Error("project_identity_unavailable");
 
-  const existing = existingDemoAssets(projectId);
-  const byFileName = new Map<string, string>();
-  const urls: Record<string, string> = {};
-
-  for (const [clientId, fileName] of Object.entries(DEMO_ASSET_FILES)) {
-    // 同一文件被多个 clientId 引用（rooftop / shot-8）——只写一次盘。
-    const cached = byFileName.get(fileName) ?? existing.get(fileName);
-    if (cached) {
-      urls[clientId] = cached;
-      byFileName.set(fileName, cached);
-      continue;
-    }
-    try {
-      const bytes = readOnboardingDemoAssetBytes(fileName);
-      if (!bytes) throw new Error(`onboarding demo asset is not readable: ${fileName}`);
-      const url = assetUrlOf(
-        writeAsset(projectId, bytes, fileName, "image/jpeg", {
-          kind: DEMO_ASSET_KIND,
-          originalName: fileName,
-        }),
-      );
-      if (!url) continue;
-      urls[clientId] = url;
-      byFileName.set(fileName, url);
-    } catch (error) {
-      logError("onboarding", "demo-asset-seed-failed", error, { asset: fileName });
-    }
+  const written = new Map(listProjectAssets({ projectId, kind: FIRST_FILM_ASSET_KIND, limit: 500 }).items
+    .map((item) => [String((item as { data?: JsonRecord }).data?.originalName || ""), item as unknown]));
+  const assets = {} as Record<FirstFilmMediaKey, FirstFilmAsset>;
+  for (const key of FIRST_FILM_MEDIA_KEYS) {
+    const media = FIRST_FILM_MEDIA[key];
+    const name = media.name[locale];
+    const record = written.get(name) ?? writeAsset(projectId, readFirstFilmBytes(media.file), name, media.contentType, {
+      kind: FIRST_FILM_ASSET_KIND, originalName: name,
+    });
+    assets[key] = projectAsset(await attachStoredAssetPreview(record), media.contentType);
   }
-
-  return urls;
+  await seedConversation({
+    projectDir, laneName: FIRST_FILM_LANE[locale],
+    turns: FIRST_FILM_CONVERSATION.map(({ role, text }) => ({ role, text: text[locale] })),
+  });
+  return assets;
 }

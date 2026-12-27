@@ -708,9 +708,11 @@ Tailwind 标准 spacing 已经是 4 的倍数（`p-1` = 4px、`gap-3` = 12px）�
 | `bodySm` | **`text-body-sm`** | 13 | 表单输入、紧凑列表 |
 | `body` | `text-body` | 14 | 正文 |
 | `title` | `text-title` | 16 | 卡片标题、面板 header |
+| `lead` | `text-lead` | 18 | 第一屏大标题下的那段话和主按钮（只有它一处）|
 | `h2` | `text-h2` | 20 | 区域 heading |
 | `h1` | `text-h1` | 24 | 页面 heading |
 | `display` | `text-display` | 28 | 品牌 hero 大标题（配 `font-nomi-display`）|
+| `hero` | `text-hero` | 40 | 第一次打开的整屏大标题，每屏最多一句（只有第一屏一处）|
 
 行高对应 `nomiDesignTokens.lineHeight`，永远成对使用。
 
@@ -800,26 +802,6 @@ Tailwind 标准 spacing 已经是 4 的倍数（`p-1` = 4px、`gap-3` = 12px）�
 | `IconActionButton` | Mantine 图标按钮，遗留管理面 |
 | `WorkbenchIconButton` | 工作区原生图标按钮 |
 | `DecisionBar` | 决定栏（取消在左、主动作在最右、无 ✓、具体动词），见 §1.9；`confirmDialog` 与各行内编辑都走它 |
-| `ActionCard` | 起始页主入口动作卡片（见下方规格） |
-
-#### `ActionCard`（2026-06-12 增，起始页 O2 布局拍板）
-
-文件：`src/design/actions.tsx`
-
-视觉：280×88 大动作卡片，左圆形图标位 + 标题 + 一行用途说明；页面级主操作专用。
-
-| 属性 | 值 |
-|---|---|
-| 尺寸 | `w-[280px] h-[88px] px-5`，图标位 `size-10 rounded-full` |
-| 圆角/阴影 | `rounded-nomi shadow-nomi-sm`，hover 抬升 `-translate-y-0.5 shadow-nomi-md` |
-| default | `bg-nomi-paper border-nomi-line text-nomi-ink`，图标位 `bg-nomi-ink-05 text-nomi-ink-80` |
-| primary | `bg-nomi-ink text-nomi-paper`，hover `bg-nomi-accent`；图标位/说明用 paper 的 color-mix 派生 |
-| 字号 | 标题 `text-body font-semibold`，说明 `text-caption` |
-| 行为 | 原生 `<button>`，`data-variant` 暴露给断言 |
-
-何时用 / 何时不用：
-- 用：起始页/空状态的页面级主入口（一页至多一张 primary）
-- 不用：工作区内/低频操作 → `WorkbenchButton`
 
 **何时用 Design* vs Workbench***：
 - 进入 stats / 设置 / 模型管理 → Design* （Mantine 一致）

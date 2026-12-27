@@ -1,10 +1,10 @@
 import path from 'node:path'
 import { launchNomiApp } from './_launchApp.mjs'
 import { expect, expectVisible, clickOrFail } from './_assert.mjs'
-import { uiText } from './full-walk/invariants.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { startDevRendererServer } from './canvas-perf/devRendererServer.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
+import { newProjectEntry } from './_shell.mjs'
 
 const output = walkEvidenceDir()
 process.env.EVIDENCE_DIR = output
@@ -20,10 +20,9 @@ try {
     observeWindow: page => page.waitForURL(url => url.origin === base),
     initialLocalStorage: { 'nomi:locale:v1': locale, 'nomi:splash:v1': 'seen' },
   })
-  const projectTitle = run.win.getByText(uiText(locale, 'library.newBlankProject'), { exact: true })
-  const newProject = run.win.locator('[data-library-first-run]').getByRole('button').filter({ has: projectTitle })
+  const newProject = newProjectEntry(run.win)
   // A cold Vite server must compile the real workbench before the library can mount.
-  await expectVisible(newProject, '首启项目库的新建项目卡已经在真实 Electron 宿主渲染', stationTimeout({ operations: 8 }))
+  await expectVisible(newProject, '首启项目库的「新建项目」已经在真实 Electron 宿主渲染', stationTimeout({ operations: 8 }))
   await run.win.goto(`${base}/docs/design/verification/2026-09-09-skill-library/specimen.html`)
   const window = await run.app.browserWindow(run.win)
   await window.evaluate(w => w.setBounds({ x: 0, y: 0, width: 1440, height: 900 }))

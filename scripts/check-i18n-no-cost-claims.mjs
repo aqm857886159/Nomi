@@ -4,7 +4,7 @@
 // 现在都走中转站，扣没扣钱 Nomi 不知道，界面只说事实和下一步。
 // 以前这条扫描在 vitest 里，只在 Unit CI 跑，违例要上了 PR 才被拦；现在进 check:i18n，本地 gates / pre-push 都会跑到。
 // 匹配器不在这里写第二份：NO_COST_CLAIMS 来自 tests/ux/full-walk/outcomeText.mjs（走查监视器同一份）。
-// 例外键（NOT_MONEY / NON_MONEY_KEYS / CHARGE_RISK_DISCLOSURE_EXACT）也住在 outcomeText.mjs：本门岗按键豁免，走查监视器按同一批键从词典取值豁免——同一份事实只有一份。
+// 例外键（NOT_MONEY / NON_MONEY_KEYS / CHARGE_RISK_DISCLOSURE_EXACT / LOCAL_ONLY_NO_COST_EXACT）也住在 outcomeText.mjs：本门岗按键豁免，走查监视器按同一批键从词典取值豁免——同一份事实只有一份。
 //
 // ⚠ 能力边界（2026-10-18 写明）：下面对「自由文本」的正则扫描是**启发式、尽力而为**，不承诺「哪里都没有金额」——
 // 正则证明不了「没有」，总能再找到绕法（V-mcp 三轮验收各找到一类）。已知**不覆盖**：罗马数字（Ⅻ）等本规则没列的数字类别、
@@ -15,7 +15,7 @@
 import path from 'node:path'
 import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { CHARGE_RISK_DISCLOSURE_KEYS, NO_COST_CLAIMS, NON_MONEY_KEYS, NOT_MONEY } from '../tests/ux/full-walk/outcomeText.mjs'
+import { CHARGE_RISK_DISCLOSURE_KEYS, LOCAL_ONLY_NO_COST_KEYS, NO_COST_CLAIMS, NON_MONEY_KEYS, NOT_MONEY } from '../tests/ux/full-walk/outcomeText.mjs'
 
 export { NON_MONEY_KEYS, NOT_MONEY }
 
@@ -141,8 +141,7 @@ export const COST_LABEL_EXACT = Object.freeze({
   'modelSetup.apimartVerification.topup': Object.freeze({ 'zh-CN': '去充值', en: 'Top up' }),
   'modelSetup.apimartVerification.topupBody': Object.freeze({ 'zh-CN': 'Key 已存好，就差充值：出图和上传素材都要余额大于 0。充好后回到 Nomi 会自动再查一次。', en: 'Key saved. Images and asset uploads need a balance above zero. Top up, then return to Nomi for an automatic check.' }),
   'modelSetup.apimartVerification.opened': Object.freeze({ 'zh-CN': '已在浏览器打开 APIMart（{{time}}），注册、充值、建 Key 都在那边做。', en: 'Opened APIMart in your browser at {{time}}. Sign up, top up and create your key there.' }),
-  // T-5 接入引导首屏主卡与连接 APIMart 大页（板 Onboarding 2026-11-07 Q1/Q16/Q17 与 2026-11-15 r8 用户拍板原文）：每个键只认精确原句。
-  'onboardingProviders.apimartConnect.hero.cost': Object.freeze({ 'zh-CN': '$5 大约能出 470 张图（按公开价估算）', en: '$5 makes about 470 images (public-price estimate)' }),
+  // T-5 接入引导连接 APIMart 大页（板 Onboarding 2026-11-07 Q1/Q16/Q17 与 2026-11-15 r8 用户拍板原文）：每个键只认精确原句。
   'onboardingProviders.apimartConnect.reasons.savingsLabel': Object.freeze({ 'zh-CN': '比官方便宜', en: 'below official prices' }),
   'onboardingProviders.apimartConnect.costLine': Object.freeze({ 'zh-CN': '$5 大约能出 470 张图（按公开价估算）', en: '$5 makes about 470 images (public-price estimate)' }),
   'onboardingProviders.apimartConnect.fineprint.savingsHeading': Object.freeze({ 'zh-CN': '比官方便宜', en: 'Below official prices' }),
@@ -195,8 +194,23 @@ export const CHARGE_RISK_DISCLOSURE_EXACT = Object.freeze({
     en: 'Test run stopped. Your script draft is still here. If the request was already sent, the provider may still charge for it.',
   }),
 })
-if (JSON.stringify(Object.keys(CHARGE_RISK_DISCLOSURE_EXACT).sort()) !== JSON.stringify([...CHARGE_RISK_DISCLOSURE_KEYS].sort())) {
-  throw new Error('CHARGE_RISK_DISCLOSURE_EXACT 和 outcomeText.mjs 的 CHARGE_RISK_DISCLOSURE_KEYS 对不上：两边的键要一样')
+/**
+ * 只在他电脑上做的事（改字、换照片）：不发请求、不经过供应商，「不花钱」是 Nomi 自己能保证的事实，所以可以说。
+ * 只认精确原句，换键、改字都红；键名单的正本在 outcomeText.mjs 的 LOCAL_ONLY_NO_COST_KEYS。
+ */
+export const LOCAL_ONLY_NO_COST_EXACT = Object.freeze({
+  'firstFilm.screen.noAccount': Object.freeze({
+    'zh-CN': '不用注册，不花钱。\n要 Nomi 替你拍新画面，才要开户充值。',
+    en: 'No sign-up, nothing to pay.\nYou only need an account and a balance when Nomi shoots something new for you.',
+  }),
+})
+for (const [name, exact, keys] of [
+  ['CHARGE_RISK_DISCLOSURE', CHARGE_RISK_DISCLOSURE_EXACT, CHARGE_RISK_DISCLOSURE_KEYS],
+  ['LOCAL_ONLY_NO_COST', LOCAL_ONLY_NO_COST_EXACT, LOCAL_ONLY_NO_COST_KEYS],
+]) {
+  if (JSON.stringify(Object.keys(exact).sort()) !== JSON.stringify([...keys].sort())) {
+    throw new Error(`${name}_EXACT 和 outcomeText.mjs 的 ${name}_KEYS 对不上：两边的键要一样`)
+  }
 }
 
 /** 设计实验室的样例串（fixture*）只在 devlab 里渲染，用户界面不出现。 */
@@ -265,8 +279,7 @@ export function scanDictionaries(dictionaries, { notMoney = NOT_MONEY, chargeRis
   for (const locale of Object.keys(NO_COST_CLAIMS)) {
     for (const [key, value] of flatOf(dictionaries[locale] ?? {})) {
       // 结构解：这个键只认精确值，**在原文上**逐字比较（不规整、不看正则）——带插值占位、罗马数字、软连字符、任何别的值都红。
-      const exact = Object.prototype.hasOwnProperty.call(COST_LABEL_EXACT, key) ? COST_LABEL_EXACT[key]
-        : Object.prototype.hasOwnProperty.call(chargeRiskExact, key) ? chargeRiskExact[key] : null
+      const exact = [COST_LABEL_EXACT, LOCAL_ONLY_NO_COST_EXACT, chargeRiskExact].find((table) => Object.prototype.hasOwnProperty.call(table, key))?.[key]
       if (exact) {
         if (value !== exact[locale]) hits.push({ locale, key, text: value.slice(0, 60) })
         continue

@@ -331,7 +331,6 @@
     "e89ce9d57f872645e075d79cc2a30b0b6015c9df6f99121fb3a5ecd8b6216da1": 1
   },
   "tests/ux/design-fidelity.e2e.mjs": {
-    "1db25a17b544bdd771286494390bd5f5d3e2619b2fa970ee304407f228bf0136": 1,
     "5b8b5cb3aaa8c75a8ebbecc109cd3bd5c0fb513c413e85a4773d99f2368908a6": 1
   },
   "tests/ux/editing-real-user-pass.walk.mjs": {
@@ -365,7 +364,6 @@
     "4837b9913e3ea58b80b6d2ae01ea8d7e45df67efac912cdec5c16e869f7e1a6d": 1
   },
   "tests/ux/image-grid-split-freeze.walk.mjs": {
-    "6a623b6084055df0c5ab407b3aa437dd765d46e482bb4b641eb1eb02d0d3941b": 1,
     "60908e8dc8f5424c7b6f39fbd111242d170d470f2760ebc3787199fe62a6a135": 1,
     "f1a3717779d5649a5f34320654ae9205b7f0b13fd264f831c9a9028e4f83384e": 1,
     "c80231400ed48b40ec64af12c5822b5329219dc5f3951b3cf4200339c41018c4": 1,
@@ -474,7 +472,6 @@
   },
   "tests/ux/narrowed-mode-guidance.walk.mjs": {
     "a57904d5983447aaee49d61bba5c4622db3526e6b66476022c9036888c656e16": 1,
-    "c809a41ded2c3da07f7ff5d4919ded2fe63e1483fcba87b4b24fa829d29e0ead": 1,
     "eaeb022bda46140255c78b6561044dbe2126e451f3563803bd4b5eb531970e55": 1,
     "4bfddddd16a89674ef605af74858ce6ff88e7a51516cd2dd688c58066f705781": 1,
     "09f972ebbfdf93af3a6430e9e584876e6aecdda4ab654bd6a8565ccc6ccdf165": 1,

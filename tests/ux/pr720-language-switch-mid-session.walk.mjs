@@ -39,7 +39,7 @@ import {
   openCanvas, sendCanvas, chooseAssistantModel, waitForV4TurnIdle, composerText } from './agent-runtime-walk-support.mjs'
 
 import { fileURLToPath } from 'node:url'
-import { canvasAddBar } from './_shell.mjs'
+import { canvasAddBar, newProjectEntry } from './_shell.mjs'
 const repoRoot = path.resolve(fileURLToPath(new URL('../..', import.meta.url)))
 const shots = path.join(repoRoot, 'tests/ux/shots/pr720-language-switch-mid-session')
 fs.mkdirSync(shots, { recursive: true })
@@ -143,7 +143,7 @@ try {
   })
   await win.reload(); await win.waitForLoadState('domcontentloaded'); await win.waitForTimeout(2500)
 
-  await clickOrFail(win.getByText('新建空白项目', { exact: false }), '新建空白项目')
+  await clickOrFail(newProjectEntry(win), '新建空白项目')
   await win.waitForTimeout(2500)
   await openCanvas(win)
   await screenshotSettled(win, { path: path.join(shots, '00-canvas-zh.png') })

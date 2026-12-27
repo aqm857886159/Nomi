@@ -5238,10 +5238,6 @@
       "reason": "项目库与工作流库界面"
     },
     {
-      "path": "src/workbench/library/tryNowExamples.ts",
-      "reason": "项目库与工作流库界面"
-    },
-    {
       "path": "src/workbench/library/workflowLibrary.ts",
       "reason": "项目库与工作流库界面"
     },
@@ -5490,23 +5486,11 @@
       "reason": "首次使用引导界面"
     },
     {
-      "path": "src/workbench/onboarding/JourneyTourController.tsx",
-      "reason": "首次使用引导界面"
-    },
-    {
       "path": "src/workbench/onboarding/Onboarding*",
       "reason": "首次使用引导界面"
     },
     {
-      "path": "src/workbench/onboarding/demoProject.ts",
-      "reason": "首次使用引导界面"
-    },
-    {
       "path": "src/workbench/onboarding/handbookContent.ts",
-      "reason": "首次使用引导界面"
-    },
-    {
-      "path": "src/workbench/onboarding/journey*",
       "reason": "首次使用引导界面"
     },
     {
@@ -7067,7 +7051,7 @@
     },
     {
       "path": "src/siteDemo/kit/stage.ts",
-      "reason": "官网活演示舞台：把示例项目「修好一个小机器人」落到生产画布（复用 demoCanvasLanding，引导与官网共用一份）"
+      "reason": "官网活演示舞台：把示例项目「修好一个小机器人」落到生产画布（./robotStoryboard.ts 的分镜走 ./robotLanding.ts 落画布）"
     },
     {
       "path": "src/siteDemo/kit/DemoStage.tsx",

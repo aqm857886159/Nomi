@@ -10,7 +10,7 @@
  * 两档共用、不可配——那些手势两拨人都更好，做成可配只会变成两套平行手势世界（违 P1）且逼用户学（违 D1）。
  *
  * 不进 `workbenchStore`：它已 789/800 行（R9 上限）。`useSyncExternalStore` + 模块级 pub/sub
- * 是本仓既有轻量响应式模式（conversationPersistence / useFilmstrip / journeyTourActivity 等）。
+ * 是本仓既有轻量响应式模式（conversationPersistence / useFilmstrip 等）。
  */
 import React from 'react'
 

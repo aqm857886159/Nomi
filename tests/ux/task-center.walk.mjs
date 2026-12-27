@@ -9,7 +9,7 @@
 import { launchNomiApp } from './_launchApp.mjs'
 import path from 'node:path'
 import { screenshotSettled } from './_assert.mjs'
-import { addCanvasNode, canvasFitView } from './_shell.mjs'
+import { addCanvasNode, canvasFitView, newProjectEntry } from './_shell.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const shotsDir = walkEvidenceDir({ configured: process.env.NOMI_WALK_OUT })
@@ -50,13 +50,7 @@ await win.waitForLoadState('domcontentloaded')
 await win.waitForTimeout(2200)
 
 // 进一个项目（库页 → 新建空白项目），否则顶栏在库页不渲染。
-for (const label of ['新建空白项目', '开始一个项目']) {
-  const el = win.locator('button', { hasText: label }).first()
-  if (await el.count()) {
-    await el.click({ timeout: 4000 }).catch(() => {})
-    break
-  }
-}
+await newProjectEntry(win).click()
 await win.waitForTimeout(2500)
 await snap(win, 'project-open-idle-topbar')
 

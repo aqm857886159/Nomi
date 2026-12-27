@@ -92,7 +92,7 @@ await snap(win, 'library')
 
 const card = win.getByText('B1 运镜芯片走查', { exact: false }).first()
 console.log('  project card count:', await card.count())
-const inCanvas = async () => win.evaluate(() => /生成方式|全能参考|导出|时间轴|预览/.test(document.body.innerText) && !/Nomi 项目库|新建空白项目/.test(document.body.innerText))
+const inCanvas = async () => win.evaluate(() => /生成方式|全能参考|导出|时间轴|预览/.test(document.body.innerText) && !/Nomi 项目库|新建项目/.test(document.body.innerText))
 if (await card.count()) {
   await card.click({ timeout: 4000 }).catch(() => {})
   await win.waitForTimeout(400)

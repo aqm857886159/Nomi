@@ -80,7 +80,7 @@ await snap(win, 'library')
 // 打开项目
 const card = win.getByText('拆镜头触发走查', { exact: false }).first()
 console.log('  project card count:', await card.count())
-const inProject = async () => win.evaluate(() => !/Nomi 项目库|新建空白项目/.test(document.body.innerText))
+const inProject = async () => win.evaluate(() => !/Nomi 项目库|新建项目/.test(document.body.innerText))
 if (await card.count()) {
   // 缩略图中心的「继续创作」是 hover 浮层按钮 → 取卡片 bbox，hover 后点缩略图中心。
   const box = await card.boundingBox().catch(() => null)

@@ -1,50 +1,14 @@
 /**
- * 引导旅途的预置内容：「修好一个小机器人」示例片。
- *
- * 全是事先备好的数据——剧本文本（打字回放用）+ 分镜方案（落画布走真实流水线，唯一入口
- * demoCanvasLanding.ts：登记方案 → 绑定这份方案落画布 → 挂成图）。零模型、零额度、零网络。
+ * 官网演示台的示例片「修好一个小机器人」：事先写好的分镜方案，落画布走真实流水线（./robotLanding.ts）。
  * 两个固定角色（小孩 + 小机器人）正好演「身份锁」卖点；屋顶夕阳镜演站位 + 运镜。
+ * 成图由 scripts/onboarding/generate-demo-stills.mjs 生成，随包在 resources/onboarding-demo/。
  */
-import type { StoryboardPlan } from '../generationCanvas/agent/storyboardPlan'
+import type { StoryboardPlan } from '../../workbench/generationCanvas/agent/storyboardPlan'
 import { getAppLocale } from '../../i18n'
-import { getDesktopBridge } from '../../desktop/bridge'
-import { logRendererError } from '../../desktop/rendererLog'
-
-/** 示例项目名（带「示例：」前缀，和用户真项目一眼区分）。不导出：建项目只能经 getDemoProjectName 按界面语言取名。 */
-const DEMO_PROJECT_NAME = '示例：修好一个小机器人'
-
-export function getDemoProjectName(): string {
-  return getAppLocale() === 'en' ? 'Example: Fixing a Little Robot' : DEMO_PROJECT_NAME
-}
-
-/** seedKey：带它的项目永不被空壳 GC 回收，且与真项目隔离（projectRepository 机制）。 */
-export const DEMO_PROJECT_SEED_KEY = 'example:robot-rescue'
-
-/** 打字回放的剧本（无台词暖系微叙事，逐字敲进创作编辑器）。 */
-const DEMO_STORY = [
-  '黄昏的小巷，一个坏掉的小机器人歪在墙角，零件散落一地。',
-  '放学路过的小孩蹲下来，好奇地看着它。',
-  '他把小机器人抱回家，在台灯下一颗螺丝一颗螺丝地修。',
-  '当最后一颗螺丝拧紧，小机器人的眼睛「叮」地亮了起来。',
-  '两个人爬上屋顶，并排坐着，看夕阳一点点沉下去。',
-].join('\n')
-
-const EN_DEMO_STORY = [
-  'At dusk in a quiet alley, a broken little robot slumps against a wall with its parts scattered nearby.',
-  'A child walking home from school crouches down and looks at it curiously.',
-  'He carries the robot home and repairs it one screw at a time under a desk lamp.',
-  'As the last screw tightens, the robot’s eyes light up with a cheerful chime.',
-  'The two climb onto the rooftop and sit side by side as the sun slowly disappears.',
-].join('\n')
-
-export function getDemoStory(): string {
-  return getAppLocale() === 'en' ? EN_DEMO_STORY : DEMO_STORY
-}
 
 /**
  * 分镜方案：2 个角色锚（小孩 / 小机器人）+ 1 个场景锚（屋顶）+ 8 个镜头。
- * clientId 稳定（kid / robot / rooftop / shot-N），落画布后控制器靠 clientIdToNodeId
- * 拿到真实节点 id 给聚光精准指向。
+ * clientId 稳定（kid / robot / rooftop / shot-N），落画布后演示靠 clientIdToNodeId 拿到真实节点 id。
  */
 export function buildDemoStoryboardPlan(): StoryboardPlan {
   if (getAppLocale() === 'en') {
@@ -120,41 +84,5 @@ export function buildDemoStoryboardPlan(): StoryboardPlan {
       { index: 7, durationSec: 4, anchorIds: ['kid', 'robot', 'rooftop'], prompt: '屋顶水箱旁，小孩背对镜头坐在矮墙边看远处楼群，小机器人站在他身旁，中景。' },
       { index: 8, durationSec: 5, anchorIds: ['kid', 'robot', 'rooftop'], prompt: '相机缓缓拉远，屋顶上并排坐着的两个小小身影，头顶是大片橘金色天空。' },
     ],
-  }
-}
-
-/**
- * 画布段每个聚光 beat 指向哪个 clientId（控制器落画布后用 clientIdToNodeId 解析成
- * `[data-node-id="…"]`）。staging/trajectory 指向对应镜头卡，气泡讲「这是什么 + 跟 AI 说一句」
- * ——这两个工具现状只有对话入口、没有 UI 按钮（诚实，不假装有按钮）。
- */
-export const DEMO_CANVAS_SPOTLIGHTS: Record<'character' | 'staging' | 'trajectory' | 'generate', string> = {
-  character: 'kid',
-  staging: 'shot-7',
-  trajectory: 'shot-8',
-  generate: 'shot-1',
-}
-
-/**
- * 预置成图：clientId → nomi-local URL。10 张成片由 scripts/onboarding/generate-demo-stills.mjs
- * 生成（每镜自动带出场角色的外观与参考图），压成 720px JPEG 随包走（零网络零额度）。落画布后由 runner
- * 注入对应节点的 result(status=success) → 画布即显成片，像一个做完的示例项目。
- *
- * 为什么绕主进程而不是在这儿 `new URL(..., import.meta.url)`（2026-07-30 根因修复）：
- * 那样拿到的是**构建产物 URL**——dev 下 `http://127.0.0.1:5273/src/...`、打包版
- * `file://…/dist/assets/kid-<hash>.jpg`。这个值会被 addNodeResult **写进项目文件**，而它换环境、
- * 重新构建（哈希变）、换机器（路径变）之后统统失效 → 用户看到裂图 + CSP 拒载。
- * 主进程把随包图落成该项目的真实资产，回稳定的 nomi-local URL（CSP 已放行，且项目自包含）。
- * 幂等：重看引导复用已落盘那份。图片文件与 clientId 清单住 electron/onboarding/demoAssetSeed.ts。
- */
-export async function seedDemoNodeImages(projectId: string): Promise<Record<string, string>> {
-  const seed = getDesktopBridge()?.assets?.seedOnboardingDemo
-  if (!seed || !projectId) return {}
-  try {
-    return await seed({ projectId })
-  } catch (error) {
-    // 示例成图落不下来不阻断引导——画布照常演流水线，只是节点停在空态（诚实，不裂图）。
-    logRendererError('demo-project-seed-failed', error)
-    return {}
   }
 }

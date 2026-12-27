@@ -33,6 +33,7 @@ import {
 } from './agent-runtime-walk-support.mjs'
 
 import { fileURLToPath } from 'node:url'
+import { newProjectEntry } from './_shell.mjs'
 const repoRoot = path.resolve(fileURLToPath(new URL('../..', import.meta.url)))
 const shots = path.join(repoRoot, 'tests/ux/shots/pr720-walkthrough')
 fs.mkdirSync(shots, { recursive: true })
@@ -96,7 +97,7 @@ async function askForPrompt({ locale, question, shotName }) {
     const uiLocale = await win.evaluate(() => document.documentElement.lang || '')
     const english = locale === 'en'
 
-    await clickOrFail(win.getByText(english ? /New (blank|empty) project/i : '新建空白项目', { exact: false }), english ? 'New blank project' : '新建空白项目')
+    await clickOrFail(newProjectEntry(win), english ? 'New blank project' : '新建空白项目')
     await win.waitForTimeout(2500)
     await clickOrFail(win.getByRole('button', { name: english ? 'Generate' : '生成', exact: true }), english ? 'Generate tab' : '生成 标签')
     await win.waitForTimeout(2000)

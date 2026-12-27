@@ -18,6 +18,11 @@
       "via": "openDesktopLaneWorkspace",
       "when": "打开项目：laneDesktopRuntime.openWorkspace 打开 lane 工作区（只读历史）"
     },
+    "./laneBundledConversation.mjs": {
+      "phase": "open",
+      "via": "seedBundledConversation",
+      "when": "第一次点开随包片子：项目建好、打开之前写进它带来的对话"
+    },
     "./laneSkillCatalog.mjs": {
       "phase": "open",
       "via": "readSkillRecords",

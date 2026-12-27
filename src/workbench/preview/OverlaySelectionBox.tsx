@@ -31,13 +31,15 @@ type OverlaySelectionBoxProps = {
   onDoubleClick?: () => void
 }
 
-const HANDLE_KEYS = ['nw', 'ne', 'se', 'sw'] as const
-const HANDLE_POS: Record<(typeof HANDLE_KEYS)[number], string> = {
-  nw: '-top-[5px] -left-[5px] cursor-nwse-resize',
-  ne: '-top-[5px] -right-[5px] cursor-nesw-resize',
-  se: '-bottom-[5px] -right-[5px] cursor-nwse-resize',
-  sw: '-bottom-[5px] -left-[5px] cursor-nesw-resize',
-}
+// 「这个东西选中了」长什么样：第一屏那条片子上选中的句子也照这一份画。
+export const SELECTION_OUTLINE_CLASS = 'outline outline-2 outline-[var(--nomi-ink)]'
+export const SELECTION_HANDLE_CLASS = 'absolute w-[10px] h-[10px] rounded-nomi-sm border-[1.5px] border-[var(--nomi-ink)] bg-[var(--nomi-paper)] shadow-nomi-sm'
+export const SELECTION_HANDLES = [
+  { key: 'nw', position: '-top-[5px] -left-[5px]', cursor: 'cursor-nwse-resize' },
+  { key: 'ne', position: '-top-[5px] -right-[5px]', cursor: 'cursor-nesw-resize' },
+  { key: 'se', position: '-bottom-[5px] -right-[5px]', cursor: 'cursor-nwse-resize' },
+  { key: 'sw', position: '-bottom-[5px] -left-[5px]', cursor: 'cursor-nesw-resize' },
+] as const
 
 /**
  * 通用叠加层选择框（content-agnostic）：拖动改 position、四角改 scale、中线吸附。
@@ -96,7 +98,7 @@ export default function OverlaySelectionBox({
       className={cn(
         'workbench-overlay-selection',
         'absolute pointer-events-auto cursor-move touch-none',
-        'outline outline-2 outline-[var(--nomi-ink)]',
+        SELECTION_OUTLINE_CLASS,
       )}
       style={{
         left: `${centerNorm.x * stageWidth}px`,
@@ -107,17 +109,11 @@ export default function OverlaySelectionBox({
       onDoubleClick={onDoubleClick ? (event) => { event.stopPropagation(); onDoubleClick() } : undefined}
     >
       {children}
-      {HANDLE_KEYS.map((key) => (
+      {SELECTION_HANDLES.map(({ key, position, cursor }) => (
         <span
           key={key}
           data-handle={key}
-          className={cn(
-            'workbench-overlay-selection__handle',
-            'absolute w-[10px] h-[10px] rounded-nomi-sm touch-none',
-            'border-[1.5px] border-[var(--nomi-ink)] bg-[var(--nomi-paper)]',
-            'shadow-nomi-sm',
-            HANDLE_POS[key],
-          )}
+          className={cn('workbench-overlay-selection__handle touch-none', SELECTION_HANDLE_CLASS, position, cursor)}
           onPointerDown={beginHandleScale}
         />
       ))}

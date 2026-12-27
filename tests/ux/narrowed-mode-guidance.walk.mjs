@@ -26,6 +26,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, expectVisible, expectAbsent, proveProbe, screenshotSettled, waitForVisualQuiescence } from './_assert.mjs'
 import { backToLibrary, canvasAddBar, newProjectEntry } from './_shell.mjs'
+import { stationTimeout } from './_station-budget.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const shotsDir = path.join(repoRoot, 'tests/ux/shots/narrowed-mode-guidance')
@@ -164,9 +165,9 @@ async function waitForShell() {
   await getWin().waitForLoadState('domcontentloaded')
   await getWin()
     .locator('button, [role="button"]')
-    .filter({ hasText: /新建空白项目|项目库|生成|创作/ })
+    .filter({ hasText: /新建项目|项目库|生成|创作/ })
     .first()
-    .waitFor({ timeout: 30_000 })
+    .waitFor({ timeout: stationTimeout({ operations: 2 }) })
 }
 
 try {

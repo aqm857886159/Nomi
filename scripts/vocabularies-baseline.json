@@ -2223,15 +2223,6 @@
     },
     {
       "members": [
-        "finale",
-        "idle",
-        "running"
-      ],
-      "reason": "**引导动画**播放态，finale 是动画收尾帧，纯 UI。",
-      "site": "src/workbench/onboarding/journeyTourStore.ts::type:TourPhase/type-union"
-    },
-    {
-      "members": [
         "exported",
         "generated",
         "model",
