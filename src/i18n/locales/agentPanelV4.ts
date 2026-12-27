@@ -643,6 +643,17 @@ export const zhAgentPanelV4 = {
       generateRest: '生成其余 {{count}} 条 {{amount}}',
       generateRestUnpriced: '生成其余 {{count}} 条',
     },
+    /** 新装的人那一组行：说什么、走到哪、发出去以后那一句。 */
+    line: {
+      said: '「{{words}}」',
+      ready: '好了',
+      failed: '没出成',
+      failedOpen: '没出成，点开看原因',
+      sent: '{{count}} 条都发出去了，扣约 {{amount}}。',
+      sentAtLeast: '{{count}} 条都发出去了，扣至少约 {{amount}}。',
+      sentOne: '发出去了，扣约 {{amount}}。',
+      sentOneAtLeast: '发出去了，扣至少约 {{amount}}。',
+    },
     /** 按钮那一行左边：这一下一共扣多少、从谁的账户扣。 */
     total: {
       charge: '扣约 {{amount}}',
@@ -831,7 +842,7 @@ export const enAgentPanelV4 = {
     request: 'Undoable edits like rewriting text or placing nodes happen directly. Anything that generates, or cannot be undone, waits for your confirmation first.',
     direct: 'Generation starts right away, with no confirmation each time. If one shot keeps failing, or a generation falls outside the plan, it stops and asks you. You can press Stop at any time. Generating from a storyboard plan in your document still asks once per batch.',
   },
-  permissionStillAsks: ` In this mode, ${enIrreversibleApproval}.`,
+  permissionStillAsks: `In this mode, ${enIrreversibleApproval}.`,
   brakeRetry: { title: 'This shot has failed repeatedly, so Nomi stopped to ask you' },
   brakeOutOfPlan: { title: 'This generation is not in the plan agreed earlier, so Nomi stopped to ask you' },
   brakeStopped: { title: 'You pressed Stop, so this one will not start on its own' },
@@ -1303,6 +1314,16 @@ export const enAgentPanelV4 = {
       generate: 'Generate {{count}}',
       generateRest: 'Generate other {{count}} · {{amount}}',
       generateRestUnpriced: 'Generate other {{count}}',
+    },
+    line: {
+      said: '“{{words}}”',
+      ready: 'Ready',
+      failed: 'Failed',
+      failedOpen: 'Failed, open for the reason',
+      sent: 'All {{count}} are on their way, about {{amount}}.',
+      sentAtLeast: 'All {{count}} are on their way, at least about {{amount}}.',
+      sentOne: 'It is on its way, about {{amount}}.',
+      sentOneAtLeast: 'It is on its way, at least about {{amount}}.',
     },
     total: {
       charge: 'Uses about {{amount}}',

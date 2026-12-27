@@ -14,6 +14,7 @@
 // 钱：按钮那一行左侧写这一下一共扣多少（`spendCardTotalLine`）；逐镜价不同、或混有算不出的，由折叠明细说，那时左侧不写，全未知也不写。
 // 带两格的卡（没定过默认视频模型的新装的人，`starter`）没有折叠明细：两格各写整批多少钱，左侧写选中的那一格扣多少。
 // 折叠明细统一一条规则（已知镜价不同、或混有算不出价的镜时出现；已知印 ≈，未知印 — 无硬币，底行经 `sumPricesByUnit` + `priceTotalsText` 印仅含已知项的小计，混有未知项时仍用 ≈（只有已知项本身是下限口径才保留 ≥）并接「另有 N 项没有价格」，不写成总价；全未知整块不出）。
+import type { PriceTotals } from '../../../../electron/shared/contracts/vendorPriceTotals'
 import type { GenerationHandOverFailure, PendingSpendConfirm, PendingSpendShot } from '../../../desktop/productionRunBridgeTypes'
 import { priceTotalsText, printableQuote, sendCostPrinted } from '../../generationCanvas/spend/sendCostFormat'
 import type { InterventionData } from './agentPanelV4Types'
@@ -69,7 +70,12 @@ export type SpendCardPointer = Readonly<{
   exclusion: 'exclude' | 'restore' | null
   /** 这一镜和这一批共同值不一样的那几项（「9:16 · 5s」）；都一样时缺席——每行都一样的事只在确认条上说一次。 */
   note?: string
+  /** `note` 开头的型号名（挤的时候只让它）。 */
+  noteModel?: string
 }>
+
+/** 主按钮这一下要交的那几条节点，和它们一共多少（卡上写着的就是这个数）。 */
+export type SpendCardAsk = Readonly<{ nodeIds: readonly string[]; totals: PriceTotals }>
 
 export type SpendCardNotice = Readonly<{ tone: 'danger' | 'neutral'; text: string; detail?: string }>
 
@@ -90,6 +96,7 @@ export type SpendCardModel = Readonly<{
   summary?: string
   /** 480p / 720p 两格。只有没定过默认视频模型的新装的人、这一批里又有没点过名的视频时才有。 */
   tier?: SpendCardTierChoice
+  asking?: SpendCardAsk
   notices: readonly SpendCardNotice[]
   primary: SpendCardPrimary
 }>
@@ -302,6 +309,7 @@ export function projectSpendCard(
         : entry.role === 'sendable' || entry.role === 'blocked' ? 'exclude'
           : entry.role === 'excluded' ? 'restore' : null,
       ...(note ? { note } : {}),
+      ...(note && tier && note.startsWith(`${entry.facts.model} · `) ? { noteModel: entry.facts.model } : {}),
     }
   })
 
@@ -412,7 +420,7 @@ export function projectSpendCard(
       // 带两格的卡：刚改过、价还没回来的那一瞬不让按——按下去扣的不是此刻写着的那个数。
       ...(view.busy || count === 0 || (tier && view.repricing) ? { actionsDisabled: true as const } : {}),
     }),
-    pointers, ...(summary ? { summary } : {}), ...(tier ? { tier } : {}), notices,
+    pointers, ...(summary ? { summary } : {}), ...(tier ? { tier, asking: { nodeIds: sendable.map((entry) => entry.shot.nodeId ?? ''), totals } } : {}), notices,
     primary: topUp ? { kind: 'topUp', ...topUp } : { kind: 'generate', shotIds: sendable.map((entry) => entry.shot.shotId) },
   }
 }

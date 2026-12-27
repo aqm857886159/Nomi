@@ -46,6 +46,8 @@ export type NodePointerSubject = Readonly<{
    * 这一镜的参数和这一批的共同值不同，「9:16 · 5s」）。节点自己有状态 / 失败时让给状态。
    */
   note?: string
+  /** `note` 开头的型号名：一行放不下时只让它（清晰度影响价钱，留全）。 */
+  noteModel?: string
 }>
 
 export type NodePointerDensity = 'card' | 'row' | 'chip'
@@ -154,4 +156,45 @@ export function frameTone(face: NodePointerFace): string {
   if (face.kind === 'result' || face.kind === 'generating' || face.kind === 'processing') return 'bg-nomi-ink-05'
   if (face.kind === 'stopped') return 'bg-[color-mix(in_oklab,var(--nomi-warning)_6%,var(--nomi-paper))]'
   return 'bg-nomi-paper'
+}
+
+/**
+ * 列表行「只写有话要说的」那一档（`rowDetail="status"`）的状态句：节点自己此刻在说的那一句（生成中 / 排队中 / 已去掉，不生成 /
+ * 宿主给的「还没发」/ 已停原因 / 可找回）。结果、空卡没有话要说；「等你确认」在确认条正问着时不重复（`suppressAwaitingConfirmation`）。
+ */
+export function rowStatusLine(model: PointerModel, suppressAwaitingConfirmation: boolean): string | null {
+  const face = model.face
+  if (face.kind === 'generating' || face.kind === 'stopped' || face.kind === 'recoverable') return model.status
+  if (face.kind !== 'production') return null
+  if (model.hostStatus) return model.hostStatus
+  if (suppressAwaitingConfirmation && face.state.phase === 'awaiting_confirmation') return null
+  return model.status
+}
+
+/**
+ * 摘要档（`rowDetail="summary"`）里，这一镜在路上时第二行改说状态（生成中 / 排队中 / 已停 / 可找回），不说摘要：
+ * 行尾不再有状态图标（用户 2026-11-16 定，SpendAskSplit 板取代 NodePointer 板 pointer.p2.row 那一句和 pointer.state.*），
+ * 状态只由缩略图和标题下这一行小字说；做完的那一行就是缩略图 + 标题 + 摘要，没有勾。
+ */
+export function rowProgressLine(model: PointerModel): string | null {
+  const face = model.face
+  if (face.kind === 'generating' || face.kind === 'stopped' || face.kind === 'recoverable') return model.status
+  if (face.kind === 'production' && face.state.phase === 'queued') return model.status
+  return null
+}
+
+/** 回执行的第二行：正向区分「排队 / 等你确认 / 已去掉 / 还没生成」，绝不把无缩略图的成功节点（如音频）误标为「还没生成」。 */
+export function rowReceiptLine(model: PointerModel, t: Translate): string | null {
+  const progress = rowProgressLine(model)
+  if (progress) return progress
+  const face = model.face
+  if (face.kind === 'production') {
+    return face.state.phase === 'not_generated'
+      ? t('agentPanelV4.spendCard.receiptNotGenerated')
+      : model.status
+  }
+  if (face.kind === 'empty' && model.node?.status === 'idle') {
+    return t('agentPanelV4.spendCard.receiptNotGenerated')
+  }
+  return null
 }

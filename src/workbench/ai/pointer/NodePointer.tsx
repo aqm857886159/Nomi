@@ -23,7 +23,6 @@ import {
 import { ICON_TIERS } from '../../../design/iconTiers'
 import { StatusSpinner } from '../v4/AgentPanelV4Icons'
 import { cn } from '../../../utils/cn'
-import { useNodeExternalHighlightStore } from '../../generationCanvas/store/nodeExternalHighlightStore'
 import { getGenerationNodeIcon } from '../../generationCanvas/nodes/renderRegistry'
 import { GenerationWaitingSurface } from '../../generationCanvas/nodes/GenerationWaitingSurface'
 import { NodeCornerPill } from '../../generationCanvas/nodes/ProductionShotPlaceholder'
@@ -34,6 +33,9 @@ import {
   SLOT_ASPECT,
   frameTone,
   frameWidthPercent,
+  rowProgressLine,
+  rowReceiptLine,
+  rowStatusLine,
   usePointerModel,
   type NodePointerDensity,
   type NodePointerSubject,
@@ -42,6 +44,7 @@ import {
 } from './nodePointerModel'
 import { useNodePointerStore } from './nodePointerStore'
 import { revealNodeFromChat } from './revealNodeFromChat'
+import { useHoverLink } from './useHoverLink'
 
 export type { NodePointerDensity, NodePointerSubject } from './nodePointerModel'
 
@@ -58,22 +61,6 @@ function ariaLabel(t: Translate, model: PointerModel, outcome?: string): string 
   if (outcome && model.status) return t('nodePointer.ariaOutcome', { name: model.name, status: model.status, outcome })
   const status = outcome ?? model.status
   return status ? t('nodePointer.aria', { name: model.name, status }) : t('nodePointer.ariaPlain', { name: model.name })
-}
-
-/** 悬停 / 聚焦时把画布上那个节点点亮；离开、失焦、卸载只清自己点亮的那一下（同一节点被两个指向元素指着时不互相清）。 */
-function useHoverLink(nodeId: string, enabled: boolean): { hot: boolean; on: () => void; off: () => void } {
-  const owner = React.useId()
-  const [hot, setHot] = React.useState(false)
-  const on = React.useCallback(() => {
-    setHot(true)
-    if (enabled) useNodeExternalHighlightStore.getState().claimHover(nodeId, owner)
-  }, [enabled, nodeId, owner])
-  const off = React.useCallback(() => {
-    setHot(false)
-    useNodeExternalHighlightStore.getState().releaseHover(owner)
-  }, [owner])
-  React.useEffect(() => () => useNodeExternalHighlightStore.getState().releaseHover(owner), [owner])
-  return { hot, on, off }
 }
 
 /**
@@ -576,47 +563,6 @@ export function NodePointer({
       )}
     </button>
   )
-}
-
-/**
- * 列表行「只写有话要说的」那一档（`rowDetail="status"`）的状态句：节点自己此刻在说的那一句（生成中 / 排队中 / 已去掉，不生成 /
- * 宿主给的「还没发」/ 已停原因 / 可找回）。结果、空卡没有话要说；「等你确认」在确认条正问着时不重复（`suppressAwaitingConfirmation`）。
- */
-function rowStatusLine(model: PointerModel, suppressAwaitingConfirmation: boolean): string | null {
-  const face = model.face
-  if (face.kind === 'generating' || face.kind === 'stopped' || face.kind === 'recoverable') return model.status
-  if (face.kind !== 'production') return null
-  if (model.hostStatus) return model.hostStatus
-  if (suppressAwaitingConfirmation && face.state.phase === 'awaiting_confirmation') return null
-  return model.status
-}
-
-/**
- * 摘要档（`rowDetail="summary"`）里，这一镜在路上时第二行改说状态（生成中 / 排队中 / 已停 / 可找回），不说摘要：
- * 行尾不再有状态图标（用户 2026-11-16 定，SpendAskSplit 板取代 NodePointer 板 pointer.p2.row 那一句和 pointer.state.*），
- * 状态只由缩略图和标题下这一行小字说；做完的那一行就是缩略图 + 标题 + 摘要，没有勾。
- */
-function rowProgressLine(model: PointerModel): string | null {
-  const face = model.face
-  if (face.kind === 'generating' || face.kind === 'stopped' || face.kind === 'recoverable') return model.status
-  if (face.kind === 'production' && face.state.phase === 'queued') return model.status
-  return null
-}
-
-/** 回执行的第二行：正向区分「排队 / 等你确认 / 已去掉 / 还没生成」，绝不把无缩略图的成功节点（如音频）误标为「还没生成」。 */
-function rowReceiptLine(model: PointerModel, t: Translate): string | null {
-  const progress = rowProgressLine(model)
-  if (progress) return progress
-  const face = model.face
-  if (face.kind === 'production') {
-    return face.state.phase === 'not_generated'
-      ? t('agentPanelV4.spendCard.receiptNotGenerated')
-      : model.status
-  }
-  if (face.kind === 'empty' && model.node?.status === 'idle') {
-    return t('agentPanelV4.spendCard.receiptNotGenerated')
-  }
-  return null
 }
 
 /** 行尾只剩一样东西：点过的那一行写「已定位」（它说的是你刚点了它，不是这一镜的状态）。 */

@@ -16,7 +16,11 @@ import { selectGenerationFeedbackNode } from '../../observability/useGenerationF
 import { ThumbCornerX } from '../../assets/ThumbCornerX'
 import { IconAlertTriangle, IconCheck, StatusSpinner } from '../v4/AgentPanelV4Icons'
 import type { SpendCardPointer } from '../v4/agentPanelSpendCard'
-import { spendOfferSubject, useSpendOfferRows, type SpendOfferRows } from '../v4/spendCardOfferRows'
+import { spendOfferSubject, useSpendAsked, useSpendOfferRows, type SpendOfferRows } from '../v4/spendCardOfferRows'
+import { priceTotalsPlain } from '../../generationCanvas/spend/sendCostFormat'
+import { useSendCostUnit } from '../../generationCanvas/spend/sendCostUnitStore'
+import { ShotLineRows } from './ShotLineRows'
+import { useShowsShotLines } from './shotLineFacts'
 import { NodePointerGroup, type NodePointerRowAccessory } from './NodePointerGroup'
 import { formatStoryboardShotLabel, isAutoStoryboardShotTitle } from '../../generation/list/storyboardLabels'
 import type { NodePointerSubject, Translate } from './nodePointerModel'
@@ -93,6 +97,23 @@ function receiptSubject(shot: ReceiptShot, t: Translate, hostFailed: boolean): N
   return { nodeId, removed: true, ...(fallbackLabel ? { fallbackLabel } : {}) }
 }
 
+/**
+ * 「3 条都发出去了，扣约 ¥1.83。」：数就是他点头时卡上写着的那个（`useSpendAsked`），不另算。
+ * 交出去的不是卡上那几条（中途停了、有一条没交成、单独点过 ↑、关掉重开过）或当时估不出价，就没有这一句。
+ */
+function useSentSentence(operationId: string, shots: readonly ReceiptShot[]): string | null {
+  const { t, i18n } = useTranslation()
+  const asked = useSpendAsked(operationId)
+  const [unit] = useSendCostUnit()
+  if (!asked || shots.length !== asked.nodeIds.length) return null
+  const wentOut = new Set(shots.flatMap(shot => (shot.nodeId && !shot.failedBeforeSending ? [shot.nodeId] : [])))
+  if (!asked.nodeIds.every(nodeId => wentOut.has(nodeId))) return null
+  const { words, atLeast } = priceTotalsPlain(asked.totals, i18n.language, unit, t)
+  if (!words) return null
+  const key = `agentPanelV4.spendCard.line.${shots.length === 1 ? 'sentOne' : 'sent'}${atLeast ? 'AtLeast' : ''}` as const
+  return t(key, { count: shots.length, amount: words })
+}
+
 export function GenerationReceiptPointers({ operationId }: { operationId: string }): JSX.Element | null {
   const { t } = useTranslation()
   const offer = useSpendOfferRows(operationId)
@@ -124,33 +145,41 @@ export function GenerationReceiptPointers({ operationId }: { operationId: string
     },
     [failedNodeIds, offer, shots, t],
   )
+  const showsLines = useShowsShotLines(subjects.map(subject => subject.nodeId))
+  const sentence = useSentSentence(operationId, shots)
   if (subjects.length === 0) return null
   const Icon = line ? RECEIPT_STYLE[line.phase].icon : null
-  return (
-    <div className="flex flex-col gap-1.5 px-2" data-v4-block="generation-receipt-pointers" data-operation-id={operationId} data-offer-open={offer ? 'true' : undefined}>
-      <NodePointerGroup
-        subjects={subjects}
-        density="row"
-        rowDetail={offer ? 'status' : 'receipt'}
-        // 出价还开着时确认条在问「要不要」：行里不再重复「等你确认」。
-        suppressAwaitingConfirmation={Boolean(offer)}
-        {...(offer ? { rowAccessory: (_subject: NodePointerSubject, index: number) => exclusionAccessory(offer.pointers[index], offer) } : {})}
-      />
-      {line ? (
-        <span
-          role="status"
-          className={cn('flex items-center gap-1.5 text-caption', RECEIPT_STYLE[line.phase].tone)}
-          data-v4-block="generation-receipt-line"
-          data-receipt-phase={line.phase}
-        >
-          {Icon === StatusSpinner ? (
-            <span className="inline-flex shrink-0"><StatusSpinner size={ICON_TIERS.corner.size} /></span>
-          ) : Icon ? (
-            <Icon {...ICON_TIERS.corner} aria-hidden="true" className="shrink-0" />
-          ) : null}
-          {t(RECEIPT_COPY[line.unit][line.phase], { count: line.total, completed: line.completed, failed: line.failed })}
-        </span>
+  const receipt = line ? (
+    <span
+      role="status"
+      className={cn('flex items-center gap-1.5 text-caption', RECEIPT_STYLE[line.phase].tone)}
+      data-v4-block="generation-receipt-line"
+      data-receipt-phase={line.phase}
+    >
+      {Icon === StatusSpinner ? (
+        <span className="inline-flex shrink-0"><StatusSpinner size={ICON_TIERS.corner.size} /></span>
+      ) : Icon ? (
+        <Icon {...ICON_TIERS.corner} aria-hidden="true" className="shrink-0" />
       ) : null}
+      {t(RECEIPT_COPY[line.unit][line.phase], { count: line.total, completed: line.completed, failed: line.failed })}
+    </span>
+  ) : null
+  const accessoryAt = (index: number) => (offer ? exclusionAccessory(offer.pointers[index], offer) : null)
+  return (
+    <div className={cn('flex flex-col gap-1.5', !showsLines && 'px-2')} data-v4-block="generation-receipt-pointers" data-operation-id={operationId} data-offer-open={offer ? 'true' : undefined}>
+      {showsLines ? <ShotLineRows subjects={subjects} sent={!offer} rowAccessory={accessoryAt} sentence={sentence}>{receipt}</ShotLineRows> : (
+        <>
+          <NodePointerGroup
+            subjects={subjects}
+            density="row"
+            rowDetail={offer ? 'status' : 'receipt'}
+            // 出价还开着时确认条在问「要不要」：行里不再重复「等你确认」。
+            suppressAwaitingConfirmation={Boolean(offer)}
+            {...(offer ? { rowAccessory: (_subject: NodePointerSubject, index: number) => accessoryAt(index) } : {})}
+          />
+          {receipt}
+        </>
+      )}
     </div>
   )
 }

@@ -8,7 +8,7 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { StarterVideoResolution } from '../../../../electron/shared/contracts/generationModelDefaultsContract'
 import { IconAlertTriangle } from './AgentPanelV4Icons'
-import type { SpendCardNotice, SpendCardPointer } from './agentPanelSpendCard'
+import type { SpendCardAsk, SpendCardNotice, SpendCardPointer } from './agentPanelSpendCard'
 import { SpendTierChoice } from './SpendTierChoice'
 import type { SpendCardTierChoice } from './spendCardMoney'
 import { usePublishSpendOfferRows } from './spendCardOfferRows'
@@ -18,6 +18,7 @@ export type SpendCardBodyProps = Readonly<{
   operationId: string
   /** 对话里那一组的行（条上不画）。 */
   pointers: readonly SpendCardPointer[]
+  asking?: SpendCardAsk
   /** 条第一行：这一批都一样的参数。只在等人决定时有。 */
   summary?: string
   /** 480p / 720p 两格（`spendCardTierChoice` 产出）；没有就不画。 */
@@ -48,11 +49,11 @@ function SpendCardNoticeLine({ notice }: { notice: SpendCardNotice }): JSX.Eleme
   )
 }
 
-export function AgentPanelV4SpendCardBody({ operationId, pointers, summary, tier, onTier, notices, busy, onExclude, onRestore }: SpendCardBodyProps): JSX.Element | null {
+export function AgentPanelV4SpendCardBody({ operationId, pointers, asking, summary, tier, onTier, notices, busy, onExclude, onRestore }: SpendCardBodyProps): JSX.Element | null {
   const { t } = useTranslation()
   const offer = React.useMemo(
-    () => ({ operationId, pointers, busy, onExclude, onRestore }),
-    [operationId, pointers, busy, onExclude, onRestore],
+    () => ({ operationId, pointers, ...(asking ? { asking } : {}), busy, onExclude, onRestore }),
+    [operationId, pointers, asking, busy, onExclude, onRestore],
   )
   usePublishSpendOfferRows(offer)
   // 正在发出时条上只剩那一行进度 + 「取消」（外壳的页脚画）：条体一个字都没有就整块不画，不留一截空白。

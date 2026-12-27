@@ -369,6 +369,7 @@ export function useAgentPanelSpendCard(read: PendingSpendRead | undefined): Agen
     ? {
       operationId,
       pointers: model.pointers,
+      ...(model.asking ? { asking: model.asking } : {}),
       ...(model.summary ? { summary: model.summary } : {}),
       ...(model.tier ? { tier: model.tier } : {}),
       onTier: switchTier,

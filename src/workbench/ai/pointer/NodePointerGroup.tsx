@@ -25,7 +25,7 @@ export type NodePointerRowAccessory = Readonly<{
  * （NodePointer 的 `reserveTrailing`）。藏着的时候不接点击（看不见的钮不许挡住行尾）；键盘从行 Tab 一下就走到它，
  * 聚焦落在这一行里它就露出来——「看得见才点得到」对鼠标和键盘是同一条。
  */
-function PointerRow({ row, accessory }: { row: React.ReactNode; accessory: NodePointerRowAccessory }): JSX.Element {
+export function PointerRow({ row, accessory }: { row: React.ReactNode; accessory: NodePointerRowAccessory }): JSX.Element {
   return (
     <div
       // 淡下去的那一行（去掉了、不生成）整行铺一层浅灰底，字照常可读（SpendAskSplit 板 chat.rows.exclude 的 `.rw.off`）。

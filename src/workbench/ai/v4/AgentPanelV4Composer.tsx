@@ -501,8 +501,8 @@ export function V4PermissionPopover({
                   {active ? <IconCheck size={16} stroke={2} className="shrink-0 [@container_(max-width:329px)]:hidden" aria-hidden="true" /> : null}
                 </V4Row>
               </TooltipTrigger>
-              <TooltipContent side="top" className="max-w-[320px]" data-v4-permission-rules={tier}>
-                {`${t(`agentPanelV4.permissionWhy.${tier}`)}${tier === 'direct' ? t('agentPanelV4.permissionStillAsks') : ''}`}
+              <TooltipContent side="top" data-v4-permission-rules={tier}>
+                {[t(`agentPanelV4.permissionWhy.${tier}`), ...(tier === 'direct' ? [t('agentPanelV4.permissionStillAsks')] : [])].join('\n')}
               </TooltipContent>
             </Tooltip>
           )
