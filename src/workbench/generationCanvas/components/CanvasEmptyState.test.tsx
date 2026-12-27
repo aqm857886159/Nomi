@@ -7,11 +7,19 @@ import { DEFAULT_CANVAS_MENU_PREFERENCE_SETTINGS } from '../../../../electron/sh
 import { createReactTestRenderer } from '../../ai/v4/testReactRenderer'
 import { GenerationCanvasReactFlowOverlays } from '../reactFlow/GenerationCanvasReactFlowOverlays'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
+import { useWorkbenchStore } from '../../workbenchStore'
+import { cloneBuiltinCategories, createCustomCategory, DEFAULT_CATEGORY_ID } from '../../project/projectCategories'
 import { useCanvasMenuPreferenceStore } from '../store/canvasMenuPreferenceStore'
 import { CanvasEmptyState } from './CanvasEmptyState'
 import { canvasResidentAddIntents, resolveCanvasCreationSurface } from './canvasToolbarModel'
 
-vi.mock('react-i18next', () => ({ initReactI18next: { type: '3rdParty', init: () => {} }, useTranslation: () => ({ t: (key: string) => key }) }))
+vi.mock('react-i18next', () => ({
+  initReactI18next: { type: '3rdParty', init: () => {} },
+  useTranslation: () => ({
+    t: (key: string, values?: Record<string, unknown>) =>
+      values?.category !== undefined ? `${key}:${String(values.category)}` : key,
+  }),
+}))
 vi.mock('./SelectionPromptSaveController', () => ({ SelectionPromptSaveController: () => null }))
 vi.mock('../../../design/tooltip', () => {
   const pass = ({ children }: { children: React.ReactNode }) => React.createElement(React.Fragment, null, children)
@@ -21,12 +29,13 @@ vi.mock('../../../design/tooltip', () => {
 afterEach(() => {
   vi.restoreAllMocks()
   useCanvasMenuPreferenceStore.setState({ preference: DEFAULT_CANVAS_MENU_PREFERENCE_SETTINGS })
+  useWorkbenchStore.setState({ categories: cloneBuiltinCategories(), activeCategoryId: DEFAULT_CATEGORY_ID })
 })
 
-const html = (readOnly = false) =>
+const html = (readOnly = false, activeCategoryId = 'shots') =>
   renderToStaticMarkup(
     React.createElement(CanvasEmptyState, {
-      activeCategoryId: 'shots',
+      activeCategoryId,
       getInsertionPosition: () => ({ x: 0, y: 0 }),
       ...(readOnly ? { readOnly: true } : {}),
     } as React.ComponentProps<typeof CanvasEmptyState>),
@@ -74,6 +83,40 @@ describe('empty canvas task cards & toolbar exclusivity', () => {
     const out = html()
     expect(out).not.toContain('generationCommon.canvas.empty.description')
     expect(out).not.toContain('generationCommon.canvas.empty.create')
+  })
+
+  it('uses custom category display name in empty title and falls back for unknown category ids', () => {
+    // renderToStaticMarkup reads zustand's getInitialState() (SSR snapshot) instead of setState();
+    // mount via createReactTestRenderer so the selector observes the live store state as in Electron.
+    const renderTitle = (activeCategoryId: string) => {
+      let title = ''
+      const renderer = createReactTestRenderer({
+        createInstance: (type, props) => {
+          if (type === 'strong') title = String(props.children)
+          return { type, props }
+        },
+      })
+      try {
+        renderer.render(
+          React.createElement(CanvasEmptyState, {
+            activeCategoryId,
+            getInsertionPosition: () => ({ x: 0, y: 0 }),
+          }),
+        )
+      } finally {
+        renderer.close()
+      }
+      return title
+    }
+    useWorkbenchStore.setState({
+      categories: [
+        ...cloneBuiltinCategories(),
+        createCustomCategory({ id: 'cat-6', name: 'Episode 2', order: 6 }),
+      ],
+    })
+    expect(renderTitle('cat-6')).toBe('generationCommon.canvas.empty.title:Episode 2')
+    expect(renderTitle('missing-cat')).toBe('generationCommon.canvas.empty.title:generationCommon.canvas.empty.categories.fallback')
+    expect(renderTitle('shots')).toBe('generationCommon.canvas.empty.title:generationCommon.canvas.empty.categories.shots')
   })
 
   it('loads persisted canvasMenuPreference on 0-node empty canvas without re-fetching on 0→1 node transition or in readOnly mode', async () => {

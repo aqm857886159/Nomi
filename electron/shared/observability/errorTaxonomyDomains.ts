@@ -279,6 +279,7 @@ const DOMAIN_PROBLEM_CLASSES = {
   update: { connection: 'network', manifest: 'vendor', unknown: 'unknown' },
   export: { media: 'user', filesystem: 'user', encoding: 'ours', unknown: 'unknown' },
   host: { crashed: 'ours', unresponsive: 'ours' },
+  jianying: { not_installed: 'user', drafts_unavailable: 'user', busy: 'user', asset_missing: 'user', asset_unreadable: 'user', disk_full: 'user', cancelled: 'user', failed: 'unknown' },
   lane: {
     ...classifyCodes(LANE_ERROR_CODES, 'ours'),
     agent_lane_provider_error: 'vendor',
@@ -534,6 +535,8 @@ export const TIKHUB_ERROR_KINDS = codeKeys(DOMAIN_PROBLEM_CLASSES.tikhub)
 
 export type ProjectTrashFailureReason = DomainWireCode<'trash'>
 export const PROJECT_TRASH_FAILURE_REASONS = codeKeys(DOMAIN_PROBLEM_CLASSES.trash)
+
+export type JianyingFailureCode = DomainWireCode<'jianying'>
 
 export type GenerationProblemCode = DomainWireCode<'draft'>
 export const GENERATION_PROBLEM_CODE_LIST = codeKeys(DOMAIN_PROBLEM_CLASSES.draft)

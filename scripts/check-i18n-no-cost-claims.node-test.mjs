@@ -9,8 +9,12 @@ test('词典里出现谈钱断言会红，并带出 key', () => {
   assert.deepEqual(hits.map((h) => `${h.locale}:${h.key}`), ['zh-CN:a.b'])
 })
 test('英文断言同样会红；非金钱 free 只按明确 key 排除', () => {
-  const { hits } = scanDictionaries(dict({ x: '免费图床可能连不上', fixtureFoo: '不花钱' }, { y: 'Nothing was charged', 'taskCenter.exportJob.diskFull': 'Free up space' }), { notMoney: [] })
+  const { hits } = scanDictionaries(dict({ x: '免费图床可能连不上', fixtureFoo: '不花钱' }, { y: 'Nothing was charged', 'director.aspect.free': 'Free' }), { notMoney: [] })
   assert.deepEqual(hits.map((h) => h.key), ['x', 'y'])
+})
+test('英文 free up 是腾出空间，哪个键都放过；free up to 几个是免费送，照红', () => {
+  const { hits } = scanDictionaries(dict({}, { full: 'Not enough disk space. Free up space, then click again.', title: 'Free up', gift: 'Free up to 5 images', mixed: 'Free up space for a free retry' }), { notMoney: [] })
+  assert.deepEqual(hits.map((h) => h.key), ['gift', 'mixed'])
 })
 test('所有界面花钱断言都命中，不再有 Nomi 自有白名单', () => {
   const { hits } = scanDictionaries(dict({ a: '这一步会消耗模型额度', b: '预计消耗 3 额度', e: '这一步会花钱' }, { c: 'Your paid task is not lost', d: 'This request spends model credits', e: 'Payment is required' }), { notMoney: [] })

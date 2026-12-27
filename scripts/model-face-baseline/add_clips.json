@@ -1,0 +1,82 @@
+{
+  "aliasBoundInput": {
+    "operation": "apply_edit_plan"
+  },
+  "alsoCovers": null,
+  "contractId": "timeline.write",
+  "description": "Put shots or assets on the timeline in the order given. Pictures go after the last one and sound starts at frame 0 unless startFrame is given. To push into the middle use insert_clips.",
+  "effect": "reversible_local",
+  "effectGroups": null,
+  "examples": [
+    {
+      "arguments": {
+        "clips": [
+          {
+            "sourceEndFrame": 90,
+            "sourceId": "node-4"
+          }
+        ]
+      },
+      "when": "Put the first 3 seconds of a shot at the end:"
+    }
+  ],
+  "execution": {
+    "timeoutMs": 60000
+  },
+  "internalGroup": "timeline",
+  "mcpTransportFields": null,
+  "name": "add_clips",
+  "nextAction": "none",
+  "profileReason": "headlessHost",
+  "profiles": [
+    "internal"
+  ],
+  "promptGuidelines": [
+    "Use integer frames at the timeline fps for all positions and durations."
+  ],
+  "promptSnippet": "Put shots or assets on the timeline in the order given.",
+  "publishedJsonSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "clips": {
+        "description": "In order",
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "sourceEndFrame": {
+              "description": "Source frame to stop before; default the whole source",
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            "sourceId": {
+              "description": "A shot, shot:version or asset id",
+              "pattern": "\\S",
+              "type": "string"
+            },
+            "sourceStartFrame": {
+              "description": "First source frame; default 0",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "startFrame": {
+              "description": "Where this one lands; the others are not affected",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "sourceId"
+          ],
+          "type": "object"
+        },
+        "maxItems": 48,
+        "minItems": 1,
+        "type": "array"
+      }
+    },
+    "required": [
+      "clips"
+    ],
+    "type": "object"
+  }
+}

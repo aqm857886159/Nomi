@@ -22,7 +22,7 @@ import { storyboardSubjectFromCandidate } from '../shared/storyboard/storyboardS
 import { GenerationOperationNotFoundError } from '../productionRun/productionRunErrors';
 import type { DocumentRowReceipt } from '../shared/agentLane/draftCanvasLanding';
 import type { DraftSettingReceipt } from './generationAuthoredSettings';
-import { resolveShotParams } from '../shared/storyboard/storyboardShotScope';
+import { landedSeconds, resolveShotParams, shotModeControls } from '../shared/storyboard/storyboardShotScope';
 import { catalogRowFor } from './modelAdmissionSchema';
 import { documentReceipt, refuseIfStoryboardRejected, STORYBOARD_RENDERER_TIMEOUT_MS, type RequestRenderer, type ResolveUrl } from './generationDocumentPlanPatch';
 import type { GenerationOperationDraftShot } from './mcpGenerationMultiShot';
@@ -124,7 +124,7 @@ function projectDocumentPlan<TOp extends DocumentAuthoringOperation>(reply: unkn
   const { plan, durationSeconds } = snapshot.data;
   const candidate = (subject: PlanAnchor | PlanShot) => {
     const { modelKey: modelId, modelVendor: providerId, modeId } = subject;
-    const variant = { modelId, variantId: undefined };
+    const variant = { modelId, variantId: subject.variantId };
     const row = providerId && modelId ? catalogRowFor(providerId, modelId) : undefined;
     const archetype = resolveModelArchetype({ modelKey: modelId, modelAlias: row?.modelAlias ?? null, vendorKey: providerId, meta: row?.meta }, { variant });
     const variantId = archetype ? resolveArchetypeVariant(archetype, variant)?.id : undefined;
@@ -134,7 +134,8 @@ function projectDocumentPlan<TOp extends DocumentAuthoringOperation>(reply: unkn
       prompt: 'description' in subject ? subject.description : subject.prompt,
       parameters: 'description' in subject ? subject.params ?? {} : {
         ...resolveShotParams(plan, subject),
-        ...(subject.shotKind !== 'image' && subject.durationSec > 0 ? { duration: subject.durationSec } : {}),
+        ...(subject.shotKind !== 'image' && subject.durationSec > 0
+          ? { duration: landedSeconds(shotModeControls({ ...subject, meta: row?.meta }), subject.durationSec) } : {}),
       },
     };
   };

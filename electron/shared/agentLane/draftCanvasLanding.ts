@@ -1,5 +1,5 @@
 // 草稿事实来自文稿正本或落地后的 Run 和节点。逐镜回执和会话已写字段共用同一份保留记录。
-import { resolveModelArchetype, type ArchetypeMode } from "../modelArchetypes";
+import { resolveArchetypeVariant, resolveModelArchetype, type ArchetypeMode } from "../modelArchetypes";
 import { modeForInputs, slotCountsForMode } from "../modelArchetypes/modeForInputs";
 import { effectiveModeParams } from "../modelArchetypes/modeParams";
 import { referenceDemandForRole, referenceDemandsForCandidate, type ReferenceDemand } from "../canvas/edgeAdmission";
@@ -87,7 +87,7 @@ export function describeDraftCanvasLanding(landing: DraftCanvasLanding | undefin
       : "";
     const edgeCount = landing.edges?.length ?? 0;
     const linked = edgeCount > 0
-      ? ` ${edgeCount} anchor-to-video connection${edgeCount === 1 ? " is" : "s are"} on the canvas, so each video shot waits for its anchor cards to be frozen ("Confirm look") before it is sent; do not draw those connections again.`
+      ? ` ${edgeCount} anchor-to-video connection${edgeCount === 1 ? " is" : "s are"} on the canvas; do not draw those connections again.`
       : "";
     return `The draft is saved AND is already on the canvas: ${landing.nodes.length} node${landing.nodes.length === 1 ? "" : "s"} exist for it now (${ids}) and the user can see them. This edit did not start generation or incur a charge. Do not tell the user the canvas has no nodes, and do not create the same nodes again with canvas tools; edit the draft with update_shots and the nodes follow.${linked}${partial}`;
   }
@@ -297,8 +297,12 @@ export function summarizeDraftedShotsForModel(result: unknown, operationId?: str
   const editDiffByShot = new Map(editedShots.map(entry => [entry.shotId, entry]));
   const lines = rows ? rows.map(row => {
     const model = row.modelId && row.providerId ? modelHandleOf({ vendor: row.providerId, modelId: row.modelId }) : row.modelId ?? "not selected";
+    // 真会跑的那一档：行上点了哪档就是哪档，没点就如实说是这个模型的默认档。
+    const picked = { variantId: row.variantId, modelId: row.modelId };
+    const archetype = row.modelId ? resolveModelArchetype({ modelKey: row.modelId, vendorKey: row.providerId }, { variant: picked }) : null;
+    const variant = archetype && resolveArchetypeVariant(archetype, picked)?.id;
     const facts = [
-      `model=${model}`, row.modeId && `mode=${row.modeId}`, row.aspect && `aspect=${row.aspect}`,
+      `model=${model}`, variant && `variant=${variant}${row.variantId ? "" : " (model default)"}`, row.modeId && `mode=${row.modeId}`, row.aspect && `aspect=${row.aspect}`,
       row.durationSec && `durationSec: ${row.durationSec}`, `references=${row.references}`, row.anchors && `linkedCards=${row.anchors}`,
       `savedParams={${formatParamPairs(Object.entries(row.parameters))}}`,
     ];

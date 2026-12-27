@@ -1,0 +1,66 @@
+{
+  "aliasBoundInput": null,
+  "alsoCovers": null,
+  "contractId": "skill.read",
+  "description": "Search Nomi's prompt library and creator skill catalog by keyword, returning up to five compact entries with title, snippet, source and license. When looking for reference prompt recipes, camera moves, styles or creator skills matching the user's goal before drafting prompts or reading a full skill file. It searches reference prompts and skill summaries, not project media (look_at_media) or model specs (list_models); to store a new skill use save_skill, and load a matched skill's full file with the read tool. query is the search phrase; optional kind (image, video or skill) and model narrow the matches; optional language (zh-CN or en) boosts matching entries in ranking without filtering. Nothing changes; it only reads.",
+  "effect": "read",
+  "effectGroups": null,
+  "examples": [
+    {
+      "arguments": {
+        "kind": "video",
+        "query": "turntable"
+      },
+      "when": "Search video prompt recipes for product turntable:"
+    }
+  ],
+  "execution": {
+    "timeoutMs": 30000
+  },
+  "internalGroup": "skills",
+  "mcpTransportFields": null,
+  "name": "search_library",
+  "nextAction": "none",
+  "profileReason": "headlessHost",
+  "profiles": [
+    "internal"
+  ],
+  "promptGuidelines": null,
+  "promptSnippet": "Search Nomi's prompt library and creator skill catalog by keyword, returning up to five compact entries with title, snippet, source and license.",
+  "publishedJsonSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "kind": {
+        "description": "Optional filter: image, video or skill.",
+        "enum": [
+          "image",
+          "video",
+          "skill"
+        ],
+        "type": "string"
+      },
+      "language": {
+        "description": "Optional preferred language (zh-CN or en). Only boosts matching entries in ranking; never filters results out. Omit to follow the query or active UI language.",
+        "enum": [
+          "zh-CN",
+          "en"
+        ],
+        "type": "string"
+      },
+      "model": {
+        "description": "Optional model keyword to narrow recipes or skills (for example Seedance or GPT Image 2).\nmaxLength=120.",
+        "pattern": "\\S",
+        "type": "string"
+      },
+      "query": {
+        "description": "Keywords describing the subject, camera move, style, recipe or creator skill to find.\nmaxLength=200.",
+        "pattern": "\\S",
+        "type": "string"
+      }
+    },
+    "required": [
+      "query"
+    ],
+    "type": "object"
+  }
+}

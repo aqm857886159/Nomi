@@ -203,9 +203,9 @@ describe('set_clip_properties', () => {
   it('一条里裁头、定长、调音量、取景一起写；另一条只调音量，别的一样不动', async () => {
     await edit('set_clip_properties', { items: [{ clipId: 'clip-a', trimStartFrames: 40, durationFrames: 90, ripple: true, gainDb: -6, fit: 'cover' }, { clipId: 'clip-b', gainDb: -12 }] })
     expect(clips()).toEqual(['clip-a 0-90', 'clip-b 90-210', 'clip-c 210-330'])
-    expect(item('clip-a')).toMatchObject({ offsetStartFrame: 40, audio: { gainDb: -6 }, framing: { fit: 'cover' } })
+    expect(item('clip-a')).toMatchObject({ offsetStartFrame: 40, audio: { gainDb: -6 }, framings: { '16:9': { fit: 'cover' } } })
     expect(item('clip-b')).toMatchObject({ audio: { gainDb: -12 } })
-    expect(item('clip-b')?.framing).toBeUndefined()
+    expect(item('clip-b')?.framings).toBeUndefined()
   })
 
   it('素材不够长不算错：能给多少给多少，回执说清差在哪', async () => {
@@ -228,7 +228,7 @@ describe('swap_clip_media', () => {
   it('同一条素材换一段放，调好的音量和取景还在', async () => {
     await edit('set_clip_properties', { items: [{ clipId: 'clip-a', gainDb: -6, fit: 'cover' }] })
     await edit('swap_clip_media', { clipId: 'clip-a', sourceStartFrame: 210 })
-    expect(item('clip-a')).toMatchObject({ startFrame: 0, endFrame: 240, offsetStartFrame: 210, offsetEndFrame: 0, audio: { gainDb: -6 }, framing: { fit: 'cover' } })
+    expect(item('clip-a')).toMatchObject({ startFrame: 0, endFrame: 240, offsetStartFrame: 210, offsetEndFrame: 0, audio: { gainDb: -6 }, framings: { '16:9': { fit: 'cover' } } })
   })
 
   it('视频换成图片、再换回视频：都在原来的位置', async () => {
@@ -257,6 +257,18 @@ describe('转场和文字', () => {
     expect(timeline().transitions).toEqual([expect.objectContaining({ ...seam, type: 'dissolve', durationFrames: 15 })])
     await edit('set_transitions', { items: [{ ...seam, type: 'cut' }] })
     expect(timeline().transitions ?? []).toEqual([])
+  })
+
+  it('字幕单改颜色保留预设，换预设清除旧颜色', async () => {
+    const preset = 'punch-yellow-stroke'
+    const { changed } = await edit('add_texts', { texts: [{ text: '灯亮了', startFrame: 300, endFrame: 330, style: 'caption', preset, color: '#123456' }] })
+    const clipId = changed[0].clipId
+    const look = () => timeline().textClips.find(clip => clip.id === clipId)?.look
+    expect(look()).toEqual({ preset, color: '#123456' })
+    await edit('update_texts', { items: [{ clipId, color: '#abcdef' }] })
+    expect(look()).toEqual({ preset, color: '#abcdef' })
+    await edit('update_texts', { items: [{ clipId, preset: 'soft-glow-nobg' }] })
+    expect(look()).toEqual({ preset: 'soft-glow-nobg' })
   })
 
   it('加两条字幕：各有各的编号，回执给出来，拿着就能改；只写了高低的，左右还在正中', async () => {

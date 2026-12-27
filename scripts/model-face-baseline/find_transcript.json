@@ -1,0 +1,56 @@
+{
+  "aliasBoundInput": {
+    "operation": "find_transcript"
+  },
+  "alsoCovers": null,
+  "contractId": "transcript.read",
+  "description": "Search cached transcripts for spoken phrases and return matching frame ranges. You need when a word or phrase was spoken in project media. Not for paging dialogue (use read_transcript) or media files (use look_at_media). Non-empty query; optional sourceAssetId and maxMatches (default 20). Nothing changes; it only reads.",
+  "effect": "read",
+  "effectGroups": null,
+  "examples": [
+    {
+      "arguments": {
+        "query": "price"
+      },
+      "when": "Find spoken phrase:"
+    }
+  ],
+  "execution": {
+    "timeoutMs": 30000
+  },
+  "internalGroup": "media",
+  "mcpTransportFields": null,
+  "name": "find_transcript",
+  "nextAction": "none",
+  "profileReason": null,
+  "profiles": null,
+  "promptGuidelines": [
+    "Read before you write: use only IDs read in this conversation."
+  ],
+  "promptSnippet": "Search cached transcripts for spoken phrases and return matching frame ranges.",
+  "publishedJsonSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "maxMatches": {
+        "description": "Max matches to return (default 20, max 50).",
+        "maximum": 50,
+        "minimum": 1,
+        "type": "integer"
+      },
+      "query": {
+        "description": "Phrase or keyword to find in spoken dialogue.\nmaxLength=200.",
+        "pattern": "\\S",
+        "type": "string"
+      },
+      "sourceAssetId": {
+        "description": "Media asset ID from look_at_media; omit for primary media.\nmaxLength=160.",
+        "pattern": "\\S",
+        "type": "string"
+      }
+    },
+    "required": [
+      "query"
+    ],
+    "type": "object"
+  }
+}

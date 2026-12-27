@@ -1,10 +1,11 @@
 import { z } from "zod";
 import { changedFields, checkSeenWrite, stamp, type Edit, type EditReader, type Evidence, type Observation, type Target } from './seenWrite'
 import { DEFAULT_TEXT_FONT_ID, DEFAULT_TEXT_POSITION, framingSchema, textLayoutSchema } from "./timelineVisuals";
+import { TRANSITION_TYPES } from "../timeline/transitionTypes";
 import { timelineOperationSchema } from "../timeline/timelineOperations";
 
 import type { CapabilityContract } from "./capabilityContract";
-import { drawnPictureSchema, filmFindingSchema, filmPictureSchema, noPicture } from "./filmSheet";
+import { drawnPictureSchema, filmFindingSchema, noPicture } from "./filmSheet";
 
 export { timelineOperationRequirements, timelineOperationSchema } from "../timeline/timelineOperations";
 
@@ -114,7 +115,6 @@ const previewFacts = {
   findingsOmitted: nonNegativeFrameSchema,
   unfinished: z.string().min(1).optional(),
 };
-export const previewMetadataSchema = z.object({ ...previewFacts, picture: filmPictureSchema }).strict();
 export const previewResultSchema = z.object({ ...previewFacts, picture: drawnPictureSchema }).strict();
 
 /** 图单独给，其余原样给。收不了图的模型照样拿到逐段结果，并且看得出这次没给图。 */
@@ -224,7 +224,7 @@ const projectedTransitionSchema = z
   .object({
     fromClipId: canonicalIdSchema,
     toClipId: canonicalIdSchema,
-    type: z.enum(["cut", "dissolve", "fade", "match_cut", "whip_pan"]),
+    type: z.enum(TRANSITION_TYPES),
     durationFrames: z.number().int().safe().positive().optional(),
   })
   .strict();

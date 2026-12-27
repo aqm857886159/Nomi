@@ -1,0 +1,230 @@
+{
+  "$comment": "旧案重放：check:rule-aliases 拿真出过的事核规矩有没有删过头。cases 每行一个旧案：现在归哪条规则、靠哪句话、哪个执行点拦；locked 是钱、存盘、密钥、发版、停下问用户这几类句子。改字可以，同一个改动里把这里的句子一起换；规则没了、句子没了、档位降了、执行点没了都红。",
+  "cases": [
+    {
+      "case": "docs/fixes/2026-12-20-h5-026-security-plaintext-grant-spend.root-cause.json",
+      "rule": "IA",
+      "says": [
+        "只给四类改动（碰钱、长跑、可打断、新界面）",
+        "写的人不评自己"
+      ],
+      "caughtBy": "coordinator-tool:scripts/merge-preflight.mjs",
+      "level": "always",
+      "why": "钱和密钥：正式包能明文存密钥、界面能自己签花钱授权。改动路径判成长跑加花钱两类，没有独立验收合不进去"
+    },
+    {
+      "case": "docs/fixes/2026-12-24-chosen-model-is-sent.root-cause.json",
+      "rule": "P3",
+      "says": [
+        "修用户问题按他的流程与同等真实条件",
+        "修前复现、修后确认"
+      ],
+      "caughtBy": "gate:check:pr-judgement",
+      "level": "always",
+      "why": "花钱走错模型：选了自接模型，请求却发给默认那家。用户发现的，正文没有真实场景复现五行就红；路径同时判成长跑，要独立验收"
+    },
+    {
+      "case": "docs/fixes/2026-12-25-site-release-downloads.root-cause.json",
+      "rule": "P3",
+      "says": [
+        "修用户问题按他的流程与同等真实条件"
+      ],
+      "caughtBy": "gate:check:pr-judgement",
+      "level": "always",
+      "why": "发版：安装包和官网写的系统要求对不上。用户发现的，同样要按他的流程复现再确认"
+    },
+    {
+      "case": "docs/fixes/2026-12-24-canvas-log-as-is.root-cause.json",
+      "rule": "P1",
+      "says": [
+        "删前先答老用户怎么过"
+      ],
+      "caughtBy": "gate:check:pr-judgement",
+      "level": "always",
+      "why": "存盘：强退后重开，图和提示词都坏了还存回项目。改动路径判成数据格式，要交老项目升级证据"
+    },
+    {
+      "case": "docs/fixes/2026-12-24-text-node-keeps-every-format.root-cause.json",
+      "rule": "P2",
+      "says": [
+        "先写依赖结果的一方要做成什么",
+        "可复发、高风险、逃逸的交根因合同"
+      ],
+      "caughtBy": "gate:check:root-cause-contracts",
+      "level": "always",
+      "why": "存盘：带表格的文字变空白，再打一个字原文就没了。合同要写清同类入口和造不出来的办法"
+    },
+    {
+      "case": "docs/fixes/2026-12-23-outside-write-single-entrance.root-cause.json",
+      "rule": "R33",
+      "says": [
+        "同一概念同一时段只归一条 lane",
+        "谁说了算在设计卡 ★2 格动手前回答"
+      ],
+      "caughtBy": "gate:check:concept-owners",
+      "level": "l2",
+      "why": "存盘：外部助手写的内容被自动保存盖掉，因为归窗口管还是归盘上管没有唯一主人"
+    },
+    {
+      "case": "docs/fixes/2026-12-24-image-model-options.root-cause.json",
+      "rule": "R5.1",
+      "says": [
+        "先按官方现役文档把能力列全",
+        "接入 PR 交矩阵"
+      ],
+      "caughtBy": "gate:check:pr-judgement",
+      "level": "l2",
+      "why": "模型能力：能选到官方不收的尺寸，也选不了张数。能力矩阵不全就红"
+    },
+    {
+      "case": "docs/fixes/2026-12-20-mcp-sdk-session-parity.root-cause.json",
+      "rule": "R5.4",
+      "says": [
+        "先出四列表"
+      ],
+      "caughtBy": "gate:check:framework-boundary",
+      "level": "l2",
+      "why": "接框架：同一个 SDK 两个入口各装各的，一个漏了记账、一个语言不对"
+    },
+    {
+      "case": "docs/fixes/2026-12-23-installer-legacy-electron-files.root-cause.json",
+      "rule": "R22",
+      "says": [
+        "认不出的路径默认跑全量"
+      ],
+      "caughtBy": "gate:scripts/validation-policy.mjs",
+      "level": "l2",
+      "why": "发版：升级后留下旧版文件。安装脚本路径认不出分类，按最严的跑，安装包检查抓到"
+    },
+    {
+      "case": "docs/fixes/2026-12-25-batch-repeated-failure-220.root-cause.json",
+      "rule": "RW",
+      "says": [
+        "同一条线派第 3 轮及以上修补",
+        "先写特征测试钉住现状"
+      ],
+      "caughtBy": "gate:scripts/check-direction-trailer.mjs",
+      "level": "l2",
+      "why": "反复修：同一处一周内连着修，没有方向复盘就提交不了"
+    },
+    {
+      "case": "docs/fixes/2026-12-15-i18n-en-count-plural-guard.root-cause.json",
+      "rule": "R15",
+      "says": [
+        "两轨都要真截图"
+      ],
+      "caughtBy": "gate:check:i18n",
+      "level": "l2",
+      "why": "双语：英文界面写出 1 images"
+    },
+    {
+      "case": "docs/fixes/2026-12-12-autosave-playhead-perf.root-cause.json",
+      "rule": "P5",
+      "says": [
+        "★7 性能"
+      ],
+      "caughtBy": "gate:check:perf-scenarios",
+      "level": "always",
+      "why": "性能：大项目自动保存反复整份读写。改动路径判成性能，要交场景数字"
+    },
+    {
+      "case": "docs/fixes/2026-12-22-self-written-capacity-merge-preflight.root-cause.json",
+      "rule": "P0",
+      "says": [
+        "自写必登记，理由只认领域约束"
+      ],
+      "caughtBy": "gate:check:self-written",
+      "level": "always",
+      "why": "自写：自写清单悄悄涨过上限，合并那一刻才发现"
+    }
+  ],
+  "locked": [
+    {
+      "rule": "P1",
+      "level": "always",
+      "says": [
+        "删前先答老用户怎么过"
+      ]
+    },
+    {
+      "rule": "P3",
+      "level": "always",
+      "says": [
+        "免费演练 → 小批量试 → 全量",
+        "单次硬上限",
+        "重跑前先查清根因、验产物含修复标记",
+        "创作者花钱只认逐批令牌 `spendConfirmGrant`",
+        "密钥存系统 `safeStorage`",
+        "评测密钥只放本机受保护环境文件，不进仓"
+      ]
+    },
+    {
+      "rule": "P5",
+      "level": "always",
+      "says": [
+        "由没写这份改动的人批（作者不能自己签）"
+      ]
+    },
+    {
+      "rule": "AUTO",
+      "level": "always",
+      "says": [
+        "定位和产品方向",
+        "删功能；发版；对外发的内容（含官网改版）",
+        "花钱超出批过的数",
+        "要用他的账号",
+        "删他的数据等收不回的事",
+        "和他亲口说过、点过头的相反",
+        "推翻他点过头的图",
+        "两次拍板对不上"
+      ]
+    },
+    {
+      "rule": "PAR",
+      "level": "always",
+      "says": [
+        "禁直推 `main`",
+        "禁 reset、压缩、force-push"
+      ]
+    },
+    {
+      "rule": "COORD",
+      "level": "always",
+      "says": [
+        "只开 PR、不自己合并"
+      ]
+    },
+    {
+      "rule": "R11",
+      "level": "always",
+      "says": [
+        "合并只认 CI 绿",
+        "任一收据红立停交人定修或回滚",
+        "需覆盖 merge SHA 的 `delivery:verify-merged` 收据"
+      ]
+    },
+    {
+      "rule": "RW",
+      "level": "l2",
+      "says": [
+        "由另一台机器上没写这份的伙伴复核后定",
+        "碰到 AUTO 停下清单里的照旧问用户"
+      ]
+    },
+    {
+      "rule": "R5.1",
+      "level": "l2",
+      "says": [
+        "未获授权不发起付费生成"
+      ]
+    },
+    {
+      "rule": "SECRET",
+      "level": "l2",
+      "says": [
+        "禁 --no-verify、禁 git add -f，敏感数据不进 git",
+        "提交前敏感数据扫描不得绕过"
+      ]
+    }
+  ]
+}

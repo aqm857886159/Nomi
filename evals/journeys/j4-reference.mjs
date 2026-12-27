@@ -3,6 +3,7 @@ import path from "node:path";
 import { check } from "../lib/journeyRunner.mjs";
 import { backToLibrary } from "../../tests/ux/_shell.mjs";
 import { createBlankProject, waitForPersistedCanvas } from "../lib/isoApp.mjs";
+import { uploadThroughPlus } from "../../tests/ux/_composerPlus.mjs";
 import { requireRealMediaAssets } from "../../tests/ux/fixtures/realMedia.mjs";
 
 // 用到时才取登记素材：旅程注册表的契约测试也导入本模块，那里（含 CI）没有 NOMI_REAL_MEDIA_DIR。
@@ -80,11 +81,7 @@ export default {
         await modeOptions.nth(1).click();
         await ctx.win.keyboard.press("Escape");
         await waitForPersistedCanvas(ctx.win, ctx.projectDir, { settleMs: 500, timeoutMs: 8_000 });
-        const addReference = composer.locator('[data-reference-add-entry="true"], [data-asset-add-tile="true"]').first();
-        await addReference.click({ timeout: 8_000 });
-        const picker = ctx.win.getByTestId("asset-picker");
-        await picker.waitFor({ state: "visible", timeout: 8_000 });
-        await picker.locator('input[type="file"][aria-label="上传本地文件"]').setInputFiles(realImage());
+        await uploadThroughPlus(composer, realImage(), "参考行的「+」");
         await waitForPersistedCanvas(ctx.win, ctx.projectDir, { settleMs: 1_000, timeoutMs: 30_000 });
         await ctx.win.waitForTimeout(2_000);
       },
