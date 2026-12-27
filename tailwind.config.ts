@@ -493,8 +493,8 @@ const workbenchBasePlugin = plugin(({ addBase, addUtilities }) => {
     },
     // 换行规则的唯一主人（2026-12-13）：根上这一条 `text-wrap: balance`，会继承，应用里所有文字自动带上，
     // 各组件、token 类、Mantine 主题都不再单独写。不用 pretty：Chromium 对中文只避免末行剩 1 个字，剩 2 个字照样出现；
-    // 超过 6 行的段落 Chromium 自动退回普通换行。还在变的文字（输入框、可编辑区、流式中的模型输出）与等宽块不平衡，
-    // 名单只有一份：src/design/unbalancedText.json（量具也读它；流式中按 data-streaming 状态属性判）。例外只关「平衡」（text-wrap-style），不碰「换不换行」（text-wrap-mode）：
+    // 超过 6 行的段落 Chromium 自动退回普通换行。还在变的文字（输入框、可编辑区、流式中的思考与写作）、要读的长文（助手的回答）与等宽块不平衡，
+    // 名单只有一份：src/design/unbalancedText.json（量具也读它）。例外只关「平衡」（text-wrap-style），不碰「换不换行」（text-wrap-mode）：
     // 写简写 `text-wrap: wrap` 会把 nowrap / 截断父级里的行内 <code>、可编辑区一并改成可换行，单行省略的地方就折成多行。
     body: {
       'text-wrap': 'balance',
