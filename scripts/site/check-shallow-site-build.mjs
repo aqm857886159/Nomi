@@ -5,7 +5,7 @@
 //   1. 构建与活演示 / Workers 25 MiB 单文件上限检查全部通过；
 //   2. 已跟踪源码与字节表零漂移、无逃逸 .gitignore 的未跟踪文件；
 //   3. 关键部署产物齐全且站内链接与双语 hreflang / sitemap 门岗通过；
-//   4. 仅 CI 或 --verify-rebuild 在同平台重建教程、页面和 sitemap，生成产物逐字一致（pagefind-entry.json 按 JSON 深比较）。
+//   4. 仅 CI 或 --verify-rebuild 在同平台复验教程、页面和 sitemap，生成产物逐字一致（pagefind-entry.json 按 JSON 深比较）。
 import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
@@ -82,6 +82,9 @@ export function evaluateShallowMarketingStatus({ statusLines = [] } = {}) {
   const unexpected = statusLines.map((line) => line.replace(/\r$/, '')).filter((line) => line.trim())
   return { ok: unexpected.length === 0, unexpected }
 }
+
+// build:site 已用 build-marketing-site.mjs --check 再渲染页面、逐份对照落盘内容。
+export const REBUILD_SCRIPTS = Object.freeze(['scripts/build-marketing-docs.mjs', 'scripts/build-marketing-sitemap.mjs'])
 
 export function shouldVerifyRebuild(env, argv) {
   return env.GITHUB_ACTIONS === 'true' || env.WORKERS_CI === '1' || argv.includes('--verify-rebuild')
@@ -284,7 +287,7 @@ export function verifyShallowSiteBuild({ repoRoot = REPO_ROOT, log = console.log
 
     // 4. 同平台重新生成教程及其 JS、CSS 和搜索索引，再与首次发布包比较。
     const firstSnapshot = snapshotGeneratedMarketing(cloneDir)
-    for (const script of ['scripts/build-marketing-docs.mjs', 'scripts/build-marketing-site.mjs', 'scripts/build-marketing-sitemap.mjs']) {
+    for (const script of REBUILD_SCRIPTS) {
       const rebuild = spawnSync(process.execPath, [script], {
         cwd: cloneDir,
         env: cfEnv,

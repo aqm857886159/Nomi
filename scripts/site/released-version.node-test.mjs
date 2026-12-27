@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { cleanupTestTemp, makeTempDir } from '../_test-temp.mjs'
 import { loadReleaseEntries, readCommittedReleaseDates } from '../marketing/changelog-page.mjs'
 import { shouldRunSiteDeployRebuild } from '../validation-policy.mjs'
-import { buildCloudflareBuildEnv, compareBuildSnapshots, evaluateShallowMarketingStatus, shouldVerifyRebuild, snapshotGeneratedMarketing } from './check-shallow-site-build.mjs'
+import { REBUILD_SCRIPTS, buildCloudflareBuildEnv, compareBuildSnapshots, evaluateShallowMarketingStatus, shouldVerifyRebuild, snapshotGeneratedMarketing } from './check-shallow-site-build.mjs'
 import { refreshSiteReleases } from './refresh-releases.mjs'
 import { isReleasedForSite, latestStableVersion, readSiteRelease } from './released-version.mjs'
 
@@ -254,6 +254,19 @@ test('本地不复建，只有 CI 和显式发布检查才复建', () => {
   assert.equal(shouldVerifyRebuild({ GITHUB_ACTIONS: 'true' }, ['--if-needed']), true)
   assert.equal(shouldVerifyRebuild({ WORKERS_CI: '1' }, []), true)
   assert.equal(shouldVerifyRebuild({}, ['--verify-rebuild']), true)
+})
+
+test('发布模拟保留页面逐份校验，教程、页面和站点地图各执行两遍', () => {
+  const build = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).scripts['build:site']
+  const steps = build.split('&&').map((step) => step.trim().replace(/^node\s+/, ''))
+  const renders = [...steps, ...REBUILD_SCRIPTS].filter((step) => step.startsWith('scripts/build-marketing-'))
+  assert.deepEqual(renders.filter((step) => step.startsWith('scripts/build-marketing-site.mjs')), [
+    'scripts/build-marketing-site.mjs',
+    'scripts/build-marketing-site.mjs --check',
+  ])
+  for (const script of ['scripts/build-marketing-docs.mjs', 'scripts/build-marketing-sitemap.mjs']) {
+    assert.equal(renders.filter((step) => step === script).length, 2, script)
+  }
 })
 
 test('教程构建快照识别脚本或样式丢失、索引及二进制逐字节漂移', () => {
