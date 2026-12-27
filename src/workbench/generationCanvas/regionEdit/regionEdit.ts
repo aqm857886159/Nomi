@@ -136,7 +136,7 @@ function blobToDataUrl(blob: Blob): Promise<string> {
 
 /** 只有几条直边、和原图同尺寸的 PNG，几 KB；异步编码不冻主线程，就地带着走，不落进项目素材。 */
 export async function paintToPng(paint: ArchetypeRegionEdit['paint'], rect: RegionRect, size: PixelSize): Promise<string> {
-  let blob: Blob | null = null
+  let blob: Blob | null
   if (typeof OffscreenCanvas !== 'undefined') {
     const offscreen = new OffscreenCanvas(size.width, size.height)
     const context = offscreen.getContext('2d')
