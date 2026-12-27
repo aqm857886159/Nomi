@@ -2,13 +2,14 @@ import { awaitWithAbortSignal, createLaneInputAdmission } from './laneInputAdmis
 // Agent lane · 一个项目的多条对话（方案 §2.2 G2「多线程 = 多 lane」）
 //
 // 一条对话 = 一条 pi `SessionManager` v3 会话，住在 `<project>/.nomi/agent-sessions/--nomi-lane-<名字>--/` 下。
-//   · 列表 = `listLaneSessions`（只读每个文件的表头，不读转录）
+//   · 列表 = `listLaneSessions`（只读每个文件的表头和他说的第一句话，不读整份转录）
 //   · 新建 = `openLaneSession`（`SessionManager.create`）
 //   · 删除 = `deleteLaneSession`
 // 项目只另存当前选择的 laneName/sessionId 指针；恢复时必须重新对上盘上的真实会话列表。
 import type {
-  LaneCommand, LaneCommandOutcome, LaneHandle, LaneSummary, LaneWorkspaceHandle, LaneWorkspaceProjection,
+  LaneCommand, LaneCommandOutcome, LaneHandle, LaneProjection, LaneSummary, LaneWorkspaceHandle, LaneWorkspaceProjection,
 } from '../shared/agentLane/laneContracts.js';
+import { conversationTitle } from '../shared/agentLane/conversationTitle.js';
 import { openLaneHistory } from './laneHistory.mjs';
 import { deleteLaneSession, listLaneSessions, openLaneSession } from './laneSession.mjs';
 import type { OpenLaneOptions } from './laneRuntimePort.js';
@@ -70,7 +71,8 @@ export async function openLaneWorkspace(
     throw error;
   }
   let lanes: readonly LaneSummary[] = composeLanes();
-  let projection: LaneWorkspaceProjection = withSpend({ lanes, active: active.projection() });
+  const opening = active.projection();
+  let projection: LaneWorkspaceProjection = withSpend({ lanes: lanesWithActiveTitle(opening), active: opening });
   let unsubscribeActive = active.subscribe(() => publish());
 
   function composeLanes(): readonly LaneSummary[] {
@@ -93,7 +95,8 @@ export async function openLaneWorkspace(
 
   function publish(): void {
     if (closed || structuralPending) return;
-    projection = withSpend({ lanes, active: active.projection() });
+    const snapshot = active.projection();
+    projection = withSpend({ lanes: lanesWithActiveTitle(snapshot), active: snapshot });
     for (const listener of listeners) listener(projection);
   }
 
@@ -170,7 +173,22 @@ export async function openLaneWorkspace(
       sessionId: summary.sessionId,
       createdAt: summary.createdAt,
       updatedAt: summary.updatedAt,
+      ...(summary.title === undefined ? {} : { title: summary.title }),
     }));
+  }
+
+  /** 正在聊的这条刚说了第一句：盘上那份列表是切换时读的，名字从眼前的对话里补上，不为它再读一遍盘。 */
+  function lanesWithActiveTitle(snapshot: LaneProjection): readonly LaneSummary[] {
+    const untitled = lanes.find((lane) => lane.laneName === active.laneName && lane.title === undefined);
+    if (!untitled) return lanes;
+    for (const part of snapshot.parts) {
+      if (part.kind !== 'user') continue;
+      const title = conversationTitle(part.text, Boolean(part.attachments?.length));
+      if (title === undefined) continue;
+      lanes = lanes.map((lane) => lane === untitled ? { ...lane, title } : lane);
+      break;
+    }
+    return lanes;
   }
 
   async function switchTo(laneName: string, nextOptions = options, persistOptions?: { createLane?: boolean }): Promise<void> {
