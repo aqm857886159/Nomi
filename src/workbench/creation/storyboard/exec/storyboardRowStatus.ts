@@ -9,7 +9,7 @@ import { isAnchorFrozen } from '../../../../../electron/shared/canvas/anchorBibl
 import { hasUsableResult, storyboardRowScopeItem } from '../../../generationCanvas/runner/generationScopeFacts'
 import { classifyGenerationScope } from '../../../../../electron/shared/agentCapabilities/generationShotScope'
 import { missingRequiredSlots, plannedFirstFrameSlot, referencedVisualAnchors, resolveShotArchetypeMode, shotBindsAnchor, shotModelChoice } from '../shotRow/shotRowModel'
-import { findAnchorNode, findShotKeyframeNode, findShotNode } from './storyboardNodeBinding'
+import { findAnchorNode, findShotKeyframeNode, findShotNode, storedAnchorImage } from './storyboardNodeBinding'
 import { findModelOptionByIdentifier } from '../../../../config/modelOptionResolvers'
 import { peekVendorPreferenceOrder } from '../../../common/useVendorPreference'
 
@@ -292,6 +292,7 @@ export type AnchorCardRuntime = {
 export function deriveAnchorCardRuntimes(input: {
   plan: StoryboardPlan
   designId: string
+  projectId?: string | null | undefined
   nodes: readonly GenerationCanvasNode[]
 }): AnchorCardRuntime[] {
   const { plan, designId, nodes } = input
@@ -306,7 +307,7 @@ export function deriveAnchorCardRuntimes(input: {
       anchor,
       node,
       visual,
-      resultUrl: resultDisplayUrl(node),
+      resultUrl: node ? resultDisplayUrl(node) : visual ? storedAnchorImage(anchor, input.projectId) : null,
       generating,
       failed,
       recoverable,

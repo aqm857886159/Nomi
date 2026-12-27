@@ -1,5 +1,5 @@
 <!-- 本文件由 scripts/gen-agents-md.mjs 从 CLAUDE.md 自动生成，请勿手改。 -->
-<!-- 改纪律请改 docs/engineering/rules.json，再跑 node scripts/gen-rules-view.mjs；check:agents-sync 在 gates 链里拦漂移。 -->
+<!-- 改纪律请改 docs/engineering/rules.json，再跑 node scripts/gen-rules-view.mjs；提交时会照 CLAUDE.md 重写本文件，手写的字留不住。 -->
 # Nomi — 工程纪律
 
 本地优先 AI 视频创作工作台（通用；对外先说给接单做 AI 广告片的人）：Electron + React 19 + Zustand + React Flow + pi。设计系统 `Design.md` + `src/design/`。

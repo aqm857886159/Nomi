@@ -112,16 +112,8 @@ import { writeAsset } from "../assets/projectAssetStore";
 import { projectDirById, readProject, saveProject } from "../projects/repository";
 import { readTranscriptResultSchema } from "../shared/agentCapabilities/transcriptRead";
 import { deconstructVideo } from "./deconstructVideo";
-import {
-  TranscriptServiceError,
-  findTranscript,
-  projectTranscriptSegments,
-  readTranscript,
-  resetTranscriptCacheForTests,
-  runTranscription,
-  secondsToFrame,
-  transcribeVideo,
-} from "./understanding";
+import { TranscriptServiceError, findTranscript, readTranscript, resetTranscriptCacheForTests, runTranscription, transcribeVideo } from "./understanding";
+import { projectTranscriptSegments, secondsToFrame } from "./transcriptCache";
 
 const LEG = { vendorKey: "local-speech", modelKey: "whisper-cpp-local" };
 /** 已经点过头的那一单：发这一份，照真的准入走一遍。 */
@@ -204,7 +196,7 @@ afterEach(() => {
 });
 
 describe("understanding.ts · single transcription owner", () => {
-  it("keeps the canonical seconds -> frame conversion consistent across frame rates", () => {
+  it("keeps the seconds -> frame conversion consistent across frame rates", () => {
     expect(secondsToFrame(2.5, 30)).toBe(75);
     expect(secondsToFrame(2.5, 24)).toBe(60);
     expect(secondsToFrame(-1, 30)).toBe(0);

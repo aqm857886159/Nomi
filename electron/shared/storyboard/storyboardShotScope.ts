@@ -109,10 +109,10 @@ const FILM_DEFAULTS: readonly FilmDefaultSpec[] = [
     placeable: (value, controls) => placeAspectRatio({ aspect_ratio: value }, controls).outcome === 'placed' },
 ]
 
-/** 登记在案的整片级参数键（门岗与 UI 说明共用；不要在别处手抄这份清单）。 */
+/** 登记在案的整片级参数键（门岗与 UI 说明共用；不要在别处手抄这份清单）。 @internal 只给测试用 */
 export const FILM_DEFAULT_PARAM_KEYS: readonly string[] = FILM_DEFAULTS.map((spec) => spec.paramKey)
 
-/** 登记在案的整片级 plan 字段名（`check:storyboard-owner` 拿它去核验两处 schema）。 */
+/** 登记在案的整片级 plan 字段名（`check:storyboard-owner` 拿它去核验两处 schema）。 @internal 只给测试用 */
 export const FILM_DEFAULT_PLAN_KEYS: readonly string[] = FILM_DEFAULTS.map((spec) => spec.planKey)
 
 /** 这一行**真的**覆盖了整片默认吗（写了、且与默认不同）。底栏那枚胶囊出不出现只看这一条。 */

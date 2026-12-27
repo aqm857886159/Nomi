@@ -39,7 +39,7 @@ import { registerCanvasToolClientId, resolveCanvasToolNodeId } from './clientIdR
 import { previewStoryboardPatchShots, type StoryboardPatchShotsInput } from './storyboardPatchShots'
 import { deliverAgentArtifactToAsset, isTextDeliverableFileType } from './deliverAgentArtifact'
 import i18n from '../../../i18n'
-export { resetClientIdRegistry, resolveCanvasToolNodeId } from './clientIdRegistry'
+export { resolveCanvasToolNodeId } from './clientIdRegistry'
 
 // 批量创建节点的布局由渲染层 derive，而不是信任 LLM 发来的像素坐标。
 // 实现住在 trajectoryLayout（分层 + 避让 + 网格回退，步距由节点尺寸推导）。

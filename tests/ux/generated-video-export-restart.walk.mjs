@@ -12,6 +12,7 @@ import { expect, screenshotSettled } from './_assert.mjs'
 import { newProjectEntry, switchWorkspace } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
+import { startPreviewExport } from './_previewExport.mjs'
 
 const repoRoot = process.cwd()
 const shotsDir = walkEvidenceDir({ configured: process.env.EVIDENCE_DIR })
@@ -221,7 +222,7 @@ try {
   check(playback.duration > 0 && playback.currentTime > 0 && playback.readyState >= 2, '预览 video 真实加载并播放推进', JSON.stringify(playback))
   await snap(win, 'preview-video-playing')
 
-  await win.locator('[data-export-busy]:visible').first().click({ timeout: stationTimeout() })
+  await startPreviewExport(win)
   let exportPath = null
   for (let i = 0; i < 40 && !exportPath; i += 1) {
     await win.waitForTimeout(1000)

@@ -240,6 +240,7 @@ export function watchMainWindowResponsiveness(window: EventSourceLike): void {
   installed?.watchWindow(window);
 }
 
+/** @internal 只给测试用 */
 export function resetStallMonitorForTests(): void {
   installed?.stop();
   installed = null;

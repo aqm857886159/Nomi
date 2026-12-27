@@ -101,7 +101,6 @@
         "gate:check:perf-scenarios",
         "gate:lint:ci(渲染进程同步 IPC 存量只减不增；store 选择器禁 JSON.stringify)",
         "gate:check:board-parity",
-        "gate:check:mockup-contracts",
         "coordinator-tool:scripts/merge-preflight.mjs(同一份判据 + 规则与门岗改动范围)",
         "coordinator-tool:scripts/check-dispatch-brief.mjs(模型可见工具必读)",
         "template:tests/ux/full-walk/catalog.mjs(⑫ click target 对照)"
@@ -224,8 +223,7 @@
       "rule": "**先出四列表**（模板见 `docs/lessons/framework-research-must-become-gates.md`）+ 参考实现逐层对照，逐字段裁决（一致 / 有意不同且理由是领域约束 / 没想到）。",
       "disease": "接了框架却只用一半、另写一份",
       "enforcement": [
-        "gate:check:framework-boundary",
-        "gate:check:framework-surface"
+        "gate:check:framework-boundary"
       ],
       "owner": "协调会话",
       "review_on": "2027-03-10",

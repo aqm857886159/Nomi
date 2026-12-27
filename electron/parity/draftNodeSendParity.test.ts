@@ -75,7 +75,7 @@ import type { ModelOption } from "../../src/config/models";
 import { buildAgentModelEntries, type AgentModelEntry } from "../../src/workbench/generationCanvas/agent/availableModels";
 import { buildModelEntryIndex } from "../shared/canvas/plannedNodeMeta";
 import { materializeShots } from "../../src/workbench/capability/multiShotCanvasLanding";
-import { resetClientIdRegistry } from "../../src/workbench/generationCanvas/agent/applyCanvasToolCall";
+import { resetClientIdRegistry } from "../../src/workbench/generationCanvas/agent/clientIdRegistry";
 import { useGenerationCanvasStore } from "../../src/workbench/generationCanvas/store/generationCanvasStore";
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from "../../src/workbench/project/projectSessionTestHarness";
 import { resolveRenderedControls } from "../../src/workbench/generationCanvas/nodes/nodeModelArchetype";

@@ -101,12 +101,6 @@ export function modeSlotReach(slots: ReachSlot[], createBody: unknown, combineKe
   return reach;
 }
 
-/** 整个模式在这条渠道上能不能用：所有声明的参考槽都发不出 = 这个模式在这里是空的。 */
-export function modeIsUsable(slots: ReachSlot[], createBody: unknown, combineKey?: string): boolean {
-  if (slots.length === 0) return true; // 纯文生模式没有参考槽，永远可用。
-  return modeSlotReach(slots, createBody, combineKey).some((r) => r !== "none");
-}
-
 /** 一条 create body 能承载的参考类别（供 list_models 逐 mapping 汇报「这个模式带得动什么参考」）。 */
 export type BodyReferenceSupport = {
   /** 能发得出图片参考（首/尾帧、角色图、单图聚合位等任一）。 */

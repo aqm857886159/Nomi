@@ -57,14 +57,3 @@ export function isAnchorFrozen(node: AnchorNodeLike | undefined | null): boolean
   const at = (mark as Record<string, unknown>).at
   return typeof at === 'number' && Number.isFinite(at) && at > 0
 }
-
-/** 身份轴对照基准：优先用 meta.staticFeatures（身份 DNA，比整串 prompt 更准），退化到 prompt。 */
-export function anchorStaticFeatures(
-  node: (AnchorNodeLike & { prompt?: string }) | undefined | null,
-): string {
-  const meta = metaOf(node)
-  const staticFeatures = meta?.[ANCHOR_META_KEYS.staticFeatures]
-  if (typeof staticFeatures === 'string' && staticFeatures.trim()) return staticFeatures.trim()
-  const prompt = node?.prompt
-  return typeof prompt === 'string' ? prompt.trim() : ''
-}

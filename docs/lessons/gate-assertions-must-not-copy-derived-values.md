@@ -71,7 +71,6 @@ derive 版**比原来更强**：还能抓到「意外多暴露了一个工具」
 ## 已接管的部分
 
 - **原则已升进 `CLAUDE.md` 贯穿条**（挨着「derive 不 hardcode」），每轮加载，不必翻本条也会被顶到眼前。
-- **`check:mcp-tool-refs`**（`gates:contracts`，每次都跑）接管了「测试引用了不存在的 MCP 工具名」这一面；故意的未知工具探针须显式标 `unknown-tool-probe`。
 - **`build-delivery-ledger.node-test.mjs`** 的可达性属性测试接管了「committed 生成物是否可合并」，含阳性对照防门岗自身失去分辨力。
 - **`check-quality-gate-workflow.node-test.mjs`** 的类级断言接管了「push 触发 + 取消式并发组必须含 `github.sha`」，扫 `.github/workflows` 全部文件。
 

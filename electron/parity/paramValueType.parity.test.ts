@@ -35,7 +35,8 @@ vi.mock("../capabilityCore/rendererBridge", () => ({
 }));
 
 import { getArchetypeById } from "../shared/modelArchetypes/builtInCatalog";
-import { EVERY_VARIANT, resolveModelArchetype, specializeArchetypeForVendor, type ArchetypeMode, type ModelArchetype } from "../shared/modelArchetypes";
+import { EVERY_VARIANT, resolveModelArchetype, type ArchetypeMode, type ModelArchetype } from "../shared/modelArchetypes";
+import { specializeArchetypeForVendor } from "../shared/modelArchetypes/entry";
 import type { ModelParameterControl } from "../shared/videoCapabilities/types";
 import { admitNumber, admitParamValue } from "../shared/videoCapabilities/paramValue";
 import { modeTransportFor } from "../shared/videoCapabilities/modeTransport";

@@ -27,7 +27,7 @@ import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import type { TiptapDocJson } from '../model/generationCanvasTypes'
 import { projectConnectedTextInputs, withConnectedTextPrompts } from '../runner/connectedTextPrompt'
 import { readGenerationCanvasSnapshot } from './generationCanvasTools'
-import { resetClientIdRegistry } from './applyCanvasToolCall'
+import { resetClientIdRegistry } from './clientIdRegistry'
 import * as coordinator from './proposalUndo'
 
 const receiptHarness = vi.hoisted(() => ({

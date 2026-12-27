@@ -8,7 +8,7 @@ import { buildMaterializeShotsPayload } from '../../../electron/productionRun/mu
 import type { ProductionArtifact, ProductionJob, ProductionRun } from '../../../electron/productionRun/productionRunTypes'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
-import { resetClientIdRegistry } from '../generationCanvas/agent/applyCanvasToolCall'
+import { resetClientIdRegistry } from '../generationCanvas/agent/clientIdRegistry'
 import * as modelLookup from '../generationCanvas/agent/availableModels'
 import * as projectPersistence from '../project/workbenchProjectSession'
 import * as canvasTools from '../generationCanvas/agent/applyCanvasToolCall'

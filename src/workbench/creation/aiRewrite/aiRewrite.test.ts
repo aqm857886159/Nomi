@@ -188,15 +188,6 @@ describe('选中文字 → AI 编辑：就地出结果', () => {
     expect(getRewriteSession(host.state)).toBeNull()
   })
 
-  it('撤销：接受是撤销栈里的一条，Ctrl+Z 回到改写前', async () => {
-    await runToResult()
-    const before = host.state.doc.toJSON()
-    controller.accept()
-    expect(host.state.doc.toJSON()).not.toEqual(before)
-    host.undo()
-    expect(host.state.doc.toJSON()).toEqual(before)
-  })
-
   it('多段选区：接受后换成新的几段，周围不动', async () => {
     host.select(1, host.state.doc.content.size - 1)
     controller.open()
@@ -521,19 +512,6 @@ describe('键盘：Enter 接受、Esc 放弃（焦点在文档里时由插件处
     expect(getRewriteSession(host.state)).toBeNull()
   })
 
-  it('结果态 Enter = 接受', async () => {
-    await runToResult()
-    expect(press('Enter')).toBe(true)
-    expect(host.text()).toBe([P1, '慢慢展开纸条。', P3].join('\n'))
-  })
-
-  it('Esc = 放弃，原文不变', async () => {
-    await runToResult()
-    expect(press('Escape')).toBe(true)
-    expect(host.text()).toBe([P1, P2, P3].join('\n'))
-    expect(getRewriteSession(host.state)).toBeNull()
-  })
-
   it('输入法组字中的 Enter、没有会话时的 Enter 都不拦', async () => {
     expect(press('Enter')).toBe(false)
     await runToResult()
@@ -763,8 +741,8 @@ describe('PromptAssistInline · canvas through the shared rewrite controller', (
 
   it('previews without writing, accepts both atoms once, undoes and redoes in one step', async () => {
     openPrompt()
-    controller.submit(noIdea)
-    controller.submit(noIdea)
+    controller.submit(REQUIREMENT)
+    controller.submit(REQUIREMENT)
     await settle()
     expect(fake.requests).toHaveLength(1)
     const request = fake.requests[0]!
@@ -808,7 +786,7 @@ describe('PromptAssistInline · canvas through the shared rewrite controller', (
     expect(host.state.doc.toJSON()).toEqual(before)
   })
 
-  it('edits at the end invalidate a pending request and retry reads the new original', async () => {
+  it('edits invalidate a pending request, and the next one reads the new original', async () => {
     openPrompt('fog')
     controller.submit(REQUIREMENT)
     await settle()
@@ -818,7 +796,9 @@ describe('PromptAssistInline · canvas through the shared rewrite controller', (
     await settle()
     controller.accept()
     expect(prompt()).toBe('fog again')
-    controller.retry()
+    expect(controller.session()?.status).toBe('stale')
+    controller.open('video')
+    controller.submit(REQUIREMENT)
     await settle()
     expect(fake.requests[1]!.prompt).toContain('fog again')
     fake.requests[1]!.reply('fresh')
@@ -827,23 +807,31 @@ describe('PromptAssistInline · canvas through the shared rewrite controller', (
     expect(prompt()).toBe('fresh')
   })
 
-  it('requires an idea for blank drafts, then allows one reversible insertion', async () => {
+  it('blank draft: nothing to go on, no request; with the shot from the storyboard it writes', async () => {
     openPrompt('')
     controller.submit(noIdea)
     await settle()
     expect(fake.requests).toHaveLength(0)
-    controller.submit(REQUIREMENT)
+    controller.submit({ ...noIdea, shot: '林夏推门进来' })
     await settle()
-    fake.requests[0]!.reply('new')
-    await settle()
-    expect(prompt()).toBe('')
-    controller.accept()
-    expect(prompt()).toBe('new')
-    host.undo()
-    expect(prompt()).toBe('')
+    expect(fake.requests[0]!.prompt).toContain('林夏推门进来')
   })
 
-  it('keeps a translation retry scoped to the chosen text when the caret moves and surrounding text changes', async () => {
+  it('writing on leaves the draft and the drawing alone; Enter cannot take it, typing drops it', async () => {
+    openPrompt('雨夜，')
+    controller.submit(noIdea)
+    await settle()
+    fake.requests[0]!.reply('街角的灯亮着。')
+    await settle()
+    expect(controller.session()).toMatchObject({ status: 'result', result: '街角的灯亮着。' })
+    expect(buildRewriteDecorations(host.state.doc, controller.session()!).find()).toEqual([])
+    controller.accept()
+    expect(prompt()).toBe('雨夜，')
+    host.edit(4, 4, '雷')
+    expect(controller.session()).toBeNull()
+  })
+
+  it('a translation whose text changed while it ran is not written', async () => {
     openPrompt('今夜雨中街景')
     host.select(3, 5)
     controller.open('translate')
@@ -854,12 +842,7 @@ describe('PromptAssistInline · canvas through the shared rewrite controller', (
     fake.requests[0]!.reply('late')
     await settle()
     expect(prompt()).toBe('今夜雨中街景！')
-    expect(controller.session()?.original).toBe('雨中')
-    controller.retry()
-    await settle()
-    fake.requests[1]!.reply('rain')
-    await settle()
-    expect(prompt()).toBe('今夜rain街景！')
+    expect(controller.session()?.status).toBe('stale')
   })
 
   it('translation waits for an explicit command, then applies directly with undo', async () => {

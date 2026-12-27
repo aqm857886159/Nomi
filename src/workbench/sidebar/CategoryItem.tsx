@@ -1,5 +1,5 @@
 import React, { type JSX } from 'react'
-import { useTranslation } from 'react-i18next'
+import TreeNameEditor from './TreeNameEditor'
 import { WORKBENCH_MENU_TRIGGER_OPEN_CLASS } from '../../design'
 import { cn } from '../../utils/cn'
 import { categoryDisplayName, type ProjectCategory } from '../project/projectCategories'
@@ -38,13 +38,8 @@ export default function CategoryItem({
   onDropNode,
   contextMenu,
 }: Props): JSX.Element {
-  const { t } = useTranslation()
   const displayName = categoryDisplayName(category)
   const [dragOver, setDragOver] = React.useState(false)
-  const settledRef = React.useRef(false)
-  React.useEffect(() => {
-    if (editing) settledRef.current = false
-  }, [editing])
 
   const handleDragOver = React.useCallback(
     (event: React.DragEvent<HTMLButtonElement>) => {
@@ -75,38 +70,8 @@ export default function CategoryItem({
   )
 
   if (editing && !collapsed) {
-    const Icon = getCategoryIcon(category.iconName)
-    return (
-      <div className="w-full flex items-center gap-2 px-2 py-1.5 rounded-nomi-sm border border-transparent bg-nomi-accent/10 text-caption">
-        <span className="w-3 shrink-0 text-micro text-nomi-ink-40" aria-hidden>
-          {expanded ? '▾' : '▸'}
-        </span>
-        <Icon size={16} stroke={1.5} className="shrink-0" aria-hidden />
-        <input
-          autoFocus
-          defaultValue={displayName}
-          aria-label={t('sidebar.categoryName')}
-          onFocus={(event) => event.currentTarget.select()}
-          onClick={(event) => event.stopPropagation()}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') {
-              settledRef.current = true
-              onCommitName?.(event.currentTarget.value)
-            } else if (event.key === 'Escape') {
-              settledRef.current = true
-              onCancelEdit?.()
-            }
-          }}
-          onBlur={(event) => {
-            if (!settledRef.current) {
-              settledRef.current = true
-              onCommitName?.(event.currentTarget.value)
-            }
-          }}
-          className="min-w-0 flex-1 bg-transparent border-b border-nomi-ink-40 text-caption text-nomi-ink outline-none"
-        />
-      </div>
-    )
+    return <TreeNameEditor level="category" iconName={category.iconName} expanded={expanded}
+      initialValue={displayName} onCommit={onCommitName} onCancel={onCancelEdit} />
   }
 
   const row = (

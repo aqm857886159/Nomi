@@ -215,9 +215,7 @@ function requiredPositiveInteger(value: unknown): number {
 }
 
 /**
- * C2：这三份比对以前在本文件各列一遍字段，而它们比的都是**已经有 owner 的那两种身份**——
- * `sameOwner` 的六维在 `canvasReadCapturedSnapshotRegistry.ts` 里还有一份逐字相同的副本。
- * 现在都只从 owner import（`shared/surfacePortBinding.ts` / `shared/projectBinding.ts`）。
+ * 这几份比对只从 owner import（`shared/surfacePortBinding.ts` / `shared/projectBinding.ts`），本文件不再各列一遍字段。
  */
 export const sameOwner = sameSurfaceFrameOwner;
 

@@ -11,8 +11,7 @@ import { agentModelEntrySchema } from "../availableModelsSchema";
 
 import { LANE_MODEL_OUTPUT_MAX_BYTES, LANE_MODEL_OUTPUT_MAX_LINES } from "../../agentLane/laneContracts";
 import type { DocumentReadInput } from "../documentRead";
-import { modelArgumentTolerance, noArgumentTolerance } from "../modelArgumentTolerance";
-import { NO_ARGUMENTS_SCHEMA } from "../verbDeclaration";
+import { modelArgumentTolerance } from "../modelArgumentTolerance";
 import type { VerbDeclaration } from "../verbDeclaration";
 import { checkJobModelSchema, readScriptModelSchema, searchLibraryModelSchema, READ_SCRIPT_SCOPE_DEFAULT } from "./verbProjections";
 import { assetReadInputOf, timelineReadInputOf } from "./verbSemanticInput";
@@ -41,10 +40,14 @@ export function readVerbs(): VerbDeclaration[] {
       does: "Read canvas nodes, shot rows, links, groups and selection.",
       useWhen: "Before editing shots, links or groups, or when resolving shot numbers.",
       notWhen: "Not for script (read_script), timeline (read_timeline) or media (look_at_media).",
-      params: "No arguments. Source of all canvas ids.",
+      params: "No arguments: every card, prompts shortened. Source of all canvas ids.",
     },
-    promptGuidelines: READ_GUIDELINES, schema: NO_ARGUMENTS_SCHEMA,
-    examples: [{ when: "Always call it with no arguments:", arguments: {} }], prepareArguments: noArgumentTolerance,
+    mcpGuidelines: READ_GUIDELINES,
+    // 点名只决定应用内回哪几张的整句；读口本身照旧整张画布一份，参数不往下传。
+    schema: z.object({ nodeIds: z.array(z.string()).optional().describe("Only these cards, prompts in full.") }).strict(),
+    semanticInputOf: () => ({}),
+    examples: [{ when: "See the whole canvas:", arguments: {} }],
+    prepareArguments: modelArgumentTolerance({ arrayFields: ["nodeIds"], knownFields: ["nodeIds"] }),
   };
   const readScript: VerbDeclaration = {
     name: "read_script", contractId: "document.read", effect: "read", nextAction: "none",
@@ -54,7 +57,7 @@ export function readVerbs(): VerbDeclaration[] {
       notWhen: "Not for canvas shots (look_at_canvas). Ask if selection is empty.",
       params: `scope: full (default) or selection. ${OUTPUT_LIMIT}`,
     },
-    promptGuidelines: READ_GUIDELINES,
+    mcpGuidelines: READ_GUIDELINES,
     // 模型面从宿主契约 schema 派生（`verbProjections.ts`）：宿主的 `scope` 必填，模型面让它可选，
     // 缺省由宿主补（下面的 `semanticInputOf`）。宿主改字段名或改枚举，这里是 tsc 红。
     schema: readScriptModelSchema,
@@ -77,7 +80,7 @@ export function readVerbs(): VerbDeclaration[] {
       notWhen: "Not for canvas shots not on the timeline (look_at_canvas). Convert seconds using returned fps.",
       params: "Give both startFrame and endFrame, or neither. Continue with offset=nextOffset, no range. If revision changes, discard pages and restart. Defaults omitted.",
     },
-    promptGuidelines: READ_GUIDELINES,
+    mcpGuidelines: READ_GUIDELINES,
     schema: readTimelineArgs,
     examples: [{ when: "Read the whole timeline and its revision:", arguments: {} }, { when: "Look at the fourth to sixth second at 30fps:", arguments: { startFrame: 120, endFrame: 180 } }],
     prepareArguments: modelArgumentTolerance({}),
@@ -100,12 +103,12 @@ export function readVerbs(): VerbDeclaration[] {
   const lookAtMedia: VerbDeclaration = {
     name: "look_at_media", contractId: "asset.read", effect: "read", nextAction: "none", internalGroup: "media",
     describe: {
-      does: "Search project media or inspect one asset's metadata, frame range or waveform.",
+      does: "Search project media, or inspect one asset or frame range: metadata and which source frames have sound.",
       useWhen: "Finding library footage or asset ids (canvas shots go straight into add_clips from look_at_canvas).",
-      notWhen: "Container facts only (no visual/audio content). Not for canvas (look_at_canvas) or timeline (read_timeline).",
-      params: "One mode per call: search, assetId, assetId+range, or assetId+waveform.",
+      notWhen: "Never says what is shown or spoken. Not for canvas (look_at_canvas) or timeline (read_timeline).",
+      params: "One mode per call: search, assetId, or assetId+range.",
     },
-    promptGuidelines: READ_GUIDELINES,
+    mcpGuidelines: READ_GUIDELINES,
     schema: z.object({
       query: z.string().trim().max(200).optional().describe("Search text."),
       kinds: z.array(z.enum(["image", "video", "audio"])).max(3).optional().describe("Kind filter."),
@@ -113,23 +116,16 @@ export function readVerbs(): VerbDeclaration[] {
       assetId: assetId.optional(),
       startFrame: z.number().int().min(0).optional().describe("Start source frame (with assetId)."),
       endFrame: z.number().int().min(1).optional().describe("Exclusive end source frame."),
-      waveform: z.object({
-        startSeconds: z.number().min(0).optional().describe("Start (s)."),
-        endSeconds: z.number().positive().optional().describe("End (s)."),
-        buckets: z.number().int().min(1).max(256).optional().describe("Bucket count."),
-      }).strict().superRefine(rangeRefinement("startSeconds", "endSeconds")).optional().describe("Peak/RMS buckets (with assetId)."),
     }).strict().superRefine((value, context) => {
       rangeRefinement("startFrame", "endFrame")(value as Record<string, unknown>, context);
-      // 五合一读**按参数形状**派生方法名，所以「同时给两套参数」不是更精确，是有一套会被静默忽略。
-      // 2026-09-18 扫描：`{assetId, startFrame, endFrame, waveform}` 过得了动词、翻出来只剩波形那一套，
-      // 帧范围无声消失。把互斥写进声明，模型当场知道该给哪一套。
+      // 四合一读**按参数形状**派生方法名，所以「同时给两套参数」不是更精确，是有一套会被静默忽略。
+      // 把互斥写进声明，模型当场知道该给哪一套。
       const modes = [
         value.query !== undefined || value.kinds !== undefined || value.limit !== undefined ? "search" : undefined,
         value.startFrame !== undefined || value.endFrame !== undefined ? "frame range" : undefined,
-        value.waveform !== undefined ? "waveform" : undefined,
       ].filter(Boolean);
       if (modes.length > 1) {
-        context.addIssue({ code: z.ZodIssueCode.custom, path: ["assetId"], message: `give only one of: search (query/kinds/limit), frame range (startFrame+endFrame), waveform — got ${modes.join(" and ")}` });
+        context.addIssue({ code: z.ZodIssueCode.custom, path: ["assetId"], message: `give only one of: search (query/kinds/limit), frame range (startFrame+endFrame) — got ${modes.join(" and ")}` });
       }
       if (value.assetId === undefined && modes.length > 0 && modes[0] !== "search") {
         context.addIssue({ code: z.ZodIssueCode.custom, path: ["assetId"], message: `assetId is required to read a ${modes[0]}` });
@@ -140,7 +136,7 @@ export function readVerbs(): VerbDeclaration[] {
       { when: "Read one asset's record and container facts:", arguments: { assetId: "asset-1" } },
       { when: "Validate source frames 0-120 of a clip:", arguments: { assetId: "asset-1", startFrame: 0, endFrame: 120 } },
     ],
-    prepareArguments: modelArgumentTolerance({ arrayFields: ["kinds"], objectFields: ["waveform"] }),
+    prepareArguments: modelArgumentTolerance({ arrayFields: ["kinds"] }),
     semanticInputOf: (args) => assetReadInputOf(args) as unknown as Record<string, unknown>,
   };
   // `models` 组由原生装配层绑定执行（`laneModelRead.mts`），按组延迟披露。
@@ -171,7 +167,7 @@ export function readVerbs(): VerbDeclaration[] {
       useWhen: "Before picking a model or setting in add_shots, add_anchors or update_shots.",
       notWhen: "Cannot connect providers (start_model_setup). Never invent a model name.",
     },
-    promptGuidelines: READ_GUIDELINES,
+    mcpGuidelines: READ_GUIDELINES,
     schema: z.object({
       kind: z.enum(["image", "video", "audio"]).optional().describe("Only models that produce this kind of media."),
       // 2026-11-15：入参与 add_shots, add_anchors or update_shots 同一个名字（完整名字 `模型id@供应商`），不再是 modelId + vendor 两半。
@@ -192,7 +188,7 @@ export function readVerbs(): VerbDeclaration[] {
       notWhen: "Never starts or retries work; not for stopping a job (cancel_job).",
       params: "Copy domain and jobId from taskRef (generate, export_video, look_at_canvas). Node IDs are not task IDs.",
     },
-    promptGuidelines: READ_GUIDELINES,
+    mcpGuidelines: READ_GUIDELINES,
     // **双域动词**：模型面投在导出域上（`export.read` 的 `inspect_export_job` 分支减掉 `operation`，
     // 零 rename 的真投影）；生成域那一半的改名在 `verbDualDomain.ts`，理由是两个域各有一份持久化。
     schema: checkJobModelSchema,
@@ -215,9 +211,9 @@ export function readVerbs(): VerbDeclaration[] {
     describe: {
       does: "Timestamped dialogue of a media asset on project frames; listens if needed.",
       useWhen: "Needing spoken lines, frame bounds, or whether anyone speaks.",
-      notWhen: "Not for keyword search (find_transcript) or waveforms (look_at_media).",
+      notWhen: "Not for keyword search (find_transcript) or which frames have sound (look_at_media).",
     },
-    promptGuidelines: READ_GUIDELINES,
+    mcpGuidelines: READ_GUIDELINES,
     schema: readTranscriptPiInputSchema,
     aliasBoundInput: { operation: TRANSCRIPT_READ_ALIASES.read },
     examples: [{ when: "Read transcript page:", arguments: { fromFrame: 0, toFrame: 900 } }],
@@ -230,7 +226,7 @@ export function readVerbs(): VerbDeclaration[] {
       useWhen: "Finding when a phrase was spoken in project media.",
       notWhen: "Not for paging dialogue (read_transcript) or media files (look_at_media).",
     },
-    promptGuidelines: READ_GUIDELINES,
+    mcpGuidelines: READ_GUIDELINES,
     schema: findTranscriptPiInputSchema,
     aliasBoundInput: { operation: TRANSCRIPT_READ_ALIASES.find },
     examples: [{ when: "Find spoken phrase:", arguments: { query: "price" } }],

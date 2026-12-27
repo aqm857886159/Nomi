@@ -1,29 +1,42 @@
 import React from 'react'
 import { useTranslation } from 'react-i18next'
-import { IconX } from '@tabler/icons-react'
-import { NomiLogoMark } from '../../../design/identity'
-import { TEXT_ACTION_INTENT_PROPS } from '../../api/textActionIntent'
-import type { AiRewrite } from '../../creation/aiRewrite/aiRewriteBinding'
+import { IconPencil } from '@tabler/icons-react'
+import { NomiLoadingMark } from '../../../design/identity'
+import { requestTextModelPrewarm } from '../../api/textActionIntent'
+import { isContinuation } from '../../creation/aiRewrite/rewriteSession'
+import { useRewriteCost } from '../spend/useRewriteCost'
 import { NodePromptToolIconButton } from './NodePromptToolCluster'
+import type { NodePromptAssist } from './nodePromptRewrite'
 
 export function PromptAssistIcon() {
-  return <NomiLogoMark size={16} />
+  return <IconPencil size={16} stroke={1.5} />
 }
 
-export function NodePromptOptimizer({ rewrite, isVideo }: { rewrite: AiRewrite; isVideo: boolean }) {
+/** 点一下就写，写出来的灰着接在框里的字后面。正在写时再点一下是停；灰字还没收时再点一下是重写。指着它就说这一下约多少。 */
+export function NodePromptOptimizer({ assist }: { assist: NodePromptAssist }) {
   const { t } = useTranslation()
-  const { session, controller } = rewrite
-  const open = Boolean(session && session.promptIntent !== 'translate')
+  const { session, controller } = assist
+  const running = session?.status === 'running' && session.promptIntent !== 'translate'
+  const again = session?.status === 'result' && isContinuation(session)
+  const [pointed, setPointed] = React.useState(false)
+  const cost = useRewriteCost(pointed ? assist.writePrompt() : null)
+  const label = t(running ? 'generationCommon.optimizer.running' : again ? 'generationCommon.optimizer.again' : 'generationCommon.optimizer.aria')
+  const point = () => { requestTextModelPrewarm(); setPointed(true) }
+  const leave = () => setPointed(false)
   return (
     <NodePromptToolIconButton
       toolId="optimize"
-      data-board="assist.trigger"
-      icon={open ? <IconX size={16} stroke={2} /> : <PromptAssistIcon />}
-      label={t(open ? 'creationAi.rewrite.discard' : 'generationCommon.optimizer.aria')}
-      aria-expanded={open}
+      data-board="write.n"
+      icon={running ? <NomiLoadingMark size={16} /> : <PromptAssistIcon />}
+      label={label}
+      tip={cost && !running ? `${label} ${cost}` : label}
       disabled={!controller}
-      onClick={() => open ? controller?.discard() : controller?.open(isVideo ? 'video' : 'image')}
-      {...TEXT_ACTION_INTENT_PROPS}
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={() => running ? controller?.discard() : assist.write()}
+      onPointerEnter={point}
+      onPointerLeave={leave}
+      onFocus={point}
+      onBlur={leave}
     />
   )
 }

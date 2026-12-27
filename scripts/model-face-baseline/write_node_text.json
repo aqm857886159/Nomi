@@ -18,6 +18,9 @@
     "timeoutMs": 60000
   },
   "internalGroup": null,
+  "mcpGuidelines": [
+    "Local and reversible. Report only what userSees confirms."
+  ],
   "mcpTransportFields": null,
   "name": "write_node_text",
   "nextAction": "none",
@@ -25,10 +28,6 @@
   "profiles": [
     "internal"
   ],
-  "promptGuidelines": [
-    "Local and reversible. Report only what userSees confirms."
-  ],
-  "promptSnippet": "Replace or append text inside an existing canvas text node.",
   "publishedJsonSchema": {
     "additionalProperties": false,
     "properties": {

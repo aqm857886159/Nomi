@@ -10,7 +10,8 @@ import { describeIssue } from '../../src/workbench/creation/storyboard/strategyT
 import i18n from '../../src/i18n/index.ts'
 import { renderParameters, renderRow } from './ui.mjs'
 import { planOf, shotOf, candidateFor, draftRegistry }  from './entrances.mjs'
-import { createGenerationPlanningHandler, createInMemoryGenerationOperationStore } from '../../electron/capabilityCore/mcpGenerationTools.ts'
+import { createGenerationPlanningHandler } from '../../electron/capabilityCore/mcpGenerationTools.ts'
+import { createInMemoryGenerationOperationStore } from '../../electron/capabilityCore/mcpGenerationOperationMemoryStore.ts'
 import { withFixedCatalog } from '../../electron/capabilityCore/generationFixedCatalog.testkit.ts'
 
 export function visibleNotes(html) {

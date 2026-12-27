@@ -12,7 +12,6 @@ import {
 import {
   nodeKindDefaultCategory,
   nodeKindDefaultSize,
-  nodeKindDefaultTitle,
   nodeKindFootprint,
   nodeKindIsShotNumbered,
   nodeKindNextShotIndex,
@@ -29,7 +28,7 @@ function makeDeps(idPrefix: string): NodeFactoryDeps {
   return {
     createId: () => `${idPrefix}-${(counter += 1)}`,
     resolveSize: nodeKindDefaultSize,
-    resolveDefaultTitle: nodeKindDefaultTitle,
+    resolveDefaultTitle: (kind) => kind,
     resolveCategory: nodeKindDefaultCategory,
     isShotNumbered: nodeKindIsShotNumbered,
     nextShotIndex: nodeKindNextShotIndex,

@@ -63,6 +63,11 @@ export function gainFromDecibels(gainDb: number): number {
   return 10 ** (gainDb / 20)
 }
 
+/** 界面上的音量写百分比：100% 是原声，50% 是 −6 分贝；最轻那档就是 0%。工程里存的一直是分贝。 */
+export const volumePercent = (gainDb: number): number => gainDb <= MIN_CLIP_GAIN_DB ? 0 : Math.round(gainFromDecibels(gainDb) * 100)
+export const decibelsFromPercent = (percent: number): number =>
+  percent <= 0 ? MIN_CLIP_GAIN_DB : clampClipGainDb(Math.round(20 * Math.log10(percent / 100) * 100) / 100)
+
 /** Linear clip gain at a timeline frame, shared by audio and video preview elements. */
 export function clipAudioGainAtFrame(clip: TimelineClip, playheadFrame: number): number {
   const durationFrames = Math.max(0, clip.endFrame - clip.startFrame)

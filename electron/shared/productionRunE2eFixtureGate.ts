@@ -16,7 +16,7 @@ export function isE2eModeEnabled(env: ProductionRunE2eFixtureEnvironment = proce
   return env.NOMI_E2E === '1'
 }
 
-/** A packaged fixture can use loopback providers, never plaintext credential storage. */
+/** A packaged fixture can use loopback providers, never plaintext credential storage. @internal 只给测试用 */
 export function enableE2ePlainTextEncryption(
   app: { readonly isPackaged: boolean },
   safeStorage: { setUsePlainTextEncryption(enabled: boolean): void },
@@ -36,6 +36,7 @@ export function shouldProbeSystemLocaleInE2e(env: ProductionRunE2eFixtureEnviron
   return !isE2eModeEnabled(env) || env.NOMI_TEST_SYSTEM_LOCALE === '1'
 }
 
+/** @internal 只给测试用 */
 export function isE2eSyntheticCredentialStorage(env: ProductionRunE2eFixtureEnvironment = process.env): boolean {
   return env.NOMI_E2E_SYNTHETIC_CREDENTIAL_STORAGE === '1'
 }
