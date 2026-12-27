@@ -179,6 +179,7 @@ export function markHardwareEncoderFailed(kind: VideoEncoderKind): void {
   }
 }
 
+/** @internal 只给测试用 */
 export function resetVideoEncoderProbeCache(): void {
   probeCache.clear();
   runtimeFailedEncoders.clear();
