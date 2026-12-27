@@ -35,7 +35,7 @@ import {
   laneToolMetaOf,
   laneToolTextOf,
 } from '../../../../electron/shared/agentLane/laneContracts'
-import type { LaneToolPublicFailure } from '../../../../electron/shared/agentLane/laneToolFailureEnvelope'
+import { handEditReason, type LaneToolPublicFailure } from '../../../../electron/shared/agentLane/laneToolFailureEnvelope'
 import type { AssistantFailureFacts } from './laneCommandFailure'
 import type { V4InterventionSource } from '../v4/agentPanelV4Intervention'
 import { resolveModelToolCapabilityId } from '../../../../electron/shared/agentCapabilities/modelFacingToolRegistry'
@@ -107,6 +107,7 @@ export interface LaneViewModelLabels {
    * `vocabularies-baseline.json:1449`）；而在这里换一句话，说的正是这一行实际发生的事。
    */
   answered: string
+  rereadAfterHandEdit: string
   /**
    * 技能 key → 用户在技能库里看到的那个名字。
    *
@@ -421,6 +422,12 @@ export function laneViewModel(
       const { summary: _summary, ...withoutSummary } = baseReceipt
       if (isError && meta?.stopOutcome === 'stopped') {
         push({ kind: 'tool', receipt: { ...withoutSummary, status: 'output-denied', stopOutcome: 'stopped' } })
+        continue
+      }
+      const refused = meta?.failure
+      if (isError && !meta?.stopOutcome && denial === undefined && refused && handEditReason(refused.code, refused.staleReason).staleReason) {
+        push({ kind: 'tool', receipt: { ...withoutSummary, status: 'output-error', rereadAfterHandEdit: true,
+          label: labels.rereadAfterHandEdit, trailing: '' } })
         continue
       }
       const text = laneToolTextOf(toolCall)

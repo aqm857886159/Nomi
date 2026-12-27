@@ -10,6 +10,7 @@
 // 既违反 R15（可见文字必须走 i18n），又凭空多了一份要和合同对齐的词表。
 import type { ProjectAgentApprovalPolicy } from '../../../../electron/shared/agentCapabilities/capabilityApprovalPolicy';
 import type { PlanRow } from '../../shared/PlanRows'
+import type { TimelineClip } from '../../timeline/timelineTypes'
 import type { LaneAssistantFault } from '../../../../electron/shared/agentLane/laneAssistantFault'
 import type { LaneToolPublicFailure } from '../../../../electron/shared/agentLane/laneToolFailureEnvelope'
 import type { V4AskQuestion } from './agentPanelV4AskModel'
@@ -88,7 +89,12 @@ type V4ChipKind = 'file' | 'skill' | 'prompt' | 'clip'
 export type V4Chip = Readonly<{ reference?: { url: string; kind:'image'|'video'|'audio'; index:number }; id?: string; kind: V4ChipKind; label: string; description?: string; cover?: string; preview?: { url: string; type: 'image' | 'video' }; illustration?: boolean }>
 
 /** 当前引用绑定主人动作；历史 V4Chip 只读，不携带取消选中。 */
-export type V4ComposerReference = V4Chip & Readonly<{ id: string; onRemove: () => void }>
+export type V4ComposerReference = V4Chip & Readonly<{
+  id: string
+  onRemove: () => void
+  /** 仅供当前选区取图，不进入历史消息和发送快照。 */
+  timelineClip?: TimelineClip
+}>
 
 export type ToolReceipt = Readonly<{
   /** Exact call identity for row actions; never an authorization record. */
@@ -130,6 +136,7 @@ export type ToolReceipt = Readonly<{
    * 它登记在案的外部参照（AI Elements 七态），而这一行要改的本来就只是**怎么读**。
    */
   answered?: true
+  rereadAfterHandEdit?: true
   /**
    * 宿主确定性给出的一句提示（不是模型说的）：今天只有 3D-BOX 补丁覆盖了用户手调时的
    * 「这次改动覆盖了你在镜头 2 的手调，可撤销」（useDirectorPatchNotices 是唯一产地）。

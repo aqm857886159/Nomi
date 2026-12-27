@@ -1,4 +1,11 @@
+import type { CSSProperties } from 'react'
 import type { TimelineClip } from './timelineTypes'
+
+/** 时间轴、叠化与选区按同一素材帧取格。只有一格时固定在左端。 */
+export function filmstripCell({ url, tiles }: { url: string; tiles: number }, clip: TimelineClip, sourceFrame: number): CSSProperties {
+  const shown = Math.min(tiles - 1, Math.floor((sourceFrame / Math.max(1, clip.frameCount)) * tiles))
+  return { backgroundImage: `url(${JSON.stringify(url)})`, backgroundSize: `${tiles * 100}% 100%`, backgroundPosition: `${(shown / Math.max(1, tiles - 1)) * 100}% 0` }
+}
 
 /**
  * 时间轴 clip 的静态回退媒体（图片 clip 主渲染；视频 clip 在胶片条未就绪/失败时的回退）。
