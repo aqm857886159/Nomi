@@ -141,7 +141,6 @@ function persistedProjectSource(entry: RecentWorkspaceEntry): WorkspaceProjectSo
 }
 
 export { deriveProjectCover };
-export type { ProjectCover } from "../shared/canvas/projectCoverDerive";
 
 type RecordInput = {
   id?: unknown;

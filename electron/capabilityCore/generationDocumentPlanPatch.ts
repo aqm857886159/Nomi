@@ -30,6 +30,8 @@ export function documentReceipt(reply: unknown, ids: readonly string[]): Documen
     ...(effects.length ? { editEffects: effects } : {}) };
 }
 
+const STORYBOARD_NOT_SAVED = 'The storyboard plan was not saved and nothing was changed.';
+
 export function refuseIfStoryboardRejected(reply: unknown): void {
   const response = reply as { status?: unknown; feedback?: WriteFeedback; issues?: unknown } | null;
   if (response?.status === 'changed' && response.feedback) throw new UnseenEdit(response.feedback);
@@ -39,7 +41,7 @@ export function refuseIfStoryboardRejected(reply: unknown): void {
       ? [{ path: item.path.slice(0, 120), problem: item.problem.slice(0, 160) }] : []).slice(0, 8);
   if (!issues.length) return;
   refuseArgument(
-    `The storyboard plan was not saved and nothing changed. Fix these fields and send it again: ${issues.map((issue) => `${issue.path} ${issue.problem}`).join('; ')}.`,
+    `${STORYBOARD_NOT_SAVED} Fix these fields and send it again: ${issues.map((issue) => `${issue.path} ${issue.problem}`).join('; ')}.`,
     { field: issues[0].path },
   );
 }
@@ -94,8 +96,10 @@ export async function patchStoryboardAuthoring(
   const prepErrors: DraftIssue[] = [];
   for (const [idx, entry] of entries.entries()) {
     try {
-      const references: Record<string, Array<{ url: string }>> | undefined = entry.patch.references === undefined ? undefined : {};
-      const assets = entry.patch.references === undefined ? undefined : resolveReferences(projectId, entry.patch.references);
+      // 引用只从已核准的槽位进分镜行。没给就不改，显式空数组则传空槽位清除。
+      const { references: rawReferences, ...patch } = entry.patch;
+      const assets = rawReferences === undefined ? undefined : resolveReferences(projectId, rawReferences);
+      const references: Record<string, Array<{ url: string }>> | undefined = assets ? {} : undefined;
       for (const reference of assets ?? []) {
         const url = resolveUrl?.(projectId, reference);
         if (!url) throw new Error('storyboard_reference_preview_unavailable');
@@ -103,7 +107,6 @@ export async function patchStoryboardAuthoring(
       }
       const row = basis?.rows[idx];
       if (row?.kind === 'missing') refuseArgument(shotNotFoundMessage(entry.shotId, row));
-      const patch = { ...entry.patch };
       if (patch.mode !== undefined) {
         // 「图还是视频」在分镜表的一行上只有 `taskKind` 一个家。
         if (patch.taskKind !== undefined && patch.taskKind !== patch.mode) refuseArgument('mode and taskKind disagree. Next: send taskKind only.', { field: 'taskKind' });
@@ -113,7 +116,7 @@ export async function patchStoryboardAuthoring(
       if (row?.kind === 'shot' && patch.title !== undefined) {
         const requested = patch.title;
         delete patch.title;
-        if (!Object.keys(patch).length) refuseArgument(`${SHOT_TITLE_NOT_SAVED} Next: change the prompt, or tell the user nothing was changed.`, { field: 'title' });
+        if (!references && !Object.keys(patch).length) refuseArgument(`${SHOT_TITLE_NOT_SAVED} Next: change the prompt, or tell the user nothing was changed.`, { field: 'title' });
         receipts.push({ shotId: entry.shotId, adjustments: [{ field: 'title', requested, applied: null, reason: SHOT_TITLE_NOT_SAVED }] });
       }
       if (row && (row.modelId || patch.modelId)) {
@@ -183,7 +186,7 @@ export async function patchStoryboardAuthoring(
           .join('; ');
         return `shots[${idx}] (${shotId}): ${issuesText || 'invalid storyboard patch'}`;
       });
-      refuseArgument(`${applyErrors.length} storyboard shots could not be revised (nothing changed): ${applyErrors.join('; ')}`);
+      refuseArgument(`${STORYBOARD_NOT_SAVED} ${applyErrors.length} storyboard shots could not be revised: ${applyErrors.join('; ')}`);
     }
     refuseIfStoryboardRejected(reply);
     if (validateOnly) {

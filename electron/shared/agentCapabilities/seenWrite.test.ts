@@ -206,6 +206,23 @@ describe('Older-session compatibility and owner obligations', () => {
     expect(checkSeenWrite(desktop, ledger.capture([canvas]), [change(canvas, 'body', '片段', stale)]).action).toBe('refresh')
   })
 
+  it.each(['base', 'suffix'])('keeps append provenance private and requires the %s to remain visible', missing => {
+    const ledger = createSeenWriteMemory(scope)
+    const base = Symbol(), suffix = Symbol()
+    ledger.delivered([evidence(canvas, 'body', oldText)], base)
+    const next = oldText + '\n片段'
+    const write = checkSeenWrite(desktop, ledger.capture([canvas]), [
+      { target: canvas, field: 'body', stamp: oldText, effect: 'append', result: 'exact', next },
+    ])
+    if (write.action !== 'apply') throw new Error('valid append blocked')
+    expect(Reflect.ownKeys(write.permit.writes[0])).toEqual(Reflect.ownKeys(evidence(canvas, 'body', next)))
+    ledger.delivered(write.permit.writes, suffix)
+    const replace = () => checkSeenWrite(desktop, ledger.capture([canvas]), [change(canvas, 'body', next, corrected)])
+    expect(replace().action).toBe('apply')
+    ledger.retain(new Set([missing === 'base' ? suffix : base]))
+    expect(replace().action).toBe('refresh')
+  })
+
   it('a summary of an unchanged own write cannot downgrade its already exact basis', () => {
     const ledger = createSeenWriteMemory(scope)
     ledger.delivered([evidence(row, 'prompt', oldText)])

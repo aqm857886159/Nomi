@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { changedFields, checkSeenWrite, stamp, type Edit, type EditReader, type Evidence, type Observation, type Target } from './seenWrite'
-import { DEFAULT_TEXT_FONT_ID, DEFAULT_TEXT_POSITION, framingSchema, textLayoutSchema } from "./timelineVisuals";
+import { DEFAULT_TEXT_FONT_ID, DEFAULT_TEXT_POSITION, framingSchema, resolveCaptionLook, textLayoutSchema, type TextLayoutPatch } from "./timelineVisuals";
 import { TRANSITION_TYPES } from "../timeline/transitionTypes";
 import { timelineOperationSchema } from "../timeline/timelineOperations";
 
@@ -331,7 +331,8 @@ export function timelineObservation(read: TimelineReadResult): Observation {
 /** A removal can name both media and text. Locate the ids in the live projection
  * before deciding which fields the model needs to have seen. */
 export function timelineTextTargets(operations: TimelineEditPlanInput['operations']) {
-  const targets = new Map<string, Record<string, unknown> | 'remove'>()
+  type Patch = Record<string, unknown> & Pick<TextLayoutPatch, 'look'>
+  const targets = new Map<string, Patch[] | 'remove'>()
   for (const op of operations) {
     if (op.kind === 'remove') {
       if ('clipId' in op) targets.set(op.clipId, 'remove')
@@ -339,7 +340,8 @@ export function timelineTextTargets(operations: TimelineEditPlanInput['operation
     } else if (op.kind === 'text' && op.action === 'edit') {
       const { clipId, kind: _kind, action: _action, ...patch } = op
       const prior = targets.get(clipId)
-      if (prior !== 'remove') targets.set(clipId, { ...prior, ...textValues(patch) })
+      if (!prior) targets.set(clipId, [patch])
+      else if (prior !== 'remove') prior.push(patch)
     }
   }
   return targets
@@ -350,10 +352,16 @@ export function timelineTextTargets(operations: TimelineEditPlanInput['operation
 export function checkTimelineText(targets: ReturnType<typeof timelineTextTargets>, read: TimelineReadResult, reader: EditReader, lastRevision?: string) {
   if (read.operation !== 'read_timeline') throw new Error('timeline_read_required')
   const edits = read.textClips.flatMap<Edit>(clip => {
-    const patch = targets.get(clip.id)
+    const patches = targets.get(clip.id)
+    if (!patches) return []
     const before = readTextValues(clip)
-    if (patch === 'remove') return timelineTextFields(clip.id, before).map(field => ({ ...field, effect: 'depends' as const }))
-    return patch ? changedFields(textTarget(clip.id), before, { ...before, ...patch }) : []
+    if (patches === 'remove') return timelineTextFields(clip.id, before).map(field => ({ ...field, effect: 'depends' as const }))
+    const after = { ...before, look: clip.look }
+    for (const { look, ...values } of patches) {
+      Object.assign(after, textValues(values))
+      if (look) after.look = resolveCaptionLook(after.look, look)
+    }
+    return changedFields(textTarget(clip.id), before, after)
   })
   if (!edits.some(edit => edit.effect !== 'keep')) return { action: 'apply' as const, permit: undefined }
   const basis = reader.capture([structure, ...Array.from(targets.keys(), textTarget)])
