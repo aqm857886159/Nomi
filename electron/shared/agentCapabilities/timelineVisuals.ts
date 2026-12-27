@@ -1,6 +1,7 @@
 import { z } from 'zod'
 
 // Canonical values shared by the renderer controls, edit kernel and wire projections.
+export const previewAspectSchema = z.enum(['16:9', '9:16', '1:1', '4:5', '3:4', '4:3', '21:9'])
 export const FRAMING_SCALE_MIN = 0.25
 export const FRAMING_SCALE_MAX = 4
 export const OVERLAY_SCALE_MIN = 0.2
