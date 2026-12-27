@@ -5,6 +5,7 @@ import { autoReferenceFromCanvas } from './storyboardAutoReference'
 import { useGenerationCanvasStore } from '../../../generationCanvas/store/generationCanvasStore'
 import { useGenerationQueueStore } from '../../../generationCanvas/runner/generationQueueStore'
 import type { StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
+import { applyPlanEdit } from '../../../generationCanvas/agent/storyboardPlanEdits'
 import type { GenerationCanvasNode } from '../../../generationCanvas/model/generationCanvasTypes'
 
 const plan = (): StoryboardPlan => ({ title: 'Story', anchors: [{ id: 'a', name: 'Actor', kind: 'character', carrier: 'visual', description: 'Actor' }],
@@ -20,7 +21,7 @@ beforeEach(() => {
 })
 it('A9/A10: approval scopes global fields and references plus selected shots; runtime scopes only its own row, including keyframes', async () => {
   let current = plan()
-  const guard = createStoryboardActionGuard({ plan: current, designId: 'design', shotIds: ['s1'], readPlan: async () => current, writePlan: next => { current = next } })
+  const guard = createStoryboardActionGuard({ plan: current, designId: 'design', shotIds: ['s1'], readPlan: async () => current, editPlan: edit => (current = applyPlanEdit(current, edit)) })
   current = { ...current, shots: current.shots.map(s => s.shotId === 's3' ? { ...s, prompt: 'Changed' } : s) }
   await expect(guard.assertCurrent()).resolves.toBeUndefined()
   const graph = { nodes: nodes(), edges: [] }
@@ -34,7 +35,7 @@ it('A9/A10: approval scopes global fields and references plus selected shots; ru
 it('A7: queued main or keyframe nodes stay unchanged; explicit phase refresh is idempotent with the editor effect', async () => {
   let current = plan()
   useGenerationQueueStore.getState().enqueueBatch([['n2', 'keyframe']], 'p')
-  const guard = createStoryboardActionGuard({ plan: current, designId: 'design', shotIds: ['s1', 's2', 's3'], readPlan: async () => current, writePlan: next => { current = next } })
+  const guard = createStoryboardActionGuard({ plan: current, designId: 'design', shotIds: ['s1', 's2', 's3'], readPlan: async () => current, editPlan: edit => (current = applyPlanEdit(current, edit)) })
   const next = await guard.refreshReferences()
   expect(next.shots[0].referenceBindings?.image_ref).toHaveLength(1)
   expect(next.shots[0].modeId).toBe('omni')
@@ -47,7 +48,7 @@ it('A7: queued main or keyframe nodes stay unchanged; explicit phase refresh is 
 it('B7: JSON-equivalent Agent memory and persisted plans compare equally; real author edits still refuse until the phase boundary', async () => {
   let current = plan()
   current.shots[0] = { ...current.shots[0], promptSegments: undefined, params: { omitted: undefined, resolution: '1k' } } as typeof current.shots[0]
-  const guard = createStoryboardActionGuard({ plan: current, designId: 'design', shotIds: ['s1'], readPlan: async () => current, writePlan: next => { current = next } })
+  const guard = createStoryboardActionGuard({ plan: current, designId: 'design', shotIds: ['s1'], readPlan: async () => current, editPlan: edit => (current = applyPlanEdit(current, edit)) })
   await expect(guard.assertCurrent()).resolves.toBeUndefined()
   await expect(guard.assertAuthorCurrent({ nodes: nodes(), edges: [] }, 'n1')).resolves.toBeUndefined()
   current = JSON.parse(JSON.stringify(current))
@@ -65,7 +66,7 @@ it('B7: anchor/global optional fields and reordered JSON keys survive a disk rou
   const initial = { ...plan(), futureGlobal: undefined }
   initial.anchors[0] = { ...initial.anchors[0], optional: undefined } as typeof initial.anchors[0]
   let current = JSON.parse(JSON.stringify(initial)) as StoryboardPlan
-  const guard = createStoryboardActionGuard({ plan: initial, designId: 'design', shotIds: ['s1'], readPlan: async () => current, writePlan: next => { current = next } })
+  const guard = createStoryboardActionGuard({ plan: initial, designId: 'design', shotIds: ['s1'], readPlan: async () => current, editPlan: edit => (current = applyPlanEdit(current, edit)) })
   await expect(guard.assertCurrent()).resolves.toBeUndefined()
   await expect(guard.assertAuthorCurrent({ nodes: nodes(), edges: [] }, 'anchor')).resolves.toBeUndefined()
   current = { ...current, anchors: current.anchors.map(a => ({ ...a, optional: null })) }
@@ -77,7 +78,7 @@ it('改稿看同一个派发判据，同一镜的首帧正在出，视频排队�
   const original = plan()
   const changed = plan()
   changed.shots[2].prompt = 'New close-up'
-  const guard = createStoryboardActionGuard({ plan: original, designId: 'design', shotIds: ['s3'], readPlan: async () => changed, writePlan: () => {} })
+  const guard = createStoryboardActionGuard({ plan: original, designId: 'design', shotIds: ['s3'], readPlan: async () => changed, editPlan: () => null })
   const graph = useGenerationCanvasStore.getState()
   const queue = useGenerationQueueStore.getState()
   const batch = queue.enqueueBatch([['n3']], 'project')

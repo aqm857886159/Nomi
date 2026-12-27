@@ -52,6 +52,7 @@ import { notifyModelOptionsRefresh, preloadModelOptions } from "../../src/config
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from "../../src/workbench/project/projectSessionTestHarness";
 import { applyCanvasToolCall, resetClientIdRegistry } from "../../src/workbench/generationCanvas/agent/applyCanvasToolCall";
 import type { PlanShot, StoryboardPlan } from "../../src/workbench/generationCanvas/agent/storyboardPlan";
+import { applyPlanEdit } from "../../src/workbench/generationCanvas/agent/storyboardPlanEdits";
 import type { GenerationCanvasNode } from "../../src/workbench/generationCanvas/model/generationCanvasTypes";
 import { currentArchetypeVariant } from "../../src/workbench/generationCanvas/nodes/controls/archetypeMeta";
 import { buildCatalogTaskRequest } from "../../src/workbench/generationCanvas/runner/catalogTaskActions";
@@ -214,7 +215,7 @@ async function runBatch(plan: StoryboardPlan, designId?: string, meanwhile: Mean
     return "started";
   });
   const base = context(plan, designId);
-  const actionGuard = createStoryboardActionGuard({ plan, designId: base.designId, shotIds: plan.shots.map((shot) => shot.shotId!), readPlan: async () => current, writePlan: (next) => { current = next; } });
+  const actionGuard = createStoryboardActionGuard({ plan, designId: base.designId, shotIds: plan.shots.map((shot) => shot.shotId!), readPlan: async () => current, editPlan: (edit) => (current = applyPlanEdit(current, edit)) });
   await runStoryboardBatch(meanwhile.edit ? { ...base, actionGuard } : base, await rowsOf(plan, designId));
   return {
     card, asked,
