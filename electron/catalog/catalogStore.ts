@@ -67,7 +67,12 @@ let catalogReadCache: { path: string; bytes: string; state: CatalogState } | nul
 const catalogReadStats = { byteReads: 0, parses: 0, clones: 0 };
 export const __catalogReadStatsForTests = () => ({ ...catalogReadStats });
 
-export function readCatalog(): CatalogState {
+// 仅在主进程内按次传递运行目录。无参仍给副本，不能把整表放进请求或任务缓存。
+export type CatalogView = ReturnType<typeof readCatalogShared>;
+export function readCatalog(mode: "shared"): CatalogView;
+export function readCatalog(): CatalogState;
+export function readCatalog(mode?: "shared"): Readonly<CatalogState> {
+  if (mode === "shared") return deepFreeze(readCatalogShared());
   catalogReadStats.clones += 1;
   return structuredClone(readCatalogShared());
 }

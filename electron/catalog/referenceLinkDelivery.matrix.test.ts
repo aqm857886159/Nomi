@@ -557,6 +557,25 @@ describe("入口：三个发送入口，窗内链接失效 → 发出去的是�
     expect(outbound.every((url) => !url.startsWith(origin))).toBe(true);
   });
 
+  it("自定义调用在等待中换了上传地址：新旧通道都不传，脚本不运行", async () => {
+    const { vendor, model, outbound } = prepare(deadLink());
+    const spendGate = vi.fn(async () => {
+      const changed = relayVendor(vendor.key, { strategy: "upload-multipart", endpoint: `${origin}/v1/uploads-fail`, urlPath: "url", accepts: ["image"] });
+      customCall.catalog.current = { version: 13, vendors: [changed], models: [model], mappings: [], apiKeysByVendor: {} };
+    });
+    await expect(runCustomCallTask({
+      vendor, model, apiKey: "sk-test", customConfig: {}, script: "return {}", taskKind: "image_edit",
+      request: { kind: "image_edit", prompt: "keep the boat", extras: { modelKey: model.modelKey, referenceImages: [reference()] } },
+      kind: "image_edit", wantedKind: "image", projectId: "p", nodeId: "n", taskId: "t",
+      spendGate, localizeTaskAsset: vi.fn(),
+    })).rejects.toMatchObject({ refusalCode: "model-config" });
+    expect(spendGate).toHaveBeenCalledOnce();
+    expect(hits.size).toBe(0);
+    expect(uploads).toHaveLength(0);
+    expect(customCall.runScript).not.toHaveBeenCalled();
+    expect(outbound).toEqual([]);
+  });
+
   it("customCallDispatch.ts 自定义调用：失效 → 脚本拿到的参考是新链接", async () => {
     const { vendor, model, outbound } = prepare(deadLink());
     customCall.runScript.mockResolvedValue({ assets: ["https://result.example.com/out.png"], transcript: [] });

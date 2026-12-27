@@ -372,7 +372,7 @@ export async function startCapabilityCore(
       buildSubmission,
       // 回包只经唯一解析认：认不得的挡住原因按挡处理（fail-closed），不再白名单过滤成「放行」
       previewBlock: async (projectId, nodeId) => parseDirectorPreviewBlockReply(await requestRenderer('director.preview-blocks', { projectId, nodeIds: [nodeId] }, 10_000)),
-      quote: (input) => ledgerShotPriceOf(quoteSpendLine(input, readCatalog()).price),
+      quote: (input) => ledgerShotPriceOf(quoteSpendLine(input, readCatalog("shared")).price),
       observe: observeSingleShotRun,
       notifySettled: (notice) => requestRenderer(CANVAS_SHOT_SETTLED_OP, notice, 60_000),
       notifyWithdrawn: (notice) => requestRenderer(CANVAS_SHOTS_WITHDRAWN_OP, notice, 10_000),

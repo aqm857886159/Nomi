@@ -5,7 +5,8 @@ import { settleGenerationPoll } from "./generationSettlement";
 import { taskCache } from "./taskCache";
 import { trim, type JsonRecord } from "../jsonUtils";
 import type { Model, ProfileKind } from "../catalog/types";
-import { readCatalog } from "../catalog/catalogStore";
+import { readCatalog, type CatalogView } from "../catalog/catalogStore";
+import { catalogWithSameConnection } from "../catalog/executableModel";
 import { desktopT } from "../i18n";
 import { classifyTaskCacheMiss, wasTaskAdmitted } from "./taskAdmission";
 import { taskFailureMessageFromResponse } from "./responseParsing";
@@ -111,7 +112,7 @@ export function missingAsyncMediaOutput(result: TaskResult, wantedKind: string, 
  * providerMeta.task_id 就是持久化的 taskId。渲染层超时找回(重启后也能)把这四个字段喂回来，
  * 据此重建一个等价 CachedTask，走与缓存命中**同一段** query。重建不了(模型没配/无 query op)→ 返回 null。
  */
-function rebuildCachedTaskFromPayload(taskId: string, raw: JsonRecord): CachedTask | null {
+function rebuildCachedTaskFromPayload(taskId: string, raw: JsonRecord, currentCatalog: () => CatalogView): CachedTask | null {
   const vendorKey = trim(raw.vendor);
   const taskKind = trim(raw.taskKind) as ProfileKind;
   const modelKey = trim(raw.modelKey);
@@ -135,12 +136,12 @@ function rebuildCachedTaskFromPayload(taskId: string, raw: JsonRecord): CachedTa
       stagedCandidate = resolved;
       model = resolved.model;
     } else {
-      model = findExecutableModel(vendorKey, modelKey, wantedKind).model;
+      model = findExecutableModel(vendorKey, modelKey, wantedKind, currentCatalog()).model;
     }
   } catch {
     return null; // 模型已不可用/未配置 → 无法重建，落回诚实诊断
   }
-  const mapping = stagedCandidate?.mapping || findTaskMapping(vendorKey, taskKind, modelKey, modeId || undefined);
+  const mapping = stagedCandidate?.mapping || findTaskMapping(vendorKey, taskKind, modelKey, modeId || undefined, currentCatalog());
   if (!mapping?.query) return null; // 同步模型无 query op，没法续查
   const projectId = trim(raw.projectId);
   return {
@@ -167,7 +168,11 @@ function rebuildCachedTaskFromPayload(taskId: string, raw: JsonRecord): CachedTa
  * 跑一次续查（缓存命中 / 无状态重建 共用单一真相）：有 query op 走 query；无则尝试 raw 里已带的
  * 资产；两条都不成立 → **诚实报失败**（这个任务根本查不了，不是「还没好」，见函数末尾）。
  */
-export async function executeTaskQuery(taskId: string, cached: CachedTask, signal?: AbortSignal, frozenConnection?: Pick<ReturnType<typeof findExecutableModel>, "vendor" | "model" | "apiKey">): Promise<{ vendor: string; result: TaskResult }> {
+export async function executeTaskQuery(
+  taskId: string, cached: CachedTask, signal?: AbortSignal,
+  frozenConnection?: Pick<ReturnType<typeof findExecutableModel>, "vendor" | "model" | "apiKey">,
+  currentCatalog: () => CatalogView = () => readCatalog("shared"),
+): Promise<{ vendor: string; result: TaskResult }> {
   const queryOperation = cached.mapping?.query;
   if (cached.mapping && queryOperation && cached.model) {
     // 不再用缓存的明文 key，轮询时按 vendor 重新派生（并重新校验 key 仍可用）。
@@ -179,8 +184,10 @@ export async function executeTaskQuery(taskId: string, cached: CachedTask, signa
     // 开回来就能查，而且这一次根本没问过供应商，任务可能早就出片了。所以 raw 带判别码（isLocalQueryBlockedRaw），
     // 单镜 Run 和 AI 读任务据此不把它当成这一单的结论；没有 Run 的旧路径照旧读 status 和 error 那句话。
     let vendor: ReturnType<typeof findExecutableModel>["vendor"], model: Model, apiKey: string;
+    let liveAtQuery: CatalogView | undefined;
     try {
-      ({ vendor, model, apiKey } = stagedCandidate || findExecutableModel(cached.vendor, cached.model.modelKey, cached.wantedKind));
+      if (!stagedCandidate) liveAtQuery = currentCatalog();
+      ({ vendor, model, apiKey } = stagedCandidate || findExecutableModel(cached.vendor, cached.model.modelKey, cached.wantedKind, liveAtQuery));
     } catch {
       return { vendor: cached.vendor, result: { id: taskId, kind: cached.request.kind, status: "failed", assets: [], raw: { code: "model_unresolvable", taskId }, error: desktopT("tasks.modelUnresolvable") } };
     }
@@ -241,6 +248,10 @@ export async function executeTaskQuery(taskId: string, cached: CachedTask, signa
         task_id: normalized.providerMeta.task_id || cached.providerMeta?.task_id || taskId,
       };
       try {
+        // 已经受理，查状态期间连接换过就停在回执，沿用下面的取回错误，不变成重新付费的拒发。
+        if (liveAtQuery && !catalogWithSameConnection(liveAtQuery, vendor.key)) {
+          throw new Error(desktopT("tasks.refusedLocallyAfterSubmit", { code: "model-config" }));
+        }
         executed = await executeProfileOperation({
           vendor,
           model,
@@ -311,7 +322,7 @@ export async function executeTaskQuery(taskId: string, cached: CachedTask, signa
   if (assetUrls.length) {
     const type: "image" | "video" | "audio" | "model3d" = cached.wantedKind === "video" ? "video" : cached.wantedKind === "audio" ? "audio" : cached.wantedKind === "model3d" ? "model3d" : "image";
     // vendor 提示要带上：落地时按这家的网络设置（providerNetwork）取回。
-    const vendorHint = readCatalog().vendors.find((item) => item.key === cached.vendor);
+    const vendorHint = currentCatalog().vendors.find((item) => item.key === cached.vendor);
     // 落地失败由落地门自己挂取回阶段码（同一个 retrievalStageError），这里不再包一层。一笔给几份就落几份。
     const assets: TaskResult["assets"] = await localizeTaskAssets(cached.projectId, assetUrls, type, cached.nodeId, vendorHint);
     taskCache.delete(taskId);
@@ -378,12 +389,15 @@ async function queryTaskResult(payload: unknown, signal?: AbortSignal): Promise<
   const taskId = trim(raw.taskId);
   // 唯一出口：从这里抛出去的错误一律带「提交之后」那一族的码（retrievalStageError 按阶段表放行 / 改挂），
   // 20 个调用者（画布、重新取回、MCP、制作 Run 对账、试模型……）读到的都不会是「没发出去、重新生成」。
-  const query = (task: CachedTask) => executeTaskQuery(taskId, task, signal).catch((error: unknown) => { throw retrievalStageError("retrieval-query", error); });
+  // 重启后重建和执行属于同一次续查。下一轮重新验盘，不能复用上一次的密钥或已停用的连接。
+  let catalog: CatalogView | undefined;
+  const currentCatalog = () => (catalog ??= readCatalog("shared"));
+  const query = (task: CachedTask) => executeTaskQuery(taskId, task, signal, undefined, currentCatalog).catch((error: unknown) => { throw retrievalStageError("retrieval-query", error); });
   const cached = taskCache.get(taskId);
   if (cached) return query(assertPollProjectMatchesTask(cached, trim(raw.projectId)));
 
   // 缓存 miss：先试无状态重建（重启/驱逐后仍能续查的治本点）。重建得了就走同一段 query。
-  const rebuilt = rebuildCachedTaskFromPayload(taskId, raw);
+  const rebuilt = rebuildCachedTaskFromPayload(taskId, raw, currentCatalog);
   if (rebuilt) {
     // Never turn a real provider/retrieval error into task_tracking_lost. The
     // renderer treats a thrown query error as recoverable and can retry it for
