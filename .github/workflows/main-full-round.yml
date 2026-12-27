@@ -4,12 +4,15 @@ name: Main Full Round
 # 起的就是 quality-gate.yml 的手动全开（workflow_dispatch 一律全开），不另写一份检查名单；该不该起在 scripts/ci/mainFullRound.mjs。
 # 不用 schedule：GitHub 在这个仓库上按点触发平均晚 5 到 7 小时（2026-12 实测），排不出清早和傍晚。
 # 改成主干那一遍跑完时看一眼钟：主干动过就一定有这一刻，没动过也就不用再跑。
+# 样张每天比一次（lab-daily.yml）也在这里起：那一页主干没动过也要出，所以再加几个夜里的点，晚到几小时也总有一个落在清早。
 # 红了谁看：协作仓 `node tools/next.mjs` 最上面那一段会报红在哪、上次绿是哪个提交。
 on:
   workflow_run:
     workflows: [Quality Gate]
     types: [completed]
     branches: [main]
+  schedule:
+    - cron: '23 15,17,19,21,23 * * *'
 
 permissions:
   actions: write
@@ -41,3 +44,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ci/mainFullRound.mjs
+      - name: Start the daily lab comparison
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/labDaily.mjs --start
