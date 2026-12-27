@@ -148,8 +148,8 @@ export const logicalAssetName = (relativePath) => relativePath
   .replace(/^(pagefind\/index\/[a-z-]+)_[0-9a-f]+(\.pf_index)$/, '$1_HASH$2')
   .replace(/^(pagefind\/pagefind\.[a-z-]+)_[0-9a-f]+(\.pf_meta)$/, '$1_HASH$2')
 
-/** 入库教程页里引用了、但磁盘 `_astro/` 里没有的文件（页面指向的样式 / 脚本丢了会整页裸奔）。 */
-export function missingAstroReferences(htmlByPath, astroFilesOnDisk) {
+/** 教程页直接引用的脚本样式，以及打包脚本静态或按需加载的相对模块，都得在本次发布包内。 */
+export function missingAstroReferences(htmlByPath, astroFilesOnDisk, scriptsByPath = new Map()) {
   const present = new Set(astroFilesOnDisk)
   const missing = []
   for (const [page, html] of htmlByPath) {
@@ -157,12 +157,28 @@ export function missingAstroReferences(htmlByPath, astroFilesOnDisk) {
       if (!present.has(match[1])) missing.push(`${page} → _astro/${match[1]}`)
     }
   }
+  for (const [script, contents] of scriptsByPath) {
+    for (const match of contents.matchAll(/\b(?:from|import)\s*\(?\s*["'`](\.\.?\/[^"'`\s?#]+\.js)["'`]/g)) {
+      const file = path.posix.join(path.posix.dirname(script), match[1])
+      if (!present.has(file)) missing.push(`_astro/${script} → _astro/${file}`)
+    }
+  }
   return missing
 }
 
-/** pagefind-entry.json 点名的每种语言的元数据文件必须在磁盘上（搜索入口指向的索引丢了，搜索框整个失效）。 */
+/** 对照本次 Pagefind 的语言清单检查运行时、元数据、语言索引及搜索结果片段。 */
 export function missingPagefindReferences(entryJsonText, pagefindFilesOnDisk) {
   const present = new Set(pagefindFilesOnDisk)
-  const languages = Object.values(JSON.parse(entryJsonText).languages ?? {})
-  return languages.map((language) => `pagefind.${language.hash}.pf_meta`).filter((name) => !present.has(name)).map((name) => `pagefind-entry.json → pagefind/${name}`)
+  const languages = Object.entries(JSON.parse(entryJsonText).languages ?? {})
+  if (!languages.length) return ['pagefind-entry.json 缺少搜索语言']
+  const required = new Set(['pagefind.js', 'pagefind-worker.js'])
+  for (const [name, language] of languages) {
+    required.add(`pagefind.${language.hash}.pf_meta`)
+    required.add(`wasm.${language.wasm || 'unknown'}.pagefind`)
+    for (const [dir, ext] of [['index', '.pf_index'], ['fragment', '.pf_fragment']]) {
+      const prefix = `${dir}/${name}_`
+      if (!pagefindFilesOnDisk.some((file) => file.startsWith(prefix) && file.endsWith(ext))) required.add(`${prefix}*${ext}`)
+    }
+  }
+  return [...required].filter((file) => !present.has(file)).map((file) => `pagefind-entry.json → pagefind/${file}`)
 }

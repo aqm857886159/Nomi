@@ -52,6 +52,13 @@ test('missingAstroReferences reports a page that points at a style file that is 
   assert.deepEqual(missingAstroReferences(pages, ['common.y1p1JTPO.css', 'ui-core.Clh5jUUO.js']), ['docs.html → _astro/common.KRJgqbup.css'])
 })
 
+test('教程搜索脚本间接加载的 ui-core 必须随包发布', () => {
+  const html = new Map([['docs.html', '<script src="/_astro/Search.a.js">']])
+  const scripts = new Map([['Search.a.js', 'await import(`./ui-core.a.js`)']])
+  assert.deepEqual(missingAstroReferences(html, ['Search.a.js'], scripts), ['_astro/Search.a.js → _astro/ui-core.a.js'])
+  assert.deepEqual(missingAstroReferences(html, ['Search.a.js', 'ui-core.a.js'], scripts), [])
+})
+
 test('logicalAssetName also unifies Pagefind index/meta names but keeps content-hashed fragments exact', () => {
   assert.equal(logicalAssetName('pagefind/index/en_cdcf5a8.pf_index'), logicalAssetName('pagefind/index/en_235b578.pf_index'))
   assert.notEqual(logicalAssetName('pagefind/index/en_cdcf5a8.pf_index'), logicalAssetName('pagefind/index/zh-cn_cdcf5a8.pf_index'))
@@ -59,8 +66,25 @@ test('logicalAssetName also unifies Pagefind index/meta names but keeps content-
   assert.equal(logicalAssetName('pagefind/fragment/en_10afc29.pf_fragment'), 'pagefind/fragment/en_10afc29.pf_fragment')
 })
 
+test('教程搜索的入口、运行时和各语言索引随包发布', () => {
+  const entry = JSON.stringify({ languages: { en: { hash: 'en_1', wasm: 'en', page_count: 1 } } })
+  const complete = [
+    'pagefind.js', 'pagefind-worker.js', 'pagefind.en_1.pf_meta', 'wasm.en.pagefind',
+    'index/en_a.pf_index', 'fragment/en_b.pf_fragment',
+  ]
+  assert.deepEqual(missingPagefindReferences(entry, complete), [])
+  for (const missing of complete) {
+    assert.ok(missingPagefindReferences(entry, complete.filter((file) => missing !== file)).length, missing)
+  }
+  assert.ok(missingPagefindReferences('{"languages":{}}', complete).length)
+})
+
 test('missingPagefindReferences reports a search entry whose language metadata file is gone', () => {
   const entry = JSON.stringify({ languages: { en: { hash: 'en_b0fff2f2d8' }, 'zh-cn': { hash: 'zh-cn_a919914f4f27f' } } })
-  assert.deepEqual(missingPagefindReferences(entry, ['pagefind.en_b0fff2f2d8.pf_meta', 'pagefind.zh-cn_a919914f4f27f.pf_meta']), [])
-  assert.deepEqual(missingPagefindReferences(entry, ['pagefind.en_b0fff2f2d8.pf_meta']), ['pagefind-entry.json → pagefind/pagefind.zh-cn_a919914f4f27f.pf_meta'])
+  const files = [
+    'pagefind.js', 'pagefind-worker.js', 'wasm.unknown.pagefind', 'pagefind.en_b0fff2f2d8.pf_meta',
+    'index/en_a.pf_index', 'fragment/en_b.pf_fragment', 'index/zh-cn_c.pf_index', 'fragment/zh-cn_d.pf_fragment',
+  ]
+  assert.deepEqual(missingPagefindReferences(entry, [...files, 'pagefind.zh-cn_a919914f4f27f.pf_meta']), [])
+  assert.deepEqual(missingPagefindReferences(entry, files), ['pagefind-entry.json → pagefind/pagefind.zh-cn_a919914f4f27f.pf_meta'])
 })

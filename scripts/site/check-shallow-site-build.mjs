@@ -5,7 +5,7 @@
 //   1. 构建与活演示 / Workers 25 MiB 单文件上限检查全部通过；
 //   2. 已跟踪源码与字节表零漂移、无逃逸 .gitignore 的未跟踪文件；
 //   3. 关键部署产物齐全且站内链接与双语 hreflang / sitemap 门岗通过；
-//   4. 同浅克隆下第二次重跑页面与 sitemap 构建，所有生成产物逐字一致（pagefind-entry.json 按 JSON 深比较）。
+//   4. 仅 CI 或 --verify-rebuild 在同平台重建教程、页面和 sitemap，生成产物逐字一致（pagefind-entry.json 按 JSON 深比较）。
 import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
@@ -17,6 +17,7 @@ import { cleanupTestTemp, makeTempDir } from '../_test-temp.mjs'
 import { gitNameStatus } from '../lib/gitPaths.mjs'
 import { retryTransientSync } from '../lib/transientRetry.mjs'
 import { QR_STATE_ENV } from '../marketing/community-qr.mjs'
+import { DOCS_ASSET_DIRS } from '../marketing/docs-site.mjs'
 import { shouldRunSiteDeployRebuild } from '../validation-policy.mjs'
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -76,31 +77,14 @@ export function buildCloudflareBuildEnv(parentEnv = process.env) {
   return { ...env, ...CLOUDFLARE_DEFAULT_BUILD_ENV, [QR_STATE_ENV]: 'committed' }
 }
 
-export function evaluateShallowMarketingStatus({
-  statusLines,
-  committedPagefindEntry = null,
-  currentPagefindEntry = null,
-} = {}) {
-  const unexpected = []
-  for (const rawLine of statusLines ?? []) {
-    const line = String(rawLine).replace(/\r$/, '')
-    if (!line.trim()) continue
-    const xy = line.slice(0, 2)
-    const filePath = line.slice(3).trim()
-    if (filePath === PAGEFIND_ENTRY_PATH && !xy.includes('D') && xy !== '??') {
-      try {
-        const left = JSON.parse(String(committedPagefindEntry))
-        const right = JSON.parse(String(currentPagefindEntry))
-        if (isDeepStrictEqual(left, right)) continue
-      } catch {
-        // 解析失败按差异处理
-      }
-      unexpected.push(`${line} (JSON mismatch)`)
-      continue
-    }
-    unexpected.push(line)
-  }
+// 生成的 Pagefind 入口已移出 Git。仅比较两次构建时允许 JSON 键重排。
+export function evaluateShallowMarketingStatus({ statusLines = [] } = {}) {
+  const unexpected = statusLines.map((line) => line.replace(/\r$/, '')).filter((line) => line.trim())
   return { ok: unexpected.length === 0, unexpected }
+}
+
+export function shouldVerifyRebuild(env, argv) {
+  return env.GITHUB_ACTIONS === 'true' || env.WORKERS_CI === '1' || argv.includes('--verify-rebuild')
 }
 
 /** 采集一次构建后所有生成产物的指纹，供两次构建确定性比对。 */
@@ -119,12 +103,13 @@ export function snapshotGeneratedMarketing(repoDir) {
       const ext = path.extname(entry.name).toLowerCase()
       const isWatchVtt = ext === '.vtt' && rel.startsWith('marketing/assets/video/watch/')
       const isGenerated = GENERATED_SNAPSHOT_EXACT.has(rel)
+        || DOCS_ASSET_DIRS.some((dir) => rel.startsWith(`marketing/${dir}/`))
         || (GENERATED_SNAPSHOT_EXTENSIONS.has(ext) && (ext !== '.vtt' || isWatchVtt) && !rel.startsWith('marketing/assets/'))
         || isWatchVtt
       if (!isGenerated) continue
-      const content = fs.readFileSync(full, 'utf8')
+      const content = fs.readFileSync(full)
       if (rel === PAGEFIND_ENTRY_PATH) {
-        snapshot.set(rel, { kind: 'json', raw: content })
+        snapshot.set(rel, { kind: 'json', raw: content.toString('utf8') })
       } else {
         snapshot.set(rel, { kind: 'sha256', digest: createHash('sha256').update(content).digest('hex') })
       }
@@ -289,9 +274,15 @@ export function verifyShallowSiteBuild({ repoRoot = REPO_ROOT, log = console.log
       }
     }
 
-    // 4. 确定性复建：同浅克隆再跑一次页面与 sitemap 构建，所有生成产物必须逐字一致
+    // 判断调用者环境，不能读取上面为子进程模拟的 WORKERS_CI。普通本地推送只验证一次发布包。
+    if (!shouldVerifyRebuild(process.env, process.argv)) {
+      log('✅ 模拟无标签浅克隆部署通过：发布包齐全、零死链、已跟踪文件零漂移、Workers 单文件上限通过')
+      return 0
+    }
+
+    // 4. 同平台重新生成教程及其 JS、CSS 和搜索索引，再与首次发布包比较。
     const firstSnapshot = snapshotGeneratedMarketing(cloneDir)
-    for (const script of ['scripts/build-marketing-site.mjs', 'scripts/build-marketing-sitemap.mjs']) {
+    for (const script of ['scripts/build-marketing-docs.mjs', 'scripts/build-marketing-site.mjs', 'scripts/build-marketing-sitemap.mjs']) {
       const rebuild = spawnSync(process.execPath, [script], {
         cwd: cloneDir,
         env: cfEnv,
