@@ -192,11 +192,6 @@
       "count": 1
     }
   },
-  "electron/capabilityCore/rpcServer.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "electron/catalog/agnesVideoContract.ts": {
     "complexity": {
       "count": 1

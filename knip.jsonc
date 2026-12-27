@@ -33,7 +33,6 @@
     "attrib", "lsappinfo", "ioreg", "xattr", "tiffutil", "screencapture", "hdiutil"
   ],
   "ignoreDependencies": [
-    "hono",
     // 理由（以下 5 项 knip 看不见真实引用）：
     // @vitejs/plugin-react 在 vite.config.ts 动态 import（vite 插件关闭，见下）；
     // @sinonjs/fake-timers 被 tests/ux/_walkMainClock.cjs 用 module.require 引入；
