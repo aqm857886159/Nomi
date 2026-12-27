@@ -1,5 +1,5 @@
 {
-  "name": "预览页舞台行这一刻的布局（左栏 / 预览 / 属性各多宽、哪边画收起条）",
+  "name": "剪辑页上面那一排这一刻怎么摆（片库、片子、右边那张卡各多宽，右卡并排还是盖着）",
   "subject": "editing.stage-frame",
   "lifecycle": "projection",
   "authority_kind": "projection",
@@ -21,5 +21,5 @@
     "src/workbench/preview/PreviewWorkspace.tsx"
   ],
   "since": "2026-11-04",
-  "notes": "由存下的开合与栏宽（editing.panel-collapse）、会话里「放不下时留哪边」和舞台行真实宽度派生，只派生不存：侧栏要么可读宽度（左 ≥ 240、属性 ≥ 200）要么 32px 收起条，两栏都开时预览 ≥ 480、放不下先收属性。栏里画展开还是收起条按真实像素（editingSidePanelDrawnOpen），不读存档。"
+  "notes": "由存下的片库开合与宽（editing.panel-collapse）、这台机器上的右卡（agentFormStore 的 previewCardWidth 与开合）和这一排的真实宽度派生，只派生不存。没拖过的先为片子的 692 让：右卡到 300，再片库到 240；片子任何时候留 480；放不下三块时右卡自己收着，点开时片库收成一条，再窄就盖在片子右边。2026-12-27 起右边只有一张卡，「两栏留哪一栏」「先收属性」随属性栏一起删掉（docs/engineering/direction-checks/2026-12-27-editing-one-right-card.md）。"
 }

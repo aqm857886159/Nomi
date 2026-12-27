@@ -30,6 +30,7 @@ const labels: LaneViewModelLabels = {
   unknown: '—',
   attachmentUnavailable: '附件不可用',
   answered: '已回答',
+  rereadAfterHandEdit: '[reread-after-hand-edit]',
   skillLabel: (key) => `[skill:${key}]`,
 }
 

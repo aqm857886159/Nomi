@@ -68,7 +68,7 @@ describe('外壳 / 画布底部与拍板稿 Main 板对齐', () => {
     expect(entry).not.toContain('NomiAgentFace')
 
     expect(host).toContain('data-shell-agent-collapsed-capsule')
-    expect(host).toContain('place="corner"')
+    expect(host).toContain("place={inPlayRow ? 'editCorner' : 'corner'}")
     expect(host).toContain('facing="left"')
     expect(host).toContain("surface !== 'storyboard'")
     expect(host).toContain("cornerTarget ? 'relative' : 'absolute bottom-0 right-3'")

@@ -52,7 +52,8 @@ import { landObservedCanvasRun } from '../generationCanvas/runner/recoverTaskAct
 import { extendAgentStoryboardDesign, hasAgentStoryboardDesign, patchAgentStoryboardDesign, readAgentStoryboardDesign, upsertAgentStoryboardDesign } from '../creation/storyboard/agentStoryboardDesign'
 import { spendModelLine } from './spendCardModelLine'
 import { dedicatedSpendCardFor } from './spendCardByIntent'
-import { displayEditingPanelLayout, type EditingPanelLayoutPatch } from '../preview/editingPanelLayoutSlice'
+import { editingLayoutNow } from '../preview/editingPanelLayoutSlice'
+import { layoutPatchOf } from '../../../electron/shared/agentCapabilities/layout'
 import { modelText } from '../ai/systemPrompt/modelText'
 import {
   arrangeProductionShots,
@@ -343,12 +344,10 @@ function writeTimeline(data: CapabilityData, projectId: string, loaded: ProjectE
 }
 
 function writeLayout(data: CapabilityData) {
-  const next = recordOf(data.layout) as EditingPanelLayoutPatch | null
-  if (!next) throw new SurfacePortWireError('capability_input_invalid')
-  const store = useWorkbenchStore.getState()
-  const previous = store.editingPanelLayout
-  store.writeEditingPanelLayoutFromAgent(next)
-  return { operation: 'write_layout', ok: true, layout: displayEditingPanelLayout(useWorkbenchStore.getState()), receipt: `布局已更新 · ⌘Z 可撤销`, undoToken: `layout:${Date.now()}:${previous.preset}` }
+  const layout = recordOf(data.layout)
+  if (!layout) throw new SurfacePortWireError('capability_input_invalid')
+  useWorkbenchStore.getState().writeEditingPanelLayoutFromAgent(layoutPatchOf(layout))
+  return { operation: 'write_layout', ok: true, layout: editingLayoutNow(useWorkbenchStore.getState()), receipt: `布局已更新 · ⌘Z 可撤销`, undoToken: `layout:${Date.now()}` }
 }
 
 function assetReadRequest(data: CapabilityData, projectId: string) {
@@ -501,6 +500,7 @@ async function dispatchBoundCapability(op: string, data: CapabilityData, context
         receiptProposalId: typeof data.receiptProposalId === 'string' ? data.receiptProposalId : 'mcp-canvas-plan:renderer',
         approvalId: typeof data.approvalId === 'string' ? data.approvalId : 'mcp-canvas-plan:renderer',
         ...(typeof data.actionHash === 'string' ? { actionHash: data.actionHash } : {}),
+        returnReplacedText: data.returnReplacedText === true,
         loaded,
       })
     case 'canvas.read-doc':
@@ -522,12 +522,11 @@ async function dispatchBoundCapability(op: string, data: CapabilityData, context
       return readTimeline(data, projectId, loaded)
     case 'timeline.write':
       return writeTimeline(data, targetProjectId, loaded)
-    // 返回的是此刻的整份布局：Nomi 栏开合读这台机器此刻有效的显示态（跟机器走，2026-11-13），不是项目里存的原值。
+    // 返回的是此刻的整份布局：右边那张卡开没开、多宽跟这台机器走（2026-11-13），不是项目里存的。
     case 'layout.read': {
-      const layout = displayEditingPanelLayout(useWorkbenchStore.getState())
-      return { operation: 'read_layout', ok: true, layout }
+      return { operation: 'read_layout', ok: true, layout: editingLayoutNow(useWorkbenchStore.getState()) }
     }
-    // Agent 动作（布局登记表里的 agent 层）：开合进显示态（展开照旧经「叫回」写本机形态），其余随项目落盘。
+    // Agent 动作（布局登记表里的 agent 层）：右卡写这台机器，其余随项目落盘。
     case 'layout.write':
       return writeLayout(data)
     case 'asset.read':

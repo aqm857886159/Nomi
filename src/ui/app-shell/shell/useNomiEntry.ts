@@ -17,10 +17,12 @@ export type NomiEntryState = {
   pendingCount: number
   unread: number
   open: boolean
+  /** 剪辑页：开关管的是右边那张卡（属性和对话都在里面），提示的字照着说。 */
+  card?: boolean
 }
 
 /** 原料 → 长相 + 悬停 / 读屏那一句。store 版（useNomiEntry）和设计实验室（NomiEntryPreview）共用这一份。 */
-export function useNomiEntryView({ status, face, pendingCount, unread, open }: NomiEntryState): {
+export function useNomiEntryView({ status, face, pendingCount, unread, open, card }: NomiEntryState): {
   look: NomiEntryLook
   label: string
   /** 纸人旁边那句，和悬停那句的中段同一份字。 */
@@ -35,8 +37,8 @@ export function useNomiEntryView({ status, face, pendingCount, unread, open }: N
   const shortcutHint = `${mod}J`
   const says = status ? dockStatusLabel(status, pendingCount, labels.dock) : labels.dock.idle
   const label = nomiEntryTooltip(look, { pendingCount, unreadCount, open }, {
-    open: t('appShell.agent.entryOpen', { shortcut: shortcutHint }),
-    collapse: t('appShell.agent.withShortcut', { label: t('agentPanelV4.collapsePanel'), shortcut: `${mod}\\` }),
+    open: card ? t('appShell.agent.withShortcut', { label: t('appShell.agent.cardOpen'), shortcut: shortcutHint }) : t('appShell.agent.entryOpen', { shortcut: shortcutHint }),
+    collapse: t('appShell.agent.withShortcut', { label: t(card ? 'appShell.agent.cardCollapse' : 'agentPanelV4.collapsePanel'), shortcut: `${mod}\\` }),
     status: says,
     unread: (count) => t('appShell.agent.entryUnread', { count }),
   })
@@ -57,7 +59,7 @@ export function useNomiEntry(surface: AgentFormSurface): {
   const pendingCount = useResidentActivityStore((state) => state.dockPendingCount)
   const unread = useResidentActivityStore((state) => state.dockUnreadCount)
   const open = useShownForm(surface) !== 'collapsed'
-  const { look, label, says } = useNomiEntryView({ status, face, pendingCount, unread, open })
+  const { look, label, says } = useNomiEntryView({ status, face, pendingCount, unread, open, card: surface === 'preview' })
   const toggle = React.useCallback(() => {
     if (open) {
       collapseAgent(surface)

@@ -16,6 +16,8 @@ export const BRAND_PLACES = {
   corner: { shows: 'figure', as: 'peek', headWidth: 96, why: '助手收着时在角上陪着' },
   panelGreeting: { shows: 'figure', as: 'peek', headWidth: 96, why: '新开一段聊天，还没说话' },
   panelHeader: { shows: 'figure', as: 'peek', headWidth: 56, why: '聊起来以后，说明它在做什么' },
+  editCorner: { shows: 'figure', as: 'peek', headWidth: 46, why: '只在剪辑页：那张卡收着时站在播放那排右边，96 会盖住那排的钮' },
+  editAsk: { shows: 'figure', as: 'peek', headWidth: 50, why: '剪辑页那张卡的输入框里，说明在跟谁说话' },
   libraryFirstRun: { shows: 'figure', as: 'peek', headWidth: 96, why: '第一次打开，带你看怎么出片' },
   aiEdit: { shows: 'none', why: '选中文字后让 AI 改：16 像素认不出是它' },
   aiRewrite: { shows: 'none', why: '告诉它怎么改：16 像素认不出是它' },
@@ -41,12 +43,13 @@ export const BRAND_FIGURE_SOURCE = { headW: 644, bodyW: 674, bodyH: 1114 } as co
 export const BRAND_FIGURE_SHOW: Readonly<Record<NomiAgentPose, number>> = {
   idle: 0.8, unread: 0.88, running: 1.04, 'needs-confirm': 1.3, done: 0.92, failed: 0.6,
 }
-/** 面板头这一行只有 48 高，站起来会顶出去：最多露一颗头。 */
-const HEADER_SHOW_MAX = BRAND_FIGURE_SHOW.idle
+/** 面板头 48 高、输入框里那一格 56 高、播放那排 36 高，站起来会顶出去：最多露一颗头。 */
+const ROW_SHOW_MAX = BRAND_FIGURE_SHOW.idle
+const ROW_PLACES: readonly NomiFigurePlace[] = ['panelHeader', 'editAsk', 'editCorner']
 
 export function resolveBrandFigureSize(place: NomiFigurePlace, pose: NomiAgentPose = 'idle'): { width: number; height: number; fullHeight: number } {
   const { headWidth } = BRAND_PLACES[place]
   const scale = headWidth / BRAND_FIGURE_SOURCE.headW
-  const show = place === 'panelHeader' ? Math.min(BRAND_FIGURE_SHOW[pose], HEADER_SHOW_MAX) : BRAND_FIGURE_SHOW[pose]
+  const show = ROW_PLACES.includes(place) ? Math.min(BRAND_FIGURE_SHOW[pose], ROW_SHOW_MAX) : BRAND_FIGURE_SHOW[pose]
   return { width: BRAND_FIGURE_SOURCE.bodyW * scale, height: Math.round(headWidth * show), fullHeight: BRAND_FIGURE_SOURCE.bodyH * scale }
 }

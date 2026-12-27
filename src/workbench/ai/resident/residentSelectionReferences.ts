@@ -15,7 +15,7 @@ const SHOWN_ONE_BY_ONE = 3
 const NOTHING: readonly unknown[] = Object.freeze([])
 
 /** 选中的一样东西：发送那条路认的名字，加上它此刻长什么样。 */
-type SelectedThing = Pick<V4ComposerReference, 'id' | 'label' | 'pictures' | 'icon' | 'onRemove'>
+type SelectedThing = Pick<V4ComposerReference, 'id' | 'label' | 'pictures' | 'icon' | 'timelineClip' | 'onRemove'>
 
 /**
  * 画布上选中的。只跟着「选了谁、叫什么、画面是哪张」变：拖节点时每一帧都在改的是位置，
@@ -62,12 +62,12 @@ function useSelectedClips(surface: ResidentSurface, isCurrent: () => boolean): S
     }))
     const clips = timeline.tracks.flatMap((track) => track.clips)
     return timelineMembers.map(({ id, title }) => {
-      const clip = clips.find((candidate) => candidate.id === id)
+      const clip = clips.find((candidate) => candidate.id.trim() === id)
       const picture: AssetRef[] = clip?.url || clip?.thumbnailUrl
         ? [{ id, kind: clip.type, name: title, renderUrl: clip.url || clip.thumbnailUrl!, thumbUrl: clip.thumbnailUrl,
             source: 'canvas', origin: { source: 'canvas', nodeId: clip.sourceNodeId } }]
         : []
-      return { id, label: title, pictures: picture, icon: getGenerationNodeIcon(clip ? clip.type : 'text') }
+      return { id, label: title, pictures: picture, icon: getGenerationNodeIcon(clip ? clip.type : 'text'), timelineClip: clip }
     })
   }, [surface, timeline, selectedTimelineClipIds])
   return members.map((member) => ({ ...member, onRemove: () => deselect(member.id, isCurrent) }))

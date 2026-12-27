@@ -10,7 +10,7 @@ import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { collapseV4Flow } from './agentPanelV4Collapse'
 import { zhAgentResident } from '../../../i18n/locales/agentResident'
-import { zhAgentPanelV4 } from '../../../i18n/locales/agentPanelV4'
+import { enAgentPanelV4, zhAgentPanelV4 } from '../../../i18n/locales/agentPanelV4'
 import { zhLibraries } from '../../../i18n/locales/libraries'
 import { V4Intervention, V4Queue } from './AgentPanelV4Cards'
 import { V4ContextRing } from './AgentPanelV4Context'
@@ -27,6 +27,17 @@ const NO_HANDLERS = { onPlanToggle: () => undefined, onCollapsePlan: () => undef
 
 const el = React.createElement
 const html = (node: React.ReactElement): string => renderToStaticMarkup(node)
+
+it('renders the reread as a single quiet line in both languages', () => {
+  for (const locale of [zhAgentPanelV4, enAgentPanelV4]) {
+    const receipt: ToolReceipt = { action: 'canvas', label: locale.rereadAfterHandEdit, status: 'output-error', rereadAfterHandEdit: true }
+    const markup = html(el(V4ToolReceipt, { receipt, statusLabel: 'failed' }))
+    expect(markup).toContain(locale.rereadAfterHandEdit)
+    expect(markup).toContain('text-nomi-ink-40')
+    expect(markup).not.toMatch(/failed|text-nomi-danger|<svg|<details|<button/)
+  }
+})
+
 /** 标记里某个 `data-v4-control` 那颗按钮的 class（属性先后两种写法都认）。 */
 const primaryClass = (markup: string, control: string): string | undefined =>
   markup.match(new RegExp(`data-v4-control="${control}"[^>]*class="([^"]*)"`))?.[1]

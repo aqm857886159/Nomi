@@ -96,6 +96,11 @@ function emitTools(receipts: readonly ToolReceipt[], unresolved: ReadonlySet<Too
   }
   let run: ToolReceipt[] = []
   for (const receipt of receipts) {
+    if (receipt.rereadAfterHandEdit) {
+      flush(run); run = []
+      out.push({ kind: 'tool', receipt })
+      continue
+    }
     if (run.length && groupKey(run[0]!) !== groupKey(receipt)) { flush(run); run = [] }
     run.push(receipt)
   }
@@ -137,9 +142,10 @@ export function collapseV4Flow(
               || stretch.some(item => item.kind === 'thinking' ? item.streaming === true
                 : item.kind === 'assistant' && item.status === 'streaming')))
     const work = stretch.filter(item => item.kind !== 'assistant')
+    const attempts = receipts.filter(receipt => !receipt.rereadAfterHandEdit)
     // An unsuccessful attempt counts as a retry only if the same operation was attempted again.
-    const retried = receipts.filter((receipt, at) => receipt.status === 'output-error'
-      && receipts.slice(at + 1).some(next => retryKey(next) === retryKey(receipt)))
+    const retried = attempts.filter((receipt, at) => receipt.status === 'output-error'
+      && attempts.slice(at + 1).some(next => retryKey(next) === retryKey(receipt)))
     // 「还没解决」只有**回合落定之后**才算得准（2026-09-21）。
     //
     // 回合还在跑的时候，刚被退回、模型正准备重发的那一次后面**当然**还没有后继——
@@ -147,8 +153,8 @@ export function collapseV4Flow(
     // （真截图 v4-reconcile/now-A1-panel.png）。判据没错，只是算早了一拍。
     // 定稿的规则是「每个时刻只有一个东西在动」＋「失败跟着它那一行走」——跑着的时候
     // 那个「在动的东西」就是过程行自己，它会在摘要里说「第 N 次尝试」。
-    const unresolved = running ? [] : receipts.filter((receipt, at) => receipt.status === 'output-error'
-      && !receipts.slice(at + 1).some(next => retryKey(next) === retryKey(receipt)))
+    const unresolved = running ? [] : attempts.filter((receipt, at) => receipt.status === 'output-error'
+      && !attempts.slice(at + 1).some(next => retryKey(next) === retryKey(receipt)))
     const duration = turn ? (running ? timing!.elapsedSeconds : (Date.parse(turn.updatedAt) - Date.parse(turn.createdAt)) / 1000) : undefined
     const elapsed = duration !== undefined && Number.isFinite(duration) ? `${Math.max(0, Math.round(duration))}s` : undefined
     // Thinking is one process-level disclosure, never a receipt between tools.

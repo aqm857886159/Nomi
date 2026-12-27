@@ -79,6 +79,13 @@ export function V4ToolReceipt({
   const expandable = Boolean(receipt.output)
   const [asked, setAsked] = React.useState(false)
   if (asked && !receipt.undoHint) setAsked(false)
+  if (receipt.rereadAfterHandEdit) {
+    return (
+      <V4Row className="min-h-6 px-0.5 text-caption text-nomi-ink-40" data-v4-block="tool" data-reread-after-hand-edit="true">
+        <span className="truncate font-normal">{receipt.label}</span>
+      </V4Row>
+    )
+  }
   const hint = asked && receipt.undoHint
     ? <p className="m-0 px-0.5 text-micro text-nomi-ink-60" role="status" data-v4-receipt-undo-hint>{receipt.undoHint}</p>
     : null

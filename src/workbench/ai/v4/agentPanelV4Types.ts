@@ -8,9 +8,11 @@
 // `ProjectAgentApprovalPolicy.mode` 的三个值，spend 由 mode derive（定稿表 §2）。
 // 早先那版把三档做成中文字面量 union（'每步问' | '自动改' | '全自动'），
 // 既违反 R15（可见文字必须走 i18n），又凭空多了一份要和合同对齐的词表。
+import type { ReactNode } from 'react'
 import type { ProjectAgentApprovalPolicy } from '../../../../electron/shared/agentCapabilities/capabilityApprovalPolicy';
 import type { PlanRow } from '../../shared/PlanRows'
 import type { LaneRetry } from '../../../../electron/shared/agentLane/laneContracts'
+import type { TimelineClip } from '../../timeline/timelineTypes'
 import type { LaneAssistantFault } from '../../../../electron/shared/agentLane/laneAssistantFault'
 import type { LaneToolPublicFailure } from '../../../../electron/shared/agentLane/laneToolFailureEnvelope'
 import type { V4AskQuestion } from './agentPanelV4AskModel'
@@ -97,6 +99,8 @@ export type V4ComposerReference = V4Chip & Readonly<{
   /** 选中的东西此刻的画面（并成一颗时最多三张）；没有画面就用 `icon`。 */
   pictures?: readonly AssetRef[]
   icon?: GenerationNodeIcon
+  /** 选中的是时间轴上的一段：画它采用的那一版、裁短后的起点。只给选区取图，不进历史消息和发送快照。 */
+  timelineClip?: TimelineClip
 }>
 
 export type ToolReceipt = Readonly<{
@@ -129,6 +133,8 @@ export type ToolReceipt = Readonly<{
   undone?: boolean
   /** Agent 改完创作者又改过：点「撤销」不替他退，行下面显示这一句。 */
   undoHint?: string
+  /** 时间轴改动，要的都照做了：一共改了几处。选中一段时，这一行在属性下面只画成「撤销这 N 处」。 */
+  changes?: number
   /**
    * 这一行是**答完的反问**（`laneViewModel` 是唯一产地）。
    *
@@ -138,6 +144,7 @@ export type ToolReceipt = Readonly<{
    * 它登记在案的外部参照（AI Elements 七态），而这一行要改的本来就只是**怎么读**。
    */
   answered?: true
+  rereadAfterHandEdit?: true
   /**
    * 宿主确定性给出的一句提示（不是模型说的）：今天只有 3D-BOX 补丁覆盖了用户手调时的
    * 「这次改动覆盖了你在镜头 2 的手调，可撤销」（useDirectorPatchNotices 是唯一产地）。
@@ -264,7 +271,8 @@ export type V4PagerState = Readonly<{ index: number; total: number }>
  * 里的分支也在，只是全仓没有任何一行代码构造得出它。反问已经有家了，这是第二份。
  */
 export type V4FlowItem = { readonly identity?: string } & (
-  | { kind: 'user'; text: string; chips?: readonly V4Chip[] }
+  // `aboutClipId` = 说这句话时在片子里选着的那一段，气泡最前面写它叫什么。
+  | { kind: 'user'; text: string; chips?: readonly V4Chip[]; aboutClipId?: string }
   // 一回合**一个**气泡：模型一轮回复在传输上是「一条消息里的若干块」（text / tool-call / text…），
   // 一块一个气泡等于把一个人说的一段话切成三句话（`laneViewModel.mergeAssistantTextPerTurn` 是唯一产地）。
   // `skill` = 这一轮挂着的技能名，印在气泡头上当凭据；缺席 = 这一轮没挂技能，不是「不知道」。
@@ -357,3 +365,16 @@ export const PERMISSION_TIERS: readonly PermissionTier[] = ['request', 'direct']
 
 /** 默认「请求批准」。 */
 export const DEFAULT_PERMISSION_TIER: PermissionTier = 'request'
+
+/**
+ * 剪辑页右边只有一张卡：什么都没选，头上写片子多长，下面是对话；选中一段，换成 `side`（那一段的属性，自带头），
+ * 对话流和它的头藏在后面不卸载，读到哪、展开了什么都还在，这次说的话在属性下面露着。
+ */
+export type V4PanelCard = Readonly<{
+  title: string
+  detail?: string
+  /** 头右边那颗「×」：选中好几段时退回整条片子。 */
+  close?: Readonly<{ label: string; onClose: () => void }>
+  side?: ReactNode
+  placeholder: string
+}>
