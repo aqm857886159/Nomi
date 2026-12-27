@@ -184,7 +184,7 @@ async function askOnCard({ project, options, stuck, waves, nodes, price, rows, o
 }
 
 /** 入队前最后剔一次：只留 `kept`；剔掉的、以及因此拦下「等上游」的，出价都收回。 */
-function keepAndWithdrawRest(plan: GenerationScopePlan, kept: ReadonlySet<string>, consents: CanvasConsents, projectId: string): GenerationScopePlan {
+function keepAndWithdrawRest(plan: GenerationScopePlan, kept: ReadonlySet<string>, consents: Map<string, CanvasConsent>, projectId: string): GenerationScopePlan {
   // 出价已开：「生成中」只读节点自己的状态（这一批刚开的出价会把节点标成归制作流程，按全量读会把自己剔掉）。
   const next = narrowGenerationScope(plan, plan.members.filter(id => kept.has(id)), scopeFactsOf(useGenerationCanvasStore.getState(), { busy: 'status' }))
   const running = new Set(next.waves.flat())
