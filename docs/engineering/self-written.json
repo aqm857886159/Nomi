@@ -5294,10 +5294,6 @@
       "reason": "项目：分类、封面、备份、创建流程"
     },
     {
-      "path": "src/workbench/project/projectCoverDerive.ts",
-      "reason": "项目：分类、封面、备份、创建流程"
-    },
-    {
       "path": "src/workbench/project/projectCreationFlight.ts",
       "reason": "项目：分类、封面、备份、创建流程"
     },
@@ -7087,7 +7083,7 @@
     },
     {
       "path": "electron/shared/canvas/projectCoverDerive.ts",
-      "reason": "Nomi 项目封面选哪一张：先成片版本，再画布第一镜，属项目与镜头领域"
+      "reason": "Nomi 项目封面选哪一张：先成片版本，再画布第一镜，都没有就放剧本开头，属项目与镜头领域"
     },
     {
       "path": "src/config/offlineCatalogBridge.ts",
