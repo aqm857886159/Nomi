@@ -165,7 +165,8 @@ function attemptControls(
   }
   if (group === 'done' && outcome === 'error') {
     const draftTaskId = entry?.draftTaskId ?? run?.attempt?.draftTaskId
-    if (entry || draftTaskId || (latest && node.status === 'error')) {
+    // 改一块要再发的那一份（圈、那句话）只在这次会话里有；重开以后没有它就不给重试，不拿整张重画顶替。
+    if (entry || draftTaskId || (latest && node.status === 'error' && !run?.attempt?.editedFrom)) {
       const error = (useNodeState && node?.error) || entry?.error || run?.error || ''
       const failure = generationFailureActions(error, run ?? node?.runs?.[0])
       if (offersPaidRerun(failure)) {

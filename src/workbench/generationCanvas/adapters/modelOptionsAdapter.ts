@@ -1,4 +1,4 @@
-import { peekCatalogModelOptions } from '../../../config/modelCatalogCache'
+import { peekCatalogModelOptions, preloadModelOptions } from '../../../config/modelCatalogCache'
 import {
   deriveModelCatalogStatus,
   findModelOptionByIdentifier as findCatalogModelOptionByIdentifier,
@@ -27,6 +27,11 @@ export function useGenerationModelOptions(kind: GenerationNodeKind, requiredMode
 
 export function useGenerationModelOptionsState(kind: GenerationNodeKind, requiredMode?: ProfileKind): ModelOptionsState {
   return useModelOptionsState(toCatalogNodeKind(kind, requiredMode), requiredMode)
+}
+
+/** 同一份清单，等它载入完一次取回（没有挂着界面、要当场定模型的那一方用）。 */
+export function loadGenerationModelOptions(kind: GenerationNodeKind, requiredMode: ProfileKind): Promise<ModelOption[]> {
+  return preloadModelOptions(toCatalogNodeKind(kind, requiredMode), requiredMode)
 }
 
 export function deriveGenerationModelCatalogStatus(kind: GenerationNodeKind, state: ModelOptionsState) {

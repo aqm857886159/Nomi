@@ -66,8 +66,8 @@ export function useSampleFinalCost(sample: SampleFacts | null, resolution: strin
 }
 
 /** 「改一块」写字框发送键上的价：问的就是点下去要发的那一份（带圈图、清晰度照写字框里选的）。`request` 为空 = 还不知道图多大，先不印数。 */
-export function useRegionEditCost(node: GenerationCanvasNode, request: RegionEditRequest | null, { idle }: { idle: boolean }): SendCost {
-  const input = React.useMemo(() => (request ? priceCandidateOf(node, { nodes: [], edges: [] }, { regionEdit: request }).request : null), [node, request])
+export function useRegionEditCost(node: GenerationCanvasNode | null, request: RegionEditRequest | null, { idle }: { idle: boolean }): SendCost {
+  const input = React.useMemo(() => (node && request ? priceCandidateOf(node, { nodes: [], edges: [] }, { regionEdit: request }).request : null), [node, request])
   return useCostOf(usePricePreview(input), { idle })
 }
 

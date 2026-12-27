@@ -4,6 +4,7 @@
 // 圈和那句话是这一次运行的输入（`RegionEditRequest`，随运行走），不写进节点：节点自己的提示词、参考、模型一个字不动，
 // 所以下一次整张重画照旧，不会带着上次的圈发出去。
 import type { ModelOption } from '../../../config/models'
+import type { AreaBox } from '../../../../electron/shared/agentCapabilities/areaEdit'
 import type { ArchetypeRegionEdit, ModelArchetype } from '../../../../electron/shared/modelArchetypes/types'
 import { ASPECT_RATIO_META_KEYS } from '../../../../electron/shared/aspectRatioValue'
 import { GENERIC_REFERENCE_KEYS } from '../../../../electron/shared/modelArchetypes/referenceKeys'
@@ -45,6 +46,15 @@ export function regionFromDrag(from: Readonly<{ x: number; y: number }>, to: Rea
   const rect = { x: left, y: top, width: right - left, height: bottom - top }
   return rect.width >= MIN_REGION_SIDE && rect.height >= MIN_REGION_SIDE ? rect : null
 }
+
+const thousandth = (value: number): number => Math.round(clamp(value, 0, 1) * 1000) / 1000
+
+/** 同一块换成「左上右下」：助手读到的、写回来的都是这个形状（见 `areaEdit.ts`）。 */
+export function boxFromRegion(rect: RegionRect): AreaBox {
+  return { left: thousandth(rect.x), top: thousandth(rect.y), right: thousandth(rect.x + rect.width), bottom: thousandth(rect.y + rect.height) }
+}
+
+export const regionFromBox = (box: AreaBox): RegionRect | null => regionFromDrag({ x: box.left, y: box.top }, { x: box.right, y: box.bottom })
 
 /** 框在原图上的像素：向外取整（宁可多圈一个像素，不把边上那一笔字切掉）。 */
 export function regionPixels(rect: RegionRect, size: PixelSize): { x: number; y: number; width: number; height: number } {

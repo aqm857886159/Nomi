@@ -136,6 +136,7 @@ export function projectCanvasForAgent(result: CanvasReadResult): CanvasAgentProj
       flags.length ? ` | ${flags.join(",")}` : "",
       promptHead ? ` | prompt: ${promptHead}` : "",
       node.text ? ` | text: ${compactHead(node.text, 60)}${node.textTruncated ? "(正文已截断)" : ""}` : "",
+      node.boxedArea ? ` | 他在图上框了一块 boxedArea: ${JSON.stringify(node.boxedArea.box)}${node.boxedArea.change ? `，写了「${compactHead(node.boxedArea.change, 200)}」` : "，还没写要改成什么"}` : "",
       node.currentResultId ? ` | currentResultId: ${compactHead(node.currentResultId, 120)}` : "",
       resultIds ? ` | resultIds: ${resultIds}` : "",
       node.operationId ? ` | operationId: ${compactHead(node.operationId, 120)}` : "",

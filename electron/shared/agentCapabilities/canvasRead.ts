@@ -1,6 +1,7 @@
 import { modelHandleOf } from "./modelHandle";
 import { archetypeChoiceInMeta } from "../modelArchetypes";
 import { z } from "zod";
+import { boxedAreaSchema } from "./areaEdit";
 import { taskReferenceSchema } from './taskReference';
 import { resolveShotIdentities } from "../canvas/shotNumbering";
 import { formatStoryboardShotLabelForAgent, resolveStoryboardShotLabel, storyboardLabelSourceSchema } from "../canvas/storyboardShotLabel";
@@ -64,6 +65,8 @@ const canvasReadNodeSchema = z
     /** 分镜表节点的行 / 列 / 勾选（有上限，见 `canvasReadShotTable.ts`）。只有 kind=shot_table 且表读得出来时才有。 */
     shotTable: canvasReadShotTableSchema.optional(),
     hasResult: z.boolean(),
+    /** 他正开着「改一块」、已经在这张图上框好的那一块（会话里的草稿，不存盘）。 */
+    boxedArea: boxedAreaSchema.optional(),
     currentResultId: opaqueResultIdSchema.optional(),
     resultIds: z.array(opaqueResultIdSchema).optional(),
     taskRef: taskReferenceSchema.optional(),
@@ -333,6 +336,7 @@ function projectNode(value: unknown, seen: Set<string>): CanvasReadNode | undefi
   const textTruncated = body.length > MAX_CANVAS_TEXT_NODE_CHARACTERS;
   const director = kind === "director" ? projectDirectorBox(meta) : undefined;
   const shotTable = kind === "shot_table" ? projectShotTableForAgent(node.meta) : undefined;
+  const boxedArea = boxedAreaSchema.safeParse(node.boxedArea);
 
   return {
     id,
@@ -344,6 +348,7 @@ function projectNode(value: unknown, seen: Set<string>): CanvasReadNode | undefi
     ...(body ? { text: textTruncated ? `${body.slice(0, MAX_CANVAS_TEXT_NODE_CHARACTERS - 1)}…` : body } : {}),
     ...(textTruncated ? { textTruncated: true as const } : {}),
     hasResult: asRecord(node.result) !== undefined,
+    ...(boxedArea.success ? { boxedArea: boxedArea.data } : {}),
     ...(currentResultId ? { currentResultId } : {}),
     ...(resultIds.length ? { resultIds } : {}),
     ...(runId ? { taskRef: { domain: 'generation' as const, jobId: runId }, operationId: runId } : {}),

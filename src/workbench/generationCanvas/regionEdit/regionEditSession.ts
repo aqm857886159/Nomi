@@ -5,8 +5,9 @@ import { create } from 'zustand'
 import { declareStoreLifetime } from '../../project/storeLifetime'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { resultIdentity } from '../model/nodeResultLifecycle'
+import type { BoxedArea } from '../../../../electron/shared/agentCapabilities/areaEdit'
 import type { PixelSize, RegionRect } from './regionEdit'
-import { regionEditSourceOf } from './regionEdit'
+import { boxFromRegion, regionEditSourceOf } from './regionEdit'
 import { regionEditRunOf } from './regionEditRuns'
 import { regionEditView, type RegionEditView } from './regionEditView'
 
@@ -37,6 +38,9 @@ export const regionEditSessionLifetime = declareStoreLifetime({
 export function regionDraftKey(node: Pick<GenerationCanvasNode, 'id' | 'result'>): string {
   return `${node.id}\u0000${node.result ? resultIdentity(node.result) : ''}`
 }
+
+export const regionDraftOf = (node: Pick<GenerationCanvasNode, 'id' | 'result'>): RegionEditDraft =>
+  useRegionEditSession.getState().drafts[regionDraftKey(node)] ?? EMPTY_REGION_DRAFT
 
 export const isRegionEditOpen = (nodeId: string): boolean => nodeId in useRegionEditSession.getState().open
 export const useRegionEditOpen = (nodeId: string): boolean => useRegionEditSession((state) => nodeId in state.open)
@@ -84,10 +88,24 @@ export function useRegionEditOf(node: GenerationCanvasNode, enabled = true): Reg
   return { draft, view: regionEditView(node, since, draft), size }
 }
 
+/** 开着「改一块」、已经框好的那几张：读画布的人（助手）照这个知道圈在哪、写的什么。 */
+export function boxedAreas(nodes: readonly GenerationCanvasNode[]): ReadonlyMap<string, BoxedArea> {
+  const { open, drafts } = useRegionEditSession.getState()
+  return new Map(nodes.flatMap((node) => {
+    const draft = node.id in open && regionEditSourceOf(node) ? drafts[regionDraftKey(node)] : undefined
+    return draft?.rect ? [[node.id, { box: boxFromRegion(draft.rect), change: draft.text }] as const] : []
+  }))
+}
+
+/** 量到的原图大小；圈图只按这个画，没量到就还不能发。 */
+export function useMeasuredRegionSource(node: Pick<GenerationCanvasNode, 'result'> | null): PixelSize | null {
+  return useRegionEditSession((state) => (node?.result?.url ? state.sizes[node.result.url] : undefined)) ?? null
+}
+
 /** 这张图多大：挂过原图就用量到的，没挂过先用卡上记的（只够判「太大 / 太小」，发出去之前一定量过）。 */
-export function useRegionSourceSize(node: Pick<GenerationCanvasNode, 'kind' | 'result' | 'meta'>): PixelSize | null {
-  const measured = useRegionEditSession((state) => (node.result?.url ? state.sizes[node.result.url] : undefined))
-  const { imageWidth, imageHeight } = (node.meta ?? {}) as { imageWidth?: unknown; imageHeight?: unknown }
+export function useRegionSourceSize(node: Pick<GenerationCanvasNode, 'kind' | 'result' | 'meta'> | null): PixelSize | null {
+  const measured = useMeasuredRegionSource(node)
+  const { imageWidth, imageHeight } = (node?.meta ?? {}) as { imageWidth?: unknown; imageHeight?: unknown }
   return React.useMemo(() => measured
     ?? (typeof imageWidth === 'number' && typeof imageHeight === 'number' && imageWidth > 0 && imageHeight > 0 ? { width: imageWidth, height: imageHeight } : null),
   [imageHeight, imageWidth, measured])

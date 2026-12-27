@@ -3,7 +3,7 @@ import { productionRunApi } from '../../production/productionRunApi'
 import { reportCanvasFeedback } from '../components/canvasFeedback'
 import { releaseUnknownSubmission, synchronizeCanvasOpenRuns } from '../../production/releaseUnknownSubmission'
 import { isGenerationNodeBusy, normalizeCanvasBatchConcurrency } from '../components/canvasProductionScope'
-import type { GenerationCanvasEdge, GenerationCanvasNode, GenerationNodeResult } from '../model/generationCanvasTypes'
+import type { GenerationCanvasNode, GenerationNodeResult } from '../model/generationCanvasTypes'
 import { getDesktopBridge } from '../../../desktop/bridge'
 import { logRendererWarn } from '../../../desktop/rendererLog'
 import { getGenerationNodeExecutionKind } from '../model/generationNodeKinds'
@@ -14,8 +14,6 @@ import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { readCanvasScopeStamp } from '../store/canvasGuards'
 import { reconcilePrimaryChange } from '../store/canvasTimelineBridge'
 import { getHistoryFlags } from '../events/canvasPatchHistory'
-import { useProductionCanvasLandingStore } from '../../production/productionCanvasLandingStore'
-import { isNodeGenerationOwnedByProduction } from '../../production/productionShotOwnership'
 import { directorPreviewSpendBlock, directorPreviewSpendBlockMessageKey } from '../nodes/director/model/directorPreviewState'
 import { isProjectExecutionContextCurrent, withProjectAction } from '../../project/projectCanvasReadSurface'
 import { canvasOpenRuns, canvasResendDecide, releaseCanvasShotRun, withdrawCanvasShots } from '../../api/taskApi'
@@ -47,17 +45,10 @@ import {
 // 错误分类(classifyGenerationError)已抽到 observability/classifyError(人话叶子层,生成域+对话域共用);
 // 这里 re-export 保持 NodeErrorReport / classifyGenerationError.test 等既有 import 不破。
 export { classifyGenerationError } from '../../observability/classifyError'
-import { resolveGenerationReferences } from './generationReferenceResolver'
+import { canRunGenerationNode, generationNodeInputsReady } from './generationNodeReadiness'
+export { canRunGenerationNode, generationNodeInputsReady, unmetReferenceDependencyForNode } from './generationNodeReadiness'
 import { stampUpstreamRefSnapshot } from './refSnapshotStamp'
-import {
-  effectiveArchetypeMode,
-  sendArchetypeMode,
-  hasAnyArchetypeReference,
-} from '../nodes/controls/archetypeMeta'
-import {
-  nodeUnmetReferenceDependency,
-  type UnmetReferenceDependency,
-} from '../nodes/controls/referenceDependency'
+import { effectiveArchetypeMode } from '../nodes/controls/archetypeMeta'
 import { dispatchedAttempt, resolveTaskArchetype } from './catalogTaskResolve'
 import { failedSampleFinalOf, finalsMadeFrom, sampleByTaskId, sampleFinalExecutionNode, type SampleFinalRequest } from '../model/sampleFacts'
 import { regionEditExecutionNode, type RegionEditRequest } from '../regionEdit/regionEdit'
@@ -130,11 +121,6 @@ export type RunGenerationNodeOptions = {
    * 运行记录记下改的是哪一版（attempt.editedFrom），途中换了主图就只进版本历史。缺省 = 普通发送。
    */
   regionEdit?: RegionEditRequest
-}
-
-type GenerationRunContext = {
-  nodes?: GenerationCanvasNode[]
-  edges?: GenerationCanvasEdge[]
 }
 
 class QueueGateStoppedError extends Error {}
@@ -516,6 +502,8 @@ type SingleNodeRunOptions = {
   sampleFinal?: SampleFinalRequest
   /** 改一块（图上框好、写好那句话之后的发送键）：照这份冻住的请求改，原位多一版。问不问、怎么记账和单个生成一样。 */
   regionEdit?: RegionEditRequest
+  /** 这一次真的开跑了（运行记录已经落在节点上）：在等结局的那一方到这里就知道，不必等出图。 */
+  onStarted?: () => void
 }
 export async function confirmAndRunNode(nodeId: string, opts: SingleNodeRunOptions & GenerationConfirmationGuards): Promise<GenerationRunOutcome> {
   if (preparingSingleGeneration.has(nodeId)) return 'nothing-to-run'
@@ -660,6 +648,7 @@ export async function confirmAndRunNode(nodeId: string, opts: SingleNodeRunOptio
           onAttemptOwned: () => {
             optimisticRunId = undefined
             ready()
+            opts.onStarted?.()
           },
           assertAuthorCurrent: opts.assertAuthorCurrent,
           assertApprovedInputs,
@@ -700,60 +689,4 @@ export async function regenerateNodeInPlace(
   opts: { title?: string; confirmLabel?: string } & GenerationConfirmationGuards,
 ): Promise<GenerationRunOutcome> {
   return confirmAndRunNode(nodeId, opts)
-}
-
-export function canRunGenerationNode(
-  node: GenerationCanvasNode | Pick<GenerationCanvasNode, 'kind'> | null | undefined,
-  context: GenerationRunContext = {},
-): boolean {
-  if (!node) return false
-  // 这一镜归制作流程生成（报价卡等确认 / 排队 / 生成中）：画布再发一次就是重复生成、重复扣费。
-  if ('id' in node && node.id && isNodeGenerationOwnedByProduction(node, useProductionCanvasLandingStore.getState().runs)) return false
-  return generationNodeInputsReady(node, context)
-}
-
-/**
- * 这个节点**自己的输入**够不够发一次（不问这一镜归谁生成）：3D-BOX 预演就绪、档案模式要的参考都在、跨槽依赖成立。
- * `canRunGenerationNode` = 归画布 + 这一条；交接过来的镜（`claimAdmittedByHost`）与付费卡出卡前的本地预检只问这一条——
- * 判据只有这一份，生成钮置灰、提交咽喉、卡上「去改镜 N」说的是同一件事。
- */
-export function generationNodeInputsReady(
-  node: GenerationCanvasNode | Pick<GenerationCanvasNode, 'kind'> | null | undefined,
-  context: GenerationRunContext = {},
-): boolean {
-  if (!node) return false
-  // 这一镜的 3D-BOX 参考预演还没好（渲染中 / 失败）或已过期（挂上之后又被改过）：花钱就是按错的参考出片。判据只住 directorPreviewState。
-  if ('id' in node && node.id && directorPreviewSpendBlock(node.id, context.nodes ?? useGenerationCanvasStore.getState().nodes)) return false
-  const executionKind = getGenerationNodeExecutionKind(node.kind)
-  if (executionKind === 'text') return true
-  if (executionKind !== 'image' && executionKind !== 'audio' && executionKind !== 'video' && executionKind !== 'model3d') return false
-  if (!('id' in node) || !node.id) return executionKind === 'image' || executionKind === 'audio'
-
-  const meta = node.meta || {}
-  const archetype = resolveTaskArchetype(meta)
-  // 没有档案时由运行时按实际工作流校验，不能给纯文生工作流猜出一个必填首帧。
-  if (!archetype) return true
-  const references = resolveGenerationReferences(node, context)
-  // 同一份现算结果允许继续添加，但必填槽未齐时不能提交（含多图下限和跨媒体必填）。
-  if (references.archetypeMode?.status === 'needsInput') return false
-  const mode = sendArchetypeMode(archetype, node, references)
-  if (!mode.slots.length) return true
-  if (executionKind === 'image' && mode.transportTaskKind !== 'image_edit') return true
-  if (executionKind === 'audio' && !mode.slots.some(slot => slot.kind === 'audio_ref')) return true
-  // 连线和上传都算，已占位的待生成边仍需备齐。跨槽依赖与生成按钮的提示共用判据。
-  return hasAnyArchetypeReference(meta, mode, references) && !nodeUnmetReferenceDependency(meta, mode, references)
-}
-
-/**
- * 该节点当前有没有「有值却缺伴随」的参考槽（档案 slot.requiresAnyOf）。
- * `canRunGenerationNode` 用它决定能不能点，composer 用它决定置灰时说哪句人话 —— **同一个判定**。
- */
-export function unmetReferenceDependencyForNode(
-  node: GenerationCanvasNode,
-  context: GenerationRunContext = {},
-): UnmetReferenceDependency | null {
-  const meta = node.meta || {}
-  const archetype = resolveTaskArchetype(meta)
-  const references = resolveGenerationReferences(node, context)
-  return nodeUnmetReferenceDependency(meta, archetype ? sendArchetypeMode(archetype, node, references) : null, references)
 }

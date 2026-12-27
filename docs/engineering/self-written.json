@@ -4234,6 +4234,34 @@
       "reason": "画布节点的生成执行：提交、轮询、失败归属"
     },
     {
+      "path": "src/workbench/generationCanvas/regionEdit/regionEdit*",
+      "reason": "「改一块」：哪几个模型能局部改、圈图按各家官方要求画、改好的一版落进哪张卡，都是 Nomi 的模型档案与版本语义；取景框接裁剪那个，发送与确认接画布单张那条路（docs/engineering/direction-checks/2026-12-27-edit-one-area.md）"
+    },
+    {
+      "path": "src/workbench/generationCanvas/regionEdit/RegionEdit*",
+      "reason": "「改一块」：哪几个模型能局部改、圈图按各家官方要求画、改好的一版落进哪张卡，都是 Nomi 的模型档案与版本语义；取景框接裁剪那个，发送与确认接画布单张那条路（docs/engineering/direction-checks/2026-12-27-edit-one-area.md）"
+    },
+    {
+      "path": "src/workbench/generationCanvas/regionEdit/useRegionEditOffer.ts",
+      "reason": "「改一块」：哪几个模型能局部改、圈图按各家官方要求画、改好的一版落进哪张卡，都是 Nomi 的模型档案与版本语义；取景框接裁剪那个，发送与确认接画布单张那条路（docs/engineering/direction-checks/2026-12-27-edit-one-area.md）"
+    },
+    {
+      "path": "src/workbench/ai/v4/useRegionEditAskSlot.tsx",
+      "reason": "「改一块」助手那一半：把他说的框和那句话递给窗口、等他点头、把他的决定说给模型，Nomi 自己的花钱语义（docs/engineering/direction-checks/2026-12-27-edit-one-area.md）"
+    },
+    {
+      "path": "electron/agentLane/laneAreaEdit.ts",
+      "reason": "「改一块」助手那一半：把他说的框和那句话递给窗口、等他点头、把他的决定说给模型，Nomi 自己的花钱语义（docs/engineering/direction-checks/2026-12-27-edit-one-area.md）"
+    },
+    {
+      "path": "electron/shared/agentCapabilities/areaEdit.ts",
+      "reason": "「改一块」助手那一半：把他说的框和那句话递给窗口、等他点头、把他的决定说给模型，Nomi 自己的花钱语义（docs/engineering/direction-checks/2026-12-27-edit-one-area.md）"
+    },
+    {
+      "path": "src/workbench/generationCanvas/runner/generationNodeReadiness.ts",
+      "reason": "画布节点的生成执行：提交、轮询、失败归属"
+    },
+    {
       "path": "src/workbench/generationCanvas/runner/textProcessPresets.ts",
       "reason": "画布节点的生成执行：提交、轮询、失败归属"
     },

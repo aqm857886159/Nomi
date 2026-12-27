@@ -330,6 +330,16 @@ describe('出高清那一行按样片号认（D-1126-sd-hd-retry-route）', () =
     expect(older.rows[0]).toMatchObject({ outcome: 'error' })
   })
 
+  it('改一块没成：再发同一份；重开以后那一份不在了就不给重试，不退成整张重画', () => {
+    const regionEdit = { source: { resultId: 'v1', url: 'nomi-local://asset/p/v1.png', width: 4, height: 4 } } as unknown as GenerationQueueEntry['regionEdit']
+    const run = { id: 'r', status: 'error', startedAt: T0, updatedAt: T0, error: 'HTTP 500 upstream', attempt: { editedFrom: 'v1' } }
+    const edited = (status: GenerationCanvasNode['status']) => node('p', { kind: 'image', status, runs: [run] } as Partial<GenerationCanvasNode>)
+    const live = buildTaskCenterView({ entries: [entry({ nodeId: 'p', state: 'error', error: 'HTTP 500 upstream', regionEdit })], batches, nodes: [edited('success')], fallbackTitle: 'Shot', now: T0 })
+    expect(live.rows[0].action).toEqual({ kind: 'retry_one_off', nodeId: 'p', run: { regionEdit } })
+    const reopened = buildTaskCenterView({ entries: [], batches, nodes: [edited('error')], fallbackTitle: 'Shot', now: T0 })
+    expect(reopened.rows[0]).toMatchObject({ outcome: 'error', action: null })
+  })
+
   it('反例：普通失败行照旧是普通重试', () => {
     const view = buildTaskCenterView({ entries: [entry({ nodeId: 'p', state: 'error', error: 'HTTP 500 upstream' })], batches, nodes: [node('p', { status: 'error', error: 'HTTP 500 upstream' })], fallbackTitle: 'Shot', now: T0 })
     expect(view.rows[0].action).toEqual({ kind: 'retry_generation', nodeId: 'p' })

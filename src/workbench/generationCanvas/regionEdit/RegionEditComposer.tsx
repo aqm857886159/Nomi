@@ -1,12 +1,12 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { IconInfoCircle, IconMarquee2 } from '@tabler/icons-react'
+import { IconMarquee2 } from '@tabler/icons-react'
+import { MAX_AREA_CHANGE_CHARACTERS } from '../../../../electron/shared/agentCapabilities/areaEdit'
 import { cn } from '../../../utils/cn'
 import { ICON_TIERS } from '../../../design'
 import { notify } from '../../../ui/notificationPolicy'
 import { AutoGrowTextarea } from '../../ai/composer/AutoGrowTextarea'
 import { deriveGenerationModelCatalogStatus, findModelOptionByIdentifier, useGenerationModelOptionsState } from '../adapters/modelOptionsAdapter'
-import { isGenerationNodeBusy } from '../components/canvasProductionScope'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { ComposerAnchor } from '../nodes/composerAnchor'
 import { defaultPatchForCatalogControl, parameterControlChangePatch } from '../nodes/controls/parameterControlModel'
@@ -16,18 +16,13 @@ import type { NodeComposerHost } from '../nodes/NodeGenerationComposer'
 import { NODE_SCROLL_REGION_CLASS_NAME } from '../nodes/nodeScrollRegionClassName'
 import { NODE_COMPOSER_WIDTH } from '../nodes/nodeSizing'
 import { CANVAS_LAYER } from '../reactFlow/canvasLayerOrder'
-import { confirmAndRunNode } from '../runner/generationRunController'
-import { useRegionEditCost } from '../spend/useSendCost'
 import { useSendCostLowBalance } from '../spend/useSendCostLowBalance'
-import { freezeRegionEdit, regionPixels, type PixelSize, type RegionRect } from './regionEdit'
+import { regionPixels, type PixelSize, type RegionRect } from './regionEdit'
 import { REGION_TEXT_ATTRIBUTE } from './RegionEditLayer'
-import { chooseRegionEdit, pickRegionEditModel, regionEditControls, regionEditModelToAdd } from './regionEditModels'
-import { peekRegionBefore, updateRegionDraft, useRegionSourceSize, type RegionEditSessionView } from './regionEditSession'
-
-const MAX_TEXT = 2000
-const WHOLE: RegionRect = { x: 0, y: 0, width: 1, height: 1 }
-/** 只问价、不发送：圈图的内容不影响价，用一个不存在的地址占位，不为问价去画一张。 */
-const PRICED_PAINT = (): string => 'nomi-local://asset/region-paint-price-placeholder.png'
+import { RegionEditNote } from './RegionEditNote'
+import { pickRegionEditModel } from './regionEditModels'
+import { updateRegionDraft, useRegionSourceSize, type RegionEditSessionView } from './regionEditSession'
+import { useRegionEditOffer } from './useRegionEditOffer'
 
 type Props = {
   node: GenerationCanvasNode
@@ -50,47 +45,10 @@ export function RegionEditComposer({ node, session, visualSize, host }: Props): 
   const modelOptionsState = useGenerationModelOptionsState('image', 'image_edit')
   const readMappings = useVendorMappingsReader()
   const { options } = modelOptionsState
+  const { choice, pick, controls, cost, busy, blocked, missing, send } = useRegionEditOffer({ node, draft, options, readMappings })
   const size = useRegionSourceSize(node)
-  const choice = React.useMemo(
-    () => chooseRegionEdit({ node, meta: draft.meta, options, readMappings, size }),
-    [draft.meta, node, options, readMappings, size],
-  )
-  const pick = choice.kind === 'pick' ? choice.pick : null
-  const models = React.useMemo(() => (choice.kind === 'pick' ? choice.models.map((model) => model.option) : []), [choice])
-  const controls = React.useMemo(() => (pick ? regionEditControls(pick) : []), [pick])
-
-  const busy = isGenerationNodeBusy(node)
-  const text = draft.text.trim()
-  const priced = React.useMemo(() => {
-    if (!pick) return null
-    const request = freezeRegionEdit({ node, size, rect: WHOLE, text: '', meta: pick.meta, spec: pick.spec }, PRICED_PAINT)
-    return typeof request === 'string' ? null : request
-  }, [node, pick, size])
-  const cost = useRegionEditCost(node, priced, { idle: !busy })
+  const models = React.useMemo(() => (choice?.kind === 'pick' ? choice.models.map((model) => model.option) : []), [choice])
   const lowBalance = useSendCostLowBalance(cost.vendorKey, cost.quote, { idle: !busy })
-
-  const blocked = choice.kind === 'none' ? t('generationCommon.regionEdit.addModel', { model: regionEditModelToAdd() })
-    : choice.kind === 'size' ? t(choice.block === 'too-large' ? 'generationCommon.regionEdit.tooLarge' : 'generationCommon.regionEdit.tooSmall')
-    : undefined
-  const missing = blocked
-    ?? (busy ? t('generationCommon.composer.generating')
-      : !draft.rect || !session.size ? t('generationCommon.regionEdit.needBox')
-      : !text ? t('generationCommon.regionEdit.needText')
-      : undefined)
-
-  const send = async (): Promise<void> => {
-    if (missing || !pick || !draft.rect) return
-    setFeedback(null)
-    peekRegionBefore(null)
-    try {
-      // 发出去的圈图按量过的原图画（卡上记的大小只够判断收不收）。
-      const request = freezeRegionEdit({ node, size: session.size, rect: draft.rect, text, meta: pick.meta, spec: pick.spec })
-      if (typeof request === 'string') { report(t('generationCommon.regionEdit.failed')); return }
-      await confirmAndRunNode(node.id, { initiator: 'user', regionEdit: request })
-    } catch (error) {
-      report(error instanceof Error && error.message ? error.message : t('generationCommon.regionEdit.failed'))
-    }
-  }
   const setMeta = (patch: Record<string, unknown>): void => {
     if (pick) updateRegionDraft(node, { meta: { ...pick.meta, ...patch } })
   }
@@ -123,17 +81,14 @@ export function RegionEditComposer({ node, session, visualSize, host }: Props): 
             aria-label={t('generationCommon.regionEdit.placeholder')}
             placeholder={t(!draft.rect && view.kind === 'edited' ? 'generationCommon.regionEdit.placeholderAgain' : 'generationCommon.regionEdit.placeholder')}
             value={draft.text}
-            maxLength={MAX_TEXT}
+            maxLength={MAX_AREA_CHANGE_CHARACTERS}
             maxHeight={114}
             readOnly={busy}
             onChange={(event) => updateRegionDraft(node, { text: event.target.value })}
             className={cn(NODE_SCROLL_REGION_CLASS_NAME, 'min-h-14 min-w-0 flex-1 p-0 text-body-sm leading-[1.6] text-nomi-ink placeholder:text-nomi-ink-40')}
           />
         </div>
-        <p className="m-0 flex min-w-0 items-start gap-1 text-micro leading-snug text-nomi-ink-60" data-region-note={blocked ? 'blocked' : 'may-shift'}>
-          <IconInfoCircle size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} className="mt-px shrink-0" aria-hidden />
-          <span className="min-w-0">{blocked ?? t('generationCommon.regionEdit.outsideMayShift')}</span>
-        </p>
+        <RegionEditNote blocked={blocked} />
         <InlineParameterBar
           modelOptions={models}
           modelCatalogStatus={deriveGenerationModelCatalogStatus('image', modelOptionsState)}
@@ -144,7 +99,7 @@ export function RegionEditComposer({ node, session, visualSize, host }: Props): 
           modelMenuHeading={t('generationCommon.regionEdit.onlyThese')}
           onModelChange={(value, vendor) => {
             const option = findModelOptionByIdentifier(models, value, vendor)
-            const model = choice.kind === 'pick' ? choice.models.find((candidate) => candidate.option === option) : undefined
+            const model = choice?.kind === 'pick' ? choice.models.find((candidate) => candidate.option === option) : undefined
             if (model) updateRegionDraft(node, { meta: pickRegionEditModel(node, model, options, size).meta })
           }}
           onCatalogControlChange={(control, value) => setMeta(defaultPatchForCatalogControl({ ...control, defaultValue: value }))}
@@ -168,7 +123,11 @@ export function RegionEditComposer({ node, session, visualSize, host }: Props): 
               lowBalance,
               attrs: cost.source ? { 'data-price-source': cost.source } : undefined,
               disabled: missing !== undefined,
-              onClick: (event) => { event.stopPropagation(); void send() },
+              onClick: (event) => {
+                event.stopPropagation()
+                setFeedback(null)
+                void send().catch((error: unknown) => report(error instanceof Error && error.message ? error.message : t('generationCommon.regionEdit.failed')))
+              },
             },
             connectTooltip: t('onboardingProviders.entries.composerTooltipImage'),
           }}
