@@ -16,11 +16,6 @@ import { recordSupersededReadEdits } from './laneContextBudget.mjs';
 import { takeLaneToolFailure, takePendingToolFailure, type checkedExecutableTools } from './laneTools.mjs';
 import type { createLaneToolInputBoundary } from './laneToolInputBoundary.mjs';
 
-export interface LaneOrderObservation {
-  reported: number;
-  partType: string;
-}
-
 export interface QueuedMessageRecord {
   readonly submittedAt?: number;
   readonly entryId: string;

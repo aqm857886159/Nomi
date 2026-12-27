@@ -328,7 +328,6 @@ export interface LaneSession {
   ): Promise<string>;
   appendContextEdit(targetId: string, replacement: { content: Array<{ type: 'text'; text: string }> } | null): Promise<string>;
   appendModelChange(provider: string, modelId: string): Promise<string>;
-  appendThinkingLevelChange(thinkingLevel: string): Promise<string>;
   close(): Promise<void>;
 }
 
@@ -486,12 +485,6 @@ function createLaneSessionAdapter(manager: PiSessionManager, metadata: LaneSessi
     appendModelChange: async (provider, modelId) => {
       assertOpen();
       const id = manager.appendModelChange(provider, modelId);
-      await harden();
-      return id;
-    },
-    appendThinkingLevelChange: async (thinkingLevel) => {
-      assertOpen();
-      const id = manager.appendThinkingLevelChange(thinkingLevel);
       await harden();
       return id;
     },

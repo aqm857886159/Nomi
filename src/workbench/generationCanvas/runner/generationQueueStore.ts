@@ -113,7 +113,6 @@ type GenerationQueueState = {
   cancelBatchRemaining: (batchId: string) => number
   resumeBatch: (batchId: string) => void
   finishBatch: (batchId: string) => void
-  clearSettled: () => void
 }
 
 export const useGenerationQueueStore = create<GenerationQueueState>()((set, get) => ({
@@ -262,10 +261,6 @@ export const useGenerationQueueStore = create<GenerationQueueState>()((set, get)
         batches: { ...state.batches, [batchId]: { ...batch, inspectApproval: undefined, finishedAt: Date.now(), paused: false, pauseReason: undefined } },
       }
     })
-  },
-
-  clearSettled: () => {
-    set((state) => ({ entries: state.entries.filter((entry) => !isSettledState(entry.state)) }))
   },
 }))
 

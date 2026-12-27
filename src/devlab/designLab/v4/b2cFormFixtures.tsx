@@ -9,7 +9,7 @@ import { collapseV4Flow } from '../../../workbench/ai/v4/agentPanelV4Collapse'
 import type { V4FlowItem, V4ToolStatus } from '../../../workbench/ai/v4/agentPanelV4Types'
 import type { ModelCatalogModelDto } from '../../../workbench/api/modelCatalogApi'
 
-// Same catalog DTOs and three kind-specific calls as useAgentPanelV4Data.reloadModels.
+// Same catalog DTOs as useAgentPanelV4Data.
 const B2C_MODELS: ModelCatalogModelDto[] = [
   { modelKey: 'deepseek-v4-pro', labelZh: 'DeepSeek V4 Pro', kind: 'text' },
   { modelKey: 'gpt-image-2', labelZh: 'GPT Image 2', kind: 'image' },

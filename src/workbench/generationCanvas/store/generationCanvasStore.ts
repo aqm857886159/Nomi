@@ -58,9 +58,6 @@ export const useGenerationCanvasStore = create<GenerationCanvasState>()(subscrib
   pendingConnectionSourceId: '',
   pendingConnectionSourceSide: 'right',
   pendingConnectionSourceKind: 'node',
-  generationAiDraft: '',
-  generationAiMessages: [],
-  generationAiCollapsed: true,
   canUndo: false,
   canRedo: false,
   hasClipboard: false,
@@ -70,20 +67,6 @@ export const useGenerationCanvasStore = create<GenerationCanvasState>()(subscrib
     set((state) => {
       Object.assign(state, getHistoryFlags())
     })
-  },
-  setGenerationAiDraft: (generationAiDraft) => {
-    set({ generationAiDraft })
-  },
-  setGenerationAiMessages: (messages) => {
-    set((state) => {
-      state.generationAiMessages = typeof messages === 'function' ? messages(state.generationAiMessages) : messages
-    })
-  },
-  setGenerationAiCollapsed: (generationAiCollapsed) => {
-    set({ generationAiCollapsed })
-  },
-  resetGenerationAiConversation: () => {
-    set({ generationAiDraft: '', generationAiMessages: [] })
   },
   duplicateNodesForDrag: (nodeIds) => {
     const payload = buildSelectedClipboard({ ...get(), selectedNodeIds: nodeIds })
@@ -279,9 +262,6 @@ declareStoreLifetime({
     pendingConnectionSourceId: 'project',
     pendingConnectionSourceSide: 'project',
     pendingConnectionSourceKind: 'project',
-    generationAiDraft: 'project',
-    generationAiMessages: 'project',
-    generationAiCollapsed: 'project',
     canUndo: 'project',
     canRedo: 'project',
     hasClipboard: 'project',
@@ -300,9 +280,6 @@ declareStoreLifetime({
       pendingConnectionSourceId: '',
       pendingConnectionSourceSide: 'right',
       pendingConnectionSourceKind: 'node',
-      generationAiDraft: '',
-      generationAiMessages: [],
-      generationAiCollapsed: true,
       canUndo: false,
       canRedo: false,
       hasClipboard: false,

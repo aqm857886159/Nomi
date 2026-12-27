@@ -176,7 +176,7 @@ vi.mock('../../generationCanvas/agent/proposalUndo', () => ({
   runProposalUndo: vi.fn(),
 }))
 
-import { resetCatalogStoreForTests } from '../../../config/modelCatalogCache'
+import { hydrateModelCatalog, notifyModelOptionsRefresh, resetCatalogStoreForTests } from '../../../config/modelCatalogCache'
 import { useAgentPanelV4Data, type AgentPanelV4Data } from './useAgentPanelV4Data'
 import { useAgentPanelV4Actions, type AgentPanelV4Actions } from './useAgentPanelV4Actions'
 
@@ -313,8 +313,10 @@ describe('Addendum C: saved assistantModelPref self-heals cleanly before send()'
     expect(latestData?.selectedModel?.modelKey).toBe('deepseek-v4-pro')
 
     // Trigger two rapid catalog-changed reloads; the newer one disables deepseek-v4-pro, then the stale one resolves late.
-    latestData!.reloadModels()
-    latestData!.reloadModels()
+    for (let reload = 0; reload < 2; reload += 1) {
+      notifyModelOptionsRefresh('all')
+      void hydrateModelCatalog({ force: true })
+    }
     await flush()
 
     staleReload.resolve([primary, fallback])

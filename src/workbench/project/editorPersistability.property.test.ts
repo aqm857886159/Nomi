@@ -36,7 +36,7 @@ const SCOPE_REGISTRY: Record<string, Transform> = {
 
 const READ_ONLY_EDITS = ['planModelSelection', 'defaultCarrierForKind', 'makeAnchorId', 'sceneGroupsOf', 'totalDurationSec', 'validatePlan', 'shotTypeOf', 'shotKindPatch', 'shotPositionOf']
 const READ_ONLY_SCOPE = ['shotAspectOverride', 'planDefaultAspect', 'isAspectOverridden', 'effectiveShotAspect', 'overriddenAspectCount', 'resolveShotParams', 'resolveKeyframeParams', 'unsupportedFilmDefaultKeys', 'shotModeControls', 'landedSeconds', 'foldRatioIntoSlot']
-const STORE_REGISTRY = ['setStoryboardPlan', 'editStoryboardPlan', 'addStoryboardDesign', 'duplicateStoryboardDesign', 'renameStoryboardDesign', 'deleteStoryboardDesign', 'restoreStoryboardDesign', 'commitStoryboardPlan', 'discardStoryboardPlan'] as const
+const STORE_REGISTRY = ['setStoryboardPlan', 'editStoryboardPlan', 'addStoryboardDesign', 'duplicateStoryboardDesign', 'renameStoryboardDesign', 'deleteStoryboardDesign', 'restoreStoryboardDesign', 'commitStoryboardPlan'] as const
 const registry = { ...EDIT_REGISTRY, ...SCOPE_REGISTRY }
 const summary = { id: 'property-project', name: 'Property', createdAt: 1, updatedAt: 1 }
 function reset() {
@@ -86,7 +86,6 @@ describe('editor persistability matrix and export coverage ratchet', () => {
         if (key === 'addStoryboardDesign') s.addStoryboardDesign({ initiator: 'user', source: plan })
         else if (key === 'duplicateStoryboardDesign' && design) s.duplicateStoryboardDesign(design.id)
         else if (key === 'commitStoryboardPlan') s.commitStoryboardPlan()
-        else if (key === 'discardStoryboardPlan') s.discardStoryboardPlan()
         else if (key === 'editStoryboardPlan') { if (design) s.editStoryboardPlan({ documentId: 'doc', designId: design.id }, latest => edits.updateTitle(latest, a.text)) }
         else if (key === 'renameStoryboardDesign' && design) s.renameStoryboardDesign(design.id, a.text)
         else if (key === 'deleteStoryboardDesign' && design) { s.deleteStoryboardDesign(design.id) }

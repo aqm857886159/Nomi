@@ -72,7 +72,6 @@ const DRIVE: Record<CanvasWriteAction, (d: Dice) => unknown> = {
   connectNodes: (d) => { if (node(d) !== other(d)) store().connectNodes(node(d), other(d), at(modes, d.x + 900), undefined, d.flag ? 0 : undefined) },
   addDerivedOutput: (d) => store().addDerivedOutput({ sourceNodeId: store().nodes.find((candidate) => candidate.result?.type === 'video')?.id ?? '', kind: 'video-frame', node: { kind: 'image', title: d.text } }),
   connectToGroup: (d) => { store().startConnection(node(d), d.flag ? 'right' : 'left'); store().connectToGroup(group(d)) },
-  updateEdgeMode: (d) => store().updateEdgeMode(edge(d), at(modes, d.b)!),
   selectVideoGenerationMode: () => {
     const shot = store().nodes.find((candidate) => candidate.id === 'shot')
     const archetype = shot && archetypeForNode(shot)

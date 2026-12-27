@@ -20,8 +20,7 @@ type CanvasActionLayer = 'session' | 'edit' | 'fact:landing' | 'fact:run' | 'doc
 
 const CANVAS_ACTION_LAYERS = {
   captureHistory: 'edit',
-  setGenerationAiDraft: 'session', setGenerationAiMessages: 'session', setGenerationAiCollapsed: 'session',
-  resetGenerationAiConversation: 'session', copySelectedNodes: 'session', cutSelectedNodes: 'edit',
+  copySelectedNodes: 'session', cutSelectedNodes: 'edit',
   duplicateNodesForDrag: 'edit', duplicateSelectedNodes: 'edit', pasteNodes: 'edit', readSnapshot: 'session', readDocumentSnapshot: 'session',
   addNode: 'edit', addNodes: 'edit', commitPersistedChange: 'session', updateNode: 'edit', updateNodes: 'edit',
   updateNodePrompt: 'edit', setNodeResultStackOpen: 'edit', setNodeMainResult: 'edit', writeNodeBody: 'edit', restoreNodeBody: 'edit', setNodeText: 'edit', moveNode: 'edit', moveNodes: 'edit', moveSelectedNodes: 'edit',
@@ -30,7 +29,7 @@ const CANVAS_ACTION_LAYERS = {
   duplicateNodeForRegeneration: 'edit', reassignNodeCategory: 'edit', copyNodeToCategory: 'edit', deleteNode: 'edit',
   saveSelectedAsWorkflowTemplate: 'edit', instantiateWorkflowTemplate: 'edit', instantiateWorkflowTemplateSnapshot: 'edit',
   startConnection: 'session', startGroupConnection: 'session', cancelConnection: 'session', connectToNode: 'edit', connectNodes: 'edit', addDerivedOutput: 'edit',
-  connectToGroup: 'edit', updateEdgeMode: 'edit', selectVideoGenerationMode: 'edit', disconnectEdge: 'edit', moveGroupNodes: 'edit', duplicateGroupForDrag: 'edit',
+  connectToGroup: 'edit', selectVideoGenerationMode: 'edit', disconnectEdge: 'edit', moveGroupNodes: 'edit', duplicateGroupForDrag: 'edit',
   createGroup: 'edit', createFrame: 'edit', groupSelectedNodes: 'edit', renameGroup: 'edit', setGroupDescription: 'edit',
   setGroupColor: 'edit', arrangeGroup: 'edit', setGroupCollapsed: 'edit',
   ungroup: 'edit', ungroupGroups: 'edit', deleteGroup: 'edit', moveNodeToGroup: 'edit',

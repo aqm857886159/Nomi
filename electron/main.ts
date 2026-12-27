@@ -340,15 +340,13 @@ installMainWindowOwner({
   platform: process.platform,
 });
 
-function recreateMainWindowFromSender(sender: WebContents, options: { preserveRoute: boolean; reason: string }): void {
+function hardReloadWindow(sender: WebContents): void {
   const oldWindow = BrowserWindow.fromWebContents(sender);
   const bounds = oldWindow && !oldWindow.isDestroyed() ? oldWindow.getBounds() : undefined;
   const maximize = oldWindow && !oldWindow.isDestroyed() ? oldWindow.isMaximized() : false;
-  const rendererUrl = options.preserveRoute
-    ? getRendererUrlWithRoute(oldWindow && !oldWindow.isDestroyed() ? oldWindow.webContents.getURL() : undefined)
-    : getRendererUrl();
+  const rendererUrl = getRendererUrlWithRoute(oldWindow && !oldWindow.isDestroyed() ? oldWindow.webContents.getURL() : undefined);
   rebuildMainWindow(oldWindow, {
-    reason: options.reason,
+    reason: "hard reload window",
     prepare: () => Promise.all([
       session.defaultSession.clearCache().catch(() => undefined),
       session.defaultSession.clearCodeCaches({}).catch(() => undefined),
@@ -403,13 +401,9 @@ function registerIpc(): void {
     diagnoseProject,
     recoverProject,
   });
-  ipcMain.on("nomi:app:reopen-library-window", (event) => {
-    if (!assertTrustedFireAndForget(event, "nomi:app:reopen-library-window", assertTrustedSender)) return;
-    recreateMainWindowFromSender(event.sender, { preserveRoute: false, reason: "reopen library window" });
-  });
   ipcMain.on("nomi:app:hard-reload-window", (event) => {
     if (!assertTrustedFireAndForget(event, "nomi:app:hard-reload-window", assertTrustedSender)) return;
-    recreateMainWindowFromSender(event.sender, { preserveRoute: true, reason: "hard reload window" });
+    hardReloadWindow(event.sender);
   });
   // 读目录的 IPC 是**纯读**：种子对账（写盘）只在启动期跑一次。挂在读上时，盘上版本比应用新就会
   // 让每次读都抛 → 设置页全空零报错（判据住 electron/catalogReadChannelsPureRead.test.ts）。
