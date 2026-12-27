@@ -330,7 +330,7 @@ export async function createWorkspaceProjectAsync(
     try {
       const contentHash = crypto.createHash("sha256").update(await fs.promises.readFile(manifestPath)).digest("hex");
       const createdStamp = manifestStamp(rootPath);
-      rememberResolvedProjectDir(resolvedProjectDirKey(record.id, deps), rootPath, createdStamp);
+      rememberResolvedProjectDir(resolvedProjectDirKey(record.id, deps), rootPath, createdStamp, record);
       await writeWorkspaceSyncBaselineAsync(deps.settingsRoot, record.id, { rootPath, revision: record.revision, contentHash });
     } catch (error) {
       if ((error as NodeJS.ErrnoException)?.code !== "ENOENT") throw error;
@@ -605,7 +605,7 @@ export async function updateWorkspaceProject(
     }
     // 刚在锁里核过编号写下的这一份：就地换目录解析的凭据，保存不让下一次「找目录」重读整份项目文件。
     const savedStamp = manifestStamp(entry.rootPath);
-    rememberResolvedProjectDir(resolvedProjectDirKey(projectId, deps), entry.rootPath, savedStamp);
+    rememberResolvedProjectDir(resolvedProjectDirKey(projectId, deps), entry.rootPath, savedStamp, written);
     if (kind === "viewports") {
       if (beforeHash && contentHash) followWorkspaceSyncBaselineAfterOwnWrite(deps.settingsRoot, written.id, {
         beforeHash, after: { revision: written.revision, contentHash },
@@ -672,7 +672,7 @@ export async function deleteWorkspaceProject(
  *   · 目录还在、里面的项目文件被换了（复制、同步盘、别的程序改写）→ stat（含设备号和 inode）对不上，重认，编号不对照旧回 null。
  * 本进程自己保存项目（`saveWorkspaceProject`）写完就地换凭据，所以保存不会让下一次解析重读。
  */
-type ResolvedProjectDir = { manifestStamp: string };
+type ResolvedProjectDir = { manifestStamp: string; label?: ProjectBinding & { name: string } };
 const resolvedProjectDirs = new Map<string, ResolvedProjectDir>();
 /** 找目录时真去读项目文件的次数（测试看它涨没涨；按 fd 读的 fs spy 会恒空，不能拿它数）。 */
 let projectDirManifestReads = 0;
@@ -680,7 +680,7 @@ export function __projectDirManifestReadsForTests(): number {
   return projectDirManifestReads;
 }
 
-function resolvedProjectDirKey(projectId: string, deps: WorkspaceRepositoryDeps): string {
+function resolvedProjectDirKey(projectId: string, deps: Pick<WorkspaceRepositoryDeps, "settingsRoot">): string {
   return `${path.resolve(deps.settingsRoot)}\u0000${projectId}`;
 }
 
@@ -694,10 +694,21 @@ function manifestStamp(rootPath: string): string | null {
 }
 
 /** 认过编号之后记凭据：读之前和读之后 stat 一致才记（读的当口文件被换了就不记，下次再认）。 */
-function rememberResolvedProjectDir(key: string, rootPath: string, stampBeforeRead: string | null): void {
+function rememberResolvedProjectDir(key: string, rootPath: string, stampBeforeRead: string | null, record: WorkspaceProjectRecordV2): void {
   const stamp = manifestStamp(rootPath);
-  if (stamp && stamp === stampBeforeRead) resolvedProjectDirs.set(key, { manifestStamp: stamp });
-  else resolvedProjectDirs.delete(key);
+  if (!stamp || stamp !== stampBeforeRead) {
+    resolvedProjectDirs.delete(key);
+    return;
+  }
+  const { id: projectId, immutableProjectUuid, projectGeneration, name } = record;
+  const label = immutableProjectUuid && projectGeneration ? { projectId, immutableProjectUuid, projectGeneration, name } : undefined;
+  resolvedProjectDirs.set(key, { manifestStamp: stamp, label });
+}
+
+/** 只给刚完成目录核验的回执取当时的清单名；不查盘、不以名称或编号推断身份，不能用来授权。 */
+export function resolvedWorkspaceProjectName(binding: ProjectBinding, deps: Pick<WorkspaceRepositoryDeps, "settingsRoot">): string | null {
+  const label = resolvedProjectDirs.get(resolvedProjectDirKey(binding.projectId, deps))?.label;
+  return label && sameProjectAgentBinding(label, binding) ? label.name.trim() || null : null;
 }
 
 export function resolveWorkspaceProjectDir(projectId: string, deps: WorkspaceRepositoryDeps): string | null {
@@ -717,6 +728,6 @@ export function resolveWorkspaceProjectDir(projectId: string, deps: WorkspaceRep
     return null;
   }
   // 旧格式迁移会新写项目文件：迁移前没有凭据，这一次不记，下一次按迁移后的文件认一次再记。
-  rememberResolvedProjectDir(key, entry.rootPath, stamp);
+  rememberResolvedProjectDir(key, entry.rootPath, stamp, manifest);
   return entry.rootPath;
 }

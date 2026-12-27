@@ -55,6 +55,25 @@ describe('AI 助手连接 · 状态框', () => {
     }
   })
 
+  it('distinguishes the last successful project session from the latest attempt, including a missing name', async () => {
+    const usage = { reportedName: 'not a project', lastSeenAt: NOW, lastCall: { tool: 'nomi_session_open', at: NOW }, callCount: 2, inFlight: 1 }
+    const at = NOW - 3 * 3_600_000
+    const shown = (name: string | null, box: AssistantBox = 'using') =>
+      text(html({ box, usage: { ...usage, lastProjectSession: { name, at } } }))
+    expect(text(html({ usage }))).not.toContain('最近打开')
+    expect(shown('星河')).toContain('最近打开 · 星河 · 3小时前')
+    expect(shown(null)).toContain('最近建立会话 · 3小时前')
+    expect(shown(null)).not.toContain('not a project')
+    expect(shown('星河', 'broken')).not.toContain('星河')
+    try {
+      await i18n.changeLanguage('en')
+      expect(shown('Starfield', 'recent')).toContain('Last opened · Starfield · 3 hours ago')
+      expect(shown(null, 'recent')).toContain('Last session started · 3 hours ago')
+    } finally {
+      await i18n.changeLanguage('zh-CN')
+    }
+  })
+
   it('keeps proof of a visit separate from permissions to alter a local config', () => {
     const observed = html({ box: 'recent', readOnly: true, primaryLabel: 'never show this', confirmingRevoke: true })
     expect(observed).toContain('data-assistant-status="recent"')

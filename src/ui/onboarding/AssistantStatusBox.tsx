@@ -50,13 +50,27 @@ export type AssistantStatusBoxProps = {
 
 const TEXT_BUTTON = 'text-caption disabled:opacity-50 disabled:cursor-not-allowed'
 
+function LastProjectSession({ usage, now }: Pick<AssistantStatusBoxProps, 'usage' | 'now'>): JSX.Element | null {
+  const { t, i18n } = useTranslation()
+  const session = usage?.lastProjectSession
+  if (!session) return null
+  const locale = i18n.language === 'en' ? 'en' : 'zh-CN'
+  const when = formatUsageAgo(session.at, now, locale, t('onboardingProviders.assistant.box.justNow'))
+  return (
+    <div className="mt-0.5 break-words text-caption leading-relaxed text-nomi-ink-60">
+      {session.name
+        ? t('onboardingProviders.assistant.box.lastOpened', { name: session.name, when })
+        : t('onboardingProviders.assistant.box.lastSession', { when })}
+    </div>
+  )
+}
+
 export function AssistantStatusBox(props: AssistantStatusBoxProps): JSX.Element {
   const { t, i18n } = useTranslation()
   const { box, client, usage, now, busy } = props
   const locale = i18n.language === 'en' ? 'en' : 'zh-CN'
   const tool = usage?.lastCall ? mcpToolDisplayTitle(usage.lastCall.tool, locale) : ''
   const count = usage?.callCount ?? 0
-
   const good = box === 'using' || box === 'recent'
   const Icon = box === 'broken' || box === 'elsewhere' ? IconAlertTriangle : good ? IconCircleCheck : IconPlugConnected
 
@@ -117,6 +131,7 @@ export function AssistantStatusBox(props: AssistantStatusBoxProps): JSX.Element 
             // 路径 / 命令这类没有空格可断的长串才允许在任意处断行；人话正文照常按词换行。
             <div className={cn('mt-0.5 text-caption leading-relaxed text-nomi-ink-60', (box === 'broken' || box === 'elsewhere') && 'break-all')}>{body}</div>
           ) : null}
+          {good && <LastProjectSession usage={usage} now={now} />}
           {box === 'host-approval' && props.approvalHint ? (
             <div className="mt-1 text-caption text-nomi-ink-40">{props.approvalHint}</div>
           ) : null}

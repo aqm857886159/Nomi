@@ -53,6 +53,8 @@ export type McpClientUsage = {
   lastSeenAt: number | null
   /** 最近一次调用的工具（内部名，界面按语言取展示名）与时间。 */
   lastCall: { tool: string; at: number } | null
+  /** 本轮最近一次成功建立项目会话的回执。只含当时核实的项目名及时间，不代表仍在线或仍在看它。 */
+  lastProjectSession?: Readonly<{ name: string | null; at: number }>
   /** 这次 Nomi 运行里它调用工具的次数（一次调用只算一次）。 */
   callCount: number
   /** 此刻还没跑完的调用数。 */
