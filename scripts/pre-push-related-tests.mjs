@@ -25,6 +25,7 @@ import path from 'node:path'
 import { gitPaths } from './lib/gitPaths.mjs'
 import { loadTypeScript } from './lib/moduleReferences.mjs'
 import { resolveRelative } from './lib/scanGuardDetect.mjs'
+import { LARGE_CHANGE_FILES } from './validation-policy.mjs'
 
 /** 触发：改动里有这些根目录下的源码（含测试）。纯文档、配置不触发。 */
 export const SOURCE_FILE = /^(?:src|electron|evals|scripts|tests)\/.*\.(?:[cm]?[jt]sx?)$/
@@ -43,7 +44,7 @@ export const NODE_TEST_ARGV_PREFIX = Object.freeze(['--import', 'tsx', '--test']
 export const RELATED_TESTS_GATE = Object.freeze({ name: 'test:related' })
 /** 整个「相关单测」阶段的时间上限（毫秒）：vitest 与 node:test 两路并行，各自受它限制。 */
 export const RELATED_BUDGET_MS = 75_000
-/** 一次最多跑几个测试文件；超出的按优先级截掉并如实报「CI 会跑」。 */
+/** 一次最多跑几个测试文件；超出的按优先级截掉，直说该跑几份、只跑了几份。 */
 export const MAX_RELATED_FILES = 40
 
 /**
@@ -264,7 +265,9 @@ export async function runRelatedTests(selection, run, { budgetMs = RELATED_BUDGE
     } else if (result.status !== 0) { status = result.status; output += `${result.output}\n` }
     else notes.push(`${item.label} ${item.files.length} 个文件通过`)
   }
-  if (selection.truncated > 0) notes.push(`另有 ${selection.truncated} 个相关单测超出单次上限（${MAX_RELATED_FILES} 个）没挑进来，CI 会跑`)
+  if (selection.truncated > 0) {
+    notes.push(`该跑 ${selection.truncated + MAX_RELATED_FILES} 份，这里只跑 ${MAX_RELATED_FILES} 份，其余 ${selection.truncated} 份没验过：改到 ${LARGE_CHANGE_FILES} 个文件的草稿推上去，云端先把单测全套跑一遍，别的转正式时跑`)
+  }
   for (const item of selection.skipped) notes.push(`${item.file} 太慢没跑，CI 会跑（${item.reason}）`)
   if (selection.browser.length > 0) notes.push(browserNote(selection.browser))
   return { name: RELATED_TESTS_GATE.name, status, output, ms: Date.now() - started, note: notes.join('；') }

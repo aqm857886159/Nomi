@@ -448,6 +448,9 @@ test('必红：起浏览器 / 页面服务的测试不进推送前（只在 CI �
   const done = await runRelatedTests({ vitest: [], node: [], browser: ['tests/ux/a.test.mjs', 'tests/ux/b.test.mjs'], skipped: [], truncated: 0 }, isolatedRun)
   assert.match(done.note, /2 个起浏览器的测试交给 CI/)
   assert.match(done.note, /tests\/ux\/a\.test\.mjs/)
+  // 截掉的直说该跑几份、只跑了几份
+  const capped = await runRelatedTests({ vitest: ['a.test.ts'], node: [], browser: [], skipped: [], truncated: 706 }, async () => ({ status: 0, output: '' }))
+  assert.match(capped.note, /该跑 746 份，这里只跑 40 份，其余 706 份没验过/)
 })
 
 test('必红：按真正的模块引用匹配，裸词 main 不再命中 origin/main（改 src/main.tsx 不连带选中一片测试）', () => {
