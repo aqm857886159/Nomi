@@ -4,7 +4,6 @@ import { IconTable } from '@tabler/icons-react'
 import { WorkbenchButton, promptDialog } from '../../../../design'
 import { usePausedFeature } from '../../../../desktop/pausedFeatureStore'
 import type { DeconstructionShotTableDocument } from '../../../../../electron/shared/canvas/shotTable'
-import { cn } from '../../../../utils/cn'
 import { withProjectAction } from '../../../project/projectCanvasReadSurface'
 import { CANVAS_LAYER } from '../../reactFlow/canvasLayerOrder'
 import { ComposerAnchor } from '../composerAnchor'
@@ -49,8 +48,7 @@ export function ShotTableComposer({ nodeId, table, visualSize, sourceAvailable, 
   const transcribeStale = useDeconstructLegChoice('transcribe', table).stale
   // 停用排在模型失效前面：停着的时候换个模型也拆不了，别支使人去换。
   const paused = usePausedFeature('deconstruct')
-  const pausedNote = paused ? t('common.featurePaused') : undefined
-  const blockedReason = pausedNote ?? (visionStale || transcribeStale ? t('shotTable.node.staleBlocked') : undefined)
+  const blockedReason = paused ? t('common.featurePaused') : visionStale || transcribeStale ? t('shotTable.node.staleBlocked') : undefined
   const run = (transcribe?: 'cloud') => {
     withProjectAction((project) => {
       void deconstructToShotTable(table.source.sourceNodeId, project, transcribe).catch((cause: unknown) => onError(cause instanceof Error ? cause.message : String(cause)))
@@ -92,7 +90,8 @@ export function ShotTableComposer({ nodeId, table, visualSize, sourceAvailable, 
                 <span data-testid="shot-table-source-line" className="truncate text-body-sm">{sourceSeconds !== undefined && sourceSeconds > 0
                   ? t('shotTable.node.composerTitleWithLength', { title: table.source.title || t('shotTable.title'), length: clockOf(sourceSeconds) })
                   : t('shotTable.node.composerTitle', { title: table.source.title || t('shotTable.title') })}</span>
-                <span className="line-clamp-2 text-micro text-nomi-ink-60">{table.source.status === 'ready' ? t('shotTable.node.readyHint') : hasRows ? t('shotTable.node.composerHint') : t('shotTable.node.idleHint')}</span>
+                {/* 停用的那句就写在「怎么点」这一行里：点不了的时候不再教他点，底栏也不长高。 */}
+                <span data-testid={paused && !running ? 'shot-table-paused' : undefined} className="line-clamp-2 text-micro text-nomi-ink-60">{paused && !running ? blockedReason : table.source.status === 'ready' ? t('shotTable.node.readyHint') : hasRows ? t('shotTable.node.composerHint') : t('shotTable.node.idleHint')}</span>
               </span>
             </div>
             <div className="h-px bg-nomi-line-soft" />
@@ -112,7 +111,7 @@ export function ShotTableComposer({ nodeId, table, visualSize, sourceAvailable, 
                     && <WorkbenchButton size="sm" variant="primary" data-testid="shot-table-restart-deconstruction" disabled={!sourceAvailable || Boolean(blockedReason)} title={!sourceAvailable ? t('shotTable.sourceVideoMissing') : blockedReason} onClick={() => run()}>{hasRows ? t('shotTable.retry') : t('shotTable.node.deconstruct')}</WorkbenchButton>}
               </span>
             </div>
-            {blockedReason && !running && <p role="status" data-testid={paused ? 'shot-table-paused' : 'shot-table-model-stale'} className={cn('m-0 text-micro', paused ? 'text-nomi-ink-60' : 'text-nomi-danger')}>{blockedReason}</p>}
+            {blockedReason && !paused && !running && <p role="status" data-testid="shot-table-model-stale" className="m-0 text-micro text-nomi-danger">{blockedReason}</p>}
           </>
         )}
       </div>

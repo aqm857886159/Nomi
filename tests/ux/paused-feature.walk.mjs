@@ -2,7 +2,7 @@
 // 某个功能坏了，我们改官网上那份公开名单，创作者这边那个功能说「暂时停用，修好会回来」，别的照常用；修好改回来又能用。
 // 真 Electron、真主进程、真的一份名单文件（本机 http 冒充官网）；模型也是本机 http 冒充的，零花费。
 //
-//   ① back-and-forth：名单停了拆解 → 表下面那颗按钮灰着、旁边一句话，导出 MP4 照常；名单改回来 → 不用重开，按钮又能点。
+//   ① back-and-forth：名单停了拆解 → 表下面那颗按钮灰着、旁边一句话，去看成片时导出 MP4 照常；名单改回来 → 不用重开，按钮又能点。
 //      Mac 上「去剪映接着改」同一份名单、同一句话。请求里没有能认出是谁的东西。
 //   ② written-wrong：停着的时候名单被写坏 → 当没停，软件照常。
 //   ③ strange-names：名单里有这一版不认识的名字、不认识的字段 → 不认识的跳过，认识的照停。
@@ -23,7 +23,7 @@ import path from 'node:path'
 import { launchNomiApp, repoRoot } from './_launchApp.mjs'
 import { expect, expectVisible, screenshotSettled, waitForVisualQuiescence } from './_assert.mjs'
 import { waitForCanvasViewportSettled } from './_canvasHit.mjs'
-import { canvasFitView } from './_shell.mjs'
+import { canvasFitView, switchWorkspace } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
@@ -121,19 +121,21 @@ function makeWorld(vendorUrl) {
   const root = path.join(world.projectsDir, ID)
   fs.mkdirSync(path.join(root, '.nomi'), { recursive: true })
   const title = locale === 'en' ? 'Rainy street' : '雨夜街口'
-  const url = `nomi-local://asset/${ID}/assets/imported/none.mp4`
+  const url = `nomi-local://asset/${ID}/assets/imported/street.mp4`
+  fs.mkdirSync(path.join(root, 'assets/imported'), { recursive: true })
+  fs.copyFileSync(path.join(repoRoot, 'tests/ux/fixtures/real-shot-640x360.mp4'), path.join(root, 'assets/imported/street.mp4'))
   const table = {
-    schemaVersion: 1, source: { kind: 'deconstruction', sourceNodeId: 'src-video', title, status: 'idle', durationSeconds: 6 },
+    schemaVersion: 1, source: { kind: 'deconstruction', sourceNodeId: 'src-video', title, status: 'idle', durationSeconds: 5 },
     columnSetId: 'facts',
     columns: ['shotSize', 'motion', 'visual', 'dialogue', 'onScreenText', 'mood'].map((columnId, order) => ({ columnId, kind: 'builtin', labelKey: columnId, order, visible: true })),
     rows: [], view: { selectedRowIds: [], density: 'full' }, revision: 1, updatedAt: new Date().toISOString(),
   }
   const nodes = [
-    { id: 'src-video', kind: 'video', categoryId: 'shots', prompt: '', title, position: { x: 120, y: 160 }, size: { width: 300, height: 170 }, status: 'success', result: { id: 'r', type: 'video', url, createdAt: 1, durationSeconds: 6 }, meta: {} },
+    { id: 'src-video', kind: 'video', categoryId: 'shots', prompt: '', title, position: { x: 120, y: 160 }, size: { width: 300, height: 170 }, status: 'success', result: { id: 'r', type: 'video', url, createdAt: 1, durationSeconds: 5 }, meta: {} },
     { id: 'picture', kind: 'image', categoryId: 'shots', prompt: locale === 'en' ? 'Neon sign in the rain' : '雨里的霓虹招牌', title: locale === 'en' ? 'Neon sign' : '霓虹招牌', position: { x: 120, y: 420 }, size: { width: 300, height: 300 }, status: 'idle', meta: { modelKey: 'paint-one', modelVendor: 'fixture' } },
     { id: 'table', kind: 'shot_table', categoryId: 'shots', prompt: '', title, position: { x: 520, y: 120 }, size: { width: 760, height: 300 }, status: 'success', meta: { shotTable: table } },
   ]
-  const clip = { id: 'c0', type: 'video', sourceNodeId: 'src-video', label: title, url, startFrame: 0, endFrame: 60, frameCount: 180, offsetStartFrame: 0, offsetEndFrame: 120 }
+  const clip = { id: 'c0', type: 'video', sourceNodeId: 'src-video', label: title, url, startFrame: 0, endFrame: 60, frameCount: 150, offsetStartFrame: 0, offsetEndFrame: 90 }
   const timeline = { version: 1, fps: 30, scale: 1, playheadFrame: 0, textClips: [], transitions: [], tracks: ['image', 'video', 'audio'].map((type) => ({ id: `${type}Track`, type, label: type, clips: type === 'video' ? [clip] : [] })) }
   const payload = { workbenchDocument: null, timeline, generationCanvas: { nodes, edges: [{ id: 'e1', source: 'src-video', target: 'table' }], groups: [], selectedNodeIds: [] }, storyboardPlan: null, storyboardPlanCommitted: false }
   const project = { id: ID, name: title, version: 2, createdAt: 1, updatedAt: 1, savedAt: 1, revision: 1, lastKnownRootPath: root, ...payload, payload }
@@ -161,23 +163,24 @@ async function openTable(made, siteUrl) {
   await canvasFitView(win, '看全画布')
   await waitForCanvasViewportSettled(win)
   await waitForVisualQuiescence(win)
-  await win.locator('[data-testid="shot-table-node"] header').first().click({ position: { x: 200, y: 20 } })
   const button = win.locator('[data-testid="shot-table-restart-deconstruction"]')
-  await expectVisible(button, '表下面有「拆解」这颗按钮')
-  return { ...run, win, button, composer: win.locator('[data-shot-table-composer="deconstruct"]'), note: win.locator('[data-testid="shot-table-paused"]'), exportButton: win.locator('[data-shell-export]'), readyMs }
+  const pickTable = async () => {
+    await win.locator('[data-testid="shot-table-node"] header').first().click({ position: { x: 200, y: 20 } })
+    await expectVisible(button, '表下面有「拆解」这颗按钮')
+  }
+  await pickTable()
+  return { ...run, win, button, pickTable, composer: win.locator('[data-shot-table-composer="deconstruct"]'), note: win.locator('[data-testid="shot-table-paused"]'), readyMs }
 }
 
 async function expectPaused(page, why) {
   await expect(page.button, why).toBeDisabled({ timeout: NEXT_ROUND })
   await expect(page.note).toHaveText(SENTENCE)
-  await expect(page.exportButton, '没停的导出照常能点').toBeEnabled()
-  ok(`${why}：拆解灰着，写着「${SENTENCE}」；导出照常能点`)
+  ok(`${why}：拆解灰着，写着「${SENTENCE}」`)
 }
 async function expectUsable(page, why) {
   await expect(page.button, why).toBeEnabled({ timeout: NEXT_ROUND })
   await expect(page.composer, '那句话也收掉了').not.toContainText(SENTENCE)
-  await expect(page.exportButton).toBeEnabled()
-  ok(`${why}：拆解能点，没有那句话；导出照常能点`)
+  ok(`${why}：拆解能点，没有那句话`)
 }
 const shot = (page, name) => screenshotSettled(page.win, { path: path.join(evidence, `${name}-${tag}.png`) })
 /** 等它又来取过一次：「照常能用」要在它试过、没取到之后才算数。 */
@@ -219,6 +222,9 @@ await scene('back-and-forth', async ({ site, open }) => {
   await expectPaused(page, '名单里写上拆解')
   const pauseSeconds = Math.round((Date.now() - pausedAt) / 1000)
   await shot(page, '2-paused')
+  await switchWorkspace(page.win, 'preview')
+  await expect(page.win.locator('[data-shell-export]'), '没停的导出照常能点').toBeEnabled()
+  ok('去看成片：没停的「导出」照常能点')
   if (process.platform === 'darwin') {
     await page.win.locator('[data-shell-export-more]').click()
     const jianying = page.win.getByRole('menuitem').filter({ hasText: uiText(locale, 'timelinePreview.jianying.continue') })
@@ -229,6 +235,8 @@ await scene('back-and-forth', async ({ site, open }) => {
     await shot(page, '3-export-menu')
     await page.win.keyboard.press('Escape')
   }
+  await switchWorkspace(page.win, 'generation')
+  await page.pickTable()
 
   const backAt = Date.now()
   site.reply = listOf()
@@ -353,10 +361,11 @@ await scene('tidy-too-long', async ({ site, vendor, open }) => {
   await sendCanvas(win, first)
   await expect(flow).toContainText('OK.', { timeout: NEXT_ROUND })
   // 等「整理」真的停住再往下走：用量圈点开，那颗按钮灰着。
-  await panel.locator('[data-v4-block="context"]').first().click()
+  const ring = panel.locator('[data-v4-block="context"] > summary').first()
+  await ring.click()
   await expect(win.locator('[data-v4-block="tidy-form"]')).toContainText(SENTENCE, { timeout: NEXT_ROUND })
   await shot({ win }, '6-tidy-paused')
-  await win.keyboard.press('Escape')
+  await ring.click()
 
   vendor.tooLong = first
   await sendCanvas(win, next)
@@ -402,5 +411,5 @@ await scene('never-answers', async ({ site, open }) => {
 })
 
 assert.ok(Object.keys(facts.scenes).length > 0, `没有叫「${only}」的情形`)
-fs.writeFileSync(path.join(evidence, `facts-${tag}${realClock ? '-real-clock' : ''}.json`), JSON.stringify({ ...facts, checks }, null, 2))
+fs.writeFileSync(path.join(evidence, `facts-${tag}${realClock ? '-real-clock' : only && `-${only}`}.json`), JSON.stringify({ ...facts, checks }, null, 2))
 console.log(`\n${checks} 条都过（${tag}），证据：${evidence}`)
