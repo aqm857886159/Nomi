@@ -11,6 +11,7 @@ import { EVERY_VARIANT, resolveModelArchetype } from '../shared/modelArchetypes'
 import { APIMART_AUDIO_MODELS } from './apimartAudios';
 import { APIMART_TEXT_MODELS, apimartTextPricingApi } from './apimartTexts';
 import { applyHeadlessParamDefaults, taskTemplateParams } from './taskParams';
+import { applyParamMap } from './paramTranslate';
 import { applyBuiltinSeeds } from './seedBuiltins';
 import { createCatalogAvailability } from './catalogModelAvailability';
 import { selectTextModelCandidates } from '../ai/textBrainResolver';
@@ -32,11 +33,14 @@ function unknownFields(body: unknown, allowed: string[]): string[] {
 
 function preview(modelKey: string, extras: Record<string, unknown> = {}) {
   const model = APIMART_AUDIO_MODELS.find(row => row.modelKey === modelKey)!;
-  const mapping = model.mappings.find(row => row.taskKind === 'text_to_audio')!;
-  const selection = { vendorKey: 'apimart', modelKey, modelMeta: { archetypeId: model.archetypeId }, taskKind: 'text_to_audio' };
+  const modeId = typeof extras.modeId === 'string' ? extras.modeId : undefined;
+  const mapping = model.mappings.find(row => row.taskKind === 'text_to_audio' && (!modeId || row.modeId === modeId))
+    ?? model.mappings.find(row => row.taskKind === 'text_to_audio')!;
+  const selection = { vendorKey: 'apimart', modelKey, modelMeta: { archetypeId: model.archetypeId }, taskKind: 'text_to_audio', ...(modeId ? { modeId } : {}) };
   const request = { kind: 'text_to_audio' as const, prompt: 'A thunderstorm with distant bells',
     extras: applyHeadlessParamDefaults(extras, selection, mapping.create.defaultParams, mapping.create.body) };
-  const context = buildTemplateContext({ request, params: taskTemplateParams(request, { ...selection, operation: mapping.create }),
+  const params = applyParamMap(mapping.create.paramMap, taskTemplateParams(request, { ...selection, operation: mapping.create }), 'text_to_audio');
+  const context = buildTemplateContext({ request, params,
     model: { modelKey }, modelKey, apiKey: 'fixture-only' });
   return { model, mapping, context, built: buildHttpRequest({ baseUrl: 'https://api.apimart.ai', authType: 'bearer', apiKey: 'fixture-only', context, operation: mapping.create }) };
 }

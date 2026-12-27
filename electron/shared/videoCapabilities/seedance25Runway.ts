@@ -17,6 +17,11 @@ export const SEEDANCE_2_5_RUNWAY_ARCHETYPE: ModelArchetype = {
       covers: "seedance2_5 omni references ride the /v1/text_to_video union (typed reference arrays); no reference fields on image_to_video",
     },
   ],
-  modes: SEEDANCE_2_5_ARCHETYPE.modes.map((mode) =>
-    mode.id === "omni" ? { ...mode, transportTaskKind: "text_to_video" as const } : mode),
+  modes: SEEDANCE_2_5_ARCHETYPE.modes.map((mode) => ({
+    ...mode,
+    ...(mode.id === "omni" ? { transportTaskKind: "text_to_video" as const } : {}),
+    // Runway /v1/{text,image}_to_video seedance2_5 union takes ratio/duration/audio only (no resolution or return_last_frame).
+    params: mode.params.filter((p) => p.key !== "resolution" && p.key !== "return_last_frame"),
+    vendorParams: undefined,
+  })),
 };

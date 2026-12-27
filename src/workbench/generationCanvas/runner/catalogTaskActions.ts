@@ -356,8 +356,10 @@ export function buildCatalogTaskRequest(
     : {}
 
   // The confirmation counts only output controls declared by the resolved image mode.
-  const outputCount = sendArchetype?.kind === 'image' && sendMode?.mode.params.some(param => param.key === 'n')
-    ? admitNumber(meta.n) ?? 1 : 1
+  const outputCountControl = sendArchetype?.kind === 'image'
+    ? sendMode?.mode.params.find(param => param.key === 'n' || param.key === 'num_images' || param.key === 'output_count')
+    : undefined
+  const outputCount = outputCountControl ? admitNumber(meta[outputCountControl.key]) ?? 1 : 1
   return {
     vendor,
     ...(outputCount > 1 ? { outputCount } : {}),
