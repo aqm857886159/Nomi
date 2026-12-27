@@ -53,6 +53,9 @@ try {
   await expect(table.locator('[data-reading-row]'), '切出来几镜就摆几行').toHaveCount(FILM_SHOTS)
   await expect(table.getByText(/次读到的画面/), '读回来一镜填一镜').toHaveCount(READ_BEFORE_CLOSING)
   await expect(table.locator('[data-reading]'), '看得见正在读哪一镜').toHaveCount(1)
+  // 几镜同时在读，先读回来的不一定是头三镜：续上的是第一个还空着的那一镜。
+  const nextShot = 1 + (await table.locator('[data-reading-row]').allInnerTexts()).findIndex((row) => !/次读到的画面/.test(row))
+  expect(nextShot).toBeGreaterThan(0)
   await walk.snap('half-read')
   await walk.stopApp()
   letGo()
@@ -71,7 +74,7 @@ try {
 
   // 是他自己关的软件，不是坏了：写明停在哪、怎么接着走，不写「失败」。
   const panel = win.locator(CANVAS_PANEL)
-  await expect(panel, '说得出会从第几镜续上').toContainText(`从第 ${READ_BEFORE_CLOSING + 1} 镜续上`, { timeout: DEFAULT_TIMEOUT_MS })
+  await expect(panel, '说得出会从第几镜续上').toContainText(`从第 ${nextShot} 镜续上`, { timeout: DEFAULT_TIMEOUT_MS })
   expect(await panel.innerText(), '没有一处写「失败」「没做成」').not.toMatch(/失败|没做成/)
 
   let receipt
