@@ -8,6 +8,8 @@
 //     生产上 textStreamIpc 第一次收到请求时才 import 文本执行器（`loadTextTaskRunner`），这一下的装载算进时延。
 //     应用在用户朝文本动作伸手时（指针移进 / 焦点进，渲染层空闲回调）预热「调一次模型」核心（electron/ai/modelCallBridge.ts 的 prewarmModelCall），
 //     这里照做：先跑同一个预热、等它完成，再计时（`--no-prewarm` 量不预热的最坏情况：文本动作一出现就立刻点，预热还没装完）。
+// --ledger：把记账也算进去（生产上点一次先记一单、落了盘才发，见 electron/productionRun/appOrder.ts 的 claimAppTask）。
+//   账本写在这一轮的临时目录里，照生产真落盘（fsync）。不带它量的是执行器本身，和当年的 ai@4 基线同一把尺子。
 // 量的是编译产物（dist-electron），不是 tsx 现编的源码：现编的转译时间不是用户会付的钱。先 `pnpm build:electron`。
 //
 // --electron（只配 --mode cold --no-prewarm）：真 App 主进程里量最坏情况——每轮新起 App（launchNomiApp，隔离 profile），停在项目库、
@@ -15,6 +17,7 @@
 //   （别的模块在用），所以这里量到的是「协议 SDK + 核心」现装的代价，这才是用户「刚启动就点」付的那一段。先 `pnpm run build`。
 // 用法：node tests/perf/text-first-delta-bench.mjs --mode warm|cold --runs 5 --label <label> [--no-prewarm] [--electron]
 // 结果：tests/perf/results/text-first-delta-<label>.json（{ results: [{ samples: [{ responseMs }] }] }，给 perf:scenarios 读）。
+import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { currentPerfMachine } from '../../scripts/perf-scenarios-lib.mjs'
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -45,7 +48,7 @@ function startUpstream() {
 }
 
 /** 子进程：在一个进程里跑 `count` 次调用，按顺序返回每次「调用 → 第一段字」的毫秒数（第一次 = 冷）。 */
-async function child(baseURL, count, prewarm) {
+async function child(baseURL, count, prewarm, ledger) {
   const require = createRequire(import.meta.url)
   require(path.join(dist, 'runtime.js'))
   const bridge = path.join(dist, 'ai', 'modelCallBridge.js')
@@ -55,13 +58,23 @@ async function child(baseURL, count, prewarm) {
     const started = performance.now()
     let first = null
     const { executeTextTask } = require(path.join(dist, 'textTaskRunner.js'))
-    await executeTextTask({
+    const request = { kind: 'chat', prompt: '写一句话', extras: {} }
+    const send = (admission, approved = request) => executeTextTask({
+      admission,
       vendor: { key: 'bench', baseUrlHint: baseURL, providerKind: 'openai-compatible', authType: 'bearer' },
       model: { modelKey: 'bench-model', vendorKey: 'bench', kind: 'text' },
-      apiKey: 'sk-bench', kind: 'chat', request: { kind: 'chat', prompt: '写一句话', extras: {} }, taskId: `bench-${index}`,
+      apiKey: 'sk-bench', kind: 'chat', request: approved, taskId: `bench-${index}`,
       onDelta: () => { if (first === null) first = performance.now() - started },
       abortSignal: new AbortController().signal,
     })
+    if (ledger) {
+      const { claimAppTask } = require(path.join(dist, 'productionRun', 'appOrder.js'))
+      await claimAppTask(`bench-${process.pid}-${index}`, { vendor: 'bench', model: 'bench-model', kind: 'chat', prompt: request.prompt, params: {}, source: { kind: 'text' } })
+        .submit((order, admission) => send(admission, order.request))
+    } else {
+      const { admitApprovedRequest } = require(path.join(dist, 'productionRun', 'runApprovedAdmission.js'))
+      await send(admitApprovedRequest('bench'))
+    }
     if (first === null) throw new Error('no delta arrived')
     samples.push(Math.round(first * 10) / 10)
   }
@@ -69,17 +82,18 @@ async function child(baseURL, count, prewarm) {
 }
 
 async function main() {
-  if (argv.includes('--child')) return child(arg('base-url'), Number(arg('count', '1')), !argv.includes('--no-prewarm'))
+  if (argv.includes('--child')) return child(arg('base-url'), Number(arg('count', '1')), !argv.includes('--no-prewarm'), argv.includes('--ledger'))
   if (!fs.existsSync(path.join(dist, 'textTaskRunner.js'))) throw new Error('dist-electron 不在：先跑 pnpm build:electron')
   const mode = arg('mode', 'warm')
   const runs = Number(arg('runs', '5'))
   const label = arg('label', `text-first-delta-${mode}`)
   const upstream = await startDetachedUpstream()
+  const ledgerDir = makeTempDir('nomi-text-bench-')
   try {
     const url = `http://127.0.0.1:${upstream.port}/v1`
     const spawnAt = (count) => {
-      const result = spawnSync(process.execPath, [fileURLToPath(import.meta.url), '--child', '--base-url', url, '--count', String(count), ...(argv.includes('--no-prewarm') ? ['--no-prewarm'] : [])],
-        { cwd: repoRoot, encoding: 'utf8' })
+      const result = spawnSync(process.execPath, [fileURLToPath(import.meta.url), '--child', '--base-url', url, '--count', String(count), ...['--no-prewarm', '--ledger'].filter((flag) => argv.includes(flag))],
+        { cwd: repoRoot, encoding: 'utf8', env: { ...process.env, NOMI_SETTINGS_DIR: ledgerDir } })
       if (result.status !== 0) throw new Error(`child failed: ${result.stderr}`)
       return JSON.parse(result.stdout.trim().split('\n').at(-1))
     }
@@ -95,6 +109,7 @@ async function main() {
     console.log(`${mode}: ${samples.join(', ')} ms → ${path.relative(repoRoot, out)}`)
   } finally {
     upstream.stop()
+    fs.rmSync(ledgerDir, { recursive: true, force: true })
   }
 }
 
@@ -107,10 +122,13 @@ async function electronColdSamples(baseURL, runs) {
     try {
       samples.push(await app.evaluate(async ({ app: electronApp }, url) => {
         const nodePath = process.mainModule.require('node:path')
-        const { executeTextTask } = process.mainModule.require(nodePath.join(electronApp.getAppPath(), 'dist-electron', 'textTaskRunner.js'))
+        const load = (...file) => process.mainModule.require(nodePath.join(electronApp.getAppPath(), 'dist-electron', ...file))
+        const { executeTextTask } = load('textTaskRunner.js')
+        const admission = load('productionRun', 'runApprovedAdmission.js').admitApprovedRequest('bench')
         const started = performance.now()
         let first = null
         await executeTextTask({
+          admission,
           vendor: { key: 'bench', baseUrlHint: url, providerKind: 'openai-compatible', authType: 'bearer' },
           model: { modelKey: 'bench-model', vendorKey: 'bench', kind: 'text' },
           apiKey: 'sk-bench', kind: 'chat', request: { kind: 'chat', prompt: '写一句话', extras: {} }, taskId: 'bench-electron',

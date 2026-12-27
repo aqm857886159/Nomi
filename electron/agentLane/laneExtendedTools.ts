@@ -214,9 +214,10 @@ function generateDecisionAction(result: unknown, decision: ReturnType<typeof gen
     return { kind: 'none',
       userSees: 'The user closed the priced card without approving it. Nothing was generated and nothing was spent. He withdrew this quote, not the draft: the shots, parameters and his own edits are all still there, and so are the placeholder nodes on the canvas. Do not call generate again right now and do not redraft on your own: acknowledge it briefly and ask what he would like instead. If he asks for it again later, call generate on this same draft (revise it first with update_shots if he wants changes).' }
   }
+  // 逐镜结局没读回来：卡上可能已经有镜交出去了，不替账本说「没花钱」，也不叫它整批再来一次。
   if (decision?.outcome === 'redirected') {
     return { kind: 'none',
-      userSees: `While the priced card was waiting, the user wrote: "${decision.userSaid}". That is his answer to the card: this quote was withdrawn, nothing was generated and nothing was spent, and the draft is kept as it was. Do what he wrote (revise the draft with update_shots if he asked for changes), then call generate again only if he still wants it generated.` }
+      userSees: `While the priced card was waiting, the user wrote: "${decision.userSaid}". That is his answer for the shots he had not decided yet; that quote was withdrawn and the draft is kept. Nomi could not read back which shots had already been started from the card, so do not say that nothing was generated or that nothing was spent. Do what he wrote (revise the draft with update_shots if he asked for changes). Before calling generate again, read this draft and leave out every shot that is already generating.` }
   }
   if (policyStartedGeneration(result)) return startedGenerationAction(result)
   // 文稿方案：范围里一张卡都没弹过——该生成的都已经有结果了。没有决定可报，也没有东西坏了。

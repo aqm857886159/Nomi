@@ -3,12 +3,12 @@ import { attachCanvasRun, attachedCanvasRunId, canvasRunIdFor } from "../product
 import type { ProductionRun } from "../productionRun/productionRunTypes";
 import { createSubmissionIntent } from "../productionRun/submissionIntent";
 import { jobAwaitsRetrieval, productionJobOpenAs } from "../shared/productionShotPhase";
-import { submissionActions } from "../shared/productionSubmissionActions";
-import type { CanvasShotSubmitInput } from "./appIntegrationCanvasShot";
+import { jobEndedBeforeAcceptance } from "../shared/productionShotJobs";
+import type { CanvasShotDispatchInput } from "./appIntegrationCanvasShot";
 import { latestJob } from "./canvasShotResult";
 import type { CanvasTaskResult } from "./canvasTransportProvider";
 
-function derivedIntent(projectRoot: string, { request, vendor }: CanvasShotSubmitInput) {
+function derivedIntent(projectRoot: string, { request, vendor }: CanvasShotDispatchInput) {
   const params = isJsonRecord(request.params) ? request.params : {};
   const extras = request.extras ?? {};
   const sourceTaskId = firstString(extras.draft_task_id, params.draft_task_id, extras.source_task_id, params.source_task_id);
@@ -18,7 +18,7 @@ function derivedIntent(projectRoot: string, { request, vendor }: CanvasShotSubmi
 
 type TaskReply = Promise<CanvasTaskResult>;
 type CommitApproval = (approve: () => void) => TaskReply | undefined;
-export type CanvasShotDispatch = (input: CanvasShotSubmitInput, runId: string, consent: ProductionRun | null, commit: CommitApproval) => TaskReply;
+export type CanvasShotDispatch = (input: CanvasShotDispatchInput, runId: string, consent: ProductionRun | null, commit: CommitApproval) => TaskReply;
 
 /** Same-click replay, cross-click attachment and paid admission use the original Run as the polling address. */
 export function createCanvasShotSubmitter(deps: {
@@ -29,11 +29,11 @@ export function createCanvasShotSubmitter(deps: {
   withdraw: (projectId: string, runId: string) => void;
   replay: (run: ProductionRun, kind: string) => CanvasTaskResult | TaskReply;
   dispatch: CanvasShotDispatch;
-  confirm: (input: CanvasShotSubmitInput, previous: ProductionRun) => boolean;
+  confirm: (input: CanvasShotDispatchInput, previous: ProductionRun) => boolean;
 }) {
   // Two clicks can arrive during preview, before the approved Run and intent are written.
   const preparing = new Map<string, string>();
-  return async (input: CanvasShotSubmitInput): TaskReply => {
+  return async (input: CanvasShotDispatchInput): TaskReply => {
     const { projectId, request } = input;
     const root = deps.projectRoot(projectId);
     const click = canvasRunIdFor(input.runRecordId);
@@ -68,7 +68,7 @@ export function createCanvasShotSubmitter(deps: {
       const job = previous && latestJob(previous);
       if (!job) throw new Error("Derived submission intent has no approved job");
       const needsAttention = job.status === "needs_attention";
-      if (submissionActions(job).accepted === "not_sent" || (needsAttention && job.errorCode === "user_checked_abandoned")) return true;
+      if (jobEndedBeforeAcceptance(job) || (needsAttention && job.errorCode === "user_checked_abandoned")) return true;
       const providerFailed = needsAttention && job.errorCode === "provider_task_failed";
       if (providerFailed || job.status === "ready" || job.status === "adopted" || previous.status === "completed") {
         if (input.gesture && !existing && deps.confirm(input, previous)) return true;

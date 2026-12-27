@@ -367,10 +367,14 @@ function liveDraftWidgetHtml(locale: ResultLocale): string {
   var GATE_HINT = ${JSON.stringify(gateHints)};
   var state = null;
   var rpcId = 0;
-  var selectedKey = null;
-  var decideInFlight = false;
-  var decideFailed = false;
-  var decideReqId = null;
+  // The picked candidate, the request in flight and the failure hint belong to the gate on screen. A new gate
+  // starts from a fresh object, so a late reply or timer of the previous gate has nothing to land on.
+  var gateUi = null;
+  function gateUiFor(g) {
+    var key = JSON.stringify([state.projectId, state.runId, g.gateId]);
+    if (!gateUi || gateUi.key !== key) gateUi = { key: key, selectedKey: null, requestId: null, inFlight: false, failed: false };
+    return gateUi;
+  }
 
   function post(msg) { try { window.parent.postMessage(msg, "*"); } catch (e) {} }
   function notify(method, params) { post({ jsonrpc: "2.0", method: method, params: params || {} }); }
@@ -434,32 +438,33 @@ function liveDraftWidgetHtml(locale: ResultLocale): string {
 
   function renderGate() {
     var wrap = document.getElementById("gate");
-    if (!state || !state.gate) { wrap.hidden = true; wrap.innerHTML = ""; selectedKey = null; decideFailed = false; return; }
+    if (!state || !state.gate) { wrap.hidden = true; wrap.innerHTML = ""; gateUi = null; return; }
     var g = state.gate;
+    var ui = gateUiFor(g);
     var cands = Array.isArray(g.candidates) ? g.candidates : [];
-    if (selectedKey === null && cands.length) selectedKey = cands[0].key;
+    if (ui.selectedKey === null && cands.length) ui.selectedKey = cands[0].key;
     var canDecide = (g.kind === "direction" || g.kind === "sample") && state.projectId && state.runId;
     var html = '<div class="gate-head">' + esc(g.title || labels.waiting) + "</div>";
     if (g.summary) html += '<div class="gate-sum">' + esc(g.summary) + "</div>";
     html += cands.map(function (c) {
-      var sel = c.key === selectedKey;
+      var sel = c.key === ui.selectedKey;
       return '<button type="button" class="cand' + (sel ? " sel" : "") + '" data-key="' + esc(c.key) + '" aria-pressed="' + (sel ? "true" : "false") + '">'
         + '<span class="cand-t">' + esc(c.title) + "</span>"
         + (c.oneLiner ? '<span class="cand-o">' + esc(c.oneLiner) + "</span>" : "")
         + "</button>";
     }).join("");
     // Always explain where to approve spending or export, even when the gate has a summary.
-    var hintText = decideFailed
+    var hintText = ui.failed
       ? labels.unsupported
       : (canDecide && g.summary ? "" : (GATE_HINT[g.kind] || GATE_HINT.stage));
     html += '<div class="gate-foot">'
-      + (canDecide ? '<button type="button" class="btn primary" id="decideBtn"' + (decideInFlight ? " disabled" : "") + ">"
-          + (decideInFlight ? labels.submitting : g.kind === "sample" ? labels.batch : labels.approve) + "</button>" : "")
+      + (canDecide ? '<button type="button" class="btn primary" id="decideBtn"' + (ui.inFlight ? " disabled" : "") + ">"
+          + (ui.inFlight ? labels.submitting : g.kind === "sample" ? labels.batch : labels.approve) + "</button>" : "")
       + (hintText ? '<span class="gate-hint">' + esc(hintText) + "</span>" : "") + "</div>";
     wrap.innerHTML = html;
     wrap.hidden = false;
     Array.prototype.forEach.call(wrap.querySelectorAll(".cand"), function (el) {
-      el.addEventListener("click", function () { selectedKey = el.getAttribute("data-key"); renderGate(); });
+      el.addEventListener("click", function () { ui.selectedKey = el.getAttribute("data-key"); renderGate(); });
     });
     var decideBtn = document.getElementById("decideBtn");
     if (decideBtn) decideBtn.addEventListener("click", decideGate);
@@ -469,22 +474,25 @@ function liveDraftWidgetHtml(locale: ResultLocale): string {
   // Reuse only the handle supplied with the host's matching tool input. Never put it in the rendered Run.
   var toolInput;
   function decideGate() {
-    if (!state || !state.gate || decideInFlight) return;
+    if (!state || !state.gate) return;
     var g = state.gate;
+    var ui = gateUiFor(g);
+    if (ui.inFlight) return;
     var args = { projectId: state.projectId, runId: state.runId, action: "decide", gateId: g.gateId, decision: "approved" };
     if (!toolInput || toolInput.projectId !== state.projectId || !toolInput.leaseHandle) {
-      decideFailed = true; renderGate(); return;
+      ui.failed = true; renderGate(); return;
     }
     args.leaseHandle = toolInput.leaseHandle;
-    if (g.kind === "direction" && selectedKey) args.choiceKey = selectedKey;
-    decideInFlight = true;
-    decideFailed = false;
+    if (g.kind === "direction" && ui.selectedKey) args.choiceKey = ui.selectedKey;
+    ui.inFlight = true;
+    ui.failed = false;
     rpcId += 1;
-    decideReqId = "view-" + rpcId;
-    post({ jsonrpc: "2.0", id: decideReqId, method: "tools/call", params: { name: "nomi_run_gate", arguments: args } });
+    var requestId = "view-" + rpcId;
+    ui.requestId = requestId;
+    post({ jsonrpc: "2.0", id: requestId, method: "tools/call", params: { name: "nomi_run_gate", arguments: args } });
     renderGate();
     // Hosts without tools/call support may never reply. Restore the button after eight seconds.
-    setTimeout(function () { if (decideInFlight) { decideInFlight = false; decideFailed = true; renderGate(); } }, 8000);
+    setTimeout(function () { if (gateUi === ui && ui.inFlight && ui.requestId === requestId) { ui.inFlight = false; ui.failed = true; renderGate(); } }, 8000);
   }
 
   function ingest(sc) {
@@ -498,10 +506,10 @@ function liveDraftWidgetHtml(locale: ResultLocale): string {
     var m = ev && ev.data;
     if (!m || typeof m !== "object") return;
     // Hide the gate after approval until the host sends the updated run.
-    if (m.id && m.id === decideReqId && m.method === undefined) {
-      decideInFlight = false;
-      decideReqId = null;
-      if (m.error || (m.result && m.result.isError)) { decideFailed = true; }
+    if (m.id && gateUi && m.id === gateUi.requestId && m.method === undefined) {
+      gateUi.inFlight = false;
+      gateUi.requestId = null;
+      if (m.error || (m.result && m.result.isError)) { gateUi.failed = true; }
       else if (state) { state.gate = undefined; state.message = labels.submitted; }
       render();
       return;

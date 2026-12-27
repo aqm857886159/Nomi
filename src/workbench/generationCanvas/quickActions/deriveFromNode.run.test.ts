@@ -112,7 +112,7 @@ const derivedIdOf = (outcome: Awaited<ReturnType<typeof derive>>): string => {
 }
 
 describe('一键派生 —— 新节点 + 连参考 + 填模板 + 沿用模型，到此为止（不提交、不扣费）', () => {
-  it('点一次：供应商收到的提交数 0、Run 账本没有新条目、不弹卡、不铸令牌；新节点空闲', async () => {
+  it('点一次：供应商收到的提交数 0、Run 账本没有新条目、不弹卡；新节点空闲', async () => {
     const source = addSource()
 
     const derivedId = derivedIdOf(await derive(source, hostWith()))
