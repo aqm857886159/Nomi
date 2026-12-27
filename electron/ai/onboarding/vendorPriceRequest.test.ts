@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { applyBuiltinSeeds } from '../../catalog/seedBuiltins'
-import { classifyPriceKey, priceQueryFromFinalRequest, priceQueryFromRequest, renderFinalPriceRequest } from './vendorPriceRequest'
+import { buildProfileHttpRequest } from '../../catalog/profileHttpRequest'
+import { classifyPriceKey, priceQueryFromFinalRequest, priceQueryFromRequest, renderFinalPriceRequest, selectPriceRequest } from './vendorPriceRequest'
 import { quoteFinalRequest, quoteReferenceSpec, resolveCatalogShotPrice } from './vendorPricePreview'
 import { parsePriceSnapshot } from '../../catalog/priceSnapshotShape'
 import priceSnapshotJson from '../../catalog/priceSnapshot.json'
 import type { VendorPriceRequest } from '../../shared/contracts/vendorPricePreview'
 import { sumPricesByUnit } from '../../shared/contracts/vendorPriceTotals'
 import { createGenerationNode } from '../../../src/workbench/generationCanvas/model/graphOps'
-import { priceRequest } from '../../../src/workbench/generationCanvas/spend/useNodePricePreview'
+import { priceCandidateOf, priceRequest } from '../../../src/workbench/generationCanvas/spend/useNodePricePreview'
 
 const seeded = () => applyBuiltinSeeds({ version: 3, vendors: [], models: [], mappings: [], apiKeysByVendor: {} }, '2026-11-08T00:00:00Z').state
 const mini: VendorPriceRequest = {
@@ -130,10 +131,10 @@ describe('image-to-video prices use the final image count and the selected input
     expect(parse('magi-2', { ...stills, audio_urls: ['sound.wav'] })).toMatchObject({ query: { referenceCount: 3, hasVideoInput: true } })
   })
 
-  it('uses the same first frame for a reliable floor and an uncertain input tier', () => {
+  it('uses the same first frame for a reliable floor and verified free-frame estimate', () => {
     const fields = { resolution: '720p', first_frame_image: 'a.png' }
     expect(price('kling-3.0-turbo', fields).quote).toMatchObject({ kind: 'lower-bound' })
-    expect(price('kling-v4', fields).quote).toMatchObject({ kind: 'rough', basis: 'input-media-assumed' })
+    expect(price('kling-v4', fields).quote).toMatchObject({ kind: 'estimate' })
   })
 
   it('honors the published input tier even in isolation from the mode option', () => {
@@ -293,10 +294,11 @@ describe('layer split asks for the reservation quote (layer cap + input image), 
     expect(query).toMatchObject({ query: { size: '1.5K', layerSplit: { maxImages: 8 } } })
   })
 
-  it('quotes only the output floor for a plain edit, and rejects a layer split without a cap', () => {
+  it('includes the verified input-image fee for a plain edit, and rejects a layer split without a cap', () => {
     const edit = layerNode({ ...seedream55, archetype: { id: 'seedream-5-5', modeId: 'edit' } })
     expect(priceQueryFromRequest(edit, seeded())).not.toHaveProperty('query.layerSplit')
-    expect(quoteFinalRequest(edit, seeded())).toMatchObject({ kind: 'lower-bound', usd: 0.028 })
+    // seedream-5-5 实测 input_image_first_free=false, input_image_paid_price=0.0064 → 2K ($0.028) + 1 图 ($0.0064) = $0.0344。
+    expect(quoteFinalRequest(edit, seeded())).toMatchObject({ kind: 'estimate', usd: expect.closeTo(0.0344, 6) })
     const pro = layerNode({ modelKey: 'doubao-seedream-5-0-pro', archetype: { id: 'seedream-5-pro', modeId: 'layers' } })
     expect(pro.request.kind).toBe('image_edit')
     expect(priceQueryFromRequest(pro, seeded())).toEqual({ reason: 'not-listed' })
@@ -324,7 +326,7 @@ describe('first / last frame image-to-video is priced at the standard rate where
     const final = renderFinalPriceRequest(payload, catalog)
     expect(final).toHaveProperty('body.model', 'kling-v4')
     for (const key of keys) expect(final).toHaveProperty(`body.${key}`)
-    expect(quoteFinalRequest(payload, catalog)).toMatchObject({ kind: 'rough', basis: 'input-media-assumed', origin: 'snapshot', unit: 'usd', usd: expect.closeTo(0.7, 6) })
+    expect(quoteFinalRequest(payload, catalog)).toMatchObject({ kind: 'estimate', origin: 'snapshot', unit: 'usd', usd: expect.closeTo(0.7, 6) })
   })
 })
 
@@ -345,7 +347,7 @@ describe('Kling 4.5 Preview and Seedance 2.6: every default request of every mod
       const final = renderFinalPriceRequest(i2v, catalog)
       expect(final).toHaveProperty('body.first_frame_image')
       expect(final).not.toHaveProperty('body.aspect_ratio')
-      expect(quoteFinalRequest(i2v, catalog)).toMatchObject({ kind: 'lower-bound', usd: expect.closeTo(0.0529416 * 45, 6) })
+      expect(quoteFinalRequest(i2v, catalog)).toMatchObject({ kind: 'estimate', usd: expect.closeTo(0.0529416 * 45, 6) })
     }
     // 提交前内容审核打开：文档没写审核费，照旧口径不报价。
     const moderated = node('kling-v4.5-preview', 'kling-v4.5-preview', 't2v', { resolution: '1080p', duration: 5, nsfw_check: true })
@@ -385,6 +387,46 @@ it.each([['wan2.7-image', 4], ['gemini-nano-banana-2.1-ext', 1]] as const)(
     expect(resolveCatalogShotPrice(payload, catalog)).toEqual({ known: true, amount: 3 * count })
   },
 )
+
+it('prices every rendered Runway output in both the catalog preview and authorization', () => {
+  const catalog = seeded()
+  const model = catalog.models.find(row => row.vendorKey === 'runway' && row.modelKey === 'muse_image')!
+  model.pricing = { enabled: true, cost: 3, specCosts: [] }
+  const payload: VendorPriceRequest = { vendorKey: 'runway', request: {
+    kind: 'text_to_image', prompt: 'landscape', extras: {
+      modelKey: model.modelKey, archetype: { id: 'runway-muse-image', modeId: 't2i' },
+      aspect_ratio: '1600:1600', output_count: 4,
+    },
+  } }
+  const selected = selectPriceRequest(payload, catalog)!
+  expect(selected.filled).toBe(true)
+  expect(buildProfileHttpRequest({ ...selected, apiKey: '' }).body).toMatchObject({ outputCount: 4 })
+  expect({
+    preview: quoteFinalRequest(payload, catalog),
+    authorization: resolveCatalogShotPrice(payload, catalog),
+  }).toMatchObject({
+    preview: { origin: 'catalog', credits: 12 },
+    authorization: { known: true, amount: 12 },
+  })
+})
+
+it('counts all outputs on the confirmation for one 14-image upscale, just as its quote does', () => {
+  const node = createGenerationNode({ id: 'batch-upscale', kind: 'image', prompt: 'studio' })
+  const modelKey = 'gemini-nano-banana-3'
+  const refs = Array.from({ length: 14 }, (_, i) => 'nomi-local://asset/ref-' + i + '.png')
+  node.meta = { modelVendor: 'apimart', vendor: 'apimart', modelKey,
+    archetype: { id: modelKey, modeId: 'upscale' }, referenceImageUrls: refs, resolution: '8K' }
+  const candidate = priceCandidateOf(node, { nodes: [node], edges: [] })
+  const catalog = seeded()
+  expect(renderFinalPriceRequest(candidate.request!, catalog)).toMatchObject({ body: { task: 'upscale', image_urls: refs } })
+  expect({
+    quote: quoteFinalRequest(candidate.request!, catalog),
+    confirmedImages: candidate.outputCount ?? 1,
+  }).toMatchObject({
+    quote: { kind: 'rough', usd: expect.closeTo(0.27216 * 14, 6) },
+    confirmedImages: 14,
+  })
+})
 
 it.each(['text_to_image', 'image_edit'] as const)('renders the same priced %s request through the Pro Ext catalog alias', (kind) => {
   const catalog = seeded()

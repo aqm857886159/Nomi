@@ -240,6 +240,19 @@ test('同一个付费入口按演练与真跑分列，授权不会进入免费�
   assert.ok(rows.every(row => row.command.startsWith('test -d "$NOMI_REAL_MEDIA_DIR" && ')))
 })
 
+test('short film runs the repository clips offline and reports its three samples and five delay pairs', () => {
+  const input = fixture()
+  const source = 'evals/agent-editing/short-film.mjs'
+  input.files.set(source, "const key = 'small'; requireRealMediaAssets([key])")
+  const rows = buildChecklist(input).items.filter(row => row.source === source)
+  assert.equal(rows.length, 1)
+  const [film] = rows
+  assert.deepEqual([film.category, film.mode, film.build, film.paid, film.media],
+    ['eval-rehearsal', 'fixture', false, false, 'repository'])
+  assert.equal(film.command, 'node ' + source + ' --dry-run')
+  assert.match(film.evidence, /mode=rehearsal.*samples.*probe\.pairs/)
+})
+
 test('A0 的两种免费演练归评测脚本，付费小样归付费入口，只有小样带授权和当日费率', () => {
   const input = fixture()
   const source = 'evals/agent-editing/run.mjs'
