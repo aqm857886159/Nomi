@@ -46,7 +46,8 @@ export function createLaneRequestComposer(deps: {
   }
 
   async function projectEdits(op: LiveLaneOperation, conversation: readonly AgentMessage[], expanded: AgentMessage[]) {
-    const index = conversation.findLastIndex(message => message.role === 'user' || isLaneInputMessage(message));
+    let index = conversation.length - 1;
+    while (index >= 0 && conversation[index].role !== 'user' && !isLaneInputMessage(conversation[index])) index--;
     if (selection && (index < 0 || !sameInput(conversation[index]))) changeInput();
     const current = selection;
     const source = expanded[index];
