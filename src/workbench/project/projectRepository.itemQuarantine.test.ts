@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -54,8 +55,27 @@ const design = (id: string, title: string, prompt: string, over: Record<string, 
 const withDesigns = (list: unknown[]) => ({ ...base, storyboardDesignsByDocumentId: { [documentId]: list } })
 const record = (payload: unknown, revision = 1) => ({ id: projectId, name: 'P', createdAt: 1, updatedAt: 1, revision, version: 1, payload })
 const designIdsOnDisk = () => ((readDisk().payload.storyboardDesignsByDocumentId?.[documentId] ?? []) as Array<{ id: string }>).map(d => d.id)
-const lockQuarantine = () => { fs.mkdirSync(qdir(), { recursive: true }); fs.chmodSync(qdir(), 0o500) }
-const unlockQuarantine = () => fs.chmodSync(qdir(), 0o755)
+// Windows 的目录只读标志不拦截新建子文件。只在本例刚创建的临时目录禁写文件，不继承给子项。
+let locked = false
+function setQuarantineLocked(deny: boolean) {
+  const target = qdir()
+  if (process.platform === 'win32') {
+    const exe = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'icacls.exe')
+    const args = deny ? ['/deny', '*S-1-1-0:(WD)'] : ['/remove:d', '*S-1-1-0']
+    execFileSync(exe, [target, ...args], { windowsHide: true })
+  } else {
+    fs.chmodSync(target, deny ? 0o500 : 0o755)
+  }
+  locked = deny
+}
+function lockQuarantine() {
+  fs.mkdirSync(qdir(), { recursive: true })
+  setQuarantineLocked(true)
+  expect(() => fs.writeFileSync(path.join(qdir(), 'must-fail'), '', { flag: 'wx' })).toThrow(/EACCES|EPERM/)
+}
+function unlockQuarantine() {
+  if (locked) setQuarantineLocked(false)
+}
 
 beforeEach(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-no-lost-work-'))
@@ -64,7 +84,7 @@ beforeEach(() => {
   vi.mocked(getDesktopBridge).mockReset()
 })
 afterEach(() => {
-  try { unlockQuarantine() } catch { /* not created */ }
+  unlockQuarantine()
   fs.rmSync(dir, { recursive: true, force: true })
 })
 
