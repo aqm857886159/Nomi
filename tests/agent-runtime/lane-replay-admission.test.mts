@@ -13,9 +13,9 @@ const assistant = (text: string) => ({ role: 'assistant' as const, content: [{ t
 test('control: paged predecessor lookup stays on current branch and rejects existing foreign ID', async t => {
   const session = await openTempLaneSession(t);
   const original = await session.appendMessage({ role: 'user', content: [{ type: 'text', text: 'ROOT_INPUT' }], timestamp: 1 });
-  session.branchTo(original);
+  await session.branchTo(original);
   const foreign = await session.appendMessage({ role: 'user', content: 'SIDE_SECRET', timestamp: 2 });
-  session.branchTo(original);
+  await session.branchTo(original);
   for (let i = 0; i < 171; i++) await session.appendMessage(assistant('step ' + i));
   assert.equal(precedingLaneInput(session, session.getTipId())?.id, original);
   assert.throws(() => originalLaneEntry(session, foreign), /reference/);

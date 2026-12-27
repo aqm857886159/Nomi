@@ -1,7 +1,7 @@
 // Windows PowerShell 5.1 ships with Windows and exposes the .NET Framework overload
 // Directory.CreateDirectory(path, DirectorySecurity). Paths travel only on stdin.
 // No user content, interpolated commands, display names, profiles or policy changes.
-import { execFileSync, spawn, type ChildProcessByStdio } from 'node:child_process';
+import { spawn, type ChildProcessByStdio } from 'node:child_process';
 import { Socket } from 'node:net';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -141,14 +141,4 @@ function pathRequest(path: string, kind: 'directory' | 'file'): string {
 
 export async function checkWindowsLanePath(path: string, kind: 'directory' | 'file'): Promise<void> {
   await (active ??= start()).check(pathRequest(path, kind));
-}
-
-// Pi's branch pointer is synchronous. This path is not used for normal turn appends.
-export function checkWindowsLaneBranch(path: string): void {
-  const { exe, windows, args } = host();
-  const result = execFileSync(exe, args, {
-    input: pathRequest(path, 'file'), timeout: 15000, cwd: windows, windowsHide: true, encoding: 'utf8',
-    stdio: ['pipe', 'pipe', 'ignore'],
-  });
-  if (result.trim() !== 'OK') throw new Error('Windows session access is not private');
 }

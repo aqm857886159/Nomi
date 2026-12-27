@@ -44,9 +44,11 @@ test('an unexpected grant after open blocks an append without changing bytes', w
   t.after(() => opened.release());
   const file = opened.session.metadata.path;
   const before = await readFile(file);
+  const tip = opened.session.getTipId();
   addFixtureGrant(file);
   await assert.rejects(opened.session.appendCustomEntry('synthetic', {}), denied);
-  assert.throws(() => opened.session.branchTo(null), denied);
+  await assert.rejects(opened.session.branchTo(null), denied);
+  assert.equal(opened.session.getTipId(), tip);
   assert.deepEqual(await readFile(file), before);
 });
 

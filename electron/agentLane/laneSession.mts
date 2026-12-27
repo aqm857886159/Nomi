@@ -4,7 +4,7 @@
 // （R29 登记表 `session-persistence`）。Nomi 在这里只回答四件事：
 //   1. 写到哪儿（`<project>/.nomi/agent-sessions/--nomi-lane-<name>--/`，不绑宿主绝对路径）；
 //   2. 谁在持有它（进程内同一份 `.jsonl` 只允许一个所有者，防双写损坏，见上游 #8852）；
-//   3. 文件与目录权限（`0o600` / `0o700` fail-closed）；
+//   3. 文件与目录权限（Windows 核对访问名单，POSIX 使用 0o600 / 0o700，失败即停止写入）；
 //   4. 存量 `0.85.1` v4 JSONL 打开前单向无损升级至 v3（`laneSessionV4Migration.mts`）。
 import { open, readdir, readFile, rm, stat } from 'node:fs/promises';
 import { join, relative, resolve, sep } from 'node:path';
@@ -25,7 +25,6 @@ import type {
 import {
   ensureLaneSessionsRoot,
   hardenLaneSessionFile,
-  guardLaneBranch,
   createPrivateLaneFile,
   rethrowLaneAccessFailure,
   LANE_IDENTITY_ROOT,
@@ -321,7 +320,7 @@ export interface LaneSession {
   getTipId(): string | null;
   getStats(): LaneSnapshot['stats'];
   buildSessionContext(): PiSessionContext;
-  branchTo(parentId: string | null): void;
+  branchTo(parentId: string | null): Promise<void>;
   appendMessage(message: AgentMessage): Promise<string>;
   appendCustomEntry(customType: string, data?: JsonValue): Promise<string>;
   appendCompaction(
@@ -455,13 +454,12 @@ function createLaneSessionAdapter(manager: PiSessionManager, metadata: LaneSessi
       return { messageCount, usage };
     },
     buildSessionContext: () => manager.buildSessionContext(),
-    branchTo: (parentId) => {
-      assertOpen();
+    branchTo: async (parentId) => {
       if (manager.isPersisted()) {
-        guardLaneBranch(metadata.path);
+        await beforeAppend();
         manager.resetLeaf();
         manager.appendCustomEntry(LANE_LEAF_POINTER_NOTE, { targetId: parentId });
-      }
+      } else assertOpen();
       if (parentId === null) manager.resetLeaf();
       else manager.branch(parentId);
     },

@@ -1,12 +1,12 @@
 // Sessions hold the creator's original text. Make the managed directory private before
 // opening any output. The host owns Windows ACLs; POSIX keeps 0700/0600.
 import { randomUUID } from 'node:crypto';
-import { constants, lstatSync, type BigIntStats } from 'node:fs';
+import { constants, type BigIntStats } from 'node:fs';
 import { chmod, lstat, mkdir, open, rm } from 'node:fs/promises';
 import { basename, dirname } from 'node:path';
 import { sameFileIdentity } from '../fileIdentity.js';
 import { renameWithRetry } from '../jsonFile.js';
-import { checkWindowsLaneBranch, checkWindowsLanePath } from './laneWindowsAcl.mjs';
+import { checkWindowsLanePath } from './laneWindowsAcl.mjs';
 
 export const LANE_FILE_MODE = 0o600;
 export const LANE_IDENTITY_ROOT = '/nomi-lane/';
@@ -70,18 +70,6 @@ export async function checkLaneSessionFile(path: string): Promise<BigIntStats> {
     }
   }
   return info;
-}
-
-export function guardLaneBranch(path: string): void {
-  if (process.platform !== 'win32') return;
-  try {
-    const before = lstatSync(path, { bigint: true });
-    if (!before.isFile() || before.nlink !== 1n) throw new LaneSessionPermissionError();
-    checkWindowsLaneBranch(path);
-    if (!sameFileIdentity(before, lstatSync(path, { bigint: true }))) throw new LaneSessionPermissionError();
-  } catch (cause) {
-    throw new LaneSessionPermissionError(cause);
-  }
 }
 
 /** Active managers can append synchronously. Existing files must be protected before hand-off. */

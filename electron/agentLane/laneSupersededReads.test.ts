@@ -102,11 +102,11 @@ describe('recordSupersededReadEdits via SessionManager.appendContextEdit', () =>
       expect(editedTargets(session)).toEqual([root, hidden])
       expect(texts(session.buildSessionContext().messages)).toEqual(['legacy note', 'main'])
 
-      session.branchTo(root)
+      await session.branchTo(root)
       const fork = await appendRead(session, 'fork')
       expect(await recordSupersededReadEdits(session, LANE_MODEL_TOOL_CATALOG, fork)).toBe(true)
       expect(editedTargets(session)).toEqual([root])
-      session.branchTo(tip)
+      await session.branchTo(tip)
       expect(texts(session.buildSessionContext().messages)).toEqual(['legacy note', 'main'])
     })
   })
