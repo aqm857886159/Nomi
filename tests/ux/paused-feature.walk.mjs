@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // 某个功能坏了，我们改官网上那份公开名单，创作者这边那个功能说「暂时停用，修好会回来」，别的照常用；修好改回来又能用。
-// 真 Electron、真主进程、真的一份名单文件（本机 http 冒充官网）；零花费，不调任何模型。
+// 真 Electron、真主进程、真的一份名单文件（本机 http 冒充官网）；模型也是本机 http 冒充的，零花费。
 //
 //   ① back-and-forth：名单停了拆解 → 表下面那颗按钮灰着、旁边一句话，导出 MP4 照常；名单改回来 → 不用重开，按钮又能点。
 //      Mac 上「去剪映接着改」同一份名单、同一句话。请求里没有能认出是谁的东西。
@@ -8,7 +8,9 @@
 //   ③ strange-names：名单里有这一版不认识的名字、不认识的字段 → 不认识的跳过，认识的照停。
 //   ④ offline：断网。没取到过 → 照常用；停着的时候断网重开 → 一天之内还记得停着，软件照常打开。
 //   ⑤ broken-on-disk：存着的那份坏了又断网 → 当没停；联上网照样停得住。
-//   ⑥ never-answers：名单地址接了电话不说话 → 项目照常打开、能点；和不取名单比，开到能用各花多久。
+//   ⑥ one-model：停的是一个模型 → 它的名字后面说停用、发送键灰着；停之前发出去的那张照常出图；换一个马上能发；改回来自己恢复。
+//   ⑦ tidy-too-long：整理停着，对话长到模型装不下 → 点「新对话」接着聊，没答上的那句还在，旧的那段也还在。
+//   ⑧ never-answers：名单地址接了电话不说话 → 项目照常打开、能点；和不取名单比，开到能用各花多久。
 //
 // 每一条都从「该停的停着」走起，又看一眼没停的那样：什么都不做会红，全部拦下也会红。
 //
@@ -26,6 +28,7 @@ import { stationTimeout } from './_station-budget.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
 import { buildWorld } from './_world.mjs'
+import { CANVAS_PANEL, COMPOSER_INPUT, ERROR_BAR, HISTORY_BUTTON, THREAD_MENU, V4_FLOW, composerText, expandResidentPanel, sendCanvas } from './agent-runtime-walk-support.mjs'
 
 const argValue = (flag, fallback) => { const index = process.argv.indexOf(flag); return index > 0 ? process.argv[index + 1] : fallback }
 const realClock = process.argv.includes('--real-clock')
@@ -35,6 +38,7 @@ const scheme = argValue('--scheme', 'light')
 const tag = `${locale === 'en' ? 'en' : 'zh'}-${scheme}`
 const evidence = walkEvidenceDir({ checkouts: [repoRoot] })
 const SENTENCE = uiText(locale, 'common.featurePaused')
+const MODEL_SENTENCE = uiText(locale, 'common.modelPaused')
 const ID = 'paused-feature'
 const SAVED = 'paused-features.json'
 /** 名单变了到界面跟上：产品自己说的十分钟（或压短后的两秒），再给一次取回和一次重画。 */
@@ -60,14 +64,58 @@ async function startSite() {
   site.close = () => new Promise((resolve) => { server.closeAllConnections(); server.close(resolve) })
   return site
 }
-const listOf = (...pausedFeatures) => JSON.stringify({ pausedFeatures, heldUpdates: [] })
+const listOf = (...pausedFeatures) => JSON.stringify({ pausedFeatures, pausedModels: [], heldUpdates: [] })
+const listOfModels = (...models) => JSON.stringify({ pausedFeatures: [], pausedModels: models.map((model) => ({ vendor: 'fixture', model })), heldUpdates: [] })
 
-function makeWorld() {
+/** 冒充服务商：图先扣着，等走查说放才回；聊天里只要还带着 `tooLong` 那句话，就说装不下。 */
+const PICTURE = `data:image/jpeg;base64,${fs.readFileSync(path.join(repoRoot, 'resources/onboarding-demo/shot-4.jpg')).toString('base64')}`
+async function startVendor() {
+  const vendor = { images: [], held: [], chats: [], tooLong: '' }
+  const server = http.createServer((request, response) => {
+    const chunks = []
+    request.on('data', (chunk) => chunks.push(chunk))
+    request.on('end', () => {
+      const text = Buffer.concat(chunks).toString('utf8')
+      const json = (status, value) => { response.writeHead(status, { 'content-type': 'application/json' }); response.end(JSON.stringify(value)) }
+      if (request.url === '/v1/images/generations') {
+        vendor.images.push(JSON.parse(text).model)
+        vendor.held.push(() => json(200, { data: [{ url: PICTURE }] }))
+        return
+      }
+      if (request.url !== '/v1/chat/completions') { json(404, {}); return }
+      const full = Boolean(vendor.tooLong) && text.includes(vendor.tooLong)
+      vendor.chats.push({ text, full })
+      if (full) { json(400, { error: { message: "Requested token count exceeds the model's maximum context length of 8000 tokens.", code: 'context_length_exceeded', type: 'invalid_request_error' } }); return }
+      const frame = (choices, usage) => `data: ${JSON.stringify({ id: `chat-${vendor.chats.length}`, object: 'chat.completion.chunk', created: 1, model: 'vision-fixture', choices, ...(usage ? { usage } : {}) })}\n\n`
+      response.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' })
+      response.end(`${frame([{ index: 0, delta: { role: 'assistant', content: 'OK.' }, finish_reason: null }])}${frame([{ index: 0, delta: {}, finish_reason: 'stop' }])}${frame([], { prompt_tokens: 100, completion_tokens: 2, total_tokens: 102 })}data: [DONE]\n\n`)
+    })
+  })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  vendor.url = `http://127.0.0.1:${server.address().port}`
+  vendor.release = () => vendor.held.splice(0).forEach((reply) => reply())
+  vendor.close = () => new Promise((resolve) => { server.closeAllConnections(); server.close(resolve) })
+  return vendor
+}
+
+function makeWorld(vendorUrl) {
+  const picture = (modelKey, label) => ({ vendorKey: 'fixture', modelKey, label, labelZh: label, labelEn: label, kind: 'image', enabled: true, meta: { archetypeId: 'agnes-image' } })
   const world = buildWorld({
     projects: [],
     catalog: {
-      vendors: [{ key: 'vision-fixture', name: 'Local Fixture', enabled: true, authType: 'none', providerKind: 'openai-compatible', baseUrlHint: 'http://127.0.0.1:1' }],
-      models: [{ vendorKey: 'vision-fixture', modelKey: 'vision-fixture', label: 'Vision Fixture', labelZh: 'Vision Fixture', labelEn: 'Vision Fixture', kind: 'text', enabled: true, meta: { supportsImageInput: true }, selectable: true }],
+      vendors: [{ key: 'fixture', name: 'Local Fixture', enabled: true, authType: 'none', providerKind: 'openai-compatible', baseUrlHint: vendorUrl }],
+      models: [
+        { vendorKey: 'fixture', modelKey: 'vision-fixture', label: 'Vision Fixture', labelZh: 'Vision Fixture', labelEn: 'Vision Fixture', kind: 'text', enabled: true, meta: { supportsImageInput: true }, selectable: true },
+        picture('paint-one', 'Paint One'), picture('paint-two', 'Paint Two'),
+      ],
+      mappings: ['paint-one', 'paint-two'].map((modelKey) => ({
+        id: `${modelKey}-text_to_image`, vendorKey: 'fixture', taskKind: 'text_to_image', modelKey, name: modelKey, enabled: true,
+        create: {
+          method: 'POST', path: '/v1/images/generations', headers: { 'Content-Type': 'application/json' },
+          body: { model: '{{model.modelKey}}', prompt: '{{request.prompt}}', size: '{{request.params.size}}' },
+          response_mapping: { image_url: 'data.0.url' }, defaultParams: { size: '1024x1024' },
+        },
+      })),
     },
   })
   const root = path.join(world.projectsDir, ID)
@@ -82,6 +130,7 @@ function makeWorld() {
   }
   const nodes = [
     { id: 'src-video', kind: 'video', categoryId: 'shots', prompt: '', title, position: { x: 120, y: 160 }, size: { width: 300, height: 170 }, status: 'success', result: { id: 'r', type: 'video', url, createdAt: 1, durationSeconds: 6 }, meta: {} },
+    { id: 'picture', kind: 'image', categoryId: 'shots', prompt: locale === 'en' ? 'Neon sign in the rain' : '雨里的霓虹招牌', title: locale === 'en' ? 'Neon sign' : '霓虹招牌', position: { x: 120, y: 420 }, size: { width: 300, height: 300 }, status: 'idle', meta: { modelKey: 'paint-one', modelVendor: 'fixture' } },
     { id: 'table', kind: 'shot_table', categoryId: 'shots', prompt: '', title, position: { x: 520, y: 120 }, size: { width: 760, height: 300 }, status: 'success', meta: { shotTable: table } },
   ]
   const clip = { id: 'c0', type: 'video', sourceNodeId: 'src-video', label: title, url, startFrame: 0, endFrame: 60, frameCount: 180, offsetStartFrame: 0, offsetEndFrame: 120 }
@@ -142,16 +191,18 @@ async function scene(name, steps) {
   console.log(`\n${name}`)
   const site = await startSite()
   const pages = []
-  const made = makeWorld()
+  const vendor = await startVendor()
+  const made = makeWorld(vendor.url)
   const open = async ({ list = true } = {}) => { const page = await openTable(made, list ? site.url : undefined); pages.push(page); return page }
   try {
-    facts.scenes[name] = (await steps({ site, made, open })) ?? {}
+    facts.scenes[name] = (await steps({ site, vendor, made, open })) ?? {}
   } catch (error) {
     await pages.at(-1)?.win.screenshot({ path: path.join(evidence, `FAIL-${name}-${tag}.png`) }).catch(() => {})
     throw error
   } finally {
     for (const page of pages) await page.shutdown().catch(() => {})
     await site.close()
+    await vendor.close()
     made.world.cleanup()
   }
 }
@@ -244,6 +295,89 @@ await scene('broken-on-disk', async ({ site, made, open }) => {
   site.reply = listOf('deconstruct')
   const online = await open()
   await expectPaused(online, '存着的那份坏着，联上网照样停得住')
+})
+
+await scene('one-model', async ({ site, vendor, open }) => {
+  site.reply = listOfModels()
+  const { win } = await open()
+  const node = win.locator('[data-node-id="picture"]').first()
+  await node.click({ position: { x: 150, y: 60 } })
+  const bar = win.locator('[data-composer-host="canvas"]')
+  const send = bar.locator('[data-bar-segment="generate"]').first()
+  const chip = win.locator('[data-board="paused.model-chip"]')
+  await expect(send, '名单是空的，发送键能点').toBeEnabled()
+  await send.click()
+  await expect.poll(() => vendor.images, { timeout: NEXT_ROUND }).toEqual(['paint-one'])
+
+  site.reply = listOfModels('paint-one')
+  await expect(chip, '名字还在，后面说停用').toContainText('Paint One', { timeout: NEXT_ROUND })
+  await expect(chip).toContainText(MODEL_SENTENCE)
+  await expect(send).toBeDisabled()
+  ok(`停一个模型：名字后面写着「${MODEL_SENTENCE}」，发送键灰着`)
+  await shot({ win }, '4-model-paused')
+  vendor.release()
+  await expect(node.locator('img[src^="nomi-local:"]').first(), '停之前发出去的那张照常出图').toBeVisible({ timeout: NEXT_ROUND })
+  assert.deepEqual(vendor.images, ['paint-one'], '没有重发')
+  ok('停之前已经发出去的那张照常出图，没有重发')
+
+  await chip.click()
+  const row = win.locator('[data-board="paused.model-row"]')
+  await expect(row).toContainText(MODEL_SENTENCE)
+  await shot({ win }, '5-model-menu')
+  await win.getByRole('option').filter({ hasText: 'Paint Two' }).click()
+  await expect(send, '换一个马上能发').toBeEnabled({ timeout: NEXT_ROUND })
+  await expect(bar).not.toContainText(MODEL_SENTENCE)
+  ok('换成另一个模型，发送键马上能点')
+  await bar.locator('[data-board="bar.model"]').click()
+  await expect(win.getByRole('listbox')).not.toContainText('Paint One')
+  await win.keyboard.press('Escape')
+
+  site.reply = listOfModels()
+  await expect.poll(async () => {
+    await bar.locator('[data-board="bar.model"]').click()
+    const back = await win.getByRole('option').filter({ hasText: 'Paint One' }).isVisible()
+    await win.keyboard.press('Escape')
+    return back
+  }, { timeout: NEXT_ROUND, intervals: [1000] }).toBe(true)
+  ok('名单改回来，没重开，那个模型又能选')
+})
+
+await scene('tidy-too-long', async ({ site, vendor, open }) => {
+  const first = locale === 'en' ? 'Here is the whole rainy street script.' : '这是雨夜街口的整个剧本。'
+  const next = locale === 'en' ? 'Make the ending shorter.' : '把结尾改短一点。'
+  site.reply = listOf('tidy')
+  const { win } = await open()
+  await expandResidentPanel(win)
+  const panel = win.locator(CANVAS_PANEL)
+  const flow = panel.locator(V4_FLOW)
+  await sendCanvas(win, first)
+  await expect(flow).toContainText('OK.', { timeout: NEXT_ROUND })
+  // 等「整理」真的停住再往下走：用量圈点开，那颗按钮灰着。
+  await panel.locator('[data-v4-block="context"]').first().click()
+  await expect(win.locator('[data-v4-block="tidy-form"]')).toContainText(SENTENCE, { timeout: NEXT_ROUND })
+  await shot({ win }, '6-tidy-paused')
+  await win.keyboard.press('Escape')
+
+  vendor.tooLong = first
+  await sendCanvas(win, next)
+  const bar = panel.locator(ERROR_BAR)
+  const fresh = bar.getByRole('button', { name: uiText(locale, 'agentResident.newThread'), exact: true })
+  await expect(fresh).toBeVisible({ timeout: NEXT_ROUND })
+  await expect(bar).toContainText(uiText(locale, 'agentResident.faultContextOverflow'))
+  ok('整理停着、模型说装不下：说清先开新对话、这段还在，给一颗「新对话」')
+  await shot({ win }, '7-too-long')
+  await fresh.click()
+  const input = panel.locator(COMPOSER_INPUT)
+  await expect.poll(() => composerText(input), { timeout: NEXT_ROUND }).toBe(next)
+  await expect(panel).not.toContainText(first)
+  await sendCanvas(win, next)
+  await expect(flow).toContainText('OK.', { timeout: NEXT_ROUND })
+  assert.equal(vendor.chats.at(-1).full, false)
+  ok('点了以后是新的一段，没答上的那句在输入框里，发出去就答了')
+  await panel.locator(HISTORY_BUTTON).click()
+  await win.locator(THREAD_MENU).getByRole('button', { name: uiText(locale, 'agentResident.untitledThread'), exact: true }).click()
+  await expect(panel).toContainText(first, { timeout: NEXT_ROUND })
+  ok('旧的那段还在，点回去原话都在')
 })
 
 await scene('never-answers', async ({ site, open }) => {
