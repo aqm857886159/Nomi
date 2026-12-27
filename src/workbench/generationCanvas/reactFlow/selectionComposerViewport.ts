@@ -21,9 +21,9 @@ export function overviewBounds(bounds: CanvasFitRect, nodes: CanvasFitRect): Can
   return unionCanvasFitBounds([bounds, labeledNodes])!
 }
 
-export function editingView(host: HTMLElement): FocusViewRect {
+export function editingView(host: HTMLElement, editor?: Editor | null): FocusViewRect {
   const stage = host.getBoundingClientRect()
-  return resolveFreeViewRect(stage, collectCanvasOverlayRects(host, stage))
+  return resolveFreeViewRect(stage, collectCanvasOverlayRects(host, stage), editor?.composer)
 }
 
 /** 整个舞台（舞台坐标，和 `editingView` 同一套）：生成框伸出这块才真的被裁掉，停靠条会给它让位。 */

@@ -150,9 +150,6 @@ export function useCanvasArrivalHint(input: {
     const bounds = arrivalBounds(nodeIds, allNodes)
     if (!bounds || !(stageSize.width > 0 && stageSize.height > 0)) return
     const host = hostRef?.current ?? null
-    const free: FocusViewRect = host
-      ? editingView(host)
-      : { left: 0, top: 0, width: stageSize.width, height: stageSize.height }
     const currentViewport = getViewport()
     const maxZoom = Math.max(CANVAS_MIN_ZOOM, currentViewport.zoom || 1)
     const selectedIds = useGenerationCanvasStore.getState().selectedNodeIds
@@ -160,6 +157,9 @@ export function useCanvasArrivalHint(input: {
       ? allNodes.find((node) => node.id === selectedIds[0])
       : undefined
     const editor = host && selectedArrival ? selectedEditor(host, selectedArrival, currentViewport.zoom || 1) : null
+    const free: FocusViewRect = host
+      ? editingView(host, editor)
+      : { left: 0, top: 0, width: stageSize.width, height: stageSize.height }
     const next = resolveArrivalViewport({ bounds, free, maxZoom, editor })
     if (![next.x, next.y, next.zoom].every(Number.isFinite)) return
     animateViewportTo(next.zoom, { x: next.x, y: next.y }, 220)
