@@ -37,14 +37,13 @@ const catalog: { vendors: Array<{ key: string; enabled: boolean; authType: strin
   models: [
     { vendorKey: 'moonshot', modelKey: 'kimi-k2', kind: 'text', enabled: true },
     { vendorKey: 'kie', modelKey: 'suno-v6', kind: 'audio', enabled: true },
-    { vendorKey: 'apimart', modelKey: 'nomi-audio', kind: 'audio', enabled: true },
+    { vendorKey: 'apimart', modelKey: 'whisper-1', kind: 'audio', enabled: true },
     { vendorKey: 'elevenlabs', modelKey: 'scribe_v2', kind: 'audio', enabled: true },
     { vendorKey: 'local-speech', modelKey: 'whisper-cpp-local', kind: 'audio', enabled: true },
   ],
   mappings: [
     { vendorKey: 'kie', modelKey: 'suno-v6', taskKind: 'text_to_audio', enabled: true },
-    { vendorKey: 'apimart', modelKey: 'nomi-audio', taskKind: 'text_to_audio', enabled: true },
-    { vendorKey: 'apimart', modelKey: 'nomi-audio', taskKind: 'transcribe', enabled: true },
+    { vendorKey: 'apimart', modelKey: 'whisper-1', taskKind: 'transcribe', enabled: true },
     { vendorKey: 'elevenlabs', modelKey: 'scribe_v2', taskKind: 'transcribe', enabled: true },
     { vendorKey: 'local-speech', modelKey: 'whisper-cpp-local', taskKind: 'transcribe', enabled: true, create: { localEngine: { kind: 'whisper-cpp', tierParam: 'local_tier' } } },
   ],
@@ -84,7 +83,7 @@ describe('转写腿的模型解析（按模式，不按 kind）', () => {
   it('报告的那一例：偏好把只出音乐的 Suno 排第一，自动也绝不拿它转写', async () => {
     preference.orderedVendorKeys = ['kie', 'apimart']
     const { resolveTranscribeLeg } = await import('./deconstructVideo')
-    expect(resolveTranscribeLeg()).toEqual({ ok: true, vendorKey: 'apimart', modelKey: 'nomi-audio' })
+    expect(resolveTranscribeLeg()).toEqual({ ok: true, vendorKey: 'apimart', modelKey: 'whisper-1' })
   })
 
   it('类：任何供应商顺序下，自动挑出来的都在转写候选里，且候选里没有一行不发布 transcribe', async () => {
@@ -100,7 +99,7 @@ describe('转写腿的模型解析（按模式，不按 kind）', () => {
     }
     // 没钥匙的 Scribe 不在候选里（chip 也不列它）；只出音乐的 Suno 也不在。
     const keys = modeCandidates('transcribe').map((row) => `${row.vendorKey}/${row.modelKey}`)
-    expect(keys).toEqual(['apimart/nomi-audio', 'local-speech/whisper-cpp-local'])
+    expect(keys).toEqual(['apimart/whisper-1', 'local-speech/whisper-cpp-local'])
   })
 
   it('不绑在文本大脑那一家上（2026-09-17 回归）', async () => {
@@ -127,7 +126,7 @@ describe('转写腿的模型解析（按模式，不按 kind）', () => {
     preference.orderedVendorKeys = ['local-speech']
     const { resolveTranscribeLeg } = await import('./deconstructVideo')
     expect(resolveTranscribeLeg()).toMatchObject({ ok: true, vendorKey: 'local-speech' })
-    expect(resolveTranscribeLeg('cloud')).toEqual({ ok: true, vendorKey: 'apimart', modelKey: 'nomi-audio' })
+    expect(resolveTranscribeLeg('cloud')).toEqual({ ok: true, vendorKey: 'apimart', modelKey: 'whisper-1' })
     const apimart = catalog.apiKeysByVendor.apimart
     delete catalog.apiKeysByVendor.apimart
     try {

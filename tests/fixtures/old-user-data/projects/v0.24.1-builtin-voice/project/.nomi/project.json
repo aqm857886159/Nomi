@@ -1,0 +1,309 @@
+{
+  "id": "workspace-b526072b-ecdf-4264-b6de-8e06c3fff1b3",
+  "name": "v0.24.1 built-in voice",
+  "version": 2,
+  "createdAt": 1700000000007,
+  "updatedAt": 1700000000027,
+  "savedAt": 1700000000027,
+  "revision": 1,
+  "immutableProjectUuid": "b55e5c80-9ffc-489a-80df-9616641e27a4",
+  "projectGeneration": 1,
+  "lastKnownRootPath": "__OLD_USER_ROOT__/projects/v0.24.1 built-in voice-loyw3v29-07902b2b",
+  "payload": {
+    "workbenchDocuments": [
+      {
+        "id": "doc-cf13da77-2361-4c8a-be4f-3b64e57cfade",
+        "version": 1,
+        "title": "",
+        "contentJson": {
+          "type": "doc",
+          "content": []
+        },
+        "updatedAt": 1798337815027
+      }
+    ],
+    "activeDocumentId": "doc-cf13da77-2361-4c8a-be4f-3b64e57cfade",
+    "timeline": {
+      "version": 1,
+      "fps": 30,
+      "scale": 1,
+      "playheadFrame": 0,
+      "tracks": [
+        {
+          "id": "imageTrack",
+          "type": "image",
+          "label": "图片轨",
+          "clips": []
+        },
+        {
+          "id": "videoTrack",
+          "type": "video",
+          "label": "视频轨",
+          "clips": []
+        },
+        {
+          "id": "audioTrack",
+          "type": "audio",
+          "label": "音频轨",
+          "clips": []
+        }
+      ],
+      "textClips": []
+    },
+    "generationCanvas": {
+      "nodes": [
+        {
+          "id": "gen-v2-audio-loyw3v2i-01xz",
+          "kind": "audio",
+          "title": "没动过音色的配音",
+          "position": {
+            "x": 0,
+            "y": 0
+          },
+          "size": {
+            "width": 420,
+            "height": 80
+          },
+          "prompt": "海风轻拂，她终于回到了这座小城。",
+          "references": [],
+          "history": [
+            {
+              "id": "gen-v2-audio-loyw3v2i-01xz-task-voice-default.wav",
+              "type": "audio",
+              "url": "nomi-local://asset/workspace-b526072b-ecdf-4264-b6de-8e06c3fff1b3/assets/generated/voice-default.wav",
+              "model": "nomi-audio",
+              "taskId": "task-voice-default.wav",
+              "taskKind": "audio",
+              "raw": {},
+              "createdAt": 1700000000012,
+              "versionNo": 1
+            }
+          ],
+          "status": "success",
+          "meta": {
+            "modelKey": "nomi-audio",
+            "modelVendor": "apimart",
+            "archetype": {
+              "id": "nomi-audio",
+              "modeId": "speech"
+            }
+          },
+          "categoryId": "shots",
+          "result": {
+            "id": "gen-v2-audio-loyw3v2i-01xz-task-voice-default.wav",
+            "type": "audio",
+            "url": "nomi-local://asset/workspace-b526072b-ecdf-4264-b6de-8e06c3fff1b3/assets/generated/voice-default.wav",
+            "model": "nomi-audio",
+            "taskId": "task-voice-default.wav",
+            "taskKind": "audio",
+            "raw": {},
+            "createdAt": 1700000000012,
+            "versionNo": 1
+          },
+          "resultVersionMax": 1
+        },
+        {
+          "id": "gen-v2-audio-loyw3v2l-038n",
+          "kind": "audio",
+          "title": "换过音色和语速的配音",
+          "position": {
+            "x": 520,
+            "y": 0
+          },
+          "size": {
+            "width": 420,
+            "height": 80
+          },
+          "prompt": "The harbor was quiet that night.",
+          "references": [],
+          "history": [
+            {
+              "id": "gen-v2-audio-loyw3v2l-038n-task-voice-onyx.wav",
+              "type": "audio",
+              "url": "nomi-local://asset/workspace-b526072b-ecdf-4264-b6de-8e06c3fff1b3/assets/generated/voice-onyx.wav",
+              "model": "nomi-audio",
+              "taskId": "task-voice-onyx.wav",
+              "taskKind": "audio",
+              "raw": {},
+              "createdAt": 1700000000015,
+              "versionNo": 1
+            }
+          ],
+          "status": "success",
+          "meta": {
+            "modelKey": "nomi-audio",
+            "modelVendor": "apimart",
+            "archetype": {
+              "id": "nomi-audio",
+              "modeId": "speech"
+            },
+            "voice": "onyx",
+            "speed": 1.2
+          },
+          "categoryId": "shots",
+          "result": {
+            "id": "gen-v2-audio-loyw3v2l-038n-task-voice-onyx.wav",
+            "type": "audio",
+            "url": "nomi-local://asset/workspace-b526072b-ecdf-4264-b6de-8e06c3fff1b3/assets/generated/voice-onyx.wav",
+            "model": "nomi-audio",
+            "taskId": "task-voice-onyx.wav",
+            "taskKind": "audio",
+            "raw": {},
+            "createdAt": 1700000000015,
+            "versionNo": 1
+          },
+          "resultVersionMax": 1
+        },
+        {
+          "id": "gen-v2-audio-loyw3v2o-04ja",
+          "kind": "audio",
+          "title": "还没出声的配音",
+          "position": {
+            "x": 0,
+            "y": 420
+          },
+          "size": {
+            "width": 420,
+            "height": 80
+          },
+          "prompt": "别回头，一直往前走。",
+          "references": [],
+          "history": [],
+          "status": "idle",
+          "meta": {
+            "modelKey": "nomi-audio",
+            "modelVendor": "apimart",
+            "archetype": {
+              "id": "nomi-audio",
+              "modeId": "speech"
+            },
+            "voice": "shimmer"
+          },
+          "categoryId": "shots"
+        },
+        {
+          "id": "gen-v2-audio-loyw3v2q-05ty",
+          "kind": "audio",
+          "title": "转写卡",
+          "position": {
+            "x": 520,
+            "y": 420
+          },
+          "size": {
+            "width": 420,
+            "height": 80
+          },
+          "prompt": "",
+          "references": [],
+          "history": [
+            {
+              "id": "gen-v2-audio-loyw3v2q-05ty-task-transcribe",
+              "type": "text",
+              "text": "海风轻拂，她终于回到了这座小城。",
+              "model": "nomi-audio",
+              "taskId": "task-transcribe",
+              "taskKind": "text",
+              "raw": {
+                "text": "海风轻拂，她终于回到了这座小城。"
+              },
+              "createdAt": 1700000000020,
+              "versionNo": 1
+            }
+          ],
+          "status": "success",
+          "meta": {
+            "modelKey": "nomi-audio",
+            "modelVendor": "apimart",
+            "archetype": {
+              "id": "nomi-audio",
+              "modeId": "transcribe"
+            },
+            "language": "zh",
+            "referenceAudioUrls": [
+              "nomi-local://asset/workspace-b526072b-ecdf-4264-b6de-8e06c3fff1b3/assets/generated/voice-default.wav"
+            ]
+          },
+          "categoryId": "shots",
+          "result": {
+            "id": "gen-v2-audio-loyw3v2q-05ty-task-transcribe",
+            "type": "text",
+            "text": "海风轻拂，她终于回到了这座小城。",
+            "model": "nomi-audio",
+            "taskId": "task-transcribe",
+            "taskKind": "text",
+            "raw": {
+              "text": "海风轻拂，她终于回到了这座小城。"
+            },
+            "createdAt": 1700000000020,
+            "versionNo": 1
+          },
+          "resultVersionMax": 1
+        }
+      ],
+      "edges": [],
+      "selectedNodeIds": [],
+      "groups": [],
+      "workflowTemplates": []
+    },
+    "categories": [
+      {
+        "id": "shots",
+        "name": "分镜",
+        "icon": "🎬",
+        "iconName": "IconLayoutRows",
+        "defaultNodeRenderKind": "shot-frame",
+        "order": 1,
+        "isBuiltin": true
+      },
+      {
+        "id": "cast",
+        "name": "角色",
+        "icon": "👥",
+        "iconName": "IconUser",
+        "defaultNodeRenderKind": "character-card",
+        "order": 2,
+        "isBuiltin": true
+      },
+      {
+        "id": "scene",
+        "name": "场景",
+        "icon": "🌍",
+        "iconName": "IconPhoto",
+        "defaultNodeRenderKind": "scene-card",
+        "order": 3,
+        "isBuiltin": true
+      },
+      {
+        "id": "prop",
+        "name": "道具",
+        "icon": "🧰",
+        "iconName": "IconBox",
+        "defaultNodeRenderKind": "prop-card",
+        "order": 4,
+        "isBuiltin": true
+      },
+      {
+        "id": "audio",
+        "name": "声音",
+        "icon": "🎵",
+        "iconName": "IconChartBar",
+        "defaultNodeRenderKind": "audio-strip",
+        "order": 5,
+        "isBuiltin": true
+      }
+    ],
+    "generationCanvasLastSeq": 0,
+    "editingPanelLayout": {
+      "sourceWidth": 300,
+      "inspectorWidth": 240,
+      "assistantWidth": 390,
+      "timelineHeight": 260,
+      "visibility": {
+        "source": true,
+        "inspector": true,
+        "assistant": true
+      },
+      "preset": "default"
+    }
+  }
+}

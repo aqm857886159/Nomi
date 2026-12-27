@@ -1,5 +1,6 @@
 import { modelHandleOf } from "./modelHandle";
 import { archetypeChoiceInMeta } from "../modelArchetypes";
+import { currentModelAddress } from "../modelRetirement";
 import { z } from "zod";
 import { taskReferenceSchema } from './taskReference';
 import { resolveShotIdentities } from "../canvas/shotNumbering";
@@ -264,8 +265,9 @@ function projectNodeModel(meta: UnknownRecord | undefined) {
   if (!modelKey) return undefined;
   const vendor = nonEmptyString(meta?.modelVendor) ?? nonEmptyString(meta?.vendor);
   const { modeId, variantId } = archetypeChoiceInMeta(meta);
+  const address = currentModelAddress({ modelKey, vendorKey: vendor ?? "" }, modeId);
   return {
-    model: modelHandleOf({ modelId: modelKey, vendor: vendor ?? null }),
+    model: modelHandleOf({ modelId: address.modelKey, vendor: address.vendorKey || null }),
     ...(variantId ? { variantId } : {}),
     ...(modeId ? { modeId } : {}),
   };

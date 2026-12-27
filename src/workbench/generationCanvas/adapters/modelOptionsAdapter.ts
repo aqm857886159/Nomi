@@ -1,3 +1,4 @@
+import React from 'react'
 import { peekCatalogModelOptions } from '../../../config/modelCatalogCache'
 import {
   deriveModelCatalogStatus,
@@ -27,6 +28,23 @@ export function useGenerationModelOptions(kind: GenerationNodeKind, requiredMode
 
 export function useGenerationModelOptionsState(kind: GenerationNodeKind, requiredMode?: ProfileKind): ModelOptionsState {
   return useModelOptionsState(toCatalogNodeKind(kind, requiredMode), requiredMode)
+}
+
+/**
+ * 声音卡的模型菜单：出声音的在前，把声音转成文字的在最后、行名写明。两种都要列，因为一张声音卡做哪件事由选的模型定，没有别处可换。
+ * `options` 是这张卡现在做的那一种（自动选、失败换模型都只在它里面挑）；它一个都没有时不拿另一种顶，那时该说的是「还没接供应商」。
+ * 别的卡原样。
+ */
+export function useModelMenuOptions(kind: GenerationNodeKind, requiredMode: ProfileKind, options: readonly ModelOption[]): readonly ModelOption[] {
+  const isAudio = getGenerationNodeCatalogKind(kind) === 'audio'
+  const transcribing = requiredMode === 'transcribe'
+  const other = useGenerationModelOptionsState(kind, isAudio ? (transcribing ? 'text_to_audio' : 'transcribe') : requiredMode).options
+  return React.useMemo(() => {
+    if (!isAudio || options.length === 0) return options
+    const [sound, transcription] = transcribing ? [other, options] : [options, other]
+    const listed = (row: ModelOption) => sound.some((item) => item.vendor === row.vendor && item.modelKey === row.modelKey)
+    return [...sound, ...transcription.filter((row) => !listed(row)).map((row) => ({ ...row, transcribes: true as const }))]
+  }, [isAudio, options, other, transcribing])
 }
 
 export function deriveGenerationModelCatalogStatus(kind: GenerationNodeKind, state: ModelOptionsState) {
