@@ -38,7 +38,8 @@ type MaterializeShotGenerationWire =
   | { state: "ended" };
 
 /** 一镜落到节点上的一份结果（跨 RPC 序列化形状）。 */
-type MaterializeShotResultWire = { id: string; type: "image" | "video"; url: string; createdAt: number; thumbnailUrl?: string; previewState?: CanvasPreviewState; durationSeconds?: number; providerUrl?: string; model?: string };
+type TaskLastFrame = import("../shared/videoCapabilities/lastFrameSources").TaskLastFrame;
+type MaterializeShotResultWire = { id: string; type: "image" | "video"; url: string; createdAt: number; thumbnailUrl?: string; previewState?: CanvasPreviewState; durationSeconds?: number; providerUrl?: string; model?: string; lastFrame?: TaskLastFrame };
 
 /** 渲染层 materialize-shots 载荷里的一镜（与渲染层 MaterializeShotInput 对齐，跨 RPC 序列化形状）。 */
 type MaterializeShotWire = ShotAuthorFields & {
@@ -252,6 +253,19 @@ function shotKind(shot: ProductionGenerationShot): GenerationShotKind {
  * 而节点其实还在的（切项目被误报成删除、删了又撤回）照样对上真实状态与结果（S1-5，2026-10-03）。
  * 以前这里直接把它们滤掉——Run 里那条记录一错，节点上的「生成中」就再也没人改，付了钱的图永远落不下来。
  */
+/** 尾帧那一栏：文件还在项目里才给地址，不在了如实说没有。 */
+function lastFrameWire(projectRoot: string, projectId: string, lastFrame: { projectRelativePath: string | null } | undefined): { lastFrame?: TaskLastFrame } {
+  if (!lastFrame) return {};
+  const relative = safeProjectRelativePath(lastFrame.projectRelativePath ?? undefined);
+  if (relative) {
+    try {
+      resolveOwnedArtifactFile(projectRoot, relative);
+      return { lastFrame: { url: localAssetUrl(projectId, relative) } };
+    } catch { /* 文件缺失 / 越界 */ }
+  }
+  return { lastFrame: { url: null } };
+}
+
 export function buildMaterializeShotsPayload(
   run: ProductionRun,
   deps: { projectRoot: string | null; planName?: string; existingOnly?: boolean; placeDocumentPlan?: true; resolveReferenceUrl?: ResolveLandingReferenceUrl },
@@ -305,6 +319,7 @@ export function buildMaterializeShotsPayload(
             type,
             url,
             ...preview,
+            ...lastFrameWire(deps.projectRoot, run.projectId, artifact.lastFrame),
             // 用产物自己的时刻：同一份产物每次投影都是同一个结果（幂等），「已保存」回执也不会在重开项目时再冒一次。
             createdAt: Number.isFinite(createdAt) ? createdAt : 0,
           });

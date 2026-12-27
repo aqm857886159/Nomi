@@ -37,6 +37,8 @@ export type TaskAssetDto = {
   assetRefId?: string | null
   assetName?: string | null
   durationSeconds?: number
+  /** 视频附带的尾帧（要了「返回尾帧」才有）。 */
+  lastFrame?: { url: string | null }
   /** Intrinsic source dimensions from the desktop asset localization boundary. */
   width?: number | null
   height?: number | null

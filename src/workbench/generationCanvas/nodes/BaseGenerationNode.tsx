@@ -26,6 +26,7 @@ import { getNodeResizeBounds, resolveNodeVisualSize } from './nodeSizing'
 import { NodeDerivedCopyBadge } from './NodeDerivedCopyBadge'
 import { NodeLabelRow } from './NodeLabelRow'
 import { NodeLayerSplitStatus } from './NodeLayerSplitStatus'
+import { NodeLastFrameStatus } from './NodeLastFrameStatus'
 import { NodeShotLabel } from '../../generation/list/CanvasListLinks'
 import { NodeInlineImageTitle } from './NodeImagePreviewActions'
 import { hasEmptyCardLabel } from './render/emptyCardLabel'
@@ -160,6 +161,7 @@ function BaseGenerationNodeImpl({
           <TechnicalReviewBadge meta={node.meta} />
           <DerivedReadyBadge node={node} />
           {!whiteboardOpen ? <NodeLayerSplitStatus node={node} /> : null}
+          <NodeLastFrameStatus node={node} />
           {node.derivedFrom ? <NodeDerivedCopyBadge derivedFrom={node.derivedFrom} /> : null}
         </div>
         {sampleRowOwnsProgress(node) ? null : <NodeGenerationStatus node={node} summaryInCard />}
