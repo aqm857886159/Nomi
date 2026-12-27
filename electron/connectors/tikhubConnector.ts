@@ -18,7 +18,7 @@ import { firstString, isJsonRecord, trim, type JsonRecord } from "../jsonUtils";
 import type { ProviderAnswer } from "../outboundDispatchEvidence";
 import { placeAppOrder, type AppOrderOutcome } from "../productionRun/appOrder";
 import { formatTikhubErrorMessage, type TikhubErrorKind } from "../shared/contracts/tikhubErrorKinds";
-import { TIKHUB_HOSTS } from "./tikhubHosts";
+import { TIKHUB_CONNECTOR_ID, TIKHUB_HOSTS } from "./tikhubHosts";
 import { resolveTikhubHost, failoverTikhubHost } from "./tikhubRoute";
 import { buildSearchResult, extractMediaUrls } from "./referenceSearch";
 import {
