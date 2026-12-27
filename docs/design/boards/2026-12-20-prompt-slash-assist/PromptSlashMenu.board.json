@@ -116,7 +116,7 @@
     },
     {
       "id": "slash.canvas.tool-assist",
-      "label": "工具组「帮写」「翻译」两项；没配文本模型时置灰并写「先连接一个文本模型」",
+      "label": "工具组「帮写」「翻译」两项；没配文本模型时置灰并写「先连接一个文本模型」。2026-12-26 起选「帮写」是往框里填「/帮写 」，说完一句按回车才写，见 PromptWriteTab 的 write.command",
       "anchor": "[data-board=\"slash.canvas.tool-assist\"]",
       "status": "implemented",
       "owner": "#2108",
@@ -191,7 +191,7 @@
     },
     {
       "id": "slash.placeholder-hint",
-      "label": "画布空框按节点类型展示内容占位词（@ 按钮 12-23 加、12-26 撤，打 @ 或点 + 打开列表）",
+      "label": "画布空框按节点类型展示内容占位词（@ 按钮 12-23 加、12-26 撤，打 @ 或点 + 打开列表）；查得到是分镜哪一镜的卡，灰着的是那一镜的字，这句让开，见 PromptWriteTab 的 write.words",
       "anchor": "[data-board=\"slash.placeholder-hint\"]",
       "status": "implemented",
       "owner": "#2108",
@@ -299,6 +299,10 @@
     {
       "file": "src/workbench/assets/AssetMentionSuggestion.ts",
       "reason": "选中一条之后怎么写进字里，没有自己的界面"
+    },
+    {
+      "file": "src/workbench/assets/promptCommandExtension.ts",
+      "reason": "只借它认输入法组字；「/帮写 …」那一段另有板 PromptWriteTab"
     },
     {
       "file": "src/workbench/assets/referenceTagExtension.ts",
