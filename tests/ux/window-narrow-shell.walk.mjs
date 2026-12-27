@@ -391,7 +391,7 @@ async function runRound({ locale, scheme, tag, projectName }) {
           sendInside: box && send ? send.left >= box.left && send.right <= box.right - 1 : null,
         }
       }, AGENT_PANEL)
-      // 用量圈那张图定的：工具行窄了先收「Skill」两个字，340 宽已经收了。
+      // 工具行加了用量圈以后，「Skill」两个字在 403 宽以下就收（图上定的是「先收这两个字」），340 宽只剩图标。
       check(`board:UsageRing/ring.toolbar 1100（面板 340）：Skill 先收成图标`, wide.skillTextShown === false, JSON.stringify(wide))
       check(`${BOARD.tight} 1100（面板 340）：发送钮在输入框里、这一排不溢出`, wide.sendInside === true && wide.rowOverflow === 0, JSON.stringify(wide))
       // 1100 停靠态下切到小窗，验证「停靠」钮可点不灰，再切回停靠。

@@ -204,7 +204,7 @@ export interface LaneContextUsage {
   readonly tokens: LaneMetric
   /** 刚整理完、供应商还没报过新的数：这是按字数估的，界面写「≈」。 */
   readonly estimated?: true
-  /** 能装多少（100% 指什么）。模型没写窗口就缺：不画圈，也不拿默认值凑。 */
+  /** 能装多少（100% 指什么）。模型没写窗口就缺：圈画成虚线，也不拿默认值凑。 */
   readonly capacity?: number
   /** 占的那些是什么：片子资料（工具读回来的）、聊过的话、其他（系统提示、工具说明）。加起来等于 `tokens`。 */
   readonly parts?: { readonly film: number; readonly talk: number; readonly other: number }
