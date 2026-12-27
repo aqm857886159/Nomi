@@ -16,6 +16,8 @@ const KLING_PARAMS: ModelParameterControl[] = [
   { key: "sound", label: "声效", type: "boolean", options: [], defaultValue: false },
 ];
 
+// 声音开关存在节点上一律叫 `sound`（kie / fal 的老节点就是这么存的），发送时才换成各家的字段名；
+// 改这里的键 = 老节点里开着的声音变成没声、钱照付（klingSoundOldNode.test.ts）。
 // kie 专属参数（B 分层）：kie `kling-3.0-omni/{text,image}-to-video` 原生收 resolution(720p/1080p/4k)、
 // duration 字符串 "3".."15"、aspect_ratio（仅 t2v；i2v 固定 auto）与 audio（布尔）。
 const KLING_DURATION_STRINGS = ["3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15"];
@@ -27,7 +29,7 @@ const KIE_KLING_PARAMS: ModelParameterControl[] = [
   ], defaultValue: "720p" },
   { key: "duration", label: "时长", type: "select", options: opt(KLING_DURATION_STRINGS), defaultValue: "5" },
   { key: "aspect_ratio", label: "比例", type: "select", options: opt(["16:9", "9:16", "1:1"]), defaultValue: "16:9" },
-  { key: "audio", label: "声效", type: "boolean", options: [], defaultValue: false },
+  { key: "sound", label: "声效", type: "boolean", options: [], defaultValue: false },
 ];
 
 // fal 专属参数（B 分层）：fal `fal-ai/kling-video/v3/pro/{text,image}-to-video` 无 mode 字段（端点即 pro），
@@ -35,7 +37,7 @@ const KIE_KLING_PARAMS: ModelParameterControl[] = [
 const FAL_KLING_PARAMS: ModelParameterControl[] = [
   { key: "duration", label: "时长", type: "select", options: opt(KLING_DURATION_STRINGS), defaultValue: "5" },
   { key: "aspect_ratio", label: "比例", type: "select", options: opt(["16:9", "9:16", "1:1"]), defaultValue: "16:9" },
-  { key: "generate_audio", label: "生成音频", type: "boolean", options: [], defaultValue: false },
+  { key: "sound", label: "声效", type: "boolean", options: [], defaultValue: false },
   { key: "shot_type", label: "分镜模式", type: "select", options: [
     { value: "customize", label: "自定义" },
     { value: "intelligent", label: "智能分镜" },

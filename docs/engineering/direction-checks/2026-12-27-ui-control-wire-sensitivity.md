@@ -64,4 +64,5 @@ UI 控件可见性（`isEmptyInputControl`）靠启发式乱隐藏无默认值�
 
 - `electron/parity/uiControlWireSensitivity.contract.test.ts`（新增全目录红转绿守卫）
 - `tests/experience-laws/parameterReachability.test.mjs`（铁律 ⑪ 棘轮 0 缺口）
+- `electron/parity/klingSoundOldNode.test.ts`（老项目里可灵 3.0 的声音开关 `sound`：KIE、fal 两家 × 文生、图生 × 开、关，看真发出去的那个字段）
 - `electron/catalog/vendorWireDriftFixes.test.ts`、`electron/catalog/paramConsistency.test.ts`、`electron/catalog/falLoopback.integration.test.ts`、`electron/parity/paramValueType.parity.test.ts`、`src/workbench/generationCanvas/runner/referenceSentWithinInUse.property.test.ts`

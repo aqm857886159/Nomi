@@ -139,8 +139,8 @@ export const FAL_OFFICIAL_MODELS: FalModel[] = [
   {
     modelKey: "fal-ai/kling-video/v3/pro", labelZh: "Kling V3 Pro · fal", kind: "video", archetypeId: "kling-3.0",
     mappings: [
-      mapping("fal-ai/kling-video/v3/pro", "text_to_video", "t2v", "Kling V3 Pro · 文生视频", "fal-ai/kling-video/v3/pro/text-to-video", { prompt: "{{request.prompt}}", duration: p("duration"), generate_audio: p("generate_audio"), shot_type: p("shot_type"), aspect_ratio: p("aspect_ratio"), negative_prompt: p("negative_prompt"), cfg_scale: p("cfg_scale") }, "video.url"),
-      withCreateOptions(mapping("fal-ai/kling-video/v3/pro", "image_to_video", "i2v", "Kling V3 Pro · 图生视频", "fal-ai/kling-video/v3/pro/image-to-video", { prompt: "{{request.prompt}}", image_urls: p("image_urls"), duration: p("duration"), generate_audio: p("generate_audio"), shot_type: p("shot_type"), aspect_ratio: p("aspect_ratio"), negative_prompt: p("negative_prompt"), cfg_scale: p("cfg_scale") }, "video.url"), { request_transform: "fal-kling-v3-image-slots" }),
+      mapping("fal-ai/kling-video/v3/pro", "text_to_video", "t2v", "Kling V3 Pro · 文生视频", "fal-ai/kling-video/v3/pro/text-to-video", { prompt: "{{request.prompt}}", duration: p("duration"), generate_audio: p("sound"), shot_type: p("shot_type"), aspect_ratio: p("aspect_ratio"), negative_prompt: p("negative_prompt"), cfg_scale: p("cfg_scale") }, "video.url"),
+      withCreateOptions(mapping("fal-ai/kling-video/v3/pro", "image_to_video", "i2v", "Kling V3 Pro · 图生视频", "fal-ai/kling-video/v3/pro/image-to-video", { prompt: "{{request.prompt}}", image_urls: p("image_urls"), duration: p("duration"), generate_audio: p("sound"), shot_type: p("shot_type"), aspect_ratio: p("aspect_ratio"), negative_prompt: p("negative_prompt"), cfg_scale: p("cfg_scale") }, "video.url"), { request_transform: "fal-kling-v3-image-slots" }),
     ],
   },
   {

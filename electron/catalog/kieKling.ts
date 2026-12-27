@@ -28,7 +28,7 @@ const KLING_3_QUERY_OP: HttpOperation = {
 };
 
 // KIE Kling 3.0 Omni wire projection (paired with vendorParams.kie in kling.ts:
-// resolution 720p/1080p/4k, duration "3".."15", audio boolean, aspect_ratio on t2v only).
+// resolution 720p/1080p/4k, duration "3".."15", sound boolean → audio, aspect_ratio on t2v only).
 function createKling3Operation(mode: "text-to-video" | "image-to-video"): HttpOperation {
   const isImage = mode === "image-to-video";
   return {
@@ -43,7 +43,7 @@ function createKling3Operation(mode: "text-to-video" | "image-to-video"): HttpOp
         duration: "{{request.params.duration}}",
         resolution: "{{request.params.resolution}}",
         aspect_ratio: isImage ? "auto" : "{{request.params.aspect_ratio}}",
-        audio: "{{request.params.audio}}",
+        audio: "{{request.params.sound}}",
         customize_multi_shots: false,
         prefer_multi_shots: false,
       },

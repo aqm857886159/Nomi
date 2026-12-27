@@ -149,7 +149,7 @@ describe("BUG-4: KIE Kling 3 uses the current Omni wire contract", () => {
     expect(imageBody.body.model).toBe("kling-3.0-omni/image-to-video");
     expect(textBody.body.input).toMatchObject({
       prompt: "{{request.prompt}}",
-      audio: "{{request.params.audio}}",
+      audio: "{{request.params.sound}}",
       customize_multi_shots: false,
       prefer_multi_shots: false,
       resolution: "{{request.params.resolution}}",
@@ -158,7 +158,7 @@ describe("BUG-4: KIE Kling 3 uses the current Omni wire contract", () => {
     expect(imageBody.body.input).toMatchObject({
       prompt: "{{request.prompt}}",
       image_urls: "{{request.params.image_urls}}",
-      audio: "{{request.params.audio}}",
+      audio: "{{request.params.sound}}",
       customize_multi_shots: false,
       prefer_multi_shots: false,
       resolution: "{{request.params.resolution}}",

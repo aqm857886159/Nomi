@@ -236,7 +236,7 @@ describe("whole-catalog UI control reachability & wire sensitivity (U018–U023)
     expect(deadControls).toEqual([]);
   });
 
-  it("U021 + U023 + A2: Fal Seedance 2.5 never sends 'adaptive', Fal Kling V3 Pro explicitly controls generate_audio, and cleared numeric params never leak JSON null", async () => {
+  it("U021 + A2: Fal Seedance 2.5 never sends 'adaptive', and cleared numeric params never leak JSON null (U023 sound on/off: klingSoundOldNode.test.ts)", async () => {
     const state = seedFreshCatalog();
     const vendorByKey = new Map(state.vendors.map((v) => [v.key, v]));
 
@@ -249,16 +249,6 @@ describe("whole-catalog UI control reachability & wire sensitivity (U018–U023)
     const seedanceLegacy = (await compileWireBody(vendorByKey.get("fal")!, seedance, seedanceMap, seedanceArch, seedanceMode, "text_to_video", { aspect_ratio: "adaptive" }) as { body: Record<string, unknown> }).body;
     expect(seedanceDefault.aspect_ratio).toBe("auto");
     expect(seedanceLegacy.aspect_ratio).toBe("auto");
-
-    // U023: Fal Kling V3 Pro explicit generate_audio false vs true (prevents 50% silent overcharge $0.168/s vs $0.112/s)
-    const klingFal = state.models.find((m) => m.vendorKey === "fal" && m.modelKey === "fal-ai/kling-video/v3/pro")!;
-    const klingFalArch = resolveModelArchetype({ vendorKey: "fal", modelKey: klingFal.modelKey, meta: klingFal.meta as Record<string, unknown> | undefined }, { variant: EVERY_VARIANT })!;
-    const klingFalMode = klingFalArch.modes.find((m) => m.id === "t2v")!;
-    const klingFalMap = findMapping(state.mappings, klingFal, "text_to_video", "t2v")!;
-    const klingOff = (await compileWireBody(vendorByKey.get("fal")!, klingFal, klingFalMap, klingFalArch, klingFalMode, "text_to_video", { generate_audio: false }) as { body: Record<string, unknown> }).body;
-    const klingOn = (await compileWireBody(vendorByKey.get("fal")!, klingFal, klingFalMap, klingFalArch, klingFalMode, "text_to_video", { generate_audio: true }) as { body: Record<string, unknown> }).body;
-    expect(klingOff.generate_audio).toBe(false);
-    expect(klingOn.generate_audio).toBe(true);
 
     // A2: Cleared optional numeric inputs (null) must be omitted, never sent as literal JSON null
     const lyria = state.models.find((m) => m.vendorKey === "apimart" && m.modelKey === "flowmusic-lyria-3.5")!;
