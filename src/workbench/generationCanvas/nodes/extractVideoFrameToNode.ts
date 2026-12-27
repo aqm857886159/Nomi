@@ -63,10 +63,50 @@ function failureMessage(human: string, error?: unknown): { human: string; stored
 
 let txnSeq = 0
 
+/**
+ * 在视频卡旁边落一张「这一帧」图片卡：卡、出处边、结果在一个撤销步里。手动截帧和「返回尾帧」自动带回来的那张
+ * 共用它——同一种卡、同一个落法、同一个名字。自动那张不抢选中，画布也不挪。
+ */
+export function placeFrameCard(
+  node: GenerationCanvasNode,
+  request: VideoFrameRequest,
+  outcome: { url: string } | { error: string },
+  { select }: { select: boolean },
+): GenerationCanvasNode | null {
+  const size = resolveNodeVisualSize(node)
+  const createdAt = Date.now()
+  const meta = sourceMeta(node, request)
+  return runAsSingleUndoStep(`video-frame-${createdAt}-${(txnSeq += 1)}`, () => {
+    const store = useGenerationCanvasStore.getState()
+    const card = store.addDerivedOutput({
+      sourceNodeId: node.id,
+      kind: 'video-frame',
+      mode: 'reference',
+      node: {
+        kind: 'image',
+        title: i18n.t('generationCommon.node.extractFrame.nodeTitle', {
+          title: (node.title || i18n.t('generationCommon.node.extractFrame.defaultVideoTitle')).trim(),
+          frame: frameLabel(request),
+        }),
+        position: { x: node.position.x + size.width + 64, y: node.position.y + (request === 'last' ? size.height / 2 + 24 : 0) },
+        categoryId: node.categoryId,
+        select,
+      },
+    })
+    if (!card) return null
+    store.updateNode(card.id, 'url' in outcome
+      // 抽出的帧本身就是成品图 → 直接落 result，新节点立即可见、可当参考，无需再生成。
+      ? { result: { id: `frame-${frameKindOf(request)}-${createdAt}`, type: 'image', url: outcome.url, createdAt }, status: 'success', meta: { ...(card.meta || {}), ...meta } }
+      // 失败：这张新卡就是错误卡（本机处理失败，只留重试）；原视频没动。
+      : { status: 'error', error: outcome.error, meta: { ...(card.meta || {}), ...meta, retryableFrame: true } })
+    if (select) store.selectNode(card.id)
+    return card
+  })
+}
+
 export async function extractVideoFrameToNode(node: GenerationCanvasNode, request: VideoFrameRequest, reportFeedback: (message: string) => void): Promise<void> {
   const videoUrl = node.result?.url
   if (node.result?.type !== 'video' || !videoUrl) return
-  const label = frameLabel(request)
 
   // 动作起点签发原项目：抽帧落盘、落节点都只认这一份，换项目即取消（不在新项目落节点、不报迟到的错）。
   const project = withProjectAction((issued) => issued)
@@ -92,34 +132,7 @@ export async function extractVideoFrameToNode(node: GenerationCanvasNode, reques
     failure = failureMessage(i18n.t('generationCommon.node.extractFrame.failed'), error)
   }
 
-  const size = resolveNodeVisualSize(node)
-  const createdAt = Date.now()
-  const meta = sourceMeta(node, request)
-  const created = runAsSingleUndoStep(`video-frame-${createdAt}-${(txnSeq += 1)}`, () => {
-    const store = useGenerationCanvasStore.getState()
-    const card = store.addDerivedOutput({
-      sourceNodeId: node.id,
-      kind: 'video-frame',
-      mode: 'reference',
-      node: {
-        kind: 'image',
-        title: i18n.t('generationCommon.node.extractFrame.nodeTitle', {
-          title: (node.title || i18n.t('generationCommon.node.extractFrame.defaultVideoTitle')).trim(),
-          frame: label,
-        }),
-        position: { x: node.position.x + size.width + 64, y: node.position.y + (request === 'last' ? size.height / 2 + 24 : 0) },
-        categoryId: node.categoryId,
-      },
-    })
-    if (!card) return null
-    store.updateNode(card.id, failure === null
-      // 抽出的帧本身就是成品图 → 直接落 result，新节点立即可见、可当参考，无需再生成。
-      ? { result: { id: `frame-${frameKindOf(request)}-${createdAt}`, type: 'image', url, createdAt }, status: 'success', meta: { ...(card.meta || {}), ...meta } }
-      // 失败：这张新卡就是错误卡（本机处理失败，只留重试）；原视频没动。
-      : { status: 'error', error: failure.stored, meta: { ...(card.meta || {}), ...meta, retryableFrame: true } })
-    store.selectNode(card.id)
-    return card
-  })
+  const created = placeFrameCard(node, request, failure === null ? { url } : { error: failure.stored }, { select: true })
   if (!created) {
     reportFeedback(failure?.human ?? i18n.t('generationCommon.node.extractFrame.failed'))
     return

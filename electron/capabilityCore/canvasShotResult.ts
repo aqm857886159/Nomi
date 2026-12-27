@@ -35,6 +35,7 @@ function resultFromArtifacts(
       type: artifact.kind === "video" || artifact.kind === "audio" || artifact.kind === "model3d" ? artifact.kind : "image",
       url: localAssetUrl(run.projectId, artifact.projectRelativePath ?? ""),
       ...(artifact.width && artifact.height ? { width: artifact.width, height: artifact.height } : {}),
+      ...(artifact.lastFrame ? { lastFrame: { url: artifact.lastFrame.projectRelativePath ? localAssetUrl(run.projectId, artifact.lastFrame.projectRelativePath) : null } } : {}),
     })),
     raw: {},
   };
