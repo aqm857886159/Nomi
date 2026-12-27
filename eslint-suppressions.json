@@ -237,11 +237,6 @@
       "count": 1
     }
   },
-  "electron/catalog/priceSnapshotNormalize.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "electron/catalog/priceSnapshotShape.ts": {
     "complexity": {
       "count": 1

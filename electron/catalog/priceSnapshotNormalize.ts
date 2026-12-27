@@ -183,6 +183,30 @@ function layerSplitOf(d: Record<string, unknown>): SnapshotUnitRow["layerSplit"]
   return Object.keys(rateByTier).length ? { maxImages: max, rateByTier, inputFirstFree: d.input_image_first_free === true } : undefined;
 }
 
+const FREE_INPUT_IMAGE_MODELS = new Set(["viduq4-preview", "flux-3-image", "flux-3-image-klein", "kling-v4", "kling-v4.5-preview"]);
+const FIRST_FREE_IMAGE_MODELS = new Set(["seedream-5-5", "seedream-5-0-pro"]);
+
+function resolveInputImagePricing(
+  modelId: string,
+  category: SnapshotCategory,
+  d: Record<string, unknown>,
+  inputRate: unknown,
+  inputImageRate: number | undefined,
+): SnapshotUnitRow["inputImagePricing"] {
+  // 官方文档明确的免费参考图。若刷新时价目新增输入费或输入费率异常，不再按免费报。
+  if (FREE_INPUT_IMAGE_MODELS.has(modelId) && (inputRate === undefined || inputRate === 0)) {
+    return { freeCount: 0, ratePerExtra: 0 };
+  }
+  if (inputImageRate === undefined || inputImageRate <= 0) return undefined;
+  if (typeof d.input_image_free_count === "number" && Number.isSafeInteger(d.input_image_free_count) && d.input_image_free_count >= 0) {
+    return { freeCount: d.input_image_free_count, ratePerExtra: inputImageRate };
+  }
+  if (typeof d.input_image_first_free === "boolean" && (category === "video" || FIRST_FREE_IMAGE_MODELS.has(modelId))) {
+    return { freeCount: d.input_image_first_free ? 1 : 0, ratePerExtra: inputImageRate };
+  }
+  return undefined;
+}
+
 function normalizePerUnitRow(
   modelId: string,
   d: Record<string, unknown>,
@@ -198,22 +222,13 @@ function normalizePerUnitRow(
   const inputRate = d.input_image_paid_price === undefined ? editVerified?.inputImageRate : d.input_image_paid_price;
   const inputImageRate = typeof inputRate === "number" && Number.isFinite(inputRate) && inputRate >= 0 ? inputRate : undefined;
   const layerSplit = category === "image" ? layerSplitOf(d) : undefined;
-  // 官方文档明确的免费参考图。若刷新时价目新增输入费或输入费率异常，不再按免费报。
-  const freeImages = ["viduq4-preview", "flux-3-image", "flux-3-image-klein", "kling-v4", "kling-v4.5-preview"].includes(modelId)
-    && (inputRate === undefined || inputRate === 0);
+  const inputImagePricing = resolveInputImagePricing(modelId, category, d, inputRate, inputImageRate);
   const apiDefaultSpec = typeof d.default_spec === "string" ? d.default_spec.trim().toLowerCase() : "";
   const rules = REQUEST_RULES[modelId];
   const rawDefaultRes = rules?.defaultResolution ?? (apiDefaultSpec || undefined);
   // 只在目标档确实存在于 unitRates 时才写入 defaultResolution，避免刷新时产出不合 schema 的行。
   const defaultResolution = rawDefaultRes && Object.prototype.hasOwnProperty.call(rates.table, rawDefaultRes)
     ? rawDefaultRes : undefined;
-  const apiFreeCount = typeof d.input_image_free_count === "number" && Number.isSafeInteger(d.input_image_free_count) && d.input_image_free_count >= 0
-    ? d.input_image_free_count
-    : (typeof d.input_image_first_free === "boolean" && (category === "video" || modelId === "seedream-5-5" || modelId === "seedream-5-0-pro")
-      ? (d.input_image_first_free ? 1 : 0) : undefined);
-  const derivedInputImagePricing = !freeImages && inputImageRate !== undefined && inputImageRate > 0 && apiFreeCount !== undefined
-    ? { freeCount: apiFreeCount, ratePerExtra: inputImageRate }
-    : undefined;
   const unquotableFlags = verified?.unquotableFlags?.length ? verified.unquotableFlags : rules?.unquotableFlags;
   return {
     billing: "per-unit", category, unitRates: rates.table,
@@ -222,7 +237,7 @@ function normalizePerUnitRow(
     tokenSettledTiers: verified?.tokenSettledTiers.filter((tier) => tier in rates.table) ?? [],
     ...(defaultResolution ? { defaultResolution } : {}),
     ...(rules?.defaultDurationSec ? { defaultDurationSec: rules.defaultDurationSec } : {}),
-    ...(freeImages ? { inputImagePricing: { freeCount: 0, ratePerExtra: 0 } } : derivedInputImagePricing ? { inputImagePricing: derivedInputImagePricing } : {}),
+    ...(inputImagePricing ? { inputImagePricing } : {}),
     ...(inputImageRate !== undefined ? { inputImageRate } : {}),
     ...(editVerified?.editWithoutSizeUsesMinTier ? { editWithoutSizeUsesMinTier: true } : {}),
     ...(layerSplit ? { layerSplit } : {}),

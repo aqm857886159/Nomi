@@ -158,13 +158,12 @@ type SnapshotPriceContext = {
   rough: (basis: RoughPriceBasis, amount: number, multiplier?: DurationMultiplierNotice) => SnapshotPricePreview;
 };
 
-function priceTokenOrTiered(
-  row: Extract<VendorPriceSnapshot["models"][string], { billing: "token" | "tiered" }>,
+function resolveTokenTieredRate(
+  roughEstimate: NonNullable<Extract<VendorPriceSnapshot["models"][string], { billing: "token" | "tiered" }>["roughEstimate"]>,
   ctx: SnapshotPriceContext,
-): SnapshotPricePreview {
-  if (!row.roughEstimate) return ctx.none(row.billing);
-  if (ctx.video && ctx.duration !== undefined && !ctx.validDuration) return ctx.none("auto-param");
-  const { basis, unitRates, defaultTier, perCall } = row.roughEstimate;
+  callSeconds: number,
+): number | null {
+  const { unitRates, defaultTier, perCall } = roughEstimate;
   const rateKeys = Object.keys(unitRates);
   const hasRatioKeys = rateKeys.some((k) => k.includes("@"));
   const rawSize = typeof ctx.query.size === "string" ? ctx.query.size.trim().toLowerCase() : "";
@@ -174,28 +173,24 @@ function priceTokenOrTiered(
   const sizeKey = effectiveSize && !ctx.autoResolution && ctx.resolution !== "1k" ? `${effectiveSize}@${ctx.resolution}` : effectiveSize;
   const tier = ctx.autoResolution ? defaultTier : ctx.resolution;
   const baseTier = ctx.autoResolution ? defaultTier.replace(/-\d+s$/, "") : ctx.resolution;
-  const defaultTierSec = Number(defaultTier.match(/-(\d+)s$/)?.[1]);
-  const callSeconds = ctx.video
-    ? (ctx.validDuration ? ctx.duration! : (Number.isFinite(defaultTierSec) && defaultTierSec > 0 ? defaultTierSec : ctx.seconds))
-    : 1;
   const durationRate = perCall && ctx.video ? unitRates[`${baseTier}-${callSeconds}s`] : undefined;
-  if (perCall && ctx.video && rateKeys.some((k) => /-\d+s$/.test(k)) && durationRate === undefined) {
-    return ctx.none("not-listed");
-  }
+  if (perCall && ctx.video && rateKeys.some((k) => /-\d+s$/.test(k)) && durationRate === undefined) return null;
+
   const dynamicRange = typeof ctx.query.dynamicRange === "string" ? ctx.query.dynamicRange.trim().toLowerCase() : "";
   const dynamicRangeTier = dynamicRange && dynamicRange !== "sdr" ? `${tier}-${dynamicRange}` : undefined;
-  if (dynamicRangeTier !== undefined && !(dynamicRangeTier in unitRates)) return ctx.none("not-listed");
+  if (dynamicRangeTier !== undefined && !(dynamicRangeTier in unitRates)) return null;
+
   const hasAudioTiers = rateKeys.some((k) => k === "sound" || k.endsWith("-audio") || k.endsWith("-sound"));
   const audio = ctx.query.hasAudio === true
     ? unitRates[tier + "-audio"] ?? unitRates[tier + "-sound"] ?? (tier === "std" ? unitRates.sound : undefined)
     : undefined;
-  if (ctx.query.hasAudio === true && hasAudioTiers && audio === undefined) return ctx.none("not-listed");
+  if (ctx.query.hasAudio === true && hasAudioTiers && audio === undefined) return null;
+
   const videoInputRate = ctx.hasVideoReference
     ? unitRates[`${tier}-video`] ?? (tier === "std" ? unitRates.video : undefined)
     : undefined;
-  if (ctx.hasVideoReference && ctx.query.hasAudio === true && videoInputRate !== undefined && audio !== undefined) {
-    return ctx.none("not-listed");
-  }
+  if (ctx.hasVideoReference && ctx.query.hasAudio === true && videoInputRate !== undefined && audio !== undefined) return null;
+
   const explicitLookup =
     durationRate
     ?? (dynamicRangeTier ? unitRates[dynamicRangeTier] : undefined)
@@ -208,7 +203,22 @@ function priceTokenOrTiered(
   const rate = explicitLookup !== undefined
     ? explicitLookup
     : (ctx.autoResolution && !effectiveSize && !dynamicRangeTier ? unitRates[defaultTier] : undefined);
-  if (rate === undefined) return ctx.none("not-listed");
+  return rate ?? null;
+}
+
+function priceTokenOrTiered(
+  row: Extract<VendorPriceSnapshot["models"][string], { billing: "token" | "tiered" }>,
+  ctx: SnapshotPriceContext,
+): SnapshotPricePreview {
+  if (!row.roughEstimate) return ctx.none(row.billing);
+  if (ctx.video && ctx.duration !== undefined && !ctx.validDuration) return ctx.none("auto-param");
+  const { basis, defaultTier, perCall } = row.roughEstimate;
+  const defaultTierSec = Number(defaultTier.match(/-(\d+)s$/)?.[1]);
+  const callSeconds = ctx.video
+    ? (ctx.validDuration ? ctx.duration! : (Number.isFinite(defaultTierSec) && defaultTierSec > 0 ? defaultTierSec : ctx.seconds))
+    : 1;
+  const rate = resolveTokenTieredRate(row.roughEstimate, ctx, callSeconds);
+  if (rate === null) return ctx.none("not-listed");
   const price = ctx.rough(basis, rate * (perCall ? 1 : callSeconds) * ctx.query.count);
   return perCall && price.kind === "rough" ? { ...price, perCall } : price;
 }
