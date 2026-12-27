@@ -69,7 +69,7 @@ export type VendorPriceQuote = PriceQuoteKindFields & {
   durationMultiplier?: DurationMultiplierNotice;
   vendorName?: string;
   source: string;
-  /** 供应商提交时先押的积分，比这次约价多时才有：出完按实际扣，多的退回。余额够不够看它，不看约价。 */
+  /** 供应商提交时先押的积分，比这次约价多时才有：出完按实际扣，多的退回。只是公开价目里的一个数，这里不读谁的钱够不够。 */
   heldCredits?: number;
 } & VendorPriceQuoteAmount & (
   | { origin: "snapshot"; asOf: PriceAsOf; partialSelection?: undefined }

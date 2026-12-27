@@ -12,7 +12,7 @@ import path from 'node:path'
 import assert from 'node:assert/strict'
 import { require as tsxRequire } from 'tsx/cjs/api'
 import { clickOrFail, expect } from './_assert.mjs'
-import { waitForCanvasViewportSettled } from './_canvasHit.mjs'
+import { findNodeHitPoint, waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { canvasFitView, collapseAgentPanel, setAppLanguage, switchWorkspace } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { FIXTURE_TRANSCRIPT, FIXTURE_VENDOR } from './agent-runtime-fixture.mjs'
@@ -47,7 +47,10 @@ async function playsOnTheCard(win, t, id, label) {
 
 async function selectCard(win, id) {
   await win.locator(CARDS).first().click({ position: { x: 24, y: 24 } })
-  await card(win, id).click({ position: { x: 24, y: 24 } })
+  // 卡的左边是播放键：点它是播放，不是选中。找卡上不是按钮的那一点。
+  const point = await findNodeHitPoint(win, { nodeSelector: `.generation-canvas-v2-node[data-node-id="${id}"]` })
+  assert.ok(point, '卡上有一处空白可以点')
+  await win.mouse.click(point.x, point.y)
 }
 
 async function oldProjectPass(walk, { release, locale, cardName }) {

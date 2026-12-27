@@ -93,7 +93,8 @@ export function NodeErrorReport({
   const retiredSuccessor = useRetiredSuccessor(report.kind === 'model-retired' ? nodeId : undefined)
   const successorTarget = React.useMemo(() => (retiredSuccessor ? { label: retiredSuccessor.option.label, apply: retiredSuccessor.apply } : null), [retiredSuccessor])
   const successorVoice = retiredVoiceSuccessor(meta)?.[i18n.language.startsWith('en') ? 'en' : 'zh']
-  const hint = successorTarget ? t(`generationCommon.observability.error.modelRetired.${successorVoice ? 'hintSuccessorVoice' : 'hintSuccessor'}`, { model: successorTarget.label, voice: successorVoice }) : report.kind === 'unknown' ? copy.hint : report.bodyQuote?.hint ?? report.hint
+  const hint = successorTarget && successorVoice ? t('generationCommon.observability.error.modelRetired.hintSuccessorVoice', { model: successorTarget.label, voice: successorVoice })
+    : successorTarget ? t('generationCommon.observability.error.modelRetired.hintSuccessor', { model: successorTarget.label }) : report.kind === 'unknown' ? copy.hint : report.bodyQuote?.hint ?? report.hint
   const reportPrimary: GenerationErrorAction = successorTarget ? 'switch-same-capability' : report.primary
   const reportSecondary = report.secondary
   // 自定义调用入口目标：节点当前模型属于「自定义/中转家」才给（内置家各有专属通道，不添噪音）。
