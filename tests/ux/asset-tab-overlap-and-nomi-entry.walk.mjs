@@ -123,7 +123,7 @@ try {
   const sourcePanel = win.locator('#editing-surface-source')
   const widthBefore = Math.round((await sourcePanel.boundingBox()).width)
   await dragHandle(win, handle, 240 - widthBefore)
-  const editing = await measureTabs(win, '#editing-surface-source', [uiText(locale, 'previewSource.shots'), uiText(locale, 'previewSource.captions')])
+  const editing = await measureTabs(win, '#editing-surface-source', [uiText(locale, 'previewSource.tabs.shots'), uiText(locale, 'previewSource.tabs.captions')])
   const widthAtMin = Math.round((await sourcePanel.boundingBox()).width)
   await snap(win, '02-editing-source-min-width')
   check('① 剪辑页左边那张卡最窄（240）：标签的字不越出按钮、不压旁边的收起钮', editing.found && editing.rows.every((row) => !row.spills && !row.coversNext), `width=${widthAtMin} ${JSON.stringify(editing)}`)

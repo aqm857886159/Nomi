@@ -260,13 +260,15 @@ async function widthHolds(locale) {
       }
     })
     await button.click()
-    await expectVisible(win.locator('[data-export-card] [data-export-jianying]'), '小卡黑钮下面那一行「去剪映接着改」')
+    await expectVisible(win.locator('[data-export-card] [data-export-jianying]'), '小卡黑钮下面那一行「去剪映」')
     await win.screenshot({ path: path.join(shotsDir, `08-card-with-jianying-${tag}.png`) })
     await win.locator('[data-export-jianying]').click()
     await win.locator('[data-shell-export-text]', { hasText: uiText(locale, 'timelinePreview.jianying.cancel') }).waitFor()
     await win.waitForTimeout(600)
     await shot('07-fits-sending')
-    await win.locator('[data-jianying-receipt="done"]').waitFor({ timeout: stationTimeout({ operations: 8 }) })
+    const receipt = win.locator('[data-jianying-receipt]')
+    await receipt.waitFor({ timeout: stationTimeout({ operations: 8 }) })
+    check(await receipt.getAttribute('data-jianying-receipt') === 'done', `⑥${tag} 送进剪映了`, await receipt.innerText())
     await win.screenshot({ path: path.join(shotsDir, `09-receipt-${tag}.png`) })
   }
   await held('连送剪映全程')
