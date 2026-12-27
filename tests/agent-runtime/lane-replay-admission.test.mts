@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { originalLaneEntry, precedingLaneInput, replayLaneInput } from '../../electron/agentLane/laneOriginalInput.mjs';
+import { laneInputMessage } from '../../electron/shared/agentLane/laneInputMessage.js';
 import type { LaneComposerContext } from '../../electron/shared/agentLane/laneDesktopContracts.js';
 import { createLaneFixture, openTempLaneSession, type LaneFixture } from './laneFixture.mjs';
 import { openLaneSession } from '../../electron/agentLane/laneSession.mjs';
@@ -30,20 +31,20 @@ test('text-array user entries exposed as Retry targets can actually be replayed'
 
 test('retry replays the original selection, unlike a recovered draft which sends the current one', async t => {
   const session = await openTempLaneSession(t);
-  const id = await session.appendMessage({ role: 'nomi.input', content: 'ORIGINAL', timestamp: 1, context: { approvalPolicy: policy,
-    target: { kind: 'timeline', clipIds: ['original-clip'] }, contextSnapshot: { version: 1, handles: [{ id: 'original-handle' }] } as never } });
+  const id = await session.appendMessage(laneInputMessage('ORIGINAL', { approvalPolicy: policy,
+    target: { kind: 'timeline', clipIds: ['original-clip'] }, contextSnapshot: { version: 1, handles: [{ id: 'original-handle' }] } as never }));
   const entry = originalLaneEntry(session, id);
   const replayed = replayLaneInput(entry, { approvalPolicy: policy, retryFromEntryId: id,
     target: { kind: 'timeline', clipIds: ['current-clip'] }, contextSnapshot: { version: 1, handles: [{ id: 'current-handle' }] } as never }, 'Retry');
-  assert.deepEqual(replayed.context.target, { kind: 'timeline', clipIds: ['original-clip'] });
-  assert.deepEqual(replayed.context.contextSnapshot, { version: 1, handles: [{ id: 'original-handle' }] });
+  assert.deepEqual(replayed.details.target, { kind: 'timeline', clipIds: ['original-clip'] });
+  assert.deepEqual(replayed.details.contextSnapshot, { version: 1, handles: [{ id: 'original-handle' }] });
 });
 
 async function seedContinueChain(f: LaneFixture) {
   const opened = await openLaneSession({ projectDir: f.projectDir });
-  const originalId = await opened.session.appendMessage({ role: 'nomi.input', content: 'ORIGINAL_TASK_ONLY_THREE_CHARACTERS', timestamp: 1, context: { approvalPolicy: policy, skillKey: 'original-skill', target: { kind: 'timeline', clipIds: ['original-clip'] }, contextSnapshot: { version: 1, handles: [{ id: 'original-handle' }] } as never } });
+  const originalId = await opened.session.appendMessage(laneInputMessage('ORIGINAL_TASK_ONLY_THREE_CHARACTERS', { approvalPolicy: policy, skillKey: 'original-skill', target: { kind: 'timeline', clipIds: ['original-clip'] }, contextSnapshot: { version: 1, handles: [{ id: 'original-handle' }] } as never }));
   const stopped1 = await opened.session.appendMessage(assistant('STOPPED_PROSE_ONE'));
-  const continue1 = await opened.session.appendMessage({ role: 'nomi.input', content: 'Continue', timestamp: 2, context: { approvalPolicy: policy, skillKey: 'original-skill', retryFromEntryId: originalId, continueFromEntryId: stopped1 } });
+  const continue1 = await opened.session.appendMessage(laneInputMessage('Continue', { approvalPolicy: policy, skillKey: 'original-skill', retryFromEntryId: originalId, continueFromEntryId: stopped1 }));
   const stopped2 = await opened.session.appendMessage(assistant('STOPPED_PROSE_TWO'));
   await opened.release();
   return { originalId, stopped1, continue1, stopped2 };
@@ -54,7 +55,7 @@ for (const action of ['continue-again', 'retry-continue'] as const) {
     const f = await createLaneFixture(t, [{ type: 'text', text: 'done' }]);
     const ids = await seedContinueChain(f);
     const captured = { approvalPolicy: policy, target: { kind: 'timeline' as const, clipIds: ['current-clip'] }, contextSnapshot: { version: 1, handles: [{ id: 'current-handle' }] } as never, ...(action === 'continue-again' ? { continueFromEntryId: ids.stopped2 } : { retryFromEntryId: ids.continue1 }) };
-    const host = await f.openLane({ ...f.options, input: { capture: () => captured, activate: () => {}, providerContent: async (m) => `${m.content}\n${JSON.stringify(m.context.contextSnapshot)}`, rewritePayload: (p) => p } });
+    const host = await f.openLane({ ...f.options, input: { capture: () => captured, activate: () => {}, providerContent: async (m) => `${m.content}\n${JSON.stringify(m.details.contextSnapshot)}`, rewritePayload: (p) => p } });
     await host.execute({ kind: 'prompt', text: action === 'continue-again' ? 'Continue' : 'Retry' });
     const users = (f.http.requests.at(-1)!.body.messages as Array<{ role: string }>).filter(m => m.role === 'user');
     const lastUser = JSON.stringify(users.at(-1));
@@ -106,7 +107,7 @@ test('a recovered draft sends the current selection, keeps its template, and nev
   };
   const host = await f.openLane({ ...f.options,
     input: { capture: () => captured, activate: () => {},
-      providerContent: async (message) => { admitted = message.context; return message.content; }, rewritePayload: (p) => p },
+      providerContent: async (message) => { admitted = message.details; return message.content; }, rewritePayload: (p) => p },
     tools: [{ name: 'mutate_surface', contractId: 'canvas.delete', description: 'Counter only.', promptSnippet: 'Counter only.', nextAction: 'none',
       describe: { does: 'Counter only.', useWhen: 'Test.', notWhen: 'Production.', params: 'None.' }, schema: z.object({}), examples: [], effect: 'irreversible', execution: { timeoutMs: 30000 },
       execute: async () => { executions++; return { ok: true, text: 'applied' }; } }],
@@ -135,7 +136,7 @@ test('a submitted admissionSurface is replaced by the one main derives from its 
   const captured = { approvalPolicy: policy, admissionSurface: 'canvas' } as unknown as LaneComposerContext;
   const host = await f.openLane({ ...f.options,
     input: { capture: () => captured, activate: () => {},
-      providerContent: async (message) => { admitted = message.context; return message.content; }, rewritePayload: (p) => p },
+      providerContent: async (message) => { admitted = message.details; return message.content; }, rewritePayload: (p) => p },
     tools: [{ name: 'mutate_surface', contractId: 'canvas.delete', description: 'Counter only.', promptSnippet: 'Counter only.', nextAction: 'none',
       describe: { does: 'Counter only.', useWhen: 'Test.', notWhen: 'Production.', params: 'None.' }, schema: z.object({}), examples: [], effect: 'irreversible', execution: { timeoutMs: 30000 },
       execute: async () => { executions++; return { ok: true, text: 'applied' }; } }],

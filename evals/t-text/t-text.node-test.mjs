@@ -49,7 +49,7 @@ test('H0 keeps the cached radar identical even with debt overdue before the cach
   fs.copyFileSync(path.join(root, entry), path.join(tempRepo, entry))
   for (const dir of ['scripts/lib', 'agent-skills']) linkDependencies(tempRepo, dir)
   // Keep the QR module's relative imports rooted in the real checkout without needing a file symlink.
-  const qr = 'scripts/check-community-qr.mjs'
+  const qr = 'scripts/marketing/community-qr.mjs'
   put(tempRepo, qr, 'export * from ' + JSON.stringify(pathToFileURL(path.join(root, qr)).href))
   const fixtureHooks = hookEnvironment(makeTempDir('t-text-calendar-'), tempRepo)
   assert.match(radar({ ...fixtureHooks, DATED_DEBT_TODAY: '2026-12-16' }), /【已过期欠账】.*fixture-ref.*2026-12-15/)

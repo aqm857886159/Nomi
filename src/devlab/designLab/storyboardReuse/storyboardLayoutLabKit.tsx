@@ -78,8 +78,8 @@ export function LayoutRows({ plan, width, execs = {}, models: catalog }: { plan:
               draggable
               currentRefUrls={currentRefUrls(shot)}
               mentionSearch={() => []}
-              onMentionSelect={() => null}
-              onUpdate={(patch) => setEdits((prev) => ({ ...prev, [shot.index]: { ...prev[shot.index], ...patch } }))}
+              onMentionSelect={() => 1}
+              onUpdate={(edit) => { setEdits((prev) => ({ ...prev, [shot.index]: { ...prev[shot.index], ...edit({ ...plan.shots.find((row) => row.index === shot.index)!, ...prev[shot.index] }) } })); return shot }}
               onRemove={NOOP}
             />
           )

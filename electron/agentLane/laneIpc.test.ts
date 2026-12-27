@@ -405,3 +405,36 @@ it.each(['steer', 'follow-up', 'workspace-model'])('serializes %s until prompt a
     expect(order.slice(3)).toEqual(kind === 'workspace-model' ? ['model'] : ['B', kind])
   } finally { finish(); await registration.dispose() }
 })
+
+it('现在整理：先换好这条对话正用的模型再整理；整理多久都不挡着他说话，也不挡着按停', async () => {
+  const sender = { id: 1, send: vi.fn(), isDestroyed: () => false, once: vi.fn(), removeListener: vi.fn() }
+  let finish!: () => void
+  const tidying = new Promise<void>((resolve) => { finish = resolve })
+  const order: string[] = []
+  const workspace = {
+    captureInputSignal: () => new AbortController().signal,
+    projection: () => ({ lanes: [{ laneName: 'main', sessionId: 's' }], active: { lane: 'main', parts: [] } }),
+    subscribe: () => () => {}, close: vi.fn(),
+    execute: async (command: { kind: string; remember?: string }, options?: { onAccepted?: () => void }) => {
+      order.push(command.remember ? `${command.kind}:${command.remember}` : command.kind)
+      options?.onAccepted?.()
+      if (command.kind === 'compact') await tidying
+      return {}
+    },
+  } as unknown as LaneWorkspaceHandle
+  const registration = registerAgentLaneIpc({ openWorkspace: async () => workspace, validate: vi.fn(),
+    configure: async (_event, wire) => { order.push(`configure:${(wire as { context: string }).context}`) },
+    receipt: vi.fn(), singleShot: vi.fn(), updatePolicy: vi.fn(), restoreInput: vi.fn() })
+  const send = (wire: unknown) => ipc.handlers.get(LANE_IPC_CHANNELS.command)!({ sender }, wire)
+  try {
+    const opened = await send({ kind: 'workspace-open' }) as { workspaceId: string }
+    const common = { workspaceId: opened.workspaceId, expectedLane: 'main', expectedSessionId: 's' }
+    const tidy = send({ ...common, kind: 'compact', remember: '别换脸', context: 'now' })
+    await vi.waitFor(() => expect(order).toEqual(['configure:now', 'compact:别换脸']))
+    expect(await send({ ...common, kind: 'steer', text: 'B', context: 'then' })).toMatchObject({ ok: true })
+    expect(await send({ ...common, kind: 'abort' })).toMatchObject({ ok: true })
+    expect(order.slice(2)).toEqual(['configure:then', 'steer', 'abort'])
+    finish()
+    expect(await tidy).toMatchObject({ ok: true })
+  } finally { finish(); await registration.dispose() }
+})
