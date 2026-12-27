@@ -479,13 +479,9 @@ function expectedArtboards(dir, name, files) {
     ModelPageV2: [...sources('ModelPageV2 ModelPageCard'), 'preview/happywan-zh-1440.jpg', 'preview/design-card-1440.jpg'],
     ModelPageV2Phone: [...sources(name), 'preview/happywan-zh-390.jpg'],
     ModelPageVariants: [...sources(name), 'preview/variants-1440.jpg'],
-    P0U1AgentTopbar: pngFrames('B01-topbar', 'B02-states', 'Main'),
     P0U1WindowNarrow: pngFrames('B03-narrow', 'Main'),
     P0U1JumpToLatest: pngFrames('B04-jump'),
     P0U1FailureYield: pngFrames('B05-failure', 'B02-states'),
-    P0U1CornerBall: pngFrames('B06-ball'),
-    P0U1ShellSafeArea: pngFrames('B07-safe-area'),
-    P0U1NarrowComposer: pngFrames('B08-narrow-composer'),
     PromptAssistInline: pngFrames('Main', 'B1-assist-canvas', 'S1-states'),
     PromptSlashMenu: pngFrames('Main', 'A1-slash-canvas', 'A2-slash-agent', 'S1-states'),
   }

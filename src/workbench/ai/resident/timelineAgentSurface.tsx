@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { lazyWithChunkBoundary } from '../../../ui/chunkBoundary'
 import { useShownForm } from '../../../ui/app-shell/shell/agentFormStore'
 import { useWorkbenchStore } from '../../workbenchStore'
-import { residentSelectionInput, resolveResidentSelectionMembers, type ResidentSelectionMember } from './residentContextSnapshot'
+import { residentSelectionInput, resolveResidentSelectionMembers } from './residentContextSnapshot'
 import type { V4ComposerReference, V4PanelCard } from '../v4/agentPanelV4Types'
 import { computeTimelineDuration } from '../../timeline/timelineMath'
 import { timelineSeconds } from '../../timeline/timelineTimecode'
@@ -55,17 +55,20 @@ const NO_CANVAS = Object.freeze({ persistRevision: '', nodes: Object.freeze([]),
  * to the canvas nodes here would re-render the whole panel on every node drag.
  * Members and names come from the same resolver the send path uses.
  */
-function useResidentTimelineMembers(surface: ResidentSurface): readonly ResidentSelectionMember[] {
+function useResidentTimelineMembers(surface: ResidentSurface) {
   const timeline = useWorkbenchStore((state) => state.timeline)
   const selectedTimelineClipIds = useWorkbenchStore((state) => state.selectedTimelineClipIds)
-  return React.useMemo(
-    () => resolveResidentSelectionMembers(residentSelectionInput(surface, {
+  return React.useMemo(() => {
+    const selection = resolveResidentSelectionMembers(residentSelectionInput(surface, {
       workbench: { timeline, selectedTimelineClipIds },
       canvas: NO_CANVAS,
       readTimelineRevision: () => '',
-    })).timelineMembers,
-    [surface, timeline, selectedTimelineClipIds],
-  )
+    })).timelineMembers
+    if (!selection.length) return []
+    // 同一份时间轴快照按片段 ID 取版本。字幕没有媒体，切开的两段也能独立撤选。
+    const media = new Map(timeline.tracks.flatMap(track => track.clips.map(clip => [clip.id.trim(), clip] as const)))
+    return selection.map(member => ({ ...member, timelineClip: media.get(member.id) }))
+  }, [surface, timeline, selectedTimelineClipIds])
 }
 
 /** 选区身份、名字与取消动作在主人旁绑定，样式 kind 不参与写口路由。 */
@@ -73,7 +76,7 @@ export function useResidentTimelineReferences(surface: ResidentSurface, isCurren
   const members = useResidentTimelineMembers(surface)
   const deselect = useWorkbenchStore(state => state.deselectTimelineItem)
   return members.map(member => ({
-    id: member.id, kind: 'clip', label: member.title,
+    id: member.id, kind: 'clip', label: member.title, timelineClip: member.timelineClip,
     onRemove: () => deselect(member.id, isCurrent),
   }))
 }

@@ -167,8 +167,8 @@ export function V4AssistantMessage({
             {t('agentPanelV4.skillUsed', { name: skill })}
           </p>
         ) : null}
-        <MessageResponse streaming={status === 'streaming'}>
-          <AgentPanelV4Markdown text={text} status={status} />
+        <MessageResponse>
+          <AgentPanelV4Markdown answer text={text} status={status} />
         </MessageResponse>
         {/* 完成态才有动作，且 **hover 才显**——定稿 ②「hover 出复制/重来两个图标」。 */}
         {status === 'complete' && (onCopy || onRetry) ? (
