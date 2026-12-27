@@ -17,7 +17,7 @@ import { uiText } from './full-walk/invariants.mjs'
 import { expectArrivalsReachable, findCanvasBlankPoint } from './_canvasHit.mjs'
 import { FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
 import {
-  CANVAS_PANEL, TOOL_RECEIPT, chooseAssistantModel, createRuntimeWalk, expandResidentPanel, hasToolResult, openCanvas, readProject, recorded,
+  CANVAS_PANEL, PROCESS, TOOL_RECEIPT, chooseAssistantModel, createRuntimeWalk, expandResidentPanel, hasToolResult, openCanvas, openProcess, readProject, recorded,
   sendCanvas, waitForV4TurnIdle,
 } from './agent-runtime-walk-support.mjs'
 import { addCanvasNode } from './_shell.mjs'
@@ -64,27 +64,34 @@ try {
       await win.mouse.click(blank.x, blank.y)
     }
     await expect.poll(async () => (await editorOf(id).innerText()).trim()).toBe(MANUAL)
-    const call = `text-node-write-${tag}`
+    const readCall = `text-node-read-${tag}`
+    const writeCall = `text-node-write-${tag}`
     const trigger = `S_TEXT_WRITE_${tag}`
+    const readRequest = walk.fixture.expectText({
+      label: `agent reads the text node body first (${tag})`,
+      match: (body) => flattenRequestText(body).includes(trigger) && !hasToolResult(body, readCall),
+      reply: { type: 'tool', id: readCall, name: 'look_at_canvas', args: { nodeIds: [id] } },
+    })
     const writeRequest = walk.fixture.expectText({
-      label: `agent writes the text node body (${tag})`,
-      match: (body) => flattenRequestText(body).includes(trigger) && !hasToolResult(body, call),
-      reply: { type: 'tool', id: call, name: 'write_node_text', args: { nodeId: id, text: AGENT_TEXT } },
+      label: `agent writes the text node body after reading (${tag})`,
+      match: (body) => hasToolResult(body, readCall) && !hasToolResult(body, writeCall),
+      reply: { type: 'tool', id: writeCall, name: 'write_node_text', args: { nodeId: id, text: AGENT_TEXT } },
     })
     const writeFollowup = walk.fixture.expectText({
       label: `lane returns the write receipt (${tag})`,
-      match: (body) => hasToolResult(body, call),
+      match: (body) => hasToolResult(body, writeCall),
       reply: { type: 'text', text: `${trigger}_DONE：正文已改。` },
     })
     await sendCanvas(win, `${trigger}：把文本节点 ${id} 的正文改成「${AGENT_TEXT}」。`)
-    await recorded(writeRequest.received, 'write request')
+    await recorded(readRequest.received, 'read request')
+    const writeSeen = await recorded(writeRequest.received, 'write request after look_at_canvas')
+    expect(flattenRequestText(writeSeen.body), `[${tag}] 改写前先读到了创作者原文`).toContain(MANUAL)
     await recorded(writeFollowup.received, 'write receipt')
     await waitForV4TurnIdle(win, { panel: CANVAS_PANEL, settledBy: win.locator(CANVAS_PANEL).getByText(`${trigger}_DONE`, { exact: false }) })
     await expect.poll(async () => (await editorOf(id).innerText()).trim(), { message: '编辑器里显示的是 Agent 写的正文' }).toBe(AGENT_TEXT)
     await walk.snap(`01-agent-wrote-${tag}`)
     // 收据收在「用了 N 个工具」这一折里，用户要先点开才看得见那行与它的「撤销」。
-    const folds = win.locator(CANVAS_PANEL).getByText(/用了 [0-9]+ 个工具/)
-    await clickOrFail(folds.last(), '展开「用了 N 个工具」')
+    await openProcess(win.locator(`${CANVAS_PANEL} ${PROCESS}`).last(), '展开「用了 N 个工具」')
     const receipt = win.locator(`${CANVAS_PANEL} ${TOOL_RECEIPT}`).last()
     await proveProbe(receipt, 'Agent 写正文之后面板上有一行收据')
     const undoButton = receipt.getByRole('button', { name: '撤销', exact: true })

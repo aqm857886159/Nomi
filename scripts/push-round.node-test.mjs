@@ -27,36 +27,63 @@ function decide({ read, drafts = () => [false], refs = updates.filter((ref) => !
 
 const run = (id, extra) => ({ id, status: 'completed', conclusion: 'success', event: 'pull_request', sha: String(id), at: `2026-12-27T00:${id}:00Z`, url: `run/${id}`, suite: `S${id}`, ...extra })
 
-function replay(status, reason = '') {
+const at = (minute) => `2026-12-27T01:${String(minute).padStart(2, '0')}:00Z`
+const job = (name, status, from, to) => ({ name, status, conclusion: status === 'completed' ? 'success' : null, from: at(from), to: to === undefined ? null : at(to) })
+const half = [job('Core Flow Smoke (empty)', 'completed', 0, 5), job('Contracts', 'in_progress', 10), job('Unit (1)', 'completed', 0, 9), job('Unit (2)', 'queued', 20), job('Mac Package', 'in_progress', 0)]
+const lastGreen = [job('Contracts', 'completed', 0, 13), job('Unit (1)', 'completed', 0, 12), job('Unit (2)', 'completed', 0, 20)]
+
+/** 上一轮（#50）还在跑时推一次。reds = 已经红的那几台，每台一条。 */
+function overLive({ files = 50, reds = ['Unit (1)'], jobs = half, mainJobs = lastGreen, ...options } = {}) {
   const logs = []
-  const asked = []
   const decision = decide({
-    reason, log: line => logs.push(line),
+    changedFiles: Array(files).fill('src/a.ts'), now: Date.parse(at(15)), conflicted: () => false, log: (line) => logs.push(line),
     read(args) {
-      asked.push(args[1])
-      return JSON.stringify([run(50, { status, conclusion: status === 'completed' ? 'success' : null })])
+      if (args[1] === 'graphql') return JSON.stringify({ data: { nodes: [{ id: 'S50', checkRuns: { nodes: reds.map((name) => ({ name, steps: { nodes: [] }, annotations: { nodes: [{ title: `${name} 的那条`, annotationLevel: 'FAILURE', message: '期望 1，拿到 2\n第二行' }] } })) } }] } })
+      if (args[1].includes('/runs/50/jobs')) return JSON.stringify(jobs)
+      if (args[1].includes('/runs/10/jobs')) return JSON.stringify(mainJobs)
+      return JSON.stringify([args[1].includes('branch=main') ? run(10) : run(50, { status: 'in_progress', conclusion: null })])
     },
+    ...options,
   })
-  return { logs, asked, decision }
+  return { decision, logs: logs.join('\n') }
 }
 
-test('a second push is rejected while queued or in progress, a reason is visible in the log', () => {
-  for (const status of ['queued', 'in_progress', 'pending']) {
-    assert.match(replay(status, '  ').decision.blocked, /#50 .*NOMI_PUSH_SUPERSEDE_REASON/)
-    const { logs, decision } = replay(status, '修正刚发现的错误')
-    assert.deepEqual(decision, { check: true }, '有理由仍要跑快检')
-    assert.match(logs.join(' '), /#50 .*修正刚发现的错误/)
-  }
+test('上一轮在跑：大请求已经有红、单测或静态检查没出完才拦，话里写等哪几台、还要几分钟、红的原文', () => {
+  const { blocked } = overLive().decision
+  assert.match(blocked, /Contracts、Unit \(2\) 还没出完/, '不等 Mac 打包')
+  assert.match(blocked, /大约还要 20 分钟，其中 1 台还没分到机器/)
+  assert.match(blocked, /已经红的：\n {2}- Unit \(1\)：Unit \(1\) 的那条\n {4}期望 1，拿到 2\n(?!第二行)/)
+  assert.match(blocked, /run\/50$/)
+  assert.doesNotMatch(overLive({ mainJobs: [] }).decision.blocked, /大约/, '估不出就不写')
 })
 
-test('no active run passes with one query, a query failure cannot masquerade as an empty list', () => {
-  const { logs, asked, decision } = replay('completed')
-  assert.deepEqual([logs, decision], [[], { check: true }])
-  assert.equal(asked.length, 1)
+test('上一轮在跑，其余的照推，把已经红的和还没跑完的摆出来', () => {
+  const done = half.map((one) => (one.name === 'Mac Package' ? one : { ...one, status: 'completed' }))
+  for (const [name, options] of Object.entries({
+    '不到 50 个文件': { files: 49 },
+    '还没有红的': { reds: [] },
+    '只红在不拦合并的那台': { reds: ['Core Flow Smoke (used)'] },
+    '单测和静态检查都出完了': { jobs: done },
+    '那一轮和主干真冲突': { conflicted: (sha) => sha === '50' },
+  })) {
+    const { decision, logs } = overLive(options)
+    assert.deepEqual(decision, { check: true }, name)
+    assert.match(logs, /会顶掉 .*run\/50\n[\s\S]*还没跑完的：.*Mac Package$/, name)
+  }
+  assert.match(overLive({ jobs: done }).logs, /已经红的：\n {2}- Unit \(1\)/)
+  const unknown = overLive({ jobs: undefined, read: (args) => { if (args[1].includes('/jobs?')) throw new Error('HTTP 502'); return JSON.stringify([run(50, { status: 'queued', conclusion: null })]) } })
+  assert.deepEqual(unknown.decision, { check: true })
+  assert.match(unknown.logs, /没查到它红在哪.*502/)
+})
+
+test('上一轮跑完了只查一次；查不到有没有在途的，不当成没有', () => {
+  const asked = [], logs = []
+  assert.deepEqual(decide({ log: (line) => logs.push(line), read: (args) => { asked.push(args[1]); return JSON.stringify([run(50)]) } }), { check: true })
+  assert.deepEqual([asked.length, logs], [1, []])
   assert.match(asked[0], /quality-gate\.yml\/runs\?branch=docs%2Fh1-h2-design-cards-batch&/)
   assert.match(decide({ read: () => { throw new Error('offline') } }).blocked, /offline/)
   assert.match(decide({ read: () => '{}' }).blocked, /无法确认/)
-  assert.match(decide({ reason: 'fix', checkBase: () => { throw new Error('conflict') } }).blocked, /conflict/)
+  assert.match(decide({ checkBase: () => { throw new Error('conflict') } }).blocked, /conflict/)
 })
 
 test('草稿、还没开请求：只看落后，不查在途轮次；有一份正式的、读不到、推主干、带着标签，都按正式的查', () => {

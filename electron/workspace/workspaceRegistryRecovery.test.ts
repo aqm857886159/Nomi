@@ -84,13 +84,13 @@ describe("explicit location recovery", () => {
     const before = JSON.parse(previous.toString()).filter((row: { id: string }) => row.id !== "x");
     const table = JSON.stringify(before);
     fs.writeFileSync(f.file, failure === "read" ? "{}" : table);
-    const mkdir = fsp.mkdir.bind(fsp);
-    const fault = vi.spyOn(fsp, "mkdir").mockImplementation((async (target, options) => {
+    const link = fsp.link.bind(fsp);
+    const fault = vi.spyOn(fsp, "link").mockImplementation(async (source, target) => {
       if (target === f.file + ".lock") throw Object.assign(new Error("cannot register"), { code: "EIO" });
-      return mkdir(target, options);
-    }) as typeof fsp.mkdir);
+      return link(source, target);
+    });
     try {
-      await expect(listProjects()).rejects.toThrow(failure === "publish" ? "cannot register" : undefined);
+      await expect(async () => { await listProjects(); }).rejects.toThrow(failure === "publish" ? "cannot register" : undefined);
       expect(fs.readFileSync(f.file, "utf8")).toBe(failure === "read" ? "{}" : table);
     } finally {
       fault.mockRestore();
@@ -103,7 +103,7 @@ describe("explicit location recovery", () => {
     const original = damage === "truncated" ? fs.readFileSync(f.file).subarray(0, -4) : Buffer.from("{}");
     const before = f.files();
     fs.writeFileSync(f.file, original);
-    await expect(listWorkspaceProjects(f.deps)).rejects.toThrow();
+    await expect(async () => { await listWorkspaceProjects(f.deps); }).rejects.toThrow();
     expect(fs.readFileSync(f.file)).toEqual(original);
     const state = await inspectWorkspaceRecovery(f.deps);
     if (state.status !== "damaged") throw new Error(state.status);
