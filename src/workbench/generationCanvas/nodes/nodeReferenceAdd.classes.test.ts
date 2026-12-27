@@ -116,6 +116,8 @@ function walkArchetype(archetypeId: string, nodeKind: 'video' | 'image', vendor:
         // 收得下全部：画布连进来的、手放的，一件都不能被挤出去（连进来的首帧边也算在内）。
         const inputCount = collectModeInputs(after, graphOf(after)).inputs.length
         if (landed.taken !== inputCount) failures.push(cell(`落下后只收 ${landed.taken}/${inputCount} 件`))
+        // 总数上限按档案自己写的数核，不拿被测的那份算法来问：多收一件，发出去供应商才拒。
+        if (inputCount > (landed.mode.maxTotalReferences ?? Infinity)) failures.push(cell(`落下后 ${inputCount} 件，超过 ${landed.mode.id} 一共只收 ${landed.mode.maxTotalReferences} 件`))
         // 两份写入对照：付费卡回写同一件参考（用途按 schema 可缺；音频再试一次带上它自己的用途 'audio'），落到的格与算出的方式必须一样。
         for (const role of start !== PLAIN ? [] : kind === 'audio' ? (['audio', undefined] as const) : ([undefined] as const)) {
           const projection = planReferenceProjection(node, [{ url, kind, ...(role ? { role } : {}) }], [node], [])
