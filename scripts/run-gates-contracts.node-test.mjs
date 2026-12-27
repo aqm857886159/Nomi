@@ -166,7 +166,13 @@ test('advisory 之外的门岗失败照样阻断，即使同一轮里有 advisor
   assert.deepEqual(result.failures.map((failure) => failure.name), ['check:filesize'])
   assert.deepEqual(result.advisoryFailures.map((failure) => failure.name), ['check:ledger'])
   // 不在 GitHub Actions 里就不打注解（本地跑不该刷一堆 ::warning::）。
-  assert.doesNotMatch(h.output(), /::warning/)
+  assert.doesNotMatch(h.output(), /::(?:warning|error)/)
+})
+
+test('在云端，阻断失败逐道报成带名字的注解', async () => {
+  const h = harness({ 'check:filesize': { code: 1, output: 'filesize 822>814\n' } })
+  await runGateSuite({ gates: ['check:ledger', 'check:filesize'], advisory: new Set(), runGate: h.runGate, write: h.write, env: ACTIONS_ENV })
+  assert.deepEqual(h.output().split('\n').filter((line) => line.startsWith('::')), ['::error title=check:filesize::check:filesize 没过。本机重跑：pnpm run check:filesize'])
 })
 
 test('信号中断当失败处理，不当通过', async () => {

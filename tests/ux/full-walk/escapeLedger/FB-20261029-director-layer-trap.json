@@ -29,7 +29,6 @@
     "78d328504273a7216641f783b09fa5d30c96ec68",
     "cbc8173a0fa07b7ac84680a3469ba791c5816784"
   ],
-  "rootCauseContract": "docs/fixes/2026-10-29-director-layer-in-page.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "src/workbench/pageLayerCensus.test.ts"

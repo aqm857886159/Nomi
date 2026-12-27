@@ -3,7 +3,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-import { BRAIN_ONLY, KNOWN_RED, REHEARSAL_SKIPS, endpointTally, nightlyProblems, reasonFromLog, rehearsalSkipOf, rehearsalTargets, rehearsalTimeoutMs, REHEARSAL_TIMEOUTS } from './_paidRehearsalList.mjs'
+import { BRAIN_ONLY, KNOWN_RED, REHEARSAL_SKIPS, endpointTally, nightlyProblems, reasonFromLog, rehearsalSkipOf, rehearsalTargets, rehearsalTimeoutMs, rehearsedByWalk, REHEARSAL_TIMEOUTS } from './_paidRehearsalList.mjs'
+import { nightlyWalkInventory } from '../../scripts/nightly-walk-selection.mjs'
 
 // 红名单定下那天（2026-11-15）的全集：名单只能是它的子集——修好一份删一份，不许往里加新的。
 // 要加，就得同时改这一行；评审看到这一行变长就是违约。
@@ -21,6 +22,14 @@ describe('paid rehearsal batch', () => {
     expect(rehearsalSkipOf('run-retrieval-recovery-real.paid.mjs', {})).toBeNull()
     expect(Object.hasOwn(KNOWN_RED, 'run-retrieval-recovery-real.paid.mjs')).toBe(false)
     expect(Object.hasOwn(BRAIN_ONLY, 'run-retrieval-recovery-real.paid.mjs')).toBe(false)
+  })
+  it('a paid script whose same-name rehearsal walk is in the nightly table is not rehearsed a second time; the brain-only list holds none of them', () => {
+    expect(rehearsedByWalk('a.paid.mjs', ['tests/ux/a.rehearsal.walk.mjs'])).toBe(true)
+    expect(rehearsedByWalk('a.paid.mjs', ['tests/ux/a.walk.mjs', 'tests/ux/ab.rehearsal.walk.mjs'])).toBe(false)
+    const walked = targets.filter((file) => rehearsedByWalk(file, nightlyWalkInventory()))
+    expect(walked).toContain('generation-lock-exit-real.paid.mjs')
+    expect(walked.length).toBeLessThan(targets.length)
+    expect(Object.keys(BRAIN_ONLY).filter((file) => walked.includes(file))).toEqual([])
   })
   it('reason = the last [rehearsal] line, else the last error-looking line (stack frames ignored)', () => {
     expect(reasonFromLog('[paid] x\n[rehearsal] 付费走查出网被挡\n[rehearsal] 不过：没走到收窄花钱面\n')).toBe('不过：没走到收窄花钱面')

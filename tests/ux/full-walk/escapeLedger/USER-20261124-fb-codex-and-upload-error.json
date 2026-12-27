@@ -10,7 +10,6 @@
   "fullWalkJourneys": [],
   "status": "fixed",
   "manualReview": "reviewed",
-  "rootCauseContract": "docs/fixes/2026-11-24-fb-codex-image-and-upload-error.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "electron/catalog/codexCli.test.ts"

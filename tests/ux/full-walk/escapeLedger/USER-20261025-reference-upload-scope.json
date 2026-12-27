@@ -19,7 +19,6 @@
     "electron/capabilityCore/productionReferenceUrls.test.ts：loopback multipart 服务延迟 25ms，真实 FormData 上传返回 URL，证明上传窗口确实存在。",
     "electron/capabilityCore/generationReferenceScope.test.ts：Nomi 自写 revision / canvas 投影通过；候选、参考身份和 Run 状态变化拒绝。"
   ],
-  "rootCauseContract": "docs/fixes/2026-10-25-agent-reference-upload-scope.root-cause.json",
   "completionCommits": [
     "714b8d49d"
   ],
