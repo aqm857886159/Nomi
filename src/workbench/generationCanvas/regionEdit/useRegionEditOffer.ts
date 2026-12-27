@@ -65,7 +65,7 @@ export function useRegionEditOffer({ node, draft, options, readMappings }: {
       : undefined)
 
   const send = async (): Promise<void> => {
-    if (missing || !node || !pick || !draft.rect) return
+    if (missing || !node || !pick || !draft.rect || !measured) return
     peekRegionBefore(null)
     // 发出去的圈图按量过的原图异步画（卡上记的大小只够判断收不收）。
     if (!regionEditSourceOf(node) || regionEditSizeBlock(pick.spec, measured)) {
