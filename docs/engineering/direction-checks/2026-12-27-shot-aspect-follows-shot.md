@@ -1,6 +1,6 @@
 # 方向检查：把一镜换个类型或模型，画幅就丢（协作仓 #459 顺带）
 
-**这一处的全图在哪**：`docs/engineering/concept-owners/generation.parameter-admission.json`（参数准入，画幅落地也在里面），设计卡 `docs/plan/2026-10-05-storyboard-ratio-and-merge.md`，根因合同 `docs/fixes/2026-12-27-shot-aspect-follows-shot.root-cause.json`。
+**这一处的全图在哪**：`docs/engineering/concept-owners/generation.parameter-admission.json`（参数准入，画幅落地也在里面），设计卡 `docs/plan/2026-10-05-storyboard-ratio-and-merge.md`。
 
 ### 0. 一句话根因
 

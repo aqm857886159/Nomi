@@ -1,6 +1,6 @@
 # 方向检查：助手定的风格发不到出片模型（协作仓 #459）
 
-**这一处的全图在哪**：`docs/engineering/concept-owners/storyboard.shot-outbound.json`（一镜发出去什么），根因合同 `docs/fixes/2026-09-30-storyboard-outbound-owner.root-cause.json`。
+**这一处的全图在哪**：`docs/engineering/concept-owners/storyboard.shot-outbound.json`（一镜发出去什么）。
 
 ### 0. 一句话根因
 
