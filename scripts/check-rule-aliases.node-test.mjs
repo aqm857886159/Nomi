@@ -80,7 +80,6 @@ test('失效的指路：文件或命令不在 → 红；在的、带通配或占
 })
 
 const readJson = (f) => JSON.parse(fs.readFileSync(path.join(repoRoot, f), 'utf8'))
-const inRepo = (p) => fs.existsSync(path.join(repoRoot, p))
 
 test('旧案重放：真仓库的规矩拦得住登记的旧案；规则删光、删一句、降一档、摘掉执行点，各自都红', () => {
   const real = readJson('docs/engineering/rules.json')
@@ -88,7 +87,7 @@ test('旧案重放：真仓库的规矩拦得住登记的旧案；规则删光�
   const run = (change) => {
     const d = structuredClone(real)
     change(d.rules)
-    return checkReplay({ data: d, replay, exists: inRepo })
+    return checkReplay({ data: d, replay })
   }
   assert.deepEqual(run(() => {}), [])
   const wiped = run((rules) => rules.splice(0))
@@ -100,8 +99,8 @@ test('旧案重放：真仓库的规矩拦得住登记的旧案；规则删光�
     assert.match(run((rules) => { of(rules).level = 'suggestion' }).join('\n'), /降到了 suggestion/)
     if (entry.caughtBy) assert.match(run((rules) => { of(rules).enforcement = ['manual'] }).join('\n'), /不再登记执行点/)
   }
-  assert.match(checkReplay({ data: real, replay: { cases: replay.cases.slice(0, 9), locked: replay.locked }, exists: inRepo }).join('\n'), /至少 10 个旧案/)
-  assert.match(checkReplay({ data: real, replay: null, exists: inRepo }).join('\n'), /至少 10 个旧案/)
+  assert.match(checkReplay({ data: real, replay: { cases: replay.cases.slice(0, 9), locked: replay.locked } }).join('\n'), /至少 10 个旧案/)
+  assert.match(checkReplay({ data: real, replay: null }).join('\n'), /至少 10 个旧案/)
 })
 
 test('加一删二：新增规则不带 replaces → 红；带 2 个已删旧号 → 绿', () => {

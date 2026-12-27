@@ -26,6 +26,5 @@
   "classCheck": {
     "kind": "matrix",
     "file": "src/workbench/generationCanvas/reactFlow/canvasLayerOrder.test.ts"
-  },
-  "rootCauseContract": "docs/fixes/2026-10-10-group-layer-stacking.root-cause.json"
+  }
 }

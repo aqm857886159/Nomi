@@ -31,7 +31,6 @@
     "86ed0b76e",
     "7dca9fe93"
   ],
-  "rootCauseContract": "docs/fixes/2026-10-06-storyboard-reuse-canvas-composer.root-cause.json",
   "fixedInPr": 1042,
   "classCheck": {
     "kind": "iron-law",

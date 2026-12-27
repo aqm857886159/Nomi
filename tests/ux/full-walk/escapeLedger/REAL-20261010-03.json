@@ -19,7 +19,6 @@
   "completionCommits": [
     "bab330529"
   ],
-  "rootCauseContract": "docs/fixes/2026-10-10-stuck-modifier-key.root-cause.json",
   "fixedInPr": 1178,
   "classCheck": {
     "kind": "matrix",

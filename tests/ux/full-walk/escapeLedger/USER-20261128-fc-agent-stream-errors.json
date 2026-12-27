@@ -13,7 +13,6 @@
   "status": "fixed",
   "manualReview": "reviewed",
   "fixedInPr": 1732,
-  "rootCauseContract": "docs/fixes/2026-11-28-fc-agent-stream-errors.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "electron/agentLane/fcAgentScenarios.test.ts"

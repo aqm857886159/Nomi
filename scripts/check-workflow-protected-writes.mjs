@@ -16,7 +16,7 @@
 // 与 docs/stats/README.md），或者走 peter-evans/create-pull-request 开 PR（docs-autosync / seo-radar）。
 //
 // 边界（诚实标注）：目的地写成 shell 变量时本门岗只能看见变量名——`$BRANCH` 在运行时等于 main
-// 这一种它拦不住（记在根因合同的 residual_risks 里）。它拦的是「没写目的地」和「写死了主线」这两种。
+// 这一种它拦不住（已知残余风险）。它拦的是「没写目的地」和「写死了主线」这两种。
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'

@@ -1,5 +1,5 @@
 {
-  "name": "CI Chromium 系统依赖安装源",
+  "name": "CI 里用 apt 装东西",
   "subject": "delivery.ci-chromium-install",
   "lifecycle": "delivery",
   "authority_kind": "decision",
@@ -14,16 +14,21 @@
     {
       "path": "scripts/ci-install-chromium.sh",
       "symbol": "isolate_ubuntu_apt_sources"
+    },
+    {
+      "path": "scripts/ci-apt-install.sh",
+      "symbol": "settings"
     }
   ],
   "forbidden_derivations": [],
   "parity_test": "scripts/ci-install-chromium.node-test.mjs",
   "allowed_consumers": [
+    ".github/workflows/design-lab-pair.yml",
     ".github/workflows/desktop-rc.yml",
     ".github/workflows/full-experience-run.yml",
     ".github/workflows/nightly-walkthroughs.yml",
     ".github/workflows/quality-gate.yml"
   ],
   "since": "2026-11-27",
-  "notes": "GitHub 托管 Ubuntu 在更新 apt 索引前仅按条目 URI 判定官方源，文件名只区分格式。主列表及 .list 分片逐行取 URI；DEB822 每段至少有一个 URI 且全部为官方才保留。"
+  "notes": "GitHub 托管 Ubuntu 在更新 apt 索引前仅按条目 URI 判定官方源，文件名只区分格式。主列表及 .list 分片逐行取 URI；DEB822 每段至少有一个 URI 且全部为官方才保留。下载和安装由 scripts/ci-apt-install.sh 统一做：先限时只下载，慢了换主站接着下，再装；装浏览器依赖、装字体、装夜跑沙箱都走它。"
 }

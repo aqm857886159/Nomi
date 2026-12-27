@@ -8,7 +8,7 @@
 //
 // 缺参数 / 缺环境的（_paidRehearsalList.mjs#REHEARSAL_SKIPS）不跑，记「跳过：要什么」。
 // --nightly（夜间走查那一步）：退出码按「今天不过」红名单（KNOWN_RED）和「只到大脑」名单（BRAIN_ONLY）判——名单外的不过 / 只到大脑红、
-// 名单里的今天过了也红；不带 --nightly：任何一份不过或只到大脑就退出 1。
+// 名单里的今天过了也红；已经有同名演练走查在夜跑里的那几份不再演练第二遍。不带 --nightly：任何一份不过或只到大脑就退出 1。
 // 清单每行写终点（声明的）、走到哪一站、几发里走到几发；汇总按三类终点分开数，本意花媒体钱却只到大脑的单列点名。清单表格写成 summary-table.txt（不用 .tsv：夜间汇总会把 nightly-walks/ 下的 .tsv 当免费走查结果读）。
 //
 // 每份的结论只认它自己落的演练收据（.tmp/paid-rehearsal/receipts/，本场开始之后写的那张）：过 / 不过 + 一句原因（挂在哪一步）。
@@ -20,9 +20,10 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { REHEARSAL_ENV, SPEND_OPT_IN_ENV, rehearsalEndpointOf, rehearsalReceiptFile } from './_paidRun.mjs'
-import { ENDPOINT_CLASSES, endpointTally, nightlyProblems, reasonFromLog, rehearsalSkipOf, rehearsalTargets, rehearsalTimeoutMs } from './_paidRehearsalList.mjs'
+import { ENDPOINT_CLASSES, endpointTally, nightlyProblems, reasonFromLog, rehearsalSkipOf, rehearsalTargets, rehearsalTimeoutMs, rehearsedByWalk } from './_paidRehearsalList.mjs'
 import { ENV_KEY_VAR } from './_paidEnvKey.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
+import { nightlyWalkInventory } from '../../scripts/nightly-walk-selection.mjs'
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 
@@ -54,7 +55,10 @@ async function main() {
   const timeoutMs = Number(option('--timeout-ms', '300000'))
   const outDir = walkEvidenceDir({ configured: path.join(REPO_ROOT, '.tmp', 'paid-rehearsal', `batch-${Date.now()}`) })
   const all = rehearsalTargets(fs.readdirSync(path.join(REPO_ROOT, 'tests', 'ux')))
-  const targets = only ? only.split(',').map((name) => name.trim()).filter(Boolean) : all
+  const nightly = process.argv.includes('--nightly')
+  const walked = nightly ? all.filter((file) => rehearsedByWalk(file, nightlyWalkInventory())) : []
+  if (walked.length) console.log(`由同名演练走查跑，这里不重复：${walked.join('、')}`)
+  const targets = only ? only.split(',').map((name) => name.trim()).filter(Boolean) : all.filter((file) => !walked.includes(file))
   const unknown = targets.filter((name) => !all.includes(name))
   if (unknown.length) throw new Error(`不是经 openPaidWalk 起窗的付费脚本：${unknown.join('、')}`)
   const before = new Set(trackedChanges())
@@ -89,7 +93,6 @@ async function main() {
     console.log(`${{ passed: '过  ', failed: '不过', 'brain-only': '只到大脑' }[status]} ${file} · ${Math.round(run.ms / 1000)}s · ${fresh?.station ?? '—'}${shots ? ` · ${shots} 发` : ''} · ${request || rows.at(-1).reason}${dirtied.length ? ` · 还原了 ${dirtied.join('、')}` : ''}${leftBehind.length ? ` · 留下了未跟踪文件（没删）${leftBehind.join('、')}` : ''}`)
   }
   const count = (status) => rows.filter((row) => row.status === status).length
-  const nightly = process.argv.includes('--nightly')
   const problems = nightly ? nightlyProblems(rows) : []
   const { tally, brainOnly } = endpointTally(rows)
   const summary = {

@@ -24,7 +24,6 @@
     "9291455b57",
     "a7cdc4664"
   ],
-  "rootCauseContract": "docs/fixes/2026-10-12-inline-whiteboard.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "tests/ux/whiteboard-refactor.walk.mjs"

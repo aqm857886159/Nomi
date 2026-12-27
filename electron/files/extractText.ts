@@ -38,11 +38,13 @@ export async function extractTextFromBytes(
   const ext = (fileName.split(".").pop() || "").toLowerCase();
   const ct = (contentType || "").toLowerCase();
   try {
+    // .csv 按扩展名先认：Windows 装了 Excel 时它的类型是 ms-excel，走表格库读中文会乱码。
+    if (ext === "csv") return cap(bytes.toString("utf8"));
     if (ct.includes("word") || ext === "docx") return cap(await extractDocx(bytes));
     if (ct.includes("sheet") || ct.includes("excel") || ext === "xlsx" || ext === "xls") {
       return cap(await extractXlsx(bytes));
     }
-    if (ext === "csv" || ct.includes("csv")) return cap(bytes.toString("utf8"));
+    if (ct.includes("csv")) return cap(bytes.toString("utf8"));
     if (ct.startsWith("text/") || ["txt", "md", "markdown", "json"].includes(ext)) {
       return cap(bytes.toString("utf8"));
     }

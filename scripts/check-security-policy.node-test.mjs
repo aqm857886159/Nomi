@@ -21,7 +21,7 @@ function fixture(t, { code = '', walk = 'tests/ux/valid.walk.mjs' } = {}) {
     'electron/rogue.ts': code,
     'tests/ux/valid.walk.mjs': '',
     'tests/ux/manual.walk.mjs': '',
-    'tests/ux/nightly-ci-exclusions.json': JSON.stringify({ exclusions: [{ path: 'tests/ux/manual.walk.mjs' }] }),
+    'tests/ux/nightly-walks.json': JSON.stringify({ 主路: { 麦克风能用: 'valid.walk.mjs' } }),
   }
   for (const [file, content] of Object.entries(files)) {
     const dest = path.join(root, file)

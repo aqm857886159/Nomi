@@ -146,7 +146,7 @@ try {
   check('@ 弹层出来了', Boolean(popup))
   check('画布上已出图的节点进了候选（扩展前根本没有这一组）',
     (popup?.groups || []).every((group) => group === 'canvas') && popup?.groups.length === 2, JSON.stringify(popup?.groups))
-  check('候选按组标了来源', (popup?.headers || []).some((h) => h === '画布'), JSON.stringify(popup?.headers))
+  check('候选标了来源：排在最前的写「推荐」', (popup?.headers || []).some((h) => h?.startsWith('推荐')), JSON.stringify(popup?.headers))
 
   // 打字过滤
   await win.keyboard.type('ref-1')

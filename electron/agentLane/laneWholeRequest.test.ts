@@ -74,7 +74,6 @@ it('开口第一轮：身份、每个工具的菜单和纪律、回复语言、�
   const lines = new Set(system.content.split('\n'))
   const missing = LANE_MODEL_TOOL_CATALOG.flatMap((spec) => [
     `- ${spec.name}: ${spec.promptSnippet}`,
-    `${spec.name}: ${spec.description}`,
     ...(spec.promptGuidelines ?? []).filter((line) => line.trim()).map((line) => `- ${line.trim()}`),
   ]).flatMap((text) => text.split('\n')).filter((line) => !lines.has(line))
   expect(missing).toEqual([])
@@ -84,7 +83,9 @@ it('开口第一轮：身份、每个工具的菜单和纪律、回复语言、�
   expect(system.content).not.toMatch(/operating inside pi|pi-coding-agent/)
 
   const sent = new Map(first!.tools.map((tool) => [tool.function.name, tool.function.description]))
-  expect(LANE_MODEL_TOOL_CATALOG.map((spec) => spec.name).filter((name) => !sent.get(name))).toEqual([])
+  // 每个工具的整段说明只在工具单子里发一份，逐字在。
+  expect(LANE_MODEL_TOOL_CATALOG.filter((spec) => !sent.get(spec.name)?.startsWith(spec.description)).map((spec) => spec.name)).toEqual([])
+  expect(LANE_MODEL_TOOL_CATALOG.filter((spec) => system.content.includes(spec.description)).map((spec) => spec.name)).toEqual([])
   // 前面那一段每次都一样，服务商才认得出是同一段、按便宜的价钱算。
   for (const later of [second!, third!]) expect(later.messages[0]).toEqual(system)
   expect(third!.tools).toEqual(second!.tools)
