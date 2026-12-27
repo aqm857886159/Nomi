@@ -9,7 +9,7 @@ import { shouldMountGenerationComposer } from '../nodes/generationComposerVisibi
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { selectCanvasNodeById } from '../store/canvasNodeGenerationIndex'
 import type { FocusViewRect } from './focusViewportRecovery'
-import { composerMounted, composerScreenRect, editingView, fitEditingBounds, selectedEditor, selectionRevealMode, stageView } from './selectionComposerViewport'
+import { composerMounted, composerScreenRect, editingBoundsFitInView, editingView, fitEditingBounds, selectedEditor, selectionRevealMode, stageView } from './selectionComposerViewport'
 
 type FlowViewport = { x: number; y: number; zoom: number }
 
@@ -91,7 +91,7 @@ export function useCanvasArrivalHint(input: {
     const selected = selectedId ? allNodes.find((node) => node.id === selectedId) ?? null : null
     const arrivedUnrevealed = Boolean(selected && baseline && !baseline.has(selected.id)
       && selectionRevealMode(selected.id, [], storeState.edges) === null)
-    const previousWatch = composerWatchRef.current
+    const previousWatch = prior ? composerWatchRef.current : null
     // 助手展开、时间轴抬高时，卡和选区都没变，原先露出的生成钮却可能被裁。只补查这一张，不替用户移画布。
     const lostRoom = Boolean(prior && visible && selected && previousWatch?.id === selected.id
       && (stageSize.width < prior.width || stageSize.height < prior.height) && shouldMountGenerationComposer(selected))
@@ -131,15 +131,23 @@ export function useCanvasArrivalHint(input: {
       const frame = requestAnimationFrame(() => setComposerFrame((tick) => tick + 1))
       return () => cancelAnimationFrame(frame)
     }
-    const side = editor && host ? composerOverflowSide(composerScreenRect(viewport, editor), stageView(host)) : null
+    const composerSide = editor && host ? composerOverflowSide(composerScreenRect(viewport, editor), stageView(host)) : null
+    let cardTop = false
+    if (!composerSide && host && editor && watch?.grewFromY !== undefined) {
+      // 同一视口比较前后标题，仅在变高把它推过上沿、且点击后确实放得下时提示。生成框越界仍优先。
+      const titleY = (nodeY: number) => (nodeY - (editor.above?.label ?? 0)) * viewport.zoom + viewport.y
+      cardTop = titleY(watch.grewFromY) >= -0.5 && titleY(editor.node.y) < -0.5 &&
+        editingBoundsFitInView(editor.node, editingView(host, editor), editor)
+    }
+    const side = composerSide ?? (cardTop ? 'up' : null)
     if (!side || !node) {
       if (watch) watch.armed = false
       setComposerHint((previous) => (previous ? null : previous))
       return
     }
-    setComposerHint((previous) => (previous?.kind === 'composer' && previous.direction === side && previous.nodeIds[0] === node.id
+    setComposerHint((previous) => (previous?.kind === 'composer' && previous.direction === side && previous.cardTop === cardTop && previous.nodeIds[0] === node.id
       ? previous
-      : { kind: 'composer', direction: side, count: 1, categoryId: activeCategoryId, nodeIds: [node.id] }))
+      : { kind: 'composer', direction: side, cardTop, count: 1, categoryId: activeCategoryId, nodeIds: [node.id] }))
   }, [activeCategoryId, allNodes, composerFrame, getViewport, hostRef, ready, visible])
 
   const arrivalHint = React.useMemo(

@@ -20,8 +20,8 @@ export type ArrivalDirection = 'left' | 'right' | 'up' | 'down'
 export type ArrivalHint =
   | { kind: 'direction'; direction: ArrivalDirection; count: number; categoryId: string; nodeIds: string[] }
   | { kind: 'category'; count: number; categoryId: string; nodeIds: string[] }
-  /** 节点自己看得见，只是它的生成框伸出舞台被裁掉（「生成面板在下方」）。停靠条压不住它：停靠条给生成框让位（`useCanvasChromeOcclusion`）。 */
-  | { kind: 'composer'; direction: ArrivalDirection; count: 1; categoryId: string; nodeIds: [string] }
+  /** 生成框伸出舞台，或下方生成框完整、同一张卡变高把原可见的标题顶出上沿。停靠条压不住它：停靠条给生成框让位（`useCanvasChromeOcclusion`）。 */
+  | { kind: 'composer'; direction: ArrivalDirection; cardTop?: boolean; count: 1; categoryId: string; nodeIds: [string] }
 
 const categoryOf = (node: Pick<GenerationCanvasNode, 'categoryId'>): string => node.categoryId || 'shots'
 
@@ -107,7 +107,7 @@ export function arrivalBounds(nodeIds: readonly string[], nodes: readonly Genera
  *   - 同一张卡选中期间，舞台变窄或变矮（例如展开助手或时间轴）。
  * 换了选中就不再盯。看见了（整块在空地里）或点过提示，由宿主把 `armed` 放下。
  */
-export type ComposerWatch = { id: string; width: number; height: number; armed: boolean }
+export type ComposerWatch = { id: string; width: number; height: number; y: number; grewFromY?: number; armed: boolean }
 
 export function nextComposerWatch(
   previous: ComposerWatch | null,
@@ -115,10 +115,14 @@ export function nextComposerWatch(
   checkVisibility: boolean,
 ): ComposerWatch | null {
   if (!selected) return null
-  const { width, height } = resolveNodeVisualSize(selected)
+  const { width, height, y } = nodeRect(selected)
   const same = previous !== null && previous.id === selected.id
   const resized = same && (previous.width !== width || previous.height !== height)
-  return { id: selected.id, width, height, armed: checkVisibility || resized || (same && previous.armed) }
+  // 竖图首帧让原卡沿固定底边向上长。保留变高前的位置直到测完，平移视口或拖动卡片不算。
+  const grewFromY = same && height > previous.height && y < previous.y
+    ? previous.y
+    : same && previous.armed && !resized && y === previous.y ? previous.grewFromY : undefined
+  return { id: selected.id, width, height, y, grewFromY, armed: checkVisibility || resized || (same && previous.armed) }
 }
 
 /**

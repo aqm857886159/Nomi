@@ -2,6 +2,7 @@ import React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createReactTestRenderer } from '../../ai/v4/testReactRenderer'
 import { composerOverflowSide } from '../components/canvasArrivalModel'
+import { buildAspectRatioNodePatch } from '../nodes/nodeSizing'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { composerScreenRect, stageView } from './selectionComposerViewport'
@@ -71,15 +72,11 @@ describe('useCanvasArrivalHint shell selection isolation', () => {
     useGenerationCanvasStore.setState(useGenerationCanvasStore.getInitialState(), true)
   })
 
-  it('offers a single reveal when the assistant makes an already selected composer unreachable, without moving the canvas', () => {
-    const nodes: GenerationCanvasNode[] = [
-      { id: 'shot', kind: 'image', title: 'Shot', categoryId: 'shots', position: { x: 436, y: 210 } },
-    ]
-    useGenerationCanvasStore.setState({ nodes, edges: [], selectedNodeIds: ['shot'] })
-    const viewport = { x: 0, y: 0, zoom: 1 }
+  function mountCard(initial: GenerationCanvasNode, size: { width: number; height: number }, viewport: { x: number; y: number; zoom: number }) {
+    let nodes = [initial]
+    useGenerationCanvasStore.setState({ nodes, edges: [], selectedNodeIds: [initial.id] })
     const getViewport = () => viewport
     const animateViewportTo = vi.fn()
-    const size = { width: 1212, height: 845 }
     const composer = { getBoundingClientRect: () => ({ width: 600, height: 216 }) }
     const shell = { querySelector: (selector: string) => selector === '[data-composer-host="canvas"]' ? composer : null }
     const hostRef = { current: {
@@ -91,30 +88,94 @@ describe('useCanvasArrivalHint shell selection isolation', () => {
     vi.stubGlobal('CSS', { escape: (s: string) => s })
     const renderer = createReactTestRenderer()
     let current!: ReturnType<typeof useCanvasArrivalHint>
-    function Host({ width }: { width: number }) {
+    function Host({ tick }: { tick: number }) {
       current = useCanvasArrivalHint({
         ready: true, allNodes: nodes, activeCategoryId: 'shots', getViewport,
-        viewportSettleVersion: 0, stageSize: { width, height: size.height }, animateViewportTo, hostRef,
+        viewportSettleVersion: tick, stageSize: size, animateViewportTo, hostRef,
       })
       return null
     }
-    const render = (width: number) => {
+    let tick = 0
+    const render = (width: number, next?: GenerationCanvasNode) => {
       size.width = width
-      renderer.render(React.createElement(Host, { width }))
+      if (next) {
+        nodes = [next]
+        useGenerationCanvasStore.setState({ nodes })
+      }
+      renderer.render(React.createElement(Host, { tick: tick++ }))
       renderer.flushPassiveEffects()
       return current.hint
     }
+    return { render, animateViewportTo, go: () => current.goToArrivals(), close: () => renderer.close() }
+  }
+
+  it('offers a single reveal when the assistant makes an already selected composer unreachable, without moving the canvas', () => {
+    const { render, animateViewportTo, go, close } = mountCard(
+      { id: 'shot', kind: 'image', title: 'Shot', categoryId: 'shots', position: { x: 436, y: 210 } },
+      { width: 1212, height: 845 }, { x: 0, y: 0, zoom: 1 },
+    )
     try {
       expect(render(1212)).toBeNull()
       expect(render(814)).toMatchObject({ kind: 'composer', direction: 'right', nodeIds: ['shot'] })
       expect(animateViewportTo).not.toHaveBeenCalled()
       expect(render(1212)).toBeNull()
       expect(render(814)).toMatchObject({ kind: 'composer', direction: 'right' })
-      current.goToArrivals()
+      go()
       expect(animateViewportTo).toHaveBeenCalledTimes(1)
       expect(render(814)).toBeNull()
     } finally {
-      renderer.close()
+      close()
+      vi.unstubAllGlobals()
+    }
+  })
+
+  const wide: GenerationCanvasNode = {
+    id: 'follow', kind: 'video', title: 'Shot', categoryId: 'shots', position: { x: 545, y: 80 },
+    size: { width: 330, height: 191 }, meta: { aspect_ratio: '16:9' },
+  }
+  const portrait = { ...wide, ...buildAspectRatioNodePatch(wide, { aspect_ratio: '9:16' }, 9 / 16) }
+
+  it('offers one click to reveal the top of the selected video when a portrait frame grows it upward', () => {
+    // At 77% the bottom stays fixed. The full composer remains visible even when the title crosses the top.
+    const viewport = { x: 318, y: 12, zoom: 0.77 }
+    const size = { width: 1372, height: 872 }
+    const { render, animateViewportTo, go, close } = mountCard(wide, size, viewport)
+    try {
+      expect(render(size.width)).toBeNull()
+      expect(render(size.width, portrait)).toMatchObject({ kind: 'composer', direction: 'up', cardTop: true, nodeIds: ['follow'] })
+      expect(animateViewportTo).not.toHaveBeenCalled()
+      go()
+      expect(animateViewportTo).toHaveBeenCalledTimes(1)
+      const [zoom, offset] = animateViewportTo.mock.calls[0]!
+      expect(zoom).toBe(viewport.zoom)
+      expect((portrait.position.y - 34) * zoom + offset.y).toBeGreaterThanOrEqual(0)
+      expect((portrait.position.y + portrait.size!.height + 14) * zoom + offset.y + 216).toBeLessThanOrEqual(size.height)
+      expect(render(size.width)).toBeNull()
+      // After dismissal, panning away or moving a card doesn't re-arm the hint.
+      viewport.y -= 20
+      expect(render(size.width)).toBeNull()
+      expect(render(size.width, { ...portrait, position: { ...portrait.position, y: portrait.position.y - 1 } })).toBeNull()
+      expect(animateViewportTo).toHaveBeenCalledTimes(1)
+    } finally {
+      close()
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it.each([
+    { scenario: 'the title was already above the stage', y: -80, zoom: 0.77, height: 872, side: null },
+    { scenario: 'even minimum zoom cannot fit the entire card', y: 0, zoom: 0.2, height: 288, side: null },
+    { scenario: 'the generation panel also overflows', y: 12, zoom: 0.77, height: 380, side: 'down' },
+  ])('keeps the current behavior when $scenario', ({ y, zoom, height, side }) => {
+    const { render, animateViewportTo, close } = mountCard(wide, { width: 1372, height }, { x: 318, y, zoom })
+    try {
+      expect(render(1372)).toBeNull()
+      const hint = render(1372, portrait)
+      if (side) expect(hint).toMatchObject({ kind: 'composer', direction: side, cardTop: false })
+      else expect(hint).toBeNull()
+      expect(animateViewportTo).not.toHaveBeenCalled()
+    } finally {
+      close()
       vi.unstubAllGlobals()
     }
   })
