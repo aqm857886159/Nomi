@@ -25,7 +25,7 @@ import { storyboardLaunchMessage } from '../generationCanvas/agent/storyboardLau
 import { useWorkbenchStore } from '../workbenchStore'
 import { useAgentReferenceMentions } from './resident/useAgentReferenceMentions'
 import { useComposerAttachments, COMPOSER_ATTACHMENT_ACCEPT } from './composer/useComposerAttachments'
-import { useResidentActivityStore } from './residentActivity'
+import { useReportResidentActivity, useResidentActivityStore } from './residentActivity'
 import { focusComposerEditor, requestResidentComposerFocus, useResidentComposerFocusRequest } from './residentComposerFocus'
 import { TimelineAgentReceiptEffect } from './resident/TimelineAgentReceiptEffect'
 import { useEditingCard, useTimelineAgentEditHighlight } from './resident/timelineAgentSurface'
@@ -320,16 +320,13 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
 
   // 收起后那颗状态点读的是同一份判据（`residentActivity` 只是它的投影口，
   // 图标条不在这棵子树里，够不着回合状态）。
-  const publishActivity = useResidentActivityStore((state) => state.setResidentActivity)
   const activityTone = data.running
     ? 'bg-nomi-accent'
     : data.primaryPending ? 'bg-nomi-warning' : 'bg-nomi-ink-30'
   const activityLabel = data.running
     ? labels.queue.running
     : data.primaryPending ? t('agentPanelV4.waitingApproval') : t('agentPanelV4.ready')
-  React.useEffect(() => {
-    publishActivity(activityTone, activityLabel)
-  }, [activityLabel, activityTone, publishActivity])
+  useReportResidentActivity(activityTone, activityLabel, data.flow.length > 0)
 
   /**
    * 收起后 logo 上叠的那一格（2026-09-06 用户改）。

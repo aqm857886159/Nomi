@@ -6,6 +6,7 @@
 //   ②「agent发送的时候……他不会自动滑动，而是卡在我的位置上，导致我还得自己滑右侧的滚轮才能看到下面」
 // 协调 2026-11-09 定的行为：切换对话总落到底；收起 / 展开还原到原位；人往上翻着时不被拽；发送就回到底；
 // 往上翻着时出现「回到最新」按钮，点了回到底并继续跟。
+// 2026-12-27 加：正聊着切到「生成」，对话跟过去、画布同一帧铺好；没聊过、或在画布上亲手收过，画布全宽。
 //
 // 每条检查都记下来、不在第一条红上停：修之前在 main 上跑，要看清哪几条红（证明复现了用户说的），
 // 修之后同一条走查全绿。和用户那次的差别：用户用的是真模型，这里是本机假模型按固定节奏吐字。
@@ -16,7 +17,7 @@ import path from 'node:path'
 import { clickOrFail, expect, expectAbsent, proveProbe, screenshotSettled } from './_assert.mjs'
 import { FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
 import {
-  ASSISTANT_MESSAGE, COLLAPSE_BUTTON, COLLAPSED_DOCK, COMPOSER, CREATION_PANEL, HISTORY_BUTTON, THREAD_MENU, USER_BUBBLE, V4_FLOW,
+  ASSISTANT_MESSAGE, CANVAS_PANEL, COLLAPSE_BUTTON, COLLAPSED_DOCK, COMPOSER, CREATION_PANEL, HISTORY_BUTTON, THREAD_ROW, USER_BUBBLE, V4_FLOW,
   chooseAssistantModel, createRuntimeWalk, expandResidentPanel, newConversation, sendCreation, waitForV4TurnIdle,
 } from './agent-runtime-walk-support.mjs'
 import { uiText } from './full-walk/invariants.mjs'
@@ -108,16 +109,11 @@ try {
     await sendCreation(win, `${marker}：写下一段分镜说明`)
     await waitForV4TurnIdle(win, { panel: CREATION_PANEL, settledBy: panel.locator(ASSISTANT_MESSAGE).filter({ hasText: `${marker} 第 8 段` }).last() })
   }
-  const threadRows = (locale) => win.locator(`${THREAD_MENU} > div:has(> button[aria-label="${uiText(locale, 'agentResident.removeThread')}"])`)
   /** 切到另一条对话（只有两条：点没高亮的那一行），等它的标记出现在流里。 */
-  const switchThread = async (locale, toMarkerPrefix) => {
+  const switchThread = async (toMarkerPrefix) => {
     await clickOrFail(win.locator(`${CREATION_PANEL} ${HISTORY_BUTTON}`), '打开会话列表')
-    const rows = threadRows(locale)
-    await expect(rows).toHaveCount(2)
-    const classes = await rows.evaluateAll((nodes) => nodes.map((node) => String(node.className)))
-    const inactive = classes.findIndex((name) => !name.includes('bg-nomi-accent-soft'))
-    if (inactive < 0) throw new Error(`会话列表里两行都高亮着：${JSON.stringify(classes)}`)
-    await clickOrFail(rows.nth(inactive).locator('button').first(), `切到 ${toMarkerPrefix} 那条对话`)
+    await expect(win.locator(THREAD_ROW)).toHaveCount(2)
+    await clickOrFail(win.locator(THREAD_ROW).locator('button:not([aria-current])').filter({ hasText: toMarkerPrefix }), `按名字切到 ${toMarkerPrefix} 那条对话`)
     await expect(panel.locator(USER_BUBBLE).filter({ hasText: toMarkerPrefix }).first()).toBeAttached({ timeout: stationTimeout({ operations: 2 }) })
   }
   /** 挂载时可能还没执行滚到底的 RAF。保留初值，逐帧检查 250ms 内落底且不回弹，1 秒时复核。 */
@@ -185,18 +181,18 @@ try {
   /** 一轮：切线程落点（A→B→A，离开 B 时人翻在半路）、收起 / 展开还原、往上翻时不被拽 + 回到最新、流式跟随、往上翻着发送回到底。 */
   async function round(locale, label) {
     // ① 切线程落点。当前在 B 的底部。
-    await switchThread(locale, 'CF-A-')
+    await switchThread('CF-A-')
     const toA = await landing()
     record(label, 'switch-B-to-A-lands-at-bottom', landedAtBottom(toA), toA)
     await shot(`${label}-switch-to-A`)
-    await switchThread(locale, 'CF-B-')
+    await switchThread('CF-B-')
     const toB = await landing()
     record(label, 'switch-A-to-B-lands-at-bottom', landedAtBottom(toB), toB)
     await shot(`${label}-switch-to-B`)
     // 离开 B 时人正翻在半路：切回 A 仍要落到底（不把 B 的「我在读」带过去）。
     await wheel(-1200)
     const leftB = await geometry()
-    await switchThread(locale, 'CF-A-')
+    await switchThread('CF-A-')
     const backToA = await landing()
     record(label, 'switch-back-to-A-after-reading-B-midway-lands-at-bottom', landedAtBottom(backToA), { leftBGap: leftB.gap, ...backToA })
     await shot(`${label}-switch-back-to-A`)
@@ -320,7 +316,7 @@ try {
   const reloaded = await landing()
   record('en-dark', 'reload-lands-at-bottom', landedAtBottom(reloaded), reloaded)
   // 当前是 A；round 先切到 A 要求在 B，先切一次 B。
-  await switchThread('en', 'CF-B-')
+  await switchThread('CF-B-')
   await round('en', 'en-dark')
 
   // 另两种组合只拍按钮：中文暗色、英文亮色。
@@ -340,6 +336,50 @@ try {
     record(label, 'jump-latest-appears-when-scrolled-up', shown, {})
     await shot(`${label}-scrolled-up-jump-latest`)
   }
+
+  // ⑤ 正聊着切到「生成」：对话跟过来，画布每一帧都和右边那栏（或窗边）贴着，不露一条空底。
+  /** 点一下，逐帧记画布右边到「右边那栏的左缘 / 内容区右缘」还差多少；只记画布露着的帧。 */
+  const canvasSeams = async (act) => {
+    await win.evaluate(() => {
+      const samples = []
+      window.__cfSeam = { samples, stop: false }
+      const tick = () => {
+        const canvas = document.querySelector('.workbench-generation__surface')?.getBoundingClientRect()
+        const pane = document.querySelector('.workbench-generation [data-assistant-pane]')?.getBoundingClientRect()
+        const edge = document.querySelector('.workbench-generation')?.getBoundingClientRect().right
+        if (canvas?.width) samples.push(Math.round((pane?.width ? pane.left : edge) - canvas.right))
+        if (!window.__cfSeam.stop) requestAnimationFrame(tick)
+      }
+      requestAnimationFrame(tick)
+    })
+    await act()
+    await win.waitForTimeout(700)
+    const samples = await win.evaluate(() => { window.__cfSeam.stop = true; return window.__cfSeam.samples })
+    return { frames: samples.length, widest: Math.max(...samples) }
+  }
+  const tab = (key) => win.getByRole('button', { name: uiText('en', key), exact: true })
+  const canvasPanel = win.locator(CANVAS_PANEL)
+  const flush = (seam) => seam.frames > 10 && seam.widest <= 1
+  // 画布第一次打开要现拉，先进一次再量；没聊过的新对话也在这一次看：画布全宽，右下站着纸人。
+  await newConversation(win, CREATION_PANEL)
+  await expect(panel.locator(USER_BUBBLE)).toHaveCount(0)
+  await clickOrFail(tab('workspace.generationTab'), '没聊过就去画布')
+  await expect(win.locator('.generation-canvas-v2__stage')).toBeVisible({ timeout: stationTimeout({ operations: 2 }) })
+  record('canvas', 'nothing-said-yet-keeps-the-canvas-full-width', await canvasPanel.count() === 0, {})
+  await shot('canvas-nothing-said', win)
+  await clickOrFail(tab('workspace.creationTab'), '回创作区')
+  await switchThread('CF-A-')
+  const carried = await canvasSeams(() => clickOrFail(tab('workspace.generationTab'), '正聊着切到画布'))
+  await expect(canvasPanel.locator(USER_BUBBLE).filter({ hasText: 'CF-A-' }).first(), '正聊着切到画布，对话没有跟过来').toBeVisible()
+  record('canvas', 'canvas-meets-the-panel-on-every-frame', flush(carried), carried)
+  await shot('canvas-conversation-comes-along', win)
+  const closed = await canvasSeams(() => clickOrFail(canvasPanel.locator(COLLAPSE_BUTTON), '在画布上收起'))
+  record('canvas', 'canvas-fills-the-frame-the-panel-leaves', flush(closed), closed)
+  await clickOrFail(tab('workspace.creationTab'), '再回创作区')
+  await clickOrFail(tab('workspace.generationTab'), '收过之后再去画布')
+  await expect(win.locator('.generation-canvas-v2__stage')).toBeVisible()
+  record('canvas', 'closed-by-hand-stays-closed', await canvasPanel.count() === 0, {})
+  await shot('canvas-closed-by-hand', win)
 
   walk.report.checks = checks
   const red = checks.filter((entry) => !entry.pass)
