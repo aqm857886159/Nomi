@@ -16,7 +16,9 @@ import {
   resolveMcpHttpPort,
 } from './mcpHttpEndpoint'
 import { builtinMcpClientConfigPath } from './mcpDetectedClients'
-import { parseJsonConfig, readText } from './hostConfigWrite'
+import fs from 'node:fs'
+import { z } from 'zod'
+import { parseJsonConfig } from './hostConfigWrite'
 import { MCP_CLIENT_ENV, MCP_CLIENT_PROOF_ENV, verifyMcpClient } from './security'
 import { MCP_CLIENT_REGISTRY, isBuiltinMcpClient } from '../shared/mcpClientRegistry'
 
@@ -68,84 +70,243 @@ export type RawNomiEntry = {
   type?: string
 }
 
-function stringRecord(value: unknown): Record<string, string> | undefined {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
-  const out: Record<string, string> = {}
-  for (const [k, v] of Object.entries(value as Record<string, unknown>)) if (typeof v === 'string') out[k] = v
-  return out
+// A document keeps its complete comparison value separate from the transport projection.
+// The edit closes over precisely the source that produced both.
+export type NomiDocument = {
+  raw: RawNomiEntry | null
+  identity: unknown
+  replace(entry: StdioShape | string | null): string
 }
 
-function jsonNomiEntry(text: Buffer | string | null): RawNomiEntry | null | 'unreadable' {
+const strings = z.record(z.string())
+const entryFields = z.object({
+  command: z.string().optional(), args: z.array(z.string()).optional(), env: strings.optional(),
+  url: z.string().optional(), headers: strings.optional(), type: z.string().optional(),
+})
+
+function jsonDocument(text: Buffer | string | null): NomiDocument | null {
   const config = parseJsonConfig(text)
-  if (!config) return 'unreadable'
-  const servers = config.mcpServers
-  const entry = servers && typeof servers === 'object' && !Array.isArray(servers) ? (servers as Record<string, unknown>)[SERVER_NAME] : undefined
-  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return null
-  const record = entry as Record<string, unknown>
-  const raw: RawNomiEntry = {}
-  if (typeof record.command === 'string') raw.command = record.command
-  if (Array.isArray(record.args)) raw.args = record.args.filter((a): a is string => typeof a === 'string')
-  if (record.env !== undefined) raw.env = stringRecord(record.env) ?? {}
-  if (typeof record.url === 'string') raw.url = record.url
-  if (record.headers !== undefined) raw.headers = stringRecord(record.headers) ?? {}
-  if (typeof record.type === 'string') raw.type = record.type
-  return raw
+  if (!config) return null
+  const servers = config.mcpServers === undefined ? {} : config.mcpServers
+  if (!servers || typeof servers !== 'object' || Array.isArray(servers)) return null
+  const parsed = entryFields.optional().safeParse((servers as Record<string, unknown>)[SERVER_NAME])
+  if (!parsed.success) return null
+
+  // Validate the ordinary values above. Raw numeric tokens are objects, so they
+  // must never pass the object checks for mcpServers, nomi, env or headers.
+  let exact: Record<string, unknown>
+  try {
+    const json = JSON as JSON & { rawJSON(source: string): unknown }
+    exact = text === null ? {} : JSON.parse(String(text), (_, value: unknown, context?: { source?: string }) => {
+      if (typeof value !== 'number') return value
+      if (!context?.source) throw new Error('Missing JSON number source')
+      return json.rawJSON(context.source)
+    })
+  } catch { return null }
+  const table = (exact.mcpServers ?? {}) as Record<string, unknown>
+  return {
+    raw: parsed.data ?? null, identity: table[SERVER_NAME] ?? null,
+    replace(next) {
+      if (next === null) delete table[SERVER_NAME]
+      else table[SERVER_NAME] = next
+      exact.mcpServers = table
+      return JSON.stringify(exact, null, 2)
+    },
+  }
 }
 
-const CODEX_HEADER = /^\s*\[\s*mcp_servers\s*\.\s*(?:nomi|"nomi"|'nomi')\s*\]\s*(?:#.*)?$/
-
-function tomlUnescape(value: string): string {
-  return value.replace(/\\"/g, '"').replace(/\\\\/g, '\\')
+// Codex source edits are limited to explicit Nomi tables. Skip comments, strings
+// (including multi-line strings) and nested array values before looking for headers.
+// Keep offsets into the original JS string so BOM, CRLF and neighboring bytes survive.
+type CodexSpan = { start: number; end: number; body: string; eq: number }
+function codexStatements(source: string): CodexSpan[] | null {
+  const spans: CodexSpan[] = []
+  let start = source.startsWith('\uFEFF') ? 1 : 0
+  let quote = ''
+  const closing: string[] = []
+  let comment = -1
+  let equals = -1
+  for (let i = start; i <= source.length; i++) {
+    const c = source[i]
+    if (quote) {
+      if (quote[0] === '"' && c === '\\') { i++; continue }
+      if (quote.length === 1 && c === '\n') return null
+      if (source.startsWith(quote, i)) {
+        i += quote.length - 1
+        if (quote.length === 3) {
+          // TOML multiline strings can end in one or two literal quote characters.
+          if (source[i + 1] === c) i++
+          if (source[i + 1] === c) i++
+          if (source[i + 1] === c) return null
+        }
+        quote = ''
+      }
+      continue
+    }
+    if (c === '\n' || i === source.length) {
+      if (!closing.length) {
+        const body = source.slice(start, comment < 0 ? i : comment).trim()
+        const end = Math.min(i + 1, source.length)
+        const eq = equals < 0 ? -1 : source.slice(start, equals).trimStart().length
+        if (body) spans.push({ start, end, body, eq })
+        equals = -1
+        start = end
+      }
+      comment = -1
+    } else if (comment < 0) {
+      if (c === '#') comment = i
+      else if (c === '=' && equals < 0 && !closing.length) equals = i
+      else if (c === '"' || c === "'") {
+        quote = source.startsWith(c.repeat(3), i) ? c.repeat(3) : c
+        i += quote.length - 1
+      } else if (c === '[' || c === '{') closing.push(c === '[' ? ']' : '}')
+      else if ((c === ']' || c === '}') && closing.pop() !== c) return null
+    }
+  }
+  return quote || closing.length ? null : spans
 }
 
-function tomlInlineTable(body: string, key: string): Record<string, string> | undefined {
-  const inner = body.match(new RegExp(`^\\s*${key}\\s*=\\s*\\{(.*)\\}\\s*$`, 'm'))?.[1]
-  if (inner === undefined) return undefined
-  const out: Record<string, string> = {}
-  for (const m of inner.matchAll(/"?([A-Za-z0-9_-]+)"?\s*=\s*"((?:[^"\\]|\\.)*)"/g)) out[m[1]] = tomlUnescape(m[2])
-  return out
+function codexString(token: string): string {
+  if (/^'[^'\r\n]*'$/.test(token)) return token.slice(1, -1)
+  if (token[0] === '"') {
+    const value: unknown = JSON.parse(token)
+    if (typeof value === 'string') return value
+  }
+  throw new Error('Unsupported Codex string')
 }
 
-/** Codex：只读我们写的那种块（[mcp_servers.nomi] 到下一个表头为止）；用户手改成子表的 env / headers 不收。 */
-function codexNomiEntry(text: string): RawNomiEntry | null {
-  const lines = text.split('\n')
-  const start = lines.findIndex((line) => CODEX_HEADER.test(line))
-  if (start < 0) return null
-  const rest = lines.slice(start + 1)
-  const end = rest.findIndex((line) => /^\s*\[/.test(line))
-  const body = (end < 0 ? rest : rest.slice(0, end)).join('\n')
-  const raw: RawNomiEntry = {}
-  const command = body.match(/^\s*command\s*=\s*"((?:[^"\\]|\\.)*)"\s*$/m)?.[1]
-  if (command !== undefined) raw.command = tomlUnescape(command)
-  const argsRaw = body.match(/^\s*args\s*=\s*\[(.*)\]\s*$/m)?.[1]
-  if (argsRaw !== undefined) raw.args = [...argsRaw.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => tomlUnescape(m[1]))
-  const env = tomlInlineTable(body, 'env')
-  if (env) raw.env = env
-  const url = body.match(/^\s*url\s*=\s*"((?:[^"\\]|\\.)*)"\s*$/m)?.[1]
-  if (url !== undefined) raw.url = tomlUnescape(url)
-  const headers = tomlInlineTable(body, 'http_headers')
-  if (headers) raw.headers = headers
-  return raw
+function codexKey(key: string): string[] {
+  const parts: string[] = []
+  const part = /\s*("(?:[^"\\\r\n]|\\.)*"|'[^'\r\n]*'|[\w-]+)\s*(\.|$)/y
+  while (part.lastIndex < key.length) {
+    const m = part.exec(key)
+    if (!m || (m[2] && part.lastIndex === key.length)) throw new Error('Ambiguous Codex key')
+    parts.push(/^[\w-]+$/.test(m[1]) ? m[1] : codexString(m[1]))
+  }
+  if (!parts.length) throw new Error('Missing Codex key')
+  return parts
 }
 
-/** 从一份配置字节里读 Nomi 那一条：没有 → null；JSON 坏了 → 'unreadable'（不许写）。写入门与读路径用同一个解析。 */
-export function parseNomiEntry(format: 'json' | 'toml', text: Buffer | string | null): RawNomiEntry | null | 'unreadable' {
-  if (format === 'toml') return codexNomiEntry(text === null ? '' : String(text))
-  return jsonNomiEntry(text)
+// Only the string maps emitted by the launcher and the historical HTTP writer.
+function codexMap(value: string): Record<string, string> {
+  if (!value.startsWith('{') || !value.endsWith('}')) throw new Error('Expected inline table')
+  const inner = value.slice(1, -1).trim()
+  const pair = /\s*("[\w-]+"|'[\w-]+'|[\w-]+)\s*=\s*("(?:[^"\\]|\\.)*"|'[^']*')\s*(?:,|$)/y
+  const result: Record<string, string> = Object.create(null)
+  while (pair.lastIndex < inner.length) {
+    const match = pair.exec(inner)
+    if (!match) throw new Error('Unsupported Codex environment')
+    const [key] = codexKey(match[1])
+    if (key in result) throw new Error('Duplicate Codex key')
+    result[key] = codexString(match[2])
+  }
+  return result
 }
 
-/** 内置宿主当前配置文件里 Nomi 那一条（读路径用；写路径在锁里用同一个 parseNomiEntry 解析它读到的那份字节）。 */
+function codexDocument(source: string): NomiDocument | null {
+  const spans = codexStatements(source)
+  if (!spans) return null
+  const owned: CodexSpan[] = []
+  const fields: Record<string, unknown> = Object.create(null)
+  let section: string[] = []
+  let parent = false
+  try {
+    for (const span of spans) {
+      const { body } = span
+      if (body.startsWith('[')) {
+        const array = body.startsWith('[[')
+        if (!body.endsWith(array ? ']]' : ']')) return null
+        section = codexKey(array ? body.slice(2, -2) : body.slice(1, -1))
+        if (section[0] !== 'mcp_servers' || section[1] !== SERVER_NAME) continue
+        if (array || section.length > 3) return null
+        if (section.length === 2) {
+          if (parent) return null
+          parent = true
+        } else {
+          const key = section[2]
+          if ((key !== 'env' && key !== 'http_headers') || key in fields) return null
+          fields[key] = Object.create(null)
+        }
+      } else {
+        const { eq } = span
+        if (eq < 1) return null
+        const keys = codexKey(body.slice(0, eq))
+        const full = [...section, ...keys]
+        if (full[0] !== 'mcp_servers') continue
+        // Inline / dotted definitions outside the owned family cannot be removed as a block.
+        if (full.length === 1) return null
+        if (full[1] !== SERVER_NAME) continue
+        if (section.length < 2 || keys.length !== 1) return null
+        const [key] = keys
+        const row = section.length === 3 ? fields[section[2]] as Record<string, unknown> : fields
+        if (key in row) return null
+        const value = body.slice(eq + 1).trim()
+        if (!value) return null
+        if (section.length === 3 || ['command', 'url', 'type'].includes(key)) row[key] = codexString(value)
+        else if (key === 'args') {
+          // The emitted list uses double-quoted strings. TOML permits one
+          // trailing comma after the last argument. Keep the original identity.
+          const list = value.slice(0, -1).trimEnd()
+          const beforeComma = list.slice(0, -1).trimEnd()
+          const trailing = value.endsWith(']') && list.endsWith(',') && beforeComma.endsWith('"')
+          row[key] = JSON.parse(trailing ? beforeComma + ']' : value)
+        } else if (key === 'env' || key === 'http_headers') row[key] = codexMap(value)
+        else row[key] = value
+      }
+      owned.push(span)
+    }
+  } catch { return null }
+  if (owned.length && !parent) return null
+  const parsed = entryFields.safeParse({ ...fields, headers: fields.http_headers })
+  if (!parsed.success) return null
+  return {
+    raw: parent ? parsed.data : null,
+    identity: parent ? owned.map(({ body }) => body) : null,
+    replace(next) {
+      const eol = source.includes('\r\n') ? '\r\n' : '\n'
+      const block = typeof next === 'string' ? next.replace(/\n/g, eol) : ''
+      if (!owned.length) {
+        const join = source && source !== '\uFEFF' && !source.endsWith('\n') ? eol : ''
+        return source + join + block
+      }
+      let result = ''
+      let last = 0
+      for (const { start, end } of owned) {
+        result += source.slice(last, start)
+        // Insert at the last removed statement. Each following foreign table
+        // therefore stays outside Nomi even when its env table was noncontiguous.
+        if (end === owned[owned.length - 1].end) {
+          result += end === source.length && !source.endsWith('\n') ? block.replace(/\r?\n$/, '') : block
+        }
+        last = end
+      }
+      return result + source.slice(last)
+    },
+  }
+}
+
+export function parseNomiDocument(format: 'json' | 'toml', text: Buffer | string | null): NomiDocument | null {
+  if (Buffer.isBuffer(text) && !Buffer.from(text.toString()).equals(text)) return null
+  if (format === 'json') return jsonDocument(text)
+  return codexDocument(text === null ? '' : String(text))
+}
+
+export function readNomiDocument(format: 'json' | 'toml', target: string): NomiDocument | null {
+  let bytes: Buffer | null = null
+  try {
+    bytes = fs.readFileSync(target)
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') return null
+  }
+  return parseNomiDocument(format, bytes)
+}
+
 export function readNomiEntry(client: string): RawNomiEntry | null | 'unreadable' {
   if (!isBuiltinMcpClient(client)) return null
   const target = builtinMcpClientConfigPath(client)
   if (!target) return null
-  const format = MCP_CLIENT_REGISTRY[client].format
-  return parseNomiEntry(format, format === 'toml' ? readText(target) : jsonTextOrNull(target))
-}
-
-function jsonTextOrNull(target: string): string | null {
-  const text = readText(target)
-  return text === '' ? null : text
+  const doc = readNomiDocument(MCP_CLIENT_REGISTRY[client].format, target)
+  return doc ? doc.raw : 'unreadable'
 }
 
 // ── 所有权：这一条走哪种传输、是不是 Nomi 生成的 ─────────────────────────

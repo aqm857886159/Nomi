@@ -10,12 +10,8 @@
 import { describe, expect, it } from "vitest";
 
 import { createModuleRegistry } from "./moduleRegistry";
-import {
-  ContractCompilationError,
-  GENERATION_PLANNING_HINT_KEYS,
-  compileExecutionContract,
-  type PlanCandidate,
-} from "./executionContract";
+import { ContractCompilationError, compileExecutionContract, type PlanCandidate } from "./executionContract";
+import { GENERATION_PLANNING_HINT_KEYS } from "./generationPlanningParameters";
 import { videoRecommendationInput } from "./mcpGenerationVideoResolve";
 import { requestedVideoDurationSeconds } from "./semanticGenerationCandidate";
 import type { ModuleManifest } from "./moduleManifest";

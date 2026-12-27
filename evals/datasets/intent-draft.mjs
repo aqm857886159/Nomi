@@ -27,8 +27,8 @@ export const requiresSpendOptIn = true;
 
 /**
  * 每条大概花多少 token（只算 Agent 大脑；生成不发）。依据：一个起草回合通常 2–4 次模型请求
- * （list_models / add_shots / 回复），每次输入受 electron/agentLane/laneContextBudget.mts 的 laneCompactionSettings 约束：
- * 只看模型的窗口，百万窗口的 36 万处整理，加越线那一趟的 2 万余量，约 38 万；窗口小的更少（没登记窗口的按 12.8 万算）。
+ * （list_models / add_shots / 回复），每次输入受 electron/agentLane/laneContextMeter.mts 的 laneContextLimits 约束：
+ * 自动整理的窗口最多当 40 万，80% 就是 32 万，加越线那一趟读回来的，按 38 万报；窗口小的更少（没登记窗口的按 12.8 万算）。
  * 上限按最大的那种报。常见值是估算、未实测（unverified），首次真跑后用 scores.json 的 tokensTotal 更新。
  */
 export const TOKEN_ESTIMATE = Object.freeze({

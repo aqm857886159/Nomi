@@ -152,7 +152,7 @@ export default function GenerationWorkspace({
           {/* 格子里除灯箱以外的一切都住这一层（不占盒子，布局与命中照旧以格子为准）；灯箱 portal 到格子本身、在它外面，所以盖着时只有它能点。 */}
           <div ref={setPageLayerHost} className="contents" inert={canvasCovered} data-generation-canvas-content>
             {/* 「画布 | 列表」：画布始终挂着（落地宿主跟着它常驻、视口不重算），列表开着时画布只是不可见、不可交互。 */}
-            <div {...workspaceInputAttributes(active && !listOpen)} className={cn('absolute inset-0', listOpen && 'invisible [content-visibility:hidden]')} inert={listOpen} data-generation-canvas-surface>
+            <div {...workspaceInputAttributes(active && !listOpen)} className={cn('absolute inset-0', !listOpen && '[&_.generation-canvas-v2-toolbar]:[anchor-name:--canvas-add]', listOpen && 'invisible [content-visibility:hidden]')} inert={listOpen} data-generation-canvas-surface>
               {canvas}
             </div>
             {listOpen ? (
@@ -162,13 +162,13 @@ export default function GenerationWorkspace({
                 </React.Suspense>
               </div>
             ) : null}
-            {/* 时间轴展开时的迷你画面窗与收起态 Agent 胶囊共用右下角列，上下叠放。 */}
-            <div className="pointer-events-none absolute right-4 bottom-4 z-[8] flex flex-col items-end gap-2" data-generation-corner-column>
+            {/* 只把加节点条右边的空当给纸人。小画面窗始终在上面，宽度不跟空当一起缩。 */}
+            <div className="pointer-events-none absolute right-3 bottom-0 z-[8] left-[anchor(--canvas-add_right,0px)] flex flex-col items-end gap-2 [&>button]:w-max" data-generation-corner-column>
               {active && !timelineCollapsed ? <TimelineMiniPreview active={active} /> : null}
-              {/* 底边那一行的右格：收起的 Nomi 和底边条齐平，小画面窗永远在这一行上面。 */}
-              <div ref={agentCornerRef} className="flex h-10 items-center" data-generation-agent-corner-slot />
+              {/* 底边保留工具条的 16 + 40 高和 8 间隙。纸人连同状态文字放不下时整体往上让，工具条不动。 */}
+              <div ref={agentCornerRef} className="flex w-full flex-wrap-reverse items-start justify-end gap-y-2 before:h-14 before:w-2 before:flex-none before:content-[''] [&>button]:w-max [&>button]:flex-none" data-generation-agent-corner-slot />
             </div>
-            {/* Agent 浮窗住这一层（外壳的 ShellAgentHost portal 进来；收起时入口在顶栏，这里什么都不挂）。 */}
+            {/* Agent 浮窗挂在独立层，收起后由顶栏或右下角纸人叫回。 */}
             <div ref={agentLayerRef} className="pointer-events-none absolute inset-0 z-[60]" data-generation-agent-layer />
             {/* 窄窗口里点了聊天里的指向元素、对话收起之后：底部正中「回到对话」（NodePointer 板 pointer.narrow.back）。 */}
             <NodePointerReturnDock surface="generation" />

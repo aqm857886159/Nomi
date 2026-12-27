@@ -283,7 +283,7 @@ async function loadAdapter() {
 }
 async function loadToolSurface() {
   const { MCP_TOOL_RESOLVER } = await import("../capabilityCore/mcpToolCatalog");
-  const { validateToolArguments } = await import("../capabilityCore/mcpProtocol");
+  const { validateToolArguments } = await import("../capabilityCore/mcpInputValidationDetails");
   const { dispatch } = await import("../capabilityCore/dispatcher");
   const { relayDeclaration } = await import("../../tests/ux/_relayVideoFixture.mjs");
   return { MCP_TOOL_RESOLVER, validateToolArguments, dispatch, relayDeclaration };

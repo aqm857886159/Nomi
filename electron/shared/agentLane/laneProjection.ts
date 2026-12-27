@@ -20,7 +20,7 @@
 //
 // 对照今天：`agentPanelV4Projection.sortedItems()` 拿 `createdAt` 加数组下标排一遍，
 // 是因为宿主那边的记录本来就没有可信顺序。那个 `sort` 在阶段 4 会被整个删掉。
-import type { AssistantMessage, Usage } from '@earendil-works/pi-ai';
+import type { AssistantMessage, JsonValue, Usage } from '@earendil-works/pi-ai';
 import type { LaneSnapshot } from './laneSnapshotTypes.js';
 
 export type { LaneSnapshot } from './laneSnapshotTypes.js';
@@ -28,11 +28,11 @@ import { draftInputFromMessage, isLaneInputMessage } from './laneInputMessage.js
 import type { NomiPricingBasis } from './laneModelConfig.js';
 import { LANE_LEGACY_NOTE, LANE_LEGACY_COMPLETE_NOTE, LANE_LEGACY_TOOLS_NOTE, LANE_RETIRED_TASK_NOTE, laneLegacyFacts } from './laneLegacyNote.js';
 import {
-  type LaneAttachmentResolver, type LaneMetric, type LanePart, type LanePendingApproval, type LaneProjection,
+  type LaneAttachmentResolver, type LaneContextUsage, type LaneMetric, type LanePart, type LanePendingApproval, type LaneProjection,
   type LaneWorkspaceProjection,
   type LaneQueueKind, type LaneQueuedMessage, type LaneThinking, type LaneThinkingLevel,
   type LaneToolMeta, type ToolCall, type ToolCallContent, type ToolKind,
-  withLaneToolMeta,
+  laneTidyAtOf, withLaneToolMeta,
 } from './laneContracts.js';
 import { laneToolNextActionOf } from './laneToolNextAction.js';
 import { laneToolFailureOf, type LaneToolPublicFailure } from './laneToolFailureEnvelope.js';
@@ -130,12 +130,8 @@ export interface LaneModelFacts {
   readonly supportedThinkingLevels: readonly LaneThinkingLevel[];
   /** 目录声明的计费三态。**不从 `model.cost` 反推**——那份全零同时长得像三件事。 */
   readonly pricing: NomiPricingBasis;
-  /**
-   * 上下文窗口。只收**显式声明**的那个：`createNomiProvider` 为了满足 pi 的类型给了 128k 兜底，
-   * 拿它当分母会画出一个我们没量过的百分比（2026-09-06 打包版实测：真实目录里的对话模型
-   * 一个都没写 contextWindow）。
-   */
-  readonly contextWindow?: number;
+  /** 这段对话占了多少，由 `laneContextMeter` 量好交进来。不传 = 没有一段对话可量（一次性调用、旧对话搬家）。 */
+  readonly context?: LaneContextUsage;
   /**
    * 这条出错的助手消息算不算「瞬时」（断线 / 超时 / 限流 / 5xx，值得再试一次）。
    * **由调用方喂 pi 导出的 `isRetryableAssistantError`**：同一个事实 pi 已经有一张表，这里不再抄第二张；
@@ -180,49 +176,30 @@ function recoveredErrorEntryIds(entries: readonly LaneSnapshot['transcript'][num
 const KNOWN = (value: number): LaneMetric => ({ state: 'known', value });
 
 /**
- * 上下文占用 + 推理 token，从**转录本身**取。
- *
- * 为什么不能用 `snapshot.stats.usage`：那是**会话累计**（`SessionStats.usage`），累加会随聊天
- * 次数一路涨到超过窗口；而且它在并的时候把 `reasoning` 丢掉了（pi `core/usage-totals.js`）。
- * 每条助手消息自己带着那次请求的 `usage`（`pi-ai` `AssistantMessage.usage`），走一遍转录就都有了。
- *
- * 「刚压缩完」的判据是**位置**不是内容：压缩条目出现在最后一条结算助手消息之后，就说明那条消息
- * 的 prompt 描述的是压缩前的上下文——数字还在，但它已经不回答「现在装了多少」这个问题了。
- */
-/**
  * 这条回复的用量是不是供应商**报过**的。pi-ai 每条回复的 usage 先填四个 0，收到供应商的用量报文才改写
  * （`pi-ai/dist/api/openai-completions.js` 初值与 `parseChunkUsage` 两处）；OpenAI 系在流的最后才报，
  * 半路叫停、请求失败、或供应商根本不报用量时，留下的就是那四个 0。真发出去的请求 prompt 不可能是空的，
  * 所以四列全 0 = 「没量过」，不是「装了 0 个」——把它当测量值，「已用」就会在叫停后从 11 掉到 0。
  * 有的供应商开头就报输入（Anthropic 的 message_start），那种叫停照样算一次测量。
  */
-function usageReported(usage: Usage): boolean {
+export function usageReported(usage: Usage): boolean {
   return usage.input + usage.output + usage.cacheRead + usage.cacheWrite > 0;
 }
 
-function walkUsage(snapshot: LaneSnapshot): {
-  lastPrompt?: number; compactedAfterLastTurn: boolean; reasoning?: number; sawSettledTurn: boolean;
-} {
-  let lastPrompt: number | undefined;
-  let compactedAfterLastTurn = false;
+/** 推理 token 从转录本身取：`snapshot.stats.usage` 并的时候把 `reasoning` 丢掉了（pi `core/usage-totals.js`）。 */
+function walkUsage(snapshot: LaneSnapshot): { reasoning?: number; sawSettledTurn: boolean } {
   let reasoning: number | undefined;
   let sawSettledTurn = false;
   for (const entry of snapshot.transcript) {
-    if (entry.type === 'compaction') { compactedAfterLastTurn = true; continue; }
     if (entry.type !== 'message' || entry.message.role !== 'assistant') continue;
     const usage: Usage = entry.message.usage;
-    // 没报过用量的回复不是一次测量：跳过，不覆盖上一次真量到的数（理由见 `usageReported`）。
     if (!usageReported(usage)) continue;
     sawSettledTurn = true;
-    compactedAfterLastTurn = false;
-    // pi 自己对「输入」的定义就是这三列之和（`calculateCost` 第一行），照抄，不另立一份。
-    lastPrompt = usage.input + usage.cacheRead + usage.cacheWrite;
     if (typeof usage.reasoning === 'number' && Number.isFinite(usage.reasoning)) {
       reasoning = (reasoning ?? 0) + usage.reasoning;
     }
   }
-  return { ...(lastPrompt === undefined ? {} : { lastPrompt }), compactedAfterLastTurn,
-    ...(reasoning === undefined ? {} : { reasoning }), sawSettledTurn };
+  return { ...(reasoning === undefined ? {} : { reasoning }), sawSettledTurn };
 }
 
 function costMetric(snapshot: LaneSnapshot, pricing: NomiPricingBasis, sawSettledTurn: boolean): LaneMetric {
@@ -271,10 +248,24 @@ const QUEUE_KIND: Readonly<Record<'steer' | 'followUp' | 'nextRun', LaneQueueKin
   steer: 'steer', followUp: 'follow-up', nextRun: 'next-run',
 };
 
-function contextMetric(walk: ReturnType<typeof walkUsage>): LaneMetric {
-  if (walk.compactedAfterLastTurn) return { state: 'unknown', reason: 'just-compacted' };
-  if (!walk.sawSettledTurn) return { state: 'unknown', reason: 'no-settled-turn' };
-  return walk.lastPrompt === undefined ? { state: 'unknown', reason: 'no-settled-turn' } : KNOWN(walk.lastPrompt);
+const NOT_MEASURED: LaneContextUsage = {
+  tokens: { state: 'unknown', reason: 'no-settled-turn' }, tidyAt: laneTidyAtOf(undefined), tidyCost: 'nothing',
+};
+
+/** 创作者改过的那份要点是一条新的整理记录，`details` 里记着它改的是哪一条（写的人：`laneSummaryEdits.mts`）。 */
+export function editedSummaryTarget(details: JsonValue | undefined): string | undefined {
+  const target = details && typeof details === 'object' && !Array.isArray(details) ? (details as Record<string, JsonValue>).editOf : undefined;
+  return typeof target === 'string' ? target : undefined;
+}
+
+export const CREATOR_WORDS_HEADING = '创作者原话（按时间顺序，仅供核对偏好与约束）：';
+/** pi 会在要点后面接上读过、改过的文件清单，我们再接创作者说过的原话。 */
+const AFTER_NOTES = new RegExp(`(?:^|\\n)(?=<read-files>\\n|<modified-files>\\n|${CREATOR_WORDS_HEADING})`);
+
+/** 一条整理记录存的就是发给助手的那一整份。前面是要点，他看到、改到的只有这段；后面那段只给助手，老记录也是这样接的。 */
+export function splitLaneSummary(summary: string): { readonly notes: string; readonly rest: string } {
+  const at = summary.search(AFTER_NOTES);
+  return at === -1 ? { notes: summary.trim(), rest: '' } : { notes: summary.slice(0, at).trim(), rest: summary.slice(at).trim() };
 }
 
 function projectThinking(snapshot: LaneSnapshot, supportedLevels: readonly LaneThinkingLevel[]): LaneThinking {
@@ -318,7 +309,14 @@ export function projectLaneSnapshot(
   const runningToolCallIds = new Set(running.map((tool) => tool.toolCallId));
   const entries = history ?? snapshot.transcript;
   const recoveredErrors = recoveredErrorEntryIds(entries, Boolean(snapshot.operation?.streamingMessage || snapshot.operation?.retry));
-  for (const entry of entries ?? snapshot.transcript) {
+  const editedSummaries = new Map<string, string>();
+  let latestSummary: string | undefined;
+  for (const entry of entries) {
+    if (entry.type !== 'compaction') continue;
+    latestSummary = editedSummaryTarget(entry.details) ?? entry.id;
+    if (latestSummary !== entry.id) editedSummaries.set(latestSummary, splitLaneSummary(entry.summary).notes);
+  }
+  for (const entry of entries) {
     if (entry.type === 'custom') {
       if (entry.customType === LANE_LEGACY_NOTE) {
         const facts = laneLegacyFacts(entry.data);
@@ -331,7 +329,11 @@ export function projectLaneSnapshot(
       continue;
     }
     if (entry.type === 'compaction') {
-      parts.push({ sequence: parts.length, entryId: entry.id, entrySeq: entry.seq, contentIndex: 0, kind: 'tidied', text: entry.summary });
+      // 改过的要点不另起一行：换掉它改的那一行里的字。那一行还没翻到，就等翻到时再换。
+      if (editedSummaryTarget(entry.details)) continue;
+      parts.push({ sequence: parts.length, entryId: entry.id, entrySeq: entry.seq, contentIndex: 0, kind: 'tidied',
+        text: editedSummaries.get(entry.id) ?? splitLaneSummary(entry.summary).notes,
+        ...(entry.id === latestSummary ? { editable: true as const } : {}) });
       continue;
     }
     if (entry.type !== 'message') continue;
@@ -346,9 +348,12 @@ export function projectLaneSnapshot(
       const attached = claims?.length
         ? (attachments?.(claims) ?? claims.map(claim => ({ assetId: claim.assetId, version: claim.version })))
         : undefined;
+      const target = isLaneInputMessage(message) ? message.details.target : undefined;
+      const about = target?.kind === 'timeline' && target.clipIds?.length === 1 ? target.clipIds[0] : undefined;
       parts.push({ sequence: parts.length, entryId: entry.id, entrySeq: entry.seq, contentIndex: 0,
         kind: 'user', text: isLaneInputMessage(message) ? message.details.displayText ?? message.content : textOf(message.content),
         ...(skillKey ? { skillKey } : {}),
+        ...(about ? { aboutClipId: about } : {}),
         ...(attached?.length ? { attachments: attached } : {}),
         ...(isLaneInputMessage(message) && message.details.storyboardTarget ? { storyboardTarget: message.details.storyboardTarget } : {}),
         ...(isLaneInputMessage(message) && message.details.skillSnapshot ? { skillSnapshot: message.details.skillSnapshot } : {}) });
@@ -451,9 +456,8 @@ export function projectLaneSnapshot(
       cacheWriteTokens: usage.cacheWrite,
       totalTokens: usage.totalTokens,
       cost: costMetric(snapshot, facts.pricing, walk.sawSettledTurn),
-      contextTokens: contextMetric(walk),
+      context: facts.context ?? NOT_MEASURED,
       reasoningTokens: reasoningMetric(facts.supportedThinkingLevels, walk),
-      ...(facts.contextWindow === undefined ? {} : { contextWindow: facts.contextWindow }),
     },
     thinking: projectThinking(snapshot, facts.supportedThinkingLevels),
   };

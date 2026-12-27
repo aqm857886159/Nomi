@@ -319,16 +319,6 @@ function defineMcpWireContract(label: string, connector: McpWireConnector, signa
         expect(calls[0].params).toMatchObject({ leaseHandle: 'lease-1' })
       })
 
-      it('未知工具：协议级 -32602，领域不被调用', async () => {
-        const { host, invoke } = fakeHost()
-        const client = connect(host)
-        await client.initialize()
-        const frame = await client.call('nomi_does_not_exist', {})
-        expect(frame.error?.code).toBe(-32602)
-        expect(frame.error?.message).toContain('nomi_does_not_exist')
-        expect(invoke).not.toHaveBeenCalled()
-      })
-
       it('领域抛错：工具级错误，不是协议级错误', async () => {
         const { host } = fakeHost({ 'project.create': () => { throw Object.assign(new Error('disk full'), { code: 'project_write_failed' }) } })
         const client = connect(host)

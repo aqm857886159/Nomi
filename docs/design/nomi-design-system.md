@@ -708,15 +708,17 @@ Tailwind 标准 spacing 已经是 4 的倍数（`p-1` = 4px、`gap-3` = 12px）�
 | `bodySm` | **`text-body-sm`** | 13 | 表单输入、紧凑列表 |
 | `body` | `text-body` | 14 | 正文 |
 | `title` | `text-title` | 16 | 卡片标题、面板 header |
+| `lead` | `text-lead` | 18 | 第一屏大标题下的那段话和主按钮（只有它一处）|
 | `h2` | `text-h2` | 20 | 区域 heading |
 | `h1` | `text-h1` | 24 | 页面 heading |
 | `display` | `text-display` | 28 | 品牌 hero 大标题（配 `font-nomi-display`）|
+| `hero` | `text-hero` | 40 | 第一次打开的整屏大标题，每屏最多一句（只有第一屏一处）|
 
 行高对应 `nomiDesignTokens.lineHeight`，永远成对使用。
 
 > ⚠️ **13px 这档类名是 `text-body-sm`（连字符），不是 `text-bodySm`（驼峰）。** Tailwind 配置里只有 `body-sm`；写成驼峰 `text-bodySm` 是个**不存在的类、静默回退 16px**（2026-06-15 抓出全仓 19 处此 bug，已修）。token 名是 `bodySm`，但**类名必须连字符**。
 
-**换行：** 全应用文字的换行规则只有一个主人——`tailwind.config.ts` workbenchBasePlugin 里 `body` 的 `text-wrap: balance`（会继承；输入框 / 可编辑区 / 等宽块例外保持普通换行）。组件、token 类、Mantine 主题都不再单独写 `text-wrap`；用 `pretty` 也不行（中文末行剩 2 字照样出现）。门岗：设计实验室每格查能换行的字生效的是不是这一条，再量短末行（`design-lab.orphan-lines.spec.mjs`，量具 `scripts/lib/orphanLineProbe.mjs`）。设计卡 `docs/plan/2026-12-13-text-wrap-owner.md`。
+**换行：** 全应用文字的换行规则只有一个主人——`tailwind.config.ts` workbenchBasePlugin 里 `body` 的 `text-wrap: balance`（会继承；输入框 / 可编辑区 / 等宽块、对话里两边说的话例外，写满一行再换，名单在 `src/design/unbalancedText.json`）。组件、token 类、Mantine 主题都不再单独写 `text-wrap`；用 `pretty` 也不行（中文末行剩 2 字照样出现）。门岗：设计实验室每格查能换行的字生效的是不是这一条，再量短末行（`design-lab.orphan-lines.spec.mjs`，量具 `scripts/lib/orphanLineProbe.mjs`）。设计卡 `docs/plan/2026-12-13-text-wrap-owner.md`。
 
 **不允许：** `text-[13.7px]`、`leading-[15px]`、`text-2xl`（除非映射到 token）；`text-bodySm`（驼峰，无效类 → 16px）。
 
@@ -800,26 +802,6 @@ Tailwind 标准 spacing 已经是 4 的倍数（`p-1` = 4px、`gap-3` = 12px）�
 | `IconActionButton` | Mantine 图标按钮，遗留管理面 |
 | `WorkbenchIconButton` | 工作区原生图标按钮 |
 | `DecisionBar` | 决定栏（取消在左、主动作在最右、无 ✓、具体动词），见 §1.9；`confirmDialog` 与各行内编辑都走它 |
-| `ActionCard` | 起始页主入口动作卡片（见下方规格） |
-
-#### `ActionCard`（2026-06-12 增，起始页 O2 布局拍板）
-
-文件：`src/design/actions.tsx`
-
-视觉：280×88 大动作卡片，左圆形图标位 + 标题 + 一行用途说明；页面级主操作专用。
-
-| 属性 | 值 |
-|---|---|
-| 尺寸 | `w-[280px] h-[88px] px-5`，图标位 `size-10 rounded-full` |
-| 圆角/阴影 | `rounded-nomi shadow-nomi-sm`，hover 抬升 `-translate-y-0.5 shadow-nomi-md` |
-| default | `bg-nomi-paper border-nomi-line text-nomi-ink`，图标位 `bg-nomi-ink-05 text-nomi-ink-80` |
-| primary | `bg-nomi-ink text-nomi-paper`，hover `bg-nomi-accent`；图标位/说明用 paper 的 color-mix 派生 |
-| 字号 | 标题 `text-body font-semibold`，说明 `text-caption` |
-| 行为 | 原生 `<button>`，`data-variant` 暴露给断言 |
-
-何时用 / 何时不用：
-- 用：起始页/空状态的页面级主入口（一页至多一张 primary）
-- 不用：工作区内/低频操作 → `WorkbenchButton`
 
 **何时用 Design* vs Workbench***：
 - 进入 stats / 设置 / 模型管理 → Design* （Mantine 一致）
@@ -901,7 +883,7 @@ Tailwind 标准 spacing 已经是 4 的倍数（`p-1` = 4px、`gap-3` = 12px）�
 按顺序问，第一个答得出的就停：
 
 1. **创作者这一刻在担心吗？**（花钱、出错、东西可能丢了、填密钥）是 → 什么都不放。走错网页不算，他什么都没丢。
-2. **这一屏已经有一个纸人了吗？** 是 → 不放第二个。按钮里的小图标不算。
+2. **这一屏已经有一个纸人了吗？** 是 → 不放第二个。
 3. **这里是谁在说话？**
    - 软件自己（我是谁、装我、升级我、正在加载）→ **N**
    - 助手（我来干、我在干、我干完了、第一次见你）→ **纸人**
@@ -915,7 +897,7 @@ Tailwind 标准 spacing 已经是 4 的倍数（`p-1` = 4px、`gap-3` = 12px）�
 | | 内容 | 谁能改 |
 |---|---|---|
 | 不变 | N 的形；纸人的脸（米白折纸、珊瑚色左耳、两只黑圆眼、往左歪头）；一个画面一个纸人 | 用户 |
-| 可选 | 四档大小、六种姿势、从哪条边探头 | 按登记表挑，做的人自己定，另一方看图 |
+| 可选 | 头多宽、六种姿势、从哪条边探头 | 按登记表挑，做的人自己定，另一方看图 |
 | 会长 | 新页面、新封面、新功能、节日和联名 | 先答上面那一题，登记一行再画 |
 
 节日、联名只加手里的东西或背景，不改脸。要新姿势，先问现有六种能不能说清。
@@ -924,7 +906,7 @@ Tailwind 标准 spacing 已经是 4 的倍数（`p-1` = 4px、`gap-3` = 12px）�
 
 #### 一份登记表
 
-看登记表 [`src/design/brandPlaces.mts`](../../src/design/brandPlaces.mts)，软件和官网读同一份。每个地方一行：在哪、放什么（`logo` / `figure` / `wordmark` / `none`）、哪一档、为什么。`none` 也要写为什么。
+看登记表 [`src/design/brandPlaces.mts`](../../src/design/brandPlaces.mts)，软件和官网读同一份。每个地方一行：在哪、放什么（`logo` / `figure` / `wordmark` / `none`）、头多宽、为什么。`none` 也要写为什么。
 
 #### 三道闸，都接在现成的检查上，不新开检查名
 
@@ -962,7 +944,7 @@ mark 是 **28×28 viewBox 的圆角方块**：深色底（`oklch(0.22 0.01 80)` 
 | `NomiAILabel` | mark +「Nomi {suffix}」，suffix 灰字 | `markSize=22 wordSize=14`，`suffix='AI'` | 标注「这是 Nomi 的某个 AI 助手」，suffix 传 `生成`/`创作` |
 | `NomiLoadingMark` | **全仓唯一的加载动画**：旋转的 logo mark | `size=18` | 一切 loading/spinner——别自己用 `IconLoader2`+`animate-spin`（`check:icon-semantics` 规则五拦新增，存量在 `design-bypass-baseline.json` 的 `loadingSpinners`）|
 | `NomiStepper` | 创作/生成/预览 三段 pill 切换器 | — | 顶栏工作区切换，唯一处 |
-| `NomiAgentFace` | **Agent 形象（Nomi 这个角色）**：当前为过渡实现（logo 底色方块 + 两只眼）；#125 拍板板 `docs/design/boards/2026-12-26-brand-figure/` 替换旧的 `2026-10-27-agent-persona/` 与 `2026-12-16-nomi-corner-entry/`，第二步换为折纸小人（米白折纸、珊瑚色左耳、两只黑圆眼、往左歪头），只收登记表 `src/design/brandPlaces.mts` 的 `place` | 现行过渡 live `size=28` / mark `size=16`；第二步按登记表四档：全身 84（项目库 60）、探头 52、头 40、小图标 16–20 | 用在哪只看登记表 `src/design/brandPlaces.mts`。App 图标、营销字标、加载标照旧用 logo |
+| `NomiAgentFigure` | **Agent 形象（Nomi 这个角色）**：折纸小人（米白折纸、珊瑚色左耳、两只黑圆眼、往左歪头），按 #125 拍板板 `docs/design/boards/2026-12-26-brand-figure/` 取代旧过渡实现与旧板 `2026-10-27-agent-persona/`、`2026-12-16-nomi-corner-entry/`，只收登记表 `src/design/brandPlaces.mts` 中 `shows === 'figure'` 的 `place`（不收 `size`） | 头宽按登记表：角上、打招呼、项目库 96，面板头 56。都是从一条边后面探头，姿势不同露出多少不同。16 像素认不出是它，小按钮里不放 | 用在哪只看登记表 `src/design/brandPlaces.mts`。App 图标、营销字标、加载标照旧用 logo |
 
 #### 3.9.3 App 图标 / favicon（打包层，非组件）
 
@@ -1317,7 +1299,7 @@ showUndoToast({ message, onUndo, isUndoable, watchUndoable })
 |---|---|---|
 | 将当前媒体加入时间轴 | `IconTimeline` | 图片 / 视频 / 音频节点共享工具栏末尾 |
 | 表格显示哪些列（列显隐）| `IconColumns3` | 拆解表浮条「显示列」（2026-10-18；词典里没有表达「列」的图标，`IconTable` 已用于「整张表 / 镜头表」）|
-| 付费 / 消耗额度（用户直发或 agent 受理）| `IconCoin` | `SpendConfirmDialog`（§3.5）|
+| 付费 / 消耗额度（用户直发或 agent 受理）| `IconCoin` | 只剩 `SpendConfirmDialog` 头部（§3.5）。**价钱旁边不画硬币**：键上、卡上一律写字「约 1.95 积分」（`sendCostFormat.ts` 一处出，2026-12-27 用户定）|
 | 外部 AI 助手 / MCP 驱动（agent 身份）| `IconRobot` | `SpendConfirmDialog` 的 `source: 'agent'` 头部（§3.5）|
 | 主角形象确认（锚定妆照检查点·免费质量门）| `IconUser` | `SpendConfirmDialog` 的 `kind: 'anchorCheckpoint'` 头部（§3.5，与 cast 分类同图标）|
 | 正在放量（广告花费档高，仅 TikTok 广告库有此数据）| `IconTrendingUp` | `FindReferencePanel` 参考卡的「放量」角标。**选趋势上升不选火苗**：隐喻要诚实——它表达的是「投放在加码」，不是「热门」|
@@ -1344,6 +1326,8 @@ showUndoToast({ message, onUndo, isUndoable, watchUndoable })
 | 生成方式：全能参考（图 / 视频 / 音频一起参考）| `IconStack2` | 同上。叠层 = 好几样东西一起放进去；和编组 / 图层用的同一个图形，那几处说的也是「一摞东西」，不冲突 |
 | 图层分离（一张图拆成底图 + 透明图层）| `IconStack2` | 图片节点浮条「改图 ▾」里「图层分离」一项、派生节点生成框的那一格、拆完节点下方的「N 层」状态行（板 `2026-11-26-layer-split`，裁定 C-E8：三处同一个图形）。叠层 = 拆出来的一摞层，和画板图层说的是同一件事。和视频方式菜单「全能参考」同图形：两处一个在图片节点、一个在视频节点，不同时出现在同一个菜单里，读法都是「一摞东西」，不另选 |
 | 让 AI / 系统替你自动选择 | `IconSparkles` | 模型菜单的自动选：`AgentPanelV4ModelPopover` 图片/视频默认首行「自动选 / Auto」，2026-12-13 定，取代与「定位」冲突的 `IconFocus2`；同词义复用见 `StoryboardPlanStrategyPanel`、`CustomCallEditor` |
+| 让 AI 改这段字（选中正文、改写框、改提示词）| `IconPencil` | 写作页选字浮条 `SelectionGeneratePopover`、改写框 `AiRewriteBar`、生成框 `NodePromptOptimizer`。2026-12-26 起代替 16px 的纸人：这么小认不出是它（#387）|
+| 保存提示词到提示词库（书签，不是 AI 生成动作）| `IconBookmark` | 画布选中文字浮条与「保存提示词」弹窗标题前 `SelectionPromptSaveController`（板 `BrandFigure` `save-prompt.bookmark-icon`，2026-12-26）。词典里没有现成的：`IconDeviceFloppy` 读成「保存文件」、`IconStar` 是收藏/评分、`IconBooks` 是整座库；书签说得出「把这一段留进提示词库」，且取代误用的品牌方块 N |
 
 ### 选图规则
 

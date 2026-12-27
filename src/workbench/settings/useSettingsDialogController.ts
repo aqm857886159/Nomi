@@ -38,16 +38,19 @@ export function useSettingsDialogController() {
   const [initialTab, setInitialTab] = React.useState<SettingsTab>('general')
   const [initialSection, setInitialSection] = React.useState<SettingsInitialSection>(null)
   const [modelPageRequest, setModelPageRequest] = React.useState<ModelPageRequest>(null)
-  const { hasUsableModelConnection } = useOnboardingModelAvailability()
-  const hasUsableConnectionRef = React.useRef(hasUsableModelConnection)
-  hasUsableConnectionRef.current = hasUsableModelConnection
+  const requestToken = React.useRef(0)
+  const { loading, hasUsableModelConnection } = useOnboardingModelAvailability()
+  const needsFirstConnection = React.useRef(false)
+  needsFirstConnection.current = !loading && !hasUsableModelConnection
 
   const openSettings = React.useCallback((detail?: SettingsOpenDetail) => {
     const section = normalizeInitialSection(detail?.section)
     setInitialTab(normalizeSettingsInitialTab(detail?.tab))
     setInitialSection(section)
     const vendorKey = typeof detail?.vendorKey === 'string' ? detail.vendorKey.trim() : ''
-    if (vendorKey) setModelPageRequest((current) => ({ vendorKey, token: (current?.token ?? 0) + 1 }))
+    setModelPageRequest(detail?.tab === 'models' && vendorKey
+      ? { vendorKey, token: ++requestToken.current }
+      : null)
     setOpened(true)
   }, [])
 
@@ -61,10 +64,10 @@ export function useSettingsDialogController() {
       const detail = (event as CustomEvent<SettingsOpenDetail>).detail
       openSettings(detail)
     }
-    // E0：无可用连接且非报错卡脚本跳转时，全仓连接入口统一进整窗「连接 APIMart」大页；
+    // E0：确认无可用连接且非报错卡脚本跳转时，全仓连接入口统一进整窗「连接 APIMart」大页；
     // 已有可用连接（如管理模型 / 类型修正）或带报错卡跳转意图时打开设置里的「模型」。
     const handleOpenModelCatalog = () => {
-      if (!hasPendingCustomCallIntent() && !hasUsableConnectionRef.current) {
+      if (!hasPendingCustomCallIntent() && needsFirstConnection.current) {
         openApimartConnect()
         return
       }

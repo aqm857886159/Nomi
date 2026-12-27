@@ -238,14 +238,6 @@
     },
     {
       "members": [
-        "capability_input_invalid",
-        "surface_port_stale"
-      ],
-      "reason": "两成员的局部抛错参数类型（capability_input_invalid / surface_port_stale），是「这个函数会抛哪两种」的签名，不是一份码表副本。",
-      "site": "electron/capabilityCore/canvasReadCapturedSnapshotRegistry.ts::function:requiredString/parameter:code/type-union"
-    },
-    {
-      "members": [
         "committed",
         "committing",
         "suspended"
@@ -1537,8 +1529,8 @@
         "running",
         "unread"
       ],
-      "reason": "NomiAgentPose 是品牌组件 NomiAgentFace 的六态「长相」词表（AgentPersona 板与 Option 2A v3 PR 3：38px 面板头与 48px 右下收起胶囊共用的唯一品牌形象）：done / failed / idle / needs-confirm / running / unread 各自对应一套几何、眼神、状态弧与状态点画法，只给设计系统画脸用；顶栏 Nomi 入口（nomiEntryLook.ts 的 NomiEntryStatus）直接复用这份，不另起词表。真相源仍是 V4DockStatus 五个词，状态到长相与状态点的唯一映射写在 nomiEntryLook.ts 的 nomiEntryLook，并由 nomiEntryLook.test.ts 断言；src/design 不依赖 src/workbench，因此保留独立的视觉姿态词表。",
-      "site": "src/design/identity.tsx::type:NomiAgentPose/type-union"
+      "reason": "NomiAgentPose 是品牌组件 NomiAgentFigure 的六态「长相」词表（BrandFigure 板与 Option 2A v3：panelHeader 头档与 corner 探头档共用的唯一品牌形象）：done / failed / idle / needs-confirm / running / unread 各自对应一套眼神、露出高度、旋转角与状态槽位画法，只给设计系统画纸人用；顶栏 Nomi 入口（nomiEntryLook.ts 的 NomiEntryStatus）直接复用这份，不另起词表。真相源仍是 V4DockStatus 五个词，状态到长相与状态点的唯一映射写在 nomiEntryLook.ts 的 nomiEntryLook，并由 nomiEntryLook.test.ts 断言；src/design 不依赖 src/workbench，因此保留独立的视觉姿态词表。",
+      "site": "src/design/brandPlaces.mts::variable:BRAND_FIGURE_POSES/as-const"
     },
     {
       "members": [
@@ -2207,15 +2199,6 @@
       ],
       "reason": "干活的一方（ComfyUI ws）写进「报数栏」的阶段：服务器队列排队中、逐节点执行中。2026-12-18 进度按来源分栏：从原 GenerationProgressPhase 拆出，只有报数一报能填它，轮询的心跳盖不掉；两组的并集仍叫 GenerationProgressPhase，给读进度的人用。",
       "site": "src/workbench/observability/narrate.ts::type:VendorProgressPhase/type-union"
-    },
-    {
-      "members": [
-        "finale",
-        "idle",
-        "running"
-      ],
-      "reason": "**引导动画**播放态，finale 是动画收尾帧，纯 UI。",
-      "site": "src/workbench/onboarding/journeyTourStore.ts::type:TourPhase/type-union"
     },
     {
       "members": [

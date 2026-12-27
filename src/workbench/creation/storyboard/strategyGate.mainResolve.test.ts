@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import type { PlanShot, StoryboardPlan } from "../../generationCanvas/agent/storyboardPlan";
 import { shotDurationWarnings, storyboardPlanToPlanShotInputs } from "../../generationCanvas/agent/storyboardStrategy";
 import { createModuleRegistry } from "../../../../electron/capabilityCore/moduleRegistry";
-import { createGenerationPlanningHandler, createInMemoryGenerationOperationStore } from "../../../../electron/capabilityCore/mcpGenerationTools";
+import { createGenerationPlanningHandler } from "../../../../electron/capabilityCore/mcpGenerationTools";
+import { createInMemoryGenerationOperationStore } from "../../../../electron/capabilityCore/mcpGenerationOperationMemoryStore";
+import { SEEDANCE_2_APIMART_ARCHETYPE } from "../../../../electron/shared/videoCapabilities/seedanceApimart";
 import { resolveGenerationPlanForProject, toResolveEnvelopeError } from "../../../../electron/capabilityCore/generationResolveIpc";
-import { SEEDANCE_2_APIMART_ARCHETYPE } from "../../../../electron/shared/videoCapabilities";
+
 import type { ModelArchetype } from "../../../../electron/shared/modelArchetypes/types";
 import type { GenerationResolvePlanEnvelope } from "../../../../electron/shared/videoCapabilities/planResolutionContracts";
 import { fetchStoryboardResolve, resolveGeneratableGate, type StoryboardResolveClient } from "./strategyGate";

@@ -339,9 +339,9 @@ export const FULL_WALK_JOURNEYS = Object.freeze([
     id: 'J06-delete-shot',
     title: Object.freeze({ 'zh-CN': '删镜头', en: 'Delete a shot' }),
     states: Object.freeze([
-      { id: 'row-menu-open', kind: 'user', visibleText: ['storyboardEditor.rowMenu.deleteUndoable'], actions: ['删除'], owner: 'src/workbench/generationCanvas/agent/storyboardPlanEdits.ts#removeShotAt', deadline: USER },
+      { id: 'row-menu-open', kind: 'user', visibleText: ['storyboardEditor.rowMenu.deleteUndoable'], actions: ['删除'], owner: 'src/workbench/creation/storyboard/storyboardDeleteUndo.ts#deleteStoryboardRows', deadline: USER },
       { id: 'undo-window', kind: 'system', visibleText: ['storyboardEditor.rowMenu.deleteUndoable'], actions: ['撤销'], owner: 'src/utils/showUndoToast.ts#showUndoToast', deadline: { ref: 'src/utils/showUndoToast.ts#DEFAULT_DURATION_MS' } },
-      { id: 'deleted', kind: 'terminal', visibleText: [], actions: ['⌘Z'], owner: 'src/workbench/generationCanvas/agent/storyboardPlanEdits.ts#removeShotAt' },
+      { id: 'deleted', kind: 'terminal', visibleText: [], actions: ['⌘Z'], owner: 'src/workbench/creation/storyboard/storyboardDeleteUndo.ts#deleteStoryboardRows' },
     ].map(Object.freeze)),
     scripts: Object.freeze(['tests/ux/storyboard-table-exec.walk.mjs', 'tests/ux/creation-plan-delete-undo.walk.mjs', 'tests/ux/full-walk/playbooks/pb12-storyboard-click-expectations.walk.mjs']),
     invariants: Object.freeze([1, 2, 6]),
@@ -389,7 +389,7 @@ export const FULL_WALK_JOURNEYS = Object.freeze([
     id: 'J10-open-old-project',
     title: Object.freeze({ 'zh-CN': '打开旧项目', en: 'Open an old project' }),
     states: Object.freeze([
-      { id: 'library', kind: 'user', visibleText: ['library.recentProjects', 'library.continueCreating'], actions: ['点项目卡', '新建空白项目'], owner: 'src/workbench/library/ProjectLibraryPage.tsx#ProjectLibraryPage', deadline: USER },
+      { id: 'library', kind: 'user', visibleText: ['library.recentProjects', 'library.continueCreating'], actions: ['点项目卡', '新建项目'], owner: 'src/workbench/library/ProjectLibraryPage.tsx#ProjectLibraryPage', deadline: USER },
       { id: 'loading', kind: 'system', visibleText: ['library.loadingProjects'], actions: [], owner: 'src/workbench/project/projectHydrationRecovery.ts#hydrateWorkbenchProjectWithRecovery', deadline: { gap: '打开 / 迁移项目没有登记时限' } },
       { id: 'opened', kind: 'terminal', visibleText: [], actions: ['继续创作'], owner: 'src/workbench/project/projectNormalize.ts#normalizeRecord' },
       { id: 'load-failed', kind: 'terminal', visibleText: ['library.loadFailedTitle', 'library.loadFailedDescription'], actions: ['重试', '打开文件夹'], owner: 'src/workbench/library/ProjectLibraryPage.tsx#ProjectLibraryPage' },

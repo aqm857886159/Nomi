@@ -21,8 +21,8 @@ export type TaskCancelKind = 'free' | 'interrupt' | 'none'
 
 export type TaskCenterHistoryAttempt = {
   id: string
-  /** 1-based chronological attempt number for this shot (oldest = 1). */
-  attemptIndex: number
+  /** 本机拦截保留记录，不占生成序号。 */
+  attemptIndex?: number
   outcome: TaskCenterOutcome
   phaseText: string
   settledCredits?: number
@@ -65,7 +65,7 @@ export type GenerationTaskCenterProjection = TaskCenterProjectionBase & {
   sampleExpiry?: SampleExpiry | null
   /** 同镜头更早的尝试记录（折叠在 ▾ 内，主列表一镜一行）。 */
   historyAttempts?: readonly TaskCenterHistoryAttempt[]
-  /** 该镜头总尝试次数（含当前主行）；≥2 时主行展示「试了 N 次」与折叠箭头。 */
+  /** 同镜头尝试次数，不计明确在本机被拦下的记录。 */
   attemptCount?: number
   target: { kind: 'canvas_node'; nodeId: string }
   action:

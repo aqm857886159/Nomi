@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 
 import { VERB_DECLARATIONS } from "../shared/agentCapabilities/verbDeclarations";
-import { gateRowsFor } from "./mcpGenerationTools";
+import { gateRowsFor } from "./generationGateProjections";
 
 const addAnchors = () => VERB_DECLARATIONS.find((declaration) => declaration.name === "add_anchors")!;
 

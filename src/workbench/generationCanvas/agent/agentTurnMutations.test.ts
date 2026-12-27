@@ -1,7 +1,6 @@
 import { createTimelineHistory } from '../../history/historyMiddleware'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { create } from 'zustand'
-import { createAgentTurnState, type AgentTurnHandle, type AgentTurnState } from '../../ai/agentTurnLifecycle'
+import type { AgentTurnHandle } from '../../ai/agentTurnLifecycle'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 const deps = vi.hoisted(() => ({ catalog: vi.fn() }))
 vi.mock('./availableModels', async (importOriginal) => ({
@@ -12,15 +11,6 @@ import { applyCanvasToolCall } from './applyCanvasToolCall'
 import { applyProposalBatch, type ProposalStep, type ProposalOutcome } from './proposalTxn'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 
-// Local test-only turn store: production canvas writers (canvasWriteTarget.ts) build
-// their own inline `{ canWrite }` from `assertExecutionCurrent(request)`; there is no
-// live area-specific store for this canvas anymore (the last one, canvasTurnController,
-// was retired as dead code — zero production imports — see
-// electron/agentLane/laneDesktopStructure.test.ts's "retired area turn controllers" guard).
-// This suite still needs *some* stateful begin/abandon/requestUserCancel turn handle to
-// exercise applyCanvasToolCall/applyProposalBatch's real cancellation semantics, so it
-// builds one locally instead of depending on a module kept alive only for this test.
-const useCanvasTurnStore = create<AgentTurnState>((set, get) => createAgentTurnState(set, get))
 import { useWorkbenchStore } from '../../workbenchStore'
 import { createDefaultTimeline } from '../../timeline/kernel/timelineSavedForm'
 import { clearHistory, getHistoryFlags } from '../events/canvasPatchHistory'
@@ -29,9 +19,16 @@ import { setCanvasEventSinkForTests, type CanvasShadowEvent } from '../events/ca
 // Widening a callable with an optional owner lets the pre-change implementation
 // run normally in RED; these assertions fail on real post-await store effects.
 const guardedApply: (name: string, args: unknown, gesture: undefined, canWrite: () => boolean) => Promise<unknown> = applyCanvasToolCall
-const guardedBatch: (steps: ProposalStep[], turn: Pick<AgentTurnHandle, 'canWrite' | 'isCurrent'>) => Promise<ProposalOutcome> = applyProposalBatch
+const guardedBatch: (steps: ProposalStep[], turn: AgentTurnHandle) => Promise<ProposalOutcome> = applyProposalBatch
 const node = (title: string): GenerationCanvasNode => ({ id: 'same-id', kind: 'video', title, prompt: title, position: { x: 0, y: 0 }, categoryId: 'shots', shotIndex: 1 })
 const captured: CanvasShadowEvent[] = []
+/** 一次只有一轮能写：开新的一轮、停掉、换项目，都让上一轮写不了。 */
+const turns = {
+  current: 0,
+  begin(): AgentTurnHandle { const id = ++turns.current; return { canWrite: () => turns.current === id } },
+  requestUserCancel() { turns.current += 1 },
+  abandon() { turns.current += 1 },
+}
 /** 查模型那一步停住，直到放行。 */
 function holdCatalog() {
   let release!: () => void
@@ -44,23 +41,23 @@ function holdCatalog() {
 beforeEach(() => {
   vi.clearAllMocks()
   deps.catalog.mockResolvedValue([])
-  useCanvasTurnStore.getState().abandon()
+  turns.abandon()
   useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [node('A')], edges: [], groups: [] })
   useWorkbenchStore.setState({ timeline: createDefaultTimeline(), timelineHistory: createTimelineHistory() })
   clearHistory()
   captured.length = 0
   setCanvasEventSinkForTests((events) => captured.push(...events))
 })
-afterEach(() => { useCanvasTurnStore.getState().abandon(); setCanvasEventSinkForTests(null) })
+afterEach(() => { turns.abandon(); setCanvasEventSinkForTests(null) })
 
 describe('final asynchronous Agent mutation boundary', () => {
   it('Stop after a tool applies but before its await resumes compensates that completed step', async () => {
-    const turn = useCanvasTurnStore.getState().begin()
+    const turn = turns.begin()
     const pending = guardedBatch([
       { toolCallId: 'edit', toolName: 'set_node_prompt', effectiveArgs: { nodeId: 'same-id', prompt: 'A edited' } },
     ], turn)
     expect(useGenerationCanvasStore.getState().nodes[0].prompt).toBe('A edited')
-    useCanvasTurnStore.getState().requestUserCancel()
+    turns.requestUserCancel()
     expect((await pending).status).toBe('aborted')
     expect(useGenerationCanvasStore.getState().nodes[0].prompt).toBe('A')
     expect(captured.some((event) => event.type === 'agent.txn.committed')).toBe(false)
@@ -69,13 +66,13 @@ describe('final asynchronous Agent mutation boundary', () => {
   it('a synchronous new-turn subscriber cannot leave a late old event in the new Undo/Redo history', async () => {
     // Unlike the mutation-only tests, Undo needs the real restored journal base.
     useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [node('A')], edges: [], groups: [] })
-    const turn = useCanvasTurnStore.getState().begin()
+    const turn = turns.begin()
     let started = false
     let replacement: Promise<ProposalOutcome> | undefined
     const unsubscribe = useGenerationCanvasStore.subscribe((state) => {
       if (started || state.nodes[0]?.prompt !== 'A edited') return
       started = true
-      const next = useCanvasTurnStore.getState().begin()
+      const next = turns.begin()
       replacement = guardedBatch([
         { toolCallId: 'new', toolName: 'set_node_prompt', effectiveArgs: { nodeId: 'same-id', prompt: 'new approved edit' } },
       ], next)
@@ -102,7 +99,7 @@ describe('final asynchronous Agent mutation boundary', () => {
     useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [source, other], edges: [], groups: [] })
     const slow = holdCatalog()
 
-    const oldTurn = useCanvasTurnStore.getState().begin()
+    const oldTurn = turns.begin()
     const oldProposal = guardedBatch([
       { toolCallId: 'old-edit', toolName: 'set_node_prompt', effectiveArgs: { nodeId: source.id, prompt: 'A edited' } },
       { toolCallId: 'old-create', toolName: 'create_canvas_nodes', effectiveArgs: { nodes: [{ clientId: 'late', kind: 'image', title: 'late', prompt: 'p', modelKey: 'fake' }] } },
@@ -116,7 +113,7 @@ describe('final asynchronous Agent mutation boundary', () => {
       const prompt = state.nodes.find((item) => item.id === source.id)?.prompt
       if (started || prompt !== 'A') return
       started = true
-      const nextTurn = useCanvasTurnStore.getState().begin()
+      const nextTurn = turns.begin()
       replacement = guardedBatch([
         { toolCallId: 'replacement', toolName: 'set_node_prompt', effectiveArgs: { nodeId: source.id, prompt: 'new approved edit' } },
       ], nextTurn)
@@ -159,7 +156,7 @@ describe('final asynchronous Agent mutation boundary', () => {
     useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [source, other], edges: [], groups: [] })
     const slow = holdCatalog()
 
-    const oldTurn = useCanvasTurnStore.getState().begin()
+    const oldTurn = turns.begin()
     const oldProposal = guardedBatch([
       { toolCallId: 'old-edit', toolName: 'set_node_prompt', effectiveArgs: { nodeId: source.id, prompt: 'A edited' } },
       { toolCallId: 'old-create', toolName: 'create_canvas_nodes', effectiveArgs: { nodes: [{ clientId: 'late', kind: 'image', title: 'late', prompt: 'p', modelKey: 'fake' }] } },
@@ -170,7 +167,7 @@ describe('final asynchronous Agent mutation boundary', () => {
     let secondReplacement: Promise<ProposalOutcome> | undefined
     const firstSubscriber = useGenerationCanvasStore.subscribe((state) => {
       if (firstReplacement || state.nodes.find((item) => item.id === source.id)?.prompt !== 'A') return
-      const turn = useCanvasTurnStore.getState().begin()
+      const turn = turns.begin()
       firstReplacement = guardedBatch([
         { toolCallId: 'first-replacement', toolName: 'set_node_prompt', effectiveArgs: { nodeId: source.id, prompt: 'first replacement' } },
       ], turn)
@@ -178,7 +175,7 @@ describe('final asynchronous Agent mutation boundary', () => {
     })
     const secondSubscriber = useGenerationCanvasStore.subscribe((state) => {
       if (secondReplacement || state.nodes.find((item) => item.id === source.id)?.prompt !== 'A') return
-      const turn = useCanvasTurnStore.getState().begin()
+      const turn = turns.begin()
       secondReplacement = guardedBatch([
         { toolCallId: 'second-replacement', toolName: 'set_node_prompt', effectiveArgs: { nodeId: source.id, prompt: 'second replacement' } },
       ], turn)
@@ -219,7 +216,7 @@ describe('final asynchronous Agent mutation boundary', () => {
     useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [source, other], edges: [], groups: [] })
     const slow = holdCatalog()
 
-    const oldTurn = useCanvasTurnStore.getState().begin()
+    const oldTurn = turns.begin()
     const oldProposal = guardedBatch([
       { toolCallId: 'old-edit', toolName: 'set_node_prompt', effectiveArgs: { nodeId: source.id, prompt: 'A edited' } },
       { toolCallId: 'old-create', toolName: 'create_canvas_nodes', effectiveArgs: { nodes: [{ clientId: 'late', kind: 'image', title: 'late', prompt: 'p', modelKey: 'fake' }] } },
@@ -229,12 +226,12 @@ describe('final asynchronous Agent mutation boundary', () => {
     let replacement: Promise<ProposalOutcome> | undefined
     const unsubscribe = useGenerationCanvasStore.subscribe((state) => {
       if (replacement || state.nodes.find((item) => item.id === source.id)?.prompt !== 'A') return
-      const queuedTurn = useCanvasTurnStore.getState().begin()
+      const queuedTurn = turns.begin()
       replacement = guardedBatch([
         { toolCallId: 'stopped-replacement', toolName: 'set_node_prompt', effectiveArgs: { nodeId: source.id, prompt: 'must not land' } },
       ], queuedTurn)
       void replacement.catch(() => {})
-      useCanvasTurnStore.getState().requestUserCancel()
+      turns.requestUserCancel()
     })
 
     try {
@@ -262,11 +259,11 @@ describe('final asynchronous Agent mutation boundary', () => {
   it.each(['stop', 'project-change'] as const)('%s during catalog cannot create nodes after it resolves', async (action) => {
     let release!: () => void
     deps.catalog.mockImplementationOnce(() => new Promise((resolve) => { release = () => resolve([]) }))
-    const turn = useCanvasTurnStore.getState().begin()
+    const turn = turns.begin()
     const pending = guardedApply('create_canvas_nodes', { nodes: [{ clientId: 'new', kind: 'image', title: 'late A', prompt: 'p', modelKey: 'fake' }] }, undefined, turn.canWrite)
-    if (action === 'stop') useCanvasTurnStore.getState().requestUserCancel()
+    if (action === 'stop') turns.requestUserCancel()
     else {
-      useCanvasTurnStore.getState().abandon()
+      turns.abandon()
       useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [node('B')], edges: [], groups: [] })
     }
     const before = useGenerationCanvasStore.getState().readDocumentSnapshot()
@@ -278,13 +275,13 @@ describe('final asynchronous Agent mutation boundary', () => {
   it('a failed old proposal never compensates against the new project with colliding node IDs', async () => {
     let fail!: () => void
     deps.catalog.mockImplementationOnce(() => new Promise((_resolve, reject) => { fail = () => reject(new Error('catalog failed')) }))
-    const turn = useCanvasTurnStore.getState().begin()
+    const turn = turns.begin()
     const pending = guardedBatch([
       { toolCallId: 'edit', toolName: 'set_node_prompt', effectiveArgs: { nodeId: 'same-id', prompt: 'A edited' } },
       { toolCallId: 'create', toolName: 'create_canvas_nodes', effectiveArgs: { nodes: [{ clientId: 'new', kind: 'image', title: 'late A', prompt: 'p', modelKey: 'fake' }] } },
     ], turn)
     await vi.waitFor(() => expect(deps.catalog).toHaveBeenCalledTimes(1))
-    useCanvasTurnStore.getState().abandon()
+    turns.abandon()
     useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [node('B')], edges: [], groups: [] })
     captured.length = 0
     fail()

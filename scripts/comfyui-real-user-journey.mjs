@@ -15,6 +15,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { newProjectEntry } from '../tests/ux/_shell.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const outputDir = path.join(repoRoot, '.comfyui-real-user-journey')
@@ -493,7 +494,7 @@ async function runFirstSession() {
     await win.getByRole('button', { name: '关闭工作流设置' }).click()
     await win.keyboard.press('Escape')
     await win.waitForTimeout(700)
-    await win.getByText('新建空白项目', { exact: false }).first().click()
+    await newProjectEntry(win).click()
     await win.waitForTimeout(2200)
     await win.keyboard.press('Escape').catch(() => {})
     await win.locator('[aria-label="工作区切换"]').getByText('生成', { exact: true }).click()

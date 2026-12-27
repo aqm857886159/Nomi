@@ -31,8 +31,8 @@ try {
   await dismissSplashIfPresent(win)
 
   // 起始页（未建任何项目）应默认中文，且第一屏就能到语言分段（顶栏设置钮 → 通用）
-  const onLibrary = await win.getByText('新建空白项目', { exact: false }).first().waitFor({ state: 'visible' }).then(() => true, () => false)
-  check('停在项目库起始页（未建项目）', onLibrary, `新建空白项目=${onLibrary ? 1 : 0}`)
+  const onLibrary = await win.getByText('新建项目', { exact: false }).first().waitFor({ state: 'visible' }).then(() => true, () => false)
+  check('停在项目库起始页（未建项目）', onLibrary, `新建项目=${onLibrary ? 1 : 0}`)
   const settings = await openSettings(win, { tab: 'general', label: '起始页打开设置' })
   const localeOptions = await settings.locator('[data-settings-locale]').count()
   check('起始页设置「通用」里有语言分段（#1b：不进工作台就能切）', localeOptions === 2, `语言选项=${localeOptions}`)
@@ -41,16 +41,16 @@ try {
   await screenshotSettled(win, { path: path.join(shotsDir, '01-library-zh.png') })
 
   // 设置 → 通用 → 选 English
-  const zhCta = win.getByText('新建空白项目', { exact: false })
+  const zhCta = win.getByText('新建项目', { exact: false })
   const zhProof = await proveProbe(zhCta, '切换前起始页显示中文新建入口')
   await setAppLanguage(win, 'en', '起始页切英文')
   await win.waitForTimeout(1000)
 
   // 起始页整页翻英文（无需先建项目进工作台）
   const langEn = await readAppLanguage(win)
-  const enCtaVisible = await win.getByText('New blank project', { exact: false }).first().waitFor({ state: 'visible' }).then(() => true, () => false)
+  const enCtaVisible = await win.getByText('New project', { exact: false }).first().waitFor({ state: 'visible' }).then(() => true, () => false)
   check('切换后语言分段落在 English', langEn === 'en', `当前=${langEn}`)
-  check('起始页翻英文（New blank project 在）', enCtaVisible)
+  check('起始页翻英文（New project 在）', enCtaVisible)
   await expectAbsent(zhCta, { provenBy: zhProof, message: '切英文后中文新建入口消失' })
   await screenshotSettled(win, { path: path.join(shotsDir, '02-library-en.png') })
 } finally {

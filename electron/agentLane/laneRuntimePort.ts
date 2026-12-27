@@ -16,7 +16,7 @@ import { LaneDomainFailure, laneFailureOfThrown, safeLaneFailure } from '../shar
 import type { LaneToolFailureShape, LaneToolNextAction, LaneToolSpec } from '../shared/agentLane/laneToolContract';
 import type { RuntimeToolCall } from '../shared/agentCapabilities/transportContracts'
 import type { LaneComposerContext, LaneInputMessage } from '../shared/agentLane/laneDesktopContracts'
-import type { LaneHoldOutcome } from '../shared/agentLane/laneContracts'
+import type { LaneHoldOutcome, LaneTidyAt } from '../shared/agentLane/laneContracts'
 import type { NomiModelConfig } from '../shared/agentLane/laneModelConfig'
 import type { ProjectAgentApprovalPolicy, ProjectAgentWorkMode } from '../shared/agentCapabilities/capabilityApprovalPolicy';
 import type { LaneApprovalSubjectResolver } from '../shared/agentLane/laneApproval'
@@ -186,7 +186,7 @@ export interface OpenLaneOptions {
   createSessionId?: string
   model: NomiModelConfig
   /**
-   * 宿主的身份提示词。`Available tools` / `Guidelines` 两段由 `openLane` 按 `tools` 自己拼，别在这里手写。
+   * 宿主的身份提示词。工具的事只写在各自的说明里，别在这里再说一遍。
    *
    * **想跟着设置变的，给函数不给快照**（与下面 `attachments` 同一条纪律）：一条 lane 会跨很多回合活着，
    * 传字符串就等于把「这段提示词该说什么」冻在开 lane 那一刻。2026-09-11 走查实锤：回复语言规则
@@ -253,6 +253,8 @@ export interface OpenLaneOptions {
    * 下一次模型请求的索引就该跟上。不传 = 索引里没有默认那一段（影子夹具 / 没有设置的宿主）。
    */
   modelDefaults?: () => LaneDeclaredDefaults
+  /** 创作者选的「装到多少自动整理」。给函数不给快照：开着的对话当场照新的来。一秒会问几十次，别在里面读盘。 */
+  tidyAt?: () => LaneTidyAt
   /**
    * 传输层看门狗的两个预算（毫秒）。缺省是 `laneProviderGuard` 的 `LANE_STREAM_WATCHDOG`。
    *

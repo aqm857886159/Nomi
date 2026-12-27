@@ -126,8 +126,8 @@ describe('页内全屏层的挂载点 = 画布那一格', () => {
   })
 })
 
-describe('生成面右下角列：迷你预览在底边那一行上面，收起态 Agent 胶囊与底边行齐平', () => {
-  it('agent corner slot 与 TimelineMiniPreview 按从上到下顺序住在 data-generation-corner-column 里', () => {
+describe('生成面右下角列：迷你预览在纸人上方，底边工具条保持同排', () => {
+  it('预览和纸人都在列内，按从上到下的顺序排布', () => {
     const marker = source.indexOf('data-generation-corner-column')
     expect(marker).toBeGreaterThan(-1)
     const openStart = source.lastIndexOf('<div', marker)
@@ -135,20 +135,30 @@ describe('生成面右下角列：迷你预览在底边那一行上面，收起�
     expect(openStart).toBeGreaterThan(-1)
     expect(closeIndex).toBeGreaterThan(marker)
     const block = source.slice(openStart, closeIndex + '</div>'.length)
-    for (const token of ['absolute right-4 bottom-4', 'z-[8]', 'flex-col', 'items-end', 'gap-2', 'flex h-10 items-center']) {
+    expect(source).toContain('anchor-name:--canvas-add')
+    for (const token of ['absolute right-3 bottom-0', 'z-[8]', 'anchor(--canvas-add_right,0px)', 'flex-col', 'items-end', 'gap-2', 'flex-wrap-reverse', 'before:h-14']) {
       expect(block).toContain(token)
     }
     const slotIndex = block.indexOf('data-generation-agent-corner-slot')
     const previewIndex = block.indexOf('<TimelineMiniPreview')
     expect(slotIndex).toBeGreaterThan(-1)
+    expect(previewIndex).toBeGreaterThan(-1)
     expect(previewIndex).toBeLessThan(slotIndex)
   })
 
-  it('ShellAgentHost 把收起态胶囊 portal 进 cornerTarget 并切为 relative', () => {
+  it('ShellAgentHost 把收起态纸人 portal 进 cornerTarget 并切为 relative', () => {
     const hostFile = path.join(process.cwd(), 'src/ui/app-shell/shell/ShellAgentHost.tsx')
     const hostSource = stripComments(fs.readFileSync(hostFile, 'utf8'))
+    expect(hostSource).toMatch(/import\s*\{[^}]*\bBOTTOM_DOCK_ATTR\b[^}]*\}\s*from\s*'[^']*workspaceBottomDocks'/)
     expect(hostSource).toContain('const capsuleTarget = cornerTarget ?? layerTarget')
     expect(hostSource).toContain("cornerTarget ? 'relative'")
+    const capsuleStart = hostSource.indexOf('const collapsedCapsule =')
+    const capsuleEnd = hostSource.indexOf('</WorkbenchButton>', capsuleStart)
+    expect(capsuleStart).toBeGreaterThan(-1)
+    expect(capsuleEnd).toBeGreaterThan(capsuleStart)
+    const capsuleBlock = hostSource.slice(capsuleStart, capsuleEnd)
+    expect(capsuleBlock).toContain('data-shell-agent-collapsed-capsule=""')
+    expect(capsuleBlock).toContain("{...{ [BOTTOM_DOCK_ATTR]: cornerTarget ? 'true' : undefined }}")
     expect(hostSource).toContain('createPortal(collapsedCapsule, capsuleTarget)')
   })
 

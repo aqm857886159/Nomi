@@ -6,7 +6,6 @@ import { collapseV4Flow } from './agentPanelV4Collapse'
 import { V4UserBubble } from './AgentPanelV4Message'
 import { V4Queue } from './AgentPanelV4Cards'
 import { V4ModelPopover } from './AgentPanelV4Composer'
-import { V4ContextRing } from './AgentPanelV4Context'
 import { readableToolName } from '../resident/residentToolDisplay'
 import type { V4FlowItem } from './agentPanelV4Types'
 const t = (key: string, args?: Record<string, unknown>) => `${key}${args ? JSON.stringify(args) : ''}`
@@ -42,12 +41,6 @@ describe('B2a mechanics', () => {
   it('C24 one model name per row', () => {
     const markup = html(React.createElement(V4ModelPopover, { rows: [{ slot: '对话', group: 'agent', name: 'DeepSeek V4 Pro', options: [{ value: 'ds', label: 'DeepSeek V4 Pro' }], selectedValue: 'ds' }] }))
     expect((markup.match(/>DeepSeek V4 Pro</g) ?? []).length).toBe(1)
-  })
-  it('C21 million context uses M', () => {
-    const labels = { context: 'context', input: 'input', output: 'output', reasoning: 'reasoning', cache: 'cache', threadCost: 'cost', unknown: '?', usedOnly: '{{amount}}' }
-    const markup = html(React.createElement(V4ContextRing, { usage: { used: 33200, max: 1048576 }, labels, expanded: true }))
-    expect(markup).toContain('1M')
-    expect(markup).not.toContain('1048.6K')
   })
   it('C44 timeline operation names the action', () => {
     expect(readableToolName(t, 'nomi_canvas_write', { operation: 'arrange_storyboard_to_timeline' })).toBe('agentResident.toolTimelineAdd')

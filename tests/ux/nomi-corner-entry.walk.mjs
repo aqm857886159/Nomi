@@ -1,14 +1,12 @@
-// 走查：右下 Nomi 入口只留形象（NomiCornerEntry 板，方案 A）。
+// 走查：右下 Nomi 入口是从底边探头的纸人（BrandFigure 板 figure.peek）。
 //
 // 真实用户任务：创作者在生成画布上把 Nomi 面板收起来接着干活——右下那个入口既要一眼看出 Nomi 的状态（尤其是「等你确认 N 条」），
 // 又不能挡住底部的缩放簇和加节点条；点一下 / ⌘J 叫得回来。
-// 量具（改前这条走查在旧代码上必须红）：
-//   M1 入口高 = 36（旧胶囊 62）；
-//   M2 入口与左下缩放簇的中线差 = 0（入口 36、底边行 40，居中对齐）；
-//   M3 窄舞台下，入口矩形与加节点条矩形不相交；
-//   M4 没有可见文字、没有 ⌘J；待确认时角标数字常驻（封顶 9+），悬停写全数；
-//   M5 aria-label 含快捷键；形象状态（pose）与槽位（点 / 数字）一一对应。
-// 每个状态 × 亮暗 × 中英截一张图（NOMI_CORNER_SHOTS=<绝对路径>），面板头 38px 形象、顶栏开关也各截一张（形象细调的改前 / 改后并排用）。
+//   M1 六副长相、旁边那句话、点得到、闲着不动：_agentPersonaWalk.mjs（和 shell-redesign.walk 同一份）；
+//   M2 纸人的下边就是画布的下边；
+//   M3 窄舞台下，入口与加节点条、缩放簇都不相交，两条工具栏仍在同一排；
+//   M4 aria-label 含快捷键、没有原生 title；悬停写全数。
+// 每个状态 × 亮暗 × 中英截一张图（NOMI_CORNER_SHOTS=<绝对路径>），面板头、顶栏开关也各截一张。
 // 零额度：状态由 E2E 桥摆出，不发消息、不碰生成。
 // Run: pnpm run build && node tests/ux/nomi-corner-entry.walk.mjs     （NOMI_WALK_ROUNDS=zh-light,en-dark 只跑几轮）
 import fs from 'node:fs'
@@ -17,6 +15,7 @@ import { fileURLToPath } from 'node:url'
 import { launchNomiApp } from './_launchApp.mjs'
 import { buildWorld } from './_world.mjs'
 import { DEFAULT_TIMEOUT_MS, clickOrFail, screenshotSettled } from './_assert.mjs'
+import { walkAgentPersona } from './_agentPersonaWalk.mjs'
 import { AGENT_PANEL, CANVAS_ADD_BAR, CANVAS_ZOOM_BAR, switchWorkspace } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 
@@ -36,18 +35,8 @@ const ZOOM = CANVAS_ZOOM_BAR
 const ADD_BAR = CANVAS_ADD_BAR
 const SURFACES = ['creation', 'storyboard', 'generation', 'preview']
 const WIDE = 1440
-/** 窄舞台档：窗口宽 → 画布舞台宽由页面决定，这里只记真量到的舞台宽。 */
+/** 请求窗口宽度，另量画布本身，避免把角落列或系统最小窗宽当成画布宽度。 */
 const NARROW_WINDOWS = [700, 560]
-
-const STATES = [
-  { name: 'idle', set: {}, pose: 'idle', slot: null },
-  { name: 'unread', set: { unread: 3 }, pose: 'unread', slot: 'dot:unread' },
-  { name: 'running', set: { face: 'running' }, pose: 'running', slot: null },
-  { name: 'needs-confirm', set: { face: 'running', pending: 2 }, pose: 'needs-confirm', slot: 'count:2' },
-  { name: 'done', set: { face: 'done' }, pose: 'done', slot: 'dot:done' },
-  { name: 'failed', set: { face: 'failed' }, pose: 'failed', slot: 'dot:failed' },
-  { name: 'badge-cap', set: { face: 'running', pending: 120 }, pose: 'needs-confirm', slot: 'count:9+' },
-]
 
 const failures = []
 const check = (name, ok, detail = '') => {
@@ -74,28 +63,17 @@ const measure = (win) => win.evaluate(([cornerSel, zoomSel, addSel, panelSel]) =
   const corner = document.querySelector(cornerSel)
   const zoom = document.querySelector(zoomSel)
   const add = document.querySelector(addSel)
-  const face = corner?.querySelector('[data-nomi-agent-face]') ?? null
-  const text = corner ? [...corner.querySelectorAll('*')].filter((n) => n.children.length === 0).map((n) => n.textContent.trim()).filter(Boolean) : []
-  const badge = corner?.querySelector('[data-nomi-agent-count]')
-  const dot = corner?.querySelector('[data-nomi-agent-dot]')
-  const style = corner ? getComputedStyle(corner) : null
   const panelFace = document.querySelector(`${panelSel} header [data-nomi-agent-face]`)
-  const layer = corner?.offsetParent
+  const layer = corner?.closest('.workbench-generation__canvas')
   return {
     vw: window.innerWidth,
     stageWidth: layer ? layer.getBoundingClientRect().width : null,
+    stageBottom: layer ? layer.getBoundingClientRect().bottom : null,
     corner: rect(corner),
     zoom: rect(zoom),
     add: rect(add),
     cornerAria: corner?.getAttribute('aria-label') ?? null,
     cornerTitle: corner?.getAttribute('title') ?? null,
-    cornerRadius: style ? parseFloat(style.borderTopLeftRadius) : null,
-    text,
-    kbd: Boolean(corner?.querySelector('kbd')),
-    pose: face?.getAttribute('data-nomi-agent-face') ?? null,
-    faceRect: rect(face),
-    badge: badge ? { text: badge.textContent.trim(), rect: rect(badge) } : null,
-    dot: dot?.getAttribute('data-nomi-agent-dot') ?? null,
     panelFace: panelFace ? { pose: panelFace.getAttribute('data-nomi-agent-face'), rect: rect(panelFace) } : null,
   }
 }, [CORNER, ZOOM, ADD_BAR, AGENT_PANEL])
@@ -152,43 +130,29 @@ async function runRound({ locale, scheme, tag, projectName }) {
     await collapseAll()
     await win.locator(CORNER).first().waitFor({ timeout: DEFAULT_TIMEOUT_MS }).catch(() => undefined)
 
-    // ── 宽窗：每个状态量一遍 + 截图 ──
-    for (const state of STATES) {
-      await setAgent(state.set)
+    // ── 宽窗：六副长相量一遍 + 截图 ──
+    try {
+      await walkAgentPersona(win, {
+        locale, zh: locale !== 'en', shotPath: (name) => path.join(shotsDir, `${tag}-${name}.png`),
+        setBadge: (status, pending, unread = 0) => setAgent({ face: status === 'needs-confirm' ? 'running' : status ?? 'idle', pending, unread }),
+      })
+      check(`M1 ${tag}：六副长相、旁边那句话、点得到、闲着不动`, true)
+    } catch (error) {
+      check(`M1 ${tag}：六副长相、旁边那句话、点得到、闲着不动`, false, String(error?.message ?? error).split('\n')[0])
+    }
+    await setAgent({ face: 'running', pending: 120 })
+    {
       const m = await measure(win)
-      const label = `${tag} ${state.name}`
-      if (state.name === 'idle') {
-        check(`M1 ${label}：入口高 = 36`, m.corner?.height === 36, `高 ${m.corner?.height}`)
-        check(`M1 ${label}：入口宽 = 36`, m.corner?.width === 36, `宽 ${m.corner?.width}`)
-        check(`M2 ${label}：与左下缩放簇中线差 = 0`, Boolean(m.corner && m.zoom) && Math.abs(m.corner.midY - m.zoom.midY) < 0.5, `入口 midY ${m.corner?.midY} / 缩放簇 midY ${m.zoom?.midY}（差 ${m.corner && m.zoom ? (m.corner.midY - m.zoom.midY).toFixed(1) : '?'}）`)
-        check(`M5 ${label}：圆角方（radius 10，不是全圆角）`, m.cornerRadius !== null && m.cornerRadius < 18, `radius ${m.cornerRadius}`)
-      }
-      check(`M4 ${label}：除槽位里的数字外没有可见文字、没有 ⌘J 行`, m.text.every((s) => s === m.badge?.text) && !m.kbd && m.corner !== null, `文字 ${JSON.stringify(m.text)} / kbd ${m.kbd}`)
-      check(`M5 ${label}：aria-label 含快捷键、没有原生 title`, /⌘J|Ctrl\+J/.test(m.cornerAria ?? '') && m.cornerTitle === null, `${m.cornerAria} / title ${m.cornerTitle}`)
-      check(`M5 ${label}：pose = ${state.pose}`, m.pose === state.pose, `pose ${m.pose}`)
-      const slot = m.badge ? `count:${m.badge.text}` : m.dot ? `dot:${m.dot}` : null
-      check(`M4 ${label}：槽位 = ${state.slot ?? '空'}（点和数字不同时出现）`, slot === state.slot && !(m.badge && m.dot), `槽位 ${slot}`)
-      await shotClip(`corner-${state.name}`, m.corner, 28)
-      if (state.name === 'needs-confirm') {
-        const entry = win.locator(CORNER).first()
-        await win.mouse.move(5, HEIGHT - 5)
-        await entry.hover()
-        const tip = win.locator('[data-radix-popper-content-wrapper] > *').last()
-        const ok = await tip.waitFor({ state: 'visible', timeout: 2500 }).then(() => true, () => false)
-        const text = ok ? await tip.evaluate((el) => el.textContent) : null
-        check(`M4 ${label}：悬停提示含「2」与 ⌘J / Ctrl+J`, Boolean(text) && /2/.test(text) && /⌘J|Ctrl\+J/.test(text), text ?? '没出提示')
-        await win.screenshot({ path: path.join(shotsDir, `${tag}-hover-needs-confirm.png`), clip: { x: Math.max(0, WIDE - 460), y: HEIGHT - 150, width: 460, height: 150 } }).catch(() => undefined)
-        await win.mouse.move(5, HEIGHT - 5)
-        await win.waitForTimeout(200)
-      }
-      if (state.name === 'badge-cap') {
-        await win.locator(CORNER).first().hover()
-        const tip = win.locator('[data-radix-popper-content-wrapper] > *').last()
-        const ok = await tip.waitFor({ state: 'visible', timeout: 2500 }).then(() => true, () => false)
-        const text = ok ? await tip.evaluate((el) => el.textContent) : null
-        check(`M4 ${label}：悬停写全数 120`, Boolean(text) && /120/.test(text), text ?? '没出提示')
-        await win.mouse.move(5, HEIGHT - 5)
-      }
+      check(`M2 ${tag}：纸人从画布的下边探头`, Boolean(m.corner) && m.stageBottom !== null && Math.abs(m.corner.bottom - m.stageBottom) < 0.5, `差 ${m.corner ? (m.corner.bottom - m.stageBottom).toFixed(1) : '?'}`)
+      check(`M4 ${tag}：aria-label 含快捷键、没有原生 title`, /⌘J|Ctrl\+J/.test(m.cornerAria ?? '') && m.cornerTitle === null, `${m.cornerAria} / title ${m.cornerTitle}`)
+      await win.mouse.move(5, HEIGHT - 5)
+      await win.locator(CORNER).first().hover()
+      const tip = win.locator('[data-radix-popper-content-wrapper] > *').last()
+      const ok = await tip.waitFor({ state: 'visible', timeout: 2500 }).then(() => true, () => false)
+      const text = ok ? await tip.evaluate((el) => el.textContent) : null
+      check(`M4 ${tag}：悬停提示写全数 120 和快捷键`, Boolean(text) && /120/.test(text) && /⌘J|Ctrl\+J/.test(text), text ?? '没出提示')
+      await win.mouse.move(5, HEIGHT - 5)
+      await win.waitForTimeout(200)
     }
     // 全屏一张（亮暗 × 中英 × 状态里挑 needs-confirm）
     await setAgent({ face: 'running', pending: 2 })
@@ -197,19 +161,20 @@ async function runRound({ locale, scheme, tag, projectName }) {
     const topEntry = (await win.locator('[data-shell-topbar] [data-shell-nomi-entry]').first().boundingBox().catch(() => null))
     if (topEntry) await shotClip('topbar-toggle-needs-confirm', { left: topEntry.x, top: topEntry.y, width: topEntry.width, height: topEntry.height }, 20)
 
-    // ── 窄舞台：与加节点条不重叠 ──
+    // ── 窄舞台：工具栏同排，纸人和提示都不遮挡 ──
     await setAgent({ face: 'running', pending: 2 })
     for (const width of NARROW_WINDOWS) {
       await resize(width)
       const m = await measure(win)
       note(`窗口 ${m.vw} → 舞台宽 ${m.stageWidth}`)
+      check(`M3 ${tag} 窗口 ${width}：两组工具栏同排`, Boolean(m.zoom && m.add && m.stageWidth) && Math.abs(m.zoom.bottom - m.add.bottom) < 1, `缩放 ${m.zoom?.bottom} / 添加 ${m.add?.bottom}`)
       check(`M3 ${tag} 窗口 ${width}（舞台 ${Math.round(m.stageWidth ?? 0)}）：入口与加节点条不相交`, Boolean(m.corner && m.add) && !intersects(m.corner, m.add), `入口 ${JSON.stringify(m.corner && [m.corner.left, m.corner.top, m.corner.right, m.corner.bottom].map(Math.round))} / 加节点条 ${JSON.stringify(m.add && [m.add.left, m.add.top, m.add.right, m.add.bottom].map(Math.round))}`)
       check(`M3 ${tag} 窗口 ${width}：入口与缩放簇不相交`, Boolean(m.corner && m.zoom) && !intersects(m.corner, m.zoom), '')
       await win.screenshot({ path: path.join(shotsDir, `${tag}-narrow-${width}.png`) }).catch(() => undefined)
     }
     await resize(WIDE)
 
-    // ── 点入口叫回面板；面板头形象截图（形象细调：面板头 38px） ──
+    // ── 点入口叫回面板；面板头形象截图 ──
     await setAgent({ face: 'running', pending: 2 })
     await win.locator(CORNER).first().click({ timeout: 3000 })
     await win.waitForTimeout(600)

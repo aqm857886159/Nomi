@@ -109,10 +109,10 @@ const FILM_DEFAULTS: readonly FilmDefaultSpec[] = [
     placeable: (value, controls) => placeAspectRatio({ aspect_ratio: value }, controls).outcome === 'placed' },
 ]
 
-/** 登记在案的整片级参数键（门岗与 UI 说明共用；不要在别处手抄这份清单）。 */
+/** 登记在案的整片级参数键（门岗与 UI 说明共用；不要在别处手抄这份清单）。 @internal 只给测试用 */
 export const FILM_DEFAULT_PARAM_KEYS: readonly string[] = FILM_DEFAULTS.map((spec) => spec.paramKey)
 
-/** 登记在案的整片级 plan 字段名（`check:storyboard-owner` 拿它去核验两处 schema）。 */
+/** 登记在案的整片级 plan 字段名（`check:storyboard-owner` 拿它去核验两处 schema）。 @internal 只给测试用 */
 export const FILM_DEFAULT_PLAN_KEYS: readonly string[] = FILM_DEFAULTS.map((spec) => spec.planKey)
 
 /** 这一行**真的**覆盖了整片默认吗（写了、且与默认不同）。底栏那枚胶囊出不出现只看这一条。 */
@@ -268,6 +268,19 @@ export function setPlanDefaultAspect<P extends StoryboardPlan>(plan: P, aspect: 
       return override === previousDefault ? withShotAspect(shot, null) : shot
     }),
   }
+}
+
+/** 新写成的方案还说不出整片画幅时，补上调用方给的那个（时间轴上人选的）。`''` = 明说交给模型默认，不补；存着的旧方案不许走这里。 */
+export function withDefaultStoryboardAspect(plan: StoryboardPlan, defaultAspectRatio: string): StoryboardPlan {
+  const aspectRatio = defaultAspectRatio.trim()
+  if (!aspectRatio || plan.aspectRatio !== undefined || planDefaultAspect(plan)) return plan
+  return { ...plan, aspectRatio }
+}
+
+/** 先落参考卡时整片画幅只是补上的默认值；第一批镜头说的是同一个画幅，整片就是它。各说各的就不动。 */
+export function adoptSharedShotAspect<P extends StoryboardPlan>(plan: P): P {
+  const said = commonShotAspect(plan)
+  return said ? setPlanDefaultAspect(plan, said) : plan
 }
 
 /** 行级覆盖：传画幅 = 覆盖；传 null = 收回覆盖（跟随整片默认，底栏那枚胶囊随之消失）。 */

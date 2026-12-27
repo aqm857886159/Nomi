@@ -13,6 +13,8 @@ import { createRequire } from 'node:module'
 import { execFileSync } from 'node:child_process'
 import { screenshotSettled } from './_assert.mjs'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
+import { newProjectEntry } from './_shell.mjs'
+import { startPreviewExport } from './_previewExport.mjs'
 
 const require = createRequire(import.meta.url)
 const FFMPEG = require('ffmpeg-static')
@@ -63,7 +65,8 @@ try {
   await dismiss()
 
   // 空 NOMI_PROJECTS_DIR → 点「新建空白项目」建并进项目。
-  await clickText('button, [role="button"]', '新建空白项目', 2600)
+  await newProjectEntry(getWin()).click()
+  await getWin().waitForTimeout(2600)
   await dismiss()
   await getWin().waitForTimeout(1500)
   const projectId = (/projectId=([^&]+)/.exec(getWin().url()) || [])[1] || ''
@@ -138,7 +141,7 @@ try {
   await snap('preview-playing')
 
   // 真实导出 mp4 → ffprobe 验有 aac 音轨
-  await getWin().locator('[aria-label="导出 MP4"]').first().click({ timeout: 3000 }).catch((e) => console.log('export click', e.message))
+  await startPreviewExport(getWin())
   // 等导出完成（白底视频+音频混音，几秒）
   let out = null
   for (let i = 0; i < 40 && !out; i++) {

@@ -73,7 +73,7 @@ export const useNodeExternalHighlightStore = create<NodeExternalHighlightState>(
   },
 }))
 
-/** 寿命：节点 id 是项目内标识，换项目即清。 */
+/** 寿命：节点 id 是项目内标识，换项目即清。 @internal 只给测试用 */
 export const nodeExternalHighlightStoreLifetime = declareStoreLifetime({
   store: 'useNodeExternalHighlightStore',
   fields: { hoverNodeId: 'project', claims: 'project', flashNodeIds: 'project' },

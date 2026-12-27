@@ -14,6 +14,8 @@ type Entry = {
   reportedName: string | null
   lastSeenAt: number | null
   lastCall: { tool: string; at: number } | null
+  lastSessionOrder?: number
+  lastProjectSession?: McpClientUsage['lastProjectSession']
   /** 已经计过数的调用号 → 这个号最近一次有动静（某一跳开始或结束）的时刻。一次工具调用可能在领域里发好几跳请求，只算一次。 */
   countedCalls: Map<string, number>
   callCount: number
@@ -43,6 +45,7 @@ function releaseIdleCalls(entry: Entry, at: number): void {
 export function createMcpUsageRegistry(options: Readonly<{ now?: () => number; onChange?: () => void }> = {}) {
   const now = options.now ?? Date.now
   const entries = new Map<string, Entry>()
+  let sessionOrder = 0
   const touch = (client: string): Entry => {
     let entry = entries.get(client)
     if (!entry) {
@@ -86,6 +89,17 @@ export function createMcpUsageRegistry(options: Readonly<{ now?: () => number; o
         changed()
       }
     },
+    /** 先到的慢请求不能盖过后来已成功的会话。同一毫秒的并发也按发起顺序区分。 */
+    sessionOpening(client: string): (name: string | null) => void {
+      const order = ++sessionOrder
+      return (name) => {
+        const entry = touch(client)
+        if (order <= (entry.lastSessionOrder ?? 0)) return
+        entry.lastSessionOrder = order
+        entry.lastProjectSession = { name, at: now() }
+        changed()
+      }
+    },
     snapshot(): Record<string, McpClientUsage> {
       const out: Record<string, McpClientUsage> = {}
       for (const [client, entry] of entries) {
@@ -93,6 +107,7 @@ export function createMcpUsageRegistry(options: Readonly<{ now?: () => number; o
           reportedName: entry.reportedName,
           lastSeenAt: entry.lastSeenAt,
           lastCall: entry.lastCall,
+          ...(entry.lastProjectSession ? { lastProjectSession: entry.lastProjectSession } : {}),
           callCount: entry.callCount,
           inFlight: entry.running.size,
         }

@@ -194,6 +194,7 @@ function cached(url: string): ComfyObjectInfoIndex | null {
   return hit && Date.now() - hit.at < CACHE_TTL_MS ? hit.value : null;
 }
 
+/** @internal 只给测试用 */
 export function _resetComfyObjectInfoCacheForTest(): void {
   cache.clear();
   inFlight.clear();

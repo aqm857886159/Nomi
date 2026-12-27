@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { dispatch } from "./dispatcher";
 import { CAPABILITY_DIR_ENV } from "./security";
-import { validateToolArguments } from "./mcpProtocol";
+import { validateToolArguments } from "./mcpInputValidationDetails";
 import { MCP_TOOL_RESOLVER } from "./mcpToolCatalog";
 import { IntegrationSessionService } from "../integrationCertification/integrationSession";
 

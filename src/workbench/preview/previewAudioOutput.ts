@@ -123,6 +123,7 @@ export function getPreviewAudioDiagnostics(): PreviewAudioDiagnostics {
 
 if (typeof window !== 'undefined') window.__nomiPreviewAudioDiagnostics = getPreviewAudioDiagnostics
 
+/** @internal 只给测试用 */
 export function resetPreviewAudioOutputForTests(): void {
   detachAll()
   sourceNodeByElement = new WeakMap()

@@ -228,7 +228,7 @@ async function expectRewriteState(page, state, record) {
     if (status === 'menu') {
       expect(record, await hasCount('.workbench-ai-rewrite-bar input', 1), `${state.id} 没有输入框`)
       expect(record, await present('.nomi-ai-rewrite-pending'), `${state.id} 待改的字没有被标出来`)
-      expect(record, await present('.workbench-ai-rewrite-bar .nomi-logo-mark'), `${state.id} 输入框前没有 Nomi 标记`)
+      expect(record, await present('.workbench-ai-rewrite-bar .nomi-agent-figure[data-nomi-brand-place="aiRewrite"]'), `${state.id} 输入框前没有 Nomi 助手小图标`)
       expect(record, (await page.locator('.workbench-ai-rewrite-bar input').getAttribute('placeholder') ?? '').length > 0, `${state.id} 输入框占位文字不对`)
       expect(record, await present('.workbench-ai-rewrite-bar button[aria-label]'), `${state.id} 菜单态没有发送钮`)
     }

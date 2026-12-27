@@ -73,7 +73,7 @@ it('keeps view controls, help and add bar on one bottom row at every canvas widt
           useCanvas.getState().restoreSnapshot({ nodes: [node], edges: [], groups: [], workflowTemplates: saved ? templates : [] })
           setWidth(width)
         }
-        return <div data-stage style={{ position: 'relative', width, height: 500 }}>
+        return <div data-stage className="[&_.generation-canvas-v2-toolbar]:[anchor-name:--canvas-add]" style={{ position: 'relative', width, height: 500 }}>
           <ReactFlowProvider>
             <GenerationCanvasReactFlowOverlays
               readOnly={false} activeCategoryId="shots" nodes={nodes} allNodes={nodes} screenshotOverlay={null}
@@ -86,8 +86,8 @@ it('keeps view controls, help and add bar on one bottom row at every canvas widt
               onTidy={noop} onZoomTo={noop} onFrameMenuAction={noop} onToggleFrameTool={noop} onGoToArrivals={noop}
             />
           </ReactFlowProvider>
-          <div className="pointer-events-none absolute right-4 bottom-4 z-[8] flex flex-col items-end gap-2" data-generation-corner-column>
-            <div ref={setCorner} className="flex h-10 items-center" data-generation-agent-corner-slot />
+          <div className="pointer-events-none absolute right-3 bottom-0 z-[8] left-[anchor(--canvas-add_right,0px)] flex flex-col items-end gap-2 [&>button]:w-max" data-generation-corner-column>
+            <div ref={setCorner} className="flex w-full flex-wrap-reverse items-start justify-end gap-y-2 before:h-14 before:w-2 before:flex-none before:content-[''] [&>button]:w-max [&>button]:flex-none" data-generation-agent-corner-slot />
           </div>
           {corner && <ShellAgentHost surface="generation" dockTarget={null} cornerTarget={corner} agent={null} />}
         </div>
@@ -123,13 +123,18 @@ it('keeps view controls, help and add bar on one bottom row at every canvas widt
       expect.soft(Math.abs(help!.bottom - add!.bottom), `${width}: 帮助不在同一排`).toBeLessThanOrEqual(1)
       expect.soft(help!.left - nav!.right, `${width}: 帮助压住导航`).toBeGreaterThanOrEqual(0)
       expect.soft(add!.left - help!.right, `${width}: 加东西压住帮助`).toBeGreaterThanOrEqual(0)
-      // 右下角给收起的 Nomi 留的位置（36px + 右边距 16px）。
+      // 纸人按自身实宽判断能否贴底。容得下时必须贴底，否则只允许让到工具条上方。
       expect.soft(stage.right - add!.right, `${width}: 加东西伸进右下角`).toBeGreaterThanOrEqual(52)
-      expect.soft(stage.right - nomi!.left, context).toBe(52)
-      expect.soft(Math.abs((nomi!.top + nomi!.bottom - add!.top - add!.bottom) / 2), context).toBeLessThanOrEqual(1)
+      const fits = stage.right - 12 - (nomi!.right - nomi!.left) >= add!.right + 8
+      expect.soft(stage.right - nomi!.right, context).toBeCloseTo(12, 0)
+      expect.soft(nomi!.top, context).toBeGreaterThanOrEqual(stage.top)
+      expect.soft(nomi!.bottom, context).toBeCloseTo(fits ? stage.bottom : add!.top - 8, 0)
+      if (fits) expect.soft(nomi!.left, context).toBeGreaterThanOrEqual(add!.right + 8)
+      else expect.soft(nomi!.bottom, context).toBeLessThanOrEqual(add!.top - 8)
       if (workflow) {
         expect.soft(workflow.right, context).toBeLessThanOrEqual(more!.left)
-        expect.soft(workflow.right, context).toBeLessThanOrEqual(Math.min(add!.right, nomi!.left))
+        expect.soft(workflow.right, context).toBeLessThanOrEqual(add!.right)
+        expect.soft(workflow.right <= nomi!.left || workflow.top >= nomi!.bottom, context).toBe(true)
         expect.soft(workflow.top, context).toBeGreaterThanOrEqual(add!.top)
         expect.soft(workflow.bottom, context).toBeLessThanOrEqual(add!.bottom)
       }

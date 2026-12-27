@@ -32,8 +32,6 @@ import { reconcileTimelineForDeletedNodes } from './canvasTimelineBridge'
 import { appendAdmittedEdges, reportSkippedEdges, type AppendedEdges } from './canvasEdgeWrite'
 import { assertProductionCanvasProjectIdentity, emitProductionCanvasSignal } from '../../production/productionCanvasSignals'
 
-export { clearHistory as __resetGenerationCanvasHistoryForTests } from '../events/canvasPatchHistory'
-
 /**
  * 复制类动作（拖动复制 / Cmd+D）借用剪贴板走 pasteNodes，这样复制与粘贴只有一条落地路径；
  * 借完必须还——用户刚 ⌘C 的内容不能被一次复制悄悄换掉。

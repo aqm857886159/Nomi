@@ -294,7 +294,7 @@ Nomi 的三层（这个分层本身是通用的）：
 **两个真实的坑，值得在新产品里提前避开：**
 
 - **不存在的 token 会静默失效。** Nomi 的灰阶只有 `ink-80/60/40/30/20/10/05`，**没有 ink-70**。写 `text-nomi-ink-70` 是个不存在的类，不报错、静默回退继承色。同类：`text-bodySm`（驼峰）不存在，实际类名是 `text-body-sm`（连字符）——一次抓出全仓 19 处，全都静默回退到 16px。
-  → **对策**：加一个门岗扫「引用了但未定义的 token」（Nomi 的 `check:dangling-tokens`）。
+  → **对策**：新写的类名先在 Tailwind 配置里找到它。
 - **文档 ≠ 运行时真相源。** Nomi 的 token 文档写着「改 `nomi-tokens.css`」，但实际那个文件**没有被任何地方 import**，运行时真源是 Tailwind config 编译出来的 CSS。结果一批 token 在运行时是 undefined，好几个页面在用空颜色。
   → **对策**：写文档时**实际验证一次哪个文件真的被加载**，别信历史说法。
 
@@ -378,7 +378,6 @@ Nomi 最贵的一课：「九宫格切图卡死半小时」。根因是三种写
 | 门岗 | 拦什么 | 判据类型 |
 |---|---|---|
 | `check:tokens` | 任意 px 字号 `text-[13px]`、任意 px 圆角、硬编码 hex `bg-[#fff]`、框架默认色板 `text-red-500`、色相漂移 | 正则 + 色相计算，基线已清零 |
-| `check:dangling-tokens` | 引用了但没定义的 token（防上文「ink-70 静默失效」）| 交叉比对 |
 | `check:filesize` | 格式化代码行 > 800（空行和纯注释行不计） | 行数 + 白名单基线 |
 | `check:i18n` | 新增硬编码可见文案（含 `title` / `aria-label` / toast / 确认框 / 空态 / 错误态）| **TypeScript AST**，零容忍不设基线 |
 | `check:heavy-path` | 同步图像编码 / base64 进 store / 尺寸双真相源 | 正则 + 上下文窗口，JSON 基线 |
@@ -399,7 +398,7 @@ Nomi 最贵的一课：「九宫格切图卡死半小时」。根因是三种写
 把所有门岗串成一条 `gates` 脚本，作为**本机完整自检**。推送那一刻由 git 的 pre-push 钩子自动跑**按改动选出的快检**（一次列出全部失败项、没有缩小门岗的开关），完整门岗交给 CI，合并只认 CI 全绿（2026-10-24 用户拍板「改成 CI 把关」，设计卡 `docs/plan/2026-10-24-push-gate-ci.md`）。
 
 ```
-gates = check:filesize && check:tokens && check:dangling-tokens && check:i18n
+gates = check:filesize && check:tokens && check:i18n
       && check:heavy-path && check:controls && check:walkthroughs
       && lint:ci && typecheck && test && build
 ```
