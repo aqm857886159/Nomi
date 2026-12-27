@@ -23,6 +23,7 @@ import { z } from "zod";
 import { jsonTolerantArray } from "./jsonArgTolerance";
 import type { PlanAnchor } from "../storyboard/storyboardPlan";
 import { SHOT_FIELDS, askedShape } from "../storyboard/shotFields";
+import { authoredPlanAnchorSchema } from "../storyboard/storyboardPlanSchema";
 
 // ── 分镜方案 schema（propose_storyboard_plan 的参数；镜像渲染层 StoryboardPlan，
 // electron/renderer 进程隔离故两处各一份，与 plannedNodeSchema 同例）。──
@@ -34,18 +35,11 @@ const storyboardAnchorSchema = z.object({
     .string()
     .min(1)
     .describe("Stable ID becomes canvas clientId."),
-  kind: z.enum(["character", "scene", "prop", "style"]).describe("Anchor kind."),
+  kind: authoredPlanAnchorSchema.shape.kind.describe("What the picture shows. Style goes in every prompt."),
   name: z.string().describe("Name and shot key in the user's language."),
   description: z
     .string()
-    .describe("Reusable appearance or prompt."),
-  carrier: z
-    .enum(["visual", "text"])
-    .describe("visual uses an image, text augments shot prompts."),
-  scope: z
-    .enum(["all", "selective"])
-    .optional()
-    .describe("all covers every shot, selective only named shots."),
+    .describe("Reusable appearance."),
 } satisfies StoredBy<PlanAnchor>).strict();
 
 /** 一镜能填哪几格、每格怎么说：`SHOT_FIELDS` 的「整稿」那一列。 */

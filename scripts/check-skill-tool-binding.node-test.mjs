@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { z } from 'zod'
-import { findFalseFieldValues, findEffectRestatements, findUnknownFieldNames, declaredToolsOf, objectShapeOf, faceTreeOf, retiredNamesOf, stringLiteralLines } from './skill-tool-binding-lib.mjs'
+import { findFalseFieldValues, findFalsePairs, findEffectRestatements, findUnknownFieldNames, declaredToolsOf, objectShapeOf, faceTreeOf, retiredNamesOf, stringLiteralLines } from './skill-tool-binding-lib.mjs'
 
 // 真相视图由调用方注入，正如生产里由 `resolveCapabilityAlias()` 派生。
 const effects = new Map([['add_shots', 'reversible_write'], ['look_at_canvas', 'read'], ['generate', 'reversible_write']])
@@ -175,4 +175,24 @@ test('字段名 · 手写模型面文字：字符串字面量里的退役词红�
   const source = 'const a = "Name a modelId exactly as list_models gives it"\n// modelKey in a comment is not model-facing\nconst b = `x ${1} modelVendor`\n'
   const hits = stringLiteralLines(ts, 'x.ts', source).flatMap((piece) => findUnknownFieldNames(piece.text, faces, retired).map((hit) => `${piece.line}:${hit.name}`))
   assert.deepEqual(hits, ['1:modelId', '3:modelVendor'])
+})
+
+// ── 第七类：反引号里直接写的「名字: 值」（2026-12-27：四份技能还在教早就不起作用的风格卡）──────────
+const pairFaces = new Map([
+  ['add_anchors', faceTreeOf(z.object({ anchors: z.array(z.object({ kind: z.enum(['character', 'scene', 'prop']), scale: z.number() })) }))],
+  ['write_script', faceTreeOf(z.union([z.object({ where: z.enum(['end']) }), z.object({ where: z.enum(['cursor']) })]))],
+])
+const pairs = (text) => findFalsePairs(text, pairFaces, new Set(['carrier'])).map((hit) => `${hit.why}:${hit.field}=${hit.value}`)
+
+test('名字值 · 阳性（旧案原句）：工具收不下的值、只有存盘才认的名字都红，不看有没有声明工具', () => {
+  assert.deepEqual(pairs('- **品牌风格/色** → `kind: "style"`、`carrier: "text"`：把品牌色写进去，自动拼进每镜。'), ['value:kind=style', 'retired:carrier=text'])
+  assert.deepEqual(pairs('都建成锚：视觉类 `carrier: visual`，风格类 `carrier=text`。'), ['retired:carrier=visual', 'retired:carrier=text'])
+  assert.deepEqual(pairs('写成 `{ kind: "style", title }` 也一样'), ['value:kind=style'])
+})
+
+test('名字值 · 阴性：收得下的值、与工具无关的名字、点名对外工具的行、围栏里的别家格式都不红', () => {
+  assert.deepEqual(pairs('参考卡 `kind: "prop"`，字写在末尾 `where: "end"` 或光标处 `where: "cursor"`，`scale: 0.5`。'), [], '同名字段有一个工具收得下就算数')
+  assert.deepEqual(pairs('`ref_image_size=max`，`pnpm run intake:radar`，`runway://`，`carrier` 这个词单独出现'), [])
+  assert.deepEqual(pairs('`nomi_read` with `{"kind": "onboarding_kit"}`'), [], '对外接口的参数归 check:mcp-tool-references')
+  assert.deepEqual(pairs('```yaml\nkind: text\n```'), [])
 })

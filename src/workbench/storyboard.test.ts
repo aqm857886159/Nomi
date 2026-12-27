@@ -16,6 +16,8 @@ describe('Phase C storyboard happy path', () => {
       expect(message).toContain('--- 故事正文 ---')
       expect(message).toContain('--- 故事正文结束 ---')
       expect(message).toContain('Once upon a time...')
+      expect(message).toContain('用同一句原话写进每一镜的 prompt')
+      expect(message).not.toContain('不要复述')
       // Whitespace around the story should be trimmed.
       expect(message).not.toContain('  Once')
     })

@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { LEGACY_OMITTED_SHOT_KIND, type PlanModelChoice } from './storyboardPlan'
+import { shotAspectOverride } from './storyboardShotScope'
 
 /**
  * 「一镜有哪些内容」只写在这一张表里：一格一行，一处一列。盘上的校验、`PlanShot` 类型、外部助手写整稿和改镜的入参、
@@ -16,8 +17,8 @@ export const off = <const Why extends string>(none: Why extends '' ? never : Why
 
 /** 助手能写进来的值：必须放得进盘上那一格，放不进编不过。给助手看的说明直接写在 `.describe()` 里。 */
 type Ask<S extends z.ZodTypeAny> = z.ZodType<z.infer<S>, z.ZodTypeDef, unknown> | Off
-/** 新镜跟不跟时看得到的那一点上下文：供应商和档位只有连着模型才有意义，首帧图开关只对视频镜有意义。 */
-type InheritFrom = Readonly<{ modelKey?: string; shotKind?: 'image' | 'video' }>
+/** 新镜跟不跟时看得到的那一点上下文：供应商和档位只有连着模型才有意义，首帧图开关只对视频镜有意义，画幅要认得出写在哪个键上。 */
+type InheritFrom = Readonly<PlanModelChoice & { shotKind?: 'image' | 'video'; params?: Record<string, unknown> }>
 type Columns<S extends z.ZodTypeAny> = Readonly<{
   ask: Readonly<{
     /** 外部助手一次交一整份分镜（`propose_storyboard_plan`）。自己写可不可以不填。 */
@@ -113,7 +114,7 @@ export const SHOT_FIELDS = {
     ask: { whole: z.number().describe('Seconds capped by model. Stills use 0.'), patch: z.number().int().min(1).max(60), inApp: ['durationSec'] },
     goesWith: false, inherit: true,
   }),
-  /** 这镜用到哪些锚（按 anchor.id 引用）→ 视觉锚连参考边、文本锚拼 prompt。 */
+  /** 这镜用到哪些锚（按 anchor.id 引用）。真正发出去的图看 `referenceBindings`。 */
   anchorIds: cell(z.array(z.string()), {
     ask: { whole: z.array(z.string()).describe('Referenced anchor ids.'), patch: off('改引用走起草'), inApp: ['anchorIds'] },
     goesWith: false, inherit: false,
@@ -136,7 +137,7 @@ export const SHOT_FIELDS = {
   }),
   /** 可直接生成的提示词。视频镜的台词也写在这里（用户 2026-09-06 定，不另开一格）；图片镜里写台词会把字画进图里。 */
   prompt: cell(z.string(), {
-    ask: { whole: z.string().describe('Action and camera. Video: add spoken lines. Name anchors, omit their looks.'),
+    ask: { whole: z.string().describe('Action and camera, plus the shared style in the same words in every shot. Video: add spoken lines. Omit looks shown by a linked card.'),
       patch: nonBlankPromptSchema.describe('Replace prompt.'), inApp: ['prompt'] },
     goesWith: false, inherit: false,
   }),
@@ -169,7 +170,8 @@ export const SHOT_FIELDS = {
   params: cell(z.record(z.unknown()).optional(), {
     ask: { whole: z.record(generationParamValueSchema).optional().describe('Declared model keys only. Omit for defaults.'),
       patch: z.record(z.union([...generationParamValueSchema.options, z.null()])).describe('Merged by key. null resets.'), inApp: ['options', 'aspectRatio'] },
-    goesWith: 'modelKey', inherit: (value) => (value.aspect_ratio === undefined ? undefined : { aspect_ratio: value.aspect_ratio }),
+    goesWith: 'modelKey', // 只带画幅。它自己写着的画幅由 `shotAspectOverride` 认：老方案还写在模型自己的尺寸键上。
+    inherit: (_value, from) => { const aspect = shotAspectOverride(from); return aspect ? { aspect_ratio: aspect } : undefined },
   }),
   /** 镜头内变化幅度（large / medium / small）。 */
   variationType: cell(z.enum(['large', 'medium', 'small']).optional(), { ask: unreadAsk, goesWith: false, inherit: false }),

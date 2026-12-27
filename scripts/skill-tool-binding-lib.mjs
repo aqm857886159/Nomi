@@ -231,7 +231,7 @@ export function findFalseFieldValues(source, declaredTools, fieldSchemas) {
 // 用 `faceTreeOf` 而不是 `objectShapeOf` 往下数：`storyboardModelFaceSchema` 包着 `z.lazy`，旧的剥壳链读不进去，
 // 判据对 `storyboard.keyframe.*` 会什么都没查就报绿（就是这次事故那一段）。
 
-/** schema 节点 → 字段树 `{ keys: Map<名字, 子树>, open: boolean, array: boolean }`。读不动的节点当叶子。 */
+/** schema 节点 → 字段树 `{ keys: Map<名字, 子树>, open: boolean, array: boolean }`；子树另带 `schemas`（这个字段自己的校验器）。读不动的节点当叶子。 */
 export function faceTreeOf(node, depth = 0) {
   const leaf = { keys: new Map(), open: false, array: false }
   if (!node || depth > 8) return leaf
@@ -239,7 +239,7 @@ export function faceTreeOf(node, depth = 0) {
   for (let i = 0; i < 10 && cur; i += 1) {
     const typeName = cur._def?.typeName
     if (cur.shape) {
-      const keys = new Map(Object.entries(cur.shape).map(([name, child]) => [name, faceTreeOf(child, depth + 1)]))
+      const keys = new Map(Object.entries(cur.shape).map(([name, child]) => [name, { ...faceTreeOf(child, depth + 1), schemas: [child] }]))
       return { keys, open: false, array: false }
     }
     if (typeName === 'ZodRecord' || typeName === 'ZodAny' || typeName === 'ZodUnknown') return { ...leaf, open: true }
@@ -251,7 +251,7 @@ export function faceTreeOf(node, depth = 0) {
         const branch = faceTreeOf(option, depth + 1)
         merged.open ||= branch.open
         merged.array ||= branch.array
-        for (const [name, child] of branch.keys) merged.keys.set(name, merged.keys.get(name) ?? child)
+        for (const [name, child] of branch.keys) merged.keys.set(name, { ...(merged.keys.get(name) ?? child), schemas: [...(merged.keys.get(name)?.schemas ?? []), ...child.schemas] })
       }
       return merged
     }
@@ -366,6 +366,42 @@ export function findUnknownFieldNames(text, faces, retired) {
       for (const word of line.replace(/`[^`]*`/g, ' ').match(/[A-Za-z_][A-Za-z0-9_]*/g) ?? []) {
         if (CAMEL_WORD.test(word) && retired.has(word)) report(index + 1, word, 'retired', line)
       }
+    }
+  }
+  return out
+}
+
+// ── 第七类：直接写出来的「名字: 值」（2026-12-27）──────────────────────────
+//
+// 四份技能还在教 `carrier`、`kind: "style"`，说这种卡会自动拼进每一镜的提示词。那段拼接 9 月就删了，
+// 卡建出来没有任何作用。上面两类都看不见：`carrier` 是普通小写词，不在花括号里就不算；而且 `director-*` 没有声明工具，
+// 整份跳过。「名字: 值」是唯一不会和普通文字混的写法，所以这一类**每一份技能都查**，没声明工具的按全部动词算。
+//
+// 判据：名字在这份技能能用的动词里有 → 值要至少过得了其中一个；动词里都没有、只有存盘才认 → 红；两边都没有 → 与工具无关，不判。
+// 点名 `nomi_*` 的行是对外接口的参数，归 `check:mcp-tool-references`；围栏里多是别家格式和配置样例，只看反引号。
+// 局限：表格里只写值、正文里转述「会自动拼进每一镜」查不到，那要靠工具里没有这种卡来拦。
+
+/**
+ * @param text    技能全文
+ * @param faces   Map<工具名, 字段树>：这份技能能用的动词（没声明工具就给全部）
+ * @param retired 只有存盘才认的字段名（`retiredNamesOf`）
+ * @returns {{line:number, field:string, value:unknown, why:'value'|'retired', text:string}[]}
+ */
+export function findFalsePairs(text, faces, retired) {
+  const trees = [...faces.values()]
+  const out = []
+  let fenced = false
+  for (const [index, line] of text.split('\n').entries()) {
+    if (/^\s*```/.test(line)) { fenced = !fenced; continue }
+    if (fenced || /\bnomi_\w/.test(line)) continue
+    const spans = [...line.matchAll(/`([^`]+)`/g)].map((match) => match[1])
+    for (const pair of spans.flatMap((span) => [...span.matchAll(/(?<![\w."])"?([A-Za-z_]\w*)"?\s*[:=：]\s*("[^"]*"|'[^']*'|[\w.-]+)/g)])) {
+      const [, field, raw] = pair
+      const value = literalValueOf(raw, new Set())
+      if (value === undefined) continue
+      const known = trees.flatMap((tree) => nodesNamed(tree, field)).flatMap((node) => node.schemas)
+      if (known.length > 0 ? known.some((schema) => schema.safeParse(value).success) : !retired.has(field)) continue
+      out.push({ line: index + 1, field, value, why: known.length > 0 ? 'value' : 'retired', text: line.trim() })
     }
   }
   return out

@@ -1,1 +1,1 @@
-export { storyboardDraftPlanSchema, storyboardPlanSchema, parseStoryboardPlan } from '../../../../electron/shared/storyboard/storyboardPlanSchema'
+export { authoredPlanAnchorSchema, authoredStoryboardPlanSchema, storyboardDraftPlanSchema, storyboardPlanSchema, parseStoryboardPlan } from '../../../../electron/shared/storyboard/storyboardPlanSchema'

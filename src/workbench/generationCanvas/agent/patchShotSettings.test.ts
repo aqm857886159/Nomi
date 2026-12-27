@@ -87,6 +87,12 @@ describe('说改就真改：方式、参数、档位', () => {
     expect(shot(1).params).toEqual({ aspect_ratio: '16:9' })
   })
 
+  it.each(['aspect_ratio', 'aspectRatio', 'size'])('画幅写 null（%s）：这一镜自己定的画幅真收回，回去跟整片', async (key) => {
+    seed([{ ...SHOTS[0]!, params: { aspect_ratio: '9:16', resolution: '2K' } }, ...SHOTS.slice(1)])
+    await patch(1, { params: { [key]: null } })
+    expect(shot(1).params).toEqual({ resolution: '2K' })
+  })
+
   it('换成别的模型：上一个模型的方式、档位、参数不跟过去，同一次写的留下', async () => {
     await patch(2, { shotKind: 'image', ...zImage, params: { size: '9:16' } })
     expect(shot(2)).toMatchObject({ shotKind: 'image', ...zImage, params: { aspect_ratio: '9:16' } })

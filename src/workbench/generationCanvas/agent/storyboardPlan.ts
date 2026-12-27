@@ -13,7 +13,7 @@ import { landedSeconds, planDefaultAspect, resolveKeyframeParams, resolveShotPar
 import { LEGACY_OMITTED_SHOT_KIND, planModelChoiceOf, type PlanAnchor, type PlanModelChoice, type PlanShot, type StoryboardPlan } from '../../../../electron/shared/storyboard/storyboardPlan'
 import { stableShotId } from '../../../../electron/shared/storyboard/storyboardSubjectIdentity'
 import { anchorKindToNodeKind } from '../../../../electron/shared/visualAnchorKind'
-export type { PlanAnchorKind, PlanAnchorCarrier, StoryboardProfile, PromptSegmentRange, PlanAnchor, PlanModelChoice, PlanReferenceBinding, PlanShot, StoryboardPlan } from '../../../../electron/shared/storyboard/storyboardPlan'
+export type { PlanAnchorKind, StoryboardProfile, PromptSegmentRange, PlanAnchor, PlanModelChoice, PlanReferenceBinding, PlanShot, StoryboardPlan } from '../../../../electron/shared/storyboard/storyboardPlan'
 
 /**
  * Blank starter rows for a newly-created project or storyboard design. These rows
@@ -324,12 +324,12 @@ function buildShotRowNodes(
   return { nodes, edges }
 }
 
-/** 该镜落到节点上的最终提示词（文本锚拼接后）——行编辑写回节点（B sync）与建节点同一渲染。 */
+/** 该镜落到节点上的最终提示词——行编辑写回节点（B sync）与建节点同一渲染。 */
 export function renderShotNodePrompt(plan: StoryboardPlan, shot: PlanShot): string {
   return compileShotOutbound(shot, 'shot').prompt
 }
 
-/** 该镜首帧图节点的最终提示词（keyframe.prompt > ffDesc > shot.prompt，文本锚拼接后）。 */
+/** 该镜首帧图节点的最终提示词（keyframe.prompt > ffDesc > shot.prompt）。 */
 export function renderShotKeyframePrompt(plan: StoryboardPlan, shot: PlanShot): string {
   return compileShotOutbound(shot, 'keyframe').prompt
 }
@@ -337,7 +337,7 @@ export function renderShotKeyframePrompt(plan: StoryboardPlan, shot: PlanShot): 
 /**
  * 确认后：把方案转成 create_canvas_nodes 参数，照常走 applyCanvasToolCall 落画布
  * （复用现有建节点+连边+依赖波次「参考层先生成」，零重写）。
- * - 视觉锚（character/scene/prop）→ 卡片节点；文本锚（style 等）不建节点、描述拼进镜头 prompt。
+ * - 视觉锚（character/scene/prop）→ 卡片节点；旧的文本锚不建节点，字也不发。
  * - 每镜经 buildShotRowNodes（与单行 materialize 同一构造器，P1 无并行版）。
  * 现役调用方：MCP production.materialize-storyboard（整方案落画布）与引导 tour；
  * 分镜表的行内/批量生成走 storyboardShotToCreateNodesArgs 按需建行。

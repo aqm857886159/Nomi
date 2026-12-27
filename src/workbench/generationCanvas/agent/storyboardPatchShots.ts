@@ -1,10 +1,10 @@
 import { validateAnchorModelFit, type AnchorModelFitIssue } from './storyboardAnchorPolicy'
 import { LEGACY_OMITTED_SHOT_KIND } from '../../../../electron/shared/storyboard/storyboardPlan'
 import { changedShotIndexesSchema, type CanvasWriteInput } from '../../../../electron/shared/agentCapabilities/canvasWrite'
-import { stableShotId, type PlanShot, type StoryboardPlan } from './storyboardPlan'
+import { stableShotId, type StoryboardPlan } from './storyboardPlan'
 import { planModelSelection, shotKindPatch, shotPositionOf, updateShotAt, type PlanShotPatch } from './storyboardPlanEdits'
 import { clearedWith } from '../../../../electron/shared/storyboard/shotFields'
-import { foldRatioIntoSlot } from '../../../../electron/shared/storyboard/storyboardShotScope'
+import { foldRatioIntoSlot, setShotAspectOverride, withOwnAspect } from '../../../../electron/shared/storyboard/storyboardShotScope'
 import { mergeNamedParameters } from '../../../../electron/shared/generationParameterPatch'
 import { ASPECT_RATIO_SEMANTIC_KEY } from '../../../../electron/shared/aspectRatioValue'
 import { SECONDS_KEYS, paramSeconds } from '../../../../electron/shared/videoCapabilities/paramValue'
@@ -49,7 +49,8 @@ function selectedPositions(plan: StoryboardPlan, input: StoryboardPatchShotsInpu
 }
 
 /** 改一镜 = 只动这次点名的格子。能点名哪几格是 `SHOT_FIELDS` 的「改镜」那一列，多一列不用回来改这里。 */
-function patchShot(shot: PlanShot, patch: StoryboardPatchShotsInput['patch']): PlanShotPatch {
+function patchShotAt<P extends StoryboardPlan>(plan: P, position: number, patch: StoryboardPatchShotsInput['patch']): P {
+  const shot = plan.shots[position]!
   const { promptAppend, params, aspectRatio, shotKind, modelKey, modelVendor, variantId, ...named } = patch
   const kindChanged = shotKind !== undefined && shotKind !== (shot.shotKind ?? LEGACY_OMITTED_SHOT_KIND)
   // 同一个模型再点一遍不算换：这一镜的方式、档位、参数都留着。
@@ -61,7 +62,7 @@ function patchShot(shot: PlanShot, patch: StoryboardPatchShotsInput['patch']): P
   }
   if (promptAppend !== undefined && !shot.prompt.endsWith(promptAppend)) next.prompt = `${shot.prompt}${shot.prompt ? '，' : ''}${promptAppend}`
   if (next.prompt !== undefined) Object.assign(next, clearedWith('prompt'))
-  if (params === undefined && aspectRatio === undefined) return next
+  if (params === undefined && aspectRatio === undefined) return updateShotAt(plan, position, next)
   // 秒数住 `durationSec`、比例住比例槽：写在参数里的也收进各自那一个家，不留第二份。
   const settings: Record<string, unknown> = { ...params, ...(aspectRatio === undefined ? {} : { [ASPECT_RATIO_SEMANTIC_KEY]: aspectRatio }) }
   const seconds = paramSeconds(settings)
@@ -70,8 +71,13 @@ function patchShot(shot: PlanShot, patch: StoryboardPatchShotsInput['patch']): P
     for (const key of SECONDS_KEYS) delete settings[key]
   }
   const model = { ...shot, ...next }
-  next.params = foldRatioIntoSlot(mergeNamedParameters(kindChanged || newModel ? {} : shot.params ?? {}, settings), model)
-  return next
+  // 这一镜原来的比例先收进槽，点名的才盖得住它（老方案写在模型自己的尺寸键上）。
+  const { aspect_ratio: aspect, ...others } = foldRatioIntoSlot(settings, model)
+  const merged = mergeNamedParameters(kindChanged || newModel ? {} : foldRatioIntoSlot(shot.params ?? {}, shot), others)
+  next.params = typeof aspect === 'string' ? withOwnAspect({ ...model, params: merged }, aspect).params : merged
+  const patched = updateShotAt(plan, position, next)
+  // 写 null = 收回，跟回整片。`updateShotAt` 会替这一镜留住它自己的画幅，所以收回得明说。
+  return aspect === null ? setShotAspectOverride(patched, position, null) : patched
 }
 
 /**
@@ -97,8 +103,7 @@ export function previewStoryboardPatchShots<P extends StoryboardPlan>(
   let nextPlan = plan
   const changedFields = new Set<string>()
   for (const position of positions) {
-    const patch = patchShot(nextPlan.shots[position], input.patch)
-    nextPlan = updateShotAt(nextPlan, position, patch)
+    nextPlan = patchShotAt(nextPlan, position, input.patch)
     for (const field of Object.keys(input.patch)) changedFields.add(field === 'promptAppend' ? 'prompt' : field)
   }
   return {

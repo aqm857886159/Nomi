@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "generation.plan",
-  "description": "Edit existing shots or reference cards. Changing prompt, title, duration, ratio, model, settings or references. New shots: add_shots; links/layout: arrange_canvas; text nodes: write_node_text. Patch only supplied fields per item; shotId from look_at_canvas or last reply. reset restores defaults; prompts/lists replace; options merge by name. Cannot be undone in Nomi. This local edit grants no new spending permission; use the tool result for any generation status.",
+  "description": "Edit existing shots or reference cards. Changing prompt, title, duration, ratio, model, settings or references. New shots: add_shots; links/layout: arrange_canvas; text nodes: write_node_text. Patch only supplied fields per item; shotId from look_at_canvas or last reply. reset restores defaults; prompts/lists replace; options merge by name. A new overall look goes in every shot's prompt. Cannot be undone in Nomi. This local edit grants no new spending permission; use the tool result for any generation status.",
   "effect": "reversible_local",
   "effectGroups": null,
   "examples": [
@@ -59,45 +59,6 @@
               "description": "e.g. 16:9 or auto",
               "pattern": "\\S",
               "type": "string"
-            },
-            "card": {
-              "additionalProperties": false,
-              "description": "Card fields only",
-              "properties": {
-                "carrier": {
-                  "description": "Image or text-only",
-                  "enum": [
-                    "visual",
-                    "text"
-                  ],
-                  "type": "string"
-                },
-                "dynamicFeatures": {
-                  "description": "Clothes/state",
-                  "type": "string"
-                },
-                "scope": {
-                  "description": "All or named shots",
-                  "enum": [
-                    "all",
-                    "selective"
-                  ],
-                  "type": "string"
-                },
-                "staticFeatures": {
-                  "description": "Unchanging features",
-                  "type": "string"
-                },
-                "variants": {
-                  "description": "Other looks",
-                  "items": {
-                    "pattern": "\\S",
-                    "type": "string"
-                  },
-                  "type": "array"
-                }
-              },
-              "type": "object"
             },
             "durationSec": {
               "description": "Seconds",

@@ -1,7 +1,9 @@
 import { validateAnchorModelFit, type AnchorModelFitIssue } from './storyboardAnchorPolicy'
-import { effectiveShotDurationSec, type PlanAnchor, type PlanAnchorCarrier, type PlanAnchorKind, type PlanShot, type StoryboardPlan } from './storyboardPlan'
+import { effectiveShotDurationSec, type PlanAnchor, type PlanShot, type StoryboardPlan } from './storyboardPlan'
 import { planModelChoiceOf } from '../../../../electron/shared/storyboard/storyboardPlan'
+import { authoredPlanAnchorSchema } from './storyboardPlanSchema'
 import { clearedWith, inheritFrom } from '../../../../electron/shared/storyboard/shotFields'
+import { keepOwnAspect } from '../../../../electron/shared/storyboard/storyboardShotScope'
 import { nextStoryboardSubjectIds, renumberStoryboardShots, stableShotId } from '../../../../electron/shared/storyboard/storyboardSubjectIdentity'
 
 /**
@@ -36,7 +38,9 @@ export function applyPlanEdit(plan: StoryboardPlan, edit: StoryboardPlanEdit): S
  */
 export const NO_SCENE_VALUE = '__none__'
 
-export const ANCHOR_KINDS: readonly PlanAnchorKind[] = ['character', 'scene', 'prop', 'style']
+/** 参考卡只有会出图的这三种，和助手能造的是同一份名单。旧项目里的风格卡、文字卡照样能看、能改、能删。 */
+export const ANCHOR_KINDS = authoredPlanAnchorSchema.shape.kind.options
+export type AnchorCardKind = (typeof ANCHOR_KINDS)[number]
 
 /** 时长预设（秒）。落画布时由 S4 钳到所选模型上限——这里只给常用档，不提前解析每模型时长表。 */
 export const DURATION_OPTIONS_SEC: readonly number[] = [4, 5, 6, 8, 10, 12, 15]
@@ -93,16 +97,6 @@ function newShotAfter(previous: PlanShot | undefined, shotId: string, index: num
   }
 }
 
-/** style 默认文本锚（每镜常驻，拼进 prompt）；character/scene/prop 默认视觉锚（生成参考图）。 */
-export function defaultCarrierForKind(kind: PlanAnchorKind): PlanAnchorCarrier {
-  return kind === 'style' ? 'text' : 'visual'
-}
-
-/** style 默认每镜常驻；其余被点名才用。 */
-function defaultScopeForKind(kind: PlanAnchorKind): 'all' | 'selective' {
-  return kind === 'style' ? 'all' : 'selective'
-}
-
 /** 生成不与现有冲突的锚 id（落画布时直接当 create_canvas_nodes 的 clientId）。号由分镜主体身份的唯一 owner 发。 */
 export function makeAnchorId(plan: StoryboardPlan): string {
   return nextStoryboardSubjectIds(plan, [{ role: 'anchor' }])[0]
@@ -112,21 +106,20 @@ export function updateTitle<P extends StoryboardPlan>(plan: P, title: string): P
   return { ...plan, title }
 }
 
-export function addAnchor<P extends StoryboardPlan>(plan: P, kind: PlanAnchorKind = 'character'): P {
+export function addAnchor<P extends StoryboardPlan>(plan: P, kind: AnchorCardKind = 'character'): P {
   const anchor: PlanAnchor = {
     id: makeAnchorId(plan),
     kind,
     name: '',
     description: '',
-    carrier: defaultCarrierForKind(kind),
-    scope: defaultScopeForKind(kind),
+    carrier: 'visual',
   }
   return { ...plan, anchors: [...plan.anchors, anchor] }
 }
 
 export function updateAnchor<P extends StoryboardPlan>(plan: P, id: string, patch: PlanAnchorPatch): P {
   const paired = pairModelIdentity(patch)
-  return { ...plan, anchors: plan.anchors.map((anchor) => (anchor.id === id ? { ...anchor, ...paired } : anchor)) }
+  return { ...plan, anchors: plan.anchors.map((anchor) => (anchor.id === id ? keepOwnAspect(anchor, { ...anchor, ...paired }) : anchor)) }
 }
 
 /** 记录 @ token 对应的 URL，绑定关系仍由镜头的 anchorIds 唯一持有。 */
@@ -150,7 +143,6 @@ export function addExternalReferenceAnchor(
     name: input.name.trim() || `参考 ${plan.anchors.length + 1}`,
     description: '',
     carrier: 'visual',
-    scope: 'selective',
     referenceUrl: input.url,
     referenceKind: input.kind,
     ...(input.sourceNodeId ? { referenceSourceNodeId: input.sourceNodeId } : {}),
@@ -158,9 +150,9 @@ export function addExternalReferenceAnchor(
   return { plan: { ...plan, anchors: [...plan.anchors, anchor] }, anchorId }
 }
 
-/** 改锚类型：carrier/scope 跟随新类型的默认（风格→仅提示词+常驻）；用户随后仍可手动覆盖 carrier。 */
-export function changeAnchorKind<P extends StoryboardPlan>(plan: P, id: string, kind: PlanAnchorKind): P {
-  return updateAnchor(plan, id, { kind, carrier: defaultCarrierForKind(kind), scope: defaultScopeForKind(kind) })
+/** 改参考卡的类型。旧的风格卡、文字卡改成这三种之一，就成了会出图的卡。 */
+export function changeAnchorKind<P extends StoryboardPlan>(plan: P, id: string, kind: AnchorCardKind): P {
+  return updateAnchor(plan, id, { kind, carrier: 'visual' })
 }
 
 /** 保留镜头里的参考素材，只断开已删除的来源。旧 anchorIds 是无效字段，继续原样保留。 */
@@ -210,7 +202,7 @@ export function duplicateShotAt<P extends StoryboardPlan>(plan: P, pos: number, 
 
 export function updateShotAt<P extends StoryboardPlan>(plan: P, pos: number, patch: PlanShotPatch): P {
   const paired = pairModelIdentity(patch)
-  return { ...plan, shots: plan.shots.map((shot, i) => (i === pos ? { ...shot, ...paired } : shot)) }
+  return { ...plan, shots: plan.shots.map((shot, i) => (i === pos ? keepOwnAspect(shot, { ...shot, ...paired }) : shot)) }
 }
 
 /** 这一镜现在排第几：按稳定编号找，不认渲染时的位置（中间插一镜、移一镜，位置就变了）。-1 = 已经不在了。 */

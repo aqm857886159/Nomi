@@ -21,7 +21,7 @@ export type { LaneToolPublicIssue } from "./laneToolFailureEnvelope";
 export interface ToolInputIssue extends LaneToolPublicIssue {
   /** 收到的值，**只在它是短标量时**带（数字、布尔、null、≤32 字的字符串）。模型刚自己发的，不是新泄露。 */
   readonly received?: string;
-  /** 我们契约里写的约束原话（英文，给模型）。不进公开信封。 */
+  /** 我们契约里写的约束原话（英文，给模型）；填错固定词时是那一格自己的说明。不进公开信封。 */
   readonly note?: string;
 }
 
@@ -41,6 +41,7 @@ type JsonSchemaNode = Readonly<{
   allOf?: readonly JsonSchemaNode[];
   enum?: readonly unknown[];
   const?: unknown;
+  description?: string;
 }>;
 
 // ── 近似键 ────────────────────────────────────────────────────────────────
@@ -181,6 +182,15 @@ function schemaNodeAt(schema: unknown, segments: readonly (string | number)[], a
   return node;
 }
 
+/** 固定词填错：能填什么、最像哪个；那一格自己有说明就一起回，只列能填什么，模型不知道它想写的该放哪儿。 */
+function notAllowed(schema: unknown, segments: readonly (string | number)[], args: unknown, allowed: readonly string[], received?: string): ToolInputIssue {
+  const value = valueAt(args, segments);
+  const nearest = typeof value === "string" ? closestKey(value, allowed) : undefined;
+  const node = schema === undefined ? undefined : schemaNodeAt(schema, segments, args);
+  const note = node && schemaBranches(node).find((branch) => branch.description)?.description;
+  return { path: joinPath(segments), kind: "not_allowed", allowed, ...(nearest ? { nearest } : {}), ...(received ? { received } : {}), ...(note ? { note } : {}) };
+}
+
 /** 那一层能填的字段名（声明顺序）。 */
 function fieldsAt(schema: unknown, segments: readonly (string | number)[], args: unknown): string[] {
   const node = schemaNodeAt(schema, segments, args);
@@ -257,9 +267,7 @@ export function issuesFromZod(zodIssues: readonly ZodLikeIssue[], args: unknown,
       case "invalid_enum_value":
       case "invalid_union_discriminator": {
         const options = issue.options ?? issue.values;
-        const allowed = Array.isArray(options) ? options.map(String) : [];
-        const nearest = typeof value === "string" ? closestKey(value, allowed) : undefined;
-        out.push({ path, kind: "not_allowed", allowed, ...(nearest ? { nearest } : {}), ...(received ? { received } : {}) });
+        out.push(notAllowed(schema, issue.path, args, Array.isArray(options) ? options.map(String) : [], received));
         break;
       }
       case "invalid_literal":
@@ -364,16 +372,13 @@ export function issuesFromPiSchema(errors: readonly PiSchemaLikeError[], args: u
       case "const": {
         const allowed = schemaAllowedValuesAt(schema, segments, args, error.message);
         if (typeof value === "string" && allowed.includes(value)) break; // 值本身没错，错的是前面选了哪一种，那一格自己会报
-        const nearest = typeof value === "string" && allowed.length > 0 ? closestKey(value, allowed) : undefined;
-        out.push({ path, kind: "not_allowed", allowed, ...(nearest ? { nearest } : {}), ...(received ? { received } : {}) });
+        out.push(notAllowed(schema, segments, args, allowed, received));
         break;
       }
       case "anyOf":
       case "oneOf": {
         if (error.message.startsWith("expected one of ")) {
-          const allowed = schemaAllowedValuesAt(schema, segments, args, error.message);
-          const nearest = typeof value === "string" && allowed.length > 0 ? closestKey(value, allowed) : undefined;
-          out.push({ path, kind: "not_allowed", allowed, ...(nearest ? { nearest } : {}), ...(received ? { received } : {}) });
+          out.push(notAllowed(schema, segments, args, schemaAllowedValuesAt(schema, segments, args, error.message), received));
         } else {
           out.push({ path, kind: "invalid", ...(received ? { received } : {}) });
         }
@@ -568,10 +573,7 @@ export function issuesFromJsonSchema(
         for (const key of unknown.slice(0, 3)) out.push(unknownFieldIssue(segments, key, schema, args));
         if (!unknown.length) out.push({ path, kind: "unknown_field", allowed: keys });
       } else if (rule === "must be equal to one of the allowed values" || rule === "must be equal to constant") {
-        const allowed = schemaAllowedValuesAt(schema, segments, args, "");
-        const value = valueAt(args, segments);
-        const nearest = typeof value === "string" ? closestKey(value, allowed) : undefined;
-        out.push({ path, kind: "not_allowed", allowed, ...(nearest ? { nearest } : {}) });
+        out.push(notAllowed(schema, segments, args, schemaAllowedValuesAt(schema, segments, args, "")));
       } else if (type) out.push({ path, kind: "wrong_type", expected: type[1]! });
       else if (range || length) {
         if (range) {

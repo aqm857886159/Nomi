@@ -3,9 +3,9 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { VERB_DECLARATIONS } from '../electron/shared/agentCapabilities/verbDeclarations'
-import { declaredToolsOf, findUnknownFieldNames } from './skill-tool-binding-lib.mjs'
+import { declaredToolsOf, findFalsePairs, findUnknownFieldNames } from './skill-tool-binding-lib.mjs'
 import { findInvalidSkillReferences } from './skill-tool-references'
-import { facesOf, retiredFor } from './skill-tool-binding-faces'
+import { faceByTool, facesOf, retiredFor } from './skill-tool-binding-faces'
 import { toRuntimeJsonSchema } from '../electron/shared/agentCapabilities/modelVisibleJsonSchema'
 import { issuesFromZod, renderToolInputIssue } from '../electron/shared/agentLane/toolInputIssues'
 
@@ -49,6 +49,20 @@ describe('技能字段名 ↔ 真模型面 schema', () => {
       expect(declared.length, name).toBeGreaterThan(0)
       expect(facesOf(declared).size, name).toBeGreaterThan(0)
     }
+  })
+})
+
+describe('技能不再教造不出来的卡（2026-12-27：风格卡建了等于没建）', () => {
+  // 门岗本体扫全部技能；这里拿改之前那几句原话，对真 schema 验它会红，也验真技能是绿的。
+  const falsePairs = (source: string) => findFalsePairs(source, faceByTool, retiredFor(faceByTool)).map(hit => `${hit.field}=${hit.value}`)
+
+  it('旧原话：风格卡、文字卡、作用范围都红', () => {
+    expect(falsePairs('- **品牌风格/色** → `kind: "style"`、`carrier: "text"`、`scope: "all"`：自动拼进每镜')).toEqual(['carrier=text', 'scope=all'])
+    expect(falsePairs('为角色/场景等视觉 anchor（`carrier: visual`）生成参考图')).toEqual(['carrier=visual'])
+  })
+
+  it('真技能和收得下的写法是绿的', () => {
+    for (const name of ['director-consistency', 'director-art-design', 'brand-promo', 'creation-edit', 'workbench-generation']) expect(falsePairs(readSkill(name)), name).toEqual([])
   })
 })
 

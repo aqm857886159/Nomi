@@ -1,4 +1,4 @@
-import { planAnchorSchema, planShotSchema } from '../storyboard/storyboardPlanSchema'
+import { authoredPlanAnchorSchema, planShotSchema } from '../storyboard/storyboardPlanSchema'
 import type { GenerationShotEnvelope } from '../generationShotEnvelope'
 import { z } from "zod";
 export const GENERATION_RECONCILE_OUTCOMES = ["found", "not_found"] as const;
@@ -52,7 +52,7 @@ const parameters = z.record(generationJsonValueSchema);
 
 /** Original author-only fields; candidate identity and prompt keep their existing input owner. */
 const authorFieldDescriptions: Record<string,string> = {
-  kind:'Anchor category',carrier:'Visual or text guidance',scope:'All or selected',
+  kind:'What the picture shows. Style goes in every prompt',
   referenceUrl:'Media URL',referenceKind:'Media type',referenceSourceNodeId:'Node id',
   anchorIds:'Reused anchor ids',referenceBindings:'Slot media',promptSegments:'Prompt ranges',
   variationType:'Variation strength',camIdx:'Camera index',ffDesc:'First-frame description',lfDesc:'Last-frame description',
@@ -76,7 +76,8 @@ const describeAuthorFields = <T extends z.ZodRawShape>(shape:T):T => Object.from
 })) as T;
 const originalBindings=planShotSchema.shape.referenceBindings.unwrap();
 const authorBindings=z.record(z.array(z.object(describeAuthorFields(originalBindings.element.element.shape))));
-const authorShape=planAnchorSchema.omit({id:true,name:true,description:true,modelKey:true,modelVendor:true,modeId:true,variantId:true,params:true,referenceBindings:true})
+// 卡片的样子只写在 `prompt` 里，创作者在描述框里看得见：staticFeatures / dynamicFeatures 只存不发；variants 会拼进卡片提示词，框里却看不见。
+const authorShape=authoredPlanAnchorSchema.omit({id:true,name:true,description:true,staticFeatures:true,dynamicFeatures:true,variants:true,modelKey:true,modelVendor:true,modeId:true,variantId:true,params:true,referenceBindings:true})
   .merge(planShotSchema.omit({shotId:true,index:true,autoReferenced:true,prompt:true,shotKind:true,modelKey:true,modelVendor:true,modeId:true,variantId:true,params:true,referenceBindings:true,keyframe:true,continuity:true,promptSegments:true,title:true})).partial().extend({
     referenceBindings:authorBindings.optional(),
     promptSegments:z.array(z.object(describeAuthorFields(planShotSchema.shape.promptSegments.unwrap().element.shape))).optional(),

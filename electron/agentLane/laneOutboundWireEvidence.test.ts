@@ -151,7 +151,7 @@ it('accounts for both profiles, native factories, shared verb identities and the
     'read_script', 'read_timeline', 'read_transcript', 'write_script'])
   expect(new Set(inputs.map(([name]) => name))).toEqual(new Set(published.keys()))
   expect(inputs.filter(row => row[3] === 'normal').map(row => row[0])).toEqual(Object.keys(optional))
-  expect(new Set(inputs.map(([name, id]) => name + '/' + id)).size).toBe(110)
+  expect(new Set(inputs.map(([name, id]) => name + '/' + id)).size).toBe(111)
   for (const name of published.keys()) {
     const samples = inputs.filter(row => row[0] === name)
     expect(new Set(samples.map(row => row[4] === 'ok')), name).toEqual(new Set([true, false]))
@@ -289,7 +289,7 @@ function checkCorpus(rows: WireTool[], enabled: boolean) {
   // Optional scope:null is dropped on normal schemas. In strict mode pi can coerce "" to
   // the null branch of outputName or changeId, but the actual pattern must still reject that string.
   expect(coercions).toEqual(enabled ? ['undo/blank', 'export_video/blank'] : ['read_script/null'])
-  expect([inputs.length, rawGap, preparedGap, reverse]).toEqual(enabled ? [110, 22, 23, 9] : [110, 21, 22, 2])
+  expect([inputs.length, rawGap, preparedGap, reverse]).toEqual(enabled ? [111, 22, 23, 9] : [111, 21, 22, 2])
   expect(gaps).toEqual({
     ...(enabled ? { read_script: 1 } : {}), read_timeline: 2, preview_timeline: 2, arrange_canvas: 3, stage_shot: 5, look_at_media: 4,
     read_transcript: 1, move_clips: 1, set_clip_properties: 1, swap_clip_media: 1, update_texts: 1, delete_from_canvas: 1,
@@ -442,8 +442,9 @@ const inputs: Sample[] = [
   ['add_shots', 'ratio', {media:'image',aspectRatio:'1:1',shots:[{prompt:'x'}]}, 'both', 'ok', '比例在整批设置'],
   ['add_shots', 'duration', {media:'video',shots:[{prompt:'x',durationSec:2}],options:[{name:'duration',value:'1'}]}, 'both', 'ok', '时长冲突在翻译时拦'],
   ['add_shots', 'same', {media:'video',shots:[{prompt:'x',durationSec:2}],options:[{name:'duration',value:'2'}]}, 'both', 'ok', '时长一致'],
-  ['add_anchors', 'style', {anchors:[{kind:'style',title:'t',prompt:'x'}]}, 'both', 'ok', '新建风格卡'],
-  ['add_anchors', 'no-title', {anchors:[{kind:'style',prompt:'x'}]}, 'neither', 'invalid_type:anchors.0.title', '卡片缺名字'],
+  ['add_anchors', 'prop', {anchors:[{kind:'prop',title:'t',prompt:'x'}]}, 'both', 'ok', '新建道具卡'],
+  ['add_anchors', 'style', {anchors:[{kind:'style',title:'t',prompt:'x'}]}, 'neither', 'invalid_enum_value:anchors.0.kind', '没有风格卡：风格写进每一镜'],
+  ['add_anchors', 'no-title', {anchors:[{kind:'prop',prompt:'x'}]}, 'neither', 'invalid_type:anchors.0.title', '卡片缺名字'],
   ['generate', 'plan', {"operationId":"o"}, 'both', 'ok', '计划号非空'],
   ['generate', 'shot', {"operationId":"o","shotIds":[""]}, 'neither', 'too_small:shotIds.0', '镜号为空'],
   ['add_clips', 'end', {"clips":[{"sourceId":"s"}]}, 'both', 'ok', '只写来源'],

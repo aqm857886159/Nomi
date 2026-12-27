@@ -279,4 +279,11 @@ export const ZONE_STATES: readonly LabState[] = [
     coverage: 'component-only',
     render: () => <TableStageWithPlan plan={uniformPlan('9:16')} />,
   },
+  {
+    id: 'sb-zone-14-legacy-text-cards',
+    name: '老项目的风格卡和文字卡 · 展开（字不会发送，能看能改能删）',
+    source: '新建只有角色 / 场景 / 道具三种会出图的卡；旧卡没有画面格和参数栏，空着时提示写进镜头提示词',
+    coverage: 'shell',
+    render: () => <AnchorZoneStage cards={[ANCHOR_RUNTIMES[3], labAnchorRuntime({ ...LAB_ANCHORS[0], id: 'm-text-empty', name: '林薇的口头禅', description: '', carrier: 'text' })]} expanded />,
+  },
 ]
