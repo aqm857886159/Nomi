@@ -2,12 +2,12 @@ import React, { type JSX } from 'react'
 import { filmFrame } from '../../../electron/shared/filmFrameColors'
 import { getAppLocale } from '../../i18n'
 import { cn } from '../../utils/cn'
-import { FilmLine } from '../library/firstFilm/FilmLine'
+import { FilmWords } from '../library/firstFilm/FilmLine'
 import { PreviewVideoStage } from '../preview/PreviewVideoStage'
 import { previewRatioOf } from '../preview/previewAspectRatios'
 import { usePreviewStagePlan } from '../preview/usePreviewVideoPlayheadSync'
 import { viewedAspect } from '../timeline/composition'
-import { resolveActiveTextClipsAtFrame, timelineHasVisualClips } from '../timeline/timelineMath'
+import { timelineHasVisualClips } from '../timeline/timelineMath'
 import { usePlayableTimeline } from '../timeline/timelinePlaybackUrl'
 import { useWorkbenchStore } from '../workbenchStore'
 import { BUNDLED_FIRST_FILM_ASSETS, buildFirstFilmTimeline } from './firstFilmProject'
@@ -29,7 +29,7 @@ export default function FilmLastFrame({ width, className }: { width: number; cla
   return (
     <div aria-hidden="true" className={cn('relative overflow-hidden rounded-nomi shadow-nomi-lg', className)} style={{ ...size, backgroundColor: filmFrame.background }} data-film-last-frame>
       <PreviewVideoStage aspectRatio={aspect} plan={plan} fps={timeline.fps} seekEpoch={0} stageSize={size} muted volume={0} onPlaybackStop={ignore} onPlaybackResume={ignore} />
-      {resolveActiveTextClipsAtFrame(timeline, last).map((clip) => <FilmLine key={clip.id} clip={clip} size={size} />)}
+      <FilmWords timeline={timeline} frame={last} size={size} />
     </div>
   )
 }

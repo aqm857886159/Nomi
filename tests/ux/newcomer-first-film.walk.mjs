@@ -128,6 +128,16 @@ function sameAsPhoto(file, frame, photo, { width, height }, name) {
   const text = measure(['-ss', String(frame / FPS), '-i', file, '-i', photo], `[1:v]${cover}[p];[0:v]format=yuv420p[f];[f][p]blend=c0_mode=difference:c1_mode=normal:c2_mode=normal,blackframe=amount=0:threshold=72`, name)
   return Number(/pblack=(\d+)/.exec(text)?.[1])
 }
+/** 画面出来了，字盖在画面上面。这几层本来不收点击，量的那一下先让每一层都收。 */
+const wordsOverPicture = (room, message) => expect.poll(() => room.evaluate((box) => {
+  const reach = document.head.appendChild(document.createElement('style'))
+  reach.textContent = '* { pointer-events: auto !important }'
+  const { x, y, width, height } = box.getBoundingClientRect()
+  const top = document.elementFromPoint(x + width / 2, y + height / 2)
+  reach.remove()
+  const picture = [...box.querySelectorAll('img, video')].some((media) => media.naturalWidth > 0 || media.videoWidth > 0)
+  return { picture, words: Boolean(top?.matches('[data-film-words] canvas')) }
+}), { message, timeout: LONG }).toEqual({ picture: true, words: true })
 const boxesTouch = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
 
 const scenes = {
@@ -136,6 +146,10 @@ const scenes = {
     const { win, shot, says } = film
     await expect(win.locator('[data-library-first-run]'), '第一屏就是这条片子').toBeVisible({ timeout: LONG })
     await shot('01-第一次打开')
+    await clickOrFail(win.locator('[data-first-film-sound]'), '第一屏那颗喇叭')
+    await wordsOverPicture(win.locator('[data-first-film-playing]'), '放着的时候字看得见')
+    await shot('01b-第一屏放着')
+    await clickOrFail(win.locator('[data-first-film-sound]'), '停下')
 
     await openFirstFilm(win)
     await says('type', '光标在字里，教他直接打')
@@ -182,6 +196,7 @@ const scenes = {
     await shot('06-让Nomi替你拍')
     await clickOrFail(win.locator('[data-first-shot-connect]'), '去开户')
     await expect(win.locator('[data-apimart-connect-page]'), '开户页').toBeVisible({ timeout: LONG })
+    await wordsOverPicture(win.locator('[data-film-last-frame]'), '左边是他这条片子的最后一眼，带着他写的那句')
     await shot('07-开户')
     await win.keyboard.press('Escape')
     await expect(win.getByText('第一句改成欢迎光临', { exact: true }).first(), '退回来话还在').toBeVisible({ timeout: LONG })
@@ -238,6 +253,15 @@ const scenes = {
     await expectAbsent(win.locator('[data-film-undo]'), { provenBy: await proveProbe(win.locator('[data-film-watch]'), '从头看的那颗'), message: '本来就没有那几句，不说「一起去掉了」' })
     await shot('先删字幕再换照片')
     await film.watch()
+    // 没存就去开户：右上角「导出」藏起来了，指着它的那条也收；回来还在。
+    await clickOrFail(win.locator('[data-first-film-ask-open]'), '说一个')
+    await film.ask('店门口在下雪')
+    await clickOrFail(win.locator('[data-first-shot-connect]'), '去开户')
+    await expect(win.locator('[data-apimart-connect-page]')).toBeVisible({ timeout: LONG })
+    await expect(film.hint, '开户页上没有别处的提示').toBeHidden()
+    await shot('没存就去开户')
+    await win.keyboard.press('Escape')
+    await expect(film.hint, '回来还请他存').toBeVisible({ timeout: LONG })
     checkFilm(await film.export())
     await closeNomiApp(film.app)
   },

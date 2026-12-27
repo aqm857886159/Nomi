@@ -1,6 +1,6 @@
 // 随包片子下一步那一条提示：贴着它说的那样东西，带个小箭头。
 import React, { type JSX } from 'react'
-import { arrow, flip, FloatingArrow, offset, shift, useFloating } from '@floating-ui/react'
+import { arrow, flip, FloatingArrow, hide, offset, shift, useFloating } from '@floating-ui/react'
 import { BodyPortal, WorkbenchButton } from '../../design'
 import { trackAnchoredPopover } from '../../design/AnchoredPopover'
 import { cn } from '../../utils/cn'
@@ -15,7 +15,7 @@ export function FilmHintBubble({ step, anchor, within, side = 'top', children }:
   children: React.ReactNode
 }): JSX.Element {
   const [tail, setTail] = React.useState<SVGSVGElement | null>(null)
-  const { refs, floatingStyles, context, update } = useFloating({
+  const { refs, floatingStyles, context, update, middlewareData } = useFloating({
     placement: side,
     strategy: within ? 'absolute' : 'fixed',
     whileElementsMounted: trackAnchoredPopover,
@@ -24,6 +24,7 @@ export function FilmHintBubble({ step, anchor, within, side = 'top', children }:
       flip(() => ({ boundary: within?.current ?? undefined })),
       shift(() => ({ boundary: within?.current ?? undefined, padding: 12 })),
       arrow({ element: tail, padding: 10 }),
+      hide(),
     ],
   })
   // 输入框和选中框是两个元素，字一多框还会长高：每次画完都认一遍，再摆一次。
@@ -36,7 +37,8 @@ export function FilmHintBubble({ step, anchor, within, side = 'top', children }:
       ref={refs.setFloating}
       role="status"
       data-film-hint={step}
-      style={floatingStyles}
+      // 指着的那样东西被整页盖掉、收起来了，这一条跟着收。
+      style={{ ...floatingStyles, visibility: middlewareData.hide?.referenceHidden ? 'hidden' : undefined }}
       className={cn(
         'flex w-max max-w-[calc(100%-24px)] flex-wrap items-center gap-x-2.5 gap-y-1.5 rounded-panel bg-nomi-ink px-3.5 py-2 text-body-sm font-normal leading-5 text-nomi-paper',
         'shadow-nomi-lg ring-1 ring-[color-mix(in_srgb,var(--nomi-paper)_15%,transparent)]',
