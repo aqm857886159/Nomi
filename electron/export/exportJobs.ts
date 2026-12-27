@@ -243,6 +243,7 @@ async function renderExportJob(job: ExportJobSnapshot, film: PreparedFilm): Prom
   const reportProgress = (ratio: number) => {
     if (!controller.signal.aborted) exportJobManager.updateJob(job.id, { status: "encoding", progress: { ratio, stage: "encoding", message: "Encoding MP4" } });
   };
+  let committedPath: string | null = null;
   try {
     reportProgress(0.12);
     const result = await renderFilm({
@@ -254,6 +255,7 @@ async function renderExportJob(job: ExportJobSnapshot, film: PreparedFilm): Prom
       signal: controller.signal,
       onProgress: (ratio) => reportProgress(0.12 + ratio * 0.84),
     });
+    committedPath = result.absolutePath;
     if (controller.signal.aborted) throw new ExportCancelledError();
     exportJobManager.updateJob(job.id, {
       status: "finalizing",
@@ -273,12 +275,19 @@ async function renderExportJob(job: ExportJobSnapshot, film: PreparedFilm): Prom
       selfCheck,
       execution: createExportJobExecutionEvidence(job.manifest),
     });
+    committedPath = null;
     return { ...result, selfCheck };
   } catch (error) {
     if (!controller.signal.aborted) {
       const failure = await asExportFailure(error, film);
       exportJobManager.failJob(job.id, failure);
       throw failure;
+    }
+    // 验收（finalizing）途中取消：删掉本次刚落盘的新文件，绝不碰 exports 里原有旧成片。
+    if (committedPath) {
+      await fs.promises.rm(committedPath, { force: true }).catch((cleanupError) => {
+        logWarn("export", "cancelled-export-output-cleanup-failed", { jobId: job.id }, cleanupError);
+      });
     }
     if (exportJobManager.getJob(job.id)?.status !== "cancelled") await exportJobManager.cancelJob(job.id);
     throw new ExportCancelledError();

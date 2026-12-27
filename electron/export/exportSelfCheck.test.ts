@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { buildWorld } from "../../tests/world";
 import { runTechnicalCheck } from "../review/technicalCheck";
 import { ensureWorkspaceProjectIdentity } from "../workspace/workspaceProjectIdentity";
-import { getExportJobStatus, listExportJobs, startExportJob, subscribeExportJobEvents, verifyExportJob, waitForExportJob } from "./exportJobs";
+import { cancelExportJob, getExportJobStatus, listExportJobs, startExportJob, subscribeExportJobEvents, verifyExportJob, waitForExportJob } from "./exportJobs";
 import { resolveFfmpegPath } from "./ffmpegRunner";
 
 let root: string;
@@ -142,4 +142,38 @@ it("两张坏图：开始前就一次点名，不建任务，也不卡住；换�
   for (const name of ["half.png", "page.png"]) picture(name);
   const { jobId } = await start();
   expect((await waitForExportJob(identity, jobId)).selfCheck).toMatchObject({ contentDecoded: true, durationSeconds: 3 });
+});
+
+it("cancelling during finalizing cleans the newly created output and keeps any pre-existing MP4 untouched", async () => {
+  const projectId = "cancel-finalizing";
+  buildWorld({ rootDir: root, projectsDir: root, settingsDir: path.join(root, ".settings"), builtinSeeds: false,
+    projects: [{ id: projectId, rootPath: root, name: "CancelSafe", version: 1 }] });
+  const identity = await ensureWorkspaceProjectIdentity(root);
+  fixture();
+  const exportsDir = path.join(root, "exports");
+  fs.mkdirSync(exportsDir, { recursive: true });
+  const oldExport = path.join(exportsDir, "old-master.mp4");
+  const oldBytes = Buffer.from("OLD-MASTER-MP4-INTACT");
+  fs.writeFileSync(oldExport, oldBytes);
+
+  const manifest = {
+    version: 1, projectId, createdAt: "2026-12-27T00:00:00.000Z",
+    timeline: {
+      fps: 24, durationFrames: 24, range: { startFrame: 0, endFrame: 24 },
+      tracks: [{ id: "track", kind: "video", clips: [{ id: "clip", assetId: "video", startFrame: 0, endFrame: 24 }] }],
+    },
+    profile: { preset: "publish", container: "mp4", videoCodec: "h264", audioCodec: "none", audioMode: "mute",
+      width: 90, height: 160, fps: 24, pixelFormat: "yuv420p", quality: "small" },
+    assets: { video: { id: "video", kind: "video", url: `nomi-local://asset/${projectId}/assets/imported/clip.mp4` } },
+    diagnostics: { warnings: [] },
+  };
+  const { jobId } = await startExportJob({ projectId, manifest, outputName: "new-cut" }, identity);
+  const stop = subscribeExportJobEvents((event) => {
+    if (event.jobId === jobId && event.type === "status" && event.snapshot.status === "finalizing") {
+      void cancelExportJob(identity, jobId);
+    }
+  });
+  await expect(waitForExportJob(identity, jobId).finally(stop)).rejects.toMatchObject({ name: "ExportCancelledError" });
+  expect(fs.readdirSync(exportsDir)).toEqual(["old-master.mp4"]);
+  expect(fs.readFileSync(oldExport).equals(oldBytes)).toBe(true);
 });
