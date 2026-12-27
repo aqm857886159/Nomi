@@ -144,6 +144,28 @@ describe("built-in skill packs", () => {
     expect(body).toContain(`改读 \`${target}\``);
   });
 
+  // pre-shoot-script-check 是共用开拍前剧本是非检查（不占常驻清单），分镜规划与创作流程排镜头前须指到它，且绝不静默原地改写原稿。
+  it("ships pre-shoot-script-check as a non-rewriting search-only gate wired before storyboarding", () => {
+    const target = "pre-shoot-script-check";
+    expect(dirs).toContain(target);
+    const raw = fs.readFileSync(path.join(SKILLS_DIR, target, "SKILL.md"), "utf8");
+    const front = parseSkillFrontmatter(raw);
+    expect(front.error ?? "").toBe("");
+    const manifest = manifestOf(target);
+    expect(manifest.rewriteInPlace).toBe(false);
+    expect(manifest.selectableInWorkbench).toBe(true);
+    expect(manifest.tools).toEqual(["read_script"]);
+    const curation = readSkillCuration(front.values);
+    expect(curation?.indexTier).toBe("search-only");
+    expect(raw).toContain("因为上一场");
+    expect(raw).toContain("不替");
+
+    for (const caller of ["workbench-storyboard-planner", "explain-first-ad", "drama-short"]) {
+      const body = fs.readFileSync(path.join(SKILLS_DIR, caller, "SKILL.md"), "utf8").split("\n---\n")[1];
+      expect(body, `${caller} should hand off to ${target}`).toContain(`skill://${target}`);
+    }
+  });
+
   it("marks the storyboard planner as a user-selectable Workbench Skill", () => {
     expect(manifestOf("workbench-storyboard-planner").selectableInWorkbench).toBe(true);
   });

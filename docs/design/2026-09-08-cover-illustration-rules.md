@@ -131,6 +131,7 @@
 | drama-short | 两个纸色场景框之间一条折线突然转向蓝色终点方块 | 1 |
 | explain-first-ad | 三张骨牌一张推一张倒过去，被最后一只蓝色瓶子稳稳挡住（本地绘制） | 1 |
 | model-integration | 两个相对的纸色接口由一块蓝色榫形几何块连接 | 1 |
+| pre-shoot-script-check | 三个并排纸色场景框，前两框以蓝色短桥连起，后两框间留出一道虚线缺口（本地绘制） | 1 |
 | release-media-pack | 一个纸色开口盒里露出一张蓝色卡片和两张纸色卡片 | 1 |
 | skill-author | 三条纸色横带汇入一张蓝色卡片 | 1 |
 | workbench-creation | 一枚蓝色小圆片在纸色长方形页面上拉出一条墨线 | 1 |

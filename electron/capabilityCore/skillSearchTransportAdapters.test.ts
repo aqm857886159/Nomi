@@ -387,6 +387,9 @@ describe("search_library capability transport adapter", () => {
     ["像科普一样的广告", "explain-first-ad"],
     ["产品宣传片", "brand-promo"],
     ["产品视频", "brand-promo"],
+    ["开拍前过一遍剧本", "pre-shoot-script-check"],
+    ["检查剧本情节接不上", "pre-shoot-script-check"],
+    ["剧本盲听静音检查", "pre-shoot-script-check"],
   ])("ranks the right ad skill first for %s", async (query, expected) => {
     const skillsRoot = path.resolve(process.cwd(), "skills");
     const { records } = await discoverSkillRecords([{ path: skillsRoot, origin: "builtin" }]);

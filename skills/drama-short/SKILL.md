@@ -162,7 +162,7 @@ license: AGPL-3.0-only
 ## 按需查阅方法论技能
 
 frontmatter 里的 `stages[].skill-refs` 只作声明，运行时**不会自动注入**子技能正文。推进到对应阶段时，按需用 `read` 工具读取 `<available_skills>` 中对应技能的 `SKILL.md`：
-- `script` 阶段：`writer-screenwriter`、`writer-structure`、`writer-dialogue`、`writer-review`
+- `script` 阶段：`writer-screenwriter`、`writer-structure`、`writer-dialogue`、`writer-review`，进 `storyboard` 排镜头前再读 `skill://pre-shoot-script-check` 过十条是非（接不上的场指给用户看、给一个改法、不替他改）
 - `storyboard` 阶段：`director-shot-translation`、`director-cinematography`、`director-consistency`、`director-staging`
 
 和用户交互：每阶段开始前用用户的语言一句话说明要做什么；调用工具后不啰嗦解释。信息不足（不知道年代/地点/人物关系）先问一句，别瞎编。

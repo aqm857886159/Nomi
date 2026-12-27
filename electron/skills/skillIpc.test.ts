@@ -42,8 +42,9 @@ describe("listSkillsForRenderer", () => {
     const { records } = await discoverSkillRecords([{ path: path.resolve("skills"), origin: "builtin" }]);
     const writing = projectSkillsForRenderer(records).filter(item => item.curation?.group.en === "Writing");
     expect(writing.filter(item => item.rewriteInPlace === true)).toHaveLength(3);
-    expect(writing.filter(item => item.rewriteInPlace === false)).toHaveLength(9);
+    expect(writing.filter(item => item.rewriteInPlace === false)).toHaveLength(10);
     expect(writing.find(item => item.name === "writer-review")?.rewriteInPlace).toBe(false);
+    expect(writing.find(item => item.name === "pre-shoot-script-check")?.rewriteInPlace).toBe(false);
     expect(writing.find(item => item.name === "writer-dialogue")?.rewriteInPlace).toBe(true);
   });
 
