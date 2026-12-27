@@ -1,8 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { buildModelEntryIndex, buildPlannedNodeMeta } from "./plannedNodeMeta";
+import { buildModelEntryIndex, buildPlannedNodeMeta } from "../../../../electron/shared/canvas/plannedNodeMeta";
 import { buildAgentModelEntries, type AgentModelEntry } from "./availableModels";
 import type { ModelOption } from "../../../config/models";
-import { ASPECT_EXPLICIT_META_KEY } from "../nodes/aspectExplicit";
+import { ASPECT_EXPLICIT_META_KEY } from "../../../../electron/shared/canvas/aspectExplicit";
 
 function entryByKey(): Map<string, AgentModelEntry> {
   const entries = buildAgentModelEntries([

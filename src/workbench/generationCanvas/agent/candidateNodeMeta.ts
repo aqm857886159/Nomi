@@ -8,7 +8,7 @@
 // 戳只记身份与版本，不记参数：参数的唯一 owner 仍是 `buildPlannedNodeMeta`。
 // 「落地报文里的候选 → buildPlannedNodeMeta 入参」这一步也住这里（`plannedInputFromCandidate`，首落与重绑定共用）。
 import type { MaterializeShotCandidateWire } from '../../../../electron/shared/canvas/materializeShotCandidate'
-import type { PlannedNodeModelInput } from './plannedNodeMeta'
+import type { PlannedNodeModelInput } from '../../../../electron/shared/canvas/plannedNodeMeta'
 
 export const CANDIDATE_META_KEYS = {
   /** PlanCandidate.candidateId。 */

@@ -1,7 +1,7 @@
 import { editShot } from '../../../generationCanvas/agent/storyboardPlanEdits'
 import { projectShotNode } from './storyboardProjection'
 import { buildAgentModelEntries } from '../../../generationCanvas/agent/availableModels'
-import { buildModelEntryIndex } from '../../../generationCanvas/agent/plannedNodeMeta'
+import { buildModelEntryIndex } from '../../../../../electron/shared/canvas/plannedNodeMeta'
 import { useWorkbenchStore } from '../../../workbenchStore'
 import { useGenerationCanvasStore } from '../../../generationCanvas/store/generationCanvasStore'
 import { overriddenShotFields } from '../../../generationCanvas/model/storyboardOverrides'

@@ -3,24 +3,24 @@
   "subject": "canvas.planned-model-identity",
   "lifecycle": "projection",
   "authority_kind": "decision",
-  "trust_domain": "renderer",
+  "trust_domain": "shared",
   "fact_kind": "rule",
   "migration_status": "converged",
   "owner": {
-    "path": "src/workbench/generationCanvas/agent/plannedNodeMeta.ts",
+    "path": "electron/shared/canvas/plannedNodeMeta.ts",
     "symbol": "buildPlannedNodeMeta"
   },
   "write_api": [
     {
-      "path": "src/workbench/generationCanvas/agent/plannedNodeMeta.ts",
+      "path": "electron/shared/canvas/plannedNodeMeta.ts",
       "symbol": "buildPlannedNodeMeta"
     },
     {
-      "path": "src/workbench/generationCanvas/agent/plannedNodeMeta.ts",
+      "path": "electron/shared/canvas/plannedNodeMeta.ts",
       "symbol": "replacePlannedModel"
     },
     {
-      "path": "src/workbench/generationCanvas/agent/plannedNodeMeta.ts",
+      "path": "electron/shared/canvas/plannedNodeMeta.ts",
       "symbol": "plannedNodeMetaOf"
     }
   ],

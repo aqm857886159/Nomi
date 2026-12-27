@@ -8,7 +8,7 @@ import { orderByVendorPreference } from "../../../../electron/shared/contracts/v
 import type { ModelOption } from "../../../config/models";
 import { agentModelEntry } from "../../../../electron/shared/agentCapabilities/modelSpecProjection";
 import { preloadModelOptions } from "../../../config/modelCatalogCache";
-import { pickImplicitVendorMatch } from "../../../config/modelIdentity";
+import { pickImplicitVendorMatch } from "../../../../electron/shared/contracts/vendorPreference";
 import { translateModelDisplayText } from "../../../i18n/modelDisplayText";
 
 import { isAgentConfigurableModel, type AgentModelEntry } from "../../../../electron/shared/agentCapabilities/availableModels";
@@ -91,7 +91,7 @@ async function preferredDefaultModel(
   entries: readonly AgentModelEntry[],
   kind: 'image' | 'video',
 ): Promise<AgentModelEntry | undefined> {
-  let defaults: GenerationModelDefaultMap = {}
+  let defaults: GenerationModelDefaultMap
   try {
     defaults = await loadGenerationModelDefaults()
   } catch {

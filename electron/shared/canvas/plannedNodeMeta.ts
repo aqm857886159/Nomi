@@ -3,21 +3,21 @@
 // 关键约束（bug① spike）：agent 一旦写了 modelKey，useNodeModelAutoSelect 的 effect1（只在
 // modelKey 空时跑）就不会再自动补 vendor/label/默认参数——所以这里必须**自铺全**：
 // modelVendor / modelLabel / archetype.{id,modeId} / 该 mode 的默认参数，再用 agent 的合法参数覆盖。
-import type { AgentModelEntry } from "./availableModels";
-import { resolveModelParams } from "../../../../electron/shared/videoCapabilities/resolveModelParams";
+import type { AgentModelEntry } from "../agentCapabilities/availableModels";
+import { resolveModelParams } from "../videoCapabilities/resolveModelParams";
 import {
   canonicalArchetypeVariantId,
   resolveModelArchetype,
   type ArchetypeVariantPick,
   type ModelArchetype,
-} from "../../../../electron/shared/modelArchetypes";
-import type { ModelParameterControl } from "../../../../electron/shared/videoCapabilities/types";
-import { pickImplicitVendorMatch } from "../../../config/modelIdentity";
-import { aspectRatioControlKey, aspectRatioControlsOf, aspectRatioParameter, placeAspectRatio } from "../../../../electron/shared/aspectRatioValue";
-import { ASPECT_EXPLICIT_META_KEY } from "../nodes/aspectExplicit";
-import { ANCHOR_META_KEYS } from "../model/anchorBibleKeys";
-import { landedSeconds } from "../../../../electron/shared/storyboard/storyboardShotScope";
-import { paramSeconds } from "../../../../electron/shared/videoCapabilities/paramValue";
+} from "../modelArchetypes";
+import type { ModelParameterControl } from "../videoCapabilities/types";
+import { pickImplicitVendorMatch } from "../contracts/vendorPreference";
+import { aspectRatioControlKey, aspectRatioControlsOf, aspectRatioParameter, placeAspectRatio } from "../aspectRatioValue";
+import { ASPECT_EXPLICIT_META_KEY } from "./aspectExplicit";
+import { ANCHOR_META_KEYS } from "./anchorBible";
+import { landedSeconds } from "../storyboard/storyboardShotScope";
+import { paramSeconds } from "../videoCapabilities/paramValue";
 
 export type PlannedNodeModelInput = {
   modelKey?: unknown;
@@ -185,7 +185,7 @@ export function buildPlannedNodeMeta(
 /**
  * 计划里的一个节点 → 画布节点 `meta` 的**整份**（模型那一段 + 方案带来的结构化出处 + 身份标记）。
  * 参考卡身份（分镜方案的角色 / 场景 / 道具锚）→ `referenceSheet`，编号分配处据此跳过；首帧图身份同机制 → `storyboardKeyframe`。
- * static / dynamic 特征键名走 anchorBibleKeys 单一常量（防 GUI / headless 漂移），身份轴对照与交付显示都读它。
+ * static / dynamic 特征键名走 anchorBible 单一常量，身份轴对照与交付显示都读它。
  * 方案的出处 / 镜头语言走 `metadata` 原样透传（计划字段不能只活在提示词里）；身份标记对自己的保留键说了算。
  */
 export function plannedNodeMetaOf(

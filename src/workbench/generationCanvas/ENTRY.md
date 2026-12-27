@@ -13,7 +13,7 @@
 | **nodes/** | 42 | 节点渲染与节点内交互（最大子目录）| `BaseGenerationNode.tsx`（节点基座 952 行）· `NodeParameterControls.tsx` · `NodeGenerationComposer.tsx` · `director/`（导演台节点 + 编辑器（挂生成页那一格）+ AI 来导）· `aspectRatio.ts`（比例） |
 | **runner/** | 15 | 执行层：能不能跑、怎么发、错误分类、结果解析 | `generationNodeExecutor.ts` · `generationRunController.ts` · `catalogTask*.ts` · `classifyGenerationError.ts` · `usableVendorModel.ts` |
 | **model/** | 13 | 领域模型：图结构、类型、schema、节点元数据 | `generationCanvasTypes.ts` · `generationCanvasSchema.ts` · `graphOps.ts` · `nodeMetaFields.ts` · `generationNodeKinds.ts` |
-| **agent/** | 12 | 画布 agent：工具定义、应用工具调用、建节点、推时间轴 | `generationCanvasTools.ts` · `applyCanvasToolCall.ts` · `generationCanvasAgentClient.ts` · `availableModels.ts` · `plannedNodeMeta.ts` |
+| **agent/** | 12 | 画布 agent：工具定义、应用工具调用、建节点、推时间轴 | `generationCanvasTools.ts` · `applyCanvasToolCall.ts` · `generationCanvasAgentClient.ts` · `availableModels.ts` |
 | **store/** | 8 | Zustand 状态 + 历史/快照/守卫 | `generationCanvasStore.ts`（871 行）· `canvasHistory.ts` · `canvasSnapshotNormalizer.ts` · `canvasGuards.ts` |
 | **adapters/** | 5 | 外部数据接入（素材导入、模型选项、节点图片持久化）| `assetImportAdapter.ts` · `modelOptionsAdapter.ts` · `persistNodeImage.ts` |
 | **fixation/** | 2 | 定妆（锚卡确认形象、放行下游镜头） | `freezeAnchor.ts` |
@@ -31,7 +31,7 @@
 | 比例 / 变形 | `nodes/aspectRatio.ts` |
 | 连线 / 拖入参考 | `reactFlow/GenerationCanvasReactFlowNodes.tsx` · `nodes/completeNodeConnection.ts` · `model/nodeAssetDrop.ts` |
 | 生成怎么发出去 / 错误处理 | `runner/generationNodeExecutor.ts` · `runner/generationRunController.ts` · `runner/classifyGenerationError.ts` |
-| agent 建节点 / 计划清单卡 | `agent/applyCanvasToolCall.ts` · `agent/plannedNodeMeta.ts` · `components/AgentPlanCard.tsx` |
+| agent 建节点 / 计划清单卡 | `agent/applyCanvasToolCall.ts` · `electron/shared/canvas/plannedNodeMeta.ts` · `components/AgentPlanCard.tsx` |
 | 状态/撤销重做/存盘快照 | `store/generationCanvasStore.ts` · `store/canvasHistory.ts` · `store/canvasSnapshotNormalizer.ts` |
 | 节点数据结构 / schema | `model/generationCanvasTypes.ts` · `model/generationCanvasSchema.ts` |
 | 定妆卡 | `fixation/freezeAnchor.ts` |

@@ -24,7 +24,7 @@ import {
   resolveStoryboardVideoDefault,
 } from '../../../generationCanvas/agent/availableModels'
 import { validateReferenceEdge } from '../../../generationCanvas/agent/referenceEdgeCapability'
-import { buildModelEntryIndex, plannedNodeMetaOf } from '../../../generationCanvas/agent/plannedNodeMeta'
+import { buildModelEntryIndex, plannedNodeMetaOf } from '../../../../../electron/shared/canvas/plannedNodeMeta'
 import { resolveCanvasReferenceConnection } from '../../../generationCanvas/model/canvasReferenceConnection'
 import { connectNodes } from '../../../generationCanvas/model/graphOps'
 import { normalizeParameterEdges, readParameterReferenceSlots } from '../../../generationCanvas/model/parameterReferenceSlots'

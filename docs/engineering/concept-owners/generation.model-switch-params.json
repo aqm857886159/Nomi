@@ -22,7 +22,7 @@
   "allowed_consumers": [
     "electron/capabilityCore/mcpStoryboardPlanner.ts",
     "electron/shared/videoCapabilities/planResolver.ts",
-    "src/workbench/generationCanvas/agent/plannedNodeMeta.ts",
+    "electron/shared/canvas/plannedNodeMeta.ts",
     "src/workbench/generationCanvas/nodes/buildNodeModelChangePatch.ts",
     "src/workbench/generationCanvas/nodes/controls/archetypeMeta.ts",
     "src/workbench/generationCanvas/nodes/controls/parameterControlModel.ts"

@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
-import { isAnchorFrozen, isVisualAnchorNode } from '../model/anchorBibleKeys'
+import { isAnchorFrozen, isVisualAnchorNode } from '../../../../electron/shared/canvas/anchorBible'
 import { confirmAnchorLook, undoAnchorLook, toggleAnchorLook, isAnchorLookConfirmed } from './freezeAnchor'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 
-// F15 冻结门的**操作者**：这是全仓第一处写 meta.frozen 的生产代码。判据仍走 anchorBibleKeys 镜像。
+// F15 冻结门的**操作者**：这是全仓第一处写 meta.frozen 的生产代码。判据走 anchorBible。
 const sceneAnchor = (extraMeta: Record<string, unknown> = {}): GenerationCanvasNode =>
   ({
     id: 'scene1', kind: 'scene', title: '便利店', position: { x: 0, y: 0 }, prompt: '', categoryId: 'scene',

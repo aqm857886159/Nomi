@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { parseProjectAgentCommittedProposal } from '../../../../electron/shared/projectAgentProposalReceipt'
 import { buildAgentModelEntries } from './availableModels'
-import { buildModelEntryIndex, buildPlannedNodeMeta, replacePlannedModel } from './plannedNodeMeta'
+import { buildModelEntryIndex, buildPlannedNodeMeta, replacePlannedModel } from '../../../../electron/shared/canvas/plannedNodeMeta'
 import { findModelOptionByIdentifier } from '../../../config/modelOptionResolvers'
 import type { ModelOption } from '../../../config/models'
 import { applyCanvasToolCall } from './applyCanvasToolCall'

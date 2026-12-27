@@ -17,7 +17,7 @@ import { createCatalogModuleRegistry } from '../../electron/capabilityCore/modul
 import { verbToTransportCall } from '../../electron/agentLane/laneVerbTransport'
 import { PROJECT_ID, callTool, resetSpendFixture, spendWorld } from '../../electron/capabilityCore/agentPanelSpendConfirmTestUtils'
 import { toCatalogModelOptions } from '../../src/config/modelOptionMappers'
-import { buildModelEntryIndex, buildPlannedNodeMeta } from '../../src/workbench/generationCanvas/agent/plannedNodeMeta'
+import { buildModelEntryIndex, buildPlannedNodeMeta } from '../../electron/shared/canvas/plannedNodeMeta'
 import { plannedInputFromCandidate } from '../../src/workbench/generationCanvas/agent/candidateNodeMeta'
 import { nodeOwnReferenceInputs, planReferenceProjection } from '../../src/workbench/generationCanvas/model/referenceInputSlots'
 import { nodeSelectedModelAddress } from '../../src/workbench/generationCanvas/nodes/controls/parameterControlModel'

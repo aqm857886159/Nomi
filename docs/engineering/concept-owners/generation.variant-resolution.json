@@ -28,7 +28,7 @@
   "parity_test": "electron/parity/variantResolutionParity.test.ts",
   "allowed_consumers": [
     "src/workbench/generationCanvas/nodes/controls/archetypeMeta.ts",
-    "src/workbench/generationCanvas/agent/plannedNodeMeta.ts",
+    "electron/shared/canvas/plannedNodeMeta.ts",
     "electron/shared/modelArchetypes/index.ts",
     "electron/shared/videoCapabilities/registry.ts",
     "electron/shared/videoCapabilities/recommendation.ts",

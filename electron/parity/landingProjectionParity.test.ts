@@ -47,7 +47,7 @@ import { modeTransportFor } from "../shared/videoCapabilities/modeTransport";
 import { toCatalogModelOptions } from "../../src/config/modelOptionMappers";
 import type { ModelOption } from "../../src/config/models";
 import { buildAgentModelEntries, type AgentModelEntry } from "../../src/workbench/generationCanvas/agent/availableModels";
-import { buildModelEntryIndex, buildPlannedNodeMeta } from "../../src/workbench/generationCanvas/agent/plannedNodeMeta";
+import { buildModelEntryIndex, buildPlannedNodeMeta } from "../shared/canvas/plannedNodeMeta";
 import { plannedInputFromCandidate } from "../../src/workbench/generationCanvas/agent/candidateNodeMeta";
 import { currentArchetypeVariant } from "../../src/workbench/generationCanvas/nodes/controls/archetypeMeta";
 import { createGenerationNode } from "../../src/workbench/generationCanvas/model/graphOps";

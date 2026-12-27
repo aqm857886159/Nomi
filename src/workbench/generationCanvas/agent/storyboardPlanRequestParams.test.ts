@@ -4,7 +4,7 @@ import { buildAgentModelEntries } from './availableModels'
 import type { ModelOption } from '../../../config/models'
 import { previewStoryboardPatchShots } from './storyboardPatchShots'
 import { shotKindPatch, updateShotAt } from './storyboardPlanEdits'
-import { buildModelEntryIndex, buildPlannedNodeMeta } from './plannedNodeMeta'
+import { buildModelEntryIndex, buildPlannedNodeMeta } from '../../../../electron/shared/canvas/plannedNodeMeta'
 
 /**
  * 端到端（纯函数链）：整片默认 → 落画布参数 → **runner 真正读的那份 node.meta**。

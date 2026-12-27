@@ -13,7 +13,7 @@
 // 指纹只存比较用的摘要（参考存地址，删一张要知道删的是哪张），不存第二份参数：发出永远读节点本身。
 import { shotAuthorFields, type ShotAuthorFields } from '../../../electron/shared/generationShotEnvelope'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
-import { buildPlannedNodeMeta, MODEL_IDENTITY_META_KEYS, replacePlannedModel } from '../generationCanvas/agent/plannedNodeMeta'
+import { buildPlannedNodeMeta, MODEL_IDENTITY_META_KEYS, replacePlannedModel } from '../../../electron/shared/canvas/plannedNodeMeta'
 import { archetypeForNode } from '../generationCanvas/agent/referenceEdgeCapability'
 import type { AgentModelEntry } from '../generationCanvas/agent/availableModels'
 import { CANDIDATE_META_KEYS, plannedInputFromCandidate, type LandedShotCandidate } from '../generationCanvas/agent/candidateNodeMeta'
@@ -21,11 +21,11 @@ import { generationCanvasTools } from '../generationCanvas/agent/generationCanva
 import { planReferenceProjection, type CandidateReferenceInput } from '../generationCanvas/model/referenceInputSlots'
 import { readReferenceList, removeFromReferenceList, withReferenceList } from '../generationCanvas/nodes/controls/referenceList'
 import { resultUrl } from '../generationCanvas/runner/referenceUrl'
-import { ASPECT_EXPLICIT_META_KEY } from '../generationCanvas/nodes/aspectExplicit'
+import { ASPECT_EXPLICIT_META_KEY } from '../../../electron/shared/canvas/aspectExplicit'
 import { ASPECT_RATIO_ALIAS_KEY, isAspectRatioControl } from '../generationCanvas/nodes/controls/parameterControlModel'
 import { stableHash } from '../adoption/adoptionProposalKey'
 import { resolveMentionReference } from '../generationCanvas/model/canvasReferenceConnection'
-import { isVisualAnchorNode } from '../generationCanvas/model/anchorBibleKeys'
+import { isVisualAnchorNode } from '../../../electron/shared/canvas/anchorBible'
 
 /** 一镜从起草写进节点的那一份意图：候选（模型身份 / 方式 / 变体 / 参数 / 参考）+ 提示词 + 标题。 */
 type LandedShotIntent = Readonly<ShotAuthorFields & { candidate?: LandedShotCandidate; prompt?: string; title?: string }>

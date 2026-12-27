@@ -32,7 +32,7 @@ import { resetClientIdRegistry } from '../generationCanvas/agent/applyCanvasTool
 import { archetypeForNode } from '../generationCanvas/agent/referenceEdgeCapability'
 import { parameterControlChangePatch } from '../generationCanvas/nodes/controls/parameterControlModel'
 import { readReferenceList } from '../generationCanvas/nodes/controls/referenceList'
-import { ASPECT_EXPLICIT_META_KEY } from '../generationCanvas/nodes/aspectExplicit'
+import { ASPECT_EXPLICIT_META_KEY } from '../../../electron/shared/canvas/aspectExplicit'
 import { nodeAspectRatioValue } from '../generationCanvas/nodes/aspectRatio'
 import { CANDIDATE_META_KEYS } from '../generationCanvas/agent/candidateNodeMeta'
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from '../project/projectSessionTestHarness'

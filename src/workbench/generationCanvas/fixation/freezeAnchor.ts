@@ -4,11 +4,11 @@
 // 但在此之前**全仓没有任何生产代码写它**——门造了、门把手从来没装（F15 死锁根因）。这里补上那个把手：
 // 用户在锚卡上点「定妆」= 视觉确认这张参考卡的形象定了 → 写 `{ at, by:'user' }` → 下游镜头才放行。
 //
-// 判据/键名走 anchorBibleKeys 单一镜像（与 headless 冻结门同语义，electron equivalence 钉死）。
+// 判据/键名走 anchorBible（与主进程冻结门是同一份）。
 // 写入务必**全量 spread 旧 meta**：漏了 `referenceSheet` 这张卡就不再是「视觉锚」，冻结门直接对它失明
 // （F15 破案 case D：半个 meta spread 是隐形的第二个坑）。
 
-import { ANCHOR_META_KEYS, isVisualAnchorNode, isAnchorFrozen, type AnchorFrozenMark } from '../model/anchorBibleKeys'
+import { ANCHOR_META_KEYS, isVisualAnchorNode, isAnchorFrozen, type AnchorFrozenMark } from '../../../../electron/shared/canvas/anchorBible'
 import { hasUsableResult } from '../runner/generationScopeFacts'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'

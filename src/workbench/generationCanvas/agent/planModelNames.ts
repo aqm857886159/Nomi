@@ -3,7 +3,7 @@ import { MODEL_NAME_CHECK_HINT } from '../../../../electron/shared/generationFai
 import { plannedNodeIdentity } from '../../../../electron/shared/agentCapabilities/canvasWrite'
 import { canonicalArchetypeVariantId } from '../../../../electron/shared/modelArchetypes'
 import { listAvailableModelsForAgent, type AgentModelEntry } from './availableModels'
-import { entryArchetype } from './plannedNodeMeta'
+import { entryArchetype } from '../../../../electron/shared/canvas/plannedNodeMeta'
 import type { PlanModelChoice, StoryboardPlan } from './storyboardPlan'
 
 /** 认名字（`plannedNodeIdentity`），认不出的按端口放行的拒绝退回：只带字段位置和目录里的名字，不回放对方写来的字。 */

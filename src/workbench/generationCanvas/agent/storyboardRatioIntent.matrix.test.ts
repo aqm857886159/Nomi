@@ -9,7 +9,7 @@
 import { describe, expect, it } from "vitest";
 
 import { buildAgentModelEntries } from "./availableModels";
-import { buildModelEntryIndex, buildPlannedNodeMeta } from "./plannedNodeMeta";
+import { buildModelEntryIndex, buildPlannedNodeMeta } from "../../../../electron/shared/canvas/plannedNodeMeta";
 import type { ModelOption } from "../../../config/models";
 import { shotModeControls, unsupportedFilmDefaultKeys } from "../../../../electron/shared/storyboard/storyboardShotScope";
 import { patchStoryboardSubject, storyboardSubjectFromCandidate } from "../../../../electron/shared/storyboard/storyboardSubjectAdapter";

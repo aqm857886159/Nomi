@@ -1,5 +1,5 @@
 import type { ModelOption } from './models'
-import { pickImplicitVendorMatch } from './modelIdentity'
+import { pickImplicitVendorMatch } from '../../electron/shared/contracts/vendorPreference'
 
 function normalizeModelId(value: string): string {
   if (!value) return ''

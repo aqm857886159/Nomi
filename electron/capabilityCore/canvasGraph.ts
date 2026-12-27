@@ -13,7 +13,7 @@
 import { randomUUID } from 'node:crypto'
 import { backfillShotIndexes } from '../shared/canvas/shotNumbering'
 import { validateReferenceEdge, type EdgeAdmissionMode, type EdgeEndpoint } from '../shared/canvas/edgeAdmission'
-import { ANCHOR_META_KEYS } from './anchorBible'
+import { ANCHOR_META_KEYS } from '../shared/canvas/anchorBible'
 import { visualAnchorKindOf } from '../shared/visualAnchorKind'
 import { buildCanvasNodes, type CanvasNodeFactorySpec, type NodeFactoryDeps } from '../shared/canvas/canvasNodeFactory'
 import { layoutBatchWith, type NodeBox } from '../shared/canvas/canvasNodeLayout'

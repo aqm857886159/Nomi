@@ -73,7 +73,7 @@ import { modeTransportFor } from "../shared/videoCapabilities/modeTransport";
 import { toCatalogModelOptions } from "../../src/config/modelOptionMappers";
 import type { ModelOption } from "../../src/config/models";
 import { buildAgentModelEntries, type AgentModelEntry } from "../../src/workbench/generationCanvas/agent/availableModels";
-import { buildModelEntryIndex } from "../../src/workbench/generationCanvas/agent/plannedNodeMeta";
+import { buildModelEntryIndex } from "../shared/canvas/plannedNodeMeta";
 import { materializeShots } from "../../src/workbench/capability/multiShotCanvasLanding";
 import { resetClientIdRegistry } from "../../src/workbench/generationCanvas/agent/applyCanvasToolCall";
 import { useGenerationCanvasStore } from "../../src/workbench/generationCanvas/store/generationCanvasStore";
