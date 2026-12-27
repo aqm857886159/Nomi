@@ -138,7 +138,7 @@ describe('点开', () => {
 
   it('不知道能装多少：写用了多少，不给选什么时候自动整理', () => {
     open({ percent: undefined, parts: undefined, used: '33.7K' })
-    expect(find('[data-v4-context-amount]')!.textContent).toBe('已用 33.7K')
+    expect(find('[data-v4-context-amount]')!.textContent).toBe('已用 33.7K token')
     expect(document.body.textContent).not.toContain(zh.tidyAt)
     expect(rows()).toEqual([`${zh.contextSpent}¥0.83`])
   })

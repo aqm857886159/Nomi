@@ -51,7 +51,7 @@
     },
     {
       "where": "弹窗标题那一行 · 模型没写能装多少 · 数字最长",
-      "max": "「已用 999.9K」这样的写法，英文最长是「Used 999.9K」",
+      "max": "「已用 999.9K token」这样的写法，英文最长是「999.9K tokens used」",
       "source": "src/workbench/ai/v4/lane/laneViewModel.ts",
       "layout": "工具行里只有虚线圈、不写数；数写在弹窗标题后面，弹窗宽 288 放得下",
       "board": "UsageRing",
