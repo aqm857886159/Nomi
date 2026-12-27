@@ -1,6 +1,12 @@
+import { copyFile } from "node:fs/promises";
+import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { verbToTransportCall } from "../agentLane/laneVerbTransport";
-import { OPERATION_ID, PROJECT_ID, lease, now, registry, resetSpendFixture, shotsDraft, spendWorld } from "./agentPanelSpendConfirmTestUtils";
+import { canvasRunRecordIdOf } from "../productionRun/canvasShotRunIndex";
+import { createSeenWriteMemory, stamp } from "../shared/agentCapabilities/seenWrite";
+import { OPERATION_ID, PROJECT_ID, lease, now, registry, receiptOfCanvasRun, resetSpendFixture, shotsDraft, spendWorld, type SpendWorld } from "./agentPanelSpendConfirmTestUtils";
+import { applyAgentRevision, intentStampMeta } from "../../src/workbench/capability/landedShotIntent";
+import { normalizeCatalogTaskResults } from "../../src/workbench/generationCanvas/runner/catalogTaskResultParse";
 import { createPiGenerationTransportAdapterForTest } from "./generationPlanning.testkit";
 import { withFixedCatalog } from "./generationFixedCatalog.testkit";
 import { createGenerationPlanningHandler } from "./mcpGenerationTools";
@@ -41,6 +47,12 @@ async function fixture() {
     const nodeId = world.renderer.nodeOf(shotId)!.nodeId;
     expect(attachShotResult({ nodeId, result: image(shotId + "-old") })).toEqual({ attached: true, nodeId });
   }
+  const call = canvasTools(world);
+  const present = (args: unknown) => call("generate", args);
+  return { world, present, edited, current: () => useGenerationCanvasStore.getState().nodes.find(n => n.id === edited.nodeId)! };
+}
+
+function canvasTools(world: SpendWorld) {
   const planning = createGenerationPlanningHandler(withFixedCatalog({
     registry, now, operations: world.operations,
     requestRenderer: async (op, data) => {
@@ -51,15 +63,131 @@ async function fixture() {
   const adapter = createPiGenerationTransportAdapterForTest(binding, {
     planning, leaseFor: () => lease, draftLanding: world.canvasLanding.draftLandingOutcome, approvalPolicy: () => ({ mode: "request" }),
   });
-  const present = (args: unknown) => {
-    const translated = verbToTransportCall({ toolName: "generate", toolCallId: "offer", args }, []);
-    if (translated?.lane !== "generation") throw new Error("generate not routed");
-    return adapter.tryExecute(translated.call, new AbortController().signal);
+  let seq = 0;
+  return (toolName: "generate" | "update_shots", args: unknown, context?: Parameters<typeof adapter.tryExecute>[2]) => {
+    const translated = verbToTransportCall({ toolName, toolCallId: "call-" + (++seq), args }, []);
+    if (translated?.lane !== "generation") throw new Error(toolName + " not routed");
+    return adapter.tryExecute(translated.call, new AbortController().signal, context);
   };
-  return { world, present, edited, current: () => useGenerationCanvasStore.getState().nodes.find(n => n.id === edited.nodeId)! };
+}
+
+const graph = useGenerationCanvasStore.getState;
+
+// Read the actual accepted hand-over. Poll through the Run owner and land only its returned asset.
+async function receive(world: SpendWorld, nodeId: string, count: number, prompt: string) {
+  await world.renderer.drain();
+  expect(world.renderer.dispatchErrors).toEqual([]);
+  expect(world.vendor.executes).toHaveLength(count);
+  const offers = world.run().generationPlan!.presentations!;
+  expect(offers).toHaveLength(count);
+  const offer = offers.at(-1)!;
+  expect(offer.handOvers).toMatchObject([{ shotId: "shot-1", by: "gesture", settled: { outcome: "accepted" } }]);
+  const runId = offer.handOvers![0]!.canvasRunId!;
+  const runRecordId = canvasRunRecordIdOf(runId);
+  const taskId = "image-" + count;
+  expect(receiptOfCanvasRun(world, runId)).toMatchObject({ decidedBy: "human:gesture" });
+  expect(world.vendor.executes.at(-1)!.request).toMatchObject({
+    prompt, extras: { nodeId, productionRunId: OPERATION_ID, productionShotId: "shot-1", idempotencyKey: runRecordId },
+  });
+  expect(world.run(runId).jobs).toMatchObject([{ status: "provider_accepted", providerTaskId: taskId }]);
+  graph().appendNodeRun(nodeId, { id: runRecordId, status: "running", taskId });
+  const reply = await world.canvas.runs.poll({ projectId: PROJECT_ID, runRecordId, senderId: world.canvas.senderId });
+  if (reply?.kind !== "text_to_image" || reply.status !== "succeeded") throw new Error("missing successful canvas receipt");
+  const [asset] = reply.assets;
+  if (asset?.type !== "image" || reply.assets.length !== 1) throw new Error("expected one returned image");
+  expect(reply.id).toBe(taskId);
+  expect(world.run(runId)).toMatchObject({ status: "completed", jobs: [{ status: "ready", providerTaskId: taskId }] });
+  const [result] = normalizeCatalogTaskResults({
+    id: reply.id, kind: reply.kind, status: reply.status, raw: reply.raw, assets: [{ type: asset.type, url: asset.url }],
+  }, graph().nodes.find(node => node.id === nodeId)!);
+  expect(attachShotResult({ nodeId, runId: runRecordId, result })).toEqual({ attached: true, nodeId });
+  expect(world.pending()).toBeUndefined();
+  return { runId, result, offer };
 }
 
 describe("canvas retake follows the card all the way to consent", () => {
+  it("keeps the first submitted Run when a later edit is confirmed twice and v1 is selected again", async () => {
+    const world = spendWorld();
+    // Distinct URLs in this fixture's own project. The vendor accepts now and answers on poll.
+    world.vendor.answer = async n => {
+      const id = "image-" + n;
+      const dir = join(world.root, "assets");
+      await copyFile(join(dir, "out.png"), join(dir, id + ".png"));
+      return { id, kind: "text_to_image", status: "queued", assets: [] };
+    };
+    world.vendor.poll = id => ({ id, kind: "text_to_image", status: "succeeded",
+      assets: [{ type: "image", url: "nomi-local://asset/" + PROJECT_ID + "/assets/" + id + ".png" }] });
+
+    const original = "纸船漂过水洼，冷光";
+    await shotsDraft(world, [{ prompt: original }], false);
+    const { nodeId, shotId, candidateRevision, modelKey, vendor, parameters } = world.renderer.nodeOf("shot-1")!;
+    const wire = () => world.renderer.payloads.at(-1)!.shots[0]!;
+    const current = () => graph().nodes.find(node => node.id === nodeId)!;
+    // Mirror the landing once. Keep the node, its runs and its versions across both turns.
+    useGenerationCanvasStore.setState({ edges: [], nodes: [{
+      id: nodeId, kind: "image", position: { x: 0, y: 0 }, title: wire().title ?? shotId, prompt: wire().prompt,
+      meta: { productionRunId: OPERATION_ID, productionShotId: shotId, productionCandidateRevision: candidateRevision,
+        ...parameters, modelKey, modelVendor: vendor, ...intentStampMeta(wire()) },
+    }] });
+    const call = canvasTools(world);
+    const named = { shotIds: [nodeId] };
+    const memory = createSeenWriteMemory({ ...binding, sessionId: "retake-session" });
+    const editReader = { origin: memory.origin, capture: memory.capture, show: vi.fn() };
+    expect(await call("generate", named, { turnId: "initial", editReader })).toMatchObject({ ok: true, result: { shots: [shotId] } });
+    const first = world.pending()!;
+    expect(first.shots).toMatchObject([{ nodeId, shotId, offer: "undecided" }]);
+    expect(world.vendor.executes).toHaveLength(0);
+    expect(await world.generate(undefined, first)).toMatchObject({ ok: true });
+    const v1 = await receive(world, nodeId, 1, original);
+    // The image has no authored title. Editing its prompt also changes the derived title.
+    const seen = current();
+    expect(seen).toMatchObject({ title: original, prompt: original, result: { id: v1.result.id, versionNo: 1 } });
+
+    const target = ["draft", OPERATION_ID, shotId] as const;
+    memory.delivered([
+      { target, field: "prompt", coverage: "full", stamp: stamp(seen.prompt) },
+      { target, field: "title", coverage: "full", stamp: stamp(seen.title) },
+    ]);
+    const turn = { turnId: "retake", editReader };
+    const edit = await call("update_shots", { operationId: OPERATION_ID, items: [{ shotId: nodeId, prompt: revised }] }, turn);
+    expect(editReader.show).not.toHaveBeenCalled();
+    expect(edit).toMatchObject({ ok: true, result: { editedShots: [{ shotId, changedFields: ["prompt"] }] } });
+    await world.canvasLanding.settleCanvasLanding(PROJECT_ID);
+    const change = wire();
+    expect(change).toMatchObject({ shotId, prompt: revised, candidate: { revision: candidateRevision + 1 } });
+    applyAgentRevision(current(), current(), change, new Map(), { productionCandidateRevision: change.candidate!.revision }, fn => fn());
+    expect(current()).toMatchObject({ prompt: revised, result: { id: v1.result.id } });
+    expect(world.pending()).toBeUndefined();
+    expect(await call("generate", { operationId: OPERATION_ID }, turn)).toMatchObject({ ok: false, code: "generation_input_invalid" });
+    expect(world.pending()).toBeUndefined();
+    expect(world.run().generationPlan!.presentations).toEqual([v1.offer]);
+
+    expect(await call("generate", named, turn)).toMatchObject({ ok: true, result: { shots: [shotId] } });
+    const fresh = world.pending()!;
+    expect(fresh.shots).toMatchObject([{ nodeId, shotId, offer: "undecided" }]);
+    expect(fresh.quoteId).not.toBe(first.quoteId);
+    expect(await world.generate(undefined, first)).toMatchObject({ ok: false, message: "generation_quote_changed" });
+    expect(world.vendor.executes).toHaveLength(1);
+    world.renderer.holdDispatch();
+    const click = () => world.generate(undefined, fresh);
+    expect(await Promise.all([click(), click()])).toMatchObject([{ ok: true }, { ok: false, message: "generation_quote_changed" }]);
+    expect(world.renderer.queuedDispatches()).toBe(1);
+    world.renderer.releaseDispatch();
+    const v2 = await receive(world, nodeId, 2, revised);
+    expect(v2.runId).not.toBe(v1.runId);
+    expect(v2.result.url).not.toBe(v1.result.url);
+    expect(world.vendor.fetches).toEqual(["image-1", "image-2"]);
+    expect(graph().nodes).toMatchObject([{ id: nodeId, result: { id: v2.result.id, versionNo: 2 } }]);
+    graph().setNodeMainResult(nodeId, v1.result.id);
+    expect(current().result).toMatchObject({ id: v1.result.id, url: v1.result.url, versionNo: 1 });
+    expect(listNodeResultVersions(current()).map(v => [v.id, v.versionNo])).toEqual([[v2.result.id, 2], [v1.result.id, 1]]);
+    expect(await world.generate(undefined, fresh)).toMatchObject({ ok: false });
+    await world.renderer.drain();
+    expect(world.sentShots()).toEqual([shotId, shotId]);
+    expect(world.run(v1.runId)).toMatchObject({ status: "completed", jobs: [{ providerTaskId: v1.result.taskId, status: "ready" }] });
+    expect(world.run().generationPlan!.presentations).toEqual([v1.offer, v2.offer]);
+  });
+
   it("never offers or submits a completed sibling when only the remainder was requested", async () => {
     const { world, present } = await fixture();
     expect(await present({ operationId: OPERATION_ID })).toMatchObject({ ok: true, result: { shots: ["shot-3"] } });
