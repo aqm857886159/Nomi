@@ -27,12 +27,12 @@
   "forbidden_derivations": [],
   "parity_test": "src/workbench/generationCanvas/agent/chosenModelIsSent.test.ts",
   "allowed_consumers": [
+    "electron/capabilityCore/canvasNodeAdmission.ts",
     "src/workbench/creation/storyboard/exec/storyboardProjection.ts",
     "src/workbench/capability/landedShotIntent.ts",
     "src/workbench/capability/multiShotCanvasLanding.ts",
     "src/workbench/creation/storyboard/shotRow/storyboardComposerModel.ts",
     "src/workbench/generationCanvas/agent/applyCanvasToolCall.ts",
-    "src/workbench/generationCanvas/agent/candidateNodeMeta.ts",
     "src/workbench/creation/storyboard/exec/storyboardRowDrafts.ts"
   ],
   "since": "2026-12-25",

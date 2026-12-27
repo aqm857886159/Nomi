@@ -122,10 +122,6 @@ describe('Agent 编出来的模型名当场退回', () => {
     expect(designs()[0]!.plan.shots[0]!.modelVendor).toBeUndefined()
   })
 
-  it('建节点时写假名字：拒绝', async () => {
-    await expect(applyCanvasToolCall('create_canvas_nodes', { nodes: [{ clientId: 'k', kind: 'image', title: 't', prompt: 'p', model: 'zz-made-up' }] })).rejects.toMatchObject(refused)
-  })
-
   it.each(['zz-real-painter', 'zz-unprofiled'])('目录里有的照常写进方案（有没有档案都算有）：%s', async (modelKey) => {
     await expect(applyCanvasToolCall('propose_storyboard_plan', plan({ modelKey, modelVendor: 'vendor-a' }))).resolves.toMatchObject({ status: 'applied' })
   })

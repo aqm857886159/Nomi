@@ -84,6 +84,8 @@ export type RpcServerOptions = {
   verifyClientGenerationGateInMain?: (input: { challengeToken: string; authenticatedClient: string; answer?: { action?: unknown; confirm?: unknown } }) => Promise<unknown>
   generationContext?: (params: Record<string, unknown>) => unknown | Promise<unknown>
   generationPlanning?: import('./dispatcher').DispatchContext['generationPlanning']
+  /** 缺席 = 没有生成装配：点名了模型或设置的建节点请求当场拒。 */
+  admitCanvasNodes?: import('./dispatcher').DispatchContext['admitCanvasNodes']
   projectRevisionResolver?: (projectId: string) => number | undefined
   /** B4 main-only executor. When absent canvas.read is denied, never routed to legacy dispatch. */
   canvasReadExecutionRuntime?: CanvasReadExecutionRuntime
@@ -407,6 +409,7 @@ export function startRpcServer(options: RpcServerOptions): Promise<RpcServerHand
           origin: { host: origin },
           generationContext: options.generationContext,
           generationPlanning: options.generationPlanning,
+          admitCanvasNodes: options.admitCanvasNodes ?? null,
           projectRevisionResolver: options.projectRevisionResolver,
           openCredentialsInNomi: options.openCredentialsInNomi,
           ...(options.projectSessionAuthority && projectSessionConnection

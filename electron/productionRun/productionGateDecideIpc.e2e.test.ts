@@ -255,14 +255,14 @@ async function requestExternalGate(h: Awaited<ReturnType<typeof setupExternal>>)
   const ready = { providerReady: true, capabilities };
   vi.spyOn(catalog, "openCall").mockReturnValue({
     registry, bootstrap: { providers: [provider], readinessByProvider: { loopback: ready } },
-    providerReadiness: () => ready, videoModelCandidates: [], defaultModelForTaskKind: () => undefined,
+    providerReadiness: () => ready, modelEntries: [], videoModelCandidates: [], defaultModelForTaskKind: () => undefined,
     resolveModelPricing: () => undefined, resolveShotPrice: () => ({ known: true, amount: 6 }),
   });
   const ctx: DispatchContext = {
     productionRuns: service, origin: { host: "codex" }, trustedHosts: () => ["codex"], approvalPolicy: () => ({ mode: "request" }),
     projectSession: { authority, connection }, generationPlanning: planning, approvalReceiptAuthority: receipts.reader,
     ...createRunOwnedGenerationGateAuthority({ owner: service, operations, planning, receipts: receipts.reader }),
-    runTask: vi.fn(), makeGateway: vi.fn(),
+    runTask: vi.fn(), makeGateway: vi.fn(), admitCanvasNodes: null,
   };
   const created = await dispatch("nomi_operation_create", {
     projectId, leaseHandle, candidate: {

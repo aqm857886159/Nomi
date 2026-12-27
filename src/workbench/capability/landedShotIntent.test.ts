@@ -37,7 +37,7 @@ import { nodeAspectRatioValue } from '../generationCanvas/nodes/aspectRatio'
 import { CANDIDATE_META_KEYS } from '../generationCanvas/agent/candidateNodeMeta'
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from '../project/projectSessionTestHarness'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
-import type { LandedShotCandidate } from '../generationCanvas/agent/candidateNodeMeta'
+import type { LandedShotCandidate } from '../../../electron/shared/canvas/materializeShotCandidate'
 
 const OPERATION_ID = 'canvas-landing:run-intent'
 const REF_A = 'nomi-local://asset/project-a/assets/ref-a.png'

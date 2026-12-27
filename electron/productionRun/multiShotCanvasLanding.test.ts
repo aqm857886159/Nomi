@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { plannedInputFromCandidate } from '../../src/workbench/generationCanvas/agent/candidateNodeMeta'
+import { plannedInputFromCandidate } from '../shared/canvas/materializeShotCandidate'
 import { buildModelEntryIndex, buildPlannedNodeMeta } from '../shared/canvas/plannedNodeMeta'
 import { buildAgentModelEntries } from '../../src/workbench/generationCanvas/agent/availableModels'
 import { ASPECT_EXPLICIT_META_KEY } from '../shared/canvas/aspectExplicit'

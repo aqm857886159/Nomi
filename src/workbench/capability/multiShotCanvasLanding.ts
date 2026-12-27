@@ -26,7 +26,8 @@ import {
   productionShotStampId,
   sanitizeMaterializationOperationId,
 } from '../generationCanvas/agent/materializationStamp'
-import { CANDIDATE_META_KEYS, plannedInputFromCandidate, type LandedShotCandidate } from '../generationCanvas/agent/candidateNodeMeta'
+import { plannedInputFromCandidate, type LandedShotCandidate } from '../../../electron/shared/canvas/materializeShotCandidate'
+import { CANDIDATE_META_KEYS } from '../generationCanvas/agent/candidateNodeMeta'
 import { shotAuthorFields, type ShotAuthorFields } from '../../../electron/shared/generationShotEnvelope'
 import { applyAgentRevision, intentStampMeta, placeLandedReferences, projectAnchorEdges } from './landedShotIntent'
 import { ANCHOR_KIND_META_KEY, anchorKindToNodeKind, type VisualAnchorKind } from '../../../electron/shared/visualAnchorKind'

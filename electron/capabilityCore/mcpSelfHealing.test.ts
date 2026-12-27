@@ -291,6 +291,7 @@ it('production-mcp keeps all three selectable directions through the service, Ru
     productionRuns: service,
     runTask: async () => { throw new Error('Unexpected submission') },
     makeGateway: () => { throw new Error('Unexpected canvas access') },
+    admitCanvasNodes: null,
   })
   await waitForProduction(() => read().gates.some(gate => gate.directionCandidates?.length === 3))
   const waiting = read()

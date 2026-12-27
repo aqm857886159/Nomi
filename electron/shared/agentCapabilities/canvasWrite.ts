@@ -19,7 +19,7 @@ const nonBlankPromptSchema = z
     message: "Prompt must contain non-whitespace content",
   });
 
-/** 画布节点上开放键名字段（`params` / `metadata`）的值：标量，不是「随便什么」。 */
+/** 画布节点上开放键名字段（`params`）的值：标量，不是「随便什么」。 */
 const canvasNodeMetaValueSchema = z.union([z.string(), z.number(), z.boolean()]);
 
 const canvasNodeKindSchema = z.enum([
@@ -63,7 +63,6 @@ export const plannedNodeSchema = z
       .max(CANVAS_WRITE_MAX_PROMPT_CHARS)
       .describe("Generation prompt in the user's language. Empty for agent-artifact."),
     position: z.object({ x: z.number().finite(), y: z.number().finite() }).optional(),
-    categoryId: z.string().trim().min(1).optional(),
     model: z.string().trim().min(1).describe("Full model name from nomi_read(target=models).").optional(),
     modeId: z.string().trim().min(1).describe("Catalog mode ID.").optional(),
     variantId: z
@@ -72,14 +71,15 @@ export const plannedNodeSchema = z
       .min(1)
       .optional()
       .describe("Variant for model, e.g. fast."),
-    params: z.record(canvasNodeMetaValueSchema).optional(),
+    // 值有类型，键名开放。`z.record(z.unknown())` 发布出去是 `{"additionalProperties":{}}`
+    // ——「随便你」，而执行侧只认标量：模型据此塞进来的嵌套对象会一路走到落盘才炸。
+    params: z.record(canvasNodeMetaValueSchema)
+      .describe("Settings by catalog key, e.g. resolution, duration. The nearest offered value lands; adjustments in the result lists every difference.")
+      .optional(),
     referenceSheet: z.boolean().describe("Reusable reference sheet.").optional(),
     storyboardKeyframe: z.boolean().optional(),
     staticFeatures: z.string().describe("Preserve these features.").optional(),
     dynamicFeatures: z.string().describe("Motion over time.").optional(),
-    // 值有类型，键名开放。`z.record(z.unknown())` 发布出去是 `{"additionalProperties":{}}`
-    // ——「随便你」，而执行侧只认标量：模型据此塞进来的嵌套对象会一路走到落盘才炸。
-    metadata: z.record(canvasNodeMetaValueSchema).optional(),
     // agent-artifact（AI 手艺产物）专用：Agent 直接把文件内容交给画布，不调模型生成。
     // 渲染层负责把 content 落盘为项目资产并回填 meta.artifact.url。仅 kind=agent-artifact 可用
     //（superRefine 强制）；fileType 限定文本类（glb 二进制不走文本通道）。
@@ -117,6 +117,8 @@ const EDGE_ADMISSION_NOTE =
   `Text nodes supply only prompt context to: ${EDGE_ADMISSION_FACTS.textContextTargets.join(", ")}. Only the generic reference mode works for text. ` +
   `These kinds produce nothing to reference: ${EDGE_ADMISSION_FACTS.noOutputKinds.join(", ")}.`;
 
+export type PlannedCanvasNode = z.infer<typeof plannedNodeSchema>;
+
 export const plannedEdgeSchema = z
   .object({
     sourceClientId: z.string().trim().min(1),
@@ -129,6 +131,8 @@ export const plannedEdgeSchema = z
       ),
   })
   .strict();
+
+export type PlannedCanvasEdge = z.infer<typeof plannedEdgeSchema>;
 
 /**
  * `edges` 在 `create_canvas_nodes` 与 `connect_canvas_edges` 两支上曾经是**两个形状**
@@ -154,8 +158,6 @@ const createCanvasNodesInputSchema = z
       .describe("One sentence shown to the user before confirmation."),
     nodes: jsonTolerantArray(z.array(plannedNodeSchema).min(1).max(24)),
     edges: plannedEdgesField.optional(),
-    anchorCount: z.number().int().nonnegative().max(24).optional(),
-    groupCategoryId: z.string().trim().min(1).optional(),
   })
   .strict();
 
@@ -520,6 +522,18 @@ export function canvasWritePiInputSchemaForAlias(alias: string): z.ZodTypeAny | 
 }
 
 const reconciliationSchema = z.object({ ok: z.boolean(), deviationCount: z.number().int().nonnegative() }).strict();
+/** 一处「你要 X，落的是 Y」。`field` 用写下的那个键名；`applied: null` = 这一样没落。 */
+const canvasNodeAdjustmentSchema = z
+  .object({
+    clientId: canonicalIdSchema,
+    field: z.string().min(1),
+    requested: canvasNodeMetaValueSchema.nullable(),
+    applied: canvasNodeMetaValueSchema.nullable(),
+    reason: z.string().min(1),
+  })
+  .strict();
+export type CanvasNodeAdjustment = Readonly<z.infer<typeof canvasNodeAdjustmentSchema>>;
+
 const skippedEdgeSchema = z
   .object({ source: canonicalIdSchema, target: canonicalIdSchema, reason: z.string().trim().min(1) })
   .strict();
@@ -554,6 +568,8 @@ export const canvasWriteResultSchema = z.union([
       clientIdToNodeId: z.record(canonicalIdSchema),
       connectedCount: z.number().int().nonnegative(),
       skippedEdges: z.array(skippedEdgeSchema),
+      /** 写下的和卡上真有的对不上的那几处；都对得上就没有这个键。 */
+      adjustments: z.array(canvasNodeAdjustmentSchema).min(1).optional(),
       reconciliation: reconciliationSchema,
     })
     .strict(),

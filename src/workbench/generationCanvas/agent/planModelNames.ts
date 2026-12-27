@@ -7,7 +7,7 @@ import { entryArchetype } from '../../../../electron/shared/canvas/plannedNodeMe
 import type { PlanModelChoice, StoryboardPlan } from './storyboardPlan'
 
 /** 认名字（`plannedNodeIdentity`），认不出的按端口放行的拒绝退回：只带字段位置和目录里的名字，不回放对方写来的字。 */
-export function plannedNameOrRefuse(models: Parameters<typeof plannedNodeIdentity>[0], model: string, vendor: string | undefined, field: string) {
+function plannedNameOrRefuse(models: Parameters<typeof plannedNodeIdentity>[0], model: string, vendor: string | undefined, field: string) {
   try {
     return plannedNodeIdentity(models, model, vendor)
   } catch (error) {
@@ -23,7 +23,7 @@ const refs = (value?: StoryboardPlan): PlanModelChoice[] => [...(value?.anchors 
   .filter((ref): ref is NonNullable<typeof ref> => Boolean(ref?.modelKey || ref?.variantId))
 
 /** 写来的档位换成这个模型自己的那个 id；没有这一档（或没点模型）就退回并列出有哪几档——落地时认不出的档位会按默认档发。 */
-export function plannedVariantOrRefuse(models: readonly AgentModelEntry[], choice: PlanModelChoice, field: string): string | undefined {
+function plannedVariantOrRefuse(models: readonly AgentModelEntry[], choice: PlanModelChoice, field: string): string | undefined {
   if (!choice.variantId) return undefined
   const entry = models.find((model) => model.modelId === choice.modelKey && (!choice.modelVendor || model.vendor === choice.modelVendor))
   const archetype = entry && entryArchetype(entry, { variantId: choice.variantId, modelId: entry.modelId })
