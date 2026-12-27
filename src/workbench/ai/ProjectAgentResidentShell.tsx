@@ -49,7 +49,8 @@ import { assertAnnouncedCardRendered } from './v4/missingInterventionCard'
 import { useAgentPanelAutoMode } from './v4/useAgentPanelAutoMode'
 import { V4AutoModeBanner } from './v4/AgentPanelV4AutoMode'
 import { V4SandboxNotice } from './v4/AgentPanelV4SandboxNotice'
-import { v4TidyNotice } from './v4/AgentPanelV4Context'
+import { V4ContextNotice } from './v4/AgentPanelV4Context'
+import { contextNotice } from './v4/agentPanelV4Logic'
 import { v4SandboxNoticeText } from './v4/agentPanelV4SandboxReason'
 import { useShotVerifyFeedback } from './resident/useShotVerifyFeedback'
 import { useV4Labels } from './v4/agentPanelV4Labels'
@@ -229,11 +230,11 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
   const sandboxInactive = data.snapshot.active.sandboxInactive
   const compacting = data.snapshot.active.compacting === true
   const [editingNotes, setEditingNotes] = React.useState(false)
-  const full = data.context.full && !data.running && draft.trim() !== ''
-  const tidyNotice = v4TidyNotice(t, { compacting, detailsOpen: popover === 'context', failure: actions.tidyFailure, full })
-  const composerBanner = tidyNotice || sandboxInactive || autoModeBanner ? (
+  const full = data.context.full === true && !data.running && draft.trim() !== ''
+  const notice = contextNotice(t, { compacting, detailsOpen: popover === 'context', failure: actions.tidyFailure, full })
+  const composerBanner = notice || sandboxInactive || autoModeBanner ? (
     <>
-      {tidyNotice}
+      {notice ? <V4ContextNotice {...notice} /> : null}
       {sandboxInactive ? <V4SandboxNotice text={v4SandboxNoticeText(sandboxInactive, t)} /> : null}
       {autoModeBanner}
     </>

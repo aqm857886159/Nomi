@@ -205,17 +205,17 @@ function V4TidyForm({ tidy, cost, autoFocus, onDone }: {
   )
 }
 
-/** 正在整理：输入框还在，话照样能打。 */
-export function V4TidyingNotice({ text }: { text: string }): JSX.Element {
-  return (
-    <V4Row role="status" className="h-5 shrink-0 px-0.5 text-caption text-nomi-ink-60" data-v4-block="tidying">
-      <V4Shimmer>{text}</V4Shimmer>
-    </V4Row>
-  )
-}
+export type V4ContextNoticeProps = { tone: 'tidying' | 'full' | 'failed'; text: string }
 
-/** 要他动手的那一行：装满了还没整理，或刚才没整理成。 */
-export function V4ContextNotice({ tone, text }: { tone: 'full' | 'failed'; text: string }): JSX.Element {
+/** 输入框上面那一行：正在整理（输入框还在，话照样能打）；或要他动手——装满了还没整理，刚才没整理成。 */
+export function V4ContextNotice({ tone, text }: V4ContextNoticeProps): JSX.Element {
+  if (tone === 'tidying') {
+    return (
+      <V4Row role="status" className="h-5 shrink-0 px-0.5 text-caption text-nomi-ink-60" data-v4-block="tidying">
+        <V4Shimmer>{text}</V4Shimmer>
+      </V4Row>
+    )
+  }
   return (
     <p
       role={tone === 'failed' ? 'alert' : 'status'}
@@ -225,18 +225,6 @@ export function V4ContextNotice({ tone, text }: { tone: 'full' | 'failed'; text:
       {text}
     </p>
   )
-}
-
-/** 输入框上面此刻该写哪一句：正在整理、没整理成、装满了，最多一句。 */
-export function v4TidyNotice(
-  t: (key: string) => string,
-  { compacting, detailsOpen, failure, full }: { compacting: boolean; detailsOpen: boolean; failure: string | null | undefined; full: boolean | undefined },
-): JSX.Element | null {
-  if (compacting) return <V4TidyingNotice text={t('agentPanelV4.tidying')} />
-  // 弹窗开着时不写下面两句：弹窗里正在说同一件事，它的下沿也压在这一行上。
-  if (detailsOpen) return null
-  if (failure) return <V4ContextNotice tone="failed" text={failure} />
-  return full ? <V4ContextNotice tone="full" text={t('agentPanelV4.contextFull')} /> : null
 }
 
 export type V4TidiedProps = {

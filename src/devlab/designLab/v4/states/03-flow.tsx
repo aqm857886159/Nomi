@@ -7,7 +7,7 @@
 import React, { type JSX } from 'react'
 import { IconBrowser, IconSettings } from '../../../../vendor/tablerIcons'
 import { AgentPanelV4Panel } from '../../../../workbench/ai/v4/AgentPanelV4Panel'
-import { V4TidyingNotice } from '../../../../workbench/ai/v4/AgentPanelV4Context'
+import { V4ContextNotice } from '../../../../workbench/ai/v4/AgentPanelV4Context'
 import { V4ErrorBar } from '../../../../workbench/ai/v4/AgentPanelV4Receipt'
 import { AgentPanelV4Composer } from '../../../../workbench/ai/v4/AgentPanelV4Composer'
 import { V4Intervention } from '../../../../workbench/ai/v4/AgentPanelV4Cards'
@@ -67,7 +67,7 @@ function TidyingPanel(): JSX.Element {
     <AgentPanelV4Panel
       slotHandlers={V4_LAB_SLOT_HANDLERS}
       flow={[...fx.flows.preview.slice(0, 3), { kind: 'tidied', entryId: 'tidied', text: fx.t('agentPanelV4.fixtureAssistantTrim') }, ...fx.flows.generation.slice(0, 1)]}
-      composerBanner={<V4TidyingNotice text={fx.t('agentPanelV4.tidying')} />}
+      composerBanner={<V4ContextNotice tone="tidying" text={fx.t('agentPanelV4.tidying')} />}
       composer={{ mode: 'running', context: fx.context }}
       height={640}
     />
