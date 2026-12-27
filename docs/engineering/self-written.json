@@ -2758,10 +2758,6 @@
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
     {
-      "path": "src/workbench/generationCanvas/nodes/anchoredPlacement.ts",
-      "reason": "画布节点：各类生成节点的界面与状态呈现"
-    },
-    {
       "path": "src/workbench/generationCanvas/nodes/artifact/ArtifactBody.tsx",
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },

@@ -499,7 +499,8 @@ describe('PromptAssistInline and canvas slash commands', () => {
     }
     const tip = (key: 'aria' | 'again', cost = '') => until(() =>
       document.querySelector('[role=tooltip]')?.textContent === i18n.t(`generationCommon.optimizer.${key}`) + cost)
-    const cost = locale === 'zh-CN' ? ' ≈0.4 积分' : ' ≈0.4 Credits'
+    const about = (amount: string) => ` ${i18n.t('generationCommon.composer.sendCost.amount.about', { amount })}`
+    const cost = about(i18n.t('generationCommon.composer.sendCost.amount.credits', { value: '0.4' }))
     await canvas('rain')
     expect(ask).not.toHaveBeenCalled()
     await point(true)
@@ -515,7 +516,7 @@ describe('PromptAssistInline and canvas slash commands', () => {
     await tip('again', cost)
     // 发送键那边选了人民币，这里跟着换。
     await act(async () => { setSendCostUnit('cny') })
-    await tip('again', ' ≈¥0.27')
+    await tip('again', about('¥0.27'))
     await act(async () => { resetSendCostUnitForTest() })
     // 鼠标停在 N 上不动：收下、打「/帮写 …」、红绿标出来，再点都要花钱，约多少一直在；新价回来以前留着上一个数。
     await press('Tab')
