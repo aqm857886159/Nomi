@@ -16,7 +16,11 @@ const CHECKS = [
   { script: 'check:verb-host-conformance' },
   { script: 'check:concept-owners' },
   { script: 'check:framework-boundary' },
-  { script: 'ui-money-format', args: ['exec', 'vitest', 'run', 'scripts/ui-money-format.test.mjs'] },
+  { script: 'check:generation-entrances' },
+  { script: 'check:i18n-visible-text' },
+  { script: 'check:self-written' },
+  ...['ui-money-format', 'canvas-store-subscriptions', 'focus-by-tag-lookup', 'model-status-one-home']
+    .map((name) => ({ script: name, args: ['exec', 'vitest', 'run', `scripts/${name}.test.mjs`] })),
 ]
 
 const run = (args) => spawnSync('pnpm', args, { encoding: 'utf8', shell: process.platform === 'win32', maxBuffer: 64 * 1024 * 1024 })
