@@ -12,6 +12,7 @@ import {
   builtinExchangeRatePair,
   formatCreditValue,
   formatPriceAsOf,
+  formatSendCostVendorName,
   hasConvertedCredits,
   hasConvertedUsd,
   publicEstimateCny,
@@ -140,7 +141,9 @@ describe('约价怎么印（唯一一处格式化：积分与货币一样带 ≈
     await inst.init({ lng: locale, resources: { [locale]: { translation: { generationCommon } } } })
     const tf = inst.t.bind(inst)
     // 显式语言优先于兜底文案，且语言码不区分大小写。
-    expect(resolveSendCostVendorLabel(tf, '秘塔 AI', 'zh-CN')).toBe('秘塔 AI ')
+    expect(formatSendCostVendorName('APIMart', 'ZH-Hans')).toBe(' APIMart ')
+    expect(formatSendCostVendorName('秘塔 AI', 'zh-CN')).toBe('秘塔 AI ')
+    expect(formatSendCostVendorName('APIMart', 'en-US')).toBe('APIMart')
     expect(resolveSendCostVendorLabel(tf, 'APIMart', 'ZH-Hans')).toBe(' APIMart ')
     expect(resolveSendCostVendorLabel(tf, 'APIMart', 'en-US')).toBe('APIMart')
 

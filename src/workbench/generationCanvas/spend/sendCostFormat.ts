@@ -70,6 +70,10 @@ function formatVendorLabelForLocale(label: string, isZh: boolean): string {
   return `${leading}${label}${trailing}`
 }
 
+export function formatSendCostVendorName(vendorName: string, locale: string): string {
+  return formatVendorLabelForLocale(vendorName.trim(), locale.toLowerCase().startsWith('zh'))
+}
+
 export function resolveSendCostVendorLabel(t: TFunction, vendorName?: string, locale?: string): string {
   const fallback = t('generationCommon.composer.sendCost.vendorFallback')
   const trimmed = typeof vendorName === 'string' ? vendorName.trim() : ''

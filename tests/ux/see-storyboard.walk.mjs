@@ -44,7 +44,7 @@ const ROW = (index) => `${EDITOR} [data-storyboard-row="${index}"]`
 const POINTER = '[data-v4-block="storyboard-pointer"]'
 const RETURN = '[data-node-pointer-return]:visible'
 
-const walk = await createRuntimeWalk('see-storyboard', { generationProvider: 'apimart', trustFixtureOrigin: true })
+const walk = await createRuntimeWalk('see-storyboard', { generationProvider: 'apimart', trustFixtureOrigin: true, officialAddress: true })
 let win
 let projectId
 let failure
@@ -165,9 +165,11 @@ try {
   // 约价：助手读到的，和那一行「生成」上印的是同一个数。
   const costs = [...receipt.matchAll(/\bcost=([^,;\n)]+)/g)].map((match) => match[1].trim())
   expect(costs, '回执里每镜一个约价').toHaveLength(3)
-  const printed = await win.locator(`${ROW(1)} [data-composer-action="generate"]`).innerText()
-  walk.report.price = { receipt: costs, button: printed }
-  expect(printed.replace(/\D/g, ''), '按钮上印的数就是回执里的数').toBe(costs[0].replace(/\D/g, ''))
+  const amount = /[≈≥≤]\s*[\d.]+/
+  expect(costs[0], '有公开价的那家，回执里是一个数，不是「价未知」').toMatch(amount)
+  const button = win.locator(`${ROW(1)} [data-composer-action="generate"]`)
+  await expect(button, '按钮上印的数就是回执里的数').toContainText(costs[0].match(amount)[0], { timeout: DEFAULT_TIMEOUT_MS })
+  walk.report.price = { receipt: costs, button: await button.innerText() }
   await walk.snap('1-写完三镜')
 
   const shotIds = draftShotIdsOf(receipt)
