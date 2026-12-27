@@ -88,6 +88,7 @@ export function applyOwedLifecycleStep(current: ProductionRun, now: string): Pro
 
 /**
  * 用户重做一镜（新授权的一次尝试）时，这次停下能不能随之解除——解除了，停着的批次才会把这一镜派出去。
+ * - `anchor_detached`：审批通过的返工会清掉该镜的 `canvasDetached`，让派发前准入重落新卡并派发；若还有别的参考卡已删，批次收尾会如实再停；
  * - `failed`：停就是因为有镜头没成，重做正是在处理它；
  * - `unknown`：上一版停下时没记原因。解除是安全的：新这一镜有自己的授权，其余镜头派不派仍各看批它的那一份；
  * - `consent_expired`：重做这一镜就是一次新的点头，它自己派得出去；别的镜同意仍过期，派到它们时会如实再停；
@@ -97,6 +98,7 @@ export function applyOwedLifecycleStep(current: ProductionRun, now: string): Pro
  */
 export function retryLiftsStop(reason: ProductionRunStopReason | "unknown"): boolean {
   switch (reason) {
+    case "anchor_detached":
     case "failed":
     case "unknown":
     case "consent_expired":
