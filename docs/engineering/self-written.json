@@ -7132,6 +7132,26 @@
     {
       "path": "electron/shared/modelArchetypes/imageOutputCount.ts",
       "reason": "Nomi 图片模型档案共用的出图张数参数声明（默认 1，匹配各官方档案的 n 上限），属 Nomi 模型档案领域本身"
+    },
+    {
+      "path": "electron/assets/landTaskLastFrame.ts",
+      "reason": "返回尾帧：一镜视频附带的最后一帧落进项目素材，拿不到也不算这一镜失败。下载与落盘走既有素材通道，Nomi 独有的是「附带产物」这条镜头语义。"
+    },
+    {
+      "path": "electron/shared/videoCapabilities/lastFrameSources.ts",
+      "reason": "返回尾帧：Nomi 视频模型档案里登记各家把尾帧放在结果的哪个字段、哪些模型给开关，属模型档案领域本身。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/lastFrameCardBridge.ts",
+      "reason": "返回尾帧：把尾帧落成视频旁的画布图片卡、同一条视频只落一张，沿用手动截帧的落卡函数，画布与镜头领域。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/NodeLastFrameStatus.tsx",
+      "reason": "返回尾帧：画布视频节点上「这次没给尾帧」这一句，画布节点领域。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/NodeStatusPill.tsx",
+      "reason": "画布节点顶上的状态小条（从拆层状态抽出，与尾帧状态共用同一份），画布节点领域。"
     }
   ],
   "genericZones": [

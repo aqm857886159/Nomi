@@ -111,7 +111,7 @@ it('存了再开、再存再开，那句话只有一遍；旧版没存完的那�
   expect(canvas().nodes.filter((node) => 'dialogue' in node.meta!)).toEqual([])
 })
 
-it('发出去的和 0.25.1 逐字一样，只有本来会说两遍的那句现在说一遍；没存过时，盘上读到的和窗口里是同一份', async () => {
+it('会出声的方式：发出去的和 0.25.1 逐字一样，只有本来会说两遍的那句现在说一遍；没存过时，盘上读到的和窗口里是同一份', async () => {
   const sentBefore = JSON.parse(fs.readFileSync(path.join(path.dirname(folder), 'sent-by-v0.25.1.json'), 'utf8')) as Record<string, string>
   await open()
   const { nodes, edges } = canvas()

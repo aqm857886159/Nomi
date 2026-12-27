@@ -19,7 +19,7 @@ export function nodeWithDialogueInPrompt<T>(node: T): T {
   const speaks = NODE_EXECUTION_KIND_BY_NODE_KIND[String(node.kind)] === "video" && !prompt.includes(line);
   return {
     ...node,
-    // 和以前发送时接上的那几个字一样，所以升级前后发出去的是同一份。
+    // 字和以前发送时接上的一样。以前只有会出声的方式才接这句，静音的方式不接；现在两种都写进提示词，看得见、改得了。
     ...(speaks ? { prompt: [prompt.trimEnd(), `对白：${line}`].filter(Boolean).join("\n\n") } : {}),
     meta: words(meta.subtitle) ? meta : { ...meta, subtitle: line },
   };
