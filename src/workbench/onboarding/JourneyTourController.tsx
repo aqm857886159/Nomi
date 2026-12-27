@@ -63,7 +63,7 @@ export function JourneyTourController({ onStartReal }: { onStartReal: () => void
           ) : null}
           <DecisionBar
             size="md"
-            className="mt-2 w-full"
+            className="mt-2 justify-center"
             cancelLabel={t('onboardingProviders.journey.browseFirst')}
             onCancel={finish}
             primaryLabel={t('onboardingProviders.journey.startOwnStory')}

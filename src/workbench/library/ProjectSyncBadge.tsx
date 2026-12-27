@@ -81,7 +81,7 @@ export default function ProjectSyncBadge({
             {ready ? (
               openFolder ? <div className="mt-3 flex justify-end">{openFolder}</div> : null
             ) : (
-              <DecisionBar className="mt-3" middle={openFolder} primaryLabel={<><IconRefresh aria-hidden="true" />{t('library.syncRecheck')}</>} onPrimary={onRecheck} />
+              <DecisionBar className="mt-3" middle={openFolder} primaryLabel={<><IconRefresh aria-hidden="true" />{t('library.syncRecheck')}</>} primaryProps={{ autoFocus: true }} onPrimary={onRecheck} />
             )}
             {recheckFailed ? (
               <div role="alert" className="mt-2 text-micro leading-relaxed text-nomi-danger">

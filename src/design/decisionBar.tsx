@@ -44,8 +44,11 @@ export type DecisionBarProps = {
   /** 行内用：和输入框同一行（见上方换行规则）。 */
   inline?: boolean
   className?: string
-  /** 走查 / 测试锚点（原样落在两颗按钮上）；`aria-busy` = 正在做、字已经换成「生成中」，不用转圈盖住字。 */
-  primaryProps?: { [anchor: `data-${string}`]: string | undefined; 'aria-busy'?: boolean }
+  /**
+   * 走查 / 测试锚点（原样落在两颗按钮上）；`aria-busy` = 正在做、字已经换成「生成中」，不用转圈盖住字；
+   * `autoFocus` = 打开浮层就停在主动作上（浮层里它前面没有别的控件、不是危险动作时才给）。
+   */
+  primaryProps?: { [anchor: `data-${string}`]: string | undefined; 'aria-busy'?: boolean; autoFocus?: boolean }
   cancelProps?: Record<`data-${string}`, string | undefined>
   primaryClassName?: string
   /** 主动作被禁用时给用户看的原因（禁用的 button 自己不触发 title，所以包一层）。 */
