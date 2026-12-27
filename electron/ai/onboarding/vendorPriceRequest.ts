@@ -10,7 +10,8 @@ import { applyRequestTransformSync } from '../../tasks/requestTransforms'
 import { isJsonRecord } from '../../jsonUtils'
 import type { PriceUnknownReason, VendorPriceQuery, VendorPriceRequest } from '../../shared/contracts/vendorPricePreview'
 import { projectChannelFacts, resolveModelArchetype } from '../../shared/modelArchetypes'
-import { SEED_AUDIO_15_MODEL, seedAudioBillingTier, seedAudioReserveSeconds } from '../../shared/audioCapabilities/seedAudio15WireFacts'
+import { SEED_AUDIO_15_MODEL, seedAudioBillingTier, seedAudioReserveSeconds, seedAudioSpeaksOneVoice } from '../../shared/audioCapabilities/seedAudio15WireFacts'
+import { spokenLineSeconds } from '../../shared/audioCapabilities/spokenLine'
 import { sampleBillingRequest } from '../../shared/videoCapabilities/sampleMode'
 import { autoTierCeiling } from '../../shared/videoCapabilities/paramConstraints'
 import { modelKindForTaskKind } from '../../shared/capabilityModeManifest'
@@ -203,16 +204,30 @@ const SEED_AUDIO_QUOTE_KEYS = new Set([
   'model', 'task_type', 'prompt', 'output_format', 'watermark', 'audio_urls', 'image_urls', 'video_urls', 'audio_config', 'include', 'dubbing_config',
 ])
 
-/** 生成档用产品页六分钟上限做预扣。分离和配音没有公布时长上限，不编一个时长，答「价目里没有这组选项」。 */
-function seedAudioPriceOutcome(vendorKey: string, body: Record<string, unknown>): PriceQueryOutcome {
+/** 念几秒：报文里有台词就从台词折（真发的那份）；问价时提示词清空了，用界面折好的那个数。两边是同一个函数。 */
+function spokenSecondsOf(body: Record<string, unknown>, fromComposer: unknown): number | null {
+  if (!seedAudioSpeaksOneVoice(body)) return null
+  if (typeof body.prompt === 'string' && body.prompt.trim()) {
+    return spokenLineSeconds(body.prompt, isJsonRecord(body.audio_config) ? body.audio_config.speech_rate : undefined)
+  }
+  return typeof fromComposer === 'number' && Number.isSafeInteger(fromComposer) && fromComposer > 0 ? fromComposer : null
+}
+
+/**
+ * 生成档按产品页的六分钟上限预扣；一个嗓子念台词的另带「大约念几秒」，价按它报「约」。
+ * 分离和配音没有公布时长上限，不编一个时长，答「价目里没有这组选项」。
+ */
+function seedAudioPriceOutcome(vendorKey: string, body: Record<string, unknown>, fromComposer: unknown): PriceQueryOutcome {
   if (body.model !== SEED_AUDIO_15_MODEL || !Object.keys(body).every(key => SEED_AUDIO_QUOTE_KEYS.has(key))) return { reason: 'not-listed' }
   const audioTier = seedAudioBillingTier(body)
   const durationSec = seedAudioReserveSeconds(audioTier)
   if (!audioTier || durationSec == null) return { reason: 'not-listed' }
+  const spokenSeconds = spokenSecondsOf(body, fromComposer)
   return {
     query: {
       vendorKey, modelId: SEED_AUDIO_15_MODEL, kind: 'audio', count: 1, referenceCount: 0,
       audioTier, durationSec, hasVideoInput: Array.isArray(body.video_urls) && body.video_urls.length > 0,
+      ...(spokenSeconds && spokenSeconds < durationSec ? { spokenSeconds } : {}),
     },
   }
 }
@@ -366,12 +381,14 @@ type SnapshotOnlyPriceRequest = Pick<FinalPriceRequest, 'vendorKey' | 'modelId' 
  * 能报价的请求：文生图 / 文生视频、图生视频（带参考图）、改图（带输入图），以及图层分离。
  * 输入图张数和音视频标记交给快照决定档位。仅可粗估的选项随询价标记，无法解析的字段给 `not-listed`。
  */
-export function priceQueryFromFinalRequest(final: FinalPriceRequest | SnapshotOnlyPriceRequest, snapshot?: VendorPriceSnapshot | null): PriceQueryOutcome {
+export function priceQueryFromFinalRequest(
+  final: FinalPriceRequest | SnapshotOnlyPriceRequest, snapshot?: VendorPriceSnapshot | null, spokenSeconds?: number,
+): PriceQueryOutcome {
   const { vendorKey, modelId, kind, body } = final
   const rendered = 'model' in final ? final : null
   if (kind === 'audio') {
     return rendered && !rendered.roughOnlyTransform && modelId === body.model
-      ? seedAudioPriceOutcome(vendorKey, body) : { reason: 'not-listed' }
+      ? seedAudioPriceOutcome(vendorKey, body, spokenSeconds) : { reason: 'not-listed' }
   }
   const resolvedSnapshot = resolveSnapshot(vendorKey, snapshot)
   // 常规报价只允许「会进查询」或「核过不改价」的键。
@@ -492,5 +509,5 @@ export function priceQueryFromRequest(
 ): PriceQueryOutcome | null {
   const final = renderFinalPriceRequest(payload, catalog, snapshot)
   if (!final) return null
-  return 'reason' in final ? final : priceQueryFromFinalRequest(final, snapshot)
+  return 'reason' in final ? final : priceQueryFromFinalRequest(final, snapshot, payload.spokenSeconds)
 }

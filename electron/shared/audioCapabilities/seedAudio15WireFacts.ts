@@ -7,6 +7,7 @@ import type { ModelParameterControl } from "../videoCapabilities/types";
  * Public rates: https://api.apimart.ai/api/pricing/model?model=seed-audio-1.5
  * The six-minute generation cap is on the product page, not in the API reference:
  * https://apimart.ai/zh/model/seed-audio-1-5
+ * Both pages say the maximum task charge is reserved at submission and settled by the actual audio duration (checked 2026-12-27).
  *
  * `sample_rate` is named by the API page and has no published enum here, so no control sends one.
  * Glossary rows are capped at the published 20 pairs. Per-pair length is not on that page.
@@ -58,6 +59,13 @@ export function seedAudioBillingTier(body: Record<string, unknown>): SeedAudioBi
 /** Separation and dubbing do not publish a duration cap, so they are not reserved. */
 export function seedAudioReserveSeconds(tier: SeedAudioBillingTier | null): number | null {
   return tier === "text" || tier === "reference" || tier === "reference-video" ? SEED_AUDIO_15_GENERATE_CAP_SEC : null;
+}
+
+/** One chosen voice and no other reference: the only shape whose length can be told from the line itself. */
+export function seedAudioSpeaksOneVoice(body: Record<string, unknown>): boolean {
+  const voices = Array.isArray(body.audio_urls) ? body.audio_urls : [];
+  return body.task_type === "generate" && mediaCount(body.image_urls) === 0 && mediaCount(body.video_urls) === 0
+    && voices.length === 1 && typeof voices[0] === "string" && /^(?:speaker:\/\/|file:\/\/voice-)/.test(voices[0]);
 }
 
 const formatParam: ModelParameterControl = {

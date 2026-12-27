@@ -12,9 +12,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
-import { seedOldUserData } from '../../tests/world'
+import { buildWorld, seedOldUserData, worldRows } from '../../tests/world'
 import { copyOldUserData, resolveOldUserData } from '../../tests/world/oldUserData.mjs'
-import { ensureBuiltinModelSeeds, readCatalog } from '../catalog/catalogStore'
 import { runTask } from '../runtime'
 import { openWorkspaceFolder } from '../workspace/workspaceIpc'
 import { createProject, readProject, readProjectAsync, saveProject } from './repository'
@@ -59,9 +58,13 @@ async function openOldProject(release: string): Promise<{ bytes: string }> {
   const connection = seedOldUserData('builtin-connection/v0.24.0-builtin-plain')
   const root = makeTempDir('nomi-old-voice-')
   dirs.root = connection.rootDir
-  cleanups.push(connection.activate(), connection.cleanup, () => fs.rmSync(root, { recursive: true, force: true }))
-  expect(readCatalog().models.some((row) => row.modelKey === 'nomi-audio'), '老目录里还有「声音」这一行').toBe(true)
-  ensureBuiltinModelSeeds()
+  const oldCatalog = JSON.parse(fs.readFileSync(path.join(connection.settingsDir, 'model-catalog.json'), 'utf8')) as { models: Array<{ modelKey: string }> }
+  expect(oldCatalog.models.some((row) => row.modelKey === 'nomi-audio'), '老目录里真有「声音」这一行').toBe(true)
+  // 升级后第一次打开：主人的内置种子对账在这份老目录上跑一遍。
+  const upgraded = buildWorld({ settingsDir: connection.settingsDir, projects: [] })
+  expect((worldRows(connection).models as Array<{ modelKey: string }>).some((row) => row.modelKey === 'nomi-audio')).toBe(false)
+  // 倒着收：先把家目录还回去，再删这个世界。
+  cleanups.push(upgraded.cleanup, connection.cleanup, connection.activate(), () => fs.rmSync(root, { recursive: true, force: true }))
 
   const profile = path.join(root, 'old-user')
   copyOldUserData(resolveOldUserData(`projects/${release}-builtin-voice`).dir, profile)

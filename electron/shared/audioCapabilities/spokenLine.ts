@@ -4,6 +4,8 @@
 // （写法照 https://docs.apimart.ai/en/api-reference/audios/seed-audio-1-5/generation 的示例）。
 // 写进去和认出来是同一对函数：换模型那一下写给创作者看，估时长时再把台词认回来。
 
+import { SEED_AUDIO_15_GENERATE_CAP_SEC } from "./seedAudio15WireFacts";
+
 export type SeedAudioVoice = Readonly<{ presetVoice: string; zh: string; en: string }>;
 
 /**
@@ -56,6 +58,28 @@ export function spokenLinePrompt(voice: SeedAudioVoice, line: string): string {
 export function spokenLineOf(prompt: string): string {
   const text = prompt.trim();
   return ZH_LINE.exec(text)?.[1] ?? EN_LINE.exec(text)?.[1] ?? text;
+}
+
+/** 台词里自己标了时间（官方写法 `[2.7s:5.7s]`）：念多久由它说了算，不按字数猜。 */
+const TIMED = /\[\s*\d+(?:\.\d+)?\s*s\s*:/i;
+const countOf = (text: string, pattern: RegExp): number => text.match(pattern)?.length ?? 0;
+
+/**
+ * 一个嗓子念完这句台词大约几秒（整数）：约价按它算。发送键先折成秒数再问价，真发的那份请求从报文里折，都是这一个函数。
+ * 中文（日文、韩文同）和数字四个一秒，别的文字两个半词一秒（特别长的词按六个字母一个词），停顿另加；按语速折完再抬两成——
+ * 宁可略高，不低于真扣的。估不了 → null：没有台词、台词里标了时间、或者长到官方的六分钟上限（那就按上限报）。
+ */
+export function spokenLineSeconds(prompt: string, speechRate: unknown): number | null {
+  const line = spokenLineOf(prompt);
+  if (!line || TIMED.test(line)) return null;
+  const characters = countOf(line, new RegExp(CJK, "g")) + countOf(line, /\d/g);
+  const words = (line.replace(new RegExp(CJK, "g"), " ").match(/[\p{L}\p{M}]+(?:['’][\p{L}]+)*/gu) ?? [])
+    .reduce((sum, word) => sum + Math.max(1, word.length / 6), 0);
+  const pauses = countOf(line, /[，、；：,;:]/g) * 0.15 + countOf(line, /[。！？!?…\n]|\.(?!\d)/g) * 0.3;
+  const rate = Number(speechRate);
+  const pace = 1 + (Number.isFinite(rate) ? Math.min(100, Math.max(-50, rate)) : 0) / 100;
+  const seconds = Math.ceil(Math.max(2, ((characters / 4 + words / 2.5 + pauses) / pace) * 1.2));
+  return seconds < SEED_AUDIO_15_GENERATE_CAP_SEC ? seconds : null;
 }
 
 /** 旧配音卡换到 Seed Audio 1.5：音色、语速、台词写法一起带过去，旧的两个参数摘掉。 */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BUILTIN_VOICE_SUCCESSORS, carrySpokenLine, spokenLineOf, spokenLinePrompt, voiceSuccessorFor } from './spokenLine'
+import { BUILTIN_VOICE_SUCCESSORS, carrySpokenLine, spokenLineOf, spokenLinePrompt, spokenLineSeconds, voiceSuccessorFor } from './spokenLine'
 
 const VOICES = Object.values(BUILTIN_VOICE_SUCCESSORS)
 /** 旧自带配音菜单里的六个音色，一个都不能少（少了的老卡会悄悄落到默认嗓子上）。 */
@@ -47,5 +47,23 @@ describe('旧卡带过去的东西', () => {
     const { meta, prompt } = carrySpokenLine(BUILTIN_VOICE_SUCCESSORS, { meta: { voice: 'nova', speed: 1, modelKey: 'seed-audio-1.5' }, prompt: undefined })
     expect(meta).toEqual({ modelKey: 'seed-audio-1.5', preset_voice: BUILTIN_VOICE_SUCCESSORS.nova!.presetVoice, speech_rate: 0 })
     expect(prompt).toBeUndefined()
+  })
+})
+
+describe('念完一句大约几秒', () => {
+  it.each([
+    ['中文四个字一秒，加两成', '一二三四五六七八九十一二三四五六七八九十', 0, 6],
+    ['数字一个算一个字', '2027年1月6日', 0, 3],
+    ['英文两个半词一秒', 'The harbor was quiet that night and nobody called her name', 0, 6],
+    ['慢一半，时间翻倍', '一二三四五六七八九十一二三四五六七八九十', -50, 12],
+    ['快一倍，时间减半', '一二三四五六七八九十一二三四五六七八九十', '100', 3],
+    ['再短也按两秒', '走。', 0, 2],
+  ])('%s', (_name, line, rate, seconds) => {
+    expect(spokenLineSeconds(line, rate)).toBe(seconds)
+  })
+
+  it('写法那一圈说明不算进去', () => {
+    const line = '海风轻拂，她终于回到了这座小城。'
+    for (const voice of VOICES) expect(spokenLineSeconds(spokenLinePrompt(voice, line), 0)).toBe(spokenLineSeconds(line, 0))
   })
 })

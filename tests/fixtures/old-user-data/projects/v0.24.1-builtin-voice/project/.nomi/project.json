@@ -1,28 +1,28 @@
 {
-  "id": "workspace-b526072b-ecdf-4264-b6de-8e06c3fff1b3",
+  "id": "workspace-92ba7a04-e1bd-426d-ab25-14b6c65b30e9",
   "name": "v0.24.1 built-in voice",
   "version": 2,
   "createdAt": 1700000000007,
   "updatedAt": 1700000000027,
   "savedAt": 1700000000027,
   "revision": 1,
-  "immutableProjectUuid": "b55e5c80-9ffc-489a-80df-9616641e27a4",
+  "immutableProjectUuid": "be223948-7be6-46d5-a5b1-e5d341a2cf5f",
   "projectGeneration": 1,
-  "lastKnownRootPath": "__OLD_USER_ROOT__/projects/v0.24.1 built-in voice-loyw3v29-07902b2b",
+  "lastKnownRootPath": "__OLD_USER_ROOT__/projects/v0.24.1 built-in voice-loyw3v29-cde46538",
   "payload": {
     "workbenchDocuments": [
       {
-        "id": "doc-cf13da77-2361-4c8a-be4f-3b64e57cfade",
+        "id": "doc-d0239235-cd73-484a-bb65-acf1850ea672",
         "version": 1,
         "title": "",
         "contentJson": {
           "type": "doc",
           "content": []
         },
-        "updatedAt": 1798337815027
+        "updatedAt": 1798339122871
       }
     ],
-    "activeDocumentId": "doc-cf13da77-2361-4c8a-be4f-3b64e57cfade",
+    "activeDocumentId": "doc-d0239235-cd73-484a-bb65-acf1850ea672",
     "timeline": {
       "version": 1,
       "fps": 30,
@@ -70,7 +70,7 @@
             {
               "id": "gen-v2-audio-loyw3v2i-01xz-task-voice-default.wav",
               "type": "audio",
-              "url": "nomi-local://asset/workspace-b526072b-ecdf-4264-b6de-8e06c3fff1b3/assets/generated/voice-default.wav",
+              "url": "nomi-local://asset/workspace-92ba7a04-e1bd-426d-ab25-14b6c65b30e9/assets/generated/voice-default.wav",
               "model": "nomi-audio",
               "taskId": "task-voice-default.wav",
               "taskKind": "audio",
@@ -92,7 +92,7 @@
           "result": {
             "id": "gen-v2-audio-loyw3v2i-01xz-task-voice-default.wav",
             "type": "audio",
-            "url": "nomi-local://asset/workspace-b526072b-ecdf-4264-b6de-8e06c3fff1b3/assets/generated/voice-default.wav",
+            "url": "nomi-local://asset/workspace-92ba7a04-e1bd-426d-ab25-14b6c65b30e9/assets/generated/voice-default.wav",
             "model": "nomi-audio",
             "taskId": "task-voice-default.wav",
             "taskKind": "audio",
@@ -120,7 +120,7 @@
             {
               "id": "gen-v2-audio-loyw3v2l-038n-task-voice-onyx.wav",
               "type": "audio",
-              "url": "nomi-local://asset/workspace-b526072b-ecdf-4264-b6de-8e06c3fff1b3/assets/generated/voice-onyx.wav",
+              "url": "nomi-local://asset/workspace-92ba7a04-e1bd-426d-ab25-14b6c65b30e9/assets/generated/voice-onyx.wav",
               "model": "nomi-audio",
               "taskId": "task-voice-onyx.wav",
               "taskKind": "audio",
@@ -144,7 +144,7 @@
           "result": {
             "id": "gen-v2-audio-loyw3v2l-038n-task-voice-onyx.wav",
             "type": "audio",
-            "url": "nomi-local://asset/workspace-b526072b-ecdf-4264-b6de-8e06c3fff1b3/assets/generated/voice-onyx.wav",
+            "url": "nomi-local://asset/workspace-92ba7a04-e1bd-426d-ab25-14b6c65b30e9/assets/generated/voice-onyx.wav",
             "model": "nomi-audio",
             "taskId": "task-voice-onyx.wav",
             "taskKind": "audio",
@@ -220,7 +220,7 @@
             },
             "language": "zh",
             "referenceAudioUrls": [
-              "nomi-local://asset/workspace-b526072b-ecdf-4264-b6de-8e06c3fff1b3/assets/generated/voice-default.wav"
+              "nomi-local://asset/workspace-92ba7a04-e1bd-426d-ab25-14b6c65b30e9/assets/generated/voice-default.wav"
             ]
           },
           "categoryId": "shots",

@@ -7,6 +7,7 @@ import { probeLandedMedia } from './_agentVideoPaid.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 
 const { BUILTIN_VOICE_SUCCESSORS, spokenLinePrompt } = tsxRequire('../../electron/shared/audioCapabilities/spokenLine.ts', import.meta.url)
+const { actualChargeOf, settleSampleTask, taskResultOf } = tsxRequire('./catalogLatestSamples.ts', import.meta.url)
 
 export const DUBBING_MODEL = { vendorKey: 'apimart', modelKey: 'seed-audio-1.5' }
 /** 旧配音的六个音色各换成谁（产品里那张表），每个念一句中文、一句英文。 */
@@ -24,11 +25,16 @@ async function runOneLine(walk, project, { name, presetVoice, prompt }) {
       archetypeInput: { preset_voice: presetVoice }, projectId, nodeId: `tts-save-expected-kind-${name}`, maxRetries: 0,
     },
   }
-  const [result] = await Promise.all([
+  const [submitted] = await Promise.all([
     runQuotedTask({ app, win }, DUBBING_MODEL.vendorKey, request),
     clickOrFail(win.locator('[data-spend-confirm-action="confirm"]'), `批准这一句（${name}）`, { timeout: stationTimeout({ operations: 2 }) }),
   ])
-  if (result?.status !== 'succeeded') throw new Error(`${name}：配音没有成功：${JSON.stringify(result).slice(0, 400)}`)
+  // 这个模型是异步的：受理只给任务号，等它出完。任务号写进报错里，断了去后台查，不重发。
+  const taskId = taskResultOf(submitted).id ?? null
+  const result = await settleSampleTask(submitted, (id) => win.evaluate((input) => window.nomiDesktop.tasks.result(input), {
+    vendor: DUBBING_MODEL.vendorKey, taskId: id, taskKind: request.kind, modelKey: DUBBING_MODEL.modelKey, prompt,
+  }), { timeoutMs: stationTimeout({ operations: 8 }), intervalMs: 1500 }).catch((error) => { throw new Error(`${name}：任务 ${taskId}：${error.message}`, { cause: error }) })
+  if (result.status !== 'succeeded') throw new Error(`${name}：配音没有成功：${JSON.stringify(result).slice(0, 400)}`)
   const audio = (result.assets ?? []).filter((asset) => asset?.type === 'audio')
   if (audio.length !== 1) throw new Error(`${name}：应当正好一个音频结果，实际 ${audio.length}：${JSON.stringify(result.assets).slice(0, 400)}`)
   const landed = await probeLandedMedia(projectRoot, projectId, audio[0].url)
@@ -38,7 +44,7 @@ async function runOneLine(walk, project, { name, presetVoice, prompt }) {
   // 留一份给人听：文件名就是旧音色和语言。
   const copy = path.join(walk.report.outputDir, `${name}${path.extname(landed.filePath)}`)
   fs.copyFileSync(landed.filePath, copy)
-  return { name, presetVoice, taskId: result.id, bytes: landed.bytes, durationSeconds, file: copy }
+  return { name, presetVoice, taskId, bytes: landed.bytes, durationSeconds, charge: actualChargeOf(result.raw) ?? '未知', file: copy }
 }
 
 /** 一句一个请求，都不重试；某个音色供应商不认，记下来接着念下一句，最后一起报。 */

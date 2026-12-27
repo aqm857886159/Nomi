@@ -131,7 +131,7 @@ function layerSplitPrice(
  * 口径：
  * - `estimate`：公开价 × 数量 × 时长（含声明的时长倍率、超出免费张数的输入图费用与布尔标志加价）；
  * - `output-estimate`：只有显式尺寸 + 质量时的官方 token 估算；
- * - `upper-bound`：图层分离按层数上限预扣；时长「自动」档 / Seed Audio 生成按最长秒数上限估（`auto-duration`）；
+ * - `upper-bound`：图层分离按层数上限预扣；时长「自动」档 / 估不出念多久的 Seed Audio 生成按最长秒数上限估（`auto-duration`）；
  * - `lower-bound`：带**图片**参考且无完整 `inputImagePricing` 时只算出片部分——出片按秒 / 按张恒计费、图片参考只加不减，所以出片价是下限。
  */
 function snapshotAsOf(vendor: VendorPriceSnapshot, modelId?: string): string {
@@ -161,7 +161,10 @@ export function priceFromSnapshot(query: VendorPriceQuery, vendor: VendorPriceSn
     const rate = query.audioTier ? row.usdPerMinute[query.audioTier] : undefined;
     // 生成档的 durationSec 来自 seedAudioReserveSeconds，未公布上限的档不推算时长。
     if (vendor.unit !== "usd" || rate === undefined || !validDuration) return none("not-listed");
-    return buildSnapshotQuote({ kind: "upper-bound", bound: { by: "auto-duration", seconds: duration } }, (duration / 60) * rate, vendor, source, undefined, vendorName) ?? none("not-listed");
+    const quoteOf = (kind: PriceQuoteKindFields, seconds: number) => buildSnapshotQuote(kind, (seconds / 60) * rate, vendor, source, undefined, vendorName);
+    const most = quoteOf({ kind: "upper-bound", bound: { by: "auto-duration", seconds: duration } }, duration);
+    const spoken = query.spokenSeconds ? quoteOf({ kind: "estimate" }, query.spokenSeconds) : null;
+    return (spoken && most ? { ...spoken, ...(most.credits === undefined ? {} : { heldCredits: most.credits }) } : most) ?? none("not-listed");
   }
   const seconds = video ? (validDuration ? duration : 5) : 1;
   const selectedResolution = query.resolution ?? (video ? query.quality : undefined);
@@ -382,7 +385,7 @@ export function quoteFinalRequest(payload: VendorPriceRequest, catalog: CatalogS
     if (!row.roughEstimate) return unknown(row.billing, id);
   }
   // 只有快照的请求也读同一份字段。解析给出的未知原因（特别是样片转成片）不能被粗估覆盖。
-  const outcome = priceQueryFromFinalRequest(rendered ?? { vendorKey: payload.vendorKey, modelId: id, kind: requestKind, body }, snapshot);
+  const outcome = priceQueryFromFinalRequest(rendered ?? { vendorKey: payload.vendorKey, modelId: id, kind: requestKind, body }, snapshot, payload.spokenSeconds);
   if ("reason" in outcome) return unknown(outcome.reason, id);
   return priceFromSnapshot(outcome.query, snapshot, vendorName);
 }

@@ -2,7 +2,11 @@ import type { TaskRequest } from '../../taskTypes'
 
 export type DurationMultiplierNotice = { afterSeconds: number; multiplier: number };
 
-export type VendorPriceRequest = { vendorKey: string; request: TaskRequest };
+export type VendorPriceRequest = {
+  vendorKey: string; request: TaskRequest;
+  /** 问价时提示词是清空的（正文不过 IPC，改一个字也不重问）；念台词的，界面先把台词折成整秒带过来（`spokenLineSeconds`）。 */
+  spokenSeconds?: number;
+};
 /** Preview of a public rate, never a consumable approval or a record of actual billing. */
 export type VendorPriceQuery = {
   vendorKey: string; modelId: string; kind: "image" | "video" | "audio"; resolution?: string; dynamicRange?: string; size?: string; quality?: string;
@@ -21,6 +25,8 @@ export type VendorPriceQuery = {
    * 供应商出完按模型实际选的时长结算，所以这次「最多大约多少」。
    */
   durationAuto?: true;
+  /** 按台词估的念白秒数：价按它报「约」；`durationSec` 仍是最长秒数，供应商提交时按它先押。 */
+  spokenSeconds?: number;
 };
 /** 价目日期（快照日期，`YYYY-MM-DD`）；价永远连着它出来，渲染层拿不到没日期的价。 */
 export type PriceAsOf = string;
@@ -38,7 +44,7 @@ export type PriceUnknownReason = typeof PRICE_UNKNOWN_REASONS[number];
  * 有价的四种口径：
  * - `estimate`：按公开价的这次约数；
  * - `output-estimate`：只算了输出、实际按 token 结算 → 键上印「≈」；
- * - `upper-bound`：按上限估、出完按实际产出结算（图层分离按层数上限；时长「自动」档 / Seed Audio 生成按最长秒数）→ 键上印「≤」，必带 `bound` 说按哪个上限；
+ * - `upper-bound`：按上限估、出完按实际产出结算（图层分离按层数上限；时长「自动」档 / 估不出念多久的 Seed Audio 生成按最长秒数）→ 键上印「≤」，必带 `bound` 说按哪个上限；
  * - `lower-bound`：只算了出片部分、输入媒体另计（只加不减）→ 键上印「≥」。
  */
 export const PRICE_QUOTE_KINDS = ["estimate", "output-estimate", "upper-bound", "lower-bound"] as const;
@@ -63,6 +69,8 @@ export type VendorPriceQuote = PriceQuoteKindFields & {
   durationMultiplier?: DurationMultiplierNotice;
   vendorName?: string;
   source: string;
+  /** 供应商提交时先押的积分，比这次约价多时才有：出完按实际扣，多的退回。余额够不够看它，不看约价。 */
+  heldCredits?: number;
 } & VendorPriceQuoteAmount & (
   | { origin: "snapshot"; asOf: PriceAsOf; partialSelection?: undefined }
   /** `partialSelection`：草稿参数还没选全（渲染不出一次请求），按已选的参数估——悬停要说出来，不只印一个数。 */

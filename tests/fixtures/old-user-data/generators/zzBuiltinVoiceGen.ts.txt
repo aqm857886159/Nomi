@@ -13,7 +13,7 @@ import { createProject, saveProject } from './repository'
 import { readCurrentWorkbenchProjectPayload } from '../../src/workbench/project/workbenchProjectSession'
 import { normalizePayload } from '../../src/workbench/project/projectNormalize'
 import { useGenerationCanvasStore } from '../../src/workbench/generationCanvas/store/generationCanvasStore'
-import { applyArchetypeModeSwitch, ensureArchetypeNodeMeta } from '../../src/workbench/generationCanvas/nodes/controls/archetypeMeta'
+import * as archetypeMeta from '../../src/workbench/generationCanvas/nodes/controls/archetypeMeta'
 import * as resultParse from '../../src/workbench/generationCanvas/runner/catalogTaskResultParse'
 import { AUDIO_ARCHETYPE as archetype } from '../shared/modelArchetypes/audioArchetype'
 
@@ -28,10 +28,12 @@ afterAll(() => vi.restoreAllMocks())
 
 const store = () => useGenerationCanvasStore.getState()
 type Meta = Record<string, unknown>
+/** 那一版自己的「选方式」（0.25.x 改了名字）。 */
+const chooseMode = ((archetypeMeta as Record<string, unknown>).applyArchetypeModeSwitch ?? (archetypeMeta as Record<string, unknown>).applyHumanModeChoice) as (meta: Meta, owner: typeof archetype, modeId: string) => Meta
 
 function voiceCard(title: string, prompt: string, position: { x: number; y: number }, edit: (meta: Meta) => Meta = (meta) => meta): string {
   const node = store().addNode({ kind: 'audio', title, prompt, position, categoryId: 'shots', meta: { modelKey: 'nomi-audio', modelVendor: 'apimart' } })
-  store().updateNode(node.id, { meta: edit(ensureArchetypeNodeMeta(node.meta as Meta, archetype) ?? (node.meta as Meta)) })
+  store().updateNode(node.id, { meta: edit(archetypeMeta.ensureArchetypeNodeMeta(node.meta as Meta, archetype) ?? (node.meta as Meta)) })
   return node.id
 }
 
@@ -66,7 +68,7 @@ it('saves a project whose cards use the built-in voice with the release\'s own s
     landSound(dubOnyx, 'voice-onyx.wav')
     const dubEmpty = voiceCard('还没出声的配音', '别回头，一直往前走。', { x: 0, y: 420 }, (meta) => ({ ...meta, voice: 'shimmer' }))
     const transcribe = voiceCard('转写卡', '', { x: 520, y: 420 }, (meta) => ({
-      ...applyArchetypeModeSwitch(meta, archetype, 'transcribe'), language: 'zh',
+      ...chooseMode(meta, archetype, 'transcribe'), language: 'zh',
       referenceAudioUrls: [`nomi-local://asset/${project.id}/assets/generated/voice-default.wav`],
     }))
     land(transcribe, { id: 'task-transcribe', kind: 'transcribe', status: 'succeeded', assets: [], raw: { text: '海风轻拂，她终于回到了这座小城。' } })

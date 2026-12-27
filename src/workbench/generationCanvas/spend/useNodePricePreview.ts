@@ -1,5 +1,6 @@
 import React from 'react'
 import type { VendorPricePreview, VendorPriceRequest } from '../../../../electron/shared/contracts/vendorPricePreview'
+import { spokenLineSeconds } from '../../../../electron/shared/audioCapabilities/spokenLine'
 import { getDesktopBridge } from '../../../desktop/bridge'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { getGenerationNodeExecutionKind, isGenerationNodeKind } from '../model/generationNodeKinds'
@@ -24,7 +25,8 @@ const LAYER_SPLIT_PRICE_PLACEHOLDER = 'nomi-local://asset/layer-split-price-plac
 
 /**
  * 约价只读发送那一刻的最终请求（交接处 `archetype-panel-request` 的产出，`buildCatalogTaskRequest`），
- * 不另拼一份；提示词清掉再交主进程（价目和提示词无关，也不让正文过 IPC）。只读、不上传、不发。
+ * 不另拼一份；提示词清掉再交主进程（不让正文过 IPC，改一个字也不重问）。只读、不上传、不发。
+ * 只有选了嗓子念台词的，价跟着念多久走：先折成整秒带过去（`spokenLineSeconds`，主进程从真发的报文折的也是它），秒数没变就不重问。
  * 图层分离一次只拆 1 张：还没放图（发送键灰着）时按「放进那一张之后」要发的请求问价——价只随层数 / 清晰度变，
  * 键上的数不因参考被拿掉而消失（板 2026-11-26-layer-split · layers.no-image-hint「价照印」）。
  */
@@ -41,8 +43,9 @@ function generationPriceCandidate(node: GenerationCanvasNode, graph: ComposerGra
       : prompted
     const references = resolveGenerationReferences(draft, { nodes: graph.nodes, edges: graph.edges })
     const { vendor, request, outputCount } = buildCatalogTaskRequest(draft, { references })
+    const spokenSeconds = node.prompt?.trim() && request.extras?.preset_voice ? spokenLineSeconds(request.prompt, request.extras.speech_rate) : null
     return { rowId, ...(outputCount ? { outputCount } : {}),
-      request: { vendorKey: vendor, request: { ...request, prompt: '', negativePrompt: undefined } } }
+      request: { vendorKey: vendor, request: { ...request, prompt: '', negativePrompt: undefined }, ...(spokenSeconds ? { spokenSeconds } : {}) } }
   } catch {
     return { rowId, request: null }
   }

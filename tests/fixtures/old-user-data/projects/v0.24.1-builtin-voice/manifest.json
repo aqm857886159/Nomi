@@ -2,7 +2,7 @@
   "release": "v0.24.1",
   "sourceCommit": "21beebc789803925e2540d1eb4bd3e6255790673",
   "generator": "generators/zzBuiltinVoiceGen.ts.txt",
-  "projectId": "workspace-b526072b-ecdf-4264-b6de-8e06c3fff1b3",
+  "projectId": "workspace-92ba7a04-e1bd-426d-ab25-14b6c65b30e9",
   "folder": "project",
   "cards": {
     "dubDefault": "gen-v2-audio-loyw3v2i-01xz",
