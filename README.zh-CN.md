@@ -269,7 +269,7 @@ node scripts/nomi.mjs canvas read <projectId>
 
 ## 开发者
 
-需要 Node.js 22+ 和 pnpm，不需要 Docker 或数据库。
+需要 Node.js 24.15+ 和 pnpm，不需要 Docker 或数据库。
 
 ```bash
 git clone https://github.com/aqm857886159/Nomi.git

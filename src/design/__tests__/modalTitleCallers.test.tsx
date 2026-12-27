@@ -63,7 +63,8 @@ afterEach(async () => {
 
 async function mount(element: React.ReactNode) {
   await act(() => root.render(<MantineProvider env="test">
-    <NomiColorSchemeContext.Provider value={{ colorScheme: 'light', isDark: false, setColorScheme: noop,
+    <NomiColorSchemeContext.Provider value={{ colorScheme: 'light', preference: 'light', isDark: false,
+      setColorScheme: noop, setColorSchemePreference: (_preference) => undefined,
       toggleColorScheme: noop, acquireForcedDark: () => noop }}>
       {element}
     </NomiColorSchemeContext.Provider>

@@ -12,7 +12,7 @@ const REASON = 'reason-from-owner'
 const noop = () => undefined
 
 const toolbar = (canGenerate: boolean) => renderToStaticMarkup(React.createElement(CanvasGroupToolbar, {
-  group: { id: 'g', name: 'G', categoryId: 'shots', nodeIds: ['a', 'b'] },
+  group: { id: 'g', name: 'G', categoryId: 'shots', nodeIds: ['a', 'b'], createdAt: 1, updatedAt: 1 },
   canvasZoom: 1,
   placement: { side: 'above', offset: 8 },
   horizontal: { frameLeft: 0, frameWidth: 400, offsetX: 0, stageWidth: 1200 },

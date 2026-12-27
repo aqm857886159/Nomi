@@ -120,7 +120,7 @@ describe('生成页时间轴迷你预览', () => {
 
   it('竖片按成片画幅在小窗内铺满，切换画幅不换播放器', () => {
     const timeline = makeTimeline()
-    timeline.aspect = '9:16'
+    timeline.aspects = ['9:16']
     timeline.tracks.flatMap(track => track.clips)[0].sourceAspectRatio = 480 / 832
     useWorkbenchStore.setState({ timeline })
     render(<TimelineMiniPreview active />)

@@ -277,7 +277,7 @@ ${renderDownloadBand(locale)}`
 }
 
 const faqCss = `
-.faq-group { padding-block: 44px; border-top: 1px solid var(--line-soft); scroll-margin-top: 72px; }
+.faq-group { padding-block: 44px; border-top: 1px solid var(--line-soft); }
 .faq-kicker { margin: 0; font-family: var(--font-mono, var(--font-ui)); font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
 .faq-group h2 { margin-top: 8px; font-size: clamp(24px, 2.6vw, 32px); }
 .faq-price-box { margin-top: 22px; background: var(--paper); border: 1px solid var(--line); border-radius: 16px; padding: 20px 22px; }

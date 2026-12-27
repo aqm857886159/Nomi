@@ -172,7 +172,7 @@ function nodeBarReach(row, mode) {
 /**
  * 分镜行与参考卡（2026-10-06 起同一条路）：底栏 = 画布同款 `InlineParameterBar`，控件 = `storyboardComposerControls`
  * 喂 `storyboardComposerMeta`（落画布同一个构造器），生成方式在面板顶上一组（档案有两种以上模式就全部可选）。
- * 两个入口都没有变体选择器（PlanShot / PlanAnchor 不记变体，见 LAW11-SB-VARIANT）。
+ * 档位在模型菜单里一档一行，和画布同一个菜单（`variantMenu`），方案里存 `variantId`。
  */
 function storyboardComposerReach(row, mode, kind) {
   const meta = storyboardComposerMeta({ modelKey: row.option.modelKey ?? row.option.value, modelVendor: row.vendorKey, modeId: mode.id }, composerEntryIndex(row.option))
@@ -180,7 +180,7 @@ function storyboardComposerReach(row, mode, kind) {
   return {
     params: controlsReach(controls),
     modes: row.archetype.modes.length > 1 ? row.archetype.modes.map((candidate) => candidate.id) : [],
-    variants: [],
+    variants: archetypeVariantChoices(row.archetype).map((choice) => choice.id),
   }
 }
 

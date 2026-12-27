@@ -85,7 +85,7 @@ const { transcriptReadInputForAlias } = await load('electron/shared/agentCapabil
  * R3 的具名登记：翻译层**有意**不往下传的字段，以及为什么。
  *
  * 这不是豁免名单，是声明：每条都说清那个字段被谁吃掉了。登记一条的成本是写一句人话，
- * 忘记登记的成本是门岗当场红——这个方向是故意的（R17：能让门岗拦的别留给人）。
+ * 忘记登记的成本是门岗当场红——这个方向是故意的（规则 R17「加门岗、门岗红了」）。
  */
 const TRANSLATOR_CONSUMED = {
   'check_job/domain': 'laneVerbTransport.verbToTransportCall 消费为 generation/export lane；域内宿主只接收自己的 jobId/operationId，不再次选择任务域',
@@ -608,8 +608,8 @@ const ENVELOPE_REBUILD_ALLOWED = {
   'src/devlab/designLab/generationList/generationListLabKit.tsx:61': '这不是信封重建：对象里的 anchorIds 是分镜计划自己的字段（PlanShot.anchorIds，镜头引用的锚 id），与计划信封的 anchorIds 同名不同物，信封走 generationShotEnvelopeOf',
   'src/devlab/designLab/generationList/generationListLabKit.tsx:62': '这不是信封重建：对象里的 anchorIds 是分镜计划自己的字段（PlanShot.anchorIds，镜头引用的锚 id），与计划信封的 anchorIds 同名不同物，信封走 generationShotEnvelopeOf',
   'src/devlab/designLab/generationList/generationListLabKit.tsx:63': '这不是信封重建：对象里的 anchorIds 是分镜计划自己的字段（PlanShot.anchorIds，镜头引用的锚 id），与计划信封的 anchorIds 同名不同物，信封走 generationShotEnvelopeOf',
-  'electron/shared/storyboard/storyboardSubjectAdapter.ts:92': '这不是信封重建：对象里的 anchorIds 是分镜计划自己的字段（PlanShot.anchorIds，镜头引用的锚 id），与计划信封的 anchorIds 同名不同物，信封走 generationShotEnvelopeOf',
-  'src/workbench/creation/storyboard/agentStoryboardDesign.ts:70': 'inspectTargets 只返回 ShotAddress（方案、行号、标题、节点），用于消歧，不传候选或重建信封',
+  'electron/shared/storyboard/storyboardSubjectAdapter.ts:91': '这不是信封重建：对象里的 anchorIds 是分镜计划自己的字段（PlanShot.anchorIds，镜头引用的锚 id），与计划信封的 anchorIds 同名不同物，信封走 generationShotEnvelopeOf',
+  'src/workbench/creation/storyboard/agentStoryboardDesign.ts:71': 'inspectTargets 只返回 ShotAddress（方案、行号、标题、节点），用于消歧，不传候选或重建信封',
   'electron/shared/agentCapabilities/generationPlanSchemas.ts:80': '这不是信封重建：对象是 Zod 的 planShotSchema.omit(...) 剥离掩码，用于从分镜计划派生 authorShape，不构造或传递镜头信封',
 }
 

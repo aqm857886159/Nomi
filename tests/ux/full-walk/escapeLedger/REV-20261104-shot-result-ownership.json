@@ -28,7 +28,6 @@
     "026409f8a",
     "c05ac86b4"
   ],
-  "rootCauseContract": "docs/fixes/2026-11-07-shot-result-ownership.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "src/workbench/generationCanvas/runner/shotResultOwnership.test.ts"

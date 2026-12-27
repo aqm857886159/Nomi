@@ -18,7 +18,6 @@
     "tests/perf/scenarios/gen-landing-8-concurrent.json：三个计数之和硬预算 0。"
   ],
   "completionCommits": ["3263fb62b"],
-  "rootCauseContract": "docs/fixes/2026-11-12-gen-landing-sync-bookkeeping.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "electron/workspace/workspaceProjectDirResolution.test.ts"

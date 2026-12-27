@@ -202,7 +202,7 @@
       "kind": "debt"
     },
     {
-      "file": "scripts/model-face-baseline.json",
+      "file": "scripts/model-face-baseline/_meta.json",
       "gate": "scripts/check-model-face-frozen.mjs",
       "kind": "debt"
     },
@@ -215,11 +215,6 @@
       "file": "scripts/no-default-overwrite-baseline.json",
       "gate": "check:no-default-overwrite",
       "kind": "debt"
-    },
-    {
-      "file": "scripts/overlay-loc-baseline.json",
-      "gate": "check:tokens",
-      "kind": "capacity"
     },
     {
       "file": "scripts/overlay-z-baseline.json",
@@ -245,17 +240,6 @@
       "file": "scripts/real-media-fixture-baseline.json",
       "gate": "check:real-media-fixture",
       "kind": "debt"
-    },
-    {
-      "file": "scripts/root-cause-contract-v1-baseline.json",
-      "gate": "check:root-cause-contracts",
-      "kind": "debt"
-    },
-    {
-      "file": "scripts/self-written-loc-baseline.json",
-      "gate": "check:self-written",
-      "kind": "capacity",
-      "note": "maxLoc 默认只许下调；上调须同时附 increases 台账（maxLoc 增量 ≤ lines 合计 ≤ 实测增量）与协调确认记录（self-written-loc-increase）"
     },
     {
       "file": "scripts/semantic-soft-tint-baseline.json",

@@ -8,7 +8,7 @@ import test from 'node:test'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import ts from 'typescript'
 import { load } from 'js-yaml'
-import { loadNightlyExclusions, namedWalksForBatch, NIGHTLY_WALK_BATCH_COUNT, nightlyWalkBatchIds, nightlyWalkInventory, selectNightlyWalks, walksForBatch } from './nightly-walk-selection.mjs'
+import { namedWalksForBatch, NIGHTLY_WALK_BATCH_COUNT, nightlyWalkBatchIds, nightlyWalkInventory, PAID_REHEARSAL_BATCH, walksForBatch } from './nightly-walk-selection.mjs'
 import { expectedBatches } from './nightly-walk-summary.mjs'
 import { ESLint } from 'eslint'
 import { walkEvidenceArgs, walkEvidenceDir } from '../tests/ux/_walkEvidence.mjs'
@@ -17,53 +17,31 @@ import { gitPaths } from './lib/gitPaths.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
-test('nightly exclusions are a reviewed B-category data registry', () => {
-  const source = JSON.parse(fs.readFileSync(path.join(repoRoot, 'tests/ux/nightly-ci-exclusions.json'), 'utf8'))
-  assert.equal(source.version, 1)
-  assert.ok(source.exclusions.length > 0)
-  const paths = source.exclusions.map((entry) => entry.path)
-  assert.equal(new Set(paths).size, paths.length)
-  for (const entry of source.exclusions) {
-    assert.equal(entry.category, 'B')
-    assert.match(entry.path, /^tests\/ux\/.*\.(walk|e2e)\.mjs$/)
-    assert.ok(fs.existsSync(path.join(repoRoot, entry.path)), entry.path)
-    assert.ok(entry.reason.length > 10, entry.path)
-    assert.ok(['manual-by-hand', 'release-checklist'].includes(entry.owner), `${entry.path} 要写清归谁跑`)
+function tableFixture(t, table, walks = ['a.walk.mjs', 'b.e2e.mjs', 'spend.paid.mjs', '_helper.walk.mjs']) {
+  const root = makeTempDir('nomi-nightly-table-')
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  fs.mkdirSync(path.join(root, 'tests/ux'), { recursive: true })
+  for (const name of walks) fs.writeFileSync(path.join(root, 'tests/ux', name), '')
+  fs.writeFileSync(path.join(root, 'tests/ux/nightly-walks.json'), table)
+  return () => nightlyWalkInventory({ root })
+}
+
+test('夜跑只跑表里的：没进表的走查不跑也不红；一条走查守两件事只跑一次', (t) => {
+  const inventory = tableFixture(t, '{ "画布": { "拖得动": "b.e2e.mjs", "松手不丢": "b.e2e.mjs" } }')
+  assert.deepEqual(inventory(), ['tests/ux/b.e2e.mjs'])
+})
+
+test('同一件事写两行就红（同一块里、跨块都算）；指着不存在的、付费的、不是走查的文件也红', (t) => {
+  assert.throws(tableFixture(t, '{ "画布": { "拖得动": "a.walk.mjs", "拖得动": "b.e2e.mjs" } }'), /同一件事写了两行：拖得动/)
+  assert.throws(tableFixture(t, '{ "画布": { "拖得动": "a.walk.mjs" }, "剪辑": { "拖得动": "b.e2e.mjs" } }'), /同一件事写了两行：拖得动/)
+  for (const [name, message] of [['gone.walk.mjs', /不存在/], ['spend.paid.mjs', /付费/], ['_helper.walk.mjs', /不是走查文件/], ['', /不是走查文件/]]) {
+    assert.throws(tableFixture(t, JSON.stringify({ 画布: { 拖得动: name } })), message, name)
   }
-  const releaseOwned = source.exclusions.filter((entry) => entry.owner === 'release-checklist').map((entry) => entry.path).sort()
-  assert.deepEqual(releaseOwned, ['tests/ux/browser-extract-real.rehearsal.walk.mjs', 'tests/ux/real-media-import.walk.mjs', 'tests/ux/release-core-compare.rehearsal.walk.mjs', 'tests/ux/video-depth-real-task.walk.mjs'], '发版清单名下恰好这四条；加条目要在这里同提交点名')
 })
 
-test('nightly selection removes only registered exclusions and paid walks', () => {
-  const excluded = [...loadNightlyExclusions().keys()]
-  const files = [
-    'tests/ux/z.walk.mjs',
-    'tests/ux/agent-askback-real-model.walk.mjs',
-    'tests/ux/paid.paid.mjs',
-    'tests/ux/a.walk.mjs',
-  ]
-  assert.deepEqual(selectNightlyWalks(files), ['tests/ux/a.walk.mjs', 'tests/ux/z.walk.mjs'])
-  assert.ok(excluded.includes('tests/ux/agent-askback-real-model.walk.mjs'))
-})
-
-test('the repository nightly inventory is reduced exactly by the B registry', () => {
-  const source = JSON.parse(fs.readFileSync(path.join(repoRoot, 'tests/ux/nightly-ci-exclusions.json'), 'utf8'))
-  const files = fs.readdirSync(path.join(repoRoot, 'tests/ux'))
-    .map((file) => `tests/ux/${file}`)
-  const allWalks = files.filter((file) => /\.(walk|e2e)\.mjs$/.test(file))
-  const selected = selectNightlyWalks(files)
-  assert.equal(selected.length, allWalks.length - source.exclusions.length)
-  assert.equal(new Set(selected).size, selected.length)
-})
-
-test('夜跑清单就是工作流跑的那份：CLI 输出 = nightlyWalkInventory()', () => {
-  const cli = execFileSync(process.execPath, [path.join(repoRoot, 'scripts/nightly-walk-selection.mjs'), 'tests/ux'], { cwd: repoRoot, encoding: 'utf8' })
+test('仓里这张表读得通，CLI 输出就是工作流跑的那份', () => {
+  const cli = execFileSync(process.execPath, [path.join(repoRoot, 'scripts/nightly-walk-selection.mjs')], { cwd: repoRoot, encoding: 'utf8' })
   assert.deepEqual(cli.trim().split('\n'), nightlyWalkInventory())
-})
-
-test('真素材演练不在夜跑清单里（CI 上永远没有创作者的素材，归发版清单）', () => {
-  const inventory = nightlyWalkInventory()
-  for (const walk of ['tests/ux/browser-extract-real.rehearsal.walk.mjs', 'tests/ux/real-media-import.walk.mjs']) assert.ok(!inventory.includes(walk), walk)
 })
 
 test('walk evidence defaults to a fresh external directory and preserves explicit overrides', (t) => {
@@ -117,7 +95,7 @@ test('walk evidence survives process exit while scratch storage is reclaimed', (
 //   · 不调真实资料 owner（tests/ux/_realProfile.mjs）读 / 拷 / 删真实资料的那几个口；
 //   · prepareIsolation 必须显式 `requireCatalog: false`（缺省就是去拷真实模型目录）；
 //   · 不许 launchNomiApp({ isolate: false })（= 用户真实 profile）。
-// 确实要真实资料的走查登记进 tests/ux/nightly-ci-exclusions.json（写明去处），或改成 .paid.mjs。
+// 确实要真实资料的走查不进 tests/ux/nightly-walks.json，或改成 .paid.mjs。
 // 已知限制：只认走查文件里亲手写的调用；经辅助模块间接拿的，靠辅助模块自己的隔离（evals/lib/isoApp.mjs、tests/ux/_paidRun.mjs）。
 
 /** _realProfile.mjs 里会读、拷或删用户真实资料的导出。 */
@@ -169,7 +147,7 @@ function nightlyRealDataViolations(root) {
     .map(({ line, detail }) => `${file}:${line} ${detail}`))
 }
 
-test('夜跑选中的走查自己不去拿用户真实资料（要真实资料就登记进 nightly-ci-exclusions.json 或改成 .paid.mjs）', () => {
+test('夜跑选中的走查自己不去拿用户真实资料（要真实资料的不进夜跑表）', () => {
   assert.deepEqual(nightlyRealDataViolations(repoRoot), [])
 })
 
@@ -191,16 +169,15 @@ test('夜跑走查自己去拿真实资料的几种写法都认得出；注释�
   assert.deepEqual(details('// seedRealCredentials({ settingsDir })\nconst s = "realNomiProfile()"'), [])
 })
 
-test('夜跑清单里的走查碰真实资料就红；登记进排除表（写明去处）或改成 .paid.mjs 就不在夜跑里、不红', (t) => {
+test('夜跑表里的走查碰真实资料就红；没进表的不红', (t) => {
   const root = makeTempDir('nomi-walk-real-data-')
   t.after(() => fs.rmSync(root, { recursive: true, force: true }))
   const write = (file, text) => { fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true }); fs.writeFileSync(path.join(root, file), text) }
   const realDataWalk = "import { seedRealCredentials } from './_realProfile.mjs'\nseedRealCredentials({ settingsDir: 's', userDataDir: 'u' })\n"
   write('tests/ux/hermetic.walk.mjs', 'const iso = prepareIsolation(dir, { requireCatalog: false })\n')
   write('tests/ux/real.walk.mjs', realDataWalk)
-  write('tests/ux/registered.walk.mjs', realDataWalk)
-  write('tests/ux/spend.paid.mjs', realDataWalk)
-  write('tests/ux/nightly-ci-exclusions.json', JSON.stringify({ version: 1, exclusions: [{ path: 'tests/ux/registered.walk.mjs', category: 'B', reason: 'requires the real profile; run by hand' }] }))
+  write('tests/ux/by-hand.walk.mjs', realDataWalk)
+  write('tests/ux/nightly-walks.json', JSON.stringify({ 接模型: { 干净的: 'hermetic.walk.mjs', 拿真资料的: 'real.walk.mjs' } }))
   assert.deepEqual(nightlyRealDataViolations(root), ['tests/ux/real.walk.mjs:2 seedRealCredentials()'])
 })
 
@@ -342,7 +319,7 @@ test('读 docs/ 下的资料、点名 --out 刷新留档、付费脚本和手动
   for (const code of green) assert.deepEqual(await evidenceDirHits(code), [], code)
   const docsWrite = "const EVIDENCE_DIR = path.join(REPO_ROOT, 'docs/evidence/x/paid')\nfs.writeFileSync(path.join(EVIDENCE_DIR, 'report.json'), text)"
   // 付费脚本、走查没用到的手动出图脚本：留档进仓库是它们的本职，不归这条管。
-  for (const file of ['tests/ux/agent-image-input-real.paid.mjs', 'tests/ux/b5-density-component-evidence.mjs']) assert.deepEqual(await evidenceDirHits(docsWrite, file), [], file)
+  for (const file of ['tests/ux/agent-image-input-real.paid.mjs', 'tests/ux/marketing-home.visual.mjs']) assert.deepEqual(await evidenceDirHits(docsWrite, file), [], file)
 })
 
 /** 源码里把 tests/ux/shots/<dir> 当落点的地方：字符串里含 shots/<dir>，或参数里 'shots' 后面紧跟 '<dir>'（注释不算）。 */
@@ -409,15 +386,17 @@ test('每条走查恰好落在一批里；不是批号的输入当场报错，�
 
 test('工作流的批次列表、它跑的清单、汇总脚本的应跑清单，都出自同一处', () => {
   const walks = nightlyWorkflow().jobs.walks
+  assert.ok(walks.strategy['max-parallel'] <= 5, '账号一共同时 20 台，夜跑不许占满')
   const scheduled = JSON.parse(walks.strategy.matrix.batch.match(/\|\| '(\[[^\]]*\])'\) \}\}$/)[1])
-  assert.deepEqual(scheduled.map(String), nightlyWalkBatchIds(), '工作流的批次列表要和 NIGHTLY_WALK_BATCH_COUNT 一致')
+  assert.deepEqual(scheduled.map(String), [...nightlyWalkBatchIds(), PAID_REHEARSAL_BATCH], '工作流的批次列表要和 NIGHTLY_WALK_BATCH_COUNT 一致，演练单独一格')
   const run = walks.steps.find((step) => step.name === 'Run non-paid walkthrough batch').run
-  assert.match(run, /nightly-walk-selection\.mjs tests\/ux --batch "\$BATCH"/)
+  assert.match(run, /nightly-walk-selection\.mjs --batch "\$BATCH"/)
   assert.doesNotMatch(run, /%\s*\d/, '工作流里不许再自己取模分批')
   const inventory = nightlyWalkInventory()
-  const expected = expectedBatches().filter((entry) => entry.batch !== 'packaged-mac' && entry.batch !== 'perf-smoke')
-  assert.deepEqual(expected.map((entry) => entry.batch), nightlyWalkBatchIds())
-  for (const entry of expected) assert.deepEqual(entry.walks, walksForBatch(inventory, entry.batch))
+  const expected = new Map(expectedBatches().map((entry) => [entry.batch, entry.walks]))
+  assert.deepEqual([...expected.keys()], [...nightlyWalkBatchIds(), PAID_REHEARSAL_BATCH, 'packaged-mac', 'perf-smoke'])
+  for (const batch of nightlyWalkBatchIds()) assert.deepEqual(expected.get(batch), walksForBatch(inventory, batch))
+  assert.deepEqual(expected.get(PAID_REHEARSAL_BATCH), [])
 })
 
 test('按 11-20 实测的速度，最大的一批在作业上限内跑得完（留余量）；走查多到跑不完时，这里先红', () => {
@@ -433,22 +412,25 @@ test('按 11-20 实测的速度，最大的一批在作业上限内跑得完（�
   assert.ok(minutesFor(Math.ceil(inventory.length / 4)) > limit, '4 批的旧分法按同一口径应当超时（这条不成立说明尺子量不出旧问题）')
 })
 
-test('点名跑：点几条就跑几条、最多分两份；写错、不存在、付费、CI 跑不了的当场红并说出是哪个', () => {
+test('点名跑：点几条就跑几条、最多分两份，没进夜跑表的也能点；写错、不存在、付费的当场红并说出是哪个', () => {
   const [a, b, c] = ['mcp-l1-handshake.e2e.mjs', 'mcp-l2-journeys.e2e.mjs', 'tidy-group-frames.walk.mjs']
-  const cli = (...args) => execFileSync(process.execPath, ['scripts/nightly-walk-selection.mjs', 'tests/ux', ...args], { cwd: repoRoot, encoding: 'utf8', stdio: 'pipe' }).split('\n').filter(Boolean)
+  const cli = (...args) => execFileSync(process.execPath, ['scripts/nightly-walk-selection.mjs', ...args], { cwd: repoRoot, encoding: 'utf8', stdio: 'pipe' }).split('\n').filter(Boolean)
   assert.deepEqual(cli('--batch', '0', '--named', a), [`tests/ux/${a}`])
   assert.deepEqual([...cli('--batch', '0', '--named', `${a} ${b} ${c}`), ...cli('--batch', '1', '--named', `${a} ${b} ${c}`)].sort(), [a, b, c].map((name) => `tests/ux/${name}`))
   assert.throws(() => cli('--batch', '1', '--named', a), /没有第 1 个任务/)
-  const excluded = [...loadNightlyExclusions().keys()][0].slice('tests/ux/'.length)
-  for (const bad of ['nope.walk.mjs', 'agent-editing-eval.paid.mjs', '_launchApp.mjs', excluded]) assert.throws(() => namedWalksForBatch(`${a} ${bad}`, 0), (error) => error.message.includes(bad), bad)
+  assert.ok(!nightlyWalkInventory().includes('tests/ux/window-drag.e2e.mjs'))
+  assert.deepEqual(cli('--batch', '0', '--named', 'window-drag.e2e.mjs'), ['tests/ux/window-drag.e2e.mjs'])
+  for (const bad of ['nope.walk.mjs', 'agent-editing-eval.paid.mjs', '_launchApp.mjs']) assert.throws(() => namedWalksForBatch(`${a} ${bad}`, 0), (error) => error.message.includes(bad), bad)
   for (const bad of [`${a} `, `${a}  ${b}`, `${a} ${a}`]) assert.throws(() => namedWalksForBatch(bad, 0), /单个空格/, bad)
 })
 
-test('点名跑只开走查任务：清单走点名、跳过算红，打包、性能、付费演练、汇总和问题单都不动', () => {
+test('点名跑只开走查任务：清单走点名、跳过算红，打包、性能、付费演练、汇总和问题单都不动；演练那一格只跑演练', () => {
   const { jobs } = nightlyWorkflow()
   for (const job of ['packaged-mac', 'perf-smoke', 'report']) assert.match(jobs[job].if, /!inputs\.walks/, job)
   const step = (name) => jobs.walks.steps.find((entry) => entry.name === name)
-  assert.match(step('Run paid-walk rehearsals (no key, zero spend)').if, /!inputs\.walks/)
+  assert.match(jobs.walks.strategy.matrix.batch, /inputs\.walks && \(contains\(inputs\.walks, ' '\) && '\[0, 1\]' \|\| '\[0\]'\)/)
+  assert.equal(step('Run paid-walk rehearsals (no key, zero spend)').if, "${{ matrix.batch == 'paid-rehearsal' }}")
+  assert.equal(step('Run non-paid walkthrough batch').if, "${{ matrix.batch != 'paid-rehearsal' }}")
   const run = step('Run non-paid walkthrough batch').run
   assert.ok(run.includes('${WALKS:+--named "$WALKS"}') && run.includes('${WALKS:+strict}'))
   assert.equal(step('Run non-paid walkthrough batch').env.WALKS, '${{ inputs.walks }}')

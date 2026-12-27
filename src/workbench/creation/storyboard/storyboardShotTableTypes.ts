@@ -1,6 +1,7 @@
 import type React from 'react'
 import type { ModelOption } from '../../../config/models'
 import type { StoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
+import type { EditStoryboardPlan } from '../../generationCanvas/agent/storyboardPlanEdits'
 import type { AnchorCardRuntime, StoryboardRowRuntime } from './exec/storyboardRowStatus'
 import type { ShotVariant } from './shotRow/shotVariants'
 import type { NomiEditorOwner } from '../../common/useNomiRichTextEditor'
@@ -27,7 +28,8 @@ export type StoryboardShotTableProps = {
    * 表与行都不认识引擎（不 import planResolver）——句子在编辑器用 `strategyText` 渲染好再传下来。
    */
   durationWarnings?: ReadonlyMap<string, { kind: 'overflow' | 'underflow'; text: string; detail: string }> | undefined
-  onChange: (plan: StoryboardPlan) => void
+  /** 唯一写口：只收「怎么改」。上面的 `plan` 是画面用的，不拿它算要写回去的内容。 */
+  onChange: EditStoryboardPlan
   /** The resident Agent receives the same stable storyboard reference as the row selection UI. */
   onStoryboardShotSelect?: (shot: StoryboardPlan['shots'][number]) => void
   /** 行内「生成」（画面格常驻按钮 / 失败重试）。 */

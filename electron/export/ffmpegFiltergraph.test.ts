@@ -540,7 +540,7 @@ describe("compileFfmpegFiltergraph", () => {
     expect(plan.warnings).toEqual([]);
   });
 
-  it("uses a bounded default fade duration and reports unsupported transition types", () => {
+  it("uses a bounded default fade duration and leaves the following hard cut unblended", () => {
     const plan = compileFfmpegFiltergraph({
       manifest: manifest({
         assets: {
@@ -563,7 +563,7 @@ describe("compileFfmpegFiltergraph", () => {
           }],
           transitions: [
             { fromClipId: "clip-first", toClipId: "clip-second", type: "fade" },
-            { fromClipId: "clip-second", toClipId: "clip-third", type: "whip_pan", durationFrames: 6 },
+            { fromClipId: "clip-second", toClipId: "clip-third", type: "cut" },
           ],
         },
       }),
@@ -574,8 +574,7 @@ describe("compileFfmpegFiltergraph", () => {
     // 留在 YUV 会把 U/V 拉向 0 而不是 128 的中性值，接缝上渲出一道亮绿闪帧
     // （2026-09-06 真实用户导出走查实测到 rgb(0,138,0)）。
     expect(plan.filterComplex.match(/format=gbrp\[/g)?.length ?? 0).toBeGreaterThanOrEqual(2);
-    expect(plan.warnings).toEqual([
-      expect.stringContaining("clip-second->clip-third"),
-    ]);
+    expect(plan.filterComplex.match(/blend=all_expr/g)).toHaveLength(1);
+    expect(plan.warnings).toEqual([]);
   });
 });

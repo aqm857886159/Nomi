@@ -65,7 +65,7 @@ function renderTable(count: number): { rows: number; editors: number } {
   const rows = deriveStoryboardRowRuntimes({ plan, designId: 'design-1', imageModelOptions: [], videoModelOptions: VIDEO_MODELS, nodes: [] })
   const html = renderToStaticMarkup(React.createElement(MantineProvider, null, React.createElement(StoryboardShotTable, {
     plan, planSource: fixedEditorOwner<StoryboardPlan | null>(plan), rows, anchorCards: [], imageModelOptions: [], videoModelOptions: VIDEO_MODELS,
-    emptyPromptShots: new Set<number>(), onChange: NOOP,
+    emptyPromptShots: new Set<number>(), onChange: () => null,
     onGenerateRow: NOOP, onRegenerateRow: NOOP, onToggleFrozenRow: NOOP, onOpenPreviewRow: NOOP, onRerunFreshRefsRow: NOOP,
     onDeleteSelected: NOOP,
   })))

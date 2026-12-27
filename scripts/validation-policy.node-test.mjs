@@ -1,5 +1,6 @@
 import { makeTempDir } from './_test-temp.mjs'
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -11,7 +12,8 @@ import { selectJourneys } from './real-user-test-gates.mjs'
 import { REAL_USER_TEST_MANIFEST } from '../tests/system/real-user-test-gates.mjs'
 import { writeGithubOutput } from './select-quality-gate-profile.mjs'
 import { inferRoutes, requiredEvidence } from './pr-judgement-lib.mjs'
-import { SPEND_BLOCKING_WALKS, SPEND_WALK_FILES, classifyValidationPolicy, CORE_SMOKE_ADVISORY_CHECK_NAMES, CORE_SMOKE_ADVISORY_FIXTURES, CORE_SMOKE_BLOCKING_CHECK_NAMES, CORE_SMOKE_BLOCKING_FIXTURES, CORE_SMOKE_FIXTURES } from './validation-policy.mjs'
+import { implementationFiles } from './pre-push-gate-inputs.mjs'
+import { SPEND_BLOCKING_WALKS, SPEND_WALK_FILES, classifyValidationPolicy, CORE_SMOKE_ADVISORY_CHECK_NAMES, CORE_SMOKE_ADVISORY_FIXTURES, CORE_SMOKE_BLOCKING_CHECK_NAMES, CORE_SMOKE_BLOCKING_FIXTURES, CORE_SMOKE_FIXTURES, packagingManifest, shouldRunSiteDeployRebuild } from './validation-policy.mjs'
 
 function surfaces(result) {
   return {
@@ -86,8 +88,9 @@ test('a static check never masks a risk, unknown script, structural change or ma
     assert.equal(classifyValidationPolicy([check], { eventName }).coreSmoke, true)
   }
   assert.equal(classifyValidationPolicy([check], { requestedMode: 'full' }).failClosed, true)
-  for (const status of ['D', 'R100']) {
-    assert.equal(classifyValidationPolicy([{ status, path: check }]).failClosed, true)
+  for (const entry of [{ status: 'D', path: check }, { status: 'R100', path: check, oldPath: 'scripts/check-old.mjs' }]) {
+    const policy = classifyValidationPolicy([entry])
+    assert.deepEqual([policy.coreSmoke, policy.unit], [true, 'full'], entry.status)
   }
 })
 
@@ -152,7 +155,9 @@ test('production deletions and mixed unsafe paths cannot use the docs-only exemp
       { status: 'D', path: 'docs/old.md' }, { status: 'D', path: file },
     ])
     assert.equal(result.unit, 'full', file)
-    assert.equal(result.failClosed, true, file)
+    assert.equal(result.coreSmoke, true, file)
+    assert.notEqual(result.reason, 'docs_only', file)
+    assert.equal(classifyValidationPolicy([{ status: 'D', path: file }], { eventName: 'push' }).failClosed, true, file)
   }
   assert.equal(classifyValidationPolicy([{ status: 'R100', path: 'docs/new.md' }]).failClosed, true)
 })
@@ -258,24 +263,47 @@ test('packaging and native runtime identity paths select package without forcing
   })
 })
 
-test('packaged MCP surface truth sources select the package lane on the PR path', () => {
-  // 2026-09-02 escape: surface-16-collapse rewrote the capability-core catalog, the PR round
-  // never selected the package lane, and the packaged smoke only burned on the next main push.
-  // The catalog/collapse/stdio-server/launcher dir, the harness tool-surface manifest, and the
-  // smoke instrument itself must each pull mac-package forward onto the PR path.
-  assert.deepEqual(surfaces(classifyValidationPolicy(['electron/capabilityCore/mcpToolCatalog.ts'])), {
-    ...focusedOnly,
-    unit: 'full',
-    desktop: true,
-    journeys: true,
-    package: true,
-  })
-  assert.deepEqual(surfaces(classifyValidationPolicy(['electron/shared/agentCapabilities/verbs/canvasVerbs.ts'])), {
-    ...focusedOnly,
-    unit: 'full',
-    desktop: true,
-    package: true,
-  })
+// 2026-12-27：合并请求只有碰到「怎么打包、装什么、装好从哪起」才开那台 Mac，别的等合入后那一遍。
+// 09-02 那次漏到主干，是冒烟里手抄了一份动作名单；名单 09-02 起就从源码读，不再靠打包来对。
+test('合并请求只有碰到打包的东西才开打包；合入后那一遍照旧', () => {
+  const onPullRequest = (entry) => classifyValidationPolicy([entry]).package
+  const afterMerge = (entry) => classifyValidationPolicy([entry], { eventName: 'push' }).package
+  for (const file of [
+    'package.json', 'pnpm-lock.yaml', '.npmrc', 'electron-builder.preview.cjs', 'vite.config.ts', 'build/installer.nsh',
+    'patches/ffmpeg-static@5.3.0.patch', 'scripts/packaging/native-binaries.cjs', 'scripts/after-pack-mac.cjs',
+    'scripts/ensure-ffmpeg-binary.mjs', 'electron/main.ts', 'electron/runtimePaths.ts', 'electron/shared/asarUnpackedPath.ts',
+    'electron/capabilityCore/mcpNodeLauncher.ts', 'electron/capabilityCore/mcpHttpForwarder.ts',
+  ]) assert.equal(onPullRequest(file), true, file)
+  // 只改包里装的代码：合并请求不开，合进主干一定开（#2385 碰的就是第一份）。
+  for (const file of [
+    'electron/capabilityCore/mcpCapabilityProjection.ts', 'electron/capabilityCore/mcpToolCatalog.ts',
+    'electron/shared/agentCapabilities/verbs/canvasVerbs.ts',
+  ]) {
+    assert.equal(onPullRequest(file), false, file)
+    assert.equal(afterMerge(file), true, file)
+  }
+  // 删一份界面代码不再连带打包。
+  assert.equal(onPullRequest({ status: 'D', path: 'src/workbench/foo.ts' }), false)
+  assert.equal(afterMerge({ status: 'D', path: 'src/workbench/foo.ts' }), true)
+  // package.json 只加了条检查命令：别的照开，打包不开；合入后不看这个记号。
+  const scriptsOnly = { status: 'M', path: 'package.json', packagingUnchanged: true }
+  assert.equal(onPullRequest(scriptsOnly), false)
+  assert.equal(classifyValidationPolicy([scriptsOnly]).unit, 'full')
+  assert.equal(afterMerge(scriptsOnly), true)
+  assert.equal(classifyValidationPolicy([scriptsOnly, 'pnpm-lock.yaml']).package, true)
+})
+
+test('package.json 里哪些算打包：除 scripts 全算，scripts 里只算打包这条路上的', () => {
+  const at = (change) => packagingManifest(JSON.stringify({
+    name: 'nomi', scripts: { 'check:x': 'a', 'dist:mac:dir': 'b' }, dependencies: { zod: '3' }, build: { asar: true }, ...change,
+  }))
+  assert.equal(at({ scripts: { 'check:y': 'c', 'dist:mac:dir': 'b' } }), at({}))
+  for (const change of [
+    { scripts: { 'check:x': 'a', 'dist:mac:dir': 'changed' } }, { dependencies: { zod: '4' } }, { build: { asar: false } },
+  ]) assert.notEqual(at(change), at({}), JSON.stringify(change))
+})
+
+test('the packaged smoke instrument re-runs itself on the PR path', () => {
   assert.deepEqual(surfaces(classifyValidationPolicy(['tests/ux/packaged-mcp-smoke.e2e.mjs'])), {
     ...focusedOnly,
     unit: 'full',
@@ -336,10 +364,21 @@ test('main pushes reuse changed-file risk instead of becoming full only because 
   )
 })
 
-test('empty, delete, rename, and explicit full requests fail closed across every surface', () => {
+test('合并请求上删掉和改名按路径归类，改名看新旧两个路径，单测全跑', () => {
+  assert.deepEqual(surfaces(classifyValidationPolicy([{ status: 'D', path: 'src/workbench/foo.ts' }])), { ...focusedOnly, unit: 'full' })
+  // 从会花钱的目录挪走，也算碰了它。
+  const moved = { status: 'R090', path: 'src/workbench/ui/card.tsx', oldPath: 'src/workbench/generationCanvas/spend/SpendApprovalCard.tsx' }
+  assert.equal(classifyValidationPolicy([moved]).spendWalks, true)
+  assert.deepEqual(classifyValidationPolicy([moved]).files, [moved])
+  assert.equal(classifyValidationPolicy([{ status: 'D', path: 'src/App.test.tsx' }]).unit, 'full')
+  assert.equal(classifyValidationPolicy([{ status: 'D', path: 'brand-new-root/a.ts' }]).package, true)
+})
+
+test('empty, main deletions, source-less renames, and explicit full requests fail closed across every surface', () => {
   const cases = [
     classifyValidationPolicy([]),
-    classifyValidationPolicy([{ status: 'D', path: 'src/workbench/foo.ts' }]),
+    classifyValidationPolicy([{ status: 'D', path: 'src/workbench/foo.ts' }], { eventName: 'push' }),
+    classifyValidationPolicy([{ status: 'R100', path: 'src/workbench/renamed.ts', oldPath: 'src/a.ts' }], { eventName: 'push' }),
     classifyValidationPolicy([{ status: 'R100', path: 'src/workbench/renamed.ts' }]),
     classifyValidationPolicy(['README.md'], { requestedMode: 'full' }),
     classifyValidationPolicy(['README.md'], { eventName: 'workflow_dispatch' }),
@@ -360,25 +399,25 @@ test('empty, delete, rename, and explicit full requests fail closed across every
 })
 
 test('validation infrastructure changes exercise functional coverage without unrelated performance or packaging gates', () => {
-  for (const files of [
-    ['.github/workflows/quality-gate.yml'],
-    [{ status: 'R100', path: 'eslint.config.mjs' }],
-    ['scripts/select-quality-gate-profile.mjs'],
-    ['scripts/real-user-test-gates.mjs'],
-    ['scripts/check-test-waits.mjs'],
-    ['scripts/check-test-waits.node-test.mjs'],
-  ]) {
-    assert.deepEqual(surfaces(classifyValidationPolicy(files)), {
-      coreSmoke: true,
-      unit: 'full',
-      desktop: true,
-      journeys: true,
-      canvas: 'full',
-      performance: false,
-      package: false,
-      release: false,
-      failClosed: true,
-    })
+  const pullRequest = [['.github/workflows/quality-gate.yml'], ['scripts/select-quality-gate-profile.mjs'], ['scripts/real-user-test-gates.mjs']]
+  const contractsOnly = [[{ status: 'R100', path: 'eslint.config.mjs' }], ['vitest.config.ts'], ['scripts/check-test-waits.mjs'], ['scripts/check-test-waits.node-test.mjs']]
+  const expected = {
+    coreSmoke: true,
+    unit: 'full',
+    desktop: true,
+    journeys: true,
+    canvas: 'full',
+    performance: false,
+    package: false,
+    release: false,
+    failClosed: true,
+  }
+  for (const files of [...pullRequest, ...contractsOnly]) assert.deepEqual(surfaces(classifyValidationPolicy(files, { eventName: 'push' })), expected)
+  for (const files of pullRequest) assert.deepEqual(surfaces(classifyValidationPolicy(files)), expected)
+  // 合并请求上，静态检查和单测自己判得了的不开走查和画布；脚本和配置单测全跑，只改测试文件的跑相关的。
+  for (const files of contractsOnly) {
+    const unit = String(files[0].path ?? files[0]).includes('.node-test.') ? 'focused' : 'full'
+    assert.deepEqual(surfaces(classifyValidationPolicy(files)), { ...focusedOnly, unit })
   }
 })
 
@@ -484,6 +523,10 @@ test('GitHub output exposes every policy dimension with stable snake-case names'
     performance: 'false',
     package: 'true',
     visual: 'false',
+    popup: 'false',
+    orphan: 'false',
+    hooks: 'false',
+    evals: 'false',
     release: 'false',
     fail_closed: 'false',
     reason: 'electron:electron/preload.ts',
@@ -491,34 +534,143 @@ test('GitHub output exposes every policy dimension with stable snake-case names'
   })
 })
 
-// ---- 视觉道：设计实验室截图在 CI 的 macOS 机器上比对 ----
-test('any src change, lab infrastructure, or the visual gate itself selects the macOS visual lane', () => {
+// ---- 设计实验室画面对照（合并请求）；合入后那一遍它只带着短末行 ----
+test('合并请求：画面会读到的东西一改就开对照', () => {
   for (const file of [
     'src/workbench/timeline/TimelinePanel.tsx',
     'src/workbench/generationCanvas/nodes/render/nodeEmptyStateLayout.ts',
     'src/i18n/locales/onboardingProviders.ts',
     'src/theme/nomi-tokens.css',
+    'electron/shared/mainWindowSize.json',
+    'electron/productionRun/budgetLedger.ts',
     'tailwind.config.ts',
     'design-lab.html',
+    'public/fonts/mono.woff2',
+    'pnpm-lock.yaml',
+    // 界面把正文印出来的文档：分类器对别的文档仍然什么都不开
+    'docs/release-notes/v0.25.0.md',
+    // 对照自己，以及「哪种改动开哪几台」本身
     'tests/ux/design-lab/calibration.json',
-    'tests/ux/design-lab/__baselines__/settings/s-01.png',
-    'scripts/check-design-lab.mjs',
-    'scripts/design-lab-accept.mjs',
+    '.github/workflows/design-lab-pair.yml',
+    '.github/workflows/quality-gate.yml',
+    'scripts/validation-policy.mjs',
   ]) {
     assert.equal(classifyValidationPolicy([file]).visual, true, file)
   }
 })
 
-test('docs, electron-only, and unrelated validation infrastructure do not start the macOS visual lane', () => {
-  for (const file of ['README.md', 'docs/plan/x.md', 'electron/preload.ts', '.github/workflows/quality-gate.yml', 'scripts/validation-policy.mjs']) {
+test('合并请求：画面读不到的不开对照', () => {
+  for (const file of ['README.md', 'docs/plan/x.md', 'electron/preload.ts', 'src/ui/Button.test.tsx', 'tests/ux/design-lab/smoke.test.ts', 'src/workbench/README.md', 'marketing/site.css', '.github/workflows/nightly-walkthroughs.yml', 'scripts/check-design-lab.mjs']) {
     assert.equal(classifyValidationPolicy([file]).visual, false, file)
   }
 })
 
-test('fail-closed and explicit full validation include the visual lane', () => {
+test('package.json：只加检查命令不开对照；换依赖、或不知道改了什么，才全画', () => {
+  const pick = (entry) => classifyValidationPolicy([{ status: 'M', path: 'package.json', ...entry }]).visual
+  assert.equal(pick({ packagingUnchanged: true }), false)
+  assert.equal(pick({}), true)
+})
+
+test('认不出的改动和点名全跑都开对照；合入后那一遍按整个 src 认领，带着短末行', () => {
   assert.equal(classifyValidationPolicy([]).visual, true)
   assert.equal(classifyValidationPolicy(['src/a.tsx'], { requestedMode: 'full' }).visual, true)
   assert.equal(classifyValidationPolicy([{ status: 'R100', path: 'src/a.tsx' }]).visual, true)
+  for (const file of ['src/a.test.tsx', 'tests/ux/design-lab/README.md', 'scripts/check-design-lab.mjs']) assert.equal(classifyValidationPolicy([file], { eventName: 'push' }).orphan, true, file)
+  assert.equal(classifyValidationPolicy(['electron/preload.ts'], { eventName: 'push' }).orphan, false)
+})
+
+// ---- 只在碰到被看的东西时才开的三道：弹层几何普查 popup / 短末行 orphan / 钩子真入口 hooks ----
+const narrowed = (files, options) => {
+  const { popup, orphan, hooks } = classifyValidationPolicy(files, options)
+  return { popup, orphan, hooks }
+}
+
+test('合并请求：普通产品改动三道都不开，碰到被看的东西才开对应的那一道', () => {
+  const off = { popup: false, orphan: false, hooks: false }
+  for (const [file, on] of [
+    ['src/workbench/timeline/TimelinePanel.tsx', {}],
+    ['electron/agentLane/laneHost.mts', {}],
+    ['src/i18n/locales/onboardingProviders.ts', {}],
+    ['docs/plan/x.md', {}],
+    ['src/design/NomiSelect.test.tsx', {}], // 纯测试改不了弹层位置
+    ['src/design/overlays.tsx', { popup: true }],
+    ['src/workbench/settings/SettingsDialog.tsx', { popup: true }], // 11-29 普查真抓到的那次
+    ['pnpm-lock.yaml', { popup: true }], // 12-13 升画布库真抓到的那次
+    ['vite.config.ts', { popup: true }],
+    ['tests/ux/design-lab/popupGeometryTargets.mjs', { popup: true }],
+    ['scripts/e2e-shards.mjs', { popup: true }],
+    ['src/workbench/workbench.css', { popup: true, orphan: true }],
+    ['src/theme/nomiTheme.ts', { popup: true, orphan: true }],
+    ['src/design/unbalancedText.json', { popup: true, orphan: true }],
+    ['tests/ux/design-lab/design-lab.orphan-lines.spec.mjs', { orphan: true }],
+    ['scripts/lib/orphanLineProbe.mjs', { orphan: true, hooks: true }],
+    ['scripts/pre-push-contracts.node-test.mjs', { hooks: true }], // 它自己是测试文件，也要认
+    ['package.json', { hooks: true }],
+    // 改「哪种改动开哪几台」本身，三道都真跑一次
+    ['.github/workflows/quality-gate.yml', { popup: true, orphan: true, hooks: true }],
+    ['scripts/validation-policy.mjs', { popup: true, orphan: true, hooks: true }],
+  ]) assert.deepEqual(narrowed([file]), { ...off, ...on }, file)
+})
+
+test('规矩文字评测的演练：碰到它或它判分用的脚本才跑，合入主干那一遍带着；不跑时名单里真的没有它', () => {
+  const evals = (file, eventName) => classifyValidationPolicy([file], { eventName }).evals
+  for (const file of ['evals/t-text/arms.mjs', 'evals/t-text/tier2.node-test.mjs', 'scripts/pr-body-criteria.mjs', 'scripts/run-node-test-suites.mjs']) {
+    assert.equal(evals(file, 'pull_request'), true, file)
+    assert.equal(classifyValidationPolicy([file], { eventName: 'pull_request' }).unit, 'full', file)
+  }
+  for (const file of ['electron/preload.ts', 'src/workbench/timeline/TimelinePanel.tsx', 'docs/plan/x.md', 'scripts/validation-policy.mjs']) {
+    assert.equal(evals(file, 'pull_request'), false, file)
+    assert.equal(evals(file, 'push'), true, file)
+  }
+  // 判分脚本的 import 现读，不手抄：evals 多引用一份仓库脚本而没登记，这里红。
+  const repoRoot = path.resolve(import.meta.dirname, '..')
+  const dir = path.join(repoRoot, 'evals/t-text')
+  const imported = fs.readdirSync(dir).filter((name) => name.endsWith('.mjs')).flatMap((name) =>
+    [...fs.readFileSync(path.join(dir, name), 'utf8').matchAll(/^import .* from '\.\.\/\.\.\/(scripts\/[^']+)'/gm)].map((match) => match[1]))
+  assert.ok(imported.length >= 3, '一份都没读到：写法变了')
+  for (const file of new Set(imported)) if (file !== 'scripts/_test-temp.mjs') assert.equal(evals(file, 'pull_request'), true, file)
+  const list = (value) => execFileSync(process.execPath, ['scripts/run-node-test-suites.mjs', '--list'], { cwd: repoRoot, encoding: 'utf8', env: { ...process.env, NOMI_EVAL_REHEARSAL: value } }).trim().split('\n')
+  const all = list('true')
+  assert.ok(all.some((file) => file.startsWith('evals/t-text/')))
+  assert.deepEqual(list('false'), all.filter((file) => !file.startsWith('evals/t-text/')))
+})
+
+test('合入主干那一遍不收窄：三道按收窄之前的规矩开，认不出的改动全开', () => {
+  for (const eventName of ['push', 'merge_group']) {
+    for (const file of ['docs/plan/x.md', 'src/workbench/timeline/TimelinePanel.tsx', 'electron/preload.ts', 'src/workbench/generationCanvas/components/CanvasArrivalHint.tsx', 'scripts/check-file-sizes.mjs']) {
+      const result = classifyValidationPolicy([file], { eventName })
+      assert.equal(result.hooks, true, file)
+      assert.equal(result.orphan, result.visual, file)
+      assert.equal(result.popup, result.desktop || result.journeys || result.canvas === 'critical', file)
+    }
+  }
+  for (const result of [classifyValidationPolicy([]), classifyValidationPolicy([{ status: 'D', path: 'src/a.tsx' }], { eventName: 'push' }), classifyValidationPolicy(['new-root/x.js'])]) {
+    assert.deepEqual([result.popup, result.orphan, result.hooks], [true, true, true])
+  }
+})
+
+test('钩子真入口测试读到的每个文件都会叫醒它（import 闭包现读，不手抄）', () => {
+  const root = fileURLToPath(new URL('..', import.meta.url))
+  const files = [...implementationFiles(['scripts/pre-push-contracts.node-test.mjs'], root)]
+  assert.ok(files.includes('scripts/pre-push-contracts.mjs') && files.length > 30, '闭包空了，下面的断言等于没做')
+  assert.deepEqual(files.filter((file) => !classifyValidationPolicy([file]).hooks), [])
+  // 不是 import、但测试运行时真读的。
+  for (const file of ['package.json', 'scripts/git-hooks.json', 'scripts/install-git-hooks.cjs', 'scripts/vocabularies-baseline.json', 'docs/engineering/supply-chain-pins.json']) {
+    assert.ok(fs.existsSync(path.join(root, file)), file)
+    assert.equal(classifyValidationPolicy([file]).hooks, true, file)
+  }
+})
+
+test('只有静态检查读的清单不让合并请求开全套；主干照旧全开，混了产品改动就按产品改动算', () => {
+  for (const file of ['eslint-suppressions.json', 'dependency-exceptions.json', '.dependency-cruiser.mjs', 'site-demo.html', '.github/pull_request_template.md', '.github/dependabot.yml']) {
+    assert.deepEqual(surfaces(classifyValidationPolicy([file])), focusedOnly, file)
+    assert.equal(classifyValidationPolicy([file], { eventName: 'push' }).failClosed, true, file)
+  }
+  assert.equal(classifyValidationPolicy(['eslint-suppressions.json', 'electron/preload.ts']).unit, 'full')
+  assert.equal(classifyValidationPolicy(['eslint-suppressions.json', 'new-root/x.js']).failClosed, true)
+  // 样式配置挪得动每一屏：弹层位置、短末行、画面对照照开，不拖上打包和画布性能。
+  const style = classifyValidationPolicy(['tailwind.config.ts'])
+  assert.deepEqual([style.popup, style.orphan, style.visual, style.package, style.performance, style.failClosed], [true, true, true, false, false, false])
 })
 
 // ---- 画布显示归属：谁决定画布上显示什么，改了它就必须跑 full 画布验收 ----
@@ -598,13 +750,16 @@ test('画布显示相关概念在概念登记（docs/engineering/concept-owners/
 // 2026-10-02（复盘 fixes 行 52、133）：认不出的路径默认跑全量，不再悄悄落进 focused。
 test('认不出的路径 fail-closed 到全量；认得出的孤立改动仍是 focused', () => {
   for (const file of ['build/entitlements.mac.plist', 'patches/some-dep.patch', 'resources/ffmpeg.bin', 'wrangler.json', 'brand-new-root/thing.ts']) {
-    const policy = classifyValidationPolicy([file])
+    const policy = classifyValidationPolicy([file], { eventName: file.startsWith('brand') || file.startsWith('resources') ? 'pull_request' : 'push' })
     assert.equal(policy.failClosed, true, file)
     assert.equal(policy.unit, 'full', file)
     assert.match(policy.reason, /^unrecognized_path_fail_closed:/, file)
   }
   // 掺在认得出的文件里也一样：整份 diff 里只要有一个认不出的就升档。
-  assert.equal(classifyValidationPolicy(['src/utils/foo.ts', 'build/x.plist']).failClosed, true)
+  assert.equal(classifyValidationPolicy(['src/utils/foo.ts', 'resources/x.bin']).failClosed, true)
+  // 官网的东西合并请求上不开桌面那几台，官网照样重建。
+  assert.equal(classifyValidationPolicy(['marketing-docs/src/styles/nomi.css']).desktop, false)
+  assert.equal(shouldRunSiteDeployRebuild(['marketing-docs/src/styles/nomi.css']), true)
   // 认得出的孤立改动不受影响
   const isolated = classifyValidationPolicy(['src/utils/foo.ts'])
   assert.equal(isolated.failClosed, false)
@@ -640,7 +795,7 @@ test('telemetry and update PRs require the same blocking walks that Linux runs',
 function selectsTextBrainRehearsal(files) {
   return classifyValidationPolicy(files).journeys && selectJourneys(REAL_USER_TEST_MANIFEST).some(
     ({ command, provider }) => provider.loopback.state === 'loopback' && command.command === 'node'
-      && command.args[0] === 'tests/ux/apimart-text-brains.rehearsal.walk.mjs',
+      && command.args[0] === 'tests/ux/apimart-text-brains-real.rehearsal.walk.mjs',
   )
 }
 
@@ -654,7 +809,7 @@ test('#2060 protocol, catalog and request mapping changes select the text-brain 
   for (const file of [
     ...changes, 'electron/ai/vendorModelConnection.ts', 'electron/agentLane/laneModelProvider.mts',
     'electron/shared/agentLane/laneModelConfig.ts', 'electron/providerAdapter/validator.ts',
-    'tests/ux/apimart-text-brains.rehearsal.walk.mjs', 'tests/ux/agent-runtime-fixture.mjs', 'tests/ux/_apimartTextChecks.mjs',
+    'tests/ux/apimart-text-brains-real.rehearsal.walk.mjs', 'tests/ux/agent-runtime-fixture.mjs', 'tests/ux/_apimartTextChecks.mjs',
   ]) assert.ok(selectsTextBrainRehearsal([file]), file)
 })
 
@@ -704,7 +859,6 @@ test('pure test files and colocated non-runtime markdown stay on focused unit wi
   }
   // Instrument/harness overrides, agent-runtime suites, and shipped runtime skill/prompt markdown stay protected.
   assert.equal(classifyValidationPolicy(['tests/ux/design-lab/README.md']).visual, true)
-  assert.equal(classifyValidationPolicy(['tests/ux/design-lab/smoke.test.ts']).visual, true)
   assert.equal(classifyValidationPolicy(['tests/ux/packaged-mcp-smoke.test.mjs']).package, true)
   assert.equal(classifyValidationPolicy(['tests/ux/canvas-performance-benchmark.test.mjs']).performance, true)
   assert.equal(classifyValidationPolicy(['skills/model-integration/SKILL.md']).journeys, true)

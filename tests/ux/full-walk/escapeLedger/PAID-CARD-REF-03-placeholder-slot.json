@@ -25,7 +25,6 @@
     "1541e6d7f",
     "d1b66a8bd"
   ],
-  "rootCauseContract": "docs/fixes/2026-10-07-spend-card-references-one-owner.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "electron/parity/draftNodeSendParity.test.ts"

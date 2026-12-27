@@ -79,17 +79,20 @@ function partsOf(reply: Extract<FixtureReply, { type: 'text' | 'tool' | 'message
   return reply.calls.map((call) => ({ type: 'toolCall' as const, id: call.id, name: call.name, arguments: call.arguments }));
 }
 
-/** A real HTTP endpoint: only the remote model is simulated, never the SDK loop. */
-export async function createHttpFixture(initialReplies: FixtureReply[] = []) {
+/**
+ * A real HTTP endpoint: only the remote model is simulated, never the SDK loop.
+ * 给一个函数 = 看着请求现答（几十轮的长对话，谁先谁后由 pi 说了算，排不成一张死单子）。
+ */
+export async function createHttpFixture(scripted: FixtureReply[] | ((request: CapturedRequest) => FixtureReply) = []) {
   const requests: CapturedRequest[] = [];
-  const replies = [...initialReplies];
+  const replies = typeof scripted === 'function' ? [] : [...scripted];
   const server = createServer(async (request, response) => {
     const chunks: Buffer[] = [];
     for await (const chunk of request) chunks.push(Buffer.from(chunk));
     const raw = Buffer.concat(chunks).toString('utf8');
     const body = JSON.parse(raw) as Record<string, unknown>;
     requests.push({ method: request.method ?? '', path: request.url ?? '', headers: request.headers, body, raw });
-    let reply = replies.shift();
+    let reply = typeof scripted === 'function' ? scripted(requests.at(-1)!) : replies.shift();
     while (reply?.type === 'deferred') reply = await reply.beforeReply();
     if (!reply || reply.type === 'error') {
       response.writeHead(reply?.status ?? 500, { 'content-type': 'application/json' });
@@ -232,6 +235,8 @@ export async function createHttpFixture(initialReplies: FixtureReply[] = []) {
     for (const delta of deltas) {
       send({ id: 'chatcmpl-fixture', object: 'chat.completion.chunk', created: 1,
         model: body.model, choices: [{ index: 0, delta, finish_reason: null }] });
+      // 真上游的两段字之间有间隔；同一刻全到，流式就只剩最后一帧。
+      if (deltas.length > 1) await new Promise((resolve) => setTimeout(resolve, 5));
     }
     await reply.beforeFinish?.();
     send({ id: 'chatcmpl-fixture', object: 'chat.completion.chunk', created: 1,

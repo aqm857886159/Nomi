@@ -132,14 +132,14 @@ try {
       if (state === 'cp-t-panel-flat') {
         check(`board:ComposerParams/composer.shell · 生成框宽 ${NODE_COMPOSER_WIDTH} · ${tag}`, f.cardWidth === NODE_COMPOSER_WIDTH, String(f.cardWidth))
         check(`board:ComposerParams/composer.prompt · ${tag}`, f.prompt === 1)
-        check(`board:ComposerParams/composer.refs · 点选 + 添加两颗 · ${tag}`, f.refEntries >= 2, String(f.refEntries))
+        check(`board:ComposerParams/composer.refs · 只有「+」一颗 · ${tag}`, f.refEntries === 1, String(f.refEntries))
         check(`board:ComposerParams/bar.model · ${tag}`, /Seedance 2\.5/.test(f.model ?? ''), String(f.model))
         const modeText = (await page.evaluate((label) => document.querySelector(`[data-node-composer-footer] button[aria-label="${label}"]`)?.textContent?.trim() ?? null, t('generationCommon.modeMenu.heading')))
         check(`board:ComposerParams/bar.mode · 没放输入写文生视频 · ${tag}`, modeText === t('generationCommon.modeMenu.name.text'), String(modeText))
         // 600 宽：中文三个值都在（560 时差 6 像素会少比例）；英文按便签 T5「720p · 5s」和今天一样，至少两个值。
         const parts = (f.summary?.text ?? '').split(' · ').filter(Boolean)
         check(`board:ComposerParams/bar.params · 600 宽中文三个值都在、英文至少两个 · ${tag}`, Boolean(f.summary) && parts.length >= (lang === 'zh' ? 3 : 2), JSON.stringify(f.summary))
-        check(`board:ComposerParams/bar.tools · 提示词三颗 · ${tag}`, f.tools === 3, String(f.tools))
+        check(`board:ComposerParams/bar.tools · 提示词四颗（@ 效果 翻译 优化） · ${tag}`, f.tools === 4, String(f.tools))
         check(`board:ComposerParams/bar.send · ${tag}`, f.send === 1, String(f.send))
         check(`board:ComposerParams/bar.advanced · 底栏里、读屏名「高级设置」、没改动时不带点 · ${tag}`, Boolean(f.toggle) && f.toggle.inFooter && f.toggle.label === t('generationCommon.parameters.advanced') && !f.toggle.changed, JSON.stringify(f.toggle))
         check(`board:ComposerParams/params.panel · 全摊开（4 项、不滚、没有五类）· ${tag}`, Boolean(f.panel) && f.panel.rows === 4 && f.panel.scrolls === false && !(f.panel.keys ?? []).some((key) => ADVANCED_KEYS.has(key)), JSON.stringify(f.panel && { rows: f.panel.rows, keys: f.panel.keys, scrolls: f.panel.scrolls }))

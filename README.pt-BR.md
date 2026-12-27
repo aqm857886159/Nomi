@@ -265,7 +265,7 @@ Encontrou um bug? O código é aberto — envie o erro e o [prompt de correção
 
 ## Desenvolvedores
 
-Requer Node.js 22+ e pnpm.
+Requer Node.js 24.15+ e pnpm.
 
 ```bash
 git clone https://github.com/aqm857886159/Nomi.git

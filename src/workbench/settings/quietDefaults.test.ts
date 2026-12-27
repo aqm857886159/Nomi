@@ -28,7 +28,7 @@ describe('DC24 quiet defaults preserve actionable boundaries', () => {
     // 点它 = 切到同模型能收参考图的模式再放（ShotReferenceStrip），不再挂「不吃参考 · 切…可挂参考」整句。
     const code = source('creation/storyboard/shotRow/ShotReferenceStrip.tsx')
     expect(code).not.toContain('storyboardEditor.row.noRefAccepted')
-    expect(code).toContain('imageReferenceMode(')
+    expect(code).toContain('modeTakingReferences(')
   })
 
   it('keeps selected gestures and shared permissions, removes repeated teaching', () => {

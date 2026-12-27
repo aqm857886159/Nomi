@@ -1,0 +1,50 @@
+{
+  "aliasBoundInput": {
+    "operation": "apply_edit_plan"
+  },
+  "alsoCovers": null,
+  "contractId": "timeline.write",
+  "description": "Replace a clip's source media or source offset, keeping position, length and framing.",
+  "effect": "reversible_local",
+  "effectGroups": null,
+  "examples": [],
+  "execution": {
+    "timeoutMs": 60000
+  },
+  "internalGroup": "timeline",
+  "mcpTransportFields": null,
+  "name": "swap_clip_media",
+  "nextAction": "none",
+  "profileReason": "headlessHost",
+  "profiles": [
+    "internal"
+  ],
+  "promptGuidelines": [
+    "Use integer frames at the timeline fps for all positions and durations."
+  ],
+  "promptSnippet": "Replace a clip's source media or source offset, keeping position, length and framing.",
+  "publishedJsonSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "clipId": {
+        "description": "Target",
+        "pattern": "\\S",
+        "type": "string"
+      },
+      "sourceId": {
+        "description": "Shot, shot:version or asset id",
+        "pattern": "\\S",
+        "type": "string"
+      },
+      "sourceStartFrame": {
+        "description": "Start frame (default 0)",
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "clipId"
+    ],
+    "type": "object"
+  }
+}

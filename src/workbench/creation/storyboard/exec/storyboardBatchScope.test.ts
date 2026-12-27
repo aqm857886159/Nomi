@@ -7,6 +7,8 @@ import { useGenerationCanvasStore } from '../../../generationCanvas/store/genera
 import { useGenerationQueueStore } from '../../../generationCanvas/runner/generationQueueStore'
 import { useSpendConfirmStore } from '../../../generationCanvas/spend/spendConfirm'
 import { useWorkbenchStore } from '../../../workbenchStore'
+import { useToastStore } from '../../../../ui/toast'
+import i18n from '../../../../i18n'
 import { withCanvasGestureContext, type CanvasGestureContext } from '../../../generationCanvas/events/canvasGestureContext'
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from '../../../project/projectSessionTestHarness'
 import type { GenerationCanvasNode, GenerationNodeResult } from '../../../generationCanvas/model/generationCanvasTypes'
@@ -119,13 +121,29 @@ it('定了妆的参考卡不进分镜批量卡（定妆规则行为不变）', a
   expect(anchorRows()).toEqual(['anchor:castle'])
 })
 
-// 已知问题（现状钉住，另做）：参考卡成员按 anchorIds 算；这一镜提示词里没提它的名字时，它出图后自动引用不会把它绑进任何一镜
-// （storyboardAutoReference 按名字补），所以这一份钱白花。改法另议，这里只钉住今天的行为，改了这条会红、提醒去看待办。
-it('已知问题：anchorIds 里有、提示词没提名字的参考卡仍被列进批量卡（出图后不会被绑进任何一镜）', async () => {
+// 方案的 anchorIds 里写着、提示词却没提它名字的卡，出了图也不会被绑进任何一镜（storyboardAutoReference 按名字补），
+// 以前照样列进批量卡、照样扣钱。现在卡上只有随后真用得上的那几张。
+it('没有哪一镜用得上的参考卡不进批量卡：不出图、不扣钱（anchorIds 里写着也一样）', async () => {
   const current = twoAnchors('Hero stands alone in a field')
   seed(current)
   await runStoryboardBatch(context(current), rowsOf(current))
-  expect(anchorRows()).toEqual(['anchor:hero', 'anchor:castle'])
+  expect(anchorRows()).toEqual(['anchor:hero'])
+})
+
+// 钱花了、结果没取回的参考卡：这批镜头用得上的那张说「重发前请在画布上确认」，用不上的那张一个字不提。
+it('没取回结果的参考卡：用得上的说一次要先确认，用不上的不算进去；两张都不上卡', async () => {
+  const push = vi.spyOn(useToastStore.getState(), 'push')
+  const current = twoAnchors('Hero stands alone in a field')
+  seed(current)
+  anchorNode('hero', {})
+  anchorNode('castle', {})
+  const paid = useGenerationCanvasStore.getState().nodes.map(node => ({ nodeId: node.id, runId: `canvas-${node.id}`, runRecordId: node.id, startedAt: 1, reason: 'unretrieved', hasTaskId: true, jobId: node.id }))
+  calls.open.mockResolvedValue(paid)
+  useSpendConfirmStore.setState({ requestConfirm: async (request: { planRows?: readonly PlanRow[] }) => { cards.push(request); return true } })
+  await runStoryboardBatch(context(current), rowsOf(current))
+  expect(cards.flatMap(card => card.planRows ?? []).map(row => row.id)).toEqual(['shot:shot-1'])
+  expect(push.mock.calls.map(([note]) => note.message)).toEqual([i18n.t('generationCommon.batchPlan.confirmResend', { count: 1 })])
+  expect(calls.execute).not.toHaveBeenCalled()
 })
 
 // 分镜方案「生成未生成的 N 镜」卡上的预估（0.26 体检 M2）：卡上每一行都带着它要问的价（参考卡、镜头都按随后真发的草稿问），

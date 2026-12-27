@@ -3,12 +3,16 @@
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { ProductionShotRead } from '../../generationCanvas/nodes/productionShotCorner'
 
-const seen = vi.hoisted(() => ({ reveal: vi.fn(), modelLabelCalls: 0, catalogReady: true, productionState: null as { phase: 'awaiting_confirmation' } | null }))
+const seen = vi.hoisted(() => ({ reveal: vi.fn(), modelLabelCalls: 0, catalogReady: true }))
+const shot = vi.hoisted<{ state: ProductionShotRead['state'] }>(() => ({ state: null }))
 vi.mock('./revealNodeFromChat', () => ({ revealNodeFromChat: seen.reveal, returnToChat: vi.fn() }))
 vi.mock('../../generationCanvas/nodes/productionShotCorner', async (original) => ({
   ...await original<typeof import('../../generationCanvas/nodes/productionShotCorner')>(),
-  useProductionShotState: () => ({ runId: seen.productionState ? 'run-1' : null, projectId: seen.productionState ? 'project-1' : null, state: seen.productionState }),
+  useProductionShotState: (_node: GenerationCanvasNode | undefined): ProductionShotRead => ({
+    runId: shot.state ? 'run-1' : null, projectId: shot.state ? 'project-1' : null, state: shot.state,
+  }),
 }))
 // 模型显示名读目录（异步）；这里换成同步桩（`catalogReady` 模拟「目录晚到」），顺便数一个指向元素渲染了几次（每渲染一次读一次）。
 vi.mock('../../generation/list/generationListModelLabels', () => ({
@@ -73,7 +77,7 @@ beforeEach(async () => {
   seen.reveal.mockReset()
   seen.modelLabelCalls = 0
   seen.catalogReady = true
-  seen.productionState = null
+  shot.state = null
   seed([video('n1'), video('n2'), video('tall', { meta: { modelKey: 'seedance-2', aspect_ratio: '9:16', duration: 5, resolution: '480p' } })])
   useNodeExternalHighlightStore.setState({ hoverNodeId: null, claims: [] })
 })
@@ -112,7 +116,7 @@ describe('NodePointer · one face read from the node', () => {
   })
 
   it('single-card waiting state does not repeat the card-level awaiting-confirmation label', () => {
-    seen.productionState = { phase: 'awaiting_confirmation' }
+    shot.state = { phase: 'awaiting_confirmation' }
     const markup = renderToStaticMarkup(<NodePointer subject={{ nodeId: 'n1' }} suppressAwaitingConfirmation />)
     expect(markup).not.toContain('data-node-pointer-status')
   })
@@ -188,7 +192,7 @@ describe('NodePointer · deleted only on an explicit fact (board D4)', () => {
     ['en', 'removed', 'generationCommon.production.canvasLanding.removedNotGenerated'],
   ] as const)('receipt row keeps exact production phase copy (%s · %s)', async (locale, phase, expectedKey) => {
     await i18n.changeLanguage(locale)
-    seen.productionState = { phase }
+    shot.state = { phase }
     seed([{ ...video('prod-shot'), status: 'idle' }])
     const row = renderToStaticMarkup(<NodePointer subject={{ nodeId: 'prod-shot' }} density="row" rowDetail="receipt" />)
     expect(row).toContain(`data-node-pointer-detail="">${i18n.t(expectedKey)}<`)
@@ -588,7 +592,7 @@ describe('NodePointer · one thing in the middle of the thumbnail', () => {
   })
 
   it('a host status word (not sent yet) is a capsule that replaces the icon, not a second thing on top of it', () => {
-    seen.productionState = { phase: 'awaiting_confirmation' }
+    shot.state = { phase: 'awaiting_confirmation' }
     const markup = renderToStaticMarkup(<NodePointer subject={{ nodeId: 'n1', hostStatus: 'not-sent-yet' }} frame="cell" suppressAwaitingConfirmation />)
     expect(markup).toContain('not-sent-yet')
     expect(centersOf(markup)).toEqual(['status'])

@@ -56,8 +56,9 @@ function unlinkLink(link) {
  * @param {string} input.gate 门岗脚本的仓库相对路径
  * @param {string[]} [input.shareDirs] 顶层目录名：门岗只当**数据**读、不执行里面的代码，也不会变异它——这些目录整个 junction 过去不复制
  *   （复制 src / tests 要多花 20 多秒）。变异目标落在这里面会被 copyPathOf 拒绝。
+ * @param {string[]} [input.copyDirs] 没有代码、但门岗会写或用例要改的目录（仓库相对路径）：真复制，不 junction，不然写的是真实仓库。
  */
-export function createGateMutationHarness({ gate, shareDirs = [] }) {
+export function createGateMutationHarness({ gate, shareDirs = [], copyDirs = [] }) {
   let copyRoot = null
   const links = []
 
@@ -75,7 +76,8 @@ export function createGateMutationHarness({ gate, shareDirs = [] }) {
     for (const [name, child] of node.dirs) {
       const source = path.join(realDir, name)
       const target = path.join(copyDir, name)
-      if (child.hasCode && !(node.isRoot && shareDirs.includes(name))) plan(child, source, target)
+      const copied = copyDirs.includes(path.relative(repoRoot, source).split(path.sep).join('/'))
+      if (copied || (child.hasCode && !(node.isRoot && shareDirs.includes(name)))) plan(child, source, target)
       else {
         fs.symlinkSync(source, target, 'junction')
         links.push(target)
@@ -105,12 +107,12 @@ export function createGateMutationHarness({ gate, shareDirs = [] }) {
     return full
   }
 
-  function runGate() {
+  function runGate(args = []) {
     const root = ensureCopy()
     try {
       // 不经 pnpm：Windows 上 pnpm 是 pnpm.cmd，execFileSync('pnpm') 直接 ENOENT（输出为空，门岗自检于是在 Windows 上全红）。
       // 用当前 node + tsx 的 --import，与 `pnpm exec tsx <脚本>` 同一加载器，平台无关。
-      execFileSync(process.execPath, ['--import', 'tsx', path.join(root, gate)], { cwd: root, encoding: 'utf8', stdio: 'pipe' })
+      execFileSync(process.execPath, ['--import', 'tsx', path.join(root, gate), ...args], { cwd: root, encoding: 'utf8', stdio: 'pipe' })
       return { red: false, output: '' }
     } catch (error) {
       return { red: true, output: `${error.stdout ?? ''}${error.stderr ?? ''}` }

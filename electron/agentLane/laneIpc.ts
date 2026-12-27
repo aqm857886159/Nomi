@@ -216,7 +216,14 @@ export function registerAgentLaneIpc(dependencies: LaneIpcDependencies): LaneIpc
           void settled.catch(() => undefined)
           return command.kind === 'prompt' ? await Promise.race([accepted, settled]) : await settled
         })
-      } else execution = owner.workspace.execute(command, { expectedConversation })
+      } else {
+        // 只翻看着的旧对话手里没有模型：先照发一句话那样接上。整理本身不占着输入队列，这时说的话照样排得进来。
+        if (command.kind === 'compact') {
+          await serializeInput(() => dependencies.configure(event, wire, owner.workspace))
+          assertCurrent()
+        }
+        execution = owner.workspace.execute(command, { expectedConversation })
+      }
       const outcome = await execution
       return { ok: true as const, ...outcome,
         ...(outcome.restoredInput

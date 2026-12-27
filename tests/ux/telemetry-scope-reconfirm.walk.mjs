@@ -4,6 +4,7 @@
 //   ③ 经真 IPC 投一份合法的 perf.session.summary：确认前 queued=false；
 //   ④ 点「同意新增」→ 设置视图的 scopeVersion 升到 2；再投同一份 → queued=true，待发摘要里出现这个事件；
 //   ⑤ 重载后卡不再出现。
+// 同一张卡的另一头也在这里量：从没问过的新用户，空白首屏不弹；第一次生成成功之后才弹；同意后重载不再弹。
 // 用法：先 pnpm run build；node tests/ux/telemetry-scope-reconfirm.walk.mjs
 //       EVIDENCE_DIR=<目录> 指定截图落点
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
@@ -24,11 +25,63 @@ process.env.EVIDENCE_DIR = evidenceDir
 const PERF_PROPS = { interactionP75: '100-200', interactionP95: '200-500', longFramesPerMin: '1-3', longestFrame: '100-250', observedMinutes: '5-30', page: 'generation', nodes: '21-100', imageNodes: '1-20', generating: false, cpuCores: '5-8', memoryGb: '8plus' }
 const LOCALES = ['zh-CN', 'en']
 
+const CJK = /[㐀-鿿]/
+const SEEN = { 'nomi:splash:v1': 'seen', 'nomi:journey-tour:v1': 'seen', 'nomi:canvas-gesture-hint:v1': 'seen' }
+
+/** 从没问过的新用户：什么时候问、问的话说全没有、答过还会不会再问。 */
+async function firstAsk(locale) {
+  const dir = path.join(tempRoot, `${locale}-new-user`)
+  const settingsDir = path.join(dir, 'settings')
+  fs.mkdirSync(settingsDir, { recursive: true })
+  const fixture = await createAgentRuntimeFixture({ rootDir: repoRoot, settingsDir })
+  let close
+  try {
+    let win
+    ;({ close, win } = await launchNomiApp({
+      name: `consent-first-ask-${locale}`,
+      userDataDir: path.join(dir, 'user-data'),
+      settingsDir,
+      projectsDir: path.join(dir, 'projects'),
+      env: { NOMI_TEST_NETWORK_GUARD: '1' },
+      initialLocalStorage: { 'nomi:locale:v1': locale, ...SEEN },
+    }))
+    await createBlankProject(win)
+    await ensureAgentPanelOpen(win)
+    const card = win.locator(AGENT_PANEL).locator('[data-v4-block="consent"]')
+    await expectAbsent(card, {
+      provenBy: await proveProbe(win.locator(AGENT_PANEL).locator('[data-v4-block="empty"]'), '空白项目的 Agent 面板已经画出来'),
+      message: '全新空白首屏不该立即弹出同意卡',
+    })
+    await win.evaluate(() => {
+      localStorage.setItem('nomi:checklist:v1', JSON.stringify({ model: false, storyboard: false, generated: true, exported: false }))
+      window.dispatchEvent(new StorageEvent('storage', { key: 'nomi:checklist:v1' }))
+    })
+    const proof = await proveProbe(card, '第一次生成成功之后，新用户看到同意卡')
+    const cardText = await card.innerText()
+    expect(cardText, '同意卡要写清收集什么').toContain(uiText(locale, 'agentPanelV4.consent.collects'))
+    if (locale === 'en') expect(CJK.test(cardText), `英文同意卡里混了中文：${cardText}`).toBe(false)
+    await screenshotSettled(card, { path: path.join(evidenceDir, `${locale}-first-ask-card.png`) })
+    await card.locator('[data-v4-consent-accept]').click()
+    await expect.poll(async () => (await win.evaluate(() => window.nomiDesktop.settings.telemetry.get())).enabled, { timeout: DEFAULT_TIMEOUT_MS }).toBe(true)
+    await win.reload()
+    await ensureAgentPanelOpen(win)
+    await expect(win.locator(AGENT_PANEL).locator('[data-v4-block="empty"]')).toBeVisible()
+    await expectAbsent(card, { provenBy: proof, message: '已同意的用户又被弹了同意卡' })
+  } finally {
+    try {
+      await close?.()
+    } finally {
+      await fixture.close()
+    }
+  }
+}
+
 let failed = null
 for (const locale of LOCALES) {
   let close
   let fixture
   try {
+    await firstAsk(locale)
     const dir = path.join(tempRoot, locale)
     const settingsDir = path.join(dir, 'settings')
     fs.mkdirSync(settingsDir, { recursive: true })
@@ -47,9 +100,7 @@ for (const locale of LOCALES) {
         'nomi:locale:v1': locale,
         'nomi:agent-consent-asked:v1': 'asked',
         'nomi:agent-consent-scope-asked:v2': 'asked',
-        'nomi:splash:v1': 'seen',
-        'nomi:journey-tour:v1': 'seen',
-        'nomi:canvas-gesture-hint:v1': 'seen',
+        ...SEEN,
       },
     }))
     await win.waitForFunction(() => Boolean(window.nomiDesktop?.settings?.telemetry))

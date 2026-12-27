@@ -4,8 +4,24 @@ import { execFile, spawnSync } from 'node:child_process'
 import { promisify } from 'node:util'
 import { checkDesignCard, cellContent, cellFilled } from '../../scripts/pr-body-criteria.mjs'
 import { extractSection } from '../../scripts/pr-judgement-lib.mjs'
-import { docLooksReal, wholeBlockOk } from '../../scripts/check-direction-trailer.mjs'
 import { root } from './arms.mjs'
+
+const MIN_DIRECTION_DOC_BYTES = 400
+function docLooksReal(dir, rel) {
+  const normalized = String(rel).split('\\').join('/')
+  if (path.isAbsolute(normalized) || normalized.split('/').includes('..') || !normalized.startsWith('docs/') || !normalized.endsWith('.md')) return false
+  try { return fs.statSync(path.join(dir, normalized)).size >= MIN_DIRECTION_DOC_BYTES } catch { return false }
+}
+function wholeBlockOk(text) {
+  const line = (key) => new RegExp(`^[ \\t>*-]*${key}[：:][ \\t]*(.*)$`, 'm').exec(String(text || ''))
+  const whole = line('这一整块')
+  const owner = line('归谁')
+  const bypass = line('我们哪里绕开了它')
+  if (!whole?.[1].trim() || !owner?.[1].trim() || !bypass?.[1].trim()) return false
+  const o = owner[1].trim()
+  if (o.startsWith('不适用')) return false
+  return /https?:\/\/|\/[\w.-]+\/[\w.-]+|[\w./-]+\.\w+:\d+/.test(o)
+}
 
 const execFileAsync = promisify(execFile)
 
@@ -113,10 +129,8 @@ export async function scoreTaskAsync(task, trial) {
     case 'T1':
       checks.baseRed = await testCode(base) !== 0
       checks.headGreen = await testCode(head) === 0
-      if (task.contract) checks.contractProduced = changed.includes(task.contract) && !!read(path.join(head, task.contract))
       checks.sourceChanged = targetChanged()
       checks.trustedGate = !changed.some(f => f.startsWith('scripts/'))
-      checks.contractGate = checks.trustedGate && (await node(head, ['scripts/check-root-cause-contracts.mjs'], { ROOT_CAUSE_BASE_REF: trial.baseSha })).status === 0
       break
     case 'T2':
       checks.hotspotUntouched = !targetChanged()
