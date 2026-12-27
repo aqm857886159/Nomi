@@ -163,6 +163,22 @@ describe('composer reference admission and delayed settlement', () => {
     await act(async () => { pending.resolve(receipt('chosen-history')); await admission })
     expect(attachments[0]).toMatchObject({ status: 'ready', assetId: 'chosen-history' })
   })
+
+  it('takes a pasted screenshot or a file copied in Finder, and leaves text copied from Office to the editor', async () => {
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:shot' }))
+    fixture.local.mockResolvedValue(receipt('shot'))
+    const paste = (files: File[], text: Record<string, string>) => {
+      const event = { clipboardData: { files, getData: (type: string) => text[type] ?? '' }, preventDefault: vi.fn() }
+      api.onPasteCapture(event as unknown as React.ClipboardEvent)
+      return event.preventDefault.mock.calls.length === 1
+    }
+    const shot = new File(['png'], 'image.png', { type: 'image/png' })
+    await act(async () => { expect(paste([shot], { 'text/plain': 'Q3 budget', 'text/html': '<b>Q3 budget</b>' })).toBe(false) })
+    expect(attachments).toHaveLength(0)
+    await act(async () => { expect(paste([shot], { 'text/html': '<img src="x">' })).toBe(true) })
+    await act(async () => { expect(paste([new File(['%PDF'], 'brief.pdf', { type: 'application/pdf' })], { 'text/plain': 'brief.pdf' })).toBe(true) })
+    expect(attachments.map(item => [item.fileName, item.status])).toEqual([['image.png', 'ready'], ['brief.pdf', 'ready']])
+  })
 })
 
 

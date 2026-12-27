@@ -129,6 +129,10 @@ export type AgentPanelV4ComposerProps = {
   onEmptyEnter?: () => void
   onStop?: () => void
   onAddFile?: () => void
+  /** 贴进来的是文件时由容器收走（它才知道附件住哪）。 */
+  onPasteCapture?: React.ClipboardEventHandler<HTMLElement>
+  /** 有文件正拖在助手面板上：松手会放进这个框。 */
+  dropping?: boolean
   onAddReference?: () => void
   /** 模型钮上显示的文字。没选模型时由调用方给「去选模型」一类的实话，不写死型号。 */
   modelLabel?: string
@@ -182,6 +186,8 @@ export function AgentPanelV4Composer({
   onEmptyEnter,
   onStop,
   onAddFile,
+  onPasteCapture,
+  dropping = false,
   onAddReference,
   modelLabel,
   modelIcon,
@@ -286,11 +292,14 @@ export function AgentPanelV4Composer({
         focused && 'border-nomi-ink-40',
         dock && 'shadow-nomi-lg',
         card && 'rounded-nomi-lg border-0 bg-nomi-ink-05',
+        dropping && 'ring-2 ring-nomi-ink-30',
       )}
       style={card ? { maxHeight: cap } : { minHeight: height, maxHeight: cap }}
       data-v4-block="composer"
       data-board="slash.agent.enter-guard"
       {...TEXT_ACTION_INTENT_PROPS}
+      onPasteCapture={onPasteCapture}
+      data-dropping={dropping ? 'true' : undefined}
       data-mode={mode}
       data-height={height}
       data-permission={permission}

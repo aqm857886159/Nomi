@@ -564,6 +564,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
       data-agent-collapsed={collapsed ? 'true' : undefined}
       data-agent-surface={surface}
       data-agent-approval-mode={actions.permission}
+      {...attachmentApi.dropTarget}
       onKeyDownCapture={(event) => {
         if (event.key === 'Escape' && !isPromptCompositionKey(event.nativeEvent)) {
           const target = event.target as HTMLElement | null
@@ -650,6 +651,8 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
           onSubmit: submit,
           onStop: actions.stop,
           onAddFile: () => attachmentApi.inputRef.current?.click(),
+          onPasteCapture: attachmentApi.onPasteCapture,
+          dropping: attachmentApi.dropping,
           onAddReference: pickReferenceOnCanvas,
           modelLabel: hasTextModel === false && !data.selectedModel
             ? t('onboardingProviders.entries.modelChipEmpty')

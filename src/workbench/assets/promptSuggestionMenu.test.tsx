@@ -171,7 +171,7 @@ describe('PromptSlashMenu on live editors', () => {
   it('refreshes an open @ when assets arrive and ignores the previous search finishing late', async () => {
     const owner = { id: 'fixed', getSnapshot: () => draft, subscribe: () => () => {}, write: (next: string) => { draft = next } }
     const item: MentionSuggestionItem = { key: 'cat', label: 'Cat', displayLabel: 'Shot 07 · Cat', url: 'local:cat', group: 'library' }
-    const upload = { openFilePicker: vi.fn(), inputRef: React.createRef<HTMLInputElement>(), onInputChange: vi.fn(), isDragging: false }
+    const upload = { inputRef: React.createRef<HTMLInputElement>(), onInputChange: vi.fn() }
     const render = (mentionSearch: PromptEditorProps['mentionSearch']) =>
       root.render(<PromptEditor owner={owner} onReady={instance => { editor = instance }} mentionSearch={mentionSearch} mentionUpload={upload} />)
     let finish!: (items: MentionSuggestionItem[]) => void

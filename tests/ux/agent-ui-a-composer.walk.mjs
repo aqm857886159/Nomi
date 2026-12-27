@@ -9,10 +9,11 @@ import { walkEvidenceDir } from './_walkEvidence.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { launchNomiApp, closeNomiApp } from './_launchApp.mjs'
+import { writeClipboardImage } from './_nativeClipboard.mjs'
 import { createAgentRuntimeFixture } from './agent-runtime-fixture.mjs'
 import { expect, expectAbsent, proveProbe } from './_assert.mjs'
 import {
-  AGENT_PANEL, COLLAPSED_DOCK, COLLAPSED_SHELL, COMPOSER, COMPOSER_ADD_FILE, COMPOSER_INPUT,
+  AGENT_PANEL, COLLAPSED_DOCK, COLLAPSED_SHELL, COMPOSER, COMPOSER_ADD_FILE, COMPOSER_CHIP, COMPOSER_INPUT,
   COMPOSER_MODEL, COMPOSER_PERMISSION, COMPOSER_SEND, COMPOSER_SKILL, PERMISSION_POPOVER,
   agentSlashMenu,
 } from './agent-runtime-walk-support.mjs'
@@ -93,6 +94,31 @@ try {
   // 多一颗就红。对着一个源码里根本不存在的挂点写 expectAbsent 只会得到一条恒真的死断言。
   await page.screenshot({ path: path.join(outputDir, '03-skill-menu.png') })
   await page.keyboard.press('Escape')
+
+  // 截图直接粘进来、文件直接拖进来：2026-09 换面板时这两条路掉过一次，只剩「+」能加。
+  const screenshot = path.join(root, 'build', 'icon.png')
+  await app.app.evaluate(writeClipboardImage, screenshot)
+  await composer.locator(COMPOSER_INPUT).click()
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+v' : 'Control+v')
+  await expect(composer.locator(COMPOSER_CHIP), '粘贴截图').toHaveCount(1)
+  check(true, '粘贴截图挂上一个附件')
+  const dropped = await page.evaluateHandle(({ name, bytes }) => {
+    const data = new DataTransfer()
+    data.items.add(new File([new Uint8Array(bytes)], name, { type: 'image/png' }))
+    return data
+  }, { name: 'dropped.png', bytes: [...fs.readFileSync(screenshot)] })
+  await panel.dispatchEvent('dragover', { dataTransfer: dropped })
+  await expect(composer, '文件拖到助手上，输入框亮起来').toHaveAttribute('data-dropping', 'true')
+  await page.screenshot({ path: path.join(outputDir, '03b-file-over-panel.png') })
+  await panel.dispatchEvent('drop', { dataTransfer: dropped })
+  await expect(composer.locator(COMPOSER_CHIP), '拖进来的文件').toHaveCount(2)
+  await expect(composer).not.toHaveAttribute('data-dropping', 'true')
+  check(true, '拖文件到助手挂上第二个附件')
+  await page.screenshot({ path: path.join(outputDir, '03c-pasted-and-dropped.png') })
+  for (const count of [1, 0]) {
+    await composer.locator(COMPOSER_CHIP).first().locator('button').last().click()
+    await expect(composer.locator(COMPOSER_CHIP)).toHaveCount(count)
+  }
 
   const hold = fixture.expectText({ label: 'composer-running', reply: { type: 'hold' } })
   const input = composer.locator(COMPOSER_INPUT)

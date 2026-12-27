@@ -37,24 +37,18 @@ function readAssetContentHash(asset: { data?: Record<string, unknown> }): string
 }
 
 export type UseComposerAttachments = {
-  isDragging: boolean
-  openFilePicker: () => void
   inputRef: React.RefObject<HTMLInputElement | null>
   onInputChange: (event: React.ChangeEvent<HTMLInputElement>) => void
   addAsset: (asset: AssetRef) => Promise<{ url: string } | null>
   addFiles: (files: FileList | File[] | null | undefined) => void
   removeAttachment: (id: string) => void
-  clearAttachments: () => void
-  handlePaste: (event: React.ClipboardEvent) => void
-  dragHandlers: {
-    onDragEnter: (event: React.DragEvent) => void
-    onDragOver: (event: React.DragEvent) => void
-    onDragLeave: (event: React.DragEvent) => void
-    onDrop: (event: React.DragEvent) => void
-  }
+  /** 挂在输入框外层的捕获段：收下文件就吃掉这次粘贴，编辑器不再往框里写文件名。 */
+  onPasteCapture: (event: React.ClipboardEvent) => void
+  /** 正有文件拖在 `dropTarget` 上面。 */
+  dropping: boolean
+  dropTarget: Required<Pick<React.DOMAttributes<HTMLElement>, 'onDragOver' | 'onDragLeave' | 'onDrop'>>
 }
 
-// 把附件状态（来源可以是 store 或 useState）注入，hook 负责上传编排 + 拖拽/粘贴/选择三入口。
 export function useComposerAttachments(opts: {
   attachments: ComposerAttachment[]
   setAttachments: SetAttachments
@@ -66,7 +60,7 @@ export function useComposerAttachments(opts: {
   const inputRef = React.useRef<HTMLInputElement>(null)
   const attachmentsRef = React.useRef(opts.attachments)
   attachmentsRef.current = opts.attachments
-  const [dragDepth, setDragDepth] = React.useState(0)
+  const [dropping, setDropping] = React.useState(false)
   const referenceImports = React.useRef(new Map<string, Promise<{ url: string } | null>>())
   const onErrorRef = React.useRef(onError)
   onErrorRef.current = onError
@@ -208,71 +202,37 @@ export function useComposerAttachments(opts: {
     })
   }, [setAttachments])
 
-  const clearAttachments = React.useCallback(() => {
-    attachmentsRef.current = []
-    setAttachments((prev) => {
-      for (const item of prev) {
-        if (item.previewUrl) {
-          try { if (item.previewUrl.startsWith('blob:')) URL.revokeObjectURL(item.previewUrl) } catch { /* noop */ }
-        }
-      }
-      return []
-    })
-  }, [setAttachments])
-
-  const openFilePicker = React.useCallback(() => {
-    inputRef.current?.click()
-  }, [])
-
   const onInputChange = React.useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
     addFiles(event.currentTarget.files)
     event.currentTarget.value = ''
   }, [addFiles])
 
-  const handlePaste = React.useCallback((event: React.ClipboardEvent) => {
-    const files = Array.from(event.clipboardData?.files || [])
-    const images = files.filter((file) => file.type.startsWith('image/'))
-    if (images.length) {
-      event.preventDefault()
-      addFiles(images)
-    }
+  const onPasteCapture = React.useCallback((event: React.ClipboardEvent) => {
+    const data = event.clipboardData
+    // Word / Excel 复制一段字会顺手带一张图：同时有纯文字和排版，要的是字。
+    if (!data.files.length || (data.getData('text/plain') && data.getData('text/html'))) return
+    event.preventDefault()
+    addFiles(data.files)
   }, [addFiles])
 
-  const hasFiles = (event: React.DragEvent): boolean =>
-    Array.from(event.dataTransfer?.types || []).includes('Files')
-
-  const dragHandlers = {
-    onDragEnter: (event: React.DragEvent) => {
-      if (!hasFiles(event)) return
+  const carriesFiles = (event: React.DragEvent): boolean => event.dataTransfer.types.includes('Files')
+  const dropTarget: UseComposerAttachments['dropTarget'] = {
+    onDragOver: (event) => {
+      if (!carriesFiles(event)) return
       event.preventDefault()
-      setDragDepth((depth) => depth + 1)
+      event.dataTransfer.dropEffect = 'copy'
+      setDropping(true)
     },
-    onDragOver: (event: React.DragEvent) => {
-      if (!hasFiles(event)) return
+    onDragLeave: (event) => {
+      if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropping(false)
+    },
+    onDrop: (event) => {
+      if (!carriesFiles(event)) return
       event.preventDefault()
-    },
-    onDragLeave: (event: React.DragEvent) => {
-      if (!hasFiles(event)) return
-      setDragDepth((depth) => Math.max(0, depth - 1))
-    },
-    onDrop: (event: React.DragEvent) => {
-      if (!hasFiles(event)) return
-      event.preventDefault()
-      setDragDepth(0)
-      addFiles(event.dataTransfer?.files)
+      setDropping(false)
+      addFiles(event.dataTransfer.files)
     },
   }
 
-  return {
-    isDragging: dragDepth > 0,
-    openFilePicker,
-    inputRef,
-    onInputChange,
-    addFiles,
-    addAsset,
-    removeAttachment,
-    clearAttachments,
-    handlePaste,
-    dragHandlers,
-  }
+  return { inputRef, onInputChange, addFiles, addAsset, removeAttachment, onPasteCapture, dropping, dropTarget }
 }
