@@ -122,9 +122,8 @@ export const FIRST_FILM_ENDING: FirstFilmLine = {
   style: "title", scale: 1.22, fontFamily: "songti", position: { x: 0.5, y: 0.21 },
 };
 
-/** 带进来的那段对话叫什么：对话列表直接显示这个名字。 */
-export const FIRST_FILM_LANE: Text = FIRST_FILM_NAME;
-export const FIRST_FILM_LANE_NAMES: ReadonlySet<string> = new Set(Object.values(FIRST_FILM_LANE));
+/** 带进来的那段对话和片子同名：对话列表直接显示这个名字。 */
+export const FIRST_FILM_LANE_NAMES: ReadonlySet<string> = new Set(Object.values(FIRST_FILM_NAME));
 
 type FirstFilmTurn = { readonly role: "user" | "assistant"; readonly text: Text };
 /** 做这条片子说的头两句。时间轴摆出来以前说的，只写在第一屏上，不带进项目里的那段对话。 */

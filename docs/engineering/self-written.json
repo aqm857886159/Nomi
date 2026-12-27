@@ -7064,6 +7064,54 @@
     {
       "path": "electron/shared/modelArchetypes/imageOutputCount.ts",
       "reason": "Nomi 图片模型档案共用的出图张数参数声明（默认 1，匹配各官方档案的 n 上限），属 Nomi 模型档案领域本身"
+    },
+    {
+      "path": "electron/agentLane/laneBundledConversation.mts",
+      "reason": "随包片子自带的那段对话：把几句话写成 Nomi 会话存档认得的样子，读写都走 pi 自己的会话存档"
+    },
+    {
+      "path": "electron/assets/phonePhoto.ts",
+      "reason": "手机照片进素材库的约定：认 HEIC、原件不动、存一份 JPG、坏的那张报哪一类；解码用现成的 libheif-js，编码用随包的 ffmpeg，自己不写解码。查证见 docs/engineering/direction-checks/2026-12-27-newcomer-first-film.md"
+    },
+    {
+      "path": "electron/shared/firstFilm.ts",
+      "reason": "随包片子「冬禾护手霜」的内容：三段画面、七句字幕、名字和编号，主进程与界面共用这一份"
+    },
+    {
+      "path": "src/i18n/locales/firstFilm.ts",
+      "reason": "第一屏与随包片子的界面文案，与其他 locales 同为 Nomi 自己的词典分片"
+    },
+    {
+      "path": "src/siteDemo/kit/robotLanding.ts",
+      "reason": "官网活演示：把「修好一个小机器人」的分镜落到生产画布，内容从 src/workbench/onboarding 原样搬来"
+    },
+    {
+      "path": "src/workbench/library/firstFilm/FilmLine.tsx",
+      "reason": "项目库第一屏：片子最后那句字的样子，选中框用预览页同一套"
+    },
+    {
+      "path": "src/workbench/library/firstFilm/FirstFilmPlayer.tsx",
+      "reason": "项目库第一屏：放随包片子，画面、字幕与配乐都走生产的时间轴预览"
+    },
+    {
+      "path": "src/workbench/library/firstFilm/FirstFilmScreen.tsx",
+      "reason": "项目库第一屏的排版：左边助手说话，右边片子"
+    },
+    {
+      "path": "src/workbench/library/firstFilm/FirstFilmStage.tsx",
+      "reason": "项目库第一屏：片子加「改这行字」的入口"
+    },
+    {
+      "path": "src/workbench/library/firstFilm/StartElsewhere.tsx",
+      "reason": "项目库右上角「新建项目」与旁边的「打开文件夹」小菜单，用现成的 WorkbenchMenu"
+    },
+    {
+      "path": "src/workbench/onboarding/firstFilmEntry.ts",
+      "reason": "再点一次打开的还是他那份：按 seedKey 找随包片子的项目，没有才建"
+    },
+    {
+      "path": "src/workbench/onboarding/firstFilmProject.ts",
+      "reason": "随包片子落成一个真项目：画布卡片与时间轴都用生产的建法"
     }
   ],
   "genericZones": [

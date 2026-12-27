@@ -12,7 +12,7 @@ import { projectDirById } from "../projects/repository";
 import type { SeedBundledConversation } from "../shared/agentLane/bundledConversationContract";
 import { canvasPreviewFieldsFromReceipt } from "../shared/canvas/canvasMediaPreview";
 import {
-  FIRST_FILM_ASSET_KIND, FIRST_FILM_CONVERSATION, FIRST_FILM_LANE, FIRST_FILM_MEDIA, FIRST_FILM_MEDIA_KEYS,
+  FIRST_FILM_ASSET_KIND, FIRST_FILM_CONVERSATION, FIRST_FILM_MEDIA, FIRST_FILM_MEDIA_KEYS, FIRST_FILM_NAME,
   isFirstFilmLocale, type FirstFilmAsset, type FirstFilmAssets, type FirstFilmMediaKey,
 } from "../shared/firstFilm";
 import { readFirstFilmBytes } from "./demoAssetSource";
@@ -53,7 +53,7 @@ export async function seedFirstFilm(payload: unknown, seedConversation: SeedBund
     assets[key] = projectAsset(await attachStoredAssetPreview(record), media.contentType);
   }
   await seedConversation({
-    projectDir, laneName: FIRST_FILM_LANE[locale],
+    projectDir, laneName: FIRST_FILM_NAME[locale],
     turns: FIRST_FILM_CONVERSATION.map(({ role, text }) => ({ role, text: text[locale] })),
   });
   return assets;
