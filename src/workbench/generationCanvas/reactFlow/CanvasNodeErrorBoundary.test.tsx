@@ -10,15 +10,13 @@ import { CanvasChromeOcclusionScope, useCanvasChromeOcclusion } from '../compone
 import { CanvasMinimap } from '../components/CanvasMinimap'
 import { anyNodeVisibleInViewport } from '../components/useAutoFitOnLoad'
 import { getSelectedBounds } from '../components/generationCanvasGeometry'
+import { clearHistory } from '../events/canvasPatchHistory'
 import { projectCollapsedGroups } from '../model/canvasCardStackModel'
 import { resolveGroupFrameRect } from '../model/canvasGroupFrameRect'
 import { resolveNodeVisualSize } from '../nodes/nodeSizing'
 import { saveCanvas } from '../store/canvasSavedForm'
 import { normalizeStoreSnapshot } from '../store/canvasSnapshotNormalizer'
-import {
-  __resetGenerationCanvasHistoryForTests,
-  useGenerationCanvasStore,
-} from '../store/generationCanvasStore'
+import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import {
   FLOW_SOURCE_LEFT,
   FLOW_SOURCE_RIGHT,
@@ -145,7 +143,7 @@ beforeEach(async () => {
   mockLightweightThrowIds.clear()
   mockPickSelectorThrowIds.clear()
   consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
-  __resetGenerationCanvasHistoryForTests()
+  clearHistory()
   useGenerationCanvasStore.setState({
     nodes: [],
     edges: [],

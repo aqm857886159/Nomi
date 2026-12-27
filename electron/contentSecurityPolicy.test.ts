@@ -5,11 +5,8 @@
 // 继承宿主的出网权）。产物走 srcdoc 继承上下文、自带 meta 策略，宿主这份因此一格都不用动。
 import { describe, expect, it, vi } from 'vitest'
 import type { Session } from 'electron'
-import {
-  LOCAL_ARTIFACT_CONTENT_SECURITY_POLICY,
-  installContentSecurityPolicy,
-  isLocalArtifactUrl,
-} from './contentSecurityPolicy'
+import { installContentSecurityPolicy } from './contentSecurityPolicy'
+import { LOCAL_ARTIFACT_CONTENT_SECURITY_POLICY, isLocalArtifactUrl } from './shared/localArtifactPolicy'
 
 type Captured = { headers: Record<string, string[]> }
 

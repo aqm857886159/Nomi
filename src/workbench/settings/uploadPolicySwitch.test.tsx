@@ -2,7 +2,7 @@ import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MantineProvider } from '@mantine/core'
 import { describe, expect, it, vi } from 'vitest'
-import { DEFAULT_AUTOMATION_POLICY_SETTINGS } from '../../../electron/settings/automationPolicyContract'
+import { DEFAULT_AUTOMATION_POLICY_SETTINGS } from '../../../electron/shared/contracts/automationPolicyContract'
 import { AiModelsSection } from './AiModelsSection'
 import i18n from '../../i18n'
 

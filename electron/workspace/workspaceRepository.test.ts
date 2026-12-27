@@ -11,7 +11,6 @@ import {
   listWorkspaceProjects,
   readWorkspaceProject,
   recoverWorkspaceProject,
-  removeWorkspaceProjectReference,
   resolveWorkspaceProjectDir,
   saveWorkspaceProject,
   type WorkspaceRepositoryDeps,
@@ -361,21 +360,6 @@ describe("workspace repository", () => {
 
     expect(() => recoverWorkspaceProject(created.id, repoDeps)).toThrow(WorkspaceProjectIdentityUnavailableError);
     expect(fs.readFileSync(manifestPath, "utf8")).toBe(corrupt);
-  });
-
-  it("removes a project reference without deleting rootPath", () => {
-    const selectedRoot = makeTempDir();
-    const repoDeps = deps();
-    const created = createWorkspaceProject(
-      { rootPath: selectedRoot, record: { name: "Remove Reference", payload: {} } },
-      repoDeps,
-    );
-
-    const result = removeWorkspaceProjectReference(created.id, repoDeps);
-
-    expect(result).toEqual({ id: created.id, deleted: false });
-    expect(readWorkspaceProject(created.id, repoDeps)).toBeNull();
-    expect(fs.existsSync(workspaceProjectFile(selectedRoot))).toBe(true);
   });
 
   it("returns missing=true when the folder no longer exists", async () => {

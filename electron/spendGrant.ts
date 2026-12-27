@@ -139,12 +139,12 @@ export function assertAndConsumeSpendGrant(grantId: string | undefined, nodeId: 
   if (grant.nodeBudgets.size === 0) GRANTS.delete(id);
 }
 
-/** 测试辅助：清空全部令牌。 */
+/** 测试辅助：清空全部令牌。 @internal 只给测试用 */
 export function __resetSpendGrantsForTests(): void {
   GRANTS.clear();
 }
 
-/** 测试辅助：当前令牌数。 */
+/** 测试辅助：当前令牌数。 @internal 只给测试用 */
 export function __spendGrantCountForTests(): number {
   return GRANTS.size;
 }

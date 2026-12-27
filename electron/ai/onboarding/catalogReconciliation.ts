@@ -33,7 +33,7 @@ type Entry = {
 
 const cache = new Map<string, Entry>();
 
-/** 测试用：清空 ETag 与在途记录。 */
+/** 测试用：清空 ETag 与在途记录。 @internal 只给测试用 */
 export function resetCatalogReconciliationCache(): void {
   cache.clear();
 }

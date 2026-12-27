@@ -6,7 +6,6 @@
 // 落盘后 uniqueAssetPath 保留原扩展名（.mp3/.wav/.m4a…），workspace 索引按扩展名归类成 audio。
 
 import { importWorkbenchLocalAssetFile } from '../api/assetUploadApi'
-import { extensionsForKind } from '../../../electron/assets/mediaTypes'
 import { logRendererError } from '../../desktop/rendererLog'
 import {
   admitMediaImport,
@@ -15,18 +14,6 @@ import {
 } from '../../../electron/shared/contracts/mediaImportPolicy'
 import { readStorageCapacitySnapshot } from './storageCapacitySnapshot'
 import { isProjectImportCancellation, type ProjectExecutionContext } from '../project/projectCanvasReadSurface'
-
-// 从媒体类型单一真相源派生，与 workspaceFileIndex 的音频分类同源（不再手维护第二份）。
-const AUDIO_EXTENSIONS = new Set(extensionsForKind('audio'))
-
-/** 文件是否音频：MIME 优先，缺 MIME 时回落扩展名（部分系统拖来的音频 file.type 为空）。 */
-export function isAudioFile(file: File): boolean {
-  const type = (file.type || '').toLowerCase()
-  if (type.startsWith('audio/')) return true
-  if (type) return false
-  const ext = (file.name.split('.').pop() || '').toLowerCase()
-  return AUDIO_EXTENSIONS.has(ext)
-}
 
 function audioSignature(file: File): string {
   return [file.name || '', file.type || '', typeof file.size === 'number' ? file.size : 0].join('|')

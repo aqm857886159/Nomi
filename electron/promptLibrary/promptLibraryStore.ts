@@ -124,7 +124,7 @@ export async function getPromptLibrary(): Promise<LibraryPrompt[]> {
   return local;
 }
 
-/** 测试/手动失效。清内存 + 重新允许磁盘水合(下次访问从盘读回或重拉)。 */
+/** 测试/手动失效。清内存 + 重新允许磁盘水合(下次访问从盘读回或重拉)。 @internal 只给测试用 */
 export function resetPromptLibraryCache(): void {
   cache = null;
   inflight = null;

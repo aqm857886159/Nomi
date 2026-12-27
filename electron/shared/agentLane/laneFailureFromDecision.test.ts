@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { isBareCodeMessage, laneFailureFromDecision } from "./laneFailureFromDecision";
+import { laneFailureFromDecision } from "./laneFailureFromDecision";
+import { isBareCodeMessage } from "../agentCapabilities/capabilityErrorProjection";
 import { issuesFromParameterRejection } from "./toolInputIssues";
 import { laneToolFailureToRpc, renderLaneToolFailure } from "./laneToolContract";
 

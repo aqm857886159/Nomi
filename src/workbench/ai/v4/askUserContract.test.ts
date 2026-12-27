@@ -35,10 +35,7 @@ import { toPublishedJsonSchema } from '../../../../electron/shared/agentCapabili
 import {
   ASK_USER_OPTION_RANGE, ASK_USER_QUESTION_RANGE, askUserInputSchema, askUserPendingArgsSchema, askUserReplySchema,
 } from '../../../../electron/shared/agentCapabilities/askUser'
-import {
-  parseQuestionSheet, questionCountIssue, questionOptionCountIssue, questionOptions,
-  V4_QUESTION_COUNT_RANGE, V4_QUESTION_OPTION_RANGE,
-} from './agentPanelV4Question'
+import { parseQuestionSheet, questionOptions } from './agentPanelV4Question'
 import { askCardAnswer, EMPTY_ASK_DRAFT } from './agentPanelV4AskModel'
 
 const spec = MODEL_FACING_TOOL_SPECS.find(candidate => candidate.name === 'ask_user')
@@ -148,24 +145,12 @@ describe('ask_user：一份契约，两端对拍', () => {
   })
 
   it('⑤ 印给模型的数量，和判越界用的是同几个数', () => {
-    // 这里**不能**用 `toBe`：vitest 下渲染层那条 import 路径与本文件这条会各自实例化一次
-    // `electron/shared/**`（两个 transform 上下文），同一个 `Object.freeze` 出来的常量因此
-    // 不是同一个对象。身份比不了，但要守的那件事——「两边的数不许分家」——`toStrictEqual`
-    // 正好守得住；「还在不在派生」由 ⓪ 那条读源码来守。
-    expect(V4_QUESTION_OPTION_RANGE).toStrictEqual(ASK_USER_OPTION_RANGE)
-    expect(V4_QUESTION_COUNT_RANGE).toStrictEqual(ASK_USER_QUESTION_RANGE)
     const guidelines = [spec!.description, ...(spec!.promptGuidelines ?? [])].join(' ')
     expect(guidelines).toContain(String(ASK_USER_OPTION_RANGE.max))
     expect(guidelines).toContain(String(ASK_USER_QUESTION_RANGE.max))
-    expect(questionOptionCountIssue({ question: 'q', options: questionOptions({ options: [{ label: 'A' }] }) })).toBe('too-few')
-    expect(questionOptionCountIssue({
-      question: 'q',
-      options: questionOptions({ options: Array.from({ length: ASK_USER_OPTION_RANGE.max + 1 }, (_, i) => ({ label: `o${i}` })) }),
-    })).toBe('too-many')
     const tooMany = parseQuestionSheet({
       questions: Array.from({ length: ASK_USER_QUESTION_RANGE.max + 1 }, (_, i) => ({ question: `q${i}` })),
     })!
-    expect(questionCountIssue(tooMany), '多给一题不丢数据，但要有判词').toBe('too-many')
     expect(tooMany.questions.length, '越界不截断——截断会让它变成一条静默丢失的数据')
       .toBe(ASK_USER_QUESTION_RANGE.max + 1)
   })

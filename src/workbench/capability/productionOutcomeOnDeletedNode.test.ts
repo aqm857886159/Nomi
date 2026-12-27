@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { attachShotResult, materializeShots, type MaterializeShotInput } from './multiShotCanvasLanding'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
-import { resetClientIdRegistry } from '../generationCanvas/agent/applyCanvasToolCall'
+import { resetClientIdRegistry } from '../generationCanvas/agent/clientIdRegistry'
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from '../project/projectSessionTestHarness'
 import type { GenerationCanvasNode, GenerationNodeResult } from '../generationCanvas/model/generationCanvasTypes'
 

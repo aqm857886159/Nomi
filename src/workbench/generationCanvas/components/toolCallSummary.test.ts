@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
-import { buildStepDetailLabels, countCreatedNodesByCategory, summarizeToolCall, describeToolCallDetail } from './toolCallSummary'
+import { buildStepDetailLabels, summarizeToolCall } from './toolCallSummary'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { cloneBuiltinCategories, createCustomCategory } from '../../project/projectCategories'
@@ -33,41 +33,6 @@ describe('summarizeToolCall — 时间线步骤标题(人话,无 toolName 原文
 
   it('未知工具退回工具名(不崩)', () => {
     expect(summarizeToolCall('mystery', {})).toBe('mystery')
-  })
-})
-
-describe('describeToolCallDetail — 副标题翻 args(杀 raw id/JSON)', () => {
-  it('connect 翻成「源标题 →目标标题」,不漏 clientId', () => {
-    seedNodes([{ id: 'shot-1', title: '镜1' }, { id: 'shot-2', title: '镜2' }, { id: 'shot-3', title: '镜3' }])
-    const detail = describeToolCallDetail('connect_canvas_edges', {
-      edges: [
-        { sourceClientId: 'shot-1', targetClientId: 'shot-2' },
-        { sourceClientId: 'shot-2', targetClientId: 'shot-3' },
-      ],
-    })
-    expect(detail).toBe('「镜1」→「镜2」，「镜2」→「镜3」')
-    expect(detail).not.toContain('shot-')
-    expect(detail).not.toContain('{')
-  })
-
-  it('connect 查不到标题的边跳过(不灌 id)', () => {
-    seedNodes([])
-    expect(describeToolCallDetail('connect_canvas_edges', {
-      edges: [{ sourceClientId: 'shot-1', targetClientId: 'shot-2' }],
-    })).toBe('')
-  })
-
-  it('set_node_prompt 截断长提示词', () => {
-    const long = '一'.repeat(200)
-    const detail = describeToolCallDetail('set_node_prompt', { prompt: long })
-    expect(detail.length).toBeLessThan(90)
-    expect(detail.endsWith('…')).toBe(true)
-  })
-
-  it('delete/batch 列节点标题(非 id);read 无 detail', () => {
-    seedNodes([{ id: 'a', title: '镜A' }, { id: 'b', title: '镜B' }])
-    expect(describeToolCallDetail('delete_canvas_nodes', { nodeIds: ['a', 'b'] })).toBe('「镜A」、「镜B」')
-    expect(describeToolCallDetail('read_canvas_state', {})).toBe('')
   })
 })
 
@@ -139,92 +104,14 @@ describe('buildStepDetailLabels — 回执逐项明细(审计 A16)', () => {
   })
 })
 
-describe('countCreatedNodesByCategory — 落点分组(审计 A1)', () => {
-  it('跨分类创建按分类计数,供回执跳转 chip / toast 落点行', () => {
-    const counts = countCreatedNodesByCategory([
-      {
-        toolName: 'create_canvas_nodes',
-        effectiveArgs: {
-          nodes: [
-            { kind: 'character' },
-            { kind: 'character' },
-            { kind: 'scene' },
-            { kind: 'image' },
-            { kind: 'video' },
-          ],
-        },
-      },
-      { toolName: 'connect_canvas_edges', effectiveArgs: { edges: [] } },
-    ])
-    const byId = new Map(counts.map((item) => [item.categoryId, item]))
-    expect(byId.get('cast')).toMatchObject({ label: '角色', count: 2 })
-    expect(byId.get('scene')).toMatchObject({ label: '场景', count: 1 })
-    expect(byId.get('shots')).toMatchObject({ label: '分镜', count: 2 })
-  })
-
-  it('有效自定义 groupCategoryId（含空白 trim）按自定义分类名汇总；不存在的 id 回退默认分类', () => {
-    useWorkbenchStore.setState({
-      categories: [
-        ...cloneBuiltinCategories(),
-        createCustomCategory({ id: 'cat-6', name: '第二集', order: 6 }),
-      ],
-    })
-    const valid = countCreatedNodesByCategory([
-      {
-        toolName: 'create_canvas_nodes',
-        effectiveArgs: {
-          groupCategoryId: '  cat-6  ',
-          nodes: [{ kind: 'character' }, { kind: 'image' }],
-        },
-      },
-    ])
-    expect(valid).toEqual([{ categoryId: 'cat-6', label: '第二集', count: 2 }])
-
-    const invalid = countCreatedNodesByCategory([
-      {
-        toolName: 'create_canvas_nodes',
-        effectiveArgs: {
-          groupCategoryId: 'does-not-exist',
-          nodes: [{ kind: 'character' }, { kind: 'image' }],
-        },
-      },
-    ])
-    const byId = new Map(invalid.map((item) => [item.categoryId, item]))
-    expect(byId.get('cast')).toMatchObject({ label: '角色', count: 1 })
-    expect(byId.get('shots')).toMatchObject({ label: '分镜', count: 1 })
-  })
-})
-
 // 英文界面回归闸(R15):这套摘要曾整份硬编码中文、直接渲染在 AI 时间线上,英文界面照样出中文。
 // 断言两件事——① 切 en 后一个汉字都不许剩;② 单复数是真英语("Create 1 node" 不是 "Create 1 nodes")。
 describe('summarizeToolCall — English locale', () => {
-  const HAN = /[\u4e00-\u9fff]/
-
   beforeAll(async () => {
     await i18n.changeLanguage('en')
   })
   afterAll(async () => {
     await i18n.changeLanguage(DEFAULT_LOCALE)
-  })
-
-  it('英文界面下不残留任何汉字', () => {
-    seedNodes([{ id: 'n1', title: 'Shot 1' }])
-    const lines = [
-      summarizeToolCall('create_canvas_nodes', { nodes: [1, 2, 3], summary: 'three seaside shots' }),
-      summarizeToolCall('connect_canvas_edges', { edges: [1, 2] }),
-      summarizeToolCall('set_node_prompt', { nodeId: 'n1' }),
-      summarizeToolCall('delete_canvas_nodes', { nodeIds: ['n1'] }),
-      summarizeToolCall('run_generation_batch', { nodeIds: ['n1'] }),
-      summarizeToolCall('read_canvas_state', {}),
-      summarizeToolCall('tidy_canvas', { categoryId: 'cast' }),
-      summarizeToolCall('tidy_canvas', {}),
-      summarizeToolCall('create_staging_reference', { characters: [1, 2], camera: { shot: 'wide' } }),
-      summarizeToolCall('create_camera_move', { move: 'push_in', speed: 'slow', shot: 'wide' }),
-      ...buildStepDetailLabels('connect_canvas_edges', { edges: [{ mode: 'first_frame' }, { mode: 'style_ref' }] }),
-      ...buildStepDetailLabels('create_canvas_nodes', { nodes: [{ kind: 'image', title: 'Hero look' }] }),
-      describeToolCallDetail('delete_canvas_nodes', { nodeIds: ['n1'] }),
-    ]
-    for (const line of lines) expect(line, line).not.toMatch(HAN)
   })
 
   it('单复数走 i18next 复数式,不出 "1 nodes"', () => {

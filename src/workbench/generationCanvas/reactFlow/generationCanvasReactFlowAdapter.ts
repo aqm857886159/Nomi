@@ -394,6 +394,7 @@ function projectFlowEdgeList(
     : nextEdges
 }
 
+/** @internal 只给测试用 */
 export function toGenerationFlowEdges(
   edges: readonly GenerationCanvasEdge[],
   nodeById: ReadonlyMap<string, GenerationCanvasNode>,

@@ -162,12 +162,12 @@ function encryptExtraHeaders(plain: Record<string, string>): Record<string, Encr
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
-/** 解出整串 proxyUrl 明文（解不开 → 空串，与 apiKey 解密同容错）。 */
+/** 解出整串 proxyUrl 明文（解不开 → 空串，与 apiKey 解密同容错）。 @internal 只给测试用 */
 export function decryptProxyUrl(record: EncryptedNetworkConfig | undefined): string {
   return decryptCustomSecretValue(record?.proxyUrl);
 }
 
-/** 解出 extraHeaders 明文 map（逐值解密，按规范头名去重）。 */
+/** 解出 extraHeaders 明文 map（逐值解密，按规范头名去重）。 @internal 只给测试用 */
 export function decryptExtraHeaders(record: EncryptedNetworkConfig | undefined): Record<string, string> {
   const byCanonical = new Map<string, { name: string; value: string }>();
   const entries = Object.entries(record?.extraHeaders || {}).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));

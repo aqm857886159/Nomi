@@ -13,7 +13,7 @@ import { DIRECTOR_PROJECT_META_KEY } from '../generationCanvas/nodes/director/mo
 import { createDirectorStore } from '../generationCanvas/nodes/director/model/directorStore'
 import { abandonPendingCanvasWrite } from '../generationCanvas/events/canvasWriteBoundary'
 import { clearHistory } from '../generationCanvas/events/canvasPatchHistory'
-import { resetClientIdRegistry } from '../generationCanvas/agent/applyCanvasToolCall'
+import { resetClientIdRegistry } from '../generationCanvas/agent/clientIdRegistry'
 import { useWorkbenchStore } from '../workbenchStore'
 
 // 收据存储在主进程（IPC）；这里换成记账的替身，同 canvasWriteTarget.integration.test.ts。

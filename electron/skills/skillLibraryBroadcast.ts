@@ -43,7 +43,7 @@ function electronWindows(): readonly SkillLibraryWindow[] {
 
 let windowSource: () => readonly SkillLibraryWindow[] = electronWindows;
 
-/** 测试替身。生产代码只走 `electronWindows`，这个口存在只是为了让广播这件事可被观测。 */
+/** 测试替身。生产代码只走 `electronWindows`，这个口存在只是为了让广播这件事可被观测。 @internal 只给测试用 */
 export function setSkillLibraryWindowSourceForTests(source: (() => readonly SkillLibraryWindow[]) | null): void {
   windowSource = source ?? electronWindows;
 }

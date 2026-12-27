@@ -11,7 +11,7 @@ import { z } from "zod";
 import type { RuntimeToolCall } from "../shared/agentCapabilities/transportContracts";
 import type { ProjectBinding } from "../shared/projectBinding";
 import type { ProjectLeaseV2 } from "./projectLease";
-import { legacyMethodSchemaForTest } from "./generationTransportAdapters";
+import { legacyMethodSchema } from "./generationTransportAdapters";
 import { createPiGenerationTransportAdapterForTest as createPiGenerationTransportAdapter } from "./generationPlanning.testkit";
 import { generationPlanInputSchema } from "../shared/agentCapabilities/generationPlanSchemas";
 import { GENERATION_METHODS } from "../shared/agentCapabilities/generation";
@@ -386,16 +386,16 @@ describe('方法别名的入参形状从语义联合现取，不手抄', () => {
     {
       const canonical = Object.keys(createBranch.omit({ operation: true }).shape).sort()
       const viaAlias = Object.keys(
-        (legacyMethodSchemaForTest(GENERATION_METHODS.create) as unknown as { shape: Record<string, unknown> }).shape,
+        (legacyMethodSchema(GENERATION_METHODS.create) as unknown as { shape: Record<string, unknown> }).shape,
       ).sort()
       expect(viaAlias).toEqual(canonical)
     }
   })
 
   it('按 operation 字面量取分支，不按下标——联合重排不该静默指到别的分支', () => {
-    const present = legacyMethodSchemaForTest(GENERATION_METHODS.present) as unknown as { shape: Record<string, unknown> }
+    const present = legacyMethodSchema(GENERATION_METHODS.present) as unknown as { shape: Record<string, unknown> }
     expect(Object.keys(present.shape).sort()).toEqual(['operationId', 'shotIds'])
-    const patch = legacyMethodSchemaForTest(GENERATION_METHODS.patch) as unknown as { shape: Record<string, unknown> }
+    const patch = legacyMethodSchema(GENERATION_METHODS.patch) as unknown as { shape: Record<string, unknown> }
     expect(Object.keys(patch.shape).sort()).toEqual(['operationId', 'patch', 'patches', 'shotId'])
   })
 })

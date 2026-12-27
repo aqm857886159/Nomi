@@ -27,7 +27,6 @@ import {
   transcribeLanguage,
   transcribeVideo,
 } from "./understanding";
-export { resolveTranscribeLeg, type TranscribeLegResolution } from "./understanding";
 import { quantizeShotSeconds } from "../shared/canvas/shotTime";
 import type { ShotCutCoverage } from "../shared/canvas/shotTable";
 import { firstString, isJsonRecord, parseLooseJsonObject, trim } from "../jsonUtils";

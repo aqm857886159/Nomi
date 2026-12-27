@@ -10,7 +10,7 @@ import i18n from '../../i18n'
 import * as desktop from '../../desktop/bridge'
 vi.mock('../../desktop/bridge', async original => ({ ...await original<typeof desktop>(), getDesktopBridge: vi.fn(() => null) }))
 import { resolveGenerationPlan, type PlanShotInput } from '../../../electron/shared/videoCapabilities/planResolver'
-import { SEEDANCE_2_APIMART_ARCHETYPE } from '../../../electron/shared/videoCapabilities'
+import { SEEDANCE_2_APIMART_ARCHETYPE } from '../../../electron/shared/videoCapabilities/seedanceApimart'
 import { presentStoryboardAuthoring } from '../../../electron/capabilityCore/generationDocumentPlan'
 import { useWorkbenchStore } from '../workbenchStore'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'

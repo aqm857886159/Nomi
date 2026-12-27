@@ -1,10 +1,10 @@
 // 摘要行的**格式**。它只拥有排版，**不拥有分类**。
 //
-// 错误码 → 人话这件事在本仓有五个 owner，按域分，各有门岗：
+// 错误码 → 人话这件事在本仓有五个 owner，按域分：
 //   · Agent 对话域  `src/workbench/ai/lane/laneCommandFailure.ts` 的 `laneFailureText()`
 //                   （门岗 `check:error-surface` 规则① 硬零）
 //   · 生成域        `src/workbench/observability/classifyError.ts` 的 `classifyGenerationError()`
-//   · 「宣告了卡却没渲染」族 `src/workbench/ai/v4/missingInterventionCard.ts`（门岗 `check:announced-card`）
+//   · 「宣告了卡却没渲染」族 `src/workbench/ai/v4/missingInterventionCard.ts`
 //   · 模型连接      `src/ui/onboarding/certificationFailureMessage.ts`
 //   · 适配器验证    `src/ui/onboarding/adapterFailureAdvice.ts`
 //

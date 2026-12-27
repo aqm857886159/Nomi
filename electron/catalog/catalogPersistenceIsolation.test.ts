@@ -41,6 +41,7 @@ vi.mock("electron", () => ({
   },
 }));
 
+import { modelCatalogReadOnlyStatus } from "./catalogFileAccess";
 import * as store from "./catalogStore";
 import {
   importRendererCatalogPackage,
@@ -430,7 +431,7 @@ describe("PersistedCatalogState vs ProjectedCatalogState isolation", () => {
     expect(readRawDisk()).toBe(bytesBefore);
     if (hadBakBefore) expect(fs.readFileSync(bakFile(), "utf8")).toBe(bakBefore);
     expect(broadcasts).toEqual([]);
-    expect(store.modelCatalogReadOnlyStatus()).toBeNull();
+    expect(modelCatalogReadOnlyStatus()).toBeNull();
     expect(store.readCatalog().vendors.map((v) => v.key)).toEqual(["vendor-a"]);
   });
 

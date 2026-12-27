@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { rescopeArchetypeVariant, specializeArchetypeForVendor } from './index'
+import { rescopeArchetypeVariant } from './index'
+import { specializeArchetypeForVendor } from './entry'
 import { getArchetypeById, MODEL_ARCHETYPES } from './builtInCatalog'
 import { declaredModeParams, effectiveModeParams, modeWhenUnrecorded } from './modeParams'
 import { headlessDefaultsOf } from './catalogFacts'

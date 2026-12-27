@@ -32,6 +32,7 @@ type Job = { done: Promise<TranscribeVideoOutcome>; startedAt: number; expectedS
 
 const jobs = new Map<string, Job>();
 
+/** @internal 只给测试用 */
 export function resetTranscriptListeningForTests(): void {
   jobs.clear();
 }

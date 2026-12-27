@@ -90,7 +90,7 @@ export function closeUpdateDialog(): void {
   useUpdateStore.setState({ dialogOpen: false, macStepsShown: false, installBlocked: false })
 }
 
-/** 只给测试用：回到出厂状态。 */
+/** 只给测试用：回到出厂状态。 @internal 只给测试用 */
 export function resetUpdateStoreForTests(): void {
   stopSync?.()
   stopSync = null

@@ -197,4 +197,5 @@ export function assertVerbFieldProvenance(declarations: readonly VerbDeclaration
   }
 }
 
+/** @internal 只给测试用 */
 export const VERB_FIELD_PROVENANCE = RAW;

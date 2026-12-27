@@ -3,9 +3,8 @@ import {
   mutateCatalog,
   normalizeProviderKind,
   readCatalog,
-  type ExplicitNetworkCredentialOp,
 } from "../catalog/catalogStore";
-import { metaWithoutExtraHeaders } from "../catalog/networkConfigStore";
+import { metaWithoutExtraHeaders, type ExplicitNetworkCredentialOp } from "../catalog/networkConfigStore";
 import { apiKeyDecryptStatus, decryptApiKeyRecord, decryptStoredApiKeyRecord } from "../catalog/secrets";
 import type { CatalogState, Model, ProfileKind, Vendor } from "../catalog/types";
 import { humanizeModelKey } from "../catalog/modelLabel";

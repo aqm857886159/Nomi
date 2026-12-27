@@ -18,10 +18,6 @@ type StoryboardPlaybackItem = {
   durationSec: number
 }
 
-function shotsReferencingAnchor(plan: StoryboardPlan, anchorId: string): PlanShot[] {
-  return plan.shots.filter((shot) => shotBindsAnchor(shot, anchorId))
-}
-
 export function positionsForAnchorFilter(plan: StoryboardPlan, anchorId: string | null): number[] {
   if (!anchorId) return plan.shots.map((_shot, position) => position)
   return plan.shots.reduce<number[]>((positions, shot, position) => {
@@ -30,29 +26,12 @@ export function positionsForAnchorFilter(plan: StoryboardPlan, anchorId: string 
   }, [])
 }
 
-export function filterPlanByAnchor(plan: StoryboardPlan, anchorId: string | null): StoryboardPlan {
-  if (!anchorId) return plan
-  return { ...plan, shots: shotsReferencingAnchor(plan, anchorId) }
-}
-
 export function hiddenGeneratingCount(
   rows: readonly StoryboardRowRuntime[],
   visiblePositions: readonly number[],
 ): number {
   const visible = new Set(visiblePositions)
   return rows.reduce((count, row, position) => count + (!visible.has(position) && row.exec.status === 'generating' ? 1 : 0), 0)
-}
-
-export function resolveResultTargetShotIndex(
-  shots: readonly PlanShot[],
-  sourceIndex: number,
-  requestedIndex?: number | null,
-): number | null {
-  if (requestedIndex !== undefined && requestedIndex !== null && requestedIndex >= 0 && requestedIndex < shots.length && requestedIndex !== sourceIndex) {
-    return requestedIndex
-  }
-  const next = shots.findIndex((shot, index) => index > sourceIndex && Boolean(shot.shotId || shot.index))
-  return next >= 0 ? next : null
 }
 
 /**

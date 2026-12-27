@@ -131,7 +131,7 @@ export function selectCanvasShotSourcesFromStore(
   return shotSourcesCache.result
 }
 
-/** Test-only: reset the selector's output cache so cases don't leak reuse state. */
+/** Test-only: reset the selector's output cache so cases don't leak reuse state. @internal 只给测试用 */
 export function __resetCanvasShotSourcesCacheForTests(): void {
   shotSourcesCache.sourceRef = null
   shotSourcesCache.result = []

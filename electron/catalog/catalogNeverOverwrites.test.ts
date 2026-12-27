@@ -43,7 +43,7 @@ describe("a catalog that cannot be read is never overwritten", () => {
     expect(kept).toHaveLength(1);
     expect(fs.readFileSync(path.join(root, kept[0]), "utf8")).toBe(original);
 
-    const status = store.modelCatalogReadOnlyStatus();
+    const status = (await import("./catalogFileAccess")).modelCatalogReadOnlyStatus();
     expect(status?.reason).toBe("unreadable_file");
     expect(status && "quarantinedPath" in status ? status.quarantinedPath : null).toBe(path.join(root, kept[0]));
   });
@@ -82,7 +82,7 @@ describe("a catalog written by a newer app stays readable and untouched", () => 
     store.ensureBuiltinModelSeeds();
     expect(fs.readFileSync(catalogFile(), "utf8")).toBe(bytes);
 
-    expect(store.modelCatalogReadOnlyStatus()).toEqual({
+    expect((await import("./catalogFileAccess")).modelCatalogReadOnlyStatus()).toEqual({
       reason: "newer_on_disk",
       diskVersion: CURRENT_CATALOG_VERSION + 4,
       appVersion: CURRENT_CATALOG_VERSION,
@@ -149,7 +149,7 @@ describe("invalid catalog schemas fail closed in place without quarantine or ove
       expect(fs.readFileSync(catalogFile(), "utf8")).toBe(rawBytes);
 
       // Read-only status reports invalid_schema (not misleading unreadable_file / locked).
-      const status = store.modelCatalogReadOnlyStatus();
+      const status = (await import("./catalogFileAccess")).modelCatalogReadOnlyStatus();
       expect(status?.reason).toBe("invalid_schema");
       expect(store.getModelCatalogHealth().readOnly?.reason).toBe("invalid_schema");
       expect(store.getModelCatalogSnapshot().health.readOnly?.reason).toBe("invalid_schema");
@@ -175,7 +175,7 @@ describe("invalid catalog schemas fail closed in place without quarantine or ove
     const { CURRENT_CATALOG_VERSION } = await import("./types");
 
     expect(store.readCatalog().vendors).toEqual([]);
-    expect(store.modelCatalogReadOnlyStatus()?.reason).toBe("invalid_schema");
+    expect((await import("./catalogFileAccess")).modelCatalogReadOnlyStatus()?.reason).toBe("invalid_schema");
     expect(() => store.upsertModelCatalogVendor({ key: "mine", name: "Mine" })).toThrow(/CATALOG_INVALID_SCHEMA_READ_ONLY/);
 
     // External repair replaces the file with a valid catalog.
@@ -190,7 +190,7 @@ describe("invalid catalog schemas fail closed in place without quarantine or ove
     };
     fs.writeFileSync(catalogFile(), JSON.stringify(repaired, null, 2), "utf8");
 
-    expect(store.modelCatalogReadOnlyStatus()).toBeNull();
+    expect((await import("./catalogFileAccess")).modelCatalogReadOnlyStatus()).toBeNull();
     expect(store.readCatalog().vendors.map((v) => v.key)).toEqual(["restored"]);
     expect(() => store.upsertModelCatalogVendor({ key: "added", name: "Added" })).not.toThrow();
     expect(store.readCatalog().vendors.map((v) => v.key).sort()).toEqual(["added", "restored"]);
@@ -207,7 +207,7 @@ describe("invalid catalog schemas fail closed in place without quarantine or ove
     const kept = siblings(/^model-catalog\.broken-.*\.json$/);
     expect(kept).toHaveLength(1);
     expect(fs.readFileSync(path.join(root, kept[0]), "utf8")).toBe(original);
-    expect(store.modelCatalogReadOnlyStatus()?.reason).toBe("unreadable_file");
+    expect((await import("./catalogFileAccess")).modelCatalogReadOnlyStatus()?.reason).toBe("unreadable_file");
     expect(() => store.ensureBuiltinModelSeeds()).not.toThrow();
     expect(fs.existsSync(catalogFile())).toBe(false);
   });
@@ -226,7 +226,7 @@ describe("invalid catalog schemas fail closed in place without quarantine or ove
 
     expect(() => store.readCatalog()).not.toThrow();
     expect(store.readCatalog().vendors).toEqual([]);
-    expect(store.modelCatalogReadOnlyStatus()).toEqual({
+    expect((await import("./catalogFileAccess")).modelCatalogReadOnlyStatus()).toEqual({
       reason: "newer_on_disk",
       diskVersion: CURRENT_CATALOG_VERSION + 10,
       appVersion: CURRENT_CATALOG_VERSION,
@@ -252,7 +252,7 @@ describe("invalid catalog schemas fail closed in place without quarantine or ove
     const loaded = store.readCatalog();
     expect(loaded.version).toBe(CURRENT_CATALOG_VERSION);
     expect(loaded.vendors.map((v) => v.key)).toEqual(["legacy"]);
-    expect(store.modelCatalogReadOnlyStatus()).toBeNull();
+    expect((await import("./catalogFileAccess")).modelCatalogReadOnlyStatus()).toBeNull();
   });
 
   it("fails closed in migrateCatalogForward when version is invalid instead of returning defaults", async () => {
@@ -309,7 +309,7 @@ describe("invalid catalog schemas fail closed in place without quarantine or ove
     fs.writeFileSync(catalogFile(), emptyV2Bytes, "utf8");
     const store3 = await import("./catalogStore");
     expect(store3.readCatalog().mappings).toEqual([]);
-    expect(store3.modelCatalogReadOnlyStatus()?.reason).toBe("invalid_schema");
+    expect((await import("./catalogFileAccess")).modelCatalogReadOnlyStatus()?.reason).toBe("invalid_schema");
     expect(fs.readFileSync(catalogFile(), "utf8")).toBe(emptyV2Bytes);
     expect(siblings(/\.broken-/)).toEqual([]);
   });
@@ -336,7 +336,7 @@ describe("invalid catalog schemas fail closed in place without quarantine or ove
     expect(() => store.readCatalog()).not.toThrow();
     expect(() => store.getModelCatalogSnapshot()).not.toThrow();
     expect(store.readCatalog().mappings).toEqual([]);
-    expect(store.modelCatalogReadOnlyStatus()?.reason).toBe("newer_on_disk");
+    expect((await import("./catalogFileAccess")).modelCatalogReadOnlyStatus()?.reason).toBe("newer_on_disk");
     expect(fs.readFileSync(catalogFile(), "utf8")).toBe(bytes);
   });
 
@@ -362,13 +362,13 @@ describe("invalid catalog schemas fail closed in place without quarantine or ove
     const store = await import("./catalogStore");
 
     expect(store.readCatalog().vendors).toEqual([]);
-    expect(store.modelCatalogReadOnlyStatus()?.reason).toBe("invalid_schema");
+    expect((await import("./catalogFileAccess")).modelCatalogReadOnlyStatus()?.reason).toBe("invalid_schema");
     expect(() => store.upsertModelCatalogVendor({ key: "x", name: "X" })).toThrow(/CATALOG_INVALID_SCHEMA_READ_ONLY/);
 
     // External deletion removes the broken file completely (no quarantine notice exists).
     fs.rmSync(catalogFile(), { force: true });
 
-    expect(store.modelCatalogReadOnlyStatus()).toBeNull();
+    expect((await import("./catalogFileAccess")).modelCatalogReadOnlyStatus()).toBeNull();
     expect(() => store.readCatalog()).not.toThrow();
     expect(() => store.upsertModelCatalogVendor({ key: "fresh", name: "Fresh" })).not.toThrow();
     expect(store.readCatalog().vendors.map((v) => v.key)).toEqual(["fresh"]);

@@ -108,11 +108,6 @@ export type GenerationTransportAdapterDependencies = Readonly<{
 const GENERATION_TOOL_NAMES: ReadonlySet<string> = GENERATION_METHOD_NAMES;
 const GATE_TOOL = GENERATION_METHODS.gateRequest;
 
-/** Stable routing predicate shared by the Host and the transport adapter. */
-export function isPiGenerationToolName(toolName: string): toolName is GenerationMethodName {
-  return isGenerationMethodName(toolName);
-}
-
 /**
  * 我们自己 schema 产生的逐字段拒收理由。**不是**供应商文本：`issue.path` 是我们契约里的字段名。
  */
@@ -218,9 +213,7 @@ function branchByOperation(
   return found;
 }
 
-export { legacyMethodSchema as legacyMethodSchemaForTest };
-
-function legacyMethodSchema(toolName: string): z.ZodTypeAny {
+export function legacyMethodSchema(toolName: string): z.ZodTypeAny {
   const planOperation = PLAN_BRANCH_FOR_METHOD[toolName];
   if (planOperation) return branchByOperation(generationPlanInputSchema, planOperation).omit({ operation: true });
   if (toolName === GENERATION_METHODS.reconcile) {

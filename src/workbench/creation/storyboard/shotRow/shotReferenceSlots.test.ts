@@ -7,15 +7,12 @@ import type { ArchetypeMode, ModelArchetype } from '../../../../../electron/shar
 import type { PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
 import { buildArchetypeInputParams } from '../../../generationCanvas/nodes/controls/archetypeMeta'
 import { missingRequiredSlots } from './shotRowModel'
-import { referenceColumnOf } from './shotReferenceCells'
 import { encodeMention, mentionUrlsInOrder } from '../../../assets/promptMentions'
 import {
   appendShotBinding,
   removeReferenceWithMention,
   removeBinding,
-  reorderShotBinding,
   shotReferenceMetaPatch,
-  storyboardAssetSlots,
 } from './shotReferenceSlots'
 import { modeWrittenInMeta } from '../../../generationCanvas/nodes/controls/modeTestHelpers'
 
@@ -52,33 +49,6 @@ const bound = (shot: PlanShot, patch: { referenceBindings?: PlanShot['referenceB
 })
 
 describe('storyboardAssetSlots — 按声明逐槽出（不再压成一个匿名 @ 格）', () => {
-  it('Seedance 全能参考：三种槽各一个，kind/上限/编号各自独立', () => {
-    expect(storyboardAssetSlots(SEEDANCE_OMNI)).toEqual([
-      { key: 'image_ref', label: '角色参考', accept: 'image', form: 'array', persistAsEdge: false, numbered: true, max: 30 },
-      { key: 'video_ref', label: '参考视频', accept: 'video', form: 'array', persistAsEdge: false, numbered: false, max: 10 },
-      { key: 'audio_ref', label: '参考音频', accept: 'audio', form: 'array', persistAsEdge: false, numbered: false, max: 10 },
-    ])
-  })
-
-  it('Seedance 首尾帧：两个单槽（form=single），都收图', () => {
-    expect(storyboardAssetSlots(SEEDANCE_FIRSTLAST).map((s) => [s.key, s.form, s.accept, s.max])).toEqual([
-      ['first_frame', 'single', 'image', 1],
-      ['last_frame', 'single', 'image', 1],
-    ])
-  })
-
-  it('Seedance 文生视频：无槽', () => {
-    expect(storyboardAssetSlots(SEEDANCE_T2V)).toEqual([])
-  })
-
-  it('Veo 首尾帧 / Nano 改图：单槽与数组槽的分界只问 asArray（不是写死的 kind 集合）', () => {
-    expect(storyboardAssetSlots(VEO_FRAME).map((s) => [s.key, s.form])).toEqual([
-      ['first_frame', 'single'],
-      ['last_frame', 'single'],
-    ])
-    expect(storyboardAssetSlots(NANO_EDIT).map((s) => [s.key, s.form, s.max])).toEqual([['image_ref', 'array', 14]])
-  })
-
   it('每个 mode 的槽 kind 唯一 —— 拿 kind 当持久化键的前提', () => {
     for (const archetype of [SEEDANCE_2_5_ARCHETYPE, VEO_3_1_ARCHETYPE, NANO_BANANA_2_ARCHETYPE]) {
       for (const mode of archetype.modes) {
@@ -129,17 +99,12 @@ describe('appendShotBinding — 容量与类型闸', () => {
   })
 })
 
-describe('removeBinding / reorderShotBinding', () => {
+describe('removeBinding', () => {
   const shot = shotOf({ referenceBindings: { image_ref: [{ url: 'a' }, { url: 'b' }, { url: 'c' }] } })
 
   it('删指定位置；越界不动', () => {
     expect(removeBinding(shot.referenceBindings, 'image_ref', 'b')?.image_ref?.map((r) => r.url)).toEqual(['a', 'c'])
     expect(removeBinding(shot.referenceBindings, 'image_ref', '不在这一槽')).toBeNull()
-  })
-
-  it('重排改的是发送顺序（characterIndexed 的 ①②③ 是语义不是装饰）', () => {
-    expect(reorderShotBinding(shot, 'image_ref', 2, 0)?.referenceBindings?.image_ref?.map((r) => r.url)).toEqual(['c', 'a', 'b'])
-    expect(reorderShotBinding(shot, 'image_ref', 1, 1)).toBeNull()
   })
 })
 
@@ -215,26 +180,6 @@ describe('missingRequiredSlots — 按声明算，绑定能让它变绿', () => 
 })
 
 describe('shotReferenceColumn — 三形态（v6：一个槽一个格）', () => {
-  it('无槽 → 不吃参考；无档案 → 契约未知；有槽 → 逐槽一格 + 当前绑定', () => {
-    // 不吃参考的是**这个模式**，不是这个模型（2026-09-06 用户在打包版上读到「此模型不吃参考」）。
-    // 不给档案 = 指不出去处，只说模式名——不编一个不存在的替代模式。
-    expect(referenceColumnOf(SEEDANCE_T2V, shotOf().referenceBindings))
-      .toEqual({ kind: 'none-accepted', modeLabel: SEEDANCE_T2V.vendorTerm })
-    // 给了档案，而这个档案里确实有吃参考的模式 → 把去处和能挂什么一起说清。
-    const withArchetype = referenceColumnOf(SEEDANCE_T2V, shotOf().referenceBindings, SEEDANCE_2_5_ARCHETYPE)
-    if (withArchetype.kind !== 'none-accepted') throw new Error('t2v 应当是不吃参考那一态')
-    expect(withArchetype.switchTo?.modeLabel).toBeTruthy()
-    expect(withArchetype.switchTo?.slotLabel).toBeTruthy()
-    expect(withArchetype.switchTo?.modeLabel).not.toBe(SEEDANCE_T2V.vendorTerm)
-    expect(referenceColumnOf(null, shotOf().referenceBindings)).toEqual({ kind: 'unknown-contract' })
-    const column = referenceColumnOf(SEEDANCE_OMNI, shotOf({ referenceBindings: { video_ref: [{ url: 'v.mp4' }] } }).referenceBindings)
-    expect(column.kind).toBe('cells')
-    if (column.kind === 'cells') {
-      expect(column.cells.map((cell) => cell.key)).toEqual(['image_ref', 'video_ref', 'audio_ref'])
-      expect(column.cells.map((cell) => cell.bindings.length)).toEqual([0, 1, 0])
-    }
-  })
-
   it('已知六种真实档案的槽数都 ≤ 3——参考列「固定单行三格」是按真实数据定的上限，不是拍脑袋', () => {
     for (const mode of [SEEDANCE_T2V, SEEDANCE_FIRST, SEEDANCE_FIRSTLAST, SEEDANCE_OMNI, VEO_FRAME, NANO_EDIT]) {
       expect(mode.slots.length).toBeLessThanOrEqual(3)

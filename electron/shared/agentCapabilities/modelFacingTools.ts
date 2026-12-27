@@ -429,8 +429,7 @@ export function resolveMcpSpec(
  *
  * 「必填」这一条不是修饰：`nomi_shot_reference_write` 的根上还有 `environment` / `layout` /
  * `move` / `speed` 等七八个**可选**枚举，把它们一并当判据就要求模型把它们全填上，
- * 于是 `create_staging_reference` 永远认领不到自己那次调用（`check:mcp-operation-constructible`
- * 当场抓到了这一条）。模型**必须**送的那个字段，才是能识别动作的那个字段。
+ * 于是 `create_staging_reference` 永远认领不到自己那次调用。模型**必须**送的那个字段，才是能识别动作的那个字段。
  */
 function rootEnumSelectors(spec: ModelFacingToolSpec): Record<string, readonly string[]> {
   const published = toPublishedJsonSchema(spec.schema);

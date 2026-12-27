@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type {
-  LaneMetric, LaneMetricUnknownReason, LanePart, LaneProjection, LaneToolMeta, LaneUsage, ToolCall, ToolCallStatus,
+  LaneMetric, LaneMetricUnknownReason, LanePart, LaneProjection, LaneToolMeta, LaneUsage, ToolCall,
 } from '../../../../electron/shared/agentLane/laneContracts'
 import { LANE_APPROVAL_NOTE_TYPE } from '../../../../electron/shared/agentLane/laneContracts'
 import { projectLaneSnapshot } from '../../../../electron/shared/agentLane/laneProjection'
@@ -42,7 +42,7 @@ const toolRow = (input: {
   toolCallId: string
   toolName: string
   args?: unknown
-  status: ToolCallStatus
+  status: NonNullable<ToolCall['status']>
   text?: string
   meta?: LaneToolMeta
 }): LanePart => {
@@ -466,7 +466,7 @@ describe('laneViewModel', () => {
   })
 
   it('a running tool carries the progress it reports; once settled it is gone', () => {
-    const progressAt = (status: ToolCallStatus) => {
+    const progressAt = (status: NonNullable<ToolCall['status']>) => {
       next = 0
       const item = laneViewModel(projection([toolRow({ toolCallId: 'c1', toolName: 'read_transcript', status, meta: { progressNote: '在听 口播.mp4，约还要 40 秒' } })]), labels).items[0]
       return item.kind === 'tool' ? item.receipt.progress : undefined

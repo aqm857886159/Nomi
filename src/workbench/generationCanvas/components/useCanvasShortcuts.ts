@@ -87,8 +87,6 @@ type CanvasKeydownHandlerOptions = {
   tidyCanvas: () => void
 }
 
-export { shortcutLetter as canvasShortcutKey } from '../../shortcutSurface'
-
 const INTERACTIVE_FOCUS_SELECTOR =
   'button, a[href], input, select, textarea, summary, [contenteditable]:not([contenteditable="false"]), [role="button"], [role="menuitem"], [role="tab"], [role="slider"], [role="checkbox"], [role="switch"], [role="option"], [role="combobox"]'
 

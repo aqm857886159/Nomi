@@ -20,8 +20,8 @@ import {
   normalizeProviderKind,
   readCatalog,
   type CatalogMutation,
-  type VendorUpsertInput,
 } from "./catalogStore";
+import type { VendorUpsertInput } from "./networkConfigStore";
 
 export type OnboardedModelCommit = {
   outcome: unknown;

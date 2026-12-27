@@ -110,15 +110,6 @@ export function boneName(rig: DirectorRig, bone: SemanticBone): string {
   return RIG_BONE_MAPS[rig][bone]
 }
 
-// 任意骨名 → 语义骨（大小写/前缀/命名空间不敏感；找不到返回 null）
-export function semanticBoneOf(rig: DirectorRig, rawName: string): SemanticBone | null {
-  const normalized = rawName.toLowerCase().replace(/^.*:/, '')
-  for (const bone of SEMANTIC_BONES) {
-    if (RIG_BONE_MAPS[rig][bone].toLowerCase() === normalized) return bone
-  }
-  return null
-}
-
 // 快捷体形（清单 §4.1 姿态页）：XYZ 缩放模拟不同体形
 export const BODY_TYPE_PRESETS: ReadonlyArray<{ id: string; scale: Vec3 }> = [
   { id: 'standard', scale: { x: 1, y: 1, z: 1 } },

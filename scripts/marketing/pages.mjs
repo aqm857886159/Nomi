@@ -8,6 +8,7 @@ import { changelogPages } from './changelog-page.mjs'
 import { docsPages } from './docs-site.mjs'
 import { faqPages } from './faq-page.mjs'
 import { featurePages } from './features.mjs'
+import { metaContent, titleOf } from './html-scan.mjs'
 import { modelPages } from './library/models-pages.mjs'
 import { promptPages } from './library/prompts-pages.mjs'
 import { skillPages } from './library/skills-pages.mjs'
@@ -78,11 +79,16 @@ export function classifyRoute(path) {
 }
 
 /**
- * 算内容哈希前先抹掉每页 JSON-LD 里的 softwareVersion：它随每次发版变，不是页面内容的变化——
- * 不抹的话每发一次版，全站 lastmod 都刷成当天，这个信号对搜索引擎就没意义了。
- * 快速上手页上读者看得见的「最新版本」文字不抹：那是真实的内容变化。
+ * 一页自己的内容：标题、描述、正文（<main>，去掉里面的脚本和样式）。lastmod 只看这三样。
+ * 样式、顶栏、页脚、下载弹窗、JSON-LD 里的版本号是全站共用的：改一处，两百多页的字一个没动，日期不该跟着刷成当天。
+ * 只列「算什么」，不列「抹掉什么」：以后共用的部分再加东西，也不会又把全站日期带跑。
+ * 快速上手页正文里的「最新版本」照算：那是读者看得见的变化。
  */
-export const stripVolatileMetadata = (html) => html.replace(/"softwareVersion":"[^"]*"/g, '"softwareVersion":"-"')
+export function ownContentOf(html) {
+  const main = html.match(/<main\b[^>]*>([\s\S]*)<\/main>/)?.[1]
+  if (main === undefined) throw new Error(`页面没有 <main>，算不出它自己的内容：${titleOf(html)}`)
+  return JSON.stringify([titleOf(html), metaContent(html, 'name', 'description'), main.replace(/<(script|style)\b[\s\S]*?<\/\1>/g, '')])
+}
 
 /**
  * sitemap（与 SEO 巡检）要用的每页信息：全部真实路由 + 哈希驱动的 lastmod + changefreq/priority。
@@ -92,7 +98,7 @@ export const stripVolatileMetadata = (html) => html.replace(/"softwareVersion":"
 export function computeSitemapEntries({ siteData, runtimeFacts, previousDates, today }) {
   const outputs = renderSiteOutputs(siteData, runtimeFacts)
   const hashByRoute = {}
-  for (const item of outputs) hashByRoute[item.route] = contentHash(stripVolatileMetadata(item.contents))
+  for (const item of outputs) hashByRoute[item.route] = contentHash(ownContentOf(item.contents))
   const dates = nextPageDates(previousDates, hashByRoute, today)
   const alternatesByRoute = new Map(outputs.map((item) => [item.route, item.alternates]))
   const routes = [...alternatesByRoute.keys()].sort()
