@@ -152,20 +152,19 @@ try {
   await snap('04-dock-after-cycle')
   console.log('✅ 停靠 → 收起 → 停靠 → 浮窗 → 停靠：待确认卡、草稿、对话、回执、面板挂载都在。')
 
-  // ⑤ 功能全表 #58：搬家后的面板里，待确认卡的一击即拒 + 追问条（#281）和「确认」照样走得通。
+  // ⑤ 功能全表 #58：搬家后的面板里，待确认卡的一击即拒、接着在输入框里说原因，和「确认」照样走得通。
   const rejected = fixture.expectText({ label: 'rejected', match: (body) => hasToolResult(body, 'walk-delete') && !flattenRequestText(body).includes(REASON), reply: { type: 'text', text: 'WALK_REJECTED：好，开场保留。' } })
   const rejectFollowUp = fixture.expectText({ label: 'reject-follow-up', match: (body) => hasToolResult(body, 'walk-delete') && flattenRequestText(body).includes(REASON), reply: { type: 'text', text: 'WALK_FOLLOWUP：收到原因，开场继续保留。' } })
   await clickOrFail(card.locator('[data-v4-control="slot-dismiss"]'), '#58 一击即拒')
   await recorded(rejected.received, 'rejected result')
   await expect(panel.locator(ASSISTANT_MESSAGE).filter({ hasText: 'WALK_REJECTED' }), '#58 拒绝后没有回到模型').toBeVisible({ timeout: stationTimeout({ turns: 1 }) })
-  const followUp = panel.locator('[data-v4-block="reject-follow-up"]')
-  const followUpInput = followUp.locator('[data-v4-control="reject-follow-up"]')
-  await expect(followUpInput, '#281 一击即拒后追问条没出现').toBeVisible({ timeout: stationTimeout({ turns: 1 }) })
-  await followUpInput.fill(REASON)
+  // 点完「取消」光标就在下面的输入框里：想说为什么，接着打字发送。没有第二个只收一句话的小输入框。
+  await expect(panel.locator(COMPOSER_INPUT), '取消以后光标没回到输入框').toBeFocused({ timeout: DEFAULT_TIMEOUT_MS })
   await expect(panel.locator(`${COMPOSER}[data-mode="running"]`)).toBeHidden({ timeout: stationTimeout({ turns: 1 }) })
-  await clickOrFail(followUp.locator('[data-v4-control="reject-follow-up-submit"]'), '#281 提交拒绝追问说明')
+  await panel.locator(COMPOSER_INPUT).fill(REASON)
+  await clickOrFail(panel.locator(COMPOSER_SEND), '在输入框里说为什么不要')
   const followUpWire = await recorded(rejectFollowUp.received, 'reject follow-up request')
-  expect(flattenRequestText(followUpWire.body), '#281 追问条说明没有回给模型').toContain(REASON)
+  expect(flattenRequestText(followUpWire.body), '拒绝的原因没有回给模型').toContain(REASON)
   await expect(panel.locator(ASSISTANT_MESSAGE).filter({ hasText: 'WALK_FOLLOWUP' }), '#281 追问后没有回到模型').toBeVisible({ timeout: stationTimeout({ turns: 1 }) })
   await expect(panel.locator(`${COMPOSER}[data-mode="running"]`)).toBeHidden({ timeout: stationTimeout({ turns: 1 }) })
   const CONFIRM_PROMPT = '那把推门近景删掉'
@@ -180,7 +179,7 @@ try {
   await recorded(applied.received, 'applied result')
   await expect(panel.locator(ASSISTANT_MESSAGE).filter({ hasText: 'WALK_APPLIED' }), '#58 确认后没有回到模型').toBeVisible({ timeout: stationTimeout({ turns: 1 }) })
   await snap('05-confirm-and-reject')
-  console.log('✅ #58 搬家后的面板里一击即拒 + 追问说明 / 确认都走得通。')
+  console.log('✅ #58 搬家后的面板里一击即拒、在输入框里说原因、确认都走得通。')
 
   // ⑥ 设计卡 ★9 反例「面板开着时刚做完却挂上了未读点」：上面那轮回复是面板开着时到的，收起后顶栏入口不许冒未读点
   // （未读只记收起期间来的；board:AgentPersona/variant.unread，落点在顶栏入口）。

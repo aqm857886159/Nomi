@@ -276,6 +276,7 @@ try {
     await openCanvas(win)
     const reopened = win.locator(CANVAS_PANEL)
     await expect(reopened, '冷启动后画布面板回到同一段对话').toContainText(CASES[0].done.split('：', 1)[0])
+    await openProcess(reopened.locator(PROCESS).first(), '夹具：点开没成的那一行')
     const fixtureRow = reopened.locator(`${TOOL_RECEIPT}, ${TOOL_GROUP}`).filter({ hasText: MODE === 'before'
       ? uiText('zh-CN', 'agentToolFailure.generation_input_invalid')
       : uiTextWith('zh-CN', 'agentToolFailure.problemReferenceOverCapacity', { max: 4 }) }).first()
