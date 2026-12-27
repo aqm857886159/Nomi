@@ -65,7 +65,7 @@ const SITES: Record<string, Row[]> = {
   // electron/video/deconstructSpend.ts：转写那一行 extras 是 { language }；读图那几行是 deconstructVideo 的 visionParameters。
   'deconstruct-transcribe': [
     { label: 'ElevenLabs scribe_v2 填了价', vendorKey: 'elevenlabs', modelKey: 'scribe_v2', request: req('transcribe', { language: 'zh' }), parameters: { language: 'zh' }, base: 3, unit: 'credits' },
-    { label: 'APIMart nomi-audio 没填价', vendorKey: 'apimart', modelKey: 'nomi-audio', request: req('transcribe', { language: 'zh' }), parameters: { language: 'zh' }, base: null, unit: null },
+    { label: 'APIMart whisper-1 没填价', vendorKey: 'apimart', modelKey: 'whisper-1', request: req('transcribe', { language: 'zh' }), parameters: { language: 'zh' }, base: null, unit: null },
     { label: '本地 whisper 本机跑', local: true, vendorKey: 'local-speech', modelKey: 'whisper-cpp-local', request: req('transcribe', { language: 'zh' }), parameters: { language: 'zh' }, base: null, unit: null },
   ],
   'deconstruct-vision': [

@@ -433,6 +433,7 @@ export const zhGenerationCommon = {
         hint: '它已经不在模型列表里了，重试也用不了。换个模型就能继续。',
         // 下架表里登记了后继（失败卡主按钮「换成 X」）时用这句：说清换成谁能接上、点了不会自动生成。
         hintSuccessor: '它已经不在模型列表里了，重试也用不了。{{model}} 能做它能做的事；换过去不会自动生成。',
+        hintSuccessorVoice: '它已经停用，重试也用不了。{{model}} 能接着配，音色换成最像的「{{voice}}」；换过去不会自动生成。',
       },
       accountGate: {
         reason: '账号权限不足',
@@ -905,6 +906,7 @@ export const zhGenerationCommon = {
     retired: '已下线',
     // 模型下拉里病模型的右侧标注（沉底 + 灰化时替掉厂商名那一列）。
     recentlyFailing: '最近多次失败',
+    transcribesRow: '{{model}} · 声音转文字',
     generationParameters: '生成参数',
     parameters: '参数',
     panel: '生成参数面板',
@@ -1241,6 +1243,8 @@ export const zhGenerationCommon = {
       topUp: '去充值',
       topUpAria: '去{{vendor}}充值（还差 {{value}} 积分）',
       description: '当前余额约 {{balance}} 积分，这次约需 {{need}} 积分，还差 {{shortfall}} 积分。充值后返回即可继续生成。',
+      // 供应商提交时按最长时长先押（契约 heldCredits）：键上刚才写的约价比它小得多，要说清为什么还差。
+      heldDescription: '这次大约只花 {{cost}} 积分，但{{vendor}}会先押 {{need}} 积分（按最长时长），出完按实际扣，多的退回。余额约 {{balance}} 积分，还差 {{shortfall}} 积分才押得下。',
     },
   },
   whiteboard: {
@@ -2576,6 +2580,7 @@ export const enGenerationCommon = {
         reason: 'This model has been removed',
         hint: "It's no longer in the model list, so retrying won't help. Switch to another model to continue.",
         hintSuccessor: "It's no longer in the model list, so retrying won't help. {{model}} does everything it did; switching won't start a generation.",
+        hintSuccessorVoice: "It has been shut down, so retrying won't help. {{model}} can take over with the closest voice, “{{voice}}”; switching won't start a generation.",
       },
       accountGate: {
         reason: 'Insufficient account access',
@@ -3027,6 +3032,7 @@ export const enGenerationCommon = {
     selectModel: 'Select a model',
     retired: 'Removed',
     recentlyFailing: 'Failing recently',
+    transcribesRow: '{{model}} · speech to text',
     generationParameters: 'Generation parameters',
     parameters: 'Parameters',
     panel: 'Generation parameters panel',
@@ -3341,6 +3347,7 @@ export const enGenerationCommon = {
       topUp: 'Top up',
       topUpAria: 'Top up on {{vendor}} (short {{value}} credits)',
       description: 'Current balance is about {{balance}} credits; this run needs about {{need}} credits ({{shortfall}} short). Return after topping up to continue.',
+      heldDescription: 'This run costs only about {{cost}} credits, but {{vendor}} first holds {{need}} credits (the longest length), then charges what was used and returns the rest. Your balance is about {{balance}} credits, {{shortfall}} short of the hold.',
     },
   },
   whiteboard: {

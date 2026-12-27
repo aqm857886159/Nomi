@@ -1,4 +1,6 @@
 import type { NodeWriteAccess } from './nodeWriteAccess'
+import { carrySpokenLine } from '../../../../electron/shared/audioCapabilities/seedAudio15WireFacts'
+import { retiredModelFor } from '../../../../electron/shared/modelRetirement'
 import { resolveModelParams } from '../../../../electron/shared/videoCapabilities/resolveModelParams'
 import type { ModelOption } from '../../../config/models'
 import { findModelOptionByIdentifier } from '../adapters/modelOptionsAdapter'
@@ -36,6 +38,19 @@ export function applyPickedNodeModel(input: BuildNodeModelChangePatchInput, upda
   updateNode(node.id, patch)
 }
 
+/** 停掉的配音换成它的后继：嗓子和语速按下架表带过去；台词写成后继认得的样子，创作者在提示词框里看得见、改得了。别的换法原样。 */
+function carryRetiredVoice(
+  node: GenerationCanvasNode,
+  from: ReturnType<typeof nodeSelectedModelAddress>,
+  to: ModelOption | null,
+  meta: Record<string, unknown>,
+): { meta: Record<string, unknown>; prompt?: string } {
+  const retired = retiredModelFor(from.vendorKey, from.modelKey)
+  if (!retired?.voiceSuccessors || retired.successor?.vendorKey !== to?.vendor || retired.successor?.modelKey !== to?.modelKey) return { meta }
+  const carried = carrySpokenLine(retired.voiceSuccessors, { meta, prompt: node.prompt })
+  return carried.prompt === node.prompt ? { meta: carried.meta } : { meta: carried.meta, prompt: carried.prompt }
+}
+
 /** Single source of truth for both the per-node picker and bulk model changes. */
 export function buildNodeModelChangePatch({
   node,
@@ -45,7 +60,7 @@ export function buildNodeModelChangePatch({
   value,
   vendor,
   modelAuto = false,
-}: BuildNodeModelChangePatchInput): { meta: Record<string, unknown> } {
+}: BuildNodeModelChangePatchInput): { meta: Record<string, unknown>; prompt?: string } {
   // 旧数据（按槽存的首 / 尾帧键）先按**换模型前**看得见的顺序落成规范的一份参考列表：之后列表就不再动了。
   const previousArchetype = archetypeForNode(node)
   const currentMeta = (previousArchetype
@@ -114,7 +129,7 @@ export function buildNodeModelChangePatch({
     nextMeta = applyVideoAspectSeed(nextMeta, aspectPatch)
   }
 
-  return { meta: nextMeta }
+  return carryRetiredVoice(node, currentAddress, nextOption, nextMeta)
 }
 
 /** 人手切方式（视频底栏方式菜单 / 声音方式栏）：写偏好，并让视频未手选比例问唯一出处 videoAspectSeed。 */

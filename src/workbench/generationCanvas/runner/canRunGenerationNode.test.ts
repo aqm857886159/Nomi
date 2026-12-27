@@ -154,6 +154,28 @@ describe('不变量：video / model3d 可生成判定 ⟺ 当前模式无参考�
   }
 })
 
+// 声音的方式是人选的任务，存着哪种就按哪种问：能不能只写台词就发，只看它有没有必填格。
+// 出处：Seed Audio 1.5 的念白「可带」参考音频，发送键却当成「必须带」，新建的声音卡写好台词也点不动。
+describe('不变量：声音卡没放参考时可生成 ⟺ 当前方式没有必填格', () => {
+  const cards = MODEL_ARCHETYPES.filter((a) => a.kind === 'audio').flatMap((archetype) => archetype.modes.map((mode) => ({ archetype, mode })))
+  it.each(cards.map((card) => [`${card.archetype.id}/${card.mode.id}`, card] as const))('%s', (_name, { archetype, mode }) => {
+    const node = {
+      id: 'au1', kind: 'audio', title: 'a', position: { x: 0, y: 0 }, prompt: '海风轻拂，她回到了小城。',
+      meta: { modelKey: archetype.identifierPatterns[0], archetype: { id: archetype.id, modeId: mode.id } },
+    } as GenerationCanvasNode
+    expect(canRunGenerationNode(node, { nodes: [node], edges: [] })).toBe(mode.slots.every((slot) => slot.min === 0))
+  })
+  it('念白连着还没出好的声音卡：不能丢下它先发', () => {
+    const source = { id: 'src', kind: 'audio', title: 's', position: { x: 0, y: 0 }, prompt: '参考' } as GenerationCanvasNode
+    const node = {
+      id: 'au2', kind: 'audio', title: 'a', position: { x: 0, y: 0 }, prompt: '她回到了小城。',
+      meta: { modelKey: 'seed-audio-1.5', archetype: { id: 'seed-audio-1.5', modeId: 'generate' } },
+    } as GenerationCanvasNode
+    const edges = [{ id: 'e', source: 'src', target: 'au2', mode: 'reference' } as never]
+    expect(canRunGenerationNode(node, { nodes: [node, source], edges })).toBe(false)
+  })
+})
+
 // 不变量 2（2026-08-20）：把「连线放了参考、按钮还是灰的」从「修了 omni 视频这一处」升级成「整类不再复发」。
 // 规则：连一条收得下的参考边，只要存在必填项已满足的方式，就必须可生成 —— 不管那条边送的是图还是视频，
 // 也不管它落的是数组槽（image_ref/video_ref）还是首帧槽。

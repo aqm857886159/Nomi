@@ -61,6 +61,7 @@ import {
 import { dispatchedAttempt, resolveTaskArchetype } from './catalogTaskResolve'
 import type { ApprovedRequest } from '../../../../electron/shared/canvas/approvedRequest'
 import type { CanvasConsents } from './approvedCanvasRequest'
+import { modeTakesAllInputs } from '../../../../electron/shared/modelArchetypes/modeForInputs'
 import { failedSampleFinalOf, finalsMadeFrom, sampleByTaskId, sampleFinalExecutionNode, type SampleFinalRequest } from '../model/sampleFacts'
 import { sampleFinalCredits } from '../spend/useSendCost'
 import { priceCandidateOf, type PriceCandidate } from '../spend/useNodePricePreview'
@@ -724,6 +725,8 @@ export function generationNodeInputsReady(
   if (!mode.slots.length) return true
   if (executionKind === 'image' && mode.transportTaskKind !== 'image_edit') return true
   if (executionKind === 'audio' && !mode.slots.some(slot => slot.kind === 'audio_ref')) return true
+  // 念白「可带」参考音频，不是「必须带」：一件没放、也没有必填格，只写台词就能发。连了还没出好的上游（taken > 0）照旧往下查。
+  if (executionKind === 'audio' && !references.archetypeMode?.taken && modeTakesAllInputs(mode, [])) return true
   // 连线和上传都算，已占位的待生成边仍需备齐。跨槽依赖与生成按钮的提示共用判据。
   return hasAnyArchetypeReference(meta, mode, references) && !nodeUnmetReferenceDependency(meta, mode, references)
 }

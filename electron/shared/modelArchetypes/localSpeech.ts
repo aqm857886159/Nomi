@@ -3,7 +3,7 @@ import type { ModelArchetype } from "./types";
 /**
  * **本地转写（离线）—— 模型身份档案。**
  *
- * 它与 `eleven-scribe-v2` / `nomi-audio` 的 transcribe 模式是**同一件事的第三个 provider**
+ * 它与 `eleven-scribe-v2` / `apimart-whisper` 的 transcribe 模式是**同一件事的第三个 provider**
  * （同一个 `transcribe` transportTaskKind、同一个音频槽、同一份结果解析），不是新概念（P1）。
  * 档案层面唯一不同的两条，都直接来自用户 2026-09-17 的硬约束：
  *
