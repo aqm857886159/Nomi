@@ -15,7 +15,7 @@ import { createDocumentPort } from './laneFixture.mjs';
 import type { NomiModelConfig } from '../../electron/shared/agentLane/laneModelConfig.js';
 import type { ApiKeyRecord } from '../../electron/catalog/secrets.js';
 
-const ARM = (process.env.EXP_ARM ?? '0') as '0' | 'A' | 'B' | 'T';
+const ARM = (process.env.EXP_ARM ?? '0') as '0' | 'A' | 'B';
 const TRIALS = Number(process.env.EXP_TRIALS ?? '20');
 const OFFSET = Number(process.env.EXP_OFFSET ?? '0');
 const BUDGET_CNY = Number(process.env.EXP_BUDGET_CNY ?? '40');
@@ -82,11 +82,6 @@ function placeAuthority(systemPrompt: string, block: string): string {
   const open = systemPrompt.indexOf(SKILL_TAG_OPEN);
   const close = systemPrompt.indexOf(SKILL_TAG_CLOSE);
   if (open < 0 || close < 0) throw new Error('EXP_SKILL_SECTION_NOT_FOUND');
-  if (ARM === 'T') {
-    const anchor = systemPrompt.indexOf('Available tools:');
-    if (anchor < 0) throw new Error('EXP_TOOL_SECTION_NOT_FOUND');
-    return systemPrompt.slice(0, anchor) + block + '\n\n' + systemPrompt.slice(anchor);
-  }
   if (ARM === 'A') return systemPrompt.slice(0, open) + block + '\n\n' + systemPrompt.slice(open);
   const end = close + SKILL_TAG_CLOSE.length;
   return systemPrompt.slice(0, end) + '\n\n' + block + systemPrompt.slice(end);

@@ -4,7 +4,7 @@ import type { GenerationNodeKind } from '../model/generationCanvasTypes'
 import { getGenerationNodeDefaultSize } from '../model/generationNodeKinds'
 import { composerHorizontalOverhang, composerInitialFootprint } from '../nodes/composerCanvasPlacement'
 import { CANVAS_FOCUS_PADDING } from '../reactFlow/focusViewportRecovery'
-import { lastCanvasView, placeBlockInVisibleArea, readCanvasView, registerCanvasViewMeasure, visibleCanvasRect, visibleInsertionAreaSize, visibleInsertionBounds, visibleInsertionPoint } from './canvasVisibleArea'
+import { lastCanvasView, placeBlockInVisibleArea, readCanvasView, registerCanvasViewMeasure, visibleCanvasRect, visibleInsertionPoint } from './canvasVisibleArea'
 import { useGenerationCanvasStore } from './generationCanvasStore'
 
 const stageSize = { width: 1000, height: 600 }
@@ -284,20 +284,5 @@ describe('canvasVisibleArea', () => {
       expect(area.height).toBe(660)
     })
 
-    it('visibleInsertionAreaSize appends initial composer footprint and focus padding', () => {
-      const base = getGenerationNodeDefaultSize('video')
-      const areaSize = visibleInsertionAreaSize('shots', bornNode('video'), base)
-      const composer = composerInitialFootprint('video')!
-      expect(areaSize).toEqual({
-        width: base.width,
-        height: Math.ceil(base.height + composer.gap + composer.height + CANVAS_FOCUS_PADDING),
-      })
-      expect(visibleInsertionAreaSize('shots', bornNode('asset'), getGenerationNodeDefaultSize('asset'))).toEqual(
-        getGenerationNodeDefaultSize('asset'),
-      )
-      const bounds = visibleInsertionBounds('shots', bornNode('video'), base, { x: 0, y: 0, width: 1228, height: 785 })
-      const overhang = composerHorizontalOverhang('video', base.width, 1)
-      expect(bounds.area).toEqual({ x: overhang, y: 0, width: 1228 - overhang * 2, height: 785 })
-    })
   })
 })

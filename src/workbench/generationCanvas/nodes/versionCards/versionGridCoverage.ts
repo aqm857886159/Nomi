@@ -46,6 +46,7 @@ export function useLabelCoveredByVersionGrid(nodeId: string, rect: Rect, enabled
   return React.useSyncExternalStore(subscribe, getSnapshot, () => false)
 }
 
+/** @internal 只给测试用 */
 export function __resetVersionGridCoverageForTests(): void {
   coverageByNode.clear()
   openOrder.length = 0

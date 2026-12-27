@@ -28,6 +28,10 @@
     "timeoutMs": 60000
   },
   "internalGroup": null,
+  "mcpGuidelines": [
+    "Start with {\"action\":\"connect_provider\",\"name\":\"Example\",\"docs\":\"https://example.com/api\",\"suggestedBaseUrl\":\"https://example.com\"}. Use submit_declaration with declaration as JSON text.",
+    "Free. Only the user confirms the key destination in Nomi."
+  ],
   "mcpTransportFields": null,
   "name": "connect_model_provider",
   "nextAction": "user_sees_panel",
@@ -35,11 +39,6 @@
   "profiles": [
     "mcp"
   ],
-  "promptGuidelines": [
-    "Start with {\"action\":\"connect_provider\",\"name\":\"Example\",\"docs\":\"https://example.com/api\",\"suggestedBaseUrl\":\"https://example.com\"}. Use submit_declaration with declaration as JSON text.",
-    "Free. Only the user confirms the key destination in Nomi."
-  ],
-  "promptSnippet": "Open provider key setup.",
   "publishedJsonSchema": {
     "additionalProperties": false,
     "properties": {

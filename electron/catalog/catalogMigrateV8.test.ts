@@ -5,7 +5,7 @@
 // 这条通道——newapiTransportFor("video") 从来只返回 text_to_video。接入路径已同 commit 修好；这条
 // 迁移负责让**已经接进去的存量模型**直接可用，不必删了重加。
 import { describe, expect, it } from "vitest";
-import { migrateRelayVideoImageToVideo } from "./catalogStore";
+import { migrateRelayVideoImageToVideo } from "./relayVideoI2vMigration";
 import { NEWAPI_VIDEO_CREATE_OP, NEWAPI_VIDEO_QUERY_OP } from "./newapiTransport";
 import type { CatalogState, Mapping, Model, Vendor } from "./types";
 

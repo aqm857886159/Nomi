@@ -51,6 +51,7 @@ function referencedAssetPaths(manifestText: string, projectId: string): string[]
   return [...paths];
 }
 
+/** @internal 只给测试用 */
 export function writeWorkspaceSyncState(rootPath: string, state: WorkspaceSyncState): void {
   writeJsonFileAtomic(syncStatePath(rootPath), state);
 }

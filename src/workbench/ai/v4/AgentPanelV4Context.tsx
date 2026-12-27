@@ -40,6 +40,8 @@ type ContextRingProps = {
   /** 「现在整理」那一栏；没接上动作（样品）就不画。 */
   tidy?: { labels: V4TidyLabels; busy?: boolean; disabled?: boolean; onTidy: (remember: string) => void }
   expanded?: boolean
+  /** 输入块里的那一颗：只有环，数字点开看；算不出百分比时只写用了多少。 */
+  ringOnly?: boolean
   onToggle?: (open: boolean) => void
 }
 
@@ -61,7 +63,7 @@ export function V4ContextRing(props: ContextRingProps): JSX.Element | null {
   return <ContextDetails {...props} rows={rows} />
 }
 
-function ContextDetails({ usage, labels, tidy, expanded = false, onToggle, rows }: ContextRingProps & {
+function ContextDetails({ usage, labels, tidy, expanded = false, ringOnly = false, onToggle, rows }: ContextRingProps & {
   rows: readonly (readonly [string, string])[]
 }): JSX.Element {
   const percent = contextPercent(usage)
@@ -103,6 +105,7 @@ function ContextDetails({ usage, labels, tidy, expanded = false, onToggle, rows 
       <V4Row as="summary"
         className={cn(
           'h-5 cursor-pointer list-none rounded-nomi-sm px-1.5 text-micro font-normal tabular-nums text-nomi-ink-40 transition-colors hover:bg-nomi-ink-05 hover:text-nomi-ink-60',
+          ringOnly && 'h-7 px-1',
         )}
         aria-label={labels.context}
       >
@@ -113,17 +116,19 @@ function ContextDetails({ usage, labels, tidy, expanded = false, onToggle, rows 
             于是用户看到的是一整排空圈 + 「—」，一个能读的数都没有。 */}
         {percent === undefined ? null : (
           <span
-            className="relative size-3 shrink-0 rounded-pill after:absolute after:inset-[2.5px] after:rounded-pill after:bg-nomi-paper after:content-['']"
+            className={cn('relative size-3 shrink-0 rounded-pill', ringOnly
+              ? 'size-4 [mask-image:radial-gradient(farthest-side,transparent_64%,#000_66%)]'
+              : "after:absolute after:inset-[2.5px] after:rounded-pill after:bg-nomi-paper after:content-['']")}
             style={{ background: `conic-gradient(var(--nomi-accent) ${percent}%, var(--nomi-ink-10) 0)` }}
             aria-hidden="true"
           />
         )}
         {percent !== undefined
-          ? `${percent}%`
+          ? ringOnly ? null : `${percent}%`
           : usage.used !== undefined
-            ? labels.usedOnly.replace('{{amount}}', formatV4Tokens(usage.used))
+            ? ringOnly ? formatV4Tokens(usage.used) : labels.usedOnly.replace('{{amount}}', formatV4Tokens(usage.used))
             : labels.unknown}
-        <IconChevronDown size={11} />
+        {ringOnly ? null : <IconChevronDown size={11} />}
       </V4Row>
       <div ref={popoverRef} style={{ width: POPOVER_WIDTH, ...position }} className="absolute left-0 top-full z-40 overflow-auto rounded-nomi border border-nomi-line bg-nomi-paper text-caption shadow-nomi-md">
         <div className="p-2.5 pb-0">

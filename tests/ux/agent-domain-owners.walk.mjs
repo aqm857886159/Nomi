@@ -92,6 +92,10 @@ async function pickDefault(rowLabel, spec) {
   }).first()
   const label = (await option.locator('[data-v4-model-option-label]').innerText()).trim()
   await clickOrFail(option, `列表里的「${label}」`)
+  const trigger = win().locator(`${CANVAS_PANEL} ${COMPOSER_MODEL}`)
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  await clickOrFail(trigger, '重开模型选择器')
+  await clickOrFail(popover.locator(`[role="tab"][data-v4-model-row="${rowLabel}"]`), '重读该默认模型')
   await expect(option, `列表项已选中 ${label}`).toHaveAttribute('aria-selected', 'true')
   await win().keyboard.press('Escape')
   return label

@@ -1,4 +1,5 @@
-import { docToPlainText, generateText, type GenerateTextOptions } from './textActions'
+import { generateText, type GenerateTextOptions } from './textActions'
+import { docToPlainText } from './textGenerationDocument'
 import { generationNodeRunRecordSchema } from '../model/generationCanvasSchema'
 import { textDocumentDigest } from './textGenerationDocument'
 import { planCanvasGenerationScope } from './generationScopeFacts'

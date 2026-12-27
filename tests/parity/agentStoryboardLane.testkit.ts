@@ -2,7 +2,8 @@
  * 测试用：软件里的助手写分镜的那条路，从它填的动作入参一直走到文稿里的方案。
  * 动作入参过真的 schema → 真的翻译层 → 真的规划 → 真的渲染层写入口；只有目录由调用方给。
  */
-import { createGenerationPlanningHandler, createInMemoryGenerationOperationStore, type GenerationPlanningHandlerDependencies } from "../../electron/capabilityCore/mcpGenerationTools";
+import { createInMemoryGenerationOperationStore } from "../../electron/capabilityCore/mcpGenerationOperationMemoryStore";
+import { createGenerationPlanningHandler, type GenerationPlanningHandlerDependencies } from "../../electron/capabilityCore/mcpGenerationTools";
 import { createPiGenerationTransportAdapterForTest } from "../../electron/capabilityCore/generationPlanning.testkit";
 import type { ProjectLeaseV2 } from "../../electron/capabilityCore/projectLease";
 import { verbToTransportCall } from "../../electron/agentLane/laneVerbTransport";

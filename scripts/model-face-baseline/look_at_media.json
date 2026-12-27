@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "asset.read",
-  "description": "Search project media or inspect one asset's metadata, frame range or waveform. Finding library footage or asset ids (canvas shots go straight into add_clips from look_at_canvas). Container facts only (no visual/audio content). Not for canvas (look_at_canvas) or timeline (read_timeline). One mode per call: search, assetId, assetId+range, or assetId+waveform. Read-only.",
+  "description": "Search project media, or inspect one asset or frame range: metadata and which source frames have sound. Finding library footage or asset ids (canvas shots go straight into add_clips from look_at_canvas). Never says what is shown or spoken. Not for canvas (look_at_canvas) or timeline (read_timeline). One mode per call: search, assetId, or assetId+range.",
   "effect": "read",
   "effectGroups": null,
   "examples": [
@@ -34,15 +34,14 @@
     "timeoutMs": 30000
   },
   "internalGroup": "media",
+  "mcpGuidelines": [
+    "Read before you write: use only IDs read in this conversation."
+  ],
   "mcpTransportFields": null,
   "name": "look_at_media",
   "nextAction": "none",
   "profileReason": null,
   "profiles": null,
-  "promptGuidelines": [
-    "Read before you write: use only IDs read in this conversation."
-  ],
-  "promptSnippet": "Search project media or inspect one asset's metadata, frame range or waveform.",
   "publishedJsonSchema": {
     "additionalProperties": false,
     "properties": {
@@ -83,29 +82,6 @@
         "description": "Start source frame (with assetId).",
         "minimum": 0,
         "type": "integer"
-      },
-      "waveform": {
-        "additionalProperties": false,
-        "description": "Peak/RMS buckets (with assetId).",
-        "properties": {
-          "buckets": {
-            "description": "Bucket count.",
-            "maximum": 256,
-            "minimum": 1,
-            "type": "integer"
-          },
-          "endSeconds": {
-            "description": "End (s).",
-            "exclusiveMinimum": 0,
-            "type": "number"
-          },
-          "startSeconds": {
-            "description": "Start (s).",
-            "minimum": 0,
-            "type": "number"
-          }
-        },
-        "type": "object"
       }
     },
     "type": "object"

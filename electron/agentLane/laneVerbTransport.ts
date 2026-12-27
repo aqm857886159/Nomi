@@ -62,7 +62,7 @@ type Args = Record<string, unknown>
  *
  * 其余几条 lane **没有一起收**，理由是如实的而不是省事：它们的载荷是投影 `.parse()` 的直接产物
  * （模型面 = 宿主面减 `operation`），中间没有任何拼装，收窄只会把同一份类型换一个名字写两遍；
- * 而 `media` 那条同时装着 `asset.read` 五支与 `export.read` 两支，一个联合类型在这里表达不出
+ * 而 `media` 那条同时装着 `asset.read` 四支与 `export.read` 两支，一个联合类型在这里表达不出
  * 「哪个动词走哪一支」——那条要等 `look_at_media` 也变成投影（今天它是**构造**，见
  * `verbSemanticInput.assetReadInputOf`）。
  */
@@ -118,7 +118,7 @@ export function verbToTransportCall(call: RuntimeToolCall, models: readonly (Mod
       if (cancelJobModelSchema.parse(args).domain === 'export') return { lane: 'export', call: exportJobTransportCall(call) }
       return generationCall(base, GENERATION_METHODS.status, { operation: 'cancel', ...cancelJobGenerationArgs(cancelJobModelSchema.parse(args)) })
     case 'look_at_media': {
-      // 五合一读 → 契约五个方法之一（`assetReadInputOf`，与对外 MCP 同一张表）；方法名就是 phase4 读适配器认的别名。
+      // 四合一读 → 契约四个方法之一（`assetReadInputOf`，与对外 MCP 同一张表）；方法名就是 phase4 读适配器认的别名。
       const { operation, ...methodArgs } = assetReadInputOf(args) as { operation: string } & Args
       return { lane: 'media', call: { ...base, toolName: operation, args: methodArgs } }
     }

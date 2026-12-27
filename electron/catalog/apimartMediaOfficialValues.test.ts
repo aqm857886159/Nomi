@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { rescopeArchetypeVariant, specializeArchetypeForVendor } from "../shared/modelArchetypes";
+import { rescopeArchetypeVariant } from "../shared/modelArchetypes";
+import { specializeArchetypeForVendor } from "../shared/modelArchetypes/entry";
 import { MODEL_ARCHETYPES, getArchetypeById } from "../shared/modelArchetypes/builtInCatalog";
 import type { ModelParameterControl } from "../shared/videoCapabilities/types";
 import { APIMART_IMAGE_MODELS } from "./apimartImages";

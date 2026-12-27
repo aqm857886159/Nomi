@@ -41,9 +41,11 @@ export function createDirectorEditorPersistence(input: Readonly<{
   let lastWritten: unknown = input.initialRaw
   let savedProject = input.store.getState().project
   const persist = (project: DirectorProject) => {
-    lastWritten = project
-    savedProject = input.store.getState().project
+    // 写回抛错时仍有未保存的改动。写回期间新产生的编辑也不能算进这一次。
+    const saving = input.store.getState().project
     input.write(project)
+    lastWritten = project
+    savedProject = saving
   }
   const isDirty = () => input.store.getState().project !== savedProject
   const saveNow = () => {

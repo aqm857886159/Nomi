@@ -55,9 +55,6 @@ export function askVerbs(): readonly VerbDeclaration[] {
         },
       },
     ],
-    promptGuidelines: [
-      "When asking with ask_user: combine related questions into one call; name the choice directly with 2-4 non-overlapping user-facing options (never cancel/skip/other, never internal ids or snake_case names).",
-    ],
   };
 
   return Object.freeze([askUser]);

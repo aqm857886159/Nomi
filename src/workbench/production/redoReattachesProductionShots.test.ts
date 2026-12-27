@@ -14,7 +14,7 @@ vi.mock('../generationCanvas/components/canvasFeedback', () => ({ reportCanvasFe
 
 import type { DesktopProductionRunBridge, ProductionRunProjection } from '../../desktop/productionRunBridgeTypes'
 import { materializeShots } from '../capability/multiShotCanvasLanding'
-import { resetClientIdRegistry } from '../generationCanvas/agent/applyCanvasToolCall'
+import { resetClientIdRegistry } from '../generationCanvas/agent/clientIdRegistry'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { subscribeProductionCanvasSignals } from './productionCanvasSignals'
 import { reportDetachedShotNodes } from './reportDetachedShotNodes'

@@ -2,7 +2,7 @@ import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MantineProvider } from '@mantine/core'
 import { describe, expect, it, vi } from 'vitest'
-import { DEFAULT_AUTOMATION_POLICY_SETTINGS } from '../../../electron/settings/automationPolicyContract'
+import { DEFAULT_AUTOMATION_POLICY_SETTINGS } from '../../../electron/shared/contracts/automationPolicyContract'
 import { AiModelsSection } from './AiModelsSection'
 import i18n from '../../i18n'
 
@@ -18,6 +18,7 @@ describe('Ask before using public temporary hosting', () => {
       captureSwitch.mockClear()
       const onChange = vi.fn()
       renderToStaticMarkup(<MantineProvider><AiModelsSection
+        view="main" onViewChange={() => undefined}
         settings={{ ...DEFAULT_AUTOMATION_POLICY_SETTINGS, anonymousAssetHosting: saved }}
         onChange={onChange} /></MantineProvider>)
       const control = captureSwitch.mock.calls.map(([props]) => props)

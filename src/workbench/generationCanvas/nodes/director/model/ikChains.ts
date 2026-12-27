@@ -1,12 +1,12 @@
 /**
- * [INPUT]: 依赖 ./directorTypes 的 DirectorRig / Vec3、./rigs 的 boneName / SemanticBone
- * [OUTPUT]: 对外提供 IK_TARGETS（5 条链）、IK_POLES（4 个极向量）、IK_HANDLES（骨盆/胸腔）、resolveIkChain（按 rig 取真实骨名）
- * [POS]: director/model 的 IK 配置单一真相（清单 §4.1 骨骼页 IK 靶点）：three CCDIKSolver 只认骨索引，scene 层用
- *        resolveIkChain 把语义链翻成当前角色 rig 的骨名再查索引；
+ * [INPUT]: 依赖 ./directorTypes 的 Vec3、./rigs 的 SemanticBone
+ * [OUTPUT]: 对外提供 IK_TARGETS（5 条链）、IK_POLES（4 个极向量）、IK_HANDLES（骨盆/胸腔）
+ * [POS]: director/model 的 IK 配置单一真相（清单 §4.1 骨骼页 IK 靶点）：three CCDIKSolver 只认骨索引，
+ *        这里只给语义链，scene 层按当前角色 rig 查骨索引；
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
-import type { DirectorRig, Vec3 } from './directorTypes'
-import { boneName, type SemanticBone } from './rigs'
+import type { Vec3 } from './directorTypes'
+import { type SemanticBone } from './rigs'
 
 export type IkTargetKey = 'leftHand' | 'rightHand' | 'leftFoot' | 'rightFoot' | 'head'
 export type IkPoleKey = 'leftElbowPole' | 'rightElbowPole' | 'leftKneePole' | 'rightKneePole'
@@ -48,15 +48,3 @@ export const IK_POLES: Record<IkPoleKey, IkPoleConfig> = {
 
 export const IK_HANDLES: Record<'pelvis' | 'chest', SemanticBone> = { pelvis: 'hips', chest: 'spine2' }
 
-export type ResolvedIkChain = { effectorBoneName: string; linkBoneNames: string[]; iteration: number; minAngle: number; maxAngle: number }
-
-export function resolveIkChain(rig: DirectorRig, key: IkTargetKey): ResolvedIkChain {
-  const config = IK_TARGETS[key]
-  return {
-    effectorBoneName: boneName(rig, config.effector),
-    linkBoneNames: config.links.map((link) => boneName(rig, link)),
-    iteration: config.iteration,
-    minAngle: config.minAngle,
-    maxAngle: config.maxAngle,
-  }
-}

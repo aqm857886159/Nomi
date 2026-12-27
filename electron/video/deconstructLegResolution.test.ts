@@ -85,13 +85,13 @@ describe('转写腿的模型解析（按模式，不按 kind）', () => {
 
   it('报告的那一例：偏好把只出音乐的 Suno 排第一，自动也绝不拿它转写', async () => {
     preference.orderedVendorKeys = ['kie', 'apimart']
-    const { resolveTranscribeLeg } = await import('./deconstructVideo')
+    const { resolveTranscribeLeg } = await import('./understanding')
     expect(resolveTranscribeLeg()).toEqual({ ok: true, vendorKey: 'apimart', modelKey: 'whisper-1' })
   })
 
   it('类：任何供应商顺序下，自动挑出来的都在转写候选里，且候选里没有一行不发布 transcribe', async () => {
     const { modeCandidates } = await import('../catalog/executableModel')
-    const { resolveTranscribeLeg } = await import('./deconstructVideo')
+    const { resolveTranscribeLeg } = await import('./understanding')
     const vendors = catalog.vendors.map((vendor) => vendor.key)
     for (const first of vendors) {
       preference.orderedVendorKeys = [first, ...vendors.filter((key) => key !== first)]
@@ -107,19 +107,19 @@ describe('转写腿的模型解析（按模式，不按 kind）', () => {
 
   it('不绑在文本大脑那一家上（2026-09-17 回归）', async () => {
     preference.orderedVendorKeys = ['moonshot']
-    const { resolveTranscribeLeg } = await import('./deconstructVideo')
+    const { resolveTranscribeLeg } = await import('./understanding')
     expect(resolveTranscribeLeg()).toMatchObject({ ok: true, vendorKey: 'apimart' })
   })
 
   it('点名一个不是转写模型的 → requested-unavailable 带原因，不悄悄换别家', async () => {
-    const { resolveTranscribeLeg } = await import('./deconstructVideo')
+    const { resolveTranscribeLeg } = await import('./understanding')
     const leg = resolveTranscribeLeg({ vendorKey: 'kie', modelKey: 'suno-v6' })
     expect(leg).toMatchObject({ ok: false, reason: 'requested-unavailable', requested: { vendorKey: 'kie', modelKey: 'suno-v6' } })
     expect(leg.ok ? '' : 'detail' in leg ? leg.detail : '').toMatch(/does not serve transcribe/)
   })
 
   it('点名没配钥匙的 Scribe → requested-unavailable，原因是钥匙（不是「这台机器没有转写模型」）', async () => {
-    const { resolveTranscribeLeg } = await import('./deconstructVideo')
+    const { resolveTranscribeLeg } = await import('./understanding')
     const leg = resolveTranscribeLeg({ vendorKey: 'elevenlabs', modelKey: 'scribe_v2' })
     expect(leg).toMatchObject({ ok: false, reason: 'requested-unavailable' })
     expect(leg.ok ? '' : 'detail' in leg ? leg.detail : '').toMatch(/API key missing: elevenlabs/)
@@ -127,7 +127,7 @@ describe('转写腿的模型解析（按模式，不按 kind）', () => {
 
   it('「改用云端重试」排除本机引擎：只剩本机转写时返回 none，而不是又落回本地', async () => {
     preference.orderedVendorKeys = ['local-speech']
-    const { resolveTranscribeLeg } = await import('./deconstructVideo')
+    const { resolveTranscribeLeg } = await import('./understanding')
     expect(resolveTranscribeLeg()).toMatchObject({ ok: true, vendorKey: 'local-speech' })
     expect(resolveTranscribeLeg('cloud')).toEqual({ ok: true, vendorKey: 'apimart', modelKey: 'whisper-1' })
     const apimart = catalog.apiKeysByVendor.apimart
@@ -143,7 +143,7 @@ describe('转写腿的模型解析（按模式，不按 kind）', () => {
     const saved = catalog.mappings
     catalog.mappings = saved.filter((mapping) => mapping.taskKind !== 'transcribe')
     try {
-      const { resolveTranscribeLeg } = await import('./deconstructVideo')
+      const { resolveTranscribeLeg } = await import('./understanding')
       expect(resolveTranscribeLeg()).toEqual({ ok: false, reason: 'none' })
     } finally {
       catalog.mappings = saved

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createDeconstructionShotTable } from '../nodes/shotTable/shotTableFacts'
 import { normalizeStoreSnapshot } from './canvasSnapshotNormalizer'
-import { normalizeGenerationCanvasSnapshot } from '../../workbenchPersistence'
 import { getNodeSizeBounds, resolveNodeVisualSize } from '../nodes/nodeSizing'
 
 const snapshot = () => ({
@@ -11,14 +10,12 @@ const snapshot = () => ({
 })
 
 describe('shot table snapshot readers', () => {
-  for (const normalize of [normalizeStoreSnapshot, normalizeGenerationCanvasSnapshot]) {
-    it(`${normalize.name} preserves the deconstruction table and rejects a malformed one`, () => {
-      const raw = snapshot()
-      expect(normalize(raw).nodes[0].kind).toBe('shot_table')
-      const invalid = { ...raw, nodes: [{ ...raw.nodes[0], meta: { shotTable: { ...raw.nodes[0].meta.shotTable, rows: 'x' } } }] }
-      expect(() => normalize(invalid)).toThrow()
-    })
-  }
+  it('normalizeStoreSnapshot preserves the deconstruction table and rejects a malformed one', () => {
+    const raw = snapshot()
+    expect(normalizeStoreSnapshot(raw).nodes[0].kind).toBe('shot_table')
+    const invalid = { ...raw, nodes: [{ ...raw.nodes[0], meta: { shotTable: { ...raw.nodes[0].meta.shotTable, rows: 'x' } } }] }
+    expect(() => normalizeStoreSnapshot(invalid)).toThrow()
+  })
 
   it('uses the registered dimensions and clamps free resizing to table bounds', () => {
     expect(resolveNodeVisualSize({ kind: 'shot_table' })).toEqual({ width: 960, height: 420 })

@@ -111,13 +111,6 @@ function isRecognizedModel(option: ModelOption): boolean {
   return typeof meta.archetypeId === 'string' && meta.archetypeId.trim().length > 0
 }
 
-// 供应商分级与「先走哪家」的比较子都住 `electron/shared/contracts/vendorPreference.ts`：
-// 渲染层的选择器和主进程的执行侧必须是逐字同一把尺，否则「界面显示一家、钱花另一家」。
-// 这里只转出去给渲染层现有的导入方用，本文件不再写第二份表（2026-09-22 总合并）。
-// #831 的「兄弟连接与 root 同档」也在那一份里（`vendorTier` 先 `builtinVendorKeyOfKey` 再查表），
-// 所以两条 lane 改的是同一个函数，不是两份。
-export { vendorTier } from '../../electron/shared/contracts/vendorPreference'
-
 /**
  * 同一个模型挂在**同一家的多条连接**下时，每条连接各自的区分后缀（issue #831）。
  *

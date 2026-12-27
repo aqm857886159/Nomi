@@ -336,6 +336,7 @@ export function buildModelMenu(
   return { options: [...healthy, ...ailing].map(toOption), rows, hiddenCount: hidden.length }
 }
 
+/** @internal 只给测试用 */
 export function buildModelSelectOptions(
   deduped: readonly DedupedModel[],
   isAiling: AilingProbe,

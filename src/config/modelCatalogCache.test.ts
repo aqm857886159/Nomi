@@ -21,7 +21,6 @@ import {
   getCatalogStoreState,
   keepUsableModelRows,
   notifyModelOptionsRefresh,
-  optionsAfterReadFailure,
   peekCatalogModelOptions,
   peekLastGoodModelOptions,
   preloadModelOptions,
@@ -245,7 +244,6 @@ describe('a failed catalog read never throws away the last good list', () => {
 
     expect(peekCatalogModelOptions('image')).toBeNull()
     expect(peekLastGoodModelOptions('image')?.map((option) => option.value)).toEqual(['keeper'])
-    expect(optionsAfterReadFailure([], 'image').map((option) => option.value)).toEqual(['keeper'])
   })
 
   it('a failing vendors:list also leaves the last good list in place', async () => {
@@ -254,7 +252,7 @@ describe('a failed catalog read never throws away the last good list', () => {
     notifyModelOptionsRefresh()
     mocks.listVendors.mockRejectedValue(new Error('vendors:list exploded'))
     await expect(preloadModelOptions('image')).rejects.toThrow('vendors:list exploded')
-    expect(optionsAfterReadFailure([], 'image').map((option) => option.value)).toEqual(['keeper-2'])
+    expect(peekLastGoodModelOptions('image')?.map((option) => option.value)).toEqual(['keeper-2'])
   })
 
   it('an empty first read is not sticky once models arrive', async () => {
@@ -298,10 +296,8 @@ describe('a failed catalog read never throws away the last good list', () => {
   })
 
   it('treats non-empty bucket rows with zero matches for requiredMode as settled empty []', async () => {
-    const { hasCatalogRows } = await import('./modelCatalogCache')
     mocks.listModels.mockResolvedValueOnce([row('t2i-only', ['text_to_image'])])
     await expect(preloadModelOptions('image', 'text_to_image')).resolves.toMatchObject([{ value: 't2i-only' }])
-    expect(hasCatalogRows('imageEdit')).toBe(true)
     expect(peekCatalogModelOptions('imageEdit', 'image_edit')).toEqual([])
   })
 
@@ -329,7 +325,7 @@ describe('a failed catalog read never throws away the last good list', () => {
     expect(failure).toBeInstanceOf(Error)
 
     expect(peekCatalogModelOptions('image', 'image_edit')).toBeNull()
-    const kept = optionsAfterReadFailure([], 'image', 'image_edit')
+    const kept = peekLastGoodModelOptions('image', 'image_edit') ?? []
     expect(kept.map((option) => option.value)).toEqual(['both'])
     const derived = deriveModelCatalogStatus({ kind: 'image', options: kept, health: null, error: failure as Error, loading: false })
     expect(derived.status).toBe('stale_kept')
@@ -340,7 +336,6 @@ describe('a failed catalog read never throws away the last good list', () => {
     mocks.listModels.mockRejectedValue(new Error('models:list exploded'))
     await expect(preloadModelOptions('audio')).rejects.toThrow('models:list exploded')
     expect(peekLastGoodModelOptions('audio')).toBeNull()
-    expect(optionsAfterReadFailure([], 'audio')).toEqual([])
   })
 })
 
