@@ -133,6 +133,13 @@ export function presentGenerationPlan(current: ProductionRun, requested: unknown
   return run;
 }
 
+/** 这样摆的话，卡上会是哪几镜的候选（只算不写）：摆之前要按内容拒的规则看这份，不自己再猜一遍范围。 */
+export function candidatesOnNextOffer(current: ProductionRun, requested: unknown, now: string) {
+  const plan = presentGenerationPlan(current, requested, now).generationPlan!;
+  const scope = new Set(plan.presentations!.at(-1)!.shotIds);
+  return plan.shots?.filter((shot) => scope.has(shot.shotId)).map((shot) => shot.candidate) ?? [plan.candidate];
+}
+
 /** Record that the policy-owned automatic decision failed after this card was opened. */
 export function markGenerationPolicyDecisionFailed(current: ProductionRun, now: string): ProductionRun {
   const plan = current.generationPlan;

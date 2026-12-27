@@ -148,6 +148,14 @@ function projectCatalogExecutionMeta(meta: Record<string, unknown>, catalogMeta:
   return projectParameterReferenceSlots(replaceCustomCapabilityContractMeta(meta, catalogMeta), catalogMeta)
 }
 
+/** 选着的模型被名单停住：和主进程那道门同一个码，说「换一个」，不说「没连上」。 */
+function refusePausedRow(rows: readonly ModelCatalogModelDto[]): void {
+  const paused = rows.find((row) => !row.availability.usable && row.availability.reason === 'model_paused')
+  if (!paused) return
+  const subject = paused.labelZh?.trim() || paused.modelKey
+  throw new Error(tagNomiError('model-paused', i18n.t('generationCommon.observability.error.modelPaused.reason', { subject }), { subject }))
+}
+
 export async function resolveExecutableNodeFromCatalog(
   node: GenerationCanvasNode,
   options: CatalogTaskActionOptions,
@@ -179,11 +187,7 @@ export async function resolveExecutableNodeFromCatalog(
       const matching = rows.filter((row) => row.kind === kind && row.enabled)
       const usable = matching.find((row) => row.availability.usable)
       if (usable) return { ...node, meta: projectCatalogExecutionMeta(node.meta || {}, usable.meta) }
-      const paused = matching.find((row) => !row.availability.usable && row.availability.reason === 'model_paused')
-      if (paused) {
-        const subject = paused.labelZh?.trim() || modelKey
-        throw new Error(tagNomiError('model-paused', i18n.t('generationCommon.observability.error.modelPaused.reason', { subject }), { subject }))
-      }
+      refusePausedRow(matching)
 
       // 与 findExecutableModel 同序：当前 kind 没有启用候选时，以同名登记行诊断。
       // 行已退役或类型错配时保留节点身份，主进程会在发送前给出具体原因与修复目标。

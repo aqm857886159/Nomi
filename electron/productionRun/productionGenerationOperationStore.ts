@@ -9,6 +9,8 @@ import { jobAwaitsHuman } from "../shared/productionShotPhase";
 import { REWORKABLE_JOB_STATUSES } from "./prepareProductionGenerationAuthorization";
 import { stableAuthorizationJson } from "./productionGenerationAuthorization";
 import type { ProductionRun } from "./productionRunTypes";
+import { candidatesOnNextOffer } from "./productionGenerationPresentationEdits";
+import { refusePausedModel } from "../catalog/pausedModelRefusal";
 import type { ProductionRunService } from "./productionRunService";
 import { resolveGenerationPatchTarget } from "./productionGenerationPlanEdits";
 import { spendAuthorizationGates } from "../shared/productionSpendAuthority";
@@ -301,6 +303,8 @@ export function createProductionGenerationOperationStore(
       read(projectId, operationId);
       const run = owner.readFull(projectId, operationId);
       assertTarget(run, target);
+      // 要摆的镜里有停住的模型就不摆：那张卡点了也发不出去。
+      for (const candidate of candidatesOnNextOffer(run, requested, now)) refusePausedModel(candidate.providerId, candidate.modelId);
       const revision = run.revision;
       const result = await owner.command(projectId, operationId, {
         commandId: `generation.present:${operationId}:${revision}`,

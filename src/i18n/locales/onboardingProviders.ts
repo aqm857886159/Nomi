@@ -1862,7 +1862,7 @@ export const enOnboardingProviders = {
       needsSetup_one: '{{count}} needs setup',
       needsSetup_other: '{{count}} need setup',
       disabled: '{{count}} disabled',
-      paused: '{{count}} paused for now',
+      paused: '{{count}} paused',
     },
   },
   keyOnly: {

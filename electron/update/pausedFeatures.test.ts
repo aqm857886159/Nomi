@@ -2,7 +2,7 @@
 // 两种偷懒都过不了：什么都不停（第一条红）、全都停（「别的照常」和「拿不准」那几条红）。
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NOTHING_PAUSED, PAUSABLE_FEATURES, readPausedList, type PausedList } from "../shared/contracts/pausedFeatures";
-import { adoptPausedList, isFeaturePaused, isUpdateHeld, onPausedChange, PAUSED_LIST_MAX_AGE_MS, announcePausedChange } from "./pausedFeatures";
+import { adoptPausedList, isFeaturePaused, isModelPaused, isUpdateHeld, onPausedChange, PAUSED_LIST_MAX_AGE_MS, announcePausedChange } from "./pausedFeatures";
 
 const NOW = new Date("2026-12-27T10:00:00Z").getTime();
 const paused = () => PAUSABLE_FEATURES.filter((feature) => isFeaturePaused(feature));
@@ -22,6 +22,16 @@ describe("停一样，只停那一样", () => {
   it("不认得的名字只跳过那一个，同一份名单里认得的照停", () => {
     adopt({ pausedFeatures: ["time-machine", "listen"], heldUpdates: [] });
     expect(paused()).toEqual(["listen"]);
+  });
+
+  it("停一个模型要供应商和模型名都对上：别家的同名模型、同一家别的模型照常", () => {
+    adopt({ pausedFeatures: [], pausedModels: [{ vendor: "apimart", model: "gpt-image-2" }], heldUpdates: [] });
+    expect(isModelPaused("apimart", "gpt-image-2")).toBe(true);
+    expect(isModelPaused("relay", "gpt-image-2")).toBe(false);
+    expect(isModelPaused("apimart", "gpt-image-1")).toBe(false);
+    expect(paused()).toEqual([]);
+    adopt({ pausedFeatures: [], pausedModels: [{ vendor: "apimart" }, "gpt-image-2"], heldUpdates: [] });
+    expect(isModelPaused("apimart", "gpt-image-2")).toBe(false);
   });
 
   it("一直取不到：满一天之前还算数，过了一天自己恢复，并且说一声", () => {
@@ -69,11 +79,11 @@ describe("写坏的名单 = 什么都没停", () => {
   });
 
   it("写对的那份没有毛病；写错的每一处都点出来，给改名单的人看", () => {
-    const good: PausedList = { pausedFeatures: ["deconstruct"], heldUpdates: [{ version: "0.26.0", platform: "win32", arch: "x64" }] };
+    const good: PausedList = { pausedFeatures: ["deconstruct"], pausedModels: [{ vendor: "apimart", model: "gpt-image-2" }], heldUpdates: [{ version: "0.26.0", platform: "win32", arch: "x64" }] };
     expect(readPausedList(JSON.stringify(good))).toEqual({ list: good, problems: [] });
-    const { problems } = readPausedList(JSON.stringify({ pausedFeatures: ["jianyin"], heldUpdates: [{ version: "0.26" }], unlockPaid: true }));
-    expect(problems).toHaveLength(3);
-    expect(problems.join("\n")).toMatch(/unlockPaid[\s\S]*jianyin[\s\S]*0\.26/);
+    const { problems } = readPausedList(JSON.stringify({ pausedFeatures: ["jianyin"], pausedModels: [{ model: "gpt-image-2" }], heldUpdates: [{ version: "0.26" }], unlockPaid: true }));
+    expect(problems).toHaveLength(4);
+    expect(problems.join("\n")).toMatch(/unlockPaid[\s\S]*jianyin[\s\S]*gpt-image-2[\s\S]*0\.26/);
   });
 
   it("写不出「打开」：多写的键没有任何作用", () => {

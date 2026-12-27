@@ -73,7 +73,7 @@ function compileCandidateContract(
   candidate: PlanCandidate,
   projectId: string,
 ) {
-  // 每一镜都从这里编：停住的模型不编新合同，助手就不会摆出一张点了也发不出去的付款卡。已经封好的合同不重编，照常跑完。
+  // 停住的模型不编新合同；已经封好的合同不重编，照常跑完。摆卡那一步不编合同，由账本的 `present` 自己拒。
   refusePausedModel(candidate.providerId, candidate.modelId);
   const referenceSourceUrls = hasMentions(candidate.prompt) && deps.resolveStoryboardReferenceUrl
     ? candidate.references.map((reference) => deps.resolveStoryboardReferenceUrl!(projectId, reference))

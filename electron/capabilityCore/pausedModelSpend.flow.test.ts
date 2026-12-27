@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { GENERATION_METHODS } from "../shared/agentCapabilities/generation";
-import { NOTHING_PAUSED } from "../shared/contracts/pausedFeatures";
+import { NOTHING_PAUSED, PAUSED_MODEL_SENTENCE } from "../shared/contracts/pausedFeatures";
 import { adoptPausedList } from "../update/pausedFeatures";
 import { OPERATION_ID, VENDOR, callTool, resetSpendFixture, shotsDraft, spendWorld, type SpendWorld } from "./agentPanelSpendConfirmTestUtils";
 
@@ -20,7 +20,7 @@ describe("助手的付款卡碰到停住的模型", () => {
     pause("vid-model");
     const refused = await generate(world);
     expect(refused.ok).toBe(false);
-    expect(refused.message).toContain("暂时停用，换一个能接着做");
+    expect(refused.message).toContain(PAUSED_MODEL_SENTENCE.zh);
     expect(world.vendor.executes).toEqual([]);
     expect(await generate(world, ["shot-1"])).toMatchObject({ ok: true });
     await world.generate(["shot-1"]);
