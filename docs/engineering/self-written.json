@@ -1027,6 +1027,10 @@
       "reason": "画布节点状态、镜头顺序与时间的领域规则"
     },
     {
+      "path": "electron/shared/canvas/remake.ts",
+      "reason": "照着原片拍的新片：哪一镜照原片哪几行、哪几镜他说不拍了"
+    },
+    {
       "path": "electron/shared/canvas/generationNodeStatus.ts",
       "reason": "画布节点状态、镜头顺序与时间的领域规则"
     },
@@ -2383,12 +2387,24 @@
       "reason": "聊天里的指向元素（2026-10-23 D2 P1）：代表一个画布节点、长得和节点一样、点了定位过去——一个东西一个家的聊天端，所有聊天卡共用"
     },
     {
+      "path": "src/workbench/ai/pointer/RemakeFilmCards.tsx",
+      "reason": "对话里照片子拍的三张卡：先拍的那一镜、新旧两条挑一条、片子剪好了，都指向画布上那几镜"
+    },
+    {
+      "path": "src/workbench/ai/pointer/remakeFilmFacts.ts",
+      "reason": "对话里照片子拍的三张卡：先拍的那一镜、新旧两条挑一条、片子剪好了，都指向画布上那几镜"
+    },
+    {
       "path": "src/workbench/ai/pointer/revealNodeFromChat.ts",
       "reason": "聊天里的指向元素（2026-10-23 D2 P1）：代表一个画布节点、长得和节点一样、点了定位过去——一个东西一个家的聊天端，所有聊天卡共用"
     },
     {
       "path": "src/workbench/ai/v4/agentPanelSpendCard*",
       "reason": "付费卡的领域投影（D2）：出价 × 那几镜节点的事实 → 标题、一行只读摘要、主按钮、说明行"
+    },
+    {
+      "path": "src/workbench/ai/v4/remakeSpendCard.ts",
+      "reason": "付费卡的领域投影：照片子拍时写清拍第几镜、哪几张产品图带上了、哪一镜没带"
     },
     {
       "path": "src/workbench/ai/v4/AgentPanelV4SpendCard*",
@@ -3870,8 +3886,28 @@
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
     {
-      "path": "src/workbench/generationCanvas/nodes/shotTable/RemadeShotCell.tsx",
-      "reason": "画布节点：各类生成节点的界面与状态呈现"
+      "path": "src/workbench/generationCanvas/nodes/shotTable/FilmFrame.tsx",
+      "reason": "拆解表的一镜对一镜：左边原片那几行，右边照着它新拍的那一镜，行就是镜头"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/shotTable/LoopingClip.tsx",
+      "reason": "拆解表的一镜对一镜：左边原片那几行，右边照着它新拍的那一镜，行就是镜头"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/shotTable/ReadingTable.tsx",
+      "reason": "拆解表的一镜对一镜：左边原片那几行，右边照着它新拍的那一镜，行就是镜头"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/shotTable/RemadeRow.tsx",
+      "reason": "拆解表的一镜对一镜：左边原片那几行，右边照着它新拍的那一镜，行就是镜头"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/shotTable/RemadeTable.tsx",
+      "reason": "拆解表的一镜对一镜：左边原片那几行，右边照着它新拍的那一镜，行就是镜头"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/shotTable/ReshootMenu.tsx",
+      "reason": "拆解表的一镜对一镜：左边原片那几行，右边照着它新拍的那一镜，行就是镜头"
     },
     {
       "path": "src/workbench/generationCanvas/nodes/shotTable/Shot*",
@@ -3890,8 +3926,24 @@
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
     {
+      "path": "src/workbench/generationCanvas/nodes/shotTable/remadeSummary.ts",
+      "reason": "拆解表的一镜对一镜：左边原片那几行，右边照着它新拍的那一镜，行就是镜头"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/shotTable/remadeText.ts",
+      "reason": "拆解表的一镜对一镜：左边原片那几行，右边照着它新拍的那一镜，行就是镜头"
+    },
+    {
       "path": "src/workbench/generationCanvas/nodes/shotTable/remadeShots.ts",
       "reason": "画布节点：各类生成节点的界面与状态呈现"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/shotTable/reshootChoices.ts",
+      "reason": "重拍一镜：替他把话说给助手，挑哪一档、约多少钱"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/shotTable/reshootRequest.ts",
+      "reason": "重拍一镜：替他把话说给助手，挑哪一档、约多少钱"
     },
     {
       "path": "src/workbench/generationCanvas/nodes/shotTable/selectShotTableRows.ts",
@@ -4108,6 +4160,10 @@
     {
       "path": "src/workbench/generationCanvas/spend/confirmEnter.ts",
       "reason": "画布上的花钱确认：哪一下回车算点头花钱（⌘ 回车发送的连发不算）"
+    },
+    {
+      "path": "src/workbench/generationCanvas/spend/filmCost.ts",
+      "reason": "一条片子花了多少、还要约多少：按每一镜的价目和已扣的钱算，各家积分不相加"
     },
     {
       "path": "src/workbench/generationCanvas/spend/productionContractView.ts",
@@ -6770,7 +6826,19 @@
       "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
     },
     {
+      "path": "src/devlab/designLab/shotTable/RemadeChatStage.tsx",
+      "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
+    },
+    {
+      "path": "src/devlab/designLab/shotTable/RemadeStage.tsx",
+      "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
+    },
+    {
       "path": "src/devlab/designLab/shotTable/states/01-table.tsx",
+      "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
+    },
+    {
+      "path": "src/devlab/designLab/shotTable/states/02-chat.tsx",
       "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
     },
     {
@@ -9035,7 +9103,7 @@
     },
     {
       "id": "send-cost-public-estimate",
-      "capability": "画布发送键、批量条和确认卡共用的约价。按节点最终请求询价，发送键显示单项估价，批量条和确认卡按单位展示所选项的合计及未计入的未知项数。",
+      "capability": "画布发送键、批量条和确认卡共用的约价。按节点最终请求询价，发送键显示单项估价，批量条和确认卡按单位展示所选项的合计及未计入的未知项数；拆解表表底把照着原片拍的那几镜（读原片、参考图、每一镜、重拍）用同一份合计写成一行。",
       "status": "justified",
       "plan": "docs/plan/2026-11-17-cost-step1-estimate.md",
       "paths": [
@@ -9043,6 +9111,7 @@
         "electron/ai/onboarding/vendorPriceRequest.ts",
         "src/workbench/generationCanvas/spend/useNodePricePreview.ts",
         "src/workbench/generationCanvas/spend/useSendCost.ts",
+        "src/workbench/generationCanvas/spend/useFilmCost.ts",
         "src/workbench/generationCanvas/spend/sendCostFormat.ts",
         "src/workbench/generationCanvas/spend/PriceTotalsEstimate.tsx",
         "electron/shared/contracts/vendorPriceTotals.ts"
