@@ -41,7 +41,7 @@ describe("archetypeIdForModel", () => {
 describe("nativeWireProfileForArchetype", () => {
   it("火山 Seedance 档案有原生报文配方，且 t2v/i2v/query 都从主机根拼", () => {
     const p = nativeWireProfileForArchetype("volcengine-seedance-2");
-    expect(p?.probePath).toBe("/api/v3/contents/generations/tasks");
+    expect(p?.create.text_to_video?.path).toBe("/api/v3/contents/generations/tasks");
     expect(p?.create.text_to_video?.pathFrom).toBe("host-root");
     expect(p?.create.image_to_video?.pathFrom).toBe("host-root");
     expect(p?.query?.pathFrom).toBe("host-root");
@@ -60,7 +60,7 @@ describe("nativeWireProfileForArchetype", () => {
 
   it("火山 Seedream（图像）也有原生报文配方：同步族只有 create/edit、无轮询", () => {
     const p = nativeWireProfileForArchetype("volcengine-seedream");
-    expect(p?.probePath).toBe("/api/v3/images/generations");
+    expect(p?.create.text_to_image?.path).toBe("/api/v3/images/generations");
     expect(p?.create.text_to_image?.pathFrom).toBe("host-root");
     expect(p?.create.image_edit?.pathFrom).toBe("host-root");
     // 图像是同步族：出现轮询反而说明抄错了形状。

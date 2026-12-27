@@ -7,11 +7,8 @@ import { compileExecutionContract, type PlanCandidate } from "../capabilityCore/
 import type { GenerationProvider } from "../capabilityCore/generationRuntimeAdapter";
 import { createModuleRegistry } from "../capabilityCore/moduleRegistry";
 import { prepareProductionGenerationReauthorization } from "./prepareProductionGenerationAuthorization";
-import {
-  SubmissionReceiptUnknownError,
-  SubmissionReconciliationRequiredError,
-  createProductionGenerationSubmission,
-} from "./productionGenerationSubmission";
+import { SubmissionReconciliationRequiredError, createProductionGenerationSubmission } from "./productionGenerationSubmission";
+import { SubmissionReceiptUnknownError } from "./submissionOutbox";
 import { sealAndApproveProductionGeneration } from "./productionGenerationAuthorizationTestUtils";
 import { createProductionRunRepository } from "./productionRunRepository";
 import { landedAdmission } from "./landFirstTestUtils";

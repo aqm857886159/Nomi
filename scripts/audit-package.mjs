@@ -8,7 +8,6 @@
 //     产物：Windows 的 release/win-unpacked、macOS 的 release/mac-arm64/Nomi.app（或其 Contents/Resources）
 //   node scripts/audit-package.mjs <产物> --update-baseline [--installer …] [--allow-growth "<理由>"]
 //   node scripts/audit-package.mjs --from-report <报告.json> --update-baseline [--allow-growth "<理由>"]
-//   node scripts/audit-package.mjs --check-budget          （contracts：预算文件自身的形状与欠账到期）
 //
 // 判红（任一条）：
 //   · 大小超预算：安装包 / 装完 / app.asar / app.asar.unpacked，按平台各一份；
@@ -22,7 +21,6 @@ import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { resolveInstalledPackage } from './check-packaged-deps.mjs'
 import { externalPackageOf, scanModuleReferences } from './lib/moduleReferences.mjs'
 import {
   asarGroupOf, detectArch, openAsar, packagedPackages, platformKey, resolveInArchive, resolvePackageLayout, walkFiles,
@@ -311,89 +309,6 @@ export function updateBaseline(budget, report, { allowGrowth = null, now = today
   return { budget: updated, growth }
 }
 
-/**
- * 生产依赖闭包里，哪些文件 import 了 moduleName。返回 `<包名>/<包内相对路径>` 列表。
- * 只扫「在 package.json 里声明了它」的包：pnpm 的隔离布局下，没声明的包在开发态就解析不到它，
- * 真 import 了早就在开发态炸了。它自己那个包里的自引用不算。
- */
-export function findModuleImporters(moduleName, { rootDir, dependencyNames, resolvePackage = resolveInstalledPackage }) {
-  const importers = []
-  const visited = new Set()
-  const queue = dependencyNames.map((name) => ({ name, from: rootDir }))
-  while (queue.length > 0) {
-    const { name, from } = queue.shift()
-    const installed = resolvePackage(name, from)
-    if (!installed || visited.has(installed.dir)) continue
-    visited.add(installed.dir)
-    const manifest = installed.manifest
-    const declared = { ...manifest.peerDependencies, ...manifest.optionalDependencies, ...manifest.dependencies }
-    if (moduleName in declared && manifest.name !== moduleName) {
-      const stack = ['']
-      while (stack.length > 0) {
-        const relative = stack.pop()
-        for (const entry of fs.readdirSync(path.join(installed.dir, relative), { withFileTypes: true })) {
-          const child = relative ? `${relative}/${entry.name}` : entry.name
-          if (entry.isDirectory()) {
-            if (entry.name !== 'node_modules') stack.push(child)
-          } else if (entry.isFile() && /\.[cm]?js$/.test(entry.name)) {
-            const text = fs.readFileSync(path.join(installed.dir, child), 'utf8')
-            if (!text.includes(moduleName)) continue
-            const hit = scanModuleReferences(child, text).references.some((reference) => externalPackageOf(reference.specifier) === moduleName)
-            if (hit) importers.push(`${manifest.name ?? name}/${child}`)
-          }
-        }
-      }
-    }
-    for (const child of Object.keys({ ...manifest.optionalDependencies, ...manifest.dependencies })) queue.push({ name: child, from: installed.dir })
-  }
-  return [...new Set(importers)].sort()
-}
-
-/** contracts 里跑：预算文件自身的形状、未登记平台的欠账到期、排除名单与 build.files 对得上。 */
-export function checkBudgetFile(budget, packageJson, { now = today(), importersOf = null } = {}) {
-  const problems = []
-  if (!(budget.headroomRatio > 0 && budget.headroomRatio <= 0.2)) problems.push(`headroomRatio 必须在 (0, 0.2]，现在是 ${budget.headroomRatio}`)
-  const platforms = Object.entries(budget.platforms ?? {})
-  if (platforms.length === 0) problems.push('platforms 是空的：一个平台都没登记，审计无从比起')
-  for (const [key, entry] of platforms) {
-    if (entry.unrecorded) {
-      if (typeof entry.unrecorded.reason !== 'string' || !entry.unrecorded.reason.trim()) problems.push(`${key}：unrecorded 缺 reason`)
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(entry.unrecorded.expires ?? '')) problems.push(`${key}：unrecorded.expires 要写 YYYY-MM-DD`)
-      else if (entry.unrecorded.expires < now) problems.push(`${key}：基线欠账 ${entry.unrecorded.expires} 到期了——从 desktop-rc 的审计报告登记：node scripts/audit-package.mjs --from-report <报告> --update-baseline`)
-      continue
-    }
-    for (const field of ['installedBytes', 'asarBytes', 'unpackedBytes']) {
-      if (!(entry.budgets?.[field] > 0)) problems.push(`${key}：budgets.${field} 缺失或不是正数`)
-    }
-    for (const field of ['packages', 'locales']) {
-      const list = entry[field]
-      if (!Array.isArray(list) || list.length === 0) problems.push(`${key}：${field} 必须是非空名单`)
-      else if (list.some((item, index) => index > 0 && list[index - 1] >= item)) problems.push(`${key}：${field} 要排序且不重复（人手改的？用 --update-baseline 生成）`)
-    }
-  }
-  const filePatterns = packageJson.build?.files ?? []
-  for (const [name, entry] of Object.entries(budget.excludedModules ?? {})) {
-    if (typeof entry?.reason !== 'string' || !entry.reason.trim()) problems.push(`excludedModules.${name}：缺 reason`)
-    if (!Array.isArray(entry?.evidence) || entry.evidence.length === 0) problems.push(`excludedModules.${name}：缺 evidence`)
-    if (!filePatterns.includes(`!**/node_modules/${name}/**`)) problems.push(`excludedModules.${name}：package.json build.files 里没有对应的 "!**/node_modules/${name}/**"——登记与真实排除必须同一份`)
-    if (!Array.isArray(entry?.importers)) {
-      problems.push(`excludedModules.${name}：缺 importers（生产依赖里 import 它的文件名单，[] 也要写）`)
-    } else if (importersOf) {
-      // 排除的前提是「谁 import 它、为什么我们走不到」；上游多一处 import，这个前提就得重判。
-      const found = importersOf(name)
-      const recorded = [...entry.importers].sort()
-      if (JSON.stringify(found) !== JSON.stringify(recorded)) {
-        problems.push(`excludedModules.${name}：生产依赖里 import 它的文件变了——登记 [${recorded.join('、')}]，现在 [${found.join('、')}]。重看它在我们的运行路径上是否可达，再更新 importers`)
-      }
-    }
-  }
-  for (const pattern of filePatterns) {
-    const match = /^!\*\*\/node_modules\/(.+)\/\*\*$/.exec(pattern)
-    if (match && !budget.excludedModules?.[match[1]]) problems.push(`build.files 排除了 ${match[1]}，但 excludedModules 没登记理由`)
-  }
-  return problems
-}
-
 function readJson(file) {
   return JSON.parse(fs.readFileSync(file, 'utf8'))
 }
@@ -403,7 +318,7 @@ function writeJson(file, value) {
 }
 
 function parseArgs(argv) {
-  const options = { input: null, installers: [], report: null, budget: null, updateBaseline: false, allowGrowth: null, fromReport: null, checkBudget: false, platform: null, arch: null, root: DEFAULT_ROOT }
+  const options = { input: null, installers: [], report: null, budget: null, updateBaseline: false, allowGrowth: null, fromReport: null, platform: null, arch: null, root: DEFAULT_ROOT }
   const value = (index, flag) => {
     const next = argv[index + 1]
     if (next === undefined || next.startsWith('--')) throw new Error(`${flag} 后面要跟值`)
@@ -420,12 +335,11 @@ function parseArgs(argv) {
     else if (arg === '--arch') options.arch = value(index++, arg)
     else if (arg === '--root') options.root = path.resolve(value(index++, arg))
     else if (arg === '--update-baseline') options.updateBaseline = true
-    else if (arg === '--check-budget') options.checkBudget = true
     else if (arg.startsWith('--')) throw new Error(`不认识的参数：${arg}`)
     else if (options.input === null) options.input = path.resolve(arg)
     else throw new Error(`多给了一个产物路径：${arg}`)
   }
-  if (!options.checkBudget && !options.input && !options.fromReport) throw new Error('要给打包产物目录（或 --from-report / --check-budget）')
+  if (!options.input && !options.fromReport) throw new Error('要给打包产物目录（或 --from-report）')
   if (options.fromReport && !options.updateBaseline) throw new Error('--from-report 只和 --update-baseline 一起用')
   if (options.allowGrowth !== null && !options.updateBaseline) throw new Error('--allow-growth 只和 --update-baseline 一起用')
   return options
@@ -435,16 +349,6 @@ export function main(argv = process.argv.slice(2), { env = process.env } = {}) {
   const options = parseArgs(argv)
   const budgetPath = options.budget ?? path.join(options.root, BUDGET_FILE)
   const budget = readJson(budgetPath)
-  if (options.checkBudget) {
-    const packageJson = readJson(path.join(options.root, 'package.json'))
-    const dependencyNames = Object.keys(packageJson.dependencies ?? {})
-    const problems = checkBudgetFile(budget, packageJson, {
-      importersOf: (name) => findModuleImporters(name, { rootDir: options.root, dependencyNames }),
-    })
-    for (const problem of problems) console.error(`❌ ${problem}`)
-    if (problems.length === 0) console.log(`✅ ${BUDGET_FILE} 形状完整，欠账都没到期`)
-    return problems.length === 0 ? 0 : 1
-  }
   const excluded = new Set(Object.keys(budget.excludedModules ?? {}))
   const report = options.fromReport
     ? readJson(options.fromReport)

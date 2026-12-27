@@ -1,11 +1,12 @@
 import { useSpendEnterConfirmation } from './useAgentPanelSpendCard'
-import { NomiAgentFace, NomiWordmark, type NomiAgentPose } from '../../../design/identity'
+import { NomiAgentFigure, NomiWordmark, type NomiAgentPose } from '../../../design/identity'
 import type { V4DockStatus } from './agentPanelV4DockStatus'
 // Agent 面板 v4 · 整块面板的装配壳
 //
 // 定稿三张 Flow 板（创作 / 生成 / 预览）+ Rendering + Dark 板画的都是**同一个壳**装不同内容：
-//   头部（活形象 NomiAgentFace + Nomi + 实时状态 + Context 环 …… 历史 / 收起）→ 对话流 → 介入槽（永远在 composer 正上方）
+//   头部（活形象 NomiAgentFigure 头档 + Nomi + 实时状态 + Context 环 …… 历史 / 收起）→ 对话流 → 介入槽（永远在 composer 正上方）
 //   → 队列（只在运行中还继续输入时）→ composer。
+//   新开空对话且空闲（无 emptyOverride）：纸人全身档（panelGreeting）站在输入框上，面板顶上不放头——同一状态推出，不会同时出现。
 //
 // 2026-11-28 方案 A（开合移交舞台 · 一个角色一个真身）：软件标 [N] 留在左上角等应用级位置，退出本面板头；
 // 面板打开时唯一活小人坐镇本头部左上角并显示实时状态短句，收起时移交顶栏 ShellNomiEntry 值班。
@@ -41,7 +42,6 @@ import { V4DockDragHint, V4HeaderStatus } from './AgentPanelV4Row'
 import { AGENT_HEADER_COMPACT_WIDTH, AgentPanelHeaderSlotContext, useDockedHeaderDragAttempt, type AgentPanelHeaderSlot } from '../../../ui/app-shell/shell/agentPanelHeaderSlot'
 import { WorkbenchIconButton, WorkbenchMenu, type WorkbenchMenuNode } from '../../../design'
 import { IconArrowDown, IconDots } from '@tabler/icons-react'
-import type { NomiProblemIdentity } from '../../../../electron/shared/observability/errorTaxonomy'
 import { useV4Labels } from './agentPanelV4Labels'
 import type { ResidentSurface } from '../resident/residentShellDisplay'
 import {
@@ -50,29 +50,14 @@ import {
   PermissionTier,
   QueueRowData,
   V4ComposerReference,
+  type V4FlowHandlers,
   V4FlowItem,
   type V4PanelCard,
+  type V4QueueHandlers,
 } from './agentPanelV4Types'
 import { DEFAULT_PERMISSION_TIER } from './agentPanelV4Types'
 
 export type { V4FlowItem, V4InterventionHandlers }
-
-/** 对话流里某一条的动作。`index` 是流内序号——调用方用它换回宿主的 itemId。 */
-export type V4FlowHandlers = Readonly<{
-  onCopy?: (text: string) => void
-  onRetry?: (index: number) => void
-  onContinue?: (index: number) => void
-  onUndoTool?: (toolCallId: string) => void
-  onShowTool?: (toolCallId: string) => void
-  onErrorAction?: (index: number) => void
-  /** 失败行上的「反馈」。宿主接了才画那颗钮（#789 的规矩：画出来的必须接得上）。 */
-  onFeedback?: (index: number, reason: string, problem: NomiProblemIdentity, turnId?: string) => void
-}>
-
-export type V4QueueHandlers = Readonly<{
-  onAction?: (rowIndex: number, action: string) => void
-  onDestructiveAction?: (rowIndex: number) => void
-}>
 
 export type AgentPanelV4PanelProps = {
   flow: readonly V4FlowItem[]
@@ -294,6 +279,12 @@ export function AgentPanelV4Panel({
       ? persona.face
       : 'idle'
   const showLivePersona = !headerSlot?.collapsed
+  // 单一状态决定这一刻画「全身迎宾」还是「面板头」：两者由同一个联合值推出，结构上不可能同时出现（BrandFigure 板）。
+  const panelFigurePlace: 'panelGreeting' | 'panelHeader' | null = !showLivePersona
+    ? null
+    : flow.length === 0 && !emptyOverride && personaFace === 'idle'
+      ? 'panelGreeting'
+      : 'panelHeader'
   const { buttonRef: spendConfirmButton, confirmDisplayedSpend } = useSpendEnterConfirmation(
     slot?.spendConfirmationId, !headerSlot?.collapsed,
   )
@@ -523,16 +514,9 @@ export function AgentPanelV4Panel({
           {...dockedHeaderDragProps}
         >
           {card ? <h3 className="m-0 shrink-0 text-body font-semibold text-nomi-ink">{card.title}</h3> : (
-          <span className="inline-flex shrink-0 items-center gap-2" data-v4-header-identity="">
-            {showLivePersona ? (
-              <span className="relative block size-[38px] shrink-0" aria-hidden="true">
-                <NomiAgentFace
-                  pose={personaFace}
-                  size={38}
-                  className="[&_[data-nomi-agent-body]]:shadow-none"
-                  ringProps={{ 'data-v4-header-progress': true }}
-                />
-              </span>
+          <span className="inline-flex shrink-0 items-center gap-2 self-stretch" data-v4-header-identity="">
+            {panelFigurePlace === 'panelHeader' ? (
+              <NomiAgentFigure place="panelHeader" pose={personaFace} className="self-end" />
             ) : null}
             <NomiWordmark fontSize={14} className="shrink-0 text-nomi-ink" />
           </span>
@@ -572,16 +556,19 @@ export function AgentPanelV4Panel({
               {flowTail}
             </div>
           </div>
-          {/* 往上翻着读时才出现（ConversationJumpToLatest 板）：点一下回到最新一条并接着跟；回到底就消失。 */}
+          {/* 往上翻着读时才出现（ConversationJumpToLatest 板）：点一下回到最新一条并接着跟；回到底就消失。
+              字在它上面就淡出去，按钮不压字；右边让出滚动条。 */}
           {stick.isAtBottom ? null : (
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 mr-2.5 flex justify-center bg-gradient-to-t from-nomi-paper from-70% to-transparent pb-2 pt-5" data-v4-jump-strip="">
             <WorkbenchIconButton
               size="sm"
               icon={<IconArrowDown />}
               label={t('agentPanelV4.jumpToLatest')}
               onClick={() => void scrollToBottom('instant')}
-              className="absolute bottom-2 left-1/2 -translate-x-1/2 rounded-full border border-nomi-line bg-nomi-paper text-nomi-ink-60 shadow-nomi-sm hover:bg-nomi-paper hover:text-nomi-ink"
+              className="pointer-events-auto rounded-full border border-nomi-line bg-nomi-paper text-nomi-ink-60 shadow-nomi-sm hover:bg-nomi-paper hover:text-nomi-ink"
               data-v4-control="jump-latest"
             />
+            </div>
           )}
         </div>
         <V4LastExchange
@@ -617,25 +604,28 @@ export function AgentPanelV4Panel({
           )}
           {errorBanner}
           {composerBanner}
-          <AgentPanelV4Composer
-            panelHeight={height}
-            {...composer}
-            onEmptyEnter={confirmDisplayedSpend}
-            onSubmit={onComposerSubmit ? submitAndFollow : undefined}
-            mode={composer?.mode ?? 'idle'}
-            permission={composer?.permission ?? DEFAULT_PERMISSION_TIER}
-            card={card && {
-              placeholder: card.placeholder,
-              brief: quiet,
-              // 有事等人答、或者刚没做成，位置让给那张卡，形象不再占一格。
-              face: slot || personaStatus === 'failed' ? undefined : (
-                <span className="relative block size-10 shrink-0" aria-hidden="true">
-                  <NomiAgentFace pose={personaFace} size={40} className="[&_[data-nomi-agent-body]]:shadow-none" ringProps={{ 'data-v4-header-progress': true }} />
-                </span>
-              ),
-              ring: contextRing,
-            }}
-          />
+          <div className="flex shrink-0 flex-col">
+            {!card && panelFigurePlace === 'panelGreeting' ? (
+              <div className="pointer-events-none flex pl-3.5" data-v4-panel-greeting="">
+                <NomiAgentFigure place="panelGreeting" pose={personaFace} />
+              </div>
+            ) : null}
+            <AgentPanelV4Composer
+              panelHeight={height}
+              {...composer}
+              onEmptyEnter={confirmDisplayedSpend}
+              onSubmit={onComposerSubmit ? submitAndFollow : undefined}
+              mode={composer?.mode ?? 'idle'}
+              permission={composer?.permission ?? DEFAULT_PERMISSION_TIER}
+              card={card && {
+                placeholder: card.placeholder,
+                brief: quiet,
+                // 有事等人答、或者刚没做成，位置让给那张卡，形象不再占一格。
+                face: slot || personaStatus === 'failed' ? undefined : <NomiAgentFigure place="editAsk" pose={personaFace} />,
+                ring: contextRing,
+              }}
+            />
+          </div>
         </div>
       </section>
     </SpendOfferRowsContext.Provider>

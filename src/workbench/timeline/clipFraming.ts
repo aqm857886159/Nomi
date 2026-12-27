@@ -100,6 +100,7 @@ export type FramedRect = { x: number; y: number; width: number; height: number }
 /**
  * 把源 sourceW×sourceH 按 framing 摆进帧 frameW×frameH，返回目标矩形（可超出帧边，由调用方裁切）。
  * factor = (contain? min : max)(frameW/sw, frameH/sh) × scale；居中后加 offset（帧尺寸的分数）。
+ * @internal 只给测试用
  */
 export function computeFramedRect(
   framing: ClipFraming,

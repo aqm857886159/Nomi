@@ -1,11 +1,6 @@
 // 捕捞素材的纯命名/校验核（可单测，无 Electron 依赖）。
 import { extensionFromMime } from "../assets/assetPaths";
 
-/** 捕捞只吃这三类 URL：http(s)（经 session 下载）、blob（页面上下文解析）、data:image（就地解码）。 */
-export function isCapturableMediaUrl(url: string): boolean {
-  return /^https?:\/\//i.test(url) || /^blob:/i.test(url) || /^data:image\//i.test(url);
-}
-
 /**
  * 从媒体 URL + contentType 推捕捞文件名：优先 URL 路径里的原名（去 query、防目录穿越），
  * 无可读名（data:/blob:/裸路径）→ `capture-<时间戳>`；扩展名一律由 contentType derive（URL 上的骗不了）。

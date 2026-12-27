@@ -1,13 +1,12 @@
 import React from 'react'
 import { useTranslation } from 'react-i18next'
-import { IconX } from '@tabler/icons-react'
-import { NomiLogoMark } from '../../../design/identity'
+import { IconPencil, IconX } from '@tabler/icons-react'
 import { TEXT_ACTION_INTENT_PROPS } from '../../api/textActionIntent'
 import type { AiRewrite } from '../../creation/aiRewrite/aiRewriteBinding'
 import { NodePromptToolIconButton } from './NodePromptToolCluster'
 
 export function PromptAssistIcon() {
-  return <NomiLogoMark size={16} />
+  return <IconPencil size={16} stroke={1.5} />
 }
 
 export function NodePromptOptimizer({ rewrite, isVideo }: { rewrite: AiRewrite; isVideo: boolean }) {

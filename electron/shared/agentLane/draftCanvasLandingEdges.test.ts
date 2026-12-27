@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { installModelNameSourceLookup } from "../modelArchetypes";
+import { installModelNameSourceLookup } from "../modelArchetypes/modelNameSource";
 import { settingReceipt } from "../../capabilityCore/generationAuthoredSettings";
 import { setCatalogRowLookup } from "../../capabilityCore/modelAdmissionSchema";
 import { describeDraftCanvasLanding, draftCanvasLandingOf, summarizeDraftedShotsForModel } from "./draftCanvasLanding";

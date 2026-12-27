@@ -31,7 +31,7 @@ import type { ProjectLeaseV2 } from "./projectLease";
 import { createMultiShotBatchScheduler } from "../productionRun/multiShotBatchScheduler";
 import { nodesOnTimeline } from "../productionRun/nodesOnTimeline";
 import { prepareProductionGenerationAuthorizationWithReferences } from "../productionRun/prepareProductionGenerationAuthorization";
-import { createProductionGenerationOperationStore } from "../productionRun/productionGenerationOperationStore";
+import { createProductionGenerationOperationStore, type ProductionGenerationOperationStoreHooks } from "../productionRun/productionGenerationOperationStore";
 import { createProductionGenerationSubmission } from "../productionRun/productionGenerationSubmission";
 import type { ProductionRunService } from "../productionRun/productionRunService";
 import type { LandShotsOnCanvas } from "../productionRun/shotLandingAdmission";
@@ -70,7 +70,7 @@ export type GenerationHostPorts = Readonly<{
   /** 派发前把镜头落到画布上。应用内 = 真落；独立进程没有画布 = 拒（Run 停在 landing_failed，请用户打开项目）。 */
   landShots: LandShotsOnCanvas;
   /** 草稿建了 / 改了：应用内即刻投影到画布；独立进程没有画布，什么都不做。 */
-  onPlanChanged: (projectId: string, operationId: string) => void;
+  onPlanChanged: NonNullable<ProductionGenerationOperationStoreHooks["onPlanChanged"]>;
   /**
    * 封授权信封之前等自己在飞的画布落地落完（它会让项目版本前进，不等的话信封盖的是旧版本）。
    * 独立进程不往画布上投影，没有可等的。

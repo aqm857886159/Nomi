@@ -1,11 +1,10 @@
+import { DEFAULT_TEXT_POSITION } from '../../../electron/shared/agentCapabilities/timelineVisuals'
 import { filmFrame } from '../../../electron/shared/filmFrameColors'
-import type { TimelineTextClip, TimelineTextStyle } from './timelineTypes'
-import { clampScale, type OverlayTransform, type Vec2 } from './overlayTransform'
+import type { TimelineTextClip } from './timelineTypes'
+import { clampScale, type OverlayTransform } from './overlayTransform'
 import { resolveFontStack } from './textFonts'
 
-export const DEFAULT_TEXT_POSITION: Readonly<Record<TimelineTextStyle, Vec2>> = {
-  caption: { x: 0.5, y: 0.86 }, title: { x: 0.5, y: 0.5 },
-}
+export { DEFAULT_TEXT_POSITION }
 
 const colors = filmFrame.caption
 export const CAPTION_PRESETS = [

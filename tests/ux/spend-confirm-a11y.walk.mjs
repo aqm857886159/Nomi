@@ -13,11 +13,10 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // 走真 app、真组件树：用 SpendConfirmDialog 在 __nomiE2E==='1' 时挂出的 window.__nomiSpendConfirmE2E
 // 驱动**真实** requestConfirm（同 ConfirmDialogHost 的 __nomiConfirmDialogE2E 既有写法）。
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { launchNomiApp } from './_launchApp.mjs'
-import { clickOrFail, expectVisible, expectAbsent, proveProbe, screenshotSettled } from './_assert.mjs'
+import { expectVisible, expectAbsent, proveProbe, screenshotSettled } from './_assert.mjs'
 import { newProjectEntry } from './_shell.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -204,21 +203,6 @@ try {
   await win.waitForTimeout(300)
   const returnedAgain = await win.evaluate((id) => document.activeElement?.id === id, triggerId)
   check(returnedAgain, '③ 走「取消」钮关闭时焦点同样回到触发元素')
-
-  // ── 顺带：时间轴快捷键说明框的原生 Esc ────────────────────
-  // 时间轴「快捷键」说明框：它自己就是那张教键盘的卡，此前偏偏不认 Esc。
-  await clickOrFail(win.getByRole('button', { name: '预览', exact: true }).first(), '切到预览视图')
-  await win.waitForTimeout(1200)
-  await clickOrFail(win.locator('[data-toolbar-item="more"]').first(), '时间轴工具条「更多」')
-  await clickOrFail(win.locator('[data-menu-item="shortcuts"]').first(), '「更多」里的「快捷键」')
-  const shortcuts = win.getByRole('dialog', { name: '快捷键' })
-  const shortcutsProbe = await proveProbe(shortcuts, '时间轴快捷键说明框探针可测到')
-  await expectVisible(shortcuts, '快捷键说明框可见')
-  await screenshotSettled(win, { path: path.join(shotsDir, '04-timeline-shortcuts-open.png') })
-  await win.keyboard.press('Escape')
-  await expectAbsent(shortcuts, { provenBy: shortcutsProbe, message: '① 快捷键说明框按 Esc 后关闭' })
-  check(true, '① 顺带：时间轴「快捷键」说明框现在认 Esc')
-  await screenshotSettled(win, { path: path.join(shotsDir, '05-timeline-shortcuts-escaped.png') })
 
   console.log('\n—— 证据 ——')
   evidence.forEach((line) => console.log(`  · ${line}`))

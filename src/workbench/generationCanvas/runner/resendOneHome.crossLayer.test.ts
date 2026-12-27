@@ -118,7 +118,7 @@ it('U2：卡开着时同节点冒出一笔 B，这一次确认只算卡上那一
     // 卡开着：A 收尾了，排在后面的批次那一镜（人在批量卡上同意过的）轮到这个节点、交出去了——这就是 B。
     await canvasCore.pollCanvasShot({ projectId: PROJECT, runRecordId: 'run-a', senderId: h.senderId })
     h.consent([{ nodeId: id, runRecordId: 'run-b' }])
-    await h.submit(id, 'run-b')
+    await h.take(id, 'run-b')
     expect(h.vendor.executes).toHaveLength(2)
     return true
   }).mockImplementationOnce(async () => false)

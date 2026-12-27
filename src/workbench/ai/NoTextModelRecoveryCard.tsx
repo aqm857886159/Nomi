@@ -13,6 +13,7 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconBulb, IconCheck, IconChevronRight, IconPlugConnected } from '@tabler/icons-react'
 import { cn } from '../../utils/cn'
+import { MessageResponse } from './v4/vendor/aiElementsPrimitives'
 import { WorkbenchButton } from '../../design'
 import { openApimartConnect } from '../../ui/onboarding/apimartConnectRoute'
 import { pickRecoverableAssistantBrain, type RecoverableTextBrain } from './assistantModelIdentity'
@@ -153,9 +154,9 @@ export function NoTextModelRecoveryCard({
       data-role="assistant"
       data-agent-pointer="apimart"
     >
-      <p className="m-0 text-body leading-[22px] text-nomi-ink">
-        {t('onboardingProviders.entries.agentPointerBody')}
-      </p>
+      <MessageResponse>
+        <p className="m-0 text-body leading-[22px] text-nomi-ink">{t('onboardingProviders.entries.agentPointerBody')}</p>
+      </MessageResponse>
       <button
         type="button"
         onClick={openConnect}

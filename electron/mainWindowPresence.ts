@@ -288,7 +288,7 @@ export function rebuildMainWindow(old: BrowserWindow | null, plan: { reason: str
     });
 }
 
-/** Vitest isolation hook. */
+/** Vitest isolation hook. @internal 只给测试用 */
 export function resetMainWindowOwnerForTests(): void {
   stopWorkPoll();
   deps = null;

@@ -9,7 +9,8 @@ vi.mock('./availableModels', async (importOriginal) => ({
   listAvailableModelsForAgent: vi.fn(async () => []),
 }))
 
-import { applyCanvasToolCall, resetClientIdRegistry, resolveCanvasToolNodeId } from './applyCanvasToolCall'
+import { applyCanvasToolCall, resolveCanvasToolNodeId } from './applyCanvasToolCall'
+import { resetClientIdRegistry } from './clientIdRegistry'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import {
   indexMaterializedNodes,

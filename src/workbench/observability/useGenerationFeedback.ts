@@ -33,6 +33,7 @@ const inactiveSubscribe = () => () => {}
  * 两个时刻谁先谁后由**模块加载顺序**决定：早一点则窗口内、晚一点则 elapsed 为负当作没落地，
  * 同一条断言随机绿红（2026-09-12 全量套件里实测到一次）。
  * 要判窗口就得锚同一份时钟——这个函数就是那份时钟的读口。
+ * @internal 只给测试用
  */
 export function generationFeedbackClockNow(): number {
   return now

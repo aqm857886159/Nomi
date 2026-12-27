@@ -94,6 +94,7 @@ function trimUsageBucket(bucket: Record<string, LibraryUsage>): Record<string, L
   return Object.fromEntries(entries.slice(0, MAX_USAGE_ENTRIES_PER_KIND))
 }
 
+/** @internal 只给测试用 */
 export function getLibraryUsage(kind: LibraryKind, id: string): LibraryUsage {
   return readUsageIndex()[kind]?.[id] ?? {}
 }

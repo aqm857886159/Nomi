@@ -1,36 +1,61 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
+  // scripts/check-deadcode-knip.mjs 按两种口径各扫一遍：默认口径什么引用都算；产品口径（--production）只认带 ! 的入口，测试和走查引用不算。
+  // 后一遍专抓「产品已经不用、只剩测试还在引用」。处置是连测试一起删；真是给测试留的口子，在导出上写 /** @internal 只给测试用 */。
   "entry": [
-    "vite.config.ts",
+    "vite.config.ts!",
+    "tailwind.config.ts!",
     "src/main.tsx!",
     "src/siteDemo/siteDemo.tsx!",
     "src/dev/optimizeDepsEntry.ts",
-    "src/devlab/*.tsx",
+    "src/devlab/*.tsx!",
     "electron/main.ts!",
     "electron/preload.ts!",
-    "electron/mcpServerEntry.ts!",
     "worker/index.ts!",
-    "scripts/**/*.{mjs,ts,cjs}",
+    "scripts/**/*.{mjs,ts,cjs,mts}!",
+    "!scripts/**/*.{node-test,test}.*!",
+    "!scripts/fixtures/**!",
     "tests/**/*.{mjs,ts,tsx}",
-    "evals/**/*.{mjs,ts}",
+    "evals/**/*.{mjs,ts}!",
+    "!evals/**/*.{node-test,test}.*!",
     "**/*.test.{ts,tsx,mjs}",
     "**/*.node-test.mjs",
     "infra/feedback-worker/**/*.mjs",
-    "electron/capabilityCore/mcpNodeLauncher.ts"
+    // 素材中转由 Cloudflare 单独部署，仓里没有静态引用。
+    "workers/nomi-asset-relay/src/index.mjs!",
+    // 由子进程按路径启动，没有静态引用。
+    "electron/capabilityCore/mcpNodeLauncher.ts!",
+    "electron/capabilityCore/host.ts!",
+    // 凭据字段分级表：给连接配置加字段却没分级，就在这里编译不过；它不靠谁引用生效。
+    "electron/catalog/credentialConfigFields.ts!",
+    // 外部 Agent 的接入层，等 #2285 接上（合入后删这三行）。
+    "electron/agentHost/{acpHost,acpSessionTransition,localAgentDiscovery}.ts!",
+    "electron/agentLane/laneNativeLoader.cts!"
   ],
   "project": [
     "src/**/*.{ts,tsx}!",
-    "electron/**/*.{ts,mts}!",
-    "worker/**/*.ts!"
+    "electron/**/*.{ts,mts,cts}!",
+    "worker/**/*.ts!",
+    // 测试和测试夹具不算产品代码。
+    "!**/*.test.*!",
+    "!**/{__tests__,testSupport,tests}/**!",
+    "!**/*{TestUtils,TestKit,testkit,TestHelpers,TestSupport,test.utils,testUtils,testFixtures,TestFixture,TestHarness}.ts!",
+    "!electron/parity/**!",
+    "!electron/capabilityCore/mcpGenerationOperationMemoryStore.ts!",
+    "!electron/catalog/comfyuiWorkflowFixtures.ts!",
+    "!electron/preload/preloadSurfaceSources.ts!",
+    "!src/desktop/bridgeSurfaceSources.ts!",
+    "!src/ui/app-shell/shell/agentFormProbe.globals.ts!",
+    "!src/workbench/ai/v4/testReactRenderer.ts!"
   ],
   "ignore": [
     "**/__fixtures__/**",
     "tests/fixtures/**"
   ],
-  // 由操作系统提供或在运行环境单独安装的外部命令，不由 npm 包提供。
+  // 由操作系统提供或在运行环境单独安装的外部命令，不由 npm 包提供；vite 是开发依赖，产品口径下不认，评测脚本要用它。
   "ignoreBinaries": [
     "codex", "ffmpeg", "ffprobe", "spctl", "sips", "cwebp", "yt-dlp",
-    "attrib", "lsappinfo", "ioreg", "xattr", "tiffutil", "screencapture", "hdiutil"
+    "vite", "attrib", "lsappinfo", "ioreg", "xattr", "tiffutil", "screencapture", "hdiutil"
   ],
   "ignoreDependencies": [
     "hono",
@@ -47,6 +72,8 @@
   ],
   // vite 插件会真加载 vite.config.ts，而它在非 production 模式主动抛错，所以关掉。
   "vite": false,
+  // tailwind 插件在产品口径下不看 tailwind.config.ts，而浮层层级表正是给它用的；关掉就按普通入口算。
+  "tailwind": false,
   "ignoreExportsUsedInFile": true,
   // 理由：vite.config.ts 把 '@tabler/icons-react' 别名到这个白名单文件，knip 不认别名
   // （paths 映射与 vite 插件都试过无效），产品代码的引用它看不见，所以只豁免这一个文件的导出；

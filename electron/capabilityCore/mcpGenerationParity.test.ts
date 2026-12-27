@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { generationCandidateSchema, generationPlanInputSchema } from '../shared/agentCapabilities/generationPlanSchemas'
 import { generationCreateMcpSchema } from './mcpGenerationToolCatalog'
 import { MCP_TOOL_RESOLVER } from './mcpToolCatalog'
-import { validateToolArguments } from './mcpProtocol'
+import { validateToolArguments } from './mcpInputValidationDetails'
 import { toPublishedJsonSchema } from '../shared/agentCapabilities/modelVisibleJsonSchema'
 
 import { createPiGenerationTransportAdapterForTest as createPiGenerationTransportAdapter } from './generationPlanning.testkit'

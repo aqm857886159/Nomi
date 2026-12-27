@@ -184,11 +184,12 @@ export function AssetThumb({ asset, playSize = 22, face = false }: { asset: Asse
     return (
       <>
         <AssetVideoCover asset={asset} />
-        <span className={cn('absolute inset-0 bg-[oklch(0.2_0.01_80/0.28)]')} aria-hidden />
         <span className={cn('absolute inset-0 flex items-center justify-center z-[1]')} aria-hidden>
-          {/* 不加 drop-shadow：底下已有暗色遮罩托住对比度；CSS 滤镜在 Windows（ANGLE/D3D11）上每次启动首次绘制都要现编译着色器，
+          {/* 只在三角底下垫一小块深色，画面保持原色。不加 drop-shadow：CSS 滤镜在 Windows（ANGLE/D3D11）上每次启动首次绘制都要现编译着色器，
               实测 @ 列表首次打开那一帧因此多约 70 ms（2026-09-25，trace 见 docs/research/2026-09-25-canvas-follow-hand）。 */}
-          <IconPlayerPlayFilled size={playSize} className={cn('text-nomi-paper')} />
+          <span className={cn('flex rounded-full bg-[oklch(0.2_0.01_80/0.55)]')} style={{ padding: Math.round(playSize / 5) }}>
+            <IconPlayerPlayFilled size={playSize} className={cn('text-nomi-paper')} />
+          </span>
         </span>
       </>
     )

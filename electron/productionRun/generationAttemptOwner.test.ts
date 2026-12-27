@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 
 import { nextGenerationAttempt } from './prepareProductionGenerationAuthorization'
-import { addressedGenerationAttempt } from './productionGenerationSubmission'
+import { addressedGenerationAttempt } from './productionGenerationHistory'
 import type { ProductionRun } from './productionRunTypes'
 
 /**

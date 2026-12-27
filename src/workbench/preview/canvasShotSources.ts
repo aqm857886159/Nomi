@@ -1,6 +1,6 @@
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
 import type { GenerationCanvasState } from '../generationCanvas/store/canvasStoreTypes'
-import { isShotNumberedNode } from '../generationCanvas/model/shotNumbering'
+import { isShotNumberedNode, isValidShotIndex } from '../generationCanvas/model/shotNumbering'
 import { isStoryboardOriginal } from '../generationCanvas/model/storyboardOverrides'
 import { listStableNodeMediaResults } from '../generationCanvas/model/nodeResultLifecycle'
 import { readNodeMediaAspectRatio } from '../generationCanvas/nodes/nodeSizing'
@@ -13,18 +13,15 @@ import { readNodeMediaAspectRatio } from '../generationCanvas/nodes/nodeSizing'
  *
  * 口径：
  * - 只收有产物（result.url）且产物是图/视频的节点——音频不在这里（配乐在最左边的「素材」）。
- * - 镜号直接读 node.shotIndex（存储身份，见 shotNumbering 头注释），**绝不按位置重排自造编号**；
- *   没领号的节点（参考卡/首帧图/非分镜分类）不显示号，但仍可入轨。
+ * - 排序读已有身份，角标按 nodeId 读取完整节点和关联，不在这里重建分镜关系。
  * - 排序：分镜里的镜头（文稿分镜、助手做的分镜都算，认 `isStoryboardOriginal`）按镜号在前；散着的卡，视频在前、
  *   图片在后（剪的时候先找片子），各自保持原来的先后（有存储号的按号，没号的按画布 y/x）。
  *   存储号每张卡都会自动领，**不等于**归进了分镜。
  */
 export type CanvasShotSource = {
   nodeId: string
-  /** 内部排序键（画布全局镜号）。**不显示**：给人看的号只来自 storyboardShotLabel（见 `storyboard`）。 */
+  /** 内部排序键；角标由 useDisplayShotLabel 给出。 */
   shotIndex: number | null
-  /** 这个节点挂在哪份分镜的哪一镜（给显示用的编号从这里解析）；没挂 = 没有镜号。 */
-  storyboard: { designId: string; shotId: string } | null
   label: string
   mediaType: 'image' | 'video'
   /** 格子封面用（视频优先缩略图，缺则让封面组件自己抽帧）。 */
@@ -52,13 +49,10 @@ export function selectCanvasShotSources(nodes: readonly GenerationCanvasNode[]):
     const url = typeof node.result?.url === 'string' ? node.result.url.trim() : ''
     if (!url) continue
     const numbered = isShotNumberedNode(node)
-    const shotIndex = numbered && typeof node.shotIndex === 'number' ? node.shotIndex : null
-    const designId = typeof node.meta?.storyboardDesignId === 'string' ? node.meta.storyboardDesignId : ''
-    const shotId = typeof node.meta?.shotId === 'string' ? node.meta.shotId : ''
+    const shotIndex = numbered && isValidShotIndex(node.shotIndex) ? node.shotIndex : null
     sources.push({
       nodeId: node.id,
       shotIndex,
-      storyboard: designId && shotId ? { designId, shotId } : null,
       label: node.title?.trim() || '',
       mediaType,
       thumbnailUrl: typeof node.result?.thumbnailUrl === 'string' ? node.result.thumbnailUrl.trim() : '',
@@ -118,8 +112,6 @@ function shotSourcesEqual(a: readonly CanvasShotSource[], b: readonly CanvasShot
     if (
       left.nodeId !== right.nodeId ||
       left.shotIndex !== right.shotIndex ||
-      left.storyboard?.designId !== right.storyboard?.designId ||
-      left.storyboard?.shotId !== right.storyboard?.shotId ||
       left.label !== right.label ||
       left.mediaType !== right.mediaType ||
       left.thumbnailUrl !== right.thumbnailUrl ||
@@ -148,7 +140,7 @@ export function selectCanvasShotSourcesFromStore(
   return shotSourcesCache.result
 }
 
-/** Test-only: reset the selector's output cache so cases don't leak reuse state. */
+/** Test-only: reset the selector's output cache so cases don't leak reuse state. @internal 只给测试用 */
 export function __resetCanvasShotSourcesCacheForTests(): void {
   shotSourcesCache.sourceRef = null
   shotSourcesCache.result = []

@@ -18,7 +18,6 @@
     "src/ui/onboarding/modelCapabilityProjection.ts -> electron/catalog/types.ts",
     "src/ui/onboarding/useOnboardingDrawerCatalog.ts -> electron/catalog/types.ts",
     "src/workbench/assets/assetTypes.ts -> electron/workspace/workspaceFileIndex.ts",
-    "src/workbench/assets/importAudioToLibrary.ts -> electron/assets/mediaTypes.ts",
     "src/workbench/export/exportTypes.ts -> electron/export/exportTypes.ts",
     "src/workbench/generationCanvas/model/nodeAssetDrop.ts -> electron/assets/mediaTypes.ts",
     "src/workbench/generationCanvas/nodes/controls/archetypeMeta.ts -> electron/catalog/referenceReachability.ts",

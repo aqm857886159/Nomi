@@ -11,8 +11,10 @@
 import type { ReactNode } from 'react'
 import type { ProjectAgentApprovalPolicy } from '../../../../electron/shared/agentCapabilities/capabilityApprovalPolicy';
 import type { PlanRow } from '../../shared/PlanRows'
+import type { TimelineClip } from '../../timeline/timelineTypes'
 import type { LaneAssistantFault } from '../../../../electron/shared/agentLane/laneAssistantFault'
 import type { LaneToolPublicFailure } from '../../../../electron/shared/agentLane/laneToolFailureEnvelope'
+import type { NomiProblemIdentity } from '../../../../electron/shared/observability/errorTaxonomy'
 import type { V4AskQuestion } from './agentPanelV4AskModel'
 import type { V4QuestionOption } from './agentPanelV4Question'
 import type { SendCostAmountUnit } from '../../generationCanvas/spend/SendCostAmount'
@@ -89,7 +91,12 @@ type V4ChipKind = 'file' | 'skill' | 'prompt' | 'clip'
 export type V4Chip = Readonly<{ reference?: { url: string; kind:'image'|'video'|'audio'; index:number }; id?: string; kind: V4ChipKind; label: string; description?: string; cover?: string; preview?: { url: string; type: 'image' | 'video' }; illustration?: boolean }>
 
 /** 当前引用绑定主人动作；历史 V4Chip 只读，不携带取消选中。 */
-export type V4ComposerReference = V4Chip & Readonly<{ id: string; onRemove: () => void }>
+export type V4ComposerReference = V4Chip & Readonly<{
+  id: string
+  onRemove: () => void
+  /** 仅供当前选区取图，不进入历史消息和发送快照。 */
+  timelineClip?: TimelineClip
+}>
 
 export type ToolReceipt = Readonly<{
   /** Exact call identity for row actions; never an authorization record. */
@@ -132,6 +139,7 @@ export type ToolReceipt = Readonly<{
    * 它登记在案的外部参照（AI Elements 七态），而这一行要改的本来就只是**怎么读**。
    */
   answered?: true
+  rereadAfterHandEdit?: true
   /**
    * 宿主确定性给出的一句提示（不是模型说的）：今天只有 3D-BOX 补丁覆盖了用户手调时的
    * 「这次改动覆盖了你在镜头 2 的手调，可撤销」（useDirectorPatchNotices 是唯一产地）。
@@ -289,9 +297,8 @@ export type V4FlowItem = { readonly identity?: string } & (
   // 反复试的过程里，模型说给自己听的那几段。收起态就是助手文本的一个状态。
   | {
       kind: 'process'; label: string; segments: readonly string[]; running?: boolean; toolCount?: number; retries?: number; elapsed?: string
-      /** 这一段里有**还没解决**的失败（只在回合落定后才为真）。带它的过程行默认展开——
-       *  定稿要求「错误留在它那一行」，而收起的过程行会把那一行连同红条一起藏掉。 */
-      failed?: true
+      /** 哪一步没成（「准备生成没成」）：只算**还没解决**的失败，回合落定后才有。写在收起的那一行上，过程行不自己展开。 */
+      failed?: string
       /** 回合**进行中**、这一步正在重来时，展开过程行才看见的那句灰字。 */
       retryNote?: string
       details?: readonly { item: V4FlowItem; index: number }[]
@@ -369,4 +376,21 @@ export type V4PanelCard = Readonly<{
   close?: Readonly<{ label: string; onClose: () => void }>
   side?: ReactNode
   placeholder: string
+}>
+
+/** 对话流里某一条的动作。`index` 是流内序号——调用方用它换回宿主的 itemId。 */
+export type V4FlowHandlers = Readonly<{
+  onCopy?: (text: string) => void
+  onRetry?: (index: number) => void
+  onContinue?: (index: number) => void
+  onUndoTool?: (toolCallId: string) => void
+  onShowTool?: (toolCallId: string) => void
+  onErrorAction?: (index: number) => void
+  /** 失败行上的「反馈」。宿主接了才画那颗钮（#789 的规矩：画出来的必须接得上）。 */
+  onFeedback?: (index: number, reason: string, problem: NomiProblemIdentity, turnId?: string) => void
+}>
+
+export type V4QueueHandlers = Readonly<{
+  onAction?: (rowIndex: number, action: string) => void
+  onDestructiveAction?: (rowIndex: number) => void
 }>

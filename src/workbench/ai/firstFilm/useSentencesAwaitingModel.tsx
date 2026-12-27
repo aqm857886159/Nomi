@@ -11,20 +11,22 @@ import { V4UserBubble } from '../v4/AgentPanelV4Message'
 import { AskForNewShot } from './AskForNewShot'
 
 type Input = {
+  /** 输入框里正写着的。 */
+  draft: string
   /** 这段对话里收着的全部草稿。 */
   drafts: readonly RecoveredAgentDraft[]
   projectUuid: string | undefined
-  conversation: LaneConversationRef | null | undefined
+  conversation: LaneConversationRef | null
   lane: string
   /** 还没查清有没有可用的文本模型时是 null。 */
   hasTextModel: boolean | null
-  /** 正在回他，或者他正写着别的。 */
+  /** 正在发，或者正在回他。 */
   busy: boolean
   send: (text: string, options?: { choice: 'primary' | 'secondary' }) => unknown
 }
 
-export function useSentencesAwaitingModel({ drafts, projectUuid, conversation, lane, hasTextModel, busy, send }: Input): {
-  submit: (text: string, choice: 'primary' | 'secondary') => void
+export function useSentencesAwaitingModel({ draft, drafts, projectUuid, conversation, lane, hasTextModel, busy, send }: Input): {
+  submit: (choice?: 'primary' | 'secondary') => void
   tail: JSX.Element | null
   placeholder: { placeholder: string } | null
 } {
@@ -38,7 +40,9 @@ export function useSentencesAwaitingModel({ drafts, projectUuid, conversation, l
     () => (waiting && projectUuid && conversation ? takeHeldSentences(projectUuid, conversation) : null),
     [conversation, projectUuid, waiting],
   )
-  const submit = React.useCallback((text: string, choice: 'primary' | 'secondary') => {
+  const text = draft.trim()
+  const submit = React.useCallback((choice: 'primary' | 'secondary' = 'primary') => {
+    if (!text) return
     if (hasTextModel === false && projectUuid && conversation) {
       holdProjectAgentDraft(projectUuid, conversation, inFirstFilm && askingShot ? 'new-shot' : 'words')
       if (inFirstFilm && !askingShot) showEditableWords()
@@ -46,13 +50,13 @@ export function useSentencesAwaitingModel({ drafts, projectUuid, conversation, l
       return
     }
     void send(take() || text, { choice })
-  }, [askingShot, conversation, hasTextModel, inFirstFilm, projectUuid, send, take])
+  }, [askingShot, conversation, hasTextModel, inFirstFilm, projectUuid, send, take, text])
   // 「连上了我就接着拍」：他正写着别的就不抢，等他这句一起走。
   React.useEffect(() => {
-    if (hasTextModel !== true || busy) return
-    const text = take()
-    if (text) void send(text)
-  }, [busy, hasTextModel, send, take])
+    if (hasTextModel !== true || busy || text) return
+    const waited = take()
+    if (waited) void send(waited)
+  }, [busy, hasTextModel, send, take, text])
 
   const askForNewShot = <AskForNewShot
     held={held}
@@ -64,8 +68,8 @@ export function useSentencesAwaitingModel({ drafts, projectUuid, conversation, l
     ? <NoTextModelRecoveryCard {...(inFirstFilm ? { pointer: askForNewShot } : {})} />
     : inFirstFilm && !waiting ? askForNewShot : null
   const tail = waiting || answer ? <>
-    {held.map(({ id, displayText, text, attachments }) => <V4UserBubble key={id} text={displayText || text}
-      chips={attachments.map((item) => ({ id: item.id, kind: 'file', label: item.fileName }))} />)}
+    {held.map((sentence) => <V4UserBubble key={sentence.id} text={sentence.displayText || sentence.text}
+      chips={sentence.attachments.map((item) => ({ id: item.id, kind: 'file', label: item.fileName }))} />)}
     {answer}
   </> : null
   return { submit, tail, placeholder: inFirstFilm && askingShot ? { placeholder: t('firstFilm.newShot.placeholder') } : null }

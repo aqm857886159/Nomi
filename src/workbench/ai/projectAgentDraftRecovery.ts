@@ -53,6 +53,10 @@ export const isHeldSentence = (draft: RecoveredAgentDraft): draft is HeldAgentSe
 const belongsTo = (draft: RecoveredAgentDraft, projectUuid: string, conversation: LaneConversationRef): boolean =>
   draft.projectUuid === projectUuid && draft.conversation.sessionId === conversation.sessionId && draft.conversation.laneName === conversation.laneName
 
+/** 这段对话里收着的全部草稿。 */
+export const draftsOfConversation = (drafts: readonly RecoveredAgentDraft[], projectUuid: string | undefined, conversation: LaneConversationRef | null): readonly RecoveredAgentDraft[] =>
+  projectUuid && conversation ? drafts.filter(draft => belongsTo(draft, projectUuid, conversation)) : []
+
 /** 没连模型时他按了发送：整份输入留下来，输入框腾空。 */
 export function holdProjectAgentDraft(projectUuid: string, conversation: LaneConversationRef, reply: AwaitingModelReply): void {
   const state = useWorkbenchStore.getState()

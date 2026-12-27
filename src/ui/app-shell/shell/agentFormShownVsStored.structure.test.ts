@@ -62,7 +62,8 @@ describe('Nomi 形态：人选的 / 此刻显示的 / 算出来的分开放', ()
     // 剪辑页「对话在小窗里 · 放回来」也是人点的。
     expect(callers(/\b(collapseAgent|chooseAgentPlacement)\s*\(/)).toEqual(['src/ui/app-shell/shell/ShellAgentHost.tsx', 'src/ui/app-shell/shell/useNomiEntry.ts', 'src/workbench/preview/PreviewWorkspace.tsx'])
     // 「回到对话」是人点的 = 打开这一页的 Nomi（协调 2026-11-15），不是撤掉机器让位。
-    expect(callers(/\bopenAgent\s*\(/)).toEqual(['src/ui/app-shell/shell/ShellAgentHost.tsx', 'src/ui/app-shell/shell/useNomiEntry.ts', 'src/workbench/ai/pointer/revealNodeFromChat.ts'])
+    // 技能库里点「放进对话」也是人点的：放好就打开这一页的 Nomi。
+    expect(callers(/\bopenAgent\s*\(/)).toEqual(['src/ui/app-shell/shell/ShellAgentHost.tsx', 'src/ui/app-shell/shell/useNomiEntry.ts', 'src/workbench/ai/pointer/revealNodeFromChat.ts', 'src/workbench/skillLibrary/SkillLibraryPanel.tsx'])
     expect(callers(/\bmachineHold\s*\(/)).toEqual(['src/workbench/ai/ProjectAgentResidentShell.tsx', 'src/workbench/ai/pointer/revealNodeFromChat.ts', 'src/workbench/onboarding/useFirstFilmSession.ts'])
     // 随包片子第一次存成视频：下一步那句话在对话里，窄窗口平时收着，机器这一刻摆出来，不改他存的开没开。
     expect(textOf('src/workbench/onboarding/useFirstFilmSession.ts')).toMatch(/machineHold\('preview', 'open'\)/)

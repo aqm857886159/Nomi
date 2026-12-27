@@ -322,7 +322,7 @@ export default function PreviewWorkspace({ active = true, agentDockRef, agentCor
                     </AssistantPane>
                   </aside>
                 ) : null}
-                <div ref={agentCornerRef} className="absolute bottom-3 right-3 z-10" />
+                <div ref={agentCornerRef} className="absolute bottom-0 right-1 z-10" />
               </div>
             </Panel>
             <SplitHandle />

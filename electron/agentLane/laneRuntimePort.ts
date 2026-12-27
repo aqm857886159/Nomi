@@ -43,7 +43,7 @@ export { LaneDomainFailure }
  * 一个 `LaneToolFailureShape`，两个投影。
  */
 export type LaneToolOutcome =
-  | { ok: true; text: string; images?: readonly { type: 'image'; mimeType: string; data: string }[]; details?: unknown; nextAction?: LaneToolNextAction }
+  | { ok: true; text: string; observed?: import('../shared/agentCapabilities/seenWrite').Observation; images?: readonly { type: 'image'; mimeType: string; data: string }[]; details?: unknown; nextAction?: LaneToolNextAction }
   | { ok: false; failure: LaneToolFailureShape }
 
 /**
@@ -186,7 +186,7 @@ export interface OpenLaneOptions {
   createSessionId?: string
   model: NomiModelConfig
   /**
-   * 宿主的身份提示词。`Available tools` / `Guidelines` 两段由 `openLane` 按 `tools` 自己拼，别在这里手写。
+   * 宿主的身份提示词。工具的事只写在各自的说明里，别在这里再说一遍。
    *
    * **想跟着设置变的，给函数不给快照**（与下面 `attachments` 同一条纪律）：一条 lane 会跨很多回合活着，
    * 传字符串就等于把「这段提示词该说什么」冻在开 lane 那一刻。2026-09-11 走查实锤：回复语言规则
@@ -219,6 +219,12 @@ export interface OpenLaneOptions {
   tools: readonly LaneToolDescriptor[]
   /** Domain ports prepare before confirmation, then persist the accepted authority in the lane. */
   toolLifecycle?: {
+    /** The conversation and actual provider-bound tool responses, after compaction and clipping. */
+    modelInput?(
+      sessionId: string,
+      messages: readonly { role: string; toolCallId?: string; content?: unknown }[],
+      captureSelection?: boolean,
+    ): void | Promise<{ text: string; attached(): (() => void) | undefined } | void>
     prepare(call: RuntimeToolCall, signal: AbortSignal): Promise<void>
     /**
      * 闸放行之后、工具执行之前。它跑在 `before_tool` 里，所以**不计入工具超时**——需要等用户的那一步

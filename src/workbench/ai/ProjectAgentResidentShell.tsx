@@ -34,7 +34,7 @@ import { V4ErrorBar } from './v4/AgentPanelV4Receipt'
 import { AgentPanelV4Panel, type V4InterventionHandlers } from './v4/AgentPanelV4Panel'
 import { planConfirmDecision } from './v4/agentPanelV4Intervention'
 import { laneClient } from './lane/laneClient'
-import { discardRecoveredAgentDraft, isHeldSentence, settleProjectAgentAttachment, takeRecoveredAgentDraft } from './projectAgentDraftRecovery'
+import { discardRecoveredAgentDraft, draftsOfConversation, isHeldSentence, settleProjectAgentAttachment, takeRecoveredAgentDraft } from './projectAgentDraftRecovery'
 import { laneConversationOf } from '../../../electron/shared/agentLane/laneConversation'
 import { useV4DockStatus } from './v4/agentPanelV4DockStatus'
 import { V4ModelPopover, V4PermissionPopover, V4SkillPopover } from './v4/AgentPanelV4Composer'
@@ -123,8 +123,8 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
   const admitting = useWorkbenchStore(state => Boolean(state.projectAgentAdmissionId))
   const conversation = laneConversationOf(data.snapshot)
   const project = laneClient.context()
-  const inConversation = recoveredDrafts.filter(entry => entry.projectUuid === project?.binding.immutableProjectUuid
-    && entry.conversation.sessionId === conversation?.sessionId && entry.conversation.laneName === conversation.laneName)
+  const projectUuid = project?.binding.immutableProjectUuid
+  const inConversation = draftsOfConversation(recoveredDrafts, projectUuid, conversation)
   const recovered = inConversation.filter(entry => !isHeldSentence(entry))
   const queue: readonly QueueRowData[] = [...data.queue, ...recovered.map(entry => ({
     title: entry.displayText || entry.text || (entry.skill ? data.skillLabel(entry.skill.key) : '') || t('agentPanelV4.queueUntitled'), status: 'draft' as const,
@@ -438,15 +438,9 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
     requestResidentComposerFocus()
   }, [actions, flow, setDraft, t])
 
-  const awaitingModel = useSentencesAwaitingModel({
-    drafts: inConversation, projectUuid: project?.binding.immutableProjectUuid, conversation, lane: data.snapshot.active.lane, hasTextModel,
-    busy: admitting || data.running || Boolean(draft.trim()), send: actions.send,
+  const { submit, ...awaitingModel } = useSentencesAwaitingModel({
+    draft, drafts: inConversation, projectUuid, conversation, lane: data.snapshot.active.lane, hasTextModel, busy: admitting || data.running, send: actions.send,
   })
-  const submitSentence = awaitingModel.submit
-  const submit = React.useCallback((choice: 'primary' | 'secondary' = 'primary') => {
-    const text = draft.trim()
-    if (text) submitSentence(text, choice)
-  }, [draft, submitSentence])
 
   /**
    * 输入框的焦点只在这里落（residentComposerFocus）：外壳的 Mod+J / 顶栏入口 / 形态切换、下面的起手句都只发请求。
@@ -486,6 +480,9 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
    */
   const setThinkingLevel = actions.setThinkingLevel
   const modelRows = React.useMemo(() => buildV4ModelRows(data, t, setThinkingLevel), [data, t, setThinkingLevel])
+  // 查询中、失败或局部目录都不证明没有模型。图片或视频有得选时仍要能改默认。
+  const connectOnly = data.catalogReady && !modelRows.some(row =>
+    row.kind !== 'reasoning' && row.options?.some(option => option.value !== '' && !option.disabled))
   const activeModelIcon = React.useMemo(
     () => selectedChatModelIcon(data.selectedModel, data.modelLabel),
     [data.selectedModel, data.modelLabel],
@@ -522,6 +519,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
     ? (
       <V4ModelPopover
         rows={modelRows}
+        onClose={slashMenu.dismissPopover}
         onOpenLibrary={() => { openApimartConnect(); setPopover(null) }}
         onOpenAssisted={() => { openModelSettingsHome(); setPopover(null) }}
       />
@@ -568,9 +566,8 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
       onKeyDownCapture={(event) => {
         if (event.key === 'Escape' && !isPromptCompositionKey(event.nativeEvent)) {
           const target = event.target as HTMLElement | null
-          if (target instanceof HTMLInputElement && target.closest('[data-v4-model-search="true"]') && target.value.length > 0) {
-            return
-          }
+          // 从搜索框移进结果行后，第一次 Esc 仍交给模型菜单清空查询。
+          if (target?.closest('[data-v4-popover="model"]')?.querySelector<HTMLInputElement>('[data-v4-model-search] input')?.value) return
           slashMenu.dismissPopover()
           setThreadsOpen(false)
         }
@@ -665,7 +662,14 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
           // 先说别的。判据只有一个（槽的 kind），和卡自己画不画那一行自由输入同源。
           awaitingAnswer: activeSlot?.kind === 'question',
           openPopover: popover,
-          onTogglePopover: slashMenu.togglePopover,
+          onTogglePopover: (next, open) => {
+            if (next === 'model' && open !== false && popover !== 'model' && connectOnly) {
+              slashMenu.dismissPopover()
+              openApimartConnect()
+              return
+            }
+            slashMenu.togglePopover(next, open)
+          },
           onPopoverKeyDown: slashMenu.handleComposerKeyDown,
           ...(composerPopover ? { popover: composerPopover } : {}),
         }}

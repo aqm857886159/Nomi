@@ -95,10 +95,14 @@ describe('ModelSurfaces connection ownership', () => {
 
   it.each(['zh-CN', 'en'])('shows the same limited maintenance on both pages (%s)', async lang => {
     await i18n.changeLanguage(lang)
-    const p = project(new Map([
-      ['kie', meta('KIE', true, true)], ['fal', meta('Fal', true, false)],
-      ['relay', meta('Relay', true, true, false)],
-    ]))
+    const p = projectOnboardingConnections({
+      vendorMeta: new Map([
+        ['kie', meta('KIE', true, true)], ['fal', meta('Fal', true, false)],
+        ['relay', meta('Relay', true, true, false)],
+      ]),
+      models: [{ vendorKey: 'kie', modelKey: 'demo', labelZh: 'Demo', kind: 'image', enabled: true, availability: { usable: true } }],
+      dreaminaStatus: null, localNames: { dreamina: 'Account', codex: 'Local', antigravity: 'CLI' }, openPage: noop,
+    })
     const parse = (html: string) => new DOMParser().parseFromString(html, 'text/html')
     const main = parse(home(p))
     const more = parse(renderToStaticMarkup(<MantineProvider env="test">

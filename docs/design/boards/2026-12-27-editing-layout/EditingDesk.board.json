@@ -6,7 +6,7 @@
   "manifestOnly": true,
   "brand": {
     "shows": "figure",
-    "place": "corner",
+    "place": "editCorner",
     "why": "右边那张卡收着时纸人在右下角；卡开着时它在输入框里说话，一屏只有这一个"
   },
   "approval": {

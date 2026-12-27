@@ -19,6 +19,12 @@ const opaqueResultIdSchema = trimmedNonEmptyStringSchema.refine((id) => !URI_SCH
 /** 文本节点正文给 Agent 的上限（字符）。 */
 export const MAX_CANVAS_TEXT_NODE_CHARACTERS = 4_000;
 
+export function projectCanvasBody(body: string) {
+  return body.length > MAX_CANVAS_TEXT_NODE_CHARACTERS
+    ? { text: `${body.slice(0, MAX_CANVAS_TEXT_NODE_CHARACTERS - 1)}…`, textTruncated: true as const }
+    : { text: body };
+}
+
 const canvasReadPositionSchema = z
   .object({
     x: z.number().finite(),
@@ -330,7 +336,6 @@ function projectNode(value: unknown, seen: Set<string>): CanvasReadNode | undefi
   const shotId = nonEmptyString(meta?.productionShotId);
   const model = projectNodeModel(meta);
   const body = kind === "text" ? textNodeBody(node as Parameters<typeof textNodeBody>[0]) : "";
-  const textTruncated = body.length > MAX_CANVAS_TEXT_NODE_CHARACTERS;
   const director = kind === "director" ? projectDirectorBox(meta) : undefined;
   const shotTable = kind === "shot_table" ? projectShotTableForAgent(node.meta) : undefined;
 
@@ -341,8 +346,7 @@ function projectNode(value: unknown, seen: Set<string>): CanvasReadNode | undefi
     prompt: prompt.length > 8_192 ? `${prompt.slice(0, 8_191)}…` : prompt,
     status,
     position,
-    ...(body ? { text: textTruncated ? `${body.slice(0, MAX_CANVAS_TEXT_NODE_CHARACTERS - 1)}…` : body } : {}),
-    ...(textTruncated ? { textTruncated: true as const } : {}),
+    ...(body ? projectCanvasBody(body) : {}),
     hasResult: asRecord(node.result) !== undefined,
     ...(currentResultId ? { currentResultId } : {}),
     ...(resultIds.length ? { resultIds } : {}),

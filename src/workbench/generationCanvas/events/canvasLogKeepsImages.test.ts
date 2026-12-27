@@ -21,7 +21,8 @@ vi.mock('../runner/resultAssetLocalization', async (original) => ({
   subscribeRemoteMediaSaved: (listener: (saved: unknown) => void) => { fixture.saved = listener; return () => {} },
 }))
 
-import { __resetGenerationCanvasHistoryForTests, useGenerationCanvasStore } from '../store/generationCanvasStore'
+import { useGenerationCanvasStore } from '../store/generationCanvasStore'
+import { clearHistory as __resetGenerationCanvasHistoryForTests } from './canvasPatchHistory'
 import { setCanvasEventSinkForTests, type CanvasShadowEvent } from './canvasEventEmitter'
 import { useNodeImageUpload } from '../adapters/useNodeImageUpload'
 import { initResultMediaBackfillBridge } from '../resultMediaBackfillBridge'

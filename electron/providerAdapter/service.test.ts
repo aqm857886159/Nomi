@@ -8,17 +8,13 @@ import type { Model, Vendor } from "../catalog/types";
 import type { ProviderAdapterDraft } from "./types";
 import { ProviderAdapterStore } from "./store";
 import type { AdapterVerificationResult } from "./verifier";
-import { writeCertificationJsonAtomic } from "../integrationCertification/operationLedger";
+import { writeCertificationJsonAtomic } from "../integrationCertification/certificationPersistence";
 import { OperationLedger } from "../integrationCertification/operationLedger";
 import { certificationModeOperationKey } from "../integrationCertification/modeIdentity";
 import { PromotionJournal } from "../integrationCertification/promotionJournal";
-import {
-  ProviderAdapterService,
-  adapterModelMetadataForPromotion,
-  prioritizeCompilerCandidates,
-  type ProviderAdapterCatalogPort,
-  type ProviderAdapterServiceDependencies,
-} from "./service";
+import { ProviderAdapterService, type ProviderAdapterCatalogPort, type ProviderAdapterServiceDependencies } from "./service";
+import { adapterModelMetadataForPromotion } from "./promotionMeta";
+import { prioritizeCompilerCandidates } from "./compilerCandidatePriority";
 import {
   runCanonicalReservationRace,
   runCanonicalReservationTimeout,

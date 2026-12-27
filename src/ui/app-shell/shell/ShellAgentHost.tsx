@@ -1,10 +1,10 @@
 // Agent 三种形态的宿主（10-08 外壳拍板稿 Main / CanvasAgent / CreationDoc / Chrome）：收起 / 浮窗 / 停靠右侧。
-// 收起后的入口：顶栏最右的侧栏开关（ShellNomiEntry）+ 右下 36×36 形象小方（NomiCornerEntry 板，12-16 方案 A；位置、点击、⌘J 不变）。
+// 收起后的入口：顶栏最右的侧栏开关（ShellNomiEntry）+ 右下探头的纸人（BrandFigure 板 figure.peek；点击、⌘J 不变）。
 // 设计卡 docs/plan/2026-10-08-shell-redesign.md「Agent 三形态状态表」。
 //
 // 形态归 agentFormStore（唯一 owner，每页一份；人选的、此刻显示的、算出来的分开放）。这里只做四件事：
 //   1. 把同一个常驻面板（ProjectAgentResidentShell）摆到对的地方：停靠 → 工作区给的右栏；浮窗 → react-rnd 窗；
-//      收起 → 面板挪进看不见的容器（回执效果、计划预览、角标投影照跑），叫回走顶栏入口或右下小方；
+//      收起 → 面板挪进看不见的容器（回执效果、计划预览、角标投影照跑），叫回走顶栏入口或右下的纸人；
 //   2. 面板头部右端换成「收起 · 浮窗 · 停靠」三选一（AgentPanelHeaderSlotContext），浮窗窄时收进「⋯」；
 //   3. 快捷键：Mod+J 打开并聚焦输入框；Mod+\ 当前页在「打开 ↔ 收起」之间切（打开 = 回到上次选的摆法）；
 //   4. 浮窗的坐标系：工作区给的「浮层位」（生成页 = 画布那一格，让开底边时间轴），没给就是整块内容区。
@@ -18,13 +18,14 @@ import { useTranslation } from 'react-i18next'
 import { Rnd } from 'react-rnd'
 import { createHtmlPortalNode, InPortal, OutPortal, type HtmlPortalNode } from 'react-reverse-portal'
 import { IconLayoutSidebarRight, IconLayoutSidebarRightCollapse, IconPictureInPicture, IconX } from '@tabler/icons-react'
-import { ICON_TIERS, NomiAgentFace, WorkbenchButton, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../../../design'
+import { ICON_TIERS, NomiAgentFigure, WorkbenchButton, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../../../design'
 import { modalInputLayerCovers } from '../../../design/modalInputLayer'
 import { cn } from '../../../utils/cn'
 import { useWorkbenchStore } from '../../../workbench/workbenchStore'
 import { useTaskCenterOverlayStore } from '../../../workbench/taskCenter/taskCenterOverlayStore'
 import { useResidentActivityStore } from '../../../workbench/ai/residentActivity'
 import { requestResidentComposerFocus } from '../../../workbench/ai/residentComposerFocus'
+import { BOTTOM_DOCK_ATTR } from '../../../workbench/generation/workspaceBottomDocks'
 import {
   AgentPanelHeaderSlotContext,
   hasSeenDockDragHint,
@@ -373,35 +374,41 @@ export function ShellAgentHost({
   const floating = form === 'float' ? <AgentFloat surface={surface} area={area} layerNode={layer}>{panelOut}</AgentFloat> : null
   const capsuleTarget = cornerTarget ?? layerTarget
   const showCollapsedCapsule = form === 'collapsed' && surface !== 'storyboard'
-  // 收起入口：只剩一个 36×36 形象小方（NomiCornerEntry 板）。状态靠脸和脸上唯一的槽位（点 / 数字），整句话只在悬停与读屏。
+  // 收起入口：纸人从这一块的下边后面探头（BrandFigure 板 figure.peek），站在右边就看左。旁边那句话只在做事和等人时有，窄窗只留等人那句；点哪儿都是打开。
+  const waiting = entry.look.status === 'needs-confirm'
+  // 剪辑页它站在播放那排右边，那排没有放话的地方：在做事只看姿势，等人那句放到它头上。
+  const inPlayRow = surface === 'preview'
+  const says = waiting || (entry.look.status === 'running' && !narrow && !inPlayRow)
   const collapsedCapsule = showCollapsedCapsule ? (
     <TooltipProvider delayDuration={250} disableHoverableContent>
       <BarTooltip label={entry.label} side="top" align="end">
         <WorkbenchButton
+          variant="text"
           onClick={handleCollapsedCapsuleClick}
           aria-label={entry.label}
           data-shell-agent-collapsed-capsule=""
+          {...{ [BOTTOM_DOCK_ATTR]: cornerTarget ? 'true' : undefined }}
           data-status={entry.look.status}
           data-pending={entry.pendingCount}
           className={cn(
-            'pointer-events-auto grid size-9 min-h-0 place-items-center rounded-nomi border p-0 shadow-nomi-md',
-            'transition-[transform,background,border-color,box-shadow] duration-nomi-fast ease-nomi-fast',
-            'hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink',
-            cornerTarget ? 'relative' : cn('absolute', layerTarget ? 'right-4 bottom-4' : 'right-5 bottom-5'),
-            entry.look.tone === 'warning'
-              ? 'border-nomi-warning-edge bg-nomi-warning-soft hover:bg-nomi-warning-soft'
-              : 'border-nomi-line bg-nomi-paper hover:border-nomi-ink-20 hover:bg-nomi-paper',
+            'pointer-events-auto flex h-auto items-end gap-2 border-0 bg-transparent p-0 hover:bg-transparent',
+            'focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink',
+            cornerTarget ? 'relative' : 'absolute bottom-0 right-3',
           )}
         >
-          <span className="relative block size-7 shrink-0" aria-hidden="true">
-            <NomiAgentFace
-              pose={entry.look.status}
-              size={28}
-              count={entry.look.status === 'needs-confirm' ? entry.pendingCount : undefined}
-              className="[&_[data-nomi-agent-body]]:shadow-none [&_[data-nomi-agent-body]]:ring-0"
-              ringProps={{ 'data-nomi-entry-progress': true }}
-            />
-          </span>
+          {says ? (
+            <span
+              className={cn(
+                'flex h-9 max-w-[288px] items-center rounded-nomi px-3.5 text-body-sm font-medium shadow-nomi-sm',
+                inPlayRow ? 'absolute bottom-full right-0 mb-2 w-max' : 'mb-4',
+                waiting ? 'bg-nomi-ink text-nomi-paper' : 'bg-nomi-paper text-nomi-ink ring-1 ring-nomi-line',
+              )}
+              data-shell-agent-says={entry.look.status}
+            >
+              <span className="truncate">{entry.says}</span>
+            </span>
+          ) : null}
+          <NomiAgentFigure place={inPlayRow ? 'editCorner' : 'corner'} pose={entry.look.status} facing="left" />
         </WorkbenchButton>
       </BarTooltip>
     </TooltipProvider>
