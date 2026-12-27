@@ -45,15 +45,16 @@ const editOf = (round) => {
   return { ...edit, ask: `${remember}${edit.ask}写回以后，再在回答里把这一场按镜头写全：30 个镜头，每个写清景别、运镜、时长、画面和声音，不少于六十个字；这份分镜只写在回答里，不写进文稿。` }
 }
 const fixtureText = round => `第 ${round} 轮已收紧并写回文稿，其余内容保持不变。`
+const fixtureRecall = `定的是：${DECISION}`
 const fixtureShots = () => Array.from({ length: 30 }, (_, shot) =>
   `镜 ${shot + 1}：推近，4 秒。雾里的渔港，阿福把第 ${shot + 1} 圈缆绳绕上木桩，抬头看一眼空码头，汽笛声远远压着浪头，画面停在他的手上。`).join('\n\n')
 // The no-key stand-in answers the actual SDK requests. Only the app can execute the tools.
 function answerChat(body, response) {
   const say = (text, id) => sendReply({ response, model: body.model, id, usage: () => measuredFixtureUsage(body, { type: 'text', text }) }, { type: 'text', text })
   const sent = flattenRequestText(body)
-  if (/context summarization assistant/.test(sent)) return say(`**这条片子**\n- ${DECISION}`, 'notes')
+  if (/context summarization assistant/.test(sent)) return say(DECISION, 'notes')
   // 看整份请求，不只看最后一句：做到一半整理过的话，他这句已经收进要点后面那段原话里了。
-  if (sent.includes(QUESTION)) return say(DECISION, 'recall')
+  if (sent.includes(QUESTION)) return say(fixtureRecall, 'recall')
   const round = Math.max(0, ...[...sent.matchAll(/第 (\d+) 轮：/g)].map(([, number]) => Number(number)))
   if (!round) throw new Error('Missing long-chat request')
   const read = `read-${round}`
@@ -96,13 +97,13 @@ try {
       const row = (await catalog.listModels({})).find(model => model.vendorKey === vendorKey && model.modelKey === modelKey)
       await catalog.upsertModel({ vendorKey, modelKey, meta: { ...row.meta, contextWindow } })
       window.dispatchEvent(new Event('nomi-model-catalog-changed'))
-      // 他要是等过整理，输入框上面会出现「正在整理」那一行：数它出现过几次。
-      window.nomiTidyWaits = 0
-      let showing = false
+      // 他要是等过整理，输入框上面会出现「正在整理」那一行：记下每次出现了多少毫秒。提前写好的直接换上，一闪就过。
+      window.nomiTidyWaits = []
+      let since = 0
       new MutationObserver(() => {
-        const now = !!document.querySelector('[data-v4-block="tidying"]')
-        if (now && !showing) window.nomiTidyWaits += 1
-        showing = now
+        const showing = !!document.querySelector('[data-v4-block="tidying"]')
+        if (showing && !since) since = Date.now()
+        if (!showing && since) { window.nomiTidyWaits.push(Date.now() - since); since = 0 }
       }).observe(document.body, { childList: true, subtree: true })
     }, { ...MODEL, contextWindow: WINDOW })
   }
@@ -177,14 +178,17 @@ try {
     const ringPercent = Number(await win.locator(`${CREATION_PANEL} ${CONTEXT_RING}`).getAttribute('data-context-percent'))
     const measuredPercent = Math.round(turns.at(-1).endsAt / WINDOW * 100)
     await sendCreation(win, QUESTION)
-    await waitForV4TurnIdle(win, { panel: CREATION_PANEL, doneTimeout: paid.rehearsal ? DEFAULT_TIMEOUT_MS : stationTimeout({ turns: 1 }) })
+    await waitForV4TurnIdle(win, {
+      panel: CREATION_PANEL, doneTimeout: paid.rehearsal ? DEFAULT_TIMEOUT_MS : stationTimeout({ turns: 1 }),
+      settledBy: paid.rehearsal ? win.locator(CREATION_PANEL).getByText(fixtureRecall, { exact: true }) : undefined,
+    })
     const readRecall = () => turnTranscript(readLaneTranscripts(projectRoot), QUESTION)
     await expect.poll(() => readRecall().complete, { message: 'recall turn did not reach disk', timeout: DEFAULT_TIMEOUT_MS }).toBe(true)
     const recall = readRecall()
     Object.assign(numbers, {
       window: WINDOW, ringPercent, measuredPercent, recall: recall.replyTexts.join(''), recallInput: recall.inputs, recallCached: recall.cached,
       tidied: readLaneTranscripts(projectRoot).flatMap(session => session.entries).filter(entry => entry.type === 'compaction').length,
-      waitedForTidying: await win.evaluate(() => window.nomiTidyWaits),
+      waitedForTidyingMs: await win.evaluate(() => window.nomiTidyWaits),
       supplierRequests: paid.readAllowedRequests().length,
     })
     await walk.snap('long-chat-tidied')

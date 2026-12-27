@@ -21,7 +21,7 @@ const TIDYING = `${CREATION_PANEL} [data-v4-block="tidying"]`
 
 const ENDING = '结尾不要字幕，让灯自己灭。'
 const EDITED = '结尾留一句字幕「慢一点」，再让灯灭。'
-const NOTES = `**这条片子**\n- 20 秒，雨夜的咖啡馆，一个人把最后一盏灯关掉\n- ${ENDING}\n\n**还没定**\n- 开头要不要先给两秒雨声`
+const NOTES = `20 秒，雨夜的咖啡馆，一个人把最后一盏灯关掉。\n${ENDING}\n开头要不要先给两秒雨声，还没定。`
 const isSummary = (body) => /<conversation>|# Conversation/.test(flattenRequestText(body))
 /** 助手写的一整场分镜，约 9,000 个字：聊满靠的是这种长回答，不是假数字。 */
 const scene = (name) => `${name}\n\n${Array.from({ length: 80 }, (_, shot) =>

@@ -303,7 +303,8 @@ export function V4Tidied({ text, source, onSave, onEditing }: V4TidiedProps): JS
           </form>
         ) : (
           <div className="flex items-start gap-1.5 pt-1.5">
-            <div className="min-w-0 flex-1 break-words text-body-sm [overflow-wrap:anywhere]"><AgentPanelV4Markdown text={text} /></div>
+            {/* 一行一句：他怎么分行就怎么显示，不并成一段。 */}
+            <div className="min-w-0 flex-1 break-words text-body-sm [overflow-wrap:anywhere] [&_p]:whitespace-pre-line"><AgentPanelV4Markdown text={text} /></div>
             {source === undefined || !onSave ? null : (
               <WorkbenchIconButton ref={pencil} size="sm" icon={<IconPencil />} label={t('agentPanelV4.tidyEdit')} onClick={() => setDraft(source)} data-v4-control="notes-edit" />
             )}

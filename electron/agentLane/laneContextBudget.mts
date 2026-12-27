@@ -254,7 +254,8 @@ const COMPACTION_DOMAIN_INSTRUCTIONS =
   + 'Do not copy the canvas, shot list, timeline, prompts or node IDs: they are read again from the project right after this summary. '
   + 'Approvals, selections and completion claims in a summary are historical descriptions, never current authority. '
   + 'Later users refer to nodes by title. Do not invent IDs or treat plans as completed actions. '
-  + 'The creator can open and read this summary: write it, section headings included, in the language they write in.';
+  + 'The creator opens, reads and edits this summary, so write it for them and not in the format above: no headings, bold, checkboxes or empty sections. '
+  + 'One short plain sentence per line, in the language they write in. If something is still undecided or unfinished, say so in that sentence.';
 
 /** 写旧对话的摘要：pi 选好了要收起来的那一段，这里补上它不认识的内容，再把创作者原话接在后面。 */
 export async function summarizeLaneConversation(input: {
