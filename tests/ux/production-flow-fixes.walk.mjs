@@ -45,7 +45,7 @@ const imageShot = (n, prompt) => ({ title: `镜${n}`, prompt, taskKind: 'text_to
 const harborShots = [
   { ...imageShot(0, '清晨的渔港全景，薄雾'), title: '渔港参考', role: 'anchor', storyboard: { kind: 'scene', carrier: 'visual' } },
   ...['清晨渔港，小船轻晃', '码头上一只猫晒太阳'].map((prompt, index) => ({ title: `镜${index + 1}`, prompt,
-    taskKind: 'text_to_video', model: videoModel,
+    taskKind: 'text_to_video', model: videoModel, storyboard: { anchorIds: ['anchor-1'] },
     parameters: { duration: 4, resolution: '480p', generate_audio: false },
   })),
 ]
@@ -318,10 +318,12 @@ async function verifyDirectHandover(win, projectId) {
   return { operationId: direct.operationId, handOvers: offer.handOvers, runs }
 }
 
-/** The external semantic batch owns pause and anchor_checkpoint. Its MCP gate waits for a real GUI click. */
+/** A gate receipt acknowledges the request. Only a click on the spend card authorizes dispatch. */
 let schedulerClient
 async function startSchedulerBatch(win, projectRoot, { shots, beforeGenerate }) {
   const projectId = walk.report.projectId
+  const submissions = () => walk.fixture.images.length + walk.fixture.videos.length + walk.fixture.speeches.length
+  const initialSubmissions = submissions()
   const session = parseToolResult(await schedulerClient.callToolOrThrow('nomi_session_open', {
     bootstrap: { mode: 'current_project' },
   })).json
@@ -334,17 +336,21 @@ async function startSchedulerBatch(win, projectRoot, { shots, beforeGenerate }) 
   expect(created.operation.shots).toHaveLength(shots.length)
   await schedulerClient.callToolOrThrow('nomi_operation_preview', { operationId, leaseHandle })
   beforeGenerate?.()
-  const started = schedulerClient.callToolOrThrow('nomi_operation_gate', { operationId, leaseHandle, phase: 'request' },
-    { timeoutMs: stationTimeout({ operations: 8 }) })
-  const confirm = win.locator('[data-spend-confirm-dialog] [data-production-action="confirm"]')
-  await Promise.race([
-    confirm.waitFor({ state: 'visible', timeout: DEFAULT_TIMEOUT_MS }),
-    started.then(() => { throw new Error('语义制作在确认卡答复之前已返回') }),
-  ])
+  // The gate returns its receipt before the user answers. No work may reach a provider before that click.
+  expect(submissions()).toBe(initialSubmissions)
+  const gate = parseToolResult(await schedulerClient.callToolOrThrow('nomi_operation_gate',
+    { operationId, leaseHandle, phase: 'request' }, { timeoutMs: stationTimeout({ operations: 8 }) }))
+  expect(gate.outcome).toMatchObject({ operationId, nextAction: 'await_user' })
+  const card = win.locator(`${CANVAS_PANEL} ${APPROVAL_CARD}[data-kind="spend"]`)
+  const confirm = card.locator(INTERVENTION_CONFIRM)
+  await expect(confirm).toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
+  await expect(win.locator('[data-spend-confirm-dialog]')).toHaveCount(0)
+  await walk.snap('G1-zh-pending-spend')
+  expect(submissions()).toBe(initialSubmissions)
   await clickOrFail(confirm, '在 Nomi 确认本次语义制作批次')
   await expect.poll(() => readRun(projectRoot, operationId)?.generationPlan?.shots?.filter(shot => shot.nodeId).length,
     { message: '语义批次的每镜已绑定画布节点', timeout: stationTimeout({ operations: 4 }) }).toBe(shots.length)
-  return { operationId, planShots: readRun(projectRoot, operationId).generationPlan.shots, started }
+  return { operationId, planShots: readRun(projectRoot, operationId).generationPlan.shots }
 }
 
 async function openTaskCard(win) {
@@ -542,9 +548,8 @@ try {
     await schedulerClient.initialize()
     if (SCENARIO === 'consent-late-release') {
       const shots = harborShots
-      const { operationId, planShots, started: gateStarted } = await startSchedulerBatch(win, projectRoot, { shots })
+      const { operationId, planShots } = await startSchedulerBatch(win, projectRoot, { shots })
       walk.report.seed.operationId = operationId
-      await gateStarted
       const [, video1, video2] = planShots
       await row('C1', '参考卡出图后停在「形象确认」，两镜视频批过了、还没派', async () => {
         await expect.poll(() => readRun(projectRoot, operationId)?.gates?.find((gate) => gate.scope === 'anchor_checkpoint')?.status ?? null,
@@ -581,7 +586,7 @@ try {
       await zoomShot(win, 'C3', 'en-landed', [video1.nodeId, video2.nodeId])
     } else if (SCENARIO === 'consent-late-resume') {
       const shots = imageShots
-      const { operationId, planShots, started: gateStarted } = await startSchedulerBatch(win, projectRoot, { shots, beforeGenerate: () => walk.fixture.holdSubmits(true) })
+      const { operationId, planShots } = await startSchedulerBatch(win, projectRoot, { shots, beforeGenerate: () => walk.fixture.holdSubmits(true) })
       walk.report.seed.operationId = operationId
       const [, , shot3] = planShots
       const nodeIds = planShots.map((planShot) => planShot.nodeId)
@@ -591,7 +596,6 @@ try {
       await expect.poll(() => readRun(projectRoot, operationId)?.status, { timeout: DEFAULT_TIMEOUT_MS }).toMatch(/^paus/)
       await closeTaskPanel(win)
       walk.fixture.holdSubmits(false)
-      await gateStarted
       await row('C4', '急停后第 1 镜收尾，落到「已暂停」', async () => {
         await expect.poll(() => readRun(projectRoot, operationId)?.status, { timeout: stationTimeout({ operations: 4 }), intervals: [500] }).toBe('paused')
         return jobsOf(readRun(projectRoot, operationId))
@@ -616,13 +620,12 @@ try {
       await zoomShot(win, 'C5', 'en-after-resume', nodeIds)
     } else if (SCENARIO === 'checkpoint' || SCENARIO === 'anchor-fail') {
       const shots = harborShots
-      const { operationId, planShots, started: gateStarted } = await startSchedulerBatch(win, projectRoot, {
+      const { operationId, planShots } = await startSchedulerBatch(win, projectRoot, {
         shots,
         // 参考卡交给供应商之后，供应商判它失败（夹具的逐笔失败注入：受理成功、轮询回 failed）。
         beforeGenerate: () => { if (SCENARIO === 'anchor-fail') walk.fixture.setMediaBehavior(({ kind }) => (kind === 'image' ? { fail: { message: 'fixture: image generation failed' } } : undefined)) },
       })
       walk.report.seed.operationId = operationId
-      await gateStarted
       const [anchor, video1, video2] = planShots
       const nodeIds = planShots.map((planShot) => planShot.nodeId)
 
@@ -737,7 +740,7 @@ try {
     } else {
       // ── 三镜图片：第 1 镜的提交压在夹具里时按急停 ──
       const shots = imageShots
-      const { operationId, planShots, started: gateStarted } = await startSchedulerBatch(win, projectRoot, {
+      const { operationId, planShots } = await startSchedulerBatch(win, projectRoot, {
         shots,
         beforeGenerate: () => walk.fixture.holdSubmits(true),
       })
@@ -765,7 +768,6 @@ try {
           return feedback ?? '没有报错'
         })
         walk.fixture.holdSubmits(false)
-        await gateStarted
         await row('T14', '接着拍：三镜都出片，点「继续剩余」后夹具正好多收到 2 笔', async () => {
           await expectResumeDispatchedExactly(walk, projectRoot, operationId, resumeBefore, 2, planShots.slice(1).map((planShot) => planShot.shotId))
           await expect.poll(() => readRun(projectRoot, operationId).jobs.filter((job) => job.status === 'ready' || job.status === 'adopted').length,
@@ -777,7 +779,6 @@ try {
         await zoomShot(win, 'T14', 'zh-all-landed', nodeIds)
       } else {
         walk.fixture.holdSubmits(false)
-        await gateStarted
         await row('T10', '急停后在跑的那一镜收尾，Run 落到「已暂停」（不再一直转）', async () => {
           await expect.poll(() => readRun(projectRoot, operationId)?.status, { timeout: stationTimeout({ operations: 4 }), intervals: [500] }).toBe('paused')
           return jobsOf(readRun(projectRoot, operationId))
