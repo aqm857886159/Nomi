@@ -169,7 +169,7 @@ describe('composer reference admission and delayed settlement', () => {
     fixture.local.mockResolvedValue(receipt('shot'))
     const paste = (files: File[], text: Record<string, string>) => {
       const event = { clipboardData: { files, getData: (type: string) => text[type] ?? '' }, preventDefault: vi.fn() }
-      api.onPasteCapture(event as unknown as React.ClipboardEvent)
+      api.composerEntry.onPasteCapture(event as unknown as React.ClipboardEvent)
       return event.preventDefault.mock.calls.length === 1
     }
     const shot = new File(['png'], 'image.png', { type: 'image/png' })

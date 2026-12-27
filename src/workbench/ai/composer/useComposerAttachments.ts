@@ -42,10 +42,14 @@ export type UseComposerAttachments = {
   addAsset: (asset: AssetRef) => Promise<{ url: string } | null>
   addFiles: (files: FileList | File[] | null | undefined) => void
   removeAttachment: (id: string) => void
-  /** 挂在输入框外层的捕获段：收下文件就吃掉这次粘贴，编辑器不再往框里写文件名。 */
-  onPasteCapture: (event: React.ClipboardEvent) => void
-  /** 正有文件拖在 `dropTarget` 上面。 */
-  dropping: boolean
+  /** 输入框收文件的几条路，整份展开到输入框上：换面板时一次全接上，不会只接「+」漏掉粘贴和拖。 */
+  composerEntry: {
+    onAddFile: () => void
+    /** 挂在输入框外层的捕获段：收下文件就吃掉这次粘贴，编辑器不再往框里写文件名。 */
+    onPasteCapture: (event: React.ClipboardEvent) => void
+    /** 正有文件拖在 `dropTarget` 上面。 */
+    dropping: boolean
+  }
   dropTarget: Required<Pick<React.DOMAttributes<HTMLElement>, 'onDragOver' | 'onDragLeave' | 'onDrop'>>
 }
 
@@ -234,5 +238,6 @@ export function useComposerAttachments(opts: {
     },
   }
 
-  return { inputRef, onInputChange, addFiles, addAsset, removeAttachment, onPasteCapture, dropping, dropTarget }
+  return { inputRef, onInputChange, addFiles, addAsset, removeAttachment, dropTarget,
+    composerEntry: { onAddFile: () => inputRef.current?.click(), onPasteCapture, dropping } }
 }

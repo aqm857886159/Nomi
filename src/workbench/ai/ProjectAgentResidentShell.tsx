@@ -548,8 +548,6 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
   // 选中的就是上面摆着属性的那一段，输入框上不再写一遍它的名字；选了好几段才写。
   const liveChips = useResidentComposerContext(surface, data.skills, data.skillLabel, attachmentApi.removeAttachment)
     .filter((chip) => !card?.side || chip.kind !== 'clip')
-  const attachmentInput = <input ref={attachmentApi.inputRef} type="file" multiple accept={COMPOSER_ATTACHMENT_ACCEPT}
-    className="hidden" tabIndex={-1} aria-hidden="true" onChange={attachmentApi.onInputChange} />
   // 收起 = 外壳把面板收起、入口在顶栏最右（NomiEntryTopbar 板 2026-11-22：收起 / 浮窗 / 停靠三形态，src/ui/app-shell/shell/ShellAgentHost.tsx）。
   // 收起时**不换一棵树**：同一个面板原样挂着，只是外壳把它的 DOM 挪进看不见的容器——待确认卡的勾选与折叠、
   // 滚动、历史分页、线程菜单、草稿都不丢（#1136 评审阻断 1）。时间轴回执、计划预览、附件选择器照常跑。
@@ -577,7 +575,8 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
     >
       <TimelineAgentReceiptEffect />
       {timelineEditHighlight}
-      {attachmentInput}
+      <input ref={attachmentApi.inputRef} type="file" multiple accept={COMPOSER_ATTACHMENT_ACCEPT}
+        className="hidden" tabIndex={-1} aria-hidden="true" onChange={attachmentApi.onInputChange} />
       <AgentPanelV4Panel
         conversationKey={conversationKey}
         width={size.width}
@@ -650,9 +649,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
           onMentionSelect: mentions.onMentionSelect,
           onSubmit: submit,
           onStop: actions.stop,
-          onAddFile: () => attachmentApi.inputRef.current?.click(),
-          onPasteCapture: attachmentApi.onPasteCapture,
-          dropping: attachmentApi.dropping,
+          ...attachmentApi.composerEntry,
           onAddReference: pickReferenceOnCanvas,
           modelLabel: hasTextModel === false && !data.selectedModel
             ? t('onboardingProviders.entries.modelChipEmpty')
