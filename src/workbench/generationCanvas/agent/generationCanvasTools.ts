@@ -2,7 +2,7 @@ import type { GenerationCanvasEdge, GenerationCanvasNode, GenerationNodeKind } f
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { validateReferenceEdge, type EdgeSkipReason } from './referenceEdgeCapability'
 import { useWorkbenchStore } from '../../workbenchStore'
-import { storyboardLabelSourceFromDesigns } from '../../../../electron/shared/canvas/storyboardShotLabel'
+import { storyboardLabelSource } from '../../generation/list/storyboardLabels'
 
 export type CreateGenerationNodeToolInput = {
   kind: GenerationNodeKind
@@ -27,7 +27,7 @@ export function readGenerationCanvasSnapshot() {
 export function readCanvasReadSource() {
   return {
     ...readGenerationCanvasSnapshot(),
-    storyboards: storyboardLabelSourceFromDesigns(useWorkbenchStore.getState().storyboardDesignsByDocumentId),
+    storyboards: storyboardLabelSource(useWorkbenchStore.getState().storyboardDesignsByDocumentId),
   }
 }
 

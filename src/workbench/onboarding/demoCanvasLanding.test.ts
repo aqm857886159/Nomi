@@ -13,7 +13,7 @@ import { useGenerationCanvasStore } from '../generationCanvas/store/generationCa
 import { resetClientIdRegistry } from '../generationCanvas/agent/clientIdRegistry'
 import { arrangeStoryboardToTimeline } from '../generationCanvas/agent/sendStoryboardToTimeline'
 import { deriveGenerationList } from '../generation/list/generationListModel'
-import { countArrangeableShots } from '../timeline/arrangeableShots'
+import { arrangeScope, countArrangeableShots } from '../timeline/arrangeableShots'
 import { DEMO_CANVAS_SPOTLIGHTS } from './demoProject'
 import { attachDemoImages, landDemoStoryboard, registerDemoStoryboard } from './demoCanvasLanding'
 
@@ -63,7 +63,7 @@ describe('demo project lands on the canvas bound to its storyboard', () => {
   it('8 镜按顺序排进时间轴，三张定妆图不进去', async () => {
     const map = await landDemoStoryboard(registerDemoStoryboard()!)
     attachDemoImages(map, Object.fromEntries(Object.keys(map).map((clientId) => [clientId, `nomi-local://demo/${clientId}.jpg`])))
-    expect(countArrangeableShots(useGenerationCanvasStore.getState(), useWorkbenchStore.getState())).toEqual({ count: 8 })
+    expect(countArrangeableShots(useGenerationCanvasStore.getState(), arrangeScope(useWorkbenchStore.getState()))).toEqual({ count: 8 })
 
     await arrangeStoryboardToTimeline()
 
