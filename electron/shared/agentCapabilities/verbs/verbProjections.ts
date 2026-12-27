@@ -215,9 +215,9 @@ export const UNDO_HOST_FILL: HostFill<typeof undoHostSchema, typeof undoModelSch
 const generateHostSchema = generationPlanInputSchema.options[4];
 
 export const generateModelSchema = generateHostSchema.omit({ operation: true }).extend({
-  operationId: generateHostSchema.shape.operationId.describe("Plan operationId (drafted shots)."),
-  shotIds: generateHostSchema.shape.shotIds.describe("Optional shot subset (default undecided/ungenerated)."),
-  area: generateHostSchema.shape.area.describe("Instead of operationId: edit one area of a finished picture. change = what that area becomes; box = left/top/right/bottom as 0-1 fractions, default the box he drew (boxedArea)."),
+  operationId: generateHostSchema.shape.operationId.describe("Plan operationId."),
+  shotIds: generateHostSchema.shape.shotIds.describe("Shot subset (default undecided/ungenerated)."),
+  change: generateHostSchema.shape.change.describe("Instead of operationId: what his boxedArea on picture shotIds[0] becomes."),
 });
 
 export const GENERATE_HOST_FILL: HostFill<typeof generateHostSchema, typeof generateModelSchema> = {

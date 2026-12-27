@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "generation.plan",
-  "description": "Request generation of drafted shots under the user's approval policy. After add_shots/add_anchors/update_shots when asked to generate, or to run existing drafts (shotIds). Not for prices (look_at_canvas) or when told not to generate. It does not grant new spending permission. Edit shots first with update_shots. Direct mode auto-approves generation unless a safety check requires a spend confirmation card. Submitted charges are not undoable. Request mode always requires confirmation. When the user sees a priced confirmation card, this call waits for him. The result reports approval, dismissal, or a new message that withdraws the quote. Say generation started only when the result says so. This request does not itself prove canvas placement.",
+  "description": "Generate drafted shots, or edit one area of a picture. When asked to generate, or to change only part of a picture. Not for prices (look_at_canvas) or when told not to generate. It does not grant new spending permission. Edit shots first with update_shots. Direct mode auto-approves generation unless a safety check requires a spend confirmation card. Submitted charges are not undoable. Request mode always requires confirmation. With a priced card up, this call waits for him; it returns approval, dismissal or a new message that withdraws the quote. Say generation started only when the result says so. Not proof of canvas placement.",
   "effect": "reversible_local",
   "effectGroups": null,
   "examples": [
@@ -11,6 +11,15 @@
         "operationId": "op-1"
       },
       "when": "Ask the user to approve a draft, and learn what he decided:"
+    },
+    {
+      "arguments": {
+        "change": "杯子换成红的",
+        "shotIds": [
+          "node-7"
+        ]
+      },
+      "when": "Change only the part of a picture he boxed:"
     }
   ],
   "execution": {
@@ -25,17 +34,22 @@
     "internal"
   ],
   "promptGuidelines": null,
-  "promptSnippet": "Request generation of drafted shots under the user's approval policy.",
+  "promptSnippet": "Generate drafted shots, or edit one area of a picture.",
   "publishedJsonSchema": {
     "additionalProperties": false,
     "properties": {
+      "change": {
+        "description": "Instead of operationId: what his boxedArea on picture shotIds[0] becomes.\nmaxLength=2000.",
+        "pattern": "\\S",
+        "type": "string"
+      },
       "operationId": {
         "description": "Plan operationId.\nmaxLength=160.",
         "pattern": "\\S",
         "type": "string"
       },
       "shotIds": {
-        "description": "Optional shot subset (default undecided/ungenerated).",
+        "description": "Shot subset (default undecided/ungenerated).",
         "items": {
           "description": "maxLength=160.",
           "pattern": "\\S",
@@ -45,9 +59,6 @@
         "type": "array"
       }
     },
-    "required": [
-      "operationId"
-    ],
     "type": "object"
   }
 }

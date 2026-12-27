@@ -18,13 +18,13 @@ import { boxedAreas, isRegionEditOpen, regionDraftOf, updateRegionDraft, useRegi
 import { declineRegionEditAsk, sendRegionEdit, useRegionEditAsks } from './regionEditAsk'
 import { editAreaForAgent, withdrawAreaEdit } from './regionEditForAgent'
 
-const BOX = { left: 0.1, top: 0.6, right: 0.6, bottom: 0.8 }
+const RECT = { x: 0.2, y: 0.2, width: 0.3, height: 0.3 }
 const node = (): GenerationCanvasNode => ({
   id: 'card', kind: 'image', title: '图', prompt: '', position: { x: 0, y: 0 }, size: { width: 340, height: 340 }, status: 'success',
   meta: {}, result: { id: 'v1', type: 'image', url: 'nomi-local://asset/p/v1.png', createdAt: 1 },
 }) as GenerationCanvasNode
 const live = () => useGenerationCanvasStore.getState().nodes[0]
-const ask = (area: Record<string, unknown> = { nodeId: 'card', change: '杯子换成红的', box: BOX }) => editAreaForAgent({ requestId: 'r1', area })
+const ask = () => editAreaForAgent({ requestId: 'r1', area: { nodeId: 'card', change: '杯子换成红的' } })
 const asked = () => vi.waitFor(() => expect(useRegionEditAsks.getState().asks).toHaveLength(1))
 
 beforeEach(() => {
@@ -33,6 +33,7 @@ beforeEach(() => {
   useRegionEditAsks.setState({ asks: [] })
   useRegionEditSession.setState({ open: {}, drafts: {}, peekNodeId: null, sizes: {} })
   useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [node()], edges: [], groups: [], selectedNodeIds: [] })
+  updateRegionDraft(live(), { rect: RECT })
 })
 
 describe('助手替他改一块', () => {
@@ -40,7 +41,7 @@ describe('助手替他改一块', () => {
     const reply = ask()
     await asked()
     expect(isRegionEditOpen('card')).toBe(true)
-    expect(boxedAreas([live()]).get('card')).toEqual({ box: BOX, change: '杯子换成红的' })
+    expect(boxedAreas([live()]).get('card')).toEqual({ box: { left: 0.2, top: 0.2, right: 0.5, bottom: 0.5 }, change: '杯子换成红的' })
     expect(world.run).not.toHaveBeenCalled()
 
     world.run.mockImplementation(async (_id: string, options: { onStarted: () => void }) => { options.onStarted(); return 'started' })
@@ -51,12 +52,15 @@ describe('助手替他改一块', () => {
     expect(useRegionEditAsks.getState().asks).toHaveLength(0)
   })
 
-  it('不给框就用他正画着的那一块；他也没画，就回「没框」，不自己猜一块', async () => {
-    await expect(ask({ nodeId: 'card', change: '杯子换成红的' })).resolves.toEqual({ status: 'refused', reason: 'no-box' })
-    updateRegionDraft(live(), { rect: { x: 0.2, y: 0.2, width: 0.3, height: 0.3 } })
-    const reply = ask({ nodeId: 'card', change: '杯子换成红的' })
+  it('他还没框：把那句话填好、停在图上等他拖，不替他猜一块、不问钱；他框好了再说就问', async () => {
+    updateRegionDraft(live(), { rect: null })
+    await expect(ask()).resolves.toEqual({ status: 'refused', reason: 'no-box' })
+    expect(isRegionEditOpen('card')).toBe(true)
+    expect(regionDraftOf(live())).toMatchObject({ rect: null, text: '杯子换成红的' })
+    expect(useRegionEditAsks.getState().asks).toHaveLength(0)
+    updateRegionDraft(live(), { rect: RECT })
+    const reply = ask()
     await asked()
-    expect(regionDraftOf(live())).toMatchObject({ rect: { x: 0.2, y: 0.2 }, text: '杯子换成红的' })
     declineRegionEditAsk('r1')
     await expect(reply).resolves.toEqual({ status: 'decided', decision: 'declined' })
     expect(world.run).not.toHaveBeenCalled()

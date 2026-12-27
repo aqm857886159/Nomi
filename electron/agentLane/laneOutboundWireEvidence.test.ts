@@ -231,7 +231,7 @@ function checkSchemas(rows: WireTool[], protocol: number, enabled: boolean) {
     expect(wireAccepts(rows.find(t => t.name === 'move_clips')!, { moves: [{ clipId: value, startFrame: 0 }] })).toBe(false)
     expect(wireAccepts(rows.find(t => t.name === 'update_texts')!, { items: [{ clipId: 'c', text: value }] })).toBe(false)
   }
-  expect(identical).toBe(protocol === 3 ? (enabled ? 21 : 25) : (enabled ? 28 : 36))
+  expect(identical).toBe(protocol === 3 ? (enabled ? 20 : 24) : (enabled ? 28 : 36))
 }
 
 function wireAccepts(tool: WireTool, args: JsonObject): boolean {

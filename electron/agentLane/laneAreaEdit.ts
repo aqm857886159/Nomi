@@ -21,25 +21,32 @@ type AskingHost = NonNullable<Parameters<NonNullable<OpenLaneOptions['toolLifecy
 /** 改哪张、发出去没有：回执只认这一格，不从别处猜。 */
 export type AreaEditOutcome = Readonly<{ nodeId: string; sent: boolean }>
 
+type GenerateArguments = { operationId?: unknown; shotIds?: readonly unknown[]; change?: unknown }
+
 export function areaEditOf(args: unknown): AreaEdit | undefined {
-  const parsed = areaEditSchema.safeParse((args as { area?: unknown } | null)?.area)
+  const { shotIds, change } = (args ?? {}) as GenerateArguments
+  const parsed = areaEditSchema.safeParse({ nodeId: shotIds?.[0], change })
   return parsed.success ? parsed.data : undefined
 }
 
 /** `generate` 只有两种用法：生成一份草稿，或改一张图上的一块。两个都给、都不给都不知道该花哪一笔。 */
 export function requireOneGenerateTarget(args: unknown): void {
-  const { operationId, area } = (args ?? {}) as { operationId?: unknown; area?: unknown }
-  if (Boolean(operationId) !== Boolean(area)) return
+  const { operationId, shotIds, change } = (args ?? {}) as GenerateArguments
+  if (Boolean(operationId) === Boolean(change)) {
+    throw new LaneDomainFailure(toolArgumentsRejected('generate', [
+      { path: operationId ? 'change' : 'operationId', kind: operationId ? 'invalid' : 'missing', expected: 'exactly one of operationId (generate drafted shots) or change (edit one area of a picture)' },
+    ]))
+  }
+  if (!change || shotIds?.length === 1) return
   throw new LaneDomainFailure(toolArgumentsRejected('generate', [
-    { path: operationId ? 'area' : 'operationId', kind: operationId ? 'invalid' : 'missing', expected: 'exactly one of operationId (generate drafted shots) or area (edit one area of a picture)' },
+    { path: 'shotIds', kind: shotIds?.length ? 'invalid' : 'missing', expected: 'with change: exactly one card id from look_at_canvas, the picture to edit' },
   ]))
 }
 
 const REFUSALS: Readonly<Record<AreaEditRefusal, string>> = {
-  'no-node': 'No card with that nodeId is on the canvas. Read the canvas again and use the id it shows now.',
+  'no-node': 'No card with that id is on the canvas. Read the canvas again and use the id it shows now.',
   'no-picture': 'That card has no finished picture yet, so there is no area to edit. Generate the picture first, or pick a card that has one.',
-  'no-box': 'No area is boxed on that picture. Look at the picture and pass area.box yourself, or ask him to drag a box on it.',
-  'box-too-small': 'That box is too small to edit. Give a box that covers the whole thing he wants changed.',
+  'no-box': 'He has not boxed an area on that picture. The one-area editor is now open on it with this sentence filled in. Ask him to drag a box over the part to change and press generate there; call this again only if he asks you to.',
   'no-model': 'None of the image models he has connected can edit one area. Tell him which model he could add; do not regenerate the whole picture unless he asks for that.',
   'too-large': 'That picture has too many pixels for the models that can edit one area. Tell him to crop it smaller first.',
   'too-small': 'That picture has too few pixels for the models that can edit one area. Tell him; do not regenerate the whole picture unless he asks for that.',
@@ -90,7 +97,7 @@ export function areaEditReceipt(result: unknown, decision: GenerateUserDecision 
   const nothingSent = 'Nothing was sent and nothing was spent. The picture is unchanged; the box and the sentence stay on it.'
   if (decision.outcome === 'redirected') {
     return { kind: edit.sent ? 'job_running' : 'none',
-      userSees: `While he was being asked to approve the edit, the user wrote: "${decision.userSaid}". ${edit.sent ? running : nothingSent} Do what he wrote; call generate with area again only if he still wants an edit.` }
+      userSees: `While he was being asked to approve the edit, the user wrote: "${decision.userSaid}". ${edit.sent ? running : nothingSent} Do what he wrote; call generate with change again only if he still wants an edit.` }
   }
   if (decision.outcome === 'approved') return { kind: 'job_running', userSees: `The user approved. ${running}` }
   return { kind: 'none', userSees: `The user did not approve the edit. ${nothingSent} Acknowledge it briefly and wait for what he wants; do not ask again on your own.` }

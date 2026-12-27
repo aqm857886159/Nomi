@@ -153,7 +153,7 @@ const CONSEQUENCE_BY: Readonly<Record<VerbEffect, Partial<Record<VerbNextAction,
   }),
   reversible_local: Object.freeze({
     none: "This local edit grants no new spending permission; use the tool result for any generation status.",
-    user_sees_spend_card: `${DIRECT_GENERATION_AUTHORITY_EN} Request mode always requires confirmation. When the user sees a priced confirmation card, this call waits for him. The result reports approval, dismissal, or a new message that withdraws the quote. Say generation started only when the result says so. This request does not itself prove canvas placement.`,
+    user_sees_spend_card: `${DIRECT_GENERATION_AUTHORITY_EN} Request mode always requires confirmation. With a priced card up, this call waits for him; it returns approval, dismissal or a new message that withdraws the quote. Say generation started only when the result says so. Not proof of canvas placement.`,
     user_sees_panel: "A Nomi panel opens for the user; this call stores nothing by itself.",
   }),
   spend: Object.freeze({

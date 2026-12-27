@@ -17,6 +17,8 @@ export { default as IconAspectRatio } from '@tabler/icons-react/dist/esm/icons/I
 export { default as IconColumns3 } from '@tabler/icons-react/dist/esm/icons/IconColumns3.mjs'
 export { default as IconFileImport } from '@tabler/icons-react/dist/esm/icons/IconFileImport.mjs'
 export { default as IconDeviceGamepad2 } from '@tabler/icons-react/dist/esm/icons/IconDeviceGamepad2.mjs'
+export { default as IconMarquee2 } from '@tabler/icons-react/dist/esm/icons/IconMarquee2.mjs'
+export { default as IconWifiOff } from '@tabler/icons-react/dist/esm/icons/IconWifiOff.mjs'
 export { default as IconGift } from '@tabler/icons-react/dist/esm/icons/IconGift.mjs'
 export { default as IconMoodConfuzed } from '@tabler/icons-react/dist/esm/icons/IconMoodConfuzed.mjs'
 export { default as IconPlug } from '@tabler/icons-react/dist/esm/icons/IconPlug.mjs'

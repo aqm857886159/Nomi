@@ -1,7 +1,7 @@
 // 「改一块」这一次用哪个模型、哪几个参数。菜单第二行和写字框都问这里，不各挑一遍。
 import type { ModelOption } from '../../../config/models'
 import type { ArchetypeRegionEdit } from '../../../../electron/shared/modelArchetypes/types'
-import { MODEL_ARCHETYPES } from '../../../../electron/shared/modelArchetypes/builtInCatalog'
+import { everyBuiltInArchetype } from '../../../../electron/shared/modelArchetypes'
 import { findModelOptionByIdentifier } from '../adapters/modelOptionsAdapter'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { buildNodeModelChangePatch } from '../nodes/buildNodeModelChangePatch'
@@ -29,7 +29,7 @@ const optionOf = (options: readonly ModelOption[], meta: Record<string, unknown>
 
 /** 写字框里露出的参数：只有清晰度和画质。比例跟着原图；成图和原图一样大的模型连清晰度也不用选。 */
 export function regionEditControls({ option, spec, meta }: RegionEditPick): DynamicModelControl[] {
-  const mode = regionEditModeOf(resolveArchetypeForOption(option, { variantId: undefined, modelId: option.modelKey }))
+  const mode = regionEditModeOf(resolveArchetypeForOption(option, { variantId: undefined, modelId: option.modelKey }), option.vendor)
   return resolveRenderedControls(option, meta, true, false, { plannedModeId: mode?.id }).filter((control) =>
     parameterControlRole(control) === 'resolution' ? !spec.keepsSourceSize : control.key === 'quality')
 }
@@ -90,6 +90,6 @@ export function chooseRegionEdit(input: Readonly<{
 
 /** 一个都没连时点名去加的那一个：目录里收标注线的那一族。 */
 export function regionEditModelToAdd(): string {
-  const preferred = MODEL_ARCHETYPES.find((archetype) => archetype.regionEdit?.key === 'markup_url')
+  const preferred = everyBuiltInArchetype().find((archetype) => archetype.regionEdit?.key === 'markup_url')
   return preferred?.label ?? ''
 }

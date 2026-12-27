@@ -218,6 +218,7 @@ vi.mock('./resident/ResidentComposerContext', () => ({
   }),
 }))
 vi.mock('./v4/useDirectorPatchNotices', () => ({ useDirectorPatchNotices: (flow: unknown) => flow }))
+vi.mock('./v4/useRegionEditAskSlot', () => ({ useRegionEditAskSlot: () => null }))
 vi.mock('../generationCanvas/nodes/director/panels/shotStrip/useShotFocusTag', () => ({ useShotFocusTag: () => null }))
 vi.mock('./resident/useShotVerifyFeedback', () => ({ useShotVerifyFeedback: () => null }))
 vi.mock('../promptLibrary/usePromptLibrary', () => ({ usePromptLibrary: () => ({ items: [], loading: false }) }))

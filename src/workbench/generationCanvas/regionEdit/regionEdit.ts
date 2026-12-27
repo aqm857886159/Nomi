@@ -7,6 +7,7 @@ import type { ModelOption } from '../../../config/models'
 import type { AreaBox } from '../../../../electron/shared/agentCapabilities/areaEdit'
 import type { ArchetypeRegionEdit, ModelArchetype } from '../../../../electron/shared/modelArchetypes/types'
 import { ASPECT_RATIO_META_KEYS } from '../../../../electron/shared/aspectRatioValue'
+import { modesInTask } from '../../../../electron/shared/modelArchetypes/modeForInputs'
 import { GENERIC_REFERENCE_KEYS } from '../../../../electron/shared/modelArchetypes/referenceKeys'
 import { modelText } from '../../ai/systemPrompt/modelText'
 import { getGenerationNodeExecutionKind } from '../model/generationNodeKinds'
@@ -49,12 +50,10 @@ export function regionFromDrag(from: Readonly<{ x: number; y: number }>, to: Rea
 
 const thousandth = (value: number): number => Math.round(clamp(value, 0, 1) * 1000) / 1000
 
-/** 同一块换成「左上右下」：助手读到的、写回来的都是这个形状（见 `areaEdit.ts`）。 */
+/** 同一块换成「左上右下」：助手读到的是这个形状（见 `areaEdit.ts`）。 */
 export function boxFromRegion(rect: RegionRect): AreaBox {
   return { left: thousandth(rect.x), top: thousandth(rect.y), right: thousandth(rect.x + rect.width), bottom: thousandth(rect.y + rect.height) }
 }
-
-export const regionFromBox = (box: AreaBox): RegionRect | null => regionFromDrag({ x: box.left, y: box.top }, { x: box.right, y: box.bottom })
 
 /** 框在原图上的像素：向外取整（宁可多圈一个像素，不把边上那一笔字切掉）。 */
 export function regionPixels(rect: RegionRect, size: PixelSize): { x: number; y: number; width: number; height: number } {
@@ -68,8 +67,8 @@ export function regionPixels(rect: RegionRect, size: PixelSize): { x: number; y:
 }
 
 /** 这个档案里「给图改图」的那个方式（放大、拆图层也收图，但它们不听一句话）。 */
-export function regionEditModeOf(archetype: ModelArchetype | null | undefined) {
-  return archetype?.modes.find((mode) => mode.transportTaskKind === 'image_edit' && mode.id !== 'upscale' && !mode.layerSplit)
+export function regionEditModeOf(archetype: ModelArchetype | null | undefined, vendor: string | null = null) {
+  return archetype ? modesInTask(archetype, { kind: 'image_edit', vendor }).find((mode) => mode.id !== 'upscale' && !mode.layerSplit) : undefined
 }
 
 /**
@@ -79,7 +78,7 @@ export function regionEditModeOf(archetype: ModelArchetype | null | undefined) {
 export function regionEditSpecOf(option: ModelOption | null | undefined, readMappings: VendorMappingsReader): ArchetypeRegionEdit | null {
   if (!option?.vendor) return null
   const archetype = resolveArchetypeForOption(option, { variantId: undefined, modelId: option.modelKey })
-  const mode = regionEditModeOf(archetype)
+  const mode = regionEditModeOf(archetype, option.vendor)
   const spec = archetype?.regionEdit
   if (!spec || !mode || option.customCallScriptModes?.includes(mode.id)) return null
   const wire = readModeChannelBody(option.vendor, option.modelKey || option.value, 'image_edit', mode.id, readMappings)

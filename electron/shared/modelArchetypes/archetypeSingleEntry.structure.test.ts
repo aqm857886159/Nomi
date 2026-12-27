@@ -47,6 +47,8 @@ const UNION_USERS = [
   'electron/shared/modelArchetypes/referenceKeys.ts',
   'electron/providerAdapter/promotionMeta.ts',
   'src/workbench/generationCanvas/model/storyboardOverrides.ts',
+  // 能只改一块的一个都没连时，点名去加目录里的哪一个。
+  'src/workbench/generationCanvas/regionEdit/regionEditModels.ts',
   // 名单层一行一模型（没分档的菜单行说的也是任一档）。
   'electron/shared/agentCapabilities/modelSpecProjection.ts',
   'src/workbench/common/useDedupedModelSelect.ts',
