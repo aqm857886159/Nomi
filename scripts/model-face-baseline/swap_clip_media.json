@@ -4,7 +4,7 @@
   },
   "alsoCovers": null,
   "contractId": "timeline.write",
-  "description": "Show another shot or asset in a clip, or another part of the same one. Its place, length and framing stay. If the source is too short nothing changes and the answer says by how many frames.",
+  "description": "Replace a clip's source media or source offset, keeping position, length and framing.",
   "effect": "reversible_local",
   "effectGroups": null,
   "examples": [],
@@ -22,7 +22,7 @@
   "promptGuidelines": [
     "Use integer frames at the timeline fps for all positions and durations."
   ],
-  "promptSnippet": "Show another shot or asset in a clip, or another part of the same one.",
+  "promptSnippet": "Replace a clip's source media or source offset, keeping position, length and framing.",
   "publishedJsonSchema": {
     "additionalProperties": false,
     "properties": {
@@ -32,12 +32,12 @@
         "type": "string"
       },
       "sourceId": {
-        "description": "A shot, shot:version or asset id",
+        "description": "Shot, shot:version or asset id",
         "pattern": "\\S",
         "type": "string"
       },
       "sourceStartFrame": {
-        "description": "First source frame; default 0",
+        "description": "Start frame (default 0)",
         "minimum": 0,
         "type": "integer"
       }

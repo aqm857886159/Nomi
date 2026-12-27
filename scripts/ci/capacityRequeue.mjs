@@ -71,13 +71,17 @@ const defaultGh = (args, method = 'GET') => JSON.parse(
   (method === 'GET' ? execGhReadSync(['api', ...args]) : execGhWriteSync(['api', '--method', method, ...args])) || 'null',
 )
 
-/** 当前头：pull_request 看 PR 当前 head，push 只认 main 当前 head；其它事件（含 fork PR 拿不到 PR 号）不重排。 */
+/**
+ * 当前头：pull_request 看 PR 当前 head，push 只认 main 当前 head；其它事件（含 fork PR 拿不到 PR 号）不重排。
+ * main 上手动起的那一轮（每天两遍全开）按提交各自成组，重跑顶不掉谁，头就是它自己。
+ */
 export function currentHeadOf({ run, repo }, gh) {
   if (run.event === 'pull_request') {
     const number = run.pull_requests?.[0]?.number
     return number ? gh([`repos/${repo}/pulls/${number}`])?.head?.sha ?? null : null
   }
   if (run.event === 'push' && run.head_branch === 'main') return gh([`repos/${repo}/branches/main`])?.commit?.sha ?? null
+  if (run.event === 'workflow_dispatch' && run.head_branch === 'main') return run.head_sha
   return null
 }
 

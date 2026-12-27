@@ -21,7 +21,6 @@
     "真付费验收 unverified：没有真实中转资源，最小量方案见设计卡「最小量真付费验收」；花钱类抽检由协调另跑"
   ],
   "completionCommits": [],
-  "rootCauseContract": "docs/fixes/2026-10-16-custom-relay-wire-model.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "electron/catalog/customRelayWireModel.test.ts"

@@ -152,7 +152,7 @@ describe('fileMapper：小图地址对回场景文件', () => {
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const readRepo = (file) => fs.readFileSync(path.join(REPO_ROOT, file), 'utf8')
 const STEPS = 'tests/ux/_composerB3ReferenceSteps.mjs'
-const SAMPLE_FILES = [STEPS, 'tests/ux/composer-b3-reference.paid.mjs', 'tests/ux/composer-b3-reference-paid.rehearsal.walk.mjs', 'tests/ux/_composerReferenceRow.mjs']
+const SAMPLE_FILES = [STEPS, 'tests/ux/composer-b3-reference.paid.mjs', 'tests/ux/composer-b3-reference.rehearsal.walk.mjs', 'tests/ux/_composerReferenceRow.mjs']
 
 const isWindow = (node) => ts.isIdentifier(node) && node.text === 'window'
 const isCallOf = (call, callee) => Boolean(call) && ts.isCallExpression(call) && call.expression === callee

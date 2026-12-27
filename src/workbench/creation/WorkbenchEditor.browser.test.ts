@@ -1,6 +1,6 @@
 import { chromium, type Browser, type Page } from 'playwright'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { bundleProduct, openProductPage } from '../../design/productPage.testkit'
+import { bundleProduct, openProductPage, type ProductBundle } from '../../design/productPage.testkit'
 
 /**
  * 写作页里两篇文稿来回切：创作者写的字只会留在他写的那一篇（2026-12-24，正式版 v0.25.1 上坐实）。
@@ -112,7 +112,7 @@ const NOTICE = '.mantine-Notification-root'
 const TABLE = { type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'From the Agent.' }] }] }] }] }
 
 let browser: Browser
-let script: string
+let script: ProductBundle
 let page: Page
 
 const call = <T>(code: string): Promise<T> => page.evaluate(code) as Promise<T>

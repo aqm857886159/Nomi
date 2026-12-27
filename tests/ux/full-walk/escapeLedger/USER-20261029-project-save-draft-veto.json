@@ -25,7 +25,6 @@
   "completionCommits": [
     "281b22cddaf2ce52288b3fb52a60cd39af0d7c08"
   ],
-  "rootCauseContract": "docs/fixes/2026-10-30-project-save-draft-contract.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "src/workbench/project/editorPersistability.property.test.ts"

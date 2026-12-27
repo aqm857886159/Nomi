@@ -9,6 +9,6 @@
 
 **怎么用**：
 - 变异脚本对未跟踪文件同样要能还原（checkout 碰不到它们）。
-- 验收线做变异：备份单文件 → 变异 → 看红 → 按备份还原 → 核 SHA 与备份一致。模板见 `docs/engineering/codex/templates/independent-acceptance.md`。
+- 验收线做变异：备份单文件 → 变异 → 看红 → 按备份还原 → 核 SHA 与备份一致。见 `docs/engineering/codex/templates/adversarial-review.md`。
 
 **出处**：2026-09-24 一次变异校验事故；独立验收模板第 3 条。

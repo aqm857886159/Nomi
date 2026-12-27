@@ -28,7 +28,6 @@
     "654469f25ab3e961e09d898f30adc64b15e69dd3",
     "1651221373ed3a8e4b847a7eaa3d0c84447db967"
   ],
-  "rootCauseContract": "docs/fixes/2026-10-27-walk-steals-foreground.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "tests/ux/_launchApp.test.mjs"
