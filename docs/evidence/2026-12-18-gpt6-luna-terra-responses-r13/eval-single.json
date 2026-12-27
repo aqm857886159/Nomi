@@ -1,0 +1,29 @@
+{
+  "tier": "single",
+  "countsAsR13RealModel": true,
+  "recordedAt": "2026-12-18T15:08:41.224Z",
+  "totalRequests": 2,
+  "passed": true,
+  "results": [
+    {
+      "modelId": "gpt-6-luna",
+      "path": "/v1/responses",
+      "status": 200,
+      "requestCount": 1,
+      "reasoningWithTool": true,
+      "toolCallCorrect": true,
+      "turnSucceeded": true,
+      "countsAsR13RealModel": true
+    },
+    {
+      "modelId": "gpt-6.1-terra",
+      "path": "/v1/responses",
+      "status": 200,
+      "requestCount": 1,
+      "reasoningWithTool": true,
+      "toolCallCorrect": true,
+      "turnSucceeded": true,
+      "countsAsR13RealModel": true
+    }
+  ]
+}
