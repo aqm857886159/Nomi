@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import { loadConceptRegistry } from './concept-registry-lib.mjs'
 import { gitNameStatus, trackedFiles } from './lib/gitPaths.mjs'
 import { filesReaching } from './pre-push-gate-inputs.mjs'
-import { classifyValidationPolicy, isPureTestOrDocFile, packagingManifest, SPEND_WALK_REACHES, VALIDATION_POLICY_OUTPUTS } from './validation-policy.mjs'
+import { classifyValidationPolicy, isPureTestOrDocFile, LARGE_CHANGE_FILES, packagingManifest, SPEND_WALK_REACHES, VALIDATION_POLICY_OUTPUTS } from './validation-policy.mjs'
 
 const SHA_PATTERN = /^[0-9a-f]{40}$/
 
@@ -88,7 +88,7 @@ export function writeGithubOutput(result, outputPath = process.env.GITHUB_OUTPUT
   }
   fs.appendFileSync(
     outputPath,
-    `${[...values, `reason=${result.reason}`, `changed_count=${result.files.length}`].join('\n')}\n`,
+    `${[...values, `reason=${result.reason}`, `changed_count=${result.files.length}`, `large=${result.files.length >= LARGE_CHANGE_FILES}`].join('\n')}\n`,
   )
 }
 

@@ -172,7 +172,7 @@ test('advisory 之外的门岗失败照样阻断，即使同一轮里有 advisor
 test('在云端，阻断失败逐道报成带名字的注解', async () => {
   const h = harness({ 'check:filesize': { code: 1, output: 'filesize 822>814\n' } })
   await runGateSuite({ gates: ['check:ledger', 'check:filesize'], advisory: new Set(), runGate: h.runGate, write: h.write, env: ACTIONS_ENV })
-  assert.deepEqual(h.output().split('\n').filter((line) => line.startsWith('::')), ['::error title=check:filesize::check:filesize 没过。本机重跑：pnpm run check:filesize'])
+  assert.deepEqual(h.output().split('\n').filter((line) => line.startsWith('::')), ['::error title=check:filesize::check:filesize 没过。本机重跑：pnpm run check:filesize%0Afilesize 822>814'])
 })
 
 test('信号中断当失败处理，不当通过', async () => {

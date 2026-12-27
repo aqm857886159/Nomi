@@ -13,7 +13,7 @@ import { trackedFiles } from './lib/gitPaths.mjs'
 import { spendReachOf, writeGithubOutput } from './select-quality-gate-profile.mjs'
 import { inferRoutes, requiredEvidence } from './pr-judgement-lib.mjs'
 import { filesReaching } from './pre-push-gate-inputs.mjs'
-import { SPEND_BLOCKING_WALKS, SPEND_WALK_FILES, classifyValidationPolicy, CORE_SMOKE_ADVISORY_CHECK_NAMES, CORE_SMOKE_ADVISORY_FIXTURES, CORE_SMOKE_BLOCKING_CHECK_NAMES, CORE_SMOKE_BLOCKING_FIXTURES, CORE_SMOKE_FIXTURES, packagingManifest, shouldRunSiteDeployRebuild } from './validation-policy.mjs'
+import { LARGE_CHANGE_FILES, SPEND_BLOCKING_WALKS, SPEND_WALK_FILES, classifyValidationPolicy, CORE_SMOKE_ADVISORY_CHECK_NAMES, CORE_SMOKE_ADVISORY_FIXTURES, CORE_SMOKE_BLOCKING_CHECK_NAMES, CORE_SMOKE_BLOCKING_FIXTURES, CORE_SMOKE_FIXTURES, packagingManifest, shouldRunSiteDeployRebuild } from './validation-policy.mjs'
 
 function surfaces(result) {
   return {
@@ -527,7 +527,13 @@ test('GitHub output exposes every policy dimension with stable snake-case names'
     fail_closed: 'false',
     reason: 'electron:electron/preload.ts',
     changed_count: '1',
+    large: 'false',
   })
+  const large = (count) => {
+    writeGithubOutput(classifyValidationPolicy(Array.from({ length: count }, (_, i) => `docs/${i}.md`)), outputPath)
+    return fs.readFileSync(outputPath, 'utf8').trim().split('\n').at(-1)
+  }
+  assert.deepEqual([large(LARGE_CHANGE_FILES - 1), large(LARGE_CHANGE_FILES)], ['large=false', 'large=true'])
 })
 
 // ---- 只在碰到被看的东西时才开的两道：弹层几何普查 popup / 短末行 orphan ----
