@@ -8,7 +8,7 @@
 // add_shots / generate / check_job / cancel_job 四条红。
 import { describe, expect, it } from "vitest";
 
-import { isPiGenerationToolName } from "../capabilityCore/generationTransportAdapters";
+import { isGenerationMethodName } from "../shared/agentCapabilities/generation";
 import { resolveCapabilityAlias } from "../shared/agentCapabilities/registry";
 import { modelFacingToolSpecs } from "../shared/agentCapabilities/modelFacingToolRegistry";
 import { objectFieldKeys } from "../shared/agentCapabilities/verbs/verbProjections";
@@ -17,7 +17,7 @@ import { exportJobTransportCall, verbToTransportCall, type VerbTransportCall } f
 
 /** 每个 lane 的「适配器认不认这个方法名」判据——与各适配器的路由谓词同源。 */
 const ACCEPTED_BY_LANE: Record<VerbTransportCall["lane"], (method: string) => boolean> = {
-  generation: (method) => isPiGenerationToolName(method),
+  generation: isGenerationMethodName,
   timeline: (method) => resolveCapabilityAlias(method)?.contract.id === "timeline.write",
   canvas: (method) => resolveCapabilityAlias(method)?.contract.id === "canvas.delete",
   export: (method) => resolveCapabilityAlias(method)?.contract.id === "export.write",
@@ -151,7 +151,7 @@ describe("verbToTransportCall · every transported verb lands on a method its la
 
   it("a name that is not a generation method is rejected by the generation adapter", () => {
     // 阳性对照：谓词不是恒真。
-    expect(isPiGenerationToolName("add_shots")).toBe(false);
-    expect(isPiGenerationToolName("nomi_generation_plan_v9")).toBe(false);
+    expect(isGenerationMethodName("add_shots")).toBe(false);
+    expect(isGenerationMethodName("nomi_generation_plan_v9")).toBe(false);
   });
 });

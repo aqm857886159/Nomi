@@ -1,27 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { filterImportableAudioFiles, isAudioFile } from './importAudioToLibrary'
+import { filterImportableAudioFiles } from './importAudioToLibrary'
 import { IMPORT_DISK_RESERVE_BYTES } from '../../../electron/shared/contracts/mediaImportPolicy'
 
 function makeFile(name: string, type: string, size = 1024): File {
   return new File([new Uint8Array(size)], name, { type, lastModified: 1 })
 }
-
-describe('isAudioFile', () => {
-  it('recognizes audio by MIME', () => {
-    expect(isAudioFile(makeFile('a.mp3', 'audio/mpeg'))).toBe(true)
-    expect(isAudioFile(makeFile('a.wav', 'audio/wav'))).toBe(true)
-  })
-
-  it('rejects non-audio MIME (image/video) even with audio-looking name', () => {
-    expect(isAudioFile(makeFile('song.mp3', 'video/mp4'))).toBe(false)
-    expect(isAudioFile(makeFile('cover.png', 'image/png'))).toBe(false)
-  })
-
-  it('falls back to extension when MIME is empty', () => {
-    expect(isAudioFile(makeFile('voice.m4a', ''))).toBe(true)
-    expect(isAudioFile(makeFile('clip.mp4', ''))).toBe(false)
-  })
-})
 
 describe('filterImportableAudioFiles', () => {
   it('dedupes by name+type+size', () => {

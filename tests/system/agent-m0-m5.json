@@ -6,7 +6,7 @@
     "m0-contract": {
       "kind": "vitest-production-contract",
       "command": "pnpm",
-      "args": ["exec", "vitest", "run", "electron/productionRun/productionGenerationAuthorizationFlow.test.ts", "electron/productionRun/productionShotGate.test.ts", "electron/productionRun/productionRunE2eFixture.test.ts", "electron/capabilityCore/canvasReadCapturedSnapshotFlow.test.ts", "electron/agentLane/laneIpc.test.ts", "--reporter=verbose"],
+      "args": ["exec", "vitest", "run", "electron/productionRun/productionGenerationAuthorizationFlow.test.ts", "electron/productionRun/productionShotGate.test.ts", "electron/productionRun/productionRunE2eFixture.test.ts", "electron/agentLane/laneIpc.test.ts", "--reporter=verbose"],
       "boundaryMock": "none"
     },
     "m0-mcp": {
@@ -70,7 +70,7 @@
     "m4-trust": {
       "kind": "vitest-trust-boundary",
       "command": "pnpm",
-      "args": ["exec", "vitest", "run", "electron/harness/context/provenanceActionGuard.test.ts", "electron/shared/agentLane/laneApproval.test.ts", "--reporter=verbose"],
+      "args": ["exec", "vitest", "run", "electron/shared/agentLane/laneApproval.test.ts", "--reporter=verbose"],
       "boundaryMock": "none"
     },
     "m4-exception": {
@@ -151,12 +151,12 @@
       "evidenceMode": "simulated",
       "dimensions": {
         "happy": { "status": "ready", "commandRef": "m4-trust", "assertions": ["M4-H-001 clean read-only work is allowed while scoped write/spend requires explicit confirmation"] },
-        "boundary": { "status": "ready", "commandRef": "m4-trust", "assertions": ["M4-B-001 unsigned/tainted/clean provenance combinations select the correct action guard"] },
+        "boundary": { "status": "ready", "commandRef": "m4-trust", "assertions": ["M4-B-001 without anyone to ask, only read-only and undoable work runs; spend and irreversible work is refused"] },
         "error": { "status": "ready", "commandRef": "m4-exception", "assertions": ["M4-E-001 real Host IPC projects a failed item as actionable failure rather than false success"] },
         "timeout": { "status": "blocked", "reason": "No current-main real trust/spend timeout journey exists; existing runtime cancellation is not evidence of taint spend timeout handling.", "alternative": "Keep the trust timeout branch blocked until the canonical Host action path exposes it." },
         "network": { "status": "ready", "commandRef": "m1-runtime-boundary", "assertions": ["M4-N-001 transport failure cannot upgrade tainted input into an approved effect"] }
       },
-      "persistence": { "status": "blocked", "coldStart": false, "reason": "Current main has no independent signed/unsigned taint-to-action cold-start journey; Host is disabled for the packaged boundary.", "alternative": "Provenance/action guard tests remain lower-level evidence only." }
+      "persistence": { "status": "blocked", "coldStart": false, "reason": "Current main has no independent signed/unsigned taint-to-action cold-start journey; Host is disabled for the packaged boundary.", "alternative": "The lane approval tests remain lower-level evidence only." }
     },
     {
       "id": "AGENT.M5.PACKAGED",

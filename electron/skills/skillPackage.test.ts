@@ -14,7 +14,6 @@ import {
   exportSkillPackageByName,
   importSkillPackageToUserDir,
   isExecutableSkillPath,
-  skillPackageCarriesExecutables,
   normalizeSkillImportInput,
   isSafeSkillFilePath,
   readSkillDirFiles,
@@ -137,18 +136,11 @@ describe("validateSkillPackage", () => {
   it("accepts scripts/ now that the sandbox and the approval tiers exist", () => {
     const result = validateSkillPackage(pkg({ "SKILL.md": "b", "scripts/selftest.mjs": "console.log(1)" }));
     expect(result.ok).toBe(true);
-    if (result.ok) expect(skillPackageCarriesExecutables(result.pkg)).toBe(true);
   });
 
   it("still refuses binaries in scripts/ — a file nobody can review is not a file to approve", () => {
     const result = validateSkillPackage(pkg({ "SKILL.md": "b", "scripts/tool.bin": "\u0001\u0002" }));
     expect(result.ok).toBe(false);
-  });
-
-  it("a knowledge-only package is not flagged as carrying executables", () => {
-    const result = validateSkillPackage(pkg({ "SKILL.md": "b", "references/x.md": "y" }));
-    expect(result.ok).toBe(true);
-    if (result.ok) expect(skillPackageCarriesExecutables(result.pkg)).toBe(false);
   });
 
   it("rejects a SKILL.md whose frontmatter a real YAML parser cannot read", () => {

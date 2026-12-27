@@ -96,12 +96,6 @@ export function secondsToFrame(seconds: number, fps = DEFAULT_TRANSCRIPT_FPS): n
   return Math.max(0, Math.round(seconds * normalizeTranscriptFps(fps)));
 }
 
-/** Canonical frame -> seconds conversion. */
-export function frameToSeconds(frame: number, fps = DEFAULT_TRANSCRIPT_FPS): number {
-  if (!Number.isFinite(frame) || frame <= 0) return 0;
-  return frame / normalizeTranscriptFps(fps);
-}
-
 /** Projects raw timed whisper segments onto the canonical project frame grid. */
 export function projectTranscriptSegments(
   segments: readonly TranscriptSegment[],

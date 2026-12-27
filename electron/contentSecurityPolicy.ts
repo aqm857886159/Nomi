@@ -10,11 +10,6 @@ type ContentSecurityPolicyOptions = Readonly<{
   disableCrossOriginIsolation: boolean;
 }>;
 
-// 产物策略的定义住在 electron/shared/localArtifactPolicy.ts（渲染层也要用同一份给沙箱文档注入
-// meta，见 src/workbench/generationCanvas/nodes/artifact/artifactSandboxDocument.ts）。
-// 这里只负责「哪条响应用哪份策略」。
-export { LOCAL_ARTIFACT_CONTENT_SECURITY_POLICY, isLocalArtifactUrl } from "./shared/localArtifactPolicy";
-
 /**
  * 随包第三方运行时（onnxruntime-web）的 wasm 加载器是**运行时 fetch 自己的胶水 JS 的**，
  * 所以它必须在 `script-src` 里。给的是 `nomi-local://runtime` 这个**精确 host**，不是整个

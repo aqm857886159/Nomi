@@ -12,13 +12,9 @@ import { writeCertificationJsonAtomic } from "../integrationCertification/operat
 import { OperationLedger } from "../integrationCertification/operationLedger";
 import { certificationModeOperationKey } from "../integrationCertification/modeIdentity";
 import { PromotionJournal } from "../integrationCertification/promotionJournal";
-import {
-  ProviderAdapterService,
-  adapterModelMetadataForPromotion,
-  prioritizeCompilerCandidates,
-  type ProviderAdapterCatalogPort,
-  type ProviderAdapterServiceDependencies,
-} from "./service";
+import { ProviderAdapterService, type ProviderAdapterCatalogPort, type ProviderAdapterServiceDependencies } from "./service";
+import { adapterModelMetadataForPromotion } from "./promotionMeta";
+import { prioritizeCompilerCandidates } from "./compilerCandidatePriority";
 import {
   runCanonicalReservationRace,
   runCanonicalReservationTimeout,

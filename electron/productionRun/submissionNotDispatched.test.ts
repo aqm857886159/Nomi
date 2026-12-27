@@ -30,7 +30,6 @@ import { decideShotClaim } from "../shared/decideShotClaim";
 import { createMultiShotBatchScheduler } from "./multiShotBatchScheduler";
 import type { ProductionGenerationShot } from "./productionRunTypes";
 import { applySystemProxy, createFreshConnectionDispatcher } from "../systemProxy";
-import { describeOutboundFailure } from "../outboundDispatchEvidence";
 import { landingThatBinds } from "./landFirstTestUtils";
 
 const roots: string[] = [];
@@ -335,7 +334,7 @@ describe("宿主级：真实 socket 上付费提交的重发规则", () => {
           return { providerTaskId: json.data[0].task_id, raw: json };
         } catch (error) {
           if (submitCalls.length === 1 && options.afterFirstFailure) await options.afterFirstFailure();
-          throw new Error(`apimart submission failed: ${describeOutboundFailure(error)}`, { cause: error });
+          throw new Error("apimart submission failed", { cause: error });
         } finally {
           void fresh.close().catch(() => undefined);
         }

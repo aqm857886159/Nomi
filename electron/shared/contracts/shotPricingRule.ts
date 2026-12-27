@@ -30,13 +30,6 @@ export type ModelPricing = {
   specCosts: ReadonlyArray<ModelPricingSpec>;
 };
 
-/** A catalog model row reduced to its identity + pricing (the only fields this module reads). */
-export type ModelPricingRow = {
-  providerId: string;
-  modelId: string;
-  pricing?: ModelPricing;
-};
-
 /** Resolve the pricing config for a provider/model identity (candidate.providerId maps to vendorKey). */
 export type PricingResolver = (providerId: string, modelId: string) => ModelPricing | undefined;
 

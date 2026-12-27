@@ -11,7 +11,7 @@ import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import type { TiptapDocJson } from '../model/generationCanvasTypes'
 import { projectConnectedTextInputs, withConnectedTextPrompts } from '../runner/connectedTextPrompt'
 import { readGenerationCanvasSnapshot } from './generationCanvasTools'
-import { resetClientIdRegistry } from './applyCanvasToolCall'
+import { resetClientIdRegistry } from './clientIdRegistry'
 
 const receiptHarness = vi.hoisted(() => ({
   metadata: [] as Array<{ summary?: string; stepLabels?: string[] }>,

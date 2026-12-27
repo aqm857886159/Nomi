@@ -305,11 +305,6 @@ export function residentSelectionInput(surface: ResidentSurface, sources: Reside
   }
 }
 
-/** Alias used by callers that already hold a structurally complete snapshot. */
-export function freezeResidentContextSnapshot(snapshot: AgentContextSnapshot): AgentContextSnapshot {
-  return freezeAgentContextSnapshot(snapshot)
-}
-
 /**
  * Add explicit manual references to the send-time snapshot without creating a
  * second mutable context owner. A manual handle wins when its stable identity

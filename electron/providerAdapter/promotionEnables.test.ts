@@ -36,7 +36,7 @@ vi.mock("../catalog/catalogStore", () => ({
   normalizeProviderKind: (v: unknown) => v ?? "openai-compatible",
 }));
 
-const { defaultCatalog } = await import("./service");
+const { defaultCatalog } = await import("./serviceCatalog");
 
 function promoteWithEverythingFailed() {
   const draft = {

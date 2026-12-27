@@ -39,7 +39,7 @@ import {
   type TranscriptStatus,
 } from "./transcriptCache";
 
-export { TranscriptServiceError, frameToSeconds, projectTranscriptSegments, secondsToFrame } from "./transcriptCache";
+export { TranscriptServiceError } from "./transcriptCache";
 
 export type TranscribeLegResolution =
   | { ok: true; vendorKey: string; modelKey: string }
@@ -170,6 +170,7 @@ export function resolveTranscribeLeg(requested?: { vendorKey: string; modelKey: 
 
 const inflightTranscriptions = new Map<string, Promise<TranscribeVideoOutcome>>();
 
+/** @internal 只给测试用 */
 export function resetTranscriptCacheForTests(): void {
   clearMemoryTranscriptCache();
   inflightTranscriptions.clear();

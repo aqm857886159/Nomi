@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { ModelCatalogModelDto } from "../workbench/api/modelCatalogApi";
 import { parseModelParameterControls } from "./modelCatalogMeta";
-import { toCatalogModelOptions } from "./useModelOptions";
+import { toCatalogModelOptions } from "./modelOptionMappers";
 
 // 渲染层接线：toCatalogModelOptions 对「认得的模型」把档案控件注入 meta.parameterControls，
 // 现有渲染路径(parseModelParameterControls)不变就能渲染档案控件。供应商无关；认不出不注入。

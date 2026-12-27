@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 
 import { createModuleRegistry } from "./moduleRegistry";
 import { createMultiShotCreateHelpers } from "./mcpGenerationMultiShot";
-import { refuseIfStoryboardRejected } from "./generationDocumentPlan";
+import { refuseIfStoryboardRejected } from "./generationDocumentPlanPatch";
 import { draftShotFromPlan } from "./mcpGenerationMultiShot";
 import { generationCandidateSchema } from "../shared/agentCapabilities/generationPlanSchemas";
 import { compileExecutionContract, type PlanCandidate } from "./executionContract";

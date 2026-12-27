@@ -56,7 +56,7 @@ export const SPEND_TOKEN_DOORS = [
   { door: 'write|electron/capabilityCore/canvasTransportProvider.ts|runTask', role: 'run-approved',
     why: '画布单镜 Run 的传输：RUN_APPROVED_ADMISSION，批准住在单镜 Run 的门上（主进程手势收据）。' },
   { door: 'write|electron/tasks/comfyCandidateTest.ts|runTask', role: 'free-local',
-    why: 'ComfyUI 候选试跑沿用 local 报价。新手页的工作流试生成走这条（nomi:tasks:comfy-candidate-test），不经 nomi:tasks:run。' },
+    why: 'ComfyUI 候选试跑沿用 local 报价；接入工作流的认证会话从主进程直接调它，不经 nomi:tasks:run。' },
 
   // ── 渲染层经 nomi:tasks:run 的门：没有调用方带令牌，所以只有本地 ComfyUI 能真跑起来 ──
   // 生产渲染层没有铸令牌接口，给 nomi:tasks:run 的请求不带 grantId。

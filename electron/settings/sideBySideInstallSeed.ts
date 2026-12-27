@@ -65,6 +65,7 @@ export const SEEDED_CONFIG_FILES = [
  * `telemetry-session-state.json`：「上一次是怎么结束的」本机标记，说的是稳定版那次会话，带过去会让 Preview 首次启动报出别人的退出状态；
  * `update-reminder.json`：更新提醒的本机状态——上次运行的版本（用来生成「已更新」卡）、已 ✕ 的热修横幅、用户同意过的待装版本和**稳定版自己的安装包缓存路径**。带到 Preview / RC 会让它凭空出一张「已更新到 x」卡，或把稳定版的待装记录当成自己的（Preview 不接稳定版更新源，也没有那份缓存，只会反复显示「上次没装上」）；两份安装各记各的；
  * `project.json`：根本不在 settings 根下（它是项目目录里的工程文件），列在这里只为让扫描器闭嘴时有个交代。
+ * @internal 只给测试用
  */
 export const DELIBERATELY_NOT_SEEDED = [
   "project-location.json",

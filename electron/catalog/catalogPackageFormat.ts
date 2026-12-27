@@ -124,6 +124,7 @@ const vendorBundleSchema = z
 /**
  * 完整包（导出侧写的、也是我们发布出去的那份契约）。
  * 导入侧刻意更宽（见 `catalogPackageImportSchema`）：`version` 缺失也收。
+ * @internal 只给测试用
  */
 export const catalogPackageSchema = z
   .object({

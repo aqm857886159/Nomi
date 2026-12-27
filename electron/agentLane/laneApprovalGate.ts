@@ -341,7 +341,7 @@ export function createLaneApprovalGate(options: LaneApprovalGateOptions): LaneAp
     answer: (toolCallId, action, reason) => {
       if (action === "answer") {
         const text = reason?.trim();
-        // 空答案不成立：卡自己已经挡住了（`questionAnswerFromInput` 对空串回 undefined），
+        // 空答案不成立：卡自己已经挡住了，
         // 这里再挡一次是因为**这一侧不该相信渲染层送来的东西**——一个空的「答案」会变成
         // 一段空白 tool result，模型只能接着猜，而用户以为自己答过了。
         if (!text) return false;

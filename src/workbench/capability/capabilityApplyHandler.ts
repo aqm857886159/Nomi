@@ -22,10 +22,8 @@ import { parseStoryboardPlan } from '../generationCanvas/agent/storyboardPlanSch
 import { readCanvasReadSource } from '../generationCanvas/agent/generationCanvasTools'
 import { captureCanvasReadResult } from '../generationCanvas/agent/canvasReadResultSeal'
 import {
-  captureCurrentProjectCanvasReadSurfaceBinding,
   isProjectExecutionContextCurrent,
   withProjectAction,
-  sealCurrentProjectCanvasReadSnapshot,
   type ProjectExecutionContext,
 } from '../project/projectCanvasReadSurface'
 import { documentStateOnPage, getDocumentSessionPort } from '../project/documentSessionPort'
@@ -432,19 +430,15 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
 
   // 点名了项目的操作只在它就是打开着的那个项目时才办，默认拒；放行的两份名单和理由都在 capabilityProjectBinding。
   assertWindowServesProject(op, projectId, activeId)
-  let planner: Pick<Parameters<typeof runStoryboardPlanner>[0], 'snapshot' | 'featureKey' | 'capturedCanvasReadSnapshot'> | undefined
+  let planner: Pick<Parameters<typeof runStoryboardPlanner>[0], 'snapshot' | 'featureKey'> | undefined
   if (op === 'production.plan-storyboard') {
     const snapshot = captureCanvasReadResult({
       ...readCanvasReadSource(),
-      // 规划读整份文档，临时选区不能改变主进程封存的快照。
+      // 规划读整份文档，不带临时选区。
       selectedNodeIds: [],
     })
     const featureKey = `nomi:production-planner:${projectId || 'local'}:${typeof data.runId === 'string' ? data.runId : 'unbound'}:${typeof data.operationId === 'string' ? data.operationId : op}`
-    const plannerBinding = captureCurrentProjectCanvasReadSurfaceBinding()
-    if (!plannerBinding) throw new SurfacePortWireError('surface_port_unavailable')
-    // 第一个 await 就封存请求发起时的画布，后面的落地操作可能让用户切换项目。
-    const capturedCanvasReadSnapshot = await sealCurrentProjectCanvasReadSnapshot(plannerBinding, snapshot)
-    planner = { snapshot, featureKey, capturedCanvasReadSnapshot }
+    planner = { snapshot, featureKey }
   }
 
   // P4 S5 画布落地（materialize-shots：建占位 + 每一镜的运行状态 / 结果）——受上面的活动项目守卫约束（只动当前项目 store），

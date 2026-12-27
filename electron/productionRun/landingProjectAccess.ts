@@ -5,8 +5,7 @@
 // 不会两份渲染层抢写同一个项目文件，也不新增任何可见界面。
 //
 // 其余一律拒（不派、停在 landing_failed）：
-//   (a) 用户看得见的窗口开着别的项目——**绝不切换用户正在看的项目**；
-//   (b) 没有渲染层的旧进程内 stdio 路（`refuseLandingWithoutRenderer`）。
+//   (a) 用户看得见的窗口开着别的项目——**绝不切换用户正在看的项目**。
 // 拒绝时带上项目名，回给 Agent 的话如实说「需要在 Nomi 里打开项目「X」后再继续」。
 //
 // ── 为什么是「租约」而不是一次检查（#1139 对抗评审 B2）──
@@ -56,19 +55,6 @@ export type LandingProjectAccessDeps = Readonly<{
   timeoutMs?: number;
   pollMs?: number;
 }>;
-
-/** (b) 没有渲染层的进程内 stdio 路：落不了画布，一律拒（带项目名）。 */
-export function refuseLandingWithoutRenderer(projectName: (projectId: string) => string | undefined): LandingProjectAccess {
-  return async (projectId) => {
-    let name: string | undefined;
-    try {
-      name = projectName(projectId);
-    } catch {
-      name = undefined;
-    }
-    throw new LandingProjectNotOpenError(projectId, name);
-  };
-}
 
 /** 项目本来就开着（用户自己开的，或之前已经认下的）：租约只看「它还开着」。 */
 export function openProjectLease(projectId: string, committedProjectId: () => string | null): LandingProjectLease {

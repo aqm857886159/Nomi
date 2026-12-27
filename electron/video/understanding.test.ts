@@ -124,17 +124,8 @@ import { writeAsset } from "../assets/projectAssetStore";
 import { readProject, saveProject } from "../projects/repository";
 import { readTranscriptResultSchema } from "../shared/agentCapabilities/transcriptRead";
 import { deconstructVideo } from "./deconstructVideo";
-import {
-  TranscriptServiceError,
-  findTranscript,
-  frameToSeconds,
-  projectTranscriptSegments,
-  readTranscript,
-  resetTranscriptCacheForTests,
-  secondsToFrame,
-  transcribeProjectAsset,
-  transcribeVideo,
-} from "./understanding";
+import { TranscriptServiceError, findTranscript, readTranscript, resetTranscriptCacheForTests, transcribeProjectAsset, transcribeVideo } from "./understanding";
+import { projectTranscriptSegments, secondsToFrame } from "./transcriptCache";
 
 let world: World | null = null;
 let deactivateWorld: (() => void) | null = null;
@@ -210,9 +201,8 @@ afterEach(() => {
 });
 
 describe("understanding.ts · single transcription owner", () => {
-  it("keeps canonical seconds <-> frame conversions consistent across frame rates", () => {
+  it("keeps the seconds -> frame conversion consistent across frame rates", () => {
     expect(secondsToFrame(2.5, 30)).toBe(75);
-    expect(frameToSeconds(75, 30)).toBe(2.5);
     expect(secondsToFrame(2.5, 24)).toBe(60);
     expect(secondsToFrame(-1, 30)).toBe(0);
 

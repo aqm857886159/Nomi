@@ -14,7 +14,7 @@ import {
   generationProblemNextActionEn,
   generationProblemFrom,
 } from '../shared/generationProblem';
-import { ADMISSION_REJECTION_CODES } from '../shared/observability/errorTaxonomy';
+import { ADMISSION_REJECTION_CODES } from '../shared/observability/errorTaxonomyDomains';
 import { laneFailureFromDecision } from '../shared/agentLane/laneFailureFromDecision';
 import { hasCredentialBearingDiagnostic } from '../shared/agentLane/laneToolFailureEnvelope';
 import { issuesFromJsonSchema, renderToolInputIssue, issuesFromParameterRejection, safeToolIssue } from '../shared/agentLane/toolInputIssues';

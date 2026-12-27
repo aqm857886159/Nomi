@@ -195,6 +195,7 @@ export function capabilityMayReuseSafeApproval(
  *   · 硬闸（花钱 / 不可逆 / 解不出效果类 / destructiveHint / 逐次计划审阅）→ 两档都 `ask`；
  *   · 花钱的**宿主面**代答由 `spendDecidedByPolicy` 回答（`direct` 档），这里的 `paid` 在 `direct` 下为 `run` 指的就是它；
  *   · 其余可撤销的本地改动 → 两档都 `run`。
+ * @internal 只给测试用
  */
 export function capabilityApprovalDecision(
   policy: ProjectAgentApprovalPolicy | undefined,

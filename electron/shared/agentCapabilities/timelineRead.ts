@@ -6,7 +6,7 @@ import { timelineOperationSchema } from "../timeline/timelineOperations";
 import type { CapabilityContract } from "./capabilityContract";
 import { drawnPictureSchema, filmFindingSchema, noPicture } from "./filmSheet";
 
-export { timelineOperationRequirements, timelineOperationSchema } from "../timeline/timelineOperations";
+export { timelineOperationRequirements } from "../timeline/timelineOperations";
 
 const canonicalIdSchema = z.string().trim().min(1);
 const revisionSchema = canonicalIdSchema.max(64);

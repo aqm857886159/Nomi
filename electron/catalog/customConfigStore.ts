@@ -7,7 +7,6 @@ import {
 import type { CatalogState, Vendor } from "./types";
 
 export type CustomCallConfigPublicEntry = { name: string; hasValue: true };
-export type CustomCallConfigPatchEntry = { name: string; value?: string; keepFrom?: string };
 
 export function normalizedCustomConfig(raw: unknown): Record<string, string> {
   if (!isJsonRecord(raw)) return {};

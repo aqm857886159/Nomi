@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { specializeArchetypeForVendor } from './index'
+import { specializeArchetypeForVendor } from './entry'
 import { MODEL_ARCHETYPES } from './builtInCatalog'
 import { frameSwapKeepsSendable, modeTakesAllInputs, type ModeInput } from './modeForInputs'
 import type { ArchetypeMode, ModelArchetype } from './types'
