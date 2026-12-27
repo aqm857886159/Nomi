@@ -341,7 +341,11 @@ export function AgentPanelV4Panel({
         const following = back ? back.following : followingRef.current
         const top = back ? back.top : lastScrollTopRef.current
         if (following) {
-          // 这一块变高时（花钱条收走了）浏览器自己把位置往上挪一截，库会当成人往上翻、从此不跟；由库来挪这一下，它就认得是自己挪的。
+          // 花钱条收走、这一块变高时，浏览器自己把位置往上挪一截。库只量内容的高矮，会把这一截当成人往上翻、从此不跟；
+          // 照它自己记「这是尺寸变了」的办法记上，再由它来挪。真应用里「位置动了」比「高度变了」先到，所以光挪不够。
+          const resized = node.clientHeight
+          stick.state.resizeDifference = resized
+          requestAnimationFrame(() => setTimeout(() => { if (stick.state.resizeDifference === resized) stick.state.resizeDifference = 0 }, 1))
           stick.state.scrollTop = stick.state.calculatedTargetScrollTop
           lastScrollTopRef.current = node.scrollTop
           void scrollToBottom('instant')
