@@ -57,20 +57,25 @@ export function openUpdateReminderStore(currentVersion: string, filePath: string
   const loaded = readConfigFileOrDefault<Persisted>(filePath, () => EMPTY, isPersisted);
   let data: Persisted = { ...EMPTY, ...loaded, dismissedBanners: [...(loaded.dismissedBanners ?? [])] };
 
-  const save = (): void => {
+  const memory = (): UpdateReminderMemory => ({
+    dismissedBanners: data.dismissedBanners, updatedCard: data.updatedCard,
+    earlyAccess: data.earlyAccess, rollbackVersion: data.rollbackVersion,
+  });
+  const save = (changes: Partial<Persisted>): UpdateReminderMemory => {
+    data = { ...data, ...changes };
     try {
       writeConfigFileAtomic(filePath, data);
     } catch (error) {
       // 读不出来的旧文件不覆盖（写门会拒绝）：本次运行只在内存里有效，下次启动照旧；留一条日志，不打扰用户。
       logWarn("update", "reminder-store-write-failed", undefined, error);
     }
+    return memory();
   };
 
   if (data.lastRunVersion && compareVersions(currentVersion, data.lastRunVersion) > 0) {
     const from = data.lastRunVersion;
     const pending = data.pending && data.pending.toVersion === currentVersion ? data.pending : null;
-    data = {
-      ...data,
+    save({
       updatedCard: {
         fromVersion: from,
         toVersion: currentVersion,
@@ -79,62 +84,28 @@ export function openUpdateReminderStore(currentVersion: string, filePath: string
       pending: null,
       lastRunVersion: currentVersion,
       rollbackVersion: data.earlyAccess ? from : null,
-    };
-    save();
+    });
     onUpgrade?.();
   } else if (data.lastRunVersion && compareVersions(currentVersion, data.lastRunVersion) < 0) {
     // 退回了旧版：新版的卡不再出；以后再升上去，照样算一次更新。
-    data = { ...data, lastRunVersion: currentVersion, updatedCard: null, pending: null, rollbackVersion: null };
-    save();
+    save({ lastRunVersion: currentVersion, updatedCard: null, pending: null, rollbackVersion: null });
   } else if (!data.lastRunVersion) {
-    data = { ...data, lastRunVersion: currentVersion };
-    save();
+    save({ lastRunVersion: currentVersion });
   }
 
   // 版本已经到了目标版本：装成功了，这条记录没用了。
-  if (data.pendingInstall && compareVersions(currentVersion, data.pendingInstall.version) >= 0) {
-    data = { ...data, pendingInstall: null };
-    save();
-  }
+  if (data.pendingInstall && compareVersions(currentVersion, data.pendingInstall.version) >= 0) save({ pendingInstall: null });
 
-  const memory = (): UpdateReminderMemory => ({
-    dismissedBanners: data.dismissedBanners, updatedCard: data.updatedCard,
-    earlyAccess: data.earlyAccess, rollbackVersion: data.rollbackVersion,
-  });
   return {
     memory,
-    rememberPending(pending) {
-      data = { ...data, pending };
-      save();
-    },
-    rememberDownloaded(install) {
-      data = { ...data, pendingInstall: install };
-      save();
-    },
-    pendingInstall() {
-      return data.pendingInstall;
-    },
-    pendingNotes() {
-      return data.pending?.notes ?? [];
-    },
-    clearPendingInstall() {
-      data = { ...data, pendingInstall: null };
-      save();
-    },
-    dismissBanner(version) {
-      if (!data.dismissedBanners.includes(version)) data = { ...data, dismissedBanners: [...data.dismissedBanners, version].slice(-MAX_DISMISSED) };
-      save();
-      return memory();
-    },
-    dismissUpdatedCard() {
-      data = { ...data, updatedCard: null };
-      save();
-      return memory();
-    },
-    setEarlyAccess(enabled) {
-      data = { ...data, earlyAccess: enabled };
-      save();
-      return memory();
-    },
+    rememberPending: (pending) => { save({ pending }); },
+    rememberDownloaded: (pendingInstall) => { save({ pendingInstall }); },
+    pendingInstall: () => data.pendingInstall,
+    pendingNotes: () => data.pending?.notes ?? [],
+    clearPendingInstall: () => { save({ pendingInstall: null }); },
+    dismissBanner: (version) => save(data.dismissedBanners.includes(version)
+      ? {} : { dismissedBanners: [...data.dismissedBanners, version].slice(-MAX_DISMISSED) }),
+    dismissUpdatedCard: () => save({ updatedCard: null }),
+    setEarlyAccess: (earlyAccess) => save({ earlyAccess }),
   };
 }

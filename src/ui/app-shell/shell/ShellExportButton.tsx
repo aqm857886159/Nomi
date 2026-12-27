@@ -6,7 +6,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { IconChevronDown, IconDownload, IconExternalLink } from '@tabler/icons-react'
 import { AnchoredPopover, ICON_TIERS, NomiLoadingMark, WorkbenchButton, WorkbenchMenu } from '../../../design'
 import { getDesktopBridge } from '../../../desktop/bridge'
-import { usePausedFeature } from '../../../desktop/usePausedFeature'
+import { usePausedFeature } from '../../../desktop/pausedFeatureStore'
 import { cn } from '../../../utils/cn'
 import { useGenerationCanvasStore } from '../../../workbench/generationCanvas/store/generationCanvasStore'
 import {

@@ -60,7 +60,7 @@ import { buildV4ModelRows, selectedChatModelIcon } from './v4/agentPanelV4ModelR
 import { ResidentThreadMenu } from './resident/ResidentThreadMenu'
 import { openApimartConnect, openModelSettingsHome } from '../../ui/onboarding/apimartConnectRoute'
 import { useHasTextModel } from '../library/useHasTextModel'
-import { usePausedFeature } from '../../desktop/usePausedFeature'
+import { usePausedFeature } from '../../desktop/pausedFeatureStore'
 import { NoTextModelRecoveryCard } from './NoTextModelRecoveryCard'
 
 /**

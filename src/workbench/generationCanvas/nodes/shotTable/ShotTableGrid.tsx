@@ -1,7 +1,7 @@
 import type { JSX } from 'react'
 import type { ShotTableColumn } from '../../../../../electron/shared/canvas/shotTable'
 import { useTranslation } from 'react-i18next'
-import { usePausedFeature } from '../../../../desktop/usePausedFeature'
+import { usePausedFeature } from '../../../../desktop/pausedFeatureStore'
 import { cn } from '../../../../utils/cn'
 import { WorkbenchButton } from '../../../../design'
 import type { ShotTableRowView } from './selectShotTableRows'
