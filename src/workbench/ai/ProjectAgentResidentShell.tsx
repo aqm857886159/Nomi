@@ -233,9 +233,8 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
   const shotVerifyFeedback = useShotVerifyFeedback(surface, actions.send)
   // 面板据它判断「进了另一条对话」→ 落到那条的最新一条（换项目 / 换面 / 切线程都算）。
   const conversationKey = JSON.stringify([data.snapshot.workspaceId ?? null, surface, data.activeThreadId ?? null])
-  const historyConversation = laneConversationOf(data.snapshot)
-  const historyIdentity = data.snapshot.workspaceId && historyConversation
-    ? JSON.stringify([data.snapshot.workspaceId, historyConversation.laneName, historyConversation.sessionId, surface]) : undefined
+  const historyIdentity = data.snapshot.workspaceId && conversation
+    ? JSON.stringify([data.snapshot.workspaceId, conversation.laneName, conversation.sessionId, surface]) : undefined
   const cancelReferencePick = React.useRef<(() => void) | undefined>(undefined)
   const [pendingReferencePick, setPendingReferencePick] = React.useState<{ projectId:string | null; threadId:string | null } | null>(null)
   const [referenceError, setReferenceError] = React.useState('')
@@ -579,6 +578,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
       {attachmentInput}
       <AgentPanelV4Panel
         conversationKey={conversationKey}
+        receiptOwner={JSON.stringify([data.snapshot.workspaceId, data.snapshot.active.lane, data.activeThreadId])}
         width={size.width}
         height={size.height}
         legacy={data.snapshot.active.legacy}
