@@ -349,6 +349,7 @@ jobs:
       - uses: ./.github/actions/setup-env
         with:
           cache: pnpm
+      - uses: ./.github/actions/cache-external-downloads
       - run: pnpm install --frozen-lockfile
       # 只报不拦：哪些存量清单里有现状已经没有的行，写进本次运行的摘要。清掉用同一条命令加 --fix。
       - run: node scripts/report-shrunk-baselines.mjs
