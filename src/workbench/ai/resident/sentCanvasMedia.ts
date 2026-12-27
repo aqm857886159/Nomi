@@ -1,3 +1,6 @@
+import { useMemo } from 'react'
+import { shallow } from 'zustand/shallow'
+import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import type { LaneCanvasReference, LanePart } from '../../../../electron/shared/agentLane/laneContracts'
 import type { GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
 import { listStableNodeMediaResults } from '../../generationCanvas/model/nodeResultLifecycle'
@@ -7,6 +10,12 @@ import type { GenerationCanvasState } from '../../generationCanvas/store/canvasS
 type Canvas = Pick<GenerationCanvasState, 'isReady' | 'projectId' | 'nodes'>
 type Media = ReadonlyMap<LaneCanvasReference, string | null>
 const EMPTY: Media = new Map()
+
+/** The panel consumes only the sent covers, never canvas selection or node positions. */
+export function useSentCanvasMedia(parts: readonly LanePart[], projectId?: string): Media {
+  const select = useMemo(() => sentCanvasMediaSelector(parts, projectId), [parts, projectId])
+  return useGenerationCanvasStore(select)
+}
 
 /**
  * Missing key = no preview (including during project restore). null = confirmed missing card/version.
@@ -56,7 +65,8 @@ export function sentCanvasMediaSelector(parts: readonly LanePart[], projectId?: 
       }
     }
     previousNodes = state.nodes
-    previous = media
-    return media
+    // Keep selector identity stable even when a drag replaces the node array.
+    if (!shallow(previous, media)) previous = media
+    return previous
   }
 }

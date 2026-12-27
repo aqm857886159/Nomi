@@ -23,6 +23,22 @@ const read = (references: LaneCanvasReference[]) => {
 }
 
 describe('sent canvas chip media', () => {
+  it('keeps the subscribed preview stable on drag but publishes a deleted version', () => {
+    const sent = reference(2)
+    const lookup = read([sent])
+    const old = image(2)
+    const main = image(3)
+    const current = card(main, [main, old])
+    const before = lookup([current])
+    expect(before.get(sent)).toBe(old.thumbnailUrl)
+    const dragged = { ...current, position: { x: 90, y: 150 } }
+    expect(lookup([dragged])).toBe(before)
+    const deleted = lookup([{ ...dragged, history: [main] }])
+    expect(deleted).not.toBe(before)
+    expect(deleted.get(sent)).toBeNull()
+    expect(lookup([current]).get(sent)).toBe(old.thumbnailUrl)
+  })
+
   it('switches main, deletes one version, undoes deletion and reopens without changing either sent identity', () => {
     const second = reference(2)
     const third = reference(3)

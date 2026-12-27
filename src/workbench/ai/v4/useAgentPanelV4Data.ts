@@ -6,9 +6,7 @@ import type { LanePendingApproval, LaneThinking, LaneWorkspaceProjection } from 
 import { getCommittedProposal, subscribeCommittedProposal } from '../../generationCanvas/agent/proposalUndo'
 import { laneReceiptProposalIds, undoableLaneToolCallId } from '../lane/laneReceiptUndo'
 import { laneClient } from '../lane/laneClient'
-import { useShallow } from 'zustand/react/shallow'
-import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
-import { sentCanvasMediaSelector } from '../resident/sentCanvasMedia'
+import { useSentCanvasMedia } from '../resident/sentCanvasMedia'
 import { providerFailureText } from '../lane/laneCommandFailure'
 import { useLogUnclassifiedProviderFailures } from './useLogUnclassifiedProviderFailures'
 import { laneInterventionSource, laneViewModel, showsLaneWaitingRow } from '../lane/laneViewModel'
@@ -265,8 +263,7 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
 
   const owner = laneClient.context()
   const projectId = owner && owner.subscriptionId === snapshot.workspaceId ? owner.binding.projectId : undefined
-  const selectMedia = React.useMemo(() => sentCanvasMediaSelector(snapshot.active.parts, projectId), [snapshot.active.parts, projectId])
-  const canvasMedia = useGenerationCanvasStore(useShallow(selectMedia))
+  const canvasMedia = useSentCanvasMedia(snapshot.active.parts, projectId)
   const view = React.useMemo(() => { void timelineHead // 撤销栈顶一变就重算回执状态
     return laneViewModel(snapshot.active, {
     canvasMedia,
