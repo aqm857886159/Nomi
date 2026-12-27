@@ -320,9 +320,9 @@ export const zhAgentPanelV4 = {
   scopeCapability: '「不再问」只对这一个操作生效，其余照常问',
 
   // ── 对话还空着时（点了只填进输入框，不替他发送）────────────────────────────
-  // 「⟦」「⟧」夹住的是他能换成自己的词，第一个是最该换的那个（点「改成我的」就选上它）。
+  // 「⟦」「⟧」夹住的是他能换成自己的词，第一个是最该换的那个（点「改成你的」就选上它）。
   firstFilmTitle: '照着一条，拍你的',
-  firstFilmUse: '改成我的',
+  firstFilmUse: '改成你的',
   firstFilmPlay: '放一遍',
   firstFilmPause: '停住',
   firstFilmAd: '广告',
@@ -945,9 +945,9 @@ export const enAgentPanelV4 = {
   scopeOnce: 'Scope: this time only',
   scopeCapability: '“Don\u2019t ask again” covers this one action only; everything else still asks',
 
-  // ⟦ ⟧ marks the words a creator swaps for their own; the first one is selected by "Make it mine".
+  // ⟦ ⟧ marks the words a creator swaps for their own; the first one is selected by "Use this".
   firstFilmTitle: 'Pick one. Make it yours.',
-  firstFilmUse: 'Make it mine',
+  firstFilmUse: 'Use this',
   firstFilmPlay: 'Play once',
   firstFilmPause: 'Pause',
   firstFilmAd: 'Ad',

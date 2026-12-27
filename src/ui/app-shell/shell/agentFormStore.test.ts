@@ -1,5 +1,9 @@
-import { describe, expect, it } from 'vitest'
-import { AGENT_FORM_DEFAULTS, EDGE_GAP, FLOAT_MIN, clampRect, defaultFloatRect } from './agentFormStore'
+import { beforeEach, describe, expect, it } from 'vitest'
+import {
+  AGENT_FORM_DEFAULTS, EDGE_GAP, FLOAT_MIN, carryAgentToCanvas, chooseAgentPlacement, clampRect, collapseAgent, defaultFloatRect, machineHold, openAgent,
+  setAgentWindowNarrow, shownForm, useAgentFormStore,
+} from './agentFormStore'
+import { useAgentFormViewStore } from './agentFormViewStore'
 
 describe('Agent 三形态的几何（10-08 外壳重设计；收起 = 顶栏 Nomi 入口，2026-11-22）', () => {
   it('默认：画布 / 列表收起（顶栏入口）、点开停靠右侧，创作、分镜、预览开着停靠', () => {
@@ -33,4 +37,61 @@ describe('Agent 三形态的几何（10-08 外壳重设计；收起 = 顶栏 Nom
     expect(FLOAT_MIN.width).toBeGreaterThan(280)
   })
 
+})
+
+describe('正聊着切到画布，对话跟过来（2026-12-27）', () => {
+  const stored = () => useAgentFormStore.getState().bySurface
+  beforeEach(() => {
+    useAgentFormStore.setState(useAgentFormStore.getInitialState(), true)
+    useAgentFormViewStore.setState(useAgentFormViewStore.getInitialState(), true)
+  })
+
+  it('那一页开着、聊过：画布跟着开；没聊过、或那一页收着：画布全宽', () => {
+    expect(shownForm('generation')).toBe('collapsed')
+    carryAgentToCanvas('creation', true)
+    expect(shownForm('generation')).toBe('dock')
+    carryAgentToCanvas('creation', false)
+    expect(shownForm('generation')).toBe('collapsed')
+    collapseAgent('creation')
+    carryAgentToCanvas('creation', true)
+    expect(shownForm('generation')).toBe('collapsed')
+  })
+
+  it('跟过来一个字节不存：连「回到对话」、⌘J 也不把它记成开着', () => {
+    const before = stored()
+    carryAgentToCanvas('creation', true)
+    machineHold('generation', 'collapsed')
+    expect(shownForm('generation')).toBe('collapsed')
+    openAgent('generation')
+    expect(shownForm('generation')).toBe('dock')
+    expect(stored()).toBe(before)
+    chooseAgentPlacement('generation', 'float')
+    expect(shownForm('generation')).toBe('float')
+    expect(stored().generation).toMatchObject({ placement: 'float', collapsed: true })
+  })
+
+  it('他在画布上一按收起，再切过来还是收着；自己点开才又开着', () => {
+    carryAgentToCanvas('creation', true)
+    collapseAgent('generation')
+    expect(shownForm('generation')).toBe('collapsed')
+    carryAgentToCanvas('creation', true)
+    expect(shownForm('generation')).toBe('collapsed')
+    openAgent('generation')
+    expect(shownForm('generation')).toBe('dock')
+    expect(stored().generation.collapsed).toBe(false)
+  })
+
+  it('窄窗：点开着的浮窗跟过来还是浮窗；下次那边收着就不跟；拉宽回停靠', () => {
+    setAgentWindowNarrow(true)
+    openAgent('creation')
+    carryAgentToCanvas('creation', true)
+    expect(shownForm('generation')).toBe('float')
+    collapseAgent('creation')
+    carryAgentToCanvas('creation', true)
+    expect(shownForm('generation')).toBe('collapsed')
+    openAgent('creation')
+    carryAgentToCanvas('creation', true)
+    setAgentWindowNarrow(false)
+    expect(shownForm('generation')).toBe('dock')
+  })
 })

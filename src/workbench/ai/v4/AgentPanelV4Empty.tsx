@@ -4,7 +4,7 @@
 //   · 点哪儿都只是把一句话填进输入框，最该换的那个词已经选上，打字就换掉——**不替他发送**。
 //   · 纸人不在这儿画，它站在输入框上（AgentPanelV4Panel 的 panelGreeting），一屏只有一个。
 //   · 画布还空着时主区正在教第一步，这边不抢着说第二遍，只留纸人。
-//   · 没连模型：画面照旧，「改成我的」换成「连接 APIMart」。
+//   · 没连模型：画面照旧，「改成你的」换成「连接 APIMart」。
 // 首次「帮 Nomi 变好」询问卡（V4ConsentCard）答完就不再出现，放在最下面。
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -27,7 +27,7 @@ type OnStarter = (prompt: string, select?: string) => void
 type EmptyProps = {
   surface: ResidentSurface
   onStarter: OnStarter
-  /** 没连模型时顶掉「改成我的」和三条可选的那一块（连接 / 启用）。 */
+  /** 没连模型时顶掉「改成你的」和三条可选的那一块（连接 / 启用）。 */
   connect?: React.ReactNode
   /** 面板多宽多高：窄的字小一号，矮的画面先让。 */
   width: number
@@ -89,18 +89,17 @@ function FirstTime({ tight, short, connect, onStarter }: Pick<EmptyProps, 'onSta
       {connect ? <div className="mx-auto mt-[18px] max-w-[320px]">{connect}</div> : (
         <div className={cn('flex justify-center', tight ? 'mt-3 gap-0.5' : 'mt-[18px] gap-2')} role="group" aria-label={t('agentPanelV4.firstFilmTitle')}>
           {FIRST_FILMS.map((option, index) => (
-            <button
+            <WorkbenchButton
               key={option.id}
-              type="button"
+              variant="text"
               aria-pressed={index === picked}
               onClick={() => setPicked(index)}
-              className={cn('flex items-center rounded-nomi whitespace-nowrap text-body-sm text-nomi-ink-60 hover:text-nomi-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink',
-                tight ? 'gap-1.5 p-1 pr-2' : 'gap-2 p-1 pr-3', index === picked && 'bg-nomi-ink-05 font-semibold text-nomi-ink')}
+              className={cn('rounded-nomi font-normal', tight ? 'gap-1.5 p-1 pr-2' : 'gap-2 p-1 pr-3', index === picked && 'bg-nomi-ink-05 font-semibold text-nomi-ink')}
               data-v4-first-film-pick={option.id}
             >
               <img src={option.still} alt="" className={cn('rounded-nomi-sm object-cover', tight ? 'size-7' : 'size-9')} />
               {t(option.name)}
-            </button>
+            </WorkbenchButton>
           ))}
         </div>
       )}
@@ -166,16 +165,16 @@ function NewTalk({ glance, narrow, short, connect, onStarter }: Pick<EmptyProps,
       {connect ? <div className="mt-3">{connect}</div> : (
         <div className={cn('border-0 border-t border-solid border-nomi-line-soft', short ? 'mt-2' : 'mt-3.5')}>
           {nextSteps(shots).map((step) => (
-            <button
+            <WorkbenchButton
               key={step}
-              type="button"
+              variant="text"
               onClick={() => onStarter(ask(step))}
-              className={cn('flex w-full items-center gap-2 border-0 border-b border-solid border-nomi-line-soft bg-transparent p-0 text-left text-body font-medium text-nomi-ink hover:text-nomi-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink', short ? 'h-9' : 'h-[42px]')}
+              className={cn('w-full gap-2 rounded-none border-b border-solid border-nomi-line-soft text-left text-body text-nomi-ink hover:text-nomi-accent [&>svg]:text-nomi-ink-40', short ? 'h-9' : 'h-[42px]')}
               data-v4-starter={step}
             >
               <span className="min-w-0 flex-1 truncate">{t(NEXT_STEPS[step].say, { count: count(step) })}</span>
-              <IconChevronRight size={16} stroke={1.6} className="shrink-0 text-nomi-ink-40" aria-hidden="true" />
-            </button>
+              <IconChevronRight aria-hidden="true" />
+            </WorkbenchButton>
           ))}
         </div>
       )}

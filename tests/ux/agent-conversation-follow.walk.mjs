@@ -6,6 +6,7 @@
 //   ②「agent发送的时候……他不会自动滑动，而是卡在我的位置上，导致我还得自己滑右侧的滚轮才能看到下面」
 // 协调 2026-11-09 定的行为：切换对话总落到底；收起 / 展开还原到原位；人往上翻着时不被拽；发送就回到底；
 // 往上翻着时出现「回到最新」按钮，点了回到底并继续跟。
+// 2026-12-27 加：正聊着切到「生成」，对话跟过去、画布同一帧铺好；没聊过、或在画布上亲手收过，画布全宽。
 //
 // 每条检查都记下来、不在第一条红上停：修之前在 main 上跑，要看清哪几条红（证明复现了用户说的），
 // 修之后同一条走查全绿。和用户那次的差别：用户用的是真模型，这里是本机假模型按固定节奏吐字。
@@ -16,7 +17,7 @@ import path from 'node:path'
 import { clickOrFail, expect, expectAbsent, proveProbe, screenshotSettled } from './_assert.mjs'
 import { FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
 import {
-  ASSISTANT_MESSAGE, COLLAPSE_BUTTON, COLLAPSED_DOCK, COMPOSER, CREATION_PANEL, HISTORY_BUTTON, THREAD_ROW, USER_BUBBLE, V4_FLOW,
+  ASSISTANT_MESSAGE, CANVAS_PANEL, COLLAPSE_BUTTON, COLLAPSED_DOCK, COMPOSER, CREATION_PANEL, HISTORY_BUTTON, THREAD_ROW, USER_BUBBLE, V4_FLOW,
   chooseAssistantModel, createRuntimeWalk, expandResidentPanel, newConversation, sendCreation, waitForV4TurnIdle,
 } from './agent-runtime-walk-support.mjs'
 import { uiText } from './full-walk/invariants.mjs'
@@ -165,6 +166,13 @@ try {
   const userBubbleProof = await proveProbe(userBubbles, 'A 会话能找到已发送的用户消息')
   await newConversation(win, CREATION_PANEL)
   await expectAbsent(userBubbles, { provenBy: userBubbleProof, message: '新会话不带旧用户消息' })
+  // 新对话是一页从头看的内容：窗口矮到要滚的时候停在第一行，不停在最底下；上一段的「刚做完」也不带过来。
+  const opened = await geometry()
+  walk.report.openedBlank = opened
+  expect(opened.height, '新对话在这个窗口里要滚才证得了东西').toBeGreaterThan(opened.client)
+  expect(opened.top, '新对话没有从第一行看起').toBe(0)
+  await expect(panel.locator('[data-v4-header-status="done"]')).toHaveCount(0)
+  await shot('new-conversation-from-top')
   for (let turn = 1; turn <= TURNS_PER_THREAD; turn += 1) await sendTurn(`CF-B-${turn}`)
   const seeded = await geometry()
   walk.report.flowOverflowPx = seeded.height - seeded.client
@@ -308,7 +316,7 @@ try {
   const reloaded = await landing()
   record('en-dark', 'reload-lands-at-bottom', landedAtBottom(reloaded), reloaded)
   // 当前是 A；round 先切到 A 要求在 B，先切一次 B。
-  await switchThread('en', 'CF-B-')
+  await switchThread('CF-B-')
   await round('en', 'en-dark')
 
   // 另两种组合只拍按钮：中文暗色、英文亮色。
@@ -328,6 +336,50 @@ try {
     record(label, 'jump-latest-appears-when-scrolled-up', shown, {})
     await shot(`${label}-scrolled-up-jump-latest`)
   }
+
+  // ⑤ 正聊着切到「生成」：对话跟过来，画布每一帧都和右边那栏（或窗边）贴着，不露一条空底。
+  /** 点一下，逐帧记画布右边到「右边那栏的左缘 / 内容区右缘」还差多少；只记画布露着的帧。 */
+  const canvasSeams = async (act) => {
+    await win.evaluate(() => {
+      const samples = []
+      window.__cfSeam = { samples, stop: false }
+      const tick = () => {
+        const canvas = document.querySelector('.workbench-generation__surface')?.getBoundingClientRect()
+        const pane = document.querySelector('.workbench-generation [data-assistant-pane]')?.getBoundingClientRect()
+        const edge = document.querySelector('.workbench-generation')?.getBoundingClientRect().right
+        if (canvas?.width) samples.push(Math.round((pane?.width ? pane.left : edge) - canvas.right))
+        if (!window.__cfSeam.stop) requestAnimationFrame(tick)
+      }
+      requestAnimationFrame(tick)
+    })
+    await act()
+    await win.waitForTimeout(700)
+    const samples = await win.evaluate(() => { window.__cfSeam.stop = true; return window.__cfSeam.samples })
+    return { frames: samples.length, widest: Math.max(...samples) }
+  }
+  const tab = (key) => win.getByRole('button', { name: uiText('en', key), exact: true })
+  const canvasPanel = win.locator(CANVAS_PANEL)
+  const flush = (seam) => seam.frames > 10 && seam.widest <= 1
+  // 画布第一次打开要现拉，先进一次再量；没聊过的新对话也在这一次看：画布全宽，右下站着纸人。
+  await newConversation(win, CREATION_PANEL)
+  await expect(panel.locator(USER_BUBBLE)).toHaveCount(0)
+  await clickOrFail(tab('workspace.generationTab'), '没聊过就去画布')
+  await expect(win.locator('.generation-canvas-v2__stage')).toBeVisible({ timeout: stationTimeout({ operations: 2 }) })
+  record('canvas', 'nothing-said-yet-keeps-the-canvas-full-width', await canvasPanel.count() === 0, {})
+  await shot('canvas-nothing-said', win)
+  await clickOrFail(tab('workspace.creationTab'), '回创作区')
+  await switchThread('CF-A-')
+  const carried = await canvasSeams(() => clickOrFail(tab('workspace.generationTab'), '正聊着切到画布'))
+  await expect(canvasPanel.locator(USER_BUBBLE).filter({ hasText: 'CF-A-' }).first(), '正聊着切到画布，对话没有跟过来').toBeVisible()
+  record('canvas', 'canvas-meets-the-panel-on-every-frame', flush(carried), carried)
+  await shot('canvas-conversation-comes-along', win)
+  const closed = await canvasSeams(() => clickOrFail(canvasPanel.locator(COLLAPSE_BUTTON), '在画布上收起'))
+  record('canvas', 'canvas-fills-the-frame-the-panel-leaves', flush(closed), closed)
+  await clickOrFail(tab('workspace.creationTab'), '再回创作区')
+  await clickOrFail(tab('workspace.generationTab'), '收过之后再去画布')
+  await expect(win.locator('.generation-canvas-v2__stage')).toBeVisible()
+  record('canvas', 'closed-by-hand-stays-closed', await canvasPanel.count() === 0, {})
+  await shot('canvas-closed-by-hand', win)
 
   walk.report.checks = checks
   const red = checks.filter((entry) => !entry.pass)

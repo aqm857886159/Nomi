@@ -35,8 +35,8 @@ const source = stripComments(fs.readFileSync(workspaceFile, 'utf8'))
 describe('生成面外壳：底部带横贯、面板被顶上去', () => {
   it('工作区是「内容行 + 时间轴行」两行、「画布列 + 助手列」两列的网格', () => {
     expect(source).toContain('grid-rows-[minmax(0,1fr)_var(--workbench-timeline-height)]')
-    // 两列出自唯一出处 assistantDockColumns*（内容先保底、停靠栏放不下就让，不读窗口、不写存档）；停靠栏那一轨的最宽是会动画的变量。
-    expect(source).toContain("gridTemplateColumns: isDockedAssistant ? assistantDockColumnsAnimated('var(--generation-assistant-width)') : 'minmax(0,1fr)'")
+    // 两列出自唯一出处 assistantDockColumns（内容先保底、停靠栏放不下就让，不读窗口、不写存档）。
+    expect(source).toContain("gridTemplateColumns: hasAssistant && !aiCollapsed ? assistantDockColumns(width) : 'minmax(0,1fr)'")
     expect(source).toContain('gridTemplateRows: `minmax(0,1fr) ${timelineCollapsed ? \'0px\' : `${timelineHeight}px`}`')
   })
 
@@ -53,25 +53,17 @@ describe('生成面外壳：底部带横贯、面板被顶上去', () => {
   })
 
   /**
-   * 助手面板的落位**两态都由外壳写明**，不靠自动落位（2026-09-15 第二轮）。
-   *
-   * 收起态尤其关键：那时 aside 是 `absolute inset-0` 的浮层，而作为网格容器的直接子节点 +
-   * 确定的网格落位，它的包含块就是那一格网格区域（CSS Grid 绝对定位规则）。
-   * 写 `row-start-1 col-span-full` = 「收起后的坞属于**内容行**」，于是那条浮起的输入条
-   * 锚的是内容行下沿而不是整个工作区下沿——这正是 09-13「收起 Nomi 后输入条压住时间轴」的修法。
-   * 任何 `row-start-2` / `row-span` 都会把它放回底部带那一行上。
+   * 停靠栏的落位由外壳写明，不靠自动落位（2026-09-15 第二轮）。收起 / 浮窗时 AssistantPane 什么都不画，只剩停靠这一态。
+   * 任何 `row-start-2` / `row-span` 都会把它放到底部带那一行上。
    */
-  it('助手面板两态都落在内容行，绝不跨到时间轴那一行', () => {
+  it('助手停靠栏落在内容行，绝不跨到时间轴那一行', () => {
     const assistantBlock = source.slice(
       source.indexOf('<AssistantPane'),
       source.indexOf("'workbench-generation__timeline'"),
     )
     expect(assistantBlock.length).toBeGreaterThan(0)
-    expect(assistantBlock).toContain("aiCollapsed ? 'row-start-1 row-end-2 col-span-full' : 'row-start-1 row-end-2 col-start-2'")
+    expect(assistantBlock).toContain('className="row-start-1 row-end-2 col-start-2"')
     expect(assistantBlock).not.toMatch(/row-start-[2-9]|row-span|h-screen/)
-    // 只写 start 不算「确定的落位」：那一轴是 auto 时包含块的两条边退回网格容器的 padding 边，
-    // 实测仍量到整个工作区（top 对、bottom 错）。所以两端都得写，两态各一份。
-    expect(assistantBlock.match(/row-start-1 row-end-2/g)?.length).toBe(2)
     // 落位顺序也是结构条件：画布工作面 → 助手 → 时间轴。助手排到时间轴之后会落进第 2 行。
     expect(source.indexOf('<AssistantPane')).toBeGreaterThan(source.indexOf("'workbench-generation__surface'"))
     expect(source.indexOf('<AssistantPane')).toBeLessThan(source.indexOf("'workbench-generation__timeline'"))

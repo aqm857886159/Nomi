@@ -5,6 +5,7 @@ import { useAgentTraceDirectory } from '../../../desktop/useAgentTraceDirectory'
 import { AnchoredPopover, WORKBENCH_MENU_PANEL_CLASS, WORKBENCH_MENU_SEPARATOR_CLASS, WorkbenchButton } from '../../../design'
 import { cn } from '../../../utils/cn'
 import { LANE_UNDO_MS, laneMenuOrder, pendingLaneDeletes, subscribeLaneDeletes, type PendingLaneDelete } from '../lane/pendingLaneDeletes'
+import { residentThreadName } from './residentShellDisplay'
 
 export type ResidentThreadEntry = Readonly<{
   laneName: string
@@ -58,7 +59,6 @@ export function ResidentThreadMenu({
             const gone = deleting.get(thread.sessionId)
             if (gone) return <DeletedRow key={thread.sessionId} gone={gone} />
             const current = thread.laneName === activeLane
-            const name = thread.title === undefined ? t('agentResident.untitledThread') : thread.title || t('agentResident.imageThread')
             return (
               <div key={thread.sessionId} className={cn(ROW, 'group/thread', current ? 'bg-nomi-ink-05' : 'hover:bg-nomi-ink-05')} data-agent-thread-row={thread.laneName}>
                 <button
@@ -68,7 +68,7 @@ export function ResidentThreadMenu({
                   title={thread.title || undefined}
                   onClick={() => { onActivateThread(thread.laneName); onClose() }}
                 >
-                  <span className="min-w-0 flex-1 truncate">{name}</span>
+                  <span className="min-w-0 flex-1 truncate">{residentThreadName(thread, t)}</span>
                   <time className="shrink-0 font-normal tabular-nums text-nomi-ink-60 group-hover/thread:hidden group-has-[:focus-visible]/thread:hidden">{when.format(thread.updatedAt)}</time>
                 </button>
                 <button

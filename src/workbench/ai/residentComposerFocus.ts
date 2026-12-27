@@ -17,7 +17,7 @@ import { declareStoreLifetime } from '../project/storeLifetime'
  */
 type ResidentComposerFocusState = { request: ComposerFocusRequest | null }
 
-/** 一次请求。`select`：光标不放句末，把框里的这个词选上（空态「改成我的」：选中「牙膏」，打字就换掉）。每次都是新对象，新旧请求按身份分。 */
+/** 一次请求。`select`：光标不放句末，把框里的这个词选上（空态「改成你的」：选中「牙膏」，打字就换掉）。每次都是新对象，新旧请求按身份分。 */
 type ComposerFocusRequest = { readonly select?: string }
 
 export const useResidentComposerFocusStore = create<ResidentComposerFocusState>(() => ({ request: null }))

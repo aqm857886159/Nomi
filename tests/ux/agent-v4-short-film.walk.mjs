@@ -108,8 +108,8 @@ try {
   await expect(empty.locator('[data-v4-first-film-pick]')).toHaveCount(3)
   await walk.snap('01-cold-start')
 
-  // 点「改成我的」= 整句交给 composer，最该换的词已经选上，**不替他发送**。
-  await clickOrFail(empty.locator(EMPTY_STARTER), '「改成我的」')
+  // 点「改成你的」= 整句交给 composer，最该换的词已经选上，**不替他发送**。
+  await clickOrFail(empty.locator(EMPTY_STARTER), '「改成你的」')
   await expectComposerText(panel.locator(COMPOSER_INPUT), STARTER_FIRST, '起手句交给了输入框')
   // 「把光标给用户」：焦点真进了输入框（起手句和 ⌘J 走同一扇门，由输入框的主人落焦点）。
   await expectComposerFocused(win, CREATION_PANEL, '点了起手句，光标没进 Agent 输入框')
