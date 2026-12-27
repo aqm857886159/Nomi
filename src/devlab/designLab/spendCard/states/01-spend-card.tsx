@@ -11,12 +11,15 @@ import React, { type JSX } from 'react'
 import type { LabState } from '../../labScreen'
 import type { Locale } from '../../nodePointer/nodePointerLabKit'
 import { V4_PANEL_WIDTH } from '../../v4/agentPanelV4LabKit'
-import { SpendCardPanel, SpendCardStage, spendLabNodeId, type SpendLabScenario, type SpendLabScene, type SpendLabShot } from '../spendCardLabKit'
+import { AgentPanelPermissionMenu } from '../../../../workbench/ai/v4/AgentPanelPermissionMenu'
+import { SpendCardPanel, SpendCardStage, STARTER_MODEL, spendLabNodeId, useSpendLabHandedOver, type SpendLabScenario, type SpendLabScene, type SpendLabShot, type SpendLabStarter } from '../spendCardLabKit'
 
 const SOURCE = 'docs/design/boards/2026-11-15-spend-ask-split/SpendAskSplit.board.json'
 /** 失败 / 刹车 / 读不到 / 逐镜价格：结构照旧，仍按付费卡板。 */
 const SOURCE_Q1 = 'docs/design/boards/2026-10-23/SpendCardQ1.board.json'
 const RECEIPT = 'docs/design/boards/2026-12-19-agent-receipt-option-a/AgentReceiptOptionA.board.json'
+/** 第一次花钱的人看到的那张卡：两格、余额、逐条说什么、点完那一句、「直接生成」那一行。 */
+const SOURCE_FIRST = 'docs/design/boards/2026-12-27-cheap-first/CheapFirst.board.json'
 const WIDE = V4_PANEL_WIDTH
 const NARROW = 320
 
@@ -49,7 +52,33 @@ const RAIN = ['雨又落下', 'Rain falls again'] as const
 const sent = (shot: number, node: NonNullable<SpendLabShot['node']>, extra: Partial<SpendLabShot> = {}): SpendLabShot =>
   ({ shot, offer: 'sent', duration: 4, node, ...extra })
 
+/** 第一次花钱的那三条：每条都有人说话，行里写的就是提示词引号里的那一句（`tests/ux/design-lab-spend-card.walk.mjs` 按这几句核）。 */
+const FIRST_PROMPTS: readonly (readonly [string, string])[] = [
+  ['雨夜楼道，小周说：「您好，外卖到了。」', 'A rainy stairwell. Zhou says: "Hello, your order is here."'],
+  ['门开了一半，陈阿姨问：「小周？你是……」', 'The door half opens. Ms. Chen asks: "Zhou? Are you…"'],
+  ['小周抬头，笑着说：「阿姨，是我，我还在送外卖，您那碗面我一直记着。」', 'Zhou looks up and smiles: "It is me. I still deliver, and I never forgot that bowl of noodles."'],
+]
+const FIRST_MESSAGE: readonly [string, string] = ['把这段开场拍成三条竖屏视频。', 'Turn this opening into three vertical shots.']
+const FIRST_CLOSING: readonly [string, string] = ['三条都在出，好了会直接出现在画布上。', 'All three are being made and will land on the canvas.']
+const firstOffer = (shot: Partial<SpendLabShot>, starter: SpendLabStarter, extra: Partial<SpendLabScenario> = {}): SpendLabScenario => ({
+  shots: FIRST_PROMPTS.map((prompt, index) => ({ ...undecided(index + 1), model: STARTER_MODEL, ratio: '9:16', duration: 5, prompt, ...shot })),
+  message: FIRST_MESSAGE,
+  starter,
+  ...extra,
+})
+const CHEAP: SpendLabStarter = { resolution: '480p', remain: 12 }
+
 const SCENARIOS = {
+  /** 第一次花钱：停在 480p，两格各写三条一共多少。 */
+  first: firstOffer({}, CHEAP),
+  /** 点了 720p 那一格以后。 */
+  firstSharp: firstOffer({}, { resolution: '720p', remain: 12 }),
+  /** 他把单位换成了人民币。 */
+  firstCny: firstOffer({}, { ...CHEAP, unit: 'cny' }),
+  /** 余额不够这一批：说还差多少，主按钮去充值。 */
+  firstShort: firstOffer({}, { ...CHEAP, remain: 1.2 }),
+  /** 点了生成：三条都在出（和 `first` 同一个 starter，换场景时目录不重装）。 */
+  firstSent: firstOffer({ offer: 'sent', node: 'generating' }, CHEAP, { done: true, closing: FIRST_CLOSING }),
   /** 1 镜：一行；条上共同参数 + 取消 / 生成。 */
   single: { shots: [undecided(1, { duration: 4 })], pricing: 'flat' },
   /** 3 镜同参：一组三行，每行只有一行字；条上「生成 3 段」。 */
@@ -130,16 +159,85 @@ const SCENARIOS = {
   unreadable: { shots: THREE_SAME, unreadable: true },
 } satisfies Record<string, SpendLabScenario>
 
-function Cell({ scenario, locale = 'zh-CN', scene, width = WIDE }: { scenario: SpendLabScenario; locale?: Locale; scene?: SpendLabScene; width?: number }): JSX.Element {
+function Cell({ scenario, locale = 'zh-CN', scene, width = WIDE, composer }: { scenario: SpendLabScenario; locale?: Locale; scene?: SpendLabScene; width?: number; composer?: React.ComponentProps<typeof SpendCardPanel>['composer'] }): JSX.Element {
   return (
     <SpendCardStage scenario={scenario} locale={locale} {...(scene ? { scene } : {})}>
-      <SpendCardPanel scenario={scenario} locale={locale} width={width} />
+      <SpendCardPanel scenario={scenario} locale={locale} width={width} {...(composer ? { composer } : {})} />
     </SpendCardStage>
   )
 }
 
+/** 点了「生成」以后：先是那张卡，价回来了再换成交出去的样子。 */
+function HandedOverCell(props: Omit<React.ComponentProps<typeof Cell>, 'scenario'>): JSX.Element {
+  return <Cell {...props} scenario={useSpendLabHandedOver(SCENARIOS.first, SCENARIOS.firstSent)} />
+}
+
+/** 卡开着时点开权限菜单：「直接生成」那一行说的是卡上停着的那一格。 */
+const FIRST_MENU = {
+  openPopover: 'permission',
+  popover: <AgentPanelPermissionMenu permission="request" onCard="480p" onSelect={() => undefined} />,
+} as const
+
 // 每一格写成字面量（id 紧跟 name）：tests/ux/design-lab/labStates.mjs 按这个签名解析注册表，map 出来的读不到。
 export const SPEND_CARD_STATES: readonly LabState[] = [
+  {
+    id: 'spend-first',
+    name: '第一次花钱：三条各说什么，一共约多少，停在 480p',
+    source: SOURCE_FIRST,
+    coverage: 'shell',
+    render: () => <Cell scenario={SCENARIOS.first} />,
+  },
+  {
+    id: 'spend-first-720p',
+    name: '第一次花钱：点了 720p，按钮上的数跟着变',
+    source: SOURCE_FIRST,
+    coverage: 'shell',
+    render: () => <Cell scenario={SCENARIOS.firstSharp} />,
+  },
+  {
+    id: 'spend-first-sent',
+    name: '第一次花钱：点了生成，三条都在出',
+    source: SOURCE_FIRST,
+    coverage: 'shell',
+    render: () => <HandedOverCell />,
+  },
+  {
+    id: 'spend-first-menu',
+    name: '第一次花钱：卡开着时点开权限菜单',
+    source: SOURCE_FIRST,
+    coverage: 'shell',
+    render: () => <Cell scenario={SCENARIOS.first} composer={FIRST_MENU} />,
+  },
+  {
+    id: 'spend-first-cny',
+    name: '第一次花钱：单位换成人民币',
+    source: SOURCE_FIRST,
+    coverage: 'shell',
+    render: () => <Cell scenario={SCENARIOS.firstCny} />,
+  },
+  {
+    id: 'spend-first-short',
+    name: '第一次花钱：余额不够，还差多少',
+    source: SOURCE_FIRST,
+    coverage: 'shell',
+    render: () => <Cell scenario={SCENARIOS.firstShort} />,
+  },
+  {
+    id: 'spend-first-en-dark-narrow',
+    name: '第一次花钱（English · dark · 320）',
+    source: SOURCE_FIRST,
+    coverage: 'shell',
+    scheme: 'dark',
+    render: () => <Cell scenario={SCENARIOS.first} locale="en" width={NARROW} />,
+  },
+  {
+    id: 'spend-first-sent-en-dark-narrow',
+    name: '第一次花钱：三条都在出（English · dark · 320）',
+    source: SOURCE_FIRST,
+    coverage: 'shell',
+    scheme: 'dark',
+    render: () => <HandedOverCell locale="en" width={NARROW} />,
+  },
   {
     id: 'spend-single',
     name: '1 镜：一行；条上共同参数 + 取消 · 生成',

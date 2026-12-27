@@ -104,7 +104,8 @@
     {
       "place": "设计实验室 · 付费确认屏",
       "files": [
-        "src/devlab/designLab/spendCard/spendCardLabKit.tsx"
+        "src/devlab/designLab/spendCard/spendCardLabKit.tsx",
+        "src/devlab/designLab/spendCard/states/01-spend-card.tsx"
       ],
       "board": "CheapFirst",
       "element": "card.generate"

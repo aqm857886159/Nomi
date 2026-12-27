@@ -13,7 +13,7 @@
 import path from 'node:path'
 import { walkDesignLabScreen } from './design-lab/walkScreen.mjs'
 import { REPO_ROOT } from './design-lab/labStates.mjs'
-import { uiText, uiTextPattern, uiTextWith } from './full-walk/invariants.mjs'
+import { sendCostText, uiText, uiTextPattern, uiTextWith } from './full-walk/invariants.mjs'
 
 const A = {
   // 拆开后的新板：条上不画标题、不画镜头；共同参数一行；两颗按钮；发出中；失败；对话里那一组。
@@ -52,6 +52,13 @@ const A = {
   unreadable: 'board:SpendCardQ1/card.unreadable',
   brakeReason: 'board:AgentPermissionTiers/spend-card.brake-reason',
   located: 'board:NodePointer/pointer.located',
+  // 第一次花钱的人那张卡。
+  tier: 'board:CheapFirst/card.tier',
+  count: 'board:CheapFirst/card.count',
+  account: 'board:CheapFirst/card.account',
+  line: 'board:CheapFirst/rows.line',
+  sent: 'board:CheapFirst/rows.sent',
+  menu: 'board:CheapFirst/permission.menu',
 }
 
 const SHOT_DIR = path.join(REPO_ROOT, 'tests/ux/shots/design-lab-spend-card')
@@ -345,6 +352,76 @@ async function expectFailure(page, state, record, bar, group, expected) {
   await commonBar(page, state, record, bar)
 }
 
+/** 第一次花钱的那三条说的话（和 `states/01-spend-card.tsx` 的 FIRST_PROMPTS 引号里的是同一句）。 */
+const FIRST_LINES = {
+  'zh-CN': ['您好，外卖到了。', '小周？你是……', '阿姨，是我，我还在送外卖，您那碗面我一直记着。'],
+  en: ['Hello, your order is here.', 'Zhou? Are you…', 'It is me. I still deliver, and I never forgot that bowl of noodles.'],
+}
+/** 三条 5 秒 Mini 一共多少：480p 每秒 0.0181512 美元、720p 每秒 0.0390344 美元，1 美元 = 10 积分 = 6.712 元。 */
+const FIRST_TOTALS = { credits: { '480p': '2.72', '720p': '5.86' }, cny: { '480p': '¥1.83', '720p': '¥3.93' } }
+
+/**
+ * 第一次花钱的人（CheapFirst 板）：每条说什么、两格各多少、按钮上是选中那一格的数、从谁的账户扣；点完三条都在出。
+ * 钱在这张卡上有三处（两格、按钮、余额），所以不走别的格子「只许按钮上有钱」那一条，改成逐处对数。
+ */
+async function expectFirst(page, state, record) {
+  const locale = localeOf(state.id)
+  const id = state.id.replace('-en-dark-narrow', '')
+  const credits = (value) => tr(locale, 'generationCommon.composer.sendCost.amount.credits', { value })
+  const total = (tier) => sendCostText(locale, FIRST_TOTALS[id === 'spend-first-cny' ? 'cny' : 'credits'][tier])
+  const same = (name, what, got, want) => { if (JSON.stringify(got) !== JSON.stringify(want)) record(`${state.id} ${name}: ${what}应是 ${JSON.stringify(want)}，实际 ${JSON.stringify(got)}`) }
+  const group = await groupFacts(page)
+  same(A.line, '三行说的话', group.rows?.map((row) => row.title), FIRST_LINES[locale].map((words) => tr(locale, 'agentPanelV4.spendCard.line.said', { words })))
+  await noAccentOutline(page, state, record)
+
+  if (id === 'spend-first-sent') {
+    if (await page.locator('[data-v4-block="intervention"]').count()) record(`${state.id} ${A.sent}: 点完那张卡应收掉`)
+    expectRows(state, record, group, { total: 3, open: false, faces: ['generating', 'generating', 'generating'] })
+    const sentence = await page.locator('[data-v4-block="generation-sent-line"]').textContent({ timeout: 3000 }).catch(() => null)
+    same(A.sent, '点完那一句', sentence, tr(locale, 'agentPanelV4.spendCard.line.sent', { count: 3, price: total('480p') }))
+    return
+  }
+
+  const bar = await barFacts(page)
+  if (!bar) { record(`${state.id} ${A.actions}: 输入框上方没有那一条确认`); return }
+  const on = id === 'spend-first-720p' ? '720p' : '480p'
+  const short = id === 'spend-first-short'
+  const facts = await page.evaluate(() => {
+    const text = (selector) => document.querySelector(selector)?.textContent?.trim() ?? null
+    const account = document.querySelector('[data-v4-block="spend-account"]')
+    return {
+      tiers: [...document.querySelectorAll('[data-v4-block="spend-tier"] [data-v4-tier]')].map((cell) => ({ on: cell.getAttribute('aria-checked'), said: cell.getAttribute('aria-label') })),
+      // 窄了可以让掉「约」和「更清楚」，清晰度和数字从不让：第一段数字必须整个在格子里。
+      cut: [...document.querySelectorAll('[data-v4-block="spend-tier"] [data-v4-tier]')].flatMap((cell) => {
+        const box = cell.getBoundingClientRect()
+        const amount = cell.querySelector('.whitespace-nowrap')?.getBoundingClientRect()
+        return amount && amount.width > 0 && amount.left >= box.left && amount.right <= box.right + 0.5 && amount.bottom <= box.bottom + 0.5 ? [] : [cell.getAttribute('data-v4-tier')]
+      }),
+      count: text('[data-v4-block="spend-tier-count"]'),
+      balance: account?.querySelector('a')?.textContent?.trim() ?? null,
+      short: text('[data-v4-block="spend-short"]'),
+      direct: text('[data-v4-permission-why="direct"]'),
+    }
+  })
+  expectRows(state, record, group, { total: 3, faces: ['production', 'production', 'production'], details: [null, null, null] })
+  expectToggles(state, record, group, ['exclude', 'exclude', 'exclude'])
+  same(A.tier, '两格', facts.tiers, ['480p', '720p'].map((tier) => ({ on: String(tier === on), said: [tier, ...(tier === '720p' ? [tr(locale, 'agentPanelV4.spendCard.tier.sharper')] : []), total(tier)].join(' ') })))
+  same(A.tier, '数字被裁的格子', facts.cut, [])
+  same(A.count, '顶行右端', facts.count, tr(locale, 'agentPanelV4.spendCard.tier.totalOf', { count: 3 }))
+  same(A.params, '第一行', bar.params, ['Seedance 2.0 Mini', '9:16', tr(locale, 'agentPanelV4.spendCard.tier.eachSeconds', { value: 5 })].join(' · '))
+  same(A.price, '主按钮', { text: bar.confirm?.text, price: bar.confirm?.price, disabled: bar.confirm?.disabled, leaves: bar.confirm?.locate }, short
+    ? { text: tr(locale, 'generationCommon.composer.sendCostLowBalance.topUp'), price: null, disabled: false, leaves: true }
+    : { text: tr(locale, 'agentPanelV4.spendCard.tier.generate', { count: 3 }), price: total(on), disabled: false, leaves: false })
+  const left = id === 'spend-first-cny' ? sendCostText(locale, '¥8.05') : credits(short ? '1.2' : '12')
+  same(A.account, '余额', facts.balance, tr(locale, 'agentPanelV4.spendCard.account.balance', { vendor: 'APIMart', amount: left }))
+  same(A.account, '还差多少', facts.short, short ? tr(locale, 'agentPanelV4.spendCard.account.short', { amount: credits('1.52') }) : null)
+  if (bar.title !== null || bar.pointers || bar.editors || bar.perShot) record(`${state.id} ${A.askTitle}: 条上不该有标题、镜头、可改的东西或逐镜折叠：${JSON.stringify({ title: bar.title, pointers: bar.pointers, editors: bar.editors, perShot: bar.perShot })}`)
+  if (bar.confirmRight > bar.right + 1) record(`${state.id} ${A.actions}: 主按钮被裁在条外`)
+  same(A.menu, '「直接生成」那一行', facts.direct, id === 'spend-first-menu'
+    ? tr(locale, 'agentPanelV4.permissionLine.directLead') + tr(locale, 'agentPanelV4.permissionLine.directAt', { resolution: '480p', seconds: 5, price: sendCostText(locale, '0.91') })
+    : null)
+}
+
 /** 驱动在断言之前拍过这一格（没有指针）；走真指针的格子做完动作后重拍同一个文件。 */
 async function reshoot(page, state) {
   await page.locator(`[data-design-lab-shot="${state.id}"]`).screenshot({ path: path.join(SHOT_DIR, `${state.id}.png`), animations: 'disabled' })
@@ -373,6 +450,8 @@ async function expectSpendCardState(page, state, record) {
   const allImage = (count) => tr(locale, 'agentPanelV4.spendCard.generateAllImage', { count })
   const each = (value) => tr(locale, 'agentPanelV4.spendCard.perShotSeconds', { value })
   const removedLine = uiText(locale, 'generationCommon.production.canvasLanding.removedNotGenerated')
+
+  if (state.id.startsWith('spend-first')) { await expectFirst(page, state, record); return }
 
   if (state.id.startsWith('spend-done')) {
     if (await page.locator('[data-v4-block="intervention"]').count()) record(`${state.id} ${A.receipt}: 发完后条应离开输入框上方`)
