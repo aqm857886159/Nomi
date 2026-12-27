@@ -24,7 +24,7 @@ import { contentHashForFile, storedAssetRecord } from "./uploadContentStore";
 import { logWarn } from "../logging/logger";
 import { isPhonePhoto, phonePhotoToJpeg } from "./phonePhoto";
 import { projectDirById } from "../projects/repository";
-import { createUploadStagingDir, removeScratchAfterUse } from "./scratchCleanup";
+import { createUploadStagingDir, removeScratchAfterUse, writePhotoScratch } from "./scratchCleanup";
 import { contentTypeFromStoredFile } from "./storedAssetFile";
 import { readAssetSidecarMeta } from "./assetSidecar";
 import type { AssetSourceFact } from "./assetSourceEvidence";
@@ -201,11 +201,8 @@ async function importPhonePhoto<K extends string>(payload: LocalFileImportPayloa
   assertAdmitted(payload.projectId, name, "image/heic", sizeBytes, surfaceFromPayload(payload));
   const directory = await createUploadStagingDir(context.root);
   try {
-    let source = photo;
-    if (typeof source !== "string") {
-      source = path.join(directory, "photo.heic");
-      await fs.promises.writeFile(source, photo);
-    }
+    const source = typeof photo === "string" ? photo
+      : (await writePhotoScratch(directory, "photo.heic", (_, handle) => handle.writeFile(photo))).file;
     const jpeg = await phonePhotoToJpeg(source, directory, options.signal).catch((error: unknown) => {
       if (options.signal?.aborted) throw error;
       logWarn("assets", "phone-photo-unreadable", { projectId: payload.projectId }, error);
