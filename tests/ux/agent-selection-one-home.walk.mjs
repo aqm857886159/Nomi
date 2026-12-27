@@ -252,7 +252,7 @@ try {
     reply: { type: 'text', text: 'WALK_case4_DONE' } })
   await screenshotSettled(win, { path: path.join(out, 'case4-reselect-1-restored-draft-new-chip.png') })
   hold.release({ type: 'text', text: 'WALK_case4_HOLD_DONE' })
-  await waitForV4TurnIdle(win, { panel: PREVIEW_PANEL, settledBy: agent.getByText(/WALK_case4_HOLD_DONE/).first() })
+  await waitForV4TurnIdle(win, { panel: PREVIEW_PANEL, settledBy: agent.getByText(/WALK_case4_HOLD_DONE/).filter({ visible: true }).first() })
   await input.press('Enter')
   const case4Wire = await recorded(answer.received, 'case four request')
   const case4Text = lastUserText(case4Wire)
