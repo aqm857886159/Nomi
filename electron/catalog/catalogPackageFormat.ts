@@ -36,6 +36,35 @@ export type CatalogPackage = {
   vendors: CatalogPackageVendorBundle[];
 };
 
+export type CatalogImportConflict = Readonly<{
+  kind: "vendor" | "model" | "mapping";
+  vendorKey: string;
+  modelKey?: string;
+  mappingId?: string;
+}>;
+
+export type CatalogImportResult = Readonly<{
+  imported: { vendors: number; models: number; mappings: number };
+  kept: { vendors: number; models: number; mappings: number };
+  conflicts: CatalogImportConflict[];
+  errors: string[];
+}>;
+
+export const emptyImportResult = (errors: string[]): CatalogImportResult => ({
+  imported: { vendors: 0, models: 0, mappings: 0 },
+  kept: { vendors: 0, models: 0, mappings: 0 },
+  conflicts: [],
+  errors,
+});
+
+const SAFE_PACKAGE_VERSION_RE = /^(?:desktop-local-v\d+(?:\.\d+)*|nomi-catalog-v\d+(?:\.\d+)*|v?\d+(?:\.\d+){0,3}(?:-(?:alpha|beta|rc)(?:\.\d+|\d+)?)?)$/i;
+
+/** Sanitize untrusted package version labels before echoing them in import errors. */
+export function safePackageVersionLabel(raw: string): string {
+  const trimmed = raw.trim();
+  return trimmed.length <= 48 && SAFE_PACKAGE_VERSION_RE.test(trimmed) ? trimmed : "[unsupported-version]";
+}
+
 // 编译期桥：身份字段的名字与类型直接绑在 catalog 的 TS 类型上。
 // 这不是文档，是断言——重命名或改类型会让下面三行编译不过，schema 与 types.ts 无法悄悄漂移。
 type VendorIdentity = Pick<Vendor, "key" | "name" | "enabled">;

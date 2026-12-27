@@ -44,7 +44,7 @@ function preserveCertificationMeta(incoming: unknown, existing: unknown): Json |
 }
 
 export function sanitizeRendererVendorMutation(payload: unknown, state: CatalogState): Json {
-  const raw = record(payload)
+  const { networkCredentials: _stripInternal, ...raw } = record(payload)
   const key = String(raw.key || '').trim()
   const existing = state.vendors.find((vendor) => vendor.key === key)
   assertMutableConnectionScope(raw, existing, state)
@@ -95,7 +95,7 @@ export function sanitizeRendererCatalogImport(payload: unknown): Json {
   const raw = record(payload)
   const vendors = Array.isArray(raw.vendors) ? raw.vendors.map((value) => {
     const bundle = record(value)
-    const vendor = record(bundle.vendor)
+    const { networkCredentials: _stripInternal, ...vendor } = record(bundle.vendor)
     return {
       ...bundle,
       vendor: { ...vendor, enabled: false, meta: preserveCertificationMeta(vendor.meta, undefined) },

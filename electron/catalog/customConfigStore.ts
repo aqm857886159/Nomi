@@ -4,6 +4,7 @@ import {
   encryptCustomSecretValue,
   isSafeStorageAvailable,
 } from "./secrets";
+import { clearCustomConfigPreservingSecondarySecrets } from "./networkConfigStore";
 import type { CatalogState, Vendor } from "./types";
 
 export type CustomCallConfigPublicEntry = { name: string; hasValue: true };
@@ -58,12 +59,8 @@ function applyPlainCustomConfig(
   );
   if (Object.keys(encrypted).length > 0) {
     state.apiKeysByVendor[vendorKey] = { ...existing, customConfig: encrypted, updatedAt: nowIso() };
-  } else if (existing.apiKey) {
-    const rest = { ...existing };
-    delete rest.customConfig;
-    state.apiKeysByVendor[vendorKey] = { ...rest, updatedAt: nowIso() };
   } else {
-    delete state.apiKeysByVendor[vendorKey];
+    clearCustomConfigPreservingSecondarySecrets(state, vendorKey, nowIso());
   }
 }
 
@@ -160,12 +157,8 @@ export function replaceCustomCallConfig(
   const existing = credentialRecord(state, key);
   if (Object.keys(next).length > 0) {
     state.apiKeysByVendor[key] = { ...existing, customConfig: next, updatedAt: nowIso() };
-  } else if (existing.apiKey) {
-    const rest = { ...existing };
-    delete rest.customConfig;
-    state.apiKeysByVendor[key] = { ...rest, updatedAt: nowIso() };
   } else {
-    delete state.apiKeysByVendor[key];
+    clearCustomConfigPreservingSecondarySecrets(state, key, nowIso());
   }
   state.vendors[vendorIndex] = {
     ...state.vendors[vendorIndex],
