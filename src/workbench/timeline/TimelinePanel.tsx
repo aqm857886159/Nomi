@@ -222,7 +222,7 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
   const heldIn = (track: TimelineTrackData) => heldFrom && landed && track.clips.includes(heldFrom) && landed.trackId !== track.id ? { clip: landed.clip, from: heldFrom } : null
   const newRow = (edge: TimelineEdge) => landing?.rooms.includes(edge) ? <TimelineNewRow edge={edge} landed={landed?.outermost && landed.edge === edge ? landed : null} width={rulerWidth} /> : null
   /** 画面的最后一行：垫在下面的新行接在它后面。 */
-  const lastPicture = rows.findLast(({ role }) => role === 'main' || role === 'overlay')
+  const lastPicture = rows.filter(({ role }) => role === 'main' || role === 'overlay').at(-1)
 
   const frameFromClientX = React.useCallback((clientX: number): number => {
     const rect = rulerContentRef.current?.getBoundingClientRect()

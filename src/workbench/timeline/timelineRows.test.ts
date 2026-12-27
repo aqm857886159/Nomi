@@ -78,7 +78,7 @@ describe('垫在下面的那一行存得下', () => {
     const under = edit(start(), { kind: 'move', clipId: 'c', startFrame: 30, layer: -1, insert: true }, { kind: 'move', clipId: 'b', startFrame: 0, layer: 1, insert: true })
     const saved = saveTimeline(under, null)
     expect(saved.version).toBe(1)
-    expect(saved.tracks.map((track) => [track.id, track.type, track.clips.map((item) => item.id)])).toEqual([
+    expect(saved.tracks.map((track) => [track.id, track.type, (track.clips ?? []).map((item) => (item as { id: string }).id)])).toEqual([
       ['imageTrack', 'image', []], ['videoTrack', 'video', ['a']], ['videoTrack-2', 'video', ['b']], ['underTrack', 'video', ['c']], ['audioTrack', 'audio', ['song']],
     ])
     expect(loadTimeline(saved).timeline).toEqual(under)
