@@ -199,3 +199,5 @@ it('test network mode rewrites a registered vendor origin to its loopback fixtur
   await appFetch('https://api.apimart.ai/v1/models');
   expect(send).toHaveBeenCalledWith('http://127.0.0.1:43123/v1/models', expect.anything());
 });
+
+export const draftPushProof: number = 'not a number'
