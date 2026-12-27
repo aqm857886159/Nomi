@@ -1,9 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import {
-  HttpProviderConnector,
-  buildHttpDiscoveryRequests,
-  buildHttpProductionRequest,
-} from "./httpConnector";
+import { buildModelListRequests } from "../ai/onboarding/modelListProbe";
+import { buildHttpRequest } from "../ai/requestPipeline";
+import { HttpProviderConnector } from "./httpConnector";
 
 const connection = {
   vendorName: "Example",
@@ -69,15 +67,15 @@ describe("HttpProviderConnector", () => {
     ["https://gateway.test/api/v3", "https://gateway.test/api/v3/models", "https://gateway.test/api/v3/images/generations"],
     ["https://gateway.test", "https://gateway.test/models", "https://gateway.test/v1/images/generations"],
     ["https://gateway.test/v1/", "https://gateway.test/v1/models", "https://gateway.test/v1/images/generations"],
-  ])("uses the production request builder for discovery at %s", (baseUrl, expectedDiscovery, expectedProduction) => {
-    const discovery = buildHttpDiscoveryRequests({
+  ])("asks for the model list and generates on the same host and key at %s", (baseUrl, expectedDiscovery, expectedProduction) => {
+    const discovery = buildModelListRequests({
       baseUrl,
       providerKind: "openai-compatible",
       authType: "bearer",
       apiKey: "secret",
       headers: {},
     });
-    const production = buildHttpProductionRequest({
+    const production = buildHttpRequest({
       baseUrl,
       authType: "bearer",
       apiKey: "secret",

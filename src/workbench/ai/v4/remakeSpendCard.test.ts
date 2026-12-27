@@ -32,6 +32,7 @@ describe('照片子拍的那几镜，按钮写清拍的是哪些', () => {
     ['一镜拍过了，剩下的全在这一批', film({ shots: { b: row(2), c: row(3) }, left: ['b', 'c'], started: true }), ['b', 'c'], 'shootRest(count=2)'],
     ['还有别的镜没拍', film({ shots: { b: row(2), c: row(3) }, left: ['b', 'c', 'd'], started: true }), ['b', 'c'], 'shootShots(count=2)'],
     ['一次重拍几镜', film({ shots: { b: row(2, true), c: row(3, true) }, started: true }), ['b', 'c'], 'reshootShots(count=2)'],
+    ['只画一个人物', film({ pictures: ['p'] }), ['p'], 'makePicture'],
     ['画人物和静帧', film({ pictures: ['p', 'q'] }), ['p', 'q'], 'makePictures(count=2)'],
     ['混着别的卡：不接管', film({ shots: { a: row(1) } }), ['a', 'someone-else'], undefined],
   ])('%s', (_name, offer, ids, label) => {

@@ -2,13 +2,15 @@ import { describe, expect, it } from "vitest";
 import { makeStrictJsonSchema } from "@earendil-works/pi-ai/api/constrained-sampling";
 
 import { createModuleRegistry } from "../capabilityCore/moduleRegistry";
-import { createGenerationPlanningHandler, createInMemoryGenerationOperationStore } from "../capabilityCore/mcpGenerationTools";
+import { createGenerationPlanningHandler } from "../capabilityCore/mcpGenerationTools";
+import { createInMemoryGenerationOperationStore } from "../capabilityCore/mcpGenerationOperationMemoryStore";
+import { installModelNameSourceLookup } from "../shared/modelArchetypes/modelNameSource";
 import { createPiGenerationTransportAdapterForTest as createPiGenerationTransportAdapter } from "../capabilityCore/generationPlanning.testkit";
 import { withFixedCatalog } from "../capabilityCore/generationFixedCatalog.testkit";
 import { setCatalogRowLookup } from "../capabilityCore/modelAdmissionSchema";
 import { PROJECT_LEASE_ALGORITHM, PROJECT_LEASE_AUDIENCE, PROJECT_LEASE_VERSION, type ProjectLeaseV2 } from "../capabilityCore/projectLease";
 import { buildVideoModelCandidates } from "../shared/videoCapabilities";
-import { installModelNameSourceLookup } from "../shared/modelArchetypes";
+
 import type { ProjectBinding } from "../shared/projectBinding";
 import { toModelFacingToolSpec } from "../shared/agentCapabilities/modelFacingTools";
 import { VERB_DECLARATIONS } from "../shared/agentCapabilities/verbDeclarations";
@@ -402,7 +404,7 @@ describe("Slice 1 · UI 与 Agent 同核参数解析 + 批量改多镜 + 全镜�
           };
         },
       ),
-    ).rejects.toThrow(/nothing changed[\s\S]*shot-ghost/);
+    ).rejects.toThrow(/nothing was changed[\s\S]*shot-ghost/);
     // 只发了 1 次批量 IPC 请求（而非逐镜循环多次写盘）
     expect(ipcCalls).toHaveLength(1);
     expect((ipcCalls[0]!.payload as { patches: unknown[] }).patches).toHaveLength(3);

@@ -42,6 +42,7 @@ function notify(): void {
   listeners.forEach((listener) => listener())
 }
 
+/** @internal 只给测试用 */
 export function setCommittedProposal(record: CommittedProposalRecord): void {
   const parsed = parseProjectAgentCommittedProposal(record)
   if (!parsed) throw new Error('Project Agent proposal receipt is invalid')
@@ -79,7 +80,7 @@ export function subscribeCommittedProposal(listener: () => void): () => void {
   return () => listeners.delete(listener)
 }
 
-/** 从盘上数据还原 record:形状校验失败返回 null(损坏数据不种回,撤销入口宁缺勿错)。 */
+/** 从盘上数据还原 record:形状校验失败返回 null(损坏数据不种回,撤销入口宁缺勿错)。 @internal 只给测试用 */
 export function parseCommittedProposalRecord(input: unknown): CommittedProposalRecord | null {
   return parseProjectAgentCommittedProposal(input)
 }

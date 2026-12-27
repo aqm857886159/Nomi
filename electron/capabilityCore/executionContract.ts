@@ -186,13 +186,6 @@ function parameterMatches(type: string, value: unknown): boolean {
 
 const displayValue = (value: unknown): string => (typeof value === "string" ? value : JSON.stringify(value));
 
-/**
- * 「Nomi 自己消费、永远不上 wire」的意图键表——**owner 在
- * `generationPlanningParameters.ts`**（2026-09-22 总合并：打捞分支的键名表与 #837 的类型表
- * 并成了那一张）。这里只转出去给现有导入方用，不在本文件再写一份。
- */
-export { GENERATION_PLANNING_HINT_KEYS } from "./generationPlanningParameters";
-
 
 /**
  * 参数值层的**唯一**准入边界（两个模型面、三个调用点共用这一处）。
@@ -446,6 +439,7 @@ export function compileExecutionContract(
   return { ...semantic, contractHash: hashContract(semantic), warnings };
 }
 
+/** @internal 只给测试用 */
 export function applyPlanCandidatePatch(candidate: PlanCandidate, patch: Partial<Omit<PlanCandidate, "candidateId" | "revision">>): PlanCandidate {
   if (candidate.sealedContractHash) throw new NewDraftRequiredError();
   const next = {

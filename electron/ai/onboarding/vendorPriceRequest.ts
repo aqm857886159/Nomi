@@ -246,7 +246,7 @@ export function selectPriceRequest(
   if (!kind || selectedModel.kind !== kind) return null
   const vendor = catalog.vendors.find(row => row.key === vendorKey && row.enabled)
   if (!vendor) return null
-  // 只投影计费请求，令牌和发送仍认原目录行。选映射和补默认值都要用同一份计费身份。
+  // 只投影计费请求，点头和发送仍认原目录行。选映射和补默认值都要用同一份计费身份。
   const sample = kind === 'video' ? sampleBillingRequest(original, resolveModelArchetype(selectedModel, {
     variant: every => variantFromRequestExtras(every, original.extras, selectedModel.modelKey),
   })) : null
@@ -484,7 +484,7 @@ export function priceQueryFromFinalRequest(final: FinalPriceRequest | SnapshotOn
   }
 }
 
-/** 渲染 + 读成询价（测试与「只要询价」的调用方用）。null = 不是入仓快照能覆盖的连接。 */
+/** 渲染 + 读成询价（测试与「只要询价」的调用方用）。null = 不是入仓快照能覆盖的连接。 @internal 只给测试用 */
 export function priceQueryFromRequest(
   payload: VendorPriceRequest,
   catalog: CatalogState,

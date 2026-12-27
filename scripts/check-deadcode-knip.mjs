@@ -25,14 +25,16 @@ const columns = {
   unlisted: items,
   unresolved: items,
 }
-const categories = Object.keys(columns)
-const row = z.object({ file: z.string().min(1), owners: items.optional(), ...columns }).strict()
-const report = z.object({ issues: z.array(row), suppressed: z.array(row) }).strict()
+// Knip leaves these columns out of a production report.
+const productionColumns = z.object(columns)
+  .omit({ catalog: true, catalogReferences: true, devDependencies: true, subpaths: true }).shape
 
-function scan() {
+function scan(flags, expected) {
+  const row = z.object({ file: z.string().min(1), owners: items.optional(), ...expected }).strict()
+  const report = z.object({ issues: z.array(row), suppressed: z.array(row) }).strict()
   // --no-exit-code leaves scan errors fatal while letting us format findings.
   const output = execFileSync(process.execPath, [
-    path.join(root, 'node_modules/knip/bin/knip.js'), '--reporter', 'json', '--no-exit-code',
+    path.join(root, 'node_modules/knip/bin/knip.js'), ...flags, '--reporter', 'json', '--no-exit-code',
   ], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 64 * 1024 * 1024 })
   let issues
   try {
@@ -41,19 +43,21 @@ function scan() {
     const issue = error.issues?.[0]
     throw new Error(`Invalid Knip report: ${issue ? issue.path.join('.') + ' ' + issue.message : error.message}`, { cause: error })
   }
-  return issues
+  return issues.flatMap(entry => Object.keys(expected).flatMap((category) => {
+    const names = entry[category].flat().map(item => item.name)
+    return names.length ? [`${entry.file} ${category}: ${names.join(', ')}`] : []
+  }))
 }
 
 function main() {
   parseArgs()
-  const findings = []
-  for (const entry of scan()) {
-    for (const category of categories) {
-      const names = entry[category].flat().map(item => item.name)
-      if (names.length) findings.push(`${entry.file} ${category}: ${names.join(', ')}`)
-    }
+  // The default scan owns dev dependencies and test helpers. The production scan ignores test
+  // references, so product code that only its tests still import is reported too.
+  const findings = new Set([...scan([], columns), ...scan(['--production'], productionColumns)])
+  if (findings.size) {
+    throw new Error('\n' + [...findings].join('\n')
+      + '\n没人用的删掉，连同它的测试；只给测试留的口子，在导出上写 /** @internal 只给测试用 */。')
   }
-  if (findings.length) throw new Error('\n' + findings.join('\n'))
   console.log('check:deadcode-knip passed (0 findings)')
 }
 

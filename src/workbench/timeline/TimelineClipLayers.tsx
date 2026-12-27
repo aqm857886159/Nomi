@@ -9,11 +9,11 @@ import { AudioPeakWaveform } from '../generationCanvas/nodes/render/AudioPeakWav
 import type { TimelineClipName } from '../generation/list/storyboardLabels'
 import { clipVisibleFrames } from './kernel/timelineGeometry'
 import { CLIP_HANDLES_MIN_WIDTH, timelineClipFace } from './timelineClipFace'
-import { resolveTimelineClipPreviewMedia } from './timelineClipPreview'
+import { filmstripCell, resolveTimelineClipPreviewMedia } from './timelineClipPreview'
 import type { TimelineClip } from './timelineTypes'
 import type { ClipSound } from './useClipSound'
 import type { ClipState } from './useClipState'
-import { useHiddenLeft, useHiddenRight, useVisibleSlice } from './timelineViewport'
+import { useHiddenLeft, useHiddenRight, useMediaViewport, useVisibleSlice } from './timelineViewport'
 
 type LayerProps = {
   clip: TimelineClip
@@ -59,12 +59,6 @@ export function TimelineClipWave({ clip, left, width, height, sound }: LayerProp
   )
 }
 
-/** 胶片条里离素材这一帧最近的那一格。 */
-function filmstripCell({ url, tiles }: { url: string; tiles: number }, clip: TimelineClip, sourceFrame: number): React.CSSProperties {
-  const shown = Math.min(tiles - 1, Math.floor((sourceFrame / Math.max(1, clip.frameCount)) * tiles))
-  return { backgroundImage: `url(${JSON.stringify(url)})`, backgroundSize: `${tiles * 100}% 100%`, backgroundPosition: `${(shown / (tiles - 1)) * 100}% 0` }
-}
-
 /** 画面层：视频按原比例一格一格铺，每格是它所在那一刻的真画面，裁剪就是换一截；图片原比例重复。 */
 export function TimelineClipPicture({ clip, left, width, height, top }: LayerProps & { top: number }): JSX.Element {
   const slice = useVisibleSlice(left, width)
@@ -80,13 +74,7 @@ export function TimelineClipPicture({ clip, left, width, height, top }: LayerPro
     picture = Array.from({ length: Math.max(0, Math.ceil(slice.to / tile) - Math.floor(slice.from / tile)) }, (_, offset) => {
       const index = Math.floor(slice.from / tile) + offset
       const sourceFrame = clip.offsetStartFrame + Math.min(width, (index + 0.5) * tile) * framesPerPixel
-      return (
-        <span
-          key={index}
-          className="absolute inset-y-0 bg-no-repeat"
-          style={{ left: shift + index * tile, width: tile + 0.5, ...filmstripCell(filmstrip, clip, sourceFrame) }}
-        />
-      )
+      return <span key={index} className="absolute inset-y-0 bg-no-repeat" style={{ left: shift + index * tile, width: tile + 0.5, ...filmstripCell(filmstrip, clip, sourceFrame) }} />
     })
   } else if (still.kind === 'image') {
     picture = (
@@ -99,8 +87,10 @@ export function TimelineClipPicture({ clip, left, width, height, top }: LayerPro
 }
 
 /** 和前一段叠着的那几帧：左下是前一段还没退完的最后一格，蒙一层白，夜戏里也看得出；右上是这一段。没有前一段就是从黑场进来。 */
-export function TimelineClipDissolve({ from, width, top, height }: { from: TimelineClip | undefined; width: number; top: number; height: number }): JSX.Element {
-  const filmstrip = useFilmstrip(from?.type === 'video' ? from.url : '')
+export function TimelineClipDissolve({ from, left, width, top, height }: { left: number; from: TimelineClip | undefined; width: number; top: number; height: number }): JSX.Element {
+  const url = from?.type === 'video' ? from.url : ''
+  useMediaViewport(url, React.useCallback(() => ({ left, width }), [left, width]))
+  const filmstrip = useFilmstrip(url)
   const still = from ? resolveTimelineClipPreviewMedia(from) : null
   const last = from && filmstrip?.status === 'ready'
     ? { width: height * filmstrip.tileAspect, ...filmstripCell(filmstrip, from, from.offsetStartFrame + clipVisibleFrames(from) - 1) }

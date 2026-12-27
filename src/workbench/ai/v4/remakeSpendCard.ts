@@ -67,7 +67,7 @@ export function selectFilmOffer(ids: readonly string[], nodes: readonly Generati
 /** 按钮上那句：按下去拍的是第几镜、还是其余几镜。这一批里混着别的卡就不接管，照原来的写。 */
 export function filmConfirmLabel(film: FilmOffer, ids: readonly string[], t: Translate): string | undefined {
   if (!ids.length) return undefined
-  if (ids.every((id) => film.pictures.includes(id))) return t('shotTable.remade.makePictures', { count: ids.length })
+  if (ids.every((id) => film.pictures.includes(id))) return ids.length === 1 ? t('shotTable.remade.makePicture') : t('shotTable.remade.makePictures', { count: ids.length })
   const shots = ids.flatMap((id) => film.shots[id] ?? [])
   if (shots.length !== ids.length) return undefined
   const again = shots.filter((shot) => shot.again).length

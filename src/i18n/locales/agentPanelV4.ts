@@ -356,6 +356,7 @@ export const zhAgentPanelV4 = {
   // 但用户没有拒绝任何东西，他回答了一个问题。
   questionAnswered: '已回答',
   toolInterrupted: '中断',
+  rereadAfterHandEdit: '你刚改过这一处，先看了最新内容',
   receiptUndone: '已撤销',
   credentialSummary: '在 Nomi 自己的窗口里填，模型看不到。',
   credentialTitle: '这个模型还没配密钥',
@@ -1023,6 +1024,7 @@ export const enAgentPanelV4 = {
   questionRetryExhausted_other: '{{count}} tries and none went through — your call.',
   questionAnswered: 'Answered',
   toolInterrupted: 'Interrupted',
+  rereadAfterHandEdit: 'You just edited this. I read the latest version first.',
   receiptUndone: 'Undone',
   credentialSummary: 'Enter it in Nomi\u2019s own window; the model never sees it.',
   credentialTitle: 'This model has no API key yet',

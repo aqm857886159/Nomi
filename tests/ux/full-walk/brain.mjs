@@ -59,7 +59,7 @@ export function scriptTurn(fixture, { label, marker, steps }) {
     void handle.received.then((record) => {
       const previous = index === 0 ? null : toolResultText(record.body, callIds[index - 1])
       const context = { previous, body: record.body }
-      // 工具那一步写成 `{ name, args }`——和夹具回复同一个形状，check:walkthrough-tool-args 才认得出、才去对 schema。
+      // 工具那一步写成 `{ name, args }`——和夹具回复同一个形状。
       const reply = step.name
         ? { type: 'tool', id: callIds[index], name: step.name, args: typeof step.args === 'function' ? step.args(context) : step.args, ...(step.text ? { text: typeof step.text === 'function' ? step.text(context) : step.text } : {}) }
         // 供应商整条回 HTTP 错误（带原始 JSON 体）：走「服务商报错 → Agent 面板那一行」。

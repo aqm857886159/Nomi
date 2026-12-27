@@ -1,7 +1,7 @@
 // 目标：真发给模型的那一整份请求，一句都不能悄悄少。
 //
-// 每个工具的事只写在它自己的说明里，跟着工具单子发；哪天拼装的地方挪了、漏了，不报错，
-// 只是助手忘了导演台、提问卡那几条规矩。这里走桌面真的那套装配，把发出去的请求和写着这些话的源头逐句对。
+// 身份和回复语言在系统提示里，一个工具的事只在它自己的说明里；哪天拼装的地方挪了、漏了，
+// 不报错，只是助手忘了导演台、提问卡那几条规矩。这里走桌面真的那套装配，把发出去的请求和写着这些话的源头逐句对。
 import type { IpcMainInvokeEvent } from 'electron'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createHttpFixture } from '../../tests/agent-runtime/httpFixture.mjs'
@@ -35,7 +35,7 @@ vi.mock('node:module', async (original) => {
 const cleanups: Array<() => Promise<unknown>> = []
 afterEach(async () => { for (const cleanup of cleanups.splice(0).reverse()) await cleanup() })
 
-it('开口第一轮：身份、每个工具的说明和纪律、回复语言都在，一轮只发该发的几次', async () => {
+it('开口第一轮：身份、回复语言、每个工具的整段说明都在，一轮只发该发的几次', async () => {
   const world = buildWorld({ builtinSeeds: false })
   cleanups.push(async () => world.cleanup(), async () => deactivate())
   const deactivate = world.activate()
@@ -78,9 +78,9 @@ it('开口第一轮：身份、每个工具的说明和纪律、回复语言都�
   expect(system.content).not.toMatch(/operating inside pi|pi-coding-agent/)
 
   const sent = new Map(first!.tools.map((tool) => [tool.function.name, tool.function.description]))
-  // 一个工具的事只写在它自己的说明里（身份里没有第二遍），所以少一句只可能少在这张单子上。
-  expect(LANE_MODEL_TOOL_CATALOG.map((spec) => [spec.name, sent.get(spec.name)]))
-    .toEqual(LANE_MODEL_TOOL_CATALOG.map((spec) => [spec.name, laneToolModelDescription(spec, { includeExamples: true })]))
+  // 不会先想再答的模型，说明后面还跟着一条例子，所以比开头。
+  expect(LANE_MODEL_TOOL_CATALOG.filter((spec) => !sent.get(spec.name)?.startsWith(spec.description)).map((spec) => spec.name)).toEqual([])
+  expect(LANE_MODEL_TOOL_CATALOG.filter((spec) => system.content.includes(spec.description)).map((spec) => spec.name)).toEqual([])
   // 前面那一段每次都一样，服务商才认得出是同一段、按便宜的价钱算。
   for (const later of [second!, third!]) expect(later.messages[0]).toEqual(system)
   expect(third!.tools).toEqual(second!.tools)

@@ -19,14 +19,6 @@ export {
   DesignTextInput,
   DesignTextarea,
 } from './forms'
-export type {
-  
-  
-  
-  
-  
-  DesignTextareaProps,
-} from './forms'
 export { DesignModal } from './overlays'
 export type { DesignModalProps } from './overlays'
 export { ConfirmDialogHost } from './confirmDialog'

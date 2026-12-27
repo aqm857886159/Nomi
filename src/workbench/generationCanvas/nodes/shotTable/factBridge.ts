@@ -154,7 +154,7 @@ export async function deconstructToShotTable(
     const vision = await visionLegPayload(table)
     if (project.signal.aborted || !canWrite() || isDeconstructionRunCancelled(id, requestId)) return id
     const result = await deconstruct({
-      // nodeId：这次拆解的付费令牌按它记预算，主进程的一次报价卡也按它显示是哪张表。
+      // nodeId：这次拆解的账按它认是哪张表（断了重来接着用已经读到的），主进程的一次报价卡也按它显示。
       // 转写腿：这一次显式给的（「改用云端」）优先，其次是表上选的，都没有 = 主进程自动挑。
       // requestId + projectBinding：主进程按它们登记这次拆解（取消口寻址、项目会话复核），缺了直接拒。
       videoUrl: source.result.url, projectId, requestId, projectBinding: project.binding, nodeId: id, ...((transcribe ?? table.source.transcribeModel) ? { transcribe: transcribe ?? table.source.transcribeModel } : {}), ...vision,

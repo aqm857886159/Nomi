@@ -146,6 +146,7 @@ export function invalidateOutboundEnvironment(): void {
   environmentProbe = null;
 }
 
+/** @internal 只给测试用 */
 export function setSyntheticResolverProbeForTests(probe: SyntheticResolverProbe | null): void {
   probeImpl = probe ?? (async (hostname) => {
     const resolved = await dnsLookup(hostname, { all: true, verbatim: true });

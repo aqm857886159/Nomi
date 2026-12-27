@@ -808,8 +808,8 @@
       "reason": "分镜行底栏只把「已生成 / 已定稿 / 可找回」状态小标交给让位清单的同一个组件，不渲染模型选择器或样片行"
     },
     {
-      "file": "src/workbench/generation/list/generationListModelLabels.ts",
-      "reason": "付费卡、生成列表和整批确认卡都从这里取「模型连档位」的显示名（样片行的名字随档案 label 走），不画模型行"
+      "file": "src/workbench/generationCanvas/spend/nodeMadeWith.ts",
+      "reason": "付费确认卡每行只取模型的显示名（样片行的名字随档案 label 走），不画模型行"
     },
     {
       "file": "src/devlab/designLab/vendorOrder/vendorOrderLabKit.tsx",

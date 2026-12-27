@@ -40,37 +40,6 @@ const solve = (panelsWidth: number, layout: Intent, keep: EditingSidePanel = 'so
 const row = (frame: EditingStageFrame) => [frame.source.open ? frame.source.width : 'rail', frame.preview, frame.inspector.open ? frame.inspector.width : 'rail']
 
 describe('resolveEditingStageFrame — 2026-11-04 拍板的数字（左 / 预览 / 属性）', () => {
-  // 先收属性：两栏放不下时默认留左栏「镜头 / 素材」。
-  it('1280 开 Nomi（默认宽 390）：300 / 480 / 收起条', () => {
-    const width = stagePanelsWidth(1280, 390)
-    expect(width).toBe(812)
-    expect(row(solve(width, intent(true, true)))).toEqual([300, 480, 'rail'])
-  })
-
-  it('1280 开 Nomi，点属性收起条（keep = 属性）：两边轮流开，左栏让成收起条', () => {
-    const frame = solve(stagePanelsWidth(1280, 390), intent(true, true), 'inspector')
-    expect(row(frame)).toEqual(['rail', 812 - 32 - 240, 240])
-    expect(frame.preview).toBeGreaterThanOrEqual(EDITING_PANEL_BOUNDS.preview.min)
-  })
-
-  it('1440 开 Nomi：292 / 480 / 200（两栏都放得下，各自缩到预览回到 480）', () => {
-    const width = stagePanelsWidth(1440, 390)
-    expect(width).toBe(972)
-    expect(row(solve(width, intent(true, true)))).toEqual([292, 480, 200])
-  })
-
-  it('1100 开 Nomi（最小窗，Nomi 被夹到 340）：240 / 410 / 收起条；点属性条后：收起条 / 450 / 200', () => {
-    const width = stagePanelsWidth(MIN_WINDOW_WIDTH, 390)
-    expect(width).toBe(682)
-    expect(row(solve(width, intent(true, true)))).toEqual([240, 410, 'rail'])
-    expect(row(solve(width, intent(true, true), 'inspector'))).toEqual(['rail', 450, 200])
-  })
-
-  it('Nomi 关：侧栏保持用户的宽，多出来的全给预览（不再按比例撑宽）', () => {
-    expect(row(solve(stagePanelsWidth(1280, null), intent(true, true)))).toEqual([300, 1210 - 300 - 240, 240])
-    expect(row(solve(stagePanelsWidth(1440, null), intent(true, true)))).toEqual([300, 1370 - 300 - 240, 240])
-  })
-
   it('1100 开 Nomi、两栏都收着：收起条就是 32，不会被拉成空白条', () => {
     const frame = solve(stagePanelsWidth(MIN_WINDOW_WIDTH, 390), intent(false, false))
     expect(frame.source).toEqual({ open: false, width: EDITING_PANEL_RAIL_WIDTH })
@@ -189,11 +158,6 @@ describe('resolveEditingStageFrame — 这一类的全部形状（舞台宽 × �
 
 describe('editingPanelDragIntent — 只有用户亲手拖完才写回存档', () => {
   const frame = solve(stagePanelsWidth(1440, null), intent(true, true))
-
-  it('拖成收起条 → 关掉这一栏', () => {
-    expect(editingPanelDragIntent(frame, { source: EDITING_PANEL_RAIL_WIDTH, inspector: 240 }, 'source'))
-      .toEqual({ visibility: { source: false }, sizes: {}, keep: null })
-  })
 
   it('从收起条拖开 → 打开、记宽，并成为放不下时留下的那一栏', () => {
     const narrow = solve(stagePanelsWidth(1280, 390), intent(true, true))

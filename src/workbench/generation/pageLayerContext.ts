@@ -36,6 +36,7 @@ export const useGenerationPageLayerTenants = create<{
   }),
 }))
 
+/** @internal 只给测试用 */
 export const generationPageLayerTenantsLifetime = declareStoreLifetime({
   store: 'useGenerationPageLayerTenants', fields: { open: 'project' },
   releaseProject: () => useGenerationPageLayerTenants.setState({ open: {} }),

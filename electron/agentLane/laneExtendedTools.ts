@@ -1,10 +1,11 @@
 import { isCurrentShotWrite } from '../shared/agentCapabilities/isShotWrite'
+import { seenFirstText } from '../shared/agentCapabilities/seenWrite'
 import { describeDraftCanvasLanding, draftCanvasLandingOf, summarizeDraftedShotsForModel } from '../shared/agentLane/draftCanvasLanding'
 import { describeGenerateOutcome } from '../shared/agentLane/generateOutcomeReceipt'
 import type { RuntimeToolCall, RuntimeToolDecision } from '../shared/agentCapabilities/transportContracts'
 import type { LaneApprovalDecision } from '../shared/agentLane/laneContracts'
 import type { LaneToolNextAction } from '../shared/agentLane/laneToolContract'
-import { laneFailureFromDecision, toolMaySubmitGeneration } from '../shared/agentLane/laneFailureFromDecision'
+import { laneDecisionFacts, laneFailureFromDecision, toolMaySubmitGeneration } from '../shared/agentLane/laneFailureFromDecision'
 import { creatorSentenceOf } from '../shared/agentLane/laneToolFailureEnvelope'
 import { generateUserDecisionOf } from '../shared/agentLane/generateUserDecision'
 import type { HandedOverBatchProgress } from '../shared/productionGenerationPresentation'
@@ -107,8 +108,7 @@ function draftNextStep(operationId: string | undefined): string {
  * 让用户去点一张不存在的卡，用户等着、以为 Nomi 坏了（2026-09-12「劈成两半」那次）。
  *
  * 修法不是把那句话改对，是**让它从真实的那个结论派生**（`context.approvalDecision`）——
- * 静态表的下一个动词还会再来一次。`check:announced-card` 的 `hardcoded-card-claim` 规则
- * 把「回执里写死『用户看到卡』」这一族钉在门岗上。
+ * 静态表的下一个动词还会再来一次。
  */
 function nextActionFor(
   verb: string, result: unknown, approvalDecision: LaneApprovalDecision | undefined, generationHeld: boolean,
@@ -239,9 +239,10 @@ function generateDecisionAction(result: unknown, decision: ReturnType<typeof gen
     return { kind: 'none',
       userSees: 'The user closed the priced card without approving it. Nothing was generated and nothing was spent. He withdrew this quote, not the draft: the shots, parameters and his own edits are all still there, and so are the placeholder nodes on the canvas. Do not call generate again right now and do not redraft on your own: acknowledge it briefly and ask what he would like instead. If he asks for it again later, call generate on this same draft (revise it first with update_shots if he wants changes).' }
   }
+  // 逐镜结局没读回来：卡上可能已经有镜交出去了，不替账本说「没花钱」，也不叫它整批再来一次。
   if (decision?.outcome === 'redirected') {
     return { kind: 'none',
-      userSees: `While the priced card was waiting, the user wrote: "${decision.userSaid}". That is his answer to the card: this quote was withdrawn, nothing was generated and nothing was spent, and the draft is kept as it was. Do what he wrote (revise the draft with update_shots if he asked for changes), then call generate again only if he still wants it generated.` }
+      userSees: `While the priced card was waiting, the user wrote: "${decision.userSaid}". That is his answer for the shots he had not decided yet; that quote was withdrawn and the draft is kept. Nomi could not read back which shots had already been started from the card, so do not say that nothing was generated or that nothing was spent. Do what he wrote (revise the draft with update_shots if he asked for changes). Before calling generate again, read this draft and leave out every shot that is already generating.` }
   }
   if (policyStartedGeneration(result)) return startedGenerationAction(result)
   // 文稿方案：范围里一张卡都没弹过——该生成的都已经有结果了。没有决定可报，也没有东西坏了。
@@ -285,19 +286,14 @@ export function createExtendedLaneTools(port: LaneExtendedPort): LaneToolDescrip
       // 就带给模型；只有 code 的照旧。否则 owner 说得再清楚，模型看到的仍是一句零信息的「不可用」。
       if (!decision.ok) throw new LaneDomainFailure(laneFailureFromDecision({
         toolName: spec.name,
-        code: decision.code,
-        message: decision.message,
-        admission: decision.admission,
-        submissionStarted: decision.submissionStarted,
-        issues: decision.issues,
-        problem: decision.problem,
-        diagnostics: decision.diagnostics,
-        now: decision.now,
+        ...laneDecisionFacts(decision),
         args,
         fallbackCode: 'capability_execution_failed',
         nextAction: 'Read the current project state and review the current identifiers and approval before requesting a new action.'
           + (toolMaySubmitGeneration(spec.name) ? ' Do not repeat an unknown paid submission.' : ''),
       }))
+      const shownFirst = seenFirstText(decision.result)
+      if (shownFirst) return { ok: true, text: shownFirst, details: decision.result }
       throwIfExportRefused(spec.name, decision.result)
       const text = isCurrentShotWrite(spec.name)
         ? summarizeDraftedShotsForModel(decision.result, operationIdOf(decision.result)) ?? 'Draft saved. Read the project for its current shot identifiers.'

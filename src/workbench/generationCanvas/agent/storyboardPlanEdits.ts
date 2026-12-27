@@ -123,35 +123,6 @@ export function updateAnchor<P extends StoryboardPlan>(plan: P, id: string, patc
   return { ...plan, anchors: plan.anchors.map((anchor) => (anchor.id === id ? { ...anchor, ...paired } : anchor)) }
 }
 
-/** 记录 @ token 对应的 URL，绑定关系仍由镜头的 anchorIds 唯一持有。 */
-export function rememberAnchorReferenceUrl<P extends StoryboardPlan>(plan: P, anchorId: string, url: string): P {
-  const normalized = url.trim()
-  if (!normalized || !plan.anchors.some((anchor) => anchor.id === anchorId)) return plan
-  return updateAnchor(plan, anchorId, { referenceUrl: normalized })
-}
-
-/** 将画布结果/素材库/上传提升为现有 PlanAnchor，避免新增第二份镜头绑定结构。 */
-export function addExternalReferenceAnchor(
-  plan: StoryboardPlan,
-  input: { id: string; name: string; url: string; kind: 'image' | 'video' | 'audio'; sourceNodeId?: string },
-): { plan: StoryboardPlan; anchorId: string } {
-  const existing = plan.anchors.find((anchor) => anchor.referenceUrl === input.url && anchor.referenceSourceNodeId === input.sourceNodeId)
-  if (existing) return { plan, anchorId: existing.id }
-  const anchorId = makeAnchorId(plan)
-  const anchor: PlanAnchor = {
-    id: anchorId,
-    kind: 'prop',
-    name: input.name.trim() || `参考 ${plan.anchors.length + 1}`,
-    description: '',
-    carrier: 'visual',
-    scope: 'selective',
-    referenceUrl: input.url,
-    referenceKind: input.kind,
-    ...(input.sourceNodeId ? { referenceSourceNodeId: input.sourceNodeId } : {}),
-  }
-  return { plan: { ...plan, anchors: [...plan.anchors, anchor] }, anchorId }
-}
-
 /** 改锚类型：carrier/scope 跟随新类型的默认（风格→仅提示词+常驻）；用户随后仍可手动覆盖 carrier。 */
 export function changeAnchorKind<P extends StoryboardPlan>(plan: P, id: string, kind: PlanAnchorKind): P {
   return updateAnchor(plan, id, { kind, carrier: defaultCarrierForKind(kind), scope: defaultScopeForKind(kind) })
@@ -261,10 +232,6 @@ export function editAnchor<P extends StoryboardPlan>(plan: P, anchorId: string, 
   return Object.keys(patch).length ? updateAnchor(plan, anchorId, patch) : plan
 }
 
-export function removeShotAt<P extends StoryboardPlan>(plan: P, pos: number): P {
-  return { ...plan, shots: renumber(plan.shots.filter((_, i) => i !== pos)) }
-}
-
 /**
  * 场感知移动（v5）：拖到镜 X 的位置 = 加入镜 X 的场——组内移动 sceneId 不变，
  * 跨过场界则移动镜改挂目标位置原镜的 sceneId（目标无 sceneId → 摘掉，回隐式场）。
@@ -286,44 +253,6 @@ export function moveShot<P extends StoryboardPlan>(plan: P, from: number, to: nu
 }
 
 // ── 场（v5 场分组）：增删改名 + 表层分组 derive（组头/小结/折叠都吃这份）──
-
-/** 生成不与现有冲突的场 id（与 makeAnchorId 同法）。 */
-export function makeSceneId(plan: StoryboardPlan): string {
-  const existing = new Set((plan.scenes ?? []).map((scene) => scene.id))
-  let n = (plan.scenes ?? []).length + 1
-  while (existing.has(`scene-${n}`)) n += 1
-  return `scene-${n}`
-}
-
-/** 加一个场（追加到场序末尾）。不动镜头——镜头经 updateShotAt/moveShot 改挂 sceneId。 */
-export function addScene<P extends StoryboardPlan>(plan: P, title: string): P {
-  return { ...plan, scenes: [...(plan.scenes ?? []), { id: makeSceneId(plan), title }] }
-}
-
-export function renameScene<P extends StoryboardPlan>(plan: P, sceneId: string, title: string): P {
-  if (!plan.scenes?.some((scene) => scene.id === sceneId)) return plan
-  return { ...plan, scenes: plan.scenes.map((scene) => (scene.id === sceneId ? { ...scene, title } : scene)) }
-}
-
-/**
- * 删场：**不删镜头**——该场镜头并入前一个场（首场删除并入后一个；没有别的场 → 摘 sceneId 回隐式场）。
- * 与 removeAnchor「删锚不擦镜头」同一条纪律：结构操作不静默吞用户内容。
- */
-export function removeScene<P extends StoryboardPlan>(plan: P, sceneId: string): P {
-  const scenes = plan.scenes ?? []
-  const pos = scenes.findIndex((scene) => scene.id === sceneId)
-  if (pos < 0) return plan
-  const fallback = scenes[pos - 1]?.id ?? scenes[pos + 1]?.id
-  const shots = plan.shots.map((shot) => {
-    if (shot.sceneId !== sceneId) return shot
-    if (fallback === undefined) {
-      const { sceneId: _dropped, ...rest } = shot
-      return rest as PlanShot
-    }
-    return { ...shot, sceneId: fallback }
-  })
-  return { ...plan, scenes: scenes.filter((scene) => scene.id !== sceneId), shots }
-}
 
 /** 表层的一个场组：scene=null 是隐式场（无 sceneId 的镜头 / 整个无分场旧 plan，不显组头）。 */
 export type SceneGroup = {

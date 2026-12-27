@@ -34,6 +34,3 @@ export type AssetRecord = {
   inspection?: string
 }
 
-export type PlannerAsset = Pick<AssetRecord, 'id' | 'kind' | 'tags' | 'nameZh' | 'nameEn' | 'sizeClass'> & {
-  dimensionsLevel: 'character' | 'handheld' | 'room' | 'street' | 'building' | 'animation'
-}

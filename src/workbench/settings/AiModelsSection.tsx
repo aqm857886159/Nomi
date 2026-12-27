@@ -30,7 +30,8 @@ import {
 type AiModelsView = 'main' | 'model-box'
 
 type Props = {
-  initialView?: AiModelsView
+  view: AiModelsView
+  onViewChange: (view: AiModelsView) => void
   settings: AutomationPolicySettings
   onChange: (patch: Partial<AutomationPolicySettings>) => void
 }
@@ -54,12 +55,12 @@ function channelHostLabel(
 }
 
 export function AiModelsSection({
-  initialView = 'main',
+  view,
+  onViewChange,
   settings,
   onChange,
 }: Props): JSX.Element {
   const { t } = useTranslation()
-  const [view, setView] = React.useState<AiModelsView>(initialView)
   const catalogState = useCatalogStoreState()
   const { providers, models } = React.useMemo<{
     providers: SettingsProviderInput[]
@@ -200,7 +201,7 @@ export function AiModelsSection({
   )
 
   if (view === 'model-box') {
-    return <ModelBoxOrderSubpage onBack={() => setView('main')} />
+    return <ModelBoxOrderSubpage onBack={() => onViewChange('main')} />
   }
 
   return (
@@ -225,7 +226,7 @@ export function AiModelsSection({
         {/* 「默认走哪家」定的是每一行里高亮哪个标签；这一块定的是**有哪几行、什么顺序**。
             两块必须紧挨着：用户心里它们是同一件事（「模型框里我看到什么」），分屏放就会去两个
             地方找同一件事（§1.5.2 一功能一个家）。 */}
-        <ModelBoxOrderSection onOpenSubpage={() => setView('model-box')} />
+        <ModelBoxOrderSection onOpenSubpage={() => onViewChange('model-box')} />
 
         <div data-settings-upload-guidance>
           <SettingsGroup

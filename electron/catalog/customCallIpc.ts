@@ -70,12 +70,14 @@ async function executeCustomCallTest(
     if (!input.script.trim()) throw new Error(desktopT("customCall.emptyScript"));
     const canned = cannedTestInput(model.kind);
     const taskKind = input.taskKind || cannedTaskKind(model.kind);
+    const { scriptTrialAdmission } = await import("./customCallTrialOrders");
     const executed = await runCustomCallScript({
       vendor,
       model,
       apiKey,
       customConfig,
       script: input.script,
+      admission: scriptTrialAdmission({ runId: input.runId, vendorKey: vendor.key, modelKey: model.modelKey, taskKind }),
       prompt: input.prompt?.trim() || canned.prompt,
       // 试跑参数由渲染层按模式槽拼好、不经 taskTemplateParams：参考链接在交给脚本之前过同一道序列化（outboundReferenceUrl），
       // 脚本拿到的就是要发的写法（脚本若对请求体签名，签的也是这一份）。

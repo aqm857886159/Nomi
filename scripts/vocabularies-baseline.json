@@ -238,14 +238,6 @@
     },
     {
       "members": [
-        "capability_input_invalid",
-        "surface_port_stale"
-      ],
-      "reason": "两成员的局部抛错参数类型（capability_input_invalid / surface_port_stale），是「这个函数会抛哪两种」的签名，不是一份码表副本。",
-      "site": "electron/capabilityCore/canvasReadCapturedSnapshotRegistry.ts::function:requiredString/parameter:code/type-union"
-    },
-    {
-      "members": [
         "committed",
         "committing",
         "suspended"

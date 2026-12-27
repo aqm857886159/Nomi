@@ -93,6 +93,7 @@ const preferred = [
   'read', 'edit', 'write', 'bash', 'powershell',
 ]
 const optional: Record<string, JsonObject> = {
+  look_at_canvas: { nodeIds: null },
   read_script: { scope: null },
   write_node_text: { mode: null },
   start_model_setup: { provider: null },
@@ -290,7 +291,7 @@ function checkCorpus(rows: WireTool[], enabled: boolean) {
   // Optional scope:null is dropped on normal schemas. In strict mode pi can coerce "" to
   // the null branch of outputName or changeId, but the actual pattern must still reject that string.
   expect(coercions).toEqual(enabled ? ['undo/blank', 'export_video/blank'] : ['read_script/null'])
-  expect([inputs.length, rawGap, preparedGap, reverse]).toEqual(enabled ? [112, 22, 23, 10] : [112, 21, 22, 2])
+  expect([inputs.length, rawGap, preparedGap, reverse]).toEqual(enabled ? [110, 22, 23, 10] : [110, 21, 22, 2])
   expect(gaps).toEqual({
     ...(enabled ? { read_script: 1 } : {}), read_timeline: 2, preview_timeline: 2, arrange_canvas: 3, stage_shot: 5, look_at_media: 4,
     read_transcript: 1, move_clips: 1, set_clip_properties: 1, swap_clip_media: 1, update_texts: 1, delete_from_canvas: 1,
@@ -374,7 +375,8 @@ it('captures tools/list and reconciles every frozen finding by identity', async 
 type Sample = [tool: string, id: string, args: JsonObject, wire: 'both' | 'normal' | 'strict' | 'neither',
   raw: string, reason: string, prepared?: string]
 const inputs: Sample[] = [
-  ['look_at_canvas', 'empty', {}, 'both', 'ok', '无参数'],
+  ['look_at_canvas', 'empty', {}, 'normal', 'ok', '不点名就是整张画布'],
+  ['look_at_canvas', 'named', {"nodeIds":["n"]}, 'both', 'ok', '点名要整句'],
   ['look_at_canvas', 'extra', {"scope":"full"}, 'neither', 'unrecognized_keys:', '预处理忽略多余字段', 'ok'],
   ['read_script', 'default', {}, 'normal', 'ok', '省略 scope'],
   ['read_script', 'selection', {"scope":"selection"}, 'both', 'ok', '合法范围'],
@@ -417,12 +419,11 @@ const inputs: Sample[] = [
   ['preview_timeline', 'reverse', {"startFrame":2,"endFrame":1}, 'both', 'custom:endFrame', '范围倒置'],
   ['look_at_media', 'search', {"query":"x"}, 'both', 'ok', '搜索'],
   ['look_at_media', 'frames', {"assetId":"a","startFrame":0,"endFrame":1}, 'both', 'ok', '有效素材区间'],
-  ['look_at_media', 'wave', {"assetId":"a","waveform":{"startSeconds":0,"endSeconds":1}}, 'both', 'ok', '有效波形区间'],
-  ['look_at_media', 'asset', {"waveform":{}}, 'both', 'custom:assetId', '波形缺素材'],
+  ['look_at_media', 'asset', {"startFrame":0,"endFrame":1}, 'both', 'custom:assetId', '帧区间缺素材'],
   ['look_at_media', 'half', {"assetId":"a","startFrame":1}, 'both', 'custom:endFrame', '帧缺右端'],
-  ['look_at_media', 'reverse', {"assetId":"a","waveform":{"startSeconds":2,"endSeconds":1}}, 'both', 'custom:waveform.endSeconds', '波形范围倒置'],
-  ['look_at_media', 'mix', {"query":"x","assetId":"a","waveform":{}}, 'both', 'custom:assetId', '搜索与波形互斥'],
-  ['check_job', 'job', {"domain":"generation","jobId":"a"}, 'normal', 'ok', '任务号非空'],
+  ['look_at_media', 'reverse', {"assetId":"a","startFrame":2,"endFrame":1}, 'both', 'custom:endFrame', '帧区间倒置'],
+  ['look_at_media', 'mix', {"query":"x","assetId":"a","startFrame":0,"endFrame":1}, 'both', 'custom:assetId', '搜索与帧区间互斥'],
+  ['check_job', 'job', {"domain":"generation","jobId":"a"}, 'both', 'ok', '任务号非空'],
   ['check_job', 'blank', {"domain":"generation","jobId":""}, 'neither', 'too_small:jobId', '任务号为空'],
   ['search_library', 'query', {"query":"x"}, 'normal', 'ok', '仅给关键词'],
   ['search_library', 'full', {"query":"x","kind":"video","language":"en","model":"m"}, 'both', 'ok', '过滤条件齐全'],

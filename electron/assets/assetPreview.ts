@@ -109,6 +109,7 @@ export class AssetPreviewCancelledError extends Error {
   }
 }
 
+/** @internal 只给测试用 */
 export function isAssetPreviewCancelled(error: unknown): error is AssetPreviewCancelledError {
   return error instanceof AssetPreviewCancelledError;
 }

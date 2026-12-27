@@ -1,0 +1,34 @@
+{
+  "id": "USER-20261226-timeline-fill",
+  "since": "2026-12-26",
+  "source": "user-reported 48-shot timeline fill latency",
+  "category": "performance-coverage",
+  "problem": "48 镜时间轴填充约 1.44 秒，超过 1.27 秒的目标。屏外片段先占用抽条名额，无声视频也会触发波形解码。",
+  "context": {
+    "kind": "not-context-related",
+    "evidence": "等待时间取决于视口位置、媒体读取顺序和音轨状态。"
+  },
+  "existingInvariants": [],
+  "ironLaws": [],
+  "useCases": [],
+  "fullWalkJourneys": [],
+  "status": "fixed",
+  "fixedInPr": 2405,
+  "manualReview": "reviewed",
+  "evidence": [
+    "src/media/useFilmstrip.test.ts",
+    "src/workbench/timeline/timelineClipSound.test.tsx",
+    "src/workbench/generationCanvas/nodes/render/audioPeaks.test.ts",
+    "tests/perf/results/timeline-filmstrip-reopen-48-2405.json"
+  ],
+  "completionCommits": [
+    "3cd7d65cd8",
+    "bb626e3d5c",
+    "07bd337ff2"
+  ],
+  "classCheck": {
+    "kind": "matrix",
+    "file": "src/workbench/timeline/timelineClipSound.test.tsx"
+  },
+  "notes": "同一台云端机器轮流量前后各 20 次：第一次打开 48 镜从 3748 毫秒降到 3410 毫秒，快 9%；重开 210 对 229 毫秒，没有变快。1.27 秒是原来那台 Mac 上定的数，没有在那台机器上复测。"
+}

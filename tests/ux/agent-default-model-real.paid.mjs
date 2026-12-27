@@ -81,8 +81,11 @@ try {
   if (await search.isVisible().catch(() => false)) await search.fill(defaultLabel)
   const option = popover.locator('[role="listbox"] [role="option"]').filter({ hasText: defaultLabel }).first()
   await clickOrFail(option, `列表里的「${defaultLabel}」`)
+  const trigger = win.locator(`${CANVAS_PANEL} ${COMPOSER_MODEL}`)
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  await clickOrFail(trigger, '重开模型选择器')
+  await clickOrFail(popover.locator('[role="tab"][data-v4-model-tab="image"]').first(), '重读图片默认')
   await expect(option, '列表项已选中默认模型').toHaveAttribute('aria-selected', 'true')
-  await win.keyboard.press('Escape')
   await win.keyboard.press('Escape')
   walk.report.declaredDefault = { ...IMAGE_DEFAULT, label: defaultLabel }
 

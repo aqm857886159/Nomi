@@ -71,6 +71,7 @@ export function withoutTrajectoryContent(props: TrajectorySubmissionProps): Traj
   return structure
 }
 
+/** @internal 只给测试用 */
 export const trajectoryEnvelopeSchema = z.object({
   schemaVersion: z.literal(1), eventName: z.literal('agent.trajectory.submitted'),
   timestamp: z.string().datetime(), sessionId: z.string().regex(/^[A-Za-z0-9_-]{16,80}$/),

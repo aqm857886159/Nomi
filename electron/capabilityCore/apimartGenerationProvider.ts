@@ -57,8 +57,6 @@ import { ApimartGenerationProviderError as CatalogGenerationProviderError } from
 import { catalogFingerprint, strictBaseUrl, preparedForSelection, findPrepared, type CatalogSelection, type PreparedRequest } from "./apimartGenerationIdentity";
 
 
-export { ApimartGenerationProviderError as CatalogGenerationProviderError } from "./apimartGenerationErrors";
-
 export type CatalogGenerationProviderOptions = {
   /**
    * 这个执行器服务哪一家。**它是参数，不是常量**——此前整份文件写死 `"apimart"`，
@@ -307,7 +305,9 @@ function applyCatalogRequestTransform(
   }
 }
 
-type CatalogProvider = GenerationProvider & {
+// 这一家自己按报文指纹封存批过的那一份（`preparedByPayloadHash`），所以不另收 `approvedRequestHash`。
+export type CatalogProvider = Omit<GenerationProvider, "submit"> & {
+  submit: (request: unknown, idempotencyKey: string) => ReturnType<GenerationProvider["submit"]>;
   submitWithContext: (request: unknown, key: string, input: GenerationProviderRequestInputV1) => ReturnType<GenerationProvider["submit"]>;
 };
 

@@ -286,7 +286,7 @@ export function flushIntakeQueue(): Promise<void> {
   return run
 }
 
-/** 测试用：清掉进程内的重试定时器与在飞标记。 */
+/** 测试用：清掉进程内的重试定时器与在飞标记。 @internal 只给测试用 */
 export function resetIntakeQueueTimers(): void {
   clearTimeout(retryTimer)
   retryTimer = undefined

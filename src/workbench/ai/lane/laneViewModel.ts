@@ -35,7 +35,7 @@ import {
   laneToolMetaOf,
   laneToolTextOf,
 } from '../../../../electron/shared/agentLane/laneContracts'
-import type { LaneToolPublicFailure } from '../../../../electron/shared/agentLane/laneToolFailureEnvelope'
+import { handEditReason, type LaneToolPublicFailure } from '../../../../electron/shared/agentLane/laneToolFailureEnvelope'
 import type { AssistantFailureFacts } from './laneCommandFailure'
 import type { V4InterventionSource } from '../v4/agentPanelV4Intervention'
 import { resolveModelToolCapabilityId } from '../../../../electron/shared/agentCapabilities/modelFacingToolRegistry'
@@ -109,6 +109,7 @@ export interface LaneViewModelLabels {
   answered: string
   /** 他按了停、软件关了：那一步没走完，不是失败，也不是他拒绝了。行尾写这个词。 */
   interrupted: string
+  rereadAfterHandEdit: string
   /**
    * 技能 key → 用户在技能库里看到的那个名字。
    *
@@ -416,6 +417,12 @@ export function laneViewModel(
       const denial = denials.get(toolCall.toolCallId)
       const baseReceipt = receiptFor(part, labels, false)
       const { summary: _summary, ...withoutSummary } = baseReceipt
+      const refused = meta?.failure
+      if (isError && denial === undefined && refused && handEditReason(refused.code, refused.staleReason).staleReason) {
+        push({ kind: 'tool', receipt: { ...withoutSummary, status: 'output-error', rereadAfterHandEdit: true,
+          label: labels.rereadAfterHandEdit, trailing: '' } })
+        continue
+      }
       const text = laneToolTextOf(toolCall)
       const undone = meta?.nextAction?.undone
       let failureEnvelope = isError ? meta?.failure : undefined

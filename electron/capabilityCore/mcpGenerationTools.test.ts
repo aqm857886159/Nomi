@@ -4,15 +4,13 @@ import { join } from "node:path";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { createModuleRegistry } from "./moduleRegistry";
-import {
-  coldstartEtaForGate,
-  createGenerationPlanningHandler,
-  createInMemoryGenerationOperationStore,
-  type GenerationOperation,
-} from "./mcpGenerationTools";
+import { coldstartEtaForGate } from "./generationGateProjections";
+import { createGenerationPlanningHandler, type GenerationOperation } from "./mcpGenerationTools";
+import { createInMemoryGenerationOperationStore } from "./mcpGenerationOperationMemoryStore";
+import { SEEDANCE_2_5_APIMART_ARCHETYPE } from "../shared/videoCapabilities/seedance25Apimart";
 import { MCP_GENERATION_TOOL_CATALOG } from "./mcpGenerationToolCatalog";
 import { PROJECT_LEASE_ALGORITHM, PROJECT_LEASE_AUDIENCE, PROJECT_LEASE_VERSION, type ProjectLeaseV2 } from "./projectLease";
-import { buildVideoModelCandidates, recommendVideoGeneration, SEEDANCE_2_5_APIMART_ARCHETYPE } from "../shared/videoCapabilities";
+import { buildVideoModelCandidates, recommendVideoGeneration } from "../shared/videoCapabilities";
 import { createLiveGenerationRuntime } from "./liveGenerationRuntime";
 import { applyBuiltinSeeds } from "../catalog/seedBuiltins";
 import { prepareProductionGenerationAuthorization } from "../productionRun/prepareProductionGenerationAuthorization";

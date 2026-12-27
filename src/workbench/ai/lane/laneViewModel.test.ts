@@ -3,9 +3,11 @@
 // 这一族测试守的是三条「不做什么」——不排序、不 join 第二真相、不缓存正文。
 // 「不做什么」很难用正面断言证，所以每条都配一个会暴露它的场景。
 import { describe, expect, it } from 'vitest'
+import { laneToolPublicFailure } from '../../../../electron/shared/agentLane/laneToolContract'
+import { laneToolFailureOf } from '../../../../electron/shared/agentLane/laneToolFailureEnvelope'
 
 import type {
-  LaneMetric, LaneMetricUnknownReason, LanePart, LaneProjection, LaneToolMeta, LaneUsage, ToolCall, ToolCallStatus,
+  LaneMetric, LaneMetricUnknownReason, LanePart, LaneProjection, LaneToolMeta, LaneUsage, ToolCall,
 } from '../../../../electron/shared/agentLane/laneContracts'
 import { LANE_APPROVAL_NOTE_TYPE } from '../../../../electron/shared/agentLane/laneContracts'
 import { projectLaneSnapshot } from '../../../../electron/shared/agentLane/laneProjection'
@@ -42,7 +44,7 @@ const toolRow = (input: {
   toolCallId: string
   toolName: string
   args?: unknown
-  status: ToolCallStatus
+  status: NonNullable<ToolCall['status']>
   text?: string
   meta?: LaneToolMeta
 }): LanePart => {
@@ -64,6 +66,23 @@ function projection(parts: LanePart[], overrides: Partial<LaneProjection> = {}):
 }
 
 describe('laneViewModel', () => {
+  it('keeps the fresh body model-only and marks only confirmed rereads', () => {
+    const failure = laneToolPublicFailure({ code: 'capability_target_stale', staleReason: 'creator_hand_edit',
+      message: 'Target changed.', nextAction: 'Revise.', now: 'private body' })
+    expect(failure).toEqual(expect.objectContaining({ staleReason: 'creator_hand_edit' }))
+    expect(failure).not.toHaveProperty('now')
+    const rows = [failure, { code: 'capability_target_stale' }, { ...failure, code: 'tool_execution_failed' }]
+      .map((value, i) => toolRow({ toolCallId: String(i), toolName: 'write_node_text', status: 'failed',
+        meta: { failure: laneToolFailureOf({ failure: value })! }, text: 'private body' }))
+    const items = laneViewModel(projection(rows), labels).items
+    expect(items[0]).toMatchObject({ receipt: { label: labels.rereadAfterHandEdit, rereadAfterHandEdit: true, trailing: '' } })
+    for (const field of ['summary', 'failure', 'output', 'undoable']) expect(items[0]).not.toHaveProperty('receipt.' + field)
+    for (const item of items.slice(1)) {
+      expect(item).toHaveProperty('receipt.failure')
+      expect(item).not.toHaveProperty('receipt.rereadAfterHandEdit')
+    }
+  })
+
   it('keeps only the held preflight call visible as a static approval row', () => {
     const calls = ['parallel', 'held', 'earlier'].map(toolCallId => toolRow({
       toolCallId, toolName: 'generate', args: { operationId: 'one-plan' }, status: toolCallId === 'parallel' ? 'in_progress' : 'pending',
@@ -466,7 +485,7 @@ describe('laneViewModel', () => {
   })
 
   it('a running tool carries the progress it reports; once settled it is gone', () => {
-    const progressAt = (status: ToolCallStatus) => {
+    const progressAt = (status: NonNullable<ToolCall['status']>) => {
       next = 0
       const item = laneViewModel(projection([toolRow({ toolCallId: 'c1', toolName: 'read_transcript', status, meta: { progressNote: '在听 口播.mp4，约还要 40 秒' } })]), labels).items[0]
       return item.kind === 'tool' ? item.receipt.progress : undefined

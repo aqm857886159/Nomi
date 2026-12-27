@@ -72,7 +72,7 @@ import { TIMELINE_WRITE_ALIASES, undoTimelineEditInputBaseSchema } from "../time
 export type HostFill<Host extends ZodTypes.ZodTypeAny, Model extends ZodTypes.ZodTypeAny> =
   Omit<ZodTypes.infer<Host>, keyof ZodTypes.infer<Model>>;
 
-/** 从一份 zod 对象 schema 取字段名单。投影的两边名单都从这里来——**不许手抄第二份**。 */
+/** 从一份 zod 对象 schema 取字段名单。投影的两边名单都从这里来——**不许手抄第二份**。 @internal 只给测试用 */
 export function objectFieldKeys(schema: z.ZodTypeAny, label: string): readonly string[] {
   let node: unknown = schema;
   for (let depth = 0; depth < 8; depth += 1) {
@@ -117,6 +117,7 @@ export const searchLibraryModelSchema = searchLibraryHostSchema.omit({ operation
   model: searchLibraryHostSchema.shape.model.describe("Model keyword filter."),
 });
 
+/** @internal 只给测试用 */
 export const SEARCH_LIBRARY_HOST_FILL: HostFill<typeof searchLibraryHostSchema, typeof searchLibraryModelSchema> = {
   operation: LIBRARY_SEARCH_ALIASES.search,
 };
@@ -142,6 +143,7 @@ export const cancelJobModelSchema = cancelJobHostSchema.omit({ operation: true }
 
 export type CancelJobModelArgs = z.infer<typeof cancelJobModelSchema>;
 
+/** @internal 只给测试用 */
 export const CANCEL_JOB_HOST_FILL: HostFill<typeof cancelJobHostSchema, typeof cancelJobModelSchema> = {
   operation: EXPORT_WRITE_ALIASES.cancel,
 };
@@ -158,6 +160,7 @@ export const exportVideoModelSchema = exportVideoHostSchema.omit({ operation: tr
   quality: exportVideoHostSchema.shape.quality.describe("Quality."),
 });
 
+/** @internal 只给测试用 */
 export const EXPORT_VIDEO_HOST_FILL: HostFill<typeof exportVideoHostSchema, typeof exportVideoModelSchema> = {
   operation: EXPORT_WRITE_ALIASES.start,
 };
@@ -169,6 +172,7 @@ export const saveSkillModelSchema = skillWriteSemanticInputSchema.omit({ operati
   skillMarkdown: skillWriteSemanticInputSchema.shape.skillMarkdown.describe("Full SKILL.md (with frontmatter)."),
 });
 
+/** @internal 只给测试用 */
 export const SAVE_SKILL_HOST_FILL: HostFill<typeof skillWriteSemanticInputSchema, typeof saveSkillModelSchema> = {
   operation: SKILL_WRITE_ALIASES.author,
 };
@@ -180,6 +184,7 @@ export const SAVE_SKILL_HOST_FILL: HostFill<typeof skillWriteSemanticInputSchema
  * `canvasDeletePiInputSchema.extend({ operation })`，所以那份 pi schema 就是模型面，两边只有一份定义。
  * 这里不再起第二个名字（那会变成同一个形状的两个家），只把宿主自补的那个值显式声明出来——
  * 于是「藏了却没人补」在这个动词上同样是 tsc 红。
+ * @internal 只给测试用
  */
 export const DELETE_FROM_CANVAS_HOST_FILL:
   HostFill<typeof canvasDeleteSemanticInputSchema, typeof canvasDeletePiInputSchema> = {
@@ -206,6 +211,7 @@ export const undoModelSchema = undoHostSchema.pick({ changeId: true }).extend({
   changeId: undoHostSchema.shape.changeId.describe("Canvas changeId (omit for last change).").optional(),
 });
 
+/** @internal 只给测试用 */
 export const UNDO_HOST_FILL: HostFill<typeof undoHostSchema, typeof undoModelSchema> = {
   operation: TIMELINE_WRITE_ALIASES.undo,
 };
@@ -219,6 +225,7 @@ export const generateModelSchema = generateHostSchema.omit({ operation: true }).
   shotIds: generateHostSchema.shape.shotIds.describe("Optional shot subset (default undecided/ungenerated)."),
 });
 
+/** @internal 只给测试用 */
 export const GENERATE_HOST_FILL: HostFill<typeof generateHostSchema, typeof generateModelSchema> = {
   operation: "present",
 };
@@ -238,6 +245,7 @@ export const checkJobModelSchema = checkJobHostSchema.omit({ operation: true }).
   untilDone: z.boolean().optional().describe("Wait for it to finish."),
 });
 
+/** @internal 只给测试用 */
 export const CHECK_JOB_HOST_FILL: HostFill<typeof checkJobHostSchema, typeof checkJobModelSchema> = {
   operation: EXPORT_READ_ALIASES.inspect,
 };

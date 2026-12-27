@@ -4,7 +4,7 @@
   },
   "alsoCovers": null,
   "contractId": "transcript.read",
-  "description": "Timestamped dialogue of a media asset on project frames; listens if needed. Needing spoken lines, frame bounds, or whether anyone speaks. Not for keyword search (find_transcript) or waveforms (look_at_media).",
+  "description": "Timestamped dialogue of a media asset on project frames; listens if needed. Needing spoken lines, frame bounds, or whether anyone speaks. Not for keyword search (find_transcript) or which frames have sound (look_at_media).",
   "effect": "read",
   "effectGroups": null,
   "examples": [

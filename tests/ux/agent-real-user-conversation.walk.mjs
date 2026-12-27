@@ -451,7 +451,7 @@ try {
     label: 'canvas turn 4 calls a tool that is not on the table',
     match: (body) => flattenRequestText(body).includes('K_FAIL') && !hasToolResult(body, FAIL_CALL),
     reply: {
-      // unknown-tool-probe：故意调目录外的名字，验「一步失败必须不展开就看得见」（见 check:mcp-tool-refs）。
+      // 故意调目录外的名字，验「一步失败必须不展开就看得见」。
       type: 'tool', id: FAIL_CALL, name: 'fixture_unknown_canvas_write',
       args: {
         operation: 'create_canvas_nodes',

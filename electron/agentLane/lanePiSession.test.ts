@@ -11,6 +11,7 @@ import { createHttpFixture, type FixtureReply } from '../../tests/agent-runtime/
 import type { LaneApprovalDecision, LaneApprovalNote } from '../shared/agentLane/laneContracts'
 import { laneInputMessage } from '../shared/agentLane/laneInputMessage'
 import { createLaneApprovalGate, type LaneApprovalGateOptions } from './laneApprovalGate'
+import { createLaneEditMemory } from './laneEditMemory'
 import { createLaneExtendedDesktopPorts, type LaneExtendedDesktopPortsInput } from './laneExtendedDesktopPorts'
 import { createNomiProvider } from './laneModelProvider.mjs'
 import { openLanePiSession, type LanePiSessionInput } from './lanePiSession.mjs'
@@ -218,7 +219,9 @@ it('花钱那张卡：卡没关之前工具不跑，关了只跑一次', async (
   let closeCard!: () => void
   const closed = new Promise<void>((resolve) => { closeCard = resolve })
   const presented = vi.fn(async () => ({ ok: true as const, result: { operationId: 'op-1', nextAction: 'await_user' } }))
+  const binding = { projectId: 'project-1', immutableProjectUuid: '00000000-0000-4000-8000-000000000001', projectGeneration: 1 }
   const ports = createLaneExtendedDesktopPorts({
+    binding, memory: createLaneEditMemory(binding),
     generation: () => ({
       tryExecute: presented, withdrawPresentation: vi.fn(async () => undefined),
       readPresentationOutcome: async () => undefined, dispose: vi.fn(),

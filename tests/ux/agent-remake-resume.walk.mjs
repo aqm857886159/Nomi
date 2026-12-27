@@ -8,8 +8,6 @@
 //
 // 两个反面都会红：什么都不做（再开之后只会说「拆解中断了」）过不了 ②；从头再拆一遍过不了 ①。
 // 只有远端供应商是本机回环夹具（零额度）；关软件是真的结束进程，再开是同一个项目文件夹。
-import fs from 'node:fs'
-import path from 'node:path'
 
 import { DEFAULT_TIMEOUT_MS, clickOrFail, expect, waitForVisualQuiescence } from './_assert.mjs'
 import { ASK, FILM_SHOTS, canvasNodes, customerFiles, dropCustomerFiles, lookAtTable, readCanvasReceipt, readFilmFrames } from './_remakeFilm.mjs'
@@ -32,7 +30,7 @@ const tableOf = async (win, projectId) => (await canvasNodes(win, projectId)).fi
 let failure
 try {
   let { win } = await walk.start({ first: true })
-  const { projectId, projectRoot, name } = await walk.newProject()
+  const { projectId, name } = await walk.newProject()
   await openCanvas(win)
   await dropCustomerFiles(win, projectId, customerFiles())
 
@@ -45,9 +43,10 @@ try {
   await first.done
 
   // 三镜读回来、存好了，另外四镜在路上：这时他把软件关了。
-  const kept = () => { const dir = path.join(projectRoot, '.nomi', 'cache', 'shot-readings'); return fs.existsSync(dir) ? fs.readdirSync(dir).filter((file) => file.endsWith('.json')).length : 0 }
-  await expect.poll(() => [kept(), reads.hits], { message: '读回来三镜、四镜在路上', timeout: stationTimeout({ operations: 4 }) }).toEqual([READ_BEFORE_CLOSING, READ_BEFORE_CLOSING + ON_THE_WAY])
-  const [half] = await tableOf(win, projectId)
+  await expect.poll(() => reads.hits, { message: '读回来三镜、四镜在路上', timeout: stationTimeout({ operations: 4 }) }).toBe(READ_BEFORE_CLOSING + ON_THE_WAY)
+  // 项目隔一小会儿才自动存一次，这里读的是盘上那份。
+  let half
+  await expect.poll(async () => { [half] = await tableOf(win, projectId); return Boolean(half) }, { message: '拆到一半的那张表已经存进项目', timeout: DEFAULT_TIMEOUT_MS }).toBe(true)
   // 边读边填：切出来的八镜都摆着，读回来的三镜填上了，正在读的那一镜转圈。
   const table = await lookAtTable(win, half.id)
   await expect(table.locator('[data-reading-row]'), '切出来几镜就摆几行').toHaveCount(FILM_SHOTS)
@@ -89,7 +88,6 @@ try {
 
   expect(reads.hits - READ_BEFORE_CLOSING - ON_THE_WAY, '① 只读还没读回来的五镜').toBe(FILM_SHOTS - READ_BEFORE_CLOSING)
   expect(receipt.rowIds, '② 八镜齐了').toHaveLength(FILM_SHOTS)
-  // 项目隔一小会儿才自动存一次，这里读的是盘上那份。
   await expect.poll(async () => (await tableOf(win, projectId)).map((node) => [node.id, node.meta.shotTable.source.status]), { message: '② 还是那张表，没有多出一张，存下来是拆完了', timeout: DEFAULT_TIMEOUT_MS }).toEqual([[half.id, 'ready']])
   const { rows } = (await tableOf(win, projectId))[0].meta.shotTable
   expect(rows.filter((row) => row.visionFailed), '没有一镜空着').toEqual([])

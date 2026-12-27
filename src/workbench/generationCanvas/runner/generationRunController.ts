@@ -23,6 +23,7 @@ import type { CanvasResendDecision } from '../../../../electron/shared/canvas/ca
 import { semanticCanvasNodeSnapshotFromGraph } from '../../../../electron/shared/canvas/canvasNodeScopeSnapshot'
 import { confirmGenerationResend, confirmGenerationSpend, generationSpendsCredits, spendConfirmationRequirement, generationNodeLedger, spendCostKind, describeGenerationCost, generationCostContextForNode, withGenerationEtaStats, type SpendInitiator } from '../spend/spendConfirm'
 import { generationNodeExecutor, type GenerationNodeExecutor } from './generationNodeExecutor'
+import { sendPromptSuffix } from './canvasNodeTask'
 import { trackActiveCanvasRun } from './nodeSubmitInFlight'
 import { requiresResendConfirmation } from '../../../../electron/shared/generationFailureDetect'
 import { classifyGenerationError, isOpenGenerationRefusal } from '../../observability/classifyError'
@@ -50,7 +51,6 @@ export { classifyGenerationError } from '../../observability/classifyError'
 import { resolveGenerationReferences } from './generationReferenceResolver'
 import { stampUpstreamRefSnapshot } from './refSnapshotStamp'
 import {
-  effectiveArchetypeMode,
   sendArchetypeMode,
   hasAnyArchetypeReference,
 } from '../nodes/controls/archetypeMeta'
@@ -59,12 +59,14 @@ import {
   type UnmetReferenceDependency,
 } from '../nodes/controls/referenceDependency'
 import { dispatchedAttempt, resolveTaskArchetype } from './catalogTaskResolve'
+import type { ApprovedRequest } from '../../../../electron/shared/canvas/approvedRequest'
+import type { CanvasConsents } from './approvedCanvasRequest'
 import { failedSampleFinalOf, finalsMadeFrom, sampleByTaskId, sampleFinalExecutionNode, type SampleFinalRequest } from '../model/sampleFacts'
 import { sampleFinalCredits } from '../spend/useSendCost'
 import { priceCandidateOf, type PriceCandidate } from '../spend/useNodePricePreview'
+import type { ComposerGraph } from '../nodes/composerGraphSnapshot'
 import i18n from '../../../i18n'
 
-import { buildDialoguePromptSuffix } from '../agent/storyboardDialogue'
 import type { MediaDimensions } from '../nodes/nodeSizing'
 
 function countsTowardGenerationBrake(kind: ReturnType<typeof classifyGenerationError>['kind']): boolean {
@@ -89,6 +91,8 @@ export type DeferredNodeMaterialization = {
   draftNode: GenerationCanvasNode
   /** 草稿要问的价：草稿接在哪张图上只有造草稿的一方知道（分镜那边按草稿的边连好再经 `priceCandidateOf` 问）。 */
   price: PriceCandidate
+  /** 草稿读参考的那张图：卡上写画幅、时长要对着它看。 */
+  graph: ComposerGraph
   materialize: () => Promise<string>
 }
 
@@ -104,6 +108,8 @@ export type RunGenerationNodeOptions = {
   resendDecisionId?: string
   /** 批量卡上点确认时就定下的运行记录号（主进程已经为它开了出价）。缺省 = 这一次现起一个号（单节点 ↑）。 */
   runRecordId?: string
+  /** 批量卡上点头的那一份请求（和 `runRecordId` 一起来，主进程封着同一份）。缺省 = 单节点 ↑，这一下点击就是同意。 */
+  approved?: ApprovedRequest
   onAttemptOwned?: () => void
   /** One-shot correction appended to the provider prompt for a bounded QA retry. */
   promptSuffix?: string
@@ -225,12 +231,7 @@ export async function runGenerationNode(
     const node = state?.nodes.find((candidate) => candidate.id === id)
     if (!state || !node) throw new Error('node not found')
     options.assertApprovedInputs?.(state, id, run.id)
-    const nodeMeta = (node.meta || {}) as Record<string, unknown>
-    // 出高清不带提示词：台词后缀、QA 后缀都不追加。
-    const dialogueArchetype = sample ? null : resolveTaskArchetype(nodeMeta)
-    const dialogueMode = dialogueArchetype ? effectiveArchetypeMode(dialogueArchetype, node, state).mode : null
-    const dialoguePromptSuffix = sample ? '' : buildDialoguePromptSuffix(dialogueMode, nodeMeta, nodeMeta.dialogue)
-    const promptSuffix = sample ? '' : [options.promptSuffix, dialoguePromptSuffix].filter(Boolean).join('\n\n')
+    const promptSuffix = sample ? '' : sendPromptSuffix(node, state, options.promptSuffix)
     let mediaDimensions: MediaDimensions | undefined
     // Text generation consumes the body and choices captured when this run started, the same ones its landing was planned from.
     const executionNode = sample && options.sampleFinal
@@ -247,6 +248,7 @@ export async function runGenerationNode(
       ...(options.ledger === 'run' ? {
         canvasRun: {
           runRecordId: run.id,
+          ...(options.approved ? { approved: options.approved } : {}),
           ...(options.initiator === 'user' && options.resendDecisionId ? { resendDecisionId: options.resendDecisionId } : {}),
           ...(scopeSnapshot ? { scopeSnapshot, scopeStamp } : {}),
         },
@@ -373,12 +375,12 @@ export async function runGenerationNode(
   }
 }
 
-export type RunGenerationNodesBatchOptions = Omit<RunGenerationNodeOptions, 'ledger' | 'runRecordId'> & {
+export type RunGenerationNodesBatchOptions = Omit<RunGenerationNodeOptions, 'ledger' | 'runRecordId' | 'approved'> & {
   /**
-   * 批量卡上点了确认之后主进程为每一个要花钱的节点开好的出价：节点 → 运行记录号。在这里的节点走单镜 Run（它自己那一份），
+   * 批量卡上点了确认之后，每一个要花钱的节点手里的同意（运行记录号 + 点头的那一份请求）。在这里的节点走单镜 Run（它自己那一份），
    * 不在这里的是不花钱的本地 / 文本节点。缺省 = 这一批没有要花钱的节点。
    */
-  canvasRunRecordIds?: ReadonlyMap<string, string>
+  canvasConsents?: CanvasConsents
   /** Maximum concurrent runs. Defaults to 6（用户拍板：同一波内尽量并行，框选 6 个镜头能一起跑，
    *  不再一个一个来）。有依赖的镜头仍按波次串行（锚先于镜头），这只调「同波内同时几个」。上限 8。 */
   concurrency?: number
@@ -441,8 +443,8 @@ export async function runGenerationNodesBatch(
           if (openRuns.length) {
             skipped.push({ nodeId, because: openRuns.some(run => run.reason === 'unretrieved') ? 'confirmation-required' : 'already-running' })
             if (options.batchId) useGenerationQueueStore.getState().markSettled(options.batchId, nodeId, 'cancelled', { countsTowardBrake: false })
-            const record = options.canvasRunRecordIds?.get(nodeId)
-            if (record) withdrawCanvasShots({ projectId: options.target.projectId, runRecordIds: [record], by: 'stopped' })
+            const consent = options.canvasConsents?.get(nodeId)
+            if (consent) withdrawCanvasShots({ projectId: options.target.projectId, runRecordIds: [consent.runRecordId], by: 'stopped' })
             break
           }
           ready = true
@@ -456,7 +458,7 @@ export async function runGenerationNodesBatch(
           target: options.target,
           ...(options.claimAdmittedByHost ? { claimAdmittedByHost: true as const } : {}),
           ...(options.keepsCut ? { keepsCut: true as const } : {}),
-          ...(options.canvasRunRecordIds?.has(nodeId) ? { ledger: 'run' as const, runRecordId: options.canvasRunRecordIds.get(nodeId)! } : {}),
+          ...(options.canvasConsents?.has(nodeId) ? { ledger: 'run' as const, ...options.canvasConsents.get(nodeId)! } : {}),
           ...(options.batchId ? { batchId: options.batchId } : {}),
         })
         successes.push({ nodeId, result })
@@ -580,8 +582,8 @@ export async function confirmAndRunNode(nodeId: string, opts: SingleNodeRunOptio
         secondSampleFinal = { resolution: final.resolution, ...(price ? { credits: price.text, unit: price.unit } : {}) }
       }
       const confirmed = await confirmGenerationResend({ resultUnknown: decision.resultUnknown, unretrieved: decision.unretrieved, kind: current ? spendCostKind(current.kind) : 'image', secondSampleFinal })
-      if (!confirmed) return 'declined'
       if (!isProjectExecutionContextCurrent(project)) return 'unavailable'
+      if (!confirmed) return 'declined'
       try {
         // 只放行主进程这一次列出的那几笔；卡开着时新冒出来的不在号里，主进程照旧拒。
         for (const entry of decision.release) await releaseUnknownSubmission(projectId, entry.runId, entry.jobId, productionRunApi, decision.decisionId)
@@ -607,14 +609,17 @@ export async function confirmAndRunNode(nodeId: string, opts: SingleNodeRunOptio
       ? [opts.deferredMaterialization.price]
       : [node ? priceCandidateOf(node, graph, opts.sampleFinal ? { sampleFinal: opts.sampleFinal } : {}) : { rowId: nodeId, request: null }]
     const ok = resending || await confirmGenerationSpend([node], {
+      project,
       initiator: opts.initiator,
       price,
+      ...(opts.deferredMaterialization ? { graph: opts.deferredMaterialization.graph } : {}),
       title: variant || opts.title || i18n.t('generationCommon.spend.startGeneration'),
       message: eta ? describeGenerationCost(1, kind, eta, price) : '',
       confirmLabel: variant || opts.confirmLabel || i18n.t('generationCommon.spend.generate'),
     })
     // **这一行就是那个结局**：2026-09-22 之前它是一个裸 `return`，Agent 那一侧因此读不到
-    // 「他点了取消」（见 `generationRunOutcome.ts`）。
+    // 「他点了取消」（见 `generationRunOutcome.ts`）。换了项目被收走的卡没有人答过，不能算他取消。
+    if (!isProjectExecutionContextCurrent(project)) return 'unavailable'
     if (!ok) return 'declined'
     await opts.assertCurrent?.()
     if (!isProjectExecutionContextCurrent(project)) return 'unavailable'

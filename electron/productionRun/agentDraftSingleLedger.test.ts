@@ -12,6 +12,7 @@ import { createProductionGenerationOperationStore } from './productionGeneration
 import { createCanvasLandingHost } from './canvasLandingHost'
 import { prepareProductionGenerationAuthorization } from './prepareProductionGenerationAuthorization'
 import { applyProductionCommand } from './productionRunReducer'
+import { awaitedWordsToken } from '../shared/canvas/approvedRequest'
 import type { ExecutionContractV1, PlanCandidate } from '../capabilityCore/executionContract'
 import type { ProductionGenerationShot, ProductionRun } from './productionRunTypes'
 
@@ -114,6 +115,13 @@ describe('draft summary projection', () => {
     const noPlan = run()
     delete noPlan.generationPlan
     expect(buildProductionRunDraftSummary(noPlan)).toBeUndefined()
+  })
+
+  it('等上一步写字的那一镜：列表行里是省略号，不是占位符', () => {
+    const summary = buildProductionRunDraftSummary(run({
+      generationPlan: { operationId: 'run-1', state: 'draft', candidate: candidate({ prompt: `雨夜，${awaitedWordsToken('n12')}，慢推` }), updatedAt: NOW },
+    }))
+    expect(summary?.promptLine).toBe('雨夜，…，慢推')
   })
 
   it('提示词首行跳过空行并裁剪长句', () => {

@@ -17,5 +17,6 @@ export const laneViewTestLabels: LaneViewModelLabels = {
   attachmentUnavailable: '[attachment-unavailable]',
   answered: '[answered]',
   interrupted: '[interrupted]',
+  rereadAfterHandEdit: '[reread-after-hand-edit]',
   skillLabel: (key) => `[skill:${key}]`,
 }

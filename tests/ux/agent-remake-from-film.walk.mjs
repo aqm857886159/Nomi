@@ -120,7 +120,7 @@ try {
   await made.arrivals[7]
   expect(seen.shots, '四镜都写进了草稿').toHaveLength(SHOTS.length)
   await canvasFitView(win, '看整张画布')
-  await nod('nod-1-person', uiTextWith('zh-CN', 'shotTable.remade.makePictures', { count: 1 }))
+  await nod('nod-1-person', uiText('zh-CN', 'shotTable.remade.makePicture'))
   await expect.poll(() => walk.fixture.images.length, { message: '只出人的那一张，产品不另外画', timeout: DEFAULT_TIMEOUT_MS }).toBe(1)
 
   // ② 供应商压着：查了好几次，助手还停在「等」那一步，没有接着往下走。

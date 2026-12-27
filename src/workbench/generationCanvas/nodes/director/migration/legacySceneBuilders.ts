@@ -85,6 +85,7 @@ export function buildPlacedProps(props: ScenePropPlacement[] | undefined): Legac
 import { DIRECTOR_SCENE_TEMPLATES, type DirectorSceneTemplate } from '../../../../../../electron/shared/director/vocab'
 
 export type LegacySceneTemplate = Extract<DirectorSceneTemplate, 'street' | 'room'>
+/** @internal 只给测试用 */
 export const SCENE_TEMPLATES: LegacySceneTemplate[] = DIRECTOR_SCENE_TEMPLATES.filter((template): template is LegacySceneTemplate => template === 'street' || template === 'room')
 export const SCENE_TEMPLATE_LABEL: Record<LegacySceneTemplate, string> = { street: '城市街道', room: '室内房间' }
 

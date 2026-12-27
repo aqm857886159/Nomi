@@ -12,6 +12,7 @@ import { z } from "zod";
 import { filmRhythm } from "../canvas/filmRhythm";
 import { isDroppedShot, shotLearnedFrom, type RemadeNodeFacts } from "../canvas/remake";
 import { deconstructionShotTableSchema, readShotTable, type ShotTableDocument } from "../canvas/shotTable";
+import { stripNomiErrorCode } from "../nomiErrorCodes";
 
 /**
  * 上限与理由（canonical 投影；MCP 宿主拿到的就是它）。
@@ -126,7 +127,7 @@ function projectRow(row: FactRow, columns: readonly CanvasReadShotTable["columns
   }
   const imagePrompt = prompts ? take(row.imagePrompt) : undefined;
   const motionPrompt = prompts && row.motionPrompt && row.motionPrompt !== row.cells.motion ? take(row.motionPrompt) : undefined;
-  const failureReason = row.visionFailed ? take(row.failureReason) : undefined;
+  const failureReason = row.visionFailed && row.failureReason ? take(stripNomiErrorCode(row.failureReason)) : undefined;
   return {
     cost,
     row: {
@@ -191,7 +192,7 @@ export function projectShotTableForAgent(meta: unknown, tableNodeId = "", canvas
 
   const source = table.source;
   const rhythm = filmRhythm(table.rows);
-  const notice = source.errorMessage?.trim() ? capText(source.errorMessage, limits.fieldCharacters, flag) : undefined;
+  const notice = source.errorMessage?.trim() ? capText(stripNomiErrorCode(source.errorMessage), limits.fieldCharacters, flag) : undefined;
   const progress = source.status === "running" && source.progressDetail?.trim()
     ? capText(source.progressDetail, limits.fieldCharacters, flag) : undefined;
 

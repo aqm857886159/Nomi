@@ -55,7 +55,7 @@ import { modelModeBodies, modelReferenceSelection } from "./catalog/modelCatalog
 import { runCustomCallTask } from "./catalog/customCallDispatch";
 import { resolveCustomCallExecution } from "./catalog/customCallMode";
 import { certifyTaskOutputAndSettleComfyCandidate, materializeCertifiedComfyAssets, resolveComfyCandidateExecution } from "./catalog/comfyuiCandidateLifecycle";
-import { TOKEN_ADMISSION, type RunApprovedAdmission, type TaskAdmission } from "./tasks/taskSpend"; // runTask 缺省走令牌路；画布单镜 Run 传 RUN_APPROVED_ADMISSION
+import { assertApprovedPayload, type TaskAdmission } from "./productionRun/runApprovedAdmission";
 import { desktopT } from "./i18n";
 import { resultOnlyLandsAsProjectFile, usesSynchronousAudioRunner } from "./tasks/projectFileResult";
 export type {
@@ -102,12 +102,11 @@ export {
 export {
   commitOnboardedModelToCatalog,
   fetchModelCatalogDocs,
-  testModelCatalogMapping,
 } from "./catalog/catalogCommit";
 // 请求与工作缓存两份形状住在 ./taskTypes（R9：runtime.ts 是编排层）；re-export 保住既有 import 面。
-export type { CachedTask, GrantedTaskRequest, RunTaskPayload, TaskRequest } from "./taskTypes";
+export type { CachedTask, TaskRequest } from "./taskTypes";
 import { observeGenerationSubmit } from "./tasks/generationSettlement";
-import type { CachedTask, RunTaskPayload, TaskRequest, TaskResultAsset } from "./taskTypes";
+import type { CachedTask, TaskRequest, TaskResultAsset } from "./taskTypes";
 export type TaskResult = import("./tasks/taskResultReading").TaskTelemetryFields & {
   id: string;
   idempotencyKey?: string;
@@ -287,19 +286,22 @@ export async function buildProfileTaskResult(input: {
   };
 }
 
-export async function runTask<T, A extends TaskAdmission = typeof TOKEN_ADMISSION>(
-  payload: T & (A extends RunApprovedAdmission ? unknown : RunTaskPayload<T>),
-  admission: A = TOKEN_ADMISSION as A,
-  options?: { beforeSend?: () => void | Promise<void>; idempotencyKey?: BoundIdempotencyKey },
+type SendOptions = { beforeSend?: () => void | Promise<void>; idempotencyKey?: BoundIdempotencyKey; resendTurnedAway?: false };
+/** `admission` 是这一次凭什么能发，必填：批过的那一份和手里这份先对上，才碰请求（后面会往里补默认值）。 */
+export async function runTask(
+  payload: unknown,
+  admission: TaskAdmission,
+  options?: SendOptions,
 ): Promise<TaskResult> {
   const raw = payload as { vendor?: string; request?: TaskRequest };
+  assertApprovedPayload(raw, admission);
   return observeGenerationSubmit(raw.request, () => dispatchTask(raw, admission, options));
 }
 
 async function dispatchTask(
   raw: { vendor?: string; request?: TaskRequest },
   admission: TaskAdmission,
-  options?: { beforeSend?: () => void | Promise<void>; idempotencyKey?: BoundIdempotencyKey },
+  options?: SendOptions,
 ): Promise<TaskResult> {
   const vendorKey = trim(raw.vendor);
   const request = raw.request;
@@ -311,7 +313,7 @@ async function dispatchTask(
   const modeId = archetypeMeta && typeof archetypeMeta === "object" ? firstString((archetypeMeta as JsonRecord).modeId) : firstString(request.extras?.modeId);
   const stagedCandidate = resolveComfyCandidateExecution(request);
   const { vendor, model, apiKey, customConfig } = stagedCandidate || findExecutableModel(vendorKey, modelKey, wantedKind);
-  const projectId = trim(request.extras?.projectId), nodeId = trim(request.extras?.nodeId), grantId = trim(request.extras?.grantId);
+  const projectId = trim(request.extras?.projectId), nodeId = trim(request.extras?.nodeId);
   const taskId = ["task", crypto.randomUUID()].join("-");
   const effectiveVendorKey = vendor.key;
   const mapping = stagedCandidate?.mapping || findTaskMapping(effectiveVendorKey, kind, modelKey, modeId);
@@ -327,14 +329,14 @@ async function dispatchTask(
   request.extras = applyHeadlessParamDefaults(assertNoReferenceResidueBeforeSend(request.extras, `${modelKey}/${modeId || "-"}`, kind), referenceSelection, mapping?.create?.defaultParams, mapping?.create?.body, sendRoute);
   // A5：@ 内联参考在发出去之前投影成 @image1/@video1。判据与注释住 taskParams（引擎 A 只有这一个出口）。
   request.prompt = projectOutboundPrompt(request.prompt, request.extras);
-  // 结果只能写成项目文件（脚本 saveFile、本机进程、同步配音、文件流视频）：没有项目号就在付费闸之前拒——不发请求、不起进程、不扣令牌（projectFileResult）。
+  // 结果只能写成项目文件（脚本 saveFile、本机进程、同步配音、文件流视频）：没有项目号就在付费闸之前拒——不发请求、不起进程、不花钱（projectFileResult）。
   if (!projectId && resultOnlyLandsAsProjectFile(kind, mapping, customCallScript)) throw new Error(desktopT("tasks.resultNeedsProject"));
   const guardError = imageEditGuardRefusal(kind, request, Boolean(mapping) || Boolean(customCallScript), model.labelZh || model.modelKey, dispatchedCreateBody(sendRoute, mapping?.create?.body), modelModeBodies(readCatalog().mappings, effectiveVendorKey, modelKey, (model as Model).modelAlias, model.meta), referenceSelection);
   if (guardError) throw guardError;
   if (customCallScript)
-    return runCustomCallTask({ vendor, model, apiKey, customConfig, script: customCallScript, mapping: mapping ?? undefined, taskKind: customCall!.taskKind, modeId: customCall!.modeId, operation: mapping?.create, request, kind, wantedKind, projectId, nodeId, grantId, taskId, localizeTaskAsset, spendGate: admission.spendGate, ...(options?.beforeSend ? { beforeSend: options.beforeSend } : {}) });
+    return runCustomCallTask({ vendor, model, apiKey, customConfig, script: customCallScript, mapping: mapping ?? undefined, taskKind: customCall!.taskKind, modeId: customCall!.modeId, operation: mapping?.create, request, kind, wantedKind, projectId, nodeId, taskId, localizeTaskAsset, spendGate: admission.spendGate, ...(options?.beforeSend ? { beforeSend: options.beforeSend } : {}) });
   if (usesSynchronousAudioRunner(wantedKind, mapping)) {
-    await admission.spendGate({ grantId, nodeId, projectId, vendorKey: vendor.key, modelKey: model.modelKey, request });
+    await admission.spendGate({ nodeId, projectId, vendorKey: vendor.key, modelKey: model.modelKey, request });
     return runAudioTask({ vendor, model, apiKey, request, kind, taskId, projectId, nodeId, mapping });
   }
   if (mapping) {
@@ -358,7 +360,7 @@ async function dispatchTask(
     const cachedHit = readCachedTaskResult({ projectId, fingerprint, nodeId, extras: request.extras });
     if (cachedHit) return cachedHit as TaskResult;
     const antigravityPreflight = await prepareAntigravityCreateOperation({ vendorKey: effectiveVendorKey, modelKey: model.modelKey, taskKind: kind, operation: mapping.create, request });
-    await admission.spendGate({ grantId, nodeId, projectId, vendorKey: vendor.key, modelKey: model.modelKey, request }); // 付费守卫：缓存未命中=真发 vendor，发前校验消费令牌
+    await admission.spendGate({ nodeId, projectId, vendorKey: vendor.key, modelKey: model.modelKey, request }); // 缓存未命中 = 真要发给供应商：发之前核这一笔批没批过
     let createOperation = mapping.create;
     let executed;
     try {
@@ -420,10 +422,7 @@ async function dispatchTask(
     return normalized.result;
   }
 
-  if (wantedKind === "text") {
-    await admission.spendGate({ grantId, nodeId, projectId, vendorKey: vendor.key, modelKey: model.modelKey, request });
-    return executeTextTask({ vendor, model, apiKey, kind, request, taskId });
-  }
+  if (wantedKind === "text") return executeTextTask({ admission, vendor, model, apiKey, kind, request, taskId, resendTurnedAway: options?.resendTurnedAway });
 
   // Machine code, not only the wording: the canvas wraps pre-network failures as submission_not_sent and the card classifier reads that first.
   if (wantedKind === "video") throw new Error(tagNomiError("model-config", "Model is not configured: no declared video route for this mode. Provide a documented create/query/result declaration before generating."));
@@ -436,7 +435,7 @@ async function dispatchTask(
     extras: request.extras,
   });
   if (fallbackHit) return fallbackHit as TaskResult;
-  await admission.spendGate({ grantId, nodeId, projectId, vendorKey: vendor.key, modelKey: model.modelKey, request });
+  await admission.spendGate({ nodeId, projectId, vendorKey: vendor.key, modelKey: model.modelKey, request });
   // 键形状由 taskParams.NO_MAPPING_FALLBACK_BODY 声明并被测试钉死（两处必须同构）；体在装配主人里按固定形状组装。
   const providerResponse = await sendNoMappingImageFallback({ vendor, model, apiKey, request });
   const remoteTaskId = extractTaskIdShared(providerResponse) || null;

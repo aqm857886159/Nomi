@@ -33,8 +33,7 @@ import type { CapabilityContract } from "./capabilityContract";
  *
  * **不写进 schema 当硬约束**：模型多给一个选项时，`.max(4)` 会让整次调用被打回，
  * 而用户那头看到的是「模型又失败了一次」——一个他完全不关心的差别把一次本来能答的
- * 提问变成了一次重试。数量的判词归渲染层（`questionOptionCountIssue`），
- * 说明书里写清楚，校验器不拦。
+ * 提问变成了一次重试。说明书里写清楚，校验器不拦。
  */
 export const ASK_USER_OPTION_RANGE = Object.freeze({ min: 2, max: 4 });
 
@@ -163,6 +162,7 @@ export type AskUserHostReason = z.infer<typeof askUserHostReasonSchema>;
  *   ③ 同一字段被拒 3 次后的熔断    → `question` + `options` + `askReason`。
  * 模型**填不出** `missingParam` / `askReason`，所以它们不在 `askUserInputSchema` 里——
  * 让模型能自己声称「这是第 3 次了」就是给它一个伪造理由的字段。
+ * @internal 只给测试用
  */
 export const askUserPendingArgsSchema = z.object({
   questions: z.array(askUserQuestionSchema).optional(),

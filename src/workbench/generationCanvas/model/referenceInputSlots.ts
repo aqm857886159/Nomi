@@ -175,7 +175,7 @@ export function shotsLeftWithoutReferences(carried: ReadonlyMap<string, readonly
 }
 
 /** 节点此刻在用的所有参考地址（连线 + 自己槽里的值）。 */
-function nodeReferenceUrls(target: GenerationCanvasNode, nodes: readonly GenerationCanvasNode[], edges: readonly GenerationCanvasEdge[]): Set<string> {
+export function nodeReferenceUrls(target: GenerationCanvasNode, nodes: readonly GenerationCanvasNode[], edges: readonly GenerationCanvasEdge[]): Set<string> {
   return new Set([...edgeReferenceInputs(target, nodes, edges), ...nodeOwnReferenceInputs(target)].map((input) => input.url))
 }
 

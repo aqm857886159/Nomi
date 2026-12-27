@@ -22,6 +22,7 @@ import type { PreparedCanvasWrite } from '../capabilityCore/canvasWriteTransport
 import type { PreparedExportWrite } from '../capabilityCore/phase4SurfaceTransportAdapters'
 import type { PreparedSkillWrite } from '../capabilityCore/skillWriteTransportAdapters'
 import type { RuntimeToolCall } from '../shared/agentCapabilities/transportContracts'
+import { timelineObservation, type TimelineReadResult } from '../shared/agentCapabilities/timelineRead'
 import type { ProjectAgentProposalReceiptView } from '../shared/projectAgentProposalReceipt'
 import { createLaneEditMemory } from './laneEditMemory'
 import { createLaneApprovalGate } from './laneApprovalGate'
@@ -50,8 +51,11 @@ function setup() {
   let receipt: ProjectAgentProposalReceiptView | null = null
   const prepared = (value: RuntimeToolCall) => ({ call: value, invocation: { actionHash: 'action-hash' } })
   const input: LaneExtendedDesktopPortsInput = {
-    binding, memory: createLaneEditMemory(),
-    timelineRead: { tryExecute: vi.fn(async () => ({ ok: true as const, result: { operation: 'read_timeline', revision: 'revision-1' } })), dispose: vi.fn() },
+    binding, memory: createLaneEditMemory(binding),
+    timelineRead: { tryExecute: vi.fn(async () => ({ ok: true as const, result: {
+      operation: 'read_timeline', revision: 'revision-1', fps: 30, scale: 1, playheadFrame: 0, durationFrames: 0,
+      valid: true, pictures: [], sounds: [], textClips: [], transitions: [],
+    } satisfies TimelineReadResult })), dispose: vi.fn() },
     timelineWrite: { prepare: vi.fn(async value => prepared(value) as unknown as PreparedTimelineWrite),
       execute: vi.fn(async () => { order.push('execute'); return { ok: true as const, result: { applied: true } } }), dispose: vi.fn() },
     canvasWrite: { prepare: vi.fn(async value => prepared(value) as unknown as PreparedCanvasWrite),
@@ -631,5 +635,55 @@ describe('generate × 3D-BOX 预演闸', () => {
   it('no blocks → presents the card exactly as before', async () => {
     const { generation } = await run(async () => [], { spendDecision: { decidedBy: 'policy:full_auto' }, started: {} })
     expect(generation.tryExecute).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('I135-range · 时间轴写端口的授权范围', () => {
+  const row = { id: 'title', style: 'title' as const, text: '归途', startFrame: 0, endFrame: 30 }
+  const range = { operation: 'inspect_timeline_range' as const, revision: 'seen', startFrame: 0, endFrame: 30,
+    pictures: [], sounds: [], textClips: [row] }
+  const page = { operation: 'read_timeline' as const, revision: 'seen', fps: 30, scale: 1, playheadFrame: 0,
+    durationFrames: 30, valid: true, pictures: [], sounds: [], textClips: [row], transitions: [] }
+  const request = call('remove_clips', { clipIds: [row.id] })
+
+  it('未读只展示，不能拿到写授权；读到后才允许持久化一次、消费一次', async () => {
+    const f = setup()
+    vi.mocked(f.input.timelineRead.tryExecute).mockResolvedValue({ ok: true, result: page })
+    f.input.memory.modelInput('s', [])
+    await f.prepareAndApprove(request)
+    const shown = await f.execute(request)
+    expect(shown).toMatchObject({ ok: true, text: expect.stringContaining('nothing was changed') })
+    expect(f.input.timelineWrite.prepare).not.toHaveBeenCalled()
+    expect(f.order).toEqual([])
+    if (!shown.ok) throw new Error('应返回普通结果')
+    f.input.memory.modelInput('s', [{ role: 'toolResult', toolCallId: request.toolCallId, content: [{ type: 'text', text: shown.text }] }])
+    const next = { ...request, toolCallId: 'confirmed' }
+    await f.prepareAndApprove(next)
+    expect(f.records).toEqual([expect.objectContaining({ actionHash: 'action-hash', toolCallId: 'confirmed' })])
+    expect(await f.execute({ ...next, args: { clipIds: ['different'] } })).toMatchObject({ ok: false })
+    expect(await f.execute(next)).toMatchObject({ ok: true })
+    expect(await f.execute(next)).toMatchObject({ ok: false })
+    expect(f.order).toEqual(['record', 'execute'])
+  })
+
+  it('结构操作用区间所见版本，未批准不能消费', async () => {
+    const f = setup()
+    f.input.memory.delivered(timelineObservation(range))
+    const value = call('move_clips')
+    await f.assembly.toolLifecycle.prepare(value, signal)
+    expect(f.input.timelineWrite.prepare).toHaveBeenCalledWith(expect.objectContaining({ args: expect.objectContaining({ baseRevision: 'seen' }) }), signal)
+    expect(await f.execute(value)).toMatchObject({ ok: false })
+    expect(f.order).toEqual([])
+  })
+
+  it('翻到目标页时换版，整批不进写口', async () => {
+    const f = setup()
+    f.input.memory.delivered(timelineObservation(range))
+    vi.mocked(f.input.timelineRead.tryExecute)
+      .mockResolvedValueOnce({ ok: true, result: { ...page, textClips: [], nextOffset: 1 } })
+      .mockResolvedValueOnce({ ok: true, result: { ...page, revision: 'changed' } })
+    await expect(f.prepareAndApprove(request)).rejects.toThrow()
+    expect(f.input.timelineWrite.prepare).not.toHaveBeenCalled()
+    expect(f.order).toEqual([])
   })
 })

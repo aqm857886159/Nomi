@@ -88,14 +88,12 @@ export function registerVideoIpc(captureInteraction: ProjectInteractionCapture):
     };
     return deconstructRequests.run(event.sender, requestId, assertCurrent, async (signal) => {
       const { deconstructVideo } = await import("./deconstructVideo");
-      const { authorizeDeconstructSpend } = await import("./deconstructSpend");
       return deconstructVideo(payload, {
         signal,
-        // 钱的闸：切点/抽帧跑完、镜数已知之后，一次报价、一次确认、一颗令牌覆盖整批
-        // （`spendConfirmGrant.ts` 是「问人 + 铸令牌」的唯一那条链，与外部 agent 生成同源）。
-        authorizeSpend: (plan) => authorizeDeconstructSpend(plan),
-        onPhase: (phase, detail) => report({ phase, ...(detail ? { detail } : {}) }),
-        onReading: (reading) => report({ reading }),
+          // 这条通道只收主窗口里起的（上面 assertTrustedSender 已核）：他亲手点的、应用内助手替他起的，一样待遇（D-1216-a3）。
+          origin: { kind: "nomi-ui-click" },
+          onPhase: (phase, detail) => report({ phase, ...(detail ? { detail } : {}) }),
+          onReading: (reading) => report({ reading }),
       });
     });
   });
@@ -107,48 +105,6 @@ export function registerVideoIpc(captureInteraction: ProjectInteractionCapture):
     return { ok: deconstructRequests.cancel(event.sender.id, requestId) };
   });
 
-  // 按需语音转写入口（Slice 2B）：与拆解共用同一条理解服务（understanding.ts）与花钱确认链路。
-  ipcMain.handle("nomi:video:transcribe", async (event, payload) => {
-    assertTrustedSender(event);
-    const raw = (payload && typeof payload === "object" ? payload : {}) as Record<string, unknown>;
-    const requestId = requireBoundProjectRequestId("nomi:video:transcribe", raw);
-    let assertCurrent: (() => void) | undefined;
-    try { assertCurrent = captureInteraction(event, raw); } catch { return null; }
-    return deconstructRequests.run(event.sender, requestId, assertCurrent, async (signal) => {
-      const { transcribeProjectAsset } = await import("./understanding");
-      const { authorizeTranscribeSpend } = await import("./deconstructSpend");
-      return transcribeProjectAsset({
-        projectId: String(raw.projectId),
-        ...(typeof raw.sourceAssetId === "string" && raw.sourceAssetId.trim() ? { sourceAssetId: raw.sourceAssetId.trim() } : {}),
-        ...(raw.transcribe === "cloud" || (raw.transcribe && typeof raw.transcribe === "object")
-          ? { transcribe: raw.transcribe as { vendorKey: string; modelKey: string } | "cloud" }
-          : {}),
-        ...(typeof raw.language === "string" && raw.language.trim() ? { language: raw.language.trim() } : {}),
-        ...(raw.forceRerun === true ? { forceRerun: true } : {}),
-        signal,
-        authorizeSpend: async (plan) => {
-          const nodeId = `transcribe:${requestId}`;
-          const grantId = await authorizeTranscribeSpend({
-            projectId: plan.projectId,
-            nodeId,
-            leg: plan.leg,
-            parameters: plan.parameters,
-          });
-          return grantId ? { grantId, nodeId } : null;
-        },
-        onDetail: (detail) => {
-          if (!event.sender.isDestroyed()) {
-            event.sender.send("nomi:video:transcribe-progress", { requestId, projectId: raw.projectId, detail });
-          }
-        },
-      });
-    });
-  });
-  ipcMain.handle("nomi:video:transcribe-cancel", async (event, payload) => {
-    assertTrustedSender(event);
-    const requestId = typeof (payload as { requestId?: unknown } | null)?.requestId === "string" ? String((payload as { requestId: string }).requestId).trim() : "";
-    return { ok: deconstructRequests.cancel(event.sender.id, requestId) };
-  });
   // 退出收摊：在跑的拆解全撤、此后不再接新拆解（drain 立刻生效），退出那几秒里不再发新的付费调用；只中止、不等落定。
   // 挂在这里而不是 main.ts（同 depthVideoIpc）。
   registerQuitDrain("video-deconstruct-requests", () => { void deconstructRequests.drain(); }, { required: true, timeoutMs: 250 });

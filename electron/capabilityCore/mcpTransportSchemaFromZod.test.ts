@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
 import { CANVAS_WRITE_OPERATIONS, canvasWriteSemanticInputSchema, plannedNodeSchema } from "../shared/agentCapabilities/canvasWrite";
-import { validateToolArguments } from "./mcpProtocol";
+import { validateToolArguments } from "./mcpInputValidationDetails";
 import { MCP_CAPABILITY_RESOLVER } from "./mcpCapabilityProjection";
 import { findUnsupportedSchemaFeatures, transportSchemaFromZod } from "./mcpTransportSchemaFromZod";
 import { MCP_TOOL_RESOLVER } from "./mcpToolCatalog";

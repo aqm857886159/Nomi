@@ -7,7 +7,6 @@ import { TEXT_ACTION_INTENT_PROPS } from '../api/textActionIntent'
 import { cn } from '../../utils/cn'
 import { canRunSelectionAction, runSelectionAction, selectionActionsIn, type SelectionAction, type SelectionActionPorts } from './selectionActions'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
-import { useWorkbenchStore } from '../workbenchStore'
 
 type SelectionGeneratePopoverProps = {
   editor: Editor | null
@@ -74,7 +73,6 @@ export default function SelectionGeneratePopover({
   const rootRef = React.useRef<HTMLDivElement | null>(null)
   const [position, setPosition] = React.useState<SelectionPopoverPosition | null>(null)
   const addGenerationNode = useGenerationCanvasStore((state) => state.addNode)
-  const setWorkspaceMode = useWorkbenchStore((state) => state.setWorkspaceMode)
 
   const updatePosition = React.useCallback(() => {
     if (!editor || !normalizedText) {
@@ -123,7 +121,7 @@ export default function SelectionGeneratePopover({
 
   if (hidden || !normalizedText || !editor || !position) return null
 
-  const ports: SelectionActionPorts = { addGenerationNode, setWorkspaceMode, launchStoryboard }
+  const ports: SelectionActionPorts = { addGenerationNode, launchStoryboard }
   const actionButton = (action: SelectionAction) => (
     <WorkbenchButton
       key={action.id}

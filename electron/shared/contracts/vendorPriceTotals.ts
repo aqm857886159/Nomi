@@ -78,7 +78,6 @@ function bucketLabel(bucket: Bucket): string {
 
 /**
  * 一份报价落进哪个桶、按原生单位是多少（不换算）。粗估 / 估不出 / 没价目 → null。
- * 令牌按桶扣减（`spendGrant`）与这里的合计用同一个分桶规则。
  */
 export function priceBucketAmount(item: PricedItem): { bucket: PriceBucketKey; amount: number } | null {
   const price = item.price;
@@ -89,8 +88,8 @@ export function priceBucketAmount(item: PricedItem): { bucket: PriceBucketKey; a
 }
 
 /**
- * `countRough`：把粗估也加进来，只给「这条片子拍完大约多少」这种自己就写着「约」的预算行用。
- * 报价、点头、扣减都不传它——粗估在那里照旧算估不出。
+ * `countRough`：把粗估也加进来，只给印给人看、自己就写着「约」的地方用：这条片子拍完大约多少、拆一条长片先问他的那张卡。
+ * 判断和扣减都不传它——粗估在那里照旧算估不出。
  */
 export function sumPricesByUnit(items: readonly PricedItem[], options: { countRough?: true } = {}): PriceTotals {
   const buckets = new Map<PriceBucketKey, Bucket>();

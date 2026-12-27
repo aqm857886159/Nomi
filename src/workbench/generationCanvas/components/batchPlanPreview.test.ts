@@ -6,6 +6,7 @@ import { groupGenerateRows } from './groupGenerate'
 import { canvasOpenRuns } from '../../api/taskApi'
 import { planCanvasGenerationScope } from '../runner/generationScopeFacts'
 import { runGenerationNodesByPlan } from '../runner/generationRunWaves'
+import { consentsForTest } from '../runner/approvedCanvasRequestTestUtils'
 import { withProjectAction, type ProjectExecutionContext } from '../../project/projectCanvasReadSurface'
 import { createProjectSessionTestHarness, testProjectBinding, type ProjectSessionTestHarness } from '../../project/projectSessionTestHarness'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../model/generationCanvasTypes'
@@ -21,6 +22,10 @@ const mocks = vi.hoisted(() => ({
   edges: [] as GenerationCanvasEdge[],
 }))
 
+vi.mock('../runner/approvedCanvasRequest', async importOriginal => ({
+  ...await importOriginal<typeof import('../runner/approvedCanvasRequest')>(),
+  ...(await import('../runner/approvedCanvasRequestTestUtils')).approvalsForTest,
+}))
 vi.mock('../../../ui/toast', () => ({
   toast: mocks.toast,
   useToastStore: { getState: () => ({ push: mocks.toastPush }) },
@@ -262,6 +267,33 @@ describe('confirmAndRunPlan 报价前拦截（#277）', () => {
     expect(vi.mocked(runGenerationNodesByPlan).mock.calls[0][0].blocked).toEqual([])
   })
 
+  it.each([
+    ['逐项勾选', '还在出', true, 'running'], ['逐项勾选', '已经出完', true, 'success'],
+    ['一口价', '还在出', false, 'running'], ['一口价', '已经出完', false, 'success'],
+  ] as const)('卡开着时他在节点上单独出了第 1 张（%s，%s）：确认后只发另外两张', async (_card, _when, itemized, status) => {
+    const ids = ['a', 'b', 'c']
+    mocks.nodes = ids.map((id): GenerationCanvasNode => ({ id, kind: 'image', title: id, position: { x: 0, y: 0 }, status: 'idle' }))
+    mocks.edges = []
+    const plan = planOf(ids)
+    mocks.confirmGenerationSpend.mockImplementationOnce(async () => {
+      mocks.nodes = mocks.nodes.map((node) => node.id !== 'a' ? node : {
+        ...node, status, runs: [{ id: 'run-alone', status, startedAt: 1 }],
+        ...(status === 'success' ? { result: { id: 'r-alone', type: 'image', url: 'https://cdn/alone.png', createdAt: 1 } } : {}),
+      } as GenerationCanvasNode)
+      return true
+    })
+
+    const outcome = await confirmAndRunPlan(plan, {
+      initiator: 'user',
+      placement: batchPlacement({ kind: 'selection', nodeIds: ids }),
+      ...(itemized ? { itemized: { rows: groupGenerateRows(plan) } } : {}),
+    })
+
+    expect(outcome).toBe('started')
+    expect(mocks.consentCanvasShots.mock.calls.flatMap(([input]) => (input.shots as unknown as Array<{ nodeId: string }>).map((shot) => shot.nodeId))).toEqual(['b', 'c'])
+    expect(vi.mocked(runGenerationNodesByPlan).mock.calls.map(([sent]) => sent.waves)).toEqual([[['b', 'c']]])
+  })
+
   it('tick done with occupied peer: A=success, S=idle, R=idle (occupied) → 确认卡保留 A 可勾，勾上后按波次一起派发', async () => {
     mocks.nodes = [
       { id: 'A', kind: 'character', title: '定妆锚', position: { x: 0, y: 0 }, status: 'success', meta: { referenceSheet: true }, result: { id: 'r-a', type: 'image', url: 'https://cdn/a.png', createdAt: 1 } },
@@ -366,12 +398,12 @@ describe('runPlanWithToasts concurrency', () => {
   it('passes the chosen concurrency to the dependency-wave runner', async () => {
     const dependencyPlan = planOf(['a'])
 
-    const canvasRunRecordIds = new Map([['a', 'run-a-1']])
-    await runPlanWithToasts(dependencyPlan, { canvasRunRecordIds, concurrency: 4, placement: origin(), project: openProject() })
+    const canvasConsents = consentsForTest({ a: 'run-a-1' })
+    await runPlanWithToasts(dependencyPlan, { canvasConsents, concurrency: 4, placement: origin(), project: openProject() })
 
     expect(runGenerationNodesByPlan).toHaveBeenCalledWith(dependencyPlan, {
       target: testProjectBinding('project-a'),
-      canvasRunRecordIds,
+      canvasConsents,
       concurrency: 4,
       // 托管决定必须原样透传到波次运行器——中途丢了就等于让 runner 自己去问（F16b 第二张卡）。
     })

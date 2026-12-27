@@ -31,10 +31,7 @@
  *
  * ── 为什么门岗长这样 ──
  *
- * 对外 MCP 面早就有同族的一道（`check-mcp-operation-constructible.mjs`：tools/list 上每个 operation
- * 都必须构造得出来）。内部动词面一直没有对应的那道——这正是为什么 `title`/`durationSec` 这类只在
- * 内部面上出现。这道门是它的内部面同胞，不是第二份实现：判据同样是「照着广播出去的 schema 造实例，
- * 喂进运行时真正用的那个校验器」。
+ * 判据是「照着广播出去的 schema 造实例，喂进运行时真正用的那个校验器」。
  *
  * 五条判据（前四条对每个动词、每个投影出去的面）。为什么投影化之后它们没有一起删掉：
  * 裁决 §3 的判断「投影之后 R1–R3 退化成一句子集断言」只对**纯投影**的那 11 个成立；剩下 9 个里缝还在，
@@ -93,6 +90,7 @@ const TRANSLATOR_CONSUMED = {
   'add_shots/filmTableId': 'draftShotsProjection 把它和每一镜的 filmRowIds、durationSec 合成 storyboard.learnedFrom',
   'add_shots/filmNote': '同上：合进 storyboard.learnedFrom.note；没给 filmTableId 就没有表可以写它',
   'cancel_job/domain': 'laneVerbTransport.verbToTransportCall 消费为 generation/export lane；laneExtendedDesktopPorts 先要求明确任务域，禁止用取消失败探测另一个域',
+  'look_at_canvas/nodeIds': '读口照旧整张画布一份；laneCanvasTools 拿它决定回执里哪几张给整句提示词，不下传宿主',
   'read_script/scope': 'scope 是契约的 operation 判别值，翻译成 full/selection 后由方法名承载',
   'write_script/where': '同上：where 翻成 document.write 的 operation（insert/replace/append）',
   'arrange_canvas/tidy': '布尔开关本身就是 operation 判别（tidy:true → tidy_canvas），不作为字段下传',
