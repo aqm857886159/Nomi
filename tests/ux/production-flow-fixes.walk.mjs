@@ -277,11 +277,28 @@ async function budgetCopyOnProductSurfaces(win, nodeIds) {
 }
 
 /** 打开任务面板查一遍三块产品界面，再关上（截图时界面状态与之前一样）。 */
-async function assertNoBudgetCopy(win, nodeIds, where) {
-  await openTaskCard(win)
-  const hits = await budgetCopyOnProductSurfaces(win, nodeIds)
-  await closeTaskPanel(win)
-  if (hits.length > 0) throw new Error(`${where}：镜头卡 / 任务面板 / 提示框上还有预算文案：${JSON.stringify(hits)}`)
+async function assertNoBudgetCopy(win, nodeIds, where, canvasGroup) {
+  try {
+    if (canvasGroup) {
+      // A handed-off offer is not a scheduler task. Inspect the real canvas
+      // rows, including both videos when done, not an unrelated expanded Run.
+      if (!(await win.locator(TASK_PANEL).isVisible())) await clickOrFail(win.locator(TASK_TRIGGER), '打开任务面板')
+      const panel = win.locator(TASK_PANEL)
+      const expectedIds = canvasGroup === 'running' ? nodeIds.slice(0, 1) : nodeIds
+      for (const id of expectedIds) {
+        await expect(panel.locator(`[data-task-node-id="${id}"][data-task-group="${canvasGroup}"]`)).toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
+      }
+      if (canvasGroup === 'done') {
+        await expect(panel.locator(`[data-task-id="production-run:${walk.report.seed.operationId}"]`)).toHaveCount(0)
+      }
+    } else {
+      await openTaskCard(win)
+    }
+    const hits = await budgetCopyOnProductSurfaces(win, nodeIds)
+    if (hits.length > 0) throw new Error(`${where}：镜头卡 / 任务面板 / 提示框上还有预算文案：${JSON.stringify(hits)}`)
+  } finally {
+    await closeTaskPanel(win)
+  }
 }
 
 /** #1336: direct generation hands each shot to its canvas Run. */
@@ -658,7 +675,7 @@ try {
             expect(facts.handOvers.every(entry => entry.by === 'gesture')).toBe(true)
             expect(new Set(facts.handOvers.map(entry => entry.shotId))).toEqual(new Set(facts.shotIds))
             await expect(win.locator('[data-anchor-checkpoint-card]:visible')).toHaveCount(0)
-            await assertNoBudgetCopy(win, nodeIds, '等参考时')
+            await assertNoBudgetCopy(win, nodeIds, '等参考时', 'running')
             expect(submittedVideos()).toHaveLength(0)
             return { handOvers: facts.handOvers.length, videos: 0 }
           })
@@ -708,7 +725,7 @@ try {
         await shot('T3', 'zh-landed')
         await zoomShot(win, 'T3', 'zh-landed', [video1.nodeId, video2.nodeId])
         await row('T4', '全程没有「预算已用完 / 提额续拍」', async () => {
-          await assertNoBudgetCopy(win, [anchor.nodeId, video1.nodeId, video2.nodeId], '整条路走完')
+          await assertNoBudgetCopy(win, nodeIds, '整条路走完', 'done')
           return 'ok：镜头卡、任务面板、提示框上都没有'
         })
         await setLocale(win, 'en')
