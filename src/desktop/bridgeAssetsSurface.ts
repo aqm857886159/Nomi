@@ -8,6 +8,7 @@ import type { MediaImportRejection, StorageCapacity } from '../../electron/share
 import type { AssetSound, AssetSoundRequest } from '../../electron/shared/agentCapabilities/assetRead'
 import type { AssetLocalizationEvent } from '../../electron/shared/assets/assetLocalizationEvent'
 import type { FirstFilmAssets, FirstFilmLocale } from '../../electron/shared/firstFilm'
+import type { AutoSaveOutcome, AutoSavePrefs, AutoSaveSettings } from '../../electron/shared/contracts/autoSave'
 import type { DesktopAssetDto, DesktopAssetFoldersState } from './bridgeMedia'
 
 export type DesktopAssetsSurface = {
@@ -93,8 +94,8 @@ export type DesktopAssetsSurface = {
     suggestedName?: string
   }) => Promise<{ ok: boolean; canceled?: boolean; path?: string }>
   /** 自动另存（集中设置页开启时，生成完成即调；best-effort）+ 设置读写/选目录。 */
-  autoSave?: (payload: { url: string; suggestedName?: string }) => Promise<{ ok: boolean; path?: string }>
-  getAutoSavePrefs?: () => Promise<{ enabled: boolean; dir: string }>
-  setAutoSavePrefs?: (payload: { enabled: boolean; dir: string }) => Promise<{ enabled: boolean; dir: string }>
+  autoSave?: (payload: { url: string; suggestedName?: string }) => Promise<AutoSaveOutcome>
+  getAutoSavePrefs?: () => Promise<AutoSaveSettings>
+  setAutoSavePrefs?: (payload: AutoSavePrefs) => Promise<AutoSaveSettings>
   pickSaveDir?: () => Promise<{ dir: string }>
 }
