@@ -5,9 +5,10 @@ import { fsyncDirectoryIfDurable } from "../durability";
 import { isJsonRecord } from "../jsonUtils";
 import { readJsonFile, renameSyncWithRetry, writeJsonFileAtomic } from "../jsonFile";
 import { logWarn } from "../logging/logger";
+import { getSettingsRoot } from "../settings/settingsRoot";
 import { createProductionRunRepository } from "./productionRunRepository";
 import { createProductionRunLock, inspectProductionRunLockFile } from "./productionRunLock";
-import { productionRunPaths } from "./productionRunPaths";
+import { productionRunPaths, productionRunsRoot } from "./productionRunPaths";
 import { createProductionRunRuntimeEnvelope } from "./productionRunRuntimeEnvelope";
 import { createRunOwnedGenerationSubmission } from "./generationSubmission";
 import { APP_EXECUTIONS_PROJECT_ID, assertPendingSpendIdentity, projectAppPendingSpendConfirm } from "./productionPendingSpend";
@@ -457,5 +458,55 @@ export function createSubmissionIntent(input: { root: string; scope: readonly st
     } catch (error) { logWarn("production-run", "submission-intent-record-result-failed", { intentId }, error); }
   }
 
-  return { read, current, observation, claim, submit, recordResult, intentId, projectRunOwner, claimProjectRun };
+  /** 这一单从头到尾说得清：每一次要么从没点过头，要么收了尾、而且知道对方收没收。有一次说不准、有挪开的坏记录，都不算。 */
+  function settledBefore(cutoff: number, attempts: readonly string[]): boolean {
+    if (attempts.some((runId) => fs.statSync(pathsOf(runId).dir).mtimeMs >= cutoff)) return false;
+    if (setAsideCount() > 0 || fs.existsSync(ownerFile) || !attempts.includes(issuedOperation() ?? attempts[0])) return false;
+    return attempts.every((runId) => {
+      const { run, damage } = readRecord(runId);
+      if (!run || damage || !(Date.parse(run.updatedAt) < cutoff)) return false;
+      if (run.status === "draft") return true;
+      return ["completed", "cancelled", "needs_attention"].includes(run.status)
+        && run.jobs.every((job) => { const seen = receipt(runId, job); return !seen.recordDamage && seen.accepted !== "unknown"; });
+    });
+  }
+  /** 有结局、又放过了期限的一单整份忘掉，下次再来就是新的一单。先挪走再删：半路断电，留下的也不会被读成「记录坏了」。 */
+  function forget(cutoff: number, attempts: readonly string[]): boolean {
+    if (!settledBefore(cutoff, attempts)) return false;
+    const lock = createProductionRunLock({ filePath: claims.lock, durability: "ephemeral" });
+    const lease = lock.acquire();
+    try {
+      // 拿到锁之前可能刚有人又发了一次。
+      if (!settledBefore(cutoff, attempts)) return false;
+      const leaving = path.join(claimDir, "forgotten");
+      fs.rmSync(leaving, { recursive: true, force: true });
+      fs.mkdirSync(leaving);
+      for (const runId of attempts) renameSyncWithRetry(pathsOf(runId).dir, path.join(leaving, runId));
+      for (const file of [claims.issued, claims.epoch, leaving]) fs.rmSync(file, { recursive: true, force: true });
+    } finally { lock.release(lease); }
+    if (!namesIn(claimDir).length) fs.rmdirSync(claimDir);
+    return true;
+  }
+
+  return { read, current, observation, claim, submit, recordResult, intentId, projectRunOwner, claimProjectRun, forget };
+}
+
+/** 不属于任何项目的单子（写字、试跑、查参考、拆片子……）都记在这里。 */
+export const appExecutionsRoot = () => path.join(getSettingsRoot(), "app-executions");
+const KEEP_SETTLED_MS = 30 * 24 * 60 * 60_000;
+
+/** 有结局的单子放够 30 天就清（留着的回答也一样）；说不准成没成的一直留着。一单一单来，中间都让一下。 */
+export async function forgetSettledAppOrders(root = appExecutionsRoot(), now = Date.now()): Promise<number> {
+  const orders = new Map<string, string[]>();
+  for (const runId of namesIn(productionRunsRoot(root)).sort()) {
+    const intentId = runId.replace(/-attempt-(?:r\d+-)?\d+$/, "");
+    orders.set(intentId, [...(orders.get(intentId) ?? []), runId]);
+  }
+  let forgotten = 0;
+  for (const [intentId, attempts] of orders) {
+    await new Promise<void>((resolve) => { setImmediate(resolve); });
+    try { if (createSubmissionIntent({ root, scope: [], operationId: intentId }).forget(now - KEEP_SETTLED_MS, attempts)) forgotten += 1; }
+    catch (error) { logWarn("production-run", "settled-order-not-forgotten", { intentId }, error); }
+  }
+  return forgotten;
 }

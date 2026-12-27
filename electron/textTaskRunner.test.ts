@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Model, Vendor } from "./catalog/types";
 import type { TaskRequest } from "./runtime";
 
@@ -108,14 +108,46 @@ describe("text image selection identity", () => {
   });
 });
 
-describe("点一次只发一次：谁也改不了", () => {
+describe("再发不再发只看原因，不看谁传了几次", () => {
   beforeEach(() => { mocks.callModelOnce.mockReset().mockResolvedValue(reply("t")); });
-  it.each([{}, { maxRetries: 2 }])("%o → 交给核心的重试次数都是 0", async (extras) => {
+  it.each([{}, { maxRetries: 2 }])("%o → 库自带的重试一直关着", async (extras) => {
     await executeTextTask({
       admission: oneAdmission(), vendor: { key: "v", baseUrlHint: "https://relay.example.test/v1" } as Vendor, model: { modelKey: "m" } as Model, apiKey: "k", kind: "image_to_prompt", taskId: "t",
       request: { kind: "image_to_prompt", prompt: "p", extras } as TaskRequest,
     });
     expect(mocks.callModelOnce.mock.calls[0][0].maxRetries).toBe(0);
+  });
+
+  describe("对方说太忙、要等一会儿", () => {
+    const fetchSpy = vi.fn<typeof globalThis.fetch>();
+    const busy = (seconds: string) => {
+      fetchSpy.mockReset().mockImplementation(async () => new Response(JSON.stringify({ error: { message: "slow down" } }), { status: 429, headers: { "retry-after": seconds } }));
+      vi.stubGlobal("fetch", fetchSpy);
+      // 真传输 + 真 HTTP 事实；只有「把响应念成一句话」由替身做。
+      mocks.callModelOnce.mockReset().mockImplementation(async (options: { fetch: typeof globalThis.fetch }) => {
+        const response = await options.fetch("https://relay.example.test/v1/chat/completions", { method: "POST" });
+        return { message: { role: "assistant", content: [], stopReason: "error", errorMessage: `${response.status}` } };
+      });
+    };
+    const send = (abortSignal?: AbortSignal) => executeTextTask({ admission: oneAdmission(), ...modelSelection("v", "m"), kind: "chat", taskId: "t",
+      request: { kind: "chat", prompt: "p", extras: { modelKey: "m" } }, ...(abortSignal ? { abortSignal } : {}) });
+    afterEach(() => { vi.unstubAllGlobals(); });
+
+    it("等的时候点停止：当场收尾，不再发", async () => {
+      busy("30");
+      const stop = new AbortController();
+      const sending = send(stop.signal);
+      await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalledOnce());
+      stop.abort();
+      await expect(sending).rejects.toMatchObject({ name: "AbortError" });
+      expect(fetchSpy).toHaveBeenCalledOnce();
+    });
+
+    it("要他等五分钟：不替他干等，直接把那句话给他看", async () => {
+      busy("300");
+      await expect(send()).rejects.toThrow("slow down");
+      expect(fetchSpy).toHaveBeenCalledOnce();
+    });
   });
 });
 

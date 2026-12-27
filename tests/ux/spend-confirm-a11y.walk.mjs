@@ -209,9 +209,8 @@ try {
   // 时间轴「快捷键」说明框：它自己就是那张教键盘的卡，此前偏偏不认 Esc。
   await clickOrFail(win.getByRole('button', { name: '预览', exact: true }).first(), '切到预览视图')
   await win.waitForTimeout(1200)
-  const shortcutsButton = win.getByRole('button', { name: /快捷键/ }).first()
-  await shortcutsButton.waitFor({ state: 'visible', timeout: 15_000 })
-  await shortcutsButton.click()
+  await clickOrFail(win.locator('[data-toolbar-item="more"]'), '时间轴「更多」')
+  await clickOrFail(win.getByRole('menuitem', { name: /快捷键/ }), '「更多」里的「快捷键」')
   const shortcuts = win.getByRole('dialog', { name: '快捷键' })
   const shortcutsProbe = await proveProbe(shortcuts, '时间轴快捷键说明框探针可测到')
   await expectVisible(shortcuts, '快捷键说明框可见')

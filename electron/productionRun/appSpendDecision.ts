@@ -1,12 +1,10 @@
 import { randomUUID } from "node:crypto";
-import path from "node:path";
 import { quoteFinalRequest, quoteSpendLine } from "../ai/onboarding/vendorPricePreview";
 import { localAssetUrl } from "../assets/assetPaths";
 import type { RunTaskFn } from "../capabilityCore/core";
 import { requestRendererDecision } from "../capabilityCore/rendererBridge";
 import { readCatalog } from "../catalog/catalogStore";
 import { desktopT } from "../i18n";
-import { getSettingsRoot } from "../settings/settingsRoot";
 import { fillApprovedRequest, type ApprovedRequest } from "../shared/canvas/approvedRequest";
 import { DECONSTRUCT_ASK_ABOVE_CALLS } from "../shared/canvas/shotTable";
 import { PROMPT_EXTRACTION_SPEND_INTENT } from "../shared/contracts/browserPromptExtraction";
@@ -17,7 +15,7 @@ import type { TaskRequest } from "../taskTypes";
 import type { PendingSpendConfirm } from "./productionPendingSpend";
 import { approvedRequestDigest } from "./runApprovedAdmission";
 import { ledgerShotPriceOf } from "./shotPricing";
-import { createSubmissionIntent, type AppSpendRequest, type AppSpendSource, type SubmissionIntentReceipt } from "./submissionIntent";
+import { appExecutionsRoot, createSubmissionIntent, type AppSpendRequest, type AppSpendSource, type SubmissionIntentReceipt } from "./submissionIntent";
 
 /** The Run owns the pending job. Only the price owner can classify a request as local. */
 export async function askForAppSpend(
@@ -139,7 +137,7 @@ export class AppTaskAlreadyClaimedError extends Error {
  * instead of "outcome unknown".
  */
 export const appIntent = (scope: readonly string[], operationId?: string) => createSubmissionIntent({
-  root: path.join(getSettingsRoot(), "app-executions"), scope, ...(operationId ? { operationId } : {}), networkTransport: "app-fetch",
+  root: appExecutionsRoot(), scope, ...(operationId ? { operationId } : {}), networkTransport: "app-fetch",
 });
 
 /** Browser, text and certification operations have caller-owned unique IDs. A replay never starts another attempt. */

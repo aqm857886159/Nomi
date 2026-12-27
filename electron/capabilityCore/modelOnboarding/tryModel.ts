@@ -7,9 +7,7 @@ import { selectTaskMapping, type ProfileKind } from "../../catalog/types";
 import type { ModelAvailability } from "../../shared/modelAvailability";
 import type { ProjectAgentApprovalPolicy } from "../../shared/agentCapabilities/capabilityApprovalPolicy";
 import { spendDecisionByPolicy } from "../../shared/agentCapabilities/directGenerationBrakes";
-import path from "node:path";
-import { getSettingsRoot } from "../../settings/settingsRoot";
-import { createSubmissionIntent, SubmissionDeclinedError, type SubmissionIntentReceipt } from "../../productionRun/submissionIntent";
+import { appExecutionsRoot, createSubmissionIntent, SubmissionDeclinedError, type SubmissionIntentReceipt } from "../../productionRun/submissionIntent";
 import { ProductionRunLockBusyError } from "../../productionRun/productionRunLock";
 import { endedBeforeAcceptance } from "../../shared/productionSubmissionActions";
 import { RendererUnavailableError } from "../rendererBridge";
@@ -189,7 +187,7 @@ export async function tryModel(
 ): Promise<OnboardingResult | OnboardingFailure> {
   const vendorKey = text(args.vendorKey);
   const modelKey = text(args.modelKey);
-  const intent = createSubmissionIntent({ root: path.join(getSettingsRoot(), "app-executions"), scope: ["model-trial", vendorKey, modelKey], networkTransport: "app-fetch" });
+  const intent = createSubmissionIntent({ root: appExecutionsRoot(), scope: ["model-trial", vendorKey, modelKey], networkTransport: "app-fetch" });
   const newAttemptOf = text(args.newAttemptOf);
   // 原单先于目录和参数校验回答：模型下架、卡改过都不影响核对它。判定只有共享认领那一份。
   const observed = intent.observation(newAttemptOf || undefined);

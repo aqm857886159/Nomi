@@ -39,7 +39,9 @@ function ensureIpc() {
  */
 export type CallerEntry = { from: "renderer" | "main"; test?: string; gap?: string };
 /** 调用方 = 进门姿势 + 请求形状 + 真入口。与 docs/plan/2026-10-21-text-tasks-to-pi-ai.md 普查表的编号一一对应。 */
-export type Caller = { id: string; door: "stream" | "one-shot"; kind: TaskRequest["kind"]; extras?: Record<string, unknown>; entry: CallerEntry };
+export type Caller = { id: string; door: "stream" | "one-shot"; kind: TaskRequest["kind"]; extras?: Record<string, unknown>; entry: CallerEntry;
+  /** 一批并着发的：对方说太忙也不自己再发，由他点重试。 */
+  resendTurnedAway?: false };
 const ENTRY_TEST = "electron/ai/textEntries.ipc.integration.test.ts";
 const DATA_PNG = `data:image/png;base64,${PNG.toString("base64")}`;
 export const CALLERS: readonly Caller[] = [
@@ -49,7 +51,7 @@ export const CALLERS: readonly Caller[] = [
   { id: "#3 提示词优化", door: "stream", kind: "prompt_refine", entry: { from: "renderer", test: ENTRY_TEST } },
   { id: "#4 提示词翻译", door: "stream", kind: "prompt_refine", entry: { from: "renderer", test: ENTRY_TEST } },
   { id: "#5 AI 起草脚本", door: "stream", kind: "prompt_refine", entry: { from: "renderer", test: ENTRY_TEST } },
-  { id: "#6 视频拆解读图", door: "one-shot", kind: "image_to_prompt",
+  { id: "#6 视频拆解读图", door: "one-shot", kind: "image_to_prompt", resendTurnedAway: false,
     extras: { temperature: 0.2, maxTokens: 1200, referenceImages: ["nomi-local://frame-1.png", "nomi-local://frame-2.png", "nomi-local://frame-3.png"] },
     entry: { from: "main", test: "electron/video/deconstructSpend.test.ts" } },
   { id: "#7 浏览器提取提示词", door: "one-shot", kind: "image_to_prompt", extras: { temperature: 0.35, maxTokens: 1600, referenceImages: [DATA_PNG] },
@@ -121,7 +123,7 @@ async function runOn(caller: Caller, server: Awaited<ReturnType<typeof upstream>
     try {
       // runtime.runTask 的文本分支 = executeTextTask（付费闸在它里面）；谁批的不在本测试范围，错误编码层（runTaskIpcGuard）是真的。
       const result = await runTaskIpcGuard({ vendor: key, request }, () => executeTextTask({
-        admission: oneAdmission(), ...selection, kind: caller.kind, request, taskId: `task-${seq}` }));
+        admission: oneAdmission(), ...selection, kind: caller.kind, request, taskId: `task-${seq}`, resendTurnedAway: caller.resendTurnedAway }));
       const text = textOf(result.raw);
       return { ok: true, text, deltas: "", error: "", cancelled: false, requests: server.requests.length, closedEarly: server.closedEarly };
     } catch (error) {

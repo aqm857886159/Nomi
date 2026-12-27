@@ -290,7 +290,7 @@ export async function buildProfileTaskResult(input: {
 export async function runTask(
   payload: unknown,
   admission: TaskAdmission,
-  options?: { beforeSend?: () => void | Promise<void>; idempotencyKey?: BoundIdempotencyKey },
+  options?: { beforeSend?: () => void | Promise<void>; idempotencyKey?: BoundIdempotencyKey; resendTurnedAway?: false },
 ): Promise<TaskResult> {
   const raw = payload as { vendor?: string; request?: TaskRequest };
   assertApprovedPayload(raw, admission);
@@ -300,7 +300,7 @@ export async function runTask(
 async function dispatchTask(
   raw: { vendor?: string; request?: TaskRequest },
   admission: TaskAdmission,
-  options?: { beforeSend?: () => void | Promise<void>; idempotencyKey?: BoundIdempotencyKey },
+  options?: Parameters<typeof runTask>[2],
 ): Promise<TaskResult> {
   const vendorKey = trim(raw.vendor);
   const request = raw.request;
@@ -421,7 +421,7 @@ async function dispatchTask(
     return normalized.result;
   }
 
-  if (wantedKind === "text") return executeTextTask({ admission, vendor, model, apiKey, kind, request, taskId });
+  if (wantedKind === "text") return executeTextTask({ admission, vendor, model, apiKey, kind, request, taskId, resendTurnedAway: options?.resendTurnedAway });
 
   // Machine code, not only the wording: the canvas wraps pre-network failures as submission_not_sent and the card classifier reads that first.
   if (wantedKind === "video") throw new Error(tagNomiError("model-config", "Model is not configured: no declared video route for this mode. Provide a documented create/query/result declaration before generating."));

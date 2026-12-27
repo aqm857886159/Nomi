@@ -20,8 +20,8 @@ try {
   const shots = [1, 2, 3, 4].map(index => ({ index, shotId: `selection-shot-${index}`, shotKind: 'image',
     durationSec: 5, anchorIds: [], prompt: `A bookshop window, shot ${index}`,
     modelKey: FIXTURE_APIMART_MODEL, modelVendor: FIXTURE_APIMART_VENDOR }))
-  // Shot 5 needs a reference card that has no picture yet.
-  shots.push({ ...shots[3], index: 5, shotId: 'selection-shot-5', anchorIds: ['shopkeeper'], prompt: 'The shopkeeper opens the door, shot 5' })
+  // Shot 5 names a reference card that has no picture yet.
+  shots.push({ ...shots[3], index: 5, shotId: 'selection-shot-5', anchorIds: ['shopkeeper'], prompt: 'Shopkeeper opens the door, shot 5' })
   const anchors = [{ id: 'shopkeeper', kind: 'character', name: 'Shopkeeper', description: 'Grey cardigan, round glasses', carrier: 'visual' }]
   await expect.poll(() => win.evaluate(() => typeof window.__nomiCapabilityApply)).toBe('function')
   const saved = await win.evaluate(({ projectId, documentId, designId, shots, anchors }) =>
