@@ -35,7 +35,13 @@ export const GATE_INPUTS = Object.freeze({
   // 主题与 Tailwind 令牌门岗：推送前仅在改动主题令牌/Tailwind 配置/基线时触发，全仓扫描由 Cloud CI Contracts 运行
   'check:tokens': { roots: ['src/theme'], exts: ['css', 'ts', 'tsx'], files: ['tailwind.config.ts', 'scripts/overlay-z-baseline.json'], entries: ['scripts/check-design-tokens.mjs'] },
   'check:vocabularies': { roots: ['src', 'electron'], exts: SOURCE_EXTS, files: ['scripts/vocabularies-baseline.json'], entries: ['scripts/check-vocabularies.mjs'] },
-  'check:controls': { roots: [], exts: [], files: ['scripts/control-copy-baseline.json', 'scripts/design-bypass-baseline.json', 'src/design/iconTiers.ts'], entries: ['scripts/check-control-contract.mjs'] },
+  // 对齐 check-control-contract 的界面入口和词典。只选门；按钮、文案等判定仍由原扫描器负责。
+  'check:controls': {
+    roots: [], exts: [],
+    files: ['scripts/control-copy-baseline.json', 'scripts/design-bypass-baseline.json', 'src/design/iconTiers.ts', 'docs/GLOSSARY.md'],
+    entries: ['scripts/check-control-contract.mjs'],
+    match: /^src\/(?!.*\.(?:test|spec)\.tsx?$)(?:.*\.tsx|i18n\/.*\.ts)$/,
+  },
   'test:temp-helper': { roots: ['scripts', 'tests'], exts: ['mjs', 'js', 'cjs', 'ts', 'mts', 'cts', 'tsx', 'jsx'], files: ['scripts/test-temp-bypass-baseline.json'], entries: ['scripts/check-test-temp-static.node-test.mjs', 'scripts/_test-temp.node-test.mjs'] },
   // 可见文案与测试抄文案：推送前仅在改动 i18n 词典/桌面文案/基线时触发，全仓扫描由 Cloud CI Contracts 运行
   'check:i18n-visible-text': { roots: ['src/i18n'], exts: ['ts', 'tsx'], files: ['scripts/i18n-electron-baseline.json', 'electron/desktopStrings.ts'], entries: ['scripts/check-i18n-visible-text.mjs'] },

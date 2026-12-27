@@ -82,7 +82,7 @@ const SCANNER_READS = {
   typecheck: ['src/a.ts', 'src/ui/A.tsx', 'electron/a.mts', 'electron/a.cts', 'tests/setup/a.ts', 'src/data.json', 'electron/tsconfig.pi.json', 'package.json', 'pnpm-lock.yaml', 'scripts/test-types-baseline.json', 'scripts/typecheck.mjs'],
   'check:tokens': ['src/theme/nomi-tokens.css', 'tailwind.config.ts', 'scripts/check-design-tokens.mjs', 'scripts/lib/colorMixHue.mjs', 'scripts/lib/scopedTokenScan.mjs', 'scripts/lib/overlayZScan.mjs', 'scripts/overlay-z-baseline.json', 'scripts/lib/gitPaths.mjs'],
   'check:vocabularies': ['src/a.ts', 'src/a.tsx', 'src/a.mts', 'src/a.cts', 'electron/b.cts', 'electron/b.mts', 'scripts/check-vocabularies.mjs', 'scripts/check-vocabularies-scan.mjs', 'scripts/vocabularies-baseline.json'],
-  'check:controls': ['scripts/check-control-contract.mjs', 'scripts/control-contract-copy.mjs', 'scripts/control-contract-discarded-commands.mjs', 'scripts/control-copy-baseline.json', 'scripts/design-bypass-baseline.json', 'scripts/lib/designBypassScan.mjs', 'src/design/iconTiers.ts'],
+  'check:controls': ['src/workbench/ai/v4/AgentPanelV4Row.tsx', 'src/i18n/locales/agentResident.ts', 'docs/GLOSSARY.md', 'scripts/check-control-contract.mjs', 'scripts/control-contract-copy.mjs', 'scripts/control-contract-discarded-commands.mjs', 'scripts/control-copy-baseline.json', 'scripts/design-bypass-baseline.json', 'scripts/lib/designBypassScan.mjs', 'src/design/iconTiers.ts'],
   'test:temp-helper': ['scripts/x.node-test.mjs', 'tests/ux/y.walk.mjs', 'tests/ux/z.probe.mjs', 'tests/ux/_helper.mjs', 'tests/agent-runtime/a.test.mts', 'scripts/b.test.cjs', 'tests/ux/c.tsx', 'scripts/check-test-temp-static.node-test.mjs', 'scripts/_test-temp.node-test.mjs', 'scripts/_test-temp.mjs', 'scripts/lib/systemTempScan.mjs', 'scripts/test-temp-bypass-baseline.json'],
   'check:i18n-visible-text': ['src/i18n/locales/zh.ts', 'electron/desktopStrings.ts', 'scripts/i18n-electron-baseline.json', 'scripts/check-i18n-visible-text.mjs'],
   'check:concept-owners': ['docs/fixes/2026-12-17-x.root-cause.json', 'docs/engineering/concept-owners/canvas.view.json', 'scripts/check-concept-owners.mjs', 'scripts/check-rule-aliases.mjs'],
@@ -277,6 +277,20 @@ test('草稿也在本机拦等待与越层引用，纯文档不排全库扫描',
   assert.equal(useChangedWaits([unit]), true)
   assert.ok(selectGates([unit]).includes(waits))
   assert.ok(names(null).includes(boundaries))
+})
+
+test('真实控件路径和改名在草稿与正式推送都检查，测试替身和无关改动不触发', () => {
+  const row = 'src/workbench/ai/v4/AgentPanelV4Row.tsx'
+  const gate = 'check:controls'
+  for (const pick of [selectDraftGates, selectGates]) {
+    for (const files of [null, [row], [row.replaceAll('/', '\\')], ['docs/old.md', row], [row, 'docs/old.md'],
+      ['src/i18n/locales/agentResident.ts'], ['scripts/lib/designBypassScan.mjs'], ['docs/GLOSSARY.md']]) {
+      assert.ok(pick(files).includes(gate), JSON.stringify(files))
+    }
+    for (const files of [[], ['docs/guide.md'], ['src/row.test.tsx'], ['src/a.spec.tsx'], ['electron/storage.ts'], ['src/x.css']]) {
+      assert.ok(!pick(files).includes(gate), JSON.stringify(files))
+    }
+  }
 })
 
 test('check:boundaries 按改动路径选择，删除和跨目录改名看旧路径，未知差异保守全开', () => {

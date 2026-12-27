@@ -72,7 +72,7 @@ export const PRE_PUSH_GATES = Object.freeze([
   // 2026-11-23 T-8 与 2026-11-28 SM-gates-B2 收口：纯语法 / 模块边门岗已迁入 eslint.config.mjs 与 .dependency-cruiser.mjs，推送前由 lint:changed 覆盖。
   { name: 'check:tokens', when: (files) => touchesGateInputs('check:tokens', files) },
   { name: 'check:vocabularies', when: (files) => touchesGateInputs('check:vocabularies', files) },
-  { name: 'check:controls', when: (files) => touchesGateInputs('check:controls', files) },
+  { name: 'check:controls', docsToo: true, when: (files) => touchesGateInputs('check:controls', files) },
   { name: 'check:store-lifetime', when: (files) => touchesGateInputs('check:store-lifetime', files) },
   { name: 'check:icon-semantics', when: (files) => touchesGateInputs('check:icon-semantics', files) },
   { name: 'check:error-registries', when: (files) => touchesGateInputs('check:error-registries', files) },
@@ -120,7 +120,9 @@ export function useChangedWaits(files) {
 export function selectDraftGates(files) {
   const selected = [...DRAFT_GATES]
   if (files === null || files.some(isWaitTestPath) || !useChangedWaits(files)) selected.push('check:test-waits')
-  if (files === null || touchesGateInputs('check:boundaries', files)) selected.push('check:boundaries')
+  for (const name of ['check:boundaries', 'check:controls']) {
+    if (files === null || touchesGateInputs(name, files)) selected.push(name)
+  }
   return selected
 }
 
