@@ -355,7 +355,7 @@
     {
       "id": "entry.library-start-cards",
       "artboard": "O0-library",
-      "label": "三张起始卡（06-12 起始页布局不动）：主卡在时「新建空白项目」从深色降成普通卡（一屏一个主动作，§1.8 规则 1），连好后恢复深色；第三张第一次进来叫「看 Nomi 怎么出片」（生产按 journeyTourSeen 二选一，看过才叫「重看一遍引导」；r5d 背景误画成后者）",
+      "label": "三张起始卡（「新建空白项目」2026-12-27 从第一张挪到最后一张，别的布局不动）：主卡在时「新建空白项目」从深色降成普通卡（一屏一个主动作，§1.8 规则 1），连好后恢复深色；第三张第一次进来叫「看 Nomi 怎么出片」（生产按 journeyTourSeen 二选一，看过才叫「重看一遍引导」；r5d 背景误画成后者）",
       "change": "changed",
       "states": [
         "dark",
@@ -366,6 +366,11 @@
       "anchor": "未定",
       "status": "implemented",
       "owner": "S7b 首屏主卡与大页（主卡）",
+      "userDecision": {
+        "quote": "简单，你把那个左边那个上传放到最右边，以后也这样，就是那些东西应该往右侧放，这个应该是一个通用规则。",
+        "date": "2026-12-27",
+        "supersedes": "「新建空白项目」排第一张"
+      },
       "assertions": ["board:Onboarding/entry.library-start-cards"]
     },
     {
