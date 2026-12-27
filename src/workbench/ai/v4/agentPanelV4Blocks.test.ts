@@ -790,6 +790,31 @@ describe('thinking disclosure boundary', () => {
 })
 
 // 真实测试 ④（C5）：「这次改动覆盖了你在镜头 2 的手调，可撤销」由宿主确定性给出，画在流水行外面——
+describe('面板顶上是助手的头，左上角一直是 Nomi', () => {
+  const said = [{ kind: 'assistant' as const, text: '好了。', status: 'complete' as const }]
+  const header = (props: Partial<React.ComponentProps<typeof AgentPanelV4Panel>>): string =>
+    html(el(AgentPanelV4Panel, { slotHandlers: NO_HANDLERS, context: usage, flow: said, ...props })).match(/<header[\s\S]*?<\/header>/)![0]
+
+  it.each(['idle', 'running', 'needs-confirm', 'done', 'failed'] as const)('%s：一个纸人的头，没有数字、没有别的脸', (status) => {
+    const markup = header({ persona: { status, pendingCount: status === 'needs-confirm' ? 12 : 0, face: status === 'needs-confirm' ? 'idle' : status } })
+    expect(markup.match(/data-nomi-agent-face=/g)).toHaveLength(1)
+    expect(markup).toContain('data-nomi-brand-place="panelHeader"')
+    expect(markup).toContain(`data-nomi-agent-face="${status}"`)
+    // 读得出来的第一个字就是 Nomi：头上不再挂数字。
+    expect(markup.replace(/<[^>]*>/g, '').startsWith('Nomi')).toBe(true)
+  })
+
+  it.each(['Gemini 4 Neon', 'Claude', 'Codex'])('用 %s 说话时，左上角还是 Nomi 的名字和头', (modelLabel) => {
+    expect(header({ composer: { modelLabel } })).toBe(header({}))
+  })
+
+  it.each(['idle', 'running'] as const)('头换了样子，发送和停止照常在（%s）', (mode) => {
+    const markup = html(el(AgentPanelV4Panel, { slotHandlers: NO_HANDLERS, context: usage, flow: said, composer: { mode, value: '改短一点' }, persona: { status: 'failed', pendingCount: 0, face: 'failed' } }))
+    expect(markup.match(/data-v4-control="send"/g)).toHaveLength(1)
+    expect(markup).not.toMatch(/data-v4-control="send"[^>]*disabled/)
+  })
+})
+
 // 过程行收起时，里面那条收据看不见，这句话也不能跟着藏起来。
 it('the host notice on a receipt shows even when its process row is collapsed', () => {
   const noted: ToolReceipt = { label: '3D 预演', action: 'canvas', status: 'output-available', toolCallId: 'call-2', notice: '这次改动覆盖了你在镜头 2 的手调，可撤销' }

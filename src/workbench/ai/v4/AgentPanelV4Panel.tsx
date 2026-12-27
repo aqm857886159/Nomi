@@ -578,16 +578,19 @@ export function AgentPanelV4Panel({
               {flowTail}
             </div>
           </div>
-          {/* 往上翻着读时才出现（ConversationJumpToLatest 板）：点一下回到最新一条并接着跟；回到底就消失。 */}
+          {/* 往上翻着读时才出现（ConversationJumpToLatest 板）：点一下回到最新一条并接着跟；回到底就消失。
+              字在它上面就淡出去，按钮不压字；右边让出滚动条。 */}
           {stick.isAtBottom ? null : (
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 mr-2.5 flex justify-center bg-gradient-to-t from-nomi-paper from-70% to-transparent pb-2 pt-5" data-v4-jump-strip="">
             <WorkbenchIconButton
               size="sm"
               icon={<IconArrowDown />}
               label={t('agentPanelV4.jumpToLatest')}
               onClick={() => void scrollToBottom('instant')}
-              className="absolute bottom-2 left-1/2 -translate-x-1/2 rounded-full border border-nomi-line bg-nomi-paper text-nomi-ink-60 shadow-nomi-sm hover:bg-nomi-paper hover:text-nomi-ink"
+              className="pointer-events-auto rounded-full border border-nomi-line bg-nomi-paper text-nomi-ink-60 shadow-nomi-sm hover:bg-nomi-paper hover:text-nomi-ink"
               data-v4-control="jump-latest"
             />
+            </div>
           )}
         </div>
         <V4InterventionSlot

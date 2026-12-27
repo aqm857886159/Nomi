@@ -118,7 +118,7 @@ function makeComponents(compact: boolean, profile: MarkdownProfile | undefined, 
     p: ({ node: _n, ...p }) => <p className={`${bodyText} ${pMy}`} {...p} />,
     ul: ({ node: _n, className, ...p }) => {
       const isTask = /contains-task-list/.test(className || '')
-      return <ul className={`${isTask ? 'list-none pl-5' : 'list-disc pl-5'} ${pMy} ${bodyText}`} {...p} />
+      return <ul className={`${isTask ? 'list-none pl-5' : `list-disc pl-5 ${answer ? 'marker:text-micro marker:text-nomi-ink-40' : ''}`} ${pMy} ${bodyText}`} {...p} />
     },
     ol: ({ node: _n, ...p }) => <ol className={`list-decimal pl-5 ${pMy} ${bodyText}`} {...p} />,
     li: ({ node: _n, className, ...p }) => <li className={`${answer ? 'my-1' : 'my-0.5'} ${/task-list-item/.test(className || '') ? 'list-none' : ''}`.trim()} {...p} />,
