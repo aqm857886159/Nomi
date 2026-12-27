@@ -4,7 +4,6 @@ import { reportCanvasFeedback } from '../components/canvasFeedback'
 import { releaseUnknownSubmission, synchronizeCanvasOpenRuns } from '../../production/releaseUnknownSubmission'
 import { isGenerationNodeBusy, normalizeCanvasBatchConcurrency } from '../components/canvasProductionScope'
 import type { GenerationCanvasEdge, GenerationCanvasNode, GenerationNodeResult } from '../model/generationCanvasTypes'
-import { getDesktopBridge } from '../../../desktop/bridge'
 import { logRendererWarn } from '../../../desktop/rendererLog'
 import { getGenerationNodeExecutionKind } from '../model/generationNodeKinds'
 import type { TaskCancelRoute } from '../model/taskCancelRoute'
@@ -24,6 +23,7 @@ import { semanticCanvasNodeSnapshotFromGraph } from '../../../../electron/shared
 import { confirmGenerationResend, confirmGenerationSpend, generationSpendsCredits, spendConfirmationRequirement, generationNodeLedger, spendCostKind, describeGenerationCost, generationCostContextForNode, withGenerationEtaStats, type SpendInitiator } from '../spend/spendConfirm'
 import { generationNodeExecutor, type GenerationNodeExecutor } from './generationNodeExecutor'
 import { sendPromptSuffix } from './canvasNodeTask'
+import { autoSaveGenerated } from './autoSaveGenerated'
 import { trackActiveCanvasRun } from './nodeSubmitInFlight'
 import { requiresResendConfirmation } from '../../../../electron/shared/generationFailureDetect'
 import { classifyGenerationError, isOpenGenerationRefusal } from '../../observability/classifyError'
@@ -271,17 +271,7 @@ export async function runGenerationNode(
     for (const result of results) {
       landedInOpenProject = await deliverOwnOutcome({ kind: 'result', result, runId: run.id, ...(mediaDimensions ? { mediaDimensions } : {}) })
     }
-    const title = (initialNode.title || '').trim()
-    for (const result of results) {
-      // 自动另存（集中设置页开启时）：新生成的图/视频静默复制一份到用户目录（每张都存）。fire-and-forget——不 await
-      // （不拖慢生成收尾）、失败不冒泡（best-effort 全在主进程侧，关着/没设目录/失败都静默）。只对新生成，
-      // 找回(recoverTaskActions)不触发、避免重复另存。
-      if ((result.type === 'image' || result.type === 'video') && (result.url || '').trim()) {
-        void getDesktopBridge()
-          ?.assets?.autoSave?.({ url: result.url as string, suggestedName: title || undefined })
-          .catch(() => undefined)
-      }
-    }
+    autoSaveGenerated(results, (initialNode.title || '').trim())
     // 批量重生成也要走回填闸（与单发路径同款）：位置不变、clip 换新产物 URL；无引用时 no-op。
     // 只有这张图就是当前图才对账（D7）：比它新的运行已经成功时，它只进了版本历史，时间轴不动。
     const latest = results[results.length - 1]!

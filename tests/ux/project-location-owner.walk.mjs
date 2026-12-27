@@ -11,6 +11,7 @@
 //   6. 「打开已有文件夹」选进 Nomi 自己的应用数据目录：被拒，文案说清是哪类目录；
 //   7. 设置把新项目默认位置改到应用数据目录：被拒，原设置不变，那一行是危险色；
 //   7b. 设置把新项目默认位置换成一个正常文件夹：写进设置，之后新建的项目落在那里；
+//   7c. 同一页的自动另存：默认关，打开时先选文件夹，关掉设置再打开还是开着；文件夹被删了要说出来；
 //   8. 老用户（0.24.0 已经把默认位置设在应用目录里）点新建项目：被拒，指向「设置 → 文件与保存」，什么都不建。
 // 第 2、3 步的「找不到」卡（第二轮起）：名字下面一直写着「找不到文件夹」（不用悬停），不挂同步角标，右下角没有打开文件夹的钮。
 //
@@ -351,6 +352,28 @@ try {
   await expect(feedback, '设置：换成功后，上一次被拒的那行字清掉了').toBeEmpty()
   check('设置：新位置写进了设置文件', JSON.parse(fs.readFileSync(path.join(settingsDir, 'project-location.json'), 'utf8')).projectsRoot === normalDefault)
   await snap(win, '07b-settings-default-location-changed')
+
+  // ── 同一页的自动另存：默认关 → 打开时先选文件夹 → 文件夹没了要说出来 ─────────
+  const autoSave = settings.locator('[data-settings-section="auto-save"]')
+  const autoSaveSwitch = autoSave.getByRole('switch', { name: uiText(locale, 'settings.autoSave.switch'), exact: true })
+  const autoSaveProblem = autoSave.locator('[data-auto-save-problem]')
+  const autoSavePrefs = () => JSON.parse(fs.readFileSync(path.join(settingsDir, 'download-prefs.json'), 'utf8'))
+  const copiesDir = path.join(diskDir, tag === 'en' ? 'Copies' : '另存')
+  fs.mkdirSync(copiesDir)
+  await expect(autoSaveSwitch, '自动另存：默认关').not.toBeChecked()
+  await answerNextFolderPicker(app, copiesDir)
+  await clickOrFail(autoSave.locator('.mantine-Switch-track'), '设置：打开自动另存')
+  await expect(autoSaveSwitch, '自动另存：选好文件夹就开了').toBeChecked()
+  await expect(autoSave.locator('[data-auto-save-path]'), '自动另存：写着存到哪').toHaveText(copiesDir)
+  check('自动另存：写进了设置文件', autoSavePrefs().autoSaveEnabled === true && autoSavePrefs().autoSaveDir === copiesDir, JSON.stringify(autoSavePrefs()))
+  await expect(autoSaveProblem, '自动另存：文件夹在，没有别的话').toHaveCount(0)
+  await snap(win, '07b2-settings-auto-save-on')
+  await closeSettings(win, '关设置')
+  fs.rmSync(copiesDir, { recursive: true })
+  await openSettings(win, { tab: 'file', label: '再打开设置 → 文件与保存' })
+  await expect(autoSaveSwitch, '自动另存：再打开还是开着').toBeChecked()
+  await expect(autoSaveProblem, '自动另存：文件夹没了，说出来').toHaveText(uiText(locale, 'settings.autoSave.folderMissing'))
+  await snap(win, '07b3-settings-auto-save-folder-missing')
   await closeSettings(win, '关设置')
   const idsBeforeNormalCreate = new Set(registry().map((entry) => entry.id))
   await clickOrFail(newProjectEntry(win), '项目库：新建项目（落在换过的默认位置）')

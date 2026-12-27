@@ -135,7 +135,6 @@ describe('settings dialog structure', () => {
     expect(projectLocationSource).toContain('aria-live="polite"')
     expect(projectLocationSource).toContain('https://www.verysync.com/')
     expect(projectLocationSource).toContain('https://www.jianguoyun.com/s/downloads')
-    expect(settingsSource).not.toContain('settings.file.autoSave')
   })
 
   // 2026-10-29：位置落在 Nomi 自己的目录里（升级 / 卸载会清掉）、位置不存在（检查与「打开位置」不再替用户建）

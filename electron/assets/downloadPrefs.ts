@@ -4,6 +4,7 @@
 import path from "node:path";
 import { ensureDir, getSettingsRoot } from "../runtimePaths";
 import { readConfigFileOrDefault, writeConfigFileAtomic } from "../configFileStore";
+import type { AutoSavePrefs } from "../shared/contracts/autoSave";
 
 const PREFS_FILE = "download-prefs.json";
 
@@ -18,14 +19,10 @@ function readPrefs(): DownloadPrefs {
   return prefs && typeof prefs === "object" ? prefs : {};
 }
 
-/** merge 写：同一份 JSON 同时存 lastDir 与自动另存字段，改一处绝不覆盖另一处。best-effort。 */
+/** merge 写：同一份 JSON 同时存 lastDir 与自动另存字段，改一处绝不覆盖另一处。写不进就抛，由调用方决定要不要说。 */
 function writePrefs(patch: DownloadPrefs): void {
-  try {
-    ensureDir(getSettingsRoot());
-    writeConfigFileAtomic(prefsPath(), { ...readPrefs(), ...patch });
-  } catch {
-    /* 写失败只是下次回退默认，不影响本次操作 */
-  }
+  ensureDir(getSettingsRoot());
+  writeConfigFileAtomic(prefsPath(), { ...readPrefs(), ...patch });
 }
 
 export function getLastDownloadDir(): string {
@@ -36,10 +33,12 @@ export function getLastDownloadDir(): string {
 export function rememberDownloadDir(dir: string): void {
   const trimmed = String(dir || "").trim();
   if (!trimmed) return;
-  writePrefs({ lastDir: trimmed });
+  try {
+    writePrefs({ lastDir: trimmed });
+  } catch {
+    /* 没记住只是下次回退到系统下载夹，这次下载已经好了 */
+  }
 }
-
-export type AutoSavePrefs = { enabled: boolean; dir: string };
 
 /** 自动另存偏好：默认关、目录空。enabled 严格布尔（缺省/脏值 → false，绝不误开自动写盘）。 */
 export function getAutoSavePrefs(): AutoSavePrefs {
@@ -50,6 +49,7 @@ export function getAutoSavePrefs(): AutoSavePrefs {
   };
 }
 
+/** 这是用户亲手拨的开关：写不进就抛，设置页要如实说「没改成」。 */
 export function setAutoSavePrefs(next: AutoSavePrefs): void {
   writePrefs({ autoSaveEnabled: Boolean(next.enabled), autoSaveDir: String(next.dir || "").trim() });
 }
