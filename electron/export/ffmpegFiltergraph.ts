@@ -206,7 +206,7 @@ function collectReferencedClips(manifest: NomiRenderManifestV1): ResolvedClip[] 
  * timeline keeps clips contiguous and stores transitions as metadata, so the
  * exporter must reject ambiguous pairs instead of guessing across tracks.
  */
-function collectVisualTransitionGroups(
+export function collectVisualTransitionGroups(
   transitions: NomiRenderTransition[] | undefined,
   visualClips: ResolvedClip[],
   fps: number,

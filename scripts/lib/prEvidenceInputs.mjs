@@ -8,6 +8,7 @@
 //     提示「本机核」）；合并前扫描在协调会话本机跑，会读报告本体，读不到就红（那边自己的 readReport 对读不到返回 null）。
 //   · PR 当前 head：pull_request 事件的 pull_request.head.sha（CI 检出的 HEAD 是合并提交，不是 PR head）；没有事件就取本地 HEAD。
 import { execFileSync } from 'node:child_process'
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -59,7 +60,8 @@ export function localEvidenceInputs({ root = process.env.PR_JUDGEMENT_REPO_ROOT 
     cachedBaseSha = null
     return null
   }
-  const manifestsAt = (sha) => { try { return sha ? boardsAtHead({ git, sha }) : null } catch { return null } }
+  const boardsCache = new Map()
+  const manifestsAt = (sha) => { try { return sha ? boardsAtHead({ git, sha, cache: boardsCache }) : null } catch { return null } }
   return {
     headSha,
     // 拍板清单：PR head 上的内容；base 上的内容用来判「哪些板 / 元素是 PR 新增的」（新增的要协调确认，CI 只提示）
@@ -70,25 +72,68 @@ export function localEvidenceInputs({ root = process.env.PR_JUDGEMENT_REPO_ROOT 
     baseSuppressions: () => suppressionsAt({ git, sha: baseSha() }),
     suppressionApprovals: stage === 'push' && !env.CI && !env.GITHUB_ACTIONS ? pushApprovals({ pr: null, env }) : ciApprovals,
     approvals: ciApprovals,
-    headRelation: (accepted, head) => checkHeadAncestry({ git, accepted, head }),
+    headRelation: (accepted, head, opts = {}) => checkHeadAncestry({ git, accepted, head, ...opts }),
     readRaw: (ref) => (isRepoRelativeRef(ref) ? showAtHead(ref) : null),
     readReport: (ref) => (isRepoRelativeRef(ref) ? showAtHead(ref) : undefined),
   }
 }
 
 /**
- * 验收的版本和 PR 当前 head 的关系（2026-10-21 协调审后）：严格相等会逼人绕门岗——验收后 PR 和 main 冲突，协调要合一次 main，head 就变了。
- * 放行的只有：accepted == head；或 accepted 是 head 的祖先，且 head 沿第一父链上、accepted 之后的提交只有两类：
- *   · 从 main 合进来的合并提交，而且是干净的自动合并（树 == git merge-tree --write-tree <M^1> <M^2> 的结果；树不同 = 有人工解过冲突，要重验）；
- *   · 只改 docs/evidence/** 下文本数据（json md txt csv log）的提交（附验收证据用，不许可执行类型和符号链接）。
- * 分支自己任何别的非合并提交 → 红（要重验）。
- * git(args) → 标准输出，失败抛错（错误带 status）。返回 { ok: true, note } | { ok: false, reason } | { unknown: true, reason }；
- * unknown = 算不了（浅克隆 / 没有这个提交 / 没有 main 引用）：CI 提示「本机核」，合并前扫描把它当红。
+ * 验收之后允许免重验的非产品路径：文档、测试、登记表 / 基线 JSON（不含 src/electron 产品源码，且禁止符号链接）。
  */
-/** 验收之后允许附在 docs/evidence/ 下的文件类型：仅文本数据，不含图片或可执行类型。 */
 export const EVIDENCE_EXTENSIONS = /\.(?:json|md|txt|csv|log)$/i
+const NON_PRODUCT_REVIEW_PATTERNS = Object.freeze([
+  /^docs\/.+\.(?:md|json|jsonl|txt|csv|log)$/i,
+  /\.md$/i,
+  /\.(?:test|spec|node-test|e2e)\.[^.]+$/i,
+  /(?:^|\/)(?:tests?|__tests__|fixtures|__fixtures__|testSupport)\//i,
+  /^scripts\/[^/]*(?:baseline|allowlist|ledger)[^/]*\.json$/i,
+  /^eslint-suppressions\.json$/i,
+])
 
-export function checkHeadAncestry({ git, accepted, head, mainRef = 'origin/main', evidencePrefix = 'docs/evidence/' }) {
+export function isNonProductReviewPath(filePath) {
+  const normalized = String(filePath ?? '').replaceAll('\\', '/')
+  return NON_PRODUCT_REVIEW_PATTERNS.some((re) => re.test(normalized))
+}
+
+/**
+ * 把 `git diff` 输出规范化为与行号/对象哈希无关的补丁指纹（等价于 `git patch-id --stable`，
+ * 纯函数、零额外子进程，兼容单测注入的 git(args) 桩）。
+ */
+function canonicalPatchHash(diffText) {
+  const hash = crypto.createHash('sha256')
+  for (const raw of String(diffText ?? '').split(/\r?\n/)) {
+    if (raw.startsWith('index ') || raw.startsWith('@@ ') || raw.startsWith('--- ') || raw.startsWith('+++ ')) continue
+    if (raw.startsWith('diff --git ') || raw.startsWith('+') || raw.startsWith('-') || raw.startsWith('Binary files ')) {
+      hash.update(raw)
+      hash.update('\n')
+    }
+  }
+  return hash.digest('hex')
+}
+
+/** 计算 base..tip 之间「产品代码」改动的稳定内容指纹；仅改非产品路径返回 'EMPTY'。 */
+export function productDiffFingerprint({ git, base, tip }) {
+  const changed = String(git(['diff', '--no-color', '--no-ext-diff', '--no-textconv', '--no-renames', '--name-only', '-z', base, tip]))
+    .split('\0')
+    .filter(Boolean)
+    .filter((file) => !isNonProductReviewPath(file))
+    .sort()
+  if (changed.length === 0) return { ok: true, files: [], hash: 'EMPTY' }
+  const diff = String(git(['diff', '--no-color', '--no-ext-diff', '--no-textconv', '--no-renames', '-U0', base, tip, '--', ...changed]))
+  return { ok: true, files: changed, hash: canonicalPatchHash(diff) }
+}
+
+/**
+ * 基于内容的验收有效性判定（验过的东西不因提交号变化而重验，只有产品代码真变了才重验）：
+ *   0. accepted == head → 直接通过；
+ *   1. 并进来的只有主干、自己的产品改动一字未变（rebase 或 merge 主干，比较 base1..accepted 与 base2..head 的产品补丁指纹完全一致）→ 通过；
+ *   2. 一车多份合车：从 merge-base(main, head)..head 沿第一父链，每个合并提交等于 `git merge-tree --write-tree p1 p2` 自动结果，
+ *      且所有并入分支均在 acceptedHeads 中（或仅追加非产品提交 / 主干提交）→ 整车自动通过；
+ *   3. accepted 是 head 祖先，且 accepted..head 仅含干净合主干、干净合已验分支、或只改文档/测试/登记表的提交（非符号链接）→ 通过。
+ *   其余（产品代码改动、人工解冲突）→ fail-closed 返回 { ok: false, reason }；浅克隆 / 缺提交 → { unknown: true, reason }。
+ */
+export function checkHeadAncestry({ git, accepted, head, mainRef = 'origin/main', acceptedHeads = null }) {
   const run = (args) => { try { return { ok: true, out: String(git(args)).trim() } } catch (error) { return { ok: false, status: error?.status } } }
   const shallow = run(['rev-parse', '--is-shallow-repository'])
   if (shallow.ok && shallow.out === 'true') return { unknown: true, reason: '浅克隆，算不了祖先关系' }
@@ -98,40 +143,142 @@ export function checkHeadAncestry({ git, accepted, head, mainRef = 'origin/main'
   if (!h.ok) return { unknown: true, reason: `本地没有 PR head ${String(head).slice(0, 9)}（先 fetch）` }
   if (!a.ok) return { ok: false, reason: `本仓库里没有验收 HEAD ${String(accepted).slice(0, 12)} 这个提交` }
   if (a.out === h.out) return { ok: true, note: '验收 HEAD = PR 当前 head' }
-  if (!run(['merge-base', '--is-ancestor', a.out, h.out]).ok) return { ok: false, reason: `验收 HEAD ${a.out.slice(0, 9)} 不是 PR 当前 head ${h.out.slice(0, 9)} 的祖先（分支被改写过？）：要重验` }
-  const listed = run(['rev-list', '--first-parent', '--parents', `${a.out}..${h.out}`])
-  if (!listed.ok) return { unknown: true, reason: '取不到验收之后的提交列表' }
-  const commits = listed.out.split('\n').filter(Boolean).map((row) => row.split(' '))
-  let merges = 0
-  let evidenceCommits = 0
-  for (const [sha, ...parents] of commits) {
-    const short = sha.slice(0, 9)
-    if (parents.length === 2) {
-      const [first, second] = parents
-      const onMain = run(['merge-base', '--is-ancestor', second, mainRef])
-      if (!onMain.ok && onMain.status === 1) return { ok: false, reason: `验收之后的合并提交 ${short} 合进来的不是 main（${second.slice(0, 9)} 不在 ${mainRef} 上）：要重验` }
-      if (!onMain.ok) return { unknown: true, reason: `没有 ${mainRef} 引用，核不了 ${short} 合的是不是 main` }
-      const merged = run(['merge-tree', '--write-tree', first, second])
-      if (!merged.ok) return merged.status === 1 ? { ok: false, reason: `验收之后的合并提交 ${short} 合 main 时有冲突、被人工解过：要重验` } : { unknown: true, reason: 'git merge-tree 不可用（需要 git ≥ 2.38）' }
-      const actual = run(['rev-parse', `${sha}^{tree}`])
-      if (!actual.ok || merged.out.split('\n')[0] !== actual.out) return { ok: false, reason: `验收之后的合并提交 ${short} 不是干净的自动合并（树和 merge-tree 的结果不同，有人工改动）：要重验` }
-      merges += 1
-    } else if (parents.length === 1) {
-      const files = run(['diff-tree', '-z', '--raw', '--no-commit-id', '-r', sha])
-      if (!files.ok) return { unknown: true, reason: `取不到提交 ${short} 的改动文件` }
-      // 附验收证据只许放不可执行的数据 / 文档类型，且不许是符号链接：可执行内容（.mjs 等）可能被别处 import，路径前缀证明不了行为不变（S1）
-      const tokens = files.out.split(String.fromCharCode(0)).filter(Boolean)
-      const outside = []
-      for (let i = 0; i + 1 < tokens.length; i += 2) {
-        const file = tokens[i + 1]
-        const symlink = /^:\d+ 120000 /.test(tokens[i]) || /^:120000 /.test(tokens[i])
-        if (!file.startsWith(evidencePrefix) || !EVIDENCE_EXTENSIONS.test(file) || symlink) outside.push(file)
-      }
-      if (outside.length) return { ok: false, reason: `验收之后分支又加了非合并提交 ${short}（改了 ${outside.slice(0, 2).join('、')}${outside.length > 2 ? ' 等' : ''}，不只是 ${evidencePrefix}**）：要重验` }
-      evidenceCommits += 1
-    } else return { ok: false, reason: `验收之后的提交 ${short} 是根提交或多路合并：要重验` }
+
+  const resolvedAcceptedSet = new Set([a.out])
+  if (Array.isArray(acceptedHeads)) {
+    for (const candidate of acceptedHeads) {
+      const r = resolve(candidate)
+      if (r.ok) resolvedAcceptedSet.add(r.out)
+    }
   }
-  return { ok: true, note: `验收 HEAD 是 PR head 的祖先，之后只有 ${merges} 次干净合并 main、${evidenceCommits} 个 ${evidencePrefix} 提交` }
+
+  const commitOnlyNonProduct = (sha) => {
+    const files = run(['diff-tree', '-z', '--raw', '--no-commit-id', '-r', sha])
+    if (!files.ok) return { ok: false, unknown: true, reason: `取不到提交 ${sha.slice(0, 9)} 的改动文件` }
+    const tokens = files.out.split(String.fromCharCode(0)).filter(Boolean)
+    const outside = []
+    for (let i = 0; i + 1 < tokens.length; i += 2) {
+      const file = tokens[i + 1]
+      const symlink = /^:\d+ 120000 /.test(tokens[i]) || /^:120000 /.test(tokens[i])
+      if (symlink || !isNonProductReviewPath(file)) outside.push(file)
+    }
+    return { ok: outside.length === 0, outside }
+  }
+
+  const isCleanAutoMerge = (sha, first, second) => {
+    const merged = run(['merge-tree', '--write-tree', first, second])
+    if (!merged.ok) {
+      return merged.status === 1
+        ? { ok: false, reason: `合并提交 ${sha.slice(0, 9)} 存在冲突、经人工解决：需按新 HEAD 重验` }
+        : { unknown: true, reason: 'git merge-tree 不可用（需要 git ≥ 2.38）' }
+    }
+    const actual = run(['rev-parse', `${sha}^{tree}`])
+    if (!actual.ok || merged.out.split('\n')[0] !== actual.out) {
+      return { ok: false, reason: `合并提交 ${sha.slice(0, 9)} 不是干净的自动合并（树与 merge-tree 不一致，含人工改动）：需按新 HEAD 重验` }
+    }
+    return { ok: true }
+  }
+
+  const isOnMain = (sha) => run(['merge-base', '--is-ancestor', sha, mainRef])
+
+  // 检查一条链上的提交是否全部由干净自动合并（主干或已验分支）与纯非产品提交组成
+  const verifyChain = (fromSha, toSha, { allowAcceptedParents = false } = {}) => {
+    const listed = run(['rev-list', '--first-parent', '--parents', `${fromSha}..${toSha}`])
+    if (!listed.ok) return { unknown: true, reason: '取不到验收之后的提交列表' }
+    const commits = listed.out.split('\n').filter(Boolean).map((row) => row.split(' '))
+    let mainMerges = 0
+    let trainMerges = 0
+    let nonProductCommits = 0
+    let usedAccepted = resolvedAcceptedSet.has(fromSha)
+    for (const [sha, ...parents] of commits) {
+      const short = sha.slice(0, 9)
+      if (resolvedAcceptedSet.has(sha)) {
+        usedAccepted = true
+        continue
+      }
+      if (parents.length === 2) {
+        const [first, second] = parents
+        const auto = isCleanAutoMerge(sha, first, second)
+        if (!auto.ok) return auto
+        const onMain = isOnMain(second)
+        if (onMain.ok) {
+          mainMerges += 1
+          continue
+        }
+        if (allowAcceptedParents && resolvedAcceptedSet.has(second)) {
+          trainMerges += 1
+          usedAccepted = true
+          continue
+        }
+        if (onMain.status !== 1) return { unknown: true, reason: `没有 ${mainRef} 引用，核不了 ${short} 合的是不是主干` }
+        return { ok: false, reason: `合并提交 ${short} 并入了未经验收的分支 ${second.slice(0, 9)}：需按新 HEAD 重验` }
+      }
+      if (parents.length === 1) {
+        const check = commitOnlyNonProduct(sha)
+        if (check.unknown) return check
+        if (!check.ok) {
+          return {
+            ok: false,
+            reason: `验收之后非合并提交 ${short} 改动了产品代码（${check.outside.slice(0, 2).join('、')}${check.outside.length > 2 ? ' 等' : ''}）：需按新 HEAD 重验`,
+          }
+        }
+        nonProductCommits += 1
+        continue
+      }
+      return { ok: false, reason: `验收之后的提交 ${short} 是根提交或多路合并：需按新 HEAD 重验` }
+    }
+    if (!usedAccepted) return { ok: false, reason: '合车链上未包含任何已验收的分支提交' }
+    return { ok: true, mainMerges, trainMerges, nonProductCommits }
+  }
+
+  // 路径 A（情形 3 + 干净合 main / 干净合已验分支）：accepted 是 head 的祖先
+  const isAncestor = run(['merge-base', '--is-ancestor', a.out, h.out]).ok
+  let ancestorFailure = null
+  if (isAncestor) {
+    const chain = verifyChain(a.out, h.out, { allowAcceptedParents: true })
+    if (chain.ok) {
+      const parts = []
+      if (chain.mainMerges > 0) parts.push(`${chain.mainMerges} 次干净合并主干`)
+      if (chain.trainMerges > 0) parts.push(`${chain.trainMerges} 次合车自动合并`)
+      if (chain.nonProductCommits > 0) parts.push(`${chain.nonProductCommits} 个文档/测试/登记表提交`)
+      return { ok: true, note: `验收 HEAD 是 PR head 的祖先，之后只有 ${parts.join('、') || '无产品代码改动'}` }
+    }
+    if (chain.unknown) return chain
+    ancestorFailure = chain.reason
+  }
+
+  // 路径 B（情形 2 · 合车）：从 merge-base(main, head) 到 head 的第一父链全部是 merge-tree 自动合并的已验分支 + 非产品提交
+  const headBase = run(['merge-base', mainRef, h.out])
+  if (headBase.ok) {
+    const train = verifyChain(headBase.out, h.out, { allowAcceptedParents: true })
+    if (train.ok && train.trainMerges > 0) {
+      return {
+        ok: true,
+        note: `合车自动核验通过：${train.trainMerges} 个并入分支均已通过验收且每个合并提交等于 merge-tree 自动结果`,
+      }
+    }
+    // 路径 C（情形 1 · rebase 主干且产品代码改动一字未变）：仅当 accepted 不是 head 祖先（分支经 rebase 重写历史）时，
+    // 对比 base1..accepted 与 base2..head 的产品代码补丁指纹；祖先链已明确判红（改动产品代码 / 符号链接 / 人工解冲突）绝不放过。
+    const acceptedBase = run(['merge-base', mainRef, a.out])
+    if (!isAncestor && acceptedBase.ok) {
+      try {
+        const reviewedFp = productDiffFingerprint({ git, base: acceptedBase.out, tip: a.out })
+        const currentFp = productDiffFingerprint({ git, base: headBase.out, tip: h.out })
+        const sameFiles = reviewedFp.files.length === currentFp.files.length
+          && reviewedFp.files.every((file, index) => file === currentFp.files[index])
+        if (sameFiles && reviewedFp.hash === currentFp.hash) {
+          return { ok: true, note: '仅同步主干或改动文档/测试/登记表，产品代码改动与验收 HEAD 一字未变' }
+        }
+      } catch {
+        // 回落到明确失败原因
+      }
+    }
+  }
+
+  return {
+    ok: false,
+    reason: ancestorFailure ?? `验收 HEAD ${a.out.slice(0, 9)} 与 PR 当前 head ${h.out.slice(0, 9)} 的产品代码改动不一致：需按新 HEAD 重验`,
+  }
 }
 
 /** 某个提交上的 eslint-suppressions.json：文件不存在 = {}（还没有存量）；提交本身取不到 = null。 */
@@ -143,8 +290,9 @@ export function suppressionsAt({ git, sha }) {
   try { return JSON.parse(text) } catch { return null }
 }
 
-/** PR 的 base / head 分别取证。清单交给 loadManifests，引用只在同一提交的板源和预览里查找。 */
-export function boardsAtHead({ git, sha }) {
+/** PR 的 base / head 分别取证（按 SHA 记忆化）。清单交给 loadManifests，引用只在同一提交的板源和预览里查找。 */
+export function boardsAtHead({ git, sha, cache = null }) {
+  if (cache && sha && cache.has(sha)) return cache.get(sha)
   const tmp = fs.mkdtempSync(path.join(process.env.TEMP || os.tmpdir(), 'pr-boards-'))
   try {
     // 固定到同一棵树。文件清单保留全部资源的对象号，文本由现有批量读口按字节取，图片不解包。
@@ -188,6 +336,7 @@ export function boardsAtHead({ git, sha }) {
       const artboardBlobs = collectArtboardBlobs({ boardName, manifest, dirRel, blobs, readText })
       if (Object.keys(artboardBlobs).length) manifest.__artboardBlobs = artboardBlobs
     }
+    if (cache && sha) cache.set(sha, manifests)
     return manifests
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true })

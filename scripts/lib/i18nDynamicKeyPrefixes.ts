@@ -17,6 +17,7 @@ import { ASSET_IMPORT_FAILURE_REASONS } from '../../electron/shared/observabilit
 import { FEEDBACK_EXCLUSION_REASONS, FEEDBACK_MANIFEST_ITEMS } from '../../electron/shared/contracts/feedback'
 import { MISSING_CARD_REASONS } from '../../src/workbench/ai/v4/missingInterventionCard'
 import { MODEL_STATUS_STATES } from '../../electron/shared/modelStatusPresentation'
+import { VISUAL_ANCHOR_KINDS } from '../../electron/shared/visualAnchorKind'
 import { REWRITE_PRESET_INSTRUCTIONS, REWRITE_TONE_INSTRUCTIONS, REWRITE_TRANSLATE_INSTRUCTIONS } from '../../src/workbench/creation/aiRewrite/rewritePrompt'
 
 export type DynamicPrefix =
@@ -40,6 +41,7 @@ export const DYNAMIC_KEY_PREFIXES: DynamicPrefix[] = [
   { prefix: 'feedbackReport.attachItem', members: ['logs', 'catalog', 'trace', 'perf'], why: '动态：反馈卡「附带」行按这次真会带什么拼；枚举来源 FeedbackReportCard.tsx 的 attachItems 字面量。' },
   { prefix: 'feedbackReport.manifestItem', members: Object.keys(FEEDBACK_MANIFEST_ITEMS), why: '动态：清单条目由主进程写，界面按条目名翻译；枚举来源契约 FEEDBACK_MANIFEST_ITEMS。' },
   { prefix: 'feedbackReport.manifestWhy', members: FEEDBACK_EXCLUSION_REASONS, why: '动态：清单「没带的原因」由主进程写，界面按原因码翻译；枚举来源契约 FEEDBACK_EXCLUSION_REASONS。' },
+  { prefix: 'storyboardEditor.anchor.kind', members: [...VISUAL_ANCHOR_KINDS], why: '动态：@ 清单在名字后面写它是角色、场景还是道具；枚举来源 electron/shared/visualAnchorKind.ts 的 VISUAL_ANCHOR_KINDS。' },
   { prefix: 'shotTable.columns', members: ['index', 'thumbnail', 'duration'], why: '动态：表头紧凑/完整档遍历固定 leading 列；枚举来源 ShotTableGrid.tsx 的 leading 字面量元组，其余表头用完整键。' },
   { prefix: 'shotTable.facts', members: ['shotSize', 'motion', 'visual', 'dialogue', 'onScreenText', 'mood'], why: '动态：事实表按持久列顺序展示内置列；枚举来源 shotTableFacts.ts 的事实列集，自定义列直接显示用户标签。' },
   { prefix: 'shotTable.status', members: ['ready', 'anchor-ignored', 'missing-required', 'generating', 'failed', 'recoverable', 'done', 'locked'], why: '动态：表投影现役执行状态；枚举来源 storyboardRowStatus.ts 的 ShotRowExec.status，未另建状态机。' },
@@ -195,4 +197,7 @@ export const DYNAMIC_KEY_PREFIXES: DynamicPrefix[] = [
   // ── assetLibrary.findReference ──
   { prefix: 'assetLibrary.findReference.platform', why: '动态: 参考平台名;枚举来源: electron/shared/contracts/referenceSearch.ts 的 REFERENCE_PLATFORMS(douyin/xhs/tiktok),UI 按平台 id 取名而不是让主进程回传中文文案(主进程不产出用户可见文字)' },
   { prefix: 'assetLibrary.findReference.reason', why: "动态: 关键词转译原因;枚举来源: ReferenceSearchResult.translationReason 的语义 token('english-index'),同上——主进程只回 token,文案归 UI" },
+  // ── timelinePreview.jianying(去剪映接着改的回执)──
+  { prefix: 'timelinePreview.jianying.difference', why: '动态: 和成片不一样的地方;枚举来源: electron/shared/contracts/jianyingTypes.ts 的 JianyingDifferenceCode 联合' },
+  { prefix: 'timelinePreview.jianying.failure', why: '动态: 没做成的原因;枚举来源: errorTaxonomyDomains.ts 的 jianying 域(JianyingFailureCode;cancelled 不出回执,busy 由按钮挡住)' },
 ]

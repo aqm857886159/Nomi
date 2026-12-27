@@ -41,7 +41,6 @@ export type CanvasNodeActions = {
   commitPersistedChange: CanvasStoreState['commitPersistedChange']
   moveNode: CanvasStoreState['moveNode']
   moveSelectedNodes: CanvasStoreState['moveSelectedNodes']
-  disconnectEdge: CanvasStoreState['disconnectEdge']
   writeNodeBody: CanvasStoreState['writeNodeBody']
 }
 
@@ -52,7 +51,6 @@ const canvasNodeActions: CanvasNodeActions = {
   commitPersistedChange: (...args) => useGenerationCanvasStore.getState().commitPersistedChange(...args),
   moveNode: (...args) => useGenerationCanvasStore.getState().moveNode(...args),
   moveSelectedNodes: (...args) => useGenerationCanvasStore.getState().moveSelectedNodes(...args),
-  disconnectEdge: (...args) => useGenerationCanvasStore.getState().disconnectEdge(...args),
   writeNodeBody: (...args) => useGenerationCanvasStore.getState().writeNodeBody(...args),
 }
 

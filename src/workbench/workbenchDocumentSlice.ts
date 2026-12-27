@@ -3,8 +3,8 @@ import i18n from '../i18n'
 import { createEmptyStoryboardPlan, isEmptyStoryboardPlan, isUntouchedStarterPlan, type StoryboardPlan } from './generationCanvas/agent/storyboardPlan'
 import { isPreviewAspectRatio } from './preview/previewAspectRatios'
 import { planDefaultAspect } from './generationCanvas/agent/storyboardShotScope'
-import { resolveCompositionAspect, selectCompositionAspectRatio } from './timeline/composition'
-import type { TimelineState } from './timeline/timelineTypes'
+import { selectPrimaryAspect } from './timeline/composition'
+import { commitTimelineEdit, type TimelineHost } from './timeline/timelineCommit'
 import {
   createDefaultWorkbenchDocument,
   mintStoryboardDesignId,
@@ -154,18 +154,17 @@ export type WorkbenchDocumentSlice = {
 }
 
 type WorkbenchState = {
-  persistRevision: number
   activeDocumentId: string
   workspaceMode: 'creation' | 'storyboard' | 'generation' | 'preview'
-  timeline: TimelineState
-} & WorkbenchDocumentSlice
+} & TimelineHost & WorkbenchDocumentSlice
 
-function syncStoryboardAspect(current: TimelineState, plan: StoryboardPlan): TimelineState {
-  if (isEmptyStoryboardPlan(plan)) return current
-  const aspectRatio = planDefaultAspect(plan)
-  return isPreviewAspectRatio(aspectRatio)
-    ? resolveCompositionAspect({ kind: 'storyboard', current, aspectRatio })
-    : current
+const planAspect = (plan?: StoryboardPlan) => (plan && !isEmptyStoryboardPlan(plan) ? planDefaultAspect(plan) : undefined)
+
+/** 这份分镜自己的画幅变了，片子才跟着换，⌘Z 能退。改别的（标题、台词、加一镜）不碰片子的画幅。 */
+function filmFollowsPlan(state: TimelineHost, plan: StoryboardPlan, before?: StoryboardPlan) {
+  const aspectRatio = planAspect(plan)
+  if (aspectRatio === planAspect(before) || !isPreviewAspectRatio(aspectRatio)) return null
+  return commitTimelineEdit(state, [{ kind: 'aspect', aspectRatio, authority: 'storyboard' }])
 }
 
 type WorkbenchSliceCreator<T> = StateCreator<
@@ -216,7 +215,7 @@ function waitingStarter(state: WorkbenchState, documentId: string): StoryboardDe
 /** 交来的一份没说画幅时用哪个：他在等着的起手式上选过就跟他选的，否则跟项目预览。 */
 export function defaultAspectOfWrittenPlan(state: WorkbenchState, documentId: string): string {
   const chosen = waitingStarter(state, documentId)?.plan.aspectRatio
-  return chosen !== undefined && chosen !== createEmptyStoryboardPlan().aspectRatio ? chosen : selectCompositionAspectRatio(state)
+  return chosen !== undefined && chosen !== createEmptyStoryboardPlan().aspectRatio ? chosen : selectPrimaryAspect(state)
 }
 
 function createDesign(documentId: string, plan: StoryboardPlan, sourceDocumentUpdatedAt: number, title?: string): StoryboardDesign {
@@ -352,7 +351,7 @@ export const createWorkbenchDocumentSlice = (
     const document = state.workbenchDocuments.find((item) => item.id === target)
     if (!document) return null
     if (identity && findDesign(state, identity.id, target)) return null
-    const plan = source ? reconcilePlanShotDurations(source) : createEmptyStoryboardPlan(selectCompositionAspectRatio(state))
+    const plan = source ? reconcilePlanShotDurations(source) : createEmptyStoryboardPlan(selectPrimaryAspect(state))
     const starter = identity ? waitingStarter(state, target) : undefined
     const existing = (state.storyboardDesignsByDocumentId[target] ?? []).filter((design) => design !== starter)
     const fallback = i18n.t('storyboardEditor.planCard.defaultTitle')
@@ -373,7 +372,7 @@ export const createWorkbenchDocumentSlice = (
         },
         ...(starter && current.activeStoryboardId === starter.id ? { activeStoryboardId: design.id } : {}),
         ...activationAfterCreate(current, initiator, target, design.id),
-        timeline: syncStoryboardAspect(current.timeline, plan),
+        ...filmFollowsPlan(current, plan),
         persistRevision: current.persistRevision + 1,
       }
     })
@@ -487,7 +486,7 @@ export const createWorkbenchDocumentSlice = (
       const reveal = createNew === 'agent' || (!active && state.activeDocumentId === target && state.activeStoryboardId === null)
       return {
         storyboardDesignsByDocumentId: { ...state.storyboardDesignsByDocumentId, [target]: nextDesigns },
-        timeline: syncStoryboardAspect(state.timeline, storyboardPlan),
+        ...filmFollowsPlan(state, storyboardPlan, active?.plan),
         ...(reveal ? activationAfterCreate(state, createNew || 'user', target, nextDesign.id) : {}),
         persistRevision: state.persistRevision + 1,
       }

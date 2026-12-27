@@ -9,6 +9,7 @@ import { SendCostAmount } from './SendCostAmount'
 import { MultiShotContractSummary } from './MultiShotContractSummary'
 import { AnchorCheckpointCard } from './AnchorCheckpointCard'
 import type { MultiShotContractProjection } from './productionContractView'
+import { isConfirmEnter } from './confirmEnter'
 import { PlanRows } from '../../shared/PlanRows'
 import type { PlanRow } from '../../shared/PlanRows'
 import { sumPricesByUnit } from '../../../../electron/shared/contracts/vendorPriceTotals'
@@ -129,12 +130,14 @@ export function SpendConfirmDialog() {
       title={pending.title}
       header={header}
       closeButtonProps={{ 'aria-label': t('common.close') }}
-      // 打开时焦点落在对话框本体（读屏会念标题），**刻意不落在「确认花钱」上**——那是不可逆动作，不该被一个回车顺手按掉。
+      // 打开时焦点落在对话框本体（读屏会念标题），**刻意不落在「确认花钱」上**。
       initialFocus="dialog"
       // 回车 = 主动作，但只在焦点停在对话框本体（或卡里非控件处）时：焦点在按钮 / 输入框上时回车归那个控件。
       // 挂在弹窗根上（Modal 把其余属性给根），卡里冒上来的键都经过这里，和迁移前挂在卡上同一个判据。
       onKeyDown={(event) => {
         if (event.key !== 'Enter') return
+        // 上一下没松手的回车不算点头（isConfirmEnter）。焦点在「确认」键上也一样：按住会连着点它，把排在后面的下一张也点掉。
+        if (!isConfirmEnter(event)) return event.preventDefault()
         const target = event.target as HTMLElement | null
         if (target?.closest('button, input, textarea, select, [contenteditable="true"]')) return
         event.preventDefault()

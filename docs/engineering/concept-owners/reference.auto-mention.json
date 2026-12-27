@@ -1,5 +1,5 @@
 {
-  "name": "提示词自动引用（自由画布点选目标，分镜出图后自动补 @）",
+  "name": "字里提到哪张参考图（写到名字按 Tab 连上；分镜出图后自动补 @）",
   "subject": "reference.auto-mention",
   "lifecycle": "author",
   "authority_kind": "decision",
@@ -26,13 +26,18 @@
   ],
   "forbidden_derivations": [],
   "allowed_consumers": [
+    "src/workbench/assets/promptReferenceOffer.ts",
+    "src/workbench/assets/referenceTagExtension.ts",
     "src/workbench/creation/storyboard/exec/storyboardAutoReference.ts",
-    "src/workbench/generationCanvas/store/canvasAutoReference.ts",
+    "src/workbench/creation/storyboard/exec/storyboardActionGuard.ts",
+    "src/workbench/creation/storyboard/exec/storyboardRowActions.ts",
     "src/workbench/creation/storyboard/shotRow/ShotReferenceStrip.tsx",
     "src/workbench/creation/storyboard/StoryboardPlanEditor.tsx",
+    "src/workbench/generationCanvas/store/canvasAutoReference.ts",
+    "src/workbench/generationCanvas/nodes/nodePromptReferences.ts",
     "src/workbench/generationCanvas/nodes/NodeGenerationComposer.tsx",
     "src/workbench/generationCanvas/nodes/useNodeMentionSource.ts"
   ],
   "since": "2026-10-06",
-  "notes": "2026-12-23 方案 B 取代自由画布出图后后台改稿。insertAutoMentions 唯一决定名字位置、长名保护和 autoReferenced 账本。画布推荐与一键角标共享候选和 resolveMentionReference，只有点击才由 applyCanvasAutoReference 为当前目标建边，落槽成功再写 @ 和账本。已有边和旧稿不补写。分镜仍由 autoReferencePlan 自动写 referenceBindings，与参考条共用 imageReferenceMode。Agent 显式锚边由 landedShotIntent.projectAnchorEdges 独立落地。"
+  "notes": "2026-12-26 写到名字按 Tab 连上，取代 12-23 方案 B 的 @ 按钮和带数字的连线按钮。认名字只在 promptMentions.ts：calledName（只取分隔号前那一截）、namesInText、nameEndingAt、nameStartedAt、referenceNumberAt；标签扩展 referenceTagExtension.ts 只问它「这里该提谁」，宿主只交「有哪些图、还剩几个位置、怎么写进去」（PromptReferenceHost），拿不到「怎么认」的参数。字、参考、线算一步：commitWithReferences（promptReferenceHistory.ts）跟着编辑框那份撤销走。画布宿主是 nodePromptReferences.ts，线由 applyCanvasAutoReference 建、由 disconnectByHand 断；他亲手删过的记在 meta.autoReferenced，名字还写着就不再提。没有标签的线和参考（拖线、挑图、起草、老项目）一律不碰。分镜仍由 autoReferencePlan 自动写 referenceBindings，直接调用的是 insertAutoMentions，行为没变；storyboardActionGuard.ts、storyboardRowActions.ts 经 autoReferenceFromCanvas 使用。Agent 显式锚边由 landedShotIntent.projectAnchorEdges 独立落地。"
 }

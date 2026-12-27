@@ -23,6 +23,17 @@ export function captionPreset(clip: TimelineTextClip) {
   return id === undefined ? CAPTION_PRESETS[4] : CAPTION_PRESETS.find(p => p.preset === id) ?? CAPTION_PRESETS[0]
 }
 
+/** 这条字用什么颜色画：预览、导出成片和去剪映同一份。 */
+export function captionPaint(clip: TimelineTextClip) {
+  const { preset, color, outline } = captionPreset(clip)
+  const legacy = preset === 'legacy-bar'
+  return {
+    color: (clip.style === 'caption' && clip.look?.color) || (legacy ? filmFrame.text : color),
+    outline: outline ? { color: preset === 'punch-yellow-stroke' ? colors.punchOutline : colors.outline, width: outline } : undefined,
+    backdrop: legacy ? filmFrame.pill : preset === 'variety-dark-box' ? colors.box : undefined,
+  }
+}
+
 export function resolveOverlayTransform(clip: TimelineTextClip, portrait = false): OverlayTransform {
   const raised = portrait && captionPreset(clip).preset !== 'legacy-bar'
   return {

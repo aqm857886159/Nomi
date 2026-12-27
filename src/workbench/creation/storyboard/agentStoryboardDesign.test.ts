@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { extendAgentStoryboardDesign, hasAgentStoryboardDesign, patchAgentStoryboardDesign, upsertAgentStoryboardDesign } from './agentStoryboardDesign'
 import { createDefaultTimeline } from '../../timeline/kernel/timelineSavedForm'
+import { selectPrimaryAspect } from '../../timeline/composition'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import { createEmptyStoryboardPlan, isUntouchedStarterPlan, type StoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
@@ -346,7 +347,7 @@ describe('先写参考卡、再写镜头：整片画幅跟着第一批镜头', (
     expect(planDefaultAspect(designs()[0].plan)).toBe('16:9')
     extend(vertical(1), vertical(2), vertical(3))
     expect([planDefaultAspect(designs()[0].plan), overriddenAspectCount(designs()[0].plan)]).toEqual(['9:16', 0])
-    expect(useWorkbenchStore.getState().timeline.aspect).toBe('9:16')
+    expect(selectPrimaryAspect(useWorkbenchStore.getState())).toBe('9:16')
   })
 
   it('已经有镜头了再加一镜竖的：整片不变，那一镜是例外', () => {

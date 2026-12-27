@@ -1,0 +1,32 @@
+{
+  "name": "画布节点物化幂等章的归一化索引与镜种兼容匹配",
+  "subject": "canvas.materialization-stamp",
+  "lifecycle": "project-data",
+  "authority_kind": "decision",
+  "trust_domain": "renderer",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "src/workbench/generationCanvas/agent/materializationStamp.ts",
+    "symbol": "materializedNodeIdsByClientId"
+  },
+  "write_api": [
+    {
+      "path": "src/workbench/generationCanvas/agent/materializationStamp.ts",
+      "symbol": "materializedNodeIdsByClientId"
+    },
+    {
+      "path": "src/workbench/generationCanvas/agent/materializationStamp.ts",
+      "symbol": "indexMaterializedNodes"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "src/workbench/generationCanvas/agent/materializationStamp.test.ts",
+  "allowed_consumers": [
+    "src/workbench/generationCanvas/agent/applyCanvasToolCall.ts",
+    "src/workbench/generationCanvas/agent/storyboardPlan.ts",
+    "src/workbench/capability/multiShotCanvasLanding.ts"
+  ],
+  "since": "2026-12-26",
+  "notes": "合同 docs/fixes/2026-12-26-storyboard-kind-160.root-cause.json（承接 docs/fixes/2026-09-10-agent-draft-single-ledger.root-cause.json）：同一个 (materializationOperationId, materializationClientId) 在画布上最多对应一个兼容镜种的节点。indexMaterializedNodes 与 materializedNodeIdsByClientId 共用按节点镜种归一化的旧章规则，按目标镜种核对兼容，禁止异种复用。"
+}

@@ -26,7 +26,7 @@
 
 ## F'-互操作
 
-- `export_jianying_draft`（剪映草稿导出）优先——OpenChatCut 用它抢存量用户，国内用户面最大；序列化器（P1-1）是地基。
+- 剪映草稿导出已做成预览页「导出」旁的「去剪映接着改」（2026-12-23，单向；映射唯一在 `electron/export/jianying/jianyingSpec.ts`，草稿格式归 capcut-cli）。这次不给 Agent 加工具。
 - FCPXML 导入 v2 登记；ToolSearch 延迟激活：工具面>30 再建（登记触发条件）。
 - pireel 借鉴：契约 `replaces[]` 血统记录（工具合并/改名旧会话不炸）。
 

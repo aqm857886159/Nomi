@@ -1,0 +1,212 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-26-transcript-word-times",
+  "detected_by": "walkthrough",
+  "recurrence_check_on": "2027-01-16",
+  "recurrence_of": "2026-09-18-local-speech-silence-hallucination",
+  "invariant_owner_layer": {
+    "layer": "electron/localSpeech/localSpeechSegments.ts",
+    "tests": [
+      "electron/localSpeech/localSpeechSegments.test.ts",
+      "electron/localSpeech/localSpeechServer.test.ts"
+    ]
+  },
+  "context": {
+    "kind": "not-context-related",
+    "evidence": "词的时间是引擎给了、解析时丢了；读稿那条路没接听写。和模型拿到的上下文新旧无关。"
+  },
+  "problem_type": "引擎已经给出的能力，中间一层整批丢掉或没接到用它的入口",
+  "symptom": "创作者附上素材说「剪一条」，助手让他先去转写，软件里没有这个按钮；换成读得到稿子的素材，剪出来也切在半句话中间。",
+  "direct_cause": "localSpeechServer 解析回信时只留整段起止和文字；静音过滤开着时引擎按去掉静音以后的时间算，词最多偏 9.8 秒；understanding.readTranscript 遇到没缓存只回 untranscribed，没有去听的路。",
+  "class_root": "听写只接在拆解那一个入口上，稿子的形状里没有词这一层。引擎给得再细，也到不了读稿和剪辑的人手里，新加的读口还会各自再丢一次。",
+  "migration": "存下来的稿版本号不变，只多一个可以没有的词字段。旧稿照常打开，词为空、句子一个不丢；用基线 6358060fd2 的读稿代码实际打开过一份新稿，12 句一句不少。旧稿的时间不会自己变准，要重新听一遍。",
+  "affected_population": [
+    "让助手剪自己素材的创作者",
+    "用拆解出的稿子配字幕的创作者",
+    "经 MCP 读稿的外部助手"
+  ],
+  "scope_paths": [
+    "electron/localSpeech/",
+    "electron/shared/localSpeech/localSpeechAssets.ts",
+    "electron/catalog/transcriptSegments.ts",
+    "electron/catalog/localSpeech.ts",
+    "electron/video/",
+    "electron/capabilityCore/transcriptReadTransportAdapters.ts",
+    "electron/shared/agentCapabilities/transcriptRead.ts"
+  ],
+  "entry_points": [
+    "助手和外部助手读稿：transcriptReadTransportAdapters.executeTranscriptReadCapability",
+    "拆解视频：deconstructVideo 调 transcribeVideo",
+    "按素材听写：understanding.transcribeProjectAsset",
+    "引擎起停和回信解析：LocalSpeechServer.start / parseInferenceResponse"
+  ],
+  "external_sources": [
+    {
+      "kind": "source-code",
+      "url": "https://github.com/ggml-org/whisper.cpp/blob/master/include/whisper.h",
+      "checked_at": "2026-12-26",
+      "purpose": "t_dtw 是对齐给出的时刻，头文件注明是实验功能。"
+    },
+    {
+      "kind": "source-code",
+      "url": "https://github.com/ggml-org/whisper.cpp/pull/3764",
+      "checked_at": "2026-12-26",
+      "purpose": "静音过滤开着时词的时间没有映射回原来的时间轴，修复还没合入，所以不开过滤。"
+    }
+  ],
+  "invariants": [
+    "稿子里词的起止只来自引擎的对齐和量出来的静音，不用引擎自己偏半秒的起止",
+    "没对齐的回信直接报错，不退回整段时间充数",
+    "整条没有声音时不起引擎；只有音乐或底噪时编出来的话不进稿子",
+    "说「没有声音」只能在真听过以后，没听过就自己去听",
+    "一段素材同一时间只听一次，听成才落盘"
+  ],
+  "doors": [
+    {
+      "kind": "write",
+      "path": "electron/localSpeech/localSpeechTranscribe.ts",
+      "symbol": "chunkWords"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/transcriptSegments.ts",
+      "symbol": "segmentsFromWords"
+    },
+    {
+      "kind": "write",
+      "path": "electron/localSpeech/localSpeechTranscribe.ts",
+      "symbol": "segmentsFromWords"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/transcriptReadTransportAdapters.ts",
+      "symbol": "listenToProjectAsset"
+    },
+    {
+      "kind": "write",
+      "path": "electron/video/deconstructVideo.ts",
+      "symbol": "transcribeVideo"
+    },
+    {
+      "kind": "write",
+      "path": "electron/video/transcriptListening.ts",
+      "symbol": "transcribeVideo"
+    },
+    {
+      "kind": "write",
+      "path": "electron/video/understanding.ts",
+      "symbol": "transcribeVideo"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/transcriptReadTransportAdapters.ts",
+      "symbol": "readTranscript"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/verbs/readVerbs.ts",
+      "symbol": "readTranscript"
+    }
+  ],
+  "door_reduction": {
+    "before": 7,
+    "after": 9,
+    "why_not": "多出的两扇就是要补的那条路：读稿遇到没听过时去听，和它调同一个听写主人。按段拼句子的 acceptChunkSegments 已删，本机改走云端同一个分句函数。"
+  },
+  "regression_tests": [
+    "electron/localSpeech/localSpeechSegments.test.ts",
+    "electron/localSpeech/localSpeechServer.test.ts",
+    "electron/localSpeech/localSpeechTranscribe.test.ts",
+    "electron/catalog/transcriptSegments.test.ts",
+    "electron/video/transcriptListening.test.ts",
+    "electron/video/understanding.test.ts"
+  ],
+  "residual_risks": [
+    "连着说的地方没有手标，真人录音里词尾准不准未验证；只量了停顿前的词尾。",
+    "Windows 上没有显卡加速，加了对齐以后要多久没有量过。",
+    "引擎的对齐是实验功能，块尾剩 0.11 到 0.15 秒时会崩；现在崩了就重起、分两半再听。"
+  ],
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "上一份合同已经写过同一类：引擎有的能力没传进去，也没有东西看着。这次是引擎给的结果被丢掉。换引擎版本、加新读口时都会再来。",
+    "same_class_scan": [
+      "git grep 数 transcribeVideo、readTranscript、segmentsFromWords 的全部调用处，共 9 扇门，都写在 doors。",
+      "云端两条转写在 audioTaskRunner 和 apimartAudios：请求的是普通 verbose_json，没有同时要句子和词，没有东西被丢。"
+    ]
+  },
+  "generality_proof": "读稿的两个入口（软件里的助手、外部助手）都走 executeTranscriptReadCapability，听写都走 transcribeVideo。词是稿子形状的一部分，解析时没有对齐就报错，不会再悄悄少一层。",
+  "shared_boundaries": [
+    {
+      "path": "electron/localSpeech/localSpeechServer.ts",
+      "symbol": "parseInferenceResponse",
+      "responsibility": "唯一解析引擎回信的地方；没有对齐时刻就报错。"
+    },
+    {
+      "path": "electron/localSpeech/localSpeechSegments.ts",
+      "symbol": "chunkWords",
+      "responsibility": "唯一把引擎的词放回整条时间轴的地方；编出来的话在这里丢掉。"
+    },
+    {
+      "path": "electron/catalog/transcriptSegments.ts",
+      "symbol": "segmentsFromWords",
+      "responsibility": "本机和云端共用的分句。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/capabilityCore/transcriptReadTransportAdapters.ts",
+      "entry_point": "executeTranscriptReadCapability",
+      "disposition": "enforced",
+      "evidence": "没听过就去听，听完再读；transcriptListening.test.ts 覆盖在听、要下载、听失败三种。"
+    },
+    {
+      "path": "electron/video/deconstructVideo.ts",
+      "entry_point": "deconstructVideo",
+      "disposition": "enforced",
+      "evidence": "走同一个 transcribeVideo，understanding.test.ts 有两边共用一次听写的用例。"
+    },
+    {
+      "path": "electron/audioTaskRunner.ts",
+      "entry_point": "runTranscribe",
+      "disposition": "not-affected",
+      "evidence": "云端只要了整句的时间，回信里没有词可丢；分句函数共用。"
+    }
+  ],
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "route-deletion",
+    "enforcement_path": "electron/localSpeech/localSpeechServer.ts",
+    "invariant": "引擎的词只有带对齐时刻这一种形状，没有第二种时间可以拿",
+    "failure_mode": "换引擎或参数后没了对齐，当场报「没有对齐的词时间」，整段算没听成，不会出一份偏半秒的稿子。",
+    "exception_policy": "none",
+    "strategy": "删掉静音过滤和按段拼句子那条路，只留对齐加静音边界这一条。",
+    "artifacts": [
+      "electron/localSpeech/localSpeechServer.ts",
+      "electron/localSpeech/localSpeechSegments.ts",
+      "electron/localSpeech/localSpeechServer.test.ts"
+    ]
+  },
+  "class_regression_tests": [
+    "electron/localSpeech/localSpeechServer.test.ts",
+    "electron/localSpeech/localSpeechSegments.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/localSpeech/localSpeechSegments.ts",
+      "electron/shared/localSpeech/localSpeechAssets.ts"
+    ],
+    "rationale": "按段拼句子的函数、静音过滤模型的清单、下载和启动检查都已删，没有留开关。"
+  },
+  "dependency_lifecycle": {
+    "decision": "retain-with-exit",
+    "current": "OpenWhispr/whisper.cpp 0.0.10",
+    "target": "上游合入静音过滤的时间映射并修掉块尾断言以后的版本",
+    "rationale": "引擎自带对齐，合成音达到过关线，不用再带一个 Python 对齐器。",
+    "exit_criteria": [
+      "上游合入 #3764 或修掉块尾断言时，用同一组合成音重量一遍再升",
+      "真人连读手标达不到九成 0.1 秒以内时，换对齐器候选 sherpa-onnx"
+    ]
+  }
+}
