@@ -115,7 +115,6 @@ import { deconstructVideo } from "./deconstructVideo";
 import {
   TranscriptServiceError,
   findTranscript,
-  frameToSeconds,
   projectTranscriptSegments,
   readTranscript,
   resetTranscriptCacheForTests,
@@ -205,9 +204,8 @@ afterEach(() => {
 });
 
 describe("understanding.ts · single transcription owner", () => {
-  it("keeps canonical seconds <-> frame conversions consistent across frame rates", () => {
+  it("keeps the canonical seconds -> frame conversion consistent across frame rates", () => {
     expect(secondsToFrame(2.5, 30)).toBe(75);
-    expect(frameToSeconds(75, 30)).toBe(2.5);
     expect(secondsToFrame(2.5, 24)).toBe(60);
     expect(secondsToFrame(-1, 30)).toBe(0);
 

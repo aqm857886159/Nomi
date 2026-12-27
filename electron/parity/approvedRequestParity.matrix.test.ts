@@ -50,7 +50,7 @@ import { notifyModelOptionsRefresh, preloadModelOptions } from "../../src/config
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from "../../src/workbench/project/projectSessionTestHarness";
 import type { GenerationCanvasEdgeMode, GenerationCanvasNode } from "../../src/workbench/generationCanvas/model/generationCanvasTypes";
 import { createGenerationNode } from "../../src/workbench/generationCanvas/model/graphOps";
-import { approveCanvasRequests, type BatchOrder } from "../../src/workbench/generationCanvas/runner/approvedCanvasRequest";
+import { approveCanvasRequests, unsendableNow, type BatchOrder } from "../../src/workbench/generationCanvas/runner/approvedCanvasRequest";
 import { catalogTaskOf, sendPromptSuffix } from "../../src/workbench/generationCanvas/runner/canvasNodeTask";
 import { prepareCatalogTaskRequest } from "../../src/workbench/generationCanvas/runner/catalogTaskActions";
 import { scopeFactsOf } from "../../src/workbench/generationCanvas/runner/generationScopeFacts";
@@ -165,6 +165,8 @@ describe("点头封好的那一份，填上产物以后 = 真要发的那一份"
           const plan = await layOut({ row, mode, ratio }, upstreams);
           const { nodes, edges, groups } = canvas();
           const { shots, unsendable } = await approveCanvasRequests({ plan, graph: { nodes, edges }, projectTarget: PROJECT });
+          const look = await unsendableNow({ plan, graph: { nodes, edges }, projectTarget: PROJECT });
+          if (look.size !== unsendable.size) wrong.push(`${ratio ?? "没选比例"}: 出卡前看一眼说 ${look.size} 个发不出去，点头时是 ${unsendable.size} 个`);
           const shot = shots.find((candidate) => candidate.nodeId === "shot");
           const where = `${ratio ?? "没选比例"} · 接着 ${upstreams.map((entry) => entry.id).join("、")}`;
           const problem = shot ? approvedRequestProblem(shot.approved) : `点头时造不出来：${unsendable.get("shot")?.message}`;

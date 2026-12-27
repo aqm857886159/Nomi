@@ -272,7 +272,7 @@ const SCENARIOS: Scenario[] = [
     sends: ["gpt-image-2 · t2i · 1K · auto", "doubao-seedance-2.0 · mini · firstlast · 480p · 9:16 · 5 秒 · 1 张图"] },
   { name: "首帧还没出图、画幅跟整片默认",
     plan: planOf([seedanceShot({ modeId: "firstlast", params: { resolution: "480p" }, keyframe: KEYFRAME })]),
-    card: ["本镜首帧 · GPT Image 2 · 自动 · 1K\nSeedance 2.0 Mini · 9:16 · 480p · 5s"],
+    card: ["本镜首帧 · GPT Image 2 · 自动 · 1K\nSeedance 2.0 Mini · 自动 · 480p · 5s"],
     sends: ["gpt-image-2 · t2i · 1K · auto", "doubao-seedance-2.0 · mini · firstlast · 480p · adaptive · 5 秒 · 1 张图"] },
   { name: "首帧已经出好、镜头还没落",
     before: async () => {

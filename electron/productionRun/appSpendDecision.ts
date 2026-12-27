@@ -75,8 +75,8 @@ const orderDigest = ({ vendor, model, kind, prompt, params, source }: AppSpendRe
   approvedRequestDigest({ vendor, request: { model, kind, prompt, params, source } });
 
 /**
- * 一批只问一次：他亲手点的、一共不超过 `DECONSTRUCT_ASK_ABOVE_CALLS` 次，那一下点击就是同意（和画布节点点 ↑ 一样）；
- * 超过了、或不是他亲手点的，弹一张写明次数的卡。没点头 = null，一单都不发。
+ * 一批只问一次：主窗口里起的、一共不超过 `DECONSTRUCT_ASK_ABOVE_CALLS` 次，那一下就是同意（和画布节点点 ↑ 一样）；
+ * 超过了、或是外面的助手发起的，弹一张写明次数的卡。没点头 = null，一单都不发。
  */
 export async function askForAppBatch(input: {
   origin: AppBatchOrigin;

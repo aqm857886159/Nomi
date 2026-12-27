@@ -17,10 +17,6 @@ import type { TranscriptStatus } from "../shared/agentCapabilities/transcriptRea
 import type { TranscriptErrorCode } from "../shared/observability/errorTaxonomyDomains";
 import type { TranscriptSegment } from "./shotTimeline";
 
-export type { TranscriptStatus } from "../shared/agentCapabilities/transcriptRead";
-export type { TranscriptErrorCode } from "../shared/observability/errorTaxonomyDomains";
-export type { TranscriptSegment } from "./shotTimeline";
-
 const DEFAULT_TRANSCRIPT_FPS = 30;
 export const DEFAULT_READ_MAX_SEGMENTS = 200;
 export const MAX_READ_SEGMENTS_LIMIT = 500;
@@ -95,12 +91,6 @@ function normalizeTranscriptFps(fps?: number): number {
 export function secondsToFrame(seconds: number, fps = DEFAULT_TRANSCRIPT_FPS): number {
   if (!Number.isFinite(seconds) || seconds <= 0) return 0;
   return Math.max(0, Math.round(seconds * normalizeTranscriptFps(fps)));
-}
-
-/** Canonical frame -> seconds conversion. */
-export function frameToSeconds(frame: number, fps = DEFAULT_TRANSCRIPT_FPS): number {
-  if (!Number.isFinite(frame) || frame <= 0) return 0;
-  return frame / normalizeTranscriptFps(fps);
 }
 
 /** Projects raw timed whisper segments onto the canonical project frame grid. */

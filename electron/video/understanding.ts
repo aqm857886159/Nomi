@@ -12,6 +12,7 @@ import { firstString, isJsonRecord, trim } from "../jsonUtils";
 import { logError } from "../logging/logger";
 import { runTask, type TaskRequest, type TaskResult } from "../runtime";
 import { readVendorPreferenceSettings } from "../settings/vendorPreferenceSettings";
+import type { TranscriptStatus } from "../shared/agentCapabilities/transcriptRead";
 import type { BoundIdempotencyKey } from "../shared/generationIdempotencyKey";
 import type { AppOrderOutcome } from "../productionRun/appOrder";
 import type { TaskAdmission } from "../productionRun/runApprovedAdmission";
@@ -37,11 +38,10 @@ import {
   type ProjectMediaAsset,
   type ProjectedTranscriptSegment,
   type TranscriptAsset,
-  type TranscriptSegment,
-  type TranscriptStatus,
 } from "./transcriptCache";
+import type { TranscriptSegment } from "./shotTimeline";
 
-export { TranscriptServiceError, frameToSeconds, projectTranscriptSegments, secondsToFrame } from "./transcriptCache";
+export { TranscriptServiceError, projectTranscriptSegments, secondsToFrame } from "./transcriptCache";
 
 export type TranscribeLegResolution =
   | { ok: true; vendorKey: string; modelKey: string }

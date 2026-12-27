@@ -64,7 +64,7 @@ async function run(payloadExtra: Record<string, unknown>) {
   return { result };
 }
 
-/** 报价卡上写的读图模型（不是他亲手点的那种，一次也问，所以每一例都有卡）。 */
+/** 报价卡上写的读图模型（外面的助手发起的，一次也问，所以每一例都有卡）。 */
 const visionOnCard = () => ask.mock.calls[0]?.[1].legs.map(({ role, vendor, modelKey }) => ({ role, vendorKey: vendor, modelKey }));
 const reads = (vendorKey: string, modelKey: string) => [{ role: "vision", vendorKey, modelKey }];
 

@@ -4098,6 +4098,10 @@
       "reason": "画布上的花钱确认：哪一下回车算点头花钱（⌘ 回车发送的连发不算）"
     },
     {
+      "path": "src/workbench/generationCanvas/spend/nodeMadeWith.ts",
+      "reason": "付费确认卡上写这一镜拿什么做：模型菜单里那一行的名字加参数钮上那一句，同一个模型接了两家写明走哪一家；是 Nomi 确认卡自己要说的话，没有外部库"
+    },
+    {
       "path": "src/workbench/generationCanvas/spend/productionContractView.ts",
       "reason": "画布上的花钱确认：报价卡、锚点检查"
     },
