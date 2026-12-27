@@ -48,7 +48,14 @@ export const GATE_INPUTS = Object.freeze({
   // 以下几项已折叠进 ESLint w2-folded-guards（由 lint:changed 在同一次 AST 遍历中对所有改动文件即时生效）；独立脚本仅在脚本或基线改动时本地触发，全仓留在 CI
   // check-concept-owners（全仓 TS AST 实测 35.9s）：推送前仅在改动概念登记、根因合同或规则检查脚本时触发，全仓扫描由 Cloud CI Contracts 运行
   'check:concept-owners': { roots: [], exts: [], files: ['scripts/check-rule-aliases.mjs', 'scripts/concept-owners-baseline.json'], entries: ['scripts/check-concept-owners.mjs'], match: /^docs\/(?:fixes\/[^/]+\.root-cause|engineering\/concept-owners\/[^/]+)\.json$/ },
-  'check:test-copy-literals': { roots: ['src/i18n'], exts: ['ts', 'tsx'], files: ['electron/desktopStrings.ts', 'scripts/test-copy-literals-baseline.json'], entries: ['scripts/check-test-copy-literals.mjs'] },
+  // 测试 / 走查文件改动也触发（对齐 check-test-copy-literals.mjs 的 collectTestFiles；本机实测 ~3.5s，避免词典撞词漏到云端 Contracts 红灯）
+  'check:test-copy-literals': {
+    roots: ['src/i18n'],
+    exts: ['ts', 'tsx'],
+    files: ['electron/desktopStrings.ts', 'scripts/test-copy-literals-baseline.json'],
+    entries: ['scripts/check-test-copy-literals.mjs'],
+    match: /^(?:(?:src|electron|scripts|tests|evals|packages)\/.*\.(?:test|spec|node-test)\.[cm]?[jt]sx?|tests\/.*\.(?:[cm]?[jt]sx?|json))$/,
+  },
   // 只看工具目录生成出来的样子，输入就是入口脚本的 import 闭包。
   'check:mcp-payload': { roots: [], exts: [], files: ['scripts/mcp-payload-baseline.json', 'scripts/mcp-payload-ledger.json'], entries: ['scripts/check-mcp-payload.ts'] },
   'check:tool-face': { roots: ['electron/agentLane', 'electron/shared/agentCapabilities', 'electron/shared/agentLane', 'electron/harness'], exts: ['ts', 'mts', 'cts'], files: ['scripts/tool-face-baseline.json'], entries: ['scripts/check-tool-face.ts'] },

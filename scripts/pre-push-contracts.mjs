@@ -459,12 +459,31 @@ export const TIMED_OUT = 124
 const markOf = (result) => (result.status === 0 ? '✅' : result.status === TIMED_OUT ? '⏱' : '✖')
 const verdictOf = (result) => (result.status === TIMED_OUT ? ' 没跑完，云端会跑完整的，红了照样合不进主线' : '')
 
+/** 正文门岗推送档只提醒不拦（自写净增、新依赖、待补底线复核等）；status=0 时把它的 `⚠` 行和紧跟的 `→` 提示原样回放，免得推完静默到 CI「PR Body」才红。 */
+function bodyGateWarnings(result) {
+  if (!BODY_GATES.includes(result.name) || result.status !== 0) return []
+  const warnings = []
+  let keepHint = false
+  for (const raw of String(result.output ?? '').split(/\r?\n/)) {
+    const trimmed = raw.trim()
+    if (trimmed.startsWith('⚠')) {
+      warnings.push(`[pre-push] ${trimmed}`)
+      keepHint = true
+    } else if (keepHint && trimmed.startsWith('→')) {
+      warnings.push(`[pre-push]   ${trimmed}`)
+    } else {
+      keepHint = false
+    }
+  }
+  return warnings
+}
+
 /** failed 只收真红，拦不拦推送只看它；没跑完的（124）各打一行，不进 failed。 */
 export function formatSummary(results) {
   const failed = results.filter((result) => result.status !== 0 && result.status !== TIMED_OUT)
   const out = []
   for (const result of results) out.push(`[pre-push] ${markOf(result)} ${result.name}（${(result.ms / 1000).toFixed(1)}s）${verdictOf(result)}${result.note ? ` ${result.note}` : ''}`)
-  for (const result of results) if (result.status === 0) out.push(...datedDebtWarnings(result.output))
+  for (const result of results) if (result.status === 0) out.push(...datedDebtWarnings(result.output), ...bodyGateWarnings(result))
   if (failed.length === 0) return { text: out.join('\n'), failed }
   out.push('')
   for (const result of failed) out.push(`──── ${markOf(result)} ${result.name} ────`, tail(result.output, FAILURE_TAIL_LINES), '')
