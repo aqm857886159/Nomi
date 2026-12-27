@@ -8932,8 +8932,8 @@
           "source": "https://www.freedesktop.org/software/systemd/man/latest/tmpfiles.d.html#Age"
         },
         {
-          "name": "产品侧沿用独占分配。重扫项目暂存时先核释放记录或异进程退出，再核目录身份、位置凭据和重试子项身份",
-          "source": "electron/assets/scratchCleanup.ts:195"
+          "name": "产品侧沿用独占分配。重扫项目暂存时先核释放记录或异进程退出，再核目录身份、位置凭据和重试子项身份。删除受阻后跨进程重扫也核对待删集合的摘要",
+          "source": "electron/assets/scratchCleanup.ts:234"
         }
       ],
       "whyNotIntegrated": "没有现成库提供「目录名带创建者进程号 + 按进程存活回收 + 杀进程的一方等整棵树没了再收」这一整套：上面四条要么只在进程退出时清理，要么按次数 / 年龄猜，而杀这些进程的正是我们自己的门岗 runner（SIGKILL 整组）。为什么是两份而不是一份：scripts/_test-temp.mjs 是纯 node 直接跑的零依赖 .mjs（被构建链用到——scripts/package-build-stamp.mjs，并被 scripts/electron-build.test.mjs 单文件拷进夹具），没有 TS 加载器，不能 import TypeScript 产品代码；产品代码也不许 import scripts/；两边共同的只有一个存活判断（process.kill(pid, 0)）加一个目录名形状，十来行。共用要么动 electron/ 的结构（本单不碰，也是任务书的停点），要么新造一个需要构建步骤的跨运行时模块，代价远大于重复。各管一边：scratchCleanup.ts 的 reclaim 对项目根下 .nomi-upload-p<pid>-<12 位十六进制> 要求本进程有已释放的分配记录或其他 PID 明确不存在，再由 clean 核对目录、位置及 .nomi-owner-<摘要> 空目录，重试比对已登记的文件身份，不按年龄收。系统预览目录只按分配记录释放；_test-temp.mjs 管系统临时目录里的 <前缀>-p<pid>-xxxxxx（共享目录，所以多一道 uid 校验、lstat 不跟符号链接，且不按年龄——活进程的永远不动）。脚本侧另有三份存活判断（scripts/vitest-fair-share.mjs:44、scripts/lib/nomiClient.mjs:44、scripts/git-delivery.mjs:480），同样因为零依赖不合并，合并是另一刀。",

@@ -147,6 +147,62 @@ describe("abandoned upload staging needs proof of ownership and release", () => 
     }
   });
 
+  it("preserves a same-name replacement after the busy owner exits before the first sweep", async () => {
+    for (const mode of ["open", "import"]) {
+      const root = project();
+      const child = spawn(process.execPath, ["--require", "tsx/cjs", "-e", [
+        "const fs = require('node:fs'), path = require('node:path')",
+        "const { createUploadStagingDirSync, removeScratchAfterUseSync } = require('./electron/assets/scratchCleanup.ts')",
+        "const directories = [0, 1].map(() => createUploadStagingDirSync(process.argv[1]))",
+        "const files = directories.map(dir => path.join(dir, 'content'))",
+        "for (const file of files) fs.writeFileSync(file, 'owned', {flag:'wx'})",
+        "const saved = fs.unlinkSync, held = new Set()",
+        "fs.unlinkSync = file => {",
+        "  if (!files.includes(file)) return saved(file)",
+        "  held.add(file); throw Object.assign(new Error('held'), {code: 'EBUSY'})",
+        "}",
+        "try { for (const dir of directories) removeScratchAfterUseSync(dir) } finally { fs.unlinkSync = saved }",
+        "if (held.size !== 2 || !files.every(file => fs.existsSync(file))) throw Error('busy release not reached')",
+        "process.send(directories, () => process.disconnect())",
+      ].join("\n"), root], {
+        stdio: ["ignore", "ignore", "inherit", "ipc"], windowsHide: true,
+        env: { ...process.env, ELECTRON_OVERRIDE_DIST_PATH: root, NOMI_SETTINGS_DIR: path.join(root, "app") },
+      });
+      const exited = once(child, "exit");
+      const [kept, changed] = await Promise.race([
+        once(child, "message").then(([dirs]) => dirs as [string, string]),
+        exited.then(() => { throw new Error("busy owner exited before handing off"); }),
+      ]);
+      expect(await exited).toEqual([0, null]);
+      for (const dir of [kept, changed]) {
+        expect(path.dirname(dir)).toBe(root);
+        expect(fs.lstatSync(dir).isSymbolicLink()).toBe(false);
+        expect(fs.readFileSync(path.join(dir, "content"), "utf8")).toBe("owned");
+      }
+
+      // Preserve the old file to prevent inode reuse. Same name and length, different identity.
+      const file = path.join(changed, "content");
+      const moved = path.join(root, "moved");
+      fs.renameSync(file, moved);
+      fs.writeFileSync(file, "other", { flag: "wx" });
+      const incoming = fs.lstatSync(file, { bigint: true });
+      expect(incoming.ino).not.toBe(fs.lstatSync(moved, { bigint: true }).ino);
+      const unlink = vi.spyOn(fs, "unlinkSync");
+      try {
+        if (mode === "open") await sweepAbandonedUploadStaging(root);
+        else reapAbandonedUploadStaging(root);
+        expect(fs.existsSync(kept)).toBe(false);
+        expect.soft(unlink, mode).not.toHaveBeenCalledWith(file);
+        expect.soft(fs.existsSync(file), mode).toBe(true);
+        if (fs.existsSync(file)) {
+          expect(fs.lstatSync(file, { bigint: true })).toMatchObject({ ino: incoming.ino, mtimeNs: incoming.mtimeNs });
+          expect(fs.readFileSync(file, "utf8")).toBe("other");
+        }
+        expect(fs.readFileSync(moved, "utf8")).toBe("owned");
+      } finally { unlink.mockRestore(); }
+    }
+  });
+
   it("does not release a replacement, an untracked directory, or a directory with an unknown child", async () => {
     const root = project();
     const target = createUploadStagingDirSync(root);

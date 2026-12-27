@@ -18,6 +18,7 @@ type Allocation = {
   proof: string;
   released: boolean;
   remaining?: Map<string, fs.BigIntStats>;
+  retryProof?: string;
 };
 const allocations = new Map<string, Allocation>();
 
@@ -98,10 +99,25 @@ function scan(directory: string, root = false): fs.Dirent[] {
   return root ? entries.filter(entry => entry.isDirectory() && OWNER.test(entry.name)) : entries;
 }
 
+// Only a failed unlink needs a durable retry claim. Keep this next to the owner marker:
+// the old process can exit before the next sweep, and names alone do not identify its files.
+function retryPath(allocation: Allocation, remaining: Map<string, fs.BigIntStats>): string {
+  const digest = crypto.createHash("sha256").update(allocation.proof);
+  for (const name of [...remaining.keys()].sort()) {
+    const stat = remaining.get(name)!;
+    digest.update(["", name, stat.dev, stat.ino, stat.birthtimeNs, stat.mtimeNs, stat.size].join("/"));
+  }
+  return path.join(allocation.directory, ".nomi-busy-" + digest.digest("hex").slice(0, 24));
+}
+
 // Only remove empty, owned directories. Never pass a discovered directory to recursive rm.
 function retire(allocation: Allocation, replaced: boolean): void {
   const { directory, proof } = allocation;
-  for (const target of replaced ? [proof] : [proof, directory]) {
+  // Remove the general proof first. An interrupted retirement must not relax a retry.
+  const targets = [proof];
+  if (allocation.retryProof) targets.push(allocation.retryProof);
+  if (!replaced) targets.push(directory);
+  for (const target of targets) {
     if (!sameDirectory(allocation) || !identityAt(target, "directory")) return;
     try { fs.rmdirSync(target); }
     catch (error) {
@@ -114,7 +130,8 @@ function retire(allocation: Allocation, replaced: boolean): void {
 
 function clean(allocation: Allocation, entries: fs.Dirent[]): void {
   const { directory, proof } = allocation;
-  const files = entries.filter(entry => entry.name !== path.basename(proof));
+  const retry = entries.find(entry => entry.isDirectory() && /^\.nomi-busy-[a-f0-9]{24}$/.test(entry.name));
+  const files = entries.filter(entry => entry !== retry && entry.name !== path.basename(proof));
   if (!sameDirectory(allocation) || !identityAt(proof, "directory") || scan(proof).length
     || files.some(entry => !entry.isFile() || !CONTENT.test(entry.name))) {
     allocations.delete(directory);
@@ -130,9 +147,31 @@ function clean(allocation: Allocation, entries: fs.Dirent[]): void {
     }
     allocation.remaining = remaining;
   }
+  if (retry) {
+    const expected = allocation.retryProof ?? retryPath(allocation, allocation.remaining);
+    // A fresh process must prove that the remaining files still match the previous owner.
+    if (retry.name !== path.basename(expected) || !identityAt(expected, "directory") || scan(expected).length) return;
+    allocation.retryProof = expected;
+  } else if (allocation.retryProof) return;
   for (const { name } of files) {
     if (!sameDirectory(allocation)) return;
-    if (!unlinkOriginal(path.join(directory, name), allocation.remaining.get(name))) {
+    let removed: boolean;
+    try {
+      removed = unlinkOriginal(path.join(directory, name), allocation.remaining.get(name));
+    } catch (error) {
+      if (!allocation.retryProof && sameDirectory(allocation) && identityAt(proof, "directory")) {
+        const pending = retryPath(allocation, allocation.remaining);
+        try {
+          reserve(pending);
+          allocation.retryProof = pending;
+        } catch {
+          // Unable to record the children. Leave the files, withdraw our directory-only claim.
+          retire(allocation, true);
+        }
+      }
+      throw error;
+    }
+    if (!removed) {
       // Retire only our own proof so the replacement stays protected after this process exits.
       retire(allocation, true);
       return;
