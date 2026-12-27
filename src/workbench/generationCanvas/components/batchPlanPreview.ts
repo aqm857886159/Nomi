@@ -1,4 +1,5 @@
 import { generationNodeLedger, spendCostKind, spendCostKindForNodes } from '../spend/spendConfirm'
+import { requiresResendConfirmation } from '../../../../electron/shared/generationFailureDetect'
 import { classifyGenerationError } from '../../observability/classifyError'
 import { declareStoreLifetime } from '../../project/storeLifetime'
 // 批量执行计划预览态(harness S2b,样张方案 A:画布原位确认)。
@@ -164,14 +165,18 @@ export async function confirmAndRunPlan(
   if (!project) return 'unavailable'
   const deferred = options.deferredMaterialization
   let executionPlan = plan
-  const occupied = new Set((await canvasOpenRuns({ projectId: project.binding.projectId })).map(entry => entry.nodeId))
+  const admissions = await canvasOpenRuns({ projectId: project.binding.projectId })
+  const occupied = new Set(admissions.map(entry => entry.nodeId))
   // 范围缩小一律再问共用主人（不从旧波次里直接删）：被剔掉的上游没结果，下游拦下「等上游」，不裸跑。
   // 还没摆上画布的分镜草稿（确认之后才落地）按草稿问，和它的规划同一份事实。
   const draftGraph = (): ScopeGraph => deferred ? { nodes: deferred.draftNodes, edges: [] } : useGenerationCanvasStore.getState()
   const facts = scopeFactsOf(draftGraph(), { occupied })
   let skippedBeforeStart = 0
+  let confirmations = 0
   if (occupied.size) {
-    skippedBeforeStart = new Set([...plan.waves.flat(), ...(options.itemized?.rows.map(row => row.id).filter((id): id is string => Boolean(id)) ?? [])].filter(id => occupied.has(id))).size
+    const skipped = new Set([...plan.waves.flat(), ...(options.itemized?.rows.map(row => row.id).filter((id): id is string => Boolean(id)) ?? [])].filter(id => occupied.has(id)))
+    skippedBeforeStart = skipped.size
+    confirmations = countUnretrieved(admissions, skipped)
     if (plan.members.some(id => occupied.has(id))) executionPlan = narrowGenerationScope(plan, plan.members.filter(id => !occupied.has(id)), facts)
   }
   const priceTargets = options.itemized && options.filterBeforeEnqueue ? new Set(options.filterBeforeEnqueue(options.itemized.rows.flatMap(row => row.id ? [row.id] : []))) : null
@@ -191,7 +196,7 @@ export async function confirmAndRunPlan(
   const reportedBlockedIds = new Set(blockedPlan.blocked.map(item => item.nodeId))
   if (reportedBlockedIds.size) reportBlockedPlan(blockedPlan, project.binding.projectId)
   if (ids.length === 0) {
-    if (skippedBeforeStart) reportOpenRunSkips(project.binding.projectId, skippedBeforeStart)
+    if (skippedBeforeStart) reportOpenRunSkips(project.binding.projectId, skippedBeforeStart, confirmations)
     // 无可跑 → 报价前就用人话 toast 报「为什么不能跑」（#277）。零节点也就没有素材要上传。
     return 'nothing-to-run'
   }
@@ -272,7 +277,7 @@ export async function confirmAndRunPlan(
   if (!ids.length) return 'nothing-to-run'
   options.onConsented?.(consented.runIds.filter((_, index) => ids.includes(consentNodeIds[index])))
   await runPlanWithToasts(executionPlan, {
-    project, placement: options.placement, skippedOpenRuns: skippedBeforeStart,
+    project, placement: options.placement, skippedOpenRuns: skippedBeforeStart, confirmations,
     reportedBlockedIds,
     assertAuthorCurrent: options.assertAuthorCurrent,
     assertApprovedInputs,
@@ -302,6 +307,7 @@ export async function runPlanWithToasts(
     placement: BatchPlacement
     reportedBlockedIds?: ReadonlySet<string>
     skippedOpenRuns?: number
+    confirmations?: number
     assertAuthorCurrent?: (graph: RunGraph, executingNodeId: string) => Promise<void>
     assertApprovedInputs?: (graph: RunGraph, executingNodeId: string) => void
     canvasRunRecordIds?: ReadonlyMap<string, string>
@@ -331,9 +337,11 @@ export async function runPlanWithToasts(
       ...(options.concurrency === undefined ? {} : { concurrency: options.concurrency }),
     })
     const okCount = result.successes.length
-    const failures = result.failures.filter(failure => classifyGenerationError(failure.error.message).kind !== 'local-refusal')
+    const refused = result.failures.filter(failure => requiresResendConfirmation(failure.error))
+    const failures = result.failures.filter(failure => !refused.includes(failure) && classifyGenerationError(failure.error.message).kind !== 'local-refusal')
     const skippedOf = (because: (typeof result.skipped)[number]['because']) => result.skipped.filter(entry => entry.because === because).length
-    const openCount = (options.skippedOpenRuns ?? 0) + skippedOf('already-running') + result.failures.length - failures.length
+    const confirmations = (options.confirmations ?? 0) + skippedOf('confirmation-required') + refused.length
+    const openCount = (options.skippedOpenRuns ?? 0) + skippedOf('already-running') + skippedOf('confirmation-required') + result.failures.length - failures.length
     const stoppedCount = skippedOf('stopped')
     const keptCount = skippedOf('text-kept')
     const waitingCount = skippedOf('upstream')
@@ -352,8 +360,8 @@ export async function runPlanWithToasts(
         : i18n.t('generationCommon.batchPlan.failed', { count: failCount, tail: rest })
       : okCount || (notice && !unmade) ? i18n.t('generationCommon.batchPlan.completed', { count: okCount, tail: rest })
         : unmade ? `${unmade}${tail}` : ''
-    const skipped = openCount ? i18n.t('generationCommon.batchPlan.openRunsSkipped', { count: openCount }) : ''
-    const skippedCount = openCount + result.skipped.length
+    const skipped = describeOpenSkips(openCount, confirmations)
+    const skippedCount = openCount + stoppedCount + keptCount + waitingCount
     const message = [summary, skipped].filter(Boolean).join(notice ? ' ' : ' · ')
     if (message) notifyBatchResult(options.placement, {
       identity: notificationId,
@@ -381,6 +389,17 @@ declareStoreLifetime({
   releaseProject: () => useBatchPlanPreviewStore.setState({ plan: null, running: false }),
 })
 
-export function reportOpenRunSkips(projectId: string, count: number) {
-  reportCanvasFeedback(i18n.t('generationCommon.batchPlan.openRunsSkipped', { count }), 'info', { identity: 'canvas-open-skipped', reason: 'generation-skipped', projectId })
+export function countUnretrieved(entries: Awaited<ReturnType<typeof canvasOpenRuns>>, targets: ReadonlySet<string | undefined>) {
+  return new Set(entries.filter(entry => entry.reason === 'unretrieved' && targets.has(entry.nodeId)).map(entry => entry.nodeId)).size
+}
+
+function describeOpenSkips(total: number, confirmations: number) {
+  return [
+    total > confirmations ? i18n.t('generationCommon.batchPlan.openRunsSkipped', { count: total - confirmations }) : '',
+    confirmations ? i18n.t('generationCommon.batchPlan.confirmResend', { count: confirmations }) : '',
+  ].filter(Boolean).join(' · ')
+}
+
+export function reportOpenRunSkips(projectId: string, count: number, confirmations = 0) {
+  reportCanvasFeedback(describeOpenSkips(count, confirmations), 'info', { identity: 'canvas-open-skipped', reason: 'generation-skipped', projectId })
 }

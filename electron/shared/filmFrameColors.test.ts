@@ -12,8 +12,8 @@ const sites = [
   ['src/workbench/preview/TimelineTransitionLayer.tsx', 'background background background'],
   ['src/workbench/generationCanvas/nodes/ClipNodePreview.tsx', 'background'],
   ['src/workbench/timeline/TimelineMiniPreview.tsx', 'background'],
-  ['src/workbench/timeline/textLayout.ts', 'caption'],
-  ['src/workbench/timeline/textOverlayCanvas.ts', 'pill caption stroke text caption caption caption caption'],
+  ['src/workbench/timeline/textLayout.ts', 'caption text pill'],
+  ['src/workbench/timeline/textOverlayCanvas.ts', 'stroke caption caption'],
   ['electron/export/ffmpegFiltergraph.ts', 'background background'],
 ] as const
 

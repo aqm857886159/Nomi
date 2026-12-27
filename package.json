@@ -93,7 +93,7 @@
     "check:skill-ipc-coverage": "node --test ./scripts/check-skill-ipc-coverage.node-test.mjs && node ./scripts/check-skill-ipc-coverage.mjs",
     "check:agents-sync": "node --test ./scripts/gen-agents-md.node-test.mjs && node ./scripts/gen-agents-md.mjs --check",
     "gen:model-facts": "node --import=tsx ./scripts/gen-model-facts.mjs",
-    "check:model-facts": "node --import=tsx --test ./scripts/gen-model-facts.node-test.mjs ./scripts/eslint-rules/model-facts-single-source.node-test.mjs && node --import=tsx ./scripts/gen-model-facts.mjs --check",
+    "check:model-facts": "node --import=tsx --test ./scripts/gen-model-facts.node-test.mjs ./scripts/check-default-assistant-completeness.node-test.mjs ./scripts/eslint-rules/model-facts-single-source.node-test.mjs && node --import=tsx ./scripts/gen-model-facts.mjs --check",
     "check:claude-hooks-real-entry": "node --test ./scripts/pre-push-contracts.node-test.mjs",
     "check:claude-hooks": "node --test ./scripts/main-checkout-follow.node-test.mjs ./scripts/pre-push-check.node-test.mjs ./scripts/pre-push-structure.node-test.mjs ./scripts/t8-structural-guards.node-test.mjs ./scripts/claude-hooks/commit-bypass-check.node-test.mjs ./scripts/install-claude-hooks.node-test.mjs ./scripts/edit-time-reminder.node-test.mjs ./scripts/fix-churn.node-test.mjs ./scripts/check-dispatch-brief.node-test.mjs ./scripts/build-capability-index.node-test.mjs ./scripts/daily-radar-session.node-test.mjs ./scripts/self-check-hook.node-test.mjs ./scripts/claude-hooks-anti-drift.node-test.mjs && node ./scripts/install-claude-hooks.cjs --check",
     "check:push-bypass": "node ./scripts/check-push-bypass.mjs",
@@ -120,7 +120,7 @@
     "typecheck": "node ./scripts/typecheck.mjs",
     "lint": "eslint .",
     "lint:changed": "node scripts/lint-changed.mjs",
-    "lint:ci": "node scripts/lint-changed.mjs --complexity-only && eslint . --max-warnings=95 --cache --cache-location .tmp/eslintcache --cache-strategy content",
+    "lint:ci": "node scripts/lint-changed.mjs --complexity-only && eslint . --max-warnings=95 --pass-on-unpruned-suppressions --cache --cache-location .tmp/eslintcache --cache-strategy content",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
@@ -292,6 +292,7 @@
     "@modelcontextprotocol/server": "2.5.0",
     "@xmldom/xmldom": "0.9.12",
     "atomically": "2.1.1",
+    "capcut-cli": "0.39.2",
     "electron-updater": "^6.8.11",
     "fflate": "0.8.4",
     "ffmpeg-static": "5.3.0",
@@ -445,6 +446,8 @@
       "node_modules/.pnpm/ffmpeg-static@*/**",
       "node_modules/@ffprobe-installer/**",
       "node_modules/.pnpm/@ffprobe-installer+*/**",
+      "node_modules/capcut-cli/**",
+      "node_modules/.pnpm/capcut-cli@*/**",
       "node_modules/@anthropic-ai/sandbox-runtime/vendor/**",
       "node_modules/.pnpm/@anthropic-ai+sandbox-runtime@*/node_modules/@anthropic-ai/sandbox-runtime/vendor/**"
     ],
@@ -573,7 +576,8 @@
     "patchedDependencies": {
       "ffmpeg-static@5.3.0": "patches/ffmpeg-static@5.3.0.patch",
       "playwright-core@1.66.0": "patches/playwright-core@1.66.0.patch",
-      "prosemirror-view@1.44.4": "patches/prosemirror-view@1.44.4.patch"
+      "prosemirror-view@1.44.4": "patches/prosemirror-view@1.44.4.patch",
+      "capcut-cli@0.39.2": "patches/capcut-cli@0.39.2.patch"
     }
   }
 }

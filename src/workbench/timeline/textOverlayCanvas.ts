@@ -1,6 +1,6 @@
 import { filmFrame } from '../../../electron/shared/filmFrameColors'
 import type { TimelineTextClip } from './timelineTypes'
-import { resolveTextBox, wrapTextToWidth } from './textLayout'
+import { resolveTextBox, wrapTextToWidth, captionPaint } from './textLayout'
 
 function roundRectPath(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
   const radius = Math.min(r, w / 2, h / 2)
@@ -22,6 +22,7 @@ export function drawTextBox(ctx: CanvasRenderingContext2D, clip: TimelineTextCli
   if (!content) return null
   const box = resolveTextBox(clip, width, height)
   const { preset, legacy, fontSizePx: em } = box
+  const paintStyle = captionPaint(clip)
   const padX = box.hasBackdrop ? em * (legacy ? 0.7 : 0.62) : 0
   const padY = box.hasBackdrop ? em * (legacy ? 0.32 : 0.26) : 0
   const innerMaxWidth = box.maxWidthPx - padX * 2
@@ -47,7 +48,7 @@ export function drawTextBox(ctx: CanvasRenderingContext2D, clip: TimelineTextCli
 
   if (box.hasBackdrop) {
     roundRectPath(ctx, boxLeft, boxTop, boxWidth, boxHeight, em * (legacy ? 0.32 : 0.24))
-    ctx.fillStyle = legacy ? filmFrame.pill : filmFrame.caption.box
+    ctx.fillStyle = paintStyle.backdrop!
     ctx.fill()
     if (legacy) {
       ctx.lineWidth = 1
@@ -56,7 +57,7 @@ export function drawTextBox(ctx: CanvasRenderingContext2D, clip: TimelineTextCli
     }
   }
 
-  ctx.fillStyle = (clip.style === 'caption' && clip.look?.color) || (legacy ? filmFrame.text : preset.color)
+  ctx.fillStyle = paintStyle.color
   const firstLineY = box.centerY - textBlockHeight / 2 + lineHeightPx / 2
   const paint = (method: 'strokeText' | 'fillText') =>
     lines.forEach((line, i) => ctx[method](line, box.centerX, firstLineY + i * lineHeightPx))
@@ -64,7 +65,7 @@ export function drawTextBox(ctx: CanvasRenderingContext2D, clip: TimelineTextCli
     const glow = preset.preset === 'soft-glow-nobg'
     ctx.lineJoin = 'round'
     ctx.lineWidth = em * preset.outline * 2
-    ctx.strokeStyle = preset.preset === 'punch-yellow-stroke' ? filmFrame.caption.punchOutline : filmFrame.caption.outline
+    ctx.strokeStyle = paintStyle.outline!.color
     ctx.save()
     ctx.shadowBlur = em * (glow ? 0.34 : 0.12)
     ctx.shadowOffsetY = em * (glow ? 0.03 : 0.04)
