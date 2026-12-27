@@ -24,7 +24,7 @@ import { resolveNodeVisualSize } from '../nodes/nodeSizing'
 import { placeBlockInVisibleArea } from '../store/canvasVisibleArea'
 import { parseStoryboardPlan } from './storyboardPlanSchema'
 import { withDefaultStoryboardAspect, type StoryboardPlan } from './storyboardPlan'
-import { selectCompositionAspectRatio } from '../../timeline/composition'
+import { selectPrimaryAspect } from '../../timeline/composition'
 import { storyboardPlanIssues } from '../../creation/storyboard/storyboardDesignSchema'
 import type { StagingSpec, StagingCharacterSpec } from '../nodes/director/agent/stagingBuilder'
 import type { CameraMoveSpec } from '../nodes/director/agent/cameraMoveBuilder'
@@ -33,6 +33,7 @@ import type { CameraSpeed } from '../nodes/director/agent/cameraMoveVocab'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { assertTurnCanWrite } from '../../ai/agentTurnLifecycle'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
+import { promptPatch } from '../store/canvasAutoReference'
 import { isDirectorWriteOperation, type DirectorWriteInput } from '../../../../electron/shared/agentCapabilities/directorWrite'
 import { registerCanvasToolClientId, resolveCanvasToolNodeId } from './clientIdRegistry'
 import { previewStoryboardPatchShots, type StoryboardPatchShotsInput } from './storyboardPatchShots'
@@ -341,7 +342,7 @@ export async function applyCanvasToolCall(
         message: '目标原稿已不存在，未应用迟到的规划结果。',
       } satisfies StoryboardPlanApplicationResult
     }
-    const planToStore = storyboardId ? plan : withDefaultStoryboardAspect(plan, selectCompositionAspectRatio(store))
+    const planToStore = storyboardId ? plan : withDefaultStoryboardAspect(plan, selectPrimaryAspect(store))
     const design = inCtx(() => store.setStoryboardPlan(planToStore, targetDocumentId, storyboardId, true, storyboardId ? false : 'agent'))
     if (!design) {
       throwIfPlanNotWritable(plan)
@@ -664,7 +665,14 @@ export async function applyCanvasToolCall(
   if (operation === 'set_node_prompt') {
     const nodeId = resolveNodeId(String(record.nodeId || '').trim())
     const prompt = typeof record.prompt === 'string' ? record.prompt : ''
-    const node = inCtx(() => generationCanvasTools.update_node_prompt(nodeId, prompt))
+    const node = inCtx(() => {
+      const { nodes, updateNode } = useGenerationCanvasStore.getState()
+      const target = nodes.find((candidate) => candidate.id === nodeId)
+      // 整段换成了新写的字：他以前拿掉过哪几张不再算数，写到名字照样提。线一条不动。
+      const { meta } = target ? promptPatch(target, nodes, prompt, true) : {}
+      if (meta) updateNode(nodeId, { meta })
+      return generationCanvasTools.update_node_prompt(nodeId, prompt)
+    })
     if (!node) throw new Error('node_not_found')
     return { nodeId: node.id }
   }

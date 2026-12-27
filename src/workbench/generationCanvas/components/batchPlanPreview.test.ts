@@ -166,6 +166,34 @@ describe('confirmAndRunPlan 报价前拦截（#277）', () => {
     expect(vi.mocked(runGenerationNodesByPlan).mock.calls[0][0].waves).toEqual([['readyShot']])
   })
 
+  it.each([['在卡上逐项勾', true], ['不逐项', false]])('一批里既有钱花了没取回的、又有缺上游的（%s）：各说一次，都不进报价也不派发', async (_name, itemized) => {
+    mocks.nodes = [
+      { id: 'anchor', kind: 'character', title: '林夏卡', position: { x: 0, y: 0 }, status: 'running', meta: { referenceSheet: true } },
+      { id: 'paidShot', kind: 'video', title: '镜头 1', position: { x: 0, y: 0 }, status: 'idle' },
+      { id: 'readyShot', kind: 'video', title: '镜头 2', position: { x: 0, y: 0 }, status: 'idle' },
+      { id: 'blockedShot', kind: 'video', title: '镜头 3', position: { x: 0, y: 0 }, status: 'idle' },
+    ]
+    mocks.edges = [{ id: 'e1', source: 'anchor', target: 'blockedShot', mode: 'character_ref' }]
+    vi.mocked(canvasOpenRuns).mockResolvedValueOnce([
+      { nodeId: 'paidShot', runId: 'canvas-paid', runRecordId: 'paid', startedAt: 1, reason: 'unretrieved', hasTaskId: true, jobId: 'paid' },
+    ] as Awaited<ReturnType<typeof canvasOpenRuns>>)
+    const nodeIds = ['paidShot', 'readyShot', 'blockedShot']
+    await confirmAndRunPlan(planOf(nodeIds), {
+      initiator: 'user',
+      placement: batchPlacement({ kind: 'selection', nodeIds }),
+      ...(itemized ? { itemized: { rows: nodeIds.map(id => ({ id, label: id, checked: true })) } } : {}),
+    })
+
+    const said = mocks.toastPush.mock.calls.map(([note]) => note.message as string).join('\n')
+    const times = (text: string) => said.split(text).length - 1
+    expect(times('1 个在等上游参考')).toBe(1)
+    expect(times(i18n.t('generationCommon.batchPlan.confirmResend', { count: 1 }))).toBe(1)
+    expect(said).not.toContain(i18n.t('generationCommon.batchPlan.openRunsSkipped', { count: 1 }))
+    expect(mocks.confirmGenerationSpend.mock.calls[0][0]).toEqual([expect.objectContaining({ id: 'readyShot' })])
+    expect(mocks.consentCanvasShots.mock.calls[0][0].shots).toEqual([expect.objectContaining({ nodeId: 'readyShot' })])
+    expect(vi.mocked(runGenerationNodesByPlan).mock.calls[0][0].waves).toEqual([['readyShot']])
+  })
+
   it('上游锚有图但没点过定妆 → 正常报价并直接派发（不误拦）', async () => {
     mocks.nodes = [
       { id: 'anchor', kind: 'character', title: '林夏卡', position: { x: 0, y: 0 }, status: 'success', meta: { referenceSheet: true }, result: { id: 'r1', type: 'image', url: 'https://cdn/a.png', createdAt: 1 } } as GenerationCanvasNode,
@@ -326,6 +354,18 @@ describe('runPlanWithToasts concurrency', () => {
     mocks.confirmGenerationSpend.mockResolvedValue(true)
   })
 
+  it('preserves the confirmation reason when the host refuses during dispatch', async () => {
+    const error = new Error('node_generation_in_flight: resend_confirmation_required')
+    vi.mocked(runGenerationNodesByPlan).mockResolvedValueOnce({
+      totalCount: 1, skipped: [], successes: [], failures: [{ nodeId: 'a', error }],
+    })
+    await runPlanWithToasts(planOf(['a']), { placement: origin(), project: openProject() })
+    const notice = mocks.toastPush.mock.calls[0][0]
+    expect(notice.type).toBe('info')
+    expect(notice.message).toContain('确认')
+    expect(notice.message).not.toContain('还没结束')
+  })
+
   it('F6: an admission refusal is an informational skip with no retry action', async () => {
     vi.mocked(runGenerationNodesByPlan).mockResolvedValueOnce({ totalCount: 1, skipped: [], successes: [], failures: [{ nodeId: 'a', error: new Error('node_generation_in_flight') }] })
     await runPlanWithToasts(planOf(['a']), { placement: origin(), project: openProject() })
@@ -393,7 +433,7 @@ describe('runPlanWithToasts concurrency', () => {
 
   describe('跑完那句：有几样说几样，停了、没生成都不说成失败', () => {
     const made = (count: number) => Array.from({ length: count }, (_, index) => ({ nodeId: `ok-${index}`, result: { id: `r-${index}`, type: 'image' as const, url: 'x', createdAt: 1 } }))
-    const unmade = (because: 'already-running' | 'stopped' | 'text-kept' | 'upstream', count: number) => Array.from({ length: count }, (_, index) => ({ nodeId: `${because}-${index}`, because }))
+    const unmade = (because: 'already-running' | 'confirmation-required' | 'stopped' | 'text-kept' | 'upstream', count: number) => Array.from({ length: count }, (_, index) => ({ nodeId: `${because}-${index}`, because }))
     const failed = (count: number) => Array.from({ length: count }, (_, index) => ({ nodeId: `bad-${index}`, error: new Error('offline') }))
     afterEach(async () => { await i18n.changeLanguage('zh-CN') })
 
@@ -407,6 +447,9 @@ describe('runPlanWithToasts concurrency', () => {
         '已完成 1 · 失败 1 · 停了 1 个', 'Done 1 · 1 failed · Stopped 1'],
       ['一段写好了，原文改过没替换', { successes: made(1), skipped: [...unmade('text-kept', 1), ...unmade('upstream', 1)], failures: [] }, 'info',
         '已完成 1 个 · 1 段写好了没替换 · 接在后面的 1 个没生成', 'Completed 1 · 1 written but not replaced · 1 connected after that was not generated'],
+      ['未取回的结果要确认重发', { successes: [], skipped: unmade('confirmation-required', 1), failures: [] }, 'info',
+        i18n.t('generationCommon.batchPlan.confirmResend', { count: 1, lng: 'zh-CN' }),
+        i18n.t('generationCommon.batchPlan.confirmResend', { count: 1, lng: 'en' })],
       ['上一次还在跑，接在它后面的没生成', { successes: made(1), skipped: [...unmade('already-running', 1), ...unmade('upstream', 1)], failures: [] }, 'info',
         '已完成 1 个 · 接在后面的 1 个没生成 · 1 张上一次还没结束，这次跳过了。', 'Completed 1 · 1 connected after that was not generated · 1 previous request has not finished and was skipped this time.'],
     ])('%s', async (_name, result, type, zh, en) => {

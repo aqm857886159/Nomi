@@ -21,7 +21,7 @@ import { hasSelectableCanvasScope, hasUsableResult, noRunSinceAsk, planCanvasGen
 import { classifyGenerationScope } from '../../../../../electron/shared/agentCapabilities/generationShotScope'
 import { confirmAndRunNode, regenerateNodeInPlace, type GenerationApprovalGuards, type GenerationConfirmationGuards, type DeferredNodeMaterialization } from '../../../generationCanvas/runner/generationRunController'
 import { batchPlacement } from '../../../generationCanvas/components/batchPlacement'
-import { confirmAndRunPlan, reportOpenRunSkips } from '../../../generationCanvas/components/batchPlanPreview'
+import { confirmAndRunPlan, countUnretrieved, reportOpenRunSkips } from '../../../generationCanvas/components/batchPlanPreview'
 import i18n from '../../../../i18n'
 import { toggleNodeBatchFrozen } from '../../../generationCanvas/fixation/freezeAnchor'
 import {
@@ -316,7 +316,7 @@ type StoryboardBatchSelection = {
 }
 
 /** 他在整批卡上点过头的：勾了哪些、每一行当时报的是哪几份草稿。后面两波交出草稿才不再弹卡。 */
-type ConfirmedStoryboardBatch = StoryboardBatchSelection & { skipped: number; drafts: ReadonlyMap<string, readonly RowDraft[]> }
+type ConfirmedStoryboardBatch = StoryboardBatchSelection & { skipped: number; confirmations: number; drafts: ReadonlyMap<string, readonly RowDraft[]> }
 
 function storyboardBatchSelection(ctx: RowActionContext, rows: readonly StoryboardRowRuntime[], occupied: ReadonlySet<string>): StoryboardBatchSelection {
   // 哪几张参考卡先跑一波：这批镜头会收进去、还没图的（`cardsFor`），再过共用主人的 anchor-wave 意图
@@ -351,17 +351,20 @@ async function storyboardBatchRows(ctx: RowActionContext, { rows, anchors }: Sto
 
 async function confirmStoryboardBatch(ctx: RowActionContext, rows: readonly StoryboardRowRuntime[], project: ProjectExecutionContext | null): Promise<ConfirmedStoryboardBatch | null> {
   const projectId = project?.binding.projectId
-  const occupied = new Set(projectId ? (await canvasOpenRuns({ projectId })).map(entry => entry.nodeId) : [])
+  const admissions = projectId ? await canvasOpenRuns({ projectId }) : []
+  const occupied = new Set(admissions.map(entry => entry.nodeId))
+  let confirmations = 0
   let skipped = 0
   if (projectId && occupied.size) {
     const cards = afterReferenceWave(ctx).cardsFor(rows.map(row => row.shot))
     const targets = new Set([...rows.flatMap(row => [row.exec.node?.id, row.exec.keyframeNode?.id]), ...cards.map(anchor => anchorNodeFor(ctx, canvasState().nodes, anchor)?.id)])
+    confirmations = countUnretrieved(admissions, targets)
     skipped = [...occupied].filter(id => targets.has(id)).length
   }
   // 出卡前按主进程此刻占着的再问一次主人：首帧或镜头任一个不能勾（在生成 / 被占 / 可找回 / 定了妆），整镜不上卡。
   rows = rows.filter(row => [row.exec.node, row.exec.keyframeNode].every(node => !node || hasSelectableCanvasScope('shot-row', [node.id], [node], { occupied })))
   const selection = storyboardBatchSelection(ctx, rows, occupied)
-  if (selection.rows.length + selection.anchors.length === 0) return { rows: [], anchors: [], skipped, drafts: new Map() }
+  if (selection.rows.length + selection.anchors.length === 0) return { rows: [], anchors: [], skipped, confirmations, drafts: new Map() }
   const drafts = await storyboardBatchDrafts(ctx, selection)
   const planRows = await storyboardBatchRows(ctx, selection, drafts, project)
   const checked = new Set(planRows.filter((row) => row.checked).map((row) => row.id))
@@ -382,7 +385,7 @@ async function confirmStoryboardBatch(ctx: RowActionContext, rows: readonly Stor
   if (!ok) return null
   const picked = new Set(settlePlanRows(planRows.map((row) => ({ ...row, checked: checked.has(row.id) }))).filter(planRowTicked).map((row) => row.id))
   return {
-    skipped, drafts,
+    skipped, confirmations, drafts,
     rows: selection.rows.filter((row) => picked.has(shotRowId(row.shot))),
     anchors: selection.anchors.filter((anchor) => picked.has(anchorRowId(anchor))),
   }
@@ -468,11 +471,11 @@ export async function runStoryboardBatch(
     return [stableShotId(row.shot), [bound.shotNode, bound.keyframeNode].map(runAtAsk)] as const
   }))
   const confirmed: ConfirmedStoryboardBatch | null = landing?.placementOnly
-    ? { rows: [...rows], anchors: [], skipped: 0, drafts: new Map() }
+    ? { rows: [...rows], anchors: [], skipped: 0, confirmations: 0, drafts: new Map() }
     : await confirmStoryboardBatch(ctx, rows, project)
   if (!confirmed) return project && !isProjectExecutionContextCurrent(project) ? 'unavailable' : 'declined'
   if (!landing?.placementOnly && confirmed.rows.length === 0 && confirmed.anchors.length === 0) {
-    if (confirmed.skipped && projectId) reportOpenRunSkips(projectId, confirmed.skipped)
+    if (confirmed.skipped && projectId) reportOpenRunSkips(projectId, confirmed.skipped, confirmed.confirmations)
     return 'nothing-to-run'
   }
 
@@ -499,7 +502,7 @@ export async function runStoryboardBatch(
       if (anchorRunIds.some((id) => !hasUsableResult(afterAnchors.find((node) => node.id === id)))) return 'started'
     }
   }
-  if (confirmed.skipped && projectId) reportOpenRunSkips(projectId, confirmed.skipped)
+  if (confirmed.skipped && projectId) reportOpenRunSkips(projectId, confirmed.skipped, confirmed.confirmations)
   // 卡上勾得到的镜头都带着它要的参考卡；到这里还缺图的只剩「点了确认以后图又没了」：停下、说一声，不让镜头缺着参考发出去。
   if (!landing?.placementOnly && afterReferenceWave(ctx).cardsFor(confirmed.rows.map(row => row.shot)).length > 0) {
     reportCanvasFeedback(i18n.t('storyboardEditor.batch.stoppedByAnchor'), 'warning', { projectId: projectId ?? '', identity: `storyboard-batch:reference-missing:${ctx.designId}`, reason: 'reference-missing' })

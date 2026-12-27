@@ -124,6 +124,7 @@ const EDITS: Record<OperationName, Case[]> = {
   'text remove': [{ does: '删字幕', edit: () => [{ kind: 'text', action: 'remove', clipId: 't2' }], gone: ['t2'] }],
   'clip-audio': [{ does: '改声音', edit: () => [{ kind: 'clip-audio', clipId: 'a', audio: { gainDb: -3 } }, { kind: 'clip-audio', clipId: 'voice', audio: { muted: true } }] }],
   'clip-framing': [{ does: '改取景', edit: () => [{ kind: 'clip-framing', clipId: 'a', framing: { scale: 2 } }, { kind: 'clip-framing', clipId: 'pic', framing: { fit: 'contain' } }] }],
+  aspect: [{ does: '换画幅', edit: () => [{ kind: 'aspect', aspectRatio: '9:16', authority: 'explicit' }] }],
   'close-gap': [{
     does: '挪开末镜再收掉空当', edit: () => [{ kind: 'move', clipId: 'e', startFrame: 500 }, { kind: 'close-gap', atFrame: 260 }], gone: ['d>e'],
   }],
