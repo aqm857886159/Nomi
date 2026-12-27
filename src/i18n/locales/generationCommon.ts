@@ -780,6 +780,7 @@ export const zhGenerationCommon = {
     },
     panoramaScreenshotTitle: '全景截图',
     panoramaScreenshotPrompt: '全景视口截图',
+    lastFrameMissing: '这次没给尾帧',
     extractFrame: {
       first: '首帧',
       last: '尾帧',
@@ -2903,6 +2904,7 @@ export const enGenerationCommon = {
     },
     panoramaScreenshotTitle: 'Panorama screenshot',
     panoramaScreenshotPrompt: 'Panorama viewport screenshot',
+    lastFrameMissing: 'No last frame this time',
     extractFrame: {
       first: 'first frame',
       last: 'last frame',

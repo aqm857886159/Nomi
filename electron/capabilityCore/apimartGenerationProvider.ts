@@ -621,7 +621,7 @@ export function createCatalogGenerationProvider(options: CatalogGenerationProvid
     query: queryTask,
     async materialize(input) {
       const id = input.providerTaskId.trim();
-      return materializeCatalogResult(input, selectionByTaskId.get(id), () => taskTargetFor(id, input.context, "query")?.mapping);
+      return materializeCatalogResult(input, selectionByTaskId.get(id), () => taskTargetFor(id, input.context, "query")?.mapping, vendorKey);
     },
     async reconcile(input) {
       if (!input.providerTaskId?.trim()) return { disposition: "indeterminate" };
