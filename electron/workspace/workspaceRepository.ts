@@ -1,3 +1,4 @@
+import { PROJECT_DELETE_STATE_CHANGED_ERROR_NAME } from "../shared/projectDeleteIntent";
 import { availableProjectName, projectNameAfterSave } from "../shared/projectNaming";
 import { isViewportSave, withSavedViewports } from "../shared/canvas/canvasViewports";
 import { assertProjectAgentBinding, sameProjectAgentBinding, type ProjectBinding } from "../shared/projectBinding";
@@ -614,7 +615,7 @@ export async function updateWorkspaceProject(
       entry.missing ||
       path.resolve(entry.rootPath) !== entry.rootPath;
     if (metadataChanged) {
-      await bindWorkspaceLocationAsync(deps.settingsRoot, { id: written.id, name: written.name, rootPath: entry.rootPath });
+      await bindWorkspaceLocationAsync(deps.settingsRoot, { id: written.id, name: written.name, rootPath: entry.rootPath }, entry);
     }
     // 刚在锁里核过编号写下的这一份：就地换目录解析的凭据，保存不让下一次「找目录」重读整份项目文件。
     const savedStamp = manifestStamp(entry.rootPath);
@@ -627,7 +628,8 @@ export async function removeWorkspaceProjectReference(
   projectId: string,
   deps: WorkspaceRepositoryDeps,
 ): Promise<{ id: string; deleted: boolean }> {
-  await removeWorkspaceReference(deps.settingsRoot, projectId);
+  const observed = findRecentWorkspace(deps.settingsRoot, projectId);
+  await removeWorkspaceReference(deps.settingsRoot, projectId, undefined, { observed });
   return { id: projectId, deleted: false };
 }
 
@@ -651,8 +653,19 @@ export async function deleteWorkspaceProject(
   const nativeRoot = entry?.source === "native" && entry.nativeRootPath ? path.resolve(entry.nativeRootPath) : null;
   const isNative = Boolean(resolved && nativeRoot && resolved !== nativeRoot && resolved.startsWith(`${nativeRoot}${path.sep}`));
   if (!resolved || !isNative) {
-    await removeWorkspaceReference(deps.settingsRoot, projectId); // 外部文件夹 / 解析不出：只解绑，不碰用户内容
+    await removeWorkspaceReference(deps.settingsRoot, projectId, undefined, { observed: entry }); // 外部文件夹 / 解析不出：只解绑，不碰用户内容
     return { id: projectId, deleted: false };
+  }
+  // Capturing recovery evidence yields to other opens and file replacements. Reuse the manifest
+  // identity already checked by resolveWorkspaceProjectDir before handing a path to the OS.
+  const selected = resolvedProjectDirs.get(resolvedProjectDirKey(projectId, deps))?.manifestStamp;
+  const receipt = entry && entry.rootPath === resolved
+    ? await nativeTrashReceipt(deps.settingsRoot, entry, deps.defaultProjectsRoot) : undefined;
+  const live = findRecentWorkspace(deps.settingsRoot, projectId);
+  if (!selected || selected !== manifestStamp(resolved) || !live || live.rootPath !== resolved
+    || live.source !== "native" || live.nativeRootPath !== entry?.nativeRootPath) {
+    throw Object.assign(new Error(`${PROJECT_DELETE_STATE_CHANGED_ERROR_NAME}: project changed before trash; refresh and confirm again`),
+      { name: PROJECT_DELETE_STATE_CHANGED_ERROR_NAME });
   }
   // 别的写者此刻正锁着这个项目（另一个 Nomi 窗口 / 另一台电脑经同步盘）：照常报「正被别处占用」，不删。
   // 这一步只拿来探「别处占用」，所以**只把 WorkspaceManifestLockBusyError 往外抛**：取锁 / 放锁碰到别的错（只读卷、没权限写
@@ -663,10 +676,8 @@ export async function deleteWorkspaceProject(
   } catch (error) {
     if (error instanceof WorkspaceManifestLockBusyError) throw error;
   }
-  const receipt = entry && entry.rootPath === resolved
-    ? await nativeTrashReceipt(deps.settingsRoot, entry, deps.defaultProjectsRoot) : undefined;
   await moveToTrash(resolved); // 失败就抛：登记不摘、文件不动
-  await removeWorkspaceReference(deps.settingsRoot, projectId, receipt);
+  await removeWorkspaceReference(deps.settingsRoot, projectId, receipt, { observed: entry, movedToTrash: true });
   return { id: projectId, deleted: true };
 }
 

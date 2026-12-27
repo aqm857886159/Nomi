@@ -32,7 +32,7 @@ vi.mock("electron", () => ({
 
 import { createProject, deleteProject, listProjects } from "./repository";
 import { resetLegacyDiscoveryGuard } from "../workspace/legacyProjectMigration";
-import { backfillWorkspaceOrigins, findRecentWorkspace } from "../workspace/workspaceRegistry";
+import { backfillWorkspaceOrigins, bindWorkspaceLocation, findRecentWorkspace } from "../workspace/workspaceRegistry";
 import { readProjectLocationSettings, writeProjectsRoot } from "../settings/projectLocationSettings";
 import { WorkspaceManifestLockBusyError, acquireWorkspaceManifestLock, releaseWorkspaceManifestLock } from "../workspace/workspaceManifestLock";
 import { isProjectTrashFailedError, projectTrashFailureReason } from "../shared/projectDeleteIntent";
@@ -128,6 +128,36 @@ describe("删项目进系统回收站", () => {
     expect(trash.calls).toEqual([root]);
     return { project, root, current, neighbour, binned: path.join(trash.dir, fs.readdirSync(trash.dir)[0]) };
   }
+
+  it("unbinding without a trash receipt cannot mark a newly reopened project as removed", async () => {
+    const { project, root } = nativeProjectWithAsset("Reopened");
+    await deleteProject(project.id, "delete-files");
+    const binned = path.join(trash.dir, fs.readdirSync(trash.dir)[0]);
+    const removing = deleteProject(project.id, "unbind");
+    fs.renameSync(binned, root);
+    bindWorkspaceLocation(settingsRoot, { id: project.id, name: "Reopened", rootPath: root,
+      origin: { source: "native", nativeRootPath: projectsRoot } });
+    await expect(removing).rejects.toThrow(/ProjectDeleteStateChangedError:/);
+    expect(findRecentWorkspace(settingsRoot, project.id)?.rootPath).toBe(root);
+    expect(fs.existsSync(path.join(root, ".nomi", "removed-from-library"))).toBe(false);
+    expect(trash.calls).toEqual([root]);
+  });
+
+  it("unbinding a pending trash receipt cannot consume a newer registration with that id", async () => {
+    const { project, current, binned } = await trashedFromFormerRoot();
+    const reopened = path.join(current, "reopened");
+    fs.cpSync(binned, reopened, { recursive: true });
+    const receipt = path.join(settingsRoot, "workspace-trash-receipts.json");
+    const before = fs.readFileSync(receipt);
+    // The unbind saw no registered folder and is awaiting the receipt lookup.
+    const removing = deleteProject(project.id, "unbind");
+    bindWorkspaceLocation(settingsRoot, { id: project.id, name: "Reopened", rootPath: reopened, origin: { source: "folder" } });
+    await expect(removing).rejects.toThrow(/ProjectDeleteStateChangedError:/);
+    expect(findRecentWorkspace(settingsRoot, project.id)).toMatchObject({ rootPath: reopened, source: "folder" });
+    expect(fs.readFileSync(receipt)).toEqual(before);
+    expect(fs.existsSync(path.join(reopened, ".nomi", "removed-from-library"))).toBe(false);
+    expect(trash.calls).toHaveLength(1);
+  });
 
   it("只认原来的目录实例，不认同址、同号、主备字节相同的复制品，也不扫描旧位置的邻居", async () => {
     const { project, root, binned, neighbour } = await trashedFromFormerRoot();

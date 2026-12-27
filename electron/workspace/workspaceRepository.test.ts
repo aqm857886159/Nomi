@@ -14,10 +14,11 @@ import {
   removeWorkspaceProjectReference,
   resolveWorkspaceProjectDir,
   saveWorkspaceProject,
+  updateWorkspaceProject,
   type WorkspaceRepositoryDeps,
 } from "./workspaceRepository";
 import { workspaceProjectBackupFile, workspaceProjectFile, workspaceProjectQuarantineFile } from "./workspacePaths";
-import { recentWorkspacesPath } from "./workspaceRegistry";
+import { bindWorkspaceLocation, bindWorkspaceLocations, findRecentWorkspace, recentWorkspacesPath } from "./workspaceRegistry";
 import { WorkspaceProjectIdentityUnavailableError } from "./workspaceTypes";
 import { ensureWorkspaceProjectIdentity } from "./workspaceProjectIdentity";
 import {
@@ -53,6 +54,23 @@ function deps(): WorkspaceRepositoryDeps {
 }
 
 describe("workspace repository", () => {
+  it("rechecks the actual project before trash when an identical directory replaces it during receipt lookup", async () => {
+    const config = deps();
+    const rootPath = path.join(config.defaultProjectsRoot, "selected");
+    const origin = { source: "native" as const, nativeRootPath: config.defaultProjectsRoot };
+    const { id } = createWorkspaceProject({ rootPath, record: { name: "Selected" }, origin }, config);
+    const original = path.join(makeTempDir(), "original");
+    const transfer = vi.fn(async () => undefined);
+    const removing = deleteWorkspaceProject(id, config, transfer);
+    // nativeTrashReceipt is awaited before any system trash operation, even for the current default.
+    fs.renameSync(rootPath, original);
+    fs.cpSync(original, rootPath, { recursive: true });
+    await expect(removing).rejects.toThrow(/ProjectDeleteStateChangedError:/);
+    expect(transfer).not.toHaveBeenCalled();
+    expect(fs.readFileSync(workspaceProjectFile(rootPath))).toEqual(fs.readFileSync(workspaceProjectFile(original)));
+    expect(readWorkspaceProject(id, config)?.id).toBe(id);
+  });
+
   it("keeps projects under a previous default root native after the default location changes", async () => {
     const settingsRoot = makeTempDir("nomi-workspace-repository-settings-");
     const oldDefaultRoot = makeTempDir("nomi-workspace-old-default-");
@@ -361,6 +379,55 @@ describe("workspace repository", () => {
 
     expect(() => recoverWorkspaceProject(created.id, repoDeps)).toThrow(WorkspaceProjectIdentityUnavailableError);
     expect(fs.readFileSync(manifestPath, "utf8")).toBe(corrupt);
+  });
+
+  it("stale discovery can add a new neighbour without overwriting a save made after the scan", async () => {
+    const config = deps();
+    const rootPath = makeTempDir();
+    const { id } = createWorkspaceProject({ rootPath, record: { name: "Before" } }, config);
+    const seen = { id, rootPath, name: "Before" };
+    await saveWorkspaceProject(id, { name: "Saved", payload: { cut: 2 } }, config);
+    const saved = findRecentWorkspace(config.settingsRoot, id);
+    expect(saved?.name).toBe("Saved");
+    const other = makeTempDir();
+    fs.writeFileSync(path.join(other, "project.json"), JSON.stringify({ id: "next", name: "Next" }));
+
+    await bindWorkspaceLocations(config.settingsRoot, [seen, { id: "next", rootPath: other, name: "Next" }]);
+    expect(findRecentWorkspace(config.settingsRoot, id)).toEqual(saved);
+    expect(findRecentWorkspace(config.settingsRoot, "next")?.rootPath).toBe(path.resolve(other));
+  });
+
+  it("a save already in progress cannot re-register the project after explicit unbinding", async () => {
+    const config = deps();
+    const rootPath = makeTempDir();
+    const { id } = createWorkspaceProject({ rootPath, record: { name: "Before" } }, config);
+    const written = await updateWorkspaceProject(id, () => ({ name: "Saved", payload: { cut: 2 } }),
+      config, "content", async () => {
+        await removeWorkspaceProjectReference(id, config);
+        expect(findRecentWorkspace(config.settingsRoot, id)).toBeNull();
+      });
+    expect(written?.name).toBe("Saved");
+    expect(JSON.parse(fs.readFileSync(workspaceProjectFile(rootPath), "utf8"))).toMatchObject({ id, payload: { cut: 2 } });
+    expect(findRecentWorkspace(config.settingsRoot, id)).toBeNull();
+  });
+
+  it.each(["same", "different"])("trash completion cannot remove a reopened project with the same id (%s directory)", async kind => {
+    const config = deps();
+    const rootPath = path.join(config.defaultProjectsRoot, "original");
+    const origin = { source: "native" as const, nativeRootPath: config.defaultProjectsRoot };
+    const { id } = createWorkspaceProject({ rootPath, record: { name: "Old" }, origin }, config);
+    const binned = path.join(makeTempDir(), "binned");
+    const reopened = kind === "same" ? rootPath : path.join(config.defaultProjectsRoot, "reopened");
+    const moved = await deleteWorkspaceProject(id, config, async folder => {
+      fs.renameSync(folder, binned);
+      fs.cpSync(binned, reopened, { recursive: true });
+      // Same id, same name, same clock tick. In the same-path case even the registration bytes can be identical.
+      bindWorkspaceLocation(config.settingsRoot, { id, name: "Old", rootPath: reopened, origin });
+    });
+    expect(moved).toEqual({ id, deleted: true });
+    expect(fs.existsSync(workspaceProjectFile(binned))).toBe(true);
+    expect(findRecentWorkspace(config.settingsRoot, id)?.rootPath).toBe(path.resolve(reopened));
+    expect(readWorkspaceProject(id, config)?.id).toBe(id);
   });
 
   it("removes a project reference without deleting rootPath", async () => {

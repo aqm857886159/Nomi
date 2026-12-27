@@ -108,7 +108,7 @@ function matches(entry: WorkspaceSyncBaseline, value: WorkspaceSyncBaseline) {
 }
 
 function registeredProject(store: BaselineStore, id: string, local: LocalPublication | undefined) {
-  const entry = Object.hasOwn(store.projects, id) ? store.projects[id] : undefined;
+  const entry = Object.prototype.hasOwnProperty.call(store.projects, id) ? store.projects[id] : undefined;
   return local && entry && matches(entry, local.from) ? local.to : entry;
 }
 
@@ -119,7 +119,7 @@ export async function recordedWorkspaceSyncRoots(settingsRoot: string, ids: read
   if (!writable) return roots;
   const file = baselinePath(settingsRoot);
   for (const id of ids) {
-    if (!Object.hasOwn(store.projects, id) || activeAsyncBaselineWrites.get(file)?.id === id
+    if (!Object.prototype.hasOwnProperty.call(store.projects, id) || activeAsyncBaselineWrites.get(file)?.id === id
       || unrecorded.has(publicationKey(file, id))) continue;
     const baseline = store.projects[id];
     if (!baseline.pending) roots.set(id, baseline.rootPath);

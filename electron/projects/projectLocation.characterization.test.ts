@@ -323,7 +323,7 @@ describe("问题 2：在资源管理器里给项目文件夹改名", () => {
     expect(JSON.parse(fs.readFileSync(workspaceProjectFile(copy), "utf8")).payload?.marker).toBeUndefined();
   });
 
-  it("已翻（第一刀，坏行为 2g）：在默认根里复制一份项目文件夹（「xxx - 副本」），之后连续重启：登记始终指原件，副本不登记也不被写，每次启动后的修改下一次都看得到；原件被挪走后再启动才接到副本", async () => {
+  it("已翻（第一刀，坏行为 2g）：在默认根里复制一份项目文件夹（「xxx - 副本」），之后连续重启：登记始终指原件，副本不登记也不被写，每次启动后的修改下一次都看得到；原件离线时保留线索，归位后读回最后一次修改", async () => {
     await defaultLocation();
     const original = createAtDefault("原片");
     const copy = `${original.lastKnownRootPath} - 副本`;
@@ -343,11 +343,24 @@ describe("问题 2：在资源管理器里给项目文件夹改名", () => {
     expect(treeSnapshot(copy)).toEqual(copyBefore);
     expect(listRecentWorkspaces(getSettingsRoot()).filter((entry) => entry.id === original.id)).toHaveLength(1);
 
-    fs.renameSync(original.lastKnownRootPath, path.join(base, "挪走的原件"));
+    const elsewhere = path.join(base, "挪走的原件");
+    fs.renameSync(original.lastKnownRootPath, elsewhere);
     restart();
-    await listProjects();
-    expect(boundTo()).toBe(copy);
-    expect(shown()).toBe("复制前");
+    expect(await cardsOf([original.id])).toEqual([
+      expect.objectContaining({ missing: true, rootPath: original.lastKnownRootPath }),
+    ]);
+    expect(boundTo()).toBe(original.lastKnownRootPath);
+    expect(readProject(original.id)).toBeNull();
+    await expect(saveProject(original.id, { payload: { marker: "离线时的误写" } })).rejects.toThrow(/not found/i);
+    expect(treeSnapshot(copy)).toEqual(copyBefore);
+    expect(JSON.parse(fs.readFileSync(workspaceProjectFile(copy), "utf8")).payload.marker).toBe("复制前");
+
+    fs.renameSync(elsewhere, original.lastKnownRootPath);
+    restart();
+    expect(await cardsOf([original.id])).toEqual([expect.objectContaining({ missing: false })]);
+    expect(boundTo()).toBe(original.lastKnownRootPath);
+    expect(shown()).toBe("第 3 次启动后的修改");
+    expect(treeSnapshot(copy)).toEqual(copyBefore);
   });
 
   it("保留（收敛单第 3 条）：默认根里改名、不重新打开，同一会话是「找不到」卡；下次启动对账按新路径接回（原登记的文件夹已不在，native）", async () => {

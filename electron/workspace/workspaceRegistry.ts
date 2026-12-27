@@ -4,6 +4,7 @@ import path from "node:path";
 import { isDeepStrictEqual, TextDecoder } from "node:util";
 import pLimit from "p-limit";
 import { retryOnSharingViolation, retryOnSharingViolationAsync, writeJsonFileAtomic, writeJsonFileAtomicAsync } from "../jsonFile";
+import { PROJECT_DELETE_STATE_CHANGED_ERROR_NAME } from "../shared/projectDeleteIntent";
 import { workspaceFolderCopyError } from "../shared/contracts/projectLocation";
 import { logWarn } from "../logging/logger";
 import { hasTrashReceipt, pendingTrashReceipts, reservedTrashTargets, updateTrashReceipts, type returnedNativeProjects, type TrashReceipt } from "./workspaceTrashReceipt";
@@ -36,7 +37,7 @@ function validateRegistry(raw: unknown): RecentWorkspaceEntry[] {
     if (!row || typeof row !== "object" || Array.isArray(row)) throw new Error("Invalid workspace registry");
     const entry = normalizeRecentWorkspaceEntry(row);
     const lossy = Object.entries(row).some(([key, value]) =>
-      !Object.hasOwn(entry, key) || Reflect.get(entry, key) !== value,
+      !Object.prototype.hasOwnProperty.call(entry, key) || Reflect.get(entry, key) !== value,
     );
     if (
       lossy || !entry.id.trim() || entry.id !== entry.id.trim() || ids.has(entry.id)
@@ -531,13 +532,25 @@ export function bindWorkspaceLocation(settingsRoot: string, binding: WorkspaceLo
   });
 }
 
+// missing is probed on read. Compare only the registration that authorized the action.
+function sameRegistration(current: RecentWorkspaceEntry | undefined, observed: RecentWorkspaceEntry | null) {
+  return current && observed
+    ? isDeepStrictEqual({ ...current, missing: false }, { ...observed, missing: false })
+    : !current && !observed;
+}
+
 /** 异步保存 / 新建热路径用的单条登记：同一份合并与冲突判据，锁等待与原子写均走异步定时器，不占主线程。 */
 export function bindWorkspaceLocationAsync(
   settingsRoot: string,
   binding: WorkspaceLocationBinding,
+  observed?: RecentWorkspaceEntry,
 ): Promise<RecentWorkspaceEntry[]> {
   assertExplicitBinding(binding);
   return mutateRegistryAsync(settingsRoot, (entries) => {
+    // A completed save may refresh the registration it started from, never create or replace one.
+    if (observed && !sameRegistration(entries.find(item => item.id === binding.id), observed)) {
+      return { result: entries, nextEntries: null };
+    }
     const conflict = liveBindingConflict(entries, binding);
     if (conflict) throw workspaceFolderCopyError({ projectName: conflict.boundName, originalRootPath: conflict.boundRootPath });
     const next = sortRecentWorkspaces(mergeWorkspaceBinding(entries, binding));
@@ -551,17 +564,20 @@ function applyWorkspaceBindingsBatch(
 ): { entries: RecentWorkspaceEntry[]; conflicts: WorkspaceLocationConflict[]; changed: boolean } {
   let entries = initialEntries;
   const conflicts: WorkspaceLocationConflict[] = [];
+  let changed = false;
   for (const binding of bindings) {
-    // 批量发现只有新增权。旧登记离线也不能借同号自动改绑。
-    const existing = entries.find(row => row.id === binding.id);
-    // 同一目录的另一种拼写也不能替换原路径，同步依据按原路径精确匹配。
-    if (existing && path.resolve(existing.rootPath) !== path.resolve(binding.rootPath)) {
-      conflicts.push({ binding, boundRootPath: existing.rootPath, boundName: existing.name });
+    // Discovery can only add. An explicit open or save may have won while the scan waited.
+    const existing = entries.find(row => row.id === binding.id || path.relative(row.rootPath, binding.rootPath) === "");
+    if (existing) {
+      if (existing.id !== binding.id || path.resolve(existing.rootPath) !== path.resolve(binding.rootPath)) {
+        conflicts.push({ binding, boundRootPath: existing.rootPath, boundName: existing.name });
+      }
       continue;
     }
     entries = mergeWorkspaceBinding(entries, binding);
+    changed = true;
   }
-  return { entries: sortRecentWorkspaces(entries), conflicts, changed: conflicts.length < bindings.length };
+  return { entries: sortRecentWorkspaces(entries), conflicts, changed };
 }
 
 /**
@@ -626,10 +642,24 @@ export function listRegisteredRootPaths(settingsRoot: string): Set<string> {
   return known;
 }
 
-export async function removeWorkspaceReference(settingsRoot: string, projectId: string, receipt?: TrashReceipt): Promise<RecentWorkspaceEntry[]> {
+export async function removeWorkspaceReference(
+  settingsRoot: string, projectId: string, receipt?: TrashReceipt,
+  intent?: { observed: RecentWorkspaceEntry | null; movedToTrash?: true },
+): Promise<RecentWorkspaceEntry[]> {
   return withRegistryLockAsync(settingsRoot, async owner => {
     const entries = await readRegistryDiskAsync(settingsRoot);
     const entry = entries.find(item => item.id === projectId);
+    if (intent && !sameRegistration(entry, intent.observed)) {
+      // The original folder was moved. Do not undo a new open or attach the old receipt to it.
+      if (intent.movedToTrash) return entries;
+      throw Object.assign(new Error(`${PROJECT_DELETE_STATE_CHANGED_ERROR_NAME}: project location changed; refresh and confirm again`),
+        { name: PROJECT_DELETE_STATE_CHANGED_ERROR_NAME });
+    }
+    if (intent?.movedToTrash && entry) {
+      // Same name and clock tick can produce identical registry rows even for two different directories.
+      try { await fsp.lstat(entry.rootPath); return entries; }
+      catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") return entries; }
+    }
     if (receipt && (receipt.id !== projectId || entry?.rootPath !== receipt.rootPath || entry.source !== "native"
       || entry.nativeRootPath !== path.dirname(receipt.rootPath))) return entries;
     const forget = new Set([projectId]);

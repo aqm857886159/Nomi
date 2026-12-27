@@ -372,8 +372,12 @@ async function unbindProject(id: string): Promise<{ id: string; deleted: false }
   const deps = getWorkspaceRepositoryDeps();
   const registered = findRecentWorkspace(deps.settingsRoot, id);
   const pending = !registered && await hasTrashReceipt(deps.settingsRoot, id);
+  if (!registered && !pending && findRecentWorkspace(deps.settingsRoot, id)) {
+    throw Object.assign(new Error(`${PROJECT_DELETE_STATE_CHANGED_ERROR_NAME}: project reopened; refresh and confirm again`),
+      { name: PROJECT_DELETE_STATE_CHANGED_ERROR_NAME });
+  }
   const workspaceDir = pending ? null : folderToSuppress(id, deps);
-  if (registered || pending) await removeWorkspaceReference(deps.settingsRoot, id);
+  if (registered || pending) await removeWorkspaceReference(deps.settingsRoot, id, undefined, { observed: registered });
   const insideDefaultRoot = workspaceDir !== null && path.resolve(workspaceDir).startsWith(`${path.resolve(deps.defaultProjectsRoot)}${path.sep}`);
   if (workspaceDir && (insideDefaultRoot || fs.existsSync(path.join(workspaceDir, PROJECT_FILE)))) suppressLegacyProjectRediscovery(workspaceDir);
   return { id, deleted: false };
