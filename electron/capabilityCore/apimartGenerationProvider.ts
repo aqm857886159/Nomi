@@ -38,6 +38,7 @@ import { profileAcceptanceIdentity } from "../tasks/responseParsing";
 import { randomUUID } from "node:crypto";
 import type { TaskRequest } from "../runtime";
 import "../catalog/apimartMinimaxH3";
+import "../catalog/apimartSeedAudioVoice";
 import { productionFixtureBaseOrigin } from "../shared/productionRunE2eFixtureGate";
 import {
   assertNoProjectionCredential,

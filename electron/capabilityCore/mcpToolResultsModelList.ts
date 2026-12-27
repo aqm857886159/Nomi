@@ -100,7 +100,9 @@ function controlChoices(value: unknown): string {
   }) : [];
   const auto = typeof field.autoValue === "number" ? ` / ${field.autoValue} = auto` : "";
   const range = field.min != null && field.max != null ? `${field.min}–${field.max}${auto}` : "";
-  const options = choices.join(" / ") || range || str(field.type);
+  // 值域开放、另有几个叫得出名字的常用值（音色）：值和名字都给，助手照值填，对人说名字。
+  const named = Array.isArray(field.presets) ? field.presets.map(rec).filter(row => row.label !== String(row.value)).map(row => `${row.value} = ${row.label}`) : [];
+  const options = choices.join(" / ") || [range || str(field.type), ...named].join(" / ");
   return `${field.key} · ${options}${field.defaultValue != null ? " (" + field.defaultValue + " ★)" : ""}`;
 }
 

@@ -900,6 +900,8 @@ export const zhGenerationCommon = {
     // 模型下拉里病模型的右侧标注（沉底 + 灰化时替掉厂商名那一列）。
     recentlyFailing: '最近多次失败',
     transcribesRow: '{{model}} · 声音转文字',
+    ownVoiceId: '自己填音色号',
+    sentAs: '发出去的是：{{line}}',
     generationParameters: '生成参数',
     parameters: '参数',
     panel: '生成参数面板',
@@ -3016,6 +3018,8 @@ export const enGenerationCommon = {
     retired: 'Removed',
     recentlyFailing: 'Failing recently',
     transcribesRow: '{{model}} · speech to text',
+    ownVoiceId: 'Enter a voice ID',
+    sentAs: 'What gets sent: {{line}}',
     generationParameters: 'Generation parameters',
     parameters: 'Parameters',
     panel: 'Generation parameters panel',

@@ -19,7 +19,7 @@ import { modelDisplayLabel, useDedupedModelSelect, type ModelVariantMenu } from 
 import { AdvancedSettingsIconButton, AdvancedSettingsSection } from './controls/AdvancedSettings'
 import { NodePromptToolCluster } from './NodePromptToolCluster'
 import { PANEL_W, useParameterPanelPlacement } from './parameterPanelPlacement'
-import { ParameterOptionGroup, ParameterPanelGroup } from './controls/ParameterControlBody'
+import { ParameterOptionGroup, ParameterPanelGroup, type ParameterNotice } from './controls/ParameterControlBody'
 import { NODE_SCROLL_REGION_CLASS_NAME } from './nodeScrollRegionClassName'
 import { CatalogStatusNote, ComposerFooterConnectButton, EmptyModelCatalogControl } from './InlineParameterBarParts'
 
@@ -90,7 +90,7 @@ type InlineParameterBarProps = {
   summaryStatic?: boolean
   summaryBoardAnchor?: string
   /** 宿主给面板里某一项下面挂一句（按控件 key）：如图层分离层数多时的花钱提醒，只提醒不拦。 */
-  controlNotices?: Readonly<Record<string, React.ReactNode>>
+  controlNotices?: Readonly<Record<string, ParameterNotice>>
   /**
    * 视频节点底栏的「方式」一格（模型 → 变体 → 方式 → 参数）：下拉，和模型菜单同一个浮层组件、同一个方向。
    * 只在模型有两种以上方式时传；画布节点用它，不再往参数面板里传 modeChoices。

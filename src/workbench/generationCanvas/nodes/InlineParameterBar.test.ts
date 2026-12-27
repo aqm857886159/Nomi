@@ -117,7 +117,7 @@ describe('InlineParameterBar 摘要 pill', () => {
 
   it('一颗摘要 pill，一颗参数 chip 都不摆', () => {
     const { html } = render([ratio, duration, generateAudio], { aspect_ratio: '9:16', duration: 5 })
-    expect(html).toContain('data-parameter-summary="9:16 · 5 · 生成音频"')
+    expect(html).toContain('data-parameter-summary="9:16 · 时长 5 · 生成音频"')
     expect(html).not.toContain('data-parameter-chip')
     expect(html).not.toContain('data-parameter-more')
     expect(captured.iconButtons).toHaveLength(0)

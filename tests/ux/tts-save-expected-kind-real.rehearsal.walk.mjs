@@ -102,10 +102,15 @@ async function oldProjectPass(walk, { release, locale, cardName }) {
   assert.equal(walk.fixture.speeches.length, sent, '停用的模型没有发出请求')
   await shot('old-2-told-who')
 
-  // 换过去：台词还在、音色写在提示词里、价钱在生成键上；没点之前不发。
+  // 换过去：红条收走、旧声音还在；台词一个字没动；参数那颗写的是音色名；价钱在生成键上；没点之前不发。
   await clickOrFail(switchTo, '换成 Seed Audio 1.5')
-  const prompt = spokenLinePrompt(voice, before.prompt)
-  await expect.poll(async () => (await nodeOf(win, id)).prompt).toBe(prompt)
+  await expect.poll(async () => (await nodeOf(win, id)).meta.modelKey).toBe(DUBBING_MODEL.modelKey)
+  await expect(card(win, id).locator('[role="alert"]'), '已经换掉了，「已下线」不再挂着').toHaveCount(0)
+  await expect(card(win, id).getByRole('button', { name: t('generationCommon.audio.play'), exact: true })).toBeVisible()
+  assert.equal((await nodeOf(win, id)).prompt, before.prompt, '他写的台词一个字不动')
+  const rate = Math.round((Number(before.meta.speed ?? 1) - 1) * 100)
+  const summary = composer.locator('[data-parameter-summary]')
+  await expect(summary).toHaveText([voice[tag], ...(rate ? [`${{ zh: '语速', en: 'Speed' }[tag]} +${rate}`] : [])].join(' · '))
   await expect(composer.locator('[data-prompt-box]')).toContainText(before.prompt)
   await expect(composer.locator('[data-send-cost="credits"], [data-send-cost="unknown"]')).toBeVisible()
   const price = (await composer.locator('[data-send-cost]').first().innerText()).trim()
@@ -113,13 +118,23 @@ async function oldProjectPass(walk, { release, locale, cardName }) {
   assert.equal(walk.fixture.speeches.length, sent, '换模型不等于开始生成')
   await shot('old-3-price-before-yes')
 
+  // 点开参数：六个有名字的音色点一下就换，最后一格自己填音色号；真正发出去的整句写在下面。
+  const sentLine = spokenLinePrompt(before.prompt, voice.presetVoice)
+  await clickOrFail(summary, '点开参数')
+  const panel = win.locator('[data-agent-parameter-panel]')
+  const voices = panel.getByRole('radiogroup', { name: { zh: '音色', en: 'Voice' }[tag], exact: true }).getByRole('radio')
+  await expect(voices).toHaveText([...Object.values(BUILTIN_VOICE_SUCCESSORS).map((item) => item[tag]), t('generationCommon.parameters.ownVoiceId')])
+  await expect(panel.locator('[data-parameter-notice="preset_voice"]')).toHaveText(t('generationCommon.parameters.sentAs', { line: sentLine }))
+  await shot('old-3-voices')
+  await win.keyboard.press('Escape')
+
   // 再点生成：真出一段新声音，旧的那一版还在。
   await clickOrFail(composer.locator('[data-composer-action="generate"]'), '点头生成')
   await expect.poll(async () => (await nodeOf(win, id)).status, { timeout: stationTimeout({ operations: 4 }) }).toBe('success')
   const body = walk.fixture.speeches.at(-1).body
   assert.equal(walk.fixture.speeches.length, sent + 1)
   assert.equal(body.model, DUBBING_MODEL.modelKey)
-  assert.equal(body.prompt, prompt)
+  assert.equal(body.prompt, sentLine, '发出去的就是面板里写的那一句')
   assert.deepEqual(body.audio_urls, [voice.presetVoice])
   const after = await nodeOf(win, id)
   assert.notEqual(after.result.url, before.result.url)
@@ -135,7 +150,7 @@ async function oldProjectPass(walk, { release, locale, cardName }) {
   await expect.poll(async () => (await nodeOf(win, cards.transcribe)).result?.text, { timeout: stationTimeout({ operations: 4 }) }).toBe(FIXTURE_TRANSCRIPT)
   assert.deepEqual(walk.fixture.transcriptions.slice(heard).map((record) => record.model), ['whisper-1'])
   await shot('old-6-transcribed')
-  walk.report[`oldProject_${release}`] = { locale, card: cardName, prompt, price, body, transcribedBy: 'whisper-1' }
+  walk.report[`oldProject_${release}`] = { locale, card: cardName, prompt: before.prompt, price, body, transcribedBy: 'whisper-1' }
   await walk.stopApp()
 }
 
@@ -144,7 +159,7 @@ const walk = await createRuntimeWalk('tts-save-rehearsal', { generationProvider:
 let failure
 try {
   await runDubbingSample(walk)
-  assert.deepEqual(walk.fixture.speeches.map(({ body }) => [body.model, body.prompt, body.audio_urls]), DUBBING_LINES.map((line) => [DUBBING_MODEL.modelKey, line.prompt, [line.presetVoice]]))
+  assert.deepEqual(walk.fixture.speeches.map(({ body }) => [body.model, body.prompt, body.audio_urls]), DUBBING_LINES.map((line) => [DUBBING_MODEL.modelKey, line.sent, [line.presetVoice]]))
   for (const line of walk.report.dubbing) assert.ok(line.quoted > 0 && line.quoted < 1, `${line.name}：这一句的约价要跟着台词长短走（读到 ${line.quoted} 积分，按上限是 9）`)
   await walk.stopApp()
   await oldProjectPass(walk, { release: 'v0.24.1', locale: 'zh-CN', cardName: 'dubDefault' })

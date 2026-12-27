@@ -12,8 +12,9 @@ import { openPaidWalk } from './_paidRun.mjs'
 import { DUBBING_MODEL, runDubbingSample } from './_ttsSaveSample.mjs'
 
 const paid = await openPaidWalk('tts-save-expected-kind-real.paid.mjs', 'tts-save-expected-kind-real', [DUBBING_MODEL], {
-  // 这次修复会原样进产物的字面量：用户文件的门拒收生成产物的错误码。产物里没有它 = 跑的不是修好的构建，花钱前拒跑。
-  buildMarkers: ['local_file_import_refuses_generated_output'],
+  // 会原样进产物的两个字面量：用户文件的门拒收生成产物的错误码、把台词拼成「用谁的嗓子朗读」的那一步。
+  // 产物里没有它们 = 跑的不是修好的构建，花钱前拒跑。
+  buildMarkers: ['local_file_import_refuses_generated_output', 'apimart-seed-audio-voice-line'],
 })
 const { walk } = paid
 let failure
