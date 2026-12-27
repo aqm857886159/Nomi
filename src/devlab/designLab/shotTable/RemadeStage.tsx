@@ -59,6 +59,8 @@ export type RemadeLabScene = Readonly<{
   bare?: number
   /** 原片第几镜没读出来。 */
   unread?: number
+  /** 第几镜又重拍了一条（两条都在）。 */
+  retaken?: number
   /** 新片写了几镜：60 = 几乎一镜没砍。 */
   shots?: number
   /** 助手没写砍了什么、改了什么。 */
@@ -88,7 +90,7 @@ const SEEDANCE = 'doubao-seedance-2.0'
 
 /** 只替价目主人回数（同一个取数口）：拍一秒、画一张、读一镜各多少美元，1 积分 = 0.1 美元。 */
 const PER_SECOND: Record<string, Record<string, number>> = { mini: { '480p': 0.0182, '720p': 0.039 }, fast: { '480p': 0.0398, '720p': 0.0856 }, standard: { '480p': 0.066, '720p': 0.142, '1080p': 0.354, '4k': 1.4 } }
-function installPrices(): void {
+export function installRemadePrices(): void {
   installPointerCatalog()
   // 真目录里 APIMart 的 Seedance 2.0 是一行、三档（标准 / Fast / Mini）：四档的名字和价钱从这一行认出来。
   const catalog = (window as unknown as { nomiDesktop: { modelCatalog: { listModels: (params?: { kind?: string }) => Array<Record<string, unknown>> } } }).nomiDesktop.modelCatalog
@@ -105,7 +107,7 @@ function installPrices(): void {
   ;(window as unknown as { nomiDesktop: Record<string, unknown> }).nomiDesktop.onboarding = { vendorPricePreview }
 }
 
-function seed({ locale = 'zh-CN', width = 718, height = 694, stage = 'script', painted = stage !== 'script', dropped, bare, unread, shots = NEW_SHOTS.length, silent, far }: RemadeLabScene): void {
+export function seedRemade({ locale = 'zh-CN', width = 718, height = 694, stage = 'script', painted = stage !== 'script', dropped, bare, unread, retaken, shots = NEW_SHOTS.length, silent, far }: RemadeLabScene): void {
   const say = (words: Words): string => words[locale === 'en' ? 1 : 0]
   const table = createDeconstructionShotTable('film', locale === 'en' ? 'Client film' : '客户给的片子')
   table.updatedAt = '2026-12-27T00:00:00.000Z'
@@ -126,7 +128,7 @@ function seed({ locale = 'zh-CN', width = 718, height = 694, stage = 'script', p
   const promptOf = (shot: NewShot): string => locale === 'en'
     ? `${shot.look[1]}. ${shot.says.map(([who, , words]) => `${NAMES[who][1]} says: “${words}”`).join(' ')}`
     : `${shot.look[0]}。${shot.says.map(([who, words]) => `${NAMES[who][0]}说：「${words}」`).join('')}`
-  const film = (n: number): GenerationNodeResult => ({ id: `shot-${n}-r`, type: 'video', url: '/fixtures/node-label-video.mp4', thumbnailUrl: shotArt(n, '9:16', ['#c9d6dc|#93a9b8', '#3d4f5c|#c7a46a', '#a8b9a0|#5d7a63', '#e7c9a1|#c47e5a'][n % 4]!), createdAt: n })
+  const film = (n: number): GenerationNodeResult => ({ settledCredits: 0.73, id: `shot-${n}-r`, type: 'video', url: '/fixtures/node-label-video.mp4', thumbnailUrl: shotArt(n, '9:16', ['#c9d6dc|#93a9b8', '#3d4f5c|#c7a46a', '#a8b9a0|#5d7a63', '#e7c9a1|#c47e5a'][n % 4]!), createdAt: n })
   const nodes = Array.from({ length: shots }, (_, i): GenerationCanvasNode => {
     const shot = NEW_SHOTS[i % NEW_SHOTS.length]!
     const n = i + 1
@@ -140,6 +142,7 @@ function seed({ locale = 'zh-CN', width = 718, height = 694, stage = 'script', p
       status: filmed ? 'success' : shooting === undefined ? 'idle' : 'running',
       ...(shooting === undefined ? {} : { progress: { report: { phase: 'generating', percent: shooting, updatedAt: Date.now() }, updatedAt: Date.now() } }),
       ...(filmed ? { result: { ...film(n), ...(revised ? { provenance: { prompt: sent } } : {}) } as GenerationNodeResult } : {}),
+      ...(n === retaken ? retakenTakes(film(n)) : {}),
       meta: {
         modelKey: SEEDANCE, modelVendor: 'apimart', archetype: { id: 'seedance-2-apimart', variantId: 'mini', modeId: 'omni' }, aspect_ratio: '9:16', resolution: '480p', duration: shot.shoots ?? Math.max(4, Math.ceil(shot.seconds)),
         learnedFrom: { tableNodeId: 'table-specimen', rowIds: shots > NEW_SHOTS.length ? [`film-${n}`] : Array.from({ length: shot.from[1] - shot.from[0] + 1 }, (_row, k) => `film-${shot.from[0] + k}`), seconds: shot.seconds, ...(i || silent || shots > NEW_SHOTS.length ? {} : { note: say(NOTE) }) },
@@ -159,6 +162,12 @@ function seed({ locale = 'zh-CN', width = 718, height = 694, stage = 'script', p
   useWorkbenchStore.setState({ remakeLauncher: () => undefined })
 }
 
+/** 重拍过的一镜：旧的那条还在，新的一条是现在这一版。 */
+function retakenTakes(old: GenerationNodeResult): Pick<GenerationCanvasNode, 'result' | 'history'> {
+  const fresh: GenerationNodeResult = { ...old, id: `${old.id}-new`, url: `${old.url}?new`, thumbnailUrl: shotArt(6, '9:16', '#2f3b57|#8a9bd0'), createdAt: old.createdAt + 100, settledCredits: 1.59 }
+  return { result: fresh, history: [fresh, old] }
+}
+
 const FAR_ZOOM = 0.3
 const FAR = GENERATION_NODE_PLUGIN_BY_KIND.shot_table.defaultSize
 
@@ -168,8 +177,8 @@ export function RemadeStage({ scene }: { scene: RemadeLabScene }): JSX.Element {
   const root = React.useRef<HTMLDivElement>(null)
   const node = useGenerationCanvasStore((store) => store.nodes.find((candidate) => candidate.id === 'table-specimen'))
   const { width, height } = scene.far ? FAR : { width: scene.width ?? 718, height: scene.height ?? 694 }
-  React.useMemo(() => installPrices(), [])
-  React.useLayoutEffect(() => { seed(scene); setReady(true) }, [scene])
+  React.useMemo(() => installRemadePrices(), [])
+  React.useLayoutEffect(() => { seedRemade(scene); setReady(true) }, [scene])
   // 表底总价问齐了才拍；要点一下的，点完再拍。
   React.useEffect(() => {
     if (!ready) return undefined

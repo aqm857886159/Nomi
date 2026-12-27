@@ -3,6 +3,7 @@ import { CREATION_COLUMNS_STATES } from './creationColumns/states/01-columns'
 import { CREATION_AI_REWRITE_STATES } from './creationAiRewrite/states/01-rewrite'
 import { SELECTION_ACTIONS_STATES } from './creationAiRewrite/states/02-selection-actions'
 import { SHOT_TABLE_STATES } from './shotTable/states/01-table'
+import { REMADE_CHAT_STATES } from './shotTable/states/02-chat'
 import { GENERATION_LIST_STATES } from './generationList/states/01-list'
 import { GENERATION_LIST_CELL_HEIGHT, GENERATION_LIST_CELL_WIDTH } from './generationList/generationListLabKit'
 import { PROCESS_FEEDBACK_STATES } from './processFeedback/states/01-process-feedback'
@@ -78,7 +79,7 @@ export const LAB_SCREENS: readonly LabScreen[] = [
   // Agent 面板的付费确认（SpendAskSplit 板，2026-11-15 拆开）：镜头在对话里一行一个，输入框上方一条确认（共同参数 + 「生成 N 段」）。
   { id: 'spend-card', label: '付费确认（镜头在对话里 + 输入框上方一条确认）', states: SPEND_CARD_STATES, cell: { width: SPEND_CARD_CELL_WIDTH, height: SPEND_CARD_CELL_HEIGHT } },
   { id: 'find-reference', label: '找参考', states: FIND_REFERENCE_STATES, cell: { width: 1260, height: 650 } },
-  { id: 'shot-table', label: '画布 · 拆解表', states: SHOT_TABLE_STATES, cell: { width: 992, height: 452 } },
+  { id: 'shot-table', label: '画布 · 拆解表', states: [...SHOT_TABLE_STATES, ...REMADE_CHAT_STATES], cell: { width: 992, height: 452 } },
   { id: 'generation-list', label: '生成页 · 列表视图', states: GENERATION_LIST_STATES, cell: { width: GENERATION_LIST_CELL_WIDTH, height: GENERATION_LIST_CELL_HEIGHT } },
   { id: 'process-feedback', label: '生成过程反馈 C1', states: PROCESS_FEEDBACK_STATES, cell: { width: 800, height: 560 } },
   { id: 'settings-sound', label: '提醒与声音', states: SETTINGS_SOUND_STATES, cell: { width: 564, height: 550 } },
