@@ -14,6 +14,7 @@ import { usePrefersReducedMotion } from '../../../design/motion'
 import { mediaControl } from '../../../ui/app-shell/useUpdateLocale'
 import { cn } from '../../../utils/cn'
 import { storyboardLabelSource } from '../../generation/list/storyboardLabels'
+import { selectStableCanvasNodes } from '../../generationCanvas/store/canvasNodeProjection'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import { useWorkbenchStore } from '../../workbenchStore'
 import type { ResidentSurface } from '../resident/residentShellDisplay'
@@ -41,7 +42,7 @@ export function V4EmptyState({ surface, onStarter, connect, width, height }: Emp
     <div className="my-auto flex w-full flex-col gap-4 text-nomi-ink" data-v4-block="empty" data-v4-empty-surface={surface}>
       {canvasTeaches ? connect
         : nextSteps(glance.shots).length > 0
-          ? <NewTalk glance={glance} narrow={width < 340} connect={connect} onStarter={onStarter} />
+          ? <NewTalk glance={glance} narrow={width < 340} short={height < 640} connect={connect} onStarter={onStarter} />
           : <FirstTime tight={tight} short={height < 640} connect={connect} onStarter={onStarter} />}
       <V4ConsentCard />
     </div>
@@ -49,14 +50,14 @@ export function V4EmptyState({ surface, onStarter, connect, width, height }: Emp
 }
 
 function useProjectGlance(): ProjectGlance {
-  const nodes = useGenerationCanvasStore((state) => state.nodes)
-  const edges = useGenerationCanvasStore((state) => state.edges)
+  const nodes = useGenerationCanvasStore(selectStableCanvasNodes)
   const designs = useWorkbenchStore((state) => state.storyboardDesignsByDocumentId)
   const activeStoryboardId = useWorkbenchStore((state) => state.activeStoryboardId)
   const timeline = useWorkbenchStore((state) => state.timeline)
   return React.useMemo(
-    () => projectGlance({ nodes, edges }, storyboardLabelSource(designs), activeStoryboardId, timeline),
-    [nodes, edges, designs, activeStoryboardId, timeline],
+    // 连线只用来认「这张首帧是哪一镜的」，出图出视频都会换节点，跟着节点一起重读就够。
+    () => projectGlance({ nodes, edges: useGenerationCanvasStore.getState().edges }, storyboardLabelSource(designs), activeStoryboardId, timeline),
+    [nodes, designs, activeStoryboardId, timeline],
   )
 }
 
@@ -70,7 +71,7 @@ function FirstTime({ tight, short, connect, onStarter }: Pick<EmptyProps, 'onSta
   return (
     <div className="text-center" data-v4-first-film={film.id}>
       <h2 className={cn('m-0 text-balance break-keep font-semibold leading-tight', tight ? 'text-h2' : 'text-h1')}>{t('agentPanelV4.firstFilmTitle')}</h2>
-      <div className={cn('grid items-center text-left', short ? 'mt-2.5 grid-cols-[96px_minmax(0,1fr)] gap-4' : tight ? 'mt-4 grid-cols-[42%_minmax(0,1fr)] gap-3.5' : 'mt-5 grid-cols-[44%_minmax(0,1fr)] gap-[18px]')}>
+      <div className={cn('grid items-center text-left', short ? 'mt-2 grid-cols-[96px_minmax(0,1fr)] gap-4' : tight ? 'mt-4 grid-cols-[42%_minmax(0,1fr)] gap-3.5' : 'mt-5 grid-cols-[44%_minmax(0,1fr)] gap-[18px]')}>
         <FilmFrame key={film.id} film={film.film} still={film.still} />
         <div>
           <p className={cn('m-0 text-pretty font-medium leading-relaxed', tight ? 'text-title' : 'text-h2')}>
@@ -135,7 +136,7 @@ function FilmFrame({ film, still }: { film: string; still: string }): JSX.Elemen
 }
 
 /** 新开一段对话，项目里已经有镜头：拍到哪了，接着做哪一步。 */
-function NewTalk({ glance, narrow, connect, onStarter }: Pick<EmptyProps, 'onStarter' | 'connect'> & { glance: ProjectGlance; narrow: boolean }): JSX.Element {
+function NewTalk({ glance, narrow, short, connect, onStarter }: Pick<EmptyProps, 'onStarter' | 'connect'> & { glance: ProjectGlance; narrow: boolean; short: boolean }): JSX.Element {
   const { t } = useTranslation()
   const { shots, clips, seconds, storyboard } = glance
   const done = shots.filter((shot) => shot.done).length
@@ -153,23 +154,23 @@ function NewTalk({ glance, narrow, connect, onStarter }: Pick<EmptyProps, 'onSta
   const shown = shots.length > room ? shots.slice(0, room - 1) : shots
   return (
     <div className="text-left" data-v4-new-talk="">
-      <div className={cn('grid gap-[5px]', narrow ? 'grid-cols-6' : 'grid-cols-9')} aria-hidden="true">
+      <div className="grid gap-[5px]" style={{ gridTemplateColumns: `repeat(${Math.min(Math.max(shots.length, 6), room)}, minmax(0, 1fr))` }} aria-hidden="true">
         {shown.map((shot, index) => <ShotTile key={shot.number ?? `unnumbered-${index}`} shot={shot} />)}
         {shots.length > room ? <span className="grid aspect-[9/16] place-items-center rounded-nomi-sm bg-nomi-ink-05 text-caption font-semibold tabular-nums text-nomi-ink-60">+{shots.length - shown.length}</span> : null}
       </div>
-      {storyboard ? <p className="m-0 mt-4 truncate text-body-sm text-nomi-ink-60">{storyboard}</p> : null}
-      <h2 className={cn('m-0 text-balance break-keep font-semibold leading-tight', storyboard ? 'mt-0.5' : 'mt-4', narrow ? 'text-title' : 'text-h2')}>
+      {storyboard ? <p className="m-0 mt-3 truncate text-body-sm text-nomi-ink-60">{storyboard}</p> : null}
+      <h2 className={cn('m-0 text-balance break-keep font-semibold leading-tight', storyboard ? 'mt-0.5' : short ? 'mt-2.5' : 'mt-4', narrow ? 'text-title' : 'text-h2')}>
         {t(missing.length === 0 ? 'agentPanelV4.talkAllDone' : done === 0 ? 'agentPanelV4.talkNoneDone' : 'agentPanelV4.talkSomeDone', { count: done || shots.length, left: missing.length })}
       </h2>
       <p className="m-0 mt-1 text-body-sm text-nomi-ink-60">{clips ? t('agentPanelV4.talkTimeline', { count: clips, seconds }) : t('agentPanelV4.talkTimelineEmpty')}</p>
       {connect ? <div className="mt-3">{connect}</div> : (
-        <div className="mt-3.5 border-0 border-t border-solid border-nomi-line-soft">
+        <div className={cn('border-0 border-t border-solid border-nomi-line-soft', short ? 'mt-2' : 'mt-3.5')}>
           {nextSteps(shots).map((step) => (
             <button
               key={step}
               type="button"
               onClick={() => onStarter(ask(step))}
-              className="flex h-[42px] w-full items-center gap-2 border-0 border-b border-solid border-nomi-line-soft bg-transparent p-0 text-left text-body font-medium text-nomi-ink hover:text-nomi-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink"
+              className={cn('flex w-full items-center gap-2 border-0 border-b border-solid border-nomi-line-soft bg-transparent p-0 text-left text-body font-medium text-nomi-ink hover:text-nomi-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink', short ? 'h-9' : 'h-[42px]')}
               data-v4-starter={step}
             >
               <span className="min-w-0 flex-1 truncate">{t(NEXT_STEPS[step].say, { count: count(step) })}</span>

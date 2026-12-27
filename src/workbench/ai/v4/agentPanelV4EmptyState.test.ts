@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { modelFacingToolSpecs } from '../../../../electron/shared/agentCapabilities/modelFacingToolRegistry'
 import { enAgentPanelV4, zhAgentPanelV4 } from '../../../i18n/locales/agentPanelV4'
 import type { GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
-import { createDefaultTimeline } from '../../timeline/kernel'
+import { createDefaultTimeline } from '../../timeline/kernel/timelineSavedForm'
 import { filmLineParts, FIRST_FILMS, NEXT_STEPS, nextSteps, projectGlance, type ShotCell } from './agentPanelV4EmptyState'
 
 const LOCALES = [zhAgentPanelV4, enAgentPanelV4] as unknown as readonly Record<string, string | undefined>[]
