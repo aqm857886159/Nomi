@@ -25,84 +25,164 @@
     "claude-opus-5-5": {
       "file": "anthropic.json",
       "api": "anthropic-messages",
-      "declareReasoning": false
+      "declareReasoning": true,
+      "thinkingProbe": {
+        "checkedAt": "2026-12-27",
+        "evidence": "APIMart live probe (#350): low (200, out=74) vs high (200, out=95), distinct wire tokens low/high, cost $0.00347",
+        "levels": ["low", "high"]
+      }
     },
     "claude-sonnet-5-5": {
       "file": "anthropic.json",
       "api": "anthropic-messages",
-      "declareReasoning": false
+      "declareReasoning": true,
+      "thinkingProbe": {
+        "checkedAt": "2026-12-27",
+        "evidence": "APIMart live probe (#350): low (200, out=3) vs high (200, out=79), distinct wire tokens low/high, cost $0.00104",
+        "levels": ["low", "high"]
+      }
     },
     "claude-haiku-5-5": {
       "file": "anthropic.json",
       "api": "anthropic-messages",
-      "declareReasoning": false
+      "declareReasoning": false,
+      "thinkingProbe": {
+        "checkedAt": "2026-12-27",
+        "evidence": "APIMart live probe (#350): low (200, out=3) vs high (200, out=154), cost $0.00041; kept declareReasoning=false because upstream pi-ai omits explicit offToken",
+        "levels": ["low", "high"]
+      }
     },
     "claude-fable-5.1": {
       "file": "anthropic.json",
       "api": "anthropic-messages",
       "id": "claude-fable-5-1",
-      "declareReasoning": false
+      "declareReasoning": true,
+      "thinkingProbe": {
+        "checkedAt": "2026-12-27",
+        "evidence": "APIMart live probe (#350): low (200, out=3) vs high (200, out=76), distinct wire tokens low/high, cost $0.00506",
+        "levels": ["low", "high"]
+      }
     },
     "gemini-4-neon": {
       "file": "google.json",
       "api": "google-generative-ai",
-      "declareReasoning": false
+      "declareReasoning": true,
+      "thinkingProbe": {
+        "checkedAt": "2026-12-27",
+        "evidence": "APIMart live probe (#350): LOW (200, reasoningTokens=173) vs HIGH (200, reasoningTokens=198), includeThoughts=true, cost $0.00502",
+        "levels": ["low", "high"]
+      }
     },
     "gemini-4-carbon": {
       "file": "google.json",
       "api": "google-generative-ai",
-      "declareReasoning": false
+      "declareReasoning": true,
+      "thinkingProbe": {
+        "checkedAt": "2026-12-27",
+        "evidence": "APIMart live probe (#350): LOW (200, reasoningTokens=74) vs HIGH (200, reasoningTokens=981), includeThoughts=true, cost $0.01764",
+        "levels": ["low", "high"]
+      }
     },
     "gemini-4-hydrogen": {
       "file": "google.json",
       "api": "google-generative-ai",
-      "declareReasoning": false
+      "declareReasoning": true,
+      "thinkingProbe": {
+        "checkedAt": "2026-12-27",
+        "evidence": "APIMart live probe (#350): LOW (200, reasoningTokens=171) vs HIGH (200, reasoningTokens=148), includeThoughts=true, cost $0.00219",
+        "levels": ["low", "high"]
+      }
     },
     "gemini-3.8-flash": {
       "file": "google.json",
       "api": "google-generative-ai",
-      "declareReasoning": false
+      "declareReasoning": true,
+      "thinkingProbe": {
+        "checkedAt": "2026-12-27",
+        "evidence": "APIMart live probe (#350): LOW (200, reasoningTokens=98) vs HIGH (200, reasoningTokens=292), includeThoughts=true, cost $0.00126",
+        "levels": ["low", "high"]
+      }
     },
     "deepseek-v4-pro": {
       "file": "deepseek.json",
       "api": "openai-completions",
-      "declareReasoning": false
+      "declareReasoning": false,
+      "thinkingProbe": {
+        "checkedAt": "2026-12-27",
+        "evidence": "APIMart live probe (#350): high (200, reasoningTokens=183) vs max (200, reasoningTokens=182), cost $0.00136; kept declareReasoning=false because upstream pi-ai omits explicit offToken",
+        "levels": ["high", "max"]
+      }
     },
     "qwen3.8-max": {
       "file": "qwen-token-plan.json",
       "api": "openai-completions",
-      "declareReasoning": false
+      "declareReasoning": false,
+      "thinkingProbe": {
+        "checkedAt": "2026-12-27",
+        "evidence": "APIMart live probe (#350): low (200, reasoningTokens=124) vs xhigh (200, reasoningTokens=120), cost $0.00135; kept declareReasoning=false because upstream pi-ai omits explicit offToken",
+        "levels": ["low", "xhigh"]
+      }
     },
     "qwen3.8-flash": {
       "file": "qwen-token-plan.json",
       "api": "openai-completions",
-      "declareReasoning": false
+      "declareReasoning": false,
+      "thinkingProbe": {
+        "checkedAt": "2026-12-27",
+        "evidence": "APIMart live probe (#350): low (200, reasoningTokens=130) vs xhigh (200, reasoningTokens=131), cost $0.00010; kept declareReasoning=false because upstream pi-ai omits explicit offToken",
+        "levels": ["low", "xhigh"]
+      }
     },
     "glm-5.3": {
       "file": "zai.json",
       "api": "openai-completions",
-      "declareReasoning": false
+      "declareReasoning": true,
+      "thinkingProbe": {
+        "checkedAt": "2026-12-27",
+        "evidence": "APIMart live probe (#350): low (200, reasoningTokens=19) vs high (200, reasoningTokens=36), distinct wire tokens low/high, cost $0.00038",
+        "levels": ["low", "high"]
+      }
     },
     "glm-5.3-flash": {
       "file": "zai.json",
       "api": "openai-completions",
-      "declareReasoning": false
+      "declareReasoning": true,
+      "thinkingProbe": {
+        "checkedAt": "2026-12-27",
+        "evidence": "APIMart live probe (#350): low (200, reasoningTokens=24) vs high (200, reasoningTokens=37), distinct wire tokens low/high, cost $0.00002",
+        "levels": ["low", "high"]
+      }
     },
     "kimi-k3": {
       "file": "moonshotai.json",
       "api": "openai-completions",
-      "declareReasoning": false
+      "declareReasoning": true,
+      "thinkingProbe": {
+        "checkedAt": "2026-12-27",
+        "evidence": "APIMart live probe (#350): low (200, out=81) vs high (200, out=99), distinct wire tokens low/high, cost $0.00293",
+        "levels": ["low", "high"]
+      }
     },
     "grok-4.7": {
       "file": "xai.json",
       "api": "openai-responses",
-      "declareReasoning": false
+      "declareReasoning": true,
+      "thinkingProbe": {
+        "checkedAt": "2026-12-27",
+        "evidence": "APIMart live probe (#350): low (200, reasoningTokens=1193) vs high (200, reasoningTokens=2079), distinct wire tokens low/high, cost $0.03259",
+        "levels": ["low", "high"]
+      }
     },
     "minimax-m3": {
       "file": "minimax.json",
       "api": "anthropic-messages",
       "id": "MiniMax-M3",
-      "declareReasoning": false
+      "declareReasoning": false,
+      "thinkingProbe": {
+        "checkedAt": "2026-12-27",
+        "evidence": "APIMart live probe (#350): low (200, reasoningTokens=64) vs high (200, reasoningTokens=43), cost $0.00023; kept declareReasoning=false because upstream pi-ai omits thinkingLevelMap and explicit offToken",
+        "levels": ["low", "high"]
+      }
     }
   },
   "contextWindows": {

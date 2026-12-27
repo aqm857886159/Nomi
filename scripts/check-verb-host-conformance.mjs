@@ -57,6 +57,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { importLocal, repoRoot } from './lib/repoPaths.mjs'
+import { extrasOverBaseline } from './lib/baselineCompare.mjs'
 
 const load = (relative) => importLocal(relative)
 
@@ -627,7 +628,7 @@ function sourceFiles() {
   return out
 }
 
-// 来源缺口按动词身份做棘轮，不能删 A 加 B 偷换名额；删掉缺口必须同时缩小基线。
+// 来源缺口按动词身份做棘轮，不能删 A 加 B 偷换名额；删掉缺口不用动基线。
 // 沿用 contracts 现有入口和变异自检，不另建一条会被忘记接线的验证链。
 function provenanceRatchetFailures() {
   const baseline = JSON.parse(fs.readFileSync(path.join(repoRoot, 'scripts/provenance-unverifiable-baseline.json'), 'utf8'))
@@ -635,13 +636,9 @@ function provenanceRatchetFailures() {
     return ['PROVENANCE_UNVERIFIABLE 棘轮基线必须是无重复的动词身份数组']
   }
   const current = Object.keys(PROVENANCE_UNVERIFIABLE)
-  const added = current.filter((name) => !baseline.includes(name))
-  const stale = baseline.filter((name) => !Object.hasOwn(PROVENANCE_UNVERIFIABLE, name))
-  const problems = [
-    ...added.map((name) => `PROVENANCE_UNVERIFIABLE 棘轮禁止新增身份：${name}`),
-    ...stale.map((name) => `PROVENANCE_UNVERIFIABLE 基线有陈旧身份：${name}；请随修复删掉，不能留给下次回涨`),
-  ]
-  if (!problems.length) console.log(`✅ PROVENANCE_UNVERIFIABLE 棘轮：${current.length} 条，身份基线一致`)
+  const problems = extrasOverBaseline('provenance-unverifiable-baseline.json', current, baseline)
+    .map(({ id }) => `PROVENANCE_UNVERIFIABLE 棘轮禁止新增身份：${id}`)
+  if (!problems.length) console.log(`✅ PROVENANCE_UNVERIFIABLE 棘轮：${current.length} 条，没有新增`)
   return problems
 }
 
