@@ -12,7 +12,7 @@
   "approval": {
     "status": "已拍板",
     "date": "2026-12-27",
-    "approver": "Mac 协调（12-27 看图定第二版）。「没有项目时不露项目 / Skill / 提示词三个标签」这一处等用户定",
+    "approver": "Mac 协调（12-27 看图定第二版）。「没有项目时不露项目 / Skill / 提示词三个标签和账号卡」：用户 12-27 10:27 点头（账本 D-1227-first-open-no-tabs）",
     "quote": "「第二版，协调 12-27 看过，照这版定。」",
     "canvas": "设计资料库 designs/library/2026-12-27-free-first：十四张整屏图、两张 1024 宽，外加一份能点的网页",
     "source": "设计资料库同目录 README.md；接手任务的十条提交说明"
@@ -253,7 +253,7 @@
     {
       "id": "first.tabs",
       "region": "第一屏 · 顶上",
-      "label": "一个项目都没有的时候不露「项目 / Skill / 提示词」三个标签；有了项目，三个标签照旧。等用户定",
+      "label": "一个项目都没有的时候不露「项目 / Skill / 提示词」三个标签和账号卡；有了第一个项目就都出来。用户 12-27 10:27 点头（账本 D-1227-first-open-no-tabs）",
       "change": "changed",
       "states": ["empty", "zh-en", "dark"],
       "component": { "file": "src/workbench/library/ProjectLibraryPage.tsx", "action": "modify" },
