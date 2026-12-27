@@ -17,10 +17,10 @@
     }
   ],
   "forbidden_derivations": [],
-  "parity_test": "electron/workspace/thumbnailDerive.equivalence.test.ts",
+  "parity_test": "electron/shared/canvas/projectCoverDerive.test.ts",
   "allowed_consumers": [
     "electron/workspace/workspaceRepository.ts",
-    "src/workbench/project/projectCoverDerive.ts",
+    "electron/workspace/canvasLogDamageRepair.ts",
     "src/workbench/project/projectRepository.ts",
     "src/workbench/library/localProjectStore.ts"
   ],

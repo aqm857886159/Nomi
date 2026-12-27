@@ -92,7 +92,7 @@ export const STATUS_STATES: readonly LabState[] = [
     mirrors: [
       'src/ui/app-shell/UpdateDialog.tsx:180',
       'src/ui/onboarding/AdapterVerificationScreen.tsx:141',
-      'src/workbench/library/ProjectLibraryPage.tsx:454',
+      'src/workbench/library/ProjectLibraryPage.tsx:423',
     ],
     coverage: 'shell',
     // 2026-09-07 两处修正：

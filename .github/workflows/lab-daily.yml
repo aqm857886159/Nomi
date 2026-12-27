@@ -1,0 +1,65 @@
+name: Lab Daily
+
+# 界面图每天比一次（2026-12-27 起，合并请求上不再拍图）：拿主干现在这一版，和上一次比成的那一版，在同一台机器上各拍一遍再比。
+# 为什么不拦合并：近 30 天它红过 51 份请求，真靠比图抓到的 5 次；变的那格几乎都是写的人本来就在改的那一屏，等人看一眼白等了 49 小时。
+# 每天清早由 main-full-round.yml 起（该不该起、从哪版比起在 scripts/ci/labDaily.mjs），结果写进一条固定的 Issue（#2505），协调每天看。
+# 绿 = 比成了，而且每一格都画得出来。红的那天不往前挪，下一次从同一版接着比。
+on:
+  workflow_dispatch:
+    inputs:
+      base:
+        description: 主干上的一个提交，从它比到现在；自动起的那次填的是最近一次绿的那版
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lab-daily
+  cancel-in-progress: false
+
+env:
+  # 拉代码连着 60 秒不到 100 KB/s 就断开，actions/checkout 自己重来（最多三次）；没有它，网络挂死会等满整个作业。
+  GIT_HTTP_LOW_SPEED_LIMIT: "100000"
+  GIT_HTTP_LOW_SPEED_TIME: "60"
+
+jobs:
+  compare:
+    uses: ./.github/workflows/design-lab-pair.yml
+    with:
+      mode: paired
+      head: ${{ github.sha }}
+      base: ${{ inputs.base }}
+
+  # 没比成也要写：页面还停在昨天，看的人会当成没变。
+  publish:
+    name: Update the daily page
+    needs: compare
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-env
+        with:
+          pnpm: 'false'
+          package-manager-cache: 'false'
+      # 用 pattern 不用 name：没比成就没有这份产物，那时不算下载失败。
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: lab-review
+          merge-multiple: true
+          path: outputs/lab-review
+      - name: Write the page
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOMI_LAB_ISSUE: "2505"
+        run: node scripts/ci/labDaily.mjs --publish
