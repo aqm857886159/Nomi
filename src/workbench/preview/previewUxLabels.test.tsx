@@ -83,14 +83,14 @@ function renderInspector(locale: 'en' | 'zh' = 'en', timeline = SAMPLE_TIMELINE)
 }
 
 describe('「60 秒看 Nomi 怎么出片」讲加字幕那一步', () => {
-  it.each(['en', 'zh'] as const)('%s：指着的就是片子右下那颗「添加文字」', (locale) => {
+  it.each(['en', 'zh'] as const)('%s：指着的就是片子下面那颗「添加文字」', (locale) => {
     mockState.locale = locale
     mockState.timeline = SAMPLE_TIMELINE
     const nothing = () => {}
     const markup = renderToStaticMarkup(
       <MantineProvider>
         <PreviewControlBar
-          place="corner" narrow={false} cornerTaken={false} clip={null}
+          narrow={false} cornerTaken={false} clip={null}
           playing={false} isEmpty={false} onTogglePlayback={nothing} onStepFrame={nothing} onRewind={nothing} totalTime="0:15.00"
           muted={false} onMutedChange={nothing} volume={1} onVolumeChange={nothing} isFullscreen={false} onToggleFullscreen={nothing} onAddText={nothing}
         />

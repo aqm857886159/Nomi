@@ -28,11 +28,11 @@ const volumes = () => store().timeline.tracks.flatMap((track) => track.clips).ma
 const undoSteps = () => store().timelineHistory.entries.pastStates.length
 
 const nothing = () => {}
-/** 片子那张卡右下的喇叭，和右边那张卡里的属性。 */
+/** 片子下面那排的喇叭，和右边那张卡里的属性。 */
 function Editing(): JSX.Element {
   return <MantineProvider>
     <PreviewControlBar
-      place="corner" narrow={false} cornerTaken={false} clip={null} playing={false} isEmpty={false} totalTime="0:04.00"
+      narrow={false} cornerTaken={false} clip={null} playing={false} isEmpty={false} totalTime="0:04.00"
       muted={false} volume={1} isFullscreen={false} onTogglePlayback={nothing} onStepFrame={nothing} onRewind={nothing}
       onMutedChange={nothing} onVolumeChange={nothing} onToggleFullscreen={nothing} onAddText={nothing}
     />

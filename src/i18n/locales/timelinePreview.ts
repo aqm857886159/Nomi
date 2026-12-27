@@ -34,7 +34,7 @@ export const zhTimelinePreview = {
   rewind: '片头',
   aspect: {
     title: '画幅', wide: '横版 {{ratio}}', tall: '竖版 {{ratio}}', square: '方的 {{ratio}}',
-    add: '再加一种，{{name}} 留着不动', addMore: '再加一种，别的都留着',
+    view: '看哪种', add: '再加一种，{{name}} 留着不动', addMore: '再加一种，别的都留着',
     notes: { '16x9': 'B 站、YouTube', '9x16': '抖音、快手', '1x1': '方的', '4x5': 'Instagram', '3x4': '小红书', '4x3': '老电视', '21x9': '宽银幕' },
   },
   exitFullscreen: '退出全屏',
@@ -158,7 +158,7 @@ export const enTimelinePreview = {
   rewind: 'Start',
   aspect: {
     title: 'Aspect ratio', wide: 'Wide {{ratio}}', tall: 'Tall {{ratio}}', square: 'Square {{ratio}}',
-    add: 'Add one, {{name}} stays', addMore: 'Add one, the rest stay',
+    view: 'Show', add: 'Add one, {{name}} stays', addMore: 'Add one, the rest stay',
     notes: { '16x9': 'YouTube', '9x16': 'TikTok, Reels', '1x1': 'Square', '4x5': 'Instagram', '3x4': 'RedNote', '4x3': 'Classic TV', '21x9': 'Cinema' },
   },
   exitFullscreen: 'Exit fullscreen',

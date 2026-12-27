@@ -19,7 +19,7 @@ import { resolveClipFraming } from '../timeline/clipFraming'
 import { framingOfTarget, resolveFramingTarget } from '../timeline/framingTarget'
 import { PreviewControlBar } from './PreviewControlBar'
 import { framingOffsetFromDrag } from './previewMediaFraming'
-import { PREVIEW_ROOMY_CARD, placePreviewStage } from './previewStageLayout'
+import { fitPreviewStageSize } from './previewStageLayout'
 import OverlaySelectionBox from './OverlaySelectionBox'
 import type { PreviewAspectRatio } from '../workbenchTypes'
 import { PreviewAudioHost } from './PreviewMediaHost'
@@ -92,6 +92,9 @@ export function CaptionLayer({ clip, width, height }: { clip: TimelineTextClip; 
   return <canvas ref={ref} width={width} height={height} aria-hidden className="absolute inset-0 h-full w-full pointer-events-none" />
 }
 
+/** 按钮那一排窄于这个数，「文字」收成图标，画幅只写数。1440 的窗口两边都开着时是 668。 */
+const ROOMY_ROW = 660
+
 type TimelinePreviewProps = {
   aspectRatio: PreviewAspectRatio
   fps: number
@@ -117,7 +120,7 @@ export default function TimelinePreview({
   const stageRef = React.useRef<HTMLDivElement | null>(null)
   const startEditSession = useTimelineEditSession()
   const roomRef = React.useRef<HTMLDivElement | null>(null)
-  const [size, setSize] = React.useState({ card: { width: 0, height: 0 }, room: { width: 0, height: 0 } })
+  const [room, setRoom] = React.useState({ width: 0, height: 0 })
   // 说的是哪份时间轴导不出来：再点导出、或内容改了就收掉。网好了不收，创作者可能还没看见。
   const [exportError, setExportError] = React.useState<{ projectId: string; message: string; failure: ExportFailure } | null>(null)
   const [editingTextId, setEditingTextId] = React.useState('')
@@ -159,8 +162,10 @@ export default function TimelinePreview({
   )
   const { plan, hasMedia, visibleMediaClip } = usePreviewStagePlan(playable, shownFrameAt(timeline, playheadFrame), playing)
   const activeRatio = previewRatioOf(aspectRatio)
-  const placed = React.useMemo(() => placePreviewStage({ ...size, headInCorner: cornerTaken, ratio: activeRatio }), [activeRatio, size, cornerTaken])
-  const stageSize = placed.stage.width > 0 ? placed.stage : null
+  const stageSize = React.useMemo(() => {
+    const size = fitPreviewStageSize({ containerWidth: room.width, containerHeight: room.height, ratioWidth: activeRatio.width, ratioHeight: activeRatio.height })
+    return size.width > 0 ? size : null
+  }, [activeRatio, room])
   // 拖动取景跟随最上层画面，属性编辑跟随选中的片段。
   const framingTarget = resolveFramingTarget(timeline, selectedClipIds, aspectRatio)
   const framingClipId = framingTarget?.clipId ?? ''
@@ -198,17 +203,16 @@ export default function TimelinePreview({
   }, [toggleFullscreen])
 
   React.useLayoutEffect(() => {
-    const [player, room] = [playerRef.current, roomRef.current]
-    if (!player || !room) return
-    const measure = () => setSize((prev) => {
-      const next = { card: { width: player.clientWidth, height: player.clientHeight }, room: { width: room.clientWidth, height: room.clientHeight } }
+    const target = roomRef.current
+    if (!target) return
+    const measure = () => setRoom((prev) => {
+      const next = { width: target.clientWidth, height: target.clientHeight }
       return equal(prev, next) ? prev : next
     })
     measure()
     if (typeof ResizeObserver === 'undefined') return
     const observer = new ResizeObserver(measure)
-    observer.observe(player)
-    observer.observe(room)
+    observer.observe(target)
     return () => observer.disconnect()
   }, [])
   const rewind = React.useCallback(() => setTimelinePlayhead(0), [setTimelinePlayhead])
@@ -353,7 +357,7 @@ export default function TimelinePreview({
           )}
         </div>
       ) : null}
-      {/* 整张卡多大定按钮在角上还是下面；按钮在下面时占它自己那么高，剩下的都归画面，所以怎么换行都压不到画面。 */}
+      {/* 按钮一排在画面下面，剩下的都归画面。 */}
       <div ref={playerRef} className={cn(
         'workbench-preview-player__stage-area relative flex w-full min-w-0 flex-1 flex-col p-3',
         visibleExportError?.failure.sentence ? 'min-h-52' : 'min-h-0',
@@ -507,8 +511,7 @@ export default function TimelinePreview({
       </div>
       </div>
       <PreviewControlBar
-        place={placed.controls}
-        narrow={size.card.width > 0 && size.card.width < PREVIEW_ROOMY_CARD}
+        narrow={room.width > 0 && room.width < ROOMY_ROW}
         cornerTaken={cornerTaken}
         clip={visibleMediaClip}
         playing={playing}
