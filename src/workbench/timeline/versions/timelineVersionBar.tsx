@@ -64,7 +64,8 @@ export function TimelineVersionBar({ children }: { children: JSX.Element }): JSX
         </>}
       </div>
       <WorkbenchButton size="sm" className="ml-3 mr-1 flex-none rounded-nomi-sm border-0 bg-nomi-ink-10 text-body-sm font-semibold" onClick={leave} data-version-leave="true">{t('timelineVersions.leave')}</WorkbenchButton>
-      <div className="ml-auto flex-none [@container_(max-width:788px)]:hidden">{children}</div>
+      <span className="min-w-2 flex-1" aria-hidden="true" />
+      <div className="flex-none [@container_(max-width:788px)]:hidden">{children}</div>
     </div>
   )
 }
