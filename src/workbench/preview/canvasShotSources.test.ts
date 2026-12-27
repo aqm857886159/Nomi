@@ -13,7 +13,7 @@ import {
 
 // 剪辑页左栏「镜头」的数据口径锁：
 // ① 只收已出片（result.url）的图/视频；② 镜号读 shotIndex 存储身份，不按位置自造；
-// ③ 参考卡/首帧图不占号但仍可入轨；④ 有号在前按号排，无号按画布位置稳定排。
+// ③ 参考卡/首帧图不占号但仍可入轨；④ 有号在前按号排，无号的视频在前、图片在后，各自按画布位置稳定排。
 
 function node(partial: Partial<GenerationCanvasNode> & { id: string }): GenerationCanvasNode {
   return {
@@ -70,6 +70,12 @@ describe('selectCanvasShotSources', () => {
       withResult('numbered', { shotIndex: 7 }),
     ]
     expect(selectCanvasShotSources(nodes).map((s) => s.nodeId)).toEqual(['numbered', 'high', 'low'])
+  })
+
+  it('无号的里头，视频排在图片前面，各自保持画布上的先后', () => {
+    const image = (id: string, y: number) => withResult(id, { kind: 'image', position: { x: 0, y }, result: { id: `r-${id}`, type: 'image', url: `${id}.png`, createdAt: 0 } })
+    const nodes = [image('定妆一', 0), image('定妆二', 100), withResult('镜头一', { position: { x: 0, y: 500 } }), withResult('镜头二', { position: { x: 0, y: 900 } })]
+    expect(selectCanvasShotSources(nodes).map((s) => s.nodeId)).toEqual(['镜头一', '镜头二', '定妆一', '定妆二'])
   })
 
   it('空画布返回空数组（左栏据此出空态）', () => {

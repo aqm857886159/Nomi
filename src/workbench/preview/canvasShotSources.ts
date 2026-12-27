@@ -14,7 +14,7 @@ import { readNodeMediaAspectRatio } from '../generationCanvas/nodes/nodeSizing'
  * - 只收有产物（result.url）且产物是图/视频的节点——音频不在这里（配乐在最左边的「素材」）。
  * - 镜号直接读 node.shotIndex（存储身份，见 shotNumbering 头注释），**绝不按位置重排自造编号**；
  *   没领号的节点（参考卡/首帧图/非分镜分类）不显示号，但仍可入轨。
- * - 排序：有镜号的按镜号升序在前，无号的按画布 y/x 稳定排在后——与用户在画布上看到的顺序一致。
+ * - 排序：有镜号的按镜号升序在前；无号的排在后，视频在前、图片在后，各自按画布 y/x——与用户在画布上看到的先后一致。
  */
 export type CanvasShotSource = {
   nodeId: string
@@ -69,9 +69,10 @@ export function selectCanvasShotSources(nodes: readonly GenerationCanvasNode[]):
   }
   sources.sort((left, right) => {
     if (left.shotIndex != null && right.shotIndex != null) return left.shotIndex - right.shotIndex
-    // 有号的排在无号的前面；同为无号按画布位置（y 后 x）稳定排
+    // 有号的排在无号的前面；同为无号的，会动的在前、图片在后（剪的时候先找片子），各自按画布位置（y 后 x）稳定排
     if (left.shotIndex != null) return -1
     if (right.shotIndex != null) return 1
+    if (left.mediaType !== right.mediaType) return left.mediaType === 'video' ? -1 : 1
     if (left.y !== right.y) return left.y - right.y
     if (left.x !== right.x) return left.x - right.x
     return left.nodeId.localeCompare(right.nodeId)
