@@ -17,6 +17,7 @@
 // 快照归一化、事件尾巴重放、外部图应用三条读路径共用这同一个函数，不各写一遍。
 import type { DeconstructionReading, DeconstructionShot, DeconstructionShotTableDocument } from '../../../../../electron/shared/canvas/shotTable'
 import { readShotTable } from '../../../../../electron/shared/canvas/shotTable'
+import { quantizeShotSeconds } from '../../../../../electron/shared/canvas/shotTime'
 
 type DeconstructionStatus = DeconstructionShotTableDocument['source']['status']
 
@@ -84,7 +85,7 @@ function setReading(tableNodeId: string, update: (shots: readonly ShotBeingRead[
 export function noteDeconstructionReading(tableNodeId: string, requestId: string, reading: DeconstructionReading): void {
   if (liveRuns.get(tableNodeId)?.requestId !== requestId) return
   setReading(tableNodeId, (shots) => {
-    if ('cut' in reading) return reading.cut
+    if ('cut' in reading) return reading.cut.map((shot) => ({ ...shot, startSeconds: quantizeShotSeconds(shot.startSeconds), endSeconds: quantizeShotSeconds(shot.endSeconds) }))
     if ('shot' in reading) return shots.map((shot) => shot.index === reading.shot.index ? { ...shot, read: reading.shot } : shot)
     const words = new Map(reading.lines.map((line) => [line.index, line.text]))
     return shots.map((shot) => ({ ...shot, words: words.get(shot.index) ?? '' }))

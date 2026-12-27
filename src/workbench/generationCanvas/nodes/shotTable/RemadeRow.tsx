@@ -1,6 +1,7 @@
 import React, { type JSX, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconMusic, IconPhoto, IconVideo, IconX } from '@tabler/icons-react'
+import { quantizeShotSeconds } from '../../../../../electron/shared/canvas/shotTime'
 import { WorkbenchButton, WorkbenchIconButton } from '../../../../design/actions'
 import { ICON_TIERS } from '../../../../design/iconTiers'
 import { cn } from '../../../../utils/cn'
@@ -151,7 +152,7 @@ function NewCell({ shot, playing, expanded, framed, bareText, onDrop, onMoreMode
   const filmed = shot.node.result?.url !== undefined
   const failed = model.face.kind === 'failed'
   const busy = model.face.kind === 'generating' || (model.face.kind === 'production' && model.face.state.phase === 'queued')
-  const seconds = shot.duration === undefined ? null : Math.round(shot.duration * 10) / 10
+  const seconds = shot.duration === undefined ? null : quantizeShotSeconds(shot.duration)
   const reshoot = (filmed || failed) && !busy && <ReshootMenu node={shot.node} number={shot.number} bare={!expanded} onMoreModels={onMoreModels} />
   const status = standing && <span title={standing.detail} className={cn('max-w-[10rem] truncate', standing.tone === 'danger' && 'text-nomi-danger-ink')}>{standing.text}</span>
   const note = shot.bare && <span className="text-nomi-danger-ink">{bareText}</span>

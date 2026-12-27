@@ -176,7 +176,8 @@ async function readingTwoShots() {
   const { requestId, projectId } = bridge.deconstruct.mock.calls[0]![0] as { requestId: string; projectId: string }
   const listener = bridge.onDeconstructionProgress.mock.lastCall![0]
   const say = (reading: unknown): void => listener({ requestId, projectId, reading })
-  say({ cut: [{ index: 1, startSeconds: 0, endSeconds: 2 }, { index: 2, startSeconds: 2, endSeconds: 4 }] })
+  // 切点是 ffmpeg 量的原始数，一串小数；进来就收到 0.1 秒一格，和拆完那张表一样。
+  say({ cut: [{ index: 1, startSeconds: 0, endSeconds: 2.0020833 }, { index: 2, startSeconds: 2.0020833, endSeconds: 4 }] })
   return { id, done, say, finish }
 }
 const lost = { ...evidence.shots[0], index: 2, startSeconds: 2, endSeconds: 4, visual: '', visionFailed: true, failureReason: 'no answer' }
@@ -184,7 +185,7 @@ const rowsOf = (id: string) => readShotTable(useGenerationCanvasStore.getState()
 
 it('读完一镜就看得见一镜，整份回来后以表为准，读着的那份收掉', async () => {
   const { id, done, say, finish } = await readingTwoShots()
-  expect(deconstructionReading(id)?.map((shot) => shot.read)).toEqual([undefined, undefined])
+  expect(deconstructionReading(id)).toEqual([{ index: 1, startSeconds: 0, endSeconds: 2 }, { index: 2, startSeconds: 2, endSeconds: 4 }])
   say({ shot: evidence.shots[0] })
   say({ lines: [{ index: 1, text: 'hello' }] })
   expect(deconstructionReading(id)).toMatchObject([{ index: 1, read: { visual: 'Door opens' }, words: 'hello' }, { index: 2, words: '' }])
