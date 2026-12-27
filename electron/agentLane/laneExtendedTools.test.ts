@@ -387,6 +387,14 @@ describe('add_shots 回执首行写实际落成状态（复用 effectiveModePara
     }>
   }
 
+  it('改镜头的回执说得出改的是哪份方案；一次改了两份就不点名', async () => {
+    const row = (operationId: string) => ({ operationId, state: 'draft' })
+    const planOf = async (result: unknown) => (await runDraft(result)).nextAction
+    expect(await planOf(row('op-1'))).toMatchObject({ operationId: 'op-1' })
+    expect(await planOf({ revised: [row('op-1')], unchanged: ['s2'] })).toMatchObject({ operationId: 'op-1' })
+    expect(await planOf({ revised: [row('op-1'), row('op-2')], unchanged: [] })).not.toHaveProperty('operationId')
+  })
+
   it('只向模型回编辑结果和当前队列事实，省去宿主对象与没改的镜', async () => {
     const outcome = await runDraft({
       operation: { operationId: 'op-saved', privateHostValue: 'host-internal', shots: [

@@ -117,8 +117,13 @@ function nextActionFor(
     return { kind: 'none', userSees: 'The timeline edit is applied and marked on the timeline. It is reversible: one undo takes back everything you changed on the timeline this turn.' }
   }
   if (isCurrentShotWrite(verb)) {
-    if (Array.isArray(record.revised)) return { kind: 'none', userSees: record.revised.length
-      ? 'The listed edits were saved. This edit did not start generation or incur a charge.' : 'Nothing changed. Supply the fields to edit in items.' }
+    if (Array.isArray(record.revised)) {
+      // 改的都在同一份方案里才点得出是哪份；一次改了两份，各自的指向本来就在。
+      const operationId = record.revised.length === 1 ? operationIdOf(record.revised[0]) : undefined
+      return { kind: 'none', userSees: record.revised.length
+        ? 'Saved. Nothing was generated or charged.' : 'Nothing changed. Supply the fields to edit in items.',
+      ...(operationId ? { operationId } : {}) }
+    }
     return { ...draftSavedAction(result, generationHeld), ...(draftOperationId ? { operationId: draftOperationId } : {}) }
   }
   switch (verb) {

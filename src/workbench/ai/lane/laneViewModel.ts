@@ -429,7 +429,7 @@ export function laneViewModel(
           ?? (meta?.nextAction?.kind === 'job_running' ? nonEmptyId(meta.nextAction.jobId) : undefined)
         : undefined
       const writtenOperationId = !isError && isCurrentShotWrite(toolName)
-        ? nonEmptyId(meta?.nextAction?.operationId) ?? nonEmptyId((args as { operationId?: unknown } | null | undefined)?.operationId)
+        ? nonEmptyId(meta?.nextAction?.operationId)
         : undefined
       push({
         kind: 'tool',
