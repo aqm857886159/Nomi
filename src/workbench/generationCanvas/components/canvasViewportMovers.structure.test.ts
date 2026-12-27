@@ -29,6 +29,7 @@ const FOCUS_DISPATCHERS: Record<string, string> = {
   'workbench/generation/list/generationListSource.ts': '生成页列表检查器「在画布里看」/ 工具卡「在画布里打开」：用户点了才切回画布并对准那个节点',
   'workbench/generationCanvas/nodes/extractVideoFrameToNode.ts': '视频浮条点「首帧 / 尾帧」：用户点了才抽，新图片节点建好后对准它（之前落在视口外看不见）',
   'workbench/generationCanvas/nodes/trimVideoToNode.ts': '剪辑面板点「确认」：用户点了才剪，旁边的新视频卡建好后对准它（和截帧同一个理由）',
+  'workbench/generationCanvas/regionEdit/RegionEditStrip.tsx': '改一块浮条「放大」按钮（卡在屏上小于 200px 时出现）：用户点了才把镜头对准这张卡',
 }
 
 function sourceFiles(dir: string): string[] {
