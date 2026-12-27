@@ -31,7 +31,7 @@
     "src/workbench/creation/storyboard/exec/storyboardAutoReference.ts",
     "src/workbench/creation/storyboard/exec/storyboardActionGuard.ts",
     "src/workbench/creation/storyboard/exec/storyboardRowActions.ts",
-    "src/workbench/creation/storyboard/shotRow/ShotReferenceStrip.tsx",
+    "src/workbench/creation/storyboard/shotRow/shotReferencePlacement.ts",
     "src/workbench/creation/storyboard/StoryboardPlanEditor.tsx",
     "src/workbench/generationCanvas/store/canvasAutoReference.ts",
     "src/workbench/generationCanvas/nodes/nodePromptReferences.ts",

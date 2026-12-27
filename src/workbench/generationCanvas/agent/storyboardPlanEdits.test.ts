@@ -7,6 +7,9 @@ import {
   addShot,
   changeAnchorKind,
   defaultCarrierForKind,
+  editAnchor,
+  editShot,
+  insertShotAt,
   makeAnchorId,
   makeSceneId,
   moveShot,
@@ -18,7 +21,6 @@ import {
   shotKindPatch,
   shotTypeOf,
   totalDurationSec,
-  updateShotPrompt,
   validatePlan,
 } from './storyboardPlanEdits'
 
@@ -93,10 +95,31 @@ describe('storyboardPlanEdits — 镜头', () => {
   it('改提示词只改提示词：@ 的有无 / 顺序都不再改 anchorIds（@ 的素材住在参考列）', () => {
     const p = base()
     const plan: StoryboardPlan = { ...p, shots: [{ ...p.shots[0], anchorIds: ['anchor-1'], prompt: '旧文本' }] }
-    const next = updateShotPrompt(plan, 0, '先看 @[asset:nomi-local%3A%2F%2Fsecond.png]，再看 @[asset:nomi-local%3A%2F%2Ffirst.png]')
+    const next = editShot(plan, 'shot-1', () => ({ prompt: '先看 @[asset:nomi-local%3A%2F%2Fsecond.png]，再看 @[asset:nomi-local%3A%2F%2Ffirst.png]' }))
     expect(next.shots[0].prompt).toContain('@[asset:')
     expect(next.shots[0].anchorIds).toEqual(['anchor-1'])
-    expect(updateShotPrompt(next, 0, '纯文字').shots[0].anchorIds).toEqual(['anchor-1'])
+    expect(editShot(next, 'shot-1', () => ({ prompt: '纯文字' })).shots[0].anchorIds).toEqual(['anchor-1'])
+  })
+
+  it('editShot 拿到的是这份里的那一镜，同一个补丁里的字、片段、参考一起落下', () => {
+    const hero = { url: 'hero.png', name: '林夏' }
+    const plan: StoryboardPlan = { ...base(), shots: [{ ...base().shots[0], prompt: '近景 @林夏 @道具', referenceBindings: { image_ref: [hero, { url: 'props.png' }] } }] }
+    const next = editShot(plan, 'shot-1', (latest) => ({
+      prompt: '近景 @林夏', promptSegments: [{ key: 'shotSize', start: 0, end: 2 }],
+      referenceBindings: { image_ref: latest.referenceBindings!.image_ref.slice(0, 1) },
+    }))
+    expect(next.shots[0]).toMatchObject({ prompt: '近景 @林夏', promptSegments: [{ key: 'shotSize', start: 0, end: 2 }], referenceBindings: { image_ref: [hero] } })
+    expect(editShot(next, 'shot-1', () => ({ prompt: '空街', referenceBindings: {} })).shots[0]).toMatchObject({ prompt: '空街', referenceBindings: {} })
+  })
+
+  it('editShot 认稳定编号、不认位置：前面插了一镜，改的还是原来那一镜；它不在了、补丁是空的 → 原样返回同一份', () => {
+    const inserted = insertShotAt(base(), 0)
+    const next = editShot(inserted, 'shot-1', () => ({ durationSec: 9 }))
+    expect(next.shots.map((shot) => [shot.prompt, shot.durationSec])).toEqual([['', 5], ['p1', 9], ['p2', 8]])
+    expect(editShot(inserted, 'gone', () => ({ durationSec: 9 }))).toBe(inserted)
+    expect(editShot(inserted, 'shot-1', () => ({}))).toBe(inserted)
+    expect(editAnchor(inserted, 'gone', () => ({ name: 'x' }))).toBe(inserted)
+    expect(editAnchor(inserted, 'anchor-1', (latest) => ({ name: `${latest.name}（少年）` })).anchors[0].name).toBe('林夏（少年）')
   })
 
   it('外部素材只提升为现有 PlanAnchor，镜头仍只写 anchorIds', () => {

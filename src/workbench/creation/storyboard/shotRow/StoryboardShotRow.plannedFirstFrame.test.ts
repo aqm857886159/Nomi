@@ -58,7 +58,7 @@ function renderRow(shot: PlanShot, nodes: GenerationCanvasNode[] = []): string {
   return renderToStaticMarkup(React.createElement(MantineProvider, null, React.createElement(StoryboardShotRow, {
     shot, promptSource: fixedEditorOwner(shot.prompt), anchors: [], modelOptions: OPTIONS, exec,
     aspect: '16:9', frameBox: { width: 240, height: 135 },
-    onChangeAspect: () => {}, onUpdate: () => {}, onRemove: () => {},
+    onChangeAspect: () => {}, onUpdate: () => null, onRemove: () => {},
   })))
 }
 
