@@ -869,4 +869,35 @@ test('留言否决：同一头上后写的「不通过」必须拦住正文里�
   })
   assert.equal(vetoWorkflowCheck.blocked, true)
   assert.ok(vetoWorkflowCheck.bottomLine.touchesPermission)
+
+  // 7) 缺 authorAssociation 时向严边倒：仍能拦「不通过」，但不许解除已有「不通过」
+  const missingAssocVeto = evaluatePrBody({
+    body: bodyApproved,
+    files,
+    comments: [passComment, { ...vetoComment, authorAssociation: '' }],
+    stage: 'merge',
+    evidence: { headSha: head47 },
+  })
+  assert.equal(missingAssocVeto.blocked, true)
+  assert.equal(missingAssocVeto.blockers.commentVeto.ok, false)
+
+  const missingAssocPassCannotLift = evaluatePrBody({
+    body: bodyApproved,
+    files,
+    comments: [
+      passComment,
+      vetoComment,
+      {
+        id: '8110999998',
+        author: 'unknown',
+        authorAssociation: '',
+        createdAt: '2026-12-27T03:35:00Z',
+        body: `通过（无身份字段）：试图解除\n\n验收 HEAD：${head47}`,
+      },
+    ],
+    stage: 'merge',
+    evidence: { headSha: head47 },
+  })
+  assert.equal(missingAssocPassCannotLift.blocked, true)
+  assert.equal(missingAssocPassCannotLift.blockers.commentVeto.ok, false)
 })

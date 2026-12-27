@@ -574,8 +574,8 @@ export function checkSelfWrittenLine(body, { growth = null, stage = 'merge' } = 
 
 export const TRUSTED_COMMENT_ASSOCIATIONS = Object.freeze(new Set(['OWNER', 'MEMBER', 'COLLABORATOR']))
 
-export function isTrustedReviewerAssociation(association) {
-  if (association == null || association === '') return true
+export function isTrustedReviewerAssociation(association, { allowMissing = false } = {}) {
+  if (association == null || association === '') return Boolean(allowMissing)
   return TRUSTED_COMMENT_ASSOCIATIONS.has(String(association).trim().toUpperCase())
 }
 
@@ -626,11 +626,12 @@ export function checkCommentVeto(comments, { headSha = null, headRelation = unde
   let activeVeto = null
   for (const { comment } of ordered) {
     if (!comment || typeof comment.body !== 'string') continue
-    if (!isTrustedReviewerAssociation(comment.authorAssociation)) continue
     const { verdict, blocked } = classifyVerdictLine(comment.body)
     if (verdict === 'unknown') continue
     const shas = extractCommentHeads(comment.body)
     if (verdict === 'fail' || blocked) {
+      // 拦的时候宁可偏严：缺身份字段仍按可信拦住；明确的非成员（NONE/CONTRIBUTOR 等）忽略。
+      if (!isTrustedReviewerAssociation(comment.authorAssociation, { allowMissing: true })) continue
       const applies = shas.length === 0 || matchesCurrentHead(shas)
       if (applies) {
         activeVeto = {
@@ -639,6 +640,8 @@ export function checkCommentVeto(comments, { headSha = null, headRelation = unde
         }
       }
     } else if (verdict === 'pass' && !blocked) {
+      // 放的时候必须带真实成员身份：缺 authorAssociation 不许解除已有「不通过」。
+      if (!isTrustedReviewerAssociation(comment.authorAssociation, { allowMissing: false })) continue
       const clears = normalizedHead ? (shas.length > 0 && matchesCurrentHead(shas)) : true
       if (clears) activeVeto = null
     }

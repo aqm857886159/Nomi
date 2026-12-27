@@ -357,8 +357,16 @@ test('drafts run scope and the separate PR Body only, promotion runs the normal 
   for (const event of ['opened', 'synchronize', 'reopened']) assert.ok(body.on.pull_request.types.includes(event))
   for (const [id, job] of Object.entries(workflow.jobs)) {
     if (id === 'scope') continue
-    if (id === 'quality') assert.equal(job.if, `\${{ !cancelled() && ${ready} }}`)
-    else if (id === 'design-lab-changes') assert.ok(job.if.includes('github.event.pull_request.draft != true && '))
+    if (id === 'quality') {
+      assert.equal(job.if, '${{ !cancelled() }}', 'quality 绝不能在草稿上跳过（GitHub 会把 skipped 算通过）')
+      assert.ok(!job.if.includes('draft'), '不许给 quality 加上草稿跳过条件')
+      const [draftGate] = job.steps
+      assert.equal(draftGate.id, 'draft-gate')
+      assert.equal(draftGate.if, "${{ github.event_name == 'pull_request' && github.event.pull_request.draft == true }}")
+      const draftRun = spawnSync('bash', ['-ec', draftGate.run], { encoding: 'utf8' })
+      assert.equal(draftRun.status, 1)
+      assert.match(draftRun.stdout + draftRun.stderr, /草稿没跑检查，转正式才跑/)
+    } else if (id === 'design-lab-changes') assert.ok(job.if.includes('github.event.pull_request.draft != true && '))
     else assert.ok(job.if === ready || job.if?.startsWith(ready + ' && '), id)
   }
 })
@@ -977,14 +985,16 @@ test('Quality Gate requires mandatory jobs and every risk-selected optional surf
     'design-lab-orphan',
     'dependency-audit',
   ])
-  assert.equal(quality.if, `\${{ !cancelled() && ${ready} }}`)
+  assert.equal(quality.if, '${{ !cancelled() }}')
   assert.equal(quality.name, 'Quality Gate')
 
   const hygiene = quality.steps.find((step) => step.id === 'ci-hygiene')
+  assert.equal(hygiene.if, `\${{ ${ready} }}`)
   assert.equal(hygiene.run, 'node scripts/ci-annotation-hygiene.mjs')
   assert.equal(hygiene['continue-on-error'], true)
   assert.equal(hygiene.env.GITHUB_TOKEN, '${{ github.token }}')
   const evidence = quality.steps.find((step) => step.name === 'Upload CI hygiene evidence')
+  assert.equal(evidence.if, `\${{ always() && ${ready} }}`)
   assert.equal(evidence.uses, 'actions/upload-artifact@v7')
   assert.equal(evidence.with.path, 'outputs/ci-hygiene/ci-annotations.json')
   assert.equal(evidence.with['if-no-files-found'], 'error')
@@ -1032,7 +1042,7 @@ test('Quality Gate requires mandatory jobs and every risk-selected optional surf
 
 test('aggregate still rejects upstream failures, missing selected jobs and a failed audit', scopeFixtureOptions, () => {
   const aggregate = workflow.jobs.quality.steps.at(-1)
-  assert.equal(aggregate.if, '${{ always() }}')
+  assert.equal(aggregate.if, `\${{ always() && ${ready} }}`)
   const verdict = overrides => {
     const script = aggregate.run.replace(/\$\{\{ (.+?) \}\}/g, (_, key) =>
       overrides[key] ?? (key === 'needs.scope.outputs.canvas' ? 'full' : key.includes('.outputs.') ? 'true' : 'success'))
@@ -1281,7 +1291,8 @@ test('quality imports the complete same-run audit from scope after all upstream 
   assert.equal(bundle.with['if-no-files-found'], 'error')
   assert.equal(bundle.id, 'hygiene')
   assert.equal(bundle.with.name, 'ci-hygiene-inputs-${{ github.run_attempt }}')
-  const [download, audit] = workflow.jobs.quality.steps
+  const [draftGate, download, audit] = workflow.jobs.quality.steps
+  assert.equal(draftGate.id, 'draft-gate')
   assert.equal(audit.id, 'ci-hygiene')
   assert.equal(download.if, "needs.scope.outputs.hygiene_artifact != ''")
   assert.deepEqual(download.with, {
@@ -1321,8 +1332,10 @@ test('every workflow job that runs a repository script checks out the repository
           && steps[0].id === 'checkout' && ((step.id === 'batch' && index === 1) || (step.id === 'profile' && index === 2))
         // 汇总没有检出：它跑的每个脚本都要在 scope 传下来的那份产物里。
         const hasAuditBundle = file === 'quality-gate.yml' && jobName === 'quality'
-          && steps[0].uses === 'actions/download-artifact@v7'
-          && steps[0].with['artifact-ids'] === '${{ needs.scope.outputs.hygiene_artifact }}'
+          && steps.slice(0, index).some(
+            (prior) => prior.uses === 'actions/download-artifact@v7'
+              && prior.with?.['artifact-ids'] === '${{ needs.scope.outputs.hygiene_artifact }}',
+          )
           && step.run.match(/\bscripts\/[\w./-]+/g).every((script) => auditBundle.includes(script))
         if (!hasCheckout && !hasScopeBootstrap && !hasAuditBundle) offenders.push(`${file}:${jobName}:${index}`)
       }
