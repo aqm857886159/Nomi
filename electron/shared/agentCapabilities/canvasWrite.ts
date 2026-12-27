@@ -4,7 +4,10 @@ import { resolveModelIdentity, type ModelHandleRow } from "./modelHandle";
 import type { CapabilityContract } from "./capabilityContract";
 import { jsonTolerantArray } from "./jsonArgTolerance";
 import { edgeAdmissionFactsForModels } from "../canvas/edgeAdmission";
-import { cameraMoveParamsObjectSchema, stagingReferenceParamsSchema, storyboardPlanParamsSchema } from "./canvasModelShapes";
+import { cameraMoveParamsObjectSchema, stagingReferenceParamsSchema, STORYBOARD_INPUT_BATCH_LIMIT, storyboardPlanParamsSchema } from "./canvasModelShapes";
+
+// A saved plan can grow across calls. Only explicit input arrays consume the batch budget.
+export const changedShotIndexesSchema = z.array(z.int().min(1));
 
 const canonicalIdSchema = z.string().trim().min(1);
 const changeIdSchema = z.string().trim().min(1).max(200).describe("Versioned reversible change id returned by this write.");
@@ -207,7 +210,7 @@ const storyboardPatchShotsInputSchema = z
         // ——那两处只进内部模型面，对 MCP 载荷是 0 字节。这不是省略，是把话说在
         // 不会顶穿别人预算的那一层。
         kind: z.enum(["all", "indexes"]),
-        indexes: jsonTolerantArray(z.array(z.int().min(1).max(24)).min(1).max(24)).describe("One-based, only for kind=indexes.").optional(),
+        indexes: jsonTolerantArray(changedShotIndexesSchema.min(1).max(STORYBOARD_INPUT_BATCH_LIMIT)).describe("One-based, only for kind=indexes.").optional(),
       })
       .superRefine((value, context) => {
         if (value.kind === "indexes" && value.indexes === undefined) {
@@ -573,7 +576,7 @@ export const canvasWriteResultSchema = z.union([
       proposalId: canonicalIdSchema,
       changeId: changeIdSchema,
       operation: z.literal("patch_shots"),
-      changedShotIndexes: z.array(z.int().min(1)).max(24),
+      changedShotIndexes: changedShotIndexesSchema,
       changedFields: z.array(z.string().trim().min(1)).max(8),
       result: z.unknown(),
       reconciliation: reconciliationSchema,
@@ -663,6 +666,3 @@ export const CANVAS_WRITE_CAPABILITY = {
   requiredScope: "canvas:write",
   targetKind: "canvas",
 } as const satisfies CapabilityContract<CanvasWriteInput, CanvasWriteResult>;
-
-/** Node-authoring workflow, published once per active tool instead of in every node field. */
-export const CANVAS_NODE_PROMPT_GUIDELINES = Object.freeze(["When YOU compose a node prompt (the user asked you to write or polish it, or only described an idea): high-quality generation prompt, in the SAME language as the user (Chinese user → Chinese prompt). Write it as a STRUCTURED skeleton, not a run-on sentence. When the user supplied the exact prompt text, copy it verbatim instead and add nothing (no extra atmosphere, light or style words). The skeleton:\n- character/scene reference card: stable appearance/environment description + unified style keywords (neutral full-body pose for a character, empty wide establishing shot for a scene; no plot action).\n- image / keyframe shot: scene·time·light → subject·action·expression → shot language (wide / close-up / low-angle…) → style keywords.\n- video shot: camera move (push / pull / pan / track…) → on-screen action progression → rhythm & duration feel; do NOT restate the static keyframe description.\nKeep the same subject's appearance description consistent across shots. agent-artifact nodes carry no prompt: send an empty string."]);

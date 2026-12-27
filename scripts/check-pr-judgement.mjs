@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 门岗（PR 正文判据族，CI 与 push 前都跑；档位见用法）：设计卡 / 独立验收 / 逃逸合同 + 功能分类决定的测试路由 + 规则与门岗的改动范围。
+// 门岗（PR 正文判据族，CI 与 push 前都跑；档位见用法）：设计卡 / 独立验收 + 功能分类决定的测试路由 + 规则与门岗的改动范围。
 // 判据全在 scripts/pr-body-criteria.mjs（与 scripts/pr-judgement-lib.mjs），合并前扫描（scripts/merge-preflight.mjs）调同一份，
 // 所以推送时判什么、合并前就判什么（#1094：两边口径不一，推送放行、合并才红）；这里只负责从本地 git 取数：
 //   · PR 正文：scripts/lib/prBody.mjs 的唯一取法（pull_request 事件里必查、取不到 = 红；本地没有 PR 就跳过）；
@@ -11,8 +11,6 @@
 //   node scripts/check-pr-judgement.mjs --stage=push    推送档（推送前钩子用环境变量指定同一档）；Quality Gate 不判正文
 //   node scripts/check-pr-judgement.mjs --stage=merge   「PR Body」检查（.github/workflows/pr-body.yml）：合并档，正文一改就重判
 //   node scripts/check-pr-judgement.mjs                 没写档位：CI 里按合并档；本机看 NOMI_PR_JUDGEMENT_STAGE（推送前钩子写 push）；本地无 PR 正文时跳过
-//   node scripts/check-pr-judgement.mjs --stage=merge --pr-number-pending
-//                                                       只给 pr:open create：PR 还没编号、账本填不了 fixedInPr，账本这一条按推送档判，其余照合并档
 //   node scripts/check-pr-judgement.mjs --gaps          体检：列出路由表里所有「工具还没建」的缺口
 //
 // 环境变量（给测试用）：PR_JUDGEMENT_BASE_REF 可信 base；PR_JUDGEMENT_REPO_ROOT 覆盖仓库根；PR_JUDGEMENT_CREATED_AT 覆盖 PR 创建时间；NOMI_PR_BODY 指定正文（见 prBody.mjs）。
@@ -20,17 +18,17 @@ import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-import { ESCAPE_LEDGER_DIR, escapeIdOfPath, loadEscapeLedger } from './escape-ledger-lib.mjs'
+import { ESCAPE_LEDGER_DIR, escapeIdOfPath } from './escape-ledger-lib.mjs'
 import { gitPaths } from './lib/gitPaths.mjs'
 import { readTreeTexts } from './lib/walkthroughBaselineGuard.mjs'
 import { resolvePullRequestBody } from './lib/prBody.mjs'
-import { evaluatePrBody, ledgerChanges, resolveJudgementStage, reviewedContracts, settledContracts } from './pr-body-criteria.mjs'
+import { evaluatePrBody, ledgerChanges, resolveJudgementStage } from './pr-body-criteria.mjs'
 import { knownScenarios, scenarioEntriesFromReader } from './perf-scenarios-lib.mjs'
 import { evaluatePlans, evaluatePullRequest, referencedPlans, scopePlansToChanged } from './prior-art-lib.mjs'
 import { GENERATED_ALLOWLIST_FILE, checkGeneratedWeight, loadRoutingTable, ROUTING_FILE, toolGaps } from './pr-judgement-lib.mjs'
 import { pushApprovals, resolveEffectiveAllowlist } from './lib/coordApprovals.mjs'
 import defaultAllowlist from '../docs/engineering/generated-allowlist.json' with { type: 'json' }
-import { SELF_WRITTEN_FILE, registryChanges } from './self-written-lib.mjs'
+import { SELF_WRITTEN_FILE, registryChanges, selfWrittenGrowth } from './self-written-lib.mjs'
 import { prChanges } from './lib/prChanges.mjs'
 
 const repoRoot = process.env.PR_JUDGEMENT_REPO_ROOT || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -85,7 +83,6 @@ function main() {
   }
   // 档位先定（写错的 --stage 当场报错，不等取到正文才发现）
   const stage = resolveJudgementStage(process.env, process.argv.slice(2))
-  const numberPending = process.argv.includes('--pr-number-pending')
   const parseAllowlist = (raw) => {
     if (raw === null) return null
     try { return JSON.parse(raw) } catch { return 'invalid-json' }
@@ -131,31 +128,13 @@ function main() {
   }
   const { files, addedByFile, removedByFile } = prChanges({ git, base, head: 'HEAD', contentScope: policyTable.abortSignal?.scope })
   // 逃逸账本一条一个文件：条目被删 = 条目文件在 base 有、HEAD 没有；转 fixed 看两版（同一份 ledgerChanges）。
-  const ledger = { transitions: [], ids: [], removed: [], settledContracts: [], preparedContracts: [] }
+  const ledger = { transitions: [], ids: [], removed: [] }
   if (files.some((file) => escapeIdOfPath(file.path))) {
     const changes = ledgerChanges(files, (file, side) => show(side === 'base' ? base : 'HEAD', file))
     ledger.transitions = changes.transitions
     ledger.removed = changes.removed
     ledger.ids = gitPaths(['ls-tree', '--name-only', 'HEAD', `${ESCAPE_LEDGER_DIR}/`], { cwd: repoRoot }).map((name) => escapeIdOfPath(name)).filter(Boolean)
-    if (stage === 'push' || numberPending) ledger.preparedContracts = reviewedContracts(files, (file) => show('HEAD', file), {
-      hasCommit: (commit) => { try { git(['cat-file', '-e', `${commit}^{commit}`]); git(['merge-base', '--is-ancestor', commit, 'HEAD']); return true } catch { return false } },
-    })
   }
-  const contracts = files
-    .filter((file) => file.status !== 'D' && /^docs\/fixes\/.+\.root-cause\.json$/.test(file.path))
-    .map((file) => {
-      let detectedBy
-      try { detectedBy = JSON.parse(show('HEAD', file.path)).detected_by } catch { detectedBy = undefined }
-      return { file: file.path, added: file.status === 'A', detected_by: detectedBy }
-    })
-  // 「修订已结账的合同」才需要知道 base 上哪些合同已结账
-  if (contracts.some((contract) => !contract.added && ['user', 'post-release'].includes(contract.detected_by)) && ledger.transitions.length === 0) {
-    try { ledger.settledContracts = settledContracts(loadEscapeLedger(repoRoot, { ref: base })) } catch { /* 取不到 = 不当已结账（fail-closed） */ }
-  }
-  // 还没编号时 fixed 写不出来：推送档准许待结账的那几份新增合同（同一个 reviewedContracts），这一次合并档不向它们要 fixed。
-  const awaitingNumber = numberPending && ledger.transitions.length === 0
-    ? contracts.filter((contract) => contract.added && ledger.preparedContracts.includes(contract.file))
-    : []
   // 性能场景 id：基线登记表（base 版本）∪ 本 PR 新增 / 改动的场景文件（HEAD 版本）；与合并前扫描同一个 knownScenarios（G-perfreg）
   const scenarioRe = /^tests\/perf\/scenarios\/[^/]+\.json$/
   const baseScenarios = new Map(readTreeTexts(repoRoot, base, ['tests/perf/scenarios/'], scenarioRe)
@@ -172,24 +151,22 @@ function main() {
     : undefined
   const title = pr.title ?? process.env.NOMI_PR_TITLE
   const createdAt = pr.createdAt ?? process.env.PR_JUDGEMENT_CREATED_AT ?? null
-  const result = evaluatePrBody({ title, body: pr.body, files, baseAllowlist, headAllowlist, addedByFile, removedByFile, contracts: contracts.filter((contract) => !awaitingNumber.includes(contract)), ledger, createdAt, stage, scenarios, table: policyTable })
-  const priorArtErrors = checkPriorArtAlongside({ base, files, body: pr.body, show })
-  const categories = result.judgement.inferred.categories.map((category) => category.label)
-  console.log(`PR 正文判据（${stage === 'merge' ? '合并档' : '推送档'}，正文取自 ${pr.source}）：路径推出的类别 = ${categories.length ? categories.join('、') : '（无）'}`)
+  // 自写净增：两边都按 PR 头的登记表量（补登记一个旧文件不算变多）。登记表写坏了就抛错，不当成 0。
+  const registryText = show('HEAD', SELF_WRITTEN_FILE) // 没有登记表就没有登记范围（登记表缺失由 check:self-written 拦）
+  const growth = registryText === null ? null : selfWrittenGrowth({ git, base, head: 'HEAD', registry: JSON.parse(registryText) })
+  const result = evaluatePrBody({ selfWrittenGrowth: growth, title, body: pr.body, files, baseAllowlist, headAllowlist, addedByFile, removedByFile, ledger, createdAt, stage, scenarios, table: policyTable })
+  const labels = result.bottomLine?.labels ?? []
+  console.log(`PR 正文判据（${stage === 'merge' ? '合并档' : '推送档'}，正文取自 ${pr.source}）：底线命中 = ${labels.length ? labels.join('、') : '（无）'}`)
   for (const line of result.lines) console.log(line)
-  if (awaitingNumber.length > 0) console.log(`⚠ 账本待结账（${awaitingNumber.map((contract) => contract.file).join('、')}）：拿到 PR 号后把条目改成 fixed 并填 fixedInPr，否则「PR Body」检查与合并前扫描判红`)
-  if (priorArtErrors.length > 0) {
-    for (const error of priorArtErrors) console.log(`✖ 先查别人：${error}`)
-  }
-  if (result.blocked || priorArtErrors.length > 0) {
+  if (result.blocked) {
     // 合并档跑在「PR Body」检查里，正文一改（edited）它自动重判；推送档只在推送前的钩子里跑。
     if (!result.weight.ok) console.error('✖ 请修正上述文件或登记表后重新提交。')
     else console.error(stage === 'merge'
       ? '✖ PR 正文判据（合并档）没过：在 GitHub 上把 PR 正文改好即可，「PR Body」检查会自动重判，不必重推、不必点重跑。'
-      : '✖ PR 正文判据（推送档）没过：这几项推送时就该写好。改好 PR 正文再推；已经推了的，「PR Body」检查会自动重判。')
+      : '✖ PR 正文判据（推送档）没过：改好 PR 正文再推；已经推了的，「PR Body」检查会自动重判。')
     return 1
   }
-  console.log(`✅ PR 正文判据通过（${stage === 'merge' ? '合并档' : '推送档：独立验收报告、账本 fixed 这类推送后才有的项只提醒，由「PR Body」检查判合并档'}）`)
+  console.log(`✅ PR 正文判据通过（${stage === 'merge' ? '合并档' : '推送档'}）`)
   return 0
 }
 

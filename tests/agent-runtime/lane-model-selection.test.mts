@@ -82,7 +82,6 @@ test('model rebinding retains persisted active tools on the branch without activ
     name: 'inactive_extra_tool',
     contractId: 'document.read',
     description: 'Must stay inactive.',
-    promptSnippet: 'inactive.',
     nextAction: 'none' as const,
     describe: FIXTURE_DESCRIBE,
     effect: 'read' as const,

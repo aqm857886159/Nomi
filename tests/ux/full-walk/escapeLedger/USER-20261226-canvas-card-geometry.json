@@ -14,7 +14,6 @@
   "fullWalkJourneys": [],
   "status": "fixed",
   "manualReview": "reviewed",
-  "rootCauseContract": "docs/fixes/2026-12-26-canvas-card-geometry.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "src/workbench/taskCenter/taskCenterFailureLead.test.tsx"

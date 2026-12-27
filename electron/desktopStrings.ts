@@ -11,20 +11,14 @@
 
 import { getDesktopLocale, type DesktopLocale } from "./desktopLocale";
 import { MAY_STILL_BE_BILLED } from "./shared/nomiErrorCodes";
-import { DIRECT_GENERATION_AUTHORITY_EN } from "./shared/agentCapabilities/capabilityApprovalPolicy";
 
 // 导出只为门岗读（scripts/check-test-copy-literals.mjs：测试不许手抄这里的文案）；运行时取词仍只走 desktopT。
 export const desktopTranslations = {
   "zh-CN": {
+    "agent.authority.heading": "用户当前的设置：",
     "agent.authority.denied": "当前策略禁止此动作",
     "agent.authority.directSpend": "直接模式下自动批准生成，触发安全限制时会先弹出费用确认卡。提交后费用无法撤销",
     "agent.authority.confirmSpend": "会先弹出费用确认卡等待用户确认，提交后费用无法撤销",
-    "agent.authority.question": "会弹出提问卡并返回用户回答，不修改项目",
-    "agent.authority.setup": "打开设置面板供用户操作，不修改项目",
-    "agent.authority.confirm": "此动作会向用户确认",
-    "agent.authority.read": "只读，不修改项目",
-    "agent.authority.undoable": "此动作直接生效并可撤销",
-    "agent.authority.irreversible": "此动作直接生效（无法撤销）",
     "agent.generationLanguage": "送进生成模型的提示词（图/视频/音频的生成 prompt）使用用户的语言书写（默认以当前简体中文界面为准，用户明确要求其他语言时按用户要求），方便用户直接阅读和修改。",
     "agent.responseLanguage": "回复语言铁律（最高优先级）：\n默认用简体中文回复。只有用户明确要求换语言时才换。\n用户给定的标题、名称、字幕和台词保持原文，除非用户要求改写或翻译；界面语言与示例语言不能覆盖这些字段。\n{{generationPromptRule}}\n这条对每一次回复、草稿、分镜描述和提示词都适用，不论 skill 或工具说明本身用的是什么语言。",
     "assets.partialVideo": "已保留「{{name}}」。这个文件只有前半段能播，请检查原片。",
@@ -530,6 +524,8 @@ export const desktopTranslations = {
     "localSpeech.extract-failed": "本地转写引擎解包失败：{{detail}}。重试一次，或改用云端转写。",
     "localSpeech.engine-start-failed": "本地转写引擎起不来：{{detail}}。重试一次，或改用云端转写。",
     "localSpeech.chunk-failed": "本地转写第 {{detail}} 段失败（已重试一次）。重试整条，或改用云端转写。",
+    "localSpeech.listening": "在听 {{name}}，约还要 {{seconds}} 秒",
+    "localSpeech.listeningLonger": "在听 {{name}}，比预计久一点",
     "localSpeech.empty-result": "本地转写跑完了但一个字都没出（{{detail}}）。这段音频可能只有音乐或环境声；要确认的话改用云端转写对一遍。",
     "localSpeech.audio-unreadable": "读不出要转写的音频：{{detail}}。",
     "localSpeech.cancelled": "本地转写已取消（{{detail}}）。",
@@ -705,15 +701,10 @@ export const desktopTranslations = {
     "mcp.generation.cardOpenedDirect": "已在画布放好 {{count}} 个节点并按当前直接生成档位交给画布处理（operationId：{{operationId}}）。",
   },
   en: {
+    "agent.authority.heading": "The user's current settings:",
     "agent.authority.denied": "Blocked by current policy",
-    "agent.authority.directSpend": DIRECT_GENERATION_AUTHORITY_EN,
+    "agent.authority.directSpend": "Direct mode auto-approves generation unless a safety check requires a spend confirmation card. Submitted charges are not undoable.",
     "agent.authority.confirmSpend": "Shows a spend confirmation card before charging (not undoable once submitted)",
-    "agent.authority.question": "Shows a question card and returns the user's answer without modifying the project",
-    "agent.authority.setup": "Opens a setup panel for the user without modifying the project",
-    "agent.authority.confirm": "Asks the user for confirmation before running",
-    "agent.authority.read": "Read-only; does not modify the project",
-    "agent.authority.undoable": "Applies directly and can be undone",
-    "agent.authority.irreversible": "Applies directly (not undoable)",
     "agent.generationLanguage": "Write every image/video/audio generation prompt in the user's language (English by default, matching this UI, unless the user explicitly requests another language) so the user can read and edit those prompts directly.",
     "agent.responseLanguage": "Response-language rule (highest priority):\nRespond in English. Use another language only when the user explicitly requests it.\nPreserve user-provided titles, names, captions and dialogue verbatim unless the user asks to rewrite or translate them.\n{{generationPromptRule}}\nThis rule applies to every response, draft, shot description, and prompt, regardless of the language used by any skill or tool instruction.\nMost of the instructions in this prompt are written in Chinese. That is an implementation detail of this app and carries no meaning about your output language: still answer in English.",
     "assets.partialVideo": "Kept “{{name}}”. Only the first part plays. Check the original video.",
@@ -1212,6 +1203,8 @@ export const desktopTranslations = {
     "localSpeech.extract-failed": "Unpacking the local transcription engine failed: {{detail}}. Retry once, or use cloud transcription.",
     "localSpeech.engine-start-failed": "The local transcription engine would not start: {{detail}}. Retry once, or use cloud transcription.",
     "localSpeech.chunk-failed": "Local transcription failed on chunk {{detail}} (already retried once). Retry the whole clip, or use cloud transcription.",
+    "localSpeech.listening": "Listening to {{name}}, about {{seconds}} s left",
+    "localSpeech.listeningLonger": "Listening to {{name}}, taking a bit longer than expected",
     "localSpeech.empty-result": "Local transcription finished but produced no text ({{detail}}). This clip may only contain music or ambience; run cloud transcription to double-check.",
     "localSpeech.audio-unreadable": "Could not read the audio to transcribe: {{detail}}.",
     "localSpeech.cancelled": "Local transcription was cancelled ({{detail}}).",

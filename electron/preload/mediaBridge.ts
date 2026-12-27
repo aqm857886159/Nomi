@@ -44,6 +44,8 @@ export const mediaBridge = {
     // 播放懒自愈：nomi-local 视频解不了（HEVC 存量/供应商 HEVC 产物）→ 主进程转码出新 MP4 资产。
     ensurePlayable: (payload: unknown) => ipcRenderer.invoke("nomi:assets:ensure-playable", payload),
     ensurePreview: (payload: unknown) => ipcRenderer.invoke("nomi:assets:ensure-preview", payload),
+    readSound: (payload: unknown) => ipcRenderer.invoke("nomi:assets:read-sound", payload),
+    cancelReadSound: (payload: unknown) => ipcRenderer.invoke("nomi:assets:cancel-read-sound", payload),
     cancelPreview: (payload: unknown) => ipcRenderer.invoke("nomi:assets:cancel-preview", payload),
     // 引导示例项目：把随包成图落成项目资产，回 clientId → nomi-local URL（渲染侧算不出稳定地址）。
     seedOnboardingDemo: (payload: unknown) => ipcRenderer.invoke("nomi:assets:seed-onboarding-demo", payload),
@@ -224,6 +226,9 @@ export const mediaBridge = {
       enabled => ipcRenderer.invoke("nomi:exports:subscribe", enabled),
     ),
     showInFolder: (payload: unknown) => ipcRenderer.invoke("nomi:exports:show-in-folder", payload),
+    sendToJianying: (payload: unknown) => ipcRenderer.invoke("nomi:exports:send-to-jianying", payload),
+    cancelJianying: () => ipcRenderer.invoke("nomi:exports:cancel-jianying"),
+    openJianying: () => ipcRenderer.invoke("nomi:exports:open-jianying"),
     filmSheet: (payload: unknown) => ipcRenderer.invoke("nomi:exports:film-sheet", payload),
     cancelFilmSheet: (requestId: string) => ipcRenderer.invoke("nomi:exports:cancel-film-sheet", requestId),
   },

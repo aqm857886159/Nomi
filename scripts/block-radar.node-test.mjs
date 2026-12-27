@@ -141,7 +141,6 @@ test('codeChanged: commits between the red head and the next green head on the b
   assert.equal(codeChangedBetween(git, docsOnly, code), true)
   assert.equal(codeChangedBetween(git, red, null), null, '后来没再绿过 = 算不出')
   assert.equal(codeChangedBetween(git, red, '0'.repeat(40)), null, '本机没有那个提交 = 算不出')
-  assert.equal(codeBucket('docs/fixes/x.root-cause.json'), 'rootcause')
   assert.equal(codeBucket('scripts/walkthrough-baseline.json'), 'baseline')
   assert.equal(codeBucket('scripts/merge-preflight.mjs'), 'code')
   const greens = [{ headBranch: 'fix/a', createdAt: '2026-11-02T00:00:00Z', headSha: 'late' }, { headBranch: 'fix/a', createdAt: '2026-11-01T05:00:00Z', headSha: 'early' }, { headBranch: 'fix/b', createdAt: '2026-11-01T06:00:00Z', headSha: 'other' }]

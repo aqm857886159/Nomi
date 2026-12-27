@@ -63,8 +63,6 @@ export class GateConfigError extends Error {}
  * 体检：run-gates-contracts.node-test.mjs 逐条核对「声明 ↔ 工作流 ↔ 打出来的文案」。
  */
 export const ADVISORY_FILL = Object.freeze({
-  'check:docs-index': Object.freeze({ kind: 'machine', by: '.github/workflows/docs-autosync.yml' }),
-  'check:doc-status': Object.freeze({ kind: 'machine', by: '.github/workflows/docs-autosync.yml' }),
   'check:ledger': Object.freeze({ kind: 'machine', by: '.github/workflows/docs-autosync.yml' }),
 })
 
@@ -242,6 +240,8 @@ export async function runGateSuite({ gates, advisory, runGate, readWorktreeSnaps
     write(`\n❌ ${failures.length} 个门岗阻断失败：\n`)
     for (const failure of failures) {
       write(`  · ${failure.name}（退出码 ${failure.code}）\n`)
+      // 红的是哪一道报成注解：请求页面直接看得见，推送时数轮次也靠它认出是不是同一条（scripts/lib/pushRound.mjs）。
+      if (inActions) write(`${annotation('error', failure.name, `${failure.name} 没过。本机重跑：pnpm run ${failure.name}`)}\n`)
       for (const line of failure.tail) write(`      ${line}\n`)
     }
     write('\n  这一轮已经跑完全部门岗，上面就是**全部**需要修的东西——一次改完，不用一轮推一个。\n')

@@ -265,7 +265,7 @@ Escanea para unirte al grupo de usuarios de WeChat (cuando el código del grupo 
 
 ## Desarrolladores
 
-Requiere Node.js 22+ y pnpm.
+Requiere Node.js 24.15+ y pnpm.
 
 ```bash
 git clone https://github.com/aqm857886159/Nomi.git

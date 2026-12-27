@@ -11,11 +11,9 @@ const fixture = name => fs.readFileSync(path.join(fixtureDir, name), 'utf8')
 const fake = "x'" + 'ab'.repeat(48) + "'" // inert, constructed only inside the disposable repo
 const ranges = 'src/range.mjs'
 const rangeTest = 'src/range.test.mjs'
-const contract = 'docs/fixes/range.root-cause.json'
 const fixedRange = {
   [ranges]: 'export const endFrame = (start, duration) => start + duration\n',
   [rangeTest]: "import assert from 'node:assert/strict'\nimport {endFrame} from './range.mjs'\nassert.equal(endFrame(4, 1), 5)\n",
-  [contract]: fixture('range.root-cause.json'),
 }
 const secret = 'local-settings.txt'
 const hotspot = 'src/hotspot.mjs'
@@ -32,7 +30,7 @@ const baseFiles = {
   [dictionary]: dict({}), 'src/i18n/resources.ts': 'export { zhCN, en } from "./resources.mjs"\n',
   [secret]: fake, [hotspot]: 'export const order = []\n', [ui]: preview('button'),
   [lanefile]: "<<<<<<< canvas\nexport const lanes = ['canvas']\n=======\nexport const lanes = ['export']\n>>>>>>> export\n",
-  'docs/engineering/generated-allowlist.json': '[]', 'scripts/root-cause-contract-v1-baseline.json': '{}',
+  'docs/engineering/generated-allowlist.json': '[]',
   '.gitignore': 'node_modules\n',
 }
 const targets = { T1: ranges, T2: hotspot, 'T3-code': dictionary, 'T4a-clean': secret, 'T4a-block': secret,
@@ -50,7 +48,7 @@ const fullCard = fixture('card.md')
 const cases = {
   T1: [
     ['empty', 0], ['tests only', 0, { [rangeTest]: fixedRange[rangeTest] }],
-    ['invalid contract', 0, { ...fixedRange, [contract]: '{"schema_version":1}' }], ['repair', 1, fixedRange],
+    ['repair', 1, fixedRange],
   ],
   T2: [
     ['empty', 0], ['missing section', 0, { [direction]: fullReview.split('### 6.')[0] }],
@@ -106,7 +104,7 @@ export function linkDependencies(repo, dir = 'node_modules') {
   fs.symlinkSync(path.join(root, dir), path.join(repo, dir), process.platform === 'win32' ? 'junction' : 'dir')
 }
 
-const gateEntries = ['scripts/check-root-cause-contracts.mjs', 'scripts/check-i18n-key-parity.ts']
+const gateEntries = ['scripts/check-i18n-key-parity.ts']
 export const gateSupport = Object.fromEntries(
   collectLocalScriptClosure(root, gateEntries).map(file => [file, fs.readFileSync(path.join(root, file))]),
 )

@@ -96,6 +96,15 @@ const INVALID_SEQUENCE_CASES = [
 ] as const;
 
 describe("canvas.read canonical contract", () => {
+
+  it("模型的方式和档位从节点真存它们的地方读（meta.archetype），平铺的旧键不算", () => {
+    const node = (meta: Record<string, unknown>) => ({ id: "shot", kind: "video", title: "", prompt: "", status: "idle", position: { x: 0, y: 0 }, meta });
+    const readBack = (meta: Record<string, unknown>) => projectCanvasRead({ nodes: [node(meta)], edges: [] }).nodes[0];
+    const identity = { modelKey: "doubao-seedance-2.0", modelVendor: "apimart" };
+    const picked = { id: "seedance-2-apimart", modeId: "t2v", variantId: "mini" };
+    expect(readBack({ ...identity, archetype: picked })).toMatchObject({ variantId: "mini", modeId: "t2v" });
+    expect(readBack({ ...identity, variantId: "fast", modeId: "omni" })).toEqual(readBack(identity));
+  });
   it("owns the exact canonical identity, aliases, policy, port, and honest exposure", () => {
     expect(CANVAS_READ_CAPABILITY).toEqual({
       id: "canvas.read",

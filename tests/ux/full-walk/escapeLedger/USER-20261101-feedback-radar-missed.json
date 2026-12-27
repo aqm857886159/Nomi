@@ -33,6 +33,5 @@
     "kind": "matrix",
     "file": "scripts/daily-radar-session.node-test.mjs"
   },
-  "rootCauseContract": "docs/fixes/2026-11-01-feedback-radar-triage.root-cause.json",
   "fixedInPr": 1409
 }

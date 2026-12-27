@@ -6,7 +6,7 @@ import { storyboardDraftPlanSchema } from '../../generationCanvas/agent/storyboa
  * 一份分镜设计能不能存进项目的**唯一判据**（草稿面）。
  *
  * 三处共用这一份，不许各抄一份：
- *   ① store 的写入口（`setStoryboardPlan` / `addStoryboardDesign` / `restoreStoryboardDesign`）——不过就不写；
+ *   ① store 的写入口（`editStoryboardPlan` / `setStoryboardPlan` / `addStoryboardDesign` / `restoreStoryboardDesign`）——不过就不写；
  *   ② 存盘（`projectNormalize`）——兜底，坏的那一项隔离、其余照存；
  *   ③ 读盘（`normalizeRecord`）——盘上已有不合格的一项，项目照常打开，那一项进隔离区。
  * 写入口挡住之后，②③ 在正常情况下一次都不会触发（设计卡 ★9 A1–A3 / A5）。

@@ -40,6 +40,7 @@ const workbenchProjectSummarySchema = z.object({
   thumbnail: z.string().optional(),
   thumbnailUrls: z.array(z.string()).optional(),
   seedKey: z.string().min(1).optional(),
+  autoName: z.boolean().optional(),
   draft: z.boolean().optional(),
 })
 
@@ -114,6 +115,8 @@ export type WorkbenchProjectSummary = {
    * 用户手动新建的项目无此字段。
    */
   seedKey?: string
+  /** 系统生成的项目名可由剧本命名一次，首次保存后仍保留资格。 */
+  autoName?: boolean
   /**
    * 草稿态：新建空白零编辑项目的标记。首次真实保存即清除（promote 为持久态）。
    * 列表照常返回带此标记的项目（读面不做展示上的取舍，2026-10-22）；零编辑空壳的整理并进「离开只写欠着的」那条线。

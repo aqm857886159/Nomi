@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // 门岗：逃逸账本结账（P2「修根因」闭环）。判据住在 scripts/escape-ledger-lib.mjs，本文件只负责读盘与报红。
-// 账本格式或上下文归因不合法 / fixed 条目归因冲突或缺根因合同、类级检查、PR 号 → 红；candidate 停留超过 14 天 → 警告（不阻断）。
+// 账本格式或上下文归因不合法 / fixed 条目归因冲突或缺类级检查、PR 号 → 红；candidate 停留超过 14 天 → 警告（不阻断）。
 // 账本是目录（一条一个文件，2026-10-07），只经 loadEscapeLedger 读；目录不在 / 文件坏了 / 文件名和 id 对不上 → 红。
 //
 // 环境变量（给测试用）：ESCAPE_LEDGER_REPO_ROOT 覆盖仓库根；ESCAPE_LEDGER_TODAY 覆盖「今天」。

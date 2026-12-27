@@ -75,12 +75,13 @@ const describeAuthorFields = <T extends Record<string, z.ZodType>>(shape:T):T =>
 })) as T;
 const originalBindings=planShotSchema.shape.referenceBindings.unwrap();
 const authorBindings=z.record(z.string(), z.array(z.object(describeAuthorFields(originalBindings.valueType.element.shape))));
-const authorShape=planAnchorSchema.omit({id:true,name:true,description:true,modelKey:true,modelVendor:true,modeId:true,params:true,referenceBindings:true})
-  .extend(planShotSchema.omit({shotId:true,index:true,autoReferenced:true,prompt:true,shotKind:true,modelKey:true,modelVendor:true,modeId:true,params:true,referenceBindings:true,keyframe:true,continuity:true,promptSegments:true}).shape).partial().extend({
+const authorShape=planAnchorSchema.omit({id:true,name:true,description:true,modelKey:true,modelVendor:true,modeId:true,variantId:true,params:true,referenceBindings:true})
+  .extend(planShotSchema.omit({shotId:true,index:true,autoReferenced:true,prompt:true,shotKind:true,modelKey:true,modelVendor:true,modeId:true,variantId:true,params:true,referenceBindings:true,keyframe:true,continuity:true,promptSegments:true}).shape).partial().extend({
     referenceBindings:authorBindings.optional(),
     promptSegments:z.array(z.object(describeAuthorFields(planShotSchema.shape.promptSegments.unwrap().element.shape))).optional(),
     continuity:z.union([z.string(),z.number(),parameters]).optional(),
-    keyframe:z.strictObject(describeAuthorFields({...planShotSchema.shape.keyframe.unwrap().shape,params:parameters.optional()})).optional(),
+    // 首帧图是图片模型，图片模型没有档位：不给模型一个填了也没用的格子。
+    keyframe:z.strictObject(describeAuthorFields(planShotSchema.shape.keyframe.unwrap().omit({variantId:true}).extend({params:parameters.optional()}).shape)).optional(),
   });
 export const storyboardAuthorFieldsSchema=z.lazy(()=>z.strictObject(describeAuthorFields(authorShape.shape)));
 export type StoryboardAuthorFields=z.infer<typeof storyboardAuthorFieldsSchema>;
@@ -152,7 +153,7 @@ const createFields = {
     references: z.array(planReferenceInput).optional(),
   })).optional(),
   scriptText: z.string().trim().min(1).optional(),
-  startSegment: z.number().int().min(1).optional().describe("From scriptBatch.nextStartSegment."),
+  startSegment: z.int().min(1).optional().describe("From scriptBatch.nextStartSegment."),
   targetDurationSeconds: z.number().positive().optional().describe("Total seconds for the whole script."),
   /**
    * 建草稿时先不把报价卡摆到用户面前（写镜头 动词：草稿落画布、带单价角标、不出卡、不花钱）；
@@ -203,13 +204,13 @@ export const generationPlanInputSchema = z.discriminatedUnion("operation", [
 ]);
 
 /** Internal edits can address more than one draft. Keep the public patch descriptor unchanged. */
-export const shotRevisionSchema = z.object({
+export const shotRevisionSchema = z.strictObject({
   operation: z.literal("patch"), operationId: operationId.optional(),
-  items: z.array(z.object({
+  items: z.array(z.strictObject({
     shotId: operationId,
     patch: candidatePatch.extend({ title: createFields.shots.unwrap().element.shape.title }).strict(),
-  }).strict()).min(1).max(40),
-}).strict();
+  })).min(1).max(40),
+});
 export const lanePlanSchemaFor = (args: unknown) => args && typeof args === "object" && "items" in args ? shotRevisionSchema : generationPlanInputSchema;
 export type ShotRevision = z.infer<typeof shotRevisionSchema>;
 export type ShotAddress = { operationId: string; shotId: string; nodeIds: string[]; title?: string; sourceDocumentId?: string };

@@ -61,6 +61,7 @@ const RAW: Readonly<Record<string, Readonly<Record<string, readonly VerbFieldPro
     model: ["model-authored"],
   },
   save_skill: { dirName: ["model-authored"], skillMarkdown: ["model-authored"] },
+  look_at_canvas: { nodeIds: ["from-read:look_at_canvas.id"] },
   delete_from_canvas: { nodeIds: ["from-read:look_at_canvas.id"], reason: ["model-authored"] },
   export_video: {
     expectedRevision: ["from-read:read_timeline.revision"],
@@ -76,6 +77,7 @@ const RAW: Readonly<Record<string, Readonly<Record<string, readonly VerbFieldPro
     fromFrame: ["model-authored", "from-read:read_transcript.nextFromFrame", "from-read:find_transcript.startFrame"],
     toFrame: ["model-authored", "from-read:find_transcript.endFrame"],
     maxSegments: ["model-authored"],
+    allowDownload: ["model-authored"],
   },
   find_transcript: {
     query: ["model-authored"],
@@ -111,7 +113,7 @@ export const PROVENANCE_UNVERIFIABLE: Readonly<Record<string, string>> = Object.
  * 这份名单是下一刀的工作量，不是豁免。
  */
 export const NOT_YET_DECLARED: readonly string[] = Object.freeze([
-  "look_at_canvas", "read_script", "read_timeline", "look_at_media", "list_models",
+  "read_script", "read_timeline", "look_at_media", "list_models",
   "write_script", "arrange_canvas", "make_artifact", "stage_shot", "start_model_setup",
 ]);
 

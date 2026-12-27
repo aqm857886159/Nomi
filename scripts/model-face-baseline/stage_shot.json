@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "director.write",
-  "description": "Build or change a 3D-BOX director plan; Nomi compiles a gray 3D preview with blocking and cameras and attaches it to the shot as reference video. The user describes a scene, blocking or camera coverage, or asks to change part of an existing preview. Not for producing the final shot: once the user approves the preview, that is generate. Not for prompt edits (update_shots) or creating shots and cards (add_shots, add_anchors), links or layout (arrange_canvas), or hand-made artifacts (make_artifact). Create: plan (+ target.shotId). Change: target.directorNodeId, baseRevision and edits from look_at_canvas or the last stage_shot result.",
+  "description": "Build or change a 3D-BOX director plan for blocking and camera reference video. Describing 3D scene blocking/cameras or patching an existing preview. Not final output (generate), prompt edits (update_shots), shots/cards (add_shots, add_anchors), links (arrange_canvas) or artifacts (make_artifact). Create: plan (+ target.shotId). Edit: target.directorNodeId, baseRevision and edits. Director plans state intent only (who, where, actions, framing, camera moves); never write coordinates or distances. Copy named subjects/places verbatim; reuse their ids in blocking, shots[].subject and placement refs. Template anchors: street = s1-street-ground, s1-street-road-left, s1-street-road-right, s1-street-building-left, s1-street-building-right; room = s1-room-floor, s1-room-back, s1-room-left; courtyard = s1-courtyard-ground, s1-courtyard-wall-north, s1-courtyard-wall-east, s1-courtyard-gate, s1-courtyard-tree; product_stage = s1-product-ground, s1-product-backdrop, s1-product-pedestal. Order shots by second-based windows without gaps; use transitionIn continuous only to carry camera motion; keep one side of the axis for two-person coverage. Report measured cuts, reorderedOverrides (undoable), and changedEntities (kept).",
   "effect": "reversible_local",
   "effectGroups": [
     "canvas-node-creation"
@@ -103,6 +103,7 @@
     "timeoutMs": 60000
   },
   "internalGroup": null,
+  "mcpGuidelines": null,
   "mcpTransportFields": null,
   "name": "stage_shot",
   "nextAction": "none",
@@ -110,29 +111,170 @@
   "profiles": [
     "internal"
   ],
-  "promptGuidelines": [
-    "A director plan states intent only: who is where relative to what, what they do over time, and how each shot frames and moves. Never write coordinates, distances or camera positions; Nomi's compiler solves all geometry and measures the result.",
-    "Copy every person, vehicle, product and named place from the user's words verbatim into actors[].desc, scene.tags or scene.setPieces[].kind, give each a readable ASCII id derived from that noun (\"waiter\" for a waiter, not \"actor1\"), and reuse exactly those ids in blocking, shots[].subject and placement refs.",
-    "Place actors and set pieces against the fixed template anchors: street = s1-street-ground, s1-street-road-left, s1-street-road-right, s1-street-building-left, s1-street-building-right; room = s1-room-floor, s1-room-back, s1-room-left; courtyard = s1-courtyard-ground, s1-courtyard-wall-north, s1-courtyard-wall-east, s1-courtyard-gate, s1-courtyard-tree; product_stage = s1-product-ground, s1-product-backdrop, s1-product-pedestal. Pick the closest template by spatial layout; keep the real place name in scene.tags.",
-    "Shots cover the brief in time order with second-based windows and no gaps. Use transitionIn continuous only when the camera should carry on from where the previous shot ended. Shot/reverse-shot coverage of two people keeps one side of the axis for the whole scene.",
-    "To change an existing plan, send only the edits the user asked for, addressed by name (/shots/<name>/size, /actors/<name>/placement); everything else stays as it is. If the result says unchanged, tell the user it already is that way instead of rewriting.",
-    "Read the returned issues and measured cuts. Fix real problems in at most two or three more calls, then tell the user what the preview now shows and what still differs.",
-    "The user may hand-adjust the preview in the editor; a patch keeps those adjustments. When a result lists reorderedOverrides, tell the user each one: it was his own adjustment that this instruction directly overrode, it has been recomputed for the new instruction, and undo brings it back. When it lists changedEntities, say in one sentence what moved along with the change; his adjustments on those are kept."
-  ],
-  "promptSnippet": "Build or change a 3D-BOX director plan; Nomi compiles a gray 3D preview with blocking and cameras and attaches it to the shot as reference video.",
   "publishedJsonSchema": {
     "$defs": {
       "d0": {
         "additionalProperties": false,
-        "description": "Camera movement intent.",
+        "properties": {
+          "angle": {
+            "$ref": "#/$defs/d5"
+          },
+          "height": {
+            "description": "Camera height.",
+            "enum": [
+              "eye",
+              "low",
+              "high",
+              "overhead"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "description": "Shot id.",
+            "pattern": "[\\s\\S]",
+            "type": "string"
+          },
+          "move": {
+            "$ref": "#/$defs/d2"
+          },
+          "size": {
+            "description": "Shot size: \"远景\"..\"大特写\".",
+            "enum": [
+              "远景",
+              "全景",
+              "中景",
+              "中近景",
+              "近景",
+              "特写",
+              "大特写"
+            ],
+            "type": "string"
+          },
+          "subject": {
+            "description": "Primary actor or actor.part.",
+            "pattern": "[\\s\\S]",
+            "type": "string"
+          },
+          "subjects": {
+            "description": "Other actors in frame.",
+            "items": {
+              "pattern": "[\\s\\S]",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "transitionIn": {
+            "description": "In transition.",
+            "enum": [
+              "cut",
+              "continuous"
+            ],
+            "type": "string"
+          },
+          "window": {
+            "$ref": "#/$defs/d7"
+          }
+        },
+        "required": [
+          "window",
+          "transitionIn",
+          "subject",
+          "size",
+          "angle",
+          "height",
+          "move"
+        ],
+        "type": "object"
+      },
+      "d1": {
+        "additionalProperties": false,
+        "properties": {
+          "anchors": {
+            "additionalProperties": {
+              "additionalProperties": false,
+              "description": "Local offset (m).",
+              "properties": {
+                "x": {
+                  "description": "X (m).",
+                  "type": "number"
+                },
+                "y": {
+                  "description": "Y (m).",
+                  "type": "number"
+                },
+                "z": {
+                  "description": "Z (m).",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "x",
+                "y",
+                "z"
+              ],
+              "type": "object"
+            },
+            "description": "Local part offsets (actor.part).\npropertyNames={\"type\":\"string\",\"pattern\":\"^[a-z][a-z0-9_]*$\"}.",
+            "type": "object"
+          },
+          "desc": {
+            "description": "Verbatim noun from brief.",
+            "pattern": "[\\s\\S]",
+            "type": "string"
+          },
+          "id": {
+            "description": "ASCII id from noun.",
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$",
+            "type": "string"
+          },
+          "kind": {
+            "description": "Actor kind.",
+            "enum": [
+              "person",
+              "vehicle",
+              "product",
+              "prop"
+            ],
+            "type": "string"
+          },
+          "placement": {
+            "additionalProperties": false,
+            "description": "Initial placement.",
+            "properties": {
+              "ref": {
+                "description": "Anchor, piece or actor id.",
+                "pattern": "[\\s\\S]",
+                "type": "string"
+              },
+              "relation": {
+                "$ref": "#/$defs/d6"
+              }
+            },
+            "required": [
+              "relation",
+              "ref"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "kind",
+          "desc",
+          "placement"
+        ],
+        "type": "object"
+      },
+      "d2": {
+        "additionalProperties": false,
+        "description": "Camera move.",
         "properties": {
           "amount": {
-            "description": "Orbit/arc/pan degrees, translation meters, zoom degrees of FOV.",
+            "description": "Degrees or meters.",
             "exclusiveMinimum": 0,
             "type": "number"
           },
           "direction": {
-            "description": "Move direction.",
+            "description": "Direction.",
             "enum": [
               "left",
               "right",
@@ -154,7 +296,7 @@
             "type": "string"
           },
           "kind": {
-            "description": "Camera movement.",
+            "description": "Move kind.",
             "enum": [
               "orbit_left",
               "orbit_right",
@@ -193,7 +335,88 @@
         ],
         "type": "object"
       },
-      "d1": {
+      "d3": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "description": "Optional action id.",
+            "pattern": "[\\s\\S]",
+            "type": "string"
+          },
+          "actor": {
+            "description": "Actor id.",
+            "pattern": "[\\s\\S]",
+            "type": "string"
+          },
+          "target": {
+            "description": "Target actor or piece id.",
+            "pattern": "[\\s\\S]",
+            "type": "string"
+          },
+          "verb": {
+            "description": "Movement or pose.",
+            "enum": [
+              "walk_to",
+              "run_to",
+              "stop",
+              "sidestep",
+              "turn_to",
+              "hold_pose",
+              "drive_along",
+              "chase",
+              "static"
+            ],
+            "type": "string"
+          },
+          "window": {
+            "$ref": "#/$defs/d7"
+          }
+        },
+        "required": [
+          "verb",
+          "window"
+        ],
+        "type": "object"
+      },
+      "d4": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "Piece id.",
+            "pattern": "[\\s\\S]",
+            "type": "string"
+          },
+          "kind": {
+            "description": "Piece noun from brief.",
+            "pattern": "[\\s\\S]",
+            "type": "string"
+          },
+          "relation": {
+            "additionalProperties": false,
+            "description": "Anchor relation.",
+            "properties": {
+              "ref": {
+                "description": "Anchor or piece id.",
+                "pattern": "[\\s\\S]",
+                "type": "string"
+              },
+              "type": {
+                "$ref": "#/$defs/d6"
+              }
+            },
+            "required": [
+              "type",
+              "ref"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
+      },
+      "d5": {
         "anyOf": [
           {
             "enum": [
@@ -209,7 +432,7 @@
             "additionalProperties": false,
             "properties": {
               "over_shoulder": {
-                "description": "Actor whose shoulder is foreground.",
+                "description": "Foreground actor.",
                 "pattern": "[\\s\\S]",
                 "type": "string"
               }
@@ -223,7 +446,7 @@
             "additionalProperties": false,
             "properties": {
               "pov": {
-                "description": "Actor whose viewpoint is used.",
+                "description": "Viewpoint actor.",
                 "pattern": "[\\s\\S]",
                 "type": "string"
               }
@@ -234,96 +457,25 @@
             "type": "object"
           }
         ],
-        "description": "Camera angle or actor-relative point of view."
+        "description": "Angle or POV."
       },
-      "d2": {
-        "additionalProperties": false,
-        "description": "Initial actor placement.",
-        "properties": {
-          "ref": {
-            "description": "Template anchor, set-piece id, or actor id.",
-            "pattern": "[\\s\\S]",
-            "type": "string"
-          },
-          "relation": {
-            "description": "Relation to ref.",
-            "enum": [
-              "near",
-              "in_front_of",
-              "behind",
-              "left_of",
-              "right_of",
-              "on",
-              "between",
-              "along",
-              "at"
-            ],
-            "type": "string"
-          }
-        },
-        "required": [
-          "relation",
-          "ref"
+      "d6": {
+        "description": "Relation.",
+        "enum": [
+          "near",
+          "in_front_of",
+          "behind",
+          "left_of",
+          "right_of",
+          "on",
+          "between",
+          "along",
+          "at"
         ],
-        "type": "object"
+        "type": "string"
       },
-      "d3": {
-        "additionalProperties": false,
-        "description": "Relation to a scene anchor.",
-        "properties": {
-          "ref": {
-            "description": "Template anchor or earlier set-piece id.",
-            "pattern": "[\\s\\S]",
-            "type": "string"
-          },
-          "type": {
-            "description": "Relation to ref.",
-            "enum": [
-              "near",
-              "in_front_of",
-              "behind",
-              "left_of",
-              "right_of",
-              "on",
-              "between",
-              "along",
-              "at"
-            ],
-            "type": "string"
-          }
-        },
-        "required": [
-          "type",
-          "ref"
-        ],
-        "type": "object"
-      },
-      "d4": {
-        "additionalProperties": false,
-        "description": "Named part offset relative to its actor.",
-        "properties": {
-          "x": {
-            "description": "Local horizontal offset in meters.",
-            "type": "number"
-          },
-          "y": {
-            "description": "Local vertical offset in meters.",
-            "type": "number"
-          },
-          "z": {
-            "description": "Local depth offset in meters.",
-            "type": "number"
-          }
-        },
-        "required": [
-          "x",
-          "y",
-          "z"
-        ],
-        "type": "object"
-      },
-      "d5": {
-        "description": "[start,end] seconds, end after start.",
+      "d7": {
+        "description": "[start,end] s.",
         "items": {
           "minimum": 0,
           "type": "number"
@@ -331,30 +483,22 @@
         "maxItems": 2,
         "minItems": 2,
         "type": "array"
-      },
-      "d6": {
-        "description": "Other actors in frame.",
-        "items": {
-          "pattern": "[\\s\\S]",
-          "type": "string"
-        },
-        "type": "array"
       }
     },
     "additionalProperties": false,
     "properties": {
       "baseRevision": {
-        "description": "Current node revision for edits.\nmaxLength=64.",
+        "description": "Current revision for edits.\nmaxLength=64.",
         "pattern": "\\S",
         "type": "string"
       },
       "edits": {
-        "description": "Requested changes in order.",
+        "description": "Ordered patches.",
         "items": {
           "additionalProperties": false,
           "properties": {
             "op": {
-              "description": "Change to a named item or field.",
+              "description": "Patch op.",
               "enum": [
                 "add",
                 "remove",
@@ -363,7 +507,7 @@
               "type": "string"
             },
             "path": {
-              "description": "/shots/<name>, /actors/<name>, /scene/setPieces/<name>, /scene/<field> or /blocking/<actor>. Append exact fields as in /shots/intro/move/kind.\nminLength=2.\nmaxLength=240.",
+              "description": "/shots/<name>, /actors/<name>, /scene/setPieces/<name>, /scene/<field> or /blocking/<actor>, plus subfields like /shots/intro/move/kind.\nminLength=2.\nmaxLength=240.",
               "pattern": "\\S",
               "type": "string"
             },
@@ -391,190 +535,28 @@
                   "type": "array"
                 },
                 {
+                  "$ref": "#/$defs/d2"
+                },
+                {
                   "$ref": "#/$defs/d0"
                 },
                 {
-                  "additionalProperties": false,
-                  "properties": {
-                    "angle": {
-                      "$ref": "#/$defs/d1"
-                    },
-                    "height": {
-                      "description": "Camera height relative to the subject.",
-                      "enum": [
-                        "eye",
-                        "low",
-                        "high",
-                        "overhead"
-                      ],
-                      "type": "string"
-                    },
-                    "id": {
-                      "description": "Stable shot name.",
-                      "pattern": "[\\s\\S]",
-                      "type": "string"
-                    },
-                    "move": {
-                      "$ref": "#/$defs/d0"
-                    },
-                    "size": {
-                      "description": "Widest \"远景\" to tightest \"大特写\".",
-                      "enum": [
-                        "远景",
-                        "全景",
-                        "中景",
-                        "中近景",
-                        "近景",
-                        "特写",
-                        "大特写"
-                      ],
-                      "type": "string"
-                    },
-                    "subject": {
-                      "description": "Primary actor id or actor.part reference.",
-                      "pattern": "[\\s\\S]",
-                      "type": "string"
-                    },
-                    "subjects": {
-                      "$ref": "#/$defs/d6"
-                    },
-                    "transitionIn": {
-                      "description": "Transition from the previous shot.",
-                      "enum": [
-                        "cut",
-                        "continuous"
-                      ],
-                      "type": "string"
-                    },
-                    "window": {
-                      "$ref": "#/$defs/d5"
-                    }
-                  },
-                  "required": [
-                    "window",
-                    "transitionIn",
-                    "subject",
-                    "size",
-                    "angle",
-                    "height",
-                    "move"
-                  ],
-                  "type": "object"
+                  "$ref": "#/$defs/d1"
                 },
                 {
-                  "additionalProperties": false,
-                  "properties": {
-                    "anchors": {
-                      "additionalProperties": {
-                        "$ref": "#/$defs/d4"
-                      },
-                      "description": "Named parts with local offsets; reference as actor.part.\npropertyNames={\"type\":\"string\",\"pattern\":\"^[a-z][a-z0-9_]*$\"}.",
-                      "type": "object"
-                    },
-                    "desc": {
-                      "description": "Actor noun copied verbatim from the user wording.",
-                      "pattern": "[\\s\\S]",
-                      "type": "string"
-                    },
-                    "id": {
-                      "description": "Stable ASCII id from the user noun.",
-                      "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$",
-                      "type": "string"
-                    },
-                    "kind": {
-                      "description": "Human=person, transport=vehicle, presented item=product, inert item=prop.",
-                      "enum": [
-                        "person",
-                        "vehicle",
-                        "product",
-                        "prop"
-                      ],
-                      "type": "string"
-                    },
-                    "placement": {
-                      "$ref": "#/$defs/d2"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "desc",
-                    "placement"
-                  ],
-                  "type": "object"
-                },
-                {
-                  "additionalProperties": false,
-                  "properties": {
-                    "id": {
-                      "description": "Stable piece id.",
-                      "pattern": "[\\s\\S]",
-                      "type": "string"
-                    },
-                    "kind": {
-                      "description": "Scene-piece noun copied from the user wording.",
-                      "pattern": "[\\s\\S]",
-                      "type": "string"
-                    },
-                    "relation": {
-                      "$ref": "#/$defs/d3"
-                    }
-                  },
-                  "required": [
-                    "kind"
-                  ],
-                  "type": "object"
+                  "$ref": "#/$defs/d4"
                 },
                 {
                   "items": {
-                    "additionalProperties": false,
-                    "properties": {
-                      "action": {
-                        "description": "Optional action-library id; unavailable actions remain explicit gaps.",
-                        "pattern": "[\\s\\S]",
-                        "type": "string"
-                      },
-                      "actor": {
-                        "description": "Acting actor.",
-                        "pattern": "[\\s\\S]",
-                        "type": "string"
-                      },
-                      "target": {
-                        "description": "Destination or focus actor/set-piece id.",
-                        "pattern": "[\\s\\S]",
-                        "type": "string"
-                      },
-                      "verb": {
-                        "description": "Movement or pose intent.",
-                        "enum": [
-                          "walk_to",
-                          "run_to",
-                          "stop",
-                          "sidestep",
-                          "turn_to",
-                          "hold_pose",
-                          "drive_along",
-                          "chase",
-                          "static"
-                        ],
-                        "type": "string"
-                      },
-                      "window": {
-                        "$ref": "#/$defs/d5"
-                      }
-                    },
-                    "required": [
-                      "verb",
-                      "window"
-                    ],
-                    "type": "object"
+                    "$ref": "#/$defs/d3"
                   },
                   "type": "array"
                 },
                 {
-                  "$ref": "#/$defs/d1"
+                  "$ref": "#/$defs/d5"
                 }
               ],
-              "description": "Whole item or field value ([start,end] for /window, string for /move/kind). Omit for remove."
+              "description": "Item or field value; omit for remove."
             }
           },
           "required": [
@@ -592,106 +574,32 @@
         "description": "Full plan for a new preview.",
         "properties": {
           "actors": {
-            "description": "All subjects named in the brief.",
+            "description": "Brief subjects.",
             "items": {
-              "additionalProperties": false,
-              "properties": {
-                "anchors": {
-                  "additionalProperties": {
-                    "$ref": "#/$defs/d4"
-                  },
-                  "description": "Named parts with local offsets; reference as actor.part.\npropertyNames={\"type\":\"string\",\"pattern\":\"^[a-z][a-z0-9_]*$\"}.",
-                  "type": "object"
-                },
-                "desc": {
-                  "description": "Actor noun copied verbatim from the user wording.",
-                  "pattern": "[\\s\\S]",
-                  "type": "string"
-                },
-                "id": {
-                  "description": "Stable ASCII id from the user noun.",
-                  "pattern": "^[a-zA-Z][a-zA-Z0-9_-]*$",
-                  "type": "string"
-                },
-                "kind": {
-                  "description": "Human=person, transport=vehicle, presented item=product, inert item=prop.",
-                  "enum": [
-                    "person",
-                    "vehicle",
-                    "product",
-                    "prop"
-                  ],
-                  "type": "string"
-                },
-                "placement": {
-                  "$ref": "#/$defs/d2"
-                }
-              },
+              "$ref": "#/$defs/d1",
               "required": [
-                "id",
-                "kind",
-                "desc",
-                "placement"
-              ],
-              "type": "object"
+                "id"
+              ]
             },
             "minItems": 1,
             "type": "array"
           },
           "blocking": {
-            "description": "Time-coded actor movement and pose.\ndefault=[].",
+            "description": "Timed actor movement.\ndefault=[].",
             "items": {
-              "additionalProperties": false,
-              "properties": {
-                "action": {
-                  "description": "Optional action-library id; unavailable actions remain explicit gaps.",
-                  "pattern": "[\\s\\S]",
-                  "type": "string"
-                },
-                "actor": {
-                  "description": "Acting actor.",
-                  "pattern": "[\\s\\S]",
-                  "type": "string"
-                },
-                "target": {
-                  "description": "Destination or focus actor/set-piece id.",
-                  "pattern": "[\\s\\S]",
-                  "type": "string"
-                },
-                "verb": {
-                  "description": "Movement or pose intent.",
-                  "enum": [
-                    "walk_to",
-                    "run_to",
-                    "stop",
-                    "sidestep",
-                    "turn_to",
-                    "hold_pose",
-                    "drive_along",
-                    "chase",
-                    "static"
-                  ],
-                  "type": "string"
-                },
-                "window": {
-                  "$ref": "#/$defs/d5"
-                }
-              },
+              "$ref": "#/$defs/d3",
               "required": [
-                "actor",
-                "verb",
-                "window"
-              ],
-              "type": "object"
+                "actor"
+              ]
             },
             "type": "array"
           },
           "scene": {
             "additionalProperties": false,
-            "description": "Setting, lighting, and scene objects.",
+            "description": "Setting, lighting and set pieces.",
             "properties": {
               "environment": {
-                "description": "Lighting context.",
+                "description": "Lighting.",
                 "enum": [
                   "day",
                   "night",
@@ -700,34 +608,17 @@
                 "type": "string"
               },
               "setPieces": {
-                "description": "Named scene objects required by the brief.\ndefault=[].",
+                "description": "Named scene objects.\ndefault=[].",
                 "items": {
-                  "additionalProperties": false,
-                  "properties": {
-                    "id": {
-                      "description": "Stable piece id.",
-                      "pattern": "[\\s\\S]",
-                      "type": "string"
-                    },
-                    "kind": {
-                      "description": "Scene-piece noun copied from the user wording.",
-                      "pattern": "[\\s\\S]",
-                      "type": "string"
-                    },
-                    "relation": {
-                      "$ref": "#/$defs/d3"
-                    }
-                  },
+                  "$ref": "#/$defs/d4",
                   "required": [
-                    "id",
-                    "kind"
-                  ],
-                  "type": "object"
+                    "id"
+                  ]
                 },
                 "type": "array"
               },
               "tags": {
-                "description": "Scene nouns and constraints copied from the user wording.\ndefault=[].",
+                "description": "Scene nouns from brief.\ndefault=[].",
                 "items": {
                   "pattern": "[\\s\\S]",
                   "type": "string"
@@ -735,7 +626,7 @@
                 "type": "array"
               },
               "template": {
-                "description": "Closest supported scene template.",
+                "description": "Scene template.",
                 "enum": [
                   "street",
                   "room",
@@ -751,81 +642,18 @@
             "type": "object"
           },
           "shots": {
-            "description": "Ordered shots covering the whole brief.",
+            "description": "Ordered shots.",
             "items": {
-              "additionalProperties": false,
-              "properties": {
-                "angle": {
-                  "$ref": "#/$defs/d1"
-                },
-                "height": {
-                  "description": "Camera height relative to the subject.",
-                  "enum": [
-                    "eye",
-                    "low",
-                    "high",
-                    "overhead"
-                  ],
-                  "type": "string"
-                },
-                "id": {
-                  "description": "Stable shot name.",
-                  "pattern": "[\\s\\S]",
-                  "type": "string"
-                },
-                "move": {
-                  "$ref": "#/$defs/d0"
-                },
-                "size": {
-                  "description": "Widest \"远景\" to tightest \"大特写\".",
-                  "enum": [
-                    "远景",
-                    "全景",
-                    "中景",
-                    "中近景",
-                    "近景",
-                    "特写",
-                    "大特写"
-                  ],
-                  "type": "string"
-                },
-                "subject": {
-                  "description": "Primary actor id or actor.part reference.",
-                  "pattern": "[\\s\\S]",
-                  "type": "string"
-                },
-                "subjects": {
-                  "$ref": "#/$defs/d6"
-                },
-                "transitionIn": {
-                  "description": "Transition from the previous shot.",
-                  "enum": [
-                    "cut",
-                    "continuous"
-                  ],
-                  "type": "string"
-                },
-                "window": {
-                  "$ref": "#/$defs/d5"
-                }
-              },
+              "$ref": "#/$defs/d0",
               "required": [
-                "id",
-                "window",
-                "transitionIn",
-                "subject",
-                "size",
-                "angle",
-                "height",
-                "move"
-              ],
-              "type": "object"
+                "id"
+              ]
             },
             "minItems": 1,
             "type": "array"
           },
           "version": {
-            "description": "Director plan version; always 2.\ndefault=2.",
+            "description": "Always 2.\ndefault=2.",
             "maximum": 2,
             "minimum": 2,
             "type": "integer"
@@ -840,7 +668,7 @@
       },
       "target": {
         "additionalProperties": false,
-        "description": "One target only. Omit for standalone previews.",
+        "description": "One target, or omit for standalone.",
         "properties": {
           "directorNodeId": {
             "description": "3D-BOX node to edit.\nmaxLength=160.",
@@ -848,7 +676,7 @@
             "type": "string"
           },
           "shotId": {
-            "description": "Attach preview to this look_at_canvas or add_shots shot.\nmaxLength=160.",
+            "description": "Attach preview to this shot.\nmaxLength=160.",
             "pattern": "\\S",
             "type": "string"
           }

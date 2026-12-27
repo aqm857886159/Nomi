@@ -27,7 +27,6 @@
     "eab8bbae6"
   ],
   "fixedInPr": 1346,
-  "rootCauseContract": "docs/fixes/2026-10-27-vision-capability-declared.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "electron/ai/agentUserContent.test.ts"

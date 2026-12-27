@@ -72,10 +72,10 @@ const shotShape = planShape.shots.element.shape
 const pieceShape = sceneShape.setPieces.unwrap().element.shape
 const moveShape = shotShape.move.shape
 const vectorModel = z.strictObject({
-  x: finite.describe('Local horizontal offset in meters.'),
-  y: finite.describe('Local vertical offset in meters.'),
-  z: finite.describe('Local depth offset in meters.'),
-}).describe('Named part offset relative to its actor.')
+  x: finite.describe('X (m).'),
+  y: finite.describe('Y (m).'),
+  z: finite.describe('Z (m).'),
+}).describe('Local offset (m).')
 const dressingElement = aiSceneSchema.shape.groups.element.shape.elements.unwrap().element
 const dressingShape = dressingElement.shape
 const dressingModel = z.strictObject({
@@ -110,68 +110,68 @@ const modelMoveKinds = z.enum([...move.options, 'pan', 'tilt', 'whip', 'rack_foc
 export const directorPlanModelSchema = z.strictObject({
   ...directorPlanSchema.shape,
   // A numeric singleton range preserves v2 without emitting unsupported const.
-  version: z.int().min(2).max(2).default(2).describe('Director plan version; always 2.'),
+  version: z.int().min(2).max(2).default(2).describe('Always 2.'),
   scene: z.strictObject({
     ...planShape.scene.shape,
-    tags: sceneShape.tags.describe('Scene nouns and constraints copied from the user wording.'),
-    environment: sceneShape.environment.describe('Lighting context.'),
-    template: sceneShape.template.describe('Closest supported scene template.'),
+    tags: sceneShape.tags.describe('Scene nouns from brief.'),
+    environment: sceneShape.environment.describe('Lighting.'),
+    template: sceneShape.template.describe('Scene template.'),
     dressing: dressingModel.optional().describe('Optional primitive scene dressing.'),
     setPieces: z.array(z.strictObject({
       ...sceneShape.setPieces.unwrap().element.shape,
-      id: pieceShape.id.describe('Stable piece id.'),
-      kind: pieceShape.kind.describe('Scene-piece noun copied from the user wording.'),
+      id: pieceShape.id.describe('Piece id.'),
+      kind: pieceShape.kind.describe('Piece noun from brief.'),
       relation: z.strictObject({
         ...pieceShape.relation.unwrap().shape,
-        type: pieceShape.relation.unwrap().shape.type.describe('Relation to ref.'),
-        ref: pieceShape.relation.unwrap().shape.ref.describe('Template anchor or earlier set-piece id.'),
-      }).optional().describe('Relation to a scene anchor.'),
-    })).default([]).describe('Named scene objects required by the brief.'),
-  }).describe('Setting, lighting, and scene objects.'),
+        type: pieceShape.relation.unwrap().shape.type.describe('Relation.'),
+        ref: pieceShape.relation.unwrap().shape.ref.describe('Anchor or piece id.'),
+      }).optional().describe('Anchor relation.'),
+    })).default([]).describe('Named scene objects.'),
+  }).describe('Setting, lighting and set pieces.'),
   actors: z.array(z.strictObject({
     ...planShape.actors.element.shape,
-    id: actorShape.id.describe('Stable ASCII id from the user noun.'),
-    kind: actorShape.kind.describe('Human=person, transport=vehicle, presented item=product, inert item=prop.'),
-    desc: actorShape.desc.describe('Actor noun copied verbatim from the user wording.'),
-    anchors: z.record(anchorName, vectorModel).optional().describe('Named parts with local offsets; reference as actor.part.'),
+    id: actorShape.id.describe('ASCII id from noun.'),
+    kind: actorShape.kind.describe('Actor kind.'),
+    desc: actorShape.desc.describe('Verbatim noun from brief.'),
+    anchors: z.record(anchorName, vectorModel).optional().describe('Local part offsets (actor.part).'),
     placement: z.strictObject({
       ...actorShape.placement.shape,
-      relation: actorShape.placement.shape.relation.describe('Relation to ref.'),
-      ref: actorShape.placement.shape.ref.describe('Template anchor, set-piece id, or actor id.'),
-    }).describe('Initial actor placement.'),
-  })).min(1).describe('All subjects named in the brief.'),
+      relation: actorShape.placement.shape.relation.describe('Relation.'),
+      ref: actorShape.placement.shape.ref.describe('Anchor, piece or actor id.'),
+    }).describe('Initial placement.'),
+  })).min(1).describe('Brief subjects.'),
   blocking: z.array(z.strictObject({
     ...planShape.blocking.unwrap().element.shape,
-    actor: blockingShape.actor.describe('Acting actor.'),
-    verb: blockingShape.verb.describe('Movement or pose intent.'),
-    target: blockingShape.target.describe('Destination or focus actor/set-piece id.'),
-    window: blockingShape.window.describe('[start,end] seconds, end after start.'),
-    action: blockingShape.action.describe('Optional action-library id; unavailable actions remain explicit gaps.'),
-  })).default([]).describe('Time-coded actor movement and pose.'),
+    actor: blockingShape.actor.describe('Actor id.'),
+    verb: blockingShape.verb.describe('Movement or pose.'),
+    target: blockingShape.target.describe('Target actor or piece id.'),
+    window: blockingShape.window.describe('[start,end] s.'),
+    action: blockingShape.action.describe('Optional action id.'),
+  })).default([]).describe('Timed actor movement.'),
   shots: z.array(z.strictObject({
     ...planShape.shots.element.shape,
-    id: shotShape.id.describe('Stable shot name.'),
-    window: shotShape.window.describe('[start,end] seconds, end after start.'),
-    transitionIn: shotShape.transitionIn.describe('Transition from the previous shot.'),
-    subject: shotShape.subject.describe('Primary actor id or actor.part reference.'),
+    id: shotShape.id.describe('Shot id.'),
+    window: shotShape.window.describe('[start,end] s.'),
+    transitionIn: shotShape.transitionIn.describe('In transition.'),
+    subject: shotShape.subject.describe('Primary actor or actor.part.'),
     subjects: shotShape.subjects.describe('Other actors in frame.'),
-    size: shotShape.size.describe('Widest "远景" to tightest "大特写".'),
+    size: shotShape.size.describe('Shot size: "远景".."大特写".'),
     angle: z.union([
       shotShape.angle.options[0],
-      z.strictObject({ ...shotShape.angle.options[1].shape, over_shoulder: shotShape.angle.options[1].shape.over_shoulder.describe('Actor whose shoulder is foreground.') }),
-      z.strictObject({ ...shotShape.angle.options[2].shape, pov: shotShape.angle.options[2].shape.pov.describe('Actor whose viewpoint is used.') }),
-    ]).describe('Camera angle or actor-relative point of view.'),
-    height: shotShape.height.describe('Camera height relative to the subject.'),
+      z.strictObject({ ...shotShape.angle.options[1].shape, over_shoulder: shotShape.angle.options[1].shape.over_shoulder.describe('Foreground actor.') }),
+      z.strictObject({ ...shotShape.angle.options[2].shape, pov: shotShape.angle.options[2].shape.pov.describe('Viewpoint actor.') }),
+    ]).describe('Angle or POV.'),
+    height: shotShape.height.describe('Camera height.'),
     move: z.strictObject({
       ...shotShape.move.shape,
-      kind: modelMoveKinds.describe('Camera movement.'),
-      direction: moveShape.direction.describe('Move direction.'),
-      amount: moveShape.amount.describe('Orbit/arc/pan degrees, translation meters, zoom degrees of FOV.'),
+      kind: modelMoveKinds.describe('Move kind.'),
+      direction: moveShape.direction.describe('Direction.'),
+      amount: moveShape.amount.describe('Degrees or meters.'),
       speed: moveShape.speed.describe('Speed.'),
       easing: moveShape.easing.describe('Easing.'),
-    }).describe('Camera movement intent.'),
-  })).min(1).describe('Ordered shots covering the whole brief.'),
-}).describe('Director Plan v2 model-facing projection; execution validation still checks references.')
+    }).describe('Camera move.'),
+  })).min(1).describe('Ordered shots.'),
+}).describe('Director plan v2.')
 
 const ENUM_ALIASES: Record<string, string> = {
   // These Chinese day terms are exact synonyms of the single `day` enum.

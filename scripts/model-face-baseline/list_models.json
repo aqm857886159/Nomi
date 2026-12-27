@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "generation.context.read",
-  "description": "Read the models the user has connected: each model's modes, parameters with allowed values, and reference slots. Before choosing a model or any parameter in add_shots, add_anchors or update_shots, and when the user asks which models can do something. It cannot connect a model or take an API key (start_model_setup). Never invent a model name — copy the exact full name returned here. kind (image, video or audio) narrows the catalog; model (a full name from the list) returns that one model in full. Nothing changes; it only reads.",
+  "description": "Read connected models: modes, allowed parameter values and reference slots. Before picking a model or setting in add_shots, add_anchors or update_shots. Cannot connect providers (start_model_setup). Never invent a model name.",
   "effect": "read",
   "effectGroups": null,
   "examples": [
@@ -17,6 +17,9 @@
     "timeoutMs": 30000
   },
   "internalGroup": "models",
+  "mcpGuidelines": [
+    "Read before you write: use only IDs read in this conversation."
+  ],
   "mcpTransportFields": null,
   "name": "list_models",
   "nextAction": "none",
@@ -24,10 +27,6 @@
   "profiles": [
     "internal"
   ],
-  "promptGuidelines": [
-    "Read before you write: use only IDs read in this conversation."
-  ],
-  "promptSnippet": "Read the models the user has connected: each model's modes, parameters with allowed values, and reference slots.",
   "publishedJsonSchema": {
     "additionalProperties": false,
     "properties": {
@@ -41,7 +40,7 @@
         "type": "string"
       },
       "model": {
-        "description": "Full name of one model to read in full — the same name this verb returns and add_shots, add_anchors or update_shots takes.",
+        "description": "Full model name (id@vendor) to inspect in full.",
         "pattern": "\\S",
         "type": "string"
       }

@@ -1078,7 +1078,7 @@ export function createInvariantMonitor(options) {
       await violate({
         invariant: 6, rule: `surface-${change.key}`, key: `${change.key}|${change.from}|${change.to}|${step?.label ?? 'between'}`,
         module: change.key === 'storyboardTable' || change.key === 'workspaceMode'
-          ? 'src/workbench/workbenchDocumentSlice.ts setStoryboardPlan（shouldReveal）/ generationCanvas/agent/applyCanvasToolCall.ts'
+          ? 'src/workbench/workbenchDocumentSlice.ts editStoryboardPlan / setStoryboardPlan（shouldReveal）/ generationCanvas/agent/applyCanvasToolCall.ts'
           : change.key === 'creationSelection'
             ? 'src/workbench/workbenchDocumentSlice.ts addStoryboardDesign（新建方案时顺手把 activeStoryboardId 设成它）← src/workbench/creation/storyboard/agentStoryboardDesign.ts upsertAgentStoryboardDesign（Agent 起草多镜落进创作页左栏）'
             : change.key === 'canvasViewport' ? '画布视口（谁在替用户挪视角）' : `面：${change.key}`,

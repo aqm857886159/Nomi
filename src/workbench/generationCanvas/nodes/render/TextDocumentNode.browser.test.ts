@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { chromium, type Browser, type Page } from 'playwright'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { bundleProduct, openProductPage } from '../../../../design/productPage.testkit'
+import { bundleProduct, openProductPage, type ProductBundle } from '../../../../design/productPage.testkit'
 import { assertTailwindApplied, freshTailwindCss } from '../../../../../tests/ux/_freshTailwindCss.mjs'
 
 /**
@@ -249,7 +249,7 @@ const UNDO = 'ControlOrMeta+z'
 const REDO = 'ControlOrMeta+Shift+z'
 
 let browser: Browser
-let script: string
+let script: ProductBundle
 let page: Page
 
 const run = <Result>(name: string, ...args: unknown[]): Promise<Result> =>

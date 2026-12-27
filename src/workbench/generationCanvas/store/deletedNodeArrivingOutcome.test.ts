@@ -14,9 +14,11 @@ import type { GenerationCanvasNode, GenerationNodeResult, TiptapDocJson } from '
 
 const TARGET = { projectId: 'p-del', immutableProjectUuid: 'u-del', projectGeneration: 1 } as RunProjectTarget
 const IMAGE = 'shot-1'
+const VIDEO = 'video-1'
 const TEXT = 'text-1'
 const KEEP = 'shot-2'
 const LANDED: GenerationNodeResult = { id: 'r-landed', type: 'image', url: 'nomi-local://landed.png', createdAt: 2 }
+const LANDED_VIDEO: GenerationNodeResult = { id: 'r-video', type: 'video', url: 'nomi-local://landed.mp4', createdAt: 2 }
 const DOC: TiptapDocJson = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'paid text' }] }] }
 
 const node = (id: string) => useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === id)
@@ -26,7 +28,7 @@ function seed(): void {
     id, kind, title: id, position: { x, y: 40 }, prompt: `${id} prompt`, categoryId: 'shots',
   })
   useGenerationCanvasStore.getState().restoreSnapshot({
-    nodes: [base(IMAGE, 'image', 100), base(TEXT, 'text', 600), base(KEEP, 'image', 1100)],
+    nodes: [base(IMAGE, 'image', 100), base(VIDEO, 'video', 350), base(TEXT, 'text', 600), base(KEEP, 'image', 1100)],
     edges: [],
     groups: [],
     selectedNodeIds: [],
@@ -80,6 +82,18 @@ const ARRIVALS: readonly Arrival[] = [
       expect(landed?.history?.map((entry) => entry.id)).toEqual(['r-landed'])
       expect(landed?.status).toBe('success')
       expect(landed?.runs?.[0]).toMatchObject({ id: 'run-a', status: 'success' })
+    },
+  },
+  {
+    name: 'video generation result',
+    nodeId: VIDEO,
+    start: async () => { await deliverRunOutcome(TARGET, VIDEO, { kind: 'run-started', run: { id: 'run-v', status: 'running', startedAt: 10, updatedAt: 10 } }) },
+    arrive: () => deliverRunOutcome(TARGET, VIDEO, { kind: 'result', result: LANDED_VIDEO, runId: 'run-v' }),
+    assertLanded: (landed) => {
+      expect(landed?.result?.id).toBe('r-video')
+      expect(landed?.history?.map((entry) => entry.id)).toEqual(['r-video'])
+      expect(landed?.status).toBe('success')
+      expect(landed?.runs?.[0]).toMatchObject({ id: 'run-v', status: 'success' })
     },
   },
   {

@@ -46,7 +46,7 @@ export function rememberToolFailure(toolCallId: string, failure: LaneToolFailure
   pendingToolFailures.set(toolCallId, safeLaneFailure(failure));
 }
 
-/** pi keeps only Error.message. Preserve the same typed decision for afterToolCall and replay. */
+/** pi keeps only Error.message. Preserve the same typed decision for tool_result and replay. */
 export function throwLaneToolFailure(toolCallId: string, failure: LaneToolFailureShape): never {
   rememberToolFailure(toolCallId, failure);
   throw new LaneToolFailure(failure);
@@ -199,6 +199,7 @@ export function createLaneTools(
   descriptors: readonly LaneToolDescriptor[],
   approvalDecision?: LaneApprovalDecisionReader,
   approvalAnswer?: LaneApprovalAnswerReader,
+  options?: { readonly includeExamples?: boolean },
 ): (AgentTool<Record<string, unknown>, unknown> & LaneExecutionFields)[] {
   const names = new Set<string>();
   return descriptors.map((descriptor) => {
@@ -227,7 +228,7 @@ export function createLaneTools(
       ...metadata,
       name: descriptor.name,
       label: descriptor.name,
-      description: laneToolModelDescription(descriptor),
+      description: laneToolModelDescription(descriptor, options),
       parameters,
       constrainedSampling: deriveConstrainedSampling(parameters),
       executionMode,
@@ -235,7 +236,7 @@ export function createLaneTools(
       ...(descriptor.prepareArguments
         ? { prepareArguments: descriptor.prepareArguments }
         : {}),
-      execute: async (toolCallId, params, parentSignal) => {
+      execute: async (toolCallId, params, parentSignal, onUpdate) => {
         parentSignal?.throwIfAborted();
         const fail = (error: unknown): never => {
           if (parentSignal?.aborted) throw parentSignal.reason;
@@ -277,6 +278,7 @@ export function createLaneTools(
         const execution = async () => descriptor.execute(bound.data, {
           toolCallId,
           signal,
+          ...(onUpdate ? { onProgress: (note: string) => onUpdate({ content: [{ type: 'text', text: note }], details: {} }) } : {}),
           ...(() => { const decision = approvalDecision?.(toolCallId); return decision ? { approvalDecision: decision } : {}; })(),
           ...(() => { const answer = approvalAnswer?.(toolCallId); return answer ? { approvalAnswer: answer } : {}; })(),
         });
@@ -307,11 +309,6 @@ export function createLaneTools(
 }
 
 export type LaneExecutableTool = AgentTool<object, unknown> & LaneExecutionFields;
-
-export type LaneNativeTool = LaneExecutableTool & {
-  promptSnippet?: string;
-  promptGuidelines?: readonly string[];
-};
 
 /** 校验输入包装和活动工具选择之后的实际列表，拒绝声明缺失、降级或投影漂移。 */
 export function checkedExecutableTools(tools: readonly LaneExecutableTool[]): LaneExecutableTool[] {

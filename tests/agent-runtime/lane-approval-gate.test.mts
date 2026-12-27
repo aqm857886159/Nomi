@@ -148,7 +148,7 @@ test('G3b ① · 「本会话允许这类」按能力记：同一个能力的下
       name: 'run_escaped',
       contractId: 'document.write',
       description: 'A host-confirmed command, used here to exercise the session grant path.',
-      promptSnippet: 'run the command.', nextAction: 'none', describe: FIXTURE_DESCRIBE,
+      nextAction: 'none', describe: FIXTURE_DESCRIBE,
       effect: 'reversible_local',
       execution: { timeoutMs: LANE_WRITE_TOOL_TIMEOUT_MS },
       schema: z.strictObject({}),

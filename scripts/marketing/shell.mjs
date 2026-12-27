@@ -4,6 +4,7 @@
 import { homepageClientJs } from './client.mjs'
 import { contentByLocale } from './content.mjs'
 import { downloadUrls } from './downloads.mjs'
+import { renderCopyButton } from './library/common.mjs'
 import { localizedPath, localizedRoutes } from './routes.mjs'
 import { baseCss, japaneseTypography, multilingualNavCss } from './styles.mjs'
 
@@ -179,22 +180,25 @@ export function renderDownloadOptions(content) {
   return options.map((option) => `<a class="download-option" data-direct-download href="${escapeAttr(option.href)}"><span><strong>${escapeText(option.label)}</strong><small>${escapeText(option.hint)}</small></span><span aria-hidden="true">${option.code} ↓</span></a>`).join('')
 }
 
-function renderMacInstallGuide(content) {
+/** 终端那行命令。`commandId` 只给弹窗里那份：带上它就配库页面同一个「复制」按钮（无脚本兜底里按钮点不动，不放）。 */
+function renderMacInstallGuide(content, commandId = '') {
+  const command = commandId
+    ? `<div class="mac-install-copy"><code class="mac-install-command" id="${commandId}">${escapeText(content.download.macCommand)}</code>${renderCopyButton(commandId, content.htmlLang)}</div>`
+    : `<code class="mac-install-command">${escapeText(content.download.macCommand)}</code>`
   const steps = content.download.macSteps.map((step) => `<li>${escapeText(step)}</li>`).join('')
   return `<section class="mac-install-guide" data-mac-install-guide>
   <strong class="mac-install-guide-title">${escapeText(content.download.macGuideTitle)}</strong>
   <p>${escapeText(content.download.macGuideSummary)}</p>
   <ol>${steps}</ol>
   <p>${escapeText(content.download.macDamaged)}</p>
-  <code class="mac-install-command">${escapeText(content.download.macCommand)}</code>
-  <p class="mac-install-safety">${escapeText(content.download.macSafety)}</p>
+  ${command}
 </section>`
 }
 
 function renderDialogs(content) {
   return `<dialog id="download-dialog" aria-labelledby="download-title">
-  <div class="dialog-head"><strong id="download-title">${escapeText(content.download.title)}</strong><button class="dialog-close" type="button" aria-label="${escapeAttr(content.a11y.close)}">×</button></div>
-  <div class="dialog-body download-dialog-body"><div class="download-options">${renderDownloadOptions(content)}</div>${renderMacInstallGuide(content)}</div>
+  <div class="dialog-head"><strong id="download-title" tabindex="-1"><span class="when-choosing">${escapeText(content.download.title)}</span><span class="when-started">${escapeText(content.download.startedTitle)}</span></strong><button class="dialog-close" type="button" aria-label="${escapeAttr(content.a11y.close)}">×</button></div>
+  <div class="dialog-body download-dialog-body"><details class="download-switch" open><summary>${escapeText(content.download.switchVersion)}</summary><div class="download-options">${renderDownloadOptions(content)}</div></details>${renderMacInstallGuide(content, 'mac-install-command')}</div>
 </dialog>`
 }
 

@@ -12,9 +12,10 @@ import { installModelNameSourceLookup } from "../shared/modelArchetypes";
 import type { ProjectBinding } from "../shared/projectBinding";
 import { toModelFacingToolSpec } from "../shared/agentCapabilities/modelFacingTools";
 import { VERB_DECLARATIONS } from "../shared/agentCapabilities/verbDeclarations";
-import { toPublishedJsonSchema } from "../shared/agentCapabilities/modelVisibleJsonSchema";
+import { toPublishedJsonSchema, resolveSchemaPointer } from "../shared/agentCapabilities/modelVisibleJsonSchema";
 import { summarizeDraftedShotsForModel } from "../shared/agentLane/draftCanvasLanding";
 import { storyboardSubjectFromCandidate } from "../shared/storyboard/storyboardSubjectAdapter";
+import { laneInputMessage } from "../shared/agentLane/laneInputMessage";
 import type { LaneComposerContext } from "../shared/agentLane/laneDesktopContracts";
 import type { AgentModelEntry } from "../shared/agentCapabilities/availableModels";
 import { bindLaneTool } from "./laneRuntimePort";
@@ -605,12 +606,7 @@ describe("Slice 2 · 首轮 Ambient Context 补齐（默认模型规格 ≤350 t
       prepare: async (c) => c,
       model: () => ({ kind: "openai-compatible", model: { modelKey: "gpt-5", modelAlias: "", meta: {} } as never }),
     });
-    const rendered = String(await input.providerContent({
-      role: "nomi.input",
-      content: "把这个镜头改成特写",
-      timestamp: 1,
-      context,
-    }));
+    const rendered = String(await input.providerContent(laneInputMessage("把这个镜头改成特写", context)));
     expect(rendered).toContain("canvas");
     expect(rendered).toContain("selectedNodes=[node-shot-2]");
     expect(rendered.match(/node-director-1/g)).toHaveLength(1);
@@ -686,15 +682,23 @@ describe("Slice 3 · Schema 防呆瘦身 + 工具说明与 Schema 一致性锁 +
   });
 
   it("工具说明书与 Schema 一致性锁：所有内部动词的 examples 及说明中出现的字段路径/指针 100% 在其发布 Schema 中合法存在", () => {
-    function hasSchemaPropertyPath(root: Record<string, unknown>, segments: readonly string[]): boolean {
-      let current: Record<string, unknown> | undefined = root;
+    function hasSchemaPropertyPath(root: Record<string, unknown>, segments: readonly string[], doc: Record<string, unknown> = root): boolean {
+      const deref = (node: Record<string, unknown> | undefined): Record<string, unknown> | undefined => {
+        let cur = node;
+        for (let i = 0; i < 8 && cur && typeof cur.$ref === "string"; i++) {
+          cur = resolveSchemaPointer(doc, cur.$ref);
+        }
+        return cur;
+      };
+      let current: Record<string, unknown> | undefined = deref(root);
       for (const rawSeg of segments) {
+        current = deref(current);
         if (!current || typeof current !== "object") return false;
         const clean = rawSeg.replace(/\[\]$/, "");
         if (clean.startsWith("<") && clean.endsWith(">")) {
           // 具名实体槽（如 /shots/<name>/size）对应数组元素对象
           if (current.items && typeof current.items === "object" && !Array.isArray(current.items)) {
-            current = current.items as Record<string, unknown>;
+            current = deref(current.items as Record<string, unknown>);
             continue;
           }
           return false;
@@ -702,14 +706,16 @@ describe("Slice 3 · Schema 防呆瘦身 + 工具说明与 Schema 一致性锁 +
         const props = current.properties as Record<string, Record<string, unknown>> | undefined;
         let next = props?.[clean];
         if (!next && Array.isArray(current.anyOf)) {
-          for (const branch of current.anyOf as Record<string, unknown>[]) {
-            const bProps = branch.properties as Record<string, Record<string, unknown>> | undefined;
+          for (const rawBranch of current.anyOf as Record<string, unknown>[]) {
+            const branch = deref(rawBranch);
+            const bProps = branch?.properties as Record<string, Record<string, unknown>> | undefined;
             if (bProps?.[clean]) { next = bProps[clean]; break; }
           }
         }
         if (!next) return false;
-        if (rawSeg.endsWith("[]") && next.items && typeof next.items === "object" && !Array.isArray(next.items)) {
-          current = next.items as Record<string, unknown>;
+        next = deref(next);
+        if (rawSeg.endsWith("[]") && next?.items && typeof next.items === "object" && !Array.isArray(next.items)) {
+          current = deref(next.items as Record<string, unknown>);
         } else {
           current = next;
         }
@@ -731,7 +737,7 @@ describe("Slice 3 · Schema 防呆瘦身 + 工具说明与 Schema 一致性锁 +
         verb.describe.useWhen,
         verb.describe.notWhen,
         verb.describe.params,
-        ...(verb.promptGuidelines ?? []),
+        ...(verb.mcpGuidelines ?? []),
       ].join("\n");
 
       // 2) 说明中显式点名的顶层/嵌套数组字段路径（如 actors[].desc、scene.setPieces[].kind、shots[].subject、target.shotId）必须在 schema 上真实存在
@@ -741,14 +747,15 @@ describe("Slice 3 · Schema 防呆瘦身 + 工具说明与 Schema 一致性锁 +
         if (rawPath.startsWith("taskRef.") || /\.(md|json)$/i.test(rawPath)) continue;
         const segments = rawPath.split(".");
         // stage_shot 的 plan 子树字段在说明里相对 plan 书写（如 scene.tags、actors[].desc、scene.setPieces[].kind）
-        const okDirect = hasSchemaPropertyPath(published, segments);
+        const okDirect = hasSchemaPropertyPath(published, segments, published);
         const okUnderPlan = verb.name === "stage_shot" && hasSchemaPropertyPath(
           (published.properties as Record<string, Record<string, unknown>>).plan!,
           segments,
+          published,
         );
         const list = ({ add_shots: "shots", add_anchors: "anchors", update_shots: "items" } as Record<string, string>)[verb.name];
         const okUnderShot = list && hasSchemaPropertyPath(
-          (published.properties as Record<string, { items: Record<string, unknown> }>)[list]!.items, segments,
+          (published.properties as Record<string, { items: Record<string, unknown> }>)[list]!.items, segments, published,
         );
         expect(okDirect || okUnderPlan || okUnderShot, `${verb.name} prose mentions "${rawPath}" which does not exist in its schema`).toBe(true);
       }
@@ -756,7 +763,11 @@ describe("Slice 3 · Schema 防呆瘦身 + 工具说明与 Schema 一致性锁 +
       // 3) stage_shot 说明中禁止再残留已移除/错误的字段名，且 JSON pointer 示例路径必须在 plan schema 中存在
       if (verb.name === "stage_shot") {
         const planSchema = (published.properties as Record<string, Record<string, unknown>>).plan!;
-        for (const ptrMatch of prose.matchAll(/\/(shots|actors|scene|blocking)(?:\/([a-zA-Z0-9_<>-]+))+/g)) {
+        // 补丁路径怎么写只在 edits[].path 的字段描述里说一次；`/scene/<field>` 是占位写法，不对应真字段。
+        const pointers = [...JSON.stringify(published.properties).matchAll(/\/(shots|actors|scene|blocking)(?:\/([a-zA-Z0-9_<>-]+))+/g)]
+          .filter((match) => match[0] !== "/scene/<field>");
+        expect(pointers.length).toBeGreaterThan(3);
+        for (const ptrMatch of pointers) {
           const rawPtr = ptrMatch[0]!.replace(/^\/+/, "");
           const parts = rawPtr.split("/").filter((seg) => !seg.startsWith("["));
           // 将具名 id（如 intro / over_student）归一化为 <id> 以沿数组 items 下钻
@@ -765,7 +776,7 @@ describe("Slice 3 · Schema 防呆瘦身 + 工具说明与 Schema 一致性锁 +
             if (idx === 2 && parts[0] === "scene" && parts[1] === "setPieces") return "<id>";
             return seg;
           });
-          expect(hasSchemaPropertyPath(planSchema, normalizedParts), `stage_shot pointer "${ptrMatch[0]}" invalid against plan schema`).toBe(true);
+          expect(hasSchemaPropertyPath(planSchema, normalizedParts, published), `stage_shot pointer "${ptrMatch[0]}" invalid against plan schema`).toBe(true);
         }
       }
 

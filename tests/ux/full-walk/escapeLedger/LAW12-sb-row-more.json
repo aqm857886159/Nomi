@@ -22,7 +22,6 @@
   "completionCommits": [
     "bd9082871"
   ],
-  "rootCauseContract": "docs/fixes/2026-10-05-storyboard-row-menu-dismiss.root-cause.json",
   "classCheck": {
     "kind": "iron-law",
     "file": "tests/ux/full-walk/catalog.mjs",

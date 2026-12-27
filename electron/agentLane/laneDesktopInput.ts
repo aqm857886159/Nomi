@@ -193,12 +193,12 @@ export function createDesktopLaneInput(input: {
       const compacting = options?.mode === 'compaction'
       const selected = input.model()
       if (!selected) throw new Error('Model is not configured')
-      const refs = resolveProjectAgentAttachmentClaims(input.projectId, message.context.attachments ?? [])
+      const refs = resolveProjectAgentAttachmentClaims(input.projectId, message.details.attachments ?? [])
       const attachments = sendable(refs)
       const missing = (why: 'gone' | 'unread') => refs.filter((ref) => ref.missing === why).length
       const { model } = selected
       const content = await buildAgentUserContent({
-        prompt: [projectAcceptedPrompt(message.content, attachments), formatLaneAmbientFocus(message.context), formatStoryboardRequestTarget(message.context.storyboardTarget), formatLaneModelDelta(message.context, previous)].filter(Boolean).join('\n\n'),
+        prompt: [projectAcceptedPrompt(message.content, attachments), formatLaneAmbientFocus(message.details), formatStoryboardRequestTarget(message.details.storyboardTarget), formatLaneModelDelta(message.details, previous)].filter(Boolean).join('\n\n'),
         attachments,
         missing: { gone: missing('gone'), unread: missing('unread') },
         imageInput: modelImageInputSupport(model, selected.kind),

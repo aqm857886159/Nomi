@@ -84,8 +84,7 @@ const REAL_PROBLEM_GATES = [
   'check:test-waits',
   'check:vocabularies',
   'check:icon-semantics',
-  // 纸面类里仍保留的两道：合同（只对 schema 阻断）/ PR 正文与先查别人（原 check:prior-art 于 2026-11-23 T-8 并入 check:pr-judgement）。概念写口 check:concept-owners 2026-10-02 降为警告档、2026-10-19 用户拍板「改回挡合并」，见下方 REAL_PROBLEM_GATES 的末项
-  'check:root-cause-contracts',
+  // 纸面类里仍保留的：PR 正文与先查别人（原 check:prior-art 于 2026-11-23 T-8 并入 check:pr-judgement）。概念写口 check:concept-owners 2026-10-02 降为警告档、2026-10-19 用户拍板「改回挡合并」，见下方 REAL_PROBLEM_GATES 的末项
   'check:pr-judgement',
   // 2026-10-19 用户拍板「改回挡合并（推荐）」：advisory 档下未登记边界从 37 攒到 121 而无人被拦，必须阻断
   'check:concept-owners',
@@ -110,7 +109,7 @@ test('被删的门岗不许悄悄回来：docs-index / doc-status / ledger 与 d
   ]) {
     assert.ok(!gates.includes(removed), `${removed} 回到了 gates:contracts`)
   }
-  for (const kept of ['check:docs-index', 'check:doc-status', 'check:ledger']) {
+  for (const kept of ['check:ledger']) {
     assert.ok(pkg.scripts[kept], `${kept} 的脚本不该删：docs-autosync 还要用`)
   }
   for (const gone of [
@@ -120,6 +119,8 @@ test('被删的门岗不许悄悄回来：docs-index / doc-status / ledger 与 d
     'check:main-console', 'check:renderer-sync-ipc', 'check:builtin-vendor-literals',
     'check:prior-art', 'check:canvas-edge-writers', 'check:cla-workflow',
     'check:transport-assembly', 'check:run-task-grant', 'check:asset-evidence',
+    // 根因合同机制整套删除（2026-12-27）：合同 schema 门与「合同声明过的主人」门
+    'check:root-cause-contracts', 'check:boundary-owners', 'new:contract',
     ...B2_RETIRED_GATES,
   ]) {
     assert.equal(pkg.scripts[gone], undefined, `${gone} 已按门岗清理 / T-8 / SM-gates 收口删除，不许悄悄回来`)
@@ -127,7 +128,7 @@ test('被删的门岗不许悄悄回来：docs-index / doc-status / ledger 与 d
   for (const siteSub of ['data', 'editorial', 'pricing', 'links', 'locales', 'schema', 'descriptions', 'attribution']) {
     assert.equal(pkg.scripts[`check:site-${siteSub}`], undefined, `check:site-${siteSub} 已并进 check:site`)
   }
-  assert.equal(pkg.scripts['check:door-map'], undefined, 'check:door-map 已并入 check:root-cause-contracts')
+  assert.equal(pkg.scripts['check:door-map'], undefined, 'check:door-map 已删')
   for (const file of [
     'scripts/check-door-map.mjs', 'scripts/door-map-lib.mjs', 'scripts/check-cla-workflow.node-test.mjs',
     'scripts/check-transport-assembly.mjs', 'scripts/check-run-task-grant.mjs',

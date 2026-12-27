@@ -161,7 +161,7 @@ describe('MCP list_changed notifications', () => {
         const name = source.name === CANVAS_READ_CAPABILITY.aliases.mcp ? 'nomi_read' : source.name
         const actual = listed.tools.find(tool => tool.name === name)
         expect(actual, `${source.name} is retained directly or in its approved aggregate`).toBeDefined()
-        for (const guideline of new Set(source.specs.flatMap(spec => spec.promptGuidelines ?? []))) {
+        for (const guideline of new Set(source.specs.flatMap(spec => spec.mcpGuidelines ?? []))) {
           expect(actual?.description, `${name} retains its shared guideline`).toContain(guideline)
         }
       }

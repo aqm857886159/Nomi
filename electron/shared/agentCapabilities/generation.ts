@@ -116,7 +116,7 @@ export const GENERATION_PLAN_CAPABILITY = {
   outputSchema: z.unknown(), // create/patch/present/preview 各有返回；GenerationOperation/ExecutionContractV1 尚无运行时结果 schema，待 owner 提供后复用。
   effect: "reversible_write",
   effectClass: "reversible_local",
-  undoable: false,
+  undoable: "user", // 落到画布时先打一个撤销点（`multiShotCanvasLanding.ts`），创作者一次 Cmd+Z 撤整批；`undo` 工具拿不到回执号。
   execution: { port: "production-run", availability: "main_only" },
   exposure: "internal_only",
   requiredScope: "generation:plan",

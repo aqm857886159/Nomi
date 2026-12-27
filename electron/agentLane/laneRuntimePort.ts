@@ -58,6 +58,8 @@ export type LaneToolOutcome =
 export type LaneToolExecutionContext = {
   toolCallId: string
   signal: AbortSignal
+  /** 跑得久的工具给创作者报一句进度；对话里那一行原地换字。 */
+  onProgress?: (note: string) => void
   /**
    * 这次调用**真的**是怎么过闸的（`laneApprovalGate.decisionFor`）。写回执时读它。
    *
@@ -184,7 +186,7 @@ export interface OpenLaneOptions {
   createSessionId?: string
   model: NomiModelConfig
   /**
-   * 宿主的身份提示词。`Available tools` / `Guidelines` 两段由 `openLane` 按 `tools` 自己拼，别在这里手写。
+   * 宿主的身份提示词。工具的事只写在各自的说明里，别在这里再说一遍。
    *
    * **想跟着设置变的，给函数不给快照**（与下面 `attachments` 同一条纪律）：一条 lane 会跨很多回合活着，
    * 传字符串就等于把「这段提示词该说什么」冻在开 lane 那一刻。2026-09-11 走查实锤：回复语言规则

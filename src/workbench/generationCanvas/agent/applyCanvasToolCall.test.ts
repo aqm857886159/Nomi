@@ -279,6 +279,24 @@ describe('applyCanvasToolCall canonical nomi_canvas_plan patch_shots', () => {
     expect(shots()).toEqual(before)
   })
 
+  it('edits the plan it read when the one on screen belongs to another document', async () => {
+    const [design] = useWorkbenchStore.getState().storyboardDesignsByDocumentId['doc-1']!
+    useWorkbenchStore.setState({
+      storyboardDesignsByDocumentId: { 'doc-1': [design!], 'doc-2': [{ ...design!, id: 'on-screen', documentId: 'doc-2' }] },
+      activeStoryboardId: 'on-screen',
+    })
+    await patch({ select: { kind: 'indexes', indexes: [1] }, patch: { prompt: 'x' } })
+    expect(shots()[0]!.prompt).toBe('x')
+    expect(useWorkbenchStore.getState().storyboardDesignsByDocumentId['doc-2']![0]!.plan.shots[0]!.prompt).toBe('推镜')
+  })
+
+  it('a named storyboard that is gone is refused, not swapped for another one', async () => {
+    const before = structuredClone(shots())
+    await expect(applyCanvasToolCall('nomi_canvas_plan', { operation: 'patch_shots', select: { kind: 'all' }, patch: { prompt: 'x' } }, undefined, undefined, 'doc-1', 'deleted'))
+      .rejects.toMatchObject({ code: 'capability_target_stale' })
+    expect(shots()).toEqual(before)
+  })
+
   it('fails closed when there is no storyboard plan', async () => {
     useWorkbenchStore.getState().hydrateStoryboardDesigns({})
     await expect(patch({ select: { kind: 'all' }, patch: { prompt: 'x' } })).rejects.toMatchObject({

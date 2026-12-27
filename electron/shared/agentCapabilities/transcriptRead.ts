@@ -15,6 +15,8 @@ export const projectedTranscriptSegmentSchema = z
     startFrame: z.int().min(0),
     endFrame: z.int().min(0),
     text: z.string(),
+    /** `词@起帧-止帧`，空格隔开。旧稿和读得太多时没有。 */
+    words: z.string().optional(),
   });
 
 export const findTranscriptMatchSchema = z
@@ -39,18 +41,17 @@ const readTranscriptFields = {
     .int()
     .min(0)
     .optional()
-    .describe("Start frame (inclusive, >= 0) at project fps."),
-  toFrame: z
-    .int()
+    .describe("First frame."),
+  toFrame: z.int()
     .positive()
     .optional()
-    .describe("End frame (exclusive, > fromFrame) at project fps."),
-  maxSegments: z
-    .int()
+    .describe("End frame, exclusive."),
+  maxSegments: z.int()
     .min(1)
     .max(500)
     .optional()
-    .describe("Max segments per page (default 200, max 500)."),
+    .describe("Default 200 per page."),
+  allowDownload: z.boolean().optional().describe("User agreed to download."),
 };
 
 function validateTranscriptRange(

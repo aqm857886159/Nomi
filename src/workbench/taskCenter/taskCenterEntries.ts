@@ -16,6 +16,7 @@ import { isProductionRunRecord } from '../../../electron/shared/productionShotPh
 import type {
   GenerationCanvasNode,
   GenerationNodeResult,
+  GenerationNodeRunRecord,
 } from '../generationCanvas/model/generationCanvasTypes'
 import type { GenerationQueueBatch, GenerationQueueEntry } from '../generationCanvas/runner/generationQueueStore'
 import { TASK_CENTER_GROUPS, type GenerationTaskCenterProjection } from './taskCenterProjection'
@@ -71,6 +72,168 @@ export function formatElapsed(ms: number | undefined): string {
 
 const EMPTY_RESULT_MAP: ReadonlyMap<string, GenerationNodeResult> = new Map()
 
+// 队列条目可能还没有运行记录，重开后则只有节点上的记录。两者匹配时只生成一行。
+type Attempt =
+  | { entry: GenerationQueueEntry; node: GenerationCanvasNode | undefined; run: GenerationNodeRunRecord | undefined }
+  | { entry?: undefined; node: GenerationCanvasNode; run: GenerationNodeRunRecord }
+
+type RowState = ReturnType<typeof generationRowState>
+type Settlement = ReturnType<typeof readSettlementAndSample>
+
+// 结果索引、文案和错误分类只在一次投影内复用，不能跨项目或语言切换。
+function rowContext(now: number, fallbackTitle: string) {
+  const resultsByNode = new Map<string, ReadonlyMap<string, GenerationNodeResult>>()
+  const getResultsForNode = (node: GenerationCanvasNode | undefined): ReadonlyMap<string, GenerationNodeResult> => {
+    if (!node) return EMPTY_RESULT_MAP
+    let map = resultsByNode.get(node.id)
+    if (!map) {
+      map = indexNodeResults(node)
+      resultsByNode.set(node.id, map)
+    }
+    return map
+  }
+
+  const outcomeCopy = {
+    running: narrateTaskOutcome('running', false),
+    queued: narrateTaskOutcome('queued', false),
+    success: narrateTaskOutcome('success', false),
+    error: narrateTaskOutcome('error', false),
+    cancelled: narrateTaskOutcome('cancelled', false),
+    recoverable: narrateTaskOutcome('error', true),
+  }
+  const narrateCached = (state: GenerationQueueEntry['state'], recoverable: boolean): string =>
+    recoverable ? outcomeCopy.recoverable : outcomeCopy[state]
+  const errorReasonMemo = new Map<string, string>()
+  const errorReasonFor = (raw: string): string => {
+    let reason = errorReasonMemo.get(raw)
+    if (reason === undefined) {
+      const report = classifyGenerationError(raw)
+      reason = report.kind === 'unknown' ? outcomeCopy.error : report.reason
+      errorReasonMemo.set(raw, reason)
+    }
+    return reason
+  }
+
+  return { now, fallbackTitle, getResultsForNode, narrateCached, errorReasonFor }
+}
+
+type RowContext = ReturnType<typeof rowContext>
+
+function attemptTiming({ entry, run }: Attempt, now: number) {
+  const sortTime = entry
+    ? run?.completedAt ?? entry.endedAt ?? entry.startedAt ?? entry.enqueuedAt
+    : run.completedAt ?? run.updatedAt ?? run.startedAt ?? 0
+  const elapsed = elapsedFor(entry?.startedAt ?? run?.startedAt, entry?.endedAt ?? run?.completedAt, now)
+  return { sortTime, elapsed }
+}
+
+function modelDisplayName({ node, run }: Attempt, meta: Settlement) {
+  const raw = run?.attempt?.modelKey ?? meta.resultModel ?? node?.meta?.modelKey
+  const trimmed = typeof raw === 'string' ? raw.trim() : ''
+  return trimmed ? translateModelDisplayText(trimmed) : undefined
+}
+
+function attemptPhaseText(
+  { entry, node }: Attempt,
+  { group, outcome, recoverable }: RowState,
+  error: string | undefined,
+  context: RowContext,
+): string {
+  if (node && (group === 'running' || group === 'queued')) {
+    return generationFeedback(node, context.now, group === 'queued')?.message
+      ?? context.narrateCached(entry?.state ?? 'running', recoverable)
+  }
+  if (outcome === 'error' && error && !recoverable) return context.errorReasonFor(error)
+  return context.narrateCached(outcome ?? entry?.state ?? 'success', recoverable)
+}
+
+function attemptControls(
+  { entry, node, run }: Attempt,
+  { group, outcome, recoverable }: RowState,
+  latest: boolean,
+  meta: Settlement,
+  now: number,
+): Pick<GenerationTaskCenterProjection, 'action' | 'cancel'> {
+  const nodeId = entry ? entry.nodeId : node.id
+  if (entry && group === 'queued') {
+    return { cancel: 'free', action: { kind: 'cancel_generation_queue', batchId: entry.batchId, nodeId } }
+  }
+  // 队列沿用当前节点的操作。仅从磁盘恢复的历史记录不能借用新一轮的中断路径或错误。
+  const useNodeState = entry !== undefined || latest
+  if (group === 'running' && useNodeState && resolveRunningCancelKind(node) === 'interrupt') {
+    return { cancel: 'interrupt', action: { kind: 'interrupt_generation', nodeId } }
+  }
+  if (group === 'done' && outcome === 'error') {
+    const draftTaskId = entry?.draftTaskId ?? run?.attempt?.draftTaskId
+    if (entry || draftTaskId || (latest && node.status === 'error')) {
+      const error = (useNodeState && node?.error) || entry?.error || run?.error || ''
+      const failure = generationFailureActions(error, run ?? node?.runs?.[0])
+      if (offersPaidRerun(failure)) {
+        return { cancel: 'none', action: retryActionFor(draftTaskId, nodeId, node, now, latest, failureLeadOf(failure), failure.actionContext) }
+      }
+      if (!recoverable) return { cancel: 'none', action: fixOnlyActionFor(failure, nodeId, node, latest) }
+    }
+  }
+  if (recoverable) return { cancel: 'none', action: { kind: 'recover_generation', nodeId } }
+  if (group === 'done' && outcome === 'success' && latest && node?.status !== 'running' && meta.sampleFinalRequest) {
+    return { cancel: 'none', action: { kind: 'make_sample_hd', nodeId, sampleFinal: meta.sampleFinalRequest } }
+  }
+  return { cancel: 'none', action: null }
+}
+
+function rankAttempt(
+  attempt: Attempt,
+  latest: boolean,
+  seq: number,
+  context: RowContext,
+  batch?: GenerationQueueBatch,
+): RankedRow {
+  const { entry, run, node } = attempt
+  const nodeId = entry ? entry.nodeId : node.id
+  const state = entry ? generationRowState(entry, node, latest) : persistedRunRowState(run, node, latest)
+  const { group, outcome, recoverable } = state
+  const historical = outcome === 'error' && !recoverable && (!entry || isSupersededSessionFailure(entry, node, latest))
+  const percent = group === 'running'
+    ? progressViewOf(run)?.percent ?? (entry || latest ? progressViewOf(node)?.percent : undefined)
+    : undefined
+  const error = entry?.error || run?.error
+  const { sortTime, elapsed } = attemptTiming(attempt, context.now)
+  const fallbackLatestResult = latest && outcome === 'success' && (entry !== undefined || !run.resultId)
+  const meta = group === 'done'
+    ? readSettlementAndSample(node, run, context.getResultsForNode(node), fallbackLatestResult, context.now)
+    : {}
+  const modelName = modelDisplayName(attempt, meta)
+  return {
+    seq,
+    sortTime,
+    row: {
+      id: entry ? entry.id : `run:${run.id}`,
+      kind: 'generation',
+      batchId: entry ? entry.batchId : `persisted:${run.id}`,
+      ...(batch && batch.total >= 2 ? { isBatchMember: true, batchTotal: batch.total } : {}),
+      nodeId,
+      ...(node?.kind ? { mediaKind: node.kind } : {}),
+      ...(meta.thumbnailUrl ? { thumbnailUrl: meta.thumbnailUrl } : {}),
+      ...(modelName ? { modelName } : {}),
+      ...(sortTime > 0 ? { timestamp: sortTime } : {}),
+      title: (node?.title || '').trim() || context.fallbackTitle,
+      group,
+      outcome,
+      recoverable,
+      ...(historical ? { historical: true } : {}),
+      waveIndex: entry?.waveIndex ?? 0,
+      ...(typeof percent === 'number' ? { percent } : {}),
+      ...(meta.settledCredits !== undefined ? { settledCredits: meta.settledCredits } : {}),
+      ...(meta.sampleExpiry ? { sampleExpiry: meta.sampleExpiry } : {}),
+      phaseText: attemptPhaseText(attempt, state, error, context),
+      ...(elapsed !== undefined ? { elapsedMs: elapsed } : {}),
+      target: { kind: 'canvas_node', nodeId },
+      ...attemptControls(attempt, state, latest, meta, context.now),
+      ...(error ? { error } : {}),
+    },
+  }
+}
+
 /**
  * 把当前项目的内存排队条目 + 画布节点持久化 `node.runs[]` 合流去重并按镜头折叠为面板行。
  * 排序：等你处理 → 进行中 → 排队中（按波次再按入队序）→ 已完成（按完成时刻新的在前）。
@@ -95,189 +258,26 @@ export function buildTaskCenterView(input: {
       : entries
 
   const nodeById = new Map(nodes.map((node) => [node.id, node]))
-  const resultsByNode = new Map<string, ReadonlyMap<string, GenerationNodeResult>>()
-  const getResultsForNode = (node: GenerationCanvasNode | undefined): ReadonlyMap<string, GenerationNodeResult> => {
-    if (!node) return EMPTY_RESULT_MAP
-    let map = resultsByNode.get(node.id)
-    if (!map) {
-      map = indexNodeResults(node)
-      resultsByNode.set(node.id, map)
-    }
-    return map
-  }
   const latestEntryByNode = new Map(scopedEntries.map((entry) => [entry.nodeId, entry]))
   const matchedRunIds = new Set<string>()
   const ranked: RankedRow[] = []
-  let seq = 0
-
-  const outcomeCopy = {
-    running: narrateTaskOutcome('running', false),
-    queued: narrateTaskOutcome('queued', false),
-    success: narrateTaskOutcome('success', false),
-    error: narrateTaskOutcome('error', false),
-    cancelled: narrateTaskOutcome('cancelled', false),
-    recoverable: narrateTaskOutcome('error', true),
-  }
-  const narrateCached = (state: GenerationQueueEntry['state'], recoverable: boolean): string =>
-    recoverable ? outcomeCopy.recoverable : outcomeCopy[state]
-  const errorReasonMemo = new Map<string, string>()
-  const errorReasonFor = (raw: string): string => {
-    let reason = errorReasonMemo.get(raw)
-    if (reason === undefined) {
-      const report = classifyGenerationError(raw)
-      reason = report.kind === 'unknown' ? outcomeCopy.error : report.reason
-      errorReasonMemo.set(raw, reason)
-    }
-    return reason
-  }
-
-  const resolveModelName = (raw: string | undefined): string | undefined => {
-    const trimmed = typeof raw === 'string' ? raw.trim() : ''
-    return trimmed ? translateModelDisplayText(trimmed) : undefined
-  }
+  const context = rowContext(now, fallbackTitle)
 
   for (const entry of scopedEntries) {
     const node = nodeById.get(entry.nodeId)
-    const batch = batches[entry.batchId]
-    const isBatchMember = Boolean(batch && batch.total >= 2)
-    const isLatestForNode = latestEntryByNode.get(entry.nodeId) === entry
-    const matchedRun = matchRunForEntry(entry, node, batches, matchedRunIds, isLatestForNode)
-    const { group, outcome, recoverable } = generationRowState(entry, node, isLatestForNode)
-    const historical = outcome === 'error' && !recoverable && isSupersededSessionFailure(entry, node, isLatestForNode)
-    const live = group === 'running' || group === 'queued'
-    const percent = group === 'running'
-      ? (progressViewOf(matchedRun)?.percent ?? progressViewOf(node)?.percent)
-      : undefined
-    const errorText = entry.error || matchedRun?.error
-    const elapsed = elapsedFor(entry.startedAt ?? matchedRun?.startedAt, entry.endedAt ?? matchedRun?.completedAt, now)
-    const meta = group === 'done'
-      ? readSettlementAndSample(node, matchedRun, getResultsForNode(node), isLatestForNode && outcome === 'success', now)
-      : {}
-    const retryFailureText = node?.error || errorText || ''
-    const failure = group === 'done' && outcome === 'error' ? generationFailureActions(retryFailureText, matchedRun ?? node?.runs?.[0]) : null
-    const sortTime = matchedRun?.completedAt ?? entry.endedAt ?? entry.startedAt ?? entry.enqueuedAt
-    const modelName = resolveModelName(
-      matchedRun?.attempt?.modelKey ?? meta.resultModel ?? (typeof node?.meta?.modelKey === 'string' ? node.meta.modelKey : undefined),
-    )
-    const sampleHdAction: GenerationTaskCenterProjection['action'] =
-      group === 'done' && outcome === 'success' && isLatestForNode && node?.status !== 'running' && meta.sampleFinalRequest
-        ? { kind: 'make_sample_hd', nodeId: entry.nodeId, sampleFinal: meta.sampleFinalRequest }
-        : null
-    ranked.push({
-      seq: seq++,
-      sortTime,
-      row: {
-        id: entry.id,
-        kind: 'generation',
-        batchId: entry.batchId,
-        ...(isBatchMember ? { isBatchMember: true, batchTotal: batch!.total } : {}),
-        nodeId: entry.nodeId,
-        ...(node?.kind ? { mediaKind: node.kind } : {}),
-        ...(meta.thumbnailUrl ? { thumbnailUrl: meta.thumbnailUrl } : {}),
-        ...(modelName ? { modelName } : {}),
-        ...(sortTime > 0 ? { timestamp: sortTime } : {}),
-        title: (node?.title || '').trim() || fallbackTitle,
-        group,
-        outcome,
-        recoverable,
-        ...(historical ? { historical: true } : {}),
-        waveIndex: entry.waveIndex,
-        ...(typeof percent === 'number' ? { percent } : {}),
-        ...(meta.settledCredits !== undefined ? { settledCredits: meta.settledCredits } : {}),
-        ...(meta.sampleExpiry ? { sampleExpiry: meta.sampleExpiry } : {}),
-        phaseText: node && live
-          ? generationFeedback(node, now, group === 'queued')?.message ?? narrateCached(entry.state, recoverable)
-          : outcome === 'error' && errorText && !recoverable
-            ? errorReasonFor(errorText)
-            : narrateCached(outcome ?? entry.state, recoverable),
-        ...(elapsed !== undefined ? { elapsedMs: elapsed } : {}),
-        cancel: group === 'queued' ? 'free' : group === 'running' ? resolveRunningCancelKind(node) : 'none',
-        target: { kind: 'canvas_node', nodeId: entry.nodeId },
-        action: group === 'queued'
-          ? { kind: 'cancel_generation_queue', batchId: entry.batchId, nodeId: entry.nodeId }
-          : group === 'running' && resolveRunningCancelKind(node) === 'interrupt'
-            ? { kind: 'interrupt_generation', nodeId: entry.nodeId }
-            : failure && offersPaidRerun(failure)
-              ? retryActionFor(entry.draftTaskId ?? matchedRun?.attempt?.draftTaskId, entry.nodeId, node, now, isLatestForNode, failureLeadOf(failure), failure.actionContext)
-              : recoverable
-                ? { kind: 'recover_generation', nodeId: entry.nodeId }
-                : (failure && fixOnlyActionFor(failure, entry.nodeId, node, isLatestForNode)) || sampleHdAction,
-        ...(errorText ? { error: errorText } : {}),
-      },
-    })
+    const latest = latestEntryByNode.get(entry.nodeId) === entry
+    const run = matchRunForEntry(entry, node, batches, matchedRunIds, latest)
+    ranked.push(rankAttempt({ entry, node, run }, latest, ranked.length, context, batches[entry.batchId]))
   }
 
   for (const node of nodes) {
     const runs = node.runs ?? []
-    if (runs.length === 0) continue
-    const nodeTitle = (node.title || '').trim() || fallbackTitle
-    let resultById: ReadonlyMap<string, GenerationNodeResult> | undefined
     for (let index = 0; index < runs.length; index += 1) {
       const run = runs[index]!
       if (matchedRunIds.has(run.id) || isProductionRunRecord(run) || run.status === 'cancelled') continue
       if (activeProjectId && run.projectId && run.projectId !== activeProjectId) continue
-      const isLatestForNode = index === 0 && !latestEntryByNode.has(node.id)
-      const { group, outcome, recoverable } = persistedRunRowState(run, node, isLatestForNode)
-      const live = group === 'running' || group === 'queued'
-      const percent = group === 'running'
-        ? (progressViewOf(run)?.percent ?? (isLatestForNode ? progressViewOf(node)?.percent : undefined))
-        : undefined
-      const elapsed = elapsedFor(run.startedAt, run.completedAt, now)
-      const meta = group === 'done'
-        ? readSettlementAndSample(node, run, resultById ?? (resultById = getResultsForNode(node)), isLatestForNode && outcome === 'success' && !run.resultId, now)
-        : {}
-      const draftTaskId = run.attempt?.draftTaskId
-      const retryFailureText = (isLatestForNode ? node.error : undefined) || run.error || ''
-      const historical = outcome === 'error' && !recoverable
-      const canOfferPersistedRetry = isLatestForNode && node.status === 'error'
-      const failure = group === 'done' && outcome === 'error' && (draftTaskId || canOfferPersistedRetry) ? generationFailureActions(retryFailureText, run) : null
-      const sortTime = run.completedAt ?? run.updatedAt ?? run.startedAt ?? 0
-      const modelName = resolveModelName(
-        run.attempt?.modelKey ?? meta.resultModel ?? (typeof node.meta?.modelKey === 'string' ? node.meta.modelKey : undefined),
-      )
-      const sampleHdAction: GenerationTaskCenterProjection['action'] =
-        group === 'done' && outcome === 'success' && isLatestForNode && node.status !== 'running' && meta.sampleFinalRequest
-          ? { kind: 'make_sample_hd', nodeId: node.id, sampleFinal: meta.sampleFinalRequest }
-          : null
-      ranked.push({
-        seq: seq++,
-        sortTime,
-        row: {
-          id: `run:${run.id}`,
-          kind: 'generation',
-          batchId: `persisted:${run.id}`,
-          nodeId: node.id,
-          mediaKind: node.kind,
-          ...(meta.thumbnailUrl ? { thumbnailUrl: meta.thumbnailUrl } : {}),
-          ...(modelName ? { modelName } : {}),
-          ...(sortTime > 0 ? { timestamp: sortTime } : {}),
-          title: nodeTitle,
-          group,
-          outcome,
-          recoverable,
-          ...(historical ? { historical: true } : {}),
-          waveIndex: 0,
-          ...(typeof percent === 'number' ? { percent } : {}),
-          ...(meta.settledCredits !== undefined ? { settledCredits: meta.settledCredits } : {}),
-          ...(meta.sampleExpiry ? { sampleExpiry: meta.sampleExpiry } : {}),
-          phaseText: live
-            ? generationFeedback(node, now, false)?.message ?? outcomeCopy.running
-            : outcome === 'error' && run.error && !recoverable
-              ? errorReasonFor(run.error)
-              : narrateCached(outcome === 'error' ? 'error' : 'success', recoverable),
-          ...(elapsed !== undefined ? { elapsedMs: elapsed } : {}),
-          cancel: group === 'running' && isLatestForNode ? resolveRunningCancelKind(node) : 'none',
-          target: { kind: 'canvas_node', nodeId: node.id },
-          action: group === 'running' && isLatestForNode && resolveRunningCancelKind(node) === 'interrupt'
-            ? { kind: 'interrupt_generation', nodeId: node.id }
-            : failure && offersPaidRerun(failure)
-              ? retryActionFor(draftTaskId, node.id, node, now, isLatestForNode, failureLeadOf(failure), failure.actionContext)
-              : recoverable
-                ? { kind: 'recover_generation', nodeId: node.id }
-                : (failure && fixOnlyActionFor(failure, node.id, node, isLatestForNode)) || sampleHdAction,
-          ...(run.error ? { error: run.error } : {}),
-        },
-      })
+      const latest = index === 0 && !latestEntryByNode.has(node.id)
+      ranked.push(rankAttempt({ node, run }, latest, ranked.length, context))
     }
   }
 
@@ -299,6 +299,6 @@ export function buildTaskCenterView(input: {
     (batch) => batch.paused && !batch.finishedAt && (!activeProjectId || batch.projectId === activeProjectId),
   )
   const sortedRows = [...live, ...done]
-  const todayLedger = computeTodayLedger(nodes, activeProjectId, getResultsForNode, now)
+  const todayLedger = computeTodayLedger(nodes, activeProjectId, context.getResultsForNode, now)
   return { rows: sortedRows, summary: summarizeTaskCenterRows(sortedRows, pausedBatch?.id), todayLedger }
 }

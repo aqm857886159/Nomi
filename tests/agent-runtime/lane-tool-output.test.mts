@@ -43,7 +43,7 @@ function echoTool(name: string, text: string): LaneToolDescriptor {
     contractId: 'document.read',
     name,
     description: `Returns a fixed body of text, used to prove the transport truncates what the model sees.`,
-    promptSnippet: 'return a fixed body of text.', nextAction: 'none', describe: FIXTURE_DESCRIBE,
+    nextAction: 'none', describe: FIXTURE_DESCRIBE,
     effect: 'read',
     execution: { timeoutMs: LANE_READ_TOOL_TIMEOUT_MS },
     schema: z.strictObject({}),
@@ -93,12 +93,13 @@ test('the contract parse runs once, after pi\'s ajv, and a cross-field failure r
   assert.equal(valid.isError, false);
   assert.deepEqual(writes, [{ operation: 'tidy_canvas' }]);
 
-  // G-03 的后一半：两段真的到了供应商。此前 `composeLaneSystemPrompt` 零生产调用者。
-  const first = fixture.http.requests[0]?.body as { messages?: { role: string; content: string }[] };
+  // 工具的事只在工具表里说：说明到了供应商，系统提示词里没有第二份。
+  const first = fixture.http.requests[0]?.body as { messages?: { role: string; content: string }[]; tools?: { function: { name: string; description: string } }[] };
   const system = first.messages?.find((message) => message.role === 'system')?.content ?? '';
   assert.match(system, /^NOMI_LANE_SYSTEM/, 'the host identity prompt comes first');
-  assert.match(system, /Available tools:\n- look_at_canvas: /);
-  assert.match(system, /Guidelines:\n- Read before you write/);
+  const look = first.tools?.find((tool) => tool.function.name === 'look_at_canvas')?.function.description ?? '';
+  assert.ok(look.length > 0, 'the tool explains itself in the tool table');
+  assert.ok(!system.includes(look.split('\n')[0]!), 'the system prompt does not repeat it');
 });
 
 test('G-04 · an oversized tool result reaches the model truncated, with a next step it can act on', async (t) => {

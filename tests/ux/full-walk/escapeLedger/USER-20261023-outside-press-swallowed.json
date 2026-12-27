@@ -19,7 +19,6 @@
     "6ef8c3e6b",
     "62932ad80"
   ],
-  "rootCauseContract": "docs/fixes/2026-10-23-outside-press-capture.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "src/design/outsidePress.structure.test.ts"

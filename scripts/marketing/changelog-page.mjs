@@ -18,6 +18,22 @@ const DEFAULT_RELEASE_DATES_FILE = path.join(REPO_ROOT, 'marketing/data/release-
 const OFFICIAL_RELEASE_FILE = /^v(\d+)\.(\d+)\.(\d+)\.md$/
 const FEATURED_ZH_COUNT = 8
 const MAX_POINTS_PER_CARD = 4
+// 发版素材的家是 docs/release-notes/；清单和正文里写的是按标签的 GitHub 原始地址，官网改用同源副本（访客不一定连得上 GitHub）。
+const RELEASE_ASSET_URL = /^https:\/\/raw\.githubusercontent\.com\/[^/]+\/[^/]+\/[^/]+\/docs\/release-notes\/(.+)$/
+const SITE_ASSET_PREFIX = '/assets/changelog/'
+
+const sitePath = (url) => {
+  const file = RELEASE_ASSET_URL.exec(url ?? '')?.[1]
+  return file ? `${SITE_ASSET_PREFIX}${file}` : ''
+}
+
+function firstImage(lines) {
+  for (const line of lines) {
+    const match = /^!\[([^\]]*)\]\(([^)\s]+)\)/.exec(line.trim())
+    if (match && sitePath(match[2])) return { kind: 'image', alt: match[1], src: match[2] }
+  }
+  return undefined
+}
 
 const SKIP_ZH_SECTIONS = /^(?:升级须知|已知问题|验证|测试|下载|本版不包含|What changed|Highlights|Validation|朋友圈)/i
 const SKIP_EN_SUBSECTIONS = /^(?:Before you update|Where things moved|Known issues|Validation)/i
@@ -214,6 +230,8 @@ export function parseReleaseNote(version, raw, tagDate = '') {
     zhPoints.push({ head: '', body: conciseSentence(zhIntro, 'zh-CN') })
   }
 
+  const zhCover = firstImage(zhLines)
+
   let en = null
   if (enHeadingIdx >= 0) {
     const headingLine = lines[enHeadingIdx].trim()
@@ -231,7 +249,7 @@ export function parseReleaseNote(version, raw, tagDate = '') {
       : conciseSentence(extractFirstParagraph(enSectionLines), 'en') || `Nomi ${version}`
     const enPoints = extractPointsFromBlock(enSectionLines, 'en', /^$/)
     if (enPoints.length > 0 || enTitle) {
-      en = { title: enTitle, points: enPoints }
+      en = { title: enTitle, points: enPoints, cover: firstImage(enSectionLines) }
     }
   }
 
@@ -239,7 +257,7 @@ export function parseReleaseNote(version, raw, tagDate = '') {
     version,
     anchorId: `release-${version.replaceAll('.', '-')}`,
     date,
-    zh: { title: zhTitle, points: zhPoints },
+    zh: { title: zhTitle, points: zhPoints, cover: zhCover },
     en,
     hasEnglish: Boolean(en),
   }
@@ -275,6 +293,7 @@ const zhCN = {
   indexAria: '版本导航',
   earlierJump: (count) => `更早 ${count} 个版本 →`,
   latestBadge: '最新',
+  moreImprovements: (count) => `另外 ${count} 处改进`,
   fullNotes: '看这一版完整说明 →',
   githubRelease: 'GitHub 发布页 ↗',
   earlierTitle: (count) => `更早 ${count} 个版本`,
@@ -296,6 +315,7 @@ const english = {
   indexAria: 'Release index',
   earlierJump: (count) => `${count} earlier releases →`,
   latestBadge: 'Latest',
+  moreImprovements: (count) => `${count} more improvements`,
   fullNotes: 'Read full notes →',
   githubRelease: 'GitHub release ↗',
   earlierTitle: (count) => `${count} earlier releases`,
@@ -305,6 +325,40 @@ const english = {
 }
 
 const byLocale = { 'zh-CN': zhCN, en: english }
+
+function renderMedia(media, className) {
+  if (media.kind === 'video') {
+    return `<video class="${className}" controls preload="none" playsinline${media.poster ? ` poster="${escapeAttr(sitePath(media.poster))}"` : ''} src="${escapeAttr(sitePath(media.src))}" aria-label="${escapeAttr(media.alt)}"></video>`
+  }
+  return `<img class="${className}" loading="lazy" src="${escapeAttr(sitePath(media.src))}" alt="${escapeAttr(media.alt)}" />`
+}
+
+/** 清单版本：封面片 + 配图；旧版本：正文里的第一张截图；都没有就不放。 */
+const cardMedia = (data) => [data.hero?.media, ...(data.highlights ?? []).map((item) => item.media), data.cover].filter(Boolean)
+
+function renderCardMedia(data) {
+  const [first, ...rest] = cardMedia(data)
+  if (!first) return ''
+  const row = rest.length ? `<div class="cl-shots">${rest.map((media) => renderMedia(media, 'cl-shot')).join('')}</div>` : ''
+  return `<div class="cl-media" data-board="changelog.media">${renderMedia(first, 'cl-cover')}${row}</div>`
+}
+
+/** 本页要用到的发版素材：[{ relativePath（marketing/ 下）, source（仓里真源） }]，构建脚本照这张表拷。 */
+export function changelogMediaFiles(entries = loadReleaseEntries()) {
+  const files = new Map()
+  for (const entry of entries) {
+    for (const data of [entry.zh, entry.en]) {
+      if (!data) continue
+      for (const media of cardMedia(data)) {
+        for (const url of [media.src, media.poster]) {
+          const target = sitePath(url)
+          if (target) files.set(`marketing${target}`, `docs/release-notes/${target.slice(SITE_ASSET_PREFIX.length)}`)
+        }
+      }
+    }
+  }
+  return [...files].map(([relativePath, source]) => ({ relativePath, source }))
+}
 
 function renderReleaseCard(entry, locale, page, repositoryUrl) {
   const data = locale === 'zh-CN' ? entry.zh : entry.en
@@ -323,7 +377,9 @@ function renderReleaseCard(entry, locale, page, repositoryUrl) {
     ${entry.latest ? `<span class="cl-badge" data-board="changelog.latest-badge">${escapeText(page.latestBadge)}</span>` : ''}
   </div>
   <h2>${escapeText(data.title)}</h2>
+  ${renderCardMedia(data)}
   ${pointsHtml ? `<ul class="cl-points">${pointsHtml}</ul>` : ''}
+  ${data.improvements?.length ? `<details class="cl-more"><summary>${escapeText(page.moreImprovements(data.improvements.length))}</summary><ul class="cl-points">${data.improvements.map((item) => `<li>${escapeText(item)}</li>`).join('')}</ul></details>` : ''}
   <div class="cl-card-links" data-board="changelog.card-links">
     <a class="cl-link-primary" href="${escapeAttr(notesUrl)}" ${externalAttrs}>${escapeText(page.fullNotes)}</a>
     <a class="cl-link-muted" href="${escapeAttr(tagUrl)}" ${externalAttrs}>${escapeText(page.githubRelease)}</a>
@@ -410,16 +466,36 @@ export function renderChangelogPage(locale, runtimeFacts, { entries = loadReleas
     metadata,
     css: libraryCss() + changelogCss,
     main,
+    extraScripts: [changelogScript],
     alternateHref: byLocale[otherLocale(locale)].path,
   })
 }
 
+// 左栏跟着滚动走：视口上三分之一以上、最靠下的那张卡就是「正在看的版本」。
+const changelogScript = `(() => {
+  const links = [...document.querySelectorAll('.cl-index-link')]
+  const cards = links.map((link) => document.getElementById(link.hash.slice(1)))
+  const mark = () => {
+    let current = 0
+    cards.forEach((card, index) => { if (card && card.getBoundingClientRect().top <= innerHeight / 3) current = index })
+    links.forEach((link, index) => link.classList.toggle('is-current', index === current))
+  }
+  addEventListener('scroll', mark, { passive: true })
+  addEventListener('hashchange', mark)
+  mark()
+})()`
+
 const changelogCss = `
+.cl-media { display: flex; flex-direction: column; gap: 10px; }
+.cl-cover, .cl-shot { display: block; width: 100%; height: auto; border-radius: var(--radius); border: 1px solid var(--line); background: var(--ground); }
+.cl-shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+.cl-more summary { cursor: pointer; font-size: 15px; color: var(--ink-3); }
+.cl-more ul { margin-top: 10px; }
 .cl-hero { padding-block: 32px 96px; }
 .cl-title { font-size: clamp(38px, 5vw, 64px); line-height: 1.12; }
 .cl-layout { margin-top: 40px; display: flex; flex-wrap: wrap; gap: 36px 48px; align-items: flex-start; }
 .cl-index {
-  flex: 1 1 200px; min-width: 0; max-width: 240px; position: sticky; top: 24px;
+  flex: 1 1 200px; min-width: 0; max-width: 240px; position: sticky; top: calc(var(--header-stuck) + 8px);
   display: flex; flex-direction: column; gap: 4px;
   font-family: var(--font-mono); font-size: 14px;
 }
@@ -440,7 +516,7 @@ const changelogCss = `
 .cl-feed { flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 20px; }
 .cl-card {
   background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 28px;
-  display: flex; flex-direction: column; gap: 14px; scroll-margin-top: 24px;
+  display: flex; flex-direction: column; gap: 14px; scroll-margin-top: 8px;
 }
 @media (max-width: 560px) {
   .cl-hero { padding-block: 24px 64px; }
@@ -463,7 +539,7 @@ const changelogCss = `
 .cl-link-muted:hover { color: var(--accent); }
 .cl-archive {
   margin-top: 12px; background: var(--paper); border: 1px solid var(--line);
-  border-radius: var(--radius-lg); padding: 28px; scroll-margin-top: 24px;
+  border-radius: var(--radius-lg); padding: 28px; scroll-margin-top: 8px;
 }
 @media (max-width: 560px) { .cl-archive { padding: 20px; } }
 .cl-archive-head h2 { margin: 0; font-size: clamp(22px, 2.4vw, 26px); line-height: 1.3; }
