@@ -52,6 +52,8 @@ describe("真录音上字幕", () => {
   it("有人说话的录音里，编出来的和重复的也不上", () => {
     const text = (name: string) => captioned(recordings.find((r) => r.name === name)!).join("");
     expect(text("intro")).not.toContain("志愿者");
+    // 引擎说完「…a day.」又从头说「…a day any more.」：重复的去掉，后面新说的两个词留着。
     expect(text("libri").match(/notmanypeoplewereborn/g)).toHaveLength(1);
+    expect(text("libri")).toContain("notmanypeoplewerebornadayanymore");
   });
 });

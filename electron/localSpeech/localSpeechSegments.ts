@@ -144,6 +144,15 @@ export function isMadeUp({ tokens }: EngineSegment): boolean {
   return !words.length || gaps[Math.floor(gaps.length / 2)] < PINNED_SECONDS;
 }
 
+/** 这一句里真说的词。编出来的整句不要；把上一句从头又说一遍、再往下说的，只留往下说的那几个词。 */
+function saidIn(segment: EngineSegment, previous: EngineSegment | undefined): readonly EngineToken[] {
+  if (!isMadeUp(segment)) return segment.tokens;
+  const spoken = (tokens: readonly EngineToken[]) => tokens.filter((token) => /[\p{L}\p{N}]/u.test(token.text));
+  const again = previous && !isMadeUp(previous) ? spoken(previous.tokens) : [], now = spoken(segment.tokens);
+  if (!again.length || !again.every((token, i) => token.text === now[i]?.text) || !now[again.length]) return [];
+  return segment.tokens.slice(segment.tokens.indexOf(now[again.length]));
+}
+
 /** 前后两个词（各自的词尾）之间的停顿。 */
 function pauseBetween(previousEnd: number, end: number, silences: readonly Span[]): Span | undefined {
   const pauses = silences.filter((s) => {
@@ -171,7 +180,7 @@ function headFinder(ends: readonly { text: string; end: number }[]): (index: num
  * 真听见的字一个都不丢，只丢编出来的整句。
  */
 export function chunkWords(chunk: Span, heard: readonly EngineSegment[], silences: readonly Span[]): LocalSpeechWord[] {
-  const ends = joinTokens(heard.filter((segment) => !isMadeUp(segment)).flatMap((segment) => segment.tokens))
+  const ends = joinTokens(heard.flatMap((segment, i) => saidIn(segment, heard[i - 1])))
     .map((word) => ({ text: word.text, end: Math.min(chunk.end, chunk.start + word.alignedAt + ALIGNMENT_LAG_SECONDS) }));
   const headOf = headFinder(ends);
   const words: LocalSpeechWord[] = [];
