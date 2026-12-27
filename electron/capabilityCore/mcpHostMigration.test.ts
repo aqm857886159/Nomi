@@ -516,6 +516,9 @@ describe('复审阻断 4：混合或伪造的条目不许被「修复 / 重新�
     setJsonEntry('cursor', { ...stdio, url: mcpHttpUrl(MCP_HTTP_DEFAULT_PORT) })
     const before = bytes(cfg('cursor'))
     expect(installMcp('cursor')).toMatchObject({ ok: false, reason: 'entry-not-owned' })
+    const backup = bytes(cfg('cursor') + '.nomi-backup')
+    expect(uninstallMcp('cursor')).toMatchObject({ ok: false, reason: 'entry-not-owned' })
+    expect(bytes(cfg('cursor') + '.nomi-backup')).toEqual(backup)
     repairStaleMcpConfigs()
     expect(readMcpInfo(0).clients.cursor.configState).toBe('custom')
     expect(listMigratableMcpHosts()).not.toContain('cursor')
@@ -544,6 +547,9 @@ describe('复审阻断 4：混合或伪造的条目不许被「修复 / 重新�
     const before = bytes(cfg('claude'))
     expect(readMcpInfo(0).clients.claude.configState).toBe('custom')
     expect(installMcp('claude')).toMatchObject({ ok: false, reason: 'entry-not-owned' })
+    const backup = bytes(cfg('claude') + '.nomi-backup')
+    expect(uninstallMcp('claude')).toMatchObject({ ok: false, reason: 'entry-not-owned' })
+    expect(bytes(cfg('claude') + '.nomi-backup')).toEqual(backup)
     expect(bytes(cfg('claude'))).toEqual(before)
   })
 
@@ -574,6 +580,9 @@ describe('复审阻断 4：混合或伪造的条目不许被「修复 / 重新�
     const text = fs.readFileSync(cfg('codex'), 'utf8').replace(/(\[mcp_servers\.nomi\]\n)/, `$1url = "${mcpHttpUrl(MCP_HTTP_DEFAULT_PORT)}"\n`)
     fs.writeFileSync(cfg('codex'), text)
     expect(installMcp('codex')).toMatchObject({ ok: false, reason: 'entry-not-owned' })
+    const backup = bytes(cfg('codex') + '.nomi-backup')
+    expect(uninstallMcp('codex')).toMatchObject({ ok: false, reason: 'entry-not-owned' })
+    expect(bytes(cfg('codex') + '.nomi-backup')).toEqual(backup)
     expect(fs.readFileSync(cfg('codex'), 'utf8')).toBe(text)
   })
 
@@ -814,6 +823,20 @@ describe('confirmed MCP target', () => {
 })
 
 describe('observed MCP revision', () => {
+  it('distinguishes a protected mixed entry from an editable custom stdio command', () => {
+    seedStdioHost('cursor')
+    const command = { command: 'someone-else', args: ['x'] }
+    setJsonEntry('cursor', { ...command, url: mcpHttpUrl(MCP_HTTP_DEFAULT_PORT) })
+    const before = bytes(cfg('cursor'))
+    expect(readMcpInfo(0).clients.cursor).toMatchObject({ configState: 'custom', entryNotOwned: true })
+    expect(bytes(cfg('cursor'))).toEqual(before)
+    setJsonEntry('cursor', command)
+    const editable = readMcpInfo(0).clients.cursor
+    expect(editable.configState).toBe('custom')
+    expect(editable).not.toMatchObject({ entryNotOwned: true })
+    expect(uninstallMcp('cursor').ok).toBe(true)
+  })
+
   it('rejects a revoke after a numeric change hidden by Number rounding', () => {
     seedStdioHost('claude')
     const file = cfg('claude')

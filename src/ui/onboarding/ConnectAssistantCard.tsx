@@ -131,7 +131,8 @@ export function ConnectAssistantCard({
   const manualTest = React.useRef(false)
   const [testState, setTestState] = React.useState<AssistantTestState>('idle')
   const [revoke, setRevoke] = React.useState<McpTarget | null>(null)
-  const selectedRevision = info?.clients[target]?.appInstalled ? info.clients[target].revision : undefined
+  const readOnly = !info?.clients[target]?.appInstalled || info?.clients[target]?.entryNotOwned === true
+  const selectedRevision = readOnly ? undefined : info?.clients[target]?.revision
   const confirmingRevoke = revoke !== null && revoke.client === target && revoke.revision === selectedRevision
   React.useEffect(() => {
     if (revoke && !confirmingRevoke) setRevoke(null)
@@ -196,7 +197,7 @@ export function ConnectAssistantCard({
   // checkNonce：接入/重连后配置没变成「未接入」，靠布尔值触发不了重验，故显式打点。
   const verifyBridge = capability?.verifyMcp
   const appDetected = info?.clients[target]?.appInstalled === true
-  const targetInstalled = appDetected && info?.clients[target]?.installed === true
+  const targetInstalled = !readOnly && info?.clients[target]?.installed === true
   const targetStaleShape = info?.clients[target] ? STALE_CONFIG_I18N[info.clients[target].configState] ?? null : null
   const elsewhere = info?.clients[target]?.configState === 'launcher-elsewhere'
   React.useEffect(() => {
@@ -385,7 +386,7 @@ export function ConnectAssistantCard({
     checking: t('onboardingProviders.assistant.status.checking'),
   })[badge]
   // 失效时卡头徽章 / 标题 / 主按钮做什么由共享投影按原因定：端口被占改写配置没用，主按钮就是「测试连接」，不再写「修复接入」。
-  const brokenPlan = activation.box === 'broken'
+  const brokenPlan = activation.box === 'broken' && !client?.entryNotOwned
     ? resolveAssistantBrokenAction({ staleShape: Boolean(staleShape), reason: verify?.reason ?? 'ok' })
     : null
   const statusLabel = !hasTarget
@@ -411,6 +412,7 @@ export function ConnectAssistantCard({
 
   const selectTarget = (value: ClientKey) => {
     setTarget(value)
+    setError('')
     setTestState('idle')
     setRevoke(null)
     manualTest.current = false
@@ -446,15 +448,15 @@ export function ConnectAssistantCard({
       client={label}
       usage={usage}
       now={now}
-      detail={brokenDetail}
-      brokenCode={staleShape ? client.configState : verify?.reason ?? 'broken'}
-      primaryLabel={appDetected ? primaryLabel : undefined}
-      readOnly={!appDetected}
+      detail={client?.entryNotOwned ? t('onboardingProviders.assistant.refused.entryNotOwned', { client: label }) : brokenDetail}
+      brokenCode={client?.entryNotOwned ? 'entry-not-owned' : staleShape ? client.configState : verify?.reason ?? 'broken'}
+      primaryLabel={readOnly ? undefined : primaryLabel}
+      readOnly={readOnly}
       setupAvailable={setupAvailable}
-      brokenTitle={brokenPlan ? t(brokenPlan.titleKey) : undefined}
+      brokenTitle={client?.entryNotOwned ? t('onboardingProviders.assistant.status.review') : brokenPlan ? t(brokenPlan.titleKey) : undefined}
       verifiedToolCount={verify?.phase === 'ok' ? verify.toolCount : null}
       approvalHint={t('onboardingProviders.assistant.hostApprovalHint', { client: label })}
-      test={testState}
+      test={readOnly ? 'idle' : testState}
       busy={busy}
       confirmingRevoke={confirmingRevoke}
       copied={copied === 'client'}

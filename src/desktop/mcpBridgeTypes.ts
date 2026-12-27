@@ -22,6 +22,8 @@ import type { McpTarget, McpTargetConflict, McpClientUsage, McpConfigState, McpO
 export type { McpClientUsage, McpConfigState, McpVerifyReason }
 
 export type McpClientInfo = {
+  /** Display only. The writer rechecks ownership under lock. */
+  entryNotOwned?: boolean
   revision?: string
   installed: boolean
   /** 宿主应用本机有安装痕迹；与 Nomi 配置是否写入独立。未安装的不进一键列表。 */

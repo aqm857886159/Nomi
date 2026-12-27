@@ -77,7 +77,7 @@ export const STALE_CONFIG_I18N: Partial<Record<McpConfigState, string>> = {
   'launcher-broken': 'launcherBroken',
 }
 
-type AssistantEntry = { installed: boolean; appInstalled: boolean; configState: McpConfigState }
+type AssistantEntry = { installed: boolean; appInstalled: boolean; configState: McpConfigState; entryNotOwned?: boolean }
 
 function hasVisit(usage?: AssistantUsageSnapshot | null): boolean {
   return typeof usage?.lastSeenAt === 'number' && Number.isFinite(usage.lastSeenAt)
@@ -102,7 +102,7 @@ export function resolveAssistantClient(input: {
     installed: entry?.installed === true,
     staleShape: Boolean(entry && STALE_CONFIG_I18N[entry.configState]),
     elsewhere: entry?.configState === 'launcher-elsewhere',
-    verifyPhase: input.verifyPhase ?? null,
+    verifyPhase: entry?.entryNotOwned ? 'broken' : input.verifyPhase ?? null,
     usage: entry ? input.usage ?? null : null,
   })
 }

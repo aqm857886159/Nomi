@@ -318,6 +318,28 @@ describe('ConnectAssistantCard: which button writes the config, and how often', 
     }
   })
 
+  it('shows protected entries read-only while keeping explicit revoke for custom stdio', async () => {
+    const snapshot = manualCodex(true)
+    const entry = { ...snapshot.clients.codex, installed: true, configState: 'custom' as const, revision: 'mixed', entryNotOwned: true }
+    const mixed = { ...snapshot, clients: { codex: entry } }
+    renderer.render(<ConnectAssistantCard initialClient="codex" info={mixed} onChanged={vi.fn()} onTrustChange={vi.fn()} />)
+    await settle()
+    expect(seen.box).toMatchObject({ box: 'broken', readOnly: true, primaryLabel: undefined, confirmingRevoke: false })
+    expect(text(seen.box!.detail)).toContain('onboardingProviders.assistant.refused.entryNotOwned')
+    expect(seen.verify).not.toHaveBeenCalled()
+    expect(seen.revoke).not.toHaveBeenCalled()
+    expect(seen.install).not.toHaveBeenCalled()
+    remount()
+    await mount('custom', 'client-auth-missing')
+    expect(seen.box!.readOnly).toBe(false)
+    seen.box!.onRevoke()
+    await settle()
+    expect(seen.box!.confirmingRevoke).toBe(true)
+    expect(seen.revoke).not.toHaveBeenCalled()
+    seen.box!.onRevokeConfirm()
+    expect(seen.revoke).toHaveBeenCalledWith({ client: 'claude', revision: 'original', intent: 'revoke' })
+  })
+
   it('invalidates only the replaced confirmation and sends a new explicit switch', async () => {
     const render = (revision: string) => renderer.render(<ConnectAssistantCard info={info('current', revision)} onChanged={() => undefined} onTrustChange={() => undefined} />)
     await mount('current', 'ok')

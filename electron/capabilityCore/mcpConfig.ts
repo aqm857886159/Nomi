@@ -344,7 +344,12 @@ function configuredShape(client: string, raw: RawNomiEntry | null): McpServerEnt
   return raw && (transport === 'stdio' || transport === 'forwarder') ? stdioShape(raw) : null
 }
 
+function isProtectedEntry(raw: RawNomiEntry | null, transport: ReturnType<typeof nomiEntryTransport>): boolean {
+  return transport === 'unowned' || (raw !== null && transport === 'absent')
+}
+
 type McpClientInfo = {
+  entryNotOwned?: boolean
   revision: string
   installed: boolean
   /** 宿主应用本机有安装痕迹（注册表 installMarkers）；与 Nomi 是否写入独立。未安装的不进一键列表。 */
@@ -378,12 +383,14 @@ function clientInfo(client: McpClientKey, server = mcpServerEntry(client)): McpC
   const raw = doc?.raw ?? null
   const configured = configuredShape(client, raw)
   const transport = nomiEntryTransport(client, raw)
-  const configState = !doc || transport === 'unowned' ? 'custom'
+  const protectedEntry = isProtectedEntry(raw, transport)
+  const configState = !doc || protectedEntry ? 'custom'
     : transport === 'http' ? 'migrated-http'
     : otherProfile(configured, server) ? 'launcher-elsewhere' : classifyMcpEntry(client, configured, server)
   const installed = raw !== null
   const snippet = spec.format === 'toml' ? codexBlock(server) : jsonSnippet(server)
   return { revision, installed, appInstalled: isMcpClientAppInstalled(client), configPath: target, snippet, configState, launcherKind,
+    ...(protectedEntry ? { entryNotOwned: true } : {}),
     configuredCommand: configured?.command ?? null, configuredSettingsDir: configured?.env?.[SETTINGS_ROOT_ENV] ?? null }
 }
 
@@ -437,17 +444,19 @@ function writeClientConfig(client: McpClientKey, spec: ClientSpec, revision: str
       if (!current || current.configPath() !== target || current.format !== spec.format
         || targetRevision(client, target, spec.format, doc, expected) !== revision) return null
       const { raw } = doc
-      if (intent === 'revoke') return raw ? doc.replace(null) : null
-      if (isBuiltinMcpClient(client) && !isMcpClientAppInstalled(client)) throw new HostConfigWriteRefused('client-not-installed', target)
-      if (intent === 'repair' || intent === 'upgrade') {
-        if (autoIntent(client, raw, expected) !== intent) return null
-      } else {
-        if ((intent === 'connect') !== (raw === null)) return null
-        if ((intent === 'switch') !== otherProfile(raw, expected)) return null
+      if (intent !== 'revoke') {
+        if (isBuiltinMcpClient(client) && !isMcpClientAppInstalled(client)) throw new HostConfigWriteRefused('client-not-installed', target)
+        if (intent === 'repair' || intent === 'upgrade') {
+          if (autoIntent(client, raw, expected) !== intent) return null
+        } else {
+          if ((intent === 'connect') !== (raw === null)) return null
+          if ((intent === 'switch') !== otherProfile(raw, expected)) return null
+        }
+        if (namesNomiHttpAddress(raw) && stableMcpPort() === null) throw new HostConfigWriteRefused('http-unavailable', target)
       }
-      if (namesNomiHttpAddress(raw) && stableMcpPort() === null) throw new HostConfigWriteRefused('http-unavailable', target)
       const transport = nomiEntryTransport(client, raw)
-      if (transport === 'unowned' || (raw && transport === 'absent')) throw new HostConfigWriteRefused('entry-not-owned', target)
+      if (isProtectedEntry(raw, transport)) throw new HostConfigWriteRefused('entry-not-owned', target)
+      if (intent === 'revoke') return raw ? doc.replace(null) : null
       const port = transport === 'http' || transport === 'forwarder' ? stableMcpPort() : null
       return doc.replace(spec.format === 'toml' ? codexBlock(expected) : port === null ? expected : forwarderEntry(port, expected))
     })
