@@ -11,7 +11,6 @@
   "status": "fixed",
   "fixedInPr": 1764,
   "manualReview": "reviewed",
-  "rootCauseContract": "docs/fixes/2026-12-01-readable-generation-failure.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "electron/shared/generationFailure.audit1762.test.ts"

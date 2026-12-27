@@ -3,14 +3,14 @@
 // 为什么用 renderToStaticMarkup 而不是截图：截图证明「这一格今天长这样」，
 // 断言证明的是「这个状态一定带这个东西」——比如失败收据一定带 danger 色和原因，
 // 采用的候选一定带 accent 描边而不是把整格填成 accent 底（返工前就是后者）。
-// 两者互补：像素归视觉基线，语义归这里。
+// 两者互补：像素归画面对照，语义归这里。
 import { readFileSync } from 'node:fs'
 import { beforeAll, describe, expect, it } from 'vitest'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { collapseV4Flow } from './agentPanelV4Collapse'
 import { zhAgentResident } from '../../../i18n/locales/agentResident'
-import { zhAgentPanelV4 } from '../../../i18n/locales/agentPanelV4'
+import { enAgentPanelV4, zhAgentPanelV4 } from '../../../i18n/locales/agentPanelV4'
 import { zhLibraries } from '../../../i18n/locales/libraries'
 import { V4Intervention, V4Queue } from './AgentPanelV4Cards'
 import { V4RejectFollowUp } from './AgentPanelV4SlotShell'
@@ -28,6 +28,17 @@ const NO_HANDLERS = { onPlanToggle: () => undefined, onCollapsePlan: () => undef
 
 const el = React.createElement
 const html = (node: React.ReactElement): string => renderToStaticMarkup(node)
+
+it('renders the reread as a single quiet line in both languages', () => {
+  for (const locale of [zhAgentPanelV4, enAgentPanelV4]) {
+    const receipt: ToolReceipt = { action: 'canvas', label: locale.rereadAfterHandEdit, status: 'output-error', rereadAfterHandEdit: true }
+    const markup = html(el(V4ToolReceipt, { receipt, statusLabel: 'failed' }))
+    expect(markup).toContain(locale.rereadAfterHandEdit)
+    expect(markup).toContain('text-nomi-ink-40')
+    expect(markup).not.toMatch(/failed|text-nomi-danger|<svg|<details|<button/)
+  }
+})
+
 /** 标记里某个 `data-v4-control` 那颗按钮的 class（属性先后两种写法都认）。 */
 const primaryClass = (markup: string, control: string): string | undefined =>
   markup.match(new RegExp(`data-v4-control="${control}"[^>]*class="([^"]*)"`))?.[1]
@@ -350,7 +361,7 @@ describe('⑤ 介入槽 · 八种内容体', () => {
    * 待答态（2026-09-22 用户拍板）：「等你回答」时外框换 accent 发丝线 + 一层极轻的同色描边光，
    * 答完 / 收回 / 已确认回到普通纸面。
    *
-   * 这几条断的是**两态之间的差**，不是「待答态长这样」——后者归视觉基线。
+   * 这几条断的是**两态之间的差**，不是「待答态长这样」——后者归画面对照。
    * 逐条的理由：
    * · 属性两态都要在（缺席既可能是「不在等」，也可能是「这一版根本没接线」，读不出区别）；
    * · 非待答态必须**一像素不变**：除了 border-color 这一处，壳的类名要与换壳前逐字相同；

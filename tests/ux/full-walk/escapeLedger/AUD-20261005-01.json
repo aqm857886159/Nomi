@@ -21,7 +21,6 @@
     "tests/ux/shots/audit-storyboard/zh-CN/29-sidebar-several-plans-for-one-request.png",
     "observations.json P10"
   ],
-  "rootCauseContract": "docs/fixes/2026-10-05-storyboard-plan-single-owner.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "src/workbench/creation/storyboard/storyboardPlanSingleOwner.loopback.test.ts"

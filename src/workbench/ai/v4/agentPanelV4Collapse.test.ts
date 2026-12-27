@@ -37,6 +37,33 @@ function errorsUnderRows(item: V4FlowItem | undefined): { after: string; reason:
   })
 }
 
+describe('跑着的那一行', () => {
+  const READ = zhAgentResident.toolTranscriptRead
+  const lineOf = (...receipts: ToolReceipt[]) => {
+    const item = collapseV4Flow(receipts.map(entry => ({ kind: 'tool' as const, receipt: entry })), t, undefined, true)[0]
+    return item?.kind === 'process' ? item.label : undefined
+  }
+  it('报了进度就把进度写在收起的那一行上，不用点开', () => {
+    const listening = { ...receipt(READ, 'input-available'), progress: '在听 口播.mp4，约还要 40 秒' }
+    expect(lineOf(listening)).toBe('在听 口播.mp4，约还要 40 秒')
+    expect(lineOf(listening, receipt('look_at_canvas', 'input-streaming'))).toBe('在听 口播.mp4，约还要 40 秒')
+  })
+  it('没报进度的还是写工具名', () => {
+    expect(lineOf(receipt(READ, 'input-available'))).toBe(READ)
+  })
+})
+
+it('keeps rereads separate without counting retries or clearing a real failure', () => {
+  const read: V4FlowItem = { kind: 'tool', receipt: {
+    ...receipt(zhAgentPanelV4.rereadAfterHandEdit, 'output-error'), rereadAfterHandEdit: true,
+  } }
+  const [pair] = collapseV4Flow([read, { kind: 'tool', receipt: { ...read.receipt } }], t, undefined, false)
+  expect(pair).toMatchObject({ retries: 0, details: [{ item: { kind: 'tool' } }, { item: { kind: 'tool' } }] })
+  expect(pair).not.toHaveProperty('failed')
+  const [mixed] = collapseV4Flow([tool('write', 'output-error', 'real failure'), read], t, undefined, false)
+  expect(errorsUnderRows(mixed)).toEqual([{ after: 'write', reason: 'real failure' }])
+})
+
 describe('③ 同一个工具连着调 N 次 → 一行', () => {
   it('六次失败折成一行，带次数、「全部失败」和第一条原因', () => {
     const flow = collapseV4Flow(

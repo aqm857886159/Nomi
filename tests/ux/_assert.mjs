@@ -11,10 +11,7 @@
 // 断言「没看到坏东西」**。这种空洞通过没有任何库能替你挡——只能由本文件的 API 在签名上逼出来，
 // 这就是 expectAbsent 强制要 provenBy 的全部理由。
 import { stationTimeout } from './_station-budget.mjs'
-import { expect as nativeExpect } from '@playwright/test'
-import { collectingExpect } from './_collect.mjs'
-export { createWalkSession } from './_collect.mjs'
-const expect = collectingExpect(nativeExpect)
+import { expect } from '@playwright/test'
 
 /** 走查里所有等待的统一上限。比 Playwright 默认 5s 宽：Electron 冷启动 + 真模型都慢。 */
 export const DEFAULT_TIMEOUT_MS = stationTimeout()
@@ -105,7 +102,7 @@ export async function proveProbe(locator, label, timeout = DEFAULT_TIMEOUT_MS) {
   if (!label || typeof label !== 'string') {
     throw new Error('proveProbe(locator, label)：label 必填，失败信息要说人话，别让人对着 selector 猜')
   }
-  await nativeExpect(
+  await expect(
     locator,
     `基线不成立：「${label}」应当能被探针找到，但一个都没找到。`
       + '\n如果连它都找不到，说明面板没渲染 / 选择器写错了，'
@@ -750,5 +747,3 @@ export async function expectHittable(locator, label) {
 // 意图层（拍板方手写的结构关系）与自动层（从样张导出的挂点/几何/token）**共用这一个入口**，
 // 实现在 `_contract.mjs`。走查里 `import { assertMockupContract } from './_assert.mjs'` 即可。
 export { assertMockupContract, TOKEN_STEP_PX, MAGNITUDE_RATIO } from './_contract.mjs'
-
-export { scanFeel, formatFeelFindings } from './_feel.mjs'

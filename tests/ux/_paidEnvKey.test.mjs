@@ -150,16 +150,13 @@ describe('登记表和产品代码对得上', () => {
       .filter((row) => row.vendorKey === 'apimart' && row.kind === 'text')
       .map((row) => row.modelKey)
     expect(retired).toContain('deepseek-v3.2')
-    // 故意种退役模型、用来测「退役的会被清掉」的走查：这里点名退役 key 是对的。
-    const SEEDS_RETIRED_ON_PURPOSE = new Set(['model-selection-real.e2e.mjs'])
     const here = new URL('./', import.meta.url)
     const offenders = fs.readdirSync(here)
-      .filter((name) => name.endsWith('.mjs') && !name.endsWith('.test.mjs') && !SEEDS_RETIRED_ON_PURPOSE.has(name))
+      .filter((name) => name.endsWith('.mjs') && !name.endsWith('.test.mjs'))
       .flatMap((name) => {
         const text = fs.readFileSync(new URL(name, here), 'utf8')
         return retired.filter((key) => text.includes(`'${key}'`) || text.includes(`"${key}"`)).map((key) => `${name}: ${key}`)
       })
-    for (const name of SEEDS_RETIRED_ON_PURPOSE) expect(fs.existsSync(new URL(name, here))).toBe(true)
     expect(offenders).toEqual([])
   })
 })

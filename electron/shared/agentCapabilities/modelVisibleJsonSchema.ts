@@ -160,10 +160,11 @@ function walkSchemas(node: unknown, visit: (schema: JsonSchemaObject, path: stri
 function shareRepeatedSchemas(root: JsonSchemaObject, targets: string[]): void {
   const groups = new Map<string, Set<JsonSchemaObject>>();
   walkSchemas(root, (node, path) => {
-    if (node === root || !("properties" in node || "anyOf" in node || "items" in node)) return;
+    if (node === root || !("properties" in node || "anyOf" in node || "items" in node || "enum" in node)) return;
     // A pointer into this subtree must still be able to walk through its ancestors.
     if (targets.some(target => target.startsWith(path + "/"))) return;
-    const key = stableStringify(node);
+    const { required: _req, ...shape } = node;
+    const key = stableStringify("properties" in node ? shape : node);
     if (key.length < 80) return;
     const group = groups.get(key) ?? new Set<JsonSchemaObject>();
     group.add(node);
@@ -180,17 +181,31 @@ function shareRepeatedSchemas(root: JsonSchemaObject, targets: string[]): void {
     if (live.length < 2) continue;
     while (Object.prototype.hasOwnProperty.call(defs, `d${index}`)) index++;
     const name = `d${index}`;
-    const ref = { $ref: `#/$defs/${name}` };
+    const ref = `#/$defs/${name}`;
+    const reqLists = live.map(node => Array.isArray(node.required) ? (node.required as string[]) : []);
+    const commonReq = "properties" in live[0]
+      ? reqLists[0].filter(field => reqLists.every(list => list.includes(field)))
+      : [];
+    const commonSet = new Set(commonReq);
+    const { required: _firstReq, ...baseShape } = live[0];
+    const defSchema: JsonSchemaObject = "properties" in live[0]
+      ? { ...baseShape, ...(commonReq.length ? { required: commonReq } : {}) }
+      : { ...live[0] };
+    const replacements = live.map((_, i) => {
+      const extra = "properties" in live[0] ? reqLists[i].filter(field => !commonSet.has(field)) : [];
+      return extra.length ? { $ref: ref, required: extra } : { $ref: ref };
+    });
     // Exact serialized delta includes the first $defs wrapper or the next entry separator.
-    const entry = JSON.stringify({ [name]: live[0] }).length;
+    const entry = JSON.stringify({ [name]: defSchema }).length;
     const cost = root.$defs ? entry - (Object.keys(defs).length ? 1 : 2) : entry + ',"$defs":'.length;
-    if (live.length * (JSON.stringify(live[0]).length - JSON.stringify(ref).length) <= cost) continue;
-    defs[name] = { ...live[0] };
+    const saved = live.reduce((sum, node, i) => sum + JSON.stringify(node).length - JSON.stringify(replacements[i]).length, 0);
+    if (saved <= cost) continue;
+    defs[name] = defSchema;
     root.$defs = defs;
-    for (const node of live) {
+    live.forEach((node, i) => {
       for (const key of Object.keys(node)) delete node[key];
-      Object.assign(node, ref);
-    }
+      Object.assign(node, replacements[i]);
+    });
   }
 }
 

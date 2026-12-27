@@ -53,11 +53,13 @@ import {
 } from './AgentPanelV4Icons'
 import type { LaneThinking } from '../../../../electron/shared/agentLane/laneContracts'
 import { V4ModelTrigger } from './AgentPanelV4ModelTrigger'
+import { TimelineSelectionChip } from './TimelineSelectionChip'
 import { approvalPolicyForTier, maxComposerHeight, rowsFromContentHeight, useComposerHeight, shouldSubmitComposer } from './agentPanelV4Logic'
 import type { ComposerMode, ComposerPopover, PermissionTier, V4ComposerReference } from './agentPanelV4Types'
 import { DEFAULT_PERMISSION_TIER, PERMISSION_TIERS } from './agentPanelV4Types'
 
 import { SkillMedia } from '../../skillLibrary/SkillMedia'
+import { isConfirmEnter } from '../../generationCanvas/spend/confirmEnter'
 export { V4ModelPopover, type V4ModelRow } from './AgentPanelV4ModelPopover'
 
 const COMPOSER_INPUT_ATTRIBUTES = { 'data-v4-control': 'input', role: 'textbox', 'aria-multiline': 'true' }
@@ -67,7 +69,8 @@ function ComposerChip({ chip, removeLabel }: { chip: V4ComposerReference; remove
   const content = (
     <span
       className={cn(
-        'inline-flex h-6 shrink-0 items-center gap-1.5 rounded-nomi-sm text-caption',
+        'inline-flex shrink-0 items-center gap-1.5 rounded-nomi-sm text-caption',
+        chip.kind === 'clip' ? 'min-h-6 max-w-full self-center py-0.5' : 'h-6',
         isLibraryChip
           ? 'bg-nomi-ink-05 pl-2 pr-1.5 text-nomi-ink'
           : 'border border-nomi-line pl-1 pr-2 text-micro text-nomi-ink-80',
@@ -75,17 +78,19 @@ function ComposerChip({ chip, removeLabel }: { chip: V4ComposerReference; remove
       data-v4-chip={chip.kind}
       data-v4-chip-id={chip.id}
     >
-      {chip.kind === 'skill' ? (
+      {chip.kind === 'clip' ? (
+        <TimelineSelectionChip clip={chip.timelineClip} title={chip.label} />
+      ) : chip.kind === 'skill' ? (
         <IconBooks size={14} stroke={1.6} className="shrink-0 text-nomi-ink-80" aria-hidden="true" data-v4-chip-icon="skill" />
       ) : chip.kind === 'prompt' ? (
         <IconBulb size={14} stroke={1.6} className="shrink-0 text-nomi-ink-80" aria-hidden="true" data-v4-chip-icon="prompt" />
       ) : (
         <span
-          className={cn('h-3.5 w-[18px] shrink-0 rounded-sm', chip.kind === 'clip' ? 'bg-nomi-track-video' : 'bg-nomi-ink-20')}
+          className="h-3.5 w-[18px] shrink-0 rounded-sm bg-nomi-ink-20"
           aria-hidden="true"
         />
       )}
-      <span className="max-w-[150px] truncate">{chip.label}</span>
+      {chip.kind !== 'clip' && <span className="max-w-[150px] truncate">{chip.label}</span>}
       <button
         type="button"
         aria-label={`${removeLabel} ${chip.label}`}
@@ -283,8 +288,7 @@ export function AgentPanelV4Composer({
             if (event.repeat) return
             if (canSend) {
               onSubmit?.(event.altKey ? 'secondary' : 'primary')
-            } else if (!admitting && !openPopover && !chips?.length && draft.getSnapshot() === ''
-              && !event.altKey && !event.metaKey && !event.ctrlKey) {
+            } else if (!admitting && !openPopover && !chips?.length && draft.getSnapshot() === '' && isConfirmEnter(event)) {
               onEmptyEnter?.()
             }
           }

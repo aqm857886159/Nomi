@@ -24,8 +24,9 @@ import { TooltipProvider } from '../../design'
 
 vi.mock('../creation/aiRewrite/rewriteModel', () => ({ runRewriteModel: vi.fn() }))
 vi.mock('../generationCanvas/nodes/NodeParameterControls', () => ({
-  default: ({ footer }: { footer?: { tools: React.ReactNode } }) => footer
-    ? <NodePromptToolCluster ariaLabel="Tools">{footer.tools}</NodePromptToolCluster> : null,
+  default: ({ footer, onOpenMentions }: { footer?: { tools: React.ReactNode }; onOpenMentions?: () => void }) => footer
+    ? <NodePromptToolCluster ariaLabel="Tools">{footer.tools}</NodePromptToolCluster>
+    : onOpenMentions ? <button data-reference-entry="true" onClick={onOpenMentions} /> : null,
 }))
 const model = vi.mocked(runRewriteModel)
 
@@ -79,7 +80,7 @@ function Agent({ owner, ready }: { owner: PromptEditorProps['owner']; ready(edit
     promptItems: [], userPromptItems: [], selectedPromptId: null, activeSkillKey: null,
     getDraft: owner.getSnapshot, clearSlashDraft: () => { throw Error('whole draft cleared') }, focusComposer: vi.fn(),
   })
-  return <AgentPanelV4Composer draft={{ ...owner, write(next, previous) { owner.write(next, previous); source.handleDraftWrite(next) } }}
+  return <AgentPanelV4Composer draft={{ ...owner, write(next, previous, mapping) { owner.write(next, previous, mapping); source.handleDraftWrite(next) } }}
     onEditorReady={ready} onSubmit={submit} openPopover={popover} onTogglePopover={source.togglePopover}
     onPopoverKeyDown={source.handleComposerKeyDown}
     popover={popover === 'skill' && <V4SkillPopover rows={source.commandRows} loading={false} autoFocus={false}
@@ -113,13 +114,13 @@ it.each([
   await type('雨')
   await act(async () => { editor.commands.setTextSelection({ from, to }) })
   const input = editor.view.dom
-  expect(input.getAttribute('aria-label')).toBe(i18n.getFixedT('zh-CN')('agentPanelV4.message'))
+  expect(input.getAttribute('aria-label')).toBe(i18n.t('agentPanelV4.message', { lng: 'zh-CN' }))
 
   for (const locale of ['en', 'zh-CN'] as const) {
     await act(async () => { await i18n.changeLanguage(locale) })
     expect(document.querySelector('.tiptap.ProseMirror[data-v4-control="input"]')).toBe(input)
     expect(input.getAttribute('contenteditable')).toBe('true')
-    expect(input.getAttribute('aria-label')).toBe(i18n.getFixedT(locale)('agentPanelV4.message'))
+    expect(input.getAttribute('aria-label')).toBe(i18n.t('agentPanelV4.message', { lng: locale }))
     expect(input.getAttribute('aria-multiline')).toBe('true')
     expect(input.textContent).toBe('开头雨结尾')
     expect(draft).toBe('开头雨结尾')
@@ -164,7 +165,7 @@ describe('PromptSlashMenu on live editors', () => {
 
   it('refreshes an open @ when assets arrive and ignores the previous search finishing late', async () => {
     const owner = { id: 'fixed', getSnapshot: () => draft, subscribe: () => () => {}, write: (next: string) => { draft = next } }
-    const item: MentionSuggestionItem = { key: 'cat', label: 'Cat', url: 'local:cat', group: 'library' }
+    const item: MentionSuggestionItem = { key: 'cat', label: 'Cat', displayLabel: 'Shot 07 · Cat', url: 'local:cat', group: 'library' }
     const upload = { openFilePicker: vi.fn(), inputRef: React.createRef<HTMLInputElement>(), onInputChange: vi.fn(), isDragging: false }
     const render = (mentionSearch: PromptEditorProps['mentionSearch']) =>
       root.render(<PromptEditor owner={owner} onReady={instance => { editor = instance }} mentionSearch={mentionSearch} mentionUpload={upload} />)
@@ -175,7 +176,10 @@ describe('PromptSlashMenu on live editors', () => {
     const refreshed = vi.fn(async () => [item])
     await act(async () => render(refreshed))
     expect(refreshed).toHaveBeenCalledWith('ca')
-    expect(active()).toContain('Cat')
+    expect(active()).toContain('Shot 07 · Cat')
+    const option = menu()?.querySelector('[aria-selected=true]')
+    expect(option?.getAttribute('aria-label')).toBe(item.displayLabel)
+    expect(option?.getAttribute('title')).toBe(item.displayLabel)
     await act(async () => finish([]))
     expect(active()).toContain('Cat')
     await act(async () => render(() => []))
@@ -471,8 +475,8 @@ describe('PromptAssistInline and canvas slash commands', () => {
 
 describe('canvas @ references', () => {
   const store = useGenerationCanvasStore
-  const link = () => board('mention.link')
-  const open = () => click(board('mention.trigger'))
+  const plus = () => document.querySelector<HTMLElement>('[data-reference-entry]')
+  const open = () => click(plus())
   const highlighted = () => document.querySelector('[data-mention-hover-highlight]')?.getAttribute('data-mention-source')
   async function composer(prompt = '') {
     vi.stubGlobal('CSS', { escape: (value: string) => value })
@@ -498,11 +502,10 @@ describe('canvas @ references', () => {
     await act(async () => { editor.commands.focus('end') })
   }
 
-  it('opens with the permanent button, highlights on hover and arrows, clears on leave, close and unmount', async () => {
+  it('opens from the one +, highlights on hover and arrows, clears on leave, close and unmount', async () => {
     await composer()
-    expect(board('mention.trigger')?.classList.contains('size-7')).toBe(true)
+    expect(document.querySelectorAll('[data-reference-entry]')).toHaveLength(1)
     expect(board('slash.placeholder-hint')?.getAttribute('data-placeholder')).not.toContain('@')
-    expect(link()).toBeNull()
     await open()
     expect(menu()?.textContent).toContain('推荐')
     expect(menu()?.textContent).not.toContain('连上')
@@ -552,18 +555,17 @@ describe('canvas @ references', () => {
     expect(store.getState().nodes.find(n => n.id === 'shot')?.prompt).toMatch(/^@\[asset:/)
   })
 
-  it.each(['zh-CN', 'en'])('only shows a matching count until the click lands in %s', async locale => {
-    await i18n.changeLanguage(locale)
-    await composer()
-    await type('小张 Rain')
-    expect(document.querySelector('[data-auto-link-count]')?.textContent).toBe('2')
-    expect(link()?.getAttribute('aria-label')).toBe(i18n.t('assetLibrary.mentionAutoLink', { count: 2 }))
-    expect(store.getState().edges).toHaveLength(0)
-    await click(link())
-    expect(link()).toBeNull()
-    expect(board('mention.trigger')).toBeTruthy()
-    expect(store.getState().edges).toHaveLength(2)
-    expect(store.getState().nodes.find(n => n.id === 'shot')?.prompt?.match(/@\[asset:/g)).toHaveLength(2)
-    expect(editor.getJSON().content?.[0]?.content?.filter(item => item.type === 'assetMention')).toHaveLength(2)
+  it('点 + 又关掉，框里什么都不留；自己打的 @ 照旧留着', async () => {
+    await composer('雨夜')
+    await open()
+    expect(menu()).toBeTruthy()
+    await press('Escape')
+    expect(menu()).toBeNull()
+    expect(editor.getText()).toBe('雨夜')
+    await act(async () => { editor.commands.undo() })
+    expect(editor.getText()).toBe('雨夜')
+    await type('@')
+    await press('Escape')
+    expect(editor.getText()).toBe('雨夜@')
   })
 })

@@ -1,10 +1,11 @@
 import { isCurrentShotWrite } from '../shared/agentCapabilities/isShotWrite'
+import { seenFirstText } from '../shared/agentCapabilities/seenWrite'
 import { describeDraftCanvasLanding, draftCanvasLandingOf, summarizeDraftedShotsForModel } from '../shared/agentLane/draftCanvasLanding'
 import { describeGenerateOutcome } from '../shared/agentLane/generateOutcomeReceipt'
 import type { RuntimeToolCall, RuntimeToolDecision } from '../shared/agentCapabilities/transportContracts'
 import type { LaneApprovalDecision } from '../shared/agentLane/laneContracts'
 import type { LaneToolNextAction } from '../shared/agentLane/laneToolContract'
-import { laneFailureFromDecision, toolMaySubmitGeneration } from '../shared/agentLane/laneFailureFromDecision'
+import { laneDecisionFacts, laneFailureFromDecision, toolMaySubmitGeneration } from '../shared/agentLane/laneFailureFromDecision'
 import { creatorSentenceOf } from '../shared/agentLane/laneToolFailureEnvelope'
 import { generateUserDecisionOf } from '../shared/agentLane/generateUserDecision'
 import { LANE_DEFERRED_TOOL_CATALOG } from './laneToolCatalog'
@@ -14,7 +15,7 @@ import { isTimelineTool } from '../shared/timeline/timelineTools'
 import { TURN_GENERATION_HOLD_MESSAGE, TURN_GENERATION_HOLD_NEXT } from './turnGenerationHold'
 
 export interface LaneExtendedPort {
-  execute(call: RuntimeToolCall, signal: AbortSignal): Promise<RuntimeToolDecision>
+  execute(call: RuntimeToolCall, signal: AbortSignal, onProgress?: (note: string) => void): Promise<RuntimeToolDecision>
   isGenerationHeld?: () => boolean
 }
 
@@ -249,24 +250,19 @@ export function createExtendedLaneTools(port: LaneExtendedPort): LaneToolDescrip
   return LANE_DEFERRED_TOOL_CATALOG
     .filter(spec => spec.contractId !== 'timeline.read')
     .map(spec => bindLaneTool(spec, async (args, context) => {
-      const decision = await port.execute({ toolCallId: context.toolCallId, toolName: spec.name, args }, context.signal)
+      const decision = await port.execute({ toolCallId: context.toolCallId, toolName: spec.name, args }, context.signal, context.onProgress)
       // 域端口给了一句比 code 更具体的话（#785：常驻生成面此刻的相——按配置关掉 / 还在起 / 装配抛了）
       // 就带给模型；只有 code 的照旧。否则 owner 说得再清楚，模型看到的仍是一句零信息的「不可用」。
       if (!decision.ok) throw new LaneDomainFailure(laneFailureFromDecision({
         toolName: spec.name,
-        code: decision.code,
-        message: decision.message,
-        admission: decision.admission,
-        submissionStarted: decision.submissionStarted,
-        issues: decision.issues,
-        problem: decision.problem,
-        diagnostics: decision.diagnostics,
-        now: decision.now,
+        ...laneDecisionFacts(decision),
         args,
         fallbackCode: 'capability_execution_failed',
         nextAction: 'Read the current project state and review the current identifiers and approval before requesting a new action.'
           + (toolMaySubmitGeneration(spec.name) ? ' Do not repeat an unknown paid submission.' : ''),
       }))
+      const shownFirst = seenFirstText(decision.result)
+      if (shownFirst) return { ok: true, text: shownFirst, details: decision.result }
       throwIfExportRefused(spec.name, decision.result)
       const text = isCurrentShotWrite(spec.name)
         ? summarizeDraftedShotsForModel(decision.result, operationIdOf(decision.result)) ?? 'Draft saved. Read the project for its current shot identifiers.'

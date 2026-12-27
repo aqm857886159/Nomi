@@ -35,6 +35,7 @@ import { NodeFailureReport } from './NodeErrorReport'
 import { NodeDetailMoreMenu, NodeDetailTimelineButton } from './NodeDetailActionsMenu'
 import { NodeGeneratingOverlay } from './NodeGeneratingOverlay'
 import { NodeLayerSplitStatus } from './NodeLayerSplitStatus'
+import { NodeLastFrameStatus } from './NodeLastFrameStatus'
 import { resolveNodeVisualSize } from './nodeSizing'
 import { NodeStageHostContext, type NodeStageHost } from './nodeStageHostContext'
 import { getNodeSurfaceContract } from './nodeSurfaceContract'
@@ -399,6 +400,11 @@ function NodeStageSurfaceBody({
           <NodeLayerSplitStatus node={node} />
         </div>
       ) : null}
+      {node.result?.lastFrame?.url === null ? (
+        <div className="mt-2 flex items-center justify-center">
+          <NodeLastFrameStatus node={node} />
+        </div>
+      ) : null}
     </div>
   )
 
@@ -417,7 +423,7 @@ function NodeStageSurfaceBody({
 
 export function NodeStageSurface(props: NodeStageSurfaceProps): JSX.Element {
   const content = <NodeStageSurfaceBody key={props.node.id} {...props} />
-  const withVideoSession = props.host === 'list-detail' && props.node.result?.type === 'video'
+  const withVideoSession = props.node.result?.type === 'video'
     ? (
         <NodeVideoSessionProvider key={`${props.node.id}:${props.node.result?.url}`} node={props.node} writable={!props.readOnly}>
           {content}

@@ -1,5 +1,4 @@
 import type { StoryboardShotTableProps as Props } from './storyboardShotTableTypes'
-import { resolveStoryboardOverride } from './exec/storyboardOverrideActions'
 import React, { type JSX } from 'react'
 import { createPortal, flushSync } from 'react-dom'
 import { defaultRangeExtractor, measureElement, observeElementRect, useVirtualizer, type Range } from '@tanstack/react-virtual'
@@ -13,12 +12,13 @@ import {
   NO_SCENE_VALUE,
   insertShotAt,
   sceneGroupsOf,
+  editShot,
+  shotPositionOf,
   totalDurationSec,
-  updateShotAt,
+  type LatestStoryboardPlan,
+  type PlanShotEdit,
   type SceneGroup,
-  type PlanShotPatch,
 } from '../../generationCanvas/agent/storyboardPlanEdits'
-import { applyShotRowPatch } from './shotRow/applyShotRowPatch'
 import type { PlanShot } from '../../generationCanvas/agent/storyboardPlan'
 import type { AnchorCardRuntime, StoryboardRowRuntime } from './exec/storyboardRowStatus'
 import { useShotMentionPool, useShotMentionSource, type ShotMentionPool } from './shotRow/useShotMentionSource'
@@ -26,11 +26,6 @@ import { StoryboardRowDensityContext, useStoryboardRowsDensity } from './shotRow
 import { StoryboardPromptHistoryContext } from './shotRow/promptHistoryCarry'
 import StoryboardShotRowPlaceholder from './shotRow/StoryboardShotRowPlaceholder'
 import { planItemMounts, useStoryboardRowFocus } from './storyboardMountPlan'
-import { appendBinding } from './shotRow/shotReferenceSlots'
-import { resolveShotArchetypeMode } from './shotRow/shotRowModel'
-import { referenceSlotAccept } from '../../generationCanvas/nodes/controls/archetypeMeta'
-import { findModelOptionByIdentifier } from '../../../config/modelOptionResolvers'
-import { useVendorPreferenceOrder } from '../../common/useVendorPreference'
 import StoryboardShotRow from './shotRow/StoryboardShotRow'
 import { densityBox, frameMediaBox, isPortraitBox, type FrameMediaBox } from './shotRow/shotFrameGeometry'
 import {
@@ -112,28 +107,9 @@ function ShotRowWithMention({
   anchorCards: AnchorCardRuntime[]
   pool: ShotMentionPool
 }): JSX.Element {
-  const orderedVendorKeys = useVendorPreferenceOrder()
-  const { shot, modelOptions, onUpdate } = rowProps
-  const resolvedMode = resolveShotArchetypeMode(findModelOptionByIdentifier(modelOptions ?? [], shot.modelKey, shot.modelVendor, orderedVendorKeys), shot.modeId)?.mode ?? null
-  // @ 一个素材 = 往这一行的参考列里放一张。这一行当前模式没有能收它的槽（如文生图）就不假装：拒绝插入。
-  const onBindReference = React.useCallback((reference: { url: string; name: string; kind: 'image' | 'video' | 'audio'; anchorId?: string; sourceNodeId?: string }): boolean => {
-    if (!resolvedMode) return false
-    const slot = resolvedMode.slots.find((candidate) => candidate.kind === 'image_ref' && referenceSlotAccept(candidate.kind) === reference.kind)
-      ?? resolvedMode.slots.find((candidate) => referenceSlotAccept(candidate.kind) === reference.kind)
-    if (!slot) return false
-    const result = appendBinding(shot.referenceBindings, slot, {
-      url: reference.url, name: reference.name,
-      ...(reference.anchorId ? { anchorId: reference.anchorId } : {}),
-      ...(reference.sourceNodeId ? { sourceNodeId: reference.sourceNodeId } : {}),
-    }, reference.kind)
-    if (result.status === 'added') { onUpdate({ referenceBindings: result.next }); return true }
-    return result.status === 'duplicate'
-  }, [onUpdate, resolvedMode, shot.referenceBindings])
-  const { mentionSearch, onMentionSelect, currentReferenceUrls, mentionUpload } = useShotMentionSource(
+  const { mentionSearch, onMentionSelect, referenceByUrl, currentReferenceUrls, mentionUpload } = useShotMentionSource(
     rowProps.shot,
-    rowProps.anchors,
     anchorCards,
-    onBindReference,
     pool,
   )
   return (
@@ -141,6 +117,7 @@ function ShotRowWithMention({
       {...rowProps}
       mentionSearch={mentionSearch}
       onMentionSelect={onMentionSelect}
+      referenceByUrl={referenceByUrl}
       currentRefUrls={currentReferenceUrls}
       mentionUpload={mentionUpload}
     />
@@ -150,8 +127,9 @@ function ShotRowWithMention({
 export default function StoryboardShotTable({ pendingActions, plan, planSource, projectId, rows, anchorCards, imageModelOptions, videoModelOptions, emptyPromptShots, durationWarnings, onChange, onStoryboardShotSelect, onGenerateRow, onRegenerateRow, onRecoverRow, onToggleFrozenRow, onOpenPreviewRow, onLocateInCanvasRow, onRerunFreshRefsRow, onDeleteSelected, filterAnchorId, variantsByShotId, adoptedVariantByShotId, outputTagByShotId, onAgentHandoff, onPlayGroup, reservedShotIds, onAdoptVariant: props_onAdoptVariant, onDeleteVariant: props_onDeleteVariant, appendRevealRef, scrollRef, selectionHost }: Props): JSX.Element {
   const { t } = useTranslation()
   const shotModelOptions = React.useMemo(() => [...imageModelOptions, ...videoModelOptions], [imageModelOptions, videoModelOptions])
-  const [dragIndex, setDragIndex] = React.useState<number | null>(null)
-  const [overIndex, setOverIndex] = React.useState<number | null>(null)
+  // 正在拖的、拖到上面的是哪一镜：记稳定编号，不记位置（拖的时候表可能被助手改过）。
+  const [draggedShotId, setDraggedShotId] = React.useState<string | null>(null)
+  const [overShotId, setOverShotId] = React.useState<string | null>(null)
   const [foldedScenes, setFoldedScenes] = React.useState<ReadonlySet<string>>(new Set())
   const [selectedShotIds, setSelectedShotIds] = React.useState<ReadonlySet<string>>(new Set())
   const selectionTarget = React.useRef<string | null>(null)
@@ -191,7 +169,7 @@ export default function StoryboardShotTable({ pendingActions, plan, planSource, 
 
   // 焦点在哪一行里、哪一行正被拖着：这两行滚出视口也不卸（输入法组字、编辑器撤销栈、拖拽源都挂在它们身上）。
   const [focusedItemKey, setFocusedItemKey] = React.useState<string | null>(null)
-  const draggedShot = dragIndex !== null ? plan.shots[dragIndex] : undefined
+  const draggedShot = draggedShotId !== null ? plan.shots.find((shot) => stableShotId(shot) === draggedShotId) : undefined
   const pinnedIndexes = [itemIndexOfKey(focusedItemKey), draggedShot ? itemIndexOfKey(shotKeyOf(draggedShot)) : -1].filter((index) => index >= 0)
   const pinnedSignature = pinnedIndexes.join(',')
   const rangeExtractor = React.useCallback((range: Range): number[] => {
@@ -495,6 +473,13 @@ export default function StoryboardShotTable({ pendingActions, plan, planSource, 
   const renderShot = (shot: PlanShot, pos: number): JSX.Element => {
     const runtime = rows[pos]
     const shotKey = stableShotId(shot)
+    // 以这一镜为准改方案：位置在最新那份里现找，它已经不在了就什么都不改。
+    const editHere = (edit: (latest: LatestStoryboardPlan, position: number) => LatestStoryboardPlan) => onChange((latest) => {
+      const position = shotPositionOf(latest, shotKey)
+      return position < 0 ? latest : edit(latest, position)
+    })
+    const onUpdate = (edit: PlanShotEdit): PlanShot | null =>
+      onChange((latest) => editShot(latest, shotKey, edit))?.shots.find((candidate) => stableShotId(candidate) === shotKey) ?? null
     const commonRowProps = {
       shot,
       promptSource: {
@@ -518,24 +503,20 @@ export default function StoryboardShotTable({ pendingActions, plan, planSource, 
       // 媒体盒是**表级**的（§2.4 修订 · 2026-09-06 用户反馈四）：全表同画幅时盒=该画幅，
       // 混排时全表共用一只盒、画面 letterbox 居中。行自己按画幅算就会一行一个尺寸。
       frameBox: tableBox,
-      onResolveOverride: runtime?.exec.node ? (field: string, action: 'adopt' | 'discard') => resolveStoryboardOverride(runtime.exec.node!.id, field, action, { plan, shot, change: onChange }) : undefined,
-      onChangeAspect: (next: string | null) => onChange(setShotAspectOverride(plan, pos, next)),
+      onChangeAspect: (next: string | null) => { editHere((latest, position) => setShotAspectOverride(latest, position, next)) },
       onToggleSelect: () => toggleSelectedAt(pos),
       variants: variantsByShotId?.[shotKey] ?? [],
       adoptedVariantId: adoptedVariantByShotId?.[shotKey],
       onAdoptVariant: runtime && props_onAdoptVariant ? (variant: ShotVariant) => props_onAdoptVariant(runtime, variant) : undefined,
       onDeleteVariant: runtime && props_onDeleteVariant ? (variant: ShotVariant) => props_onDeleteVariant(runtime, variant) : undefined,
       outputTag: outputTagByShotId?.[shotKey],
-      onInsertBelow: () => onChange(insertShotAt(plan, pos + 1, reservedShotIds)),
+      onInsertBelow: () => { editHere((latest, position) => insertShotAt(latest, position + 1, reservedShotIds)) },
       selected: selectedShotIds.has(selectKeyOf(shot)),
       onSelect: (event: React.MouseEvent) => onSelectShot(pos, event),
       scenes: plan.scenes ?? [],
-      onCopy: () => onChange(duplicateShotAt(plan, pos, reservedShotIds)),
-      onMoveToScene: (sceneId: string) => onChange(updateShotAt(plan, pos, sceneId === NO_SCENE_VALUE ? (() => { const { sceneId: _removed, ...rest } = shot; return rest })() : { sceneId })),
-      onKeyboardMove: (direction: -1 | 1) => {
-        const target = pos + direction
-        if (target >= 0 && target < plan.shots.length) onChange(moveShot(plan, pos, target))
-      },
+      onCopy: () => { editHere((latest, position) => duplicateShotAt(latest, position, reservedShotIds)) },
+      onMoveToScene: (sceneId: string) => { onUpdate(() => ({ sceneId: sceneId === NO_SCENE_VALUE ? undefined : sceneId })) },
+      onKeyboardMove: (direction: -1 | 1) => { editHere((latest, position) => moveShot(latest, position, position + direction)) },
       onKeyboardFocus: (direction: -1 | 1) => {
         const target = visiblePositions[visiblePositions.indexOf(pos) + direction]
         if (target === undefined) return
@@ -545,15 +526,15 @@ export default function StoryboardShotTable({ pendingActions, plan, planSource, 
       onLocateInCanvas: runtime && onLocateInCanvasRow ? () => onLocateInCanvasRow(runtime) : undefined,
       onRerunFreshRefs: runtime ? () => onRerunFreshRefsRow(runtime) : undefined,
       draggable: true as const,
-      isDragOver: overIndex === pos && dragIndex !== null && dragIndex !== pos,
-      onDragStart: () => setDragIndex(pos),
-      onDragOver: (event: React.DragEvent) => { event.preventDefault(); setOverIndex(pos) },
+      isDragOver: overShotId === shotKey && draggedShotId !== null && draggedShotId !== shotKey,
+      onDragStart: () => setDraggedShotId(shotKey),
+      onDragOver: (event: React.DragEvent) => { event.preventDefault(); setOverShotId(shotKey) },
       onDrop: () => {
-        if (dragIndex !== null && dragIndex !== pos) onChange(moveShot(plan, dragIndex, pos))
-        setDragIndex(null); setOverIndex(null)
+        if (draggedShotId !== null) editHere((latest, position) => moveShot(latest, shotPositionOf(latest, draggedShotId), position))
+        setDraggedShotId(null); setOverShotId(null)
       },
-      onDragEnd: () => { setDragIndex(null); setOverIndex(null) },
-      onUpdate: (patch: PlanShotPatch) => onChange(applyShotRowPatch(plan, pos, patch)),
+      onDragEnd: () => { setDraggedShotId(null); setOverShotId(null) },
+      onUpdate,
       onRemove: () => {
         const runtimeForRow = rows[pos]
         if (runtimeForRow?.exec.resultUrl) {
@@ -580,7 +561,7 @@ export default function StoryboardShotTable({ pendingActions, plan, planSource, 
           <div className="group/insert relative h-1.5 bg-nomi-paper" data-storyboard-insert-line={shot.index}>
             <button
               type="button"
-              onClick={() => onChange(insertShotAt(plan, pos, reservedShotIds))}
+              onClick={() => { editHere((latest, position) => insertShotAt(latest, position, reservedShotIds)) }}
               aria-label={t('storyboardEditor.selection.insert')}
               // 也在 focus-within 时现身：只靠 hover 的话键盘用户永远看不见这个入口。
               className="absolute inset-x-2 top-1/2 z-[2] hidden h-5 -translate-y-1/2 items-center justify-center rounded-full border border-nomi-line bg-nomi-paper text-nomi-accent shadow-nomi-sm group-hover/insert:flex group-focus-within/insert:flex focus:flex"

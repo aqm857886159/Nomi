@@ -1,6 +1,6 @@
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // 图片/视频节点浮条一行放下走查（用户 10-03 拍板）：选中图片/视频/锚卡，断言浮条只有一行，
-// 并展开 更多效果▾ 改图▾ 宫格▾ 抽帧▾ 截图。零额度：本地 SVG/mp4 夹具。
+// 浮条里的次序（创作动作在最前，全屏和下载做伴、不在最左），并展开 更多效果▾ 改图▾ 宫格▾ 抽帧▾ 截图。零额度：本地 SVG/mp4 夹具。
 // 用法：pnpm run build && NOMI_WALK_LOCALE=zh|en node tests/ux/node-toolbar-one-row.walk.mjs
 import { launchNomiApp } from './_launchApp.mjs'
 import { createRequire } from 'node:module'
@@ -11,6 +11,7 @@ import { screenshotSettled, expectVisible, clickOrFail, expectCount, expect } fr
 import { readProject } from './agent-runtime-walk-support.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { canvasFitViewButton } from './_shell.mjs'
+import { uiText } from './full-walk/invariants.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const require = createRequire(import.meta.url)
@@ -56,8 +57,8 @@ fs.writeFileSync(path.join(projectRoot, '.nomi', 'project.json'), JSON.stringify
 
 const LOCALE = process.env.NOMI_WALK_LOCALE === 'en' ? 'en' : 'zh'
 const L = LOCALE === 'en'
-  ? { img: 'Image actions', vid: 'Video actions', first: 'First frame', last: 'Last frame', freeze: 'Confirm look' }
-  : { img: '图片操作', vid: '视频操作', first: '首帧', last: '尾帧', freeze: '定妆' }
+  ? { img: 'Image actions', vid: 'Video actions', first: 'First frame', last: 'Last frame' }
+  : { img: '图片操作', vid: '视频操作', first: '首帧', last: '尾帧' }
 const { app, win } = await launchNomiApp({
   name: 'node-toolbar-one-row',
   userDataDir: settingsDir,
@@ -78,10 +79,18 @@ async function select(id, label) {
     return { rows: tops.size, labels: btns.map((b) => (b.getAttribute('aria-label') || b.textContent || '').trim()), width: Math.round(el.getBoundingClientRect().width), vw: innerWidth }
   })
 }
-async function openMenu(action, shot) {
+const text = (key) => uiText(LOCALE === 'en' ? 'en' : 'zh-CN', key)
+/** 全屏和下载挨着，而且不在最左（最左留给创作动作）。 */
+function assertFullscreenBesideDownload(order, fullscreen, download, where) {
+  const fullscreenAt = order.indexOf(fullscreen)
+  const downloadAt = order.indexOf(download)
+  assert(fullscreenAt >= 0 && downloadAt >= 0 && Math.abs(fullscreenAt - downloadAt) === 1, `${where}：全屏与下载相邻（${fullscreenAt}, ${downloadAt}）`)
+}
+async function openMenu(action, shot, inspect) {
   await bar.locator(`[data-toolbar-action-menu="${action}"]`).click()
   const menu = win.getByTestId(`toolbar-action-menu-${action}`)
   await expectVisible(menu, `浮条菜单已打开：${action}`)
+  if (inspect) inspect(await menu.locator('[role="menuitem"]').evaluateAll((items) => items.map((item) => item.getAttribute('data-menu-item'))))
   await screenshotSettled(win, { path: path.join(outDir, `${LOCALE}-${shot}.png`) })
   await win.keyboard.press('Escape')
   await expect(menu).toBeHidden()
@@ -111,9 +120,10 @@ try {
   await screenshotSettled(win, { path: path.join(outDir, `${LOCALE}-1-image-bar.png`) })
   assert(r.rows === 1, `图片浮条一行（${r.rows} 行，${r.width}px / 窗口 ${r.vw}）`)
   assert(!r.labels.some((x) => /建参考卡|AI 编辑|AI edit|Create reference/.test(x)), '图片浮条没有建参考卡 / AI 编辑')
+  assert(r.labels.length <= 6 && r.labels[0] === text('creationAi.selection.video'), `图片浮条最左是创作动作、直出按钮不超过 6 颗（${r.labels.join(' | ')}）`)
   await openMenu('more-effects', '2-presets-menu')
   await openMenu('refine', '3-refine-menu')
-  await openMenu('more-actions', '8-more-menu')
+  await openMenu('more-actions', '8-more-menu', (items) => assertFullscreenBesideDownload(items, 'fullscreen', 'download', '图片「更多」菜单'))
   await bar.locator('[data-toolbar-action-menu="more-effects"]').click()
   await win.locator('[data-toolbar-grid-entry]').first().click()
   const gridPicker = win.locator('[data-grid-split-picker]').first()
@@ -123,13 +133,15 @@ try {
   await expect(gridPicker).toBeHidden()
   r = await select('anchor-node', L.img)
   console.log('anchor', JSON.stringify(r))
-  if (LOCALE === 'en' && r.rows !== 1) console.log('  ! 英文锚卡在 1280 + Agent 面板下折两行（已知，见 PR）')
-  else assert(r.rows === 1, '锚卡浮条一行')
-  assert(r.labels.some((x) => x.includes(L.freeze)), `锚卡有「${L.freeze}」`)
+  assert(r.rows === 1, '锚卡浮条一行')
+  assert(!r.labels.some((x) => /定妆|Confirm look/.test(x)), '锚卡浮条不再摆突出「定妆」钮（定稿收进 ⋯ 菜单，#277）')
   await screenshotSettled(win, { path: path.join(outDir, `${LOCALE}-7-anchor-bar.png`) })
   r = await select('vid-node', L.vid)
   console.log('video', JSON.stringify(r))
   assert(r.rows === 1, `视频浮条一行（${r.rows} 行，${r.width}px / 窗口 ${r.vw}）`)
+  const fullscreen = text('generationCommon.videoToolbar.fullscreenAria')
+  assert(r.labels.indexOf(fullscreen) > 0, `视频浮条的全屏不在最左（${r.labels.join(' | ')}）`)
+  assertFullscreenBesideDownload(r.labels, fullscreen, text('generationCommon.imageToolbar.download'), '视频浮条')
   await openMenu('capture-frame', '4-extract-menu')
   await openMenu('break-down', '5-breakdown-menu')
   const before = await win.locator('[data-node-id]').count()

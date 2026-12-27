@@ -10,19 +10,20 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { IconPhoto, IconX } from '@tabler/icons-react'
+import { IconX } from '@tabler/icons-react'
 import { cn } from '../../utils/cn'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { useAssetPool } from './useAssetPool'
-import { assetTimeValue, mergeAssetRefs, useAllProjectAssets } from './useAllProjectAssets'
+import { useAssetLibrarySource } from './useAssetLibrarySource'
+import { mergeAssetRefs, useAllProjectAssets } from './useAllProjectAssets'
 import { assetsForFolderScope, folderCountsForAssets, useAssetFolderInteractions, useAssetFolders } from './useAssetFolders'
-import { filterAssets, type AssetRef } from './assetTypes'
+import type { AssetRef } from './assetTypes'
 import { startAssetLibraryDrag } from './assetLibraryDrag'
 import { importAudioFilesToLibrary } from './importAudioToLibrary'
 import { importLocalMediaFilesToGenerationCanvas } from '../generationCanvas/adapters/assetImportAdapter'
 import { useWorkbenchStore } from '../workbenchStore'
 import { visibleInsertionPoint } from '../generationCanvas/store/canvasVisibleArea'
-import { confirmDialog, DesignEmptyState, NomiLoadingMark, promptDialog, TooltipProvider, useFloatingOutsideDismiss } from '../../design'
+import { confirmDialog, NomiLoadingMark, promptDialog, TooltipProvider, useFloatingOutsideDismiss } from '../../design'
 import { FindReferenceSection } from './FindReferenceSection'
 import type { ReferencePlatform } from '../../../electron/shared/contracts/referenceSearch'
 import { acceptAttrForSurface } from '../../../electron/shared/contracts/mediaImportPolicy'
@@ -31,6 +32,7 @@ import { FeedbackButton } from '../../ui/community/FeedbackButton'
 import { rejectionOf, reportAudioImport, reportMediaImport, unsupportedKindRejection, type AssetImportRejectionReport } from './assetImportRejection'
 import {
   AssetGridCell,
+  AssetLibraryEmptyState,
   FolderGridCell,
 } from './AssetLibraryPanelParts'
 import { AssetLibraryToolbar } from './AssetLibraryToolbar'
@@ -58,7 +60,7 @@ import {
   type AssetLibraryUsageContext,
   type AssetGridActivationEvent,
 } from './assetLibraryUsage'
-import { markLibraryUsed, sortByLibraryUsage, useLibraryUsageVersion } from '../library/libraryDiscovery'
+import { markLibraryUsed } from '../library/libraryDiscovery'
 import { runPasteShareLinkImport } from './pasteShareLinkImport'
 import { isProjectExecutionContextCurrent, isProjectImportCancellation, withProjectAction } from '../project/projectCanvasReadSurface'
 
@@ -119,12 +121,12 @@ export function AssetLibraryContent({
   const [sourceFilter, setSourceFilter] = React.useState<AssetLibrarySourceFilter>('all')
   const filters = useAssetLibraryFilters(usageContext)
   const [filterOpen, setFilterOpen] = React.useState(false)
+  const searchRef = React.useRef<HTMLInputElement>(null)
   const [query, setQuery] = React.useState('')
   const [selectedIds, setSelectedIds] = React.useState<Set<string>>(() => new Set())
   // 文件夹（素材面收敛 2026-07-22 转正）：只在「项目素材」tab 生效,搜索时退成全量平铺。
   const [activeFolderId, setActiveFolderId] = React.useState<string | null>(null)
   const [newFolderOpen, setNewFolderOpen] = React.useState(false)
-  const usageVersion = useLibraryUsageVersion()
   const lastSelectedIdRef = React.useRef<string | null>(null)
   const selectedIdsRef = React.useRef(selectedIds)
   selectedIdsRef.current = selectedIds
@@ -163,16 +165,8 @@ export function AssetLibraryContent({
     () => (includeAudio ? filterPlayableAssets(currentProjectAssets) : filterCanvasLibraryAssets(currentProjectAssets)),
     [currentProjectAssets, includeAudio],
   )
-  const sourceFilteredAssets = React.useMemo(
-    () => {
-      void usageVersion
-      return sortByLibraryUsage(sourceFilter === 'project' ? projectSourceAssets : allSourceAssets, 'asset', (asset) => asset.id, assetTimeValue)
-    },
-    [allSourceAssets, projectSourceAssets, sourceFilter, usageVersion],
-  )
-  const filterBaseAssets = React.useMemo(
-    () => filterAssets(sourceFilteredAssets, { query }),
-    [sourceFilteredAssets, query],
+  const { sourceEmpty, captionFor, filterBaseAssets } = useAssetLibrarySource(
+    projectId, sourceFilter === 'project' ? projectSourceAssets : allSourceAssets, sourceFilter, query,
   )
   const provenanceCounts = React.useMemo(() => countAssetProvenance(filterBaseAssets), [filterBaseAssets])
   const filterCounts = React.useMemo(() => {
@@ -332,7 +326,7 @@ export function AssetLibraryContent({
   // 这一趟「找参考」拿了几条：决定返回条上写什么、以及回去后落在哪个筛选态。
   const [importedInFind, setImportedInFind] = React.useState(0)
   const [referencePlatform, setReferencePlatform] = React.useState<ReferencePlatform>('douyin')
-  const sourceEmpty = sourceFilteredAssets.length === 0
+  const hasQuery = query.trim().length > 0
 
   useFloatingOutsideDismiss({
     open: filterOpen,
@@ -507,6 +501,7 @@ export function AssetLibraryContent({
     <AssetGridCell
       key={asset.id}
       asset={asset}
+      caption={captionFor(asset)}
       compact={isCompact}
       selectable={projectSelectionEnabled}
       selected={selectedIds.has(asset.id)}
@@ -580,6 +575,7 @@ export function AssetLibraryContent({
           onCloseFilter={() => setFilterOpen(false)}
           onResetFolder={() => setActiveFolderId(null)}
           onCloseNewFolder={() => setNewFolderOpen(false)}
+          searchRef={searchRef}
           query={query}
           onQueryChange={setQuery}
           projectSelectionEnabled={projectSelectionEnabled}
@@ -673,39 +669,20 @@ export function AssetLibraryContent({
               <span>{t('assetLibrary.loading')}</span>
             </div>
           ) : isEmpty ? (
-            <DesignEmptyState
-              density="inline"
-              icon={<IconPhoto size={34} stroke={1.4} className="text-nomi-ink-30" />}
-              title={sourceEmpty ? (sourceFilter === 'project' ? t('assetLibrary.noProjectAssets') : t('assetLibrary.noAssets')) : t('assetLibrary.noMatches')}
-              description={
-                sourceEmpty
-                  ? t('assetLibrary.findReference.emptyDesc', {
-                      platform: t(`assetLibrary.findReference.platform.${referencePlatform}`),
-                    })
-                  : t('assetLibrary.noMatchesDescription')
-              }
-              action={
-                !sourceEmpty && filters.filterActive ? (
-                  // 卡点③：筛空了不能只留一句「没有匹配」——原因看不见，出口也得就手。
-                  <button
-                    type="button"
-                    data-reset-filters
-                    className="h-8 rounded-full border border-nomi-line bg-nomi-paper px-4 text-body-sm text-nomi-ink hover:bg-nomi-ink-05"
-                    onClick={filters.showAll}
-                  >
-                    {t('assetLibrary.showAllFilters')}
-                  </button>
-                ) : sourceEmpty && !findOpen ? (
-                  <button
-                    type="button"
-                    data-find-reference-cta
-                    className="h-8 rounded-full bg-nomi-ink px-4 text-body-sm font-medium text-nomi-paper hover:bg-nomi-accent"
-                    onClick={handleToggleFind}
-                  >
-                    {t('assetLibrary.findReference.entry')}
-                  </button>
-                ) : undefined
-              }
+            <AssetLibraryEmptyState
+              sourceEmpty={sourceEmpty}
+              sourceFilter={sourceFilter}
+              referencePlatform={referencePlatform}
+              hasQuery={hasQuery}
+              filterActive={filters.filterActive}
+              findOpen={findOpen}
+              onResetFilters={() => {
+                setQuery('')
+                filters.showAll()
+                if (hasQuery) searchRef.current?.focus()
+                else filterButtonRef.current?.focus()
+              }}
+              onToggleFind={handleToggleFind}
             />
           ) : compact ? (
             <div style={{ columnCount: 3, columnGap: '10px' }}>
@@ -741,7 +718,7 @@ export function AssetLibraryContent({
         )}
       </div>
       {previewAsset ? (
-        <AssetPreviewDialog asset={previewAsset} onClose={() => setPreviewAsset(null)} />
+        <AssetPreviewDialog asset={{ ...previewAsset, name: captionFor(previewAsset).full }} onClose={() => setPreviewAsset(null)} />
       ) : null}
     </TooltipProvider>
   )

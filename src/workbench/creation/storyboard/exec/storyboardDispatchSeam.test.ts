@@ -37,11 +37,11 @@ vi.mock('../../../generationCanvas/agent/availableModels', async importOriginal 
   resolveStoryboardImageDefault: async () => ({}), resolveStoryboardVideoDefault: async () => ({}), listAvailableModelsForAgent: vi.fn(async () => []),
 }))
 vi.mock('../../../generationCanvas/agent/applyCanvasToolCall', () => ({
-  applyCanvasToolCall: async (_tool: string, args: { nodes: { clientId: string; prompt?: string; storyboardKeyframe?: boolean; metadata?: Record<string, unknown> }[] }, gesture?: CanvasGestureContext) => {
+  applyCanvasToolCall: async (_tool: string, args: { nodes: { clientId: string; kind?: string; prompt?: string; storyboardKeyframe?: boolean; metadata?: Record<string, unknown> }[] }, gesture?: CanvasGestureContext) => {
     const write = () => {
       const clientIdToNodeId: Record<string, string> = {}
       for (const node of args.nodes) {
-        clientIdToNodeId[node.clientId] = useGenerationCanvasStore.getState().addNode({ kind: 'image', prompt: node.prompt ?? 'fixture', meta: { ...node.metadata, ...(node.storyboardKeyframe ? { storyboardKeyframe: true } : {}) } }).id
+        clientIdToNodeId[node.clientId] = useGenerationCanvasStore.getState().addNode({ kind: node.kind === 'video' ? 'video' : 'image', prompt: node.prompt ?? 'fixture', meta: { ...node.metadata, ...(node.storyboardKeyframe ? { storyboardKeyframe: true } : {}) } }).id
       }
       return { clientIdToNodeId }
     }
@@ -130,7 +130,7 @@ describe('二-1 带关键帧的镜', () => {
   const videoPlan = () => { const current = plan(); current.shots[1] = { ...current.shots[1], shotKind: 'video', keyframe: { enabled: true } }; return current }
   it('T1a 关键帧早已出图：批量只发主节点一次，关键帧 0 次', async () => {
     const current = videoPlan(); seed(current)
-    const main = addShot('shot-2'), key = addShot('shot-2', { storyboardKeyframe: true })
+    const main = addShot('shot-2', {}, 'video'), key = addShot('shot-2', { storyboardKeyframe: true })
     store().appendNodeRun(key.id, { id: 'key-run', status: 'success' }); store().addNodeResult(key.id, imageResult('key'))
     const keyResult = nodes().find(n => n.id === key.id)!.result?.id
     const release = holdAnchors(), batch = editor(current).runBatch()
@@ -141,7 +141,7 @@ describe('二-1 带关键帧的镜', () => {
   })
   it('T1b 关键帧没出过图：先关键帧、后主节点，各一次', async () => {
     const current = videoPlan(); seed(current)
-    const main = addShot('shot-2'), key = addShot('shot-2', { storyboardKeyframe: true })
+    const main = addShot('shot-2', {}, 'video'), key = addShot('shot-2', { storyboardKeyframe: true })
     useGenerationCanvasStore.setState(state => ({ edges: [...state.edges, { id: 'kf-edge', source: key.id, target: main.id } as never] }))
     const release = holdAnchors(), batch = editor(current).runBatch()
     await vi.waitFor(() => expect(calls.execute).toHaveBeenCalledTimes(1))
@@ -152,7 +152,7 @@ describe('二-1 带关键帧的镜', () => {
   })
   it('T1c 关键帧失败后整批再跑：关键帧重发，主节点也发', async () => {
     const current = videoPlan(); seed(current)
-    const main = addShot('shot-2'), key = addShot('shot-2', { storyboardKeyframe: true })
+    const main = addShot('shot-2', {}, 'video'), key = addShot('shot-2', { storyboardKeyframe: true })
     store().appendNodeRun(key.id, { id: 'key-failed', status: 'error' }); store().setNodeStatus(key.id, 'error', 'HTTP 500')
     const release = holdAnchors(), batch = editor(current).runBatch()
     await vi.waitFor(() => expect(calls.execute).toHaveBeenCalledTimes(1))
@@ -172,7 +172,7 @@ describe('二-1 带关键帧的镜', () => {
   })
   it('H-B 主节点失败 + 关键帧可找回：行进卡、卡上有它，然后被过滤（有没有提示）', async () => {
     const current = videoPlan(); seed(current)
-    const main = addShot('shot-2'), key = addShot('shot-2', { storyboardKeyframe: true })
+    const main = addShot('shot-2', {}, 'video'), key = addShot('shot-2', { storyboardKeyframe: true })
     store().appendNodeRun(main.id, { id: 'main-failed', status: 'error' }); store().setNodeStatus(main.id, 'error', 'HTTP 500')
     store().appendNodeRun(key.id, { id: 'key-rec', status: 'running', taskId: 'old' }); store().setNodeStatus(key.id, 'recoverable', 'late')
     const row = rowsOf(current).find(r => r.shot.shotId === 'shot-2')!
@@ -278,7 +278,7 @@ describe('二-4 全部被单独发过', () => {
     let batch: Promise<unknown>
     const ui = editor(current)
     if (viaAgent) {
-      const guard = createStoryboardActionGuard({ plan: current, designId: 'design', shotIds: current.shots.map(s => s.shotId!), readPlan: async () => readCurrentPlan(), writePlan: next => useWorkbenchStore.getState().setStoryboardPlan(next, 'doc', 'design') })
+      const guard = createStoryboardActionGuard({ plan: current, designId: 'design', shotIds: current.shots.map(s => s.shotId!), readPlan: async () => readCurrentPlan(), editPlan: edit => useWorkbenchStore.getState().editStoryboardPlan({ documentId: 'doc', designId: 'design' }, edit)?.plan ?? null })
       batch = runStoryboardBatch({ initiator: 'agent', documentId: 'doc', designId: 'design', plan: current, actionGuard: guard, assertCurrent: () => guard.assertCurrent(), assertAuthorCurrent: guard.assertAuthorCurrent }, rowsOf(current), undefined, onConsented)
     } else batch = runStoryboardAction({ projectId: 'project-a', documentId: 'doc', designId: 'design', plan: current, activeKeys: new Set(), onPendingChange: () => undefined, onStart: () => undefined, onFailure: (error: unknown) => { failures.push(String(error)) }, unavailable: (): never => { throw new Error('unavailable') }, shotIds: current.shots.map(s => s.shotId!), actionKey: 'table', action: context => runStoryboardBatch(context, rowsOf(current)) })
     await vi.waitFor(() => expect(calls.execute).toHaveBeenCalledTimes(1))
@@ -317,10 +317,16 @@ describe('二-5 过滤之后到入队之间的缝', () => {
     seed(current)
     const catalog = deferred(), upload = deferred()
     const model = { label: 'Seedance', value: 'seedance-2-5', vendor: 'kie', kind: 'video' as const }
-    vi.mocked(preloadModelOptions).mockResolvedValueOnce([]).mockResolvedValueOnce([model])
-    // Pause either before the batch reaches the last row, or inside that row's async projection.
-    if (pausedShot === 'shot-2') vi.mocked(listAvailableModelsForAgent).mockResolvedValueOnce([])
-    vi.mocked(listAvailableModelsForAgent).mockImplementationOnce(async () => { await catalog.promise; return [] })
+    // 报价也读一次目录；这里停的是点了确认之后、写回镜头节点的那一次。
+    useSpendConfirmStore.setState({ requestConfirm: async (request: never) => {
+      confirmCards.push(request)
+      vi.mocked(listAvailableModelsForAgent).mockClear()
+      vi.mocked(preloadModelOptions).mockResolvedValueOnce([]).mockResolvedValueOnce([model])
+      // Pause either before the batch reaches the last row, or inside that row's async projection.
+      if (pausedShot === 'shot-2') vi.mocked(listAvailableModelsForAgent).mockResolvedValueOnce([])
+      vi.mocked(listAvailableModelsForAgent).mockImplementationOnce(async () => { await catalog.promise; return [] })
+      return true
+    } } as never)
     calls.execute.mockImplementation(async (node: GenerationCanvasNode) => {
       if (node.meta?.shotId === 'shot-2') await upload.promise
       return imageRun(node.id)
@@ -332,7 +338,7 @@ describe('二-5 过滤之后到入队之间的缝', () => {
       const refreshed = readCurrentPlan()
       const reference = assetNode().result!.url
       expect(refreshed.shots[1].referenceBindings?.image_ref?.[0]?.url).toBe(reference)
-      const mode = modelLoaded ? resolveShotArchetypeMode(model, refreshed.shots[1].modeId)!.mode : null
+      const mode = modelLoaded ? resolveShotArchetypeMode(model, refreshed.shots[1])!.mode : null
       await new Promise(resolve => setTimeout(resolve, 0))
       click = editor(refreshed).clickRow('shot-2', mode)
       await vi.waitFor(() => expect(sends('shot-2')).toBe(1))
@@ -517,7 +523,7 @@ describe('A11 第二张卡', () => {
   })
   it('H-D3 Agent 发起的一镜整批：Agent 判据下有第二张卡（对照）', async () => {
     const current = plan(1); seed(current)
-    const guard = createStoryboardActionGuard({ plan: current, designId: 'design', shotIds: ['shot-1'], readPlan: async () => readCurrentPlan(), writePlan: next => useWorkbenchStore.getState().setStoryboardPlan(next, 'doc', 'design') })
+    const guard = createStoryboardActionGuard({ plan: current, designId: 'design', shotIds: ['shot-1'], readPlan: async () => readCurrentPlan(), editPlan: edit => useWorkbenchStore.getState().editStoryboardPlan({ documentId: 'doc', designId: 'design' }, edit)?.plan ?? null })
     const release = holdAnchors()
     const batch = runStoryboardBatch({ initiator: 'agent', documentId: 'doc', designId: 'design', plan: current, actionGuard: guard, assertCurrent: () => guard.assertCurrent(), assertAuthorCurrent: guard.assertAuthorCurrent }, rowsOf(current))
     await vi.waitFor(() => expect(calls.execute).toHaveBeenCalledTimes(1))

@@ -149,7 +149,7 @@
       "label": "参考行 · 画布点选钮（40×40 浅底方块，IconPointer 20px，无虚线）",
       "change": "restyle",
       "anchor": "未定",
-      "status": "implemented",
+      "status": "dropped",
       "states": [
         "hover",
         "selected",
@@ -158,12 +158,15 @@
         "zh-en",
         "dark"
       ],
-      "note": "「selected」= 点选进行中；disabled 见 B3i 模型不收参考图",
-      "assertions": ["board:ComposerB3/ref.tool.canvas-pick"]
+      "note": "2026-12-26 删：并进「+」，点开和打 @ 同一张列表，底下是「从画布点选」。去处：ref.tool.add；样子见 PromptReferenceTab 清单 tab.plus / tab.list。原注：「selected」= 点选进行中；disabled 见 B3i 模型不收参考图",
+      "userDecision": {
+        "quote": "照新的做",
+        "date": "2026-12-26"
+      }
     },
     {
       "id": "ref.tool.add",
-      "label": "参考行 · 「+」添加参考钮（40×40，点开菜单：上传 / 从素材库选）",
+      "label": "参考行 · 「+」添加参考钮（40×40，点开和打 @ 同一张列表：参考、画布、素材库，底下从画布点选 / 上传参考）",
       "change": "restyle",
       "anchor": "未定",
       "status": "implemented",
@@ -1785,9 +1788,9 @@
       "censusId": "REF-01",
       "function": "画布点选参考入口",
       "before": "56px 虚线方块；取可见主版本，视频海报不作为原始输入",
-      "after": "ref.tool.canvas-pick",
+      "after": "ref.tool.add",
       "landing": "drawn",
-      "afterNote": "样张已画：B3a/c/d/g/h；r2 §1：40×40 浅底方块；保留候选过滤和原媒体来源，仅按 B3r2 改入口外观。"
+      "afterNote": "2026-12-26 起并进「+」：列表底下「从画布点选」。原注：样张已画：B3a/c/d/g/h；r2 §1：40×40 浅底方块；保留候选过滤和原媒体来源，仅按 B3r2 改入口外观。"
     },
     {
       "censusId": "REF-02",

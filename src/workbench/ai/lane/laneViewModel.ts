@@ -35,7 +35,7 @@ import {
   laneToolMetaOf,
   laneToolTextOf,
 } from '../../../../electron/shared/agentLane/laneContracts'
-import type { LaneToolPublicFailure } from '../../../../electron/shared/agentLane/laneToolFailureEnvelope'
+import { handEditReason, type LaneToolPublicFailure } from '../../../../electron/shared/agentLane/laneToolFailureEnvelope'
 import type { AssistantFailureFacts } from './laneCommandFailure'
 import type { V4InterventionSource } from '../v4/agentPanelV4Intervention'
 import { resolveModelToolCapabilityId } from '../../../../electron/shared/agentCapabilities/modelFacingToolRegistry'
@@ -107,6 +107,7 @@ export interface LaneViewModelLabels {
    * `vocabularies-baseline.json:1449`）；而在这里换一句话，说的正是这一行实际发生的事。
    */
   answered: string
+  rereadAfterHandEdit: string
   /**
    * 技能 key → 用户在技能库里看到的那个名字。
    *
@@ -156,6 +157,8 @@ export interface LaneViewModel {
    * 而一个恒存在的「重试 0/4」会把「一切正常」说成「它在挣扎」。
    */
   retry?: string
+  /** 正在把前面的对话整理成要点。 */
+  compacting?: true
   /**
    * 有一张审批卡在等用户。**它不是流里的一行**——它住在 composer 上方那个介入槽里
    * （v4 定稿的积木 ⑤），所以它不进 `items`；进了就会在滚上去之后消失，而用户正等着答它。
@@ -196,10 +199,12 @@ function receiptFor(
   const args = toolCall.rawInput
   const status = toolCall.status ?? 'pending'
   const summary = labels.toolSummary(toolName, args)
+  const progress = status === 'in_progress' ? laneToolMetaOf(toolCall)?.progressNote : undefined
   return {
     toolCallId: toolCall.toolCallId,
     label: labels.toolLabel(toolName, args),
     ...(summary ? { summary: redactResidentSensitiveText(summary) } : {}),
+    ...(progress ? { progress: redactResidentSensitiveText(progress) } : {}),
     action: familyFor(toolName, args),
     // ACP 四态 → AI Elements 七态：pending / in_progress 落定之前不许写 output-available。
     status: waiting ? 'approval-requested' : status === 'in_progress' ? 'input-available' : 'input-streaming',
@@ -384,6 +389,10 @@ export function laneViewModel(
         ...(part.retryInputEntryId ? { retryInputEntryId: part.retryInputEntryId } : {}) })
       continue
     }
+    if (part.kind === 'tidied') {
+      push({ kind: 'tidied', text: redactResidentSensitiveText(part.text) })
+      continue
+    }
     if (part.kind === 'thinking') {
       push({ kind: 'thinking', label: labels.thinkingLabel, meta: '', text: part.text, streaming: part.streaming })
       continue
@@ -406,6 +415,12 @@ export function laneViewModel(
       const denial = denials.get(toolCall.toolCallId)
       const baseReceipt = receiptFor(part, labels, false)
       const { summary: _summary, ...withoutSummary } = baseReceipt
+      const refused = meta?.failure
+      if (isError && denial === undefined && refused && handEditReason(refused.code, refused.staleReason).staleReason) {
+        push({ kind: 'tool', receipt: { ...withoutSummary, status: 'output-error', rereadAfterHandEdit: true,
+          label: labels.rereadAfterHandEdit, trailing: '' } })
+        continue
+      }
       const text = laneToolTextOf(toolCall)
       const undone = meta?.nextAction?.undone
       let failureEnvelope = isError ? meta?.failure : undefined
@@ -458,6 +473,7 @@ export function laneViewModel(
     ...(projection.retry
       ? { retry: labels.retryLabel(projection.retry.attempt, projection.retry.maxAttempts) }
       : {}),
+    ...(projection.compacting ? { compacting: true } : {}),
     ...(projection.pending ? { pending: projection.pending } : {}),
     usage: {
       // 环的分子是「现在上下文里装了多少」，不是累计用量——累计会画出一个 300% 的环。
@@ -482,7 +498,9 @@ export function laneViewModel(
 
 /**
  * 流末尾要不要放那一行等待（「正在想 / 正在重试」+ 秒表）。秒表是那一行自带的：中间少放一帧，行就卸掉重挂、从 0 数。
+ * 整理前面对话的时候不放：输入框上面那一行已经在说它在做什么。
  */
-export function showsLaneWaitingRow(last: { kind: string } | undefined, view: { running: boolean; retry?: string }, awaitingUser: boolean): boolean {
-  return Boolean(view.retry) || (view.running && !awaitingUser && (!last || last.kind === 'user' || last.kind === 'error'))
+export function showsLaneWaitingRow(last: { kind: string } | undefined, view: { running: boolean; retry?: string; compacting?: true }, awaitingUser: boolean): boolean {
+  if (view.compacting) return false
+  return Boolean(view.retry) || (view.running && !awaitingUser && (!last || last.kind === 'user' || last.kind === 'error' || last.kind === 'tidied'))
 }

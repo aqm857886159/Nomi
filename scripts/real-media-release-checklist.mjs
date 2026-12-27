@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url'
 import { trackedFiles } from './lib/gitPaths.mjs'
 import { loadTypeScript, scanModuleReferences } from './lib/moduleReferences.mjs'
 import { OTHER_LANES } from './lib/testLanes.mjs'
-import { loadNightlyExclusions } from './nightly-walk-selection.mjs'
+import { nightlyWalkInventory } from './nightly-walk-selection.mjs'
 import { loadScenarios } from './perf-scenarios-lib.mjs'
 import { readRealMediaRegistry } from '../tests/ux/fixtures/realMedia.mjs'
 import { REHEARSAL_ENV, SPEND_OPT_IN_ENV } from '../tests/ux/_paidProviderKey.mjs'
@@ -24,7 +24,6 @@ const otherCode = /\.(?:sh|bash|ps1|py)$/
 const code = /\.[cm]?[jt]sx?$/
 const runner = /\.(?:paid|walk|probe|perf|e2e|record|test|node-test)\.[cm]?[jt]sx?$|-bench\.mjs$/
 const localInputs = ['IMPORT_REVEAL_OUT', 'NOMI_CANVAS_PERF_REAL_ASSET_DIR']
-const privateReason = /private (real-)?media|NOMI_REAL_MEDIA_DIR|external evidence directory with real media/i
 const infra = new Set([
   script, script.replace('.mjs', '.node-test.mjs'), 'tests/ux/fixtures/realMedia.mjs',
   'scripts/check-real-media-fixture.mjs', 'scripts/nightly-walk-selection.mjs', 'scripts/nightly-perf-smoke.mjs',
@@ -41,7 +40,7 @@ export async function readInputs() {
     files: new Map(sources.map(file => [file, read(file)])),
     registry: readRealMediaRegistry(), scenarios: loadScenarios(root), journeys: JOURNEYS,
     rehearsals: new Set(rehearsalTargets(sources.filter(file => /^tests\/ux\/[^/]+\.paid\.mjs$/.test(file)).map(file => path.posix.basename(file)))),
-    exclusions: loadNightlyExclusions(root), paidSkips: REHEARSAL_SKIPS,
+    nightly: new Set(nightlyWalkInventory({ root })), releaseWalks: Object.keys(RELEASE_WALKS), paidSkips: REHEARSAL_SKIPS,
     docs: read('docs/release-process.md'), scripts: JSON.parse(read('package.json')).scripts,
   }
 }
@@ -224,31 +223,25 @@ function entry(source, fact, { category, command, paid = false, build = true, ev
   }
 }
 
-// 仅适配特殊命令与证据，不枚举移交名单。取材要求须与源码扫描一致。
-function walkSpec(file) {
-  switch (file) {
-    case comparison:
-      return {
-        media: 'repository', machine: localMac + '（上一正式版与候选版各自隔离构建）',
-        command: 'node ' + file + ' --target-root "${TARGET_ROOT:?}" --commit "${COMMIT:?}" --output "${OUTPUT:?}" --locale "${LOCALE:?}"',
-        evidence: `取消设置 ${SPEND_OPT_IN_ENV}，两版各跑 zh-CN 和 en。源码与新证据目录均用绝对路径，填归档源码 40 位 SHA。核对 result.json 的版本、complete=true、起草四镜、五镜全成功、解除忙碌和零公网调用。按语言用 node ${comparator} 上版收据 候选收据 比较，缺证据或变差均红`,
-      }
-    case 'tests/ux/video-depth-real-task.walk.mjs':
-      return {
-        media: 'repository', machine: localMac + '（本机硬件 WebGPU）',
-        evidence: '联网下载 47 MB HuggingFace 权重，①–⑧ 全绿，目视 tests/ux/shots/video-depth-real-task/ 深度图，确认参考边可撤销且产物保留',
-      }
-    case 'tests/ux/browser-extract-real.rehearsal.walk.mjs':
-      return {
-        media: 'private', machine: crossPlatform,
-        evidence: '核对 rehearsal/report.json 和中英六张截图，取消与忙时零读图，确认后每种语言各请求本机夹具一次并入库一条',
-      }
-    case 'tests/ux/real-media-import.walk.mjs':
-      return {
-        media: 'private', machine: crossPlatform,
-        evidence: '保留标准输出 JSON，画布选文件、素材库上传、系统拖入均能解码并持久化 4K HEVC 和 PNG，MCP 导入 PNG 返回 assetId 和 url',
-      }
-  }
+// 夜跑跑不了、归发版清单跑的走查，只在这里列：连同它的命令、机器与证据。取材要求须与源码扫描一致。
+const RELEASE_WALKS = {
+  [comparison]: {
+    media: 'repository', machine: localMac + '（上一正式版与候选版各自隔离构建）',
+    command: 'node ' + comparison + ' --target-root "${TARGET_ROOT:?}" --commit "${COMMIT:?}" --output "${OUTPUT:?}" --locale "${LOCALE:?}"',
+    evidence: `取消设置 ${SPEND_OPT_IN_ENV}，两版各跑 zh-CN 和 en。源码与新证据目录均用绝对路径，填归档源码 40 位 SHA。核对 result.json 的版本、complete=true、起草四镜、五镜全成功、解除忙碌和零公网调用。按语言用 node ${comparator} 上版收据 候选收据 比较，缺证据或变差均红`,
+  },
+  'tests/ux/video-depth-real-task.walk.mjs': {
+    media: 'repository', machine: localMac + '（本机硬件 WebGPU）',
+    evidence: '联网下载 47 MB HuggingFace 权重，①–⑧ 全绿，目视 tests/ux/shots/video-depth-real-task/ 深度图，确认参考边可撤销且产物保留',
+  },
+  'tests/ux/browser-extract-real.rehearsal.walk.mjs': {
+    media: 'private', machine: crossPlatform,
+    evidence: '核对 rehearsal/report.json 和中英六张截图，取消与忙时零读图，确认后每种语言各请求本机夹具一次并入库一条',
+  },
+  'tests/ux/real-media-import.walk.mjs': {
+    media: 'private', machine: crossPlatform,
+    evidence: '保留标准输出 JSON，画布选文件、素材库上传、系统拖入均能解码并持久化 4K HEVC 和 PNG，MCP 导入 PNG 返回 assetId 和 url',
+  },
 }
 
 function commands(file, fact, input, problems, handedOff) {
@@ -259,12 +252,12 @@ function commands(file, fact, input, problems, handedOff) {
     result.push(entry(file, fact, { category, command, evidence, ...options }))
   const liveModel = file.endsWith('-real-model.walk.mjs')
   const rehearsal = file.endsWith('.rehearsal.walk.mjs')
-  const paid = !rehearsal && (file.endsWith('.paid.mjs') || liveModel || /live model credentials/.test(input.exclusions.get(file)?.reason ?? ''))
+  const paid = !rehearsal && (file.endsWith('.paid.mjs') || liveModel)
   const skip = input.paidSkips[path.posix.basename(file)]
-  const excluded = input.exclusions.get(file)
-  const routed = fact.registered || handedOff ||
-    privateReason.test(excluded?.reason ?? '') ||
-    skip?.env?.includes(input.registry.mediaEnvVar)
+  const nightly = input.nightly.has(file)
+  // 夜跑能收的那一类：tests/ux 顶层的走查。没进夜跑表的由发版机跑。
+  const ownWalk = /^tests\/ux\/[^/]+\.(walk|e2e)\.mjs$/.test(file)
+  const routed = fact.registered || skip?.env?.includes(input.registry.mediaEnvVar)
   if (file.endsWith(lane.suffix)) {
     if (!fact.requested && !fact.local) problems.push(file + ' 专用单测缺少取材调用')
     add('real-media-unit', 'pnpm run ' + lane.script + ' ' + file, '专用 Vitest 全部通过，保存用例输出', { build: false })
@@ -274,6 +267,10 @@ function commands(file, fact, input, problems, handedOff) {
     if (!id || !journey?.realMedia?.length || !/^[\w-]+$/.test(id) || journey.realMedia.some(asset => !fact.ids.has(asset))) problems.push(file + ' 未在 JOURNEYS 登记 realMedia 或 id')
     add('eval-journey', 'pnpm run eval:journey --only ' + id,
       '核对 real-media-cold-open.json 里程碑、output.jsonl 与 scores.json，整条通过', { paid: !!journey?.needsAgent })
+  } else if (file === 'evals/agent-editing/short-film.mjs') {
+    add('eval-rehearsal', node + ' --dry-run',
+      '保存标准输出 JSON，核对 mode=rehearsal、revision 为本次提交、samples 三条、probe.pairs 五档间隔。使用随仓素材和模拟回执，无上游请求和实扣，不能用来推断线上缓存命中率',
+      { mode: 'fixture', build: false })
   } else if (file === 'evals/agent-editing/run.mjs') {
     const smoke = ' --stage smoke --approval-mode request --single-cap-usd .38 --stage-cap-usd .50'
     add('eval-rehearsal', node + ' --dry-run',
@@ -309,7 +306,7 @@ function commands(file, fact, input, problems, handedOff) {
     add('perf-bench', node + args, '核对原始 JSON，采样完整且无失败项')
   } else if (file.endsWith('.walk.mjs') || file.endsWith('.e2e.mjs') || paid) {
     const category = paid ? 'ux-paid-live' : rehearsal ? 'ux-paid-rehearsal' : 'ux-walk'
-    const spec = handedOff && walkSpec(file)
+    const spec = handedOff && RELEASE_WALKS[file]
     if (spec) {
       add(category, spec.command ?? node, spec.evidence, { machine: spec.machine, paid })
       return result
@@ -348,22 +345,22 @@ function commands(file, fact, input, problems, handedOff) {
       add('perf-bench', command, evidence)
       return result
     }
-    add(category, command, evidence, { paid, machine: excluded && !fact.needsDir ? localMac : undefined })
+    add(category, command, evidence, { paid, machine: ownWalk && !nightly && !fact.needsDir ? localMac : undefined })
   } else {
     problems.push(file + ' 真素材入口未归类，需补运行方式与证据')
     return result
   }
-  if (fact.needsDir && !routed && !file.startsWith('evals/')) {
+  if (fact.needsDir && nightly) problems.push(file + ' 要私有素材，夜跑的机器上没有：从 tests/ux/nightly-walks.json 拿掉')
+  if (fact.needsDir && !ownWalk && !routed && !file.startsWith('evals/')) {
     problems.push(file + ' 私有素材未登记，需在素材 coverage 或对应运行车道声明')
   }
   return result
 }
 
 export function buildChecklist(input) {
-  const { registry, scripts, files, scenarios, journeys, exclusions, paidSkips } = input
+  const { registry, scripts, files, scenarios, journeys, releaseWalks, paidSkips } = input
   const problems = []
   const items = []
-  const releaseWalks = [...exclusions].filter(([, row]) => row.owner === 'release-checklist').map(([file]) => file)
   const sources = discover(input, releaseWalks, problems)
   for (const file of releaseWalks) {
     if (!file.endsWith('.walk.mjs') || !sources.has(file)) problems.push(file + ' 夜跑移交发版却未找到对应入口')
@@ -391,7 +388,6 @@ export function buildChecklist(input) {
   const requirePrivate = file => {
     if (!sources.get(file)?.needsDir) problems.push(file + ' 已声明私有素材却未找到对应入口')
   }
-  for (const [file, row] of exclusions) if (privateReason.test(row.reason)) requirePrivate(file)
   for (const [name, row] of Object.entries(paidSkips)) {
     if (row.env?.includes(registry.mediaEnvVar)) requirePrivate('tests/ux/' + name)
   }
@@ -429,7 +425,7 @@ export function checklistProblems(report) {
       problems.push(file + ' 夜跑移交必须对应一条发版清单项')
       continue
     }
-    const spec = walkSpec(file)
+    const spec = RELEASE_WALKS[file]
     if (!spec) continue
     const category = file.endsWith('.rehearsal.walk.mjs') ? 'ux-paid-rehearsal' : 'ux-walk'
     const fact = { ids: [], needsDir: spec.media === 'private' }

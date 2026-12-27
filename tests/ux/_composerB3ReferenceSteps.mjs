@@ -1,4 +1,4 @@
-// composer-b3-reference.paid.mjs（真付费，协调跑）与它的零花费演练 composer-b3-reference-paid.rehearsal.walk.mjs 共用的
+// composer-b3-reference.paid.mjs（真付费，协调跑）与它的零花费演练 composer-b3-reference.rehearsal.walk.mjs 共用的
 // 同一份步骤本体（照 _agentVideoLandingSteps.mjs 的分法：演练和真跑不抄第二份）。
 //
 // 要证的（2026-11-12 方式按输入现算，协调定的最小一幕）：**方式按输入现算 → 真上游收下 → 结果落回节点**，三处说的是同一种方式：

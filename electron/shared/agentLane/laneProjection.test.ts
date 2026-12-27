@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { laneToolMetaOf } from './laneContracts'
 import type { LaneSnapshot } from './laneSnapshotTypes'
 import { isContextOverflow, isRetryableAssistantError, type AssistantMessage } from '@earendil-works/pi-ai'
 import { projectLaneSnapshot, trimLaneProjectionForIpc, type LaneModelFacts } from './laneProjection'
@@ -121,7 +122,7 @@ describe('lane provider failure: transient / recovered', () => {
 describe('lane skill provenance', () => {
   /**
    * 技能是「这一轮按哪套方法做」的唯一开关，而它**已经**随消息落盘
-   * （`LaneInputMessage.context.skillKey`，pi 的自定义消息扩展）。这条钉的是「投影不许把它丢掉」：
+   * （`LaneInputMessage.details.skillKey`，pi 的自定义消息扩展）。这条钉的是「投影不许把它丢掉」：
    * 丢掉之后面板只能靠「当前选中的技能」去猜，而那会把今天选的技能追认到昨天那句话上。
    */
   function laneWith(messages: LaneSnapshot['transcript']): LaneSnapshot {
@@ -133,11 +134,9 @@ describe('lane skill provenance', () => {
     }
   }
 
-  // pi 的自定义消息（`role: 'nomi.input'`）在 `AgentMessage` 的公开 union 里没有分支，
-  // 所以这里整条 entry 一次性断言成 transcript 的元素类型——按字段去索引那个 union 取不到 `message`。
   const input = (seq: number, content: string, context: Record<string, unknown>): LaneSnapshot['transcript'][number] => ({
     id: `e${seq}`, parentId: null, seq, timestamp: seq, type: 'message',
-    message: { role: 'nomi.input', content, timestamp: seq, context },
+    message: { role: 'custom', customType: 'nomi.input', content, display: true, timestamp: seq, details: context },
   } as unknown as LaneSnapshot['transcript'][number])
 
   it('keeps queued targets out of the active transcript projection', () => {
@@ -145,8 +144,8 @@ describe('lane skill provenance', () => {
       sourceDocumentContentHash: 'h', targetKind: 'storyboard', requestId: 'request-a', plans: [] }
     const lane: LaneSnapshot = {
       ...laneWith([input(1, 'A', { storyboardTarget })]),
-      queues: [{ entryId: 'queued-b', kind: 'followUp', message: { role: 'nomi.input', content: 'B', timestamp: 2,
-        context: { approvalPolicy: { mode: 'request' }, storyboardTarget: { ...storyboardTarget, sourceDocumentId: 'b' } } } }] as unknown as LaneSnapshot['queues'],
+      queues: [{ entryId: 'queued-b', kind: 'followUp', message: { role: 'custom', customType: 'nomi.input', content: 'B', display: true, timestamp: 2,
+        details: { approvalPolicy: { mode: 'request' }, storyboardTarget: { ...storyboardTarget, sourceDocumentId: 'b' } } } }] as unknown as LaneSnapshot['queues'],
     }
     const projection = projectLaneSnapshot(lane, { pricing: 'unpriced', supportedThinkingLevels: ['off'] })
     expect(projection.parts).toHaveLength(1)
@@ -172,7 +171,7 @@ describe('lane user attachments', () => {
   })
   const input = (seq: number, content: string, context: Record<string, unknown>): LaneSnapshot['transcript'][number] => ({
     id: `e${seq}`, parentId: null, seq, timestamp: seq, type: 'message',
-    message: { role: 'nomi.input', content, timestamp: seq, context },
+    message: { role: 'custom', customType: 'nomi.input', content, display: true, timestamp: seq, details: context },
   } as unknown as LaneSnapshot['transcript'][number])
   const policy = { mode: 'request' }
   const facts = { pricing: 'unpriced' as const, supportedThinkingLevels: ['off' as const] }
@@ -254,7 +253,7 @@ describe('ACP ToolCall unified row contract (S4)', () => {
       tipId: 'r2',
       operation: {
         status: 'open',
-        runningTools: [{ toolCallId: 'c-running', toolName: 'read', args: { path: 'a.txt' }, startedAt: 2 }],
+        runningTools: [{ toolCallId: 'c-running', toolName: 'read', args: { path: 'a.txt' }, startedAt: 2, note: '在听 口播.mp4，约还要 40 秒' }],
       } as unknown as LaneSnapshot['operation'],
       queues: [],
       faulted: false,
@@ -300,6 +299,8 @@ describe('ACP ToolCall unified row contract (S4)', () => {
     expect(toolParts[3]!.toolCall._meta?.nomi).toMatchObject({
       resultEntryId: 'r2', resultEntrySeq: 3, failure: { code: 'tool_execution_failed' },
     })
+    // 进度只挂在还在跑的那一行上。
+    expect(toolParts.map((part) => laneToolMetaOf(part.toolCall)?.progressNote)).toEqual([undefined, '在听 口播.mp4，约还要 40 秒', undefined, undefined])
   })
 
   it('marks an orphan toolResult without a preceding toolCall as resultOnly in _meta.nomi', () => {

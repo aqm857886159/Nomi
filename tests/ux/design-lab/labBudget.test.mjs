@@ -17,18 +17,18 @@ describe('设计实验室时间预算', () => {
   })
 
   it('正常耗时判绿（main 上平时 6–9 分钟）', () => {
-    const verdict = judgeBudget([{ name: '类型检查', ms: 0.5 * MIN }, { name: '视觉基线', ms: 8 * MIN }])
+    const verdict = judgeBudget([{ name: '类型检查', ms: 0.5 * MIN }, { name: '画面对照', ms: 8 * MIN }])
     expect(verdict.ok).toBe(true)
-    expect(verdict.message).toContain('视觉基线：8.0 分')
+    expect(verdict.message).toContain('画面对照：8.0 分')
   })
 
   it('旧案：视觉 8 分 + 逐格孤字 31 分判红，点名孤字这一道和分钟数', () => {
-    const verdict = judgeBudget([{ name: '类型检查', ms: 0.5 * MIN }, { name: '视觉基线', ms: 8 * MIN }, { name: '短末行（逐格）', ms: 31 * MIN }])
+    const verdict = judgeBudget([{ name: '类型检查', ms: 0.5 * MIN }, { name: '画面对照', ms: 8 * MIN }, { name: '短末行（逐格）', ms: 31 * MIN }])
     expect(verdict.ok).toBe(false)
     expect(verdict.culprit).toBe('短末行（逐格）')
     expect(verdict.message).toContain('超在「短末行（逐格）」（这一道 31.0 分）')
     expect(verdict.message).toContain('预算 30.0 分')
-    expect(verdict.message).toContain('视觉基线：8.0 分')
+    expect(verdict.message).toContain('画面对照：8.0 分')
   })
 
   it('刚好等于预算不算超', () => {
@@ -46,7 +46,7 @@ describe('设计实验室时间预算', () => {
       onExceeded: (verdict) => { exceeded = verdict },
     })
     expect(timers[0].ms).toBe(LAB_BUDGET_MS)
-    stages.begin('视觉基线')
+    stages.begin('画面对照')
     clock = 8 * MIN
     stages.begin('短末行（逐格）')
     clock = 30 * MIN + 1
@@ -54,19 +54,19 @@ describe('设计实验室时间预算', () => {
     expect(exceeded.ok).toBe(false)
     expect(exceeded.culprit).toBe('短末行（逐格）')
     expect(exceeded.message).toContain('还在跑')
-    expect(exceeded.message).toContain('视觉基线：8.0 分')
+    expect(exceeded.message).toContain('画面对照：8.0 分')
   })
 
   it('正常收尾：各道记下耗时，报告判绿，定时器被撤', () => {
     let clock = 0
     let disposed = false
     const stages = createStageClock({ now: () => clock, setTimer: () => ({ unref() {} }), clearTimer: () => { disposed = true } })
-    stages.begin('视觉基线')
+    stages.begin('画面对照')
     clock = 7 * MIN
     stages.end()
     stages.dispose()
     expect(stages.report().ok).toBe(true)
-    expect(stages.report().message).toContain('视觉基线：7.0 分')
+    expect(stages.report().message).toContain('画面对照：7.0 分')
     expect(disposed).toBe(true)
   })
 })

@@ -1,0 +1,51 @@
+{
+  "aliasBoundInput": null,
+  "alsoCovers": null,
+  "contractId": "generation.context.read",
+  "description": "Read connected models: modes, allowed parameter values and reference slots. Before picking a model or setting in add_shots, add_anchors or update_shots. Cannot connect providers (start_model_setup). Never invent a model name. Read-only.",
+  "effect": "read",
+  "effectGroups": null,
+  "examples": [
+    {
+      "arguments": {
+        "kind": "video"
+      },
+      "when": "Which models can make video:"
+    }
+  ],
+  "execution": {
+    "timeoutMs": 30000
+  },
+  "internalGroup": "models",
+  "mcpTransportFields": null,
+  "name": "list_models",
+  "nextAction": "none",
+  "profileReason": "mcpHandwrittenTransport",
+  "profiles": [
+    "internal"
+  ],
+  "promptGuidelines": [
+    "Read before you write: use only IDs read in this conversation."
+  ],
+  "promptSnippet": "Read connected models: modes, allowed parameter values and reference slots.",
+  "publishedJsonSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "kind": {
+        "description": "Only models that produce this kind of media.",
+        "enum": [
+          "image",
+          "video",
+          "audio"
+        ],
+        "type": "string"
+      },
+      "model": {
+        "description": "Full model name (id@vendor) to inspect in full.",
+        "pattern": "\\S",
+        "type": "string"
+      }
+    },
+    "type": "object"
+  }
+}

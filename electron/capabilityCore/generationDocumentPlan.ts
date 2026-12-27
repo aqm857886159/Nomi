@@ -2,6 +2,7 @@
 //
 // 文稿来源的分镜方案只有一个家：渲染层项目记录里的 `storyboardDesign`（和用户手建的那种同一份）。
 // 主进程是**唯一铸方案 id 的地方**（方案 id = 草稿 id），所有文稿方案的落盘、补镜、呈现与批量改镜都在本模块收口。
+import type { Basis, EditReader } from '../shared/agentCapabilities/seenWrite';
 import { z } from 'zod';
 import { BoundedCache } from '../shared/boundedCache';
 import { generationResolveInputSchema } from '../shared/agentCapabilities/generation';
@@ -21,7 +22,7 @@ import { storyboardSubjectFromCandidate } from '../shared/storyboard/storyboardS
 import { GenerationOperationNotFoundError } from '../productionRun/productionRunErrors';
 import type { DocumentRowReceipt } from '../shared/agentLane/draftCanvasLanding';
 import type { DraftSettingReceipt } from './generationAuthoredSettings';
-import { resolveShotParams } from '../shared/storyboard/storyboardShotScope';
+import { landedSeconds, resolveShotParams, shotModeControls } from '../shared/storyboard/storyboardShotScope';
 import { catalogRowFor } from './modelAdmissionSchema';
 import { documentReceipt, refuseIfStoryboardRejected, STORYBOARD_RENDERER_TIMEOUT_MS, type RequestRenderer, type ResolveUrl } from './generationDocumentPlanPatch';
 import type { GenerationOperationDraftShot } from './mcpGenerationMultiShot';
@@ -123,7 +124,7 @@ function projectDocumentPlan<TOp extends DocumentAuthoringOperation>(reply: unkn
   const { plan, durationSeconds } = snapshot.data;
   const candidate = (subject: PlanAnchor | PlanShot) => {
     const { modelKey: modelId, modelVendor: providerId, modeId } = subject;
-    const variant = { modelId, variantId: undefined };
+    const variant = { modelId, variantId: subject.variantId };
     const row = providerId && modelId ? catalogRowFor(providerId, modelId) : undefined;
     const archetype = resolveModelArchetype({ modelKey: modelId, modelAlias: row?.modelAlias ?? null, vendorKey: providerId, meta: row?.meta }, { variant });
     const variantId = archetype ? resolveArchetypeVariant(archetype, variant)?.id : undefined;
@@ -133,7 +134,8 @@ function projectDocumentPlan<TOp extends DocumentAuthoringOperation>(reply: unkn
       prompt: 'description' in subject ? subject.description : subject.prompt,
       parameters: 'description' in subject ? subject.params ?? {} : {
         ...resolveShotParams(plan, subject),
-        ...(subject.shotKind !== 'image' && subject.durationSec > 0 ? { duration: subject.durationSec } : {}),
+        ...(subject.shotKind !== 'image' && subject.durationSec > 0
+          ? { duration: landedSeconds(shotModeControls({ ...subject, meta: row?.meta }), subject.durationSec) } : {}),
       },
     };
   };
@@ -171,7 +173,7 @@ function projectDocumentPlan<TOp extends DocumentAuthoringOperation>(reply: unkn
 
 async function extendStoryboardDesign<TOp extends DocumentAuthoringOperation>(
   request: RequestRenderer,
-  input: { projectId: string; documentId: string; designId: string; subjects: ReadonlyArray<PlanAnchor | PlanShot> },
+  input: { projectId: string; documentId: string; designId: string; subjects: ReadonlyArray<PlanAnchor | PlanShot>; seen?: Basis },
   current: TOp,
 ) {
   const reply = await request('storyboard.extend-design', input, STORYBOARD_RENDERER_TIMEOUT_MS) as
@@ -190,7 +192,7 @@ async function extendStoryboardDesign<TOp extends DocumentAuthoringOperation>(
 
 async function upsertStoryboardDesign(
   request: RequestRenderer,
-  input: { projectId: string; documentId: string; designId: string; plan: StoryboardPlan; initiator: 'user' | 'agent' },
+  input: { projectId: string; documentId: string; designId: string; plan: StoryboardPlan; initiator: 'user' | 'agent'; seen?: Basis },
 ): Promise<DocumentRowReceipt> {
   const reply = await request('storyboard.upsert-design', input, STORYBOARD_RENDERER_TIMEOUT_MS) as
     { status?: unknown; designId?: unknown } | null;
@@ -363,6 +365,7 @@ export function createDocumentPlanAuthoring(deps: { requestRenderer?: RequestRen
       shots: readonly GenerationOperationDraftShot[],
       target: GenerationInvocationContext['storyboardTarget'],
       turnId?: string,
+      reader?: EditReader,
     ): Promise<StoryboardSavedFact | undefined> {
       const key = requestKey(projectId, source, target, turnId);
       if (!source) {
@@ -372,18 +375,21 @@ export function createDocumentPlanAuthoring(deps: { requestRenderer?: RequestRen
       const request = renderer();
       const plan = storyboardPlanFromDraftSubjects(shots, projectId, deps.resolveStoryboardReferenceUrl);
       const initiator = target?.openResult ? 'user' : 'agent';
-      const receipt = await upsertStoryboardDesign(request, { projectId, documentId: source.documentId, designId, plan, initiator });
+      const documentId = source.documentId;
+      const receipt = await upsertStoryboardDesign(request, { projectId, documentId, designId, plan, initiator,
+        ...(reader ? { seen: reader.capture([['plan', documentId, designId]]) } : {}) });
       if (key) planOfRequest.set(key, designId);
       return { ...storyboardSavedFact(designId, plan, initiator === 'user'), ...receipt };
     },
 
-    extendDocumentPlan<TOp extends DocumentAuthoringOperation>(current: TOp, shots: readonly GenerationOperationDraftShot[]) {
+    extendDocumentPlan<TOp extends DocumentAuthoringOperation>(current: TOp, shots: readonly GenerationOperationDraftShot[], reader?: EditReader) {
       const { projectId, sourceDocumentId: documentId, operationId: designId } = current;
       if (!documentId) throw new Error('storyboard_document_required');
       return extendStoryboardDesign(renderer(), {
         projectId,
         documentId,
         designId,
+        ...(reader ? { seen: reader.capture([]) } : {}),
         subjects: storyboardSubjectsFromDrafts(shots, projectId, deps.resolveStoryboardReferenceUrl),
       }, current);
     },

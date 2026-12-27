@@ -28,38 +28,29 @@
 | **某个设计到底落地没有** | 设计落地对账由维护者私下维护（2026-09-28 起不在公开仓库），找协调会话 |
 | **用户当时到底怎么说的（原话 / 截图 / 原始调研）** | 原始资料由维护者私下维护（2026-09-28 起不在公开仓库），找协调会话 |
 | **某个功能的方案/执行计划** | [`plan/`](plan/) → 先读 [`plan/INDEX.md`](plan/INDEX.md)（按主题分组的查找表）|
-| **跨阶段总纲 / master plan** | [`superpowers/plans/`](superpowers/plans/) → 先读 [Nomi 统一 Agent 总体方案](superpowers/plans/2026-08-24-unified-agent-master-plan.md) |
+| **跨阶段总纲 / master plan** | [`superpowers/plans/`](superpowers/plans/) |
 | **每个子系统现在真正跑的是什么**（防止把三个月前的方案当现状） | [`ARCHITECTURE-NOW.md`](ARCHITECTURE-NOW.md) |
 | **术语表：同一个东西的多个叫法（搜不到时先查这里）** | [`GLOSSARY.md`](GLOSSARY.md) |
 | **已拍板但还没交付的，都欠着什么** | `pnpm run ledger:brief` 看一行摘要（每轮 L0 hook 也会自动顶出来）；`pnpm run gen:ledger` 生成本地 `DELIVERY-LEDGER.md`——**本地视图、不进 git**（它含全局计数，commit 了两个分支会永远抢它）|
 | **设计系统 / token / 组件规范** | [`design/`](design/) → 核心是 `design/nomi-design-system.md`（任何 UI 改动前必读）|
 | **2026-10-08 已拍板的四份设计（列表视图 / 自动引用 / 画布拉环与空节点 / 应用内更新提醒）接手索引** | [`design/2026-10-08-approved-designs.md`](design/2026-10-08-approved-designs.md) → 用户原话、拍板结果、样张分支、实现进度 |
-| **「设计一个页面」的完整流程（可搬到别的产品复用）** | [`design/page-design-process.md`](design/page-design-process.md) → 七道闸 + 每道闸防的真实事故 + 可复制的模板/门岗/断言 |
-| **说一句话触发的设计流程技能（七闸）** | `.claude/skills/nomi-design-flow/SKILL.md`（技能）；[`design/nomi-design-flow-howto.md`](design/nomi-design-flow-howto.md)（使用指南）|
-| **找参考的设计画布源（4 块画板 + 布局）** | [`design/2026-09-07-find-reference-canvas/README.md`](design/2026-09-07-find-reference-canvas/README.md) → 改画布从这里重新生成，别手改发布产物 |
-| **借结构：把一条跑量片子变成我自己的分镜（第二张任务卡·设计中）** | [`design/2026-09-08-borrow-structure-design.md`](design/2026-09-08-borrow-structure-design.md) → 闸①摸出的三个断点、四件产物、10 步砍到 7 步；接的是既有拆解链路的空参考槽 |
-| **找参考的真机走查报告（真 key / 真 Electron，抓到 5 个问题）** | [`qa/2026-09-08-find-reference-walkthrough.md`](qa/2026-09-08-find-reference-walkthrough.md) → 走通了什么、两个 P0（素材库一大片时的共存 / 切平台不换结果）、我自己犯的两个「猜锚点」错误 |
-| **找参考：跨平台素材检索 connector（TikHub 抖音/小红书/TikTok 广告库）** | [`plan/2026-09-07-find-reference-connector.md`](plan/2026-09-07-find-reference-connector.md) → 四列表、每平台归一、媒体直链处理、402/429 错误分类修正、诚实边界；设计见 [`design/2026-09-07-find-reference-design.md`](design/2026-09-07-find-reference-design.md) |
+| **把 Nomi 做页面的办法搬到别的产品**（在 Nomi 里画界面看下一行） | [`design/page-design-process.md`](design/page-design-process.md) → 七道闸 + 每道闸防的真实事故 + 可复制的模板/门岗/断言 |
+| **要画界面，从哪开始** | [`engineering/design-pipeline.md`](engineering/design-pipeline.md) → 先写给谁用、放进真页面画、怎么算过、清单；外部来源与常见问题见 [`design/nomi-design-flow-howto.md`](design/nomi-design-flow-howto.md) |
+| **找参考：跨平台素材检索 connector（TikHub 抖音/小红书/TikTok 广告库）** | [`plan/2026-09-07-find-reference-connector.md`](plan/2026-09-07-find-reference-connector.md) → 四列表、每平台归一、媒体直链处理、402/429 错误分类修正、诚实边界 |
 | **界面为什么越长越杂 · 减法设计（新面三件产物 + 图标语义门岗；三件产物 2026-11-14 起不再强制，并进设计卡 ★1）** | [`plan/2026-09-07-subtractive-design-process.md`](plan/2026-09-07-subtractive-design-process.md) → 诊断出的两个洞、四件落地、`check:icon-semantics` 判据与三条刻意排除 |
 | **按钮该说话还是该画图标（三档 + 文案硬约束 + 门岗）** | [`plan/2026-09-10-button-icon-rule-gate.md`](plan/2026-09-10-button-icon-rule-gate.md) → 规则落在设计系统 §1.8、动作规范词落在 [`GLOSSARY.md`](GLOSSARY.md)；一手规范摘录（Apple HIG / Material 3 / NN/g，含一处真实分歧）见 [`research/2026-09-10-button-icon-rule/prior-art.md`](research/2026-09-10-button-icon-rule/prior-art.md) |
-| **修之前先数门：一份状态到底有几个写/读入口** | [`plan/2026-09-11-door-map-rule.md`](plan/2026-09-11-door-map-rule.md) → 规则落在 R21.3（合同 `doors`/`door_reduction`）+ R27（派工两段式）；工具 `node scripts/door-map.mjs <符号或文件>`，门表校验在 `check:root-cause-contracts`（原 `check:door-map` 已并入）；全仓七个核心状态的门普查见 [`audit/2026-09-11-door-census.md`](audit/2026-09-11-door-census.md) |
-| **UI 样张（HTML mockup）** | [`mockups/`](mockups/) ｜ 旧版 [`ui-designs/`](ui-designs/) |
+| **修之前先数门：一份状态到底有几个写/读入口** | [`plan/2026-09-11-door-map-rule.md`](plan/2026-09-11-door-map-rule.md) → 规则见 R27（派工两段式）；工具 `node scripts/door-map.mjs <符号或文件>`；全仓七个核心状态的门普查见 [`audit/2026-09-11-door-census.md`](audit/2026-09-11-door-census.md) |
 | **代码健康 / 周期审计 / 问题分级** | [`audit/`](audit/) |
 | **某版本改了什么** | [`release-notes/`](release-notes/) |
-| **会话之间的交接（冷启动接手）** | [`handoff/`](handoff/) ｜ plan 里 `*-handoff.md` / `*-HANDOFF.md` 也是交接 |
-| **工作流方法论（如何走查/E2E/自主测试）** | [`workflow/`](workflow/) |
 | **多智能体编排（如何派工/收货/接力多个 Codex/Opus 执行体）** | [`engineering/agent-orchestration-playbook.md`](engineering/agent-orchestration-playbook.md)（CLAUDE.md R27 的 L2 详解）|
 | **工作模式（流水线、Codex 规矩 / 质量画像 / 任务书模板 / 交付账本）** | [`engineering/execution-modes.md`](engineering/execution-modes.md) + [`engineering/codex/rules.md`](engineering/codex/rules.md) + [`engineering/codex/quality-profile.md`](engineering/codex/quality-profile.md) + [`engineering/codex/templates/`](engineering/codex/templates/) + [`engineering/codex/delivery-ledger.jsonl`](engineering/codex/delivery-ledger.jsonl) |
 | **做一次调研（模板 / 必查的信息面 / 自媒体来源怎么抓）** | [`research/TEMPLATE.md`](research/TEMPLATE.md) + [`engineering/agent-orchestration-playbook.md`](engineering/agent-orchestration-playbook.md) §15；TikHub 接口契约在 [`research/tikhub-api-notes.md`](research/tikhub-api-notes.md) |
 | **全方位学习竞品 / 每 3 天复查产品与营销** | [`research/competitive/README.md`](research/competitive/README.md) → 产出与对标名单都在私有仓（公开仓不放竞品内容），本文件只指路；技能 [`nomi-competitive-radar`](../agent-skills/nomi-competitive-radar/SKILL.md) |
-| **当前哪些战线在途 / 哪些文件面被占道（动共享面前必查必登）** | [`engineering/active-lanes.md`](engineering/active-lanes.md) |
+| **现在还有谁在改这几个文件** | `node scripts/open-work.mjs <路径>` 当场算，不用登记；派工和开请求时自动附上 |
 | **Agent 运行时切换前的回放影子夜跑（怎么跑 / 报告在哪 / 7 天绿从哪天起算）** | [`engineering/agent-lane-replay-shadow.md`](engineering/agent-lane-replay-shadow.md) |
 | **本仓踩过的坑（走查假绿 / CI 红绿判读 / 分支合并 / 平台故障 / 产品判断）** | [`lessons/INDEX.md`](lessons/INDEX.md) — 按触发场景查，别通读 |
-| **模型接入实测产物（mapping/试验记录）** | [`onboarding-trials/`](onboarding-trials/) → 见其 `README.md` |
-| **QA / 测试记录** | [`qa/`](qa/) |
 | **架构定义** | [`architecture/`](architecture/) ｜ Agent Harness 架构在 `plan/2026-06-09-agent-harness-architecture.md` |
-| **产品定位 / 营销 / 媒体素材** | [`product/`](product/) ｜ [`marketing/`](marketing/) ｜ [`media/`](media/) |
-| **历史归档（已过时，仅留痕）** | [`archive/`](archive/) |
+| **媒体素材** | [`media/`](media/) |
 
 ## 目录一览
 

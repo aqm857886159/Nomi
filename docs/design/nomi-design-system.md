@@ -20,7 +20,7 @@
 ### 设计阶段（开始画图前）
 
 1. 通读 §1 设计原则、§2 Tokens、§3 组件库索引
-2. **画图前先过四条确定性筛子（`docs/engineering/design-pipeline.md` 第 1 步，2026-11-29 用户拍板）**：熟悉性收敛（一致只是保底、比现状更好才是目标）、删冗余与解释性废话、图标盲测确定性、组件几何 100% 走系统——有唯一解的直接算完，只把无唯一解的偏好留给用户选。**要加/挪任何控件 → 过 §1.5 控件层级规则（强制）**：判它是 L1 常驻还是 L2/L3/L4，
+2. **画图前先走 `docs/engineering/design-pipeline.md` 第 1 步**：先写给谁用，图放进真页面画；怎么画、怎么算过只写在那里。**要加/挪任何控件 → 过 §1.5 控件层级规则（强制）**：判它是 L1 常驻还是 L2/L3/L4，
    查这个面的常驻预算还够不够，确认这个动作**在别处是不是已经有家了**（一功能一个家）。
    跳过这一步 = 又给某个面加一个平铺按钮。
    **只要画的东西会随数据变多、变长、变窄（图片数、名字、文案、列表）→ 再过「会被数据撑开的地方」一节**：先数最大值，每处画空 / 常见 / 最大 / 最长文字四种，并写进边界表。
@@ -987,7 +987,7 @@ mark 是 **28×28 viewBox 的圆角方块**：深色底（`oklch(0.22 0.01 80)` 
 
 共同 owner：`src/workbench/generationCanvas/nodes/NodeLabelRow.tsx`。镜头编号与标题继承标签行的 `text-caption`（12px 可读下限），使用 `font-normal text-nomi-ink-60`，淡化靠次级墨色；单行高 28px，底边在节点上沿外 6px，长内容截断。标签随节点移动和缩放；缩放低于 40% 隐藏整行，20% 全景不逆向放大占邻图。
 
-`FloatingToolbarShell` 的底边在节点上沿外 40px，严格位于标签行上方；菜单向上展开，不跨标签行或媒体。动作选中时出现，常驻信息不得另在媒体内设置定位。自动化证据：`tests/ux/node-label-outside.e2e.mjs`（空、图、视频、选择、缩放、放大预览）。
+`FloatingToolbarShell` 的底边在节点上沿外 40px，严格位于标签行上方；菜单向上展开，不跨标签行或媒体。动作选中时出现，常驻信息不得另在媒体内设置定位。自动化证据：`src/workbench/generationCanvas/nodes/canvasLabelLayout.test.tsx`。
 
 ### 4.2 `CategoryItem` 图标系统
 
@@ -1332,6 +1332,7 @@ showUndoToast({ message, onUndo, isUndoable, watchUndoable })
 | 中英互译提示词（选中段或整段，原地替换）| `IconLanguage` | 生成节点浮框 B 簇 `NodePromptTranslator`，在「优化」左边。词典里没有现成的：`IconWorld` 读成「联网/公开」、`IconAbc`/`IconLetterCase` 读成「大小写/字体」——「文/A」双字形是各家翻译按钮的通用图形，遮住文字也说得出是翻译 |
 | 模型是谁家的（模型菜单每行 + 底栏模型格）| **品牌图标，不是 Tabler**：`@lobehub/icons-static-svg`（MIT）单色 svg，一张「模型家族 → 图标」表（`src/config/modelFamilyIcons.ts`），表里没有的显示名字首字母方块；组件里不按供应商 / 模型名分支 | 模型菜单行（28px 方块，`NomiIdentityIcon` `size="lg"`）与底栏模型格（同一枚 sm / md，底栏挤时参数格先让、模型名最后让、图标永不让）。**只认档案里写明的家族**——自定义模型不借别家的脸；单色图标暗色下反相。品牌图是「身份」不是「动作」，不进 `check:icon-semantics` 词典，也不能拿来当按钮图标（2026-11-14，样张 K6）|
 | 你的项目和素材留在本机、这次操作不动它（一句保证，放在动作前的说明行里）| `IconShieldCheck` | 应用内更新弹窗 `UpdateDialog` 的「项目和素材都在你电脑上，更新只换 Nomi 本身」那一行（2026-10-09）。词典里没有现成的：`IconLock` 已是「自动化与权限 / 受限」的语义，在这里会读成「被锁住」；`IconFolder` 读成「文件夹入口」而不是「保证」；`IconCircleCheck` 只表状态完成，不表保护。|
+| 定稿（这一张 / 这一镜锁定不再改）| `IconLock` | 分镜表、列表、节点菜单和下载菜单都用这一把锁，由 `threeSurfacesParity.goal.test.tsx` 守；取消定稿用 `IconLockOpen` 或打勾态（原写在出图流程里，2026-12-26 挪来） |
 | 剪辑（取视频的一段，拖入点 / 出点）| `IconCut` | 视频节点浮条「剪辑」钮（样张 `video-node-next`，2026-10-09 待拍板）。与剪辑节点「分割片段」同一把刀：都是在时间轴上切 |
 | 裁掉播放头一侧（时间轴工具条「向左裁剪 / 向右裁剪」两颗）| `IconBoxAlignRight`（向左裁剪）/ `IconBoxAlignLeft`（向右裁剪） | `TimelineToolbar.tsx`（2026-12-24）。图形画的是裁完留下的那一半。词典里没有现成的：`IconCut`、`IconScissors` 是「切开」，两半都留着 |
 | 拆解（把一条视频按镜头分开）| `IconLayoutRows` | 视频节点浮条「拆解▾」及其「按镜头拆」项（同上样张）。取分镜分类图标（§7 shots）：拆出来的产物就是分镜，不再用剪刀，免得和「剪辑」并排两把剪刀；创作区选区浮条「拆成镜头」（2026-11-12 用户拍板样张 B，替掉读作「视频」的胶片 `IconMovie`，钮挪到「AI 编辑」右边，不和图片 / 视频排在「生成」组里） |
@@ -1343,7 +1344,6 @@ showUndoToast({ message, onUndo, isUndoable, watchUndoable })
 | 生成方式：全能参考（图 / 视频 / 音频一起参考）| `IconStack2` | 同上。叠层 = 好几样东西一起放进去；和编组 / 图层用的同一个图形，那几处说的也是「一摞东西」，不冲突 |
 | 图层分离（一张图拆成底图 + 透明图层）| `IconStack2` | 图片节点浮条「改图 ▾」里「图层分离」一项、派生节点生成框的那一格、拆完节点下方的「N 层」状态行（板 `2026-11-26-layer-split`，裁定 C-E8：三处同一个图形）。叠层 = 拆出来的一摞层，和画板图层说的是同一件事。和视频方式菜单「全能参考」同图形：两处一个在图片节点、一个在视频节点，不同时出现在同一个菜单里，读法都是「一摞东西」，不另选 |
 | 让 AI / 系统替你自动选择 | `IconSparkles` | 模型菜单的自动选：`AgentPanelV4ModelPopover` 图片/视频默认首行「自动选 / Auto」，2026-12-13 定，取代与「定位」冲突的 `IconFocus2`；同词义复用见 `StoryboardPlanStrategyPanel`、`CustomCallEditor` |
-| 在提示词里引用参考（`@` 触发）| `IconAt` | 生成节点浮框 B 簇常驻 `@` 引用按钮 `NodeMentionTools`（`NodePromptToolCluster.tsx`，板 `PromptAutoReference` `mention.trigger`，2026-12-23）。词典里没有现成的：`IconLink` 已用于一键连线、`IconFocus2` 用于画布定位；`@` 字形与键入的触发符一致，遮住文字也一眼认得出是引用参考 |
 
 ### 选图规则
 
@@ -1413,7 +1413,7 @@ showUndoToast({ message, onUndo, isUndoable, watchUndoable })
 - **文本编辑类**：文本/数字 input、textarea、contenteditable（空值/true/plaintext-only）鼠标与键盘聚焦一致，不出外圈 outline。已有边框改为 `var(--nomi-ink-40)`（深一档灰线，非强调色），不加宽、不改布局；组合输入的直接容器、以及富文本编辑器最近的 `.border` 容器通过 `:has(文本控件:focus)` 同步高亮已有边框（嵌套编辑器只高亮最近一层），保留整体形状。无边框编辑器保留插入光标，不强行添加卡片外框。错误态（aria-invalid/data-error）保留错误边框；只读字段仍可聚焦复制。
 - **非文本类**：button/link/select/summary、非文本 input 及自定义可聚焦元素的 `:focus-visible` 用 `2px solid var(--nomi-focus)` + `outline-offset:2px`；鼠标点击不画环。`--nomi-focus` 为深色（ink）派生 token（浅色 70%、深色 85%；2026-10-10 用户拍板去蓝色描边，焦点环不再用强调色）。
 
-**纪律**：不要在组件单独加 `focus:outline-none` 或另一份焦点环/外扩阴影；新增控件由基础边界接管。组合输入复用现有边框，不给内部 textarea 再造矩形。回归运行 `node tests/ux/focus-indication.e2e.mjs`；真实 Electron 另查鼠标/Tab 与四个主要页面截图。
+**纪律**：不要在组件单独加 `focus:outline-none` 或另一份焦点环/外扩阴影；新增控件由基础边界接管。组合输入复用现有边框，不给内部 textarea 再造矩形。回归运行 `node tests/ux/focus-indication.walk.mjs`；真实 Electron 另查鼠标/Tab 与四个主要页面截图。
 
 ### 描边颜色（用户 2026-10-10 拍板：蓝色描边不需要，都删掉）
 

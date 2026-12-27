@@ -4,7 +4,7 @@
 //   pnpm run perf:scenarios -- --id <id> --runs 7   只跑一个 / 改次数（不许少于 5）
 //   pnpm run perf:scenarios -- --list               只列登记表，不跑
 //   pnpm run perf:scenarios -- --smoke --id <id>    1 次冒烟，验证脚本跑得通（不判预算、不许写基线）
-//   pnpm run perf:scenarios -- --update-baseline [--noisy]   把这次的数字写回基线（只许协调或验收线用；--noisy = 跑的时候别的线在忙）
+//   pnpm run perf:scenarios -- --update-baseline [--noisy]   把这次的数字写回基线（谁写的场景谁量，数字贴进 PR；机器忙会自动标 noisy，自己不报忙的量具才要手加 --noisy）
 //   pnpm run perf:scenarios -- --measure-only --out <文件>    只量不写（每个 ≥5 次、对照预算；不要求已有基线、也不写基线）：另一台机器（Mac 线）交数字用
 //   --out <文件>                                    另存一份 JSON 报告（夜跑用）
 // 量具全是现有的（Playwright + CDP + PerformanceObserver，见 scripts/perf-scenarios-drivers.mjs 的 DRIVERS），这里只负责调、读、比。
@@ -14,15 +14,23 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { parseArgs } from 'node:util'
 
 import { sourceIdentity } from './package-build-stamp.mjs'
 import { parseSmokeRetries, runSmokeWithRetry } from './nightly-perf-smoke.mjs'
 import { DRIVERS, MIN_RUNS, SCENARIO_DIR, currentPerfMachine, judge, loadScenarios, summarizeRuns, validateScenarios } from './perf-scenarios-lib.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const args = process.argv.slice(2)
-const argValue = (name) => { const index = args.indexOf(name); return index >= 0 ? args[index + 1] : undefined }
-const has = (name) => args.includes(name)
+// 不认识的参数、缺取值的参数都停在这里：以前敲个 --help 会把整套场景跑起来。
+const text = { type: 'string' }, flag = { type: 'boolean' }
+let options
+try {
+  options = parseArgs({ args: process.argv.slice(2).filter((arg) => arg !== '--'), options: {
+    id: text, runs: text, out: text, 'smoke-retries': text, list: flag, smoke: flag, 'update-baseline': flag, 'measure-only': flag, noisy: flag,
+  } }).values
+} catch (error) { console.error(`✖ ${error.message}\n用法见 scripts/perf-scenarios.mjs 开头`); process.exit(2) }
+const argValue = (name) => options[name.slice(2)]
+const has = (name) => options[name.slice(2)] !== undefined
 
 const entries = loadScenarios(repoRoot)
 // 结构门岗要求基线齐全。运行时即使缺基线或机器串，仍可实测并判预算。
@@ -48,12 +56,7 @@ const smoke = has('--smoke')
 const updateBaseline = has('--update-baseline')
 const runs = smoke ? 1 : Number(argValue('--runs') || MIN_RUNS)
 let smokeRetries = 0
-try {
-  if (has('--smoke-retries') && (argValue('--smoke-retries') === undefined || argValue('--smoke-retries').startsWith('--'))) {
-    throw new Error('--smoke-retries 缺少取值（只允许 0 或 1）')
-  }
-  smokeRetries = parseSmokeRetries(argValue('--smoke-retries'), smoke)
-} catch (error) { console.error(`✖ ${error.message}`); process.exit(2) }
+try { smokeRetries = parseSmokeRetries(argValue('--smoke-retries'), smoke) } catch (error) { console.error(`✖ ${error.message}`); process.exit(2) }
 if (smoke && updateBaseline) { console.error('✖ --smoke 只验证脚本跑得通，不能写基线'); process.exit(1) }
 if (has('--measure-only') && updateBaseline) { console.error('✖ --measure-only 只量不写，不能和 --update-baseline 一起用'); process.exit(1) }
 if (!Number.isInteger(runs) || runs < (smoke ? 1 : MIN_RUNS)) { console.error(`✖ 每个场景至少跑 ${MIN_RUNS} 次取中位数和 p95（要冒烟请用 --smoke）`); process.exit(1) }
@@ -80,20 +83,25 @@ for (const scenario of picked) {
       fs.rmSync(resultPath, { force: true })
       console.log(`\n▶ ${scenario.id}（${scenario.feature}；规模 ${scenario.scale}；${runs} 次${attemptNumber > 1 ? `；重试 #${attemptNumber - 1}` : ''}）`)
       const run = spawnSync(process.execPath, driver.buildArgs(scenario.script, scenario.args, { runs, label }), { cwd: repoRoot, stdio: 'inherit', env: process.env })
-      let values = {}
+      let values = {}, noisy = false
       if (run.status === 0 && fs.existsSync(resultPath)) {
-        try { values = driver.readRuns(JSON.parse(fs.readFileSync(resultPath, 'utf8')), scenario) } catch (error) { console.error(`  读结果失败：${error.message}`) }
+        try {
+          const payload = JSON.parse(fs.readFileSync(resultPath, 'utf8'))
+          // 冒烟不判预算，忙的时候也一样。
+          values = driver.readRuns(payload, smoke ? { ...scenario, budget: Infinity } : scenario)
+          noisy = driver.isNoisy?.(payload) ?? false
+        } catch (error) { console.error(`  读结果失败：${error.message}`) }
       } else console.error(`  量具退出码 ${run.status}，结果文件${fs.existsSync(resultPath) ? '在' : '不在'}`)
       fs.rmSync(resultPath, { force: true })
       const stats = Object.fromEntries(scenario.metrics.map((metric) => [metric, summarizeRuns(values[metric] ?? [])]))
       const primary = stats[scenario.metrics[0]]
-      return { ok: run.status === 0 && Boolean(primary.runs), values, stats, primary }
+      return { ok: run.status === 0 && Boolean(primary.runs), values, stats, primary, noisy }
     },
     onRetry: (n) => console.warn(`[smoke-retry] ${scenario.id} 第 ${n} 次未采到数据，执行唯一 1 次自动重试`),
   })
-  const { values, stats, primary, attempts } = outcome
+  const { values, stats, primary, noisy, attempts } = outcome
   const verdict = smoke ? { status: primary.runs ? 'smoke-ok' : 'no-data', note: attempts > 1 ? `冒烟：不判预算（第 ${attempts} 次通过/结束）` : '冒烟：不判预算' } : judge(scenario, primary, machine)
-  report.results.push({ id: scenario.id, machine, metrics: stats, samples: values, budget: scenario.budget, baseline: scenario.baseline, verdict, ...(smoke ? { smokeAttempts: attempts } : {}) })
+  report.results.push({ id: scenario.id, machine, metrics: stats, samples: values, ...(noisy ? { noisy } : {}), budget: scenario.budget, baseline: scenario.baseline, verdict, ...(smoke ? { smokeAttempts: attempts } : {}) })
 }
 
 console.log(`\n机器：${machine}　提交：${report.commit}`)
@@ -111,12 +119,13 @@ if (updateBaseline) {
     const primary = result.metrics[Object.keys(result.metrics)[0]]
     if (!primary.runs || primary.runs < MIN_RUNS) { console.error(`✖ ${result.id} 采样不足 ${MIN_RUNS} 次，不写基线`); process.exitCode = 1; continue }
     if (!result.machine) { console.error(`✖ ${result.id} 缺机器信息，不写基线`); process.exitCode = 1; continue }
+    const noisy = result.noisy || has('--noisy')
     const file = path.join(repoRoot, SCENARIO_DIR, `${result.id}.json`)
     const data = JSON.parse(fs.readFileSync(file, 'utf8'))
     delete data.measurement
-    data.baseline = { median: primary.median, p95: primary.p95, runs: primary.runs, machine: result.machine, date: report.date, commit: report.commit, ...(has('--noisy') ? { noisy: true } : {}) }
+    data.baseline = { median: primary.median, p95: primary.p95, runs: primary.runs, machine: result.machine, date: report.date, commit: report.commit, ...(noisy ? { noisy: true } : {}) }
     fs.writeFileSync(file, `${JSON.stringify(data, null, 2)}\n`)
-    console.log(`已写基线：${path.relative(repoRoot, file)}${has('--noisy') ? '（标了 noisy）' : ''}`)
+    console.log(`已写基线：${path.relative(repoRoot, file)}${noisy ? '（标了 noisy）' : ''}`)
   }
 }
 const outFile = argValue('--out')

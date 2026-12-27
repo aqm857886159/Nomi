@@ -1,4 +1,6 @@
-import React from 'react'
+// @vitest-environment jsdom
+import React, { act } from 'react'
+import { createRoot } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { isAssetGridActivationKey } from './assetLibraryUsage'
@@ -54,6 +56,31 @@ describe('AssetGridCell selection tick', () => {
     React.createElement(TooltipProvider, null, React.createElement(AssetGridCell, { asset, compact: true, selectable: true, ...props })),
   )
 
+  it.each([true, false])('keeps Enter and Space on the selection toggle (compact=%s)', (compact) => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    const host = document.createElement('div')
+    const root = createRoot(host)
+    const onSelect = vi.fn()
+    const onToggleSelect = vi.fn()
+    try {
+      act(() => root.render(React.createElement(TooltipProvider, null,
+        React.createElement(AssetGridCell, { asset, compact, selectable: true, onSelect, onToggleSelect }))))
+      const toggle = host.querySelector<HTMLButtonElement>('[data-asset-select-toggle]')!
+      for (const key of ['Enter', ' ']) {
+        const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
+        expect(toggle.dispatchEvent(event)).toBe(true)
+      }
+      toggle.click()
+      expect(onToggleSelect).toHaveBeenCalledWith(asset)
+      expect(onSelect).not.toHaveBeenCalled()
+      host.querySelector('[role="button"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+      expect(onSelect).toHaveBeenCalledOnce()
+    } finally {
+      act(() => root.unmount())
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('有多选开关时，对勾是一颗可按的按钮（aria-pressed 反映是否选中）', () => {
     const html = render({ selected: true, onToggleSelect: () => undefined })
     expect(html).toContain('data-asset-select-toggle="hero.png"')
@@ -64,5 +91,23 @@ describe('AssetGridCell selection tick', () => {
   it('没有多选开关时，对勾只是状态标记', () => {
     const html = render({ selected: true })
     expect(html).not.toContain('data-asset-select-toggle')
+  })
+})
+
+describe('素材卡片的镜名和媒体标识', () => {
+  it.each([true, false])('compact=%s 时显示镜名和版本，视频只保留播放三角', compact => {
+    const asset: AssetRef = {
+      id: 'movie', kind: 'video', name: 'video-123.mp4', source: 'project',
+      renderUrl: 'nomi-local://asset/p/assets/generated/video-123.mp4', thumbUrl: 'poster.jpg',
+      origin: { source: 'project', projectId: 'p', relativePath: 'assets/generated/video-123.mp4' },
+    }
+    const title = 'Shot 04 · A long shot title that will not fit in a narrow drawer'
+    const caption = { title, version: 'Version 3', full: `${title} · Version 3` }
+    const html = renderToStaticMarkup(React.createElement(TooltipProvider, null,
+      React.createElement(AssetGridCell, { asset, compact, caption, onSelect: () => undefined })))
+    expect(html).toContain(`aria-label="${caption.full}"`)
+    expect(html).toContain('>Version 3</span>')
+    expect(html).not.toContain('assetLibrary.video')
+    expect(html.match(/<svg\b/g)).toHaveLength(1)
   })
 })

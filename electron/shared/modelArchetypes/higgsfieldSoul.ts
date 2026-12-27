@@ -25,7 +25,7 @@ const SHARED_PARAMS: ModelParameterControl[] = [
   { key: "batch_size", label: "出图张数", type: "select", options: [1, 4].map((value) => ({ value, label: String(value) })), defaultValue: 1 },
   { key: "enhance_prompt", label: "自动润色提示词", type: "boolean", options: [], defaultValue: true },
   // 校验器原话 "Input should be greater than or equal to 1" —— 下界是 1，不是 0。
-  { key: "seed", label: "种子", type: "number", options: [], min: 1, max: 1000000 },
+  { key: "seed", label: "种子", type: "number", options: [], min: 1, max: 1000000, placeholder: "随机" },
 ];
 
 // ⚠️ 故意不暴露 style_id / style_strength（Soul 2 有这两个字段）：style_id 是 UUID，

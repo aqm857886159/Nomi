@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { findModelOptionByIdentifier } from '../../../config/modelOptionResolvers'
 import type { ModelOption } from '../../../config/models'
+import { translateModelDisplayText } from '../../../i18n/modelDisplayText'
 import { IconX } from '../../../vendor/tablerIcons'
 import { modelOptionDisplayLabel, modelProviderLabel } from '../../common/useDedupedModelSelect'
 import { modeDisplayLabel } from '../../creation/storyboard/shotRow/shotReferenceCells'
@@ -31,7 +32,7 @@ function overrideLabels(shot: PlanShot, node: GenerationCanvasNode, options: rea
   const kind = shot.shotKind === 'image' ? 'image' : 'video'
   const catalog = options.filter(option => !option.kind || option.kind === kind)
   const option = vendor ? findModelOptionByIdentifier(catalog, modelKey, vendor) : null
-  const mode = resolveShotArchetypeMode(option, modeId)?.mode
+  const { archetype, mode } = resolveShotArchetypeMode(option, { modeId, variantId: identity('variantId') }) ?? {}
   const meta = {
     ...node.meta, modelKey, modelVendor: vendor,
     archetype: { ...(node.meta?.archetype as object), modeId },
@@ -50,6 +51,10 @@ function overrideLabels(shot: PlanShot, node: GenerationCanvasNode, options: rea
     }
     if (field === 'modelVendor') return resolvedLabel(modelProviderLabel({ option, vendor }), vendor)
     if (field === 'modeId') return mode && mode.id === modeId ? resolvedLabel(modeDisplayLabel(mode), modeId) : null
+    if (field === 'variantId') {
+      const variant = archetype?.variants?.find(candidate => candidate.id === identity('variantId'))
+      return variant ? resolvedLabel(translateModelDisplayText(variant.label), variant.id) : null
+    }
 
     const control = controls.find(candidate => field === `params.${candidate.key}`)
     if (!control) return null

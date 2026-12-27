@@ -8,7 +8,6 @@ import { NodeHoverTimelineHandle } from './NodeFloatingToolbar'
 import { useNodeDragResize } from './useNodeDragResize'
 import { NodeResizeHandles } from './render/CardCommon'
 import { cn } from '../../../utils/cn'
-import { NodeVideoSessionProvider } from './NodeVideoSession'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { useCanvasNodeActions } from '../reactFlow/generationFlowNodeContext'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
@@ -26,6 +25,7 @@ import { getNodeResizeBounds, resolveNodeVisualSize } from './nodeSizing'
 import { NodeDerivedCopyBadge } from './NodeDerivedCopyBadge'
 import { NodeLabelRow } from './NodeLabelRow'
 import { NodeLayerSplitStatus } from './NodeLayerSplitStatus'
+import { NodeLastFrameStatus } from './NodeLastFrameStatus'
 import { NodeShotLabel } from '../../generation/list/CanvasListLinks'
 import { NodeInlineImageTitle } from './NodeImagePreviewActions'
 import { hasEmptyCardLabel } from './render/emptyCardLabel'
@@ -149,11 +149,12 @@ function BaseGenerationNodeImpl({
     >
       {feedback ? <p role="status" className="absolute inset-x-0 bottom-0 z-[15] m-0 bg-nomi-paper px-2 py-1 text-caption text-nomi-ink-60">{feedback}</p> : null}
       <NodeLabelRow reserveTimelineHandle={showHoverTimelineHandle && !(selected && !isMultiSelectActive)}>
-        <NodeShotLabel node={node} canvas>
+        <NodeShotLabel node={node} canvas editable={!readOnly}>
           {(!isCardKind && !isTextKind) || hasEmptyCardLabel({ isCardKind, isTextKind, hasResult, contentJson: node.contentJson })
             ? <NodeInlineImageTitle nodeId={node.id} value={node.title || ''} readOnly={readOnly} />
             : null}
         </NodeShotLabel>
+        <NodeLastFrameStatus node={node} inTitleRow />
       </NodeLabelRow>
       <div data-node-inline-status className="pointer-events-none absolute inset-x-0 bottom-[calc(100%+40px)] z-[4] flex h-7 items-center gap-2 [&_[data-generation-message]]:truncate [&_[data-generation-status]]:bg-nomi-paper/90">
         <div className={cn('contents pointer-events-auto', (outsideRowsHidden || labelCovered) && 'invisible')}>
@@ -196,9 +197,7 @@ function BaseGenerationNodeImpl({
 }
 
 const BaseGenerationNode = React.memo(
-  (props: BaseGenerationNodeProps) => props.node.result?.type === 'video'
-    ? <NodeVideoSessionProvider key={`${props.node.id}:${props.node.result?.url}`} node={props.node} writable={!props.readOnly}><BaseGenerationNodeImpl {...props} /></NodeVideoSessionProvider>
-    : <BaseGenerationNodeImpl {...props} />,
+  BaseGenerationNodeImpl,
   (prev, next) =>
     prev.node === next.node &&
     prev.selected === next.selected &&

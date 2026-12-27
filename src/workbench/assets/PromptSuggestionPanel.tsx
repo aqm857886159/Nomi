@@ -9,7 +9,8 @@ import { BodyPortal, WorkbenchButton, ICON_TIERS, useFloatingOutsideDismiss } fr
 import { cn } from '../../utils/cn'
 import { useEditorValue } from '../common/useNomiRichTextEditor'
 import { SkillMedia } from '../skillLibrary/SkillMedia'
-import { CanvasMentionFooter, MentionContent, MentionUpload, type MentionSuggestionItem } from './AssetMentionSuggestionList'
+import { CanvasMentionFooter, MentionContent, MentionUpload } from './AssetMentionSuggestionList'
+import { mentionLabel, type MentionSuggestionItem } from './mentionSuggestionItem'
 import { selectAssetMention } from './AssetMentionSuggestion'
 import type { PromptEditorProps } from './PromptEditor'
 import { activeSuggestion, AgentSuggestionContext, dismissSuggestion, selectSlashRow, type PromptSlashRow, type SuggestionKeys } from './promptSuggestionMenu'
@@ -108,7 +109,7 @@ export const PromptSuggestionList = React.forwardRef<SuggestionKeys, ListProps>(
   React.useImperativeHandle(ref, () => ({
     onKeyDown(event) {
       if (!selected) return true
-      if (event.key === 'Enter') onSelect(selected)
+      if (event.key === 'Enter' || event.key === 'Tab') onSelect(selected)
       else {
         setPointerLeft(false)
         const step = event.key === 'ArrowDown' ? 1 : -1
@@ -227,14 +228,15 @@ function FloatingList({ editor, listRef, match, mentionSearch, mentionUpload, on
   const canvas = slashMenu?.host === 'canvas' ? slashMenu : null
   const rows = char === '/' ? canvas?.rows(query) ?? [] :
     (mentions ?? []).map(item => ({
-      id: item.key, name: item.label, desc: '', section: t(item.groupLabelKey ?? GROUP_LABEL_KEY[item.group]), mention: item,
+      id: item.key, name: mentionLabel(item), desc: '', section: t(item.groupLabelKey ?? GROUP_LABEL_KEY[item.group]), mention: item,
     }))
   const select = (row: Row) => {
     if (canvas && !row.mention) return selectSlashRow(editor, match, canvas, row, mentionReferences ?? [])
     if (editor.isDestroyed || !editor.isEditable || editor.view.composing) return
     const live = activeSuggestion(editor.state)
     if (live?.char !== char || live.range.from !== range.from || live.text !== match.text) return
-    if (row.mention) selectAssetMention(editor, range, row.mention, onMentionSelect?.(row.mention) ?? null)
+    const { mention } = row
+    if (mention) selectAssetMention(editor, range, mention, () => onMentionSelect?.(mention) ?? null)
   }
   return <BodyPortal>
     <div {...getFloatingProps()} ref={refs.setFloating} style={floatingStyles} className="nodrag nopan nowheel z-popover"

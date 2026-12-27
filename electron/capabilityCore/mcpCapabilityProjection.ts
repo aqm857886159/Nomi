@@ -3,8 +3,8 @@ import { z, type ZodTypeAny } from "zod";
 import { toRuntimeJsonSchema, toStandardModelSchema } from "../shared/agentCapabilities/modelVisibleJsonSchema";
 
 import type { CapabilityContract } from "../shared/agentCapabilities/capabilityContract";
-import { CANVAS_READ_CAPABILITY } from "../shared/agentCapabilities/canvasRead";
-import { CANVAS_WRITE_CAPABILITY, canvasWriteResultSchema, canvasWriteSemanticInputSchema } from "../shared/agentCapabilities/canvasWrite";
+import { CANVAS_READ_CAPABILITY, MAX_CANVAS_TEXT_NODE_CHARACTERS } from "../shared/agentCapabilities/canvasRead";
+import { CANVAS_WRITE_CAPABILITY, canvasWriteResultSchema, canvasWriteSemanticInputSchema, nodeWriteResultSchema } from "../shared/agentCapabilities/canvasWrite";
 import { flattenDiscriminatedUnion, operationRequirements } from "../shared/agentCapabilities/flatModelInput";
 import { CANVAS_DELETE_CAPABILITY, canvasDeletePiInputSchema, canvasDeleteSemanticInputSchema, canvasDeleteResultSchema } from "../shared/agentCapabilities/canvasDelete";
 import { DOCUMENT_READ_CAPABILITY, documentReadResultSchema } from "../shared/agentCapabilities/documentRead";
@@ -245,9 +245,12 @@ const exportJobMcpInput = contractModelSchema("inspect_export_job", exportReadPi
   .extend({ ...leaseField, operation: z.enum(["status", "verify"]) }).strict();
 // Retain full paths on nested Zod issues at runtime. Flatten only for publication.
 const timelineEditMcpInput = timelineEditInput(timelineEditPlanSchema);
+// tools/list 字节有只减不增的上限：只把字段名再说一遍的说明不发给外部客户端。带单位、取值、先后关系的都留着。
+export const TIMELINE_EDIT_NAME_ONLY_NOTES: ReadonlySet<unknown> = new Set(["Target", "Start", "End", "Text", "Text zoom", "Typeface",
+  "Mix patch", "View patch", "Silence", "Caption preset ID", "Text color override (#RRGGBB)"]);
 const timelineEditTransportSchema = transportSchemaFromZod(
   flattenDiscriminatedUnion(timelineEditInput(timelineEditPlanModelSchema), { name: "nomi_timeline_edit", discriminatorDescription: "Action" }),
-  { label: "timelineEdit", modelVisible: false },
+  { label: "timelineEdit", modelVisible: false, omitNotes: TIMELINE_EDIT_NAME_ONLY_NOTES },
 );
 const exportJobTransportSchema = transportSchemaFromZod(exportJobMcpInput, { label: "exportJob", modelVisible: false });
 
@@ -417,7 +420,14 @@ export const CANVAS_EDIT_MCP_ADAPTER: McpCapabilityAdapter = Object.freeze({
     operation: "create_canvas_nodes", summary: "Add text",
     nodes: [{ clientId: "n", kind: "text", title: "Intro", prompt: "Rain" }],
   } }),
-  outputSchema: canvasWriteResultSchema,
+  outputSchema: z.union([
+    ...canvasWriteResultSchema.options,
+    nodeWriteResultSchema.extend({
+      operation: z.literal("set_node_text"),
+      replacedText: z.string().min(1).max(MAX_CANVAS_TEXT_NODE_CHARACTERS),
+      replacedTextTruncated: z.literal(true).optional(),
+    }),
+  ]),
   parseCall(args) {
     const { leaseHandle, projectId, ...semanticArgs } = canvasEditMcpInput.parse(args);
     const semanticInput = canvasWriteSemanticInputSchema.parse(semanticArgs);
@@ -485,9 +495,12 @@ const MODEL_REMOVE_MCP_ADAPTER: McpCapabilityAdapter = derivedAdapter(MODEL_ONBO
   outputSchema: z.unknown(),
 });
 
-const TRANSCRIPT_READ_MCP_ADAPTER: McpCapabilityAdapter = derivedAdapter(TRANSCRIPT_READ_CAPABILITY, {
-  authority: { kind: "project_session", requiredScope: TRANSCRIPT_READ_CAPABILITY.requiredScope },
-  port: { kind: "asset", access: "read" },
+const TRANSCRIPT_READ_MCP_ADAPTER: McpCapabilityAdapter = Object.freeze({
+  ...derivedAdapter(TRANSCRIPT_READ_CAPABILITY, {
+    authority: { kind: "project_session", requiredScope: TRANSCRIPT_READ_CAPABILITY.requiredScope },
+    port: { kind: "asset", access: "read" },
+  }),
+  operationGuidance: JSON.stringify({ leaseHandle: "…", ...TRANSCRIPT_READ_CAPABILITY.inputSchema.parse({ operation: "find_transcript", query: "hi" }) }),
 });
 
 const MCP_SAFE_ADAPTERS = new Set<McpCapabilityAdapter>([

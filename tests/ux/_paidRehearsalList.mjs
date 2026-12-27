@@ -10,6 +10,11 @@ export function rehearsalTargets(files, exceptions = PAID_WALKS_WITHOUT_OPEN_PAI
   return files.filter((file) => file.endsWith('.paid.mjs') && !excluded.has(file)).sort()
 }
 
+/** 夜里已经有同名演练走查（X.paid.mjs ↔ X.rehearsal.walk.mjs，步骤同一份）的付费脚本：演练走查走得更完整，夜里不再演练第二遍。 */
+export function rehearsedByWalk(file, nightlyWalks) {
+  return nightlyWalks.includes(`tests/ux/${file.replace(/\.paid\.mjs$/, '.rehearsal.walk.mjs')}`)
+}
+
 /** 日志 → 一句原因：最后一句 [rehearsal]，没有就最后一句像错误的行。 */
 export function reasonFromLog(text) {
   const lines = String(text).split('\n').map((line) => line.trim()).filter(Boolean)
@@ -74,12 +79,9 @@ export const KNOWN_RED = Object.freeze({})
  * 走不到后面的媒体创建）的脚本。它们不算过、也不算坏：单列、点名，夜间按名单判。只在它们能走到创建请求了（例如替身学会答对话）才删。
  */
 export const BRAIN_ONLY = Object.freeze({
-  'agent-permission-two-tiers.paid.mjs': 'Agent 开口的第一条是 chat/completions，替身答不了对话，走不到媒体创建',
   'agent-queued-shots.paid.mjs': 'Agent 开口的第一条是 chat/completions，替身答不了对话，走不到媒体创建',
-  'agent-shot-scope-real.paid.mjs': 'Agent 开口的第一条是 chat/completions，替身答不了对话，走不到媒体创建',
   'agent-spend-per-shot-real.paid.mjs': 'Agent 开口的第一条是 chat/completions，替身答不了对话，走不到媒体创建',
   'agent-spend-real-image.paid.mjs': 'Agent 开口的第一条是 chat/completions，替身答不了对话，走不到媒体创建',
-  'agent-video-landing.paid.mjs': 'Agent 开口的第一条是 chat/completions，替身答不了对话，走不到媒体创建',
   'production-shot-claim.paid.mjs': 'Agent 开口的第一条是 chat/completions，替身答不了对话，走不到媒体创建',
 })
 

@@ -1,0 +1,85 @@
+{
+  "aliasBoundInput": null,
+  "alsoCovers": null,
+  "contractId": "model.onboarding.remove",
+  "description": "Propose deletion in Nomi. The user wants to delete specific models or an entire connection. To tidy the picker, hide models with show_provider_models. Use management.vendorKey and management.modelKey from nomi_read target=models. Copy fingerprint to ifUnchanged. target=\"models\" requires nonempty modelKeys and keeps the connection and key. target=\"connection\" deletes the entire connection, all models and any saved key. Nothing is deleted if Nomi is closed or the user cancels or declines. The user always sees a confirmation card first, in every approval mode; once applied it cannot be undone by Nomi.",
+  "effect": "irreversible",
+  "effectGroups": null,
+  "examples": [
+    {
+      "arguments": {
+        "ifUnchanged": "models-7f3a",
+        "modelKeys": [
+          "demo"
+        ],
+        "target": "models",
+        "vendorKey": "relay"
+      },
+      "when": "Keep the connection and key:"
+    },
+    {
+      "arguments": {
+        "ifUnchanged": "models-7f3a",
+        "target": "connection",
+        "vendorKey": "relay"
+      },
+      "when": "Delete the entire connection and saved key:"
+    }
+  ],
+  "execution": {
+    "timeoutMs": 60000
+  },
+  "internalGroup": null,
+  "mcpTransportFields": null,
+  "name": "remove_model_provider",
+  "nextAction": "user_sees_confirm_card",
+  "profileReason": "headlessHost",
+  "profiles": [
+    "mcp"
+  ],
+  "promptGuidelines": [
+    "Use nomi_read target=models. target=models needs nonempty modelKeys. target=connection deletes all models and key.",
+    "Nomi asks in-app. No deletion if closed, cancelled or declined."
+  ],
+  "promptSnippet": "Propose deletion in Nomi.",
+  "publishedJsonSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "ifUnchanged": {
+        "description": "[for models, connection] Required. fingerprint.\nmaxLength=200.",
+        "pattern": "\\S",
+        "type": "string"
+      },
+      "modelKeys": {
+        "description": "[for models] Required. modelId[]",
+        "items": {
+          "description": "maxLength=160.",
+          "pattern": "\\S",
+          "type": "string"
+        },
+        "maxItems": 200,
+        "minItems": 1,
+        "type": "array"
+      },
+      "target": {
+        "description": "Scope.",
+        "enum": [
+          "models",
+          "connection"
+        ],
+        "type": "string"
+      },
+      "vendorKey": {
+        "description": "[for models, connection] Required. vendor.\nmaxLength=160.",
+        "pattern": "\\S",
+        "type": "string"
+      }
+    },
+    "required": [
+      "target",
+      "vendorKey",
+      "ifUnchanged"
+    ],
+    "type": "object"
+  }
+}

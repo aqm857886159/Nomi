@@ -43,7 +43,7 @@ export { LaneDomainFailure }
  * 一个 `LaneToolFailureShape`，两个投影。
  */
 export type LaneToolOutcome =
-  | { ok: true; text: string; images?: readonly { type: 'image'; mimeType: string; data: string }[]; details?: unknown; nextAction?: LaneToolNextAction }
+  | { ok: true; text: string; observed?: import('../shared/agentCapabilities/seenWrite').Observation; images?: readonly { type: 'image'; mimeType: string; data: string }[]; details?: unknown; nextAction?: LaneToolNextAction }
   | { ok: false; failure: LaneToolFailureShape }
 
 /**
@@ -58,6 +58,8 @@ export type LaneToolOutcome =
 export type LaneToolExecutionContext = {
   toolCallId: string
   signal: AbortSignal
+  /** 跑得久的工具给创作者报一句进度；对话里那一行原地换字。 */
+  onProgress?: (note: string) => void
   /**
    * 这次调用**真的**是怎么过闸的（`laneApprovalGate.decisionFor`）。写回执时读它。
    *
@@ -217,6 +219,12 @@ export interface OpenLaneOptions {
   tools: readonly LaneToolDescriptor[]
   /** Domain ports prepare before confirmation, then persist the accepted authority in the lane. */
   toolLifecycle?: {
+    /** The conversation and actual provider-bound tool responses, after compaction and clipping. */
+    modelInput?(
+      sessionId: string,
+      messages: readonly { role: string; toolCallId?: string; content?: unknown }[],
+      captureSelection?: boolean,
+    ): void | Promise<{ text: string; attached(): (() => void) | undefined } | void>
     prepare(call: RuntimeToolCall, signal: AbortSignal): Promise<void>
     /**
      * 闸放行之后、工具执行之前。它跑在 `before_tool` 里，所以**不计入工具超时**——需要等用户的那一步
@@ -254,7 +262,7 @@ export interface OpenLaneOptions {
    */
   watchdog?: { firstTokenMs?: number; idleMs?: number }
   /** 一个回合最多几次模型请求。**缺省不设**（见 `LANE_MAX_MODEL_REQUESTS` 的注释）；设了才拦。 */
-  limits?: { maxModelRequests?: number; contextTokenBudget?: number }
+  limits?: { maxModelRequests?: number }
   /**
    * 每一次工具失败（入参被拒、执行失败、被熔断拦下）报给宿主一次——桌面装配层拿它发匿名遥测。
    * 只有工具名、码、第几次、是否已拦下：**不带入参、不带正文、不带用户文字**。

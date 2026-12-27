@@ -105,6 +105,26 @@ describe('ProjectLibraryPage source filter visibility and card action placement'
     vi.unstubAllGlobals()
   })
 
+  it('paints the portrait backdrop from the one visible frame and drops it on source changes', () => {
+    state.projects = [makeProject('portrait', { thumbnail: 'portrait.jpg' })]
+    renderPage()
+    const card = container.querySelector('[data-project-id="portrait"]')!
+    const image = card.querySelector('img')!
+    const backdrop = card.querySelector('canvas')!
+    const drawImage = vi.fn()
+    Object.defineProperties(image, { naturalWidth: { value: 540 }, naturalHeight: { value: 960 } })
+    Object.defineProperty(backdrop, 'getContext', { value: () => ({ drawImage }) })
+    act(() => { image.dispatchEvent(new Event('load')) })
+    expect(image.classList.contains('object-contain')).toBe(true)
+    expect(drawImage).toHaveBeenCalledWith(image, 0, expect.any(Number), backdrop.width, expect.any(Number))
+    expect(drawImage.mock.calls[0][2]).toBeLessThan(0)
+    state.projects = [makeProject('portrait', { coverVideoUrl: 'first.mp4' })]
+    renderPage()
+    expect(card.querySelector('canvas')).not.toBe(backdrop)
+    expect(card.querySelectorAll('video')).toHaveLength(1)
+    expect(card.querySelector('video')?.classList.contains('object-contain')).toBe(true)
+  })
+
   it('focuses the projects tab for a canvas deep link without opening an arbitrary project', () => {
     state.projects = [makeProject('local-1', { name: 'Alpha' })]
     renderPage()
@@ -171,7 +191,7 @@ describe('ProjectLibraryPage source filter visibility and card action placement'
   it('removes the delete button from the cover overlay and places it in the title-row action cluster for both normal and unavailable cards', () => {
     const normal = makeProject('normal-1', { name: 'Normal Film' })
     const missing = makeProject('missing-1', { name: 'Missing Folder', source: 'folder', missing: true })
-    const unreadable = makeProject('broken-1', { name: 'Broken Manifest', unreadableReason: 'corrupt-manifest' })
+    const unreadable = makeProject('broken-1', { name: 'Broken Manifest', unreadableReason: 'unreadable' })
     state.projects = [normal, missing, unreadable]
     renderPage()
 

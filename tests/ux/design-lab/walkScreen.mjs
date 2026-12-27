@@ -13,7 +13,7 @@
 //   - 每个状态都真的渲染出了非空舞台（宽高 > 0，且舞台里不是只有两三个元素）；
 //   - 渲染期间零 pageerror。
 //
-// 视觉基线的**比对**不在这里，在 `pnpm run check:design-lab`（Playwright toHaveScreenshot）。
+// 画面对照的**比对**不在这里，在 `pnpm run check:design-lab -- --screen <屏>`（Playwright toHaveScreenshot）。
 // 这里只负责「让人看得见」。
 import { chromium } from 'playwright'
 import { spawn, spawnSync } from 'node:child_process'
@@ -82,7 +82,7 @@ export async function startWalkLabServer(role, { bundle = false, timeoutMs } = {
   const viteCli = path.join(REPO_ROOT, 'node_modules/vite/bin/vite.js')
   let serverArgs = []
   if (bundle) {
-    // 大屏逐格重载同一份打包产物；各趟有自己的目录，不与视觉基线或别的走查互相覆盖。
+    // 大屏逐格重载同一份打包产物；各趟有自己的目录，不与画面对照或别的走查互相覆盖。
     const bundleArgs = ['--config', 'tests/ux/design-lab/vite.lab.config.mjs', '--outDir', makeTempDir('lab-walk-bundle')]
     const build = spawnSync(process.execPath, [viteCli, 'build', ...bundleArgs, '--logLevel', 'warn'], { cwd: REPO_ROOT, stdio: 'inherit' })
     if (build.status !== 0) throw new Error('实验室打包失败')

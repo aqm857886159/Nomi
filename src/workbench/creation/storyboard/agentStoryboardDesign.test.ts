@@ -274,7 +274,7 @@ describe('Agent / 划词拆镜新建方案的默认画幅跟随当前项目画�
 })
 
 describe('文稿分镜方案批量改镜的原子性（零半截脏写、单次落盘与单步 undo）', () => {
-  it('全批合法时单次 setStoryboardPlan 原子更新所有目标镜头；含坏 shotId 或非法字段时合法镜头零脏写、零落盘', () => {
+  it('全批合法时一次原子更新所有目标镜头；含坏 shotId 或非法字段时合法镜头零脏写、零落盘', () => {
     upsert('op-batch', {
       title: 'BatchPlan',
       anchors: [],
@@ -283,9 +283,11 @@ describe('文稿分镜方案批量改镜的原子性（零半截脏写、单次�
         { index: 2, shotId: 'shot-2', shotKind: 'video', durationSec: 8, anchorIds: [], prompt: 'Origin 2' },
       ],
     })
-    const spy = vi.spyOn(useWorkbenchStore.getState(), 'setStoryboardPlan')
+    // 落盘次数看项目的存盘号：一次写 = 加一。
+    const writes = () => useWorkbenchStore.getState().persistRevision
+    const before = writes()
 
-    // 反例：[合法 shot-1, 不存在的 shot-ghost, 合法 shot-2] -> 全批汇总报错且 setStoryboardPlan 调用 0 次
+    // 反例：[合法 shot-1, 不存在的 shot-ghost, 合法 shot-2] -> 全批汇总报错且一次都不写
     const failed = patchAgentStoryboardDesign({
       projectId: 'p',
       documentId: 'doc',
@@ -300,10 +302,10 @@ describe('文稿分镜方案批量改镜的原子性（零半截脏写、单次�
       status: 'batch-failed',
       failures: [{ index: 1, kind: 'shot-not-found', shotId: 'shot-ghost' }],
     })
-    expect(spy).not.toHaveBeenCalled()
+    expect(writes()).toBe(before)
     expect(designs()[0]!.plan.shots.map((s) => s.prompt)).toEqual(['Origin 1', 'Origin 2'])
 
-    // 正例：[shot-1, shot-2] 全合法 -> 单次 setStoryboardPlan 原子写入
+    // 正例：[shot-1, shot-2] 全合法 -> 一次原子写入
     const saved = patchAgentStoryboardDesign({
       projectId: 'p',
       documentId: 'doc',
@@ -315,16 +317,20 @@ describe('文稿分镜方案批量改镜的原子性（零半截脏写、单次�
     })
     expect(saved).toEqual({
       status: 'saved', shotIds: ['shot-1', 'shot-2'],
+      notice: 'Replaced shot-1 durationSec, shot-1 prompt, shot-2 durationSec, shot-2 prompt',
       savedRows: [1, 2].map(index => ({
-        index, shotId: `shot-${index}`, role: 'shot', title: `Clean ${index}`,
-        aspect: '16:9', durationSec: 5, parameters: { duration: 5 }, anchors: 0, references: 0,
+        index, role: 'shot', shotId: 'shot-' + index, title: 'Clean ' + index, durationSec: 5,
+        anchors: 0, aspect: '16:9', parameters: {}, references: 0,
+        written: ['durationSec', 'prompt'].map(field => ({
+          target: ['shot', 'doc', 'op-batch', 'shot-' + index], field,
+          coverage: 'full', stamp: expect.stringMatching(/^sha256-[0-9a-f]{64}$/),
+        })),
       })),
     })
-    expect(spy).toHaveBeenCalledTimes(1)
+    expect(writes()).toBe(before + 1)
     expect(designs()[0]!.plan.shots.map((s) => [s.prompt, s.durationSec])).toEqual([
       ['Clean 1', 5],
       ['Clean 2', 5],
     ])
-    spy.mockRestore()
   })
 })

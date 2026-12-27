@@ -2,11 +2,12 @@ import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
+import { Readable } from 'node:stream'
 import test from 'node:test'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-import { makeTempDir } from '../_test-temp.mjs'
-import { killProcessTree, processTreeSpawnOptions } from './processTree.mjs'
+import { makeTempDir, terminateAndReclaim } from '../_test-temp.mjs'
+import { guardTrees, killProcessTree, processTreeSpawnOptions } from './processTree.mjs'
 
 const waitFor = async (predicate, timeoutMs = 3000, detail = () => '等待进程树收尾超时') => {
   const deadline = Date.now() + timeoutMs
@@ -44,6 +45,62 @@ test('POSIX 子进程组选项与整组终止覆盖后代进程', async (t) => {
   killProcessTree(parent, 'SIGKILL')
   await new Promise((resolve) => parent.once('close', resolve))
   await waitFor(() => !isAlive(childPid))
+})
+
+// ── 杀完一个不剩（2026-12-27：推送前超时后，类型检查那一组还跑了十分钟）────────────────────────────
+/** 和类型检查同形状的一道门：自己再起四个子进程。ready() = 五个都起来了；left() = 还活着几个。 */
+function gateOfFive(name = 'gate') {
+  const file = path.join(makeTempDir('nomi-gate-of-five-'), name)
+  const source = [
+    "const { spawn } = require('node:child_process')",
+    "const kids = [1, 2, 3, 4].map(() => spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' }).pid)",
+    `require('node:fs').writeFileSync(${JSON.stringify(file)}, [process.pid, ...kids].join(' '))`,
+    'setInterval(() => {}, 1000)',
+  ].join(';')
+  const pids = () => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split(' ').map(Number) : [])
+  return { source, ready: () => pids().length === 5, left: () => pids().filter(isAlive) }
+}
+
+test('到点去杀时有一个恰好刚退出：其余的照样杀干净，一个不剩', async (t) => {
+  if (process.platform === 'win32') return t.skip('Windows 使用 taskkill /T')
+  const gate = gateOfFive()
+  const start = (source) => spawn(process.execPath, ['-e', source], { ...processTreeSpawnOptions(), stdio: 'ignore' })
+  const long = start(gate.source)
+  t.after(() => { for (const pid of gate.left()) process.kill(pid, 'SIGKILL') })
+  await waitFor(gate.ready, 20_000)
+  const justExited = start('')
+  // 同步等它退出：事件循环没转过，Node 还没给它收尸。macOS 这时对整组发信号会报 EPERM，曾让后面的一个都没杀到。
+  const state = () => execFileSync('ps', ['-o', 'stat=', '-p', String(justExited.pid)], { encoding: 'utf8' }).trim()
+  const giveUp = Date.now() + 20_000
+  while (!state().startsWith('Z')) assert.ok(Date.now() < giveUp, '子进程没有退出')
+  await terminateAndReclaim([justExited, long])
+  await waitFor(() => gate.left().length === 0, 5_000, () => `还剩 ${gate.left().length} 个`)
+})
+
+test('推送前钩子自己被杀：它起的两道门连同各自的四个子进程一个不剩', async (t) => {
+  if (process.platform === 'win32') return t.skip('Windows 没有进程组')
+  const gates = [gateOfFive('a'), gateOfFive('b')]
+  const contracts = pathToFileURL(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../pre-push-contracts.mjs')).href
+  const hook = spawn(process.execPath, ['--input-type=module', '-e', [
+    `import { runNode } from ${JSON.stringify(contracts)}`,
+    ...gates.map((gate) => `runNode(['-e', ${JSON.stringify(gate.source)}])`),
+  ].join('\n')], { stdio: 'ignore' })
+  t.after(() => { for (const pid of gates.flatMap((gate) => gate.left())) process.kill(pid, 'SIGKILL') })
+  await waitFor(() => gates.every((gate) => gate.ready()), 60_000)
+  process.kill(hook.pid, 'SIGKILL') // 只杀它自己，各道门收不到
+  const left = () => gates.flatMap((gate) => gate.left()).length
+  await waitFor(() => left() === 0, 20_000, () => `还剩 ${left()} 个`)
+})
+
+test('看守只杀还登记着的：跑完划掉的不动', async (t) => {
+  if (process.platform === 'win32') return t.skip('Windows 没有进程组')
+  const start = () => spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { ...processTreeSpawnOptions(), stdio: 'ignore' })
+  const [kept, released] = [start(), start()]
+  t.after(() => killProcessTree(released))
+  const gone = new Promise((resolve) => kept.once('close', resolve))
+  await guardTrees(Readable.from([`+${kept.pid}\n+${released.pid}\n-${released.pid}\n`]))
+  await gone
+  assert.ok(isAlive(released.pid))
 })
 
 test('没有独立进程组的活子进程误用 killProcessTree 时必须点名 processTreeSpawnOptions', async (t) => {

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // 方向检查（RW）的唯一计数器：按文件、目录和登记单位数 fix 与「revert 一个 fix」提交。
-// 谁都会走到这里：Claude 编辑提醒（edit-time-reminder）、git commit-msg（check-direction-trailer）、
+// 谁都会走到这里：git commit-msg（check-direction-trailer）、
 // 派工前（node scripts/fix-churn.mjs <路径>）、历史回放（--range）。别处不许再写第二份数法（P1）。
 //
 // 命中（hot）：
@@ -364,7 +364,7 @@ export const directionMessage = (hits) => [
   ...(hits.some((h) => h.unit?.kind === 'self-written')
     ? ['自写通用能力连修第 2 次：复盘 §5 / §6 第一个选项是「接入现成方案」（写清哪个库或标准、给出处）；只要成熟方案存在，推荐项默认是接入，除非有领域约束。复盘文档里要写出该登记条目的 id。']
     : []),
-  '动作：先做「类根因复盘」（模板 docs/engineering/direction-check-template.md）。用户看得到的坏结果（主按钮被换成别的动作、能力被收掉、走查只改点击才绿）同一次修进产品，不停下只改测试；只有沿原方向再加特例才交用户拍板。复盘前先写特征测试钉住现状。',
+  '动作：先做「类根因复盘」（模板 docs/engineering/direction-check-template.md）。先做什么、谁来定、哪些坏结果要同一次修进产品，照规则 RW「反复修先停下看类根因」。',
   `提交 fix 时在信息里加一行 \`${TRAILER_KEY}: <复盘文档路径>\`（git commit-msg 会校验）。`,
 ].join('\n')
 

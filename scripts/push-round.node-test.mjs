@@ -18,37 +18,101 @@ function decide(options) {
   return pushDecision(updates, 'a'.repeat(40), () => false, { remoteUrl: remote, checkBase: () => {}, ...options })
 }
 
+const run = (id, extra) => ({ id, status: 'completed', conclusion: 'success', event: 'pull_request', sha: String(id), at: `2026-12-27T00:${id}:00Z`, url: `run/${id}`, suite: `S${id}`, ...extra })
+
 function replay(status, reason = '') {
   const logs = []
-  const queries = []
+  const asked = []
   const decision = decide({
     reason, log: line => logs.push(line),
     read(args) {
-      assert.deepEqual(args.slice(0, 2), ['run', 'list'])
-      assert.equal(args[args.indexOf('--branch') + 1], branch)
-      assert.equal(args[args.indexOf('--workflow') + 1], 'quality-gate.yml')
-      const selected = args[args.indexOf('--status') + 1]
-      queries.push(selected)
-      return JSON.stringify(selected === status ? [{ databaseId: 50588918606, status }] : [])
+      asked.push(args[1])
+      return JSON.stringify([run(50, { status, conclusion: status === 'completed' ? 'success' : null })])
     },
   })
-  return { logs, queries, decision }
+  return { logs, asked, decision }
 }
 
 test('a second push is rejected while queued or in progress, a reason is visible in the log', () => {
-  for (const status of ['queued', 'in_progress']) {
-    assert.match(replay(status, '  ').decision.blocked, /50588918606.*NOMI_PUSH_SUPERSEDE_REASON/)
+  for (const status of ['queued', 'in_progress', 'pending']) {
+    assert.match(replay(status, '  ').decision.blocked, /#50 .*NOMI_PUSH_SUPERSEDE_REASON/)
     const { logs, decision } = replay(status, '修正刚发现的错误')
     assert.deepEqual(decision, { check: true }, '有理由仍要跑快检')
-    assert.match(logs.join(' '), /50588918606.*修正刚发现的错误/)
+    assert.match(logs.join(' '), /#50 .*修正刚发现的错误/)
   }
 })
 
-test('no active run passes, a query failure cannot masquerade as an empty list', () => {
-  assert.deepEqual(replay('completed'), { logs: [], queries: ['queued', 'in_progress'], decision: { check: true } })
+test('no active run passes with one query, a query failure cannot masquerade as an empty list', () => {
+  const { logs, asked, decision } = replay('completed')
+  assert.deepEqual([logs, decision], [[], { check: true }])
+  assert.equal(asked.length, 1)
+  assert.match(asked[0], /quality-gate\.yml\/runs\?branch=docs%2Fh1-h2-design-cards-batch&/)
   assert.match(decide({ read: () => { throw new Error('offline') } }).blocked, /offline/)
-  assert.match(decide({ read: () => '{}' }).blocked, /gh run list/)
+  assert.match(decide({ read: () => '{}' }).blocked, /无法确认/)
   assert.match(decide({ reason: 'fix', checkBase: () => { throw new Error('conflict') } }).blocked, /conflict/)
+})
+
+// 一份请求的几轮：新的在前，每轮写红了哪几条（空 = 绿）。main 同理。
+function rounds(own, { main = [], mainAt = 29, comments = [], merged = [], posted = [], broken = false } = {}) {
+  const reds = new Map()
+  const runs = (list, event, from) => list.map((what, i) => {
+    const id = from - i
+    reds.set(`S${id}`, what)
+    return run(id, { event, conclusion: what.length ? 'failure' : 'success' })
+  })
+  const mine = runs(own, 'pull_request', 50), trunk = runs(main, 'push', mainAt)
+  const logs = []
+  const decision = decide({
+    log: line => logs.push(line),
+    comment: (number, body) => posted.push(body),
+    onlyMainMerged: (older) => merged.includes(older),
+    read(args) {
+      if (args[0] === 'pr') return JSON.stringify({ number: 7, state: 'OPEN', createdAt: '2026-12-26T00:00:00Z', comments })
+      if (args[1] !== 'graphql') return JSON.stringify(args[1].includes('branch=main') ? trunk : mine)
+      if (broken) throw new Error('HTTP 502')
+      return JSON.stringify({ data: { nodes: JSON.parse(args[3].match(/ids:(\[.*?\])/)[1]).map((id) => ({ id, checkRuns: { nodes: [
+        { name: 'Quality Gate', steps: { nodes: [{ name: 'Require every validation surface', conclusion: 'FAILURE' }] }, annotations: { nodes: [] } },
+        ...reds.get(id).map((title) => ({ name: 'Contracts', steps: { nodes: [{ name: 'Static', conclusion: 'FAILURE' }] }, annotations: { nodes: [{ title: '', annotationLevel: 'FAILURE' }, { title, annotationLevel: 'FAILURE' }] } })),
+      ] } })) } })
+    },
+  })
+  return { logs: logs.join('\n'), decision, posted }
+}
+
+test('两轮内修好的不打扰，连红两轮只把红在哪摆出来，照推', () => {
+  for (const own of [[['a']], [[], ['a'], ['a'], ['a']], [['a'], [], ['a'], ['a']]]) {
+    assert.deepEqual(rounds(own), { logs: '', decision: { check: true }, posted: [] })
+  }
+  const { logs, decision, posted } = rounds([['b', 'c'], ['a', 'b']])
+  assert.deepEqual([decision, posted], [{ check: true }, []])
+  assert.match(logs, /连着 2 轮[\s\S]*第 1 轮 49 run\/49\n {2}- Contracts：a；b\n第 2 轮 50 run\/50\n {2}- Contracts：b；c\n每轮都红的：b$/)
+})
+
+test('连红三轮停下，把三轮贴进请求一次；写了「换做法」才放行，并从头数', () => {
+  const three = [['a'], ['b'], ['a']]
+  const { decision, posted } = rounds(three)
+  assert.match(decision.blocked, /连着 3 轮[\s\S]*没有哪一条是每轮都红的[\s\S]*gh pr comment 7/)
+  assert.equal(posted.length, 1)
+  assert.deepEqual(rounds(three, { comments: [{ body: posted[0], createdAt: '2026-12-27T01:00:00Z' }] }).posted, [], '贴过就不再贴')
+  const said = (body, minute = 51) => rounds(three, { comments: [{ body, createdAt: `2026-12-27T00:${minute}:00Z` }] }).decision
+  assert.deepEqual(said('【Mac】换做法：不再改断言，改成在写入口拦'), { check: true })
+  assert.ok(said('换做法：<和前 3 轮哪里不一样>').blocked, '照抄提示不算')
+  assert.ok(said('我准备换做法：再试试').blocked, '话里提到不算')
+  assert.deepEqual(said('换做法：在写入口拦', 48), { check: true }, '写在第一轮之后，只剩两轮')
+})
+
+test('主干那时同一条也红、只并了主干的，不算一轮', () => {
+  assert.deepEqual(rounds([['a'], ['a'], ['a']], { main: [['a']] }), { logs: '', decision: { check: true }, posted: [] })
+  assert.ok(rounds([['a'], ['a'], ['a']], { main: [['a']], mainAt: 55 }).decision.blocked, '主干是后来才坏的，前几轮的红是自己的')
+  assert.ok(rounds([['a', 'b'], ['a', 'b'], ['a', 'b']], { main: [['a']] }).decision.blocked, '自己还红着别的，照样数')
+  assert.ok(rounds([['a'], ['a'], ['a']], { main: [[], ['a']] }).decision.blocked, '主干修好之后的红是自己的')
+  assert.deepEqual(rounds([['a'], ['a'], ['a']], { merged: ['49'] }).decision, { check: true })
+})
+
+test('查不到前几轮红在哪就说一声照推，不拿它拦人', () => {
+  const { logs, decision } = rounds([['a'], ['a'], ['a']], { broken: true })
+  assert.deepEqual(decision, { check: true })
+  assert.match(logs, /没查到.*502/)
 })
 
 function freshBase(topic, main) {

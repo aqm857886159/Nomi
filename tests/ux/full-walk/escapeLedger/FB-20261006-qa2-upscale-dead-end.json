@@ -23,7 +23,6 @@
     "627abb205",
     "980983648"
   ],
-  "rootCauseContract": "docs/fixes/2026-10-06-capability-unavailable-dead-end.root-cause.json",
   "fixedInPr": 1053,
   "classCheck": {
     "kind": "iron-law",

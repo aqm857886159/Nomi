@@ -18,8 +18,7 @@
 //   这是已知残留，CI 是裁判；哪天 vitest 的 related 能按范围提前缩小、或有持久化的依赖图缓存，再换。
 //
 // 总时间有硬上限（RELATED_BUDGET_MS）：超了就终止子进程（Windows 按 PID 杀进程树，见 pre-push-contracts.mjs 的 runNode），
-// 超时 = 结果未知，照样不放行（非零），如实说「超时，结果未知」并列出文件（2026-12-05 复盘：以前写「没跑完，CI 会跑」放行，
-// 和 typecheck 的软超时是同一类——把「不知道」当成「过了」）。真红（上限内测试失败）照常拦。
+// 超时的状态保持 124、列出没跑完的文件，拦不拦由入口的 formatSummary 一处定。真红（上限内测试失败）照常拦。
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -118,7 +117,7 @@ export function stemOf(file) {
   return path.posix.basename(file).replace(/\.(?:node-)?test(?=\.)/, '').replace(/\.[cm]?[jt]sx?$/, '').replace(/\.json$/, '')
 }
 
-/** 在测试文件里「按引号 / 斜杠 + 主名 + 可选扩展名 + 引号」提到该文件的正则（git grep -E）。index 文件改按它所在目录名找。 */
+/** 在测试文件里「按引号 / 斜杠 + 主名 + 可选扩展名 + 引号」提到该文件的正则（git grep -P）。index 文件改按它所在目录名找。 */
 export function referencePattern(file) {
   const stem = stemOf(file)
   const tail = `['"\`]`
@@ -127,6 +126,15 @@ export function referencePattern(file) {
     return `[/'"\`]${escapeRegex(parent)}(/index${REFERENCE_EXT})?${tail}`
   }
   return `[/'"\`]${escapeRegex(stem)}${REFERENCE_EXT}${tail}`
+}
+
+/**
+ * 把许多模式拼成一条 `a|b|c`：每行只扫一遍（97 个改动文件，CPU 从 55.8 秒降到 2.9 秒，命中一样）。
+ * 每 100 个一段：PCRE 编译后有 64K 上限，400 个拼成一条时 git 直接退出 128。
+ */
+function joinedPatterns(patterns, size = 100) {
+  return Array.from({ length: Math.ceil(patterns.length / size) }, (_, i) =>
+    patterns.slice(i * size, (i + 1) * size).map((pattern) => `(?:${pattern})`).join('|'))
 }
 
 function gitLines(root, args) {
@@ -175,7 +183,7 @@ export function relatedTests(files, { root, exclude = new Set(), maxFiles = MAX_
   if (patterns.length > 0) {
     let lines = []
     try {
-      lines = gitLines(root, ['grep', '-n', '-E', ...patterns.flatMap((pattern) => ['-e', pattern]), '--', '*.test.ts', '*.test.tsx', '*.test.mjs', '*.test.js', '*.test.cjs', '*.node-test.mjs'])
+      lines = gitLines(root, ['grep', '-n', '-P', ...joinedPatterns(patterns).flatMap((pattern) => ['-e', pattern]), '--', '*.test.ts', '*.test.tsx', '*.test.mjs', '*.test.js', '*.test.cjs', '*.node-test.mjs'])
     } catch (error) {
       if (error.status !== 1) throw error
     }
@@ -238,7 +246,7 @@ export function relatedRuns(selection) {
 
 /**
  * 跑相关单测，返回一道门岗结果 { name, status, output, ms, note }。run = runNode（由入口注入，避免循环 import）。
- * 超时（status 124）= 结果未知：不放行，status 保持 124，note 点名「超时，结果未知」和文件；任何一路真红（非 124 的非零）优先报真红。
+ * 超时时 status 保持 124（不改成 0），note 点名没跑完的文件；任何一路真红（非 124 的非零）优先报真红。
  */
 export async function runRelatedTests(selection, run, { budgetMs = RELATED_BUDGET_MS } = {}) {
   const started = Date.now()
@@ -255,7 +263,7 @@ export async function runRelatedTests(selection, run, { budgetMs = RELATED_BUDGE
     if (result.status === 124) {
       if (status === 0) status = 124
       output += `${result.output}\n`
-      notes.push(`相关单测超时，结果未知（${item.label}，超过 ${budgetMs / 1000} 秒上限）：${item.files.join('、')}`)
+      notes.push(`${item.label} 超过 ${budgetMs / 1000} 秒上限的文件：${item.files.join('、')}`)
     } else if (result.status !== 0) { status = result.status; output += `${result.output}\n` }
     else notes.push(`${item.label} ${item.files.length} 个文件通过`)
   }
