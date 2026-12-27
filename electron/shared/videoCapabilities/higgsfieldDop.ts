@@ -13,7 +13,7 @@ import type { ModelParameterControl, ModelArchetype } from "./types";
 
 const PARAMS: ModelParameterControl[] = [
   { key: "enhance_prompt", label: "自动润色提示词", type: "boolean", options: [], defaultValue: true },
-  { key: "seed", label: "种子", type: "number", options: [], min: 1, max: 1000000 },
+  { key: "seed", label: "种子", type: "number", options: [], min: 1, max: 1000000, placeholder: "随机" },
 ];
 
 // ⚠️ 故意不暴露 motions：校验器只肯说 motions[i] 要 { id, strength } 两个必填子字段，
