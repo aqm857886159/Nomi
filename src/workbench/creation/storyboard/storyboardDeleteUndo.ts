@@ -19,6 +19,12 @@ function canvasTransaction(canvas: Canvas, action: () => void): void {
   withCanvasGestureContext({ source: 'user', txnId: crypto.randomUUID(), suppressUndoBarriers: true }, action)
 }
 
+/** 方案里去掉这几镜：按稳定编号认，不认对象——写回时要在最新那一份上做。 */
+export function withoutStoryboardRows<P extends StoryboardPlan>(plan: P, rows: readonly Shot[]): P {
+  const removed = new Set(rows.map(stableShotId))
+  return { ...plan, shots: renumberStoryboardShots(plan.shots.filter(shot => !removed.has(stableShotId(shot)))) }
+}
+
 export function deleteStoryboardRows(plan: StoryboardPlan, rows: readonly Shot[], nodeIds: readonly string[], canvas: Canvas | null): { plan: StoryboardPlan; undo: StoryboardDeletion } {
   const removed = new Set(rows)
   if (!removed.size || rows.some(row => !plan.shots.includes(row))) throw new Error('Storyboard deletion target changed')
@@ -29,11 +35,11 @@ export function deleteStoryboardRows(plan: StoryboardPlan, rows: readonly Shot[]
     canvas: canvas ? { nodes: deletedNodes, edges: canvas.edges.filter(edge => ids.has(edge.source) || ids.has(edge.target)), groups: canvas.groups.filter(group => group.nodeIds.some(id => ids.has(id))) } : null,
   }
   if (canvas && deletedNodes.length) canvasTransaction(canvas, () => { for (const node of deletedNodes) canvas.deleteNode(node.id) })
-  return { plan: { ...plan, shots: renumberStoryboardShots(plan.shots.filter(shot => !removed.has(shot))) }, undo }
+  return { plan: withoutStoryboardRows(plan, rows), undo }
 }
 
 /** Match by the identity each row held before deletion, including legacy index-derived IDs. */
-export function restoredStoryboardPlan(current: StoryboardPlan, undo: StoryboardDeletion): StoryboardPlan {
+export function restoredStoryboardPlan<P extends StoryboardPlan>(current: P, undo: StoryboardDeletion): P {
   const matches = new Map<Shot, Shot>()
   const used = new Set<Shot>()
   for (const before of undo.before) {

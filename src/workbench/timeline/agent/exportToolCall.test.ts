@@ -63,7 +63,7 @@ describe('project-scoped export Agent tools', () => {
 
   it('uses the composition at the requested revision for both export and receipt', async () => {
     const current = timeline()
-    current.aspect = '4:5'
+    current.aspects = ['4:5']
     current.aspectAuthority = 'explicit'
     current.quality = 'high'
     current.resolution = '720p'

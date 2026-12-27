@@ -12,6 +12,9 @@ import type { MentionSelection } from './AssetMentionSuggestion'
 import type { CanvasMentionActions, MentionSuggestionItem, MentionUploadControls } from './AssetMentionSuggestionList'
 import { createPromptSuggestionMenu, type PromptSlashSource, type SuggestionKeys } from './promptSuggestionMenu'
 import { PromptSuggestionPanel } from './PromptSuggestionPanel'
+import { createPromptReferenceHistory, type PromptReferenceHost } from './promptReferenceHistory'
+import { createPromptReferenceTag } from './referenceTagExtension'
+import PromptReferenceStatus from './PromptReferenceStatus'
 import { AiRewriteExtension, getRewriteSession } from '../creation/aiRewrite/rewriteSession'
 import { promptToContent, contentToPrompt } from './promptEditorContent'
 import { useNomiTiptapEditor, type NomiEditorOwner } from '../common/useNomiRichTextEditor'
@@ -47,10 +50,17 @@ export type PromptEditorProps = {
   mentionReferences?: { url: string; kind: 'image' | 'video' | 'audio'; index: number }[]
   /** 打 @ 时按 query 给候选（当前参考 / 画布 / 素材库三组）。缺省 = 不开 @ 面板。可以异步（素材库打了 @ 才去取）。 */
   mentionSearch?: (query: string) => MentionSuggestionItem[] | Promise<MentionSuggestionItem[]>
+  /**
+   * 这一版字里哪几张图放不进参考（按 url）。给了它，新来的图放不下就不会留在字里：
+   * @、粘贴、撤销回来都一样，去掉它和插进它是同一个撤销步。
+   */
+  refusedMentions?: (prompt: string) => readonly string[]
   /** 选中候选：负责真的建立引用（建边/落上传槽），返回最终 chip 编号；返回 null = 没插成。 */
   onMentionSelect?: (item: MentionSuggestionItem) => MentionSelection
   /** 分镜提供附件入口，画布提供点选与上传动作。 */
   mentionUpload?: MentionUploadControls | CanvasMentionActions
+  /** 写到名字按 Tab 连上；字里的头像和它背后的参考一起来、一起没、一次 ⌘Z 一起退。只有画布给；不给的宿主参考各走各的路。 */
+  references?: PromptReferenceHost
   /** S6-4 节点锁:false=只读(Tiptap 官方 editable/setEditable);缺省可编辑。 */
   editable?: boolean
   /** 可选的提示词内联结构标注；标注是易失视图，不参与 prompt 持久化。 */
@@ -93,7 +103,26 @@ function createPromptSkeletonPlugin(options: {
   })
 }
 
-export default function PromptEditor({ slashMenu, owner, placeholder, ariaLabel, className, onBlur, onReady, mentionCandidates, mentionReferences, mentionSearch, onMentionSelect, mentionUpload, editable, promptSegments, onPromptSegmentClick, inputAttributes, onKeyDownCapture, onFocus }: PromptEditorProps): JSX.Element {
+function createRefusedMentionsPlugin(refusedMentions: () => PromptEditorProps['refusedMentions']): Plugin {
+  return new Plugin({
+    appendTransaction(transactions, _before, state) {
+      const ask = refusedMentions()
+      // 外面写进来的字（助手、自动引用、接回撤销历史）带着自己的参考，不问。
+      if (!ask || !transactions.some((tr) => tr.docChanged && !tr.getMeta('preventUpdate'))) return null
+      const mentions: { from: number; to: number; url: string }[] = []
+      state.doc.descendants((node, pos) => {
+        if (node.type.name === 'assetMention') mentions.push({ from: pos, to: pos + node.nodeSize, url: String(node.attrs.url || '') })
+      })
+      if (!mentions.length) return null
+      const refused = new Set(ask(contentToPrompt(state.doc.toJSON())))
+      const { tr } = state
+      for (const { from, to, url } of mentions.reverse()) if (refused.has(url)) tr.delete(from, to)
+      return tr.docChanged ? tr : null
+    },
+  })
+}
+
+export default function PromptEditor({ slashMenu, owner, placeholder, ariaLabel, className, onBlur, onReady, mentionCandidates, mentionReferences, mentionSearch, refusedMentions, onMentionSelect, mentionUpload, editable, promptSegments, onPromptSegmentClick, inputAttributes, onKeyDownCapture, onFocus, references }: PromptEditorProps): JSX.Element {
   const listRef = React.useRef<SuggestionKeys | null>(null)
   const slashRef = React.useRef(slashMenu)
   slashRef.current = slashMenu
@@ -103,18 +132,24 @@ export default function PromptEditor({ slashMenu, owner, placeholder, ariaLabel,
   React.useEffect(() => { promptSegmentsRef.current = promptSegments ?? [] }, [promptSegments])
   const promptSegmentClickRef = React.useRef(onPromptSegmentClick)
   React.useEffect(() => { promptSegmentClickRef.current = onPromptSegmentClick }, [onPromptSegmentClick])
+  const refusedMentionsRef = React.useRef(refusedMentions)
+  refusedMentionsRef.current = refusedMentions
   // placeholder 同理走 ref：扩展只在 editor 创建时配一次，直接把 prop 传进 configure 的话，
   // 切换语言后也要读到最新占位词。
   // 官方类型允许传函数（PlaceholderOptions.placeholder: ((props) => string) | string），
   // 函数在每次装饰重算时被调用，于是 ref 一更新就能读到最新值。
   const placeholderRef = React.useRef(placeholder ?? '')
+  const referencesRef = React.useRef(references)
+  referencesRef.current = references
   const suggestionExt = React.useMemo(
     () => createPromptSuggestionMenu({
       enabled: char => enabled.current[char],
       list: char => char === '/' && slashRef.current?.host === 'agent' ? slashRef.current : listRef.current,
+      tabTakes: () => Boolean(referencesRef.current),
     }),
     [],
   )
+  const referenceExts = React.useMemo(() => [createPromptReferenceHistory(() => referencesRef.current), createPromptReferenceTag(() => referencesRef.current)], [])
   const promptSkeletonExt = React.useMemo(
     () => Extension.create({
       name: 'promptSkeletonDecoration',
@@ -122,7 +157,7 @@ export default function PromptEditor({ slashMenu, owner, placeholder, ariaLabel,
         return [createPromptSkeletonPlugin({
           getSegments: () => promptSegmentsRef.current,
           onClick: (segment, rect) => promptSegmentClickRef.current?.(segment, rect),
-        })]
+        }), createRefusedMentionsPlugin(() => refusedMentionsRef.current)]
       },
     }),
     [],
@@ -137,7 +172,8 @@ export default function PromptEditor({ slashMenu, owner, placeholder, ariaLabel,
     ...(canvas ? [AiRewriteExtension] : []),
     suggestionExt,
     promptSkeletonExt,
-  ], [canvas, suggestionExt, promptSkeletonExt])
+    ...referenceExts,
+  ], [canvas, suggestionExt, promptSkeletonExt, referenceExts])
   const editorProps = React.useMemo(
     () => ({ attributes: { class: 'generation-canvas-v2-node__prompt-input outline-0', ...(ariaLabel ? { 'aria-label': ariaLabel } : {}), ...inputAttributes } }),
     [ariaLabel, inputAttributes],
@@ -189,6 +225,7 @@ export default function PromptEditor({ slashMenu, owner, placeholder, ariaLabel,
 
   // 参考拖拽重排后，prompt 字符串仍是同一批 url，但 chip 的媒体编号必须按最新列表立即刷新。
   // 只改易失的 index 属性，不改持久化内容、不重建编辑器，也不打断当前光标。
+  // 编号是参考顺序的投影，不是他的一笔：不占撤销步，也不清掉还能重做的那些；按属性改，前后的位置一个不动。
   React.useEffect(() => {
     if (!editor || editor.isDestroyed) return
     const orderedUrls = mentionReferences ?? mentionCandidates ?? []
@@ -206,10 +243,10 @@ export default function PromptEditor({ slashMenu, owner, placeholder, ariaLabel,
       const nextIndex = reference?.index ?? null
       const nextKind = reference?.kind ?? 'image'
       if (docNode.attrs.index === nextIndex && docNode.attrs.kind === nextKind) return
-      transaction = transaction.setNodeMarkup(pos, undefined, { ...docNode.attrs, index: nextIndex, kind: nextKind })
+      transaction = transaction.setNodeAttribute(pos, 'index', nextIndex).setNodeAttribute(pos, 'kind', nextKind)
       changed = true
     })
-    if (changed) editor.view.dispatch(transaction)
+    if (changed) editor.view.dispatch(transaction.setMeta('addToHistory', false))
   }, [editor, mentionCandidates, mentionReferences])
 
   // 外部范围变化不一定伴随文档事务，发一个空事务让 decoration 按最新标注重算；不触发 onUpdate。
@@ -243,6 +280,7 @@ export default function PromptEditor({ slashMenu, owner, placeholder, ariaLabel,
       />
       {editor && editable !== false && (slashMenu || mentionSearch) && <PromptSuggestionPanel editor={editor} listRef={listRef} slashMenu={slashMenu} mentionReferences={mentionReferences}
         mentionSearch={mentionSearch} mentionUpload={mentionUpload} onMentionSelect={onMentionSelect} />}
+      {editor && references && <PromptReferenceStatus editor={editor} references={references} media={mentionReferences} />}
     </>
   )
 }

@@ -170,8 +170,12 @@ export const LANE_ERROR_CODES = [
   'agent_lane_conversation_exists',
   /** 要删的正是当前这条。 */
   'agent_lane_conversation_in_use',
-  /** 这一轮还在跑，换模型得先停。 */
+  /** 这一轮还在跑，换模型、整理前面的对话都得先停。 */
   'agent_lane_busy_running',
+  /** 前面的对话还太短，或者刚整理过，没有可整理的。 */
+  'agent_lane_tidy_nothing',
+  /** 创作者点了「现在整理」，没整理成（诊断串里是真正的原因）。 */
+  'agent_lane_tidy_failed',
   /** 答的那张审批卡已经不在等了（切走/超时/已答过）。 */
   'agent_lane_approval_missing',
   /** 兜底：没被上面任何一条认领的失败。**它的诊断串不是给用户看的**。 */
@@ -279,6 +283,7 @@ const DOMAIN_PROBLEM_CLASSES = {
   update: { connection: 'network', manifest: 'vendor', unknown: 'unknown' },
   export: { media: 'user', filesystem: 'user', encoding: 'ours', unknown: 'unknown' },
   host: { crashed: 'ours', unresponsive: 'ours' },
+  jianying: { not_installed: 'user', drafts_unavailable: 'user', busy: 'user', asset_missing: 'user', asset_unreadable: 'user', disk_full: 'user', cancelled: 'user', failed: 'unknown' },
   lane: {
     ...classifyCodes(LANE_ERROR_CODES, 'ours'),
     agent_lane_provider_error: 'vendor',
@@ -292,6 +297,7 @@ const DOMAIN_PROBLEM_CLASSES = {
     agent_lane_conversation_exists: 'user',
     agent_lane_conversation_in_use: 'user',
     agent_lane_busy_running: 'user',
+    agent_lane_tidy_nothing: 'user',
     agent_lane_execute_failed: 'unknown',
   } satisfies Record<LaneErrorCode, NomiProblemClass>,
   laneTool: {
@@ -534,6 +540,8 @@ export const TIKHUB_ERROR_KINDS = codeKeys(DOMAIN_PROBLEM_CLASSES.tikhub)
 
 export type ProjectTrashFailureReason = DomainWireCode<'trash'>
 export const PROJECT_TRASH_FAILURE_REASONS = codeKeys(DOMAIN_PROBLEM_CLASSES.trash)
+
+export type JianyingFailureCode = DomainWireCode<'jianying'>
 
 export type GenerationProblemCode = DomainWireCode<'draft'>
 /** @internal 只给测试用 */

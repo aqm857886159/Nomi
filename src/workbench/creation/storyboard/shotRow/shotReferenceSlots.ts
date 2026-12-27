@@ -8,6 +8,7 @@ import {
 } from '../../../generationCanvas/nodes/controls/archetypeMeta'
 import { isImageUploadSlot, referenceListPatch } from '../../../generationCanvas/nodes/controls/referenceList'
 import { removeMention } from '../../../assets/promptMentions'
+import { dropKindFromFile } from '../../../generationCanvas/model/nodeAssetDrop'
 
 /**
  * 分镜行的**按槽参考绑定**层（纯函数，可单测）。
@@ -82,6 +83,18 @@ export function appendBinding(
   return { status: 'added', next: withBucket(bindings, slot.kind, [...current, { ...binding, url }]) }
 }
 
+/**
+ * 一张图放进哪个槽：数组参考槽优先，其次第一个空的单张槽（首帧 → 尾帧），都满了就是第一个单张槽
+ * （「+」再放就是换掉它；提示词里多出来的图不换，见 `placeReference`）。
+ */
+export function slotForReference(mode: ArchetypeMode | null, bindings: ReferenceBindingMap | undefined, kind: AssetKind): ArchetypeReferenceSlot | null {
+  const accepting = (mode?.slots ?? []).filter((slot) => referenceSlotAccept(slot.kind) === kind)
+  return accepting.find((slot) => slotAsArray(slot))
+    ?? accepting.find((slot) => bindingsOf(bindings, slot.kind).length === 0)
+    ?? accepting[0]
+    ?? null
+}
+
 /** @internal 只给测试用 */
 export function appendShotBinding(
   shot: PlanShot,
@@ -93,39 +106,46 @@ export function appendShotBinding(
   return result.status === 'added' ? { status: 'added', patch: { referenceBindings: result.next } } : result
 }
 
-/** 删一条（index 越界 → 原样不动，返回 null 让调用方跳过写入）。 */
-export function removeBinding(bindings: ReferenceBindingMap | undefined, slotKey: string, index: number): ReferenceBindingMap | null {
+/** 删一条：按图认，不按位置（同一槽里一张图只有一条）。这张已经不在 → null，调用方跳过写入。 */
+export function removeBinding(bindings: ReferenceBindingMap | undefined, slotKey: string, url: string): ReferenceBindingMap | null {
   const current = bindingsOf(bindings, slotKey)
-  if (index < 0 || index >= current.length) return null
-  return withBucket(bindings, slotKey, current.filter((_, position) => position !== index))
+  const next = current.filter((binding) => binding.url !== url)
+  return next.length === current.length ? null : withBucket(bindings, slotKey, next)
+}
+
+/** 这一行参考列里摆着的全部图，按槽展开的顺序：缩略图左上角的序号、提示词芯片的编号读的都是它。 */
+export function orderedReferenceUrls(bindings: ReferenceBindingMap | undefined): string[] {
+  return Object.keys(bindings ?? {}).flatMap((key) => bindingsOf(bindings, key).map((binding) => binding.url))
 }
 
 /** 所有槽里还绑着的 url（同一张图可能同时在两个槽里）。 */
 export function boundUrls(bindings: ReferenceBindingMap | undefined): Set<string> {
-  return new Set(Object.keys(bindings ?? {}).flatMap((key) => bindingsOf(bindings, key).map((binding) => binding.url)))
+  return new Set(orderedReferenceUrls(bindings))
 }
 
 /**
  * 删一张参考 = 绑定删掉 + 提示词里指向它的 @ 一起删（反馈 #7：「删掉参考时提示词里的 @ 一起删」）。
- * 同一张图在别的槽里还绑着 → @ 留着（它仍然会被发出去，芯片仍有所指）。index 越界 → null。
+ * 同一张图在别的槽里还绑着 → @ 留着（它仍然会被发出去，芯片仍有所指）。这张已经不在 → null。
  */
 export function removeReferenceWithMention(
   prompt: string,
   bindings: ReferenceBindingMap | undefined,
   slotKey: string,
-  index: number,
+  url: string,
 ): { prompt: string; bindings: ReferenceBindingMap } | null {
-  const removed = bindingsOf(bindings, slotKey)[index]
-  const next = removeBinding(bindings, slotKey, index)
-  if (!removed || !next) return null
-  return { prompt: boundUrls(next).has(removed.url) ? prompt : removeMention(prompt, removed.url), bindings: next }
+  const next = removeBinding(bindings, slotKey, url)
+  return next && { prompt: orderedReferenceUrls(next).includes(url) ? prompt : removeMention(prompt, url), bindings: next }
 }
 
-/**
- * 反过来：提示词里删掉了某几张图的 @ → 这几张图的绑定一起删（反馈 #7 的另一半）。
- * 只认「@ 被删掉」这一件事（调用方用 `droppedMentionUrls(旧, 新)` 算出 urls），
- * 从来没被 @ 过、只摆在参考框里的图不受影响。没有变化 → 原样返回同一个对象。
- */
+/** 一张图放进参考列要带的几样。不在参考卡、画布和项目文件里的图没有名字，那一格显示槽名。 */
+export type ShotReferencePick = PlanReferenceBinding & { kind: AssetKind }
+
+/** 只有地址时按扩展名认种类；认不出当图片。 */
+export function referenceFromAddress(url: string): ShotReferencePick {
+  return { url, kind: dropKindFromFile({ name: url.split(/[?#]/)[0] }) ?? 'image' }
+}
+
+/** 这几张图的绑定在所有槽里都拿走；没有变化 → 原样返回同一个对象。 */
 export function dropBindingsForUrls(bindings: ReferenceBindingMap | undefined, urls: readonly string[]): ReferenceBindingMap | undefined {
   if (!bindings || urls.length === 0) return bindings
   const dropped = new Set(urls)

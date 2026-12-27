@@ -1,5 +1,5 @@
 {
-  "name": "设计实验室视觉比较对象与本机相对报告",
+  "name": "设计实验室画面对照：比谁、比哪几格、变了怎么交代",
   "subject": "delivery.design-lab-visual-comparison",
   "lifecycle": "delivery",
   "authority_kind": "decision",
@@ -7,17 +7,21 @@
   "fact_kind": "rule",
   "migration_status": "converged",
   "owner": {
-    "path": "tests/ux/design-lab/visualMode.mjs",
-    "symbol": "decideVisualMode"
+    "path": "tests/ux/design-lab/localRelative.mjs",
+    "symbol": "runLocalRelative"
   },
   "write_api": [
     {
-      "path": "tests/ux/design-lab/visualMode.mjs",
-      "symbol": "decideVisualMode"
-    },
-    {
       "path": "tests/ux/design-lab/localRelative.mjs",
       "symbol": "runLocalRelative"
+    },
+    {
+      "path": "scripts/validation-policy.mjs",
+      "symbol": "isLabPictureInput"
+    },
+    {
+      "path": "scripts/ci/labChangesSeen.mjs",
+      "symbol": "labChangesVerdict"
     },
     {
       "path": "scripts/ci-install-lab-fonts.sh",
@@ -27,5 +31,5 @@
   "forbidden_derivations": [],
   "allowed_consumers": [],
   "since": "2026-11-17",
-  "notes": "macOS CI 负责拍板 PNG。Linux 配对和本机共用 runLocalRelative 隔离源码并同机比较。Linux 用两端构建图选择格子，含待拍板屏。临时参考图不进入 Mac 拍板基线。"
+  "notes": "合并请求和本机共用 runLocalRelative：隔离源码，同一台机器上把改前改后各拍一遍再比，仓库里不存底图。哪些文件算画面输入由 isLabPictureInput 认领，具体哪几格由两端构建图算。图变了不算红，由写的人看过后在正文写图号，labChangesVerdict 在 Quality Gate 汇总里判。"
 }

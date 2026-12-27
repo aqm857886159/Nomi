@@ -158,18 +158,16 @@ describe("一条 lane 的系统提示词每回合整体重新求值（2026-09-11
 
   it("laneHost 在回合边界求值一次：runId 变才重扫技能库、重拼提示词；回合内不改口", () => {
     const host = source("electron/agentLane/laneHost.mts");
-    const drive = source("electron/agentLane/laneHostDrive.mts");
+    const composer = source("electron/agentLane/laneRequestComposer.mts");
 
     const resolver = host.slice(host.indexOf("const systemPromptForRun"), host.indexOf("const systemPrompt = promptForRun"));
     expect(resolver).toContain("if (runId === promptRunId) return { prompt: promptForRun, closing: closingForRun };");
     expect(resolver).toContain("await native?.skillIndex.refresh();");
     expect(resolver).toContain("promptForRun = composeSystemPrompt();");
-    // buildRequestContext 每次模型请求都跑——它必须走那个按 runId 记账的解析器，
+    // 每次模型请求都现拼一遍——它必须走那个按 runId 记账的解析器，
     // 既不能引用开 lane 时的常量（回合间不更新），也不能每次都重拼（回合内会改口）。
-    const transform = drive.slice(drive.indexOf("const buildRequestContext"), drive.indexOf("const drainQueuesForAbort"));
-    expect(transform).toContain("await systemPromptForRun(runId)");
-    expect(transform).not.toContain("initialPrompt");
-    expect(transform).not.toContain("composeSystemPrompt()");
+    expect(composer).toContain("await systemPromptForRun(op.id)");
+    expect(composer).not.toContain("composeSystemPrompt(");
     // 「这条技能要不要 coding 工具」判在准入那一刻，而用户可能刚导入它——先刷再问。
     const admission = host.slice(host.indexOf("if (command.kind === 'prompt' && !projection.running"), host.indexOf("const fromTipId = session.getTipId()"));
     expect(admission).toContain("await awaitWithAbortSignal(Promise.resolve(native?.skillIndex.refresh()), admission);");

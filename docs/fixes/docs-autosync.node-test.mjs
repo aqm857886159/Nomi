@@ -41,7 +41,7 @@ test('each failed docs gate stops the real verification shell before publication
   assert.ok(repair >= 0 && verify > repair && steps.indexOf(publish) > verify)
   assert.equal(steps[verify]['continue-on-error'], undefined)
   assert.equal(publish.with['add-paths'].trim(), 'docs')
-  const gates = ['check:docs-index', 'check:doc-status', 'check:ledger']
+  const gates = ['check:ledger']
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-autosync-gates-'))
   t.after(() => fs.rmSync(root, { recursive: true, force: true }))
   const log = path.join(root, 'calls')

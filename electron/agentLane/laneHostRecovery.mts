@@ -1,6 +1,6 @@
 import { laneFailureOfThrown, laneToolPublicFailure, renderLaneToolFailure } from '../shared/agentLane/laneToolContract.js';
 import { hasCredentialBearingDiagnostic, laneToolFailureOf } from '../shared/agentLane/laneToolFailureEnvelope.js';
-// Agent lane · 流式包装、中断工具恢复、失败尝试折叠与工具结算辅助（从 `laneHostDrive.mts` 拆出，单文件 < 300 行）
+// Agent lane · 中断工具恢复与工具结算辅助
 import type { AgentMessage, AgentTool } from '@earendil-works/pi-agent-core';
 import type { AssistantMessage, JsonValue } from '@earendil-works/pi-ai';
 import { logWarn } from '../logging/logger.js';
@@ -28,21 +28,50 @@ export interface QueuedMessageRecord {
 }
 
 export interface LiveLaneOperation {
+  readonly id: string;
+  /** `run` = 在回答一句话；`tidy` = 创作者自己点了整理。 */
+  readonly kind: 'run' | 'tidy';
   readonly isRestartRecovery?: boolean;
-  id: string;
-  /** 这一轮的编号（发话那条记录）。时间轴用它把同一轮的改动收成一步撤销。 */
+  /** 这一轮的编号（发话那条记录）。时间轴用它把同一轮的改动收成一步撤销。没有 = 那句话还没写进对话文件。 */
   turnId?: string;
-  startedAt: number;
-  fromTipId: string | null;
-  promptEntryIds: string[];
+  readonly startedAt: number;
+  submittedAt?: number;
+  readonly fromTipId: string | null;
+  readonly promptEntryIds: string[];
+  /** 那句话写进对话文件的那一刻叫一次：输入框这时才可以清空。 */
+  onAccepted?: () => void;
   streamingMessage?: AssistantMessage;
   runningTools: LaneRunningToolSnapshot[];
   retry?: { attempt: number; maxAttempts: number; nextAttemptAt: number };
-  abortController: AbortController;
+  compacting: boolean;
+  /** 这一次整理没做成的真原因（pi 只会说「取消了」）。 */
+  tidyError?: unknown;
   abortRequested: boolean;
   nextRequestIsRetry: boolean;
-  overflowRecoveryAttempted: boolean;
+  noAnswerResends: number;
   lastAssistant?: AssistantMessage;
+}
+
+type RunningToolChange =
+  | Readonly<{ type: 'started'; toolCallId: string; toolName: string; args: unknown }>
+  | Readonly<{ type: 'tool_execution_update'; toolCallId: string; partialResult: unknown }>
+  | Readonly<{ type: 'tool_execution_end'; toolCallId: string }>;
+
+/** 正在跑的工具：放行后记上、报了进度就换那一句、跑完拿掉。返回面板要不要重画。 */
+export function trackRunningTool(operation: LiveLaneOperation | null, change: RunningToolChange): boolean {
+  if (!operation) return false;
+  const others = operation.runningTools.filter((tool) => tool.toolCallId !== change.toolCallId);
+  if (change.type === 'started') {
+    operation.runningTools = [...others, { toolCallId: change.toolCallId, toolName: change.toolName, args: change.args }];
+  } else if (change.type === 'tool_execution_end') {
+    operation.runningTools = others;
+  } else {
+    const block = (change.partialResult as { content?: readonly { type?: string; text?: string }[] } | undefined)?.content?.[0];
+    const note = block?.type === 'text' ? block.text : undefined;
+    if (!note) return false;
+    operation.runningTools = operation.runningTools.map((tool) => (tool.toolCallId === change.toolCallId ? { ...tool, note } : tool));
+  }
+  return true;
 }
 
 export function continuationTurnId(getEntry: LaneSession['getEntry'], fromTipId: string | null): string | null {
@@ -193,35 +222,6 @@ export function settleLaneToolResult(input: {
   }
 }
 
-export async function omitFailedAssistantAttempt(
-  session: LaneSession,
-  entryIdByMessage: WeakMap<object, string>,
-  failed: AssistantMessage,
-): Promise<void> {
-  const assistantEntryId = entryIdByMessage.get(failed as object)
-    ?? [...session.branchEntries()].reverse().find(
-      (e) => e.type === 'message' && e.message === failed,
-    )?.id;
-  if (!assistantEntryId) return;
-  const toolCallIds = new Set(
-    failed.content.flatMap((block) => (block.type === 'toolCall' ? [block.id] : [])),
-  );
-  await session.appendContextEdit(assistantEntryId, null);
-  if (toolCallIds.size > 0) {
-    const branch = session.branchEntries();
-    const startIdx = branch.findIndex((e) => e.id === assistantEntryId);
-    if (startIdx >= 0) {
-      for (const entry of branch.slice(startIdx + 1)) {
-        if (entry.type !== 'message') continue;
-        if (entry.message.role === 'assistant') break;
-        if (entry.message.role === 'toolResult' && toolCallIds.has(entry.message.toolCallId)) {
-          await session.appendContextEdit(entry.id, null);
-        }
-      }
-    }
-  }
-}
-
 export async function replayInterruptedToolCalls(input: {
   laneName: string;
   session: LaneSession;
@@ -233,7 +233,7 @@ export async function replayInterruptedToolCalls(input: {
   runBeforeToolHook: (toolCallId: string, toolName: string, args: unknown, signal?: AbortSignal) => Promise<{ block: true; reason?: string } | undefined>;
   flushDeferredNotes: () => Promise<void>;
   publish: () => void;
-  driveOperation: (promptEntryIds: string[], fromTipId: string | null) => Promise<void>;
+  driveOperation: (fromTipId: string | null) => Promise<void>;
   signal: AbortSignal;
 }): Promise<void> {
   const { laneName, session, history, interrupted, executableTools, toolInput, runBeforeToolHook, flushDeferredNotes, publish, driveOperation, signal } = input;
@@ -277,7 +277,7 @@ export async function replayInterruptedToolCalls(input: {
           details = { failure: safe === candidate && recorded ? recorded : laneToolPublicFailure(safe) };
           content = [{ type: 'text', text }];
         }
-        // Blocked reads were settled by preflight. Only executed reads bypass pi's afterToolCall.
+        // Blocked reads were settled by preflight. Only executed reads bypass pi's tool_result.
         const failure = isError ? laneToolFailureOf(details) : undefined;
         const { stop } = toolInput.settle(call.name, isError, failure, call.arguments, call.id);
         if (stop) content = [...content, { type: 'text', text: stop }];
@@ -314,7 +314,7 @@ export async function replayInterruptedToolCalls(input: {
     await flushDeferredNotes();
     publish();
     if (!signal.aborted) {
-      await driveOperation([], fromTipId);
+      await driveOperation(fromTipId);
     }
   } catch (error: unknown) {
     logWarn('agent', 'lane-resume-failed', { lane: laneName }, hasCredentialBearingDiagnostic(error instanceof Error ? error.message : String(error ?? '')) ? new Error('<redacted>') : error);

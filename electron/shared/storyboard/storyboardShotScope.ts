@@ -256,7 +256,7 @@ function withShotAspect(shot: PlanShot, aspect: string | null): PlanShot {
  * 实现上"跟着变"不是把新值抄进每一行，而是把那些行残留的旧默认值**清掉**——继承是
  * 读时算出来的，抄一遍就又造回了第二份真相。
  */
-export function setPlanDefaultAspect(plan: StoryboardPlan, aspect: string): StoryboardPlan {
+export function setPlanDefaultAspect<P extends StoryboardPlan>(plan: P, aspect: string): P {
   const previousDefault = planDefaultAspect(plan)
   return {
     ...plan,
@@ -271,7 +271,7 @@ export function setPlanDefaultAspect(plan: StoryboardPlan, aspect: string): Stor
 }
 
 /** 行级覆盖：传画幅 = 覆盖；传 null = 收回覆盖（跟随整片默认，底栏那枚胶囊随之消失）。 */
-export function setShotAspectOverride(plan: StoryboardPlan, position: number, aspect: string | null): StoryboardPlan {
+export function setShotAspectOverride<P extends StoryboardPlan>(plan: P, position: number, aspect: string | null): P {
   if (position < 0 || position >= plan.shots.length) return plan
   const normalized = aspect && aspect !== planDefaultAspect(plan) ? aspect : null
   return {

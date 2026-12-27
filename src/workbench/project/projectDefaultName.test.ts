@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { projectNameAfterSave } from '../../../electron/shared/projectNaming'
 import { formatDefaultProjectName } from './projectRepository'
 import type { WorkbenchProjectSummary } from './projectRecordSchema'
 
@@ -21,5 +22,32 @@ describe('新建项目的默认名', () => {
     expect(second).not.toBe(first)
     const third = formatDefaultProjectName([summary(first), summary(second)])
     expect(new Set([first, second, third]).size).toBe(3)
+  })
+})
+
+describe('script title naming', () => {
+  const project = { name: 'Untitled', autoName: true }
+  const heading = (level: number) => ({
+    type: 'heading', attrs: { level }, content: [{ type: 'text', text: 'Night' }, { type: 'text', text: 'fall' }],
+  })
+  const script = (title: string, ...content: unknown[]) => ({
+    workbenchDocuments: [{ id: 'a', title, contentJson: { type: 'doc', content } }],
+  })
+
+  it('prefers an explicit title and accepts a leading H1 with multiple text runs', () => {
+    expect(projectNameAfterSave(project, script('  Dawn ', heading(1))).name).toBe('Dawn')
+    expect(projectNameAfterSave(project, script(' ', heading(1))).name).toBe('Nightfall')
+  })
+
+  it('skips unchanged template headings, body text, secondary headings and ambiguous old names', () => {
+    const payload = script('', heading(1))
+    expect(projectNameAfterSave({ ...project, payload }, payload)).toEqual(project)
+    expect(projectNameAfterSave(project, script('', heading(2)))).toEqual(project)
+    expect(projectNameAfterSave(project, script('', { type: 'paragraph', content: [{ type: 'text', text: 'Body' }] }, heading(1)))).toEqual(project)
+    expect(projectNameAfterSave({ name: 'Untitled' }, payload).name).toBe('Untitled')
+  })
+
+  it.each(['', ' \t ', 'x'.repeat(500), 'a\nb'])('keeps eligibility for invalid input %s', (title) => {
+    expect(projectNameAfterSave(project, script(title))).toEqual(project)
   })
 })

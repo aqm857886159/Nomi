@@ -170,4 +170,5 @@ export const LAB_VARIANTS: ShotVariant[] = [
   },
 ]
 
-export const NOOP = (): void => {}
+/** 样张里的空动作。交回 null = 写口的「没写进去」，所以同一个能当按钮、也能当写口。 */
+export const NOOP = (): null => null
