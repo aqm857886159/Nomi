@@ -105,7 +105,9 @@ const marks = () => win.locator('.workbench-preview [data-plan-preview-band]')
 /** 盘上这条片子怎么剪的。播放头和放大多少不是剪法。 */
 async function savedCut() {
   const record = await win.evaluate((id) => window.nomiDesktop.projects.readAsync(id), projectId)
-  const { playheadFrame: _playhead, scale: _scale, ...cut } = record.payload.timeline
+  const cut = { ...record.payload.timeline }
+  delete cut.playheadFrame
+  delete cut.scale
   return cut
 }
 const savedVersions = () => win.evaluate(async (id) => (await window.nomiDesktop.projects.timelineVersions.list(id)).value.rows, projectId)
