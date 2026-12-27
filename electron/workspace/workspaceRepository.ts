@@ -1,3 +1,4 @@
+import { WorkspaceImageWrite } from "./workspaceEmbeddedImages";
 import { availableProjectName, projectNameAfterSave } from "../shared/projectNaming";
 import { projectCardCover, type ProjectCardCover } from "../shared/canvas/projectCoverDerive";
 import { isViewportSave, withSavedViewports } from "../shared/canvas/canvasViewports";
@@ -468,7 +469,10 @@ export async function updateWorkspaceProject(
     await beforeWrite?.(entry.rootPath);
     // 锁前的字节只用来核对同步基线。视角和内容都从锁内现值合并。
     const before = kind === "viewports" ? await fs.promises.readFile(workspaceProjectFile(entry.rootPath)) : null;
-    const outcome = await withWorkspaceManifestStagedMutation(entry.rootPath, (context) => {
+    const outcome = await withWorkspaceManifestStagedMutation<{
+      written: WorkspaceProjectRecordV2 | null; existing: WorkspaceProjectRecordV2;
+      contentHash?: string | null; beforeHash?: string | null;
+    } | null>(entry.rootPath, (context) => {
       const existing = context.current;
       if (!existing || existing.id !== projectId) return null;
       const record = change(existing);
@@ -522,8 +526,10 @@ export async function updateWorkspaceProject(
           : (context.currentRaw ?? existing);
         context.replaceBackup(backupCandidate);
       }
-      const saved = context.replace(next);
-      return { written: saved, existing, contentHash: context.manifestContentHash(), beforeHash: null };
+      return new WorkspaceImageWrite(projectId, payload, (images) => {
+        const saved = context.replace(next, images);
+        return { written: saved, existing, contentHash: context.manifestContentHash(), beforeHash: null };
+      });
     }, {}, { localizeEmbeddedMedia: kind === "content" });
     if (!outcome) return null;
     if (!outcome.written) return normalizeWorkspaceProjectRecord({ ...outcome.existing, lastKnownRootPath: entry.rootPath });
