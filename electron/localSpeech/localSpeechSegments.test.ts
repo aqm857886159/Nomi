@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { segmentsFromWords } from "../catalog/transcriptSegments";
-import { between, CHUNK_SECONDS, chunkWords, isMadeUp, parseSilenceLog, planChunks, silenceThreshold, splitChunk, type EngineSegment, type EngineToken } from "./localSpeechSegments";
+import { CHUNK_SECONDS, chunkWords, isMadeUp, nobodyIn, parseSilenceLog, planChunks, silenceThreshold, splitChunk, type EngineSegment, type EngineToken } from "./localSpeechSegments";
 
 const token = (text: string, alignedAt: number): EngineToken => ({ text, alignedAt });
-const heard = (start: number, end: number, tokens: EngineToken[]): EngineSegment => ({ start, end, tokens });
+const heard = (tokens: EngineToken[]): EngineSegment => ({ tokens });
 
 describe("哪里没声音 → 喂给引擎哪几块", () => {
   it("解静音日志；片尾那段没有结束行也算到片尾", () => {
@@ -51,7 +51,7 @@ describe("多轻算没声音", () => {
 
 describe("引擎听到的 → 带时间的词", () => {
   it("连着说：词尾是对齐时刻加固定偏差，下一个词从这里开始；标点不拖长词尾", () => {
-    const words = chunkWords({ start: 10, end: 14 }, [heard(0, 2, [token("先", 0.5), token("听", 0.8), token("。", 1.6)])], [], []);
+    const words = chunkWords({ start: 10, end: 14 }, [heard([token("先", 0.5), token("听", 0.8), token("。", 1.6)])], []);
     expect(words.map((w) => w.text)).toEqual(["先", "听。"]);
     expect(words[0].end).toBeCloseTo(10.6);
     expect(words[1].start).toBeCloseTo(10.6);
@@ -61,7 +61,7 @@ describe("引擎听到的 → 带时间的词", () => {
   it("隔着停顿：前一个词到静音为止，后一个词从静音结束开始，对齐早了晚了都贴得上", () => {
     const pause = { start: 2, end: 3 };
     for (const [before, after] of [[1.88, 3.3], [1.55, 3.05], [1.98, 3.6]]) {
-      const words = chunkWords({ start: 0, end: 5 }, [heard(0, 4, [token("听", 1.2), token("完", before), token("再", after), token("挑", after + 0.4)])], [pause], []);
+      const words = chunkWords({ start: 0, end: 5 }, [heard([token("听", 1.2), token("完", before), token("再", after), token("挑", after + 0.4)])], [pause]);
       expect(words.map((w) => w.text)).toEqual(["听", "完", "再", "挑"]);
       expect(words[1].end).toBe(2);
       expect(words[2].start).toBe(3);
@@ -69,24 +69,24 @@ describe("引擎听到的 → 带时间的词", () => {
   });
 
   it("词尾的轻声低于门槛：晚于静音起点就留着，不切掉字尾；后一个词照样从静音结束开始", () => {
-    const words = chunkWords({ start: 0, end: 5 }, [heard(0, 4, [token("了", 2.15), token("再", 3.4)])], [{ start: 2, end: 3 }], []);
+    const words = chunkWords({ start: 0, end: 5 }, [heard([token("了", 2.15), token("再", 3.4)])], [{ start: 2, end: 3 }]);
     expect(words[0].end).toBeCloseTo(2.25);
     expect(words[1].start).toBe(3);
   });
 
   it("停顿前两个字挤在一起也一个不丢（合成音实测丢过「播」和「忙」）", () => {
-    const words = chunkWords({ start: 0, end: 32 }, [heard(16, 17, [token("口", 16.68), token("播", 16.7)])], [{ start: 16.72, end: 31.76 }], []);
-    expect(words.map((w) => w.text)).toEqual(["口", "播"]);
+    const words = chunkWords({ start: 0, end: 32 }, [heard([token("剪", 16.4), token("口", 16.68), token("播", 16.7)])], [{ start: 16.72, end: 31.76 }]);
+    expect(words.map((w) => w.text)).toEqual(["剪", "口", "播"]);
     expect(words.every((w) => w.end >= w.start)).toBe(true);
   });
 
   it("词中间短暂的闭气不算停顿，不把词头切掉", () => {
-    const words = chunkWords({ start: 0, end: 5 }, [heard(0, 3, [token(" the", 0.5), token(" explanation", 1.4)])], [{ start: 1, end: 1.18 }], []);
+    const words = chunkWords({ start: 0, end: 5 }, [heard([token(" the", 0.5), token(" explanation", 1.4)])], [{ start: 1, end: 1.18 }]);
     expect(words[1].start).toBeCloseTo(0.6);
   });
 
   it("有底噪、停顿量不出来时，不把整段停顿算成下一个词的开头", () => {
-    const words = chunkWords({ start: 0, end: 9 }, [heard(0, 7, [token("好", 0.4), token("那", 6)])], [], []);
+    const words = chunkWords({ start: 0, end: 9 }, [heard([token("好", 0.4), token("那", 6)])], []);
     expect(words[1].start).toBeCloseTo(5.1);
   });
 
@@ -97,43 +97,37 @@ describe("引擎听到的 → 带时间的词", () => {
       at += text === "|" ? 0.5 : 0.25;
       return text === "|" ? [] : [token(text, at)];
     });
-    const words = chunkWords({ start: 0, end: 9 }, [heard(0, 9, tokens)], [], []);
+    const words = chunkWords({ start: 0, end: 9 }, [heard(tokens)], []);
     expect(segmentsFromWords(words).map((s) => s.text)).toEqual(["今天我们聊聊剪辑", "很多人花时间找镜头", "其实文字稿可以帮忙"]);
     expect(words[8].start).toBeCloseTo(2.6);
   });
 
-  it("引擎在块外补的空白上「听见」的不收", () => {
-    const words = chunkWords({ start: 10, end: 12 }, [heard(0, 1, [token("好", 0.4)]), heard(2.4, 3, [token("谢谢", 2.9)])], [], []);
-    expect(words.map((w) => w.text)).toEqual(["好"]);
-  });
-
   it("英文被切成几截的词接回去，小数点和网址里的点不当句号", () => {
     const pieces = [" trans", "cript", " costs", " 3", ".", "5", " at", " Libri", "Vox", ".", "org", "."];
-    const words = chunkWords({ start: 0, end: 9 }, [heard(0, 5, pieces.map((text, i) => token(text, 0.3 * (i + 1))))], [], []);
+    const words = chunkWords({ start: 0, end: 9 }, [heard(pieces.map((text, i) => token(text, 0.3 * (i + 1))))], []);
     expect(words.map((w) => w.text)).toEqual(["transcript", "costs", "3.5", "at", "LibriVox.org."]);
     expect(segmentsFromWords(words).map((s) => s.text)).toEqual(["transcript costs 3.5 at LibriVox.org."]);
   });
 });
 
-describe("没人说话的地方编出来的话", () => {
-  it("整句落在没人说话的地方、一长段只有两三个字、好几个词钉在同一刻，都丢掉", () => {
-    expect(isMadeUp(heard(5.1, 5.6, [token(" Thank", 5.2), token(" you", 5.4)]), [{ start: 5, end: 9 }])).toBe(true);
-    expect(isMadeUp(heard(0, 30, [token(" Thank", 1.9), token(" you", 2.3)]), [])).toBe(true);
-    expect(isMadeUp(heard(30, 40, [token(" Thank", 39.9), token(" you", 39.9)]), [])).toBe(true);
-    expect(isMadeUp(heard(0, 2, [token("字", 3.28), token("幕", 3.28), token("组", 3.28)]), [])).toBe(true);
-  });
-
-  it("正常的话留下，停顿前只有一个字的回答也留下", () => {
-    expect(isMadeUp(heard(0, 2, [token("大家好", 0.56), token("今天", 1.34), token("来", 2.06)]), [{ start: 2.1, end: 4 }])).toBe(false);
-    expect(isMadeUp(heard(4.6, 5, [token("好", 4.95)]), [{ start: 5, end: 9 }])).toBe(false);
-    // 说一句停十秒再说一句：静音不算在「响着」的时间里。
-    expect(isMadeUp(heard(0, 14, [token("开", 0.8), token("拍", 1), token("好", 13.5)]), [{ start: 1.1, end: 13 }])).toBe(false);
-    // 十二秒片头音乐之后才开口。
-    expect(isMadeUp(heard(0, 13, [token("大家好", 12.6), token("我是", 13)]), [])).toBe(false);
-  });
+it("编出来的一句：没有字，或大半的词钉在同一刻；真话一句不误伤", () => {
+  const made = (...tokens: EngineToken[]) => isMadeUp(heard(tokens));
+  expect(made(token(" ¶", 0.84), token("¶", 0.84))).toBe(true);
+  expect(made(...[..."字幕志愿者"].map((text) => token(text, 39.96)))).toBe(true);
+  // 三分钟旁白里引擎把上一句又说了一遍。
+  expect(made(...[" Not", " many", " people", " were", " born"].map((text) => token(text, 100.14)), token(" any", 100.4))).toBe(true);
+  // 真话：挨着停顿的两个字挤在一起、一个字的回答。
+  expect(made(token("文", 3.62), token("字", 3.84), token("口", 4.06), token("播", 4.08))).toBe(false);
+  expect(made(token("好", 4.95))).toBe(false);
+  // 航天局访谈里，一句的后半截只剩三个词、末两个挤在一起。
+  expect(made(token("ical", 151.68), token(" engineering", 151.98), token(" degree", 151.98))).toBe(false);
+  // 快说的 Let's go：引擎把 Let's 切成两截，按词算，不按截算。
+  expect(made(token(" Let", 0.32), token("'s", 0.36), token(" go", 0.54), token(".", 0.54))).toBe(false);
 });
 
-it("有人说话的几处之间就是没人说话的地方，两头也算", () => {
-  expect(between([{ start: 1, end: 2 }, { start: 5, end: 9 }], 9)).toEqual([{ start: 0, end: 1 }, { start: 2, end: 5 }]);
-  expect(between([], 9)).toEqual([{ start: 0, end: 9 }]);
+it("整整一个窗口没人说话才不送去听；更短的空处照听，人声检测会漏掉音乐后面的那一句", () => {
+  const spans = (voices: [number, number][], end: number) => planChunks(end, nobodyIn(voices.map(([start, stop]) => ({ start, end: stop })), end));
+  expect(spans([[20, 23], [50, 52]], 80)).toEqual([{ start: 0, end: 80 }]);
+  expect(spans([[31, 33], [64, 66]], 97)).toEqual([{ start: 30.8, end: 33.2 }, { start: 63.8, end: 66.2 }]);
+  expect(spans([], 9)).toEqual([]);
 });

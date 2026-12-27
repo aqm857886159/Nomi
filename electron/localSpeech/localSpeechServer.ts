@@ -222,7 +222,7 @@ export function listenAs(language: string): Record<string, string> {
 }
 
 /** 引擎念出来的是开场那句（或其中一截），不是片子里的话。三五个字的不算，片子里真会说。 */
-export function isOpening({ tokens }: Pick<EngineSegment, "tokens">): boolean {
+export function isOpening({ tokens }: EngineSegment): boolean {
   const letters = (text: string) => text.replace(/[^\p{L}\p{N}]/gu, "");
   const said = letters(tokens.map((token) => token.text).join(""));
   return said.length >= 6 && letters(OPENING).includes(said);
@@ -281,11 +281,9 @@ export function parseInferenceResponse(text: string): { segments: EngineSegment[
   for (const item of rawSegments) {
     if (!item || typeof item !== "object") continue;
     const entry = item as Record<string, unknown>;
-    const start = Number(entry.start);
-    const end = Number(entry.end);
-    if (!Number.isFinite(start) || !(typeof entry.text === "string" && entry.text.trim())) continue;
+    if (!(typeof entry.text === "string" && entry.text.trim())) continue;
     if (!Array.isArray(entry.words)) throw localSpeechFailure("chunk-failed", "response has no word timestamps");
-    segments.push({ start, end: Number.isFinite(end) ? end : start, tokens: entry.words.map(tokenOf) });
+    segments.push({ tokens: entry.words.map(tokenOf) });
   }
   return {
     segments,

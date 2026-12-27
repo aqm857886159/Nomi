@@ -38,10 +38,10 @@ export class LocalSpeechEngine {
     });
   }
 
-  /** 认出是什么语言，再按它听写。 */
-  hear(pcm: Uint8Array, signal?: AbortSignal): Promise<{ language: string; segments: EngineSegment[] }> {
+  /** 从 `spoken`（有人说话的那一截）认出是什么语言，再按它听写整段。 */
+  hear(pcm: Uint8Array, spoken: Uint8Array, signal?: AbortSignal): Promise<{ language: string; segments: EngineSegment[] }> {
     return this.ask(async (server) => {
-      const language = await server.language(pcm, signal);
+      const language = await server.language(spoken, signal);
       return { language, segments: await server.listen(pcm, language, signal) };
     }, signal);
   }
@@ -50,7 +50,7 @@ export class LocalSpeechEngine {
 const engines = new Map<string, LocalSpeechEngine>();
 
 /** 用一次引擎。正开着的就一起用，最后一个用完的（或停下的）把它关掉。停下当场就走，不等引擎把手上这块听完。 */
-export async function withEngine<T>(files: EngineFiles, signal: AbortSignal | undefined, use: (engine: LocalSpeechEngine) => Promise<T>): Promise<T> {
+export async function withEngine<T>(files: EngineFiles, signal: AbortSignal | undefined, work: (engine: LocalSpeechEngine) => Promise<T>): Promise<T> {
   const engine = engines.get(files.modelPath) ?? new LocalSpeechEngine(files);
   engines.set(files.modelPath, engine);
   engine.users += 1;
@@ -59,7 +59,7 @@ export async function withEngine<T>(files: EngineFiles, signal: AbortSignal | un
   if (signal?.aborted) stop();
   signal?.addEventListener("abort", stop, { once: true });
   try {
-    return await Promise.race([stopped, use(engine)]);
+    return await Promise.race([stopped, work(engine)]);
   } finally {
     signal?.removeEventListener("abort", stop);
     engine.users -= 1;

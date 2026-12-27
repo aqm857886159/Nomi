@@ -16,7 +16,7 @@ import { logInfo } from "../logging/logger";
 import { localSpeechFailure } from "./localSpeechErrors";
 import { ensureLocalSpeechReady } from "./localSpeechInstall";
 import { withEngine } from "./localSpeechEngine";
-import { between, chunkWords, parseSilenceLog, planChunks, silenceThreshold, splitChunk, type LocalSpeechWord, type Span } from "./localSpeechSegments";
+import { chunkWords, nobodyIn, parseSilenceLog, planChunks, silenceThreshold, splitChunk, type LocalSpeechWord, type Span } from "./localSpeechSegments";
 import { cut, runFfmpeg, secondsOf, soundOf } from "./localSpeechSound";
 import { segmentsFromWords, type TimedSegment } from "../catalog/transcriptSegments";
 import { localSpeechEngineForPlatform, type LocalSpeechTier } from "../shared/localSpeech/localSpeechAssets";
@@ -116,27 +116,29 @@ export async function transcribeLocally(input: LocalSpeechTranscribeInput): Prom
       });
       const pcm = await soundOf(ffmpegPath, input.audioFilePath, chunk);
       const inFilm = (span: Span): Span => ({ start: chunk.start + span.start, end: chunk.start + span.end });
+      const sound = (span: Span) => cut(pcm, { start: span.start - chunk.start, end: span.end - chunk.start });
 
       /**
        * 听一处。引擎在某些长度的块尾会整个崩掉（最后剩 0.11～0.15 秒时对齐断言失败，上游最新版一样），
        * 同一段声音原样重来还是崩。所以重试一定换输入：从中间没声音的地方分开听。
        */
-      const hear = async (span: Span, nobody: readonly Span[], splitsLeft: number): Promise<Heard[]> => {
+      const hear = async (span: Span, voices: readonly Span[], splitsLeft: number): Promise<Heard[]> => {
         try {
-          const { language, segments } = await engine.hear(cut(pcm, { start: span.start - chunk.start, end: span.end - chunk.start }), input.signal);
-          return [{ language, words: chunkWords(span, segments, silences, nobody) }];
+          // 语言从第一处有人说话的地方认：开头放着音乐，拿音乐认会认错。
+          const first = voices.find((voice) => voice.end > span.start && voice.start < span.end)?.start ?? 0;
+          const { language, segments } = await engine.hear(sound(span), sound({ start: Math.max(span.start, first), end: span.end }), input.signal);
+          return [{ language, words: chunkWords(span, segments, silences) }];
         } catch (error) {
           if (input.signal?.aborted || splitsLeft === 0) throw error;
           logInfo("local-speech", "chunk-split", { start: span.start, end: span.end, reason: (error as Error).message.slice(0, 160) });
-          return (await Promise.all(splitChunk(span, silences, durationSeconds).map((half) => hear(half, nobody, splitsLeft - 1)))).flat();
+          return (await Promise.all(splitChunk(span, silences, durationSeconds).map((half) => hear(half, voices, splitsLeft - 1)))).flat();
         }
       };
 
       try {
-        // 没人说话的地方（音乐、音效、底噪）不送去听写：引擎会凭空编出话来。
-        const nobody = between(await engine.ask((server) => server.voices(pcm, input.signal), input.signal), secondsOf(pcm));
-        const spoken = planChunks(secondsOf(pcm), nobody).map(inFilm);
-        parts.push(...(await Promise.all(spoken.map((span) => hear(span, nobody.map(inFilm), MAX_SPLITS)))).flat());
+        const voices = await engine.ask((server) => server.voices(pcm, input.signal), input.signal);
+        const spans = planChunks(secondsOf(pcm), nobodyIn(voices, secondsOf(pcm))).map(inFilm);
+        parts.push(...(await Promise.all(spans.map((span) => hear(span, voices.map(inFilm), MAX_SPLITS)))).flat());
       } catch (error) {
         if (input.signal?.aborted) throw error;
         const detail = error instanceof Error ? error.message : String(error);

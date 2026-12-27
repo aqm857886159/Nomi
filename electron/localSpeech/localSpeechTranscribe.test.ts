@@ -18,7 +18,8 @@ vi.mock("../shared/localSpeech/localSpeechAssets", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../shared/localSpeech/localSpeechAssets")>();
   return { ...actual, localSpeechEngineForPlatform: () => actual.localSpeechEngineForPlatform("darwin", "arm64") };
 });
-vi.mock("./localSpeechInstall", () => ({ ensureLocalSpeechReady: async () => ({ executablePath: "engine", modelPath: "model", voiceModelPath: "voice" }) }));
+const FILES = vi.hoisted(() => ({ executablePath: "engine", modelPath: "model", voiceModelPath: "voice", alignmentPreset: "" }));
+vi.mock("./localSpeechInstall", () => ({ ensureLocalSpeechReady: async () => FILES }));
 vi.mock("./localSpeechServer", () => {
   /** 响的地方（秒）；隔着半秒以内的算一处。 */
   const loud = (pcm: Buffer) => {
@@ -49,8 +50,8 @@ vi.mock("./localSpeechServer", () => {
             const seconds = pcm.byteLength / 32000;
             if (engine.crashesOn(seconds)) { dead = true; throw new Error("socket hang up"); }
             engine.heard.push(seconds);
-            return loud(pcm).map(({ start, end }) => (
-              { start, end, tokens: [{ text: "话", alignedAt: start + 0.4 }, { text: "。", alignedAt: start + 0.4 }] }));
+            return loud(pcm).map(({ start }) => (
+              { tokens: [{ text: "话", alignedAt: start + 0.4 }, { text: "。", alignedAt: start + 0.4 }] }));
           }),
         };
       },
@@ -60,6 +61,7 @@ vi.mock("./localSpeechServer", () => {
 
 import { resolveFfmpegPath } from "../export/ffmpegRunner";
 import { LOCAL_SPEECH_TIERS } from "../shared/localSpeech/localSpeechAssets";
+import { withEngine } from "./localSpeechEngine";
 import { transcribeLocally } from "./localSpeechTranscribe";
 
 let dir = "";
@@ -88,13 +90,13 @@ it("引擎听到一半崩了：重起它、从中间没声音的地方分开听�
   expect(result.segments[1].start).toBeGreaterThan(3.9);
   expect(result.segments[0].end).toBeLessThan(3.1);
   expect(engine.started).toBeGreaterThan(1);
-  expect(engine.stopped).toBe(engine.started);
+  await vi.waitFor(() => expect(engine.stopped).toBe(engine.started));
 });
 
 it("怎么分都听不成：说清是第几块，不交空稿，引擎也收干净", async () => {
   engine.crashesOn = () => true;
   await expect(listen(clip("broken", 0))).rejects.toMatchObject({ reason: "chunk-failed", message: expect.stringContaining("1/1") });
-  expect(engine.stopped).toBe(engine.started);
+  await vi.waitFor(() => expect(engine.stopped).toBe(engine.started));
 });
 
 it("录得很轻的素材照样听；从头到尾没声音的才不起引擎", async () => {
@@ -112,11 +114,11 @@ it("只有音乐、没人说话：不送去听写，说没听到人说话", asyn
 
 it("几个短镜头一起听：引擎只开一次，字和时间各归各的，听完就关", async () => {
   const waits = [0, 0.5, 1, 2];
-  const results = await Promise.all(waits.map((wait) => listen(shot(`shot-${wait}`, wait))));
+  const results = await withEngine(FILES, undefined, () => Promise.all(waits.map((wait) => listen(shot(`shot-${wait}`, wait)))));
   expect(results.map((result) => result.text)).toEqual(waits.map(() => "话。"));
   for (const [index, wait] of waits.entries()) expect(results[index].segments[0].start).toBeCloseTo(wait, 1);
   expect(engine.heard).toHaveLength(waits.length);
-  expect([engine.started, engine.stopped]).toEqual([1, 1]);
+  await vi.waitFor(() => expect([engine.started, engine.stopped]).toEqual([1, 1]));
 });
 
 it("一起听的里头停掉一段：它当场就停，别的照样听完", async () => {
@@ -126,5 +128,5 @@ it("一起听的里头停掉一段：它当场就停，别的照样听完", asyn
   stop.abort();
   await expect(stopped).rejects.toMatchObject({ reason: "cancelled" });
   expect((await Promise.all(others)).map((r) => r.text)).toEqual(["话。", "话。"]);
-  expect(engine.stopped).toBe(engine.started);
+  await vi.waitFor(() => expect(engine.stopped).toBe(engine.started));
 });
