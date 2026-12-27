@@ -87,6 +87,7 @@ async function oldProjectPass(walk, { release, locale, cardName }) {
   const composer = win.locator('.generation-canvas-v2-node__composer').last()
   const chip = composer.locator('[data-board="retired.node-model-chip"]')
   await expect(chip).toContainText(t('generationCommon.parameters.retired'))
+  await expect(chip, '停用的模型叫什么，跟着界面语言').toContainText({ zh: '声音', en: 'Audio' }[tag])
   await shot('old-1-selected')
 
   // 点生成：停掉的模型发不出去，卡上说清换成谁、什么音色。

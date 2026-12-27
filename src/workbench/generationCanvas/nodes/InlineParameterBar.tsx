@@ -192,9 +192,7 @@ export default function InlineParameterBar({
   const mergedModelOptions = React.useMemo(() => {
     const base = leadingModelOption ? [{ value: '', ...leadingModelOption }, ...modelSelect.modelOptions] : modelSelect.modelOptions
     if (!unavailableModel) return base
-    const unavailableLabel = unavailableModel.retired
-      ? unavailableModel.label
-      : modelDisplayLabel({ label: unavailableModel.label })
+    const unavailableLabel = modelDisplayLabel({ label: unavailableModel.label })
     const savedRow: NomiSelectOption = {
       value: SAVED_MODEL_VALUE, label: unavailableLabel, icon: unavailableModel.icon, disabled: true, dividerAfter: true,
       ...(unavailableModel.retired ? { trailing: retiredLabel, trailingTone: 'danger' as const, boardAnchor: 'retired.node-model-row' } : {}),
