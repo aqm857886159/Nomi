@@ -352,30 +352,6 @@ describe("分镜表报价 = 真要发的那一份", () => {
     }, 60_000);
   }
 
-  // 每一行「生成」上印的价：问的就是按下那一颗要发的那几份（首帧先、镜头后），不是整批那张卡的。
-  for (const scenario of SCENARIOS) {
-    it(`单按一行：${scenario.name}`, async () => {
-      await scenario.before?.();
-      const shots = await rowsOf(scenario.plan);
-      const asked = await storyboardRowRequests(context(scenario.plan), { shots, cards: scenario.plan.anchors });
-      const tidy = (request: ReturnType<typeof requestOf> | null) => withOrdinalImages(request && { ...request, request: asSent(request.request) });
-      expect(asked.size).toBe(shots.length + scenario.plan.anchors.length);
-      for (const { shot, mode } of shots) {
-        const landed = await materializeShotRow(context(scenario.plan), shot, mode);
-        const node = (id: string) => canvas().nodes.find((candidate) => candidate.id === id)!;
-        const sent: Array<ReturnType<typeof requestOf>> = [];
-        if (landed.keyframeNodeId && node(landed.keyframeNodeId).status !== "success") {
-          sent.push(requestOf(node(landed.keyframeNodeId), canvas()));
-          canvas().updateNode(landed.keyframeNodeId, { status: "success", result: { id: "kf", type: "image", url: "nomi-local://asset/keyframe.png", createdAt: 1 } });
-        }
-        sent.push(requestOf(node(landed.shotNodeId), canvas()));
-        const quoted = asked.get(shotPriceKey(shot))!.map((request) => tidy(request as ReturnType<typeof requestOf> | null));
-        expect(quoted, differences(quoted, sent.map(tidy)).join("；")).toEqual(sent.map(tidy));
-      }
-      for (const anchor of scenario.plan.anchors) expect(asked.get(cardPriceKey(anchor))).toEqual([expect.objectContaining({ vendorKey: VENDOR })]);
-    }, 60_000);
-  }
-
   // 2026-12-26 真事：创作者说「用 Mini、480p、竖屏」，助手填了，方案里没留住，卡上报的又是第三个数。
   // 从助手填的那一格一路跑到真要发的请求，目录是真的；四条路都要落到同一份。
   const SHOTS = [1, 2].map((index) => ({ prompt: `第 ${index} 段：雨夜的街口`, durationSec: 5 }));
@@ -410,6 +386,30 @@ describe("分镜表报价 = 真要发的那一份", () => {
     expect(quoted.map((candidate) => summary(candidate!.request))).toEqual(Array(2).fill("doubao-seedance-2.0 · mini · t2v · 480p · 9:16 · 5 秒"));
     expect(card).toEqual(Array(2).fill("Seedance 2.0 Mini · 480p"));
   }, 60_000);
+
+  // 每一行「生成」上印的价：问的就是按下那一颗要发的那几份（首帧先、镜头后），不是整批那张卡的。
+  for (const scenario of SCENARIOS) {
+    it(`单按一行：${scenario.name}`, async () => {
+      await scenario.before?.();
+      const shots = await rowsOf(scenario.plan);
+      const asked = await storyboardRowRequests(context(scenario.plan), { shots, cards: scenario.plan.anchors });
+      const tidy = (request: ReturnType<typeof requestOf> | null) => withOrdinalImages(request && { ...request, request: asSent(request.request) });
+      expect(asked.size).toBe(shots.length + scenario.plan.anchors.length);
+      for (const { shot, mode } of shots) {
+        const landed = await materializeShotRow(context(scenario.plan), shot, mode);
+        const node = (id: string) => canvas().nodes.find((candidate) => candidate.id === id)!;
+        const sent: Array<ReturnType<typeof requestOf>> = [];
+        if (landed.keyframeNodeId && node(landed.keyframeNodeId).status !== "success") {
+          sent.push(requestOf(node(landed.keyframeNodeId), canvas()));
+          canvas().updateNode(landed.keyframeNodeId, { status: "success", result: { id: "kf", type: "image", url: "nomi-local://asset/keyframe.png", createdAt: 1 } });
+        }
+        sent.push(requestOf(node(landed.shotNodeId), canvas()));
+        const quoted = asked.get(shotPriceKey(shot))!.map((request) => tidy(request as ReturnType<typeof requestOf> | null));
+        expect(quoted, differences(quoted, sent.map(tidy)).join("；")).toEqual(sent.map(tidy));
+      }
+      for (const anchor of scenario.plan.anchors) expect(asked.get(cardPriceKey(anchor))).toEqual([expect.objectContaining({ vendorKey: VENDOR })]);
+    }, 60_000);
+  }
 
   it("写完、改完读到的回执：每一镜都带约价，和真发的那一份在发送键上印的是同一个数；换了档位数跟着变", async () => {
     vi.stubGlobal("window", { nomiDesktop: { onboarding: { vendorPricePreview: async (payload: VendorPriceRequest) => quoteFinalRequest(payload, readCatalog()) } } });

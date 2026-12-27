@@ -1,7 +1,7 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../../../utils/cn'
-import { IconCoins, IconFileText, IconRobot, IconMovie, IconPhoto, IconUser } from '@tabler/icons-react'
+import { IconCoin, IconFileText, IconRobot, IconMovie, IconPhoto, IconUser } from '@tabler/icons-react'
 import { DecisionBar, DesignModal, type DesignModalProps, NOMI_OVERLAY_Z_INDEX, WorkbenchButton } from '../../../design'
 import { planRowTicked, useSpendConfirmStore, type SpendConfirmState } from './spendConfirm'
 import { ProductionContractSummary } from './ProductionContractSummary'
@@ -73,7 +73,7 @@ export function SpendConfirmDialog() {
         ? IconPhoto
         : pending.kind === 'anchorCheckpoint'
           ? IconUser
-          : isAgent ? IconRobot : IconCoins
+          : isAgent ? IconRobot : IconCoin
   // 带勾选清单的卡一项都没勾：没有可生成的，「生成」键灰掉、回车也不放行（两条路都过这里）。
   const nothingTicked = Boolean(pending.planRows?.length) && !pending.planRows!.some(planRowTicked)
   const primaryAction = (): void => {
