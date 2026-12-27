@@ -43,6 +43,8 @@ import { followMentions, type ReferenceRow } from './shotReferencePlacement'
 import { useReferenceEdits, useReferenceNotice } from './shotReferenceEdits'
 import { ReferenceNamesContext, clipReferenceName, dedupeChipNames } from '../../../assets/referenceNames'
 import ShotComposerBar from './ShotComposerBar'
+import ShotSentAspectNote from './ShotSentAspectNote'
+import { storyboardSentAspect } from './storyboardComposerModel'
 import PromptSkeletonSegments from './PromptSkeletonSegments'
 import type { NomiEditorSource } from '../../../common/useNomiRichTextEditor'
 import type { ShotVariant } from './shotVariants'
@@ -214,6 +216,7 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
   const { variantId } = modelChoiceOnNode(shot, exec?.node)
   const resolved = resolveShotArchetypeMode(modelOption, { modeId: shot.modeId, variantId })
   const resolvedMode = resolved?.mode ?? null
+  const sentAspect = storyboardSentAspect(aspect, { ...shot, variantId }, modelOption, resolvedMode)
   // 当前模式用不上的参考图：一句话点名（模式名与下拉同一个出口；换哪个模式才带得上也说出来）。
   // 行上摆着的、想从提示词里放进来的，说的是同一句；模型认不出方式时说模型。
   const ignoredSwitch = resolvedMode ? referenceCapableSibling(resolvedMode, resolved?.archetype ?? null) : undefined
@@ -361,7 +364,7 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
           <StoryboardShotFrame
             shot={shot}
             exec={exec}
-            aspect={aspect}
+            aspect={sentAspect ?? aspect}
             box={frameBox}
             onRecover={onRecover}
             onOpenPreview={onOpenPreview}
@@ -385,7 +388,7 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
         <div
           className="relative rounded-nomi border border-dashed border-nomi-ink-20 bg-nomi-ink-05"
           style={{ width: visualWidth, height: visualHeight }}
-          data-storyboard-frame-media={aspect || 'default'}
+          data-storyboard-frame-media={sentAspect || aspect || 'default'}
           data-storyboard-visual-box="true"
         >
           <span className="absolute left-1 top-1 rounded-nomi-sm bg-nomi-ink-10 px-1 text-micro tabular-nums text-nomi-ink-60">
@@ -405,7 +408,7 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
           {resolvedMode && ignoredNames ? unusedReferenceText(ignoredNames) : null}
         </span>
       ) : null}
-
+      <ShotSentAspectNote said={aspect} sent={sentAspect} />
 
       {/* 时长警示（返工 7）：这一镜原样生成会被截断 / 生成不出来——摩擦发生在行上，提示就在行上，
           不必点开上方的执行计划面板才知道是哪一镜。完整机器理由挂 title（和面板「为什么」同一句）。 */}

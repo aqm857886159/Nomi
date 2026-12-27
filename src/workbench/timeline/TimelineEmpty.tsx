@@ -5,7 +5,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { WorkbenchButton } from '../../design'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { useWorkbenchStore } from '../workbenchStore'
-import { countArrangeableShots } from './arrangeableShots'
+import { arrangeScope, countArrangeableShots } from './arrangeableShots'
 
 /**
  * 时间轴一段都没有的样子：有出片的镜头，一颗按钮按镜号排好，写几个就排几个；一个都没有，说清缺什么、带去生成页。
@@ -13,9 +13,9 @@ import { countArrangeableShots } from './arrangeableShots'
  */
 export function TimelineEmpty({ onCanvas, onArrange }: { onCanvas: boolean; onArrange: () => void }): JSX.Element {
   const { t } = useTranslation()
-  const workbench = useWorkbenchStore(useShallow(({ activeStoryboardId, activeCategoryId, timeline }) => ({ activeStoryboardId, activeCategoryId, timeline })))
+  const scope = useWorkbenchStore(useShallow(arrangeScope))
   const setWorkspaceMode = useWorkbenchStore((state) => state.setWorkspaceMode)
-  const { count, blocked } = useGenerationCanvasStore(useShallow((canvas) => countArrangeableShots(canvas, workbench)))
+  const { count, blocked } = useGenerationCanvasStore(useShallow((canvas) => countArrangeableShots(canvas, scope)))
   const unscoped = blocked === 'timelineEditor.storyboardScopeRequired'
   const hint = count === 0 ? 'timelineEditor.empty.dragOwn' : onCanvas ? null : 'timelineEditor.empty.dragFromLeft'
   return (
