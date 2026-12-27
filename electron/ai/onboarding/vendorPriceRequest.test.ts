@@ -130,10 +130,10 @@ describe('image-to-video prices use the final image count and the selected input
     expect(parse('magi-2', { ...stills, audio_urls: ['sound.wav'] })).toMatchObject({ query: { referenceCount: 3, hasVideoInput: true } })
   })
 
-  it('uses the same first frame for a reliable floor and an uncertain input tier', () => {
+  it('uses the same first frame for a reliable floor and verified free-frame estimate', () => {
     const fields = { resolution: '720p', first_frame_image: 'a.png' }
     expect(price('kling-3.0-turbo', fields).quote).toMatchObject({ kind: 'lower-bound' })
-    expect(price('kling-v4', fields).quote).toMatchObject({ kind: 'rough', basis: 'input-media-assumed' })
+    expect(price('kling-v4', fields).quote).toMatchObject({ kind: 'estimate' })
   })
 
   it('honors the published input tier even in isolation from the mode option', () => {
@@ -293,10 +293,11 @@ describe('layer split asks for the reservation quote (layer cap + input image), 
     expect(query).toMatchObject({ query: { size: '1.5K', layerSplit: { maxImages: 8 } } })
   })
 
-  it('quotes only the output floor for a plain edit, and rejects a layer split without a cap', () => {
+  it('includes the verified input-image fee for a plain edit, and rejects a layer split without a cap', () => {
     const edit = layerNode({ ...seedream55, archetype: { id: 'seedream-5-5', modeId: 'edit' } })
     expect(priceQueryFromRequest(edit, seeded())).not.toHaveProperty('query.layerSplit')
-    expect(quoteFinalRequest(edit, seeded())).toMatchObject({ kind: 'lower-bound', usd: 0.028 })
+    // seedream-5-5 实测 input_image_first_free=false, input_image_paid_price=0.0064 → 2K ($0.028) + 1 图 ($0.0064) = $0.0344。
+    expect(quoteFinalRequest(edit, seeded())).toMatchObject({ kind: 'estimate', usd: expect.closeTo(0.0344, 6) })
     const pro = layerNode({ modelKey: 'doubao-seedream-5-0-pro', archetype: { id: 'seedream-5-pro', modeId: 'layers' } })
     expect(pro.request.kind).toBe('image_edit')
     expect(priceQueryFromRequest(pro, seeded())).toEqual({ reason: 'not-listed' })
@@ -324,7 +325,7 @@ describe('first / last frame image-to-video is priced at the standard rate where
     const final = renderFinalPriceRequest(payload, catalog)
     expect(final).toHaveProperty('body.model', 'kling-v4')
     for (const key of keys) expect(final).toHaveProperty(`body.${key}`)
-    expect(quoteFinalRequest(payload, catalog)).toMatchObject({ kind: 'rough', basis: 'input-media-assumed', origin: 'snapshot', unit: 'usd', usd: expect.closeTo(0.7, 6) })
+    expect(quoteFinalRequest(payload, catalog)).toMatchObject({ kind: 'estimate', origin: 'snapshot', unit: 'usd', usd: expect.closeTo(0.7, 6) })
   })
 })
 
@@ -345,7 +346,7 @@ describe('Kling 4.5 Preview and Seedance 2.6: every default request of every mod
       const final = renderFinalPriceRequest(i2v, catalog)
       expect(final).toHaveProperty('body.first_frame_image')
       expect(final).not.toHaveProperty('body.aspect_ratio')
-      expect(quoteFinalRequest(i2v, catalog)).toMatchObject({ kind: 'lower-bound', usd: expect.closeTo(0.0529416 * 45, 6) })
+      expect(quoteFinalRequest(i2v, catalog)).toMatchObject({ kind: 'estimate', usd: expect.closeTo(0.0529416 * 45, 6) })
     }
     // 提交前内容审核打开：文档没写审核费，照旧口径不报价。
     const moderated = node('kling-v4.5-preview', 'kling-v4.5-preview', 't2v', { resolution: '1080p', duration: 5, nsfw_check: true })
