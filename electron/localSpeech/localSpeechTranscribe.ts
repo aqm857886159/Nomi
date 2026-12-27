@@ -100,7 +100,7 @@ export async function transcribeLocally(input: LocalSpeechTranscribeInput): Prom
   });
 
   // 分块切在没声音的地方，引擎也不许在那里「听见」话。
-  const silences = await findSilences((filter) => runFfmpeg(ffmpegPath, ["-hide_banner", "-nostats", "-i", input.audioFilePath, "-vn", "-af", filter, "-f", "null", "-"]), durationSeconds);
+  const silences = await findSilences(async (filter) => (await runFfmpeg(ffmpegPath, ["-hide_banner", "-nostats", "-i", input.audioFilePath, "-vn", "-af", filter, "-f", "null", "-"])).log, durationSeconds);
   const chunks = planChunks(durationSeconds, silences);
   // 整条都没声音就不起引擎：它在静音上会凭空编话。
   if (!chunks.length) throw localSpeechFailure("empty-result", `${Math.round(durationSeconds)}s`);

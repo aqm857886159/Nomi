@@ -79,17 +79,6 @@ function PreviewAudioTrack({ clip, playing, playheadFrame, fps, seekEpoch, volum
   )
 }
 
-export function CaptionLayer({ clip, width, height }: { clip: TimelineTextClip; width: number; height: number }): JSX.Element {
-  const ref = React.useRef<HTMLCanvasElement>(null)
-  React.useLayoutEffect(() => {
-    const ctx = ref.current?.getContext('2d')
-    if (!ctx) return
-    ctx.clearRect(0, 0, width, height)
-    drawTextBox(ctx, clip, width, height)
-  }, [clip, width, height])
-  return <canvas ref={ref} width={width} height={height} aria-hidden className="absolute inset-0 h-full w-full pointer-events-none" />
-}
-
 /** 按钮那一排窄于这个数，「文字」收成图标，画幅只写数。1440 的窗口两边都开着时是 668。 */
 const ROOMY_ROW = 660
 type TimelinePreviewProps = {
@@ -122,7 +111,6 @@ export default function TimelinePreview({
   const [exportError, setExportError] = React.useState<{ projectId: string; message: string; failure: ExportFailure } | null>(null)
   const [editingTextId, setEditingTextId] = React.useState('')
   const [editingDraft, setEditingDraft] = React.useState('')
-  const [textSnapGuides, setTextSnapGuides] = React.useState<{ x: number | null; y: number | null }>({ x: null, y: null })
   // P2 播放器手感：音量/静音（clip 本就带音频，之前播放器读不到）+ 全屏（看成片整体）。
   const [volume, setVolume] = React.useState(1)
   const [muted, setMuted] = React.useState(false)

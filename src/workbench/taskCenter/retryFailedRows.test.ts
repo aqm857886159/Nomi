@@ -85,7 +85,7 @@ describe('splitFailedRetries', () => {
       row('new', 'plain-a', { kind: 'fix_failure', nodeId: 'plain-a', lead: 'open-model-access' }),
       row('old', 'plain-a', { kind: 'retry_generation', nodeId: 'plain-a' }),
       row('other', 'plain-b', { kind: 'retry_generation', nodeId: 'plain-b' }),
-    ])).toEqual({ regenerate: ['plain-b'], sampleFinals: [] })
+    ])).toEqual({ regenerate: ['plain-b'], oneOffs: [] })
   })
 
   it('每个节点只重试一次，按最新那一行（行是新的在前）的种类；没有重试动作的行不进', () => {

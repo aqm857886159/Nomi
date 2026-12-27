@@ -2,8 +2,9 @@ import { useSavedModelChip } from './retiredModelChip'
 import React, { type JSX } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
+import { IconChevronDown } from '@tabler/icons-react'
 import { cn } from '../../../utils/cn'
-import { NOMI_OVERLAY_Z_INDEX, NomiSelect, type NomiSelectOption } from '../../../design'
+import { NomiSelect, WorkbenchButton, type NomiSelectOption } from '../../../design'
 import type { ModelParameterControl } from '../../../config/modelCatalogMeta'
 import type { ModelOption } from '../../../config/models'
 import { isConfirmedEmptyCatalogStatus, type ModelCatalogStatus } from '../../../config/modelCatalogStatus'
@@ -16,10 +17,8 @@ import { COMPOSER_YIELD_NONE, ComposerBarYieldContext, composerBarLines, compose
 import { modelDisplayLabel, useDedupedModelSelect, type ModelVariantMenu } from '../../common/useDedupedModelSelect'
 import { AdvancedSettingsIconButton, AdvancedSettingsSection } from './controls/AdvancedSettings'
 import { NodePromptToolCluster } from './NodePromptToolCluster'
-import { PANEL_W, useParameterPanelPlacement } from './parameterPanelPlacement'
-import { ParameterOptionGroup, ParameterPanelGroup } from './controls/ParameterControlBody'
-import { NODE_SCROLL_REGION_CLASS_NAME } from './nodeScrollRegionClassName'
-import { CatalogStatusNote, ComposerFooterConnectButton, EmptyModelCatalogControl, InlineParameterSummaryTrigger, revealInScrollParent } from './InlineParameterBarParts'
+import { revealInScrollParent, useParameterPanelPlacement } from './parameterPanelPlacement'
+import { CatalogStatusNote, ComposerFooterConnectButton, EmptyModelCatalogControl, InlineParameterPanelSurface } from './InlineParameterBarParts'
 
 function stripSendDisabledTarget(
   send: NonNullable<ComposerFooterSlots['send']>,
@@ -494,55 +493,23 @@ export default function InlineParameterBar({
   }
 
   const renderParameterPanel = (): JSX.Element => (
-    <div
-      ref={panelRef}
-      role="group"
-      aria-label={t('generationCommon.parameters.panel')}
-      data-agent-parameter-panel="true"
-      data-board={summaryBoardAnchor === 'layers.composer-cell' ? 'layers.params-panel' : 'params.panel'}
-      className="nokey fixed rounded-nomi-lg border border-nomi-line bg-nomi-paper"
-      style={{
-        zIndex: NOMI_OVERLAY_Z_INDEX.popover,
-        left: panelInit?.left,
-        ...(panelInit?.measured ? {} : { visibility: 'hidden' as const }),
-        ...(panelInit?.side === 'above' && panelInit.measured ? { bottom: panelInit.top } : { top: panelInit?.top }),
-        width: PANEL_W,
-        boxShadow: 'var(--workbench-shadow-pop)',
-      }}
-    >
-      <div
-        className={cn(NODE_SCROLL_REGION_CLASS_NAME, 'flex flex-col gap-3 overflow-y-auto overscroll-contain rounded-nomi-lg p-3')}
-        style={{ maxHeight: panelInit?.maxHeight }}
-      >
-        {modeChoices?.length && onModeSelect ? (
-          <div className="flex flex-col gap-1.5" data-agent-generation-mode="true">
-            <div className="text-micro font-semibold leading-none text-nomi-ink-40">{modeLabel || t('generationCommon.parameters.generationMode')}</div>
-            <ParameterOptionGroup
-              ariaLabel={modeLabel || t('generationCommon.parameters.generationMode')}
-              value={activeModeId ?? ''}
-              rawOptions={modeChoices.map((choice) => ({ value: choice.id, text: choice.label, ...(choice.limitTip ? { hint: choice.limitTip } : {}) }))}
-              onChange={onModeSelect}
-            />
-          </div>
-        ) : null}
-        {panelControls.map((control) => (
-          <ParameterPanelGroup key={control.key} control={control} notice={controlNotices?.[control.key]} {...controlWiring} />
-        ))}
-        {hasProvider ? (
-          <div className="flex flex-col gap-1.5">
-            <div className="text-micro font-semibold leading-none text-nomi-ink-40">{t('generationCommon.parameters.provider')}</div>
-            <ParameterOptionGroup
-              ariaLabel={t('generationCommon.parameters.provider')}
-              value={modelSelect.providerValue}
-              rawOptions={modelSelect.providerOptions.map((o) => ({ value: o.value, text: o.label }))}
-              onChange={modelSelect.onProviderPick}
-              requestedPurpose="provider"
-            />
-          </div>
-        ) : null}
-        {panelFooter ? <div className="border-t border-nomi-line-soft pt-2 text-micro text-nomi-ink-40" data-parameter-panel-footer="true">{panelFooter}</div> : null}
-      </div>
-    </div>
+    <InlineParameterPanelSurface
+      panelRef={panelRef}
+      panelInit={panelInit}
+      summaryBoardAnchor={summaryBoardAnchor}
+      modeChoices={modeChoices}
+      modeLabel={modeLabel}
+      activeModeId={activeModeId}
+      onModeSelect={onModeSelect}
+      panelControls={panelControls}
+      controlNotices={controlNotices}
+      controlWiring={controlWiring}
+      hasProvider={hasProvider}
+      providerValue={modelSelect.providerValue}
+      providerOptions={modelSelect.providerOptions}
+      onProviderPick={modelSelect.onProviderPick}
+      panelFooter={panelFooter}
+    />
   )
 
   // 有底栏（四处）时谁留下由重要性清单说了算（composerBarYield.ts）：模型名永远写全、不截，全收了一行还放不下就整组折成两行
@@ -590,24 +557,53 @@ export default function InlineParameterBar({
   const summaryIconNode = summaryIcon ? <span aria-hidden className="inline-flex shrink-0 text-nomi-ink-60">{summaryIcon}</span> : null
 
   /** 触发器：一颗报当前配置的摘要 pill，点开是参数面板。 */
-  const summaryTrigger = (text = summaryText): JSX.Element | null => (
-    <InlineParameterSummaryTrigger
-      text={text}
-      fullSummaryText={fullSummaryText}
-      emptySummaryText={emptySummaryText}
-      summaryIconNode={summaryIconNode}
-      summaryBoardAnchor={summaryBoardAnchor}
-      staticSummary={staticSummary}
-      hasPanel={hasPanel}
-      panelOpen={panelOpen}
-      onTogglePanel={() => (panelOpen ? closePanel() : openPanel())}
-      triggerRef={triggerRef}
-      summaryTextRef={summaryTextRef}
-      fitCandidates={Boolean(fitCandidates)}
-      wrap={Boolean(wrap)}
-      yielding={yielding}
-    />
-  )
+  const summaryTrigger = (text = summaryText): JSX.Element | null => staticSummary ? (
+    <span
+      data-parameter-summary={text}
+      data-parameter-summary-static="true"
+      data-board={summaryBoardAnchor ?? 'bar.params'}
+      data-yield-item=""
+      title={fullSummaryText}
+      aria-label={fullSummaryText}
+      className="inline-flex h-7 shrink-0 items-center gap-1 rounded-pill border border-nomi-line bg-nomi-ink-05 pl-2.5 pr-2.5 text-caption text-nomi-ink-80 min-w-0"
+    >
+      {summaryIconNode}
+      <span ref={summaryTextRef} className="min-w-0 truncate">{text}</span>
+    </span>
+  ) : hasPanel ? (
+    <WorkbenchButton
+      ref={triggerRef}
+      variant="text"
+      size="sm"
+      iconTier="corner"
+      data-parameter-summary={text}
+      data-board={summaryBoardAnchor ?? 'bar.params'}
+      data-yield-item=""
+      aria-label={t('generationCommon.parameters.generationParameters')}
+      aria-expanded={panelOpen}
+      title={(fitCandidates ? fullSummaryText : summaryText) || t('generationCommon.parameters.generationParameters')}
+      onClick={() => (panelOpen ? closePanel() : openPanel())}
+      className={cn(
+        'inline-flex items-center gap-1 h-7 pl-2.5 pr-2 rounded-pill border border-nomi-line bg-nomi-ink-05',
+        fitCandidates || wrap || yielding ? 'shrink-0' : 'shrink',
+        'justify-between text-caption text-nomi-ink-80 cursor-pointer min-w-0 font-normal',
+        'hover:border-nomi-ink-20 focus:outline-none focus-visible:border-nomi-ink-40',
+      )}
+      style={fitCandidates || wrap || yielding ? undefined : { maxWidth: 240 }}
+    >
+      {summaryIconNode}
+      <span ref={summaryTextRef} className="min-w-0 truncate" style={{ maxWidth: wrap || fitCandidates || yielding ? 'none' : 240 }}>
+        {text || emptySummaryText}
+      </span>
+      <IconChevronDown
+        className={cn(
+          'shrink-0 text-nomi-ink-40 pointer-events-none transition-transform',
+          panelOpen && 'rotate-180',
+        )}
+        aria-hidden
+      />
+    </WorkbenchButton>
+  ) : null
 
   // 静止浮层：portal 到 body，打开时定位一次、之后不跟随。
   const panelPortal = panelOpen && panelInit ? createPortal(renderParameterPanel(), document.body) : null

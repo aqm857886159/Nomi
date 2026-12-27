@@ -1,10 +1,10 @@
-import { type JSX, type MouseEvent, type ReactNode, type RefObject } from 'react'
+import { type ComponentProps, type JSX, type MouseEvent, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
-import { IconChevronDown } from '@tabler/icons-react'
 
 import { assertNever } from '../../../../electron/shared/contracts/remoteState'
 import type { ModelCatalogStatus } from '../../../config/modelCatalogStatus'
 import {
+  NOMI_OVERLAY_Z_INDEX,
   NomiSelect,
   Tooltip,
   TooltipContent,
@@ -14,108 +14,96 @@ import {
   type NomiSelectOption,
 } from '../../../design'
 import { cn } from '../../../utils/cn'
-import { shouldReduceMotion } from '../../../design/motion'
 import { openApimartConnect } from '../../../ui/onboarding/apimartConnectRoute'
+import type { DynamicModelControl } from './controls/parameterControlModel'
+import { ParameterOptionGroup, ParameterPanelGroup } from './controls/ParameterControlBody'
+import { NODE_SCROLL_REGION_CLASS_NAME } from './nodeScrollRegionClassName'
+import { PANEL_W } from './parameterPanelPlacement'
 
-export function revealInScrollParent(el: HTMLElement): void {
-  let scroller: HTMLElement | null = el.parentElement
-  while (scroller) {
-    const overflowY = getComputedStyle(scroller).overflowY
-    if ((overflowY === 'auto' || overflowY === 'scroll') && scroller.scrollHeight > scroller.clientHeight + 1) break
-    scroller = scroller.parentElement
-  }
-  if (!scroller) return
-  const box = el.getBoundingClientRect()
-  const view = scroller.getBoundingClientRect()
-  const viewTop = view.top + scroller.clientTop
-  const viewBottom = viewTop + scroller.clientHeight
-  if (box.bottom <= viewBottom + 0.5 && box.top >= viewTop - 0.5) return
-  const delta = box.height > scroller.clientHeight ? box.top - viewTop : box.bottom > viewBottom ? box.bottom - viewBottom : box.top - viewTop
-  scroller.scrollBy({ top: delta, behavior: shouldReduceMotion() ? 'auto' : 'smooth' })
-}
-
-export function InlineParameterSummaryTrigger({
-  text,
-  fullSummaryText,
-  emptySummaryText,
-  summaryIconNode,
+export function InlineParameterPanelSurface({
+  panelRef,
+  panelInit,
   summaryBoardAnchor,
-  staticSummary,
-  hasPanel,
-  panelOpen,
-  onTogglePanel,
-  triggerRef,
-  summaryTextRef,
-  fitCandidates,
-  wrap,
-  yielding,
+  modeChoices,
+  modeLabel,
+  activeModeId,
+  onModeSelect,
+  panelControls,
+  controlNotices,
+  controlWiring,
+  hasProvider,
+  providerValue,
+  providerOptions,
+  onProviderPick,
+  panelFooter,
 }: {
-  text: string
-  fullSummaryText: string
-  emptySummaryText: string
-  summaryIconNode: ReactNode
+  panelRef: RefObject<HTMLDivElement | null>
+  panelInit: { left: number; top: number; maxHeight: number | undefined; side: 'above' | 'below'; measured: boolean } | null
   summaryBoardAnchor?: string
-  staticSummary: boolean
-  hasPanel: boolean
-  panelOpen: boolean
-  onTogglePanel: () => void
-  triggerRef: RefObject<HTMLButtonElement | null>
-  summaryTextRef: RefObject<HTMLSpanElement | null>
-  fitCandidates: boolean
-  wrap: boolean
-  yielding: boolean
-}): JSX.Element | null {
+  modeChoices?: readonly { id: string; label: string; limitTip?: string }[]
+  modeLabel?: string
+  activeModeId?: string
+  onModeSelect?: (id: string) => void
+  panelControls: readonly DynamicModelControl[]
+  controlNotices?: Readonly<Record<string, ReactNode>>
+  controlWiring: Omit<ComponentProps<typeof ParameterPanelGroup>, 'control' | 'notice'>
+  hasProvider: boolean
+  providerValue: string
+  providerOptions: readonly { value: string; label: string }[]
+  onProviderPick: (value: string) => void
+  panelFooter?: ReactNode
+}): JSX.Element {
   const { t } = useTranslation()
-  if (staticSummary) {
-    return (
-      <span
-        data-parameter-summary={text}
-        data-parameter-summary-static="true"
-        data-board={summaryBoardAnchor ?? 'bar.params'}
-        data-yield-item=""
-        title={fullSummaryText}
-        aria-label={fullSummaryText}
-        className="inline-flex h-7 shrink-0 items-center gap-1 rounded-pill border border-nomi-line bg-nomi-ink-05 pl-2.5 pr-2.5 text-caption text-nomi-ink-80 min-w-0"
-      >
-        {summaryIconNode}
-        <span ref={summaryTextRef} className="min-w-0 truncate">{text}</span>
-      </span>
-    )
-  }
-  if (!hasPanel) return null
   return (
-    <WorkbenchButton
-      ref={triggerRef}
-      variant="text"
-      size="sm"
-      iconTier="corner"
-      data-parameter-summary={text}
-      data-board={summaryBoardAnchor ?? 'bar.params'}
-      data-yield-item=""
-      aria-label={t('generationCommon.parameters.generationParameters')}
-      aria-expanded={panelOpen}
-      title={(fitCandidates ? fullSummaryText : text) || t('generationCommon.parameters.generationParameters')}
-      onClick={onTogglePanel}
-      className={cn(
-        'inline-flex items-center gap-1 h-7 pl-2.5 pr-2 rounded-pill border border-nomi-line bg-nomi-ink-05',
-        fitCandidates || wrap || yielding ? 'shrink-0' : 'shrink',
-        'justify-between text-caption text-nomi-ink-80 cursor-pointer min-w-0 font-normal',
-        'hover:border-nomi-ink-20 focus:outline-none focus-visible:border-nomi-ink-40',
-      )}
-      style={fitCandidates || wrap || yielding ? undefined : { maxWidth: 240 }}
+    <div
+      ref={panelRef}
+      role="group"
+      aria-label={t('generationCommon.parameters.panel')}
+      data-agent-parameter-panel="true"
+      data-board={summaryBoardAnchor === 'layers.composer-cell' ? 'layers.params-panel' : 'params.panel'}
+      className="nokey fixed rounded-nomi-lg border border-nomi-line bg-nomi-paper"
+      style={{
+        zIndex: NOMI_OVERLAY_Z_INDEX.popover,
+        left: panelInit?.left,
+        ...(panelInit?.measured ? {} : { visibility: 'hidden' as const }),
+        ...(panelInit?.side === 'above' && panelInit.measured ? { bottom: panelInit.top } : { top: panelInit?.top }),
+        width: PANEL_W,
+        boxShadow: 'var(--workbench-shadow-pop)',
+      }}
     >
-      {summaryIconNode}
-      <span ref={summaryTextRef} className="min-w-0 truncate" style={{ maxWidth: wrap || fitCandidates || yielding ? 'none' : 240 }}>
-        {text || emptySummaryText}
-      </span>
-      <IconChevronDown
-        className={cn(
-          'shrink-0 text-nomi-ink-40 pointer-events-none transition-transform',
-          panelOpen && 'rotate-180',
-        )}
-        aria-hidden
-      />
-    </WorkbenchButton>
+      <div
+        className={cn(NODE_SCROLL_REGION_CLASS_NAME, 'flex flex-col gap-3 overflow-y-auto overscroll-contain rounded-nomi-lg p-3')}
+        style={{ maxHeight: panelInit?.maxHeight }}
+      >
+        {modeChoices?.length && onModeSelect ? (
+          <div className="flex flex-col gap-1.5" data-agent-generation-mode="true">
+            <div className="text-micro font-semibold leading-none text-nomi-ink-40">{modeLabel || t('generationCommon.parameters.generationMode')}</div>
+            <ParameterOptionGroup
+              ariaLabel={modeLabel || t('generationCommon.parameters.generationMode')}
+              value={activeModeId ?? ''}
+              rawOptions={modeChoices.map((choice) => ({ value: choice.id, text: choice.label, ...(choice.limitTip ? { hint: choice.limitTip } : {}) }))}
+              onChange={onModeSelect}
+            />
+          </div>
+        ) : null}
+        {panelControls.map((control) => (
+          <ParameterPanelGroup key={control.key} control={control} notice={controlNotices?.[control.key]} {...controlWiring} />
+        ))}
+        {hasProvider ? (
+          <div className="flex flex-col gap-1.5">
+            <div className="text-micro font-semibold leading-none text-nomi-ink-40">{t('generationCommon.parameters.provider')}</div>
+            <ParameterOptionGroup
+              ariaLabel={t('generationCommon.parameters.provider')}
+              value={providerValue}
+              rawOptions={providerOptions.map((o) => ({ value: o.value, text: o.label }))}
+              onChange={onProviderPick}
+              requestedPurpose="provider"
+            />
+          </div>
+        ) : null}
+        {panelFooter ? <div className="border-t border-nomi-line-soft pt-2 text-micro text-nomi-ink-40" data-parameter-panel-footer="true">{panelFooter}</div> : null}
+      </div>
+    </div>
   )
 }
 
