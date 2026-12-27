@@ -76,7 +76,10 @@ describe('model menu actions', () => {
         <MantineProvider env="test"><Menu onChange={onChange} /></MantineProvider>
       </NomiColorSchemeProvider>,
     ))
-    await act(async () => host.querySelector('button')!.click())
+    const trigger = host.querySelector('button')!
+    expect(trigger.getAttribute('aria-expanded')).toBe('false')
+    await act(async () => trigger.click())
+    expect(trigger.getAttribute('aria-expanded')).toBe('true')
     const list = document.querySelector('[data-nomi-select-dropdown] [role="listbox"]')!
     const more = list.querySelector<HTMLButtonElement>('[data-nomi-select-expand]')!
     expect(more.textContent).toBe(expand)

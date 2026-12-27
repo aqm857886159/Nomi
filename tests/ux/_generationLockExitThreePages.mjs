@@ -105,11 +105,22 @@ export async function threePageLockExitJourney(input) {
     await expectCssColor(page.locator('[data-list-detail-preview] [role="alert"]').first(), 'background-color', 'color-mix(in oklch,var(--workbench-danger) 5%,var(--nomi-paper))')
     await shot('429-list-detail')
     assert.ok(!(await page.locator('[data-list-detail]').innerText()).includes('Error invoking remote method'))
+    await expect(page.locator('[data-list-detail]')).toHaveAttribute('data-node-id', failed.id)
+    const postsBeforePicker = proxy.records.length
+    const runsBeforePicker = JSON.stringify((await nodes()).find(n => n.id === failed.id).runs)
     const modelChip = page.locator('[data-list-detail]').getByRole('button', { name: t('generationCommon.parameters.model'), exact: true }).first()
     await modelChip.evaluate(element => element.addEventListener('click', () => { element.dataset.lockExitModelClicked = 'true' }, { once: true }))
     await page.locator('[data-list-detail-preview]').getByRole('button', { name: t('generationCommon.observability.action.switchModel.alt'), exact: true }).click()
     await expect(modelChip).toHaveAttribute('data-lock-exit-model-clicked', 'true')
+    await expect(modelChip).toHaveAttribute('aria-expanded', 'true')
+    const modelMenu = page.locator('[data-nomi-select-dropdown]:visible')
+    const modelMenuProof = await proveProbe(modelMenu, 'The model menu opened from the active list detail')
+    await shot('429-list-model-open')
     await page.keyboard.press('Escape')
+    await expectAbsent(modelMenu, { provenBy: modelMenuProof, message: 'Escape closes the active model menu' })
+    await expect(page.locator('[data-list-detail]')).toHaveAttribute('data-node-id', failed.id)
+    assert.equal(JSON.stringify((await nodes()).find(n => n.id === failed.id).runs), runsBeforePicker)
+    assert.equal(proxy.records.length, postsBeforePicker)
     report.checks.listModelChip = true
     await storyboard(design.id, failed)
     const failedRowIndex = design.plan.shots.find(value => value.shotId === failed.meta.shotId).index
