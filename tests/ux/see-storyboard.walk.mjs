@@ -146,8 +146,8 @@ try {
   await expect(win.locator(`${EDITOR} [data-storyboard-writing="true"]`), '还在写，左边已经是分镜表').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
   await expect(win.locator(`${EDITOR} [data-storyboard-writing-rows] [data-storyboard-row-placeholder]`), '写到第二镜').toHaveCount(2, { timeout: DEFAULT_TIMEOUT_MS })
   await expectWritingRow(STORYBOARD_PANEL, '正在写')
-  for (const [selector, what] of [['[data-storyboard-play-all]', '顺播'], ['[data-place-storyboard]', '放入画布'], ['[data-storyboard-batch]', '生成剩余']]) {
-    await expect(win.locator(`${EDITOR} ${selector}`), `还没有写成的镜头，「${what}」点不动`).toBeDisabled()
+  for (const [selector, what] of [['[data-storyboard-play-all]', '顺播那颗'], ['[data-place-storyboard]', '放到画布那颗'], ['[data-storyboard-batch]', '整批生成那颗']]) {
+    await expect(win.locator(`${EDITOR} ${selector}`), `还没有写成的镜头，${what}点不动`).toBeDisabled()
   }
   await walk.snap('1-正在写第二镜')
   const receipt = await blank.settled(STORYBOARD_PANEL)
