@@ -21,12 +21,14 @@ function film(states: TakeApartVideoState[], readingSliceMs = 60_000) {
 it('一次调用只起一次拆解，一直陪到读完，再叫它去读那张表', async () => {
   const world = film([
     { ...table, status: 'running' }, { ...table, status: 'running' },
-    { ...table, status: 'running', phase: 1, detail: '读到第 1 镜，共 9 镜' }, { ...table, status: 'running', phase: 1, detail: '读到第 8 镜，共 9 镜' },
+    { ...table, status: 'running', phase: 1, detail: '读到第 1 镜，共 9 镜' },
+    // 上一句在准备那一段就看到了；从这里起是陪着读的那一段。
+    { ...table, status: 'running', phase: 1, detail: '读到第 2 镜，共 9 镜' }, { ...table, status: 'running', phase: 1, detail: '读到第 8 镜，共 9 镜' },
     { ...table, status: 'ready', shots: 9, unreadShots: 1 },
   ])
   const onProgress = vi.fn()
   const outcome = await world.run(undefined, { onProgress })
-  expect(onProgress.mock.calls.map(([note]) => note), '读到第几镜，写在对话里那一行上').toEqual(['读到第 1 镜，共 9 镜', '读到第 8 镜，共 9 镜'])
+  expect(onProgress.mock.calls.map(([note]) => note), '读到第几镜，写在对话里那一行上').toEqual(['读到第 2 镜，共 9 镜', '读到第 8 镜，共 9 镜'])
   expect(outcome).toMatchObject({ ok: true, text: expect.stringMatching(/9 shots.*table-1.*1 of them could not be read.*look_at_canvas/s) })
   expect(world.actions().filter((action) => action === 'start')).toHaveLength(1)
 })
