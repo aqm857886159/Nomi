@@ -9,10 +9,16 @@ import { LANE_COMPOSER_CONTEXT_LIMITS } from '../../../../electron/shared/agentL
 import type { Editor } from '@tiptap/react'
 import { encodeMention } from '../../assets/promptMentions'
 import { promptToContent } from '../../assets/promptEditorContent'
+import { useWorkbenchStore } from '../../workbenchStore'
+import { settleProjectAgentAttachment, takeRecoveredAgentDraft } from '../projectAgentDraftRecovery'
 
 const fixture = vi.hoisted(() => ({
   projectId: 'project-a', nodes: [] as unknown[], remote: vi.fn(), local: vi.fn(),
 }))
+vi.mock('../../workbenchStore', async () => {
+  const { create } = await import('zustand')
+  return { useWorkbenchStore: create(() => ({})) }
+})
 vi.mock('../../assets/useAssetPool', () => ({ useAssetPool: () => ({ assets: [] }) }))
 vi.mock('../../../i18n', () => ({ default: { t: (key: string) => key } }))
 vi.mock('../../api/assetUploadApi', () => ({ importWorkbenchRemoteAssetUrl: fixture.remote, importWorkbenchLocalAssetFile: fixture.local }))
@@ -184,6 +190,42 @@ describe('composer reference admission and delayed settlement', () => {
     expect(fixture.local.mock.calls.every(([, , options]) => options.surface === 'agent-composer')).toBe(true)
     expect(attachments.map(file => file.fileName)).toEqual(names)
     expect(onError).toHaveBeenLastCalledWith('assetLibrary.rejectedUnsupportedKind')
+  })
+
+  it('mention race: a rejection settles the original recovered draft without changing the visible one', async () => {
+    const conversation = { laneName: 'main', sessionId: 'session-a' }
+    const original = stored(1)
+    const other = { id: 'B', projectUuid: 'project-a', conversation, text: 'other draft', displayText: null,
+      skill: null, template: null, attachments: [], references: [], intent: null }
+    useWorkbenchStore.setState({
+      projectAgentDraft: 'original text', projectAgentDraftRevision: 1, projectAgentDraftDisplayText: null,
+      projectAgentAttachments: original, projectAgentReferences: [], projectAgentAdmissionId: null,
+      selectedLibraryPrompt: null, creationActiveSkill: null, projectAgentDraftIntent: null, projectAgentRecoveredDrafts: [other],
+    })
+    const state = useWorkbenchStore.getState
+    function Resident() {
+      const items = useWorkbenchStore(store => store.projectAgentAttachments)
+      api = useComposerAttachments({ surface: 'agent-composer', attachments: items, settleAttachment: settleProjectAgentAttachment,
+        setAttachments: update => useWorkbenchStore.setState(store => ({ projectAgentAttachments: update(store.projectAgentAttachments) })),
+        onError })
+      return null
+    }
+    await act(async () => root.render(<Resident />))
+    let reject!: (error: unknown) => void
+    fixture.remote.mockReturnValueOnce(new Promise((_, fail) => { reject = fail }))
+    await act(async () => { void api.addAsset(projectAsset()) })
+    expect(state().projectAgentAttachments.at(-1)?.status).toBe('uploading')
+    await act(async () => takeRecoveredAgentDraft('B', 'project-a', conversation))
+    const revision = state().projectAgentDraftRevision
+    onError.mockClear()
+    await act(async () => reject(new AssetImportError({ code: 'capability_execution_failed', reason: 'over-hard-cap' })))
+    expect(state().projectAgentDraft).toBe('other draft')
+    expect(state().projectAgentAttachments).toBe(other.attachments)
+    expect(state().projectAgentDraftRevision).toBe(revision)
+    expect(onError).not.toHaveBeenCalled()
+    await act(async () => takeRecoveredAgentDraft(state().projectAgentRecoveredDrafts[0].id, 'project-a', conversation))
+    expect(state().projectAgentDraft).toBe('original text')
+    expect(state().projectAgentAttachments).toEqual(original)
   })
 
   it('mention admission: an indexed large WAV never reserves a slot or starts import', async () => {

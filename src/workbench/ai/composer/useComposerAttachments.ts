@@ -74,7 +74,7 @@ export function useComposerAttachments(opts: {
   /** 只有助手把附件交给模型。分镜行的素材导入仍按项目存储处理。 */
   surface?: 'agent-composer'
   /** A resident host may have moved this upload into a recovered draft while it awaited I/O. */
-  settleAttachment?: (context: ProjectExecutionContext, id: string, update: (item: ComposerAttachment) => ComposerAttachment) => void
+  settleAttachment?: typeof import('../projectAgentDraftRecovery').settleProjectAgentAttachment
   onError?: (message: string) => void
 }): UseComposerAttachments {
   const { setAttachments, settleAttachment, onError, surface } = opts
@@ -144,8 +144,17 @@ export function useComposerAttachments(opts: {
       }
       // 项目索引可能已经过期。主进程拒收时释放本次占位，不能留一条永远发不出的附件。
       if (surface && caught instanceof AssetImportError && (caught.reason === 'over-hard-cap' || caught.reason === 'unsupported-kind')) {
-        if (!attachmentsRef.current.some(item => item.id === id)) return null
-        removeAttachment(id)
+        if (settleAttachment) {
+          const visible = settleAttachment(context, id, item => {
+            if (item.previewUrl?.startsWith('blob:')) URL.revokeObjectURL(item.previewUrl)
+            return null
+          })
+          if (!visible) return null
+          attachmentsRef.current = attachmentsRef.current.filter(item => item.id !== id)
+        } else {
+          if (!attachmentsRef.current.some(item => item.id === id)) return null
+          removeAttachment(id)
+        }
         onErrorRef.current?.(caught.reason === 'over-hard-cap'
           ? oversizedAttachment(file.name)
           : i18n.t('assetLibrary.rejectedUnsupportedUnknown', { name: file.name }))
