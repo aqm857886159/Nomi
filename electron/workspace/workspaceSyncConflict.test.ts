@@ -11,7 +11,8 @@ import { workspaceProjectBackupFile, workspaceProjectFile, workspaceProjectOrigi
 import { inspectProjectsSyncBatch, registerWorkspaceSyncIpc } from "./workspaceSyncIpc";
 
 import { withWorkspaceManifestStagedTransaction } from "./workspaceManifestTransaction";
-import { stableAssetId } from "../assets/assetPaths";
+import { localAssetUrl, readLocalAssetAddress, stableAssetId } from "../assets/assetPaths";
+import * as paths from "./workspacePaths";
 import { writeAssetSidecarMeta, readAssetSidecarMeta } from "../assets/assetSidecar";
 
 const dirs: string[] = [];
@@ -222,6 +223,70 @@ it("preserves a synced manifest arriving during the final temporary write", asyn
   expect(JSON.parse(fs.readFileSync(file, "utf8")).payload.shots).toEqual(["local"]);
   expect(saved.syncConflictIds).toContain(key);
   expect(fs.readFileSync(workspaceProjectOriginalFile(da, "sync", key))).toEqual(incoming);
+});
+
+it("preserves both remote drafts and the original receipt when sync and an image replacement overlap", async () => {
+  const { a, b, da, db, id, file, inspect } = await pair();
+  const jpeg = (i: number) => fs.readFileSync(path.resolve("resources/onboarding-demo", `shot-${i}.jpg`));
+  const original = jpeg(4), replacement = jpeg(3);
+  const relative = "assets/generated/first.jpg";
+  const image = path.join(da, relative);
+  fs.mkdirSync(path.dirname(image), { recursive: true });
+  fs.writeFileSync(image, original);
+  const result = {
+    type: "image", taskId: "take-1", assetId: stableAssetId(id, relative), url: localAssetUrl(id, relative),
+    raw: { image: `data:image/jpeg;base64,${original.toString("base64")}` },
+  };
+  const edit = () => saveWorkspaceProject(id, { payload: { shots: ["local"], result } }, a);
+  const remote = async (text: string) => {
+    await saveWorkspaceProject(id, { payload: { shots: [text] } }, b);
+    return fs.readFileSync(workspaceProjectFile(db));
+  };
+  const first = await remote("first draft");
+  let phase: "deliver" | "recheck" | "done" = "deliver";
+  let duringCheck = false;
+  beforeStage(file, () => {
+    if (phase === "recheck") { duringCheck = true; return; }
+    if (phase !== "deliver") return;
+    phase = "done";
+    replicateProject(db, da);
+    fs.writeFileSync(image + ".new", replacement);
+    fs.renameSync(image + ".new", image);
+  });
+  await expect(edit()).rejects.toThrow("Image source changed during project save");
+  expect(fs.readFileSync(file)).toEqual(first);
+  expect(fs.readFileSync(workspaceProjectOriginalFile(da, "sync", hash(first)))).toEqual(first);
+  expect(fs.readFileSync(image)).toEqual(replacement);
+
+  // 第二版在正本检查完成、准备复核本次图片的间隙到达。不能拿第一次的检查结果覆盖它。
+  const second = await remote("another remote draft");
+  const create = paths.createAssetProbe;
+  vi.spyOn(paths, "createAssetProbe").mockImplementation(async root => {
+    const probe = await create(root);
+    return async name => {
+      if (duringCheck && root === da) {
+        duringCheck = false;
+        replicateProject(db, da);
+      }
+      return probe(name);
+    };
+  });
+  phase = "recheck";
+  await expect(edit()).rejects.toThrow("project_binding_stale");
+  expect(fs.readFileSync(file)).toEqual(second);
+
+  phase = "done";
+  await edit();
+  const saved = (await readWorkspaceProjectAsync(id, a))!.payload as { shots: string[]; result: typeof result };
+  expect(saved.shots).toEqual(["local"]);
+  const receipt = readLocalAssetAddress(saved.result.raw.image)!;
+  expect(receipt.projectId).toBe(id);
+  expect(fs.readFileSync(paths.resolveWorkspaceRelativePath(da, receipt.relativePath))).toEqual(original);
+  expect(fs.readFileSync(image)).toEqual(replacement);
+  for (const bytes of [first, second]) {
+    expect(fs.readFileSync(workspaceProjectOriginalFile(da, "sync", hash(bytes)))).toEqual(bytes);
+  }
+  expect((await inspect()).syncConflictIds).toEqual(expect.arrayContaining([hash(first), hash(second)]));
 });
 
 it("rechecks the destination on a sharing retry without staging the body again", async () => {
