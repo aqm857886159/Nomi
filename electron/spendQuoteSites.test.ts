@@ -53,6 +53,8 @@ type Row = {
   parameters: Record<string, unknown>
   /** 改前 quoteSpendLine 的 amount（无单位的目录点数；null = 估不出）。 */
   base: number | null
+  /** 本机跑的：价目主人直接认作 0，不看目录价。 */
+  local?: true
   /** 改后的单位：APIMart 带换算（usd + 同一个点数），别家是这一家的点数。 */
   unit: 'usd' | 'credits' | null
 }
@@ -64,7 +66,7 @@ const SITES: Record<string, Row[]> = {
   'deconstruct-transcribe': [
     { label: 'ElevenLabs scribe_v2 填了价', vendorKey: 'elevenlabs', modelKey: 'scribe_v2', request: req('transcribe', { language: 'zh' }), parameters: { language: 'zh' }, base: 3, unit: 'credits' },
     { label: 'APIMart nomi-audio 没填价', vendorKey: 'apimart', modelKey: 'nomi-audio', request: req('transcribe', { language: 'zh' }), parameters: { language: 'zh' }, base: null, unit: null },
-    { label: '本地 whisper 没填价', vendorKey: 'local-speech', modelKey: 'whisper-cpp-local', request: req('transcribe', { language: 'zh' }), parameters: { language: 'zh' }, base: null, unit: null },
+    { label: '本地 whisper 本机跑', local: true, vendorKey: 'local-speech', modelKey: 'whisper-cpp-local', request: req('transcribe', { language: 'zh' }), parameters: { language: 'zh' }, base: null, unit: null },
   ],
   'deconstruct-vision': [
     { label: 'APIMart gemini-3.8-flash 填了价', vendorKey: 'apimart', modelKey: 'gemini-3.8-flash', request: req('image_to_prompt', vision), parameters: vision, base: 2, unit: 'usd' },
@@ -110,14 +112,16 @@ describe('表外 5 处报价行：同一组输入，令牌金额、单位、封�
         const { price, modelKey } = quoteSpendLine({ vendorKey: row.vendorKey, modelKey: row.modelKey, request: row.request })
         // 令牌认人用的模型号也和改前一样（铸、扣两边比这个号；别名落到目录行）。
         expect(modelKey, `${row.label}：令牌上的模型号`).toBe(oldQuote(row).modelKey)
-        if (row.base === null) {
+        if (row.local) {
+          expect(price, `${row.label}：本机跑，已知 0`).toMatchObject({ kind: 'local', usd: 0 })
+        } else if (row.base === null) {
           expect(price, `${row.label}：改前估不出，改后也不印价`).toBeNull()
         } else {
           // 金额：同一个目录点数；单位：APIMart 带换算（usd = 点数 / 汇率，点数原样），别家记这一家的点数。
           expect(price, `${row.label}：改后有价`).toMatchObject({ kind: 'estimate', origin: 'catalog', unit: row.unit, credits: row.base })
         }
         // 封印账本：Run 单桶只收用户目录价，记的是同一个数。
-        expect(ledgerShotPriceOf(price), `${row.label}：封印账本`).toEqual(row.base === null ? { known: false } : { known: true, amount: row.base })
+        expect(ledgerShotPriceOf(price), `${row.label}：封印账本`).toEqual(row.local ? { known: true, amount: 0 } : row.base === null ? { known: false } : { known: true, amount: row.base })
       }
     })
   }

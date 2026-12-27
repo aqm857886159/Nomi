@@ -18,7 +18,7 @@ function clip(id: string): TimelineClip {
   }
 }
 
-const timeline = (clips: TimelineClip[]): KernelTimeline =>
+const timeline = (clips: object[]): KernelTimeline =>
   loadTimeline({ tracks: [{ id: 'imageTrack', type: 'image', label: '图片轨', clips }] }).timeline
 const setFraming = (state: KernelTimeline, clipId: string, framing: Partial<ClipFraming>) =>
   editTimeline(state, [{ kind: 'clip-framing', clipId, framing }])
@@ -29,14 +29,14 @@ describe('clip-framing：画面取景', () => {
     const base = timeline([clip('a'), clip('b')])
     const next = setClipFraming(base, 'a', { fit: 'cover' })
     expect(next).not.toBe(base)
-    expect(next.tracks[0].clips[0].framing).toEqual({ fit: 'cover', scale: 1, offsetX: 0, offsetY: 0 })
-    expect(next.tracks[0].clips[1].framing).toBeUndefined()
+    expect(next.tracks[0].clips[0].framings?.['16:9']).toEqual({ fit: 'cover', scale: 1, offsetX: 0, offsetY: 0 })
+    expect(next.tracks[0].clips[1].framings).toBeUndefined()
   })
 
   it('merges a patch onto an existing framing', () => {
     const base = setClipFraming(timeline([clip('a')]), 'a', { fit: 'cover', scale: 2 })
     const next = setClipFraming(base, 'a', { offsetX: 0.3 })
-    expect(next.tracks[0].clips[0].framing).toEqual({ fit: 'cover', scale: 2, offsetX: 0.3, offsetY: 0 })
+    expect(next.tracks[0].clips[0].framings?.['16:9']).toEqual({ fit: 'cover', scale: 2, offsetX: 0.3, offsetY: 0 })
   })
 
   it('never holds a scale outside the preview range: an edit is refused with a reason, a saved file is clamped', () => {
@@ -45,7 +45,7 @@ describe('clip-framing：画面取景', () => {
     expect(refused.timeline).toBe(base)
     expect(refused.diagnostics[0].code).toBe('clip_framing_invalid')
     const opened = timeline([{ ...clip('a'), framing: { fit: 'cover', scale: 99, offsetX: 0, offsetY: 0 } }])
-    expect(opened.tracks[0].clips[0].framing?.scale).toBe(4)
+    expect(opened.tracks[0].clips[0].framings?.['16:9']?.scale).toBe(4)
   })
 
   it('returns the same reference when the framing does not change', () => {

@@ -20,7 +20,7 @@ import { hasSelectableCanvasScope, hasUsableResult, planCanvasGenerationScope, s
 import { classifyGenerationScope } from '../../../../../electron/shared/agentCapabilities/generationShotScope'
 import { confirmAndRunNode, regenerateNodeInPlace, type GenerationApprovalGuards, type GenerationConfirmationGuards, type DeferredNodeMaterialization } from '../../../generationCanvas/runner/generationRunController'
 import { batchPlacement } from '../../../generationCanvas/components/batchPlacement'
-import { confirmAndRunPlan, reportOpenRunSkips } from '../../../generationCanvas/components/batchPlanPreview'
+import { confirmAndRunPlan, countUnretrieved, reportOpenRunSkips } from '../../../generationCanvas/components/batchPlanPreview'
 import i18n from '../../../../i18n'
 import { toggleNodeBatchFrozen } from '../../../generationCanvas/fixation/freezeAnchor'
 import {
@@ -306,6 +306,7 @@ export async function regenerateAnchorCard(ctx: RowActionContext, anchor: PlanAn
 
 type StoryboardBatchSelection = {
   skipped?: number
+  confirmations?: number
   rows: StoryboardRowRuntime[]
   anchors: PlanAnchor[]
 }
@@ -334,17 +335,20 @@ async function storyboardBatchRows({ rows, anchors }: StoryboardBatchSelection, 
 
 async function confirmStoryboardBatch(ctx: RowActionContext, rows: readonly StoryboardRowRuntime[]): Promise<StoryboardBatchSelection | null> {
   const projectId = withProjectAction(project => project.binding.projectId)
-  const occupied = new Set(projectId ? (await canvasOpenRuns({ projectId })).map(entry => entry.nodeId) : [])
+  const admissions = projectId ? await canvasOpenRuns({ projectId }) : []
+  const occupied = new Set(admissions.map(entry => entry.nodeId))
+  let confirmations = 0
   let skipped = 0
   if (projectId && occupied.size) {
     const cards = afterReferenceWave(ctx).cardsFor(rows.map(row => row.shot))
     const targets = new Set([...rows.flatMap(row => [row.exec.node?.id, row.exec.keyframeNode?.id]), ...cards.map(anchor => anchorNodeFor(ctx, canvasState().nodes, anchor)?.id)])
+    confirmations = countUnretrieved(admissions, targets)
     skipped = [...occupied].filter(id => targets.has(id)).length
   }
   // 出卡前按主进程此刻占着的再问一次主人：首帧或镜头任一个不能勾（在生成 / 被占 / 可找回 / 定了妆），整镜不上卡。
   rows = rows.filter(row => [row.exec.node, row.exec.keyframeNode].every(node => !node || hasSelectableCanvasScope('shot-row', [node.id], [node], { occupied })))
   const selection = storyboardBatchSelection(ctx, rows, occupied)
-  if (selection.rows.length + selection.anchors.length === 0) return { rows: [], anchors: [], skipped }
+  if (selection.rows.length + selection.anchors.length === 0) return { rows: [], anchors: [], skipped, confirmations }
   const drafts = await storyboardBatchDrafts(ctx, selection)
   const planRows = await storyboardBatchRows(selection, drafts)
   const checked = new Set(planRows.filter(planRowTicked).map((row) => row.id))
@@ -362,7 +366,7 @@ async function confirmStoryboardBatch(ctx: RowActionContext, rows: readonly Stor
   })
   if (!ok) return null
   return {
-    skipped,
+    skipped, confirmations,
     rows: selection.rows.filter((row) => checked.has(shotRowId(row.shot))),
     anchors: selection.anchors.filter((anchor) => checked.has(anchorRowId(anchor))),
   }
@@ -448,12 +452,12 @@ export async function runStoryboardBatch(
     const bound = existingRowBindings(ctx, row.shot)
     return [stableShotId(row.shot), [bound.shotNode, bound.keyframeNode].map(node => node ? { id: node.id, runId: node.runs?.[0]?.id } : null)] as const
   }))
-  const confirmed = landing?.placementOnly
+  const confirmed: StoryboardBatchSelection | null = landing?.placementOnly
     ? { rows: [...rows], anchors: [] as PlanAnchor[] }
     : await confirmStoryboardBatch(ctx, rows)
   if (!confirmed) return 'declined'
   if (!landing?.placementOnly && confirmed.rows.length === 0 && confirmed.anchors.length === 0) {
-    if (confirmed.skipped && projectId) reportOpenRunSkips(projectId, confirmed.skipped)
+    if (confirmed.skipped && projectId) reportOpenRunSkips(projectId, confirmed.skipped, confirmed.confirmations)
     return 'nothing-to-run'
   }
 
@@ -480,7 +484,7 @@ export async function runStoryboardBatch(
       if (anchorRunIds.some((id) => !hasUsableResult(afterAnchors.find((node) => node.id === id)))) return 'started'
     }
   }
-  if (confirmed.skipped && projectId) reportOpenRunSkips(projectId, confirmed.skipped)
+  if (confirmed.skipped && projectId) reportOpenRunSkips(projectId, confirmed.skipped, confirmed.confirmations)
   // 这几镜要用的卡还有没出图的（没勾、没跑成、正在别处跑）：停在这里，不让镜头缺着参考发出去。
   if (!landing?.placementOnly && afterReferenceWave(ctx).cardsFor(confirmed.rows.map(row => row.shot)).length > 0) return 'started'
   if (!landing?.placementOnly) ctx.plan = ctx.actionGuard

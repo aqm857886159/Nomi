@@ -3,7 +3,8 @@
 // 小标签用等宽（JetBrains Mono）。全站共用这一份 token、页头页脚、按钮与下载弹窗；各页只追加自己的版块样式。
 // 换行规则的唯一主人：下面 body 上那一条 `text-wrap: balance`（会继承，全站文字自动带上）。
 // 不用 pretty：Chromium 的 pretty 对中文只避免末行剩 1 个字，剩 2 个字照样出现（12-13 实测：不加 70 处、全 pretty 41、全 balance 16）；
-// 超过 6 行的段落 Chromium 自动退回普通换行。别在各个选择器上再单独写 text-wrap。
+// 超过 6 行的段落 Chromium 自动退回普通换行。别在各个选择器上再单独写 text-wrap；
+// 唯一例外是下载那三步（.mac-install-guide）：窄屏上照着做的说明要排到边再换行。
 // 三语页面顶栏有两个语言链接，提早使用同一套紧凑间距。
 const compactNav = `{
   .site-header .nav, .nav-actions { gap: 8px; }
@@ -93,6 +94,10 @@ h2 { margin: 10px 0 0; font-size: clamp(32px, 4vw, 56px); line-height: 1.2; }
 .button.quiet:hover { border-color: var(--ink-3); color: var(--ink); }
 .button.small { padding: 10px 18px; font-size: 15px; }
 
+/* 顶栏滚下去还在：top 取负数，停住时只收掉一部分上下留白，首屏位置一点不动。 */
+.site-header { position: sticky; top: -12px; z-index: 30; background: var(--ground); }
+:root { --header-stuck: 74px; }
+html { scroll-padding-top: var(--header-stuck); }
 .site-header .nav { display: flex; align-items: center; gap: 28px; padding-block: 24px; }
 .wordmark { font-size: 22px; line-height: 1; text-decoration: none; color: var(--ink); flex-shrink: 0; }
 .nav-links { display: flex; gap: 28px; font-size: 15px; color: var(--ink-2); margin-left: auto; }
@@ -105,6 +110,8 @@ h2 { margin: 10px 0 0; font-size: clamp(32px, 4vw, 56px); line-height: 1.2; }
 @media (max-width: 1060px) {
   .menu-toggle { display: inline-flex; }
   .site-header .nav { position: relative; gap: 12px; padding-block: 16px; }
+  :root { --header-stuck: 60px; }
+  .site-header { top: -6px; }
   .nav-actions { margin-left: auto; gap: 10px; }
   .nav-links { display: none; position: absolute; top: 100%; left: 0; right: 0; z-index: 20; flex-direction: column; gap: 0; background: var(--ground); border-bottom: 1px solid var(--line); padding: 8px 20px 16px; }
   .nav-links.open { display: flex; }
@@ -132,10 +139,17 @@ h2 { margin: 10px 0 0; font-size: clamp(32px, 4vw, 56px); line-height: 1.2; }
 .download-option strong { display: block; font-size: 15px; }
 .download-option small { display: block; color: var(--ink-3); font-size: 12px; }
 .download-option > span:last-child { color: var(--accent); font-family: var(--font-mono); font-size: 12px; white-space: nowrap; }
-.mac-install-guide { margin-top: 18px; padding: 14px 16px; border-radius: var(--radius); background: var(--paper); border: 1px solid var(--line); font-size: 14px; color: var(--ink-2); }
+.mac-install-guide { margin-top: 18px; padding: 14px 16px; border-radius: var(--radius); background: var(--paper); border: 1px solid var(--line); font-size: 14px; color: var(--ink-2); text-wrap: wrap; }
 .mac-install-guide p, .mac-install-guide ol { margin: 8px 0 0; }
 .mac-install-guide ol { padding-left: 20px; }
 .mac-install-command { display: block; margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: var(--ground); border: 1px solid var(--line); font-family: var(--font-mono); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.mac-install-copy { display: flex; align-items: flex-start; gap: 8px; }
+.mac-install-copy .mac-install-command { flex: 1; min-width: 0; }
+.copy-button { margin-top: 8px; font-family: var(--font-mono); font-size: 11px; font-weight: 600; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--paper); color: var(--ink-2); cursor: pointer; }
+.copy-button:hover { border-color: var(--accent); color: var(--ink); }
+.copy-done { display: none; }
+.copy-button[data-copied] .copy-idle { display: none; }
+.copy-button[data-copied] .copy-done { display: inline; color: var(--accent); }
 .download-fallback { padding-block: 40px; }
 
 dialog { width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 48px); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 0; background: var(--ground); color: var(--ink); box-shadow: var(--shadow-window); }
@@ -143,6 +157,13 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
 .dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
 .dialog-close { background: none; border: 0; font-size: 22px; line-height: 1; cursor: pointer; color: var(--ink-3); padding: 4px 8px; }
 .dialog-body { padding: 16px 18px 20px; overflow-y: auto; }
+/* 安装包开下之后：标题换成「开始下载了」，第一次打开那三步排到最前。 */
+#download-dialog:not([data-started]) .when-started, #download-dialog[data-started] .when-choosing { display: none; }
+#download-dialog[data-started] .download-dialog-body { display: flex; flex-direction: column; }
+#download-dialog[data-started] .mac-install-guide { order: -1; margin-top: 0; font-size: 15px; color: var(--ink); }
+#download-title:focus { outline: none; }
+#download-dialog:not([data-started]) .download-switch > summary { display: none; }
+.download-switch > summary { margin-top: 12px; font-size: 13px; color: var(--ink-3); cursor: pointer; }
 .note { margin: 0; font-size: 13px; line-height: 1.6; color: var(--ink-3); }
 .note a { color: var(--ink-2); }
 
@@ -253,7 +274,7 @@ const quickstartCss = `
 .faq details[open] summary::after { content: "–"; }
 .faq p { margin: 10px 0 0; color: var(--ink-2); max-width: 44em; }
 .routes { margin-top: 16px; display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
-.route { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; scroll-margin-top: 80px; transition: border-color .16s ease; }
+.route { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; transition: border-color .16s ease; }
 .route:hover { border-color: var(--accent); }
 .route h3 { margin: 0; font-size: 17px; line-height: 1.4; }
 .route p { margin: 6px 0 0; font-size: 15px; color: var(--ink-2); }

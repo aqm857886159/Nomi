@@ -111,10 +111,10 @@ function* segments(axis, only) {
     if (only && !only({ source, target })) return
     yield { source, target, seedStart: 0, seedEnd: seeds(source).length, firstFrame }
   }
-  if (axis === 'models' || axis === 'same-kind-models' || axis === 'kinds') {
+  if (axis === 'same-kind-models' || axis === 'kinds') {
     for (const source of modelDefaults) {
       const kind = source.row.model.kind
-      const targets = axis === 'kinds' ? otherKind.get(kind) : axis === 'same-kind-models' ? sameKind.get(kind) : modelDefaults
+      const targets = (axis === 'kinds' ? otherKind : sameKind).get(kind)
       for (const target of targets) yield* pair(source, target)
     }
     return

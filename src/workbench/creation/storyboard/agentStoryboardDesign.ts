@@ -7,7 +7,7 @@ import {
 import type { PlanAnchor, PlanShot } from '../../../../electron/shared/storyboard/storyboardPlan'
 import { withDefaultStoryboardAspect, type StoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
 import { totalDurationSec } from '../../generationCanvas/agent/storyboardPlanEdits'
-import { selectCompositionAspectRatio } from '../../timeline/composition'
+import { selectPrimaryAspect } from '../../timeline/composition'
 import { withProjectAction } from '../../project/projectCanvasReadSurface'
 import { generationEditEffects } from '../../generationCanvas/runner/generationEditEffects'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
@@ -108,7 +108,7 @@ export function upsertAgentStoryboardDesign(data: Record<string, unknown>): ({ s
   const store = useWorkbenchStore.getState()
   if (!store.workbenchDocuments.some(document => document.id === documentId)) throw new Error('storyboard_document_missing')
   const existing = findDocumentDesign(documentId, designId)
-  const createdPlan = existing ? plan : withDefaultStoryboardAspect(plan, selectCompositionAspectRatio(store))
+  const createdPlan = existing ? plan : withDefaultStoryboardAspect(plan, selectPrimaryAspect(store))
   const saved = existing
     ? store.setStoryboardPlan(plan, documentId, designId, true)
     : store.addStoryboardDesign({ initiator: data.initiator, documentId, source: createdPlan, identity: { id: designId, title: createdPlan.title } })

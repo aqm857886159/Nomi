@@ -37,11 +37,11 @@ vi.mock('../../../generationCanvas/agent/availableModels', async importOriginal 
   resolveStoryboardImageDefault: async () => ({}), resolveStoryboardVideoDefault: async () => ({}), listAvailableModelsForAgent: vi.fn(async () => []),
 }))
 vi.mock('../../../generationCanvas/agent/applyCanvasToolCall', () => ({
-  applyCanvasToolCall: async (_tool: string, args: { nodes: { clientId: string; prompt?: string; storyboardKeyframe?: boolean; metadata?: Record<string, unknown> }[] }, gesture?: CanvasGestureContext) => {
+  applyCanvasToolCall: async (_tool: string, args: { nodes: { clientId: string; kind?: string; prompt?: string; storyboardKeyframe?: boolean; metadata?: Record<string, unknown> }[] }, gesture?: CanvasGestureContext) => {
     const write = () => {
       const clientIdToNodeId: Record<string, string> = {}
       for (const node of args.nodes) {
-        clientIdToNodeId[node.clientId] = useGenerationCanvasStore.getState().addNode({ kind: 'image', prompt: node.prompt ?? 'fixture', meta: { ...node.metadata, ...(node.storyboardKeyframe ? { storyboardKeyframe: true } : {}) } }).id
+        clientIdToNodeId[node.clientId] = useGenerationCanvasStore.getState().addNode({ kind: node.kind === 'video' ? 'video' : 'image', prompt: node.prompt ?? 'fixture', meta: { ...node.metadata, ...(node.storyboardKeyframe ? { storyboardKeyframe: true } : {}) } }).id
       }
       return { clientIdToNodeId }
     }
@@ -130,7 +130,7 @@ describe('二-1 带关键帧的镜', () => {
   const videoPlan = () => { const current = plan(); current.shots[1] = { ...current.shots[1], shotKind: 'video', keyframe: { enabled: true } }; return current }
   it('T1a 关键帧早已出图：批量只发主节点一次，关键帧 0 次', async () => {
     const current = videoPlan(); seed(current)
-    const main = addShot('shot-2'), key = addShot('shot-2', { storyboardKeyframe: true })
+    const main = addShot('shot-2', {}, 'video'), key = addShot('shot-2', { storyboardKeyframe: true })
     store().appendNodeRun(key.id, { id: 'key-run', status: 'success' }); store().addNodeResult(key.id, imageResult('key'))
     const keyResult = nodes().find(n => n.id === key.id)!.result?.id
     const release = holdAnchors(), batch = editor(current).runBatch()
@@ -141,7 +141,7 @@ describe('二-1 带关键帧的镜', () => {
   })
   it('T1b 关键帧没出过图：先关键帧、后主节点，各一次', async () => {
     const current = videoPlan(); seed(current)
-    const main = addShot('shot-2'), key = addShot('shot-2', { storyboardKeyframe: true })
+    const main = addShot('shot-2', {}, 'video'), key = addShot('shot-2', { storyboardKeyframe: true })
     useGenerationCanvasStore.setState(state => ({ edges: [...state.edges, { id: 'kf-edge', source: key.id, target: main.id } as never] }))
     const release = holdAnchors(), batch = editor(current).runBatch()
     await vi.waitFor(() => expect(calls.execute).toHaveBeenCalledTimes(1))
@@ -152,7 +152,7 @@ describe('二-1 带关键帧的镜', () => {
   })
   it('T1c 关键帧失败后整批再跑：关键帧重发，主节点也发', async () => {
     const current = videoPlan(); seed(current)
-    const main = addShot('shot-2'), key = addShot('shot-2', { storyboardKeyframe: true })
+    const main = addShot('shot-2', {}, 'video'), key = addShot('shot-2', { storyboardKeyframe: true })
     store().appendNodeRun(key.id, { id: 'key-failed', status: 'error' }); store().setNodeStatus(key.id, 'error', 'HTTP 500')
     const release = holdAnchors(), batch = editor(current).runBatch()
     await vi.waitFor(() => expect(calls.execute).toHaveBeenCalledTimes(1))
@@ -172,7 +172,7 @@ describe('二-1 带关键帧的镜', () => {
   })
   it('H-B 主节点失败 + 关键帧可找回：行进卡、卡上有它，然后被过滤（有没有提示）', async () => {
     const current = videoPlan(); seed(current)
-    const main = addShot('shot-2'), key = addShot('shot-2', { storyboardKeyframe: true })
+    const main = addShot('shot-2', {}, 'video'), key = addShot('shot-2', { storyboardKeyframe: true })
     store().appendNodeRun(main.id, { id: 'main-failed', status: 'error' }); store().setNodeStatus(main.id, 'error', 'HTTP 500')
     store().appendNodeRun(key.id, { id: 'key-rec', status: 'running', taskId: 'old' }); store().setNodeStatus(key.id, 'recoverable', 'late')
     const row = rowsOf(current).find(r => r.shot.shotId === 'shot-2')!

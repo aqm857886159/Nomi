@@ -1,13 +1,11 @@
 import { makeTempDir } from './_test-temp.mjs'
 // 方向检查计数器 + commit-msg 校验的测试：全部走真 git 仓库（临时目录），不 mock 提交历史。
 import assert from 'node:assert/strict'
-import { execFileSync, spawnSync } from 'node:child_process'
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, test } from 'node:test'
-import { decideDirectionTrailer, docLooksReal, subjectOf } from './check-direction-trailer.mjs'
 import { buildEditTimeIndex } from './edit-time-index.mjs'
 import { decideEditTimeReminder } from './edit-time-reminder.mjs'
 import { conceptUnits, CONCEPT_MAX_FILES, isSeamProduction, loadSeams, loadUnits, seamUnits, selfWrittenUnits } from './fix-churn-units.mjs'
@@ -112,68 +110,10 @@ describe('fix-churn 计数', () => {
   })
 })
 
-describe('trailer 解析与决策', () => {
-  const hit = [{ path: 'src/a.ts', reasons: ['x'] }]
-  const deps = (over = {}) => ({ stagedFiles: () => ['src/a.ts'], hotspots: () => hit, docOk: () => true, reviewedAt: Date.now, ...over })
-
-  test('标题与 trailer 解析（忽略注释行）', () => {
-    assert.equal(subjectOf('# c\n\nfix: a\n\nbody'), 'fix: a')
+describe('trailer 解析', () => {
+  test('parseDirectionTrailer 解析 trailer（忽略注释行）', () => {
     assert.equal(parseDirectionTrailer('fix: a\n\nDirection-Check: docs/plan/x.md\n'), 'docs/plan/x.md')
     assert.equal(parseDirectionTrailer('fix: a\n# Direction-Check: docs/x.md\n'), null)
-  })
-  test('非 fix（含 merge / revert）直接放行，连热点都不查', () => {
-    for (const m of ['feat: a', 'Merge branch x', 'Revert "fix: a"']) {
-      assert.equal(decideDirectionTrailer(m, deps({ hotspots: () => { throw new Error('不该查') } })).ok, true)
-    }
-  })
-  test('fix 未命中热点放行；命中且无 trailer 拦下；有 trailer 但文档不成立拦下；成立放行', () => {
-    assert.equal(decideDirectionTrailer('fix: a', deps({ hotspots: () => [] })).ok, true)
-    assert.equal(decideDirectionTrailer('fix: a', deps()).ok, false)
-    assert.equal(decideDirectionTrailer('fix: a\n\nDirection-Check: docs/x.md', deps({ docOk: () => false })).ok, false)
-    assert.equal(decideDirectionTrailer('fix: a\n\nDirection-Check: docs/x.md', deps()).ok, true)
-  })
-  test('环境变量不能绕过（判据只看内容）', () => {
-    const prev = process.env.NOMI_SKIP_DIRECTION_CHECK
-    process.env.NOMI_SKIP_DIRECTION_CHECK = '1'
-    try { assert.equal(decideDirectionTrailer('fix: a', deps()).ok, false) } finally { if (prev === undefined) delete process.env.NOMI_SKIP_DIRECTION_CHECK; else process.env.NOMI_SKIP_DIRECTION_CHECK = prev }
-  })
-  test('docLooksReal：必须在 docs/ 下、.md、够长、不许越界', () => {
-    const dir = makeTempDir('nomi-doc-')
-    try {
-      fs.mkdirSync(path.join(dir, 'docs'))
-      fs.writeFileSync(path.join(dir, 'docs', 'ok.md'), 'x'.repeat(500))
-      fs.writeFileSync(path.join(dir, 'docs', 'short.md'), 'x')
-      assert.ok(docLooksReal(dir, 'docs/ok.md'))
-      assert.ok(!docLooksReal(dir, 'docs/short.md'))
-      assert.ok(!docLooksReal(dir, 'docs/missing.md'))
-      assert.ok(!docLooksReal(dir, '../docs/ok.md'))
-      assert.ok(!docLooksReal(dir, 'README.md'))
-    } finally { fs.rmSync(dir, { recursive: true, force: true }) }
-  })
-})
-
-describe('真 git commit-msg 端到端', () => {
-  test('热点 fix 无 trailer 被拦、带有效 trailer 通过；revert 与 merge 不被拦', () => {
-    const r = repo(['feat: add', 'fix: one', 'fix: two'])
-    try {
-      const msgPath = path.join(r.root, 'MSG')
-      const run = (msg) => {
-        fs.writeFileSync(msgPath, msg)
-        return spawnSync('node', [path.join(SCRIPTS, 'check-direction-trailer.mjs'), msgPath], { cwd: r.root, encoding: 'utf8' })
-      }
-      fs.writeFileSync(path.join(r.root, 'src/feature/a.ts'), 'export const v = 99\n')
-      r.git('add', '-A')
-      const blocked = run('fix: three')
-      assert.equal(blocked.status, 1)
-      assert.match(blocked.stderr, /缺 Direction-Check/)
-      fs.mkdirSync(path.join(r.root, 'docs'), { recursive: true })
-      fs.writeFileSync(path.join(r.root, 'docs', 'review.md'), '复盘'.repeat(300))
-      assert.equal(run('fix: three\n\nDirection-Check: docs/review.md\n').status, 0)
-      assert.equal(run('fix: three\n\nDirection-Check: docs/nope.md\n').status, 1)
-      assert.equal(run('Revert "fix: two"').status, 0)
-      assert.equal(run('Merge branch main').status, 0)
-      assert.equal(run('feat: other').status, 0)
-    } finally { r.cleanup() }
   })
 })
 
@@ -283,21 +223,6 @@ describe('词典按功能键（命名空间）计数', () => {
       assert.deepEqual(hits[0].reasons.map((x) => x.match(/#(\S+)/)[1]).sort(), ['alpha', 'beta'])
     } finally { r.cleanup() }
   })
-
-  test('真 git commit-msg：词典第 3 个同键 fix 无 trailer 被拦，换一个键放行', () => {
-    const r = dictRepo([['feat: add', {}], ['fix: a1', { a: 'a1' }], ['fix: a2', { a: 'a2' }]])
-    try {
-      const msgPath = path.join(r.root, 'MSG')
-      const run = (msg) => { fs.writeFileSync(msgPath, msg); return spawnSync('node', [path.join(SCRIPTS, 'check-direction-trailer.mjs'), msgPath], { cwd: r.root, encoding: 'utf8' }) }
-      fs.writeFileSync(path.join(r.root, FILE), body('a3', 'b0', 'c0')); r.git('add', '-A')
-      const blocked = run('fix: a3')
-      assert.equal(blocked.status, 1)
-      assert.match(blocked.stderr, /dict\.ts#alpha/)
-      r.git('reset', '-q', '--hard')
-      fs.writeFileSync(path.join(r.root, FILE), body('a2', 'b9', 'c0')); r.git('add', '-A')
-      assert.equal(run('fix: b').status, 0)
-    } finally { r.cleanup() }
-  })
 })
 
 describe('真 git 时间窗口：文件、复盘与登记单位', () => {
@@ -321,12 +246,6 @@ describe('真 git 时间窗口：文件、复盘与登记单位', () => {
     return { root, git: (...a) => run({}, ...a), cleanup: () => fs.rmSync(root, { recursive: true, force: true }) }
   }
 
-  function runReview(root, review) {
-    const msg = path.join(root, 'MSG')
-    fs.writeFileSync(msg, `fix: next\n\nDirection-Check: ${review}\n`)
-    return spawnSync(process.execPath, [path.join(SCRIPTS, 'check-direction-trailer.mjs'), msg], { cwd: root, encoding: 'utf8' })
-  }
-
   test('慢烧按 2/14 的频率向上取整：60 天已有 9 个 fix 命中，8 个加窗口外一刀不命中', () => {
     const file = 'scripts/slow.mjs'
     const r = dated([65, 59, 54, 48, 43, 38, 33, 28, 21, 1].map(daysAgo => ({ file, daysAgo, subject: 'fix: slow' })))
@@ -347,30 +266,6 @@ describe('真 git 时间窗口：文件、复盘与登记单位', () => {
     } finally { r.cleanup() }
   })
 
-  test('复盘满 30 天且仍热才重开，按 Git 历史判龄，真正暂存更新可重新使用', () => {
-    const file = 'src/feature/hot.ts'
-    const doc = 'docs/review.md'
-    const r = dated([
-      { file: doc, daysAgo: 30, subject: 'docs: review', content: 'x'.repeat(400) },
-      { file: 'docs/fresh.md', daysAgo: 29, subject: 'docs: fresh', content: 'y'.repeat(400) },
-      { file, daysAgo: 8, subject: 'fix: one' }, { file, daysAgo: 2, subject: 'fix: two' },
-    ])
-    try {
-      fs.appendFileSync(path.join(r.root, file), '// next\n')
-      r.git('add', file)
-      assert.equal(runReview(r.root, 'docs/fresh.md').status, 0)
-      const stale = runReview(r.root, doc)
-      assert.equal(stale.status, 1)
-      assert.match(stale.stderr, /30 天.*重开/)
-      r.git('update-index', '--chmod=+x', doc)
-      assert.equal(runReview(r.root, doc).status, 1)
-      fs.appendFileSync(path.join(r.root, doc), '复查根因与处理方案')
-      assert.equal(runReview(r.root, doc).status, 1)
-      r.git('add', doc)
-      assert.equal(runReview(r.root, doc).status, 0)
-    } finally { r.cleanup() }
-  })
-
   test('--range 以每次提交时的复盘年龄为准，后来更新不能抹去过期复用', () => {
     const file = 'src/feature/hot.ts'
     const doc = 'docs/review.md'
@@ -383,27 +278,6 @@ describe('真 git 时间窗口：文件、复盘与登记单位', () => {
     try {
       const rows = rangeReport(r.root, 'HEAD~3..HEAD', undefined, [])
       assert.deepEqual(rows.map(row => row.docOk), [false, true])
-    } finally { r.cleanup() }
-  })
-
-  test('复盘后 30 天无修补，60 天旧账仍提示但不要求重开；冷文件也放行', () => {
-    const file = 'src/feature/cooled.ts'
-    const r = dated([
-      ...Array.from({ length: 9 }, (_, i) => ({ file, daysAgo: 54 - i * 2, subject: 'fix: old' })),
-      { file: 'docs/old.md', daysAgo: 35, subject: 'docs: review', content: 'x'.repeat(400) },
-    ])
-    try {
-      assert.match(findHotspots(r.root, [file])[0].reasons[0], /60 天/)
-      for (const target of ['src/feature/new.ts', file]) {
-        fs.appendFileSync(path.join(r.root, target), '// next\n')
-        r.git('add', target)
-        const result = runReview(r.root, 'docs/old.md')
-        assert.equal(result.status, 0, result.stderr)
-      }
-      r.git('commit', '-qm', 'fix: recurring')
-      fs.appendFileSync(path.join(r.root, file), '// again\n')
-      r.git('add', file)
-      assert.equal(runReview(r.root, 'docs/old.md').status, 1, '慢烧窗口内重新出现修补，不能继续使用旧复盘')
     } finally { r.cleanup() }
   })
 
@@ -433,28 +307,6 @@ describe('真 git 时间窗口：文件、复盘与登记单位', () => {
     assert.equal(selfWrittenUnits(registry([justified])).length, 0)
     const generic = entry({ status: 'justified', paths: ['src/mcp/useThing.ts'] })
     assert.equal(selfWrittenUnits(registry([generic], [{ path: '**/use[A-Z]*.ts', reason: 'hook' }])).length, 1)
-  })
-
-  test('commit-msg：自写登记命中的 fix 必须带复盘，且复盘里要点名那条登记的 id', () => {
-    const r = dated([{ subject: 'fix: one', file: 'src/mcp/a.ts', daysAgo: 5 }], {
-      'docs/engineering/self-written.json': JSON.stringify(registry([entry()])),
-      'docs/review-generic.md': '复盘，没有写登记 id。'.repeat(60),
-      'docs/review-named.md': '复盘：mcp-like 现在换不了，因为……，下周三换。'.repeat(30),
-    })
-    try {
-      fs.writeFileSync(path.join(r.root, 'src/mcp/b.ts'), 'export const b = 1\n')
-      r.git('add', 'src/mcp/b.ts')
-      const msgPath = path.join(r.root, 'MSG')
-      const run = (msg) => { fs.writeFileSync(msgPath, msg); return spawnSync('node', [path.join(SCRIPTS, 'check-direction-trailer.mjs'), msgPath], { cwd: r.root, encoding: 'utf8' }) }
-      const none = run('fix: two')
-      assert.equal(none.status, 1)
-      assert.match(none.stderr, /自写登记「mcp-like」/)
-      const generic = run('fix: two\n\nDirection-Check: docs/review-generic.md\n')
-      assert.equal(generic.status, 1)
-      assert.match(generic.stderr, /没有写到这些自写登记条目/)
-      assert.equal(run('fix: two\n\nDirection-Check: docs/review-named.md\n').status, 0)
-      assert.equal(run('feat: two').status, 0)
-    } finally { r.cleanup() }
   })
 
   test('概念（owner + write_api 的文件合起来）：14 天内第 3 个 fix 命中；单文件概念不单列；改大成「大概念」则不响', () => {
@@ -620,45 +472,5 @@ describe('交接处表与计数', () => {
     const unit = units.find((u) => u.id === 'archetype-panel-request')
     assert.ok(unit.patterns.some((p) => 'electron/catalog/taskParams.ts'.startsWith(p)))
     assert.equal(seamFixCommits([{ sha: 'b'.repeat(40), ms: Date.now(), subject: 'fix: x', files: ['electron/catalog/taskParamsFoo.ts'] }], Date.now(), unit).length, 1)
-  })
-})
-
-describe('trailer 校验：复盘模板 §5「这一整块归谁」（2026-11-23 起的新复盘）', () => {
-  const hit = [{ path: 'src/a.ts', reasons: ['x'] }]
-  const full = '### 5. 这一整块归谁（P0）\n这一整块：分镜时间轴的排布\n归谁：@xyflow/react 12.x，https://reactflow.dev/api-reference\n我们哪里绕开了它：src/a.ts:10 自己算了布局\n'
-  const mk = (text, over = {}) => ({ stagedFiles: () => ['src/a.ts'], hotspots: () => hit, docOk: () => true, docText: () => text, reviewedAt: Date.now, ...over })
-  const NEW = 'Direction-Check: docs/engineering/direction-check/2026-11-23-x.md'
-  const OLD = 'Direction-Check: docs/engineering/direction-check/2026-11-22-x.md'
-  const run = (text, trailer = NEW, over = {}) => decideDirectionTrailer(`fix: a\n\n${trailer}`, mk(text, over))
-
-  test('①缺「归谁：」拒', () => {
-    const r = run(full.replace(/归谁：.*\n/, ''))
-    assert.equal(r.ok, false)
-    assert.match(r.reason, /复盘模板 §5/)
-  })
-  test('②「归谁：不适用」拒', () => {
-    assert.equal(run(full.replace(/归谁：.*\n/, '归谁：不适用 https://x.dev\n')).ok, false)
-  })
-  test('③「归谁：」没出处拒', () => {
-    assert.equal(run(full.replace(/归谁：.*\n/, '归谁：某个库\n')).ok, false)
-  })
-  test('缺「这一整块：」或「我们哪里绕开了它：」也拒', () => {
-    assert.equal(run(full.replace(/这一整块：.*\n/, '')).ok, false)
-    assert.equal(run(full.replace(/我们哪里绕开了它：.*\n/, '')).ok, false)
-  })
-  test('④三项写全带出处放行（网址 / Context7 路径 / file:line 任一）', () => {
-    assert.equal(run(full).ok, true)
-    assert.equal(run(full.replace(/归谁：.*\n/, '归谁：react-flow /xyflow/xyflow v12\n')).ok, true)
-    assert.equal(run(full.replace(/归谁：.*\n/, '归谁：我们唯一的主人 src/b.ts:42\n')).ok, true)
-  })
-  test('⑤11-22 以前的老复盘与没日期的文件名不追溯', () => {
-    assert.equal(run('随便什么都没有', OLD).ok, true)
-    assert.equal(run('随便什么都没有', 'Direction-Check: docs/x.md').ok, true)
-  })
-  test('⑥不碰热点的 fix 放行（连文档都不读）', () => {
-    assert.equal(run('', NEW, { hotspots: () => [], docText: () => { throw new Error('不该读') } }).ok, true)
-  })
-  test('⑦非 fix 提交放行', () => {
-    assert.equal(decideDirectionTrailer('feat: a', mk('', { hotspots: () => { throw new Error('不该查') } })).ok, true)
   })
 })

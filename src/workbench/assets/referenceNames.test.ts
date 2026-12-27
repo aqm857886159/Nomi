@@ -25,4 +25,10 @@ describe('引用块的名字', () => {
     expect(infos.get('http://x/sea.png')).toMatchObject({ name: '海边小镇', source: 'library', fromEdge: false })
     expect(infos.get('http://x/up.png')).toMatchObject({ name: 'up', source: 'upload' })
   })
+
+  it('从电脑拖进来的图，小块上不露文件后缀；卡名本身不动', () => {
+    const source = { id: 's', kind: 'image', title: '陈默 · 特写.jpg', result: { id: 'r', type: 'image', url: 'http://x/p.png', createdAt: 1 } } as GenerationCanvasNode
+    const infos = resolveReferenceInfos({ nodeId: 't', references: [{ url: 'http://x/p.png', kind: 'image' }], nodes: [source], edges: [], library: null, fallbackName: () => '参考图' })
+    expect(infos.get('http://x/p.png')).toMatchObject({ name: '陈默 · 特写.jpg', chipName: '陈默 · 特写' })
+  })
 })
