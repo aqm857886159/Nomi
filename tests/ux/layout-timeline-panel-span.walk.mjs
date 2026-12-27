@@ -181,6 +181,16 @@ async function measureShellGeometry(win) {
     for (const id of ['imageTrack', 'videoTrack']) {
       trackRows[id] = box(section.querySelector(`.workbench-generation__timeline [data-track-id="${id}"]`))
     }
+    const trackStyle = tracks && getComputedStyle(tracks)
+    const geometry = tracks && {
+      dpr: window.devicePixelRatio,
+      client: [tracks.clientWidth, tracks.clientHeight],
+      scroll: [tracks.scrollWidth, tracks.scrollHeight],
+      reservedY: tracks.offsetHeight - tracks.clientHeight
+        - Number.parseFloat(trackStyle.borderTopWidth) - Number.parseFloat(trackStyle.borderBottomWidth),
+      scrollbarWidth: trackStyle.scrollbarWidth,
+      scrollbarColor: trackStyle.scrollbarColor,
+    }
     // 右下角与右上角的探针点：贴着工作区边界往里 4px，不取角点本身（边框那一像素不算内容）。
     const bottomRight = { x: sectionBox.right - 4, y: sectionBox.bottom - 4 }
     const bottomLeft = { x: sectionBox.left + 4, y: sectionBox.bottom - 4 }
@@ -199,6 +209,7 @@ async function measureShellGeometry(win) {
       timelineHost,
       timelinePanel,
       appBarRight,
+      trackGeometry: geometry,
       trackRows,
       tracksViewport: tracks
         ? { top: tracks.getBoundingClientRect().top, bottom: tracks.getBoundingClientRect().top + tracks.clientHeight, scrollTop: tracks.scrollTop }
@@ -251,6 +262,27 @@ function assertBottomBandSpans(geometry, state) {
   expect(geometry.bottomLeftInTimeline, `${state}：工作区左下角那一块不是底部带`).toBe(true)
   expect(geometry.bottomRightCovered, `${state}：右下角没有任何一块外壳盖住`).toBe(true)
   expect(geometry.appBarOverlapsTimeline, `${state}：顶栏右侧功能区与底部带相交`).toBe(false)
+}
+
+function logTracks(label, sample) {
+  const { viewport, timelineHost, timelinePanel, trackRows, tracksViewport, trackGeometry } = sample
+  console.log('[轨道视口]', label, JSON.stringify({
+    platform: process.platform, viewport, timelineHost, timelinePanel, trackRows, tracksViewport, trackGeometry,
+  }))
+}
+
+function assertFullTracks(sample, label) {
+  expect(sample.tracksViewport, label + ' 轨道视口').not.toBeNull()
+  expect(sample.timelineHost.h, label + ' 默认展开高度').toBe(EXPECTED_DEFAULT_HEIGHT)
+  for (const [id, height] of [['imageTrack', 44], ['videoTrack', 84]]) {
+    const row = sample.trackRows[id]
+    expect(row, label + ' ' + id + ' 未渲染').not.toBeNull()
+    expect(row.h, label + ' ' + id + ' 行高').toBe(height)
+    expect(row.top, label + ' ' + id + ' 顶边').toBeGreaterThanOrEqual(sample.tracksViewport.top)
+    expect(Math.min(row.bottom, sample.tracksViewport.bottom) - row.top, label + ' ' + id + ' 可见高度')
+      .toBeGreaterThanOrEqual(height)
+  }
+  expect(sample.tracksViewport.scrollTop, label + ' 初始滚动量').toBe(0)
 }
 
 /** 收着的 Nomi 入口住在顶栏里（NomiEntryTopbar 板），所以它的矩形必须整个在画布那一格之上——落进内容区就是挂错了层。 */
@@ -343,18 +375,12 @@ try {
     String(EXPECTED_DEFAULT_HEIGHT),
     { timeout: DEFAULT_TIMEOUT_MS },
   )
-  for (const [id, height] of [['imageTrack', 44], ['videoTrack', 84]]) {
-    const row = both.trackRows[id]
-    expect(row, `③b ${id} 没渲染`).not.toBeNull()
-    expect(row.h, `③b ${id} 的行高`).toBe(height)
-    expect(row.top, `③b ${id} 顶部不应被裁剪`).toBeGreaterThanOrEqual(both.tracksViewport.top)
-    expect(
-      Math.min(row.bottom, both.tracksViewport.bottom) - row.top,
-      `③b ${id} 没露全（row=${row.top}..${row.bottom} viewport.bottom=${both.tracksViewport.bottom}）`,
-    ).toBeGreaterThanOrEqual(height)
-  }
-  expect(both.tracksViewport.scrollTop, '③b 默认态不该已经滚动过（一展开就看不到第一行）').toBe(0)
-  console.log('[高度证据] 默认展开高度与两行画面', JSON.stringify({ height: both.timelineHost.h, tracksViewport: both.tracksViewport, trackRows: both.trackRows }))
+  // 首次读取和截图后分别验。第二次量到完整行也不能抹掉首次被裁剪的记录。
+  const afterShot = await measureShellGeometry(win)
+  logTracks('③b 展开即刻', both)
+  logTracks('③b 截图后', afterShot)
+  assertFullTracks(both, '③b 展开即刻')
+  assertFullTracks(afterShot, '③b 截图后')
 
   // ④ **面板开 + 时间轴收起**：面板内那颗钉住的收起钮点得着，时间轴整块让路，底部胶囊回来。
   //
@@ -516,6 +542,9 @@ try {
   assertBottomBandSpans(reopened, '⑤b 叫回时间轴')
   expect(reopened.dockOverlapsTimelineBand, '⑤b 叫回时间轴后 Nomi 输入条又压住底部带了').toBe(false)
   await screenshotSettled(win, { path: path.join(shotsDir, '06-timeline-recovered.png') })
+  const recovered = await measureShellGeometry(win)
+  logTracks('⑤b 重新展开', recovered)
+  assertFullTracks(recovered, '⑤b 重新展开')
 
   console.log(`layout timeline/panel span walkthrough passed; screenshots: ${shotsDir}`)
 } finally {
