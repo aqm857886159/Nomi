@@ -20,7 +20,7 @@ vi.mock('react-i18next', () => ({
 vi.mock('../../ui/app-shell/shell/ShellFrame', () => ({
   ShellFrame: ({ topBar, children }: { topBar: React.ReactNode; children: React.ReactNode }) => React.createElement(React.Fragment, null, topBar, children),
 }))
-vi.mock('../../ui/app-shell/shell/ShellTopBar', () => ({ ShellTopBar: () => null }))
+vi.mock('../../ui/app-shell/shell/ShellTopBar', () => ({ ShellTopBar: ({ settingsDot }: { settingsDot?: boolean }) => settingsDot === false ? null : React.createElement('i', { 'data-dot': '' }) }))
 vi.mock('../../ui/app-shell/UpdateNotices', () => ({ UpdateNotices: () => null }))
 vi.mock('./localProjectStore', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./localProjectStore')>()),
@@ -119,8 +119,9 @@ describe('库里一个项目都没有', () => {
     expect(at('data-library-first-run')).toBeNull()
   })
 
-  it('一个项目都没有时不露三个标签', () => {
+  it('一个项目都没有时不露三个标签，设置上也没有催他的那个点', () => {
     show()
+    expect(at('data-dot')).toBeNull()
     expect(page.querySelectorAll('[role="tab"]')).toHaveLength(0)
   })
 
@@ -129,6 +130,7 @@ describe('库里一个项目都没有', () => {
     show()
     expect(page.querySelectorAll('[role="tab"]')).toHaveLength(3)
     expect(at('data-library-first-run')).toBeNull()
+    expect(at('data-dot')).not.toBeNull()
     expect(page.querySelectorAll('[data-project-card]')).toHaveLength(1)
     act(() => at('data-library-tour')!.click())
     expect(onOpenFirstFilm).toHaveBeenCalledTimes(1)
