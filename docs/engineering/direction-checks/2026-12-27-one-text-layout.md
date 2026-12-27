@@ -23,7 +23,7 @@
 - 预览层（`src/workbench/preview/PreviewTextLayer.tsx`）里看得见的字**只**来自 `drawTextBox`，不分样子、不分标题和字幕；网页元素只拿到量出来的宽高，用来接点击和拖动。
 - 排版的数（断行、内边距、行高、框的宽高）只在 `textLayout.ts` 的 `layoutTextBlock` 算一次，画和量都问它。
 - 登记主人 `docs/engineering/concept-owners/preview.text-layout.json`：主人之外再引用排版原料（`resolveTextBox`、`wrapTextToWidth`）由概念门岗拦下（试过：在预览里引一次，门岗红）。它拦不住从零另写一套网页排版，那要靠走查。
-- 断行规则只有 `wrapTextToWidth` 一处。同一次里加了一条：末行只剩一两个字时，行数不变、把上面几行的字匀下来（浏览器 `text-wrap: balance` 的做法，画布上没有现成的，按同样办法二分限宽）。
+- 断行规则只有 `wrapTextToWidth` 一处。同一次里加了一条：末行只剩一两个字时，行数不变、把上面几行的字匀下来（浏览器 `text-wrap: balance` 的做法，画布上没有现成的，按同样办法二分限宽）；匀行时中日文只断在词和词之间，分词用浏览器自带的 `Intl.Segmenter`，不带词表。
 
 ## 归类表：这一处同类的坏结果
 
