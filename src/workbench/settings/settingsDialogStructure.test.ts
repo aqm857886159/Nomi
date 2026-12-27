@@ -102,7 +102,7 @@ describe('settings dialog structure', () => {
     expect(projectLocationSource).toContain('t(checkFeedback.messageKey)')
     expect(projectLocationSource).toContain('void checkDirectory()')
     for (const action of ['pick', 'reveal', 'reset']) expect(projectLocationSource).toContain(`void run(api.${action})`)
-    expect(projectLocationSource).toContain('disabled={unavailable || managed}')
+    expect(projectLocationSource).toContain('primaryDisabled={unavailable || managed}')
     expect(projectLocationSource).toContain('if (!result.canceled) setLocation(result.location)')
   })
 

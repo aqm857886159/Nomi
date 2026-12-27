@@ -119,6 +119,8 @@ try {
   await settle(600)
 
   // ① 林薇先选 GPT Image 2（真实域名，出网闸在连上之前拦下）→ 生成。
+  // 夹具会把 GPT Image 2 接到本机假服务商（那样第一次就出图了）；撤掉那个地址，它才走真实域名、被闸拦下。
+  await smoke.app.evaluate(() => { delete process.env.NOMI_E2E_FIXTURE_BASE_URL })
   await modelButton(hero()).click()
   await settle(400)
   await win().getByRole('option', { name: /GPT Image 2(?!\.)/ }).first().click()
@@ -139,8 +141,8 @@ try {
   // ② 没发出去：主按钮「换个模型」就地打开这一行的模型菜单 → 换成回环图片模型 → 点「仍要重试」：认领放行，真的出图。
   const heroButtons = (await hero().locator('[data-anchor-face="failed"] button').allInnerTexts()).map((text) => text.trim())
   O.firstFailure.buttons = heroButtons
-  check('unsent-primary-switch-model', heroButtons[0] === SWITCH_MODEL && heroButtons[1] === RETRY_ANYWAY, heroButtons)
-  await hero().locator('[data-storyboard-failure-primary="switch-model"] button').first().click()
+  check('unsent-primary-switch-model', heroButtons[0] === RETRY_ANYWAY && heroButtons[1] === SWITCH_MODEL, heroButtons)
+  await hero().locator('[data-storyboard-failure-primary="switch-model"] [data-decision-group] > :last-child button').click()
   await settle(400)
   await win().getByRole('option', { name: /Fixture/ }).first().click()
   await settle(600)
@@ -175,7 +177,7 @@ try {
 
   // 请求头这一类在节点外面修：主按钮去模型接入，次按钮「重试」（改好原样再发就能成）。
   const faceButtons = (await alley.locator('[data-anchor-face="failed"] button').allInnerTexts()).map((text) => text.trim())
-  check('local-refusal-primary-check-model', faceButtons[0] === CHECK_MODEL && faceButtons[1] === RETRY, faceButtons)
+  check('local-refusal-primary-check-model', faceButtons[0] === RETRY && faceButtons[1] === CHECK_MODEL, faceButtons)
 
   // ④ 把请求头改对，点「重试」：认领放行，真的出图（回环这时才收到第一笔）。
   setFixtureVendorHeader('')
