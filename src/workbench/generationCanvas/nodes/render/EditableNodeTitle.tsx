@@ -14,11 +14,13 @@ import { useCanvasNodeActions } from '../../reactFlow/generationFlowNodeContext'
 type Props = {
   nodeId: string
   value: string
+  /** 非编辑态可借用镜号显示，进入编辑仍读原始标题。 */
+  displayValue?: string
   placeholder?: string
   className?: string
 }
 
-export function EditableNodeTitle({ nodeId, value, placeholder, className }: Props): JSX.Element {
+export function EditableNodeTitle({ nodeId, value, displayValue, placeholder, className }: Props): JSX.Element {
   const { t } = useTranslation()
   const resolvedPlaceholder = placeholder ?? t('generationCommon.node.unnamed')
   const { updateNode } = useCanvasNodeActions()
@@ -79,7 +81,8 @@ export function EditableNodeTitle({ nodeId, value, placeholder, className }: Pro
     )
   }
 
-  const isEmpty = !value || value.trim().length === 0
+  const shown = displayValue ?? value
+  const isEmpty = !shown || shown.trim().length === 0
   return (
     <span
       onClick={handleStart}
@@ -93,7 +96,7 @@ export function EditableNodeTitle({ nodeId, value, placeholder, className }: Pro
         className,
       )}
     >
-      {isEmpty ? resolvedPlaceholder : value}
+      {isEmpty ? resolvedPlaceholder : shown}
     </span>
   )
 }

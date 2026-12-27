@@ -16,6 +16,7 @@
     "**/*.test.{ts,tsx,mjs}",
     "**/*.node-test.mjs",
     "infra/feedback-worker/**/*.mjs",
+    "workers/nomi-asset-relay/src/index.mjs",
     "electron/capabilityCore/mcpNodeLauncher.ts"
   ],
   "project": [

@@ -16,6 +16,7 @@ import type { ContentfulStatusCode } from 'hono/utils/http-status'
 import type { FetchTaskResultFn, RunTaskFn } from './core'
 import { RpcError, throwIfRequestAborted } from './rpcError'
 import { isCanvasWriteLiveRendererOperation } from '../shared/agentCapabilities/canvasWrite'
+import { CANVAS_READ_CAPABILITY } from '../shared/agentCapabilities/canvasRead'
 import { createProjectGateway } from './gateway'
 import { requestRenderer, requestRendererDecision } from './rendererBridge'
 import { resolveMcpOrigin, verifyToken } from './security'
@@ -279,6 +280,9 @@ function createRpcApp(
           return {
             projectId: lease.projectId,
             input: liveInput,
+            // Independently gate disclosure. A write-only lease can still perform the edit.
+            ...(params.operation === 'set_node_text' && liveInput.mode !== 'append'
+              && lease.scopeSet?.includes(CANVAS_READ_CAPABILITY.requiredScope) ? { returnReplacedText: true } : {}),
             receiptProposalId: params.operation === 'patch_shots' ? `mcp-canvas-plan:${crypto.randomUUID()}` : `mcp-canvas:${String(params.operation)}:${crypto.randomUUID()}`,
             approvalId: params.operation === 'patch_shots' ? `mcp-canvas-plan-approval:${crypto.randomUUID()}` : `mcp-canvas-approval:${String(params.operation)}:${crypto.randomUUID()}`,
           }
