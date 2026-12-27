@@ -355,16 +355,6 @@ export function registerProductionRunIpc(
     }
     return service ? service.command(projectId, runId, command) : repository.execute(projectId, runId, command);
   });
-  ipcMain.handle("nomi:production-runs:materialize-storyboard", async (event, payload: unknown) => {
-    assertTrustedSender(event);
-    const { projectId, runId, raw } = projectRunPayload(payload);
-    if (!read(projectId, runId)) throw new Error(`Production run not found: ${runId}`);
-    const artifactId = identifier(raw.artifactId, "artifact");
-    const expectedVersion = Number(raw.expectedVersion);
-    if (!Number.isInteger(expectedVersion) || expectedVersion <= 0) throw new Error("Invalid storyboard artifact version");
-    if (!service) throw new Error("Storyboard materialization requires the production service");
-    return service.materializeStoryboard({ projectId, runId, artifactId, expectedVersion });
-  });
   ipcMain.handle("nomi:production-runs:events", async (event, payload: unknown) => {
     assertTrustedSender(event);
     const { projectId, runId, raw } = projectRunPayload(payload);
