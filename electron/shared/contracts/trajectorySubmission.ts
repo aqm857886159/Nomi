@@ -98,18 +98,19 @@ export function trajectoryArgumentText(value: unknown): string {
   return JSON.stringify(value, (key, item: unknown) => {
     if (isSecretFieldName(key)) return '<redacted>'
     if (/^(?:data|base64|bytes|buffer|blob|attachments?|files?|fileName|filePath|fileContent|contentHash|assetId|path|absolutePath|relativePath|url)$/i.test(key)) return undefined
-    if (item && typeof item === 'object' && 'type' in item &&
-      /^(?:image|input_image|image_url|audio|input_audio|video|file|document|buffer)$/i.test(String(item.type))) return undefined
+    if (item && typeof item === 'object' && 'type' in item && typeof item.type === 'string' &&
+      /^(?:image|input_image|image_url|audio|input_audio|video|file|document|buffer)$/i.test(item.type)) return undefined
     return typeof item === 'string' ? redactKernel(item) : item
   }) ?? ''
 }
 
 export function trajectoryResultText(value?: string | null): string {
   if (!value) return ''
-  if (/^\s*[[{]/.test(value)) {
-    try { return trajectoryArgumentText(JSON.parse(value)) } catch { /* Some tools reply in prose. */ }
-  }
-  return value
+  if (!/^\s*[[{]/.test(value)) return value
+  let parsed: unknown
+  // Only "this is prose, not JSON" may fall back to the text itself; a failure while stripping must not.
+  try { parsed = JSON.parse(value) } catch { return value }
+  return trajectoryArgumentText(parsed)
 }
 
 export function turnTextBudget() {

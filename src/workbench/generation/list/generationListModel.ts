@@ -233,6 +233,11 @@ export function findGenerationListCard(model: GenerationListModel, key: string):
   return null
 }
 
+/** 列表大详情左轨与 `[` / `]` 键盘切镜共用的可巡检卡片顺序（不含画布专属工具卡）。 */
+export function detailNavigableCards(sections: readonly GenerationListSection[]): GenerationListCard[] {
+  return sections.flatMap((section) => section.cards.filter((card) => card.variant !== 'tool'))
+}
+
 /** 卡片 / 检查器标题：分镜卡用分镜号「镜 03」/「<分镜名> · 镜 03」，其余用节点标题。 */
 export function shotLabel(t: (key: string, options?: Record<string, unknown>) => string, card: Pick<GenerationListCard, 'storyboardShotNumber' | 'storyboardScope' | 'title'>): string {
   if (card.storyboardShotNumber == null) return card.title || t('generationList.untitled')

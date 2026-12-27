@@ -1,7 +1,8 @@
 import React from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconCamera, IconPlayerPause, IconPlayerPlay, IconVolume, IconVolumeOff } from '@tabler/icons-react'
-import { useViewport } from '@xyflow/react'
+import { useViewportStore } from '@xyflow/react'
+import { selectFlowZoom } from '../reactFlow/canvasViewportScale'
 import { NomiLoadingMark } from '../../../design/identity'
 import { WorkbenchIconButton } from '../../../design/actions'
 import { frameTimecode } from './frameTimecode'
@@ -19,7 +20,7 @@ export function NodeVideoControls({ reportFeedback }: { reportFeedback: (message
 }
 
 function CanvasNodeVideoControls({ reportFeedback }: { reportFeedback: (message: string) => void }): React.JSX.Element {
-  const { zoom } = useViewport()
+  const zoom = useViewportStore(selectFlowZoom)
   return <NodeVideoControlsBody reportFeedback={reportFeedback} zoom={zoom || 1} />
 }
 

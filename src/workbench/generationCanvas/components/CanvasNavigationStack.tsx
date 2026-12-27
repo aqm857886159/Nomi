@@ -4,7 +4,7 @@ import { CANVAS_MIN_ZOOM, CANVAS_MAX_ZOOM } from '../model/canvasFitBounds'
 // 画布左下角导航竖列（navigation-stack）：小地图 + 紧凑 36px 单排工具条（[🗺 地图][⊞ 整理][⌗ 编组][⛶ 适应] | [− 100% +]）+ 相邻 [?] 快捷键钮。
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useViewport } from '@xyflow/react'
+import { useViewportStore } from '@xyflow/react'
 import { IconFocusCentered, IconFrame, IconLayoutGrid, IconMap, IconMinus, IconPlus } from '../../../vendor/tablerIcons'
 import { TooltipProvider } from '../../../design'
 import { cn } from '../../../utils/cn'
@@ -71,13 +71,13 @@ function LiveCanvasMinimap({
   stageSize: { width: number; height: number }
   onJumpToCanvasPoint: (point: { x: number; y: number }) => void
 }): JSX.Element {
-  const viewport = useViewport()
+  const [x, y, zoom] = useViewportStore((state) => state.transform)
   return (
     <CanvasMinimap
       nodes={nodes}
       selectedIds={selectedIds}
-      zoom={viewport.zoom}
-      offset={{ x: viewport.x, y: viewport.y }}
+      zoom={zoom}
+      offset={{ x, y }}
       stageSize={stageSize}
       onJumpToCanvasPoint={onJumpToCanvasPoint}
     />

@@ -364,11 +364,17 @@ export function buildCatalogTaskRequest(
     ? parameterReferenceInputs(meta, references)
     : {}
 
-  // The confirmation counts only output controls declared by the resolved image mode.
+  // The confirmation counts only output controls declared by the resolved image mode,
+  // plus batch upscale where each input image yields one output image (no count slider).
   const outputCountControl = sendArchetype?.kind === 'image'
     ? sendMode?.mode.params.find(param => param.key === 'n' || param.key === 'num_images' || param.key === 'output_count')
     : undefined
-  const outputCount = outputCountControl ? admitNumber(meta[outputCountControl.key]) ?? 1 : 1
+  const sentUpscaleCount = !outputCountControl && sendArchetype?.kind === 'image' && sendMode?.mode.id === 'upscale'
+    ? readStringArray(referenceExtras.referenceImages).length
+    : 0
+  const outputCount = outputCountControl
+    ? admitNumber(meta[outputCountControl.key]) ?? 1
+    : (sentUpscaleCount >= 1 ? sentUpscaleCount : 1)
   return {
     vendor,
     ...(outputCount > 1 ? { outputCount } : {}),

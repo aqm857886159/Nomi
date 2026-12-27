@@ -1,7 +1,11 @@
-import { describe, expect, it } from 'vitest'
+import React from 'react'
+import { afterEach, describe, expect, it } from 'vitest'
+import { createReactTestRenderer } from '../../ai/v4/testReactRenderer'
 import { composerOverflowSide } from '../components/canvasArrivalModel'
+import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
+import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { composerScreenRect, stageView } from './selectionComposerViewport'
-import { resolveArrivalViewport } from './useCanvasArrivalHint'
+import { resolveArrivalViewport, useCanvasArrivalHint } from './useCanvasArrivalHint'
 
 describe('resolveArrivalViewport (group-baseline 边缘提示落位)', () => {
   it('点边缘提示框住含唯一选中节点的新到节点时，为其生成框在自由区留空，不压住左下角 zoom-bar 与底部 dock', () => {
@@ -59,5 +63,53 @@ describe('composer hint and its click agree', () => {
     expect(composerOverflowSide(composerScreenRect(landed, video), narrow)).toBe('left')
     const next = resolveArrivalViewport({ bounds: video.node, free: narrow, maxZoom: 1, editor: video })
     expect(composerOverflowSide(composerScreenRect(next, video), narrow)).toBeNull()
+  })
+})
+
+describe('useCanvasArrivalHint shell selection isolation', () => {
+  afterEach(() => {
+    useGenerationCanvasStore.setState(useGenerationCanvasStore.getInitialState(), true)
+  })
+
+  it('does not re-render its host component when selectedNodeIds changes', () => {
+    const nodes: GenerationCanvasNode[] = [
+      { id: 'n1', kind: 'image', title: 'Shot 1', categoryId: 'shots', position: { x: 100, y: 100 } },
+      { id: 'n2', kind: 'image', title: 'Shot 2', categoryId: 'shots', position: { x: 400, y: 100 } },
+    ]
+    useGenerationCanvasStore.setState({ nodes, edges: [], selectedNodeIds: [] })
+    const getViewport = () => ({ x: 0, y: 0, zoom: 1 })
+    const animateViewportTo = () => {}
+    const stageSize = { width: 1200, height: 800 }
+    let renders = 0
+
+    function Host() {
+      renders += 1
+      useCanvasArrivalHint({
+        ready: true,
+        allNodes: nodes,
+        activeCategoryId: 'shots',
+        getViewport,
+        viewportSettleVersion: 0,
+        stageSize,
+        animateViewportTo,
+      })
+      return null
+    }
+
+    const renderer = createReactTestRenderer()
+    try {
+      renderer.render(React.createElement(Host))
+      renderer.flushPassiveEffects()
+      const mountedRenders = renders
+
+      for (const selectedNodeIds of [['n1'], ['n1', 'n2'], ['n2'], []]) {
+        useGenerationCanvasStore.setState({ selectedNodeIds })
+        renderer.flushPassiveEffects()
+      }
+
+      expect(renders).toBe(mountedRenders)
+    } finally {
+      renderer.close()
+    }
   })
 })

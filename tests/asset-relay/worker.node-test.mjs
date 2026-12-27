@@ -135,47 +135,28 @@ async function usageOf(e) {
   return response.json();
 }
 
-test("consecutive uploads reuse the short-TTL usage cache with incremental byte accounting and zero extra list() scans", async () => {
+test("a bucket already over the cap is refused from the cached count, before anything is stored or re-listed", async () => {
   const e = env();
-  e.MAX_STORAGE_BYTES = "95";
-  e.ASSETS.seed("assets/existing-1", { size: 25, expiresAt: FUTURE });
-  e.ASSETS.seed("assets/existing-2", { size: 25, expiresAt: FUTURE });
-
-  // First upload scans once (50 + 10 = 60 <= 95) and populates the isolate usage cache.
-  assert.equal(await uploadStatus(e, "x".repeat(10)), 201);
-  assert.equal(e.ASSETS.calls.list.length, 1);
-
-  // Subsequent uploads increment storageBytes (70, 80, 90) without re-listing the bucket.
-  assert.equal(await uploadStatus(e, "x".repeat(10)), 201);
-  assert.equal(await uploadStatus(e, "x".repeat(10)), 201);
-  assert.equal(await uploadStatus(e, "x".repeat(10)), 201);
-  assert.equal(e.ASSETS.calls.list.length, 1, "consecutive uploads within TTL must not re-list R2");
-
-  // Incremental accounting still enforces the cap (90 + 10 = 100 > 95 -> 507) without re-listing.
-  assert.equal(await uploadStatus(e, "x".repeat(10)), 507);
-  assert.equal(e.ASSETS.calls.list.length, 1);
+  e.MAX_STORAGE_BYTES = "10";
+  e.ASSETS.seed("assets/existing", { size: 10, expiresAt: FUTURE });
+  assert.equal(await uploadStatus(e), 507);
+  assert.equal(await uploadStatus(e), 507);
+  assert.equal(e.ASSETS.calls.list.length, 1, "the second refusal reuses the count");
+  assert.equal(e.ASSETS.calls.put, 0);
 });
 
-test("usage cache enforces a fixed 60s TTL window rather than sliding infinitely on steady uploads", async (t) => {
+test("every accepted upload is re-counted, and that count serves the next pre-check for at most 60s", async (t) => {
   const e = env();
-  e.ASSETS.seed("assets/existing", { size: 10, expiresAt: FUTURE });
-
   let nowMs = 1_795_000_000_000;
   t.mock.method(Date, "now", () => nowMs);
-
-  // t = 0s: initial upload triggers first bucket scan (list === 1).
-  assert.equal(await uploadStatus(e, "a".repeat(5)), 201);
-  assert.equal(e.ASSETS.calls.list.length, 1);
-
-  // t = 40s (< 60s): hits cache and increments bytes without resetting cachedAtMs.
+  assert.equal(await uploadStatus(e), 201);
+  assert.equal(e.ASSETS.calls.list.length, 2, "one count before, one after");
   nowMs += 40_000;
-  assert.equal(await uploadStatus(e, "b".repeat(5)), 201);
-  assert.equal(e.ASSETS.calls.list.length, 1);
-
-  // t = 61s (> 60s since initial scan, even though only 21s after second upload): must re-scan R2!
-  nowMs += 21_000;
-  assert.equal(await uploadStatus(e, "c".repeat(5)), 201);
-  assert.equal(e.ASSETS.calls.list.length, 2, "fixed-window TTL must expire at 60s to reconcile cross-isolate writes/cleanups");
+  assert.equal(await uploadStatus(e), 201);
+  assert.equal(e.ASSETS.calls.list.length, 3, "only the count after");
+  nowMs += 61_000;
+  assert.equal(await uploadStatus(e), 201);
+  assert.equal(e.ASSETS.calls.list.length, 5);
 });
 
 test("lazy deletion of an expired asset on read invalidates the usage cache so freed headroom is usable", async () => {
@@ -207,7 +188,7 @@ test("cleanup removes expired objects and leaves live objects", async () => {
   const e = env();
   e.ASSETS.seed("assets/expired", { size: 7, expiresAt: PAST });
   e.ASSETS.seed("assets/live", { size: 1, expiresAt: FUTURE });
-  assert.deepEqual(await cleanup(e), { deleted: 1, deletedBytes: 7, untrackedObjectCount: 0, r2Calls: 2, complete: true });
+  assert.deepEqual(await cleanup(e), { deleted: 1, deletedBytes: 7, untrackedObjectCount: 0, r2Calls: 3, complete: true });
   assert.equal(e.ASSETS.values.has("assets/expired"), false);
   assert.equal(e.ASSETS.values.has("assets/live"), true);
 });
@@ -252,7 +233,7 @@ test("cleanup deletes in batches of at most 1000 keys, not one call per object",
   assert.equal(e.ASSETS.calls.list.length, 3);
   assert.ok(e.ASSETS.calls.delete.every((count) => count <= R2_BATCH_LIMIT));
   assert.equal(e.ASSETS.calls.delete.reduce((sum, count) => sum + count, 0), 2100);
-  assert.ok(e.ASSETS.operations <= 6);
+  assert.ok(e.ASSETS.operations <= 7);
 });
 
 test("a backlog longer than one run's 10ms-CPU-safe call budget ends cleanly, drains oldest keys first, and later runs finish it", async (t) => {
@@ -267,7 +248,7 @@ test("a backlog longer than one run's 10ms-CPU-safe call budget ends cleanly, dr
     assert.ok(e.ASSETS.operations <= FREE_CPU_SAFE_R2_CALLS, `run ${run + 1} spent ${e.ASSETS.operations} R2 calls`);
     assert.equal(runs.at(-1).r2Calls, e.ASSETS.operations);
     if (!runs.at(-1).complete) {
-      const oldestRemaining = [...e.ASSETS.values.keys()].sort()[0];
+      const oldestRemaining = [...e.ASSETS.values.keys()].filter((key) => key.startsWith("assets/")).sort()[0];
       assert.equal(oldestRemaining, `assets/${String(runs.reduce((s, r) => s + r.deleted, 0)).padStart(5, "0")}`);
     }
   }
@@ -287,7 +268,7 @@ test("cleanup also caps scanned objects per invocation at 10,000 on full 1,000-k
   assert.equal(first.deleted, FREE_CPU_SAFE_OBJECTS);
   assert.equal(first.complete, false);
   assert.ok(first.r2Calls <= FREE_CPU_SAFE_R2_CALLS);
-  assert.equal(e.ASSETS.values.size, 2_000);
+  assert.equal([...e.ASSETS.values.keys()].filter((key) => key.startsWith("assets/")).length, 2_000);
 
   e.ASSETS.newInvocation();
   const second = await cleanup(e);
@@ -434,4 +415,283 @@ test("census: every worker source that lists an R2 bucket passes include, and th
     }
   }
   assert.equal(relayListCalls, 1, "usage and cleanup must share assetPages() instead of listing the bucket themselves");
+});
+
+// ---------------------------------------------------------------------------------------------------------
+// Public upload boundary: what may be served as a page, how much may be received, and what the bucket may hold.
+
+const AUTH = { Authorization: "Bearer secret" };
+const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+const JPG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
+const MP4 = new Uint8Array([0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d, 1, 2]);
+const SVG = '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(document.domain)"><script>alert(1)</script></svg>';
+const MiB = 1024 * 1024;
+
+async function send(e, file, headers = AUTH) {
+  const form = new FormData();
+  form.append("file", file);
+  return handler.fetch(new Request("https://assets.example/v1/assets", { method: "POST", headers, body: form }), e);
+}
+
+/** A multipart request whose body is produced on demand, so a test can see how much the Worker pulled. */
+function streamedUpload({ size, chunkSize = 64 * 1024, contentType = "video/mp4", declaredLength, failAfter }) {
+  const boundary = "test-boundary";
+  const encode = (text) => new globalThis.TextEncoder().encode(text);
+  const chunks = (function* produce() {
+    yield encode(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="big.mp4"\r\nContent-Type: ${contentType}\r\n\r\n`);
+    for (let sent = 0; sent < size; sent += chunkSize) {
+      if (failAfter !== undefined && sent >= failAfter) throw new Error("client went away");
+      yield new Uint8Array(Math.min(chunkSize, size - sent)).fill(7);
+    }
+    yield encode(`\r\n--${boundary}--\r\n`);
+  })();
+  const seen = { bytes: 0 };
+  const body = new globalThis.ReadableStream({
+    pull(controller) {
+      const next = chunks.next();
+      if (next.done) return controller.close();
+      seen.bytes += next.value.length;
+      controller.enqueue(next.value);
+    },
+  }, { highWaterMark: 0 });
+  const headers = { ...AUTH, "Content-Type": `multipart/form-data; boundary=${boundary}` };
+  if (declaredLength !== undefined) headers["Content-Length"] = String(declaredLength);
+  return { seen, request: new Request("https://assets.example/v1/assets", { method: "POST", headers, body, duplex: "half" }) };
+}
+
+test("an uploaded SVG is stored for providers to fetch but never opens as a page", async () => {
+  const e = env();
+  const response = await send(e, new File([SVG], "x.svg", { type: "image/svg+xml" }));
+  assert.equal(response.status, 201);
+  const { url } = await response.json();
+  for (const method of ["GET", "HEAD"]) {
+    const served = await handler.fetch(new Request(url, { method }), e);
+    assert.equal(served.headers.get("Content-Disposition"), "attachment");
+    assert.equal(served.headers.get("Content-Security-Policy"), "default-src 'none'; sandbox");
+    assert.equal(served.headers.get("X-Content-Type-Options"), "nosniff");
+    assert.equal(served.headers.get("Referrer-Policy"), "no-referrer");
+    assert.equal(served.headers.get("Content-Type"), "image/svg+xml");
+  }
+});
+
+test("objects stored earlier with a script-capable type are not served as a page either", async () => {
+  const e = env();
+  for (const [name, contentType] of [["a", "text/html"], ["b", "image/svg+xml; charset=utf-8"], ["c", "audio/x+xml"]]) {
+    e.ASSETS.seed(`assets/${name}`, { expiresAt: FUTURE, contentType });
+    const served = await handler.fetch(new Request(`https://assets.example/v1/assets/assets%2F${name}`), e);
+    assert.equal(served.headers.get("Content-Disposition"), "attachment", contentType);
+  }
+});
+
+test("markup labelled as a picture or a video is refused and not stored", async () => {
+  const e = env();
+  for (const [body, type] of [
+    [SVG, "image/png"],
+    ["<!doctype html><script>1</script>", "video/mp4"],
+    [`\uFEFF${" ".repeat(600)}<!-- c --><svg/>`, "image/jpeg"],
+    [new Uint8Array([0xff, 0xfe, 0x3c, 0, 0x73, 0]), "image/webp"],
+  ]) {
+    assert.equal((await send(e, new File([body], "fake", { type }))).status, 415, type);
+  }
+  assert.equal((await send(e, new File(["<html></html>"], "p.html", { type: "text/html" }))).status, 415);
+  assert.equal(e.ASSETS.values.size, 0);
+});
+
+test("png, jpg, mp4 and a file with a Chinese name upload, open inline and come back byte for byte", async () => {
+  const e = env();
+  for (const [bytes, name, type] of [[PNG, "a.png", "image/png"], [JPG, "b.jpg", "image/jpeg"], [MP4, "c.mp4", "video/mp4"], [PNG, "镜头一 参考图.png", "image/png"]]) {
+    const response = await send(e, new File([bytes], name, { type }));
+    assert.equal(response.status, 201, name);
+    const served = await handler.fetch(new Request((await response.json()).url), e);
+    assert.equal(served.status, 200);
+    assert.equal(served.headers.get("Content-Type"), type);
+    assert.equal(served.headers.get("Content-Disposition"), null, `${name} opens inline`);
+    assert.deepEqual(new Uint8Array(await served.arrayBuffer()), bytes);
+  }
+});
+
+for (const [name, declaredLength] of [["no declared length", undefined], ["a lying declared length", 100]]) {
+  test(`an oversized body with ${name} is cut off while being received`, async () => {
+    const e = env();
+    e.MAX_UPLOAD_BYTES = String(MiB);
+    const { request, seen } = streamedUpload({ size: 64 * MiB, declaredLength });
+    const response = await handler.fetch(request, e);
+    assert.equal(response.status, 413);
+    assert.ok(seen.bytes < 2 * MiB, `pulled ${seen.bytes} bytes of a 64 MiB body`);
+    assert.equal(e.ASSETS.values.size, 0);
+  });
+}
+
+test("a file larger than one part is stored in equal parts while being received, never as a stream", async () => {
+  const e = env();
+  const response = await handler.fetch(streamedUpload({ size: 20 * MiB + 5 }).request, e);
+  assert.equal(response.status, 201);
+  const [upload] = e.ASSETS.calls.uploads;
+  assert.deepEqual(upload.parts.map((part) => part.length), [8 * MiB, 8 * MiB, 4 * MiB + 5]);
+  assert.equal([...e.ASSETS.values.values()][0].bytes.length, 20 * MiB + 5);
+  assert.equal(e.ASSETS.calls.put, 0);
+});
+
+for (const [name, options, status] of [
+  ["goes over the limit", { size: 20 * MiB }, 413],
+  ["breaks off", { size: 20 * MiB, failAfter: 17 * MiB }, 400],
+]) {
+  test(`a large upload that ${name} midway aborts its parts and stores nothing`, async () => {
+    const e = env();
+    if (status === 413) e.MAX_UPLOAD_BYTES = String(17 * MiB);
+    const response = await handler.fetch(streamedUpload(options).request, e);
+    assert.equal(response.status, status);
+    assert.deepEqual(e.ASSETS.calls.uploads.map((upload) => upload.state), ["aborted"]);
+    assert.equal(e.ASSETS.values.size, 0);
+  });
+}
+
+test("a bucket that fails answers 503 storage_unavailable instead of throwing", async () => {
+  const boom = async () => { throw new Error("R2 down"); };
+  const e = env();
+  e.ASSETS.put = boom;
+  const stored = await send(e, new File([PNG], "a.png", { type: "image/png" }));
+  assert.equal(stored.status, 503);
+  assert.equal((await stored.json()).error, "storage_unavailable");
+  e.ASSETS.get = boom;
+  e.ASSETS.head = boom;
+  for (const method of ["GET", "HEAD"]) {
+    assert.equal((await handler.fetch(new Request("https://assets.example/v1/assets/assets%2Fx", { method }), e)).status, 503);
+  }
+});
+
+test("HEAD asks only whether the object is there and never downloads it", async () => {
+  const e = env();
+  e.ASSETS.seed("assets/a", { size: 9, expiresAt: FUTURE });
+  const response = await handler.fetch(new Request("https://assets.example/v1/assets/assets%2Fa", { method: "HEAD" }), e);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("Content-Length"), "9");
+  assert.equal(e.ASSETS.calls.get, 0);
+});
+
+test("a malformed address, an absurd TTL and an absurd stored expiry each get a plain answer", async () => {
+  const e = env();
+  assert.equal((await handler.fetch(new Request("https://assets.example/v1/assets/%E0%A4%A"), e)).status, 404);
+  e.ASSETS.seed("assets/huge", { customMetadata: { expiresAtMs: "1e300" } });
+  assert.equal((await handler.fetch(new Request("https://assets.example/v1/assets/assets%2Fhuge"), e)).status, 200);
+  for (const ttl of ["1e300", "nonsense", "Infinity"]) {
+    e.ASSET_TTL_SECONDS = ttl;
+    assert.equal((await send(e, new File([PNG], "a.png", { type: "image/png" }))).status, 201, ttl);
+  }
+});
+
+test("an expired object that cannot be deleted is still not served", async () => {
+  const e = env();
+  e.ASSETS.seed("assets/old", { expiresAt: PAST });
+  e.ASSETS.delete = async () => { throw new Error("R2 down"); };
+  assert.equal((await handler.fetch(new Request("https://assets.example/v1/assets/assets%2Fold"), e)).status, 404);
+});
+
+test("with a zero budget, one byte past R2's free storage is refused", async () => {
+  const e = env();
+  e.MAX_STORAGE_BYTES = "20000000000";
+  e.ASSETS.seed("assets/full", { reportedSize: 10_000_000_000, expiresAt: FUTURE });
+  const response = await send(e, new File([PNG], "a.png", { type: "image/png" }));
+  assert.equal(response.status, 507);
+  assert.equal((await response.json()).error, "monthly_budget_reached");
+  assert.equal(e.ASSETS.values.size, 1);
+});
+
+/** Holds each put until `count` uploads have written, so their counts really do overlap. */
+function overlapPuts(bucket, count) {
+  const put = bucket.put.bind(bucket);
+  let waiting = 0;
+  let release;
+  const all = new Promise((resolve) => { release = resolve; });
+  bucket.put = async (...args) => {
+    await put(...args);
+    if (++waiting === count) release();
+    await all;
+  };
+}
+
+test("two uploads at once that together exceed the cap are both refused and nothing is kept", async () => {
+  const e = env();
+  e.MAX_STORAGE_BYTES = "15";
+  overlapPuts(e.ASSETS, 2);
+  const file = () => new File([PNG], "a.png", { type: "image/png" });
+  const responses = await Promise.all([send(e, file()), send(e, file())]);
+  assert.deepEqual(responses.map((response) => response.status), [507, 507]);
+  assert.equal(e.ASSETS.values.size, 0);
+});
+
+test("two uploads at once within the cap both succeed", async () => {
+  const e = env();
+  overlapPuts(e.ASSETS, 2);
+  const file = () => new File([PNG], "a.png", { type: "image/png" });
+  const responses = await Promise.all([send(e, file()), send(e, file())]);
+  assert.deepEqual(responses.map((response) => response.status), [201, 201]);
+  assert.equal(e.ASSETS.values.size, 2);
+});
+
+test("when the count after storing cannot finish, the file is kept and the gap is logged", async (t) => {
+  const e = env({ pageCap: 1 });
+  const log = t.mock.method(console, "log", () => {});
+  for (let i = 0; i < FREE_CPU_SAFE_R2_CALLS; i += 1) e.ASSETS.seed(`assets/${String(i).padStart(3, "0")}`, { expiresAt: FUTURE });
+  assert.equal((await send(e, new File([PNG], "a.png", { type: "image/png" }))).status, 201);
+  assert.equal(e.ASSETS.values.size, FREE_CPU_SAFE_R2_CALLS + 1);
+  assert.match(String(log.mock.calls.at(-1).arguments[0]), /asset_quota_unverified/);
+});
+
+test("when the file that broke the cap cannot be deleted, the answer is still storage full", async (t) => {
+  const e = env();
+  e.MAX_STORAGE_BYTES = "5";
+  t.mock.method(console, "log", () => {});
+  e.ASSETS.delete = async () => { throw new Error("R2 down"); };
+  const response = await send(e, new File([PNG], "a.png", { type: "image/png" }));
+  assert.equal(response.status, 507);
+  assert.equal(e.ASSETS.values.size, 1, "left for the hourly sweep once it expires");
+});
+
+async function sweepUntilComplete(e, maxRuns = 20) {
+  let result;
+  let runs = 0;
+  do {
+    e.ASSETS.newInvocation();
+    result = await cleanup(e);
+    runs += 1;
+  } while (!result.complete && runs < maxRuns);
+  return result;
+}
+
+test("expired files behind more live ones than one run can list are still reclaimed", async () => {
+  const e = env({ pageCap: 1, maxOperations: FREE_CPU_SAFE_R2_CALLS });
+  for (let i = 0; i < 70; i += 1) e.ASSETS.seed(`assets/a-live-${String(i).padStart(3, "0")}`, { expiresAt: FUTURE });
+  for (let i = 0; i < 3; i += 1) e.ASSETS.seed(`assets/b-old-${i}`, { expiresAt: PAST });
+  assert.equal((await sweepUntilComplete(e)).complete, true);
+  assert.equal(e.ASSETS.values.size, 70, "the three expired files are gone and no bookkeeping is left behind");
+});
+
+test("a saved position R2 no longer accepts is dropped and the next run starts over", async () => {
+  const e = env({ pageCap: 1, maxOperations: FREE_CPU_SAFE_R2_CALLS });
+  for (let i = 0; i < 40; i += 1) e.ASSETS.seed(`assets/${String(i).padStart(3, "0")}`, { expiresAt: PAST });
+  await cleanup(e);
+  const list = e.ASSETS.list.bind(e.ASSETS);
+  e.ASSETS.list = async (options) => { if (options.cursor) throw new Error("invalid cursor"); return list(options); };
+  e.ASSETS.newInvocation();
+  assert.equal((await cleanup(e)).complete, false);
+  e.ASSETS.list = list;
+  assert.equal((await sweepUntilComplete(e)).complete, true);
+  assert.equal(e.ASSETS.values.size, 0);
+});
+
+test("a page whose delete fails is tried again next run instead of being skipped", async () => {
+  const e = env({ pageCap: 2 });
+  for (let i = 0; i < 6; i += 1) e.ASSETS.seed(`assets/${i}`, { expiresAt: PAST });
+  const remove = e.ASSETS.delete.bind(e.ASSETS);
+  let failed = false;
+  e.ASSETS.delete = async (keys) => {
+    if (!failed && Array.isArray(keys) && keys.includes("assets/2")) { failed = true; throw new Error("R2 down"); }
+    return remove(keys);
+  };
+  const first = await cleanup(e);
+  assert.equal(first.complete, false);
+  assert.equal(first.deleted, 2);
+  assert.equal((await sweepUntilComplete(e)).complete, true);
+  assert.equal(e.ASSETS.values.size, 0);
 });
