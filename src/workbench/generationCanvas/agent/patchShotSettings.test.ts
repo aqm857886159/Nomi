@@ -13,6 +13,7 @@ const option = (value: string, vendor: string, kind: 'image' | 'video', archetyp
   ({ value, modelKey: value, label: value, vendor, kind, meta: { archetypeId } }) as ModelOption
 const OPTIONS = [
   option('bytedance/seedance-2', 'kie', 'video', 'seedance-2'),
+  option('happyhorse', 'kie', 'video', 'happyhorse'),
   option('z-image-turbo', 'apimart', 'image', 'z-image-turbo'),
 ]
 vi.mock('./availableModels', async (importOriginal) => {
@@ -93,7 +94,13 @@ describe('说改就真改：方式、参数、档位', () => {
     expect(shot(1).params).toEqual({ resolution: '2K' })
   })
 
-  it('换成别的模型：上一个模型的方式、档位、参数不跟过去，同一次写的留下', async () => {
+  it('只换模型：清晰度、画幅留着，不悄悄变成新模型的默认值；方式和档位是上一个模型的，不跟过去', async () => {
+    await patch(2, { modelKey: 'happyhorse', modelVendor: 'kie' })
+    expect(shot(2)).toMatchObject({ modelKey: 'happyhorse', params: { aspect_ratio: '16:9', resolution: '480p' } })
+    expect([shot(2).modeId, shot(2).variantId]).toEqual([undefined, undefined])
+  })
+
+  it('连种类一起换：上一个模型的方式、档位、参数不跟过去，同一次写的留下', async () => {
     await patch(2, { shotKind: 'image', ...zImage, params: { size: '9:16' } })
     expect(shot(2)).toMatchObject({ shotKind: 'image', ...zImage, params: { aspect_ratio: '9:16' } })
     expect([shot(2).modeId, shot(2).variantId]).toEqual([undefined, undefined])

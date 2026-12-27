@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { baseComparison, checkFreshBase } from '../check-fresh-base.mjs'
 import { parseGitHubRepository } from '../git-delivery.mjs'
-import { CORE_SMOKE_ADVISORY_CHECK_NAMES } from '../validation-policy.mjs'
+import { CORE_SMOKE_ADVISORY_CHECK_NAMES, LARGE_CHANGE_FILES } from '../validation-policy.mjs'
 import { execGhReadSync, execGhWriteSync } from './transientRetry.mjs'
 
 /** git push 钩子的 stdin：每行 `<local ref> <local sha> <remote ref> <remote sha>`。 */
@@ -105,7 +105,7 @@ const jobsOf = (repo, runId) => ['api', `repos/${repo}/actions/runs/${runId}/job
  * 2026-12-27 回放近 30 天被下一推顶掉的 219 轮：在跑就等，要多等 64 小时，最多才少跑 33 小时；照这条只拦 18 次，多等 5.7 小时，最多少跑 6.1 小时。
  * 50 个文件：以下的 22 次里，等了只多看出 1 次新问题，以上的 18 次里有 7 次。单测和静态检查：后来才冒出来的红几乎全在这两样里。
  */
-const WORTH_WAITING = Object.freeze({ files: 50, checks: Object.freeze(['Unit', 'Contracts']) })
+const WORTH_WAITING = Object.freeze({ files: LARGE_CHANGE_FILES, checks: Object.freeze(['Unit', 'Contracts']) })
 const isWorthWaiting = (job) => WORTH_WAITING.checks.includes(job.name.split(' (')[0])
 
 /** 这一推会顶掉在跑的那一轮：把已经红的、还没跑完的摆出来；值得等的拦下，别的照推。 */
@@ -123,7 +123,7 @@ function checkLiveRound({
     return
   }
   const waitFor = open.filter(isWorthWaiting)
-  const seen = reds.length ? `已经红的：\n${reds.map((red) => `  - ${red.job}：${red.what}${red.said ? `\n    ${red.said}` : ''}`).join('\n')}` : '还没有红的。'
+  const seen = reds.length ? `已经红的：\n${reds.map((red) => `  - ${red.job}：${red.what}${red.message ? `\n    ${red.message.split('\n')[0]}` : ''}`).join('\n')}` : '还没有红的。'
   const names = (jobs) => jobs.map((job) => job.name).join('、')
   if (size < WORTH_WAITING.files || !reds.length || !waitFor.length || conflicts(conflicted, live.sha)) {
     log(`[pre-push] 这一推会顶掉 ${branch} 还没跑完的上一轮 ${live.url}\n${seen}\n还没跑完的：${names(open)}`)
@@ -178,18 +178,18 @@ function redRounds(runs, { since, mainRuns, redsOf, onlyMainMerged }) {
   return rounds
 }
 
-/** 每一轮在云端红了哪几条：注解带标题的写标题（哪条测试、哪道门岗），没有就写红的那一步；said 是报错原文的头一行。 */
-function readReds(runs, ask) {
+/** 每一轮在云端红了哪几条：注解带标题的写标题（哪条测试、哪道门岗）和它的原话，没有就写红的那一步。 */
+export function readReds(runs, ask) {
   const query = `{nodes(ids:${JSON.stringify(runs.map((run) => run.suite))}){... on CheckSuite{id
     checkRuns(first:30,filterBy:{checkType:LATEST,conclusions:[FAILURE,TIMED_OUT]}){nodes{name
-      steps(first:60){nodes{name conclusion}} annotations(first:50){nodes{title annotationLevel message}}}}}}}`
+      steps(first:60){nodes{name conclusion}} annotations(first:50){nodes{title annotationLevel path message}}}}}}}`
   const suites = ask(['api', 'graphql', '-f', `query=${query}`]).data.nodes
   return new Map(suites.map((suite) => [suite.id, suite.checkRuns.nodes.filter((job) => job.name !== SUMMARY_JOB).flatMap((job) => {
-    const said = new Map(job.annotations.nodes.filter((note) => note.annotationLevel === 'FAILURE' && note.title).map((note) => [note.title, note.message?.split('\n')[0]]))
-    const titles = [...said.keys()]
+    const notes = new Map(job.annotations.nodes.filter((note) => note.annotationLevel === 'FAILURE' && note.title).map((note) => [note.title, note]))
+    const titles = [...notes.keys()]
     const steps = job.steps.nodes.filter((step) => step.conclusion === 'FAILURE').map((step) => step.name)
     // 红的步骤不止一个时，把步骤名也带上：有的步骤红了不报标题。
-    return [...new Set(titles.length && steps.length < 2 ? titles : [...titles, ...steps])].map((what) => ({ job: job.name, what, said: said.get(what) }))
+    return [...new Set(titles.length && steps.length < 2 ? titles : [...titles, ...steps])].map((what) => ({ job: job.name, what, path: notes.get(what)?.path, message: notes.get(what)?.message ?? '' }))
   })]))
 }
 

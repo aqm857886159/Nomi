@@ -111,17 +111,11 @@ function importsOf(file, graph) {
   return imports
 }
 
-/** 入口脚本 + 它的相对 import 传递闭包（仓库内文件，正斜杠相对路径）。follow：只往命中的文件里走（见 GATE_INPUTS）。 */
+/** 入口脚本 + 它的相对 import 传递闭包（仓库内文件，正斜杠相对路径），离入口近的在前。follow：只往命中的文件里走（见 GATE_INPUTS）。 */
 export function implementationFiles(entries, root, follow) {
   const graph = root === undefined ? pushGraph : importGraph(root)
-  const seen = new Set()
-  const queue = [...entries]
-  while (queue.length) {
-    const file = queue.pop()
-    if (seen.has(file)) continue
-    seen.add(file)
-    if (!follow || follow.test(file)) queue.push(...importsOf(file, graph))
-  }
+  const seen = new Set(entries)
+  for (const file of seen) if (!follow || follow.test(file)) for (const imported of importsOf(file, graph)) seen.add(imported)
   return seen
 }
 
