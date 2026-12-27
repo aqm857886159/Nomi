@@ -293,6 +293,66 @@ describe('生成队列外化', () => {
     expect(cancelled).toHaveLength(5)
   })
 
+  it.each(['error', 'stopped'] as const)('取消剩余后旧上游迟到 %s，不结掉下一次单发', async ending => {
+    const [a, b] = addImageNodes(2)
+    const sent: string[] = []
+    const reported: string[] = []
+    let release!: () => void
+    const gate = new Promise<void>(resolve => { release = resolve })
+    const old = runGenerationNodesByPlan(planOf([[a], [b]]), {
+      target: projectTarget,
+      onNodeResult: event => { reported.push(event.nodeId) },
+      executor: async node => {
+        sent.push(node.id)
+        await gate
+        if (ending === 'stopped') throw new LocalTaskCancelledError()
+        throw new Error('old upstream failed')
+      },
+    })
+    const current = () => state().nodes.find(node => node.id === b)!
+    try {
+      await vi.waitFor(() => expect(sent).toEqual([a]))
+      const queue = useGenerationQueueStore.getState()
+      const batchId = queue.entries.find(entry => entry.nodeId === b)!.batchId
+      expect(queue.cancelBatchRemaining(batchId)).toBe(1)
+      await runGenerationNode(b, {
+        target: projectTarget, ledger: 'run',
+        executor: async (_node, context) => {
+          context.onProgress?.({ taskId: 'fresh-task' })
+          const runId = current().runs?.[0]?.id
+          expect(runId).toBeTruthy()
+          expect(current().runs?.[0]).toMatchObject({ status: 'running', taskId: 'fresh-task' })
+          release()
+          await old
+          expect(current().runs?.[0]).toMatchObject({ id: runId, status: 'running', taskId: 'fresh-task' })
+          expect(current().status).toBe('running')
+          return [fakeResult('fresh-image')]
+        },
+      })
+      const result = await old
+      expect(current()).toMatchObject({ status: 'success', result: { id: 'fresh-image' } })
+      expect(sent).toEqual([a])
+      expect(reported).toEqual([a])
+      expect(result.failures.map(item => item.nodeId)).toEqual(ending === 'error' ? [a] : [])
+      expect(result.skipped.filter(item => item.nodeId === b)).toEqual([{ nodeId: b, because: 'stopped' }])
+    } finally {
+      release()
+      await old
+    }
+  })
+
+  it('未取消的依赖仍报告上游失败', async () => {
+    const [a, b] = addImageNodes(2)
+    const sent: string[] = []
+    const result = await runGenerationNodesByPlan(planOf([[a], [b]]), {
+      target: projectTarget,
+      executor: async node => { sent.push(node.id); throw new Error('upstream failed') },
+    })
+    expect(sent).toEqual([a])
+    expect(result.failures.map(item => item.nodeId)).toEqual([a, b])
+    expect(state().nodes.find(node => node.id === b)?.status).toBe('error')
+  })
+
   describe('没出结果、也不是失败的：各说各的，接在后面的一路等着', () => {
     /** a → b → c 一条线，另有一张 d 谁也不等。 */
     const chain = () => {
