@@ -2,7 +2,6 @@ import { makeTempDir } from './_test-temp.mjs'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
@@ -10,8 +9,10 @@ import { fileURLToPath } from 'node:url'
 import { loadConceptRegistry } from './concept-registry-lib.mjs'
 import { selectJourneys } from './real-user-test-gates.mjs'
 import { REAL_USER_TEST_MANIFEST } from '../tests/system/real-user-test-gates.mjs'
-import { writeGithubOutput } from './select-quality-gate-profile.mjs'
+import { trackedFiles } from './lib/gitPaths.mjs'
+import { spendReachOf, writeGithubOutput } from './select-quality-gate-profile.mjs'
 import { inferRoutes, requiredEvidence } from './pr-judgement-lib.mjs'
+import { filesReaching } from './pre-push-gate-inputs.mjs'
 import { SPEND_BLOCKING_WALKS, SPEND_WALK_FILES, classifyValidationPolicy, CORE_SMOKE_ADVISORY_CHECK_NAMES, CORE_SMOKE_ADVISORY_FIXTURES, CORE_SMOKE_BLOCKING_CHECK_NAMES, CORE_SMOKE_BLOCKING_FIXTURES, CORE_SMOKE_FIXTURES, packagingManifest, shouldRunSiteDeployRebuild } from './validation-policy.mjs'
 
 function surfaces(result) {
@@ -819,6 +820,42 @@ test('spend routing is data-owned and source changes select journeys', () => {
   assert.equal(classifyValidationPolicy(['electron/capabilityCore/pendingSpendReferences.ts']).spendWalks, true)
   assert.equal(classifyValidationPolicy(['scripts/validation-policy.mjs']).spendWalks, false)
   assert.equal(classifyValidationPolicy(['src/utils/unrelated.ts']).journeys, false)
+})
+
+test('花钱走查按走得到的代码派：只改点头挂着的那一圈也派，只改文案、只摆样子的不派', () => {
+  const cwd = path.resolve(import.meta.dirname, '..')
+  const reachOf = (file) => spendReachOf([{ path: file, status: 'M' }], { cwd, base: 'HEAD' })
+  const policy = (file) => classifyValidationPolicy([file], { spendReach: reachOf(file) })
+  // Nomi#2448 换掉的那一圈：名字里都没有 spend，单看名字一条都派不到，每一份单独改也要派到。
+  for (const file of [
+    'electron/agentLane/laneToolHooks.mts', 'electron/agentLane/lanePiSession.mts', 'electron/agentLane/laneHostDrive.mts',
+    'electron/agentLane/laneHost.mts', 'src/workbench/ai/lane/laneViewModel.ts', 'src/workbench/ai/v4/useAgentPanelV4Data.ts',
+  ]) {
+    assert.equal(classifyValidationPolicy([file]).spendWalks, false, file)
+    assert.deepEqual([policy(file).spendWalks, policy(file).journeys], [true, true], file)
+  }
+  const copy = [...trackedFiles({ cwd, roots: ['src/i18n'] }), 'electron/desktopStrings.ts']
+  assert.ok(copy.length > 10, '一份文案都没读到：目录搬了')
+  const reach = reachOf('electron/desktopStrings.ts')
+  assert.ok(reach.has('electron/agentLane/laneToolHooks.mts'), '文案那一次没有真去算')
+  for (const file of [...copy, 'src/design/tokens.ts']) assert.equal(classifyValidationPolicy([file], { spendReach: reach }).spendWalks, false, file)
+  assert.equal(reachOf('src/devlab/designLab.tsx').size, 0)
+})
+
+test('把通往花钱那一步的引用拆断、把中间那一层删掉，也算走得到', () => {
+  const root = makeTempDir('files-reaching-')
+  const write = (file, text) => fs.writeFileSync(path.join(root, file), text)
+  write('gate.ts', 'export const gate = 1\n')
+  write('host.ts', 'export const host = 1\n')
+  write('other.ts', "import './host'\n")
+  write('far.ts', "import './near.js'\n")
+  write('near.ts', "import type { G } from './gate'\n")
+  const files = ['gate.ts', 'host.ts', 'other.ts', 'far.ts', 'near.ts']
+  const reaching = (before) => [...filesReaching(['gate.ts'], { files, root, before })].sort()
+  assert.deepEqual(reaching(), ['far.ts', 'gate.ts', 'near.ts'])
+  // 改之前 host → hook → gate；这次 hook 删了、host 不再引用它。
+  const before = new Map([['host.ts', "import { hook } from './hook'\n"], ['hook.ts', "export { gate } from './gate'\n"]])
+  assert.deepEqual(reaching(before), ['far.ts', 'gate.ts', 'hook.ts', 'host.ts', 'near.ts', 'other.ts'])
 })
 
 test('pure test files and colocated non-runtime markdown stay on focused unit without triggering heavy lanes', () => {

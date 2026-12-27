@@ -71,8 +71,9 @@ const JS_TO_TS = { '.js': ['.ts', '.tsx'], '.mjs': ['.mts'], '.cjs': ['.cts'] }
 
 // 钩子和 closureOf 只服务本轮固定的源码快照。显式给根目录时，调用方可能在两次遍历之间
 // 补齐文件、改后缀或移走文件，引用它的文件时间和大小都不变。那种图只能在本次遍历内复用。
-function importGraph(root) {
-  return { root, imports: new Map(), resolutions: new Map() }
+// before（可选）是一次改动之前的内容（旧路径 → 文本）：引用刚被断开、文件刚被删掉的，那条边还在图里。
+function importGraph(root, before = new Map()) {
+  return { root, before, imports: new Map(), resolutions: new Map() }
 }
 const pushGraph = importGraph(repoRoot)
 
@@ -84,7 +85,7 @@ function resolveImport(fromFile, spec, graph) {
   let resolved = null
   for (const candidate of [...CANDIDATE_EXTS.map((suffix) => `${base}${suffix}`), ...swapped]) {
     try {
-      if (fs.statSync(path.join(graph.root, candidate), { throwIfNoEntry: false })?.isFile()) {
+      if (graph.before.has(candidate) || fs.statSync(path.join(graph.root, candidate), { throwIfNoEntry: false })?.isFile()) {
         resolved = candidate
         break
       }
@@ -96,8 +97,8 @@ function resolveImport(fromFile, spec, graph) {
 
 function importsOf(file, graph) {
   if (graph.imports.has(file)) return graph.imports.get(file)
-  let text
-  try { text = fs.readFileSync(path.join(graph.root, file), 'utf8') } catch { return [] }
+  let text = graph.before.get(file)
+  try { text = `${fs.readFileSync(path.join(graph.root, file), 'utf8')}\n${text ?? ''}` } catch { if (text === undefined) return [] }
   const imports = []
   for (const match of text.matchAll(IMPORT)) {
     const resolved = resolveImport(file, match[1], graph)
@@ -118,6 +119,21 @@ export function implementationFiles(entries, root, follow) {
     seen.add(file)
     if (!follow || follow.test(file)) queue.push(...importsOf(file, graph))
   }
+  return seen
+}
+
+/** 反着走同一张图：files 里顺着 import 走得到 targets 的那些（隔几层都算，targets 自己也算）。before 见 importGraph。 */
+export function filesReaching(targets, { files, root = repoRoot, before }) {
+  const graph = importGraph(root, before)
+  const importers = new Map()
+  for (const file of new Set([...files, ...graph.before.keys()])) {
+    for (const imported of importsOf(file, graph)) {
+      if (!importers.has(imported)) importers.set(imported, [])
+      importers.get(imported).push(file)
+    }
+  }
+  const seen = new Set(targets)
+  for (const file of seen) for (const importer of importers.get(file) ?? []) seen.add(importer)
   return seen
 }
 

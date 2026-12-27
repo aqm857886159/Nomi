@@ -211,6 +211,8 @@ const SPEND_EVIDENCE = ROUTING.categories.spend.evidence.find((entry) => entry.i
 if (!SPEND_EVIDENCE?.walks?.length) throw new Error('test-routing.json must define spend-walks')
 export const SPEND_WALKS = Object.freeze(SPEND_EVIDENCE.walks.map((walk) => Object.freeze({ ...walk })))
 export const SPEND_WALK_FILES = Object.freeze(SPEND_WALKS.map((walk) => walk.path))
+/** 这些走查走到的几处决定（概念登记的 subject）；谁走得到它们由 select-quality-gate-profile.mjs 现算。 */
+export const SPEND_WALK_REACHES = Object.freeze([...SPEND_EVIDENCE.reaches])
 export const SPEND_BLOCKING_WALKS = Object.freeze(SPEND_WALKS.filter((walk) => walk.blocking))
 function walkSourceMatcher(category) {
   const rules = ROUTING.pathRules.filter((rule) => rule.category === category).map((rule) => ({
@@ -225,6 +227,7 @@ const disclosure = ROUTING.categories.disclosure.evidence.find((entry) => entry.
 const disclosurePaths = disclosure.walks.filter((walk) => walk.blocking).map((walk) => walk.path)
 if (!disclosurePaths.length) throw new Error('test-routing.json must define blocking disclosure-walks')
 
+// 名字一看就是花钱的那些；四类判定用的是同一条，所以留着。走到那里去的代码由 options.spendReach 给，不往这里加名字。
 export function isSpendSourcePath(path) {
   return matchesSpend(normalizePath(path))
 }
@@ -423,7 +426,7 @@ const RUNTIME_DOC_OVERRIDE_PATTERNS = [
   /^tests\/ux\/design-lab\//,
 ]
 
-function isPureTestOrDocFile(path) {
+export function isPureTestOrDocFile(path) {
   if (matchesAny(path, RUNTIME_DOC_OVERRIDE_PATTERNS)) return false
   return PURE_TEST_PATTERN.test(path) || NON_RUNTIME_DOC_PATTERN.test(path)
 }
@@ -588,7 +591,7 @@ export function classifyValidationPolicy(changedFiles, options = {}) {
       policy.disclosureWalks = true
       policy.reasons.push(`disclosure:${path}`)
     }
-    if (isSpendSourcePath(path) || SPEND_WALK_PATHS.has(path)) {
+    if (isSpendSourcePath(path) || SPEND_WALK_PATHS.has(path) || options.spendReach?.has(path)) {
       policy.unit = 'full'
       policy.journeys = true
       policy.spendWalks = true

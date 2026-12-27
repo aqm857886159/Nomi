@@ -13,6 +13,7 @@ import ts from 'typescript'
 
 import { makeTempDir } from './_test-temp.mjs'
 import { gitNameStatus } from './lib/gitPaths.mjs'
+import { implementationFiles } from './pre-push-gate-inputs.mjs'
 import { DEFAULT_ATTEMPTS, DEFAULT_BASE_DELAY_MS, isTransientGitFetchError } from './lib/transientRetry.mjs'
 import { CI_E2E_CHAIN } from './run-ci-e2e-chain.mjs'
 import { assertPartition, E2E_UNITS, listShardItems, planShards } from './lib/e2eShardPlan.mjs'
@@ -139,6 +140,14 @@ test('scope bootstraps before classification with the shared Git failure policy 
   assert.ok(checkout.run.split('\n').includes(`const DEFAULT_BASE_DELAY_MS = ${DEFAULT_BASE_DELAY_MS}`))
 })
 
+// 选档那一步在空机器上直接跑（不装依赖），它要的脚本现读 import 闭包，不手抄名单。
+function copyScopeInputs(target, { concepts = true } = {}) {
+  for (const file of [...implementationFiles(['scripts/select-quality-gate-profile.mjs', 'scripts/ci/mainBatchBase.mjs'], repoRoot),
+    'docs/engineering/test-routing.json', ...(concepts ? ['docs/engineering/concept-owners'] : [])]) {
+    fs.cpSync(path.join(repoRoot, file), path.join(target, file), { recursive: true })
+  }
+}
+
 function prepareScopeCheckout(t, failures, diagnostic, { noBase, event = 'push', focused = false, seedHistory } = {}) {
   const checkout = workflow.jobs.scope.steps.find((step) => step.id === 'checkout')
   assert.equal(typeof checkout?.run, 'string', 'scope must bootstrap from an empty workspace')
@@ -150,11 +159,7 @@ function prepareScopeCheckout(t, failures, diagnostic, { noBase, event = 'push',
   const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim()
   const realGit = execFileSync('which', ['git'], { encoding: 'utf8' }).trim()
   git(remote, 'init', '-q')
-  for (const file of ['scripts/select-quality-gate-profile.mjs', 'scripts/validation-policy.mjs',
-    'scripts/ci/mainBatchBase.mjs', 'scripts/lib/transientRetry.mjs', 'scripts/lib/gitPaths.mjs', 'docs/engineering/test-routing.json']) {
-    fs.mkdirSync(path.join(remote, path.dirname(file)), { recursive: true })
-    fs.copyFileSync(path.join(repoRoot, file), path.join(remote, file))
-  }
+  copyScopeInputs(remote, { concepts: !seedHistory })
   const contents = Array.from({ length: 10 }, (_, index) => `line ${index}\n`).join('')
   fs.writeFileSync(path.join(remote, '原始.md'), contents)
   git(remote, 'add', '.')
@@ -264,11 +269,7 @@ test('scope checkout on pull_request fetches depth=2 and resolves head^1 so stal
   const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim()
   const realGit = execFileSync('which', ['git'], { encoding: 'utf8' }).trim()
   git(remote, 'init', '-q', '-b', 'main')
-  for (const file of ['scripts/select-quality-gate-profile.mjs', 'scripts/validation-policy.mjs',
-    'scripts/lib/gitPaths.mjs', 'docs/engineering/test-routing.json']) {
-    fs.mkdirSync(path.join(remote, path.dirname(file)), { recursive: true })
-    fs.copyFileSync(path.join(repoRoot, file), path.join(remote, file))
-  }
+  copyScopeInputs(remote)
   const commit = (message) => {
     git(remote, 'add', '.')
     git(remote, '-c', 'user.name=Scope Test', '-c', 'user.email=scope@example.invalid', 'commit', '-qm', message)
