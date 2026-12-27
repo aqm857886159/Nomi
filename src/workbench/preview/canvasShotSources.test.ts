@@ -13,7 +13,7 @@ import {
 
 // 剪辑页左栏「镜头」的数据口径锁：
 // ① 只收已出片（result.url）的图/视频；② 镜号读 shotIndex 存储身份，不按位置自造；
-// ③ 参考卡/首帧图不占号但仍可入轨；④ 有号在前按号排，无号的视频在前、图片在后，各自按画布位置稳定排。
+// ③ 参考卡/首帧图不占号但仍可入轨；④ 分镜里的镜头按镜号在前；没归进分镜的，视频在前、图片在后，各自保持原来的先后。
 
 function node(partial: Partial<GenerationCanvasNode> & { id: string }): GenerationCanvasNode {
   return {
@@ -72,10 +72,17 @@ describe('selectCanvasShotSources', () => {
     expect(selectCanvasShotSources(nodes).map((s) => s.nodeId)).toEqual(['numbered', 'high', 'low'])
   })
 
-  it('无号的里头，视频排在图片前面，各自保持画布上的先后', () => {
-    const image = (id: string, y: number) => withResult(id, { kind: 'image', position: { x: 0, y }, result: { id: `r-${id}`, type: 'image', url: `${id}.png`, createdAt: 0 } })
-    const nodes = [image('定妆一', 0), image('定妆二', 100), withResult('镜头一', { position: { x: 0, y: 500 } }), withResult('镜头二', { position: { x: 0, y: 900 } })]
-    expect(selectCanvasShotSources(nodes).map((s) => s.nodeId)).toEqual(['镜头一', '镜头二', '定妆一', '定妆二'])
+  // 画布上每张卡都会自动领存储号，所以「没归进分镜」只能看它挂没挂在哪份分镜上，不能看有没有号。
+  it('分镜里的镜头按镜号在前；没归进分镜的，视频排在图片前面，各自保持原来的先后', () => {
+    const image = (id: string, shotIndex: number, meta = {}) => withResult(id, { kind: 'image', shotIndex, meta, result: { id: `r-${id}`, type: 'image', url: `${id}.png`, createdAt: 0 } })
+    const nodes = [
+      image('定妆一', 1), image('定妆二', 2), withResult('片子一', { shotIndex: 3 }), withResult('片子二', { shotIndex: 4 }),
+      withResult('没领号的片子', { categoryId: 'cast' }),
+      withResult('第二镜', { shotIndex: 6, meta: { storyboardDesignId: 'd', shotId: 's2' } }),
+      image('第一镜还是图', 5, { storyboardDesignId: 'd', shotId: 's1' }),
+    ]
+    expect(selectCanvasShotSources(nodes).map((s) => s.nodeId))
+      .toEqual(['第一镜还是图', '第二镜', '片子一', '片子二', '没领号的片子', '定妆一', '定妆二'])
   })
 
   it('空画布返回空数组（左栏据此出空态）', () => {
