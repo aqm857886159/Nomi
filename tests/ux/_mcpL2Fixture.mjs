@@ -99,6 +99,9 @@ export async function startFakeApimartServer({ pendingPolls = 0, dropSubmits = 0
       if (req.url === '/fixture/poster.png') {
         res.writeHead(200, { 'content-type': 'image/png', 'content-length': media.poster.length }); res.end(media.poster); return
       }
+      if (req.url === '/fixture/last-frame.png') {
+        res.writeHead(200, { 'content-type': 'image/png', 'content-length': media.poster.length }); res.end(media.poster); return
+      }
       if (req.url === '/fixture/video.mp4') {
         res.writeHead(200, { 'content-type': 'video/mp4', 'content-length': media.video.length }); res.end(media.video); return
       }
@@ -192,7 +195,9 @@ export async function startFakeApimartServer({ pendingPolls = 0, dropSubmits = 0
         }
         const expiresAtSec = task.createdAtSec + 72 * 3600
         const entry = task.kind === 'video'
-          ? { id: query[1], url: [`${origin}/fixture/video.mp4`], thumbnail_url: `${origin}/fixture/poster.png`, filename: 'fixture.mp4', expires_at: expiresAtSec }
+          ? { id: query[1], url: [`${origin}/fixture/video.mp4`], thumbnail_url: `${origin}/fixture/poster.png`, filename: 'fixture.mp4', expires_at: expiresAtSec,
+              // Seedance 2.5 查询结果（docs.apimart.ai … seedance-2-5/generation）：要了尾帧才挂在这条视频上；提示词带 [no-last-frame] 时不给。
+              ...(parseJsonBody(task.body)?.return_last_frame === true && !String(parseJsonBody(task.body)?.prompt).includes('[no-last-frame]') ? { last_frame_url: `${origin}/fixture/last-frame.png` } : {}) }
           : task.layerSplit
             ? { id: query[1], url: LAYER_SPLIT_FIXTURE.map((_, index) => `${origin}/fixture/layer-${index}.png`), filename: 'layers.png', layers: LAYER_SPLIT_FIXTURE.map((item) => item.layer), expires_at: expiresAtSec }
             : { id: query[1], url: [`${origin}/fixture/${resultImages.length ? `result-${Math.min(task.imageIndex, resultImages.length - 1)}` : 'image'}.png`], filename: 'fixture.png', expires_at: expiresAtSec }
