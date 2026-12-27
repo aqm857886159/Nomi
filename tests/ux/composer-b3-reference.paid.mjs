@@ -5,7 +5,7 @@
 //   NOMI_SPEND_OK=1 node tests/ux/composer-b3-reference.paid.mjs [--packaged <Nomi 可执行文件的绝对路径>]
 //     # 凭据缺省从真实资料目录拷进隔离副本（key 不经脚本）；也可 APIMART_API_KEY=<key，只从环境读> 走可见接入页。
 //   # 花钱之前先跑零花费演练（同一份步骤、不出网、不要 key）：
-//   node tests/ux/composer-b3-reference-paid.rehearsal.walk.mjs
+//   node tests/ux/composer-b3-reference.rehearsal.walk.mjs
 //   # 探测模式（走到确认框为止、绝不点生成）：
 //   NOMI_SPEND_OK=1 NOMI_PAID_PROBE_DIALOG=1 node tests/ux/composer-b3-reference.paid.mjs
 //

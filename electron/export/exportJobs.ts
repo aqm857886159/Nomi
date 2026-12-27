@@ -78,6 +78,12 @@ async function prepareFilm(rawManifest: unknown, projectId: string): Promise<Pre
     manifest.assets = probed.assets;
     manifest.profile = profileWithAudio(manifest.profile, probed.anyHasAudio);
     assertValidManifest(manifest);
+    // 只剩声音时滤镜图会垫一层黑底照样编出整段片子，创作者拿到的是黑片：这里说清楚，不出文件。
+    const hasPicture = textImages.length > 0 || manifest.timeline.tracks.some((track) => track.clips.some((clip) => {
+      const kind = clip.assetId ? manifest.assets[clip.assetId]?.kind : undefined;
+      return kind === "image" || kind === "video";
+    }));
+    if (!hasPicture) throw new ExportFailedError("no_visual_clips", desktopT("export.noVisualClips"));
     const plan = compileFfmpegFiltergraph({ manifest, textOverlays: textImages });
     return { manifest, clipNames, plan, textImages, audit: createExportAuditManifest(rawManifest, { projectId, effectiveProfile: manifest.profile }) };
   } catch (error) {

@@ -29,7 +29,6 @@
     "5a4347f53e68acc99372af38e38036696032dca4",
     "651f8b1dcf54473646cbf5f03ac23d9853b06f99"
   ],
-  "rootCauseContract": "docs/fixes/2026-10-27-splash-skip-under-topbar.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "src/ui/app-shell/windowChrome.test.ts"

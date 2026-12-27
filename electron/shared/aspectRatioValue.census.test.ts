@@ -75,16 +75,18 @@ describe("全目录普查（档案 × 变体 × 供应商分层 × 模式）", (
   // 2026-12-25：Suno v5.5/sfx-v5.5（共 4 个无比例组合）替换为 v6.1 / v6.1-wild / sfx-v6.1 / sfx-v6.1-wild（共 4 个无比例组合），总数净增 0；
   // Veo 3.1 按官方页用 allowedModeIds 收窄：quality 去掉 reference（×通用/runway = -2，含 1 像素档），
   // lite 去掉 reference 与 frame（×通用/runway = -4，含 2 像素档）。总计 497-6=491，有比例 337-6=331，无比例 147 不变，像素档 56-3=53。
-  it("总数与「有比例控件」的数和验收线对得上：491 个组合，按共享判据 331 个有比例控件", () => {
-    expect(combos).toHaveLength(491);
-    expect(combos.filter((combo) => combo.controls.some((control) => optionsAreAspectRatios(control.options)))).toHaveLength(331);
+  // 2026-12-27（U018–U023 渠道参数单源对齐）：补齐 vendorParams 分层（fal: seedream-5-pro / gpt-image-2 / seedance-2.5 / kling-3.0 / gemini-omni-1.1 / hitem3d，
+  // kie: kling-3.0，minimax: minimax-h3-apimart），净增 +21 个组合（+16 有比例控件，+5 无比例控件，其中图层分离 +1 为 seedream-5-pro/fal/layers）。
+  it("总数与「有比例控件」的数和验收线对得上：512 个组合，按共享判据 347 个有比例控件", () => {
+    expect(combos).toHaveLength(512);
+    expect(combos.filter((combo) => combo.controls.some((control) => optionsAreAspectRatios(control.options)))).toHaveLength(347);
   });
 
-  it("宿主翻译多认 13 个（Runway 上带「自动 + 分辨率档」的 Wan 3.0 / Seedream 5 Pro / Grok Imagine 图像），147 个没有比例选择，没有一个组合有两个比例控件", () => {
+  it("宿主翻译多认 13 个（Runway 上带「自动 + 分辨率档」的 Wan 3.0 / Seedream 5 Pro / Grok Imagine 图像），152 个没有比例选择，没有一个组合有两个比例控件", () => {
     const outcomes = combos.map((combo) => resolveAspectRatioChoice("16:9", combo.controls));
-    expect(outcomes.filter((outcome) => !outcome.ok && outcome.reason === "no_ratio_control")).toHaveLength(147);
-    // 多出来的 4 个就是图层分离那几格（别的方式没变）。
-    expect(combos.filter((combo) => combo.id.includes("layers") && !combo.controls.some((control) => optionsAreAspectRatios(control.options)))).toHaveLength(4);
+    expect(outcomes.filter((outcome) => !outcome.ok && outcome.reason === "no_ratio_control")).toHaveLength(152);
+    // 多出来的 5 个就是图层分离那几格（含 seedream-5-pro/fal/layers）。
+    expect(combos.filter((combo) => combo.id.includes("layers") && !combo.controls.some((control) => optionsAreAspectRatios(control.options)))).toHaveLength(5);
     expect(outcomes.filter((outcome) => !outcome.ok && outcome.reason === "ambiguous")).toHaveLength(0);
   });
 
