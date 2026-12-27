@@ -30,7 +30,7 @@ import {
   chooseAssistantModel, closeSpendCard, newConversation, openCanvas, sendCanvas, waitForV4TurnIdle, composerText } from './agent-runtime-walk-support.mjs'
 
 const LABEL = process.env.NOMI_REAL_LABEL || 'run'
-const IMAGE = { vendorKey: 'apimart', modelKey: 'gemini-3.1-flash-image-preview' }
+const IMAGE = { vendorKey: 'apimart', modelKey: 'gemini-nano-banana-2.1-ext' }
 /**
  * 不点名模型、也不写「图片 / 视频 / taskKind」这种字段名的说法：种类只在话里（画 / 一张 / 一段 / 5 秒）。
  * 数量也在话里，卡上的标题数要对得上。

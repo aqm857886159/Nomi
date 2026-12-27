@@ -20,7 +20,7 @@ const SIZE = "{{request.params.size}}";
 const IMAGE = "{{request.params.image}}"; // edit 输入图数组（档案 slot inputKey=image）
 
 /** 同步图片 create op 工厂。extra_body 收 response_format(强制 url) + 可选 image(改图)。 */
-function imageCreateOp(extraImage: boolean, tiered: boolean): HttpOperation {
+function imageCreateOp(extraImage: boolean): HttpOperation {
   return {
     method: "POST",
     path: "/v1/images/generations",
@@ -32,19 +32,21 @@ function imageCreateOp(extraImage: boolean, tiered: boolean): HttpOperation {
       model: "{{model.modelKey}}",
       prompt: "{{request.prompt}}",
       size: SIZE,
-      ...(tiered ? { ratio: "{{request.params.ratio}}" } : {}),
+      ratio: "{{request.params.ratio}}",
       extra_body: {
         response_format: "url",
         ...(extraImage ? { image: IMAGE } : {}),
       },
     },
     response_mapping: { image_url: "data.0.url" },
-    ...(tiered ? { paramMap: { rules: [
-      { wire: "ratio", from: "aspect_ratio" },
-      { wire: "size", fromMany: ["resolution"], transform: "toUpperCase" },
-    ] } } : {}),
+    paramMap: {
+      rules: [
+        { wire: "ratio", from: "aspect_ratio" },
+        { wire: "size", fromMany: ["resolution"], transform: "toUpperCase" },
+      ],
+    },
     // headless/MCP 兜底：size 是 AGNES 必填（缺则 400）。UI 路已由档案默认填，此处仅救 nomi_generate。
-    defaultParams: tiered ? { size: "1K", ratio: "1:1" } : { size: "1024x1024" },
+    defaultParams: { size: "1K", ratio: "1:1" },
   };
 }
 
@@ -56,20 +58,19 @@ export type AgnesImageModel = {
 };
 
 /** t2i + edit 两条 mapping（同步，无 query/statusMapping）。modelKey 精确路由。 */
-function imageModel(modelKey: string, labelZh: string, tiered = false): AgnesImageModel {
+function imageModel(modelKey: string, labelZh: string): AgnesImageModel {
   return {
     modelKey,
     labelZh,
-    archetypeId: tiered ? "agnes-image-2.1" : "agnes-image",
+    archetypeId: "agnes-image-2.1",
     mappings: [
-      { id: `seed-agnes-${modelKey}-text_to_image`, taskKind: "text_to_image", name: `${labelZh} · 文生图`, create: imageCreateOp(false, tiered) },
-      { id: `seed-agnes-${modelKey}-image_edit`, taskKind: "image_edit", name: `${labelZh} · 改图`, create: imageCreateOp(true, tiered) },
+      { id: `seed-agnes-${modelKey}-text_to_image`, taskKind: "text_to_image", name: `${labelZh} · 文生图`, create: imageCreateOp(false) },
+      { id: `seed-agnes-${modelKey}-image_edit`, taskKind: "image_edit", name: `${labelZh} · 改图`, create: imageCreateOp(true) },
     ],
   };
 }
 
-/** AGNES 图片模型（2.1 档位/比例与 2.0 像素尺寸分别声明）。 */
+/** AGNES 图片模型（2.0 已退役至 2.1，见 electron/shared/modelRetirement.ts）。 */
 export const AGNES_IMAGE_MODELS: AgnesImageModel[] = [
-  imageModel("agnes-image-2.1-flash", "Agnes Image 2.1", true),
-  imageModel("agnes-image-2.0-flash", "Agnes Image 2.0"),
+  imageModel("agnes-image-2.1-flash", "Agnes Image 2.1"),
 ];

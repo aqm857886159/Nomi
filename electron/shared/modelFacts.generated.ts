@@ -441,7 +441,7 @@ export const UPSTREAM_CONTEXT_WINDOWS = {
     derived: false,
     source: "https://github.com/AgnesAI-Labs/AgnesAI-Models",
     checkedAt: "2026-09-06",
-    note: "厂商自己两个一手来源打架：GitHub 目录写 256K（并说明 2026-06 从临时的 1M 回滚），wiki 写 512K。矛盾时留 unknown。",
+    note: "已下架历史键；厂商自己两个一手来源打架：GitHub 目录写 256K（并说明 2026-06 从临时的 1M 回滚），wiki 写 512K。矛盾时留 unknown。",
   },
   "agnes-2.5-flash": {
     piProvider: null,

@@ -39,7 +39,7 @@ const win = () => smoke.win
 const FIXTURE_KIND = process.env.NOMI_CORE_SMOKE_FIXTURE || 'empty'
 const rows = []
 
-const IMAGE_DEFAULT = { vendorKey: FIXTURE_APIMART_VENDOR, modelKey: 'gemini-3.1-flash-image-preview', option: /^Nano Banana 2(\s|$|·)/ }
+const IMAGE_DEFAULT = { vendorKey: FIXTURE_APIMART_VENDOR, modelKey: 'gemini-nano-banana-2.1-ext', option: /^Nano Banana 2\.1 Ext(\s|$|·)/ }
 const IMAGE_NAMED = { modelKey: 'gpt-image-2', label: 'GPT Image 2' }
 const VIDEO_DEFAULT = { vendorKey: FIXTURE_APIMART_VENDOR, modelKey: 'kling-v3', option: /^(可灵 3\.0|Kling 3\.0)(\s|$|·)/ }
 // 暗号跟界面语言走：英文界面里不该出现中文，哪怕是走查自己种的文件内容（它会被 Agent 原样复述进对话）。

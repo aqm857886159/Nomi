@@ -32,10 +32,12 @@ describe("official vendor-doc audit wire construction", () => {
     // 与 +7 apimart（GPT Image 2.5 两档各 2 = 4，Gemini 3 Pro 图 t2i+改图 = 2，Grok Imagine 2.0 **只有** t2i = 1）。
     // 2026-10-06 +2 kie：Topaz 图片放大、Recraft 清晰放大，各只有一条 image_edit（没有 prompt，见 imageUpscale.ts）。
     // 2026-12-25 −4 kie：KIE Suno V5.5 已停用，删除 4 条旧映射（music/extend/cover/sounds）。
-    expect(mappings.filter((mapping) => mapping.vendorKey === "kie")).toHaveLength(36);
+    // 2026-12-27 −2 kie：nomi-collab#469 退役 nano-banana 第一代（t2i + edit）。
+    expect(mappings.filter((mapping) => mapping.vendorKey === "kie")).toHaveLength(34);
     // 2026-09-28 −2 apimart：Sora 2 退役（文生 + 图生两条 mapping 随目录行一起摘掉）。
     // 2026-12-25 +4 apimart：新增 Suno V6.1 / V6.1 WILD 及各自 Sounds 映射。
-    expect(mappings.filter((mapping) => mapping.vendorKey === "apimart")).toHaveLength(141); // Seed Audio 1.5 生成 / 分离 / 配音（+3）； 2026-12-20 +4：可灵 4.5 Preview / Seedance 2.6 各文生 + 图生；2026-12-10 R5.1 +2：Nano Banana 3 / Ext 的 upscale 映射；之前 128
+    // 2026-12-27 −6 apimart：nomi-collab#469 退役 Suno V6/V6 WILD 及各自 Sounds（−4）+ Nano Banana 2（−2）。
+    expect(mappings.filter((mapping) => mapping.vendorKey === "apimart")).toHaveLength(135);
 
     for (const mapping of mappings) {
       const operation = mapping.create;

@@ -44,7 +44,7 @@ const LABEL = REHEARSAL ? 'rehearsal' : process.env.NOMI_REAL_LABEL || 'run'
 const VIDEO_FIXTURE = path.join(repoRoot, 'tests/ux/fixtures/canvas-follow-hand-1080p15.mp4')
 /** 用户目录里最便宜的那一档文本模型（flash 档）；默认大脑是 v4-pro。 */
 const BRAIN = { vendorKey: 'apimart', modelKey: process.env.NOMI_REAL_BRAIN || 'deepseek-v4.1-flash' }
-const IMAGE = { vendorKey: 'apimart', modelKey: 'gemini-3.1-flash-image-preview' }
+const IMAGE = { vendorKey: 'apimart', modelKey: 'gemini-nano-banana-2.1-ext' }
 /** 用户给的花费上限：大脑调用总数（不问就能花的那一档）。 */
 const MODEL_CALL_CAP = 20
 /** 下一轮开跑前还得剩这么多次（一轮通常 4–5 次：读画布 / 列模型 / 起草 / 生成 / 收尾）。 */

@@ -22,7 +22,7 @@ faqs:
   - q: Do subtitles land on the timeline?
     a: The request can ask for SRT or JSONL. This version does not save those links into project media. Save them from the task result if you need them.
 relatedModels:
-  - suno-v6
+  - suno-v6-1
   - lyria-3-5
 sources:
   - title: Seed Audio 1.5 generation reference (APIMart)

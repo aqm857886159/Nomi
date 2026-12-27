@@ -28,10 +28,6 @@ const VISION: { supportsImageInput: true } = { supportsImageInput: true };
 
 export const AGNES_TEXT_MODELS: AgnesTextModel[] = [
   {
-    modelKey: "agnes-2.0-flash", labelZh: "Agnes 2.0 Flash", meta: VISION,
-    tokenPricing: { inputPerMTokUsd: 0.03, outputPerMTokUsd: 0.15, source: AGNES_PRICING_SOURCE },
-  },
-  {
     modelKey: "agnes-2.5-flash", labelZh: "Agnes 2.5 Flash", meta: VISION,
     tokenPricing: { inputPerMTokUsd: 0.03, outputPerMTokUsd: 0.15, source: AGNES_PRICING_SOURCE },
   },

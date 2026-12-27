@@ -131,5 +131,4 @@ export const VOLCENGINE_IMAGE_MODELS: VolcengineImageModel[] = [
   },
   seedreamModel("doubao-seedream-5-0-260128", "Seedream 5.0 lite", "seedream-5"),
   seedreamModel("doubao-seedream-4-5-251128", "Seedream 4.5", "seedream-4-5"),
-  seedreamModel("doubao-seedream-4-0-250828", "Seedream 4.0", "seedream-4-0"),
 ];

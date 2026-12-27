@@ -80,8 +80,8 @@
     "date": "2026-12-26"
   },
   "/en/models": {
-    "hash": "096d34127daff057",
-    "date": "2026-12-26"
+    "hash": "20176b457beb37f9",
+    "date": "2026-12-27"
   },
   "/en/models/agnes-image-2-1": {
     "hash": "d57a7ca5539d1e4f",
@@ -92,8 +92,8 @@
     "date": "2026-12-26"
   },
   "/en/models/compare": {
-    "hash": "8366b7cd424adc85",
-    "date": "2026-12-26"
+    "hash": "80d9ec782d9c4b8f",
+    "date": "2026-12-27"
   },
   "/en/models/dop": {
     "hash": "3fe2a2c5af78272e",
@@ -196,8 +196,8 @@
     "date": "2026-12-26"
   },
   "/en/models/nano-banana-2": {
-    "hash": "629c16e953ad3950",
-    "date": "2026-12-26"
+    "hash": "ffa2313fd5b06203",
+    "date": "2026-12-27"
   },
   "/en/models/nano-banana-2-lite": {
     "hash": "e476dfcef3a5df31",
@@ -259,9 +259,9 @@
     "hash": "77a0f64e7fb12ac3",
     "date": "2026-12-26"
   },
-  "/en/models/suno-v6": {
-    "hash": "6e173678e5ba1780",
-    "date": "2026-12-26"
+  "/en/models/suno-v6-1": {
+    "hash": "408eea20a464deee",
+    "date": "2026-12-27"
   },
   "/en/models/veo-3-1": {
     "hash": "5c001b1b7019b3ec",
@@ -288,8 +288,8 @@
     "date": "2026-12-26"
   },
   "/en/pricing": {
-    "hash": "a18e022f22206d35",
-    "date": "2026-12-26"
+    "hash": "e7cc3a1411469135",
+    "date": "2026-12-27"
   },
   "/en/prompts": {
     "hash": "9d4de816f0920239",
@@ -576,20 +576,20 @@
     "date": "2026-12-26"
   },
   "/ja/models": {
-    "hash": "7571c0aa432c9858",
-    "date": "2026-12-26"
+    "hash": "db8531298f7f8883",
+    "date": "2026-12-27"
   },
   "/ja/pricing": {
-    "hash": "0dca81c62367cd4e",
-    "date": "2026-12-26"
+    "hash": "efaa41faed0449ce",
+    "date": "2026-12-27"
   },
   "/ja/quickstart": {
     "hash": "1debba693a1068da",
     "date": "2026-12-26"
   },
   "/models": {
-    "hash": "45f7a521cfbc25c8",
-    "date": "2026-12-26"
+    "hash": "0b2607bdc66d4d31",
+    "date": "2026-12-27"
   },
   "/models/agnes-image-2-1": {
     "hash": "a697d1733b01ca20",
@@ -600,8 +600,8 @@
     "date": "2026-12-26"
   },
   "/models/compare": {
-    "hash": "a26c1d1a6791d2be",
-    "date": "2026-12-26"
+    "hash": "d7486b55799ee16d",
+    "date": "2026-12-27"
   },
   "/models/dop": {
     "hash": "fee92ff4bcf88098",
@@ -704,8 +704,8 @@
     "date": "2026-12-26"
   },
   "/models/nano-banana-2": {
-    "hash": "3970ce973e4b92d9",
-    "date": "2026-12-26"
+    "hash": "90504848c02b1a50",
+    "date": "2026-12-27"
   },
   "/models/nano-banana-2-lite": {
     "hash": "3156c46d0bdecd3c",
@@ -767,9 +767,9 @@
     "hash": "3edaa719d09a3c7e",
     "date": "2026-12-26"
   },
-  "/models/suno-v6": {
-    "hash": "69bf38a5f7dc81ea",
-    "date": "2026-12-26"
+  "/models/suno-v6-1": {
+    "hash": "a61847c95f4b9203",
+    "date": "2026-12-27"
   },
   "/models/veo-3-1": {
     "hash": "d325db15e901e7a1",
@@ -796,8 +796,8 @@
     "date": "2026-12-26"
   },
   "/pricing": {
-    "hash": "dc0bf193f2a2dc92",
-    "date": "2026-12-26"
+    "hash": "cfddde43a63e73d9",
+    "date": "2026-12-27"
   },
   "/prompts": {
     "hash": "0c34be2832c133c5",

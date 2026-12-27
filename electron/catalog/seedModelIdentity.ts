@@ -18,13 +18,9 @@ export type CatalogLifecycle = "flagship" | "value" | "companion" | "legacy";
  * table keyed by exact upstream model id also makes a future radar update auditable.
  */
 const FLAGSHIP_MODEL_KEYS = new Set([
-  "suno-v6",
-  "suno-v6-wild",
   "suno-v6-mini",
   "suno-v6.1",
   "suno-v6.1-wild",
-  "suno-sounds-v6",
-  "suno-sounds-v6-wild",
   "suno-sounds-v6-mini",
   "suno-sounds-v6.1",
   "suno-sounds-v6.1-wild",
@@ -71,7 +67,6 @@ const FLAGSHIP_MODEL_KEYS = new Set([
   "grok-imagine-2.0-ext",
   "muse-image-ext",
   "nano-banana-2",
-  "gemini-3.1-flash-image-preview",
   "seedream/5-pro-text-to-image",
   "doubao-seedream-5-0-pro",
   "doubao-seedream-5-0-pro-260628",
@@ -170,12 +165,7 @@ const VALUE_MODEL_KEYS = new Set([
 // DeepSeek V4.1 Flash 最新、V4 Flash 上一代，Gemini 3.8 Flash 最新、3.5 Flash 上一代，所以这几个不在表里。
 // 契约见 `electron/catalog/apimartLatestContracts.test.ts` 与 `tests/fixtures/apimart/model-generations*.json`。
 const LEGACY_MODEL_KEYS = new Set([
-  "doubao-seedream-4-0-250828",
-  "nano-banana",
   "rhart-image-v1",
-  "gemini_2.5_flash",
-  "agnes-2.0-flash",
-  "agnes-image-2.0-flash",
   "agnes-video-v2.0",
   "meshy6",
   "nomi-audio",

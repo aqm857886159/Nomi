@@ -264,12 +264,20 @@ export function everyBuiltInArchetype(): readonly ModelArchetype[] {
   return MODEL_ARCHETYPES;
 }
 
+function resolveByIdOrUniqueLegacy(archetypeId: string | null | undefined): ModelArchetype | null {
+  const direct = getArchetypeById(archetypeId);
+  if (direct) return direct;
+  if (!archetypeId) return null;
+  const legacyCandidates = legacyArchetypesById.get(archetypeId);
+  return legacyCandidates?.length === 1 ? legacyCandidates[0] : null;
+}
+
 /**
  * 无界面 / Agent / MCP 发送缺参兜底：这个内置档案 × 任务种类 × 供应商的主方式声明了哪些默认值（推法见 catalogFacts.headlessDefaultsOf）。
- * 按目录行记着的 archetypeId 找（与以前那张生成表同一个键）；认不出 / 没有默认值 → undefined。
+ * 按目录行记着的 archetypeId 找（与以前那张生成表同一个键）；已退役档案 id 经唯一 legacyIds 迁移到后继；认不出 / 没有默认值 → undefined。
  */
 export function builtInHeadlessDefaults(archetypeId: string | null | undefined, taskKind: string, vendorKey: string | null | undefined): Readonly<Record<string, unknown>> | undefined {
-  const archetype = getArchetypeById(archetypeId);
+  const archetype = resolveByIdOrUniqueLegacy(archetypeId);
   const perKind = archetype ? headlessDefaultsOf(archetype)[taskKind] : undefined;
   if (!perKind) return undefined;
   return (typeof vendorKey === "string" ? perKind[vendorKey] : undefined) ?? perKind["*"];
@@ -277,7 +285,7 @@ export function builtInHeadlessDefaults(archetypeId: string | null | undefined, 
 
 /** 这个内置档案这种任务的 `size` 键是不是比例语义（推法见 catalogFacts.sizeRatioTaskKindsOf）；认不出档案或不是 → undefined（调用方回退按默认值猜）。 */
 export function builtInSizeIsRatioSemantic(archetypeId: string | null | undefined, taskKind: string): true | undefined {
-  const archetype = getArchetypeById(archetypeId);
+  const archetype = resolveByIdOrUniqueLegacy(archetypeId);
   return archetype && sizeRatioTaskKindsOf(archetype).has(taskKind) ? true : undefined;
 }
 
@@ -286,7 +294,7 @@ export function builtInSizeIsRatioSemantic(archetypeId: string | null | undefine
  * 认不出档案 → undefined。
  */
 export function builtInModeManifest(archetypeId: string | null | undefined): Readonly<{ defaultModeId: string; modes: Readonly<Record<string, string>> }> | undefined {
-  const archetype = getArchetypeById(archetypeId);
+  const archetype = resolveByIdOrUniqueLegacy(archetypeId);
   return archetype ? modeManifestOf(archetype) : undefined;
 }
 
@@ -347,7 +355,8 @@ function resolveBaseArchetype(model: ArchetypeModelLike): ModelArchetype | null 
   // and fall through to the existing curated resolution path.
   const custom = customCapabilityArchetypeForModel(model);
   if (custom) return custom;
-  const explicit = getArchetypeById(readArchetypeIdFromMeta(model.meta));
+  const explicitId = readArchetypeIdFromMeta(model.meta);
+  const explicit = getArchetypeById(explicitId);
   if (explicit) {
     // A formerly shared profile may split by model version. Migrate only a declared
     // legacy ID with matching model identity; other explicit/user profiles keep priority.
@@ -357,6 +366,20 @@ function resolveBaseArchetype(model: ArchetypeModelLike): ModelArchetype | null 
     const migrated = legacyCandidates.find((candidate) =>
       identifiers.some((identifier) => candidate.identifierPatterns.some((pattern) => matchesLastSegment(identifier, pattern))));
     return migrated ?? explicit;
+  }
+  if (explicitId) {
+    // Retired archetype IDs removed from MODEL_ARCHETYPES still migrate cleanly at read time
+    // when an active successor declares them in `legacyIds` (preserving v0.25.1 projects & custom relays).
+    const legacyCandidates = legacyArchetypesById.get(explicitId);
+    if (legacyCandidates?.length) {
+      const identifiers = [model.modelKey, model.modelAlias].filter((v): v is string => typeof v === "string" && v.trim().length > 0);
+      for (const match of [matchesCaseExact, matchesExact, matchesLastSegment]) {
+        const migrated = legacyCandidates.find((candidate) =>
+          identifiers.some((identifier) => candidate.identifierPatterns.some((pattern) => match(identifier, pattern))));
+        if (migrated) return migrated;
+      }
+      if (legacyCandidates.length === 1) return legacyCandidates[0];
+    }
   }
   const identifiers = [model.modelKey, model.modelAlias].filter((v): v is string => typeof v === "string" && v.trim().length > 0);
   if (identifiers.length === 0) return null;

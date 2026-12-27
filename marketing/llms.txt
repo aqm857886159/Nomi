@@ -33,7 +33,7 @@
 - [GPT Image 2.6 Flare](https://nomiaqm.com/models/gpt-image-2-6-flare): OpenAI fast-iteration 1K–4K image generation & editing with 16 references ([en](https://nomiaqm.com/en/models/gpt-image-2-6-flare)).
 - [Nano Banana 2](https://nomiaqm.com/models/nano-banana-2): Fast multi-vendor 1K–4K image generation across 71 aspect ratios and 14 references ([en](https://nomiaqm.com/en/models/nano-banana-2)).
 - [GPT Image 2](https://nomiaqm.com/models/gpt-image-2): OpenAI image generation & editing up to 4K with transparent background output ([en](https://nomiaqm.com/en/models/gpt-image-2)).
-- [Suno V6](https://nomiaqm.com/models/suno-v6): Vocal songs and instrumental underscoring dropped straight onto Nomi's timeline ([en](https://nomiaqm.com/en/models/suno-v6)).
+- [Suno V6.1](https://nomiaqm.com/models/suno-v6-1): Vocal songs and instrumental underscoring dropped straight onto Nomi's timeline ([en](https://nomiaqm.com/en/models/suno-v6-1)).
 
 ## Libraries & Source
 - [Model Catalog (50 models indexed)](https://nomiaqm.com/models)

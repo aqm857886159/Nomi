@@ -20,8 +20,8 @@ const entries = buildModelEntryIndex(
   buildAgentModelEntries([
     // GPT Image 2：档案声明 canonical `aspect_ratio`（`electron/shared/modelArchetypes/gptImage2.ts`）。
     { value: 'gpt-image-2', label: 'GPT Image 2', modelKey: 'gpt-image-2', vendor: 'kie', kind: 'image' },
-    // Agnes Image 2.0：档案只声明像素 `size`，**没有** aspect_ratio 控件。
-    { value: 'agnes-image-2.0-flash', label: 'Agnes Image', modelKey: 'agnes-image-2.0-flash', vendor: 'agnes', kind: 'image' },
+    // 魔搭图像（Tongyi-MAI/Z-Image-Turbo）：档案只声明像素 `size`，**没有** aspect_ratio 控件。
+    { value: 'Tongyi-MAI/Z-Image-Turbo', label: 'Z-Image Turbo (ModelScope)', modelKey: 'Tongyi-MAI/Z-Image-Turbo', vendor: 'modelscope', kind: 'image' },
   ] satisfies ModelOption[]),
 )
 
@@ -66,8 +66,8 @@ describe('整片默认 → runner 读的那份 meta', () => {
     expect(requestMeta(plan)?.aspect_ratio).toBe('auto')
   })
 
-  it('档案没有画幅控件的模型（Agnes 只声明像素 size）：这个键被诚实丢掉，不硬塞', () => {
-    const meta = requestMeta(planOf('agnes-image-2.0-flash', 'agnes'))
+  it('档案没有画幅控件的模型（魔搭图像只声明像素 size）：这个键被诚实丢掉，不硬塞', () => {
+    const meta = requestMeta(planOf('Tongyi-MAI/Z-Image-Turbo', 'modelscope'))
     expect(meta?.aspect_ratio).toBeUndefined()
     // 那一族模型走的是它自己的尺寸档；批量条用 unsupportedFilmDefaultKeys 把这件事如实说给用户。
     expect(meta?.size).toBe('1024x1024')

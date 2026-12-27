@@ -101,8 +101,8 @@ export const RETIRED_MODELS: readonly RetiredModel[] = [
   // ── 旧模型下架一批（2026-12-05 用户拍板，名单与依据：docs/plan/2026-12-05-retire-old-models.md）。
   {
     vendorKey: "apimart", modelKey: "gemini-2.5-flash-image-preview", label: "Nano Banana", kind: "image", since: "2026-12-05", disposition: "prune",
-    // 为什么：Nano Banana 第一代：Nano Banana 2 逐项包含它（参考图 ≤14、比例 15 档、1K/2K/4K），价格也没有独有优势
-    successor: { vendorKey: "apimart", modelKey: "gemini-3.1-flash-image-preview" },
+    // 为什么：Nano Banana 第一代：2.1 Ext 逐项包含它（参考图 ≤14、比例 15 档、1K/2K/4K）且与原 2 代同价（$0.012/$0.014/$0.018）
+    successor: { vendorKey: "apimart", modelKey: "gemini-nano-banana-2.1-ext" },
   },
   {
     vendorKey: "apimart", modelKey: "gemini-3.5-flash", label: "Gemini 3.5 Flash", kind: "text", since: "2026-12-05", disposition: "prune",
@@ -116,19 +116,70 @@ export const RETIRED_MODELS: readonly RetiredModel[] = [
   },
   {
     vendorKey: "apimart", modelKey: "suno-v5.5", label: "Suno V5.5", kind: "audio", since: "2026-12-05", disposition: "prune",
-    // 为什么：APIMart Suno 文档的版本枚举只剩 v6 / v6-wild / v6-mini（08-30 还写 v5.5）
-    successor: { vendorKey: "apimart", modelKey: "suno-v6" },
+    // 为什么：APIMart Suno 文档的 v5.5 已停用；v6 随后退役至 v6.1
+    successor: { vendorKey: "apimart", modelKey: "suno-v6.1" },
   },
   {
     vendorKey: "apimart", modelKey: "suno-sounds-v5.5", label: "Suno Sounds V5.5", kind: "audio", since: "2026-12-05", disposition: "prune",
-    // 为什么：能力与 Sounds V6 相同；APIMart 音效文档的版本枚举只剩 v6 三档
-    successor: { vendorKey: "apimart", modelKey: "suno-sounds-v6" },
+    // 为什么：v5.5 已停用；Sounds V6 随后退役至 Sounds V6.1
+    successor: { vendorKey: "apimart", modelKey: "suno-sounds-v6.1" },
   },
   // ── APIMart 移除 gemini-4-argon（2026-12-23 实测：/v1/models 已缺席，调用返回 HTTP 400 model_not_available）。
   {
     vendorKey: "apimart", modelKey: "gemini-4-argon", label: "Gemini 4 Argon", kind: "text", since: "2026-12-23", disposition: "prune",
     // 为什么：上游已下架（model_not_available）；原生 /v1beta 的 gemini-4-neon 为推荐多模态后继
     successor: { vendorKey: "apimart", modelKey: "gemini-4-neon" },
+  },
+  // ── 退役老两代与已被同家新档位全面覆盖的内置模型（2026-12-27，nomi-collab#469）。
+  {
+    vendorKey: "agnes", modelKey: "agnes-image-2.0-flash", label: "Agnes Image 2.0", kind: "image", since: "2026-12-27", disposition: "prune",
+    // 为什么：老一代像素档且 agnes-image 档案已并入 agnes-image-2.1；2.1 严格超集（1K–4K + 8 比例 + 无限参考图）
+    successor: { vendorKey: "agnes", modelKey: "agnes-image-2.1-flash" },
+  },
+  {
+    vendorKey: "agnes", modelKey: "agnes-2.0-flash", label: "Agnes 2.0 Flash", kind: "text", since: "2026-12-27", disposition: "prune",
+    // 为什么：与 Agnes 2.5 Flash 同价（$0.03/$0.15 MTok）且同带读图，2.5 上下文窗口更清晰（524K）
+    successor: { vendorKey: "agnes", modelKey: "agnes-2.5-flash" },
+  },
+  {
+    vendorKey: "apimart", modelKey: "suno-v6", label: "Suno V6", kind: "audio", since: "2026-12-27", disposition: "prune",
+    // 为什么：nomi-collab#469 Suno 精简规则：仅保留 v6.1 / v6.1-wild / v6-mini，v6 退役至同形态 v6.1
+    successor: { vendorKey: "apimart", modelKey: "suno-v6.1" },
+  },
+  {
+    vendorKey: "apimart", modelKey: "suno-v6-wild", label: "Suno V6 WILD", kind: "audio", since: "2026-12-27", disposition: "prune",
+    // 为什么：nomi-collab#469 Suno 精简规则：v6-wild 退役至同形态 v6.1-wild
+    successor: { vendorKey: "apimart", modelKey: "suno-v6.1-wild" },
+  },
+  {
+    vendorKey: "apimart", modelKey: "suno-sounds-v6", label: "Suno Sounds V6", kind: "audio", since: "2026-12-27", disposition: "prune",
+    // 为什么：nomi-collab#469 Suno 配对音效精简：sounds-v6 退役至同形态 sounds-v6.1
+    successor: { vendorKey: "apimart", modelKey: "suno-sounds-v6.1" },
+  },
+  {
+    vendorKey: "apimart", modelKey: "suno-sounds-v6-wild", label: "Suno Sounds V6 WILD", kind: "audio", since: "2026-12-27", disposition: "prune",
+    // 为什么：nomi-collab#469 Suno 配对音效精简：sounds-v6-wild 退役至同形态 sounds-v6.1-wild
+    successor: { vendorKey: "apimart", modelKey: "suno-sounds-v6.1-wild" },
+  },
+  {
+    vendorKey: "apimart", modelKey: "gemini-3.1-flash-image-preview", label: "Nano Banana 2", kind: "image", since: "2026-12-27", disposition: "prune",
+    // 为什么：距 Nano Banana 3 落后两代；同家 Nano Banana 2.1 Ext 1K/2K/4K 逐档完全同价（$0.012/$0.014/$0.018）且能力完全一致（14 参考图、15 比例、文生图+改图）
+    successor: { vendorKey: "apimart", modelKey: "gemini-nano-banana-2.1-ext" },
+  },
+  {
+    vendorKey: "kie", modelKey: "nano-banana", label: "Nano Banana", kind: "image", since: "2026-12-27", disposition: "prune",
+    // 为什么：落后三代（older）；同家 kie:nano-banana-2 严格超集（14 vs 10 参考图、15 vs 11 比例、新增 1K/2K/4K）
+    successor: { vendorKey: "kie", modelKey: "nano-banana-2" },
+  },
+  {
+    vendorKey: "runway", modelKey: "gemini_2.5_flash", label: "Runway Gemini 2.5 Flash Image", kind: "image", since: "2026-12-27", disposition: "prune",
+    // 为什么：落后三代（older）；同家 runway:gemini_image3.1_flash 严格超集（14 vs 3 参考图、56 比例含全部旧比例、新增 output_count 1–10）
+    successor: { vendorKey: "runway", modelKey: "gemini_image3.1_flash" },
+  },
+  {
+    vendorKey: "volcengine", modelKey: "doubao-seedream-4-0-250828", label: "Seedream 4.0", kind: "image", since: "2026-12-27", disposition: "prune",
+    // 为什么：落后两代（older）；同家 Seedream 5.0 lite 共用同一档案（volcengine-seedream，4K + 14 参考图）且火山官方定价 ¥0.22 vs ¥0.20（+10% ≤ 20%）
+    successor: { vendorKey: "volcengine", modelKey: "doubao-seedream-5-0-260128" },
   },
 ];
 

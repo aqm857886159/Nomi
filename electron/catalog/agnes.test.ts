@@ -30,17 +30,17 @@ describe("Agnes 供应商种子", () => {
 
 describe("Agnes 文本大脑", () => {
   it("完整公开文本清单，不按当前账户权限删模型", () => {
-    expect(AGNES_TEXT_MODELS.map((m) => m.modelKey)).toEqual(["agnes-2.0-flash", "agnes-2.5-flash", "agnes-2.5-pro-alpha", "agnes-2.5-pro-beta", "agnes-2.5-pro"]);
+    expect(AGNES_TEXT_MODELS.map((m) => m.modelKey)).toEqual(["agnes-2.5-flash", "agnes-2.5-pro-alpha", "agnes-2.5-pro-beta", "agnes-2.5-pro"]);
   });
 });
 
 describe("Agnes 图片（同步 create，形状锁）", () => {
   const SYNC_OK = { created: 1780000000, data: [{ url: "https://storage.googleapis.com/agnes-aigc/x.png", b64_json: null }] };
 
-  it("2.0 + 2.1 各自尺寸档案；t2i/edit 两条 mapping，结果在 data.0.url", () => {
-    expect(AGNES_IMAGE_MODELS.map((m) => m.modelKey)).toEqual(["agnes-image-2.1-flash", "agnes-image-2.0-flash"]);
+  it("2.1 尺寸档案；t2i/edit 两条 mapping，结果在 data.0.url", () => {
+    expect(AGNES_IMAGE_MODELS.map((m) => m.modelKey)).toEqual(["agnes-image-2.1-flash"]);
     for (const model of AGNES_IMAGE_MODELS) {
-      expect(model.archetypeId).toBe(model.modelKey.includes("2.1") ? "agnes-image-2.1" : "agnes-image");
+      expect(model.archetypeId).toBe("agnes-image-2.1");
       expect(model.mappings.map((m) => m.taskKind)).toEqual(["text_to_image", "image_edit"]);
       for (const mp of model.mappings) {
         expect(mp.create.path).toBe("/v1/images/generations");
@@ -317,7 +317,7 @@ it("Image 2.1 upgrades a persisted shared archetype without losing edit mode or 
   expect(modeWrittenInMeta(meta, archetype).id).toBe("edit");
   expect(buildArchetypeInputParams(meta, modeWrittenInMeta(meta, archetype))).toEqual({ image: ["https://example.com/a.png"] });
   expect(ensureArchetypeNodeMeta(meta, archetype)).toMatchObject({ archetype: { id: "agnes-image-2.1", modeId: "edit" }, referenceImageUrls: meta.referenceImageUrls, size: "1K", ratio: "4:3" });
-  expect(resolveModelArchetype({ modelKey: "agnes-image-2.0-flash", vendorKey: "agnes", meta: { archetype: meta.archetype } }, { variant: EVERY_VARIANT })?.id).toBe("agnes-image");
+  expect(resolveModelArchetype({ modelKey: "agnes-image-2.0-flash", vendorKey: "agnes", meta: { archetype: meta.archetype } }, { variant: EVERY_VARIANT })?.id).toBe("agnes-image-2.1");
 });
 
 it.each([

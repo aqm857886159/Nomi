@@ -110,52 +110,6 @@
   "751d534e5d31": "{\"model\":\"{{model}}\",\"input\":[{\"role\":\"system\",\"content\":\"NOMI_PARITY_SYSTEM\"},{\"role\":\"user\",\"content\":[{\"type\":\"input_text\",\"text\":\"Summarise the attached brief.\"},{\"type\":\"input_file\",\"filename\":\"brief.pdf\",\"file_data\":\"data:application/pdf;base64,JVBERi0xLjQKMSAwIG9iajw8L1R5cGUvQ2F0YWxvZz4+ZW5kb2JqCnRyYWlsZXI8PC9Sb290IDEgMCBSPj4KJSVFT0YK\"}]}],\"stream\":true,\"store\":false,\"temperature\":1}"
  },
  "rows": {
-  "builtin/agnes/agnes-2.0-flash": {
-   "model": "agnes-2.0-flash",
-   "lane": [
-    {
-     "method": "POST",
-     "path": "/v1/chat/completions",
-     "headers": "160153a99595",
-     "contentLength": "2544",
-     "body": "584b4f005932"
-    },
-    {
-     "method": "POST",
-     "path": "/v1/chat/completions",
-     "headers": "160153a99595",
-     "contentLength": "2783",
-     "body": "847750d7abb4"
-    }
-   ],
-   "one-shot": [
-    {
-     "method": "POST",
-     "path": "/v1/chat/completions",
-     "headers": "160153a99595",
-     "contentLength": "717",
-     "body": "bff48fbff71b"
-    }
-   ],
-   "stream": [
-    {
-     "method": "POST",
-     "path": "/v1/chat/completions",
-     "headers": "160153a99595",
-     "contentLength": "718",
-     "body": "dfb24c3faa3c"
-    }
-   ],
-   "pdf": [
-    {
-     "method": "POST",
-     "path": "/v1/chat/completions",
-     "headers": "160153a99595",
-     "contentLength": "335",
-     "body": "be9907a18c9c"
-    }
-   ]
-  },
   "builtin/agnes/agnes-2.5-flash": {
    "model": "agnes-2.5-flash",
    "lane": [

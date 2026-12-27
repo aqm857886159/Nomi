@@ -858,21 +858,6 @@
       "status": "simulated"
     },
     {
-      "id": "runway/image-catalog/gemini-2.5",
-      "vendorKey": "runway",
-      "modelKey": "gemini_2.5_flash",
-      "archetypeId": "nano-banana",
-      "modeId": "t2i",
-      "mappingId": "seed-runway-gemini_2-5_flash-t2i",
-      "coveredMappingIds": ["seed-runway-gemini_2-5_flash-i2i"],
-      "contractPath": "electron/catalog/runwayOfficial.ts",
-      "archetypePath": "electron/shared/modelArchetypes/nanoBanana.ts",
-      "official": [{"url": "https://raw.githubusercontent.com/runwayml/openapi/main/openapi.json", "checkedAt": "2026-08-30"}],
-      "evidence": {"static": "passed", "loopback": "passed", "failureMatrix": "passed", "mcpDryRun": "passed"},
-      "live": {"status": "blocked", "blocker": "Runway key was available for this run; this mapping was not selected for live canary under the minimum-spend budget."},
-      "status": "simulated"
-    },
-    {
       "id": "runway/seed-audio/all-modes",
       "vendorKey": "runway",
       "modelKey": "seed_audio",

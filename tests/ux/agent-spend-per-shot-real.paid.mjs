@@ -18,7 +18,7 @@ import { CARD_PRIMARY, POINTER, SPEND_CARD, excludeShot, offerRows, pointerAway,
 import { stationTimeout } from './_station-budget.mjs'
 import { CANVAS_PANEL, chooseAssistantModel, openCanvas, sendCanvas, waitForV4TurnIdle } from './agent-runtime-walk-support.mjs'
 
-const IMAGE = { vendorKey: 'apimart', modelKey: 'gemini-3.1-flash-image-preview' }
+const IMAGE = { vendorKey: 'apimart', modelKey: 'gemini-nano-banana-2.1-ext' }
 const ASK = '画两张图：一张雨后水洼里漂着红色纸船，一张窗台上晒太阳的橘猫，都是 1:1。起草好就直接提交生成，我在卡上决定生成哪张。'
 
 const paid = await openPaidWalk('agent-spend-per-shot-real.paid.mjs', 'agent-spend-per-shot-real', [BRAIN, IMAGE])
