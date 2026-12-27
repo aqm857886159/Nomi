@@ -38,8 +38,12 @@ vi.mock("../../src/workbench/generationCanvas/components/batchPlanPreview", asyn
 vi.mock("../../src/workbench/api/vendorPreferenceApi", () => ({ getVendorPreference: async () => ({ schemaVersion: 1, orderedVendorKeys: ["apimart"] }) }));
 
 import { buildWorld } from "../../tests/world";
-import { listModelCatalogModels, listModelCatalogVendors } from "../catalog/catalogStore";
+import { listModelCatalogModels, listModelCatalogVendors, readCatalog } from "../catalog/catalogStore";
 import { makeApiKeyRecordFromPlain } from "../catalog/secrets";
+import { quoteFinalRequest } from "../ai/onboarding/vendorPricePreview";
+import { summarizeDraftedShotsForModel } from "../shared/agentLane/draftCanvasLanding";
+import type { VendorPriceQuote, VendorPriceRequest } from "../shared/contracts/vendorPricePreview";
+import { sendCostPillText } from "../../src/workbench/generationCanvas/spend/sendCostFormat";
 import { agentStoryboardLane } from "../../tests/parity/agentStoryboardLane.testkit";
 import { createLiveGenerationRuntime } from "../capabilityCore/liveGenerationRuntime";
 import { canvasWriteSemanticInputSchema } from "../shared/agentCapabilities/canvasWrite";
@@ -303,7 +307,7 @@ describe("分镜表报价 = 真要发的那一份", () => {
     store.hydrateStoryboardDesigns({});
     clearCanvas();
   });
-  afterEach(() => session.dispose());
+  afterEach(() => { vi.unstubAllGlobals(); session.dispose(); });
   afterAll(() => { leaveWorld(); world.cleanup(); });
 
   it("目录里有带档位的模型，矩阵不是空转", () => {
@@ -405,6 +409,25 @@ describe("分镜表报价 = 真要发的那一份", () => {
     expect(quoted, differences(quoted, sent).join("；")).toEqual(sent);
     expect(quoted.map((candidate) => summary(candidate!.request))).toEqual(Array(2).fill("doubao-seedance-2.0 · mini · t2v · 480p · 9:16 · 5 秒"));
     expect(card).toEqual(Array(2).fill("Seedance 2.0 Mini · 480p"));
+  }, 60_000);
+
+  it("写完、改完读到的回执：每一镜都带约价，和真发的那一份在发送键上印的是同一个数；换了档位数跟着变", async () => {
+    vi.stubGlobal("window", { nomiDesktop: { onboarding: { vendorPricePreview: async (payload: VendorPriceRequest) => quoteFinalRequest(payload, readCatalog()) } } });
+    const send = inApp();
+    const costs = (reply: { result?: Record<string, unknown> }) => [...(summarizeDraftedShotsForModel(reply.result) ?? "").matchAll(/shotId=(shot-\d)\).*?cost=([^,]+),/g)].map(([, shotId, cost]) => [shotId, cost]);
+    const printed = async (index: number) => {
+      const [design] = savedDesigns();
+      const row = (await rowsOf(design.plan, design.id))[index];
+      const landed = await materializeShotRow(context(design.plan, design.id), row.shot, row.mode);
+      const sent = requestOf(canvas().nodes.find((node) => node.id === landed.shotNodeId)!, canvas());
+      return `${sendCostPillText(quoteFinalRequest(sent as VendorPriceRequest, readCatalog()) as VendorPriceQuote, "zh-CN")} 积分`;
+    };
+    const drafted = costs(await send("draft")({ ...PICK, model: MODEL, variantId: "standard", shots: SHOTS }));
+    expect(drafted).toEqual([["shot-1", await printed(0)], ["shot-2", await printed(1)]]);
+    expect(drafted[0][1]).toMatch(/^≈\d/);
+    const edited = costs(await send("edit")({ operationId: savedDesigns()[0].id, items: [{ shotId: "shot-2", variantId: "mini" }] }));
+    expect(edited).toEqual([["shot-2", await printed(1)]]);
+    expect(edited[0][1]).not.toBe(drafted[1][1]);
   }, 60_000);
 
   /** 外部助手交一份只有一镜的方案。 */

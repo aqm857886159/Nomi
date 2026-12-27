@@ -177,7 +177,7 @@ export function ComposerSendButton({
       {busy ? <IconLoader2 size={12} stroke={2} className="animate-spin" aria-hidden /> : null}
       {sendIconOnly ? null : busy ? t('storyboardEditor.frame.generating') : label}
       {pricedLabel && !sendIconOnly && !sendCostHidden ? (
-        <span data-send-cost="label" className="whitespace-nowrap font-normal tabular-nums"><SendCostTotalsAmount parts={pricedLabel.parts} /></span>
+        <span data-send-cost="label" className="inline-flex items-center whitespace-pre font-normal tabular-nums"><SendCostTotalsAmount parts={pricedLabel.parts} /></span>
       ) : null}
       {busy ? null : <IconArrowUp size={12} stroke={2} aria-hidden />}
     </button>

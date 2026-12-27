@@ -17,7 +17,7 @@ type Host = { type: string; props: Record<string, unknown>; children: Host[] }
 const plan = (title: string, seconds: number[]): StoryboardPlan => ({
   title, anchors: [], shots: seconds.map((durationSec, at) => ({ index: at + 1, shotId: `s${at}`, shotKind: 'image', durationSec, anchorIds: [], prompt: `镜 ${at}` })),
 })
-const design = (title: string, seconds: number[]) => ({ id: 'op-1', documentId: 'doc', title, plan: plan(title, seconds), committed: false, status: 'draft' as const, createdAt: 1, updatedAt: 1 })
+const design = (title: string, seconds: number[]) => ({ id: 'op-1', documentId: 'doc', title, plan: plan(title, seconds), committed: false, status: 'draft' as const, sourceDocumentUpdatedAt: 1, createdAt: 1, updatedAt: 1 })
 
 function mount(props: React.ComponentProps<typeof StoryboardPointer>) {
   const hosts: Host[] = []

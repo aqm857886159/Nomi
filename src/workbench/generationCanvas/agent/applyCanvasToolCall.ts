@@ -358,7 +358,7 @@ export async function applyCanvasToolCall(
       documentId: targetDocumentId,
       storyboardDesignId: design.id,
       anchorIssues: validateAnchorModelFit(plan),
-      message: `已生成分镜方案「${plan.title || '未命名'}」：${plan.anchors.length} 个锚 · ${plan.shots.length} 个镜头，已存进创作页左栏原稿下的方案列表，**没有替用户打开**——请在回话里告诉用户到那里点开审阅/修改，之后在行内或底部批量生成。${validateAnchorModelFit(plan).map(issue => issue.correction).join('\n')}`,
+      message: `已生成分镜方案「${plan.title || '未命名'}」：${plan.anchors.length} 个锚 · ${plan.shots.length} 个镜头，在创作页左栏原稿下面，可逐镜审阅、修改，再在行内或底部批量生成。${validateAnchorModelFit(plan).map(issue => issue.correction).join('\n')}`,
     } satisfies StoryboardPlanApplicationResult
   }
 

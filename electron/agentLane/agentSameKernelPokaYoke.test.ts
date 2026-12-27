@@ -13,7 +13,7 @@ import type { ProjectBinding } from "../shared/projectBinding";
 import { toModelFacingToolSpec } from "../shared/agentCapabilities/modelFacingTools";
 import { VERB_DECLARATIONS } from "../shared/agentCapabilities/verbDeclarations";
 import { toPublishedJsonSchema } from "../shared/agentCapabilities/modelVisibleJsonSchema";
-import { summarizeDraftedShotsForModel } from "../shared/agentLane/draftCanvasLanding";
+import { SAVED_STORYBOARD_ROWS, summarizeDraftedShotsForModel } from "../shared/agentLane/draftCanvasLanding";
 import { storyboardSubjectFromCandidate } from "../shared/storyboard/storyboardSubjectAdapter";
 import type { LaneComposerContext } from "../shared/agentLane/laneDesktopContracts";
 import type { AgentModelEntry } from "../shared/agentCapabilities/availableModels";
@@ -314,16 +314,14 @@ function createHarness() {
 }
 
 describe("Slice 1 · UI 与 Agent 同核参数解析 + 批量改多镜 + 全镜一次报全", () => {
-  it("only includes the saved plan location and model change facts needed to explain the result", () => {
-    const plan = { designId: "doc-2", title: "风中的“船”", opened: false };
+  it("only includes the rows and model change facts needed to explain the result", () => {
     const change = { shotId: "shot-3", used: "m@v", userDefaultName: "Photo", usedName: "Film" };
     const summary = summarizeDraftedShotsForModel({
       operation: { operationId: "doc-2", raw: "not-for-model" },
-      storyboardSaved: { ...plan, openFrom: "Left column", raw: "not-for-model" },
+      storyboardSaved: { designId: "doc-2", opened: true, [SAVED_STORYBOARD_ROWS]: [], raw: "not-for-model" },
       modelDeviatesFromUserDefault: [{ ...change, raw: "not-for-model" }], defaultDeviationNote: "Explain the switch.",
       notice: "Already generating.",
     });
-    expect(summary).toContain("Storyboard: " + JSON.stringify(plan) + "\nLeft column");
     expect(summary).toContain("Model change: " + JSON.stringify(change) + "\nExplain the switch.");
     expect(summary).toContain("Already generating.");
     expect(summary).not.toContain("not-for-model");

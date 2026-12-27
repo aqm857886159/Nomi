@@ -23,7 +23,7 @@ vi.mock('../../../common/useVendorPreference', () => { const order: string[] = [
 
 import { PRICE_DEBOUNCE_MS, PRICE_HOLD_MS } from '../../../generationCanvas/spend/useNodePricePreview'
 import { StoryboardRowPricesProvider } from '../StoryboardRowPricesProvider'
-import { StoryboardRowPricesContext } from './storyboardRowPrices'
+import { StoryboardRowCostsContext } from './storyboardRowPrices'
 import type { AnchorCardRuntime, ShotRowStatus, StoryboardRowRuntime } from './storyboardRowStatus'
 
 const price = (usd: number) => ({ kind: 'estimate', origin: 'snapshot', asOf: '2026-12-14', unit: 'usd', usd, source: 'fake' })
@@ -31,10 +31,9 @@ const shot = (index: number, durationSec: number, prompt = '挤一点护手霜')
 const NO_CARDS: AnchorCardRuntime[] = []
 
 function mount() {
-  const frames: Array<Record<string, number | null>> = []
+  const frames: Array<Record<string, string | null>> = []
   function Probe() {
-    const prices = React.useContext(StoryboardRowPricesContext)
-    frames.push(Object.fromEntries([...prices].map(([row, items]) => [row, items[0]?.price && 'usd' in items[0].price ? items[0].price.usd ?? null : null])))
+    frames.push(Object.fromEntries([...React.useContext(StoryboardRowCostsContext)].map(([row, label]) => [row, label?.text ?? null])))
     return null
   }
   const renderer = createReactTestRenderer()
@@ -69,7 +68,7 @@ describe('分镜行上的价', () => {
     await table.advance(PRICE_DEBOUNCE_MS)
     expect(harness.reads.map((read) => read.seconds)).toEqual([5, 4])
     await table.answer(0.1)
-    expect(table.frames.at(-1)).toEqual({ 'shot:shot-1': 0.5, 'shot:shot-2': 0.5, 'shot:shot-3': 0.4 })
+    expect(table.frames.at(-1)).toEqual({ 'shot:shot-1': '≈$0.50', 'shot:shot-2': '≈$0.50', 'shot:shot-3': '≈$0.40' })
     table.close()
   })
 
@@ -84,7 +83,7 @@ describe('分镜行上的价', () => {
     await table.advance(PRICE_HOLD_MS)
     expect(harness.reads).toEqual([])
     expect(table.frames.length).toBe(painted)
-    expect(table.frames.at(-1)).toEqual({ 'shot:shot-1': 0.5 })
+    expect(table.frames.at(-1)).toEqual({ 'shot:shot-1': '≈$0.50' })
     table.close()
   })
 
@@ -96,11 +95,11 @@ describe('分镜行上的价', () => {
     await table.show([shot(1, 10), shot(2, 4)])
     await table.advance(PRICE_DEBOUNCE_MS)
     expect(harness.reads.map((read) => read.seconds)).toEqual([10])
-    expect(table.frames.at(-1)).toEqual({ 'shot:shot-1': 0.5, 'shot:shot-2': 0.4 })
+    expect(table.frames.at(-1)).toEqual({ 'shot:shot-1': '≈$0.50', 'shot:shot-2': '≈$0.40' })
     await table.advance(PRICE_HOLD_MS)
-    expect(table.frames.at(-1)).toEqual({ 'shot:shot-2': 0.4 })
+    expect(table.frames.at(-1)).toEqual({ 'shot:shot-2': '≈$0.40' })
     await table.answer(0.1)
-    expect(table.frames.at(-1)).toEqual({ 'shot:shot-1': 1, 'shot:shot-2': 0.4 })
+    expect(table.frames.at(-1)).toEqual({ 'shot:shot-1': '≈$1.00', 'shot:shot-2': '≈$0.40' })
     table.close()
   })
 
@@ -112,7 +111,7 @@ describe('分镜行上的价', () => {
     await table.show([shot(1, 5)])
     await table.advance(PRICE_DEBOUNCE_MS)
     await table.answer(0.1)
-    expect(table.frames.at(-1)).toEqual({ 'shot:shot-1': 0.5 })
+    expect(table.frames.at(-1)).toEqual({ 'shot:shot-1': '≈$0.50' })
     await table.show([shot(1, 4)], { designId: 'design-2' })
     expect(table.frames.at(-1)).toEqual({})
     table.close()
@@ -123,7 +122,7 @@ describe('分镜行上的价', () => {
     await table.show([shot(1, -1), shot(2, 4)])
     await table.advance(PRICE_DEBOUNCE_MS)
     await table.answer(0.1)
-    expect(table.frames.at(-1)).toEqual({ 'shot:shot-1': null, 'shot:shot-2': 0.4 })
+    expect(table.frames.at(-1)).toEqual({ 'shot:shot-1': null, 'shot:shot-2': '≈$0.40' })
     table.close()
   })
 })

@@ -150,6 +150,11 @@ export function sendCostPrinted(quote: VendorPriceQuote, locale: string, preferr
   return { text: sendCostPillText(quote, locale, unit, t), unit }
 }
 
+/** 只有字、没地方画硬币时（读屏、写给助手的回执）：积分把「积分」两个字说出来；数是同一个。供应商自己的「N 点」已经带着单位。 */
+export function sendCostSpoken({ text, unit }: Readonly<{ text: string; unit: SendCostUnit | 'none' }>, t: TFunction): string {
+  return unit === 'credits' && /\d$/.test(text) ? `${text} ${t('generationCommon.composer.sendCost.unitCredits')}` : text
+}
+
 /** 一个单位桶的小计当成一份约价来印（同一个格式化函数）。 */
 function subtotalQuote(subtotal: PriceSubtotal, kind: 'estimate' | 'lower-bound'): VendorPriceQuote {
   const { bucket: _bucket, vendorKey: _vendorKey, ...amount } = subtotal
@@ -253,11 +258,7 @@ export function sendCostUnitMenuAria(t: TFunction): string {
 }
 
 export function sendCostUnitSwitchAria(quote: VendorPriceQuote, t: TFunction, locale: string, unit: SendCostUnit): string {
-  const effectiveUnit = resolveSendCostUnit(quote, unit)
-  const pill = sendCostPillText(quote, locale, effectiveUnit, t)
-  return t('generationCommon.composer.sendCost.unitSwitchAria', {
-    amount: effectiveUnit === 'credits' ? `${pill} ${t('generationCommon.composer.sendCost.unitCredits')}` : pill,
-  })
+  return t('generationCommon.composer.sendCost.unitSwitchAria', { amount: sendCostSpoken(sendCostPrinted(quote, locale, unit, t), t) })
 }
 
 /** 价目日期印成「12 月 14 日 / Dec 14」（只到月日：价目快照最多放 30 天）。 */
@@ -290,8 +291,7 @@ export function sendCostRoughUnitOptions(rough: VendorPriceRough, t: TFunction, 
 }
 
 function roughAmountLabel(rough: VendorPriceRough, t: TFunction, locale: string, unit: SendCostUnit): string {
-  const printed = sendCostRoughPrinted(rough, locale, unit)
-  return printed.unit === 'credits' ? `${printed.text} ${t('generationCommon.composer.sendCost.unitCredits')}` : printed.text
+  return sendCostSpoken(sendCostRoughPrinted(rough, locale, unit), t)
 }
 
 export function sendCostRoughUnitSwitchAria(rough: VendorPriceRough, t: TFunction, locale: string, unit: SendCostUnit): string {

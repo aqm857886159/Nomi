@@ -9,15 +9,16 @@ import { verbToTransportCall } from "../../electron/agentLane/laneVerbTransport"
 import { writeVerbs } from "../../electron/shared/agentCapabilities/verbs/writeVerbs";
 import type { StoryboardRequestTarget } from "../../electron/shared/agentCapabilities/generationInvocationContext";
 import { extendAgentStoryboardDesign, hasAgentStoryboardDesign, patchAgentStoryboardDesign, upsertAgentStoryboardDesign } from "../../src/workbench/creation/storyboard/agentStoryboardDesign";
+import { withStoryboardRowCosts } from "../../src/workbench/creation/storyboard/exec/storyboardReceiptCosts";
 import { useWorkbenchStore } from "../../src/workbench/workbenchStore";
 
-/** 渲染层那一侧：`capabilityApplyHandler` 与真实宿主共用寻址、写入和追加函数。 */
+/** 渲染层那一侧：`capabilityApplyHandler` 与真实宿主共用寻址、写入、追加和报价函数。 */
 const renderer = async (op: string, payload: unknown): Promise<unknown> => {
   const data = payload as Record<string, unknown>;
   if (op === "storyboard.has-design") return hasAgentStoryboardDesign(data);
-  if (op === "storyboard.upsert-design") return upsertAgentStoryboardDesign(data);
-  if (op === "storyboard.patch-design") return patchAgentStoryboardDesign(data);
-  if (op === "storyboard.extend-design") return extendAgentStoryboardDesign(data);
+  if (op === "storyboard.upsert-design") return withStoryboardRowCosts(data, upsertAgentStoryboardDesign(data));
+  if (op === "storyboard.patch-design") return withStoryboardRowCosts(data, patchAgentStoryboardDesign(data));
+  if (op === "storyboard.extend-design") return withStoryboardRowCosts(data, extendAgentStoryboardDesign(data));
   throw new Error(`unexpected renderer op ${op}`);
 };
 

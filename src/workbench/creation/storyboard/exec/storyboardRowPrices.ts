@@ -1,13 +1,12 @@
 import type { TFunction } from 'i18next'
 import React from 'react'
-import { useTranslation } from 'react-i18next'
 import type { VendorPricePreview, VendorPriceRequest } from '../../../../../electron/shared/contracts/vendorPricePreview'
 import type { PricedItem } from '../../../../../electron/shared/contracts/vendorPriceTotals'
 import { stableShotId, type PlanAnchor, type PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
 import { readPricePreviewOnce } from '../../../generationCanvas/spend/useNodePricePreview'
 import type { SendCostLabel, SendCostPart } from '../../../generationCanvas/spend/SendCostAmount'
 import { PRICE_TOTALS_JOINER, priceTotalsForDisplay, priceTotalsText } from '../../../generationCanvas/spend/sendCostFormat'
-import { useSendCostUnit, type SendCostUnit } from '../../../generationCanvas/spend/sendCostUnitStore'
+import type { SendCostUnit } from '../../../generationCanvas/spend/sendCostUnitStore'
 import { printedSendCost } from '../../../generationCanvas/spend/useSendCost'
 import { anchorCardArgs, anchorCardDraft, lazyModelEntryIndex, shotRowArgs, shotRowDrafts, type StoryboardRowDraftContext } from './storyboardRowDrafts'
 import type { ArchetypeMode } from '../../../../../electron/shared/modelArchetypes/types'
@@ -42,7 +41,7 @@ export async function storyboardRowRequests(ctx: StoryboardRowDraftContext, rows
   return requests
 }
 
-/** 读回每一行的价：几行问的是同一份就只问一次（`known` = 上一轮已经读回来的）。 */
+/** 读回每一行的价。`known` = 上一轮已经读回来的：请求没变的行不重问。 */
 export async function readStoryboardRowPrices(
   requests: RowRequests, known: ReadonlyMap<string, VendorPricePreview | null> = new Map(),
 ): Promise<{ prices: StoryboardRowPrices; read: ReadonlyMap<string, VendorPricePreview | null> }> {
@@ -68,11 +67,8 @@ export function storyboardRowCost(items: readonly PricedItem[], t: TFunction, la
 }
 
 /** 没有外层（设计实验室、单独渲染一行）= 不印价。 */
-export const StoryboardRowPricesContext = React.createContext<StoryboardRowPrices>(new Map())
+export const StoryboardRowCostsContext = React.createContext<ReadonlyMap<string, SendCostLabel | undefined>>(new Map())
 
 export function useStoryboardRowCost(row: string): SendCostLabel | undefined {
-  const { t, i18n: { language } } = useTranslation()
-  const [unit] = useSendCostUnit()
-  const items = React.useContext(StoryboardRowPricesContext).get(row)
-  return React.useMemo(() => storyboardRowCost(items ?? [], t, language, unit), [items, t, language, unit])
+  return React.useContext(StoryboardRowCostsContext).get(row)
 }

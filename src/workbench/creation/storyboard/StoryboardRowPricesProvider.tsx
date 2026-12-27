@@ -1,10 +1,12 @@
 import React, { type JSX } from 'react'
+import { useTranslation } from 'react-i18next'
 import type { VendorPricePreview } from '../../../../electron/shared/contracts/vendorPricePreview'
 import { useVendorPreferenceOrder } from '../../common/useVendorPreference'
 import type { StoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
 import { PRICE_DEBOUNCE_MS, PRICE_HOLD_MS } from '../../generationCanvas/spend/useNodePricePreview'
+import { useSendCostUnit } from '../../generationCanvas/spend/sendCostUnitStore'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
-import { readStoryboardRowPrices, storyboardRowRequests, StoryboardRowPricesContext, type StoryboardRowPrices, type StoryboardRowsToPrice } from './exec/storyboardRowPrices'
+import { readStoryboardRowPrices, storyboardRowCost, storyboardRowRequests, StoryboardRowCostsContext, type StoryboardRowPrices, type StoryboardRowsToPrice } from './exec/storyboardRowPrices'
 import type { AnchorCardRuntime, StoryboardRowRuntime } from './exec/storyboardRowStatus'
 
 type Asked = Readonly<{ keys: ReadonlyMap<string, string>; read: ReadonlyMap<string, VendorPricePreview | null> }>
@@ -30,6 +32,8 @@ export function StoryboardRowPricesProvider({ documentId, designId, plan, rows, 
   cards: readonly AnchorCardRuntime[]
   children: React.ReactNode
 }): JSX.Element {
+  const { t, i18n: { language } } = useTranslation()
+  const [unit] = useSendCostUnit()
   const vendorOrder = useVendorPreferenceOrder()
   const [shown, setShown] = React.useState({ designId, prices: NO_PRICES })
   const asked = React.useRef<Asked>({ keys: new Map(), read: new Map() })
@@ -70,5 +74,7 @@ export function StoryboardRowPricesProvider({ documentId, designId, plan, rows, 
     })
     return () => { stopWatchingEdges(); stop() }
   }, [documentId, designId, plan, rows, cards, vendorOrder])
-  return <StoryboardRowPricesContext.Provider value={shown.designId === designId ? shown.prices : NO_PRICES}>{children}</StoryboardRowPricesContext.Provider>
+  const prices = shown.designId === designId ? shown.prices : NO_PRICES
+  const costs = React.useMemo(() => new Map([...prices].map(([row, items]) => [row, storyboardRowCost(items, t, language, unit)])), [prices, t, language, unit])
+  return <StoryboardRowCostsContext.Provider value={costs}>{children}</StoryboardRowCostsContext.Provider>
 }

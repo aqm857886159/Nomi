@@ -24,7 +24,7 @@ import {
   sendCostUnitSwitchAria,
   type SendCostUnitOption,
 } from './sendCostFormat'
-import type { SendCostAmountUnit, SendCostPart } from './SendCostAmount'
+import type { SendCostAmountUnit } from './SendCostAmount'
 import { getSendCostUnit, useSendCostUnit, type SendCostUnit } from './sendCostUnitStore'
 import { readPricePreviewOnce, sampleFinalPriceRequest, useNodePricePreview, usePricePreview, type NodePricePreview } from './useNodePricePreview'
 
@@ -85,7 +85,7 @@ export async function sampleFinalCredits(sample: SampleFacts, resolution: string
 /** 一份约价印成的那一格和悬停那句话：画布发送键、分镜行「生成」、助手的回执同一个出口。不走公开价、忙着、新价没回来 → null。 */
 export function printedSendCost(
   preview: Pick<NodePricePreview, 'vendorKey' | 'quote' | 'pending'>, { idle }: { idle: boolean }, t: TFunction, language: string, preferred: SendCostUnit,
-): (SendCostPart & { description: string; price: VendorPriceQuote | VendorPriceRough | null }) | null {
+): { text: string; description: string } & ({ unit: SendCostUnit; price: VendorPriceQuote | VendorPriceRough } | { unit: 'none'; price: null }) | null {
   const state = sendCostState(preview, { idle })
   if (state.kind === 'none') return null
   const price = state.kind === 'unknown' ? state.unknown : state.kind === 'rough' ? state.rough : state.quote
@@ -102,8 +102,9 @@ function useCostOf(preview: NodePricePreview, { idle }: { idle: boolean }): Send
   const { language } = i18n
   const printed = printedSendCost(preview, { idle }, t, language, unit)
   if (!printed) return { vendorKey: preview.vendorKey }
-  const { price, text: credits, unit: effectiveUnit, description } = printed
-  if (!price) return { vendorKey: preview.vendorKey, credits, unit: effectiveUnit, description }
+  const { text: credits, description } = printed
+  if (printed.price === null) return { vendorKey: preview.vendorKey, credits, unit: printed.unit, description }
+  const { price, unit: effectiveUnit } = printed
   const unitOptions = price.kind === 'rough' ? sendCostRoughUnitOptions(price, t, language) : sendCostUnitOptions(price, t, language)
   return {
     credits,
@@ -113,8 +114,8 @@ function useCostOf(preview: NodePricePreview, { idle }: { idle: boolean }): Send
       unitMenuHeading: sendCostUnitMenuHeading(t),
       unitMenuAriaLabel: sendCostUnitMenuAria(t),
       unitSwitchAriaLabel: price.kind === 'rough'
-        ? sendCostRoughUnitSwitchAria(price, t, language, printed.unit)
-        : sendCostUnitSwitchAria(price, t, language, printed.unit),
+        ? sendCostRoughUnitSwitchAria(price, t, language, effectiveUnit)
+        : sendCostUnitSwitchAria(price, t, language, effectiveUnit),
       onUnitChange: setUnit,
     } : {}),
     description,

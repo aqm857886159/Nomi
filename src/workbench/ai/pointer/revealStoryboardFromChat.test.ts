@@ -21,7 +21,7 @@ function reset(): void {
 beforeEach(() => {
   reset()
   state().hydrateWorkbenchDocuments([blank('doc'), blank('other')], 'other')
-  state().hydrateStoryboardDesigns({ doc: [{ id: 'op-1', documentId: 'doc', title: '护手霜', plan: { ...createEmptyStoryboardPlan(), title: '护手霜' }, committed: false, status: 'draft', createdAt: 1, updatedAt: 1 }] })
+  state().hydrateStoryboardDesigns({ doc: [{ id: 'op-1', documentId: 'doc', title: '护手霜', plan: { ...createEmptyStoryboardPlan(), title: '护手霜' }, committed: false, status: 'draft', sourceDocumentUpdatedAt: 1, createdAt: 1, updatedAt: 1 }] })
   state().setActiveDocumentId('other')
 })
 afterEach(() => { vi.unstubAllGlobals(); reset() })
