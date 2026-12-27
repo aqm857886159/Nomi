@@ -296,6 +296,7 @@ describe("MCP semantic generation planning journey", () => {
     const harness = new McpJourneyHarness((method, params) => dispatch(method, params, {
       runTask: async () => { throw new Error("planning cannot submit a job"); },
       makeGateway: () => { throw new Error("planning cannot call providers"); },
+      admitCanvasNodes: null,
       productionRuns: service, origin: { host: "codex" },
       projectSession: makeProjectSession(authority), generationPlanning: issueGenerationPlanningForTest(handler),
     }));
@@ -502,6 +503,7 @@ describe("MCP semantic generation planning journey", () => {
     const context = {
       runTask,
       makeGateway: () => { throw new Error("semantic planning must not create a gateway"); },
+      admitCanvasNodes: null,
       productionRuns: service,
       origin: { host: "codex" as const },
       projectSession: makeProjectSession(authority),
@@ -548,6 +550,7 @@ describe("MCP semantic generation planning journey", () => {
     const context = {
       runTask: vi.fn(async () => { throw new Error("editable semantic journey must not call runTask"); }),
       makeGateway: () => { throw new Error("editable semantic journey must not create a gateway"); },
+      admitCanvasNodes: null,
       productionRuns: service,
       origin: { host: "codex" as const },
       projectSession: makeProjectSession(authority),
@@ -596,6 +599,7 @@ describe("MCP semantic generation planning journey", () => {
     const context = {
       runTask,
       makeGateway: () => { throw new Error("video planning must not create a gateway"); },
+      admitCanvasNodes: null,
       productionRuns: service,
       origin: { host: "codex" as const },
       projectSession: makeProjectSession(authority),
@@ -701,6 +705,7 @@ describe("MCP semantic generation planning journey", () => {
     const context = {
       runTask,
       makeGateway: () => { throw new Error("real catalog planning must not create a gateway"); },
+      admitCanvasNodes: null,
       productionRuns: service,
       origin: { host: "codex" as const },
       projectSession: makeProjectSession(authority),

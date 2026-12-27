@@ -149,3 +149,20 @@ test('合并进行中放行原样继承自 MERGE_HEAD 的存量图，仍拦截�
   const status = r.staged()
   assert.ok(!status.stderr.includes(purged[0]), `不应拦继承自 MERGE_HEAD 的 ${purged[0]}: ${status.stderr}`)
 })
+
+test('新加或改成超过 25 MB 的文件，提交前和推送前都拦，不分目录；刚好 25 MB 放行', () => {
+  const r = repo()
+  const limit = 25 * 1024 * 1024
+  r.write('site/just-fits.mp4', Buffer.alloc(limit))
+  r.git('add', '-A')
+  assert.equal(r.staged().status, 0)
+  r.git('commit', '-qm', 'fits')
+  assert.equal(r.diff().status, 0)
+  r.write('site/太 大.mp4', Buffer.alloc(limit + 1))
+  r.write('outside', Buffer.alloc(limit + 1))
+  r.git('add', '-A')
+  blocked(r.staged(), ['site/太 大.mp4', 'outside'])
+  r.git('commit', '-qm', 'too big')
+  blocked(r.diff(), ['site/太 大.mp4', 'outside'])
+  assert.ok(!r.diff().stderr.includes('just-fits'))
+})

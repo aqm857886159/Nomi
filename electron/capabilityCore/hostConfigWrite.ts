@@ -28,6 +28,7 @@ import {
   type ProductionRunLockLease,
 } from '../productionRun/productionRunLock'
 import { SETTINGS_ROOT_ENV } from '../settings/settingsRoot'
+import { fsyncDirectoryIfDurable, fsyncIfDurable } from '../durability'
 import { sameFileIdentity } from '../fileIdentity'
 
 /** 写盘被拒的原因（UI 按它走 i18n）。 */
@@ -129,7 +130,7 @@ function renewMarginMs(leaseMs: number): number {
 }
 
 /** 写的每一步之间调一次：确认锁还是自己的（nonce 对得上、没过期、余量够），并把租约续满。 */
-type LockFence = { check(): void }
+type LockFence = { check(): void; assertOwned(): void }
 
 function sleepSync(ms: number): void {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
@@ -156,6 +157,7 @@ function withHostConfigLock<T>(target: string, run: (fence: LockFence) => T): T 
     }
   }
   const fence: LockFence = {
+    assertOwned() { lock.assertOwned(held) },
     check() {
       if (Date.parse(held.expiresAt) - Date.now() < renewMarginMs(leaseMs)) throw new HostConfigLockLostError(target)
       try {
@@ -206,7 +208,7 @@ export function hostConfigBackupFailed(error: unknown): boolean {
   return (error as { nomiBackupFailed?: unknown } | null)?.nomiBackupFailed === true
 }
 
-/** 带拥有者的唯一名：`<prefix>.<pid>.<8 位随机>`。崩溃留下的残渣据 pid 判死后清掉。 */
+/** 带拥有者的唯一名：`<prefix>.<pid>.<8 位随机>`。只对临时写件和备份半成品按 pid 清理。 */
 function ownedName(prefix: string): string {
   return `${prefix}.${process.pid}.${crypto.randomBytes(4).toString('hex')}`
 }
@@ -238,41 +240,48 @@ function processAlive(pid: number): boolean {
   }
 }
 
-/**
- * 锁内清扫残渣（只在持有这个目标的锁时调用）：
- * - `.nomi-prev.*`（提交时挂的链接）不分是谁留的一律清：它只在一次提交之内有意义，持锁时不可能有别的写入者在用它；
- * - 临时文件、备份半成品：写它的进程已经死了才清；
- * - `.nomi-conflict.*` 是宿主的数据，永远不清。
- */
-function sweepLeftovers(target: string): void {
+// 只有本进程确知换名失败且删除受阻的链接才可重试回收。中断后失去归属证明，保留原件。
+type HeldFile = { path: string; identity: fs.BigIntStats }
+const pendingRemoval = new Map<string, HeldFile>()
+
+function regularFile(file: string): fs.BigIntStats {
+  const stat = fs.lstatSync(file, { bigint: true })
+  if (!stat.isFile()) throw new Error(`not a regular host config file: ${file}`)
+  return stat
+}
+
+function stillHeld(file: HeldFile): boolean {
+  return sameFileIdentity(file.identity, regularFile(file.path))
+}
+
+// 只有仍然指向目标本身的失败链接才是冗余的。stat 失败、目标换过或旧链接被替换都不能删。
+function releaseRedundant(target: string, link: HeldFile, fence: LockFence): void {
+  try {
+    retryOnSharingViolation(() => {
+      fence.assertOwned()
+      if (!stillHeld(link) || !sameFileIdentity(link.identity, regularFile(target))) return
+      fs.rmSync(link.path, { force: true })
+    })
+  } catch {
+    pendingRemoval.set(target, link)
+  }
+}
+
+/** 锁内只清死进程的临时件与备份半成品。prev 和 conflict 都可能是唯一一份宿主数据。 */
+function sweepLeftovers(target: string, fence: LockFence): void {
+  const pending = pendingRemoval.get(target)
+  if (pending) {
+    pendingRemoval.delete(target)
+    releaseRedundant(target, pending, fence)
+  }
   const dir = path.dirname(target)
   const base = path.basename(target).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  const link = new RegExp(`^${base}\\.nomi-prev\\.\\d+\\.[0-9a-f]{8}$`)
   const leftover = new RegExp(`^${base}\\.nomi-(?:tmp|backup\\.part|backup-premigrate\\.part)\\.(\\d+)\\.[0-9a-f]{8}$`)
   let names: string[]
   try { names = fs.readdirSync(dir) } catch { return }
   for (const name of names) {
-    if (link.test(name)) { rmQuiet(path.join(dir, name)); continue }
     const pid = Number(leftover.exec(name)?.[1])
     if (Number.isInteger(pid) && pid > 0 && !processAlive(pid)) rmQuiet(path.join(dir, name))
-  }
-}
-
-/** 收走提交时挂的链接：删不掉不吞——同一把锁里再试一次，仍不行就抛（交给调用方决定，下一次写时锁内清扫会再清）。 */
-function removeLink(link: string): void {
-  try {
-    retryOnSharingViolation(() => fs.rmSync(link, { force: true }))
-  } catch {
-    retryOnSharingViolation(() => fs.rmSync(link, { force: true }))
-  }
-}
-
-/** 两个路径是不是同一个文件（文件身份只走 fileIdentity 的共用判断：bigint ino，dev 缺值不当不同）。 */
-function sameFile(left: string, right: string): boolean {
-  try {
-    return sameFileIdentity(fs.statSync(left, { bigint: true }), fs.statSync(right, { bigint: true }))
-  } catch {
-    return false
   }
 }
 
@@ -320,95 +329,113 @@ function withdrawFirstBackup(backup: PlacedBackup | null, original: Buffer | nul
   if (sameBytes(readBytes(backup.path), original)) rmQuiet(backup.path)
 }
 
-/** 把宿主的内容放回原处（我们换名时把它换下来了）。先把它存到旁边，放回成功再删：任何一步失败，宿主的字节都还在盘上。 */
-function putBack(target: string, displaced: Buffer, ours: Buffer): void {
-  const keep = ownedName(`${target}.nomi-conflict`)
-  fs.writeFileSync(keep, displaced, { flag: 'wx' })
-  const tmp = ownedName(`${target}.nomi-tmp`)
-  const aside = ownedName(`${target}.nomi-prev`)
+/** 先独占写出独立文件；任何一步失败都不能授权释放源链接。 */
+function writeDurableCopy(file: string, bytes: Buffer): HeldFile {
+  const fd = fs.openSync(file, 'wx', 0o600)
   try {
-    fs.writeFileSync(tmp, displaced, { flag: 'wx' })
-    fs.linkSync(target, aside)
-    renameSyncWithRetry(tmp, target)
-    const second = fs.readFileSync(aside)
-    // 放回的这一瞬宿主又写了一次：那一版留在 .nomi-conflict 里，不丢。
-    if (sameBytes(second, ours)) rmQuiet(keep)
-    else fs.writeFileSync(keep, second)
+    const identity = fs.fstatSync(fd, { bigint: true })
+    fs.writeFileSync(fd, bytes)
+    fsyncIfDurable(fd)
+    return { path: file, identity }
   } finally {
-    rmQuiet(aside)
-    rmQuiet(tmp)
+    fs.closeSync(fd)
   }
 }
 
-function linkOrChanged(from: string, to: string, target: string): void {
+function verifyCopy(file: HeldFile, bytes: Buffer): void {
+  if (!stillHeld(file) || !fs.readFileSync(file.path).equals(bytes) || !stillHeld(file)) {
+    throw new Error(`host config copy changed: ${file.path}`)
+  }
+}
+
+function releaseChecked(file: HeldFile, bytes: Buffer, fence: LockFence): void {
+  retryOnSharingViolation(() => {
+    fence.assertOwned()
+    verifyCopy(file, bytes)
+    rmQuiet(file.path) // 清不掉只多留一份已核实的副本
+  })
+}
+
+// 主提交和放回共用：原件无变化，或新的独立冲突件已同步并逐字读回，才可收走链接。
+function reconcileLink(target: string, link: HeldFile, expected: Buffer, fence: LockFence) {
+  if (!stillHeld(link)) throw new HostConfigChangedError(target, true)
+  const bytes = retryOnSharingViolation(() => fs.readFileSync(link.path))
+  if (!stillHeld(link)) throw new HostConfigChangedError(target, true)
+  let keep: HeldFile | null = null
+  if (!bytes.equals(expected)) {
+    keep = writeDurableCopy(ownedName(`${target}.nomi-conflict`), bytes)
+    fsyncDirectoryIfDurable(path.dirname(target))
+    verifyCopy(keep, bytes)
+  }
+  releaseChecked(link, bytes, fence)
+  return keep && { keep, bytes }
+}
+
+function linkOrChanged(from: string, to: string, target: string, committed = false): void {
   try {
     fs.linkSync(from, to)
   } catch (error) {
     const code = (error as NodeJS.ErrnoException)?.code
     // EEXIST：原来没有的文件被宿主建了；ENOENT：原来有的文件被宿主删了。都是「不是我们读到的那一版」。
-    if (code === 'EEXIST' || code === 'ENOENT') throw new HostConfigChangedError(target)
+    if (code === 'EEXIST' || code === 'ENOENT') throw new HostConfigChangedError(target, committed)
     throw error
   }
 }
 
-/**
- * 提交：最后一次比对 → 挂链接 → 换名（这两个系统调用紧挨着）→ 事后核对被换下来的那份与读回的这份。
- * Windows 上撞共享冲突就重来（每次都重新比对）。同一次提交只挂一个链接：它还指着目标就沿用，只重试换名；
- * 目标在两次尝试之间被整份替换（换了文件）才先收走旧链接再挂新的。没换成就把链接收走，收不走就抛。
- */
-function commit(target: string, tmp: string, original: Buffer | null, content: Buffer, fence: LockFence, hooks: AtomicWriteOptions): void {
-  // 闭包里改的状态放进一个对象（TS 不追踪闭包里的赋值）。
-  const state: { aside: string | null; landed: boolean } = { aside: null, landed: false }
+/** 首次提交和放回均在重试时重核目标。挂链至换名之间不插入其他文件操作。 */
+function replaceExisting(target: string, tmp: string, expected: Buffer, fence: LockFence, hooks?: AtomicWriteOptions) {
+  const restoring = hooks === undefined // 只有首次提交接收 AtomicWriteOptions，放回时 C 已落过盘
+  const state: { link?: HeldFile } = {}
   try {
+    return retryOnSharingViolation(() => {
+      hooks?.beforeCommit?.()
+      fence.check()
+      if (!sameBytes(readBytes(target), expected)) throw new HostConfigChangedError(target, restoring)
+      const identity = regularFile(target)
+      if (state.link && (!stillHeld(state.link) || !sameFileIdentity(state.link.identity, identity))) {
+        throw new HostConfigChangedError(target, restoring)
+      }
+      const start = process.hrtime.bigint()
+      if (!state.link) {
+        const prev = ownedName(`${target}.nomi-prev`)
+        linkOrChanged(target, prev, target, restoring)
+        state.link = { path: prev, identity }
+      }
+      renameSyncOnce(tmp, target)
+      return { link: state.link, elapsed: process.hrtime.bigint() - start }
+    })
+  } catch (error) {
+    if (state.link) releaseRedundant(target, state.link, fence)
+    throw error
+  }
+}
+
+function commit(target: string, tmp: string, original: Buffer | null, content: Buffer, fence: LockFence, hooks: AtomicWriteOptions): void {
+  const swapped = original === null ? null : replaceExisting(target, tmp, original, fence, hooks)
+  if (!swapped) {
     retryOnSharingViolation(() => {
       hooks.beforeCommit?.()
       fence.check()
-      if (!sameBytes(readBytes(target), original)) throw new HostConfigChangedError(target)
-      if (original === null) {
-        linkOrChanged(tmp, target, target) // 排他创建：宿主同时建了它就失败
-        state.landed = true
-        return
-      }
-      if (state.aside && !sameFile(state.aside, target)) {
-        removeLink(state.aside)
-        state.aside = null
-      }
-      const windowStart = process.hrtime.bigint()
-      if (!state.aside) {
-        const prev = ownedName(`${target}.nomi-prev`)
-        linkOrChanged(target, prev, target)
-        state.aside = prev
-      }
-      renameSyncOnce(tmp, target)
-      state.landed = true
-      hooks.onCommitWindow?.(process.hrtime.bigint() - windowStart)
+      linkOrChanged(tmp, target, target)
     })
-  } catch (error) {
-    if (state.aside && !state.landed) {
-      // 同一把锁里已经试了两轮；仍收不走（例如只读属性在本运行时下删不掉）就让原错误说话，链接交给下一次写时的锁内清扫。
-      try { removeLink(state.aside) } catch { /* 见上 */ }
-    }
-    throw error
-  } finally {
     rmQuiet(tmp)
   }
-  // 已经换上去了：下面任何失败都不能再走「整段重来」，也一律当作「Nomi 的内容落过盘」（备份留着）。
+  // 此后任何失败均不可重交。两次换名都沿用挂链前的身份，不能从可能已被替换的路径重新认领。
   try {
-    let displaced: Buffer | null = null
-    if (state.aside) {
-      const link: string = state.aside
-      try {
-        displaced = retryOnSharingViolation(() => fs.readFileSync(link))
-      } finally {
-        try { removeLink(link) } catch { /* 已经落盘：收不走留给下一次写时的锁内清扫，不把成功报成失败 */ }
+    if (swapped && original) {
+      hooks.onCommitWindow?.(swapped.elapsed)
+      const conflict = reconcileLink(target, swapped.link, original, fence)
+      if (conflict) {
+        const restore = writeDurableCopy(tmp, conflict.bytes)
+        verifyCopy(restore, conflict.bytes)
+        const second = replaceExisting(target, tmp, content, fence)
+        fsyncDirectoryIfDurable(path.dirname(target))
+        reconcileLink(target, second.link, content, fence)
+        verifyCopy({ path: target, identity: restore.identity }, conflict.bytes)
+        releaseChecked(conflict.keep, conflict.bytes, fence)
+        throw new HostConfigChangedError(target, false)
       }
     }
-    if (displaced !== null && !sameBytes(displaced, original)) {
-      // 比对之后、换名之前宿主写过（原地写）：换下来的就是它，放回去，这次算没写成。
-      putBack(target, displaced, content)
-      throw new HostConfigChangedError(target, false)
-    }
-    // 换名之后宿主立刻又写了：它的内容更新，不动它，如实报。
     if (!sameBytes(readBytes(target), content)) throw new HostConfigChangedError(target, true)
   } catch (error) {
     if (!(error instanceof HostConfigChangedError) && error && typeof error === 'object') (error as { nomiLanded?: boolean }).nomiLanded = true
@@ -417,14 +444,14 @@ function commit(target: string, tmp: string, original: Buffer | null, content: B
 }
 
 /**
- * 宿主配置唯一写盘门。失败一律抛；没提交成功时原文件一个字节都不动（宿主同时写入的内容也不丢）。
+ * 宿主配置唯一写盘门。失败一律抛；已换名但未能放回时保留冲突版本和备份。
  * edit 在锁里、拿着唯一一次读到的原文执行——「写什么」的判断和「写」用的是同一份字节。
  */
 export function atomicWrite(target: string, edit: HostConfigEdit, options: AtomicWriteOptions = {}): AtomicWriteResult {
   assertHostConfigWritable(target)
   fs.mkdirSync(path.dirname(target), { recursive: true })
   return withHostConfigLock(target, (fence) => {
-    sweepLeftovers(target)
+    sweepLeftovers(target, fence)
     const original = readBytes(target)
     const next = edit(original)
     if (next === null) return { written: false, backupPath: null }
@@ -458,23 +485,6 @@ export function parseJsonConfig(original: Buffer | string | null): Record<string
     return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : null
   } catch {
     return null
-  }
-}
-
-export function readJsonConfig(target: string): Record<string, unknown> | null {
-  if (!fs.existsSync(target)) return {}
-  try {
-    return parseJsonConfig(fs.readFileSync(target))
-  } catch {
-    return null
-  }
-}
-
-export function readText(target: string): string {
-  try {
-    return fs.readFileSync(target, 'utf8')
-  } catch {
-    return ''
   }
 }
 

@@ -176,7 +176,7 @@ describe('capabilityCore/rpcServer cancellation propagation (G5)', () => {
     Object.defineProperty(params, MCP_REQUEST_SIGNAL, { value: controller.signal })
     const repository = { read: () => params, readEvents: vi.fn(() => []) }
     const productionRuns = createProductionRunService({ repository: repository as never })
-    const ctx: DispatchContext = { productionRuns, runTask: vi.fn(), makeGateway: vi.fn() }
+    const ctx: DispatchContext = { productionRuns, runTask: vi.fn(), makeGateway: vi.fn(), admitCanvasNodes: null }
     vi.useFakeTimers()
     try {
       const pending = dispatch('production.events', params, ctx)

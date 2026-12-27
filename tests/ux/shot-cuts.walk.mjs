@@ -10,7 +10,7 @@ import path from 'node:path'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { createRequire } from 'node:module'
 import { screenshotSettled } from './_assert.mjs'
-import { canvasFitViewButton } from './_shell.mjs'
+import { canvasFitViewButton, newProjectEntry } from './_shell.mjs'
 import { GROUP_FRAME_HEADER_SELECTOR } from './_groupFrame.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
@@ -66,10 +66,7 @@ await win.evaluate(() => {
 await win.reload()
 await win.waitForLoadState('domcontentloaded')
 await win.waitForTimeout(2200)
-for (const label of ['新建空白项目', '开始一个项目']) {
-  const el = win.locator('button', { hasText: label }).first()
-  if (await el.count()) { await el.click({ timeout: 4000 }).catch(() => {}); break }
-}
+await newProjectEntry(win).click()
 await win.waitForTimeout(2500)
 const genTab = win.locator('button', { hasText: /^生成$/ }).first()
 if (await genTab.count()) await genTab.click({ timeout: 5000 }).catch(() => {})

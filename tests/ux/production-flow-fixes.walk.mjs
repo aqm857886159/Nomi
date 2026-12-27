@@ -43,7 +43,7 @@ const imageModel = modelHandleOf({ vendor: FIXTURE_APIMART_VENDOR, modelId: FIXT
 const videoModel = modelHandleOf({ vendor: FIXTURE_APIMART_VENDOR, modelId: SEEDANCE_2_0.modelKey })
 const imageShot = (n, prompt) => ({ title: `镜${n}`, prompt, taskKind: 'text_to_image', model: imageModel })
 const harborShots = [
-  { ...imageShot(0, '清晨的渔港全景，薄雾'), title: '渔港参考', role: 'anchor', storyboard: { kind: 'scene', carrier: 'visual' } },
+  { ...imageShot(0, '清晨的渔港全景，薄雾'), title: '渔港参考', role: 'anchor', storyboard: { kind: 'scene' } },
   ...['清晨渔港，小船轻晃', '码头上一只猫晒太阳'].map((prompt, index) => ({ title: `镜${index + 1}`, prompt,
     taskKind: 'text_to_video', model: videoModel,
     parameters: { duration: 4, resolution: '480p', generate_audio: false },

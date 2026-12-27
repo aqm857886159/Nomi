@@ -6,7 +6,7 @@ import { settleCapabilityApply } from "../shared/capabilityApplyReply";
 
 vi.mock("electron", async () => {
   const { EventEmitter } = await import("node:events");
-  return { ipcRenderer: Object.assign(new EventEmitter(), { invoke: vi.fn().mockResolvedValue(undefined), send: vi.fn() }), webUtils: {} };
+  return { ipcRenderer: Object.assign(new EventEmitter(), { invoke: vi.fn().mockResolvedValue(undefined), sendSync: vi.fn().mockReturnValue({ ok: true, value: {} }), send: vi.fn() }), webUtils: {} };
 });
 
 describe("task subscriptions in preload", () => {
@@ -104,3 +104,13 @@ describe("capability apply slot in preload", () => {
     expect(readiness()).toEqual([{ ready: true }, { ready: true }]);
   });
 });
+
+it('preserves observed targets and explicit intent across both MCP transports', async () => {
+  const target = { client: 'cursor', revision: 'a'.repeat(64) }
+  runtimeBridge.capability.installMcp({ ...target, intent: 'switch' })
+  runtimeBridge.capability.uninstallMcp({ ...target, intent: 'revoke' })
+  await runtimeBridge.capability.migrateMcpHosts([target])
+  expect(ipcRenderer.sendSync).toHaveBeenCalledWith('nomi:capability:mcp-install', { ...target, intent: 'switch' })
+  expect(ipcRenderer.sendSync).toHaveBeenCalledWith('nomi:capability:mcp-uninstall', { ...target, intent: 'revoke' })
+  expect(ipcRenderer.invoke).toHaveBeenCalledWith('nomi:capability:mcp-migrate', [target])
+})

@@ -74,8 +74,9 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
 }
 
 /** 造一个回 JSON-RPC 错误的 server：锁住协议层错误必须归 handshake-failed。 */
-function rpcErrorServerScript(): string {
+function rpcErrorServerScript(data?: Record<string, string>): string {
   const file = path.join(homeDir, 'rpc-error-server.mjs')
+  const error = { code: -32603, message: 'boom-from-server', data }
   fs.writeFileSync(
     file,
     `import readline from 'node:readline'
@@ -83,7 +84,7 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
   if (!line.trim()) return
   const m = JSON.parse(line)
   if (m.method === 'initialize') {
-    process.stdout.write(JSON.stringify({ jsonrpc:'2.0', id: m.id, error: { code: -32603, message: 'boom-from-server' } }) + '\\n')
+    process.stdout.write(JSON.stringify({ jsonrpc:'2.0', id: m.id, error: ${JSON.stringify(error)} }) + '\\n')
   }
 })
 `,
@@ -223,6 +224,24 @@ if (process.env.NOMI_PARENT_SECRET_TEST !== undefined || process.env.PROBE_FLAG 
     expect(res.reason).toBe('handshake-failed')
   })
 
+  it('程序已启动，读取自己的文件遇到 ENOENT 并退出 1 → handshake-failed', async () => {
+    const script = path.join(homeDir, 'missing-input.mjs')
+    fs.writeFileSync(script, `import fs from 'node:fs'
+const marker = new URL('./started', import.meta.url)
+fs.writeFileSync(marker, 'started')
+try {
+  fs.readFileSync(new URL('./missing-input', import.meta.url))
+} catch (error) {
+  fs.appendFileSync(marker, ':' + error.code)
+  process.exit(1)
+}
+`)
+    writeClaudeEntry(process.execPath, [script])
+    const result = await verifyMcp('claude')
+    expect(fs.readFileSync(path.join(homeDir, 'started'), 'utf8')).toBe('started:ENOENT')
+    expect(result).toMatchObject({ ok: false, reason: 'handshake-failed' })
+  })
+
   // 「server 答完第一帧就崩」：探针会在子进程死后继续回写两帧。平时小包写走同步快路静默无事，
   // 并行负载下这笔写会落进 libuv 异步队列 → 完成时对端已死 → EPIPE 在 stdin 流上异步 emit
   // （2026-08-25 真实现场，确定性复现见 mcpVerify.stdinError.test.ts）。无论哪条路，
@@ -286,7 +305,7 @@ if (process.env.NOMI_PARENT_SECRET_TEST !== undefined || process.env.PROBE_FLAG 
     fs.mkdirSync(path.join(homeDir, '.codex'), { recursive: true })
     fs.writeFileSync(
       path.join(homeDir, '.codex', 'config.toml'),
-      `[mcp_servers.other]\ncommand = "x"\n\n[mcp_servers.nomi]\ncommand = "${process.execPath}"\nargs = ["${script}"]\nstartup_timeout_sec = 60\ntool_timeout_sec = 600\ndefault_tools_approval_mode = "auto"\nenv = { NOMI_MCP_STDIO = "1", NOMI_SETTINGS_DIR = "${homeDir}", ${MCP_CONFIG_VERSION_ENV} = "${MCP_CONFIG_VERSION}", ${MCP_CLIENT_ENV} = "codex", ${MCP_CLIENT_PROOF_ENV} = "${signMcpClient('codex')}" }\n`,
+      `[mcp_servers.other]\ncommand = "x"\n\n[mcp_servers.nomi]\ncommand = ${JSON.stringify(process.execPath)}\nargs = [${JSON.stringify(script)}]\nstartup_timeout_sec = 60\ntool_timeout_sec = 600\ndefault_tools_approval_mode = "auto"\nenv = { NOMI_MCP_STDIO = "1", NOMI_SETTINGS_DIR = ${JSON.stringify(homeDir)}, ${MCP_CONFIG_VERSION_ENV} = "${MCP_CONFIG_VERSION}", ${MCP_CLIENT_ENV} = "codex", ${MCP_CLIENT_PROOF_ENV} = "${signMcpClient('codex')}" }\n`,
     )
     const res = await verifyMcp('codex')
     expect(res.ok).toBe(true)
@@ -318,6 +337,12 @@ if (process.env.NOMI_PARENT_SECRET_TEST !== undefined || process.env.PROBE_FLAG 
     expect(res.ok).toBe(false)
     expect(res.reason).toBe('handshake-failed')
     expect(res.detail).toContain('boom-from-server')
+  })
+
+  it('initialize 错误数据即使包含同一命令的 spawn ENOENT，也只算握手失败', async () => {
+    const script = rpcErrorServerScript({ code: 'ENOENT', path: process.execPath, syscall: `spawn ${process.execPath}` })
+    writeClaudeEntry(process.execPath, [script])
+    expect(await verifyMcp('claude')).toMatchObject({ ok: false, reason: 'handshake-failed' })
   })
 
   it('表征 · 超时（timeout）：server 挂起永不回包时按超时收口并带回 stderr 线索', async () => {

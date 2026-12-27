@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { projectShotNode, projectStoryboardDesign } from './storyboardProjection'
 import type { StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
 import type { GenerationCanvasNode } from '../../../generationCanvas/model/generationCanvasTypes'
-import { ASPECT_EXPLICIT_META_KEY } from '../../../generationCanvas/nodes/aspectExplicit'
+import { ASPECT_EXPLICIT_META_KEY } from '../../../../../electron/shared/canvas/aspectExplicit'
 
 /**
  * 写回节点这一条路（改了分镜表 → 把行投影进已存在的画布节点）与落画布建节点是

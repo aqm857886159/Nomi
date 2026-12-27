@@ -21,6 +21,7 @@ import { hasGenerationOperationProviderReadiness } from "./generationOperationPr
 import { createGenerationOutputMaterializer } from "./generationOutputMaterializer";
 import { createGenerationProviderBootstrap } from "./generationProviderBootstrap";
 import { claimGenerationPlanningIssuer, type IssuedByGenerationDomain } from "./generationPlanningIssue";
+import { createCanvasNodeAdmission, type CanvasNodeAdmission } from "./canvasNodeAdmission";
 import { createGenerationReferenceScopeGuard } from "./generationReferenceScope";
 import { createLiveGenerationRuntime, type LiveGenerationCallCatalog, type LiveGenerationRuntime } from "./liveGenerationRuntime";
 import { createGenerationPlanningHandler, type GenerationOperation, type GenerationOperationStore, type GenerationPlanningHandler, type GenerationPlanningHandlerDependencies } from "./mcpGenerationTools";
@@ -104,6 +105,8 @@ export type GenerationDomain = Readonly<{
   catalog: LiveGenerationRuntime;
   operations: GenerationOperationStore;
   planning: IssuedGenerationPlanning;
+  /** 外部助手直接往画布上建节点：每张卡的模型、档位、方式、参数怎么落。和规划起草一镜走同一扇准入门。 */
+  admitCanvasNodes: CanvasNodeAdmission;
   /** 一个 Run 的提交门面。宿主的后台活（恢复调度、画布单镜、返工）和规划的开拍 / 核对共用这一个造法。 */
   buildSubmission: (input: Readonly<{ projectRoot: string; immutableProjectUuid: string; projectGeneration: number; providers: SubmissionProviders }>) => GenerationSubmission;
 }>;
@@ -267,5 +270,5 @@ export function createGenerationDomain(host: GenerationHostPorts): GenerationDom
     },
   });
 
-  return { catalog, operations, planning: issue(planning), buildSubmission };
+  return { catalog, operations, planning: issue(planning), admitCanvasNodes: createCanvasNodeAdmission(catalog), buildSubmission };
 }

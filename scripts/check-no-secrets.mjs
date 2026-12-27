@@ -4,10 +4,10 @@
 //
 // 为什么：反馈雷达持续产生微信群消息(raw.json/digest)、取钥产生 db_key(welive.yaml)，
 //   都是高敏感隐私。gitignore 只是被动兜底——`git add -f` 能绕过，且**内容级泄露**（把群消息或
-//   db_key 粘进某个 .md/.ts）它根本挡不住。本扫描器是主动门岗(shift-left)，接在两处：
+//   db_key 粘进某个 .md/.ts）它根本挡不住。本扫描器是主动门岗(shift-left)，接在三处：
 //     ① git pre-commit 钩子（scripts/git-hooks.json → scripts/git-hook.mjs）→ 扫 staged，挡提交那一刻
-//     ② gates:contracts 的 check:secrets → 扫全仓 tracked；CI 的 Contracts 每个 PR 都跑，合并前兜底
-//        （2026-10-24 起推送前只跑快检，全仓扫描不在推送前，见 scripts/pre-push-gate-table.mjs 的 CI_ONLY）
+//     ② git pre-push 钩子 → 扫这次要推出去的新提交（内容和说明）。推上去就公开了，所以草稿也一样扫，没有例外。
+//     ③ gates:contracts 的 check:secrets → 扫全仓 tracked；CI 的 Contracts 每个 PR 都跑，合并前兜底
 //   另有 Claude PreToolUse hook（secret-guard.sh）拦 `commit --no-verify` / `add -f` 这两条绕过 ① 的路。
 //   对标 gitleaks/git-secrets 的 defense-in-depth，但轻量自包含、只认 Nomi 的敏感物、零依赖。
 //
@@ -297,47 +297,54 @@ function readStagedBatch(files) {
   return out;
 }
 
+/** 一份文件的路径和这些行（整份内容，或一次改动里新增的行）里有没有不该进仓库的。 */
+function forbiddenContent(f, lines) {
+  const hits = [];
+  let inlineAllows = 0;
+  // 白名单**只**赦免路径黑名单 + 微信类内容规则；凭证规则往下对所有文件生效。
+  // （整体 continue 正是当初漏掉 kie.ai key 的原因，见文件顶部凭证检测那段注释。）
+  const allowed = isAllowed(f);
+  const scanPath = normalizeScanPath(f);
+  if (!allowed) {
+    for (const { re, why } of FORBIDDEN_PATHS) {
+      if (re.test(scanPath)) hits.push({ f, kind: "禁止路径", detail: why });
+    }
+    const content = lines.map(({ text }) => text).join("\n");
+    for (const { name, re } of SECRET_PATTERNS) {
+      const m = content.match(re);
+      if (m) hits.push({ f, kind: "内容命中", detail: `${name}（如 "${m[0].slice(0, 20)}…"）` });
+    }
+  }
+  const perLine = lines.map(({ text }) => findCredentials(text, scanPath));
+  lines.forEach(({ no, text }, i) => {
+    const found = perLine[i];
+    if (!found.length) return;
+    // 行级豁免：标记写在本行；若上一行是「只有标记、自己不含凭证」的注释行，也算标这一行。
+    // 关键：带凭证的行上的标记**不会**顺延到下一行——否则标一行就悄悄赦免了两行，
+    // 又变成范围失控的赦免（本文件的病根就是范围过大的赦免）。
+    const marked =
+      INLINE_ALLOW.test(text) ||
+      (lines[i - 1]?.no === no - 1 && INLINE_ALLOW.test(lines[i - 1].text) && perLine[i - 1].length === 0);
+    if (marked) {
+      inlineAllows += found.length;
+      return;
+    }
+    for (const { name, sample } of found) {
+      hits.push({ f: `${f}:${no}`, kind: "明文凭证", detail: `${name}（${maskSample(sample)}）` });
+    }
+  });
+  return { hits, inlineAllows };
+}
+
 function scan(files, staged) {
   const stagedContents = staged ? readStagedBatch(files) : null;
   const hits = [];
   let inlineAllows = 0;
   for (const f of files) {
-    // 白名单**只**赦免路径黑名单 + 微信类内容规则；凭证规则往下对所有文件生效。
-    // （整体 continue 正是当初漏掉 kie.ai key 的原因，见文件顶部凭证检测那段注释。）
-    const allowed = isAllowed(f);
-    const scanPath = normalizeScanPath(f);
-    if (!allowed) {
-      for (const { re, why } of FORBIDDEN_PATHS) {
-        if (re.test(scanPath)) hits.push({ f, kind: "禁止路径", detail: why });
-      }
-    }
     const content = stagedContents ? (stagedContents.get(f)?.includes("\u0000") ? "" : stagedContents.get(f) ?? "") : readContent(f, staged);
-    if (!content) continue;
-    if (!allowed) {
-      for (const { name, re } of SECRET_PATTERNS) {
-        const m = content.match(re);
-        if (m) hits.push({ f, kind: "内容命中", detail: `${name}（如 "${m[0].slice(0, 20)}…"）` });
-      }
-    }
-    const lines = content.split("\n");
-    const perLine = lines.map((line) => findCredentials(line, scanPath));
-    lines.forEach((line, i) => {
-      const found = perLine[i];
-      if (!found.length) return;
-      // 行级豁免：标记写在本行；若上一行是「只有标记、自己不含凭证」的注释行，也算标这一行。
-      // 关键：带凭证的行上的标记**不会**顺延到下一行——否则标一行就悄悄赦免了两行，
-      // 又变成范围失控的赦免（本文件的病根就是范围过大的赦免）。
-      const marked =
-        INLINE_ALLOW.test(line) ||
-        (INLINE_ALLOW.test(lines[i - 1] ?? "") && perLine[i - 1].length === 0);
-      if (marked) {
-        inlineAllows += found.length;
-        return;
-      }
-      for (const { name, sample } of found) {
-        hits.push({ f: `${f}:${i + 1}`, kind: "明文凭证", detail: `${name}（${maskSample(sample)}）` });
-      }
-    });
+    const found = forbiddenContent(f, content.split("\n").map((text, i) => ({ no: i + 1, text })));
+    hits.push(...found.hits);
+    inlineAllows += found.inlineAllows;
   }
   // 棘轮：豁免标记只减不增（只在全仓模式下判——staged/指定文件模式看不到全量）
   if (scanningAll && inlineAllows > MAX_INLINE_ALLOWS) {
@@ -462,22 +469,46 @@ function privateTodoHits(mode, files) {
   return scanPrivateTodoIds(whole);
 }
 
-/** 这次要新推的提交（任何远端上都还没有的）的说明 → 和新增行走同一条判据。 */
+/** 这次要新推的提交：任何远端上都还没有的。 */
+const NEW_COMMITS = ["HEAD", "--not", "--remotes"];
+const gitText = (args) => execFileSync("git", ["-c", "core.quotePath=false", ...args], { encoding: "utf8", maxBuffer: 1024 * 1024 * 1024 });
+
+/** 新提交的说明 → 和新增行走同一条判据。 */
 function newCommitMessages() {
-  const log = execFileSync("git", ["log", "-z", "--format=%h%n%B", "HEAD", "--not", "--remotes"], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
-  return new Map(log.split("\0").filter(Boolean).map((entry) => {
+  return new Map(gitText(["log", "-z", "--format=%h%n%B", ...NEW_COMMITS]).split("\0").filter(Boolean).map((entry) => {
     const [sha, ...body] = entry.split("\n");
     return [`提交说明 ${sha}`, body.map((text, i) => ({ no: i + 1, text }))];
   }));
+}
+
+/**
+ * 新提交加进来的内容，一笔一笔看：前一笔写进去、后一笔又删掉的，推上去照样谁都读得到。
+ * 合并提交只有手解冲突的那几行是新写的，取 -c 组合差异里两边都没有的行（`++` 开头）；两边带来的内容已经在远端，或在各自那一笔里查过。
+ * git 出错就抛：查不成不当作没有。
+ */
+function newCommitContents() {
+  const flags = ["--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", "--diff-filter=AM", "--format=", ...NEW_COMMITS];
+  const names = gitPaths(["log", "--name-only", "--no-merges", ...flags]).map((name) => name.trim()).filter(Boolean);
+  const added = parseAddedLines(gitText(["log", "-p", "-U0", "--no-merges", ...flags]));
+  const resolved = gitText(["log", "-p", "-c", "-U0", "--merges", ...flags]).split("\n");
+  let file = null;
+  for (const line of resolved) {
+    if (line.startsWith("+++ ")) file = line.slice(4).trim().replace(/^b\//, "");
+    else if (file && line.startsWith("++")) added.set(file, [...(added.get(file) ?? []), { no: 0, text: line.slice(2) }]);
+  }
+  return new Map([...new Set([...names, ...added.keys()])].map((name) => [name, added.get(name) ?? []]));
 }
 
 // ── 主流程 ──
 // 标记会传给钩子底下的整棵进程树，单看它不够：还要是 git 传进来的那两个参数（远端名、地址），别的调用照原样扫文件。
 const hookArgs = process.argv.slice(2);
 if (process.env.NOMI_GIT_HOOK_DISPATCH === "pre-push" && hookArgs.length === 2 && !hookArgs.some((a) => a.startsWith("-"))) {
-  const bad = scanPrivateTodoIds(newCommitMessages());
+  const bad = [
+    ...scanPrivateTodoIds(newCommitMessages()),
+    ...[...newCommitContents()].flatMap(([file, lines]) => forbiddenContent(file, lines).hits),
+  ];
   for (const h of bad) console.error(`  ✗ ${h.f}\n      [${h.kind}] ${h.detail}`);
-  if (bad.length) console.error("  推送拦下：改掉这几条还没推出去的提交说明（git commit --amend，或 reset --soft 后重新提交）。");
+  if (bad.length) console.error("  推送拦下：改掉这几条还没推出去的提交（git commit --amend，或 reset --soft 后重新提交；只在后面加一笔删掉它不行，历史里还读得到）。明文凭证先去厂商后台吊销。");
   process.exit(bad.length ? 1 : 0);
 }
 const args = process.argv.slice(2);

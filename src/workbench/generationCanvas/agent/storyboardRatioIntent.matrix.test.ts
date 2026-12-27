@@ -9,7 +9,7 @@
 import { describe, expect, it } from "vitest";
 
 import { buildAgentModelEntries } from "./availableModels";
-import { buildModelEntryIndex, buildPlannedNodeMeta } from "./plannedNodeMeta";
+import { buildModelEntryIndex, buildPlannedNodeMeta } from "../../../../electron/shared/canvas/plannedNodeMeta";
 import type { ModelOption } from "../../../config/models";
 import { shotModeControls, unsupportedFilmDefaultKeys } from "../../../../electron/shared/storyboard/storyboardShotScope";
 import { patchStoryboardSubject, storyboardSubjectFromCandidate } from "../../../../electron/shared/storyboard/storyboardSubjectAdapter";
@@ -59,8 +59,8 @@ describe("① 落画布：说的比例 = 节点上会发出去的那个键与值
     expect(land(MODELS.zImage, { aspectRatio: "4:3" })).toMatchObject({ size: "4:3" });
   });
 
-  it("这个模式没有这一档：不硬塞，保留档案默认（Z-Image 没有 21:9 → 出厂 1:1；可灵图生视频没有比例 → 不带比例键）", () => {
-    expect(land(MODELS.zImage, { aspect_ratio: "21:9" }).size).toBe("1:1");
+  it("这个模式没有这一档：用同方向最接近的（Z-Image 没有 21:9 → 16:9）；没有画幅可选（可灵图生视频）→ 不带比例键", () => {
+    expect(land(MODELS.zImage, { aspect_ratio: "21:9" }).size).toBe("16:9");
     const kling = land(MODELS.klingImageMode, { aspect_ratio: "16:9" });
     expect(kling).not.toHaveProperty("aspect_ratio");
     expect(kling).not.toHaveProperty("aspectRatio");
@@ -81,18 +81,18 @@ describe("①b 改整片画幅写回已落地的节点（模型没换那条路�
 const shot = (overrides: Partial<PlanShot>): PlanShot => ({ index: 1, durationSec: 0, anchorIds: [], prompt: "海边日出", shotKind: "image", ...overrides });
 const plan = (shots: PlanShot[], aspectRatio?: string): StoryboardPlan => ({ title: "t", anchors: [], shots, ...(aspectRatio ? { aspectRatio } : {}) });
 
-describe("② 批量条「不支持」：只在真的落不下时说", () => {
+describe("② 批量条「不照原样发」：只在真的没有这一档时说", () => {
   const controlsOf = (model: Model) => shotModeControls({ modelKey: model.value, modelVendor: model.vendor, ...(model.modeId ? { modeId: model.modeId } : {}) });
   const MATRIX: Array<[keyof typeof MODELS, string, boolean]> = [
     ["zImage", "16:9", false],          // 以前：比例键叫 size → 报「不支持」，落画布时被丢
     ["agnes21", "16:9", false],
     ["veoRunway", "16:9", false],       // 像素档按比例对上
     ["nanoBananaKie", "16:9", false],
-    ["zImage", "21:9", true],           // 真没有这一档
+    ["zImage", "21:9", true],           // 真没有这一档，发的是 16:9
     ["klingImageMode", "16:9", true],   // 比例跟着首帧走
   ];
   for (const [name, aspect, unsupported] of MATRIX) {
-    it(`${MODELS[name].label} · 整片 ${aspect} → ${unsupported ? "不支持" : "落得下"}`, () => {
+    it(`${MODELS[name].label} · 整片 ${aspect} → ${unsupported ? "发出去的不是它" : "照原样发"}`, () => {
       const target = shot({ modelKey: MODELS[name].value, modelVendor: MODELS[name].vendor });
       expect(unsupportedFilmDefaultKeys(plan([target], aspect), target, controlsOf(MODELS[name])).length > 0).toBe(unsupported);
     });
@@ -133,6 +133,12 @@ describe("③ 文稿方案改一镜：只改点名的，null 删键，比例收�
     const zShot = shot({ shotId: "s1", modelKey: MODELS.zImage.value, modelVendor: "apimart", params: { aspect_ratio: "16:9", resolution: "2K" } });
     expect((patchStoryboardSubject(plan([zShot]), "s1", { parameters: { size: "9:16" } }) as PlanShot).params)
       .toEqual({ aspect_ratio: "9:16", resolution: "2K" });
+  });
+
+  it.each(["aspect_ratio", "aspectRatio", "size"])("画幅写 null（%s）：镜头和参考卡都真收回", (key) => {
+    const own = { modelKey: MODELS.zImage.value, modelVendor: "apimart", params: { aspect_ratio: "9:16", resolution: "2K" } };
+    const value = { ...plan([shot({ shotId: "s1", ...own })]), anchors: [{ id: "a1", kind: "character" as const, carrier: "visual" as const, name: "阿泽", description: "少年", ...own }] };
+    for (const id of ["s1", "a1"]) expect(patchStoryboardSubject(value, id, { parameters: { [key]: null } }).params).toEqual({ resolution: "2K" });
   });
 
   it("起草时宿主已翻成真实键（Z-Image size=16:9）：建方案时收进比例槽，表格与整片默认读得到它", () => {

@@ -1,3 +1,4 @@
+import type { McpInstallRequest, McpRevokeRequest, McpTarget } from "../shared/mcpConnectionContract";
 /**
  * 运行时一族（制作 run / 任务 / 事件 / 能力核 / 技能 / Agent lane）的 preload 桥面。
  *
@@ -130,10 +131,10 @@ export const runtimeBridge = {
   capability: {
     // 「接入 AI 编程助手」卡：读状态/配置 + 一键写入/撤销 ~/.claude.json。
     mcpInfo: () => invokeSync("nomi:capability:mcp-info"),
-    installMcp: (client?: string) => invokeSync("nomi:capability:mcp-install", client),
-    uninstallMcp: (client?: string) => invokeSync("nomi:capability:mcp-uninstall", client),
+    installMcp: (request: McpInstallRequest) => invokeSync("nomi:capability:mcp-install", request),
+    uninstallMcp: (request: McpRevokeRequest) => invokeSync("nomi:capability:mcp-uninstall", request),
     mcpMigrationState: () => ipcRenderer.invoke("nomi:capability:mcp-migration-state"),
-    migrateMcpHosts: (clients: string[]) => ipcRenderer.invoke("nomi:capability:mcp-migrate", clients),
+    migrateMcpHosts: (targets: McpTarget[]) => ipcRenderer.invoke("nomi:capability:mcp-migrate", targets),
     // 自定义 MCP 客户端 profile（方案 A：任意支持 MCP stdio 的工具接入）。
     listCustomMcpProfiles: () => ipcRenderer.invoke("nomi:capability:mcp-custom-profiles"),
     registerCustomMcpProfile: (profile: unknown) => ipcRenderer.invoke("nomi:capability:mcp-custom-profile-register", profile),

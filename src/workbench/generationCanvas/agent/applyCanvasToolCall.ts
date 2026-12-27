@@ -1,6 +1,7 @@
 import { hasRealCharacterReferences, normalizeStoryboardAnchorDefaults, validateAnchorModelFit } from './storyboardAnchorPolicy'
 import { getUndoJournalGeneration } from '../events/canvasPatchHistory'
 import { captureCurrentProjectCanvasReadSurfaceBinding } from '../../project/projectCanvasReadSurface'
+import { inputIssuesRefusal } from '../../../../electron/shared/agentLane/toolInputIssues'
 import { SurfacePortWireError } from '../../../../electron/shared/surfacePortBinding'
 import type {
   GenerationCanvasEdgeMode,
@@ -13,24 +14,25 @@ import {
   type CreateGenerationNodeToolInput,
 } from './generationCanvasTools'
 import { listAvailableModelsForAgent } from './availableModels'
-import { plannedNameOrRefuse, plannedVariantOrRefuse, planModelNameResolver, resolvePlanModelNames } from './planModelNames'
+import { planModelNameResolver, resolvePlanModelNames, shotSettingsCheck } from './planModelNames'
 import { isAgentConfigurableModel } from '../../../../electron/shared/agentCapabilities/availableModels'
 import { getVendorPreference } from '../../api/vendorPreferenceApi'
-import { buildModelEntryIndex, plannedNodeMetaOf } from './plannedNodeMeta'
+import { buildModelEntryIndex, plannedNodeMetaOf } from '../../../../electron/shared/canvas/plannedNodeMeta'
 import { indexMaterializedNodes, materializationKey, readNodeInputStamp } from './materializationStamp'
 import { withCanvasGestureContext, type CanvasGestureContext } from '../events/canvasGestureContext'
 import { layoutPlannedNodes, layoutStoryboardNodes } from './trajectoryLayout'
 import { resolveNodeVisualSize } from '../nodes/nodeSizing'
 import { placeBlockInVisibleArea } from '../store/canvasVisibleArea'
 import { parseStoryboardPlan } from './storyboardPlanSchema'
-import { withDefaultStoryboardAspect, type StoryboardPlan } from './storyboardPlan'
-import { selectPrimaryAspect } from '../../timeline/composition'
+import type { StoryboardPlan } from './storyboardPlan'
+import { withDefaultStoryboardAspect } from './storyboardShotScope'
 import { storyboardPlanIssues } from '../../creation/storyboard/storyboardDesignSchema'
 import type { StagingSpec, StagingCharacterSpec } from '../nodes/director/agent/stagingBuilder'
 import type { CameraMoveSpec } from '../nodes/director/agent/cameraMoveBuilder'
 import type { LegacySceneTemplate, ScenePropPlacement } from '../nodes/director/migration/legacySceneBuilders'
 import type { CameraSpeed } from '../nodes/director/agent/cameraMoveVocab'
 import { useWorkbenchStore } from '../../workbenchStore'
+import { defaultAspectOfWrittenPlan } from '../../workbenchDocumentSlice'
 import { assertTurnCanWrite } from '../../ai/agentTurnLifecycle'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { promptPatch } from '../store/canvasAutoReference'
@@ -230,7 +232,7 @@ export function parseCameraMoveSpec(record: Record<string, unknown>): {
  */
 function throwIfPlanNotWritable(plan: StoryboardPlan): void {
   const issues = storyboardPlanIssues(plan)
-  if (issues.length) throw new SurfacePortWireError({ code: 'capability_input_invalid', fields: issues.map((issue) => `${issue.path} ${issue.problem}`).join('; ') })
+  if (issues.length) throw inputIssuesRefusal(issues.map(({ path, problem }) => ({ path, kind: 'invalid', note: problem })))
 }
 
 export async function applyCanvasToolCall(
@@ -291,10 +293,11 @@ export async function applyCanvasToolCall(
     const input = record as StoryboardPatchShotsInput
     const seen = targetDesign.plan
     let preview = previewStoryboardPatchShots(seen, input)
-    const withModelNames = await planModelNameResolver(preview.nextPlan, seen)
+    const [withModelNames, checkSettings] = await Promise.all([planModelNameResolver(preview.nextPlan, seen), shotSettingsCheck(input.patch)])
     const updatedDesign = inCtx(() => store.editStoryboardPlan({ documentId: targetDocumentId, designId: targetDesign.id, syncSource: true }, (latest) => {
       const now = previewStoryboardPatchShots(latest, input, seen)
       const nextPlan = withModelNames(now.nextPlan, latest)
+      checkSettings(nextPlan, now.changedShotIndexes)
       preview = { ...now, nextPlan }
       return nextPlan
     }))
@@ -343,7 +346,7 @@ export async function applyCanvasToolCall(
         message: '目标原稿已不存在，未应用迟到的规划结果。',
       } satisfies StoryboardPlanApplicationResult
     }
-    const planToStore = storyboardId ? plan : withDefaultStoryboardAspect(plan, selectPrimaryAspect(store))
+    const planToStore = storyboardId ? plan : withDefaultStoryboardAspect(plan, defaultAspectOfWrittenPlan(store, targetDocumentId))
     const design = inCtx(() => store.setStoryboardPlan(planToStore, targetDocumentId, storyboardId, true, storyboardId ? false : 'agent'))
     if (!design) {
       throwIfPlanNotWritable(plan)
@@ -359,22 +362,16 @@ export async function applyCanvasToolCall(
       documentId: targetDocumentId,
       storyboardDesignId: design.id,
       anchorIssues: validateAnchorModelFit(plan),
-      message: `已生成分镜方案「${plan.title || '未命名'}」：${plan.anchors.length} 个锚 · ${plan.shots.length} 个镜头，已存进创作页左栏原稿下的方案列表，**没有替用户打开**——请在回话里告诉用户到那里点开审阅/修改，之后在行内或底部批量生成。${validateAnchorModelFit(plan).map(issue => issue.correction).join('\n')}`,
+      message: `已生成分镜方案「${plan.title || '未命名'}」：${plan.anchors.length} 个锚 · ${plan.shots.length} 个镜头，在创作页左栏原稿下面，可逐镜审阅、修改，再在行内或底部批量生成。${validateAnchorModelFit(plan).map(issue => issue.correction).join('\n')}`,
     } satisfies StoryboardPlanApplicationResult
   }
 
   if (operation === 'create_canvas_nodes') {
     const nodes = Array.isArray(record.nodes) ? record.nodes : []
-    // Resolve every public model name before the first mutation. Internal storyboard
-    // materialization already carries catalog keys and uses the same metadata builder.
-    const needsModels = nodes.some(node => typeof node?.model === 'string' || typeof node?.modelKey === 'string')
+    // 进到这里的节点只来自分镜落地（带目录里的 modelKey）和手艺产物（不带模型）。外部助手说的模型名在主进程
+    // `canvasNodeAdmission` 就认成了标准身份，不从这里走。
+    const needsModels = nodes.some(node => typeof node?.modelKey === 'string')
     const models = needsModels ? await listAvailableModelsForAgent() : []
-    const requested = nodes.map((node, index) => {
-      if (typeof node?.model !== 'string') return node
-      const identity = plannedNameOrRefuse(models.filter(isAgentConfigurableModel), node.model, undefined, `nodes.${index}.model`)
-      const variantId = plannedVariantOrRefuse(models, { modelKey: identity.modelKey, modelVendor: identity.vendor, variantId: node.variantId }, `nodes.${index}.variantId`)
-      return { ...node, ...identity, ...(node.modeId && { modeId: node.modeId }), ...(variantId && { variantId }) }
-    })
     const entryByKey = buildModelEntryIndex(models, needsModels ? (await getVendorPreference()).orderedVendorKeys : [])
     if (assertTargetCurrent) await assertTargetCurrent()
     assertWritable()
@@ -386,7 +383,7 @@ export async function applyCanvasToolCall(
     const reusedByClientId: Record<string, string> = {}
     const requestedAnchorCount = typeof record.anchorCount === 'number' ? record.anchorCount : null
     let retainedAnchorCount = 0
-    const incoming = requested.filter((raw, index) => {
+    const incoming = nodes.filter((raw, index) => {
       const stamp = readNodeInputStamp(raw)
       const existingNodeId = stamp ? stampIndex.get(materializationKey(stamp)) : undefined
       if (stamp && existingNodeId) {
