@@ -265,6 +265,7 @@ export function defaultCatalogState(): PersistedCatalogState {
   } as unknown as PersistedCatalogState;
 }
 
+/** 产品从 readOnlyStatusForOutcome 拿同一份状态。 @internal 只给测试用 */
 export function modelCatalogReadOnlyStatus(): ModelCatalogReadOnlyStatus | null {
   return readOnlyStatusForOutcome(readCatalogFile());
 }

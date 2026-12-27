@@ -608,8 +608,6 @@ export function exportModelCatalogPackage(): packages.CatalogPackage {
  * 的整体，单条 upsert 立即落盘才会产生中途半截态。把写盘收敛到唯一 choke point（事务边界），
  * 这类 bug 整类消失，而不是逐 upsert 补偿。`apply*` 纯函数与单条公开 upsert 共用（无第二份逻辑）。
  */
-export type { CatalogImportConflict, CatalogImportResult } from "./catalogPackageFormat";
-
 export function importModelCatalogPackage(payload: unknown, options?: { conflictPolicy?: "keep" | "replace" }): packages.CatalogImportResult {
   // 比 zod 早一步说人话：包版本比这个应用新时，zod 只会吐一句「Invalid literal value」，
   // 而用户需要知道的是「这份是更新版本的 Nomi 导出的，请升级后再导入」。
