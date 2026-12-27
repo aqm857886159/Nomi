@@ -19,7 +19,6 @@
     "kind": "not-context-related",
     "evidence": "纯指针手势与 React 节点顺序问题，与上下文无关"
   },
-  "rootCauseContract": "docs/fixes/2026-12-16-timeline-drag-stuck.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "src/workbench/timeline/kernel/timelineKernel.insertInOrder.test.ts"

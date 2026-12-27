@@ -10,7 +10,6 @@
   "fullWalkJourneys": [],
   "status": "fixed",
   "manualReview": "reviewed",
-  "rootCauseContract": "docs/fixes/2026-12-21-self-check-back-navigation.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "src/ui/onboarding/onboardingDrawerExitContract.test.ts"

@@ -36,5 +36,5 @@
     "src/ui/onboarding/onboardingAuth.ts"
   ],
   "since": "2026-12-13",
-  "notes": "Arch Wave W0-B：字面量列表 VENDOR_AUTH_TYPES 保留在 electron/shared/contracts/modelAccessCapabilities.ts 供 R5.1 / model-access-journeys 清点；跨 electron/ 与 src/ 的类型、守卫、规整与按协议默认推导统一经 electron/shared/catalog/vendorAuth.ts 导出，ESLint 规则 model-facts-single-source 禁止外部重复声明认证字面量联合或数组。"
+  "notes": "Arch Wave W0-B：字面量列表 VENDOR_AUTH_TYPES 保留在 electron/shared/contracts/modelAccessCapabilities.ts 供 R5.1 清点；跨 electron/ 与 src/ 的类型、守卫、规整与按协议默认推导统一经 electron/shared/catalog/vendorAuth.ts 导出，ESLint 规则 model-facts-single-source 禁止外部重复声明认证字面量联合或数组。"
 }

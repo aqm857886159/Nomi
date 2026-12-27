@@ -34,7 +34,6 @@
     "tests/ux/_paidRun.mjs",
     "tests/ux/core-smoke/run.mjs",
     "tests/ux/agent-runtime-provider.walk.mjs",
-    "tests/ux/agent-spend-r30.mjs",
     "tests/ux/core-a-storyboard.paid.mjs"
   ],
   "since": "2026-09-26",

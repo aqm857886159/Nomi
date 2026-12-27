@@ -17,7 +17,6 @@
   "completionCommits": [
     "36b64cf6f"
   ],
-  "rootCauseContract": "docs/fixes/2026-10-06-director-character-label-overlap.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "src/workbench/generationCanvas/nodes/director/scene/character/characterLabel.test.ts"
