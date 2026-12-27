@@ -1,7 +1,7 @@
 // 只按一页自己的内容（pages.mjs 的 ownContentOf）记哈希；共用样式、页头与页脚不决定单页更新时间。
 // 生成产物与 page-dates.json 不再入库（#434）：
 //   · 完整 git 仓库：按页面所属源码路径推导每页最后修改提交日（未改到的页面保持历史提交日）；
-//   · 浅克隆 / 无完整历史（如 Cloudflare Workers Builds `--depth 1 --no-tags`、`WORKERS_CI=1`）：
+//   · Workers 的浅克隆在部署前补到上一次已发布的记录。本地离线预览缺少历史时，
 //     优雅回落到已入库源码自带的核对/发布日期（模型资料卡 checkedAt、分镜课 publishedAt、价格核对日、更新日志最新发版日等），
 //     其余页取 HEAD 提交日（同提交确定性输出，不依赖墙上时间、不调用 git tag）。
 import { execFileSync } from 'node:child_process'
@@ -160,14 +160,47 @@ export function parseGitDateLog(raw) {
   return pathDates
 }
 
-/** 读取 git 源码提交日；浅克隆（--depth 1）或非 git 仓库自动跳过全历史扫描，返回 headDate 供确定性回落。 */
-export function readGitSourceDates(repoRoot = root) {
-  const runGit = (args) => execFileSync('git', ['-c', 'core.quotePath=false', ...args], {
+// 只在部署准备这一步允许补历史。2026-12-26 是迁出前的检索下界，包含旧表 0870e161c0。
+// 页面日期只取文件中的实际值和源码提交日，永远不拿检索下界给页面定日。
+const LEGACY_DATES = 'marketing/data/page-dates.json'
+const HISTORY_SINCE = '2026-12-26T00:00:00Z'
+
+function gitReader(repoRoot) {
+  return (args) => execFileSync('git', ['-c', 'core.quotePath=false', ...args], {
     cwd: repoRoot,
+    env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
     encoding: 'utf8',
+    timeout: 60_000,
     maxBuffer: 64 * 1024 * 1024,
     stdio: ['ignore', 'pipe', 'pipe'],
   }).trim()
+}
+
+// 首父线才是发布顺序；同一批合并的其他分支可能还留着更老的日期表。
+const lastPublished = (git) => git(['log', '--first-parent', '-1', '--format=%H', '--diff-filter=AM', '--', LEGACY_DATES])
+
+export function prepareSiteHistory(repoRoot = root, env = process.env) {
+  if (env.WORKERS_CI !== '1') return
+  const git = gitReader(repoRoot)
+  if (git(['rev-parse', '--is-shallow-repository']) !== 'true' || lastPublished(git)) return
+
+  // 模拟部署可能在浅克隆上另有本地 overlay，只补实际检出的祖先，不跟随可能已经推进的远端分支。
+  const boundary = git(['rev-list', '--first-parent', '--max-parents=0', 'HEAD'])
+  try {
+    git(['fetch', '--no-tags', '--no-write-fetch-head', '--no-recurse-submodules', '--filter=blob:none',
+      '--shallow-since=' + HISTORY_SINCE, '--refmap=', 'origin', boundary])
+    if (lastPublished(git)) return
+  } catch {
+    // 不把原始 git 错误或带鉴权信息的远端地址写进构建日志。
+  }
+  throw new Error('部署缺少官网迁移前的页面日期，请让构建机读取当前版本的 Git 历史后重试。')
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) prepareSiteHistory()
+
+/** 读取已检出的源码提交日。普通工作树与本机预览不补取历史，也不读上轮构建留下的页面日期。 */
+export function readGitSourceDates(repoRoot = root) {
+  const runGit = gitReader(repoRoot)
   let headDate = null
   let shallow
   try {
@@ -177,28 +210,25 @@ export function readGitSourceDates(repoRoot = root) {
   } catch {
     return { shallow: true, headDate: null, pathDates: new Map() }
   }
-  if (shallow) return { shallow: true, headDate, pathDates: new Map() }
-  // 迁出 Git 时保留旧页面最后公布的日期。仅从提交历史读取，永远不读当前目录里上次构建留下的文件。
-  // --full-history -m 包含合并时才定下的内容，-1 在同一次合并可能输出两行同一提交。
-  const legacy = 'marketing/data/page-dates.json'
-  const last = runGit(['log', '--full-history', '-m', '-1', '--format=%H', '--diff-filter=AM', '--', legacy]).split(/\r?\n/)[0]
-  const previousDates = last ? JSON.parse(runGit(['show', `${last}:${legacy}`])) : {}
+  const last = lastPublished(runGit)
+  if (shallow && !last) return { shallow: true, headDate, pathDates: new Map() }
+  const previousDates = last ? JSON.parse(runGit(['show', last + ':' + LEGACY_DATES])) : {}
   const existingRoots = GIT_DATE_SOURCE_ROOTS.filter((rel) => fs.existsSync(path.join(repoRoot, rel)))
-  const raw = existingRoots.length ? runGit(['log', '--format=%x00%cs', '--name-only', '--', ...existingRoots]) : ''
-  return { shallow: false, headDate, pathDates: parseGitDateLog(raw), previousDates }
+  const raw = existingRoots.length ? runGit(['log', '--first-parent', '--no-renames', '--format=%x00%cs', '--name-only', '--', ...existingRoots]) : ''
+  return { shallow, headDate, pathDates: parseGitDateLog(raw), previousDates }
 }
 
 /**
  * 为所有路由推导确定性 lastmod（YYYY-MM-DD）：
- *   · 完整仓库：取所属源码路径在 git 历史中的最新提交日；
- *   · 浅克隆（如 Cloudflare Workers Builds `WORKERS_CI=1`）：取源码内嵌日期，缺省取 HEAD 提交日（无 git 时退回 fallbackDate）。
+ *   · 有已发布基线：取所属源码路径在首父历史中的最新提交日；
+ *   · 缺历史的本地预览：取源码内嵌日期，缺省取 HEAD 提交日（无 git 时退回 fallbackDate）。
  */
 export function derivePageDates({ routes, repoRoot = root, fallbackDate, gitInfo = readGitSourceDates(repoRoot) }) {
   const releaseDate = latestCommittedReleaseDate(repoRoot)
   const dates = {}
   for (const route of routes) {
     let best = null
-    if (!gitInfo.shallow && gitInfo.pathDates?.size) {
+    if (gitInfo.pathDates?.size) {
       for (const rel of sourcePathsForRoute(route, repoRoot)) {
         const date = gitInfo.pathDates.get(rel)
         if (date && (!best || date > best)) best = date
