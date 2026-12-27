@@ -296,7 +296,7 @@ const narrowProject = timelineProject(NARROW, (projectRoot) => {
   return {
     ...content,
     storyboardDesignsByDocumentId: Object.fromEntries(Object.entries(content.storyboardDesignsByDocumentId).map(([id, designs]) => [id, designs.map((design) => ({ ...design, plan: { ...design.plan, shots: design.plan.shots.slice(0, NUMBERED) } }))])),
-    nodes: content.nodes.map((node, index) => ({ ...node, ...(index >= NUMBERED ? { title: LONG_NAME, meta: { videoWidth: 640, videoHeight: 360 } } : {}), ...(index === 1 || index === 3 ? { status: 'error', error: REFUSED } : {}) })),
+    nodes: content.nodes.map((node, index) => ({ ...node, ...(index >= NUMBERED ? { title: LONG_NAME } : {}), ...(index === 1 || index === 3 ? { status: 'error', error: REFUSED } : {}) })),
   }
 }, [], { width: 1440, height: 900 })
 

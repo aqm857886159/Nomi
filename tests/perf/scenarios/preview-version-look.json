@@ -20,11 +20,11 @@
   "budgetBasis": "人对「点了有反应」的感知阈值约 100ms（RAIL / Nielsen）；仓库默认预算「操作到可见反馈 ≤100ms」（docs/engineering/perf-scenarios.md）",
   "group": "⑩ 预览播放",
   "baseline": {
-    "median": 30.3,
-    "p95": 37,
+    "median": 47.1,
+    "p95": 48.1,
     "runs": 5,
-    "machine": "darwin arm64 Apple M5 x10 / 24GB",
+    "machine": "darwin arm64 Apple M5 x10 / 16GB",
     "date": "2026-12-27",
-    "commit": "228f6953a9"
+    "commit": "dacd5061ab"
   }
 }
