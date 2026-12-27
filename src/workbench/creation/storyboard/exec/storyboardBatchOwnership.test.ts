@@ -275,7 +275,7 @@ it('B6: a previously completed shot explicitly checked on the first card still r
 import { createStoryboardActionGuard } from './storyboardActionGuard'
 it.each(['user', 'agent'] as const)('B6: %s uses the same ownership filter for a changed-price second card', async initiator => {
   const current = plan(); current.shots.push({ ...current.shots[0], index: 3, shotId: 'shot-3' }); seed(current)
-  const guard = createStoryboardActionGuard({ plan: current, designId: 'design', shotIds: current.shots.map(s => s.shotId!), readPlan: async () => readCurrentPlan(), writePlan: next => useWorkbenchStore.getState().setStoryboardPlan(next, 'doc', 'design') })
+  const guard = createStoryboardActionGuard({ plan: current, designId: 'design', shotIds: current.shots.map(s => s.shotId!), readPlan: async () => readCurrentPlan(), editPlan: edit => useWorkbenchStore.getState().editStoryboardPlan({ documentId: 'doc', designId: 'design' }, edit)?.plan ?? null })
   const release = holdAnchors(), onConsented = vi.fn()
   const batch = runStoryboardBatch({ initiator, documentId: 'doc', designId: 'design', plan: current, actionGuard: guard, assertCurrent: () => guard.assertCurrent(), assertAuthorCurrent: guard.assertAuthorCurrent }, rowsOf(current), undefined, onConsented)
   await vi.waitFor(() => expect(calls.execute).toHaveBeenCalledTimes(1))

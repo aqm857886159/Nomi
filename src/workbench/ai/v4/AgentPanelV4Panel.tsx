@@ -23,7 +23,7 @@ import type { LaneLegacyFacts } from '../../../../electron/shared/agentLane/lane
 import { useTranslation } from 'react-i18next'
 import { cn } from '../../../utils/cn'
 import { AgentPanelV4Composer, type AgentPanelV4ComposerProps } from './AgentPanelV4Composer'
-import { V4ContextRing } from './AgentPanelV4Context'
+import { V4ContextRing, V4Tidied } from './AgentPanelV4Context'
 import { V4InterventionSlot, V4Queue, type V4InterventionHandlers } from './AgentPanelV4Cards'
 import type { RejectFollowUpState } from './AgentPanelV4SlotShell'
 import { V4AssistantMessage, V4Thinking, V4UserBubble } from './AgentPanelV4Message'
@@ -113,6 +113,8 @@ export type AgentPanelV4PanelProps = {
   queue?: readonly QueueRowData[]
   queueHint?: string
   context: ContextUsage
+  /** 用量圈里「现在整理」那一栏的动作；不给就不画（样品、旧对话）。 */
+  tidy?: { busy?: boolean; disabled?: boolean; onTidy: (remember: string) => void }
   composer?: Omit<AgentPanelV4ComposerProps, 'panelHeight' | 'onEmptyEnter'> & {
     permission?: PermissionTier
     chips?: readonly V4ComposerReference[]
@@ -183,6 +185,7 @@ function V4FlowRowImpl({
       />
     )
   }
+  if (item.kind === 'tidied') return <V4Tidied label={labels.tidy.done} text={item.text} />
   if (item.kind === 'thinking') return <V4Thinking label={item.label} meta={item.meta} text={item.text} streaming={item.streaming} />
   if (item.kind === 'tool') {
     return (
@@ -251,6 +254,7 @@ export function AgentPanelV4Panel({
   queue,
   queueHint,
   context,
+  tidy,
   composer,
   width = 390,
   height = 620,
@@ -488,6 +492,7 @@ export function AgentPanelV4Panel({
     followLatest()
     onComposerSubmit?.(choice)
   }, [followLatest, onComposerSubmit])
+  const contextRing = <V4ContextRing usage={context} labels={labels.context} ringOnly={Boolean(card)} {...(tidy ? { tidy: { ...tidy, labels: labels.tidy } } : {})} />
   return (
     <SpendOfferRowsContext.Provider value={spendOfferRows}>
       <section
@@ -598,7 +603,7 @@ export function AgentPanelV4Panel({
         <div className={cn('flex shrink-0 flex-col px-2 pb-2.5', errorBanner ? 'gap-1.5' : 'gap-1', !slot && !rejectFollowUp && !queue?.length && 'pt-1.5', card && 'px-2.5')}>
           {card ? null : (
           <div className="flex items-center justify-end px-1 empty:hidden">
-            <V4ContextRing usage={context} labels={labels.context} />
+            {contextRing}
           </div>
           )}
           {errorBanner}
@@ -619,7 +624,7 @@ export function AgentPanelV4Panel({
                   <NomiAgentFace pose={personaFace} size={40} className="[&_[data-nomi-agent-body]]:shadow-none" ringProps={{ 'data-v4-header-progress': true }} />
                 </span>
               ),
-              ring: <V4ContextRing usage={context} labels={labels.context} ringOnly />,
+              ring: contextRing,
             }}
           />
         </div>

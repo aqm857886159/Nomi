@@ -118,6 +118,7 @@ export async function openLaneWorkspace(
         pending: undefined,
         awaitingDecisionToolCallIds: undefined,
         retry: undefined,
+        compacting: undefined,
         queues: [],
       },
     };

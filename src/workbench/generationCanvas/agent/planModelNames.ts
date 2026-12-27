@@ -18,6 +18,10 @@ export function plannedNameOrRefuse(models: Parameters<typeof plannedNodeIdentit
   }
 }
 
+const identityOf = (ref: PlanModelChoice) => JSON.stringify([ref.modelKey ?? '', ref.modelVendor ?? '', ref.variantId ?? ''])
+const refs = (value?: StoryboardPlan): PlanModelChoice[] => [...(value?.anchors ?? []), ...(value?.shots ?? []), ...(value?.shots.map((shot) => shot.keyframe) ?? [])]
+  .filter((ref): ref is NonNullable<typeof ref> => Boolean(ref?.modelKey || ref?.variantId))
+
 /** 写来的档位换成这个模型自己的那个 id；没有这一档（或没点模型）就退回并列出有哪几档——落地时认不出的档位会按默认档发。 */
 export function plannedVariantOrRefuse(models: readonly AgentModelEntry[], choice: PlanModelChoice, field: string): string | undefined {
   if (!choice.variantId) return undefined
@@ -34,14 +38,22 @@ export function plannedVariantOrRefuse(models: readonly AgentModelEntry[], choic
 /**
  * Agent 新写进方案的模型名和档位换成目录里的标准身份；认不出的整份退回（字段位置 + 可选的几个）。
  * 原稿里已有的（用户选过、现在停用了）照旧留着。
+ *
+ * 查目录要等，换名字不用等：这里先把目录查回来，交出一个当场换的函数，落盘那一下拿最新那份方案去换。
+ * 「查完再整份写回」会把等待期间他改的字冲掉。`plan` = 按等待前那份算出来的结果，只用来判断要不要查目录。
  */
+export async function planModelNameResolver(plan: StoryboardPlan, previous?: StoryboardPlan): Promise<<P extends StoryboardPlan>(next: P, latest?: StoryboardPlan) => P> {
+  const before = refs(previous).map(identityOf)
+  const models = refs(plan).every((ref) => before.includes(identityOf(ref))) ? [] : await listAvailableModelsForAgent()
+  return (next, latest) => withCatalogNames(next, new Set([...before, ...refs(latest).map(identityOf)]), models)
+}
+
 export async function resolvePlanModelNames(plan: StoryboardPlan, previous?: StoryboardPlan): Promise<StoryboardPlan> {
-  const identityOf = (ref: PlanModelChoice) => JSON.stringify([ref.modelKey ?? '', ref.modelVendor ?? '', ref.variantId ?? ''])
-  const refs = (value?: StoryboardPlan): PlanModelChoice[] => [...(value?.anchors ?? []), ...(value?.shots ?? []), ...(value?.shots.map((shot) => shot.keyframe) ?? [])]
-    .filter((ref): ref is NonNullable<typeof ref> => Boolean(ref?.modelKey || ref?.variantId))
-  const kept = new Set(refs(previous).map(identityOf))
+  return (await planModelNameResolver(plan, previous))(plan)
+}
+
+function withCatalogNames<P extends StoryboardPlan>(plan: P, kept: ReadonlySet<string>, models: readonly AgentModelEntry[]): P {
   if (refs(plan).every((ref) => kept.has(identityOf(ref)))) return plan
-  const models = await listAvailableModelsForAgent()
   const named = <T extends PlanModelChoice>(ref: T, path: string): T => {
     // 只写了模型 id、没说哪家，id 本身一字不差：留着「没点名哪家」，发送时按用户的供应商顺序挑。
     if (!ref.modelKey || (!ref.modelVendor && models.some((model) => model.modelId === ref.modelKey))) return ref

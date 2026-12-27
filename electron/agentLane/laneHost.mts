@@ -1,4 +1,4 @@
-// Agent lane · 主进程宿主生命周期与命令装配（`pi-agent-core@1.7.0` `Agent` + `pi-coding-agent@1.7.0` `SessionManager` v3）
+// Agent lane · 主进程宿主生命周期与命令装配（一轮话怎么跑见 `laneHostDrive.mts`）
 import { randomUUID } from 'node:crypto';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import {
@@ -9,7 +9,7 @@ import {
   type JsonValue,
 } from '@earendil-works/pi-ai';
 import { awaitWithAbortSignal, createLaneInputAdmission } from './laneInputAdmission.mjs';
-import { laneThinkingLevel, savedThinkingLevel } from './laneThinkingStart.mjs';
+import { laneThinkingLevel, noteThinkingChoice, savedThinkingLevel } from './laneThinkingStart.mjs';
 import { originalLaneEntry, precedingLaneInput, resolveLaneReplay } from './laneOriginalInput.mjs';
 import { withRestoredTemplate } from './laneInputIntent.mjs';
 import { openLaneHistoryPage } from './laneHistoryPage.mjs';
@@ -24,7 +24,7 @@ import { createLaneToolInputBoundary } from './laneToolInputBoundary.mjs';
 import { ASK_USER_VERB_NAME } from '../shared/agentCapabilities/askUser.js';
 import { laneCompactionSettings } from './laneContextBudget.mjs';
 import { formatLaneModelIndex, withResolvedLaneAvailableModels } from './laneModelContext.js';
-import { draftInputFromMessage, isLaneInputMessage } from '../shared/agentLane/laneInputMessage.js';
+import { draftInputFromMessage, isLaneInputMessage, laneInputMessage } from '../shared/agentLane/laneInputMessage.js';
 import { createNomiProvider } from './laneModelProvider.mjs';
 import { LANE_STREAM_WATCHDOG } from './laneProviderGuard.mjs';
 import type {
@@ -36,7 +36,6 @@ import {
   LANE_APPROVAL_NOTE_TYPE,
   LANE_UI_NOTE_PREFIX,
   laneNoteEntersModelContext,
-  type LaneCancelQueuedResult,
   type LaneCommand,
   type LaneCommandOutcome,
   type LaneHandle,
@@ -57,8 +56,6 @@ import {
   createLaneHostDrive,
   interruptedToolCalls,
   type LaneOrderObservation,
-  type LiveLaneOperation,
-  type QueuedMessageRecord,
 } from './laneHostDrive.mjs';
 
 export type { LaneOrderObservation };
@@ -116,7 +113,7 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
         availableModels: () => {
           const explicit = snapshot.transcript.flatMap((entry) =>
             entry.type === 'message' && isLaneInputMessage(entry.message)
-              ? [entry.message.context.availableModels]
+              ? [entry.message.details.availableModels]
               : []).at(-1);
           return explicit ?? options.availableModels?.() ?? [];
         },
@@ -240,29 +237,19 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
       closingForRun = composeClosing();
       return { prompt: promptForRun, closing: closingForRun };
     };
-    const systemPrompt = promptForRun;
 
     const compactionSettings = laneCompactionSettings(model.contextWindow);
 
-    const pendingSteer: QueuedMessageRecord[] = [];
-    const pendingFollowUp: QueuedMessageRecord[] = [];
-    const consumedQueueIds = new Set<string>();
     const deferredCustomNotes: Array<{ entryId: string; customType: string; data?: JsonValue }> = [];
     let closed = false;
-    let readLiveOperation: () => LiveLaneOperation | null = () => null;
+    let drive: ReturnType<typeof createLaneHostDrive> | undefined;
 
     const buildSnapshot = (): LaneSnapshot => {
-      const liveOp = readLiveOperation();
+      const liveOp = drive?.getLiveOperation();
       const queues: LaneQueueItem[] = [
-        ...pendingSteer.map((item) => ({
+        ...(drive?.queued() ?? []).map((item) => ({
           entryId: item.entryId,
-          kind: 'steer' as const,
-          type: 'message' as const,
-          message: item.message,
-        })),
-        ...pendingFollowUp.map((item) => ({
-          entryId: item.entryId,
-          kind: 'followUp' as const,
+          kind: item.kind,
           type: 'message' as const,
           message: item.message,
         })),
@@ -277,13 +264,14 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
       const operation: LaneOperationSnapshot | null = liveOp
         ? {
             id: liveOp.id,
-            kind: 'run',
+            kind: liveOp.kind,
             startedAt: liveOp.startedAt,
             fromTipId: liveOp.fromTipId,
             status: 'open',
             ...(liveOp.streamingMessage ? { streamingMessage: liveOp.streamingMessage } : {}),
             ...(liveOp.runningTools.length > 0 ? { runningTools: [...liveOp.runningTools] } : {}),
             ...(liveOp.retry ? { retry: liveOp.retry } : {}),
+            ...(liveOp.compacting ? { compacting: true } : {}),
           }
         : null;
       return {
@@ -346,7 +334,7 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
     };
 
     const appendCustomDuringOrAfterRun = async (customType: string, data?: JsonValue): Promise<void> => {
-      if (readLiveOperation() !== null) {
+      if (drive?.getLiveOperation()) {
         deferredCustomNotes.push({ entryId: randomUUID(), customType, ...(data === undefined ? {} : { data }) });
         publish();
         return;
@@ -378,14 +366,15 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
     });
     await trace.refresh().catch(() => undefined);
 
-    const drive = createLaneHostDrive({
+    const lane = drive = createLaneHostDrive({
       laneName,
       session,
-      sessionId,
       history,
       options,
       model,
       models,
+      provider,
+      credentials,
       getThinkingLevel: () => thinkingLevel,
       compactionSettings,
       retryPolicy: LANE_RETRY_POLICY,
@@ -396,22 +385,17 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
       trace,
       executableTools: () => tools.filter((tool) => activeToolNames.includes(tool.name)),
       registeredToolNames,
-      initialPrompt: systemPrompt,
       renderModelIndex: (context) => formatLaneModelIndex(
         withResolvedLaneAvailableModels(context, options.availableModels),
         options.modelDefaults?.(),
       ),
       systemPromptForRun,
-      pendingSteer,
-      pendingFollowUp,
-      consumedQueueIds,
       appendCustomDuringOrAfterRun,
       flushDeferredNotes,
       publish,
       isClosed: () => closed,
       interrupted,
     });
-    readLiveOperation = drive.getLiveOperation;
 
     async function inputMessage(text: string): Promise<AgentMessage> {
       if (!options.input) {
@@ -433,17 +417,14 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
         message = resolveLaneReplay(session, originalLaneEntry(session, captured.retryFromEntryId), captured, text);
       } else {
         const { admissionSurface: _submitted, ...intent } = withRestoredTemplate(currentAdmission, restoredIntent);
-        message = {
-          role: 'nomi.input',
-          content: text,
-          timestamp: Date.now(),
-          context: { ...intent, ...(captured.target ? { admissionSurface: captured.target.kind } : {}) },
-        };
+        message = laneInputMessage(text, {
+          ...intent, ...(captured.target ? { admissionSurface: captured.target.kind } : {}),
+        });
       }
-      if (message.context.continueFromEntryId) {
-        laneContinuationText(originalLaneEntry(session, message.context.continueFromEntryId));
+      if (message.details.continueFromEntryId) {
+        laneContinuationText(originalLaneEntry(session, message.details.continueFromEntryId));
       }
-      if (options.input.prepare) message.context = await options.input.prepare(message.context, text);
+      if (options.input.prepare) message.details = await options.input.prepare(message.details, text);
       return message;
     }
 
@@ -451,7 +432,7 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
     return {
       laneName,
       sessionId,
-      isRestartRecovery: drive.isRestartRecovery,
+      isRestartRecovery: lane.isRestartRecovery,
       chosenThinkingLevel: () => savedThinkingLevel(session),
       receiptAuthority: (proposalId) => findLaneReceiptAuthority(snapshot, proposalId),
       projection: () => projection,
@@ -459,7 +440,7 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
         listeners.add(listener);
         return () => { listeners.delete(listener); };
       },
-      orderObservations: () => drive.observations,
+      orderObservations: () => lane.observations,
       execute: async (command: LaneCommand, executionOptions): Promise<LaneCommandOutcome> => {
         if (closed) throw new Error('Closed');
         if (command.kind === 'trace-visible-ack') {
@@ -479,52 +460,24 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
           }
           if (thinkingLevel !== command.level) {
             thinkingLevel = command.level;
-            drive.setThinkingLevel(thinkingLevel);
-            const entryId = await session.appendThinkingLevelChange(thinkingLevel);
-            const persisted = session.getEntry(entryId);
-            if (persisted) history.append(persisted);
+            await noteThinkingChoice(session, thinkingLevel);
+            lane.setThinkingLevel(thinkingLevel);
             publish();
           }
           return {};
         }
-        if (command.kind === 'prompt' && !projection.running && !gate?.pending() && !drive.hasActiveDrive()) {
+        if (command.kind === 'prompt' && !projection.running && !gate?.pending() && !lane.isBusy()) {
           const message = await awaitWithAbortSignal(inputMessage(command.text), admission);
           await awaitWithAbortSignal(Promise.resolve(native?.skillIndex.refresh()), admission);
           const unlock = isLaneInputMessage(message)
-            ? laneSkillUnlockReason(currentSkills(), [message.context.skillKey ?? ''])
+            ? laneSkillUnlockReason(currentSkills(), [message.details.skillKey ?? ''])
             : null;
           if (native && unlock) {
             await native.unlockCoding(admission);
             admission.throwIfAborted();
           }
           admission.throwIfAborted();
-          const fromTipId = session.getTipId();
-          const queuedBeforePrompt = [
-            ...pendingSteer.splice(0),
-            ...pendingFollowUp.splice(0),
-          ];
-          if (queuedBeforePrompt.length > 0) {
-            drive.agent.clearAllQueues();
-          }
-          const promptEntryIds: string[] = [];
-          for (const item of queuedBeforePrompt) {
-            consumedQueueIds.add(item.entryId);
-            turn.onMessageEnd('pending', item.message);
-            const queuedId = await session.appendMessage(item.message);
-            drive.entryIdByMessage.set(item.message as object, queuedId);
-            const queuedPersisted = session.getEntry(queuedId);
-            if (queuedPersisted) history.append(queuedPersisted);
-            promptEntryIds.push(queuedId);
-          }
-          turn.onMessageEnd('pending', message);
-          const promptEntryId = await session.appendMessage(message);
-          drive.entryIdByMessage.set(message as object, promptEntryId);
-          const persisted = session.getEntry(promptEntryId);
-          if (persisted) history.append(persisted);
-          promptEntryIds.push(promptEntryId);
-          publish();
-          executionOptions?.onAccepted?.();
-          await drive.startDrive(promptEntryIds, fromTipId, command.submittedAt);
+          await lane.say({ message, submittedAt: command.submittedAt }, executionOptions?.onAccepted);
           await trace.flush();
           return {};
         }
@@ -555,15 +508,7 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
           const message = await awaitWithAbortSignal(inputMessage(command.text), admission);
           admission.throwIfAborted();
           if (closed) throw new Error('Closed');
-          const entryId = randomUUID();
-          if (steering) {
-            pendingSteer.push({ entryId, kind: 'steer', message, submittedAt: command.submittedAt });
-            drive.agent.steer(message);
-          } else {
-            pendingFollowUp.push({ entryId, kind: 'followUp', message, submittedAt: command.submittedAt });
-            drive.agent.followUp(message);
-          }
-          publish();
+          const entryId = lane.enqueue(steering ? 'steer' : 'followUp', { message, submittedAt: command.submittedAt });
           if (steering) {
             while (gate?.pending()) {
               gate.answer(
@@ -573,39 +518,15 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
               );
             }
           }
-          if (!drive.hasActiveDrive() && !drive.getLiveOperation()) {
-            void drive.startDrive([], session.getTipId(), command.submittedAt).catch(() => undefined);
-          }
+          lane.runQueued();
           executionOptions?.onAccepted?.();
           return { queuedEntryId: entryId };
         }
         if (command.kind === 'cancel-queued') {
-          const steerIdx = pendingSteer.findIndex((item) => item.entryId === command.entryId);
-          if (steerIdx !== -1) {
-            const [removed] = pendingSteer.splice(steerIdx, 1);
-            drive.agent.clearSteeringQueue();
-            for (const remaining of pendingSteer) drive.agent.steer(remaining.message);
-            publish();
-            return {
-              cancelQueued: 'cancelled' as LaneCancelQueuedResult,
-              ...(removed ? { restoredInput: [draftInputFromMessage(removed.message)] } : {}),
-            };
-          }
-          const followIdx = pendingFollowUp.findIndex((item) => item.entryId === command.entryId);
-          if (followIdx !== -1) {
-            const [removed] = pendingFollowUp.splice(followIdx, 1);
-            drive.agent.clearFollowUpQueue();
-            for (const remaining of pendingFollowUp) drive.agent.followUp(remaining.message);
-            publish();
-            return {
-              cancelQueued: 'cancelled' as LaneCancelQueuedResult,
-              ...(removed ? { restoredInput: [draftInputFromMessage(removed.message)] } : {}),
-            };
-          }
-          if (consumedQueueIds.has(command.entryId)) {
-            return { cancelQueued: 'already_consumed' as LaneCancelQueuedResult };
-          }
-          return { cancelQueued: 'not_found' as LaneCancelQueuedResult };
+          const result = lane.cancelQueued(command.entryId);
+          return typeof result === 'string'
+            ? { cancelQueued: result }
+            : { cancelQueued: 'cancelled', restoredInput: [draftInputFromMessage(result.message)] };
         }
         if (command.kind === 'lane-select' || command.kind === 'lane-create' || command.kind === 'lane-delete') {
           throw new Error(`A single agent lane cannot handle ${command.kind}; that command belongs to the workspace`);
@@ -617,32 +538,24 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
           }
           return {};
         }
+        if (command.kind === 'compact') {
+          await lane.tidy(command.remember);
+          return {};
+        }
         // abort
-        const drained = drive.drainQueuesForAbort();
-        gate?.cancelAll('stopped');
-        drive.abortLiveOperation();
-        drive.agent.abort();
-        await drive.waitActiveDrive();
-        await flushDeferredNotes();
+        const unsaid = await lane.stop('stopped');
         publish();
         await trace.refresh().catch(() => undefined);
-        const restoredInput = drained.map((item) => draftInputFromMessage(item.message));
+        const restoredInput = unsaid.map((item) => draftInputFromMessage(item.message));
         return restoredInput.length > 0 ? { restoredInput } : {};
       },
       close: () => closing ??= (async () => {
         closed = true;
         inputs.cancel();
         try {
-          if (drive.getLiveOperation() !== null || gate?.pending() || drive.hasActiveDrive()) {
-            drive.drainQueuesForAbort();
-            gate?.cancelAll('window-closed');
-            drive.abortLiveOperation();
-            drive.agent.abort();
-            await drive.waitActiveDrive();
-            await flushDeferredNotes();
-          }
+          if (gate?.pending() || lane.isBusy()) await lane.stop('window-closed');
         } finally {
-          drive.stopSubscription();
+          lane.dispose();
           listeners.clear();
           try {
             try {
