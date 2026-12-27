@@ -113,7 +113,7 @@ export function ShotGrid(): JSX.Element {
     )
   }
 
-  // 分镜里的镜头一组，人物、场景这些图一组：各按自己那组的形状排。
+  // 领了号的一组，人物、场景、首帧这些没号的一组：各按自己那组的形状排。
   const groups = [sources.filter((source) => source.shotIndex !== null), sources.filter((source) => source.shotIndex === null)].filter((group) => group.length > 0)
   return <>
     {groups.map((group) => {
