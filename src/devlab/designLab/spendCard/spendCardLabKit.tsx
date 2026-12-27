@@ -24,7 +24,6 @@ import { AgentPanelV4Panel, type AgentPanelV4PanelProps } from '../../../workben
 import { V4Intervention } from '../../../workbench/ai/v4/AgentPanelV4Cards'
 import { useV4Labels } from '../../../workbench/ai/v4/agentPanelV4Labels'
 import { AgentPanelV4SpendCardBody } from '../../../workbench/ai/v4/AgentPanelV4SpendCardBody'
-import { V4AutoModeBanner } from '../../../workbench/ai/v4/AgentPanelV4AutoMode'
 import { useAgentPanelSpendCard } from '../../../workbench/ai/v4/useAgentPanelSpendCard'
 import type { V4FlowItem } from '../../../workbench/ai/v4/agentPanelV4Types'
 import { readableToolName, readableToolSummary } from '../../../workbench/ai/resident/residentToolDisplay'
@@ -469,20 +468,10 @@ export function SpendCardPanel({ scenario, locale = 'zh-CN', width = V4_PANEL_WI
       : [{ kind: 'assistant', text: SENTENCE(locale, scenario.shots.length), status: 'complete' }, prepare]
   }, [flow, scenario, locale, laneLabels, t])
   const body = spend.body ? <AgentPanelV4SpendCardBody {...spend.body} narrow={width <= 320} /> : null
-  // 刹车只在「直接生成」档出现：输入框停在这一档、上沿那条常驻提醒也在，和真面板同一个样子。
-  const brakeComposer = scenario.brake ? {
-    composer: { ...composer, permission: 'direct' as const },
-    composerBanner: (
-      <V4AutoModeBanner
-        label={t('agentPanelV4.permission.direct')}
-        note={t('agentPanelV4.autoModeBannerNote')}
-        revertLabel={t('agentPanelV4.autoModeBannerRevert')}
-        dismissLabel={t('agentPanelV4.autoModeBannerDismiss')}
-        onRevert={() => undefined}
-        onDismiss={() => undefined}
-      />
-    ),
-  } : (composer ? { composer } : {})
+  // 刹车只在「直接生成」档出现：输入框停在这一档，和真面板同一个样子。
+  const brakeComposer = scenario.brake
+    ? { composer: { ...composer, permission: 'direct' as const } }
+    : (composer ? { composer } : {})
   return (
     <AgentPanelV4Panel
       flow={lead}

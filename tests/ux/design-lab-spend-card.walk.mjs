@@ -636,11 +636,11 @@ async function expectSpendCardState(page, state, record) {
     case 'spend-brake-retry':
     case 'spend-brake-out-of-plan-en': {
       await expectDecide(page, state, record, bar, { confirm: tr(locale, 'agentPanelV4.spendCard.generate') })
-      // 刹车把直接档退回这一条确认：多一行原因；输入框仍在直接档，上沿常驻提醒还在。
+      // 刹车把直接档退回这一条确认：多一行原因；输入框仍在直接档，那颗钮上写着字。
       const key = state.id === 'spend-brake-retry' ? 'agentPanelV4.brakeRetry.title' : 'agentPanelV4.brakeOutOfPlan.title'
       const reason = uiText(locale, key)
       if (!bar.text.includes(reason)) record(`${state.id} ${A.brake} / ${A.brakeReason}: 条上没有刹车原因那一行「${reason}」`)
-      if (!(await page.locator('[data-v4-block="auto-mode"]').first().waitFor({ state: 'visible' }).then(() => true, () => false))) record(`${state.id} ${A.brake}: 直接档的常驻提醒不在（刹车只在直接档出现）`)
+      if (!(await page.locator('[data-v4-block="composer"][data-approval-mode="direct"] [data-v4-control="permission"]').first().waitFor({ state: 'visible' }).then(() => true, () => false))) record(`${state.id} ${A.brake}: 输入框没停在直接档（刹车只在直接档出现）`)
       break
     }
     case 'spend-unreadable': {

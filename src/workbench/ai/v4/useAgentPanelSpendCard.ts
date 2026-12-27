@@ -71,6 +71,8 @@ export type AgentPanelSpendCard = Readonly<{
   primary: () => void
   /** 「取消」/「先不发了」：任何时候立刻送到宿主。 */
   discard: () => void
+  /** 卡上此刻停在哪一格；没有两格、或几镜不在同一格上 = null。 */
+  resolution: StarterVideoResolution | null
   /** 切成「直接生成」时调：卡上停着的那一格就是他定的那一格。 */
   settleTier: () => void
 }>
@@ -377,7 +379,7 @@ export function useAgentPanelSpendCard(read: PendingSpendRead | undefined): Agen
     }
     : undefined), [model, operationId, busy, exclusion, switchTier])
 
-  return { pending, slot, body, primary, discard, settleTier }
+  return { pending, slot, body, primary, discard, resolution: model?.tier?.selected ?? null, settleTier }
 }
 
 const REVIEW_MS = 500

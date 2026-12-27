@@ -157,8 +157,7 @@
       "files": [
         "src/devlab/designLab/v4/b2cFormFixtures.tsx",
         "src/devlab/designLab/v4/states/02-composer.tsx",
-        "src/devlab/designLab/v4/states/03-flow.tsx",
-        "src/devlab/designLab/v4/states/07-auto-mode.tsx"
+        "src/devlab/designLab/v4/states/03-flow.tsx"
       ],
       "board": "P0U1WindowNarrow",
       "element": "composer.stop-send-pair"

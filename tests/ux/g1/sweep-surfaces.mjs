@@ -71,8 +71,7 @@ export async function runSurface({ walk, win, input, fixture, realText, director
     return
   }
   if (surface === 'prompt-library') {
-    // 2026-09-14 搬家：系统提示词编辑器住在 Agent 面板的档位弹层里，不再在设置 → AI 策略。
-    await station('prompt-editor-open', '提示词编辑器通过 Agent 面板档位弹层打开', async () => {
+    await station('prompt-editor-open', '提示词编辑器通过设置里的「自动化与权限」打开', async () => {
       await openSystemPromptEditor(win, { timeout: stationTimeout({ operations: 2 }) })
     })
     await station('settings-task', input.coverage, async () => {

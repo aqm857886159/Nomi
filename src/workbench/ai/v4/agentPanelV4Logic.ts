@@ -85,14 +85,6 @@ export function approvalPolicyForTier(tier: PermissionTier): ProjectAgentApprova
 }
 
 /**
- * 切档要不要先问一句：只有切**进**「直接生成」要（它会自动开跑生成）；回到「请求批准」是收紧，
- * 随时可撤销，不问。同档不是切档。`useAgentPanelAutoMode` 只读这一个答案。
- */
-export function tierSwitchNeedsConfirm(from: PermissionTier, to: PermissionTier): boolean {
-  return to === 'direct' && from !== 'direct'
-}
-
-/**
  * Enter 发送 / Shift+Enter 换行 / 中文输入法 composition 期间 Enter 不发送。
  * 第三条是真坑：不判 isComposing 的话，选字时按 Enter 会把半截拼音发出去。
  */

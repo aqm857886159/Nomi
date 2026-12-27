@@ -33,7 +33,7 @@ import {
   shotNodes, watchCanvasHighlights, wireParams,
 } from './_spendCardWalk.mjs'
 import {
-  APPROVAL_CARD, CANVAS_PANEL, COLLAPSE_BUTTON, COLLAPSED_DOCK, COMPOSER_PERMISSION, INTERVENTION_CONFIRM, permissionTier,
+  CANVAS_PANEL, COLLAPSE_BUTTON, COLLAPSED_DOCK, switchToDirectTier,
   createRuntimeWalk, openCanvas, readProject, recorded, sendCanvas,
 } from './agent-runtime-walk-support.mjs'
 
@@ -314,12 +314,7 @@ try {
   await expectAbsent(cardReopened.locator(CARD_EDITORS), { provenBy: reopenProof, message: '回来的卡上同样没有编辑器' })
   await walk.snap('requoted-card-points-at-the-edited-node')
   // 卡摆着的时候切到「直接生成」：已经摆着的这张照样等人答，一笔都不发（钱不因档位放行；档位只管之后的 generate）。
-  await clickOrFail(win.locator(`${CANVAS_PANEL} ${COMPOSER_PERMISSION}`), '权限档选择器')
-  await clickOrFail(win.locator(`${CANVAS_PANEL} ${permissionTier('direct')}`), '切到「直接生成」')
-  const switchCard = win.locator(`${CANVAS_PANEL} ${APPROVAL_CARD}[data-kind="approval-reversible"]`)
-  await expect(switchCard, '切档要先确认').toBeVisible()
-  await clickOrFail(switchCard.locator(INTERVENTION_CONFIRM), '确认切到直接生成')
-  await expect(win.locator(`${CANVAS_PANEL} [data-v4-block="auto-mode"]`), '直接生成档有常驻提醒').toBeVisible()
+  await switchToDirectTier(win.locator(CANVAS_PANEL))
   await expect(cardReopened, '付费卡在切档之后仍然等着人答').toBeVisible()
   expect(walk.fixture.images.length - imagesBeforeX, '切档不提交已经摆着的卡').toBe(0)
   expect((await offerFacts(win, projectId, taskX.operationId)).handOvers, '切档不替他交出去').toEqual([])

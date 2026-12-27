@@ -179,6 +179,16 @@ export async function agentSlashMenu(scope, query = '') {
 export const PERMISSION_POPOVER = '[data-v4-popover="permission"]'
 export const permissionTier = (tier) => `${PERMISSION_POPOVER} [data-tier="${tier}"]`
 export const ACTIVE_PERMISSION_TIER = `${PERMISSION_POPOVER} [data-tier][data-active="true"]`
+/** 「直接生成」开着的记号：输入框那颗钮上写着字（没有别的提醒条）。 */
+export const DIRECT_TIER_ON = `${COMPOSER}[data-approval-mode="direct"] ${COMPOSER_PERMISSION}`
+
+/** 真人切到「直接生成」：点那颗手图标 → 点那一行。点一下就切，没有第二张卡。 */
+export async function switchToDirectTier(panel) {
+  await clickOrFail(panel.locator(COMPOSER_PERMISSION), '权限档选择器')
+  await expect(panel.locator(PERMISSION_POPOVER)).toBeVisible()
+  await clickOrFail(panel.locator(permissionTier('direct')), '点「直接生成」')
+  await expect(panel.locator(DIRECT_TIER_ON), '点一下就切到「直接生成」').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
+}
 
 /** 头部两个图标钮。 */
 export const HISTORY_BUTTON = '[data-v4-control="history"]'

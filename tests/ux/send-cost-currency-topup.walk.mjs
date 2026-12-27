@@ -125,6 +125,8 @@ const launchWithApimartKey = async (locale, scheme, tag) => {
       'nomi:journey-tour:v1': 'seen',
       'nomi-onboarding-checklist:v1': 'seen',
       'nomi:canvas-gesture-hint:v1': 'seen',
+      // 这条走查从积分看起（新装的人默认按界面语言写人民币 / 美元）。
+      'nomi.sendCostUnit': 'credits',
     },
   }
   const session = await launchNomiApp(options)

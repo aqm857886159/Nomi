@@ -115,7 +115,6 @@
         "src/devlab/designLab/v4/states/01-vocabulary.tsx",
         "src/devlab/designLab/v4/states/02-composer.tsx",
         "src/devlab/designLab/v4/states/03-flow.tsx",
-        "src/devlab/designLab/v4/states/07-auto-mode.tsx",
         "src/devlab/designLab/spendCard/spendCardLabKit.tsx",
         "src/devlab/designLab/nodePointer/nodePointerLabKit.tsx"
       ],

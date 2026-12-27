@@ -62,10 +62,6 @@
     {
       "file": "src/devlab/designLab/v4/states/03-flow.tsx",
       "reason": "设计实验室里的样张夹具，不是生产界面；生产芯片的改动（去掉后缀、与发出内容一致）不在样张里体现。"
-    },
-    {
-      "file": "src/devlab/designLab/v4/states/07-auto-mode.tsx",
-      "reason": "设计实验室里的样张夹具，不是生产界面；生产芯片的改动（去掉后缀、与发出内容一致）不在样张里体现。"
     }
   ],
   "boundarySheet": {

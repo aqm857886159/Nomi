@@ -60,7 +60,6 @@ const EXPECTED = {
   'ps-29-custom-dialog': { selector: '[role="dialog"]', min: { w: 200, h: 100 } },
   'ps-30-model-dialog': { selector: '[role="dialog"]', min: { w: 200, h: 100 } },
   'ps-31-onboarding-dialog': { selector: '[role="dialog"]', min: { w: 200, h: 100 } },
-  'ps-32-agent-dialog': { selector: '[role="dialog"]', min: { w: 200, h: 100 } },
   'ps-33-action-dialog': { selector: '[role="dialog"]', min: { w: 200, h: 100 } },
   'ps-34-help-dialog': { selector: '[role="dialog"]', min: { w: 200, h: 100 } },
   'ps-35-mobile-dialog': { selector: '[role="dialog"]', min: { w: 200, h: 100 } },

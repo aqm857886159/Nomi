@@ -11,7 +11,13 @@
       "id": "permission.popover.tiers",
       "label": "输入框权限弹层：两档（请求批准 / 直接生成）竖排，每档标题下一行灰字说清会发生什么",
       "anchor": "未定",
-      "status": "implemented",
+      "status": "dropped",
+      "supersededBy": "CheapFirst/permission.menu",
+      "userDecision": {
+        "quote": "权限设置的交互也很丑 最后还留个黄条",
+        "date": "2026-12-26"
+      },
+      "note": "2026-12-27 起两档菜单和确认卡同宽、每档一行短句（第二档那一句写此刻会按哪档清晰度出、大约多少钱）；原来那段长说明搬到每一行的悬停提示里，一字没改。",
       "assertions": ["board:AgentPermissionTiers/permission.popover.tiers"],
       "states": [
         "selected",
@@ -27,7 +33,13 @@
       "id": "permission.popover.system-prompt",
       "label": "同一弹层底部「编辑系统提示词」入口（旧弹层原有，位置不变）",
       "anchor": "未定",
-      "status": "implemented",
+      "status": "dropped",
+      "supersededBy": "CheapFirst/settings.system-prompt",
+      "userDecision": {
+        "quote": "权限设置的交互也很丑 最后还留个黄条",
+        "date": "2026-12-26"
+      },
+      "note": "2026-12-27 起「编辑系统提示词」搬到 设置 → Agent 与协作；同一个编辑器，权限菜单里只剩两档。",
       "assertions": ["board:AgentPermissionTiers/permission.popover.system-prompt"],
       "states": [
         "zh-en",
@@ -39,7 +51,13 @@
       "id": "permission.switch-confirm",
       "label": "切进「直接生成」先弹的确认卡：说清直接开跑、不再逐次问，连续失败 / 计划外会停，不可逆仍问，随时可停止；取消 / 切到直接生成",
       "anchor": "未定",
-      "status": "implemented",
+      "status": "dropped",
+      "supersededBy": "CheapFirst/permission.menu",
+      "userDecision": {
+        "quote": "权限设置的交互也很丑 最后还留个黄条",
+        "date": "2026-12-26"
+      },
+      "note": "2026-12-27 起点一下就切过去，不再先弹一张确认卡；切过去以后照常扣费、什么时候会停、不可逆的仍会问，写在菜单那一行和它的悬停提示里。",
       "assertions": ["board:AgentPermissionTiers/permission.switch-confirm"],
       "states": [
         "zh-en",
@@ -53,7 +71,13 @@
       "id": "permission.reminder-banner",
       "label": "直接生成档的常驻提醒条：「直接生成 · 不可逆的仍会问」+「回到请求批准」+ ×",
       "anchor": "未定",
-      "status": "implemented",
+      "status": "dropped",
+      "supersededBy": "CheapFirst/permission.trigger",
+      "userDecision": {
+        "quote": "权限设置的交互也很丑 最后还留个黄条",
+        "date": "2026-12-26"
+      },
+      "note": "2026-12-27 起没有常驻提醒条；开着「直接生成」这件事由输入框里那颗权限钮自己写着字说。",
       "assertions": ["board:AgentPermissionTiers/permission.reminder-banner"],
       "states": [
         "zh-en",
@@ -135,26 +159,26 @@
     {
       "function": "全自动：切进去先弹二次确认（autoModeConfirm*）",
       "before": "useAgentPanelAutoMode（tier === 'project'）",
-      "after": "permission.switch-confirm",
-      "disposition": "kept：文案改成直接开跑 / 刹车 / 不可逆仍问 / 随时停止"
+      "after": "CheapFirst/permission.menu",
+      "disposition": "removed：2026-12-27 起点一下就切；那几句搬进菜单行的悬停提示"
     },
     {
       "function": "全自动：开着时的常驻提醒条、「回到自动改」、× 不再显示",
       "before": "V4AutoModeBanner（回到自动改）",
-      "after": "permission.reminder-banner",
-      "disposition": "kept：「回到自动改」改成「回到请求批准」，× 原样"
+      "after": "CheapFirst/permission.trigger",
+      "disposition": "removed：2026-12-27 起不留条，权限钮自己写着「直接生成」；回去就再点一下那颗钮"
     },
     {
       "function": "旧档位说明文字：弹层底部只显示选中那一档的一句话",
       "before": "permissionWhy[选中档]",
       "after": "permission.popover.tiers",
-      "disposition": "changed：每档标题下各一行灰字（用户拍板「每个挡位下面写个灰字」）"
+      "disposition": "changed：每档标题下各一行灰字（用户拍板「每个挡位下面写个灰字」）；2026-12-27 起那行写短句，整段说明在悬停提示里"
     },
     {
       "function": "弹层底部「编辑系统提示词」",
       "before": "V4PermissionPopover 底部一行",
-      "after": "permission.popover.system-prompt",
-      "disposition": "kept：位置不变"
+      "after": "CheapFirst/settings.system-prompt",
+      "disposition": "moved：2026-12-27 起在 设置 → Agent 与协作"
     },
     {
       "function": "外部宿主（MCP）读到用户的档位",

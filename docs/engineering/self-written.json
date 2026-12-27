@@ -2423,7 +2423,7 @@
       "reason": "面板里的上下文标签：当前选中的画布 / 镜头 / 文稿"
     },
     {
-      "path": "src/workbench/ai/v4/AgentPanelV4AutoMode*",
+      "path": "src/workbench/ai/v4/AgentPanelPermissionMenu*",
       "reason": "Agent 审批档位（请求批准 / 直接生成）的界面"
     },
     {
@@ -6883,10 +6883,6 @@
     },
     {
       "path": "src/devlab/designLab/v4/states/06-b2c-form.tsx",
-      "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
-    },
-    {
-      "path": "src/devlab/designLab/v4/states/07-auto-mode.tsx",
       "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
     },
     {

@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 // 约价单位只有一份偏好、一个格式化函数（D-1126-sd-cost-unit）：发送键、节点下方「出高清」「重拍样片」、
 // 第二次出高清确认框主钮四处都从 sendCostPillText + 发送键那份单位偏好出数，记号都由 SendCostAmount 画。
 // 切一次单位，四处一起变；积分带硬币，人民币 / 美元不带硬币；三种单位都是估价、都写「≈」（用户 12-20 拍板）。价是钉住的替身（不走真价目）。
@@ -10,7 +11,8 @@ import type { VendorPricePreview } from '../../../../electron/shared/contracts/v
 import type { GenerationCanvasNode, GenerationNodeResult } from '../model/generationCanvasTypes'
 import { sampleRowOf } from '../model/sampleFacts'
 import { sendCostPillText } from './sendCostFormat'
-import { resetSendCostUnitForTest, setSendCostUnit, type SendCostUnit } from './sendCostUnitStore'
+import { resetGenerationModelDefaultsForTest } from '../model/generationModelDefaults'
+import { getSendCostUnit, resetSendCostUnitForTest, setSendCostUnit, type SendCostUnit } from './sendCostUnitStore'
 
 const HOUR = 3_600_000
 const T0 = 1_800_000_000_000
@@ -120,5 +122,42 @@ describe('约价单位：发送键、出高清、重拍样片、确认框主钮�
     }
     // 三种单位印出来的字互不相同：四处确实跟着切了，不是碰巧一样。
     expect(new Set([seen.credits.send.text, seen.cny.send.text, seen.usd.send.text]).size).toBe(3)
+  })
+})
+
+describe('没挑过单位时用哪一种', () => {
+  const language = i18n.language
+  afterEach(async () => {
+    resetGenerationModelDefaultsForTest()
+    localStorage.clear()
+    await i18n.changeLanguage(language)
+  })
+
+  it('新装的人看他认得的钱：中文界面人民币、英文美元，换界面语言跟着变；没有替他写进去', async () => {
+    resetSendCostUnitForTest(null)
+    resetGenerationModelDefaultsForTest({ starter: '480p', loaded: true })
+    await i18n.changeLanguage('zh-CN')
+    expect(getSendCostUnit()).toBe('cny')
+    await i18n.changeLanguage('en')
+    expect(getSendCostUnit()).toBe('usd')
+    expect(localStorage.getItem('nomi.sendCostUnit')).toBeNull()
+  })
+
+  it('老用户一点不变：没挑过还是积分', async () => {
+    resetSendCostUnitForTest(null)
+    resetGenerationModelDefaultsForTest({ loaded: true })
+    await i18n.changeLanguage('zh-CN')
+    expect(getSendCostUnit()).toBe('credits')
+  })
+
+  it('他挑过的永远算数：新装的人特意挑了积分，关掉重开还是积分', async () => {
+    resetSendCostUnitForTest(null)
+    resetGenerationModelDefaultsForTest({ starter: '480p', loaded: true })
+    await i18n.changeLanguage('zh-CN')
+    setSendCostUnit('cny')
+    expect(localStorage.getItem('nomi.sendCostUnit')).toBe('cny')
+    setSendCostUnit('credits')
+    expect(getSendCostUnit()).toBe('credits')
+    expect(localStorage.getItem('nomi.sendCostUnit')).toBe('credits')
   })
 })

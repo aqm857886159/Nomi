@@ -99,13 +99,23 @@ export const zhAgentPanelV4 = {
     max: '最高',
   },
   permission: { request: '请求批准', direct: '直接生成' },
-  permissionShort: { request: '批准', direct: '直接生成' },
   permissionGroup: 'Agent 权限',
-  systemPrompt: '编辑系统提示词',
+  /** 权限菜单每行右边那一句。没定过默认视频模型的新装的人，「直接生成」那一行换成按哪一档、一条多少钱。 */
+  permissionLine: {
+    request: '先给你看要出什么、花多少',
+    direct: '不再问，直接出，照常扣费',
+    directLead: '不再问，',
+    directTier: '视频按 {{resolution}}',
+    directAt: '视频按 {{resolution}}，{{seconds}} 秒约 {{amount}}',
+    directFrom: '视频按 {{resolution}}，{{seconds}} 秒至少约 {{amount}}',
+    directUnpriced: '视频按 {{resolution}}，价未知',
+  },
+  /** 每一档完整的规矩：停在那一行上看得到；官网和说明文档印的也是这几句（`scripts/marketing/agent-permissions.mjs`）。 */
   permissionWhy: {
     request: '改文案、摆节点这类能撤销的直接做；要生成，或做撤销不了的事，先停下来等你确认。',
     direct: '要生成就直接开跑，不用一次次确认；同一个镜头连续失败、或要做计划外的生成时会停下来问你，随时可以点停止。按文稿里的分镜方案出图，仍会每批问一次。',
   },
+  permissionStillAsks: `${zhIrreversibleApproval}。`,
   /** 「直接生成」档的刹车触发时，报价卡上多出的那一行（只说为什么停，卡本身和「请求批准」下一样）。 */
   brakeRetry: { title: '这一镜连续失败了，先停下问你' },
   brakeOutOfPlan: { title: '这次要生成的镜头不在刚才说好的计划里，先停下问你' },
@@ -682,16 +692,6 @@ export const zhAgentPanelV4 = {
     },
   },
 
-  // 「直接生成」档（2026-09-10 增量 2 的「全自动」；2026-10-12 用户拍板收成两档）
-  autoModeConfirmTitle: '切到「直接生成」？',
-  autoModeConfirmBody: `之后要生成时 Nomi 会**直接开跑，不再逐次问你**——这一次确认就是你对它的授权。同一个镜头连续失败、或要做计划外的生成时会停下来问你；${zhIrreversibleApproval}；随时可以点停止。按文稿里的分镜方案出图，仍会每批问一次。`,
-  autoModeConfirmOk: '切到直接生成',
-  autoModeConfirmCancel: '取消',
-  autoModeBannerNote: '不可逆的仍会问',
-  autoModeBannerRevert: '回到请求批准',
-  /** 叉掉这一条（2026-09-10 用户：可以叉掉，一直放占空间）。 */
-  autoModeBannerDismiss: '不再显示这条提醒',
-
   // 命令沙箱没起来时 composer 上沿那一行交代（见 `AgentPanelV4SandboxNotice.tsx`）。
   // `{{reason}}` 是两个原因码各自的那半句，不是上游的英文异常正文。
   sandboxInactive: '命令需逐条确认：{{reason}}',
@@ -810,13 +810,21 @@ export const enAgentPanelV4 = {
     max: 'Max',
   },
   permission: { request: 'Ask first', direct: 'Auto-run' },
-  permissionShort: { request: 'Ask', direct: 'Auto-run' },
   permissionGroup: 'Agent permission',
-  systemPrompt: 'Edit system prompt',
+  permissionLine: {
+    request: 'See the plan and cost first',
+    direct: 'Runs without asking, charges apply',
+    directLead: 'Won\'t ask. ',
+    directTier: '{{resolution}} video',
+    directAt: '{{resolution}} video, {{seconds}} s ≈ {{amount}}',
+    directFrom: '{{resolution}} video, {{seconds}} s ≥ {{amount}}',
+    directUnpriced: '{{resolution}} video, price unknown',
+  },
   permissionWhy: {
     request: 'Undoable edits like rewriting text or placing nodes happen directly. Anything that generates, or cannot be undone, waits for your confirmation first.',
     direct: 'Generation starts right away, with no confirmation each time. If one shot keeps failing, or a generation falls outside the plan, it stops and asks you. You can press Stop at any time. Generating from a storyboard plan in your document still asks once per batch.',
   },
+  permissionStillAsks: ` In this mode, ${enIrreversibleApproval}.`,
   brakeRetry: { title: 'This shot has failed repeatedly, so Nomi stopped to ask you' },
   brakeOutOfPlan: { title: 'This generation is not in the plan agreed earlier, so Nomi stopped to ask you' },
   brakeStopped: { title: 'You pressed Stop, so this one will not start on its own' },
@@ -1333,14 +1341,6 @@ export const enAgentPanelV4 = {
       unclear: 'It\'s unclear whether this shot reached the provider. Check the result on the node before sending it again.',
     },
   },
-
-  autoModeConfirmTitle: 'Switch to Auto-run?',
-  autoModeConfirmBody: `From now on Nomi will **start generating right away, without asking you each time** — this confirmation is your authorisation for it. If one shot keeps failing, or a generation falls outside the plan, it stops and asks you; ${enIrreversibleApproval}; you can press Stop at any time. Generating from a storyboard plan in your document still asks once per batch.`,
-  autoModeConfirmOk: 'Switch to auto-run',
-  autoModeConfirmCancel: 'Cancel',
-  autoModeBannerNote: 'Irreversible still asks',
-  autoModeBannerRevert: 'Back to Ask first',
-  autoModeBannerDismiss: 'Hide this reminder',
 
   sandboxInactive: 'Commands need confirming one at a time: {{reason}}',
   sandboxInactiveUnsupported: 'this device has no OS-level command sandbox',

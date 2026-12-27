@@ -19,8 +19,6 @@ import { useGenerationCanvasStore } from '../generationCanvas/store/generationCa
 import React, { type JSX } from 'react'
 import type { NomiEditorOwner } from '../common/useNomiRichTextEditor'
 import { useTranslation } from 'react-i18next'
-import { DesignModal } from '../../design'
-import { SystemPromptSection } from './systemPrompt/SystemPromptSection'
 import { storyboardLaunchMessage } from '../generationCanvas/agent/storyboardLauncher'
 import { useWorkbenchStore } from '../workbenchStore'
 import { useAgentReferenceMentions } from './resident/useAgentReferenceMentions'
@@ -37,7 +35,8 @@ import { laneClient } from './lane/laneClient'
 import { discardRecoveredAgentDraft, takeRecoveredAgentDraft, settleProjectAgentAttachment } from './projectAgentDraftRecovery'
 import { laneConversationOf } from '../../../electron/shared/agentLane/laneConversation'
 import { useV4DockStatus } from './v4/agentPanelV4DockStatus'
-import { V4ModelPopover, V4PermissionPopover, V4SkillPopover } from './v4/AgentPanelV4Composer'
+import { V4ModelPopover, V4SkillPopover } from './v4/AgentPanelV4Composer'
+import { AgentPanelPermissionMenu } from './v4/AgentPanelPermissionMenu'
 import { AgentPanelV4FocusTag } from './v4/AgentPanelV4FocusTag'
 import { useDirectorPatchNotices } from './v4/useDirectorPatchNotices'
 import { useShotFocusTag } from '../generationCanvas/nodes/director/panels/shotStrip/useShotFocusTag'
@@ -46,15 +45,13 @@ import { openAgentPanelFeedback, projectActionFailure, useAgentPanelV4Actions } 
 import { LaneCommandFailure } from './lane/laneCommandFailure'
 import { AgentPanelV4SpendCardBody } from './v4/AgentPanelV4SpendCardBody'
 import { assertAnnouncedCardRendered } from './v4/missingInterventionCard'
-import { useAgentPanelAutoMode } from './v4/useAgentPanelAutoMode'
-import { V4AutoModeBanner } from './v4/AgentPanelV4AutoMode'
 import { V4SandboxNotice } from './v4/AgentPanelV4SandboxNotice'
 import { v4SandboxNoticeText } from './v4/agentPanelV4SandboxReason'
 import { useShotVerifyFeedback } from './resident/useShotVerifyFeedback'
 import { useV4Labels } from './v4/agentPanelV4Labels'
 import { usePromptLibrary } from '../promptLibrary/usePromptLibrary'
 import { useUserPrompts } from '../promptLibrary/useUserPrompts'
-import type { ComposerPopover, QueueRowData } from './v4/agentPanelV4Types'
+import type { ComposerPopover, PermissionTier, QueueRowData } from './v4/agentPanelV4Types'
 import { buildV4ModelRows, selectedChatModelIcon } from './v4/agentPanelV4ModelRows'
 import { ResidentThreadMenu } from './resident/ResidentThreadMenu'
 import { openApimartConnect, openModelSettingsHome } from '../../ui/onboarding/apimartConnectRoute'
@@ -150,16 +147,8 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
   // 想改点指向元素去节点里改，按「生成」就是照节点此刻的样子交给画布（和节点上点 ↑ 同一条路）。
   // 面板拖到最窄（320px）时指向元素标题行只留镜号（NodePointer 板 A4）。
   const spendBody = spend.body ? <AgentPanelV4SpendCardBody {...spend.body} narrow={size.width <= 320} /> : null
-  // 切到「全自动」要先问一句（换档本身可撤销，所以它就是介入槽的可撤销档）。
-  const autoMode = useAgentPanelAutoMode(actions.permission, actions.setPermission)
-  // 三个数据源同时有卡时的优先序：**换档 > 钱 > lane 的工具审批**。
-  //
-  // 换档卡排第一不是因为它更重要，是因为它是**用户刚刚那一下点击的直接回应**——
-  // 点了「全自动」却什么都没出现，只会被读成「点坏了」，于是他再点一次。
-  // 付费卡让位不会丢：它没有倒计时、永不因空闲超时（同行一致 + 09-01 定稿），
-  // 答完档位它就回到原处，价格一个字都没变。
-  // lane 的工具审批排最后，因为档位恰恰决定它以后还问不问。
-  const activeSlot = autoMode.slot ?? spend.slot ?? data.slot
+  // 两个数据源同时有卡时钱优先：付费卡没有倒计时、永不因空闲超时，工具审批排它后面。
+  const activeSlot = spend.slot ?? data.slot
   // 三条 announce 面各自都说得出「我这里有没有一条在等」。任何一条说有、而槽里最终什么都没画，
   // 在开发/测试里当场抛（`missingInterventionCard.ts`）；打包版里那条链已各自渲成会说话的卡。
   // 它拦的是**下一条**静默分支：新接一个 announce 面而忘了接渲染，CI 当场红。
@@ -167,8 +156,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
   // 主按钮那一下由投影定（生成 / 再试一次 / 去改镜 N）；「取消」/「先不发了」任何时候立刻送到宿主。
   // 「不生成 ×」/「恢复」长在卡体的指向元素上，不占决定栏。
   const spendSlotHandlers = { onConfirm: spend.primary, onReject: spend.discard }
-  const autoModeSlotHandlers = { onConfirm: autoMode.confirm, onReject: autoMode.cancel }
-  // 计划行的两根线（勾选 / 收起）与「这张卡是谁给的」无关——三个数据源都可能带清单，
+  // 计划行的两根线（勾选 / 收起）与「这张卡是谁给的」无关——两个数据源都可能带清单，
   // 所以在最外层一次补齐。它们在 `V4Intervention` 上是**必填 prop**：以前是可选的，
   // 宿主一根都没接，用户点了半天以为界面坏了（2026-09-11 实测）。
   const planSlotHandlers = {
@@ -194,39 +182,20 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
       : undefined)
   }
   // 面板与收起坞共用同一份写口。两处各抄一遍的代价已经付过：收起坞那份长期少了 onAlternate。
-  const slotHandlers: V4InterventionHandlers = autoMode.slot
-    ? { ...autoModeSlotHandlers, ...planSlotHandlers }
-    : spend.slot
-      ? { ...spendSlotHandlers, ...planSlotHandlers }
-      : {
-        onConfirm: confirmLaneSlot,
-        onReject: actions.reject,
-        onRejectFollowUp: (note) => { void actions.send(note) },
-        onEscalate: actions.stopAsking,
-        onAnswer: actions.answerQuestion,
-        onAlternate: () => openApimartConnect(),
-        ...planSlotHandlers,
-      }
-  const autoModeBanner = autoMode.bannerVisible ? (
-    <V4AutoModeBanner
-      label={t('agentPanelV4.permission.direct')}
-      note={t('agentPanelV4.autoModeBannerNote')}
-      revertLabel={t('agentPanelV4.autoModeBannerRevert')}
-      dismissLabel={t('agentPanelV4.autoModeBannerDismiss')}
-      onRevert={() => actions.setPermission('request')}
-      onDismiss={autoMode.dismissBanner}
-    />
-  ) : null
-  // 命令沙箱没起来时的那一行交代。它和「全自动」提醒共用 composer 上沿那一格：
-  // 两条同时在的时候先印沙箱那条——它解释的是**另一条为什么不作数**（开着全自动仍逐条问），
-  // 顺序反过来读起来就是自相矛盾。
+  const slotHandlers: V4InterventionHandlers = spend.slot
+    ? { ...spendSlotHandlers, ...planSlotHandlers }
+    : {
+      onConfirm: confirmLaneSlot,
+      onReject: actions.reject,
+      onRejectFollowUp: (note) => { void actions.send(note) },
+      onEscalate: actions.stopAsking,
+      onAnswer: actions.answerQuestion,
+      onAlternate: () => openApimartConnect(),
+      ...planSlotHandlers,
+    }
+  // 命令沙箱没起来时的那一行交代：它解释「直接生成」开着为什么命令仍逐条问。
   const sandboxInactive = data.snapshot.active.sandboxInactive
-  const composerBanner = sandboxInactive || autoModeBanner ? (
-    <>
-      {sandboxInactive ? <V4SandboxNotice text={v4SandboxNoticeText(sandboxInactive, t)} /> : null}
-      {autoModeBanner}
-    </>
-  ) : null
+  const composerBanner = sandboxInactive ? <V4SandboxNotice text={v4SandboxNoticeText(sandboxInactive, t)} /> : null
   const shotVerifyFeedback = useShotVerifyFeedback(surface, actions.send)
   // 面板据它判断「进了另一条对话」→ 落到那条的最新一条（换项目 / 换面 / 切线程都算）。
   const conversationKey = JSON.stringify([data.snapshot.workspaceId ?? null, surface, data.activeThreadId ?? null])
@@ -242,8 +211,6 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
   // 3D-BOX：补丁覆盖了用户手调的那一笔，工具行下面确定性地说一句（不靠模型复述）
   const flow = useDirectorPatchNotices(data.flow, data.snapshot.active.parts)
   const focusTag = surface === 'generation' && shotFocusTag ? <AgentPanelV4FocusTag {...shotFocusTag} /> : undefined
-  // 系统提示词编辑器（2026-09-14 从设置 → AI 策略搬来）：权限弹层底部那一行打开，Mantine 弹窗承载。
-  const [systemPromptOpen, setSystemPromptOpen] = React.useState(false)
   const [threadsOpen, setThreadsOpen] = React.useState(false)
   const promptLibrary = usePromptLibrary(popover === 'skill')
   const userPromptLibrary = useUserPrompts(popover === 'skill')
@@ -510,6 +477,12 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
     </div>
   ) : undefined
 
+  // 点一下就切，不再弹第二张卡。手上还有一条没回答的，留着等人点；切成「直接生成」那一刻卡上停在哪一格，以后就按哪一格出。
+  const selectPermission = (tier: PermissionTier): void => {
+    if (tier === 'direct' && actions.permission !== 'direct') spend.settleTier()
+    actions.setPermission(tier)
+    setPopover(null)
+  }
   const composerPopover = popover === 'model'
     ? (
       <V4ModelPopover
@@ -534,7 +507,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
         />
       )
       : popover === 'permission'
-        ? <V4PermissionPopover permission={actions.permission} onSelect={(tier) => { autoMode.request(tier); setPopover(null) }} onEditSystemPrompt={() => { setPopover(null); setSystemPromptOpen(true) }} />
+        ? <AgentPanelPermissionMenu permission={actions.permission} onCard={spend.resolution} onSelect={selectPermission} />
         : undefined
 
   const liveChips = useResidentComposerContext(surface, data.skills, data.skillLabel, attachmentApi.removeAttachment)
@@ -585,7 +558,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
         surface={surface}
         onStarter={startFromStarter}
         slot={activeSlot}
-        {...(!autoMode.slot && spend.slot && spendBody ? { slotBody: spendBody } : {})}
+        {...(spend.slot && spendBody ? { slotBody: spendBody } : {})}
         {...(panelErrorBanner ? { errorBanner: panelErrorBanner } : {})}
         {...(composerBanner ? { composerBanner } : {})}
         queue={queue}
@@ -656,17 +629,6 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
           ...(composerPopover ? { popover: composerPopover } : {}),
         }}
       />
-      <DesignModal
-        opened={systemPromptOpen}
-        onClose={() => setSystemPromptOpen(false)}
-        title={t('settings.ai.systemPrompt.title')}
-        centered
-        size={640}
-        closeOnClickOutside
-        returnFocus
-      >
-        {systemPromptOpen ? <SystemPromptSection /> : null}
-      </DesignModal>
       {threadsOpen ? (
         <ResidentThreadMenu
           lanes={data.snapshot.lanes}

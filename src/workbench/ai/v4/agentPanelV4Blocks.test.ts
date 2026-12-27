@@ -758,7 +758,10 @@ describe('⑧ composer 底栏逐件', () => {
 
     const permissionBtn = supported.match(/<button\b[^>]*data-v4-control="permission"[^>]*>.*?<\/button>/)?.[0]
     expect(permissionBtn).toContain(`aria-label="${zhAgentPanelV4.permission.request}"`)
-    expect(permissionBtn).toContain(`>${zhAgentPanelV4.permissionShort.request}<`)
+    // 默认档只放一只手，不写字；切到「直接生成」才写出来，一直看得见（它就是开着的记号，没有别的提醒条）。
+    expect(permissionBtn).not.toContain(`>${zhAgentPanelV4.permission.request}<`)
+    const directBtn = html(el(AgentPanelV4Composer, { modelLabel: 'Claude Sonnet 5.5', permission: 'direct' })).match(/<button\b[^>]*data-v4-control="permission"[^>]*>.*?<\/button>/)?.[0]
+    expect(directBtn).toContain(`${zhAgentPanelV4.permission.direct}</button>`)
   })
 })
 

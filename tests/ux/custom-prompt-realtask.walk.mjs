@@ -144,7 +144,7 @@ try {
   record('对照组拿到真实产出', baseline.length > 40, `通用模式下模型回了 ${baseline.length} 字（真模型、真额度）`)
 
   // ── 新建自定义提示词 ──
-  // 编辑器住在 Agent 面板的权限弹层里（2026-09-14 搬家）：像真人一样点过去。
+  // 编辑器住在设置 → 自动化与权限里：像真人一样点过去。
   await openSystemPromptEditor(win)
   // Scope the action to the prompt editor. A generic "新建" query
   // can resolve to the always-mounted creation toolbar behind the modal and

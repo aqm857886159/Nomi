@@ -25,6 +25,7 @@ import {
   IconExternalLink,
   IconFileText,
   IconFocus2,
+  IconHandStop,
   IconHistory,
   IconLayersSubtract,
   IconLayoutSidebarRightCollapse,
@@ -95,6 +96,7 @@ export function ToolStatusIcon({ status, size = 12 }: { status: V4ToolStatus; si
 export {
   IconAlertTriangle,
   IconArrowUp,
+  IconBolt,
   IconBooks,
   IconBulb,
   IconCheck,
@@ -103,6 +105,7 @@ export {
   IconCopy,
   IconExternalLink,
   IconFocus2,
+  IconHandStop,
   IconHistory,
   IconLayoutSidebarRightCollapse,
   

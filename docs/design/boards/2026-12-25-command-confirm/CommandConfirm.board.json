@@ -121,10 +121,6 @@
     {
       "file": "src/devlab/designLab/v4/states/03-flow.tsx",
       "reason": "设计实验室对话流样例页，仅静态展示现有组件。"
-    },
-    {
-      "file": "src/devlab/designLab/v4/states/07-auto-mode.tsx",
-      "reason": "设计实验室自动模式提醒样例页，无独立命令确认入口。"
     }
   ],
   "priorDecisions": [

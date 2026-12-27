@@ -145,7 +145,9 @@ try {
       syntheticCredentialStorage: true,
       env: { NOMI_TEST_NETWORK_REDIRECTS: JSON.stringify([{ from: 'https://api.apimart.ai', to: origin }]) },
       initialLocalStorage: { 'nomi-color-scheme': scheme, 'nomi:locale:v1': locale, 'nomi:splash:v1': 'seen', 'nomi:journey-tour:v1': 'seen',
-        'nomi-onboarding-checklist:v1': 'seen', 'nomi:canvas-gesture-hint:v1': 'seen' },
+        'nomi-onboarding-checklist:v1': 'seen', 'nomi:canvas-gesture-hint:v1': 'seen',
+        // 这条走查从积分看起（新装的人默认按界面语言写人民币 / 美元）。
+        'nomi.sendCostUnit': 'credits' },
     }
     fs.mkdirSync(options.projectsDir, { recursive: true })
     await seedSavedFixtureCredentials(options, ['apimart'])

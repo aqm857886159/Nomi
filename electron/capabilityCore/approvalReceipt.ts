@@ -111,8 +111,8 @@ type ClientElicitationAttestationV1 = {
  *
  * 为什么它是一种 attestation 而不是「跳过收据」：跳过收据就等于让付费门在某一档上没人守，
  * 而档位说的是「要不要停下来问」，不是「要不要验证」。这一条记的是一件**真事**——
- * 用户此前在面板上亲手把档位切到了「全自动」（切进去本身还要二次确认，
- * `useAgentPanelAutoMode.ts`），于是这一次由那条策略代答。主进程用自己的 macKey 签它，
+ * 用户此前在面板上亲手把档位切到了「直接生成」（点一下就切，切完一直写在输入框那颗钮上），
+ * 于是这一次由那条策略代答。主进程用自己的 macKey 签它，
  * 调用方伪造不出来，账本上也看得出这一笔是策略批的、不是谁点的（收据的 `decidedBy`）。
  *
  * `policyMode` 只能是 `project`：别的档位下这种 attestation 铸不出来（`verifyGesture` fail-closed），
