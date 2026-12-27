@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 // 只有一颗「导出 MP4」，点开是那张卡；没有去剪映能力（旧 preload / 非 Mac）卡里就没有那一行。
+import { MantineProvider } from '@mantine/core'
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -39,7 +40,7 @@ vi.mock('../../../workbench/export/textOverlayPng', () => ({ layoutTextOverlays:
 import { TooltipProvider } from '../../../design'
 import { useJianyingHandoff } from '../../../workbench/export/jianying/jianyingHandoff'
 import { publishPreviewExportState, requestPreviewExport, resetPreviewExportState } from '../../../workbench/preview/previewExportRequest'
-import { createDefaultTimeline } from '../../../workbench/timeline/kernel/timelineSavedForm'
+import { createDefaultTimeline, loadTimeline } from '../../../workbench/timeline/kernel/timelineSavedForm'
 import { useWorkbenchStore } from '../../../workbench/workbenchStore'
 import { JianyingReceipt } from './JianyingReceipt'
 import { ShellExportButton } from './ShellExportButton'
@@ -48,6 +49,7 @@ const host = document.createElement('div')
 let root: ReturnType<typeof createRoot> | null = null
 
 async function mount(exports: Record<string, unknown> = { sendToJianying: vi.fn() }, compact = false): Promise<void> {
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
   installBridge(exports)
   const timeline = createDefaultTimeline()
   timeline.textClips = [{ id: 't', text: 'x', style: 'caption', startFrame: 0, endFrame: 30 }]
@@ -55,7 +57,7 @@ async function mount(exports: Record<string, unknown> = { sendToJianying: vi.fn(
   document.body.appendChild(host)
   root = createRoot(host)
   await act(async () => {
-    root?.render(<TooltipProvider><ShellExportButton compact={compact} projectName="p" /></TooltipProvider>)
+    root?.render(<MantineProvider><TooltipProvider><ShellExportButton compact={compact} projectName="p" /></TooltipProvider></MantineProvider>)
   })
 }
 
@@ -81,9 +83,9 @@ describe('ShellExportButton', () => {
   })
 
   it('says which aspect goes to Jianying when the film keeps several, whatever is ticked for MP4', async () => {
-    await mount()
+    await mount({ sendToJianying: vi.fn(async () => ({ ok: false, code: 'cancelled' })) })
     await act(async () => {
-      useWorkbenchStore.setState((state) => ({ timeline: { ...state.timeline, aspects: ['16:9', '9:16'], viewAspect: '9:16' } }))
+      useWorkbenchStore.setState({ timeline: loadTimeline({ version: 1, fps: 30, tracks: [], textClips: [{ id: 't', text: 'x', style: 'caption', startFrame: 0, endFrame: 30 }], aspect: '16:9', otherAspects: ['9:16'], viewAspect: '9:16' }).timeline })
       document.querySelector<HTMLButtonElement>('[data-shell-export]')?.click()
     })
     await act(async () => { document.querySelector<HTMLInputElement>('[data-export-aspect="9:16"] input')?.click() })
@@ -238,6 +240,7 @@ describe('ShellExportButton', () => {
       await act(async () => { (document.activeElement as HTMLElement).blur() })
       await act(async () => {
         main()?.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }))
+        main()?.click()
         await settle()
       })
       await act(async () => {
