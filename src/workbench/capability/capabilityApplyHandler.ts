@@ -506,6 +506,7 @@ async function dispatchBoundCapability(op: string, data: CapabilityData, context
         receiptProposalId: typeof data.receiptProposalId === 'string' ? data.receiptProposalId : 'mcp-canvas-plan:renderer',
         approvalId: typeof data.approvalId === 'string' ? data.approvalId : 'mcp-canvas-plan:renderer',
         ...(typeof data.actionHash === 'string' ? { actionHash: data.actionHash } : {}),
+        returnReplacedText: data.returnReplacedText === true,
         loaded,
       })
     case 'canvas.read-doc':

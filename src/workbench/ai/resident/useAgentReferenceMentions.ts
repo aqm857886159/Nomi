@@ -1,6 +1,7 @@
 import React from 'react'
 import { dropKindFromFile } from '../../generationCanvas/model/nodeAssetDrop'
 import type { Editor } from '@tiptap/react'
+import { mentionShotNames } from '../../assets/assetShotNames'
 import { useAssetPool } from '../../assets/useAssetPool'
 import { droppedMentionUrls, mentionUrlsInOrder } from '../../assets/promptMentions'
 import { insertAssetMentionWhenReady } from '../../assets/insertAssetMentionWhenReady'
@@ -55,20 +56,30 @@ export function useAgentReferenceMentions({ projectId, conversationKey, attachme
     if (editor && !editor.isDestroyed && asset.kind!=='model3d') insertAssetMentionWhenReady(editor, select(asset), asset.kind)
   }, [select])
   const mentionSearch = React.useCallback((query:string):MentionSuggestionItem[] => {
+    const match = mentionShotNames(query, projectId)
+    const urls = new Set<string>()
     const current: MentionSuggestionItem[] = attachments.flatMap(item=>{
       const kind = kindOf(item)
       if (item.status!=='ready' || !item.url || !kind) return []
-      return [{ key:item.id, url:item.url, label:item.fileName, kind, group:'current' as const,
+      urls.add(item.url)
+      const origins = item.referenceNodes ?? (item.referenceNode ? [item.referenceNode] : [])
+      const first = origins[0]
+      const name = origins.length > 1 ? match(item.fileName)
+        : first ? match(item.fileName, first.originalUrl, { source: 'canvas', nodeId: first.nodeId, resultId: first.resultId })
+          : match(item.fileName, item.url)
+      if (!name) return []
+      return [{ key:item.id, url:item.url, label:item.fileName, ...name, kind, group:'current' as const,
         index:(references.find(reference=>reference.url===item.url)?.index ?? 1)-1 }]
     })
-    const urls = new Set(current.map(item=>item.url))
-    const available: MentionSuggestionItem[] = assets.filter(asset=>asset.kind!=='model3d' && !urls.has(asset.renderUrl)).map(asset=>({
-      key:asset.id, url:asset.renderUrl, label:asset.name, kind:asset.kind as 'image'|'video'|'audio', thumbnailUrl:asset.thumbUrl,
-      group:asset.source==='canvas' ? 'canvas':'library',
-    }))
-    const q=query.trim().toLowerCase()
-    return [...current,...available].filter(item=>!q||item.label.toLowerCase().includes(q)).slice(0,24)
-  }, [assets, attachments, references])
+    for (const asset of assets) {
+      if (current.length >= 24) break
+      if (asset.kind === 'model3d' || urls.has(asset.renderUrl)) continue
+      const name = match(asset.name, asset.renderUrl, asset.origin)
+      if (name) current.push({ key: asset.id, url: asset.renderUrl, label: asset.name, ...name, kind: asset.kind,
+        thumbnailUrl: asset.thumbUrl, group: asset.source === 'canvas' ? 'canvas' : 'library' })
+    }
+    return current.slice(0, 24)
+  }, [assets, attachments, references, projectId])
   const onMentionSelect = React.useCallback((item:MentionSuggestionItem) => {
     if (item.group==='current') return (item.index ?? 0)+1
     const asset=assets.find(candidate=>candidate.id===item.key)
