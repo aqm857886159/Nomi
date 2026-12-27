@@ -9,7 +9,7 @@ import { awaitWithAbortSignal, createLaneInputAdmission } from './laneInputAdmis
 import type {
   LaneCommand, LaneCommandOutcome, LaneHandle, LaneProjection, LaneSummary, LaneWorkspaceHandle, LaneWorkspaceProjection,
 } from '../shared/agentLane/laneContracts.js';
-import { conversationTitle } from '../shared/agentLane/conversationTitle.js';
+import { conversationTitle } from '../shared/agentLane/laneInputMessage.js';
 import { openLaneHistory } from './laneHistory.mjs';
 import { deleteLaneSession, listLaneSessions, openLaneSession } from './laneSession.mjs';
 import type { OpenLaneOptions } from './laneRuntimePort.js';
