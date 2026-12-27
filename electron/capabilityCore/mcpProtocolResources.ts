@@ -64,13 +64,14 @@ export function registerMcpResourceAndPromptHandlers(
     }
     let result: unknown
     try {
-      // 没开过这个项目就没有钥匙，由主进程按统一说法拒绝。
+      // 没开过这个项目就没有钥匙，主进程拒绝后照实告诉助手先开会话。
       result = artifact
         ? await invoke('production.artifact.read', { ...identity, leaseHandle: leaseFor((identity as { projectId: string }).projectId) })
         : await invoke('skills.read', identity)
     } catch (error) {
       if (isResourceNotFound(error)) throw missing()
-      throw invalidParams(desktopT('resource.unavailable', {}, locale()))
+      const needsSession = (error as { code?: unknown } | null)?.code === 'lease_required'
+      throw invalidParams(desktopT(needsSession ? 'resource.openSession' : 'resource.unavailable', {}, locale()))
     }
     if (result == null) throw missing()
     if (artifact) {

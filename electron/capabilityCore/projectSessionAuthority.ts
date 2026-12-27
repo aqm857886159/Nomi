@@ -5,11 +5,12 @@ import { DOCUMENT_READ_CAPABILITY } from '../shared/agentCapabilities/documentRe
 import { DOCUMENT_WRITE_CAPABILITY } from '../shared/agentCapabilities/documentWrite'
 import type { McpConnectionContext } from './mcpConnectionContext'
 import { MCP_GENERATION_CAPABILITIES, type McpGenerationCapability } from './mcpGenerationPolicy'
-import type {
-  ProjectLeaseAuthority,
-  ProjectLeaseExpectation,
-  ProjectLeaseV2,
-  ProjectSelectionInput,
+import {
+  PRODUCTION_READ_SCOPE,
+  type ProjectLeaseAuthority,
+  type ProjectLeaseExpectation,
+  type ProjectLeaseV2,
+  type ProjectSelectionInput,
 } from './projectLease'
 
 /**
@@ -91,7 +92,7 @@ const PRODUCTION_READ_METHODS: ReadonlySet<string> = new Set([
 /** The lease scope that a project-scoped dispatcher method must carry. Unknown methods stay ungranted. */
 export function projectMethodScope(method: string): string {
   if (method === 'asset.import') return 'asset:write'
-  if (PRODUCTION_READ_METHODS.has(method)) return 'production:read'
+  if (PRODUCTION_READ_METHODS.has(method)) return PRODUCTION_READ_SCOPE
   return method === 'production.trust-challenge' ? 'production.control' : method
 }
 
@@ -118,7 +119,7 @@ export function deriveProjectSessionScopes(): readonly string[] {
     'export:read',
     'asset:read',
     'asset:write',
-    'production:read',
+    PRODUCTION_READ_SCOPE,
     // 接模型（App 级能力，`nomi_model_setup` / `nomi_remove_provider`）。同样是「scope 是传输能力，
     // 不是批准」：接一家的人闸在贴 key 页——**没有用户在那一页上粘贴并保存，这条路一步都走不完**，
     // 而工具本身连地址都决定不了（§6.1）；删一家的人闸是宿主按 destructiveHint 弹的那一下，

@@ -32,6 +32,9 @@ afterEach(() => {
 
 type Reply = { id: number; result?: Record<string, unknown>; error?: unknown }
 
+let clock = Date.now()
+const now = () => new Date(clock).toISOString()
+
 async function assistant() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-one-project-'))
   tempDirs.push(dir)
@@ -39,7 +42,8 @@ async function assistant() {
   const authority = createProjectSessionAuthority({
     leaseAuthority: createProjectLeaseAuthority({
       macKey: 'one-project-authority-key',
-      store: createProjectLeaseStore({ filePath: path.join(dir, 'leases.json'), macKey: 'one-project-store-key' }),
+      now,
+      store: createProjectLeaseStore({ filePath: path.join(dir, 'leases.json'), macKey: 'one-project-store-key', now }),
       verifyProjectIdentity: async (projectId: string) => identity(projectId),
     }),
     resolveProjectSelection: async ({ projectHint }) => ({ ...identity(projectHint as string), manifestDigest: `manifest-${projectHint}` }),
@@ -71,13 +75,16 @@ async function assistant() {
     const reply = await request('tools/call', { name, arguments: args })
     return { failed: !!reply.error || reply.result?.isError === true, text: JSON.stringify(reply.error ?? reply.result) }
   }
-  const listed = await dispatch('project.list', {}, ctx) as Array<{ id: string; projectSelectionHandle: string }> | { projects: Array<{ id: string; projectSelectionHandle: string }> }
-  const projects = Array.isArray(listed) ? listed : listed.projects
-  const open = async () => {
-    const session = await dispatch('nomi_session_open', { projectSelectionHandle: projects[0].projectSelectionHandle }, ctx) as { leaseHandle: string }
+  // 选项目的句柄和钥匙一样会过期，每次开会话前现取。
+  const handle = async (index: number) => {
+    const listed = await dispatch('project.list', {}, ctx) as Array<{ projectSelectionHandle: string }> | { projects: Array<{ projectSelectionHandle: string }> }
+    return (Array.isArray(listed) ? listed : listed.projects)[index].projectSelectionHandle
+  }
+  const open = async (index = 0) => {
+    const session = await dispatch('nomi_session_open', { projectSelectionHandle: await handle(index) }, ctx) as { leaseHandle: string }
     return session.leaseHandle
   }
-  const openThroughMcp = () => tool('nomi_session_open', { projectSelectionHandle: projects[0].projectSelectionHandle })
+  const openThroughMcp = async () => tool('nomi_session_open', { projectSelectionHandle: await handle(0) })
   return { request, tool, open, openThroughMcp, runs, ctx }
 }
 
@@ -126,11 +133,28 @@ describe('one project lease opens one project', () => {
     for (const spy of Object.values(mcp.runs)) expect(spy).not.toHaveBeenCalled()
   })
 
+  it('keeps reading the opened project after the key expires, but no longer writes', async () => {
+    const mcp = await assistant()
+    await mcp.openThroughMcp()
+    const lease = await mcp.open()
+    clock += 6 * 60_000
+    // 另开一把钥匙会清掉过期记录：读进度不能因此断。
+    await mcp.open(1)
+    for (const read of reads) {
+      expect(await mcp.tool('nomi_read', { ...read, projectId: 'project-a', leaseHandle: lease }), read.target).toMatchObject({ failed: false })
+      const other = await mcp.tool('nomi_read', { ...read, projectId: 'project-b', leaseHandle: lease })
+      expect(other.text).toContain('project_scope_changed')
+    }
+    expect(JSON.stringify((await mcp.request('resources/read', resource('project-a'))).result)).toContain('artifact-1')
+    await expect(dispatch('asset.import', { projectId: 'project-a', leaseHandle: lease, path: '/tmp/a.png' }, mcp.ctx)).rejects.toMatchObject({ code: 'lease_expired' })
+    expect(imported).not.toHaveBeenCalled()
+  })
+
   it('asks for a lease when there is none', async () => {
     const mcp = await assistant()
     await expect(dispatch('asset.import', { projectId: 'project-a', path: '/tmp/a.png' }, mcp.ctx)).rejects.toMatchObject({ code: 'lease_required' })
     await expect(dispatch('production.get', { projectId: 'project-a', runId: 'run-1' }, mcp.ctx)).rejects.toMatchObject({ code: 'lease_required' })
-    expect((await mcp.request('resources/read', resource('project-a'))).error).toBeTruthy()
+    expect(JSON.stringify((await mcp.request('resources/read', resource('project-a'))).error)).toContain('nomi_session_open')
     expect(imported).not.toHaveBeenCalled()
   })
 })
