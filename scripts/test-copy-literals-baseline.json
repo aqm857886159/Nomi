@@ -63,7 +63,6 @@
   "src/workbench/generationCanvas/agent/storyboardPlan.test.ts": 1,
   "src/workbench/generationCanvas/agent/storyboardPlanEdits.test.ts": 1,
   "src/workbench/generationCanvas/agent/storyboardStrategy.test.ts": 14,
-  "src/workbench/generationCanvas/components/canvasControlsStructure.test.ts": 4,
   "src/workbench/generationCanvas/components/CollapsedGroupCard.test.ts": 1,
   "src/workbench/generationCanvas/components/exportToolCallSummary.test.ts": 3,
   "src/workbench/generationCanvas/components/toolCallSummary.test.ts": 2,

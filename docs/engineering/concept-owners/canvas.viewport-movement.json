@@ -49,7 +49,6 @@
     }
   ],
   "forbidden_derivations": [],
-  "parity_test": "src/workbench/generationCanvas/components/canvasViewportMovers.structure.test.ts",
   "allowed_consumers": [
     "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlow.tsx",
     "src/workbench/generationCanvas/reactFlow/useSelectionComposerPan.ts",
