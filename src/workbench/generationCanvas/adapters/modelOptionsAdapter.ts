@@ -124,10 +124,10 @@ export function hasUsableModelForGenerationNode(
 /**
  * 画布单镜生成框与控制器是否允许点「生成」：
  * - 现役且已连接可用（`hasUsableModelForGenerationNode` 为真）→ `true`；
- * - 节点存着下架表（`retiredModelFor`）里的已下线模型，且该供应商此刻已连接可用（`options` 里有同 `vendor` 的现役行）→
- *   渲染层不置灰抢答（与 `retiredRowParity` `renderer: "defer"` 对齐），交由执行侧 `findExecutableModel` 零出站落成
- *   `Model is retired: …` 失败卡 / 下方条，露出「换成 〈后继〉」（含旧音色映射说明）；
- * - 供应商断连 / 未启用或当前类型无任何可用模型 → `false`（置灰报 `modelUnavailable` 并指向模型钮）。
+ * - 节点存着下架表（`retiredModelFor`）里**登记了接替模型（`successor`）**的已下线模型，且该接替模型此刻就在可用清单里
+ *   （与 `pickRetiredSuccessor` 同一口径）→ 渲染层不置灰抢答（与 `retiredRowParity` `renderer: "defer"` 对齐），交由执行侧
+ *   `findExecutableModel` 零出站落成 `Model is retired: …` 失败卡 / 下方条，露出「换成 〈后继〉」；
+ * - 供应商断连、当前类型无任何可用模型，或下架且**无接替**（`successor: null`）→ `false`（置灰报 `modelUnavailable` 并指向模型钮）。
  */
 export function canAttemptModelForGenerationNode(
   node: GenerationCanvasNode,
@@ -137,6 +137,7 @@ export function canAttemptModelForGenerationNode(
   const options = peekGenerationNodeModelOptions(node, context)
   if (!options || options.length === 0) return false
   const { vendorKey, modelKey } = nodeSelectedModelAddress(node.meta || {})
-  return Boolean(vendorKey && retiredModelFor(vendorKey, modelKey) && options.some((option) => option.vendor === vendorKey))
+  const successor = retiredModelFor(vendorKey, modelKey)?.successor
+  return Boolean(successor && options.some((option) => option.vendor === successor.vendorKey && option.modelKey === successor.modelKey))
 }
 
