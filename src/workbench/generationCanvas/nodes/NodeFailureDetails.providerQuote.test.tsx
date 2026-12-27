@@ -2,7 +2,7 @@
 // 只看分类器给没给 providerMessage，不自己判来源。本机网络失败（服务商没回话）两处都不许出现那一行；服务商真回了话照旧出现。
 // 2026-10-27 用户拍板：docs/engineering/direction-checks/2026-10-27-vendor-quote-provenance.md
 import { createReactTestRenderer } from '../../ai/v4/testReactRenderer'
-import { V4FlowRow } from '../../ai/v4/AgentPanelV4Panel'
+import { V4FlowRow } from '../../ai/v4/AgentPanelV4FlowRow'
 import { TechnicalDetailsBlock } from '../../observability/ErrorDetailsDisclosure'
 import { decideProblem } from '../../../../electron/shared/observability/errorTaxonomy'
 import { readGenerationFailureEvidence } from '../../../../electron/shared/generationFailureDetect'
