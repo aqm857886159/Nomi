@@ -50,6 +50,7 @@ import { assertAnnouncedCardRendered } from './v4/missingInterventionCard'
 import { useAgentPanelAutoMode } from './v4/useAgentPanelAutoMode'
 import { V4AutoModeBanner } from './v4/AgentPanelV4AutoMode'
 import { V4SandboxNotice } from './v4/AgentPanelV4SandboxNotice'
+import { V4TidyingNotice } from './v4/AgentPanelV4Context'
 import { v4SandboxNoticeText } from './v4/agentPanelV4SandboxReason'
 import { useShotVerifyFeedback } from './resident/useShotVerifyFeedback'
 import { useV4Labels } from './v4/agentPanelV4Labels'
@@ -223,8 +224,10 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
   // 两条同时在的时候先印沙箱那条——它解释的是**另一条为什么不作数**（开着全自动仍逐条问），
   // 顺序反过来读起来就是自相矛盾。
   const sandboxInactive = data.snapshot.active.sandboxInactive
-  const composerBanner = sandboxInactive || autoModeBanner ? (
+  const compacting = data.snapshot.active.compacting === true
+  const composerBanner = compacting || sandboxInactive || autoModeBanner ? (
     <>
+      {compacting ? <V4TidyingNotice text={t('agentPanelV4.tidying')} /> : null}
       {sandboxInactive ? <V4SandboxNotice text={v4SandboxNoticeText(sandboxInactive, t)} /> : null}
       {autoModeBanner}
     </>
@@ -593,6 +596,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
         queue={queue}
         queueHint={t(recovered.length ? 'agentPanelV4.recoveredDraftHint' : 'agentPanelV4.queueHint')}
         context={data.context}
+        tidy={{ busy: compacting, disabled: data.running, onTidy: actions.tidy }}
         persona={useProjectedOverride
           ? { status: projectedStatus, face: projectedFace ?? 'idle', pendingCount: projectedPending }
           : { status: dockStatus, face: dockFaceStatus, pendingCount: dockPendingCount }}

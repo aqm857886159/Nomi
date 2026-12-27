@@ -72,7 +72,7 @@ const named = (name: string, args: unknown): Batch => new Batch([[name, args]])
 const CLOSED = Symbol('turn closed by the host')
 
 /** 一条真 lane：每一句用户话之后，模型逐个发写好的调用（一次一个），最后说一句 done。 */
-/** 桌面端的输入口：用户的话以 `nomi.input` 进 lane，发给模型时才转成 user（这里原样转文字）。 */
+/** 桌面端的输入口：用户的话以带附加数据的消息（`nomi.input`）进 lane，发给模型时才转成 user（这里原样转文字）。 */
 const DESKTOP_INPUT: NonNullable<OpenLaneOptions['input']> = {
   capture: () => ({ approvalPolicy: DEFAULT_PROJECT_AGENT_APPROVAL_POLICY }), activate: () => undefined, rewritePayload: (payload) => payload,
   providerContent: async (message) => (typeof message.content === 'string' ? message.content : ''),

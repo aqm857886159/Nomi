@@ -18,7 +18,7 @@ import { renameWithRetry } from '../jsonFile.js';
 import { hardenLaneSessionFile, LANE_FILE_MODE } from './laneFileSystem.mjs';
 import { LANE_TRACE_REDACTIONS_NOTE } from './laneTraceRedaction.mjs';
 
-export const DETACHED_TRACE_CUSTOM_TYPES: ReadonlySet<string> = new Set([
+export const LANE_TRACE_CUSTOM_TYPES: ReadonlySet<string> = new Set([
   'nomi.ui.trace',
   LANE_TRACE_REDACTIONS_NOTE,
   'nomi.ui.trace.redactions',
@@ -144,7 +144,7 @@ function isTraceRedactionRow(row: V4EntryRow): boolean {
 function isDetachedMetadataRow(row: V4EntryRow): boolean {
   if (row.type !== 'custom' || row.parentId !== null) return false;
   const customType = typeof row.raw.customType === 'string' ? row.raw.customType : '';
-  return DETACHED_TRACE_CUSTOM_TYPES.has(customType) || customType === LEAF_POINTER_CUSTOM_TYPE;
+  return LANE_TRACE_CUSTOM_TYPES.has(customType) || customType === LEAF_POINTER_CUSTOM_TYPE;
 }
 
 function convertV4EntryToV3(row: V4EntryRow, fallbackMs: number): Record<string, unknown> | undefined {
@@ -524,7 +524,7 @@ export function convertV4SessionContentToV3(content: string, laneName?: string):
       rec.type === 'custom'
       && rec.parentId === null
       && typeof rec.customType === 'string'
-      && (DETACHED_TRACE_CUSTOM_TYPES.has(rec.customType) || rec.customType === LEAF_POINTER_CUSTOM_TYPE)
+      && (LANE_TRACE_CUSTOM_TYPES.has(rec.customType) || rec.customType === LEAF_POINTER_CUSTOM_TYPE)
     ) {
       continue;
     }

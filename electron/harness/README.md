@@ -7,7 +7,7 @@
 1. [laneIpc.ts](../agentLane/laneIpc.ts) 校验窗口、工作区归属与命令。[laneDesktopRuntime.ts](../agentLane/laneDesktopRuntime.ts) 提供项目、模型、技能、审批和编辑端口。
 2. [laneNativeLoader.cts](../agentLane/laneNativeLoader.cts) 的 `openDesktopLaneWorkspace` 加载 [laneWorkspace.mts](../agentLane/laneWorkspace.mts)。浏览历史走 `openLaneHistory`，配置模型后走 `openLane`。
 3. [laneSession.mts](../agentLane/laneSession.mts) 管理会话身份与文件持有权。空项目预览和旧 V4 只读转换使用 `SessionManager.inMemory`。首次持久化沿用预览 ID，旧 V4 在可写打开时升级。
-4. [laneHost.mts](../agentLane/laneHost.mts) 通过 [laneHostDrive.mts](../agentLane/laneHostDrive.mts) 装配 Pi Agent。工具审批见 [laneApprovalGate.ts](../agentLane/laneApprovalGate.ts)。重启时先取消待批调用，仅允许标为安全的工具重放。
+4. [laneHost.mts](../agentLane/laneHost.mts) 通过 [laneHostDrive.mts](../agentLane/laneHostDrive.mts) 跑一轮话：发请求、断了重发、到线整理、停，都是 pi 的 `AgentSession`，只从 [lanePiSession.mts](../agentLane/lanePiSession.mts) 打开。每次请求发什么见 [laneRequestComposer.mts](../agentLane/laneRequestComposer.mts)，工具跑之前和之后见 [laneToolHooks.mts](../agentLane/laneToolHooks.mts)，工具审批见 [laneApprovalGate.ts](../agentLane/laneApprovalGate.ts)。重启时先取消待批调用，仅允许标为安全的工具重放。
 
 ## 修改本目录时
 
