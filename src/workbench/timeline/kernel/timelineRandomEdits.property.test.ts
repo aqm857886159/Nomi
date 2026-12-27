@@ -30,7 +30,7 @@ const UNDO_STEPS = 30
 
 /** 一步：做哪种事、对第几段做、挪到第几帧、改多少、去第几行。段数每步都在变，所以只存「第几段」，做的时候再对上。 */
 const step = fc.record({
-  kind: fc.constantFrom('move', 'move', 'insert', 'trim', 'split', 'remove', 'shift'),
+  kind: fc.constantFrom('move', 'move', 'together', 'insert', 'trim', 'split', 'remove', 'shift'),
   which: fc.nat(30), at: fc.nat(400), delta: fc.integer({ min: -80, max: 80 }), layer: fc.integer({ min: -3, max: 3 }), insert: fc.boolean(), flag: fc.boolean(),
 })
 type Step = typeof step extends fc.Arbitrary<infer T> ? T : never
@@ -47,6 +47,7 @@ function operationOf({ kind, which, at, delta, layer, insert, flag }: Step, inde
   if (kind === 'insert') return { kind: 'place', sequence: [{ clip: clip(type, `n${index}`, 0, 40 + which) }], startFrame: at, ...row(type === 'audio') }
   if (!picked) return null
   if (kind === 'move') return { kind: 'move', clipId: picked.id, startFrame: at, ...row(picked.type === 'audio') }
+  if (kind === 'together') return { kind: 'move', clipId: picked.id, startFrame: at, withClipIds: [picked, clips[(which + 1) % clips.length], clips[Math.abs(delta) % clips.length], ...(flag ? live().textClips : [])].map((item) => item.id), ...row(picked.type === 'audio') }
   if (kind === 'trim') return { kind: 'trim', clipId: picked.id, edge: flag ? 'left' : 'right', deltaFrame: delta, ...(insert ? { ripple: true } : {}) }
   if (kind === 'split') return { kind: 'split', clipId: picked.id, atFrame: picked.startFrame + 1 + (at % Math.max(1, picked.endFrame - picked.startFrame - 1)) }
   if (kind === 'remove') return { kind: 'remove', clipIds: [picked.id], ripple: flag }

@@ -89,7 +89,7 @@ describe('往空处拖，多出一行', () => {
   })
 })
 
-describe('提上去的那一镜带着自己的字幕，谁都不动别人的字幕', () => {
+describe('提上去的那一镜带着自己的字幕和配音，谁都不动别人的', () => {
   const words = (id: string, startFrame: number, endFrame: number, extra = {}) => ({ id, text: id, style: 'caption', startFrame, endFrame, ...extra })
   const told = (): KernelTimeline => loadTimeline({
     ...saveTimeline(start(), null),
@@ -127,6 +127,50 @@ describe('提上去的那一镜带着自己的字幕，谁都不动别人的字�
     const again = edit(up, { kind: 'replace', clipId: 'b', clip: { ...clip('b', 0, 60), sourceNodeId: 'node-new' } })
     expect(spoken(again)).toEqual(spoken(up))
     expect(spoken(edit(again, { kind: 'move', clipId: 'b', startFrame: 60, layer: 0 }))).toEqual(spoken(told()))
+  })
+
+  it('配音也一样：跟着自己那一镜走，别人的配音一帧不错位；放回主行，配音行也收回原样', () => {
+    const voices = [clip('va', 5, 55, 'audio'), clip('vb', 62, 118, 'audio'), clip('vc', 122, 178, 'audio')]
+    for (const music of [[], [clip('song', 0, 180, 'audio')]]) {
+      const sounds = [music, voices].filter((clips) => clips.length > 0).map((clips, index) => ({ id: index ? 'audioTrack-2' : 'audioTrack', type: 'audio' as const, clips }))
+      const before = loadTimeline({ tracks: [{ id: 'videoTrack', type: 'video', clips: [clip('a', 0, 60), clip('b', 60, 120), clip('c', 120, 180)] }, ...sounds] }).timeline
+      const at = (timeline: KernelTimeline) => Object.fromEntries(timeline.tracks.flatMap((track) => track.clips).map((item) => [item.id, item.startFrame]))
+      const up = over(before)
+      expect(at(up)).toMatchObject({ a: 0, va: 5, b: 20, vb: 22, c: 60, vc: 62 })
+      const along = edit(up, { kind: 'move', clipId: 'b', startFrame: 90, layer: 1 })
+      expect(at(along)).toMatchObject({ va: 5, b: 90, vb: 92, vc: 62 })
+      expect(drawn(edit(along, { kind: 'move', clipId: 'b', startFrame: 60, layer: 0 }))).toEqual(drawn(before))
+    }
+  })
+})
+
+describe('选中的几段一起挪', () => {
+  const four = () => edit(start(), { kind: 'place', sequence: [{ clip: clip('d', 0, 60) }] })
+  const together = (timeline: KernelTimeline, clipId: string, startFrame: number, clipIds: string[], row = {}) => edit(timeline, { kind: 'move', clipId, startFrame, withClipIds: clipIds, ...row })
+  const main = (timeline: KernelTimeline) => drawn(timeline).find(([layer]) => layer === 0)?.slice(1)
+
+  it('一镜挨一镜的主行上：手里那一串过了谁的中点就排到谁前面，次序和长短都不变，片子也不变长', () => {
+    const at = (startFrame: number) => main(together(four(), 'd', startFrame, ['c', 'd']))
+    expect([at(170), at(140), at(30)]).toEqual([['a@0', 'b@60', 'c@120', 'd@180'], ['a@0', 'c@60', 'd@120', 'b@180'], ['c@0', 'd@60', 'a@120', 'b@180']])
+    expect(main(together(four(), 'a', 60, ['a', 'b']))).toEqual(['c@0', 'a@60', 'b@120', 'd@180'])
+  })
+
+  it('中间隔着没选中的：没越过谁就停在原处，越过了就收到一起', () => {
+    const at = (startFrame: number) => main(together(four(), 'd', startFrame, ['b', 'd']))
+    expect([at(160), at(140), at(0)]).toEqual([['a@0', 'b@60', 'c@120', 'd@180'], ['a@0', 'b@60', 'd@120', 'c@180'], ['b@0', 'd@60', 'a@120', 'c@180']])
+  })
+
+  it('一起拖去最上面多出来的那一行，再一起拖回来：和原来一样', () => {
+    const { layer, insert } = rowTargetAt(measured(four()), 'picture', -10)
+    const lifted = together(four(), 'c', 20, ['b', 'c'], { layer, insert })
+    expect(drawn(lifted)).toEqual([[1, 'b@0', 'c@60'], [0, 'a@0', 'd@60'], [0, 'song@0']])
+    expect(landingOf(four(), { kind: 'move', clipId: 'c', startFrame: 20, layer, insert, withClipIds: ['b', 'c'] }, 'c')?.landed).toMatchObject({ opens: true, outermost: true, clips: [{ id: 'b' }, { id: 'c' }] })
+    expect(drawn(together(lifted, 'c', 120, ['b', 'c'], { layer: 0 }))).toEqual(drawn(four()))
+  })
+
+  it('不在同一行的几段只左右平移，谁也不换行', () => {
+    const rows = edit(four(), { kind: 'move', clipId: 'd', startFrame: 200, layer: 1, insert: true })
+    expect(drawn(together(rows, 'd', 230, ['c', 'd'], { layer: 0 }))).toEqual([[1, 'd@230'], [0, 'a@0', 'b@60', 'c@150'], [0, 'song@0']])
   })
 })
 

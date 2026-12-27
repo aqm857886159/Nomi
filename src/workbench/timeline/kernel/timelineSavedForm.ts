@@ -25,6 +25,7 @@ import { clampScale } from '../overlayTransform'
 import { DEFAULT_TIMELINE_PROFILE, toFiniteNonNegativeInteger } from '../timelineMath'
 import {
   BACKDROP_TRACK_ID,
+  isUnder,
   pictureRows,
   savedTrackType,
   underRows,
@@ -223,15 +224,15 @@ type Homed = { main: SavedClip[]; backdrop: SavedClip[]; transitions: TimelineTr
 /**
  * 图片格子里的哪几张在主行，哪几张垫在底下。老项目的图片一律垫在底下，这里保证归位以后每一帧看到的还是那一张：
  *  - 写明了在主行的：不压着主行的镜头就进主行。
- *  - 没写明的：不压着主行，也没被后面的图片盖着，才进主行原来那一刻。
+ *  - 没写明的：不压着主行和垫在主行下面的，也没被后面的图片盖着，才进主行原来那一刻。
  *  - 用转场连着的几张同进同留；没写明的图片和视频之间的转场老版本从来画不出来，去掉。
  */
-function homeStills(videos: readonly SavedClip[], stills: readonly SavedClip[], transitions: readonly TimelineTransition[]): Homed {
+function homeStills(videos: readonly SavedClip[], stills: readonly SavedClip[], under: readonly SavedClip[], transitions: readonly TimelineTransition[]): Homed {
   const sorted = [...stills].sort(byStart), inMain = new Set<SavedClip>()
   const clear = (clip: SavedClip, others: readonly SavedClip[]) => others.every((other) => other === clip || other.endFrame <= clip.startFrame || clip.endFrame <= other.startFrame)
   for (const clip of sorted.filter((item) => item.trackId)) if (clear(clip, videos) && clear(clip, [...inMain])) inMain.add(clip)
   const said = new Set([...inMain].map(idOf))
-  sorted.forEach((clip, index) => { if (!inMain.has(clip) && clear(clip, [...videos, ...inMain, ...sorted.slice(index)])) inMain.add(clip) })
+  sorted.forEach((clip, index) => { if (!inMain.has(clip) && clear(clip, [...videos, ...under, ...inMain, ...sorted.slice(index)])) inMain.add(clip) })
   const byId = new Map(sorted.map((clip) => [clip.id, clip]))
   const chained = transitions.flatMap(({ fromClipId, toClipId }) => { const pair = [byId.get(fromClipId), byId.get(toClipId)]; return pair[0] && pair[1] ? [pair as [SavedClip, SavedClip]] : [] })
   for (let left = inMain.size + 1; left > inMain.size;) {
@@ -247,9 +248,9 @@ function homeStills(videos: readonly SavedClip[], stills: readonly SavedClip[], 
 }
 
 /** 图片格子里写哪几张。不写明在哪一行也读得回同一个样子，就不写：老项目存回去一个字节不变。said 是文件里本来就写明了的那几张。 */
-function stillsToSaved(main: readonly SavedClip[], backdrop: readonly SavedClip[], transitions: readonly TimelineTransition[], said: (id: string) => boolean): SavedClip[] {
+function stillsToSaved(main: readonly SavedClip[], backdrop: readonly SavedClip[], under: readonly SavedClip[], transitions: readonly TimelineTransition[], said: (id: string) => boolean): SavedClip[] {
   const shots = main.filter((clip) => clip.type === 'image')
-  const plain = homeStills(main.filter((clip) => clip.type !== 'image'), [...backdrop, ...shots], transitions)
+  const plain = homeStills(main.filter((clip) => clip.type !== 'image'), [...backdrop, ...shots], under, transitions)
   const reads = plain.transitions.length === transitions.length && shots.every((clip) => plain.main.includes(clip))
   return [...backdrop, ...shots.map((clip): SavedClip => reads && !said(clip.id) ? clip : { ...clip, trackId: MAIN_TRACK_ID })].sort(byStart)
 }
@@ -367,15 +368,14 @@ export function loadTimeline(saved?: unknown, legacy: { previewAspect?: unknown;
   }
   const builtInIds = new Set<string>(SAVED_BUCKETS.map((definition) => definition.id))
   const [stills, videos, sounds] = SAVED_BUCKETS.map(({ id }) => known(trackRows.find((item) => item.key === id)?.clips ?? []))
-  const homed = homeStills(videos, stills, transitionRows.flatMap((row) => row.before ?? []))
+  const spare = trackRows.filter((row) => row.key && !builtInIds.has(row.key)).map((row) => ({ row, id: row.key, sound: !isOverlayRow(asRecord(row.raw)), clips: known(row.clips) }))
+  const homed = homeStills(videos, stills, spare.flatMap((row) => !row.sound && isUnder(row) ? row.clips : []), transitionRows.flatMap((row) => row.before ?? []))
   const inBucket: Record<TrackDefinition['id'], SavedClip[]> = { imageTrack: homed.backdrop, videoTrack: homed.main, audioTrack: sounds }
   const fromSaved = (clips: SavedClip[]) => clips.map((clip) => clipFromSaved(clip, primary))
   const builtIn = SAVED_BUCKETS.map(({ savedType: _savedType, ...track }): TimelineTrack =>
     ({ ...track, ...(track.type === 'audio' ? rowRole(trackRows.find((item) => item.key === track.id)) : {}), clips: fromSaved(inBucket[track.id]) }))
-  const others = trackRows.filter((row) => row.key && !builtInIds.has(row.key)).map((row): TimelineTrack => {
-    const sound = !isOverlayRow(asRecord(row.raw))
-    return { id: row.key, type: sound ? 'audio' : 'visual', label: trimmed(asRecord(row.raw)?.label) || row.key, ...(sound ? rowRole(row) : {}), clips: fromSaved(known(row.clips)) }
-  })
+  const others = spare.map(({ row, id, sound, clips }): TimelineTrack =>
+    ({ id, type: sound ? 'audio' : 'visual', label: trimmed(asRecord(row.raw)?.label) || id, ...(sound ? rowRole(row) : {}), clips: fromSaved(clips) }))
   // 多出来的画面行按文件里的先后，离主行越来越远；空的那几行没有东西，不占一层。
   const tracks: TimelineTrack[] = [
     ...builtIn.filter((track) => track.type === 'visual'),
@@ -429,7 +429,7 @@ export function saveTimeline(timeline: KernelTimeline, unread: UnreadTimelineCon
   const rowOf = (track: TimelineTrack) => rows.find((row) => row.key === track.id)
   const toSaved = (track?: TimelineTrack) => (track?.clips ?? []).map((clip) => clipToSaved(clip, primary))
   const clipsIn = (track: TimelineTrack): SavedClip[] => track === main ? toSaved(track).filter((clip) => clip.type !== 'image')
-    : track.id === BACKDROP_TRACK_ID ? stillsToSaved(toSaved(main), toSaved(track), timeline.transitions ?? [], (id) => rowOf(track)?.clips.some((clip) => clip.key === id && clip.before?.trackId) ?? false) : toSaved(track)
+    : track.id === BACKDROP_TRACK_ID ? stillsToSaved(toSaved(main), toSaved(track), underRows(timeline).flatMap(toSaved), timeline.transitions ?? [], (id) => rowOf(track)?.clips.some((clip) => clip.key === id && clip.before?.trackId) ?? false) : toSaved(track)
   const writeTrack = (track: TimelineTrack, row = rowOf(track)): SavedTimelineTrack => {
     const saved = row ? row.raw as SavedRecord : {
       id: track.id,

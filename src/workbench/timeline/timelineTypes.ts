@@ -124,7 +124,7 @@ type TrackIdentity = Pick<TimelineTrack, 'id' | 'type'>
 type Rows<T> = { tracks: readonly T[] }
 
 const isBackdrop = (track: Pick<TimelineTrack, 'id'>) => track.id === BACKDROP_TRACK_ID
-const isUnder = (track: Pick<TimelineTrack, 'id'>) => track.id === UNDER_TRACK_ID || track.id.startsWith(`${UNDER_TRACK_ID}-`)
+export const isUnder = (track: Pick<TimelineTrack, 'id'>) => track.id === UNDER_TRACK_ID || track.id.startsWith(`${UNDER_TRACK_ID}-`)
 
 /**
  * 画面有哪几层，只在这里数：第 0 层是主行（一镜接一镜的那一行），往上 1、2……盖住它，往下 -1、-2……垫在它下面。

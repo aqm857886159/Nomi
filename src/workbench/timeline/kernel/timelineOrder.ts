@@ -3,7 +3,7 @@ import { refusalText } from '../../../../electron/shared/timeline/timelineOperat
 import { pictureRows, trackForClipType, type TimelineClip, type TimelineRowTarget, type TimelineState, type TimelineTextClip, type TimelineTransition } from '../timelineTypes'
 import { bringIn, placeInRow, refuse, requireClip, requireFrame, takenIds, type Kept, type KeptShots, type KeptTimeline } from './timelineClips'
 import { closeTime, openTime, shotsOf, uncovered, type TimeMap } from './timelineFollow'
-import { appendFrame, blocksOf, insertionFrame, moveTo, nearestLegalStart, withClipStartFrame, type Span } from './timelineGeometry'
+import { appendFrame, blocksOf, byStart, insertionFrame, lastEndOf, moveTo, nearestLegalStart, withClipStartFrame, type Span } from './timelineGeometry'
 import { freeId, type Notes } from './timelineInspect'
 
 // 画面的先后只在这一个文件里定：插在谁前面、换次序时别人让到哪。拖动、点按钮、Agent 都走这里。
@@ -98,19 +98,28 @@ export function placeInOrder(timeline: KeptTimeline, { sequence, beforeClipId, s
   }
 }
 
+const totalOf = (spans: readonly Span[]) => spans.reduce((sum, { startFrame, endFrame }) => sum + endFrame - startFrame, 0)
+/** 它现在排第几。 */
+const placeAmong = (blocks: readonly Span[], { startFrame }: Span) => blocks.filter((block) => block.startFrame < startFrame).length
+/** 从现在这儿挪到 startFrame 去，排第几：边到了邻居的中点就算过了它。 */
+const placeAfterMove = (blocks: readonly Span[], from: Span, startFrame: number, endFrame: number) => {
+  const onward = startFrame > from.startFrame
+  return blocks.map((block) => (block.startFrame + block.endFrame) / 2).filter((middle) => onward ? middle <= endFrame : middle < startFrame).length
+}
+
 /**
- * 把一段排到第 index 位，停在前后两段之间离 wanted 最近的地方。手拖和「排在哪一段前面」共用。
+ * 把一段（或分开的几段，排到一起）排到第 index 位，停在前后两段之间离 wanted 最近的地方。手拖和「排在哪一段前面」共用。
  *  - 次序没变：别的不动。次序变了：收掉它空出来的时间，再在它停下的地方插进同样长的时间；换到最后就紧接着前一段。
  *  - 所以片尾不动，总空位不变。只有挪的本来就是最后一段时例外：片尾由它自己定，它前面的空位会变。
  *  - 老项目里叠着的几段当一整段算：让到放得下它为止，不会插进一叠中间。
  * time 是同一次收和插的新旧对照：这条轨照它排，别的轨也照它跟。
  */
-export function reorder(clip: Span, blocks: readonly Span[], index: number, wanted: number, duration = clip.endFrame - clip.startFrame): { stays: boolean; at: number; time: TimeMap } {
-  const stays = index === blocks.filter((block) => block.startFrame < clip.startFrame).length
-  const close = closeTime(stays ? [] : uncovered(clip, blocks))
+export function reorder(moving: readonly Span[], blocks: readonly Span[], index: number, wanted: number, duration = totalOf(moving)): { stays: boolean; at: number; time: TimeMap } {
+  const stays = moving.length === 1 && index === placeAmong(blocks, moving[0])
+  const freed = stays ? [] : moving.flatMap((span) => uncovered(span, blocks)), close = closeTime(freed)
   const low = index > 0 ? close(blocks[index - 1].endFrame) : 0
   const next = index < blocks.length ? close(blocks[index].startFrame) : stays ? Number.MAX_SAFE_INTEGER : low
-  const room = Math.max(0, clip.endFrame - close(clip.endFrame), low + duration - next)
+  const room = Math.max(0, totalOf(freed), low + duration - next)
   const at = Math.max(low, Math.min(next + room - duration, wanted))
   return { stays, at, time: (frame) => openTime(next, room)(close(frame)) }
 }
@@ -125,15 +134,35 @@ export function insertInOrder<C extends Span & { id: string }>(clips: readonly C
   const others = clips.filter((item) => item.id !== clip.id)
   const place = (at: number): C => ({ ...clip, startFrame: at, endFrame: at + duration })
   const blocks = blocksOf(others)
-  const onward = startFrame > clip.startFrame
-  const index = blocks.map((block) => (block.startFrame + block.endFrame) / 2).filter((middle) => onward ? middle <= endFrame : middle < startFrame).length
+  const index = placeAfterMove(blocks, clip, startFrame, endFrame)
   const free = (!('type' in clip) || startFrame < (blocks.at(-1)?.endFrame ?? 0)) && blocks.every((block) => startFrame >= block.endFrame || block.startFrame >= endFrame)
   if (free) {
-    const from = blocks.filter((block) => block.startFrame < clip.startFrame).length
+    const from = placeAmong(blocks, clip)
     const keepPlace = index === from || index === blocks.length
       || (index < from ? blocks[index].startFrame - endFrame >= clip.startFrame - blocks[from - 1].endFrame : startFrame - blocks[index - 1].endFrame >= blocks[from].startFrame - clip.endFrame)
     if (keepPlace) return { clips: [...others, place(startFrame)] }
   }
-  const { at, time } = reorder(clip, blocks, index, startFrame, duration)
+  const { at, time } = reorder([clip], blocks, index, startFrame, duration)
   return { clips: [...others.map((item) => moveTo(item, time(item.startFrame))), place(at)], time }
+}
+
+/**
+ * 选中的几段一起挪，手里是其中一段。中间没隔着别人的连成一串，串里的空隙跟着走，整串照 insertInOrder 插。
+ * 中间隔着别人的，手里那一串越过了谁，几串才在那儿收到一起；没越过谁 = null，各在原来的次序里平移就行。
+ */
+export function insertTogether<C extends Span & { id: string }>(clips: readonly C[], together: readonly C[], clip: C, startFrame: number): { clips: C[]; time?: TimeMap } | null {
+  const others = clips.filter((item) => !together.includes(item)), runs: C[][] = []
+  for (const item of [...together].sort(byStart)) {
+    const last = runs.at(-1)
+    if (last && !others.some((other) => other.startFrame >= last[0].startFrame && other.startFrame < item.startFrame)) last.push(item)
+    else runs.push([item])
+  }
+  const spans = runs.map((run) => ({ ...run[0], endFrame: lastEndOf(run) })), heldAt = runs.findIndex((run) => run.includes(clip)), held = spans[heldAt]
+  const wanted = Math.max(0, held.startFrame + startFrame - clip.startFrame), blocks = blocksOf(others)
+  const index = placeAfterMove(blocks, held, wanted, wanted + totalOf([held]))
+  if (spans.length > 1 && index === placeAmong(blocks, held)) return null
+  const one = spans.length === 1 ? insertInOrder([...others, held], held, wanted) : undefined
+  const { at, time } = one ? { at: one.clips.find(({ id }) => id === held.id)!.startFrame, time: one.time } : reorder(spans, blocks, index, wanted - totalOf(spans.slice(0, heldAt)))
+  const placed = runs.flatMap((run, order) => run.map((item) => moveTo(item, at + totalOf(spans.slice(0, order)) + item.startFrame - spans[order].startFrame)))
+  return { clips: [...others.map((item) => time ? moveTo(item, time(item.startFrame)) : item), ...placed], time }
 }

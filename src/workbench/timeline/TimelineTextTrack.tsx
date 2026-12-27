@@ -117,7 +117,7 @@ export default function TimelineTextTrack(): JSX.Element | null {
             const { timeline, setTimelineTrimFrame } = useWorkbenchStore.getState(), now = timeline.textClips.find((item) => item.id === id)
             return setTimelineTrimFrame(now ? (part === 'left' ? now.startFrame : now.endFrame - 1) : null)
           }
-          if (group) return useWorkbenchStore.getState().shiftTimelineClips(selection, moved)
+          if (group) return useWorkbenchStore.getState().dragTimelineClipTo(id, start, undefined, selection)
           retimeTimelineTextClip(id, start, start + endFrame - startFrame)
         },
         onEnd: () => useWorkbenchStore.getState().setTimelineTrimFrame(null),

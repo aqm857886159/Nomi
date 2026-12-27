@@ -1,6 +1,6 @@
 import equal from 'fast-deep-equal'
 import type { StateCreator } from 'zustand'
-import { copyOf, itemsOf } from './kernel/timelineKernel'
+import { copyOf } from './kernel/timelineKernel'
 import { clampInteger } from './kernel/timelineGeometry'
 import { findClip, rowBeside, takenIds } from './kernel/timelineClips'
 import { freeId } from './kernel/timelineInspect'
@@ -17,8 +17,8 @@ export type TimelineDragSlice = {
   /** 正裁着的那一头是第几帧：这时大画面看的是它，不是播放头那一帧；播放头不动。 */
   timelineTrimFrame: number | null
   timelineCaptionRowsHeld: TimelineHost['timelineCaptionRowsHeld']
-  /** target 不写就留在自己那一行。 */
-  dragTimelineClipTo: (clipId: string, startFrame: number, target?: TimelineRowTarget) => void
+  /** target 不写就留在自己那一行。selected = 一起挪的几段，手里那一段也在里面；不写就只挪它。 */
+  dragTimelineClipTo: (clipId: string, startFrame: number, target?: TimelineRowTarget, selected?: string[]) => void
   /** 键盘和右键：原地换到上一行、下一行，外面没有行就多开一行。 */
   moveTimelineClipByRow: (clipId: string, way: 'up' | 'down') => void
   setTimelineLanding: (landing: TimelineLanding | null) => void
@@ -40,10 +40,13 @@ export const createTimelineDragSlice: StateCreator<DragHostState, [['zustand/sub
   timelineLanding: null,
   timelineTrimFrame: null,
   timelineCaptionRowsHeld: 0,
-  dragTimelineClipTo: (clipId, startFrame, target) => set(state => {
-    const edit = commitTimelineEdit(state, [{ kind: 'move', clipId, startFrame: clampInteger(startFrame, 0), ...target }], { whileDragging: true })
-    const timelineLanding = nextLanding(state.timelineLanding, { clipId, before: state.timelineHistory.gestureBase() ?? state.timeline, after: edit?.timeline ?? state.timeline })
-    return edit ? { ...edit, timelineLanding, selectedTimelineClipIds: onlySelect(state, clipId) } : timelineLanding === state.timelineLanding ? state : { timelineLanding }
+  dragTimelineClipTo: (clipId, startFrame, target, selected = [clipId]) => set(state => {
+    const before = state.timelineHistory.gestureBase() ?? state.timeline, withClipIds = stillThere(before, selected)
+    const edit = commitTimelineEdit(state, [{ kind: 'move', clipId, startFrame: clampInteger(startFrame, 0), ...target, withClipIds }], { whileDragging: true })
+    const timelineLanding = nextLanding(state.timelineLanding, { clipId, before, after: edit?.timeline ?? state.timeline })
+    // ⌥ 拖到一半松开：选中的副本随这一步没了，换回原来那几段。
+    const selectedTimelineClipIds = equal(state.selectedTimelineClipIds, withClipIds) ? state.selectedTimelineClipIds : withClipIds
+    return edit ? { ...edit, timelineLanding, selectedTimelineClipIds } : timelineLanding === state.timelineLanding ? state : { timelineLanding }
   }),
   moveTimelineClipByRow: (clipId, way) => set(state => {
     const target = rowBeside(state.timeline, clipId, way), found = findClip(state.timeline, clipId)
@@ -54,11 +57,7 @@ export const createTimelineDragSlice: StateCreator<DragHostState, [['zustand/sub
   setTimelineTrimFrame: timelineTrimFrame => set({ timelineTrimFrame }),
   shiftTimelineClips: (ids, deltaFrame) => set(state => {
     const clipIds = stillThere(state.timelineHistory.gestureBase() ?? state.timeline, ids)
-    const edit = commitTimelineEdit(state, [{ kind: 'shift', clipIds, deltaFrame }], { whileDragging: true })
-    if (!edit) return state
-    // ⌥ 拖到一半松开：选中的副本随这一步没了，换回原来那几段。
-    const left = new Set(itemsOf(edit.timeline).map((item) => item.id))
-    return state.selectedTimelineClipIds.every((id) => left.has(id)) ? edit : { ...edit, selectedTimelineClipIds: clipIds }
+    return commitTimelineEdit(state, [{ kind: 'shift', clipIds, deltaFrame }], { whileDragging: true }) ?? state
   }),
   resizeTimelineClip: (clipId, edge, deltaFrame) => set(state => {
     const edit = commitTimelineEdit(state, [{ kind: 'trim', clipId, edge, deltaFrame }], { whileDragging: true })

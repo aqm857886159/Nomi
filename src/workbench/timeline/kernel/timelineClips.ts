@@ -67,7 +67,7 @@ function openRow(timeline: KeptTimeline, { type, label, id }: TrackOf<Kept<Timel
   const opened = { id: freeId(new Set([...timeline.tracks.map((track) => track.id), ...(timeline.unseen ?? [])]), name), type, label, clips }
   return { ...timeline, tracks: [...timeline.tracks.slice(0, at), opened, ...timeline.tracks.slice(at)] }
 }
-const isFree = (track: { clips: readonly Span[] }, { startFrame, endFrame }: Span) => nearestLegalStart(track.clips, endFrame - startFrame, startFrame) === startFrame
+export const isFree = (track: { clips: readonly Span[] }, { startFrame, endFrame }: Span) => nearestLegalStart(track.clips, endFrame - startFrame, startFrame) === startFrame
 
 /** 一串连着的几段放进同一行，开头在哪帧就在哪帧。这一行放不下整串：画面离开主行往外找，声音先往下、再从头找，都占着就在最外面新开一行。 */
 export function placeInRow(timeline: KeptTimeline, clips: Kept<TimelineClip>[], { layer, insert }: TimelineRowTarget, path = 'operation.clips', wantedId?: string): KeptTimeline {

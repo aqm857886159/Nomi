@@ -80,6 +80,8 @@ type TimelineClipProps = {
   enterFrames?: number
   /** 叠的是哪一段；没有就是从黑场进来。 */
   enterFrom?: TimelineClipData
+  /** 正被拎去别的行，跟着指针上下走。节点一直留在原来那一行里：挪了父节点浏览器就丢捕获，手势当场断掉。 */
+  lifted?: boolean
 }
 
 const EDGE_FIELD = { left: 'startFrame', right: 'endFrame' } as const
@@ -102,7 +104,7 @@ type ClipBodyProps = TimelineClipProps & {
 /** 真实时长有多宽就多宽，段和段之间露 1 像素缝。 */
 const clipBounds = (clip: TimelineClipData, scale: number) => ({ left: frameToPixel(clip.startFrame, scale), width: Math.max(1, frameToPixel(clipVisibleFrames(clip), scale) - 1) })
 /** 跟着比例走的都在这里：缩放时每一段只重画这一层。 */
-function ClipBody({ clip, role, played, enterFrames, enterFrom, fps, name, duration, sound, state, startLabel, endLabel, ...hint }: ClipBodyProps & ClipHintTarget): JSX.Element {
+function ClipBody({ clip, role, played, enterFrames, enterFrom, lifted, fps, name, duration, sound, state, startLabel, endLabel, ...hint }: ClipBodyProps & ClipHintTarget): JSX.Element {
   const scale = useWorkbenchStore((state) => state.timeline.scale)
   // 仅订阅"本 clip 是否选中"（布尔），避免选区变化时所有 clip 重渲染
   const isSelected = useWorkbenchStore((state) => state.selectedTimelineClipIds.includes(clip.id))
@@ -119,11 +121,13 @@ function ClipBody({ clip, role, played, enterFrames, enterFrom, fps, name, durat
   // 起点往后挪是变短，终点往后挪是变长。
   const grownFrames = trimming ? (clip[EDGE_FIELD[trimming.edge]] - trimming.from) * (trimming.edge === 'left' ? -1 : 1) : 0
   const clipRef = React.useRef<HTMLDivElement | null>(null)
-  // 拎到别的行去时，这一段跟着指针上下走。节点一直留在原来那一行里：挪了父节点浏览器就丢捕获，手势当场断掉。
+  // 手里那一段说离这一行多高，写在这一行上：一起拎着的几段都照它走。
   const [lift, setLift] = React.useState<{ clientY: number; grab: number } | null>(null)
   React.useLayoutEffect(() => {
-    const body = clipRef.current?.parentElement
-    if (body?.parentElement) body.style.translate = lift ? `0 ${lift.clientY - lift.grab - body.parentElement.getBoundingClientRect().top}px` : ''
+    const row = clipRef.current?.parentElement?.parentElement
+    if (!row || !lift) return
+    row.style.setProperty('--timeline-lift', `${lift.clientY - lift.grab - row.getBoundingClientRect().top}px`)
+    return () => { row.style.removeProperty('--timeline-lift') }
   })
   const lastSnapLabelRef = React.useRef<string | null>(null)
   const didDragRef = React.useRef(false)
@@ -264,18 +268,17 @@ function ClipBody({ clip, role, played, enterFrames, enterFrom, fps, name, durat
           desiredStart = held.start
           guide = held.snap
         }
-        // 多选整组平移，碰到没选中的就停；单片去指针所在的那一行，按序插入（落空位原样放下，压到别的片段 / 越过片尾就插进顺序位置）。
+        // 去指针所在的那一行，按序插入（落空位原样放下，压到别的片段 / 越过片尾就插进顺序位置）；选中的几段一起去。
         const { clientX, clientY, altKey } = moveEvent
         const target = panel ? rowTargetAt(measureTimelineRows(panel), clip.type === 'audio' ? 'sound' : 'picture', clientY) : undefined
         if (altKey) now.dragCopyTimelineClips(selection, desiredStart - clip.startFrame, target)
-        else if (selection.length > 1) now.shiftTimelineClips(selection, desiredStart - clip.startFrame)
-        else now.dragTimelineClipTo(clip.id, desiredStart, target)
+        else now.dragTimelineClipTo(clip.id, desiredStart, target, selection)
 
         // 下面写的、画的都是内核这次排完的结果：手里那一段（或它的副本）落在哪、跟着几条字幕。
         const { timeline, selectedTimelineClipIds: landed, timelineLanding } = useWorkbenchStore.getState()
         const starts = (of: typeof timeline, ids: readonly string[]) => of.tracks.flatMap((track) => track.clips).filter((item) => ids.includes(item.id)).sort((a, b) => a.startFrame - b.startFrame)
         const held = starts(timeline, landed)[starts(pressed, selection).findIndex((item) => item.id === clip.id)]
-        const away = selection.length === 1 && Boolean(held) && !timeline.tracks.find((track) => track.id === home?.id)?.clips.includes(held)
+        const away = Boolean(held) && !timeline.tracks.find((track) => track.id === home?.id)?.clips.includes(held)
         setLift(away ? { clientY, grab } : null)
         applySnapGuide(held ? heldSnap(guide, [held.startFrame, held.endFrame], timeline, { ...targets, excludeClipIds: new Set([...selection, ...landed]) }) : null)
         const outside = area?.height && (clientX < area.left || clientX > area.right || clientY < area.top || clientY > area.bottom)
@@ -320,8 +323,9 @@ function ClipBody({ clip, role, played, enterFrames, enterFrom, fps, name, durat
         top: 0,
         width,
         height,
-        zIndex: isDragging ? 5 : ring !== null ? 4 : undefined,
-        opacity: lift ? 0.8 : undefined,
+        zIndex: isDragging || lifted ? 5 : ring !== null ? 4 : undefined,
+        opacity: lifted ? 0.8 : undefined,
+        translate: lifted ? '0 var(--timeline-lift, 0px)' : undefined,
         cursor: splitMode ? 'col-resize' : isDragging ? 'grabbing' : undefined,
       }}
       onClick={(event) => {
@@ -419,7 +423,7 @@ function ClipBody({ clip, role, played, enterFrames, enterFrom, fps, name, durat
 }
 
 /** 名字、多长、声音这些跟比例无关的在这一层算好，缩放时不重算，提示也不跟着重画。 */
-function TimelineClip({ clip, role, enterFrames, enterFrom }: TimelineClipProps): JSX.Element {
+function TimelineClip({ clip, role, enterFrames, enterFrom, lifted }: TimelineClipProps): JSX.Element {
   const { t } = useTranslation()
   const fps = useWorkbenchStore((state) => state.timeline.fps) || 30
   const name = useTimelineClipName(clip)
@@ -438,7 +442,7 @@ function TimelineClip({ clip, role, enterFrames, enterFrom }: TimelineClipProps)
   ].filter(Boolean).join('\n')
   return (
     <ClipHint hint={hint}>
-      <ClipBody clip={clip} role={role} played={played} enterFrames={enterFrames} enterFrom={playedFrom} fps={fps} name={name} duration={duration} sound={sound} state={state} startLabel={t('timelineEditor.clip.resizeStart')} endLabel={t('timelineEditor.clip.resizeEnd')} />
+      <ClipBody clip={clip} role={role} played={played} enterFrames={enterFrames} enterFrom={playedFrom} lifted={lifted} fps={fps} name={name} duration={duration} sound={sound} state={state} startLabel={t('timelineEditor.clip.resizeStart')} endLabel={t('timelineEditor.clip.resizeEnd')} />
     </ClipHint>
   )
 }

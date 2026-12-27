@@ -1,5 +1,5 @@
 import { resolveTimelineTransitionFeedback } from '../timelineVisualFeedback'
-import type { KeptTimeline, KeptShots } from './timelineClips'
+import { isFree, placeInRow, type KeptTimeline, type KeptShots } from './timelineClips'
 import { backdropRow, pictureRows, soundRows, underRows, type TimelineClip, type TimelineState, type TimelineTextClip } from '../timelineTypes'
 import { byStart, moveTo, normalizeKernelTimeline, type Span } from './timelineGeometry'
 import type { Notes } from './timelineInspect'
@@ -59,7 +59,7 @@ export function uncovered(span: Span, covers: readonly Span[]): Span[] {
   return cursor < span.endFrame ? [...free, { startFrame: cursor, endFrame: span.endFrame }] : free
 }
 /** 镜头 = 主行的每一段，加上老项目垫在底下、露出一半以上的图片。主行上面下面另外放的（apart）都不是镜头，跟着同一刻的那一镜走。 */
-type Shots = { all: TimelineClip[]; main: Lane; stills: Lane; apart: Lane; sounds: Lane; /** 主行有哪几段；垫在底下的有哪几段。 */ inMain: ReadonlySet<string>; inBackdrop: ReadonlySet<string> }
+type Shots = { all: TimelineClip[]; main: Lane; stills: Lane; apart: Lane; sounds: Lane; /** 主行有哪几段；垫在底下的有哪几段；第一行声音以外的有哪几段。 */ inMain: ReadonlySet<string>; inBackdrop: ReadonlySet<string>; inSpareSound: ReadonlySet<string> }
 const idsOf = (clips: readonly { id: string }[] = []) => new Set(clips.map((clip) => clip.id))
 const clipsIn = (tracks: readonly { clips: readonly TimelineClip[] }[]) => tracks.flatMap((track) => track.clips).sort(byStart)
 export function shotsOf(timeline: TimelineState): Shots {
@@ -68,21 +68,23 @@ export function shotsOf(timeline: TimelineState): Shots {
   const stills = backdrop.filter((clip) => uncovered(clip, under(main, clip)).reduce((sum, span) => sum + lengthOf(span), 0) * 2 >= lengthOf(clip)).sort(byStart)
   return {
     all: [...main.clips, ...stills], main, stills: laneOf(stills), apart: laneOf(clipsIn([...overlays, ...underRows(timeline)])), sounds: laneOf(clipsIn(soundRows(timeline))),
-    inMain: idsOf(main.clips), inBackdrop: idsOf(backdrop),
+    inMain: idsOf(main.clips), inBackdrop: idsOf(backdrop), inSpareSound: idsOf(clipsIn(soundRows(timeline).slice(1))),
   }
 }
 /** 听出来的字幕归说这句话的那一段（配音也算）。一句话被切在两段里，占得多的排前面。 */
 const speakersOf = ({ main, apart, sounds }: Shots, item: Item): TimelineClip[] => 'type' in item || !item.spoken ? []
   : [main, apart, sounds].flatMap((lane) => under(lane, item)).filter((clip) => clip.sourceNodeId === item.sourceNodeId).sort((left, right) => overlapOf(right, item) - overlapOf(left, item))
-/** 归哪一镜。听出来的字幕见上一条；别的字幕看开头落在哪，那一刻上下有好几段时，认它自己记着的那份素材（见 signed），没记就是主行那一镜。别的行上的归它压着一半以上的那一镜；把「它压着一半以上的那一镜」和「它盖住一半或以上的镜头」放在一起，里面只要有两镜前后不重叠，就算铺底，不跟着任何一镜走。主行自己就是镜头，从不归谁；垫在底下的图片只归主行。 */
+/** 归哪一镜。听出来的字幕见上一条；别的字幕看开头落在哪，那一刻上下有好几段时，认它自己记着的那份素材（见 signed），没记就是主行那一镜。别的行上的归它压着一半以上的那一镜；把「它压着一半以上的那一镜」和「它盖住一半或以上的镜头」放在一起，里面只要有两镜前后不重叠，就算铺底，不跟着任何一镜走。主行自己就是镜头，从不归谁；垫在底下的图片只归主行。第一行以外的声音，整段在上面下面另外放的那一段里，就归那一段：提上去的镜头带着自己的配音。 */
 export function shotUnder(shots: Shots, item: Item): TimelineClip | undefined {
-  const { main, stills, apart, inMain, inBackdrop } = shots, [speaker] = speakersOf(shots, item)
+  const { main, stills, apart, inMain, inBackdrop, inSpareSound } = shots, [speaker] = speakersOf(shots, item)
   if (speaker) return speaker
   if (!('type' in item)) {
     const start = { startFrame: item.startFrame, endFrame: item.startFrame + 1 }, here = [main, stills, apart].flatMap((lane) => under(lane, start))
     return here.find((clip) => clip.sourceNodeId === item.sourceNodeId) ?? here[0]
   }
   if (inMain.has(item.id)) return undefined
+  const lifted = inSpareSound.has(item.id) ? under(apart, item).find((clip) => overlapOf(clip, item) === lengthOf(item)) : undefined
+  if (lifted) return lifted
   const holds = (shot: TimelineClip) => overlapOf(shot, item) * 2 > lengthOf(item)
     && ![shot, ...[...under(main, item), ...under(stills, item)].filter((other) => overlapOf(other, item) * 2 >= lengthOf(other))].some((one, _, all) => all.some((other) => overlapOf(one, other) === 0))
   return under(main, item).find(holds) ?? (inBackdrop.has(item.id) ? undefined : under(stills, item).find(holds))
@@ -153,7 +155,7 @@ const recordYielded = (notes: Notes, item: Item, own: Item) => {
   if (lengthOf(item) < lengthOf(own)) notes.yielded.set(item.id, 'shortened')
   else if ((item.startFrame !== own.startFrame || item.endFrame !== own.endFrame) && !notes.yielded.has(item.id)) notes.yielded.set(item.id, 'moved')
 }
-/** 别的轨跟着镜头走，唯一的入口。没有要挪的轨原样返回，引用不变。 */
+/** 别的轨跟着镜头走，唯一的入口。没有要挪的轨原样返回，引用不变。镜头离开主行，它的配音也去别的声音行：留在第一行就得推开别人的配音，全都对不上。放回主行，配音也回第一行。 */
 export function followShots(before: TimelineState, { after, time: mapTime = (frame) => frame, rearranged, wordsOnly }: KeptShots, notes: Notes): KeptTimeline {
   const shots = shotsOf(before)
   const stills = idsOf(shots.stills.clips), [mainRow, ...overlays] = pictureRows(after)
@@ -180,14 +182,23 @@ export function followShots(before: TimelineState, { after, time: mapTime = (fra
     return [{ was: old, now: moveTo(item, start), owner, shot, keeps: shot }]
   }).map((rider) => { place.set(rider.now.id, rider.now); return rider })
   const same = <T extends Item>(items: readonly T[], riders: Rider<T>[]) => riders.length === items.length && riders.every((rider, index) => rider.now === items[index] && rider.was === rider.now)
+  const elsewhere: { clip: KeptTimeline['tracks'][number]['clips'][number]; layer: number }[] = []
   const settle = (track: KeptTimeline['tracks'][number]) => {
-    const riders = ride(track.clips)
+    const riders = ride(track.clips).filter(({ now: clip, owner, shot }) => {
+      const layer = clip.type !== 'audio' || !owner || !shot ? null : settled.has(shot.id) && shots.apart.clips.includes(owner) ? 0 : shots.all.includes(owner) && apart.has(shot.id) ? Math.max(1, soundRows(after).indexOf(track)) : null
+      if (layer !== null) { elsewhere.push({ clip, layer }); now.set(clip.id, clip) }
+      return layer === null
+    })
     if (same(track.clips, riders)) return track
     makeWay(riders); track.clips.forEach((clip) => now.delete(clip.id)); riders.forEach((rider) => now.set(rider.now.id, rider.now))
     return { ...track, clips: riders.map((rider) => rider.now) }
   }
   // 先画面后声音：自己算一镜的图片落定了，归它的配音和字幕才知道跟到哪。
-  const tracks = after.tracks.map((track) => track.type === 'visual' ? settle(track) : track).map((track) => track.type === 'audio' ? settle(track) : track)
+  const inPlace = after.tracks.map((track) => track.type === 'visual' ? settle(track) : track).map((track) => track.type === 'audio' ? settle(track) : track)
+  const { tracks } = elsewhere.reduce<KeptTimeline>((timeline, { clip, layer }) => {
+    const rows = soundRows(timeline), free = rows.findIndex((row, at) => at >= layer && isFree(row, clip))
+    return placeInRow(timeline, [clip], { layer: free < 0 ? rows.length : free })
+  }, { ...after, tracks: inPlace })
   const halfSecond = Math.round(after.fps / 2)
   const edge = ({ now: { startFrame }, shot }: Rider<TimelineTextClip>) => shot ? Math.max(shot.startFrame, Math.min(shot.endFrame, startFrame)) : startFrame
   const landed = apart.size > 0 && after.textClips.length > 0 ? shotsOf({ ...after, tracks }) : null

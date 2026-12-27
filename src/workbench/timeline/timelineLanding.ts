@@ -38,6 +38,8 @@ export type TimelineEdge = 'over' | 'under' | 'sound'
 
 export type TimelineLanded = {
   clip: TimelineClip
+  /** 这一下来到这一行的都有谁：手里那一段，和跟它一起挪过来的。 */
+  clips: readonly TimelineClip[]
   trackId: string
   kind: RowKind
   /** 在第几行。新开的行，按它插在哪儿算。 */
@@ -60,12 +62,13 @@ export function landedIn(before: TimelineState, after: TimelineState, clipId: st
       if (!clip) continue
       // 照松手前画着的行数：拖空了要收掉的那一行，这时还画着。
       const was = rowsOf(before), away = rows.slice(0, rows.indexOf(track)).reduce((at, row) => Math.max(at, was.findIndex((old) => old.id === row.id) + 1), 0)
-      const opens = !was.some((row) => row.id === track.id)
-      return { clip, trackId: track.id, kind: edge === 'sound' ? 'sound' : 'picture', layer: edge === 'under' ? -away : away, opens, edge, outermost: opens && away === was.length }
+      const already = was.find((row) => row.id === track.id), opens = !already
+      return { clip, clips: track.clips.filter((item) => item === clip || !already?.clips.some(({ id }) => id === item.id)), trackId: track.id, kind: edge === 'sound' ? 'sound' : 'picture', layer: edge === 'under' ? -away : away, opens, edge, outermost: opens && away === was.length }
     }
   }
   const kept = after.tracks.find((track) => track.clips.some((item) => item.id === clipId))
-  return kept ? { clip: kept.clips.find((item) => item.id === clipId)!, trackId: kept.id, kind: 'picture', layer: 0, opens: false, edge: 'over', outermost: false } : null
+  const clip = kept?.clips.find((item) => item.id === clipId)
+  return kept && clip ? { clip, clips: [clip], trackId: kept.id, kind: 'picture', layer: 0, opens: false, edge: 'over', outermost: false } : null
 }
 
 /** 照这一步真做一遍，看那一段会落在哪。做不成是 null。 */

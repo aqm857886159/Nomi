@@ -219,7 +219,14 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
   const rulerWidth = Math.max(frameToPixel(resolveTimelineRulerEndFrame({ durationFrame: computeTimelineDuration(shown), fps: timeline.fps }), timeline.scale), contentViewportWidth)
   const nowIn = (track: TimelineTrackData) => landing ? shown.tracks.find((item) => item.id === track.id) ?? { ...track, clips: [] } : track
   const heldFrom = landing ? pressed.tracks.flatMap((track) => track.clips).find((clip) => clip.id === (landing.fromId ?? landing.clipId)) : undefined
-  const heldIn = (track: TimelineTrackData) => heldFrom && landed && track.clips.includes(heldFrom) && landed.trackId !== track.id ? { clip: landing?.fromId ? { ...landed.clip, id: heldFrom.id } : landed.clip, from: heldFrom, copy: Boolean(landing?.fromId) } : null
+  const heldIn = (track: TimelineTrackData) => {
+    if (!landing || !landed || landed.trackId === track.id) return null
+    const inHand = landed.clips.flatMap((clip) => {
+      const copy = Boolean(landing.fromId) && clip === landed.clip, from = copy ? heldFrom : track.clips.find(({ id }) => id === clip.id)
+      return from && track.clips.includes(from) ? [{ clip: copy ? { ...clip, id: from.id } : clip, from, copy }] : []
+    })
+    return inHand.length > 0 ? inHand : null
+  }
   const note = landing && landed ? dropReading(t, timeline.fps, { start: landed.clip.startFrame, copy: Boolean(landing.fromId), ...(heldFrom ? { moved: landed.clip.startFrame - heldFrom.startFrame, captions: captionsRidingWith(shown, [landing.clipId]) } : {}) }).join('\u3000') : undefined
   const newRow = (edge: TimelineEdge) => landing?.rooms.includes(edge) ? <TimelineNewRow edge={edge} landed={landed?.outermost && landed.edge === edge ? landed : null} width={rulerWidth} note={note} /> : null
   /** 画面的最后一行：垫在下面的新行接在它后面。 */
@@ -401,7 +408,7 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
             上下只算行的高：手里拎着的那一段伸到下沿外面，不能把这里撑高，不然会往上滚一截，松手又弹回来。 */}
         <div ref={contentRef} className="relative flex min-h-full w-max min-w-full flex-col overflow-y-clip" data-timeline-content>
           {/* 框选的框：在片段上面、在行头和标尺下面。 */}
-          {marquee.box ? <div className="workbench-timeline__marquee pointer-events-none absolute z-[9] rounded-nomi-sm border border-nomi-ink-60 bg-nomi-ink-10" style={marquee.box} aria-hidden="true" /> : null}
+          {marquee.box ? <div className="workbench-timeline__marquee pointer-events-none absolute z-[9] rounded-nomi-sm border border-nomi-ink-60 bg-nomi-ink/10" style={marquee.box} aria-hidden="true" /> : null}
           <TimelineRuler contentRef={rulerContentRef} width={rulerWidth} fps={timeline.fps} scale={timeline.scale} onBeginScrub={beginScrub} onAdd={openAssets} />
           {/* 吸附辅助线（虚线 + 标签），仅拖动中临时出现 */}
           {snapGuide ? (
@@ -432,7 +439,7 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
                   role={role}
                   layer={layer}
                   held={heldIn(track)}
-                  landing={landed?.trackId === track.id && !(heldFrom && track.clips.includes(heldFrom)) ? { clip: landed.clip, note: landing?.after && note } : null}
+                  landing={landed?.trackId === track.id && !(heldFrom && track.clips.includes(heldFrom)) ? { clips: landed.clips, heldId: landed.clip.id, note: landing?.after && note } : null}
                   waiting={track.clips.length === 0}
                   carrying={dragging}
                   transitionFeedback={transitionFeedbackByTrack.get(track.id)}

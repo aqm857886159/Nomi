@@ -16,10 +16,10 @@ type TimelineTrackProps = {
   role: TimelineRowRole
   /** 第几行：画面从主行数，往上是正的、往下是负的；声音从第一行往下数。 */
   layer: number
-  /** 这一行里有一段正被拎去别的行：手里那一段还画在这儿（跟着指针走），原位留一个虚框；拎的是副本，原来那段照旧画在原位。 */
-  held?: { clip: TimelineClipData; from: TimelineClipData; copy: boolean } | null
-  /** 从别的行、或者从时间轴外面拿来，松手就落在这一行的那一段：先画一个框。note = 框上写的字。 */
-  landing?: { clip: TimelineClipData; note?: string } | null
+  /** 这一行里有几段正被拎去别的行：手里的还画在这儿（跟着指针走），原位各留一个虚框；拎的是副本，原来那段照旧画在原位。 */
+  held?: readonly { clip: TimelineClipData; from: TimelineClipData; copy: boolean }[] | null
+  /** 从别的行、或者从时间轴外面拿来，松手就落在这一行的：先各画一个框。note = 写在手里那一段的框上。 */
+  landing?: { clips: readonly TimelineClipData[]; heldId: string; note?: string } | null
   /** 平时空着不画，等着接手里的东西才画出来。 */
   waiting?: boolean
   /** 手里拿着东西：缝和空位先不亮，免得和落点混在一起。 */
@@ -36,7 +36,10 @@ function TimelineTrack({ track, role, layer, held = null, landing = null, waitin
   // DOM 顺序按稳定 id、不跟时间顺序走：片段位置本来就是 absolute，而被拖片段正被指针捕获——
   // 时间顺序一变 React 就会挪它的 DOM 节点，浏览器随即丢捕获、手势被当成打断回滚。
   const clipsInDomOrder = React.useMemo(
-    () => [...track.clips.filter((clip) => clip.id !== held?.clip.id && clip.id !== landing?.clip.id), ...(held ? [held.clip] : [])].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
+    () => {
+      const inHand = held?.map(({ clip }) => clip) ?? [], away = new Set([...inHand, ...(landing?.clips ?? [])].map(({ id }) => id))
+      return [...track.clips.filter((clip) => !away.has(clip.id)), ...inHand].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+    },
     [landing, held, track.clips],
   )
   // 真起作用的转场画在后一段开头，占多长画多宽。硬切没有长度，不画。
@@ -69,10 +72,10 @@ function TimelineTrack({ track, role, layer, held = null, landing = null, waitin
           data-drop-valid={landing ? 'true' : undefined}
         >
           {carrying || role === 'sound' || role === 'overlay' ? null : <TimelineShotGaps track={track} height={TIMELINE_ROW_HEIGHT[role]} onFailure={presentFeedback} />}
-          {held ? (held.copy ? <TimelineClip clip={held.from} role={role} /> : <TimelineClipOutline clip={held.from} scale={scale} home />) : null}
-          {landing ? <TimelineClipOutline {...landing} scale={scale} /> : null}
+          {held?.map(({ from, copy }) => copy ? <TimelineClip key={from.id} clip={from} role={role} /> : <TimelineClipOutline key={from.id} clip={from} scale={scale} home />)}
+          {landing?.clips.map((clip) => <TimelineClipOutline key={clip.id} clip={clip} scale={scale} note={clip.id === landing.heldId ? landing.note : undefined} />)}
           {clipsInDomOrder.map((clip) => (
-            <TimelineClip key={clip.id} clip={clip} role={role} enterFrames={entering.get(clip.id)?.frames} enterFrom={entering.get(clip.id)?.from} />
+            <TimelineClip key={clip.id} clip={clip} role={role} lifted={held?.some((one) => one.clip === clip)} enterFrames={entering.get(clip.id)?.frames} enterFrom={entering.get(clip.id)?.from} />
           ))}
           {role === 'sound' ? null : <TimelineSeams track={track} kind={role} transitions={transitionFeedback} still={!carrying && !splitMode} />}
         </div>

@@ -2,7 +2,7 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../../utils/cn'
 import { useWorkbenchStore } from '../workbenchStore'
-import { clipVisibleFrames, frameToPixel } from './kernel/timelineGeometry'
+import { clipVisibleFrames, frameToPixel, lastEndOf } from './kernel/timelineGeometry'
 import { textWidth } from './timelineClipFace'
 import { TimelineDragHint } from './TimelineClipLayers'
 import type { TimelineEdge, TimelineLanded } from './timelineLanding'
@@ -43,7 +43,8 @@ export function TimelineNewRow({ edge, landed, width, between = false, note }: {
   const from = useHiddenLeft(0, width), to = width - useHiddenRight(0, width)
   const label = t(NEW_ROW_LABEL[edge])
   const room = textWidth(note ? `${label}\u3000${note}` : label)
-  const box = landed ? { left: frameToPixel(landed.clip.startFrame, scale), right: frameToPixel(landed.clip.endFrame, scale) } : null
+  const box = landed ? { left: frameToPixel(landed.clips[0].startFrame, scale), right: frameToPixel(lastEndOf(landed.clips), scale) } : null
+  const outlines = landed?.clips.map((clip) => <TimelineClipOutline key={clip.id} clip={clip} scale={scale} />)
   // 字放在看得见的这一截正中；框挡住了就挪到框的旁边。
   const middle = (from + to - room) / 2
   const covered = box && box.left < middle + room + LABEL_GAP && box.right > middle - LABEL_GAP
@@ -52,7 +53,7 @@ export function TimelineNewRow({ edge, landed, width, between = false, note }: {
   if (between) return (
     <div className="pointer-events-none absolute inset-x-0 -bottom-[2px] z-[19] h-0.5 pl-[var(--workbench-timeline-label-width)]" data-timeline-new-row="between" role="status">
       <div className="relative h-full bg-nomi-accent" style={{ width }}>
-        {landed ? <TimelineClipOutline clip={landed.clip} scale={scale} /> : null}
+        {outlines}
         {words}
       </div>
     </div>
@@ -61,7 +62,7 @@ export function TimelineNewRow({ edge, landed, width, between = false, note }: {
     <div ref={showNewRow} className="flex flex-none scroll-mt-7" style={{ height: newRowHeight(edge) }} data-timeline-new-row={landed ? 'lit' : 'room'} role={landed ? 'status' : undefined}>
       <div className="sticky left-0 z-10 w-[var(--workbench-timeline-label-width)] flex-none bg-workbench-surface-solid" />
       <div className={cn('relative h-full flex-none rounded-nomi-sm', landed && 'bg-nomi-accent-soft')} style={{ width }}>
-        {landed ? <><TimelineClipOutline clip={landed.clip} scale={scale} />{words}</> : null}
+        {landed ? <>{outlines}{words}</> : null}
       </div>
     </div>
   )
