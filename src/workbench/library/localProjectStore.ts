@@ -3,7 +3,7 @@ import type { ProjectBinding } from '../../../electron/shared/projectBinding'
 import { ignoreExpectedError } from '../../../electron/shared/expectedError'
 import React from 'react'
 import useSWR, { mutate } from 'swr'
-import { createLocalProject as createProjectRecord, deleteLocalProject as deleteProjectRecord, listLocalProjects as listProjectRecords, openLocalProject, readLocalProjectAsync, renameLocalProject as renameProjectRecord, saveProjectRecord, type SaveProjectRecordOptions } from '../project/projectRepository'
+import { persistNewProject, deleteLocalProject as deleteProjectRecord, listLocalProjects as listProjectRecords, openLocalProject, readLocalProjectAsync, renameLocalProject as renameProjectRecord, saveProjectRecord, type SaveProjectRecordOptions } from '../project/projectRepository'
 import type {
   WorkbenchProjectPayload,
   WorkbenchProjectRecordV1 as LocalProjectRecord,
@@ -83,7 +83,9 @@ export type UseLocalProjectsResult = {
 
 function toLoadError(error: unknown): Error | null {
   if (!error) return null
-  return error instanceof Error ? error : new Error(String(error))
+  // 技术详情不展示系统路径或损坏的 JSON；系统错误码仅供诊断，不能据此授权找回。
+  const code = error instanceof Error ? error.message.match(/\b(EACCES|EPERM|EIO|EBUSY|ENOENT|EISDIR|ENOSPC)\b/)?.[1] : undefined
+  return new Error(code ?? '')
 }
 
 export function useLocalProjects(): UseLocalProjectsResult {
@@ -117,7 +119,7 @@ export function useLocalProjects(): UseLocalProjectsResult {
 }
 
 export async function createLocalProject(name?: string, templateId?: string, options: { rootPath?: string; seedKey?: string } = {}): Promise<LocalProjectRecord> {
-  const record = await createProjectRecord(name, templateId, options)
+  const record = await persistNewProject(name, templateId, options)
   publishLocalProjectRecord(record)
   return record
 }

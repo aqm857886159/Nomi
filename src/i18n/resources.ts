@@ -295,7 +295,8 @@ export const zhCN = {
     firstEmpty: '还没有项目——从上方「新建空白项目」开始',
     // 读取失败态：必须排在空态前面，否则「读不到」会被冒充成「你一个项目都没有」（B2）。
     loadFailedTitle: '读不到本地项目',
-    loadFailedDescription: '项目文件还在硬盘上，只是这次没读出来。重试一次通常就好了。',
+    loadFailedDescription: '请检查磁盘和访问权限后重新读取。若项目位置列表损坏，请确认更改已保存，完全退出并重新打开 Nomi，按提示找回项目。',
+    syncBeforeOpenFailed: '暂时无法检查这个项目。请稍后再试。',
     retryLoad: '重新读取',
     loadingProjects: '正在读取项目…',
     // 有项目、但当前来源筛选下为空：措辞跟「来源」走，不叫「分类」（首屏没有分类概念）。
@@ -804,7 +805,8 @@ export const en = {
     noMatchNamed: 'No projects match “{{query}}”',
     firstEmpty: 'No projects yet — start with “New blank project” above',
     loadFailedTitle: 'Could not read your local projects',
-    loadFailedDescription: 'Your project files are still on disk — this read just failed. Retrying usually fixes it.',
+    loadFailedDescription: 'Check the drive and permissions, then try again. If the project list is damaged, make sure your work is saved, quit Nomi completely and reopen it to find your projects.',
+    syncBeforeOpenFailed: 'Could not check this project. Try again later.',
     retryLoad: 'Try again',
     loadingProjects: 'Loading projects…',
     noProjectsInSource: 'No projects from this source yet',

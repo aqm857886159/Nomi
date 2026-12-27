@@ -2,9 +2,15 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { hasWorkspaceManifest } from "./workspaceManifest";
-import { findAppOwnedLocation } from "./workspaceLocationPolicy";
+import { findAppOwnedLocation, isPathInside } from "./workspaceLocationPolicy";
+import type { MessageBoxOptions, SaveDialogOptions } from "electron";
+import type { DesktopTranslationKey } from "../desktopStrings";
+import type { RecoveryInspection, RecoveryItem, RegistrationInspection } from "./workspaceRegistryRecovery";
 import { projectLocationRejectedError } from "../shared/contracts/projectLocation";
 import { desktopT } from "../i18n";
+import { getSettingsRoot } from "../settings/settingsRoot";
+import { listRegisteredWorkspaceRoots } from "./workspaceRegistry";
+import { inspectProjectsSyncBatch } from "./workspaceSyncIpc";
 
 export type WorkspaceFolderSelection =
   | { canceled: true }
@@ -130,7 +136,7 @@ export function assessWorkspaceFolderSafety(rootPath: string, options: SafetyOpt
   }
 
   const readdir = options.readdir ?? ((dir: string) => fs.readdirSync(dir));
-  let entries: string[] = [];
+  let entries: string[];
   try {
     entries = readdir(resolved);
   } catch {
@@ -161,6 +167,8 @@ export type WorkspaceOpenFolderPayload = {
 
 export type WorkspaceOpenFolderDeps = {
   createProject: WorkspaceProjectCreator;
+  registration?: RegistrationChoice;
+  allowInitialization?: () => void;
   selectedRootPaths?: ReadonlySet<string>;
   // 第二参 isEmpty=false 表示目标目录已有非 Nomi 内容，UI 应让用户二次确认再初始化。
   confirmInitialize?: (rootPath: string, info: { isEmpty: boolean }) => Promise<boolean> | boolean;
@@ -169,12 +177,12 @@ export type WorkspaceOpenFolderDeps = {
 
 export async function selectWorkspaceFolder(
   dialog: WorkspaceFolderDialog,
-  options: { homedir?: string } = {},
+  options: { homedir?: string; existingOnly?: boolean } = {},
 ): Promise<WorkspaceFolderSelection> {
   const result = await dialog.showOpenDialog({
     title: desktopT("workspace.selectTitle"),
-    buttonLabel: desktopT("workspace.openButton"),
-    properties: ["openDirectory", "createDirectory"],
+    buttonLabel: options.existingOnly ? recoveryText("choose") : desktopT("workspace.openButton"),
+    properties: options.existingOnly ? ["openDirectory"] : ["openDirectory", "createDirectory"],
   });
   if (result.canceled || !result.filePaths[0]) {
     return { canceled: true };
@@ -205,7 +213,43 @@ export async function openWorkspaceFolder(payload: WorkspaceOpenFolderPayload, d
   }
 
   const hasManifest = hasWorkspaceManifest(rootPath);
+  const registration = deps.registration;
+  if (registration) {
+    const choice = await registration.prepare(rootPath);
+    const reject = async (key: RecoveryKey) => {
+      await registration.notify?.(recoveryText(key));
+      return { canceled: true };
+    };
+    if (choice.status === "unavailable" || choice.status === "blocked") return reject(choice.status);
+    if (choice.status === "candidate") {
+      if (payload.initialize || choice.item.rootPath !== rootPath || choice.item.state !== "add") return reject("blocked");
+      if (!registration.isSafe()) return reject("busy");
+      if (!await registration.confirm(choice.item)) return { canceled: true };
+      if (!registration.isSafe() || !assessWorkspaceFolderSafety(rootPath, { homedir: deps.homedir }).ok) return reject("changed");
+      const result = await choice.commit({ confirmed: true, isSafe: registration.isSafe });
+      if (result.status === "committed") return { registeredOnly: true };
+      return reject(result.status === "backup-failed" ? "failed" : result.status);
+    }
+    if ((choice.status === "existing") !== hasManifest || (hasManifest && payload.initialize)
+      || hasManifest !== hasWorkspaceManifest(rootPath)
+      || !assessWorkspaceFolderSafety(rootPath, { homedir: deps.homedir }).ok) return reject("changed");
+    if (choice.status === "existing") {
+      // 重选只确认位置。用登记时的路径核对内容，不能走新建的首次确认。
+      const settingsRoot = getSettingsRoot();
+      const binding = [...listRegisteredWorkspaceRoots(settingsRoot)].find(([, root]) => path.relative(root, rootPath) === "");
+      if (!binding) return reject("changed");
+      const [id, registeredRoot] = binding;
+      const batch = await inspectProjectsSyncBatch(settingsRoot, [id], { rootPathOf: () => registeredRoot });
+      const rechecked = await registration.prepare(rootPath);
+      if (rechecked.status !== "existing" || listRegisteredWorkspaceRoots(settingsRoot).get(id) !== registeredRoot) {
+        return reject("changed");
+      }
+      const status = batch[id]?.status;
+      return status === "ready" || status === "missing-assets" ? { id } : { registeredOnly: true };
+    }
+  }
   if (!hasManifest && !payload.initialize) {
+    deps.allowInitialization?.();
     throw new Error("Workspace folder is not initialized");
   }
   if (!hasManifest && payload.initialize) {
@@ -219,4 +263,229 @@ export async function openWorkspaceFolder(payload: WorkspaceOpenFolderPayload, d
 
   const record = payload.name ? { rootPath, name: payload.name } : { rootPath };
   return deps.createProject(record);
+}
+
+type RecoveryDialogs = {
+  showMessageBox: (options: MessageBoxOptions) => Promise<{ response: number }>;
+  showOpenDialog: WorkspaceFolderDialog["showOpenDialog"];
+  showSaveDialog: (options: SaveDialogOptions) => Promise<{ canceled: boolean; filePath?: string }>;
+};
+
+type RegistrationChoice = {
+  prepare: (rootPath: string) => Promise<RegistrationInspection>;
+  confirm: (item: RecoveryItem) => Promise<boolean>;
+  isSafe: () => boolean;
+  notify?: (message: string) => Promise<unknown>;
+};
+
+type PickerOwner = { isDestroyed(): boolean; readonly mainFrame: object };
+type PickerIntent = { root?: string; phase: "picking" | "open" | "initialize" | "used" };
+
+/** 一次选择只归当前页面；空目录可以且仅可以多走一次初始化确认。 */
+export function createWorkspacePicker(input: {
+  dialog: Pick<RecoveryDialogs, "showMessageBox" | "showOpenDialog">;
+  prepare: RegistrationChoice["prepare"];
+  isSafe: () => boolean;
+  createProject: WorkspaceProjectCreator;
+}) {
+  const picks = new WeakMap<object, PickerIntent>();
+  const { dialog } = input;
+  return {
+    async select(owner: PickerOwner): Promise<WorkspaceFolderSelection> {
+      const frame = owner.mainFrame;
+      const pick: PickerIntent = { phase: "picking" };
+      picks.set(frame, pick);
+      const selection = await selectWorkspaceFolder(dialog);
+      if (owner.isDestroyed() || frame !== owner.mainFrame || picks.get(frame) !== pick) return { canceled: true };
+      if (!selection.canceled && !("rejected" in selection)) {
+        pick.root = selection.rootPath;
+        pick.phase = "open";
+      }
+      return selection;
+    },
+    async open(owner: PickerOwner, payload: WorkspaceOpenFolderPayload) {
+      const frame = owner.mainFrame;
+      const pick = picks.get(frame);
+      if (!pick?.root || pick.root !== payload?.rootPath || pick.phase !== (payload.initialize ? "initialize" : "open")) {
+        throw new Error("Workspace folder must be selected with native picker first");
+      }
+      pick.phase = "used";
+      const current = () => !owner.isDestroyed() && owner.mainFrame === frame && picks.get(frame) === pick;
+      return openWorkspaceFolder(payload, {
+        createProject: input.createProject,
+        selectedRootPaths: new Set([pick.root]),
+        allowInitialization: () => { if (current()) pick.phase = "initialize"; },
+        registration: {
+          prepare: async root => {
+            const choice = await input.prepare(root);
+            return current() ? choice : { status: "blocked" };
+          },
+          isSafe: () => current() && input.isSafe(),
+          confirm: async (item) => await ask(dialog, recoveryText("register"), describeLocation(item), [recoveryText("only")]) === 1,
+          notify: (message) => notice(dialog, message),
+        },
+        confirmInitialize: async (rootPath) =>
+          await ask(dialog, desktopT("workspace.initializeTitle"), desktopT("workspace.initializeDetail", { path: rootPath }), [desktopT("common.initialize")]) === 1
+          && current() && (await input.prepare(rootPath)).status === "uninitialized" && current(),
+      });
+    },
+  };
+}
+
+type RecoveryKey = Extract<DesktopTranslationKey, `workspace.recovery.${string}`> extends `workspace.recovery.${infer K}` ? K : never;
+const recoveryText = (key: RecoveryKey,
+  args?: Record<string, string | number>) => desktopT(`workspace.recovery.${key}`, args);
+
+function ask(dialog: Pick<RecoveryDialogs, "showMessageBox">, message: string, detail: string, actions: string[]): Promise<number> {
+  return dialog.showMessageBox({
+    type: "question", message, detail, buttons: [desktopT("common.cancel"), ...actions],
+    defaultId: 0, cancelId: 0, noLink: true,
+  }).then(({ response }) => response);
+}
+
+function notice(dialog: Pick<RecoveryDialogs, "showMessageBox">, message: string, detail = "") {
+  return dialog.showMessageBox({ type: "info", message, detail, buttons: [recoveryText("ok")], defaultId: 0, cancelId: 0 });
+}
+
+function describeLocation(item: RecoveryItem): string {
+  const source = item.source === "unknown" ? "unknownSource" : item.source;
+  const state = item.state === "blocked" ? "blockedItem" : item.state;
+  const plain = (value: string) => value.replace(/[\r\n\u202a-\u202e\u2066-\u2069]/gu, " ");
+  const label = [recoveryText(state), recoveryText(source), plain(item.name)].filter(Boolean).join(" · ");
+  return [label, plain(item.rootPath)].join("\n");
+}
+
+// 只接受主目录同卷的普通本地目录。拒绝 UNC、已知云盘和中途改道；归档目标的排他创建归位置主人。
+export async function localRecoveryDestination(file: string, home = os.homedir()): Promise<boolean> {
+  if (!file || !path.isAbsolute(file) || file !== path.resolve(file) || file.startsWith("\\\\") || home.startsWith("\\\\")) return false;
+  const parent = path.dirname(file);
+  if (!isPathInside(home, parent)) return false;
+  if (path.relative(home, file).split(path.sep).some((name) => /^(?:onedrive|dropbox|icloud|google drive|googledrive|cloudstorage|mobile documents)(?:$|[ -])/i.test(name))) return false;
+  for (const root of [process.env.OneDrive, process.env.OneDriveConsumer, process.env.OneDriveCommercial]) {
+    if (root && isPathInside(root, parent)) return false;
+  }
+  try {
+    if (findAppOwnedLocation(file)) return false;
+    const resolved = await fs.promises.realpath(parent);
+    if (path.relative(parent, resolved) !== "") return false;
+    const [location, base] = await Promise.all([fs.promises.stat(resolved), fs.promises.stat(home)]);
+    if (!location.isDirectory() || location.dev !== base.dev) return false;
+    try {
+      await fs.promises.lstat(file);
+      return false;
+    } catch (error) {
+      return (error as NodeJS.ErrnoException).code === "ENOENT";
+    }
+  } catch {
+    return false;
+  }
+}
+
+type RecoveryBoot = {
+  dialog: RecoveryDialogs;
+  inspect: () => Promise<RecoveryInspection>;
+  isSafe: () => boolean;
+  isLocal: (file: string) => boolean | Promise<boolean>;
+};
+
+const reviewPageSize = 4;
+
+async function showRecoveryResult(dialog: RecoveryDialogs, backupPath: string, items: RecoveryItem[]) {
+  const offline = items.filter((item) => item.state === "missing");
+  for (let offset = 0; ; offset += reviewPageSize) {
+    const page = offline.slice(offset, offset + reviewPageSize);
+    const more = offset + page.length < offline.length;
+    const result = await dialog.showMessageBox({
+      type: "info", message: recoveryText("result"),
+      detail: [backupPath, recoveryText("privacy"), ...page.map(describeLocation)].join("\n\n"),
+      buttons: more ? [recoveryText("ok"), recoveryText("moreOffline")] : [recoveryText("ok")],
+      defaultId: 0, cancelId: 0, noLink: true,
+    });
+    if (!more || result.response !== 1) return;
+  }
+}
+
+async function chooseRecoveryPlan(boot: RecoveryBoot, inspection: Extract<RecoveryInspection, { status: "damaged" }>, backupPath: string) {
+  const { dialog, isSafe } = boot;
+  const selected: string[] = [];
+  const pageSize = reviewPageSize;
+  let preview = await inspection.preview([]);
+  let offset = 0;
+  while (isSafe()) {
+    const { items, canCommit } = preview;
+    const end = Math.min(offset + pageSize, items.length);
+    const more = end < items.length;
+    const summary = items.slice(offset, end).map(describeLocation).join("\n\n");
+    const back = offset > 0;
+    const actions = [
+      ...(more || canCommit ? ["next" as const] : []),
+      ...(back ? ["back" as const] : []),
+      "choose" as const,
+      ...(selected.length ? ["undo" as const] : []),
+    ];
+    const choice = await ask(dialog,
+      items.length ? recoveryText("preview", { from: offset + 1, to: end, count: items.length }) : recoveryText(canCommit ? "empty" : "blocked"),
+      [summary, !canCommit && items.length ? recoveryText("blocked") : ""].filter(Boolean).join("\n\n"),
+      actions.map((key) => recoveryText(key)));
+    if (!isSafe() || !choice) return;
+    switch (actions[choice - 1]) {
+      case "back": offset -= pageSize; continue;
+      case "next": {
+        if (more) { offset = end; continue; }
+        if (!canCommit) return;
+        const confirm = await ask(dialog, recoveryText(items.length ? "apply" : "startEmpty", { count: items.length }),
+          recoveryText("privacy") + "\n" + backupPath, [recoveryText(items.length ? "confirm" : "start")]);
+        if (confirm !== 1 || !isSafe()) return;
+        if (!await boot.isLocal(backupPath)) return "backup-failed";
+        if (!isSafe()) return;
+        const { status } = await preview.commit({ backupPath, confirmed: true, ...(!items.length ? { startEmpty: true } : {}), isSafe });
+        if (status !== "committed") return status;
+        await showRecoveryResult(dialog, backupPath, items);
+        return;
+      }
+      case "choose": {
+        const selectedFolder = await selectWorkspaceFolder(dialog, { existingOnly: true });
+        if (selectedFolder.canceled) continue;
+        if ("rejected" in selectedFolder) { await notice(dialog, recoveryText("blocked")); continue; }
+        if (!selected.includes(selectedFolder.rootPath)) selected.push(selectedFolder.rootPath);
+        break;
+      }
+      case "undo": selected.pop(); break;
+      default: return;
+    }
+    if (!isSafe()) return;
+    offset = 0;
+    preview = await inspection.preview([...selected]);
+  }
+}
+
+/** 首窗前的显式动作。选文件名、浏览和取消均不写；提交后从不自动重放。 */
+export async function recoverLibraryAtStartup(boot: RecoveryBoot): Promise<void> {
+  const { dialog, isSafe } = boot;
+  try {
+    while (isSafe()) {
+      const inspection = await boot.inspect();
+      if (!isSafe() || inspection.status === "healthy") return;
+      const damaged = inspection.status === "damaged";
+      const action = await ask(dialog, recoveryText(inspection.status), damaged ? recoveryText("offer") : "",
+        damaged ? [recoveryText("retry"), recoveryText("find")] : [recoveryText("retry")]);
+      if (action === 1) continue;
+      if (inspection.status !== "damaged" || action !== 2 || !isSafe()) return;
+      const target = await dialog.showSaveDialog({
+        title: recoveryText("save"), message: recoveryText("privacy"), defaultPath: path.join(os.homedir(), "Nomi-project-list.json"),
+        properties: ["dontAddToRecent"],
+      });
+      if (target.canceled || !target.filePath || !isSafe()) return;
+      const file = target.filePath;
+      const local = await boot.isLocal(file);
+      if (!isSafe()) return;
+      const status = local ? await chooseRecoveryPlan(boot, inspection, file) : "backup-failed";
+      if (!status) return;
+      await notice(dialog, recoveryText(status === "backup-failed" ? "failed" : status), status === "unverified" ? file : "");
+      if (status === "unverified" || status === "blocked" || status === "unavailable") return;
+    }
+  } catch {
+    // 对话框或检查失败不能触发 main 的启动失败退出，也不泄露文件系统错误。
+    await notice(dialog, recoveryText("unavailable")).catch(() => undefined);
+  }
 }

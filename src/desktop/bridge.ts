@@ -3,7 +3,7 @@ import type { FilmSheetReply, FilmSheetRequest } from '../../electron/shared/age
 import type { DesktopMp4ExportResult } from '../../electron/shared/contracts/exportTypes'
 import type { UpdateEvent, UpdateReminderMemory, UpdateSnapshot } from '../../electron/shared/updateReminder'
 import type { WorkspaceFileListResult } from '../../electron/workspace/workspaceFileIndex'
-import type { WorkspaceSyncInspection } from '../../electron/shared/workspaceSyncContracts'
+import type { WorkspaceOpenInspection, WorkspaceSyncInspection } from '../../electron/shared/workspaceSyncContracts'
 import type { ProjectDeleteIntent } from '../../electron/shared/projectDeleteIntent'
 import type { DesktopMediaBridge, DesktopVideoDepthBridge } from './bridgeMedia'
 import type { DeleteAssetResultOutcome } from '../workbench/assets/deleteAssetResult'
@@ -198,7 +198,10 @@ export type DesktopBridge = DesktopMediaBridge &
       relativePaths: string[]
     }) => Promise<{ ok: boolean; deletedCount: number; failedCount: number }>
     revealProjectFolder: (payload: { projectId: string }) => Promise<{ ok: boolean }>
-    syncInspect?: (payload: string | { projectId: string; adopt?: boolean }) => Promise<WorkspaceSyncInspection>
+    syncInspect?: {
+      (payload: string | { projectId: string; adopt?: true }): Promise<WorkspaceSyncInspection>
+      (payload: string | { projectId: string; adopt?: boolean }): Promise<WorkspaceOpenInspection>
+    }
     /** 项目库卡片批量检查：一次一批、主进程限并发；查不了的项目值是 null。 */
     syncInspectMany?: (projectIds: string[]) => Promise<Record<string, WorkspaceSyncInspection | null>>
     syncReveal?: (projectId: string) => Promise<{ ok: boolean }>

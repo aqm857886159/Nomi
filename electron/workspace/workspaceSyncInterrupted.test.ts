@@ -3,8 +3,10 @@ import fs from "node:fs";
 import fsp from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import { ipcMain, type IpcMainInvokeEvent } from "electron";
+import type { DesktopBridge } from "../../src/desktop/bridge";
+import type { WorkspaceOpenInspection, WorkspaceSyncInspection } from "../shared/workspaceSyncContracts";
 import * as senderGuard from "../ipcSenderGuard";
 import { rendererCreate } from "../projects/__tests__/rendererCreate";
 import { saveProject } from "../projects/repository";
@@ -485,6 +487,64 @@ describe("library after manifest replacement but before local sync acknowledgeme
       }
     },
   );
+
+  it("types unknown registration only for single checks that can send adopt: false", () => {
+    type Workspace = DesktopBridge["workspace"];
+    type Inspect = NonNullable<Workspace["syncInspect"]>;
+    const projectId = "x";
+    // 只检查推断，不调用桥。动态参数有可能传 false，不能承诺一定有徽标。
+    expectTypeOf((check: Inspect) => check(projectId)).returns.toEqualTypeOf<Promise<WorkspaceSyncInspection>>();
+    expectTypeOf((check: Inspect) => check({ projectId })).returns.toEqualTypeOf<Promise<WorkspaceSyncInspection>>();
+    expectTypeOf((check: Inspect) => check({ projectId, adopt: true })).returns.toEqualTypeOf<Promise<WorkspaceSyncInspection>>();
+    expectTypeOf((check: Inspect) => check({ projectId, adopt: false })).returns.toEqualTypeOf<Promise<WorkspaceOpenInspection>>();
+    expectTypeOf((check: Inspect, adopt: boolean) => check({ projectId, adopt }))
+      .returns.toEqualTypeOf<Promise<WorkspaceOpenInspection>>();
+    expectTypeOf((check: Inspect, request: { projectId: string; adopt?: boolean }) => check(request))
+      .returns.toEqualTypeOf<Promise<WorkspaceOpenInspection>>();
+    expectTypeOf<ReturnType<NonNullable<Workspace["syncInspectMany"]>>>()
+      .toEqualTypeOf<Promise<Record<string, WorkspaceSyncInspection | null>>>();
+    expectTypeOf<Extract<WorkspaceOpenInspection, { status: "registration-unknown" }>>()
+      .toEqualTypeOf<{ status: "registration-unknown"; projectId: string; rootPath: string }>();
+    expectTypeOf<"registration-unknown">().not.toExtend<WorkspaceSyncInspection["status"]>();
+  });
+
+  it("card preflight keeps an unknown registration separate from a verified external edit", async () => {
+    const f = setup();
+    vi.stubEnv("NOMI_SETTINGS_DIR", f.deps.settingsRoot);
+    const handle = vi.spyOn(ipcMain, "handle").mockImplementation(() => undefined);
+    vi.spyOn(senderGuard, "assertTrustedSender").mockImplementation(() => undefined);
+    const readProject = vi.fn(() => readWorkspaceProjectAsync(f.id, f.deps));
+    registerWorkspaceSyncIpc({ readProject });
+    const inspect = handle.mock.calls.find(([name]) => name === "nomi:workspace:sync-inspect")![1];
+    const check = () => inspect({} as IpcMainInvokeEvent, { projectId: f.id, adopt: false });
+    const write = vi.spyOn(syncBaseline, "writeWorkspaceSyncBaselineAsync");
+    const original = fs.readFileSync(f.baseline);
+    const manifest = fs.readFileSync(f.manifest);
+    fs.writeFileSync(f.baseline, "{ not json");
+    expect(await f.inspect()).toBeNull();
+    await expect(check()).resolves.toMatchObject({ status: "registration-unknown", projectId: f.id, rootPath: f.root });
+    expect(readProject).not.toHaveBeenCalled();
+    expect(write).not.toHaveBeenCalled();
+    await expect(inspect({} as IpcMainInvokeEvent, { projectId: "not-registered", adopt: false }))
+      .rejects.toThrow("Project folder is unavailable");
+    expect(fs.readFileSync(f.manifest)).toEqual(manifest);
+    expect(fs.readFileSync(f.baseline, "utf8")).toBe("{ not json");
+
+    await f.replace({ ...f.read(), payload: { cut: 99 } });
+    fs.writeFileSync(f.baseline, original);
+    vi.spyOn(syncBaseline, "readWorkspaceSyncBaseline").mockReturnValueOnce(undefined);
+    await expect(check()).resolves.toMatchObject({ status: "external-change" });
+    expect(fs.readFileSync(f.baseline)).toEqual(original);
+
+    await expect(check()).resolves.toMatchObject({ status: "external-change" });
+    fs.writeFileSync(f.baseline, '{"schemaVersion":1,"projects":{}}');
+    await expect(check()).resolves.toMatchObject({ status: "registration-unknown", projectId: f.id });
+    expect(write).not.toHaveBeenCalled();
+    fs.writeFileSync(f.baseline, "{ not json");
+    await f.replace({ ...f.read(), id: "another-project" });
+    await expect(check()).rejects.toThrow();
+    expect(fs.readFileSync(f.baseline, "utf8")).toBe("{ not json");
+  });
 
   it("does not adopt an external edit when the second registration read becomes unknown", async () => {
     const f = setup();

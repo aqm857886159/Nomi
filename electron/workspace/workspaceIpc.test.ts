@@ -4,15 +4,24 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   assessWorkspaceFolderSafety,
+  createWorkspacePicker,
   openWorkspaceFolder,
   selectWorkspaceFolder,
   type WorkspaceFolderDialog,
 } from "./workspaceIpc";
-import { workspaceProjectFile } from "./workspacePaths";
+import { createProjectAsync } from "../projects/repository";
+import { withWorkspaceManifestStagedTransaction } from "./workspaceManifestTransaction";
+import { workspaceProjectBackupFile, workspaceProjectFile } from "./workspacePaths";
+import { recentWorkspacesPath } from "./workspaceRegistry";
+import { prepareWorkspaceRegistration } from "./workspaceRegistryRecovery";
+import { createWorkspaceProject, saveWorkspaceProject } from "./workspaceRepository";
+import { readWorkspaceSyncBaseline } from "./workspaceSyncBaseline";
+import { inspectProjectsSyncBatch } from "./workspaceSyncIpc";
 
 const tempRoots: string[] = [];
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   for (const root of tempRoots.splice(0)) {
     fs.rmSync(root, { recursive: true, force: true });
   }
@@ -25,6 +34,83 @@ function makeTempDir(name = "nomi-workspace-ipc-test-"): string {
 }
 
 describe("workspace folder IPC helpers", () => {
+  it.each([false, true])("keeps library-only recovery separate from initialization (confirmed=%s)", async (confirmed) => {
+    const rootPath = makeTempDir();
+    const item = { id: "y", name: "Y", rootPath, source: "folder", state: "add" } as const;
+    createWorkspaceProject({ rootPath, record: { id: item.id, name: item.name } },
+      { settingsRoot: makeTempDir(), defaultProjectsRoot: makeTempDir() });
+    const commit = vi.fn(async () => ({ status: "committed" as const, ids: [item.id] }));
+    const deps = {
+      createProject: vi.fn(() => ({ id: item.id })),
+      selectedRootPaths: new Set([rootPath]),
+      registration: {
+        prepare: async () => ({ status: "candidate" as const, item, commit }),
+        confirm: vi.fn(async () => confirmed),
+        isSafe: () => true,
+      },
+    };
+    const result = await openWorkspaceFolder({ rootPath, initialize: false }, deps);
+    expect(result).toEqual(confirmed ? { registeredOnly: true } : { canceled: true });
+    expect(commit).toHaveBeenCalledTimes(confirmed ? 1 : 0);
+    expect(deps.createProject).not.toHaveBeenCalled();
+  });
+
+  it.each(["D", "A", "B"])("reselects the registered folder with confirmed A, pending B and disk %s", async (disk) => {
+    const rootPath = makeTempDir();
+    const deps = { settingsRoot: makeTempDir(), defaultProjectsRoot: makeTempDir() };
+    vi.stubEnv("NOMI_SETTINGS_DIR", deps.settingsRoot);
+    vi.stubEnv("NOMI_PROJECTS_DIR", deps.defaultProjectsRoot);
+    const { id } = createWorkspaceProject({ rootPath, record: { payload: { cut: "A" } } }, deps);
+    const manifest = workspaceProjectFile(rootPath);
+    const baseline = path.join(deps.settingsRoot, "workspace-sync-baseline.json");
+    const a = JSON.parse(fs.readFileSync(manifest, "utf8"));
+    const confirmed = readWorkspaceSyncBaseline(deps.settingsRoot, id, rootPath);
+    if (!confirmed) throw new Error("Missing confirmed project");
+    await saveWorkspaceProject(id, { payload: { cut: "B" } }, deps);
+    const saved = readWorkspaceSyncBaseline(deps.settingsRoot, id, rootPath);
+    if (!saved) throw new Error("Missing saved project");
+    const { revision, contentHash } = saved;
+    expect(revision).toBe(confirmed.revision + 1);
+    const prepared = { ...confirmed, pending: { revision, contentHash } };
+    fs.writeFileSync(baseline, JSON.stringify({ schemaVersion: 1, projects: { [id]: prepared } }));
+    if (disk !== "B") {
+      const b = JSON.parse(fs.readFileSync(manifest, "utf8"));
+      await withWorkspaceManifestStagedTransaction(rootPath, (tx) => {
+        tx.replaceJson(tx.manifestPath, disk === "A" ? a : { ...b, payload: { cut: "D" } });
+      });
+    }
+    expect(readWorkspaceSyncBaseline(deps.settingsRoot, id, rootPath)).toEqual(prepared);
+    const files = () => [manifest, workspaceProjectBackupFile(rootPath), recentWorkspacesPath(deps.settingsRoot)]
+      .map(file => fs.readFileSync(file));
+    const before = files();
+    const evidence = fs.readFileSync(baseline);
+    const createProject = vi.fn(createProjectAsync);
+    const prepare = (root: string) => prepareWorkspaceRegistration(deps, root);
+    expect((await prepare(rootPath)).status).toBe("existing");
+    const picker = createWorkspacePicker({
+      dialog: {
+        showOpenDialog: async () => ({ canceled: false, filePaths: [rootPath] }),
+        showMessageBox: vi.fn(async () => ({ response: 0 })),
+      },
+      prepare, isSafe: () => true, createProject,
+    });
+    const owner = { mainFrame: {}, isDestroyed: () => false };
+    await picker.select(owner);
+    const opened = await picker.open(owner, { rootPath, initialize: false });
+    if (disk === "B") {
+      expect.soft(readWorkspaceSyncBaseline(deps.settingsRoot, id, rootPath)).toEqual({ rootPath, revision, contentHash });
+    } else {
+      expect.soft(fs.readFileSync(baseline)).toEqual(evidence);
+    }
+    if (disk === "D") {
+      const batch = await inspectProjectsSyncBatch(deps.settingsRoot, [id], { rootPathOf: () => rootPath });
+      expect.soft(batch[id]?.status).toBe("external-change");
+    }
+    expect.soft(opened).toEqual(disk === "D" ? { registeredOnly: true } : { id });
+    expect.soft(createProject).not.toHaveBeenCalled();
+    expect(files()).toEqual(before);
+  });
+
   it("returns canceled=true when user cancels folder selection", async () => {
     const dialog: WorkspaceFolderDialog = {
       showOpenDialog: vi.fn(async () => ({ canceled: true, filePaths: [] })),

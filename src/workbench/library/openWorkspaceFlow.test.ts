@@ -25,6 +25,25 @@ function desktopBridge(overrides: Partial<DesktopBridge['workspace']>): DesktopB
 }
 
 describe('openWorkspaceFromLibrary', () => {
+  it.each([
+    [{ registeredOnly: true }, 1],
+    [{ canceled: true }, 0],
+  ] as const)('handles library-only recovery %o without opening or initializing', async (result, count) => {
+    const bridge = desktopBridge({
+      selectFolder: async () => ({ canceled: false, rootPath: '/picked' }),
+      openFolder: async () => result,
+    })
+    const refreshProjects = vi.fn()
+    const hydrateProject = vi.fn()
+    const confirmInitialize = vi.fn()
+    const showMessage = vi.fn()
+    await openWorkspaceFromLibrary({ bridge, refreshProjects, hydrateProject, confirmInitialize, showMessage, t })
+    expect(refreshProjects).toHaveBeenCalledTimes(count)
+    expect(hydrateProject).not.toHaveBeenCalled()
+    expect(confirmInitialize).not.toHaveBeenCalled()
+    expect(showMessage).not.toHaveBeenCalled()
+  })
+
   it('does nothing when folder selection is canceled', async () => {
     const bridge = desktopBridge({ selectFolder: vi.fn(async () => ({ canceled: true as const })) })
     const hydrateProject = vi.fn()
@@ -33,6 +52,18 @@ describe('openWorkspaceFromLibrary', () => {
 
     expect(bridge.workspace.openFolder).not.toHaveBeenCalled()
     expect(hydrateProject).not.toHaveBeenCalled()
+  })
+
+  it('does not offer initialization for a denied directory whose name contains “not initialized”', async () => {
+    const bridge = desktopBridge({
+      selectFolder: async () => ({ canceled: false, rootPath: '/not initialized' }),
+      openFolder: async () => { throw new Error('EACCES /not initialized') },
+    })
+    const confirmInitialize = vi.fn()
+    const showMessage = vi.fn()
+    await openWorkspaceFromLibrary({ bridge, hydrateProject: vi.fn(), confirmInitialize, refreshProjects: vi.fn(), showMessage, t })
+    expect(confirmInitialize).not.toHaveBeenCalled()
+    expect(showMessage).toHaveBeenCalledWith('«studio.openWorkspaceFailed»', 'error')
   })
 
   it('opens existing workspace without reinitializing', async () => {

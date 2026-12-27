@@ -152,7 +152,7 @@ export async function listLocalProjects(): Promise<WorkbenchProjectSummary[]> {
   })
 }
 
-export async function createLocalProject(
+export async function persistNewProject(
   name?: string,
   templateId?: string,
   options: { rootPath?: string; seedKey?: string } = {},

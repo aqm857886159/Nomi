@@ -160,6 +160,7 @@ describe("workspace registry", () => {
       ]),
     );
     const existsSpy = vi.spyOn(fs, "existsSync");
+    const readSpy = vi.spyOn(fs, "readFileSync");
 
     const entry = findRecentWorkspace(settingsRoot, "target-project");
 
@@ -168,10 +169,12 @@ describe("workspace registry", () => {
       rootPath: path.resolve(targetRoot),
       missing: false,
     });
-    expect(existsSpy).toHaveBeenCalledWith(registryPath);
+    expect(existsSpy).not.toHaveBeenCalledWith(registryPath);
+    expect(readSpy).toHaveBeenCalledWith(registryPath);
     expect(existsSpy).toHaveBeenCalledWith(path.resolve(targetRoot));
     expect(existsSpy).not.toHaveBeenCalledWith(path.resolve(slowRoot));
     existsSpy.mockRestore();
+    readSpy.mockRestore();
   });
 
   it("removes a workspace reference without deleting the folder", () => {

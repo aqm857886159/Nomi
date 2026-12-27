@@ -20,6 +20,7 @@ import {
 } from "./workspaceManifest";
 import {
   assertWorkspaceFolderBindable,
+  assertWorkspaceFolderBindableAsync,
   backfillWorkspaceOrigins,
   bindWorkspaceLocation,
   bindWorkspaceLocationAsync,
@@ -294,8 +295,11 @@ export function createWorkspaceProject(
   // 已经是项目的文件夹（改名 / 挪走后重开、或复制出来的副本）：往里写任何东西之前先核，撞上还在的原件就拒绝，
   // 两个文件夹都不碰（收敛单不变量 ⑤）。
   const existingId = readWorkspaceFolderProjectId(rootPath);
-  if (existingId) assertWorkspaceFolderBindable(deps.settingsRoot, { id: existingId, name: "", rootPath });
-  const initialized = initializeWorkspace(rootPath, workspaceCreateInitInput(input.record));
+  const initial = workspaceCreateInitInput(input.record);
+  assertWorkspaceFolderBindable(deps.settingsRoot, existingId
+    ? { id: existingId, name: "", rootPath }
+    : { id: null, requestedId: initial.id });
+  const initialized = initializeWorkspace(rootPath, initial);
   const record = normalizeWorkspaceProjectRecord(initialized);
   const fallbackOrigin = resolveFallbackOrigin(rootPath, deps.defaultProjectsRoot);
   // 登记的是用户这次打开 / 新建的目录，不是清单里创建时写下的 lastKnownRootPath（改名 / 挪走后它就是旧路径）。
@@ -315,8 +319,11 @@ export async function createWorkspaceProjectAsync(
   return trackWorkspaceWrite((async () => {
     const rootPath = path.resolve(input.rootPath);
     const existingId = readWorkspaceFolderProjectId(rootPath);
-    if (existingId) assertWorkspaceFolderBindable(deps.settingsRoot, { id: existingId, name: "", rootPath });
-    const initialized = await initializeWorkspaceAsync(rootPath, workspaceCreateInitInput(input.record));
+    const initial = workspaceCreateInitInput(input.record);
+    await assertWorkspaceFolderBindableAsync(deps.settingsRoot, existingId
+      ? { id: existingId, name: "", rootPath }
+      : { id: null, requestedId: initial.id });
+    const initialized = await initializeWorkspaceAsync(rootPath, initial);
     const record = normalizeWorkspaceProjectRecord(initialized);
     const fallbackOrigin = resolveFallbackOrigin(rootPath, deps.defaultProjectsRoot);
     await bindWorkspaceLocationAsync(deps.settingsRoot, { id: record.id, name: record.name, rootPath, origin: input.origin ?? fallbackOrigin });

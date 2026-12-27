@@ -5,7 +5,7 @@ import { notifications, notificationsStore } from '@mantine/notifications'
 import { appendEvents, readEvents, readRecoveryTail, resetEventLogStateForTests, setEventLogProjectDirResolverForTests } from '../../../electron/events/eventLogRepository'
 import { ensureLocalAssetPreview } from '../../../electron/assets/localFileImport'
 import { applyCanvasNodePatch } from '../../../electron/projects/projectCanvasWrite'
-import { setCanvasEventProjectIdProvider } from '../generationCanvas/events/canvasEventEmitter'
+import { getCanvasEventLastSeq, setCanvasEventProjectIdProvider, settleCanvasEventAppends } from '../generationCanvas/events/canvasEventEmitter'
 import { initResultMediaBackfillBridge } from '../generationCanvas/resultMediaBackfillBridge'
 import { createProjectCanvasReadSurfaceCoordinator, registerProjectCanvasReadSurfaceCoordinator } from './projectCanvasReadSurface'
 import type { CanvasReadSurfaceBridge } from '../../../electron/shared/surfacePortBinding'
@@ -23,7 +23,7 @@ import { useWorkbenchStore } from '../workbenchStore'
 import { useProjectWindowLifecycle } from './useProjectWindowLifecycle'
 import { createWorkbenchProjectPersistenceService } from './projectPersistenceService'
 import { listLocalProjects, saveProjectRecord } from './projectRepository'
-import { flushPendingWorkbenchProjectSaves, persistActiveWorkbenchProjectNow, readCurrentWorkbenchProjectPayload } from './workbenchProjectSession'
+import { flushPendingWorkbenchProjectSaves, persistActiveWorkbenchProjectNow, readCanvasRecoveryTail, readCurrentWorkbenchProjectPayload } from './workbenchProjectSession'
 
 vi.mock('../../design', () => ({ confirmDialog: async () => true }))
 vi.mock('electron', () => ({ app: { getPath: () => os.tmpdir(), getAppPath: () => process.cwd() } }))
@@ -50,6 +50,7 @@ async function open(letter: 'A' | 'B' | 'C', beforeBind?: () => void, prepare?: 
   const readDisk = project.read
   const original = readDisk()
   const { id } = original
+  const readAsync = vi.fn(async (projectId: string) => readWorkspaceProject(projectId, deps))
   const save = vi.fn(async (projectId: string, input: Record<string, unknown>) => ({
     ok: true, value: await saveWorkspaceProject(projectId, input, deps),
   }))
@@ -64,7 +65,7 @@ async function open(letter: 'A' | 'B' | 'C', beforeBind?: () => void, prepare?: 
   vi.stubGlobal('window', Object.assign(new EventTarget(), {
     localStorage: { getItem: () => null, setItem: vi.fn() },
     nomiDesktop: { events, projects: {
-      readAsync: async (projectId: string) => readWorkspaceProject(projectId, deps),
+      readAsync,
       save, listAsync: () => listWorkspaceProjects(deps),
     } },
   }))
@@ -80,7 +81,7 @@ async function open(letter: 'A' | 'B' | 'C', beforeBind?: () => void, prepare?: 
   })
   beforeBind?.()
   dispose = bind()
-  return { original, originalBytes, readDisk, bytes, save, bind, events, reopen: () => service.hydrateProject(id, guard) }
+  return { original, originalBytes, readDisk, readAsync, bytes, save, bind, events, reopen: () => service.hydrateProject(id, guard) }
 }
 
 afterEach(async () => {
@@ -401,6 +402,104 @@ describe('v0.24.1 project persistence', () => {
     canvas().updateNodePrompt(id, 'after restart')
     canvas().undo()
     expect(canvas().nodes[0].prompt).toBe('second edit in the log')
+  })
+
+  it('rebinding with an older save in flight preserves the added card and its late result on every reopen', async () => {
+    const { original, readAsync, readDisk, save, bind, reopen } = await open('A', undefined, record => {
+      record.payload.generationCanvas = { nodes: [], edges: [], groups: [] }
+      delete record.payload.generationCanvasLastSeq
+    })
+    const id = original.id
+    const screen = (): WorkbenchProjectRecordV1['payload']['generationCanvas'] =>
+      JSON.parse(JSON.stringify(canvas().readDocumentSnapshot()))
+    const published: WorkbenchProjectRecordV1[] = []
+    const write = save.getMockImplementation()!
+    save.mockImplementation(async (projectId, input) => {
+      const receipt = await write(projectId, input)
+      const disk = readDisk()
+      expect(disk.revision).toBe(receipt.value.revision)
+      published.push(disk)
+      return receipt
+    })
+
+    canvas().addNode({ kind: 'asset', title: 'keep', position: { x: 0, y: 0 }, exactPosition: true })
+    await settleCanvasEventAppends(id)
+    const older = readCurrentWorkbenchProjectPayload()
+    expect(older.generationCanvasLastSeq).toBeGreaterThan(0)
+    // Defer only the first pre-read for one turn. A shared queue may serialize or coalesce the saves.
+    const read = readAsync.getMockImplementation()!
+    readAsync.mockImplementationOnce(async projectId => {
+      const record = await read(projectId)
+      await new Promise<void>(resolve => setImmediate(resolve))
+      return record
+    })
+    const first = dispose!()
+    dispose = bind()
+    const added = canvas().addNode({ kind: 'asset', title: 'added', position: { x: 500, y: 0 }, exactPosition: true })
+    const second = dispose()
+    const result = { id: 'late', type: 'image' as const, url: 'nomi-local://asset/' + id + '/late.png', createdAt: 1 }
+    canvas().updateNode(added.id, { status: 'success', result, history: [result], meta: { note: 'x'.repeat(4484) } }, { history: false })
+    const expected = screen()
+    await Promise.all([first, second, settleCanvasEventAppends(id)])
+    expect(expected.nodes.map(node => node.title)).toEqual(['keep', 'added'])
+    expect(expected.nodes[1]?.result).toEqual(result)
+    const head = getCanvasEventLastSeq()
+    expect(head).toBeGreaterThan(older.generationCanvasLastSeq!)
+    expect(published.length).toBeGreaterThan(0)
+    expect(readDisk().revision).toBeGreaterThan(original.revision ?? 0)
+    expect(published).toHaveLength(save.mock.calls.length)
+    const latest = readCurrentWorkbenchProjectPayload()
+    const recover = async (payload: WorkbenchProjectRecordV1['payload']) => {
+      const tail = await readCanvasRecoveryTail(id, payload)
+      canvas().restoreSnapshot(payload.generationCanvas, id)
+      canvas().applyEventTail(tail)
+      return screen()
+    }
+    for (const record of published) {
+      expect(await recover(record.payload), 'revision ' + record.revision).toStrictEqual(expected)
+    }
+    expect(await recover(older)).toStrictEqual(expected)
+
+    // Same recovery path, only the cursor changes. Skipping the add loses the card.
+    expect(await recover({ ...latest, generationCanvasLastSeq: older.generationCanvasLastSeq })).toStrictEqual(expected)
+    const skipped = await recover({ ...older, generationCanvasLastSeq: head })
+    expect(skipped).not.toStrictEqual(expected)
+    expect(skipped.nodes.some(node => node.id === added.id)).toBe(false)
+    // Hydration backfills the shots category on the saved base before replaying its tail.
+    const savedIds = new Set(readDisk().payload.generationCanvas.nodes.map(node => node.id))
+    const reopened = {
+      ...expected,
+      nodes: expected.nodes.map(node => savedIds.has(node.id) ? { ...node, renderKind: 'shot-frame' } : node),
+    }
+    await reopen()
+    expect(screen()).toStrictEqual(reopened)
+    expect(canvas().nodes.find(node => node.id === added.id)?.result).toEqual(result)
+  })
+
+  it('replaying an add followed by undo never resurrects the card on reopen', async () => {
+    const { original, readDisk, reopen } = await open('A')
+    const keep = canvas().nodes[0]!.id
+    canvas().updateNodePrompt(keep, 'keep this edit')
+    await dispose!()
+    const cursor = readDisk().payload.generationCanvasLastSeq
+    expect(cursor).toBeGreaterThan(0)
+    const added = canvas().addNode({ kind: 'asset', title: 'undo me', position: { x: 500, y: 0 }, exactPosition: true })
+    expect(canvas().nodes.some(node => node.id === added.id)).toBe(true)
+    await settleCanvasEventAppends(original.id)
+    const withCard = canvas().readDocumentSnapshot()
+    const afterAdd = getCanvasEventLastSeq()
+    canvas().undo()
+    expect(canvas().nodes.some(node => node.id === added.id)).toBe(false)
+    await settleCanvasEventAppends(original.id)
+    const logged = readEvents(original.id, { fromSeq: cursor }).map(event => event.type)
+    expect(logged).toContain('canvas.node.added')
+    expect(logged.lastIndexOf('canvas.snapshot.restored')).toBeGreaterThan(logged.indexOf('canvas.node.added'))
+    canvas().restoreSnapshot(withCard, original.id)
+    canvas().applyEventTail(readRecoveryTail(original.id, afterAdd))
+    expect(canvas().nodes.some(node => node.id === added.id)).toBe(false)
+    await reopen()
+    expect(canvas().nodes.some(node => node.id === added.id)).toBe(false)
+    expect(canvas().nodes.find(node => node.id === keep)?.prompt).toBe('keep this edit')
   })
 
   it('keeps a suffix from the same append outside an earlier manifest snapshot', async () => {

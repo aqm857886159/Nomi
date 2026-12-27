@@ -7,6 +7,7 @@ import type { LocalProjectSummary } from './localProjectStore'
 const state = vi.hoisted(() => ({
   projects: [] as LocalProjectSummary[],
   inspections: {} as Record<string, unknown>,
+  setInspection: vi.fn(),
 }))
 
 vi.mock('react-i18next', () => ({
@@ -32,7 +33,7 @@ vi.mock('./localProjectStore', async (importOriginal) => ({
   }),
 }))
 vi.mock('./projectSyncInspectStore', () => ({
-  librarySyncInspect: { request: () => undefined, set: () => undefined },
+  librarySyncInspect: { request: () => undefined, set: state.setInspection, snapshot: () => state.inspections },
   useLibrarySyncInspections: () => state.inspections,
 }))
 vi.mock('../../ui/onboarding/onboardingModelAvailability', () => ({
@@ -94,6 +95,7 @@ describe('ProjectLibraryPage source filter visibility and card action placement'
     onDeleteProject = vi.fn<(project: LocalProjectSummary) => void>()
     state.projects = []
     state.inspections = {}
+    state.setInspection.mockClear()
     container = document.createElement('div')
     document.body.appendChild(container)
     root = createRoot(container)
@@ -103,6 +105,63 @@ describe('ProjectLibraryPage source filter visibility and card action placement'
     act(() => root.unmount())
     container.remove()
     vi.unstubAllGlobals()
+  })
+
+  it('card preflight opens only the checked folder without caching an unknown registration', async () => {
+    const project = makeProject('x')
+    state.projects = [project]
+    const unknown = { status: 'registration-unknown', projectId: 'x', rootPath: project.rootPath }
+    const syncInspect = vi.fn().mockResolvedValue(unknown)
+    const syncInspectMany = vi.fn().mockResolvedValue({ x: null })
+    vi.stubGlobal('nomiDesktop', { workspace: { syncInspect, syncInspectMany } })
+    renderPage()
+    const card = container.querySelector<HTMLElement>('[data-project-id="x"]')!
+    await act(async () => { card.click() })
+    expect(onOpenProject).toHaveBeenCalledExactlyOnceWith('x')
+    expect(syncInspect).toHaveBeenCalledExactlyOnceWith({ projectId: 'x', adopt: false })
+    expect(state.setInspection).not.toHaveBeenCalled()
+    expect(card.querySelector('[role="alert"]')).toBeNull()
+
+    onOpenProject.mockClear()
+    syncInspect.mockResolvedValueOnce({ ...unknown, rootPath: 'other' })
+      .mockResolvedValueOnce({ ...unknown, projectId: 'other' })
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({ status: 'external-change' })
+    for (let i = 0; i < 3; i++) {
+      await act(async () => { card.click() })
+      expect(card.querySelector('[role="alert"]')?.textContent).toBe('library.syncBeforeOpenFailed')
+    }
+    await act(async () => { card.click() })
+    expect(state.setInspection).toHaveBeenCalledExactlyOnceWith(project, { status: 'external-change' })
+    expect(onOpenProject).not.toHaveBeenCalled()
+
+    syncInspect.mockImplementationOnce(async () => {
+      state.inspections = { x: { status: 'external-change' } }
+      return unknown
+    })
+    await act(async () => { card.click() })
+    expect(onOpenProject).not.toHaveBeenCalled()
+    expect(state.setInspection).toHaveBeenCalledTimes(1)
+  })
+
+  it('card preflight rejects a bare null and a late result after a newer click', async () => {
+    state.projects = [makeProject('x')]
+    const workspace = { syncInspectMany: vi.fn().mockResolvedValue({ x: null }), syncInspect: vi.fn() }
+    vi.stubGlobal('nomiDesktop', { workspace })
+    renderPage()
+    const card = container.querySelector<HTMLElement>('[data-project-id="x"]')!
+    let finish!: () => void
+    const pending = new Promise((resolve) => {
+      finish = () => resolve({ status: 'registration-unknown', projectId: 'x', rootPath: 'projects/x' })
+    })
+    workspace.syncInspect.mockReturnValueOnce(pending)
+    await act(async () => { card.click() })
+    vi.stubGlobal('nomiDesktop', { workspace: { syncInspectMany: workspace.syncInspectMany } })
+    await act(async () => { card.click() })
+    expect(card.querySelector('[role="alert"]')?.textContent).toBe('library.syncBeforeOpenFailed')
+    await act(async () => { finish() })
+    expect(onOpenProject).not.toHaveBeenCalled()
+    expect(state.setInspection).not.toHaveBeenCalled()
   })
 
   it('focuses the projects tab for a canvas deep link without opening an arbitrary project', () => {
@@ -171,7 +230,7 @@ describe('ProjectLibraryPage source filter visibility and card action placement'
   it('removes the delete button from the cover overlay and places it in the title-row action cluster for both normal and unavailable cards', () => {
     const normal = makeProject('normal-1', { name: 'Normal Film' })
     const missing = makeProject('missing-1', { name: 'Missing Folder', source: 'folder', missing: true })
-    const unreadable = makeProject('broken-1', { name: 'Broken Manifest', unreadableReason: 'corrupt-manifest' })
+    const unreadable = makeProject('broken-1', { name: 'Broken Manifest', unreadableReason: 'unreadable' })
     state.projects = [normal, missing, unreadable]
     renderPage()
 

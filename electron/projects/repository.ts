@@ -118,15 +118,19 @@ export function legacyProjectDirById(projectId: string): string | null {
     const projectDir = path.join(root, entry.name);
     if (isLegacyProjectSuppressed(projectDir)) continue;
     // 按内容（manifest id）找回项目目录。除了根 project.json（真·legacy），也查
-    // .nomi/project.json（workspace 项目的清单位置）——这样「文件夹被改名/移动后
-    // registry 路径失效」时，仍能扫到它，修「改名后 nomi-local 图全部 404 消失」。
+    // .nomi/project.json（尚无登记时可以找回改名后的目录）。
     for (const projectFile of [
       path.join(projectDir, PROJECT_FILE),
       path.join(projectDir, ".nomi", PROJECT_FILE),
     ]) {
       if (!fs.existsSync(projectFile)) continue;
       const record = readJson<ProjectRecord | null>(projectFile, null);
-      if (record?.id === projectId) return projectDir;
+      if (record?.id === projectId) {
+        // 旧格式回退不能把已有位置的项目静默切到同号目录。
+        const registered = findRecentWorkspace(getWorkspaceRepositoryDeps().settingsRoot, projectId);
+        if (!registered || path.relative(registered.rootPath, projectDir) === "") return projectDir;
+        return null;
+      }
     }
   }
   return null;
@@ -160,13 +164,14 @@ export async function listProjects(): Promise<Array<Omit<ProjectRecord, "payload
   // 「发现」legacy 项目是对 registry **缺失项**的增量对账，不是每次启动把全库重读重注册：
   // discoverLegacyProjectsOnce 拿 settingsRoot 先跳过所有已注册目录（0 次 manifest 读），
   // 只对真正的新项目走无锁快照读；随后一次批量写 registry（而不是 N 次全量重写）。
-  // 登记的是扫到的目录本身；扫到的 id 已经绑在另一个还在的文件夹上（复制出来的副本）就跳过，原登记不动。
-  const discovered = discoverLegacyProjectsOnce(deps.defaultProjectsRoot, { settingsRoot: deps.settingsRoot });
-  const { conflicts } = bindWorkspaceLocations(
-    deps.settingsRoot,
-    discovered.map((found) => ({ ...found, origin: { source: "native", nativeRootPath: deps.defaultProjectsRoot } as const })),
-  );
-  for (const conflict of conflicts) logWarn("workspace", "discovery-copy-skipped", { projectId: conflict.binding.id });
+  // 扫描和登记均成功才完成首次发现，失败后同一进程应能重试。
+  discoverLegacyProjectsOnce(deps.defaultProjectsRoot, { settingsRoot: deps.settingsRoot }, discovered => {
+    const { conflicts } = bindWorkspaceLocations(
+      deps.settingsRoot,
+      discovered.map((found) => ({ ...found, origin: { source: "native", nativeRootPath: deps.defaultProjectsRoot } as const })),
+    );
+    for (const conflict of conflicts) logWarn("workspace", "discovery-copy-skipped", { projectId: conflict.binding.id });
+  });
   // 列举只读项目、不删项目（N1，2026-10-22）：空白草稿回收曾挂在首次列举上，列举是异步的，
   // 期间排队等锁的保存会被它删掉。列表返回所有登记过的项目，不藏也不删（读面不做展示上的取舍）；
   // 删项目只有用户点删除这一扇门（check:read-path-writes 把 deleteWorkspaceProject 列为销毁门，读路径可达即红）。

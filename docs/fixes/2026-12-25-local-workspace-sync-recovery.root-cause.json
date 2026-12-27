@@ -4,7 +4,7 @@
   "problem_type": "A local manifest commit can outlive its sync acknowledgement. A late, concurrent or failed registration can then misidentify the bytes on disk.",
   "symptom": "After an interrupted local save the library can show Newer elsewhere and block a creator from reopening the last saved edit. An unreported registration failure can also make a new project look fully registered. A damaged local sync table could also prevent all subsequent edits and new projects, or lose unrelated records on a later library check.",
   "direct_cause": "The manifest was replaced before the local baseline was updated. An interruption left the old fingerprint as the only evidence. A reread could also compare an earlier manifest with a later acknowledgement after asset probes. Creation could bypass queued updates or mistake a failed registration rename for a missing manifest. The table parser discarded unknown fields while a failed read or preparation could abort the callback that actually publishes the manifest.",
-  "class_root": "The original writers and readers lacked a shared protocol for the exact bytes before publication, the bytes being published, and the acknowledgement applicable to a particular read. Treating every registration failure as absence could destroy that evidence for other projects. Reading a known entry, replacing an entire table and committing a project require separate evidence.",
+  "class_root": "The original writers and readers lacked a shared protocol for the exact bytes before publication, the bytes being published, and the acknowledgement applicable to a particular read. Treating every registration failure as absence could destroy that evidence for other projects. Reading a known entry, replacing an entire table and committing a project require separate evidence. A missing badge from a batch check also hid the distinction between an unavailable location and unavailable sync evidence.",
   "affected_population": [
     "Registered workspaces interrupted between manifest publication and local acknowledgement, including view-only saves and identity backfill at an unchanged revision.",
     "Library inspections overlapping another publication, a first registration or a transient settings read failure.",
@@ -27,14 +27,19 @@
     "src/workbench/project/projectRepository.ts",
     "src/workbench/library/localProjectStore.ts",
     "src/workbench/NomiStudioApp.tsx",
-    "electron/shared/contracts/projectLocation.ts"
+    "electron/shared/contracts/projectLocation.ts",
+    "src/workbench/library/ProjectLibraryPage.tsx",
+    "electron/workspace/workspaceIpc.ts",
+    "src/workbench/library/openWorkspaceFlow.ts"
   ],
   "entry_points": [
     "Registered saveProject and updateProject callers reach updateWorkspaceProject. Content advances the revision. A viewport-only close can change bytes at the same revision.",
     "ensureWorkspaceProjectIdentity uses the staged manifest transaction when legacy identity fields must be filled.",
     "Library batch inspection and individual recheck use inspectProjectSync. The library recheck button sends adopt: true. Automatic inspection never sets that flag.",
-    "Blank and seeded desktop creation await createLocalProject, the preload projects.create invocation, trusted nomi:projects:create handling and createProjectAsync before publishing the card.",
-    "Folder selection and the external dispatcher also use asynchronous creation. The direct synchronous repository and core exports still exist. Opening a previously bound folder has separate risks."
+    "Blank and seeded creation await localProjectStore.createLocalProject. It calls projectRepository.persistNewProject, which builds the initial record with createProjectRecord and awaits desktop.projects.create. The trusted handler invokes createProjectAsync before the store publishes a card.",
+    "The desktop picker now reaches openWorkspaceFolder through createWorkspacePicker. A registration-only response refreshes the library without hydration. The external dispatcher uses createNamedProjectAsync. Direct synchronous repository and core exports remain.",
+    "An already registered selection goes from createWorkspacePicker to openWorkspaceFolder. It uses the stored root for inspectProjectsSyncBatch, which invokes inspectProjectSync with adoption disabled. A second prepare checks the selected page and project before returning the original id.",
+    "Card click, Enter and Continue route through ProjectLibraryPage.openProject. Without a cached status, a desktop card with a recorded root requests syncInspect with adopt explicitly false. The main process uses the registered root, never a renderer-supplied path."
   ],
   "external_sources": [
     {
@@ -55,10 +60,13 @@
     "Before publication the accepted version remains usable. After publication a matching pending record lets a creator reopen the saved content or save again without an intervening library visit.",
     "For an existing registration, automatic repair requires the same project, resolved root, revision and byte fingerprint. Missing proof, a divergent predecessor, a different edit at the same revision or a rollback after confirmation must not be silently adopted.",
     "An inspection cannot replace a changed registration or a newer preparation. A reread checks the registration when the manifest bytes become available, before awaiting asset probes. A successful first registration or adoption supplies the fallback if that reread cannot load the table. An unknown reread is not a first visit.",
-    "The library continues to distinguish missing assets and a corrupt manifest. Only external-change blocks the ordinary card-open action.",
+    "Keep missing assets, corrupt manifests and verified external edits distinct. Only explicit adoption may accept a proven divergence. An inconclusive batch result cannot by itself authorize opening, adoption or a ready badge.",
     "Desktop creation joins the settings queue. In the normal queued path each eligible save adds one preparation to its existing confirmation, independent of project size. Another project registering concurrently must not make that save repeat the preparation.",
     "Only a missing table or a fully understood v1 snapshot permits replacement. Keep readable entries in a mixed table usable without rewriting it. Unknown evidence alone neither authorizes adoption nor proves an external edit.",
-    "A failed table read or atomic replacement must not prevent publishing a valid project. A failed manifest operation propagates exactly once. Creation requires a successful project and location write, even when its queued registration returns false. A failed registration recheck without evidence cannot authorize adoption or prove divergence."
+    "A failed table read or atomic replacement must not prevent publishing a valid project. A failed manifest operation propagates exactly once. Creation requires a successful project and location write, even when its queued registration returns false. A failed registration recheck without evidence cannot authorize adoption or prove divergence.",
+    "Replaying a stored canvas snapshot starts after its own event cursor. Rebinding during a late save must retain the added card and its result. An add followed by undo must stay absent. A larger cursor from a different snapshot is not evidence of durability.",
+    "Re-selecting the recorded folder is not consent to accept changed content. Never route this selection through creation. A positive local match can repair an outstanding preparation using the existing comparison.",
+    "Only an explicit read-only open can return registration-unknown. Verify a readable manifest snapshot with the requested id and confirm its registered root again. Recheck any recovered baseline. Only the current request for the same id and root with no known blocking status may pass this result to the loader. Never cache it, show it as ready, persist it, or infer adoption or write authority."
   ],
   "invariant_owner_layer": {
     "layer": "electron/workspace/workspaceSyncBaseline.ts",
@@ -101,6 +109,26 @@
     },
     {
       "kind": "read",
+      "path": "electron/shared/workspaceSyncContracts.ts",
+      "symbol": "WorkspaceSyncInspection"
+    },
+    {
+      "kind": "read",
+      "path": "electron/workspace/workspaceIpc.ts",
+      "symbol": "prepare"
+    },
+    {
+      "kind": "read",
+      "path": "electron/workspace/workspaceIpc.ts",
+      "symbol": "listRegisteredWorkspaceRoots"
+    },
+    {
+      "kind": "read",
+      "path": "electron/workspace/workspaceIpc.ts",
+      "symbol": "inspectProjectsSyncBatch"
+    },
+    {
+      "kind": "read",
       "path": "electron/workspace/workspacePaths.ts",
       "symbol": "READ_FILE_NAMES"
     },
@@ -127,7 +155,22 @@
     {
       "kind": "read",
       "path": "electron/workspace/workspaceSyncBaseline.ts",
+      "symbol": "normalizeStore"
+    },
+    {
+      "kind": "read",
+      "path": "electron/workspace/workspaceSyncBaseline.ts",
       "symbol": "readStore"
+    },
+    {
+      "kind": "read",
+      "path": "electron/workspace/workspaceSyncBaseline.ts",
+      "symbol": "registeredProject"
+    },
+    {
+      "kind": "read",
+      "path": "electron/workspace/workspaceSyncBaseline.ts",
+      "symbol": "unrecorded"
     },
     {
       "kind": "read",
@@ -142,12 +185,27 @@
     {
       "kind": "read",
       "path": "electron/workspace/workspaceSyncIpc.ts",
-      "symbol": "WorkspaceSyncInspection"
+      "symbol": "WorkspaceOpenInspection"
     },
     {
       "kind": "read",
       "path": "electron/workspace/workspaceSyncIpc.ts",
       "symbol": "readWorkspaceSyncBaseline"
+    },
+    {
+      "kind": "read",
+      "path": "electron/workspace/workspaceSyncIpc.ts",
+      "symbol": "readWorkspaceManifestSnapshotAsync"
+    },
+    {
+      "kind": "read",
+      "path": "electron/workspace/workspaceSyncIpc.ts",
+      "symbol": "listRegisteredWorkspaceRoots"
+    },
+    {
+      "kind": "read",
+      "path": "electron/workspace/workspaceSyncIpc.ts",
+      "symbol": "WorkspaceSyncInspection"
     },
     {
       "kind": "read",
@@ -166,8 +224,28 @@
     },
     {
       "kind": "read",
+      "path": "src/desktop/bridge.ts",
+      "symbol": "WorkspaceOpenInspection"
+    },
+    {
+      "kind": "read",
       "path": "src/workbench/library/ProjectLibraryPage.tsx",
       "symbol": "syncStatusBlocksOpen"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/library/ProjectLibraryPage.tsx",
+      "symbol": "syncInspect"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/library/ProjectLibraryPage.tsx",
+      "symbol": "syncInspectMany"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/library/ProjectLibraryPage.tsx",
+      "symbol": "snapshot"
     },
     {
       "kind": "read",
@@ -210,6 +288,11 @@
       "symbol": "workspaceFolderCopy"
     },
     {
+      "kind": "read",
+      "path": "src/workbench/project/projectRepository.ts",
+      "symbol": "createProjectRecord"
+    },
+    {
       "kind": "write",
       "path": "electron/capabilityCore/core.ts",
       "symbol": "createProject"
@@ -227,12 +310,17 @@
     {
       "kind": "write",
       "path": "electron/main.ts",
+      "symbol": "createWorkspacePicker"
+    },
+    {
+      "kind": "write",
+      "path": "electron/main.ts",
       "symbol": "createProjectAsync"
     },
     {
       "kind": "write",
       "path": "electron/main.ts",
-      "symbol": "openWorkspaceFolder"
+      "symbol": "open"
     },
     {
       "kind": "write",
@@ -273,6 +361,11 @@
       "kind": "write",
       "path": "electron/workspace/workspaceIpc.ts",
       "symbol": "createProject"
+    },
+    {
+      "kind": "write",
+      "path": "electron/workspace/workspaceIpc.ts",
+      "symbol": "openWorkspaceFolder"
     },
     {
       "kind": "write",
@@ -327,6 +420,11 @@
     {
       "kind": "write",
       "path": "electron/workspace/workspaceSyncBaseline.ts",
+      "symbol": "unrecorded"
+    },
+    {
+      "kind": "write",
+      "path": "electron/workspace/workspaceSyncBaseline.ts",
       "symbol": "writeJsonFileAtomicAsync"
     },
     {
@@ -337,7 +435,7 @@
     {
       "kind": "write",
       "path": "src/workbench/library/localProjectStore.ts",
-      "symbol": "createProjectRecord"
+      "symbol": "persistNewProject"
     },
     {
       "kind": "write",
@@ -366,8 +464,9 @@
     }
   ],
   "door_reduction": {
-    "before": 61,
-    "after": 58
+    "before": 64,
+    "after": 76,
+    "why_not": "The manifest transaction, settings queue and inspection reader handle distinct phases. The picker and card checks need different evidence from explicit adoption. Keep separate bridge, record construction, persistence and list publication references so a rejected call cannot masquerade as a successful creation. Additional probes include the process-local record and registered root lookup. The card check and explicit adoption share one IPC channel. Only the read-only card request checks a location for a single attempt without registering or accepting content."
   },
   "generality_proof": "Registered content edits, viewport-only saves and identity backfill share staged publication. The local queue serializes preparation, publication and confirmation with desktop registration and conditional library repair. Batch and single inspection share one comparison of the actual manifest bytes. The controls distinguish the same earlier bytes read before a later confirmation from those restored after it.",
   "shared_boundaries": [
@@ -394,7 +493,7 @@
     {
       "path": "electron/workspace/workspaceSyncIpc.ts",
       "symbol": "inspectProjectSync",
-      "responsibility": "Separate a first visit, explicit adoption and automatic repair. Recheck a lost race without writing back the reread or accepting an unknown version."
+      "responsibility": "Separate a first visit, a read-only card check, explicit adoption and automatic repair. Recheck a lost race. A card request never writes a baseline and can report unknown evidence only after checking the manifest identity and registered location."
     },
     {
       "path": "electron/workspace/workspaceRepository.ts",
@@ -405,6 +504,11 @@
       "path": "electron/projects/projectsIpc.ts",
       "symbol": "registerProjectsIpc",
       "responsibility": "Reject untrusted senders and supplied folder paths before invoking the asynchronous default creator."
+    },
+    {
+      "path": "src/workbench/project/projectRepository.ts",
+      "symbol": "persistNewProject",
+      "responsibility": "Build the initial record and await persistence. Only the calling library store publishes it to the list cache."
     },
     {
       "path": "src/workbench/library/localProjectStore.ts",
@@ -435,7 +539,7 @@
       "path": "electron/workspace/workspaceSyncIpc.ts",
       "entry_point": "registerWorkspaceSyncIpc",
       "disposition": "enforced",
-      "evidence": "The single handler forwards the explicit adoption flag to inspectProjectSync. The batch handler passes false. This comparison is based on source inspection. The timing fixtures use the batch entry."
+      "evidence": "The handler routes explicit false to open, explicit true to adopt and other single checks to inspect. The batch uses inspect and never exposes registration-unknown. The single-handler fixture checks no full project read, no sync write, preservation of unreadable bytes and refusal to accept a known divergence."
     },
     {
       "path": "electron/workspace/workspaceSyncBaseline.ts",
@@ -456,10 +560,34 @@
       "evidence": "The mixed v1 case creates Y without overwriting partially understood entries. A new project must exist on disk before returning its record."
     },
     {
+      "path": "src/workbench/project/projectRepository.ts",
+      "entry_point": "persistNewProject",
+      "disposition": "enforced",
+      "evidence": "The desktop path waits for projects.create. The browser path persists the initial record and index locally. The pure createProjectRecord constructor does not publish either result."
+    },
+    {
       "path": "src/workbench/library/localProjectStore.ts",
       "entry_point": "createLocalProject",
       "disposition": "enforced",
       "evidence": "The list-cache test holds the desktop result pending and then rejects a later request. Neither an unfinished nor a rejected request publishes a new card through this function."
+    },
+    {
+      "path": "src/workbench/library/openWorkspaceFlow.ts",
+      "entry_point": "openWorkspaceProjectFromPicker",
+      "disposition": "enforced",
+      "evidence": "The add-only receipt refreshes the library without granting hydration or sync adoption. A separate existing-folder selection must preserve a real divergence."
+    },
+    {
+      "path": "electron/workspace/workspaceIpc.ts",
+      "entry_point": "openWorkspaceFolder",
+      "disposition": "enforced",
+      "evidence": "With accepted A and pending B the actual picker hands back an id for A and B. Same-revision external D returns only registeredOnly, preserves the sync table bytes and still reports external-change. The three cases made zero calls to creation."
+    },
+    {
+      "path": "src/workbench/library/ProjectLibraryPage.tsx",
+      "entry_point": "openProject",
+      "disposition": "enforced",
+      "evidence": "The page fixture hands off one matching unknown result without caching it. It rejects a mismatched root or id, a bare null batch result, a failed or superseded request and a verified conflict, including one observed during the request."
     }
   ],
   "recurrence_of": null,
@@ -467,12 +595,14 @@
     "classification": "recurring",
     "reason": "Any save interrupted at this boundary can leave a valid local edit without acknowledgement. Concurrent registration, delayed reads and asynchronous settings failures can recur across projects sharing the same table.",
     "same_class_scan": [
-      "The original nine-symbol door map covers baseline access, inspection and creation. Its 14 surviving entries are included. The expanded comparison uses scripts/door-map.mjs mapDoorOccurrences and dedupeDoors on the same 28 changed or directly related production files at 5cf0172d5b and cdebb8198c. Counts include bridge keys, typed read contracts and callers. They do not measure physical writes.",
+      "Compared c49b962686 with the candidate on the same 28 selected production paths using scripts/door-map.mjs. A new file has no base occurrences. Counts identify kind, path and symbol, including bridge and presentation references, not disk writes.",
       "The comparison removes the sidecar read, synchronous desktop creator injection, two after-the-fact baseline followers, the old identity mutation and synchronous library registration. It adds staged identity mutation and queued registration in the transaction and library.",
-      "Followed the aliased createProjectRecord and desktop.projects.create through the preload key and handler. Checked both default creation callers, the folder picker, the external dispatcher and the retained direct synchronous exports. projectLocation.ts only updates documentation of invoke errors. Its existing kind check and the renderer error reader remain relevant.",
+      "Traced createLocalProject in the app to persistNewProject in the store, createProjectRecord inside the repository, the preload create key and trusted handler. Traced the native picker through main, workspaceIpc and the refresh-only response. The pure constructor supplies data, never a creation receipt.",
       "Checked syncInspectMany, syncInspect, the scheduler, card status and badge readers. A reread that waits for asset probes before choosing its registration can falsely reject B. Falling back to a missing pre-registration value on EIO previously accepted unrelated bytes.",
       "Checked embedded-media staging, the canonical in-root directory alias, omitted legacy revision zero, direct retry after missed confirmation, and both orderings of a late inspection against publication. The deleted sync-state.json writer had no production caller.",
-      "Checked synchronous creation, asynchronous creation, publication and library repair. Mixed v1 cases lost an opaque sibling or an unknown field during whole-table replacement. Initial settings ENOSPC also prevented the first manifest write."
+      "Checked synchronous creation, asynchronous creation, publication and library repair. Mixed v1 cases lost an opaque sibling or an unknown field during whole-table replacement. Initial settings ENOSPC also prevented the first manifest write.",
+      "Review interrupted publication, confirmed rollback, mixed v1, failed sync rename versus failed location binding, late replay and undo. Compare fingerprints, prior bytes, returned records, visible cards and replayed content. Predict no silent adoption, lost opaque entries, false creation receipts or resurrected cards. Reopen on a mismatch.",
+      "Exercised the registered picker with accepted A and prepared B. Before the fix, external D at the revision of B called creation and became ready. After the fix, D retained both fingerprints and remained external-change. A preserved the pending write. B used the existing repair path. All three preserved the manifest, backup and location bytes without invoking creation."
     ]
   },
   "prevention": {
@@ -483,7 +613,7 @@
     "invariant": "Automatic recovery of a known workspace requires a matching local preparation for the exact observed manifest. Concurrent and failed registrations must preserve the evidence needed for that decision.",
     "failure_mode": "Unrecognized data prevents table replacement. Matching entries still participate in conflict detection. A rejected project publication propagates even when settings are unavailable.",
     "exception_policy": "none",
-    "strategy": "Stage the fingerprint before replacing an eligible manifest, then confirm through the same settings queue. Bind comparisons to the manifest read before asset probes. Keep missing-file handling at the relevant read, and await the trusted asynchronous creation handler before publishing the returned record. Check the complete snapshot before rewriting any entry. Keep the manifest callback outside the settings error boundary.",
+    "strategy": "Stage the fingerprint before replacing an eligible manifest, then confirm through the same settings queue. Bind comparisons to the manifest read before asset probes. Keep missing-file handling at the relevant read, and await the trusted asynchronous creation handler before publishing the returned record. Check the complete snapshot before rewriting any entry. Keep the manifest callback outside the settings error boundary. Keep existing picker requests out of project creation. Require an opening decision from the shared non-adopting inspection and verify the selection again before handing back an id. Keep registration-unknown outside WorkspaceSyncInspection. The bridge exposes this result only to calls that can send adopt: false. Recheck the current request and any blocking status before handing off to the existing loader.",
     "artifacts": [
       "electron/workspace/workspaceSyncBaseline.ts",
       "electron/workspace/workspaceManifestTransaction.ts",
@@ -500,7 +630,10 @@
       "electron/workspace/workspaceManifest.ts",
       "electron/workspace/workspaceProjectIdentity.ts",
       "electron/workspace/workspacePaths.ts",
-      "electron/shared/workspaceSyncContracts.ts"
+      "electron/shared/workspaceSyncContracts.ts",
+      "electron/workspace/workspaceIpc.ts",
+      "src/workbench/library/openWorkspaceFlow.ts",
+      "src/workbench/library/ProjectLibraryPage.tsx"
     ]
   },
   "regression_tests": [
@@ -516,13 +649,21 @@
     "electron/projects/projectLocation.oldUser.test.ts",
     "src/workbench/project/projectRepository.workspace.test.ts",
     "src/workbench/library/ProjectSyncBadge.test.ts",
-    "src/workbench/library/projectSyncInspectScheduler.test.ts"
+    "src/workbench/library/projectSyncInspectScheduler.test.ts",
+    "src/workbench/generationCanvas/reactFlow/canvasManualViewport.test.ts",
+    "src/workbench/project/projectPersistenceService.test.ts",
+    "src/workbench/library/openWorkspaceFlow.test.ts",
+    "src/workbench/library/ProjectLibraryPage.folderMissing.test.tsx",
+    "electron/workspace/workspaceIpc.test.ts",
+    "src/workbench/library/ProjectLibraryPage.filterAndActions.test.tsx"
   ],
   "class_regression_tests": [
     "electron/workspace/workspaceSyncInterrupted.test.ts",
     "electron/workspace/workspaceSyncBaseline.test.ts",
     "electron/projects/projectsIpc.test.ts",
-    "src/workbench/library/localProjectStore.listFace.test.ts"
+    "src/workbench/library/localProjectStore.listFace.test.ts",
+    "electron/workspace/workspaceIpc.test.ts",
+    "src/workbench/library/ProjectLibraryPage.filterAndActions.test.tsx"
   ],
   "legacy_paths": {
     "status": "removed",
@@ -536,9 +677,10 @@
       "electron/workspace/workspaceSyncIpc.ts",
       "electron/main.ts",
       "electron/preload.ts",
-      "electron/projects/projectsIpc.ts"
+      "electron/projects/projectsIpc.ts",
+      "electron/workspace/workspaceIpc.ts"
     ],
-    "rationale": "Removed the unused sync-state.json APIs, path option and lastWriterId projection. Replaced separate post-write followers, synchronous library registration and the synchronous desktop create channel. The direct synchronous repository API remains available."
+    "rationale": "Removed the unused sync-state.json APIs, path option and lastWriterId projection. Replaced separate post-write followers, synchronous library registration and the synchronous desktop create channel. The direct synchronous repository API remains available. Removed the registered-folder fallthrough to a creation acknowledgement."
   },
   "dependency_lifecycle": {
     "decision": "not-applicable",
@@ -547,11 +689,13 @@
   },
   "migration": "The project schema and its unknown fields are preserved. Local settings keep schema version 1 and the three accepted fields, with an optional pending revision and hash. A previous reader ignores pending and can still warn on an interrupted write. No project or old sidecar file is deleted.",
   "residual_risks": [
-    "The original Windows card-open delay was not reproduced under identical conditions. Isolated process termination proves a matching failure mechanism. It does not establish the cause of that incident or time a real card click.",
+    "The original Windows card-open delay was not reproduced under identical conditions. Isolated process termination reproduced a matching failure mechanism. It does not establish the cause of that incident or time a real card click.",
     "Different settings roots simulate independent installations. The previous-release checks use source code. A packaged downgrade and physical cross-device sync remain unverified. Recovery assumes private local settings and does not make external file replacement atomic with a settings read.",
-    "Folder-picker opening of an already registered directory can still pass current bytes to the creation path and replace an earlier confirmation or pending record without explicit library adoption. This existing path is distinct from reopening an ordinary project card.",
+    "The picker does not hold an exclusive lock through renderer hydration. A change after inspection, a stale card cache, or replacement with the same project id needs separate coverage. The isolated picker evidence does not verify a full desktop load.",
     "Concurrent synchronous creation can still require a merge. An unavailable or full device may prevent durable evidence of a local publication. Without that evidence a later process cannot distinguish it from an external edit. Replacing C with the exact predecessor B before confirming C is indistinguishable from stopping before publishing C.",
     "The creation handler test intercepts Electron registration and sender checks. It does not establish renderer error serialization, cleanup of an already created folder or location, retry behavior, or the separate branch for a missing manifest.",
-    "One Windows diagnostic measured a median preparation fsync of 16.37 ms over 11 samples. This is a background durability cost. Library response and registration-stage counts cannot verify zero long tasks during continuous typing and dragging, or a fully drained exit followed by reopening the last edit."
+    "One Windows diagnostic measured a median preparation fsync of 16.37 ms over 11 samples. This is a background durability cost. Library response and registration-stage counts cannot verify zero long tasks during continuous typing and dragging, or a fully drained exit followed by reopening the last edit.",
+    "A failed request, missing location or bare null batch result can still stop a card open. A caller that receives registration-unknown may attempt a load without learning who wrote those bytes. No cross-process test here proves opening and hydrating the last edit after truncating the sync table. Recent-project shortcuts, deep links and direct hydration do not all use the same preflight. The controlled canvas replay cases do not establish the historical cursor sequence or prove shutdown timing.",
+    "A renamed folder at another root does not reach the same-path selection branch. A missing earlier location and a copy can still be confused. Keep the offline original protected and verify the positive rename path separately."
   ]
 }

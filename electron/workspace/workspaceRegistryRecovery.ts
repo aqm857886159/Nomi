@@ -1,0 +1,208 @@
+import fsp from "node:fs/promises";
+import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
+import { readWorkspaceManifestSnapshotAsync } from "./workspaceManifest";
+import { inspectRegistryForRecovery, type WorkspaceLocationBinding } from "./workspaceRegistry";
+
+export type RecoveryDeps = { settingsRoot: string; defaultProjectsRoot: string };
+export type RecoveryItem = {
+  id: string; name: string; rootPath: string;
+  source: "native" | "folder" | "unknown";
+  state: "add" | "keep" | "missing" | "blocked";
+};
+export type RecoveryResult = { status: "committed"; ids: string[] } |
+  { status: "changed" | "unavailable" | "backup-failed" | "unverified" | "blocked" };
+type Confirmation = { confirmed: true; isSafe: () => boolean };
+export type RecoveryPreview = {
+  items: RecoveryItem[];
+  canCommit: boolean;
+  commit: (options: Confirmation & { backupPath: string; startEmpty?: boolean }) => Promise<RecoveryResult>;
+};
+export type RecoveryInspection = { status: "healthy" | "unknown" | "unavailable" } |
+  { status: "damaged"; preview: (selectedRoots: readonly string[]) => Promise<RecoveryPreview> };
+export type RegistrationInspection = { status: "existing" | "uninitialized" | "blocked" | "unavailable" } |
+  { status: "candidate"; item: RecoveryItem; commit: (options: Confirmation) => Promise<RecoveryResult> };
+
+type Snapshot = NonNullable<Awaited<ReturnType<typeof inspectRegistryForRecovery>>>;
+const blocked = (): RecoveryResult => ({ status: "blocked" });
+async function stat(file: string) {
+  try {
+    return await fsp.lstat(file, { bigint: true });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException)?.code === "ENOENT") return null;
+    throw error;
+  }
+}
+const samePath = (a: string, b: string) => path.relative(a, b) === "";
+
+async function directoryIdentity(root: string) {
+  const dir = await stat(root);
+  if (!dir?.isDirectory()) throw new Error("Directory unavailable");
+  return { canonical: await fsp.realpath(root), dev: dir.dev, ino: dir.ino, birth: dir.birthtimeNs };
+}
+
+// lstat 检查各项本身，拒绝链接。实际读取走 resolveWorkspaceReadFile 的异步真实路径边界。
+async function inspectFolder(root: string) {
+  if (!path.isAbsolute(root) || root.trim() !== root) throw new Error("Invalid selection");
+  const directory = await directoryIdentity(root);
+  const metadata = path.join(root, ".nomi");
+  const meta = await stat(metadata);
+  if (meta && !meta.isDirectory()) throw new Error("Invalid metadata directory");
+  if (await stat(path.join(metadata, "removed-from-library"))) return "removed";
+  const lock = path.join(metadata, "manifest-transaction.lock");
+  const [main, backup] = await Promise.all([stat(path.join(metadata, "project.json")), stat(path.join(metadata, "project.backup.json"))]);
+  if (!main && !backup && !await stat(path.join(root, "project.json"))) return "empty";
+  if (!main?.isFile() || !backup?.isFile() || await stat(lock)) throw new Error("Project unavailable");
+  const record = await readWorkspaceManifestSnapshotAsync(root, { requireSettledIdentity: true });
+  if (!record || !record.id.trim() || record.id !== record.id.trim() || !record.immutableProjectUuid
+    || record.projectGeneration === undefined || await stat(lock)) throw new Error("Unverified project");
+  const { id, immutableProjectUuid, projectGeneration } = record;
+  return {
+    directory, identity: { id, immutableProjectUuid, projectGeneration }, name: record.name, revision: record.revision,
+    files: [main, backup].map(file => [file.dev, file.ino, file.size, file.mtimeNs, file.ctimeNs]),
+  };
+}
+
+async function collect(snapshot: Snapshot, defaults: string, selected: readonly string[]) {
+  const items: RecoveryItem[] = [];
+  const bindings: WorkspaceLocationBinding[] = [];
+  const proof: unknown[] = [];
+  const ids = new Set<string>();
+  const realRoots = new Set<string>();
+  const identities = new Set<string>();
+  const seen: string[] = [];
+  const block = (rootPath: string) => items.push({ id: "", name: "", rootPath, state: "blocked", source: "unknown" });
+  async function visit(rootPath: string, requested: boolean, previous?: Snapshot["entries"][number]) {
+    try {
+      if (!path.isAbsolute(rootPath)) throw new Error("Invalid location");
+      if (seen.some(other => samePath(other, rootPath))) {
+        if (previous || (requested && items.some(item => item.state === "missing" && samePath(item.rootPath, rootPath)))) block(rootPath);
+        return;
+      }
+      seen.push(rootPath);
+      if (previous && !await stat(rootPath)) {
+        items.push({ id: previous.id, name: previous.name, rootPath, state: "missing", source: previous.source ?? "unknown" });
+        ids.add(previous.id);
+        return;
+      }
+      const candidate = await inspectFolder(rootPath);
+      if (typeof candidate === "string") {
+        if (requested || previous) block(rootPath);
+        return;
+      }
+      const { id, immutableProjectUuid } = candidate.identity;
+      const { canonical } = candidate.directory;
+      const conflict = ids.has(id) || realRoots.has(canonical) || identities.has(immutableProjectUuid)
+        || (previous && previous.id !== id)
+        || snapshot.rejected.some(row => row.id === id || (row.rootPath && path.isAbsolute(row.rootPath) && samePath(row.rootPath, rootPath)));
+      const source = previous ? previous.source ?? "unknown" : samePath(path.dirname(rootPath), defaults) ? "native" : "folder";
+      items.push({ id, name: candidate.name, rootPath, source, state: conflict ? "blocked" : previous ? "keep" : "add" });
+      ids.add(id);
+      identities.add(immutableProjectUuid);
+      realRoots.add(canonical);
+      proof.push(candidate);
+      if (!previous && !conflict) bindings.push({
+        id, name: candidate.name, rootPath,
+        origin: source === "native" ? { source, nativeRootPath: defaults } : { source: "folder" },
+      });
+    } catch { block(rootPath); }
+  }
+  for (const row of snapshot.entries) await visit(row.rootPath, false, row);
+  for (const root of selected) await visit(root, true);
+  if (await stat(defaults)) {
+    proof.push(await directoryIdentity(defaults));
+    for (const dir of (await fsp.readdir(defaults, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name))) {
+      if (dir.isDirectory()) await visit(path.join(defaults, dir.name), false);
+    }
+  } else if (snapshot.damaged && !items.length) {
+    // 默认根离线时不能当作已核实的空库。
+    block(defaults);
+  }
+  // 补选只可加入此次选定的一个，不能顺便接管启动发现尚未核准的同号项目。
+  if (!snapshot.damaged && bindings.length !== 1) block(defaults);
+  return { items, bindings, proof, canCommit: items.every(item => item.state !== "blocked") };
+}
+
+async function archiveAllowed(target: string, deps: RecoveryDeps, items: RecoveryItem[]) {
+  if (!path.isAbsolute(target) || target.trim() !== target || /^(?:\\\\|\/\/)/.test(target)
+    || (process.platform === "win32" && target.slice(2).includes(":"))) return false;
+  const parent = await fsp.realpath(path.dirname(target));
+  const roots = [deps.settingsRoot, deps.defaultProjectsRoot, ...items.map(item => item.rootPath)];
+  for (const root of roots) {
+    if (samePath(root, target)) return false;
+    const relative = path.relative(await stat(root) ? await fsp.realpath(root) : root, parent);
+    if (!path.isAbsolute(relative) && relative !== ".." && !relative.startsWith(".." + path.sep)) return false;
+  }
+  for (let current = parent; ; current = path.dirname(current)) {
+    // 用户目录本身也可能有 .nomi/capability-core。只有项目标记才能判定其它祖先为工作区。
+    if (path.basename(current).toLowerCase() === ".nomi" || await stat(path.join(current, "project.json"))) return false;
+    const metadata = path.join(current, ".nomi");
+    const folder = await stat(metadata);
+    if (folder && (!folder.isDirectory() || await stat(path.join(metadata, "project.json"))
+      || await stat(path.join(metadata, "project.backup.json")) || await stat(path.join(metadata, "removed-from-library")))) return false;
+    if (path.dirname(current) === current) break;
+  }
+  return true;
+}
+
+async function plan(snapshot: Snapshot, deps: RecoveryDeps, roots: readonly string[]): Promise<RecoveryPreview> {
+  const selected = [...roots];
+  const scan = () => collect(snapshot, deps.defaultProjectsRoot, selected);
+  const original = await scan();
+  let used = false;
+  return {
+    items: original.items.map(item => ({ ...item })), canCommit: original.canCommit,
+    async commit(options) {
+      if (used || !original.canCommit || options?.confirmed !== true || typeof options.isSafe !== "function") return blocked();
+      used = true;
+      const { backupPath, isSafe } = options;
+      if (snapshot.damaged && (!backupPath || (!original.items.length && options.startEmpty !== true))) return blocked();
+      try {
+        if (isSafe() !== true) return blocked();
+        if (snapshot.damaged && !await archiveAllowed(backupPath, deps, original.items)) return { status: "backup-failed" };
+        const verify = async () => isSafe() === true && (!snapshot.damaged || await archiveAllowed(backupPath, deps, original.items))
+          && isDeepStrictEqual(original, await scan()) && isSafe() === true;
+        const status = await snapshot.publish(original.bindings, snapshot.damaged ? backupPath : null, verify, isSafe);
+        if (status !== "committed") return { status };
+        return { status, ids: original.items.map(item => item.id) };
+      } catch { return { status: "unavailable" }; }
+    },
+  };
+}
+
+export async function inspectWorkspaceRecovery(input: RecoveryDeps): Promise<RecoveryInspection> {
+  const deps = { ...input };
+  try {
+    const snapshot = await inspectRegistryForRecovery(deps.settingsRoot);
+    if (!snapshot) return { status: "unknown" };
+    if (!snapshot.damaged) return { status: "healthy" };
+    return {
+      status: "damaged",
+      async preview(roots) {
+        try { return await plan(snapshot, deps, roots); }
+        catch { return { items: [], canCommit: false, commit: async () => blocked() }; }
+      },
+    };
+  } catch { return { status: "unavailable" }; }
+}
+
+export async function prepareWorkspaceRegistration(input: RecoveryDeps, selectedRoot: string): Promise<RegistrationInspection> {
+  const deps = { ...input };
+  try {
+    const snapshot = await inspectRegistryForRecovery(deps.settingsRoot);
+    if (!snapshot || snapshot.damaged) return { status: "unavailable" };
+    const candidate = await inspectFolder(selectedRoot);
+    const same = snapshot.entries.find(row => samePath(row.rootPath, selectedRoot));
+    if (candidate === "empty" && !same) return { status: "uninitialized" };
+    if (typeof candidate === "string") return { status: "blocked" };
+    if (same) {
+      const duplicate = snapshot.entries.some(row => row !== same && samePath(row.rootPath, selectedRoot));
+      return { status: !duplicate && same.id === candidate.identity.id ? "existing" : "blocked" };
+    }
+    if (snapshot.entries.some(row => row.id === candidate.identity.id)) return { status: "blocked" };
+    const preview = await plan(snapshot, deps, [selectedRoot]);
+    const item = preview.items.find(row => row.state === "add" && samePath(row.rootPath, selectedRoot));
+    if (!preview.canCommit || !item || item.id !== candidate.identity.id) return { status: "blocked" };
+    return { status: "candidate", item, commit: options => preview.commit({ ...options, backupPath: "" }) };
+  } catch { return { status: "unavailable" }; }
+}

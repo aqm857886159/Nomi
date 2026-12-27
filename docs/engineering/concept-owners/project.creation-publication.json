@@ -21,7 +21,7 @@
     },
     {
       "path": "src/workbench/project/projectRepository.ts",
-      "symbol": "createLocalProject"
+      "symbol": "persistNewProject"
     },
     {
       "path": "src/workbench/library/localProjectStore.ts",
@@ -35,5 +35,5 @@
     "electron/projects/repository.ts"
   ],
   "since": "2026-12-26",
-  "notes": "桌面项目由主进程的 createWorkspaceProjectAsync 完成新建。localProjectStore.createLocalProject 等 projectRepository.createLocalProject 构造初始内容并通过 desktop.projects.create 返回真实记录后才发布列表。registerProjectsIpc 核对发送者并拒绝普通新建传入目录路径。无桌面桥时由 projectRepository 写浏览器记录和索引。项目位置与本机同步确认分别归 project.location 和 workspace.sync-acknowledgement。"
+  "notes": "桌面项目由主进程的 createWorkspaceProjectAsync 完成新建。localProjectStore.createLocalProject 等 projectRepository.persistNewProject 构造初始内容并通过 desktop.projects.create 返回真实记录后才发布列表。registerProjectsIpc 核对发送者并拒绝普通新建传入目录路径。无桌面桥时由 projectRepository 写浏览器记录和索引。项目位置与本机同步确认分别归 project.location 和 workspace.sync-acknowledgement。"
 }

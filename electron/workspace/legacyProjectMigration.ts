@@ -229,13 +229,16 @@ const discoveredRoots = new Set<string>();
 export function discoverLegacyProjectsOnce(
   defaultProjectsRoot: string,
   options: LegacyDiscoveryOptions = {},
+  register?: (projects: DiscoveredWorkspace[]) => void,
 ): DiscoveredWorkspace[] {
   const root = path.resolve(defaultProjectsRoot);
   if (discoveredRoots.has(root)) {
     return [];
   }
+  const projects = discoverLegacyProjects(root, options);
+  register?.(projects);
   discoveredRoots.add(root);
-  return discoverLegacyProjects(root, options);
+  return projects;
 }
 
 /** 显式同步入口：清掉一次性 guard，让下一次 discoverLegacyProjectsOnce 重新扫盘（首次启动/显式刷新/新建后）。 */

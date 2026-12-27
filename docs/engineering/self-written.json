@@ -2051,6 +2051,10 @@
       "reason": "项目工作区：项目身份、清单、迁移的盘上形态"
     },
     {
+      "path": "electron/workspace/workspaceRegistryRecovery.ts",
+      "reason": "项目库找回与仅加入项目库的准入。联合核对原登记、默认位置、另选目录、移除标记和主备项目身份，不能用扫描副本替代离线原件，也不据此确认外改。"
+    },
+    {
       "path": "electron/workspace/workspaceRepository.ts",
       "reason": "项目工作区：项目身份、清单、迁移的盘上形态"
     },
