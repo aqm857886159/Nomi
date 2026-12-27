@@ -3,7 +3,7 @@ import {
   MCP_CLIENT_REGISTRY,
   type BuiltinMcpClient,
 } from '../../../electron/shared/mcpClientRegistry'
-import type { McpVerifyReason } from '../../../electron/shared/mcpConnectionContract'
+import type { McpConfigState, McpVerifyReason } from '../../../electron/shared/mcpConnectionContract'
 
 /** 内置客户端 key。唯一 owner 是 electron/shared/mcpClientRegistry.ts；渲染层只 derive。 */
 export type AssistantClientKey = BuiltinMcpClient
@@ -66,6 +66,47 @@ export type AssistantUsageSnapshot = {
   inFlight: number
 }
 
+/**
+ * Nomi 自己写过、如今已过时的四种配置形状：读回配置就能判死，不必 spawn 去问；直接按形状说人话 + 给「升级接入」。
+ * 有效的另一份 Nomi 单独显示归属，不当作失效，也不自动启动它。
+ */
+export const STALE_CONFIG_I18N: Partial<Record<McpConfigState, string>> = {
+  'legacy-launcher': 'legacyLauncher',
+  'stale-development': 'staleDevelopment',
+  'auth-stale': 'authStale',
+  'launcher-broken': 'launcherBroken',
+}
+
+type AssistantEntry = { installed: boolean; appInstalled: boolean; configState: McpConfigState }
+
+function hasVisit(usage?: AssistantUsageSnapshot | null): boolean {
+  return typeof usage?.lastSeenAt === 'number' && Number.isFinite(usage.lastSeenAt)
+}
+
+/** A verified project-only visit may have neither an app marker nor user configuration. */
+export function showAssistantClient(entry?: AssistantEntry, usage?: AssistantUsageSnapshot): boolean {
+  return !!entry && (entry.appInstalled || entry.installed || hasVisit(usage))
+}
+
+export function resolveAssistantClient(input: {
+  target: AssistantClientKey
+  entry?: AssistantEntry
+  usage?: AssistantUsageSnapshot
+  trustedHosts: readonly string[]
+  verifyPhase?: AssistantVerifyPhase
+  now?: number
+}) {
+  const { target, entry, now, trustedHosts } = input
+  return resolveAssistantConnection({
+    target, now, trustedHosts,
+    installed: entry?.installed === true,
+    staleShape: Boolean(entry && STALE_CONFIG_I18N[entry.configState]),
+    elsewhere: entry?.configState === 'launcher-elsewhere',
+    verifyPhase: input.verifyPhase ?? null,
+    usage: entry ? input.usage ?? null : null,
+  })
+}
+
 export function resolveAssistantConnection(input: {
   target: AssistantClientKey
   installed: boolean
@@ -76,7 +117,7 @@ export function resolveAssistantConnection(input: {
   verifyPhase: AssistantVerifyPhase
   trustedHosts: readonly string[]
   usage: AssistantUsageSnapshot | null
-  now: number
+  now?: number
 }): ReturnType<typeof resolveAssistantActivationState> & { badge: AssistantBadge; box: AssistantBox; dot: AssistantDot } {
   const base = resolveAssistantActivationState({
     target: input.target,
@@ -91,15 +132,15 @@ export function resolveAssistantConnection(input: {
     box,
     dot,
   })
-  if (!input.installed) return done('none', 'none', null)
+  if (!input.installed && !hasVisit(input.usage)) return done('none', 'none', null)
   if (input.elsewhere) return done('elsewhere', 'pending', 'yellow')
   if (base.broken) return done('broken', 'broken', 'yellow')
   const usage = input.usage
-  if (usage && (usage.inFlight > 0 || (usage.lastCall && input.now - usage.lastCall.at < ASSISTANT_ACTIVE_WINDOW_MS))) {
+  if (usage && (usage.inFlight > 0 || (usage.lastCall && input.now !== undefined && input.now - usage.lastCall.at < ASSISTANT_ACTIVE_WINDOW_MS))) {
     return done('using', 'using', 'green')
   }
-  // 来过 = 证明宿主已经放行、配置真的被它读到了；比 Nomi 自己握手一次更接近「接上了」。
-  if (usage && usage.lastSeenAt !== null) return done('recent', 'connected', 'green')
+  // A visit confirms this client identity, not which config file it read or a live session.
+  if (hasVisit(usage)) return done('recent', 'connected', 'green')
   const box: AssistantBox = base.hostApprovalPending ? 'host-approval' : 'written'
   return done(box, input.verifyPhase === 'checking' ? 'checking' : 'pending', 'yellow')
 }

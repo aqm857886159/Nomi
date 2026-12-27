@@ -249,6 +249,18 @@ function shellWord(value: string): string {
   return "'" + value.replace(/'/g, "'\\''") + "'"
 }
 
+// PowerShell uses doubled single quotes for literals, including smart quotes.
+// Legacy native argv consumes backslashes before a literal double quote.
+function powerShellWord(value: string): string {
+  const literal = (word: string) => "'" + word.replace(/['\u2018-\u201b]/g, '$&$&') + "'"
+  const native = value.replace(/(\\*)"/g, '$1$1\\"')
+  if (!/\s/.test(value) || !/"|\\$/.test(value)) return literal(native)
+  // Windows PowerShell 5 can split JSON at spaces and consume a path's final
+  // slash. Quote the word explicitly for the CRT. PowerShell Core does this itself.
+  const wrapped = '"' + value.replace(/(\\*)"/g, '$1$1""').replace(/(\\+)$/, '$1$1') + '"'
+  return `$(if ($PSVersionTable.PSVersion.Major -le 5) { ${literal(wrapped)} } else { ${literal(native)} })`
+}
+
 type Launcher = ReturnType<typeof mcpServerEntry>
 
 /** 每个身份只签发一次，内置客户端的配置片段和手动命令复用同一个启动条目。 */
@@ -266,14 +278,17 @@ function formatMcpOnboarding(servers: Record<McpOnboardingClient, Launcher>): Mc
   const { claude, codex, cursor, vscode } = servers
   if (Object.values(servers).some(entry => !entry.env[MCP_CLIENT_PROOF_ENV])) return undefined
 
-  const command = (entry: Launcher) => [entry.command, ...entry.args].map(shellWord).join(' ')
-  const variables = (entry: Launcher) => Object.entries(entry.env).map(([key, value]) => shellWord(key + '=' + value))
+  const command = (entry: Launcher, word = shellWord) => [entry.command, ...entry.args].map(word).join(' ')
+  const variables = (entry: Launcher, word = shellWord) => Object.entries(entry.env).map(([key, value]) => word(key + '=' + value))
+  const windows = process.platform === 'win32'
+  const quote = windows ? powerShellWord : shellWord
   // Claude 的 --env 是可变长选项，必须在 server 名字前用 --transport 截止。Codex 每项重复 --env。
+  const codexCommand = `codex mcp add ${SERVER_NAME} --env ${variables(codex, quote).join(' --env ')} ${windows ? "'--'" : '--'} ${command(codex, quote)}`
   const cursorConfig = Buffer.from(JSON.stringify(cursor), 'utf8').toString('base64')
   const vscodeConfig = JSON.stringify({ name: SERVER_NAME, type: 'stdio', ...vscode })
   return {
     claude: `claude mcp add --scope user --env ${variables(claude).join(' ')} --transport stdio ${SERVER_NAME} -- ${command(claude)}`,
-    codex: `codex mcp add ${SERVER_NAME} --env ${variables(codex).join(' --env ')} -- ${command(codex)}`,
+    codex: windows ? `& { $PSNativeCommandArgumentPassing = 'Legacy'; ${codexCommand} }` : codexCommand,
     cursor: `cursor://anysphere.cursor-deeplink/mcp/install?name=${SERVER_NAME}&config=${encodeURIComponent(cursorConfig)}`,
     vscode: `vscode:mcp/install?${encodeURIComponent(vscodeConfig)}`,
   }

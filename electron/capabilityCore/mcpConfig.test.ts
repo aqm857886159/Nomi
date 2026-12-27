@@ -1,3 +1,4 @@
+import { once } from 'node:events'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -33,6 +34,7 @@ import {
   removeCustomMcpProfile,
   uninstallMcp as submitRevoke,
 } from './mcpConfig'
+import { parseNomiDocument } from './mcpHostEntries'
 import { genericMcpSnippet } from '../../src/ui/onboarding/mcpGenericSnippet'
 import { createMcpConnectionContext } from './mcpConnectionContext'
 import { createMcpProtocol } from './mcpProtocol'
@@ -252,7 +254,11 @@ describe('capabilityCore/mcpConfig', () => {
   it('codex：install 写 TOML [mcp_servers.nomi]，保留已有表；uninstall 只删本块', () => {
     const codexPath = path.join(homeDir, '.codex', 'config.toml')
     fs.mkdirSync(path.dirname(codexPath), { recursive: true })
-    fs.writeFileSync(codexPath, '[mcp_servers.other]\ncommand = "x"\n')
+    const original = '[mcp_servers.other]\ncommand = "x"\n'
+    fs.writeFileSync(codexPath, original)
+    const { snippet } = readMcpInfo(0).clients.codex
+    expect(parseNomiDocument('toml', original + snippet)?.raw).toMatchObject(mcpServerEntry('codex'))
+    expect(fs.readFileSync(codexPath, 'utf8')).toBe(original)
     installMcp('codex')
     let text = fs.readFileSync(codexPath, 'utf8')
     expect(text).toContain('[mcp_servers.nomi]')
@@ -813,7 +819,6 @@ describe('capabilityCore/mcpConfig', () => {
 
 describe('custom MCP client profiles', async () => {
   const { watchMcpProfiles } = await import('./mcpProfiles')
-  const { once } = await import('node:events')
   const { createRequire } = await import('node:module')
   const { execFile } = await import('node:child_process')
   const { promisify } = await import('node:util')

@@ -77,6 +77,6 @@ describe('助手失效框主按钮：原因 → 动作', () => {
   it('卡片按动作分流：retest 走已有的测试连接动作，rewrite 才写配置，主按钮不再无条件接 handleInstall', () => {
     const card = fs.readFileSync(path.join(dir, 'ConnectAssistantCard.tsx'), 'utf8')
     expect(card).not.toContain('onPrimary={handleInstall}')
-    expect(card).toContain("brokenPlan?.action === 'retest' ? handleTest : handleInstall")
+    expect(card).toContain("onPrimary={brokenPlan?.action === 'retest' ? handleTest : () => handleInstall(elsewhere)}")
   })
 })

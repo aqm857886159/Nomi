@@ -211,6 +211,7 @@ export type DesktopBridge = DesktopMediaBridge &
     show: (payload: { title: string; body?: string; event?: import("../../electron/shared/contracts/attentionSound").AttentionSoundEvent }) => Promise<{ ok: boolean; reason?: string }>
   }
   projects: {
+    onChanged?: (callback: () => void) => () => void
     /** 项目列表摘要：唯一读口，异步（没有同步版）。 */
     listAsync: () => Promise<unknown[]>
     create: (record: unknown) => unknown

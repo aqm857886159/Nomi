@@ -14,16 +14,19 @@ import { MCP_VERIFY_REASONS, type McpConfigState, type McpVerifyReason } from '.
 
 import type { McpMigrationPromptProps } from './McpMigrationPrompt'
 
-const seen = vi.hoisted(() => ({ box: null as null | Record<string, unknown> & { detail: unknown; onPrimary: () => void; onRevoke: () => void; onRevokeConfirm: () => void; onTest: () => void; primaryLabel: unknown }, verify: vi.fn(), install: vi.fn(), revoke: vi.fn(), migrate: vi.fn(), state: vi.fn(), copy: vi.fn((key: string) => key), prompts: new Map<string, McpMigrationPromptProps>() }))
+const seen = vi.hoisted(() => ({ platform: 'darwin', readUsage: vi.fn(), listenUsage: vi.fn(), box: null as null | Record<string, unknown> & { detail: unknown; onPrimary: () => void; onRevoke: () => void; onRevokeConfirm: () => void; onTest: () => void; primaryLabel: unknown }, verify: vi.fn(), install: vi.fn(), revoke: vi.fn(), migrate: vi.fn(), state: vi.fn(), copy: vi.fn((key: string) => key), prompts: new Map<string, McpMigrationPromptProps>() }))
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: seen.copy, i18n: { language: 'zh-CN', resolvedLanguage: 'zh-CN' } }) }))
 vi.mock('../../desktop/bridge', () => ({
-  getDesktopBridge: () => ({ capability: { mcpInfo: () => null, verifyMcp: seen.verify, installMcp: seen.install, uninstallMcp: seen.revoke, mcpMigrationState: seen.state, migrateMcpHosts: seen.migrate } }),
+  getDesktopBridge: () => ({ platform: seen.platform, capability: { mcpInfo: () => null, mcpUsage: seen.readUsage, onMcpUsage: seen.listenUsage, verifyMcp: seen.verify, installMcp: seen.install, uninstallMcp: seen.revoke, mcpMigrationState: seen.state, migrateMcpHosts: seen.migrate } }),
 }))
 vi.mock('./FoldableModelCard', () => ({ FoldableModelCard: ({ children }: { children?: React.ReactNode }) => <>{children}</> }))
 vi.mock('../../design', () => ({
   DesignButton: (props: React.ButtonHTMLAttributes<HTMLButtonElement>) => (
     <button {...props} />
+  ),
+  IconActionButton: ({ icon, ...rest }: React.ButtonHTMLAttributes<HTMLButtonElement> & { icon: React.ReactNode }) => (
+    <button {...rest}>{icon}</button>
   ),
   DesignSegmentedControl: () => null,
   DesignSwitch: () => null,
@@ -86,6 +89,9 @@ describe('ConnectAssistantCard: which button writes the config, and how often', 
   const text = (node: unknown) => renderToStaticMarkup(<>{node as React.ReactNode}</>)
 
   beforeEach(() => {
+    seen.platform = 'darwin'
+    seen.readUsage.mockReset().mockResolvedValue({})
+    seen.listenUsage.mockReset().mockReturnValue(vi.fn())
     seen.box = null
     seen.revoke.mockReset().mockReturnValue({ ok: true })
     seen.migrate.mockReset()
@@ -99,7 +105,8 @@ describe('ConnectAssistantCard: which button writes the config, and how often', 
   })
   afterEach(() => { renderer.close(); vi.unstubAllGlobals() })
 
-  it('copies the generic credential independently of the selected Claude client and the four private setup actions', async () => {
+  it.each(['win32', 'darwin'])('copies the generic credential independently of the selected Claude client and the four private setup actions on %s', async (platform) => {
+    seen.platform = platform
     const writeText = vi.fn().mockResolvedValue(undefined)
     vi.stubGlobal('navigator', { clipboard: { writeText } })
     const buttons = new Map<string, () => void>()
@@ -127,8 +134,132 @@ describe('ConnectAssistantCard: which button writes the config, and how often', 
       await settle()
       expect(writeText).toHaveBeenLastCalledWith(value)
     }
+    expect(seen.copy).toHaveBeenCalledWith(platform === 'win32' ? 'onboardingProviders.assistant.manual.windowsHint' : 'onboardingProviders.assistant.manual.hint')
     expect(writeText).toHaveBeenCalledTimes(5)
+    writeText.mockRejectedValueOnce(new Error('fixture-private-credential'))
+    buttons.get('codex')!()
+    await settle()
+    expect(writeText).toHaveBeenLastCalledWith(onboarding.codex)
+    expect(seen.copy).toHaveBeenCalledWith('onboardingProviders.assistant.manual.copyFailed')
+    expect(JSON.stringify(seen.copy.mock.calls)).not.toContain('fixture-private-credential')
+    expect(seen.revoke).not.toHaveBeenCalled()
     expect(seen.install).not.toHaveBeenCalled()
+  })
+
+  const manualCodex = (appInstalled = false) => ({
+    tokenReady: true, rpcRunning: true, server: { command: 'node', args: [] }, trustedHosts: [],
+    onboarding: { claude: 'claude mcp add', codex: 'codex mcp add nomi', cursor: 'cursor://install', vscode: 'vscode:mcp/install' },
+    clients: {
+      codex: {
+        installed: false, appInstalled, configPath: '', configState: 'absent' as const,
+        snippet: '[mcp_servers.nomi]\ncommand = "Nomi"\nenv = { NOMI_MCP_CLIENT_PROOF = "fixture-private" }\n',
+        configuredCommand: null, configuredSettingsDir: null, launcherKind: 'packaged' as const,
+      },
+    },
+  })
+
+  it.each([
+    ['win32', false, true], ['win32', true, false], ['darwin', false, false],
+  ] as const)('keeps one Codex project copy action on %s with app marker %s', async (platform, installed, manualCopy) => {
+    seen.platform = platform
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('navigator', { clipboard: { writeText } })
+    const buttons = new Map<string, () => void>()
+    renderer.close()
+    renderer = createReactTestRenderer({
+      createInstance: (type, props) => {
+        const key = props['data-assistant-manual-copy']
+        if (type === 'button' && typeof key === 'string' && !props.disabled) buttons.set(key, props.onClick as () => void)
+        return { props }
+      },
+    })
+    const snapshot = manualCodex(installed)
+    renderer.render(<ConnectAssistantCard initialClient="codex" info={snapshot} onChanged={() => undefined} onTrustChange={vi.fn()} />)
+    await settle()
+    expect(buttons.has('codex-project')).toBe(manualCopy)
+    expect(buttons.size).toBe(manualCopy ? 5 : 4)
+    expect(writeText).not.toHaveBeenCalled()
+    if (manualCopy) buttons.get('codex-project')!()
+    if (installed) (seen.box!.onCopy as () => void)()
+    await settle()
+    if (manualCopy || installed) expect(writeText.mock.calls).toEqual([[snapshot.clients.codex.snippet]])
+    expect(seen.verify).not.toHaveBeenCalled()
+    expect(seen.install).not.toHaveBeenCalled()
+    expect(seen.revoke).not.toHaveBeenCalled()
+    expect(JSON.stringify(seen.copy.mock.calls)).not.toContain('fixture-private')
+  })
+
+  it('copies just the displayed read-only question on request, without a command or config write', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('navigator', { clipboard: { writeText } })
+    const question = 'onboardingProviders.assistant.example'
+    let copyCheck!: () => void
+    renderer.close()
+    renderer = createReactTestRenderer({
+      createInstance: (type, props) => {
+        if (type === 'button' && props['data-assistant-check-copy']) copyCheck = props.onClick as () => void
+        return { props }
+      },
+    })
+    renderer.render(<ConnectAssistantCard initialClient="codex" info={manualCodex()} onChanged={vi.fn()} onTrustChange={vi.fn()} />)
+    await settle()
+    expect(seen.copy).toHaveBeenCalledWith('onboardingProviders.assistant.noneDetected', expect.objectContaining({ check: question }))
+    expect(writeText).not.toHaveBeenCalled()
+    copyCheck()
+    await settle()
+    expect(writeText.mock.calls).toEqual([[question]])
+    expect(seen.install).not.toHaveBeenCalled()
+    expect(seen.verify).not.toHaveBeenCalled()
+  })
+
+  it('does not offer a stale Codex block without a ready credential', async () => {
+    seen.platform = 'win32'
+    const copy = vi.fn()
+    renderer.close()
+    renderer = createReactTestRenderer({
+      createInstance: (_type, props) => {
+        if (props['data-assistant-manual-copy']) copy()
+        return { props }
+      },
+    })
+    renderer.render(<ConnectAssistantCard info={{ ...manualCodex(), tokenReady: false }} onChanged={vi.fn()} onTrustChange={vi.fn()} />)
+    await settle()
+    expect(copy).not.toHaveBeenCalled()
+    expect(seen.verify).not.toHaveBeenCalled()
+    expect(seen.install).not.toHaveBeenCalled()
+  })
+
+  it('does not bury a project-only visit behind detection or an older initial read, and never unlocks host controls', async () => {
+    let finish!: (value: object) => void
+    const dispose = vi.fn()
+    seen.readUsage.mockReturnValue(new Promise(resolve => { finish = resolve }))
+    seen.listenUsage.mockReturnValue(dispose)
+    const trust = vi.fn()
+    const markers = new Set<string>()
+    renderer.close()
+    renderer = createReactTestRenderer({
+      createInstance: (_type, props) => {
+        if (props['data-assistant-trust-row']) markers.add('trust')
+        return { props }
+      },
+    })
+    renderer.render(<ConnectAssistantCard initialClient="codex" info={manualCodex()} onChanged={vi.fn()} onTrustChange={trust} />)
+    await settle()
+    expect(seen.listenUsage.mock.invocationCallOrder[0]).toBeLessThan(seen.readUsage.mock.invocationCallOrder[0]!)
+    const visit = { reportedName: 'ignore-me', lastSeenAt: 100, lastCall: null, inFlight: 0, callCount: 0 }
+    seen.listenUsage.mock.calls[0]![0]({ codex: visit })
+    await settle()
+    finish({})
+    await settle()
+    expect(seen.box).toMatchObject({ box: 'recent', client: 'Codex', usage: visit, readOnly: true, setupAvailable: false, primaryLabel: undefined })
+    expect(seen.copy).toHaveBeenCalledWith('onboardingProviders.assistant.sayNow', { client: 'Codex' })
+    expect(markers.size).toBe(0)
+    expect(trust).not.toHaveBeenCalled()
+    expect(seen.verify).not.toHaveBeenCalled()
+    expect(seen.install).not.toHaveBeenCalled()
+    expect(seen.revoke).not.toHaveBeenCalled()
+    remount()
+    expect(dispose).toHaveBeenCalledOnce()
   })
 
   it('port busy (http-not-listening): the primary button is test-connection: installMcp 0 times, verifyMcp +1', async () => {
