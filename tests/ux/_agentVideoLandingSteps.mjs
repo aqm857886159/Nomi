@@ -1,7 +1,7 @@
 // 「Agent 做一段视频 → 付费卡点生成 → 片子落节点 → 英文 + 重开还在」整条路的步骤本体，唯一一份（2026-10-18）。
 // D2（2026-10-24）：卡 = 指向元素 + 一行只读摘要 + 「生成」，按下去交给画布那一台——作业和产物住在画布那一镜的单镜 Run 里
 // （交接记录上有它的号，`handedOverRuns`）；任务面板里这件事是画布那一行，不是制作 Run 的整卡。
-// 真付费走查（agent-video-landing.paid.mjs）与零额度演练（agent-video-landing-paid.rehearsal.walk.mjs）都只调它：
+// 真付费走查（agent-video-landing.paid.mjs）与零额度演练（agent-video-landing.rehearsal.walk.mjs）都只调它：
 // 接入 → 开项目 → 开画布 → Agent 出卡 → 核草稿是最便宜那一档 → 点生成 → 片子落节点 → 任务面板 → 英文 + 重开。
 // 为什么顺序也收在这里：接入（lockToAuthorizedModels）与开项目谁先谁后，以前每份走查各记各的，
 // 记错一次（项目库页上接入）就是一场超时；现在只有这一处写它，演练一走就知道这个顺序走不走得通。

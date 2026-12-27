@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { chromium, type Page } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { bundleProduct, openProductPage } from './productPage.testkit'
+import { bundleProduct, openProductPage, type ProductBundle } from './productPage.testkit'
 
 // 菜单打开时「作用在哪一行」看得见，且菜单项的语义色压得住调用方的皮肤类——在真浏览器 + 真编译 CSS 里走
 // （docs/engineering/direction-checks/2026-11-23-workbench-menu-trigger-contract.md）。
@@ -197,7 +197,7 @@ createRoot(document.getElementById('root')).render(<Host />);
 `
 
 let browser: Awaited<ReturnType<typeof chromium.launch>>
-let script = ''
+let script: ProductBundle
 let css = ''
 const errors: string[] = []
 

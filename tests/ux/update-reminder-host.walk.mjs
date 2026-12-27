@@ -5,6 +5,7 @@
 // 断言：
 //   ① 只给别的平台的热修说明在本平台不出横幅（胶囊仍在）；适用本平台的热修出横幅；
 //   ② 横幅 ✕ 之后，整个 App 重启再来同一个事件，横幅仍不出现；
+//   ④ 设置 → 关于只报一句新版本 +「查看」，点了打开同一个更新弹窗（关于页不另养一套下载 / 重启）；
 //   ③ 跳版更新后的「从 0.22.5 更新到 x」卡只出一次：✕ 之后重启不再出现。
 // 用法：node tests/ux/update-reminder-host.walk.mjs（先 pnpm run build）
 import assert from 'node:assert/strict'
@@ -15,6 +16,7 @@ import { expect } from '@playwright/test'
 import { launchNomiApp } from './_launchApp.mjs'
 import { cleanupTestTemp, makeTempDir } from '../../scripts/_test-temp.mjs'
 import { expectAbsent, expectVisible, proveProbe } from './_assert.mjs'
+import { openSettings } from './_shell.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -123,6 +125,16 @@ try {
   await expectVisible(win.locator(PILL), '胶囊仍在')
   await expectAbsent(win.locator(BANNER), { provenBy: bannerProof, message: '✕ 过的横幅重启后仍不出现' })
   await win.screenshot({ path: path.join(shots, '04-after-restart-no-banner.png') })
+
+  // ── 关于页的入口：报出这个版本，点「查看」打开共享的更新弹窗 ─────────────────
+  await openSettings(win, { tab: 'about', label: '打开设置·关于' })
+  const about = win.locator('[data-board="settings.about.unified"]')
+  await expectVisible(about.getByText(/0\.99\.2/).first(), '关于页报出新版本号')
+  await win.screenshot({ path: path.join(shots, '05-about-available.png') })
+  await about.getByRole('button', { name: /^(查看|View)$/ }).click()
+  await expectVisible(win.getByRole('dialog', { name: /0\.99\.2/ }), '点「查看」后打开更新弹窗')
+  await win.screenshot({ path: path.join(shots, '06-about-dialog.png') })
+
   const persisted = JSON.parse(fs.readFileSync(memoryFile, 'utf8'))
   check('memory-file-records-dismissal', persisted.dismissedBanners.includes('0.99.2') && persisted.updatedCard === null)
   await app.close()

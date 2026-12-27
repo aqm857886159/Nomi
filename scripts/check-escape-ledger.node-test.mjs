@@ -24,12 +24,9 @@ import { META_FILE, formatEntryJson } from './lib/entryDirectory.mjs'
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..')
 
-const CONTRACT = 'docs/fixes/2026-10-06-sample.root-cause.json'
 const MATRIX = 'tests/experience-laws/sampleMatrix.test.mjs'
 const MATRIX_SOURCE = "import { ROWS } from './sampleCatalog.mjs'\nfor (const row of ROWS) { test(row.id, () => {}) }\n"
-const CONTRACT_SOURCE = JSON.stringify({ detected_by: 'user', prevention: { kind: 'type-constraint' }, note: MATRIX })
 const FILES = new Map([
-  [CONTRACT, CONTRACT_SOURCE],
   [MATRIX, MATRIX_SOURCE],
   [IRON_LAW_CHECKS['⑫'], '// catalog'],
   ['tests/experience-laws/single.test.mjs', "test('one scenario', () => { expect(1).toBe(1) })\n"],
@@ -43,7 +40,7 @@ const entry = (over = {}) => ({
   status: 'candidate', manualReview: 'pending', evidence: [], completionCommits: [], ...over,
 })
 const fixed = (over = {}) => entry({
-  status: 'fixed', manualReview: 'reviewed', rootCauseContract: CONTRACT, fixedInPr: 1030,
+  status: 'fixed', manualReview: 'reviewed', fixedInPr: 1030,
   classCheck: { kind: 'matrix', file: MATRIX }, ...over,
 })
 const ledger = (entries) => ({
@@ -77,37 +74,13 @@ test('归因从入账日起生效，历史无归因保留，显式非法值任�
   }
 })
 
-test('fixed 关联合同也须校验显式归因，仅比较两个有效分类', () => {
-  const related = { kind: 'runtime-stale', evidence: '使用了上轮残留的缓存状态' }
-  const unrelated = { kind: 'not-context-related' }
-  const linked = (context, other) => {
-    const source = JSON.stringify({ ...JSON.parse(CONTRACT_SOURCE), context: other })
-    return validateEscapeLedger(ledger([fixed({ context })]), {
-      exists,
-      read: (file) => (file === CONTRACT ? source : read(file)),
-    }).errors
-  }
-  assert.deepEqual(linked(undefined, related), [])
-  assert.deepEqual(linked(related, undefined), [])
-  assert.deepEqual(linked(related, { ...related, evidence: '使用了缓存中的过期状态' }), [])
-  assert.deepEqual(linked(related, unrelated), [
-    `entries[LAW12-sample]: context.kind（runtime-stale）与关联合同 ${CONTRACT} 的 context.kind（not-context-related）冲突`,
-  ])
-  const invalid = linked(unrelated, { kind: 'runtime-stale' })
-  assert.match(invalid.join(), /关联合同.*: context evidence/)
-  assert.doesNotMatch(invalid.join(), /冲突/)
-  assert.doesNotMatch(linked({ kind: 'bogus' }, unrelated).join(), /冲突/)
-})
-
-test('合格的 fixed（根因合同 + 类级检查 + PR 号）：绿', () => {
+test('合格的 fixed（类级检查 + PR 号）：绿——不需要任何合同文件', () => {
   assert.deepEqual(check([fixed()]).errors, [])
   const ironLaw = fixed({ classCheck: { kind: 'iron-law', ref: '⑫', file: IRON_LAW_CHECKS['⑫'] } })
-  assert.deepEqual(check([{ ...ironLaw, rootCauseContract: CONTRACT }]).errors.filter((m) => !/没有点名这条类检查/.test(m)), [])
+  assert.deepEqual(check([ironLaw]).errors, [])
 })
 
-test('咬人：fixed 缺根因合同 / 缺类检查 / 缺 PR 号，各自红', () => {
-  assert.match(check([fixed({ rootCauseContract: undefined })]).errors.join('\n'), /必须带根因合同/)
-  assert.match(check([fixed({ rootCauseContract: 'docs/fixes/missing.root-cause.json' })]).errors.join('\n'), /根因合同不存在/)
+test('咬人：fixed 缺类检查 / 缺 PR 号，各自红', () => {
   assert.match(check([fixed({ classCheck: undefined })]).errors.join('\n'), /必须挂一条类级检查/)
   assert.match(check([fixed({ fixedInPr: undefined })]).errors.join('\n'), /合入的 PR 号/)
   assert.match(check([fixed({ fixedInPr: 0 })]).errors.join('\n'), /合入的 PR 号/)
@@ -123,21 +96,6 @@ test('咬人：只测单个场景的不算类级；铁律引用要对得上文�
   assert.match(check([fixed({ classCheck: { kind: 'iron-law', ref: '⑬', file: MATRIX } })]).errors.join('\n'), /classCheck\.ref 必须是铁律/)
   assert.match(check([fixed({ classCheck: { kind: 'matrix', file: 'tests/experience-laws/gone.test.mjs' } })]).errors.join('\n'), /不存在/)
   assert.match(check([fixed({ classCheck: { kind: 'unit', file: MATRIX } })]).errors.join('\n'), /kind 必须是/)
-})
-
-test('咬人：根因合同必须有 detected_by、结构性预防，并点名这条类检查', () => {
-  const swap = (source) => { FILES.set(CONTRACT, source) }
-  try {
-    swap(JSON.stringify({ prevention: { kind: 'x' }, note: MATRIX }))
-    assert.match(check([fixed()]).errors.join('\n'), /缺 detected_by/)
-    swap(JSON.stringify({ detected_by: 'user', note: MATRIX }))
-    assert.match(check([fixed()]).errors.join('\n'), /没有结构性预防/)
-    swap(JSON.stringify({ detected_by: 'user', prevention: { kind: 'x' } }))
-    assert.match(check([fixed()]).errors.join('\n'), /没有点名这条类检查/)
-    swap('{ not json')
-    assert.match(check([fixed()]).errors.join('\n'), /不是合法 JSON/)
-  } finally { swap(CONTRACT_SOURCE) }
-  assert.deepEqual(check([fixed()]).errors, [])
 })
 
 test('账本格式不合法 → 红：未登记类别、重复 id、缺 since、状态非法、没复核就 fixed', () => {
@@ -195,7 +153,7 @@ test('真实账本：现状是绿的', () => {
   for (const file of Object.values(IRON_LAW_CHECKS)) assert.ok(fs.existsSync(path.join(repoRoot, file)), `${file} 必须存在（铁律检查文件登记）`)
 })
 
-test('端到端：不合格的 fixed 条目 → CLI 退出 1；补齐根因合同、类检查、PR 号后 → 退出 0；candidate 超期只警告', (t) => {
+test('端到端：不合格的 fixed 条目 → CLI 退出 1；补齐类检查、PR 号后 → 退出 0；candidate 超期只警告', (t) => {
   const root = makeTempDir('escape-ledger-')
   t.after(() => cleanupTestTemp(root))
   const write = (rel, content) => {
@@ -205,16 +163,14 @@ test('端到端：不合格的 fixed 条目 → CLI 退出 1；补齐根因合�
   const run = (today) => spawnSync(process.execPath, [path.join(here, 'check-escape-ledger.mjs')], {
     encoding: 'utf8', env: { ...process.env, ESCAPE_LEDGER_REPO_ROOT: root, ESCAPE_LEDGER_TODAY: today },
   })
-  writeLedgerDirectory(root, ledger([entry({ since: '2026-09-01' }), fixed({ id: 'LAW12-bad', rootCauseContract: undefined, classCheck: undefined, fixedInPr: undefined })]))
+  writeLedgerDirectory(root, ledger([entry({ since: '2026-09-01' }), fixed({ id: 'LAW12-bad', classCheck: undefined, fixedInPr: undefined })]))
   const red = run('2026-10-06')
   assert.equal(red.status, 1, red.stdout + red.stderr)
   assert.match(red.stderr, /LAW12-bad/)
-  assert.match(red.stderr, /必须带根因合同/)
   assert.match(red.stderr, /必须挂一条类级检查/)
   assert.match(red.stderr, /合入的 PR 号/)
   assert.match(red.stderr, /candidate 已停留/, '超期的 candidate 在红的同时也要提醒')
 
-  write(CONTRACT, CONTRACT_SOURCE)
   write(MATRIX, MATRIX_SOURCE)
   writeLedgerDirectory(root, ledger([entry({ since: '2026-09-01' }), fixed({ id: 'LAW12-bad' })]))
   const green = run('2026-10-06')

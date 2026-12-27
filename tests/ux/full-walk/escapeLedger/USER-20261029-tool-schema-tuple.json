@@ -28,7 +28,6 @@
     "964967ef0",
     "e3a398096"
   ],
-  "rootCauseContract": "docs/fixes/2026-10-29-tool-schema-tuple.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "scripts/check-model-schema.node-test.mjs"

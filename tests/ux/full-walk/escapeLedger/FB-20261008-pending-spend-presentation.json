@@ -25,7 +25,6 @@
     "f8c8500a8",
     "9c2a6493c"
   ],
-  "rootCauseContract": "docs/fixes/2026-10-08-pending-spend-presentation.root-cause.json",
   "classCheck": {
     "kind": "matrix",
     "file": "src/workbench/ai/v4/useAgentPanelSpendCard.test.ts"

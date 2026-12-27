@@ -24,7 +24,7 @@ const ROUTES = {
   'canvasWrite:execute': ['registerCanvasWriteExecuteSource', { input: { operation: 'set_node_prompt', nodeId: 'node-a', prompt: '雨夜' }, ...approved }],
   timelineWrite: ['registerTimelineWriteSource', { input: { operation: 'undo_timeline_edit', changeId: 'timeline:v1:receipt-a', expectedRevision: 'revision-a' }, ...approved }],
   exportWrite: ['registerExportWriteSource', { input: { operation: 'export_timeline', expectedRevision: 'revision-a' }, ...approved }],
-  timelineRead: ['registerTimelineReadSource', { input: { operation: 'preview_timeline', frame: 1 } }],
+  timelineRead: ['registerTimelineReadSource', { input: { operation: 'preview_timeline', startFrame: 0, endFrame: 1 } }],
   assetRead: ['registerAssetReadSource', { input: { operation: 'get_media', assetId: 'asset-a' } }],
 }
 
