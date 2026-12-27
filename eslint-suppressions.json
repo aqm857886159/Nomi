@@ -1132,11 +1132,6 @@
       "count": 1
     }
   },
-  "scripts/with-gates-lock.node-test.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "src/design/NomiSelect.tsx": {
     "complexity": {
       "count": 1

@@ -79,7 +79,6 @@ export const CI_ONLY = Object.freeze([
       'check:package-budget',
       'check:feedback-worker',
       'check:site',
-      'check:gates-lock', // python3 锁（Windows 上 python3 商店别名会让它假红）
       'check:electron-install', // 要 electron 二进制已下载
     ],
   },
