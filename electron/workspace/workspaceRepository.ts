@@ -51,6 +51,7 @@ import {
 import { WorkspaceManifestLockBusyError, releaseWorkspaceManifestLock, tryAcquireWorkspaceManifestLock } from "./workspaceManifestLock";
 import { nativeTrashReceipt } from "./workspaceTrashReceipt";
 import { logWarn } from "../logging/logger";
+import type { WorkspaceConflictNotice } from "../shared/workspaceSyncContracts";
 
 export type WorkspaceRepositoryDeps = {
   settingsRoot: string;
@@ -487,7 +488,7 @@ export async function saveWorkspaceProject(
   record: unknown,
   deps: WorkspaceRepositoryDeps,
   submittedRoot = findRecentEntry(projectId, deps)?.rootPath ?? null,
-): Promise<WorkspaceProjectRecordV2> {
+): Promise<WorkspaceProjectRecordV2 & WorkspaceConflictNotice> {
   // 只比较打开时另传的预期路径，写入位置仍由主进程登记决定。
   // 老项目内容里的 lastKnownRootPath 可能是迁移前的地址，不能据此否决保存。
   if (record && typeof record === "object" && "expectedRootPath" in record
@@ -517,8 +518,9 @@ export async function updateWorkspaceProject(
   kind: "content" | "viewports" = "content",
   beforeWrite?: (rootPath: string) => Promise<void>,
   submittedRoot = findRecentEntry(projectId, deps)?.rootPath ?? null,
-): Promise<WorkspaceProjectRecordV2 | null> {
+): Promise<(WorkspaceProjectRecordV2 & WorkspaceConflictNotice) | null> {
   return enqueueProjectWrite(projectId, deps, async () => {
+    const copies = new Set<string>();
     const entry = findRecentEntry(projectId, deps);
     if (!entry || entry.missing) return null;
     if (submittedRoot !== entry.rootPath) throw new Error("project_binding_stale");
@@ -582,6 +584,7 @@ export async function updateWorkspaceProject(
       localizeEmbeddedMedia: kind === "content",
       sync: {
         settingsRoot: deps.settingsRoot, rootPath: entry.rootPath, registerIfMissing: kind === "content",
+        retained: (key) => copies.add(key),
         // 等清单锁期间可能换了同名目录。锁内核对，先于保全副本、备份、内嵌素材及正本。
         beforeCommit: async () => {
           const [root] = await Promise.all([findRegisteredWorkspaceRootAsync(deps.settingsRoot, projectId), checkInstance()]);
@@ -603,7 +606,7 @@ export async function updateWorkspaceProject(
     // 刚在锁里核过编号写下的这一份：就地换目录解析的凭据，保存不让下一次「找目录」重读整份项目文件。
     const savedStamp = manifestStamp(entry.rootPath);
     rememberResolvedProjectDir(resolvedProjectDirKey(projectId, deps), entry.rootPath, savedStamp, written);
-    return written;
+    return copies.size ? { ...written, syncConflictIds: [...copies] } : written;
   });
 }
 

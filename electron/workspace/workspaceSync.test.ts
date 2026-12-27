@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { localAssetUrl } from "../assets/assetPaths";
 import { workspaceNomiDir, workspaceProjectBackupFile, workspaceProjectFile } from "./workspacePaths";
-import { inspectWorkspaceSync, quarantineWorkspaceConflict } from "./workspaceSync";
+import { inspectWorkspaceSync } from "./workspaceSync";
 
 const roots: string[] = [];
 afterEach(() => {
@@ -72,14 +72,6 @@ describe("workspace sync inspection", () => {
 });
 
 describe("workspace sync state", () => {
-  it("quarantines a conflict without replacing the main manifest", async () => {
-    const root = makeRoot();
-    writeManifest(root, { title: "A" });
-    const conflict = quarantineWorkspaceConflict(root, "remote");
-    expect(fs.existsSync(conflict)).toBe(true);
-    expect(JSON.parse(fs.readFileSync(workspaceProjectFile(root), "utf8")).payload.title).toBe("A");
-  });
-
   it("keeps an existing backup visible to diagnostics", async () => {
     const root = makeRoot();
     writeManifest(root, { title: "A" });

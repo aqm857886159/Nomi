@@ -5,7 +5,9 @@ export type WorkspaceSyncStatus =
   | "missing-assets"
   | "corrupt-manifest";
 
-export type WorkspaceSyncInspection = {
+export type WorkspaceConflictNotice = { syncConflictIds?: string[] };
+
+export type WorkspaceSyncInspection = WorkspaceConflictNotice & {
   status: WorkspaceSyncStatus;
   manifestExists: boolean;
   backupExists: boolean;

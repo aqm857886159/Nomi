@@ -5,7 +5,8 @@ import path from "node:path";
 
 import { readJsonFile, readJsonFileAsync, writeJsonBytesAtomic, writeJsonBytesAtomicAsync } from "../jsonFile";
 import { writeWorkspaceSyncBaselineAsync } from "./workspaceSyncBaseline";
-import { assertInsideWorkspace, workspaceProjectBackupFile, workspaceProjectFile } from "./workspacePaths";
+import { assertInsideWorkspace, workspaceProjectBackupFile, workspaceProjectFile, workspaceFileStamp } from "./workspacePaths";
+import { parseWorkspaceConflict, retainWorkspaceConflict, workspaceConflictCopies, workspaceFingerprint } from "./workspaceSync";
 import {
   acquireWorkspaceManifestLock,
   assertWorkspaceManifestLockOwned,
@@ -26,6 +27,7 @@ export type WorkspaceManifestTransaction = {
   sync?: {
     settingsRoot: string; rootPath: string; id: string; revision: number;
     registerIfMissing?: boolean; beforeCommit?: () => Promise<void>;
+    retained?: (key: string) => void;
   };
   writtenContentHash: (filePath: string) => string | null;
   copyFile: (sourcePath: string, targetPath: string) => void;
@@ -45,7 +47,7 @@ type WorkspaceManifestTransactionExecution = {
 
 type PreloadedJsonEntry =
   | { status: "missing" }
-  | { status: "ok"; value: unknown; contentHash?: string }
+  | { status: "ok"; value: unknown; original?: { bytes: Buffer; key: string; stamp: string } }
   | { status: "error"; error: unknown };
 
 function canonicalTransactionPath(lease: WorkspaceManifestLockLease, filePath: string): string {
@@ -113,8 +115,9 @@ async function preloadJsonCandidate(lease: WorkspaceManifestLockLease, candidate
   }
   try {
     if (candidatePath === workspaceProjectFile(lease.canonicalRootPath)) {
+      const stamp = workspaceFileStamp(await fs.promises.stat(target, { bigint: true }));
       const bytes = await fs.promises.readFile(target);
-      return [target, { status: "ok", value: JSON.parse(bytes.toString("utf8")), contentHash: crypto.createHash("sha256").update(bytes).digest("hex") }];
+      return [target, { status: "ok", value: JSON.parse(bytes.toString("utf8")), original: { bytes, key: workspaceFingerprint(bytes), stamp } }];
     }
     return [target, { status: "ok", value: await readJsonFileAsync(target) }];
   } catch (error) {
@@ -249,14 +252,35 @@ function createTransaction(
             await assertWorkspaceManifestLockOwnedAsync(lease);
             await writeJsonBytesAtomicAsync(operation.target, operation.bytes);
           };
-          const beforeHash = initial?.status === "ok" && initial.contentHash;
-          if (sync && beforeHash) {
-            const { settingsRoot, rootPath, id, revision, registerIfMissing } = sync;
+          if (sync && initial?.status === "ok" && initial.original) {
+            const { settingsRoot, rootPath, id, revision, registerIfMissing, retained } = sync;
             const contentHash = contentHashes.get(operation.target)!;
             const old = initial.value as { id?: unknown; revision?: number } | null;
             const beforeRevision = old?.id === id ? old.revision ?? 0 : undefined;
+            const { key: beforeHash, bytes, stamp } = initial.original;
+            const retain = async (key: string, data: Buffer) => {
+              if (key !== contentHash && await retainWorkspaceConflict(rootPath, key, data)) retained?.(key);
+            };
+            if (retained && old) {
+              for await (const side of workspaceConflictCopies(manifestPath, id, old, { sidesOnly: true })) {
+                if (side.key !== beforeHash) await retain(side.key, side.bytes);
+              }
+            }
             await writeWorkspaceSyncBaselineAsync(settingsRoot, id, { rootPath, revision, contentHash }, {
-              beforeHash, beforeRevision, publish, registerIfMissing,
+              beforeHash, beforeRevision, registerIfMissing,
+              preserve: retained ? () => retain(beforeHash, bytes) : undefined,
+              publish: async () => {
+                // 同步工具不认本机清单锁。排队、写预记期间换过正本时，连后到的这一份也要留下。
+                if (retained && workspaceFileStamp(await fs.promises.lstat(manifestPath, { bigint: true })) !== stamp) {
+                  const latest = await fs.promises.readFile(await canonicalTransactionPathAsync(lease, manifestPath));
+                  const key = workspaceFingerprint(latest);
+                  if (key !== beforeHash) {
+                    if (!old || !parseWorkspaceConflict(latest, id, old)) throw new Error("project_binding_stale");
+                    await retain(key, latest);
+                  }
+                }
+                await publish();
+              },
             });
           } else await publish();
           await assertWorkspaceManifestLockOwnedAsync(lease);

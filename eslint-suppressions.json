@@ -569,11 +569,6 @@
       "count": 8
     }
   },
-  "electron/workspace/workspaceSync.ts": {
-    "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 2
-    }
-  },
   "evals/director/judge/preregister.ts": {
     "@typescript-eslint/no-unused-expressions": {
       "count": 1

@@ -155,7 +155,7 @@ contextBridge.exposeInMainWorld("nomiDesktop", {
     syncInspect: (payload: string | { projectId: string; adopt?: boolean }) => ipcRenderer.invoke("nomi:workspace:sync-inspect", payload),
     syncInspectMany: (projectIds: string[]) => ipcRenderer.invoke("nomi:workspace:sync-inspect-many", projectIds),
     syncReveal: (projectId: string) => ipcRenderer.invoke("nomi:workspace:sync-reveal", projectId),
-    syncCopyConflict: (payload: unknown) => ipcRenderer.invoke("nomi:workspace:sync-copy-conflict", payload),
+    syncOpenConflict: (payload: { projectId: string; conflictId: string }) => ipcRenderer.invoke("nomi:workspace:sync-open-conflict", payload),
   },
   // 系统通知：任务跑完且窗口失焦时才发（判失焦在渲染层，主进程只负责发+点击拉回窗口）。
   notifications: {

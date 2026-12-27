@@ -32,7 +32,7 @@ export type WorkspaceSyncBaseline = {
   rootPath: string;
   revision: number;
   contentHash: string;
-  pending?: { revision: number; contentHash: string };
+  pending?: { revision: number; contentHash: string; preserved?: { revision: number; contentHash: string } };
   /** 仅本机首次新建时写入，同级改名与内容确认相互独立。 */
   nativeInstance?: string;
 };
@@ -91,9 +91,15 @@ function normalizeStore(raw: Partial<BaselineStore> | null | undefined) {
       const { pending, nativeInstance } = item;
       const baseline: WorkspaceSyncBaseline = { rootPath: path.resolve(item.rootPath), revision, contentHash: item.contentHash };
       if (typeof nativeInstance === "string" && /^[a-f0-9]{64}$/.test(nativeInstance)) baseline.nativeInstance = nativeInstance;
-      if (pending && (pending.revision === revision || pending.revision === revision + 1)
+      // 留存的外来版本可能跨过多次编辑。只用它核对本次预记的步长，不能把外来正本当作已采纳。
+      const copy = pending?.preserved;
+      const preserved = copy && Number.isInteger(copy.revision) && copy.revision >= 0
+        && typeof copy.contentHash === "string" && /^[a-f0-9]{64}$/.test(copy.contentHash)
+        ? { revision: copy.revision, contentHash: copy.contentHash } : undefined;
+      const from = preserved?.revision ?? revision;
+      if (pending && (pending.revision === from || pending.revision === from + 1)
         && typeof pending.contentHash === "string" && /^[a-f0-9]{64}$/.test(pending.contentHash)) {
-        baseline.pending = { revision: pending.revision, contentHash: pending.contentHash };
+        baseline.pending = { revision: pending.revision, contentHash: pending.contentHash, ...(preserved ? { preserved } : {}) };
       }
       Object.defineProperty(projects, projectId, { value: baseline, writable: true, enumerable: true, configurable: true });
     }
@@ -273,11 +279,43 @@ export function writeWorkspaceSyncBaseline(
   return true;
 }
 
+type WorkspacePublication = {
+  beforeHash: string;
+  beforeRevision?: number;
+  publish: () => Promise<void>;
+  preserve?: () => Promise<void>;
+  registerIfMissing?: boolean;
+};
+
+/** 只规划本次可认领的字节。先保全，再预记，发布失败时仍能还原旧登记。 */
+function planPublication(
+  registered: WorkspaceSyncBaseline | undefined,
+  confirmed: WorkspaceSyncBaseline,
+  writable: boolean,
+  publication: WorkspacePublication,
+) {
+  const { rootPath, revision, contentHash, nativeInstance } = confirmed;
+  const { beforeHash, beforeRevision } = publication;
+  // 上次正本已落盘但确认没写完，编辑器可能不经过项目库就直接重试。
+  const prior = registered?.pending?.contentHash === beforeHash && registered.pending.revision === beforeRevision
+    ? { rootPath: registered.rootPath, revision: registered.pending.revision, contentHash: beforeHash,
+        ...(nativeInstance ? { nativeInstance } : {}) } : registered;
+  const divergent = prior && (prior.rootPath !== rootPath || prior.contentHash !== beforeHash
+    || (beforeRevision !== undefined && prior.revision !== beforeRevision));
+  // 同摘要却不同版号属于坏登记，不能借留档认领。混合版本表保持只读。
+  const preserved = prior && divergent && publication.preserve && writable && beforeRevision !== undefined
+    && prior.rootPath === rootPath && prior.contentHash !== beforeHash && prior.pending?.contentHash !== beforeHash
+    ? { revision: beforeRevision, contentHash: beforeHash } : undefined;
+  const prepared = prior && (!divergent || preserved)
+    ? { ...prior, pending: { revision, contentHash, ...(preserved ? { preserved } : {}) } } : undefined;
+  return { prior, divergent, preserved, prepared };
+}
+
 export async function writeWorkspaceSyncBaselineAsync(
   settingsRoot: string,
   projectId: string,
   baseline: WorkspaceSyncBaseline,
-  operation?: { beforeHash: string; beforeRevision?: number; publish: () => Promise<void>; registerIfMissing?: boolean }
+  operation?: WorkspacePublication
     | { inspected: WorkspaceSyncBaseline | null } | { created: true },
 ): Promise<boolean> {
   const id = String(projectId || "").trim();
@@ -340,16 +378,10 @@ export async function writeWorkspaceSyncBaselineAsync(
           const proof = nativeInstance ? { nativeInstance } : {};
           const confirmed = { rootPath, revision, contentHash, ...proof };
           if (publication) {
-            // 上次正本已落盘但确认没写完，编辑器可能不经过项目库就直接重试。
-            const prior = registered?.pending?.contentHash === publication.beforeHash
-              && registered.pending.revision === publication.beforeRevision
-              ? { rootPath: registered.rootPath, ...registered.pending, ...proof } : registered;
             const { beforeHash, beforeRevision } = publication;
-            const divergent = prior && (prior.rootPath !== rootPath || prior.contentHash !== beforeHash
-              || (beforeRevision !== undefined && prior.revision !== beforeRevision));
-            // 旧登记保留到正本替换成功。中途退出时，只有这次计划写下的确切字节可被本机认领。
-            const prepared = !divergent && prior && { ...prior, pending: { revision, contentHash } };
+            const { prior, divergent, preserved, prepared } = planPublication(registered, confirmed, writable, publication);
             concurrentSync.delete(id);
+            if (divergent) await publication.preserve?.();
             const staged = prepared && await persist(prepared);
             const finish = async (entry: WorkspaceSyncBaseline) => {
               // 发布过程中若整表已损坏、升级或被别处更新，不用过时的副本作确认或回滚。
@@ -364,12 +396,12 @@ export async function writeWorkspaceSyncBaselineAsync(
               if (staged && prior) await finish(prior).catch(() => undefined);
               throw error;
             }
-            if (divergent || concurrentSync.has(id)) return false;
+            if ((divergent && !preserved) || concurrentSync.has(id)) return false;
             if (staged) return await finish(confirmed);
             if (!prior && writable) return publication.registerIfMissing ? await persist(confirmed) : false;
             if (beforeRevision !== undefined) {
               const before = { rootPath, revision: beforeRevision, contentHash: beforeHash };
-              const from = local && matches(local.to, before) ? local.from : before;
+              const from = preserved && prior ? prior : local && matches(local.to, before) ? local.from : before;
               unrecorded.set(key, { from, to: confirmed });
             }
             return false;

@@ -8,7 +8,7 @@ import path from "node:path";
 import { isViewportSave, withSavedViewports } from "../shared/canvas/canvasViewports";
 import { ensureExportDirs } from "../export/exportPaths";
 import { readJsonFileAsync, writeJsonFileAtomicAsync } from "../jsonFile";
-import type { JsonRecord } from "../jsonUtils";
+import { isJsonRecord, type JsonRecord } from "../jsonUtils";
 import { PROJECT_FILE, ensureDir, getProjectLocationState, getProjectsRoot, getSettingsRoot, getWorkspaceRepositoryDeps, readJson } from "../runtimePaths";
 import { logWarn } from "../logging/logger";
 import {
@@ -20,12 +20,19 @@ import {
   bindWorkspaceLocations,
   listRegisteredProjectIds,
   findRecentWorkspace,
+  findRegisteredWorkspaceRootAsync,
+  registeredProjectNames,
   removeWorkspaceReference,
 } from "../workspace/workspaceRegistry";
 import { hasTrashReceipt, pendingTrashReceipts, returnedNativeProjects } from "../workspace/workspaceTrashReceipt";
 import { assertUserOwnedLocation } from "../workspace/workspaceLocationPolicy";
 import type { RecentWorkspaceEntry } from "../workspace/workspaceTypes";
-import { resolveWorkspaceRelativePath, workspaceNomiDir } from "../workspace/workspacePaths";
+import { createAssetProbe, resolveWorkspaceRelativePath, workspaceNomiDir } from "../workspace/workspacePaths";
+import { availableProjectName } from "../shared/projectNaming";
+import { prepareWorkspaceConflict, workspaceAssetReferences } from "../workspace/workspaceSync";
+import { localAssetUrl, stableAssetId } from "../assets/assetPaths";
+import { readAssetSidecarMeta, writeAssetSidecarMeta } from "../assets/assetSidecar";
+import type { WorkspaceConflictNotice } from "../shared/workspaceSyncContracts";
 import { WorkspaceManifestLockBusyError } from "../workspace/workspaceManifestLock";
 import { logCanvasChange } from "./canvasChangeLog";
 import { moveProjectFolderToTrash } from "./projectTrash";
@@ -235,6 +242,68 @@ async function createDefaultProjectAsync(input: unknown): Promise<ProjectRecord>
   );
 }
 
+/** 恢复时才拷素材并创建普通项目。只接登记过的项目号和原件摘要，不接受客户端指定文件、路径或新项目号。 */
+export async function openWorkspaceConflict(projectId: string, conflictId: string): Promise<{ id: string }> {
+  const deps = getWorkspaceRepositoryDeps();
+  if (!projectId || !/^[a-f0-9]{64}$/.test(conflictId)) throw new Error("Invalid workspace conflict");
+  const id = "workspace-" + conflictId;
+  return enqueueProjectWrite(id, deps, async () => {
+    const root = await findRegisteredWorkspaceRootAsync(deps.settingsRoot, projectId);
+    if (!root) throw new Error("Workspace unavailable");
+    const source = await prepareWorkspaceConflict(root, projectId, conflictId);
+    const key = "workspace-conflict-" + conflictId;
+    const existing = await readWorkspaceProjectAsync(id, deps);
+    if (existing) {
+      if (existing.seedKey !== key) throw new Error("Workspace copy changed");
+      return { id };
+    }
+    const name = availableProjectName(source.name, registeredProjectNames(deps.settingsRoot));
+    const target = prepareDefaultProjectTarget({ name });
+    await fs.promises.mkdir(target.root, { recursive: true });
+    await fs.promises.mkdir(target.rootPath);
+    // 只搬清单引用、归原项目所有的素材。缺件、跨项目引用继续指向原来的位置。
+    const replacements = new Map<string, string>();
+    const copied = new Set<string>();
+    const probe = await createAssetProbe(root);
+    const media = workspaceAssetReferences(JSON.stringify(source.payload) ?? "", projectId);
+    for (const [url, relative] of media) {
+      if (!relative.startsWith("assets/") && !relative.startsWith("exports/")) continue;
+      if (!copied.has(relative)) {
+        const file = await probe(relative);
+        if (file.state !== "present") continue;
+        const destination = resolveWorkspaceRelativePath(target.rootPath, relative);
+        await fs.promises.mkdir(path.dirname(destination), { recursive: true });
+        await fs.promises.copyFile(file.absolutePath, destination, fs.constants.COPYFILE_EXCL | fs.constants.COPYFILE_FICLONE);
+        if ((await probe(relative + ".meta")).state === "present") {
+          writeAssetSidecarMeta(destination, readAssetSidecarMeta(file.absolutePath));
+        }
+        replacements.set(stableAssetId(projectId, relative), stableAssetId(id, relative));
+        copied.add(relative);
+      }
+      replacements.set(url, localAssetUrl(id, relative));
+    }
+    const payload: unknown = source.payload === undefined ? undefined : JSON.parse(JSON.stringify(source.payload),
+      (field, value: unknown) => {
+        if (typeof value === "string") return replacements.get(value) ?? value;
+        if (field === "asset" && isJsonRecord(value) && value.projectId === projectId && isJsonRecord(value.data)
+          && typeof value.data.relativePath === "string" && copied.has(value.data.relativePath)) return { ...value, projectId: id };
+        return value;
+      });
+    // 新身份没有原项目的事件日志和派发顺序。保留整张已存画布，从副本的首次编辑重新记。
+    if (isJsonRecord(payload)) {
+      delete payload.generationCanvasLastSeq;
+      delete payload.generationCanvasScopeStamp;
+    }
+    if (await findRegisteredWorkspaceRootAsync(deps.settingsRoot, projectId) !== root) throw new Error("project_binding_stale");
+    const restored = await createWorkspaceProjectAsync({
+      rootPath: target.rootPath, origin: { source: "native", nativeRootPath: target.root },
+      record: { id, name, seedKey: key, payload },
+    }, deps);
+    if (restored.id !== id || restored.seedKey !== key) throw new Error("Workspace copy changed");
+    return { id };
+  });
+}
+
 export function createProject(input: unknown): ProjectRecord {
   const rootPath = getInputRootPath(input);
   if (rootPath) {
@@ -298,7 +367,7 @@ export function recoverProject(projectId: string): ProjectRecord {
 
 export { drainWorkspacePersistenceWrites };
 
-export async function saveProject(projectId: string, input: unknown): Promise<ProjectRecord> {
+export async function saveProject(projectId: string, input: unknown): Promise<ProjectRecord & WorkspaceConflictNotice> {
   const id = String(projectId || "").trim();
   const deps = getWorkspaceRepositoryDeps();
   const target = findRecentWorkspace(deps.settingsRoot, id);

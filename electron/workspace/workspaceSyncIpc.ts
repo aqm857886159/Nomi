@@ -6,7 +6,8 @@ import pLimit from "p-limit";
 import type { WorkspaceOpenInspection, WorkspaceSyncInspection } from "../shared/workspaceSyncContracts";
 import { readWorkspaceManifestSnapshotAsync } from "./workspaceManifest";
 import { findRegisteredWorkspaceRootAsync, listRegisteredWorkspaceRootsAsync } from "./workspaceRegistry";
-import { inspectWorkspaceSync, quarantineWorkspaceConflict } from "./workspaceSync";
+import { inspectWorkspaceSync } from "./workspaceSync";
+import { openWorkspaceConflict } from "../projects/repository";
 import { batchWorkspaceSyncReader, readWorkspaceSyncBaseline, readWorkspaceSyncBaselineAsync, writeWorkspaceSyncBaselineAsync } from "./workspaceSyncBaseline";
 
 type ProjectLookup = (projectId: string) => unknown | Promise<unknown>;
@@ -150,14 +151,10 @@ export function registerWorkspaceSyncIpc(deps: { readProject: ProjectLookup }): 
     return { ok: true };
   });
 
-  ipcMain.handle("nomi:workspace:sync-copy-conflict", async (event, payload: unknown) => {
+  ipcMain.handle("nomi:workspace:sync-open-conflict", async (event, payload: unknown) => {
     assertTrustedSender(event);
-    const id = String((payload as { projectId?: unknown } | null)?.projectId || "").trim();
-    const source = (payload as { source?: unknown } | null)?.source === "local" ? "local" : "remote";
-    if (!id) throw new Error("projectId is required");
-    const project = (await deps.readProject(id)) as { lastKnownRootPath?: unknown } | null;
-    const rootPath = typeof project?.lastKnownRootPath === "string" ? path.resolve(project.lastKnownRootPath) : "";
-    if (!rootPath) throw new Error("Project folder is unavailable");
-    return { path: quarantineWorkspaceConflict(rootPath, source) };
+    const { projectId, conflictId } = (payload ?? {}) as { projectId?: unknown; conflictId?: unknown };
+    if (typeof projectId !== "string" || typeof conflictId !== "string") throw new Error("Invalid workspace conflict");
+    return openWorkspaceConflict(projectId, conflictId);
   });
 }

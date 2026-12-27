@@ -1,10 +1,11 @@
 import crypto from "node:crypto";
-import fs from "node:fs";
+import { writeJsonBytesAtomicAsync } from "../jsonFile";
+import { workspaceProjectRecordSchema } from "./workspaceTypes";
 import fsp from "node:fs/promises";
 import pLimit from "p-limit";
 import path from "node:path";
 import type { WorkspaceSyncBaseline } from "./workspaceSyncBaseline";
-import { createAssetProbe, resolveWorkspaceReadFile, workspaceNomiDir, workspaceProjectFile } from "./workspacePaths";
+import { createAssetProbe, resolveWorkspaceReadFile, workspaceProjectOriginalFile } from "./workspacePaths";
 import type { WorkspaceSyncInspection } from "../shared/workspaceSyncContracts";
 export type { WorkspaceSyncInspection } from "../shared/workspaceSyncContracts";
 
@@ -27,13 +28,13 @@ function decodeSegment(value: string): string {
  * 同步本文件夹既不搬它们、也不该为它们报「缺素材」——2026-09-24 用户反馈：把别的项目的素材拖进来后，
  * 这些引用被拿去本文件夹下找，全数判成缺失，项目库随即拦住「继续创作」，项目再也进不去。
  */
-function referencedAssetPaths(manifestText: string, projectId: string): string[] {
-  const paths = new Set<string>();
+export function workspaceAssetReferences(manifestText: string, projectId: string): Map<string, string> {
+  const paths = new Map<string, string>();
   for (const match of manifestText.matchAll(LOCAL_ASSET_RE)) {
     if (decodeSegment(match[1]) !== projectId) continue;
-    paths.add(match[2].split("/").map(decodeSegment).join("/"));
+    paths.set(match[0], match[2].split("/").map(decodeSegment).join("/"));
   }
-  return [...paths];
+  return paths;
 }
 
 /** 素材存在性探测同时在飞的上限：整个进程共用一个，批量检查几十个项目时也不会把线程池塞满、饿死别的读盘。 */
@@ -81,16 +82,23 @@ export async function inspectWorkspaceSync(
   // 复读按刚拿到的字节核对。等素材时下一次保存可能已经确认，不能拿它判这份清单。
   // undefined 是初查无登记，null 是复读仍无依据，后者不能自动放行。
   const expected = typeof registration === "function" ? registration() : registration;
-  const hash = crypto.createHash("sha256").update(bytes).digest("hex");
+  const hash = workspaceFingerprint(bytes);
   const changed = expected === null || (expected && (raw.id !== projectId
     || expected.revision !== observedRevision || expected.contentHash !== hash));
   const own = changed && raw.id === projectId && expected?.pending?.contentHash === hash
     && expected.pending.revision === observedRevision;
-  const references = referencedAssetPaths(manifest, projectId);
+  const references = [...new Set(workspaceAssetReferences(manifest, projectId).values())];
   const probe = await createAssetProbe(rootPath);
   const presence = await Promise.all(references.map((relativePath) => ASSET_PROBE_LIMIT(() => probe(relativePath))));
   const missingAssetCount = presence.filter(({ state }) => state !== "present").length;
+  const copies = new Set<string>();
+  if (raw.id === projectId) {
+    for await (const { key } of workspaceConflictCopies(manifestPath, projectId, raw)) {
+      if (key !== hash) copies.add(key);
+    }
+  }
   return {
+    ...(copies.size ? { syncConflictIds: [...copies] } : {}),
     status: changed && !own ? "external-change" : missingAssetCount > 0 ? "missing-assets" : "ready",
     manifestExists,
     backupExists,
@@ -101,10 +109,73 @@ export async function inspectWorkspaceSync(
   };
 }
 
-export function quarantineWorkspaceConflict(rootPath: string, source: "local" | "remote"): string {
-  const dir = path.join(workspaceNomiDir(rootPath), "conflicts");
-  fs.mkdirSync(dir, { recursive: true });
-  const filePath = path.join(dir, `project-${source}-${Date.now()}.json`);
-  fs.copyFileSync(workspaceProjectFile(rootPath), filePath);
-  return filePath;
+// Dropbox、OneDrive 和 Syncthing 的名字只用于缩小候选范围。备份、坏件和其他域的原件不在其中。
+const sideCopy = /^project(?: \([^)]+\)|-[^.]+|\.sync-conflict-[^.]+)\.json$/i;
+const retained = /^project\.original-sync-([a-f0-9]{64})\.json$/;
+export const workspaceFingerprint = (bytes: Buffer) => crypto.createHash("sha256").update(bytes).digest("hex");
+
+type Candidate = { key: string; bytes: Buffer; record: ReturnType<typeof workspaceProjectRecordSchema.parse> };
+
+/** 同名目录也可能被换成另一个项目。只有同一项目的版本才可作为副本。 */
+export function parseWorkspaceConflict(bytes: Buffer, projectId: string, current: Record<string, unknown>) {
+  const parsed = workspaceProjectRecordSchema.safeParse(JSON.parse(bytes.toString("utf8")));
+  if (!parsed.success || parsed.data.id !== projectId) return null;
+  if (parsed.data.immutableProjectUuid && current.immutableProjectUuid
+    && (parsed.data.immutableProjectUuid !== current.immutableProjectUuid
+      || parsed.data.projectGeneration !== current.projectGeneration)) return null;
+  return parsed.data;
+}
+
+/** 只读枚举。使用已核过边界的项目清单所在目录，不接受来自渲染层的文件名。 */
+export async function* workspaceConflictCopies(
+  manifest: string, projectId: string, current: Record<string, unknown>, options: { sidesOnly?: boolean; key?: string } = {},
+): AsyncGenerator<Candidate> {
+  const dir = path.dirname(manifest);
+  const entries = await fsp.readdir(dir, { withFileTypes: true }).catch(() => []);
+  for (const entry of entries) {
+    if (!entry.isFile()) continue;
+    const original = retained.exec(entry.name)?.[1];
+    if (original ? options.sidesOnly || (options.key && original !== options.key) : !sideCopy.test(entry.name)) continue;
+    try {
+      const file = await fsp.realpath(path.join(dir, entry.name));
+      if (path.dirname(file) !== dir) continue;
+      const bytes = await fsp.readFile(file);
+      const key = workspaceFingerprint(bytes);
+      if ((original && key !== original) || (options.key && options.key !== key)) continue;
+      const record = parseWorkspaceConflict(bytes, projectId, current);
+      if (record) yield { key, bytes, record };
+    } catch {
+      // 同步尚未落完、损坏或在读取期间又被改名。只跳过这一份，不动原文件。
+      continue;
+    }
+  }
+}
+
+export async function retainWorkspaceConflict(root: string, key: string, bytes: Buffer): Promise<boolean> {
+  const target = workspaceProjectOriginalFile(root, "sync", key);
+  const existing = await fsp.lstat(target).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== "ENOENT") throw error;
+    return null;
+  });
+  if (existing) {
+    if (!existing.isFile() || !(await fsp.readFile(target)).equals(bytes)) throw new Error("Workspace conflict copy changed");
+    return false;
+  }
+  await writeJsonBytesAtomicAsync(target, bytes);
+  return true;
+}
+
+export async function prepareWorkspaceConflict(root: string, projectId: string, key: string) {
+  const manifest = await resolveWorkspaceReadFile(root, "manifest");
+  if (manifest) {
+    const current = workspaceProjectRecordSchema.parse(JSON.parse(await fsp.readFile(manifest, "utf8")));
+    if (current.id === projectId) {
+      for await (const copy of workspaceConflictCopies(manifest, projectId, current, { key })) {
+        // 用户也能直接从项目卡片打开旁边那份。同步工具稍后移走它，卡片仍能回到同一副本。
+        await retainWorkspaceConflict(root, copy.key, copy.bytes);
+        return copy.record;
+      }
+    }
+  }
+  throw new Error("Workspace conflict unavailable");
 }
