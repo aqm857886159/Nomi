@@ -1,11 +1,10 @@
-import { openModelSettingsHome } from '../../../ui/onboarding/apimartConnectRoute'
 import { SurfaceFailure } from '../../observability/ErrorDetailsDisclosure'
 import React, { type JSX } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { Editor } from '@tiptap/react'
 import { IconArrowUp, IconChevronDown, IconPencil, IconRefresh } from '@tabler/icons-react'
-import { WorkbenchButton, WorkbenchIconButton } from '../../../design/actions'
+import { WorkbenchIconButton } from '../../../design/actions'
 import { WorkbenchMenu, WORKBENCH_MENU_TRIGGER_OPEN_CLASS } from '../../../design/menu'
 import { NomiLoadingMark } from '../../../design/identity'
 import { cn } from '../../../utils/cn'
@@ -76,23 +75,18 @@ const CHIP_CLASS = cn(
 
 type OpenGroup = 'tone' | 'translate' | null
 
-export function AiRewriteBar({ editor, rewrite, hasTextModel }: {
-  editor: Editor | null
-  rewrite: AiRewrite
-  hasTextModel?: boolean | null
-}): JSX.Element | null {
+/** 文稿里「让 Nomi 改」的那一条。提示词框没有它：点 N 直接写，要求打在框里（nodePromptRewrite）。 */
+export function AiRewriteBar({ editor, rewrite }: { editor: Editor | null; rewrite: AiRewrite }): JSX.Element | null {
   const { t, i18n } = useTranslation()
   const { controller, session } = rewrite
   const barRef = React.useRef<HTMLDivElement | null>(null)
   const inputRef = React.useRef<HTMLInputElement | null>(null)
   const [draft, setDraft] = React.useState('')
   const [openGroup, setOpenGroup] = React.useState<OpenGroup>(null)
-  const prompt = Boolean(session?.promptIntent)
-  const translating = session?.promptIntent === 'translate'
-  const skills = useWritingSkills(session?.status === 'menu' && !prompt)
+  const skills = useWritingSkills(session?.status === 'menu')
   const sessionId = session?.id ?? null
   const status = session?.status ?? null
-  const slot = useRewriteSlot(editor, prompt ? null : sessionId)
+  const slot = useRewriteSlot(editor, sessionId)
 
   // 新会话：输入框清空（保留上一次要求只在同一个会话里）。
   React.useEffect(() => {
@@ -107,11 +101,10 @@ export function AiRewriteBar({ editor, rewrite, hasTextModel }: {
   }, [committedText])
 
   // 打开菜单，或焦点仍在条内 / 待改区间内时状态变化（出结果 / 失败）把焦点放回输入框；若用户已去别处打字则绝不抢焦点。
-  const placed = prompt || slot !== null
   React.useEffect(() => {
-    if (!editor || editor.isDestroyed || sessionId === null || status === null || !placed) return
+    if (!editor || editor.isDestroyed || sessionId === null || status === null || !slot) return
     const live = getRewriteSession(editor.state)
-    if (!live || live.status === 'stale') return
+    if (!live) return
     const active = document.activeElement
     if (
       shouldAutoFocusRewriteInput({
@@ -124,17 +117,12 @@ export function AiRewriteBar({ editor, rewrite, hasTextModel }: {
     ) {
       inputRef.current?.focus({ preventScroll: true })
     }
-  }, [editor, sessionId, status, placed])
+  }, [editor, sessionId, status, slot])
 
-  if (!editor || !controller || !session || !placed) return null
+  if (!editor || !controller || !session || !slot) return null
 
   const running = session.status === 'running'
-  const missingModel = prompt && !running && status !== 'result' && (hasTextModel === false || session.failureCode === 'no-text-model')
-  const needsIdea = prompt && !session.original.trim()
-  const canSubmit = !missingModel && (draft.trim().length > 0 || (prompt && !needsIdea))
-  const placeholder = translating ? t('generationCommon.translator.aria')
-    : prompt ? t(needsIdea ? 'generationCommon.optimizer.ideaTitle' : 'generationCommon.optimizer.placeholder')
-    : t('creationAi.rewrite.inputPlaceholder')
+  const canSubmit = draft.trim().length > 0
 
   const submit = (requirement: RewriteRequirement): void => {
     setOpenGroup(null)
@@ -177,7 +165,6 @@ export function AiRewriteBar({ editor, rewrite, hasTextModel }: {
   const bar = (
     <div
       ref={barRef}
-      data-board={prompt ? 'assist.bar' : undefined}
       className={cn(
         'workbench-ai-rewrite-bar',
         'relative flex w-full flex-col gap-1.5 p-1.5 text-left font-sans',
@@ -185,7 +172,6 @@ export function AiRewriteBar({ editor, rewrite, hasTextModel }: {
         '[text-wrap-style:balance]',
         'rounded-nomi-lg border border-workbench-border bg-workbench-overlay',
         'shadow-workbench-pop backdrop-blur-[18px]',
-        prompt && 'shrink-0',
       )}
       role="group"
       aria-label={t('creationAi.rewrite.barAria')}
@@ -197,18 +183,16 @@ export function AiRewriteBar({ editor, rewrite, hasTextModel }: {
           ref={inputRef}
           type="text"
           value={draft}
-          data-board={needsIdea ? 'assist.empty-prompt-idea' : undefined}
-          readOnly={translating || running || missingModel}
+          readOnly={running}
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={onInputKeyDown}
-          placeholder={placeholder}
-          aria-label={translating ? t('generationCommon.translator.aria') : t(prompt ? 'generationCommon.optimizer.ideaAria' : 'creationAi.rewrite.inputAria')}
+          placeholder={t('creationAi.rewrite.inputPlaceholder')}
+          aria-label={t('creationAi.rewrite.inputAria')}
           className="min-w-0 flex-1 border-0 bg-transparent text-body-sm text-workbench-ink outline-none placeholder:text-workbench-muted"
         />
-        {missingModel ? null : running ? (
+        {running ? (
           <span className="inline-flex shrink-0 items-center gap-1.5 text-caption text-workbench-muted">
             <NomiLoadingMark size={16} label={t('creationAi.rewrite.working')} />
-            {prompt && t('creationAi.rewrite.working')}
           </span>
         ) : session.status === 'menu' ? (
           <WorkbenchIconButton
@@ -226,29 +210,19 @@ export function AiRewriteBar({ editor, rewrite, hasTextModel }: {
             className="!size-7"
             label={t('creationAi.rewrite.retry')}
             onMouseDown={(event) => event.preventDefault()}
-            disabled={prompt && !canSubmit}
-            onClick={prompt ? submitDraft : () => controller.retry()}
+            onClick={() => controller.retry()}
             icon={<IconRefresh size={14} />}
           />
         )}
       </div>
-      {missingModel ? (
-        <div role="alert" data-board="assist.no-text-model" className="flex items-center gap-2 px-2.5 text-caption text-workbench-muted">
-          <span>{t('creationAi.rewrite.noTextModel')}</span>
-          <WorkbenchButton variant="text" size="sm" className="shrink-0" onClick={() => openModelSettingsHome()}>{t('creationAi.noTextModel.settings')}</WorkbenchButton>
-        </div>
-      ) : status === 'stale' ? (
-        <div role="status" data-board="assist.stale" className="px-2.5 text-caption text-workbench-danger-ink">{t('generationCommon.optimizer.stale')}</div>
-      ) : prompt && session.failureCode === 'unchanged' ? (
-        <div role="status" data-board="assist.unchanged" className="px-2.5 text-caption text-workbench-muted">{t('creationAi.rewrite.unchanged')}</div>
-      ) : session.status === 'failed' && session.failure ? (
-        <div role="alert" data-board={prompt ? 'assist.failed' : undefined} className="m-0 px-2.5 text-caption text-workbench-danger-ink">
+      {session.status === 'failed' && session.failure ? (
+        <div role="alert" className="m-0 px-2.5 text-caption text-workbench-danger-ink">
           {session.failureRaw
             ? <SurfaceFailure surface="rewrite" raw={session.failureRaw} title={reason => t('creationAi.rewrite.failed', { reason })} />
             : t('creationAi.rewrite.failed', { reason: session.failure })}
         </div>
       ) : null}
-      {!prompt && session.status === 'menu' ? (
+      {session.status === 'menu' ? (
         <>
           <div className="flex flex-wrap items-center gap-1" role="group" aria-label={t('creationAi.rewrite.presetsAria')}>
             {(['rewrite', 'shorter', 'longer'] as const).map((id) => (
@@ -341,5 +315,5 @@ export function AiRewriteBar({ editor, rewrite, hasTextModel }: {
       ) : null}
     </div>
   )
-  return slot ? createPortal(bar, slot) : bar
+  return createPortal(bar, slot)
 }

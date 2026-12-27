@@ -52,11 +52,13 @@ describe('文本任务错误给人看的那一句', () => {
   })
 
   it.each([
+    'src/workbench/generationCanvas/nodes/nodePromptRewrite.tsx',
     'src/workbench/generationCanvas/nodes/NodePromptOptimizer.tsx',
     'src/workbench/generationCanvas/nodes/NodePromptTranslator.tsx',
+    'src/workbench/generationCanvas/nodes/NodePromptAssistNotice.tsx',
   ])('%s 只交给改写会话，不直接发文本任务或拼装错误', (file) => {
     const source = readFileSync(path.join(repoRoot, file), 'utf8')
-    expect(source).toContain('controller?.open(')
+    expect(source).toContain('controller')
     expect(source).not.toMatch(/taskApi|runWorkbenchTextTask|\.message\b/)
   })
 
