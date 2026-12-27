@@ -1,18 +1,36 @@
 import { createHash } from 'node:crypto'
 import { appendFileSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { loadMarketingPages } from './seo-audit.mjs'
+import { fileURLToPath, URL } from 'node:url'
 
 const { origin, publicPaths } = JSON.parse(readFileSync(new URL('../../docs/seo/config.json', import.meta.url), 'utf8'))
 
+// 巡检和发单必须用同一轮清单。本地构建可能更旧，缺失的地址则只在错误记录里。
+function auditedUrls({ sitemap, failures }) {
+  if (!Array.isArray(sitemap?.entries) || !Array.isArray(failures)) throw new Error('Incomplete live SEO audit')
+  const expected = new Set(publicPaths.map(path => origin + path))
+  const external = new Set()
+  for (const { rule, severity, evidence } of failures) {
+    if (severity !== 'error') continue
+    if (rule === 'SITEMAP-MISSING-URL') {
+      if (typeof evidence !== 'string' || !evidence.startsWith(origin + '/')) throw new Error('Inconsistent SEO errors')
+      expected.add(evidence)
+    }
+    if (rule === 'SITEMAP-EXTERNAL-URL') external.add(evidence)
+  }
+  for (const { url } of sitemap.entries) {
+    if (typeof url !== 'string') throw new Error('Incomplete live SEO audit')
+    if (URL.canParse(url)) expected.add(origin + new URL(url).pathname)
+    else if (!external.has(url)) throw new Error('Inconsistent SEO errors')
+  }
+  if (sitemap.checked !== expected.size) throw new Error('Incomplete live SEO audit')
+  return expected
+}
+
 // 公开问题单只引用规则和清单里的页面。不要复制远端返回的文案、错误详情或外链。
-export function radarFindings(report, manifest = loadMarketingPages()) {
+export function radarFindings(report, manifest = []) {
   const { auditSource, baseUrl, summary, failures, pages } = report
-  // 站点改为发布时构建后，审计按线上站点地图和固定入口取页。
-  const expected = manifest.length
-    ? new Set(manifest.map(({ path }) => origin + path))
-    : new Set([...publicPaths.map(path => origin + path), ...report.sitemap.entries.map(({ url }) => origin + new URL(url).pathname)])
+  const expected = manifest.length ? new Set(manifest.map(({ path }) => origin + path)) : auditedUrls(report)
   if (report.schemaVersion !== 1 || auditSource !== 'live' || baseUrl !== origin ||
       summary.networkFailures !== 0 || !expected.size || !Array.isArray(pages) ||
       pages.length !== summary.pages || pages.length !== expected.size ||

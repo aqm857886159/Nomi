@@ -36,6 +36,7 @@ test('only the serialized report job may upsert an open bot issue', () => {
   assert.match(report, /--method PATCH "\$endpoint\/\$target"/)
 })
 
+const config = JSON.parse(fs.readFileSync(path.join(root, 'docs/seo/config.json'), 'utf8'))
 const manifest = [{ path: '/en/' }]
 const error = { severity: 'error', rule: 'META-TITLE', message: 'missing title', evidence: '@someone private' }
 const warning = { severity: 'warning', rule: 'PERF-API', evidence: 'optional' }
@@ -49,11 +50,11 @@ test('only complete live errors produce stable, bounded public findings', async 
   const { radarFindings } = await import('../../scripts/seo/seo-radar.mjs')
   assert.equal(radarFindings(sample(), manifest), '')
   assert.equal(radarFindings(sample(warning), manifest), '')
-  const config = JSON.parse(fs.readFileSync(path.join(root, 'docs/seo/config.json'), 'utf8'))
   const online = sample()
   online.sitemap = { entries: [{ url: config.origin + '/added/' }] }
   online.pages = [...config.publicPaths, '/added/'].map(route => ({ url: config.origin + route, failures: [] }))
   online.summary.pages = online.pages.length
+  online.sitemap.checked = online.pages.length
   assert.equal(radarFindings(online, []), '')
   online.pages.pop()
   --online.summary.pages
@@ -69,4 +70,37 @@ test('only complete live errors produce stable, bounded public findings', async 
     { ...sample(error), summary: { ...sample(error).summary, networkFailures: 1 } },
     { ...sample(error), summary: { ...sample(error).summary, errors: 0 } },
   ]) assert.throws(() => radarFindings(invalid, manifest))
+})
+
+test('live coverage follows the audited sitemap even with a different local build', async () => {
+  const { radarFindings } = await import('../../scripts/seo/seo-radar.mjs')
+  const { origin, publicPaths } = config
+  const entries = [...publicPaths, '/added/'].map(route => ({ url: origin + route }))
+  const report = sample()
+  report.pages = entries.map(({ url }) => ({ url, failures: [] }))
+  report.summary.pages = report.pages.length
+  report.sitemap = { entries, checked: entries.length }
+  assert.equal(radarFindings(report), '')
+  assert.throws(() => radarFindings({ ...report, pages: [...report.pages.slice(1), report.pages[1]] }), /Incomplete/)
+  assert.throws(() => radarFindings({ ...report, sitemap: { entries, checked: entries.length + 1 } }), /Incomplete/)
+})
+
+test('a malformed location remains a finding without copying its text or hiding a missing route', async () => {
+  const { radarFindings } = await import('../../scripts/seo/seo-radar.mjs')
+  const { origin, publicPaths } = config
+  const invalid = { severity: 'error', rule: 'SITEMAP-EXTERNAL-URL', evidence: 'malformed @private' }
+  const missing = { severity: 'error', rule: 'SITEMAP-MISSING-URL', evidence: origin + '/gone/' }
+  const report = sample(invalid, missing)
+  const entries = publicPaths.map(route => ({ url: origin + route }))
+  report.pages = [...entries, { url: missing.evidence }].map(({ url }) => ({ url, failures: [] }))
+  report.summary.pages = report.pages.length
+  report.sitemap = { entries: [...entries, { url: invalid.evidence }], checked: report.pages.length }
+  const result = radarFindings(report)
+  assert.match(result, /SITEMAP-EXTERNAL-URL × 1/)
+  assert.match(result, /SITEMAP-MISSING-URL × 1/)
+  assert.doesNotMatch(result, /malformed|@private/)
+  report.failures = [missing]
+  report.summary.errors = 1
+  report.summary.failures = 1
+  assert.throws(() => radarFindings(report), /Inconsistent/)
 })
