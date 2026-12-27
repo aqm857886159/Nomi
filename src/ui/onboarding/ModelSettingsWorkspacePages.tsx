@@ -443,11 +443,10 @@ export function ModelUsagePage({ vendor, name, onBack }: { vendor: string; name:
     if (preview?.kind === 'rough') {
       const rough = printableRough(preview)
       if (!rough) return t('settings.modelsHome.unavailable')
-      const { text, unit } = sendCostRoughPrinted(rough, i18n.language, 'credits')
+      const { text, unit } = sendCostRoughPrinted(rough, i18n.language, 'credits', t)
       const description = sendCostRoughDescription(rough, t, i18n.language, unit, name)
-      const label = unit !== 'credits' || rough.credits === undefined ? text
-        : rough.perCall ? t('settings.modelsHome.credits', { amount: text })
-          : t(unitKey, { amount: formatCreditValue(rough.credits, i18n.language) })
+      const label = unit !== 'credits' || rough.credits === undefined || rough.perCall ? text
+        : t(unitKey, { amount: formatCreditValue(rough.credits, i18n.language) })
       return <span title={description} aria-label={description}>{label}</span>
     }
     if (preview && preview.kind !== 'unknown' && typeof preview.credits === 'number' && Number.isFinite(preview.credits)) {

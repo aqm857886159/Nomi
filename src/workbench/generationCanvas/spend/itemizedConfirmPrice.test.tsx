@@ -177,7 +177,7 @@ describe('逐项勾选的「开始生成」卡上有价，跟着勾选变', () =
     const { host } = await openCard([quote(4), null, quote(10)])
     const known = expectedAmount([4, 10].map((credits) => ({ vendorKey: 'apimart', price: quote(credits) })))
     await cardShows(host, () => costText(host).includes(i18n.t('generationCommon.batchPlan.estCostUnknownCount', { count: 1 })))
-    // 有估不出的那一项时，合计前面是「≥」（下限口径）——数还是那两项的和，没把未知算成 0 混进去。
+    // 有估不出的那一项时，合计前面写「至少」（下限口径）——数还是那两项的和，没把未知算成 0 混进去。
     const atLeast = priceTotalsText(sumPricesByUnit([{ vendorKey: 'apimart', price: quote(4) }, { vendorKey: 'apimart', price: null }, { vendorKey: 'apimart', price: quote(10) }]), i18n.language, getSendCostUnit(), i18n.t.bind(i18n)).amount
     expect(atLeast).not.toBe(known)
     expect(costText(host)).toContain(atLeast!)

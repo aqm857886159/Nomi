@@ -63,8 +63,8 @@ export const COST_LABEL_EXACT = Object.freeze({
   'settings.modelsHome.topup': Object.freeze({ 'zh-CN': '去充值', en: 'Top up' }),
   'settings.modelsHome.usageTitle': Object.freeze({ 'zh-CN': '用量与单价', en: 'Usage & prices' }),
   'settings.modelsHome.receipt': Object.freeze({ 'zh-CN': '仅统计本机项目中的成功生成。缺少积分收据时显示待结算。', en: 'Includes successful generations in local projects. Missing credit receipts appear as pending.' }),
-  'settings.modelsHome.imageUnit': Object.freeze({ 'zh-CN': '≈{{amount}} 积分/张', en: '≈{{amount}} credits/image' }),
-  'settings.modelsHome.videoUnit': Object.freeze({ 'zh-CN': '≈{{amount}} 积分/秒', en: '≈{{amount}} credits/second' }),
+  'settings.modelsHome.imageUnit': Object.freeze({ 'zh-CN': '约 {{amount}} 积分/张', en: 'about {{amount}} credits/image' }),
+  'settings.modelsHome.videoUnit': Object.freeze({ 'zh-CN': '约 {{amount}} 积分/秒', en: 'about {{amount}} credits/second' }),
   'runtime.capability.generationGateCost': Object.freeze({ 'zh-CN': '费用', en: 'Cost' }),
   // 发送键上的公开约价与余额不足缺额（板 ModelSurfaces cost.send-pill / cost.hover / cost.low-balance）：每个键只认这一句。
   'generationCommon.composer.sendCost.estimate': Object.freeze({ 'zh-CN': '这次约 {{value}} 积分（{{usd}}）。按{{vendor}}公开价估，出完按{{vendor}}实际扣费记。', en: 'About {{value}} credits ({{usd}}) this time. Estimated at the {{vendor}} public rate. Recorded at the actual {{vendor}} charge once done.' }),
@@ -73,7 +73,7 @@ export const COST_LABEL_EXACT = Object.freeze({
   'generationCommon.composer.sendCost.outputEstimate': Object.freeze({ 'zh-CN': '仅输出约 {{value}} 积分（{{usd}}）· 实际按 token 结算', en: 'Output estimate {{value}} credits ({{usd}}) · billed by actual tokens' }),
   'generationCommon.composer.sendCost.outputEstimateCny': Object.freeze({ 'zh-CN': '仅输出约 {{cny}}（{{value}} 积分）。按人民银行中间价（{{date}}，{{pair}}）估，实际按 token 结算。', en: 'Output estimate {{cny}} ({{value}} credits). Converted at PBOC midpoint ({{date}}, {{pair}}), billed by actual tokens.' }),
   'generationCommon.composer.sendCost.outputEstimateUsd': Object.freeze({ 'zh-CN': '仅输出约 {{usd}}（{{value}} 积分）。按{{vendor}}公开价估，实际按 token 结算。', en: 'Output estimate {{usd}} ({{value}} credits). Estimated at the {{vendor}} public rate, billed by actual tokens.' }),
-  // 按上限预扣的约价（口径 upper-bound；板 2026-11-26-layer-split · layers.send-price）：键上「≤」，悬停这一句。
+  // 按上限预扣的约价（口径 upper-bound；板 2026-11-26-layer-split · layers.send-price）：键上「最多」，悬停这一句。
   // 依据（{{bound}} / {{settle}}）只认 generationCommon.composer.sendCost.upperBoundBasis 里登记的两组：层数上限、时长「自动」（D-1220-duration-auto）。
   'generationCommon.composer.sendCost.upperBound': Object.freeze({ 'zh-CN': '最多约 {{value}} 积分（{{usd}}）。按{{vendor}}公开价和{{bound}}估，实际按{{settle}}结算，出完按{{vendor}}实际扣费记。', en: 'At most about {{value}} credits ({{usd}}). Estimated at the {{vendor}} public rate for {{bound}}; billed by {{settle}}, recorded at the actual {{vendor}} charge once done.' }),
   'generationCommon.composer.sendCost.upperBoundCny': Object.freeze({ 'zh-CN': '最多约 {{cny}}（{{value}} 积分）。按{{vendor}}公开价、{{bound}}与人民银行中间价（{{date}}，{{pair}}）估，实际按{{settle}}结算，出完按{{vendor}}实际扣费记。', en: 'At most about {{cny}} ({{value}} credits). Converted at PBOC midpoint ({{date}}, {{pair}}) from the {{vendor}} public rate for {{bound}}; billed by {{settle}}, recorded at the actual {{vendor}} charge once done.' }),
@@ -92,6 +92,7 @@ export const COST_LABEL_EXACT = Object.freeze({
   'generationCommon.composer.sendCost.catalogEstimate': Object.freeze({ 'zh-CN': '这次约 {{value}} 积分。按你在模型目录里填的价算，出完按实际扣费记。', en: 'About {{value}} credits this time, from the price you set in the model catalog. Recorded at the actual charge once done.' }),
   // 目录价那一句的补充（草稿参数还没选全时）：只认这一句。
   'generationCommon.composer.sendCost.catalogPartialSelection': Object.freeze({ 'zh-CN': '参数还没选全，按已选的参数估。', en: 'Not every option is chosen yet; estimated from the ones you picked.' }),
+  'generationCommon.composer.sendCost.amount.credits': Object.freeze({ 'zh-CN': '{{value}} 积分', en: '{{value}} credits' }),
   'generationCommon.composer.sendCost.creditsPill': Object.freeze({ 'zh-CN': '{{value}} 点', en: '{{value}} credits' }),
   'generationCommon.composer.sendCost.creditsEstimate': Object.freeze({ 'zh-CN': '这次约 {{value}} 点。按{{vendor}}公开价目估，出完按{{vendor}}实际扣费记。', en: 'About {{value}} credits this time. Estimated at the {{vendor}} public rate. Recorded at the actual {{vendor}} charge once done.' }),
   'generationCommon.composer.sendCost.creditsOutputEstimate': Object.freeze({ 'zh-CN': '仅输出约 {{value}} 点 · 实际按 token 结算，出完按{{vendor}}实际扣费记。', en: 'Output estimate {{value}} credits · billed by actual tokens. Recorded at the actual {{vendor}} charge once done.' }),
@@ -113,7 +114,7 @@ export const COST_LABEL_EXACT = Object.freeze({
   'generationCommon.composer.sendCost.roughDefaultVideo': Object.freeze({ 'zh-CN': '按视频时长计算，未指定时按 5 秒算。', en: 'Uses the video duration, or 5 seconds if unspecified.' }),
   'generationCommon.composer.sendCost.roughInput': Object.freeze({ 'zh-CN': '按输出粗估，参考素材可能另计。', en: 'Rough output estimate. Reference media may cost extra.' }),
   'generationCommon.composer.sendCost.roughFlag': Object.freeze({ 'zh-CN': '按基础档粗估，部分选项的费用未计入。', en: 'Rough estimate at the base rate. Some options are excluded.' }),
-  'generationCommon.composer.sendCost.roughCharge': Object.freeze({ 'zh-CN': '{{amount}}，生成完成后以{{vendor}}实际扣费为准。', en: '{{amount}}. The actual charge is set by {{vendor}} on completion.' }),
+  'generationCommon.composer.sendCost.roughCharge': Object.freeze({ 'zh-CN': '{{amount}}，生成完成后以{{vendor}}实际扣费为准。', en: 'This run: {{amount}}. The actual charge is set by {{vendor}} on completion.' }),
   'generationCommon.composer.sendCost.roughCny': Object.freeze({ 'zh-CN': '按人民银行中间价换算（{{date}}，{{pair}}）。', en: 'Converted at the PBOC midpoint ({{date}}, {{pair}}).' }),
   'generationCommon.composer.sendCost.unknownPill': Object.freeze({ 'zh-CN': '价未知', en: 'No estimate' }),
   'generationCommon.composer.sendCost.unknownShort.inputMedia': Object.freeze({ 'zh-CN': '参考素材另计', en: 'Media billed extra' }),
