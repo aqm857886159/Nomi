@@ -625,11 +625,6 @@ if (hasSingleInstanceLock)
       flushPendingProductionDeepLink();
       setTimeout(
         () => {
-          // 存量中转模型升级会在真实探测前按需解密凭据；首窗完成后再让出一个后台时段调度，
-          // 避免 OS Keychain 阻塞初始窗口或调试握手。动态导入/维护失败均显式消化，不反向拖垮首窗。
-          void import("./catalog/relayNativeWireUpgrade")
-            .then((m) => m.scheduleRelayNativeWireUpgrade())
-            .catch(() => logWarn("catalog", "post-window-maintenance-unavailable"));
           void import("./productionRun/submissionIntent").then((m) => m.forgetSettledAppOrders())
             .catch((error) => logWarn("production-run", "settled-orders-not-swept", {}, error));
           // 全局截图热键：默认关，只有用户在设置里开过才会真注册（见 screenshot/screenshotHotkey.ts）。

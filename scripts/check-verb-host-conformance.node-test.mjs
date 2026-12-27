@@ -9,8 +9,7 @@ import { test } from 'node:test'
 import { assertGateIsOnContracts, createGateMutationHarness } from './gate-mutation-harness.mjs'
 
 // 跑门岗 / 在隔离副本上改生产文件 / 还原副本——这几件事的**唯一**一份实现，真实工作区一个字节都不碰
-// （2026-09-18 把它抽出来之前，这里、`check:model-face-frozen` 与
-// `check:mcp-operation-constructible` 各有一份抄的，正是 P1 说的并行版）。
+// （和 `check:model-face-frozen` 共用）。
 // 门岗只当数据读这些目录，不执行也不变异它们：junction 过去，省掉 20 多秒复制。
 const SHARED_DATA_DIRS = ['docs', 'src', 'tests', 'evals', '.design-sync', 'outputs', 'worker', 'workers', 'infra']
 

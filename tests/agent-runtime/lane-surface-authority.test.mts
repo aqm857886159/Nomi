@@ -58,7 +58,7 @@ for (const contract of CAPABILITY_CONTRACTS.filter(entry => entry.effect !== 're
     for (const page of PAGES) {
       const run = await callOnce(t, {
         call: { name: 'mutate_surface', args: {} }, target: page.target, answer: 'allow-once',
-        tools: execute => [{ name: 'mutate_surface', contractId: contract.id, description: 'Mutate.', promptSnippet: 'Mutate.',
+        tools: execute => [{ name: 'mutate_surface', contractId: contract.id, description: 'Mutate.',
           nextAction: 'none', describe: FIXTURE_DESCRIBE, schema: z.object({}), examples: [], effect: 'irreversible',
           execution: { timeoutMs: 30_000 }, execute }],
       });

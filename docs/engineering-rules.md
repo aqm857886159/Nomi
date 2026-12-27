@@ -51,7 +51,7 @@
 | 用第三方库 / 框架 / 模型的 API（R5.1） | Context7（或官方站）实查，照官方语义写 | `model-doc-check.sh` hook |
 | 做方案（R5.2） | 照规则 P5「动手前想清楚怎么做到最好」 | `check:pr-judgement`「先查别人」（新增或改动自写登记） |
 | 要写一段通用能力（旧 R20） | build-vs-buy 三问：通用吗？别人怎么做（实查，不凭记忆）？在不在护城河上（在就自研到底，不在就用标准实现或行为对齐标准）？ | `check:self-written` |
-| 接框架 / SDK / 运行时（R5.4） | 规则 R5.4「接框架 / SDK」，细则见下 | `check:framework-boundary`、`check:framework-surface` |
+| 接框架 / SDK / 运行时（R5.4） | 规则 R5.4「接框架 / SDK」，细则见下 | `check:framework-boundary` |
 | 外部也读写的格式 / 协议 / 契约（旧 R31，建议） | 先找规范或事实标准，写「规范链接 / 我们的偏差 / 偏差理由」；扩展只放标准留的扩展点，不另起平行文件；**偏好不是理由** | 无，收货抽查 |
 
 判据速查：护城河（账本/预算/收据/幂等/锚/Proposal/能力核权限）自研到底；标准协议（MCP JSON-RPC、Electron IPC、schema、生命周期）对齐标准；通用交互先分瞬时与领域状态；成熟库（R3F/Tiptap/Leafer/TanStack Virtual）修用法不迁移。
@@ -74,7 +74,7 @@
 
 1. **四列表**（模板 [`framework-research-must-become-gates.md`](lessons/framework-research-must-become-gates.md)）。派工 brief 必须附这张表。结论翻译成 `docs/engineering/framework-boundaries.json` 的规则，跑 `pnpm run check:framework-boundary`；存量按债登记（绑收敛方案和到期日，到期不清零就红）。
 2. **参考实现逐层对照**（`docs/research/<日期>-<框架>-reference-implementation-conformance.md`，模板 `docs/research/TEMPLATE-reference-conformance.md`）：框架自带的参考实现按九层（工具 / 转录渲染 / 会话 / 上下文 / 模型与花费 / 控制流 / 扩展 API / 观测与测试 / 安全）逐层摆在我们旁边，每层判「一致 / 有意不同（理由须是领域约束）/ 没想到」；全是「一致」说明抄了，全是「有意不同」说明没看。「没想到」清单是实施阶段的前置门。
-3. **framework-surface 逐字段裁决**：框架公开的每个字段都有一条裁决：`derived` / `constant`（值 + 领域约束理由）/ `unused` / `upstream-default` / `debt`（到期日 + owner）。字段由机器从 `.d.ts` 抽，`check:framework-surface` 校验；抽到 0 个字段也红。门岗和抽取器框架无关。
+3. **逐字段裁决**：我们用到的那一层，框架公开的每个字段都写一句：派生、写死（值和领域理由）、不用、照上游默认，放进第 2 份文档。
 
 教训（接 pi SDK 只接了最底层 loop、逐工具可选字段被一刀切硬写）见 [`lessons/framework-and-external-contract-lessons.md`](lessons/framework-and-external-contract-lessons.md)。
 
@@ -88,7 +88,7 @@
 3. 拍板后才实现；拍板后的生产代码就是那张实验室屏，不再另起一套复刻实现。
 4. 实现后做**整张对账表**：样张每个区域各占一行，状态只能是「一致」「差异 + 原因」或「推迟到某阶段」，不许只挑几条；实验室屏的 `data-mockup-region` 每个都必须有对应行。截图并排比，每处差异当场补齐或说明暂缓原因。样张是验收合同，不是参考图。
 5. 任何新功能 / 新对象，讲它在用户旅程哪一步出现、在界面哪几处露出、怎么被用到时，出一张可视路径图，别让用户靠文字拼。
-6. 设计落地 = 规范驱动 + computed style 核对：改完跑设计实验室里这一屏的 `design-lab-*.walk.mjs`；加自定义 Tailwind token 同步进 `cn()` 的 `extendTailwindMerge`。新验收合同必须登记 `labScreen`（屏、状态、宿主、生产组件、`data-mockup-region` 对账表），并跑 `pnpm run check:mockup-contracts`。
+6. 设计落地 = 规范驱动 + computed style 核对：改完跑设计实验室里这一屏的 `design-lab-*.walk.mjs`；加自定义 Tailwind token 同步进 `cn()` 的 `extendTailwindMerge`。新验收合同必须登记 `labScreen`（屏、状态、宿主、生产组件、`data-mockup-region` 对账表），收货时逐行对。
 
 ## R9 模块化 + 防巨壳（含旧 R12）
 

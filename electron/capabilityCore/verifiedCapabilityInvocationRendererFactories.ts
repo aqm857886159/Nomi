@@ -52,12 +52,6 @@ import {
   type VerifiedProjectSurfaceSession,
 } from "./canvasReadSurfaceRegistry";
 import {
-  assertCapturedCanvasReadSnapshotRegistry,
-  type CapturedCanvasReadSnapshotPort,
-  type CapturedCanvasReadSnapshotRegistry,
-  type CapturedCanvasReadSnapshotDispatch,
-} from "./canvasReadCapturedSnapshotRegistry";
-import {
   ASSET_READ_INVOCATION_POLICY_REVISION,
   CANVAS_DELETE_INVOCATION_POLICY_REVISION,
   CANVAS_READ_INVOCATION_POLICY_REVISION,
@@ -75,7 +69,6 @@ import {
   mintCanvasReadInvocation,
   nonEmptyString,
   parseCanonicalInput,
-  type CapturedRendererAuthorityEvidence,
   type McpCanvasReadInvocation,
   type RendererAuthorityEvidence,
   type VerifiedCaller,
@@ -131,60 +124,6 @@ export function createRendererCanvasReadVerifiedInvocationFactory(
     },
   });
 }
-
-function capturedRendererEvidence(
-  dispatch: CapturedCanvasReadSnapshotDispatch,
-  caller: Extract<VerifiedCaller, { kind: "embedded-agent" }>,
-): CapturedRendererAuthorityEvidence {
-  return Object.freeze({
-    binding: dispatch.binding.binding,
-    caller,
-    authorityRef: nonEmptyString(dispatch.authorityRef),
-    canonicalRootDigest: nonEmptyString(dispatch.canonicalRootDigest),
-    snapshotHash: nonEmptyString(dispatch.snapshotHash),
-  });
-}
-
-export type CapturedRendererCanvasReadVerifiedInvocationFactory = Readonly<{
-  mint(input: Readonly<{ toolCallId: string; input: unknown }>): Promise<McpCanvasReadInvocation>;
-}>;
-
-/** Main-only factory over a consumed one-shot production snapshot port. */
-export function createCapturedRendererCanvasReadVerifiedInvocationFactory(
-  input: Readonly<{
-    registry: CapturedCanvasReadSnapshotRegistry;
-    capturedPort: CapturedCanvasReadSnapshotPort;
-    requestId: string;
-  }>,
-): CapturedRendererCanvasReadVerifiedInvocationFactory {
-  try {
-    assertCapturedCanvasReadSnapshotRegistry(input.registry);
-    input.registry.resolve(input.capturedPort);
-  } catch {
-    throw new CapabilityInvocationError("capability_authority_invalid");
-  }
-  const requestId = nonEmptyString(input.requestId);
-  const registry = input.registry;
-  const capturedPort = input.capturedPort;
-
-  return Object.freeze({
-    async mint({ toolCallId: toolCallIdValue, input: semanticValue }) {
-      const toolCallId = nonEmptyString(toolCallIdValue);
-      const semanticInput = parseCanonicalInput(semanticValue);
-      const caller = Object.freeze({ kind: "embedded-agent" as const, requestId, toolCallId });
-      const verify = async (): Promise<CapturedRendererAuthorityEvidence> =>
-        capturedRendererEvidence(registry.resolve(capturedPort), caller);
-      const evidence = await verify();
-      return mintCanvasReadInvocation({
-        semanticInput,
-        evidence,
-        revalidate: verify,
-        executionTarget: Object.freeze({ kind: "captured-snapshot", capturedPort }),
-      });
-    },
-  });
-}
-
 
 export type RendererDocumentReadVerifiedInvocationFactory = Readonly<{
   mint(

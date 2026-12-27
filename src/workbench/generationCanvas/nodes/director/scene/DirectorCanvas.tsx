@@ -171,7 +171,7 @@ export function DirectorCanvas(props: DirectorCanvasProps): JSX.Element {
         <PanoramaSphere />
         <SparkHost />
         <DirectorEntities />
-        <ViewCamera settings={props.viewSettings} hoveredRef={props.hoveredRef} />
+        <ViewCamera settings={props.viewSettings} hoveredRef={props.hoveredRef} overview={props.presentation === 'director'} />
         <TransformGizmo />
         <PlacementGhost ghostRef={props.placementGhostRef} />
         <BoxDrawGhost ghostRef={props.boxGhostRef} />

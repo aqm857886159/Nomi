@@ -8,7 +8,8 @@ import {
   extractClipboardMediaUrl,
   pasteClipboardMediaToGenerationCanvas,
 } from './clipboardImagePaste'
-import { useGenerationCanvasStore, __resetGenerationCanvasHistoryForTests } from '../store/generationCanvasStore'
+import { useGenerationCanvasStore } from '../store/generationCanvasStore'
+import { clearHistory as __resetGenerationCanvasHistoryForTests } from '../events/canvasPatchHistory'
 
 function currentProject(): ProjectExecutionContext {
   return withProjectAction((context) => context, () => { throw new Error('no project open') })

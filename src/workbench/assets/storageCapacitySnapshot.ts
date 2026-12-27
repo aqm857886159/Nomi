@@ -25,6 +25,3 @@ export async function readStorageCapacitySnapshot(projectId: string): Promise<St
   }
 }
 
-export function clearStorageCapacitySnapshot(): void {
-  cached = null
-}

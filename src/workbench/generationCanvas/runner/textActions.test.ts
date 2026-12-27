@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { generateText, getTextGenMode } from './textActions'
+import { generateText } from './textActions'
+import { getTextGenMode } from './textGenerationDocument'
 import { clearTaskCancel, requestTaskCancel } from './localTaskControl'
 import { taskCancelRoute } from '../model/taskCancelRoute'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'

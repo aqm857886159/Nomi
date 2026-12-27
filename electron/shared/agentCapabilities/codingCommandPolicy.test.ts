@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, vi } from "vitest";
 
 import {
-  approvalPromptKindOf, classifyCommand, commandMatchesPattern, suggestCommandPattern,
+  classifyCommand, commandMatchesPattern, suggestCommandPattern,
   type CommandVerdict, type EscapeReasonId, type HardRuleId,
 } from "./codingCommandPolicy";
 
@@ -146,12 +146,6 @@ describe("codingCommandPolicy · 记住模式", () => {
     assert.equal(verdict.tier, "hard-list");
     assert.equal(verdict.decision, "ask");
     assert.equal(verdict.rememberablePattern, null, "硬清单永不可记住");
-  });
-
-  it("硬清单的卡上不给「记住」，越界的卡上给", () => {
-    assert.equal(approvalPromptKindOf(classify("git push origin main")), "every-time");
-    assert.equal(approvalPromptKindOf(classify("npm install three")), "session-scoped");
-    assert.equal(approvalPromptKindOf(classify("ls -la")), "none");
   });
 });
 

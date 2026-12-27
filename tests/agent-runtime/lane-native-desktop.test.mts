@@ -58,7 +58,6 @@ test('Windows platform assembly wires pi 1.7.0 PowerShell tool alongside bash an
   fixture.after(() => desktop.close());
   assert.equal(desktop.tools.length, 10);
   assert.ok(desktop.tools.some((tool) => tool.name === 'powershell'));
-  assert.ok(desktop.promptSections.snippets.some((line) => line.startsWith('powershell:')));
   const psApproval = desktop.resolveApprovalSubject({
     toolName: 'powershell',
     args: { command: 'Get-ChildItem' },

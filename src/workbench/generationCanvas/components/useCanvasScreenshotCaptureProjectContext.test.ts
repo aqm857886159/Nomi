@@ -48,7 +48,7 @@ function harness() {
   const bridge = {
     suspend: vi.fn(async () => ({ suspension: { version: 1 as const, suspensionId: `s-${++revision}`, surfaceInstanceId: 'surface', portRevision: revision, nonce: `sn-${revision}` } })),
     commitCanvasRead: vi.fn(async (input: { projectId: string }) => ({ binding: surfaceBinding(revision, input.projectId) })),
-    captureCanvasReadSnapshot: vi.fn(), release: vi.fn(async () => ({ released: true as const })),
+    release: vi.fn(async () => ({ released: true as const })),
     onCanvasRead: inert, onDocumentRead: inert, onDocumentWrite: inert, onCanvasWriteCapture: inert,
     onCanvasWriteExecute: inert, onTimelineRead: inert, onTimelineWrite: inert, onAssetRead: inert, onExportRead: inert, onExportWrite: inert,
   }

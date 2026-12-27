@@ -569,20 +569,20 @@
     },
     {
       "id": "inspector.used-part",
-      "region": "属性栏 · 时间",
-      "label": "裁过的片段写「用了素材 0:00.10 – 0:04.90」，没裁过不写",
+      "region": "片段两头",
+      "label": "裁掉了多少，拖片段两头时写着：裁完多长、少了多少；右边那张卡照 2026-12-27 的图只写能改的，不再写「用了素材」",
       "change": "changed",
       "states": [
         "selected",
         "zh-en",
         "dark"
       ],
-      "component": "src/workbench/preview/inspector/PreviewInspector.tsx",
+      "component": "src/workbench/timeline/TimelineClip.tsx",
       "status": "implemented",
       "owner": "I-timeline-look（本 PR）",
       "anchor": "未定",
       "assertions": [
-        "走查 timeline-visual-feedback：裁过的两段各写对两个时间，没裁过的不写"
+        "走查 timeline-look：裁剪时写着裁完多长、少了多少"
       ]
     },
     {
@@ -624,7 +624,7 @@
     {
       "id": "toolbar.row",
       "region": "时间轴 · 工具条",
-      "label": "一行 40 高，左边改片、右边看片：撤销 重做｜分割 删除｜重新生成这一镜 …… 吸附｜缩放 看全片｜更多。｜是一根在白底上看得出来的细线（ink-30）。没有组名、外框、百分比；点不了的灰着，停上去说为什么；提示里写的键当时按得动",
+      "label": "一行 40 高，左边改片、右边看片：撤销 重做｜分割 删除 …… 吸附｜缩放 看全片｜更多。｜是一根在白底上看得出来的细线（ink-30）。没有组名、外框、百分比；点不了的灰着，停上去说为什么；提示里写的键当时按得动",
       "change": "changed",
       "states": [
         "zh-en",
@@ -646,8 +646,8 @@
     {
       "id": "toolbar.regenerate",
       "region": "时间轴 · 工具条中间",
-      "label": "选中生成出来的一镜才出现「重新生成镜 05」；正在生成时原地灰着；自己导入的素材没有这一颗",
-      "change": "added",
+      "label": "选中好好的一镜，工具条中间什么都不出。「重新生成镜 05」挪到右边那张卡的「再出一版」（2026-12-27 的图），同一件事不放两处",
+      "change": "remove",
       "states": [
         "zh-en",
         "dark",
@@ -659,7 +659,7 @@
       "owner": "I-timeline-look（第二次交付）",
       "anchor": "未定",
       "assertions": [
-        "走查 timeline-states：选中镜 02 出现，选中导入素材不出现"
+        "走查 timeline-states：选中第 5 镜，中间空着，前四颗一像素没挪"
       ]
     },
     {

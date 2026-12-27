@@ -60,8 +60,6 @@ export const runtimeBridge = {
     createDraft: (payload: unknown) => ipcRenderer.invoke("nomi:production-runs:create-draft", payload),
     command: (projectId: string, runId: string, command: unknown) =>
       ipcRenderer.invoke("nomi:production-runs:command", { projectId, runId, command }),
-    materializeStoryboard: (projectId: string, runId: string, artifactId: string, expectedVersion: number) =>
-      ipcRenderer.invoke("nomi:production-runs:materialize-storyboard", { projectId, runId, artifactId, expectedVersion }),
     events: (projectId: string, runId: string, afterCursor: number) =>
       ipcRenderer.invoke("nomi:production-runs:events", { projectId, runId, afterCursor }),
     // P4 S6：返工一镜（同 Run 新 Job + 单镜确认 + 派发）；续拍已停批次（续额度还是直接接着拍，主进程照 Run 记下的停下原因定）。
@@ -89,8 +87,6 @@ export const runtimeBridge = {
     canvasRelease: (payload: unknown) => ipcRenderer.invoke("nomi:tasks:canvas-release", payload),
     canvasConsent: (payload: unknown) => ipcRenderer.invoke("nomi:tasks:canvas-consent", payload) as Promise<{ runIds: string[] }>,
     canvasWithdraw: (payload: unknown) => ipcRenderer.invoke("nomi:tasks:canvas-withdraw", payload),
-    runComfyCandidateTest: (payload: unknown) => ipcRenderer.invoke("nomi:tasks:comfy-candidate-test", payload),
-    cancelComfyCandidateTest: (payload: unknown) => ipcRenderer.invoke("nomi:tasks:comfy-candidate-cancel", payload),
     // 文本任务流式（逐 token）：start 返回 streamId，onTextEvent 收 delta/done/error。
     runTextStream: (payload: unknown) =>
       ipcRenderer.invoke("nomi:tasks:text:stream", payload) as Promise<{ streamId: string }>,
@@ -172,7 +168,7 @@ export const runtimeBridge = {
   },
   skill: {
     // 读目录的两条走 invoke：目录由 pi 的加载器给（async）。改盘的两条仍是 invokeSync，渲染层拿到 {ok,…} 不是 Promise。
-    // 每条通道两侧协议必须一致（`check:skill-ipc-coverage`）。
+    // 每条通道两侧协议必须一致。
     list: () => ipcRenderer.invoke("nomi:skill:list"),
     exportPackage: (dirName: string) => ipcRenderer.invoke("nomi:skill:export", dirName),
     importPackage: (payload: unknown) => invokeSync("nomi:skill:import", payload),

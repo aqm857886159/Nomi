@@ -162,10 +162,10 @@ export default function GenerationWorkspace({
                 </React.Suspense>
               </div>
             ) : null}
-            {/* 时间轴展开时的迷你画面窗与收起态 Agent 胶囊共用右下角列。 */}
-            <div className="pointer-events-none absolute right-3 bottom-3 z-[8] flex flex-col items-end gap-2" data-generation-corner-column>
+            {/* 时间轴展开时的迷你画面窗与收起态的纸人共用右下角列：纸人从它下面那条边后面探头，有画面窗就从画面窗后面探。 */}
+            <div className="pointer-events-none absolute right-3 bottom-0 z-[8] flex flex-col items-end" data-generation-corner-column>
               <div ref={agentCornerRef} className="contents" data-generation-agent-corner-slot />
-              {active && !timelineCollapsed ? <TimelineMiniPreview active={active} /> : null}
+              {active && !timelineCollapsed ? <div className="pb-3"><TimelineMiniPreview active={active} /></div> : null}
             </div>
             {/* Agent 浮窗住这一层（外壳的 ShellAgentHost portal 进来；收起时入口在顶栏，这里什么都不挂）。 */}
             <div ref={agentLayerRef} className="pointer-events-none absolute inset-0 z-[60]" data-generation-agent-layer />

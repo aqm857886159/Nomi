@@ -73,6 +73,32 @@ export function parseSilenceLog(log: string, durationSeconds: number): Span[] {
   return spans;
 }
 
+/** 哪里没声音。`run` 把一条音频滤镜跑在要量的那段声音上，交回日志；多轻算没声音，按这段自己的响度定。 */
+export async function findSilences(run: (filter: string) => Promise<string>, durationSeconds: number): Promise<Span[]> {
+  const threshold = silenceThreshold(await run("volumedetect"));
+  return parseSilenceLog(await run(`silencedetect=noise=${threshold}dB:d=0.15`), durationSeconds);
+}
+
+/**
+ * 静音反过来：哪几段有声。说话时的小停顿并在一段里，零星一声不算；开头和结尾的静音再短也削掉。
+ * 停顿多到超过 `most` 段，就只在最长的那些停顿上分开。`ignoredPause`：最长到几秒的停顿被并进去了。
+ */
+export function soundBetween(durationSeconds: number, silences: readonly Span[], most: number): { spans: Span[]; ignoredPause: number } {
+  const length = (span: Span) => span.end - span.start;
+  const atEdge = (span: Span) => span.start <= 0 || span.end >= durationSeconds;
+  const pauses = silences.filter((s) => !atEdge(s) && length(s) >= PAUSE_SECONDS).sort((a, b) => length(b) - length(a));
+  const cuts = new Set([...silences.filter(atEdge), ...pauses.slice(0, most - 1)]);
+  const spans: Span[] = [];
+  let start = 0;
+  for (const cut of silences) {
+    if (!cuts.has(cut)) continue;
+    spans.push({ start, end: cut.start });
+    start = cut.end;
+  }
+  spans.push({ start, end: durationSeconds });
+  return { spans: spans.filter((span) => length(span) >= MIN_SOUND_SECONDS), ignoredPause: pauses[most - 1] ? length(pauses[most - 1]) : PAUSE_SECONDS };
+}
+
 /**
  * 整条音轨切成几块。每块只覆盖有声部分（两头留一点余量）；长静音和整块没声音的部分不出现。
  * 返回空数组 = 这条音轨从头到尾没有声音。

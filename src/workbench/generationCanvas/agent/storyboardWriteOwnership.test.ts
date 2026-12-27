@@ -3,7 +3,7 @@ import { applyCanvasToolCall } from './applyCanvasToolCall'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import type { StoryboardPlan } from './storyboardPlan'
-import { insertShotAt, removeShotAt } from './storyboardPlanEdits'
+import { insertShotAt } from './storyboardPlanEdits'
 
 const lookup = vi.hoisted(() => ({ pause: vi.fn() }))
 vi.mock('./availableModels', async original => {
@@ -64,7 +64,7 @@ it('keeps what the creator changed while an edit waited for the model list, and 
 
 it('says the shot is gone instead of editing its neighbour', async () => {
   const design = useWorkbenchStore.getState().setStoryboardPlan(two, 'one')!
-  lookup.pause.mockImplementationOnce(() => useWorkbenchStore.getState().editStoryboardPlan({ documentId: 'one', designId: design.id }, latest => removeShotAt(latest, 1)))
+  lookup.pause.mockImplementationOnce(() => useWorkbenchStore.getState().editStoryboardPlan({ documentId: 'one', designId: design.id }, latest => ({ ...latest, shots: latest.shots.filter((_, index) => index !== 1) })))
   await expect(applyCanvasToolCall('nomi_canvas_plan', patchSecond, undefined, undefined, 'one', design.id)).rejects.toMatchObject({ code: 'capability_target_stale' })
   expect(useWorkbenchStore.getState().storyboardDesignsByDocumentId.one[0].plan.shots.map(shot => shot.prompt)).toEqual(['第一镜'])
 })

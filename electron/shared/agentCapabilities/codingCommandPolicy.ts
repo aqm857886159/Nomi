@@ -493,10 +493,3 @@ export function classifyCommand(input: CommandPolicyInput): CommandVerdict {
   // ⑥ 剩下的就是「沙箱内、只碰项目、不联网」——自动放行，一张卡都不弹。
   return { tier: "sandboxed", decision: "auto-allow", because: "sandbox-confined" };
 }
-
-/** 三档 → 用户面那两句话。UI 拿它挑文案（i18n key 在渲染层，这里只给稳定的语义档）。 */
-export function approvalPromptKindOf(verdict: CommandVerdict): "none" | "session-scoped" | "every-time" {
-  if (verdict.decision === "auto-allow") return "none";
-  if (verdict.tier === "hard-list") return "every-time";
-  return "session-scoped";
-}

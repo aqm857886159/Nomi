@@ -1,6 +1,7 @@
 import React from 'react'
 import { useTranslation } from 'react-i18next'
-import { NomiLoadingMark, NomiLogoMark } from '../../../design/identity'
+import { IconPencil } from '@tabler/icons-react'
+import { NomiLoadingMark } from '../../../design/identity'
 import { requestTextModelPrewarm } from '../../api/textActionIntent'
 import { isContinuation } from '../../creation/aiRewrite/rewriteSession'
 import { useRewriteCost } from '../spend/useRewriteCost'
@@ -8,7 +9,7 @@ import { NodePromptToolIconButton } from './NodePromptToolCluster'
 import type { NodePromptAssist } from './nodePromptRewrite'
 
 export function PromptAssistIcon() {
-  return <NomiLogoMark size={16} />
+  return <IconPencil size={16} stroke={1.5} />
 }
 
 /** 点一下就写，写出来的灰着接在框里的字后面。正在写时再点一下是停；灰字还没收时再点一下是重写。指着它就说这一下约多少。 */
