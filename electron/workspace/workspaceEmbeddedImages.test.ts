@@ -159,10 +159,18 @@ describe("workspace image receipts", () => {
     const count = images().length;
     const root = path.dirname(path.dirname(file));
     const lease = locks.tryAcquireWorkspaceManifestLock(root);
+    const requestLock = locks.acquireWorkspaceManifestLock;
     const acquire = vi.spyOn(locks, "acquireWorkspaceManifestLock");
+    const waiting = new Promise<void>((entered) => {
+      acquire.mockImplementationOnce((...args) => {
+        const pendingLease = requestLock(...args);
+        entered();
+        return pendingLease;
+      });
+    });
     const pending = saveWorkspaceProject(id, { payload: { cards: [a], script: "new draft" } }, deps);
     try {
-      await vi.waitFor(() => expect(acquire).toHaveBeenCalled(), { timeout: 5000 });
+      await Promise.race([waiting, pending.then(() => { throw new Error("saved without waiting for the manifest lock"); })]);
       const original = imagePath(a.result.url);
       fs.writeFileSync(original + ".replacement", jpeg(2));
       fs.renameSync(original + ".replacement", original);
