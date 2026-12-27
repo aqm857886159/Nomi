@@ -14,6 +14,7 @@ import {
 } from './workbenchTypes'
 import { isEmptyDocument } from './creation/sameDocumentContent'
 import { storyboardDesignIssues } from './creation/storyboard/storyboardDesignSchema'
+import type { StoryboardAsk } from '../../electron/shared/agentCapabilities/generationInvocationContext'
 import { reconcilePlanShotDurations } from '../../electron/shared/storyboard/storyboardPlanSchema'
 import { logRendererWarn } from '../desktop/rendererLog'
 
@@ -97,9 +98,9 @@ export type WorkbenchDocumentSlice = {
    * 他这句话（`turnId`）里，左边跟不跟着助手走：开始写那一刻判一次就记住。`waiting` = 左边空着、还不知道写进哪一份，
    * 知道了就打开；false = 已经打开过，或者他在用左边，不动。只在这句话里有用，不存盘。
    */
-  storyboardFollow: Readonly<{ turnId: string; waiting: boolean; askedAt?: number }> | null
+  storyboardFollow: (StoryboardAsk & Readonly<{ waiting: boolean }>) | null
   /** 助手为他这句话开始写分镜了：判一次左边跟不跟（同一句话再报不重判），能打开就当场打开。 */
-  beginStoryboardWriting: (input: { turnId: string; documentId: string; askedAt?: number }) => void
+  beginStoryboardWriting: (input: StoryboardAsk & { documentId: string }) => void
   /** 这句话做完了，刚才那次判断作废。 */
   endStoryboardWriting: () => void
   /** 助手往已有的一份里写了（补镜、改镜、整份换）：左边该不该跟过去，由这里定。 */

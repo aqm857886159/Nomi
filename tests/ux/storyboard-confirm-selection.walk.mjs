@@ -23,7 +23,7 @@ try {
   await expect.poll(() => win.evaluate(() => typeof window.__nomiCapabilityApply)).toBe('function')
   const saved = await win.evaluate(({ projectId, documentId, designId, shots }) =>
     window.__nomiCapabilityApply('storyboard.upsert-design', { projectId, documentId, designId,
-      initiator: 'agent', plan: { title: 'Bookshop', anchors: [], shots } }), { projectId, documentId, designId, shots })
+      plan: { title: 'Bookshop', anchors: [], shots } }), { projectId, documentId, designId, shots })
   expect(saved).toMatchObject({ status: 'saved', designId })
   await expect.poll(async () => Object.values((await readProject(win, projectId)).payload.storyboardDesignsByDocumentId)
     .flat().find(design => design.id === designId)?.plan.shots.length).toBe(4)

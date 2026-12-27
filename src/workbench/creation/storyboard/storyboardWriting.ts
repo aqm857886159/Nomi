@@ -5,6 +5,7 @@
 import React from 'react'
 import type { LanePart, LaneProjection } from '../../../../electron/shared/agentLane/laneContracts'
 import { laneToolMetaOf } from '../../../../electron/shared/agentLane/laneContracts'
+import { storyboardAskOf, type StoryboardAsk } from '../../../../electron/shared/agentCapabilities/generationInvocationContext'
 import { isCurrentShotWrite } from '../../../../electron/shared/agentCapabilities/isShotWrite'
 import { MalformedJsonArgumentError, modelArgumentTolerance } from '../../../../electron/shared/agentCapabilities/modelArgumentTolerance'
 import { isUntouchedStarterPlan, type PlanAnchor, type PlanShot, type StoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
@@ -13,13 +14,9 @@ import { laneClient } from '../../ai/lane/laneClient'
 import type { StoryboardDesign } from '../../workbenchTypes'
 import { deriveAnchorCardRuntimes, type AnchorCardRuntime } from './exec/storyboardRowStatus'
 
-export type StoryboardWriting = Readonly<{
-  /** 他那句话。左边跟不跟，一句话只判一次。 */
-  turnId: string
+export type StoryboardWriting = StoryboardAsk & Readonly<{
   /** 他说这句话时看着的那篇原稿。 */
   documentId: string
-  /** 他自己点「拆成镜头」时，那一刻文稿的版本。 */
-  askedAt?: number
   /** 写进哪一份；缺席 = 新的一份（等着的起手式）。 */
   designId?: string
   /** 写了一半的。写完落进方案的不在里面。 */
@@ -99,9 +96,8 @@ export function storyboardWritingOf(projection: Pick<LaneProjection, 'running' |
   }
   const { storyboardTarget: target } = said
   return {
-    turnId: target.requestId,
+    ...storyboardAskOf(target),
     documentId: target.sourceDocumentId,
-    ...(target.openResult ? { askedAt: target.sourceDocumentRevision } : {}),
     ...(designId ? { designId } : {}),
     anchors,
     shots,

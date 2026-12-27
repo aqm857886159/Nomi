@@ -1,4 +1,5 @@
 import type { ShotAddress } from '../../../../electron/shared/agentCapabilities/generationPlanSchemas'
+import { storyboardAskSchema } from '../../../../electron/shared/agentCapabilities/generationInvocationContext'
 import { planAnchorSchema, planShotSchema, storyboardPlanSchema } from '../../../../electron/shared/storyboard/storyboardPlanSchema'
 import { patchStoryboardSubject, storyboardRows, storyboardPatchBasis, type SavedStoryboardRows, type StoryboardPatchRead } from '../../../../electron/shared/storyboard/storyboardSubjectAdapter'
 import {
@@ -109,14 +110,15 @@ export function readAgentStoryboardDesign(data: Record<string, unknown>) {
 /** 建或整份替换一份 Agent 方案。替换只在模型**指名**了已有 id 时发生。 */
 export function upsertAgentStoryboardDesign(data: Record<string, unknown>): ({ status: 'saved'; designId: string } & OnScreen & SavedRows) | StoryboardRejectedReply {
   const { documentId, designId } = targetDocument(data.projectId, data.documentId, data.designId)
-  // 谁发起的由主进程按用户那句话的目标显式给出；缺了或不认识就拒。翻不翻左边由方案的主人定（followAssistant），这里不判。
-  if (data.initiator !== 'user' && data.initiator !== 'agent') throw new Error('storyboard_initiator_required')
+  const ask = data.ask === undefined ? undefined : storyboardAskSchema.parse(data.ask)
   assertProject(data.projectId as string)
   const parsedPlan = storyboardPlanSchema.safeParse(data.plan)
   if (!parsedPlan.success) return rejectionOfZod(parsedPlan.error) ?? (() => { throw parsedPlan.error })()
   const plan = parsedPlan.data as StoryboardPlan
+  if (!useWorkbenchStore.getState().workbenchDocuments.some(document => document.id === documentId)) throw new Error('storyboard_document_missing')
+  // 写得快时方案先到、「开始写了」后到：哪个先到哪个报，同一句话只判一次。
+  if (ask) useWorkbenchStore.getState().beginStoryboardWriting({ ...ask, documentId })
   const store = useWorkbenchStore.getState()
-  if (!store.workbenchDocuments.some(document => document.id === documentId)) throw new Error('storyboard_document_missing')
   const existing = findDocumentDesign(documentId, designId)
   const createdPlan = existing ? plan : withDefaultStoryboardAspect(plan, defaultAspectOfWrittenPlan(store, documentId))
   const saved = existing

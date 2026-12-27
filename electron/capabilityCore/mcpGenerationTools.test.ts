@@ -1242,15 +1242,15 @@ it('a document-admitted draft saves its author body into that document\'s plan, 
     expect(result.operation.sourceDocumentId).toBe('doc')
     // 左边开没开着这一份，只照渲染层报的说：没开着就不许说开着。
     expect((result as { storyboardSaved?: unknown }).storyboardSaved).toMatchObject({ designId: result.operation.operationId, opened: false })
-    expect(saved[0].payload.initiator).toBe('agent')
+    expect(saved[0].payload).not.toHaveProperty('ask')
   }
-  // 用户亲手点「拆分镜」：目标上带 openResult，落地时发起人是 user。
+  // 用户亲手点「拆分镜」：哪句话、点的那一刻文稿的版本，跟着方案一起交给渲染层。
   saved.length=0
   onScreen=true
   const fromButton=await handler({capability:'create',lease,origin:{host:'nomi',sourceDocument:{documentId:'doc',revision:1,contentHash:'hash'}},
     storyboardTarget:{projectId:'project-1',sourceDocumentId:'doc',sourceDocumentRevision:1,sourceDocumentContentHash:'hash',targetKind:'storyboard',requestId:'r',plans:[],openResult:true},
     params:{operation:'create',...input}}) as {storyboardSaved?:{opened:boolean}}
-  expect(saved[0].payload.initiator).toBe('user')
+  expect(saved[0].payload.ask).toEqual({ turnId: 'r', askedAt: 1 })
   expect(fromButton.storyboardSaved?.opened).toBe(true)
   // 不是从文稿来的草稿没有方案列表可存，也就没有这条事实。
   const plain=await handler({capability:'create',lease,params:{operation:'create',...input}}) as Record<string,unknown>

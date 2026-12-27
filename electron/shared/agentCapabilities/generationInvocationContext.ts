@@ -1,3 +1,5 @@
+import { z } from 'zod';
+
 /** Immutable creation intent, captured before any asynchronous admission work. */
 export type StoryboardRequestTarget = Readonly<{
   projectId: string;
@@ -17,14 +19,18 @@ export type StoryboardRequestTarget = Readonly<{
   /** The plan the attached shot references belong to. Present only together with `shotIds`. */
   designId?: string;
   shotIds?: readonly string[];
-  /**
-   * The user asked for this plan through the storyboard button, so the plan that results is opened for
-   * them. **Absent = the Agent decided to create it** (a chat request, a follow-up): the plan is saved
-   * to the list but not opened. "Who initiated" is stated here by the caller that knows, never guessed
-   * by the tool that creates the plan.
-   */
+  /** The user pressed the storyboard button on this very text, so the plan is opened over it (`storyboardAskOf`). */
   openResult?: true;
 }>;
+
+/**
+ * 他这句话和左边的关系，写分镜的两头（对话里一开始写、写完落地）用的是同一份：哪句话；
+ * 他点的是「拆成镜头」时，那一刻文稿的版本——纸上当然有字，之后没再改过就算空着。翻不翻由方案的主人定。
+ */
+export const storyboardAskSchema = z.object({ turnId: z.string().min(1), askedAt: z.number().int().nonnegative().optional() }).strict();
+export type StoryboardAsk = Readonly<z.infer<typeof storyboardAskSchema>>;
+export const storyboardAskOf = (target: StoryboardRequestTarget): StoryboardAsk =>
+  ({ turnId: target.requestId, ...(target.openResult ? { askedAt: target.sourceDocumentRevision } : {}) });
 
 /** Model guidance describes the same immutable target enforced by the host. */
 export function formatStoryboardRequestTarget(target: StoryboardRequestTarget | undefined): string {

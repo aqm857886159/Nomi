@@ -18,7 +18,7 @@ vi.mock('../../project/projectCanvasReadSurface', () => ({
 const plan = (title: string, prompt: string): StoryboardPlan => ({ title, anchors: [],
   shots: [{ index: 1, shotId: 'shot-1', shotKind: 'image', durationSec: 0, anchorIds: [], prompt }] })
 const designs = () => useWorkbenchStore.getState().storyboardDesignsByDocumentId.doc ?? []
-const upsert = (designId: string, value: StoryboardPlan, initiator: 'user' | 'agent' = 'agent') => upsertAgentStoryboardDesign({ projectId: 'p', documentId: 'doc', designId, plan: value, initiator })
+const upsert = (designId: string, value: StoryboardPlan, ask?: { turnId: string; askedAt?: number }) => upsertAgentStoryboardDesign({ projectId: 'p', documentId: 'doc', designId, plan: value, ...(ask ? { ask } : {}) })
 
 beforeEach(() => {
   context.projectId = 'p'; context.current = true
@@ -103,7 +103,7 @@ describe('the agent writes into the same plan list a hand-made plan lives in', (
     context.projectId = 'other'
     expect(() => upsert('op-1', plan('Seaside', 'A'))).toThrow('storyboard_project_changed')
     context.projectId = 'p'
-    expect(() => upsertAgentStoryboardDesign({ projectId: 'p', documentId: 'missing', designId: 'op-1', plan: plan('Seaside', 'A'), initiator: 'agent' }))
+    expect(() => upsertAgentStoryboardDesign({ projectId: 'p', documentId: 'missing', designId: 'op-1', plan: plan('Seaside', 'A') }))
       .toThrow('storyboard_document_missing')
     expect(designs()).toEqual([])
   })
@@ -276,12 +276,23 @@ describe('助手写分镜时左边跟不跟：空着就打开，他在用就不�
     state().setWorkbenchDocument({ ...state().workbenchDocuments[0], contentJson: wrote })
     const asked = state().workbenchDocuments[0].updatedAt
     begin(asked)
-    expect(upsert('op-btn', plan('拆出来的', 'a'), 'user')).toMatchObject({ open: true })
+    expect(upsert('op-btn', plan('拆出来的', 'a'), { turnId: 'turn-1', askedAt: asked })).toMatchObject({ open: true })
     expect(view()).toMatchObject({ page: 'storyboard', design: 'op-btn' })
     state().endStoryboardWriting()
     state().setWorkspaceMode('creation'); state().setActiveStoryboardId(null)
     begin(asked - 1, 'turn-2')
-    expect(upsert('op-btn-2', plan('又拆一次', 'a'), 'user')).toMatchObject({ open: false })
+    expect(upsert('op-btn-2', plan('又拆一次', 'a'), { turnId: 'turn-2', askedAt: asked - 1 })).toMatchObject({ open: false })
+    expect(view()).toMatchObject({ page: 'creation', design: null })
+  })
+
+  it('写得快，方案比「开始写了」先到：照样认得他点的是「拆成镜头」，回执说打开、左边就真是那份；后到的那一声不再重判', () => {
+    state().setWorkbenchDocument({ ...state().workbenchDocuments[0], contentJson: wrote })
+    const asked = state().workbenchDocuments[0].updatedAt
+    expect(upsert('op-btn', plan('拆出来的', 'a'), { turnId: 'turn-1', askedAt: asked })).toMatchObject({ open: true })
+    expect(view()).toMatchObject({ page: 'storyboard', design: 'op-btn' })
+    expect(designs()).toHaveLength(1)
+    state().setWorkspaceMode('creation'); state().setActiveStoryboardId(null)
+    begin(asked)
     expect(view()).toMatchObject({ page: 'creation', design: null })
   })
 
@@ -310,9 +321,8 @@ describe('助手写分镜时左边跟不跟：空着就打开，他在用就不�
     expect(view().design).toBe('op-1')
   })
 
-  it('发起人缺了或不认识：拒绝，不猜', () => {
-    expect(() => upsertAgentStoryboardDesign({ projectId: 'p', documentId: 'doc', designId: 'x', plan: plan('X', 'a') })).toThrow('storyboard_initiator_required')
-    expect(() => upsertAgentStoryboardDesign({ projectId: 'p', documentId: 'doc', designId: 'x', plan: plan('X', 'a'), initiator: 'model' })).toThrow('storyboard_initiator_required')
+  it('那句话的样子不对：拒绝，不猜，也不留半份', () => {
+    expect(() => upsertAgentStoryboardDesign({ projectId: 'p', documentId: 'doc', designId: 'x', plan: plan('X', 'a'), ask: { askedAt: 1 } })).toThrow()
     expect(designs()).toEqual([])
   })
 
@@ -385,7 +395,7 @@ describe('a plan that cannot be saved is refused with field paths, and nothing c
 describe('a refused plan is explained in the shared field words, never as raw zod text', () => {
   it('upsert with a wrong-typed field returns the field path and what it needs — no zod issue dump, no received value', () => {
     const bad = { title: 'Plan', anchors: [], shots: [{ index: 1, durationSec: 'soon', anchorIds: [], prompt: 'SECRET-PROMPT' }] }
-    const reply = upsertAgentStoryboardDesign({ projectId: 'p', documentId: 'doc', designId: 'op-9', plan: bad, initiator: 'agent' })
+    const reply = upsertAgentStoryboardDesign({ projectId: 'p', documentId: 'doc', designId: 'op-9', plan: bad })
     expect(reply).toMatchObject({ status: 'rejected' })
     expect((reply as { issues: unknown[] }).issues).toContainEqual({ path: 'shots[0].durationSec', problem: 'needs number, got string' })
     const text = JSON.stringify(reply)
@@ -402,7 +412,7 @@ describe('Agent / 划词拆镜新建方案的默认画幅跟随当前项目画�
     expect(planDefaultAspect(designs().find(d => d.id === 'op-default')!.plan)).toBe('16:9')
 
     useWorkbenchStore.getState().setCompositionAspect('9:16')
-    upsert('op-portrait', plan('Portrait', 'B'), 'user')
+    upsert('op-portrait', plan('Portrait', 'B'))
     expect(designs().find(d => d.id === 'op-portrait')?.plan.aspectRatio).toBe('9:16')
     expect(planDefaultAspect(designs().find(d => d.id === 'op-portrait')!.plan)).toBe('9:16')
   })

@@ -5,7 +5,7 @@
 import { z } from 'zod';
 import { BoundedCache } from '../shared/boundedCache';
 import { generationResolveInputSchema } from '../shared/agentCapabilities/generation';
-import type { GenerationInvocationContext } from '../shared/agentCapabilities/generationInvocationContext';
+import { storyboardAskOf, type GenerationInvocationContext, type StoryboardAsk } from '../shared/agentCapabilities/generationInvocationContext';
 import { generationTaskReference } from '../shared/agentCapabilities/taskReference';
 import { GENERATE_USER_DECISION_KEY, generateUserDecisionOfRunOutcome, type StoryboardPresentResult } from '../shared/agentLane/generateUserDecision';
 import type { GenerationProblemInput } from '../shared/generationProblem';
@@ -184,7 +184,7 @@ async function extendStoryboardDesign<TOp extends DocumentAuthoringOperation>(
 
 async function upsertStoryboardDesign(
   request: RequestRenderer,
-  input: { projectId: string; documentId: string; designId: string; plan: StoryboardPlan; initiator: 'user' | 'agent' },
+  input: { projectId: string; documentId: string; designId: string; plan: StoryboardPlan; ask?: StoryboardAsk },
 ): Promise<DocumentRowReceipt> {
   const reply = await request('storyboard.upsert-design', input, STORYBOARD_RENDERER_TIMEOUT_MS) as
     { status?: unknown; designId?: unknown } | null;
@@ -365,8 +365,7 @@ export function createDocumentPlanAuthoring(deps: { requestRenderer?: RequestRen
       }
       const request = renderer();
       const plan = storyboardPlanFromDraftSubjects(shots, projectId, deps.resolveStoryboardReferenceUrl);
-      const initiator = target?.openResult ? 'user' : 'agent';
-      const receipt = await upsertStoryboardDesign(request, { projectId, documentId: source.documentId, designId, plan, initiator });
+      const receipt = await upsertStoryboardDesign(request, { projectId, documentId: source.documentId, designId, plan, ...(target ? { ask: storyboardAskOf(target) } : {}) });
       if (key) planOfRequest.set(key, designId);
       return { ...storyboardSavedFact(designId, plan), ...receipt };
     },
