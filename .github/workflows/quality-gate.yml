@@ -5,7 +5,8 @@ on:
     branches:
       - main
   pull_request:
-    # 草稿只跑 scope 和独立的 PR Body。转待审时对同一 PR 重新走原风险档。
+    # 草稿只跑 scope 和独立的 PR Body；改到 50 个文件的大草稿再加 Contracts 和单测全套，红的转正式之前就一次看全。
+    # 转待审时对同一 PR 重新走原风险档。
     types: [opened, synchronize, reopened, ready_for_review]
   # Merge queue builds run required checks on the speculative merge result;
   # without this trigger a queued PR waits forever for checks that never start.
@@ -67,6 +68,7 @@ jobs:
       fail_closed: ${{ steps.profile.outputs.fail_closed }}
       reason: ${{ steps.profile.outputs.reason }}
       changed_count: ${{ steps.profile.outputs.changed_count }}
+      large: ${{ steps.profile.outputs.large }}
       orphan_shards: ${{ steps.orphan.outputs.shards }}
       hygiene_artifact: ${{ steps.hygiene.outputs.artifact-id }}
     steps:
@@ -168,7 +170,7 @@ jobs:
 
   contracts:
     name: Contracts
-    if: (github.event_name != 'pull_request' || github.event.pull_request.draft != true)
+    if: (github.event_name != 'pull_request' || github.event.pull_request.draft != true || needs.scope.outputs.large == 'true')
     needs: scope
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -237,7 +239,7 @@ jobs:
 
   unit:
     name: Unit
-    if: (github.event_name != 'pull_request' || github.event.pull_request.draft != true)
+    if: (github.event_name != 'pull_request' || github.event.pull_request.draft != true || needs.scope.outputs.large == 'true')
     needs: scope
     runs-on: ubuntu-24.04
     timeout-minutes: 50
@@ -285,6 +287,28 @@ jobs:
           NOMI_CHANGED_BASE: ${{ needs.scope.outputs.base_sha }}
           NOMI_CHANGED_HEAD: ${{ github.sha }}
         run: pnpm run test:system:focused
+
+  # 不拦谁，Quality Gate 也不等它：Contracts 或单测红了，就把每条红的写进这一轮的总结，
+  # 带上这份检查上次改是哪天、这次谁碰了它读的文件。一眼分清是产品坏了，还是检查过期了。
+  red-list:
+    name: Red list
+    needs: [contracts, unit]
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && (needs.contracts.result == 'failure' || needs.unit.result == 'failure') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      # 要整段历史（上次改是哪天）和主干（这次改了什么）。
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup-env
+        with:
+          pnpm: 'false'
+          package-manager-cache: 'false'
+      - name: Say who touched what each red check reads
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/redList.mjs ${{ github.run_id }}
 
   # 2026-09-02 拆班：此前 smoke/journeys/canvas-full/perf 全串在这一个 job 里（实测 ~22.5 分钟，
   # 整条 PR 轮的关键路径）。现在按风险面拆成三个并行 job：本 job 只留 smoke + journeys + canvas

@@ -435,6 +435,12 @@ function failClosed(files, reason, { release = false } = {}) {
   }
 }
 
+/**
+ * 改到这么多个文件就算「大改动」：草稿也先在云端把 Contracts 和单测跑一遍（quality-gate.yml），推送前也按它判要不要等上一轮。
+ * 2026-12-27 回放近 30 天：不到 50 个文件的请求，等到上一轮跑完，22 次只多看出 1 处新的红；50 个以上的 18 次里有 7 次。
+ */
+export const LARGE_CHANGE_FILES = 50
+
 export function classifyValidationPolicy(changedFiles, options = {}) {
   const files = normalizeEntries(changedFiles)
   const eventName = options.eventName || 'pull_request'

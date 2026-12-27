@@ -100,7 +100,7 @@ export function tokenReferences(token, testFile, changedFile) {
 }
 
 /** 一行文本里的所有路径串：引号串再按空白 / 常见分隔符切开。 */
-function pathTokens(line) {
+export function pathTokens(line) {
   const tokens = []
   for (const match of line.matchAll(/(['"`])([^'"`\n]+)\1/g)) tokens.push(...match[2].split(/[\s,;:=()]+/).filter(Boolean))
   return tokens
