@@ -26,16 +26,8 @@ let useRealTranslations = false
 
 function lookupPreviewCopy(key: string, options?: Record<string, unknown>): string {
   if (!useRealTranslations) return key
-  const table = currentLocale === 'zh-CN' ? zhTimelinePreview : enTimelinePreview
-  const prefix = 'timelinePreview.'
-  if (!key.startsWith(prefix)) return key
-  const segments = key.slice(prefix.length).split('.')
-  let cursor: unknown = table
-  for (const seg of segments) {
-    cursor = (cursor as Record<string, unknown> | undefined)?.[seg]
-  }
-  if (typeof cursor !== 'string') return key
-  return cursor.replace(/\{\{(\w+)\}\}/g, (_match, token: string) => String(options?.[token] ?? ''))
+  const translate = i18n.getFixedT(currentLocale) as (key: string, options?: Record<string, unknown>) => string
+  return key.startsWith('timelinePreview.') ? translate(key, options) : key
 }
 
 vi.mock('react-i18next', async importOriginal => ({
