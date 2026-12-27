@@ -9892,6 +9892,7 @@
       "status": "justified",
       "paths": [
         "src/workbench/assets/useAssetLibrarySource.ts",
+        "src/workbench/assets/mentionSuggestionItem.ts",
         "src/workbench/generation/list/useDisplayShotLabel.ts"
       ],
       "alternativesChecked": [
@@ -9908,7 +9909,7 @@
           "source": "https://tanstack.com/query/latest/docs/framework/react/guides/query-keys"
         }
       ],
-      "whyNotIntegrated": "查询和订阅已交给 SWR 和 Zustand。换查询库仍要把项目内的生成文件交给 assetShotNames 匹配镜头与版本，导入或归属不唯一时保留文件名。画布和片库通过 selectShotIdentity 找无表首帧唯一对应的视频，再由 resolveDisplayShotLabel 按所属分镜表或已有镜号显示，不能从文件名猜号。",
+      "whyNotIntegrated": "查询和订阅已交给 SWR 和 Zustand。素材候选的显示名同时供可见文字、键盘和读屏使用，原始引用名留给已有项目和跨项目复制。换查询库仍要把项目内的生成文件交给 assetShotNames 匹配镜头与版本，导入或归属不唯一时保留文件名。画布和片库通过 selectShotIdentity 找无表首帧唯一对应的视频，再由 resolveDisplayShotLabel 按所属分镜表或已有镜号显示，不能从文件名猜号。",
       "revisitWhen": "当素材索引能直接返回按项目和结果版本区分的实时镜名，或画布按节点提供含首帧归属的展示镜号时，删掉对应的读取和订阅适配。"
     },
     {
