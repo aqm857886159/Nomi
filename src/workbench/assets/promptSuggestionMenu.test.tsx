@@ -18,6 +18,7 @@ import { NodePromptToolCluster } from '../generationCanvas/nodes/NodePromptToolC
 import { pickCanvasNode } from '../generationCanvas/store/canvasPickMode'
 import NodeGenerationComposer from '../generationCanvas/nodes/NodeGenerationComposer'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
+import { resetSendCostUnitForTest, setSendCostUnit } from '../generationCanvas/spend/sendCostUnitStore'
 import type { MentionSuggestionItem } from './AssetMentionSuggestionList'
 import { runRewriteModel } from '../creation/aiRewrite/rewriteModel'
 import { TooltipProvider } from '../../design'
@@ -509,6 +510,10 @@ describe('PromptAssistInline and canvas slash commands', () => {
     await written()
     await point(true)
     await tip('again', cost)
+    // 发送键那边选了人民币，这里跟着换。
+    await act(async () => { setSendCostUnit('cny') })
+    await tip('again', locale === 'zh-CN' ? ' ≈¥0.27' : ' ≈CN¥0.27')
+    await act(async () => { resetSendCostUnitForTest() })
     await point(false)
     // 没有价钱资料：只说做什么，不写「价未知」。
     await press('Escape')
