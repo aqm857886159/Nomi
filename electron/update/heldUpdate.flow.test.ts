@@ -6,8 +6,8 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { NOTHING_PAUSED, type HeldUpdate } from "../shared/contracts/pausedFeatures";
-import type { HeldUpdate } from "../shared/contracts/pausedFeatures";
 import type { UpdateReminderMemory, UpdaterState } from "../shared/updateReminder";
 
 type Handler = (event: unknown, payload?: unknown) => unknown;
