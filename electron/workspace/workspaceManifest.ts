@@ -30,6 +30,7 @@ import {
   type WorkspaceProjectRecordV2,
 } from "./workspaceTypes";
 import { logWarn } from "../logging/logger";
+import { protectTimelineAspects } from "./workspaceTimelineAspects";
 import { mayContainBuildArtifactUrl } from "../shared/buildArtifactUrl";
 import { collectBuildArtifactUrls, createBuildArtifactRewriter, keepBuildArtifactUrl, rejectNewBuildArtifactUrl } from "./buildArtifactMigration";
 import { applyInitializeWorkspace, type InitializeWorkspaceInput } from "./workspaceManifestInit";
@@ -404,7 +405,8 @@ function createMutationContext(
       assertProjectId(normalizeWorkspaceProjectRecord(inputRecord), "backup");
       const identity = effectiveIdentity();
       assertCandidateIdentity(inputRecord, identity, "backup");
-      const saved = persistValidated(workspaceProjectBackupFile(transaction.canonicalRootPath), inputRecord, "backup", identity);
+      const initial = !mainRawBaseline && !backupRawBaseline ? protectTimelineAspects(inputRecord) : inputRecord;
+      const saved = persistValidated(workspaceProjectBackupFile(transaction.canonicalRootPath), initial, "backup", identity);
       stagedBackupIdentity = saved.identity;
       backupReplaced = true;
       return saved.record;
@@ -438,7 +440,10 @@ function createMutationContext(
               rejectNewBuildArtifactUrl(collectBuildArtifactUrls(mainRawBaseline)),
               images,
             ).value;
-      const saved = persistValidated(transaction.manifestPath, persistedValue, "manifest", authoritativeIdentity);
+      // 改身份等原样搬运保留原件。只有提交新内容时才重新生成兼容字段，先合并外层再清除已删的画幅。
+      const contentChanged = "payload" in nextRaw && nextRaw.payload !== mainRawBaseline?.payload && nextRaw.payload !== backupRawBaseline?.payload;
+      const value = contentChanged ? protectTimelineAspects(persistedValue, mainRawBaseline, frozenCurrent) : persistedValue;
+      const saved = persistValidated(transaction.manifestPath, value, "manifest", authoritativeIdentity);
       manifestReplaced = true;
       return saved.record;
     },
@@ -697,7 +702,7 @@ export function recoverWorkspaceManifest(
     }
     const parsedCurrent = workspaceProjectRecordSchema.safeParse(currentRaw);
     if (parsedCurrent.success && parsedCurrent.data.id === projectId) {
-      return normalizeWorkspaceProjectRecord(parsedCurrent.data);
+      return normalizeWorkspaceProjectRecord(currentRaw);
     }
     const currentIdentity = manifestIdentity(currentRaw);
     if (currentIdentity.state === "partial") {
