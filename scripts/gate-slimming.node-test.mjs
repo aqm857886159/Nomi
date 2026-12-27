@@ -97,7 +97,7 @@ test('账本里真问题的门岗：全都还在 PR 的 Contracts 里，且不�
   }
 })
 
-test('被删的门岗不许悄悄回来：docs-index / doc-status / ledger 与 door-map 不在 PR 的 Contracts 里，脚本本身还在（docs-autosync 要用）', () => {
+test('被删的门岗不许悄悄回来：docs-index / doc-status / ledger 与 door-map 不在 PR 的 Contracts 里，保留账本手动检查', () => {
   for (const removed of [
     'check:docs-index', 'check:doc-status', 'check:ledger', 'check:door-map',
     'check:research-sources', 'check:symptom-cluster', 'check:archetype-defaults',
@@ -110,7 +110,7 @@ test('被删的门岗不许悄悄回来：docs-index / doc-status / ledger 与 d
     assert.ok(!gates.includes(removed), `${removed} 回到了 gates:contracts`)
   }
   for (const kept of ['check:ledger']) {
-    assert.ok(pkg.scripts[kept], `${kept} 的脚本不该删：docs-autosync 还要用`)
+    assert.ok(pkg.scripts[kept], `${kept} 应保留供作者核对账本`)
   }
   for (const gone of [
     'check:research-sources', 'check:symptom-cluster', 'check:archetype-defaults',
