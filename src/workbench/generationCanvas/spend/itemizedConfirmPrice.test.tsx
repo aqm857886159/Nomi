@@ -269,6 +269,18 @@ describe('逐项勾选的「开始生成」卡上有价，跟着勾选变', () =
   })
 })
 
+it('一行要发两份（先出首帧再出视频）、视频估不出：按行数，和「生成 2 项」数同一样东西，也不说整行都没价', async () => {
+  const host = mountCard()
+  bridge.prices.set('a1', quote(4)).set('b1', quote(4))
+  const request = (nodeId: string) => ({ vendorKey: 'apimart', request: { kind: 'text_to_image', prompt: '', extras: { nodeId, modelKey: 'm' } } }) as unknown as VendorPriceRequest
+  void useSpendConfirmStore.getState().requestConfirm({
+    title: 'batch', message: '', kind: 'generation',
+    planRows: ['a', 'b'].map((id) => ({ id, label: id, checked: true })),
+    price: [{ rowId: 'a', request: request('a1') }, { rowId: 'a', request: null }, { rowId: 'a', request: null }, { rowId: 'b', request: request('b1') }, { rowId: 'b', request: null }],
+  })
+  await cardShows(host, () => costText(host).includes(i18n.t('generationCommon.batchPlan.estCostPartUnknownCount', { count: 2 })))
+})
+
 describe('同一张卡的英文', () => {
   it('en: the itemized card prints the same total as the batch bar', async () => {
     await i18n.changeLanguage('en')

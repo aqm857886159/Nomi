@@ -312,11 +312,12 @@ function SpendConfirmEstimate({ price, planRows }: { price: readonly PriceCandid
   const totals = React.useMemo(() => {
     if (!items) return null
     if (!planRows?.length) return sumPricesByUnit(items)
+    const ofRow = items.map((item, index) => ({ ...item, rowId: price[index]?.rowId }))
     const ticked = planRows.filter(planRowTicked)
     const tickedIds = new Set(ticked.map((row) => row.id))
     const priced = new Set(price.map((candidate) => candidate.rowId))
     const unpriced = ticked.filter((row) => !row.id || !priced.has(row.id)).map(() => ({ vendorKey: '', price: null }))
-    return sumPricesByUnit([...items.filter((_, index) => tickedIds.has(price[index]?.rowId)), ...unpriced])
+    return sumPricesByUnit([...ofRow.filter((item) => tickedIds.has(item.rowId)), ...unpriced])
   }, [items, planRows, price])
   return <PriceTotalsEstimate totals={totals} board="cost.batch-card" />
 }
