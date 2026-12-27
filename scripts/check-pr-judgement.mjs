@@ -128,7 +128,7 @@ function main() {
   const createdAt = pr.createdAt ?? process.env.PR_JUDGEMENT_CREATED_AT ?? null
   const show = (ref, file) => { try { return git(['show', `${ref}:${file}`]) } catch { return null } }
   let result
-  let checkedFiles = []
+  let checkedFiles
   if (!base) {
     if (Array.isArray(pr.files) && pr.files.length > 0) {
       checkedFiles = pr.files
