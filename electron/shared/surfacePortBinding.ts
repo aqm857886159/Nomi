@@ -456,7 +456,7 @@ export function parseSurfacePortFailure(value: unknown): SurfacePortFailure | nu
   const fields = code === "capability_input_invalid" || code === "media_not_found" ? safeFields((value as { fields?: unknown }).fields) : undefined;
   const issues = code === "capability_input_invalid" ? issueList((value as { issues?: unknown }).issues) : [];
   return { code: code as SurfacePortWireErrorCode,
-    ...(code === "capability_execution_failed" && (reason === "unsupported-kind" || reason === "no-disk-space" || reason === "over-hard-cap")
+    ...(code === "capability_execution_failed" && (reason === "unsupported-kind" || reason === "no-disk-space" || reason === "over-hard-cap" || reason === "unreadable-photo")
       ? { reason } : {}),
     ...(fields ? { fields } : {}),
     ...(issues.length ? { issues } : {}),
@@ -495,6 +495,8 @@ export function surfacePortFailureAdvice(failure: SurfacePortFailure): { message
       nextAction: "Choose a format supported by the destination before trying again." };
     case "over-hard-cap": return { message: "The artifact exceeds the destination's supported size limit.",
       nextAction: "Reduce the artifact size to the destination's limit before trying again." };
+    case "unreadable-photo": return { message: "The phone photo could not be opened, so it was not saved.",
+      nextAction: "Ask the user to send that photo again, or to send a JPG or PNG of it." };
   }
   if (failure.code === "capability_input_invalid" && failure.fields) return {
     message: `The storyboard plan was not saved and nothing changed. Rejected fields: ${failure.fields}.`,

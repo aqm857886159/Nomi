@@ -3,6 +3,7 @@
 // 设置三级模型弹窗 DOM 态探针、空白项目画布/ComfyUI 入口导航、seed 项目定位与 nomi-local:// 探针。
 import { existsSync, readdirSync } from 'node:fs'
 import path from 'node:path'
+import { newProjectEntry } from '../../tests/ux/_shell.mjs'
 
 /**
  * 调整 Electron 走查窗口大小并挂载 pageerror / console(error) 收集器。
@@ -194,7 +195,7 @@ export async function openBlankProjectCanvas(
   win,
   { projectSettleMs = 2200, pressEscape = false, enterCanvas = true, workspaceScoped = false, canvasSettleMs = 1000 } = {},
 ) {
-  await win.getByText('新建空白项目', { exact: false }).first().click()
+  await newProjectEntry(win).click()
   await win.waitForTimeout(projectSettleMs)
   if (pressEscape) await win.keyboard.press('Escape').catch(() => {})
   if (enterCanvas) {

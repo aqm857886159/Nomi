@@ -389,7 +389,7 @@ export const FULL_WALK_JOURNEYS = Object.freeze([
     id: 'J10-open-old-project',
     title: Object.freeze({ 'zh-CN': '打开旧项目', en: 'Open an old project' }),
     states: Object.freeze([
-      { id: 'library', kind: 'user', visibleText: ['library.recentProjects', 'library.continueCreating'], actions: ['点项目卡', '新建空白项目'], owner: 'src/workbench/library/ProjectLibraryPage.tsx#ProjectLibraryPage', deadline: USER },
+      { id: 'library', kind: 'user', visibleText: ['library.recentProjects', 'library.continueCreating'], actions: ['点项目卡', '新建项目'], owner: 'src/workbench/library/ProjectLibraryPage.tsx#ProjectLibraryPage', deadline: USER },
       { id: 'loading', kind: 'system', visibleText: ['library.loadingProjects'], actions: [], owner: 'src/workbench/project/projectHydrationRecovery.ts#hydrateWorkbenchProjectWithRecovery', deadline: { gap: '打开 / 迁移项目没有登记时限' } },
       { id: 'opened', kind: 'terminal', visibleText: [], actions: ['继续创作'], owner: 'src/workbench/project/projectNormalize.ts#normalizeRecord' },
       { id: 'load-failed', kind: 'terminal', visibleText: ['library.loadFailedTitle', 'library.loadFailedDescription'], actions: ['重试', '打开文件夹'], owner: 'src/workbench/library/ProjectLibraryPage.tsx#ProjectLibraryPage' },

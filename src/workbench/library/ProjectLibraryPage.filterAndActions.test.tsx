@@ -71,6 +71,7 @@ describe('ProjectLibraryPage source filter visibility and card action placement'
   let container: HTMLDivElement
   let onOpenProject: ReturnType<typeof vi.fn<(projectId: string) => void>>
   let onDeleteProject: ReturnType<typeof vi.fn<(project: LocalProjectSummary) => void>>
+  let onOpenFirstFilm: ReturnType<typeof vi.fn<() => void>>
 
   const chooseProjectRef = React.createRef<() => void>()
   const renderPage = () => {
@@ -82,6 +83,7 @@ describe('ProjectLibraryPage source filter visibility and card action placement'
           onDeleteProject={onDeleteProject}
           onRenameProject={() => undefined}
           onNewProject={() => undefined}
+          onOpenFirstFilm={onOpenFirstFilm}
           onRevealProjectFolder={() => undefined}
         />,
       )
@@ -92,6 +94,7 @@ describe('ProjectLibraryPage source filter visibility and card action placement'
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
     onOpenProject = vi.fn<(projectId: string) => void>()
     onDeleteProject = vi.fn<(project: LocalProjectSummary) => void>()
+    onOpenFirstFilm = vi.fn<() => void>()
     state.projects = []
     state.inspections = {}
     container = document.createElement('div')

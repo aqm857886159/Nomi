@@ -71,7 +71,7 @@ function mount(text = '', composer: AgentPanelV4PanelProps['composer'] = {}, pan
   })
   renderer = root
   const render = (nextPanel = panel, nextComposer = composer) => root.render(<AgentPanelV4Panel
-    flow={[]} context={{}} emptyOverride={<span />}
+    flow={[]} emptyOverride={<span />}
     slot={offer('first')}
     slotHandlers={{ onConfirm, onPlanToggle: vi.fn(), onCollapsePlan: vi.fn() }}
     composer={{ draft: { id: 'fixed', subscribe: () => () => {}, getSnapshot: () => text, write: () => {} }, onSubmit, ...nextComposer }}

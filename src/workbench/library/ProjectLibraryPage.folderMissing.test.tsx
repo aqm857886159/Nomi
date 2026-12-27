@@ -59,6 +59,7 @@ function render(): Record<string, string> {
         onOpenProject: () => undefined,
         onDeleteProject: () => undefined,
         onNewProject: () => undefined,
+        onOpenFirstFilm: () => undefined,
         onRevealProjectFolder: () => undefined,
         onRenameProject: () => undefined,
       }),

@@ -203,8 +203,7 @@ export function LibraryStage({ locale = 'zh-CN', badge, scenario, clipHeight }: 
             onOpenFolder={noop}
             onOpenModelCatalog={noop}
             onOpenSettings={noop}
-            onPlayJourneyTour={noop}
-            journeyTourSeen
+            onOpenFirstFilm={noop}
             hasTextModel
           />
           <WhatsNewDialog chooseProject={noop} />
