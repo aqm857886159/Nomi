@@ -25,6 +25,7 @@ import { getNodeResizeBounds, resolveNodeVisualSize } from './nodeSizing'
 import { NodeDerivedCopyBadge } from './NodeDerivedCopyBadge'
 import { NodeLabelRow } from './NodeLabelRow'
 import { NodeLayerSplitStatus } from './NodeLayerSplitStatus'
+import { NodeLastFrameStatus } from './NodeLastFrameStatus'
 import { NodeShotLabel } from '../../generation/list/CanvasListLinks'
 import { NodeInlineImageTitle } from './NodeImagePreviewActions'
 import { hasEmptyCardLabel } from './render/emptyCardLabel'
@@ -153,6 +154,7 @@ function BaseGenerationNodeImpl({
             ? <NodeInlineImageTitle nodeId={node.id} value={node.title || ''} readOnly={readOnly} />
             : null}
         </NodeShotLabel>
+        <NodeLastFrameStatus node={node} inTitleRow />
       </NodeLabelRow>
       <div data-node-inline-status className="pointer-events-none absolute inset-x-0 bottom-[calc(100%+40px)] z-[4] flex h-7 items-center gap-2 [&_[data-generation-message]]:truncate [&_[data-generation-status]]:bg-nomi-paper/90">
         <div className={cn('contents pointer-events-auto', (outsideRowsHidden || labelCovered) && 'invisible')}>

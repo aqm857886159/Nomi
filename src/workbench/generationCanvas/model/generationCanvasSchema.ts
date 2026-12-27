@@ -50,6 +50,7 @@ const generationNodeResultSchema = z.object({
   text: z.string().optional(),
   model: z.string().optional(),
   durationSeconds: z.number().optional(),
+  lastFrame: z.object({ url: z.string().nullable(), cardId: z.string().optional() }).optional(),
   taskId: z.string().optional(),
   taskKind: generationNodeTaskKindSchema.optional(),
   assetId: z.string().optional(),

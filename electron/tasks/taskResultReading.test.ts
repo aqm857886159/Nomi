@@ -1,4 +1,4 @@
-// 唯一读法（#1213）：先合同、再通用规则；通用规则核媒体类型、排除回显的参考地址、排除缩略图 / 尾帧，
+// 唯一读法（#1213）：先合同、再通用规则；通用规则核媒体类型、排除回显的参考地址、排除缩略图 / 尾帧（尾帧是附带的那张，另有 readTaskLastFrame 单独读，见 taskLastFrame.test），
 // 说出用的是哪条规则；状态问共享词表，认不出不当失败。
 import { describe, expect, it } from "vitest";
 import { findResultUrlByGenericRule, readTaskResponse, requestEchoUrls } from "./taskResultReading";
@@ -64,7 +64,7 @@ describe("通用规则的三道筛", () => {
     expect(findResultUrlByGenericRule({ status: "succeeded", output: { url: MP4 }, input: { url: "https://refs.example.test/Windows%20ref.mp4" } }, "video", echo)?.urls).toEqual([MP4]);
   });
 
-  it("排除缩略图 / 封面 / 尾帧 / 参考字段", () => {
+  it("主结果不认缩略图 / 封面 / 尾帧 / 参考字段", () => {
     expect(findResultUrlByGenericRule({ thumbnail_url: "https://cdn.example.test/t.mp4", content: { last_frame_url: "https://cdn.example.test/l.mp4" }, reference_urls: ["https://cdn.example.test/r.mp4"] }, "video")).toBeNull();
   });
 
