@@ -21,6 +21,7 @@ import {
   requestPreviewExportCancel,
   usePreviewExportState,
 } from '../../../workbench/preview/previewExportRequest'
+import { SaveFilmHint } from '../../../workbench/onboarding/FirstFilmHint'
 import { selectCompositionResolution, selectViewedAspect } from '../../../workbench/timeline/composition'
 import { useWorkbenchStore } from '../../../workbench/workbenchStore'
 import { isProjectOpen } from '../../../workbench/project/projectCanvasReadSurface'
@@ -103,7 +104,7 @@ export function ShellExportButton({ compact, projectName }: { compact: boolean; 
           </WorkbenchButton>
         </span>
       </BarTooltip>
-      {cardOpen ? <ShellExportCard anchorRef={buttonRef} projectName={projectName} onClose={() => setCardAsked(false)} /> : null}
+      {cardOpen ? <ShellExportCard anchorRef={buttonRef} projectName={projectName} onClose={() => setCardAsked(false)} /> : busy ? null : <SaveFilmHint anchorRef={buttonRef} />}
       <JianyingReceiptHost anchorRef={buttonRef} />
     </>
   )

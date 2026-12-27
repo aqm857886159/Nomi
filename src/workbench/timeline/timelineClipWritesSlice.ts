@@ -2,18 +2,22 @@ import type { StateCreator } from 'zustand'
 import type { GenerationNodeResult } from '../generationCanvas/model/generationCanvasTypes'
 import { applyRegeneratedResultToClip } from '../generationCanvas/model/buildClipFromGenerationNode'
 import type { TimelineClipAudio } from './timelineTypes'
-import type { ClipFraming } from './clipFraming'
+import { keepFilled, resolveClipFraming, type ClipFraming } from './clipFraming'
 import { clampClipGainDb, resolveClipAudio, resolveClipsMaxGainDb } from './clipAudio'
 import { commitTimelineEdit, sameTimelineContent, timelineEditView, type TimelineHost } from './timelineCommit'
+import { viewedAspect } from './composition'
+import type { TimelineOperation } from './kernel/timelineKernel'
 
 /** 属性面板里改一个值（取景、音频），以及拖动手势的收尾。从 workbenchStore 拆出来守 R9/R12 巨壳门。 */
 export type TimelineClipWritesSlice = {
-  /** 改这几段在正在看的那种画幅里怎么摆（黑边 · 大小 · 位置），几段一起改算一次。 */
+  /** 改这几段在正在看的那种画幅里怎么摆（黑边 · 大小 · 位置），几段一起改算一次。铺满的画面挪到自己的边上就停。 */
   setTimelineClipFraming: (clipIds: readonly string[], patch: Partial<ClipFraming>) => void
   /** 写入 clip.audio（音量 · 静音 · 淡入淡出），几段一起改算一次；越界由内核拒绝，图片片段没有声音，直接忽略。 */
   setTimelineClipAudio: (clipIds: readonly string[], patch: Partial<TimelineClipAudio>) => void
   /** 片子里的这一段改用这一镜的另一版；长短、黑边、声音都照原来的，能撤销。画布上的主图不动。 */
   setTimelineClipTake: (clipId: string, take: GenerationNodeResult) => void
+  /** 几处改动一次换上、一次撤销，换完停在 `next` 那一段并选中它；没给就停在原地、什么都不选。成了没有交回来。 */
+  commitTimelineBatch: (operations: readonly TimelineOperation[], next?: { id: string; startFrame: number } | null) => boolean
   /** 按相对 dB 差值调整一组片段音量：以组内最响一段为锚点，手势内从 gestureBase() 重算以保留触底拉回后的相对差。 */
   shiftTimelineClipAudioGain: (clipIds: readonly string[], targetGainDb: number) => void
   /** 松手：拖动中的改动落成一步撤销并落盘一次；拖回原位等于没拖过，不留撤销。 */
@@ -22,11 +26,18 @@ export type TimelineClipWritesSlice = {
   cancelTimelineGesture: (token?: symbol) => void
 }
 
-type ClipWritesHostState = TimelineHost & TimelineClipWritesSlice
+type ClipWritesHostState = TimelineHost & TimelineClipWritesSlice & { selectedTimelineClipIds: string[]; timelinePlaying: boolean }
 
-export const createTimelineClipWritesSlice: StateCreator<ClipWritesHostState, [['zustand/subscribeWithSelector', never]], [], TimelineClipWritesSlice> = (set) => ({
+export const createTimelineClipWritesSlice: StateCreator<ClipWritesHostState, [['zustand/subscribeWithSelector', never]], [], TimelineClipWritesSlice> = (set, get) => ({
   setTimelineClipFraming: (clipIds, framing) =>
-    set((state) => commitTimelineEdit(state, clipIds.map((clipId) => ({ kind: 'clip-framing', clipId, framing })), { whileDragging: true }) ?? state),
+    set((state) => {
+      const from = state.timelineHistory.gestureBase() ?? state.timeline, aspect = viewedAspect(from)
+      const clips = new Map(from.tracks.flatMap((track) => track.clips).map((clip) => [clip.id, clip]))
+      return commitTimelineEdit(state, clipIds.map((clipId) => {
+        const wanted = { ...resolveClipFraming(clips.get(clipId), aspect), ...framing }, { offsetX, offsetY } = keepFilled(clips.get(clipId), aspect, wanted)
+        return { kind: 'clip-framing', clipId, framing: offsetX === wanted.offsetX && offsetY === wanted.offsetY ? framing : { ...framing, offsetX, offsetY } }
+      }), { whileDragging: true }) ?? state
+    }),
   setTimelineClipAudio: (clipIds, audio) =>
     set((state) => commitTimelineEdit(state, clipIds.map((clipId) => ({ kind: 'clip-audio', clipId, audio })), { whileDragging: true }) ?? state),
   setTimelineClipTake: (clipId, take) => set((state) => {
@@ -34,6 +45,14 @@ export const createTimelineClipWritesSlice: StateCreator<ClipWritesHostState, [[
     const clip = current && applyRegeneratedResultToClip(current, take, state.timeline.fps)
     return clip && clip !== current ? commitTimelineEdit(state, [{ kind: 'replace', clipId, clip, regenerated: true }]) ?? state : state
   }),
+  commitTimelineBatch: (operations, next = null) => {
+    const before = get().timeline
+    set((state) => {
+      const edit = commitTimelineEdit(state, operations, next ? { playheadFrame: next.startFrame } : {})
+      return edit ? { ...edit, selectedTimelineClipIds: next ? [next.id] : [], timelinePlaying: false } : state
+    })
+    return get().timeline !== before
+  },
   shiftTimelineClipAudioGain: (clipIds, targetGainDb) => set((state) => {
     const base = state.timelineHistory.gestureBase()
     if (base === null) return state

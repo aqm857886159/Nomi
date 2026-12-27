@@ -31,6 +31,13 @@ export function readTimelineIncoming(types: readonly string[]): TimelineIncoming
   return null
 }
 
+/** 从桌面拖进来的文件：松手前只看得到种类，看不到名字和多长。说不出种类的（HEIC 常这样）就不预告落在哪。 */
+export function readIncomingFile(items: Iterable<Pick<DataTransferItem, 'kind' | 'type'>>): TimelineIncoming | null {
+  const [first] = items
+  const kind = first?.kind === 'file' ? /^(image|video|audio)\//.exec(first.type)?.[1] as TimelineClipType | undefined : undefined
+  return kind ? { kind, ...(kind === 'image' ? { seconds: DEFAULT_DURATION_SECONDS.image } : {}) } : null
+}
+
 /** 从素材库拖出去：图片铺多长是定好的；视频和配乐存着时长就用它，没存的要松手后读文件才知道。 */
 export function markTimelineIncomingAsset(data: DataTransfer, { kind, durationSeconds }: Pick<AssetRef, 'kind' | 'durationSeconds'>): void {
   if (kind === 'model3d') return

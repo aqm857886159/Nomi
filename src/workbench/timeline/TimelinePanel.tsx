@@ -13,7 +13,9 @@ import TimelineTextTrack from './TimelineTextTrack'
 import { TimelineEmpty } from './TimelineEmpty'
 import { TimelineRuler } from './TimelineRuler'
 import { createTimelineViewport, TimelineViewportContext, useHiddenLeft } from './timelineViewport'
-import { readTimelineIncoming, type TimelineIncoming } from './timelineDragPayload'
+import { readIncomingFile, readTimelineIncoming, type TimelineIncoming } from './timelineDragPayload'
+import { useTimelineFileDrop } from './useTimelineFileDrop'
+import { photosWanted } from '../onboarding/firstFilmPhotoSwap'
 import { trackAccepts, trackForClipType } from './timelineTypes'
 import { frameToPixel, pixelToFrame, primaryClipIdOf, resolveTimelineRulerEndFrame } from './kernel/timelineGeometry'
 import { buildSnapPoints, resolveSnap, pixelThresholdToFrames, snapLabel } from './snapping'
@@ -211,6 +213,9 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
     return Math.max(0, pixelToFrame(clientX - rect.left, useWorkbenchStore.getState().timeline.scale))
   }, [])
 
+  // 桌面上的文件拖进来：第一段从头开始，之后落在光标处，和素材库拖来的一样。
+  const fileDrop = useTimelineFileDrop(({ clientX }) => (useWorkbenchStore.getState().timeline.tracks.some((track) => track.clips.length > 0) ? frameFromClientX(clientX) : 0), setFeedback)
+
   // 可拖 playhead scrub：拖把手或在标尺上按下都能 scrub；吸附到片段边/起点，跟着磁铁开关走。
   const startSession = usePointerSession()
   const beginScrub = React.useCallback((event: React.PointerEvent<HTMLElement>) => {
@@ -356,13 +361,20 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
         onPointerLeave={() => setHoverFrame(null)}
         onScroll={(e) => viewport.update(e.currentTarget.scrollLeft, contentViewportWidth)}
         onDragEnter={(e) => {
-          const next = readTimelineIncoming(e.dataTransfer.types)
+          const files = Array.from(e.dataTransfer.items ?? [])
+          // 随包片子等着换画面时，拖照片进来是换掉原来那几段，不落在哪一格上。
+          const next = readTimelineIncoming(e.dataTransfer.types) ?? (photosWanted(files.map((file) => file.type)) ? null : readIncomingFile(files))
           setIncoming((current) => (current?.kind === next?.kind && current?.seconds === next?.seconds ? current : next))
         }}
+        onDragOver={fileDrop.handlers.onDragOver}
         onDragLeave={(e) => {
+          fileDrop.handlers.onDragLeave(e)
           if (!e.currentTarget.contains(e.relatedTarget as globalThis.Node | null)) setIncoming(null)
         }}
-        onDrop={() => setIncoming(null)}
+        onDrop={(e) => {
+          setIncoming(null)
+          fileDrop.handlers.onDrop(e)
+        }}
       >
         {/* 内容层和最宽的一行一样宽、至少和看得见的一样高：播放头和吸附线一直画到底，标尺和行头钉得住。 */}
         <div className="relative flex min-h-full w-max min-w-full flex-col" data-timeline-content>

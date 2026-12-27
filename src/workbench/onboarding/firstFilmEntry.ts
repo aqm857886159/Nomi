@@ -9,6 +9,7 @@ import { computeTimelineDuration } from '../timeline/timelineMath'
 import { requestPreviewTextEdit } from '../preview/previewExportRequest'
 import { useWorkbenchStore } from '../workbenchStore'
 import { buildFirstFilmContent } from './firstFilmProject'
+import { endingUntouched } from './firstFilmWords'
 
 /** 上次写到一半就断了（关了软件、断了电）：卡片和片子都还空着，接着写不会盖掉他任何东西。 */
 function neverFilled({ generationCanvas, timeline }: WorkbenchProjectPayload): boolean {
@@ -39,6 +40,5 @@ export async function ensureFirstFilmProject(locale: FirstFilmLocale): Promise<s
 
 /** 点的是「改这行字」：片子一开，光标就在结尾那句里、整句选中。他已经改过的不去动它的光标。 */
 export function editUntouchedEnding(): void {
-  const ending = useWorkbenchStore.getState().timeline.textClips.find(({ id }) => id === FIRST_FILM_ENDING.id)
-  if (ending && Object.values<string>(FIRST_FILM_ENDING.text).includes(ending.text)) requestPreviewTextEdit(ending.id)
+  if (endingUntouched(useWorkbenchStore.getState().timeline)) requestPreviewTextEdit(FIRST_FILM_ENDING.id)
 }

@@ -122,6 +122,16 @@ export async function addAssetToTimelineEnd(asset: AssetRef, project: ProjectExe
   return true
 }
 
+/** 几段素材一起放上时间轴：单件由内核找最近的空位，整批按先后插进去，已有的镜头一起让位。放好就选中。 */
+export function placeSourceClips(clips: readonly TimelineClip[], startFrame: number, from: readonly ('import' | 'canvas')[]): void {
+  const applied = applyAdoption(createWorkbenchAdoptionPorts(), clips.length === 1
+    ? { kind: 'place', clips: [{ clip: clips[0], startFrame }] }
+    : { kind: 'place', sequence: clips.map((clip) => ({ clip })), startFrame })
+  if (!applied.ok) throw new Error(applied.error)
+  useWorkbenchStore.getState().setTimelineSelection(applied.clipIds)
+  clips.forEach((clip, index) => trackTimelineAdopted(clip.type, from[index]))
+}
+
 /** Parse and route an asset-library drop without duplicating media-kind logic in track components. */
 export function tryAddAssetFromDragData(
   raw: string | null | undefined,
@@ -144,19 +154,9 @@ export function tryAddAssetFromDragData(
         const asset = assetRefFromDragPayload(item)
         const clip = asset && await buildAssetTimelineClip(asset, options)
         if (!clip) throw new Error(i18n.t('timelineEditor.adoption.failedRecovered'))
-        return { clip }
+        return clip
       }))
-      if (!isProjectExecutionContextCurrent(project)) return
-      // 单件仍由内核找最近空位，整批按勾选顺序插入，已有镜头一起让位。
-      const { startFrame } = options
-      const applied = applyAdoption(createWorkbenchAdoptionPorts(), sequence.length === 1
-        ? { kind: 'place', clips: [{ clip: sequence[0].clip, startFrame }] }
-        : { kind: 'place', sequence, startFrame })
-      if (!applied.ok) throw new Error(applied.error)
-      useWorkbenchStore.getState().setTimelineSelection(applied.clipIds)
-      sequence.forEach(({ clip }, index) => {
-        trackTimelineAdopted(clip.type, items[index].origin.source === 'project' ? 'import' : 'canvas')
-      })
+      if (isProjectExecutionContextCurrent(project)) placeSourceClips(sequence, options.startFrame, items.map((item) => item.origin.source === 'project' ? 'import' : 'canvas'))
     })
     .catch((error: unknown) => { if (isProjectExecutionContextCurrent(project)) options.onFailure(error) })
   return { status: 'accept', kind: resolution.asset.kind }

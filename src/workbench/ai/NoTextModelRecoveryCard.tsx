@@ -25,9 +25,12 @@ type CardState = 'prompt' | 'enabling' | 'done'
 export function NoTextModelRecoveryCard({
   onResolved,
   initialRecoverable,
+  pointer,
 }: {
   onResolved?: () => void
   initialRecoverable?: RecoverableTextBrain | null
+  /** 没有可启用的模型时，用这一段替掉默认的指路卡（随包片子那段对话先说这一段多少钱）。 */
+  pointer?: React.ReactNode
 }): JSX.Element | null {
   const { t } = useTranslation()
   const [state, setState] = React.useState<CardState>('prompt')
@@ -141,6 +144,8 @@ export function NoTextModelRecoveryCard({
       </div>
     )
   }
+
+  if (pointer) return <>{pointer}</>
 
   return (
     <div

@@ -78,6 +78,20 @@ export function cleanFraming(framing: Partial<ClipFraming>): ClipFraming {
   }
 }
 
+/** 铺满的画面挪到自己的边上就停，不露黑。缩小到盖不满的那个方向，和「适应」一样随便挪。 */
+export function keepFilled(clip: FramingSource | undefined, aspect: PreviewAspectRatio, framing: ClipFraming): ClipFraming {
+  const source = finiteOr(clip?.sourceAspectRatio, 0)
+  if (framing.fit !== 'cover' || source <= 0) return framing
+  const { width, height } = previewRatioOf(aspect)
+  const wider = source / (width / height)
+  const stop = (offset: number, covers: number) => covers < 1 ? offset : Math.max((1 - covers) / 2, Math.min((covers - 1) / 2, offset))
+  return {
+    ...framing,
+    offsetX: stop(framing.offsetX, framing.scale * Math.max(1, wider)),
+    offsetY: stop(framing.offsetY, framing.scale * Math.max(1, 1 / wider)),
+  }
+}
+
 /** framing 是否等同默认（用于 manifest 仅在非默认时才写 transform，省体积、保旧测试）。 */
 export const isDefaultFraming = (framing: ClipFraming): boolean => equal(framing, DEFAULT_CLIP_FRAMING)
 

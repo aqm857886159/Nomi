@@ -156,7 +156,7 @@ export default function PreviewInspector(): JSX.Element | null {
   </InspectorGroup>
   return <>
     {text
-      ? <Head type="text" seconds={seconds} was={lengthWas} hint={text.text} name={t(text.style === 'title' ? 'timelinePreview.titleCard' : 'timelinePreview.caption')} />
+      ? <Head type="text" seconds={seconds} was={lengthWas} hint={text.text || t('timelineEditor.textTrack.empty')} name={t(text.style === 'title' ? 'timelinePreview.titleCard' : 'timelinePreview.caption')} />
       : <Head type={clip!.type} seconds={seconds} was={lengthWas} hint={fullClipName(name)} name={clip!.type === 'audio' ? t('timelinePreview.previewInspector.music', { name: name.title || shot }) : shot} />}
     <div key={target.id} className="min-h-0 flex-1 overflow-y-auto pb-6 text-nomi-ink [mask-image:linear-gradient(#000_calc(100%-26px),transparent)]" data-inspector-fields="true">
       {text ? <TextClipFields clip={text} was={was && !isClip(was) ? was : undefined} portrait={portrait}>{when}</TextClipFields>

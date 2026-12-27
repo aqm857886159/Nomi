@@ -531,7 +531,7 @@ try {
 
   // ══ 第 12 步：字幕 → 改字体 → 右键「对齐到所在镜头」 ═══════════════════════════════
   const controls = win.locator('[data-preview-controls]')
-  await clickOrFail(controls.locator('[data-tour-target="captions"]'), '片子下面那排的「文字」')
+  await clickOrFail(controls.getByRole('button', { name: uiText('zh-CN', 'timelinePreview.addText'), exact: true }), '片子下面那排的「文字」')
   await clickOrFail(win.getByRole('menuitem', { name: '字幕', exact: true }), '加一条字幕')
   // 加完直接进打字，写一句回车，字就留下。
   const caption = win.locator('.workbench-preview-player textarea').first()

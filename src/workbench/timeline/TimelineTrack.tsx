@@ -83,18 +83,19 @@ function TimelineTrack({ track, transitionFeedback = [], incoming = null, onFeed
   const acceptsDragTypes = React.useCallback(
     (types: readonly string[]) => {
       if (types.includes(TIMELINE_GENERATION_NODE_DRAG_MIME)) return true
-      return types.includes(ASSET_LIBRARY_DRAG_MIME)
+      return types.includes(ASSET_LIBRARY_DRAG_MIME) || (Boolean(incoming) && types.includes('Files'))
     },
-    [],
+    [incoming],
   )
 
-  // 落点语义：第一段素材一律从头开始；之后素材库拖来的落在光标处（拖本身就是精排），
+  // 落点语义：第一段素材一律从头开始；之后素材库和桌面拖来的落在光标处（拖本身就是精排），
   // 生成好的镜头默认贴尾（免思考串片），按住 ⌥ 才落在光标处。拖动中的预告和松手落位都问这一处。
   const wantedStart = React.useCallback(
     (event: React.DragEvent): number => {
       const { timeline } = useWorkbenchStore.getState()
       if (timeline.tracks.every((candidate) => candidate.clips.length === 0)) return 0
-      return event.altKey || event.dataTransfer.types.includes(ASSET_LIBRARY_DRAG_MIME) ? resolveFrame(event.clientX) : appendFrame(timeline, trackType)
+      const { types } = event.dataTransfer
+      return event.altKey || types.includes(ASSET_LIBRARY_DRAG_MIME) || types.includes('Files') ? resolveFrame(event.clientX) : appendFrame(timeline, trackType)
     },
     [resolveFrame, trackType],
   )
