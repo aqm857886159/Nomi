@@ -14,6 +14,7 @@ import { logWarn } from "../logging/logger";
 import {
   discoverLegacyProjectsOnce,
   isLegacyProjectSuppressed,
+  renamedNativeForRemoval,
   suppressLegacyProjectRediscovery,
 } from "../workspace/legacyProjectMigration";
 import {
@@ -432,7 +433,7 @@ export async function updateProject(
 }
 
 /**
- * 移除时要打「不再发现」标记的目录。登记的目录在就是它；登记的目录不在了（改名了）才按 id 在默认根里找。
+ * 移除时已登记的在位目录，或无登记的旧项目。改名后的原件另凭目录身份认定。
  * 目录在但读不出来（损坏）、或 `.nomi` 指到根外（越界）= null：不往里面写东西，下次启动的发现也只坏它自己。
  */
 function folderToSuppress(id: string, deps: ReturnType<typeof getWorkspaceRepositoryDeps>): string | null {
@@ -458,8 +459,10 @@ async function unbindProject(id: string): Promise<{ id: string; deleted: false }
     throw Object.assign(new Error(`${PROJECT_DELETE_STATE_CHANGED_ERROR_NAME}: project reopened; refresh and confirm again`),
       { name: PROJECT_DELETE_STATE_CHANGED_ERROR_NAME });
   }
-  const workspaceDir = pending ? null : folderToSuppress(id, deps);
+  const renamed = registered?.missing ? await renamedNativeForRemoval(registered, deps.settingsRoot, deps.defaultProjectsRoot) : undefined;
+  const workspaceDir = pending || registered?.missing ? null : folderToSuppress(id, deps);
   if (registered || pending) await removeWorkspaceReference(deps.settingsRoot, id, undefined, { observed: registered });
+  if (renamed && !findRecentWorkspace(deps.settingsRoot, id)) suppressLegacyProjectRediscovery(renamed.rootPath, renamed.instance);
   const insideDefaultRoot = workspaceDir !== null && path.resolve(workspaceDir).startsWith(`${path.resolve(deps.defaultProjectsRoot)}${path.sep}`);
   if (workspaceDir && (insideDefaultRoot || fs.existsSync(path.join(workspaceDir, PROJECT_FILE)))) suppressLegacyProjectRediscovery(workspaceDir);
   return { id, deleted: false };
