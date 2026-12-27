@@ -129,17 +129,18 @@ function redRounds(runs, { since, mainRuns, redsOf, onlyMainMerged }) {
   return rounds
 }
 
-/** 每一轮在云端红了哪几条：注解带标题的写标题（哪条测试、哪道门岗），没有就写红的那一步。 */
-function readReds(runs, ask) {
+/** 每一轮在云端红了哪几条：注解带标题的写标题（哪条测试、哪道门岗）和它的原话，没有就写红的那一步。 */
+export function readReds(runs, ask) {
   const query = `{nodes(ids:${JSON.stringify(runs.map((run) => run.suite))}){... on CheckSuite{id
     checkRuns(first:30,filterBy:{checkType:LATEST,conclusions:[FAILURE,TIMED_OUT]}){nodes{name
-      steps(first:60){nodes{name conclusion}} annotations(first:50){nodes{title annotationLevel}}}}}}}`
+      steps(first:60){nodes{name conclusion}} annotations(first:50){nodes{title annotationLevel path message}}}}}}}`
   const suites = ask(['api', 'graphql', '-f', `query=${query}`]).data.nodes
   return new Map(suites.map((suite) => [suite.id, suite.checkRuns.nodes.filter((job) => job.name !== SUMMARY_JOB).flatMap((job) => {
-    const titles = job.annotations.nodes.filter((note) => note.annotationLevel === 'FAILURE' && note.title).map((note) => note.title)
+    const notes = new Map(job.annotations.nodes.filter((note) => note.annotationLevel === 'FAILURE' && note.title).map((note) => [note.title, note]))
+    const titles = [...notes.keys()]
     const steps = job.steps.nodes.filter((step) => step.conclusion === 'FAILURE').map((step) => step.name)
     // 红的步骤不止一个时，把步骤名也带上：有的步骤红了不报标题。
-    return [...new Set(titles.length && steps.length < 2 ? titles : [...titles, ...steps])].map((what) => ({ job: job.name, what }))
+    return [...new Set(titles.length && steps.length < 2 ? titles : [...titles, ...steps])].map((what) => ({ job: job.name, what, path: notes.get(what)?.path, message: notes.get(what)?.message ?? '' }))
   })]))
 }
 

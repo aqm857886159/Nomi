@@ -14,7 +14,7 @@ export const BUILD_CHAIN_SCRIPTS = ['scripts/build-tailwind.mjs', 'scripts/build
 
 /** 构建会读到的源码范围：src、electron（不含测试文件）与构建链的配置 / 脚本。 */
 export function isBuildSourceFile(rel) {
-  if (/\.(test|spec)\.[cm]?[jt]sx?$|(^|\/)(__tests__|__fixtures__|fixtures)\//.test(rel)) return false
+  if (/\.(test|spec|testkit)\.[cm]?[jt]sx?$|(^|\/)(__tests__|__fixtures__|fixtures|testSupport)\//.test(rel)) return false
   if (/^(src|electron)\/.+\.[cm]?[jt]sx?$/.test(rel)) return true
   return /^(vite\.config\.ts|tailwind\.config\.ts|postcss\.config\.js)$/.test(rel) || BUILD_CHAIN_SCRIPTS.includes(rel)
 }
