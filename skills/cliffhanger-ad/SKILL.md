@@ -111,7 +111,7 @@ license: AGPL-3.0-only
 
 ## 三、自己查一遍
 
-先读 `pre-shoot-check` 那一份（`skill://pre-shoot-check/SKILL.md`），一条一条查。里头「问了就要答」那条，这种拍法故意不马上答，只查中间有没有人再提起。
+先读 `pre-shoot-check` 那一份（`skill://pre-shoot-check/SKILL.md`），一条一条查。里头「问了就答」那条，这种拍法故意不马上答，先讲产品也是故意的，只查中间有没有人再提起、有没有讲两遍。
 
 再查自己这几条，不过就改：
 

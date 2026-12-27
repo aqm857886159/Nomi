@@ -391,6 +391,8 @@ describe("search_library capability transport adapter", () => {
     ["当正片拍", "content-first-ad"],
     ["最后才亮牌子", "content-first-ad"],
     ["检查广告稿子", "pre-shoot-check"],
+    ["剧情前后接不上", "pre-shoot-check"],
+    ["这份稿子能不能拍", "pre-shoot-check"],
     ["产品宣传片", "brand-promo"],
     ["产品视频", "brand-promo"],
   ])("ranks the right ad skill first for %s", async (query, expected) => {
