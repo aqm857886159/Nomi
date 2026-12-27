@@ -129,7 +129,8 @@ describe("priceFromSnapshot (pure)", () => {
       defaultTier: "std", unitRates: { std: 1, sound: 2, pro: 3, ...tiers } } } }));
     expect(quote({ "std-audio": 5, "std-sound": 4 })).toMatchObject({ kind: "rough", usd: 5 });
     expect(quote({ "std-sound": 4 })).toMatchObject({ kind: "rough", usd: 4 });
-    expect(quote({}, "pro")).toMatchObject({ kind: "rough", usd: 3 });
+    // 表里有声音档但当前档位（pro）未列对应声音价时，拒报而不是按无声价 3 低报。
+    expect(quote({}, "pro")).toMatchObject({ kind: "unknown", reason: "not-listed" });
   });
   it.each([
     ["gpt-image-2-official", 0.00488], ["minimax-h3-image", 0.024], ["minimax-h3-image-highspeed", 0.04],

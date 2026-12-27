@@ -7,6 +7,19 @@ import i18n from '../../i18n'
 import { useSpendConfirmStore } from '../generationCanvas/spend/spendConfirm'
 import { spendModelLine, type SpendCardModelPayload } from './spendCardModelLine'
 
+/** 试跑请求脚本时，脚本又要下一单。是他自己点的试跑，不是助手，所以不写「AI 助手想…」。 */
+export async function confirmScriptTrialSpend(info: SpendCardModelPayload): Promise<{ confirmed: boolean }> {
+  const ok = await useSpendConfirmStore.getState().requestConfirm({
+    kind: 'generation',
+    source: 'user',
+    title: i18n.t('runtime.modelTrial.scriptOrderTitle'),
+    message: i18n.t('runtime.modelTrial.scriptOrderMessage'),
+    confirmLabel: i18n.t('runtime.modelTrial.scriptOrderConfirm'),
+    details: [{ label: i18n.t('runtime.capability.model'), value: spendModelLine(info.vendor, info.modelKey) }],
+  })
+  return { confirmed: Boolean(ok) }
+}
+
 export async function confirmUncertainPriorTrialSpend(info: SpendCardModelPayload): Promise<{ confirmed: boolean }> {
   const ok = await useSpendConfirmStore.getState().requestConfirm({
     kind: 'generation',

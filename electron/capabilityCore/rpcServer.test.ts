@@ -53,7 +53,7 @@ let spendReply: { confirmed?: boolean } = { confirmed: true };
 let planReply: { confirmed?: boolean } = { confirmed: true };
 let rendererOps: string[] = [];
 let documentReply: { applied: true; revision: number; contentHash: string } = { applied: true, revision: 7, contentHash: "document-hash" };
-// 捕获最后一次 runTask 请求,断言 grantId 是否随请求下传(=付费确认是否真路由+铸令牌)。
+// 最后一次 runTask 收到的请求；没走付费确认的那些例子里它该一直是空的。
 let lastRunTaskReq: { extras?: Record<string, unknown> } | null = null;
 
 vi.mock("electron", () => ({

@@ -11,6 +11,10 @@ import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from 
 
 const etaBridge = vi.hoisted(() => ({ generationEtaStats: vi.fn() }))
 
+vi.mock('../runner/approvedCanvasRequest', async importOriginal => ({
+  ...await importOriginal<typeof import('../runner/approvedCanvasRequest')>(),
+  ...(await import('../runner/approvedCanvasRequestTestUtils')).approvalsForTest,
+}))
 vi.mock('../../../desktop/bridge', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../desktop/bridge')>()),
   getDesktopBridge: () => ({ events: etaBridge }),

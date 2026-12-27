@@ -36,7 +36,7 @@ export function readAgentApprovalPolicy(): ProjectAgentApprovalPolicy {
 
 /**
  * 写口同样只有一个：用户在 Agent 面板切档 → 渲染层沿**已有的** lane composer IPC 把新档位推进
- * 主进程（`laneDesktopRuntime.updatePolicy` / `configure`）→ 那里落盘。不新增设置界面、不新增 IPC。
+ * 主进程（`laneDesktopRuntime.updatePolicy`，只有这一处写）→ 那里落盘；发消息那一下带来的旧档位不写。不新增设置界面、不新增 IPC。
  */
 export function writeAgentApprovalPolicy(value: unknown): ProjectAgentApprovalPolicy {
   const next = normalizeAgentApprovalPolicySettings(value);
