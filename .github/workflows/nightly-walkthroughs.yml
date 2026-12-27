@@ -337,6 +337,22 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  baseline-leftovers:
+    name: List baseline rows that can be removed
+    if: ${{ !inputs.walks && !inputs.perf }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup-env
+        with:
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # 只报不拦：哪些存量清单里有现状已经没有的行，写进本次运行的摘要。清掉用同一条命令加 --fix。
+      - run: node scripts/report-shrunk-baselines.mjs
+
   report:
     name: Summarize nightly walkthroughs
     if: ${{ always() && !inputs.walks && !inputs.perf }}
