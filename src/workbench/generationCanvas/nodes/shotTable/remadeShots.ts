@@ -1,8 +1,10 @@
 // 「照这条片子拍的新片」在拆解表里长什么样：哪几个画布节点是照着它的哪几镜写的。
 // 新的一镜就是画布上那个节点，这里只把它们按新片次序排到原片旁边，不另存一份——节点改了、删了、撤销回来，表跟着变。
 import { canDropShot, isDroppedShot, shotLearnedFrom } from '../../../../../electron/shared/canvas/remake'
-import { isShotStillNode } from '../../../../../electron/shared/visualAnchorKind'
+import { readShotTable } from '../../../../../electron/shared/canvas/shotTable'
+import { isShotStillNode, visualAnchorKindOf } from '../../../../../electron/shared/visualAnchorKind'
 import { mentionAsFileName, projectPromptForDisplay } from '../../../../../electron/shared/storyboard/promptMentions'
+import { materializationOperationOf } from '../../agent/materializationStamp'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../../model/generationCanvasTypes'
 import { carriedReferences, shotsLeftWithoutReferences, type CarriedReference } from '../../model/referenceInputSlots'
 import { isPaintedReference } from '../../spend/filmCost'
@@ -40,6 +42,23 @@ export type RemadeShot = Readonly<{
 }>
 
 const NONE: readonly RemadeShot[] = []
+
+/**
+ * 「照这条片子拍」这趟流程自己加到画布上的卡：照着拆的每一镜，和同一份方案里给它们画的人、物、静帧。
+ * 它们在拆解表里每一镜旁边都列着，画布不用再指一次路。
+ * 方案是先画人、后写镜：镜还没写下来那一会儿，画布上有拆好的片子，这几张人物卡就先算这一趟的。
+ */
+export function remakeFlowNodeIds(nodes: readonly GenerationCanvasNode[]): ReadonlySet<string> {
+  const plans = new Map<string, GenerationCanvasNode[]>()
+  for (const node of nodes) {
+    const plan = materializationOperationOf(node)
+    if (plan) plans.set(plan, [...(plans.get(plan) ?? []), node])
+  }
+  const filmTaken = nodes.some((node) => node.kind === 'shot_table' && Boolean(readShotTable(node.meta)?.rows.length))
+  const mine = [...plans.values()].filter((cards) => cards.some((card) => shotLearnedFrom(card.meta))
+    || (filmTaken && cards.every((card) => visualAnchorKindOf(card) !== null || isShotStillNode(card))))
+  return new Set(mine.flat().map((card) => card.id))
+}
 
 export function selectRemadeShots(
   tableNodeId: string,
