@@ -1,0 +1,27 @@
+{
+  "name": "库无匹配时的一键重置动作（同时清空搜索与筛选条件）",
+  "subject": "library.filter-reset",
+  "lifecycle": "live-interaction",
+  "authority_kind": "gateway",
+  "trust_domain": "renderer",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "src/workbench/library/LibraryDiscoveryToolbar.tsx",
+    "symbol": "LibraryFilterReset"
+  },
+  "write_api": [
+    {
+      "path": "src/workbench/library/LibraryDiscoveryToolbar.tsx",
+      "symbol": "LibraryFilterReset"
+    }
+  ],
+  "forbidden_derivations": [],
+  "allowed_consumers": [
+    "src/workbench/promptLibrary/PromptLibraryPanel.tsx",
+    "src/workbench/skillLibrary/SkillLibraryPanel.tsx",
+    "src/workbench/library/WorkflowLibraryContent.tsx"
+  ],
+  "since": "2026-12-26",
+  "notes": "合同 docs/fixes/2026-12-26-library-filter-recovery.root-cause.json：提示词库、技能库与流程库无匹配时，必须经唯一共享写口 LibraryFilterReset 同时清空搜索词并恢复全部筛选条件。"
+}

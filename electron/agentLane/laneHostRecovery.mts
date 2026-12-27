@@ -45,6 +45,28 @@ export interface LiveLaneOperation {
   lastAssistant?: AssistantMessage;
 }
 
+type RunningToolChange =
+  | Readonly<{ type: 'started'; toolCallId: string; toolName: string; args: unknown }>
+  | Readonly<{ type: 'tool_execution_update'; toolCallId: string; partialResult: unknown }>
+  | Readonly<{ type: 'tool_execution_end'; toolCallId: string }>;
+
+/** 正在跑的工具：放行后记上、报了进度就换那一句、跑完拿掉。返回面板要不要重画。 */
+export function trackRunningTool(operation: LiveLaneOperation | null, change: RunningToolChange): boolean {
+  if (!operation) return false;
+  const others = operation.runningTools.filter((tool) => tool.toolCallId !== change.toolCallId);
+  if (change.type === 'started') {
+    operation.runningTools = [...others, { toolCallId: change.toolCallId, toolName: change.toolName, args: change.args }];
+  } else if (change.type === 'tool_execution_end') {
+    operation.runningTools = others;
+  } else {
+    const block = (change.partialResult as { content?: readonly { type?: string; text?: string }[] } | undefined)?.content?.[0];
+    const note = block?.type === 'text' ? block.text : undefined;
+    if (!note) return false;
+    operation.runningTools = operation.runningTools.map((tool) => (tool.toolCallId === change.toolCallId ? { ...tool, note } : tool));
+  }
+  return true;
+}
+
 export function continuationTurnId(getEntry: LaneSession['getEntry'], fromTipId: string | null): string | null {
   const seen = new Set<string>();
   let id = fromTipId;

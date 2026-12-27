@@ -654,6 +654,26 @@ describe('runCatalogGenerationTask — 轮询硬超时抛 RecoverableTimeoutErro
       taskId: 'up-task-9', vendor: 'asyncv', taskKind: 'text_to_video', modelKey: 'vid',
     })
   })
+
+  it('stops at hardTimeoutMs without firing any query at or after the deadline when sleep crosses deadline', async () => {
+    const { isRecoverableTimeoutError } = await import('./recoverableTimeout')
+    const fetchTaskResult = vi.fn(async () => ({
+      vendor: 'asyncv',
+      result: { id: 'up-task-10', kind: 'text_to_video' as const, status: 'queued' as const, assets: [], raw: {} },
+    }))
+    const pending = runCatalogGenerationTask(videoNode, {
+      projectTarget: TEST_TARGET,
+      runTask: async (_v, req) => ({ id: 'up-task-10', kind: req.kind, status: 'queued' as const, assets: [], raw: {} }),
+      fetchTaskResult,
+      pollIntervalMs: 5000,
+      pollRandom: () => 0.5,
+      pollTimeoutMs: 2000,
+    }).catch((e) => e)
+    await vi.advanceTimersByTimeAsync(2000)
+    const error = await pending
+    expect(isRecoverableTimeoutError(error)).toBe(true)
+    expect(fetchTaskResult).not.toHaveBeenCalled()
+  })
 })
 
 describe('runCatalogGenerationTask — confirmed local cancellation wins over polling', () => {

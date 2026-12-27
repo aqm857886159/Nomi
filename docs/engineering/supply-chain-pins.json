@@ -8,7 +8,7 @@
       "sourceFile": "electron/shared/localSpeech/localSpeechAssets.ts",
       "pinnedVersion": "0.0.10",
       "upstreamReleasesUrl": "https://github.com/OpenWhispr/whisper.cpp/releases",
-      "whyNotLatest": "上游 whisper.cpp 每天出 bNNNN 构建，**升一版就可能静默改变转写输出**（解码器阈值、VAD 默认值、分段规则都在动），而我们这边的 diff 是空的——「同一条视频，昨天和今天出的字不一样」这种回归没人查得出来。近邻项目 OpenWhispr 的 scripts/download-whisper-cpp.js 顶注踩的正是这条。升版不是改个常量：要按 docs/plan/2026-09-17-local-transcription.md 的表格用同一批真素材重测 CER 与接缝，数字没退再换。",
+      "whyNotLatest": "上游 whisper.cpp 每天出 bNNNN 构建，**升一版就可能静默改变转写输出**（解码器阈值、分段规则都在动），而我们这边的 diff 是空的——「同一条视频，昨天和今天出的字不一样」这种回归没人查得出来。近邻项目 OpenWhispr 的 scripts/download-whisper-cpp.js 顶注踩的正是这条。升版不是改个常量：要按 docs/plan/2026-09-17-local-transcription.md 的表格用同一批真素材重测 CER 与接缝，数字没退再换。",
       "pinnedAt": "2026-09-17",
       "lastReviewed": "2026-12-15",
       "upstreamSeen": "上游 OpenWhispr/whisper.cpp 最新 0.0.12（2026-12-07），中间有 0.0.11（2026-10-21）；两版 release notes 只有 Linux CUDA 要求说明的改动；compare 0.0.10...0.0.12 共 17 个提交，全是 Linux CUDA 打包、CI 构建修复、缺失头文件补全、Windows 二进制签名，没有引擎 / 解码改动，上游 ggml-org/whisper.cpp 无已发布安全公告，无安全修复；pin 的 0.0.10（2026-09-02）三个平台 zip 的 HEAD 均 200。结论：保持——升版要用同一批真素材重测 CER 与接缝，本次不升。",
@@ -26,19 +26,6 @@
       "lastReviewed": "2026-12-15",
       "upstreamSeen": "HuggingFace ggerganov/whisper.cpp main 最新仍是钉住的 5359861c（2024-10-29），之后无新提交；权重文件 HEAD 200。结论：保持。",
       "reviewBy": "2027-03-05"
-    },
-    {
-      "id": "whisper-vad-silero",
-      "what": "本地转写的语音活动检测模型（HuggingFace ggml-org/whisper-vad 的 ggml-silero-v5.1.2.bin，885 KB）",
-      "sourceFile": "electron/shared/localSpeech/localSpeechAssets.ts",
-      "pinnedVersion": "9ffd54a1e1ee413ddf265af9913beaf518d1639b",
-      "upstreamReleasesUrl": "https://huggingface.co/ggml-org/whisper-vad/commits/main",
-      "whyNotLatest": "和权重同理：钉 commit 不钉 resolve/main。这条更该钉死的理由是**它直接决定转写内容**——2026-09-18 拿片头有 54 秒静音的 NASA 真素材实测：没有 VAD 时引擎在静音上幻听 \"Thank you.\" 并复读 26 段、把随后约 72 秒真人讲话一起吞掉，语言探测也采在静音上（置信 0.385）；开 VAD 后幻听 0 段、首句回到 54.56 秒、置信 1.000。换模型或改它的阈值 = 换转写输出，要按 docs/plan/2026-09-17-local-transcription.md 的表格用同一批真素材重测。",
-      "pinnedAt": "2026-09-18",
-      "lastReviewed": "2026-12-15",
-      "upstreamSeen": "HuggingFace ggml-org/whisper-vad main 最新仍是钉住的 9ffd54a1（2025-11-17），之后无新提交；模型文件 HEAD 200。结论：保持。",
-      "reviewBy": "2027-03-26",
-      "openQuestion": "同仓另有 ggml-silero-v6.2.0.bin（同为 885 KB）。2026-09-18 拿 NASA 那条两个都实测，幻听段数 / 首句位置 / 语言置信三项完全一致，取 whisper.cpp 官方下载脚本与文档列在前面的 v5.1.2。上游哪天给出 v6 的实测优势再换，换法同样是重测不是改常量。"
     },
     {
       "id": "depth-anything-v2-small",

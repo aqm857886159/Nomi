@@ -18,6 +18,10 @@ import {
   MODEL_THINKING_LEVELS,
   THINKING_LEVELS,
 } from '@earendil-works/pi-ai/providers/model-schema'
+import {
+  resolveProductionDefaultAssistants,
+  validateDefaultAssistantEvidence,
+} from './check-default-assistant-completeness.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 export const OWNER_MAP_REL = 'electron/catalog/piOwnerMap.json'
@@ -174,6 +178,8 @@ export function resolveTextModelFact(
     }
   }
 
+  const defaultEvidence = validateDefaultAssistantEvidence(modelKey, entry, { thinkingLevels })
+  if (defaultEvidence.errors.length > 0) errors.push(...defaultEvidence.errors)
   if (errors.length > 0) return { fact: null, errors }
 
   const effectiveReasoning = normalizedOverride?.reasoning ?? Boolean(piRow.reasoning)
@@ -683,6 +689,17 @@ export async function generateModelFactsOutputs(root = repoRoot) {
     textFacts: facts,
   })
   const allErrors = [...errors, ...contextWindowErrors]
+  const defaultAssistants = await resolveProductionDefaultAssistants(root)
+  for (const target of defaultAssistants) {
+    const fact = facts[target.modelKey]
+    if (!fact || !isPositiveInteger(fact.contextWindow)) {
+      allErrors.push(`default assistant ${target.vendorKey}/${target.modelKey} (${target.role}): missing positive contextWindow in piOwnerMap.json / pi-ai`)
+    }
+    const cacheRead = target.tokenPricing?.cacheReadPerMTokUsd
+    if (typeof cacheRead !== 'number' || !Number.isFinite(cacheRead) || cacheRead < 0) {
+      allErrors.push(`default assistant ${target.vendorKey}/${target.modelKey} (${target.role}): missing tokenPricing.cacheReadPerMTokUsd`)
+    }
+  }
   if (allErrors.length > 0) {
     throw new Error(`Invalid model facts inputs:\n${allErrors.map((e) => `  - ${e}`).join('\n')}`)
   }

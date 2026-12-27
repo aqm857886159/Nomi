@@ -12,7 +12,8 @@ import type { GenerationRunOutcome, RunGenerationNodesBatchResult } from './gene
 import { persistActiveWorkbenchProjectNow } from '../../project/workbenchProjectSession'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { readCanvasScopeStamp } from '../store/canvasGuards'
-import { useWorkbenchStore } from '../../workbenchStore'
+import { reconcilePrimaryChange } from '../store/canvasTimelineBridge'
+import { getHistoryFlags } from '../events/canvasPatchHistory'
 import { useProductionCanvasLandingStore } from '../../production/productionCanvasLandingStore'
 import { isNodeGenerationOwnedByProduction } from '../../production/productionShotOwnership'
 import { directorPreviewSpendBlock, directorPreviewSpendBlockMessageKey } from '../nodes/director/model/directorPreviewState'
@@ -23,6 +24,7 @@ import { semanticCanvasNodeSnapshotFromGraph } from '../../../../electron/shared
 import { confirmGenerationResend, confirmGenerationSpend, generationSpendsCredits, spendConfirmationRequirement, generationNodeLedger, spendCostKind, describeGenerationCost, generationCostContextForNode, withGenerationEtaStats, type SpendInitiator } from '../spend/spendConfirm'
 import { generationNodeExecutor, type GenerationNodeExecutor } from './generationNodeExecutor'
 import { trackActiveCanvasRun } from './nodeSubmitInFlight'
+import { requiresResendConfirmation } from '../../../../electron/shared/generationFailureDetect'
 import { classifyGenerationError, isOpenGenerationRefusal } from '../../observability/classifyError'
 import { startWriting } from './textGenerationDocument'
 import { LocalTaskCancelledError, clearTaskCancel, isTaskCancelRequested, isLocalTaskCancelledError } from './localTaskControl'
@@ -38,6 +40,7 @@ import { recordNodeModelFailure, recordNodeModelSuccess } from './nodeModelHealt
 import {
   beginSingletonBatch,
   isEntryCancelled,
+  readQueueGate,
   useGenerationQueueStore,
   waitForQueueGate,
 } from './generationQueueStore'
@@ -127,6 +130,8 @@ type GenerationRunContext = {
   edges?: GenerationCanvasEdge[]
 }
 
+class QueueGateStoppedError extends Error {}
+
 // target 必填：运行属于哪个项目在提交那一刻就定死。
 export async function runGenerationNode(
   nodeId: string,
@@ -137,7 +142,14 @@ export async function runGenerationNode(
   const { target } = options
 
   // 读的是运行自己项目的图（在前台读 store，不在前台读盘），绝不读切换后新项目的图。
-  const initialState = await readRunGraph(target)
+  let initialState = await readRunGraph(target)
+  while (options.batchId) {
+    const gate = readQueueGate(options.batchId)
+    if (gate === 'stop' || isEntryCancelled(options.batchId, id)) throw new QueueGateStoppedError()
+    if (gate === 'go') break
+    if ((await waitForQueueGate(options.batchId)) === 'stop' || isEntryCancelled(options.batchId, id)) throw new QueueGateStoppedError()
+    initialState = await readRunGraph(target)
+  }
   const initialNode = initialState?.nodes.find((node) => node.id === id)
   if (!initialState || !initialNode) throw new Error('node not found')
   const sample = options.sampleFinal ? sampleByTaskId(initialNode, options.sampleFinal.draftTaskId) : null
@@ -250,6 +262,9 @@ export async function runGenerationNode(
     const deliveryFailure = await own.drained()
     if (deliveryFailure) throw deliveryFailure
     // 一次运行交回几张就落几张：每张都按这次的运行记录号投（同一个合并规则），按上游顺序，最后一张是最新的版本。
+    const prior = isRunTargetLoaded(target)
+      ? useGenerationCanvasStore.getState().nodes.find(node => node.id === id)
+      : undefined
     let landedInOpenProject = false
     for (const result of results) {
       landedInOpenProject = await deliverOwnOutcome({ kind: 'result', result, runId: run.id, ...(mediaDimensions ? { mediaDimensions } : {}) })
@@ -265,13 +280,24 @@ export async function runGenerationNode(
           .catch(() => undefined)
       }
     }
+    // 批量重生成也要走回填闸（与单发路径同款）：位置不变、clip 换新产物 URL；无引用时 no-op。
+    // 只有这张图就是当前图才对账（D7）：比它新的运行已经成功时，它只进了版本历史，时间轴不动。
+    const latest = results[results.length - 1]!
+    whenRunTargetLoaded(target, () => {
+      const live = useGenerationCanvasStore.getState()
+      const current = live.nodes.find(node => node.id === id)
+      if (current?.result?.id !== latest.id) return
+      if (reconcilePrimaryChange(id, latest, { generated: prior?.result, priorMeta: prior?.meta })) {
+        useGenerationCanvasStore.setState(getHistoryFlags())
+      }
+    })
     if (landedInOpenProject) recordNodeModelSuccess(run.attempt)
     // 写完了但原文动过、没换上：正文还是原来的，接着它的节点不该往下跑。
     if (writesText && (await readRunGraph(target))?.nodes.find((entry) => entry.id === id)?.runs?.find((entry) => entry.id === run.id)?.writing) throw new LocalTaskCancelledError(true)
     queue.markSettled(batchId, id, 'success')
     if (landedInOpenProject) await persistActiveWorkbenchProjectNow().catch((error) => logRendererWarn('generation-result-persist-failed', { nodeId: id }, error))
     // 返回这次最新的那张（成为当前图的就是它，时间轴据它对账）。
-    return results[results.length - 1]!
+    return latest
   } catch (caughtError: unknown) {
     const error = (await own.drained()) ?? caughtError
     runFailure = error
@@ -322,8 +348,11 @@ export async function runGenerationNode(
     // runs classifyGenerationError over it, and a plain string needs no persisted-shape migration.
     const settlement = readTaskSettlementErrorMeta(error)
     await deliverOwnOutcome({ kind: 'status', runId: run.id, status: 'error', error: rawMessage, ...settlement })
-    // 真执行失败 → 计入刹车（连续 3 个即暂停队列，防上游整体挂掉时把剩下的额度一路烧完）。
-    queue.markSettled(batchId, id, 'error', { error: rawMessage, countsTowardBrake: countsTowardGenerationBrake(kind) })
+    queue.markSettled(batchId, id, 'error', {
+      error: rawMessage,
+      countsTowardBrake: countsTowardGenerationBrake(kind),
+      pauseReason: kind === 'network' || kind === 'network-not-ready' ? 'network' : undefined,
+    })
     throw error
   } finally {
     releaseActiveRun()
@@ -382,28 +411,45 @@ export async function runGenerationNodesBatch(
   const skipped: RunGenerationNodesBatchResult['skipped'] = []
   let cursor = 0
 
+  const skipRemaining = () => {
+    while (cursor < queue.length) skipped.push({ nodeId: queue[cursor++]!, because: 'stopped' })
+  }
+
   async function worker(): Promise<void> {
     while (cursor < queue.length) {
-      // 闸一：批次被整体取消 → 跳出；被连续失败刹车暂停 → 在此挂起，等用户「继续」或「全部取消」。
+      // 闸一：批次被整体取消 → 跳出；因网络或连续失败暂停 → 在此挂起，等用户「继续」或「全部取消」。
       // 不传 batchId 时恒 'go'，退化回接队列前的行为。
-      if ((await waitForQueueGate(options.batchId)) === 'stop') {
-        while (cursor < queue.length) skipped.push({ nodeId: queue[cursor++]!, because: 'stopped' })
-        break
-      }
-      const nextIndex = cursor
-      cursor += 1
-      const nodeId = queue[nextIndex]
+      if ((await waitForQueueGate(options.batchId)) === 'stop') { skipRemaining(); break }
+      if (readQueueGate(options.batchId) !== 'go') continue
+      if (cursor >= queue.length) break
+      const nodeId = queue[cursor++]!
       // 闸二：这一个被单独取消了 → 直接跳过。**零 vendor 调用零扣费**，这就是「取消不产生费用」的兑现处。
       if (isEntryCancelled(options.batchId, nodeId)) { skipped.push({ nodeId, because: 'stopped' }); continue }
       try {
-        const node = (await readRunGraph(options.target))?.nodes.find(value => value.id === nodeId)
-        if (generationNodeLedger(node) && (await canvasOpenRuns({ projectId: options.target.projectId, nodeId })).length) {
-          skipped.push({ nodeId, because: 'already-running' })
-          if (options.batchId) useGenerationQueueStore.getState().markSettled(options.batchId, nodeId, 'cancelled', { countsTowardBrake: false })
-          const record = options.canvasRunRecordIds?.get(nodeId)
-          if (record) withdrawCanvasShots({ projectId: options.target.projectId, runRecordIds: [record], by: 'stopped' })
-          continue
+        let ready = false
+        let stopped = false
+        while (!ready) {
+          const node = (await readRunGraph(options.target))?.nodes.find(value => value.id === nodeId)
+          const openRuns = generationNodeLedger(node) ? await canvasOpenRuns({ projectId: options.target.projectId, nodeId }) : []
+          const gate = readQueueGate(options.batchId)
+          if (gate === 'stop') { skipped.push({ nodeId, because: 'stopped' }); skipRemaining(); stopped = true; break }
+          if (gate === 'pause') {
+            if ((await waitForQueueGate(options.batchId)) === 'stop') { skipped.push({ nodeId, because: 'stopped' }); skipRemaining(); stopped = true; break }
+            if (isEntryCancelled(options.batchId, nodeId)) { skipped.push({ nodeId, because: 'stopped' }); break }
+            continue
+          }
+          if (isEntryCancelled(options.batchId, nodeId)) { skipped.push({ nodeId, because: 'stopped' }); break }
+          if (openRuns.length) {
+            skipped.push({ nodeId, because: openRuns.some(run => run.reason === 'unretrieved') ? 'confirmation-required' : 'already-running' })
+            if (options.batchId) useGenerationQueueStore.getState().markSettled(options.batchId, nodeId, 'cancelled', { countsTowardBrake: false })
+            const record = options.canvasRunRecordIds?.get(nodeId)
+            if (record) withdrawCanvasShots({ projectId: options.target.projectId, runRecordIds: [record], by: 'stopped' })
+            break
+          }
+          ready = true
         }
+        if (stopped) break
+        if (!ready) continue
         const result = await runGenerationNode(nodeId, {
           assertAuthorCurrent: options.assertAuthorCurrent,
           assertApprovedInputs: options.assertApprovedInputs,
@@ -414,15 +460,19 @@ export async function runGenerationNodesBatch(
           ...(options.batchId ? { batchId: options.batchId } : {}),
         })
         successes.push({ nodeId, result })
-        // 批量重生成也要走回填闸（与单发路径同款）：位置不变、clip 换新产物 URL；无引用时 no-op。
-        // 只有这张图就是当前图才对账（D7）：比它新的运行已经成功时，它只进了版本历史，时间轴不动。
-        whenRunTargetLoaded(options.target, () => {
-          if (useGenerationCanvasStore.getState().nodes.find(node => node.id === nodeId)?.result?.id === result.id) useWorkbenchStore.getState().reconcileTimelineForUpdatedNodes(nodeId, result)
-        })
         options.onNodeResult?.({ ok: true, nodeId, result })
       } catch (error: unknown) {
+        if (error instanceof QueueGateStoppedError) {
+          skipped.push({ nodeId, because: 'stopped' })
+          if (readQueueGate(options.batchId) === 'stop') { skipRemaining(); break }
+          continue
+        }
         const normalizedError = error instanceof Error ? error : new Error(String(error))
-        if (isOpenGenerationRefusal(normalizedError.message)) { skipped.push({ nodeId, because: 'already-running' }); continue }
+        if (isOpenGenerationRefusal(normalizedError.message)) {
+          const confirmation = requiresResendConfirmation(normalizedError)
+          skipped.push({ nodeId, because: confirmation ? 'confirmation-required' : 'already-running' })
+          continue
+        }
         if (isLocalTaskCancelledError(error)) skipped.push({ nodeId, because: error.textKept ? 'text-kept' : 'stopped' })
         else failures.push({ nodeId, error: normalizedError })
         options.onNodeResult?.({ ok: false, nodeId, error: normalizedError })
@@ -511,7 +561,10 @@ export async function confirmAndRunNode(nodeId: string, opts: SingleNodeRunOptio
     // 高清原单是否可附着由 submit 按样片号决定。先按节点问 openRuns 会给同一笔在途单误弹重发卡。
     const checkNodeResend = !opts.sampleFinal && (resend || (!opts.rerun && generationNodeLedger(node)))
     const first: CanvasResendDecision = checkNodeResend ? await decideResend(Boolean(resend)) : { action: 'send' }
-    if (first.action === 'refuse') throw Object.assign(new Error('node_generation_in_flight'), { code: 'node_generation_in_flight' })
+    if (first.action === 'refuse') {
+      const message = first.reason ? `${first.code}: ${first.reason}` : first.code
+      throw Object.assign(new Error(message), { code: first.code, reason: first.reason })
+    }
     if (opts.prepareDependencies?.()) return 'nothing-to-run'
     let resendDecisionId: string | undefined
     const askToResend = async (decision: Extract<CanvasResendDecision, { action: 'ask' }>): Promise<GenerationRunOutcome | null> => {
@@ -582,7 +635,7 @@ export async function confirmAndRunNode(nodeId: string, opts: SingleNodeRunOptio
     }
     for (let attempt = 0; attempt < 2; attempt += 1) {
       try {
-        const result = await runGenerationNode(runId, {
+        await runGenerationNode(runId, {
           runRecordId: optimisticRunId,
           onAttemptOwned: () => {
             optimisticRunId = undefined
@@ -595,9 +648,6 @@ export async function confirmAndRunNode(nodeId: string, opts: SingleNodeRunOptio
           resendDecisionId,
           target: project.binding,
           ...(opts.sampleFinal ? { sampleFinal: opts.sampleFinal } : {}),
-        })
-        whenRunTargetLoaded(project.binding, () => {
-          if (useGenerationCanvasStore.getState().nodes.find(node => node.id === runId)?.result?.id === result.id) useWorkbenchStore.getState().reconcileTimelineForUpdatedNodes(runId, result)
         })
         break
       } catch (error) {

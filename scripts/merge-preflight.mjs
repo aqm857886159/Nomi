@@ -370,7 +370,7 @@ export function runPreflight(argv = process.argv.slice(2), exec = execGhReadSync
     : must('合并后依赖锁文件核验', () => mergedLockfileCheckVerdict({ git, baseSha, headSha, treeOid: sharedTreeOid }))
   const typecheckCheck = sharedMergeConflict !== null
     ? { ok: false, state: 'conflict', line: `✖ 合并树检查失败（base 与 PR 存在合并冲突，无法核对合并后全量类型检查）：${sharedMergeConflict}` }
-    : must('合并后全量类型检查核验', () => mergedTypecheckCheckVerdict({ git, baseSha, headSha, forkSha, treeOid: sharedTreeOid, checksGreen: checksVerdict.ok, root }))
+    : must('合并后全量类型检查核验', () => mergedTypecheckCheckVerdict({ git, baseSha, headSha, treeOid: sharedTreeOid, root }))
   const typecheckLine = typecheckCheck.line ?? (typecheckCheck.state === 'unchanged' ? `✅ 合并后类型检查快路径跳过（${typecheckCheck.reason}）` : null)
   const checkLines = [
     prBodyCheck.line,
