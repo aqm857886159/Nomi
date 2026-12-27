@@ -2,12 +2,10 @@ import type { TFunction } from 'i18next'
 import type { MutableRefObject } from 'react'
 import type { NodeChange, OnNodeDrag } from '@xyflow/react'
 import { toast } from '../../../ui/toast'
-import { useWorkbenchStore } from '../../workbenchStore'
-import { clientXToFrame } from '../../timeline/kernel/timelineGeometry'
-import { adoptGenerationNode } from '../../adoption/adoptGenerationNode'
-import { reportAdoptionOutcome } from '../../adoption/adoptionReceipt'
+import { carryOverTimeline, dropNodeOnTimeline, leaveTimeline, timelineUnder, type TimelineDrop } from '../../timeline/timelineDropIn'
+import { timelineIncomingOf } from '../../timeline/timelineDragPayload'
+import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
-import { findTimelineDropTarget } from '../nodes/nodeSizing'
 import { emitCanvasGesture } from '../events/canvasEventEmitter'
 import { withCanvasGestureContext } from '../events/canvasGestureContext'
 import { applyCanvasDragKernelPositionChanges, previewCanvasDragCopies, restoreCanvasDragKernelOwnership } from './canvasDragDraft'
@@ -101,6 +99,18 @@ type CanvasDragWritebackContext = {
   commitPersistedChange: ReturnType<typeof useGenerationCanvasStore.getState>['commitPersistedChange']
 }
 
+/** 画布上的卡片拖到了时间轴上面：亮出会落在哪。没在时间轴上面是 null；还没出片的放不了，没有 drop。 */
+export function carryNodeOverTimeline(event: CanvasDragWritebackContext['event'], nodeId: string): { node: GenerationCanvasNode; drop: TimelineDrop | null } | null {
+  const point = 'changedTouches' in event ? event.changedTouches[0] : event
+  const tracks = point ? timelineUnder(point) : null
+  const node = tracks && useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === nodeId)
+  const incoming = node ? timelineIncomingOf(node) : null
+  if (!tracks || !incoming) leaveTimeline()
+  if (!tracks || !node) return null
+  const { metaKey, ctrlKey } = event
+  return { node, drop: incoming && carryOverTimeline(tracks, { clientX: point.clientX, clientY: point.clientY, metaKey, ctrlKey }, incoming) }
+}
+
 export function commitCanvasNodeDragStop({
   event,
   draggedNode,
@@ -119,23 +129,14 @@ export function commitCanvasNodeDragStop({
     dragStartPositionsRef.current.clear()
     return
   }
-  const pointer = 'changedTouches' in event ? event.changedTouches[0] : event
-  const timelineDropTarget = pointer ? findTimelineDropTarget(pointer.clientX, pointer.clientY) : null
-  if (timelineDropTarget) {
-    const liveNode = useGenerationCanvasStore.getState().nodes.find((node) => node.id === draggedNode.id)
-    if (liveNode?.result?.url) {
-      const timeline = useWorkbenchStore.getState().timeline
-      const rect = timelineDropTarget.getBoundingClientRect()
-      const startFrame = clientXToFrame(pointer.clientX, rect.left, timeline.scale)
-      void adoptGenerationNode(liveNode, { placement: { kind: 'frame', startFrame } }).then((outcome) => {
-        reportAdoptionOutcome(outcome, { revealTimeline: false })
-      })
-      commitPersistedChange()
-      dragStartPositionsRef.current.clear()
-      return
-    }
-    toast(t('generationCommon.node.generateBeforeTimeline'), 'info')
+  const over = carryNodeOverTimeline(event, draggedNode.id)
+  if (over?.drop) {
+    void dropNodeOnTimeline(over.node, over.drop)
+    commitPersistedChange()
+    dragStartPositionsRef.current.clear()
+    return
   }
+  if (over) toast(t('generationCommon.node.generateBeforeTimeline'), 'info')
   const moved = draggedNodes.filter(node => {
     const start = dragStartPositionsRef.current.get(node.id)
     return start && (start.x !== node.position.x || start.y !== node.position.y)
@@ -214,6 +215,7 @@ export function cancelCanvasNodeDrag(input: {
   input.dragLeaseRef.current = null
   if (!input.draggingRef.current) return
   input.draggingRef.current = false
+  leaveTimeline()
   input.setNodeDragActive(false)
   input.dragStartPositionsRef.current.clear()
   input.duplicateDragIdsRef.current.clear()

@@ -396,7 +396,7 @@ export function AssetLibraryContent({
     const payloads = selectedForDrag.map((candidate, index) =>
       assetToDragPayload(candidate, index === 0 ? dragAnchor : undefined),
     )
-    startAssetLibraryDrag(event.dataTransfer, payloads, selectedForDrag[0])
+    startAssetLibraryDrag(event.dataTransfer, payloads)
   }, [present])
 
   // 落夹 / 删夹 handler 抽在 useAssetFolderInteractions（R9 防巨壳）。

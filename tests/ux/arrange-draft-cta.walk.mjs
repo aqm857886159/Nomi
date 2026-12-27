@@ -37,7 +37,7 @@ const readEmpty = (panel) => panel.evaluate((root) => {
     spills: inside.some((child) => child.cut || child.left < frame.left || child.right > frame.right || child.top < frame.top || child.bottom > frame.bottom) || Boolean(frame && frame.bottom > box(root).bottom + 1),
     rows: [...root.querySelectorAll('[data-testid="timeline-track"]')].map((row) => row.dataset.trackType).sort(),
     lit: [...root.querySelectorAll('[data-testid="timeline-track"]')].filter((row) => row.querySelector('[data-drop-valid="true"]')).map((row) => row.dataset.trackType),
-    landing: root.querySelector('[data-drag-over="true"]')?.innerText.trim() ?? '',
+    landing: root.querySelector('[data-timeline-outline="landing"]')?.innerText.trim() ?? '',
     ghost: Boolean(root.querySelector('.workbench-timeline__ghost-playhead')),
     clips: [...root.querySelectorAll('[data-testid="timeline-clip"]')].map((clip) => ({ id: clip.dataset.clipId, left: clip.getBoundingClientRect().left })).sort((a, b) => a.left - b.left),
     dead: [...root.querySelectorAll('[data-toolbar-item]')].filter((tool) => tool.disabled || tool.closest('[inert]')).map((tool) => tool.dataset.toolbarItem).join(' '),

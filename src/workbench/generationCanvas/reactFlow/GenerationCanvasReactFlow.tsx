@@ -67,7 +67,7 @@ import {
   type GenerationFlowEdge,
   type GenerationFlowNode,
 } from './generationCanvasReactFlowAdapter'
-import { beginCanvasNodeDrag, cancelCanvasNodeDrag, dispatchCanvasFlowNodesChange, endKernelNodeDrag, finishCanvasNodeDrag, keyboardMoveScope } from './canvasDragWriteback'
+import { beginCanvasNodeDrag, cancelCanvasNodeDrag, carryNodeOverTimeline, dispatchCanvasFlowNodesChange, endKernelNodeDrag, finishCanvasNodeDrag, keyboardMoveScope } from './canvasDragWriteback'
 import { NodeOutsideRowsViewport } from '../nodes/NodeLabelRow'
 import { GenerationFlowHandleMenuScope } from './generationFlowNodeContext'
 import { GenerationCanvasReactFlowOverlays } from './GenerationCanvasReactFlowOverlays'
@@ -464,9 +464,10 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: { readOnly?: boole
     })
   }, [cancelViewportAnimation, flowStore, readOnly, selectedGroup])
 
-  // 拖动中算「松手会发生什么」——进框/出框的反馈就在这里产生（只写本地预览，不碰 store）。
-  const handleNodeDrag: OnNodeDrag<GenerationFlowNode> = React.useCallback((_event, draggedNode, draggedNodes) => {
+  // 拖动中算「松手会发生什么」——进框/出框、放进时间轴的反馈都在这里产生（只写本地预览，不碰 store）。
+  const handleNodeDrag: OnNodeDrag<GenerationFlowNode> = React.useCallback((event, draggedNode, draggedNodes) => {
     if (readOnly || !draggingRef.current) return
+    carryNodeOverTimeline(event, draggedNode.id)
     frameMembership.handleNodeDrag((draggedNodes.length ? draggedNodes : [draggedNode])
       .filter(node => dragStartPositionsRef.current.has(node.id))
       .map((node) => ({ ...node, id: duplicateDragIdsRef.current.get(node.id) ?? node.id })))
