@@ -196,14 +196,35 @@ ${homeOnly}  document.querySelectorAll('dialog').forEach((dialog) => {
     })
   })
 
+  // 下载只走这一条路。Mac 安装包没有苹果签名，不照「第一次打开」那三步打不开，
+  // 所以开下的同时一定把三步留在眼前（data-started）；认不出芯片时先让人选。Windows 直接开下。
   const downloadDialog = document.querySelector('#download-dialog')
-  const showDownloadOptions = () => {
+  const needsFirstOpenSteps = (url) => url === downloadUrls.macArm64 || url === downloadUrls.macX64
+  const showDownloadDialog = (started) => {
     if (!downloadDialog || typeof downloadDialog.showModal !== 'function') return
-    downloadDialog.showModal()
+    downloadDialog.toggleAttribute('data-started', started)
+    // 开下之后三个版本收起来，只留一行「换一个版本」；还在选版本时摊开。
+    const versions = downloadDialog.querySelector('.download-switch')
+    if (versions) versions.open = !started
+    if (!downloadDialog.open) downloadDialog.showModal()
     document.body.classList.add('modal-open')
+    // 焦点放标题上：默认会落在 × 上，看着像让人关掉。
+    downloadDialog.querySelector('#download-title')?.focus()
   }
+  // Mac 上两个 Mac 版排前面，Windows 放最后（改的是元素顺序，Tab 顺序跟着走）。
+  if (/Mac/.test(navigator.platform || '')) {
+    const windowsOption = downloadDialog?.querySelector('[data-direct-download][href="' + downloadUrls.windowsX64 + '"]')
+    windowsOption?.parentElement.append(windowsOption)
+  }
+  const startDownload = (url) => {
+    if (!url) return showDownloadDialog(false)
+    if (needsFirstOpenSteps(url)) showDownloadDialog(true)
+    location.href = url
+  }
+  downloadDialog?.addEventListener('close', () => downloadDialog.removeAttribute('data-started'))
   downloadDialog?.querySelectorAll('[data-direct-download]').forEach((link) => link.addEventListener('click', () => {
-    downloadDialog.close()
+    if (needsFirstOpenSteps(link.getAttribute('href'))) showDownloadDialog(true)
+    else downloadDialog.close()
   }))
 
   const resolvePlatformDownload = async () => {
@@ -223,9 +244,7 @@ ${homeOnly}  document.querySelectorAll('dialog').forEach((dialog) => {
   }
   document.querySelectorAll('[data-download-nomi]').forEach((link) => link.addEventListener('click', async (event) => {
     event.preventDefault()
-    const request = await resolvePlatformDownload()
-    if (request.url) location.href = request.url
-    else showDownloadOptions()
+    startDownload((await resolvePlatformDownload()).url)
   }))
   void resolvePlatformDownload().then((request) => {
     applyPlatformDownload(request.url)
@@ -233,8 +252,7 @@ ${homeOnly}  document.querySelectorAll('dialog').forEach((dialog) => {
     const cleanUrl = new URL(location.href)
     for (const key of ['download', 'source', 'platform', 'arch']) cleanUrl.searchParams.delete(key)
     history.replaceState(null, '', cleanUrl.pathname + cleanUrl.search + cleanUrl.hash)
-    if (request.url) location.href = request.url
-    else showDownloadOptions()
+    startDownload(request.url)
   })
 })()`
 }

@@ -25,10 +25,6 @@ function makeSession(dir: string) {
       customEntries.push({ customType, data: data ?? null });
       return `c-${customEntries.length - 1}`;
     },
-    appendDetachedCustomEntry: async (customType: string, data?: JsonValue) => {
-      customEntries.push({ customType, data: data ?? null });
-      return `c-${customEntries.length - 1}`;
-    },
   } as unknown as LaneSession;
   return { session, customEntries };
 }
