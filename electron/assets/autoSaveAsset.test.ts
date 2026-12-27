@@ -48,6 +48,16 @@ describe("autoSaveAssetToDisk", () => {
     expect(fs.readdirSync(dir).sort()).toEqual(["镜头-1.png", "镜头-2.png", "镜头.png"]);
   });
 
+  it("一次出四张同名的图、同时存 → 四个文件，内容各是各的，文件夹里原来那张没动", async () => {
+    fs.writeFileSync(path.join(dir, "镜头.png"), "原来的");
+    mocks.fetchAssetBytes.mockImplementation(async (url: string) => Buffer.from(url));
+    const urls = [1, 2, 3, 4].map((n) => `https://x.com/${n}.png`);
+    const saved = await Promise.all(urls.map((url) => autoSaveAssetToDisk(url, "镜头")));
+    expect(saved.map((outcome) => outcome.ok && fs.readFileSync(outcome.path, "utf8"))).toEqual(urls);
+    expect(fs.readdirSync(dir).sort()).toEqual(["镜头-1.png", "镜头-2.png", "镜头-3.png", "镜头-4.png", "镜头.png"]);
+    expect(fs.readFileSync(path.join(dir, "镜头.png"), "utf8")).toBe("原来的");
+  });
+
   it.each([
     ["关着", () => ({ enabled: false, dir })],
     ["开着但还没选文件夹", () => ({ enabled: true, dir: "" })],
