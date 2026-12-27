@@ -133,6 +133,7 @@ type LibraryState = Readonly<{ assets: AssetRef[]; loading: boolean; partial: bo
 
 let libraryState: LibraryState = { assets: [], loading: true, partial: false, fresh: false }
 let libraryGeneration = 0
+let libraryResetEpoch = 0
 let libraryInflight: Promise<AssetRef[]> | null = null
 let stopWatchingAssetWrites: (() => void) | null = null
 const libraryListeners = new Set<() => void>()
@@ -198,13 +199,15 @@ export function loadAllProjectAssets(): Promise<AssetRef[]> {
   if (libraryInflight) return libraryInflight
   watchAssetWrites()
   const generation = ++libraryGeneration
-  const isCurrent = () => generation === libraryGeneration
+  const resetEpoch = libraryResetEpoch
+  const isCurrent = () => generation === libraryGeneration && resetEpoch === libraryResetEpoch
   if (!libraryState.loading) publish({ ...libraryState, loading: true })
   const inflight: Promise<AssetRef[]> = scanAllProjectAssets(isCurrent).then(
     (scanned) => scanned,
     () => ({ assets: [] as AssetRef[], partial: true }),
   ).then(({ assets, partial }) => {
     if (libraryInflight === inflight) libraryInflight = null
+    if (resetEpoch !== libraryResetEpoch) return []
     if (!isCurrent()) return loadAllProjectAssets()
     publish({ assets, loading: false, partial, fresh: true })
     return assets
@@ -247,6 +250,7 @@ export function seedAllProjectAssetsForTests(assets: AssetRef[]): void {
 
 /** 仅供单测：回到「进程刚起、什么都没载」。 */
 export function resetAllProjectAssetsForTest(): void {
+  libraryResetEpoch += 1
   libraryGeneration += 1
   libraryInflight = null
   stopWatchingAssetWrites?.()
