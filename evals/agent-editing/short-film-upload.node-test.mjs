@@ -47,11 +47,11 @@ test('offline upload: unproved real price, media, redirects, edited model and mi
   assert.throws(() => client.post(req(1, 'text')), /Rejected/)
 })
 
-test('offline upload: byte identity, split SSE first chunk before terminal, one hold per POST, same two-turn reader', async () => {
+test('offline upload: byte identity, split SSE first chunk before terminal, one hold per POST, opening and both background edits', async () => {
   for (const arm of ['photo', 'text']) {
     const { calls, client } = setup(arm)
     const events = [], entries = [], lengths = []
-    for (const turn of [1, 2]) {
+    for (const turn of [1, 2, 3]) {
       const sent = Date.now()
       const request = req(turn, arm)
       lengths.push(request.bytes.byteLength)
@@ -82,11 +82,11 @@ test('offline upload: byte identity, split SSE first chunk before terminal, one 
     const result = client.read({ events, transcript: { entries, sessionId: 'synthetic', bytes: 'fixture\n' } })
     assert.equal(result.mode, 'rehearsal')
     assert.deepEqual(result.posts.map(r => r.requestBytes), lengths)
-    assert.deepEqual(result.posts.map(r => r.imageBytes), arm === 'photo' ? [2, 2] : [0, 0])
+    assert.deepEqual(result.posts.map(r => r.imageBytes), arm === 'photo' ? [2, 2, 2] : [0, 0, 0])
     assert.equal(result.all.cacheHitRatio, 0)
     assert.equal(result.all.billedUsd, null)
     assert.doesNotMatch(JSON.stringify(result), /AQI=|护手霜|requestBody/)
-    assert.deepEqual(calls.map(c => c[0]), ['reserve', 'settle', 'reserve', 'settle'])
+    assert.deepEqual(calls.map(c => c[0]), ['reserve', 'settle', 'reserve', 'settle', 'reserve', 'settle'])
     assert.throws(() => client.read({}), /already read/)
   }
 })

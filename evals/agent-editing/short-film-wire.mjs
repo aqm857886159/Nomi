@@ -1,9 +1,9 @@
 // A new, entirely synthetic exchange for each fixture POST. No endpoint,
 // caller-supplied tariff, credentials or network callback.
 import { randomUUID } from 'node:crypto'
-import { parentPort, Worker, workerData } from 'node:worker_threads'
+import { Worker } from 'node:worker_threads'
 import { calculateCost } from '@earendil-works/pi-ai/models'
-import { completeReport, createShortFilmCap, readBalancePair } from './short-film-cap.mjs'
+import { completeReport, createShortFilmCap } from './short-film-cap.mjs'
 import { defaultModel, digest, middle, photoPrompts, priceOf, prompts } from './short-film-metrics.mjs'
 import { openPhotoUpload } from './short-film-upload.mjs'
 
@@ -99,34 +99,10 @@ async function runTrial(cap, n, arm, fixture, progress) {
   } finally { io.stop() }
 }
 
-// readBalancePair uses the host's timers. Give only this synthetic pair a
-// private clock. No caller timers, environment variables or samples enter it.
-if (parentPort && workerData?.type === 'short-film-balance') {
-  const { mock } = await import('node:test')
-  const fetchedAt = []
-  let now = 1
-  mock.method(performance, 'now', () => now)
-  mock.method(globalThis, 'setTimeout', (resume, ms) => {
-    now += ms
-    queueMicrotask(resume)
-  })
-  try {
-    const pair = await readBalancePair(() => {
-      const second = fetchedAt.length === 1
-      const at = now - (second ? workerData.secondReadAgeMs : 0)
-      fetchedAt.push(at)
-      return { unlimited: false, remainUsd: second ? 2.4 : 2.1, fetchedAt: at }
-    })
-    parentPort.postMessage({ synthetic: true, fetchedAt, ...pair })
-  } catch (error) {
-    parentPort.postMessage({ code: error.message === 'stale_balance' ? 'stale_balance' : 'missing_balance' })
-  } finally { mock.restoreAll() }
-}
-
 function syntheticBalance(secondReadAgeMs) {
   return new Promise((resolve, reject) => {
     if (!Number.isSafeInteger(secondReadAgeMs) || secondReadAgeMs < 0) throw Error('missing_balance')
-    const worker = new Worker(new URL(import.meta.url), {
+    const worker = new Worker(new URL('./short-film-balance.mjs', import.meta.url), {
       workerData: { type: 'short-film-balance', secondReadAgeMs }, env: {}, execArgv: [],
     })
     let result

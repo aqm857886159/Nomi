@@ -1,15 +1,20 @@
 import { createHash } from 'node:crypto'
 import { setTimeout as pause } from 'node:timers/promises'
 import { require as load } from 'tsx/cjs/api'
+import { resolveProductionDefaultAssistants } from '../../scripts/check-default-assistant-completeness.mjs'
 import { budget, quote, reserve } from './budget.mjs'
 import { median } from './summary.mjs'
 
 // pi 1.10 ships the same implementation used by /usage, but doesn't re-export it.
 // Resolve from the installed entry. Failing to load it must fail the measurement.
 const { computeCacheWaste } = await import(new URL('./core/cache-stats.js', import.meta.resolve('@earendil-works/pi-coding-agent')))
-const { APIMART_FRESH_AUTO_TEXT_PRIORITY, APIMART_TEXT_MODELS } = load('../../electron/catalog/apimartTexts.ts', import.meta.url)
-export const defaultModel = Object.keys(APIMART_FRESH_AUTO_TEXT_PRIORITY)
-  .sort((a, b) => APIMART_FRESH_AUTO_TEXT_PRIORITY[b] - APIMART_FRESH_AUTO_TEXT_PRIORITY[a])[0]
+const { APIMART_TEXT_MODELS } = load('../../electron/catalog/apimartTexts.ts', import.meta.url)
+// Use the same in-memory fresh catalog and candidate ranking as the desktop default check.
+// It never opens a user catalog. Upgraded installations can have a different default.
+const defaults = await resolveProductionDefaultAssistants()
+const fresh = defaults.find(target => target.role.split('+').includes('fresh-install'))
+if (fresh?.vendorKey !== 'apimart' || !fresh.modelKey) throw Error('No supported fresh-install assistant for rehearsal')
+export const defaultModel = fresh.modelKey
 export const digest = data => createHash('sha256').update(data).digest('hex')
 
 export function priceOf(modelKey) {
@@ -29,6 +34,7 @@ export const prompts = [
 export const photoPrompts = Object.freeze([
   '给护手霜换成清晨浴室大理石台面背景，旁边放一小束干花，保留瓶子和字。',
   '背景的干花减到两三枝，光暖一点，其他都别动。',
+  '再把背景换成浅木色洗手台，保留刚才的暖光和干花，瓶子和字别改。',
 ])
 
 // Compare decoded prompt fields in order. Only the outer message sequence can grow.
@@ -129,7 +135,7 @@ export const photoSample = run => sample(run, photoPrompts)
 
 function sample(run, script = prompts) {
   const { turns } = run
-  if (turns.length !== script.length) throw Error(script === prompts ? 'Expected three separate turns' : 'Expected two photo turns')
+  if (turns.length !== script.length) throw Error(script === prompts ? 'Expected three separate turns' : 'Expected the opening photo task and both background edits')
   const breaks = [], entries = [], waste = [], rows = [], posts = []
   const protocol = turns[0].requests?.[0]?.protocol
   const prices = { getModel: () => ({ cost: priceOf(defaultModel) }) }

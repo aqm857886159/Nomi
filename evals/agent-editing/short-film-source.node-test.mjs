@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { cleanupTestTemp, makeTempDir } from '../../scripts/_test-temp.mjs'
 import * as capture from './short-film-capture.mjs'
+import { meterRehearsal } from './short-film-wire.mjs'
 import * as film from './short-film.mjs'
 import { defaultModel, prompts } from './short-film-metrics.mjs'
 import * as metrics from './short-film-metrics.mjs'
@@ -170,11 +171,30 @@ test('integrity of a local private export', async t => {
         rows => rows.push({ id: 'trace', type: 'custom', customType: 'nomi.ui.trace', data }), () => assert.throws(read, /trace/)))
     }
     const trials = capture.captureFilm(root)
-    await t.test('record relative POST timings and cost provenance only', () => {
+    await t.test('report the current checkout with three offline short-film trials', async t => {
       const report = film.summarizeFilm(trials)
-      assert.deepEqual(report.samples[0].posts[3], { turn: 3, kind: 'compaction', startedMs: 50, endedMs: 170, costSource: 'pi' })
+      const { usage } = fs.readFileSync(path.join(dir, session), 'utf8').trim().split('\n')
+        .map(line => JSON.parse(line)).find(row => row.type === 'compaction')
+      assert.deepEqual(report.samples[0].posts[3], {
+        turn: 3, kind: 'compaction', startedMs: 50, endedMs: 170, sentOffsetMs: 4000, prefixChanged: true,
+        promptTokens: usage.input + usage.cacheRead + usage.cacheWrite, cacheRead: 0, cacheHitRatio: 0,
+        usageUsd: usage.cost.total, costSource: 'pi',
+      })
       assert.equal(report.samples[0].protocol, 'gemini')
       assert.match(report.samples[0].thinking, /^[0-9a-f]{64}$/)
+      // Reuse the three projects already replayed through the editing kernel.
+      const current = await meterRehearsal('short-film', report, trials)
+      assert.equal(current.model, defaultModel)
+      assert.equal(current.budget.status, 'complete')
+      assert.equal(current.samples.length, 3)
+      assert.equal(current.medians.all.billedUsd, null)
+      const { firstTextMs, wallMs, requests, usageUsd, cacheHitRatio, waste } = current.medians.all
+      t.diagnostic(JSON.stringify({
+        task: current.task, revision: current.revision, model: current.model, mode: current.mode,
+        synthetic: current.synthetic, trials: current.samples.length, billedUsd: null,
+        medians: { firstTextMs, wallMs, requests, usageUsd, cacheHitRatio, waste },
+        prefixChanges: current.samples.map(sample => sample.breaks.length),
+      }))
     })
     await t.test('different protocols cannot share the same median', () => {
       const other = structuredClone(trials)

@@ -12,7 +12,7 @@ function fixture(n) {
   const turns = prompts.map((prompt, i) => {
     const cut = i ? 30 : 0
     const clips = [0, 1, 2].map(j => ({
-      sourceNodeId: 'clip-' + j, frameCount: 150, offsetStartFrame: 0, offsetEndFrame: j === 1 ? cut : 0,
+      id: 'v-' + j, sourceNodeId: 'clip-' + j, frameCount: 150, offsetStartFrame: 0, offsetEndFrame: j === 1 ? cut : 0,
       startFrame: j * 150 - (j === 2 ? cut : 0), endFrame: (j + 1) * 150 - (j ? cut : 0),
     }))
     const textClips = [
@@ -69,7 +69,7 @@ test('one batch for the film, a separate continuation with the exact opening his
   assert.equal(compareShortFilmReports(result, mid).label, '不可比')
 })
 
-test('synthetic photo and control carry distinct evidence, no raw content or invented charge', async () => {
+test('synthetic photo and control carry distinct evidence, no raw content or invented charge', async t => {
   const photo = await film.rehearseSeries('phone-photo')
   const control = await film.rehearseSeries('photo-control')
   checkBalance(photo)
@@ -79,14 +79,26 @@ test('synthetic photo and control carry distinct evidence, no raw content or inv
   assert.equal(photo.budget.status, 'complete')
   assert.equal(photo.budget.billedUsd, null)
   assert.equal(photo.medians.all.billedUsd, null)
-  assert.equal(photo.medians.turns.length, 2)
+  for (const report of [photo, control]) {
+    assert.equal(report.medians.turns.length, 3)
+    assert.equal(report.medians.edits.requests, 2)
+    for (const sample of report.samples) assert.deepEqual(sample.posts.map(p => p.turn), [1, 2, 3])
+  }
   assert.equal(photo.samples.length, 3)
   assert.equal(photo.samples[0].posts[0].openingImageBytes, 4_000_000)
   assert.ok(photo.samples[0].posts[0].requestBytes > 5_333_336)
-  assert.ok(photo.samples.every(s => s.posts.at(-1).sameOpeningImage === true))
+  assert.ok(photo.samples.every(s => s.posts.slice(1).every(p => p.sameOpeningImage === true)))
   assert.ok(control.samples.every(s => s.posts.every(p => p.imageBytes === 0)))
   assert.equal(compareShortFilmReports(photo, control).label, '不可比')
   assert.doesNotMatch(JSON.stringify(photo), /inlineData|浴室|requestBody|base64|PRIVATE|faster/)
+
+  for (const { revision, model, mode, synthetic, task, arm, medians, samples } of [photo, control]) {
+    t.diagnostic(JSON.stringify({
+      task, arm, revision, model, mode, synthetic, trials: samples.length, billedUsd: null,
+      firstTextMs: medians.all.firstTextMs, cacheHitRatio: medians.all.cacheHitRatio,
+      requestBytes: samples.map(sample => sample.posts.map(post => post.requestBytes)),
+    }))
+  }
 
   const other = structuredClone(photo)
   other.revision = 'b'.repeat(40)
@@ -96,6 +108,7 @@ test('synthetic photo and control carry distinct evidence, no raw content or inv
   })
   assert.equal(compareShortFilmReports(photo, other).label, '可比')
   for (const change of [
+    r => { r.promptDigests.pop() },
     r => { delete r.source }, r => { delete r.via }, r => { r.model = 'old' },
     r => { r.samples[0].via = 'fetch' }, r => { r.samples[1].posts[1].sameOpeningImage = false },
     r => { r.samples[0].posts[0].cacheRead = null }, r => { r.samples[2].posts[0].seq = 1 },
@@ -194,7 +207,7 @@ test('batch stale second observation rejects the three-run result without droppi
     { secondReadAgeMs: 1 }), 3, null, 'balance')
   assert.equal(report.failure.code, 'stale_balance')
   assert.equal(report.budget.status, 'complete')
-  assert.equal(report.budget.reservedMicroUsd, 6)
+  assert.equal(report.budget.reservedMicroUsd, 9)
   assert.ok(!report.balance)
 })
 

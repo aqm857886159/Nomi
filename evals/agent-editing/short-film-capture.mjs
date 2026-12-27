@@ -193,7 +193,7 @@ function photoUpload(body, row, arm, first, opening) {
       const direct = count(part)
       if (part.functionResponse?.parts) for (const child of partsOf(part.functionResponse)) count(child)
       if (!direct) continue
-      if (text.includes(photoPrompts[1])) throw Error('Unexpected attached image in follow-up')
+      if (photoPrompts.some((prompt, i) => i > 0 && text.includes(prompt))) throw Error('Unexpected attached image in follow-up')
       if (!text.includes(photoPrompts[0])) continue
       if (openingData || arm === 'text') throw Error('Wrong number of opening photos')
       openingData = direct.data
@@ -206,10 +206,12 @@ function photoUpload(body, row, arm, first, opening) {
     sameOpeningImage: arm === 'text' || first ? null : openingData !== null && openingData === opening } }
 }
 
+const validPhotoTurn = turn => Number.isInteger(turn) && turn >= 1 && turn <= photoPrompts.length
+
 export function photoTrial({ arm, events, wire, transcript }) {
   const via = transportOf(wire)
   if (!['photo', 'text'].includes(arm) || !via || !wire.length) throw Error('Missing photo arm or transport')
-  if ([...events, ...wire].some(r => ![1, 2].includes(r.turn))) throw Error('Unassigned photo turn')
+  if ([...events, ...wire].some(r => !validPhotoTurn(r.turn))) throw Error('Unassigned photo turn')
   for (const [i, row] of wire.entries()) {
     if (row.kind !== undefined || row.bodySource !== 'raw-utf8' || row.redacted !== false || row.truncated !== false ||
         typeof row.requestBody !== 'string' || !row.requestBody.isWellFormed() || row.protocol !== 'gemini') throw Error('Need complete original Gemini wire')
@@ -357,7 +359,7 @@ export function watchPanel(panel, selectors) {
 // A pending card may outlive the turn timeout. Preserve the observed events
 // without pretending it went idle or clicking a confirmation.
 export async function observePhotoTurn(win, turn) {
-  if (![1, 2].includes(turn)) throw Error('Unexpected photo turn')
+  if (!validPhotoTurn(turn)) throw Error('Unexpected photo turn')
   const handle = await panelHandle(win, true)
   return async () => {
     try {

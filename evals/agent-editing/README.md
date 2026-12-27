@@ -59,6 +59,10 @@ Use three or more **fresh copies of the same isolated project**, each with an em
 
 ### Offline metering rehearsals
 
+The full Node suite automatically discovers the short-film tests. Its test output includes a synthetic short-film receipt for this checkout and separate photo and control observations. For a focused assistant change, run the same offline tests with `node --test evals/agent-editing/short-film*.node-test.mjs`. Look for the checkout revision, model, three trials and `synthetic: true`. These timings and estimates exercise the measurement code. They cannot establish a change in real latency, cache behavior or spending.
+
+The fresh-install assistant is resolved by the production seed and candidate selector. If it changes, collect a new series. A pair recorded on the previous default is rejected even when both files name the same old model. If the new default has no tested offline transport, adapt the fixture before running it. The existing-install default can differ and needs its own evidence.
+
 Run one series per task. Each command starts three separate samples and prints JSON. Keep the original failures if the run stops.
 
 ```sh
@@ -69,7 +73,7 @@ node evals/agent-editing/short-film.mjs --rehearse photo-control
 node evals/agent-editing/short-film.mjs --compare first.json --compare second.json
 ```
 
-The full cut starts from an empty timeline. The mid-chat task starts at the same first cut and history for each sample. The last pair uses two follow-ups with and without synthetic image bytes. It exercises upload accounting, not image quality or a real editor. Compare like tasks only, using distinct revisions and matching model settings. Do not fill in missing fields or compare a failed sample.
+The full cut starts from an empty timeline. The mid-chat task starts at the same first cut and history for each sample. The photo task carries 4,000,000 synthetic bytes on the opening request. It asks for two further background changes in the same conversation without attaching another file. The control uses the same three messages without the image. Both exercise upload accounting. The older two-message samples cannot be used in this comparison. Compare like tasks only, using distinct revisions and matching model settings. Do not fill in missing fields or compare a failed sample.
 
 The in-memory transport reserves a maximum before each simulated send, including continuations and compaction. The caps are USD 0.30 per sample and USD 0.90 per series. The two balance observations are one minute apart on a simulated clock. No real balance, latency or spend is measured. A quoted price, an estimate or a balance change cannot bound a live request. These commands do not authorize live trials or enforce caps for any other runner.
 

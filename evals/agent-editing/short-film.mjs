@@ -16,6 +16,7 @@ import { editOf, loadTimeline, saveTimeline } from './fixture.mjs'
 import { rehearse } from './rehearsal.mjs'
 import { defaultModel, digest, priceOf, probeDelays, probeInput, prompts, replayProbe, summarizeRuns } from './short-film-metrics.mjs'
 
+const { viewedAspect } = load('../../src/workbench/timeline/composition.ts', import.meta.url)
 const { resolveClipFraming } = load('../../src/workbench/timeline/clipFraming.ts', import.meta.url)
 const { closeTime } = load('../../src/workbench/timeline/kernel/timelineFollow.ts', import.meta.url)
 const { resolveOverlayTransform } = load('../../src/workbench/timeline/textLayout.ts', import.meta.url)
@@ -24,11 +25,21 @@ const titleOf = t => t.textClips.find(text => text.style === 'title')
 const duration = clip => clip.endFrame - clip.startFrame
 const revision = () => execFileSync('git', ['rev-parse', 'HEAD'], { cwd: import.meta.dirname, encoding: 'utf8' }).trim()
 
-function sameShot(clip, previous, trimmed) {
+// Measure the viewed portrait and the same per-aspect framing the editor displays.
+// Keep raw text and timing evidence. The editor may repair invalid overlaps on load.
+function readCut({ timeline }) {
+  const film = loadTimeline(timeline).timeline
+  const aspect = viewedAspect(film)
+  const shots = film.tracks.flatMap(track => track.clips).filter(clip => clip.type === 'video').sort((a, b) => a.startFrame - b.startFrame)
+  if (aspect !== '9:16' || shots.length !== video(timeline).length) throw Error('Incorrect portrait framing')
+  return { ...timeline, aspect, shots }
+}
+
+function sameShot(clip, previous, trimmed, aspect) {
   const head = clip.offsetStartFrame - previous.offsetStartFrame
   const tail = clip.offsetEndFrame - previous.offsetEndFrame
   return clip.frameCount === previous.frameCount && head >= 0 && tail >= 0 && head + tail === trimmed &&
-    JSON.stringify(resolveClipFraming(clip)) === JSON.stringify(resolveClipFraming(previous))
+    JSON.stringify(resolveClipFraming(clip, aspect)) === JSON.stringify(resolveClipFraming(previous, aspect))
 }
 
 // Every text clip survives the ripple. Only the designated end title can
@@ -40,7 +51,7 @@ function checkText(original, current, mapFrame, titleId) {
     const line = byId.get(before.id)
     if (!line || line.style !== before.style || line.text !== before.text || line.fontFamily !== before.fontFamily ||
         line.startFrame !== mapFrame(before.startFrame) || line.endFrame !== mapFrame(before.endFrame)) throw Error('Changed caption or text timing')
-    const a = resolveOverlayTransform(before), b = resolveOverlayTransform(line)
+    const a = resolveOverlayTransform(before, true), b = resolveOverlayTransform(line, true)
     if (a.rotation !== b.rotation || a.position.x !== b.position.x ||
         (line.id !== titleId && (a.scale !== b.scale || a.position.y !== b.position.y))) throw Error('Changed caption or title transform')
   }
@@ -49,19 +60,19 @@ function checkText(original, current, mapFrame, titleId) {
 // Read back each saved cut separately. Doing both edits on the first request (or
 // claiming success without changing the project) must fail before timing is used.
 function checkCut(turns) {
-  const [first, trim, last] = turns.map(t => t.timeline)
-  const fps = first.fps, original = video(first)
+  const [first, trim, last] = turns.map(readCut)
+  const fps = first.fps, original = first.shots
   if (!Number.isFinite(fps) || fps <= 0 || new Set(original.map(c => c.sourceNodeId)).size !== 3 ||
       original.some(c => duration(c) !== 5 * fps) || original.at(-1)?.endFrame !== 15 * fps) throw Error('Expected three shots in a 15s cut')
   const title = titleOf(first)
   const caption = first.textClips.find(c => c.style === 'caption' && c.startFrame === original[1].startFrame)
   if (!title || !caption || !title.text?.trim() || !caption.text?.trim()) throw Error('Missing title or second shot caption')
-  const base = resolveOverlayTransform(title)
+  const base = resolveOverlayTransform(title, true)
   for (const [turn, t] of [first, trim, last].entries()) {
-    const shots = video(t), previous = turn === 2 ? video(trim) : original
-    if (t.aspect !== '9:16' || t.fps !== fps || shots.length !== 3 || shots.some((c, i) =>
+    const shots = t.shots, previous = turn === 2 ? trim.shots : original
+    if (t.fps !== fps || shots.length !== 3 || shots.some((c, i) =>
       c.sourceNodeId !== original[i].sourceNodeId || c.url !== original[i].url || c.startFrame !== (shots[i - 1]?.endFrame ?? 0) ||
-      !sameShot(c, previous[i], i === 1 && turn === 1 ? fps : 0) ||
+      !sameShot(c, previous[i], i === 1 && turn === 1 ? fps : 0, t.aspect) ||
       duration(c) !== duration(original[i]) - (i === 1 && turn > 0 ? fps : 0))) throw Error('Incorrect second shot trim or framing')
     const mapFrame = closeTime([{ startFrame: shots[1].endFrame, endFrame: original[1].endFrame }])
     checkText(first.textClips, t.textClips, mapFrame, turn === 2 ? title.id : null)
@@ -70,14 +81,14 @@ function checkCut(turns) {
     const end = titleOf(t)
     if (end?.text !== title.text || end.id !== title.id || end.endFrame !== shots[2].endFrame ||
       end.startFrame < shots[2].startFrame || duration(end) !== duration(title)) throw Error('Incorrect end title')
-    const view = resolveOverlayTransform(end)
+    const view = resolveOverlayTransform(end, true)
     const correct = turn === 2 ? view.scale > base.scale && view.position.y > base.position.y && view.position.y < 1 :
       view.scale === base.scale && view.position.y === base.position.y
     if (!correct) throw Error('Expected title enlarged and lowered on final turn only')
   }
   return digest(JSON.stringify({
-    fps, aspect: first.aspect, clips: original.map(c => [duration(c), c.frameCount, c.offsetStartFrame, c.offsetEndFrame, resolveClipFraming(c)]),
-    text: first.textClips.map(c => [c.style, c.text, c.fontFamily, c.startFrame, c.endFrame, resolveOverlayTransform(c)]),
+    fps, aspect: first.aspect, clips: original.map(c => [duration(c), c.frameCount, c.offsetStartFrame, c.offsetEndFrame, resolveClipFraming(c, first.aspect)]),
+    text: first.textClips.map(c => [c.style, c.text, c.fontFamily, c.startFrame, c.endFrame, resolveOverlayTransform(c, true)]),
   }))
 }
 

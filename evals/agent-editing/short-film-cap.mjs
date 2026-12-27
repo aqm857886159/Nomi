@@ -106,34 +106,7 @@ export function createShortFilmCap({ provider, modelKey, protocol, via }) {
   return Object.freeze({ startTrial, snapshot })
 }
 
-// The existing Mac reader returns remainUsd directly. A host with a full
-// snapshot must also supply a fresh timestamp. Never log its URL or errors.
-async function observation(read) {
-  try {
-    const result = await read()
-    if (nonNegative(result)) return { usd: result }
-    if (result?.unlimited === false && nonNegative(result.remainUsd) && positive(result.fetchedAt)) {
-      return { usd: result.remainUsd, at: result.fetchedAt }
-    }
-  } catch {
-    throw Error('missing_balance')
-  }
-  throw Error('missing_balance')
-}
-
-export async function readBalancePair(read) {
-  const first = await observation(read)
-  const start = performance.now()
-  let elapsedMs = 0
-  while (elapsedMs < 60_000) {
-    await new Promise(resolve => setTimeout(resolve, Math.ceil(60_000 - elapsedMs)))
-    elapsedMs = performance.now() - start
-  }
-  const second = await observation(read)
-  if ((first.at === undefined) !== (second.at === undefined) ||
-      (first.at !== undefined && second.at - first.at < 60_000)) throw Error('stale_balance')
-  return Object.freeze({ firstUsd: first.usd, secondUsd: second.usd, elapsedMs, billedUsd: null })
-}
+export { readBalancePair } from './short-film-balance.mjs'
 
 const fingerprint = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value)
 const list = (rows, valid) => Array.isArray(rows) && rows.length > 0 && Array.from(rows).every(valid)
@@ -286,6 +259,7 @@ export function compareShortFilmReports(a, b) {
   if (!a || !b) return no('missing_data')
   if (a.task !== b.task || a.arm !== b.arm) return no('different_task')
   if (a.model !== b.model) return no('different_model')
+  if (a.model && a.model !== defaultModel) return no('default_model_changed')
   if (!completeReport(a) || !completeReport(b)) return no('missing_data')
   if (a.revision === b.revision) return no('same_build')
   if (a.startingCut !== b.startingCut || a.historyDigest !== b.historyDigest ||

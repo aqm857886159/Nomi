@@ -242,7 +242,7 @@ test('comparison rejects missing receipts and contradictory individual measureme
   reject('photo-control', (_, s) => { s.posts[0].imageBytes = 2 })
   const old = [report(7, 'short-film'), report(8, 'short-film')]
   for (const r of old) r.model = r.budget.model = 'old'
-  if (compareShortFilmReports(...old).comparable) accepted.push('old model on both sides')
+  assert.deepEqual(compareShortFilmReports(...old), { comparable: false, label: '不可比', reason: 'default_model_changed' })
   assert.deepEqual(accepted, [])
 })
 

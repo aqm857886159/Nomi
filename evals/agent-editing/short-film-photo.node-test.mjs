@@ -1,16 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { JSDOM } from 'jsdom'
-import { defaultModel } from './short-film-metrics.mjs'
+import { defaultModel, photoPrompts } from './short-film-metrics.mjs'
 import * as capture from './short-film-capture.mjs'
 
 // Only synthetic bytes. No account, network, files from a walk, or real photo.
-const p = ['给护手霜换成清晨浴室大理石台面背景，旁边放一小束干花，保留瓶子和字。', '背景的干花减到两三枝，光暖一点，其他都别动。']
 const image = data => ({ inlineData: { mimeType: 'image/jpeg', data } })
 function fixture(arm = 'photo') {
   const events = [], wire = [], entries = []
   const contents = []
-  for (const [i, prompt] of p.entries()) {
+  for (const [i, prompt] of photoPrompts.entries()) {
     const turn = i + 1, sent = turn * 1000
     entries.push({ type: 'message', message: { role: 'user', content: prompt } })
     contents.push({ role: 'user', parts: [{ text: prompt }, ...(!i && arm === 'photo' ? [image('AQI=')] : [])] })
@@ -45,14 +44,14 @@ test('photo: raw UTF-8, original and tool images, raw weighted cache, no secret 
   assert.equal(result.mode, 'rehearsal')
   assert.equal(result.posts[0].requestBytes, Buffer.byteLength(input.wire[0].requestBody))
   assert.ok(result.posts[0].requestBytes > input.wire[0].requestBody.length)
-  assert.deepEqual(result.posts.map(x => [x.imageBytes, x.openingImageBytes, x.cacheHitRatio]), [[2, 2, 0], [3, 2, 2 / 3], [3, 2, 0]])
-  assert.deepEqual(result.turns.map(x => [x.firstTextMs, x.firstCardMs]), [[60, 40], [60, 40]])
+  assert.deepEqual(result.posts.map(x => [x.imageBytes, x.openingImageBytes, x.cacheHitRatio]), [[2, 2, 0], [3, 2, 2 / 3], [3, 2, 0], [3, 2, 0]])
+  assert.deepEqual(result.turns.map(x => [x.firstTextMs, x.firstCardMs]), [[60, 40], [60, 40], [60, 40]])
   assert.equal(result.turns[0].cacheHitRatio, 0.5)
-  assert.equal(result.all.cacheHitRatio, 0.4)
+  assert.equal(result.all.cacheHitRatio, 200 / 600)
   assert.equal(result.all.billedUsd, null)
   assert.doesNotMatch(JSON.stringify(result), /PRIVATE|AQI=|护手霜/)
   const control = read(fixture('text'))
-  assert.deepEqual(control.posts.map(x => x.openingImageBytes), [0, 0, 0])
+  assert.deepEqual(control.posts.map(x => x.openingImageBytes), [0, 0, 0, 0])
   assert.equal(control.posts[1].imageBytes, 1)
 })
 test('photo: missing evidence stays unknown, equal size replacement is visible', () => {
@@ -88,6 +87,7 @@ test('photo: reject bad evidence at input', () => {
     a => { a.arm = 'text' }, a => alter(a.wire[0], rows => rows[0].parts.pop()),
     a => alter(a.wire[0], rows => rows[0].parts.push(image('Aw=='))),
     a => alter(a.wire[2], rows => rows.at(-1).parts.push(image('Ag=='))),
+    a => alter(a.wire.at(-1), rows => rows.at(-1).parts.push(image('Ag=='))),
     a => alter(a.wire[0], rows => { rows[0].parts[1] = image('AQI$') }),
     a => alter(a.wire[0], rows => { rows[0].parts[1] = { fileData: { fileUri: 'PRIVATE' } } }),
     a => { a.wire[0].kind = 'allowed-request' }, a => { a.wire[0].redacted = true },

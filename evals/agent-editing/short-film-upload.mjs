@@ -3,7 +3,7 @@
 // independent of images, cache, thinking and length. Never use it for fetch.
 import { classifyPaidRequest, recordChatResponse } from './chat.mjs'
 import { photoTrial } from './short-film-capture.mjs'
-import { defaultModel, prompts } from './short-film-metrics.mjs'
+import { defaultModel, photoPrompts, prompts } from './short-film-metrics.mjs'
 
 export function openPhotoUpload({ trial, provider, modelKey, protocol, via, arm }) {
   if (via !== 'rehearsal-vendor') throw Error('No proved upper bound for a real POST')
@@ -35,7 +35,7 @@ export function openPhotoUpload({ trial, provider, modelKey, protocol, via, arm 
     try {
       if (signal?.aborted || classifyPaidRequest(path, method, { modelKey })?.protocol !== protocol ||
           !path.endsWith('?alt=sse') || !(bytes instanceof Uint8Array) ||
-          !Number.isInteger(turn) || turn < 1 || turn > (arm === 'film' ? prompts.length : 2) || turn < (wire.at(-1)?.turn ?? 1) || (!wire.length && turn !== 1)) throw Error()
+          !Number.isInteger(turn) || turn < 1 || turn > (arm === 'film' ? prompts.length : photoPrompts.length) || turn < (wire.at(-1)?.turn ?? 1) || (!wire.length && turn !== 1)) throw Error()
       const fixtureBytes = Uint8Array.from(bytes)
       const requestBody = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(fixtureBytes)
       const body = JSON.parse(requestBody)
