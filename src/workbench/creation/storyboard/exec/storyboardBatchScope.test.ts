@@ -155,7 +155,8 @@ it('没取回结果的参考卡：用得上的说一次要先确认，用不上�
 it('一个能用的模型都没有：每一行灰着、不勾、写明为什么，也不算进卡上的价', async () => {
   const current = twoAnchors('Hero walks into the Castle')
   seed(current)
-  await runStoryboardBatch(context(current), rowsOf(current))
+  // 收起一张什么都发不出去的卡，不算他拒绝：助手听到的是「没有能跑的」。
+  await expect(runStoryboardBatch(context(current), rowsOf(current))).resolves.toBe('nothing-to-run')
   const rows = cards[0]?.planRows ?? []
   expect(rows.map(row => row.id)).toEqual(['anchor:hero', 'anchor:castle', 'shot:shot-1'])
   for (const row of rows) expect(row, row.id).toMatchObject({ checked: false, disabled: true, detail: expect.stringMatching(/\S/) })

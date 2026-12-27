@@ -382,7 +382,8 @@ async function confirmStoryboardBatch(ctx: RowActionContext, rows: readonly Stor
     },
     price: storyboardBatchPrice(new Map([...drafts].filter(([rowId]) => planRows.some((row) => row.id === rowId && !row.disabled)))),
   })
-  if (!ok) return null
+  // 一行都发不出去的卡只能收起来，不算他拒绝。
+  if (!ok) return count ? null : { rows: [], anchors: [], skipped, confirmations, drafts }
   const picked = new Set(settlePlanRows(planRows.map((row) => ({ ...row, checked: checked.has(row.id) }))).filter(planRowTicked).map((row) => row.id))
   return {
     skipped, confirmations, drafts,

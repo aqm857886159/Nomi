@@ -183,6 +183,17 @@ async function askOnCard({ project, options, stuck, waves, nodes, price, rows, o
   return confirmGenerationSpend(nodes, { ...card, message: [cost, unsendableNotice(stuck)].filter(Boolean).join('\n') })
 }
 
+/** 入队前最后剔一次：只留 `kept`；剔掉的、以及因此拦下「等上游」的，出价都收回。 */
+function keepAndWithdrawRest(plan: GenerationScopePlan, kept: ReadonlySet<string>, consents: CanvasConsents, projectId: string): GenerationScopePlan {
+  // 出价已开：「生成中」只读节点自己的状态（这一批刚开的出价会把节点标成归制作流程，按全量读会把自己剔掉）。
+  const next = narrowGenerationScope(plan, plan.members.filter(id => kept.has(id)), scopeFactsOf(useGenerationCanvasStore.getState(), { busy: 'status' }))
+  const running = new Set(next.waves.flat())
+  const removed = [...consentRecordIds(consents)].filter(([id]) => !running.has(id))
+  if (removed.length) withdrawCanvasShots({ projectId, runRecordIds: removed.map(([, record]) => record), by: 'stopped' })
+  for (const [id] of removed) consents.delete(id)
+  return next
+}
+
 /**
  * 用户直发批量（框选「生成 N 个」）：轻确认 + 卡上这一批开出价 + 跑。取消则零调用零扣费。
  * 一张批量卡 = 一份授权，盖住卡上列出的节点（发动机收敛第一刀第 3 步）：点了确认，主进程为其中的每一个媒体节点
@@ -251,8 +262,7 @@ export async function confirmAndRunPlan(
   const payable = ids.filter((id) => !stuck.has(id))
   const ok = !asks || !payable.length || await askOnCard({
     project, options, stuck, waves: executionPlan.waves,
-    nodes: deferred ? deferred.draftNodes : payable.map((id) => nodesById.get(id)),
-    price: deferred ? deferred.price : quotesOf(payable),
+    ...(deferred ? { nodes: deferred.draftNodes, price: deferred.price } : { nodes: payable.map((id) => nodesById.get(id)), price: quotesOf(payable) }),
     rows: itemized?.rows.filter(row => !row.id || row.disabled || quotedIds.has(row.id)),
     onToggle: (id, checked) => { toggled = true; if (checked) checkedIds.add(id); else checkedIds.delete(id) },
   })
@@ -303,14 +313,8 @@ export async function confirmAndRunPlan(
   if (options.filterBeforeEnqueue) {
     const kept = new Set(options.filterBeforeEnqueue(ids))
     if (ids.some(id => !kept.has(id))) {
-      // 出价已开：「生成中」只读节点自己的状态（这一批刚开的出价会把节点标成归制作流程，按全量读会把自己剔掉）。
-      executionPlan = narrowGenerationScope(executionPlan, executionPlan.members.filter(id => kept.has(id)), scopeFactsOf(useGenerationCanvasStore.getState(), { busy: 'status' }))
+      executionPlan = keepAndWithdrawRest(executionPlan, kept, consents, project.binding.projectId)
       ids = executionPlan.waves.flat()
-      // 剔掉的、以及因此拦下「等上游」的，出价都收回。
-      const running = new Set(ids)
-      const removed = [...consentRecordIds(consents)].filter(([id]) => !running.has(id))
-      if (removed.length) withdrawCanvasShots({ projectId: project.binding.projectId, runRecordIds: removed.map(([, record]) => record), by: 'stopped' })
-      for (const [id] of removed) consents.delete(id)
     }
   }
   if (!ids.length) return 'nothing-to-run'
