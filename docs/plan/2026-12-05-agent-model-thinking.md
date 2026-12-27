@@ -1,5 +1,7 @@
 # 设计卡 · Agent 输入栏：推理档位并进模型钮（方案 A）+ 英文底栏模型钮截断
 
+> 📋 方案待拍板 · 状态由 docs-autosync 自动登记，作者请按实修改
+
 ```
 改动名：推理档位并进模型钮     线/负责人：claude/agent-model-thinking-merge     类别：[新界面]（新增 AgentPanelV4ModelTrigger.tsx；改交互）
 ```

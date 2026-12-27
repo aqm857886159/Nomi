@@ -1,5 +1,7 @@
 # 方向检查：`draft_shots` 参数冲突错用 `wrong_verb` 导致自指
 
+> 📋 方案待拍板 · 状态由 docs-autosync 自动登记，作者请按实修改
+
 **这一处的全图在哪**：表外（关联概念登记 `docs/engineering/concept-owners/agent-lane.tool-failure-boundary.json`）。
 
 ## 先查别人

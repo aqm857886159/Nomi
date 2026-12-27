@@ -1,5 +1,7 @@
 # 设计卡：打开「返回尾帧」，画布上真多出那张图
 
+> 📋 方案待拍板 · 状态由 docs-autosync 自动登记，作者请按实修改
+
 改动名：返回尾帧落卡　类别：[其他]（新增功能；不改扣钱、报价、权限、已有存盘字段）
 
 方向核对：`docs/engineering/direction-checks/2026-12-27-return-last-frame.md`
