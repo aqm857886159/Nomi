@@ -1,0 +1,289 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-26-video-scratch-ownership",
+  "problem_type": "素材转换误用原片目录与未知暂存的处置权",
+  "symptom": "修复旧片可能覆盖或删掉同名成片，打开项目或导入可能误扫普通文件和另一个进程的长任务。",
+  "direct_cause": "旧片修复把原片父目录传给转换器。换封装、重编码均可覆盖同名成片，成功和异常收尾又按路径删除。修复还会写邻接标记。两条清扫路径按前缀、PID 和年龄推断废弃。 暂存目录保留下来时，同名子项可能已经更换。正式副本侧车也可能指向后来损坏的文件。",
+  "class_root": "文件可读、位置相近、目录时间很早都不能证明此次操作曾分配它并已停止使用。 路径的连续存在既不能证明下次清理的还是上次那件文件，也不能证明待复用副本仍有原来登记的内容。",
+  "affected_population": [
+    "含旧片的项目、并行播放面和共享项目中的导入或生成任务"
+  ],
+  "scope_paths": [
+    "electron/assets/localFileImport.ts",
+    "electron/assets/videoImportNormalize.ts",
+    "electron/assets/scratchCleanup.ts"
+  ],
+  "entry_points": [
+    "播放守卫经 nomi:assets:ensure-playable 到 ensurePlayableAsset。旧标记和正式副本的查找先于转换。",
+    "普通导入 importVideo 处理原件快照，旧片修复直接读取原件。两路共用 normalizeToPlayableMp4。",
+    "导入和生成准备同步枚举，打开项目延后异步枚举。系统预览只走本次作用域释放。"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "归属由应用分配和收尾流程决定。沿用已有 FFmpeg，换封装及转码从允许覆盖改为拒绝覆盖，文件处置权仍由应用约束。",
+  "invariants": [
+    "旧片只作输入，不改写邻接成片或 .playable。两种转换只向独占暂存输出。可修复时应取得与原片对应、释放暂存后仍可解码的正式播放副本。",
+    "释放或重扫只清确属本次或确已废弃的自有内容。时间、前缀和 PID 均不能单独授权。清理失败不改写主结果。",
+    "复查比较原片、邻件和旧标记的字节、文件身份及修改时间，核两种转换的输出目录及正式副本解码。同步和异步清扫均须保留陌生件和活任务并回收可证废弃项。误写删、误停、遗漏可回收项或错交副本任一发生即重开。",
+    "释放被占用后再扫，已换入的同名普通文件必须保留，未被替换的废弃件仍可回收。复用正式播放副本须核对当前文件与登记的摘要，不能只看侧车、时间和非空。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/assets/scratchCleanup.ts",
+    "tests": [
+      "electron/assets/videoScratchOwnership.integration.test.ts",
+      "electron/assets/scratchCleanup.staging.test.ts",
+      "electron/assets/assetImportSharingViolation.test.ts"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-09",
+  "doors": [
+    {
+      "kind": "write",
+      "path": "electron/assets/assetPreview.ts",
+      "symbol": "withVideoImportScratchDir"
+    },
+    {
+      "kind": "write",
+      "path": "electron/assets/assetsIpc.ts",
+      "symbol": "ensurePlayableAsset"
+    },
+    {
+      "kind": "write",
+      "path": "electron/assets/generatedAssetStaging.ts",
+      "symbol": "removeScratchAfterUseSync"
+    },
+    {
+      "kind": "write",
+      "path": "electron/assets/generatedAssetStaging.ts",
+      "symbol": "reapAbandonedUploadStaging"
+    },
+    {
+      "kind": "write",
+      "path": "electron/assets/generatedAssetStaging.ts",
+      "symbol": "createUploadStagingDir"
+    },
+    {
+      "kind": "write",
+      "path": "electron/assets/generatedAssetStaging.ts",
+      "symbol": "removeScratchAfterUse"
+    },
+    {
+      "kind": "write",
+      "path": "electron/assets/localFileImport.ts",
+      "symbol": "createUploadStagingDir"
+    },
+    {
+      "kind": "write",
+      "path": "electron/assets/localFileImport.ts",
+      "symbol": "removeScratchAfterUse"
+    },
+    {
+      "kind": "write",
+      "path": "electron/assets/localFileImport.ts",
+      "symbol": "transcodeFileToPlayableMp4IfNeeded"
+    },
+    {
+      "kind": "write",
+      "path": "electron/assets/projectAssetStore.ts",
+      "symbol": "removeScratchAfterUseSync"
+    },
+    {
+      "kind": "write",
+      "path": "electron/assets/projectAssetStore.ts",
+      "symbol": "reapAbandonedUploadStaging"
+    },
+    {
+      "kind": "write",
+      "path": "electron/assets/projectAssetStore.ts",
+      "symbol": "createUploadStagingDirSync"
+    },
+    {
+      "kind": "write",
+      "path": "electron/assets/projectAssetStore.ts",
+      "symbol": "removeScratchAfterUse"
+    },
+    {
+      "kind": "write",
+      "path": "electron/assets/scratchCleanup.ts",
+      "symbol": "reclaim"
+    },
+    {
+      "kind": "write",
+      "path": "electron/assets/uploadContentStore.ts",
+      "symbol": "reapAbandonedUploadStaging"
+    },
+    {
+      "kind": "write",
+      "path": "electron/assets/uploadContentStore.ts",
+      "symbol": "withVideoImportScratchDir"
+    },
+    {
+      "kind": "write",
+      "path": "electron/assets/uploadContentStore.ts",
+      "symbol": "normalizeToPlayableMp4"
+    },
+    {
+      "kind": "write",
+      "path": "electron/assets/uploadContentStore.ts",
+      "symbol": "createUploadStagingDirSync"
+    },
+    {
+      "kind": "write",
+      "path": "electron/assets/uploadContentStore.ts",
+      "symbol": "removeScratchAfterUse"
+    },
+    {
+      "kind": "write",
+      "path": "electron/assets/videoImportNormalize.ts",
+      "symbol": "createPreviewScratchDir"
+    },
+    {
+      "kind": "write",
+      "path": "electron/assets/videoImportNormalize.ts",
+      "symbol": "createUploadStagingDir"
+    },
+    {
+      "kind": "write",
+      "path": "electron/assets/videoImportNormalize.ts",
+      "symbol": "removeScratchAfterUse"
+    },
+    {
+      "kind": "write",
+      "path": "electron/assets/videoImportNormalize.ts",
+      "symbol": "withVideoImportScratchDir"
+    },
+    {
+      "kind": "write",
+      "path": "electron/assets/videoImportNormalize.ts",
+      "symbol": "normalizeToPlayableMp4"
+    },
+    {
+      "kind": "write",
+      "path": "electron/assets/videoImportNormalize.ts",
+      "symbol": "assertVideoScratch"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/generationOutputMaterializer.ts",
+      "symbol": "createUploadStagingDir"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/generationOutputMaterializer.ts",
+      "symbol": "removeScratchAfterUse"
+    },
+    {
+      "kind": "write",
+      "path": "electron/projects/projectOpenRead.ts",
+      "symbol": "sweepAbandonedUploadStaging"
+    }
+  ],
+  "door_reduction": {
+    "before": 26,
+    "after": 28,
+    "why_not": "按同一组十份文件、十三个目标符号分别取图。普通导入要按原件成对入库，播放修复返回副本，预览只读临时帧。生成准备和项目打开分别同步或异步枚举，均经 reclaim 决定是否可检查，转换范围还要分开系统预览与项目暂存并核对所有权。"
+  },
+  "generality_proof": "普通导入和旧片修复都在 withVideoImportScratchDir 内处理副本。正常释放、共享占用重试和重扫都经 clean。目录凭据限本机同址同目录，已登记的重试保留首轮待删文件的身份。发布后再使用副本时，publishedPlayback 在原件关系匹配后核实际字节，损坏时重走同一修复流程。",
+  "shared_boundaries": [
+    {
+      "path": "electron/assets/videoImportNormalize.ts",
+      "symbol": "withVideoImportScratchDir",
+      "responsibility": "为普通导入和旧片修复分配项目同卷目录，给内存预览分配系统临时目录。作用域涵盖工作回调和释放，跟随同一在途登记。"
+    },
+    {
+      "path": "electron/assets/scratchCleanup.ts",
+      "symbol": "reclaim",
+      "responsibility": "同步导入与异步打开都由 reclaim 判断是否有资格检查项目暂存。自己的目录须有释放记录，异进程的须明确退出且留有匹配凭据。后续共用 clean 复核位置、目录身份、凭据及内容。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/assets/localFileImport.ts",
+      "entry_point": "ensurePlayableAsset",
+      "disposition": "enforced",
+      "evidence": "兼容读取旧 .playable。新侧车须匹配原件，复核副本实际摘要和散列前后身份。健康时不重转，损坏时通过已有独占暂存和 writeAsset 另建正式副本，不覆盖损坏文件。"
+    },
+    {
+      "path": "electron/assets/uploadContentStore.ts",
+      "entry_point": "importVideo",
+      "disposition": "enforced",
+      "evidence": "私有 source 快照和播放副本在同一分配内，经 commitUpload 发布。非取消的转换失败可按既有规则仅导入原件，旧片修复不借此返回成功。"
+    },
+    {
+      "path": "electron/projects/projectOpenRead.ts",
+      "entry_point": "readProjectForOpening",
+      "disposition": "enforced",
+      "evidence": "readProjectForOpening 经 sweepProjectLeftoversSoon 调度异步清扫。项目根和入选目录异步枚举，资格和最后处置与同步导入共用判据。"
+    },
+    {
+      "path": "electron/assets/generatedAssetStaging.ts",
+      "entry_point": "prepareOwned",
+      "disposition": "enforced",
+      "evidence": "准备生成素材前先经 reapAbandonedUploadStaging，再独占分配并写 content。这里只涉及暂存，不改变生成物验收或发布。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "任意既有同名邻件、跨进程导入或新一次打开项目均可触发，独立于媒体提供方。",
+    "same_class_scan": [
+      "door-map 核对 ensurePlayableAsset、normalizeToPlayableMp4、withVideoImportScratchDir 和同步异步分配释放。",
+      "git grep .nomi-upload- 追到 projectOpenRead、generatedAssetStaging、projectAssetStore 和 uploadContentStore。",
+      "核对 remuxArgsForPlayableMp4 和 transcodeArgsForPlayableMp4 的 FFmpeg 目标，以及原片 .playable 标记读写。",
+      "对照 2026-12-24-test-temp-owned-only 的按路径误删旧案。脚本测试根与产品项目暂存分属不同分配器。2026-10-27-import-transcode-hogs-and-orphans 管进程排空，2026-12-25-video-completeness-165 管完整性与提交。此次追到的是文件处置权。",
+      "比较即时释放与开库、导入重扫，检查同一目录内换件。比较旧片命中与普通导入的内容摘要核对，检查原片仍可修复但正式副本已截短的情形。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/assets/videoImportNormalize.ts",
+    "invariant": "两种转换只向分配作用域内的目标写入，旧片修复没有按原片目录拼名写删的通路。",
+    "failure_mode": "无需转换或原件无法处理时返回 null。转换和入库错误上抛，取消不报成功。正式副本内容不符时跳过。暂存目录、凭据或子项不符时不删除存疑的文件，清理错误不翻转主结果。",
+    "exception_policy": "none",
+    "strategy": "受限目录类型和作用域取代任意输出路径。两种 FFmpeg 计划使用 -n。临时空目录凭据绑定主机、路径及目录身份。首轮释放登记待删文件，重试核文件身份、创建时间、修改时间和大小。同名替换时只撤本次凭据，保留换入件。复用正式副本前按原件关系缩小范围，再以流式摘要核内容。",
+    "artifacts": [
+      "electron/assets/localFileImport.ts",
+      "electron/assets/videoImportNormalize.ts",
+      "electron/assets/scratchCleanup.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/assets/videoScratchOwnership.integration.test.ts",
+    "electron/assets/scratchCleanup.staging.test.ts",
+    "electron/assets/assetImportSharingViolation.test.ts",
+    "electron/assets/videoImportNormalize.test.ts",
+    "electron/assets/videoImportNormalize.integration.test.ts",
+    "electron/assets/importTranscodeLifecycle.integration.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/assets/videoScratchOwnership.integration.test.ts",
+    "electron/assets/scratchCleanup.staging.test.ts",
+    "electron/assets/assetImportSharingViolation.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/assets/localFileImport.ts",
+      "electron/assets/videoImportNormalize.ts",
+      "electron/assets/scratchCleanup.ts"
+    ],
+    "rationale": "删除任意输出目录、按邻件名写删、年龄兜底和宽松前缀回收。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "没有更换底层库。项目生命周期与文件归属的授权判断由应用提供。",
+    "exit_criteria": []
+  },
+  "migration": "既有 .playable 只读。新副本沿用正式 .mp4.meta 中的原件关系。项目清单、设置与正式素材格式不变。项目暂存和系统预览目录内使用临时 .nomi-owner-<摘要> 空子目录。旧标记、同前缀陌生件及未知旧目录不回收。",
+  "residual_risks": [
+    "本进程首次释放前被换入的同名文件、未观察到换入就退出的进程及最后检查到实际删除间的竞态仍有风险。子项身份只保留在当前进程。目录摘要不抵御主动伪造。创建者退出也不能单独证明所有子进程已退出。",
+    "新副本按正式登记摘要复核，未验证原件与侧车被同时替换、散列后交付前再次换件或时间戳不变的原件重写。旧 .playable 仍沿用原有读取条件。",
+    "旧版仍可能按年龄清扫。系统预览残留不在项目目录重扫范围。异机、PID 复用和大库递归查找及逐项同步清理的开销未实测。",
+    "合成短片记录不覆盖发行包播放、关窗退出、发布前最后一刻取消或独立验收。"
+  ],
+  "context": {
+    "kind": "not-context-related"
+  }
+}

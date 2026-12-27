@@ -1,6 +1,7 @@
 // V-1208-6 的兜底一半：进程退出 / 崩溃来不及收的暂存（.nomi-upload-*），下次打开项目时就收——
 // 判据是「主人进程还在不在」，不是只看年龄（以前不足十分钟的残留要等下一次导入、而且只在导入入口才扫）。
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -16,13 +17,27 @@ vi.mock("../projects/repository", async (importOriginal) => ({
 const work = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-staging-sweep-"));
 afterAll(() => fs.rmSync(work, { recursive: true, force: true }));
 
-const { createUploadStagingDir, removeScratchAfterUse, sweepAbandonedUploadStaging } = await import("./scratchCleanup");
+const { createUploadStagingDir, createUploadStagingDirSync, reapAbandonedUploadStaging, removeScratchAfterUse, removeScratchAfterUseSync, sweepAbandonedUploadStaging } = await import("./scratchCleanup");
 const { readProjectForOpening } = await import("../projects/projectOpenRead");
 
-/** 一个确定已经不在了的进程号：起一个立刻退出的子进程，拿它的 pid。 */
-function deadPid(): number {
-  const child = spawnSync(process.execPath, ["-e", "process.stdout.write(String(process.pid))"], { encoding: "utf8" });
-  return Number(child.stdout);
+// A real allocator in another process. Hold its work open until the parent finishes both sweeps.
+async function otherProcess(root: string) {
+  const child = spawn(process.execPath, ["--require", "tsx/cjs", "-e", [
+    "const {createUploadStagingDirSync} = require('./electron/assets/scratchCleanup.ts')",
+    "const dir = createUploadStagingDirSync(process.argv[1])",
+    "require('node:fs').writeFileSync(require('node:path').join(dir, 'content'), 'partial')",
+    "process.send(dir)",
+    "process.once('message', () => { require('node:fs').appendFileSync(require('node:path').join(dir, 'content'), 'done'); process.disconnect() })",
+  ].join("\n"), root], {
+    stdio: ["ignore", "ignore", "inherit", "ipc"], windowsHide: true,
+    env: { ...process.env, ELECTRON_OVERRIDE_DIST_PATH: root },
+  });
+  const exited = once(child, "exit");
+  const dir = await Promise.race([
+    once(child, "message").then(([message]) => String(message)),
+    exited.then(() => { throw new Error("staging helper exited before allocation"); }),
+  ]);
+  return { dir, pid: child.pid!, finish: async () => { child.send("finish"); expect((await exited)[0]).toBe(0); } };
 }
 
 function project(): string {
@@ -36,34 +51,126 @@ function staged(root: string, name: string): string {
   return directory;
 }
 
-describe("abandoned upload staging is reclaimed by who owns it, not only by age", () => {
-  it("removes fresh staging whose owning process is gone, and keeps everything that may still be in use", async () => {
+describe("abandoned upload staging needs proof of ownership and release", () => {
+  it.each(["open", "import"])("%s protects a live foreign job, then reclaims only its abandoned work", async mode => {
     const root = project();
-    const fromDeadProcess = staged(root, `.nomi-upload-p${deadPid()}-abcdef`);
-    const fromThisProcessButReleased = staged(root, `.nomi-upload-p${process.pid}-released`);
-    const fromAnotherLiveProcess = staged(root, `.nomi-upload-p${process.ppid}-abcdef`);
-    const legacyFresh = staged(root, ".nomi-upload-legacy");
-    const live = await createUploadStagingDir(root);
-
-    await sweepAbandonedUploadStaging(root);
-
-    expect(fs.existsSync(fromDeadProcess)).toBe(false);
-    expect(fs.existsSync(fromThisProcessButReleased)).toBe(false);
-    expect(fs.existsSync(fromAnotherLiveProcess)).toBe(true);
-    expect(fs.existsSync(legacyFresh)).toBe(true);
-    expect(fs.existsSync(live)).toBe(true);
-
-    await removeScratchAfterUse(live);
-    expect(fs.existsSync(live)).toBe(false);
+    const job = await otherProcess(root);
+    const impostor = staged(root, path.basename(job.dir).replace(/-[0-9a-f]{12}$/, "-0123456789ab"));
+    const ordinary = path.join(root, ".nomi-upload-ordinary");
+    fs.writeFileSync(ordinary, "keep");
+    const unknown = [ordinary, impostor, staged(root, ".nomi-upload-legacy"), staged(root, ".nomi-upload-p" + process.pid + "-released")];
+    const own = await createUploadStagingDir(root);
+    const forgedFile = path.join(root, ".nomi-upload-p" + job.pid + "-aabbccddeeff");
+    fs.writeFileSync(forgedFile, "keep");
+    unknown.push(forgedFile);
+    try {
+      for (const name of [...unknown, own, job.dir]) fs.utimesSync(name, 1, 1);
+      reapAbandonedUploadStaging(root);
+      await sweepAbandonedUploadStaging(root);
+      for (const name of [...unknown, own, job.dir]) expect(fs.existsSync(name)).toBe(true);
+      if (process.env.NOMI_368_TRACE) console.info("staging", mode, "active aged owner", job.pid, "preserved", path.basename(job.dir));
+    } finally {
+      await job.finish();
+      await removeScratchAfterUse(own);
+    }
+    expect(fs.existsSync(own)).toBe(false);
+    expect(fs.readFileSync(path.join(job.dir, "content"), "utf8")).toBe("partialdone");
+    fs.utimesSync(job.dir, new Date(), new Date());
+    const kill = process.kill;
+    const unknownOwner = vi.spyOn(process, "kill").mockImplementation((pid, signal) => {
+      if (pid === job.pid && signal === 0) throw Object.assign(new Error("unknown"), { code: "EIO" });
+      return kill(pid, signal);
+    });
+    try {
+      reapAbandonedUploadStaging(root);
+      await sweepAbandonedUploadStaging(root);
+      expect(fs.existsSync(job.dir)).toBe(true);
+    } finally { unknownOwner.mockRestore(); }
+    if (mode === "open") {
+      opened.root = root;
+      await expect(readProjectForOpening("project-1")).resolves.toMatchObject({ id: "project-1" });
+      expect(fs.existsSync(job.dir)).toBe(true);
+      await vi.waitFor(() => expect(fs.existsSync(job.dir)).toBe(false));
+    } else {
+      reapAbandonedUploadStaging(root);
+      expect(fs.existsSync(job.dir)).toBe(false);
+    }
+    if (process.env.NOMI_368_TRACE) console.info("staging", mode, "owner exited", job.pid, "reclaimed", path.basename(job.dir));
+    for (const name of unknown) expect(fs.existsSync(name)).toBe(true);
+    expect(fs.readFileSync(ordinary, "utf8")).toBe("keep");
   });
 
-  it("opening a project sweeps the staging a previous process left behind", async () => {
+  it("ownership recheck preserves a replaced file after a busy release in both sweeps", async () => {
+    for (const mode of ["open", "import"]) {
+      const root = project();
+      const original = createUploadStagingDirSync(root);
+      const changed = createUploadStagingDirSync(root);
+      const old = path.join(original, "content");
+      const file = path.join(changed, "content");
+      const identity = (name: string) => fs.lstatSync(name, { bigint: true }).ino;
+      const proof = path.join(changed, fs.readdirSync(changed).find(name => name.startsWith(".nomi-owner-"))!);
+      const receipt = identity(proof);
+      const directoryId = identity(changed);
+      const failed = new Set<string>();
+      const unlink = fs.unlinkSync;
+      for (const name of [old, file]) fs.writeFileSync(name, "partial", { flag: "wx" });
+      const busy = vi.spyOn(fs, "unlinkSync").mockImplementation(target => {
+        if (target !== old && target !== file) return unlink(target);
+        failed.add(target);
+        throw Object.assign(new Error("held by another program"), { code: "EBUSY" });
+      });
+      try {
+        removeScratchAfterUseSync(original);
+        removeScratchAfterUseSync(changed);
+      } finally { busy.mockRestore(); }
+      expect(failed).toEqual(new Set([old, file]));
+      const held = path.join(root, "held");
+      fs.renameSync(file, held);
+      fs.writeFileSync(file, "keep this replacement", { flag: "wx" });
+      const replacement = fs.lstatSync(file, { bigint: true });
+      expect(replacement.ino).not.toBe(identity(held));
+      expect(identity(changed)).toBe(directoryId);
+      expect(identity(proof)).toEqual(receipt);
+      const calls = vi.spyOn(fs, "unlinkSync");
+      try {
+        if (mode === "open") await sweepAbandonedUploadStaging(root);
+        else reapAbandonedUploadStaging(root);
+        expect(fs.existsSync(original)).toBe(false);
+        expect.soft(calls, mode).not.toHaveBeenCalledWith(file);
+        expect.soft(fs.existsSync(file), mode).toBe(true);
+        if (fs.existsSync(file)) {
+          expect(fs.lstatSync(file, { bigint: true })).toMatchObject({ ino: replacement.ino, mtimeNs: replacement.mtimeNs });
+          expect(fs.readFileSync(file, "utf8")).toBe("keep this replacement");
+          expect(fs.existsSync(proof)).toBe(false);
+        }
+      } finally { calls.mockRestore(); }
+    }
+  });
+
+  it("does not release a replacement, an untracked directory, or a directory with an unknown child", async () => {
     const root = project();
-    const leftover = staged(root, `.nomi-upload-p${deadPid()}-quit01`);
-    opened.root = root;
-    // 打开路径本身先拿到记录（不等清扫），清扫在下一轮事件循环异步做。
-    await expect(readProjectForOpening("project-1")).resolves.toMatchObject({ id: "project-1" });
-    expect(fs.existsSync(leftover)).toBe(true);
-    await vi.waitFor(() => expect(fs.existsSync(leftover)).toBe(false));
+    const target = createUploadStagingDirSync(root);
+    fs.renameSync(target, path.join(root, "moved"));
+    staged(root, path.basename(target));
+    removeScratchAfterUseSync(target);
+    const unknown = staged(root, ".nomi-upload-uncertain");
+    await removeScratchAfterUse(unknown);
+    const mixed = await createUploadStagingDir(root);
+    fs.writeFileSync(path.join(mixed, "keep"), "untouched");
+    await removeScratchAfterUse(mixed);
+    await sweepAbandonedUploadStaging(root);
+    expect(fs.readFileSync(path.join(mixed, "keep"), "utf8")).toBe("untouched");
+    for (const dir of [unknown, target]) expect(fs.readFileSync(path.join(dir, "content"), "utf8")).toBe("partial");
+  });
+
+  it("does not traverse or unlink a same-prefix directory junction", async () => {
+    const root = project();
+    const neighbor = staged(root, "neighbor");
+    const link = path.join(root, ".nomi-upload-p" + process.pid + "-0123456789ab");
+    fs.symlinkSync(neighbor, link, "junction");
+    reapAbandonedUploadStaging(root);
+    await sweepAbandonedUploadStaging(root);
+    expect(fs.lstatSync(link).isSymbolicLink()).toBe(true);
+    expect(fs.readFileSync(path.join(neighbor, "content"), "utf8")).toBe("partial");
   });
 });

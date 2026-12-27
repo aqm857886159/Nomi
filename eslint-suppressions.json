@@ -46,7 +46,7 @@
   },
   "electron/assets/localFileImport.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 9
+      "count": 4
     }
   },
   "electron/assets/projectAssetStore.ts": {
