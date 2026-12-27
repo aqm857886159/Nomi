@@ -22,7 +22,7 @@ export async function storyboardManifest(square, dimensions, manual) {
   const { resetAdoptionRegistry } = workbench('adoption/adoptionProposalRegistry')
   const { useWorkbenchStore: store } = workbench('workbenchStore')
   const { createDefaultTimeline } = workbench('timeline/kernel/timelineSavedForm')
-  const { selectCompositionAspectRatio } = workbench('timeline/composition')
+  const { selectViewedAspect } = workbench('timeline/composition')
   const { buildRenderManifestRequest } = workbench('export/renderManifest')
   const shot = { index: 1, shotId: 'shot-1', shotKind: 'image', durationSec: 1 }
   const design = { id: 'plan1', documentId: store.getState().activeDocumentId, plan: { aspectRatio: '16:9', shots: [shot] } }
@@ -52,7 +52,7 @@ export async function storyboardManifest(square, dimensions, manual) {
     const state = store.getState()
     const [clip] = state.timeline.tracks.flatMap(t => t.clips)
     assert.equal(clip.sourceAspectRatio, 1)
-    const aspectRatio = selectCompositionAspectRatio(state)
+    const aspectRatio = selectViewedAspect(state)
     const manifest = buildRenderManifestRequest({ projectId: 'video-step0', timeline: state.timeline,
       aspectRatio, resolution: '1080p', quality: 'standard', preset: 'publish' })
     const asset = manifest.assets[clip.sourceNodeId]

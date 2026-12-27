@@ -17,7 +17,7 @@ export { verifyChecksGreen }
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const SHA_RE = /^[0-9a-f]{40,64}$/
-const PR_VIEW_FIELDS = 'headRefOid,state,isDraft,mergeStateStatus,statusCheckRollup'
+const PR_VIEW_FIELDS = 'title,body,headRefOid,baseRefName,createdAt,state,isDraft,isCrossRepository,mergeStateStatus,statusCheckRollup'
 
 export const DEFAULT_GUARD_ENTRIES = Object.freeze(['scripts/merge-preflight.mjs', 'scripts/merge-pr.mjs'])
 export const DEFAULT_GUARD_DATA = Object.freeze([
@@ -161,12 +161,29 @@ export function main(argv = process.argv.slice(2), deps = {}) {
     err(`用法：pnpm run merge:pr -- <PR 号> [--repo owner/name] [--dry-run]\n✖ ${parsed.error}`)
     return 2
   }
+  const startedAt = Date.now()
   const { pr, repo, dryRun } = parsed
   const repoArgs = repo ? ['--repo', repo] : []
 
-  // Step 1: 刷新 origin/main（显式 refspec 兼容窄/单分支克隆，fail-closed）
+  // Step 1: 一次性 fetch origin/main 与 pull/<pr>/head（消除 merge-pr + merge-preflight 两次重复 fetch）
+  let preFetched = null
   try {
-    retryTransientSync(() => git(['fetch', '--quiet', '--no-tags', 'origin', '+refs/heads/main:refs/remotes/origin/main']), { retryTimeouts: true })
+    retryTransientSync(
+      () => git(['fetch', '--quiet', '--no-tags', '--write-fetch-head', 'origin', '+refs/heads/main:refs/remotes/origin/main', `refs/pull/${pr}/head`]),
+      { retryTimeouts: true },
+    )
+    try {
+      const fetchHeadPath = git(['rev-parse', '--path-format=absolute', '--git-path', 'FETCH_HEAD']).trim()
+      const rows = fs.readFileSync(fetchHeadPath, 'utf8').split('\n').map((line) => line.split('\t'))
+      const shaOf = (name) => rows.find(([sha, , what]) => SHA_RE.test(sha ?? '') && String(what ?? '').startsWith(`${name} of `))?.[0] ?? null
+      const baseSha = shaOf("branch 'main'") ?? git(['rev-parse', '--verify', 'origin/main']).trim()
+      const headSha = shaOf(`'refs/pull/${pr}/head'`)
+      if (SHA_RE.test(baseSha) && SHA_RE.test(headSha ?? '')) {
+        preFetched = { baseBranch: 'main', baseSha, headSha }
+      }
+    } catch {
+      // FETCH_HEAD 解析不到时交给 runPreflight 兜底重取
+    }
   } catch (error) {
     err(`✖ git fetch origin main 失败，拒绝继续：${String(error?.message ?? error).split('\n')[0]}`)
     return 1
@@ -180,25 +197,36 @@ export function main(argv = process.argv.slice(2), deps = {}) {
   }
   log(fresh.line)
 
-  // Step 3: 读取扫描前 PR headRefOid
-  let initialView
+  // Step 3: 一次性读取完整 PR 元数据（复用于 merge-pr 与 merge-preflight，消除 3× 重复 gh pr view）
+  let prView
   try {
-    initialView = readPrView(execRead, pr, repoArgs, root)
+    prView = readPrView(execRead, pr, repoArgs, root)
   } catch (error) {
     err(`✖ 读取 PR #${pr} 信息失败：${String(error?.message ?? error).split('\n')[0]}`)
     return 1
   }
-  const initialStateError = checkOpenNonDraft(initialView, '扫描前核对')
+  const initialStateError = checkOpenNonDraft(prView, '扫描前核对')
   if (initialStateError) {
     err(initialStateError)
     return 1
   }
-  const initialHeadOid = initialView.headRefOid
+  const initialHeadOid = prView.headRefOid
+  const mergeState = String(prView.mergeStateStatus ?? '').toUpperCase()
+  if (mergeState !== 'CLEAN') {
+    err(`✖ PR #${pr} 当前 mergeStateStatus 是 ${mergeState || 'UNKNOWN'}（仅允许 CLEAN），拒绝合并`)
+    return 1
+  }
+  const checksVerdict = verifyChecksGreen(prView.statusCheckRollup)
+  if (!checksVerdict.ok) {
+    err(checksVerdict.line)
+    return 1
+  }
+  log(checksVerdict.line)
 
-  // Step 4: 复用 merge-preflight.mjs 完整扫描（不复制判据逻辑）
+  // Step 4: 复用 merge-preflight.mjs 完整扫描（透传已取到的 prView 与 preFetched，零重复远程拉取）
   let result
   try {
-    result = preflight([pr, ...repoArgs], execRead, git, root)
+    result = preflight([pr, ...repoArgs], execRead, git, root, { prView, preFetched })
   } catch (error) {
     if (error instanceof PreflightDataError) {
       err(`✖ ${error.message}——取数不全，拒绝合并`)
@@ -217,34 +245,7 @@ export function main(argv = process.argv.slice(2), deps = {}) {
   }
   const scannedSha = result.headSha
 
-  // Step 5: 合并前一刻复核 PR head 未移动、mergeStateStatus 为 CLEAN、全部检查通过
-  let finalView
-  try {
-    finalView = readPrView(execRead, pr, repoArgs, root)
-  } catch (error) {
-    err(`✖ 合并前复核 PR #${pr} 信息失败：${String(error?.message ?? error).split('\n')[0]}`)
-    return 1
-  }
-  const finalStateError = checkOpenNonDraft(finalView, '合并前复核')
-  if (finalStateError) {
-    err(finalStateError)
-    return 1
-  }
-  if (finalView.headRefOid !== scannedSha) {
-    err(`✖ PR #${pr} head 在扫描与合并之间发生了变动（已扫描 ${scannedSha.slice(0, 12)}，当前 ${finalView.headRefOid.slice(0, 12)}），请重跑 pnpm run merge:pr -- ${pr}`)
-    return 1
-  }
-  const mergeState = String(finalView.mergeStateStatus ?? '').toUpperCase()
-  if (mergeState !== 'CLEAN') {
-    err(`✖ PR #${pr} 当前 mergeStateStatus 是 ${mergeState || 'UNKNOWN'}（仅允许 CLEAN），拒绝合并`)
-    return 1
-  }
-  const checksVerdict = verifyChecksGreen(finalView.statusCheckRollup)
-  if (!checksVerdict.ok) {
-    err(checksVerdict.line)
-    return 1
-  }
-  log(checksVerdict.line)
+  // Step 5: 合并前一刻复核 origin/main 未移动（PR head 原子性由 GitHub --match-head-commit 在服务端强校验）
   if (!SHA_RE.test(String(result.baseSha ?? ''))) {
     err(`✖ 扫描结果缺少有效基线提交（baseSha: ${String(result.baseSha ?? 'null')}），拒绝合并`)
     return 1
@@ -267,14 +268,16 @@ export function main(argv = process.argv.slice(2), deps = {}) {
     return 1
   }
 
-  // Step 6: 仅合并已扫描的精确提交 SHA（禁裸 merge、禁 squash、禁 admin）
-  const mergeArgs = ['pr', 'merge', pr, '--merge', '--match-head-commit', scannedSha, ...repoArgs]
+  // Step 6: 仅合并已扫描的精确提交 SHA（禁裸 merge、禁 squash、禁 admin；同仓 PR 自动清理远端分支）
+  const deleteBranchArgs = prView.isCrossRepository === true ? [] : ['--delete-branch']
+  const mergeArgs = ['pr', 'merge', pr, '--merge', ...deleteBranchArgs, '--match-head-commit', scannedSha, ...repoArgs]
+  const elapsedSec = ((Date.now() - startedAt) / 1000).toFixed(1)
   if (dryRun) {
-    log(`DRY-RUN: gh ${mergeArgs.join(' ')}`)
+    log(`DRY-RUN (${elapsedSec}s): gh ${mergeArgs.join(' ')}`)
     return 0
   }
   execWrite(mergeArgs, { cwd: root, stdio: 'inherit' })
-  log(`✅ 已合并 PR #${pr}（精确提交 ${scannedSha}）`)
+  log(`✅ 已合并 PR #${pr}（精确提交 ${scannedSha}，耗时 ${elapsedSec}s）`)
   return 0
 }
 

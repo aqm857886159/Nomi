@@ -131,6 +131,8 @@ export interface LaneClient {
   answer(toolCallId: string, text: string, expected?: LaneConversationAddress): Promise<LaneCommandResult>
   /** 停。回值里可能带着用户没送出去的话——调用方**必须**把它放回输入框。 */
   abort(expected?: LaneConversationAddress): Promise<LaneCommandResult>
+  /** 现在就把前面的对话整理成要点。`remember` 是他特意要记住的话，可以是空串。 */
+  compact(remember: string, context: LaneComposerContext, expected?: LaneConversationAddress): Promise<LaneCommandResult>
   loadOlder(): Promise<LaneCommandResult>
   dispose(): void
 }
@@ -258,7 +260,7 @@ export function createLaneClient(bridge: LaneBridge | undefined = resolveLaneBri
     const submission = input ? { submittedAt: Date.now() } : {}
     const scoped = input || command.kind === 'trace-visible-ack'
       || command.kind === 'abort' || command.kind === 'approval' || command.kind === 'cancel-queued'
-      || command.kind === 'history-older' || command.kind === 'thinking-level'
+      || command.kind === 'history-older' || command.kind === 'thinking-level' || command.kind === 'compact'
     let address = scoped ? expected ?? conversation() : null
     // open / close 本身不能等自己（那是死锁），只有「装进这条对话」的命令要等。
     if (opening && command.kind !== 'workspace-open' && command.kind !== 'workspace-close') {
@@ -374,6 +376,8 @@ export function createLaneClient(bridge: LaneBridge | undefined = resolveLaneBri
     deny: (toolCallId: string, reason?: string, expected?: LaneConversationAddress) => approval(toolCallId, 'deny', reason, expected),
     answer: (toolCallId: string, text: string, expected?: LaneConversationAddress) => approval(toolCallId, 'answer', text, expected),
     abort: (expected) => send({ kind: 'abort' }, expected),
+    compact: (remember, context, expected) =>
+      send({ kind: 'compact', ...(remember.trim() ? { remember: remember.trim() } : {}), context }, expected),
     loadOlder: () => {
       const before = latest.active.history?.before
       return before && latest.active.history?.hasMore

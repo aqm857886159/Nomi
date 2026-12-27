@@ -46,6 +46,7 @@
     {
       "id": "node.image.entry",
       "label": "image · 原参考入口",
+      "note": "2026-12-26 起小鼠标并进「+」：点「+」开和打 @ 同一张列表，底下「从画布点选」。样子见 PromptReferenceTab 清单 tab.plus。",
       "anchor": "未定",
       "status": "implemented",
       "assertions": ["board:ReferenceEntry/node.image.direct"],
@@ -65,6 +66,7 @@
     {
       "id": "node.video.entry",
       "label": "video · 原参考入口",
+      "note": "2026-12-26 起小鼠标并进「+」：点「+」开和打 @ 同一张列表，底下「从画布点选」。样子见 PromptReferenceTab 清单 tab.plus。",
       "anchor": "未定",
       "status": "implemented",
       "assertions": ["board:ReferenceEntry/node.video.direct"],
@@ -84,6 +86,7 @@
     {
       "id": "node.text.entry",
       "label": "text · 原参考入口",
+      "note": "2026-12-26 起小鼠标删掉：文字卡只剩「+」，开原来的素材选择器；画布上的图靠拖线连。",
       "anchor": "未定",
       "status": "implemented",
       "assertions": ["board:ReferenceEntry/node.text.connected"],
@@ -156,6 +159,6 @@
       "上方 ready 媒体条",
       "先搜索再点选流程"
     ],
-    "node": "同排两个原样式 56px 虚线方框：鼠标 icon 直接画布点选；原 + 保持素材选择与槽容量语义。"
+    "node": "同排两个原样式 56px 虚线方框：鼠标 icon 直接画布点选；原 + 保持素材选择与槽容量语义。2026-12-26 起这两个框收成一颗 +（用户「照新的做」）。"
   }
 }

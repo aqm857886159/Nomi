@@ -9,7 +9,8 @@
 //
 // 批量抑制（eslint-suppressions.json；2026-10-22 起 scripts / tests/ux / evals 进 ESLint，存量错误冻结在这里）：
 //   · 和 CLI 一样应用抑制（applySuppressions），否则推送前把存量当新错、CI 却放行；
-//   · 改动文件里冻结的存量变少了却没收紧 → CI 的 lint:ci 以「unused suppressions」退出码 2 判红，推送前同样拦，并给出收紧命令；
+//   · 改动文件里冻结的存量变少了却没收紧 → 推送前拦，并给出收紧命令；CI 的 lint:ci 不为它判红
+//     （两条分支各自收紧过、合到一起才变少的，不该让 main 停下，下一个改到那个文件的人收紧）；
 //   · 抑制只许减少：eslint-suppressions.json 里任一文件 × 规则的冻结数比 base 多就拦（改名 / 搬家也算，要确认）；
 //     新开规则 / 扩大覆盖面确需冻进存量的，由协调确认（coord-approve --suppressions，哈希绑上涨那部分 diff），
 //     推送前读本机确认记录；CI 读不到记录，只在 PR 正文判据里提示「待协调确认」，合并前扫描没记录就红。
@@ -106,7 +107,7 @@ export function judgeComplexityReplacements(file, base, head) {
     : [`✖ ${file}：新增超限函数不能占用旧函数的冻结数\n    ${describe(message)}`])
 }
 
-/** 纯函数：文件里实际被抑制的条数 < 冻结条数 = 存量变少了但没收紧（CLI 判 unused suppressions，退出码 2）。 */
+/** 纯函数：文件里实际被抑制的条数 < 冻结条数 = 存量变少了但没收紧。只在推送前判自己改到的文件，CI 不判。 */
 export function judgeUnprunedSuppressions(entries, suppressions) {
   const stale = []
   for (const { file, suppressedByRule, head = [] } of entries) {
@@ -118,7 +119,7 @@ export function judgeUnprunedSuppressions(entries, suppressions) {
     }
   }
   if (stale.length === 0) return []
-  return [`✖ ${SUPPRESSIONS_FILE}：存量变少了（好事），但冻结数没收紧——CI 的 lint:ci 会判红\n${stale.join('\n')}\n  → 跑 ${PRUNE_COMMAND}，把收紧后的 ${SUPPRESSIONS_FILE} 一起提交`]
+  return [`✖ ${SUPPRESSIONS_FILE}：存量变少了（好事），但冻结数没收紧，留着空位会让下一处同类错误混进来\n${stale.join('\n')}\n  → 跑 ${PRUNE_COMMAND}，把收紧后的 ${SUPPRESSIONS_FILE} 一起提交`]
 }
 
 /** 纯函数：每个文件的 head / base 结果 → 拦截项文字。suppressions 只用来提示「冻结的存量被超过」。 */

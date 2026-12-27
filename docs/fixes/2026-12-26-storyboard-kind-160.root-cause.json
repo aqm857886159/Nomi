@@ -1,0 +1,277 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-26-storyboard-kind-160",
+  "problem_type": "分镜批改后行身份、生成参数及回执与实际方案分叉",
+  "symptom": "整版图改视频后被算作已完成，25 镜起写入后回执失败，重试会重复追加提示词。",
+  "direct_cause": "绑定与物化章遗漏镜种，批改绕过切种清理并无条件追加，回执误用模型输入批量上限。",
+  "class_root": "设计与实现阶段未让画布读写沿用同一个镜种身份，批改入口没有共享行编辑规则和提交前回执约束。",
+  "affected_population": [
+    "已有镜头产物、扩展长方案或重试批改的创作者与 Agent"
+  ],
+  "scope_paths": [
+    "electron/productionRun/multiShotCanvasLanding.ts",
+    "electron/productionRun/canvasLandingHost.ts",
+    "electron/capabilityCore/appIntegration.ts",
+    "src/workbench/creation/storyboard/exec/storyboardNodeBinding.ts",
+    "src/workbench/capability/multiShotCanvasLanding.ts",
+    "src/workbench/generationCanvas/agent/storyboardPlan.ts",
+    "src/workbench/generationCanvas/agent/materializationStamp.ts",
+    "src/workbench/generationCanvas/agent/storyboardPatchShots.ts",
+    "electron/shared/agentCapabilities/canvasWrite.ts",
+    "electron/shared/agentCapabilities/canvasModelShapes.ts"
+  ],
+  "entry_points": [
+    "分镜行落画布、生成认领和表行状态投影",
+    "canvas.write patch_shots 全选及指定行"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "镜种、模型参数归属和回执数量均由仓内分镜数据结构与能力协议决定。",
+  "invariants": [
+    "同方案同镜号只绑定同种本体，切回原种复用原节点。",
+    "改种先应用行编辑规则，同批显式字段优先。重放追加不改变已匹配的后缀。",
+    "已有方案全选的回执逐镜覆盖实际选区，提交前完成镜号校验。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/generationCanvas/agent/storyboardPatchShots.ts",
+    "tests": [
+      "electron/productionRun/multiShotCanvasLanding.test.ts",
+      "electron/productionRun/canvasLandingHost.test.ts",
+      "src/workbench/capability/multiShotCanvasLanding.test.ts",
+      "src/workbench/generationCanvas/agent/materializationStamp.test.ts",
+      "src/workbench/generationCanvas/agent/storyboardPlanProvenance.test.ts",
+      "src/workbench/generationCanvas/agent/storyboardPatchShots.test.ts",
+      "src/workbench/generationCanvas/agent/canvasWriteTarget.integration.test.ts",
+      "src/workbench/creation/storyboard/exec/storyboardProjection.test.ts"
+    ]
+  },
+  "context": {
+    "kind": "multi-source-drift",
+    "evidence": "分镜行用 shotKind 区分图和视频，节点绑定与物化章却只按镜号匹配，批改也绕过了行编辑的 shotKindPatch 清理规则。"
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-09",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "src/workbench/capability/multiShotCanvasLanding.ts",
+      "symbol": "findShotNode"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/creation/storyboard/exec/storyboardActionGuard.ts",
+      "symbol": "findShotNode"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/creation/storyboard/exec/storyboardRowStatus.ts",
+      "symbol": "findShotNode"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/creation/storyboard/exec/storyboardRowDrafts.ts",
+      "symbol": "findShotNode"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/creation/storyboard/exec/storyboardProjection.ts",
+      "symbol": "findShotNode"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/creation/storyboard/agentStoryboardDesign.ts",
+      "symbol": "findShotNode"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/missingShots.ts",
+      "symbol": "findShotNode"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/agent/applyCanvasToolCall.ts",
+      "symbol": "previewStoryboardPatchShots"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/agent/storyboardPlan.ts",
+      "symbol": "storyboardShotMetadata"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/capabilityExecutorRegistry.ts",
+      "symbol": "canvasWriteResultSchema"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/canvasModelShapes.ts",
+      "symbol": "storyboardPlanParamsSchema"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/canvasWrite.ts",
+      "symbol": "canvasWriteResultSchema"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/creation/storyboard/exec/storyboardNodeBinding.ts",
+      "symbol": "findShotNode"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/agent/materializationStamp.ts",
+      "symbol": "indexMaterializedNodes"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/multiShotCanvasLanding.ts",
+      "symbol": "buildMaterializeShotsPayload"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/canvasLandingHost.ts",
+      "symbol": "createCanvasLandingHost"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/appIntegration.ts",
+      "symbol": "startCapabilityCore"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/agent/materializationStamp.ts",
+      "symbol": "materializedNodeIdsByClientId"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/agent/storyboardPatchShots.ts",
+      "symbol": "patchShot"
+    }
+  ],
+  "door_reduction": {
+    "before": 19,
+    "after": 19,
+    "why_not": "行状态、草稿、投影、动作校验、文稿认领、时间轴、主进程落地投影、宿主装配与落画布共用节点与镜种查找。旧章索引、物化、批改预览与逐行更新各有职责，模型输入校验与主进程回执解码分别约束输入批次和实际选区。"
+  },
+  "generality_proof": "所有行消费者按稳定镜号和有效镜种找本体，旧章从节点种类恢复身份。全选和指定行共用一次预览与回执镜号约束，行数不依赖模型一次能写多少镜。",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/creation/storyboard/exec/storyboardNodeBinding.ts",
+      "symbol": "findShotNode",
+      "responsibility": "所有读者匹配当前镜种"
+    },
+    {
+      "path": "src/workbench/generationCanvas/agent/storyboardPlan.ts",
+      "symbol": "buildShotRowNodes",
+      "responsibility": "按镜种生成可重放的本体章"
+    },
+    {
+      "path": "src/workbench/generationCanvas/agent/storyboardPatchShots.ts",
+      "symbol": "previewStoryboardPatchShots",
+      "responsibility": "共享切种规则并在写入前解析回执镜号"
+    },
+    {
+      "path": "electron/productionRun/multiShotCanvasLanding.ts",
+      "symbol": "buildMaterializeShotsPayload",
+      "responsibility": "历史作业与产物按 (shotId, kind) 严格投影"
+    },
+    {
+      "path": "src/workbench/generationCanvas/agent/materializationStamp.ts",
+      "symbol": "materializedNodeIdsByClientId",
+      "responsibility": "物化章按镜种核对兼容，禁止异种复用"
+    },
+    {
+      "path": "electron/shared/agentCapabilities/canvasWrite.ts",
+      "symbol": "changedShotIndexesSchema",
+      "responsibility": "主进程与渲染端共享回执约束"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/creation/storyboard/exec/storyboardRowStatus.ts",
+      "entry_point": "deriveShotRowExec",
+      "disposition": "enforced",
+      "evidence": "只读取同种节点结果推导完成态"
+    },
+    {
+      "path": "src/workbench/creation/storyboard/exec/storyboardProjection.ts",
+      "entry_point": "projectStoryboardDesign",
+      "disposition": "enforced",
+      "evidence": "只向同种本体投影修改"
+    },
+    {
+      "path": "src/workbench/creation/storyboard/exec/storyboardRowDrafts.ts",
+      "entry_point": "existingRowBindings",
+      "disposition": "enforced",
+      "evidence": "不能拿异种成品替代待建草稿"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "任意方案切种或扩展后全选、重复投递都可复发。",
+    "same_class_scan": [
+      "检索 findShotNode 调用核对行状态、投影、草稿、认领和时间轴。",
+      "追踪 changedShotIndexes 从 applyCanvasToolCall 到 canvasWriteTarget 和 capabilityExecutorRegistry。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/workbench/generationCanvas/agent/storyboardPatchShots.ts",
+    "invariant": "相同批改重放保留正确镜种和提示词，所选镜号全部可由主进程解析。",
+    "failure_mode": "异种节点不参与绑定，非法镜号在预览阶段失败，无法写入方案。",
+    "exception_policy": "none",
+    "strategy": "删除直接改种分支，复用 shotKindPatch。绑定和章同取有效镜种，输入批量限制仅约束显式数组。复查日以旧章、重复落地及 25/26 镜矩阵为量具，预期零错绑、零重复、零回执失败，任一失败重开。",
+    "artifacts": [
+      "electron/productionRun/multiShotCanvasLanding.ts",
+      "electron/productionRun/canvasLandingHost.ts",
+      "electron/capabilityCore/appIntegration.ts",
+      "src/workbench/creation/storyboard/exec/storyboardNodeBinding.ts",
+      "src/workbench/capability/multiShotCanvasLanding.ts",
+      "src/workbench/generationCanvas/agent/storyboardPlan.ts",
+      "src/workbench/generationCanvas/agent/materializationStamp.ts",
+      "src/workbench/generationCanvas/agent/storyboardPatchShots.ts",
+      "electron/shared/agentCapabilities/canvasWrite.ts",
+      "electron/shared/agentCapabilities/canvasModelShapes.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/productionRun/multiShotCanvasLanding.test.ts",
+    "electron/productionRun/canvasLandingHost.test.ts",
+    "src/workbench/capability/multiShotCanvasLanding.test.ts",
+    "src/workbench/generationCanvas/agent/materializationStamp.test.ts",
+    "src/workbench/generationCanvas/agent/storyboardPlanProvenance.test.ts",
+    "src/workbench/generationCanvas/agent/storyboardPatchShots.test.ts",
+    "src/workbench/generationCanvas/agent/canvasWriteTarget.integration.test.ts",
+    "src/workbench/creation/storyboard/exec/storyboardProjection.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/productionRun/multiShotCanvasLanding.test.ts",
+    "electron/productionRun/canvasLandingHost.test.ts",
+    "src/workbench/capability/multiShotCanvasLanding.test.ts",
+    "src/workbench/generationCanvas/agent/materializationStamp.test.ts",
+    "src/workbench/generationCanvas/agent/storyboardPlanProvenance.test.ts",
+    "src/workbench/generationCanvas/agent/storyboardPatchShots.test.ts",
+    "src/workbench/generationCanvas/agent/canvasWriteTarget.integration.test.ts",
+    "src/workbench/creation/storyboard/exec/storyboardProjection.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/generationCanvas/agent/storyboardPatchShots.ts",
+      "src/workbench/creation/storyboard/exec/storyboardNodeBinding.ts",
+      "electron/shared/agentCapabilities/canvasWrite.ts"
+    ],
+    "rationale": "移除直接改种、不分种类绑定和输出固定上限。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "完全由仓内行模型和现有 schema 定义，无外部依赖变动。",
+    "exit_criteria": []
+  },
+  "migration": "旧镜头缺省仍按视频。旧章索引时按节点种类解释，保留原节点、原结果与连边。",
+  "residual_risks": [
+    "本次仅静态检查，待运行回归测试与真实项目生成流程。"
+  ]
+}

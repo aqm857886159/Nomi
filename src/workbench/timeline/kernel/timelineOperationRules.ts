@@ -1,10 +1,12 @@
 import type { ModelTimelineOperation } from '../../../../electron/shared/timeline/timelineOperations'
 import { framingPatchSchema, hasTextLayout, textLayoutPatchSchema, type TextLayoutPatch } from '../../../../electron/shared/agentCapabilities/timelineVisuals'
 import { MAX_CLIP_GAIN_DB, MIN_CLIP_GAIN_DB, resolveClipAudio } from '../clipAudio'
-import { resolveClipFraming } from '../clipFraming'
+import { resolveClipFraming, withFramingAt } from '../clipFraming'
+import { viewedAspect, withAspectChosen } from '../composition'
 import { isFramableClip } from '../framingTarget'
 import { isPortrait } from './timelineReading'
 import { resolveOverlayTransform, withDefaultLook } from '../textLayout'
+import type { PreviewAspectRatio } from '../../workbenchTypes'
 import type { TextFontId } from '../textFonts'
 import { trackAccepts, trackForClipType, type TimelineClip, type TimelineState, type TimelineTextClip, type TimelineTransition } from '../timelineTypes'
 import { resolveTimelineTransitionFeedback, type TimelineTransitionFeedbackReason } from '../timelineVisualFeedback'
@@ -26,6 +28,8 @@ export type CaptionEdit = { preset: string } | { color: string } | { scale: numb
 type HostOperations = {
   /** 从声音里听出来的字幕，一次上齐。放哪几帧由 spokenCaptions.ts 算好，互相不叠。 */
   'spoken-captions': { lines: readonly SpokenLine[] }
+  /** 换成片画幅。谁换的（创作者、分镜）决定换得动换不动，见 composition.ts。 */
+  aspect: { aspectRatio: PreviewAspectRatio; authority: 'storyboard' | 'explicit' }
   'caption-look': { clipId: string; applyToAll: boolean; edit: CaptionEdit }
   remove: { clipId?: string; clipIds?: readonly string[]; ripple?: boolean; /** 连本来就有的空隙一起收掉（画布剪辑节点）。 */ closeAllGaps?: boolean }
   /** 复制选中的几段，接在它们后面。 */
@@ -95,6 +99,7 @@ function rippleLane<T extends { startFrame: number; endFrame: number }>(clips: T
 const written = <T extends object>(patch: T): Partial<T> => Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined)) as Partial<T>
 
 function applyTextLayout(timeline: KeptTimeline, patchFor: (clip: TimelineTextClip) => TextLayoutPatch | undefined): KeptTimeline {
+  const portrait = isPortrait(viewedAspect(timeline))
   const textClips = timeline.textClips.map(clip => {
     const patch = patchFor(clip)
     if (!patch) return clip
@@ -103,16 +108,16 @@ function applyTextLayout(timeline: KeptTimeline, patchFor: (clip: TimelineTextCl
     if (!parsed.success) return refuse('text_layout_invalid', 'operation', parsed.error.issues[0].message)
     const next = { ...clip, ...written({ scale, fontFamily }) }
     if (look) next.look = { preset: look.preset ?? clip.look?.preset ?? 'legacy-bar', ...(look.color ? { color: look.color } : {}) }
-    return position ? { ...next, position: { ...resolveOverlayTransform(next, isPortrait(timeline.aspect)).position, ...written(position) } } : next
+    return position ? { ...next, position: { ...resolveOverlayTransform(next, portrait).position, ...written(position) } } : next
   })
   return { ...timeline, textClips }
 }
 
-/** 字幕改时间：长短不变或新旧不挨着 = 整条挪走（被占滑到空位）；其余 = 改长短，碰到相邻字幕停住。 */
-function retimeText(timeline: KeptTimeline, clip: TimelineTextClip, startFrame: number, endFrame: number): KeptTimeline {
+/** 字幕改时间：长短不变或新旧不挨着 = 整条挪走（按次序插入，与镜头和配音走同一条路）；其余 = 改长短，碰到相邻字幕停住。 */
+function retimeText(timeline: KeptTimeline, clip: Kept<TimelineTextClip>, startFrame: number, endFrame: number): KeptTimeline {
+  const duration = endFrame - startFrame
+  if (duration === clip.endFrame - clip.startFrame || endFrame <= clip.startFrame || startFrame >= clip.endFrame) return { ...timeline, textClips: insertInOrder(timeline.textClips, clip, startFrame, duration).clips }
   const others = timeline.textClips.filter((item) => item.id !== clip.id)
-  const sameLength = endFrame - startFrame === clip.endFrame - clip.startFrame
-  if (sameLength || endFrame <= clip.startFrame || startFrame >= clip.endFrame) return withTextClip(timeline, clip.id, freeTextSpan(others, startFrame, endFrame))
   const previousEnd = lastEndOf(others.filter((item) => item.startFrame < clip.startFrame))
   const nextStart = others.reduce((start, item) => item.startFrame >= clip.startFrame ? Math.min(start, item.startFrame) : start, Number.MAX_SAFE_INTEGER)
   return withTextClip(timeline, clip.id, { startFrame: Math.max(startFrame, Math.min(clip.startFrame, previousEnd)), endFrame: Math.min(endFrame, Math.max(clip.endFrame, nextStart)) })
@@ -150,6 +155,7 @@ export const trimAsked = (clip: TimelineClip, operation: OperationOf<'trim'>): {
   'edge' in operation ? operation : { edge: 'right', deltaFrame: operation.durationFrames - clip.endFrame + clip.startFrame }
 
 const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
+  aspect: (timeline, { aspectRatio, authority }) => withAspectChosen(timeline, aspectRatio, authority),
   /** beforeClipId 写 "end" = 排到最后。声音和字幕没有先后，只认第几帧。 */
   move(timeline, { clipId, startFrame, beforeClipId }) {
     const clip = requireItem(timeline, clipId, 'operation.clipId'), shots = shotsOf(timeline).all
@@ -168,7 +174,7 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
     if (startFrame === undefined) return refuse('move_position_required', 'operation', `Nothing says where ${clipId} should go`)
     requireFrame(startFrame, 'operation.startFrame')
     if (startFrame === clip.startFrame) return timeline
-    if (!('type' in clip)) return retimeText(timeline, clip, startFrame, startFrame + clip.endFrame - clip.startFrame)
+    if (!('type' in clip)) return { ...timeline, textClips: insertInOrder(timeline.textClips, clip, startFrame).clips }
     const { track } = requireClip(timeline, clipId), { clips, time } = insertInOrder(track.clips, clip, startFrame)
     return { after: withTrackClips(timeline, track.id, clips), rearranged: true, time: shots.includes(clip) ? time : undefined }
   },
@@ -302,15 +308,16 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
     const { text = clip.text, style = clip.style, startFrame = clip.startFrame, endFrame = clip.endFrame } = operation
     requireTextRange(startFrame, endFrame)
     const next = layout(text === clip.text && style === clip.style ? timeline : withTextClip(timeline, id, { ...choose(clip, 'style', style), text }), id)
-    return startFrame === clip.startFrame && endFrame === clip.endFrame ? next : retimeText(next, clip, startFrame, endFrame)
+    return startFrame === clip.startFrame && endFrame === clip.endFrame ? next : retimeText(next, next.textClips.find((item) => item.id === id) ?? clip, startFrame, endFrame)
   },
+  /** 改的是正在看的那种画幅，别的画幅里这一镜不动。 */
   'clip-framing'(timeline, { clipId, framing }) {
-    const at = requireClip(timeline, clipId)
+    const at = requireClip(timeline, clipId), aspect = viewedAspect(timeline)
     if (!isFramableClip(at.clip)) refuse('clip_framing_unsupported', 'operation.clipId', `${clipId} is sound and has no picture to frame`)
     const patch = framingPatchSchema.safeParse(framing)
     if (!patch.success) return refuse('clip_framing_invalid', 'operation.framing', patch.error.issues[0].message)
     // 第一次拖动或缩放从眼前的构图开始；没有实际位移时不锁定自动取景。
-    const current = resolveClipFraming(at.clip, timeline.aspect)
+    const current = resolveClipFraming(at.clip, aspect)
     const next = {
       fit: patch.data.fit ?? current.fit,
       scale: patch.data.scale ?? current.scale,
@@ -318,7 +325,7 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
       offsetY: patch.data.offsetY ?? current.offsetY,
     }
     if (!patch.data.fit && next.scale === current.scale && next.offsetX === current.offsetX && next.offsetY === current.offsetY) return timeline
-    return withClip(timeline, at, { ...at.clip, framing: next })
+    return withClip(timeline, at, withFramingAt(at.clip, aspect, next))
   },
   'clip-audio'(timeline, { clipId, audio }) {
     const at = requireClip(timeline, clipId), { clip } = at
@@ -396,7 +403,7 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
 
   /**
    * 只动这一段（起点和长短不变），多留素材、不够拒绝，取景与音量保留。
-   * 重新生成的结果一定换上：不够长从前放或缩短，原放末尾的到末尾或下一段开头（已压着的不加长）。
+   * 重新生成的结果一定换上：不够长从前放或缩短，即使原来放到素材末尾也不拉长剪好的镜头。
    */
   replace(timeline, operation) {
     const { clipId } = operation, at = requireClip(timeline, clipId), { clip: current, track } = at
@@ -409,12 +416,11 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
     const from = image ? 0 : regenerated ? Math.min(next.offsetStartFrame, Math.max(0, next.frameCount - length)) : next.offsetStartFrame
     const left = image ? length : next.frameCount - from
     if (left < length && !regenerated) refuse('replace_too_short', 'operation.sourceId', `The source has ${Math.max(0, left)} frames from its frame ${from} on, and ${clipId} is ${length} long: ${length - Math.max(0, left)} short`, clipId, { length, total: next.frameCount, from })
-    const nextStart = track.clips[at.index + 1]?.startFrame ?? Number.MAX_SAFE_INTEGER
-    const shown = Math.min(left, regenerated && current.offsetEndFrame === 0 ? Math.max(length, nextStart - current.startFrame) : length)
-    const { audio: _audio, framing: _framing, ...source } = next
+    const shown = Math.min(left, length)
+    const { audio: _audio, framings: _framings, ...source } = next
     const swapped: Kept<TimelineClip> = {
       ...source, unseen: current.unseen, id: clipId, startFrame: current.startFrame, endFrame: current.startFrame + shown, frameCount: image ? shown : next.frameCount,
-      offsetStartFrame: from, offsetEndFrame: image ? 0 : left - shown, ...(current.framing ? { framing: current.framing } : {}), ...(current.audio && !image ? { audio: resolveClipAudio(current.audio, shown) } : {}),
+      offsetStartFrame: from, offsetEndFrame: image ? 0 : left - shown, ...(current.framings ? { framings: current.framings } : {}), ...(current.audio && !image ? { audio: resolveClipAudio(current.audio, shown) } : {}),
     }
     if (trackAccepts(track, swapped.type)) return { after: withClip(timeline, at, swapped), wordsOnly: true, resized: true }
     const target = requireTrack(timeline, trackFor(timeline, swapped, 'operation.sourceId'), 'operation.sourceId')

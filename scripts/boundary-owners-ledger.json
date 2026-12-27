@@ -517,10 +517,10 @@
       "path": "electron/agentLane/laneHost.mts",
       "symbol": "before_tool",
       "anchor": {
-        "path": "electron/agentLane/laneHostDrive.mts",
-        "symbol": "beforeToolCall"
+        "path": "electron/agentLane/laneToolHooks.mts",
+        "symbol": "preflightTool"
       },
-      "reason": "2026-11-28 升级 pi 1.7.0 并将 Agent 驱动循环拆入 laneHostDrive.mts：0.85.1 harness 的 before_tool 钩子对位迁至 AgentOptions.beforeToolCall（调 runBeforeToolHook），coding 工具访问拦截先于审批卡弹出的不变量原样保留。"
+      "reason": "2026-12-27 一轮话改由 pi 的 AgentSession 来跑：工具跑之前的那一步是 laneToolHooks.mts 的 preflightTool，挂在 pi 的 tool_call 上；coding 工具访问拦截先于审批卡弹出的不变量原样保留。"
     },
     {
       "contract": "docs/fixes/2026-09-10-c09-readable-focus.root-cause.json",
@@ -726,10 +726,10 @@
       "path": "electron/agentLane/laneHost.mts",
       "symbol": "after_tool",
       "anchor": {
-        "path": "electron/agentLane/laneHostDrive.mts",
-        "symbol": "afterToolCall"
+        "path": "electron/agentLane/laneHostRecovery.mts",
+        "symbol": "settleLaneToolResult"
       },
-      "reason": "2026-11-28 升级 pi 1.7.0 并将 Agent 驱动循环拆入 laneHostDrive.mts：0.85.1 harness 的 after_tool 钩子对位迁至 AgentOptions.afterToolCall，工具失败结构化信封与熔断结算不变量原样保留。"
+      "reason": "2026-12-27 一轮话改由 pi 的 AgentSession 来跑：工具跑完的收尾仍是 settleLaneToolResult，由 laneToolHooks.mts 挂在 pi 的 tool_result 上，工具失败结构化信封与熔断结算不变量原样保留。"
     },
     {
       "contract": "docs/fixes/2026-09-18-agent-storyboard-single-ledger.root-cause.json",
@@ -1307,7 +1307,7 @@
       "symbol": "matchFirstVisualAspect",
       "anchor": {
         "path": "src/workbench/timeline/composition.ts",
-        "symbol": "resolveCompositionAspect"
+        "symbol": "withFirstVisualAspect"
       },
       "reason": "首镜匹配归入成片画幅的统一判据，仅默认项目首次出现画面时生效，保留分镜和手动选择。"
     },
@@ -1500,6 +1500,36 @@
         "symbol": "dispatchOperationCapability"
       },
       "reason": "文稿方案的操作分派随生成规划迁移，仍由 dispatchOperationCapability 处理。"
+    },
+    {
+      "contract": "docs/fixes/2026-12-22-agent-surface-gate-removal.root-cause.json",
+      "path": "electron/agentLane/laneHostDrive.mts",
+      "symbol": "preflightTool",
+      "anchor": {
+        "path": "electron/agentLane/laneToolHooks.mts",
+        "symbol": "preflightTool"
+      },
+      "reason": "2026-12-27 一轮话改由 pi 的 AgentSession 来跑，工具跑之前的检查从 laneHostDrive.mts 搬到 laneToolHooks.mts，判据和先后不变。"
+    },
+    {
+      "contract": "docs/fixes/2026-12-24-agent-compaction-blindspot.root-cause.json",
+      "path": "electron/agentLane/laneContextBudget.mts",
+      "symbol": "maybeCompactLaneSession",
+      "anchor": {
+        "path": "electron/agentLane/laneContextBudget.mts",
+        "symbol": "summarizeLaneConversation"
+      },
+      "reason": "2026-12-27 量多大、到没到线、从哪切改由 pi 的 AgentSession 自己做，自写的那圈删掉；开头的系统提示照样算进去（pi 打开时就拿到它），摘要里不混进模型清单、原话不丢由 summarizeLaneConversation 守，laneCompactionBlindspot.test.ts 仍在验。"
+    },
+    {
+      "contract": "docs/fixes/2026-12-15-composition-aspect.root-cause.json",
+      "path": "src/workbench/timeline/composition.ts",
+      "symbol": "resolveCompositionAspect",
+      "anchor": {
+        "path": "src/workbench/timeline/composition.ts",
+        "symbol": "withAspectChosen"
+      },
+      "reason": "一条片子能留几种画幅以后，换画幅要连着把手调过的黑边搬过去，这条规矩改由 withAspectChosen 一处定；分镜不覆盖创作者选过的，照旧。"
     },
     {
       "contract": "docs/fixes/2026-09-18-local-speech-silence-hallucination.root-cause.json",
@@ -2154,6 +2184,30 @@
       "path": "electron/shared/agentCapabilities/modelFacingToolRegistry.ts",
       "symbol": "modelToolShowsReviewCard",
       "reason": "时间轴改动不再先问（设计卡 docs/plan/2026-12-23-agent-timeline-no-ask.md）：「这个工具应用前先给审阅卡」这一类工具整类没有了，回答它的函数随最后一个使用者删掉。面板认计划卡改为只看调用里有没有分镜行。"
+    },
+    {
+      "contract": "docs/fixes/2026-09-02-gates-stamp-contract-drift.root-cause.json",
+      "path": "scripts/check-hook-behavior.mjs",
+      "symbol": "checkHookBehavior",
+      "reason": "四桶预推送减负退役冗余脚本 check-hook-behavior.mjs，其钩子结构与底线校验由 check:claude-hooks 与 pre-push-structure 唯一承接。"
+    },
+    {
+      "contract": "docs/fixes/2026-09-02-push-gate-command-parsing.root-cause.json",
+      "path": "scripts/check-hook-behavior.mjs",
+      "symbol": "checkCommandDetection / checkSecretGuard",
+      "reason": "四桶预推送减负退役冗余脚本 check-hook-behavior.mjs，其钩子结构与密钥守卫由 check:claude-hooks 与 check:secrets 唯一承接。"
+    },
+    {
+      "contract": "docs/fixes/2026-09-24-windows-main-guard-silent-green.root-cause.json",
+      "path": "scripts/check-main-guard.mjs",
+      "symbol": "scanSource",
+      "reason": "四桶预推送减负将主进程可移植性检查折叠进 ESLint 规则 w2-main-guard/portable（scripts/eslint-rules/w2-folded-guards.mjs），同提交删除独立脚本 check-main-guard.mjs。"
+    },
+    {
+      "contract": "docs/fixes/2026-11-24-ci-contracts-worktree-immutability.root-cause.json",
+      "path": "scripts/check-hook-behavior.mjs",
+      "symbol": "checkSettingsGuards",
+      "reason": "四桶预推送减负退役冗余脚本 check-hook-behavior.mjs，工作树不可变检查由 run-gates-contracts 门岗链与 check:claude-hooks 唯一承接。"
     },
     {
       "contract": "docs/fixes/2026-11-17-design-lab-local-relative.root-cause.json",

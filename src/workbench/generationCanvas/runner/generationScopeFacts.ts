@@ -12,6 +12,7 @@ import {
   type ScopeFacts,
   type ScopeItemFacts,
 } from '../../../../electron/shared/agentCapabilities/generationShotScope'
+import { matchNomiErrorCode } from '../../../../electron/shared/nomiErrorCodes'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { GENERATION_NODE_KINDS, getGenerationNodeExecutionKind } from '../model/generationNodeKinds'
 import { isAnchorFrozen, isVisualAnchorNode } from '../model/anchorBibleKeys'
@@ -56,15 +57,17 @@ function isGeneratable(node: GenerationCanvasNode): boolean {
 }
 
 function itemOf(node: GenerationCanvasNode, busy: (node: GenerationCanvasNode) => boolean): ScopeItemFacts {
+  const unretrieved = node.status === 'error' && matchNomiErrorCode(node.error ?? '') === 'custom-script-stalled'
   return {
     id: node.id,
+    ...(unretrieved ? { unretrieved } : {}),
     title: node.title,
     generatable: isGeneratable(node),
     hasResult: hasUsableResult(node),
     frozen: isAnchorFrozen(node),
     recoverable: node.status === 'recoverable',
     busy: busy(node),
-    failed: node.status === 'error',
+    failed: node.status === 'error' && !unretrieved,
     settled: node.status === 'success',
     visualAnchor: isVisualAnchorNode(node),
   }

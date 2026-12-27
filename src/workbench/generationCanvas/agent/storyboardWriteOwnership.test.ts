@@ -3,6 +3,7 @@ import { applyCanvasToolCall } from './applyCanvasToolCall'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import type { StoryboardPlan } from './storyboardPlan'
+import { insertShotAt, removeShotAt } from './storyboardPlanEdits'
 
 const lookup = vi.hoisted(() => ({ pause: vi.fn() }))
 vi.mock('./availableModels', async original => {
@@ -43,4 +44,27 @@ it('rejects a replaced project even if its document IDs match', async () => {
   lookup.pause.mockImplementation(() => useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [], edges: [], groups: [], selectedNodeIds: [] }))
   await expect(applyCanvasToolCall('propose_storyboard_plan', plan, undefined, undefined, 'one')).rejects.toMatchObject({ code: 'capability_target_stale' })
   expect(useWorkbenchStore.getState().storyboardDesignsByDocumentId.one ?? []).toHaveLength(0)
+})
+
+// 助手改一镜要先查模型目录，这一会儿他还在改：改完落在最新那份上，也还是他说的那一镜。
+const two: StoryboardPlan = { title: '雨夜', anchors: [], shots: [
+  { index: 1, shotId: 'a', shotKind: 'image', prompt: '第一镜', durationSec: 0, anchorIds: [] },
+  { index: 2, shotId: 'b', shotKind: 'image', prompt: '第二镜', durationSec: 0, anchorIds: [] },
+] }
+const patchSecond = { operation: 'patch_shots', select: { kind: 'indexes', indexes: [2] }, patch: { modelKey: 'imagen-4', modelVendor: 'google' } }
+
+it('keeps what the creator changed while an edit waited for the model list, and edits the shot that was named', async () => {
+  const design = useWorkbenchStore.getState().setStoryboardPlan(two, 'one')!
+  lookup.pause.mockImplementationOnce(() => useWorkbenchStore.getState().editStoryboardPlan({ documentId: 'one', designId: design.id }, latest => ({ ...insertShotAt(latest, 0), title: '改过的名字' })))
+  await applyCanvasToolCall('nomi_canvas_plan', patchSecond, undefined, undefined, 'one', design.id)
+  const saved = useWorkbenchStore.getState().storyboardDesignsByDocumentId.one[0].plan
+  expect(saved.title).toBe('改过的名字')
+  expect(saved.shots.map(shot => [shot.prompt, shot.modelKey ?? null])).toEqual([['', null], ['第一镜', null], ['第二镜', 'imagen-4']])
+})
+
+it('says the shot is gone instead of editing its neighbour', async () => {
+  const design = useWorkbenchStore.getState().setStoryboardPlan(two, 'one')!
+  lookup.pause.mockImplementationOnce(() => useWorkbenchStore.getState().editStoryboardPlan({ documentId: 'one', designId: design.id }, latest => removeShotAt(latest, 1)))
+  await expect(applyCanvasToolCall('nomi_canvas_plan', patchSecond, undefined, undefined, 'one', design.id)).rejects.toMatchObject({ code: 'capability_target_stale' })
+  expect(useWorkbenchStore.getState().storyboardDesignsByDocumentId.one[0].plan.shots.map(shot => shot.prompt)).toEqual(['第一镜'])
 })

@@ -13,7 +13,7 @@ import {
   type CreateGenerationNodeToolInput,
 } from './generationCanvasTools'
 import { listAvailableModelsForAgent } from './availableModels'
-import { plannedNameOrRefuse, plannedVariantOrRefuse, resolvePlanModelNames } from './planModelNames'
+import { plannedNameOrRefuse, plannedVariantOrRefuse, planModelNameResolver, resolvePlanModelNames } from './planModelNames'
 import { isAgentConfigurableModel } from '../../../../electron/shared/agentCapabilities/availableModels'
 import { getVendorPreference } from '../../api/vendorPreferenceApi'
 import { buildModelEntryIndex, plannedNodeMetaOf } from './plannedNodeMeta'
@@ -24,7 +24,7 @@ import { resolveNodeVisualSize } from '../nodes/nodeSizing'
 import { placeBlockInVisibleArea } from '../store/canvasVisibleArea'
 import { parseStoryboardPlan } from './storyboardPlanSchema'
 import { withDefaultStoryboardAspect, type StoryboardPlan } from './storyboardPlan'
-import { selectCompositionAspectRatio } from '../../timeline/composition'
+import { selectPrimaryAspect } from '../../timeline/composition'
 import { storyboardPlanIssues } from '../../creation/storyboard/storyboardDesignSchema'
 import type { StagingSpec, StagingCharacterSpec } from '../nodes/director/agent/stagingBuilder'
 import type { CameraMoveSpec } from '../nodes/director/agent/cameraMoveBuilder'
@@ -33,6 +33,7 @@ import type { CameraSpeed } from '../nodes/director/agent/cameraMoveVocab'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { assertTurnCanWrite } from '../../ai/agentTurnLifecycle'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
+import { promptPatch } from '../store/canvasAutoReference'
 import { isDirectorWriteOperation, type DirectorWriteInput } from '../../../../electron/shared/agentCapabilities/directorWrite'
 import { registerCanvasToolClientId, resolveCanvasToolNodeId } from './clientIdRegistry'
 import { previewStoryboardPatchShots, type StoryboardPatchShotsInput } from './storyboardPatchShots'
@@ -276,28 +277,29 @@ export async function applyCanvasToolCall(
   if (toolName === 'nomi_canvas_plan' && operation === 'patch_shots') {
     const store = useWorkbenchStore.getState()
     const targetDocumentId = documentId ?? store.activeDocumentId
-    const targetDesign = store.storyboardDesignsByDocumentId[targetDocumentId]?.find((item) => item.id === (storyboardId ?? store.activeStoryboardId))
-      ?? store.storyboardDesignsByDocumentId[targetDocumentId]?.[0]
+    const designs = store.storyboardDesignsByDocumentId[targetDocumentId] ?? []
+    // 读哪一份、写哪一份在这里定一次。点了名的那份不在了就停下，不改到别的一份上去。
+    const targetDesign = storyboardId
+      ? designs.find((item) => item.id === storyboardId)
+      : designs.find((item) => item.id === store.activeStoryboardId) ?? designs[0]
     if (!targetDesign?.plan) {
       throw Object.assign(new Error('Generate a storyboard plan for this document before editing shots.'), {
         code: 'capability_target_stale',
       })
     }
     // 同上：已按同一个 schema 校验过，`operation === 'patch_shots'` 由上面的分支条件保证。
-    const preview = previewStoryboardPatchShots(targetDesign.plan, record as StoryboardPatchShotsInput)
-    const nextPlan = await resolvePlanModelNames(preview.nextPlan, targetDesign.plan)
-    const targetStoryboardId = storyboardId
-      ?? store.activeStoryboardId
-      ?? store.storyboardDesignsByDocumentId[targetDocumentId]?.[0]?.id
-    const updatedDesign = inCtx(() => store.setStoryboardPlan(
-      nextPlan,
-      targetDocumentId,
-      targetStoryboardId,
-      true,
-      false,
-    ))
+    const input = record as StoryboardPatchShotsInput
+    const seen = targetDesign.plan
+    let preview = previewStoryboardPatchShots(seen, input)
+    const withModelNames = await planModelNameResolver(preview.nextPlan, seen)
+    const updatedDesign = inCtx(() => store.editStoryboardPlan({ documentId: targetDocumentId, designId: targetDesign.id, syncSource: true }, (latest) => {
+      const now = previewStoryboardPatchShots(latest, input, seen)
+      const nextPlan = withModelNames(now.nextPlan, latest)
+      preview = { ...now, nextPlan }
+      return nextPlan
+    }))
     if (!updatedDesign) {
-      throwIfPlanNotWritable(nextPlan)
+      throwIfPlanNotWritable(preview.nextPlan)
       throw Object.assign(new Error('The target storyboard plan no longer exists. No edits were applied.'), { code: 'capability_target_stale' })
     }
     return {
@@ -341,7 +343,7 @@ export async function applyCanvasToolCall(
         message: '目标原稿已不存在，未应用迟到的规划结果。',
       } satisfies StoryboardPlanApplicationResult
     }
-    const planToStore = storyboardId ? plan : withDefaultStoryboardAspect(plan, selectCompositionAspectRatio(store))
+    const planToStore = storyboardId ? plan : withDefaultStoryboardAspect(plan, selectPrimaryAspect(store))
     const design = inCtx(() => store.setStoryboardPlan(planToStore, targetDocumentId, storyboardId, true, storyboardId ? false : 'agent'))
     if (!design) {
       throwIfPlanNotWritable(plan)
@@ -664,7 +666,14 @@ export async function applyCanvasToolCall(
   if (operation === 'set_node_prompt') {
     const nodeId = resolveNodeId(String(record.nodeId || '').trim())
     const prompt = typeof record.prompt === 'string' ? record.prompt : ''
-    const node = inCtx(() => generationCanvasTools.update_node_prompt(nodeId, prompt))
+    const node = inCtx(() => {
+      const { nodes, updateNode } = useGenerationCanvasStore.getState()
+      const target = nodes.find((candidate) => candidate.id === nodeId)
+      // 整段换成了新写的字：他以前拿掉过哪几张不再算数，写到名字照样提。线一条不动。
+      const { meta } = target ? promptPatch(target, nodes, prompt, true) : {}
+      if (meta) updateNode(nodeId, { meta })
+      return generationCanvasTools.update_node_prompt(nodeId, prompt)
+    })
     if (!node) throw new Error('node_not_found')
     return { nodeId: node.id }
   }

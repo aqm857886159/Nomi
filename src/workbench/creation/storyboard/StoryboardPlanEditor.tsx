@@ -1,6 +1,6 @@
 import { generationFailureActions } from '../../observability/generationFailureActions'
 import React, { type JSX } from 'react'
-import { deleteStoryboardRows, restoreStoryboardDeletion, useStoryboardDeletionFocus, type StoryboardDeletion } from './storyboardDeleteUndo'
+import { deleteStoryboardRows, restoredStoryboardPlan, restoreStoryboardDeletion, useStoryboardDeletionFocus, withoutStoryboardRows, type StoryboardDeletion } from './storyboardDeleteUndo'
 import { isCanvasTextEditingContext } from '../../generationCanvas/components/useCanvasShortcuts'
 import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
@@ -16,10 +16,11 @@ import {
   addAnchor,
   addShot,
   changeAnchorKind,
+  editAnchor,
   removeAnchor,
-  updateAnchor,
   updateTitle,
   validatePlan,
+  type EditStoryboardPlan,
   type PlanIssue,
 } from '../../generationCanvas/agent/storyboardPlanEdits'
 import { isEmptyStoryboardPlan, stableShotId, type StoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
@@ -80,10 +81,11 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
   const activeDesign = useWorkbenchStore(selectActiveStoryboardDesign)
   const plan = activeDesign?.plan ?? null
   const designId = activeDesign?.id ?? ''
-  const legacySetStoryboardPlan = useWorkbenchStore((s) => s.setStoryboardPlan)
-  const setStoryboardPlan = React.useCallback(
-    (next: StoryboardPlan) => activeDesign ? legacySetStoryboardPlan(next, activeDesign.documentId, activeDesign.id) : null,
-    [activeDesign, legacySetStoryboardPlan],
+  const designDocumentId = activeDesign?.documentId ?? ''
+  // 整个编辑器唯一的写口：只收「怎么改」，落在此刻存着的那份上。`plan` 是画面用的，不拿它算要写回去的内容。
+  const editPlan = React.useCallback<EditStoryboardPlan>(
+    (edit) => useWorkbenchStore.getState().editStoryboardPlan({ documentId: designDocumentId, designId }, edit)?.plan ?? null,
+    [designDocumentId, designId],
   )
   const setWorkspaceMode = useWorkbenchStore((s) => s.setWorkspaceMode)
   const setActiveStoryboardId = useWorkbenchStore((s) => s.setActiveStoryboardId)
@@ -138,9 +140,10 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
       return
     }
     try {
-      const next = restoreStoryboardDeletion(plan, deletedPlanUndoRef.current, useGenerationCanvasStore.getState())
+      const undo = deletedPlanUndoRef.current
+      restoreStoryboardDeletion(plan, undo, useGenerationCanvasStore.getState())
       deletedPlanUndoRef.current = null
-      setStoryboardPlan(next)
+      editPlan(latest => restoredStoryboardPlan(latest, undo))
     } catch { reportFailure(t('storyboardEditor.exec.actionFailed')) }
   }
 
@@ -173,13 +176,9 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
     .map((card) => `${card.anchor.id}=${card.resultUrl}`)
     .join('|')
   React.useEffect(() => {
-    const current = currentTargetRef.current.plan
-    if (!current || !readyAnchorSignature) return
-    const next = autoReferenceFromCanvas(current, designId, useGenerationCanvasStore.getState().nodes, useGenerationQueueStore.getState().entries)
-    if (next !== current) setStoryboardPlan(next)
-    // 只认出图签名与方案身份；plan / rows 走 ref 与当帧值，避免每次编辑都重跑。
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [readyAnchorSignature, designId])
+    // 只认出图签名与方案身份：方案由写口现取，每次编辑都不重跑。
+    if (readyAnchorSignature) editPlan(latest => autoReferenceFromCanvas(latest, designId, useGenerationCanvasStore.getState().nodes, useGenerationQueueStore.getState().entries))
+  }, [readyAnchorSignature, designId, editPlan])
 
   React.useEffect(() => {
     const onMentionPreview = (event: Event): void => {
@@ -269,7 +268,7 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
     ? undo.before.map(stableShotId)
     : undefined
   const onAddShot = (): void => {
-    const shot = setStoryboardPlan(addShot(plan, reservedShotIds))?.plan.shots.at(-1)
+    const shot = editPlan(latest => addShot(latest, reservedShotIds))?.shots.at(-1)
     if (!shot) return
     setFilterAnchorId(null)
     appendRevealRef.current?.(stableShotId(shot))
@@ -460,7 +459,7 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
           <IconMovie size={16} stroke={1.5} className="text-nomi-ink-60 shrink-0" />
           <input
             value={plan.title}
-            onChange={(event) => setStoryboardPlan(updateTitle(plan, event.target.value))}
+            onChange={(event) => { const title = event.target.value; editPlan(latest => updateTitle(latest, title)) }}
             aria-label={t('storyboardEditor.titleAria')}
             placeholder={t('storyboardEditor.titlePlaceholder')}
             className="min-w-0 max-w-[260px] text-title font-medium text-nomi-ink bg-transparent outline-none focus:bg-nomi-ink-05 rounded-nomi-sm px-1"
@@ -480,7 +479,7 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
       <div ref={scrollRef} className="overflow-y-auto p-4 flex flex-col gap-4 [container-name:storyboard] [container-type:inline-size]" data-storyboard-scroll="true">
         {/* 执行计划审阅条（切片 3）：主进程同源 resolve 的合并/拆条建议 + 阻断问题，逐条采纳即改方案。
             同一份 resolve 结果还喂给表格行的行内警示（D1：摩擦在行上，提示就在行上）。 */}
-        <StoryboardPlanStrategyPanel plan={plan} state={strategyState} onChange={setStoryboardPlan} />
+        <StoryboardPlanStrategyPanel plan={plan} state={strategyState} onChange={editPlan} />
         <StoryboardAnchorZone
           cards={anchorCards}
           pendingActions={pendingActions}
@@ -490,16 +489,16 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
           filterAnchorId={filterAnchorId}
           expanded={anchorsExpanded}
           onToggleExpanded={setAnchorsExpanded}
-          onUpdateAnchor={(anchorId, patch) => setStoryboardPlan(updateAnchor(plan, anchorId, patch))}
-          onChangeKind={(anchorId, kind) => setStoryboardPlan(changeAnchorKind(plan, anchorId, kind))}
-          onRemoveAnchor={(anchorId) => setStoryboardPlan(removeAnchor(plan, anchorId))}
+          onUpdateAnchor={(anchorId, edit) => editPlan(latest => editAnchor(latest, anchorId, edit))}
+          onChangeKind={(anchorId, kind) => editPlan(latest => changeAnchorKind(latest, anchorId, kind))}
+          onRemoveAnchor={(anchorId) => editPlan(latest => removeAnchor(latest, anchorId))}
           onGenerateAnchor={onGenerateAnchor}
           onRegenerateAnchor={onRegenerateAnchor}
           onRecoverAnchor={onRecoverAnchor}
           onToggleFrozenAnchor={onToggleFrozenAnchor}
           onOpenPreviewAnchor={onOpenPreviewAnchor}
           onFilterByAnchor={setFilterAnchorId}
-          onAddAnchor={() => setStoryboardPlan(addAnchor(plan))?.plan.anchors.at(-1)?.id}
+          onAddAnchor={() => editPlan(latest => addAnchor(latest))?.anchors.at(-1)?.id}
         />
 
         <section>
@@ -516,10 +515,11 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
               <IconPlayerPlay size={12} stroke={1.8} />
               {t('storyboardEditor.playback.start')}
             </button>
-            <StoryboardFilmAspect plan={plan} imageModelOptions={imageModelOptions} videoModelOptions={videoModelOptions} onChange={next => {
-              if (!setStoryboardPlan(next)) return
-              const aspect = planDefaultAspect(next)
+            <StoryboardFilmAspect plan={plan} imageModelOptions={imageModelOptions} videoModelOptions={videoModelOptions} onChange={edit => {
+              const next = editPlan(edit)
+              const aspect = next && planDefaultAspect(next)
               if (isPreviewAspectRatio(aspect)) useWorkbenchStore.getState().setCompositionAspect(aspect, 'storyboard')
+              return next
             }} />
           </div>
           {filterAnchorId ? (() => {
@@ -550,7 +550,7 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
               videoModelOptions={videoModelOptions}
               emptyPromptShots={emptyPromptShots}
               durationWarnings={durationWarnings}
-              onChange={setStoryboardPlan}
+              onChange={editPlan}
               onStoryboardShotSelect={onStoryboardShotSelect}
               onAgentHandoff={onAgentHandoff}
               onGenerateRow={onGenerateRow}
@@ -569,10 +569,11 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
                 }
                 try {
                   const ids = selected.flatMap(runtime => [runtime.exec.node?.id, runtime.exec.keyframeNode?.id]).filter((id): id is string => Boolean(id))
-                  const deletion = deleteStoryboardRows(plan, selected.map(runtime => runtime.shot), ids, useGenerationCanvasStore.getState())
+                  const removed = selected.map(runtime => runtime.shot)
+                  const deletion = deleteStoryboardRows(plan, removed, ids, useGenerationCanvasStore.getState())
                   captureDeletedFocus(editorRef.current)
                   deletedPlanUndoRef.current = { ...deletion.undo, projectId, documentId: activeDocumentId, designId }
-                  setStoryboardPlan(deletion.plan)
+                  editPlan(latest => withoutStoryboardRows(latest, removed))
                 } catch { reportFailure(t('storyboardEditor.exec.actionFailed')) }
               }}
               onPlayGroup={onStartPlayback}
