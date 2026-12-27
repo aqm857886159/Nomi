@@ -1,6 +1,7 @@
 import React, { type JSX } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
+import { useShallow } from 'zustand/react/shallow'
 import { lazyWithChunkBoundary } from '../../../ui/chunkBoundary'
 import { useShownForm } from '../../../ui/app-shell/shell/agentFormStore'
 import { useWorkbenchStore } from '../../workbenchStore'
@@ -9,6 +10,7 @@ import { computeTimelineDuration } from '../../timeline/timelineMath'
 import { timelineSeconds } from '../../timeline/timelineTimecode'
 import { useTimelineClipName } from '../../timeline/useTimelineClipName'
 import type { TimelineState } from '../../timeline/timelineTypes'
+import { selectedTimelineIds } from './residentSelectionReferences'
 import type { ResidentSurface } from './residentShellDisplay'
 import { TimelinePlanPreviewLayer } from '../../timeline/agent/TimelinePlanPreviewLayer'
 import { timelineEditBands } from '../../timeline/agent/timelinePlanPreview'
@@ -49,7 +51,7 @@ export function editingSide(timeline: Pick<TimelineState, 'tracks' | 'textClips'
   return !clip ? 'chat' : clip.type === 'audio' ? 'music' : 'clip'
 }
 
-const sideOf = (state: ReturnType<typeof useWorkbenchStore.getState>) => editingSide(state.timeline, state.selectedTimelineClipIds)
+const sideOf = (state: ReturnType<typeof useWorkbenchStore.getState>) => editingSide(state.timeline, selectedTimelineIds(state))
 export const useEditingSide = (): EditingSide => useWorkbenchStore(sideOf)
 export const editingSideNow = (): EditingSide => sideOf(useWorkbenchStore.getState())
 
@@ -62,7 +64,7 @@ export function useEditingCard(surface: ResidentSurface, running: boolean): V4Pa
   const docked = useShownForm('preview') !== 'float'
   const side = useEditingSide()
   const timeline = useWorkbenchStore((state) => state.timeline)
-  const ids = useWorkbenchStore((state) => state.selectedTimelineClipIds)
+  const ids = useWorkbenchStore(useShallow(selectedTimelineIds))
   const clip = React.useMemo(() => side === 'clip' ? timeline.tracks.flatMap((track) => track.clips).find((entry) => entry.id === ids[0]) : undefined, [ids, side, timeline.tracks])
   const { shot } = useTimelineClipName(clip)
   if (surface !== 'preview' || !docked) return undefined

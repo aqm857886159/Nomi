@@ -57,7 +57,7 @@ describe('B2a mechanics', () => {
 
 it('C44 delete still asks once but its badge acknowledges undo', async () => {
   const { projectV4Intervention } = await import('./agentPanelV4Intervention')
-  const labels = { irreversible:'不可逆', reversible:'可撤销' }
+  const labels = { irreversible:'不能撤销', reversible:'可撤销' }
   const result = projectV4Intervention({toolName:'delete_canvas_nodes',args:{nodeIds:['one']},effectClass:'irreversible',pendingCount:1}, labels as Parameters<typeof projectV4Intervention>[1], t)
   expect(result).toMatchObject({kind:'approval-irreversible',badge:'可撤销'})
 })

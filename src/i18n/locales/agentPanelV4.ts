@@ -313,7 +313,7 @@ export const zhAgentPanelV4 = {
   credentialConfirm: '去配置',
   credentialAlternate: '换个模型',
   planTitle: '这些要做吗？不勾就是不做',
-  badgeIrreversible: '不可逆',
+  badgeIrreversible: '不能撤销',
   badgeReversible: '可撤销',
   badgeSpend: '生成',
   scopeOnce: '范围：仅这一次',
@@ -427,7 +427,6 @@ export const zhAgentPanelV4 = {
 
   // 介入槽夹具
   slotDeleteNodes: '要删掉画布上的 3 个节点',
-  slotIrreversible: '不可逆',
   slotDeleteSummary: '镜头 4、5、6 及它们的生成记录。',
   slotScopeOnce: '范围：仅这一次',
   slotDelete: '删除',
@@ -930,7 +929,7 @@ export const enAgentPanelV4 = {
   credentialConfirm: 'Set it up',
   credentialAlternate: 'Use another model',
   planTitle: 'Which of these should I do? Unticked means skip',
-  badgeIrreversible: 'Irreversible',
+  badgeIrreversible: 'Can\'t be undone',
   badgeReversible: 'Undoable',
   badgeSpend: 'Generation',
   scopeOnce: 'Scope: this time only',
@@ -1041,7 +1040,6 @@ export const enAgentPanelV4 = {
   ].join('\n'),
 
   slotDeleteNodes: 'Delete 3 nodes from the canvas',
-  slotIrreversible: 'Irreversible',
   slotDeleteSummary: 'Shots 4, 5, 6 and their generation records.',
   slotScopeOnce: 'Scope: this time only',
   slotDelete: 'Delete',

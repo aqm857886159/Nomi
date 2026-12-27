@@ -570,7 +570,7 @@ describe('⑤ 介入槽 · 八种内容体', () => {
   it('命令确认卡：真正会跑的那一句不用点开就看得到，按钮写「运行」，不印没接线的回车；付费条仍是两步', () => {
     const markup = html(el(V4Intervention, { ...NO_HANDLERS,
       data: {
-        kind: 'approval-irreversible', title: zhAgentResident.toolShell, badge: '不可逆', summary: '清理构建目录',
+        kind: 'approval-irreversible', title: zhAgentResident.toolShell, badge: '不能撤销', summary: '清理构建目录',
         command: 'rm -rf dist', confirmLabel: zhAgentPanelV4.commandRun,
       },
       labels: slotLabels,
@@ -717,9 +717,8 @@ describe('⑧ composer 底栏逐件', () => {
     expect(button).toContain('aria-expanded="true"')
     expect(button).toContain('data-thinking-level="high"')
     expect(button).toContain('data-board="agent.composer.model-level"')
-    // 供应商后缀只在菜单里有用：钮上是模型本身，家族名后面那截单独一段（挤的时候最后让）。
-    expect(button).toContain('data-v4-model-name="GPT-6.1 Sol"')
-    expect(button).toContain('data-v4-model-name-tail="true"> Sol<')
+    // 供应商后缀只在菜单里有用：钮上是模型本身。
+    expect(button).toContain('data-v4-model-name="GPT-6.1 Sol">GPT-6.1 Sol<')
     expect(button).toContain(`data-v4-model-level="high"`)
     expect(button).toContain(`>${zhAgentPanelV4.thinkingShort.high}<`)
     // 最窄面板（容器 ≤285）只去掉「·」，档名照留；档位用普通字色，不用强调蓝。
@@ -733,16 +732,13 @@ describe('⑧ composer 底栏逐件', () => {
     })))
     expect(unsupported).not.toContain('data-v4-model-level')
     expect(unsupported).not.toContain('data-thinking-level')
-    // 三个词的名字：版本和型号一起留到最后（按末尾一个词拆时，300 宽下 V4.1 Flash 和 V4 Flash 都成了「DeepSee… Flash」）。
-    expect(unsupported).toContain('data-v4-model-name-tail="true"> V4 Pro<')
     const turnedOff = modelButton(html(el(AgentPanelV4Composer, {
       modelLabel: 'Claude Sonnet 5.5',
       thinking: { supportedLevels: ['off', 'low', 'medium', 'high'], level: 'off', canTurnOff: true },
     })))
     expect(turnedOff).not.toContain('data-v4-model-level')
-    // 没选模型：钮上是那句实话，不拆、不带档。
-    const empty = modelButton(html(el(AgentPanelV4Composer, {})))
-    expect(empty).not.toContain('data-v4-model-name-tail')
+    // 没选模型：钮上是那句实话，不带档。
+    expect(modelButton(html(el(AgentPanelV4Composer, {})))).not.toContain('data-v4-model-level')
 
     const permissionBtn = supported.match(/<button\b[^>]*data-v4-control="permission"[^>]*>.*?<\/button>/)?.[0]
     expect(permissionBtn).toContain(`aria-label="${zhAgentPanelV4.permission.request}"`)

@@ -381,7 +381,7 @@ export function AgentPanelV4Composer({
           · 行内容宽 286–319（面板约 320–350）：控件间距 6 → 4。面板 340（1100 宽停靠）时带字的一排比行宽多 3 左右，
             发送钮压在输入框边上；
           · 行内容宽 ≤ 285（面板 < 320）：「Skill」只留图标（悬停出字），模型钮上的档位去掉「·」，间距再收到 2；
-          · 模型钮保底 56 宽、名字家族名先让、版本和型号最后让（WindowNarrow 板 composer.tight；AgentModelThinking 板 agent.composer.model-level）。
+          · 放不下全名就去掉家族名，留图标加型号（WindowNarrow 板 composer.tight；AgentModelThinking 板 agent.composer.model-level）。
           2026-12-05 推理档位并进模型钮（单独的推理钮 + 分隔线删掉），这一排在 1100 / 1060 都不再挤。
           走查在 1060 / 1100 量发送钮在输入框内、这一排不溢出、名字末尾和档位露全。按内容量，不看窗口宽。 */}
       <div
@@ -435,7 +435,7 @@ export function AgentPanelV4Composer({
         {/* 2026-09-10 走查反馈：权限+发送两钮会跟着模型名长度左右漂——定稿本就画了
             「Skill …… 权限」之间的推开的空档，这里把空档落成 flex-1 spacer，
             右簇（权限/发送）永远右锚定，左簇宽度再怎么变也只向左生长。
-            模型钮按 data-v4-composer-spare 找它，量家族名能分到多宽（familyRoom）。 */}
+            模型钮按 data-v4-composer-spare 找它，量名字能分到多宽（nameRoom）。 */}
         <span className="-mx-0.5 min-w-0 flex-1" aria-hidden="true" data-v4-composer-spare="" />
         {card?.ring}
         <TooltipProvider delayDuration={250} disableHoverableContent>

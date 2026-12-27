@@ -11,7 +11,7 @@
     "source": "#281",
     "note": "已按 #281 拍板落地 4 项：1) 一击即拒仅作用于 V4Intervention（V4SpendBar 保留两步确认）；2) 拒绝即停并留可选单行「补一句」追问条（autoFocus，Escape/提交/切换会话收起）；3) 模型提供 optional summary（空时回落诚实默认文案）+ 默认折叠原样命令与不符声明；4) 命令确认卡展示层强制不可逆徽章与单次范围（不动 laneCodingTools 沙箱策略），且被拒工具组不再在红 × 旁印「全部完成」。2026-12-27 改两处：命令原文直接摆在卡上（最多三行，长了在框里滚），不再收进要点开的一栏；拒绝后不再冒第二个小输入框，光标回到下面那个输入框，要说原因接着打字。"
   },
-  "designIntent": "创作者在 Agent 面板遇到 bash / powershell 命令确认时，第一行用人话说明这件事要做什么（不再只写「执行操作」或直接丢一段脚本）；原始命令直接摆在下面只读核对（禁止卡内编辑）；风险徽章如实标「不可逆」（禁止标「可撤销」、禁止显示「不再问 →」）；拒绝一点就拒，光标回到面板的输入框，想说原因接着打字；被拒绝的工具组回执用红 × 配合如实文案，绝不在红 × 旁印「全部完成」。",
+  "designIntent": "创作者在 Agent 面板遇到 bash / powershell 命令确认时，第一行用人话说明这件事要做什么（不再只写「执行操作」或直接丢一段脚本）；原始命令直接摆在下面只读核对（禁止卡内编辑）；风险徽章如实标「不能撤销」（禁止标「可撤销」、禁止显示「不再问 →」）；拒绝一点就拒，光标回到面板的输入框，想说原因接着打字；被拒绝的工具组回执用红 × 配合如实文案，绝不在红 × 旁印「全部完成」。",
   "priorArt": [
     {
       "kind": "same-surface",
@@ -45,7 +45,7 @@
       "where": "确认卡首行人话摘要 · 超长操作描述",
       "max": "单句约 60–90 字符（英文命令目标路径或长参数名折行）",
       "source": "Agent 浮窗最窄宽度 320px（agentFormStore / ProjectAgentResidentShell.tsx narrow <= 320）与英文长文案样例",
-      "layout": "标题与首行摘要允许自然折行，右端保留「不可逆 / Irreversible」徽章不挤压换行截断",
+      "layout": "标题与首行摘要允许自然折行，右端保留「不能撤销 / Can't be undone」徽章不挤压换行截断",
       "board": "CommandConfirm",
       "element": "command.confirm.summary"
     },
@@ -203,7 +203,7 @@
     },
     {
       "id": "command.confirm.irreversible-badge",
-      "label": "诚实风险徽章：命令默认标「不可逆 / Irreversible」，绝不标「可撤销 / Undoable」，且不显示「不再问 →」",
+      "label": "诚实风险徽章：命令默认标「不能撤销 / Can't be undone」，绝不标「可撤销 / Undoable」，且不显示「不再问 →」",
       "anchor": "未定",
       "status": "implemented",
       "owner": "#281",

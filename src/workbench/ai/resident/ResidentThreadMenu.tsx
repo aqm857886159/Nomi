@@ -14,17 +14,6 @@ export type ResidentThreadEntry = Readonly<{
   title?: string
 }>
 
-/** 一行里看得见的大约就这么长；到这里还一样，他就分不出来了。 */
-const TELL_APART_CHARS = 16
-const opening = (thread: ResidentThreadEntry): string => (thread.title ?? '').slice(0, TELL_APART_CHARS)
-
-/** 哪几条开头一样、得靠日期认：没有字的（没说过话、只贴了图）总是算。 */
-function lookAlikes(lanes: readonly ResidentThreadEntry[]): ReadonlySet<string> {
-  const seen = new Map<string, number>()
-  for (const lane of lanes) seen.set(opening(lane), (seen.get(opening(lane)) ?? 0) + 1)
-  return new Set(lanes.filter((lane) => !lane.title || seen.get(opening(lane))! > 1).map((lane) => lane.sessionId))
-}
-
 /**
  * 历史小窗：贴着面板头右端垂下来，点外面、按 Esc 就收（归 `AnchoredPopover` 管）。
  * 删掉的那一行留在原地变成「已删 · 撤销」，底色走满才真删——他正看着这一行，不用去别处找撤销。
@@ -50,7 +39,6 @@ export function ResidentThreadMenu({
   const trace = useAgentTraceDirectory()
   const deleting = React.useSyncExternalStore(subscribeLaneDeletes, pendingLaneDeletes, pendingLaneDeletes)
   const [ordered] = React.useState(() => laneMenuOrder(lanes))
-  const dated = lookAlikes(lanes)
   const when = new Intl.DateTimeFormat(i18n.language, { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
   return (
     <AnchoredPopover anchorRef={anchorRef} anchorContainerSelector="[data-agent-panel-header]" align="end" gap={4} onClose={onClose}>
@@ -81,9 +69,7 @@ export function ResidentThreadMenu({
                   onClick={() => { onActivateThread(thread.laneName); onClose() }}
                 >
                   <span className="min-w-0 truncate">{name}</span>
-                  {dated.has(thread.sessionId) ? (
-                    <time className="ml-auto shrink-0 font-normal tabular-nums text-nomi-ink-60 group-hover/thread:hidden group-has-[:focus-visible]/thread:hidden">{when.format(thread.updatedAt)}</time>
-                  ) : null}
+                  <time className="ml-auto shrink-0 font-normal tabular-nums text-nomi-ink-60 group-hover/thread:hidden group-has-[:focus-visible]/thread:hidden">{when.format(thread.updatedAt)}</time>
                 </button>
                 <button
                   type="button"

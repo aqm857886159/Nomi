@@ -226,7 +226,7 @@ function buildFixtures(t: TFunction) {
     irreversible: {
       kind: 'approval-irreversible',
       title: t('agentPanelV4.slotDeleteNodes'),
-      badge: t('agentPanelV4.slotIrreversible'),
+      badge: t('agentPanelV4.badgeIrreversible'),
       summary: t('agentPanelV4.slotDeleteSummary'),
       scope: t('agentPanelV4.slotScopeOnce'),
       confirmLabel: t('agentPanelV4.slotDelete'),

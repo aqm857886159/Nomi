@@ -7,7 +7,7 @@ import { getGenerationNodeIcon } from '../../generationCanvas/nodes/renderRegist
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import { useWorkbenchStore } from '../../workbenchStore'
 import type { V4ComposerReference } from '../v4/agentPanelV4Types'
-import { residentSelectionInput, resolveResidentSelectionMembers } from './residentContextSnapshot'
+import { residentSelectionInput, resolveResidentSelectionMembers, type ResidentSelectionSources } from './residentContextSnapshot'
 import type { ResidentSurface } from './residentShellDisplay'
 
 /** 逐个摆得下的数；再多就并成一颗，不把输入框顶高。 */
@@ -50,6 +50,13 @@ const NO_TIMELINE = {
   readTimelineRevision: () => '',
 }
 const NO_CANVAS = { persistRevision: '', nodes: [], selectedNodeIds: [] }
+
+/** 剪辑页此刻选中的那几段：已经不在的、重复的不算，和芯片、发送同一份算法。 */
+export function selectedTimelineIds(workbench: ResidentSelectionSources['workbench']): readonly string[] {
+  if (!workbench.selectedTimelineClipIds.length) return []
+  return resolveResidentSelectionMembers(residentSelectionInput('preview', { workbench, canvas: NO_CANVAS, readTimelineRevision: () => '' }))
+    .timelineMembers.map((member) => member.id)
+}
 
 /** 时间轴上选中的（只有剪辑页算）。 */
 function useSelectedClips(surface: ResidentSurface, isCurrent: () => boolean): SelectedThing[] {
