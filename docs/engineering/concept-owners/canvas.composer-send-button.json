@@ -1,0 +1,26 @@
+{
+  "name": "底栏生成发送键身份与动作语义（估价/单位菜单/提示/忙态切换不重建原生 button，唯一生成动作标记 data-composer-action=\"generate\"）",
+  "subject": "canvas.composer-send-button",
+  "lifecycle": "live-interaction",
+  "authority_kind": "decision",
+  "trust_domain": "renderer",
+  "fact_kind": "projection",
+  "migration_status": "converged",
+  "owner": {
+    "path": "src/workbench/generationCanvas/nodes/ComposerSendButton.tsx",
+    "symbol": "ComposerSendButton"
+  },
+  "write_api": [
+    {
+      "path": "src/workbench/generationCanvas/nodes/ComposerSendButton.tsx",
+      "symbol": "ComposerSendButton"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "src/workbench/generationCanvas/nodes/ComposerSendButton.test.tsx",
+  "allowed_consumers": [
+    "src/workbench/generationCanvas/nodes/InlineParameterBar.tsx"
+  ],
+  "since": "2026-12-14",
+  "notes": "根因合同 docs/fixes/2026-12-14-pi-spend-click-stability.root-cause.json：画布圆钮跨 cost=undefined/unknown/credits/unitMenu/busy/title 固定同一颗原生 <button> DOM 节点，防止 100ms 防抖约价回包与 220ms 视口平移动画竞态卸载按键；真实生成按钮独占 data-composer-action=\"generate\"，与连接模型（data-composer-connect）和余额不足充值（data-send-cost-action=\"top-up\"）严格分离。"
+}

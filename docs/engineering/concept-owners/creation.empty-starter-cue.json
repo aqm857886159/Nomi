@@ -1,0 +1,27 @@
+{
+  "name": "创作文稿空态起始引导层的指针穿透与单一占位归属",
+  "subject": "creation.empty-starter-cue",
+  "lifecycle": "live-interaction",
+  "authority_kind": "gateway",
+  "trust_domain": "renderer",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "src/workbench/creation/WorkbenchEditor.tsx",
+    "symbol": "WorkbenchEditor"
+  },
+  "write_api": [
+    {
+      "path": "src/workbench/creation/WorkbenchEditor.tsx",
+      "symbol": "WorkbenchEditor"
+    }
+  ],
+  "parity_test": "src/workbench/creation/WorkbenchEditor.emptyStarter.test.tsx",
+  "forbidden_derivations": [],
+  "allowed_consumers": [
+    "src/workbench/creation/CreationWorkspace.tsx",
+    "src/devlab/designLab/creationAiRewrite/CreationAiRewriteStage.tsx"
+  ],
+  "since": "2026-12-05",
+  "notes": "合同 docs/fixes/2026-12-05-creation-empty-starter-pointer-pass-through.root-cause.json 与板 docs/design/boards/2026-12-02-ux-u3-cross-page/UxU3CrossPage.board.json：WorkbenchEditor 唯一承载空白创作文稿的居中轻量引导卡 [data-board=\"u3.creation.empty-starter\"]，整棵子树严格 pointer-events-none、不含交互按钮且移除 Tiptap 顶左重复 ::before 占位，点击任意空白区域直达底层 .tiptap[contenteditable=\"true\"] 聚焦输入，拆成镜头动作唯一归属顶栏 [data-document-storyboard]。"
+}

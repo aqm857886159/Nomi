@@ -1,0 +1,27 @@
+{
+  "name": "生成框起步建议行的布局占位生命周期",
+  "subject": "canvas.composer-effect-recommendations",
+  "lifecycle": "live-interaction",
+  "authority_kind": "writer",
+  "trust_domain": "renderer",
+  "fact_kind": "projection",
+  "migration_status": "converged",
+  "owner": {
+    "path": "src/workbench/generationCanvas/nodes/NodeEffectRecommendations.tsx",
+    "symbol": "NodeEffectRecommendations"
+  },
+  "write_api": [
+    {
+      "path": "src/workbench/generationCanvas/nodes/NodeEffectRecommendations.tsx",
+      "symbol": "NodeEffectRecommendations"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/NodeEffectChips.tsx",
+      "symbol": "useNodeEffectChips"
+    }
+  ],
+  "forbidden_derivations": [],
+  "allowed_consumers": [],
+  "since": "2026-12-01",
+  "notes": "合同 docs/fixes/2026-12-01-node-composer-first-input-geometry.root-cause.json：NodeEffectRecommendations 与 useNodeEffectChips 将建议按钮的内容与布局槽位生命周期解耦，草稿从空变非空或清空时保留占位高度，防止首字输入导致底栏跳动。"
+}

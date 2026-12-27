@@ -1,0 +1,26 @@
+{
+  "name": "生成页时间轴迷你预览的按需挂载与可见性播放边界",
+  "subject": "preview.mini-preview-mount",
+  "lifecycle": "live-interaction",
+  "authority_kind": "gateway",
+  "trust_domain": "renderer",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "src/workbench/timeline/TimelineMiniPreview.tsx",
+    "symbol": "TimelineMiniPreview"
+  },
+  "write_api": [
+    {
+      "path": "src/workbench/timeline/TimelineMiniPreview.tsx",
+      "symbol": "TimelineMiniPreview"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "src/workbench/timeline/TimelineMiniPreview.test.tsx",
+  "allowed_consumers": [
+    "src/workbench/generation/GenerationWorkspace.tsx"
+  ],
+  "since": "2026-12-16",
+  "notes": "合同 docs/fixes/2026-12-16-preview-hidden-minipreview-seek.root-cause.json：GenerationWorkspace 仅在 active && !timelineCollapsed 时挂载 TimelineMiniPreview；TimelineMiniPreview 外壳只保留 hasAnyClip 与 collapsed 折叠开关（零 timelinePlayheadFrame 订阅、零 <video>），仅在 active && !collapsed 时挂载 <TimelineMiniPreviewLive /> 并同步 timelinePlaying 与 timelinePlayheadSeekEpoch。"
+}

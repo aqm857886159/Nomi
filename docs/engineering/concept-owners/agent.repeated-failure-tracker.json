@@ -1,0 +1,24 @@
+{
+  "name": "Agent 工具连续失败计次（按助手消息批次去重）",
+  "subject": "agent.repeated-failure-tracker",
+  "lifecycle": "live-interaction",
+  "authority_kind": "writer",
+  "trust_domain": "main",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/agentLane/laneRepeatedFailure.mts",
+    "symbol": "createLaneRepeatedFailureTracker"
+  },
+  "write_api": [
+    {
+      "path": "electron/agentLane/laneRepeatedFailure.mts",
+      "symbol": "createLaneRepeatedFailureTracker"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "electron/agentLane/laneRepeatedFailure.test.ts",
+  "allowed_consumers": [],
+  "since": "2026-12-25",
+  "notes": "合同 docs/fixes/2026-12-25-batch-repeated-failure-220.root-cause.json：同一条助手消息内的并行调用按工具最多计 1 次失败，任一成功即清零该工具连续失败计数；2/5 阈值保持不变，停止判定只对看过警告后的下一条消息生效。"
+}

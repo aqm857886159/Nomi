@@ -1,0 +1,26 @@
+{
+  "name": "素材库拖进时间轴的整批采纳入口（按勾选顺序复制、测时长、一次落轨）",
+  "subject": "timeline.asset-drag-drop",
+  "lifecycle": "live-interaction",
+  "authority_kind": "gateway",
+  "trust_domain": "renderer",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "src/workbench/timeline/addAssetToTimeline.ts",
+    "symbol": "tryAddAssetFromDragData"
+  },
+  "write_api": [
+    {
+      "path": "src/workbench/timeline/addAssetToTimeline.ts",
+      "symbol": "tryAddAssetFromDragData"
+    }
+  ],
+  "forbidden_derivations": [],
+  "allowed_consumers": [
+    "src/workbench/timeline/TimelineTrack.tsx"
+  ],
+  "parity_test": "src/workbench/timeline/addAssetToTimeline.test.ts",
+  "since": "2026-12-26",
+  "notes": "合同 docs/fixes/2026-12-26-timeline-drag-swap-order.root-cause.json：时间轴轨道接收素材库拖拽只过 tryAddAssetFromDragData。按勾选顺序整批复制跨项目素材、校验非静态媒体真实时长（拒收未测出时长的音视频，不编默认时长），再走一次有序采纳 applyAdoption 落轨并可一步撤销。"
+}
