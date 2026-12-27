@@ -32,7 +32,7 @@ import { parsePushRefs, pushDecision } from './lib/pushRound.mjs'
 import { resolvePullRequestBody } from './lib/prBody.mjs'
 import { processTreeSpawnOptions, startTreeGuard } from './lib/processTree.mjs'
 import { TEST_FILE } from './lib/scanGuardDetect.mjs'
-import { implementationFiles, touchesGateInputs } from './pre-push-gate-inputs.mjs'
+import { GATE_INPUTS, implementationFiles, touchesGateInputs } from './pre-push-gate-inputs.mjs'
 import { CI_ONLY, PARTIAL_LOCAL } from './pre-push-gate-table.mjs'
 import { RELATED_TESTS_GATE, SOURCE_FILE, relatedTests, runRelatedTests } from './pre-push-related-tests.mjs'
 import { failedGuardSummary, SCAN_GUARDS, SCAN_GUARDS_GATE, SCAN_MODULES, moduleScanGuards, touchesScanGuard } from './pre-push-scan-guards.mjs'
@@ -117,7 +117,7 @@ const implementationCache = new Map()
 function closureOf(key, entries) {
   let impl = implementationCache.get(key)
   if (!impl) {
-    impl = implementationFiles(entries ?? gateEntryFiles(key))
+    impl = implementationFiles(entries ?? gateEntryFiles(key), undefined, GATE_INPUTS[key]?.follow)
     implementationCache.set(key, impl)
   }
   return impl
@@ -174,6 +174,8 @@ export const SCAN_TESTS = Object.freeze([
   { name: 'test:temp-helper', argv: ['--test', 'scripts/check-test-temp-static.node-test.mjs', 'scripts/_test-temp.node-test.mjs'], rerun: 'node --test scripts/check-test-temp-static.node-test.mjs scripts/_test-temp.node-test.mjs', when: (files) => touchesGateInputs('test:temp-helper', files) },
   // 官网数据过期核对：只跑 check:site 里的 site-data 一项（单跑约 2 秒，纯 node + tsx 加载）；完整 check:site 其余几项要构建产物，留在 CI
   { name: 'check:site-data', argv: ['--import', 'tsx', 'scripts/site/export-site-data.mts', '--check'], rerun: 'node --import tsx scripts/site/export-site-data.mts --check（过期就跑 pnpm run build:site 重新导出）', when: (files) => touchesGateInputs('check:site-data', files) },
+  // 整道按 package.json 里那条命令跑（node --run 认得里面的 tsx），不另抄一份
+  { name: 'check:i18n', argv: ['--run', 'check:i18n'], rerun: 'pnpm run check:i18n', when: (files) => touchesGateInputs('check:i18n', files) },
   { name: 'check:test-copy-literals', argv: ['scripts/check-test-copy-literals.mjs'], rerun: 'node scripts/check-test-copy-literals.mjs', when: (files) => touchesGateInputs('check:test-copy-literals', files) },
   { name: 'test:control-contract', argv: [VITEST_ENTRY, 'run', 'scripts/check-control-contract.test.mjs'], rerun: 'node node_modules/vitest/vitest.mjs run scripts/check-control-contract.test.mjs', when: (files) => touchesGateInputs('test:control-contract', files) },
   // 本文件与门表 / 输入声明 / package.json 的契约 + 结构用例（几秒；#1147 / #1141 在 CI 才红）
@@ -207,7 +209,7 @@ export const LINT_GATE = Object.freeze({ name: 'lint:changed', script: 'scripts/
 
 /**
  * 没放进推送前的 Contracts 门岗及原因（只写在这里一处，报告与 --list 都读它）：
- *   · 整库类（typecheck、全量 lint:ci 的总警告数、check:i18n 的其余项、check:walkthroughs 等）单项就超过 60 秒；
+ *   · 整库类（typecheck、全量 lint:ci 的总警告数、check:walkthroughs 等）单项就超过 60 秒；
  *   · 需要 gh / 网络 / 浏览器 / 构建产物的（check:site、check:e2e-launch 等）；
  *   · 自己的单测套件：只在改到该门岗自己的文件时才跑（见 gateCommands），不是每次都跑。
  */
@@ -241,7 +243,7 @@ const SCRIPT_REF = /[A-Za-z0-9_./-]+\.(?:mjs|cjs|js|ts)\b/g
 export function gateEntryFiles(name) {
   const scan = SCAN_TESTS.find((item) => item.name === name)
   let refs = []
-  if (scan) refs = scan.argv.filter((arg) => !arg.startsWith('-') && !arg.startsWith('node_modules'))
+  if (scan && scan.argv[0] !== '--run') refs = scan.argv.filter((arg) => !arg.startsWith('-') && !arg.startsWith('node_modules'))
   else if (name === LINT_GATE.name) refs = [LINT_GATE.script]
   else {
     const pkg = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'))

@@ -44,6 +44,10 @@ function fakeEveryGate() {
     write(file, fakeCommand(name))
     pkg.scripts[name] = `node ./${file}`
   }
+  for (const { name, argv } of SCAN_TESTS.filter((scan) => scan.argv[0] === '--run')) {
+    write('scripts/fake/run.mjs', fakeCommand(name))
+    pkg.scripts[argv[1]] = 'node ./scripts/fake/run.mjs'
+  }
   write('package.json', JSON.stringify(pkg, null, 2))
   for (const scan of SCAN_TESTS) {
     for (const file of scan.argv.filter((arg) => /^(?:scripts|electron|src|tests|evals)\//.test(arg))) write(file, fakeCommand(scan.name))
@@ -94,6 +98,7 @@ function commitChange(files) {
 const DOC_CHANGE = Object.freeze({ 'docs/engineering/prepush-note.md': '# note\n' })
 const CODE_CHANGE = Object.freeze({
   'src/prepushProbe.ts': 'export const prepushProbe = 1\n',
+  'src/PrepushCopy.tsx': "export const PrepushCopy = () => t('a.b')\n",
   'src/prepushProbe.test.ts': "import { expect, it } from 'vitest'\nimport { prepushProbe } from './prepushProbe'\nit('is one', () => expect(prepushProbe).toBe(1))\n",
   'scripts/prepush-probe.node-test.mjs': `${fakeCommand('node-probe')}export const probe = '../src/prepushProbe.ts'\n`,
 })
@@ -133,7 +138,7 @@ test('改了代码：选中的每道门都真叫到；一道红就拦，点名�
   assert.match(stderr, /BLOCKED/)
   assert.deepEqual([...new Set(marked(stderr, '✖'))], ['check:filesize'], stderr)
   const selected = selectedOf(stderr)
-  for (const name of ['typecheck', 'test:scan-guards', 'test:related', 'lint:changed', 'check:vocabularies']) assert.ok(selected.includes(name), `改了 src 应选中 ${name}`)
+  for (const name of ['typecheck', 'test:scan-guards', 'test:related', 'lint:changed', 'check:vocabularies', 'check:i18n']) assert.ok(selected.includes(name), `改了 src 应选中 ${name}`)
   assert.deepEqual(new Set([...marked(stderr, '✅'), 'check:filesize']), new Set(selected), '选中的门每道都要有结果，不能悄悄少一道')
   for (const name of selected.filter((item) => item.startsWith('check:') && item !== 'check:pr-judgement')) assert.ok(names.has(name), `${name} 选中了却没被叫到`)
   for (const name of ['lint:changed', 'typecheck']) assert.ok(names.has(name), `${name} 选中了却没被叫到`)
@@ -146,10 +151,10 @@ test('只改文档：代码那几道一道不叫；全过就放行', () => {
   const { status, stderr, names } = prePush()
   assert.equal(status, 0, stderr)
   assert.match(stderr, /✅ check:filesize/)
-  for (const name of ['typecheck', 'vitest', 'lint:changed', 'check:vocabularies', 'check:store-lifetime']) assert.ok(!names.has(name), `只改文档不该叫 ${name}`)
+  for (const name of ['typecheck', 'vitest', 'lint:changed', 'check:vocabularies', 'check:store-lifetime', 'check:i18n']) assert.ok(!names.has(name), `只改文档不该叫 ${name}`)
   // 输出如实说哪些只在云端跑
   assert.match(stderr, /只在 CI 跑的门共 \d+ 道/)
-  assert.match(stderr, /check:i18n（本机只跑了 check:test-copy-literals）/)
+  assert.match(stderr, /check:site（本机只跑了 check:site-data）/)
   assert.match(stderr, /CI 才是最终裁判/)
 })
 

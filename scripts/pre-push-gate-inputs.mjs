@@ -7,6 +7,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { hasCopyReference, isCopySource } from './lib/i18nCopyReference.mjs'
 import { TEST_FILE } from './lib/scanGuardDetect.mjs'
 import { TYPECHECK_INPUT } from './lib/typecheckProjects.mjs'
 
@@ -18,6 +19,8 @@ const SOURCE_EXTS = ['ts', 'tsx', 'mts', 'cts']
  * roots + exts：目录下该扩展名的任何文件都算输入；files：固定文件（含数据 / 基线）；entries：入口脚本，
  * 它和它的相对 import 闭包（实现依赖）也算输入；match（可选）：全仓任何位置命中该正则的路径也算输入——
  * 给「登记类核对」用：触发条件是「新增 / 改动被登记对象」，不能只是核对自己的输入。
+ * holds（可选）：(路径, 内容) 说这份文件算不算输入，给只看路径分不出来的用；follow（可选）：顺着 import 往里走时只走命中的文件，
+ * 别的只算直接引用到的那一层。
  */
 export const GATE_INPUTS = Object.freeze({
   // 整库类型检查：不按工程挑，判据只有 TYPECHECK_INPUT 一条（合并树核验用同一条）
@@ -33,6 +36,15 @@ export const GATE_INPUTS = Object.freeze({
   // check-concept-owners（全仓 TS AST 实测 35.9s）：推送前仅在改动概念登记、根因合同或规则检查脚本时触发，全仓扫描由 Cloud CI Contracts 运行
   'check:concept-owners': { roots: [], exts: [], files: ['scripts/check-rule-aliases.mjs', 'scripts/concept-owners-baseline.json'], entries: ['scripts/check-concept-owners.mjs'], match: /^docs\/(?:fixes\/[^/]+\.root-cause|engineering\/concept-owners\/[^/]+)\.json$/ },
   'check:test-copy-literals': { roots: ['src/i18n'], exts: ['ts', 'tsx'], files: ['electron/desktopStrings.ts', 'scripts/test-copy-literals-baseline.json'], entries: ['scripts/check-test-copy-literals.mjs'] },
+  // check:i18n 整道（中英两边键齐不齐、英文带数的有没有单复数、引用的键在不在词典里、文案谈没谈钱）：词典，和引用了文案键的源码。
+  // 2026-12-27：剪辑页那份缺单复数和动态键登记，推送前只跑了抄文案一段，云端十五分钟后才红。没碰文案的改动不跑；
+  // 按中文字样判错误的写法（check-i18n-fragile-match）出在没引用文案的文件里时，仍由云端拦。
+  'check:i18n': {
+    roots: ['src/i18n'], exts: ['ts'], holds: (file, source) => isCopySource(file) && hasCopyReference(source),
+    files: ['electron/desktopStrings.ts', 'electron/harness/context/agentContext.ts', 'src/config/knownVendors.ts', 'scripts/i18n-fragile-match-baseline.json'],
+    entries: ['scripts/check-i18n-count-plural.node-test.mjs', 'scripts/check-i18n-no-cost-claims.node-test.mjs', 'scripts/check-i18n-no-cost-claims.mjs', 'scripts/check-i18n-key-parity.ts', 'scripts/check-i18n-key-refs.ts', 'scripts/check-i18n-fragile-match.mjs'],
+    follow: /^(?:scripts|tests)\//,
+  },
   'test:control-contract': { roots: [], exts: [], files: [], entries: ['scripts/check-control-contract.test.mjs'] },
   'check:store-lifetime': { roots: ['src'], exts: ['ts', 'tsx'], files: [], entries: ['scripts/check-store-lifetime.mjs'] },
   'check:icon-semantics': { roots: [], exts: [], files: ['scripts/icon-semantics-baseline.json', 'scripts/design-bypass-baseline.json', 'docs/design/nomi-design-system.md'], entries: ['scripts/check-icon-semantics.mjs'] },
@@ -95,8 +107,8 @@ function importsOf(file, graph) {
   return imports
 }
 
-/** 入口脚本 + 它的相对 import 传递闭包（仓库内文件，正斜杠相对路径）。 */
-export function implementationFiles(entries, root) {
+/** 入口脚本 + 它的相对 import 传递闭包（仓库内文件，正斜杠相对路径）。follow：只往命中的文件里走（见 GATE_INPUTS）。 */
+export function implementationFiles(entries, root, follow) {
   const graph = root === undefined ? pushGraph : importGraph(root)
   const seen = new Set()
   const queue = [...entries]
@@ -104,7 +116,7 @@ export function implementationFiles(entries, root) {
     const file = queue.pop()
     if (seen.has(file)) continue
     seen.add(file)
-    queue.push(...importsOf(file, graph))
+    if (!follow || follow.test(file)) queue.push(...importsOf(file, graph))
   }
   return seen
 }
@@ -113,11 +125,15 @@ export function implementationFiles(entries, root) {
 export function touchesGateInputs(name, changedFiles, root) {
   const input = GATE_INPUTS[name]
   if (!input) throw new Error(`没有登记输入范围的门岗：${name}`)
-  const impl = implementationFiles(input.entries, root)
+  const impl = implementationFiles(input.entries, root, input.follow)
+  const holds = (file) => {
+    try { return input.holds(file, fs.readFileSync(path.join(root ?? repoRoot, file), 'utf8')) } catch { return false } // 删掉的文件不会再引用谁
+  }
   const fixed = new Set(input.files)
   return changedFiles.map((file) => file.split(path.win32.sep).join('/')).some((file) => {
     if (fixed.has(file) || impl.has(file)) return true
     if (input.match?.test(file)) return true
+    if (input.holds && holds(file)) return true
     const ext = path.posix.extname(file).slice(1)
     return input.exts.includes(ext) && input.roots.some((dir) => file.startsWith(`${dir}/`))
   })

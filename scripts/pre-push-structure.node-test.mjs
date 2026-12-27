@@ -15,6 +15,7 @@ import { TEST_FILE, scanEvidence, walkSites } from './lib/scanGuardDetect.mjs'
 
 import { scanGuardCensusInputs } from './check-scan-guard-census.mjs'
 import { judgeLint } from './lint-changed.mjs'
+import { hasCopyReference } from './lib/i18nCopyReference.mjs'
 import { GATE_INPUTS, implementationFiles, touchesGateInputs } from './pre-push-gate-inputs.mjs'
 import { CI_ONLY, PARTIAL_LOCAL, PRE_PUSH_ALIASES, declarationProblems, parseContractGates } from './pre-push-gate-table.mjs'
 import {
@@ -79,6 +80,7 @@ const SCANNER_READS = {
   'check:i18n-visible-text': ['src/i18n/locales/zh.ts', 'electron/desktopStrings.ts', 'scripts/i18n-electron-baseline.json', 'scripts/check-i18n-visible-text.mjs'],
   'check:concept-owners': ['docs/fixes/2026-12-17-x.root-cause.json', 'docs/engineering/concept-owners/canvas.view.json', 'scripts/check-concept-owners.mjs', 'scripts/check-rule-aliases.mjs'],
   'check:test-copy-literals': ['src/i18n/locales/zh.ts', 'electron/desktopStrings.ts', 'scripts/test-copy-literals-baseline.json', 'scripts/check-test-copy-literals.mjs'],
+  'check:i18n': ['src/i18n/locales/zh.ts', 'electron/desktopStrings.ts', 'electron/harness/context/agentContext.ts', 'src/config/knownVendors.ts', 'scripts/i18n-fragile-match-baseline.json', 'scripts/check-i18n-key-refs.ts', 'scripts/check-i18n-count-plural-lib.mjs', 'scripts/lib/i18nCopyReference.mjs', 'tests/ux/full-walk/outcomeText.mjs', 'electron/shared/visualAnchorKind.ts'],
   'test:control-contract': ['scripts/check-control-contract.test.mjs', 'scripts/control-contract-copy.mjs', 'scripts/control-contract-discarded-commands.mjs', 'scripts/_test-temp.mjs'],
   'test:pre-push-structure': ['scripts/x.mjs', 'package.json', 'scripts/git-hooks.json', 'scripts/pre-push-structure.node-test.mjs', 'scripts/pre-push-gate-table.mjs', 'scripts/pre-push-gate-inputs.mjs', 'scripts/pre-push-contracts.mjs', 'scripts/pre-push-related-tests.mjs'],
   // 被登记对象 = 任何位置的测试文件（新增 / 改名 / 删除）；加上 package.json、核对脚本、登记表
@@ -288,11 +290,32 @@ test('必红：新登记的门（不管叫 check: / test: / run: 什么）没在
   assert.match(declarationProblems(CI_GATES, PRE_PUSH_NAMES, { ...base, partial: badPartial }).join('\n'), /check:filesize：PARTIAL_LOCAL 里的门必须同时是 CI_ONLY/)
 })
 
-test('check:i18n 如实标成「只在 CI 跑」：不再有同名别名掩盖只覆盖了一部分，部分覆盖单独点名', () => {
-  assert.ok(!('check:i18n' in PRE_PUSH_ALIASES))
-  assert.ok(CI_ONLY.some((group) => group.gates.includes('check:i18n')))
-  assert.equal(PARTIAL_LOCAL['check:i18n'].by, 'check:test-copy-literals')
-  assert.ok(PRE_PUSH_NAMES.has('check:test-copy-literals'))
+test('碰到文案，整道 check:i18n 推送前就跑；没碰文案的不跑（2026-12-27 剪辑页那份缺单复数和动态键登记，云端十五分钟后才红）', () => {
+  const root = makeTempDir('nomi-prepush-copy-')
+  const picked = (file, text) => {
+    fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true })
+    fs.writeFileSync(path.join(root, file), text)
+    return touchesGateInputs('check:i18n', [file], root)
+  }
+  // 引用文案键的三种写法
+  assert.ok(picked('src/ui/A.tsx', "export const A = () => <p>{t('a.b')}</p>\n"))
+  assert.ok(picked('src/ui/b.ts', "export const label = 'i18n:a.b'\n"))
+  assert.ok(picked('src/ui/c.ts', "export const KEY = { x: 'a.b' } satisfies Record<string, TranslationKey>\n"))
+  // 没引用文案的、测试、删掉的
+  assert.ok(!picked('src/ui/D.tsx', 'export const D = () => <p>{format(1)}</p>\n'))
+  assert.ok(!picked('src/ui/A.test.tsx', "it('x', () => { t('a.b') })\n"))
+  assert.ok(!touchesGateInputs('check:i18n', ['src/ui/Gone.tsx'], root))
+  // 走真的选门：词典要跑，另外两道文案检查也在；主进程、脚本、文档不跑
+  const dictionary = selectGates(['src/i18n/locales/timelineEditor.ts'])
+  for (const name of ['check:i18n', 'check:test-copy-literals', 'check:i18n-visible-text']) assert.ok(dictionary.includes(name), name)
+  assert.ok(selectGates(['electron/desktopStrings.ts']).includes('check:i18n'))
+  for (const file of ['electron/main.ts', 'scripts/foo.mjs', 'docs/a.md', 'tests/ux/x.walk.mjs']) assert.ok(!selectGates([file]).includes('check:i18n'), file)
+  // 动态键的成员来自几个产品文件，它们再往里引用的上千个文件不算：没引用文案的，一起改也不触发
+  const members = ['scripts/lib/i18nDynamicKeyPrefixes.ts']
+  const direct = implementationFiles(members, undefined, GATE_INPUTS['check:i18n'].follow)
+  const deeper = [...implementationFiles(members)].filter((file) => /^(?:src|electron)\//.test(file) && !direct.has(file) && !file.startsWith('src/i18n/') && !hasCopyReference(read(file)) && !GATE_INPUTS['check:i18n'].files.includes(file))
+  assert.ok(deeper.length > 100, `样本太少：${deeper.length}`)
+  assert.ok(!selectGates(deeper).includes('check:i18n'))
 })
 
 test('解析器：gates:contracts 的门不按名字前缀过滤（test: / run: 开头的新门也解析得出来），--advisory 是参数不是门', () => {
