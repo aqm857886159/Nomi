@@ -167,7 +167,7 @@ try {
   await looks('notes-editing', editNotes)
   await editNotes()
   const text = await win.locator(NOTES_INPUT).inputValue()
-  expect(text).toContain(ENDING)
+  expect(text, '框里只有要点，没有给助手看的字').toBe(NOTES)
   await win.locator(NOTES_INPUT).fill(text.replaceAll(ENDING, EDITED))
   await clickOrFail(win.locator('[data-v4-control="notes-save"]'), '保存要点')
   await expect(win.locator(NOTES_INPUT)).toBeHidden()
