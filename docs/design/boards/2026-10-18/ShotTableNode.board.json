@@ -247,7 +247,7 @@
     {
       "id": "table.keyframe-column",
       "label": "关键帧列 68×38（近档），镜号与关键帧固定在左",
-      "anchor": "[data-board=\"table.keyframe-column\"]",
+      "anchor": "未定",
       "status": "implemented",
       "states": [
         "narrow"
@@ -259,7 +259,7 @@
     {
       "id": "zoom.far-card",
       "label": "远档（< 45%）：卡片 = 标题 · 镜数 · 问题数 · 关键帧条",
-      "anchor": "[data-board=\"zoom.far-card\"]",
+      "anchor": "未定",
       "status": "implemented",
       "states": [
         "zh-en",

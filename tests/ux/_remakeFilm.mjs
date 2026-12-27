@@ -4,7 +4,7 @@ import { createRequire } from 'node:module'
 import path from 'node:path'
 
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
-import { DEFAULT_TIMEOUT_MS, expect } from './_assert.mjs'
+import { DEFAULT_TIMEOUT_MS, expect, waitForVisualQuiescence } from './_assert.mjs'
 import { deriveFastCutClip } from './_deconstructRealSteps.mjs'
 import { readProject } from './agent-runtime-walk-support.mjs'
 import { requireRealMediaAssets } from './fixtures/realMedia.mjs'
@@ -106,3 +106,12 @@ export const libraryNames = (text) => JSON.parse(String(text)).media.map((item) 
 
 /** 其中他给的三张产品图。 */
 export const productAssetIds = (text) => JSON.parse(String(text)).media.filter((item) => item.name.startsWith('product-')).map((item) => item.id)
+
+/** 把视口对准拆解表，近到每一格都看得清（远看它是另一张小卡），回它的定位器。 */
+export async function lookAtTable(win, nodeId) {
+  await win.evaluate((id) => window.dispatchEvent(new CustomEvent('nomi-focus-generation-node', { detail: { nodeId: id } })), nodeId)
+  const table = win.locator(`[data-testid="shot-table-node"][data-node-id="${nodeId}"]`)
+  await expect(table, '拆解表近看').toHaveAttribute('data-density', 'full', { timeout: DEFAULT_TIMEOUT_MS })
+  await waitForVisualQuiescence(win)
+  return table
+}
