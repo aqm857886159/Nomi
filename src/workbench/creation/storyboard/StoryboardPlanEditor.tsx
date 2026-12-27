@@ -575,8 +575,8 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
         busy={busy}
         runnableCount={batch.runnable.length}
       />
-      {/* 绝对定位的格子只占中间那一行：「回到对话」浮在镜头上面，不压底栏。 */}
-      <div className="pointer-events-none absolute inset-0 row-start-2 row-end-3"><NodePointerReturnDock surface="storyboard" /></div>
+      {/* 只占中间那一行：「回到对话」浮在镜头上面，不压底栏。 */}
+      <NodePointerReturnDock surface="storyboard" className="row-start-2 row-end-3" />
 
       {actionFeedback?.designId === designId ? <p role="status" data-storyboard-action-feedback className="px-3 py-2 text-caption text-workbench-danger">{actionFeedback.message}</p> : null}
 
