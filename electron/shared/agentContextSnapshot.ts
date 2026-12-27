@@ -440,6 +440,7 @@ export function projectAgentContextSnapshot(snapshot: AgentContextSnapshot | und
   return { text: `${header}${body}`, total, listed, listedHandles: rows, omitted: total - listed, truncated: listed < total }
 }
 
+/** @internal 只给测试用 */
 export function formatAgentContextSnapshot(snapshot: AgentContextSnapshot | undefined): string {
   return projectAgentContextSnapshot(snapshot).text
 }

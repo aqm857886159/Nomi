@@ -25,6 +25,73 @@ describe('Option M1 model popover interactions', () => {
     host = null
   })
 
+  const key = (target: Element, value: string, composing = false) => act(() => {
+    target.dispatchEvent(new KeyboardEvent('keydown', { key: value, bubbles: true, cancelable: true, isComposing: composing }))
+  })
+
+  function mount(rows: V4ModelRow[]) {
+    host = document.createElement('div')
+    document.body.appendChild(host)
+    root = createRoot(host)
+    const onClose = vi.fn()
+    const props = { rows, onClose }
+    act(() => { root!.render(<V4ModelPopover {...props} />) })
+    return { el: host, onClose }
+  }
+
+  it('搜索框获焦，键盘只在过滤后的可用项目中选择，输入法回车与空结果不提交', () => {
+    const pick = vi.fn()
+    const options = Array.from({ length: 10 }, (_, i) => ({
+      value: 'id-' + i, label: [2, 4, 7].includes(i) ? 'Match ' + i : 'Other ' + i, disabled: i === 4,
+    }))
+    const { el, onClose } = mount([{ kind: 'chat', slot: 'chat', group: 'agent', name: 'Other 0', options, onChange: pick }])
+    const input = el.querySelector('input')!
+    expect(document.activeElement).toBe(input)
+    const search = (text: string) => act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text)
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    search('none')
+    key(input, 'Enter')
+    search('Match')
+    key(input, 'Enter', true)
+    key(input, 'ArrowUp')
+    expect(document.activeElement?.getAttribute('data-v4-model-option')).toBe('id-7')
+    key(document.activeElement!, 'ArrowDown')
+    expect(document.activeElement?.getAttribute('data-v4-model-option')).toBe('id-2')
+    key(document.activeElement!, 'ArrowDown')
+    expect(pick).not.toHaveBeenCalled()
+    key(document.activeElement!, 'Enter')
+    expect(pick.mock.calls).toEqual([['id-7']])
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('思考左右键只选实际档位并留在菜单，图片自动选才关闭', () => {
+    const think = vi.fn()
+    const image = vi.fn()
+    const { el, onClose } = mount([
+      { kind: 'chat', slot: 'chat', group: 'agent', name: 'Chat', options: [{ value: 'a', label: 'A' }] },
+      { kind: 'reasoning', slot: 'think', group: 'agent', name: 'low', selectedValue: 'low', onChange: think,
+        options: ['low', 'high', 'max'].map(value => ({ value, label: value })) },
+      { kind: 'image', slot: 'image', group: 'generation', name: 'Image', selectedValue: 'i', onChange: image,
+        options: [{ value: '', label: 'Auto' }, { value: 'i', label: 'Image' }] },
+    ])
+    const low = el.querySelector<HTMLButtonElement>('[data-v4-thinking-option="low"]')!
+    low.focus()
+    key(low, 'ArrowLeft')
+    expect(document.activeElement?.getAttribute('data-v4-thinking-option')).toBe('max')
+    key(document.activeElement!, 'ArrowLeft')
+    key(document.activeElement!, 'ArrowRight')
+    expect(think.mock.calls).toEqual([['max'], ['high'], ['max']])
+    expect(onClose).not.toHaveBeenCalled()
+    act(() => el.querySelector<HTMLButtonElement>('[data-v4-model-tab="image"]')!.click())
+    expect(onClose).not.toHaveBeenCalled()
+    act(() => el.querySelector<HTMLButtonElement>('[data-v4-model-auto]')!.click())
+    expect(image.mock.calls).toEqual([['']])
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+
   it('switches tabs, filters via inline search, clears query on first Escape before closing, and fires reasoning/model callbacks', () => {
     const pickedChat: string[] = []
     const pickedReasoning: string[] = []

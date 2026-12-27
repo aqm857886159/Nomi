@@ -39,8 +39,6 @@ import {
 } from "./productionGenerationPresentationEdits";
 import { applyCanvasShotClaim, applyGenerationHandoverCommand } from "./productionRunHandoverReducer";
 
-export { SealBudgetExceededError } from "./productionGenerationSeal";
-
 export type ProductionCommandEffect = {
   run: ProductionRun;
   eventType: string;

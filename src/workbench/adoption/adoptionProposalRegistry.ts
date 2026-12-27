@@ -29,16 +29,17 @@ type RegistryEntry = {
 
 const entries = new BoundedCache<string, RegistryEntry>({ maxEntries: REGISTRY_LIMIT, order: 'write' })
 
-/** 测试与切项目用：清空在途提案。 */
+/** 测试与切项目用：清空在途提案。 @internal 只给测试用 */
 export function resetAdoptionRegistry(): void {
   entries.clear()
 }
 
+/** @internal 只给测试用 */
 export function getAdoptionProposal(keyId: string): AdoptProposal | undefined {
   return entries.get(keyId)?.proposal
 }
 
-/** 只读快照，给走查/调试用。 */
+/** 只读快照，给走查/调试用。 @internal 只给测试用 */
 export function listAdoptionProposals(): AdoptProposal[] {
   return [...entries.values()].map((entry) => entry.proposal)
 }

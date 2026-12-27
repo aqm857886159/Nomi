@@ -1,7 +1,7 @@
 import { deriveStoryboardRowRuntimes, type StoryboardRowRuntime } from './storyboardRowStatus'
 import { autoReferenceFromCanvas, mentionedAnchorImages } from './storyboardAutoReference'
 import { projectAnchorNode, projectShotNode } from './storyboardProjection'
-import { findAnchorNode, findShotKeyframeNode, findShotNode } from './storyboardNodeBinding'
+import { findAnchorNode, findShotKeyframeNode, findShotNode, storedAnchorImage } from './storyboardNodeBinding'
 import { boundUrls } from '../shotRow/shotReferenceSlots'
 import { ignoredShotAnchors, type IgnoredAnchor } from '../../../generationCanvas/agent/storyboardAnchorPolicy'
 import { anchorCarriesOwnMaterial } from '../../../generationCanvas/agent/storyboardPromptCompiler'
@@ -141,7 +141,8 @@ export async function shotRowArgs(ctx: StoryboardRowDraftContext, shot: PlanShot
 
 /** 一张参考卡没建过时随后要落的那份 args；建过的、只有文字的（不出图）→ null。 */
 export async function anchorCardArgs(ctx: StoryboardRowDraftContext, anchor: PlanAnchor): Promise<PlanCreateNodesArgs | null> {
-  if (anchorNodeFor(ctx, canvasState().nodes, anchor)) return null
+  const canvas = useGenerationCanvasStore.getState()
+  if (storedAnchorImage(anchor, canvas.projectId) || anchorNodeFor(ctx, canvas.nodes, anchor)) return null
   return storyboardAnchorToCreateNodesArgs(ctx.plan, anchor, await landingOptions(ctx))
 }
 

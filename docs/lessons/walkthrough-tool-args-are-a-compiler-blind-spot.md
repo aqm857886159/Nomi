@@ -1,12 +1,11 @@
 # 走查手写的模型面调用没有类型，动词一改名它就静默失配
 
-> 📎 教训 · 首次记录 2026-09-18 · 状态：✅ 已固化（`check:walkthrough-tool-args` 接管）
+> 📎 教训 · 首次记录 2026-09-18 · 状态：现行（原来有一道检查守着，2026-12-27 删：一个月没抓到过一次）
 > **触发场景**：你刚给某个动词的字段改名/改结构，准备说「引用方都同步了」；或者某条走查突然报「某某东西没有落成/没有出现」，而你并没有改那条链路的生产代码。
 
 **结论**：改动词字段名时，`tests/ux/**` 里手写的 `args: { ... }` 字面量**不在任何编译器的视野里**——
 它经 JSON + IPC 进宿主，两头没有共同的静态类型。改名之后它不会报错，只会**静默少传一个字段**，
-表现成一个看起来像产品 bug 的现象。现在由 `check:walkthrough-tool-args` 拦（判据本体
-`scripts/walkthrough-tool-args-lib.mjs`，真相源是 `MODEL_FACING_TOOL_SPECS` 的发布 schema）。
+表现成一个看起来像产品 bug 的现象。真相源是 `MODEL_FACING_TOOL_SPECS` 的发布 schema，改完拿它对一遍。
 
 **为什么会踩**：
 
@@ -47,7 +46,7 @@ CI 于是报「草稿没有落成 3 个镜头节点」。这句话读起来像**
 **怎么用**：
 
 - 改动词字段名后，别只跑 `grep <新名>` 看有没有漏——**漏的那份写的是旧名，grep 新名永远是绿的**。
-  跑 `pnpm run check:walkthrough-tool-args`。
+  拿旧名再搜一遍 `tests/ux/`。
 - 追平 main 之后，**冲突标记只覆盖了 git 认为有歧义的那部分**。同一次改名里，
   一行标冲突、另一行自动合并，是完全正常的 git 行为，不是异常。所以「解完冲突 = 追平干净」不成立。
 - 走查报「某某东西没有出现/没有落成」时，先分清是**生产代码坏了**还是**走查递进去的东西不对**。
@@ -56,7 +55,6 @@ CI 于是报「草稿没有落成 3 个镜头节点」。这句话读起来像**
   就是一条**没人跑的走查**。它的绿不代表任何事，它的红也没人会看见。
 
 **出处**：PR #814（`2a35523aa`）改名；`tests/ux/golden-path.e2e.mjs:245`；
-门岗首跑对 `origin/main` `e3ab6f8b7` 抓到 5 处；`eslint.config.mjs:28`；
-判据与阳性对照 `scripts/walkthrough-tool-args-lib.mjs` / `scripts/check-walkthrough-tool-args.node-test.mjs`。
+门岗首跑对 `origin/main` `e3ab6f8b7` 抓到 5 处；`eslint.config.mjs:28`。
 相邻教训：[技能里的指令会跨代累积](stale-directives-outlive-tool-renames.md)（同一次改名的另一面：技能正文里的祈使句）、
 [门岗的 scope 指到不存在的目录会安静报绿](gate-scope-pointing-nowhere-passes-silently.md)。

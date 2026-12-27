@@ -5,7 +5,6 @@ export type ExportAudioMode = "mute" | "preserve-source" | "mixdown";
 
 import type { ExportJobStatus } from "../shared/contracts/exportTypes";
 
-export { EXPORT_JOB_STATUSES } from "../shared/contracts/exportTypes";
 export type { ExportJobStatus } from "../shared/contracts/exportTypes";
 
 export type ExportStage = Exclude<ExportJobStatus, "queued" | "succeeded" | "failed" | "cancelled">;

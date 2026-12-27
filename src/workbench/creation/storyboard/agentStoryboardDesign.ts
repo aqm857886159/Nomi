@@ -1,4 +1,5 @@
 import type { ShotAddress } from '../../../../electron/shared/agentCapabilities/generationPlanSchemas'
+import { storyboardAskSchema } from '../../../../electron/shared/agentCapabilities/generationInvocationContext'
 import { generationShotEnvelopeOf } from '../../../../electron/shared/generationShotEnvelope'
 import { canvasOfferTarget, landedNodeLive } from '../../capability/landedShotIntent'
 import { checkDraftRows, stamp, type Basis, type DraftRow, type WriteFeedback } from '../../../../electron/shared/agentCapabilities/seenWrite'
@@ -8,9 +9,9 @@ import {
   appendStoryboardSubjects, stableShotId, StoryboardSubjectNotFoundError, type AppendedStoryboardSubject,
 } from '../../../../electron/shared/storyboard/storyboardSubjectIdentity'
 import type { PlanAnchor, PlanShot } from '../../../../electron/shared/storyboard/storyboardPlan'
-import { withDefaultStoryboardAspect, type StoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
+import { isUntouchedStarterPlan, type StoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
 import { totalDurationSec, type LatestStoryboardPlan } from '../../generationCanvas/agent/storyboardPlanEdits'
-import { selectPrimaryAspect } from '../../timeline/composition'
+import { adoptSharedShotAspect, withDefaultStoryboardAspect } from '../../generationCanvas/agent/storyboardShotScope'
 import { withProjectAction } from '../../project/projectCanvasReadSurface'
 import { generationEditEffects } from '../../generationCanvas/runner/generationEditEffects'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
@@ -23,6 +24,7 @@ import type { GenerationCanvasNode } from '../../generationCanvas/model/generati
 import { CANDIDATE_META_KEYS } from '../../generationCanvas/agent/candidateNodeMeta'
 import { findAnchorNode, findShotKeyframeNode, findShotNode, findUniqueShotNode, findUniqueAnchorNode, presentationTarget } from './exec/storyboardNodeBinding'
 import { useWorkbenchStore } from '../../workbenchStore'
+import { defaultAspectOfWrittenPlan } from '../../workbenchDocumentSlice'
 import type { StoryboardDesign } from '../../workbenchTypes'
 import { ZodError } from 'zod'
 import { issuesOfZodError, storyboardPlanIssues, type SchemaFieldIssue } from './storyboardDesignSchema'
@@ -73,8 +75,11 @@ export function hasAgentStoryboardDesign(data: Record<string, unknown>): boolean
   if (data.inspectTargets === true) {
     assertProject(data.projectId as string)
     const { nodes } = useGenerationCanvasStore.getState()
-    const addresses: ShotAddress[] = store.workbenchDocuments.flatMap(({ id }) => (!data.documentId || id === data.documentId ? store.storyboardDesignsByDocumentId[id] ?? [] : []).flatMap(({ id: operationId, plan }) => {
-      if (data.designId && data.designId !== operationId) return []
+    const named = store.workbenchDocuments.flatMap(({ id }) => (!data.documentId || id === data.documentId ? store.storyboardDesignsByDocumentId[id] ?? [] : [])
+      .filter(design => !data.designId || data.designId === design.id).map(design => ({ id, design })))
+    // 有写过的方案时，没人动过的起手式不来争「第二镜是哪一镜」：它那两行是空的，不可能是他说的那一镜。
+    const written = named.filter(({ design }) => !isUntouchedStarterPlan(design.plan))
+    const addresses: ShotAddress[] = (written.length ? written : named).flatMap(({ id, design: { id: operationId, plan } }) => {
       const ids = [...plan.anchors.map(a => a.id), ...plan.shots.map(stableShotId)]
       return storyboardRows(plan, ids).map(row => {
         const { shotId, title } = generationShotEnvelopeOf(row.saved)
@@ -85,7 +90,7 @@ export function hasAgentStoryboardDesign(data: Record<string, unknown>): boolean
         }
         return { operationId, sourceDocumentId: id, title, shotId, nodeIds: rowNodes(operationId, row) }
       })
-    }))
+    })
     if (Array.isArray(data.canvasTargets)) {
       for (const { operationId, shotId, parameterKeys = [] } of data.canvasTargets as ShotAddress[]) {
         if (data.forPresentation === true) {
@@ -178,6 +183,13 @@ function projectedRows(rows: SavedStoryboardRows, designId: string, before: Stor
 type SavedRows = { savedRows: SavedStoryboardRows; notice?: string }
 type ChangedReply = { status: 'changed'; feedback: WriteFeedback }
 
+/** 他此刻正看着这份：回执照这个说，不照「该打开了」说。 */
+type OnScreen = { open: boolean }
+function isOnScreen(designId: string): boolean {
+  const { workspaceMode, activeStoryboardId } = useWorkbenchStore.getState()
+  return workspaceMode === 'storyboard' && activeStoryboardId === designId
+}
+
 function rowChanges(documentId: string, designId: string, plan: StoryboardPlan, seen?: Basis, before?: StoryboardPlan, ids?: string[]) {
   const changes: DraftRow[] = []
   const normalized = reconcilePlanShotDurations(plan)
@@ -217,25 +229,27 @@ export function readAgentStoryboardDesign(data: Record<string, unknown>) {
 }
 
 /** 建或整份替换一份 Agent 方案。替换只在模型**指名**了已有 id 时发生。 */
-export function upsertAgentStoryboardDesign(data: Record<string, unknown>): ({ status: 'saved'; designId: string } & SavedRows) | StoryboardRejectedReply | ChangedReply {
+export function upsertAgentStoryboardDesign(data: Record<string, unknown>): ({ status: 'saved'; designId: string } & OnScreen & SavedRows) | StoryboardRejectedReply | ChangedReply {
   const { documentId, designId, seen } = targetDocument(data)
-  // 谁发起的由主进程按用户那句话的目标显式给出；缺了或不认识就拒——不在这里猜。
-  if (data.initiator !== 'user' && data.initiator !== 'agent') throw new Error('storyboard_initiator_required')
+  const ask = data.ask === undefined ? undefined : storyboardAskSchema.parse(data.ask)
   const parsedPlan = storyboardPlanSchema.safeParse(data.plan)
   if (!parsedPlan.success) return rejectionOfZod(parsedPlan.error) ?? (() => { throw parsedPlan.error })()
   const plan = parsedPlan.data as StoryboardPlan
+  if (!useWorkbenchStore.getState().workbenchDocuments.some(document => document.id === documentId)) throw new Error('storyboard_document_missing')
+  // 写得快时方案先到、「开始写了」后到：哪个先到哪个报，同一句话只判一次。
+  if (ask) useWorkbenchStore.getState().beginStoryboardWriting({ ...ask, documentId })
   const store = useWorkbenchStore.getState()
-  if (!store.workbenchDocuments.some(document => document.id === documentId)) throw new Error('storyboard_document_missing')
   const existing = findDocumentDesign(documentId, designId)
-  const createdPlan = existing ? plan : withDefaultStoryboardAspect(plan, selectPrimaryAspect(store))
+  const createdPlan = existing ? plan : withDefaultStoryboardAspect(plan, defaultAspectOfWrittenPlan(store, documentId))
   const result = rowChanges(documentId, designId, createdPlan, seen, existing?.plan)
   if (result.status === 'changed') return result
   const saved = existing
     ? store.setStoryboardPlan(plan, documentId, designId, true)
-    : store.addStoryboardDesign({ initiator: data.initiator, documentId, source: createdPlan, identity: { id: designId, title: createdPlan.title } })
+    : store.addStoryboardDesign({ initiator: 'agent', documentId, source: createdPlan, identity: { id: designId, title: createdPlan.title } })
   if (!saved) return saveFailure(plan)
   if (saved.id !== designId) throw new Error('storyboard_design_save_rejected')
-  return { status: 'saved', designId, ...result.receipt }
+  store.followStoryboardWrite(documentId, designId)
+  return { status: 'saved', designId, open: isOnScreen(designId), ...result.receipt }
 }
 
 /** 改一镜时按 id 没找到那一行：回给主进程真实的镜头清单，由它如实告诉模型（不是一个看不懂的异常）。 */
@@ -243,7 +257,7 @@ type ShotNotFoundReply = { status: 'shot-not-found'; shotId: string; shots: Read
 type BatchPatchFailureItem =
   | ({ index: number } & Omit<ShotNotFoundReply, 'status'> & { kind: 'shot-not-found' })
   | { index: number; shotId: string; kind: 'rejected'; issues: SchemaFieldIssue[] }
-type EditReceipt = SavedRows & { editEffects?: ReturnType<typeof generationEditEffects> }
+type EditReceipt = OnScreen & SavedRows & { editEffects?: ReturnType<typeof generationEditEffects> }
 type BatchPatchFailure = { status: 'batch-failed'; failures: BatchPatchFailureItem[] }
 type PatchRefusal = ShotNotFoundReply | StoryboardRejectedReply | ChangedReply | BatchPatchFailure | { status: 'validated' }
 
@@ -255,12 +269,13 @@ type CheckedEdit = Extract<ReturnType<typeof rowChanges>, { status: 'ready' }> &
 /**
  * 改一份已有的 Agent 方案并落盘。`edit` 拿最新那份，交回改好的（`next`），或一句不写的答复（`reply`，原样回给主进程）。
  * 存不下时把字段路径带回去（`explainRejection`）；读、算、写在同一下里，中间插不进别人的改动。
+ * 存下以后左边跟不跟过去由方案的主人定，`open` = 他此刻看着的就是这份。
  */
 function saveAgentEdit<R extends object>(
   documentId: string,
   designId: string,
   edit: (latest: LatestStoryboardPlan) => CheckedEdit | { reply: R },
-): (CheckedEdit & { saved: StoryboardDesign }) | { reply: R | StoryboardRejectedReply } {
+): (CheckedEdit & OnScreen & { saved: StoryboardDesign }) | { reply: R | StoryboardRejectedReply } {
   const outcome: { step?: ReturnType<typeof edit> } = {}
   const saved = useWorkbenchStore.getState().editStoryboardPlan({ documentId, designId, syncSource: true }, latest => {
     const step = edit(latest)
@@ -270,7 +285,9 @@ function saveAgentEdit<R extends object>(
   const { step } = outcome
   if (!step) throw new Error('storyboard_design_missing')
   if ('reply' in step) return step
-  return saved ? { saved, ...step } : { reply: saveFailure(step.next) }
+  if (!saved) return { reply: saveFailure(step.next) }
+  useWorkbenchStore.getState().followStoryboardWrite(documentId, designId)
+  return { saved, open: isOnScreen(designId), ...step }
 }
 
 function applyOneStoryboardPatch<P extends StoryboardPlan>(
@@ -349,12 +366,12 @@ export function patchAgentStoryboardDesign(data: Record<string, unknown>): (({ s
   const after = useGenerationCanvasStore.getState()
   const savedRows = projectedRows(result.receipt.savedRows, designId, result.before, result.saved.plan, graph, after)
   recordStoryboardEdit({ before: graph, after, documentId, designId, plan: result.saved.plan, rows: savedRows, seen, turnId: data.turnId })
-  const receipt = { ...result.receipt, savedRows, ...(editEffects.length ? { editEffects } : {}) }
+  const receipt = { open: result.open, ...result.receipt, savedRows, ...(editEffects.length ? { editEffects } : {}) }
   return batch ? { status: 'saved', shotIds, ...receipt } : { status: 'saved', shotId: shotIds[0]!, ...receipt }
 }
 
 // 补镜只由实时方案发号。回传新增行的写入依据和整份方案的预览快照。
-export function extendAgentStoryboardDesign(data: Record<string, unknown>): (ReturnType<typeof storyboardSnapshot> & { status: 'saved'; added: AppendedStoryboardSubject[] } & SavedRows) | StoryboardRejectedReply | ChangedReply {
+export function extendAgentStoryboardDesign(data: Record<string, unknown>): (ReturnType<typeof storyboardSnapshot> & { status: 'saved'; added: AppendedStoryboardSubject[] } & OnScreen & SavedRows) | StoryboardRejectedReply | ChangedReply {
   const { documentId, designId, seen } = targetDocument(data)
   if (!Array.isArray(data.subjects) || data.subjects.length === 0) throw new Error('storyboard_subjects_required')
   const subjects: Array<PlanAnchor | PlanShot> = []
@@ -367,12 +384,15 @@ export function extendAgentStoryboardDesign(data: Record<string, unknown>): (Ret
   }
   const added: AppendedStoryboardSubject[] = []
   const result = saveAgentEdit<ChangedReply>(documentId, designId, latest => {
-    const appended = appendStoryboardSubjects(latest, subjects, { assignIds: true })
-    const checked = rowChanges(documentId, designId, appended.plan, seen, latest, appended.added.map(row => row.id))
+    // 没人动过的起手式只是两行空格子：写进去，不接在空行后面。
+    const base = isUntouchedStarterPlan(latest) ? { ...latest, shots: [] } : latest
+    const appended = appendStoryboardSubjects(base, subjects, { assignIds: true })
+    const plan = base.shots.length === 0 ? adoptSharedShotAspect(appended.plan) : appended.plan
+    const checked = rowChanges(documentId, designId, plan, seen, latest, appended.added.map(row => row.id))
     if (checked.status === 'changed') return { reply: checked }
     added.push(...appended.added)
-    return { next: appended.plan, before: latest, ...checked }
+    return { next: plan, before: latest, ...checked }
   })
   if ('reply' in result) return result.reply
-  return { status: 'saved', ...storyboardSnapshot(result.saved), added, ...result.receipt }
+  return { status: 'saved', open: result.open, ...storyboardSnapshot(result.saved), added, ...result.receipt }
 }

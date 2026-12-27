@@ -1,6 +1,5 @@
 import { normalizeStoryboardAnchorDefaults } from './storyboardAnchorPolicy'
 import { formatAvailableModelsForPrompt } from "../../../../electron/shared/agentCapabilities/availableModels";
-import type { CapturedCanvasReadSnapshotHandleWire } from '../../../../electron/shared/surfacePortBinding'
 import type { CanvasReadResult } from '../../../../electron/shared/agentCapabilities/canvasRead'
 import { toPublishedJsonSchema } from '../../../../electron/shared/agentCapabilities/modelVisibleJsonSchema'
 import { assertTurnCanWrite } from '../../ai/agentTurnLifecycle'
@@ -26,7 +25,6 @@ type StoryboardPlannerInput = {
   displayPrompt?: string
   skill?: { key: string; name: string }
   snapshot: CanvasReadResult
-  capturedCanvasReadSnapshot: CapturedCanvasReadSnapshotHandleWire
 }
 
 /** Production planning returns an IR. The approved materialization operation owns every write. */

@@ -18,7 +18,6 @@ import { normalizeWorkflowBinding } from "./comfyuiWorkflowBindingNormalize";
 import { comfyOutputCandidates, resolveComfyWorkflowOutput, suggestedComfyOutput } from "./comfyuiWorkflowOutput";
 import { resolveComfyWorkflowTaskKind } from "./comfyuiWorkflowTaskContract";
 
-export { inputKeyOf, roleBoundInputKeys } from "./comfyuiWorkflowBindingNormalize";
 export { normalizeWorkflowBinding };
 
 type ComfyNode = {

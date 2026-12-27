@@ -82,6 +82,7 @@ export type GenerationListModel = {
 }
 
 type GenerationListInput = {
+  projectId?: string | null
   nodes: readonly GenerationCanvasNode[]
   edges: readonly GenerationCanvasEdge[]
   groups: readonly NodeGroup[]
@@ -153,7 +154,7 @@ export function deriveGenerationList(input: GenerationListInput): GenerationList
       nodes,
     })
     const anchors: GenerationListAnchor[] = []
-    for (const runtime of deriveAnchorCardRuntimes({ plan: design.plan, designId: design.id, nodes })) {
+    for (const runtime of deriveAnchorCardRuntimes({ plan: design.plan, designId: design.id, nodes, projectId: input.projectId })) {
       if (!isVisualAnchor(runtime.anchor)) continue
       if (runtime.node) placed.add(runtime.node.id)
       anchors.push({ key: `${design.id}:${runtime.anchor.id}`, nodeId: runtime.node?.id ?? null, name: runtime.anchor.name, ready: Boolean(runtime.resultUrl) })

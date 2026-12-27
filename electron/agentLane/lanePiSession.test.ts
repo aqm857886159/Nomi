@@ -76,7 +76,7 @@ async function rig(replies: FixtureReply[], options: {
   const session = await openLanePiSession({
     manager: file.manager, provider, credentials, model, thinkingLevel: 'off', systemPrompt: 'You are Nomi.',
     tools: createLaneTools(descriptors, gate.decisionFor, gate.answerFor) as LanePiSessionInput['tools'],
-    compaction: { enabled: false, reserveTokens: 16_384, keepRecentTokens: 20_000 },
+    compaction: () => ({ enabled: false, reserveTokens: 16_384, keepRecentTokens: 20_000 }),
     retry: { enabled: true, maxRetries: 3, baseDelayMs: 1 },
     send: createLaneStreamFn(models, (options.laneOptions ?? {}) as OpenLaneOptions),
     beforeTool: async (request, signal) => {
@@ -276,8 +276,11 @@ it('厂商一时抖了：pi 照我们给的次数重发，失败的那次不留�
 })
 
 it('一直不回话：说话的是我们的看门狗，不是 pi 自己的计时', async () => {
-  const lane = await rig([{ type: 'deferred', beforeReply: () => new Promise(() => undefined) }], {
-    guard: { firstTokenMs: 60, idleMs: 60 }, session: { retry: { enabled: false, maxRetries: 0, baseDelayMs: 1 } },
+  // 看门狗的钟握在这里：请求真到了假服务商那边才让它响，机器再忙也不会先响。
+  let ring!: () => void
+  const lane = await rig([{ type: 'deferred', beforeReply: () => { ring(); return new Promise(() => undefined) } }], {
+    guard: { ...LANE_STREAM_WATCHDOG, clock: { set: (fire) => { ring = fire; return undefined }, clear: () => undefined } },
+    session: { retry: { enabled: false, maxRetries: 0, baseDelayMs: 1 } },
   })
   await lane.say('写一段')
   expect(lane.http.requests).toHaveLength(1)
@@ -328,7 +331,7 @@ it('摘要写不成：这次不整理，也不退回 pi 自己的默认摘要去
   const failed = vi.fn()
   const lane = await rig([DONE, { type: 'text', text: 'A summary pi wrote on its own.' }], {
     session: {
-      compaction: { enabled: true, reserveTokens: 16_384, keepRecentTokens: 1 },
+      compaction: () => ({ enabled: true, reserveTokens: 16_384, keepRecentTokens: 1 }),
       summarize: async () => { throw new Error('summary failed') }, onSummaryFailed: failed,
     },
   })

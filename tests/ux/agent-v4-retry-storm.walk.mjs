@@ -120,6 +120,7 @@ try {
   // 行内必须带**原因**。用户那次连吃六条「⚠ <1s」，一个字的原因都没有，
   // 只能靠模型自己在正文里猜——一行收据的意义就是「不展开也知道发生了什么」。
   await expect(group, '折起来的失败行必须在行内说清为什么失败').not.toHaveText(/^\s*$/)
+  await openProcess(panel.locator(PROCESS_ROW))
   const groupHeadline = (await group.locator('> summary').innerText()).trim()
   if (groupHeadline.length < 8) throw new Error(`折起来那一行太空了，读不出发生了什么：「${groupHeadline}」`)
   // 折起来的时候，逐次那三条**不该**摊在流里——那正是「不可能有这么多都放在那里」。

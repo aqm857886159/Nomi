@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "generation.plan",
-  "description": "Request generation of drafted shots under the user's approval policy. After add_shots/add_anchors/update_shots when asked to generate, or to run existing drafts (shotIds). Not for prices (look_at_canvas) or when told not to generate. It does not grant new spending permission. Edit shots first with update_shots. For canvas cards, copy node ids from look_at_canvas to shotIds and omit operationId. One plan per call. Direct mode auto-approves generation unless a safety check requires a spend confirmation card. Submitted charges are not undoable. Request mode always requires confirmation. When the user sees a priced confirmation card, this call waits for him. The result reports approval, dismissal, or a new message that withdraws the quote. Say generation started only when the result says so. This request does not itself prove canvas placement.",
+  "description": "Request generation of drafted shots under the user's approval policy. After add_shots/add_anchors/update_shots when asked to generate, or to run existing drafts (shotIds). Not for prices (look_at_canvas) or when told not to generate. Edit shots first with update_shots. For canvas cards, copy node ids from look_at_canvas to shotIds and omit operationId. One plan per call. If the user's current setting shows him a priced confirmation card first, this call waits for him and the result reports approval, dismissal, or a new message that withdraws the quote. Say generation started only when the result says so; started does not mean placed on the canvas.",
   "effect": "reversible_local",
   "effectGroups": null,
   "examples": [
@@ -25,6 +25,7 @@
     "timeoutMs": 60000
   },
   "internalGroup": "generation",
+  "mcpGuidelines": null,
   "mcpTransportFields": null,
   "name": "generate",
   "nextAction": "user_sees_spend_card",
@@ -32,8 +33,6 @@
   "profiles": [
     "internal"
   ],
-  "promptGuidelines": null,
-  "promptSnippet": "Request generation of drafted shots under the user's approval policy.",
   "publishedJsonSchema": {
     "additionalProperties": false,
     "properties": {

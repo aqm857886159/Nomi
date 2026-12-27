@@ -1,7 +1,7 @@
 import { markNativeCopy, ownsNativePaste } from '../generationCanvas/store/canvasClipboard'
 import { platformModifier, platformShiftKey } from '../../design/platformShortcut'
 import { isShortcutTextTarget, keyboardHoldsControl, pressedInEditingArea, registerHistoryShortcut, shortcutLetter, shortcutSurfaceMayHandle } from '../shortcutSurface'
-import { requestPreviewExport, requestPreviewFullscreen } from '../preview/previewExportRequest'
+import { openPreviewExportCard, requestPreviewFullscreen } from '../preview/previewExportRequest'
 import { useWorkbenchStore } from '../workbenchStore'
 import { clipUnderFrame, primaryClipIdOf } from './kernel/timelineGeometry'
 import { computeTimelineDuration } from './timelineMath'
@@ -253,7 +253,7 @@ export function executeTimelinePanelShortcutAction(action: TimelineShortcutActio
     case 'remove-selection': store.removeTimelineClips(selected, true); break
     case 'remove-keep-gap': store.removeTimelineClips(selected, false); break
     case 'cut-side': store.cutTimelineClipAtPlayhead(action.side, clipId); break
-    case 'export': requestPreviewExport(); break
+    case 'export': openPreviewExportCard(); break
     case 'fullscreen': requestPreviewFullscreen(); break
     // 少接一个动作，类型检查就过不去（删除键曾经认得出、没人执行）。
     default: action satisfies never

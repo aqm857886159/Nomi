@@ -25,7 +25,7 @@ export const reportCanvasKernelError: OnError = (code, message) => {
   logRendererWarn('canvas-kernel-error', { kernelCode: code, detail: message })
 }
 
-/** 测试用：清空去重表。 */
+/** 测试用：清空去重表。 @internal 只给测试用 */
 export function resetCanvasKernelErrorLogForTest(): void {
   reportedKernelErrors.clear()
 }

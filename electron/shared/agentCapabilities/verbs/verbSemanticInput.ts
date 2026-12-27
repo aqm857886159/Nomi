@@ -33,16 +33,14 @@ export function timelineReadInputOf(args: unknown): TimelineReadInput {
 }
 
 /**
- * `look_at_media` 五合一（拍板一.3）→ 契约的五个方法之一，按参数形状派生：
- * `waveform` → read_waveform；`startFrame`/`endFrame` → inspect_source_range；只有 `assetId` → inspect_media
- * （记录 + 技术事实）；其余 → search_media。方法名从 `ASSET_READ_ALIASES` 取，不在这里手写。
+ * `look_at_media` 四合一（拍板一.3）→ 契约的四个方法之一，按参数形状派生：
+ * `startFrame`/`endFrame` → inspect_source_range；只有 `assetId` → inspect_media
+ * （记录 + 技术事实 + 哪几段有声）；其余 → search_media。方法名从 `ASSET_READ_ALIASES` 取，不在这里手写。
  */
 export function assetReadInputOf(args: unknown): AssetReadInput {
-  const { query, kinds, limit, assetId, startFrame, endFrame, waveform } = args as {
+  const { query, kinds, limit, assetId, startFrame, endFrame } = args as {
     query?: string; kinds?: string[]; limit?: number; assetId?: string; startFrame?: number; endFrame?: number;
-    waveform?: { startSeconds?: number; endSeconds?: number; buckets?: number };
   };
-  if (assetId && waveform) return { operation: ASSET_READ_ALIASES.waveform, assetId, ...waveform } as AssetReadInput;
   // 同 `timelineReadInputOf`：两端齐全才是范围读，不替模型编造缺省端点。
   if (assetId && startFrame !== undefined && endFrame !== undefined) {
     return { operation: ASSET_READ_ALIASES.inspectRange, assetId, startFrame, endFrame } as AssetReadInput;

@@ -1,280 +1,173 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { IconAdjustments, IconChevronDown, IconMovie, IconMusic, IconPhoto, IconSubtitles } from '@tabler/icons-react'
-import { DesignNumberInput, DesignSlider, DesignSwitch, DesignTextInput, NomiSegmented, NomiSelect, WorkbenchButton, WorkbenchIconButton } from '../../../design'
+import { IconArrowBackUp, IconVolume, IconVolumeOff, IconX } from '@tabler/icons-react'
+import { CHANGED_VALUE_TONE, DesignChangedValue, DesignPercentInput, DesignSlider, NomiSegmented, WorkbenchButton, WorkbenchIconButton } from '../../../design'
+import { filmFrame } from '../../../../electron/shared/filmFrameColors'
 import { cn } from '../../../utils/cn'
 import { useWorkbenchStore } from '../../workbenchStore'
-import { MAX_CLIP_GAIN_DB, MIN_CLIP_GAIN_DB, resolveClipAudio, resolveClipsMaxGainDb } from '../../timeline/clipAudio'
-import { resolveClipFraming, usesAutomaticFit } from '../../timeline/clipFraming'
-import { useTimelineEditSession } from '../../timeline/timelineGesture'
-import { computeTimelineDuration } from '../../timeline/timelineMath'
-// 时码只有一份实现（合同 §2.8：用户读时码和秒）。本文件原来自带第三份手抄的 MM:SS，
-// 于是同一个起点在属性面板和计划摘要里读出两个不一样的数。
-import { parseTimelineTimecode, timelineTimecodePrecise } from '../../timeline/timelineTimecode'
-import type { TimelineState } from '../../timeline/timelineTypes'
+import { decibelsFromPercent, resolveClipAudio, volumePercent } from '../../timeline/clipAudio'
+import { resolveClipFraming } from '../../timeline/clipFraming'
+import { useTimelineSlider } from '../../timeline/timelineGesture'
+import { parseTimelineTimecode, timelineSeconds, timelineTimecodePrecise } from '../../timeline/timelineTimecode'
+import type { TimelineClip } from '../../timeline/timelineTypes'
+import { useLiveTimelineAgentStep } from '../../timeline/agent/timelineAgentEdits'
+import { isClip, lengthOf } from '../../timeline/agent/timelineChanges'
+import { fullClipName } from '../../timeline/timelineClipFace'
+import { useTimelineClipName } from '../../timeline/useTimelineClipName'
+import { isPortrait } from '../../timeline/kernel/timelineReading'
+import { selectViewedAspect } from '../../timeline/composition'
+import { previewRatioOf } from '../previewAspectRatios'
+import { ShotCover } from '../ShotCover'
+import { InspectorGroup, InspectorRow } from './InspectorRow'
 import { TextClipFields } from './TextClipFields'
 import { ClipTransitionFields } from './ClipTransitionFields'
-import { PanelRail } from '../PanelRail'
-import { isPortrait } from '../../timeline/kernel/timelineReading'
-import { PREVIEW_RATIOS } from '../previewAspectRatios'
-import { selectViewedAspect, selectCompositionQuality, selectCompositionResolution } from '../../timeline/composition'
-import type { PreviewAspectRatio } from '../../workbenchTypes'
+import { ClipVersions } from './ClipVersions'
 
-function Section({ title, children, defaultOpen = true }: { title: string; children: React.ReactNode; defaultOpen?: boolean }): JSX.Element {
-  const [open, setOpen] = React.useState(defaultOpen)
-  return <section className="border-b border-[var(--workbench-border)] py-2">
-    <button type="button" className="flex w-full items-center justify-between px-3 py-1 text-left text-caption font-semibold text-[var(--workbench-ink)]" aria-expanded={open} onClick={() => setOpen(!open)}><span>{title}</span><IconChevronDown size={14} className={cn('transition-transform', !open && '-rotate-90')} /></button>
-    {open ? <div className="space-y-2 px-3 pt-2">{children}</div> : null}
-  </section>
-}
-
-// 属性栏最窄 200（panelLayout EDITING_PANEL_BOUNDS.inspector.min，1440 开着 Nomi 时就是这个宽）。
-// 名字不折行，占它自己那么宽；剩下的都给控件，不够时先缩滑杆——读数、输入框、下拉不被裁。
-function Field({ label, children, hint }: { label: string; children: React.ReactNode; hint?: string }): JSX.Element {
-  return <div className="grid grid-cols-[max-content_minmax(0,1fr)] items-center gap-2 text-caption text-[var(--workbench-muted)]" title={hint}><span className="whitespace-nowrap">{label}</span><span className="flex min-w-0 items-center justify-end gap-1">{children}</span></div>
-}
-
-/** 改时间轴内容的滑块：按住拖一次算一步撤销。 */
-function TimelineSlider({ onChange, ...props }: Omit<React.ComponentProps<typeof DesignSlider>, 'onPointerDown' | 'onChange' | 'onChangeEnd'> & { onChange: (value: number) => void }): JSX.Element {
-  const startEditSession = useTimelineEditSession()
-  // 滑杆的数晚一帧才到。松手那一刻已经记好撤销，拖过之后再来的那一下就不收，不然会多出一步；按了 Esc 则一直不收到松手为止。
-  const press = React.useRef<'idle' | 'pressed' | 'moved' | 'closed'>('idle')
-  return (
-    <DesignSlider
-      {...props}
-      onPointerDown={(event) => {
-        press.current = 'pressed'
-        startEditSession({
-          event,
-          fromPress: true,
-          onCancel: () => { press.current = 'closed' },
-          onEnd: () => { press.current = press.current === 'pressed' ? 'idle' : 'closed' },
-        })
-      }}
-      onChange={(value) => {
-        if (press.current === 'closed') return
-        if (press.current === 'pressed') press.current = 'moved'
-        onChange(value)
-      }}
-      onChangeEnd={() => { requestAnimationFrame(() => { if (press.current === 'closed') press.current = 'idle' }) }}
-    />
-  )
-}
-
-function InspectorNumberInput({
-  value,
-  min,
-  max,
-  step = 1,
-  ariaLabel,
-  className,
-  onCommit,
-}: {
-  value: number
-  min: number
-  max?: number
-  step?: number
-  ariaLabel: string
-  className?: string
-  onCommit: (next: number) => void
-}): JSX.Element {
-  const [draft, setDraft] = React.useState<string | number>(value)
-  React.useEffect(() => { setDraft(value) }, [value])
-  return (
-    <DesignNumberInput
-      value={draft}
-      min={min}
-      max={max}
-      step={step}
-      allowDecimal={false}
-      clampBehavior="blur"
-      hideControls
-      size="xs"
-      aria-label={ariaLabel}
-      className={className}
-      classNames={{ input: 'text-right text-micro tabular-nums' }}
-      styles={{ input: { height: 24, minHeight: 24, paddingInline: 6 } }}
-      onChange={(next) => {
-        setDraft(next)
-        if (typeof next === 'number' && Number.isFinite(next) && next >= min && (max === undefined || next <= max)) {
-          onCommit(next)
-        }
-      }}
-      onBlur={() => {
-        const numeric = typeof draft === 'number' ? draft : Number(draft)
-        if (!Number.isFinite(numeric)) {
-          setDraft(value)
-          return
-        }
-        const clamped = Math.max(min, max === undefined ? numeric : Math.min(max, numeric))
-        setDraft(clamped)
-        if (clamped !== value) onCommit(clamped)
-      }}
-    />
-  )
-}
-
-/** 能改的时长：写成 `0:00.50`，直接敲 `0.5` 也认；按回车或点到别处才算数，认不出就回到原来的数。 */
-function InspectorTimeInput({ frames, fps, ariaLabel, onCommit }: { frames: number; fps: number; ariaLabel: string; onCommit: (frames: number) => void }): JSX.Element {
-  const shown = timelineTimecodePrecise(frames, fps)
-  const [draft, setDraft] = React.useState(shown)
-  React.useEffect(() => { setDraft(shown) }, [shown])
-  return (
-    <DesignTextInput
-      value={draft}
-      size="xs"
-      aria-label={ariaLabel}
-      className="w-16"
-      classNames={{ input: 'text-right text-micro tabular-nums' }}
-      styles={{ input: { height: 24, minHeight: 24, paddingInline: 6 } }}
-      onChange={(event) => setDraft(event.currentTarget.value)}
-      onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur() }}
-      onBlur={() => {
-        const next = parseTimelineTimecode(draft, fps)
-        setDraft(shown)
-        if (next !== null && next !== frames) onCommit(next)
-      }}
-    />
-  )
-}
-
-function TypeIcon({ type }: { type: 'video' | 'image' | 'audio' | 'text' }): JSX.Element {
-  if (type === 'video') return <IconMovie size={16} />
-  if (type === 'image') return <IconPhoto size={16} />
-  if (type === 'audio') return <IconMusic size={16} />
-  return <IconSubtitles size={16} />
-}
-
-export type PreviewInspectorProps = {
-  timeline: TimelineState
-  /** 画收起条还是展开内容——按本栏此刻的真实宽度定（PreviewWorkspace），不读存档开关。 */
-  collapsed: boolean
-  onExpand: () => void
-  onCollapse: () => void
-}
-
-export default function PreviewInspector({ timeline, collapsed, onExpand, onCollapse }: PreviewInspectorProps): JSX.Element {
+/** 淡入淡出有多长：写成「2.00 秒」，敲 `0.5` 或 `0:00.50` 都认；按回车或点到别处才算数，认不出就回到原来的数。 */
+function SecondsInput({ frames, was = frames, fps, ariaLabel, onCommit }: { frames: number; was?: number; fps: number; ariaLabel: string; onCommit: (frames: number) => void }): JSX.Element {
   const { t } = useTranslation()
-  const aspectRatio = useWorkbenchStore(selectViewedAspect)
-  const setAspectRatio = useWorkbenchStore((state) => state.setCompositionAspect)
-  const viewAspectRatio = useWorkbenchStore((state) => state.viewCompositionAspect)
-  const selectedIds = useWorkbenchStore((state) => state.selectedTimelineClipIds)
+  const inSeconds = (length: number): string => t('timelinePreview.seconds', { value: length ? timelineSeconds(length, fps) : 0 })
+  const shown = inSeconds(frames)
+  const changed = was !== frames
+  return <input
+    key={shown} aria-label={ariaLabel} defaultValue={shown} inputMode="decimal"
+    title={changed ? t('timelinePreview.previewInspector.was', { value: inSeconds(was) }) : undefined}
+    className={cn('h-7 w-0 min-w-0 flex-1 rounded-nomi border-0 px-2.5 text-body-sm tabular-nums outline-none focus:ring-1 focus:ring-nomi-ink-40', changed ? CHANGED_VALUE_TONE : 'bg-nomi-ink-05 text-nomi-ink hover:bg-nomi-ink-10')}
+    onFocus={(event) => event.currentTarget.select()}
+    onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur() }}
+    onBlur={({ currentTarget: input }) => {
+      const typed = parseTimelineTimecode(input.value.replace(/[^\d.:]+$/, ''), fps)
+      input.value = shown
+      if (typed !== null && typed !== frames) onCommit(typed)
+    }}
+  />
+}
+
+function ClipSize({ clip, was }: { clip: TimelineClip; was?: TimelineClip }): JSX.Element {
+  const { t } = useTranslation()
+  const aspect = useWorkbenchStore(selectViewedAspect)
   const setFraming = useWorkbenchStore((state) => state.setTimelineClipFraming)
+  const { fit, scale, offsetX, offsetY } = resolveClipFraming(clip, aspect)
+  const slide = useTimelineSlider((next) => setFraming([clip.id], { scale: next }))
+  const label = t('timelinePreview.previewInspector.scale')
+  return <InspectorRow label={label}>
+    <DesignSlider filled aria-label={label} min={0.5} max={3} step={0.05} value={scale} className="flex-1" {...slide} />
+    {scale !== 1 || offsetX !== 0 || offsetY !== 0
+      ? <WorkbenchIconButton size="sm" className="-mx-2 size-6" icon={<IconArrowBackUp />} label={t('timelinePreview.previewInspector.reset')} onClick={() => setFraming([clip.id], { fit, scale: 1, offsetX: 0, offsetY: 0 })} />
+      : null}
+    <DesignPercentInput aria-label={label} value={Math.round(scale * 100)} was={was && Math.round(resolveClipFraming(was, aspect).scale * 100)} onCommit={(percent) => setFraming([clip.id], { scale: percent / 100 })} />
+  </InspectorRow>
+}
+
+/** 画面和片子的形状不一样时才有这两行：黑边留着，还是铺满去掉。只改正在看的这种画幅。 */
+function ClipBars({ clip }: { clip: TimelineClip }): JSX.Element | null {
+  const { t } = useTranslation()
+  const aspect = useWorkbenchStore(selectViewedAspect)
+  const setFraming = useWorkbenchStore((state) => state.setTimelineClipFraming)
+  // 「几镜都这样」只算和它同一排的：叠在上面的图自己有大小和位置，不跟着正片的镜头一起换。
+  const shots = useWorkbenchStore((state) => state.timeline.tracks).find((track) => track.clips.some((shot) => shot.id === clip.id))?.clips ?? []
+  const { width, height } = previewRatioOf(aspect)
+  const { fit } = resolveClipFraming(clip, aspect)
+  // 差得少、已经自动铺满的，没有黑边可说；不知道原片什么形状的照样给选。
+  if (clip.sourceAspectRatio && Math.abs(Math.log(clip.sourceAspectRatio * height / width)) < (fit === 'cover' ? 0.031 : 0.005)) return null
+  const frame = Math.min(56, Math.round(30 * width / height))
+  const same = shots.every((shot) => resolveClipFraming(shot, aspect).fit === fit)
+  return <>
+    <InspectorRow label={t('timelinePreview.previewInspector.bars')} className="h-[46px]">
+      <NomiSegmented
+        ariaLabel={t('timelinePreview.previewInspector.bars')} className="flex-1 gap-0.5 p-0.5" itemClassName="flex-row gap-1.5 whitespace-nowrap text-body-sm" allowReselect
+        value={fit} onChange={(next) => setFraming([clip.id], { fit: next as 'contain' | 'cover' })}
+        options={(['contain', 'cover'] as const).map((value) => ({
+          value,
+          label: <>
+            <span className="relative overflow-hidden rounded-sm" style={{ width: frame, height: Math.round(frame * height / width), background: filmFrame.background }}>
+              <ShotCover type={clip.type} url={clip.url} thumbnailUrl={clip.thumbnailUrl} fit={value} />
+            </span>
+            {t(value === 'cover' ? 'timelinePreview.previewInspector.barsOff' : 'timelinePreview.previewInspector.barsOn')}
+          </>,
+        }))}
+      />
+    </InspectorRow>
+    {shots.length > 1 ? <div className="flex h-9 items-center pl-16 pr-4">
+      <WorkbenchButton className="h-7 rounded-nomi bg-nomi-ink-10 px-3 text-body-sm" disabled={same} onClick={() => setFraming(shots.map((shot) => shot.id), { fit })}>{t('timelinePreview.previewInspector.barsAll', { count: shots.length })}</WorkbenchButton>
+    </div> : null}
+  </>
+}
+
+function ClipSound({ clip, was, fps }: { clip: TimelineClip; was?: TimelineClip; fps: number }): JSX.Element {
+  const { t } = useTranslation()
   const setAudio = useWorkbenchStore((state) => state.setTimelineClipAudio)
-  const shiftAudioGain = useWorkbenchStore((state) => state.shiftTimelineClipAudioGain)
-  const exportResolution = useWorkbenchStore(selectCompositionResolution)
-  const exportQuality = useWorkbenchStore(selectCompositionQuality)
-  const setCompositionResolution = useWorkbenchStore((state) => state.setCompositionResolution)
-  const setCompositionQuality = useWorkbenchStore((state) => state.setCompositionQuality)
-  const clip = React.useMemo(() => timeline.tracks.flatMap((track) => track.clips).find((entry) => selectedIds.includes(entry.id)) ?? null, [selectedIds, timeline])
-  const textClip = clip ? null : timeline.textClips.find((entry) => selectedIds.includes(entry.id)) ?? null
-  const firstCaption = timeline.textClips.find(entry => entry.style === 'caption')
-  const portrait = isPortrait(aspectRatio)
-  const objectType: 'video' | 'image' | 'audio' | 'text' | null = textClip ? 'text' : clip ? clip.type : null
-  const framing = resolveClipFraming(clip ?? undefined, aspectRatio)
-  const audio = resolveClipAudio(clip?.audio, clip ? clip.endFrame - clip.startFrame : 0)
+  const { gainDb, muted, fadeInFrames, fadeOutFrames } = resolveClipAudio(clip.audio, clip.endFrame - clip.startFrame)
+  const before = was && resolveClipAudio(was.audio, was.endFrame - was.startFrame)
+  const setPercent = (percent: number): void => setAudio([clip.id], { gainDb: decibelsFromPercent(Math.min(100, percent)) })
+  const slide = useTimelineSlider(setPercent)
+  const label = t('timelinePreview.previewInspector.volume')
+  const fadeOut = t('timelinePreview.previewInspector.fadeOut')
+  return <>
+    <InspectorRow label={label}>
+      <WorkbenchIconButton size="sm" className="-mx-1.5 size-7 text-nomi-ink-80" aria-pressed={muted} icon={muted ? <IconVolumeOff /> : <IconVolume />} label={t(muted ? 'timelinePreview.unmute' : 'timelinePreview.mute')} onClick={() => setAudio([clip.id], { muted: !muted })} />
+      <DesignSlider filled aria-label={label} min={0} max={100} step={1} value={volumePercent(gainDb)} disabled={muted} className="flex-1" {...slide} />
+      <DesignPercentInput aria-label={label} value={volumePercent(gainDb)} was={before && volumePercent(before.gainDb)} disabled={muted} onCommit={setPercent} />
+    </InspectorRow>
+    <InspectorRow label={t('timelinePreview.previewInspector.fadeIn')}>
+      <SecondsInput frames={fadeInFrames} was={before?.fadeInFrames} fps={fps} ariaLabel={t('timelinePreview.previewInspector.fadeIn')} onCommit={(next) => setAudio([clip.id], { fadeInFrames: next })} />
+      <span className="shrink-0 text-nomi-ink-60">{fadeOut}</span>
+      <SecondsInput frames={fadeOutFrames} was={before?.fadeOutFrames} fps={fps} ariaLabel={fadeOut} onCommit={(next) => setAudio([clip.id], { fadeOutFrames: next })} />
+    </InspectorRow>
+  </>
+}
+
+/** 选中的是哪一段：竖条的颜色说类型，后面是名字和多长。「×」回到和 Nomi 的对话。 */
+function Head({ type, name, hint, seconds, was }: { type: 'video' | 'image' | 'audio' | 'text'; name: string; hint?: string; seconds: string; was?: string }): JSX.Element {
+  const { t } = useTranslation()
+  const select = useWorkbenchStore((state) => state.setTimelineSelection)
+  return <header className="flex h-12 flex-none items-center gap-2 pl-4 pr-2.5" data-testid="preview-inspector-object" data-object-type={type}>
+    <span aria-hidden="true" className={cn('h-4 w-1 flex-none rounded-pill', type === 'audio' ? 'bg-workbench-audio' : type === 'text' ? 'bg-workbench-text' : 'bg-nomi-ink-40')} />
+    <h3 className="m-0 truncate text-body font-semibold text-nomi-ink" title={hint ?? name}>{name}</h3>
+    {was ? <DesignChangedValue was={was} className="text-body-sm">{seconds}</DesignChangedValue> : <span className="flex-none text-body-sm tabular-nums text-nomi-ink-60">{seconds}</span>}
+    <span className="flex-1" />
+    <WorkbenchIconButton size="sm" className="text-nomi-ink-80" icon={<IconX />} label={t('timelinePreview.previewInspector.close')} data-inspector-close="true" onClick={() => select([])} />
+  </header>
+}
+
+/** 剪辑页右边那张卡，选中一段时的样子：头和它的属性。没选、选了好几段时什么都不出。 */
+export default function PreviewInspector(): JSX.Element | null {
+  const { t } = useTranslation()
+  const timeline = useWorkbenchStore((state) => state.timeline)
+  const selectedId = useWorkbenchStore((state) => state.selectedTimelineClipIds.length === 1 ? state.selectedTimelineClipIds[0] : '')
+  const portrait = isPortrait(useWorkbenchStore(selectViewedAspect))
+  const clip = React.useMemo(() => timeline.tracks.flatMap((track) => track.clips).find((entry) => entry.id === selectedId), [selectedId, timeline.tracks])
+  const text = clip ? undefined : timeline.textClips.find((entry) => entry.id === selectedId)
+  const name = useTimelineClipName(clip)
+  const step = useLiveTimelineAgentStep()
+  const target = clip ?? text
+  if (!target) return null
+  // Nomi 刚改到这一段、还能一下撤掉：改过的数标蓝，原来是多少划掉写在旁边。
+  const was = step?.changes.flatMap((change) => change.kind === 'edited' && change.asked && change.now.id === target.id ? [change.was] : [])[0]
+  const clipWas = was && isClip(was) ? was : undefined
   const fps = timeline.fps || 30
-  const target = textClip ?? clip
-  const objectName = target ? (clip?.label || textClip?.text || '') : t('timelinePreview.previewInspector.wholeFilm')
-  const objectKind = objectType
-    ? t(({ video: 'timelinePreview.previewInspector.types.video', image: 'timelinePreview.previewInspector.types.image', audio: 'timelinePreview.previewInspector.types.audio', text: 'timelinePreview.previewInspector.types.text' } as const)[objectType])
-    : t('timelinePreview.previewInspector.project')
-  // 「整体音量」按相对 dB 差值调整所有音频轨片段的 clip.audio.gainDb（锚点为最响一段，
-  // 手势内基于 gestureBase() 重算以保留触底拉回后的相对差）。空轨时明着禁用并说明为什么。
-  const audioClips = React.useMemo(
-    () => timeline.tracks.filter((track) => track.type === 'audio').flatMap((track) => track.clips),
-    [timeline],
-  )
-  const overallGainDb = Math.round(resolveClipsMaxGainDb(audioClips))
-  const durationFrames = target ? target.endFrame - target.startFrame : computeTimelineDuration(timeline)
-  // 收起态与素材栏共用同一个 PanelRail：宽度由面板系统的 collapsedSize 决定，组件里不再各写一个 w-8。
-  if (collapsed) return <PanelRail icon={<IconAdjustments size={16} />} label={t('timelinePreview.previewInspector.railLabel')} title={t('timelinePreview.previewInspector.expand')} onClick={onExpand} />
-  return <aside className="flex h-full min-w-0 flex-col overflow-y-auto border-l border-[var(--workbench-border)] bg-[var(--workbench-surface)]" aria-label={t('timelinePreview.previewInspector.aria')}>
-    <header className="flex h-10 flex-none items-center justify-between border-b border-[var(--workbench-border)] px-3"><div className="flex items-center gap-2 text-body-sm font-semibold"><IconAdjustments size={16} />{t('timelinePreview.previewInspector.title')}</div><WorkbenchIconButton label={t('timelinePreview.previewInspector.collapse')} title={t('timelinePreview.previewInspector.collapse')} icon={<IconChevronDown size={16} />} onClick={onCollapse} /></header>
-    <div className="min-h-0 flex-1 overflow-y-auto">
-      {/* 类型色条用**现役轨道色相**：视频 = --workbench-video，字幕 = --workbench-text，
-          图片与整片 = --workbench-accent（图片轨的点就是 accent，没有 --workbench-image 这个 token）。 */}
-      <div className="flex items-center gap-2 border-b border-[var(--workbench-border)] px-3 py-2" data-testid="preview-inspector-object" data-object-type={objectType ?? 'film'}>
-        <span className={cn('h-6 w-1 rounded-pill', objectType === 'video' ? 'bg-[var(--workbench-video)]' : objectType === 'audio' ? 'bg-[var(--workbench-audio)]' : objectType === 'text' ? 'bg-[var(--workbench-text)]' : 'bg-[var(--workbench-accent)]')} />
-        {objectType ? <TypeIcon type={objectType} /> : <IconMusic size={16} />}
-        {/* 「对象名 + 类型·时长」（合同 §2.3）。整片态的类型写「项目」而不是再写一遍「整片」——
-            名字已经是「整片」了，副行重复一次是白噪音；时长给整条时间轴的长度，比一个死词有用。 */}
-        <div className="min-w-0">
-          <div className="truncate text-caption font-semibold">{objectName}</div>
-          <div className="text-micro text-[var(--workbench-muted)]">{objectKind} · {timelineTimecodePrecise(durationFrames, fps)}</div>
-        </div>
-      </div>
-      {!objectType ? <>
-        <Section title={t('timelinePreview.previewInspector.groups.display')}><Field label={t('timelinePreview.previewInspector.aspectRatio')}><NomiSelect ariaLabel={t('timelinePreview.previewInspector.aspectRatio')} size="xs" value={aspectRatio} options={PREVIEW_RATIOS.map((ratio) => ({ value: ratio.value, label: ratio.label }))} onChange={(value) => (timeline.aspects?.includes(value as PreviewAspectRatio) ? viewAspectRatio : setAspectRatio)(value as PreviewAspectRatio)} /></Field></Section>
-        <Section title={t('timelinePreview.previewInspector.groups.export')}><Field label={t('timelinePreview.previewInspector.resolution')}><NomiSelect ariaLabel={t('timelinePreview.previewInspector.resolution')} size="xs" value={exportResolution} options={[{ value: '720p', label: '720p' }, { value: '1080p', label: '1080p' }]} onChange={(value) => setCompositionResolution(value as '720p' | '1080p')} /></Field><Field label={t('timelinePreview.previewInspector.quality')}><NomiSelect ariaLabel={t('timelinePreview.previewInspector.quality')} size="xs" value={exportQuality} options={[{ value: 'small', label: t('timelinePreview.previewInspector.qualities.small') }, { value: 'standard', label: t('timelinePreview.previewInspector.qualities.standard') }, { value: 'high', label: t('timelinePreview.previewInspector.qualities.high') }]} onChange={(value) => setCompositionQuality(value as 'small' | 'standard' | 'high')} /></Field></Section>
-        <Section title={t('timelinePreview.previewInspector.groups.audio')}><Field label={t('timelinePreview.previewInspector.overallVolume')} hint={audioClips.length ? undefined : t('timelinePreview.previewInspector.overallVolumeEmpty')}><TimelineSlider aria-label={t('timelinePreview.previewInspector.overallVolume')} min={MIN_CLIP_GAIN_DB} max={MAX_CLIP_GAIN_DB} step={1} value={overallGainDb} disabled={audioClips.length === 0} title={audioClips.length ? undefined : t('timelinePreview.previewInspector.overallVolumeEmpty')} className="w-24" data-inspector-music-volume="true" onChange={(gainDb) => shiftAudioGain(audioClips.map((entry) => entry.id), gainDb)} /><span className="w-10 flex-none text-right tabular-nums">{t('timelinePreview.previewInspector.decibels', { value: overallGainDb })}</span></Field></Section>
-        {firstCaption && <Section title={t('timelinePreview.textStyle.captions')}>
-          <TextClipFields key="film" clip={firstCaption} portrait={portrait} />
-        </Section>}
-      </> : objectType === 'text' && textClip ? <>
-        <Section title={t('timelinePreview.previewInspector.groups.text')}><TextClipFields key={`${textClip.id}-${selectedIds.length === 1}`} clip={textClip} portrait={portrait} single={selectedIds.length === 1} /></Section>
-        <Section title={t('timelinePreview.previewInspector.groups.time')}><Field label={t('timelinePreview.previewInspector.start')}><span className="tabular-nums">{timelineTimecodePrecise(textClip.startFrame, fps)}</span></Field><Field label={t('timelinePreview.previewInspector.duration')}><span className="tabular-nums">{timelineTimecodePrecise(textClip.endFrame - textClip.startFrame, fps)}</span></Field></Section>
-      </> : clip ? <>
-        {clip.type !== 'audio' ? (
-          <Section title={t('timelinePreview.previewInspector.groups.display')}>
-            <Field label={t('timelinePreview.previewInspector.fit')}>
-              <NomiSegmented
-                ariaLabel={t('timelinePreview.previewInspector.fit')}
-                density="compact"
-                fit="content"
-                className="gap-0.5 p-0.5"
-                itemClassName="px-2 py-0.5 text-micro"
-                value={framing.fit}
-                allowReselect={usesAutomaticFit(clip, aspectRatio)}
-                options={[
-                  { value: 'contain', label: t('timelinePreview.contain') },
-                  { value: 'cover', label: t('timelinePreview.cover') },
-                ]}
-                onChange={(value) => setFraming(clip.id, { fit: value as 'contain' | 'cover' })}
-              />
-            </Field>
-            <Field label={t('timelinePreview.previewInspector.scale')}>
-              <TimelineSlider aria-label={t('timelinePreview.previewInspector.scale')} min={0.5} max={3} step={0.05} value={framing.scale} className="w-20" onChange={(scale) => setFraming(clip.id, { scale })} />
-              <span className="w-10 flex-none text-right tabular-nums">{Math.round(framing.scale * 100)}%</span>
-            </Field>
-            <Field label={t('timelinePreview.previewInspector.reset')}>
-              <WorkbenchButton className="h-6 px-2 text-micro" onClick={() => setFraming(clip.id, { fit: 'contain', scale: 1, offsetX: 0, offsetY: 0 })}>{t('timelinePreview.previewInspector.reset')}</WorkbenchButton>
-            </Field>
-          </Section>
-        ) : null}
-        <Section title={t('timelinePreview.previewInspector.groups.time')}><Field label={t('timelinePreview.previewInspector.start')}><span className="tabular-nums">{timelineTimecodePrecise(clip.startFrame, fps)}</span></Field><Field label={t('timelinePreview.previewInspector.duration')}><span className="tabular-nums">{timelineTimecodePrecise(clip.endFrame - clip.startFrame, fps)}</span></Field>{clip.type !== 'image' && (clip.offsetStartFrame > 0 || clip.offsetEndFrame > 0) ? <Field label={t('timelinePreview.previewInspector.sourceWindow')}><span className="tabular-nums text-micro" data-inspector-source-window="true">{timelineTimecodePrecise(clip.offsetStartFrame, fps)} – {timelineTimecodePrecise(clip.frameCount - clip.offsetEndFrame, fps)}</span></Field> : null}</Section>
-        {clip.type !== 'image' ? (
-          <Section title={t('timelinePreview.previewInspector.groups.audio')}>
-            <Field label={t('timelinePreview.previewInspector.volumeDb')}>
-              <TimelineSlider aria-label={t('timelinePreview.previewInspector.volumeDb')} min={-60} max={0} step={1} value={audio.gainDb} className="w-20" onChange={(gainDb) => setAudio([clip.id], { gainDb })} />
-              <InspectorNumberInput
-                value={audio.gainDb}
-                min={-60}
-                max={0}
-                step={1}
-                ariaLabel={t('timelinePreview.previewInspector.volumeDbInput')}
-                className="w-12 flex-none"
-                onCommit={(gainDb) => setAudio([clip.id], { gainDb })}
-              />
-            </Field>
-            <Field label={t('timelinePreview.previewInspector.muted')}>
-              <DesignSwitch
-                size="xs"
-                checked={audio.muted}
-                aria-label={t('timelinePreview.previewInspector.muted')}
-                onChange={(event) => setAudio([clip.id], { muted: event.currentTarget.checked })}
-              />
-            </Field>
-            <Field label={t('timelinePreview.previewInspector.fadeIn')}>
-              <InspectorTimeInput frames={audio.fadeInFrames} fps={fps} ariaLabel={t('timelinePreview.previewInspector.fadeIn')} onCommit={(fadeInFrames) => setAudio([clip.id], { fadeInFrames })} />
-            </Field>
-            <Field label={t('timelinePreview.previewInspector.fadeOut')}>
-              <InspectorTimeInput frames={audio.fadeOutFrames} fps={fps} ariaLabel={t('timelinePreview.previewInspector.fadeOut')} onCommit={(fadeOutFrames) => setAudio([clip.id], { fadeOutFrames })} />
-            </Field>
-          </Section>
-        ) : null}
-        {clip.type !== 'audio' ? <Section title={t('timelinePreview.previewInspector.groups.transition')}><ClipTransitionFields clip={clip} timeline={timeline} /></Section> : null}
-      </> : null}
+  const seconds = t('timelinePreview.seconds', { value: timelineSeconds(target.endFrame - target.startFrame, fps) })
+  const lengthWas = was && lengthOf(was) !== lengthOf(target) ? timelineSeconds(lengthOf(was), fps) : undefined
+  const shot = name.shot ? fullClipName({ ...name, storyboard: '' }) : name.title
+  // 字幕和配乐才写这两行；一镜排在第几、多长，时间轴和卡头上都有。
+  const when = <InspectorGroup>
+    <InspectorRow label={t('timelinePreview.previewInspector.start')}><span className="tabular-nums">{timelineTimecodePrecise(target.startFrame, fps)}</span></InspectorRow>
+    <InspectorRow label={t('timelinePreview.previewInspector.duration')}><span className="tabular-nums">{seconds}</span></InspectorRow>
+  </InspectorGroup>
+  return <>
+    {text
+      ? <Head type="text" seconds={seconds} was={lengthWas} hint={text.text} name={t(text.style === 'title' ? 'timelinePreview.titleCard' : 'timelinePreview.caption')} />
+      : <Head type={clip!.type} seconds={seconds} was={lengthWas} hint={fullClipName(name)} name={clip!.type === 'audio' ? t('timelinePreview.previewInspector.music', { name: name.title || shot }) : shot} />}
+    <div key={target.id} className="min-h-0 flex-1 overflow-y-auto pb-6 text-nomi-ink [mask-image:linear-gradient(#000_calc(100%-26px),transparent)]" data-inspector-fields="true">
+      {text ? <TextClipFields clip={text} was={was && !isClip(was) ? was : undefined} portrait={portrait}>{when}</TextClipFields>
+        : clip!.type === 'audio' ? <><ClipSound clip={clip!} was={clipWas} fps={fps} />{when}</>
+          : <>
+            <ClipVersions clip={clip!} />
+            <ClipBars clip={clip!} />
+            <ClipSize clip={clip!} was={clipWas} />
+            {clip!.type === 'video' ? <InspectorGroup title={t('timelinePreview.previewInspector.ownSound', { name: name.shot || name.title })}><ClipSound clip={clip!} was={clipWas} fps={fps} /></InspectorGroup> : null}
+            <InspectorGroup title={t('timelinePreview.previewInspector.groups.transition')}><ClipTransitionFields clip={clip!} timeline={timeline} /></InspectorGroup>
+          </>}
     </div>
-  </aside>
+  </>
 }

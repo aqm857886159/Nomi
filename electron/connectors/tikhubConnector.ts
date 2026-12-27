@@ -18,8 +18,7 @@ import { firstString, isJsonRecord, trim, type JsonRecord } from "../jsonUtils";
 import type { ProviderAnswer } from "../outboundDispatchEvidence";
 import { placeAppOrder, type AppOrderOutcome } from "../productionRun/appOrder";
 import { formatTikhubErrorMessage, type TikhubErrorKind } from "../shared/contracts/tikhubErrorKinds";
-import type { ConnectorDefinition } from "./connectorDefinition";
-import { TIKHUB_CONNECTOR_ID, TIKHUB_HOST_PRIMARY, TIKHUB_HOSTS } from "./tikhubHosts";
+import { TIKHUB_CONNECTOR_ID, TIKHUB_HOSTS } from "./tikhubHosts";
 import { resolveTikhubHost, failoverTikhubHost } from "./tikhubRoute";
 import { buildSearchResult, extractMediaUrls } from "./referenceSearch";
 import {
@@ -28,49 +27,7 @@ import {
   type ReferenceSearchResult,
 } from "../shared/contracts/referenceSearch";
 
-/** 主域基址（sticky 未定/兜底时用；实际出站 host 由 tikhubRoute 实测选路决定）。 */
-const TIKHUB_BASE_URL = `https://${TIKHUB_HOST_PRIMARY}`;
-export { TIKHUB_CONNECTOR_ID, TIKHUB_HOSTS } from "./tikhubHosts";
-
-/** connector 形态定义（§5.5 ConnectorDefinition）。 */
-export const TIKHUB_CONNECTOR: ConnectorDefinition = {
-  kind: "connector",
-  id: TIKHUB_CONNECTOR_ID,
-  name: "TikHub",
-  baseUrl: TIKHUB_BASE_URL,
-  transport: "native-api",
-  auth: { kind: "api-key", secretOwner: "nomi-settings" },
-  // 候选域清单覆盖两域：主域 api.tikhub.io + 大陆加速域 api.tikhub.dev（实测选路在两者间挑）。
-  network: { allowedOrigins: [...TIKHUB_HOSTS], redirectPolicy: "same-origin" },
-  tools: [
-    {
-      externalName: "fetch_video_high_quality_play_url",
-      nomiName: "douyinHighQualityPlayUrl",
-      effect: "spend",
-      path: "/api/v1/douyin/web/fetch_video_high_quality_play_url",
-      method: "GET",
-      unitPriceUsd: 0.005,
-    },
-    {
-      externalName: "fetch_one_video_by_share_url",
-      nomiName: "douyinVideoByShareUrl",
-      effect: "spend",
-      path: "/api/v1/douyin/web/fetch_one_video_by_share_url",
-      method: "GET",
-    },
-    {
-      externalName: "fetch_one_video_by_share_url",
-      nomiName: "tiktokVideoByShareUrl",
-      effect: "spend",
-      path: "/api/v1/tiktok/app/v3/fetch_one_video_by_share_url",
-      method: "GET",
-    },
-  ],
-  dataEgress: {
-    categories: ["share-link", "video-id"],
-    retention: "本次请求即用即弃；Nomi 不长存发往 api.tikhub.io 的链接/ID。",
-  },
-};
+export { TIKHUB_CONNECTOR_ID } from "./tikhubHosts";
 
 export type ShareUrlPlatform = "douyin" | "tiktok";
 

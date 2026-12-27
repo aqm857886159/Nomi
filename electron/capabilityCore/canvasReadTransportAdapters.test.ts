@@ -1,15 +1,12 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
-import { CANVAS_READ_CAPABILITY, canvasReadResultSchema } from "../shared/agentCapabilities/canvasRead";
+import { CANVAS_READ_CAPABILITY } from "../shared/agentCapabilities/canvasRead";
 import { createMainCapabilityExecutorRegistry } from "./capabilityExecutorRegistry";
 import {
-  createCapturedPiCanvasReadTransportAdapter,
   createInternalCanvasReadTransportAdapter,
   createPiCanvasReadTransportAdapter,
 } from "./canvasReadTransportAdapters";
 import { createCanvasReadSurfaceRegistry, createSurfaceOwnerAuthority } from "./canvasReadSurfaceRegistry";
-import { createCapturedCanvasReadSnapshotRegistry } from "./canvasReadCapturedSnapshotRegistry";
-import { createCanvasReadPortResolver } from "./canvasReadPortResolver";
 import { createInternalCanvasReadVerifiedInvocationFactory } from "./verifiedCapabilityInvocation";
 import { openAndCommit } from "./canvasReadSurfaceTestSupport";
 
@@ -38,25 +35,6 @@ const SOURCE = {
   selectedNodeIds: ["node-a"],
 };
 
-const CAPTURED_SOURCE = Object.freeze({
-  nodes: [
-    Object.freeze({
-      id: "node-a",
-      kind: "image",
-      title: "A",
-      prompt: "draw A",
-      status: "success" as const,
-      position: Object.freeze({ x: 1, y: 2 }),
-      hasResult: true,
-      currentResultId: "result-a",
-      resultIds: Object.freeze(["result-a"]),
-    }),
-  ],
-  edges: Object.freeze([]),
-  groups: Object.freeze([]),
-  selectedNodeIds: Object.freeze(["node-a"]),
-});
-
 async function piHarness() {
   const ownerAuthority = createSurfaceOwnerAuthority();
   const owner = ownerAuthority.capture({
@@ -84,87 +62,6 @@ async function piHarness() {
 }
 
 describe("canvas.read transport adapters", () => {
-  it("reads a main-sealed production snapshot after Surface rotation with no renderer or disk fallback", async () => {
-    const ownerAuthority = createSurfaceOwnerAuthority();
-    const owner = ownerAuthority.capture({
-      contents: {},
-      frame: {},
-      webContentsId: 1,
-      processId: 2,
-      frameRoutingId: 3,
-      origin: "file://",
-      isLive: () => true,
-    });
-    let id = 0;
-    const registry = createCanvasReadSurfaceRegistry({
-      ownerAuthority,
-      resolveProjectIdentity: async () => ({ ...IDENTITY }),
-      randomId: () => `surface-${++id}`,
-    });
-    const suspension = registry.suspend(owner, { surfaceInstanceId: "surface-a" });
-    const binding = await openAndCommit(registry, owner, { projectId: IDENTITY.projectId, suspension });
-    const capturedSnapshots = createCapturedCanvasReadSnapshotRegistry({
-      ownerAuthority,
-      randomId: () => `captured-${++id}`,
-    });
-    const handle = capturedSnapshots.seal({
-      owner,
-      binding,
-      selection: registry.getCommittedProjectSelection()!,
-      snapshot: CAPTURED_SOURCE,
-    });
-    const capturedPort = capturedSnapshots.consume({ owner, handle, projectId: IDENTITY.projectId });
-    const readDisk = vi.fn();
-    const executor = createMainCapabilityExecutorRegistry({
-      resolveCanvasReadPort: createCanvasReadPortResolver({
-        capturedSnapshots,
-        disk: { resolveProjectIdentity: async () => ({ ...IDENTITY }), readCanvas: readDisk },
-      }),
-    });
-    const dispose = vi.fn(() => capturedSnapshots.release(capturedPort));
-    const adapter = createCapturedPiCanvasReadTransportAdapter({
-      registry: capturedSnapshots,
-      capturedPort,
-      requestId: "request-captured",
-      executor,
-      dispose,
-    });
-    registry.suspend(owner, { surfaceInstanceId: "surface-b" });
-
-    await expect(
-      adapter.tryExecute(
-        {
-          toolCallId: "tool-captured",
-          toolName: CANVAS_READ_CAPABILITY.aliases.pi,
-          args: {},
-        },
-        new AbortController().signal,
-      ),
-    ).resolves.toEqual({
-      ok: true,
-      result: canvasReadResultSchema.parse(CAPTURED_SOURCE),
-      silent: true,
-    });
-    expect(readDisk).not.toHaveBeenCalled();
-    adapter.dispose();
-    adapter.dispose();
-    expect(dispose).toHaveBeenCalledOnce();
-    await expect(
-      adapter.tryExecute(
-        {
-          toolCallId: "tool-after-cleanup",
-          toolName: CANVAS_READ_CAPABILITY.aliases.pi,
-          args: {},
-        },
-        new AbortController().signal,
-      ),
-    ).resolves.toEqual({
-      ok: false,
-      code: "surface_port_stale",
-      message: "surface_port_stale",
-    });
-  });
-
   it("routes only the Pi canvas alias through the exact invocation and canonical result", async () => {
     const test = await piHarness();
     const adapter = createPiCanvasReadTransportAdapter({

@@ -25,6 +25,10 @@
     "timeoutMs": 60000
   },
   "internalGroup": null,
+  "mcpGuidelines": [
+    "Read before you write: use only IDs read in this conversation.",
+    "Local and reversible. Report only what userSees confirms."
+  ],
   "mcpTransportFields": null,
   "name": "arrange_canvas",
   "nextAction": "none",
@@ -32,11 +36,6 @@
   "profiles": [
     "internal"
   ],
-  "promptGuidelines": [
-    "Read before you write: use only IDs read in this conversation.",
-    "Local and reversible. Report only what userSees confirms."
-  ],
-  "promptSnippet": "Link existing nodes as references or tidy canvas layout.",
   "publishedJsonSchema": {
     "additionalProperties": false,
     "properties": {

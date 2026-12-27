@@ -4,19 +4,20 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { copyOldUserData } from '../../tests/world/oldUserData.mjs'
 import { telemetryRegionPolicy } from './regionPolicy'
-import { registerTelemetryBroadcaster, registerTelemetryIpc, TELEMETRY_CHANGED_IPC_CHANNEL } from '../settings/telemetryIpc'
+import { registerTelemetryIpc, TELEMETRY_CHANGED_IPC_CHANNEL } from '../settings/telemetryIpc'
 import { flushTelemetry, readTelemetrySummary, recordTelemetryEvent } from './telemetryOutbox'
 import { clearTelemetrySession, getTelemetrySessionId, telemetrySettingsPath } from './telemetrySettings'
 import type { LegacyTelemetryConsent, TelemetryChoice, TelemetrySettingsView } from '../shared/contracts/telemetry'
 
-const { handlers, country, fetch } = vi.hoisted(() => ({
+const { handlers, country, fetch, sendToWindow } = vi.hoisted(() => ({
+  sendToWindow: vi.fn<(channel: string, view: unknown) => void>(),
   handlers: new Map<string, (event: object, payload?: unknown) => unknown>(),
   country: vi.fn(() => 'CN'),
   fetch: vi.fn<typeof globalThis.fetch>(),
 }))
 vi.mock('electron', () => ({ app: { getVersion: () => '0.25.0', getLocaleCountryCode: country }, ipcMain: {
   handle: (channel: string, handler: (event: object, payload?: unknown) => unknown) => handlers.set(channel, handler),
-} }))
+}, BrowserWindow: { getAllWindows: () => [{ isDestroyed: () => false, webContents: { isDestroyed: () => false, send: sendToWindow } }] } }))
 vi.mock('../ipcSenderGuard', () => ({ assertTrustedSender: vi.fn() }))
 vi.mock('../appFetch', () => ({ appFetch: fetch }))
 let root: string
@@ -38,12 +39,11 @@ beforeEach(() => {
   vi.stubEnv('NOMI_INTAKE_TOKEN', 'test-release')
   country.mockReturnValue('CN')
   fetch.mockReset().mockImplementation(async () => new Response('{}'))
-  registerTelemetryBroadcaster(undefined)
+  sendToWindow.mockReset()
   registerTelemetryIpc()
   clearTelemetrySession()
 })
 afterEach(async () => {
-  registerTelemetryBroadcaster(undefined)
   await flushTelemetry()
   vi.unstubAllEnvs()
   fs.rmSync(root, { recursive: true, force: true })
@@ -258,16 +258,12 @@ describe('地区、迁移与告知共同控制自动发送', () => {
   })
 
   it('migrate / disclosed / set / deleteAll 全部通过单一广播通道推送最新视图', () => {
-    const pushed: Array<{ channel: string; view: TelemetrySettingsView }> = []
-    registerTelemetryBroadcaster((channel, nextView) => {
-      pushed.push({ channel, view: nextView })
-    })
-
     migrate(fresh)
     disclose()
     choose({ enabled: true, contentEnabled: true })
     invoke('delete')
 
+    const pushed = sendToWindow.mock.calls.map(([channel, view]) => ({ channel, view: view as TelemetrySettingsView }))
     expect(pushed.map((item) => item.channel)).toEqual([
       TELEMETRY_CHANGED_IPC_CHANNEL,
       TELEMETRY_CHANGED_IPC_CHANNEL,

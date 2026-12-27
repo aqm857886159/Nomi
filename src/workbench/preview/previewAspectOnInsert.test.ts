@@ -111,26 +111,62 @@ describe('first visual clip sets the project preview and export aspect', () => {
     expect(selectViewedAspect(store())).toBe('9:16')
 
     store().setCompositionAspect('16:9')
-    expect(store().timeline).toMatchObject({ aspects: ['16:9'], aspectAuthority: 'explicit' })
+    expect(store().timeline).toMatchObject({ aspects: ['9:16', '16:9'], aspectAuthority: 'explicit' })
+    expect(selectViewedAspect(store())).toBe('16:9')
     store().undoTimeline()
     expect(store().timeline).toMatchObject({ aspects: ['9:16'], aspectAuthority: 'auto-first-visual' })
+    expect(selectViewedAspect(store())).toBe('9:16')
     expect(store().timeline.tracks[1].clips).toHaveLength(1)
     store().redoTimeline()
-    expect(store().timeline).toMatchObject({ aspects: ['16:9'], aspectAuthority: 'explicit' })
+    expect(store().timeline).toMatchObject({ aspects: ['9:16', '16:9'], aspectAuthority: 'explicit' })
   })
 
-  it('carries hand-set framing to the new aspect, and undo of a later edit leaves both alone', () => {
+  it('加一种横的、在横的里去掉黑边：竖的那份一格不动，撤销一次退一步', () => {
     commit(clip('video', 9 / 16))
-    store().setTimelineClipFraming('video', { scale: 1.5 })
+    store().setTimelineClipFraming(['video'], { scale: 1.5 })
+    const portrait = store().timeline.tracks[1].clips[0].framings?.['9:16']
+    const framings = () => store().timeline.tracks[1].clips[0].framings
     store().setCompositionAspect('16:9')
-    store().setTimelineClipAudio(['video'], { gainDb: -6 })
-    store().undoTimeline()
-    const [video] = store().timeline.tracks[1].clips
-    expect(selectViewedAspect(store())).toBe('16:9')
-    expect(video.framings).toEqual({ '16:9': { fit: 'contain', scale: 1.5, offsetX: 0, offsetY: 0 } })
-    store().undoTimeline()
+    expect(framings()).toEqual({ '9:16': portrait })
+    store().setTimelineClipFraming(['video'], { fit: 'cover' })
+    expect(framings()).toEqual({ '9:16': portrait, '16:9': { fit: 'cover', scale: 1, offsetX: 0, offsetY: 0 } })
+    store().viewCompositionAspect('9:16')
     expect(selectViewedAspect(store())).toBe('9:16')
-    expect(Object.keys(store().timeline.tracks[1].clips[0].framings ?? {})).toEqual(['9:16'])
+    expect(framings()?.['9:16']).toBe(portrait)
+    store().undoTimeline()
+    expect(store().timeline.aspects).toEqual(['9:16', '16:9'])
+    expect(framings()).toEqual({ '9:16': portrait })
+    store().undoTimeline()
+    expect(store().timeline.aspects).toEqual(['9:16'])
+    expect(framings()).toEqual({ '9:16': portrait })
+  })
+
+  it('不要哪一种就连它的黑边一起去掉，去的是第一种由下一种顶上，最后一种去不掉', () => {
+    commit(clip('video', 9 / 16))
+    store().setTimelineClipFraming(['video'], { scale: 1.5 })
+    store().setCompositionAspect('16:9')
+    store().setTimelineClipFraming(['video'], { fit: 'cover' })
+    const both = store().timeline.tracks[1].clips[0].framings
+    store().dropCompositionAspect('9:16')
+    expect(store().timeline.aspects).toEqual(['16:9'])
+    expect(selectViewedAspect(store())).toBe('16:9')
+    expect(Object.keys(store().timeline.tracks[1].clips[0].framings ?? {})).toEqual(['16:9'])
+    const last = store().timeline
+    store().dropCompositionAspect('16:9')
+    expect(store().timeline).toBe(last)
+    store().undoTimeline()
+    expect(store().timeline.aspects).toEqual(['9:16', '16:9'])
+    expect(store().timeline.tracks[1].clips[0].framings).toEqual(both)
+  })
+
+  it('分镜表换画幅：手调过的那种留在后面，没调过的直接换掉', () => {
+    commit(clip('video', 9 / 16))
+    store().setCompositionAspect('4:5', 'storyboard')
+    expect(store().timeline.aspects).toEqual(['4:5'])
+    store().setTimelineClipFraming(['video'], { scale: 1.5 })
+    store().setCompositionAspect('1:1', 'storyboard')
+    expect(store().timeline.aspects).toEqual(['1:1', '4:5'])
+    expect(Object.keys(store().timeline.tracks[1].clips[0].framings ?? {})).toEqual(['4:5'])
   })
 
   it('keeps the first match even after deletion, and lets only undo travel back to default', () => {

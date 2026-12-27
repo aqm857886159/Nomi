@@ -62,7 +62,7 @@ function screenTop(geometry: ReturnType<typeof screenGeometry>, placement: Group
   return (placement.side === 'below' ? frameBottom : frameTop) + offset
 }
 
-/** 与工具条的反向缩放、水平夹取和三个定位原点一致，坐标相对舞台。 */
+/** 与工具条的反向缩放、水平夹取和三个定位原点一致，坐标相对舞台。 @internal 只给测试用 */
 export function resolveGroupToolbarScreenRect(input: GroupToolbarGeometry & { placement: GroupToolbarPlacement }): GroupToolbarScreenRect {
   const geometry = screenGeometry(input)
   const top = screenTop(geometry, input.placement)

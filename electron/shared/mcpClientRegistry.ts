@@ -230,7 +230,7 @@ export function mcpClientLocations(): Array<{ client: BuiltinMcpClient; platform
   })
 }
 
-/** 宿主自己的配置位置变量（去重）。隔离起 App 时每一个都要指到临时目录。 */
+/** 宿主自己的配置位置变量（去重）。隔离起 App 时每一个都要指到临时目录。 @internal 只给测试用 */
 export const MCP_CLIENT_HOST_ENV_VARS: readonly string[] = [
   ...new Set(mcpClientLocations().flatMap(({ location }) => (location.hostEnv ? [location.hostEnv.name] : []))),
 ]

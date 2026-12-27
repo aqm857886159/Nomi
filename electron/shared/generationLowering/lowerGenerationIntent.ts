@@ -33,7 +33,7 @@
  */
 import type { ArchetypeReferenceSlotKind } from "../videoCapabilities/types";
 
-export { DEFAULT_LOWERING_INPUT_KEY, loweringAsArray, loweringInputKey } from "./slotInputKeys";
+export { loweringAsArray } from "./slotInputKeys";
 
 export type BindingTarget =
   | Readonly<{ select: "declared"; key: string }>

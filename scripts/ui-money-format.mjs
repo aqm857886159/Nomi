@@ -57,7 +57,6 @@ export const UI_MONEY_TEST_FILES = Object.freeze(['src/**/*.test.{ts,tsx}', 'src
  */
 export const MONEY_FORMAT_EXITS = Object.freeze({
   'src/workbench/ai/v4/formatMoney.ts': Object.freeze({ count: 2, what: 'Agent 面板付费卡逐镜价的货币格式化（Intl currency，失败退回「货币码 + 两位小数」）' }),
-  'src/workbench/ai/resident/residentToolDisplay.ts': Object.freeze({ count: 2, what: 'Agent 提案卡的「预估」一行：预估是 { amount, currency } 时拼「货币码 + 金额」' }),
   'src/workbench/generationCanvas/spend/ProductionContractSummary.tsx': Object.freeze({ count: 3, what: '制作合同确认卡的估价区间与硬上限（文件内自带一份货币格式化）' }),
   'src/workbench/capability/generationGateConfirm.ts': Object.freeze({ count: 2, what: 'MCP 生成闸确认框里的单次最高价（货币码直接拼数字）' }),
   'src/workbench/generationCanvas/nodes/ProvenancePanel.tsx': Object.freeze({ count: 1, what: '节点来历面板的实付金额（只在 unit=actual 时出现）' }),

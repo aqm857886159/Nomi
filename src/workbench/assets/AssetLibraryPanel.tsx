@@ -9,7 +9,7 @@
  */
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useVirtualizer } from '@tanstack/react-virtual'
+import { useAssetLibraryGrid } from './assetLibraryGrid'
 import { IconX } from '@tabler/icons-react'
 import { cn } from '../../utils/cn'
 import { getDesktopBridge } from '../../desktop/bridge'
@@ -19,7 +19,7 @@ import { mergeAssetRefs, useAllProjectAssets } from './useAllProjectAssets'
 import { assetsForFolderScope, folderCountsForAssets, useAssetFolderInteractions, useAssetFolders } from './useAssetFolders'
 import type { AssetRef } from './assetTypes'
 import { startAssetLibraryDrag } from './assetLibraryDrag'
-import { importAudioFilesToLibrary } from './importAudioToLibrary'
+import { importFilesToLibrary } from './importAudioToLibrary'
 import { importLocalMediaFilesToGenerationCanvas } from '../generationCanvas/adapters/assetImportAdapter'
 import { useWorkbenchStore } from '../workbenchStore'
 import { visibleInsertionPoint } from '../generationCanvas/store/canvasVisibleArea'
@@ -29,7 +29,7 @@ import type { ReferencePlatform } from '../../../electron/shared/contracts/refer
 import { acceptAttrForSurface } from '../../../electron/shared/contracts/mediaImportPolicy'
 import { notify } from '../../ui/notificationPolicy'
 import { FeedbackButton } from '../../ui/community/FeedbackButton'
-import { rejectionOf, reportAudioImport, reportMediaImport, unsupportedKindRejection, type AssetImportRejectionReport } from './assetImportRejection'
+import { rejectionOf, reportMediaImport, unsupportedKindRejection, type AssetImportRejectionReport } from './assetImportRejection'
 import {
   AssetGridCell,
   AssetLibraryEmptyState,
@@ -64,15 +64,9 @@ import { markLibraryUsed } from '../library/libraryDiscovery'
 import { runPasteShareLinkImport } from './pasteShareLinkImport'
 import { isProjectExecutionContextCurrent, isProjectImportCancellation, withProjectAction } from '../project/projectCanvasReadSurface'
 
-const DEFAULT_GRID_COLS = 3
-const ESTIMATED_ROW_HEIGHT = 121
-const COMPACT_ESTIMATED_ROW_HEIGHT = 113
-
 // 从准入 owner 派生：这个面收哪些 kind 由 MEDIA_IMPORT_SURFACES 声明（不许自己写 accept 字面量）。
 const UPLOAD_ACCEPT = acceptAttrForSurface('asset-library')
 
-// 上传文件分流住在 ./uploadClassification（R9：面板是壳）；re-export 保住既有 import 面。
-export { classifyUploadFiles,  } from './uploadClassification'
 import { classifyUploadFiles } from './uploadClassification'
 
 type AssetLibraryContentProps = {
@@ -226,33 +220,18 @@ export function AssetLibraryContent({
     [projectSelectionEnabled, selectedAssets],
   )
 
-  // 虚拟化：按行渲染，只挂当前视口内的格子（图多时不再一次性渲染上百个 DOM 节点）。
-  //
-  // 根因坑（实测定位）：滚动容器用 flex-1 取高度，面板刚打开时它高度还是 0，虚拟器此刻
-  // 测到 scrollRect={0,0} → range=null → 一个格子都不挂；之后 flex 撑到 258px，但用对象
-  // useRef 时「ref 挂载/尺寸变化不会触发 React 重渲」，虚拟器没机会重算，于是一直空白
-  // （直到搜索等无关操作偶然触发重渲才恢复）。
-  // 解法：滚动元素用「callback-ref 写进 state」——元素挂载那一刻就强制一次重渲，虚拟器
-  // 立刻拿到带高度的元素重算。useState 的 setter 引用稳定，不会反复 detach/attach。
-  const [scrollEl, setScrollEl] = React.useState<HTMLDivElement | null>(null)
-  const gridCols = compact ? 2 : DEFAULT_GRID_COLS
-  const estimatedRowHeight = compact ? COMPACT_ESTIMATED_ROW_HEIGHT : ESTIMATED_ROW_HEIGHT
-  const rowCount = Math.ceil(scopedAssets.length / gridCols)
-  const rowVirtualizer = useVirtualizer({
-    count: rowCount,
-    getScrollElement: () => scrollEl,
-    estimateSize: () => estimatedRowHeight,
-    overscan: 3,
-  })
+  const { gridCols, setScrollEl, rowVirtualizer } = useAssetLibraryGrid(scopedAssets.length, compact)
 
   const handleUploadFiles = React.useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
-    present('')
     const all = Array.from(event.currentTarget.files || [])
+    if (!all.length) return
     event.currentTarget.value = ''
-    const { mediaFiles, audioFiles, unsupported } = classifyUploadFiles(all)
-    if (mediaFiles.length) withProjectAction((projectContext) => {
+    present('')
+    setRejection(null)
+    const { canvasFiles, libraryFiles, unsupported } = classifyUploadFiles(all, usageContext)
+    if (canvasFiles.length) withProjectAction((projectContext) => {
       const activeCategoryId = useWorkbenchStore.getState().activeCategoryId
-      void importLocalMediaFilesToGenerationCanvas(mediaFiles, { projectContext, basePosition: visibleInsertionPoint(activeCategoryId) ?? { x: 120, y: 90 } })
+      void importLocalMediaFilesToGenerationCanvas(canvasFiles, { projectContext, basePosition: visibleInsertionPoint(activeCategoryId) ?? { x: 120, y: 90 } })
         .then((result) => {
           if (result.cancelled) return
           refreshProjectAssets()
@@ -268,18 +247,18 @@ export function AssetLibraryContent({
           setRejection(rejectionOf('failed', 1))
         })
     })
-    if (audioFiles.length) withProjectAction((project) => {
-      void importAudioFilesToLibrary(audioFiles, project)
+    if (libraryFiles.length) withProjectAction((project) => {
+      void importFilesToLibrary(libraryFiles, project)
         .then((result) => {
           if (!isProjectExecutionContextCurrent(project)) return
           refreshProjectAssets()
           refreshAllProjectAssets()
-          reportAudioImport(result, report, setRejection)
+          reportMediaImport(result, report, setRejection)
         })
         .catch((error) => {
           if (!isProjectExecutionContextCurrent(project) || isProjectImportCancellation(error)) return
-          logRendererError('asset-audio-import-failed', error)
-          report(t('assetLibrary.audioImportFailed'), 'error')
+          logRendererError('asset-import-failed', error)
+          report(t(usageContext === 'timeline' ? 'assetLibrary.importFailed' : 'assetLibrary.audioImportFailed'), 'error')
           setRejection(rejectionOf('failed', 1))
         })
     })
@@ -289,7 +268,7 @@ export function AssetLibraryContent({
       // 摘要用**第一个**被挡住的文件名，与上面那句内联行逐字同源（2026-09-17 W-02）。
       setRejection(unsupportedKindRejection(unsupported[0]?.name || ''))
     }
-  }, [refreshAllProjectAssets, refreshProjectAssets, present, report, t])
+  }, [refreshAllProjectAssets, refreshProjectAssets, present, report, t, usageContext])
 
   /** 工具栏那颗 🔗 = 「找参考」的家（一功能一个家）：开合内嵌面板，不弹层。 */
   const handleToggleFind = React.useCallback(() => {

@@ -1,3 +1,4 @@
+import type { McpInstallRequest, McpRevokeRequest, McpTarget } from "../shared/mcpConnectionContract";
 /**
  * 运行时一族（制作 run / 任务 / 事件 / 能力核 / 技能 / Agent lane）的 preload 桥面。
  *
@@ -89,8 +90,6 @@ export const runtimeBridge = {
     canvasRelease: (payload: unknown) => ipcRenderer.invoke("nomi:tasks:canvas-release", payload),
     canvasConsent: (payload: unknown) => ipcRenderer.invoke("nomi:tasks:canvas-consent", payload) as Promise<{ runIds: string[] }>,
     canvasWithdraw: (payload: unknown) => ipcRenderer.invoke("nomi:tasks:canvas-withdraw", payload),
-    runComfyCandidateTest: (payload: unknown) => ipcRenderer.invoke("nomi:tasks:comfy-candidate-test", payload),
-    cancelComfyCandidateTest: (payload: unknown) => ipcRenderer.invoke("nomi:tasks:comfy-candidate-cancel", payload),
     // 文本任务流式（逐 token）：start 返回 streamId，onTextEvent 收 delta/done/error。
     runTextStream: (payload: unknown) =>
       ipcRenderer.invoke("nomi:tasks:text:stream", payload) as Promise<{ streamId: string }>,
@@ -134,10 +133,10 @@ export const runtimeBridge = {
   capability: {
     // 「接入 AI 编程助手」卡：读状态/配置 + 一键写入/撤销 ~/.claude.json。
     mcpInfo: () => invokeSync("nomi:capability:mcp-info"),
-    installMcp: (client?: string) => invokeSync("nomi:capability:mcp-install", client),
-    uninstallMcp: (client?: string) => invokeSync("nomi:capability:mcp-uninstall", client),
+    installMcp: (request: McpInstallRequest) => invokeSync("nomi:capability:mcp-install", request),
+    uninstallMcp: (request: McpRevokeRequest) => invokeSync("nomi:capability:mcp-uninstall", request),
     mcpMigrationState: () => ipcRenderer.invoke("nomi:capability:mcp-migration-state"),
-    migrateMcpHosts: (clients: string[]) => ipcRenderer.invoke("nomi:capability:mcp-migrate", clients),
+    migrateMcpHosts: (targets: McpTarget[]) => ipcRenderer.invoke("nomi:capability:mcp-migrate", targets),
     // 自定义 MCP 客户端 profile（方案 A：任意支持 MCP stdio 的工具接入）。
     listCustomMcpProfiles: () => ipcRenderer.invoke("nomi:capability:mcp-custom-profiles"),
     registerCustomMcpProfile: (profile: unknown) => ipcRenderer.invoke("nomi:capability:mcp-custom-profile-register", profile),
@@ -172,7 +171,7 @@ export const runtimeBridge = {
   },
   skill: {
     // 读目录的两条走 invoke：目录由 pi 的加载器给（async）。改盘的两条仍是 invokeSync，渲染层拿到 {ok,…} 不是 Promise。
-    // 每条通道两侧协议必须一致（`check:skill-ipc-coverage`）。
+    // 每条通道两侧协议必须一致。
     list: () => ipcRenderer.invoke("nomi:skill:list"),
     exportPackage: (dirName: string) => ipcRenderer.invoke("nomi:skill:export", dirName),
     importPackage: (payload: unknown) => invokeSync("nomi:skill:import", payload),

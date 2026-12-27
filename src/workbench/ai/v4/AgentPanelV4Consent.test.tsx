@@ -362,7 +362,7 @@ describe('hasSettledAgentConversation', () => {
         cacheWriteTokens: 0,
         totalTokens: 0,
         cost: { state: 'unknown', reason: 'no-settled-turn' },
-        contextTokens: { state: 'unknown', reason: 'no-settled-turn' },
+        context: { tokens: { state: 'unknown', reason: 'no-settled-turn' }, tidyAt: 80, tidyCost: 'nothing' },
         reasoningTokens: { state: 'unknown', reason: 'no-settled-turn' },
       },
       thinking: { supportedLevels: ['off'], level: 'off', canTurnOff: true },
@@ -408,5 +408,19 @@ describe('hasSettledAgentConversation', () => {
       ],
     })
     expect(hasSettledAgentConversation(multiThreadSnapshot)).toBe(true)
+  })
+
+  it('随包片子带来的对话不算他聊过；他自己开口得到回复就算', () => {
+    const lanes = [{ laneName: '冬禾护手霜', sessionId: 's1', createdAt: 1, updatedAt: 1 }]
+    const reply = (sequence: number) => ({ kind: 'assistant-text' as const, sequence, entryId: `a${sequence}`, entrySeq: sequence, contentIndex: 0, text: '好', streaming: false })
+    const shipped = [1, 2, 3].map(reply)
+    const film = baseSnapshot({ lanes })
+    const opened = { ...film, active: { ...film.active, lane: '冬禾护手霜', parts: shipped } }
+    expect(hasSettledAgentConversation(opened)).toBe(false)
+    expect(hasSettledAgentConversation({ ...opened, active: { ...opened.active, parts: [...shipped, reply(4)] } })).toBe(true)
+
+    const startedOwn = { lanes: [...lanes, { laneName: '新对话 2', sessionId: 's2', createdAt: 2, updatedAt: 2 }], active: { ...film.active, lane: '新对话 2' } }
+    expect(hasSettledAgentConversation(startedOwn)).toBe(false)
+    expect(hasSettledAgentConversation({ ...startedOwn, active: { ...startedOwn.active, parts: [reply(1)] } })).toBe(true)
   })
 })

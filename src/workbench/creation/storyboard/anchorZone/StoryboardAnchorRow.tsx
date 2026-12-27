@@ -24,6 +24,7 @@ import { useVendorPreferenceOrder } from '../../../common/useVendorPreference'
 import { findModelOptionByIdentifier } from '../../../../config/modelOptionResolvers'
 import { recoverableHintKey } from '../../../generationCanvas/model/recoverableCopy'
 import type { AnchorCardRuntime } from '../exec/storyboardRowStatus'
+import { cardPriceKey, useStoryboardRowCost } from '../exec/storyboardRowPrices'
 import { storyboardFailureCopy } from '../exec/storyboardFailureCopy'
 import StoryboardRowShell from '../shotRow/StoryboardRowShell'
 import ShotReferenceStrip from '../shotRow/ShotReferenceStrip'
@@ -110,6 +111,7 @@ export default function StoryboardAnchorRow({
 }: Props): JSX.Element {
   const { t } = useTranslation()
   const anchor = runtime.anchor
+  const labelCost = useStoryboardRowCost(cardPriceKey(anchor))
   const displayName = anchor.name.trim() || t('storyboardEditor.unnamed')
   const KindIcon = KIND_ICON[anchor.kind]
   const filmBox = frameMediaBox(aspect)
@@ -181,8 +183,8 @@ export default function StoryboardAnchorRow({
   )
 
 
-  // 底栏右端那一颗「生成」：只有「出图、还没出过、不在跑、没失败、不可找回」时出现（其余状态的动作在画面格上）。
-  const canGenerate = runtime.visual && !runtime.resultUrl && !runtime.generating && !runtime.failed && !runtime.recoverable && !runtime.recoverable
+  // 失败时由画面格提供修正和重试，底栏只管首次生成。
+  const canGenerate = runtime.visual && !runtime.resultUrl && !runtime.generating && !runtime.failed && !runtime.recoverable
 
   return (
     <StoryboardRowShell
@@ -203,7 +205,7 @@ export default function StoryboardAnchorRow({
             onRecover={onRecover}
             onOpenPreview={onOpenPreview}
           />
-          {runtime.visual && runtime.resultUrl ? (
+          {runtime.visual && runtime.node && runtime.resultUrl ? (
             <div className="mt-1 flex items-center gap-0.5" data-storyboard-actbar="anchor">
               {runtime.locked ? (
                 <ActButton label={t('storyboardEditor.frame.unfreeze')} onClick={onToggleFrozen}><IconLockOpen size={14} stroke={1.8} /></ActButton>
@@ -291,6 +293,7 @@ export default function StoryboardAnchorRow({
                     send: canGenerate ? {
                       label: t('storyboardEditor.frame.generate'),
                       busy: actionBusy,
+                      labelCost,
                       onClick: onGenerate,
                       ariaLabel: t('storyboardEditor.anchor.generateAria', { name: displayName }),
                       attrs: { 'data-storyboard-generate-state': actionBusy ? 'busy' : 'idle' },

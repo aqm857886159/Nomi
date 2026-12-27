@@ -43,6 +43,8 @@ export type StoryboardProjection = {
 export type SavedStoryboardRows = (ReturnType<typeof storyboardRows>[number]['saved'] & {
   projection?: StoryboardProjection
   omissions?: readonly import('../agentCapabilities/seenWrite').PromptOmission[]
+  /** `cost` = 这一行「生成」钮上印的约价，渲染层照钮上那个字填进来；不走公开价的没有这一格。 */
+  cost?: string
   written?: readonly import('../agentCapabilities/seenWrite').Evidence[]
 })[]
 

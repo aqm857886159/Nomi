@@ -94,7 +94,7 @@ try {
   await snap(win, 'library')
 
   // ── Stage 1: 打开项目 → 创作区 ────────────────────────────────
-  const inProject = async () => win.evaluate(() => !/Nomi 项目库|新建空白项目/.test(document.body.innerText))
+  const inProject = async () => win.evaluate(() => !/Nomi 项目库|新建项目/.test(document.body.innerText))
   const card = win.getByText('深夜面馆·初稿闭环', { exact: false }).first()
   if (await card.count()) {
     const box = await card.boundingBox().catch(() => null)

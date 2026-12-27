@@ -54,6 +54,7 @@ const REGISTRY: Record<string, Entry> = {
   "electron/director/mobileBridgeServer.ts#websocket": { disposition: "outside-paid-dispatch", reason: "手机遥控的本机 WebSocket 服务端，只收不发付费请求" },
   "electron/browser/media/browserViewMedia.ts#chromium-net": { disposition: "outside-paid-dispatch", reason: "内置浏览器里下载网页媒体（用户在浏览器里点的），不是生成提交" },
   "electron/diagnostics/diagnosticsFacts.ts#isolated-runtime": { disposition: "outside-paid-dispatch", reason: "导出诊断包时在 worker 线程里数工程节点数：只读本机工程文件、回传一个数字，不联网、不碰供应商，也不在任何付费派发的调用链上（用户点「导出诊断」才跑）" },
+  "electron/assets/phonePhoto.ts#isolated-runtime": { disposition: "outside-paid-dispatch", reason: "手机照片导入时在 worker 线程里解码：只收本机那张照片的字节、回传像素，不联网、不碰供应商（用户自己放照片才跑）" },
 };
 
 /** 能把请求发出去的函数：统一出口，和它上面几个会替人下付费单、自己不要准入的执行器。 */
@@ -92,8 +93,6 @@ const HTTP_SENDERS: Record<string, HttpSender> = {
   "electron/ai/onboarding/vendorAccountBalance.ts": ACCOUNT_READ,
   "electron/vendor/cost.ts": ACCOUNT_READ,
   "electron/catalog/directKeyCredential.ts": { free: "验密钥：只发 credentialProbePolicy 证明过零费用的探测" },
-  "electron/catalog/metasoVendor.ts": ACCOUNT_READ,
-  "electron/catalog/nativeEndpointProbe.ts": { free: "只发 GET，拿不存在的任务号问路由在不在" },
   "electron/connectors/tikhubRoute.ts": { free: "只探两条线路通不通，打的是不计费的健康端点" },
   "electron/localRuntime/localTextCapabilityProbe.ts": { free: "真叫一次模型，但 IPC 只放行本机已知的几个端口（isKnownLocalTextEndpoint）" },
   "electron/localRuntime/localTextEndpoints.ts": LOCAL_SERVICE,

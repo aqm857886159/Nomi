@@ -68,15 +68,15 @@ async function open(argv) {
     ...process.env, NOMI_PR_BODY: body, PR_JUDGEMENT_CREATED_AT: new Date().toISOString(),
     ...(values.title ? { NOMI_PR_TITLE: values.title } : {}),
   }
-  // create 时 PR 尚未建好、碰底线的非作者验收尚未发生，只按推送档拦（仍拦密钥、假运行号、缺老项目证据、明确不通过）；
-  // edit 时按推送档 + 合并档核对，避免合并档红灯反复改正文。
-  const stages = operation === 'create' ? ['push'] : ['push', 'merge']
-  const checks = stages.map(stage => {
+  // 开和改都只按推送档拦（密钥、本机路径、假运行号、缺老项目证据、明确不通过）。改的时候合并档照跑、照印还差什么，
+  // 但不拦：「通过」要对着新头写，新头要先推，推送又看页面上的旧正文，这里再拦就三样互相等。真合并时 merge-preflight 会再核。
+  const check = stage => {
     const result = spawnSync(process.execPath, [path.join(import.meta.dirname, 'check-pr-judgement.mjs'), `--stage=${stage}`], { env, stdio: 'inherit' })
     if (result.error) throw result.error
     return result.status
-  })
-  if (checks.some(status => status !== 0)) throw new Error('本地判据未通过，未调用 gh。请改完草稿重试。')
+  }
+  if (check('push') !== 0) throw new Error('本地判据未通过，未调用 gh。请改完草稿重试。')
+  if (operation === 'edit' && check('merge') !== 0) console.log('[pr:open] 上面是合并前还差的，这次正文照样改上去。')
   if (readFileSync(file, 'utf8') !== body) throw new Error('校验期间草稿已变更，请重试。')
   const args = ['pr', operation]
   if (number) args.push(number)

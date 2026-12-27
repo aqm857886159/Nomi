@@ -30,6 +30,7 @@ import type { PermissionTier } from './agentPanelV4Types'
 import { answerToolResult, type V4QuestionReply } from './agentPanelV4Question'
 import { approvalPolicyForTier } from './agentPanelV4Logic'
 import { attachmentNames } from './agentPanelV4Intervention'
+import type { V4TidyControls } from './AgentPanelV4Context'
 import type { AgentPanelV4Data } from './useAgentPanelV4Data'
 import type { LibraryPrompt } from '../../api/promptLibraryApi'
 import type { StoryboardRequestTarget } from '../../../../electron/shared/agentCapabilities/generationInvocationContext'
@@ -75,8 +76,14 @@ export type AgentPanelV4Actions = Readonly<{
   /** True means the lane accepted the input, not that the model or generation succeeded. */
   send: (text: string, options?: { skillKey?: string; displayText?: string; continueFromEntryId?: string; retryFromEntryId?: string; choice?: 'primary' | 'secondary'; openStoryboardResult?: true }) => Promise<boolean>
   stop: () => void
-  /** 现在就把前面的对话整理成要点。`remember` 是他特意要记住的话，可以是空串。 */
-  tidy: (remember: string) => void
+  /** 用量弹窗里能点的：现在就整理（可以带一句要记住的话），和装到多少自动整理（整台机器一份，不跟项目走）。 */
+  tidy: Pick<V4TidyControls, 'failed' | 'onTidy' | 'onTidyAt'>
+  /** 他点的那次整理还没回话。 */
+  tidying: boolean
+  /** 刚才没整理成：写在输入框上面的那一句。再整理、再发话、换对话就没了。 */
+  tidyFailure?: string
+  /** 存他改过的要点；没存成返回 false，他写的还在框里。 */
+  editNotes: (entryId: string, text: string) => Promise<boolean>
   approve: () => void
   reject: (reason?: string) => void
   /** Allow this capability for this lane session; never widens project policy. */
@@ -184,9 +191,12 @@ function boundComposerContext(context: LaneComposerContext): LaneComposerContext
   return context
 }
 
-export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPanelV4Data): AgentPanelV4Actions {
+/** `onFull` = 选了不自动、又装满了，他还按发送：这句不发、草稿留着，请他先整理。 */
+export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPanelV4Data, onFull: () => void): AgentPanelV4Actions {
   const { t } = useTranslation()
   const [failure, setFailure] = React.useState<AgentPanelV4ActionFailure | null>(null)
+  /** 他点的那次整理。写着原因 = 没整理成；没写 = 还在等回话。 */
+  const [tidyRun, setTidyRun] = React.useState<Readonly<{ sessionId: string; reason?: string }> | null>(null)
   const error = failure?.localizedReason ?? ''
   const pendingAdmission = React.useRef<{ id: string; address: ReturnType<typeof laneClient.conversation>; dispatched: boolean } | null>(null)
   const releaseAdmission = React.useCallback((id: string) => {
@@ -214,6 +224,8 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
   }), [surface, data.snapshot.workspaceId, visibleConversation?.laneName, visibleConversation?.sessionId])
   const visibleAddress = React.useMemo(() => owner && visibleConversation && data.snapshot.workspaceId === owner.subscriptionId
     ? { ...visibleConversation, workspaceId: owner.subscriptionId } : undefined, [owner, visibleConversation, data.snapshot.workspaceId])
+  const ownTidy = tidyRun && tidyRun.sessionId === visibleAddress?.sessionId ? tidyRun : null
+  const untidied = ownTidy?.reason
   const checked = React.useCallback(async (command: Promise<LaneCommandResult>) => {
     const draftRevision = useWorkbenchStore.getState().projectAgentDraftRevision
     const result = await command
@@ -230,11 +242,24 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
     void command().catch((caught: unknown) => setFailure(projectActionFailure(caught, t)))
   }, [t])
   const thinkingLevel = data.thinking?.level ?? data.snapshot.active.thinking?.level
+  /** 整理和改要点都用他现在选着的模型和档位。 */
+  const chosen = () => ({
+    ...(data.selectedModel ? { model: { vendorKey: data.selectedModel.vendorKey, modelKey: data.selectedModel.modelKey } } : {}),
+    ...(thinkingLevel ? { thinkingLevel } : {}),
+    approvalPolicy,
+  })
+  // 助手还在说话时不拦：那句是排队的，轮到它时可能已经整理过了。
+  const full = data.context.full === true && !data.running
 
   const send = React.useCallback(async (rawText: string, options?: { skillKey?: string; displayText?: string; continueFromEntryId?: string; retryFromEntryId?: string; choice?: 'primary' | 'secondary'; openStoryboardResult?: true }) => {
     const text = rawText.trim()
     if (!text) return false
+    if (full) {
+      onFull()
+      return false
+    }
     setFailure(null)
+    setTidyRun((now) => (now?.reason === undefined ? now : null))
     const state = useWorkbenchStore.getState()
     if (state.projectAgentAdmissionId) return false
     const replaying = Boolean(options?.retryFromEntryId || options?.continueFromEntryId)
@@ -364,7 +389,7 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
     finally {
       releaseAdmission(admissionId)
     }
-  }, [canvasScope, checked, data.selectedModel, thinkingLevel, surface, t, releaseAdmission])
+  }, [canvasScope, checked, data.selectedModel, thinkingLevel, surface, t, releaseAdmission, full, onFull])
 
   const answer = (action: 'allow-once' | 'allow-session' | 'deny' | 'answer', reason?: string) => {
     const pending = data.primaryPending
@@ -417,14 +442,31 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
       }
       run(() => checked(laneClient.abort(visibleAddress)))
     },
-    tidy: (remember) => {
-      if (!visibleAddress) return
-      setFailure(null)
-      run(() => checked(laneClient.compact(remember, {
-        ...(data.selectedModel ? { model: { vendorKey: data.selectedModel.vendorKey, modelKey: data.selectedModel.modelKey } } : {}),
-        ...(thinkingLevel ? { thinkingLevel } : {}),
-        approvalPolicy,
-      }, visibleAddress)))
+    tidy: {
+      failed: untidied !== undefined,
+      onTidy: (remember) => {
+        if (!visibleAddress) return
+        setFailure(null)
+        const { sessionId } = visibleAddress
+        const mine = { sessionId }
+        setTidyRun(mine)
+        const settle = (next: typeof tidyRun) => setTidyRun((now) => (now === mine ? next : now))
+        void checked(laneClient.compact(remember, chosen(), visibleAddress)).then(() => settle(null),
+          (caught: unknown) => settle({ sessionId, reason: projectActionFailure(caught, t).localizedReason }))
+      },
+      onTidyAt: (at) => run(() => checked(laneClient.setTidyAt(at))),
+    },
+    tidying: ownTidy !== null && untidied === undefined,
+    ...(untidied === undefined ? {} : { tidyFailure: untidied }),
+    editNotes: async (entryId, text) => {
+      if (!visibleAddress) return false
+      try {
+        await checked(laneClient.editSummary(entryId, text, chosen(), visibleAddress))
+        return true
+      } catch (caught) {
+        setFailure(projectActionFailure(caught, t))
+        return false
+      }
     },
     approve: () => answer('allow-once'),
     reject: (reason) => answer('deny', reason),

@@ -15,7 +15,8 @@ export const SAVED_STORYBOARD_ROWS = Symbol("savedStoryboardRows");
 export const DRAFT_PROMPT_OMISSIONS = Symbol('draftPromptOmissions');
 export const WRITTEN_DRAFT_FIELDS = Symbol('writtenDraftFields');
 export const WRITTEN_SHOT_IDS = Symbol("writtenShotIds");
-export type DocumentRowReceipt = { notice?: string; [SAVED_STORYBOARD_ROWS]?: SavedStoryboardRows; editEffects?: readonly GenerationEditEffect[] };
+/** `opened`：写完那一刻，他左边开着的就是这一份（渲染层照实报，不是「该打开了」）。 */
+export type DocumentRowReceipt = { notice?: string; [SAVED_STORYBOARD_ROWS]?: SavedStoryboardRows; opened?: boolean; editEffects?: readonly GenerationEditEffect[] };
 
 export type CheckedCanvasEdit = {
   shotId: string; nodeId: string; prior?: number; fields: Record<string, string | null>;
@@ -57,7 +58,8 @@ export type DraftCanvasLanding =
    *   · `project_closed` 项目此刻没开着，下次打开时才补落；
    *   · `not_landed` 项目开着、本该落，但这一次没落成（渲染层没接住）——不知道原因，不替它编。
    */
-  | Readonly<{ state: "not_placed"; reason: "document_plan" | "project_closed" | "not_landed" }>;
+  | Readonly<{ state: "not_placed"; reason: "document_plan"; /** 读回执时才有：渲染层写完那一刻报的。 */ opened?: boolean }>
+  | Readonly<{ state: "not_placed"; reason: "project_closed" | "not_landed" }>;
 
 export function draftCanvasLandingOf(result: unknown): DraftCanvasLanding | { state: "edited"; updated: string[] } | undefined {
   // 只有本次写入的节点回执能证明投影。文稿 Run 缺节点号、或留着旧号，均不能替代它。
@@ -67,8 +69,8 @@ export function draftCanvasLandingOf(result: unknown): DraftCanvasLanding | { st
   const record = isRecord(result) && result[DRAFT_CANVAS_LANDING_KEY];
   if (!isRecord(record)) return undefined;
   if (record.state === "not_placed") {
-    return record.reason === "document_plan" || record.reason === "project_closed" || record.reason === "not_landed"
-      ? { state: "not_placed", reason: record.reason } : undefined;
+    if (record.reason === "document_plan") return { state: "not_placed", reason: "document_plan", opened: documentReceiptOf(result as Record<string, unknown>)?.opened === true };
+    return record.reason === "project_closed" || record.reason === "not_landed" ? { state: "not_placed", reason: record.reason } : undefined;
   }
   if (record.state !== "placed" || !Array.isArray(record.nodes) || typeof record.shotCount !== "number") return undefined;
   const nodes = record.nodes.flatMap(node => isRecord(node) && typeof node.shotId === "string" && typeof node.nodeId === "string"
@@ -101,7 +103,7 @@ export function describeDraftCanvasLanding(landing: ReturnType<typeof draftCanva
     return `The draft is saved AND is already on the canvas: ${landing.nodes.length} node${landing.nodes.length === 1 ? "" : "s"} exist for it now (${ids}) and the user can see them. This edit did not start generation or incur a charge. Do not tell the user the canvas has no nodes, and do not create the same nodes again with canvas tools; edit the draft with update_shots and the nodes follow.${linked}${partial}`;
   }
   if (landing.reason === "document_plan") {
-    return "The draft is saved as a plan on the user's document and is NOT on the canvas: the user places it with \"Place on canvas\" on that plan. This edit did not start generation or incur a charge. Do not say canvas nodes exist for it.";
+    return `The plan is ${landing.opened ? "open in front of the user" : "one click away for the user, linked in this chat"}, so do not list its shots again: say only what you chose for them and what you still need. It is NOT on the canvas until the user clicks "Place on canvas". This edit did not start generation or incur a charge.`;
   }
   if (landing.reason === "project_closed") {
     return "The draft is saved in the project but the project is not open right now, so it is NOT on the canvas yet; it appears when the user opens the project. This edit did not start generation or incur a charge. Do not say canvas nodes exist for it.";
@@ -131,6 +133,13 @@ type DraftShotLike = Readonly<{
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+/** 写进文稿方案的那份回执：新建、接着写、改镜头各在各的位置，读法只有这一处。 */
+function documentReceiptOf(record: Record<string, unknown>): DocumentRowReceipt | undefined {
+  return [record, record.storyboardExtended, record.storyboardSaved].find(
+    (entry): entry is DocumentRowReceipt => isRecord(entry) && SAVED_STORYBOARD_ROWS in entry,
+  );
 }
 
 function asDraftCandidate(value: unknown): DraftCandidateLike | undefined {
@@ -261,12 +270,6 @@ function documentEdit(row: SavedStoryboardRows[number]) {
   return ", document changes: " + saved + ", canvas" + (edit.nodeId ? " nodeId=" + edit.nodeId : "") + " " + status + changed;
 }
 
-function documentReceiptOf(record: Record<string, unknown>) {
-  return [record, record.storyboardExtended, record.storyboardSaved].find(
-    (entry): entry is DocumentRowReceipt => isRecord(entry) && SAVED_STORYBOARD_ROWS in entry,
-  );
-}
-
 export function writtenDraftFields(result: unknown): readonly import('../agentCapabilities/seenWrite').Evidence[] {
   if (!isRecord(result)) return [];
   if (Array.isArray(result.revised)) return result.revised.flatMap(writtenDraftFields);
@@ -341,8 +344,9 @@ export function summarizeDraftedShotsForModel(result: unknown, operationId?: str
     const variant = archetype && resolveArchetypeVariant(archetype, picked)?.id;
     const facts = [
       `model=${model}`, variant && `variant=${variant}${row.variantId ? "" : " (model default)"}`, row.modeId && `mode=${row.modeId}`, row.aspect && `aspect=${row.aspect}`,
-      row.durationSec && `durationSec: ${row.durationSec}`, `references=${row.references}`, row.anchors && `linkedCards=${row.anchors}`,
-      `savedParams={${formatParamPairs(Object.entries(row.parameters))}}`,
+      row.durationSec && `durationSec: ${row.durationSec}`, `references=${row.references}`, row.anchors && `linkedCards=${row.anchors}`, row.cost && `cost=${row.cost}`,
+      // 画幅前面已经说过；行里存的就是那一个时不再说第二遍。
+      `savedParams={${formatParamPairs(Object.entries(row.parameters).filter(([key, value]) => key !== "aspect_ratio" || value !== row.aspect))}}`,
     ];
     const label = row.role === "anchor" ? "Anchor" : `Shot ${row.index}`;
     return `- ${label} ${JSON.stringify(row.title)} (shotId=${row.shotId}): ${facts.filter(Boolean).join(", ")}${documentEdit(row)}`;
@@ -438,12 +442,6 @@ export function summarizeDraftedShotsForModel(result: unknown, operationId?: str
     ? "The queued request no longer matches and will not be sent. It was not charged. Choose Generate again for this edit."
     : effect === "restored" ? "The original settings are back. The previously approved request is queued again and will be charged when sent."
     : "Generation is already in progress. The edit applies to the next run."));
-  const saved = record.storyboardSaved;
-  if (isRecord(saved)) {
-    const { designId, title, opened, openFrom } = saved;
-    lines.push("Storyboard: " + JSON.stringify({ designId, title, opened }));
-    if (typeof openFrom === "string") lines.push(openFrom);
-  }
   if (Array.isArray(record.modelDeviatesFromUserDefault)) {
     for (const item of record.modelDeviatesFromUserDefault) if (isRecord(item)) {
       const { shotId, used, userDefaultName, usedName } = item;

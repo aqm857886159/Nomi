@@ -1,9 +1,8 @@
 import React, { type JSX } from 'react'
 import {
   applyNomiColorScheme,
-  clearStoredColorScheme,
   getTimeBasedColorScheme,
-  hasStoredColorScheme,
+  systemColorSchemeQuery,
   NomiColorSchemeContext,
   normalizeColorScheme,
   persistColorScheme,
@@ -15,8 +14,10 @@ import {
 } from './colorScheme'
 
 export function NomiColorSchemeProvider({ children }: { children: React.ReactNode }): JSX.Element {
-  const [preference, setPreferenceState] = React.useState<NomiColorSchemePreference>(() => readStoredColorScheme() ?? 'system')
-  const [colorScheme, setColorSchemeState] = React.useState<NomiColorScheme>(() => resolveInitialColorScheme())
+  const [choice, setPreferenceState] = React.useState(readStoredColorScheme)
+  const [colorScheme, setColorSchemeState] = React.useState<NomiColorScheme>(() => resolveInitialColorScheme(choice))
+  // 未明确选择时显示当前生效的明暗，避免把按时段切换标成「跟随系统」。
+  const preference = choice ?? colorScheme
 
   const setColorScheme = React.useCallback((scheme: NomiColorScheme) => {
     const normalized = normalizeColorScheme(scheme)
@@ -27,9 +28,9 @@ export function NomiColorSchemeProvider({ children }: { children: React.ReactNod
 
   const setColorSchemePreference = React.useCallback((next: NomiColorSchemePreference) => {
     if (next === 'system') {
-      clearStoredColorScheme()
+      persistColorScheme(next)
       setPreferenceState('system')
-      setColorSchemeState(getTimeBasedColorScheme())
+      setColorSchemeState(resolveInitialColorScheme(next))
       return
     }
     setColorScheme(next)
@@ -54,18 +55,19 @@ export function NomiColorSchemeProvider({ children }: { children: React.ReactNod
     applyNomiColorScheme(effectiveScheme)
   }, [effectiveScheme])
 
-  // 天黑自动暗：仅在用户未显式选过时，每分钟核对本地时间窗——App 开着跨过傍晚/清晨会自动切。
   React.useEffect(() => {
-    if (typeof window === 'undefined') return
-    const id = window.setInterval(() => {
-      if (hasStoredColorScheme()) return
-      setColorSchemeState((prev) => {
-        const next = getTimeBasedColorScheme()
-        return next === prev ? prev : next
-      })
-    }, 60_000)
+    if (choice === 'system') {
+      const media = systemColorSchemeQuery()
+      if (!media) return
+      const sync = () => setColorSchemeState(media.matches ? 'dark' : 'light')
+      media.addEventListener('change', sync)
+      sync()
+      return () => media.removeEventListener('change', sync)
+    }
+    if (choice !== null || typeof window === 'undefined') return
+    const id = window.setInterval(() => setColorSchemeState(getTimeBasedColorScheme()), 60_000)
     return () => window.clearInterval(id)
-  }, [])
+  }, [choice])
 
   // 对外给的是**有效方案**（Mantine / 组件按它渲染），setColorScheme 仍写用户偏好那一层。
   const value = React.useMemo<NomiColorSchemeContextValue>(() => ({

@@ -48,9 +48,9 @@ const canvas = useGenerationCanvasStore
 let renderer: ReturnType<typeof createReactTestRenderer>
 let actions: ReturnType<typeof useAgentPanelV4Actions>
 let chips: ReturnType<typeof useResidentComposerContext>
-const data = { snapshot: { workspaceId: 'work', lanes: [lane.conversation()], active: { lane: 'main' } } } as unknown as AgentPanelV4Data
+const data = { context: { full: false }, running: false, snapshot: { workspaceId: 'work', lanes: [lane.conversation()], active: { lane: 'main' } } } as unknown as AgentPanelV4Data
 function Panel() {
-  actions = useAgentPanelV4Actions('generation', data)
+  actions = useAgentPanelV4Actions('generation', data, () => undefined)
   chips = useResidentComposerContext('generation', [], key => key, () => undefined, actions.canvasDraft)
   return null
 }

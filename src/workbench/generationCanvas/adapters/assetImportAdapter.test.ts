@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { clearPendingRetryImports, importLocalMediaFilesToGenerationCanvas, retryLocalAssetImport } from './assetImportAdapter'
-import { useGenerationCanvasStore, __resetGenerationCanvasHistoryForTests } from '../store/generationCanvasStore'
+import { useGenerationCanvasStore } from '../store/generationCanvasStore'
+import { clearHistory as __resetGenerationCanvasHistoryForTests } from '../events/canvasPatchHistory'
 import type { WorkbenchAssetDto } from '../../api/assetUploadApi'
 import { createProjectCanvasReadSurfaceCoordinator, registerProjectCanvasReadSurfaceCoordinator, withProjectAction, type ProjectExecutionContext } from '../../project/projectCanvasReadSurface'
 import type { CanvasReadSurfaceBridge } from '../../../../electron/shared/surfacePortBinding'
 import * as capacitySnapshot from '../../assets/storageCapacitySnapshot'
 import { diskFootprintMultiplier, IMPORT_DISK_RESERVE_BYTES } from '../../../../electron/shared/contracts/mediaImportPolicy'
+import { getGenerationNodeFootprintSize } from '../model/generationNodeKinds'
 import { AssetImportError } from '../../../../electron/shared/contracts/assetImportResult'
 
 function currentProject(): ProjectExecutionContext {
@@ -126,6 +128,26 @@ describe('importLocalMediaFilesToGenerationCanvas', () => {
     })).resolves.toMatchObject({ cancelled: true, created: [], failedCount: 0 })
     expect(recoverFile).not.toHaveBeenCalled()
     expect(useGenerationCanvasStore.getState().nodes[0].result).toBeUndefined()
+  })
+
+  it('打不开的手机照片点名、不留空卡，好的照样进来，也不叠在一起', async () => {
+    const photo = (name: string) => new File([new Uint8Array(8)], name, { type: 'image/heic', lastModified: 1 })
+    const stored = { ...asset, data: { ...asset.data, width: 3024, height: 4032 } }
+    const result = await importLocalMediaFilesToGenerationCanvas(['IMG_1.HEIC', 'IMG_2.HEIC', 'IMG_3.HEIC', 'IMG_4.HEIC', 'IMG_5.HEIC'].map(photo), {
+      projectContext: currentProject(), basePosition: { x: 0, y: 0 }, capacity: null,
+      createObjectUrl: () => 'blob:test', revokeObjectUrl: vi.fn(), readImageDimensions: async () => null, recoverFile: async () => null,
+      uploadFile: async (file) => {
+        if (file.name === 'IMG_2.HEIC') throw new AssetImportError({ code: 'capability_execution_failed', reason: 'unreadable-photo' })
+        return stored
+      },
+    })
+    expect(result).toMatchObject({ failedCount: 0, rejected: [{ fileName: 'IMG_2.HEIC', rejection: { reason: 'unreadable-photo' } }] })
+    const { nodes } = useGenerationCanvasStore.getState()
+    expect(nodes.map((node) => node.title)).toEqual(['IMG_1.HEIC', 'IMG_3.HEIC', 'IMG_4.HEIC', 'IMG_5.HEIC'])
+    expect(result.succeededNodeIds).toEqual(nodes.map((node) => node.id))
+    const [first, , below] = nodes
+    expect(below!.position.x).toBe(first!.position.x)
+    expect(below!.position.y - first!.position.y).toBeGreaterThan(getGenerationNodeFootprintSize('asset', { width: 340, height: 453 }).height)
   })
 
   it.each(['recovery', 'data-url'])('does not publish %s completion after project replacement', async (stage) => {
