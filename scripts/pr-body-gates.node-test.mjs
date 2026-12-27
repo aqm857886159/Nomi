@@ -14,15 +14,23 @@ test('正文不再来自事件负载：pull_request 事件里也是现取', () =
     argv: ['node', 'check-pr-judgement.mjs'],
     fetchBody: (args) => {
       calls.push(args)
-      return JSON.stringify({ title: 'fix: 现在的标题', body: '现在的正文 docs/fixes/2026-09-18-x.root-cause.json', createdAt: '2026-09-18T00:00:00Z' })
+      return JSON.stringify({
+        title: 'fix: 现在的标题',
+        body: '现在的正文 docs/fixes/2026-09-18-x.root-cause.json',
+        createdAt: '2026-09-18T00:00:00Z',
+        files: [{ path: 'src/a.ts' }],
+        headRefOid: 'abcdef1234567890abcdef1234567890abcdef12',
+      })
     },
   })
   assert.equal(result.available, true)
   assert.equal(result.title, 'fix: 现在的标题')
   assert.equal(result.createdAt, '2026-09-18T00:00:00Z')
+  assert.deepEqual(result.files, [{ path: 'src/a.ts', status: 'M' }])
+  assert.equal(result.headRefOid, 'abcdef1234567890abcdef1234567890abcdef12')
   assert.match(result.body, /现在的正文/)
   assert.doesNotMatch(result.body, /旧快照/, '事件负载里的那份正文不许再被读到')
-  assert.deepEqual(calls, [['pr', 'view', '812', '--json', 'title,body,createdAt']])
+  assert.deepEqual(calls, [['pr', 'view', '812', '--json', 'title,body,createdAt,files,headRefOid']])
 })
 
 test('取不到 PR 标题时不能假设非 feat / fix', () => {
@@ -74,7 +82,7 @@ test('本地默认跳过；加 --pr 才查：没有 PR 且没有草稿只是「�
     fetchBody: (args) => { calls.push(args); return '{"title":"feat: 示例","body":"body"}' },
   })
   assert.equal(found.available, true)
-  assert.deepEqual(calls, [['pr', 'view', '--json', 'title,body,createdAt']])
+  assert.deepEqual(calls, [['pr', 'view', '--json', 'title,body,createdAt,files,headRefOid']])
 })
 
 test('空正文是「查过了而且是空的」，不是「没查成」', () => {
