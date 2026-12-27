@@ -3,8 +3,8 @@ import { z, type ZodTypeAny } from "zod";
 import { toRuntimeJsonSchema, toStandardModelSchema } from "../shared/agentCapabilities/modelVisibleJsonSchema";
 
 import type { CapabilityContract } from "../shared/agentCapabilities/capabilityContract";
-import { CANVAS_READ_CAPABILITY } from "../shared/agentCapabilities/canvasRead";
-import { CANVAS_WRITE_CAPABILITY, canvasWriteResultSchema, canvasWriteSemanticInputSchema } from "../shared/agentCapabilities/canvasWrite";
+import { CANVAS_READ_CAPABILITY, MAX_CANVAS_TEXT_NODE_CHARACTERS } from "../shared/agentCapabilities/canvasRead";
+import { CANVAS_WRITE_CAPABILITY, canvasWriteResultSchema, canvasWriteSemanticInputSchema, nodeWriteResultSchema } from "../shared/agentCapabilities/canvasWrite";
 import { flattenDiscriminatedUnion, operationRequirements } from "../shared/agentCapabilities/flatModelInput";
 import { CANVAS_DELETE_CAPABILITY, canvasDeletePiInputSchema, canvasDeleteSemanticInputSchema, canvasDeleteResultSchema } from "../shared/agentCapabilities/canvasDelete";
 import { DOCUMENT_READ_CAPABILITY, documentReadResultSchema } from "../shared/agentCapabilities/documentRead";
@@ -420,7 +420,14 @@ export const CANVAS_EDIT_MCP_ADAPTER: McpCapabilityAdapter = Object.freeze({
     operation: "create_canvas_nodes", summary: "Add text",
     nodes: [{ clientId: "n", kind: "text", title: "Intro", prompt: "Rain" }],
   } }),
-  outputSchema: canvasWriteResultSchema,
+  outputSchema: z.union([
+    ...canvasWriteResultSchema.options,
+    nodeWriteResultSchema.extend({
+      operation: z.literal("set_node_text"),
+      replacedText: z.string().min(1).max(MAX_CANVAS_TEXT_NODE_CHARACTERS),
+      replacedTextTruncated: z.literal(true).optional(),
+    }),
+  ]),
   parseCall(args) {
     const { leaseHandle, projectId, ...semanticArgs } = canvasEditMcpInput.parse(args);
     const semanticInput = canvasWriteSemanticInputSchema.parse(semanticArgs);

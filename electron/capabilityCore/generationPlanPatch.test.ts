@@ -4,7 +4,9 @@
 import { describe, expect, it } from "vitest";
 
 import type { PlanCandidate } from "./executionContract";
-import { resolvePlanPatch } from "./generationPlanPatch";
+import { stamp } from "../shared/agentCapabilities/seenWrite";
+import { WRITTEN_DRAFT_FIELDS, writtenDraftFields, type CheckedCanvasEdit } from "../shared/agentLane/draftCanvasLanding";
+import { executeCanvasPlanPatchBatch, newDraftReceipt, resolvePlanPatch } from "./generationPlanPatch";
 import { createModuleRegistry } from "./moduleRegistry";
 
 const capabilities = { submitIdempotency: true, query: true, reconcile: true, cancel: true };
@@ -110,6 +112,12 @@ describe("resolvePlanPatch · 宿主替新装的人挑的那一镜（modelAuto�
     expect(patch(picked(), { prompt: "换一句" })).not.toHaveProperty("modelId");
   });
 
+  it("这个戳是宿主自己记的：给助手核对的格子里没有它", () => {
+    const written = newDraftReceipt("op", [{ shotId: "s", candidate: picked() }] as never)[WRITTEN_DRAFT_FIELDS];
+    expect(written.map((cell) => cell.field)).toContain("model");
+    expect(written.map((cell) => cell.field)).not.toContain("modelAuto");
+  });
+
   it("点名了型号：是他自己选的了，戳去掉", () => {
     expect(patch(picked(), { modelId: "kling-v3" })).toMatchObject({ modelId: "kling-v3", modelAuto: null });
   });
@@ -122,4 +130,25 @@ describe("resolvePlanPatch · 宿主替新装的人挑的那一镜（modelAuto�
       expect(next).not.toHaveProperty("modelId");
     }
   });
+});
+
+it("E135-host 换方式交接控件的旧值，不把隐式参数认领为助手写入", async () => {
+  const candidate = base({ modeId: "t2i", references: IMG_REF });
+  const current = { operationId: "op", candidate };
+  const model = { modelId: candidate.modelId, providerId: candidate.providerId, modeId: candidate.modeId };
+  const live = { prompt: candidate.prompt, title: "分镜", model, modelStamp: stamp(model), "parameters.size": "1024x1024" };
+  let checked: CheckedCanvasEdit | undefined;
+  const result = await executeCanvasPlanPatchBatch({
+    current, projectId: "p", operationId: "op", params: { patch: { modeId: "i2i" } }, registry,
+    now: () => "2026-12-25T00:00:00Z", resolvePatchReferences: () => IMG_REF,
+    addresses: [{ operationId: "op", shotId: candidate.candidateId, nodeIds: ["n"], prior: 1, live }],
+    applyPatch: (patch, _now, _shot, _envelope, verify) => {
+      checked = verify?.(current);
+      return { ...current, candidate: { ...candidate, ...patch, revision: 2 } };
+    },
+  });
+  expect(checked).toMatchObject({ nodeId: "n", fields: { model: stamp(model), "parameters.size": stamp(live["parameters.size"]) } });
+  const fields = writtenDraftFields(result).map(cell => cell.field);
+  expect(fields).toContain("model");
+  expect(fields).not.toContain("parameters.size");
 });
