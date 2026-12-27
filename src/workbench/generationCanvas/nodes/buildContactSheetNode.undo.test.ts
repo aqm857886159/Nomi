@@ -8,7 +8,8 @@ vi.mock('../../project/projectCanvasReadSurface', () => ({
     run({ binding: { projectId: 'p-1' }, assertCurrent() {}, signal: new AbortController().signal }),
 }))
 
-import { __resetGenerationCanvasHistoryForTests, useGenerationCanvasStore } from '../store/generationCanvasStore'
+import { useGenerationCanvasStore } from '../store/generationCanvasStore'
+import { clearHistory as __resetGenerationCanvasHistoryForTests } from '../events/canvasPatchHistory'
 import { buildContactSheetNode } from './buildContactSheetNode'
 
 const imageNode = (id: string, x: number): GenerationCanvasNode => ({

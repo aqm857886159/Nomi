@@ -91,7 +91,8 @@ vi.mock('../../adapters/persistNodeImage', () => ({
 }))
 
 import { ReactFlowProvider, type NodeProps } from '@xyflow/react'
-import { __resetGenerationCanvasHistoryForTests, useGenerationCanvasStore } from '../../store/generationCanvasStore'
+import { useGenerationCanvasStore } from '../../store/generationCanvasStore'
+import { clearHistory as __resetGenerationCanvasHistoryForTests } from '../../events/canvasPatchHistory'
 import { toGenerationFlowNode, type GenerationFlowNode } from '../../reactFlow/generationCanvasReactFlowAdapter'
 import { GenerationFlowNodeView } from '../../reactFlow/GenerationCanvasReactFlowNodes'
 import WhiteboardDrawingTool from './WhiteboardDrawingTool'

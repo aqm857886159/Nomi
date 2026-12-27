@@ -12,7 +12,7 @@ import { hasUsableModelForGenerationNode } from '../adapters/modelOptionsAdapter
 import { modeTakesAllInputs } from '../../../../electron/shared/modelArchetypes/modeForInputs'
 
 /** 这张卡现在能不能发一次：按钮置灰、提交咽喉、卡上那句「还缺什么」都只问这里。发送本身在 `generationRunController`。 */
-type GenerationRunContext = {
+export type GenerationRunContext = {
   nodes?: GenerationCanvasNode[]
   edges?: GenerationCanvasEdge[]
 }

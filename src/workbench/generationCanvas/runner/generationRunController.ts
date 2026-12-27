@@ -47,7 +47,7 @@ import {
 // 错误分类(classifyGenerationError)已抽到 observability/classifyError(人话叶子层,生成域+对话域共用);
 // 这里 re-export 保持 NodeErrorReport / classifyGenerationError.test 等既有 import 不破。
 export { classifyGenerationError } from '../../observability/classifyError'
-import { canRunGenerationNode, generationNodeInputsReady } from './generationNodeReadiness'
+import { canRunGenerationNode, generationNodeInputsReady, type GenerationRunContext } from './generationNodeReadiness'
 export { canRunGenerationNode, generationNodeInputsReady, unmetReferenceDependencyForNode } from './generationNodeReadiness'
 import { stampUpstreamRefSnapshot } from './refSnapshotStamp'
 import { dispatchedAttempt } from './catalogTaskResolve'
