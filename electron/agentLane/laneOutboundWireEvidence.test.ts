@@ -153,7 +153,7 @@ it('accounts for both profiles, native factories, shared verb identities and the
     'read_script', 'read_timeline', 'read_transcript', 'write_script'])
   expect(new Set(inputs.map(([name]) => name))).toEqual(new Set(published.keys()))
   expect(inputs.filter(row => row[3] === 'normal').map(row => row[0])).toEqual(Object.keys(optional))
-  expect(new Set(inputs.map(([name, id]) => name + '/' + id)).size).toBe(112)
+  expect(new Set(inputs.map(([name, id]) => name + '/' + id)).size).toBe(113)
   for (const name of published.keys()) {
     const samples = inputs.filter(row => row[0] === name)
     expect(new Set(samples.map(row => row[4] === 'ok')), name).toEqual(new Set([true, false]))
@@ -291,7 +291,7 @@ function checkCorpus(rows: WireTool[], enabled: boolean) {
   // Optional scope:null is dropped on normal schemas. In strict mode pi can coerce "" to
   // the null branch of outputName or changeId, but the actual pattern must still reject that string.
   expect(coercions).toEqual(enabled ? ['undo/blank', 'export_video/blank'] : ['read_script/null'])
-  expect([inputs.length, rawGap, preparedGap, reverse]).toEqual(enabled ? [110, 22, 23, 10] : [110, 21, 22, 2])
+  expect([inputs.length, rawGap, preparedGap, reverse]).toEqual(enabled ? [113, 22, 23, 11] : [113, 21, 22, 2])
   expect(gaps).toEqual({
     ...(enabled ? { read_script: 1 } : {}), read_timeline: 2, preview_timeline: 2, arrange_canvas: 3, stage_shot: 5, look_at_media: 4,
     read_transcript: 1, move_clips: 1, set_clip_properties: 1, swap_clip_media: 1, update_texts: 1, delete_from_canvas: 1,
@@ -423,7 +423,8 @@ const inputs: Sample[] = [
   ['look_at_media', 'half', {"assetId":"a","startFrame":1}, 'both', 'custom:endFrame', '帧缺右端'],
   ['look_at_media', 'reverse', {"assetId":"a","startFrame":2,"endFrame":1}, 'both', 'custom:endFrame', '帧区间倒置'],
   ['look_at_media', 'mix', {"query":"x","assetId":"a","startFrame":0,"endFrame":1}, 'both', 'custom:assetId', '搜索与帧区间互斥'],
-  ['check_job', 'job', {"domain":"generation","jobId":"a"}, 'both', 'ok', '任务号非空'],
+  ['check_job', 'job', {"domain":"generation","jobId":"a"}, 'normal', 'ok', '任务号非空、省略 untilDone'],
+  ['check_job', 'wait', {"domain":"generation","jobId":"a","untilDone":true}, 'both', 'ok', '等到出完'],
   ['check_job', 'blank', {"domain":"generation","jobId":""}, 'neither', 'too_small:jobId', '任务号为空'],
   ['search_library', 'query', {"query":"x"}, 'normal', 'ok', '仅给关键词'],
   ['search_library', 'full', {"query":"x","kind":"video","language":"en","model":"m"}, 'both', 'ok', '过滤条件齐全'],

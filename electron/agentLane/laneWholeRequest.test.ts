@@ -13,7 +13,6 @@ import { projectDirById } from '../projects/repository'
 import { ensureWorkspaceProjectIdentity } from '../workspace/workspaceProjectIdentity'
 import { buildAgentSystemPrompt, buildLanguageRule } from '../harness/context/agentContext'
 import { createDesktopLaneDependencies } from './laneDesktopRuntime'
-import { laneToolModelDescription } from '../shared/agentLane/laneToolContract'
 import { LANE_MODEL_TOOL_CATALOG } from './laneToolCatalog'
 
 const desktopWorld = vi.hoisted(() => ({ userData: '', baseURL: '', registry: undefined as unknown }))
