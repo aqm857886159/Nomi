@@ -23,6 +23,7 @@ import {
 import { ICON_TIERS } from '../../../design/iconTiers'
 import { StatusSpinner } from '../v4/AgentPanelV4Icons'
 import { cn } from '../../../utils/cn'
+import { useHoverLink } from '../../generationCanvas/store/nodeExternalHighlightStore'
 import { getGenerationNodeIcon } from '../../generationCanvas/nodes/renderRegistry'
 import { GenerationWaitingSurface } from '../../generationCanvas/nodes/GenerationWaitingSurface'
 import { NodeCornerPill } from '../../generationCanvas/nodes/ProductionShotPlaceholder'
@@ -44,13 +45,11 @@ import {
 } from './nodePointerModel'
 import { useNodePointerStore } from './nodePointerStore'
 import { revealNodeFromChat } from './revealNodeFromChat'
-import { useHoverLink } from './useHoverLink'
 
 export type { NodePointerDensity, NodePointerSubject } from './nodePointerModel'
 
 /** 单个竖版槽高固定、宽按真比例（组里一格的 16:9 槽见 nodePointerModel 的 SLOT_ASPECT）。 */
 const SIDE_SLOT_HEIGHT = 96
-
 
 /** 读屏念的名字。失败时宿主给的结局（例如「没有发出去」）也要念：它是「这一镜有没有发出去、钱有没有花」的事实，不只念节点自己的原因。 */
 function ariaLabel(t: Translate, model: PointerModel, outcome?: string): string {

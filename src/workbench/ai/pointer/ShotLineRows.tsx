@@ -9,6 +9,7 @@ import { cn } from '../../../utils/cn'
 import { useStoryboardShotLabel } from '../../generation/list/storyboardLabels'
 import { GenerationWaitingSurface } from '../../generationCanvas/nodes/GenerationWaitingSurface'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
+import { useHoverLink } from '../../generationCanvas/store/nodeExternalHighlightStore'
 import { narrateProgress } from '../../observability/narrate'
 import { PointerFaceArt } from './NodePointer'
 import { PointerRow, type NodePointerRowAccessory } from './NodePointerGroup'
@@ -18,7 +19,6 @@ import { useNodePointerStore } from './nodePointerStore'
 import { revealNodeFromChat } from './revealNodeFromChat'
 import { shotLineReferenceImage, shotLineWords } from './shotLineFacts'
 import { shotLineLayout, type ShotLineLayout } from './shotLineLayout'
-import { useHoverLink } from './useHoverLink'
 
 /** 对话流上下各留的 12px，和每两块之间的 12px（AgentPanelV4Panel 的 py-3 / gap-3）。 */
 const FLOW_GAP = 12
