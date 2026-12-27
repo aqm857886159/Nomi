@@ -820,7 +820,7 @@ export const zhOnboardingProviders = {
     credentialPending: '凭证还没生成——重启 Nomi 一次即可（启动时自动生成）。',
     restartClient: '重启 {{client}} 后生效。',
     copyCheck: '复制核对句',
-    sayNow: '请在 {{client}} 核对项目总数。当前项目仍未确认。若已断开，重启助手再试。',
+    sayNow: '把下面这句话发给 {{client}}，核对项目总数。若已断开，重启助手再试。',
     disconnect: '撤销接入',
     description: '一键把 Nomi 接进 {{client}}——之后你一句话，它就能在 Nomi 里建项目、拆镜头、用你配好的模型真出图。',
     connect: '一键接入 {{client}}',
@@ -2224,7 +2224,7 @@ export const enOnboardingProviders = {
     credentialPending: 'Credentials have not been created yet. Restart Nomi once to generate them automatically.',
     restartClient: 'Restart {{client}} to apply the change.',
     copyCheck: 'Copy the connection check',
-    sayNow: 'Ask {{client}} to check your project count. The current project is unconfirmed. If disconnected, restart the assistant and try again.',
+    sayNow: 'Send the message below to {{client}} to check your project count. If disconnected, restart the assistant and try again.',
     disconnect: 'Remove connection',
     description:
       'Connect Nomi to {{client}} in one click. Then it can create projects, split shots, and generate images with your configured models.',
