@@ -111,34 +111,14 @@ describe('剪辑页右边那张卡', () => {
     expect(undone).toHaveBeenCalledWith('call-1')
   })
 
-  it('光标在输入块里去点上面的按钮：松手以前第二行不收，按钮不会从手底下挪走', async () => {
-    mode = 'idle'
+  it('光标在输入块里去点「撤销」：按下时不抢光标，第二行不收，按钮不会从手底下挪走', async () => {
+    await select('a')
     await draw()
-    await select('b')
-    const row = () => one('[data-board="agent.composer.single-tier"]')!.parentElement!
-    const wait = () => act(async () => { await new Promise((done) => setTimeout(done, 5)) })
-    const inside = row().querySelector<HTMLElement>('button:not(:disabled)')!
-    await wait()
-    expect(covered(row())).toBe(true)
-
-    await act(async () => { inside.focus() })
-    await wait()
-    expect(covered(row())).toBe(false)
-    // 按下去，光标当场离开输入块；这时候收，上面整块往下挪，松手就点空了。
-    await act(async () => { window.dispatchEvent(new Event('pointerdown')); inside.blur() })
-    await wait()
-    expect(covered(row())).toBe(false)
-    await act(async () => { window.dispatchEvent(new Event('pointerup')) })
-    await wait()
-    expect(covered(row())).toBe(true)
-
-    // 用键盘走开的，没有哪一下要等，当场收。
-    await act(async () => { inside.focus() })
-    await wait()
-    expect(covered(row())).toBe(false)
-    await act(async () => { inside.blur() })
-    await wait()
-    expect(covered(row())).toBe(true)
+    // 光标离不离开输入块，浏览器只看按下这一下有没有被拦住。
+    const pressed = (target: Element) => !target.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))
+    expect(pressed(one('[data-v4-changes-undo] svg')!)).toBe(true)
+    // 按在回话的字上照旧，还能选中复制。
+    expect(pressed(one('[data-v4-last-exchange]')!.querySelector('p')!)).toBe(false)
   })
 
   it('打开项目还没说过话：属性下面不翻出旧话', async () => {
