@@ -5,14 +5,15 @@ import { MantineProvider } from '@mantine/core'
 import { expect, it, vi } from 'vitest'
 import i18n from '../../i18n'
 import { NomiColorSchemeProvider } from '../../theme/NomiColorSchemeProvider'
+import { AssetLibraryContent } from '../assets/AssetLibraryPanel'
 import { peekAllProjectAssets, resetAllProjectAssetsForTest } from '../assets/useAllProjectAssets'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import * as canvasImport from '../generationCanvas/adapters/assetImportAdapter'
 import { createProjectSessionTestHarness } from '../project/projectSessionTestHarness'
 import { useWorkbenchStore } from '../workbenchStore'
-import PreviewSourcePanel from './PreviewSourcePanel'
 
-it('uploads a mixed selection through Preview → Assets without changing the canvas or timeline', async () => {
+// 剪辑页的素材在左边抽屉里（ShellRail），这里照它的摆法开。
+it('uploads a mixed selection through the edit page asset drawer without changing the canvas or timeline', async () => {
   const session = createProjectSessionTestHarness()
   const binding = await session.open('preview-library')
   const previous = useWorkbenchStore.getState()
@@ -49,18 +50,14 @@ it('uploads a mixed selection through Preview → Assets without changing the ca
   })
   resetAllProjectAssetsForTest()
   try {
-    useWorkbenchStore.setState({ workspaceMode: 'preview', previewSourceTab: 'shots' })
+    useWorkbenchStore.setState({ workspaceMode: 'preview' })
     await act(async () => root.render(
       <NomiColorSchemeProvider>
         <MantineProvider env="test">
-          <PreviewSourcePanel collapsed={false} onExpand={vi.fn()} onCollapse={vi.fn()} />
+          <AssetLibraryContent projectId={binding.projectId} compact showHeader={false} includeAudio usageContext="timeline" />
         </MantineProvider>
       </NomiColorSchemeProvider>,
     ))
-    const assets = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="tab"]'))
-      .find((tab) => tab.textContent === i18n.t('previewSource.tabs.assets'))!
-    await act(async () => { assets.click() })
-    await act(async () => { await vi.dynamicImportSettled() })
     const upload = Array.from(document.querySelectorAll('button'))
       .find((button) => button.getAttribute('aria-label') === i18n.t('assetLibrary.uploadAssets'))!
     const input = document.querySelector<HTMLInputElement>('input[type="file"]')!
