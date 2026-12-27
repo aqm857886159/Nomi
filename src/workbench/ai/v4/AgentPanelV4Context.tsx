@@ -126,10 +126,10 @@ function V4ContextDetails({ usage, tidy, held, onClose }: { usage: ContextUsage;
     >
       <div className="flex items-center gap-2 pb-0.5 pl-3.5 pr-1.5 pt-1.5">
         <strong id={title} className="text-body-sm font-semibold text-nomi-ink">{t('agentPanelV4.contextTitle')}</strong>
-        <span data-v4-context-amount="">
+        <span className="min-w-0 flex-1" data-v4-context-amount="">
           {percent === undefined ? t('agentPanelV4.contextUsed', { amount: used }) : t('agentPanelV4.contextShare', { amount: amountOf(usage) })}
         </span>
-        <WorkbenchIconButton size="sm" className="ml-auto" icon={<IconX />} label={t('agentPanelV4.contextClose')} onClick={onClose} />
+        <WorkbenchIconButton size="sm" icon={<IconX />} label={t('agentPanelV4.contextClose')} onClick={onClose} />
       </div>
       <div className="px-3.5 pb-2.5">
         {held ? <p className="m-0 mb-1 text-nomi-warning-ink" data-v4-context-held="">{t('agentPanelV4.contextFull')}</p> : null}
@@ -140,16 +140,16 @@ function V4ContextDetails({ usage, tidy, held, onClose }: { usage: ContextUsage;
         )}
         <dl className="m-0 grid gap-[3px]" data-v4-context-rows="">
           {rows.map(([name, value]) => (
-            <div key={name} className="flex justify-between gap-2.5">
-              <dt>{name}</dt>
+            <div key={name} className="flex gap-2.5">
+              <dt className="flex-1">{name}</dt>
               <dd className="m-0 font-medium tabular-nums text-nomi-ink">{value}</dd>
             </div>
           ))}
         </dl>
       </div>
       {percent === undefined ? null : (
-        <div className="flex items-center justify-between gap-2.5 border-t border-nomi-line-soft px-3.5 py-2">
-          <span className="whitespace-nowrap font-medium text-nomi-ink">{t('agentPanelV4.tidyAt')}</span>
+        <div className="flex items-center gap-2.5 border-t border-nomi-line-soft px-3.5 py-2">
+          <span className="flex-1 whitespace-nowrap font-medium text-nomi-ink">{t('agentPanelV4.tidyAt')}</span>
           <NomiSegmented
             density="compact"
             fit="content"

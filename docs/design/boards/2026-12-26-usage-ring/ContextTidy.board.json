@@ -95,6 +95,10 @@
   ],
   "appearsInExcluded": [
     {
+      "file": "src/workbench/ai/v4/AgentPanelV4SandboxNotice.tsx",
+      "reason": "输入框上沿那几条提醒的拼装处，只由外壳画在同一个位置，图已经算在外壳那一处"
+    },
+    {
       "file": "src/devlab/designLab/v4/states/01-vocabulary.tsx",
       "reason": "设计实验室的样品页，只在开发时看，用的就是同一个生产组件"
     },
