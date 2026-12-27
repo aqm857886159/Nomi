@@ -33,7 +33,7 @@ import { isLayerSplitMode, layerSplitModeOf, modeForInputs, type ModeForInputsRe
 import { declaredModeParams, type ModeParamsSelection } from '../../../../../electron/shared/modelArchetypes/modeParams'
 import { EDGE_MODE_SLOTS } from '../../../../../electron/shared/canvas/edgeAdmission'
 import { collectModeInputs, resolveCanvasMode } from '../../../../../electron/shared/canvas/canvasModeInputs'
-export { collectModeInputs, type CollectedModeInputs } from '../../../../../electron/shared/canvas/canvasModeInputs'
+export { collectModeInputs } from '../../../../../electron/shared/canvas/canvasModeInputs'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../../model/generationCanvasTypes'
 import { readArchetypeArray } from './archetypeArrayValues'
 export { appendArchetypeArrayValue, archetypeArrayWrite, readArchetypeArray, readArchetypeArrayForWrite } from './archetypeArrayValues'

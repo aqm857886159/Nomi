@@ -1,6 +1,6 @@
 // 画布和磁盘上的节点按同一组键和输入边读比例。只有选项的展示顺序属于界面。
 import { isAutoOptionValue, normalizeAspectRatioToWH } from '../../../../electron/shared/aspectRatioValue'
-export { nodeAspectRatioValue, readNodeAspectRatio, collectInputAspectRatios, isAspectInputEdgeMode } from '../../../../electron/shared/canvas/videoAspectSeed'
+export { nodeAspectRatioValue, readNodeAspectRatio, isAspectInputEdgeMode } from '../../../../electron/shared/canvas/videoAspectSeed'
 
 /** 常用比例的展示优先序（2026-07-17 用户拍板：常用的排最上，16:9 领头）。不在表内的保持声明序殿后。 */
 export const COMMON_RATIO_ORDER: readonly string[] = [

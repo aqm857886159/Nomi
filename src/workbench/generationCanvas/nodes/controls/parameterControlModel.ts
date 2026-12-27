@@ -19,11 +19,10 @@ import { admitNumber, parseControlInput } from '../../../../../electron/shared/v
 import { isComfyuiVendorKey } from '../../model/comfyuiVendor'
 import {
   ASPECT_RATIO_META_KEYS,
-  type VideoAspectInputs,
   normalizeAspectRatioToWH,
 } from '../../../../../electron/shared/aspectRatioValue'
 import {
-  ASPECT_RATIO_ALIAS_KEY, isAspectSeedControl, videoAspectDefaultPatch as aspectPatch, type AspectSeedControl,
+  ASPECT_RATIO_ALIAS_KEY, isAspectSeedControl, type AspectSeedControl,
 } from '../../../../../electron/shared/canvas/videoAspectSeed'
 import { resultUrl } from '../../runner/referenceUrl'
 import type { GenerationCanvasNode } from '../../model/generationCanvasTypes'
@@ -644,15 +643,6 @@ export function parameterControlChangePatch(control: ModelParameterControl, rawV
   const option = control.options.find((candidate) => Object.is(candidate.value, parsed) || String(candidate.value) === rawValue)
   patch[ASPECT_RATIO_ALIAS_KEY] = normalizeAspectRatioToWH(parsed) ?? normalizeAspectRatioToWH(option?.label ?? '') ?? null
   return patch
-}
-
-/** 只负责把共享层选中的档位编码成节点参数（旧目录需要同步多个键）。 */
-export function videoAspectDefaultPatch(
-  controls: readonly DynamicModelControl[],
-  input: VideoAspectInputs,
-  current?: Record<string, unknown>,
-): Record<string, unknown> {
-  return aspectPatch(controls.map(toAspectSeedControl), input, current)
 }
 
 export function buildEffectiveImageCatalogConfig(meta: unknown): ImageModelCatalogConfig | null {

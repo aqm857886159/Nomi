@@ -1,4 +1,4 @@
-export { readModePreference, type ModePreference as StoredModePreference } from '../../../../../electron/shared/modelArchetypes/modeForInputs'
+export { readModePreference } from '../../../../../electron/shared/modelArchetypes/modeForInputs'
 
 /**
  * 人手选了一个方式（底栏方式菜单、声音方式栏）——只有这 2 扇门写偏好。
