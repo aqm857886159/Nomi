@@ -1,0 +1,23 @@
+{
+  "name": "渲染进程同步 IPC 的冻结清单（只减不增）",
+  "subject": "delivery.renderer-sync-ipc-freeze",
+  "lifecycle": "delivery",
+  "authority_kind": "decision",
+  "trust_domain": "tooling",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "scripts/t8-structural-guards.mjs",
+    "symbol": "rendererSyncIpcSelectors"
+  },
+  "write_api": [
+    {
+      "path": "scripts/t8-structural-guards.mjs",
+      "symbol": "rendererSyncIpcSelectors"
+    }
+  ],
+  "forbidden_derivations": [],
+  "allowed_consumers": [],
+  "since": "2026-10-16",
+  "notes": "合同 docs/fixes/2026-10-16-composer-mount-path.root-cause.json：2026-11-23 T-8 收口迁入 ESLint renderer-sync-ipc/no-restricted-syntax（存量冻结在 eslint-suppressions.json 只减不增）。"
+}
