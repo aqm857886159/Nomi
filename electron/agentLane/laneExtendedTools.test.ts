@@ -140,7 +140,21 @@ describe('工具回执从真实审批结论派生', () => {
     expect(interrupted).toMatch(/Nothing was stopped.*Answer him first/)
     expect(await check({ batchProgress: progress([], ['挤一条'], []) })).toBeUndefined()
     const again = progress([], ['挤一条', '刷牙'], [])
-    expect(await check({ batchProgress: { ...again, inCutShots: [again.completedShots[1]] } })).toMatch(/^Already in the cut: 刷牙\. The cut keeps playing.*swap_clip_media on its clip once he agrees/)
+    const retaken = await check({ batchProgress: { ...again, inCutShots: [again.completedShots[1]] } })
+    expect(retaken).toMatch(/^Already in the cut: 刷牙\. The cut keeps playing/)
+  })
+
+  it('重拍的一镜：他那句话里说过要换就直接换、不再问；没说过才先给他看；有一镜没出来也不漏这句', async () => {
+    const shot = (title: string) => ({ shotId: `id-${title}`, title })
+    const receipt = async (failed: string[]) => (await runVerb('check_job', { batchProgress: {
+      inFlightShots: [], completedShots: [shot('刷牙')], attentionShots: failed.map(shot), inCutShots: [shot('刷牙')],
+    } }, undefined, { domain: 'generation', jobId: 'plan-1' })).nextAction?.userSees ?? ''
+    for (const said of [await receipt([]), await receipt(['照镜子'])]) {
+      const [alreadyAsked, notAsked] = said.split('otherwise')
+      expect(alreadyAsked).toMatch(/already asked for the new take to go into the cut, use swap_clip_media on its clip now without asking again/)
+      expect(notAsked).toMatch(/show him the new take first and swap it once he agrees/)
+    }
+    expect(await receipt(['照镜子'])).toMatch(/Did not come out: 照镜子\./)
   })
 
   it('停生成：有镜已经发给供应商时，回执不许说取消了', async () => {
