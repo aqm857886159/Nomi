@@ -515,7 +515,8 @@ export async function main(argv = process.argv.slice(2), { stdinText = null, hoo
     try { stdinText = fs.readFileSync(0, 'utf8') } catch { stdinText = '' }
   }
   const inMain = (sha) => { try { git(['merge-base', '--is-ancestor', sha, 'origin/main']); return true } catch { return false } }
-  const decision = pushDecision(parsePushRefs(stdinText), headSha, inMain, { remoteUrl: argv[1], cwd: repoRoot })
+  const files = changedFiles()
+  const decision = pushDecision(parsePushRefs(stdinText), headSha, inMain, { remoteUrl: argv[1], cwd: repoRoot, changedFiles: files })
   if (!decision.check) {
     console.error(`[pre-push] 跳过：${decision.reason}`)
     return 0
@@ -526,7 +527,6 @@ export async function main(argv = process.argv.slice(2), { stdinText = null, hoo
     return 1
   }
 
-  const files = changedFiles()
   if (files === null) console.error('[pre-push] 算不出 origin/main...HEAD 的改动（本地没有 origin/main？）——全部门岗都跑')
   const selected = new Set(decision.draft ? DRAFT_GATES : [...selectGates(files), ...BODY_GATES])
   if (decision.draft) console.error('[pre-push] 请求还是草稿（或还没开），本机只查推出去就收不回的；转正式时云端全跑。想现在就全查：node scripts/pre-push-contracts.mjs')
