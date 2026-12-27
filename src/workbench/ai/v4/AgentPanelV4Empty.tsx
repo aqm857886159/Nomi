@@ -13,7 +13,6 @@ import { WorkbenchButton, WorkbenchIconButton } from '../../../design'
 import { usePrefersReducedMotion } from '../../../design/motion'
 import { mediaControl } from '../../../ui/app-shell/useUpdateLocale'
 import { cn } from '../../../utils/cn'
-import { storyboardLabelSource } from '../../generation/list/storyboardLabels'
 import { selectStableCanvasNodes } from '../../generationCanvas/store/canvasNodeProjection'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import { useWorkbenchStore } from '../../workbenchStore'
@@ -56,7 +55,7 @@ function useProjectGlance(): ProjectGlance {
   const timeline = useWorkbenchStore((state) => state.timeline)
   return React.useMemo(
     // 连线只用来认「这张首帧是哪一镜的」，出图出视频都会换节点，跟着节点一起重读就够。
-    () => projectGlance({ nodes, edges: useGenerationCanvasStore.getState().edges }, storyboardLabelSource(designs), activeStoryboardId, timeline),
+    () => projectGlance({ nodes, edges: useGenerationCanvasStore.getState().edges }, designs, activeStoryboardId, timeline),
     [nodes, designs, activeStoryboardId, timeline],
   )
 }

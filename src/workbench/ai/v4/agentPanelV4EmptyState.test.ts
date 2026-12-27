@@ -3,8 +3,10 @@
 import { describe, expect, it } from 'vitest'
 import { modelFacingToolSpecs } from '../../../../electron/shared/agentCapabilities/modelFacingToolRegistry'
 import { enAgentPanelV4, zhAgentPanelV4 } from '../../../i18n/locales/agentPanelV4'
+import { createEmptyStoryboardPlan, type StoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
 import type { GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
 import { createDefaultTimeline } from '../../timeline/kernel/timelineSavedForm'
+import type { StoryboardDesign } from '../../workbenchTypes'
 import { filmLineParts, FIRST_FILMS, NEXT_STEPS, nextSteps, projectGlance, type ShotCell } from './agentPanelV4EmptyState'
 
 const LOCALES = [zhAgentPanelV4, enAgentPanelV4] as unknown as readonly Record<string, string | undefined>[]
@@ -51,12 +53,18 @@ describe('这个项目拍到哪了', () => {
   } as GenerationCanvasNode)
   const shot = (id: string): NonNullable<GenerationCanvasNode['result']> => ({ id: `${id}-r`, type: 'video', url: `nomi-local://${id}.mp4`, thumbnailUrl: `nomi-local://${id}.webp`, createdAt: 1 })
   const empty = createDefaultTimeline()
+  const design = (id: string, plan: StoryboardPlan): StoryboardDesign => ({
+    id, documentId: 'doc', title: plan.title, plan, committed: false, status: 'draft', sourceDocumentUpdatedAt: 1, createdAt: 1, updatedAt: 1,
+  })
+  const planOf = (title: string, shotIds: readonly string[]): StoryboardPlan => ({
+    title, anchors: [], shots: shotIds.map((shotId, position) => ({ shotId, index: position + 1, durationSec: 5, anchorIds: [], prompt: shotId })),
+  })
 
   it('按镜号排；只有首帧图的还不算拍好；段数只数画面', () => {
     const timeline = { ...empty, tracks: empty.tracks.map((track) => ({ ...track,
       clips: track.id === 'videoTrack' ? [{ id: 'c1', type: 'video', sourceNodeId: 'b', label: 'b', startFrame: 0, endFrame: empty.fps * 4, frameCount: empty.fps * 4, offsetStartFrame: 0, offsetEndFrame: 0 } as (typeof track.clips)[number]] : [] })) }
     const still = { id: 'k-r', type: 'image' as const, url: 'nomi-local://k.png', thumbnailUrl: 'nomi-local://k.webp', createdAt: 1 }
-    const glance = projectGlance({ nodes: [video('c', 3, { result: still }), video('b', 2, { result: shot('b') }), video('a', 1)], edges: [] }, [], null, timeline)
+    const glance = projectGlance({ nodes: [video('c', 3, { result: still }), video('b', 2, { result: shot('b') }), video('a', 1)], edges: [] }, {}, null, timeline)
     expect(glance.shots.map(({ number, done, placed }) => ({ number, done, placed }))).toEqual([
       { number: 1, done: false, placed: false }, { number: 2, done: true, placed: true }, { number: 3, done: false, placed: false },
     ])
@@ -67,14 +75,19 @@ describe('这个项目拍到哪了', () => {
   it('分镜里写了、还没放上画布的也算还差；同一镜出过两版只算一镜；两份分镜时说清数的是哪一份', () => {
     const inDesign = (id: string, designId: string, shotId: string, shotIndex: number, done = false) =>
       video(id, shotIndex, { meta: { storyboardDesignId: designId, shotId }, ...(done ? { result: shot(id) } : {}) })
-    const source = [
-      { designId: 'd1', title: '雨夜', shots: [{ shotId: 's1', index: 1 }] },
-      { designId: 'd2', title: '天亮', shots: [{ shotId: 't1', index: 1 }, { shotId: 't2', index: 2 }] },
-    ]
+    const designs = { doc: [design('d1', planOf('雨夜', ['s1'])), design('d2', planOf('天亮', ['t1', 't2']))] }
     const nodes = [inDesign('n1', 'd1', 's1', 1, true), inDesign('n2', 'd2', 't1', 2), inDesign('n3', 'd2', 't1', 3, true)]
-    const latest = projectGlance({ nodes, edges: [] }, source, null, empty)
+    const latest = projectGlance({ nodes, edges: [] }, designs, null, empty)
     expect(latest.storyboard).toBe('天亮')
     expect(latest.shots.map(({ number, done }) => [number, done])).toEqual([[1, true], [2, false]])
-    expect(projectGlance({ nodes, edges: [] }, source, 'd1', empty).storyboard).toBe('雨夜')
+    expect(projectGlance({ nodes, edges: [] }, designs, 'd1', empty).storyboard).toBe('雨夜')
+  })
+
+  it('新项目自带的两行空分镜不算镜头：什么都没有就还是第一次，画布上直接加的镜头照样数得到', () => {
+    const designs = { doc: [design('starter', createEmptyStoryboardPlan())] }
+    expect(projectGlance({ nodes: [], edges: [] }, designs, 'starter', empty).shots).toEqual([])
+    const loose = projectGlance({ nodes: [video('a', 1, { result: shot('a') }), video('b', 2), video('c', 3)], edges: [] }, designs, 'starter', empty)
+    expect(loose.shots.map(({ number, done }) => [number, done])).toEqual([[1, true], [2, false], [3, false]])
+    expect(loose.storyboard).toBeUndefined()
   })
 })

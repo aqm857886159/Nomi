@@ -459,9 +459,10 @@ export async function sendPreview(win, text) {
   await sendThrough(win, PREVIEW_PANEL, text, '发送当前 Agent 剪辑指令')
 }
 
-export async function newConversation(win, panel) {
+export async function newConversation(win, panel, locale = 'zh-CN') {
+  const { uiText } = await import('./full-walk/invariants.mjs')
   await clickOrFail(win.locator(`${panel} ${HISTORY_BUTTON}`), '当前 Agent 会话列表')
-  await clickOrFail(win.locator(THREAD_MENU).getByRole('button', { name: '新对话', exact: true }), '当前 Agent 新对话')
+  await clickOrFail(win.locator(THREAD_MENU).getByRole('button', { name: uiText(locale, 'agentResident.newThread'), exact: true }), '当前 Agent 新对话')
 }
 
 export async function selectConversation(win, panel, laneName) {

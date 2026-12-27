@@ -4,13 +4,14 @@
 // 每一句都是点完进输入框、由他自己按发送的话，所以必须真的做得到：各自写明靠哪个已注册能力，
 // `agentPanelV4EmptyState.test.ts` 逐条对着能力表和模型手里的工具查，能力改名 / 下架当场红。
 import type { TranslationKey } from '../../../i18n/translationKey'
-import { resolveDisplayShotLabel } from '../../generation/list/storyboardLabels'
+import { resolveDisplayShotLabel, storyboardLabelSource } from '../../generation/list/storyboardLabels'
+import { isEmptyStoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
 import { planStoryboardTimeline } from '../../generationCanvas/agent/storyboardTimelinePlan'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
 import { canvasImageSourceOf, canvasVideoPosterOf, type CanvasImageSource } from '../../generationCanvas/nodes/canvasImageSource'
 import { timelineEnd } from '../../timeline/timelineMath'
 import type { TimelineState } from '../../timeline/timelineTypes'
-import type { StoryboardLabelSource } from '../../../../electron/shared/canvas/storyboardShotLabel'
+import type { StoryboardDesign } from '../../workbenchTypes'
 import adFilm from './assets/first-ad.mp4'
 import adStill from './assets/first-ad.webp'
 import dramaFilm from './assets/first-drama.mp4'
@@ -53,14 +54,19 @@ export type ProjectGlance = Readonly<{
 /** 这个项目拍到哪了。镜头谁好了、按什么顺序，和时间轴「按顺序排好」同一份规则；镜号和画布角标同一份。 */
 export function projectGlance(
   { nodes, edges }: { nodes: readonly GenerationCanvasNode[]; edges: readonly GenerationCanvasEdge[] },
-  source: StoryboardLabelSource,
+  designs: Readonly<Record<string, readonly StoryboardDesign[]>>,
   activeStoryboardId: string | null,
   timeline: TimelineState,
 ): ProjectGlance {
   const byId = new Map(nodes.map((node) => [node.id, node]))
+  const source = storyboardLabelSource(designs)
+  // 新项目自带的那两行空分镜是留给他写的地方，还不是镜头，也不算「开着的那份」。
+  const written = new Set(Object.values(designs).flat().filter(({ plan }) => !isEmptyStoryboardPlan(plan)).map(({ id }) => id))
+  const storyboards = source.filter(({ designId, shots }) => written.has(designId) && shots.length > 0)
+  const opened = activeStoryboardId && written.has(activeStoryboardId) ? activeStoryboardId : undefined
   // 有好几份分镜、又没开着哪一份：数最后放上画布的那份。
   const latest = [...nodes].reverse().find((node) => typeof node.meta?.storyboardDesignId === 'string')?.meta?.storyboardDesignId
-  const open = planStoryboardTimeline(nodes, edges, { storyboardDesignId: activeStoryboardId ?? undefined })
+  const open = planStoryboardTimeline(nodes, edges, { storyboardDesignId: opened })
   const plan = open.scopeError ? planStoryboardTimeline(nodes, edges, { storyboardDesignId: String(latest) }) : open
   const onTimeline = new Set(timeline.tracks.flatMap((track) => track.clips.map((clip) => clip.sourceNodeId)))
 
@@ -76,7 +82,7 @@ export function projectGlance(
       placed: onTimeline.has(nodeId),
     }
   })
-  const design = source.find((candidate) => candidate.designId === plan.storyboardDesignId)
+  const design = storyboards.find((candidate) => candidate.designId === plan.storyboardDesignId)
   const planned = (design?.shots ?? []).map(({ index }) => ({ number: index, image: null, done: false, placed: false }))
   // 同一镜出过好几版只算一镜，拍好的那版说了算；分镜里写了、还没放上画布的也算还差。
   const shots = new Map<number | string, ShotCell>()
@@ -86,7 +92,7 @@ export function projectGlance(
     if (!known || (cell.done && !known.done)) shots.set(key, cell)
   }
   return {
-    ...(design && source.filter((candidate) => candidate.shots.length > 0).length > 1 ? { storyboard: design.title } : {}),
+    ...(design && storyboards.length > 1 ? { storyboard: design.title } : {}),
     shots: [...shots.values()].sort((one, other) => (one.number ?? Infinity) - (other.number ?? Infinity)),
     clips: timeline.tracks.filter((track) => track.type === 'visual').reduce((count, track) => count + track.clips.length, 0),
     seconds: Math.round(timelineEnd(timeline) / timeline.fps),

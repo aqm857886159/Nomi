@@ -10,8 +10,7 @@ import { open, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { join, relative, resolve, sep } from 'node:path';
 import { ignoreExpectedError } from '../shared/expectedError.js';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
-import { LANE_INPUT_TYPE } from '../shared/agentLane/laneInputMessage.js';
-import { titleOfMessage } from '../shared/agentLane/conversationTitle.js';
+import { LANE_INPUT_TYPE, titleOfMessage } from '../shared/agentLane/laneInputMessage.js';
 import type { JsonValue, Usage } from '@earendil-works/pi-ai';
 import type {
   SessionEntry,

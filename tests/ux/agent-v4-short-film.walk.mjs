@@ -101,6 +101,7 @@ try {
   })
   // 空框的发送钮是真 disabled，不是「灰着但能按」。
   await expect(panel.locator(COMPOSER_SEND)).toBeDisabled()
+  // 必须从「新建空白项目」真点进来看：新项目自带两行空分镜，预先放好的项目没有，拿那种项目看不出它被当成了两镜（2026-12-27）。
   // 面板主体不能是一片白：一条真片子在动，旁边是拍它要说的那句话，下面三条可换。
   const empty = panel.locator(EMPTY_CONTENT)
   await expect(empty).toBeVisible()

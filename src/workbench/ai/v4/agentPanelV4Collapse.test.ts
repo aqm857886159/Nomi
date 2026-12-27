@@ -81,7 +81,8 @@ describe('③ 同一个工具连着调 N 次 → 一行', () => {
   })
 
   it('两步都没成：收起的那一行写第一步的名字，再写一共几步', () => {
-    const flow = collapseV4Flow([tool('改镜头', 'output-error', '甲'), tool('放进时间轴', 'output-error', '乙')], t)
+    const flow = collapseV4Flow([tool('改镜头', 'output-error', '甲'),
+      { kind: 'tool', receipt: { ...receipt('放进时间轴', 'output-error', '乙'), action: 'timeline' } }], t)
     expect(flow[0]?.kind === 'process' && flow[0].failed).toBe('agentPanelV4.processFailedMore(2,改镜头)')
     expect(failedRows(flow[0]).map(row => row.reason)).toEqual(['甲', '乙'])
   })
