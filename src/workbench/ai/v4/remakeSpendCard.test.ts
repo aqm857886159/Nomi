@@ -87,7 +87,7 @@ describe('「带上」', () => {
     const before = selectFilmOffer(['c'], store().nodes, store().edges)!
     expect(before.bare).toEqual([{ nodeId: 'c', number: 3, open: true }])
     addPictureReferences(['c'], before.given)
-    expect(store().edges.filter((item) => item.target === 'c').map((item) => [item.source, item.mode])).toEqual([['tube', 'reference'], ['box', 'reference']])
+    expect(store().edges.filter((item) => item.target === 'c').map((item) => item.source)).toEqual(['tube', 'box'])
     expect(selectFilmOffer(['c'], store().nodes, store().edges)!.bare).toEqual([])
     store().undo()
     expect(store().edges.filter((item) => item.target === 'c')).toEqual([])

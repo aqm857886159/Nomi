@@ -36,7 +36,7 @@ import {
 } from './project/projectCategories'
 import { useGenerationCanvasStore } from './generationCanvas/store/generationCanvasStore'
 import { DEFAULT_PROJECT_AGENT_APPROVAL_POLICY, type ProjectAgentApprovalPolicy } from '../../electron/shared/agentCapabilities/capabilityApprovalPolicy';
-import type { ReshootRequest } from './generationCanvas/nodes/shotTable/reshootRequest'
+import type { SaidForHim } from './generationCanvas/nodes/shotTable/reshootRequest'
 import { createEditingPanelLayoutSlice, type EditingPanelLayoutSlice } from './preview/editingPanelLayoutSlice'
 import { createTimelineClipWritesSlice, type TimelineClipWritesSlice } from './timeline/timelineClipWritesSlice'
 import { readDockCollapsed, writeDockCollapsed } from './generation/dockCollapsePrefs'
@@ -84,7 +84,8 @@ type WorkbenchState = WorkbenchDocumentSlice & EditingPanelLayoutSlice & Timelin
   rememberCategoryViewport: (categoryId: string, viewport: GraphViewport) => void
   storyboardPlannerLauncher: ((displayPrompt?: string) => void) | null
   /** 拆解表上「重拍 ∨」挑了一档：替他把那句话说给助手。只有助手在场时有。 */
-  shotReshootLauncher: ((request: ReshootRequest) => void) | null
+  /** 拆解表、对话里那几张卡上点一下 = 替他把那句话说给助手。 */
+  remakeLauncher: ((said: SaidForHim) => void) | null
   creationAiModeId: string
   /**
    * 手动锁定的 active skill（覆盖 mode 推导的 skillKey）。null = 自动（用创作模式默认）。
@@ -142,7 +143,7 @@ type WorkbenchState = WorkbenchDocumentSlice & EditingPanelLayoutSlice & Timelin
   setWorkspaceMode: (mode: unknown) => void
   setAssistantWidth: (width: number) => void
   setStoryboardPlannerLauncher: (launcher: ((displayPrompt?: string) => void) | null) => void
-  setShotReshootLauncher: (launcher: ((request: ReshootRequest) => void) | null) => void
+  setRemakeLauncher: (launcher: ((said: SaidForHim) => void) | null) => void
   setCreationAiModeId: (modeId: string) => void
   setCreationActiveSkill: (skill: { key: string; contentHash?: string } | null) => void
   /** 请生成画布平滑 fit 一次；可显式切到并绑定目标分类。 */
@@ -347,7 +348,7 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
     }))
   },
   storyboardPlannerLauncher: null,
-  shotReshootLauncher: null,
+  remakeLauncher: null,
   creationAiModeId: 'general',
   creationActiveSkill: null,
   canvasFitNonce: 0,
@@ -403,7 +404,7 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
     assistantWidth: clampAssistantWidth(width, typeof window === 'undefined' ? 0 : window.innerWidth),
   }),
   setStoryboardPlannerLauncher: (storyboardPlannerLauncher) => set({ storyboardPlannerLauncher }),
-  setShotReshootLauncher: (shotReshootLauncher) => set({ shotReshootLauncher }),
+  setRemakeLauncher: (remakeLauncher) => set({ remakeLauncher }),
   setCreationAiModeId: (creationAiModeId) => {
     set({ creationAiModeId })
   },

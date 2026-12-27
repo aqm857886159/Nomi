@@ -10,6 +10,7 @@ import { priceInWords } from '../../spend/sendCostFormat'
 import { useSendCostUnit } from '../../spend/sendCostUnitStore'
 import { priceCandidateOf, usePriceCandidates, type PriceCandidate } from '../../spend/useNodePricePreview'
 import { offeredReshoots, reshootCandidates, type ReshootChoice } from './reshootChoices'
+import { reshootLaunchMessage } from './reshootRequest'
 
 const NOTHING: { choices: readonly ReshootChoice[]; prices: readonly PriceCandidate[] } = { choices: [], prices: [] }
 
@@ -27,7 +28,7 @@ export function ReshootMenu({ node, number, bare, onMoreModels }: {
   const { t, i18n } = useTranslation()
   const [unit] = useSendCostUnit()
   const nameOf = useModelLabels()
-  const ask = useWorkbenchStore((state) => state.shotReshootLauncher)
+  const ask = useWorkbenchStore((state) => state.remakeLauncher)
   const [open, setOpen] = React.useState(false)
   // 菜单打开那一刻才算有哪几档、才去问价：一张表几十镜，收着时一份都不问。
   const { choices, prices } = React.useMemo(() => {
@@ -49,7 +50,7 @@ export function ReshootMenu({ node, number, bare, onMoreModels }: {
         value: offered.choices.find((choice) => choice.current)?.id ?? '',
         onValueChange: (id) => {
           const picked = offered.choices.find((choice) => choice.id === id)
-          if (picked) ask?.({ nodeId: node.id, number, name: nameWith(picked), ...(picked.variantId ? { variantId: picked.variantId } : {}), ...(picked.resolution ? { resolution: picked.resolution } : {}) })
+          if (picked) ask?.(reshootLaunchMessage({ nodeId: node.id, number, name: nameWith(picked), ...(picked.variantId ? { variantId: picked.variantId } : {}), ...(picked.resolution ? { resolution: picked.resolution } : {}) }, t))
         },
         options: offered.choices.map((choice) => {
           const price = choice.price && priceInWords([choice.price], i18n.language, unit, t)

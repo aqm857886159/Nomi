@@ -156,7 +156,7 @@ function seed({ locale = 'zh-CN', width = 718, height = 694, stage = 'script', p
   const waiting = stage === 'making' ? 'queued' : stage === 'stopped' ? 'cancelled' : null
   useGenerationQueueStore.setState({ entries: waiting ? nodes.flatMap((node, i): GenerationQueueEntry[] => node.status === 'idle' ? [{ id: `q-${i}`, batchId: 'lab', nodeId: node.id, waveIndex: 0, state: waiting, enqueuedAt: i } as GenerationQueueEntry] : []) : [] })
   // 「重拍」菜单在助手在场时才点得动。
-  useWorkbenchStore.setState({ shotReshootLauncher: () => undefined })
+  useWorkbenchStore.setState({ remakeLauncher: () => undefined })
 }
 
 const FAR_ZOOM = 0.3

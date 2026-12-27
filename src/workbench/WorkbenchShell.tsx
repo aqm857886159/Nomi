@@ -354,7 +354,7 @@ export default function WorkbenchShell({
                                     dockTarget={agentDock}
                                     layerTarget={agentSurface === 'generation' ? generationAgentLayer : null}
                                     cornerTarget={agentSurface === 'generation' ? generationAgentCorner : null}
-                                    agent={<ProjectAgentResidentShell surface={agentSurface} />}
+                                    agent={<ProjectAgentResidentShell surface={agentSurface} projectName={projectName} />}
                                 />
                             </div>
                         </main>

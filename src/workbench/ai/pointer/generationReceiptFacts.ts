@@ -58,6 +58,15 @@ export function receiptShotNodeIds(runs: LandingRuns, operationId: string): read
   return receiptShots(runs, operationId).flatMap((shot) => (shot.nodeId && !shot.failedBeforeSending ? [shot.nodeId] : []))
 }
 
+/** 这一次只交了一镜、而且是这个节点最近交出去的那一次：给它的节点。后来又重拍过，旧的那条回执就不算了。 */
+export function onlyLatestShot(runs: LandingRuns, operationId: string): string | undefined {
+  const [only, ...others] = receiptShots(runs, operationId)
+  if (!only?.nodeId || others.length || only.detached || only.failedBeforeSending) return undefined
+  const all = Object.values(runs)
+  const mine = all.find((run) => run.generationPlan?.operationId === operationId)!
+  return all.some((run) => run.createdAt > mine.createdAt && receiptShotNodeIds(runs, run.generationPlan?.operationId ?? '').includes(only.nodeId!)) ? undefined : only.nodeId
+}
+
 /** 把收据里一镜对应的画布节点折算成回执行状态：排队优先；受理前失败且节点仍空闲时记为失败，避免误报成未完成。 */
 export function receiptNodeForLine(
   shot: ReceiptShot,
@@ -106,7 +115,7 @@ export function flowItemGenerations(item: V4FlowItem): string[] {
   return []
 }
 
-type FlowRow = { item: V4FlowItem; index: number } | { operationId: string }
+type FlowRow = { item: V4FlowItem; index: number } | { operationId: string } | { film: true }
 
 /** 每轮以用户消息为界。仅移动指向组，保留所有消息原文、动作索引和组的 React 身份。 */
 export function flowWithReceipts(flow: readonly V4FlowItem[], offerId: string | undefined): FlowRow[] {
@@ -131,4 +140,21 @@ export function flowWithReceipts(flow: readonly V4FlowItem[], offerId: string | 
   // 等确认时工具可能还没回包，或那条记录尚未翻入视口。确认条仍需有一组可操作的镜头。
   if (offerId && !seen.has(offerId)) rows.push({ operationId: offerId })
   return rows
+}
+
+/** 这一条里助手动过时间轴、而且动成了（收起的过程行也往里找）。 */
+function cutFilm(item: V4FlowItem): boolean {
+  if (item.kind === 'tool') return (item.receipt.action === 'edit' || item.receipt.action === 'transition') && item.receipt.status === 'output-available'
+  if (item.kind === 'tool-group') return item.receipts.some((receipt) => cutFilm({ kind: 'tool', receipt }))
+  return item.kind === 'process' && Boolean(item.details?.some((detail) => cutFilm(detail.item)))
+}
+
+/** 片子那张卡跟在最后一次剪好的那一轮末尾，整段对话只有一张；那一轮还在做就先不摆。 */
+export function flowWithFilm(rows: readonly FlowRow[], working: boolean): readonly FlowRow[] {
+  const cut = rows.reduce((last, row, index) => ('item' in row && cutFilm(row.item) ? index : last), -1)
+  if (cut < 0) return rows
+  const next = rows.findIndex((row, index) => index > cut && 'item' in row && row.item.kind === 'user')
+  if (next < 0 && working) return rows
+  const end = next < 0 ? rows.length : next
+  return [...rows.slice(0, end), { film: true }, ...rows.slice(end)]
 }

@@ -32,8 +32,9 @@ import { V4ErrorBar, V4Process, V4ReceiptNotice, V4ToolFailureRow, V4ToolGroup, 
 import { flowItemNotices } from './useDirectorPatchNotices'
 import { useStore } from 'zustand'
 import { GenerationReceiptPointers } from '../pointer/GenerationReceiptPointers'
+import { RemakeFilmCard } from '../pointer/RemakeFilmCards'
 import { createSpendOfferRowsStore, SpendOfferRowsContext } from './spendCardOfferRows'
-import { flowWithReceipts } from '../pointer/generationReceiptFacts'
+import { flowWithFilm, flowWithReceipts } from '../pointer/generationReceiptFacts'
 import { V4EmptyState } from './AgentPanelV4Empty'
 import { IconHistory, IconLayoutSidebarRightCollapse, IconX } from './AgentPanelV4Icons'
 import { V4Row } from './AgentPanelV4Row'
@@ -81,6 +82,8 @@ export type AgentPanelV4PanelProps = {
   emptyOverride?: React.ReactNode
   /** 空态从这里派生它那三条起手（哪个面能做什么）。 */
   surface?: ResidentSurface
+  /** 片子剪好那张卡上写的片名（就是项目名）。 */
+  filmName?: string
   /** 点空态起手 chip：把那句话填进 composer 并聚焦，**不发送**。 */
   onStarter?: (prompt: string) => void
   slot?: InterventionData
@@ -241,6 +244,7 @@ export function AgentPanelV4Panel({
   flowTail,
   emptyOverride,
   surface = 'creation',
+  filmName,
   onStarter,
   slot,
   slotBody,
@@ -310,7 +314,8 @@ export function AgentPanelV4Panel({
   // 付费确认拆开（2026-11-15）：确认条体把这一次出价的行放进来，对话里那一组读出来（每面板一份，见 spendCardOfferRows.ts）。
   const [spendOfferRows] = React.useState(createSpendOfferRowsStore)
   const offerId = useStore(spendOfferRows, state => state.offer?.operationId)
-  const rows = React.useMemo(() => flowWithReceipts(flow, offerId), [flow, offerId])
+  const working = composer?.mode === 'running'
+  const rows = React.useMemo(() => flowWithFilm(flowWithReceipts(flow, offerId), working), [flow, offerId, working])
   // 跟到底交给现成库 use-stick-to-bottom（StackBlitz，MIT）：它看的是**内容高度**——流式长字、卡片展开、
   // 图片撑高都算，不看条目数；人往上翻（滚轮 / 拖滚动条 / 拖选文字）就松开不拽他，滚回离底 70px 以内自己重新跟上。
   // 这里只留两件本来就属于我们的事：「加载更早」时钉住他读到的那一行；收起 / 换形态回来时回到原处（定稿 §11.2）。
@@ -565,6 +570,7 @@ export function AgentPanelV4Panel({
               {historyError ? <div role="alert">{t('agentPanelV4.historyLoadFailed')}</div> : null}
               {flow.length === 0 ? (emptyOverride ?? <V4EmptyState surface={surface} onStarter={onStarter} />) : null}
               {rows.map(row => {
+                if ('film' in row) return <RemakeFilmCard key="film" {...(filmName ? { filmName } : {})} />
                 if ('operationId' in row) return <GenerationReceiptPointers key={`receipt-${row.operationId}`} operationId={row.operationId} />
                 const { item, index } = row
                 return (

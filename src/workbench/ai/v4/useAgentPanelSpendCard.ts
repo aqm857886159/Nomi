@@ -76,10 +76,10 @@ const cardIdentity = (card: PendingSpendConfirm): PendingSpendActionIdentity => 
 })
 
 type CanvasTables = Pick<GenerationCanvasState, 'nodes' | 'edges'>
-type SignatureMemo = { nodes: unknown; edges: unknown; ids: string; value: string }
+export type SignatureMemo = { nodes: unknown; edges: unknown; ids: string; value: string }
 
 /** 只跟着画布两张表和这几个 id 变的一个字符串：表没换（只改了选区之类）就不重算，结论不变就不重渲。 */
-function memoSignature(state: CanvasTables, ids: string, memo: { current: SignatureMemo | null }, read: () => string): string {
+export function memoSignature(state: CanvasTables, ids: string, memo: { current: SignatureMemo | null }, read: () => string): string {
   const cached = memo.current
   if (cached && cached.nodes === state.nodes && cached.edges === state.edges && cached.ids === ids) return cached.value
   const value = read()

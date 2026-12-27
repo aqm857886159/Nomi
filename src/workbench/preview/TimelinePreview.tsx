@@ -40,7 +40,7 @@ import { PreviewVideoStage } from './PreviewVideoStage'
 import { usePreviewStagePlan } from './usePreviewVideoPlayheadSync'
 import { isClickOnOwnSurface } from '../../design/ownSurfaceClick'
 import {
-  PREVIEW_EXPORT_EVENT,
+  onPreviewExportRequested,
   PREVIEW_EXPORT_IDLE,
   PREVIEW_FULLSCREEN_EVENT,
   PREVIEW_TEXT_EDIT_EVENT,
@@ -328,11 +328,7 @@ export default function TimelinePreview({
     }
   }, [aspectRatio, exportQuality, exportResolution, generationNodes, timeline, t])
 
-  React.useEffect(() => {
-    const onExportRequest = () => { void handleExport() }
-    window.addEventListener(PREVIEW_EXPORT_EVENT, onExportRequest)
-    return () => window.removeEventListener(PREVIEW_EXPORT_EVENT, onExportRequest)
-  }, [handleExport])
+  React.useEffect(() => onPreviewExportRequested(() => { void handleExport() }), [handleExport])
 
   // 预览页的唯一导出入口是应用顶栏右上那颗「导出 MP4」（合同 §2.2）；事件桥让 transport 与导出实现解耦。
 

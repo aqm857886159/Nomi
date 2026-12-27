@@ -11,7 +11,7 @@ import React from 'react'
  * - 下行：顶栏点一下 → 发起导出（`requestPreviewExport`）；导出中再点同一颗胶囊 → 发起取消（`requestPreviewExportCancel`）。
  * - 上行：预览的导出阶段/进度/取消收尾态 → 顶栏（`publishPreviewExportState` / `usePreviewExportState`）。
  */
-export const PREVIEW_EXPORT_EVENT = 'nomi-preview-export'
+const PREVIEW_EXPORT_EVENT = 'nomi-preview-export'
 const PREVIEW_EXPORT_CANCEL_EVENT = 'nomi-preview-export-cancel'
 
 export function canExportPreviewTimeline(timeline: Pick<TimelineState, 'tracks' | 'textClips'>): boolean {
@@ -100,7 +100,22 @@ export function registerPreviewExportCancelHandler(handler: () => void): () => v
 }
 
 export function requestPreviewExport(): void {
-  window.dispatchEvent(new Event(PREVIEW_EXPORT_EVENT))
+  window.dispatchEvent(new Event(PREVIEW_EXPORT_EVENT, { cancelable: true }))
+}
+
+let exportWaiting = false
+
+/** 从预览页外面点的「导出」：预览页这次还没打开过就没人听，先记着，它一挂上就接着导，不让那一下白点。 */
+export function requestExportWhenPreviewOpens(): void {
+  exportWaiting = window.dispatchEvent(new Event(PREVIEW_EXPORT_EVENT, { cancelable: true }))
+}
+
+/** 导出的那一头：听到就认领（`preventDefault`），有等着的那一下当场接住。 */
+export function onPreviewExportRequested(handle: () => void): () => void {
+  const listener = (event: Event) => { event.preventDefault(); handle() }
+  window.addEventListener(PREVIEW_EXPORT_EVENT, listener)
+  if (exportWaiting) { exportWaiting = false; handle() }
+  return () => window.removeEventListener(PREVIEW_EXPORT_EVENT, listener)
 }
 
 /** 快捷键 ⇧⌘F → 预览画面全屏。同步派发，浏览器认得出是用户按的。 */

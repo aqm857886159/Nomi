@@ -3,7 +3,7 @@ import type { GenerationHandOver, GenerationPresentation, ProductionRun } from '
 import type { ToolReceipt, V4FlowItem } from '../v4/agentPanelV4Types'
 import { scopeFactsOf } from '../../generationCanvas/runner/generationScopeFacts'
 import type { GenerationCanvasNode, GenerationNodeStatus } from '../../generationCanvas/model/generationCanvasTypes'
-import { flowWithReceipts, flowItemGenerations, receiptLine, receiptNodeForLine, receiptShotNodeIds, receiptShots } from './generationReceiptFacts'
+import { flowWithFilm, flowWithReceipts, flowItemGenerations, onlyLatestShot, receiptLine, receiptNodeForLine, receiptShotNodeIds, receiptShots } from './generationReceiptFacts'
 
 const NOW = '2026-10-24T00:00:00.000Z'
 
@@ -197,5 +197,39 @@ describe('flowItemGenerations：收起的过程行里的收据也露在外面', 
     expect(flowItemGenerations({ kind: 'tool-group', receipts: [receipt('op-1'), receipt(), receipt('op-2')] } as unknown as V4FlowItem)).toEqual(['op-1', 'op-2'])
     expect(flowItemGenerations({ kind: 'process', details: [{ item: { kind: 'tool', receipt: receipt('op-3') }, index: 0 }] } as unknown as V4FlowItem)).toEqual(['op-3'])
     expect(flowItemGenerations({ kind: 'user', text: 'x' } as V4FlowItem)).toEqual([])
+  })
+})
+
+describe('照片子拍的那一镜：哪条回执换成大卡', () => {
+  const only = (operationId: string, createdAt: string, shotIds = ['s1']) => ({
+    ...run({ shotIds, openedAt: NOW, fromGate: 0, handOvers: shotIds.map((shotId) => handOver(shotId, 'accepted')), closed }, operationId), runId: operationId, createdAt,
+  })
+
+  it('只交了一镜才算；一次交了几镜的照旧一行一镜', () => {
+    expect(onlyLatestShot({ a: only('op-1', NOW) }, 'op-1')).toBe('node-s1')
+    expect(onlyLatestShot({ a: only('op-1', NOW, ['s1', 's2']) }, 'op-1')).toBeUndefined()
+  })
+
+  it('同一镜后来又重拍过：大卡跟着最新那次走，不在旧的那条下面再放一张', () => {
+    const runs = { a: only('op-1', NOW), b: only('op-2', '2026-10-24T01:00:00.000Z'), c: only('op-3', '2026-10-24T02:00:00.000Z', ['s2']) }
+    expect([onlyLatestShot(runs, 'op-1'), onlyLatestShot(runs, 'op-2'), onlyLatestShot(runs, 'op-3')]).toEqual([undefined, 'node-s1', 'node-s2'])
+  })
+})
+
+describe('片子那张卡摆在哪', () => {
+  const user = (text: string): V4FlowItem => ({ kind: 'user', text }) as V4FlowItem
+  const said = (text: string): V4FlowItem => ({ kind: 'assistant', text }) as V4FlowItem
+  const cut = (status: ToolReceipt['status'] = 'output-available', action: ToolReceipt['action'] = 'edit'): V4FlowItem => ({ kind: 'tool', receipt: { action, status, label: '' } }) as V4FlowItem
+  const at = (flow: V4FlowItem[], working = false) => flowWithFilm(flow.map((item, index) => ({ item, index })), working).findIndex((row) => 'film' in row)
+
+  it('放在最后一次剪好的那一轮末尾，整段只有一张', () => {
+    expect(at([user('拍'), cut(), said('好了'), user('换掉第三镜'), cut('output-available', 'transition'), said('换好了'), user('谢谢'), said('不客气')])).toBe(6)
+  })
+
+  it('没动过时间轴、没动成、或那一轮还在做：先不放；收起的过程行里动过也算', () => {
+    expect(at([user('拍'), said('好')])).toBe(-1)
+    expect(at([user('拍'), cut('output-error')])).toBe(-1)
+    expect(at([user('拍'), cut()], true)).toBe(-1)
+    expect(at([user('拍'), { kind: 'process', details: [{ item: cut() }] } as unknown as V4FlowItem, said('好了')])).toBe(3)
   })
 })

@@ -3,7 +3,7 @@ import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
+vi.mock('react-i18next', async (importOriginal) => ({ ...await importOriginal<typeof import('react-i18next')>(), useTranslation: () => ({ t: (key: string) => key }) }))
 
 import { AgentPanelV4SpendCardBody, type SpendCardBodyProps } from './AgentPanelV4SpendCardBody'
 import { createSpendOfferRowsStore, SpendOfferRowsContext } from './spendCardOfferRows'

@@ -20,7 +20,9 @@ import { spendOfferSubject, useSpendOfferRows, type SpendOfferRows } from '../v4
 import { NodePointerGroup, type NodePointerRowAccessory } from './NodePointerGroup'
 import { formatStoryboardShotLabel, isAutoStoryboardShotTitle } from '../../generation/list/storyboardLabels'
 import type { NodePointerSubject, Translate } from './nodePointerModel'
-import { receiptLine, receiptNodeForLine, receiptShots, type ReceiptLine, type ReceiptShot } from './generationReceiptFacts'
+import { RemakeTakeCard } from './RemakeFilmCards'
+import { isFinishedTake } from './remakeFilmFacts'
+import { onlyLatestShot, receiptLine, receiptNodeForLine, receiptShots, type ReceiptLine, type ReceiptShot } from './generationReceiptFacts'
 
 const RECEIPT_COPY = {
   video: {
@@ -124,6 +126,13 @@ export function GenerationReceiptPointers({ operationId }: { operationId: string
     },
     [failedNodeIds, offer, shots, t],
   )
+  // 照片子拍的一镜单独拍好了：这一组换成那一镜本身（大一点、当场能看、重拍过就两条摆一起挑）。
+  const aloneId = useProductionCanvasLandingStore(store => (offer ? undefined : onlyLatestShot(store.runs, operationId)))
+  const take = useGenerationCanvasStore(state => {
+    const node = aloneId ? selectCanvasNodeById(state, aloneId) : undefined
+    return isFinishedTake(node) && !(entries.length && selectGenerationFeedbackNode(node, null, entries).queued) ? node.id : undefined
+  })
+  if (take) return <RemakeTakeCard nodeId={take} />
   if (subjects.length === 0) return null
   const Icon = line ? RECEIPT_STYLE[line.phase].icon : null
   return (

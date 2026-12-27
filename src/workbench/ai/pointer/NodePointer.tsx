@@ -24,6 +24,7 @@ import { ICON_TIERS } from '../../../design/iconTiers'
 import { StatusSpinner } from '../v4/AgentPanelV4Icons'
 import { cn } from '../../../utils/cn'
 import { useNodeExternalHighlightStore } from '../../generationCanvas/store/nodeExternalHighlightStore'
+import { visualAnchorKindOf } from '../../../../electron/shared/visualAnchorKind'
 import { getGenerationNodeIcon } from '../../generationCanvas/nodes/renderRegistry'
 import { GenerationWaitingSurface } from '../../generationCanvas/nodes/GenerationWaitingSurface'
 import { NodeCornerPill } from '../../generationCanvas/nodes/ProductionShotPlaceholder'
@@ -159,11 +160,13 @@ export function PointerFaceArt({
     if (face.kind === 'generating' || face.kind === 'processing')
       return <GenerationWaitingSurface previewLabel="" audio={model.node?.kind === 'audio'} statusLabel={face.kind === 'generating' ? face.feedback.message : undefined} />
     // 还没出画面：方框正中放这一镜的种类图标（视频是摄像机、图片是图片，和画布节点同一套），不留空白方框（SpendAskSplit 板 chat.rows）。
+    // 人物写名字头一个字：两个还没出图的人用同一个图标，分不清谁是谁。
+    const initial = visualAnchorKindOf(model.node) === 'character' ? [...model.title][0] : undefined
     const ThumbKindIcon = model.node ? getGenerationNodeIcon(model.node.kind) : null
     if (!ThumbKindIcon) return null
     return (
-      <span className="absolute inset-0 grid place-items-center text-nomi-ink-60" data-node-pointer-center="icon" aria-hidden="true">
-        <ThumbKindIcon size={14} stroke={1.8} />
+      <span className="absolute inset-0 grid place-items-center text-caption text-nomi-ink-60" data-node-pointer-center="icon" aria-hidden="true">
+        {initial ?? <ThumbKindIcon size={14} stroke={1.8} />}
       </span>
     )
   }

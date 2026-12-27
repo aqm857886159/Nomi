@@ -1,6 +1,6 @@
 import React, { type JSX, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { IconMusic, IconPhoto, IconPlayerPlayFilled, IconVideo, IconX } from '@tabler/icons-react'
+import { IconMusic, IconPhoto, IconVideo, IconX } from '@tabler/icons-react'
 import { WorkbenchButton, WorkbenchIconButton } from '../../../../design/actions'
 import { ICON_TIERS } from '../../../../design/iconTiers'
 import { cn } from '../../../../utils/cn'
@@ -9,7 +9,7 @@ import { frameTone, usePointerModel, type PointerModel } from '../../../ai/point
 import { useGenerationQueueStore } from '../../runner/generationQueueStore'
 import { GenerationWaitingSurface } from '../GenerationWaitingSurface'
 import { FOCUS_GENERATION_NODE_EVENT } from '../nodeSizing'
-import { LoopingClip } from './LoopingClip'
+import { LoopingClip, PlayMark } from './LoopingClip'
 import { ReshootMenu } from './ReshootMenu'
 import type { NamedReference, RemadeShot } from './remadeShots'
 import { shotRuns, shotWords } from './remadeSummary'
@@ -43,12 +43,6 @@ function References({ references, named }: { references: readonly NamedReference
     {references.slice(0, shown).map((reference, index) => <ReferenceArt key={`${index}:${reference.url ?? ''}`} reference={reference} />)}
     {references.length > shown && <span>+{references.length - shown}</span>}
   </span>
-}
-
-/** 播放角标不用滤镜投影（Windows 上首次绘制要现编译着色器），描一圈半透明的边托住对比度。 */
-function PlayMark({ large, onPicture }: { large: boolean; onPicture: boolean }): JSX.Element {
-  return <IconPlayerPlayFilled aria-hidden="true" className={cn('pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2', large ? 'size-[26px]' : 'size-3.5',
-    onPicture ? 'text-nomi-media-ink [paint-order:stroke] [stroke-linejoin:round] [stroke-width:3px] [stroke:var(--nomi-scrim)]' : 'text-nomi-ink-40')} />
 }
 
 /** 标出改了的字：划掉的是原来的，托底的是新的。 */

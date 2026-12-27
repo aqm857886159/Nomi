@@ -22,7 +22,6 @@ import { useTranslation } from 'react-i18next'
 import { DesignModal } from '../../design'
 import { SystemPromptSection } from './systemPrompt/SystemPromptSection'
 import { storyboardLaunchMessage } from '../generationCanvas/agent/storyboardLauncher'
-import { reshootLaunchMessage } from '../generationCanvas/nodes/shotTable/reshootRequest'
 import { useWorkbenchStore } from '../workbenchStore'
 import { useAgentReferenceMentions } from './resident/useAgentReferenceMentions'
 import { useComposerAttachments, COMPOSER_ATTACHMENT_ACCEPT } from './composer/useComposerAttachments'
@@ -98,7 +97,7 @@ function usePanelSize(): Readonly<{ width: number; height: number; measure: (nod
   return { ...size, measure }
 }
 
-export default function ProjectAgentResidentShell({ surface }: { surface: ResidentSurface }): JSX.Element {
+export default function ProjectAgentResidentShell({ surface, projectName }: { surface: ResidentSurface; projectName?: string }): JSX.Element {
   const { t } = useTranslation()
   const openProjectId = useOpenProjectId()
   const labels = useV4Labels()
@@ -112,7 +111,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
   const activeSkill = useWorkbenchStore((state) => state.creationActiveSkill)
   const setActiveSkill = useWorkbenchStore((state) => state.setCreationActiveSkill)
   const setStoryboardPlannerLauncher = useWorkbenchStore((state) => state.setStoryboardPlannerLauncher)
-  const setShotReshootLauncher = useWorkbenchStore((state) => state.setShotReshootLauncher)
+  const setRemakeLauncher = useWorkbenchStore((state) => state.setRemakeLauncher)
 
   const data = useAgentPanelV4Data()
   const { hasTextModel } = useHasTextModel()
@@ -348,16 +347,14 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
     return () => setStoryboardPlannerLauncher(null)
   }, [actions, setStoryboardPlannerLauncher, surface, t])
 
-  // 拆解表上「重拍 ∨」同理：表只说挑了哪一镜哪一档，话由这里替他说，面板收着就先打开，让他看见要花多少。
+  // 拆解表上「重拍 ∨」和对话里「用新的」同理：点一下就替他说。画布上面板收着就先打开，让他看见要花多少；别的页那句话是从面板里点出来的，它本来就开着。
   React.useEffect(() => {
-    if (surface !== 'generation') return
-    setShotReshootLauncher((request) => {
-      const { text, options } = reshootLaunchMessage(request, t)
-      machineHold('generation', 'open')
+    setRemakeLauncher(({ text, options }) => {
+      if (surface === 'generation') machineHold('generation', 'open')
       void actions.send(text, options)
     })
-    return () => setShotReshootLauncher(null)
-  }, [actions, setShotReshootLauncher, surface, t])
+    return () => setRemakeLauncher(null)
+  }, [actions, setRemakeLauncher, surface])
 
   // 收起后那颗状态点读的是同一份判据（`residentActivity` 只是它的投影口，
   // 图标条不在这棵子树里，够不着回合状态）。
@@ -599,6 +596,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
         flowTail={hasTextModel === false && flow.length > 0 ? <>{shotVerifyFeedback}<NoTextModelRecoveryCard /></> : shotVerifyFeedback}
         {...(hasTextModel === false ? { emptyOverride: <NoTextModelRecoveryCard /> } : {})}
         surface={surface}
+        {...(projectName ? { filmName: projectName } : {})}
         onStarter={startFromStarter}
         slot={activeSlot}
         {...(!autoMode.slot && spend.slot && spendBody ? { slotBody: spendBody } : {})}
