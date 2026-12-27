@@ -206,6 +206,8 @@ const projectedClipSchema = z
     audio: projectedClipAudioSchema.optional(),
     framing: framingSchema.optional(),
     text: z.string().optional(),
+    /** 不在主行（声音的第一行）上的才写。填回 move_clips 的 layer 就是同一行。 */
+    layer: z.number().int().optional(),
     sourceAvailable: z.boolean(),
   })
   .strict();
@@ -228,7 +230,7 @@ const projectedTransitionSchema = z
     durationFrames: z.number().int().safe().positive().optional(),
   })
   .strict();
-/** 给模型看的只有画面、声音、文字三列，各按先后排。没有轨道编号和轨道名：写操作里也没有地方填。 */
+/** 给模型看的只有画面、声音、文字三列，各按先后排，叠着的写在第几层。没有轨道编号和轨道名：写操作里也没有地方填。 */
 const projectedContents = {
   pictures: z.array(projectedClipSchema),
   sounds: z.array(projectedClipSchema),

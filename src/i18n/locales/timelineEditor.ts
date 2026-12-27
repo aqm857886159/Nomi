@@ -31,18 +31,20 @@ export const zhTimelineEditor = {
     selectFirst: '先点一段',
     regenerate: '重新生成{{clip}}', failed: '{{clip}} 没生成出来', keepsPrevious: '{{reason}}，先用着上一版',
     zoom: '缩放', fit: '看全片', more: '更多',
-    arrange_one: '按顺序排好 {{count}} 个镜头', arrange_other: '按顺序排好 {{count}} 个镜头', arrangeShots: '按顺序排好镜头', addMusic: '添加配乐', allArranged: '生成好的镜头都已经在时间轴上了',
+    arrange_one: '按顺序排好 {{count}} 个镜头', arrange_other: '按顺序排好 {{count}} 个镜头', arrangeShots: '按顺序排好镜头', allArranged: '生成好的镜头都已经在时间轴上了',
   },
+  add: { title: '添加', picture: '画面', sound: '声音' },
   empty: { title: '还没有生成好的镜头', dragOwn: '自己的视频、图片、音乐也可以直接拖进来', dragFromLeft: '也可以从左边拖进来' },
   snapToggle: '吸附',
   context: {
+    rowUp: '挪到上一行', rowDown: '挪到下一行', rowOutermost: '已经在最外面一行了',
     split: '在播放头处分割', copy: '复制', cut: '剪切', paste: '粘贴', duplicate: '创建副本', delete: '删除', deleteKeepGap: '删除，留空当', trimLeft: '向左裁剪', trimRight: '向右裁剪', trimNeedsPlayhead: '先把播放头放到这一段里', closeGap: '合上空当', mute: '静音', unmute: '取消静音', editText: '改文字', alignToShot: '对齐到所在镜头', changeTransition: '换转场…', applyTransitionAll: '套用到所有接缝', removeTransition: '删除转场', addFromAssets: '从素材库添加…', alignToShotMissing: '这条字幕下面没有画面，先把它拖到某一镜上', applyTransitionAllNone: '没有别的接缝放得下这个转场',
   },
   shortcuts: { title: '快捷键', rows: {
     play: '播放 / 暂停', step: '前后一帧', stepTen: '前后 10 帧', cut: '上 / 下一个剪切点', ends: '片头 / 片尾',
     splitAtPlayhead: '在播放头处分割', split: '分割选中片段', selectMode: '选择工具', splitMode: '分割工具',
     selectAll: '全选', selectSide: '选中播放头左 / 右侧', copy: '复制', cutClips: '剪切', paste: '粘贴', duplicate: '创建副本', delete: '删除', deleteKeepGap: '删除，留空当',
-    trimLeft: '向左裁剪', trimRight: '向右裁剪', nudge: '微移选中', snap: '切换吸附', zoom: '缩小 / 放大', fit: '看全片',
+    trimLeft: '向左裁剪', trimRight: '向右裁剪', nudge: '微移选中', rowUp: '挪到上一行', rowDown: '挪到下一行', snap: '切换吸附', zoom: '缩小 / 放大', fit: '看全片',
     export: '导出', fullscreen: '全屏预览', undo: '撤销', redo: '重做', assistant: '收起 / 展开 Nomi', help: '快捷键面板',
   } },
   ruler: '时间刻度',
@@ -66,7 +68,7 @@ export const zhTimelineEditor = {
   dragToTimelineHold: '{{label}}（长按拖拽）',
   clip: {
     resizeStart: '调整片段起点',
-    resizeEnd: '调整片段终点',
+    resizeEnd: '调整片段终点', sourceStart: '到素材开头了', sourceEnd: '到素材结尾了',
     generating: '生成中 {{percent}}%', absent: '{{clip}} 还没有', lost: '{{clip}} 的素材找不到', lostHelp: '文件被移走或删掉了，放回原处就会恢复',
   },
   gap: {
@@ -87,6 +89,10 @@ export const zhTimelineEditor = {
     replaceWindow: '「{{clip}}」改从素材第 {{seconds}} 秒放起',
     spanKept: '{{change}}，位置和时长没动',
     move: '「{{clip}}」挪到 {{time}}',
+    rowOver: '{{change}}，叠在上面',
+    rowUnder: '{{change}}，垫在下面',
+    rowMain: '{{change}}，放回主画面',
+    rowSound: '{{change}}，在第 {{number}} 行声音',
     remove: '删掉{{clips}}',
     named: '「{{clip}}」',
     thenClose: '{{change}}，后面往前合拢',
@@ -174,16 +180,13 @@ export const zhTimelineEditor = {
     withCaptions_one: '带 {{count}} 条字幕',
     withCaptions_other: '带 {{count}} 条字幕',
     // rail*Label = 轨道头图标的名字（悬停和读屏用，屏上不写字）；
-    // *Label = 句子里用的描述名（如 wrongType「…需要放到{{track}}」），要读得通顺。
+    // *Label = 句子里用的描述名，要读得通顺。
     railOverlayLabel: '叠在上面',
     railUnderLabel: '垫在下面',
     railMainLabel: '画面',
     railBackdropLabel: '底图',
     railAudioLabel: '配乐',
-    imageLabel: '图片轨',
     videoLabel: '视频轨',
-    audioLabel: '音频轨',
-    wrongType: '这个素材需要放到{{track}}',
   },
   snap: {
     start: '起点',
@@ -236,18 +239,20 @@ export const enTimelineEditor = {
     selectFirst: 'Select a clip first',
     regenerate: 'Regenerate {{clip}}', failed: '{{clip}} failed', keepsPrevious: '{{reason}} · keeping the previous version',
     zoom: 'Zoom', fit: 'Fit timeline', more: 'More',
-    arrange_one: 'Lay out {{count}} shot in order', arrange_other: 'Lay out {{count}} shots in order', arrangeShots: 'Lay out shots in order', addMusic: 'Add music', allArranged: 'Every finished shot is already on the timeline',
+    arrange_one: 'Lay out {{count}} shot in order', arrange_other: 'Lay out {{count}} shots in order', arrangeShots: 'Lay out shots in order', allArranged: 'Every finished shot is already on the timeline',
   },
+  add: { title: 'Add', picture: 'Visuals', sound: 'Sound' },
   empty: { title: 'No finished shots yet', dragOwn: 'You can also drag in your own videos, images or music', dragFromLeft: 'Or drag from the left' },
   snapToggle: 'Snapping',
   context: {
+    rowUp: 'Move up a row', rowDown: 'Move down a row', rowOutermost: 'Already on the outermost row',
     split: 'Split at playhead', copy: 'Copy', cut: 'Cut', paste: 'Paste', duplicate: 'Duplicate', delete: 'Delete', deleteKeepGap: 'Delete, leave gap', trimLeft: 'Trim left', trimRight: 'Trim right', trimNeedsPlayhead: 'Move the playhead inside this clip first', closeGap: 'Close gap', mute: 'Mute', unmute: 'Unmute', editText: 'Edit text', alignToShot: 'Align to shot', changeTransition: 'Change transition…', applyTransitionAll: 'Apply to all seams', removeTransition: 'Remove transition', addFromAssets: 'Add from Assets…', alignToShotMissing: 'No shot under this caption — drag it onto one first', applyTransitionAllNone: 'No other seam can take this transition',
   },
   shortcuts: { title: 'Keyboard shortcuts', rows: {
     play: 'Play / pause', step: 'One frame', stepTen: '10 frames', cut: 'Previous / next cut', ends: 'Start / end',
     splitAtPlayhead: 'Split at playhead', split: 'Split selected clip', selectMode: 'Select tool', splitMode: 'Split tool',
     selectAll: 'Select all', selectSide: 'Select left / right of playhead', copy: 'Copy', cutClips: 'Cut', paste: 'Paste', duplicate: 'Duplicate', delete: 'Delete', deleteKeepGap: 'Delete, leave gap',
-    trimLeft: 'Trim left', trimRight: 'Trim right', nudge: 'Nudge selection', snap: 'Toggle snapping', zoom: 'Zoom out / in', fit: 'Fit timeline',
+    trimLeft: 'Trim left', trimRight: 'Trim right', nudge: 'Nudge selection', rowUp: 'Move up a row', rowDown: 'Move down a row', snap: 'Toggle snapping', zoom: 'Zoom out / in', fit: 'Fit timeline',
     export: 'Export', fullscreen: 'Fullscreen preview', undo: 'Undo', redo: 'Redo', assistant: 'Collapse / expand Nomi', help: 'This panel',
   } },
   ruler: 'Time ruler',
@@ -271,7 +276,7 @@ export const enTimelineEditor = {
   dragToTimelineHold: '{{label}} (press and hold to drag)',
   clip: {
     resizeStart: 'Adjust clip start',
-    resizeEnd: 'Adjust clip end',
+    resizeEnd: 'Adjust clip end', sourceStart: 'Start of the source', sourceEnd: 'End of the source',
     generating: 'Generating {{percent}}%', absent: '{{clip}} not ready', lost: '{{clip}} file missing', lostHelp: 'It was moved or deleted. Put it back and it returns.',
   },
   gap: {
@@ -291,6 +296,10 @@ export const enTimelineEditor = {
     replaceWindow: 'Play “{{clip}}” from {{seconds}}s into its source',
     spanKept: '{{change}}, same position and length',
     move: 'Move “{{clip}}” to {{time}}',
+    rowOver: '{{change}}, on top of the main visuals',
+    rowUnder: '{{change}}, underneath the main visuals',
+    rowMain: '{{change}}, back in the main visuals',
+    rowSound: '{{change}}, on sound row {{number}}',
     remove: 'Remove {{clips}}',
     named: '“{{clip}}”',
     thenClose: '{{change}}, later shots close the gap',
@@ -378,16 +387,13 @@ export const enTimelineEditor = {
     withCaptions_one: 'with {{count}} caption',
     withCaptions_other: 'with {{count}} captions',
     // rail*Label: names of the track-head icons (tooltip and screen readers only, never drawn).
-    // *Label (no rail prefix): descriptive names used inside sentences (e.g. wrongType), kept readable.
+    // *Label (no rail prefix): descriptive names used inside sentences, kept readable.
     railOverlayLabel: 'Overlay',
     railUnderLabel: 'Underlay',
     railMainLabel: 'Visuals',
     railBackdropLabel: 'Backdrop',
     railAudioLabel: 'Music',
-    imageLabel: 'Image track',
     videoLabel: 'Video track',
-    audioLabel: 'Audio track',
-    wrongType: 'This asset belongs on the {{track}}',
   },
   snap: {
     start: 'Start',

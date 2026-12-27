@@ -1,6 +1,6 @@
 import { selectPrimaryAspect, selectCompositionQuality, selectCompositionResolution } from '../timeline/composition'
 import { computeTimelineDuration } from '../timeline/timelineMath'
-import type { TimelineState } from '../timeline/timelineTypes'
+import { pictureRows, type TimelineState } from '../timeline/timelineTypes'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { useWorkbenchStore } from '../workbenchStore'
 import { arrangeStoryboardToTimeline } from '../generationCanvas/agent/sendStoryboardToTimeline'
@@ -112,7 +112,8 @@ export async function materializeProductionStoryboard(data: Record<string, unkno
 
 /** 排片时存入 timeline-v*.json 的镜头回执。导出直接用当时的完整时间轴。 */
 function arrangementReceipt(timeline: TimelineState) {
-  const visual = timeline.tracks.flatMap((track) => track.clips).filter((clip) => clip.type !== 'audio')
+  // 主行才是一镜接一镜；盖在上面、垫在下面的不算镜头。
+  const visual = pictureRows(timeline)[0]?.clips ?? []
   const shotByClip = new Map(visual.map((clip) => [clip.id, clip.sourceNodeId]))
   return {
     fps: timeline.fps,
