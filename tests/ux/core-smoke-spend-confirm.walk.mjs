@@ -134,7 +134,7 @@ try {
     const viewportWrites = await recordCanvasViewportWrites(win)
     await clickOrFail(card.locator(INTERVENTION_CONFIRM), '按下「生成」')
     // 先等出站请求（那是「钱真的动了」的第一个证据），再等 `generate` 把结论递回正在等的那个回合。
-    // 被拒写在那一镜那一行第二行里：一起等，不让「没发出去」以超时的形状报出来。
+    // 被拒写在那一镜那一行里：一起等，不让「没发出去」以超时的形状报出来。
     await expect.poll(async () => {
       if (fixture.images.length > 0) return 'sent'
       const facts = await cardFacts(win)

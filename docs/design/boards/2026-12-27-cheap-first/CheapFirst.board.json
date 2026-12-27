@@ -15,7 +15,7 @@
     "source": "设计资料库 designs/assistant/2026-12-27-cheap-first 的 README；用户 12-26 看完旧权限菜单后的原话见 functionCensus 里被替掉的那几项",
     "note": "图由另一条线画，三个没见过的人试用后改过五处，写代码的人没有参与定稿。"
   },
-  "designIntent": "刚装上的人敢点第一次「生成」：看得见三条各说什么、一共多少钱；想清楚一点，在同一张卡上点一下就换，价当场变；点完，那三行原地变成在出，不用去找。已经在用的人看到的和以前一样，只多一句一共多少。",
+  "designIntent": "刚装上的人敢点第一次「生成」：看得见三条各说什么、一共多少钱；想清楚一点，在同一张卡上点一下就换，价当场变；点完，那三行原地变成在出，不用去找。已经在用的人，确认卡只多一句一共多少；对话里那几条全摊开，每条写它说什么。",
   "priorArt": "designs/assistant/2026-12-27-cheap-first@4c37652",
   "boundarySheet": [
     {
@@ -117,6 +117,14 @@
       ],
       "board": "CheapFirst",
       "element": "card.total"
+    },
+    {
+      "place": "设计实验室 · 指向元素屏（列表行）",
+      "files": [
+        "src/devlab/designLab/nodePointer/nodePointerLabKit.tsx"
+      ],
+      "board": "CheapFirst",
+      "element": "rows.group"
     }
   ],
   "appearsInExcluded": [
@@ -144,7 +152,7 @@
     {
       "what": "行尾的「去掉这一镜」、恢复、超过 4 行折起",
       "source": "docs/design/boards/2026-11-15-spend-ask-split/SpendAskSplit.board.json 的 chat.rows、chat.rows.more、chat.rows.exclude",
-      "stillValid": "已经在用的人不变。新装的人这一组换成这里的 rows.*：全摊开不折起，不要的那条在画布上去掉"
+      "stillValid": "折起不再有效，所有人都换成这里的 rows.*（用户 2026-12-26：「镜头给它全部展开，让它能够一次性全部看到」）；行尾的去掉、恢复照旧，对所有人都在"
     },
     {
       "what": "发完那一句「已发出 N 段」",

@@ -20,6 +20,7 @@ import { resolveNodeVisualSize } from '../../../workbench/generationCanvas/nodes
 import { externalHighlightShellClass, type ExternalNodeHighlight } from '../../../workbench/generationCanvas/reactFlow/generationCanvasReactFlowAdapter'
 import { NodePointer } from '../../../workbench/ai/pointer/NodePointer'
 import { NodePointerGroup, NodePointerReturnToChat } from '../../../workbench/ai/pointer/NodePointerGroup'
+import { ShotLineRows } from '../../../workbench/ai/pointer/ShotLineRows'
 import type { NodePointerSubject } from '../../../workbench/ai/pointer/nodePointerModel'
 import { useNodePointerStore } from '../../../workbench/ai/pointer/nodePointerStore'
 import { NomiEntryPreview } from '../../../ui/app-shell/shell/ShellNomiEntry'
@@ -87,6 +88,12 @@ function labNodes(locale: Locale): GenerationCanvasNode[] {
       status: 'success',
       result: poster(index + 1, '16:9', ['#c9d6dc|#93a9b8', '#3d4f5c|#c7a46a', '#a8b9a0|#5d7a63', '#3d4f5c|#c7a46a', '#e7c9a1|#c47e5a'][index]),
       meta: { ...VIDEO_META('16:9', 4), ...shot(`s${index + 1}`) },
+    })),
+    // 列表行全摊开用的 30 条：每三条里两条有人说话、一条只有画面。
+    ...Array.from({ length: 30 }, (_, index) => node({
+      id: `np-line-${index + 1}`,
+      prompt: L(locale, '雨夜楼道，声控灯亮了一下', 'A rainy stairwell, the light blinks on'),
+      meta: { ...VIDEO_META('9:16', 5), dialogue: [L(locale, '小周：您好，外卖到了。', 'Zhou: Hello, your order is here.'), L(locale, '陈阿姨：小周？你是……', 'Ms. Chen: Zhou? Are you…'), ''][index % 3] },
     })),
   ]
 }
@@ -265,9 +272,15 @@ export function subjects(locale: Locale) {
     mixed: [{ nodeId: 'np-done' }, { nodeId: 'np-gen' }, { nodeId: 'np-failed' }] as NodePointerSubject[],
     five: Array.from({ length: 5 }, (_, index) => ({ nodeId: `np-five-${index + 1}` })) as NodePointerSubject[],
     four: Array.from({ length: 4 }, (_, index) => ({ nodeId: `np-five-${index + 1}` })) as NodePointerSubject[],
+    lines: Array.from({ length: 30 }, (_, index) => ({ nodeId: `np-line-${index + 1}` })) as NodePointerSubject[],
     portraitMix: [{ nodeId: 'np-done' }, { nodeId: 'np-tall-done' }, { nodeId: 'np-tall-draft' }] as NodePointerSubject[],
     tall: { nodeId: 'np-tall-done' } as NodePointerSubject,
   }
+}
+
+/** 对话里那一组行（生产件）：还没交出去、行尾不挂小动作。 */
+export function LabRows({ subjects: items }: { subjects: readonly NodePointerSubject[] }): JSX.Element {
+  return <ShotLineRows subjects={items} sent={false} rowAccessory={() => null} sentence={null}>{null}</ShotLineRows>
 }
 
 /** 一排单张 P1（宽 = 样张单卡宽）。 */

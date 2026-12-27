@@ -1,24 +1,64 @@
-// 新装的人那一组行（CheapFirst 板 rows.*）：一行一条，写谁、第几条、说什么；点了「生成」原地变成在出，出好变成那条的小图。
-// 全摊开不折：放得下一列就一列，放不下两列（shotLineLayout）。画面、状态、去节点、行尾那颗小动作都是指向元素自己的那一份，这里只换排法。
+// 对话里那一组（CheapFirst 板 rows.*）：一行一条，写谁、第几条、说什么；点了「生成」原地变成在出，出好变成那条的小图。
+// 全摊开不折：放得下一列就一列，放不下两列（shotLineLayout）。画面、状态、去节点都读指向元素的那一份事实，这里只管一行怎么摆。
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useShallow } from 'zustand/react/shallow'
 import { IconPlayerPlayFilled } from '../../../vendor/tablerIcons'
 import { WorkbenchButton } from '../../../design'
 import { ICON_TIERS } from '../../../design/iconTiers'
 import { cn } from '../../../utils/cn'
 import { useStoryboardShotLabel } from '../../generation/list/storyboardLabels'
+import { getGenerationNodeExecutionKind } from '../../generationCanvas/model/generationNodeKinds'
 import { GenerationWaitingSurface } from '../../generationCanvas/nodes/GenerationWaitingSurface'
+import { selectCanvasNodeById } from '../../generationCanvas/store/canvasNodeGenerationIndex'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import { useHoverLink } from '../../generationCanvas/store/nodeExternalHighlightStore'
 import { narrateProgress } from '../../observability/narrate'
-import { PointerFaceArt } from './NodePointer'
-import { PointerRow, type NodePointerRowAccessory } from './NodePointerGroup'
-import { nodePointerLocatable } from './nodePointerFace'
-import { rowReceiptLine, rowStatusLine, usePointerModel, type NodePointerSubject, type PointerModel, type Translate } from './nodePointerModel'
+import { PointerFaceArt, PointerTitle } from './NodePointer'
+import { nodePointerLocatable, nodePointerTitleTails } from './nodePointerFace'
+import { pointerReadout, rowStateLine, usePointerModel, type NodePointerSubject, type PointerModel, type Translate } from './nodePointerModel'
 import { useNodePointerStore } from './nodePointerStore'
 import { revealNodeFromChat } from './revealNodeFromChat'
 import { shotLineReferenceImage, shotLineWords } from './shotLineFacts'
 import { shotLineLayout, type ShotLineLayout } from './shotLineLayout'
+
+export type NodePointerRowAccessory = Readonly<{
+  /** 宿主的那颗按钮本身（不带定位、不带藏起来的样式）。 */
+  action: React.ReactNode
+  /** 常驻（「恢复」）；false = 悬停 / 聚焦这一行时才露出来（「不生成 ×」）。 */
+  pinned: boolean
+  /** 这一行淡下去（盖在行上，不挡点击：行照样点了去节点）。 */
+  dimmed: boolean
+}>
+
+/**
+ * 挂了小动作的那一行。小动作是行的兄弟、不是行里的按钮（行本身是按钮，按钮里不能套按钮），压在行尾让出来的那一截上。
+ * 藏着的时候不接点击（看不见的钮不许挡住行尾）；键盘从行 Tab 一下就走到它，聚焦落在这一行里它就露出来——
+ * 「看得见才点得到」对鼠标和键盘是同一条。
+ */
+function PointerRow({ row, accessory }: { row: React.ReactNode; accessory: NodePointerRowAccessory }): JSX.Element {
+  return (
+    <div
+      // 淡下去的那一行（去掉了、不生成）整行铺一层浅灰底，字照常可读（SpendAskSplit 板 chat.rows.exclude 的 `.rw.off`）。
+      className={cn('group/pointer-row relative min-w-0', accessory.dimmed && '[&>button]:bg-nomi-ink-10')}
+      data-node-pointer-row=""
+      data-accessory-pinned={accessory.pinned ? 'true' : undefined}
+      data-node-pointer-row-dimmed={accessory.dimmed ? 'true' : undefined}
+    >
+      {row}
+      <span
+        className={cn(
+          'absolute inset-y-0 right-1 z-[5] flex items-center transition-opacity',
+          !accessory.pinned &&
+            'pointer-events-none opacity-0 group-focus-within/pointer-row:pointer-events-auto group-focus-within/pointer-row:opacity-100 group-hover/pointer-row:pointer-events-auto group-hover/pointer-row:opacity-100',
+        )}
+        data-node-pointer-row-accessory=""
+      >
+        {accessory.action}
+      </span>
+    </div>
+  )
+}
 
 /** 对话流上下各留的 12px，和每两块之间的 12px（AgentPanelV4Panel 的 py-3 / gap-3）。 */
 const FLOW_GAP = 12
@@ -53,17 +93,18 @@ type LineState = Readonly<{ full: string; brief: string; percent?: string; faile
 function lineState(t: Translate, model: PointerModel, subject: NodePointerSubject, sent: boolean): LineState | null {
   const face = model.face
   if (face.kind === 'failed') {
-    const reason = subject.outcome
-    return { full: reason ?? t('agentPanelV4.spendCard.line.failedOpen'), brief: reason ?? t('agentPanelV4.spendCard.line.failed'), failed: true }
+    const reason = subject.outcome ?? face.feedback.message
+    return { full: reason, brief: reason, failed: true }
   }
   if (face.kind === 'result') return { full: t('agentPanelV4.spendCard.line.ready'), brief: '' }
-  if (face.kind === 'removed') return { full: t('nodePointer.deleted'), brief: t('nodePointer.deleted') }
+  // 说不出是哪一条时，名字那里已经写着「已删除」了。
+  if (face.kind === 'removed') return model.shotText || model.title ? { full: t('nodePointer.deleted'), brief: t('nodePointer.deleted') } : null
   if (face.kind === 'generating') {
     const { message, percent, phase } = face.feedback
     const shown = percent === undefined ? {} : { percent: `${Math.round(percent)}%` }
     return { full: message, brief: phase === 'generating' ? narrateProgress('generating') : message, ...shown }
   }
-  const line = sent ? rowReceiptLine(model, t) : rowStatusLine(model, true)
+  const line = rowStateLine(model, sent, t)
   return line ? { full: line, brief: line } : null
 }
 
@@ -90,35 +131,67 @@ function ShotLineThumb({ model, nodeId, layout }: { model: PointerModel; nodeId:
   )
 }
 
-function ShotLine({ subject, index, count, layout, sent, accessory }: {
+/** 这一条说什么：有人说话写对白，没有写画面；没有号的（图、声音）写名字；节点没了写它原来是哪一镜、叫什么。 */
+function lineText(t: Translate, model: PointerModel, number: number | null): { said: boolean; text: string } {
+  const words = shotLineWords(model.node)
+  if ('said' in words) return { said: true, text: t('agentPanelV4.spendCard.line.said', { words: words.said }) }
+  const text = number === null ? model.title || words.scene : words.scene || model.title
+  return { said: false, text: (model.node && text) || model.name }
+}
+
+/** 行尾：走到哪了，或者和别的条不一样的那几样（两列时窄，只留参数、让出型号）。 */
+function LineTail({ state, note, noteModel, two }: { state: LineState | null; note: string; noteModel?: string; two: boolean }): JSX.Element | null {
+  if (state) {
+    const text = state.percent ?? state.brief
+    return text ? <span className={cn('max-w-[50%] shrink-0 truncate text-caption tabular-nums', state.failed ? 'text-nomi-danger-ink' : 'text-nomi-ink-60')} data-line-state="">{text}</span> : null
+  }
+  if (!note) return null
+  const lead = noteModel ?? ''
+  const rest = note.slice(lead.length)
+  return (
+    <span className="flex max-w-[60%] shrink-0 whitespace-pre text-caption tabular-nums text-nomi-ink-80" data-line-note="">
+      {lead && !two ? <span className="min-w-0 truncate">{lead}</span> : null}
+      <span className={cn(lead && !two ? 'shrink-0' : 'min-w-0 truncate')}>{two ? rest.replace(/^ · /, '') : rest}</span>
+    </span>
+  )
+}
+
+function ShotLine({ subject, index, count, layout, sent, accessory, tailFrom }: {
   subject: NodePointerSubject
   index: number
   count: number
   layout: ShotLineLayout
   sent: boolean
   accessory: NodePointerRowAccessory | null
+  /** 只写名字的那几行：从第几个字起和别的行不一样（前面那截先截）。 */
+  tailFrom: number
 }): JSX.Element {
   const { t } = useTranslation()
   const model = usePointerModel(subject)
-  const number = useStoryboardShotLabel(model.node)?.number ?? index + 1
+  const shotNumber = useStoryboardShotLabel(model.node)?.number
+  const kind = model.node && getGenerationNodeExecutionKind(model.node.kind)
+  // 视频一定有第几条；图和声音是一样东西（「外卖员小周」），没排进分镜就没有号。节点没了，名字里带着它原来是哪一镜。
+  const number = shotNumber ?? (kind === 'video' ? index + 1 : null)
   const locatable = nodePointerLocatable(model.face)
   const located = useNodePointerStore((state) => state.locatedNodeId === subject.nodeId) && locatable
   const hover = useHoverLink(subject.nodeId, locatable)
-  const words = shotLineWords(model.node)
-  const said = 'said' in words
-  const text = said ? t('agentPanelV4.spendCard.line.said', { words: words.said }) : words.scene || model.title || model.name
+  const { said, text } = lineText(t, model, number)
+  // 有第几条的行，几条分得清；只写名字的，几个名字开头一样时先截开头。
+  const shown = !said && number === null && text === model.title ? <PointerTitle title={text} tailFrom={tailFrom} /> : text
+  const struck = model.face.kind === 'removed' && 'line-through'
   const state = lineState(t, model, subject, sent)
   const two = layout.columns === 2
   const note = state ? '' : subject.note ?? ''
-  const lead = note && subject.noteModel ? subject.noteModel : ''
   const row = (
     <WorkbenchButton
       title={[text, note, state?.full].filter(Boolean).join('\n')}
+      aria-label={pointerReadout(t, { ...model, name: model.node ? [number, text].filter(Boolean).join(' ') : model.name }, subject.outcome)}
       aria-disabled={locatable ? undefined : true}
       data-node-pointer="line"
       data-node-pointer-id={subject.nodeId}
       data-node-pointer-face={model.face.kind}
       data-node-pointer-located={located ? 'true' : undefined}
+      data-node-pointer-hot={hover.hot && locatable ? 'true' : undefined}
       data-board="rows.line"
       onClick={() => { if (locatable) void revealNodeFromChat({ nodeId: subject.nodeId, label: model.shotText ?? model.name }) }}
       onPointerEnter={hover.on}
@@ -129,15 +202,20 @@ function ShotLine({ subject, index, count, layout, sent, accessory }: {
         'flex size-full min-w-0 justify-start rounded-nomi-sm border-0 bg-transparent text-left enabled:active:scale-100 text-body font-normal',
         two ? 'gap-[5px] px-[3px]' : 'gap-2.5 px-1.5',
         locatable ? 'hover:bg-nomi-ink-05 active:bg-nomi-ink-05' : 'cursor-default hover:bg-transparent active:bg-transparent',
-        located && 'bg-nomi-ink-05',
+        (located || (hover.hot && locatable)) && 'bg-nomi-ink-05',
         accessory && (accessory.pinned ? 'pr-14' : 'group-focus-within/pointer-row:pr-9 group-hover/pointer-row:pr-9'),
       )}
     >
       <ShotLineThumb model={model} nodeId={subject.nodeId} layout={layout} />
-      <span className="shrink-0 text-right font-medium tabular-nums text-nomi-ink" style={{ minWidth: `${String(count).length}ch` }}>{number}</span>
-      <span className={cn('min-w-0 flex-1', layout.big ? 'flex flex-col' : 'truncate', !said && 'text-nomi-ink-60', said && 'text-nomi-ink-80', model.face.kind === 'removed' && 'line-through')} data-line-said={said ? 'true' : 'false'}>
+      {number === null ? null : <span className="shrink-0 text-right font-medium tabular-nums text-nomi-ink" style={{ minWidth: `${String(count).length}ch` }} data-line-number="">{number}</span>}
+      <span
+        className={cn('min-w-0 flex-1', layout.big ? 'flex flex-col' : 'truncate', !locatable ? 'text-nomi-ink-40' : said ? 'text-nomi-ink-80' : number === null ? 'text-nomi-ink' : 'text-nomi-ink-60')}
+        data-line-said={said ? 'true' : 'false'}
+      >
         {/* 中文「 左半边是空的，往外挪一点，和下面那行字对齐。 */}
-        {layout.big ? <span className={cn('truncate', said && '[&:lang(zh)]:indent-[-0.45em]')}>{text}</span> : text}
+        {layout.big
+          ? <span className={cn('truncate', said && '[&:lang(zh)]:indent-[-0.45em]', struck)}>{shown}</span>
+          : struck ? <span className={struck}>{shown}</span> : shown}
         {layout.big && state ? (
           <span className={cn('flex gap-2 text-caption tabular-nums', state.failed ? 'text-nomi-danger-ink' : 'text-nomi-ink-60')} data-line-state="">
             <span className="min-w-0 truncate">{state.full}</span>
@@ -145,15 +223,7 @@ function ShotLine({ subject, index, count, layout, sent, accessory }: {
           </span>
         ) : null}
       </span>
-      {!layout.big && state && (state.percent || state.brief) ? (
-        <span className={cn('max-w-[50%] shrink-0 truncate text-caption tabular-nums', state.failed ? 'text-nomi-danger-ink' : 'text-nomi-ink-60')} data-line-state="">{state.percent ?? state.brief}</span>
-      ) : null}
-      {note ? (
-        <span className="flex max-w-[60%] shrink-0 whitespace-pre text-caption tabular-nums text-nomi-ink-80" data-line-note="">
-          {lead && !two ? <span className="min-w-0 truncate">{lead}</span> : null}
-          <span className={cn(lead && !two ? 'shrink-0' : 'min-w-0 truncate')}>{two ? note.slice(lead.length).replace(/^ · /, '') : note.slice(lead.length)}</span>
-        </span>
-      ) : null}
+      <LineTail state={layout.big ? null : state} note={note} noteModel={subject.noteModel} two={two} />
     </WorkbenchButton>
   )
   return accessory ? <PointerRow row={row} accessory={accessory} /> : <div className="min-w-0">{row}</div>
@@ -169,6 +239,8 @@ export function ShotLineRows({ subjects, sent, rowAccessory, sentence, children 
   children: React.ReactNode
 }): JSX.Element {
   const [ref, layout] = useShotLineLayout(subjects.length, sent)
+  const names = useGenerationCanvasStore(useShallow((state) => subjects.map((subject) => selectCanvasNodeById(state, subject.nodeId)?.title?.trim() ?? '')))
+  const tails = React.useMemo(() => nodePointerTitleTails(names), [names])
   return (
     <>
       <div
@@ -181,7 +253,7 @@ export function ShotLineRows({ subjects, sent, rowAccessory, sentence, children 
         data-board="rows.group"
       >
         {subjects.map((subject, index) => (
-          <ShotLine key={subject.nodeId || `line-${index}`} subject={subject} index={index} count={subjects.length} layout={layout} sent={sent} accessory={rowAccessory(index)} />
+          <ShotLine key={subject.nodeId || `line-${index}`} subject={subject} index={index} count={subjects.length} layout={layout} sent={sent} accessory={rowAccessory(index)} tailFrom={tails[index] ?? 0} />
         ))}
       </div>
       {layout.big && sentence

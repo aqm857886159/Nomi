@@ -25,6 +25,10 @@ vi.mock("electron", async (original) => ({
 const host = vi.hoisted(() => ({ handOverSpend: vi.fn(), discardSpend: vi.fn() }));
 vi.mock("../../src/workbench/production/productionRunApi", () => ({ productionRunApi: host }));
 const catalogRows = vi.hoisted(() => ({ models: [] as Array<{ kind: string }>, vendors: [] as unknown[] }));
+vi.mock("../../src/workbench/project/workbenchProjectSession", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../src/workbench/project/workbenchProjectSession")>()),
+  persistActiveWorkbenchProjectNow: async () => null,
+}));
 vi.mock("../../src/workbench/api/modelCatalogApi", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../src/workbench/api/modelCatalogApi")>()),
   listWorkbenchModelCatalogModels: async ({ kind }: { kind?: string } = {}) => catalogRows.models.filter((model) => !kind || model.kind === kind),
@@ -36,9 +40,19 @@ import { buildWorld, seedOldUserData, type World } from "../../tests/world";
 import type { GenerationModelDefaults } from "../shared/contracts/generationModelDefaultsContract";
 import type { VendorPricePreview, VendorPriceRequest } from "../shared/contracts/vendorPricePreview";
 import { readGenerationDefaultModelResolver } from "../capabilityCore/generationDefaultModelResolver";
+import type { PlanCandidate } from "../capabilityCore/executionContract";
+import { createGenerationProviderBootstrap } from "../capabilityCore/generationProviderBootstrap";
+import { normalizeAuthoredCandidate } from "../capabilityCore/mcpGenerationVideoResolve";
+import { createCatalogModuleRegistry } from "../capabilityCore/moduleCatalogBootstrap";
+import { semanticCandidateFromParams } from "../capabilityCore/semanticGenerationCandidate";
+import { deriveUsableVideoModelCandidates } from "../capabilityCore/usableVideoModelCandidates";
+import { buildMaterializeShotsPayload } from "../productionRun/multiShotCanvasLanding";
+import type { ProductionRun } from "../productionRun/productionRunTypes";
+import { generationCandidateSchema } from "../shared/agentCapabilities/generationPlanSchemas";
+import { projectShotWrite } from "../shared/agentCapabilities/verbs/draftShotsProjection";
 import { registerOnboardingIpc } from "../ai/onboarding/onboardingIpc";
 import { setMainWindow } from "../appWindowRegistry";
-import { listModelCatalogModels, listModelCatalogVendors } from "../catalog/catalogStore";
+import { listModelCatalogModels, listModelCatalogVendors, readCatalog } from "../catalog/catalogStore";
 import { makeApiKeyRecordFromPlain } from "../catalog/secrets";
 import { registerGenerationModelDefaultsIpc } from "../settings/generationModelDefaultsIpc";
 import { readGenerationModelDefaults } from "../settings/generationModelDefaultsSettings";
@@ -51,6 +65,9 @@ import type { PendingSpendConfirm, PendingSpendRead } from "../../src/desktop/pr
 import { getStarterVideoResolution, loadGenerationModelDefaults, resetGenerationModelDefaultsForTest, saveGenerationModelDefaults } from "../../src/workbench/generationCanvas/model/generationModelDefaults";
 import { applyPickedNodeModel } from "../../src/workbench/generationCanvas/nodes/buildNodeModelChangePatch";
 import { computeNodeAutoModel } from "../../src/workbench/generationCanvas/nodes/nodeAutoModelPicker";
+import { resetClientIdRegistry } from "../../src/workbench/generationCanvas/agent/applyCanvasToolCall";
+import { materializeShots } from "../../src/workbench/capability/multiShotCanvasLanding";
+import { createProjectSessionTestHarness } from "../../src/workbench/project/projectSessionTestHarness";
 import { approveCanvasRequests } from "../../src/workbench/generationCanvas/runner/approvedCanvasRequest";
 import { setSendCostUnit } from "../../src/workbench/generationCanvas/spend/sendCostUnitStore";
 import { useStarterClipPrice } from "../../src/workbench/generationCanvas/spend/useStarterClipPrice";
@@ -126,6 +143,32 @@ async function landVideos(clips: ReadonlyArray<{ seconds: number; picked?: strin
     // 换模型会把参数收进新模型的范围，时长照他要的写回。
     canvas().updateNode(node.id, { meta: { ...canvas().nodes.find((entry) => entry.id === node.id)!.meta, duration: clip.seconds } });
   }
+}
+
+/** 助手起草几条，没点型号：真起草 → 真归一 → 真落地报文 → 真落到画布。 */
+async function draftVideos(seconds: readonly number[]): Promise<void> {
+  const session = createProjectSessionTestHarness();
+  closing.push(() => session.dispose());
+  await session.open(PROJECT);
+  resetClientIdRegistry();
+  canvas().restoreSnapshot({ nodes: [], edges: [], groups: [] }, PROJECT);
+  useGenerationCanvasStore.setState({ projectId: PROJECT, isReady: true });
+  const catalog = readCatalog();
+  const registry = createCatalogModuleRegistry(catalog, { readinessByProvider: createGenerationProviderBootstrap(catalog, { catalogReader: readCatalog }).readinessByProvider });
+  const usable = deriveUsableVideoModelCandidates();
+  const { params } = projectShotWrite("add_shots", {
+    media: "video", aspectRatio: "9:16", shots: seconds.map((durationSec, index) => ({ title: `镜头 ${index + 1}`, prompt: `雨夜的街口 ${index + 1}`, dialogue: "小周：您好。", durationSec })),
+  }, [], {});
+  if (params.operation !== "create") throw new Error("add_shots 应该新建一份方案");
+  const shots = params.shots!.map((shot, index) => {
+    const semantic = semanticCandidateFromParams({
+      operationId: `op-draft-${index}`, params: shot, registry, defaultModelForTaskKind: readGenerationDefaultModelResolver(),
+      candidateFrom: (value) => generationCandidateSchema.parse(value) as PlanCandidate,
+    });
+    return { shotId: `s${index + 1}`, candidate: normalizeAuthoredCandidate(semantic, registry, usable).candidate, updatedAt: NOW };
+  });
+  const run = { runId: "op-1", projectId: PROJECT, origin: { host: "nomi" }, jobs: [], artifacts: [], generationPlan: { operationId: "op-1", state: "draft", candidate: shots[0]!.candidate, shots, updatedAt: NOW } } as unknown as ProductionRun;
+  await materializeShots(buildMaterializeShotsPayload(run, { projectRoot: null }) as Parameters<typeof materializeShots>[0]);
 }
 
 async function settle(): Promise<void> {
@@ -220,6 +263,18 @@ describe("新装的人：卡上写的 = 封住要发的 = 记住的", () => {
     expect(canvas().nodes[0]!.meta).toMatchObject({ modelAuto: true, resolution: "720p" });
     await openCard();
     expect(card.body!.tier!.selected).toBe("720p");
+  });
+
+  it("助手起草、没点型号：卡上的名字、两格的价和画布上「自动」挑出来的一样，封住的就是那一份", async () => {
+    await enter(fresh());
+    await draftVideos([5, 5, 5]);
+    const { update } = await openCard();
+    expect(card.body!.summary, "目录里 Mini 和标准档是同一行，名字要连那一档一起说").toBe("Seedance 2.0 Mini · 9:16 · 每条 5 秒");
+    expect(cells()).toEqual({ "480p": "¥1.83", "720p": "¥3.93" });
+    expect(await sealed()).toEqual({ resolutions: ["480p", "480p", "480p"], cny: 1.83 });
+    card.body!.onTier("720p");
+    await update();
+    expect(await sealed()).toEqual({ resolutions: ["720p", "720p", "720p"], cny: 3.93 });
   });
 
   it("有一条 20 秒：它用 2.5，两格一起管，写的是整批的数", async () => {

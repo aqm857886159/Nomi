@@ -54,13 +54,13 @@ const SCENARIOS = {
   single: { shots: [undecided(1, { duration: 4 })], pricing: 'flat' },
   /** 3 镜同参：一组三行，每行只有一行字；条上「生成 3 段」。 */
   batch: { shots: THREE_SAME, pricing: 'flat' },
-  /** 12 镜：露前 4 行 +「还有 8 个镜头」；条和 3 镜一样高。 */
+  /** 12 镜：一行一个全摊开；条和 3 镜一样高。 */
   twelve: { shots: TWELVE, pricing: 'flat' },
-  /** 逐镜不同（一横两竖、时长 4 / 5 / 4）：不同的那一项写在各行第二行；条上只写共同项；「逐镜 · 3 镜」每镜价照旧。 */
+  /** 逐镜不同（一横两竖、时长 4 / 5 / 4）：不同的那一项写在各行行尾；条上只写共同项；「逐镜 · 3 镜」每镜价照旧。 */
   mixed: { shots: [undecided(1, { duration: 4 }), undecided(2, { ratio: '9:16', duration: 5 }), undecided(3, { ratio: '9:16', duration: 4 })], pricing: 'by-duration' },
   /** 时长逐镜不同（4 / 5 / 4）：条上不写时长，三行各写自己的。 */
   durations: { shots: THREE, pricing: 'flat' },
-  /** 去掉了一镜：那一行变灰、第二行「已去掉，不生成」、行尾常驻「恢复」；按钮数跟着减。 */
+  /** 去掉了一镜：那一行变灰、行里写「已去掉，不生成」、行尾常驻「恢复」；按钮数跟着减。 */
   excluded: { shots: [undecided(1, { duration: 5 }), { shot: 2, duration: 5, offer: 'removed' }, undecided(3, { duration: 5 })], pricing: 'flat' },
   /** 全去掉了：主按钮置灰、条留着（还能恢复）。 */
   allRemoved: { shots: ([1, 2, 3] as const).map((shot) => ({ shot, duration: 5, offer: 'removed' })) },
@@ -93,7 +93,7 @@ const SCENARIOS = {
     shots: [undecided(1), { shot: 2, offer: 'removed' }, undecided(3, { title: RAIN })],
     message: ['帮我把这三句分镜做成视频。', 'Turn these three storyboard lines into videos.'],
   },
-  /** 某镜没发出去（没花钱）：那一行红色第二行写原因；条上原因一行 + 「先不发了 · 再试一次」。 */
+  /** 某镜没发出去（没花钱）：那一行红字写原因；条上原因一行 + 「先不发了 · 再试一次」。 */
   notSent: {
     shots: [
       { shot: 1, duration: 5, offer: 'sent', node: 'generating' },
@@ -193,33 +193,18 @@ export const SPEND_CARD_STATES: readonly LabState[] = [
   },
   {
     id: 'spend-twelve',
-    name: '12 镜折起：露前 4 行 +「还有 8 个镜头」；条和 3 镜一样高',
+    name: '12 镜全摊开：一行一个，不折；条和 3 镜一样高',
     source: SOURCE,
     coverage: 'shell',
     render: () => <Cell scenario={SCENARIOS.twelve} />,
   },
   {
     id: 'spend-twelve-en-dark-narrow',
-    name: '12 镜折起（English · dark · 320）',
+    name: '12 镜全摊开（English · dark · 320）',
     source: SOURCE,
     coverage: 'shell',
     scheme: 'dark',
     render: () => <Cell scenario={SCENARIOS.twelve} locale="en" width={NARROW} />,
-  },
-  {
-    id: 'spend-twelve-open',
-    name: '12 镜展开：点了「还有 8 个镜头」全露，条不变',
-    source: SOURCE,
-    coverage: 'shell',
-    render: () => <Cell scenario={SCENARIOS.twelve} scene={{ unfold: true }} />,
-  },
-  {
-    id: 'spend-twelve-open-en-dark',
-    name: '12 镜展开（English · dark）',
-    source: SOURCE,
-    coverage: 'shell',
-    scheme: 'dark',
-    render: () => <Cell scenario={SCENARIOS.twelve} locale="en" scene={{ unfold: true }} />,
   },
   {
     id: 'spend-durations',
@@ -230,7 +215,7 @@ export const SPEND_CARD_STATES: readonly LabState[] = [
   },
   {
     id: 'spend-mixed',
-    name: '逐镜参数不同（一横两竖）：不同的写在各行第二行；「逐镜 · 3 镜」每镜价展开',
+    name: '逐镜参数不同（一横两竖）：不同的写在各行行尾；「逐镜 · 3 镜」每镜价展开',
     source: SOURCE,
     coverage: 'shell',
     render: () => <Cell scenario={SCENARIOS.mixed} scene={{ openPerShot: true }} />,

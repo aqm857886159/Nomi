@@ -19,9 +19,7 @@ import type { SpendCardPointer } from '../v4/agentPanelSpendCard'
 import { spendOfferSubject, useSpendAsked, useSpendOfferRows, type SpendOfferRows } from '../v4/spendCardOfferRows'
 import { priceTotalsPlain } from '../../generationCanvas/spend/sendCostFormat'
 import { useSendCostUnit } from '../../generationCanvas/spend/sendCostUnitStore'
-import { ShotLineRows } from './ShotLineRows'
-import { useShowsShotLines } from './shotLineFacts'
-import { NodePointerGroup, type NodePointerRowAccessory } from './NodePointerGroup'
+import { ShotLineRows, type NodePointerRowAccessory } from './ShotLineRows'
 import { formatStoryboardShotLabel, isAutoStoryboardShotTitle } from '../../generation/list/storyboardLabels'
 import type { NodePointerSubject, Translate } from './nodePointerModel'
 import { receiptLine, receiptNodeForLine, receiptShots, type ReceiptLine, type ReceiptShot } from './generationReceiptFacts'
@@ -145,7 +143,6 @@ export function GenerationReceiptPointers({ operationId }: { operationId: string
     },
     [failedNodeIds, offer, shots, t],
   )
-  const showsLines = useShowsShotLines(subjects.map(subject => subject.nodeId))
   const sentence = useSentSentence(operationId, shots)
   if (subjects.length === 0) return null
   const Icon = line ? RECEIPT_STYLE[line.phase].icon : null
@@ -164,22 +161,9 @@ export function GenerationReceiptPointers({ operationId }: { operationId: string
       {t(RECEIPT_COPY[line.unit][line.phase], { count: line.total, completed: line.completed, failed: line.failed })}
     </span>
   ) : null
-  const accessoryAt = (index: number) => (offer ? exclusionAccessory(offer.pointers[index], offer) : null)
   return (
-    <div className={cn('flex flex-col gap-1.5', !showsLines && 'px-2')} data-v4-block="generation-receipt-pointers" data-operation-id={operationId} data-offer-open={offer ? 'true' : undefined}>
-      {showsLines ? <ShotLineRows subjects={subjects} sent={!offer} rowAccessory={accessoryAt} sentence={sentence}>{receipt}</ShotLineRows> : (
-        <>
-          <NodePointerGroup
-            subjects={subjects}
-            density="row"
-            rowDetail={offer ? 'status' : 'receipt'}
-            // 出价还开着时确认条在问「要不要」：行里不再重复「等你确认」。
-            suppressAwaitingConfirmation={Boolean(offer)}
-            {...(offer ? { rowAccessory: (_subject: NodePointerSubject, index: number) => accessoryAt(index) } : {})}
-          />
-          {receipt}
-        </>
-      )}
+    <div className="flex flex-col gap-1.5" data-v4-block="generation-receipt-pointers" data-operation-id={operationId} data-offer-open={offer ? 'true' : undefined}>
+      <ShotLineRows subjects={subjects} sent={!offer} rowAccessory={index => (offer ? exclusionAccessory(offer.pointers[index], offer) : null)} sentence={sentence}>{receipt}</ShotLineRows>
     </div>
   )
 }

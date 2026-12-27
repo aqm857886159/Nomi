@@ -1,16 +1,24 @@
 // @vitest-environment jsdom
-// 新装的人那一组行：等他点头时写「谁、第几条、说什么」，点了「生成」原地变成在出，出好变成那条的小图；老用户那一组一个字不变。
+// 对话里那一组行（所有人一种）：等他点头时写「谁、第几条、说什么」，点了「生成」原地变成在出，出好变成那条的小图；全摊开，不折。
 import React, { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('./revealNodeFromChat', () => ({ revealNodeFromChat: vi.fn(), returnToChat: vi.fn() }))
 
+const seen = vi.hoisted(() => ({ rowPaints: 0 }))
+vi.mock('../../generation/list/generationListModelLabels', async (original) => {
+  const real = await original<typeof import('../../generation/list/generationListModelLabels')>()
+  // 每画一行问一次型号名：数它就知道画了几行。
+  return { ...real, useModelLabels: () => { seen.rowPaints += 1; return real.useModelLabels() } }
+})
+
 import i18n from '../../../i18n'
 import { sumPricesByUnit } from '../../../../electron/shared/contracts/vendorPriceTotals'
 import type { GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
 import { resetGenerationModelDefaultsForTest } from '../../generationCanvas/model/generationModelDefaults'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
+import { useNodeExternalHighlightStore } from '../../generationCanvas/store/nodeExternalHighlightStore'
 import { useProductionCanvasLandingStore } from '../../production/productionCanvasLandingStore'
 import { createSpendOfferRowsStore, SpendOfferRowsContext, type SpendOfferRows } from '../v4/spendCardOfferRows'
 import { GenerationReceiptPointers } from './GenerationReceiptPointers'
@@ -99,11 +107,44 @@ describe('等他点头的时候', () => {
     expect(lines()[0]!.textContent).toBe('1「有人在家吗？」')
   })
 
-  it('老用户（在设置里定过、或从来没有便宜档）：还是以前那一组行', async () => {
+  it('老用户（在设置里定过、或从来没有便宜档）也是这一种行', async () => {
     resetGenerationModelDefaultsForTest({ loaded: true })
     await mount()
-    expect(lines()).toHaveLength(0)
-    expect(host.querySelectorAll('[data-node-pointer="row"]')).toHaveLength(3)
+    expect(lines().map((line) => line.textContent)).toEqual(['1「您好，外卖到了。」', '2「小周？你是……」', '3画面 3'])
+  })
+
+  it.each([[12, '1'], [40, '2']])('%i 条全摊开：一列放得下就一列，放不下两列，没有要点开的按钮', async (count, columns) => {
+    const nodes = Array.from({ length: count }, (_, index) => ({ ...shots()[0]!, id: `n${index}` }))
+    store.setState({ offer: { ...offer, pointers: nodes.map((node, index) => ({ ...offer.pointers[0]!, shotId: `s${index}`, nodeId: node.id })) } })
+    await mount()
+    await paint(nodes)
+    expect(lines()).toHaveLength(count)
+    expect(host.querySelector('[data-node-pointer-group]')!.getAttribute('data-line-columns')).toBe(columns)
+  })
+
+  it('只出图的写名字，不写第几条；几个名字开头一样时先截开头，分得清', async () => {
+    await mount()
+    await paint(shots((index) => ({ kind: 'image', title: `雨后清晨的老街角 外卖员 ${index + 1}`, meta: {} })))
+    expect(lines().map((line) => line.textContent)).toEqual([1, 2, 3].map((index) => `雨后清晨的老街角 外卖员 ${index}`))
+    expect(host.querySelectorAll('[data-line-number]')).toHaveLength(0)
+    expect([...host.querySelectorAll('[data-node-pointer-title-tail]')].map((tail) => tail.textContent)).toEqual(['外卖员 1', '外卖员 2', '外卖员 3'])
+  })
+
+  it('悬停哪一行，画布上那一张跟着亮；离开就灭', async () => {
+    await mount()
+    const lit = () => useNodeExternalHighlightStore.getState().hoverNodeId
+    const pointer = (type: 'pointerover' | 'pointerout') => act(async () => lines()[1]!.dispatchEvent(new MouseEvent(type, { bubbles: true })))
+    await pointer('pointerover')
+    expect(lit()).toBe('n1')
+    await pointer('pointerout')
+    expect(lit()).toBeNull()
+  })
+
+  it('改别的节点，这一行不重画', async () => {
+    await mount()
+    seen.rowPaints = 0
+    await act(async () => useGenerationCanvasStore.getState().updateNode('n0', { prompt: '换了画面' }))
+    expect(seen.rowPaints).toBe(1)
   })
 })
 
@@ -129,12 +170,12 @@ describe('点了「生成」以后', () => {
     expect(host.textContent).not.toContain('¥')
   })
 
-  it('出好了是那条的小图，没出成的红字让他点开看', async () => {
+  it('出好了是那条的小图，没出成的红字写原因', async () => {
     await sent((index) => (index === 0
       ? { status: 'success', result: { id: 'r', type: 'video', url: 'nomi-local://a.mp4', thumbnailUrl: 'nomi-local://a.jpg' } } as unknown as Partial<GenerationCanvasNode>
       : { status: 'error', error: 'boom' }))
     expect(lines()[0]!.querySelector('img')).not.toBeNull()
     expect(lines()[0]!.textContent).toBe('1「您好，外卖到了。」好了')
-    expect(lines()[1]!.textContent).toBe('2「小周？你是……」没出成，点开看原因')
+    expect(lines()[1]!.textContent).toMatch(/^2「小周？你是……」boom$/)
   })
 })

@@ -140,7 +140,7 @@ export async function checkSpendScopeJourney(walk, win) {
   expect(nodeParams((await liveNode(second)).meta).aspect, '第 2 镜节点上的比例改成了 16:9').toBe('16:9')
   await pointerAway(win)
   const secondHover = await rowTextOf(win, second)
-  expect(secondHover, '第 2 行的第二行读的是节点上改过的比例（和别的镜不同，回到它自己那一行）').toContain('16:9')
+  expect(secondHover, '第 2 行读的是节点上改过的比例（和别的镜不同，回到它自己那一行）').toContain('16:9')
   expect(await rowTextOf(win, third), '第 3 行没被第 2 镜的比例带走').not.toContain('16:9')
   expect((await cardFacts(win))?.params ?? '', '确认条那一行只写共同项：比例不同了就不再写比例').not.toContain('16:9')
   expect((await liveNode(third)).prompt, '第 3 镜节点上的提示词没变').toBe('CJ1_anchor_3 原始画面')

@@ -150,7 +150,7 @@ try {
   // 那一次生成的收据下面挂的那一组镜头（每行指向画布上的一个节点）；它们的脸是节点自己此刻的样子。
   const operationId = () => run()?.generationPlan?.operationId ?? null
   const receiptGroup = () => win().locator(`${CANVAS_PANEL} [data-v4-block="generation-receipt-pointers"][data-operation-id="${operationId()}"]`)
-  const receiptRows = () => receiptGroup().locator('[data-node-pointer="row"]')
+  const receiptRows = () => receiptGroup().locator('[data-node-pointer="line"]')
   const faces = async () => receiptRows().evaluateAll((rows) => rows.map((row) => row.getAttribute('data-node-pointer-face')))
   const chatSpinners = () => win().evaluate((selector) => {
     const panel = document.querySelector(selector)

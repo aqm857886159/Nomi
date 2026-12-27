@@ -1,20 +1,9 @@
-import React from 'react'
 import { readShotDialogue } from '../../../../electron/shared/storyboard/shotDialogue'
 import { sortEdgesByOrder } from '../../generationCanvas/model/graphOps'
 import { resolveLightweightNodePreview } from '../../generationCanvas/components/canvasNodeLevelOfDetail'
-import { getUnpickedVideoResolution, subscribeGenerationModelDefaults } from '../../generationCanvas/model/generationModelDefaults'
 import type { GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
-import { starterResolutionOfNode } from '../../generationCanvas/spend/starterResolutionOfNode'
 import { selectCanvasNodeById } from '../../generationCanvas/store/canvasNodeGenerationIndex'
 import type { GenerationCanvasState } from '../../generationCanvas/store/canvasStoreTypes'
-import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
-
-/** 这一组写不写成「谁、第几条、说什么」：和确认卡上那两格同一个判据，老用户、都点过型号、只出图的那几组照旧。 */
-export function useShowsShotLines(nodeIds: readonly string[]): boolean {
-  const unpicked = React.useSyncExternalStore(subscribeGenerationModelDefaults, getUnpickedVideoResolution, getUnpickedVideoResolution)
-  return useGenerationCanvasStore((state) => unpicked !== null
-    && nodeIds.some((nodeId) => starterResolutionOfNode(selectCanvasNodeById(state, nodeId)) !== null))
-}
 
 /** 这一行写什么：有人说话写原话，没有就写画面（提示词的头一句）。 */
 export function shotLineWords(node: GenerationCanvasNode | undefined): Readonly<{ said: string }> | Readonly<{ scene: string }> {

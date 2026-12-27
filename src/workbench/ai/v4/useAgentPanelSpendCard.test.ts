@@ -44,10 +44,8 @@ vi.mock('../pointer/revealNodeFromChat', () => ({ revealNodeFromChat: host.revea
 vi.mock('../../production/handOverPrecheck', () => ({ handOverPrecheck: host.precheck }))
 // 模型目录是异步读的；这里换成同步桩：节点上选的是 img-model 就认得（显示名「Img Model」，没有价目表 → 价未知）。
 vi.mock('../../generation/list/generationListModelLabels', () => {
-  const optionOf = (node: { meta?: Record<string, unknown> } | undefined) => (node?.meta?.modelKey === 'img-model'
-    ? { value: 'img-model', label: 'Img Model', vendor: 'acme', modelKey: 'img-model' }
-    : undefined)
-  return { useNodeModelOption: () => optionOf, useModelLabels: () => (node: never) => optionOf(node)?.label ?? '' }
+  const nameOf = (node: { meta?: Record<string, unknown> } | undefined) => (node?.meta?.modelKey === 'img-model' ? 'Img Model' : null)
+  return { useCatalogModelName: () => nameOf, useModelLabels: () => (node: never) => nameOf(node) ?? '' }
 })
 
 import i18n from '../../../i18n'

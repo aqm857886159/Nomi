@@ -11,7 +11,7 @@ import { AgentPanelV4Panel, type AgentPanelV4PanelProps } from './AgentPanelV4Pa
 import { projectSpendCard } from './agentPanelSpendCard'
 import { createReactTestRenderer } from './testReactRenderer'
 
-vi.mock('../../generation/list/generationListModelLabels', () => ({ useNodeModelOption: () => () => undefined }))
+vi.mock('../../generation/list/generationListModelLabels', () => ({ useCatalogModelName: () => () => null }))
 vi.mock('../../../ui/toast', async (original) => ({ ...await original<object>(), toast: vi.fn() }))
 let editor: PromptEditorProps
 vi.mock('../../assets/PromptEditor', () => ({

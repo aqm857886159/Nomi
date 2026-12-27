@@ -294,8 +294,6 @@ export type SpendLabScene = Readonly<{
   focus?: string
   /** 把「逐镜 · N 镜」那一块折叠展开（替手点一下）。 */
   openPerShot?: boolean
-  /** 对话里那一组点开「还有 N 个镜头」（替手点一下；那是一颗普通按钮，合成点击和真点击走同一个 onClick）。 */
-  unfold?: boolean
 }>
 
 /**
@@ -320,20 +318,6 @@ function LabOpenPerShot(): null {
       frame = window.requestAnimationFrame(tick)
     }
     frame = window.requestAnimationFrame(tick)
-    return () => { window.cancelAnimationFrame(frame); release() }
-  }, [])
-  return null
-}
-
-/** 替手点一下「还有 N 个镜头」：对话里那一组全露（不再收回）。 */
-function LabUnfold(): null {
-  React.useEffect(() => {
-    const release = holdDesignLabReady('spend-card:unfold')
-    const frame = window.requestAnimationFrame(() => {
-      const more = document.querySelector('[data-v4-block="generation-receipt-pointers"] [data-node-pointer-more]')
-      if (more instanceof HTMLElement) more.click()
-      window.requestAnimationFrame(release)
-    })
     return () => { window.cancelAnimationFrame(frame); release() }
   }, [])
   return null
@@ -381,7 +365,7 @@ export function SpendCardStage({ scenario, locale: pinned = 'zh-CN', scene = {},
     setSeeded(true)
   }, [scenario, locale])
   useLabSettled(seeded)
-  const content = seeded ? <>{children}{scene.openPerShot ? <LabOpenPerShot /> : null}{scene.unfold ? <LabUnfold /> : null}{scene.focus ? <LabFocus target={scene.focus} /> : null}</> : null
+  const content = seeded ? <>{children}{scene.openPerShot ? <LabOpenPerShot /> : null}{scene.focus ? <LabFocus target={scene.focus} /> : null}</> : null
   if (bare) return <>{content}</>
   return (
     <LabLocaleGate locale={locale}>

@@ -647,8 +647,6 @@ export const zhAgentPanelV4 = {
     line: {
       said: '「{{words}}」',
       ready: '好了',
-      failed: '没出成',
-      failedOpen: '没出成，点开看原因',
       sent: '{{count}} 条都发出去了，扣约 {{amount}}。',
       sentAtLeast: '{{count}} 条都发出去了，扣至少约 {{amount}}。',
       sentOne: '发出去了，扣约 {{amount}}。',
@@ -1318,8 +1316,6 @@ export const enAgentPanelV4 = {
     line: {
       said: '“{{words}}”',
       ready: 'Ready',
-      failed: 'Failed',
-      failedOpen: 'Failed, open for the reason',
       sent: 'All {{count}} are on their way, about {{amount}}.',
       sentAtLeast: 'All {{count}} are on their way, at least about {{amount}}.',
       sentOne: 'It is on its way, about {{amount}}.',

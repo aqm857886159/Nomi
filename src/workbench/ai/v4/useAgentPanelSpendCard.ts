@@ -41,7 +41,7 @@ import { useSendCostUnit } from '../../generationCanvas/spend/sendCostUnitStore'
 import { nodeSelectedModelAddress } from '../../generationCanvas/nodes/controls/parameterControlModel'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { formatStoryboardShotLabel, storyboardLabelSource } from '../../generation/list/storyboardLabels'
-import { useNodeModelOption } from '../../generation/list/generationListModelLabels'
+import { useCatalogModelName } from '../../generation/list/generationListModelLabels'
 import { resolveStoryboardShotLabel } from '../../../../electron/shared/canvas/storyboardShotLabel'
 import { nodePointerSummaryFacts } from '../pointer/nodePointerFace'
 import { revealNodeFromChat } from '../pointer/revealNodeFromChat'
@@ -121,7 +121,7 @@ export function useAgentPanelSpendCard(read: PendingSpendRead | undefined): Agen
   const precheckKey = useGenerationCanvasStore((state) => (canvasReady && undecidedIds ? precheckSignature(state, undecidedIds, precheckMemo) : ''))
   const blocked = React.useMemo(() => new Map<string, GenerationHandOverFailure>(precheckKey ? JSON.parse(precheckKey) as Array<[string, GenerationHandOverFailure]> : []), [precheckKey])
   const designs = useWorkbenchStore((state) => state.storyboardDesignsByDocumentId)
-  const optionOf = useNodeModelOption()
+  const modelName = useCatalogModelName()
   // 没定过默认视频模型的新装的人才有两格；老用户是 null，下面问的价、画的卡都和以前一样。
   const unpicked = React.useSyncExternalStore(subscribeGenerationModelDefaults, getUnpickedVideoResolution, getUnpickedVideoResolution)
   React.useEffect(() => { void loadGenerationModelDefaults() }, [])
@@ -132,8 +132,7 @@ export function useAgentPanelSpendCard(read: PendingSpendRead | undefined): Agen
   const facts = React.useMemo<readonly SpendCardShotFacts[]>(() => (shots ?? []).map((shot, index) => {
     const node = nodes[index]
     const label = node ? resolveStoryboardShotLabel(node, storyboardLabelSource(designs)) : null
-    const option = optionOf(node)
-    const summary = nodePointerSummaryFacts(node, option?.label ?? '')
+    const summary = nodePointerSummaryFacts(node, modelName(node) ?? '')
     const address = node ? nodeSelectedModelAddress(node.meta || {}) : null
     const precheck = shot.offer === 'undecided' && shot.nodeId ? blocked.get(shot.nodeId) : undefined
     const priced = node ? prices?.[index] : undefined
@@ -155,7 +154,7 @@ export function useAgentPanelSpendCard(read: PendingSpendRead | undefined): Agen
       ...(resolution ? { starter: { resolution, prices: { '480p': cheap?.price ?? null, '720p': sharp?.price ?? null } } } : {}),
       ...(precheck ? { blocked: precheck } : {}),
     }
-  }), [shots, nodes, canvasReady, designs, optionOf, blocked, prices, unpicked, t])
+  }), [shots, nodes, canvasReady, designs, modelName, blocked, prices, unpicked, t])
 
   // ── 卡上这一下的状态（只有「在路上」与「正在停」两样，其余全读宿主与节点）──
   const [busy, setBusy] = React.useState(false)

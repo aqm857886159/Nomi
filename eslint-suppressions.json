@@ -1182,11 +1182,6 @@
       "count": 1
     }
   },
-  "src/workbench/ai/pointer/NodePointer.tsx": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "src/workbench/ai/resident/residentToolDisplay.ts": {
     "complexity": {
       "count": 2

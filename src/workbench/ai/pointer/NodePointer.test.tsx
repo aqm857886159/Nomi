@@ -97,9 +97,7 @@ describe('NodePointer · one face read from the node', () => {
     expect(markup).not.toMatch(ACCENT_OUTLINE)
   })
 
-  it('row drops the ratio for landscape, keeps it for portrait; a single portrait card puts the summary beside the frame', () => {
-    expect(renderToStaticMarkup(<NodePointer subject={{ nodeId: 'n1' }} density="row" />)).toContain('Seedance 2 · 4s')
-    expect(renderToStaticMarkup(<NodePointer subject={{ nodeId: 'tall' }} density="row" />)).toContain('Seedance 2 · 9:16 · 480p · 5s')
+  it('a single portrait card puts the summary beside the frame', () => {
     const side = renderToStaticMarkup(<NodePointer subject={{ nodeId: 'tall' }} />)
     expect(side).toContain('9:16 · 5s · 480p')
     expect(side).toContain('aspect-ratio:0.5625')
@@ -135,70 +133,15 @@ describe('NodePointer · deleted only on an explicit fact (board D4)', () => {
     expect(markup).toContain(`aria-label="${i18n.t('nodePointer.ariaDeleted', { name: 'S05 sunrise' })}"`)
   })
 
-  it('row density: the shot pill is the board’s tight one (SpendAskSplit `.chip`: no vertical padding, 6px sides), the deleted snapshot pill too; tiles keep the shared pill', () => {
-    const tight = ['[&amp;_[data-shot-number]]:px-1.5', '[&amp;_[data-shot-number]]:py-0', '[&amp;_[data-shot-snapshot]]:px-1.5', '[&amp;_[data-shot-snapshot]]:py-0']
-    const row = renderToStaticMarkup(<NodePointer subject={{ ...gone, removed: true }} density="row" />)
-    for (const token of tight) expect(row).toContain(token)
-    expect(row, 'the deleted row still draws its snapshot pill, marked so the row can tighten it').toContain('data-shot-snapshot="true"')
-    const live = renderToStaticMarkup(<NodePointer subject={{ nodeId: 'n1' }} density="row" />)
-    for (const token of tight) expect(live).toContain(token)
-    const card = renderToStaticMarkup(<NodePointer subject={{ nodeId: 'n1' }} />)
-    for (const token of tight) expect(card, 'only the chat row tightens the pill').not.toContain(token)
-  })
-
-  it.each(['zh-CN', 'en'] as const)('host says removed without fallbackLabel: shows only 已删除 / Deleted once (never 未命名, no duplicate detail or aria) (%s)', async locale => {
+  it.each(['zh-CN', 'en'] as const)('host says removed without fallbackLabel: shows only 已删除 / Deleted once (never 未命名, no duplicate aria) (%s)', async locale => {
     await i18n.changeLanguage(locale)
     const deleted = i18n.t('nodePointer.deleted')
-    const row = renderToStaticMarkup(<NodePointer subject={{ nodeId: 'missing', removed: true }} density="row" />)
-    expect(row).toContain('data-node-pointer-face="removed"')
-    expect(row).toContain(`aria-label="${deleted}"`)
-    expect(row).not.toContain(i18n.t('nodePointer.untitled'))
-    expect(row).not.toContain('data-node-pointer-detail=""')
+    const chip = renderToStaticMarkup(<NodePointer subject={{ nodeId: 'missing', removed: true }} density="chip" />)
+    expect(chip).toContain('data-node-pointer-face="removed"')
+    expect(chip).toContain(`aria-label="${deleted}"`)
+    expect(chip).not.toContain(i18n.t('nodePointer.untitled'))
     // Visible label text contains deleted exactly once (title attr holds it for tooltip and aria-label for screen readers).
-    expect(row.match(new RegExp(`>${deleted}<`, 'g')) ?? []).toHaveLength(1)
-  })
-
-  it.each(['zh-CN', 'en'] as const)('receipt row shows 还没生成 / Not generated yet only for truly idle empty nodes, keeping model & spec for completed rows (%s)', async locale => {
-    await i18n.changeLanguage(locale)
-    const notGenerated = i18n.t('agentPanelV4.spendCard.receiptNotGenerated')
-    seed([
-      { ...video('idle-shot'), status: 'idle' },
-      { ...video('done-shot'), status: 'success', result: { id: 'r1', type: 'image', url: 'data:image/png;base64,AA==', createdAt: 1 } },
-      { ...video('done-no-preview'), status: 'success' },
-      { ...video('done-audio'), kind: 'audio', status: 'success', result: { id: 'a1', type: 'audio', url: 'data:audio/mpeg;base64,AA==', createdAt: 1 } },
-    ])
-    const idleRow = renderToStaticMarkup(<NodePointer subject={{ nodeId: 'idle-shot' }} density="row" rowDetail="receipt" />)
-    expect(idleRow).toContain(notGenerated)
-    expect(idleRow).not.toContain('Seedance 2 · 4s')
-    const doneRow = renderToStaticMarkup(<NodePointer subject={{ nodeId: 'done-shot' }} density="row" rowDetail="receipt" />)
-    expect(doneRow).not.toContain(notGenerated)
-    expect(doneRow).toContain('Seedance 2 · 4s')
-    const noPreviewRow = renderToStaticMarkup(<NodePointer subject={{ nodeId: 'done-no-preview' }} density="row" rowDetail="receipt" />)
-    expect(noPreviewRow).not.toContain(notGenerated)
-    expect(noPreviewRow).toContain('Seedance 2 · 4s')
-    const audioRow = renderToStaticMarkup(<NodePointer subject={{ nodeId: 'done-audio' }} density="row" rowDetail="receipt" />)
-    expect(audioRow).not.toContain(notGenerated)
-    expect(audioRow).toContain('Seedance 2')
-  })
-
-  it.each([
-    ['zh-CN', 'queued', 'generationCommon.production.canvasLanding.queued'],
-    ['en', 'queued', 'generationCommon.production.canvasLanding.queued'],
-    ['zh-CN', 'not_generated', 'agentPanelV4.spendCard.receiptNotGenerated'],
-    ['en', 'not_generated', 'agentPanelV4.spendCard.receiptNotGenerated'],
-    ['zh-CN', 'awaiting_confirmation', 'generationCommon.production.canvasLanding.awaitingConfirmation'],
-    ['en', 'awaiting_confirmation', 'generationCommon.production.canvasLanding.awaitingConfirmation'],
-    ['zh-CN', 'removed', 'generationCommon.production.canvasLanding.removedNotGenerated'],
-    ['en', 'removed', 'generationCommon.production.canvasLanding.removedNotGenerated'],
-  ] as const)('receipt row keeps exact production phase copy (%s · %s)', async (locale, phase, expectedKey) => {
-    await i18n.changeLanguage(locale)
-    shot.state = { phase }
-    seed([{ ...video('prod-shot'), status: 'idle' }])
-    const row = renderToStaticMarkup(<NodePointer subject={{ nodeId: 'prod-shot' }} density="row" rowDetail="receipt" />)
-    expect(row).toContain(`data-node-pointer-detail="">${i18n.t(expectedKey)}<`)
-    if (phase !== 'not_generated') {
-      expect(row).not.toContain(i18n.t('agentPanelV4.spendCard.receiptNotGenerated'))
-    }
+    expect(chip.match(new RegExp(`>${deleted}<`, 'g')) ?? []).toHaveLength(1)
   })
 
   it('node merely missing, or the canvas not loaded yet: a neutral placeholder that never says deleted', () => {
@@ -239,7 +182,7 @@ describe('NodePointer · hover lights the node and only clears its own claim (S5
   })
 
   it('two pointers on the same node: one leaving does not clear the other; unmount releases', () => {
-    const { renderer, buttons } = mount(<><NodePointer subject={{ nodeId: 'n1' }} /><NodePointer subject={{ nodeId: 'n1' }} density="row" /></>)
+    const { renderer, buttons } = mount(<><NodePointer subject={{ nodeId: 'n1' }} /><NodePointer subject={{ nodeId: 'n1' }} density="chip" /></>)
     try {
       const [a, b] = buttons()
       ;(a!.props.onPointerEnter as () => void)()
@@ -256,7 +199,7 @@ describe('NodePointer · hover lights the node and only clears its own claim (S5
     ['first in, first out', [0, 1]],
     ['last in, first out', [1, 0]],
   ] as const)('two pointers on the same node, %s: the node stays lit until the last one leaves (V-d2-pointer E3)', (_order, leaving) => {
-    const { renderer, buttons } = mount(<><NodePointer subject={{ nodeId: 'n1' }} /><NodePointer subject={{ nodeId: 'n1' }} density="row" /></>)
+    const { renderer, buttons } = mount(<><NodePointer subject={{ nodeId: 'n1' }} /><NodePointer subject={{ nodeId: 'n1' }} density="chip" /></>)
     try {
       const pointers = buttons()
       ;(pointers[0]!.props.onPointerEnter as () => void)()
@@ -273,7 +216,7 @@ describe('NodePointer · hover lights the node and only clears its own claim (S5
   })
 
   it('pointers on different nodes: the latest lights its node, and the earlier one lights again when the latest leaves', () => {
-    const { renderer, buttons } = mount(<><NodePointer subject={{ nodeId: 'n1' }} /><NodePointer subject={{ nodeId: 'n2' }} density="row" /></>)
+    const { renderer, buttons } = mount(<><NodePointer subject={{ nodeId: 'n1' }} /><NodePointer subject={{ nodeId: 'n2' }} density="chip" /></>)
     try {
       const [first, second] = buttons()
       ;(first!.props.onFocus as () => void)()
@@ -340,7 +283,7 @@ describe('NodePointerGroup · folding (board pointer.group.more, D-b)', () => {
 describe('NodePointer · the read-out name carries what the host said (V-d2-pointer E)', () => {
   const reasonIn = (markup: string): string => /data-generation-message[^>]*>([^<]+)</.exec(markup)?.[1] ?? ''
 
-  it.each(['card', 'row', 'chip'] as const)('failed %s: the node reason and the host outcome are both read out; with no outcome the name is as before', (density) => {
+  it.each(['card', 'chip'] as const)('failed %s: the node reason and the host outcome are both read out; with no outcome the name is as before', (density) => {
     seed([video('n1', { status: 'error', error: 'socket hang up' })])
     const reason = reasonIn(renderToStaticMarkup(<NodePointer subject={{ nodeId: 'n1' }} />))
     expect(reason).not.toBe('')
@@ -361,9 +304,9 @@ describe('NodePointer · the failed outcome line stays red (V-d2-pointer F)', ()
   /** 带这段文字的那个元素上的 class。 */
   const classOfText = (markup: string, text: string): string => new RegExp(`<[a-z]+ class="([^"]*)"[^>]*>${text}</`).exec(markup)?.[1] ?? ''
 
-  it.each(['card', 'row'] as const)('%s: the host outcome is danger ink, not the muted gray the board render fell into by CSS-specificity accident', (density) => {
+  it('the host outcome is danger ink, not the muted gray the board render fell into by CSS-specificity accident', () => {
     seed([video('n1', { status: 'error', error: 'socket hang up' })])
-    const markup = renderToStaticMarkup(<NodePointer subject={{ nodeId: 'n1', outcome: 'host-outcome' }} density={density} />)
+    const markup = renderToStaticMarkup(<NodePointer subject={{ nodeId: 'n1', outcome: 'host-outcome' }} />)
     expect(classOfText(markup, 'host-outcome')).toContain('text-nomi-danger-ink')
   })
 })
@@ -501,75 +444,6 @@ describe('NodePointerGroup · tiles stay tellable apart in a narrow panel (narro
     const markup = renderToStaticMarkup(<NodePointerGroup subjects={tiles} />)
     expect(markup).not.toContain('data-node-pointer-row-accessory')
     expect(markup).not.toContain('data-node-pointer-cell')
-  })
-})
-
-// 列表行那一组（板 2026-11-15 chat.rows / chat.rows.more / chat.rows.exclude）：超过 4 行折起、行尾挂宿主小动作、第二行只写有话要说的。
-describe('NodePointerGroup · row list (spend ask split 2026-11-15)', () => {
-  const rows = (count: number): NodePointerSubject[] => Array.from({ length: count }, (_, index) => ({ nodeId: `r${index}` }))
-  const seedRows = (count: number): void => seed(Array.from({ length: count }, (_, index) => video(`r${index}`)))
-
-  it('twelve rows show the first four and one text button 「还有 8 个镜头」; four or fewer never fold', () => {
-    seedRows(12)
-    const twelve = renderToStaticMarkup(<NodePointerGroup subjects={rows(12)} density="row" />)
-    expect(twelve.match(/data-node-pointer="row"/g)).toHaveLength(4)
-    expect(twelve).toContain('data-node-pointer-more="8"')
-    expect(twelve).toContain(i18n.t('nodePointer.moreShots', { count: 8 }))
-    const four = renderToStaticMarkup(<NodePointerGroup subjects={rows(4)} density="row" />)
-    expect(four.match(/data-node-pointer="row"/g)).toHaveLength(4)
-    expect(four).not.toContain('data-node-pointer-more')
-    const five = renderToStaticMarkup(<NodePointerGroup subjects={rows(5)} density="row" />)
-    expect(five).toContain(i18n.t('nodePointer.moreShots', { count: 1 }))
-  })
-
-  it('pressing 「还有 N 个镜头」 shows every row, and they stay shown', () => {
-    seedRows(12)
-    const { renderer, hosts, buttons } = mount(<NodePointerGroup subjects={rows(12)} density="row" />)
-    try {
-      const more = hosts.find((host) => host.type === 'button' && host.props['data-node-pointer-more'] !== undefined)!
-      ;(more.props.onClick as () => void)()
-      renderer.flushPassiveEffects()
-      expect(new Set(buttons().map((button) => button.props['data-node-pointer-id'])).size).toBe(12)
-    } finally {
-      renderer.close()
-    }
-  })
-
-  it('a row action is a sibling of the row button (never a button inside a button): hidden until hover / focus unless pinned; a pinned one dims the row', () => {
-    seedRows(3)
-    const accessory = (subject: NodePointerSubject) => subject.nodeId === 'r1'
-      ? { action: <button type="button" data-test-action="restore">restore</button>, pinned: true, dimmed: true }
-      : { action: <button type="button" data-test-action="exclude">x</button>, pinned: false, dimmed: false }
-    const markup = renderToStaticMarkup(<NodePointerGroup subjects={rows(3)} density="row" rowAccessory={accessory} />)
-    expect(markup.match(/data-node-pointer-row=""/g)).toHaveLength(3)
-    expect(markup.match(/data-accessory-pinned="true"/g)).toHaveLength(1)
-    expect(markup.match(/data-node-pointer-row-dimmed="true"/g)).toHaveLength(1)
-    const slots = [...markup.matchAll(/<span class="([^"]*)" data-node-pointer-row-accessory="">/g)].map((match) => match[1]!)
-    expect(slots).toHaveLength(3)
-    expect(slots.filter((slot) => slot.includes('opacity-0') && slot.includes('pointer-events-none'))).toHaveLength(2)
-    expect(slots.filter((slot) => slot.includes('group-focus-within/pointer-row:opacity-100') && slot.includes('group-hover/pointer-row:opacity-100'))).toHaveLength(2)
-    // 行本身是按钮：小动作不在它里面。
-    for (const row of markup.split('data-node-pointer="row"').slice(1)) expect(row.split('</button>')[0]).not.toContain('data-test-action')
-    // 每一行行尾都让出那一截（有一行挂就都让：几行文字的右缘对齐）。
-    expect([...markup.matchAll(/<button[^>]*data-node-pointer="row"[^>]*>/g)].filter((match) => match[0].includes('pr-9'))).toHaveLength(3)
-  })
-
-  it('rows whose host gives no action are not wrapped and make no room at the end', () => {
-    seedRows(2)
-    const markup = renderToStaticMarkup(<NodePointerGroup subjects={rows(2)} density="row" rowAccessory={() => null} />)
-    expect(markup).not.toContain('data-node-pointer-row=""')
-    expect([...markup.matchAll(/<button[^>]*data-node-pointer="row"[^>]*>/g)].some((match) => match[0].includes('pr-9'))).toBe(false)
-  })
-
-  it('rowDetail="status": a row says a second line only when it has something to say (the host note); otherwise just the title', () => {
-    seedRows(2)
-    const markup = renderToStaticMarkup(<NodePointerGroup subjects={[{ nodeId: 'r0' }, { nodeId: 'r1', note: '9:16 · 5s' }]} density="row" rowDetail="status" />)
-    const [first, second] = markup.split('data-node-pointer="row"').slice(1)
-    expect(second).toContain('9:16 · 5s')
-    // 第一行只有标题：没有模型摘要那第二行（每行都一样的事在确认条上说一次）。
-    expect(first!.split('</button>')[0]).not.toContain('Seedance 2')
-    const summaryMode = renderToStaticMarkup(<NodePointerGroup subjects={[{ nodeId: 'r0' }]} density="row" />)
-    expect(summaryMode).toContain('Seedance 2')
   })
 })
 

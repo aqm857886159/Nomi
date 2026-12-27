@@ -1104,15 +1104,15 @@ showUndoToast({ message, onUndo, isUndoable, watchUndoable })
 
 视觉：聊天里代表画布上的**一个节点**——长得和节点一样（同一个镜号小胶囊、制作小标、状态条、等待面、结果缩略图，全挂节点自己的件，不另写一张「状态 → 文案」表）；悬停它，画布上那个节点同时亮；点一下，画布定位过去。这是 §1.0「一个东西一个家 / Agent 只指路」在聊天这一端的零件：聊天里不放参数、不放编辑器、不放预览播放器，想改就点过去在节点里改。
 
-**一个零件三种密度**（P2 是 P1 的窄屏 / 行内形态，不是第二套）：
+**一个零件两种密度**（P2 是 P1 的行内形态，不是第二套）；对话里那一组行是另一个摆法，读同一份事实：
 
 | 密度 | 形态 | 规格 |
 |---|---|---|
 | `card`（P1 镜像小卡）| 标题行在框外、画面框、下面一行只读摘要 | 标题行高 22px（镜号小胶囊 `ShotNumberPill` + 名字，`text-caption`，名字 `font-semibold`，长名截断、`title` 给全名）；画面框是 16:9 槽，节点的真比例放进去（宽的贴满宽、竖的贴满高并居中，不裁不拉伸），`rounded-nomi-sm`，常态 `ring-1 ring-inset ring-nomi-line`；摘要 `text-caption text-nomi-ink-60`：模型 · 比例 · 时长（读节点，和列表卡同一组读法）。**单个竖版**：槽高固定 96px、宽按真比例，摘要放画面右边分两行（模型 / 比例 · 时长 · 清晰度）|
-| `row`（P2 列表行）| 缩略图 + 标题行 + 摘要 + 行尾状态图标 | `min-h-10`、`rounded-nomi border-nomi-line bg-nomi-paper`；32px 缩略图 `rounded-nomi-sm`；摘要 = 模型 · 时长（竖版必须带比例）；行尾图标 14px / stroke 1.8：✓ 完成、转圈 生成中（蓝只留在转圈上）、钟 排队、⚠ 失败、断链 已删除、暂停 已停、钟搜 可找回；点过的那一行行尾改写「已定位」|
+| 列表行（`ShotLineRows`）| 小图 + 第几条 + 这一条说什么；自己的参数、走到哪了在行尾 | 一条一行全摊开：放得下一列就一列，放不下两列，没有折起按钮；行高 24–40（`shotLineLayout`）。有人说话写对白（`text-nomi-ink-80`），没有写画面（`text-nomi-ink-60`），图写名字。点了「生成」原地变成在出：条数少、放得下时行长高，下面一行写走到哪；放不下时写在行尾。点过的那一行留 `bg-nomi-ink-05` 底色。拍板稿 `docs/design/boards/2026-12-27-cheap-first/CheapFirst.board.json` 的 `rows.*` |
 | `chip`（P2 句中小标签）| 圆缩略图 + 镜号 + 名字，嵌在 Agent 的话里自然折行 | `h-7 rounded-full border-nomi-line bg-nomi-paper`，22px 圆缩略图，镜号小胶囊缩到 18px 高；一行内不折 |
 
-**组**（`NodePointerGroup`，一次说多个镜头）：`card` 一行三格（`grid-cols-3 gap-2`，格里只留镜号 + 名字 + 画面，不印摘要）；超过 3 个（4 个也算）第 3 格的画面位置盖「还有 N 个」，点它展开全部；`chip` 句中最后接「+N」，点它展开；`row` 是一列、不折。**组下方有一行常驻**（行高由 `text-caption` 撑着，没有悬停时放一个空格）：悬停 / 聚焦哪一格，就写那一镜的「镜号 · 模型 · 比例 · 时长」——从节点现算、不存，所以悬停和离开都不改组的高度，不把下面的东西（第③步的「生成」钮）顶下去。
+**组**（`NodePointerGroup`，一次说多个镜头）：`card` 一行三格（`grid-cols-3 gap-2`，格里只留镜号 + 名字 + 画面，不印摘要）；超过 3 个（4 个也算）第 3 格的画面位置盖「还有 N 个」，点它展开全部；`chip` 句中最后接「+N」，点它展开。**组下方有一行常驻**（行高由 `text-caption` 撑着，没有悬停时放一个空格）：悬停 / 聚焦哪一格，就写那一镜的「镜号 · 模型 · 比例 · 时长」——从节点现算、不存，所以悬停和离开都不改组的高度，不把下面的东西（第③步的「生成」钮）顶下去。
 
 **状态**（脸的判序照 `BaseGenerationNode` 叠层，`nodePointerFace.ts`；文案都是节点自己的那句）：
 
@@ -1130,7 +1130,7 @@ showUndoToast({ message, onUndo, isUndoable, watchUndoable })
 
 | 属性 | 值 |
 |---|---|
-| 悬停 / 键盘聚焦 | 指向元素这一头：`card` 画面框外一圈 1.5px 深色细线（`--nomi-ink`）+ `--nomi-shadow-md`，`row` / `chip` 淡底（`bg-nomi-ink-05`、边线透明）；画布那一头：节点外壳同样 1.5px 深色细线 + `--nomi-shadow-lg`（`externalHighlightShellClass('hover')`）。一律中性，不用蓝（§8「描边颜色」）|
+| 悬停 / 键盘聚焦 | 指向元素这一头：`card` 画面框外一圈 1.5px 深色细线（`--nomi-ink`）+ `--nomi-shadow-md`，列表行 / `chip` 淡底（`bg-nomi-ink-05`）；画布那一头：节点外壳同样 1.5px 深色细线 + `--nomi-shadow-lg`（`externalHighlightShellClass('hover')`）。一律中性，不用蓝（§8「描边颜色」）|
 | 谁在亮 | 悬停是**一摞认领**（每个指向元素最多一条，亮最后到的那一条指着的节点）：同一节点被几个指向元素指着，谁先走谁后走都不清掉别人还亮着的；已删除 / 占位不点亮画布 |
 | 点击 | `revealNodeFromChat`：切到生成页 / 画布视图 → 窄窗口先收对话 → 派现役对焦事件（`viewNodeInCanvas`，缩放封顶 100%、扣掉浮层、目标闪 1.4 秒：外壳 1.5px 细线 + 9px ink 12% 淡光晕）。指向元素自己不动视口（`pointerDoors.test.ts` 守）|
 | 已定位 | 点过的那一项左上小标「已定位」（`IconFocus2` 11px / stroke 1.8，压过制作小标）；回到对话后仍标着；全局只有一项 |
