@@ -515,9 +515,9 @@ export function renderToolInputIssue(raw: ToolInputIssue): string {
  * 窗口里拒收几格的那个错：清单跟着错误走（外部助手那边照它列「可选」），软件里的助手读的那句由同一份写出来。
  * 别在外面自己拼 `fields`——拼出来的一句话过不了桥，外部助手只会听到「参数不合法」。
  */
-export function inputIssuesRefusal(issues: readonly ToolInputIssue[]): SurfacePortWireError & { readonly issues: readonly ToolInputIssue[] } {
+export function inputIssuesRefusal(issues: readonly ToolInputIssue[]): SurfacePortWireError {
   const fields = issues.map(issue => renderToolInputIssue(issue).replace(/^ {2}- /, "")).join(" ");
-  return Object.assign(new SurfacePortWireError({ code: "capability_input_invalid", fields }), { issues });
+  return new SurfacePortWireError({ code: "capability_input_invalid", fields, issues });
 }
 
 /** 公开那一份：去掉收到的值和只给模型的原话（面板 / 对外 MCP / 转录信封都只拿这一份）。 */
@@ -632,7 +632,9 @@ export function issuesFromToolError(error: unknown, args?: unknown, schema?: unk
     }
   }
   if (!out.length) {
-    for (const name of [details.field, details.fields, details.rejectedFields, details.path, record.fields].flatMap(names)) {
+    // `fields` 是名单才算字段名；它也可能是一整句人话（窗口的拒收），按逗号拆出来的「字段」一个都不存在。
+    const fields = Array.isArray(details.fields) ? details.fields : undefined;
+    for (const name of [details.field, fields, details.rejectedFields, details.path].flatMap(names)) {
       add(name.split(" ")[0]!, details);
     }
   }

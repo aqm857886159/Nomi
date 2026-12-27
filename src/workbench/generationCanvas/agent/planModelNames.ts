@@ -17,7 +17,8 @@ export function plannedNameOrRefuse(models: Parameters<typeof plannedNodeIdentit
     return plannedNodeIdentity(models, model, vendor)
   } catch (error) {
     const allowed = (error as { details?: { allowedValues?: readonly string[] } }).details?.allowedValues ?? []
-    throw inputIssuesRefusal([{ path: field, kind: 'not_allowed', ...(allowed.length ? { allowed } : { note: MODEL_NAME_CHECK_HINT.en }) }])
+    // 没有相近的名字就指去哪儿查：`note` 只给软件里的助手，外部助手读的是 `expected`。
+    throw inputIssuesRefusal([{ path: field, kind: 'not_allowed', ...(allowed.length ? { allowed } : { expected: 'nomi_read (target=models)', note: MODEL_NAME_CHECK_HINT.en }) }])
   }
 }
 
