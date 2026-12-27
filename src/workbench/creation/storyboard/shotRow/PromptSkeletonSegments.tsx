@@ -5,7 +5,7 @@ import { AnchoredPopover } from '../../../../design'
 import PromptEditor from '../../../assets/PromptEditor'
 import type { NomiEditorSource } from '../../../common/useNomiRichTextEditor'
 import type { MentionSuggestionItem, MentionUploadControls } from '../../../assets/AssetMentionSuggestionList'
-import type { PromptSegmentRange, StoryboardProfile } from '../../../generationCanvas/agent/storyboardPlan'
+import type { PlanShot, PromptSegmentRange, StoryboardProfile } from '../../../generationCanvas/agent/storyboardPlan'
 import { replacePromptSkeletonRange, validPromptSkeletonSegments, type PromptSkeletonViewSegment } from './promptSkeletonRangeUtils'
 
 export default function PromptSkeletonSegments({
@@ -15,14 +15,16 @@ export default function PromptSkeletonSegments({
   promptSource: NomiEditorSource<string>
   profile?: StoryboardProfile
   ranges?: PromptSegmentRange[]
-  onChange: (next: { prompt: string; ranges: PromptSegmentRange[] }) => void
+  /** 改这一镜的字：最新的字和片段进、改好的出。 */
+  onChange: (edit: (latest: Pick<PlanShot, 'prompt' | 'promptSegments'>) => { prompt: string; ranges: PromptSegmentRange[] }) => void
   editorProps: {
     placeholder?: string
     ariaLabel?: string
     className?: string
     mentionCandidates?: string[]
     mentionSearch?: (query: string) => MentionSuggestionItem[]
-    onMentionSelect?: (item: MentionSuggestionItem) => number | null
+    refusedMentions?: (prompt: string) => readonly string[]
+    onMentionSelect?: (item: MentionSuggestionItem) => number
     mentionUpload?: MentionUploadControls
     onReady?: (editor: import('@tiptap/react').Editor) => void
   }
@@ -35,7 +37,7 @@ export default function PromptSkeletonSegments({
     id: promptSource.id,
     subscribe: promptSource.subscribe,
     getSnapshot: promptSource.getSnapshot,
-    write: (next: string) => onChange({ prompt: next, ranges: [] }),
+    write: (next: string) => onChange(() => ({ prompt: next, ranges: [] })),
   }), [promptSource.id, promptSource.subscribe, promptSource.getSnapshot, onChange])
   const menuAnchorRef = React.useRef<HTMLSpanElement>(null)
   const segments = validPromptSkeletonSegments(prompt, profile, ranges)
@@ -80,7 +82,7 @@ export default function PromptSkeletonSegments({
                   key={option}
                   type="button"
                   onClick={() => {
-                    onChange(replacePromptSkeletonRange(prompt, ranges ?? [], open.segment, option))
+                    onChange((latest) => replacePromptSkeletonRange(latest.prompt, latest.promptSegments ?? [], open.segment, option))
                     setOpen(null)
                   }}
                   className={cn('rounded-nomi-sm px-1.5 py-1 text-left text-micro text-nomi-ink-60 hover:bg-nomi-accent-soft hover:text-nomi-accent')}
