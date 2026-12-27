@@ -59,5 +59,5 @@ it('有几镜没读出来：认得出原因就写原因，认不出只说没读�
   const unknown = await said('zzz')
   expect(unknown).toContain(i18n.t('shotTable.visionUnread', { count: 1 }))
   expect(unknown).not.toContain(i18n.t('generationCommon.observability.error.unknown.reason'))
-  expect(await said('HTTP 402: insufficient balance')).toContain(i18n.t('shotTable.visionFailedSummary', { count: 1, reason: '余额不足' }))
+  expect(await said('HTTP 402: insufficient balance')).toContain(i18n.t('shotTable.visionFailedSummary', { count: 1, reason: i18n.t('generationCommon.observability.error.balance.reason') }))
 })

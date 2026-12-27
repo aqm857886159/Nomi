@@ -25,6 +25,7 @@ import {
   APPROVAL_CARD, CANVAS_PANEL, INTERVENTION_CONFIRM, createRuntimeWalk, openCanvas, readProject, sendCanvas,
 } from './agent-runtime-walk-support.mjs'
 import { draftShotIdsOf, operationIdOf, scriptTurn, standingBackgroundResponders } from './full-walk/brain.mjs'
+import { uiText, uiTextWith } from './full-walk/invariants.mjs'
 
 process.env.NOMI_WALK_UNPRICED_MODEL = '1'
 
@@ -118,7 +119,7 @@ try {
 
   await made.arrivals[7]
   await canvasFitView(win, '看整张画布')
-  await nod('nod-1-person', '出这张图')
+  await nod('nod-1-person', uiTextWith('zh-CN', 'shotTable.remade.makePictures', { count: 1 }))
   await expect.poll(() => walk.fixture.images.length, { message: '只出人的那一张，产品不另外画', timeout: DEFAULT_TIMEOUT_MS }).toBe(1)
 
   // ② 供应商压着：查了好几次，助手还停在「等」那一步，没有接着往下走。
@@ -224,7 +225,7 @@ try {
   expect(await timelineOf(win, projectId), '他点头之前，片子里还是旧的那条').toEqual(cut)
 
   const pick = win.locator(`${CANVAS_PANEL} [data-v4-block="remake-take"][data-picking="true"]`)
-  await expect(pick, '新旧两条摆在一起让他挑').toContainText('现在片子里的')
+  await expect(pick, '新旧两条摆在一起让他挑').toContainText(uiText('zh-CN', 'shotTable.remade.inFilmNow'))
   await waitForVisualQuiescence(win)
   await walk.snap('pick-between-two')
   const onlySwapped = async (which) => {
@@ -234,7 +235,7 @@ try {
     expect(after.filter((_, index) => index !== which), '别的镜还是原来那几条').toEqual(cut.filter((_, index) => index !== which))
     cut[which] = after[which]
   }
-  await clickOrFail(pick.getByRole('button', { name: '换进片子' }), '换进片子')
+  await clickOrFail(pick.getByRole('button', { name: uiText('zh-CN', 'shotTable.remade.putInFilm') }), '挑新的那条')
   await onlySwapped(2)
 
   // ⑦ 在表里那一镜上点「重拍」，挑另一档：替他把话说给助手。

@@ -98,8 +98,8 @@ function ShotTableContent({ node: rawNode, selected, readOnly = false, flowDensi
     {density !== 'card' && <header className="flex h-10 shrink-0 cursor-grab items-center gap-2 border-b border-nomi-line-soft px-3">
       <IconTable size={16} stroke={1.5} className="shrink-0 text-nomi-ink-60" />
       <span className="min-w-0 truncate text-body-sm font-medium">{node.title ?? t('shotTable.title')}</span>
-      <span className="shrink-0 text-caption tabular-nums text-nomi-ink-60">{[t('shotTable.count', { count: reading?.length ?? rows.length }), listedSeconds !== undefined ? t('shotTable.duration', { duration: listedSeconds }) : null].filter(Boolean).join(' · ')}</span>
-      {remadeTotal && <span className="ml-auto shrink-0 text-caption tabular-nums text-nomi-ink-80" data-testid="shot-table-remade-total">{remadeTotal}</span>}
+      <span className="shrink-0 grow text-caption tabular-nums text-nomi-ink-60">{[t('shotTable.count', { count: reading?.length ?? rows.length }), listedSeconds !== undefined ? t('shotTable.duration', { duration: listedSeconds }) : null].filter(Boolean).join(' · ')}</span>
+      {remadeTotal && <span className="shrink-0 text-caption tabular-nums text-nomi-ink-80" data-testid="shot-table-remade-total">{remadeTotal}</span>}
     </header>}
     {/* 拆解失败/半成的原因**只在顶上说一次**（B10：不要每格一句「没读出」）。
         rows 为空时下面的空状态也会显示它，这里保证「表里已有行」时同样看得到。 */}

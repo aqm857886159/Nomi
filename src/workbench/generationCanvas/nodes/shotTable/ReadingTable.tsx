@@ -16,7 +16,7 @@ const WIDE_ONLY = '[@container_(max-width:699px)]:hidden'
 
 /** 还没读到的一格：一条灰杠。长短按镜号错开，不是一堵齐的墙。 */
 function Bone({ shot }: { shot: number }): JSX.Element {
-  return <span aria-hidden="true" className="block h-2 rounded-[4px] bg-nomi-ink-10" style={{ width: `${50 + ((shot - 1) * 17) % 40}%` }} />
+  return <span aria-hidden="true" className="block h-2 rounded-full bg-nomi-ink-10" style={{ width: `${50 + ((shot - 1) * 17) % 40}%` }} />
 }
 
 const ReadingRow = React.memo(function ReadingRow({ shot, current, film, onRetry }: {

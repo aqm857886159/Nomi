@@ -51,7 +51,7 @@ function References({ references, named }: { references: readonly NamedReference
 function Changed({ parts }: { parts: ChangedText }): JSX.Element {
   return <>{parts.map((part, index) => part.kind === 'keep' ? <React.Fragment key={index}>{part.text}</React.Fragment>
     : part.kind === 'del' ? <del key={index} className="mr-[3px] text-nomi-ink-60">{part.text}</del>
-      : <ins key={index} className="rounded-[4px] bg-nomi-ink-10 px-1 py-px text-nomi-ink no-underline">{part.text}</ins>)}</>
+      : <ins key={index} className="rounded-nomi-sm bg-nomi-ink-10 px-1 py-px text-nomi-ink no-underline">{part.text}</ins>)}</>
 }
 
 /** 这一镜走到哪了，用一句话说；没开拍（或拍好了）就没有。 */
@@ -166,7 +166,7 @@ function NewCell({ shot, playing, expanded, framed, bareText, onDrop, onMoreMode
         {reshoot && <span className="flex">{reshoot}</span>}
       </span>
       : <>{reshoot}<span className="flex min-w-0 flex-1 flex-col gap-px"><NewWords shot={shot} expanded={false} /></span></>}
-    {!expanded && !shot.dropped && <span className="ml-auto flex shrink-0 flex-col items-end gap-1 text-caption leading-4 tabular-nums text-nomi-ink-60">
+    {!expanded && !shot.dropped && <span className="flex shrink-0 flex-col items-end gap-1 text-caption leading-4 tabular-nums text-nomi-ink-60">
       {seconds !== null && <span>{t('shotTable.duration', { duration: seconds })}</span>}
       {status || note || !filmed && shot.references.length > 0 && <References references={shot.references} />}
     </span>}

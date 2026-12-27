@@ -36,9 +36,9 @@ function CutSummary({ summary }: { summary: RemadeSummary }): JSX.Element | null
   return <>
     <button type="button" data-testid="remade-gist" aria-expanded={open} disabled={!cut} onClick={() => setOpen((value) => !value)}
       className="flex h-8 w-full shrink-0 items-center gap-3 border-0 bg-transparent px-3 text-left text-caption text-nomi-ink-80">
-      <span className="min-w-0 truncate tabular-nums">{kept}{cut && summary.why && t('shotTable.remade.cutWhy', { why: summary.why })}</span>
-      {summary.change && <span className="min-w-0 truncate text-nomi-ink-60" title={summary.change}>{summary.change}</span>}
-      {cut && <IconChevronDown {...ICON_TIERS.corner} aria-hidden="true" className={cn('ml-auto shrink-0 text-nomi-ink-60', open && 'rotate-180')} />}
+      <span className={cn('min-w-0 truncate tabular-nums', !summary.change && 'flex-1')}>{kept}{cut && summary.why && t('shotTable.remade.cutWhy', { why: summary.why })}</span>
+      {summary.change && <span className="min-w-0 flex-1 truncate text-nomi-ink-60" title={summary.change}>{summary.change}</span>}
+      {cut && <IconChevronDown {...ICON_TIERS.corner} aria-hidden="true" className={cn('shrink-0 text-nomi-ink-60', open && 'rotate-180')} />}
     </button>
     {open && cut && <div data-testid="remade-cut-list" className="max-h-44 shrink-0 overflow-auto px-3 pb-2.5 pt-0.5 text-caption leading-[22px] text-nomi-ink-80">
       {summary.cutRuns.map((run) => <div key={run.from} className="grid grid-cols-[170px_minmax(0,1fr)] gap-3">

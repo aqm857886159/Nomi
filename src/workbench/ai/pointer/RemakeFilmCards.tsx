@@ -107,20 +107,15 @@ function FinishedTake({ node, shot }: { node: GenerationCanvasNode & { result: G
   const playLabel = t('shotTable.remade.playShot', { shot: shot.number })
 
   // 他挑完，还有镜没拍就替他接着说一句；都拍了的，助手剪的时候自己会看现在用的是哪一条。
-  const goOn = (key: 'useNewThenRest' | 'keepOldThenRest'): void => {
-    if (!choice.inFilm && shot.left > 0) {
-      const text = t(`shotTable.remade.${key}`, { shot: shot.number })
-      say?.({ text, options: { displayText: text } })
-    }
-  }
+  const goOn = (text: string): void => { if (!choice.inFilm && shot.left > 0) say?.({ text, options: { displayText: text } }) }
   const useNew = (): void => {
     if (choice.inFilm) reconcilePrimaryChange(node.id, choice.now, { selected: undefined })
     else { kept.add(nowId); redraw() }
-    goOn('useNewThenRest')
+    goOn(t('shotTable.remade.useNewThenRest', { shot: shot.number }))
   }
   const keepOld = (): void => {
     if (before) useGenerationCanvasStore.getState().setNodeMainResult(node.id, resultIdentity(before))
-    goOn('keepOldThenRest')
+    goOn(t('shotTable.remade.keepOldThenRest', { shot: shot.number }))
   }
 
   return (

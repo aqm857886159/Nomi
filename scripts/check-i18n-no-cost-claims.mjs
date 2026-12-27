@@ -126,6 +126,9 @@ export const COST_LABEL_EXACT = Object.freeze({
   // Agent 付费卡部分有价小计后的未计入说明（#146）：只认这两句。
   'agentPanelV4.spendPriceUnknownMore_one': Object.freeze({ 'zh-CN': '，另有 {{count}} 项没有价格', en: ', {{count}} more without price' }),
   'agentPanelV4.spendPriceUnknownMore_other': Object.freeze({ 'zh-CN': '，另有 {{count}} 项没有价格', en: ', {{count}} more without price' }),
+  // 照片子拍（板 2026-12-27-remake/RemakeFilm，用户 2026-12-27 看图点头）：表底合计里单写一个积分数时带上单位；字幕由软件在本机上，确实不向任何一家发请求。
+  'generationCommon.composer.sendCost.creditsWords': Object.freeze({ 'zh-CN': '{{value}} 积分', en: '{{value}} credits' }),
+  'shotTable.remade.costCaptionsFree': Object.freeze({ 'zh-CN': '不花钱', en: 'free' }),
   'generationCommon.composer.sendCost.unitCredits': Object.freeze({ 'zh-CN': '积分', en: 'Credits' }),
   'generationCommon.composer.sendCostLowBalance.shortfall': Object.freeze({ 'zh-CN': '还差 {{value}} 积分', en: 'Short {{value}} credits' }),
   'generationCommon.composer.sendCostLowBalance.topUp': Object.freeze({ 'zh-CN': '去充值', en: 'Top up' }),
