@@ -1,0 +1,134 @@
+// 0.21.0 真落的项目：台词单独存在 meta.dialogue。打开时并进视频镜的提示词末尾，原话挪到字幕那一格。
+// sent-by-v0.25.1.json 是 0.25.1 拿同一个项目真会发出去的提示词（怎么来的见 tests/fixtures/old-user-data/README.md）。
+import fs from 'node:fs'
+import path from 'node:path'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { makeTempDir } from '../../scripts/_test-temp.mjs'
+import { seedOldUserData } from '../../tests/world'
+const dirs = vi.hoisted(() => ({ root: '' }))
+vi.mock('electron', () => ({ app: { isPackaged: false, getPath: (name: string) => path.join(dirs.root, name), getAppPath: () => process.cwd(), getName: () => 'Nomi', getVersion: () => '0.21.0', on: () => undefined } }))
+import { createProject, readProjectAsync, saveProject, updateProject } from './repository'
+import { semanticCanvasNodeSnapshotFromGraph } from '../shared/canvas/canvasNodeScopeSnapshot'
+import { openWorkspaceFolder } from '../workspace/workspaceIpc'
+import type { GenerationCanvasNode, GenerationCanvasSnapshot } from '../../src/workbench/generationCanvas/model/generationCanvasTypes'
+import { catalogTaskOf } from '../../src/workbench/generationCanvas/runner/canvasNodeTask'
+import { buildCatalogTaskRequest } from '../../src/workbench/generationCanvas/runner/catalogTaskActions'
+import { useGenerationCanvasStore } from '../../src/workbench/generationCanvas/store/generationCanvasStore'
+import { createWorkbenchProjectPersistenceService } from '../../src/workbench/project/projectPersistenceService'
+import { persistActiveWorkbenchProjectNow } from '../../src/workbench/project/workbenchProjectSession'
+
+type Saved = { id: string; payload: { generationCanvas: GenerationCanvasSnapshot } }
+type Release = () => Promise<void>
+let folder = ''
+const undo: Array<() => void> = []
+const releases: Release[] = []
+const onDisk = () => fs.readFileSync(path.join(folder, '.nomi/project.json'), 'utf8')
+const saved = () => JSON.parse(onDisk()) as Saved
+const canvas = () => useGenerationCanvasStore.getState()
+const keyOf = (node: Pick<GenerationCanvasNode, 'kind' | 'meta'>) => `${String(node.meta?.shotId)}/${node.kind}`
+const byShot = <T extends Pick<GenerationCanvasNode, 'kind' | 'meta'>>(nodes: readonly T[]) => Object.fromEntries(nodes.map((node) => [keyOf(node), node]))
+const save = vi.fn(async (id: string, record: unknown) => ({ ok: true, value: await saveProject(id, structuredClone(record)) }))
+
+async function open() {
+  for (const release of releases.splice(0)) await release()
+  await openWorkspaceFolder({ rootPath: folder, initialize: false }, { createProject, selectedRootPaths: new Set([folder]), confirmInitialize: () => true, homedir: dirs.root })
+  const service = createWorkbenchProjectPersistenceService({ setActiveProject: () => {}, isActiveProject: () => true })
+  const project = await service.hydrateProject(saved().id, { signal: new AbortController().signal, assertCurrent: () => {}, readProject: async (id) => ({ record: await readProjectAsync(id) }) })
+  releases.push(service.bindProjectPersistence({ project: project!, isHydrating: () => false, canPersist: () => true, onSaved: () => {}, onSaveError: (error) => { throw error } }))
+}
+
+async function editAndSave(title: string) {
+  const silent = byShot(canvas().nodes)['silent/video']!
+  canvas().updateNode(silent.id, { title })
+  await persistActiveWorkbenchProjectNow()
+}
+
+beforeEach(() => {
+  save.mockClear()
+  const rootDir = makeTempDir('nomi-shot-dialogue-')
+  fs.mkdirSync(path.join(rootDir, 'old-user/userData'), { recursive: true })
+  const world = seedOldUserData('projects/v0.21.0-shot-dialogue', { rootDir })
+  dirs.root = world.rootDir
+  folder = path.join(rootDir, 'old-user/project')
+  undo.push(world.activate(), world.cleanup)
+  const storage = new Map<string, string>()
+  vi.stubGlobal('window', {
+    nomiDesktop: { projects: { readAsync: readProjectAsync, listAsync: async () => [], save } },
+    localStorage: { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => storage.set(key, value) },
+    setTimeout, clearTimeout, dispatchEvent: () => true, addEventListener: () => {}, removeEventListener: () => {},
+  })
+})
+
+afterEach(async () => {
+  for (const release of releases.splice(0)) await release()
+  vi.unstubAllGlobals()
+  for (const step of undo.splice(0)) step()
+})
+
+it('打开只并台词，别的一格不动；出过片的那一镜还是那条片子，不算他改过，也不写盘', async () => {
+  const before = onDisk()
+  const old = byShot(saved().payload.generationCanvas.nodes)
+  await open()
+  const now = byShot(canvas().nodes)
+  const merged = (key: string, words: { prompt?: string; subtitle: string }) => {
+    const { shotIndex, meta: { dialogue: _dialogue, ...meta } = {}, ...rest } = old[key]!
+    // 首帧图不占镜号，这一条打开时本来就会收走，和台词无关。
+    return { ...rest, ...(key === 'spoken/image' ? {} : { shotIndex }), ...(words.prompt ? { prompt: words.prompt } : {}), meta: { ...meta, subtitle: words.subtitle } }
+  }
+  expect(now).toMatchObject({
+    'spoken/video': merged('spoken/video', { prompt: '近景，小周推开店门\n\n对白：小周：有人吗？', subtitle: '小周：有人吗？' }),
+    'rendered/video': merged('rendered/video', { prompt: '老板从柜台后抬头\n\n对白：老板：随便看。', subtitle: '老板：随便看。' }),
+    // 自己写过字幕的不动；提示词里本来就有这句的不再并；图片和首帧图的提示词不带台词，否则字会画进图里。
+    'own-caption/video': merged('own-caption/video', { prompt: '小周在书架前停下\n\n对白：小周：我找一本地图册。', subtitle: '他要找一本地图册' }),
+    'already-in-prompt/video': merged('already-in-prompt/video', { subtitle: '最后一本了。' }),
+    'still/image': merged('still/image', { subtitle: '小周：就是它。' }),
+    'spoken/image': merged('spoken/image', { subtitle: '小周：有人吗？' }),
+    'silent/video': old['silent/video'],
+  })
+  expect(canvas().nodes.filter((node) => 'dialogue' in node.meta!)).toEqual([])
+  // 「他改过」只看这一格，出过片的那镜的结果、版本和运行记录也都还是原来那几条。
+  expect(canvas().nodes.filter((node) => node.meta?.overriddenFields)).toEqual([])
+  const { result, history, runs, status } = now['rendered/video']!
+  expect({ result, history, runs, status }).toMatchObject({ result: old['rendered/video']!.result, runs: old['rendered/video']!.runs, status: 'success' })
+  expect(history).toHaveLength(1)
+  expect(save).not.toHaveBeenCalled()
+  expect(onDisk()).toBe(before)
+})
+
+it('存了再开、再存再开，那句话只有一遍；旧版没存完的那几笔接回来也不多一遍', async () => {
+  const raw = saved().payload.generationCanvas
+  await open()
+  const first = canvas().nodes.map((node) => [keyOf(node), node.prompt, node.meta?.subtitle])
+  for (const title of ['改一下', '再改一下']) {
+    await editAndSave(title)
+    const nodes = saved().payload.generationCanvas.nodes
+    expect(nodes.map((node) => [keyOf(node), node.prompt, node.meta?.subtitle])).toEqual(first)
+    expect(nodes.filter((node) => 'dialogue' in node.meta!)).toEqual([])
+    await open()
+  }
+  canvas().applyEventTail([{ seq: 1, type: 'canvas.snapshot.restored', payload: { snapshot: raw } }] as unknown as Parameters<ReturnType<typeof canvas>['applyEventTail']>[0])
+  expect(canvas().nodes.map((node) => [keyOf(node), node.prompt, node.meta?.subtitle])).toEqual(first)
+  expect(canvas().nodes.filter((node) => 'dialogue' in node.meta!)).toEqual([])
+})
+
+it('发出去的和 0.25.1 逐字一样，只有本来会说两遍的那句现在说一遍；没存过时，盘上读到的和窗口里是同一份', async () => {
+  const sentBefore = JSON.parse(fs.readFileSync(path.join(path.dirname(folder), 'sent-by-v0.25.1.json'), 'utf8')) as Record<string, string>
+  await open()
+  const { nodes, edges } = canvas()
+  const projectTarget = { projectId: saved().id, immutableProjectUuid: '11111111-1111-4111-8111-111111111111', projectGeneration: 1 }
+  const sent = Object.fromEntries(nodes.map((node) => {
+    const task = catalogTaskOf(node, { projectTarget, nodes, edges })
+    return [keyOf(node), buildCatalogTaskRequest(task.node, task.options).request.prompt]
+  }))
+  expect(sent).toEqual({ ...sentBefore, 'already-in-prompt/video': '特写，老板说：「最后一本了。」' })
+
+  // 花钱前主进程拿盘上那份和窗口交来的那份比；后台改盘的人拿到的现值也是这一份。
+  const read = (await readProjectAsync(saved().id))!.payload as Saved['payload']
+  let current: Saved['payload'] | undefined
+  await updateProject(saved().id, (record) => { current = record.payload as Saved['payload']; return null })
+  for (const { id } of nodes) {
+    const inWindow = semanticCanvasNodeSnapshotFromGraph(canvas(), id)
+    expect(semanticCanvasNodeSnapshotFromGraph(read.generationCanvas, id)).toEqual(inWindow)
+    expect(semanticCanvasNodeSnapshotFromGraph(current!.generationCanvas, id)).toEqual(inWindow)
+  }
+})

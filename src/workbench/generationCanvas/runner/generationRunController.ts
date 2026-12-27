@@ -23,7 +23,6 @@ import type { CanvasResendDecision } from '../../../../electron/shared/canvas/ca
 import { semanticCanvasNodeSnapshotFromGraph } from '../../../../electron/shared/canvas/canvasNodeScopeSnapshot'
 import { confirmGenerationResend, confirmGenerationSpend, generationSpendsCredits, spendConfirmationRequirement, generationNodeLedger, spendCostKind, describeGenerationCost, generationCostContextForNode, withGenerationEtaStats, type SpendInitiator } from '../spend/spendConfirm'
 import { generationNodeExecutor, type GenerationNodeExecutor } from './generationNodeExecutor'
-import { sendPromptSuffix } from './canvasNodeTask'
 import { trackActiveCanvasRun } from './nodeSubmitInFlight'
 import { requiresResendConfirmation } from '../../../../electron/shared/generationFailureDetect'
 import { classifyGenerationError, isOpenGenerationRefusal } from '../../observability/classifyError'
@@ -229,7 +228,7 @@ export async function runGenerationNode(
     const node = state?.nodes.find((candidate) => candidate.id === id)
     if (!state || !node) throw new Error('node not found')
     options.assertApprovedInputs?.(state, id, run.id)
-    const promptSuffix = sample ? '' : sendPromptSuffix(node, state, options.promptSuffix)
+    const promptSuffix = sample ? '' : options.promptSuffix
     let mediaDimensions: MediaDimensions | undefined
     // Text generation consumes the body and choices captured when this run started, the same ones its landing was planned from.
     const executionNode = sample && options.sampleFinal

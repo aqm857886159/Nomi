@@ -51,7 +51,7 @@ import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from 
 import type { GenerationCanvasEdgeMode, GenerationCanvasNode } from "../../src/workbench/generationCanvas/model/generationCanvasTypes";
 import { createGenerationNode } from "../../src/workbench/generationCanvas/model/graphOps";
 import { approveCanvasRequests, unsendableNow, type BatchOrder } from "../../src/workbench/generationCanvas/runner/approvedCanvasRequest";
-import { catalogTaskOf, sendPromptSuffix } from "../../src/workbench/generationCanvas/runner/canvasNodeTask";
+import { catalogTaskOf } from "../../src/workbench/generationCanvas/runner/canvasNodeTask";
 import { prepareCatalogTaskRequest } from "../../src/workbench/generationCanvas/runner/catalogTaskActions";
 import { scopeFactsOf } from "../../src/workbench/generationCanvas/runner/generationScopeFacts";
 import { useGenerationCanvasStore } from "../../src/workbench/generationCanvas/store/generationCanvasStore";
@@ -132,8 +132,7 @@ function land(upstreams: Upstream[], [width, height]: readonly [number, number])
 async function requestNow(runRecordId: string) {
   const { nodes, edges } = canvas();
   const node = nodes.find((candidate) => candidate.id === "shot")!;
-  const suffix = sendPromptSuffix(node, { nodes, edges });
-  const task = catalogTaskOf(node, { projectTarget: PROJECT, nodes, edges, idempotencyKey: runRecordId, ...(suffix ? { promptSuffix: suffix } : {}) });
+  const task = catalogTaskOf(node, { projectTarget: PROJECT, nodes, edges, idempotencyKey: runRecordId });
   return (await prepareCatalogTaskRequest(task.node, task.options)).request;
 }
 

@@ -54,6 +54,8 @@
 
 不登记自写：分段控件用现成的，求和用已有的 `sumPricesByUnit`，印价用已有的 `src/workbench/generationCanvas/spend/sendCostFormat.ts`；只有「没点名时先便宜、长的那条换一个型号」是我们自己的业务规则。
 
+**台词也只写在一处**：卡上每行写这一条说什么，读的是提示词里引号中的话，不另存一格（用户 2026-09-06 定的，台词写在画面描述里）。主干上还藏着第二处：0.21 及以前的分镜把台词单独存在 `meta.dialogue`，编辑框里早就没有这一格，发送时却还悄悄接到提示词后面——卡上写的、他看到的、发出去的三样对不上。这次删掉发送时那一接，读老项目时由 `electron/shared/canvas/shotDialogueInPrompt.ts` 并进提示词，只在读的那一处做、不写盘。
+
 **成熟实现对照**：付款页上让人换档而不分叉金额，电商的开源实现都把选中的那档存在订单上、合计由订单重算，页面不自己加减。[Medusa 的配送方式选择](https://github.com/medusajs/nextjs-starter-medusa/tree/main/src/modules/checkout/components/shipping)、[Saleor storefront 的 checkout](https://github.com/saleor/storefront) 都是这样。我们照同一个形状：订单换成节点参数，合计由报价那一份重算。没直接接它们，因为要读写的是画布节点和供应商价目，不是购物车。界面上怎么摆学了谁，写在设计资料库 `designs/assistant/2026-12-27-cheap-first`。
 
 ## 6. 三条路
@@ -70,4 +72,4 @@
 
 ## 特征测试清单
 
-`electron/shared/generationAutoPolicy.test.ts`、`electron/capabilityCore/generationDefaultModelResolver.test.ts`、`electron/capabilityCore/generationPlanPatch.test.ts`、`electron/catalog/freshInstallVideoTier.test.ts`、`electron/settings/generationModelDefaults.oldUser.test.ts`、`electron/parity/newcomerSpendCard.parity.test.ts`、`src/workbench/ai/v4/spendCardMoney.test.ts`、`src/workbench/ai/v4/agentPanelSpendCard.test.ts`、`src/workbench/generationCanvas/store/canvasSnapshotNormalizer.oldUserProgress.test.ts`、`tests/ux/cheap-first-card.walk.mjs`。
+`electron/shared/generationAutoPolicy.test.ts`、`electron/capabilityCore/generationDefaultModelResolver.test.ts`、`electron/capabilityCore/generationPlanPatch.test.ts`、`electron/catalog/freshInstallVideoTier.test.ts`、`electron/settings/generationModelDefaults.oldUser.test.ts`、`electron/parity/newcomerSpendCard.parity.test.ts`、`src/workbench/ai/v4/spendCardMoney.test.ts`、`src/workbench/ai/v4/agentPanelSpendCard.test.ts`、`src/workbench/generationCanvas/store/canvasSnapshotNormalizer.oldUserProgress.test.ts`、`electron/projects/shotDialogue.oldUser.test.ts`、`tests/ux/cheap-first-card.walk.mjs`。

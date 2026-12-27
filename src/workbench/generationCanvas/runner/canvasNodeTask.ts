@@ -1,22 +1,9 @@
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { getGenerationNodeExecutionKind } from '../model/generationNodeKinds'
-import { buildDialoguePromptSuffix } from '../agent/storyboardDialogue'
-import { effectiveArchetypeMode } from '../nodes/controls/archetypeMeta'
-import { resolveTaskArchetype, type CatalogTaskRunOptions } from './catalogTaskResolve'
+import type { CatalogTaskRunOptions } from './catalogTaskResolve'
 import { withConnectedTextPrompts } from './connectedTextPrompt'
 import { resolveGenerationReferences } from './generationReferenceResolver'
 import type { GenerationNodeExecutorContext } from './generationNodeExecutor'
-
-/**
- * 这一次追加在提示词后面的字：QA 定向重试的那一句，加上这一镜的台词（模型的当前方式吃台词才有）。
- * 出高清不带提示词，一个字都不加。
- */
-export function sendPromptSuffix(node: GenerationCanvasNode, graph: Required<Pick<GenerationNodeExecutorContext, 'nodes' | 'edges'>>, correction?: string): string {
-  const meta = (node.meta || {}) as Record<string, unknown>
-  const archetype = resolveTaskArchetype(meta)
-  const mode = archetype ? effectiveArchetypeMode(archetype, node, graph).mode : null
-  return [correction, buildDialoguePromptSuffix(mode, meta, meta.dialogue)].filter(Boolean).join('\n\n')
-}
 
 /**
  * 一个要花钱的节点这一次交给目录的是什么：接上连线文字的节点 + 读好的参考 + 后缀。

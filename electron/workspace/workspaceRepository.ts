@@ -1,5 +1,6 @@
 import { availableProjectName, projectNameAfterSave } from "../shared/projectNaming";
 import { isViewportSave, withSavedViewports } from "../shared/canvas/canvasViewports";
+import { withShotDialogueInPrompt } from "../shared/canvas/shotDialogueInPrompt";
 import { assertProjectAgentBinding, sameProjectAgentBinding, type ProjectBinding } from "../shared/projectBinding";
 import fs from "node:fs";
 import crypto from "node:crypto";
@@ -404,6 +405,10 @@ export async function listWorkspaceProjects(deps: WorkspaceRepositoryDeps): Prom
   return summaries;
 }
 
+/** 盘上那份读出来的样子：窗口、助手、外部工具、花钱前核对都从这里拿同一份。补的都只在读出来的内容上，不写盘。 */
+const openedRecord = (manifest: WorkspaceProjectRecordV2, rootPath: string): WorkspaceProjectRecordV2 =>
+  normalizeWorkspaceProjectRecord({ ...withShotDialogueInPrompt(repairCanvasLogDamage(manifest, rootPath)), lastKnownRootPath: rootPath });
+
 export function readWorkspaceProject(
   projectId: string,
   deps: WorkspaceRepositoryDeps,
@@ -416,7 +421,7 @@ export function readWorkspaceProject(
   if (!manifest || manifest.id !== projectId) {
     return null;
   }
-  return normalizeWorkspaceProjectRecord({ ...repairCanvasLogDamage(manifest, entry.rootPath), lastKnownRootPath: entry.rootPath });
+  return openedRecord(manifest, entry.rootPath);
 }
 
 export async function readWorkspaceProjectAsync(
@@ -431,7 +436,7 @@ export async function readWorkspaceProjectAsync(
   if (!manifest || manifest.id !== projectId) {
     return null;
   }
-  return normalizeWorkspaceProjectRecord({ ...repairCanvasLogDamage(manifest, entry.rootPath), lastKnownRootPath: entry.rootPath });
+  return openedRecord(manifest, entry.rootPath);
 }
 
 const projectSaveLimits = new Map<string, ReturnType<typeof pLimit>>();
@@ -539,7 +544,8 @@ export async function updateWorkspaceProject(
     const outcome = await withWorkspaceManifestStagedMutation(entry.rootPath, (context) => {
       const existing = context.current;
       if (!existing || existing.id !== projectId) return null;
-      const record = change(existing);
+      // 要改内容的人看到的和读出来的一样（老台词已经在提示词里）；只存视角时盘上内容原样不动。
+      const record = change(withShotDialogueInPrompt(existing));
       if (record === null) return { written: null, existing };
       if (before) {
         const beforeHash = JSON.stringify(JSON.parse(before.toString("utf8"))) === JSON.stringify(context.currentRaw)

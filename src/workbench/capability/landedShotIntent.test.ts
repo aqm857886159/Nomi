@@ -31,7 +31,6 @@ import { useGenerationCanvasStore } from '../generationCanvas/store/generationCa
 import { resetClientIdRegistry } from '../generationCanvas/agent/applyCanvasToolCall'
 import { archetypeForNode } from '../generationCanvas/agent/referenceEdgeCapability'
 import { parameterControlChangePatch } from '../generationCanvas/nodes/controls/parameterControlModel'
-import { readReferenceList } from '../generationCanvas/nodes/controls/referenceList'
 import { ASPECT_EXPLICIT_META_KEY } from '../generationCanvas/nodes/aspectExplicit'
 import { nodeAspectRatioValue } from '../generationCanvas/nodes/aspectRatio'
 import { CANDIDATE_META_KEYS } from '../generationCanvas/agent/candidateNodeMeta'
@@ -41,7 +40,6 @@ import type { LandedShotCandidate } from '../generationCanvas/agent/candidateNod
 
 const OPERATION_ID = 'canvas-landing:run-intent'
 const REF_A = 'nomi-local://asset/project-a/assets/ref-a.png'
-const REF_B = 'nomi-local://asset/project-a/assets/ref-b.png'
 
 function shot(revision: number, candidate: Partial<LandedShotCandidate> = {}, extra: Partial<MaterializeShotInput> = {}): MaterializeShotInput {
   return {

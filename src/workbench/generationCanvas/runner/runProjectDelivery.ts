@@ -183,7 +183,6 @@ export function captureApprovedGenerationInputs(nodeIds: readonly string[]) {
         mode: archetype ? effectiveArchetypeMode(archetype, node, { nodes, edges }).mode.id : undefined,
         variant: archetype ? currentArchetypeVariant(archetype, meta)?.id : undefined,
         explicitAspect: meta[ASPECT_EXPLICIT_META_KEY] === true,
-        dialogue: meta.dialogue,
         edges: edges.filter(edge => edge.target === id),
         resolved: resolveGenerationReferences(node, { nodes, edges }),
         connectedText: projectConnectedTextInputs(node, { nodes, edges }),
