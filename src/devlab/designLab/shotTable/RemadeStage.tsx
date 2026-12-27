@@ -5,12 +5,16 @@ import { LabCanvasNodeHost } from '../labCanvasViewport'
 import { LabLocaleGate } from '../labLocaleGate'
 import { holdDesignLabReady } from '../labReadyHold'
 import { installPointerCatalog } from '../nodePointer/nodePointerLabKit'
+import { seedModelCatalogForTests } from '../../../config/modelCatalogCache'
+import { toCatalogModelOptions } from '../../../config/modelOptionMappers'
+import type { ModelCatalogModelDto } from '../../../workbench/api/modelCatalogApi'
 import { useGenerationCanvasStore } from '../../../workbench/generationCanvas/store/generationCanvasStore'
 import { useGenerationQueueStore, type GenerationQueueEntry } from '../../../workbench/generationCanvas/runner/generationQueueStore'
 import { useWorkbenchStore } from '../../../workbench/workbenchStore'
 import { shotTableDocumentSchema, type ShotTableFactRow } from '../../../../electron/shared/canvas/shotTable'
 import { withShotDropped } from '../../../../electron/shared/canvas/remake'
 import { createDeconstructionShotTable } from '../../../workbench/generationCanvas/nodes/shotTable/shotTableFacts'
+import { noteDeconstructionReading, registerDeconstructionRun, resetDeconstructionRuns } from '../../../workbench/generationCanvas/nodes/shotTable/deconstructionLifecycle'
 import type { GenerationCanvasEdge, GenerationCanvasNode, GenerationNodeResult } from '../../../workbench/generationCanvas/model/generationCanvasTypes'
 import type { VendorPricePreview, VendorPriceRequest } from '../../../../electron/shared/contracts/vendorPricePreview'
 import { ART_LIN_WEI, ART_WATCH, shotArt } from '../generationList/generationListArt'
@@ -63,6 +67,8 @@ export type RemadeLabScene = Readonly<{
   retaken?: number
   /** 新片写了几镜：60 = 几乎一镜没砍。 */
   shots?: number
+  /** 还在拆：读完了前几镜（`lost` = 第几镜没读出来）。 */
+  reading?: Readonly<{ to: number; lost?: number }>
   /** 助手没写砍了什么、改了什么。 */
   silent?: boolean
   /** 截图前替他点一下（合成点击和真点击走同一个 onClick）。 */
@@ -86,6 +92,32 @@ const filmRows = (locale: Locale, unread?: number): ShotTableFactRow[] => [...NE
   })
 }).sort((left, right) => left.order - right.order)
 
+/** 正在拆的那一刻：切出来的全摆着，读完的填上了。读完的几镜和拍板图同一份字。 */
+const READ_SO_FAR: readonly (readonly [size: Words, visual: Words, words: Words])[] = [
+  [['中景', 'Medium'], ['对着镜子刷牙，镜面荡开一圈波纹，伸出一只手', 'He brushes at the mirror; it ripples and a hand reaches out'], ['厉声叫停', 'Told to stop']],
+  [['特写', 'Close-up'], ['牙刷被甩进水槽，滴出一滩紫水', 'The brush lands in the sink and drips purple'], ['不满地反问', 'He protests']],
+  [['中景', 'Medium'], ['她整个人走出来，把他逼到镜子前', 'She steps all the way out and backs him up to the mirror'], ['叫他回想一下', 'Told to think back']],
+  [['近景', 'Close'], ['七支牙膏排成一排，一推全倒', 'Seven tubes in a row, all pushed over'], ['说他换过七八管', 'He has tried seven or eight']],
+  [['近景', 'Close'], ['捏着鼻子扇风，他捂嘴闻了一口', 'She fans the air; he checks his breath'], ['早上还是有味', 'Still smells in the morning']],
+  [['大特写', 'Extreme close-up'], ['手指扒开下唇，牙是黄的', 'A finger pulls his lip down: yellow teeth'], ['牙也没白', 'Not any whiter either']],
+  [['全景', 'Wide'], ['她一脚踩上浴缸，指着地上的牙膏，再指他', 'One foot on the tub, she points at the tubes, then at him'], ['是它不行还是你不行', 'Is it them, or is it you']],
+  [['俯拍', 'Overhead'], ['他扯着浴帘摔进水里，水花四溅', 'He pulls the curtain down with him into the water'], ['', '']],
+]
+function seedReading(tableId: string, rows: readonly ShotTableFactRow[], { to, lost }: NonNullable<RemadeLabScene['reading']>, say: (words: Words) => string): void {
+  registerDeconstructionRun(tableId, 'lab')
+  noteDeconstructionReading(tableId, 'lab', { cut: rows.map((row) => ({ index: row.order, startSeconds: row.startSeconds, endSeconds: row.endSeconds })) })
+  for (const row of rows.slice(0, to)) {
+    const [size, visual] = READ_SO_FAR[(row.order - 1) % READ_SO_FAR.length]!
+    const failed = row.order === lost
+    noteDeconstructionReading(tableId, 'lab', { shot: {
+      index: row.order, startSeconds: row.startSeconds, endSeconds: row.endSeconds, durationSeconds: row.durationSeconds, sourceFrameUrl: '',
+      shotSize: failed ? '' : say(size), visual: failed ? '' : say(visual), mood: '', onScreenText: '', dialogue: '', carriedOver: false, imagePrompt: '', motionPrompt: '', custom: {},
+      ...(failed ? { visionFailed: true, failureReason: '429 Too Many Requests' } : {}),
+    } })
+  }
+  if (to >= READ_SO_FAR.length) noteDeconstructionReading(tableId, 'lab', { lines: rows.map((row) => ({ index: row.order, text: say(READ_SO_FAR[(row.order - 1) % READ_SO_FAR.length]![2]) })) })
+}
+
 const SEEDANCE = 'doubao-seedance-2.0'
 
 /** 只替价目主人回数（同一个取数口）：拍一秒、画一张、读一镜各多少美元，1 积分 = 0.1 美元。 */
@@ -95,7 +127,12 @@ export function installRemadePrices(): void {
   // 真目录里 APIMart 的 Seedance 2.0 是一行、三档（标准 / Fast / Mini）：四档的名字和价钱从这一行认出来。
   const catalog = (window as unknown as { nomiDesktop: { modelCatalog: { listModels: (params?: { kind?: string }) => Array<Record<string, unknown>> } } }).nomiDesktop.modelCatalog
   const rows = catalog.listModels
-  catalog.listModels = (params) => [...rows(params), ...(params?.kind && params.kind !== 'video' ? [] : [{ ...rows({ kind: 'video' })[0], modelKey: SEEDANCE, modelAlias: undefined, labelZh: 'Seedance 2.0', meta: { archetypeId: 'seedance-2-apimart' } }])]
+  const seedance = { ...rows({ kind: 'video' })[0], modelKey: SEEDANCE, modelAlias: undefined, labelZh: 'Seedance 2.0', meta: { archetypeId: 'seedance-2-apimart' } }
+  catalog.listModels = (params) => [...rows(params), ...(params?.kind && params.kind !== 'video' ? [] : [seedance])]
+  // 离线目录先种了一份选项缓存：同一行也种进去，花钱条和大卡上的型号名才认得出来。
+  const options = toCatalogModelOptions([...rows({ kind: 'video' }), seedance] as unknown as ModelCatalogModelDto[])
+  seedModelCatalogForTests({ ok: true, counts: { vendors: 1, enabledVendors: 1, models: 3, enabledModels: 3, mappings: 0, enabledMappings: 0, enabledApiKeys: 1 }, byKind: [], issues: [] },
+    (['text_to_video', 'image_to_video'] as const).map((requiredMode) => ({ kind: 'video', requiredMode, options })))
   const vendorPricePreview = async ({ request, vendorKey }: VendorPriceRequest): Promise<VendorPricePreview | null> => {
     const extras = request.extras ?? {}
     const variant = String((extras.archetype as { variantId?: unknown } | undefined)?.variantId ?? 'fast')
@@ -107,14 +144,16 @@ export function installRemadePrices(): void {
   ;(window as unknown as { nomiDesktop: Record<string, unknown> }).nomiDesktop.onboarding = { vendorPricePreview }
 }
 
-export function seedRemade({ locale = 'zh-CN', width = 718, height = 694, stage = 'script', painted = stage !== 'script', dropped, bare, unread, retaken, shots = NEW_SHOTS.length, silent, far }: RemadeLabScene): void {
+export function seedRemade({ locale = 'zh-CN', width = 718, height = 694, stage = 'script', painted = stage !== 'script', dropped, bare, unread, retaken, shots = NEW_SHOTS.length, silent, far, reading }: RemadeLabScene): void {
   const say = (words: Words): string => words[locale === 'en' ? 1 : 0]
   const table = createDeconstructionShotTable('film', locale === 'en' ? 'Client film' : '客户给的片子')
   table.updatedAt = '2026-12-27T00:00:00.000Z'
   table.view.density = far ? 'card' : 'full'
-  table.source.status = 'ready'
+  table.source.status = reading ? 'running' : 'ready'
   table.source.visionModel = { vendorKey: 'apimart', modelKey: 'gemini-3.8-flash' }
-  table.rows = filmRows(locale, unread)
+  resetDeconstructionRuns()
+  table.rows = reading ? [] : filmRows(locale, unread)
+  if (reading) seedReading('table-specimen', filmRows(locale), reading, say)
   const tableMeta = { shotTable: shotTableDocumentSchema.parse(table) }
 
   const person = (id: Who, url: string): GenerationCanvasNode => ({
@@ -129,7 +168,7 @@ export function seedRemade({ locale = 'zh-CN', width = 718, height = 694, stage 
     ? `${shot.look[1]}. ${shot.says.map(([who, , words]) => `${NAMES[who][1]} says: “${words}”`).join(' ')}`
     : `${shot.look[0]}。${shot.says.map(([who, words]) => `${NAMES[who][0]}说：「${words}」`).join('')}`
   const film = (n: number): GenerationNodeResult => ({ settledCredits: 0.73, id: `shot-${n}-r`, type: 'video', url: '/fixtures/node-label-video.mp4', thumbnailUrl: shotArt(n, '9:16', ['#c9d6dc|#93a9b8', '#3d4f5c|#c7a46a', '#a8b9a0|#5d7a63', '#e7c9a1|#c47e5a'][n % 4]!), createdAt: n })
-  const nodes = Array.from({ length: shots }, (_, i): GenerationCanvasNode => {
+  const nodes = Array.from({ length: reading ? 0 : shots }, (_, i): GenerationCanvasNode => {
     const shot = NEW_SHOTS[i % NEW_SHOTS.length]!
     const n = i + 1
     const shooting = stage === 'making' && n !== FIRST ? MAKING[i] : undefined
@@ -189,7 +228,7 @@ export function RemadeStage({ scene }: { scene: RemadeLabScene }): JSX.Element {
     const tick = (): void => {
       if (!live) return
       frames += 1
-      const settled = scene.far || root.current?.querySelector('[data-testid="remade-cost"] strong')
+      const settled = scene.far || scene.reading || root.current?.querySelector('[data-testid="remade-cost"] strong')
       const target = settled && !clicked ? root.current?.querySelector<HTMLElement>(scene.click!) : null
       if (target) {
         clicked = true

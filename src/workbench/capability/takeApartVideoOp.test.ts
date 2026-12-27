@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { DeconstructionProgress } from '../../../electron/shared/canvas/shotTable'
 import { abandonPendingCanvasWrite } from '../generationCanvas/events/canvasWriteBoundary'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import type { ProjectExecutionContext } from '../project/projectCanvasReadSurface'
 import { takeApartVideoOp } from './takeApartVideoOp'
 
-type Progress = { requestId: string; projectId: string; phase: number; detail?: string; nextShot?: number }
 const bridge = { deconstruct: vi.fn(), cancelDeconstruct: vi.fn(async () => undefined), onDeconstructionProgress: vi.fn() }
 vi.mock('../ai/resolveUsableAssistantModelPref', () => ({ resolveUsableAssistantModelPref: async () => undefined }))
 
@@ -21,13 +21,13 @@ const evidence = { shots: [shot, { ...shot, index: 2, startSeconds: 2, endSecond
 let film = ''
 let finish: (value: unknown) => void = () => undefined
 let fail: (error: Error) => void = () => undefined
-let report: (event: Progress) => void = () => undefined
+let report: (event: DeconstructionProgress) => void = () => undefined
 
 beforeEach(() => {
   abandonPendingCanvasWrite()
   vi.clearAllMocks()
   vi.stubGlobal('window', { nomiDesktop: { video: bridge } })
-  bridge.onDeconstructionProgress.mockImplementation((listener: (event: Progress) => void) => { report = listener; return () => undefined })
+  bridge.onDeconstructionProgress.mockImplementation((listener: (event: DeconstructionProgress) => void) => { report = listener; return () => undefined })
   bridge.deconstruct.mockImplementation(() => new Promise((resolve, reject) => { finish = resolve; fail = reject }))
   useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [], edges: [], groups: [], selectedNodeIds: [] })
   const node = useGenerationCanvasStore.getState().addNode({ kind: 'video', title: 'Film', position: { x: 0, y: 0 }, meta: {} })
@@ -47,7 +47,9 @@ it('走的是「拆成镜头表」那一条路：一条片子一张表、一次�
 
   // 拆到一半又叫一次：不另起，也不另建一张表。
   expect(ask('start')).toMatchObject({ status: 'running' })
-  report({ requestId, projectId, phase: 1, detail: '读到第 1 镜，共 2 镜', nextShot: 2 })
+  report({ requestId, projectId, reading: { cut: [{ index: 1, startSeconds: 0, endSeconds: 2 }, { index: 2, startSeconds: 2, endSeconds: 4 }] } })
+  report({ requestId, projectId, reading: { shot } })
+  report({ requestId, projectId, phase: 1, detail: '读到第 1 镜，共 2 镜' })
   await vi.waitFor(() => expect(ask('look')).toMatchObject({ status: 'running', phase: 1, detail: '读到第 1 镜，共 2 镜', nextShot: 2 }))
   finish(evidence)
   await vi.waitFor(() => expect(ask('look')).toMatchObject({ status: 'ready', shots: 2, unreadShots: 1 }))

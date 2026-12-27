@@ -9,6 +9,7 @@ import { frameTone, usePointerModel, type PointerModel } from '../../../ai/point
 import { useGenerationQueueStore } from '../../runner/generationQueueStore'
 import { GenerationWaitingSurface } from '../GenerationWaitingSurface'
 import { FOCUS_GENERATION_NODE_EVENT } from '../nodeSizing'
+import { FilmFrame } from './FilmFrame'
 import { LoopingClip, PlayMark } from './LoopingClip'
 import { ReshootMenu } from './ReshootMenu'
 import type { NamedReference, RemadeShot } from './remadeShots'
@@ -70,7 +71,6 @@ function useStanding(shot: RemadeShot, face: PointerModel['face'], status: strin
   return null
 }
 
-const FILM_FRAME = { small: { thumbWidth: 64, thumbHeight: 36 }, large: { thumbWidth: 216, thumbHeight: 122 }, narrow: { thumbWidth: 150, thumbHeight: 84 } } as const
 const NEW_FRAME = { small: { thumbWidth: 64, thumbHeight: 50 }, large: { thumbWidth: 216, thumbHeight: 210 } } as const
 
 export type RemadeRowProps = Readonly<{
@@ -113,18 +113,12 @@ export const RemadeRow = React.memo(function RemadeRow({ shot, film, open, frame
   const spoken = (joiner: string): ReactNode => wording.before ? <Changed parts={markChange(linesOf(wording.before.lines, joiner), linesOf(wording.now.lines, joiner))} /> : linesOf(wording.now.lines, joiner)
   const look = wording.before ? <Changed parts={markChange(wording.before.look, wording.now.look)} /> : wording.now.look
 
-  const filmFrame = frameInRow(expanded ? FILM_FRAME.large : FILM_FRAME.small, film?.aspect)
-  const filmFrameNarrow = expanded ? frameInRow(FILM_FRAME.narrow, film?.aspect) : filmFrame
   const newFrame = frameInRow(expanded ? NEW_FRAME.large : NEW_FRAME.small, model.aspect)
   const from = t('shotTable.remade.from', { count: shot.source.length, shots: shotRuns(shot.source).map((run) => run.from === run.to ? run.from : `${run.from}–${run.to}`).join(t('shotTable.remade.listJoiner')) })
   const seconds = shot.duration === undefined ? null : Math.round(shot.duration * 10) / 10
 
   const original = <div className={cn('flex min-w-0 px-2', expanded ? 'flex-col items-start justify-center gap-2' : 'items-center gap-2.5')}>
-    {first && <span className="relative grid h-[var(--film-h)] w-[var(--film-w)] shrink-0 overflow-hidden rounded-nomi-sm bg-nomi-ink-10 [@container_(max-width:699px)]:h-[var(--film-hn)] [@container_(max-width:699px)]:w-[var(--film-wn)]"
-      style={{ '--film-w': `${filmFrame.width}px`, '--film-h': `${filmFrame.height}px`, '--film-wn': `${filmFrameNarrow.width}px`, '--film-hn': `${filmFrameNarrow.height}px` } as React.CSSProperties}>
-      {first.thumbnail && <img src={first.thumbnail} alt="" className="absolute inset-0 size-full object-cover" />}
-      {playing && film && range ? <LoopingClip url={film.url} range={range} /> : <PlayMark large={expanded} onPicture={Boolean(first.thumbnail)} />}
-    </span>}
+    {first && <FilmFrame film={film} range={range} thumbnail={first.thumbnail} playing={playing} large={expanded} />}
     <span className="flex min-w-0 max-w-full flex-col gap-px">
       <span className="whitespace-nowrap text-caption leading-4 tabular-nums text-nomi-ink-60">{first ? [from, range && t('shotTable.timeRange', range)].filter(Boolean).join(' · ') : t('shotTable.remade.added')}</span>
       {first && <span className={cn('text-body-sm leading-[18px]', expanded ? 'line-clamp-4' : 'line-clamp-2', unread ? 'text-nomi-danger-ink' : 'text-nomi-ink-80')} title={unread?.failureReason}>

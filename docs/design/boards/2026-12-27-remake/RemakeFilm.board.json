@@ -22,6 +22,7 @@
   "components": [
     "src/workbench/generationCanvas/nodes/shotTable/RemadeTable.tsx",
     "src/workbench/generationCanvas/nodes/shotTable/RemadeRow.tsx",
+    "src/workbench/generationCanvas/nodes/shotTable/ReadingTable.tsx",
     "src/workbench/generationCanvas/nodes/shotTable/ReshootMenu.tsx",
     "src/workbench/ai/pointer/RemakeFilmCards.tsx"
   ],
@@ -53,6 +54,14 @@
   ],
   "appearsInExcluded": [],
   "boundarySheet": [
+    {
+      "where": "边读边填 · 最多镜",
+      "max": "一条片子最多切 121 镜，最多 6 镜同时在读",
+      "source": "electron/video/detectShotCuts.ts（最多切点）、electron/video/deconstructVideo.ts（并发）",
+      "layout": "切出来几镜就摆几行，表自己滚到正在读的那一行；只有头一镜没读回来的转圈",
+      "board": "RemakeFilm",
+      "element": "remake.reading"
+    },
     {
       "where": "拆解表 · 最多镜",
       "max": "原片最多 121 镜，新片按同样多算",
@@ -358,17 +367,17 @@
         "zh-en",
         "dark"
       ],
-      "component": "src/workbench/generationCanvas/nodes/shotTable/ShotTableNode.tsx",
-      "status": "in-progress",
+      "component": "src/workbench/generationCanvas/nodes/shotTable/ReadingTable.tsx",
+      "status": "implemented",
       "anchor": "未定",
       "assertions": [
-        "读一镜填一镜，不等整条读完"
+        "读一镜填一镜，不等整条读完",
+        "整份读完后以表为准；停了、断了不留半张"
       ],
       "userDecision": {
         "quote": "没啥问题",
         "date": "2026-12-27"
-      },
-      "owner": "同一条分支：等「点头绑住那一次请求」那份进主干后补"
+      }
     }
   ]
 }

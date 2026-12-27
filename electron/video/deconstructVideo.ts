@@ -21,6 +21,7 @@ import {
   buildShotBoundaries,
   sampleSecondsForShot,
   type ShotBoundary,
+  type ShotDialogue,
 } from "./shotTimeline";
 import { shotReadingCache } from "./shotReadingCache";
 import {
@@ -31,7 +32,7 @@ import {
 } from "./understanding";
 export { resolveTranscribeLeg, type TranscribeLegResolution } from "./understanding";
 import { quantizeShotSeconds } from "../shared/canvas/shotTime";
-import type { ShotCutCoverage } from "../shared/canvas/shotTable";
+import type { DeconstructionReading, DeconstructionShot, ShotCutCoverage } from "../shared/canvas/shotTable";
 import { firstString, isJsonRecord, parseLooseJsonObject, trim } from "../jsonUtils";
 // main 上 chooseTextModel/resolveTextBrainKeys 已从 agentChatV2 抽到 textBrainResolver（1040 commit 间的重构）；
 // 旧分支从 agentChatV2 import 已失效，port 时改指真源（docs/ARCHITECTURE-NOW 的「文本大脑」判据同一处）。
@@ -48,29 +49,6 @@ import { logError, logInfo } from "../logging/logger";
 export type DeconstructColumn = {
   name: string;
   hint?: string;
-};
-
-export type DeconstructShot = {
-  index: number;
-  startSeconds: number;
-  endSeconds: number;
-  durationSeconds: number;
-  /** 原片帧（该镜中点那张）：**只读对照**，默认不喂给模型。见 plan §1.2。 */
-  sourceFrameUrl: string;
-  shotSize: string;
-  mood: string;
-  visual: string;
-  onScreenText: string;
-  dialogue: string;
-  /** 上一镜的话说到了这一镜 → UI 标「承接上镜」，别让用户以为漏词了。 */
-  carriedOver: boolean;
-  imagePrompt: string;
-  motionPrompt: string;
-  custom: Record<string, string>;
-  /** 这一镜的画面分析没成功（其余字段仍可用，比如对白）。诚实标出来，不假装拆成功。 */
-  visionFailed?: boolean;
-  /** 这一镜为什么没读出来（供应商原话/抽帧失败）。空着的格子背后总有一句能说的话。 */
-  failureReason?: string;
 };
 
 export type DeconstructVideoPayload = {
@@ -144,7 +122,9 @@ export type DeconstructVideoOptions = {
    * `detail` 是阶段内部那句更细的话（本地转写的下载/分段进度）。
    * 只有会长时间停在一个阶段的路才会给它，云端那两条不给——**不按 vendor 分支**，谁报谁给。
    */
-  onPhase?: (phase: 0 | 1 | 2, detail?: string, nextShot?: number) => void;
+  onPhase?: (phase: 0 | 1 | 2, detail?: string) => void;
+  /** 边读边报：切出来哪几镜、哪一镜读到了什么、台词听完了。只给正在看的人看，结果以回来的整份为准。 */
+  onReading?: (reading: DeconstructionReading) => void;
   authorizeSpend: DeconstructAuthorizeSpend;
   /**
    * 这次拆解的停止信号。**必填**，理由同 authorizeSpend：新调用方漏传在编译期就红，而不是写出一条停不下来的拆解。
@@ -155,7 +135,7 @@ export type DeconstructVideoOptions = {
 };
 
 export type DeconstructVideoResult = {
-  shots: DeconstructShot[];
+  shots: DeconstructionShot[];
   durationSeconds: number;
   hasAudio: boolean;
   /**
@@ -319,7 +299,8 @@ export async function deconstructVideo(payload: DeconstructVideoPayload, options
 async function runDeconstruction(payload: DeconstructVideoPayload, options: DeconstructVideoOptions, receipt: CancelReceipt): Promise<DeconstructVideoResult> {
   const { signal } = options;
   // 取消之后不再报进度：表已经是「已取消」，迟到的阶段不该把它演回「进行中」。
-  const onPhase: NonNullable<DeconstructVideoOptions["onPhase"]> = (phase, detail, nextShot) => { if (!signal.aborted) options.onPhase?.(phase, detail, nextShot); };
+  const onPhase: NonNullable<DeconstructVideoOptions["onPhase"]> = (phase, detail) => { if (!signal.aborted) options.onPhase?.(phase, detail); };
+  const onReading: NonNullable<DeconstructVideoOptions["onReading"]> = (reading) => { if (!signal.aborted) options.onReading?.(reading); };
   stopIfCancelled(signal);
   onPhase(0);
   const { videoUrl, projectId } = payload;
@@ -439,17 +420,47 @@ async function runDeconstruction(payload: DeconstructVideoPayload, options: Deco
 
   // 读到第几镜说在前头：一条 60 镜的片子要读好几分钟，只写「在读画面」跟卡住了没两样。
   let readShots = 0;
-  const readOne = (): void => {
+  const readOne = (read: AnalyzedShot): void => {
     readShots += 1;
-    onPhase(1, desktopT("deconstruct.progressShots", { done: String(readShots), total: String(targets.length) }), readShots < targets.length ? readShots + 1 : undefined);
+    // 整件事没被授权（闸拒了）不是这一镜没读出来，不拿去说。
+    if (!gateFailure) onReading({ shot: shotOf(read) });
+    onPhase(1, desktopT("deconstruct.progressShots", { done: String(readShots), total: String(targets.length) }));
   };
   onPhase(1);
+  onReading({ cut: targets.map(({ index, startSeconds, endSeconds }) => ({ index, startSeconds, endSeconds })) });
+  void audioPromise.then(({ dialogues }) => onReading({ lines: dialogues.map(({ shotIndex, text }) => ({ index: shotIndex, text })) }));
   // 闸在半路拒了（令牌过期 / 预算被别处吃光）= 整件事没被授权，不是某一格空白。
   // 记下来、停掉后续镜头，收尾时整体抛出——绝不摊进每一格变成满屏「没读出」。
   let gateFailure: string | null = null;
+  const shotOf = ({ shot, frameUrls, parsed, failureReason }: AnalyzedShot, line?: ShotDialogue): DeconstructionShot => {
+    const said = (key: string): string => (parsed ? firstString(parsed[key]) : "");
+    return {
+      index: shot.index,
+      startSeconds: shot.startSeconds,
+      endSeconds: shot.endSeconds,
+      // 时长是派生量，不是第二份真相：两端都已落在格子上，减法的浮点尾数（1.5 - 0.7）再吸一次。
+      durationSeconds: quantizeShotSeconds(shot.endSeconds - shot.startSeconds),
+      sourceFrameUrl: frameUrls.length ? frameUrls[Math.floor(frameUrls.length / 2)] : "",
+      shotSize: said("shotSize"),
+      mood: said("mood"),
+      visual: said("visual"),
+      onScreenText: said("onScreenText"),
+      dialogue: line?.text || "",
+      carriedOver: Boolean(line?.carriedOver),
+      imagePrompt: said("imagePrompt"),
+      motionPrompt: said("motionPrompt"),
+      custom: Object.fromEntries(columns.map(({ name }) => [trim(name), said(trim(name))])),
+      ...(parsed ? {} : { visionFailed: true }),
+      ...(!parsed && failureReason ? { failureReason } : {}),
+    };
+  };
   const concurrency = Math.floor(Math.max(1, Math.min(payload.concurrency ?? DECONSTRUCT_CONCURRENCY, targets.length)));
   const limit = pLimit(concurrency);
-  const analyzed = await Promise.all(targets.map((shot) => limit(() => analyzeShot(shot).finally(readOne))));
+  const analyzed = await Promise.all(targets.map((shot) => limit(async () => {
+    const read = await analyzeShot(shot);
+    readOne(read);
+    return read;
+  })));
   async function analyzeShot(shot: ShotBoundary): Promise<AnalyzedShot> {
     const empty: AnalyzedShot = { shot, frameUrls: [], parsed: null };
     // 闸拒了，或已取消：后面的镜不再起跑。取消不留原因——它不是这一镜读图失败（结果整份作废）。
@@ -512,34 +523,9 @@ async function runDeconstruction(payload: DeconstructVideoPayload, options: Deco
   const dialogueByIndex = new Map(dialogues.map((d) => [d.shotIndex, d]));
   const failedShotIndexes: number[] = [];
 
-  const shots: DeconstructShot[] = analyzed.map(({ shot, frameUrls, parsed, failureReason }) => {
-    const line = dialogueByIndex.get(shot.index);
-    const midFrame = frameUrls.length ? frameUrls[Math.floor(frameUrls.length / 2)] : "";
-    if (!parsed) failedShotIndexes.push(shot.index);
-    const custom: Record<string, string> = {};
-    for (const column of columns) {
-      const key = trim(column.name);
-      custom[key] = parsed ? firstString(parsed[key]) : "";
-    }
-    return {
-      index: shot.index,
-      startSeconds: shot.startSeconds,
-      endSeconds: shot.endSeconds,
-      // 时长是派生量，不是第二份真相：两端都已落在格子上，减法的浮点尾数（1.5 - 0.7）再吸一次。
-      durationSeconds: quantizeShotSeconds(shot.endSeconds - shot.startSeconds),
-      sourceFrameUrl: midFrame,
-      shotSize: parsed ? firstString(parsed.shotSize) : "",
-      mood: parsed ? firstString(parsed.mood) : "",
-      visual: parsed ? firstString(parsed.visual) : "",
-      onScreenText: parsed ? firstString(parsed.onScreenText) : "",
-      dialogue: line?.text || "",
-      carriedOver: Boolean(line?.carriedOver),
-      imagePrompt: parsed ? firstString(parsed.imagePrompt) : "",
-      motionPrompt: parsed ? firstString(parsed.motionPrompt) : "",
-      custom,
-      ...(parsed ? {} : { visionFailed: true }),
-      ...(!parsed && failureReason ? { failureReason } : {}),
-    };
+  const shots = analyzed.map((read) => {
+    if (!read.parsed) failedShotIndexes.push(read.shot.index);
+    return shotOf(read, dialogueByIndex.get(read.shot.index));
   });
 
   // 片长跟镜头区间落在同一个格子上：否则「最后一镜的 endSeconds」和「整片时长」会差出一条尾数，

@@ -4,6 +4,9 @@ import { RemadeStage, type RemadeLabScene } from '../RemadeStage'
 const SOURCE = 'docs/plan/2026-09-10-left-sidebar-and-shot-table-node.md'
 const REMADE = 'docs/engineering/direction-checks/2026-12-27-remake-from-a-film.md'
 const SCENES = {
+  reading: { reading: { to: 8 } },
+  readingLost: { reading: { to: 7, lost: 6 } },
+  readingNarrowDarkEn: { locale: 'en', width: 560, height: 600, reading: { to: 8, lost: 6 } },
   script: {},
   gone: { click: '[data-testid="remade-gist"]' },
   dropped: { dropped: 4, painted: true },
@@ -36,6 +39,28 @@ export const SHOT_TABLE_STATES: readonly LabState[] = [
     source: SOURCE,
     coverage: 'shell',
     render: () => <ShotTableStage deconstructing />,
+  },
+  {
+    id: 'shot-table-reading',
+    name: '拆解表 · 边读边填',
+    source: REMADE,
+    coverage: 'shell',
+    render: () => <RemadeStage scene={SCENES.reading} />,
+  },
+  {
+    id: 'shot-table-reading-lost',
+    name: '拆解表 · 边读边填，一镜没读出来',
+    source: REMADE,
+    coverage: 'shell',
+    render: () => <RemadeStage scene={SCENES.readingLost} />,
+  },
+  {
+    id: 'shot-table-reading-narrow-dark-en',
+    name: '拆解表 · 边读边填，最窄（英文深色）',
+    source: REMADE,
+    coverage: 'shell',
+    scheme: 'dark',
+    render: () => <RemadeStage scene={SCENES.readingNarrowDarkEn} />,
   },
   {
     id: 'shot-table-remade-script',

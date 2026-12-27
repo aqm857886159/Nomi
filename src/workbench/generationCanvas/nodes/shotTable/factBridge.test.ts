@@ -2,9 +2,10 @@ import { ownPendingCanvasWrite, abandonPendingCanvasWrite } from '../../events/c
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useGenerationCanvasStore } from '../../store/generationCanvasStore'
 import { readShotTable } from '../../../../../electron/shared/canvas/shotTable'
-import { deconstructToShotTable, ensureDeconstructionShotTable, retryShot } from './factBridge'
+import { deconstructionReading } from './deconstructionLifecycle'
+import { cancelDeconstruction, deconstructToShotTable, ensureDeconstructionShotTable, retryShot } from './factBridge'
 
-const bridge = vi.hoisted(() => ({ deconstruct: vi.fn(), onDeconstructionProgress: vi.fn(() => vi.fn()) }))
+const bridge = vi.hoisted(() => ({ deconstruct: vi.fn(), cancelDeconstruct: vi.fn(async () => ({ ok: true })), onDeconstructionProgress: vi.fn((_listener: (event: unknown) => void) => vi.fn()) }))
 vi.mock('../../../../desktop/bridge', () => ({ getDesktopBridge: () => ({ video: bridge }) }))
 
 const project = vi.hoisted(() => ({ controller: new AbortController() }))
@@ -162,4 +163,56 @@ it('never writes a late engine result after the originating project was replaced
   bridge.deconstruct.mockImplementation(async () => { project.controller.abort(); project.controller = new AbortController(); return evidence })
   await deconstructToShotTable(sourceId, originProject())
   expect(readShotTable(useGenerationCanvasStore.getState().nodes.find(node => node.id === id)?.meta)?.source).toMatchObject({ status: 'interrupted' })
+})
+
+/** 起一次两镜的拆解，停在读画面那里：`say` = 主进程这时报的，`finish` = 整份读完了。 */
+async function readingTwoShots() {
+  const sourceId = source()
+  const id = ensureDeconstructionShotTable(sourceId)!
+  let finish!: (result: unknown) => void
+  bridge.deconstruct.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve }))
+  const done = deconstructToShotTable(sourceId, originProject())
+  await vi.waitFor(() => expect(bridge.deconstruct).toHaveBeenCalledTimes(1))
+  const { requestId, projectId } = bridge.deconstruct.mock.calls[0]![0] as { requestId: string; projectId: string }
+  const listener = bridge.onDeconstructionProgress.mock.lastCall![0]
+  const say = (reading: unknown): void => listener({ requestId, projectId, reading })
+  say({ cut: [{ index: 1, startSeconds: 0, endSeconds: 2 }, { index: 2, startSeconds: 2, endSeconds: 4 }] })
+  return { id, done, say, finish }
+}
+const lost = { ...evidence.shots[0], index: 2, startSeconds: 2, endSeconds: 4, visual: '', visionFailed: true, failureReason: 'no answer' }
+const rowsOf = (id: string) => readShotTable(useGenerationCanvasStore.getState().nodes.find(node => node.id === id)?.meta)?.rows ?? []
+
+it('读完一镜就看得见一镜，整份回来后以表为准，读着的那份收掉', async () => {
+  const { id, done, say, finish } = await readingTwoShots()
+  expect(deconstructionReading(id)?.map((shot) => shot.read)).toEqual([undefined, undefined])
+  say({ shot: evidence.shots[0] })
+  say({ lines: [{ index: 1, text: 'hello' }] })
+  expect(deconstructionReading(id)).toMatchObject([{ index: 1, read: { visual: 'Door opens' }, words: 'hello' }, { index: 2, words: '' }])
+  expect(rowsOf(id)).toEqual([])
+  finish({ ...evidence, shots: [evidence.shots[0], lost], failedShotIndexes: [2] })
+  await done
+  expect(rowsOf(id).map((row) => row.visionFailed)).toEqual([false, true])
+  expect(deconstructionReading(id)).toBeUndefined()
+})
+
+it('还在拆就重读了没读出来的那一镜：读回来的那份跟着整份一起落进表', async () => {
+  const { id, done, say, finish } = await readingTwoShots()
+  say({ shot: lost })
+  bridge.deconstruct.mockResolvedValueOnce({ ...evidence, shots: [{ ...lost, visual: 'Read again', visionFailed: undefined }] })
+  await retryShot(id, 'fact-2', originProject())
+  expect(bridge.deconstruct).toHaveBeenLastCalledWith(expect.objectContaining({ shotIndexes: [2] }))
+  expect(deconstructionReading(id)?.[1]?.read?.visual).toBe('Read again')
+  finish({ ...evidence, shots: [evidence.shots[0], lost], failedShotIndexes: [2] })
+  await done
+  expect(rowsOf(id).map((row) => [row.visionFailed, row.cells.visual])).toEqual([[false, 'Door opens'], [false, 'Read again']])
+})
+
+it('停了以后不再填', async () => {
+  const { id, done, say, finish } = await readingTwoShots()
+  cancelDeconstruction(id)
+  finish(null)
+  await done
+  say({ shot: evidence.shots[0] })
+  expect(deconstructionReading(id)).toBeUndefined()
+  expect(rowsOf(id)).toEqual([])
 })

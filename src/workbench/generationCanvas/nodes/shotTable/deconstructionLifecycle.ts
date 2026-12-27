@@ -15,7 +15,7 @@
 // 这里把判据收成一份：**节点不自己算终态，它投影这份在飞登记**。
 // 读到 `running` 而登记里没有这个节点 → 这次拆解不可能再完成了 → `interrupted`。
 // 快照归一化、事件尾巴重放、外部图应用三条读路径共用这同一个函数，不各写一遍。
-import type { DeconstructionShotTableDocument } from '../../../../../electron/shared/canvas/shotTable'
+import type { DeconstructionReading, DeconstructionShot, DeconstructionShotTableDocument } from '../../../../../electron/shared/canvas/shotTable'
 import { readShotTable } from '../../../../../electron/shared/canvas/shotTable'
 
 type DeconstructionStatus = DeconstructionShotTableDocument['source']['status']
@@ -42,7 +42,10 @@ export function canRestartDeconstruction(status: DeconstructionStatus): boolean 
  * 模块级单例是故意的——它要和「这个渲染进程还活着」同寿命：进程没了，登记自然全空，
  * 下次读回来的每一张 `running` 表都会被判为中断。这正是我们要的语义。
  */
-const liveRuns = new Map<string, { requestId: string; cancelled: boolean; nextShot?: number }>()
+const liveRuns = new Map<string, { requestId: string; cancelled: boolean; reading?: readonly ShotBeingRead[] }>()
+
+/** 边读边画的一镜：`read` 有了 = 读完了（没读出来也算，带原因）；`words` 有了 = 台词听完了（没人说话是空串）。 */
+export type ShotBeingRead = Readonly<{ index: number; startSeconds: number; endSeconds: number; read?: DeconstructionShot; words?: string }>
 
 export function registerDeconstructionRun(tableNodeId: string, requestId: string): void {
   liveRuns.set(tableNodeId, { requestId, cancelled: false })
@@ -50,21 +53,54 @@ export function registerDeconstructionRun(tableNodeId: string, requestId: string
 
 /** 只有当前这次调用能注销自己——迟到的那次不许把后来者的在飞登记抹掉。 */
 export function releaseDeconstructionRun(tableNodeId: string, requestId: string): void {
-  if (liveRuns.get(tableNodeId)?.requestId === requestId) liveRuns.delete(tableNodeId)
+  if (liveRuns.get(tableNodeId)?.requestId !== requestId) return
+  liveRuns.delete(tableNodeId)
+  readingWatchers.forEach((watcher) => watcher())
 }
 
 export function isDeconstructionRunLive(tableNodeId: string): boolean {
   return liveRuns.has(tableNodeId)
 }
 
-/** 现在停下的话，接着来是从第几镜读起。只在读画面时有；不落盘，断没断、断在哪由这次调用活着的时候说。 */
-export function noteDeconstructionNextShot(tableNodeId: string, requestId: string, nextShot: number | undefined): void {
-  const run = liveRuns.get(tableNodeId)
-  if (run?.requestId === requestId) run.nextShot = nextShot
+const readingWatchers = new Set<() => void>()
+
+export function watchDeconstructionReading(watcher: () => void): () => void {
+  readingWatchers.add(watcher)
+  return () => { readingWatchers.delete(watcher) }
 }
 
+/** 这张表现在读到哪了，一镜一行。不落盘：断没断、断在哪，由这次调用活着的时候说；整份结果回来后以表为准。 */
+export function deconstructionReading(tableNodeId: string): readonly ShotBeingRead[] | undefined {
+  return liveRuns.get(tableNodeId)?.reading
+}
+
+function setReading(tableNodeId: string, update: (shots: readonly ShotBeingRead[]) => readonly ShotBeingRead[]): void {
+  const run = liveRuns.get(tableNodeId)
+  if (!run) return
+  run.reading = update(run.reading ?? [])
+  readingWatchers.forEach((watcher) => watcher())
+}
+
+export function noteDeconstructionReading(tableNodeId: string, requestId: string, reading: DeconstructionReading): void {
+  if (liveRuns.get(tableNodeId)?.requestId !== requestId) return
+  setReading(tableNodeId, (shots) => {
+    if ('cut' in reading) return reading.cut
+    if ('shot' in reading) return shots.map((shot) => shot.index === reading.shot.index ? { ...shot, read: reading.shot } : shot)
+    const words = new Map(reading.lines.map((line) => [line.index, line.text]))
+    return shots.map((shot) => ({ ...shot, words: words.get(shot.index) ?? '' }))
+  })
+}
+
+/** 还没拆完就点了「重读这一镜」：这一行先回到没读的样子，读回来（或又没读出来）再填上。已经拆完了就不归这里管，返回 false。 */
+export function noteShotReread(tableNodeId: string, index: number, read: DeconstructionShot | undefined): boolean {
+  if (!deconstructionReading(tableNodeId)?.some((shot) => shot.index === index)) return false
+  setReading(tableNodeId, (shots) => shots.map((shot) => shot.index === index ? { ...shot, read } : shot))
+  return true
+}
+
+/** 现在停下的话，接着来是从第几镜读起：头一镜还没读回来（或没读出来）的。只在读画面时有。 */
 export function deconstructionNextShot(tableNodeId: string): number | undefined {
-  return liveRuns.get(tableNodeId)?.nextShot
+  return deconstructionReading(tableNodeId)?.find((shot) => !shot.read || shot.read.visionFailed)?.index
 }
 
 /**

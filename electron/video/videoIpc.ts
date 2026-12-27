@@ -10,6 +10,7 @@ import { createIpcRequestRegistry } from "../ipcRequestRegistry";
 import { registerQuitDrain } from "../quitTeardown";
 import { registerVideoDepthIpc } from "./depthVideoIpc";
 import type { ProjectInteractionCapture } from "../assets/projectInteractionCapture";
+import type { DeconstructionNews } from "../shared/canvas/shotTable";
 
 /**
  * 拆解请求的入口校验（2026-10-27 拆解取消第一刀）：requestId 是取消口寻址用的，projectBinding 是这次拆解归哪个项目会话的凭据。
@@ -82,6 +83,9 @@ export function registerVideoIpc(captureInteraction: ProjectInteractionCapture):
     // 在任何 await 之前按发起动作的绑定加入窗口的项目会话：已经不是这个窗口的项目 = 已停。
     let assertCurrent: (() => void) | undefined;
     try { assertCurrent = captureInteraction(event, raw); } catch { return null; }
+    const report = (news: DeconstructionNews): void => {
+      if (!event.sender.isDestroyed()) event.sender.send("nomi:video:deconstruction-progress", { requestId, projectId: raw.projectId, ...news });
+    };
     return deconstructRequests.run(event.sender, requestId, assertCurrent, async (signal) => {
       const { deconstructVideo } = await import("./deconstructVideo");
       const { authorizeDeconstructSpend } = await import("./deconstructSpend");
@@ -90,11 +94,8 @@ export function registerVideoIpc(captureInteraction: ProjectInteractionCapture):
         // 钱的闸：切点/抽帧跑完、镜数已知之后，一次报价、一次确认、一颗令牌覆盖整批
         // （`spendConfirmGrant.ts` 是「问人 + 铸令牌」的唯一那条链，与外部 agent 生成同源）。
         authorizeSpend: (plan) => authorizeDeconstructSpend(plan),
-        onPhase: (phase, detail, nextShot) => {
-          if (!event.sender.isDestroyed()) {
-            event.sender.send("nomi:video:deconstruction-progress", { requestId, projectId: raw.projectId, phase, ...(detail ? { detail } : {}), ...(nextShot ? { nextShot } : {}) });
-          }
-        },
+        onPhase: (phase, detail) => report({ phase, ...(detail ? { detail } : {}) }),
+        onReading: (reading) => report({ reading }),
       });
     });
   });
