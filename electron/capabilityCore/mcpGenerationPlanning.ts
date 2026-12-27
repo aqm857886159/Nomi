@@ -27,7 +27,8 @@ import {
 } from "./mcpGenerationVideoResolve";
 import type { ProjectLeaseV2 } from "./projectLease";
 import { GenerationProviderCapabilityError } from "./generationRuntimeAdapter";
-import { addressPresentation, type AddressedPresentation, applyShotRevision, executeCanvasPlanPatchBatch, newDraftReceipt, normalizeStoredDraft, resolvePatchReferencesFor } from "./generationPlanPatch";
+import { addressPresentation, type AddressedPresentation } from "./generationPresentationAddress";
+import { applyShotRevision, executeCanvasPlanPatchBatch, newDraftReceipt, normalizeStoredDraft, resolvePatchReferencesFor } from "./generationPlanPatch";
 import { declaredDefaultDeviations } from "./semanticGenerationCandidate";
 import { createDraftAdmission, draftContinuationNextAction, persistCreatedDraft, type DraftNamesReceipt } from "./generationDraftAdmission";
 import { settingReceipt, type DraftStage } from "./generationAuthoredSettings";

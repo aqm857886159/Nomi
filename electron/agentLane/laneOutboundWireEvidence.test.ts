@@ -198,7 +198,7 @@ function checkSchemas(rows: WireTool[], protocol: number, enabled: boolean) {
       expect(refs.filter(ref => ref.endsWith('/' + key + '"')).length, name).toBeGreaterThan(1)
     }
   }
-  let identical = 0
+  const changed: string[] = []
   for (const tool of tools) {
     const { name } = tool
     const row = rows.find(t => t.name === name)!
@@ -222,7 +222,7 @@ function checkSchemas(rows: WireTool[], protocol: number, enabled: boolean) {
         })
       }
     }
-    if (isDeepStrictEqual(row.parameters, original)) identical++
+    if (!isDeepStrictEqual(row.parameters, original)) changed.push(name)
     // Independently pin the permitted edits, including every nested constraint in the old branch.
     const source = published.get(name)!
     const normal = protocol === 3 ? { ...source, required: source.required ?? [] } : source
@@ -232,7 +232,23 @@ function checkSchemas(rows: WireTool[], protocol: number, enabled: boolean) {
     expect(wireAccepts(rows.find(t => t.name === 'move_clips')!, { moves: [{ clipId: value, startFrame: 0 }] })).toBe(false)
     expect(wireAccepts(rows.find(t => t.name === 'update_texts')!, { items: [{ clipId: 'c', text: value }] })).toBe(false)
   }
-  expect(identical).toBe(protocol === 3 ? (enabled ? 21 : 25) : (enabled ? 28 : 36))
+  // Protocol 3 fills absent top-level required arrays. Pin the exact affected
+  // tools so one accidental change cannot cancel out another in a count.
+  const filled = protocol === 3 ? [
+    'look_at_canvas', 'read_script', 'read_timeline', 'arrange_canvas', 'stage_shot', 'start_model_setup',
+    'preview_timeline', 'look_at_media', 'read_transcript', 'generate', 'undo', 'list_models',
+  ] : []
+  const expected = new Set([...filled, ...(enabled ? Object.keys(optional) : [])])
+  expect(changed.sort()).toEqual([...expected].sort())
+
+  const generate = rows.find(row => row.name === 'generate')!
+  const card = { shotIds: ['node-1'] }
+  expect(wireAccepts(generate, card)).toBe(true)
+  expect(wireAccepts(generate, { shotIds: [' '] })).toBe(false)
+  const spec = catalog.find(t => t.name === 'generate')!
+  expect(declarationVerdict(spec, card, true)).toBe('ok')
+  expect(declarationVerdict(spec, {}, true)).toBe('custom:')
+  expect(declarationVerdict(spec, { shotIds: [] }, true)).toBe('custom:')
 }
 
 function wireAccepts(tool: WireTool, args: JsonObject): boolean {
@@ -358,6 +374,8 @@ it('captures tools/list and reconciles every frozen finding by identity', async 
     const listed = reply.result.tools
     const fields = ({ name, inputSchema, description }: Listed) => ({ name, inputSchema, description })
     expect(listed.map(fields)).toStrictEqual(MCP_TOOL_RESOLVER.list().map(fields))
+    expect(listed.find(row => row.name === 'nomi_operation_gate')!.inputSchema.required)
+      .toEqual(['leaseHandle', 'operationId', 'phase'])
     const identities = (rows: Listed[]) => rows.map(t => 'mcp/' + t.name).sort()
     const thin = identities(listed.filter(t => saidAbout({ description: t.description, schema: t.inputSchema }) < 120))
     const missing = identities(listed.filter(t => Object.keys(t.inputSchema.properties as object).length >= 10
