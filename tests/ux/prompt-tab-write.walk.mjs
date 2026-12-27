@@ -22,7 +22,6 @@ import { canvasFitView, collapseAgentPanel, switchWorkspace, leaveProjectIfOpen 
 import { stationTimeout } from './_station-budget.mjs'
 import { FIXTURE_APIMART_MODEL, FIXTURE_APIMART_VENDOR, flattenRequestText } from './agent-runtime-fixture.mjs'
 import { createRuntimeWalk, recorded } from './agent-runtime-walk-support.mjs'
-import { uiText } from './full-walk/invariants.mjs'
 
 const COMPOSER = '.generation-canvas-v2-node__composer'
 const WORDS = '[data-board="write.words"]'

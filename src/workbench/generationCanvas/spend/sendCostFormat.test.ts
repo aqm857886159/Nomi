@@ -466,6 +466,8 @@ describe('约价链：一个读取处、一处格式化、链上不发生成也�
       // 合计逐段画（A2.1 第 2 轮）：只拿段的类型和「 + 」连接符，不格式化数字。
       'src/workbench/generationCanvas/spend/SendCostAmount.tsx',
       'src/workbench/generationCanvas/spend/sendCostLowBalance.ts',
+      // 「帮写」的悬停里写的约价：只拿格式化好的那句字。
+      'src/workbench/generationCanvas/spend/useRewriteCost.ts',
       'src/workbench/generationCanvas/spend/useSendCost.ts',
     ])
     expect(users(/generationCommon\.composer\.sendCost\./)).toEqual([
@@ -480,6 +482,7 @@ describe('约价链：一个读取处、一处格式化、链上不发生成也�
       'electron/shared/contracts/vendorPricePreview.ts',
       'src/workbench/generationCanvas/spend/useNodePricePreview.ts',
       'src/workbench/generationCanvas/spend/useSendCost.ts',
+      'src/workbench/generationCanvas/spend/useRewriteCost.ts',
       'src/workbench/generationCanvas/spend/sendCostFormat.ts',
     ]
     for (const file of chain) {

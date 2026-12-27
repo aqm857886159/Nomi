@@ -53,7 +53,7 @@ export async function runRewriteModel(input: {
   try {
     await runWorkbenchTextTaskStream(
       brain.vendor,
-      rewriteTaskRequest(prompt, brain.modelKey),
+      rewriteTaskRequest(prompt, brain),
       project.binding.projectId,
       { signal: input.signal, onDelta: (delta) => { streamed += delta } },
     )

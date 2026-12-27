@@ -16,6 +16,9 @@ const rewrite = (modelKey: string, prompt = "雨夜的站台", kind = "prompt_re
   ({ vendorKey, request: { kind: kind as VendorPriceRequest["request"]["kind"], prompt, extras: { modelKey } } });
 const row = (modelKey: string) => catalog.models.find((m) => m.vendorKey === "apimart" && m.modelKey === modelKey)!;
 
+const zh = i18n.getFixedT("zh-CN", "translation");
+const en = i18n.getFixedT("en", "translation");
+
 describe("帮写、改写一次约多少", () => {
   it("字数乘目录里的单价：发出去多少现成，写回来按常量", () => {
     // Gemini 4 Neon：每百万字进 2.4、出 12 美元。5 个汉字 15 个字节，算 5 个。
@@ -25,8 +28,8 @@ describe("帮写、改写一次约多少", () => {
     if (price?.kind !== "rough" || price.unit !== "usd") throw new Error("应当是美元粗估");
     expect(price.usd).toBeCloseTo(usd, 10);
     expect(price.credits).toBeCloseTo(usd * 10, 10);
-    expect(sendCostAmountText(price, i18n.getFixedT("zh-CN"), "zh-CN", "credits")).toBe("≈0.36 积分");
-    expect(sendCostAmountText(price, i18n.getFixedT("en"), "en", "credits")).toBe("≈0.36 Credits");
+    expect(sendCostAmountText(price, zh, "zh-CN", "credits")).toBe("≈0.36 积分");
+    expect(sendCostAmountText(price, en, "en", "credits")).toBe("≈0.36 Credits");
   });
 
   it("本机真扣过费的那 8 次，哪次都不比约价贵出一成", () => {
@@ -50,10 +53,10 @@ describe("帮写、改写一次约多少", () => {
     const batch = (text: PricedItem["price"]) => sumPricesByUnit([{ vendorKey: "apimart", price: image }, { vendorKey: "apimart", price: text }]);
     const priced = batch(quoteFinalRequest(rewrite("gemini-4-neon"), catalog));
     expect(priced).toEqual(batch(null));
-    for (const locale of ["zh-CN", "en"]) for (const unit of ["credits", "cny", "usd"] as const) {
-      expect(priceTotalsText(priced, locale, unit, i18n.getFixedT(locale))).toEqual(priceTotalsText(batch(null), locale, unit, i18n.getFixedT(locale)));
+    for (const [locale, t] of [["zh-CN", zh], ["en", en]] as const) for (const unit of ["credits", "cny", "usd"] as const) {
+      expect(priceTotalsText(priced, locale, unit, t)).toEqual(priceTotalsText(batch(null), locale, unit, t));
     }
-    const text = createGenerationNode({ id: "t", kind: "text", title: "旁白", position: { x: 0, y: 0 } });
+    const text = createGenerationNode({ id: "t", kind: "text", title: "旁白" });
     expect(priceRequest(text, { nodes: [text], edges: [] } as never)).toBeNull();
   });
 });

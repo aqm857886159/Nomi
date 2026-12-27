@@ -24,7 +24,7 @@ export function useRewriteCost(prompt: string | null): string | undefined {
     return () => { active = false }
   }, [asking])
   const preview = usePricePreview(React.useMemo(() => (
-    prompt !== null && brain ? { vendorKey: brain.vendor, request: rewriteTaskRequest(prompt, brain.modelKey) } : null
+    prompt !== null && brain ? { vendorKey: brain.vendor, request: rewriteTaskRequest(prompt, brain) } : null
   ), [prompt, brain]))
   const state = sendCostState(preview, { idle: true })
   if (state.kind === 'rough') return sendCostAmountText(state.rough, t, i18n.language, unit)
