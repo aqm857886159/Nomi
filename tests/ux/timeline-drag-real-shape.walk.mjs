@@ -72,10 +72,11 @@ function buildTimeline(projectId, point = '') {
       url: `nomi-local://asset/${encodeURIComponent(projectId)}/assets/generated/shot-${index + 1}.mp4`,
     }
   })
+  const voices = point !== 'row-voice' ? [] : clips.map((clip, index) => ({ ...clip, id: `voice-${index + 1}`, type: 'audio', sourceNodeId: `voice-node-${index + 1}`, startFrame: clip.startFrame + 10, endFrame: clip.endFrame - 10, offsetEndFrame: clip.offsetEndFrame + 20 }))
   return { version: 1, fps: FPS, scale: 1.5, playheadFrame: 0, tracks: [
     { id: 'imageTrack', type: 'image', label: 'Image', clips: [] },
     { id: 'videoTrack', type: 'video', label: 'Video', clips },
-    { id: 'audioTrack', type: 'audio', label: 'Audio', clips: [] },
+    { id: 'audioTrack', type: 'audio', label: 'Audio', clips: voices },
   ], textClips: [], transitions: point === 'trans-orphan' ? [{ fromClipId: 'clip-2', toClipId: 'clip-3', type: 'dissolve', durationFrames: 12 }] : [] }
 }
 
@@ -312,6 +313,14 @@ const points = {
     await undo(kit)
     const undone = await rowsNow(kit)
     record('row-over', '两次撤销回到最初', undone.join() === before.join(), { undone })
+  },
+  async 'row-voice'(kit) {
+    const before = await rowsNow(kit)
+    const up = await carryToEdge(kit, 3, { layer: 0, side: 'top', dxPx: -120 })
+    record('row-voice', '有配音的一镜拖过最上面：配音要另开的那一行按住时就画出来，把上面的行顶上来，落点也不掉回主行；松手一像素不动', Boolean(up.said?.startsWith(says('newRowOver'))) && up.offBy !== null && up.offBy < 1 && up.rows.join() === 'picture 1: 3,picture 0: 1 2 4,sound 0: voice-1 voice-2 voice-4,sound 1: voice-3', up)
+    await undo(kit)
+    const undone = await rowsNow(kit)
+    record('row-voice', '撤销一次就回到最初', undone.join() === before.join(), { undone })
   },
   async 'row-under'(kit) {
     const before = await rowsNow(kit)
@@ -703,7 +712,7 @@ const points = {
   },
 }
 
-const order = ['row-over', 'row-under', 'row-between', '3.2b', '3.2c', '3.2+', '3.2+left', '3.3', 'handle', 'seam', 'zoom', 'switch', '3.4', 'seam-row', 'ins-after4', 'ins-pastend', 'ins-gap', 'snap-swap', 'edge-long', 'gap-line', 'line-true', 'line-name', 'edge-when', 'edge-min', 'trans-orphan']
+const order = ['row-over', 'row-voice', 'row-under', 'row-between', '3.2b', '3.2c', '3.2+', '3.2+left', '3.3', 'handle', 'seam', 'zoom', 'switch', '3.4', 'seam-row', 'ins-after4', 'ins-pastend', 'ins-gap', 'snap-swap', 'edge-long', 'gap-line', 'line-true', 'line-name', 'edge-when', 'edge-min', 'trans-orphan']
 for (const point of order) {
   if (!wanted(point)) continue
   try {
