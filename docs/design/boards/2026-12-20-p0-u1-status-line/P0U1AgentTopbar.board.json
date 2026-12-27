@@ -173,5 +173,11 @@
       "source": "src/i18n/locales/agentPanelV4.ts processRetryingDetail 注释（用户拍板②）",
       "stillValid": "算数：retrying 态复用 agentPanelV4.retrying"
     }
+  ],
+  "appearsInExcluded": [
+    {
+      "file": "src/devlab/designLab/v4/states/09-context.tsx",
+      "reason": "设计实验室的样品页（用量圈各种样子），只在开发时看，用的就是同一个生产组件"
+    }
   ]
 }

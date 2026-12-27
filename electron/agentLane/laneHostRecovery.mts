@@ -11,7 +11,7 @@ import type { createLaneApprovalGate } from './laneApprovalGate.js';
 import type { openLaneHistoryPage } from './laneHistoryPage.mjs';
 import type { OpenLaneOptions } from './laneRuntimePort.js';
 import type { LaneSession } from './laneSession.mjs';
-import { recordSupersededReadEdits } from './laneContextBudget.mjs';
+import { dropOldestPictures } from './laneContextBudget.mjs';
 import { takeLaneToolFailure, takePendingToolFailure, type checkedExecutableTools } from './laneTools.mjs';
 import type { createLaneToolInputBoundary } from './laneToolInputBoundary.mjs';
 
@@ -303,7 +303,7 @@ export async function replayInterruptedToolCalls(input: {
         timestamp: Date.now(),
       };
       const id = await session.appendMessage(toolResultMsg);
-      await recordSupersededReadEdits(session, [], id);
+      await dropOldestPictures(session);
       const persisted = session.getEntry(id);
       if (persisted) history.append(persisted);
     }

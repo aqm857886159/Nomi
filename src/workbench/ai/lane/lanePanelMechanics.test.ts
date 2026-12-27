@@ -15,9 +15,9 @@ const labels: LaneViewModelLabels = {
   formatTokens: (value) => `${value}t`,
   formatCost: (usd) => `$${usd.toFixed(4)}`,
   retryLabel: (attempt, maxAttempts) => `[retry ${attempt}/${maxAttempts}]`,
-  // 这一句在生产里是 i18n 的 `contextUnknown`。测试里写成醒目的假串，
+  // 这一句在生产里是 i18n 的 `contextNoPrice`。测试里写成醒目的假串，
   // 是为了让「本层自己编了一个字」当场露馅——占位符长什么样是调用方的事，不是这一层的。
-  unknown: '[unknown]',
+  noPrice: '[no-price]',
   attachmentUnavailable: '[attachment-unavailable]',
   answered: '[answered]',
   skillLabel: (key) => `[skill:${key}]`,
@@ -31,7 +31,7 @@ const KNOWN = (value: number): LaneMetric => ({ state: 'known', value })
 const usageOf = (overrides: Partial<LaneUsage> = {}): LaneUsage => ({
   inputTokens: 120, outputTokens: 40, cacheReadTokens: 900, cacheWriteTokens: 0, totalTokens: 160,
   cost: UNKNOWN('no-settled-turn'),
-  contextTokens: UNKNOWN('no-settled-turn'),
+  context: { tokens: UNKNOWN('no-settled-turn'), tidyAt: 80, tidyCost: 'nothing' },
   reasoningTokens: UNKNOWN('no-settled-turn'),
   ...overrides,
 })
@@ -48,10 +48,11 @@ function projection(parts: LanePart[], overrides: Partial<LaneProjection> = {}):
 
 
 describe('lane panel mechanics migrated from the retired V4 projection', () => {
-  it('formats cumulative and reasoning tokens on the shared compact scale', () => {
-    const model = laneViewModel(projection([], { usage: usageOf({ inputTokens: 4000, outputTokens: 1_200_000,
-      reasoningTokens: KNOWN(500) }) }), { ...labels, formatTokens: formatV4Tokens })
-    expect(model.usage).toMatchObject({ input: '4K', output: '1.2M', reasoning: '500' })
+  it('写用了多少走同一把缩写尺子', () => {
+    const usedOf = (value: number) => laneViewModel(projection([], { usage: usageOf({ context: { tokens: KNOWN(value), tidyAt: 80, tidyCost: 'nothing' } }) }),
+      { ...labels, formatTokens: formatV4Tokens }).usage.used
+    expect(usedOf(33_700)).toBe('33.7K')
+    expect(usedOf(1_200_000)).toBe('1.2M')
   })
 
   it.each(['nomi_document_read', 'unknown_tool'])('never advertises undo for unsupported %s even with a receipt id', (toolName) => {

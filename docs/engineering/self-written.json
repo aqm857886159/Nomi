@@ -2251,6 +2251,10 @@
       "reason": "Agent 审批档位设置"
     },
     {
+      "path": "electron/settings/agentTidySettings*",
+      "reason": "创作者选的「装到多少自动整理」"
+    },
+    {
       "path": "electron/settings/generationModelDefaults*",
       "reason": "各生成任务的默认模型设置"
     },
@@ -6894,6 +6898,10 @@
       "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
     },
     {
+      "path": "src/devlab/designLab/v4/states/09-context.tsx",
+      "reason": "Nomi 设计实验室的用量圈样板图，开发态专用"
+    },
+    {
       "path": "src/devlab/designLab/vendorOrder/states/01-picker.tsx",
       "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
     },
@@ -7590,10 +7598,13 @@
     },
     {
       "id": "lane-context-config",
-      "capability": "压缩设置换算与摘要指令、按体积挑哪几张旧图去掉、模型 provider 装配、桌面领域端口的适配",
+      "capability": "这段对话占了多少的量法、什么时候整理和提前写要点、摘要指令、清旧读数和旧图、创作者改要点、模型 provider 装配、桌面领域端口的适配",
       "status": "justified",
       "paths": [
         "electron/agentLane/laneContextBudget.mts",
+        "electron/agentLane/laneContextMeter.mts",
+        "electron/agentLane/laneTidying.mts",
+        "electron/agentLane/laneSummaryEdits.mts",
         "electron/agentLane/laneModelContext.ts",
         "electron/agentLane/laneModelProvider.mts",
         "electron/agentLane/laneDesktopAvailableModels.ts",
@@ -7604,8 +7615,12 @@
       ],
       "alternativesChecked": [
         {
-          "name": "pi 的 AgentSession 自动 / 手动整理与 CompactionSettings（在用：到线、切点、留尾巴、写进对话文件都是它的，我们只给几个数和摘要指令）",
-          "source": "electron/agentLane/laneContextBudget.mts:1"
+          "name": "pi 的 AgentSession 自动 / 手动整理与 CompactionSettings（在用：切点、留尾巴、写进对话文件都是它的；它每次要决定时来问，我们只答「到没到线、留多少」）",
+          "source": "electron/agentLane/laneTidying.mts:1"
+        },
+        {
+          "name": "pi 的 estimateTokens（没用：4 个字母算一个 token，中文少算到四分之一，32K 和 128K 窗口都会发出装不下的请求）",
+          "source": "node_modules/@earendil-works/pi-coding-agent/dist/core/compaction/compaction.js:201"
         },
         {
           "name": "pi 的 createProvider / ModelCost / calculateCost（在用）",
@@ -7616,8 +7631,8 @@
           "source": "node_modules/@earendil-works/pi-coding-agent/docs/settings.md:30"
         }
       ],
-      "whyNotIntegrated": "都是配置与适配：压缩摘要提示词要保留节点 id、modelKey / modeId（pi 的六节摘要为写代码调）；provider 装配把目录单价换成 pi 的 ModelCost；桌面端口把领域事实（默认生成模型、附件声明、任务状态）交给 lane。",
-      "revisitWhen": "pi 的压缩提示词可按领域注入字段，或提供附件 / 默认模型的宿主原语时；pi 自己按 maxRequestBytes 去旧图时，删掉 dropOldestPictures"
+      "whyNotIntegrated": "pi 没有的才写：中文准的量法；快到线先清旧读数、后台先写好要点（pi 到线才写，创作者干等）；换上时把片子现状从项目重读一遍；创作者改要点。其余是配置与适配：压缩摘要提示词要保留节点 id、modelKey / modeId（pi 的六节摘要为写代码调）；provider 装配把目录单价换成 pi 的 ModelCost；桌面端口把领域事实（默认生成模型、附件声明、任务状态）交给 lane。",
+      "revisitWhen": "pi 的压缩提示词可按领域注入字段，或提供附件 / 默认模型的宿主原语时；pi 自己按 maxRequestBytes 去旧图时，删掉 dropOldestPictures；pi 能提前在后台写摘要、或估 token 认得中文时，删掉 laneTidying.mts / laneContextMeter.mts 里对应那段"
     },
     {
       "id": "telemetry-pipeline",

@@ -145,7 +145,7 @@ export type LanePart =
   | (LanePartIdentity & { readonly kind: 'thinking'; readonly text: string; readonly streaming: boolean })
   | LaneToolCallPart
   /** 前面的对话在这里整理成了要点；`text` 就是那份要点。前面的原话照旧在上面。 */
-  | (LanePartIdentity & { readonly kind: 'tidied'; readonly text: string })
+  | (LanePartIdentity & { readonly kind: 'tidied'; readonly entryId: string; readonly text: string; /** 只有最近一次的能改，更早的已经并进它里面。 */ readonly editable?: true })
   | (LanePartIdentity & {
       /**
        * 宿主领域记录，经 `appendCustomEntry` 骑在**同一条**转录上（方案 §7 岔路 2 = B）。
@@ -180,8 +180,6 @@ export type LaneMetric =
 export type LaneMetricUnknownReason =
   /** 一条结算过的助手回复都还没有（首轮）。此时任何数都还没产生，估算又不含系统提示词与工具 schema。 */
   | 'no-settled-turn'
-  /** 刚压缩完，下一条助手回复之前：旧的用量数字描述的是压缩前的上下文，拿它当「现在装了多少」是错的。 */
-  | 'just-compacted'
   /** 目录里这个模型没有 per-token 价目（`Model.tokenPricing` 缺席）。 */
   | 'model-has-no-pricing'
   /** 模型会思考，但供应商这一轮没报推理 token（pi 的 `Usage.reasoning` 是可选的）。 */
@@ -192,6 +190,28 @@ export type LaneMetricNotApplicableReason =
   | 'model-is-free'
   /** `getSupportedThinkingLevels(model)` 只返回 `["off"]` —— 这个模型没有推理这回事。 */
   | 'model-has-no-reasoning'
+
+/** 装到多少自动整理。'off' = 不自动，装满了先问创作者。 */
+export const LANE_TIDY_AT = [80, 90, 'off'] as const
+export type LaneTidyAt = (typeof LANE_TIDY_AT)[number]
+/** 没选过、或存着的值认不得，都按 80%。 */
+export const laneTidyAtOf = (value: unknown): LaneTidyAt => LANE_TIDY_AT.find((choice) => choice === value) ?? 80
+
+/** 这段对话现在占了多少。**不是累计用量**：累计会一路涨到超过能装的量。数由主进程的 `laneContextMeter` 量，别处不再算。 */
+export interface LaneContextUsage {
+  readonly tokens: LaneMetric
+  /** 刚整理完、供应商还没报过新的数：这是按字数估的，界面写「≈」。 */
+  readonly estimated?: true
+  /** 能装多少（100% 指什么）。模型没写窗口就缺：不画圈，也不拿默认值凑。 */
+  readonly capacity?: number
+  /** 占的那些是什么：片子资料（工具读回来的）、聊过的话、其他（系统提示、工具说明）。加起来等于 `tokens`。 */
+  readonly parts?: { readonly film: number; readonly talk: number; readonly other: number }
+  /** 选了不自动、又真装不下了：先别发，等创作者整理。 */
+  readonly full?: true
+  readonly tidyAt: LaneTidyAt
+  /** 现在整理一次大约多少美元；'nothing' = 还没有可整理的旧消息。 */
+  readonly tidyCost: LaneMetric | 'nothing'
+}
 
 /** 这条 lane 到此为止的用量。数字全部来自 pi 的 `SessionStats`，本层不做第二次换算（不变量 I3）。 */
 export interface LaneUsage {
@@ -220,24 +240,14 @@ export interface LaneUsage {
    * 判据改为目录声明的 `NomiPricingBasis`（`electron/shared/agentLane/laneModelConfig.ts`）。
    */
   readonly cost: LaneMetric
-  /**
-   * 「现在上下文里装了多少 token」，三态。**不是累计用量**：累计会随聊天次数一路涨到超过窗口，
-   * 画出一个 300% 的环（`agentPanelV4Projection.projectV4Context` 早就把这条写在注释里了）。
-   * 取的是最后一条**结算过**的助手消息那次请求的 prompt（`input + cacheRead + cacheWrite`，
-   * 与 pi `calculateCost` 对「输入」的定义一字不差）。
-   */
-  readonly contextTokens: LaneMetric
+  /** 这段对话现在占了多少、能装多少、到多少自动整理。 */
+  readonly context: LaneContextUsage
   /**
    * 推理（thinking）token，三态。**逐消息累加**：pi 的会话总计把 `reasoning` 丢掉了
    * （`core/usage-totals.js` 只并 input/output/cacheRead/cacheWrite），所以它只能从转录里的
    * 每条助手消息上取。它是 `output` 的**子集**，不是另加的一份。
    */
   readonly reasoningTokens: LaneMetric
-  /**
-   * 这个模型的上下文窗口（分母）。**缺就是缺**——没有分母就不画环，也不拿一个默认值凑
-   * （`createNomiProvider` 内部为了满足 pi 的类型给了 128k 兜底，那个数不许上屏）。
-   */
-  readonly contextWindow?: number
 }
 
 /** pi 的思考档（`ModelThinkingLevel`）。直接从生成真源 `modelFacts.generated.ts` 导出，不再手抄第二份字面量数组。 */
@@ -620,6 +630,8 @@ export type LaneCommand =
   | { readonly kind: 'thinking-level'; readonly level: LaneThinkingLevel }
   /** 现在就把前面的对话整理成要点。`remember` 是创作者特意要它记住的话。 */
   | { readonly kind: 'compact'; readonly remember?: string }
+  /** 创作者改了最近一次整理出来的要点。`entryId` 是对话里那一行的。 */
+  | { readonly kind: 'edit-summary'; readonly entryId: string; readonly text: string }
 
 /**
  * 一条命令执行完之后，主进程有没有东西要交还给用户。
@@ -670,6 +682,8 @@ export interface LaneHandle {
   previewModel?(model: NomiModelConfig | undefined): void
   /** 这条对话里用户亲手选过的推理档（没选过 = undefined）。换模型重开时只带它，不带按模型夹出来的档。 */
   chosenThinkingLevel?(): LaneThinkingLevel | undefined
+  /** 创作者改了「装到多少自动整理」：开着的这条对话现在就照新的来。 */
+  refreshTidyAt(): void
   receiptAuthority(proposalId: string): CanvasWriteApprovalAuthority | undefined
   projection(): LaneProjection
   subscribe(listener: (projection: LaneProjection) => void): () => void
@@ -700,6 +714,8 @@ export interface LaneWorkspaceHandle {
   execute(command: LaneCommand, options?: { onAccepted?(): void; expectedConversation?: LaneConversationRef; admissionSignal?: AbortSignal }): Promise<LaneCommandOutcome>
   /** 待决出价变了（Run 账本 / 全自动代答 / 常驻生成面换相）：重发投影，`spend` 现读。 */
   refreshSpend(): void
+  /** 创作者改了「装到多少自动整理」：开着的这条对话现在就照新的来。 */
+  refreshTidyAt(): void
   close(): Promise<void>
 }
 

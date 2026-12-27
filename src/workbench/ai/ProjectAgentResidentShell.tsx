@@ -50,7 +50,8 @@ import { assertAnnouncedCardRendered } from './v4/missingInterventionCard'
 import { useAgentPanelAutoMode } from './v4/useAgentPanelAutoMode'
 import { V4AutoModeBanner } from './v4/AgentPanelV4AutoMode'
 import { V4SandboxNotice } from './v4/AgentPanelV4SandboxNotice'
-import { V4TidyingNotice } from './v4/AgentPanelV4Context'
+import { V4ContextNotice } from './v4/AgentPanelV4Context'
+import { contextNotice } from './v4/agentPanelV4Logic'
 import { v4SandboxNoticeText } from './v4/agentPanelV4SandboxReason'
 import { useShotVerifyFeedback } from './resident/useShotVerifyFeedback'
 import { useV4Labels } from './v4/agentPanelV4Labels'
@@ -116,7 +117,12 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
   useFollowStoryboardWriting()
   const data = useAgentPanelV4Data()
   const { hasTextModel } = useHasTextModel()
-  const actions = useAgentPanelV4Actions(surface, data)
+  const [popover, setPopover] = React.useState<ComposerPopover | null>(null)
+  const openTidy = React.useCallback(() => {
+    setCollapsed(false)
+    setPopover('context')
+  }, [setCollapsed])
+  const actions = useAgentPanelV4Actions(surface, data, openTidy)
   const connectionFailure = data.connectionFailure && !data.connectionFailure.ok
     ? projectActionFailure(new LaneCommandFailure(data.connectionFailure.code, data.connectionFailure.diagnostic), t)
     : null
@@ -225,9 +231,12 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
   // 顺序反过来读起来就是自相矛盾。
   const sandboxInactive = data.snapshot.active.sandboxInactive
   const compacting = data.snapshot.active.compacting === true
-  const composerBanner = compacting || sandboxInactive || autoModeBanner ? (
+  const [editingNotes, setEditingNotes] = React.useState(false)
+  const full = data.context.full === true && !data.running && draft.trim() !== ''
+  const notice = contextNotice(t, { compacting, detailsOpen: popover === 'context', failure: actions.tidyFailure, full })
+  const composerBanner = notice || sandboxInactive || autoModeBanner ? (
     <>
-      {compacting ? <V4TidyingNotice text={t('agentPanelV4.tidying')} /> : null}
+      {notice ? <V4ContextNotice {...notice} /> : null}
       {sandboxInactive ? <V4SandboxNotice text={v4SandboxNoticeText(sandboxInactive, t)} /> : null}
       {autoModeBanner}
     </>
@@ -241,7 +250,6 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
   const cancelReferencePick = React.useRef<(() => void) | undefined>(undefined)
   const [pendingReferencePick, setPendingReferencePick] = React.useState<{ projectId:string | null; threadId:string | null } | null>(null)
   const [referenceError, setReferenceError] = React.useState('')
-  const [popover, setPopover] = React.useState<ComposerPopover | null>(null)
   // 3D-BOX：导演台里选中了计划镜头 → 输入框上「正在改：镜头 N」（画布面才有导演台）
   const shotFocusTag = useShotFocusTag()
   // 3D-BOX：补丁覆盖了用户手调的那一笔，工具行下面确定性地说一句（不靠模型复述）
@@ -274,7 +282,8 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
   // 不关。补 outside-close：pointerdown 落在弹层本体 / 触发钮 / NomiSelect 传送门之外
   // 即收起。触发钮要豁免——否则「pointerdown 先关 + click 再 toggle」会把它重新打开。
   React.useEffect(() => {
-    if (!popover) return
+    // 用量弹窗自己管点外面（AnchoredPopover）。
+    if (!popover || popover === 'context') return
     const onPointerDown = (event: PointerEvent): void => {
       const target = event.target as Element | null
       if (!target) return
@@ -595,8 +604,6 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
         {...(composerBanner ? { composerBanner } : {})}
         queue={queue}
         queueHint={t(recovered.length ? 'agentPanelV4.recoveredDraftHint' : 'agentPanelV4.queueHint')}
-        context={data.context}
-        tidy={{ busy: compacting, disabled: data.running, onTidy: actions.tidy }}
         persona={useProjectedOverride
           ? { status: projectedStatus, face: projectedFace ?? 'idle', pendingCount: projectedPending }
           : { status: dockStatus, face: dockFaceStatus, pendingCount: dockPendingCount }}
@@ -621,6 +628,8 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
           },
           onUndoTool: actions.undoTool,
           onShowTool: actions.showTool,
+          onSaveNotes: actions.editNotes,
+          onEditNotes: setEditingNotes,
           onErrorAction: recoverFromFailure,
           // 失败面之一（四处共用同一张卡）。那句人话**已经是** Agent 域自己 owner 的产物：
           // `laneFailureText()` 按码取的本地化文案，走投影落到了 `item.reason`。
@@ -656,7 +665,12 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
           // 降的是注意力不是能力：淡下去、占位改口，仍然能用——用户本来就可以不理那个问题、
           // 先说别的。判据只有一个（槽的 kind），和卡自己画不画那一行自由输入同源。
           awaitingAnswer: activeSlot?.kind === 'question',
-          openPopover: popover,
+          context: {
+            usage: data.context,
+            tidy: { ...actions.tidy, busy: compacting, disabled: data.running || editingNotes },
+          },
+          // 用量弹窗挂在页面最上层：面板收起时得一起不见。
+          openPopover: collapsed && popover === 'context' ? null : popover,
           onTogglePopover: slashMenu.togglePopover,
           onPopoverKeyDown: slashMenu.handleComposerKeyDown,
           ...(composerPopover ? { popover: composerPopover } : {}),

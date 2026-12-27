@@ -243,7 +243,7 @@
     "助手改文稿，一直到存盘": "agent-runtime-editing.walk.mjs",
     "助手做出来的网页类成品能打开": "agent-artifact.walk.mjs",
     "回复里的代码块看得清、能复制": "agent-code-block.walk.mjs",
-    "叫停以后，已用的上下文不归零": "agent-context-usage-stop.walk.mjs",
+    "聊久了看得见装了多少，能整理、能改要点": "agent-context-tidy.walk.mjs",
     "新内容来时跟到底，往上翻时不抢": "agent-conversation-follow.walk.mjs",
     "附件读得到，默认模型用得对": "agent-domain-owners.walk.mjs",
     "说了先别生成，就不显示在排队": "agent-draft-not-queued.walk.mjs",

@@ -1,13 +1,16 @@
-// 只给测试用：在一条现成的对话上真开一份 pi，照它的规矩整理一次——和创作者点「整理」走的是同一个口。
-// 从哪一句切、写进对话文件都是 pi 真做的，`summarizeLaneConversation` 是我们的真代码。假的只有写摘要的那个模型。
+// 只给测试用：在一条现成的对话上真开一份 pi，照它的规矩整理——和创作者点「现在整理」、和聊到线自动整理走的是同一个口。
+// 从哪一句切、写进对话文件都是 pi 真做的，量法、时机、要点怎么写都是我们的真代码。假的只有写要点的那个模型。
+import type { StreamFn } from '@earendil-works/pi-agent-core'
 import { createModels, InMemoryCredentialStore, type FauxProviderHandle } from '@earendil-works/pi-ai'
-import { shouldCompact, type CompactionSettings } from '@earendil-works/pi-coding-agent'
+import type { AgentSession, CompactionResult, SessionBeforeCompactEvent, SettingsManager } from '@earendil-works/pi-coding-agent'
 import type { LaneEntry } from '../../electron/shared/agentLane/laneSnapshotTypes.js'
 import { summarizeLaneConversation } from '../../electron/agentLane/laneContextBudget.mjs'
+import { createLaneContextMeter } from '../../electron/agentLane/laneContextMeter.mjs'
 import { openLanePiSession } from '../../electron/agentLane/lanePiSession.mjs'
 import { createLaneStreamFn } from '../../electron/agentLane/laneProviderGuard.mjs'
 import type { OpenLaneOptions } from '../../electron/agentLane/laneRuntimePort.js'
 import type { LaneSession } from '../../electron/agentLane/laneSession.mjs'
+import { createLaneTidying } from '../../electron/agentLane/laneTidying.mjs'
 
 export type LaneCompactionEntry = Extract<LaneEntry, { type: 'compaction' }>
 
@@ -15,20 +18,16 @@ interface TidyInput {
   session: LaneSession
   faux: FauxProviderHandle
   options: OpenLaneOptions
-  settings: CompactionSettings
-  /** 创作者说的「要记住什么」。 */
-  asked?: string
 }
 
-interface Tidied { entry: LaneCompactionEntry; requests: string[] }
+type TidySettings = ReturnType<SettingsManager['getCompactionSettings']>
 
-/** 创作者点了「整理」。 */
-export const tidySession = async (input: TidyInput): Promise<Tidied> => (await tidy(input, false))!
+const retry = { enabled: false, maxRetries: 0, baseDelayMs: 0 }
 
-/** 每一步之后都问一句「该整理了吗」：量多大、到没到线都用 pi 自己的数，没到就不动。 */
-export const tidySessionWhenFull = (input: TidyInput): Promise<Tidied | undefined> => tidy(input, true)
-
-async function tidy({ session, faux, options, settings, asked }: TidyInput, onlyWhenFull: boolean): Promise<Tidied | undefined> {
+async function openTidyPi(
+  { session, faux, options }: TidyInput,
+  tidy: (streamFn: StreamFn) => { settings: () => TidySettings; summarize: (event: SessionBeforeCompactEvent) => Promise<CompactionResult> },
+) {
   const requests: string[] = []
   const models = createModels()
   models.setProvider({
@@ -38,26 +37,63 @@ async function tidy({ session, faux, options, settings, asked }: TidyInput, only
       return faux.provider.streamSimple(model, context, streamOptions)
     },
   })
-  const model = faux.getModel()
-  const retry = { enabled: false, maxRetries: 0, baseDelayMs: 0 }
   const streamFn = createLaneStreamFn(models, options, { rewritePayload: false })
+  const { settings, summarize } = tidy(streamFn)
   let failure: unknown
-  const pi = await openLanePiSession({
-    manager: session.manager, provider: faux.provider, credentials: new InMemoryCredentialStore(), model, tools: [],
+  const pi: AgentSession = await openLanePiSession({
+    manager: session.manager, provider: faux.provider, credentials: new InMemoryCredentialStore(), model: faux.getModel(), tools: [],
     thinkingLevel: 'off', systemPrompt: 'sys', compaction: settings, retry, send: streamFn,
     beforeTool: async () => undefined,
     composeRequest: async () => { throw new Error('tidying must not start an answer') },
-    summarize: (event) => summarizeLaneConversation({ session, model, streamFn, options, retry, event }),
+    summarize,
     onSummaryFailed: (error) => { failure = error },
     onListenerError: ({ event, error }) => { throw new Error(`${event}: ${error}`) },
   })
+  return {
+    requests,
+    dispose: () => pi.dispose(),
+    compact: async (asked?: string): Promise<LaneCompactionEntry> => {
+      await pi.compact(asked).catch((error: unknown) => { throw failure ?? error })
+      return session.branchEntries().filter((entry): entry is LaneCompactionEntry => entry.type === 'compaction').at(-1)!
+    },
+  }
+}
+
+/** 创作者点了「现在整理」。`asked` 是他说的「要记住什么」。 */
+export async function tidySession(
+  input: TidyInput & { settings: TidySettings; asked?: string },
+): Promise<{ entry: LaneCompactionEntry; requests: string[] }> {
+  const { session, faux, options, settings, asked } = input
+  const pi = await openTidyPi(input, (streamFn) => ({
+    settings: () => settings,
+    summarize: (event) => summarizeLaneConversation({ session, model: faux.getModel(), streamFn, options, retry, event }),
+  }))
   try {
-    if (onlyWhenFull && !shouldCompact(pi.getContextUsage()?.tokens ?? 0, model.contextWindow, settings as Required<CompactionSettings>)) return undefined
-    await pi.compact(asked)
-  } catch (error) {
-    throw failure ?? error
+    return { entry: await pi.compact(asked), requests: pi.requests }
   } finally {
     pi.dispose()
   }
-  return { entry: session.branchEntries().filter((entry): entry is LaneCompactionEntry => entry.type === 'compaction').at(-1)!, requests }
+}
+
+/** 一直聊下去：对话文件每多一条就问一声 `next()`，到线了它就真整理一次，没到就什么都不做。 */
+export async function openTidyingTalk(input: TidyInput) {
+  const { session, faux, options } = input
+  const meter = createLaneContextMeter({
+    session, config: () => options.model, model: () => faux.getModel(), tidyAt: options.tidyAt ?? (() => 80), isContextOverflow: () => false,
+  })
+  let tidying!: ReturnType<typeof createLaneTidying>
+  const pi = await openTidyPi(input, (streamFn) => (tidying = createLaneTidying({
+    laneName: 'main', session, options, model: faux.getModel(), meter, streamFn, retry, tools: () => [], stopped: () => false, publish: () => undefined,
+  })))
+  return {
+    requests: pi.requests,
+    next: async (): Promise<LaneCompactionEntry | undefined> => {
+      await tidying.afterMessage()
+      return tidying.settings().reserveTokens ? pi.compact() : undefined
+    },
+    dispose: () => {
+      tidying.dispose()
+      pi.dispose()
+    },
+  }
 }

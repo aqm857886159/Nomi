@@ -1,0 +1,281 @@
+{
+  "$comment": "助手面板的用量圈整套：圈放回输入框工具行、点开看占了多少和改什么时候自动整理、装满了怎么拦、整理出的要点能改。整理那一栏和「正在整理」一行原来在 ContextTidy，这里一起接管。",
+  "board": "UsageRing",
+  "approvedOn": "2026-12-27",
+  "stage": "built",
+  "manifestOnly": true,
+  "brand": {
+    "shows": "none",
+    "why": "圈和弹窗讲的是占了多少、要花多少钱，品牌规则第一问就不放形象；助手的脸在面板顶上，归 #125"
+  },
+  "approval": {
+    "status": "已拍板",
+    "date": "2026-12-27",
+    "approver": "Mac 协调（小的可见改动由协调自批，2026-12-14 决定）",
+    "quote": "「五张都看了，样子过，直接做。只改一处：装满那张，弹窗下沿压住了黄色那行「对话已满。草稿还在，整理后再发」，只露半截字。弹窗开着时那行先收起来（弹窗里已经在说同一件事），关了再出现。」",
+    "canvas": "用量圈那套图 17 张（不进仓库），priorArt 指到的目录里",
+    "source": "#351 #353"
+  },
+  "designIntent": "聊到一半，创作者不知道这段对话还能装多少，也不知道什么时候会停下来整理。现在圈在打字框下面那一行，平时灰的不打扰；点开看被什么占了、整理一次约多少钱，自己定到多少自动整理。整理出的要点能改，改过的以后都算数。",
+  "priorArt": "designs/assistant/2026-12-26-usage-ring@8c72b73",
+  "priorDecisions": [
+    {
+      "what": "上下文用量放在输入栏上方安静的那条",
+      "source": "docs/design/boards/2026-12-02-ux-u1-agent-topbar/UxU1AgentTopbar.board.json",
+      "stillValid": "不算了：那条要么占掉打字的地方，要么挤进标题行；五家同行都放在输入框工具行。那一项已标 supersededBy"
+    },
+    {
+      "what": "用量圈点开后最下面一栏「现在整理」、输入框上沿「正在整理」一行、对话里「前面聊的整理成了要点」",
+      "source": "docs/design/boards/2026-12-26-usage-ring/ContextTidy.board.json",
+      "stillValid": "样子照旧，由本板接管：那一栏多了一句约多少钱，要点多了能改。旧板已标 supersededBy"
+    },
+    {
+      "what": "占比不知道就不写百分比，也不画空圈",
+      "source": "src/workbench/ai/v4/AgentPanelV4Context.tsx 文件头",
+      "stillValid": "算数：没写能装多少时写用了多少，还没聊过什么都不放"
+    },
+    {
+      "what": "模型名、版本、思考档位怎么排",
+      "source": "docs/design/boards/2026-12-05-agent-model-thinking",
+      "stillValid": "算数：窄了先收「Skill」两个字、家族名、模型图标，版本和档位一直在"
+    }
+  ],
+  "boundarySheet": [
+    {
+      "where": "工具行 · 最窄",
+      "max": "面板 300 宽、英文、最长的模型名配最长的档位",
+      "source": "src/workbench/ai/v4/AgentPanelV4ModelTrigger.tsx",
+      "layout": "先收「Skill」两个字，再收家族名、模型图标，圈从 28 收到 24；圈、批准、发送一直在",
+      "board": "UsageRing",
+      "element": "ring.toolbar"
+    },
+    {
+      "where": "模型没写能装多少 · 数字最长",
+      "max": "「已用 999.9K」这样的写法，英文最长是「Used 999.9K」",
+      "source": "src/workbench/ai/v4/lane/laneViewModel.ts",
+      "layout": "窄了先收「已用」两个字，只剩数",
+      "board": "UsageRing",
+      "element": "ring.toolbar"
+    },
+    {
+      "where": "弹窗 · 最窄浮窗",
+      "max": "浮窗 320×420，英文",
+      "source": "src/workbench/ai/v4/AgentPanelV4Context.tsx",
+      "layout": "弹窗宽 288，放不下时盖住输入框，不缩成一条要滚的缝；占 0% 的行不画",
+      "board": "UsageRing",
+      "element": "ring.details"
+    },
+    {
+      "where": "约多少钱那一句 · 最长",
+      "max": "英文「About ¥12.34. Your messages stay.」",
+      "source": "src/i18n/locales/agentPanelV4.ts（tidyCost）",
+      "layout": "单独一行，放不下就折行",
+      "board": "UsageRing",
+      "element": "ring.tidy"
+    },
+    {
+      "where": "要点 · 最长",
+      "max": "没有上限，由模型写多长、他改多长定",
+      "source": "electron/shared/agentLane/laneProjection.ts（tidied）",
+      "layout": "看的时候跟对话一起滚；改的时候框最高 320，里面自己滚；没有空格的长串折行",
+      "board": "UsageRing",
+      "element": "notes.edit"
+    }
+  ],
+  "components": [
+    "src/workbench/ai/v4/AgentPanelV4Context.tsx"
+  ],
+  "appearsIn": [
+    {
+      "place": "助手输入框的工具行",
+      "files": [
+        "src/workbench/ai/v4/AgentPanelV4Composer.tsx"
+      ],
+      "board": "UsageRing",
+      "element": "ring.toolbar"
+    },
+    {
+      "place": "助手输入框上沿，和其他状态提醒同一处",
+      "files": [
+        "src/workbench/ai/ProjectAgentResidentShell.tsx"
+      ],
+      "board": "UsageRing",
+      "element": "ring.full"
+    },
+    {
+      "place": "助手对话里，整理发生的那个位置",
+      "files": [
+        "src/workbench/ai/v4/AgentPanelV4Panel.tsx"
+      ],
+      "board": "UsageRing",
+      "element": "notes.edit"
+    }
+  ],
+  "appearsInExcluded": [
+    {
+      "file": "src/devlab/designLab/v4/states/03-flow.tsx",
+      "reason": "设计实验室的样品页（整块助手面板正在整理时），只在开发时看，用的就是同一个生产组件"
+    },
+    {
+      "file": "src/devlab/designLab/v4/states/09-context.tsx",
+      "reason": "设计实验室的样品页（用量圈各种样子），只在开发时看，用的就是同一个生产组件"
+    }
+  ],
+  "functionCensus": [
+    {
+      "censusId": "UR-1",
+      "function": "看这段对话用了多少、花了多少",
+      "before": "输入栏上方一条，点开五行累计用量",
+      "after": "ring.details",
+      "placement": "menu",
+      "ifRemoved": "不知道离整理还有多远、这段花了多少",
+      "frequency": "不知道",
+      "peerPlacement": "VS Code、Claude Code 桌面版、Cursor、Codex 都放在输入框工具行或下沿，点开看明细"
+    },
+    {
+      "censusId": "UR-2",
+      "function": "自己挑个时候整理、写一句要记住的",
+      "before": "用量卡片最下面一栏",
+      "after": "ring.tidy",
+      "placement": "menu",
+      "ifRemoved": "做完一段想换下一段时，只能带着整段旧话往下聊",
+      "frequency": "不知道。平时它自己会整理",
+      "peerPlacement": "VS Code 放在用量圈点开后的动作区"
+    },
+    {
+      "censusId": "UR-3",
+      "function": "知道它现在是在整理，不是卡住",
+      "before": "输入框上沿一行「正在整理前面的对话…」",
+      "after": "tidy.running",
+      "placement": "direct",
+      "ifRemoved": "创作者会以为卡住了去点停"
+    },
+    {
+      "censusId": "UR-4",
+      "function": "看前面的话被收成了什么",
+      "before": "对话里一行，点开能看不能改",
+      "after": "notes.edit",
+      "placement": "direct",
+      "ifRemoved": "助手忘了某句话时，看不出是整理时漏掉的，也改不了"
+    }
+  ],
+  "elements": [
+    {
+      "id": "ring.toolbar",
+      "region": "输入框工具行，「批准」左边",
+      "label": "16 像素的圈，热区 28，平时灰色不写数；悬停说「占了 62%，点开整理」，刚整理完写「≈」；模型没写能装多少就写用了多少；还没聊过不放",
+      "change": "changed",
+      "states": [
+        "hover",
+        "empty",
+        "narrow",
+        "long-text",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/ai/v4/AgentPanelV4Context.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "自动整理开着时装到多少都不变色",
+        "还没聊过时工具行里没有圈"
+      ]
+    },
+    {
+      "id": "ring.details",
+      "region": "点开后的弹窗上半",
+      "label": "一根条、片子资料 / 聊过的话 / 其他各占多少、已花多少；「装到多少自动整理」80% / 90% / 不自动",
+      "change": "changed",
+      "states": [
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/ai/v4/AgentPanelV4Context.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "改了马上算数，关掉重开还在，别的项目也一样",
+        "模型没写能装多少时不给选"
+      ]
+    },
+    {
+      "id": "ring.tidy",
+      "region": "弹窗最下面一栏",
+      "label": "一格「要记住什么？可不填」、一颗「现在整理」、一句「整理一次约 ¥0.05，原话都留着」；没整理成时钮写「重试」",
+      "change": "changed",
+      "states": [
+        "empty",
+        "loading",
+        "disabled",
+        "error",
+        "long-text",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/ai/v4/AgentPanelV4Context.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "助手在回话、正在整理、正在改要点、没什么可整理时都按不动",
+        "点了以后弹窗收起，填的那句交给写要点的模型"
+      ]
+    },
+    {
+      "id": "ring.full",
+      "region": "输入框上沿",
+      "label": "「对话已满。草稿还在，整理后再发。」一行黄字，圈也变黄；只有选了不自动又真装满才有。按发送时草稿不动，弹窗自己打开，光标停在「现在整理」；弹窗开着时这一行收起来。没整理成时同一处写红字",
+      "change": "added",
+      "states": [
+        "error",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/ai/v4/AgentPanelV4Context.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "装满时按发送，一次请求也不发，草稿一个字不少",
+        "弹窗开着时没有这一行，关了又出现"
+      ]
+    },
+    {
+      "id": "tidy.running",
+      "region": "输入框上沿",
+      "label": "「正在整理前面的对话…」一行会流光的灰字；输入框还在，话照样能打，按停能停",
+      "change": "unchanged",
+      "states": [
+        "loading",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/ai/v4/AgentPanelV4Context.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "整理完、停下、没整理成都会消失"
+      ]
+    },
+    {
+      "id": "notes.edit",
+      "region": "对话里，整理发生的位置",
+      "label": "一条细线，下面一行「前面聊的整理成了要点」，点开看要点；最近一份有铅笔，点了变成框，下面取消 / 保存",
+      "change": "changed",
+      "states": [
+        "error",
+        "long-text",
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/ai/v4/AgentPanelV4Context.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "存的是新的一份，原来那份留在对话文件里，对话里还是同一行",
+        "关掉重开、再整理一次，都认他改过的那份",
+        "没存成时他写的还在框里"
+      ]
+    }
+  ]
+}

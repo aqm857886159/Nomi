@@ -105,7 +105,7 @@ export {
   IconLayoutSidebarRightCollapse,
   
   IconPackage,
-  
+  IconPencil,
   IconPlus,
   IconRefresh,
   IconSparkles,

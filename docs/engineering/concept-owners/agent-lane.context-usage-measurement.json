@@ -19,6 +19,7 @@
   "forbidden_derivations": [],
   "parity_test": "electron/shared/agentLane/laneProjection.test.ts",
   "allowed_consumers": [
+    "electron/agentLane/laneContextMeter.mts",
     "src/workbench/ai/lane/laneViewModel.ts"
   ],
   "since": "2026-12-20",

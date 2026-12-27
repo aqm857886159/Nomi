@@ -1,6 +1,7 @@
 {
   "$comment": "把前面的对话整理成要点：用量圈点开后最下面那一栏、正在整理的一行、整理完留在对话里的一行。用量圈自己的新样子（放回工具行、三行占比、装到多少自动整理）是同一套图里的另一件事，不在这份清单里。",
   "board": "ContextTidy",
+  "supersededBy": "docs/design/boards/2026-12-27-usage-ring/UsageRing.board.json",
   "approvedOn": "2026-12-26",
   "stage": "built",
   "manifestOnly": true,
@@ -70,7 +71,7 @@
     {
       "place": "助手面板用量圈点开后的卡片最下面",
       "files": [
-        "src/workbench/ai/v4/AgentPanelV4Panel.tsx"
+        "src/workbench/ai/v4/AgentPanelV4Composer.tsx"
       ],
       "board": "ContextTidy",
       "element": "tidy.form"
@@ -100,6 +101,10 @@
     {
       "file": "src/devlab/designLab/v4/states/03-flow.tsx",
       "reason": "设计实验室的样品页（整块助手面板正在整理时），只在开发时看，用的就是同一个生产组件"
+    },
+    {
+      "file": "src/devlab/designLab/v4/states/09-context.tsx",
+      "reason": "设计实验室的样品页（用量圈各种样子），只在开发时看，用的就是同一个生产组件"
     }
   ],
   "functionCensus": [

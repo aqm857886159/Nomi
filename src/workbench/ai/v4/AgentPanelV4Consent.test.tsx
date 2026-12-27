@@ -362,7 +362,7 @@ describe('hasSettledAgentConversation', () => {
         cacheWriteTokens: 0,
         totalTokens: 0,
         cost: { state: 'unknown', reason: 'no-settled-turn' },
-        contextTokens: { state: 'unknown', reason: 'no-settled-turn' },
+        context: { tokens: { state: 'unknown', reason: 'no-settled-turn' }, tidyAt: 80, tidyCost: 'nothing' },
         reasoningTokens: { state: 'unknown', reason: 'no-settled-turn' },
       },
       thinking: { supportedLevels: ['off'], level: 'off', canTurnOff: true },

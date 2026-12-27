@@ -17,7 +17,7 @@ import { STALE_AFTER_MS } from './spinnerVerdict.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..')
 // 这一份里真用到 pi，pi 只给 import、不给 require。
-const { laneCompactionSettings } = await tsImport('../../../electron/agentLane/laneContextBudget.mts', import.meta.url)
+const { laneContextLimits } = await tsImport('../../../electron/agentLane/laneContextMeter.mts', import.meta.url)
 
 export const INVARIANTS = Object.freeze([
   Object.freeze({
@@ -182,11 +182,11 @@ export function loadLimits() {
   const { GENERATION_PHASE_DEADLINE } = tsxRequire('../../../src/workbench/generationCanvas/runner/generationPhaseDeadline.ts', base)
   const { modelContextWindow } = tsxRequire('../../../electron/shared/modelContextWindow.ts', base)
   // 没登记窗口的按 laneModelProvider.mts 的默认 128_000（写在函数里，没有单独导出）；
-  // 越过整理线的那一趟最多再带一份「最近原样留着的」，但装不过窗口。
+  // 走查不改「装到多少自动整理」，按默认 80%；越过整理线的那一趟最多再带一份「最近原样留着的」，但装不过窗口。
   const inputLimit = (modelId) => {
     const contextWindow = modelContextWindow(undefined, modelId) ?? 128_000
-    const { reserveTokens, keepRecentTokens } = laneCompactionSettings(contextWindow)
-    return Math.min(contextWindow, contextWindow - reserveTokens + keepRecentTokens)
+    const { line, keep } = laneContextLimits(contextWindow, 80)
+    return Math.min(contextWindow, line + keep)
   }
   cachedLimits = Object.freeze({
     generationPhaseDeadline: Object.freeze({
@@ -202,7 +202,7 @@ export function loadLimits() {
     }),
     agentInputTokensPerRequest: Object.freeze({
       value: inputLimit,
-      source: 'electron/agentLane/laneContextBudget.mts laneCompactionSettings（按模型的窗口）',
+      source: 'electron/agentLane/laneContextMeter.mts laneContextLimits（按模型的窗口）',
       why: 'pi 到整理线就整理旧对话，让每一次请求的输入落在它之下。'
         + '一次请求的输入超过它再加一趟的余量 = 压缩没守住（或一次工具结果就把它撑爆），这正是用户看到「一回合几十万 token」的那一族。',
     }),

@@ -4,7 +4,7 @@ import type { V4DockStatus } from './agentPanelV4DockStatus'
 // Agent 面板 v4 · 整块面板的装配壳
 //
 // 定稿三张 Flow 板（创作 / 生成 / 预览）+ Rendering + Dark 板画的都是**同一个壳**装不同内容：
-//   头部（活形象 NomiAgentFace + Nomi + 实时状态 + Context 环 …… 历史 / 收起）→ 对话流 → 介入槽（永远在 composer 正上方）
+//   头部（活形象 NomiAgentFace + Nomi + 实时状态 …… 历史 / 收起）→ 对话流 → 介入槽（永远在 composer 正上方）
 //   → 队列（只在运行中还继续输入时）→ composer。
 //
 // 2026-11-28 方案 A（开合移交舞台 · 一个角色一个真身）：软件标 [N] 留在左上角等应用级位置，退出本面板头；
@@ -23,7 +23,7 @@ import type { LaneLegacyFacts } from '../../../../electron/shared/agentLane/lane
 import { useTranslation } from 'react-i18next'
 import { cn } from '../../../utils/cn'
 import { AgentPanelV4Composer, type AgentPanelV4ComposerProps } from './AgentPanelV4Composer'
-import { V4ContextRing, V4Tidied } from './AgentPanelV4Context'
+import { V4Tidied } from './AgentPanelV4Context'
 import { V4InterventionSlot, V4Queue, type V4InterventionHandlers } from './AgentPanelV4Cards'
 import type { RejectFollowUpState } from './AgentPanelV4SlotShell'
 import { V4AssistantMessage, V4Thinking, V4UserBubble } from './AgentPanelV4Message'
@@ -45,7 +45,6 @@ import type { NomiProblemIdentity } from '../../../../electron/shared/observabil
 import { useV4Labels } from './agentPanelV4Labels'
 import type { ResidentSurface } from '../resident/residentShellDisplay'
 import {
-  type ContextUsage,
   InterventionData,
   PermissionTier,
   QueueRowData,
@@ -66,6 +65,10 @@ export type V4FlowHandlers = Readonly<{
   onErrorAction?: (index: number) => void
   /** 失败行上的「反馈」。宿主接了才画那颗钮（#789 的规矩：画出来的必须接得上）。 */
   onFeedback?: (index: number, reason: string, problem: NomiProblemIdentity, turnId?: string) => void
+  /** 存他改过的要点。存成了才返回 true。 */
+  onSaveNotes?: (entryId: string, text: string) => Promise<boolean>
+  /** 他正在改要点（这时先别整理）。 */
+  onEditNotes?: (editing: boolean) => void
 }>
 
 export type V4QueueHandlers = Readonly<{
@@ -111,9 +114,6 @@ export type AgentPanelV4PanelProps = {
   composerBanner?: React.ReactNode
   queue?: readonly QueueRowData[]
   queueHint?: string
-  context: ContextUsage
-  /** 用量圈里「现在整理」那一栏的动作；不给就不画（样品、旧对话）。 */
-  tidy?: { busy?: boolean; disabled?: boolean; onTidy: (remember: string) => void }
   composer?: Omit<AgentPanelV4ComposerProps, 'panelHeight' | 'onEmptyEnter'> & {
     permission?: PermissionTier
     chips?: readonly V4ComposerReference[]
@@ -182,7 +182,11 @@ function V4FlowRowImpl({
       />
     )
   }
-  if (item.kind === 'tidied') return <V4Tidied label={labels.tidy.done} text={item.text} />
+  if (item.kind === 'tidied') {
+    const save = handlers?.onSaveNotes
+    return <V4Tidied text={item.text} source={item.source} onEditing={handlers?.onEditNotes}
+      {...(save ? { onSave: (text: string) => save(item.entryId, text) } : {})} />
+  }
   if (item.kind === 'thinking') return <V4Thinking label={item.label} meta={item.meta} text={item.text} streaming={item.streaming} />
   if (item.kind === 'tool') {
     return (
@@ -250,8 +254,6 @@ export function AgentPanelV4Panel({
   composerBanner,
   queue,
   queueHint,
-  context,
-  tidy,
   composer,
   width = 390,
   height = 620,
@@ -292,12 +294,12 @@ export function AgentPanelV4Panel({
   const stableFlowHandlers = React.useMemo(() => {
     if (!flowHandlerKeys) return undefined
     const stable: { -readonly [K in keyof V4FlowHandlers]?: V4FlowHandlers[K] } = {}
-    const stableByKey = stable as unknown as Record<string, ((...args: never[]) => void) | undefined>
+    const stableByKey = stable as unknown as Record<string, ((...args: never[]) => unknown) | undefined>
     for (const keyText of flowHandlerKeys.split('\u0000')) {
       const key = keyText as keyof V4FlowHandlers
       stableByKey[keyText] = (...args: never[]) => {
-        const latest = flowHandlersRef.current?.[key] as ((...values: never[]) => void) | undefined
-        latest?.(...args)
+        const latest = flowHandlersRef.current?.[key] as ((...values: never[]) => unknown) | undefined
+        return latest?.(...args)
       }
     }
     return stable
@@ -611,9 +613,6 @@ export function AgentPanelV4Panel({
           </div>
         ) : null}
         <div className={cn('flex shrink-0 flex-col px-2 pb-2.5', errorBanner ? 'gap-1.5' : 'gap-1', !slot && !rejectFollowUp && !queue?.length && 'pt-1.5')}>
-          <div className="flex items-center justify-end px-1 empty:hidden">
-            <V4ContextRing usage={context} labels={labels.context} {...(tidy ? { tidy: { ...tidy, labels: labels.tidy } } : {})} />
-          </div>
           {errorBanner}
           {composerBanner}
           <AgentPanelV4Composer

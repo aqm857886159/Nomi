@@ -14,7 +14,6 @@ import { zhAgentPanelV4 } from '../../../i18n/locales/agentPanelV4'
 import { zhLibraries } from '../../../i18n/locales/libraries'
 import { V4Intervention, V4Queue } from './AgentPanelV4Cards'
 import { V4RejectFollowUp } from './AgentPanelV4SlotShell'
-import { V4ContextRing } from './AgentPanelV4Context'
 import { V4AssistantMessage, V4Thinking, V4UserBubble } from './AgentPanelV4Message'
 import { V4ErrorBar, V4ToolReceipt } from './AgentPanelV4Receipt'
 import { AgentPanelV4Panel, V4FlowRow } from './AgentPanelV4Panel'
@@ -53,10 +52,6 @@ const askLabels = {
   customPlaceholder: '或者直接告诉它…', recommended: '推荐',
 }
 const slotLabels = { confirm: '确认', reject: '不要', escalate: '不再问 →', cancel: '取消', confirmReject: '确认不要', collapsePlan: '收起 ▴', expandPlan: '展开 ▾', ask: askLabels }
-// `unknown` 是「这个数我们没有」的那个字（环上写「—」而不是「0%」）。接线后它是必填的，
-// 因为缺字段是常态：目录没写 contextWindow、供应商不报推理 token，都会走到它。
-const contextLabels = { context: '上下文用量', input: '输入', output: '输出', reasoning: '推理', cache: '缓存命中', threadCost: '本线程花费', unknown: '—', usedOnly: '已用 {{amount}}' }
-const usage = { used: 62400, max: 200000, input: '48.1K', output: '9.8K', reasoning: '2.1K', cache: '2.4K', cost: '¥0.83' }
 
 beforeAll(async () => {
   // i18n 是全局单例，`initReactI18next` 注册后 useTranslation 就能拿到它（无需 Provider）。
@@ -615,43 +610,7 @@ describe('⑥ 队列行', () => {
 // `src/ui/app-shell/shell/ShellNomiEntry.tsx`（2026-11-22 起收起态是顶栏最右那颗 Nomi 入口）——它现在的邻居是浏览器/设置那两颗钮，
 // 断言该和它们放一起，不该留在面板积木这一叠里。本文件只剩画面下沿那一坞（无自有长相）。
 // （合并 origin/main 时这里冲突过：main 那侧还留着 `V4CollapsedRail` 的 32px 断言，
-//  而那个组件已在本分支随收起态返工删掉——保留删除，只取 main 对 Context 环的新说法。）
-describe('⑧ Context 环', () => {
-  it('缺分母时不画环，改说一句真的知道的话——0% 是一个我们没资格下的断言', () => {
-    const markup = html(el(V4ContextRing, { usage: { used: 62400 }, labels: contextLabels, expanded: true }))
-    expect(markup).not.toContain('0%')
-    // 环是个仪表：没有分母时画一个恒定的灰圈，长得和「用量为 0」一模一样。
-    // 2026-09-06 打包版实测——真实目录里的对话模型全都没写 contextWindow，
-    // 整排空圈 + 「—」，一个能读的数都没有。有用量就把用量说出来。
-    expect(markup).not.toContain('conic-gradient')
-    expect(markup).toContain('已用 62.4K')
-    // 分项一个都没有时那几行整行不渲染，不留 `0` 也不留占位。
-    expect(markup).not.toContain('缓存命中')
-  })
-
-  it('连用量都没有（一个回合都还没结算）才退回「—」', () => {
-    const markup = html(el(V4ContextRing, { usage: {}, labels: contextLabels, expanded: true }))
-    expect(markup).toContain('—')
-    expect(markup).not.toContain('已用')
-    expect(markup).not.toContain('conic-gradient')
-  })
-
-  it('分母有了就画环，百分比是算出来的', () => {
-    const markup = html(el(V4ContextRing, { usage: { used: 62400, max: 200000 }, labels: contextLabels, expanded: true }))
-    expect(markup).toContain('conic-gradient')
-    expect(markup).toContain('31%')
-  })
-
-  it('环显示真实百分比，展开体给 token 分项与花费', () => {
-    const markup = html(el(V4ContextRing, { usage, labels: contextLabels, expanded: true }))
-    expect(markup).toContain('31%') // 62400 / 200000
-    expect(markup).toContain('48.1K')
-    expect(markup).toContain('¥0.83')
-    // 画布写的是「62.4K / 200K」——230px 的卡里千分位会把这一行挤成两截。
-    expect(markup).toContain('62.4K / 200K')
-  })
-})
-
+//  而那个组件已在本分支随收起态返工删掉——保留删除。）
 describe('⑧ composer 底栏逐件', () => {
   it('发送和停止只用普通按钮，草稿与运行状态决定动作', () => {
     for (const [mode, text, intent, disabled] of [
@@ -734,8 +693,8 @@ describe('⑧ composer 底栏逐件', () => {
     expect(button).toContain('data-v4-model-name-tail="true"> Sol<')
     expect(button).toContain(`data-v4-model-level="high"`)
     expect(button).toContain(`>${zhAgentPanelV4.thinkingShort.high}<`)
-    // 最窄面板（容器 ≤285）只去掉「·」，档名照留；档位用普通字色，不用强调蓝。
-    expect(button).toContain('[@container_(max-width:285px)]:hidden')
+    // 最窄面板（容器 ≤303，工具行多了用量圈）只去掉「·」，档名照留；档位用普通字色，不用强调蓝。
+    expect(button).toContain('[@container_(max-width:303px)]:hidden')
     expect(button).not.toContain('text-nomi-accent')
     expect(button).toContain('title="GPT-6.1 Sol · APIMart · 高"')
 
@@ -765,7 +724,7 @@ describe('⑧ composer 底栏逐件', () => {
 
 it('the real panel mounts the approved domain deviation card at the end of its flow', () => {
   const markup = html(el(AgentPanelV4Panel, { slotHandlers: NO_HANDLERS,
-    flow: [{ kind: 'assistant', text: 'Completed image', status: 'complete' }], context: usage,
+    flow: [{ kind: 'assistant', text: 'Completed image', status: 'complete' }],
     flowTail: el(ReconcileDeviationCard, {
       deviations: [{ kind: 'content', where: '镜头 1', field: '构图', expected: '杯子居中', actual: '偏左', reason: 'F_VERIFY_LOW' }],
       onDismiss: () => undefined, onAiFix: () => undefined,
@@ -793,7 +752,7 @@ describe('thinking disclosure boundary', () => {
 // 过程行收起时，里面那条收据看不见，这句话也不能跟着藏起来。
 it('the host notice on a receipt shows even when its process row is collapsed', () => {
   const noted: ToolReceipt = { label: '3D 预演', action: 'canvas', status: 'output-available', toolCallId: 'call-2', notice: '这次改动覆盖了你在镜头 2 的手调，可撤销' }
-  const markup = html(el(AgentPanelV4Panel, { slotHandlers: NO_HANDLERS, context: usage, flow: [
+  const markup = html(el(AgentPanelV4Panel, { slotHandlers: NO_HANDLERS, flow: [
     { kind: 'process', label: '处理中', segments: [], details: [{ index: 0, item: { kind: 'tool', receipt: noted } }] },
     { kind: 'assistant', text: '第二镜已改成特写。', status: 'complete' },
   ] }))
@@ -807,7 +766,6 @@ describe('V4ErrorBar, V4ToolFailureRow & receipt tooltip projection', () => {
     const markup = html(el(AgentPanelV4Panel, {
       slotHandlers: NO_HANDLERS,
       flowHandlers: { onErrorAction: () => undefined },
-      context: usage,
       flow: [
         { kind: 'user', text: '把第 1 镜移到 24 帧' },
         {
@@ -833,7 +791,6 @@ describe('V4ErrorBar, V4ToolFailureRow & receipt tooltip projection', () => {
     const markup = html(el(AgentPanelV4Panel, {
       slotHandlers: NO_HANDLERS,
       flowHandlers: { onErrorAction: () => undefined },
-      context: usage,
       flow: [
         { kind: 'user', text: '把第 1 镜移到 24 帧' },
         {
@@ -893,7 +850,6 @@ describe('V4ErrorBar, V4ToolFailureRow & receipt tooltip projection', () => {
   it('UI-3: renders inline errorBanner inside AgentPanelV4Panel right above the composer without pushing header down', () => {
     const markup = html(el(AgentPanelV4Panel, {
       slotHandlers: NO_HANDLERS,
-      context: usage,
       flow: [{ kind: 'user', text: '帮我改一下第 2 镜' }],
       errorBanner: el('div', { role: 'alert', 'data-agent-error': 'true' },
         el(V4ErrorBar, {
