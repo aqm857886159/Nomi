@@ -27,11 +27,11 @@ const CHECK_MODEL = copy('generationCommon.observability.action.modelAccess.main
 const RETRY = copy('generationCommon.observability.action.retry.main')
 
 const { launchCoreSmoke } = await import('./core-smoke/fixture.mjs')
-const { startEgressWatch, readEgressLog } = await import('./full-walk/egress.mjs')
+const { startEgressWatch, classifyEgress, vendorHostsOf } = await import('./full-walk/egress.mjs')
 const { startUploadRelay } = await import('./full-walk/uploadRelay.mjs')
 const { standingBackgroundResponders } = await import('./full-walk/brain.mjs')
 const { repoRoot } = await import('./_launchApp.mjs')
-const { FIXTURE_VENDOR } = await import('./agent-runtime-fixture.mjs')
+const { FIXTURE_APIMART_VENDOR, FIXTURE_VENDOR } = await import('./agent-runtime-fixture.mjs')
 
 const DOC = 'doc-1'
 const DESIGN = 'claim-sb'
@@ -67,7 +67,11 @@ const smoke = await launchCoreSmoke({
   }),
   extras: {
     mainRequire: [...egress.mainRequire, path.join(repoRoot, 'tests', 'ux', '_quietWalk.cjs')],
-    env: { ...egress.env, ...relay.env, NOMI_TEST_NETWORK_REDIRECTS: '' },
+    // 保留合成目录和凭据。这里要验证首次请求被网络闸拦下，不能让执行器先把它改投本机成功夹具。
+    env: {
+      ...egress.env, ...relay.env, NOMI_TEST_NETWORK_REDIRECTS: '',
+      NOMI_E2E_PRODUCTION_FIXTURE: '0', NOMI_E2E_FIXTURE_BASE_URL: '',
+    },
     needsOptions: { fixture: { usage: 'measured' } },
   },
 })
@@ -123,10 +127,18 @@ try {
   await settle(400)
   await win().getByRole('option', { name: /GPT Image 2(?!\.)/ }).first().click()
   await settle(700)
+  const vendorHosts = vendorHostsOf(catalogFile())
+  const before = egress.read()
+  const guard = classifyEgress(before, vendorHosts)
+  if (!guard.guardReady || guard.guardErrors.length) throw new Error('出网闸未就绪，停止走查')
   mark('hero:generate(gpt-image-2, blocked)')
   await hero().locator('[data-storyboard-composer-bar] [data-storyboard-generate-state]').click()
   const failed = await waitFace('failed')
   check('first-attempt-fails', failed)
+  const attempt = classifyEgress(egress.read().slice(before.length), vendorHosts)
+  const blocks = attempt.vendor.filter((e) => e.vendorKey === FIXTURE_APIMART_VENDOR)
+  check('first-attempt-blocked-before-submission', blocks.length > 0 && fixture.images.length === 0,
+    { blockedBy: blocks.map((e) => e.via), fixtureImages: fixture.images.length })
   await settle(600)
   await snap('01-blocked-attempt-failure-face')
   const faceText = (await hero().locator('[data-anchor-failure-reason]').innerText().catch(() => '')).trim()
@@ -151,6 +163,7 @@ try {
   await snap('02-model-changed-retry-succeeds')
   O.afterRetry = { face: await hero().locator('[data-anchor-face]').first().getAttribute('data-anchor-face'), nodeStatus: heroNode()?.status, nodeError: String(heroNode()?.error ?? '').slice(0, 200) }
   check('retry-succeeds', done, O.afterRetry)
+  check('one-image-after-first-retry', fixture.images.length === 1, fixture.images.length)
   check('retry-not-refused-as-reconcile', !/needs_reconcile/.test(O.afterRetry.nodeError), O.afterRetry.nodeError)
 
   // ③ 后巷：回环模型，但这一家的请求头里混进了中文 → 在本机就被拦下（一个字节都没出去）。
@@ -188,10 +201,10 @@ try {
 } catch (error) {
   failures.push(`walk-error: ${String(error?.message ?? error).split('\n')[0]}`)
 } finally {
-  const vendorHits = readEgressLog(path.join(tmpDir, `egress-${locale}.jsonl`)).filter((e) => e.kind === 'blocked' && /apimart/i.test(String(e.host)))
-  O.egressBlockedApimart = vendorHits.length
+  const vendorHits = egress.read().filter((e) => /apimart/i.test(String(e.host)))
+  O.egressBlockedApimart = vendorHits.filter((e) => e.kind === 'blocked').length
   O.fixtureImageRequests = fixture.images.length
-  check('blocked-request-never-reached-a-vendor', vendorHits.every((e) => e.kind === 'blocked'), vendorHits.map((e) => e.via))
+  check('blocked-request-never-reached-a-vendor', vendorHits.length > 0 && vendorHits.every((e) => e.kind === 'blocked'), vendorHits.map((e) => e.via))
   // 林薇重试 1 笔 + 后巷重试 1 笔；两次失败的尝试一笔都没到回环。失败时把每一笔的时刻、提示词、模型、请求头列出来，
   // 对着 O.marks 就知道是哪一步多发（或少发）的。
   const imageRequests = fixture.images.map((record) => {
