@@ -9,6 +9,7 @@ import { V4ModelPopover } from './AgentPanelV4Composer'
 import { V4ContextRing } from './AgentPanelV4Context'
 import { readableToolName } from '../resident/residentToolDisplay'
 import type { V4FlowItem } from './agentPanelV4Types'
+import { zhAgentPanelV4 } from '../../../i18n/locales/agentPanelV4'
 const t = (key: string, args?: Record<string, unknown>) => `${key}${args ? JSON.stringify(args) : ''}`
 const tool: V4FlowItem = { kind: 'tool', receipt: { label: '准备工具', action: 'write', status: 'output-available' } }
 const think: V4FlowItem = { kind: 'thinking', label: '思考', meta: '检查工具组' }
@@ -57,7 +58,7 @@ describe('B2a mechanics', () => {
 
 it('C44 delete still asks once but its badge acknowledges undo', async () => {
   const { projectV4Intervention } = await import('./agentPanelV4Intervention')
-  const labels = { irreversible:'不能撤销', reversible:'可撤销' }
+  const labels = { irreversible:zhAgentPanelV4.badgeIrreversible, reversible:zhAgentPanelV4.badgeReversible }
   const result = projectV4Intervention({toolName:'delete_canvas_nodes',args:{nodeIds:['one']},effectClass:'irreversible',pendingCount:1}, labels as Parameters<typeof projectV4Intervention>[1], t)
-  expect(result).toMatchObject({kind:'approval-irreversible',badge:'可撤销'})
+  expect(result).toMatchObject({kind:'approval-irreversible',badge:zhAgentPanelV4.badgeReversible})
 })

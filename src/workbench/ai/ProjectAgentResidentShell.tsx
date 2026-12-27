@@ -30,7 +30,7 @@ import { focusEditorAtEnd, requestResidentComposerFocus, useResidentComposerFocu
 import { TimelineAgentReceiptEffect } from './resident/TimelineAgentReceiptEffect'
 import { useEditingCard, useTimelineAgentEditHighlight } from './resident/timelineAgentSurface'
 import type { ResidentSurface } from './resident/residentShellDisplay'
-import { V4ErrorBar } from './v4/AgentPanelV4Receipt'
+import { ResidentPanelNotices } from './residentPanelNotices'
 import { AgentPanelV4Panel, type V4InterventionHandlers } from './v4/AgentPanelV4Panel'
 import { planConfirmDecision } from './v4/agentPanelV4Intervention'
 import { laneClient } from './lane/laneClient'
@@ -490,31 +490,18 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
     [data.selectedModel, data.modelLabel],
   )
   const panelErrorBanner = referenceError || panelFailure ? (
-    <div className="flex flex-col gap-1.5">
-      {referenceError ? (
-        <div role="alert" className="rounded-nomi-sm border border-nomi-danger-edge bg-nomi-danger-soft px-3 py-1.5 text-caption text-nomi-danger-ink">
-          {referenceError}
-        </div>
-      ) : null}
-      {panelFailure ? (
-        <div role="alert" data-agent-error="true">
-          <V4ErrorBar
-            reason={panelFailure.localizedReason}
-            localizedReason={panelFailure.localizedReason}
-            raw={panelFailure.raw}
-            identity={panelFailure.identity}
-            action={connectionFailure ? t('agentPanelV4.reconnect') : t('agentPanelV4.retry')}
-            onAction={connectionFailure ? () => { void actions.reconnect() } : () => {
-              actions.clearError()
-              if (draft.trim()) submit()
-              else requestResidentComposerFocus()
-            }}
-            onDismiss={!connectionFailure ? actions.clearError : undefined}
-            onFeedback={(problem, summary) => openAgentPanelFeedback(summary, problem, data.snapshot.active.lane)}
-          />
-        </div>
-      ) : null}
-    </div>
+    <ResidentPanelNotices
+      referenceError={referenceError}
+      failure={panelFailure}
+      disconnected={Boolean(connectionFailure)}
+      onAction={connectionFailure ? () => { void actions.reconnect() } : () => {
+        actions.clearError()
+        if (draft.trim()) submit()
+        else requestResidentComposerFocus()
+      }}
+      onDismiss={actions.clearError}
+      onFeedback={(problem, summary) => openAgentPanelFeedback(summary, problem, data.snapshot.active.lane)}
+    />
   ) : undefined
 
   const composerPopover = popover === 'model'

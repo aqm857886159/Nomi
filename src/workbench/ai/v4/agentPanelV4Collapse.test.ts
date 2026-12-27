@@ -51,7 +51,7 @@ it('keeps rereads separate without counting retries or clearing a real failure',
   expect(pair).toMatchObject({ retries: 0, details: [{ item: { kind: 'tool' } }, { item: { kind: 'tool' } }] })
   expect(pair).not.toHaveProperty('failed')
   const [mixed] = collapseV4Flow([tool('write', 'output-error', 'real failure'), read], t, undefined, false)
-  expect(errorsUnderRows(mixed)).toEqual([{ after: 'write', reason: 'real failure' }])
+  expect(failedRows(mixed)).toEqual([{ step: 'write', reason: 'real failure', count: 1 }])
 })
 
 describe('③ 同一个工具连着调 N 次 → 一行', () => {

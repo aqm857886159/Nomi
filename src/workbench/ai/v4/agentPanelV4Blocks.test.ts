@@ -103,7 +103,7 @@ describe('① 用户气泡', () => {
 })
 
 describe('② 助手文本', () => {
-  const labels = { copy: '复制回复', retry: '重来', continue: '继续', stopped: '已停止' }
+  const labels = { copy: zhAgentPanelV4.copyReply, retry: '重来', continue: '继续', stopped: '已停止' }
   const wired = { onCopy: () => undefined, onRetry: () => undefined, onContinue: () => undefined }
   it('流式带光标、完成不带', () => {
     expect(html(el(V4AssistantMessage, { text: 'x', status: 'streaming', labels }))).toContain('style="--streamdown-caret:')
@@ -115,7 +115,7 @@ describe('② 助手文本', () => {
     expect(markup).toContain('data-ai-element="actions"')
     expect(markup).toContain('opacity-0')
     expect(markup).toContain('group-hover:opacity-100')
-    expect(markup).toContain('复制回复')
+    expect(markup).toContain(labels.copy)
     expect(markup).toContain('重来')
   })
 
@@ -124,10 +124,10 @@ describe('② 助手文本', () => {
   // 钮照画。所以「钮在」从此等价于「这件事这里做得了」。
   it('宿主没接的动作**不画钮**——界面上不许有按下去没去处的钮', () => {
     const markup = html(el(V4AssistantMessage, { text: 'x', status: 'complete', labels }))
-    expect(markup).not.toContain('复制回复')
+    expect(markup).not.toContain(labels.copy)
     expect(markup).not.toContain('重来')
     const copyOnly = html(el(V4AssistantMessage, { text: 'x', status: 'complete', labels, onCopy: () => undefined }))
-    expect(copyOnly).toContain('复制回复')
+    expect(copyOnly).toContain(labels.copy)
     expect(copyOnly).not.toContain('重来')
   })
 

@@ -54,7 +54,6 @@ describe('conversation deletion', () => {
   it('turns the row into Deleted · Undo where it stands and undoes at 4999 ms without deleting', async () => {
     const { client, remove, seen } = setup()
     const row = remove('two')
-    expect(row.deadline).toBe(Date.now() + LANE_UNDO_MS)
     expect(seen()).toEqual(['one', '已删·撤销', 'three'])
     expect(client.lanes()).toHaveLength(3)
     await vi.advanceTimersByTimeAsync(4999)

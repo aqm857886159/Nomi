@@ -2,7 +2,7 @@ import React, { type JSX } from 'react'
 import { IconPlus, IconTrash } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 import { useAgentTraceDirectory } from '../../../desktop/useAgentTraceDirectory'
-import { AnchoredPopover, WORKBENCH_MENU_PANEL_CLASS, WORKBENCH_MENU_SEPARATOR_CLASS } from '../../../design'
+import { AnchoredPopover, WORKBENCH_MENU_PANEL_CLASS, WORKBENCH_MENU_SEPARATOR_CLASS, WorkbenchButton } from '../../../design'
 import { cn } from '../../../utils/cn'
 import { LANE_UNDO_MS, laneMenuOrder, pendingLaneDeletes, subscribeLaneDeletes, type PendingLaneDelete } from '../lane/pendingLaneDeletes'
 
@@ -68,8 +68,8 @@ export function ResidentThreadMenu({
                   title={thread.title || undefined}
                   onClick={() => { onActivateThread(thread.laneName); onClose() }}
                 >
-                  <span className="min-w-0 truncate">{name}</span>
-                  <time className="ml-auto shrink-0 font-normal tabular-nums text-nomi-ink-60 group-hover/thread:hidden group-has-[:focus-visible]/thread:hidden">{when.format(thread.updatedAt)}</time>
+                  <span className="min-w-0 flex-1 truncate">{name}</span>
+                  <time className="shrink-0 font-normal tabular-nums text-nomi-ink-60 group-hover/thread:hidden group-has-[:focus-visible]/thread:hidden">{when.format(thread.updatedAt)}</time>
                 </button>
                 <button
                   type="button"
@@ -115,9 +115,9 @@ function DeletedRow({ gone }: { gone: PendingLaneDelete }): JSX.Element {
       <span className="absolute inset-0 origin-left bg-nomi-ink-05 motion-safe:animate-nomi-undo-fill" style={{ animationDelay: `-${elapsed}ms` }} aria-hidden="true" />
       <span className="relative min-w-0 flex-1 truncate">{t('agentResident.threadDeleted')}</span>
       {gone.undo ? (
-        <button type="button" className="relative -mr-1 h-7 shrink-0 rounded-nomi-sm px-2 font-medium text-nomi-ink hover:bg-nomi-ink-10" onClick={gone.undo}>
+        <WorkbenchButton className="relative -mr-1 h-7 shrink-0 rounded-nomi-sm px-2 font-medium text-nomi-ink hover:bg-nomi-ink-10" onClick={gone.undo}>
           {t('common.undo')}
-        </button>
+        </WorkbenchButton>
       ) : null}
     </div>
   )
