@@ -19,6 +19,7 @@ import { V4Row } from './AgentPanelV4Row'
 import { SlotContent, SlotRejectActions, slotTitle, useSlotReject, V4SlotShell } from './AgentPanelV4SlotShell'
 import type { InterventionData } from './agentPanelV4Types'
 import { SendCostAmount, SendCostTotalsAmount } from '../../generationCanvas/spend/SendCostAmount'
+import { PriceTotalsEstimate } from '../../generationCanvas/spend/PriceTotalsEstimate'
 
 /**
  * 逐镜价格折叠（SpendCardQ1 板 card.per-shot，D5）。
@@ -109,26 +110,29 @@ export function V4SpendBar({
       ) : reject.open ? (
         <SlotRejectActions reject={reject} labels={labels} size="md" />
       ) : (
-        // 安静次按钮在左、深色主按钮在右；否定钮是这一组最左的文字「取消」（设计系统 §1.9.1，右上角没有 ×）。
-        <span className="flex grow items-center justify-end gap-1.5" data-v4-block="card-actions">
-          {dismiss}
-          <WorkbenchButton
-            ref={waiting ? confirmRef : undefined}
-            variant="primary"
-            size="md"
-            onClick={onConfirm}
-            disabled={data.actionsDisabled === true}
-            data-v4-control="confirm"
-            // 单动作最小宽 72px（agent 专章 §8.2），阶梯上没有 72，取上一档 80（`min-w-20`）。加粗是板上 `.b1` 的 600。
-            className="min-w-20 shrink-0 font-semibold"
-          >
-            {/* 「去改镜 N」「去看镜 N」：这一下是去画布上那个节点，前面是全仓「定位」那一个图形（设计系统 §6）。 */}
-            {data.confirmIcon === 'locate' ? <IconFocus2 size={14} stroke={1.8} aria-hidden="true" className="shrink-0" /> : null}
-            {data.confirmLabel ?? labels.confirm}
-            {/* 板上 `.b1 span`：回车记号不跟着加粗。 */}
-            <span aria-hidden="true" className="text-micro font-normal opacity-70">⏎</span>
-          </WorkbenchButton>
-        </span>
+        // 左侧整批预估（共用 `PriceTotalsEstimate`，同价批也看得见合计）；右侧安静次按钮在左、深色主按钮在右。
+        <>
+          {data.cost ? <PriceTotalsEstimate totals={data.cost} board="cost.batch-card" /> : null}
+          <span className="flex grow items-center justify-end gap-1.5" data-v4-block="card-actions">
+            {dismiss}
+            <WorkbenchButton
+              ref={waiting ? confirmRef : undefined}
+              variant="primary"
+              size="md"
+              onClick={onConfirm}
+              disabled={data.actionsDisabled === true}
+              data-v4-control="confirm"
+              // 单动作最小宽 72px（agent 专章 §8.2），阶梯上没有 72，取上一档 80（`min-w-20`）。加粗是板上 `.b1` 的 600。
+              className="min-w-20 shrink-0 font-semibold"
+            >
+              {/* 「去改镜 N」「去看镜 N」：这一下是去画布上那个节点，前面是全仓「定位」那一个图形（设计系统 §6）。 */}
+              {data.confirmIcon === 'locate' ? <IconFocus2 size={14} stroke={1.8} aria-hidden="true" className="shrink-0" /> : null}
+              {data.confirmLabel ?? labels.confirm}
+              {/* 板上 `.b1 span`：回车记号不跟着加粗。 */}
+              <span aria-hidden="true" className="text-micro font-normal opacity-70">⏎</span>
+            </WorkbenchButton>
+          </span>
+        </>
       )}
     </V4Row>
   )

@@ -1,4 +1,4 @@
-import { admitNumber } from '../../../../electron/shared/videoCapabilities/paramValue'
+import { taskRequestOutputCount } from '../../../../electron/shared/contracts/vendorPricePreview'
 import { aspectRatioControlKey, imageDimensionRatio, isAutoOptionValue, parseAspectRatioValue } from '../../../../electron/shared/aspectRatioValue'
 import { builtinVendorKeyOfKey } from '../../../../electron/shared/builtinVendorIdentity'
 import { semanticCanvasNodeSnapshotFromGraph } from '../../../../electron/shared/canvas/canvasNodeScopeSnapshot'
@@ -356,34 +356,33 @@ export function buildCatalogTaskRequest(
     : {}
 
   // The confirmation counts only output controls declared by the resolved image mode,
-  // plus batch upscale where each input image yields one output image (no count slider).
+  // plus batch upscale / unmapped custom models via the shared canonical request counter.
   const outputCountControl = sendArchetype?.kind === 'image'
     ? sendMode?.mode.params.find(param => param.key === 'n' || param.key === 'num_images' || param.key === 'output_count')
     : undefined
-  const sentUpscaleCount = !outputCountControl && sendArchetype?.kind === 'image' && sendMode?.mode.id === 'upscale'
-    ? readStringArray(referenceExtras.referenceImages).length
-    : 0
-  const outputCount = outputCountControl
-    ? admitNumber(meta[outputCountControl.key]) ?? 1
-    : (sentUpscaleCount >= 1 ? sentUpscaleCount : 1)
+  const builtRequest: TaskRequestDto = {
+    kind,
+    prompt: finalPrompt,
+    ...(typeof seed === 'number' ? { seed } : {}),
+    ...(typeof width === 'number' ? { width } : {}),
+    ...(typeof height === 'number' ? { height } : {}),
+    ...(typeof steps === 'number' ? { steps } : {}),
+    ...(typeof cfgScale === 'number' ? { cfgScale } : {}),
+    // 主进程根据这个 allowlist 只上传仍然活跃的本地素材；过期/残留引用不再把生成卡死。
+    extras: {
+      ...extras,
+      ...(activeAssetUrls.length ? { activeAssetUrls } : {}),
+      ...exactParameterInputs,
+    },
+  }
+  const outputCount = taskRequestOutputCount(builtRequest, {
+    ...(outputCountControl ? { declaredControlKey: outputCountControl.key } : {}),
+    ...(sendMode ? { modeId: sendMode.mode.id } : {}),
+  })
   return {
     vendor,
     ...(outputCount > 1 ? { outputCount } : {}),
-    request: {
-      kind,
-      prompt: finalPrompt,
-      ...(typeof seed === 'number' ? { seed } : {}),
-      ...(typeof width === 'number' ? { width } : {}),
-      ...(typeof height === 'number' ? { height } : {}),
-      ...(typeof steps === 'number' ? { steps } : {}),
-      ...(typeof cfgScale === 'number' ? { cfgScale } : {}),
-      // 主进程根据这个 allowlist 只上传仍然活跃的本地素材；过期/残留引用不再把生成卡死。
-      extras: {
-        ...extras,
-        ...(activeAssetUrls.length ? { activeAssetUrls } : {}),
-        ...exactParameterInputs,
-      },
-    },
+    request: builtRequest,
   }
 }
 
