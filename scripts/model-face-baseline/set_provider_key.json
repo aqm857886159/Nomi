@@ -20,6 +20,9 @@
     "timeoutMs": 60000
   },
   "internalGroup": null,
+  "mcpGuidelines": [
+    "Keys are never returned. Check presence via nomi_read target=models."
+  ],
   "mcpTransportFields": null,
   "name": "set_provider_key",
   "nextAction": "none",
@@ -27,10 +30,6 @@
   "profiles": [
     "mcp"
   ],
-  "promptGuidelines": [
-    "Keys are never returned. Check presence via nomi_read target=models."
-  ],
-  "promptSnippet": "Save a user-provided key.",
   "publishedJsonSchema": {
     "additionalProperties": false,
     "properties": {

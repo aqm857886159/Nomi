@@ -1766,11 +1766,6 @@
       "count": 1
     }
   },
-  "tests/ux/editing-panel-system.walk.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "tests/ux/editing-real-user-pass.walk.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1

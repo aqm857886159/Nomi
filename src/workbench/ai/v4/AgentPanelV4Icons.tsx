@@ -12,6 +12,7 @@
 import React, { type JSX } from 'react'
 import {
   IconAlertTriangle,
+  IconArrowBackUp,
   IconArrowUp,
   IconBolt,
   IconBooks,
@@ -93,6 +94,7 @@ export function ToolStatusIcon({ status, size = 12 }: { status: V4ToolStatus; si
 
 export {
   IconAlertTriangle,
+  IconArrowBackUp,
   IconArrowUp,
   IconBooks,
   IconBulb,

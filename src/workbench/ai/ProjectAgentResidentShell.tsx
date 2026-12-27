@@ -28,7 +28,7 @@ import { useComposerAttachments, COMPOSER_ATTACHMENT_ACCEPT } from './composer/u
 import { useResidentActivityStore } from './residentActivity'
 import { focusEditorAtEnd, requestResidentComposerFocus, useResidentComposerFocusRequest } from './residentComposerFocus'
 import { TimelineAgentReceiptEffect } from './resident/TimelineAgentReceiptEffect'
-import { useTimelineAgentEditHighlight } from './resident/timelineAgentSurface'
+import { useEditingCard, useTimelineAgentEditHighlight } from './resident/timelineAgentSurface'
 import type { ResidentSurface } from './resident/residentShellDisplay'
 import { V4ErrorBar } from './v4/AgentPanelV4Receipt'
 import { AgentPanelV4Panel, type V4InterventionHandlers } from './v4/AgentPanelV4Panel'
@@ -493,6 +493,9 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
    */
   const setThinkingLevel = actions.setThinkingLevel
   const modelRows = React.useMemo(() => buildV4ModelRows(data, t, setThinkingLevel), [data, t, setThinkingLevel])
+  // 查询中、失败或局部目录都不证明没有模型。图片或视频有得选时仍要能改默认。
+  const connectOnly = data.catalogReady && !modelRows.some(row =>
+    row.kind !== 'reasoning' && row.options?.some(option => option.value !== '' && !option.disabled))
   const activeModelIcon = React.useMemo(
     () => selectedChatModelIcon(data.selectedModel, data.modelLabel),
     [data.selectedModel, data.modelLabel],
@@ -529,6 +532,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
     ? (
       <V4ModelPopover
         rows={modelRows}
+        onClose={slashMenu.dismissPopover}
         onOpenLibrary={() => { openApimartConnect(); setPopover(null) }}
         onOpenAssisted={() => { openModelSettingsHome(); setPopover(null) }}
       />
@@ -552,7 +556,10 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
         ? <V4PermissionPopover permission={actions.permission} onSelect={(tier) => { autoMode.request(tier); setPopover(null) }} onEditSystemPrompt={() => { setPopover(null); setSystemPromptOpen(true) }} />
         : undefined
 
+  const card = useEditingCard(surface, data.running)
+  // 选中的就是上面摆着属性的那一段，输入框上不再写一遍它的名字；选了好几段才写。
   const liveChips = useResidentComposerContext(surface, data.skills, data.skillLabel, attachmentApi.removeAttachment)
+    .filter((chip) => !card?.side || chip.kind !== 'clip')
   const attachmentInput = <input ref={attachmentApi.inputRef} type="file" multiple accept={COMPOSER_ATTACHMENT_ACCEPT}
     className="hidden" tabIndex={-1} aria-hidden="true" onChange={attachmentApi.onInputChange} />
   // 收起 = 外壳把面板收起、入口在顶栏最右（NomiEntryTopbar 板 2026-11-22：收起 / 浮窗 / 停靠三形态，src/ui/app-shell/shell/ShellAgentHost.tsx）。
@@ -572,9 +579,8 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
       onKeyDownCapture={(event) => {
         if (event.key === 'Escape' && !isPromptCompositionKey(event.nativeEvent)) {
           const target = event.target as HTMLElement | null
-          if (target instanceof HTMLInputElement && target.closest('[data-v4-model-search="true"]') && target.value.length > 0) {
-            return
-          }
+          // 从搜索框移进结果行后，第一次 Esc 仍交给模型菜单清空查询。
+          if (target?.closest('[data-v4-popover="model"]')?.querySelector<HTMLInputElement>('[data-v4-model-search] input')?.value) return
           slashMenu.dismissPopover()
           setThreadsOpen(false)
         }
@@ -598,6 +604,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
         flowTail={hasTextModel === false && flow.length > 0 ? <>{shotVerifyFeedback}<NoTextModelRecoveryCard /></> : shotVerifyFeedback}
         {...(hasTextModel === false ? { emptyOverride: <NoTextModelRecoveryCard /> } : {})}
         surface={surface}
+        card={card}
         onStarter={startFromStarter}
         slot={activeSlot}
         {...(!autoMode.slot && spend.slot && spendBody ? { slotBody: spendBody } : {})}
@@ -672,7 +679,14 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
           },
           // 用量弹窗挂在页面最上层：面板收起时得一起不见。
           openPopover: collapsed && popover === 'context' ? null : popover,
-          onTogglePopover: slashMenu.togglePopover,
+          onTogglePopover: (next, open) => {
+            if (next === 'model' && open !== false && popover !== 'model' && connectOnly) {
+              slashMenu.dismissPopover()
+              openApimartConnect()
+              return
+            }
+            slashMenu.togglePopover(next, open)
+          },
           onPopoverKeyDown: slashMenu.handleComposerKeyDown,
           ...(composerPopover ? { popover: composerPopover } : {}),
         }}

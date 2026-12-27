@@ -17,6 +17,7 @@ import { launchNomiApp } from './_launchApp.mjs'
 import { expectVisible, screenshotSettled } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { requireRealMediaAssets } from './fixtures/realMedia.mjs'
+import { startPreviewExport } from './_previewExport.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 
 const IDLE_LABEL = uiText('zh-CN', 'timelinePreview.exportMp4')
@@ -212,8 +213,7 @@ async function widthHolds(locale) {
     window.__nomiBar = seen
     const sample = () => {
       const main = header.querySelector('[data-shell-export]')
-      const group = header.querySelector('[data-shell-export-group]')
-      seen.widths.add(`${main.getBoundingClientRect().width}/${group.getBoundingClientRect().width}`)
+      seen.widths.add(main.getBoundingClientRect().width)
       seen.texts.add(main.querySelector('[data-shell-export-text]')?.textContent)
     }
     new MutationObserver((records) => {
@@ -241,7 +241,7 @@ async function widthHolds(locale) {
   const shot = (name) => win.locator('[data-shell-topbar]').screenshot({ path: path.join(shotsDir, `${name}-${tag}.png`) })
 
   await shot('05-fits-idle')
-  await button.click()
+  await startPreviewExport(win)
   await busy(true)
   await win.waitForTimeout(600)
   await shot('06-fits-exporting')
@@ -259,12 +259,17 @@ async function widthHolds(locale) {
         return original.apply(this, arguments)
       }
     })
-    await win.locator('[data-shell-export-more]').click()
-    await win.locator('[data-menu-item="jianying"]').click()
+    await button.click()
+    await expectVisible(win.locator('[data-export-card] [data-export-jianying]'), '小卡黑钮下面那一行「去剪映」')
+    await win.screenshot({ path: path.join(shotsDir, `08-card-with-jianying-${tag}.png`) })
+    await win.locator('[data-export-jianying]').click()
     await win.locator('[data-shell-export-text]', { hasText: uiText(locale, 'timelinePreview.jianying.cancel') }).waitFor()
     await win.waitForTimeout(600)
     await shot('07-fits-sending')
-    await win.locator('[data-jianying-receipt="done"]').waitFor({ timeout: stationTimeout({ operations: 8 }) })
+    const receipt = win.locator('[data-jianying-receipt]')
+    await receipt.waitFor({ timeout: stationTimeout({ operations: 8 }) })
+    check(await receipt.getAttribute('data-jianying-receipt') === 'done', `⑥${tag} 送进剪映了`, await receipt.innerText())
+    await win.screenshot({ path: path.join(shotsDir, `09-receipt-${tag}.png`) })
   }
   await held('连送剪映全程')
   const texts = await win.evaluate(() => [...window.__nomiBar.texts])
@@ -398,7 +403,7 @@ try {
   const exportsBefore = countFinalMp4Exports()
 
   // ── ② 第一次点击导出 → 原地翻面为可点击的「…% · 取消」 → 点击真实取消 ───────────────────
-  await exportButton.click()
+  await startPreviewExport(win)
   await win.waitForFunction(
     (selector) => {
       const el = document.querySelector(selector)
@@ -473,7 +478,7 @@ try {
   await screenshotSettled(win, { path: path.join(shotsDir, '03-cancelled-back-to-idle.png') })
 
   // ── ④ 取消后再次点击导出 → 正常完整跑完并产出有效 MP4 ───────────────────────────────────────
-  await exportButton.click()
+  await startPreviewExport(win)
   await win.waitForFunction(
     (selector) => document.querySelector(selector)?.dataset.exportBusy === 'true',
     EXPORT_BUTTON,

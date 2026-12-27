@@ -17,12 +17,8 @@ import { readVideoDurationSeconds } from '../../../media/videoDurationProbe'
 import { getGenerationNodeDefaultSize, getGenerationNodeFootprintSize } from '../model/generationNodeKinds'
 import { placementOrigin, type CanvasPlacementAnchor } from '../model/canvasPlacement'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
-import {
-  admitMediaImport,
-  diskFootprintMultiplier,
-  type MediaImportRejection,
-  type StorageCapacity,
-} from '../../../../electron/shared/contracts/mediaImportPolicy'
+import type { StorageCapacity } from '../../../../electron/shared/contracts/mediaImportPolicy'
+import { filterImportableMediaFiles, IMPORT_CONCURRENCY, type MediaImportSkip } from '../../assets/uploadClassification'
 import { readStorageCapacitySnapshot } from '../../assets/storageCapacitySnapshot'
 import { ensureAssetImportProgressBridge, useAssetImportProgressStore } from '../store/assetImportProgressStore'
 import { computeMediaMetaPatch, readMediaDimensions } from '../nodes/nodeSizing'
@@ -31,8 +27,6 @@ import { pushUndoSnapshot } from '../events/canvasPatchHistory'
 import { localProcessingError } from '../../observability/localProcessingError'
 
 const DATA_URL_FALLBACK_MAX_BYTES = 512 * 1024
-/** 一次拖多少进多少；同时读尺寸 / 存文件最多这么多个，其余排队（不截断）。 */
-const IMPORT_CONCURRENCY = 4
 
 type GenerationAssetImportItem = {
   node: GenerationCanvasNode
@@ -40,8 +34,7 @@ type GenerationAssetImportItem = {
   kind: 'image' | 'video'
 }
 
-/** 被准入闸挡下的一个文件——带机器可读原因与数字，调用方据此说人话（「过大」不可行动）。 */
-export type GenerationAssetImportSkip = { fileName: string; rejection: MediaImportRejection }
+export type GenerationAssetImportSkip = MediaImportSkip
 
 export type GenerationAssetImportResult = {
   /** Project replacement is a handled cancellation, never an upload failure or fallback request. */
@@ -151,14 +144,6 @@ function readBrowserImageDimensions(url: string): Promise<ImageDimensions | null
   })
 }
 
-function fileSignature(file: File): string {
-  return [
-    file.name || '',
-    file.type || '',
-    typeof file.size === 'number' ? file.size : 0,
-  ].join('|')
-}
-
 function deriveLabelFromFileName(fileName: string): string {
   const cleaned = String(fileName || '').replace(/\.[^.]+$/, '').trim()
   return cleaned || i18n.t('generationCommon.defaultTitles.referenceImage')
@@ -175,44 +160,6 @@ function readFileDataUrl(file: File): Promise<string> {
     reader.onerror = () => reject(new Error('failed to read image data url'))
     reader.readAsDataURL(file)
   })
-}
-
-/** 画布素材节点只承载 image / video（无音频节点 archetype）。这条窄化不再写在这里，
- *  由 mediaImportPolicy 的 'generation-canvas' 面声明（带领域理由），此处只负责调它。 */
-function filterImportableMediaFiles(
-  files: File[],
-  capacity: StorageCapacity | null,
-): {
-  files: File[]
-  skippedDuplicateCount: number
-  rejected: GenerationAssetImportSkip[]
-} {
-  const seen = new Set<string>()
-  let skippedDuplicateCount = 0
-  const rejected: GenerationAssetImportSkip[] = []
-  const out: File[] = []
-  // 一批文件共用一块磁盘：前面收下的要从余量里扣掉，不能每个都拿整块余量比。
-  let claimedBytes = 0
-  for (const file of files) {
-    const signature = fileSignature(file)
-    if (seen.has(signature)) {
-      skippedDuplicateCount += 1
-      continue
-    }
-    seen.add(signature)
-    const admission = admitMediaImport(
-      'generation-canvas',
-      { kind: dropKindFromFile(file), sizeBytes: typeof file.size === 'number' ? file.size : 0 },
-      capacity && { ...capacity, freeBytes: capacity.freeBytes - claimedBytes },
-    )
-    if (!admission.ok) {
-      rejected.push({ fileName: file.name || '', rejection: admission })
-      continue
-    }
-    claimedBytes += (file.size || 0) * diskFootprintMultiplier(admission.kind)
-    out.push(file)
-  }
-  return { files: out, skippedDuplicateCount, rejected }
 }
 
 type AssetUploadDeps = {
@@ -369,7 +316,7 @@ async function importFilesInProject(
   const readImageDimensions = options.readImageDimensions ?? readBrowserImageDimensions
   const capacity = options.capacity !== undefined ? options.capacity : await readStorageCapacitySnapshot(context.binding.projectId)
   context.assertCurrent()
-  const { files: accepted, ...admission } = filterImportableMediaFiles(inputFiles, capacity)
+  const { files: accepted, ...admission } = filterImportableMediaFiles('generation-canvas', inputFiles, capacity)
   if (!accepted.length) return { ...admission, created: [], succeededNodeIds: [], failedCount: 0 }
 
   const limit = pLimit(IMPORT_CONCURRENCY)

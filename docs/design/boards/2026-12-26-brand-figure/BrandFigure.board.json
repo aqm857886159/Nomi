@@ -59,12 +59,12 @@
   ],
   "boundarySheet": [
     {
-      "where": "探头档角标 · 待确认条数",
-      "max": "封顶 9+（NOMI_ENTRY_BADGE_MAX），实际可超过 100 条",
-      "source": "src/ui/app-shell/shell/nomiEntryLook.ts",
-      "layout": "数字封顶 9+，角标不撑大入口，最窄窗口大小不变",
+      "where": "角上纸人旁边那句话 · 等你确认的条数",
+      "max": "没有上限（实际可超过 100 条）",
+      "source": "src/workbench/ai/v4/agentPanelV4DockStatus.ts",
+      "layout": "一行，最宽 288，超出省略号，悬停是全句；窄窗只留等你确认这一句",
       "board": "BrandFigure",
-      "element": "corner.badge-cap"
+      "element": "figure.peek"
     }
   ],
   "components": [
@@ -78,6 +78,23 @@
       ],
       "board": "BrandFigure",
       "element": "brand.registry"
+    },
+    {
+      "place": "画布右下角（助手收着时）",
+      "files": [
+        "src/ui/app-shell/shell/ShellAgentHost.tsx",
+        "src/workbench/generation/GenerationWorkspace.tsx"
+      ],
+      "board": "BrandFigure",
+      "element": "figure.peek"
+    },
+    {
+      "place": "助手面板：打招呼和面板头",
+      "files": [
+        "src/workbench/ai/v4/AgentPanelV4Panel.tsx"
+      ],
+      "board": "BrandFigure",
+      "element": "figure.peek"
     }
   ],
   "functionCensus": [
@@ -91,17 +108,17 @@
     },
     {
       "censusId": "BF-2",
-      "function": "待确认数字角标",
+      "function": "有几条等你确认",
       "before": "方块小方右上角标，封顶 9+",
-      "after": "corner.badge-cap",
+      "after": "figure.peek",
       "placement": "direct",
-      "ifRemoved": "创作者看不到有多少条等他确认"
+      "ifRemoved": "创作者看不到有多少条等他确认（现在写在纸人旁边那句话里，不再挂数字）"
     },
     {
       "censusId": "BF-3",
       "function": "面板头活形象",
       "before": "38px 方块两眼（AgentPersona）",
-      "after": "figure.head",
+      "after": "figure.peek",
       "placement": "direct",
       "ifRemoved": "聊起来以后看不出助手当前是否在做或出错"
     },
@@ -171,8 +188,8 @@
     },
     {
       "id": "figure.peek",
-      "region": "探头档（宽 52）",
-      "label": "助手收着时从时间轴上沿、页面下沿或右下角卡片上沿探头；能点范围 ≥ 44，平时无常驻动画",
+      "region": "纸人（全产品只有这一种画法）",
+      "label": "从一条边后面探头：角上、打招呼头宽 96，面板头 56，剪辑角上 46，剪辑提问 50，大小只在 src/design/brandPlaces.mts。平时露一颗头，在做露到胸口，等你确认露到腰，没成缩下去；站在右半边就看左；换姿势动一下（站起来 360ms、蹲下 150ms），其余时间一帧不画。旁边那句话只在做事和等你确认时有，头上不挂数字。三处小按钮不放纸人，用铅笔",
       "change": "changed",
       "states": [
         "hover",
@@ -180,71 +197,13 @@
         "zh-en",
         "narrow"
       ],
-      "component": "src/design/identity.tsx（第二步替换旧方块脸）",
-      "status": "missing",
-      "owner": "#125 第二步（排在 #169 后面）",
-      "anchor": "未定"
-    },
-    {
-      "id": "figure.full",
-      "region": "全身档（宽 84，项目库 60）",
-      "label": "新开聊天还没说话时站在输入框上；第一次打开软件站在「看 Nomi 怎么出片」卡上",
-      "change": "added",
-      "states": [
-        "empty",
-        "dark",
-        "zh-en",
-        "narrow"
-      ],
-      "component": "src/design/identity.tsx（第二步落地，与面板头由同一状态推出）",
-      "status": "missing",
-      "owner": "#125 第二步（排在 #169 后面）",
-      "anchor": "未定"
-    },
-    {
-      "id": "figure.head",
-      "region": "头档（宽 40）",
-      "label": "聊起来以后的面板顶上；全身在时面板顶上不放头",
-      "change": "changed",
-      "states": [
-        "loading",
-        "error",
-        "dark",
-        "zh-en"
-      ],
-      "component": "src/design/identity.tsx（第二步落地，与全身由同一状态推出）",
-      "status": "missing",
-      "owner": "#125 第二步（排在 #169 后面）",
-      "anchor": "未定"
-    },
-    {
-      "id": "figure.glyph",
-      "region": "小图标档（16–20）",
-      "label": "线条画法，跟文字颜色走，只有耳朵是珊瑚色；用于 AI 编辑、改写栏、画布提示词改写",
-      "change": "added",
-      "states": [
-        "dark",
-        "zh-en"
-      ],
-      "component": "src/design/identity.tsx（第二步落地）",
-      "status": "missing",
-      "owner": "#125 第二步（排在 #169 后面）",
-      "anchor": "未定"
-    },
-    {
-      "id": "corner.badge-cap",
-      "region": "探头档角标边界",
-      "label": "待确认数字封顶 9+，超过 9 不撑大入口，最窄窗口大小不变",
-      "change": "unchanged",
-      "states": [
-        "max-count",
-        "dark",
-        "zh-en"
-      ],
-      "component": "src/design/identity.tsx + src/ui/app-shell/shell/nomiEntryLook.ts",
-      "status": "missing",
-      "owner": "#125 第二步（排在 #169 后面）",
-      "anchor": "未定"
+      "component": "src/design/identity.tsx（NomiAgentFigure）",
+      "status": "implemented",
+      "anchor": "[data-board=\"figure.peek\"]",
+      "assertions": [
+        "2026-12-26 用户嫌小之后重定的大小（#387，图 figure-size 01 / 13 / 14）：角上头宽 96、面板头 56，替掉这张板原来的四档（84 / 52 / 40 / 16）",
+        "2026-12-27 用户：「小人别再有一直转的计时器」，眨眼、扫视、在做时转的弧都删了"
+      ]
     },
     {
       "id": "save-prompt.bookmark-icon",
@@ -255,10 +214,9 @@
         "dark",
         "zh-en"
       ],
-      "component": "存提示词按钮（第二步随旧脸清理一起换）",
-      "status": "missing",
-      "owner": "#125 第二步（排在 #169 后面）",
-      "anchor": "未定"
+      "component": "src/workbench/generationCanvas/components/SelectionPromptSaveController.tsx（IconBookmark）",
+      "status": "implemented",
+      "anchor": "[data-board=\"save-prompt.bookmark-icon\"]"
     }
   ]
 }

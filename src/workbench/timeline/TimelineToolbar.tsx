@@ -79,31 +79,13 @@ function Tool({ item, label, shortcut, reason, pressed, icon, small, onClick }: 
 /** 分组靠次序、距离和这道细线。比 nomi-line 深两档：那一档在白底上只有 1.31:1，看不出来。 */
 const Divider = () => <span className="mx-2 h-4 w-px flex-none bg-nomi-ink-30 [@container_(max-width:788px)]:mx-0.5" aria-hidden="true" />
 
-/** 选中的那一镜能重新生成；没生成出来、文件不在了的，就在这里说原因，旁边是「重新生成」。导入的素材没有「重新生成」。 */
-function ShotSlot({ clip, selected, onRegenerate }: { clip: TimelineClip; selected: boolean; onRegenerate: (clipId: string) => void }): JSX.Element | null {
+/** 没生成出来、文件不在了的那一镜，在这里说原因，旁边是「重新生成」；好好的镜头这里什么都不出，再出一版在右边那张卡里。导入的素材没有「重新生成」。 */
+function ShotSlot({ clip, onRegenerate }: { clip: TimelineClip; onRegenerate: (clipId: string) => void }): JSX.Element | null {
   const { t } = useTranslation()
   const node = useClipSourceNode(clip)
   const name = useSpokenClipName()(useTimelineClipName(clip), true)
   const state = useClipState(clip)
-  const { wrong } = state
-  const generated = node && getGenerationNodeExecutionKind(node.kind)
-  if (!wrong && !(generated && selected)) return null
-  const regenerate = generated ? (
-    <WorkbenchButton
-      size={wrong ? 'xs' : 'sm'}
-      iconTier="corner"
-      className={cn('gap-1 rounded-full text-caption text-nomi-ink-80', wrong ? 'px-2.5 [@container_(max-width:788px)]:px-1.5' : 'min-w-24 border-0 bg-transparent px-2 disabled:text-nomi-ink-30 disabled:opacity-100')}
-      aria-label={t('timelineEditor.toolbar.regenerate', { clip: name })}
-      disabled={state.kind === 'generating'}
-      data-toolbar-item="regenerate"
-      onClick={() => onRegenerate(clip.id)}
-    >
-      <IconRefresh className="flex-none" aria-hidden="true" />
-      {/* 左边刚说过是哪一镜，钮上就不再写一遍。 */}
-      <span className="max-w-48 truncate">{wrong ? t('generationCommon.composer.regenerate') : t('timelineEditor.toolbar.regenerate', { clip: name })}</span>
-    </WorkbenchButton>
-  ) : null
-  if (!wrong) return <><Divider />{regenerate}</>
+  if (!state.wrong) return null
   return (
     <>
       <Divider />
@@ -116,7 +98,20 @@ function ShotSlot({ clip, selected, onRegenerate }: { clip: TimelineClip; select
           <span className="whitespace-pre">{state.title.replace(name, '')}</span>
         </span>
         <span className="truncate text-nomi-ink-60 [@container_(max-width:700px)]:max-w-0" title={state.detail}>{state.detail}</span>
-        {regenerate}
+        {node && getGenerationNodeExecutionKind(node.kind) ? (
+          <WorkbenchButton
+            size="xs"
+            iconTier="corner"
+            className="gap-1 rounded-full px-2.5 text-caption text-nomi-ink-80 [@container_(max-width:788px)]:px-1.5"
+            aria-label={t('timelineEditor.toolbar.regenerate', { clip: name })}
+            data-toolbar-item="regenerate"
+            onClick={() => onRegenerate(clip.id)}
+          >
+            <IconRefresh className="flex-none" aria-hidden="true" />
+            {/* 左边刚说过是哪一镜，钮上就不再写一遍。 */}
+            {t('generationCommon.composer.regenerate')}
+          </WorkbenchButton>
+        ) : null}
       </div>
     </>
   )
@@ -226,7 +221,7 @@ export const TimelineToolbar = React.memo(function TimelineToolbar({ run, viewpo
           icon={<IconTrash />}
           onClick={() => run({ type: 'remove-selection' })}
         />
-        {slotClip ? <ShotSlot key={slotClip.id} clip={slotClip} selected={slotClip === primary} onRegenerate={onRegenerate} /> : null}
+        {slotClip ? <ShotSlot key={slotClip.id} clip={slotClip} onRegenerate={onRegenerate} /> : null}
         <span className="min-w-2 flex-1 [@container_(max-width:788px)]:min-w-1" aria-hidden="true" />
         <Tool item="snap" label={t('timelineEditor.snapToggle')} shortcut={timelineKeyLabel('snap')} pressed={snapEnabled} icon={<IconMagnet />} onClick={() => run({ type: 'toggle-snap' })} />
         <Divider />

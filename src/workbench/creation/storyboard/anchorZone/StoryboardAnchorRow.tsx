@@ -183,8 +183,8 @@ export default function StoryboardAnchorRow({
   )
 
 
-  // 底栏右端那一颗「生成」：只有「出图、还没出过、不在跑、没失败、不可找回」时出现（其余状态的动作在画面格上）。
-  const canGenerate = runtime.visual && !runtime.resultUrl && !runtime.generating && !runtime.failed && !runtime.recoverable && !runtime.recoverable
+  // 失败时由画面格提供修正和重试，底栏只管首次生成。
+  const canGenerate = runtime.visual && !runtime.resultUrl && !runtime.generating && !runtime.failed && !runtime.recoverable
 
   return (
     <StoryboardRowShell
@@ -205,7 +205,7 @@ export default function StoryboardAnchorRow({
             onRecover={onRecover}
             onOpenPreview={onOpenPreview}
           />
-          {runtime.visual && runtime.resultUrl ? (
+          {runtime.visual && runtime.node && runtime.resultUrl ? (
             <div className="mt-1 flex items-center gap-0.5" data-storyboard-actbar="anchor">
               {runtime.locked ? (
                 <ActButton label={t('storyboardEditor.frame.unfreeze')} onClick={onToggleFrozen}><IconLockOpen size={14} stroke={1.8} /></ActButton>

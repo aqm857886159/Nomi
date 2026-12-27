@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
-import { CANVAS_WRITE_OPERATIONS, CANVAS_NODE_PROMPT_GUIDELINES, canvasWriteSemanticInputSchema, plannedNodeSchema } from "../shared/agentCapabilities/canvasWrite";
+import { CANVAS_WRITE_OPERATIONS, canvasWriteSemanticInputSchema, plannedNodeSchema } from "../shared/agentCapabilities/canvasWrite";
 import { validateToolArguments } from "./mcpInputValidationDetails";
-import { modelFacingToolSpecs } from "../shared/agentCapabilities/modelFacingToolRegistry";
 import { MCP_CAPABILITY_RESOLVER } from "./mcpCapabilityProjection";
 import { findUnsupportedSchemaFeatures, transportSchemaFromZod } from "./mcpTransportSchemaFromZod";
 import { MCP_TOOL_RESOLVER } from "./mcpToolCatalog";
@@ -87,10 +86,8 @@ describe("the published canvas.write transport schema is derived, not hand-writt
     expect(nodePrompt?.description).toContain(plannedNodeSchema.innerType().shape.prompt.description);
     expect(nodePrompt?.description).toContain("maxLength=262144");
     expect(nodePrompt?.description).toMatch(/Generation prompt/);
-    // 20 动词：镜头提示词只由 `add_shots` 写（`generation.plan`），跨字段的写作指引随它进系统提示词；
-    // 对外 `nomi_canvas_edit` 仍靠字段级 Zod 描述带指引（外部画布面按动词拆名与 #754 同一刀定）。
-    const draftShots = modelFacingToolSpecs('internal').find(item => item.name === 'add_shots');
-    for (const guideline of CANVAS_NODE_PROMPT_GUIDELINES) expect(draftShots?.promptGuidelines).toContain(guideline);
+    // 应用内怎么写提示词归共享身份（`agentContext.ts`「出片原则」）；外部宿主读不到身份，
+    // 对外 `nomi_canvas_edit` 靠字段级 Zod 描述带指引（外部画布面按动词拆名与 #754 同一刀定）。
     expect(MCP_TOOL_RESOLVER.list().find(item => item.name === 'nomi_canvas_edit')?.description).toMatch(/canvas/i);
     const edgeMode = ((properties.edges?.items as Record<string, unknown>)?.properties as Record<string, { description?: string }>)?.mode;
     expect(edgeMode?.description).toMatch(/character_ref/);

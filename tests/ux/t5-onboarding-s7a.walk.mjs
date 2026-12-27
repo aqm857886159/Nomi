@@ -372,14 +372,11 @@ try {
   await setAppLanguage(win, 'zh-CN', '切回中文')
   await ensureAgentPanelOpen(win, '切回中文确认 Agent 面板展开')
 
-  // 点底栏「未连模型」弹层核验 MS-77 双出口，再点指路卡「连接 APIMart」直达大页
-  await clickOrFail(agentPanel.locator('[data-v4-control="model"]'), `${BOARD.agentPointer}（展开底栏模型弹层）`)
-  const v4PopoverConnect = win.locator('[data-v4-model-connect="true"]')
-  const v4PopoverAssisted = win.locator('[data-v4-model-assisted="true"]')
-  await expectVisible(v4PopoverConnect, `${BOARD.agentPointer}（MS-77 连接模型）`)
-  await expectVisible(v4PopoverAssisted, `${BOARD.agentPointer}（MS-77 去设置）`)
-  await clickOrFail(v4PopoverConnect, '从 Agent 模型弹层底部进入大页')
-  await expectVisible(bigPage, 'Agent 模型弹层直达连接 APIMart 大页')
+  await clickOrFail(agentPanel.locator('[data-v4-control="model"]'), `${BOARD.agentPointer}（未连接时从模型钮直接进入接入页）`)
+  await expectVisible(bigPage, '不用先打开三个空页签')
+  await expectAbsent(agentPanel.locator('[data-v4-popover="model"]'), {
+    provenBy: await proveProbe(bigPage, '连接模型大页已打开'), message: '底下不留空菜单',
+  })
   await win.keyboard.press('Escape')
   await expectHidden(bigPage, 'Esc 返回 Agent 面板')
 

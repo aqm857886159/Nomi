@@ -9,11 +9,14 @@ import { translateModelDisplayText } from '../../i18n/modelDisplayText'
 import { formatCreditValue } from '../../workbench/generationCanvas/spend/sendCostFormat'
 import { SettingsLogoFrame } from '../../workbench/settings/SettingsPrimitives'
 import { useModelUsage, usageTotal } from './useModelUsage'
+import { ModelStatusMark } from './ModelStatusMark'
+import type { ConnectionStatusPresentation } from '../../../electron/shared/modelStatusPresentation'
 import { formatApimartBalance } from './apimartBalance'
 import { buildApimartUrl, openExternalUrlWithDebounce } from './apimartConnectRoute'
 
-export function ModelAccountCard({ vendor, name, logo, onReplaceKey, onAddress, onManage, onDisconnect, onUsage, readOnly }: {
+export function ModelAccountCard({ vendor, status, name, logo, onReplaceKey, onAddress, onManage, onDisconnect, onUsage, readOnly }: {
   vendor: string
+  status: ConnectionStatusPresentation
   name: string
   logo?: string
   onReplaceKey: () => void
@@ -85,9 +88,11 @@ export function ModelAccountCard({ vendor, name, logo, onReplaceKey, onAddress, 
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <strong className="text-body font-semibold text-nomi-ink">{translateModelDisplayText(name)}</strong>
-            <span className="inline-flex h-5 items-center rounded-pill bg-nomi-success-soft px-2 text-micro font-medium text-nomi-success-ink">
-              {t('settings.modelsHome.connected')}
-            </span>
+            {status.state === 'ready' ? (
+              <span className="inline-flex h-5 items-center rounded-pill bg-nomi-success-soft px-2 text-micro font-medium text-nomi-success-ink">
+                {t('settings.modelsHome.connected')}
+              </span>
+            ) : <ModelStatusMark status={status} variant="pill" />}
           </div>
           {/* The card only renders for a key the OS secure storage decrypted (onboardingDrawerConnections), so the storage line is always true here. */}
           <div data-model-key-storage className="mt-0.5 font-mono text-caption text-nomi-ink-60">

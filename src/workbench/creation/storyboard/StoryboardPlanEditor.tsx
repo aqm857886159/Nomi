@@ -6,6 +6,7 @@ import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { IconMovie, IconPlayerPlay, IconX } from '@tabler/icons-react'
 import { WorkbenchButton } from '../../../design'
+import { parseNomiLocalAssetUrl } from '../../../media/nomiLocalAssetUrl'
 import { StoryboardPlanEditorFooter } from './StoryboardPlanEditorFooter'
 import { notify } from '../../../ui/notificationPolicy'
 import { useWorkbenchStore } from '../../workbenchStore'
@@ -171,15 +172,15 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
   const batch = React.useMemo(() => deriveStoryboardBatch(rows), [rows])
   // 参考卡执行态（B3 图卡）：与行同一份 derive（生成态 / 是否出图）。
   const anchorCards = React.useMemo(
-    () => (plan ? deriveAnchorCardRuntimes({ plan, designId, nodes: canvasNodes }) : []),
-    [plan, designId, canvasNodes],
+    () => (plan ? deriveAnchorCardRuntimes({ plan, designId, nodes: canvasNodes, projectId }) : []),
+    [plan, designId, canvasNodes, projectId],
   )
 
   // 自动引用（设计卡 §B，owner = `insertAutoMentions`，画布调同一个函数）：参考卡出图 → 提示词里出现它名字的镜头，
   // 在名字后面补一枚 @、参考框绑上这张图。只在「出图的那几张」变化时跑（含打开方案时补一次），
   // 用户打字时不跑——打着字突然冒出一枚芯片会抢光标；名字是之后才写进去的，用户自己 @ 一下即可。
   const readyAnchorSignature = anchorCards
-    .filter((card) => card.visual && card.resultUrl && !card.generating)
+    .filter((card) => card.node && card.visual && card.resultUrl && !card.generating)
     .map((card) => `${card.anchor.id}=${card.resultUrl}`)
     .join('|')
   React.useEffect(() => {
@@ -393,10 +394,19 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
     }
   }
   const onOpenPreviewAnchor = (runtime: AnchorCardRuntime): void => {
-    if (runtime.node && runtime.resultUrl) {
+    const url = runtime.resultUrl
+    if (!url) return
+    if (runtime.node) {
       setMentionPreviewAsset(null)
       setPreviewNodeId(runtime.node.id)
+      return
     }
+    // 副本只看点击时这张原图，不能按 URL 反查到已换过主图的源节点。
+    const target = parseNomiLocalAssetUrl(url)
+    if (!target || target.projectId !== projectId) return
+    setPreviewNodeId(null)
+    setMentionPreviewAsset({ id: url, name: runtime.anchor.name, kind: 'image', renderUrl: url,
+      source: 'project', origin: { source: 'project', ...target } })
   }
   const onStartPlayback = (selectedRows: StoryboardRowRuntime[] = rows): void => {
     if (selectedRows.length === 0) return

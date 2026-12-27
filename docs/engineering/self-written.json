@@ -5118,6 +5118,10 @@
       "reason": "按画布节点和指定产物版本构造采纳片段并对齐产物实长"
     },
     {
+      "path": "src/workbench/preview/inspector/ClipVersions.tsx",
+      "reason": "片子里的一镜用它出过的第几版、再出一版要多少钱：版本、价钱、重新生成都读画布现成的那一份，这里只管换片子里的这一段"
+    },
+    {
       "path": "src/workbench/timeline/clipSource.ts",
       "reason": "说清时间轴上这一段来自哪个镜头或素材、用的是哪一版，读的地方不再各自猜"
     },
@@ -5656,6 +5660,10 @@
     {
       "path": "src/workbench/sidebar/CategoryTree.tsx",
       "reason": "素材 / 分组侧栏"
+    },
+    {
+      "path": "src/workbench/sidebar/TreeNameEditor.tsx",
+      "reason": "素材 / 分组侧栏的新建草稿与旧行改名共用同一输入"
     },
     {
       "path": "src/workbench/sidebar/GroupItem.tsx",
@@ -7505,7 +7513,7 @@
       ],
       "alternativesChecked": [
         {
-          "name": "pi 的工具定义（description / promptSnippet / promptGuidelines / prepareArguments / addedToolNames，在用）",
+          "name": "pi 的工具定义（description / prepareArguments / addedToolNames 在用；promptSnippet / promptGuidelines 不用：一个工具的事只写在它的 description 里，pi 自己给了身份提示时也不渲染那两段）",
           "source": "node_modules/@earendil-works/pi-coding-agent/docs/sdk.md:579"
         },
         {
@@ -9588,7 +9596,7 @@
     },
     {
       "id": "timeline-media-read",
-      "capability": "素材元数据、波形和源区间引用",
+      "capability": "素材元数据和源区间引用，有声段换成时间轴的帧",
       "status": "under-review",
       "reviewBy": "2027-01-19",
       "paths": [
@@ -9605,7 +9613,7 @@
         }
       ],
       "whyNotIntegrated": "Agent 读素材时只能使用所绑定项目的资产。需拆出媒体读取并保留授权边界和源区间引用。",
-      "revisitWhen": "用离线素材和跨项目请求核对探测失败、波形超时与时间轴引用范围。"
+      "revisitWhen": "用离线素材和跨项目请求核对探测失败、量声音超时与时间轴引用范围。"
     },
     {
       "id": "timeline-playback-clock",
@@ -9702,10 +9710,11 @@
         "src/workbench/preview/PanelRail.tsx",
         "src/workbench/preview/PreviewControlBar.tsx",
         "src/workbench/preview/PreviewWorkspace.tsx",
+        "src/workbench/preview/ShotCover.tsx",
         "src/workbench/preview/editingPanelLayoutSlice.ts",
         "src/workbench/preview/inspector/PreviewInspector.tsx",
         "src/workbench/preview/panelLayout.ts",
-        "src/workbench/preview/previewControlTokens.ts"
+        "src/workbench/preview/inspector/InspectorRow.tsx"
       ],
       "alternativesChecked": [
         {

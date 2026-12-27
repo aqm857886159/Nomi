@@ -145,9 +145,8 @@ describe('ask_user：一份契约，两端对拍', () => {
   })
 
   it('⑤ 印给模型的数量，和判越界用的是同几个数', () => {
-    const guidelines = [spec!.description, ...(spec!.promptGuidelines ?? [])].join(' ')
-    expect(guidelines).toContain(String(ASK_USER_OPTION_RANGE.max))
-    expect(guidelines).toContain(String(ASK_USER_QUESTION_RANGE.max))
+    expect(spec!.description).toContain(String(ASK_USER_OPTION_RANGE.max))
+    expect(spec!.description).toContain(String(ASK_USER_QUESTION_RANGE.max))
     const tooMany = parseQuestionSheet({
       questions: Array.from({ length: ASK_USER_QUESTION_RANGE.max + 1 }, (_, i) => ({ question: `q${i}` })),
     })!

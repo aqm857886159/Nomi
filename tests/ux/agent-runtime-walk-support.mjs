@@ -415,6 +415,9 @@ export function escapeForRegExp(text) {
   return String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
+/** 收起的过程行上写的「哪一步没成」（`agentPanelV4.processFailed`）；红条和重来在点开以后。 */
+export const PROCESS_FAILED = '[data-v4-process-failed]'
+
 /** 点开一块收起的过程行（见 `PROCESS`）。已经开着就不动它——再点一下是把它合上。 */
 export async function openProcess(process, label = '展开运行过程') {
   await expect(process, '这一轮没有留下过程行').toBeVisible()

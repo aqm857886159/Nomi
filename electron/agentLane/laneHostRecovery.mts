@@ -3,6 +3,7 @@ import { hasCredentialBearingDiagnostic, laneToolFailureOf } from '../shared/age
 // Agent lane · 中断工具恢复与工具结算辅助
 import type { AgentMessage, AgentTool } from '@earendil-works/pi-agent-core';
 import type { AssistantMessage, JsonValue } from '@earendil-works/pi-ai';
+import { desktopT } from '../desktopStrings.js';
 import { logWarn } from '../logging/logger.js';
 import { redactKernel } from '../shared/redaction/redactKernel.js';
 import { isLaneInputMessage } from '../shared/agentLane/laneInputMessage.js';
@@ -134,32 +135,26 @@ export function interruptedToolCalls(snapshot: LaneSnapshot): {
   return { ids: [...allCalled], assistantMessage: lastAssistant, unpairedCalls };
 }
 
+/**
+ * 「用户当前的设置」：只列此刻被设置改了走法的工具（问答模式下不能用的、花钱先不先问），同一句话的并成一行。
+ * 其余工具一行都不列——它们做什么、能不能撤、要不要确认，跟设置无关，说明里已经写着。
+ */
 export function renderLaneAuthoritySection(
   gate: ReturnType<typeof createLaneApprovalGate> | undefined,
   currentTools: readonly AgentTool<object, unknown>[],
   options: OpenLaneOptions,
 ): string {
   if (!gate) return '';
-  return currentTools
-    .filter((tool) => options.tools.some((spec) => spec.name === tool.name))
-    .flatMap((tool) => {
-      const operation = (tool.parameters as unknown as { properties?: Record<string, { enum?: unknown[] }> }).properties?.operation;
-      const operations = operation?.enum?.filter((value): value is string => typeof value === 'string') ?? [undefined];
-      return operations.map((value) => {
-        let description: string;
-        try {
-          description = gate.describe({
-            toolCallId: '',
-            toolName: tool.name,
-            args: value ? { operation: value } : {},
-          });
-        } catch {
-          description = 'denied by policy';
-        }
-        return `- ${tool.name}${value ? `.${value}` : ''}: ${description}`;
-      });
-    })
-    .join('\n');
+  const toolsByNote = new Map<string, string[]>();
+  for (const { name } of currentTools) {
+    if (!options.tools.some((spec) => spec.name === name)) continue;
+    let note: string | undefined;
+    // 审批自己坏了，真调用会被拒（`preflight` 失败即拒）：设置段照这个说，别让整轮跟着断。
+    try { note = gate.settingNote({ toolCallId: '', toolName: name, args: {} }); } catch { note = desktopT('agent.authority.denied'); }
+    if (note) toolsByNote.set(note, [...toolsByNote.get(note) ?? [], name]);
+  }
+  if (toolsByNote.size === 0) return '';
+  return [desktopT('agent.authority.heading'), ...[...toolsByNote].map(([note, names]) => `- ${names.join(', ')}: ${note}`)].join('\n');
 }
 
 function safeFailureText(toolName: string, candidate: ReturnType<typeof laneFailureOfThrown>, stop?: string) {

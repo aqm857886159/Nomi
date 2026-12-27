@@ -44,6 +44,8 @@ export const mediaBridge = {
     // 播放懒自愈：nomi-local 视频解不了（HEVC 存量/供应商 HEVC 产物）→ 主进程转码出新 MP4 资产。
     ensurePlayable: (payload: unknown) => ipcRenderer.invoke("nomi:assets:ensure-playable", payload),
     ensurePreview: (payload: unknown) => ipcRenderer.invoke("nomi:assets:ensure-preview", payload),
+    readSound: (payload: unknown) => ipcRenderer.invoke("nomi:assets:read-sound", payload),
+    cancelReadSound: (payload: unknown) => ipcRenderer.invoke("nomi:assets:cancel-read-sound", payload),
     cancelPreview: (payload: unknown) => ipcRenderer.invoke("nomi:assets:cancel-preview", payload),
     // 随包片子：把画面、配乐和对话写进他刚建的项目，回每份素材的 nomi-local 地址（渲染侧算不出稳定地址）。
     seedFirstFilm: (payload: unknown) => ipcRenderer.invoke("nomi:assets:seed-first-film", payload),

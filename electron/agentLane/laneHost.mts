@@ -227,10 +227,8 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
       ? renderLaneSkillSection(await loadPiSkillFormatter(), staticSkills)
       : '';
     const currentSkills = (): readonly LaneSkillIndexEntry[] => native?.skillIndex.current().entries ?? staticSkills;
-    const promptTools = [...options.tools, ...(native?.promptTools ?? [])];
     const composeSystemPrompt = (): string => composeLaneSystemPrompt(
       typeof options.systemPrompt === 'function' ? options.systemPrompt() : options.systemPrompt,
-      promptTools,
       native?.skillIndex.current().promptSection ?? staticSection,
     );
     const composeClosing = (): string =>

@@ -18,6 +18,7 @@ describe('Ask before using public temporary hosting', () => {
       captureSwitch.mockClear()
       const onChange = vi.fn()
       renderToStaticMarkup(<MantineProvider><AiModelsSection
+        view="main" onViewChange={() => undefined}
         settings={{ ...DEFAULT_AUTOMATION_POLICY_SETTINGS, anonymousAssetHosting: saved }}
         onChange={onChange} /></MantineProvider>)
       const control = captureSwitch.mock.calls.map(([props]) => props)

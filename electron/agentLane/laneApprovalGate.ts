@@ -64,7 +64,7 @@ export interface LaneApprovalGateOptions {
   /** Trusted native effects may require more confirmation, never originate in renderer input. */
   readonly resolveSubject?: LaneApprovalSubjectResolver;
   /**
-   * 用户此刻的挡位，**只给 `describe` 说「这次花钱会不会先问」用**；「这一步问不问」不看它（`preflightLaneApproval` 的入参里没有这一格）。
+   * 用户此刻的挡位，**只给 `settingNote` 说「这次花钱会不会先问」用**；「这一步问不问」不看它（`preflightLaneApproval` 的入参里没有这一格）。
    * 必填：漏接时模型会被告知「先弹费用卡」，而用户选的是「直接生成」。给函数不给快照，等待期改挡位是允许的。
    */
   spendPolicy(): ProjectAgentApprovalPolicy;
@@ -105,7 +105,11 @@ export interface LaneApprovalGate {
   answerFor(toolCallId: string): string | undefined;
   /** 这次调用结束了，忘掉它的结论（宿主在 `after_tool` 调）。 */
   forget(toolCallId: string): void;
-  describe(request: LaneApprovalRequest): string;
+  /**
+   * 用户此刻的设置让这个工具怎么走（被禁掉 / 花钱先不先问）。跟设置无关的一律 `undefined`：
+   * 那些话工具自己的说明里写着，这里再说一遍就会说出两个样子。
+   */
+  settingNote(request: LaneApprovalRequest): string | undefined;
   /**
    * 替一张**画在别处的卡**等用户（见 `LaneHoldOutcome`）。与 `preflight` 的等待同性质：race 那个 signal、
    * 被打断时兑现成 `cancelled`、不设超时、`cancelAll` 一并收尾。**不投影成闸卡**——那张卡已经有人画了，
@@ -318,22 +322,10 @@ export function createLaneApprovalGate(options: LaneApprovalGateOptions): LaneAp
     decisionFor: (toolCallId) => decisions.get(toolCallId),
     answerFor: (toolCallId) => answers.get(toolCallId),
     forget: (toolCallId) => { answers.delete(toolCallId); decisions.delete(toolCallId); },
-    describe: (request) => {
-      const { subject, semanticArgs, decided } = decisionOf(request);
-      const spec = specByTool.get(request.toolName);
-      if (decided.state === 'denied-by-policy') return desktopT('agent.authority.denied');
-      if (spec?.nextAction === 'user_sees_spend_card') {
-        return options.spendPolicy().mode === 'direct'
-          ? desktopT('agent.authority.directSpend')
-          : desktopT('agent.authority.confirmSpend');
-      }
-      if (spec?.nextAction === 'user_sees_question_card') return desktopT('agent.authority.question');
-      if (spec?.nextAction === 'user_sees_panel') return desktopT('agent.authority.setup');
-      if (decided.state === 'awaiting-user') return desktopT('agent.authority.confirm');
-      if (subject.effect === 'read') return desktopT('agent.authority.read');
-      return capabilitySupportsUndo(subject.capabilityId, semanticArgs)
-        ? desktopT('agent.authority.undoable')
-        : desktopT('agent.authority.irreversible');
+    settingNote: (request) => {
+      if (decisionOf(request).decided.state === 'denied-by-policy') return desktopT('agent.authority.denied');
+      if (specByTool.get(request.toolName)?.nextAction !== 'user_sees_spend_card') return undefined;
+      return desktopT(options.spendPolicy().mode === 'direct' ? 'agent.authority.directSpend' : 'agent.authority.confirmSpend');
     },
 
     drainNotes: () => undrained.splice(0, undrained.length),
