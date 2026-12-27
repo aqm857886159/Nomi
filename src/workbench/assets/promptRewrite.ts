@@ -12,22 +12,21 @@ export const isPromptContinued = (original: string, idea: string): boolean => !o
 export function buildWritePrompt({ original, idea = '', isVideo, hasReferences = false, shot = '' }: {
   original: string; idea?: string; isVideo: boolean; hasReferences?: boolean; shot?: string
 }): string {
-  const optimizer = 'generationCommon.optimizer'
   const blank = !original.trim()
   const continued = isPromptContinued(original, idea)
   return [
-    i18n.t(`${optimizer}.${blank ? 'blankIntro' : continued ? 'continueIntro' : 'intro'}`, {
-      kind: i18n.t(`${optimizer}.${isVideo ? 'videoKind' : 'imageKind'}`),
-      resultType: i18n.t(`${optimizer}.${isVideo ? 'videoResult' : 'imageResult'}`),
+    i18n.t(blank ? 'generationCommon.optimizer.blankIntro' : continued ? 'generationCommon.optimizer.continueIntro' : 'generationCommon.optimizer.intro', {
+      kind: i18n.t(isVideo ? 'generationCommon.optimizer.videoKind' : 'generationCommon.optimizer.imageKind'),
+      resultType: i18n.t(isVideo ? 'generationCommon.optimizer.videoResult' : 'generationCommon.optimizer.imageResult'),
     }),
     blank ? '' : `"""\n${original}\n"""`,
-    idea ? i18n.t(`${optimizer}.idea`, { idea }) : '',
-    shot.trim() ? i18n.t(`${optimizer}.shot`, { shot: shot.trim() }) : '',
-    i18n.t(`${optimizer}.${isVideo ? 'videoDetails' : 'imageDetails'}`),
+    idea ? i18n.t('generationCommon.optimizer.idea', { idea }) : '',
+    shot.trim() ? i18n.t('generationCommon.optimizer.shot', { shot: shot.trim() }) : '',
+    i18n.t(isVideo ? 'generationCommon.optimizer.videoDetails' : 'generationCommon.optimizer.imageDetails'),
     // W4：视频镜额外注入污染词铁律（director-shot-translation 同源）——运镜/动作描述最容易在这翻车。
-    isVideo ? i18n.t(`${optimizer}.pollutionRule`) : '',
-    hasReferences && !continued ? i18n.t(`${optimizer}.keepReferences`) : '',
-    continued && !blank ? i18n.t(`${optimizer}.continueRule`, { example: '⟦1⟧' }) : i18n.t(`${optimizer}.outputRule`),
+    isVideo ? i18n.t('generationCommon.optimizer.pollutionRule') : '',
+    hasReferences && !continued ? i18n.t('generationCommon.optimizer.keepReferences') : '',
+    continued && !blank ? i18n.t('generationCommon.optimizer.continueRule', { example: '⟦1⟧' }) : i18n.t('generationCommon.optimizer.outputRule'),
   ]
     .filter(Boolean)
     .join('\n')
