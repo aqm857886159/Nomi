@@ -44,8 +44,7 @@ describe('design-lab fixtures driven by a LaneSnapshot (probe P6)', () => {
     expect(model.usage.max).toBeUndefined()
     // 3b 三态：没登记价目的模型 → 花费「不可知」→ 渲染占位符，不是 0、也不是整行消失（那会像「这项不存在」）。
     expect(model.usage.cost).toBe(labels.unknown)
-    // `AgentPanelV4Panel` renders `V4EmptyState` on `flow.length === 0`; the surface-derived
-    // starter chips are the shell's, so the pixel half of this cell waits for a lane-driven shell (stage 4).
+    // What shows on `flow.length === 0` comes from the shell (`V4EmptyState` reads the project), not from the lane.
   })
 
   it('single tool, in flight: matches the approved input-streaming cell field for field', () => {

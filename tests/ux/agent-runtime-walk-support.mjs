@@ -73,8 +73,10 @@ export const ERROR_BAR = '[data-v4-block="errorbar"]'
 export const QUEUE = '[data-v4-block="queue"]'
 export const QUEUE_ROW = `${QUEUE} > div[data-status]`
 export const CONTEXT_RING = '[data-v4-block="context"]'
-/** 空态：只在对话流为空时存在；`data-v4-starter` 是它那三颗起手 chip。 */
-export const EMPTY_STATE = '[data-v4-block="empty"]'
+/** 还没说过话的新对话：纸人站在输入框上（画布空着时只有它，上面什么都不写）。 */
+export const EMPTY_STATE = '[data-v4-panel-greeting]'
+/** 新对话上面那一格：第一次打开的三条短片，或者拍到哪了、接着做哪一步；`data-v4-starter` 是会往输入框里填一句话的那几颗。 */
+export const EMPTY_CONTENT = '[data-v4-block="empty"]'
 export const EMPTY_STARTER = '[data-v4-starter]'
 
 /**

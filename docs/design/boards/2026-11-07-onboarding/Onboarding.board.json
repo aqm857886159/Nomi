@@ -452,14 +452,14 @@
     {
       "id": "entry.agent-pointer",
       "artboard": "O1c-agent",
-      "label": "Agent 面板没连模型时：一句说明 + 指向卡「连接 APIMart / 点一下打开接入页，三步说明和价钱都在那里」（r7：直接打开大页，不再经设置；Agent 只指路，不内嵌接入表单）",
+      "label": "Agent 面板没连模型时：两句说明 + 一颗黑色「连接 APIMart」（直接打开大页，不再经设置；Agent 只指路，不内嵌接入表单）。对话还空着时它顶掉「改成你的」，画面照旧放着，见 AssistantFirstOpen/first.connect",
       "change": "changed",
       "states": [
         "empty",
         "dark",
         "zh-en"
       ],
-      "component": "Agent 面板 AgentPanelV4Composer（底栏不改）+ NomiIdentityRow（src/workbench/ai/NomiIdentityRow.tsx）；指向卡 ActionCard（src/design/actions）",
+      "component": "Agent 面板 AgentPanelV4Composer（底栏不改）+ src/workbench/ai/NoTextModelRecoveryCard.tsx",
       "anchor": "未定",
       "status": "implemented",
       "owner": "S7a 入口指路（入口）",

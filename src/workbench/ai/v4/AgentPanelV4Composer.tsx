@@ -153,6 +153,8 @@ export type AgentPanelV4ComposerProps = {
    * 「你现在什么都不能说」，而那不是真的。
    */
   awaitingAnswer?: boolean
+  /** 这段对话还没开始：问一句，不说「继续」。 */
+  fresh?: boolean
   /** 编辑器就绪。容器拿着它才能把光标交给输入框（residentComposerFocus），不在页面里找输入框。 */
   onEditorReady?: (editor: Editor) => void
   mentionReferences?: PromptEditorProps['mentionReferences']
@@ -193,6 +195,7 @@ export function AgentPanelV4Composer({
   skillSelected = false,
   focused = false,
   awaitingAnswer = false,
+  fresh = false,
   onEditorReady, mentionReferences, mentionSearch, onMentionSelect, onPopoverKeyDown, card,
 }: AgentPanelV4ComposerProps): JSX.Element {
   const { t } = useTranslation()
@@ -339,7 +342,7 @@ export function AgentPanelV4Composer({
             }
           }
         }}
-        placeholder={awaitingAnswer ? t('agentPanelV4.placeholderAwaitingAnswer') : card?.placeholder ?? (running ? t('agentPanelV4.placeholderRunning') : t('agentPanelV4.placeholder'))}
+        placeholder={awaitingAnswer ? t('agentPanelV4.placeholderAwaitingAnswer') : card?.placeholder ?? (running ? t('agentPanelV4.placeholderRunning') : t(fresh ? 'agentPanelV4.placeholderFresh' : 'agentPanelV4.placeholder'))}
         ariaLabel={t('agentPanelV4.message')}
         className={cn('min-h-0 w-full flex-1 overflow-y-auto overscroll-contain bg-transparent px-3 pb-1.5 pt-2.5 [&_.ProseMirror]:min-h-[38px]',
           card && 'min-w-0 self-stretch px-0 py-4 text-body leading-6 [&_.ProseMirror]:min-h-6 [&_.is-editor-empty]:before:text-nomi-ink-60')}

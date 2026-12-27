@@ -90,7 +90,6 @@ function mountDockedHost(): { container: HTMLDivElement; unmount: () => void } {
               flow={[]}
               context={{}}
               slotHandlers={NO_HANDLERS}
-              emptyOverride={<span />}
             />
           )}
         />

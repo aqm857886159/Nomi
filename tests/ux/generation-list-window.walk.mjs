@@ -5,7 +5,7 @@
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { launchNomiApp } from './_launchApp.mjs'
 import { clickOrFail, expect, expectAbsent, proveProbe, DEFAULT_TIMEOUT_MS, screenshotSettled } from './_assert.mjs'
-import { switchGenerationView } from './_shell.mjs'
+import { collapseAgentPanel, ensureAgentPanelOpen, switchGenerationView } from './_shell.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 import fs from 'node:fs'
 import http from 'node:http'
@@ -308,6 +308,35 @@ try {
   await browserWindowRef.evaluate((windowRef, bounds) => windowRef.setBounds(bounds), { x: 0, y: 0, width: 1280, height: 800 })
   await win.waitForTimeout(700)
   const listStates = await composerStates('[data-inspector-composer] [data-composer-host="inline"]')
+
+  // ⑤b 助手收起来站在右下角：最小窗口里也不许压住生成框的 ↑（nomi-collab#305 是盖住一半）。直接打开一镜、打开以后再改窗口大小，两种都核。
+  await collapseAgentPanel(win)
+  const sendPressedByAgent = () => win.evaluate((cornerSelector) => {
+    const send = document.querySelector('[data-inspector-composer] [data-bar-segment="generate"]')
+    const box = send.getBoundingClientRect()
+    const corner = [...document.querySelectorAll(cornerSelector)].find((element) => element.checkVisibility())?.getBoundingClientRect()
+    const [x, y] = [box.left + box.width / 2, box.top + box.height / 2]
+    const edges = [[x, y], [box.left + 2, y], [box.right - 2, y], [x, box.top + 2], [x, box.bottom - 2]]
+    return {
+      corner: corner ? 'standing' : 'missing',
+      missed: edges.filter(([left, top]) => !send.contains(document.elementFromPoint(left, top))).length,
+      overlap: Boolean(corner && corner.left < box.right && corner.right > box.left && corner.top < box.bottom && corner.bottom > box.top),
+    }
+  }, '.workbench-generation [data-shell-agent-collapsed-capsule]')
+  for (const [width, height] of [[1280, 800], [700, 720]]) {
+    await browserWindowRef.evaluate((windowRef, bounds) => windowRef.setBounds(bounds), { x: 0, y: 0, width, height })
+    await win.waitForTimeout(700)
+    expect(await sendPressedByAgent(), `${width}×${height}：改了窗口大小，助手压住了 ↑`).toEqual({ corner: 'standing', missed: 0, overlap: false })
+    await clickOrFail(win.locator('[data-list-detail-back]'), '从详情退出来')
+    await clickOrFail(win.locator('[data-list-card="shot-4"]'), '重新打开镜 04')
+    await expect(win.locator('[data-inspector-composer] [data-bar-segment="generate"]'), '生成框没有出来').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
+    await win.waitForTimeout(500)
+    expect(await sendPressedByAgent(), `${width}×${height}：打开一镜，助手压住了 ↑`).toEqual({ corner: 'standing', missed: 0, overlap: false })
+    await shot(`detail-agent-${width}`)
+  }
+  await browserWindowRef.evaluate((windowRef, bounds) => windowRef.setBounds(bounds), { x: 0, y: 0, width: 1280, height: 800 })
+  await win.waitForTimeout(700)
+  await ensureAgentPanelOpen(win)
 
   // ⑥ 「去画布」→ 画布，镜 04 被选中：分镜号角标；页面里没有任何「去列表」入口，只有顶栏那一个图标。
   await clickOrFail(win.locator('[data-list-detail-view-canvas]'), '去画布')
