@@ -169,7 +169,7 @@ export function StoryboardFailureActions({ message, node, busy = false, onRetry,
   }
   const buttons = pickFailureButtons(decision, (action) => Boolean(handlers[action]), null)
   const canRelease = Boolean(node && (decision.primary === 'release-regenerate' || decision.secondary === 'release-regenerate'))
-  return <div ref={rootRef} className="flex min-w-0 max-w-full flex-col items-center gap-1" data-storyboard-failure-actions>
+  return <div ref={rootRef} className="flex min-w-0 max-w-full flex-1 flex-col items-center gap-1" data-storyboard-failure-actions>
     {waiting && onRecover ? <button type="button" onClick={() => { if (recovering) return; setRecovering(true); onRecover() }} disabled={recovering}
       data-storyboard-recover="true" className="inline-flex min-h-6 max-w-full items-center justify-center gap-1 rounded-nomi-sm border-0 bg-nomi-ink px-2 text-micro leading-tight text-nomi-paper hover:bg-nomi-accent disabled:opacity-50">
       <IconRefresh size={12} stroke={1.6} className={cn(recovering && 'animate-spin')} />

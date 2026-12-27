@@ -135,7 +135,7 @@ export function NodeRecoverableReport({
                 groups={[{ id: 'recoverable-actions', items: detailItems }]}
                 overflowLabel={t('generationCommon.error.moreActions')}
                 overflowButtonClassName="size-6"
-                className="[&>[data-overflow-item]>*]:mr-1"
+                className="justify-end [&>[data-overflow-item]>*]:mr-1"
               />
             </TooltipProvider>
           }

@@ -414,7 +414,7 @@ export function NodeErrorReport({
                     groups={detailGroups}
                     overflowLabel={t('generationCommon.error.moreActions')}
                     overflowButtonClassName="size-6"
-                    className="[&>[data-overflow-item]>*]:mr-1"
+                    className="justify-end [&>[data-overflow-item]>*]:mr-1"
                   />
                 </TooltipProvider>
               }
