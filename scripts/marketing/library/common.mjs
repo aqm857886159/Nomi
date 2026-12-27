@@ -94,18 +94,18 @@ const titleJoiner = (locale) => (locale === 'en' ? ' ' : '')
 /** 库页页头：比首页首屏矮一截。`anchors` 是分组锚点条 [{ id, label, count }]。 */
 export function renderLibraryHero({ eyebrow, titleLead, titleEmphasis, lede, anchors = [], actions = [], crumbs, locale }) {
   const chips = anchors.length
-    ? `<nav class="group-anchors" aria-label="${escapeAttr(eyebrow)}">${anchors.map((anchor) => `<a href="#${escapeAttr(anchor.id)}">${escapeText(anchor.label)}${anchor.count != null ? `<span>${anchor.count}</span>` : ''}</a>`).join('')}</nav>`
+    ? `<nav class="group-anchors" aria-label="${escapeAttr(eyebrow ?? crumbs?.at(-1)?.name ?? titleLead)}">${anchors.map((anchor) => `<a href="#${escapeAttr(anchor.id)}">${escapeText(anchor.label)}${anchor.count != null ? `<span>${anchor.count}</span>` : ''}</a>`).join('')}</nav>`
     : ''
   const actionRow = actions.length
     ? `<div class="hero-actions">${actions.map((action) => `<a class="button ${action.primary ? 'primary' : 'quiet'}"${action.download ? ' data-download-nomi' : ''} href="${escapeAttr(action.download ? action.href : localizedPath(locale, action.href))}">${escapeText(action.label)}</a>`).join('')}</div>`
     : ''
-  const emphasis = titleEmphasis ? `${titleJoiner(locale)}<em>${escapeText(titleEmphasis)}</em>` : ''
+  // A model number next to a collection count must not read as one larger number.
+  const separator = /\d$/.test(titleLead) && /^\d/.test(titleEmphasis) ? ' · ' : titleJoiner(locale)
+  const emphasis = titleEmphasis ? `${separator}<em>${escapeText(titleEmphasis)}</em>` : ''
   return `<section class="lib-hero">
   <div class="wrap">
-    ${crumbs ? renderBreadcrumbs(crumbs, locale) : ''}
-    ${eyebrow ? `<p class="eyebrow">${escapeText(eyebrow)}</p>` : ''}
-    <h1 class="display lib-title"><span>${escapeText(titleLead)}</span>${emphasis}</h1>
-    ${lede ? `<p class="lede">${escapeText(lede)}</p>` : ''}
+    ${crumbs ? renderBreadcrumbs(crumbs, locale) : ''}${eyebrow ? `\n    <p class="eyebrow">${escapeText(eyebrow)}</p>` : ''}
+    <h1 class="display lib-title"><span>${escapeText(titleLead)}</span>${emphasis}</h1>${lede ? `\n    <p class="lede">${escapeText(lede)}</p>` : ''}
     ${actionRow}
     ${chips}
   </div>
@@ -180,15 +180,17 @@ export function renderAttribution({ source, authors = [source.author], license, 
 </aside>`
 }
 
-/** 页底的下载条：首页和每个库页都以它收尾，把读完的人带到下载（默认标题就是首页主句）。 */
-export function renderDownloadBand(locale, { title, id } = {}) {
+/** 页底保留下载入口。只有首页传入主标题。 */
+export function renderDownloadBand(locale, { titleLines, id } = {}) {
   const content = contentByLocale[locale]
+  const button = `<a class="button primary" data-download-nomi href="#download-options">${escapeText(content.hero.download)}</a>`
+  if (!titleLines) return `<div class="wrap library-download">${button}</div>`
   return `<section class="download-band"${id ? ` id="${escapeAttr(id)}"` : ''}>
   <div class="wrap download-band-inner">
     <div>
-      <h2>${escapeText(title ?? content.hero.titleLines.join(titleJoiner(locale)))}</h2>
+      <h2>${escapeText(titleLines.join(titleJoiner(locale)))}</h2>
     </div>
-    <a class="button primary" data-download-nomi href="#download-options">${escapeText(content.hero.download)}</a>
+    ${button}
   </div>
 </section>`
 }

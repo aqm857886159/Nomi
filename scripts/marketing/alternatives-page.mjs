@@ -62,7 +62,6 @@ const zhCN = {
   title: 'Nomi 和 LibTV 有什么不同',
   crumbSelf: '对比 LibTV',
   crumbHome: '首页',
-  answerLabel: '简短回答',
   tableTitle: '逐项对比',
   pickTitle: '该选哪个',
   faqTitle: '常见问题',
@@ -86,7 +85,6 @@ const english = {
   title: 'How Nomi and LibTV differ',
   crumbSelf: 'Compare with LibTV',
   crumbHome: 'Home',
-  answerLabel: 'Short answer',
   tableTitle: 'Side by side',
   pickTitle: 'Which one to pick',
   faqTitle: 'FAQ',
@@ -246,7 +244,7 @@ export function renderAlternativesPage(siteData, locale, runtimeFacts, { routes 
     <header class="alt-head">
       ${renderBreadcrumbs(crumbs, locale)}
       <h1 class="display alt-title" data-board="alt.hero">${escapeText(page.title)}</h1>
-      <div class="alt-answer" data-board="alt.answer"><p class="alt-label">${escapeText(page.answerLabel)}</p><p>${escapeText(answerText(locale, facts))}</p></div>
+      <div class="alt-answer" data-board="alt.answer"><p>${escapeText(answerText(locale, facts))}</p></div>
       ${note(escapeText(checkedLine))}
     </header>
     <section aria-labelledby="alt-table-title" data-board="alt.table">
@@ -309,9 +307,8 @@ const altCss = `
 .alt-wrap { display: flex; flex-direction: column; gap: 64px; }
 .alt-head { display: flex; flex-direction: column; gap: 18px; max-width: 52em; }
 .alt-title { font-size: clamp(34px, 4.6vw, 56px); line-height: 1.15; margin: 0; }
-.alt-answer { padding: 20px 24px; border-radius: var(--radius-lg); background: var(--paper); border: 1px solid var(--line-strong); display: flex; flex-direction: column; gap: 8px; }
+.alt-answer { padding: 20px 24px; border-radius: var(--radius-lg); background: var(--paper); border: 1px solid var(--line-strong); }
 .alt-answer p { margin: 0; font-size: 18px; line-height: 1.75; }
-.alt-answer .alt-label { font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.14em; color: var(--ink-3); }
 .alt-page h2 { margin: 0 0 20px; font-size: clamp(26px, 3vw, 36px); line-height: 1.25; }
 .alt-scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius-lg); }
 .alt-scroll table { width: 100%; min-width: 760px; border-collapse: collapse; font-size: 15px; text-align: left; }

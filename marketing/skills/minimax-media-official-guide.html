@@ -28,8 +28,8 @@
 <link rel="icon" type="image/svg+xml" href="/assets/nomi-logo.svg" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@700&amp;display=swap&amp;text=%26()-.123ABCHILMNPRVabcdefgikmnoprstuxy%E4%B8%8D%E4%B8%9A%E4%BB%96%E4%BD%93%E5%85%B6%E5%8A%A9%E5%8D%97%E5%8F%B0%E5%90%88%E5%90%8C%E5%95%86%E5%9C%A8%E5%AA%92%E5%AE%98%E5%B8%83%E6%89%8B%E6%8A%80%E6%8B%A9%E6%8C%87%E6%94%B6%E6%96%B9%E6%9C%AC%E7%89%88%E7%94%B5%E7%94%BB%E7%9A%84%E7%BA%A7%E7%BB%84%E8%83%BD%E8%84%91%E8%A7%86%E8%AE%A2%E8%B4%B9%E8%BF%99%E9%80%82%E9%80%89%E9%87%8C%E9%98%85%E9%A2%91" media="print" onload="this.media='all'" />
-<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@700&amp;display=swap&amp;text=%26()-.123ABCHILMNPRVabcdefgikmnoprstuxy%E4%B8%8D%E4%B8%9A%E4%BB%96%E4%BD%93%E5%85%B6%E5%8A%A9%E5%8D%97%E5%8F%B0%E5%90%88%E5%90%8C%E5%95%86%E5%9C%A8%E5%AA%92%E5%AE%98%E5%B8%83%E6%89%8B%E6%8A%80%E6%8B%A9%E6%8C%87%E6%94%B6%E6%96%B9%E6%9C%AC%E7%89%88%E7%94%B5%E7%94%BB%E7%9A%84%E7%BA%A7%E7%BB%84%E8%83%BD%E8%84%91%E8%A7%86%E8%AE%A2%E8%B4%B9%E8%BF%99%E9%80%82%E9%80%89%E9%87%8C%E9%98%85%E9%A2%91" /></noscript>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@700&amp;display=swap&amp;text=%26()-.123ABCHILMNPRVabcdefgikmnoprstuxy%E4%BB%96%E4%BD%93%E5%85%B6%E5%8A%A9%E5%8D%97%E5%8F%B0%E5%90%88%E5%90%8C%E5%9C%A8%E5%AA%92%E5%AE%98%E6%89%8B%E6%8A%80%E6%8B%A9%E6%8C%87%E6%96%B9%E6%9C%AC%E7%89%88%E7%94%B5%E7%9A%84%E7%BB%84%E8%83%BD%E8%84%91%E8%BF%99%E9%80%82%E9%80%89%E9%87%8C" media="print" onload="this.media='all'" />
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@700&amp;display=swap&amp;text=%26()-.123ABCHILMNPRVabcdefgikmnoprstuxy%E4%BB%96%E4%BD%93%E5%85%B6%E5%8A%A9%E5%8D%97%E5%8F%B0%E5%90%88%E5%90%8C%E5%9C%A8%E5%AA%92%E5%AE%98%E6%89%8B%E6%8A%80%E6%8B%A9%E6%8C%87%E6%96%B9%E6%9C%AC%E7%89%88%E7%94%B5%E7%9A%84%E7%BB%84%E8%83%BD%E8%84%91%E8%BF%99%E9%80%82%E9%80%89%E9%87%8C" /></noscript>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" media="print" onload="this.media='all'" />
 <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" /></noscript>
 <style>
@@ -186,6 +186,8 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
 @media (max-width: 768px) { .pair { grid-template-columns: 1fr; gap: 40px; } .pair.flip > :first-child { order: 0; } }
 
 .lib-hero { padding-block: 44px 12px; }
+.lib-hero .hero-actions { margin-top: 32px; display: flex; flex-wrap: wrap; gap: 14px; }
+.library-download { display: flex; justify-content: center; padding-bottom: 56px; }
 .crumbs ol { list-style: none; margin: 0 0 18px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; font-family: var(--font-mono, var(--font-ui)); font-size: 12px; letter-spacing: 0.03em; color: var(--ink-4); }
 .crumbs li + li::before { content: "/"; margin-right: 6px; color: var(--ink-4); }
 .crumbs a { text-decoration: none; color: var(--ink-3); }
@@ -199,7 +201,6 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
 .lib-section { padding-block: 40px; }
 .section-head { display: flex; align-items: baseline; gap: 12px; }
 .section-head h2 { margin: 0; font-size: clamp(24px, 2.6vw, 32px); }
-.section-head .count { font-family: var(--font-mono, var(--font-ui)); font-size: 13px; color: var(--accent); font-variant-numeric: tabular-nums; }
 .card-grid { margin-top: 26px; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 28px 22px; }
 .card-grid.compact { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 22px 16px; }
 .measure { max-width: 760px; }
@@ -223,7 +224,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .card-text { margin: 0; font-size: 14px; color: var(--ink-3); line-height: 1.6; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .chips { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .chips li { font-family: var(--font-mono, var(--font-ui)); font-size: 11px; line-height: 1.5; padding: 2px 9px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
-.card-meta { margin: auto 0 0; padding-top: 8px; font-family: var(--font-mono, var(--font-ui)); font-size: 11px; color: var(--ink-4); }
+.card-meta { margin: auto 0 0; white-space: pre-line; padding-top: 8px; font-family: var(--font-mono, var(--font-ui)); font-size: 11px; color: var(--ink-4); }
 
 /* 能力参数行（对比页与模型页「详细介绍」共用） */
 .spec-head { margin: 0 0 8px; font-family: var(--font-mono, var(--font-ui)); font-size: 11px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
@@ -317,10 +318,7 @@ aside.attribution > a { display: inline-block; margin-top: 10px; font-family: va
 .license-text summary { cursor: pointer; font-family: var(--font-ui); font-size: 13px; color: var(--ink-3); }
 .license-text pre { margin: 8px 0 0; max-height: 240px; overflow: auto; font-size: 12px; white-space: pre-wrap; background: var(--ground); padding: 10px 12px; border-radius: 8px; }
 
-/* 模型库对比横幅与对比页矩阵 */
-.compare-banner { margin-top: 24px; padding: 18px 22px; border: 1px solid rgb(125 180 255 / 0.35); border-radius: var(--radius-lg); background: var(--paper); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 24px; }
-.compare-banner strong { display: block; font-size: 17px; color: var(--ink); }
-
+/* 对比页矩阵 */
 .compare-picks { margin-top: 24px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 @media (max-width: 960px) { .compare-picks { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 640px) { .compare-picks { grid-template-columns: 1fr; } }
@@ -583,13 +581,11 @@ body.mp-lock { overflow: hidden; }
 <section class="lib-hero skill-hero">
   <div class="wrap">
     <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/">首页</a></li><li><a href="/skills">技能库</a></li><li><a href="/skills#workflow">创作流程</a></li><li><span aria-current="page">MiniMax 媒体官方指南</span></li></ol></nav>
-    <p class="eyebrow">技能库 · 创作流程</p>
     <h1 class="display lib-title"><span>MiniMax 媒体官方指南</span></h1>
     <p class="lede">MiniMax 官方视频运镜指令（[Push in] 等）、MiniMax-H3-Image 多图编辑与尺寸规格、素材预设及 Music 3 音乐提示词指南。</p>
     <ul class="chips hero-chips"><li>适用：视频 · 图片</li><li>许可证：MIT</li></ul>
     <div class="hero-actions">
       <a class="button primary" data-download-nomi href="#download-options">下载 Nomi</a>
-      <a class="button quiet" href="/quickstart">看快速上手</a>
     </div>
   </div>
 </section>
@@ -787,14 +783,7 @@ SOFTWARE.</pre></details>
 </article></div>
   </div>
 </section>
-<section class="download-band">
-  <div class="wrap download-band-inner">
-    <div>
-      <h2>不收订阅费的商业级 AI 视频画布</h2>
-    </div>
-    <a class="button primary" data-download-nomi href="#download-options">免费下载</a>
-  </div>
-</section>
+<div class="wrap library-download"><a class="button primary" data-download-nomi href="#download-options">免费下载</a></div>
 </main>
 <footer class="footer">
   <div class="wrap">

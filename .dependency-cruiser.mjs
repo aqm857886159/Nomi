@@ -22,7 +22,7 @@ export const NODE_EDITOR_MODULES = Object.freeze([
   // 参数控件：参数面板、摘要 pill（点开就是参数面板）、参考槽入口
   'NodeParameterControls', 'InlineParameterBar', 'NodeInputReferenceEntry',
   // 提示词工具（优化 / 翻译 / 工具簇）
-  'NodePromptToolCluster', 'NodePromptOptimizer', 'NodePromptTranslator',
+  'NodePromptToolCluster', 'NodePromptOptimizer', 'NodePromptTranslator', 'NodePromptAssistNotice',
   // 节点写口（旧卡的写口范围挂在这里）与参考槽写法
   'nodeWriteAccess', 'controls/referenceWrites',
 ])

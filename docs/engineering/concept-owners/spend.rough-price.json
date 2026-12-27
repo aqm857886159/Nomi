@@ -25,8 +25,9 @@
   "allowed_consumers": [
     "electron/ai/onboarding/vendorPricePreview.ts",
     "src/workbench/generationCanvas/spend/sendCostFormat.ts",
-    "src/workbench/generationCanvas/spend/useSendCost.ts"
+    "src/workbench/generationCanvas/spend/useSendCost.ts",
+    "src/workbench/generationCanvas/spend/useRewriteCost.ts"
   ],
   "since": "2026-12-20",
-  "notes": "粗估用独立的 rough 判别值携带媒体类型、金额、日期、来源和依据。说明按媒体类型生成。发送键可以展示这笔金额，确认和余额缺额计算只能接收正式报价。"
+  "notes": "粗估用独立的 rough 判别值携带媒体类型、金额、日期、来源和依据。说明按媒体类型生成。发送键可以展示这笔金额，确认和余额缺额计算只能接收正式报价。帮写和改写（prompt_refine）也走这一种，金额由岛上 laneModelCost.mts 按 Model.tokenPricing 算，只写在「帮写」的悬停里；合计照旧把它当估不出。"
 }

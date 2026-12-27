@@ -1,16 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import { encodeMention, namesInText } from './promptMentions'
 import { promptDoc, promptWithCaret } from './promptDoc.testkit'
-import { promptReferenceOffer, type CalledImage, type PromptCallSheet, type PromptOffer } from './promptReferenceOffer'
+import { promptReferenceOffer, wordsWithReferences, writtenWordsOffer, type CalledImage, type PromptCallSheet, type PromptOffer, type WordsOffer } from './promptReferenceOffer'
 
 /** 写到名字按 Tab 就连上：光标这里该给什么，一次最多一样。 */
 const image = (name: string, over: Partial<CalledImage> = {}): CalledImage => ({ key: name, name, title: name, url: `nomi-local://asset/${name}.png`, linked: false, ...over })
 const chip = (name: string) => encodeMention(image(name).url)
 
-function sheet(over: { cast?: CalledImage[]; names?: string[]; room?: number; full?: number; references?: string[] } = {}): PromptCallSheet {
+function sheet(over: { cast?: CalledImage[]; names?: string[]; room?: number; full?: number; references?: string[]; shot?: string } = {}): PromptCallSheet {
   const cast = over.cast ?? [image('陈默'), image('林夏'), image('深夜便利店')]
   let room = over.room ?? Infinity
   return {
+    shot: over.shot ?? '',
     names: over.names ?? cast.map((item) => item.name),
     images: (name) => cast.filter((item) => item.name === name),
     references: (over.references ?? []).map((name) => ({ url: image(name).url, name })),
@@ -28,6 +29,7 @@ const written = (prompt: string, given = sheet(), skipped = SKIP_NONE) => prompt
 const said = (offer: PromptOffer | null) => {
   if (!offer) return null
   if (offer.kind === 'full') return `已满 ${offer.max}：${offer.image.name}`
+  if (offer.kind === 'words') return `接 ${wordsWithReferences(offer, new Set(offer.picks.map((pick) => pick.image.url))).replaceAll(/@\[asset:[^\]]+\]/g, '▣')}`
   const names = offer.picks.map((pick) => pick.image.name).join('、')
   if (offer.kind === 'text') return `末尾 ${names}`
   return `连上 ${names}${offer.complete ? ` +${offer.complete}` : ''}${offer.replace ? ' 换字' : ''}`
@@ -146,4 +148,76 @@ it('两边宿主认名字问的是同一处：名单和「全部」一字不差'
   const names = sheet().names
   expect(typing(`${text}|`)).toBeNull()
   expect(written(text)).toMatchObject({ picks: namesInText(text, names).map((hit) => ({ image: { name: hit.name } })) })
+})
+
+const SHOT = '全景，深夜便利店外。镜头从店内透过门框向前推近到门外干燥的地面。陈默推开玻璃门走进来，林夏从柜台后抬头。'
+const onShot = (over: Parameters<typeof sheet>[0] = {}) => sheet({ shot: SHOT, ...over })
+
+describe('空着的框：这一镜写好的整段字', () => {
+  it('光标在不在框里都给；里面写到的图跟着', () => {
+    const words = '接 全景，深夜便利店▣外。镜头从店内透过门框向前推近到门外干燥的地面。陈默▣推开玻璃门走进来，林夏▣从柜台后抬头。'
+    expect(said(typing('|', onShot()))).toBe(words)
+    expect(said(written('', onShot()))).toBe(words)
+  })
+  it('放不下的不带头像，字照给；已经连着的只补头像', () => {
+    expect((written('', onShot({ room: 1 })) as WordsOffer).picks.map((pick) => pick.image.name)).toEqual(['深夜便利店'])
+    const cast = [image('陈默', { linked: true }), image('林夏')]
+    expect((written('', onShot({ cast, room: 0, full: 1 })) as WordsOffer).picks.map((pick) => pick.image.name)).toEqual(['陈默'])
+  })
+  it('查不到是哪一镜：什么都不给', () => { expect(typing('|')).toBeNull() })
+  it('Esc 收起以后，这一镜的字不再给', () => {
+    const skipped = new Set(typing('|', onShot())!.skip)
+    expect(typing('|', onShot(), skipped)).toBeNull()
+    expect(typing('镜头从店|', onShot(), skipped)).toBeNull()
+  })
+})
+
+describe('接本镜写好的字', () => {
+  it.each([
+    ['小句开头一字不差：接到下一个标点', '深夜的风。镜头从店|', '接 内透过门框向前推近到门外干燥的地面。'],
+    ['小句刚写完，给下一小句', '镜头从店内透过门框向前推近到门外干燥的地面。|', '接 陈默▣推开玻璃门走进来，'],
+    ['小句写完了、标点还没打：标点和下一小句一起', '镜头从店内透过门框向前推近到门外干燥的地面|', '接 。陈默▣推开玻璃门走进来，'],
+    ['名字从中间断开也连得上', '全景，深夜便利|', '连上 深夜便利店 +店'],
+    ['后面是标点，照接', '镜头从店|，', '接 内透过门框向前推近到门外干燥的地面。'],
+    ['只写了两个字', '镜头|', null],
+    ['自己的句子里有同样的词', '林夏推开玻璃门|', null],
+    ['自己的句子里有同样的词', '他透过玻璃门|', null],
+    ['正改中间，后面还有字', '镜头从店|门口', null],
+    ['后面已经是那几个字了', '镜头从店|\n内透过门框向前推近到门外干燥的地面。', null],
+    ['最后一句写完了', '林夏从柜台后抬头。|', null],
+  ])('%s：%s → %s', (_label, marked, expected) => { expect(said(typing(marked, onShot()))).toBe(expected) })
+
+  it('开头对得上两处就不猜', () => {
+    const shot = '陈默走到门口停下，陈默走到门口回头。'
+    expect(typing('陈默走到门口|', sheet({ cast: [], shot }))).toBeNull()
+    expect(said(typing('陈默走到门口回|', sheet({ cast: [], shot })))).toBe('接 头。')
+  })
+  it('英文至少八个字母，空格跟着', () => {
+    const shot = 'Wide shot, the store at night. The camera pushes in from the counter. Chen Mo walks in.'
+    const cast = [image('Chen Mo')]
+    expect(typing('The cam|', sheet({ cast, shot }))).toBeNull()
+    expect(said(typing('The came|', sheet({ cast, shot })))).toBe('接 ra pushes in from the counter.')
+    expect(said(typing('The camera pushes in from the counter.|', sheet({ cast, shot })))).toBe('接  Chen Mo▣ walks in.')
+  })
+  it('先后：刚写完的名字在前，连上了才接字', () => {
+    expect(said(typing('镜头从店内透过门框向前推近到门外干燥的地面。陈默|', onShot()))).toBe('连上 陈默')
+    expect(said(typing(`陈默${chip('陈默')}推开|`, onShot()))).toBe('接 玻璃门走进来，')
+  })
+  it('按过 Esc 的那一小句，接着写也不再给', () => {
+    const skipped = new Set(typing('镜头从店|', onShot())!.skip)
+    expect(typing('镜头从店内|', onShot(), skipped)).toBeNull()
+    expect(said(typing('镜头从店内，全景，深夜的风，陈默推开|', onShot(), skipped))).toBe('接 玻璃门走进来，')
+  })
+})
+
+describe('按 N 写出来的字', () => {
+  it('灰着接在全文末尾，写到的图跟着；名单拿不到时只给字', () => {
+    const doc = promptDoc('雨夜，陈默')
+    expect(writtenWordsOffer(doc, '推开门，林夏抬头。', sheet())).toMatchObject({ at: doc.content.size - 1, picks: [{ image: { name: '林夏' }, at: 6 }] })
+    expect(writtenWordsOffer(doc, '推开门，林夏抬头。', null)).toMatchObject({ picks: [], text: '推开门，林夏抬头。' })
+  })
+  it('没真连上的那张不留头像，字照样落', () => {
+    const offer = writtenWordsOffer(promptDoc(''), '陈默看着林夏。', sheet())
+    expect(wordsWithReferences(offer, new Set([image('林夏').url]))).toBe(`陈默看着林夏${chip('林夏')}。`)
+  })
 })
