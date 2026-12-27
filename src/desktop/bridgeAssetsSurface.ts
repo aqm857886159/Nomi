@@ -6,6 +6,7 @@
  */
 import type { MediaImportRejection, StorageCapacity } from '../../electron/shared/contracts/mediaImportPolicy'
 import type { AssetLocalizationEvent } from '../../electron/shared/assets/assetLocalizationEvent'
+import type { FirstFilmAssets, FirstFilmLocale } from '../../electron/shared/firstFilm'
 import type { DesktopAssetDto, DesktopAssetFoldersState } from './bridgeMedia'
 
 export type DesktopAssetsSurface = {
@@ -79,11 +80,10 @@ export type DesktopAssetsSurface = {
   /** 撤回一个在途的补预览（同一窗口发起的 requestId）：主进程杀子进程、删产物。 */
   cancelPreview?: (payload: { requestId: string }) => Promise<boolean>
   /**
-   * 引导示例项目的预置成图 → 项目资产，回 clientId → nomi-local URL。
-   * 必须走主进程：渲染侧只有构建产物 URL（dev 是 dev-server 地址、打包版是带哈希的 file://），
-   * 那种易变值一旦被 addNodeResult 写进项目文件，换环境/重新构建就裂图（2026-07-30 根因修复）。
+   * 随包片子 → 这个项目里的素材和对话，回每份素材的 nomi-local 地址。
+   * 必须走主进程：渲染侧只有构建产物地址，写进项目文件后换环境 / 重新构建就裂图（2026-07-30 根因修复）。
    */
-  seedOnboardingDemo?: (payload: { projectId: string }) => Promise<Record<string, string>>
+  seedFirstFilm?: (payload: { projectId: string; locale: FirstFilmLocale }) => Promise<FirstFilmAssets>
   download: (payload: {
     url: string
     suggestedName?: string

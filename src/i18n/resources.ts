@@ -26,10 +26,12 @@ import { enAgentPanelV4, zhAgentPanelV4 } from './locales/agentPanelV4'
 import { enAgentLaneError, zhAgentLaneError } from './locales/agentLaneError'
 import { enAgentToolFailure, zhAgentToolFailure } from './locales/agentToolFailure'
 import { enAppShell, zhAppShell } from './locales/appShell'
+import { enFirstFilm, zhFirstFilm } from './locales/firstFilm'
 import { enUpdateReminder, zhUpdateReminder } from './locales/updateReminder'
 
 export const zhCN = {
   appShell: zhAppShell,
+  firstFilm: zhFirstFilm,
   shotTable: zhShotTable,
   generationList: zhGenerationList,
   siteDemo: zhSiteDemo,
@@ -243,17 +245,12 @@ export const zhCN = {
     openBrowser: '打开浏览器',
     browser: '浏览器',
     revealProjectFolderTitle: '在访达中显示项目文件夹',
-    newBlankProject: '新建空白项目',
-    newBlankProjectDescription: '从一段文字或想法开始',
     relativeJustNow: '刚刚',
     relativeMinutesAgo: '{{count}} 分钟前',
     relativeHoursAgo: '{{count}} 小时前',
     relativeDaysAgo_one: '{{count}} 天前',
     relativeDaysAgo_other: '{{count}} 天前',
-    openFolder: '打开已有文件夹',
-    openFolderDescription: '把素材文件夹变成项目',
-    watchNomiDescription: '60 秒预览，从一句话到成片',
-    replayGuide: '重看一遍引导',
+    openFolder: '打开文件夹',
     recentProjects: '最近项目',
     all: '全部',
     local: '本地新建',
@@ -288,16 +285,12 @@ export const zhCN = {
     renameHint: '双击改名',
     renameProject: '重命名「{{name}}」',
     models: '模型',
-    startProject: '开始一个项目',
-    watchHow: '看 Nomi 怎么出片',
     modelStatus: '模型状态',
     textModelMissing: '还没连模型',
     textModelMissingHint: '出图、出视频、Agent 都靠一个 APIMart 账户，通常几分钟连好。',
     connectTextModel: '连接模型',
     sourceFilter: '筛选项目来源',
     noMatchNamed: '没有匹配「{{query}}」的项目',
-    // 首次空库（无搜索、来源=全部、零项目）：给行动指引，别用系统腔（2026-08-25 走查 F1）。
-    firstEmpty: '还没有项目——从上方「新建空白项目」开始',
     // 读取失败态：必须排在空态前面，否则「读不到」会被冒充成「你一个项目都没有」（B2）。
     loadFailedTitle: '读不到本地项目',
     loadFailedDescription: '项目文件还在硬盘上，只是这次没读出来。重试一次通常就好了。',
@@ -311,7 +304,7 @@ export const zhCN = {
     folderUnavailable: '找不到这个文件夹',
     // 卡片名字下面一直在的那一小句（不只悬停才看见），替掉同步角标：文件夹不在时角标只会说「文件异常」。下一步写在下面那条悬停说明里。
     folderMissingBadge: '找不到文件夹',
-    folderMissingHint: '文件夹被改名、挪走或删掉了。用「打开已有文件夹」重新选它就能接上原项目；不要了可以删除这张卡片，只从项目库移除，不删文件。',
+    folderMissingHint: '文件夹被改名、挪走或删掉了。用「选文件夹」重新选它就能接上原项目；不要了可以删除这张卡片，只从项目库移除，不删文件。',
     // 项目数据读不出来的置灰卡（悬停标签 + title 写下一步）：删除只从项目库移除、不删文件。
     dataOutsideFolder: '项目数据指向文件夹外，已停止读取',
     dataOutsideFolderHint: '可从项目库移除，不会删除文件。修好这个文件夹里的 .nomi 后，回到项目库会自动恢复。',
@@ -352,7 +345,7 @@ export const zhCN = {
     generationCanvas: '生成画布',
     aiAssistantEntry: 'AI 助手入口',
     spendConfirmation: '生成确认',
-    journeyTour: '引导旅途',
+    firstFilm: '第一屏那条片子',
     filePreview: '文件预览',
     browser: '浏览器',
     globalAssetWindow: '全局素材浮窗',
@@ -457,7 +450,6 @@ export const zhCN = {
     workspaceFolderIsCopy: '没有打开：这个文件夹是「{{name}}」的副本，原文件夹还在 {{path}}。要改用这个文件夹，请先把原文件夹移走或改名，再打开它。',
   },
   onboarding: {
-    skip: '跳过',
     trigger: '上手',
     progressLabel: '上手 4 步，已完成 {{done}} / {{total}}',
     panelLabel: '上手 4 步指引',
@@ -551,6 +543,7 @@ type TranslationShape<T> = {
 
 export const en = {
   appShell: enAppShell,
+  firstFilm: enFirstFilm,
   shotTable: enShotTable,
   generationList: enGenerationList,
   siteDemo: enSiteDemo,
@@ -761,17 +754,12 @@ export const en = {
     openBrowser: 'Open browser',
     browser: 'Browser',
     revealProjectFolderTitle: 'Show project folder in Finder',
-    newBlankProject: 'New blank project',
-    newBlankProjectDescription: 'Start from a line of text or an idea',
     relativeJustNow: 'Just now',
     relativeMinutesAgo: '{{count}} min ago',
     relativeHoursAgo: '{{count}} hr ago',
     relativeDaysAgo_one: '1 day ago',
     relativeDaysAgo_other: '{{count}} days ago',
-    openFolder: 'Open existing folder',
-    openFolderDescription: 'Turn an asset folder into a project',
-    watchNomiDescription: 'A 60-second journey from idea to video',
-    replayGuide: 'Replay guide',
+    openFolder: 'Open a folder',
     recentProjects: 'Recent projects',
     all: 'All',
     local: 'Local',
@@ -803,8 +791,6 @@ export const en = {
     renameHint: 'Double-click to rename',
     renameProject: 'Rename "{{name}}"',
     models: 'Models',
-    startProject: 'Start a project',
-    watchHow: 'See how Nomi creates a video',
     modelStatus: 'Model status',
     textModelMissing: 'No model connected yet',
     textModelMissingHint:
@@ -812,7 +798,6 @@ export const en = {
     connectTextModel: 'Connect',
     sourceFilter: 'Filter project sources',
     noMatchNamed: 'No projects match “{{query}}”',
-    firstEmpty: 'No projects yet — start with “New blank project” above',
     loadFailedTitle: 'Could not read your local projects',
     loadFailedDescription: 'Your project files are still on disk — this read just failed. Retrying usually fixes it.',
     retryLoad: 'Try again',
@@ -822,7 +807,7 @@ export const en = {
     deleteNamedProject: 'Delete project {{name}}',
     folderUnavailable: 'Folder not found',
     folderMissingBadge: 'Folder missing',
-    folderMissingHint: 'The folder was renamed, moved, or deleted. Use “Open existing folder” to pick it again and reconnect the project; if you no longer need it, delete this card. It only leaves the library; no files are deleted.',
+    folderMissingHint: 'The folder was renamed, moved, or deleted. Use “Open folder” to pick it again and reconnect the project; if you no longer need it, delete this card. It only leaves the library; no files are deleted.',
     dataOutsideFolder: 'Project data points outside its folder; reading stopped',
     dataOutsideFolderHint: 'You can remove it from the library; no files are deleted. Fix the .nomi folder inside it and it comes back next time you open the library.',
     dataUnreadable: "Can't read this project's data",
@@ -864,7 +849,7 @@ export const en = {
     generationCanvas: 'Generation canvas',
     aiAssistantEntry: 'AI assistant entry',
     spendConfirmation: 'Generation confirmation',
-    journeyTour: 'Guided journey',
+    firstFilm: 'The first film',
     filePreview: 'File preview',
     browser: 'Browser',
     globalAssetWindow: 'Global asset window',
@@ -967,7 +952,6 @@ export const en = {
     workspaceFolderIsCopy: 'Not opened: this folder is a copy of “{{name}}”, and the original folder is still at {{path}}. To use this folder instead, move or rename the original folder first, then open this one.',
   },
   onboarding: {
-    skip: 'Skip',
     trigger: 'Getting started',
     progressLabel: 'Getting started: {{done}} of {{total}} steps complete',
     panelLabel: '4-step quick start',

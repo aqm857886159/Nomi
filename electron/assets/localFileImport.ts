@@ -20,6 +20,7 @@ import {
 } from "./videoImportNormalize";
 import type { JsonRecord } from "../jsonUtils";
 import { logWarn } from "../logging/logger";
+import { isPhonePhoto, phonePhotoToJpeg } from "./phonePhoto";
 import { projectDirById } from "../projects/repository";
 import { createUploadStagingDir, removeScratchAfterUse } from "./scratchCleanup";
 import { contentTypeFromStoredFile } from "./storedAssetFile";
@@ -191,6 +192,32 @@ async function importNativeSourcePath(
   });
 }
 
+/** 手机拍的 HEIC 先换成 JPG，再走和别的照片同一条路；打不开就点名挡下这一张。 */
+async function importPhonePhoto<K extends string>(payload: LocalFileImportPayload<K>, photo: string | Buffer, context: AssetWriteContext, options: ImportLocalFileOptions): Promise<unknown> {
+  const name = String(payload.fileName || (typeof photo === "string" ? path.basename(photo) : "photo.heic"));
+  const sizeBytes = typeof photo === "string" ? (await fs.promises.stat(photo)).size : photo.length;
+  assertAdmitted(payload.projectId, name, "image/heic", sizeBytes, surfaceFromPayload(payload));
+  const directory = await createUploadStagingDir(context.root);
+  try {
+    let source = photo;
+    if (typeof source !== "string") {
+      source = path.join(directory, "photo.heic");
+      await fs.promises.writeFile(source, photo);
+    }
+    const jpeg = await phonePhotoToJpeg(source, directory, options.signal).catch((error: unknown) => {
+      if (options.signal?.aborted) throw error;
+      logWarn("assets", "phone-photo-unreadable", { projectId: payload.projectId }, error);
+      throw new MediaImportRejectedError({ reason: "unreadable-photo" }, name);
+    });
+    return await importLocalFile(
+      { ...payload, bytes: undefined, sourcePath: jpeg, fileName: canonicalAssetFileName(name, "image/jpeg"), contentType: "image/jpeg" },
+      { ...options, allowSourcePath: true },
+    );
+  } finally {
+    await removeScratchAfterUse(directory);
+  }
+}
+
 export async function importLocalFile<K extends string = string>(payload: LocalFileImportPayload<K>, options: ImportLocalFileOptions = {}): Promise<unknown> {
   const raw = payload as JsonRecord;
   const projectId = String(raw.projectId || "").trim();
@@ -201,7 +228,10 @@ export async function importLocalFile<K extends string = string>(payload: LocalF
   const hintedContentType = String(raw.contentType || "application/octet-stream");
   const sourcePath = options.allowSourcePath ? String(raw.sourcePath || "").trim() : "";
   const { signal } = options;
-  if (sourcePath) {
+  const bytes = sourcePath ? null : bytesFromPayload(raw.bytes);
+  const header = bytes ?? await readAssetHeader(sourcePath).catch(() => null);
+  if (header && isPhonePhoto(header)) return importPhonePhoto(payload, bytes ?? sourcePath, context, options);
+  if (!bytes) {
     const rawName = String(raw.fileName || path.basename(sourcePath) || `asset-${Date.now()}.bin`);
     const feedback = await prepareNativeImportFeedback(raw, sourcePath, projectId, hintedContentType, context.root, signal);
     let stored: unknown;
@@ -213,7 +243,6 @@ export async function importLocalFile<K extends string = string>(payload: LocalF
     }
     return attachStoredAssetPreview(stored, undefined, { signal, localImport: true });
   }
-  const bytes = bytesFromPayload(raw.bytes);
   const rawFileName = String(raw.fileName || "").trim();
   const contentType = hintedContentType.toLowerCase().split(";")[0] === "application/octet-stream" && (!path.extname(rawFileName) || path.extname(rawFileName).toLowerCase() === ".bin")
     ? resolveContentType(rawFileName, bytes)

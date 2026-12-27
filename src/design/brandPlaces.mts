@@ -14,13 +14,14 @@ export const BRAND_PLACES = {
   corner: { shows: 'figure', as: 'peek', why: '助手收着时在角上陪着' },
   panelGreeting: { shows: 'figure', as: 'full', why: '新开一段聊天，还没说话' },
   panelHeader: { shows: 'figure', as: 'head', why: '聊起来以后，说明它在做什么' },
-  libraryFirstRun: { shows: 'figure', as: 'full', why: '第一次打开，带你看怎么出片' },
   aiEdit: { shows: 'figure', as: 'glyph', why: '选中文字后让 AI 改' },
   aiRewrite: { shows: 'figure', as: 'glyph', why: '告诉它怎么改' },
   promptRewrite: { shows: 'figure', as: 'glyph', why: '画布上让 AI 改提示词' },
   siteNotFound: { shows: 'figure', as: 'head', why: '迷路时有个人在，替中间的 0' },
   siteHome: { shows: 'figure', as: 'peek', why: '第一次见面，从软件画面后面探头' },
   releaseCover: { shows: 'figure', as: 'peek', why: '封面签名，旁边有 Nomi 名字' },
+  // —— 软件里不放的地方
+  libraryFirstRun: { shows: 'none', why: '第一次打开，主角是一条做好的片子，助手还没有正在做的事' },
   // —— 只叫名字
   handbook: { shows: 'wordmark', why: '手册标题' },
   // —— 官网页面族：默认不放

@@ -45,8 +45,8 @@ export const mediaBridge = {
     ensurePlayable: (payload: unknown) => ipcRenderer.invoke("nomi:assets:ensure-playable", payload),
     ensurePreview: (payload: unknown) => ipcRenderer.invoke("nomi:assets:ensure-preview", payload),
     cancelPreview: (payload: unknown) => ipcRenderer.invoke("nomi:assets:cancel-preview", payload),
-    // 引导示例项目：把随包成图落成项目资产，回 clientId → nomi-local URL（渲染侧算不出稳定地址）。
-    seedOnboardingDemo: (payload: unknown) => ipcRenderer.invoke("nomi:assets:seed-onboarding-demo", payload),
+    // 随包片子：把画面、配乐和对话写进他刚建的项目，回每份素材的 nomi-local 地址（渲染侧算不出稳定地址）。
+    seedFirstFilm: (payload: unknown) => ipcRenderer.invoke("nomi:assets:seed-first-film", payload),
     download: (payload: unknown) =>
       ipcRenderer.invoke("nomi:assets:download", payload) as Promise<{
         ok: boolean;
