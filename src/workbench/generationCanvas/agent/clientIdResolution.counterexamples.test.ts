@@ -323,4 +323,117 @@ describe('#479 canvas clientId single-resolution and ambiguity counterexamples',
     expect(decision).toMatchObject({ ok: true, result: { deletedNodeIds: [nodeIdA] } })
     expect(useGenerationCanvasStore.getState().nodes.map((n) => n.id)).toEqual([nodeIdB])
   })
+
+  it('counterexample 4: rejects unexpressible external-vs-local clientId collision on both edge endpoints before confirmation while preserving internal edges', async () => {
+    useGenerationCanvasStore.getState().restoreSnapshot({
+      nodes: [
+        { id: 'anchor-real', kind: 'image', title: '旧主角参考', position: { x: 0, y: 0 }, prompt: '旧参考' },
+      ],
+      edges: [],
+      groups: [],
+    })
+    registerCanvasToolClientId('hero-ref', 'anchor-real')
+
+    const { adapter, runPrepared } = await createLiveHarness()
+    const signal = new AbortController().signal
+
+    // 4a. Source endpoint references existing anchor-real via alias hero-ref while batch defines local clientId anchor-real.
+    let sourceCollisionError: unknown
+    try {
+      await adapter.prepare(
+        {
+          toolCallId: 'create-source-collision',
+          toolName: 'nomi_canvas_edit',
+          args: {
+            operation: 'create_canvas_nodes',
+            summary: '带撞名源端的批次',
+            nodes: [
+              { clientId: 'anchor-real', kind: 'image', title: '新锚点', prompt: '新锚点词' },
+              { clientId: 'new-shot', kind: 'video', title: '新镜头', prompt: '新镜头词' },
+            ],
+            edges: [{ sourceClientId: 'hero-ref', targetClientId: 'new-shot', mode: 'reference' }],
+          },
+        },
+        signal,
+      )
+    } catch (error) {
+      sourceCollisionError = error
+    }
+    expect(sourceCollisionError).toBeDefined()
+    const sourceFailure = laneFailureOfThrown('create_canvas_nodes', sourceCollisionError)
+    expect(sourceFailure.code).toBe('capability_input_invalid')
+    expect(sourceFailure.message).toContain('anchor-real')
+    expect(sourceFailure.message).toContain('hero-ref')
+
+    // 4b. Target endpoint references existing anchor-real via alias hero-ref while batch defines local clientId anchor-real.
+    let targetCollisionError: unknown
+    try {
+      await adapter.prepare(
+        {
+          toolCallId: 'create-target-collision',
+          toolName: 'nomi_canvas_edit',
+          args: {
+            operation: 'create_canvas_nodes',
+            summary: '带撞名目标端的批次',
+            nodes: [
+              { clientId: 'anchor-real', kind: 'image', title: '新锚点', prompt: '新锚点词' },
+              { clientId: 'new-shot', kind: 'video', title: '新镜头', prompt: '新镜头词' },
+            ],
+            edges: [{ sourceClientId: 'new-shot', targetClientId: 'hero-ref', mode: 'reference' }],
+          },
+        },
+        signal,
+      )
+    } catch (error) {
+      targetCollisionError = error
+    }
+    expect(targetCollisionError).toBeDefined()
+    const targetFailure = laneFailureOfThrown('create_canvas_nodes', targetCollisionError)
+    expect(targetFailure.code).toBe('capability_input_invalid')
+    expect(targetFailure.message).toContain('anchor-real')
+    expect(targetFailure.message).toContain('hero-ref')
+
+    // 4c. Same-batch internal edge (both endpoints are local clientIds) must still succeed and wire only the new nodes.
+    const internalBatch = await runPrepared({
+      toolCallId: 'create-internal-only',
+      toolName: 'nomi_canvas_edit',
+      args: {
+        operation: 'create_canvas_nodes',
+        summary: '同批内部连线',
+        nodes: [
+          { clientId: 'anchor-real', kind: 'image', title: '新内部锚点', prompt: '内部锚点词' },
+          { clientId: 'new-shot', kind: 'video', title: '新内部镜头', prompt: '内部镜头词' },
+        ],
+        edges: [{ sourceClientId: 'anchor-real', targetClientId: 'new-shot', mode: 'reference' }],
+      },
+    })
+    expect(internalBatch.decision.ok).toBe(true)
+    const internalMap = (internalBatch.decision as { ok: true; result: { clientIdToNodeId: Record<string, string> } }).result.clientIdToNodeId
+    expect(internalMap['anchor-real']).toBeTruthy()
+    expect(internalMap['anchor-real']).not.toBe('anchor-real')
+    expect(readGenerationCanvasSnapshot().edges).toEqual(expect.arrayContaining([
+      expect.objectContaining({ source: internalMap['anchor-real'], target: internalMap['new-shot'] }),
+    ]))
+
+    // 4d. Renaming the colliding temporary clientId lets the external reference succeed cleanly through approve + execute.
+    const renamedBatch = await runPrepared({
+      toolCallId: 'create-renamed-client-id',
+      toolName: 'nomi_canvas_edit',
+      args: {
+        operation: 'create_canvas_nodes',
+        summary: '改名后复用旧参考图',
+        nodes: [
+          { clientId: 'new-anchor', kind: 'image', title: '另一张新卡', prompt: '另一张词' },
+          { clientId: 'new-shot-2', kind: 'video', title: '复用旧参考镜头', prompt: '镜头词' },
+        ],
+        edges: [{ sourceClientId: 'hero-ref', targetClientId: 'new-shot-2', mode: 'reference' }],
+      },
+    })
+    expect(renamedBatch.prepared.invocation.target).toEqual({ kind: 'canvas', nodeIds: ['anchor-real'] })
+    expect(renamedBatch.decision.ok).toBe(true)
+    const renamedMap = (renamedBatch.decision as { ok: true; result: { clientIdToNodeId: Record<string, string> } }).result.clientIdToNodeId
+    expect(readGenerationCanvasSnapshot().edges).toEqual(expect.arrayContaining([
+      expect.objectContaining({ source: 'anchor-real', target: renamedMap['new-shot-2'] }),
+    ]))
+  })
 })

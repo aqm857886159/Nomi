@@ -166,6 +166,32 @@ export class CanvasAmbiguousReferenceError extends Error {
   }
 }
 
+export type CanvasCollidingClientIdCollision = Readonly<{
+  clientId: string;
+  requestedId: string;
+  existingNodeId: string;
+}>;
+
+export class CanvasCollidingClientIdError extends Error {
+  readonly code = "capability_input_invalid" as const;
+  readonly detail: string;
+  readonly nextAction: string;
+  constructor(readonly collisions: readonly CanvasCollidingClientIdCollision[]) {
+    const descriptions = collisions.map(
+      (collision) =>
+        `Planned node clientId "${collision.clientId}" collides with existing canvas card "${collision.existingNodeId}" referenced by edge endpoint "${collision.requestedId}"`,
+    );
+    const detail = descriptions.join("; ");
+    const uniqueClientIds = Array.from(new Set(collisions.map((collision) => collision.clientId)));
+    const quotedClientIds = uniqueClientIds.map((id) => `"${id}"`).join(", ");
+    super(`${detail}. Rename planned node clientId ${quotedClientIds} so the edge endpoint is unambiguous. Nothing was changed.`);
+    this.name = "CanvasCollidingClientIdError";
+    this.detail = detail;
+    const example = uniqueClientIds[0] ? ` (for example "new-${uniqueClientIds[0]}")` : "";
+    this.nextAction = `Rename planned node clientId ${quotedClientIds} to a fresh plan-local ID${example} and retry create_canvas_nodes.`;
+  }
+}
+
 function stableJson(value: unknown): string {
   if (value === null) return "null";
   if (typeof value === "string" || typeof value === "boolean") return JSON.stringify(value);
@@ -378,6 +404,28 @@ function buildBatchCanvasWriteAdmission(
   const { evidence, resolved, relationHash } = verifiedBatchEvidence(value);
   if (input.operation === "tidy_canvas" && input.categoryId) {
     if (!evidence.groups.every((group) => group.categoryId.trim())) stale();
+  }
+  if (input.operation === "create_canvas_nodes" && input.edges?.length) {
+    const localClientIds = new Set(input.nodes.map((node) => node.clientId.trim()).filter(Boolean));
+    const collisions: CanvasCollidingClientIdCollision[] = [];
+    const seen = new Set<string>();
+    for (const edge of input.edges) {
+      for (const rawEndpoint of [edge.sourceClientId, edge.targetClientId]) {
+        const trimmed = rawEndpoint.trim();
+        if (!trimmed || localClientIds.has(trimmed)) continue;
+        const targetId = (resolved.get(rawEndpoint) ?? resolved.get(trimmed) ?? "").trim();
+        if (targetId && localClientIds.has(targetId)) {
+          const key = `${targetId}\0${trimmed}`;
+          if (!seen.has(key)) {
+            seen.add(key);
+            collisions.push({ clientId: targetId, requestedId: trimmed, existingNodeId: targetId });
+          }
+        }
+      }
+    }
+    if (collisions.length > 0) {
+      throw new CanvasCollidingClientIdError(collisions);
+    }
   }
   const inputReferenceIds = requestedReferenceIds(input);
   const targetNodeIds =
