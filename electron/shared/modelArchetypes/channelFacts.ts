@@ -75,13 +75,16 @@ export function projectChannelFacts(archetype: ModelArchetype, vendorKey?: strin
     for (const param of mode.params) {
       const options = param.options.map(option => String(option.value))
       if (param.key === ratioKey) options.forEach(value => aspectRatios.add(value))
-      if (RESOLUTION_KEYS.has(param.key) && param.key !== ratioKey) {
-        // Size and quality are overloaded: only resolution tiers belong here, never "high" or "16:9".
-        for (const value of options) {
+      for (const option of param.options) {
+        if (option.outputResolution) {
+          resolutions.add(option.outputResolution)
+          continue
+        }
+        if (RESOLUTION_KEYS.has(param.key) && param.key !== ratioKey) {
+          const value = String(option.value)
           if (param.key.startsWith('resolution') || RESOLUTION_TIER.test(value)) resolutions.add(value)
         }
       }
-      for (const option of param.options) if (option.outputResolution) resolutions.add(option.outputResolution)
       if (param.key === 'duration' || param.key === 'duration_seconds') {
         durationSeconds = mergeChannelDuration(durationSeconds, {
           ...(param.min !== undefined && { min: param.min }), ...(param.max !== undefined && { max: param.max }),
