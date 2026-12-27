@@ -117,6 +117,8 @@ try {
     await clickOrFail(win.locator(`${CREATION_PANEL} ${COMPOSER_SEND}[data-v4-send-intent="send"]`), '装满了按发送')
     await expect(win.locator(DETAILS)).toBeVisible()
     await expect(win.locator(`${DETAILS} ${TIDY_NOW}`)).toBeFocused()
+    await expect(win.locator(`${DETAILS} [data-v4-context-held]`)).toBeVisible()
+    await expect(win.locator(`${CREATION_PANEL} ${COMPOSER_SEND}`)).toBeDisabled()
     await expect(win.locator(FULL)).toBeHidden()
     await expectComposerText(win.locator(`${CREATION_PANEL} ${COMPOSER_INPUT}`), DRAFT)
   }
@@ -132,6 +134,7 @@ try {
   await openDetails()
   await clickOrFail(win.locator(`${DETAILS} ${TIDY_NOW}`), '第一次点整理')
   await expect(win.locator(FAILED)).toBeVisible()
+  await expect(win.locator(`${CREATION_PANEL} [data-v4-header-status]`), '头像说的和下面红字是一回事').toHaveAttribute('data-v4-header-status', 'failed')
   await expectComposerText(win.locator(`${CREATION_PANEL} ${COMPOSER_INPUT}`), DRAFT)
   await walk.snap('tidy-failed')
   const slow = walk.fixture.expectText({ label: 'notes held', match: isSummary, reply: { type: 'hold' } })

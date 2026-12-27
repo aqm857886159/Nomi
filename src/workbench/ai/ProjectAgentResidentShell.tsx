@@ -377,10 +377,11 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
    */
   // 付费卡也算一条在等你的（Q5：顶栏入口的待确认计数读同一份 spend，不另开一条真相）。
   const dockPendingCount = (data.primaryPending?.pendingCount ?? 0) + (spend.pending ? 1 : 0)
-  const dockFailed = Boolean(actions.error) || lastFlowFailed(data.flow)
+  const dockFailed = Boolean(actions.error) || actions.tidyFailure !== undefined || lastFlowFailed(data.flow)
   // 合并状态和脸的状态（脸不算待确认，NomiEntryTopbar 板 B5）由同一个 hook 一次求出，宿主只读这一处。
   const { status: dockStatus, faceStatus: dockFaceStatus } = useV4DockStatus({
-    running: data.running,
+    // 整理到他点的那次有了回话才算停：先停、后知道没成，中间会闪一下「刚做完」。
+    running: data.running || actions.tidying,
     pendingCount: dockPendingCount,
     failed: dockFailed,
   })

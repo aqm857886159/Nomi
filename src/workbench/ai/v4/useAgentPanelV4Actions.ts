@@ -76,6 +76,8 @@ export type AgentPanelV4Actions = Readonly<{
   stop: () => void
   /** 用量弹窗里能点的：现在就整理（可以带一句要记住的话），和装到多少自动整理（整台机器一份，不跟项目走）。 */
   tidy: Pick<V4TidyControls, 'failed' | 'onTidy' | 'onTidyAt'>
+  /** 他点的那次整理还没回话。 */
+  tidying: boolean
   /** 刚才没整理成：写在输入框上面的那一句。再整理、再发话、换对话就没了。 */
   tidyFailure?: string
   /** 存他改过的要点；没存成返回 false，他写的还在框里。 */
@@ -177,7 +179,8 @@ function boundComposerContext(context: LaneComposerContext): LaneComposerContext
 export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPanelV4Data, onFull: () => void): AgentPanelV4Actions {
   const { t } = useTranslation()
   const [failure, setFailure] = React.useState<AgentPanelV4ActionFailure | null>(null)
-  const [tidyFailure, setTidyFailure] = React.useState<{ sessionId: string; reason: string } | null>(null)
+  /** 他点的那次整理。写着原因 = 没整理成；没写 = 还在等回话。 */
+  const [tidyRun, setTidyRun] = React.useState<Readonly<{ sessionId: string; reason?: string }> | null>(null)
   const error = failure?.localizedReason ?? ''
   const pendingAdmission = React.useRef<{ id: string; address: ReturnType<typeof laneClient.conversation>; dispatched: boolean } | null>(null)
   const releaseAdmission = React.useCallback((id: string) => {
@@ -200,7 +203,8 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
   const visibleConversation = laneConversationOf(data.snapshot)
   const visibleAddress = React.useMemo(() => owner && visibleConversation && data.snapshot.workspaceId === owner.subscriptionId
     ? { ...visibleConversation, workspaceId: owner.subscriptionId } : undefined, [owner, visibleConversation, data.snapshot.workspaceId])
-  const untidied = tidyFailure?.sessionId === visibleAddress?.sessionId ? tidyFailure?.reason : undefined
+  const ownTidy = tidyRun && tidyRun.sessionId === visibleAddress?.sessionId ? tidyRun : null
+  const untidied = ownTidy?.reason
   const checked = React.useCallback(async (command: Promise<LaneCommandResult>) => {
     const draftRevision = useWorkbenchStore.getState().projectAgentDraftRevision
     const result = await command
@@ -234,7 +238,7 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
       return false
     }
     setFailure(null)
-    setTidyFailure(null)
+    setTidyRun((now) => (now?.reason === undefined ? now : null))
     const state = useWorkbenchStore.getState()
     if (state.projectAgentAdmissionId) return false
     const replaying = Boolean(options?.retryFromEntryId || options?.continueFromEntryId)
@@ -414,13 +418,16 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
       onTidy: (remember) => {
         if (!visibleAddress) return
         setFailure(null)
-        setTidyFailure(null)
-        void checked(laneClient.compact(remember, chosen(), visibleAddress)).catch((caught: unknown) => {
-          setTidyFailure({ sessionId: visibleAddress.sessionId, reason: projectActionFailure(caught, t).localizedReason })
-        })
+        const { sessionId } = visibleAddress
+        const mine = { sessionId }
+        setTidyRun(mine)
+        const settle = (next: typeof tidyRun) => setTidyRun((now) => (now === mine ? next : now))
+        void checked(laneClient.compact(remember, chosen(), visibleAddress)).then(() => settle(null),
+          (caught: unknown) => settle({ sessionId, reason: projectActionFailure(caught, t).localizedReason }))
       },
       onTidyAt: (at) => run(() => checked(laneClient.setTidyAt(at))),
     },
+    tidying: ownTidy !== null && untidied === undefined,
     ...(untidied === undefined ? {} : { tidyFailure: untidied }),
     editNotes: async (entryId, text) => {
       if (!visibleAddress) return false

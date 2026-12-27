@@ -457,6 +457,26 @@ describe('composer sends commit local cleanup only after current admission', () 
     expect(onFull).toHaveBeenCalledTimes(1)
   })
 
+  it('整理没成：从点下去到说出原因，中间没有一刻像是做完了；再点一次、这回成了，原因就收走', async () => {
+    let answer!: (result: { ok: false; code: string; diagnostic: string } | { ok: true }) => void
+    fixture.compact.mockImplementation(() => new Promise((resolve) => { answer = resolve }))
+    const renderer = createReactTestRenderer()
+    const seen: string[] = []
+    const latest = { set current(now: AgentPanelV4Actions) { seen.push(now.tidying ? '整理中' : now.tidyFailure ? '没成' : '空'); shown = now } }
+    let shown!: AgentPanelV4Actions
+    mountActions('generation', renderer, latest as { current?: AgentPanelV4Actions })
+    shown.tidy.onTidy('')
+    await vi.waitFor(() => expect(seen.at(-1)).toBe('整理中'))
+    answer({ ok: false, code: 'agent_lane_tidy_failed', diagnostic: 'bad request' })
+    await vi.waitFor(() => expect(seen.at(-1)).toBe('没成'))
+    expect(seen.slice(seen.indexOf('整理中'))).not.toContain('空')
+    shown.tidy.onTidy('')
+    await vi.waitFor(() => expect(seen.at(-1)).toBe('整理中'))
+    answer({ ok: true })
+    await vi.waitFor(() => expect(seen.at(-1)).toBe('空'))
+    renderer.close()
+  })
+
   it('改要点没存成：说得出原因，还给他接着改', async () => {
     fixture.editSummary.mockResolvedValueOnce({ ok: false, code: 'agent_lane_execute_failed', diagnostic: 'disk is full' }).mockResolvedValue({ ok: true })
     const actions = mountActions()

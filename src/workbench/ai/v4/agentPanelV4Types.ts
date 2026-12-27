@@ -332,8 +332,8 @@ export type ContextUsage = Readonly<{
   full?: true
   /** 三类各占百分之几，加起来等于 `percent`。 */
   parts?: Readonly<{ film: number; talk: number; other: number }>
-  /** 这段对话已经花了多少（或「还没报价」）。缺 = 这个模型不要钱。 */
-  cost?: string
+  /** 这段对话已经花了多少。缺 = 这个模型不要钱。 */
+  cost?: 'unknown' | Readonly<{ amount: string }>
   tidyAt: LaneTidyAt
   /** 现在整理一次多少钱。`nothing` = 还没有可整理的旧消息。 */
   tidyCost: 'nothing' | 'unknown' | 'free' | Readonly<{ amount: string }>

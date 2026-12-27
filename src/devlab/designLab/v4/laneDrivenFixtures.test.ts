@@ -28,7 +28,6 @@ const labels: LaneViewModelLabels = {
   formatTokens: (value) => String(value),
   formatCost: (usd) => `$${usd.toFixed(2)}`,
   retryLabel: (attempt, maxAttempts) => `[retry ${attempt}/${maxAttempts}]`,
-  noPrice: '[no-price]',
   attachmentUnavailable: '附件不可用',
   answered: '已回答',
   skillLabel: (key) => `[skill:${key}]`,
@@ -44,7 +43,7 @@ describe('design-lab fixtures driven by a LaneSnapshot (probe P6)', () => {
     expect(model.usage.percent).toBeUndefined()
     expect(model.usage.used).toBeUndefined()
     // 没登记价目的模型 → 有一句话说它没报价，不是 0、也不是整行消失（那会像「这项不存在」）。
-    expect(model.usage.cost).toBe(labels.noPrice)
+    expect(model.usage.cost).toBe('unknown')
     // `AgentPanelV4Panel` renders `V4EmptyState` on `flow.length === 0`; the surface-derived
     // starter chips are the shell's, so the pixel half of this cell waits for a lane-driven shell (stage 4).
   })
