@@ -2570,10 +2570,6 @@
       "reason": "常驻 Agent 外壳：把项目、画布与对话接在一起"
     },
     {
-      "path": "src/workbench/ai/workbenchAiTypes*",
-      "reason": "Agent 面板的领域类型"
-    },
-    {
       "path": "electron/connectors/tikhub*",
       "reason": "TikHub 数据源接入：拆解参考片与自媒体来源，只有我们接的这家才有"
     },
