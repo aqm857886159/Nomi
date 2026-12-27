@@ -34,7 +34,7 @@ type CanvasTaskRequest = {
   [key: string]: unknown;
 };
 
-type CanvasTaskAsset = { type: string; url: string; [key: string]: unknown };
+type CanvasTaskAsset = { type: string; url: string; lastFrame?: import("../shared/videoCapabilities/lastFrameSources").TaskLastFrame; [key: string]: unknown };
 
 /** 画布那台的任务结果（`runtime.TaskResult` 的结构子集；这里只读这些字段，不 import 运行时）。 */
 export type CanvasTaskResult = {
@@ -156,7 +156,7 @@ export function createCanvasTransportProvider(vendorKey: string, transport: Canv
         const kind = asset?.type;
         if (!asset || typeof asset.url !== "string" || !asset.url.trim()) continue;
         if (kind !== "image" && kind !== "video" && kind !== "audio" && kind !== "model3d") continue;
-        outputs.push({ kind, url: asset.url, ...(typeof asset.contentHash === "string" && asset.contentHash ? { contentHash: asset.contentHash } : {}) });
+        outputs.push({ kind, url: asset.url, ...(asset.lastFrame ? { lastFrame: asset.lastFrame } : {}), ...(typeof asset.contentHash === "string" && asset.contentHash ? { contentHash: asset.contentHash } : {}) });
       }
       return { outputs, raw };
     },

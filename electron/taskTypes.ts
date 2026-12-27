@@ -45,6 +45,8 @@ export type TaskResultAsset = import("./shared/canvas/canvasMediaPreview").TaskA
   assetName?: string | null;
   /** 原始 CDN URL（https://...）。供后续生成直接用，无需上传。可能过期，过期后退回本地字节。 */
   providerUrl?: string | null;
+  /** 视频附带的尾帧（要了「返回尾帧」才有）。 */
+  lastFrame?: import("./shared/videoCapabilities/lastFrameSources").TaskLastFrame;
   durationSeconds?: number;
   /** 落盘边界 ffprobe 出来的源像素尺寸；画布拿到它就不必解码原图才知道有多大。 */
   width?: number;
