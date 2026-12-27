@@ -469,6 +469,15 @@ async function auditDirectDownloads(browser) {
     (await armPage.locator('[data-download-nomi]').first().getAttribute('href')) === armUrl,
     'Apple silicon download button resolves directly to the arm64 installer',
   )
+  let requestedArmUrl = ''
+  await armPage.route(armUrl, (route) => {
+    requestedArmUrl = route.request().url()
+    route.abort()
+  })
+  await armPage.locator('[data-download-nomi]').first().click({ noWaitAfter: true })
+  await armPage.locator('#download-dialog[data-started] [data-mac-install-guide] ol').waitFor({ state: 'visible' })
+  await armPage.waitForTimeout(300)
+  assert(requestedArmUrl === armUrl, 'Apple silicon click starts the installer download while the first-launch steps are on screen')
   await armContext.close()
 
   const ambiguousContext = await browser.newContext({ locale: 'zh-CN', viewport: { width: 1280, height: 800 }, userAgent: macUserAgent })

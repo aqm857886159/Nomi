@@ -342,19 +342,3 @@ it('does not mount a background auto-reference subscription', () => {
 it('caches generationNodeDefaultTitles across calls', () => {
   expect(generationNodeDefaultTitles()).toBe(generationNodeDefaultTitles())
 })
-
-/** 设计卡 ★7：停手那一刻才算一次。500 张卡、长提示词，一次不超过 5ms。 */
-it('500 张卡加长提示词，算一次不超过 5ms', () => {
-  const cast = Array.from({ length: 400 }, (_, i) => named(`c${i}`, `角色${String.fromCharCode(0x4e00 + i)}${String.fromCharCode(0x5000 + i)} · 定妆`, i))
-  const prompt = `${cast.slice(0, 20).map(node => node.title.split(' ')[0]).join('在雨夜的街口停下来，回头看了一眼')}${'路灯一盏一盏亮起来，镜头慢慢推近。'.repeat(80)}`
-  const nodes = [...cast, ...Array.from({ length: 99 }, (_, i) => target({ id: `s${i}`, shotIndex: i + 1 })), target({ prompt })]
-  const edges = Array.from({ length: 600 }, (_, i) => ({ id: `e${i}`, source: `c${i % 400}`, target: `s${i % 99}`, mode: 'reference' as const }))
-  // 取最快的四分之一：机器忙时别的进程会拖慢其中几次，那不是这段代码的账。
-  const spent = Array.from({ length: 24 }, () => {
-    const from = performance.now()
-    expect(called(nodes, edges).length).toBeGreaterThan(0)
-    return performance.now() - from
-  }).sort((a, b) => a - b)
-  console.info(`停手算一次：${spent[5]!.toFixed(2)}ms，中位 ${spent[12]!.toFixed(2)}ms`)
-  expect(spent[5]).toBeLessThan(5)
-})

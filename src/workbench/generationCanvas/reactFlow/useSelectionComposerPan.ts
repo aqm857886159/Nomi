@@ -24,6 +24,7 @@ export function useSelectionComposerPan(
   cancel: () => void,
   readOnly: boolean,
 ) {
+  const flowStore = useReactFlowStoreApi() // multiSelectionActive = Shift held: the next card to pick must not slide away
   const frame = React.useRef(0)
   const cancelPending = React.useCallback(() => {
     cancelAnimationFrame(frame.current)
@@ -66,15 +67,14 @@ export function useSelectionComposerPan(
     win?.addEventListener('pointerup', clearPanePointer, true)
     win?.addEventListener('pointercancel', clearPanePointer, true)
     const scheduleReveal = (id: string) => {
-      const initial = useGenerationCanvasStore.getState().nodes.find(candidate => candidate.id === id)
-      if (!initial || !shouldMountGenerationComposer(initial)) return
+      if (!useGenerationCanvasStore.getState().nodes.some(node => node.id === id && shouldMountGenerationComposer(node))) return
       const previousNodes = renderedNodesRef.current
       const deadline = performance.now() + 500
       const reveal = (derived: boolean) => {
         const host = hostRef.current
         const latest = useGenerationCanvasStore.getState()
         if (!host || dragging.current || pointerDownOnPane || hasMarqueeSelection(host) || host.dataset.dragging === 'true' ||
-          latest.selectedNodeIds.length !== 1 || latest.selectedNodeIds[0] !== id) return
+          flowStore.optionsStore.getState().multiSelectionActive || latest.selectedNodeIds.length !== 1 || latest.selectedNodeIds[0] !== id) return
         const node = latest.nodes.find(candidate => candidate.id === id)
         if (!node || (node.categoryId || 'shots') !== useWorkbenchStore.getState().activeCategoryId || !shouldMountGenerationComposer(node)) return
         const viewport = getViewport()
@@ -131,7 +131,7 @@ export function useSelectionComposerPan(
       unsubscribe()
       stop()
     }
-  }, [hostRef, renderedNodesRef, dragging, getViewport, animate, cancel, cancelPending, readOnly])
+  }, [hostRef, renderedNodesRef, dragging, getViewport, animate, cancel, cancelPending, flowStore, readOnly])
   return takeViewport
 }
 

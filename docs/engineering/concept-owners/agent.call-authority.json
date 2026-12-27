@@ -16,7 +16,7 @@
       "symbol": "modelToolCapabilityId"
     },
     {
-      "path": "electron/agentLane/laneHostDrive.mts",
+      "path": "electron/agentLane/laneToolHooks.mts",
       "symbol": "preflightTool"
     },
     {
@@ -29,9 +29,9 @@
   "allowed_consumers": [
     "electron/agentLane/laneApprovalGate.ts",
     "electron/agentLane/laneExtendedDesktopPorts.ts",
-    "electron/agentLane/laneHostDrive.mts",
     "electron/shared/agentCapabilities/modelFacingToolRegistry.ts",
-    "electron/shared/agentCapabilities/verbDeclaration.ts"
+    "electron/shared/agentCapabilities/verbDeclaration.ts",
+    "electron/agentLane/laneToolHooks.mts"
   ],
   "since": "2026-12-22",
   "notes": "跑还是问只由审批决定按契约效果给出，发起这句话时人在哪一页不参与。查任务、停任务两个动词按 domain 认各自契约（docs/fixes/2026-12-22-agent-surface-gate-removal.root-cause.json）。"

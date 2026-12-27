@@ -96,13 +96,12 @@ test('纯修复可以不适用；借口不行；旧 PR 只警告', () => {
   assert.equal(forced.ok, false)
 })
 
-test('总入口把矩阵算进判红，不碰模型的 PR 不问', () => {
+test('总入口不再拦模型接入模板散文，不碰底线的模型文件改动按 4 条硬阻断放行', () => {
   const quiet = evaluatePrBody({ body: STAR, files: [{ path: 'docs/engineering/x.md', status: 'M' }], createdAt: AFTER })
   assert.equal(quiet.blocked, false)
   assert.doesNotMatch(quiet.lines.join('\n'), /模型接入/)
-  const blocked = evaluatePrBody({ body: STAR, files: newModel, createdAt: AFTER })
-  assert.equal(blocked.blocked, true)
-  assert.match(blocked.lines.join('\n'), /模型接入/)
+  const archetypeOnly = evaluatePrBody({ body: STAR, files: newModel, createdAt: AFTER })
+  assert.equal(archetypeOnly.blocked, false, archetypeOnly.lines.join('\n'))
 })
 
 test('纯修复加同目录 helper import 不误判为接入，允许不适用；真正的目录入口 import 仍算接入', () => {
