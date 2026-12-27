@@ -1,9 +1,9 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { IconChevronDown } from '@tabler/icons-react'
 import { useModelOptionsState } from '../../../../config/useModelOptions'
 import type { DeconstructionShotTableDocument } from '../../../../../electron/shared/canvas/shotTable'
 import type { VendorPriceRequest } from '../../../../../electron/shared/contracts/vendorPricePreview'
+import { WorkbenchButton } from '../../../../design/actions'
 import { cn } from '../../../../utils/cn'
 import { SendCostTotalsAmount } from '../../spend/SendCostAmount'
 import type { SendCostPrinted } from '../../spend/sendCostFormat'
@@ -13,7 +13,6 @@ import { REMADE_COLUMNS, RemadeRow } from './RemadeRow'
 import type { RemadeShot } from './remadeShots'
 import { shotWords, type RemadeSummary } from './remadeSummary'
 import { splitSpokenLines, textWhenShot } from './remadeText'
-import { ICON_TIERS } from '../../../../design/iconTiers'
 
 /**
  * 该替他摊开哪一镜：正在重拍的、改了还没重拍的；都没有时，别的都还没拍、只先拍了一镜，就摊开那一镜让他看清。
@@ -34,12 +33,11 @@ function CutSummary({ summary }: { summary: RemadeSummary }): JSX.Element | null
   const cut = summary.cutRuns.length > 0
   const kept = t(cut ? 'shotTable.remade.keptAndCut' : 'shotTable.remade.keptAll', { count: summary.keptRuns, cut: summary.cutRuns.length, duration: summary.cutSeconds })
   return <>
-    <button type="button" data-testid="remade-gist" aria-expanded={open} disabled={!cut} onClick={() => setOpen((value) => !value)}
-      className="flex h-8 w-full shrink-0 items-center gap-3 border-0 bg-transparent px-3 text-left text-caption text-nomi-ink-80">
-      <span className={cn('min-w-0 truncate tabular-nums', !summary.change && 'flex-1')}>{kept}{cut && summary.why && t('shotTable.remade.cutWhy', { why: summary.why })}</span>
+    <WorkbenchButton variant="text" chevron={cut} data-testid="remade-gist" aria-expanded={open} disabled={!cut} onClick={() => setOpen((value) => !value)}
+      className={cn('flex h-8 w-full shrink-0 justify-start gap-3 px-3 text-left text-caption font-normal disabled:cursor-default disabled:opacity-100', open && '[&>[data-button-chevron]]:rotate-180')}>
+      <span className={cn('min-w-0 truncate tabular-nums text-nomi-ink-80', !summary.change && 'flex-1')}>{kept}{cut && summary.why && t('shotTable.remade.cutWhy', { why: summary.why })}</span>
       {summary.change && <span className="min-w-0 flex-1 truncate text-nomi-ink-60" title={summary.change}>{summary.change}</span>}
-      {cut && <IconChevronDown {...ICON_TIERS.corner} aria-hidden="true" className={cn('shrink-0 text-nomi-ink-60', open && 'rotate-180')} />}
-    </button>
+    </WorkbenchButton>
     {open && cut && <div data-testid="remade-cut-list" className="max-h-44 shrink-0 overflow-auto px-3 pb-2.5 pt-0.5 text-caption leading-[22px] text-nomi-ink-80">
       {summary.cutRuns.map((run) => <div key={run.from} className="grid grid-cols-[170px_minmax(0,1fr)] gap-3">
         <span className="tabular-nums text-nomi-ink-60">{[

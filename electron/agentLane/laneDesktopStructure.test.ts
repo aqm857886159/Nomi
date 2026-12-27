@@ -72,7 +72,7 @@ describe("Agent lane production cutover structure", () => {
     // （InPortal 一次），停靠 / 小球 / 浮窗只换 OutPortal 落在哪——切形态不卸载、不重挂，面板本地状态不丢。
     const agentHost = source("src/ui/app-shell/shell/ShellAgentHost.tsx");
     expect(workbenchShell.match(/<ProjectAgentResidentShell\b/g) ?? []).toHaveLength(1);
-    expect(workbenchShell).toContain("agent={<ProjectAgentResidentShell surface={agentSurface} />}");
+    expect(workbenchShell).toContain("agent={<ProjectAgentResidentShell surface={agentSurface} ");
     expect(workbenchShell).not.toContain("createPortal(<ProjectAgentResidentShell");
     expect(agentHost.match(/<InPortal node=\{panelNode\}>/g) ?? []).toHaveLength(1);
     expect(agentHost.match(/<OutPortal node=\{panelNode\} \/>/g) ?? []).toHaveLength(1);

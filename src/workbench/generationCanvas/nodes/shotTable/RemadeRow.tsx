@@ -170,7 +170,8 @@ function NewCell({ shot, playing, expanded, framed, bareText, onDrop, onMoreMode
       {seconds !== null && <span>{t('shotTable.duration', { duration: seconds })}</span>}
       {status || note || !filmed && shot.references.length > 0 && <References references={shot.references} />}
     </span>}
-    {onDrop && shot.dropped && <WorkbenchButton size="sm" data-testid="remade-bring-back" onDoubleClick={quiet} onClick={(event) => { quiet(event); onDrop(nodeId, false) }} className="h-7 shrink-0 font-normal text-nomi-ink-60">{t('shotTable.remade.bringBack')}</WorkbenchButton>}
+    {onDrop && shot.dropped && <span className="flex shrink-0 items-center gap-2 text-caption text-nomi-ink-60">{t('shotTable.remade.dropped')}
+      <WorkbenchButton size="sm" data-testid="remade-bring-back" onDoubleClick={quiet} onClick={(event) => { quiet(event); onDrop(nodeId, false) }} className="h-7 font-normal text-nomi-ink-60">{t('shotTable.remade.bringBack')}</WorkbenchButton></span>}
     {onDrop && !shot.dropped && shot.unshot && !busy && <WorkbenchIconButton size="sm" iconTier="corner" icon={<IconX />} label={t('shotTable.remade.drop')} onDoubleClick={quiet} onClick={(event) => { quiet(event); onDrop(nodeId, true) }} className={cn('-mr-1 size-6 shrink-0', expanded && 'mt-2 self-start')} />}
   </div>
 }
@@ -188,8 +189,8 @@ export const RemadeRow = React.memo(function RemadeRow({ shot, film, open, frame
     onPointerEnter={() => setPlaying(true)} onPointerLeave={() => setPlaying(false)}
     onClick={(event) => { if (event.detail <= 1 && !shot.dropped) onToggle(nodeId) }}
     onDoubleClick={(event) => { quiet(event); goToCard() }}>
-    <button type="button" aria-expanded={expanded} disabled={shot.dropped} title={t('shotTable.remade.openCard')} aria-label={t('shotTable.remade.shotNumber', { shot: shot.number })}
-      className="h-full border-0 bg-transparent px-2 text-right text-caption tabular-nums text-nomi-ink-60">{String(shot.number).padStart(2, '0')}</button>
+    <WorkbenchButton variant="text" aria-expanded={expanded} disabled={shot.dropped} title={t('shotTable.remade.openCard')} aria-label={t('shotTable.remade.shotNumber', { shot: shot.number })}
+      className="h-full justify-end px-2 text-caption font-normal tabular-nums disabled:cursor-default disabled:opacity-100">{String(shot.number).padStart(2, '0')}</WorkbenchButton>
     <OriginalCell shot={shot} film={film} playing={playing} expanded={expanded} onRetry={onRetry} />
     <NewCell shot={shot} playing={playing} expanded={expanded} framed={framed} bareText={bareText} onDrop={onDrop} onMoreModels={goToCard} />
   </div>

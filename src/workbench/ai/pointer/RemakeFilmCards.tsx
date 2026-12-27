@@ -55,13 +55,14 @@ function FilmFrame({ take, label, onOpen, className, style, children }: {
   const [over, setOver] = React.useState(false)
   const poster = canvasVideoPosterOf(take)
   return (
-    <button type="button" aria-label={label} title={label} onClick={onOpen} onPointerEnter={() => setOver(true)} onPointerLeave={() => setOver(false)}
-      style={style} className={cn('relative block shrink-0 overflow-hidden rounded-nomi bg-nomi-ink-10', className)}>
+    <div onPointerEnter={() => setOver(true)} onPointerLeave={() => setOver(false)}
+      style={style} className={cn('relative shrink-0 overflow-hidden rounded-nomi bg-nomi-ink-10', className)}>
       {poster ? <img src={poster} alt="" draggable={false} className="absolute inset-0 size-full object-cover" />
         : <video src={buildVideoPlaybackUrl(take.url!)} muted playsInline preload="metadata" className="absolute inset-0 size-full object-cover" />}
       {over ? <LoopingClip url={take.url!} /> : <PlayMark large onPicture />}
       {children}
-    </button>
+      <WorkbenchButton variant="text" aria-label={label} title={label} onClick={onOpen} className="absolute inset-0 size-full rounded-nomi" />
+    </div>
   )
 }
 
