@@ -503,6 +503,7 @@ export async function startCapabilityCore(
         return { opened: true }
       }),
       generationPlanning,
+      admitCanvasNodes: generation.admitCanvasNodes,
       onRpcActivity: authorities.onRpcActivity,
     })
     if (observation.stop !== disposeSingleShotObservationLifecycle) {

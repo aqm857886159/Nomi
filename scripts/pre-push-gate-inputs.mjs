@@ -36,6 +36,9 @@ export const GATE_INPUTS = Object.freeze({
   // check-concept-owners（全仓 TS AST 实测 35.9s）：推送前仅在改动概念登记、根因合同或规则检查脚本时触发，全仓扫描由 Cloud CI Contracts 运行
   'check:concept-owners': { roots: [], exts: [], files: ['scripts/check-rule-aliases.mjs', 'scripts/concept-owners-baseline.json'], entries: ['scripts/check-concept-owners.mjs'], match: /^docs\/(?:fixes\/[^/]+\.root-cause|engineering\/concept-owners\/[^/]+)\.json$/ },
   'check:test-copy-literals': { roots: ['src/i18n'], exts: ['ts', 'tsx'], files: ['electron/desktopStrings.ts', 'scripts/test-copy-literals-baseline.json'], entries: ['scripts/check-test-copy-literals.mjs'] },
+  // 只看工具目录生成出来的样子，输入就是入口脚本的 import 闭包。
+  'check:mcp-payload': { roots: [], exts: [], files: ['scripts/mcp-payload-baseline.json', 'scripts/mcp-payload-ledger.json'], entries: ['scripts/check-mcp-payload.ts'] },
+  'check:tool-face': { roots: ['electron/agentLane', 'electron/shared/agentCapabilities', 'electron/shared/agentLane', 'electron/harness'], exts: ['ts', 'mts', 'cts'], files: ['scripts/tool-face-baseline.json'], entries: ['scripts/check-tool-face.ts'] },
   // check:i18n 整道（中英两边键齐不齐、英文带数的有没有单复数、引用的键在不在词典里、文案谈没谈钱）：词典，和引用了文案键的源码。
   // 2026-12-27：剪辑页那份缺单复数和动态键登记，推送前只跑了抄文案一段，云端十五分钟后才红。没碰文案的改动不跑；
   // 按中文字样判错误的写法（check-i18n-fragile-match）出在没引用文案的文件里时，仍由云端拦。

@@ -1,6 +1,6 @@
 // Translate an authored ratio only after resolving the mode. Keep exact pixel sizes and the current tier.
 import {
-  ASPECT_RATIO_SEMANTIC_KEY as path, isAutoOptionValue, readAspectRatioGeometry, resolveAspectRatioGeometryChoice,
+  ASPECT_RATIO_SEMANTIC_KEY as path, isAutoOptionValue, landAspectRatio, readAspectRatioGeometry, resolveAspectRatioGeometryChoice,
 } from "../shared/aspectRatioValue";
 import { ContractCompilationError, type PlanCandidate } from "./executionContract";
 import type { AuthoredCandidate } from "./generationAuthoredSettings";
@@ -9,14 +9,6 @@ import type { ParameterField } from "./moduleManifest";
 function ratio(value: unknown): number | undefined {
   const size = readAspectRatioGeometry(value);
   return size ? size.width / size.height : undefined;
-}
-
-function smallest(values: readonly unknown[]): unknown {
-  const area = (value: unknown) => {
-    const size = readAspectRatioGeometry(value);
-    return size ? size.width * size.height : Infinity;
-  };
-  return values.reduce((a, b) => area(a) <= area(b) ? a : b);
 }
 
 export function projectSemanticAspectRatio(
@@ -46,9 +38,7 @@ export function projectSemanticAspectRatio(
       { code: "parameter_type_mismatch", path, expectedType: "string", allowedKeys },
     );
   }
-  const current = { ...tierReference, ...source };
-  const choose = (value: string) => resolveAspectRatioGeometryChoice(value, controls, current);
-  const choice = choose(requested);
+  const choice = landAspectRatio(requested, controls, { ...tierReference, ...source });
   if (!choice.ok && choice.reason === "no_ratio_control") {
     return { ...original, candidate: { ...candidate, parameters: rest }, clearedParameters: [path] };
   }
@@ -65,27 +55,15 @@ export function projectSemanticAspectRatio(
       + `Ratio has one home: keep aspectRatio and drop parameters.${choice.key}.`,
     );
   }
-  const apply = (value: unknown, changed = false): AuthoredCandidate => ({
-    candidate: { ...candidate, parameters: { ...rest, [choice.key]: value } },
-    adjustments: changed ? [{ field: path, requested, applied: value, reason: "nearest offered ratio with the same orientation" }] : [],
-    clearedParameters: [],
-  });
-  if (choice.ok) return apply(choice.value);
-  if (choice.reason === "several_sizes") return apply(smallest(choice.candidates));
+  if (choice.ok) {
+    return {
+      candidate: { ...candidate, parameters: { ...rest, [choice.key]: choice.value } },
+      adjustments: choice.nearest ? [{ field: path, requested, applied: choice.value, reason: "nearest offered ratio with the same orientation" }] : [],
+      clearedParameters: [],
+    };
+  }
   const allowed = choice.allowedValues.filter((v): v is string | number | boolean =>
     typeof v === "string" || typeof v === "number" || typeof v === "boolean");
-  if (target !== undefined) {
-    const ranked = allowed.flatMap(raw => {
-      const value = ratio(raw);
-      return value !== undefined && Math.sign(value - 1) === Math.sign(target - 1)
-        ? [{ raw, distance: Math.abs(value - target) }] : [];
-    }).sort((a, b) => a.distance - b.distance);
-    if (ranked.length) {
-      const nearest = choose(String(ranked[0]!.raw));
-      if (nearest.ok) return apply(nearest.value, true);
-      if (nearest.reason === "several_sizes") return apply(smallest(nearest.candidates), true);
-    }
-  }
   throw new ContractCompilationError(
     `${model} cannot make ${requested.trim()} in this mode. Its ratio choices (parameter ${choice.key}): ${allowed.join(", ")}. Pick one of them, or ask the user.`,
     { code: "parameter_not_in_enum", path, allowedValues: allowed, allowedKeys },

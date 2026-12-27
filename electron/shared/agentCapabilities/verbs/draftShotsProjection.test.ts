@@ -52,8 +52,8 @@ describe("写镜头的三个动作在进入同一份计划前只做词汇转换"
   it("新开和补写分开；单镜也保留标题，卡片写入作者信息", () => {
     expect(write({ operationId: "new" }, { title: "雨夜" })).toMatchObject({ operation: "create", newPlan: true, shots: [{ title: "雨夜" }] });
     expect(write({ operationId: "op-1" })).toMatchObject({ operation: "extend", operationId: "op-1" });
-    expect(send("add_anchors", { anchors: [{ title: "小雨", kind: "character", prompt: "雨衣", carrier: "visual" }] }))
-      .toMatchObject({ shots: [{ role: "anchor", prompt: "雨衣", title: "小雨", storyboard: { kind: "character", carrier: "visual" } }] });
+    expect(send("add_anchors", { anchors: [{ title: "小雨", kind: "character", prompt: "雨衣" }] }))
+      .toMatchObject({ shots: [{ role: "anchor", prompt: "雨衣", title: "小雨", storyboard: { kind: "character" } }] });
     expect(send("add_shots", { operationId: "op-2", media: "video", shots: [{ prompt: "a", title: "甲" }, { prompt: "b", references: ["c"] }] }))
       .toMatchObject({ operation: "extend", operationId: "op-2", shots: [{ title: "甲", taskKind: "text_to_video" }, { taskKind: "image_to_video" }] });
   });
