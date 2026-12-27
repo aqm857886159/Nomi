@@ -25,6 +25,7 @@ async function runOneLine(walk, project, { name, presetVoice, prompt }) {
       archetypeInput: { preset_voice: presetVoice }, projectId, nodeId: `tts-save-expected-kind-${name}`, maxRetries: 0,
     },
   }
+  const quote = await win.evaluate((input) => window.nomiDesktop.onboarding.vendorPricePreview(input), { vendorKey: DUBBING_MODEL.vendorKey, request })
   const [submitted] = await Promise.all([
     runQuotedTask({ app, win }, DUBBING_MODEL.vendorKey, request),
     clickOrFail(win.locator('[data-spend-confirm-action="confirm"]'), `批准这一句（${name}）`, { timeout: stationTimeout({ operations: 2 }) }),
@@ -44,7 +45,10 @@ async function runOneLine(walk, project, { name, presetVoice, prompt }) {
   // 留一份给人听：文件名就是旧音色和语言。
   const copy = path.join(walk.report.outputDir, `${name}${path.extname(landed.filePath)}`)
   fs.copyFileSync(landed.filePath, copy)
-  return { name, presetVoice, taskId, bytes: landed.bytes, durationSeconds, charge: actualChargeOf(result.raw) ?? '未知', file: copy }
+  // 约价和真扣摆一起（都是积分）：没拿到真扣就写 null，不当 0。
+  const quoted = quote?.credits ?? null
+  const charged = actualChargeOf(result.raw)?.amount ?? null
+  return { name, presetVoice, taskId, bytes: landed.bytes, durationSeconds, quoted, charged, quoteOverCharge: quoted && charged ? Number((quoted / charged).toFixed(2)) : null, file: copy }
 }
 
 /** 一句一个请求，都不重试；某个音色供应商不认，记下来接着念下一句，最后一起报。 */

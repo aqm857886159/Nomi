@@ -141,6 +141,7 @@ let failure
 try {
   await runDubbingSample(walk)
   assert.deepEqual(walk.fixture.speeches.map(({ body }) => [body.model, body.prompt, body.audio_urls]), DUBBING_LINES.map((line) => [DUBBING_MODEL.modelKey, line.prompt, [line.presetVoice]]))
+  for (const line of walk.report.dubbing) assert.ok(line.quoted > 0 && line.quoted < 1, `${line.name}：这一句的约价要跟着台词长短走（读到 ${line.quoted} 积分，按上限是 9）`)
   await walk.stopApp()
   await oldProjectPass(walk, { release: 'v0.24.1', locale: 'zh-CN', cardName: 'dubDefault' })
   await oldProjectPass(walk, { release: 'v0.25.1', locale: 'en', cardName: 'dubOnyx' })
