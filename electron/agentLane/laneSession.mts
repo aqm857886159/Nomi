@@ -11,6 +11,7 @@ import { join, relative, resolve, sep } from 'node:path';
 import { ignoreExpectedError } from '../shared/expectedError.js';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { LANE_INPUT_TYPE } from '../shared/agentLane/laneInputMessage.js';
+import { titleOfMessage } from '../shared/agentLane/conversationTitle.js';
 import type { JsonValue, Usage } from '@earendil-works/pi-ai';
 import type {
   SessionEntry,
@@ -130,9 +131,13 @@ export interface LaneSessionSummary {
   sessionId: string;
   createdAt: number;
   updatedAt: number;
+  /** 他说的第一句话（只读不存，见 `readOpeningWords`）。 */
+  title?: string;
 }
 
 const HEADER_READ_BYTES = 4_096;
+/** 第一句话在文件最前面几行；找到这里还没有就算没有，不把长对话整份读进来。 */
+const OPENING_READ_BYTES = 256 * 1024;
 
 async function readFirstLine(filePath: string): Promise<string | undefined> {
   let handle;
@@ -149,6 +154,39 @@ async function readFirstLine(filePath: string): Promise<string | undefined> {
   } finally {
     await handle?.close().catch(() => undefined);
   }
+}
+
+/** 盘上一行 → 那条消息。认三种写法：现在的、以前自造角色 `nomi.input` 的、还没升级的 v4。 */
+function messagesInLine(line: string): AgentMessage[] {
+  const parsed = JSON.parse(line) as unknown;
+  return (Array.isArray(parsed) ? parsed : [parsed]).flatMap((write) => {
+    const entry = write?.kind === 'entry' ? write.entry ?? write : write;
+    if (entry?.type === 'custom_message') return [{ ...entry, role: 'custom' }];
+    if (entry?.type !== 'message' || !entry.message) return [];
+    return [entry.message.role === LANE_INPUT_TYPE
+      ? { ...entry.message, role: 'custom', customType: LANE_INPUT_TYPE, details: entry.message.context }
+      : entry.message];
+  });
+}
+
+/** 他在这条对话里说的第一句话，读到就停。 */
+async function readOpeningWords(filePath: string): Promise<string | undefined> {
+  let handle;
+  try {
+    handle = await open(filePath, 'r');
+    for await (const line of handle.readLines({ start: 0, end: OPENING_READ_BYTES - 1, autoClose: false })) {
+      for (const message of messagesInLine(line)) {
+        const title = titleOfMessage(message);
+        if (title !== undefined) return title;
+      }
+    }
+  } catch (error) {
+    // 读不出名字不该让整张列表打不开：这一行就叫「未命名对话」。
+    ignoreExpectedError('lane-session-opening-words-unreadable', error);
+  } finally {
+    await handle?.close().catch(() => undefined);
+  }
+  return undefined;
 }
 
 async function scanSessionDirectory(directory: string): Promise<LaneSessionMetadata[]> {
@@ -526,16 +564,17 @@ export interface LaneSessionOpen {
 
 /**
  * 这个项目盘上有哪些对话，最近更新的在前。
- * 只读每个 `.jsonl` 文件首行表头（v3 与 v4 都认），绝不创建目录或写盘（冷开零写入）。
+ * 只读每个 `.jsonl` 文件首行表头（v3 与 v4 都认）和他说的第一句话，绝不创建目录或写盘（冷开零写入）。
  */
 export async function listLaneSessions(projectDir: string): Promise<LaneSessionSummary[]> {
   const all = await listAllSessionMetadata(projectDir);
-  const byLane = new Map<string, LaneSessionSummary>();
+  const byLane = new Map<string, LaneSessionSummary & { path: string }>();
   for (const metadata of all) {
     if (!metadata.cwd.startsWith(LANE_IDENTITY_ROOT)) continue;
     const laneName = metadata.cwd.slice(LANE_IDENTITY_ROOT.length);
     if (!laneName) continue;
-    const summary: LaneSessionSummary = {
+    const summary = {
+      path: metadata.path,
       laneName,
       sessionId: metadata.id,
       createdAt: metadata.createdAt,
@@ -544,7 +583,11 @@ export async function listLaneSessions(projectDir: string): Promise<LaneSessionS
     const existing = byLane.get(laneName);
     if (!existing || existing.createdAt < summary.createdAt) byLane.set(laneName, summary);
   }
-  return [...byLane.values()].sort((left, right) => right.updatedAt - left.updatedAt
+  const summaries = await Promise.all([...byLane.values()].map(async ({ path, ...summary }): Promise<LaneSessionSummary> => {
+    const title = await readOpeningWords(path);
+    return title === undefined ? summary : { ...summary, title };
+  }));
+  return summaries.sort((left, right) => right.updatedAt - left.updatedAt
     || left.laneName.localeCompare(right.laneName));
 }
 

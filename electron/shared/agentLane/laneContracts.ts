@@ -378,6 +378,8 @@ export interface LaneSummary {
   readonly createdAt: number
   /** 会话文件的 mtime。列表按它排「最近聊过的在上面」。 */
   readonly updatedAt: number
+  /** 他在这条对话里说的第一句话，列表拿它当名字；只在读列表时从会话文件里读，不另存。 */
+  readonly title?: string
 }
 
 /**
