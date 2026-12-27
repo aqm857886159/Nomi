@@ -987,6 +987,10 @@
       "reason": "分镜：镜头表、编译与出站的领域规则"
     },
     {
+      "path": "electron/shared/storyboard/shotFields.ts",
+      "reason": "一镜有哪些内容、外部助手能写哪几格、换模型和加一镜时怎么跟，是分镜这件事自己的规矩；校验和类型交给 zod 与 TypeScript。"
+    },
+    {
       "path": "electron/shared/storyboard/storyboardPlan.ts",
       "reason": "分镜：镜头表、编译与出站的领域规则"
     },

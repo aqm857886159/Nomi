@@ -1,10 +1,15 @@
-import { SurfacePortWireError } from '../../../../electron/shared/surfacePortBinding'
+import { inputIssuesRefusal, type ToolInputIssue } from '../../../../electron/shared/agentLane/toolInputIssues'
 import { MODEL_NAME_CHECK_HINT } from '../../../../electron/shared/generationFailureCopy'
 import { plannedNodeIdentity } from '../../../../electron/shared/agentCapabilities/canvasWrite'
 import { canonicalArchetypeVariantId } from '../../../../electron/shared/modelArchetypes'
-import { listAvailableModelsForAgent, type AgentModelEntry } from './availableModels'
-import { entryArchetype } from './plannedNodeMeta'
-import type { PlanModelChoice, StoryboardPlan } from './storyboardPlan'
+import { LEGACY_OMITTED_SHOT_KIND } from '../../../../electron/shared/storyboard/storyboardPlan'
+import { numericRangeOf } from '../../../../electron/shared/videoCapabilities/paramConstraints'
+import type { ModelParameterControl } from '../../../../electron/shared/videoCapabilities/types'
+import { getVendorPreference } from '../../api/vendorPreferenceApi'
+import { listAvailableModelsForAgent, resolveStoryboardImageDefault, resolveStoryboardVideoDefault, type AgentModelEntry } from './availableModels'
+import { buildModelEntryIndex, entryArchetype, landedModeParams, plannedModelSurface } from './plannedNodeMeta'
+import { landedModelOf, type PlanModelChoice, type StoryboardPlan } from './storyboardPlan'
+import type { StoryboardPatchShotsInput } from './storyboardPatchShots'
 
 /** 认名字（`plannedNodeIdentity`），认不出的按端口放行的拒绝退回：只带字段位置和目录里的名字，不回放对方写来的字。 */
 export function plannedNameOrRefuse(models: Parameters<typeof plannedNodeIdentity>[0], model: string, vendor: string | undefined, field: string) {
@@ -12,9 +17,8 @@ export function plannedNameOrRefuse(models: Parameters<typeof plannedNodeIdentit
     return plannedNodeIdentity(models, model, vendor)
   } catch (error) {
     const allowed = (error as { details?: { allowedValues?: readonly string[] } }).details?.allowedValues ?? []
-    const fields = `${field}: unknown model name. ${allowed.length
-      ? `Use one of: ${allowed.join(', ')}.` : `${MODEL_NAME_CHECK_HINT.en}.`}`
-    throw new SurfacePortWireError({ code: 'capability_input_invalid', fields })
+    // 没有相近的名字就指去哪儿查：`note` 只给软件里的助手，外部助手读的是 `expected`。
+    throw inputIssuesRefusal([{ path: field, kind: 'not_allowed', ...(allowed.length ? { allowed } : { expected: 'nomi_read (target=models)', note: MODEL_NAME_CHECK_HINT.en }) }])
   }
 }
 
@@ -29,10 +33,8 @@ export function plannedVariantOrRefuse(models: readonly AgentModelEntry[], choic
   const archetype = entry && entryArchetype(entry, { variantId: choice.variantId, modelId: entry.modelId })
   const variantId = archetype ? canonicalArchetypeVariantId(archetype, choice.variantId) : ''
   if (variantId) return variantId
-  const allowed = archetype?.variants?.map((variant) => variant.id) ?? []
-  const fields = `${field}: ${!choice.modelKey ? 'name the model with it, the default model is still in use.'
-    : allowed.length ? `use one of: ${allowed.join(', ')}.` : 'this model has no variants, omit it.'}`
-  throw new SurfacePortWireError({ code: 'capability_input_invalid', fields })
+  throw inputIssuesRefusal([choice.modelKey ? oneOf(field, archetype?.variants?.map((variant) => variant.id) ?? [])
+    : { path: field.replace(/variantId$/, 'modelKey'), kind: 'missing', note: 'name the model with variantId, the default model is still in use' }])
 }
 
 /**
@@ -72,5 +74,53 @@ function withCatalogNames<P extends StoryboardPlan>(plan: P, kept: ReadonlySet<s
       const next = resolved(shot, `shots.${index}`)
       return shot.keyframe ? { ...next, keyframe: resolved(shot.keyframe, `shots.${index}.keyframe`) } : next
     }),
+  }
+}
+
+/** 能选的几个；一个都没有就是这个模型没有这一格。 */
+function oneOf(path: string, values: readonly unknown[]): ToolInputIssue {
+  return values.length ? { path, kind: 'not_allowed', allowed: values.map(String) } : { path, kind: 'unknown_field' }
+}
+function valuesOf(path: string, control: ModelParameterControl): ToolInputIssue {
+  if (control.options.length) return oneOf(path, control.options.map((option) => option.value))
+  const range = numericRangeOf(control)
+  return range ? { path, kind: 'out_of_range', min: range.min, max: range.max } : { path, kind: 'wrong_type', expected: control.type }
+}
+
+/**
+ * 改几镜时写来的方式、参数、画幅：对着这一镜改完后真会落到的那个模型查，它没有这一样就整次退回，说清能选哪几个。
+ * 落卡时认不出的方式会换成默认、参数会丢掉；不在这里说，就成了「说改了、画布上没变」。
+ *
+ * 只查这次写来的（`patch`）：老稿里早就不对的不拦，也不改。模型清单读不出来、清单里没有这个模型就不查，照收。
+ * 要等的（目录、默认模型）先等完，交出一个当场查的函数，和换名字一样在落盘那一下对着最新那份跑。
+ */
+export async function shotSettingsCheck(patch: StoryboardPatchShotsInput['patch']): Promise<(plan: StoryboardPlan, shotIndexes: readonly number[]) => void> {
+  const { modeId, aspectRatio } = patch
+  const params = Object.fromEntries(Object.entries(patch.params ?? {}).filter(([, value]) => value !== null))
+  if (modeId === undefined && aspectRatio === undefined && !Object.keys(params).length) return () => undefined
+  const [models, preference, imageDefault, videoDefault] = await Promise.all([
+    listAvailableModelsForAgent().catch(() => []), getVendorPreference(), resolveStoryboardImageDefault(), resolveStoryboardVideoDefault(),
+  ])
+  const entries = buildModelEntryIndex(models, preference.orderedVendorKeys)
+  return (plan, shotIndexes) => {
+    const issues = shotIndexes.flatMap((shotIndex): ToolInputIssue[] => {
+      const shot = plan.shots[shotIndex - 1]!
+      const at = `shots.${shotIndex - 1}`
+      const { modelKey, ...choice } = landedModelOf(shot, (shot.shotKind ?? LEGACY_OMITTED_SHOT_KIND) === 'image' ? imageDefault : videoDefault)
+      const surface = modelKey ? plannedModelSurface({ ...choice, modelKey }, entries) : undefined
+      if (!surface) return []
+      if (modeId !== undefined && !surface.modeIds.includes(modeId)) return [oneOf(`${at}.modeId`, surface.modeIds)]
+      const controls = surface.mode?.params ?? []
+      const { changes, written, ratioKey, ratioFits } = landedModeParams(controls, { ...params, ...(aspectRatio === undefined ? {} : { aspectRatio }) })
+      const ratio = controls.find((control) => control.key === ratioKey)
+      const ratioPath = `${at}.${aspectRatio === undefined ? 'params.aspect_ratio' : 'aspectRatio'}`
+      return [
+        ...(ratioFits ? [] : [ratio ? valuesOf(ratioPath, ratio) : oneOf(ratioPath, [])]),
+        ...Object.keys(written).filter((key) => !controls.some((control) => control.key === key))
+          .map((key): ToolInputIssue => ({ path: `${at}.params.${key}`, kind: 'unknown_field', allowed: controls.map((control) => control.key) })),
+        ...changes.map(({ key }) => valuesOf(`${at}.params.${key}`, controls.find((control) => control.key === key)!)),
+      ]
+    })
+    if (issues.length) throw inputIssuesRefusal(issues)
   }
 }

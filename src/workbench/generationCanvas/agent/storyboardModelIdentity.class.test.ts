@@ -10,6 +10,8 @@ import { findModelOptionByIdentifier } from '../../../config/modelOptionResolver
 import { pickImplicitVendorMatch } from '../../../config/modelIdentity'
 import { useDedupedModelSelect, type DedupedModelSelectView } from '../../common/useDedupedModelSelect'
 import { resolveGenerationPlan } from '../../../../electron/shared/videoCapabilities/planResolver'
+import { verbToTransportCall } from '../../../../electron/agentLane/laneVerbTransport'
+import { generationPlanInputSchema } from '../../../../electron/shared/agentCapabilities/generationPlanSchemas'
 import type { VideoModelCandidate } from '../../../../electron/shared/videoCapabilities/recommendation'
 import { buildAgentModelEntries, pickStoryboardDefaultModel } from './availableModels'
 import { normalizeStoryboardAnchorDefaults } from './storyboardAnchorPolicy'
@@ -198,5 +200,19 @@ describe('持久化边界：方案解析（重开项目 / materialize 能力）�
       shots: [{ index: 1, durationSec: 5, anchorIds: [], prompt: 'p', modelKey: 'seedance', modelVendor: 'kie', keyframe: { enabled: true, modelKey: 'gpt-image-2', modelVendor: 'apimart' } }],
     })
     expect(parsed.shots[0]).toMatchObject({ modelKey: 'seedance', modelVendor: 'kie', keyframe: { modelKey: 'gpt-image-2', modelVendor: 'apimart' } })
+  })
+})
+
+describe('首帧图点到某一档：从助手那句话到要发出去的那张图，都是那一档', () => {
+  it('说「首帧用 Qwen Image 3.0 Pro」，起草收得下，落到画布上也是 Pro', () => {
+    const sent = verbToTransportCall({
+      toolCallId: 'c', toolName: 'add_shots',
+      args: { media: 'video', firstFrameModel: 'qwen-image-3-0-pro', shots: [{ prompt: '推门', firstFramePrompt: '门缝里的光' }] },
+    }, [{ vendor: 'apimart', modelId: 'qwen-image-3.0', modelAlias: null, kind: 'image' }])!.call.args
+    const drafted = generationPlanInputSchema.parse(sent) as { shots: { storyboard: Pick<PlanShot, 'keyframe'> }[] }
+    const plan = planOf([shot({ shotId: 'shot-1', shotKind: 'video', durationSec: 5, ...drafted.shots[0]!.storyboard })])
+    const node = storyboardPlanToCreateNodesArgs(plan).nodes.find((candidate) => candidate.storyboardKeyframe)!
+    const entries = buildAgentModelEntries([{ value: 'qwen-image-3.0', modelKey: 'qwen-image-3.0', label: 'Qwen Image 3.0', vendor: 'apimart', kind: 'image', meta: { archetypeId: 'qwen-image-3' } } as ModelOption])
+    expect(buildPlannedNodeMeta(node, buildModelEntryIndex(entries))).toMatchObject({ modelKey: 'qwen-image-3.0', modelVendor: 'apimart', archetype: { variantId: 'pro' } })
   })
 })

@@ -754,7 +754,7 @@ C &lt;-
 <li>不要让角色站在几乎相同的位置——AI 可能把两人「融合」。</li>
 </ul>
 <h2 id="多角色的一致性">多角色的一致性</h2>
-<p>同一个人跨多个多人 shot 出现，靠 anchor 机制锁长相（Nomi 的锚/参考图 + 首尾帧承接，细节见 director-consistency，本文不重复）：镜头引用角色锚、<strong>prompt 里不重描外貌</strong>，只写这一刻的站位/朝向/视线/动作。站位模板与视线网络负责的是<strong>空间关系</strong>，anchor 负责的是<strong>身份不漂移</strong>，两者叠加才稳。</p>
+<p>同一个人跨多个多人 shot 出现，靠 anchor 机制锁长相（Nomi 的锚/参考图 + 首尾帧承接，细节见 director-consistency，本文不重复）：镜头引用角色锚，<strong>图连上了就不重描外貌</strong>，写这一刻的站位/朝向/视线/动作，再加全片那句风格（每一镜同一句原话）。站位模板与视线网络负责的是<strong>空间关系</strong>，anchor 负责的是<strong>身份不漂移</strong>，两者叠加才稳。</p>
 <p>站位相关的一致性提醒：</p>
 <ul>
 <li>别让两个角色站几乎同一位置（会融合），拉开前后景或左右距离。</li>
@@ -831,7 +831,7 @@ C &lt;-
     <div class="card-body">
       <h3>服化道设计</h3>
       
-      <p class="card-text">服化道——设计「人物设定图」与「场景环境图」的生图提示词，含顶部「风格前缀块」（摄影机/胶片/调色/画幅等烧进画面的统一风格）+ 生图 avoid（多指/文字水印/穿帮等）+ identity DNA（角色跨图一致的关键特征锁定）。Nomi 为角色/场景等视觉 anchor（`carrier: visual`）生成参考图、写它的生图 prompt 时参考。</p>
+      <p class="card-text">服化道——设计「人物设定图」与「场景环境图」的生图提示词，含顶部「风格前缀块」（摄影机/胶片/调色/画幅等烧进画面的统一风格）+ 生图 avoid（多指/文字水印/穿帮等）+ identity DNA（角色跨图一致的关键特征锁定）。Nomi 为角色/场景/道具参考卡写生图 prompt 时参考。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>

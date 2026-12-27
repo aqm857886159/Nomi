@@ -1069,7 +1069,7 @@ describe("semantic MCP generation tools", () => {
     it("参考卡（anchor）只能是图片", async () => {
       const { handler } = planning();
       await expect(handler({ capability: "create", params: { operationId: "op-anchor", shots: [
-        { shotId: "a1", role: "anchor", storyboard: { kind: "character", carrier: "visual" }, title: "阿雨", prompt: "阿雨的正脸", candidate: explicit("a1", "video-model", "text_to_video") },
+        { shotId: "a1", role: "anchor", storyboard: { kind: "character" }, title: "阿雨", prompt: "阿雨的正脸", candidate: explicit("a1", "video-model", "text_to_video") },
         { shotId: "s1", prompt: "第一镜", modelId: "video-model" },
       ] }, lease })).rejects.toThrow(/must be an image/);
     });
