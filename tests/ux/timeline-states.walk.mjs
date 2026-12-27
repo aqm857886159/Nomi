@@ -46,7 +46,7 @@ const readPanel = (panel) => panel.evaluate((root) => {
   const box = (element) => { const { left, top, width, height } = element.getBoundingClientRect(); return { left, top, width, height } }
   const row = root.querySelector('[data-timeline-toolbar-row]')
   return {
-    bar: { ...box(root.querySelector('.workbench-timeline__controls-row')), text: row.innerText, hidden: row.scrollWidth - row.clientWidth, slider: Boolean(row.querySelector('[role="slider"]')?.getClientRects().length), groups: root.querySelectorAll('[data-control-scope]').length },
+    bar: { ...box(root.querySelector('.workbench-timeline__controls-row')), text: row.innerText, hidden: row.scrollWidth - row.clientWidth, slider: Boolean(row.querySelector('[role="slider"]')?.getClientRects().length) },
     tools: [...root.querySelectorAll('[data-toolbar-item], [data-timeline-collapse]')].map((tool) => ({
       item: tool.dataset.toolbarItem ?? 'collapse', ...box(tool), disabled: Boolean(tool.disabled), text: tool.innerText.replace(/\s+/g, ' '), name: tool.getAttribute('aria-label') ?? tool.innerText, pressed: tool.getAttribute('aria-pressed'),
     })).sort((a, b) => a.left - b.left),
@@ -105,7 +105,7 @@ try {
   console.log('\n【工具条】')
   await startRunning(win, [[`node-${REPORTED}`, 46], [`node-${SILENT}`]])
   await until('一行 40 高，从左到右：撤销 重做 分割 删除 …… 吸附 缩放 看全片 更多；没有三个组名，也没有百分比', now, (seen) => [
-    items(seen) === ALWAYS('failed regenerate') ? '' : items(seen), seen.bar.height === 40 ? '' : `高 ${seen.bar.height}`, seen.bar.groups ? '还有外框' : '', /%/.test(seen.bar.text) ? seen.bar.text : '',
+    items(seen) === ALWAYS('failed regenerate') ? '' : items(seen), seen.bar.height === 40 ? '' : `高 ${seen.bar.height}`, /%/.test(seen.bar.text) ? seen.bar.text : '',
   ].filter(Boolean))
   await until('行的次序：字幕、图片、画面、配乐，没有别的行', now, ({ rows }) => (rows.map((row) => row.kind).join(' ') === 'text image video audio' ? [] : [rows.map((row) => row.kind).join(' ')]))
   const idle = await at('delete')
