@@ -267,7 +267,9 @@ try {
     await screenshotSettled(win, { path: path.join(shotsDir, `${name}-receipt.png`) })
     await clickOrFail(here, '查看')
     await expect(highlight.locator('[data-plan-preview-band]').first(), '跳回剪辑面，高亮还在').toBeVisible()
+    await expect(agent.locator('[data-v4-changes-undo]'), '跳过去就选着改过的那段，属性下面还能撤').toBeVisible()
   }
+  await backToChat()
   const undo = win.locator('[data-v4-block="tool"]:visible').filter({ has: win.locator('[data-v4-receipt-view]') })
     .getByRole('button', { name: UNDO_TEXT }).first()
   const rowUndoProof = await proveProbe(undo, '撤销前回执行上有撤销钮')
