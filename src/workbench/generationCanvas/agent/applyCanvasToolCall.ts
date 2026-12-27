@@ -1,6 +1,7 @@
 import { hasRealCharacterReferences, normalizeStoryboardAnchorDefaults, validateAnchorModelFit } from './storyboardAnchorPolicy'
 import { getUndoJournalGeneration } from '../events/canvasPatchHistory'
 import { captureCurrentProjectCanvasReadSurfaceBinding } from '../../project/projectCanvasReadSurface'
+import { inputIssuesRefusal } from '../../../../electron/shared/agentLane/toolInputIssues'
 import { SurfacePortWireError } from '../../../../electron/shared/surfacePortBinding'
 import type {
   GenerationCanvasEdgeMode,
@@ -230,7 +231,7 @@ export function parseCameraMoveSpec(record: Record<string, unknown>): {
  */
 function throwIfPlanNotWritable(plan: StoryboardPlan): void {
   const issues = storyboardPlanIssues(plan)
-  if (issues.length) throw new SurfacePortWireError({ code: 'capability_input_invalid', fields: issues.map((issue) => `${issue.path} ${issue.problem}`).join('; ') })
+  if (issues.length) throw inputIssuesRefusal(issues.map(({ path, problem }) => ({ path, kind: 'invalid', note: problem })))
 }
 
 export async function applyCanvasToolCall(

@@ -2,6 +2,7 @@
 // 走真入口：先过助手工具的入参校验（和 `canvasWriteTarget` 用的是同一份），再走 `applyCanvasToolCall` 落进方案。档案用真的，不手写参数表。
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { canvasWriteSemanticInputSchema } from '../../../../electron/shared/agentCapabilities/canvasWrite'
+import { settleCapabilityApply } from '../../../../electron/shared/capabilityApplyReply'
 import type { ModelOption } from '../../../config/models'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { applyCanvasToolCall } from './applyCanvasToolCall'
@@ -100,20 +101,22 @@ describe('说改就真改：方式、参数、档位', () => {
 })
 
 describe('说错了当场说能选哪几个，方案一个字不动', () => {
-  async function refused(index: number, fields: Record<string, unknown>, says: RegExp) {
+  /** `says`：软件里的助手读的那句；`path` / `pick`：过桥给外部助手的那份，哪一格、能选哪几个（桥那头怎么写成字，见 rendererBridge.test）。 */
+  async function refused(index: number, fields: Record<string, unknown>, says: RegExp, path: string, pick: string[]) {
     const [before, revision] = [design(), useWorkbenchStore.getState().persistRevision]
     await expect(patch(index, fields)).rejects.toMatchObject({ code: 'capability_input_invalid', fields: expect.stringMatching(says) })
+    expect(await settleCapabilityApply(() => patch(index, fields))).toMatchObject({ ok: false, rejected: [{ path, allowed: expect.arrayContaining(pick) }] })
     expect(design()).toBe(before)
     expect(useWorkbenchStore.getState().persistRevision).toBe(revision)
   }
 
-  it('这个模型没有的方式', () => refused(2, { modeId: 't2i' }, /^shots\.1\.modeId: use one of: t2v, first, firstlast, omni\.$/))
-  it('这个模型没有的参数', () => refused(2, { params: { cfg_scale: 7 } }, /^shots\.1\.params\.cfg_scale: use one of: .*resolution.*generate_audio/))
-  it('这个参数没有的取值', () => refused(2, { params: { resolution: '8k' } }, /^shots\.1\.params\.resolution: use one of: 480p, 720p/))
-  it('这个模型没有的画幅', () => refused(1, { aspectRatio: '7:3' }, /^shots\.0\.aspectRatio: use one of: .*16:9/))
+  it('这个模型没有的方式', () => refused(2, { modeId: 't2i' }, /^shots\.1\.modeId: .*Use one of: t2v, first, firstlast, omni\.$/, 'shots.1.modeId', ['t2v', 'first', 'firstlast', 'omni']))
+  it('这个模型没有的参数', () => refused(2, { params: { cfg_scale: 7 } }, /^shots\.1\.params\.cfg_scale: .*Fields allowed here: .*resolution.*generate_audio/, 'shots.1.params.cfg_scale', ['resolution', 'generate_audio']))
+  it('这个参数没有的取值', () => refused(2, { params: { resolution: '8k' } }, /^shots\.1\.params\.resolution: .*Use one of: 480p, 720p/, 'shots.1.params.resolution', ['480p', '720p']))
+  it('这个模型没有的画幅', () => refused(1, { aspectRatio: '7:3' }, /^shots\.0\.aspectRatio: .*Use one of: .*16:9/, 'shots.0.aspectRatio', ['16:9']))
   it('没点过模型的镜按默认模型查', async () => {
     catalog.videoDefault = { ...seedance, modeId: 't2v' }
-    await refused(3, { modeId: 't2i' }, /^shots\.2\.modeId: use one of: t2v/)
+    await refused(3, { modeId: 't2i' }, /^shots\.2\.modeId: .*Use one of: t2v/, 'shots.2.modeId', ['t2v'])
     await patch(3, { modeId: 'firstlast' })
     expect(shot(3).modeId).toBe('firstlast')
   })

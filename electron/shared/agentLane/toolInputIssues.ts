@@ -12,6 +12,7 @@
 // Zod / pi-schema 只取结构，不引入校验器。渲染层要读它的类型，主进程两种岛
 // （NodeNext `.mts` 与 CommonJS）都要调它的函数。
 import { sanitizeCapabilityErrorText, toolField } from "../agentCapabilities/capabilityErrorProjection";
+import { SurfacePortWireError } from "../surfacePortBinding";
 import { hasCredentialBearingDiagnostic, isToolInputIssueKind, type LaneToolPublicIssue } from "./laneToolFailureEnvelope";
 
 export type { LaneToolPublicIssue } from "./laneToolFailureEnvelope";
@@ -503,6 +504,15 @@ export function renderToolInputIssue(raw: ToolInputIssue): string {
   }
   if (issue.note) line += ` ${issue.note.replace(/\.?$/, ".")}`;
   return `  - ${issue.path}: ${line}`;
+}
+
+/**
+ * 窗口里拒收几格的那个错：清单跟着错误走（外部助手那边照它列「可选」），软件里的助手读的那句由同一份写出来。
+ * 别在外面自己拼 `fields`——拼出来的一句话过不了桥，外部助手只会听到「参数不合法」。
+ */
+export function inputIssuesRefusal(issues: readonly ToolInputIssue[]): SurfacePortWireError & { readonly issues: readonly ToolInputIssue[] } {
+  const fields = issues.map(issue => renderToolInputIssue(issue).replace(/^ {2}- /, "")).join(" ");
+  return Object.assign(new SurfacePortWireError({ code: "capability_input_invalid", fields }), { issues });
 }
 
 /** 公开那一份：去掉收到的值和只给模型的原话（面板 / 对外 MCP / 转录信封都只拿这一份）。 */

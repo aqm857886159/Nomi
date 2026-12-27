@@ -1,4 +1,4 @@
-import { SurfacePortWireError } from '../../../../electron/shared/surfacePortBinding'
+import { inputIssuesRefusal, type ToolInputIssue } from '../../../../electron/shared/agentLane/toolInputIssues'
 import { MODEL_NAME_CHECK_HINT } from '../../../../electron/shared/generationFailureCopy'
 import { plannedNodeIdentity } from '../../../../electron/shared/agentCapabilities/canvasWrite'
 import { canonicalArchetypeVariantId } from '../../../../electron/shared/modelArchetypes'
@@ -17,9 +17,7 @@ export function plannedNameOrRefuse(models: Parameters<typeof plannedNodeIdentit
     return plannedNodeIdentity(models, model, vendor)
   } catch (error) {
     const allowed = (error as { details?: { allowedValues?: readonly string[] } }).details?.allowedValues ?? []
-    const fields = `${field}: unknown model name. ${allowed.length
-      ? `Use one of: ${allowed.join(', ')}.` : `${MODEL_NAME_CHECK_HINT.en}.`}`
-    throw new SurfacePortWireError({ code: 'capability_input_invalid', fields })
+    throw inputIssuesRefusal([{ path: field, kind: 'not_allowed', ...(allowed.length ? { allowed } : { note: MODEL_NAME_CHECK_HINT.en }) }])
   }
 }
 
@@ -34,10 +32,8 @@ export function plannedVariantOrRefuse(models: readonly AgentModelEntry[], choic
   const archetype = entry && entryArchetype(entry, { variantId: choice.variantId, modelId: entry.modelId })
   const variantId = archetype ? canonicalArchetypeVariantId(archetype, choice.variantId) : ''
   if (variantId) return variantId
-  const allowed = archetype?.variants?.map((variant) => variant.id) ?? []
-  const fields = `${field}: ${!choice.modelKey ? 'name the model with it, the default model is still in use.'
-    : allowed.length ? `use one of: ${allowed.join(', ')}.` : 'this model has no variants, omit it.'}`
-  throw new SurfacePortWireError({ code: 'capability_input_invalid', fields })
+  throw inputIssuesRefusal([choice.modelKey ? oneOf(field, archetype?.variants?.map((variant) => variant.id) ?? [])
+    : { path: field.replace(/variantId$/, 'modelKey'), kind: 'missing', note: 'name the model with variantId, the default model is still in use' }])
 }
 
 /**
@@ -80,10 +76,14 @@ function withCatalogNames<P extends StoryboardPlan>(plan: P, kept: ReadonlySet<s
   }
 }
 
-const oneOf = (values: readonly unknown[], otherwise: string) => (values.length ? `use one of: ${values.join(', ')}.` : otherwise)
-const valuesOf = (control: ModelParameterControl) => {
+/** 能选的几个；一个都没有就是这个模型没有这一格。 */
+function oneOf(path: string, values: readonly unknown[]): ToolInputIssue {
+  return values.length ? { path, kind: 'not_allowed', allowed: values.map(String) } : { path, kind: 'unknown_field' }
+}
+function valuesOf(path: string, control: ModelParameterControl): ToolInputIssue {
+  if (control.options.length) return oneOf(path, control.options.map((option) => option.value))
   const range = numericRangeOf(control)
-  return oneOf(control.options.map((option) => option.value), range ? `use a number from ${range.min} to ${range.max}.` : `use a ${control.type}.`)
+  return range ? { path, kind: 'out_of_range', min: range.min, max: range.max } : { path, kind: 'wrong_type', expected: control.type }
 }
 
 /**
@@ -102,24 +102,24 @@ export async function shotSettingsCheck(patch: StoryboardPatchShotsInput['patch'
   ])
   const entries = buildModelEntryIndex(models, preference.orderedVendorKeys)
   return (plan, shotIndexes) => {
-    const problems = shotIndexes.flatMap((shotIndex) => {
+    const issues = shotIndexes.flatMap((shotIndex): ToolInputIssue[] => {
       const shot = plan.shots[shotIndex - 1]!
       const at = `shots.${shotIndex - 1}`
       const { modelKey, ...choice } = landedModelOf(shot, (shot.shotKind ?? LEGACY_OMITTED_SHOT_KIND) === 'image' ? imageDefault : videoDefault)
       const surface = modelKey ? plannedModelSurface({ ...choice, modelKey }, entries) : undefined
       if (!surface) return []
-      if (modeId !== undefined && !surface.modeIds.includes(modeId)) return [`${at}.modeId: ${oneOf(surface.modeIds, 'this model has no modes, omit it.')}`]
+      if (modeId !== undefined && !surface.modeIds.includes(modeId)) return [oneOf(`${at}.modeId`, surface.modeIds)]
       const controls = surface.mode?.params ?? []
       const { changes, written, ratioKey, ratioFits } = landedModeParams(controls, { ...params, ...(aspectRatio === undefined ? {} : { aspectRatio }) })
       const ratio = controls.find((control) => control.key === ratioKey)
+      const ratioPath = `${at}.${aspectRatio === undefined ? 'params.aspect_ratio' : 'aspectRatio'}`
       return [
-        ...(ratioFits ? []
-          : [`${at}.${aspectRatio === undefined ? 'params.aspect_ratio' : 'aspectRatio'}: ${ratio ? valuesOf(ratio) : 'this mode has no aspect ratio, omit it.'}`]),
+        ...(ratioFits ? [] : [ratio ? valuesOf(ratioPath, ratio) : oneOf(ratioPath, [])]),
         ...Object.keys(written).filter((key) => !controls.some((control) => control.key === key))
-          .map((key) => `${at}.params.${key}: ${oneOf(controls.map((control) => control.key), 'this mode has no parameters, omit it.')}`),
-        ...changes.map(({ key }) => `${at}.params.${key}: ${valuesOf(controls.find((control) => control.key === key)!)}`),
+          .map((key): ToolInputIssue => ({ path: `${at}.params.${key}`, kind: 'unknown_field', allowed: controls.map((control) => control.key) })),
+        ...changes.map(({ key }) => valuesOf(`${at}.params.${key}`, controls.find((control) => control.key === key)!)),
       ]
     })
-    if (problems.length) throw new SurfacePortWireError({ code: 'capability_input_invalid', fields: problems.join(' ') })
+    if (issues.length) throw inputIssuesRefusal(issues)
   }
 }

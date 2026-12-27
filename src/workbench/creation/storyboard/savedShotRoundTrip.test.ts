@@ -5,9 +5,8 @@
  * 老项目是仓库里真从 0.24.1 / 0.25.1 导出的样本，不手写。
  */
 import fs from 'node:fs'
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { listOldProjectFiles } from '../../../../tests/world/oldUserData.mjs'
 import { normalizePayload } from '../../project/projectNormalize'
 import type { StoryboardDesign } from '../../workbenchTypes'
 import { useWorkbenchStore } from '../../workbenchStore'
@@ -23,9 +22,8 @@ vi.mock('../../project/projectCanvasReadSurface', () => ({
 }))
 
 type SavedPayload = Record<string, unknown> & { storyboardDesignsByDocumentId?: Record<string, StoryboardDesign[]> }
-const PROJECTS = fileURLToPath(new URL('../../../../tests/fixtures/old-user-data/projects', import.meta.url))
-const oldProjects = fs.readdirSync(PROJECTS, { recursive: true }).map(String).filter((name) => name.endsWith(path.join('.nomi', 'project.json')))
-  .map((name) => ({ name, payload: (JSON.parse(fs.readFileSync(path.join(PROJECTS, name), 'utf8')) as { payload: SavedPayload }).payload }))
+const oldProjects = listOldProjectFiles()
+  .map(({ name, file }) => ({ name, payload: (JSON.parse(fs.readFileSync(file, 'utf8')) as { payload: SavedPayload }).payload }))
   .filter(({ payload }) => Object.values(payload.storyboardDesignsByDocumentId ?? {}).flat().some((design) => design.plan?.shots.length))
 
 describe('老项目打开再存，分镜一个字不少', () => {
