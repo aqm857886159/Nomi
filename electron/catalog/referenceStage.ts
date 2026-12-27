@@ -23,13 +23,15 @@ export function stageSubmitsReferences(stage: ProfileOperationStage): boolean {
  * 内置映射的查询步全靠任务号（`referenceFreeQueryOps.class.test.ts` 钉死）；这道闸拦的是用户自配映射
  * 把参考写进了查询步——宁可当场报错，也不把本机地址发给供应商、更不为查询重传参考。
  * 报错不带 asset-* 码：那一族的意思是「请求还没发出去」，而走到查询这一步，任务已经提交、钱已经花了。
+ *
+ * `files` = multipart 那条路要当文件传的参考地址：不分本机还是网上的，这两步一个都不许传（网上的也会先下载再重传一遍）。
  */
-export function assertNoReferencesOutsideSubmit<T extends { url: string; query: unknown; body: unknown }>(
+export function assertNoReferencesOutsideSubmit<T extends { url: string; query: unknown; body: unknown; files?: readonly string[] }>(
   stage: ProfileOperationStage,
   outbound: T,
 ): T {
   if (stageSubmitsReferences(stage)) return outbound;
-  const leaked = Array.from(collectLocalAssetUrls([outbound.query, outbound.body]));
+  const leaked = [...collectLocalAssetUrls([outbound.query, outbound.body]), ...(outbound.files ?? [])];
   if (/nomi-local(:|%3A)/i.test(outbound.url)) leaked.push(outbound.url);
   if (leaked.length === 0) return outbound;
   throw new Error(desktopT(stage === "query" ? "tasks.stepReferencesForbidden.query" : "tasks.stepReferencesForbidden.result", { asset: describeAssetValue(leaked[0]) }));
