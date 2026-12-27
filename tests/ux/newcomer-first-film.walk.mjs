@@ -69,6 +69,7 @@ async function open(name, world, { locale = 'zh-CN', size = { width: 1440, heigh
     says: async (step, label) => {
       await expect(film.hint, `${label}：只有一条提示`).toHaveCount(1, { timeout: LONG })
       await expect(film.hint, label).toHaveAttribute('data-film-hint', step, { timeout: LONG })
+      await expect(film.hint, `${label}：看得见`).toBeVisible({ timeout: LONG })
     },
     /** 点完「改这行字」，不再点任何东西就打。 */
     typeLine: async (text) => {
@@ -194,8 +195,12 @@ const scenes = {
     await clickOrFail(win.locator('[data-first-film-want-shot]'), '说要拍新画面')
     await expect(win.locator('[data-first-shot-cost]'), '这一段大约多少钱').toContainText(/5 秒，约 ¥\d/, { timeout: LONG })
     await shot('06-让Nomi替你拍')
+    // 指针碰一下，停留时间从头数：下面没了，是因为离开了剪辑页，不是到点了。
+    const exported = win.locator('[data-toast-message]', { hasText: uiText('zh-CN', 'timelinePreview.exportComplete') })
+    await exported.hover()
     await clickOrFail(win.locator('[data-first-shot-connect]'), '去开户')
     await expect(win.locator('[data-apimart-connect-page]'), '开户页').toBeVisible({ timeout: LONG })
+    await expect(exported, '「已导出」不跟到开户页上').toHaveCount(0, { timeout: 2000 })
     await wordsOverPicture(win.locator('[data-film-last-frame]'), '左边是他这条片子的最后一眼，带着他写的那句')
     await shot('07-开户')
     await win.keyboard.press('Escape')

@@ -278,7 +278,7 @@ export default function TimelinePreview({
           })
           // 上手清单第 4 步「导出成片」打勾（导出 fire-and-forget 无持久历史，靠这里标记）。
           markChecklistStep('exported')
-          reportPreviewExportSuccess({ projectId, relativePath: result.relativePath, selfCheck: result.selfCheck, actionLabel: t('timelinePreview.showExportedFile') })
+          reportPreviewExportSuccess({ projectId, relativePath: result.relativePath, selfCheck: result.selfCheck, actionLabel: t('timelinePreview.showExportedFile'), page: playerRef.current })
         } catch (error) {
           if (controller.signal.aborted || isExportCancelledError(error)) return
           // 已经写好哪一段、为什么、去哪改的，原样给创作者看；归类会把它吃成「生成失败」。

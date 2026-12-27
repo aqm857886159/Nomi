@@ -301,7 +301,7 @@
       "component": { "file": "src/workbench/preview/TimelinePreview.tsx", "action": "modify" },
       "anchor": "未定",
       "owner": "feat/newcomer-first-film",
-      "status": "in-progress"
+      "status": "implemented"
     },
     {
       "id": "swap.photos",
@@ -312,7 +312,7 @@
       "component": { "file": "src/workbench/preview/TimelinePreview.tsx", "action": "modify" },
       "anchor": "未定",
       "owner": "feat/newcomer-first-film",
-      "status": "in-progress"
+      "status": "implemented"
     },
     {
       "id": "hint.next-step",
@@ -323,7 +323,7 @@
       "component": { "file": "src/workbench/preview/TimelinePreview.tsx", "action": "modify" },
       "anchor": "未定",
       "owner": "feat/newcomer-first-film",
-      "status": "in-progress"
+      "status": "implemented"
     },
     {
       "id": "ask.account-card",
@@ -334,7 +334,7 @@
       "component": { "file": "src/workbench/ai/NoTextModelRecoveryCard.tsx", "action": "modify" },
       "anchor": "未定",
       "owner": "feat/newcomer-first-film",
-      "status": "in-progress"
+      "status": "implemented"
     },
     {
       "id": "account.page",
