@@ -5,7 +5,7 @@ import { ensureWorkspaceFolders, ensureWorkspaceFoldersAsync, hasWorkspaceManife
 import { logWarn } from "../logging/logger";
 import { listRegisteredRootPaths } from "./workspaceRegistry";
 import { workspaceNomiDir } from "./workspacePaths";
-import { normalizeWorkspaceProjectRecord, type WorkspaceProjectRecordV2 } from "./workspaceTypes";
+import { normalizeWorkspaceProjectRecord, type RecentWorkspaceEntry, type WorkspaceProjectRecordV2 } from "./workspaceTypes";
 
 const LEGACY_PROJECT_FILE = "project.json";
 const REMOVED_FROM_LIBRARY_MARKER = "removed-from-library";
@@ -124,6 +124,8 @@ export async function migrateLegacyProjectFolderAsync(rootPath: string): Promise
 }
 
 export type LegacyDiscoveryOptions = {
+  /** 与跳过已知目录共用同一次读取，供登记锁内判断扫描结果是否已经过期。 */
+  observed?: Map<string, RecentWorkspaceEntry>;
   /**
    * 设置根：用它读出 registry 已知的 rootPath 集合，做增量对账。
    * 省略时退化为「registry 全空」= 全盘发现（仅用于没有 registry 语境的直接调用/测试）。
@@ -168,7 +170,7 @@ export function discoverLegacyProjects(
   }
 
   // 先拿已知集合（一次 registry 读），再扫目录：任何 manifest 读之前就完成对账。
-  const known = options.settingsRoot ? listRegisteredRootPaths(options.settingsRoot) : new Set<string>();
+  const known = options.settingsRoot ? listRegisteredRootPaths(options.settingsRoot, options.observed) : new Set<string>();
 
   const projects: DiscoveredWorkspace[] = [];
   for (const entry of fs.readdirSync(root, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
@@ -217,7 +219,7 @@ function isRegisteredRoot(known: Set<string>, projectRoot: string): boolean {
 // （只触碰未注册目录 + 无锁快照读）。2026-06-14 的 4acbcd3d 只装了这个 guard 就宣称
 // 「列举只走 registry」，结果每次冷启动的首次列举仍然 O(磁盘项目数) 全量重读重注册
 // （346 项目 = 9.1s 冻屏）。两层缺一不可，别再把 guard 当成完整答案。
-const discoveredRoots = new Set<string>();
+const discoveredRoots = new Map<string, Promise<void>>();
 
 /**
  * 一次性发现：每个默认根每进程只真正扫盘一次；后续调用返回空（不重复 O(N) fs 读+重注册）。
@@ -226,16 +228,27 @@ const discoveredRoots = new Set<string>();
  * `discoverLegacyProjects` 的 registry 增量对账负责压到 O(新增项目数)——两者是不同层面的
  * 保护，缺了后者时 guard 挡不住「每次冷启动把全库重读重注册一遍」（2026-09-03 性能根因）。
  */
-export function discoverLegacyProjectsOnce(
+export async function discoverLegacyProjectsOnce(
   defaultProjectsRoot: string,
   options: LegacyDiscoveryOptions = {},
-): DiscoveredWorkspace[] {
+  register?: (projects: DiscoveredWorkspace[]) => Promise<void>,
+): Promise<DiscoveredWorkspace[]> {
   const root = path.resolve(defaultProjectsRoot);
-  if (discoveredRoots.has(root)) {
+  const previous = discoveredRoots.get(root);
+  if (previous) {
+    await previous;
     return [];
   }
-  discoveredRoots.add(root);
-  return discoverLegacyProjects(root, options);
+  const projects = discoverLegacyProjects(root, options);
+  const ready = register?.(projects) ?? Promise.resolve();
+  discoveredRoots.set(root, ready);
+  try {
+    await ready;
+    return projects;
+  } catch (error) {
+    if (discoveredRoots.get(root) === ready) discoveredRoots.delete(root);
+    throw error;
+  }
 }
 
 /** 显式同步入口：清掉一次性 guard，让下一次 discoverLegacyProjectsOnce 重新扫盘（首次启动/显式刷新/新建后）。 @internal 只给测试用 */

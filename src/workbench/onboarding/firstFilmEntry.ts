@@ -32,7 +32,7 @@ export async function ensureFirstFilmProject(locale: FirstFilmLocale): Promise<s
     .sort((left, right) => right.updatedAt - left.updatedAt)
   const record = mine ? await readLocalProjectAsync(mine.id) : null
   if (record && !neverFilled(record.payload)) return record.id
-  const project = record ?? createLocalProject(FIRST_FILM_NAME[locale], undefined, { seedKey: FIRST_FILM_SEED_KEY })
+  const project = record ?? await createLocalProject(FIRST_FILM_NAME[locale], undefined, { seedKey: FIRST_FILM_SEED_KEY })
   await seedFilmInto(project, locale)
   return project.id
 }

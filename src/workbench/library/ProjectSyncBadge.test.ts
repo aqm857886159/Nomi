@@ -14,7 +14,7 @@ const page = stripComments(read('src/workbench/library/ProjectLibraryPage.tsx'))
 function inspection(status: WorkspaceSyncInspection['status'], missingAssetCount = 0): WorkspaceSyncInspection {
   return {
     status, missingAssetCount, manifestExists: true, backupExists: false,
-    referencedAssetCount: 3, observedRevision: 1, lastWriterId: null, contentHash: null,
+    referencedAssetCount: 3, observedRevision: 1, contentHash: null,
   }
 }
 

@@ -3,9 +3,10 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import { sameFileIdentity } from "../fileIdentity";
 import { copyAssetFile, writeAsset } from "../runtime";
 import { readAssetHeader } from "./assetBytes";
-import { canonicalAssetFileName, extensionFromMime } from "./assetPaths";
+import { assetBucketFromMeta, canonicalAssetFileName, extensionFromMime } from "./assetPaths";
 import { mediaKindFromContentType, mediaKindFromExtension, resolveContentType } from "./mediaTypes";
 import {
   admitMediaImport,
@@ -18,7 +19,8 @@ import {
   playableMp4FileName,
   transcodeFileToPlayableMp4IfNeeded,
 } from "./videoImportNormalize";
-import type { JsonRecord } from "../jsonUtils";
+import { isJsonRecord, type JsonRecord } from "../jsonUtils";
+import { contentHashForFile, storedAssetRecord } from "./uploadContentStore";
 import { logWarn } from "../logging/logger";
 import { isPhonePhoto, phonePhotoToJpeg } from "./phonePhoto";
 import { projectDirById } from "../projects/repository";
@@ -265,21 +267,10 @@ export async function importLocalFile<K extends string = string>(payload: LocalF
   return attachStoredAssetPreview(stored, size, { signal, localImport: Boolean(size) });
 }
 
-/**
- * 自愈产物的复用标记（存在源文件旁，内容是上次 writeAsset 返回的 DTO）。
- *
- * 为什么要它：播放守卫已从画布节点提到各播放面共用（时间轴/大图/预览…），同一份坏资产会被多个面
- * 各触发一次自愈。没有复用的话每次都重转一遍 4K 视频、再落一份新拷贝——CPU 和磁盘都成倍浪费，
- * 用户还会在素材库里看到一堆同名副本。转码是纯函数式的（同一份源 → 同一个可播产物），可安全复用。
- */
-function healedMarkerPath(sourcePath: string): string {
-  return `${sourcePath}.playable`;
-}
-
-/** 读复用标记；产物已被删/标记损坏 → null（当没修过，重修一次）。 */
+/** 兼容旧项目的只读标记。新副本从正式入库时保存的原件关系找回。 */
 function readHealedAsset(sourcePath: string): unknown | null {
   try {
-    const marker = JSON.parse(fs.readFileSync(healedMarkerPath(sourcePath), "utf8")) as {
+    const marker = JSON.parse(fs.readFileSync(sourcePath + ".playable", "utf8")) as {
       data?: { url?: unknown };
     };
     const url = typeof marker?.data?.url === "string" ? marker.data.url.trim() : "";
@@ -290,6 +281,36 @@ function readHealedAsset(sourcePath: string): unknown | null {
   } catch {
     return null;
   }
+}
+
+/** 只读项目的播放副本侧车，原件目录不再承担缓存写入。 */
+async function publishedPlayback(context: AssetWriteContext, relative: string, sourceTime: bigint) {
+  const bucket = path.join(context.root, "assets", assetBucketFromMeta({ kind: "upload" }));
+  const entries = await fs.promises.readdir(bucket, { recursive: true, withFileTypes: true }).catch(() => []);
+  for (const item of entries) {
+    if (!item.isFile() || !item.name.endsWith(".mp4.meta")) continue;
+    context.signal?.throwIfAborted();
+    const sidecar = path.join(item.parentPath, item.name);
+    const meta: unknown = await fs.promises.readFile(sidecar, "utf8").then(JSON.parse).catch(() => null);
+    if (!isJsonRecord(meta) || meta.originalRelativePath !== relative || typeof meta.playbackNormalizedFrom !== "string"
+      || typeof meta.contentHash !== "string" || meta.kind !== "upload") continue;
+    const file = sidecar.slice(0, -".meta".length);
+    const bucketHash = path.basename(path.dirname(file));
+    if (/^[a-f0-9]{64}$/.test(bucketHash) && bucketHash !== meta.contentHash) continue;
+    const stat = await fs.promises.lstat(file, { bigint: true }).catch(() => null);
+    if (!stat?.isFile() || !stat.size || stat.mtimeNs < sourceTime) continue;
+    // The sidecar survives a truncated or replaced copy. Only reuse the bytes originally published.
+    const hash = await contentHashForFile(file, context.signal).catch(() => null);
+    context.signal?.throwIfAborted();
+    if (hash !== meta.contentHash) continue;
+    const current = await fs.promises.lstat(file, { bigint: true }).catch(() => null);
+    if (!current?.isFile() || !sameFileIdentity(stat, current) || current.size !== stat.size
+      || current.mtimeNs !== stat.mtimeNs || current.ctimeNs !== stat.ctimeNs) continue;
+    context.signal?.throwIfAborted();
+    context.assertCurrent();
+    return storedAssetRecord(context.projectId, file, path.basename(file), "video/mp4", meta, meta.contentHash, context);
+  }
+  return null;
 }
 
 /**
@@ -316,7 +337,7 @@ export async function ensureLocalAssetPreview(payload: unknown, options: AssetPr
 
 /**
  * 懒自愈（渲染侧播放守卫在 decode 失败时调）：已落盘的 nomi-local 视频资产播不了 →
- * 就地探测 + 转码成新 MP4 资产，返回新资产 DTO；本就可播/无法处理 → null。
+ * 只读探测，在独占暂存里生成新 MP4 资产，返回新资产 DTO；本就可播/无法处理 → null。
  * 覆盖两类存量：① 归一化上线前导入的 HEVC ② 供应商直接回 HEVC 的生成产物（生成落地不做前置转码，
  * 不为没坏的 4K 输出白付转码——坏了才修）。原文件保留（导出/上游引用不受影响）。
  * 转码跟导入同一个生命周期：发起窗口没了 / 应用退出 → signal 中止，杀进程、删半成品，不发布资产。
@@ -326,33 +347,25 @@ export async function ensurePlayableAsset(payload: unknown, options: { signal?: 
   const parsed = parseLocalAssetUrl(String(raw.url || "").trim());
   if (!parsed) return null;
   const { projectId, filePath } = parsed;
-  if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) return null;
+  const source = await fs.promises.stat(filePath, { bigint: true }).catch(() => null);
+  if (!source?.isFile()) return null;
   const reused = readHealedAsset(filePath);
   if (reused) return reused;
   const sourceName = path.basename(filePath);
   const context = await captureAssetWriteContext(projectId, undefined, undefined, options.signal);
-  const transcoded = await transcodeFileToPlayableMp4IfNeeded(filePath, sourceName, path.dirname(filePath), options.signal ? { signal: options.signal } : {});
-  if (!transcoded) return null;
-  try {
-    const outputBytes = fs.readFileSync(transcoded.outputPath);
-    // 可播副本是同一份东西的另一种封装：来源跟原件走（原件没有就没有）。
+  const relative = path.relative(context.root, filePath).replace(/\\/g, "/");
+  const existing = await publishedPlayback(context, relative, source.mtimeNs);
+  if (existing) return existing;
+  return transcodeFileToPlayableMp4IfNeeded(filePath, sourceName, {
+    projectRoot: context.root, signal: context.signal,
+  }, async ({ outputPath, reason }, signal) => {
+    const bytes = await fs.promises.readFile(outputPath, { signal });
     const originalSource = readAssetSidecarMeta(filePath).sourceEvidence;
+    signal.throwIfAborted();
     context.assertCurrent();
-    const asset = await writeAsset(projectId, outputBytes, playableMp4FileName(sourceName), "video/mp4", {
-      kind: "upload",
-      originalName: sourceName,
-      playbackNormalizedFrom: transcoded.reason,
-      originalRelativePath: path.relative(context.root, filePath).replace(/\\/g, "/"),
+    return writeAsset(projectId, bytes, playableMp4FileName(sourceName), "video/mp4", {
+      kind: "upload", originalName: sourceName, playbackNormalizedFrom: reason, originalRelativePath: relative,
       ...(originalSource ? { sourceEvidence: originalSource } : {}),
-    }, context);
-    // 标记写失败不影响本次自愈（大不了下次重转一遍），所以吞掉异常。
-    try {
-      fs.writeFileSync(healedMarkerPath(filePath), JSON.stringify(asset));
-    } catch {
-      /* 标记只是优化，不是正确性依赖 */
-    }
-    return asset;
-  } finally {
-    fs.rmSync(transcoded.outputPath, { force: true });
-  }
+    }, { ...context, signal });
+  });
 }

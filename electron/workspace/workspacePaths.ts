@@ -36,6 +36,11 @@ function assertRelativeInsideRoot(rootPath: string, targetPath: string): string 
   return targetPath;
 }
 
+// 同步旧入口、目录边界和登记锁使用相同的不跟随链接的文件身份。异步打开和保存走 fs.promises。
+export function workspaceEntryStatSync(entry: string): fs.BigIntStats {
+  return fs.lstatSync(entry, { bigint: true });
+}
+
 function assertExistingAncestorsStayInsideWorkspace(workspaceRoot: string, targetPath: string): void {
   if (!fs.existsSync(workspaceRoot)) {
     return;
@@ -51,7 +56,7 @@ function assertExistingAncestorsStayInsideWorkspace(workspaceRoot: string, targe
     if (!fs.existsSync(cursor)) {
       break;
     }
-    const stat = fs.lstatSync(cursor);
+    const stat = workspaceEntryStatSync(cursor);
     if (stat.isSymbolicLink()) {
       assertRelativeInsideRoot(realRoot, fs.realpathSync(cursor));
     }
@@ -133,11 +138,10 @@ const NOMI_DIR_NAME = ".nomi";
 const PROJECT_MANIFEST_NAME = "project.json";
 const PROJECT_BACKUP_NAME = "project.backup.json";
 
-export type WorkspaceReadFile = "manifest" | "backup" | "sync-state";
+export type WorkspaceReadFile = "manifest" | "backup";
 const READ_FILE_NAMES: Record<WorkspaceReadFile, string> = {
   manifest: PROJECT_MANIFEST_NAME,
   backup: PROJECT_BACKUP_NAME,
-  "sync-state": "sync-state.json",
 };
 
 /**

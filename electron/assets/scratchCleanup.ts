@@ -1,138 +1,268 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 
-import { retryOnSharingViolation } from "../jsonFile";
+import { sameFileIdentity } from "../fileIdentity";
+import { retryOnSharingViolation, retryOnSharingViolationAsync } from "../jsonFile";
 import { logWarn } from "../logging/logger";
 
-/**
- * 素材已经落进项目之后的收尾清理：暂存目录、已被硬链接走的临时副本、跨盘搬运后的源文件。
- *
- * 为什么单独一处（2026-09-24 Windows 巡检）：项目文件夹在同步盘里或被杀毒扫描时，别的程序会在文件
- * 刚写出来的那一刻把它打开；Windows 上此时删文件、删目录会 EBUSY/EPERM（POSIX 允许，macOS 碰不到）。
- * 旧代码把这一步写在 `finally` 里直接 await / 直接抛，于是「素材已经好好落进项目」被一句清理错误
- * 改写成「本地素材复制失败」，用户看到的是导入失败，项目里却多了一份没人认领的文件。
- *
- * 规矩：清理失败**永远不改写**前面那一步的结果。异步清理用 Node 自带的 rm 退避重试
- * （`maxRetries` / `retryDelay`，官方就是为 Windows 这类瞬时占用准备的），同步清理用仓库唯一一份
- * `retryOnSharingViolation`；仍失败只记日志。留下的暂存目录由下一次导入按年龄回收。
- */
-const RM_RETRY = { maxRetries: 5, retryDelay: 100 } as const;
-const UPLOAD_STAGING_PREFIX = ".nomi-upload-";
-const ABANDONED_STAGING_AGE_MS = 10 * 60_000;
+const PREFIX = ".nomi-upload-";
+const OWNER = /^\.nomi-upload-p([1-9]\d*)-[\da-f]{12}$/;
+// The allocator reserves only these flat files. An unexpected child vetoes the whole cleanup.
+const CONTENT = /^(?:content|source|playback|output\.mp4|source-playable\.mp4|frame\.preview(?:\.pending-\d+-[a-z0-9]+-\d+)?\.(?:png|jpg))$/;
 
-// 暂存目录的主人（2026-10-16，独立验收 V-1208-6）：目录名带上创建它的进程号（`.nomi-upload-p<pid>-xxxxxx`），
-// 本进程还在用的记在 liveStaging 里。于是「这个暂存还有没有人要」能确定回答，不必只靠年龄猜：
-//   · 本进程创建、已不在 liveStaging → 没人要了（清理删不掉留下的），收；
-//   · 创建它的进程已经不在了（退出 / 崩溃 / 被杀）→ 没人要了，收——打开项目时就能收，不用等十分钟；
-//   · 别的活进程的（例如 MCP stdio 实例同时在写）、或旧版不带进程号的 → 仍按年龄。
-const liveStaging = new Set<string>();
-const STAGING_OWNER = /^\.nomi-upload-p(\d+)-/;
+type Allocation = {
+  directory: string;
+  identity: fs.BigIntStats;
+  proof: string;
+  released: boolean;
+  remaining?: Map<string, fs.BigIntStats>;
+  retryProof?: string;
+};
+const allocations = new Map<string, Allocation>();
 
-/** 先登记、再建目录：目录在盘上出现的那一刻它已经是「活的」，同进程里并发的清扫不会把它当残留删掉。 */
-function claimStagingName(projectRoot: string): string {
-  const directory = path.resolve(projectRoot, `${UPLOAD_STAGING_PREFIX}p${process.pid}-${crypto.randomBytes(6).toString("hex")}`);
-  liveStaging.add(directory);
+function stagingPath(projectRoot: string): string {
+  return path.resolve(projectRoot, PREFIX + "p" + process.pid + "-" + crypto.randomBytes(6).toString("hex"));
+}
+
+// The empty proof directory belongs to this host, absolute location and directory identity.
+// Its contents never have to be read or overwritten. An old marker or a moved copy won't match.
+function claim(directory: string, identity: fs.BigIntStats): Allocation {
+  if (!identity.isDirectory() || identity.isSymbolicLink()) throw new Error("Invalid scratch directory");
+  const tag = crypto.createHash("sha256").update([
+    os.hostname(), path.resolve(directory), identity.dev, identity.ino, identity.birthtimeNs,
+  ].join("/")).digest("hex").slice(0, 24);
+  return { directory, identity, proof: path.join(directory, ".nomi-owner-" + tag), released: false };
+}
+
+async function register(directory: string): Promise<string> {
+  const allocation = claim(directory, await fs.promises.lstat(directory, { bigint: true }));
+  await fs.promises.mkdir(allocation.proof, { mode: 0o700 });
+  allocations.set(directory, allocation);
   return directory;
 }
 
-/** 在项目根下建一个本进程拥有的暂存目录（所有 `.nomi-upload-*` 都从这里来）。 */
 export async function createUploadStagingDir(projectRoot: string): Promise<string> {
-  const directory = claimStagingName(projectRoot);
-  try {
-    await fs.promises.mkdir(directory, { mode: 0o700 });
-    return directory;
-  } catch (error) {
-    liveStaging.delete(directory);
-    throw error;
-  }
+  const directory = stagingPath(projectRoot);
+  await fs.promises.mkdir(directory, { mode: 0o700 });
+  return register(directory);
+}
+
+export async function createPreviewScratchDir(): Promise<string> {
+  return register(await fs.promises.mkdtemp(path.join(os.tmpdir(), "nomi-canvas-preview-")));
+}
+
+function identityAt(target: string, kind: "file" | "directory"): fs.BigIntStats | undefined {
+  const stat = fs.lstatSync(target, { bigint: true, throwIfNoEntry: false });
+  return stat && !stat.isSymbolicLink() && (kind === "file" ? stat.isFile() : stat.isDirectory()) ? stat : undefined;
+}
+
+function reserve(directory: string): fs.BigIntStats {
+  fs.mkdirSync(directory, { mode: 0o700 });
+  const identity = identityAt(directory, "directory");
+  if (!identity) throw new Error("Invalid scratch directory");
+  return identity;
 }
 
 export function createUploadStagingDirSync(projectRoot: string): string {
-  const directory = claimStagingName(projectRoot);
-  try {
-    fs.mkdirSync(directory, { mode: 0o700 });
-    return directory;
-  } catch (error) {
-    liveStaging.delete(directory);
-    throw error;
+  const directory = stagingPath(projectRoot);
+  const allocation = claim(directory, reserve(directory));
+  reserve(allocation.proof);
+  allocations.set(directory, allocation);
+  return directory;
+}
+
+function sameDirectory({ directory, identity }: Allocation): boolean {
+  const current = identityAt(directory, "directory");
+  return !!current && sameFileIdentity(identity, current) && current.birthtimeNs === identity.birthtimeNs;
+}
+
+export function assertVideoScratch(directory: string): void {
+  const active = allocations.get(directory);
+  if (!active || active.released || !sameDirectory(active) || !identityAt(active.proof, "directory")) {
+    throw new Error("Video scratch directory no longer owned");
   }
 }
 
-function processIsAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code === "EPERM";
-  }
+// Keep the last identity check adjacent to unlink, including retries after a sharing violation.
+function unlinkOriginal(file: string, expected?: fs.BigIntStats): boolean {
+  const current = identityAt(file, "file");
+  if (!expected || !current || !sameFileIdentity(expected, current) || expected.birthtimeNs !== current.birthtimeNs
+    || expected.size !== current.size || expected.mtimeNs !== current.mtimeNs) return false;
+  fs.unlinkSync(file);
+  return true;
 }
 
-function isAbandonedStaging(directory: string, mtimeMs: number, nowMs: number): boolean {
-  if (liveStaging.has(path.resolve(directory))) return false;
-  const owner = STAGING_OWNER.exec(path.basename(directory));
-  if (owner) {
-    const pid = Number(owner[1]);
-    if (pid === process.pid || !processIsAlive(pid)) return true;
+function scan(directory: string, root = false): fs.Dirent[] {
+  const entries = fs.readdirSync(directory, { withFileTypes: true });
+  return root ? entries.filter(entry => entry.isDirectory() && OWNER.test(entry.name)) : entries;
+}
+
+// Only a failed unlink needs a durable retry claim. Keep this next to the owner marker:
+// the old process can exit before the next sweep, and names alone do not identify its files.
+function retryPath(allocation: Allocation, remaining: Map<string, fs.BigIntStats>): string {
+  const digest = crypto.createHash("sha256").update(allocation.proof);
+  for (const name of [...remaining.keys()].sort()) {
+    const stat = remaining.get(name)!;
+    digest.update(["", name, stat.dev, stat.ino, stat.birthtimeNs, stat.mtimeNs, stat.size].join("/"));
   }
-  return nowMs - mtimeMs >= ABANDONED_STAGING_AGE_MS;
+  return path.join(allocation.directory, ".nomi-busy-" + digest.digest("hex").slice(0, 24));
+}
+
+// Only remove empty, owned directories. Never pass a discovered directory to recursive rm.
+function retire(allocation: Allocation, replaced: boolean): void {
+  const { directory, proof } = allocation;
+  // Remove the general proof first. An interrupted retirement must not relax a retry.
+  const targets = [proof];
+  if (allocation.retryProof) targets.push(allocation.retryProof);
+  if (!replaced) targets.push(directory);
+  for (const target of targets) {
+    if (!sameDirectory(allocation) || !identityAt(target, "directory")) return;
+    try { fs.rmdirSync(target); }
+    catch (error) {
+      if (target === directory && sameDirectory(allocation) && !scan(directory).length) reserve(proof);
+      throw error;
+    }
+  }
+  allocations.delete(directory);
+}
+
+function clean(allocation: Allocation, entries: fs.Dirent[]): void {
+  const { directory, proof } = allocation;
+  const retry = entries.find(entry => entry.isDirectory() && /^\.nomi-busy-[a-f0-9]{24}$/.test(entry.name));
+  const files = entries.filter(entry => entry !== retry && entry.name !== path.basename(proof));
+  if (!sameDirectory(allocation) || !identityAt(proof, "directory") || scan(proof).length
+    || files.some(entry => !entry.isFile() || !CONTENT.test(entry.name))) {
+    allocations.delete(directory);
+    return;
+  }
+  // Capture all children before the first unlink. A deferred cleanup must retain this snapshot.
+  if (!allocation.remaining) {
+    const remaining = new Map<string, fs.BigIntStats>();
+    for (const { name } of files) {
+      const stat = identityAt(path.join(directory, name), "file");
+      if (!stat) return;
+      remaining.set(name, stat);
+    }
+    allocation.remaining = remaining;
+  }
+  if (retry) {
+    const expected = allocation.retryProof ?? retryPath(allocation, allocation.remaining);
+    // A fresh process must prove that the remaining files still match the previous owner.
+    if (retry.name !== path.basename(expected) || !identityAt(expected, "directory") || scan(expected).length) return;
+    allocation.retryProof = expected;
+  } else if (allocation.retryProof) return;
+  for (const { name } of files) {
+    if (!sameDirectory(allocation)) return;
+    let removed: boolean;
+    try {
+      removed = unlinkOriginal(path.join(directory, name), allocation.remaining.get(name));
+    } catch (error) {
+      if (!allocation.retryProof && sameDirectory(allocation) && identityAt(proof, "directory")) {
+        const pending = retryPath(allocation, allocation.remaining);
+        try {
+          reserve(pending);
+          allocation.retryProof = pending;
+        } catch {
+          // Unable to record the children. Leave the files, withdraw our directory-only claim.
+          retire(allocation, true);
+        }
+      }
+      throw error;
+    }
+    if (!removed) {
+      // Retire only our own proof so the replacement stays protected after this process exits.
+      retire(allocation, true);
+      return;
+    }
+    allocation.remaining.delete(name);
+  }
+  retire(allocation, false);
+}
+
+async function cleanAfterUse(allocation: Allocation): Promise<void> {
+  if (!sameDirectory(allocation)) return;
+  const entries = await fs.promises.readdir(allocation.directory, { withFileTypes: true });
+  clean(allocation, entries);
+}
+
+function defer(directory: string, error: unknown): void {
+  logWarn("assets", "scratch-cleanup-deferred", { name: path.basename(directory) }, error);
 }
 
 export async function removeScratchAfterUse(target: string): Promise<void> {
+  const allocation = allocations.get(target);
+  if (!allocation) return;
   try {
-    await fs.promises.rm(target, { recursive: true, force: true, ...RM_RETRY });
+    await retryOnSharingViolationAsync(() => cleanAfterUse(allocation));
   } catch (error) {
-    logWarn("assets", "scratch-cleanup-deferred", { name: path.basename(target) }, error);
+    defer(target, error);
   } finally {
-    liveStaging.delete(path.resolve(target));
+    allocation.released = true;
   }
 }
 
 export function removeScratchAfterUseSync(target: string): void {
+  const allocation = allocations.get(target);
   try {
-    retryOnSharingViolation(() => fs.rmSync(target, { recursive: true, force: true }));
+    if (allocation) retryOnSharingViolation(() => {
+      if (sameDirectory(allocation)) clean(allocation, scan(target));
+    });
+    else if (!path.basename(target).startsWith(PREFIX)) {
+      // moveAssetFile: the caller has just copied this one file across volumes.
+      const source = identityAt(target, "file");
+      if (source) retryOnSharingViolation(() => unlinkOriginal(target, source));
+    }
   } catch (error) {
-    logWarn("assets", "scratch-cleanup-deferred", { name: path.basename(target) }, error);
+    defer(target, error);
   } finally {
-    liveStaging.delete(path.resolve(target));
+    if (allocation) allocation.released = true;
   }
 }
 
-/** 进程被杀 / 退出、或清理一直删不掉时留在项目根下的 `.nomi-upload-*`：没人要了就收走（判据见 isAbandonedStaging）。 */
-export function reapAbandonedUploadStaging(projectRoot: string, nowMs = Date.now()): void {
-  let names: string[];
+function confirmedDead(pid: number): boolean {
+  if (!Number.isSafeInteger(pid) || pid < 1 || pid > 0x7fffffff) return false;
   try {
-    names = fs.readdirSync(projectRoot).filter((name) => name.startsWith(UPLOAD_STAGING_PREFIX));
-  } catch {
-    return;
-  }
-  for (const name of names) {
-    const directory = path.join(projectRoot, name);
-    try {
-      if (!isAbandonedStaging(directory, fs.statSync(directory).mtimeMs, nowMs)) continue;
-      fs.rmSync(directory, { recursive: true, force: true });
-    } catch {
-      // 下一次导入再收。
-    }
+    process.kill(pid, 0);
+    return false;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "ESRCH";
   }
 }
 
-/** 打开项目时扫一遍（异步、不挡打开）：上一个进程退出 / 崩溃留下的暂存这时就收，不等下一次导入。 */
-export async function sweepAbandonedUploadStaging(projectRoot: string, nowMs = Date.now()): Promise<void> {
-  let names: string[];
-  try {
-    names = (await fs.promises.readdir(projectRoot)).filter((name) => name.startsWith(UPLOAD_STAGING_PREFIX));
-  } catch {
-    return;
-  }
-  for (const name of names) {
-    const directory = path.join(projectRoot, name);
+function reclaim(root: string, name: string): Allocation | undefined {
+  const match = OWNER.exec(name);
+  if (!match) return;
+  const directory = path.resolve(root, name);
+  const pid = Number(match[1]);
+  const own = allocations.get(directory);
+  if (pid === process.pid) return own?.released && sameDirectory(own) ? own : undefined;
+  if (!confirmedDead(pid)) return;
+  const identity = identityAt(directory, "directory");
+  if (!identity) return;
+  const abandoned = claim(directory, identity);
+  if (identityAt(abandoned.proof, "directory")) return abandoned;
+}
+
+export function reapAbandonedUploadStaging(projectRoot: string): void {
+  let entries: fs.Dirent[];
+  try { entries = scan(projectRoot, true); } catch { return; }
+  for (const { name } of entries) {
     try {
-      if (!isAbandonedStaging(directory, (await fs.promises.stat(directory)).mtimeMs, nowMs)) continue;
-      await removeScratchAfterUse(directory);
-    } catch (error) {
-      // 下一次打开 / 导入再收。
-      logWarn("assets", "abandoned-scratch-cleanup-deferred", { name }, error);
-    }
+      const allocation = reclaim(projectRoot, name);
+      if (allocation) clean(allocation, scan(allocation.directory));
+    } catch (error) { defer(name, error); }
+  }
+}
+
+export async function sweepAbandonedUploadStaging(projectRoot: string): Promise<void> {
+  let names: string[];
+  try { names = await fs.promises.readdir(projectRoot); } catch { return; }
+  for (const name of names) {
+    try {
+      const allocation = reclaim(projectRoot, name);
+      if (allocation) await cleanAfterUse(allocation);
+    } catch (error) { defer(name, error); }
   }
 }

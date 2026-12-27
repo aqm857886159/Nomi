@@ -87,12 +87,15 @@ export type WorkbenchProjectPersistenceService = {
 }
 
 export function createWorkbenchProjectPersistenceService(deps: Dependencies): WorkbenchProjectPersistenceService {
-  let baseline: WorkbenchProjectSaveBaseline | undefined
+  let baseline: (WorkbenchProjectSaveBaseline & { readonly expectedRootPath?: string }) | undefined
 
   const renameProjectAndPersist = async (project: LocalProjectSummary, payload: WorkbenchProjectPayload): Promise<WorkbenchProjectRecordV1> => {
     const owner = baseline
-    await renameLocalProject(project.id, project.name)
-    const localSaved = await saveLocalProject(project.id, payload)
+    const expectedRootPath = owner?.savedRecord.id === project.id ? owner.expectedRootPath : undefined
+    if (expectedRootPath === undefined) await renameLocalProject(project.id, project.name)
+    else await renameLocalProject(project.id, project.name, expectedRootPath)
+    const localSaved = expectedRootPath === undefined ? await saveLocalProject(project.id, payload)
+      : await saveLocalProject(project.id, payload, undefined, { expectedRootPath })
     if (owner?.savedRecord.id === localSaved.id) owner.savedRecord = localSaved
     if (deps.isActiveProject(localSaved.id)) {
       writeLastActiveProjectId(localSaved.id)
@@ -116,7 +119,9 @@ export function createWorkbenchProjectPersistenceService(deps: Dependencies): Wo
       canPersist: () => (!opened || baseline === opened) && input.canPersist(),
       saveProject: async (_projectId, payload, saveOptions) => {
         // 只写内容。名字不是自动保存的字段：input.project 是「打开那一刻」的快照，名字可能早被别的路径改过。
-        const localSaved = await saveLocalProject(input.project.id, payload, undefined, saveOptions)
+        const expectedRootPath = opened?.expectedRootPath
+        const localSaved = await saveLocalProject(input.project.id, payload, undefined,
+          expectedRootPath === undefined ? saveOptions : { ...saveOptions, expectedRootPath })
         if (input.canPersist()) writeLastActiveProjectId(localSaved.id)
         return localSaved
       },
@@ -136,7 +141,9 @@ export function createWorkbenchProjectPersistenceService(deps: Dependencies): Wo
     abandonHydratingProjectOwnership()
     clearActiveWorkbenchProjectSaveTarget()
     guard.assertCurrent()
-    const project = await measureProjectOpenStage('read-project', () => openLocalProject(projectId, guard))
+    let expectedRootPath: string | undefined
+    const project = await measureProjectOpenStage('read-project', () =>
+      openLocalProject(projectId, guard, root => { expectedRootPath = root }))
     guard.assertCurrent()
     if (!project) return null
     const { diagnostic, mediaDimensionsUpgraded, retiredTables } = await measureProjectOpenStage('migrate', async () => {
@@ -182,6 +189,7 @@ export function createWorkbenchProjectPersistenceService(deps: Dependencies): Wo
     })
     baseline = {
       savedRecord: project,
+      expectedRootPath,
       workbenchRevision: useWorkbenchStore.getState().persistRevision,
       canvasRevision: useGenerationCanvasStore.getState().persistRevision,
     }

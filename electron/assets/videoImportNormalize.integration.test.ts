@@ -417,14 +417,16 @@ describe("懒自愈（ensurePlayableAsset）", () => {
     const inputPath = path.join(fixtureDir, "source.mp4");
     fs.writeFileSync(inputPath, mp4Bytes);
     const progress: number[] = [];
-    const result = await transcodeFileToPlayableMp4IfNeeded(inputPath, "source.mp4", fixtureDir, {
+    const result = await transcodeFileToPlayableMp4IfNeeded(inputPath, "source.mp4", {
+      projectRoot: fixtureDir,
       playableCodecs: new Set(),
       onProgress: (ratio) => progress.push(ratio),
-    });
+    }, async ({ outputPath, reason }) => ({ reason, codec: (await probeMediaMetadata(outputPath)).videoCodec }));
     expect(result?.reason).toBe("codec:h264");
     expect(progress.length).toBeGreaterThan(1);
     expect(progress).toEqual([...progress].sort((a, b) => a - b));
-    expect((await probeMediaMetadata(result!.outputPath)).videoCodec).toBe("h264");
+    expect(result?.codec).toBe("h264");
+    expect(fs.readdirSync(fixtureDir)).toEqual(["source.mp4"]);
   }, 60_000)
 
   // 转码进行中的取消 / 退出（按 PID 查进程、查临时目录）在 importTranscodeLifecycle.integration.test.ts。

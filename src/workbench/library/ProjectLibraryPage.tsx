@@ -29,6 +29,7 @@ import ProjectSyncBadge from './ProjectSyncBadge'
 import { PROJECT_WALL_CLASS, PROJECT_WALL_ITEM_CLASS } from './projectWall'
 import { syncStatusBlocksOpen } from './projectSyncFace'
 import { librarySyncInspect, useLibrarySyncInspections } from './projectSyncInspectStore'
+import { useProjectSyncActions } from './useProjectSyncActions'
 
 const SkillLibraryContent = lazyWithChunkBoundary('i18n:sidebar.skillLibrary', () =>
   import('../skillLibrary/SkillLibraryPanel').then((module) => ({ default: module.SkillLibraryContent })))
@@ -84,9 +85,8 @@ export default function ProjectLibraryPage({
   const normalizedQuery = query.trim()
   const syncInspectionByProject = useLibrarySyncInspections()
   const [openSyncProjectId, setOpenSyncProjectId] = React.useState<string | null>(null)
-  // 「重新检查」这一下自己失败了（≠ 检查跑完发现还没就绪）。不记它的话，两种情况在界面上
-  // 长得一模一样：弹层原样不动——用户会以为检查跑过了、文件夹还是坏的。
-  const [syncRecheckFailedId, setSyncRecheckFailedId] = React.useState<string | null>(null)
+  const { openAttempt, recheckSync, syncRecheckFailedId, openConflict } = useProjectSyncActions(projects, onOpenProject, setOpenSyncProjectId)
+  const [openCheckFailedId, setOpenCheckFailedId] = React.useState<string | null>(null)
   const searchedProjects = React.useMemo(() => {
     // The usage hook is a renderer invalidation signal; keep it in this memo's
     // dependency list so a just-opened project moves without another action.
@@ -131,35 +131,62 @@ export default function ProjectLibraryPage({
     return () => window.removeEventListener('focus', request)
   }, [projects])
 
-  const recheckSync = React.useCallback(async (projectId: string): Promise<void> => {
-    const api = getDesktopBridge()?.workspace?.syncInspect
-    if (!api) return
-    setSyncRecheckFailedId(null)
-    try {
-      const inspection = await api({ projectId, adopt: true })
-      librarySyncInspect.set(projects.find((project) => project.id === projectId) ?? { id: projectId }, inspection)
-      if (inspection.status === 'ready') setOpenSyncProjectId(null)
-    } catch {
-      // 用户点的「重新检查」——不能静默：弹层原样不动会被读成「检查跑完了，还是坏的」。
-      setSyncRecheckFailedId(projectId)
-      setOpenSyncProjectId(projectId)
-    }
-  }, [projects])
   const sourceOptions: Array<{ id: 'all' | 'native' | 'folder'; label: string; count: number }> = [
     { id: 'all', label: t('library.all'), count: sourceCounts.all },
     { id: 'native', label: t('library.local'), count: sourceCounts.native },
     { id: 'folder', label: t('library.folders'), count: sourceCounts.folder },
   ]
   const openProject = React.useCallback((projectId: string): void => {
+    const attempt = ++openAttempt.current
+    setOpenCheckFailedId(null)
     const status = syncInspectionByProject[projectId]?.status
     if (status && syncStatusBlocksOpen(status)) {
       setOpenSyncProjectId(projectId)
       return
     }
+    // 首屏可能早于后台检查。点卡不能用「重新检查」的 adopt:true 确认外改。
+    const workspace = getDesktopBridge()?.workspace
+    const project = projects.find((item) => item.id === projectId)
+    if (!status && project?.rootPath && workspace) {
+      const check = workspace.syncInspect
+        ? workspace.syncInspect({ projectId, adopt: false })
+        : workspace.syncInspectMany?.([projectId]).then((batch) => batch[projectId])
+      if (!check) {
+        setOpenCheckFailedId(projectId)
+        return
+      }
+      void check.then((inspection) => {
+        if (attempt !== openAttempt.current) return
+        if (!inspection) {
+          setOpenCheckFailedId(projectId)
+          return
+        }
+        // 后台可能在点卡检查期间先发现分叉。未知不能撤掉它，也不能留下就绪徽标。
+        const current = librarySyncInspect.snapshot()[projectId]
+        if (current && syncStatusBlocksOpen(current.status)) {
+          setOpenSyncProjectId(projectId)
+          return
+        }
+        if (inspection.status === 'registration-unknown') {
+          if (inspection.projectId !== projectId || inspection.rootPath !== project.rootPath) {
+            setOpenCheckFailedId(projectId)
+          } else onOpenProject(projectId)
+          return
+        }
+        librarySyncInspect.set(project, inspection)
+        if (syncStatusBlocksOpen(inspection.status)) setOpenSyncProjectId(projectId)
+        else onOpenProject(projectId)
+      }).catch(() => {
+        if (attempt === openAttempt.current) setOpenCheckFailedId(projectId)
+      })
+      return
+    }
     onOpenProject(projectId)
-  }, [onOpenProject, syncInspectionByProject])
+  }, [onOpenProject, openAttempt, projects, syncInspectionByProject])
   // 10-08 外壳重设计：模型接入 / 浏览器 / 设置都在 40px 合一顶栏或设置里；已有项目且未连模型时顶部出一行提示条（O1b-library）。
   const [tab, setTab] = React.useState<LibraryTab>('projects')
+  const listFailed = Boolean(projectsError)
+  React.useEffect(() => () => { openAttempt.current += 1 }, [openAttempt, tab, projects, listFailed])
   const projectsTab = React.useRef<HTMLButtonElement>(null)
   React.useImperativeHandle(chooseProjectRef, () => () => {
     setTab('projects')
@@ -327,7 +354,7 @@ export default function ProjectLibraryPage({
           {/* 四态顺序不能变：error → loading → empty。读取失败时 projects 是 fallback []，
               先判空态就会把「读不到」渲染成首启空库引导屏（用户读作「我的项目全没了」）。 */}
           {projectsError ? (
-            <div data-testid="library-load-error">
+            <div data-testid="library-load-error" role="alert">
             <DesignEmptyState
               density="inline"
               icon={<IconAlertTriangle size={30} stroke={1.6} className="text-nomi-danger" aria-hidden="true" />}
@@ -349,7 +376,7 @@ export default function ProjectLibraryPage({
                   <button
                     type="button"
                     data-testid="library-load-retry"
-                    className="inline-flex h-8 items-center gap-1.5 px-4 rounded-pill border-0 bg-nomi-ink text-nomi-paper text-body-sm font-medium font-inherit cursor-pointer transition-colors hover:bg-nomi-accent"
+                    className="inline-flex h-8 items-center gap-1.5 px-4 rounded-pill border-0 bg-nomi-ink text-nomi-paper text-body-sm font-medium font-inherit cursor-pointer transition-colors hover:bg-nomi-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-nomi-ink"
                     onClick={onRetryLoadProjects}
                   >
                     <IconRefresh size={14} stroke={1.8} aria-hidden="true" />
@@ -399,7 +426,10 @@ export default function ProjectLibraryPage({
                 <ProjectCard
                   key={project.id}
                   project={project}
-                  problem={projectFeedback?.projectId === project.id ? projectFeedback.message : undefined}
+                  problem={[
+                    projectFeedback?.projectId === project.id ? projectFeedback.message : undefined,
+                    openCheckFailedId === project.id ? t('library.syncBeforeOpenFailed') : undefined,
+                  ].filter(Boolean).join(' ')}
                   onOpen={() => openProject(project.id)}
                   onRename={onRenameProject ? (name) => onRenameProject(project.id, name) : undefined}
                   onRevealFolder={reveal}
@@ -412,6 +442,7 @@ export default function ProjectLibraryPage({
                       onToggle={() => setOpenSyncProjectId((current) => current === project.id ? null : project.id)}
                       onClose={() => setOpenSyncProjectId(null)}
                       onRecheck={() => { void recheckSync(project.id) }}
+                      onOpenConflict={openConflict && ((id) => openConflict(project, id))}
                       onOpenFolder={reveal}
                       recheckFailed={syncRecheckFailedId === project.id}
                     />

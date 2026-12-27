@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
@@ -63,6 +64,7 @@ export type WorkspaceManifestMutationContext = {
 
 export type WorkspaceManifestMutationOptions = {
   localizeEmbeddedMedia?: boolean;
+  sync?: Omit<NonNullable<WorkspaceManifestTransaction["sync"]>, "id" | "revision">;
 };
 
 function isDataMediaUrl(value: unknown): value is string {
@@ -431,6 +433,7 @@ function createMutationContext(
       const contentChanged = "payload" in nextRaw && nextRaw.payload !== mainRawBaseline?.payload && nextRaw.payload !== backupRawBaseline?.payload;
       const value = contentChanged ? protectTimelineAspects(persistedValue, mainRawBaseline, frozenCurrent) : persistedValue;
       const saved = persistValidated(transaction.manifestPath, value, "manifest", authoritativeIdentity);
+      if (options.sync) transaction.sync = { ...options.sync, id: saved.record.id, revision: saved.record.revision };
       manifestReplaced = true;
       return saved.record;
     },
@@ -560,16 +563,20 @@ export function readSettledWorkspaceIdentity(canonicalRootPath: string): { id: s
   try {
     const main = toProjectRecordObject(readJsonFile(workspaceProjectFile(canonicalRootPath)));
     const backup = toProjectRecordObject(readJsonFile(workspaceProjectBackupFile(canonicalRootPath)));
-    if (!main || !backup || typeof main.id !== "string" || !main.id || main.id !== backup.id) return null;
-    // 结构也要合法（与 readWorkspaceManifestSnapshot 同一份 schema）：身份完整但清单坏了，答案交给加锁路径按原规则处理。
-    if (!workspaceProjectRecordSchema.safeParse(main).success || !workspaceProjectRecordSchema.safeParse(backup).success) return null;
-    const mainIdentity = manifestIdentity(main);
-    const backupIdentity = manifestIdentity(backup);
-    if (mainIdentity.state !== "complete" || backupIdentity.state !== "complete" || !sameCompleteIdentity(mainIdentity, backupIdentity)) return null;
-    return { id: main.id, immutableProjectUuid: mainIdentity.immutableProjectUuid, projectGeneration: mainIdentity.projectGeneration };
+    return settledManifestIdentity(main, backup);
   } catch {
     return null;
   }
+}
+
+function settledManifestIdentity(main: Record<string, unknown> | null, backup: Record<string, unknown> | null) {
+  if (!main || !backup || typeof main.id !== "string" || !main.id || main.id !== backup.id) return null;
+  // 结构也要合法（与 readWorkspaceManifestSnapshot 同一份 schema）：身份完整但清单坏了，答案交给加锁路径按原规则处理。
+  if (!workspaceProjectRecordSchema.safeParse(main).success || !workspaceProjectRecordSchema.safeParse(backup).success) return null;
+  const mainIdentity = manifestIdentity(main);
+  const backupIdentity = manifestIdentity(backup);
+  if (mainIdentity.state !== "complete" || backupIdentity.state !== "complete" || !sameCompleteIdentity(mainIdentity, backupIdentity)) return null;
+  return { id: main.id, immutableProjectUuid: mainIdentity.immutableProjectUuid, projectGeneration: mainIdentity.projectGeneration };
 }
 
 /** 快照读的判定（纯函数，同步读与异步读共用；null = 要走加锁读）。 */
@@ -630,19 +637,24 @@ export function createWorkspaceManifestSnapshotReader(rootPath: string) {
 }
 
 /** 快照读的异步版：走线程池读盘，不占主进程事件循环（项目库一次读几十份清单）；判定与同步版共用。 */
-export async function readWorkspaceManifestSnapshotAsync(rootPath: string): Promise<WorkspaceProjectRecordV2 | null> {
+export async function readWorkspaceManifestSnapshotAsync(
+  rootPath: string,
+  options?: { requireSettledIdentity: true; expectedHash?: string },
+): Promise<WorkspaceProjectRecordV2 | null> {
   try {
     const manifestFile = await resolveWorkspaceReadFile(rootPath, "manifest");
     if (!manifestFile) return null;
-    const rawRecord = toProjectRecordObject(
-      JSON.parse(await retryOnSharingViolationAsync(() => fsp.readFile(manifestFile, "utf8"))),
-    );
+    const bytes = await retryOnSharingViolationAsync(() => fsp.readFile(manifestFile));
+    if (options?.expectedHash && crypto.createHash("sha256").update(bytes).digest("hex") !== options.expectedHash) return null;
+    const rawRecord = toProjectRecordObject(JSON.parse(bytes.toString("utf8")));
     if (!rawRecord) return null;
     const backupFile = await resolveWorkspaceReadFile(rootPath, "backup");
     const backup =
       backupFile === null
         ? null
         : { raw: toProjectRecordObject(JSON.parse(await retryOnSharingViolationAsync(() => fsp.readFile(backupFile, "utf8")))) };
+    // 恢复位置不能补写项目或猜测备份。对读取到的同一对文件同时判身份与可读快照。
+    if (options?.requireSettledIdentity && !settledManifestIdentity(rawRecord, backup?.raw ?? null)) return null;
     return snapshotFromRawManifest(rawRecord, backup);
   } catch (error) {
     if (error instanceof WorkspaceProjectIdentityUnavailableError) throw error;

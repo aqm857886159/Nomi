@@ -1,3 +1,4 @@
+import { PROJECT_DELETE_STATE_CHANGED_ERROR_NAME } from "../shared/projectDeleteIntent";
 import { availableProjectName, projectNameAfterSave } from "../shared/projectNaming";
 import { projectCardCover, type ProjectCardCover } from "../shared/canvas/projectCoverDerive";
 import { isViewportSave, withSavedViewports } from "../shared/canvas/canvasViewports";
@@ -22,12 +23,13 @@ import {
 } from "./workspaceManifest";
 import {
   assertWorkspaceFolderBindable,
+  assertWorkspaceFolderBindableAsync,
   backfillWorkspaceOrigins,
   bindWorkspaceLocation,
   bindWorkspaceLocationAsync,
   findRecentWorkspace,
+  findRegisteredWorkspaceRootAsync,
   registeredProjectNames,
-  listRecentWorkspaces,
   listRecentWorkspacesAsync,
   readWorkspaceFolderProjectId,
   removeWorkspaceReference,
@@ -42,9 +44,14 @@ import {
 } from "./workspaceTypes";
 import { workspaceFileStamp, workspaceProjectBackupFile, workspaceProjectFile, workspaceProjectOriginalFile } from "./workspacePaths";
 import { coverWithoutDamage, repairCanvasLogDamage } from "./canvasLogDamageRepair";
-import { drainWorkspaceSyncBaselines, followWorkspaceSyncBaselineAfterOwnWrite, writeWorkspaceSyncBaseline, writeWorkspaceSyncBaselineAsync } from "./workspaceSyncBaseline";
+import {
+  drainWorkspaceSyncBaselines, hasWorkspaceReadTarget, nativeDirectoryInstance, nativeDirectoryInstanceAsync, readWorkspaceSyncBaseline,
+  readWorkspaceSyncBaselineAsync, writeWorkspaceSyncBaseline, writeWorkspaceSyncBaselineAsync,
+} from "./workspaceSyncBaseline";
 import { WorkspaceManifestLockBusyError, releaseWorkspaceManifestLock, tryAcquireWorkspaceManifestLock } from "./workspaceManifestLock";
+import { nativeTrashReceipt } from "./workspaceTrashReceipt";
 import { logWarn } from "../logging/logger";
+import type { WorkspaceConflictNotice } from "../shared/workspaceSyncContracts";
 
 export type WorkspaceRepositoryDeps = {
   settingsRoot: string;
@@ -191,7 +198,9 @@ async function hasLegacyProjectFileAsync(rootPath: string): Promise<boolean> {
 }
 
 function findRecentEntry(projectId: string, deps: WorkspaceRepositoryDeps) {
-  return listRecentWorkspaces(deps.settingsRoot).find((entry) => entry.id === projectId) ?? null;
+  // 先按 id 找，再只探测目标目录。单项目读写不应同步等待库里其他盘，仍要求原 id 严格相等。
+  const entry = findRecentWorkspace(deps.settingsRoot, projectId);
+  return entry?.id === projectId ? entry : null;
 }
 
 function readManifestOrMigrateLegacy(rootPath: string): WorkspaceProjectRecordV2 | null {
@@ -208,14 +217,13 @@ async function readManifestOrMigrateLegacyAsync(rootPath: string): Promise<Works
   return migrateLegacyProjectFolderAsync(rootPath);
 }
 
-function workspaceCreateInitInput(recordInput: unknown, settingsRoot: string) {
+function workspaceCreateInitInput(recordInput: unknown) {
   const raw = asRecordInput(recordInput);
   const name = inputName(raw);
   return {
     ...(typeof raw.id === "string" && raw.id.trim() ? { id: raw.id.trim() } : {}),
-    ...(raw.autoName === true && name
-      ? { autoName: true, name: availableProjectName(name, registeredProjectNames(settingsRoot)) }
-      : { name }),
+    name,
+    ...(raw.autoName === true && name ? { autoName: true } : {}),
     ...(typeof raw.seedKey === "string" && raw.seedKey.trim() ? { seedKey: raw.seedKey.trim() } : {}),
     ...(raw.draft === true ? { draft: true } : {}),
     payload: inputPayload(recordInput),
@@ -237,16 +245,28 @@ export function createWorkspaceProject(
   // 已经是项目的文件夹（改名 / 挪走后重开、或复制出来的副本）：往里写任何东西之前先核，撞上还在的原件就拒绝，
   // 两个文件夹都不碰（收敛单不变量 ⑤）。
   const existingId = readWorkspaceFolderProjectId(rootPath);
-  if (existingId) assertWorkspaceFolderBindable(deps.settingsRoot, { id: existingId, name: "", rootPath });
-  const initialized = initializeWorkspace(rootPath, workspaceCreateInitInput(input.record, deps.settingsRoot));
+  const initial = workspaceCreateInitInput(input.record);
+  if (initial.autoName && initial.name) initial.name = availableProjectName(initial.name, registeredProjectNames(deps.settingsRoot));
+  assertWorkspaceFolderBindable(deps.settingsRoot, existingId
+    ? { id: existingId, name: "", rootPath }
+    : { id: null, requestedId: initial.id });
+  const claim = existingId ?? initial.id;
+  const prior = claim ? readWorkspaceSyncBaseline(deps.settingsRoot, claim, rootPath) : null;
+  if (!existingId && prior) throw new Error("Workspace id is already registered");
+  let nativeInstance: string | undefined;
+  const initialized = initializeWorkspace(rootPath, { ...initial, onFresh: () => {
+    if (input.origin?.source === "native" && path.dirname(rootPath) === input.origin.nativeRootPath) {
+      nativeInstance = nativeDirectoryInstance(rootPath);
+    }
+  } });
   const record = normalizeWorkspaceProjectRecord(initialized);
   const fallbackOrigin = resolveFallbackOrigin(rootPath, deps.defaultProjectsRoot);
   // 登记的是用户这次打开 / 新建的目录，不是清单里创建时写下的 lastKnownRootPath（改名 / 挪走后它就是旧路径）。
   bindWorkspaceLocation(deps.settingsRoot, { id: record.id, name: record.name, rootPath, origin: input.origin ?? fallbackOrigin });
   const manifestPath = workspaceProjectFile(rootPath);
-  if (fs.existsSync(manifestPath)) {
+  if (!prior && fs.existsSync(manifestPath)) {
     const contentHash = crypto.createHash("sha256").update(fs.readFileSync(manifestPath)).digest("hex");
-    writeWorkspaceSyncBaseline(deps.settingsRoot, record.id, { rootPath, revision: record.revision, contentHash });
+    writeWorkspaceSyncBaseline(deps.settingsRoot, record.id, { rootPath, revision: record.revision, contentHash, nativeInstance });
   }
   return normalizeWorkspaceProjectRecord({ ...record, lastKnownRootPath: rootPath });
 }
@@ -257,20 +277,41 @@ export async function createWorkspaceProjectAsync(
 ): Promise<WorkspaceProjectRecordV2> {
   return trackWorkspaceWrite((async () => {
     const rootPath = path.resolve(input.rootPath);
-    const existingId = readWorkspaceFolderProjectId(rootPath);
-    if (existingId) assertWorkspaceFolderBindable(deps.settingsRoot, { id: existingId, name: "", rootPath });
-    const initialized = await initializeWorkspaceAsync(rootPath, workspaceCreateInitInput(input.record, deps.settingsRoot));
+    // 桌面默认新建的随机目录通常还不存在。只有确实不存在才跳过三处旧清单探测。
+    const target = await fs.promises.lstat(rootPath).catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== "ENOENT") throw error;
+      return null;
+    });
+    const existingId = target ? readWorkspaceFolderProjectId(rootPath) : null;
+    const initial = workspaceCreateInitInput(input.record);
+    const names = await assertWorkspaceFolderBindableAsync(deps.settingsRoot, existingId
+      ? { id: existingId, name: "", rootPath }
+      : { id: null, requestedId: initial.id });
+    if (initial.autoName && initial.name) initial.name = availableProjectName(initial.name, names);
+    const claim = existingId ?? initial.id;
+    const prior = claim ? await readWorkspaceSyncBaselineAsync(deps.settingsRoot, claim, rootPath) : null;
+    if (!existingId && prior) throw new Error("Workspace id is already registered");
+    let instance: Promise<string | undefined> | undefined;
+    const initialized = await initializeWorkspaceAsync(rootPath, { ...initial, onFresh: () => {
+      if (input.origin?.source === "native" && path.dirname(rootPath) === input.origin.nativeRootPath) {
+        instance = nativeDirectoryInstanceAsync(rootPath);
+      }
+    } });
     const record = normalizeWorkspaceProjectRecord(initialized);
     const fallbackOrigin = resolveFallbackOrigin(rootPath, deps.defaultProjectsRoot);
     await bindWorkspaceLocationAsync(deps.settingsRoot, { id: record.id, name: record.name, rootPath, origin: input.origin ?? fallbackOrigin });
     const manifestPath = workspaceProjectFile(rootPath);
-    try {
-      const contentHash = crypto.createHash("sha256").update(await fs.promises.readFile(manifestPath)).digest("hex");
+    const bytes = await fs.promises.readFile(manifestPath).catch((error: NodeJS.ErrnoException) => {
+      if (error?.code !== "ENOENT") throw error;
+      return null;
+    });
+    if (bytes !== null) {
+      const contentHash = crypto.createHash("sha256").update(bytes).digest("hex");
       const createdStamp = manifestStamp(rootPath);
       rememberResolvedProjectDir(resolvedProjectDirKey(record.id, deps), rootPath, createdStamp, record);
-      await writeWorkspaceSyncBaselineAsync(deps.settingsRoot, record.id, { rootPath, revision: record.revision, contentHash });
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException)?.code !== "ENOENT") throw error;
+      if (!prior) await writeWorkspaceSyncBaselineAsync(deps.settingsRoot, record.id, {
+        rootPath, revision: record.revision, contentHash, nativeInstance: await instance,
+      }, { created: true });
     }
     return normalizeWorkspaceProjectRecord({ ...record, lastKnownRootPath: rootPath });
   })());
@@ -344,6 +385,7 @@ export function readWorkspaceProject(
   if (!entry || entry.missing) {
     return null;
   }
+  if (entry.source === "native") readWorkspaceSyncBaseline(deps.settingsRoot, projectId, entry.rootPath);
   const manifest = readManifestOrMigrateLegacy(entry.rootPath);
   if (!manifest || manifest.id !== projectId) {
     return null;
@@ -353,21 +395,22 @@ export function readWorkspaceProject(
 
 export async function readWorkspaceProjectAsync(
   projectId: string,
-  deps: WorkspaceRepositoryDeps,
+  deps: Pick<WorkspaceRepositoryDeps, "settingsRoot">,
 ): Promise<WorkspaceProjectRecordV2 | null> {
-  const entry = findRecentEntry(projectId, deps);
-  if (!entry || entry.missing) {
-    return null;
-  }
-  const manifest = await readManifestOrMigrateLegacyAsync(entry.rootPath);
+  const rootPath = await findRegisteredWorkspaceRootAsync(deps.settingsRoot, projectId);
+  if (!rootPath || !await hasWorkspaceReadTarget(deps.settingsRoot, projectId, rootPath)) return null;
+  const manifest = await readManifestOrMigrateLegacyAsync(rootPath);
   if (!manifest || manifest.id !== projectId) {
     return null;
   }
-  return normalizeWorkspaceProjectRecord({ ...repairCanvasLogDamage(manifest, entry.rootPath), lastKnownRootPath: entry.rootPath });
+  return normalizeWorkspaceProjectRecord({ ...repairCanvasLogDamage(manifest, rootPath), lastKnownRootPath: rootPath });
 }
 
 const projectSaveLimits = new Map<string, ReturnType<typeof pLimit>>();
 const pendingWorkspaceWrites = new Set<Promise<void>>();
+// A copy can survive a failed publish. Only retry its notice if the next save
+// verifies the same bytes in the same project and folder. Reopens use the library.
+const pendingConflictNotices = new Set<string>();
 
 function trackWorkspaceWrite<T>(promise: Promise<T>): Promise<T> {
   const settled = promise.then(() => undefined, () => undefined);
@@ -434,7 +477,12 @@ export async function saveWorkspaceProject(
   projectId: string,
   record: unknown,
   deps: WorkspaceRepositoryDeps,
-): Promise<WorkspaceProjectRecordV2> {
+  submittedRoot = findRecentEntry(projectId, deps)?.rootPath ?? null,
+): Promise<WorkspaceProjectRecordV2 & WorkspaceConflictNotice> {
+  // 只比较打开时另传的预期路径，写入位置仍由主进程登记决定。
+  // 老项目内容里的 lastKnownRootPath 可能是迁移前的地址，不能据此否决保存。
+  if (record && typeof record === "object" && "expectedRootPath" in record
+    && record.expectedRootPath !== undefined && record.expectedRootPath !== submittedRoot) throw new Error("project_binding_stale");
   const saved = await updateWorkspaceProject(projectId, (existing) => {
     const expectedBinding = record && typeof record === "object" ? (record as { expectedBinding?: ProjectBinding }).expectedBinding : undefined;
     if (expectedBinding !== undefined) {
@@ -443,7 +491,7 @@ export async function saveWorkspaceProject(
         immutableProjectUuid: existing.immutableProjectUuid ?? "", projectGeneration: existing.projectGeneration ?? 0 })) throw new Error("project_binding_stale");
     }
     return record;
-  }, deps, isViewportSave(record) ? "viewports" : "content", (rootPath) => keepOriginalProjectFile(rootPath, record));
+  }, deps, isViewportSave(record) ? "viewports" : "content", (rootPath) => keepOriginalProjectFile(rootPath, record), submittedRoot);
   if (!saved) throw new Error(`Workspace project not found: ${projectId}`);
   return saved;
 }
@@ -459,26 +507,26 @@ export async function updateWorkspaceProject(
   deps: WorkspaceRepositoryDeps,
   kind: "content" | "viewports" = "content",
   beforeWrite?: (rootPath: string) => Promise<void>,
-): Promise<WorkspaceProjectRecordV2 | null> {
+  submittedRoot = findRecentEntry(projectId, deps)?.rootPath ?? null,
+): Promise<(WorkspaceProjectRecordV2 & WorkspaceConflictNotice) | null> {
   return enqueueProjectWrite(projectId, deps, async () => {
+    const copies = new Set<string>();
     const entry = findRecentEntry(projectId, deps);
     if (!entry || entry.missing) return null;
+    if (submittedRoot !== entry.rootPath) throw new Error("project_binding_stale");
+    const noticeKey = (hash: string) => `${resolvedProjectDirKey(projectId, deps)}\u0000${entry.rootPath}\u0000${hash}`;
+    const checkInstance = () => readWorkspaceSyncBaselineAsync(deps.settingsRoot, projectId, entry.rootPath);
+    await checkInstance();
     // 只有根目录 project.json 的老项目：还没人打开过就先迁移，锁内才有现值可改。
     if (!hasWorkspaceManifest(entry.rootPath)) await readManifestOrMigrateLegacyAsync(entry.rootPath);
-    await beforeWrite?.(entry.rootPath);
-    // 锁前的字节只用来核对同步基线。视角和内容都从锁内现值合并。
-    const before = kind === "viewports" ? await fs.promises.readFile(workspaceProjectFile(entry.rootPath)) : null;
     const outcome = await withWorkspaceManifestStagedMutation(entry.rootPath, (context) => {
       const existing = context.current;
       if (!existing || existing.id !== projectId) return null;
       const record = change(existing);
       if (record === null) return { written: null, existing };
-      if (before) {
-        const beforeHash = JSON.stringify(JSON.parse(before.toString("utf8"))) === JSON.stringify(context.currentRaw)
-          ? crypto.createHash("sha256").update(before).digest("hex") : null;
+      if (kind === "viewports") {
         const { payload } = withSavedViewports(existing, inputPayload(record));
-        const written = context.replace({ payload });
-        return { written, existing, contentHash: context.manifestContentHash(), beforeHash };
+        return { written: context.replace({ payload }), existing };
       }
       const now = Date.now();
       const payload = inputPayload(record);
@@ -522,37 +570,45 @@ export async function updateWorkspaceProject(
           : (context.currentRaw ?? existing);
         context.replaceBackup(backupCandidate);
       }
-      const saved = context.replace(next);
-      return { written: saved, existing, contentHash: context.manifestContentHash(), beforeHash: null };
-    }, {}, { localizeEmbeddedMedia: kind === "content" });
+      return { written: context.replace(next), existing };
+    }, {}, {
+      localizeEmbeddedMedia: kind === "content",
+      sync: {
+        settingsRoot: deps.settingsRoot, rootPath: entry.rootPath, kind,
+        retained: (key, created) => {
+          const notice = noticeKey(key);
+          if (created) pendingConflictNotices.add(notice);
+          if (pendingConflictNotices.has(notice)) copies.add(key);
+        },
+        // 等清单锁期间可能换了同名目录。锁内核对，先于保全副本、备份、内嵌素材及正本。
+        beforeCommit: async () => {
+          const [root] = await Promise.all([findRegisteredWorkspaceRootAsync(deps.settingsRoot, projectId), checkInstance()]);
+          if (root !== entry.rootPath) throw new Error("project_binding_stale");
+          await beforeWrite?.(entry.rootPath);
+        },
+      },
+    });
     if (!outcome) return null;
     if (!outcome.written) return normalizeWorkspaceProjectRecord({ ...outcome.existing, lastKnownRootPath: entry.rootPath });
-    const { written, contentHash, beforeHash } = outcome;
+    const { written } = outcome;
     const metadataChanged =
       entry.name !== written.name ||
       entry.missing ||
       path.resolve(entry.rootPath) !== entry.rootPath;
     if (metadataChanged) {
-      await bindWorkspaceLocationAsync(deps.settingsRoot, { id: written.id, name: written.name, rootPath: entry.rootPath });
+      await bindWorkspaceLocationAsync(deps.settingsRoot, { id: written.id, name: written.name, rootPath: entry.rootPath }, entry);
     }
     // 刚在锁里核过编号写下的这一份：就地换目录解析的凭据，保存不让下一次「找目录」重读整份项目文件。
     const savedStamp = manifestStamp(entry.rootPath);
     rememberResolvedProjectDir(resolvedProjectDirKey(projectId, deps), entry.rootPath, savedStamp, written);
-    if (kind === "viewports") {
-      if (beforeHash && contentHash) followWorkspaceSyncBaselineAfterOwnWrite(deps.settingsRoot, written.id, {
-        beforeHash, after: { revision: written.revision, contentHash },
-      });
-      return written;
-    }
-    const resolvedHash = contentHash ?? crypto.createHash("sha256").update(await fs.promises.readFile(workspaceProjectFile(entry.rootPath))).digest("hex");
-    await writeWorkspaceSyncBaselineAsync(deps.settingsRoot, written.id, { rootPath: entry.rootPath, revision: written.revision, contentHash: resolvedHash });
-    return written;
+    for (const key of copies) pendingConflictNotices.delete(noticeKey(key));
+    return copies.size ? { ...written, syncConflictIds: [...copies] } : written;
   });
 }
 
 /**
  * 删除一个 workspace 项目（⑭，用户 2026-10-22 拍板：进系统回收站、可以恢复，绝不永久删除）。
- * - native（默认根内的 Nomi 原生项目）→ 整个文件夹交给 `moveToTrash`（electron/projects/projectTrash.ts 的系统回收站），
+ * - native（创建时默认根内的 Nomi 原生项目）→ 整个文件夹交给 `moveToTrash`（electron/projects/projectTrash.ts 的系统回收站），
  *   **成功并核过原路径不在了才解绑登记**；进不了回收站就原样抛出，登记和文件都不动。
  * - folder（用户用「打开文件夹」绑定的外部目录）→ **绝不碰用户的文件**，只解绑库引用，deleted:false。
  * 双重边界防误删用户目录：必须解析出真实目录、source 判 native、且严格位于默认根之下（非根本身）。
@@ -570,8 +626,19 @@ export async function deleteWorkspaceProject(
   const nativeRoot = entry?.source === "native" && entry.nativeRootPath ? path.resolve(entry.nativeRootPath) : null;
   const isNative = Boolean(resolved && nativeRoot && resolved !== nativeRoot && resolved.startsWith(`${nativeRoot}${path.sep}`));
   if (!resolved || !isNative) {
-    removeWorkspaceReference(deps.settingsRoot, projectId); // 外部文件夹 / 解析不出：只解绑，不碰用户内容
+    await removeWorkspaceReference(deps.settingsRoot, projectId, undefined, { observed: entry }); // 外部文件夹 / 解析不出：只解绑，不碰用户内容
     return { id: projectId, deleted: false };
+  }
+  // Capturing recovery evidence yields to other opens and file replacements. Reuse the manifest
+  // identity already checked by resolveWorkspaceProjectDir before handing a path to the OS.
+  const selected = resolvedProjectDirs.get(resolvedProjectDirKey(projectId, deps))?.manifestStamp;
+  const receipt = entry && entry.rootPath === resolved
+    ? await nativeTrashReceipt(deps.settingsRoot, entry, deps.defaultProjectsRoot) : undefined;
+  const live = findRecentWorkspace(deps.settingsRoot, projectId);
+  if (!selected || selected !== manifestStamp(resolved) || !live || live.rootPath !== resolved
+    || live.source !== "native" || live.nativeRootPath !== entry?.nativeRootPath) {
+    throw Object.assign(new Error(`${PROJECT_DELETE_STATE_CHANGED_ERROR_NAME}: project changed before trash; refresh and confirm again`),
+      { name: PROJECT_DELETE_STATE_CHANGED_ERROR_NAME });
   }
   // 别的写者此刻正锁着这个项目（另一个 Nomi 窗口 / 另一台电脑经同步盘）：照常报「正被别处占用」，不删。
   // 这一步只拿来探「别处占用」，所以**只把 WorkspaceManifestLockBusyError 往外抛**：取锁 / 放锁碰到别的错（只读卷、没权限写
@@ -583,7 +650,7 @@ export async function deleteWorkspaceProject(
     if (error instanceof WorkspaceManifestLockBusyError) throw error;
   }
   await moveToTrash(resolved); // 失败就抛：登记不摘、文件不动
-  removeWorkspaceReference(deps.settingsRoot, projectId);
+  await removeWorkspaceReference(deps.settingsRoot, projectId, receipt, { observed: entry, movedToTrash: true });
   return { id: projectId, deleted: true };
 }
 

@@ -177,14 +177,14 @@ describe("discoverLegacyProjectsOnce（列举热路径解耦：一次性发现 g
     resetLegacyDiscoveryGuard();
   });
 
-  it("第一次发现真正扫盘并返回结果，后续同根调用不再扫盘（O(N) fs 读只跑一次）", () => {
+  it("第一次发现真正扫盘并返回结果，后续同根调用不再扫盘（O(N) fs 读只跑一次）", async () => {
     const defaultRoot = makeTempDir();
     writeLegacyProject(path.join(defaultRoot, "Old Project"), { id: "old-project" });
     const readdirSpy = vi.spyOn(fs, "readdirSync");
 
-    const first = discoverLegacyProjectsOnce(defaultRoot);
+    const first = await discoverLegacyProjectsOnce(defaultRoot);
     const firstReaddirCalls = readdirSpy.mock.calls.length;
-    const second = discoverLegacyProjectsOnce(defaultRoot);
+    const second = await discoverLegacyProjectsOnce(defaultRoot);
     const secondReaddirCalls = readdirSpy.mock.calls.length;
 
     expect(first.map((project) => project.id)).toEqual(["old-project"]);
@@ -195,27 +195,27 @@ describe("discoverLegacyProjectsOnce（列举热路径解耦：一次性发现 g
     readdirSpy.mockRestore();
   });
 
-  it("已 suppress（removed-from-library）的项目不会被一次性发现复活", () => {
+  it("已 suppress（removed-from-library）的项目不会被一次性发现复活", async () => {
     const defaultRoot = makeTempDir();
     const projectRoot = path.join(defaultRoot, "Suppressed Project");
     writeLegacyProject(projectRoot, { id: "suppressed-id" });
     // 用户把它从库里移除：写抑制标记，且把它迁成 workspace（顶层 json 仍在）。
     suppressLegacyProjectRediscovery(projectRoot);
 
-    const discovered = discoverLegacyProjectsOnce(defaultRoot);
+    const discovered = await discoverLegacyProjectsOnce(defaultRoot);
 
     expect(discovered.map((project) => project.id)).not.toContain("suppressed-id");
   });
 
-  it("resetLegacyDiscoveryGuard 后允许显式重新发现（首次启动/显式同步）", () => {
+  it("resetLegacyDiscoveryGuard 后允许显式重新发现（首次启动/显式同步）", async () => {
     const defaultRoot = makeTempDir();
     writeLegacyProject(path.join(defaultRoot, "Resync Project"), { id: "resync-id" });
 
-    expect(discoverLegacyProjectsOnce(defaultRoot).map((p) => p.id)).toEqual(["resync-id"]);
+    expect((await discoverLegacyProjectsOnce(defaultRoot)).map((p) => p.id)).toEqual(["resync-id"]);
     // 不重置：同根再调返回空（已发现过）。
-    expect(discoverLegacyProjectsOnce(defaultRoot)).toEqual([]);
+    expect(await discoverLegacyProjectsOnce(defaultRoot)).toEqual([]);
     // 显式重置后：再次真正发现。
     resetLegacyDiscoveryGuard();
-    expect(discoverLegacyProjectsOnce(defaultRoot).map((p) => p.id)).toEqual(["resync-id"]);
+    expect((await discoverLegacyProjectsOnce(defaultRoot)).map((p) => p.id)).toEqual(["resync-id"]);
   });
 });
