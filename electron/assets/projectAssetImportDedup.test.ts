@@ -68,9 +68,14 @@ describe('project upload content identity', () => {
   })
   it('converges concurrent native copies and bytes imports without losing content', async () => {
     const source = path.join(root, 'source.png'); fs.writeFileSync(source, bytes)
-    const pending = [copyAssetFile('one', source, 'native.png', 'image/png', { kind: 'upload' }, null), copyAssetFile('one', source, 'native.png', 'image/png', { kind: 'upload' }, null)]
-    const direct = await write()
-    const copies = await Promise.all(pending) as Asset[]
+    const settled = await Promise.allSettled([
+      write(),
+      copyAssetFile('one', source, 'native.png', 'image/png', { kind: 'upload' }, null),
+      copyAssetFile('one', source, 'native.png', 'image/png', { kind: 'upload' }, null),
+    ])
+    const failed = settled.find((item): item is PromiseRejectedResult => item.status === 'rejected')
+    if (failed) throw failed.reason
+    const [direct, ...copies] = settled.map(item => (item as PromiseFulfilledResult<Asset>).value)
     expect(copies.map(asset => asset.id)).toEqual([direct.id, direct.id])
     expect(fs.readFileSync(copies[0].data.absolutePath)).toEqual(bytes)
     expect(listProjectAssets({ projectId: 'one' }).items).toHaveLength(1)
