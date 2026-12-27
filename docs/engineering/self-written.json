@@ -7150,10 +7150,6 @@
       "reason": "随包片子落成一个真项目：画布卡片与时间轴都用生产的建法"
     },
     {
-      "path": "src/workbench/ai/firstFilm/useSentencesAwaitingModel.tsx",
-      "reason": "没连模型时他按了发送的那几句：留在对话里、回他一段话、连上就替他发出去，对话与花钱语义"
-    },
-    {
       "path": "src/workbench/onboarding/firstFilmWords.ts",
       "reason": "随包片子的字改到哪一步，从时间轴此刻的样子算，不另记进度"
     },
@@ -10106,6 +10102,26 @@
       ],
       "whyNotIntegrated": "领域约束：提示说哪一句要从这条片子此刻的画面、字幕、导出任务和播放位置算出来，跳着做、倒着做、撤销之后都得对；这几样只有本仓的时间轴和导出任务知道。这个 hook 只把它们接到一起，没有新的计时器、队列或步骤机。",
       "revisitWhen": "时间轴或导出任务自己就能回答「存过没有、看完的是哪一版」时，把对应的那条订阅删掉。"
+    },
+    {
+      "id": "sentences-awaiting-model",
+      "capability": "没连模型时他按了发送的那几句：留在对话里、回他一段话，连上模型就替他发出去",
+      "status": "justified",
+      "paths": [
+        "src/workbench/ai/firstFilm/useSentencesAwaitingModel.tsx"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "pi 会话自己的 prompt / followUp：连上以后就走它发；没连模型时 prompt 当场报「没选模型」，那句话留不下来",
+          "source": "node_modules/@earendil-works/pi-coding-agent/dist/core/agent-session.js"
+        },
+        {
+          "name": "本仓收着的草稿（切走时留下的那份）：已接入，留着的话就存在它里面，不另开一份",
+          "source": "src/workbench/ai/projectAgentDraftRecovery.ts"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：回他哪一段话要看这条片子里还有没有他自己就能改的字、要不要拍新画面、这一段约多少钱，只有本仓的时间轴和报价知道。这个 hook 只把草稿、对话和回话接到一起，没有新的队列或计时器。",
+      "revisitWhen": "pi 会话能在没有模型时先收下一句、连上再发时，把留话这一段换成它的。"
     }
   ]
 }

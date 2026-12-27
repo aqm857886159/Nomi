@@ -32,9 +32,9 @@ function PhotosHint({ phone, onPhone, tell }: { phone: boolean; onPhone: () => v
     />
     {trouble ? <>{t(trouble === 'videos-only' ? 'firstFilm.guide.videosOnly' : 'firstFilm.guide.unreadable')}{pick(t('firstFilm.guide.chooseAgain'))}</> : <>
       {t('firstFilm.guide.photos')}
-      {pick(t('firstFilm.guide.choosePhotos'))}
       <FilmHintAction className="text-caption" aria-expanded={phone} onClick={onPhone}>{t('firstFilm.guide.onPhone')}</FilmHintAction>
       <FilmHintAction onClick={() => declineStep('photos')}>{t('firstFilm.guide.notNow')}</FilmHintAction>
+      {pick(t('firstFilm.guide.choosePhotos'))}
     </>}
   </>
 }
@@ -72,8 +72,8 @@ export function FirstFilmHint({ room, editing, tell }: { room: React.RefObject<H
       {hint === 'type' ? t('firstFilm.guide.type') : null}
       {hint === 'line' ? <>
         {t('firstFilm.guide.line')}
-        <FilmHintAction main onClick={() => requestPreviewTextEdit(FIRST_FILM_ENDING.id)}>{t('firstFilm.screen.open')}</FilmHintAction>
         <FilmHintAction onClick={() => declineStep('line')}>{t('firstFilm.guide.notNow')}</FilmHintAction>
+        <FilmHintAction main onClick={() => requestPreviewTextEdit(FIRST_FILM_ENDING.id)}>{t('firstFilm.screen.open')}</FilmHintAction>
       </> : null}
       {hint === 'photos' ? <PhotosHint phone={phone} onPhone={() => setPhoneFor(phone ? null : hint)} tell={tell} /> : null}
       {hint === 'swapped' ? <SwappedHint watch={watch} /> : null}

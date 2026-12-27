@@ -122,8 +122,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
   const recoveredDrafts = useWorkbenchStore(state => state.projectAgentRecoveredDrafts)
   const admitting = useWorkbenchStore(state => Boolean(state.projectAgentAdmissionId))
   const conversation = laneConversationOf(data.snapshot)
-  const project = laneClient.context()
-  const projectUuid = project?.binding.immutableProjectUuid
+  const projectUuid = laneClient.context()?.binding.immutableProjectUuid
   const inConversation = draftsOfConversation(recoveredDrafts, projectUuid, conversation)
   const recovered = inConversation.filter(entry => !isHeldSentence(entry))
   const queue: readonly QueueRowData[] = [...data.queue, ...recovered.map(entry => ({
@@ -134,10 +133,10 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
   const recoveryAction = (index: number, discard: boolean) => {
     const entry = recovered[index - data.queue.length]
     const current = laneClient.conversation()
-    if (!entry || !project || !conversation || !current || current.workspaceId !== data.snapshot.workspaceId
+    if (!entry || !projectUuid || !conversation || !current || current.workspaceId !== data.snapshot.workspaceId
       || current.laneName !== conversation.laneName || current.sessionId !== conversation.sessionId) return
-    if (discard) discardRecoveredAgentDraft(entry.id, project.binding.immutableProjectUuid, conversation)
-    else takeRecoveredAgentDraft(entry.id, project.binding.immutableProjectUuid, conversation)
+    if (discard) discardRecoveredAgentDraft(entry.id, projectUuid, conversation)
+    else takeRecoveredAgentDraft(entry.id, projectUuid, conversation)
   }
   const queueHandlers = {
     onAction: (index: number, action: string) => index < data.queue.length ? actions.queueAction(index, action) : recoveryAction(index, false),

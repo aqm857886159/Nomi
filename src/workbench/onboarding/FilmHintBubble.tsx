@@ -51,14 +51,14 @@ export function FilmHintBubble({ step, anchor, within, side = 'top', children }:
   return within ? bubble : <BodyPortal>{bubble}</BodyPortal>
 }
 
-/** 提示里的一颗按钮。`main`：这一条想让他点的那颗。 */
+/** 提示里的一颗按钮。`main`：这一条想让他点的那颗，放在一排最右。 */
 export function FilmHintAction({ main = false, className, ...button }: React.ComponentProps<typeof WorkbenchButton> & { main?: boolean }): JSX.Element {
   return (
     <WorkbenchButton
       size="sm"
       className={cn('-my-[3px] h-[26px] min-h-0 border-0 text-body-sm leading-5', main
         ? 'rounded-pill bg-nomi-paper px-[11px] font-semibold text-nomi-ink hover:bg-nomi-paper hover:opacity-90'
-        : '-mr-1 bg-transparent px-1 font-normal text-nomi-paper opacity-85 hover:bg-transparent hover:opacity-100', className)}
+        : 'bg-transparent px-1 font-normal text-nomi-paper opacity-85 hover:bg-transparent hover:opacity-100', className)}
       {...button}
     />
   )
