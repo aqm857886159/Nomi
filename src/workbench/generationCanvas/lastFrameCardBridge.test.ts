@@ -50,6 +50,14 @@ describe('返回尾帧 → 旁边落一张图', () => {
     expect(state().nodes[0].status).toBe('success')
   })
 
+  it('没有待落的时候不写画布', () => {
+    state().addNodeResult('video', result('nomi-local://frame'))
+    landPendingLastFrameCards()
+    const settled = state()
+    landPendingLastFrameCards()
+    expect(state()).toBe(settled)
+  })
+
   it('这一栏能存盘再读回', () => {
     state().addNodeResult('video', result('nomi-local://frame'))
     landPendingLastFrameCards()

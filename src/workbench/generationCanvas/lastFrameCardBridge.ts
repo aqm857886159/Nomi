@@ -8,6 +8,10 @@ import { placeFrameCard } from './nodes/extractVideoFrameToNode'
 
 const resultsOf = (node: GenerationCanvasNode): GenerationNodeResult[] => [node.result, ...(node.history ?? [])].filter((entry): entry is GenerationNodeResult => Boolean(entry))
 
+/** 要了、拿到了、还没落卡的那一版结果。 */
+const awaitsCard = (entry: GenerationNodeResult): boolean =>
+  entry.type === 'video' && Boolean(entry.url) && Boolean(entry.lastFrame?.url) && !entry.lastFrame?.cardId
+
 /** 把「这条视频的尾帧已经在哪张卡上」写回同一条视频的每一处记录（当前结果和版本列表）。 */
 function markLanded(node: GenerationCanvasNode, videoUrl: string, cardId: string): void {
   const mark = (entry: GenerationNodeResult): GenerationNodeResult =>
@@ -19,13 +23,15 @@ function markLanded(node: GenerationCanvasNode, videoUrl: string, cardId: string
 }
 
 export function landPendingLastFrameCards(): void {
-  for (const { id } of useGenerationCanvasStore.getState().nodes) {
+  // 任何一张卡动一下都会走到这里（拖动时每帧一次）：先一遍挑出真有待落的，没有就走人。
+  const waiting = useGenerationCanvasStore.getState().nodes.filter((node) => resultsOf(node).some(awaitsCard))
+  for (const { id } of waiting) {
     // 上一张卡的写入会换掉 nodes，逐个重读。
     const node = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === id)
     if (!node) continue
     for (const entry of resultsOf(node)) {
       const url = entry.lastFrame?.url
-      if (entry.type !== 'video' || !entry.url || !url || entry.lastFrame?.cardId) continue
+      if (!awaitsCard(entry) || !entry.url || !url) continue
       const current = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === id)!
       // 同一个视频文件换了个结果号再到（重开项目时的补投）：认已经落过的那一张。
       const landed = resultsOf(current).find((other) => other.url === entry.url && other.lastFrame?.cardId)?.lastFrame?.cardId
