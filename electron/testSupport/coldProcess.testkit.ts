@@ -9,8 +9,8 @@ import path from "node:path";
  * electron：新进程里顶替 electron 的文件（相对 tests/fixtures）；不给就是空的，谁碰谁当场报错。
  */
 export async function bundleColdProcess(fixture: string, options: { electron?: string } = {}): Promise<{ file: string; dispose: () => void }> {
-  const { build } = createRequire(createRequire(import.meta.url).resolve("vite/package.json"))("esbuild");
-  const fixtures = path.resolve(import.meta.dirname, "../../tests/fixtures");
+  const { build } = createRequire(createRequire(__filename).resolve("vite/package.json"))("esbuild");
+  const fixtures = path.resolve(__dirname, "../../tests/fixtures");
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "nomi-cold-process-")));
   const file = path.join(dir, fixture);
   const noElectron = path.join(dir, "electron.cjs");
