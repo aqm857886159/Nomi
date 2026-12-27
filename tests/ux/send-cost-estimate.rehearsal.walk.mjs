@@ -250,7 +250,7 @@ try {
       if (!BASELINE) {
         await expect(pill, 'board:ModelSurfaces/cost.send-pill').toHaveText(approxCredits(locale, fiveUsd), { timeout: stationTimeout() })
         pillShown = await proveProbe(pill, 'send key shows the estimate')
-        await expect(pillGroup.locator('svg').first(), 'board:ModelSurfaces/cost.send-pill').toHaveClass(/tabler-icon-coin/)
+        await expect(pillGroup.locator('svg').first(), 'board:ModelSurfaces/cost.send-pill').toHaveClass(/tabler-icon-coins/)
         await expect(send).toHaveAttribute('data-price-source', /seedance-2\.0-mini/)
       }
       if (perfFile) {
@@ -352,7 +352,7 @@ try {
       const checkRough = async (amount, basisKey, label) => {
         const text = approxCredits(locale, amount)
         await expect(pill, 'board:ModelSurfaces/cost.send-pill').toHaveText(text, { timeout: stationTimeout() })
-        await expect(pillGroup.locator('svg.tabler-icon-coin')).toHaveCount(1)
+        await expect(pillGroup.locator('svg.tabler-icon-coins')).toHaveCount(1)
         const hover = await hoverText()
         assert(hover.text.includes(uiText(locale, basisKey)), hover.text)
         assert(hover.text.includes(text) && hover.text.endsWith(asOfSentence(locale)), hover.text)

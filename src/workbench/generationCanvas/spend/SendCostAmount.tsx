@@ -1,5 +1,5 @@
 import React, { type JSX } from 'react'
-import { IconCoin } from '../../../vendor/tablerIcons'
+import { IconCoins } from '../../../vendor/tablerIcons'
 import { ICON_TIERS } from '../../../design'
 import type { SendCostUnit } from './sendCostUnitStore'
 import { PRICE_TOTALS_JOINER } from './sendCostFormat'
@@ -25,7 +25,7 @@ export const sendCostLabelWidth = (textWidth: number, { parts }: SendCostLabel):
 export function SendCostAmount({ text, unit }: { text: string; unit: SendCostAmountUnit | undefined }): JSX.Element {
   return (
     <>
-      {(unit ?? 'credits') === 'credits' ? <IconCoin size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} aria-hidden /> : null}
+      {(unit ?? 'credits') === 'credits' ? <IconCoins size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} aria-hidden /> : null}
       {text}
     </>
   )
