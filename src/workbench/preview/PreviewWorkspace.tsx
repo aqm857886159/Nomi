@@ -121,6 +121,8 @@ export function PreviewStagePlayer({ timeline, aspectRatio, cornerTaken = false 
   const setTimelinePlayhead = useWorkbenchStore((state) => state.setTimelinePlayhead)
   useWorkbenchStore(buildPreviewStageRenderKey)
   const { timelinePlayheadFrame: stagePlayheadFrame, timelinePlayheadSeekEpoch: seekEpoch } = useWorkbenchStore.getState()
+  // 正裁着一头：看裁到的那一帧，松手回到播放头那一帧。
+  const trimFrame = useWorkbenchStore((state) => state.timelinePlaying ? null : state.timelineTrimFrame)
   const mediaClockRef = React.useRef(createPreviewVideoMediaClockBridge())
   const durationFrame = React.useMemo(() => computeTimelineDuration(timeline), [timeline])
   const onPlaybackTick = React.useCallback((frame: number) => {
@@ -153,7 +155,7 @@ export function PreviewStagePlayer({ timeline, aspectRatio, cornerTaken = false 
     <TimelinePreview
       aspectRatio={aspectRatio}
       fps={timeline.fps}
-      playheadFrame={stagePlayheadFrame}
+      playheadFrame={trimFrame ?? stagePlayheadFrame}
       seekEpoch={seekEpoch}
       mediaClockRef={mediaClockRef}
       timeline={timeline}

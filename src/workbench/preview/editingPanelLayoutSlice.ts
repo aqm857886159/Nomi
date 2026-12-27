@@ -34,7 +34,7 @@ export type EditingPanelLayoutSlice = {
    */
   agentRecallNonce: number
   previewSourceTab: PreviewSourceTab
-  /** 时间轴点名要看哪几种素材（「添加配乐」只列声音）。每次点名都是一份新的：最左边的「素材」据此打开，并重新筛一次。 */
+  /** 时间轴点名要看哪几种素材（「＋ → 声音」只列声音）。每次点名都是一份新的：最左边的「素材」据此打开，并重新筛一次。 */
   previewAssetKinds: readonly AssetKind[] | null
   /** 切 tab；顺带保证片库是展开的——收起时切 tab 等于什么都没发生。 */
   askTimelineAssets: (kinds: readonly AssetKind[] | null) => void

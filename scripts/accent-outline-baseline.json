@@ -31,6 +31,10 @@
     "count": 2,
     "reason": "保留（协调拍板）：AI 计划预览的新增 / 修改色带是颜色编码信息，不是强调描边"
   },
+  "src/workbench/timeline/TimelineNewRow.tsx": {
+    "count": 1,
+    "reason": "保留（样张 2026-12-26 拖出新一行，用户看过录像）：拖着一段时，松手会落的位置用强调色框出来，和那条「松手，放到新的一行」同一件事；松手就没了，不是装饰描边"
+  },
   "src/workbench/generationCanvas/reactFlow/generationCanvasReactFlow.css": {
     "count": 1,
     "reason": "保留：连线握把磁吸悬停 / 激活时的边（用户拍板：连线握把保留强调色）"

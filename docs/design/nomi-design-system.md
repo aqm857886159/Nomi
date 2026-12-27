@@ -1342,6 +1342,8 @@ showUndoToast({ message, onUndo, isUndoable, watchUndoable })
 | 生成方式：图生视频（1 张图当开头）| `IconPhotoVideo` | 同上。没用 `IconPhoto`：它在 §4.2 / §7 已是「场景」分类；图叠胶片说得出「图变成视频」 |
 | 生成方式：首尾帧（开头、结尾各 1 张）| `IconCards` | 同上。前后两张叠着的卡片 = 一头一尾两张图 |
 | 生成方式：全能参考（图 / 视频 / 音频一起参考）| `IconStack2` | 同上。叠层 = 好几样东西一起放进去；和编组 / 图层用的同一个图形，那几处说的也是「一摞东西」，不冲突 |
+| 时间轴：盖在主画面上面的一行 | `IconStackFront` | 时间轴行头。和下面那个是一对：一摞里最前面那张实心。没用 `IconStack2`：它说的是「一摞东西」，说不出在上还是在下 |
+| 时间轴：垫在主画面下面的一行 | `IconStackBack` | 同上，一摞里最后面那张实心 |
 | 图层分离（一张图拆成底图 + 透明图层）| `IconStack2` | 图片节点浮条「改图 ▾」里「图层分离」一项、派生节点生成框的那一格、拆完节点下方的「N 层」状态行（板 `2026-11-26-layer-split`，裁定 C-E8：三处同一个图形）。叠层 = 拆出来的一摞层，和画板图层说的是同一件事。和视频方式菜单「全能参考」同图形：两处一个在图片节点、一个在视频节点，不同时出现在同一个菜单里，读法都是「一摞东西」，不另选 |
 | 让 AI / 系统替你自动选择 | `IconSparkles` | 模型菜单的自动选：`AgentPanelV4ModelPopover` 图片/视频默认首行「自动选 / Auto」，2026-12-13 定，取代与「定位」冲突的 `IconFocus2`；同词义复用见 `StoryboardPlanStrategyPanel`、`CustomCallEditor` |
 | 让 AI 改这段字（选中正文、改写框、改提示词）| `IconPencil` | 写作页选字浮条 `SelectionGeneratePopover`、改写框 `AiRewriteBar`、生成框 `NodePromptOptimizer`。2026-12-26 起代替 16px 的纸人：这么小认不出是它（#387）|

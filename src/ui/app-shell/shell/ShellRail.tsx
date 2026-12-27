@@ -232,7 +232,7 @@ export function ShellRail({ projectId }: { projectId: string | null }): JSX.Elem
   // 切项目 = 收起抽屉（旧探索栏「切项目收起左栏」那一条的新家）。
   React.useEffect(() => { setOpen(null) }, [projectId])
 
-  // 时间轴要素材（「添加配乐」「从素材库添加…」）：打开「素材」，只列它点名的那几种。放在上面两条「收起」之后，换页和点名同时来时以点名为准。
+  // 时间轴要素材（「＋」「从素材库添加…」）：打开「素材」，只列它点名的那几种。放在上面两条「收起」之后，换页和点名同时来时以点名为准。
   // 抽屉一关，点名就作废：下次自己点开，看到的是全部。
   const timelineAssets = useWorkbenchStore((state) => state.previewAssetKinds)
   const askTimelineAssets = useWorkbenchStore((state) => state.askTimelineAssets)

@@ -11,7 +11,7 @@ import { addGenerationNodeToTimelineEnd } from '../timeline/addNodeToTimelineEnd
 import { clipSource } from '../timeline/clipSource'
 import { resolveClipFraming } from '../timeline/clipFraming'
 import { selectViewedAspect } from '../timeline/composition'
-import { resolveActiveClipsAtFrame } from '../timeline/timelineMath'
+import { pictureShownAt } from '../timeline/timelineMath'
 import { timelineSeconds, timelineTimecodePrecise } from '../timeline/timelineTimecode'
 import type { PreviewAspectRatio } from '../workbenchTypes'
 import { selectCanvasShotSourcesFromStore, type CanvasShotSource } from './canvasShotSources'
@@ -140,7 +140,7 @@ function CaptionList(): JSX.Element {
   const { width, height } = previewRatioOf(aspect)
   const rows = React.useMemo(() => [...lines].sort((a, b) => a.startFrame - b.startFrame).map((line) => ({
     line,
-    cover: resolveActiveClipsAtFrame({ ...useWorkbenchStore.getState().timeline, tracks }, line.startFrame).find((clip) => clip.type !== 'audio'),
+    cover: pictureShownAt({ tracks }, line.startFrame),
   })), [lines, tracks])
   if (rows.length === 0) {
     return <DesignEmptyState density="inline" icon={<IconSubtitles size={30} stroke={1.4} className="text-nomi-ink-30" />} title={t('previewSource.captions.emptyTitle')} description={t('previewSource.captions.emptyDescription')} />
