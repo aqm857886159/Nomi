@@ -3,7 +3,6 @@ import type { ProviderKind } from './providerKind'
 import type { VendorAuthType } from '../../electron/shared/catalog/vendorAuth'
 import type { AntigravityConnectionStatus, AntigravityTestRequest } from '../../electron/shared/antigravity'
 import type { AdapterRunStage } from '../../electron/shared/contracts/providerAdapterContract'
-import type { CertificationSubmissionState } from '../../electron/integrationCertification/types'
 export type { AntigravityConnectionStatus } from '../../electron/shared/antigravity'
 
 /** 集成握手 DTO（integrationHandoffList/subscribe 的投影形状；跨凭据/连接/工作流/验证四类目标）。 */
@@ -66,11 +65,6 @@ export type DesktopProviderAdapterRun = {
     reasonCode: 'submission_unknown' | 'submission_reconcile_unavailable' | 'promotion_commit_unknown' | 'certification_start_rolled_back'
     userAction: 'reconcile_or_contact_provider' | 'restart_certification'
   }
-  certificationOperations?: Record<string, {
-    operationKey: string
-    submissionState: CertificationSubmissionState
-    settledResult?: unknown
-  }>
   createdAt: string
   updatedAt: string
 }
