@@ -129,6 +129,15 @@ export function storyboardWritingNow(): StoryboardWriting | null {
   return writing
 }
 
+/** 读它的组件跟着对话一起变。`of` 从这份里挑要的那一点；没在写时一直是 null。 */
+export function useStoryboardWriting(of: (now: StoryboardWriting) => boolean): StoryboardWriting | null {
+  const read = (): StoryboardWriting | null => {
+    const now = storyboardWritingNow()
+    return now && of(now) ? now : null
+  }
+  return React.useSyncExternalStore(laneClient.subscribe, read, read)
+}
+
 export type StoryboardBeingWritten = Readonly<{
   /** 这份还是那份没人动过的起手式：两行空镜让位给正在写的这几行。 */
   starting: boolean
@@ -139,12 +148,8 @@ export type StoryboardBeingWritten = Readonly<{
 
 /** 助手此刻往**这一份**里写的东西；写的不是它、或还不知道是哪份 → null。 */
 export function useStoryboardBeingWritten(design: StoryboardDesign | null): StoryboardBeingWritten | null {
-  const into = (): StoryboardWriting | null => {
-    const now = storyboardWritingNow()
-    if (!design || now?.documentId !== design.documentId) return null
-    return (now.designId ? now.designId === design.id : isUntouchedStarterPlan(design.plan)) ? now : null
-  }
-  const now = React.useSyncExternalStore(laneClient.subscribe, into, into)
+  const now = useStoryboardWriting((write) => write.documentId === design?.documentId
+    && (write.designId ? write.designId === design.id : isUntouchedStarterPlan(design.plan)))
   return React.useMemo(() => {
     if (!design || !now) return null
     const { shots, anchors } = stillBeingWritten(now, design.plan)

@@ -33,7 +33,7 @@ import { flowItemNotices } from './useDirectorPatchNotices'
 import { useStore } from 'zustand'
 import { GenerationReceiptPointers } from '../pointer/GenerationReceiptPointers'
 import { createSpendOfferRowsStore, SpendOfferRowsContext } from './spendCardOfferRows'
-import { StoryboardPointer } from '../pointer/StoryboardPointer'
+import { StoryboardFirstWritePointer, StoryboardPointer } from '../pointer/StoryboardPointer'
 import { flowWithReceipts } from '../pointer/generationReceiptFacts'
 import { V4EmptyState } from './AgentPanelV4Empty'
 import { IconHistory, IconLayoutSidebarRightCollapse, IconX } from './AgentPanelV4Icons'
@@ -577,6 +577,7 @@ export function AgentPanelV4Panel({
                   </React.Fragment>
                 )
               })}
+              <StoryboardFirstWritePointer />
               {flowTail}
             </div>
           </div>

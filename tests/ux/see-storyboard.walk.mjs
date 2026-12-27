@@ -114,6 +114,14 @@ function expectDraft({ label, held = false, pace = PACE }) {
   }
 }
 
+/** 写到一半：聊天里已经占着那一行，说写到第几镜，点不动；写完原地换成指到它的那一条。 */
+async function expectWritingRow(panel, label) {
+  const row = win.locator(`${panel} ${POINTER}`)
+  await expect(row, `${label}：聊天里正好一条`).toHaveCount(1)
+  await expect(row, `${label}：说写到第几镜`).toContainText(/正在写第 \d 镜/)
+  await expect(row.locator('button'), `${label}：还没写完，点不动`).toHaveAttribute('aria-disabled', 'true')
+}
+
 const promptText = (index) => win.locator(`${ROW(index)} [data-storyboard-prompt-block="true"]`).innerText()
 async function expectThreeRows(prompts, label) {
   await expect(win.locator(`${EDITOR} [data-storyboard-row]`), `${label}：左边正好三行`).toHaveCount(3)
@@ -137,6 +145,10 @@ try {
   await sendCreation(win, '给我做一条 15 秒的护手霜短片，三个镜头')
   await expect(win.locator(`${EDITOR} [data-storyboard-writing="true"]`), '还在写，左边已经是分镜表').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
   await expect(win.locator(`${EDITOR} [data-storyboard-writing-rows] [data-storyboard-row-placeholder]`), '写到第二镜').toHaveCount(2, { timeout: DEFAULT_TIMEOUT_MS })
+  await expectWritingRow(STORYBOARD_PANEL, '正在写')
+  for (const [selector, what] of [['[data-storyboard-play-all]', '顺播'], ['[data-place-storyboard]', '放入画布'], ['[data-storyboard-batch]', '生成剩余']]) {
+    await expect(win.locator(`${EDITOR} ${selector}`), `还没有写成的镜头，「${what}」点不动`).toBeDisabled()
+  }
   await walk.snap('1-正在写第二镜')
   const receipt = await blank.settled(STORYBOARD_PANEL)
   await expectThreeRows(PROMPTS, '写完')
@@ -144,7 +156,10 @@ try {
   walk.report.blank = grew
   const counts = grew.map((item) => item.growing).filter((count, at, all) => count > 0 && count !== all[at - 1])
   expect(counts, '一镜一镜长出来，不是写完了一起冒出来').toEqual([1, 2, 3])
-  expect(new Set(grew.map((item) => item.editor).filter(Boolean)).size, '写完还是那一份，中途没换').toBe(1)
+  // 起手式落下来换成带方案号的那份，所以号会变一次；他看着的是同一张表，一次也没合上过。
+  const opened = grew.map((item) => item.editor).slice(grew.findIndex((item) => item.editor))
+  expect(opened, '打开以后一次也没合上').not.toContain(null)
+  expect(opened.at(-1), '最后看着的就是存盘里那一份').toBe((await designs())[0].id)
   expect(receipt, '回执告诉助手：他正看着这份，别再念').toContain('open in front of the user')
   await expect(win.locator(`${STORYBOARD_PANEL} ${POINTER}`), '聊天里一条指向').toHaveCount(1)
   // 约价：助手读到的，和那一行「生成」上印的是同一个数。
@@ -196,6 +211,7 @@ try {
   busy.write()
   const extra = '助手在旁边写，我也没停。'
   for (const letter of extra) { await win.keyboard.insertText(letter); await win.waitForTimeout(250) }
+  await expectWritingRow(CREATION_PANEL, '他在写字')
   await walk.snap('2-他在写字-助手也在写')
   await busy.settled(CREATION_PANEL)
   expect(await place(), '字接着写进第十二段，光标、滚动都在原处')

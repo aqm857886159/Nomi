@@ -238,6 +238,10 @@ function waitingStarter(state: WorkbenchState, documentId: string): StoryboardDe
   return waiting.find(design => design.id === state.activeStoryboardId) ?? waiting[0]
 }
 
+/** 这篇原稿里已经有写过的方案：助手这次可能接着写它、也可能另写一份，落下来以前不猜是哪份。 */
+export const hasWrittenStoryboard = (state: Pick<WorkbenchState, 'storyboardDesignsByDocumentId'>, documentId: string): boolean =>
+  (state.storyboardDesignsByDocumentId[documentId] ?? []).some((design) => !isUntouchedStarterPlan(design.plan))
+
 /** 交来的一份没说画幅时用哪个：他在等着的起手式上选过就跟他选的，否则跟项目预览。 */
 export function defaultAspectOfWrittenPlan(state: WorkbenchState, documentId: string): string {
   const chosen = waitingStarter(state, documentId)?.plan.aspectRatio
@@ -277,8 +281,7 @@ export const createWorkbenchDocumentSlice = (
     if (state.storyboardFollow?.turnId === turnId) return
     const free = leftSideIsFree(state, documentId, askedAt)
     set({ storyboardFollow: { turnId, waiting: free, ...(askedAt === undefined ? {} : { askedAt }) } })
-    // 有写过的方案时，这次可能是接着写它、也可能另写一份，等落下来再打开，不猜。
-    if (!free || (state.storyboardDesignsByDocumentId[documentId] ?? []).some((design) => !isUntouchedStarterPlan(design.plan))) return
+    if (!free || hasWrittenStoryboard(state, documentId)) return
     const paper = waitingStarter(state, documentId) ?? get().addStoryboardDesign({ initiator: 'user', documentId })
     if (paper) set((current) => followAssistant(current, documentId, paper.id))
   },

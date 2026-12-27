@@ -76,7 +76,7 @@ export function PointerRow({
     <button
       {...button}
       type="button"
-      aria-disabled={gone ? true : undefined}
+      aria-disabled={gone ? true : button['aria-disabled']}
       className={cn(
         'flex min-h-10 w-full min-w-0 items-center gap-2 rounded-nomi border border-nomi-line bg-nomi-paper py-1 pl-1 pr-2 text-left text-caption transition-colors',
         lit && LIT,

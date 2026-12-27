@@ -83,10 +83,12 @@ const EMPTY_STRATEGY_PLAN: StoryboardPlan = { title: '', anchors: [], shots: [] 
 export default function StoryboardPlanEditor({ projectId }: { projectId?: string | null }): JSX.Element | null {
   const { t } = useTranslation()
   const activeDesign = useWorkbenchStore(selectActiveStoryboardDesign)
-  const plan = activeDesign?.plan ?? null
+  const writing = useStoryboardBeingWritten(activeDesign)
+  const saved = activeDesign?.plan ?? null
+  // 助手往起手式里写头几镜时，那两行空镜让位：这一刻它就是一份还没有镜头的方案，顺播、放入画布、生成都没有东西可动。
+  const plan = React.useMemo(() => (saved && writing?.starting ? { ...saved, shots: [] } : saved), [saved, writing?.starting])
   const designId = activeDesign?.id ?? ''
   const designDocumentId = activeDesign?.documentId ?? ''
-  const writing = useStoryboardBeingWritten(activeDesign)
   // 整个编辑器唯一的写口：只收「怎么改」，落在此刻存着的那份上。`plan` 是画面用的，不拿它算要写回去的内容。
   const editPlan = React.useCallback<EditStoryboardPlan>(
     (edit) => useWorkbenchStore.getState().editStoryboardPlan({ documentId: designDocumentId, designId }, edit)?.plan ?? null,
@@ -479,7 +481,7 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
 
         <section>
           <div className="flex flex-wrap items-center gap-2 mb-2">
-            <div className="text-body-sm font-medium text-nomi-ink-80">{t('storyboardEditor.storyboardHeading', { count: filterAnchorId ? visibleRows.length : (writing?.starting ? 0 : plan.shots.length) + (writing?.shots.length ?? 0) })}</div>
+            <div className="text-body-sm font-medium text-nomi-ink-80">{t('storyboardEditor.storyboardHeading', { count: filterAnchorId ? visibleRows.length : plan.shots.length + (writing?.shots.length ?? 0) })}</div>
             <button
               type="button"
               onClick={() => onStartPlayback(rows)}
@@ -513,7 +515,7 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
           })() : null}
           {filterAnchorId && visibleRows.length === 0 ? <div className="mb-2 text-caption text-nomi-ink-40">{t('storyboardEditor.filter.empty')}</div> : null}
           <div className="flex flex-col gap-2">
-            {writing && (writing.starting || plan.shots.length === 0) ? null : <StoryboardShotTable
+            {writing && plan.shots.length === 0 ? null : <StoryboardShotTable
               plan={plan}
               appendRevealRef={appendRevealRef}
               reservedShotIds={reservedShotIds}
