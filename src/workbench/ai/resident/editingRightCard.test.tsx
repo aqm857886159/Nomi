@@ -116,6 +116,41 @@ describe('剪辑页右边那张卡', () => {
     expect(undone).toHaveBeenCalledWith('call-1')
   })
 
+  it('聊天里点撤销转到剪辑属性，手改提示跟着同一张回执，能撤以后收起', async () => {
+    const hint = '先退掉你那一步'
+    const stale = FLOW.map(item => item.kind === 'tool' ? { ...item, receipt: { ...item.receipt, undoHint: hint } } : item)
+    await draw(stale)
+    mode = 'idle'
+    surface = 'generation'
+    await draw(stale)
+    expect(one('[data-v4-receipt-undo-hint]')).toBeNull()
+    const undo = [...document.querySelectorAll<HTMLButtonElement>('[data-v4-block="tool"] button')].find(button => button.textContent?.trim() === '撤销')!
+    await act(async () => undo.click())
+    expect(undone).toHaveBeenCalledExactlyOnceWith('call-1')
+
+    surface = 'preview'
+    await select('b')
+    await draw(stale)
+    expect(covered(firstLine())).toBe(true)
+    expect(said()).toContain(hint)
+    await draw(FLOW)
+    expect(one('[data-v4-receipt-undo-hint]')).toBeNull()
+    await draw(stale)
+    expect(said()).not.toContain(hint)
+
+    await act(async () => one('[data-v4-changes-undo]')!.click())
+    expect(said()).toContain(hint)
+    await select()
+    const chatHint = () => one('[data-v4-receipt-undo-hint]')!
+    expect(chatHint().textContent).toBe(hint)
+    expect(covered(chatHint())).toBe(false)
+    // 真回执还带可展开的明细，换了展示方式也只出现同一句。
+    await draw(stale.map(item => item.kind === 'tool' ? { ...item, receipt: { ...item.receipt, output: '- 收紧 1 秒', expanded: true } } : item))
+    expect(chatHint().textContent).toBe(hint)
+    expect(covered(chatHint())).toBe(false)
+    expect(undone).toHaveBeenCalledTimes(2)
+  })
+
   it('光标在输入块里去点它上面的按钮：按下时不抢光标，第二行不收，按钮不会从手底下挪走', async () => {
     queue = [{ title: '片尾慢一点', status: 'queued', actions: [i18n.t('agentPanelV4.queueDelete')] }]
     await select('a')

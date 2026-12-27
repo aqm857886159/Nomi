@@ -330,8 +330,8 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
           // padding-box 仍有几层像素，标尺就从下边缘露出半行被切掉的刻度字。
           // 底部留白由外层 section 的 pb 负责，不必在滚动容器里再留一次。
           'overflow-x-auto overflow-y-auto',
-          'scrollbar-thin scrollbar-color-transparent',
-          'hover:scrollbar-color-[color-mix(in_srgb,var(--nomi-ink)_22%,transparent)]',
+          // 轨道高度按全局 6px 滚动条预留。两项都设为 auto，避免 Chromium 用系统 thin 覆盖它、裁掉末行。
+          '[scrollbar-width:auto] [scrollbar-color:auto]',
         )}
         ref={tracksRef}
         onContextMenu={handleContextMenu}

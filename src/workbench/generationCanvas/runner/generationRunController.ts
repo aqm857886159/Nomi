@@ -35,7 +35,7 @@ import { createRunOwnOutcomes, nextRunStartedAt, queuedRunProgress } from './run
 import { deliverRunOutcome, captureApprovedGenerationInputs, isRunTargetLoaded, readRunGraph, whenRunTargetLoaded, type ReadApproval, type RunGraph, type RunProjectTarget } from './runProjectDelivery'
 import { readTaskSettlementErrorMeta } from './catalogTaskResultParse'
 import { isRecoverableTimeoutError } from './recoverableTimeout'
-import { hasRecoveryCard, recoveryTaskId, retrievalRecoverableMessage } from './retrievalRecovery'
+import { hasRecoveryCard, recoveryTaskId, retrievalRecoverableMessage, shouldSuggestRetrieval } from './retrievalRecovery'
 import { describeOpaqueFailure } from '../../observability/opaqueFailure'
 import { recordNodeModelFailure, recordNodeModelSuccess } from './nodeModelHealth'
 import {
@@ -581,7 +581,7 @@ export async function confirmAndRunNode(nodeId: string, opts: SingleNodeRunOptio
         if (!isProjectExecutionContextCurrent(project)) return 'unavailable'
         secondSampleFinal = { resolution: final.resolution, ...(price ? { credits: price } : {}) }
       }
-      const confirmed = await confirmGenerationResend({ resultUnknown: decision.resultUnknown, unretrieved: decision.unretrieved, kind: current ? spendCostKind(current.kind) : 'image', secondSampleFinal })
+      const confirmed = await confirmGenerationResend({ resultUnknown: decision.resultUnknown, unretrieved: shouldSuggestRetrieval(current, decision), kind: current ? spendCostKind(current.kind) : 'image', secondSampleFinal })
       if (!isProjectExecutionContextCurrent(project)) return 'unavailable'
       if (!confirmed) return 'declined'
       try {
