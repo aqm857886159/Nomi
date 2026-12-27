@@ -119,14 +119,14 @@ describe('AgentPanelV4Panel synchronous bottom follow', () => {
     })
     const draft = { id: 'fixed', subscribe: () => () => {}, getSnapshot: () => '', write: () => {} }
     renderer.render(
-      <AgentPanelV4Panel flow={[message('m1', 'line 1')]} context={{}} slotHandlers={slotHandlers} composer={{ draft, onSubmit: vi.fn() }} />,
+      <AgentPanelV4Panel flow={[message('m1', 'line 1')]} slotHandlers={slotHandlers} composer={{ draft, onSubmit: vi.fn() }} />,
     )
 
     // Simulate streaming text increasing target scrollTop by 96px (>70px) before stick-to-bottom's rAF fires
     stickMock.state.calculatedTargetScrollTop = 196
     stickMock.scrollEl.scrollHeight = 596
     renderer.render(
-      <AgentPanelV4Panel flow={[message('m1', 'line 1\nline 2\nline 3')]} context={{}} slotHandlers={slotHandlers} composer={{ draft, onSubmit: vi.fn() }} />,
+      <AgentPanelV4Panel flow={[message('m1', 'line 1\nline 2\nline 3')]} slotHandlers={slotHandlers} composer={{ draft, onSubmit: vi.fn() }} />,
     )
     expect(stickMock.scrollEl.scrollTop).toBe(196)
 
@@ -151,7 +151,7 @@ describe('AgentPanelV4Panel synchronous bottom follow', () => {
     })
     const draft = { id: 'fixed', subscribe: () => () => {}, getSnapshot: () => '', write: () => {} }
     renderer.render(
-      <AgentPanelV4Panel flow={[message('m1', 'initial')]} context={{}} slotHandlers={slotHandlers} composer={{ draft, onSubmit: vi.fn() }} />,
+      <AgentPanelV4Panel flow={[message('m1', 'initial')]} slotHandlers={slotHandlers} composer={{ draft, onSubmit: vi.fn() }} />,
     )
 
     // User scrolls up before state.isAtBottom updates
@@ -161,7 +161,7 @@ describe('AgentPanelV4Panel synchronous bottom follow', () => {
     stickMock.state.calculatedTargetScrollTop = 220
 
     renderer.render(
-      <AgentPanelV4Panel flow={[message('m1', 'initial + more streaming')]} context={{}} slotHandlers={slotHandlers} composer={{ draft, onSubmit: vi.fn() }} />,
+      <AgentPanelV4Panel flow={[message('m1', 'initial + more streaming')]} slotHandlers={slotHandlers} composer={{ draft, onSubmit: vi.fn() }} />,
     )
     expect(stickMock.scrollEl.scrollTop).toBe(40)
   })
@@ -182,7 +182,7 @@ describe('AgentPanelV4Panel synchronous bottom follow', () => {
       stickMock.state.calculatedTargetScrollTop = 180
       stickMock.scrollEl.scrollHeight = 580
       renderer.render(
-        <AgentPanelV4Panel flow={[message('m1', 'line 1')]} context={{}} slotHandlers={slotHandlers} composer={{ draft, onSubmit: vi.fn() }} />,
+        <AgentPanelV4Panel flow={[message('m1', 'line 1')]} slotHandlers={slotHandlers} composer={{ draft, onSubmit: vi.fn() }} />,
       )
       expect(stickMock.scrollEl.scrollTop).toBe(180)
     } finally {

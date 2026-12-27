@@ -16,6 +16,7 @@ import type {
   SessionEntry,
   SessionManager as PiSessionManager,
   SessionContext as PiSessionContext,
+  SessionProjection,
 } from '@earendil-works/pi-coding-agent';
 import type {
   LaneBranchQuery,
@@ -88,9 +89,11 @@ function readOldInputsAsCustomMessages(manager: PiSessionManager): void {
   }
 }
 
-function loadSessionManagerModule(): Promise<Pick<
-  typeof import('@earendil-works/pi-coding-agent'), 'SessionManager' | 'parseSessionEntries'
->> {
+type PiSessionModule = Pick<
+  typeof import('@earendil-works/pi-coding-agent'), 'SessionManager' | 'parseSessionEntries' | 'buildSessionProjection'
+>;
+
+function loadSessionManagerModule(): Promise<PiSessionModule> {
   // 冷开历史只加载会话模块。公开类型由包入口提供，运行时仍避开整包入口。
   return import(new URL('./core/session-manager.js', import.meta.resolve('@earendil-works/pi-coding-agent')).href);
 }
@@ -352,6 +355,8 @@ export interface LaneSession {
   getTipId(): string | null;
   getStats(): LaneSnapshot['stats'];
   buildSessionContext(): PiSessionContext;
+  /** 发给模型的那份对话，每条带着它在对话文件里的出处。给了 `atId` 就是停在那一条时的样子。 */
+  projection(atId?: string | null): SessionProjection;
   branchTo(parentId: string | null): void;
   appendMessage(message: AgentMessage): Promise<string>;
   appendCustomEntry(customType: string, data?: JsonValue): Promise<string>;
@@ -366,10 +371,14 @@ export interface LaneSession {
   appendContextEdit(targetId: string, replacement: { content: Array<{ type: 'text'; text: string }> } | null): Promise<string>;
   appendModelChange(provider: string, modelId: string): Promise<string>;
   appendThinkingLevelChange(thinkingLevel: string): Promise<string>;
+  /** 记一笔不属于任何一条回复的花费（后台写要点）。只进「已花」，不进发给模型的内容。 */
+  appendUsage(kind: string, model: Readonly<{ provider: string; id: string }>, usage: Usage): Promise<string>;
   close(): Promise<void>;
 }
 
-function createLaneSessionAdapter(manager: PiSessionManager, metadata: LaneSessionMetadata, onClose: () => void): LaneSession {
+function createLaneSessionAdapter(
+  manager: PiSessionManager, metadata: LaneSessionMetadata, buildSessionProjection: PiSessionModule['buildSessionProjection'], onClose: () => void,
+): LaneSession {
   let closed = false;
   const assertOpen = () => {
     if (closed) throw new Error('Closed');
@@ -484,6 +493,7 @@ function createLaneSessionAdapter(manager: PiSessionManager, metadata: LaneSessi
       return { messageCount, usage };
     },
     buildSessionContext: () => manager.buildSessionContext(),
+    projection: (atId) => (atId === undefined ? manager.buildSessionProjection() : buildSessionProjection(manager.getEntries(), atId)),
     branchTo: (parentId) => {
       assertOpen();
       if (manager.isPersisted()) {
@@ -529,6 +539,12 @@ function createLaneSessionAdapter(manager: PiSessionManager, metadata: LaneSessi
     appendThinkingLevelChange: async (thinkingLevel) => {
       assertOpen();
       const id = manager.appendThinkingLevelChange(thinkingLevel);
+      await harden();
+      return id;
+    },
+    appendUsage: async (kind, model, usage) => {
+      assertOpen();
+      const { id } = manager.appendUsage(kind, model.provider, model.id, usage);
       await harden();
       return id;
     },
@@ -624,9 +640,10 @@ async function openReadonlyV4InMemory(
 function openSessionHandle(
   manager: PiSessionManager,
   metadata: LaneSessionMetadata,
+  { buildSessionProjection }: PiSessionModule,
   releaseOwner: () => void,
 ): LaneSessionOpen {
-  const session = createLaneSessionAdapter(manager, metadata, releaseOwner);
+  const session = createLaneSessionAdapter(manager, metadata, buildSessionProjection, releaseOwner);
   return {
     session,
     sessionId: metadata.id,
@@ -648,17 +665,17 @@ async function openExistingMetadata(
     openSessionPaths.delete(metadata.path);
   };
   try {
-    const { SessionManager, parseSessionEntries } = await loadSessionManagerModule();
+    const module = await loadSessionManagerModule();
     let manager: PiSessionManager | undefined;
     if (readOnly) {
-      manager = await openReadonlyV4InMemory(metadata, laneName, { SessionManager, parseSessionEntries });
+      manager = await openReadonlyV4InMemory(metadata, laneName, module);
     } else {
       await upgradeV4SessionFileIfNeeded(metadata.path, laneName);
     }
-    manager ??= SessionManager.open(metadata.path, join(metadata.path, '..'), metadata.cwd);
+    manager ??= module.SessionManager.open(metadata.path, join(metadata.path, '..'), metadata.cwd);
     readOldInputsAsCustomMessages(manager);
     restorePersistedLeaf(manager);
-    const opened = openSessionHandle(manager, metadata, releaseOwner);
+    const opened = openSessionHandle(manager, metadata, module, releaseOwner);
     transferred = true;
     return opened;
   } finally {
@@ -672,8 +689,8 @@ async function createNewSession(projectDir: string, laneName: string, explicitId
   const cwd = laneSessionCwd(laneName);
   await ensureLaneSessionsRoot(root);
   await ensureLaneSessionsRoot(dir);
-  const { SessionManager } = await loadSessionManagerModule();
-  const manager = SessionManager.create(cwd, dir, explicitId ? { id: explicitId } : undefined);
+  const module = await loadSessionManagerModule();
+  const manager = module.SessionManager.create(cwd, dir, explicitId ? { id: explicitId } : undefined);
   const rawFile = manager.getSessionFile();
   if (!rawFile) throw new Error('agent_lane_execute_failed');
   const filePath = resolve(rawFile);
@@ -705,7 +722,7 @@ async function createNewSession(projectDir: string, laneName: string, explicitId
       createdAt: toTimestampMs(header.timestamp),
       modifiedAt: Math.trunc(info.mtimeMs),
     };
-    const opened = openSessionHandle(manager, metadata, releaseOwner);
+    const opened = openSessionHandle(manager, metadata, module, releaseOwner);
     transferred = true;
     return opened;
   } finally {
@@ -715,8 +732,8 @@ async function createNewSession(projectDir: string, laneName: string, explicitId
 
 async function createInMemorySession(laneName: string, explicitId?: string): Promise<LaneSessionOpen> {
   const cwd = laneSessionCwd(laneName);
-  const { SessionManager } = await loadSessionManagerModule();
-  const manager = SessionManager.inMemory(cwd, explicitId ? { id: explicitId } : undefined);
+  const module = await loadSessionManagerModule();
+  const manager = module.SessionManager.inMemory(cwd, explicitId ? { id: explicitId } : undefined);
   const header = manager.getHeader();
   const timestamp = header ? toTimestampMs(header.timestamp) : Date.now();
   const metadata: LaneSessionMetadata = {
@@ -726,7 +743,7 @@ async function createInMemorySession(laneName: string, explicitId?: string): Pro
     createdAt: timestamp,
     modifiedAt: timestamp,
   };
-  return openSessionHandle(manager, metadata, () => undefined);
+  return openSessionHandle(manager, metadata, module, () => undefined);
 }
 
 export async function openLaneSession(

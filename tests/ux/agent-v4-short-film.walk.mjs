@@ -158,9 +158,10 @@ try {
   await waitForV4TurnIdle(win, { panel: CREATION_PANEL, settledBy: panel.locator(ASSISTANT_MESSAGE).first() })
   await expect(panel.locator(USER_BUBBLE).first()).toContainText('20 秒')
   await expect(panel.locator(ASSISTANT_MESSAGE).first()).toContainText('推开咖啡馆的门')
-  // 回合结算后环上必须是**量出来的**数。夹具目录没写 contextWindow，所以仍然是「—」——
-  // 这正是「缺字段就不渲染」那条纪律的真机断言：有 token 数不等于知道分母。
-  await expect(panel.locator(CONTEXT_RING)).toContainText('—')
+  // 聊过一轮就写用了多少。夹具目录没写这个模型能装多少，所以没有百分比、也不画圈——
+  // 这正是「缺字段就不渲染」那条纪律的真机断言：知道用了多少不等于知道能装多少。
+  await expect(panel.locator(CONTEXT_RING)).toContainText(/\d/)
+  await expect(panel.locator(CONTEXT_RING)).not.toHaveAttribute('data-context-percent', /./)
   await walk.snap('02-script-written')
 
   const doc = win.locator(DOCUMENT)

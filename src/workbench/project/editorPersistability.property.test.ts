@@ -32,6 +32,8 @@ const EDIT_REGISTRY: Record<string, Transform> = {
 const SCOPE_REGISTRY: Record<string, Transform> = {
   setPlanDefaultAspect: (p, a) => scope.setPlanDefaultAspect(p, a.aspect),
   setShotAspectOverride: (p, a) => scope.setShotAspectOverride(p, pos(p, a), a.aspect || null),
+  withDefaultStoryboardAspect: (p, a) => scope.withDefaultStoryboardAspect(p, a.aspect),
+  adoptSharedShotAspect: p => scope.adoptSharedShotAspect(p),
 }
 
 const READ_ONLY_EDITS = ['planModelSelection', 'defaultCarrierForKind', 'makeAnchorId', 'sceneGroupsOf', 'totalDurationSec', 'validatePlan', 'shotTypeOf', 'shotKindPatch', 'shotPositionOf']

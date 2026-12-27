@@ -7,7 +7,7 @@
 | | 内容 |
 |---|---|
 | 新增 | 用户消息上的附件签在发出后与重开项目后都在（`projectLaneSnapshot` 带上消息自己的附件 claim，主进程现查文件名）；Agent 被告知用户的「图片默认 / 视频默认」，偏离时收到事实并要说清；Agent 新建分镜后回话告诉用户去哪点开；用户点「拆成镜头」发起的方案照常打开 |
-| 改变 | Agent 自己决定新建的分镜方案不再替用户打开（含 `propose_storyboard_plan` 之后不再强制切回创作页）；用户亲手点「拆成镜头」发起的方案仍然打开 |
+| 改变 | Agent 自己决定新建的分镜方案不再替用户打开（含 `propose_storyboard_plan` 之后不再强制切回创作页）；用户亲手点「拆成镜头」发起的方案仍然打开。**2026-12-27 换掉前半句**：左边空着就打开、边写边长，他在用左边时一格不动，见 `docs/engineering/direction-checks/2026-12-27-see-storyboard.md` |
 | 去掉 | 无 |
 
 ## 三个概念的唯一主人
@@ -18,7 +18,7 @@
 | 用户按任务声明的默认模型 | `electron/capabilityCore/generationDefaultModelResolver.ts` `createGenerationDefaultModelResolver` | `generation.declared-default-model`（渲染层两处匹配登记为 pending 迁移） |
 | 新建的分镜方案要不要替用户打开（谁发起的） | `src/workbench/workbenchDocumentSlice.ts` `activationAfterCreate` | `workbench.storyboard-activation` |
 
-「谁发起的」是显式输入：`addStoryboardDesign` / `setStoryboardPlan` 的新建分支必填；Agent 工具落地时由用户那句话的目标（`storyboardTarget.openResult`，只有「拆成镜头」按钮会带）决定，工具内部不猜。
+「谁发起的」是显式输入：`addStoryboardDesign` / `setStoryboardPlan` 的新建分支必填；Agent 工具落地时一律是 `agent`，他点「拆成镜头」那一刻的文稿版本跟着这句话走（`storyboardAskOf`），由 `followAssistant` 判左边空不空，工具内部不猜（2026-12-27）。
 
 ## 先查别人
 

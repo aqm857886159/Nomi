@@ -17,19 +17,21 @@ import {
   IconCopy, IconCheck, IconExternalLink,
   IconAlertTriangle,
 } from '@tabler/icons-react'
-import { MCP_ONBOARDING_CLIENTS, type McpOnboardingClient } from '../../../electron/shared/mcpConnectionContract'
+import { MCP_ONBOARDING_CLIENTS, type McpOnboardingClient, type McpTarget, type McpTargetConflict } from '../../../electron/shared/mcpConnectionContract'
 import { cn } from '../../utils/cn'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { FoldableModelCard } from './FoldableModelCard'
-import { DesignButton, DesignSegmentedControl, DesignSwitch, ICON_TIERS } from '../../design'
+import { DesignButton, DesignSegmentedControl, DesignSwitch, IconActionButton, ICON_TIERS } from '../../design'
 import { getAssistantBrandIcon } from '../../config/assistantIcons'
 import { AssistantBrandLogo } from '../../workbench/settings/SettingsPrimitives'
-import type { McpConfigState, McpInfo, McpMigrationResult, McpMigrationState, McpVerifyReason, McpWriteRefusal } from '../../desktop/mcpBridgeTypes'
+import type { McpInfo, McpMigrationResult, McpMigrationState, McpVerifyReason, McpWriteRefusal } from '../../desktop/mcpBridgeTypes'
 import {
   ASSISTANT_CLIENT_LABEL,
   ASSISTANT_CLIENT_ORDER,
   resolveAssistantBrokenAction,
-  resolveAssistantConnection,
+  resolveAssistantClient,
+  showAssistantClient,
+  STALE_CONFIG_I18N,
   type AssistantClientKey,
   type AssistantDot,
   type AssistantVerifyPhase,
@@ -42,7 +44,7 @@ import { mergeRetryResults, retryTargets } from './mcpMigrationFailureKeys'
 
 const GUIDE_URL = 'https://github.com/aqm857886159/Nomi/blob/main/docs/guide/capability-core-cli-mcp.md'
 type ClientKey = AssistantClientKey
-type CopyTarget = 'client' | 'generic' | McpOnboardingClient
+type CopyTarget = 'client' | 'generic' | 'codex-project' | 'check' | McpOnboardingClient
 // 名字与顺序的 owner 在 assistantActivationState（模型页那张「用 AI 帮我接入」卡念的是同一份）。
 const CLIENT_LABEL = ASSISTANT_CLIENT_LABEL
 const CLIENT_ORDER = ASSISTANT_CLIENT_ORDER
@@ -73,17 +75,6 @@ const REASON_I18N: Partial<Record<McpVerifyReason, string>> = {
   'handshake-failed': 'handshakeFailed',
   'client-auth-missing': 'clientAuthMissing',
   'http-not-listening': 'httpNotListening',
-}
-
-/**
- * Nomi 自己写过、如今已过时的四种配置形状：读回配置就能判死，不必 spawn 去问；直接按形状说人话 + 给「升级接入」。
- * 有效的另一份 Nomi 单独显示归属，不当作失效，也不自动启动它。
- */
-const STALE_CONFIG_I18N: Partial<Record<McpConfigState, string>> = {
-  'legacy-launcher': 'legacyLauncher',
-  'stale-development': 'staleDevelopment',
-  'auth-stale': 'authStale',
-  'launcher-broken': 'launcherBroken',
 }
 
 const REFUSAL_I18N: Record<McpWriteRefusal, string> = {
@@ -139,17 +130,25 @@ export function ConnectAssistantCard({
   // 「测试连接」是用户主动点的那一次验证：自动验证（打开面板、接入后复验）不在框里报「刚刚测试过」。
   const manualTest = React.useRef(false)
   const [testState, setTestState] = React.useState<AssistantTestState>('idle')
-  const [confirmingRevoke, setConfirmingRevoke] = React.useState(false)
+  const [revoke, setRevoke] = React.useState<McpTarget | null>(null)
+  const readOnly = !info?.clients[target]?.appInstalled || info?.clients[target]?.entryNotOwned === true
+  const selectedRevision = readOnly ? undefined : info?.clients[target]?.revision
+  const confirmingRevoke = revoke !== null && revoke.client === target && revoke.revision === selectedRevision
+  React.useEffect(() => {
+    if (revoke && !confirmingRevoke) setRevoke(null)
+  }, [revoke, confirmingRevoke])
   // 每个助手最近一次验证的结果：小圆点要给所有标签上色，不只是当前选中的那个。
   const [phaseByClient, setPhaseByClient] = React.useState<Partial<Record<ClientKey, AssistantVerifyPhase>>>({})
   const [now, setNow] = React.useState(() => Date.now())
   const usageByClient = useMcpUsage()
   const [migration, setMigration] = React.useState<McpMigrationState | null>(null)
   const [migrationResults, setMigrationResults] = React.useState<McpMigrationResult[] | null>(null)
+  const batch = React.useRef<McpTarget[]>([])
   const migrationLabels = React.useRef<Record<string, string>>({})
   const [deferred, setDeferred] = React.useState<string | null>(() => migrationDeferredFor())
 
-  const capability = getDesktopBridge()?.capability
+  const desktop = getDesktopBridge()
+  const capability = desktop?.capability
 
   // 「3 小时前」「刚刚」会随时间变：每 15 秒重算一次相对时间（不碰数据，只刷新显示）。
   React.useEffect(() => {
@@ -171,22 +170,22 @@ export function ConnectAssistantCard({
     return () => { alive = false }
   }, [readMigration, info])
 
-  // 只列本机检测到的助手（注册表 installMarkers）；没装的不给「一键接入」这个假动作。
-  const detected = React.useMemo(
-    () => CLIENT_ORDER.filter((key) => info?.clients[key]?.appInstalled === true),
-    [info],
+  // A visit or a config can be shown without an install marker. Neither enables host controls.
+  const listed = React.useMemo(
+    () => CLIENT_ORDER.filter((key) => showAssistantClient(info?.clients[key], usageByClient[key])),
+    [info, usageByClient],
   )
 
-  // 首次拿到 info 时按深链预选客户端，否则默认选已接入的客户端或第一个检测到的。只挑一次，不抢用户后续切换。
+  // Prefer the requested client, then a configured local client. A later usage push never steals selection.
   React.useEffect(() => {
-    if (!info || pickedDefault.current || detected.length === 0) return
+    if (!info || pickedDefault.current || listed.length === 0) return
     pickedDefault.current = true
-    if (initialClient && initialClient !== 'generic' && detected.includes(initialClient)) {
+    if (initialClient && initialClient !== 'generic' && listed.includes(initialClient)) {
       setTarget(initialClient)
       return
     }
-    setTarget(detected.find((key) => info.clients[key]?.installed) ?? detected[0])
-  }, [info, detected, initialClient])
+    setTarget(listed.find((key) => info.clients[key]?.appInstalled && info.clients[key]?.installed) ?? listed[0])
+  }, [info, listed, initialClient])
 
   React.useEffect(() => {
     if (initialClient !== 'generic') return
@@ -197,7 +196,8 @@ export function ConnectAssistantCard({
   // 已知过时的形状读配置就能判死，spawn 只会起一个错的 Nomi）。
   // checkNonce：接入/重连后配置没变成「未接入」，靠布尔值触发不了重验，故显式打点。
   const verifyBridge = capability?.verifyMcp
-  const targetInstalled = info?.clients[target]?.installed === true
+  const appDetected = info?.clients[target]?.appInstalled === true
+  const targetInstalled = !readOnly && info?.clients[target]?.installed === true
   const targetStaleShape = info?.clients[target] ? STALE_CONFIG_I18N[info.clients[target].configState] ?? null : null
   const elsewhere = info?.clients[target]?.configState === 'launcher-elsewhere'
   React.useEffect(() => {
@@ -227,14 +227,14 @@ export function ConnectAssistantCard({
     return () => {
       alive = false
     }
-  }, [verifyBridge, target, targetInstalled, targetStaleShape, elsewhere, checkNonce])
+  }, [verifyBridge, target, selectedRevision, targetInstalled, targetStaleShape, elsewhere, checkNonce])
 
   // 加载中 / 老 preload（无 capability.mcpInfo）：整卡不显，避免坏入口。
   if (!capability?.mcpInfo || !info) return null
 
   const label = CLIENT_LABEL[target]
   const client = info.clients[target]
-  const hasTarget = Boolean(client) && detected.includes(target)
+  const hasTarget = Boolean(client) && listed.includes(target)
   const staleShape = client ? STALE_CONFIG_I18N[client.configState] ?? null : null
   const developmentConnection = client?.configState === 'development'
 
@@ -243,14 +243,28 @@ export function ConnectAssistantCard({
     window.setTimeout(() => setCopied((current) => (current === what ? null : current)), 1600)
   }
 
-  const handleInstall = () => {
+  const refreshChanged = (name: string) => {
+    setRevoke(null)
+    setError(t('onboardingProviders.assistant.refused.targetChanged', { client: name }))
+    onChanged()
+  }
+  const writeFailed = (reason: McpWriteRefusal | McpTargetConflict) => {
+    if (reason === 'target-changed') return refreshChanged(label)
+    setError(t(`onboardingProviders.assistant.refused.${REFUSAL_I18N[reason]}`, { client: label }))
+  }
+
+  const handleInstall = (switchHere: boolean) => {
     if (!capability.installMcp) return
+    if (!selectedRevision) return refreshChanged(label)
     setBusy(true)
     setError('')
     try {
-      const result = capability.installMcp(target)
+      const result = capability.installMcp({
+        client: target, revision: selectedRevision,
+        intent: switchHere ? 'switch' : client.installed ? 'rewrite' : 'connect',
+      })
       if (!result.ok) {
-        setError(t(`onboardingProviders.assistant.refused.${REFUSAL_I18N[result.reason]}`, { client: label }))
+        writeFailed(result.reason)
         return
       }
       onChanged()
@@ -268,42 +282,53 @@ export function ConnectAssistantCard({
     setDeferred(migration.appVersion)
   }
 
+  // A changed target needs fresh consent. Other failures keep their original
+  // revisions even if the refreshed list includes them again.
+  const receipts = migrationResults?.filter((row) => row.ok || !row.targetChanged) ?? []
+  const failed = retryTargets(receipts)
+  const askHosts = migration?.hosts.filter(({ client }) => !migrationResults
+    || migrationResults.some((row) => row.client === client && !row.ok && row.targetChanged)) ?? []
+
+  const finishMigration = (results: McpMigrationResult[]) => {
+    const changed = results.filter((row) => !row.ok && row.targetChanged)
+    setMigrationResults((previous) => previous ? mergeRetryResults(previous, results) : results)
+    if (changed.length) {
+      setMigration(null)
+      refreshChanged(changed.map(({ client }) => migrationLabels.current[client]).join(t('onboardingProviders.assistant.migration.separator')))
+    } else onChanged()
+    setCheckNonce((n) => n + 1)
+  }
+
   const handleMigrate = () => {
-    if (!capability.migrateMcpHosts || !migration) return
+    if (!capability.migrateMcpHosts || !askHosts.length) return
     setBusy(true)
     setError('')
-    migrationLabels.current = Object.fromEntries(migration.hosts.map((h) => [h.client, h.label]))
-    void capability.migrateMcpHosts(migration.hosts.map((h) => h.client))
-      .then((results) => {
-        setMigrationResults(results)
-        onChanged()
-        setCheckNonce((n) => n + 1)
-      })
+    const targets = askHosts.map(({ client, revision }) => ({ client, revision }))
+    for (const host of askHosts) migrationLabels.current[host.client] = host.label
+    batch.current = [...batch.current.filter(({ client }) => failed.includes(client)), ...targets]
+    void capability.migrateMcpHosts(targets)
+      .then(finishMigration)
       .catch((e: unknown) => setError(t('onboardingProviders.assistant.connectFailed', { message: e instanceof Error ? e.message : String(e) })))
       .finally(() => setBusy(false))
   }
 
   const handleRetryMigration = () => {
-    if (!capability.migrateMcpHosts || !migrationResults) return
+    if (!capability.migrateMcpHosts || !failed.length) return
     setBusy(true)
-    void capability.migrateMcpHosts(retryTargets(migrationResults))
-      .then((retried) => {
-        setMigrationResults((prev) => mergeRetryResults(prev ?? [], retried))
-        onChanged()
-        setCheckNonce((n) => n + 1)
-      })
+    void capability.migrateMcpHosts(batch.current.filter(({ client }) => failed.includes(client)))
+      .then(finishMigration)
       .catch((e: unknown) => setError(t('onboardingProviders.assistant.connectFailed', { message: e instanceof Error ? e.message : String(e) })))
       .finally(() => setBusy(false))
   }
 
   const handleUninstall = () => {
-    if (!capability.uninstallMcp) return
+    if (!capability.uninstallMcp || !confirmingRevoke || !revoke) return
     setBusy(true)
     setError('')
     try {
-      const result = capability.uninstallMcp(target)
+      const result = capability.uninstallMcp({ ...revoke, intent: 'revoke' })
       if (!result.ok) {
-        setError(t(`onboardingProviders.assistant.refused.${REFUSAL_I18N[result.reason]}`, { client: label }))
+        writeFailed(result.reason)
         return
       }
       onChanged()
@@ -315,29 +340,35 @@ export function ConnectAssistantCard({
   }
 
   const generic = genericMcpSnippet(info.server)
-  const manual = info.onboarding
-  const copy = (what: CopyTarget, value: string) => {
+  const manual = info.tokenReady ? info.onboarding : undefined
+  const setupAvailable = appDetected && !client?.installed
+  const windows = desktop?.platform === 'win32'
+  const projectSnippet = windows && manual && !(target === 'codex' && setupAvailable)
+    ? info.clients.codex?.snippet
+    : undefined
+  const copy = async (what: CopyTarget, value: string) => {
     setError('')
-    void navigator.clipboard.writeText(value).then(() => flash(what), (reason: unknown) => {
-      setError(t('onboardingProviders.assistedOnboarding.copyFailed', { message: String(reason) }))
-    })
+    try {
+      await navigator.clipboard.writeText(value)
+      flash(what)
+    } catch {
+      // Clipboard errors can include the rejected payload, including its proof.
+      setError(t('onboardingProviders.assistant.manual.copyFailed'))
+    }
   }
   const handleCopyGeneric = () => {
-    if (generic) copy('generic', generic)
+    if (generic) void copy('generic', generic)
   }
 
   // 状态以**实连结果**为准（已知过时的配置形状不必实连，读回来就是 broken）；助手有没有真的来过看主进程记的使用情况。
-  // 没验证能力（老 preload）才退回「配置里有这行字」的老口径。徽章 / 状态框 / 小圆点同出自这一次推导。
+  // 配置只确认第一步。徽章、状态框和圆点只从当前客户端的使用记录确认来访。
   const connectionOf = (key: ClientKey) => {
     const entry = info.clients[key]
-    return resolveAssistantConnection({
-      target: key,
-      installed: entry?.installed === true,
-      staleShape: Boolean(entry && STALE_CONFIG_I18N[entry.configState]),
-      elsewhere: entry?.configState === 'launcher-elsewhere',
+    return resolveAssistantClient({
+      target: key, entry,
       verifyPhase: key === target ? verify?.phase ?? null : phaseByClient[key] ?? null,
       trustedHosts: info.trustedHosts ?? [],
-      usage: usageByClient[key] ?? null,
+      usage: usageByClient[key],
       now,
     })
   }
@@ -347,13 +378,15 @@ export function ConnectAssistantCard({
   const badgeLabel = (badge: typeof activation.badge): string => ({
     using: t('onboardingProviders.assistant.status.using'),
     connected: t('onboardingProviders.assistant.status.connected'),
-    pending: t('onboardingProviders.assistant.status.pending'),
+    pending: activation.box === 'written'
+      ? t(client?.configState === 'custom' ? 'onboardingProviders.assistant.status.review' : 'onboardingProviders.assistant.status.configured')
+      : t('onboardingProviders.assistant.status.pending'),
     broken: t('onboardingProviders.assistant.status.broken'),
     none: t('onboardingProviders.assistant.status.none'),
     checking: t('onboardingProviders.assistant.status.checking'),
   })[badge]
   // 失效时卡头徽章 / 标题 / 主按钮做什么由共享投影按原因定：端口被占改写配置没用，主按钮就是「测试连接」，不再写「修复接入」。
-  const brokenPlan = activation.box === 'broken'
+  const brokenPlan = activation.box === 'broken' && !client?.entryNotOwned
     ? resolveAssistantBrokenAction({ staleShape: Boolean(staleShape), reason: verify?.reason ?? 'ok' })
     : null
   const statusLabel = !hasTarget
@@ -379,8 +412,9 @@ export function ConnectAssistantCard({
 
   const selectTarget = (value: ClientKey) => {
     setTarget(value)
+    setError('')
     setTestState('idle')
-    setConfirmingRevoke(false)
+    setRevoke(null)
     manualTest.current = false
   }
   const handleTest = () => {
@@ -389,11 +423,11 @@ export function ConnectAssistantCard({
     setCheckNonce((n) => n + 1)
   }
   const handleRevokeConfirm = () => {
-    setConfirmingRevoke(false)
+    setRevoke(null)
     handleUninstall()
   }
 
-  const brokenDetail = client.installed && (activation.box === 'broken' || activation.box === 'elsewhere') ? (
+  const brokenDetail = client?.installed && (activation.box === 'broken' || activation.box === 'elsewhere') ? (
     <>
       {activation.box === 'elsewhere' ? <div>{client.configuredCommand}</div> : staleShape
         ? t(`onboardingProviders.assistant.staleConfig.${staleShape}`, { client: label })
@@ -401,7 +435,7 @@ export function ConnectAssistantCard({
       {activation.box === 'elsewhere' && client.configuredSettingsDir ? <div className="mt-0.5">{client.configuredSettingsDir}</div> : null}
     </>
   ) : null
-  const primaryLabel = activation.box === 'none'
+  const primaryLabel = setupAvailable
     ? t('onboardingProviders.assistant.connect', { client: label })
     : activation.box === 'elsewhere'
       ? t('onboardingProviders.assistant.switchHere', { client: label })
@@ -414,37 +448,67 @@ export function ConnectAssistantCard({
       client={label}
       usage={usage}
       now={now}
-      detail={brokenDetail}
-      brokenCode={staleShape ? client.configState : verify?.reason ?? 'broken'}
-      primaryLabel={primaryLabel}
-      brokenTitle={brokenPlan ? t(brokenPlan.titleKey) : undefined}
+      detail={client?.entryNotOwned ? t('onboardingProviders.assistant.refused.entryNotOwned', { client: label }) : brokenDetail}
+      brokenCode={client?.entryNotOwned ? 'entry-not-owned' : staleShape ? client.configState : verify?.reason ?? 'broken'}
+      primaryLabel={readOnly ? undefined : primaryLabel}
+      readOnly={readOnly}
+      setupAvailable={setupAvailable}
+      brokenTitle={client?.entryNotOwned ? t('onboardingProviders.assistant.status.review') : brokenPlan ? t(brokenPlan.titleKey) : undefined}
       verifiedToolCount={verify?.phase === 'ok' ? verify.toolCount : null}
       approvalHint={t('onboardingProviders.assistant.hostApprovalHint', { client: label })}
-      test={testState}
+      test={readOnly ? 'idle' : testState}
       busy={busy}
       confirmingRevoke={confirmingRevoke}
       copied={copied === 'client'}
-      onPrimary={brokenPlan?.action === 'retest' ? handleTest : handleInstall}
+      onPrimary={brokenPlan?.action === 'retest' ? handleTest : () => handleInstall(elsewhere)}
       onTest={handleTest}
-      onRewrite={handleInstall}
-      onRevoke={() => setConfirmingRevoke(true)}
+      onRewrite={() => handleInstall(false)}
+      onRevoke={() => selectedRevision ? setRevoke({ client: target, revision: selectedRevision }) : refreshChanged(label)}
       onRevokeConfirm={handleRevokeConfirm}
-      onRevokeCancel={() => setConfirmingRevoke(false)}
-      onCopy={() => copy('client', client.snippet)}
+      onRevokeCancel={() => setRevoke(null)}
+      onCopy={() => { if (setupAvailable) void copy('client', client.snippet) }}
     />
   )
 
-  const migrationBlock = migrationResults ? (
-    <McpMigrationPrompt phase="done" labels={migrationLabels.current} results={migrationResults} busy={busy} onRetry={handleRetryMigration} />
-  ) : migration && migration.hosts.length > 0 && deferred !== migration.appVersion ? (
-    <McpMigrationPrompt
-      phase="ask"
-      hosts={migration.hosts.map((h) => h.label)}
-      busy={busy}
-      onDefer={handleDeferMigration}
-      onConfirm={handleMigrate}
+  const checkText = t('onboardingProviders.assistant.example')
+  const copyCheck = (
+    <IconActionButton
+      type="button"
+      className="size-6 align-middle"
+      data-assistant-check-copy
+      aria-label={t('onboardingProviders.assistant.copyCheck')}
+      title={t(copied === 'check' ? 'onboardingProviders.assistant.copied' : 'onboardingProviders.assistant.copyCheck')}
+      onClick={() => { void copy('check', checkText) }}
+      icon={copied === 'check'
+        ? <IconCheck size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} aria-hidden="true" />
+        : <IconCopy size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} aria-hidden="true" />}
     />
-  ) : null
+  )
+  const checkPhrase = (
+    <>
+      <div className="text-caption text-nomi-ink-40">{t('onboardingProviders.assistant.sayNow', { client: label })}</div>
+      <div className="text-body-sm text-nomi-ink-80 leading-5 rounded-nomi-sm border border-nomi-line bg-nomi-paper px-3 py-2">
+        “{checkText}” {copyCheck}
+      </div>
+    </>
+  )
+
+  const migrationBlock = (
+    <>
+      {receipts.length > 0 ? (
+        <McpMigrationPrompt phase="done" labels={migrationLabels.current} results={receipts} busy={busy} onRetry={handleRetryMigration} />
+      ) : null}
+      {migration && askHosts.length > 0 && deferred !== migration.appVersion ? (
+        <McpMigrationPrompt
+          phase="ask"
+          hosts={askHosts.map((h) => h.label)}
+          busy={busy}
+          onDefer={handleDeferMigration}
+          onConfirm={handleMigrate}
+        />
+      ) : null}
+    </>
+  )
 
   const genericSection = (
     <div ref={genericSectionRef} data-assistant-generic-clients className="border-t border-nomi-line-soft pt-3">
@@ -479,7 +543,25 @@ export function ConnectAssistantCard({
       {manual ? (
         <details className="mt-2 text-caption text-nomi-ink-60">
           <summary className="cursor-pointer hover:text-nomi-accent">{t('onboardingProviders.assistant.manual.title')}</summary>
-          <p className="mt-1 leading-4">{t('onboardingProviders.assistant.manual.hint')}</p>
+          <p className="mt-1 leading-4">
+            {t(windows ? 'onboardingProviders.assistant.manual.windowsHint' : 'onboardingProviders.assistant.manual.hint')}
+            {projectSnippet ? (
+              <>
+                {' '}{t('onboardingProviders.assistant.manual.projectHint')}{' '}
+                <IconActionButton
+                  type="button"
+                  className="size-6 align-middle"
+                  data-assistant-manual-copy="codex-project"
+                  aria-label={t('onboardingProviders.assistant.manual.project')}
+                  title={t(copied === 'codex-project' ? 'onboardingProviders.assistant.copied' : 'onboardingProviders.assistant.manual.project')}
+                  onClick={() => { void copy('codex-project', projectSnippet) }}
+                  icon={copied === 'codex-project'
+                    ? <IconCheck size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} aria-hidden="true" />
+                    : <IconCopy size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} aria-hidden="true" />}
+                />
+              </>
+            ) : null}
+          </p>
           <div className="mt-1 grid grid-cols-2 gap-1">
             {MCP_ONBOARDING_CLIENTS.map(key => (
               <DesignButton
@@ -488,7 +570,7 @@ export function ConnectAssistantCard({
                 size="xs"
                 variant="subtle"
                 data-assistant-manual-copy={key}
-                onClick={() => copy(key, manual[key])}
+                onClick={() => { void copy(key, manual[key]) }}
               >
                 {copied === key ? t('onboardingProviders.assistant.copied') : t(
                   key === 'claude' || key === 'codex' ? 'onboardingProviders.assistant.manual.command' : 'onboardingProviders.assistant.manual.link',
@@ -508,8 +590,7 @@ export function ConnectAssistantCard({
       glyphTone="ink"
       name={t('onboardingProviders.assistant.name')}
       subtitle={t('onboardingProviders.assistant.subtitle')}
-      // 徽章绿只认「真接入且握手没断且宿主不另要审批」：此前 anyInstalled || tokenReady 就 ok——
-      // 配置残留/broken 也亮绿「已接入」，用户「什么都没整却显示已接入」（2026-08-08 反馈）。
+      // Green indicates observed activity during this Nomi run. It is not a live-connection indicator.
       status={activation.headerStatus}
       statusLabel={statusLabel}
       defaultExpanded={false}
@@ -520,23 +601,23 @@ export function ConnectAssistantCard({
         <div className="text-caption text-nomi-ink-60 leading-relaxed">
           {t('onboardingProviders.assistant.credentialPending')}
         </div>
-      ) : detected.length === 0 ? (
+      ) : listed.length === 0 ? (
         <>
           <div data-assistant-none-detected className="flex items-start gap-2 rounded-nomi-sm bg-nomi-ink-05 px-3 py-2.5 text-caption leading-relaxed text-nomi-ink-60">
             <IconAlertTriangle size={15} className="mt-0.5 shrink-0 text-nomi-ink-40" aria-hidden="true" />
-            <span>{t('onboardingProviders.assistant.noneDetected', { clients: CLIENT_ORDER.map((key) => CLIENT_LABEL[key]).join(' / ') })}</span>
+            <span>{t('onboardingProviders.assistant.noneDetected', { clients: CLIENT_ORDER.map((key) => CLIENT_LABEL[key]).join(' / '), check: checkText })} {copyCheck}</span>
           </div>
           {genericSection}
         </>
       ) : (
         <>
-          {migrationBlock}
+          {listed.some((key) => info.clients[key]?.appInstalled) ? migrationBlock : null}
           <DesignSegmentedControl
             size="xs"
             fullWidth
             value={target}
             onChange={(value) => selectTarget(value as ClientKey)}
-            data={detected.map((key) => ({
+            data={listed.map((key) => ({
               label: (
                 <span className="inline-flex items-center gap-1.5">
                   <AssistantBrandLogo icon={getAssistantBrandIcon(key)} size={14} framed={false} />
@@ -548,9 +629,10 @@ export function ConnectAssistantCard({
             }))}
           />
 
-          {statusBox}
+          {hasTarget ? statusBox : null}
 
-          {client.installed && activation.box !== 'broken' && activation.box !== 'elsewhere' ? (
+          {hasTarget && !targetInstalled && (activation.box === 'using' || activation.box === 'recent') ? checkPhrase : null}
+          {hasTarget && targetInstalled && activation.box !== 'broken' && activation.box !== 'elsewhere' ? (
             <>
               {/* 第二个开关：「连上」管能不能到 Nomi，「可信发起方」管连上后能不能自动发起制作。同一张卡说清两件事。 */}
               <div
@@ -577,10 +659,7 @@ export function ConnectAssistantCard({
                   <span>{t('onboardingProviders.assistant.developmentConnection')}</span>
                 </div>
               ) : null}
-              <div className="text-caption text-nomi-ink-40">{t('onboardingProviders.assistant.sayNow')}</div>
-              <div className="text-body-sm text-nomi-ink-80 leading-5 rounded-nomi-sm border border-nomi-line bg-nomi-paper px-3 py-2">
-                “{t('onboardingProviders.assistant.example')}”
-              </div>
+              {checkPhrase}
               {/* 「让助手替你接模型」这件事的家在设置 →「模型」页顶部那张卡（它管的是「跟助手说什么」，
                   本卡管的是「把 Nomi 接进助手」）。这里只放一条指路，不在两处各留一份指引（P1）。 */}
               <DesignButton

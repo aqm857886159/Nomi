@@ -7,6 +7,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import { FIRST_FILM_FILE_NAMES } from "../shared/firstFilm";
 import { DEMO_ASSET_FILE_NAMES } from "../shared/onboardingDemoAssets";
 
 let resolveSourceDir: (() => string) | null = null;
@@ -28,4 +29,15 @@ export function readOnboardingDemoAssetBytes(fileName: string): Buffer | null {
   } catch {
     return null;
   }
+}
+
+/** 随包片子的目录，与示例图同在 `resources/` 下。 */
+export function resolveFirstFilmSourceDir(): string {
+  return path.join(path.dirname(resolveOnboardingDemoAssetSourceDir()), "first-film");
+}
+
+/** 片子的画面、配乐和产品图。随包文件读不到就是安装坏了，照实抛出去，不拿半条片子顶替。 */
+export function readFirstFilmBytes(fileName: string): Buffer {
+  if (!FIRST_FILM_FILE_NAMES.has(fileName)) throw new Error(`unknown first film file: ${fileName}`);
+  return fs.readFileSync(path.join(resolveFirstFilmSourceDir(), fileName));
 }

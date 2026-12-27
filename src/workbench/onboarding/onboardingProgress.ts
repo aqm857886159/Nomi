@@ -1,11 +1,12 @@
 // 上手 4 步的进度（顶栏设置钮上的点 + 设置「通用」里那块清单共用这一份）。说明见 OnboardingChecklist.tsx 文件头。
 import React from 'react'
 import type { LaneWorkspaceProjection } from '../../../electron/shared/agentLane/laneContracts'
+import { FIRST_FILM_NODE_IDS, isShippedFirstFilmResult, shippedAssistantTurns } from '../../../electron/shared/firstFilm'
+import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
 import { laneClient } from '../ai/lane/laneClient'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { selectStableCanvasNodes } from '../generationCanvas/store/canvasNodeProjection'
 import { useHasTextModel } from '../library/useHasTextModel'
-import { useJourneyTourActive } from './journeyTourActivity'
 import {
   type ChecklistStep,
   type ChecklistState,
@@ -22,15 +23,25 @@ import {
  * 当前工作区是否已经具备「已完成过 Agent 对话」的真实里程碑：
  * - 项目已存在多条历史线程（新建空白项目仅含默认单条 `main` 线程，不算）；或
  * - 当前线程非运行态且已落定至少一条完整助手回复（排除流式输出中与被打断的半句）。
+ * 随包片子带来的那条对话不是他聊的：不算一条历史线程，里面自带的几句回复也不算。
  */
 export function hasSettledAgentConversation(
   snapshot: Pick<LaneWorkspaceProjection, 'lanes' | 'active'>,
 ): boolean {
-  if (snapshot.lanes.length > 1) return true
+  if (snapshot.lanes.filter((lane) => shippedAssistantTurns(lane.laneName) === 0).length > 1) return true
   if (snapshot.active.running) return false
-  return snapshot.active.parts.some(
+  const settled = snapshot.active.parts.filter(
     (part) => part.kind === 'assistant-text' && !part.streaming && !part.interrupted,
   )
+  return settled.length > shippedAssistantTurns(snapshot.active.lane)
+}
+
+/** 画布上他自己做到哪了：随包片子带来的卡片和成品不算。 */
+export function ownCanvasProgress(nodes: readonly Pick<GenerationCanvasNode, 'id' | 'status' | 'result'>[]): Pick<ChecklistState, 'storyboard' | 'generated'> {
+  return {
+    storyboard: nodes.some((node) => !FIRST_FILM_NODE_IDS.has(node.id)),
+    generated: nodes.some((node) => node.status === 'success' && !isShippedFirstFilmResult(node)),
+  }
 }
 
 const ALL_KEYS: ChecklistStep[] = ['model', 'storyboard', 'generated', 'exported']
@@ -42,22 +53,19 @@ export type OnboardingProgress = {
   doneCount: number
   total: number
   nextKey: ChecklistStep | null
-  /** 清单还该不该出现（没做完、没关掉、没过期、引导旅途没在演）。 */
+  /** 清单还该不该出现（没做完、没关掉、没过期）。 */
   active: boolean
   dismiss: () => void
 }
 
 export function useOnboardingProgress(): OnboardingProgress {
-  // 清单只看 nodes.length>0 与「有没有 success 节点」，不读 position → 位置稳定投影（suspect #1）。
+  // 清单只看有没有卡片、有没有 success 节点，不读 position → 位置稳定投影（suspect #1）。
   const nodes = useGenerationCanvasStore(selectStableCanvasNodes)
   const { hasTextModel: textModelReady } = useHasTextModel()
-  // 引导旅途进行时让位：清单是被动进度，tour 在演同一条流程。
-  const journeyTourActive = useJourneyTourActive()
   const live = React.useMemo<ChecklistState>(
     () => ({
       model: textModelReady === true,
-      storyboard: nodes.length > 0,
-      generated: nodes.some((node) => node.status === 'success'),
+      ...ownCanvasProgress(nodes),
       exported: false, // 导出 fire-and-forget 无 live 源，只走 TimelinePreview 持久标记
     }),
     [textModelReady, nodes],
@@ -136,7 +144,7 @@ export function useOnboardingProgress(): OnboardingProgress {
     doneCount,
     total: ALL_KEYS.length,
     nextKey: ALL_KEYS.find((key) => !effective[key]) ?? null,
-    active: !allDone && !dismissed && !journeyTourActive,
+    active: !allDone && !dismissed,
     dismiss,
   }
 }

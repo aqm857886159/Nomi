@@ -8,6 +8,7 @@
  *      两行各按自己的宽度跑下面同一份清单。名字单独比整条还宽时在格内折行。
  *      不截字、不叠压由浏览器 flex-wrap 在结构上保证，这份清单只挑「好看的样子」（2026-12-17 方向检查 composer-bar-wrap）；
  *   ② 生成钮上的字（主按钮的标签，最后才让：前面还有能收的格没收，就不许先收它；放不下就只剩「↑」，读屏名不变，悬停提示写钮上原来的字）；
+ *      钮上还印着这一下多少钱时（分镜行、参考卡），钱排在字后面：先放回字，再放回钱；收起的钱在悬停里照样有；
  *   ③ 方式格写全名（放不下就只剩图标，悬停 / 读屏给全名）——方式决定这一镜要放什么输入；
  *      选中的方式没有图标就一直写全名，不在清单里；
  *   ④ 参数摘要从后往前的整值（`summaryFitCandidates`，一个值 → 两个 → 三个），一个值不截半截——
@@ -26,6 +27,8 @@ import { NOMI_SELECT_CHEVRON_SIZE } from '../../../design/NomiSelect'
 export type ComposerYieldStep = {
   /** ② 生成钮只剩「↑」。 */
   sendIconOnly: boolean
+  /** ② 生成钮上的字还在，先把约价收进悬停。 */
+  sendCostHidden: boolean
   /** ④ 摘要用第几档候选（0 = 全部值）。 */
   summaryIndex: number
   /** ③ 方式格只剩图标。 */
@@ -39,14 +42,16 @@ export type ComposerYieldStep = {
 /** 每一行留给量具误差的余量（px），见 `composerYieldPick`。 */
 export const COMPOSER_FIT_MARGIN = 0.5
 
-export const COMPOSER_YIELD_NONE: ComposerYieldStep = Object.freeze({ sendIconOnly: false, modeIconOnly: false, statusIconOnly: false, summaryIndex: 0, wrapped: false })
+export const COMPOSER_YIELD_NONE: ComposerYieldStep = Object.freeze({ sendIconOnly: false, sendCostHidden: false, modeIconOnly: false, statusIconOnly: false, summaryIndex: 0, wrapped: false })
 
 /**
  * 按上面的清单挑这只底栏的样子。`lines(step)` 给出这个样子每一行要多宽（`composerBarLines`，由底栏用量到的宽算，这里不碰 DOM），
  * `available` 是整条底栏的宽。某一件在这只底栏上没有东西可让（画布的生成钮本来就没字、方式没有图标、摘要只有一个值）就不进清单。
  */
-export function composerYieldPick({ sendCollapsible, modeCollapsible, statusCollapsible, summaryCandidates, lines, available }: {
+export function composerYieldPick({ sendCollapsible, costCollapsible, modeCollapsible, statusCollapsible, summaryCandidates, lines, available }: {
   sendCollapsible: boolean
+  /** 生成钮的字后面印着约价。 */
+  costCollapsible: boolean
   modeCollapsible: boolean
   statusCollapsible: boolean
   /** 摘要从全到简有几档（`summaryFitCandidates(...).length`；没有摘要或不能退 = 1）。 */
@@ -56,6 +61,7 @@ export function composerYieldPick({ sendCollapsible, modeCollapsible, statusColl
 }): ComposerYieldStep {
   const collapsed: ComposerYieldStep = {
     sendIconOnly: sendCollapsible,
+    sendCostHidden: costCollapsible,
     modeIconOnly: modeCollapsible,
     statusIconOnly: statusCollapsible,
     summaryIndex: Math.max(0, summaryCandidates - 1),
@@ -72,6 +78,7 @@ export function composerYieldPick({ sendCollapsible, modeCollapsible, statusColl
   let step = step0
   const restores: Partial<ComposerYieldStep>[] = [
     ...(sendCollapsible ? [{ sendIconOnly: false }] : []),
+    ...(costCollapsible ? [{ sendCostHidden: false }] : []),
     ...(modeCollapsible ? [{ modeIconOnly: false }] : []),
     ...Array.from({ length: Math.max(0, summaryCandidates - 1) }, (_, index) => ({ summaryIndex: summaryCandidates - 2 - index })),
     ...(statusCollapsible ? [{ statusIconOnly: false }] : []),
@@ -84,7 +91,7 @@ export function composerYieldPick({ sendCollapsible, modeCollapsible, statusColl
 }
 
 export function sameComposerYieldStep(a: ComposerYieldStep, b: ComposerYieldStep): boolean {
-  return a.sendIconOnly === b.sendIconOnly && a.modeIconOnly === b.modeIconOnly && a.statusIconOnly === b.statusIconOnly && a.summaryIndex === b.summaryIndex && a.wrapped === b.wrapped
+  return a.sendIconOnly === b.sendIconOnly && a.sendCostHidden === b.sendCostHidden && a.modeIconOnly === b.modeIconOnly && a.statusIconOnly === b.statusIconOnly && a.summaryIndex === b.summaryIndex && a.wrapped === b.wrapped
 }
 
 /**
@@ -97,7 +104,7 @@ export function modeHasIcon(options: readonly { value?: string; glyph?: React.Re
 }
 
 /** 发给底栏自己画的唯一生成钮的那一份：默认 = 没在让（不在这只底栏里的用法一个像素不变）。 */
-export const ComposerBarYieldContext = React.createContext<Pick<ComposerYieldStep, 'sendIconOnly' | 'statusIconOnly'>>({ sendIconOnly: false, statusIconOnly: false })
+export const ComposerBarYieldContext = React.createContext<Pick<ComposerYieldStep, 'sendIconOnly' | 'sendCostHidden' | 'statusIconOnly'>>({ sendIconOnly: false, sendCostHidden: false, statusIconOnly: false })
 
 /** 方式格的图标宽（Tabler size）：只在收起态画的图标（`NomiSelectOption.collapsedGlyph`）按这个量让位省下的宽，调用方画图标也用它。 */
 export const MODE_GLYPH_SIZE = 14
@@ -113,19 +120,19 @@ export function composerRuler(text: string, fontWeight: string): HTMLSpanElement
   return span
 }
 
-/** 尺子上的格：摘要每一档、方式名、生成钮上的字、模型名（各宿主同一份）。 */
-export type ComposerRulerSlots<T> = { summaries: readonly T[]; mode: T; send: T; model: T }
+/** 尺子上的格：摘要每一档、方式名、生成钮上的字、字后面的约价、模型名（各宿主同一份）。 */
+export type ComposerRulerSlots<T> = { summaries: readonly T[]; mode: T; send: T; cost: T; model: T }
 
 /** 尺子上格的先后（唯一一份）：底栏量具按它排，校准走查从关闭的影子根读回时按 `composerRulerSlots` 拆，谁都不按位置数。 */
 export function composerRulerOrder<T>(slots: ComposerRulerSlots<T>): T[] {
-  return [...slots.summaries, slots.mode, slots.send, slots.model]
+  return [...slots.summaries, slots.mode, slots.send, slots.cost, slots.model]
 }
 
 /** `composerRulerOrder` 的反向：按同一份先后把尺子上的格拆回名字。 @internal 只给测试用 */
 export function composerRulerSlots<T>(ordered: readonly T[]): ComposerRulerSlots<T> {
-  const summaries = ordered.length - 3
-  if (summaries < 1) throw new Error(`composerRulerSlots: ruler has ${ordered.length} slots; needs at least one summary + mode + send + model`)
-  return { summaries: ordered.slice(0, summaries), mode: ordered[summaries], send: ordered[summaries + 1], model: ordered[summaries + 2] }
+  const summaries = ordered.length - 4
+  if (summaries < 1) throw new Error(`composerRulerSlots: ruler has ${ordered.length} slots; needs at least one summary + mode + send + cost + model`)
+  return { summaries: ordered.slice(0, summaries), mode: ordered[summaries], send: ordered[summaries + 1], cost: ordered[summaries + 2], model: ordered[summaries + 3] }
 }
 
 /** 一只底栏量到的宽（调用方从 DOM 读）；`composerBarLines` 用它算任一样子每一行要多宽。 */
@@ -136,8 +143,8 @@ export type ComposerBarMeasure = {
   modeDelta: number
   /** 摘要格：除字以外的外框、每一档的字宽；没有摘要 = null。 */
   summary: { frame: number; candidates: readonly number[] } | null
-  /** 生成钮：钮上有字 = 字宽（外框见 `COMPOSER_SEND_FRAME`）；没字 = 本来占的宽。 */
-  send: { label: number } | { occupied: number }
+  /** 生成钮：钮上有字 = 字宽（外框见 `COMPOSER_SEND_FRAME`）+ 字后面约价连同它前面那道缝的宽（没有 = 0）；没字 = 本来占的宽。 */
+  send: { label: number; cost: number } | { occupied: number }
   /** 后半组里其余不让的件与后半组里件之间的缝（不含状态小标）。 */
   fixed: number
   /** 身份和后半组同一行时两者之间的缝。 */
@@ -154,7 +161,7 @@ export function composerBarLines(measure: ComposerBarMeasure, step: ComposerYiel
   const { summary, send } = measure
   const identity = measure.identity - (step.modeIconOnly ? measure.modeDelta : 0)
   const tail = (summary ? summary.frame + summary.candidates[step.summaryIndex]! : 0)
-    + ('label' in send ? step.sendIconOnly ? sendFrame.icon : send.label + sendFrame.label : send.occupied)
+    + ('label' in send ? step.sendIconOnly ? sendFrame.icon : send.label + sendFrame.label + (step.sendCostHidden ? 0 : send.cost) : send.occupied)
     + measure.fixed + measure.status(step.statusIconOnly)
   return step.wrapped ? [identity, tail] : [identity + measure.rowGap + tail]
 }

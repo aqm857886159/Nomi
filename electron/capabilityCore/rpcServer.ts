@@ -19,10 +19,13 @@ import { resolveMcpOrigin, verifyToken } from './security'
 import { MCP_CALL_ID_HEADER, MCP_CALL_TOOL_HEADER } from './mcpLoopbackRpcRequest'
 import { MCP_VERIFY_PROBE_NAME } from './mcpHttpEndpoint'
 import { mcpUsageRegistry } from './mcpUsageRegistry'
+import { MCP_PROJECT_SESSION_TOOL } from './mcpProjectSessionTool'
 import { getProductionRunService } from '../productionRun/productionRunRuntime'
 import { handleArtifactPreviewHttpRequest } from '../productionRun/artifactPreviewHttpServer'
 import { setArtifactPreviewHttpOrigin } from '../productionRun/artifactProjection'
 import { startCredentialElicitationServer } from '../integrationCertification/credentialElicitationServer'
+import { resolvedWorkspaceProjectName } from '../workspace/workspaceRepository'
+import { getSettingsRoot } from '../runtimePaths'
 import { dispatchAndEnrich } from './mcpResultEnrichLive'
 import { rpcErrorWirePayload } from './mcpRpcError'
 import type { ApprovalReceiptAuthority } from './approvalReceipt'
@@ -94,11 +97,27 @@ export type RpcServerOptions = {
 
 const CALL_LABEL = /^[A-Za-z0-9_.:-]{1,80}$/
 
-/** 带记账头的已验证工具调用：开始时记一笔，这一跳的响应关闭（跑完 / 取消 / 断连）时记结束。 */
-function recordMcpToolCall(res: http.ServerResponse, client: string | null, tool: string, callId: string): void {
+/** 仅从主进程刚签发的会话结果取身份。请求参数、工具标签和助手自报的名称都不是项目凭据。 */
+function sessionProjectName(result: unknown): string | null {
+  if (!result || typeof result !== 'object') return null
+  const { projectId, immutableProjectUuid, projectGeneration } = result as Partial<ProjectBinding>
+  if (typeof projectId !== 'string' || typeof immutableProjectUuid !== 'string' || typeof projectGeneration !== 'number') return null
+  return resolvedWorkspaceProjectName({ projectId, immutableProjectUuid, projectGeneration }, { settingsRoot: getSettingsRoot() })
+}
+
+/** close 包括失败和取消。只有真正开会话的成功响应送出后，才单独记一次项目会话。 */
+function recordMcpToolCall(res: http.ServerResponse, client: string | null, tool: string, callId: string, method: string) {
   if (!client || !CALL_LABEL.test(tool) || !CALL_LABEL.test(callId)) return
-  const end = mcpUsageRegistry().callStarted(client, { tool, id: callId })
-  res.once('close', end)
+  const usage = mcpUsageRegistry()
+  res.once('close', usage.callStarted(client, { tool, id: callId }))
+  if (method !== MCP_PROJECT_SESSION_TOOL.method) return
+  const opened = usage.sessionOpening(client)
+  return (result: unknown) => {
+    const name = sessionProjectName(result)
+    res.once('finish', () => {
+      if (res.statusCode === 200) opened(name)
+    })
+  }
 }
 
 function readBody(req: http.IncomingMessage): Promise<string> {
@@ -226,7 +245,7 @@ export function startRpcServer(options: RpcServerOptions): Promise<RpcServerHand
         }
         options.onRpcActivity?.()
         // 只记身份已验证的客户端；工具名与调用号是传输随请求头带来的记账标签，不参与授权。
-        recordMcpToolCall(res, verifiedClient, firstHeader(req.headers[MCP_CALL_TOOL_HEADER]), firstHeader(req.headers[MCP_CALL_ID_HEADER]))
+        const onSessionOpen = recordMcpToolCall(res, verifiedClient, firstHeader(req.headers[MCP_CALL_TOOL_HEADER]), firstHeader(req.headers[MCP_CALL_ID_HEADER]), method)
         if (!projectSessionConnection && !isCanvasRead && !isEditing && !isLiveRendererCanvasWrite) assertLocalBearerProjectSessionRoute(method)
         if (method === 'nomi_confirm_generation_gate') {
           if (origin === 'external' || origin === 'nomi') throw new RpcError('Registered MCP client proof is required', 403, { code: 'mcp_connection_unauthenticated' })
@@ -428,6 +447,7 @@ export function startRpcServer(options: RpcServerOptions): Promise<RpcServerHand
           // 在真人 accept 之后才置这个位。
           ...(parsed.planConfirmed === true ? { planConfirmed: true } : {}),
         })
+        onSessionOpen?.(result)
         send(200, { ok: true, result })
       } catch (error) {
         // Keep ordinary errors as legacy strings; policy errors preserve their
