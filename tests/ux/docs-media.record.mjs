@@ -5,6 +5,7 @@
 //   node tests/ux/docs-media.record.mjs               中英各录一遍，写进 marketing/docs-media/<语言>/
 //   node tests/ux/docs-media.record.mjs --locale=en   只录英文
 //   node tests/ux/docs-media.record.mjs --only=mcp-card,mcp-clients   只重录点名的几张
+//   node tests/ux/docs-media.record.mjs --only=agent-move-clip --locale=all --out=<仓外绝对目录>   仅本地待审
 //
 // 怎么录（取舍见 docs/plan/2026-10-10-docs-site.md）：
 //   · 起的是仓库现有的隔离走查实例（tests/ux/core-smoke/fixture.mjs 的 launchCoreSmoke）：隔离的 userData / 设置 / 项目目录，
@@ -19,6 +20,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createRequire } from 'node:module'
+import { recordMoveClip, selectMoveClip } from './docs-media/agent-move-clip.mjs'
 
 const require = createRequire(import.meta.url)
 const { launchCoreSmoke } = await import('./core-smoke/fixture.mjs')
@@ -65,6 +67,16 @@ const copy = (locale) => {
 function videoFrames(file) {
   const out = execFileSync(FFPROBE, ['-v', 'error', '-show_entries', 'format=duration', '-of', 'json', file], { encoding: 'utf8' })
   return Math.max(30, Math.round(Number(JSON.parse(out).format.duration) * 30))
+}
+
+/** 两种教程都用同一批分步静帧和本地 FFmpeg。最后一帧重复一次以保留时长。 */
+function encodeFrames(listFile, frames, target, options, fps) {
+  const entry = frame => `file '${frame.file.replaceAll('\\', '/')}'` + (fps ? `\noption framerate ${fps}` : '')
+  const list = frames.map(frame => `${entry(frame)}\nduration ${frame.seconds}`).join('\n')
+    + `\n${entry(frames.at(-1))}\n`
+  fs.writeFileSync(listFile, list)
+  execFileSync(FFMPEG, ['-hide_banner', '-loglevel', 'error', fps ? '-n' : '-y', '-f', 'concat', '-safe', '0', '-i', listFile,
+    ...options, '-an', target])
 }
 
 async function recordLocale(locale) {
@@ -206,13 +218,10 @@ async function recordLocale(locale) {
   /** 分步截帧拼成 webm。frames = [{ file, seconds }]。 */
   function encodeClip(name, frames) {
     if (!wanted(name)) return
-    const list = frames.map((frame) => `file '${frame.file.replaceAll('\\', '/')}'\nduration ${frame.seconds}`).join('\n')
-      + `\nfile '${frames.at(-1).file.replaceAll('\\', '/')}'\n`
     const listFile = path.join(scratch, `${name}.txt`)
-    fs.writeFileSync(listFile, list)
     const target = file(name, 'webm')
-    execFileSync(FFMPEG, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', listFile,
-      '-vf', 'scale=1080:-2:flags=lanczos,fps=10,format=yuv420p', '-c:v', 'libvpx-vp9', '-b:v', '0', '-crf', '42', '-row-mt', '1', '-an', target])
+    encodeFrames(listFile, frames, target, [
+      '-vf', 'scale=1080:-2:flags=lanczos,fps=10,format=yuv420p', '-c:v', 'libvpx-vp9', '-b:v', '0', '-crf', '42', '-row-mt', '1'])
     written.push(`${locale}/${name}.webm`)
     console.log(`clip ${locale}/${name}.webm (${(fs.statSync(target).size / 1024).toFixed(0)} KB)`)
   }
@@ -334,6 +343,11 @@ async function recordLocale(locale) {
   return written
 }
 
-const all = []
-for (const locale of LOCALES) all.push(...await recordLocale(locale))
-console.log(`\ndocs-media: ${all.length} 个文件写进 ${path.relative(repoRoot, MEDIA_ROOT)}`)
+const destination = selectMoveClip(process.argv.slice(2), repoRoot)
+if (destination) {
+  await recordMoveClip({ destination, locales: LOCALES, theme, repoRoot, videoFrames, encodeFrames, FFMPEG, FFPROBE })
+} else {
+  const all = []
+  for (const locale of LOCALES) all.push(...await recordLocale(locale))
+  console.log(`\ndocs-media: ${all.length} 个文件写进 ${path.relative(repoRoot, MEDIA_ROOT)}`)
+}
