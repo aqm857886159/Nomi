@@ -22,9 +22,9 @@ import { stationTimeout } from './_station-budget.mjs'
 import { FIXTURE_APIMART_VENDOR, FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
 import {
   CANVAS_PANEL, CREATION_PANEL, DOCUMENT, STORYBOARD_PANEL, TOOL_RECEIPT,
-  chooseAssistantModel, createRuntimeWalk, hasToolResult, openCanvas, readProject, recorded, sendCanvas, sendCreation, waitForV4TurnIdle,
+  chooseAssistantModel, createRuntimeWalk, hasToolResult, openCanvas, readProject, recorded, sendCanvas, sendCreation, sendStoryboard, waitForV4TurnIdle,
 } from './agent-runtime-walk-support.mjs'
-import { backToLibrary, switchWorkspace } from './_shell.mjs'
+import { backToLibrary, ensureAgentPanelOpen, switchWorkspace } from './_shell.mjs'
 import { draftShotIdsOf } from './full-walk/brain.mjs'
 
 const VIDEO_MODEL = `kling-v3@${FIXTURE_APIMART_VENDOR}`
@@ -176,7 +176,7 @@ try {
   expect(shotIds, '助手拿得到三镜各自的编号').toHaveLength(3)
   walk.fixture.expectText({ label: '第二镜改夜景：只改这一次', reply: { type: 'tool', id: 'see-night', name: 'update_shots', args: { items: [{ shotId: shotIds[1], prompt: NIGHT }] } } })
   const nightDone = walk.fixture.expectText({ label: '第二镜改夜景：收尾', match: (body) => hasToolResult(body, 'see-night'), reply: { type: 'text', text: '第二镜换成夜里床头灯下了。' } })
-  await sendCreation(win, '第二镜改成夜景')
+  await sendStoryboard(win, '第二镜改成夜景')
   await recorded(nightDone.received, '改完的回执')
   await waitForV4TurnIdle(win, { panel: STORYBOARD_PANEL, settledBy: win.locator(STORYBOARD_PANEL).getByText('第二镜换成夜里床头灯下了。') })
   expect(await steps(STORYBOARD_PANEL), '写三镜、改一镜，各一次就成，没被拒').toEqual(['output-available', 'output-available'])
@@ -192,11 +192,10 @@ try {
   const busy = expectDraft({ label: '正在写字', held: true })
   await sendCreation(win, '给我做一条 15 秒的护手霜短片，三个镜头')
   await busy.started()
-  // 说完就回到第十二段接着写。
+  // 说完就回到第十二段，点在哪就从哪接着写（End 键在 Mac 上只滚纸、不移光标，不用它）。
   const paragraph = win.locator(`${DOCUMENT} p`).nth(11)
   await paragraph.scrollIntoViewIfNeeded()
   await paragraph.click()
-  await win.keyboard.press('End')
   const place = () => win.evaluate((selector) => {
     const paper = document.querySelector(selector)
     let scroller = paper
@@ -208,7 +207,7 @@ try {
     }
   }, DOCUMENT)
   const before = await place()
-  expect(before, '他的光标在第十二段末尾，纸是滚下去的').toMatchObject({ onPaper: true, line: lines[11], collapsed: true })
+  expect(before, '他的光标在第十二段里').toMatchObject({ onPaper: true, line: lines[11], collapsed: true })
   await watchLeft()
   busy.write()
   const extra = '助手在旁边写，我也没停。'
@@ -217,7 +216,7 @@ try {
   await walk.snap('2-他在写字-助手也在写')
   await busy.settled(CREATION_PANEL)
   expect(await place(), '字接着写进第十二段，光标、滚动都在原处')
-    .toEqual({ ...before, line: `${lines[11]}${extra}`, offset: before.offset + extra.length })
+    .toEqual({ ...before, line: `${lines[11].slice(0, before.offset)}${extra}${lines[11].slice(before.offset)}`, offset: before.offset + extra.length })
   const still = await seenLeft()
   walk.report.typing = still
   expect(still.map((item) => [item.editor, item.page]), '全程左边没换过').toEqual([[null, 'creation']])
@@ -229,7 +228,10 @@ try {
   await walk.snap('2-点一下就到')
 
   // ── ③ 窄窗 ──────────────────────────────────────────────────────────────────────
+  // 窗一窄，聊天自己收起来（没地方停靠）；他点右上角打开，它浮在左边那张表上。
   await walk.resizeWindow(820, 720)
+  await expect(win.locator(STORYBOARD_PANEL), '窗窄了，聊天收起来').toBeHidden({ timeout: DEFAULT_TIMEOUT_MS })
+  await ensureAgentPanelOpen(win)
   await clickOrFail(win.locator(`${STORYBOARD_PANEL} ${POINTER} button`), '窄窗里点那条指向')
   await expect(win.locator(EDITOR)).toBeVisible()
   const back = win.locator(RETURN)
