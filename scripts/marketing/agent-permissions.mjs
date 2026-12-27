@@ -11,6 +11,6 @@ export const agentPermissions = {
     ...enAgentPanelV4.permission,
     defaultLabel: `${enAgentPanelV4.permission.request} (default)`,
     requestWhy: enAgentPanelV4.permissionWhy.request,
-    directWhy: enAgentPanelV4.permissionWhy.direct + enAgentPanelV4.permissionStillAsks,
+    directWhy: `${enAgentPanelV4.permissionWhy.direct} ${enAgentPanelV4.permissionStillAsks}`,
   },
 }
