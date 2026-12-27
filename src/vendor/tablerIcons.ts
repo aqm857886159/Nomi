@@ -190,6 +190,7 @@ export { default as IconTypography } from '@tabler/icons-react/dist/esm/icons/Ic
 export { default as IconUpload } from '@tabler/icons-react/dist/esm/icons/IconUpload.mjs'
 export { default as IconUser } from '@tabler/icons-react/dist/esm/icons/IconUser.mjs'
 export { default as IconUserPlus } from '@tabler/icons-react/dist/esm/icons/IconUserPlus.mjs'
+export { default as IconVersions } from '@tabler/icons-react/dist/esm/icons/IconVersions.mjs'
 export { default as IconVideo } from '@tabler/icons-react/dist/esm/icons/IconVideo.mjs'
 export { default as IconVolume } from '@tabler/icons-react/dist/esm/icons/IconVolume.mjs'
 export { default as IconVolumeOff } from '@tabler/icons-react/dist/esm/icons/IconVolumeOff.mjs'
