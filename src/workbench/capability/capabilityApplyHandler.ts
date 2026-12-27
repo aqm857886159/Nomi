@@ -509,6 +509,9 @@ async function dispatchBoundCapability(op: string, data: CapabilityData, context
       return confirmSpendFromMainProcess(data as SpendConfirmPayload)
     case 'generation.gate.confirm':
       return confirmGenerationGateForAgent(data as GenerationGateConfirmPayload)
+    case 'generation.gate.withdraw':
+      if (typeof data.challengeId === 'string') useSpendConfirmStore.getState().withdrawChallenge(data.challengeId)
+      return { ok: true }
     case 'plan.confirm':
       return confirmPlanForAgent(data as PlanConfirmPayload)
     case 'provider.remove.confirm':

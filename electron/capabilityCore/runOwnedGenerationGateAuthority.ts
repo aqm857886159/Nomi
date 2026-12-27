@@ -5,6 +5,8 @@ import type {
   PreparedProductionGenerationAuthorization,
 } from "../productionRun/prepareProductionGenerationAuthorization";
 import type { ProductionRun, RunCommand } from "../productionRun/productionRunTypes";
+import { gateDismissal, type GateDismissal } from "../shared/capabilityApplyReply";
+import { trustGrantCostScope } from "../productionRun/productionRunGateIdentity";
 import { reservationMaximumForDisplay } from "./approvalReceipt";
 import { spendAuthorizationGates, waitingAuthorizationGates } from "../shared/productionSpendAuthority";
 import { ignoreExpectedError } from "../shared/expectedError";
@@ -70,6 +72,7 @@ export type GenerationGateAnswer = {
   receiptToken?: string;
   trialFirst?: true;
   declined?: true;
+  reason?: GateDismissal;
 };
 
 /**
@@ -79,7 +82,7 @@ export type GenerationGateAnswer = {
  */
 export function createGenerationGateAnswers(deps: Readonly<{
   receipts: ApprovalReceiptAuthority;
-  requestRendererDecision: (channel: "generation.gate.confirm", payload: Record<string, unknown>) => Promise<unknown>;
+  requestRendererDecision: (channel: "generation.gate.confirm" | "generation.gate.withdraw", payload: Record<string, unknown>) => Promise<unknown>;
   rendererTargetIdentity: () => RendererTarget | null;
   onTrialFirst?: (input: { projectId: string; operationId: string }) => void | Promise<void>;
   onTrialFirstError?: (error: unknown) => void;
@@ -96,11 +99,20 @@ export function createGenerationGateAnswers(deps: Readonly<{
     if (spent(challengeToken)) return notConfirmed;
     const target = deps.rendererTargetIdentity();
     const { signal } = options;
-    if (!target || !challenge.display?.model || signal?.aborted) return notConfirmed;
+    if (signal?.aborted) return { ...notConfirmed, reason: "withdrawn" };
+    const unshown: GenerationGateAnswer = { ...notConfirmed, reason: "unshown" };
+    if (!target || !challenge.display?.model) return unshown;
+    // 目的只看主进程签过的范围。降档同样带逐镜清单，但绝不是让人开拍。
+    const { currency, maximum } = challenge.reservationPreview;
+    const trust = challenge.costScope.startsWith("trust.");
+    if (trust && (!challenge.runId || !challenge.display.shots?.shots.length || !(maximum > 0)
+      || challenge.costScope !== trustGrantCostScope(challenge.runId, currency, maximum))) return unshown;
+    const purpose = trust ? "trust" : "generation";
     // 卡在等真人按，没有墙钟期限（2026-09-11 拍板）。挑战自己的 expiresAt 仍在——
     // 那是凭据新鲜度（过期只是这张凭据不能再用，门照样等着人），不是替他答「否」。
     const asked = deps.requestRendererDecision("generation.gate.confirm", {
       challengeId: challenge.challengeId,
+      purpose,
       projectName: challenge.display.projectName,
       shotSummary: challenge.display.shotSummary,
       model: challenge.display.model,
@@ -110,7 +122,10 @@ export function createGenerationGateAnswers(deps: Readonly<{
       currency: challenge.reservationPreview.currency,
       expiresAt: challenge.expiresAt,
       ...(challenge.display.shots ? { shots: challenge.display.shots } : {}),
-    }) as Promise<{ confirmed?: unknown; trialFirst?: unknown } | null>;
+    }).catch((error: unknown) => {
+      if (error instanceof Error && error.name === "RendererUnavailableError") return null;
+      throw error;
+    }) as Promise<{ challengeId?: unknown; purpose?: unknown; confirmed?: unknown; trialFirst?: unknown; reason?: unknown } | null>;
     const ABANDONED = Symbol("abandoned");
     let stopWatching = () => {};
     const result = signal
@@ -118,32 +133,39 @@ export function createGenerationGateAnswers(deps: Readonly<{
           asked,
           new Promise<typeof ABANDONED>((resolve) => {
             const onAbort = () => resolve(ABANDONED);
-            signal.addEventListener("abort", onAbort, { once: true });
+            if (signal.aborted) onAbort();
+            else signal.addEventListener("abort", onAbort, { once: true });
             stopWatching = () => signal.removeEventListener("abort", onAbort);
           }),
         ]).finally(() => stopWatching())
       : await asked;
-    if (result === ABANDONED) {
-      // 问的人已经走了：卡上晚到的那一下不再签任何东西。
-      asked.catch((error) => ignoreExpectedError("generation-gate-abandoned-prompt-rejection", error));
-      return notConfirmed;
+    if (result === ABANDONED || signal?.aborted) {
+      // 同一通道按序送达。撤回只认这一张，不能把刚晋升的下一张当成它。
+      void deps.requestRendererDecision("generation.gate.withdraw", { challengeId: challenge.challengeId })
+        .catch((error) => ignoreExpectedError("generation-gate-withdraw-unavailable", error));
+      return { ...notConfirmed, reason: "withdrawn" };
     }
-    if (result?.confirmed !== true) {
-      if (result?.trialFirst === true && deps.onTrialFirst && challenge.runId && challenge.projectId) {
-        try {
-          await deps.onTrialFirst({ projectId: challenge.projectId, operationId: challenge.runId });
-        } catch (error) {
-          deps.onTrialFirstError?.(error);
-        }
-      }
-      return {
-        ...notConfirmed,
-        ...(result?.trialFirst === true ? { trialFirst: true as const } : {}),
-        // 卡真的弹出来、用户点了「忽略」才是拒绝；渲染端没应答（null）不是——Agent 要靠它分清「拒绝」与「没人答」（C-4）。
-        ...(result !== null && typeof result === "object" && result.trialFirst !== true ? { declined: true as const } : {}),
-      };
-    }
+    if (!result || (result.challengeId !== undefined && result.challengeId !== challenge.challengeId)
+      || (result.purpose !== undefined && result.purpose !== purpose)
+      || (trust && (result.purpose !== purpose || result.challengeId !== challenge.challengeId))) return unshown;
     if (spent(challengeToken)) return notConfirmed;
+    if (result.confirmed !== true) {
+      if (result.confirmed !== false) return unshown;
+      if (result.trialFirst !== true) {
+        const reason = gateDismissal(result.reason) ?? "unshown";
+        return { ...notConfirmed, reason, ...(reason === "declined" ? { declined: true as const } : {}) };
+      }
+      if (result.reason !== undefined || !challenge.runId || !challenge.projectId
+        || challenge.costScope !== `generation.multi-shot:${challenge.runId}`) return unshown;
+      receipts.verifyChallenge(challengeToken);
+      try {
+        await deps.onTrialFirst?.({ projectId: challenge.projectId, operationId: challenge.runId });
+      } catch (error) {
+        deps.onTrialFirstError?.(error);
+      }
+      return { ...notConfirmed, trialFirst: true };
+    }
+    if (result.trialFirst === true || result.reason !== undefined) return unshown;
     const receipt = issuerFor(receipts).mintReceipt(challengeToken, issuerFor(receipts).createMainProcessGestureAttestation(challengeToken, {
       ...target,
       decision: "accept",
@@ -325,13 +347,14 @@ export async function decideRunOwnedGenerationGate(input: Readonly<{
   display: HumanApprovalDisplay;
   commandPrefix: string;
   now?: () => string;
-}>): Promise<{ approved: boolean; run: ProductionRun }> {
+}>): Promise<{ approved: boolean; declined?: true; run: ProductionRun }> {
   const now = input.now ?? (() => new Date().toISOString());
   const { envelope } = input.authorization;
   const digest = input.authorization.authorizationDigest;
   const challenge = input.receipts.requestChallenge(gateChallengeInput(input.authorization, input.lease, input.display));
   const confirmation = await input.confirm({ challengeToken: challenge.token }) as {
     confirmed?: unknown;
+    declined?: unknown;
     receiptToken?: unknown;
   } | null;
   const receiptToken = confirmation?.confirmed === true && typeof confirmation.receiptToken === "string"
@@ -339,6 +362,7 @@ export async function decideRunOwnedGenerationGate(input: Readonly<{
     : "";
   if (!receiptToken) {
     const rejecting = input.owner.readFull(input.lease.projectId, input.operationId);
+    if (confirmation?.confirmed !== false || confirmation.declined !== true) return { approved: false, run: rejecting };
     const decision = await input.owner.command(input.lease.projectId, input.operationId, {
       commandId: `${input.commandPrefix}-reject:${envelope.gateId}`,
       expectedRevision: rejecting.revision,
@@ -346,7 +370,7 @@ export async function decideRunOwnedGenerationGate(input: Readonly<{
       payload: { gateId: envelope.gateId, status: "rejected", authorizationDigest: digest },
       issuedAt: now(),
     });
-    return { approved: false, run: decision.run };
+    return { approved: false, declined: true, run: decision.run };
   }
   const receipt = input.receipts.verifyReceipt(receiptToken);
   // 批的是信封里冻住的事实，不是项目此刻的版本（付费卡① 第 14 条）：确认框开着时别的镜照常落画布。
