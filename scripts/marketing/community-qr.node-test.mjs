@@ -2,9 +2,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import test from 'node:test'
 import { PNG } from 'pngjs'
-import { communityQrReminder } from '../check-community-qr.mjs'
 import { cropQr } from './crop-community-qr.mjs'
-import { EXPIRES_AT_SUFFIX, expiryInstant, fillTemplate, formatExpiry, groupQrExpiredForBuild, isExpired, QR_STATE_ENV } from './community-qr.mjs'
+import { communityQrReminder, EXPIRES_AT_SUFFIX, expiryInstant, fillTemplate, formatExpiry, groupQrExpiredForBuild, isExpired, QR_STATE_ENV } from './community-qr.mjs'
 import { shared } from './content.mjs'
 
 test('the group QR lapses at 00:00 Beijing time on its expiry date', () => {

@@ -35,6 +35,7 @@ import {
   librarySectionsView,
   type LibraryHost,
 } from '../library/libraryLayout'
+import { LibraryFilterReset } from '../library/LibraryDiscoveryToolbar'
 import { LibraryCategoryMenu, LibraryCategoryNav } from '../library/LibraryCategoryNav'
 import { LibraryEntryFace, LibraryStripCard } from '../library/LibraryEntryFace'
 import { LibrarySectionList, type LibraryGridSpec } from '../library/LibrarySectionList'
@@ -274,6 +275,7 @@ export function SkillLibraryContent({ host, toolbarHost, className }: SkillLibra
   ) : nothing ? (
     <DesignEmptyState
       title={trimmedQuery ? t('libraries.skill.noMatch') : t('libraries.skill.noBuiltin')}
+      action={trimmedQuery ? <LibraryFilterReset setQuery={setQuery} resetFilters={() => setCategory(LIBRARY_CATEGORY_ALL)} /> : undefined}
       description={trimmedQuery ? t('libraries.skill.tryAnotherSearch') : undefined}
       density="inline"
     />

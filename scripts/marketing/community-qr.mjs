@@ -55,6 +55,27 @@ export const QR_STATE_ENV = 'NOMI_SITE_QR_STATE'
  * 写盘构建（换码 / 日常 build:site）看当下时间；任何「检查」路径（--check、模拟部署重建门岗）沿用已提交状态，
  * 因为检查是在问「已提交的 == 重建出来的」，日期一到不能让所有无关 PR 一起红。
  */
+import { shared } from './content.mjs'
+
+const DAY = 86_400_000
+export const REMIND_DAYS = 3
+
+export function communityQrReminder({ expires, now = Date.now(), builtExpired = false }) {
+  const remainingDays = Math.ceil((expiryInstant(expires) - now) / DAY)
+  const lines = []
+  if (remainingDays <= 0) {
+    lines.push(`群码已于 ${expires} 00:00（北京时间）过期：官网页面脚本已自动只显示维护者码；请向用户要新码并按上面两步换码。`)
+    if (!builtExpired) lines.push('已提交的首页仍是「未过期」状态，换码后重新 pnpm run build:site 即可（运行时脚本已经替换，访客看到的是对的）。')
+  } else if (remainingDays <= REMIND_DAYS) {
+    lines.push(`群码将在 ${expires} 00:00（北京时间）过期（剩余 ${remainingDays} 天）：现在去向用户要新码。`)
+  }
+  return { remainingDays, lines }
+}
+
+export function communityQrLines(now = Date.now()) {
+  return communityQrReminder({ expires: shared.groupQr.expires, now, builtExpired: committedHomeExpired() }).lines
+}
+
 export function groupQrExpiredForBuild(expires, { check, env = process.env }) {
   return check || env[QR_STATE_ENV] === 'committed' ? committedHomeExpired() : isExpired(expires)
 }

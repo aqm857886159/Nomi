@@ -1,5 +1,5 @@
 {
-  "name": "成片画幅来源与预览、导出共用的选择规则",
+  "name": "一条片子留着哪几种画幅、主画幅是哪种、正在看哪种",
   "subject": "preview.aspect-choice",
   "lifecycle": "project-data",
   "authority_kind": "decision",
@@ -8,16 +8,24 @@
   "migration_status": "converged",
   "owner": {
     "path": "src/workbench/timeline/composition.ts",
-    "symbol": "resolveCompositionAspect"
+    "symbol": "withAspectChosen"
   },
   "write_api": [
     {
       "path": "src/workbench/timeline/composition.ts",
-      "symbol": "resolveCompositionAspect"
+      "symbol": "withAspectChosen"
     },
     {
       "path": "src/workbench/timeline/composition.ts",
-      "symbol": "selectCompositionAspectRatio"
+      "symbol": "withFirstVisualAspect"
+    },
+    {
+      "path": "src/workbench/timeline/composition.ts",
+      "symbol": "primaryAspect"
+    },
+    {
+      "path": "src/workbench/timeline/composition.ts",
+      "symbol": "viewedAspect"
     }
   ],
   "forbidden_derivations": [
@@ -35,6 +43,6 @@
   "parity_test": "src/workbench/preview/previewAspectOnInsert.test.ts",
   "allowed_consumers": [],
   "since": "2026-11-24",
-  "notes": "显式选择优先于分镜，其次为首次画面自动匹配和默认值。画幅与来源、导出分辨率及质量一起存入 timeline，预览与导出共用。",
+  "notes": "第一种是主画幅，新镜头和制作任务照它；预览、属性、导出照正在看的那种。创作者选过的优先于分镜，其次为首次画面自动匹配和默认值。换画幅是时间轴内核的一步（timelineOperationRules 的 aspect），⌘Z 能退；换着看不算改内容。存盘格式见 timelineSavedForm。",
   "supersedes": "docs/fixes/2026-11-24-preview-ux3.root-cause.json#首次视觉入轨与撤销时推断预览画幅"
 }

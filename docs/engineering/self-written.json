@@ -11,6 +11,26 @@
   "enforceFrom": "2026-10-08",
   "domainRoots": [
     {
+      "path": "electron/export/jianying/jianying*",
+      "reason": "去剪映接着改：Nomi 时间轴到外部剪辑器的映射、每次另建一份和差异回执。剪映草稿格式本身归 capcut-cli。"
+    },
+    {
+      "path": "electron/shared/contracts/jianyingTypes.ts",
+      "reason": "去剪映接着改：Nomi 时间轴到外部剪辑器的映射、每次另建一份和差异回执。剪映草稿格式本身归 capcut-cli。"
+    },
+    {
+      "path": "src/workbench/export/jianying/jianying*",
+      "reason": "去剪映接着改：Nomi 时间轴到外部剪辑器的映射、每次另建一份和差异回执。剪映草稿格式本身归 capcut-cli。"
+    },
+    {
+      "path": "src/ui/app-shell/shell/JianyingReceipt.tsx",
+      "reason": "去剪映接着改：Nomi 时间轴到外部剪辑器的映射、每次另建一份和差异回执。剪映草稿格式本身归 capcut-cli。"
+    },
+    {
+      "path": "electron/shared/projectNaming.ts",
+      "reason": "项目命名：空白项目重名编号、剧本标题与手动改名归属"
+    },
+    {
       "path": "src/workbench/capability/storyboardUnavailableShots.ts",
       "reason": "分镜按镜头花钱：哪几镜因所选模型停用、没连上或服务商已删而发不出去，回给 Agent 点名，Nomi 独有"
     },
@@ -1963,6 +1983,10 @@
       "reason": "创作向视频处理：抽帧、切镜检测、深度、拆解"
     },
     {
+      "path": "electron/video/transcriptListening.ts",
+      "reason": "素材听写的编排：读没听过的素材时起一次本机转写、报还要多久、缺文件先问创作者；识别引擎是 whisper.cpp，结果只落在 transcriptCache"
+    },
+    {
       "path": "electron/video/understanding.ts",
       "reason": "创作向视频处理：抽帧、切镜检测、深度、拆解"
     },
@@ -3690,10 +3714,6 @@
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
     {
-      "path": "src/workbench/generationCanvas/nodes/nodeSlotReferencePick.ts",
-      "reason": "画布节点：各类生成节点的界面与状态呈现"
-    },
-    {
       "path": "src/workbench/generationCanvas/nodes/nodeStageHostContext.ts",
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
@@ -4062,6 +4082,10 @@
       "reason": "画布上的花钱确认：报价卡、锚点检查"
     },
     {
+      "path": "src/workbench/generationCanvas/spend/confirmEnter.ts",
+      "reason": "画布上的花钱确认：哪一下回车算点头花钱（⌘ 回车发送的连发不算）"
+    },
+    {
       "path": "src/workbench/generationCanvas/spend/productionContractView.ts",
       "reason": "画布上的花钱确认：报价卡、锚点检查"
     },
@@ -4228,6 +4252,10 @@
     {
       "path": "src/workbench/generationCanvas/store/canvasAutoReference.ts",
       "reason": "画布节点的状态仓"
+    },
+    {
+      "path": "src/workbench/generationCanvas/store/referenceChange.ts",
+      "reason": "一步连图改了哪些线、参考和方式，退回和重做各写哪一半：只有画布的卡和线有这层关系"
     },
     {
       "path": "src/workbench/generationCanvas/store/canvasClipboard.ts",
@@ -5098,8 +5126,24 @@
       "reason": "素材库界面：项目素材的浏览、分组、拖入画布"
     },
     {
+      "path": "src/workbench/assets/PromptReferenceStatus.tsx",
+      "reason": "提示词里写到参考图的名字时跟出来的那颗标签：读屏念的一句，念的是本片的参考图名字"
+    },
+    {
+      "path": "src/workbench/assets/PromptReferenceTag.tsx",
+      "reason": "提示词里写到参考图的名字时跟出来的那颗标签：头像、「连上」和键帽的样子，按拍板图画"
+    },
+    {
+      "path": "src/workbench/assets/ReferenceFace.tsx",
+      "reason": "提示词里写到参考图的名字时跟出来的那颗标签：参考图的小头像，图片本身仍由 AssetThumb 画"
+    },
+    {
       "path": "src/workbench/assets/PromptSuggestionPanel.tsx",
       "reason": "画布和 Agent 的提示词候选展示与选择，按入口组合项目素材引用、技能、提示词和画布帮写工具，定位与长列表复用 Floating UI 和 TanStack Virtual"
+    },
+    {
+      "path": "src/workbench/assets/referenceTagExtension.ts",
+      "reason": "提示词里写到参考图的名字时跟出来的那颗标签：什么时候出、Tab 归谁。画在字后面用的是 Tiptap 自带的 addDecorations 和 Decoration.Widget，这里只写本片参考图的规矩"
     },
     {
       "path": "src/workbench/assets/ThumbCornerX.tsx",
@@ -5112,6 +5156,10 @@
     {
       "path": "src/workbench/assets/deleteAssetResult.ts",
       "reason": "素材库界面：项目素材的浏览、分组、拖入画布"
+    },
+    {
+      "path": "src/workbench/assets/faceView.ts",
+      "reason": "角色卡的小图只取脸，创作者靠脸认人。找脸用 Chromium 自带的 FaceDetector（Mac 走 Vision，Windows 走系统找脸），不自写识别；这里只写定妆图里几张脸取哪一张、四周留多少"
     },
     {
       "path": "src/workbench/assets/importAudioToLibrary.ts",
@@ -7209,7 +7257,7 @@
     },
     {
       "id": "lane-approval-gate",
-      "capability": "工具调用审批闸：执行当轮生成暂停，在 before_tool 里停下等用户，四个动作、七种结局，关窗 / 切项目 / 按停止统一收尾",
+      "capability": "工具调用审批闸：执行当轮生成暂停，在 pi 的 tool_call 里停下等用户，四个动作、七种结局，关窗 / 切项目 / 按停止统一收尾",
       "status": "justified",
       "paths": [
         "electron/agentLane/laneApprovalGate.ts",
@@ -7220,11 +7268,11 @@
       ],
       "alternativesChecked": [
         {
-          "name": "pi-agent-core 的 AgentOptions.beforeToolCall 钩子（只有钩子，没有对话框）",
-          "source": "node_modules/@earendil-works/pi-agent-core/dist/agent.d.ts:16"
+          "name": "pi 扩展的 tool_call（在用：返回 block 就不跑；它只有拦与放，没有对话框和结局）",
+          "source": "node_modules/@earendil-works/pi-coding-agent/docs/extensions.md:973"
         },
         {
-          "name": "pi RPC 的 extension_ui_request / response（属于 CLI AgentSession 栈，底层 Agent 不提供）",
+          "name": "pi RPC 的 extension_ui_request / response（CLI 的 yes / no / 取消，嵌进程序里用时没有界面）",
           "source": "node_modules/@earendil-works/pi-coding-agent/docs/rpc.md:1184"
         },
         {
@@ -7232,8 +7280,8 @@
           "source": "docs/research/2026-10-01-pi-coding-agent-reference-conformance/report.md"
         }
       ],
-      "whyNotIntegrated": "领域约束：花钱与写画布必须由用户批准，且批准有七种结局（确认 / 拒绝 / 改口 / 停止 / 关窗 / 重启…）要给用户不同的话；pi 的确认只有 yes / no / 取消，底层 Agent 层没有对话框。形状（按 id 匹配、阻塞到回复、取消是一等结局）已经照 pi 的协议抄了。当前回合要求暂停生成时，Nomi 在审批前禁止单镜和批量生成，草稿编辑照常进行。",
-      "revisitWhen": "pi-agent-core 提供带结局枚举的待决确认原语时；或付费卡并进投影落地后复查是否还有第二份「等」。"
+      "whyNotIntegrated": "领域约束：花钱与写画布必须由用户批准，且批准有七种结局（确认 / 拒绝 / 改口 / 停止 / 关窗 / 重启…）要给用户不同的话；pi 的确认只有 yes / no / 取消，嵌进程序里用时没有对话框。形状（按 id 匹配、阻塞到回复、取消是一等结局）已经照 pi 的协议抄了。当前回合要求暂停生成时，Nomi 在审批前禁止单镜和批量生成，草稿编辑照常进行。",
+      "revisitWhen": "pi 提供带结局枚举的待决确认原语时；或付费卡并进投影落地后复查是否还有第二份「等」。"
     },
     {
       "id": "lane-provider-watchdog",
@@ -7334,7 +7382,7 @@
           "source": "node_modules/@earendil-works/pi-ai/dist/utils/validation.js:18"
         },
         {
-          "name": "pi-agent-core 的 prepareToolCall：prepareArguments / 校验抛错与 beforeToolCall 拦截都成立即结果、跳过 afterToolCall",
+          "name": "pi-agent-core 的 prepareToolCall：prepareArguments / 校验抛错与 tool_call 拦截都成立即结果、跳过 tool_result",
           "source": "node_modules/@earendil-works/pi-agent-core/dist/agent-loop.js:390"
         },
         {
@@ -7351,7 +7399,7 @@
         }
       ],
       "whyNotIntegrated": "领域约束：第三种报错来源是按镜头的模型参数准入（这个模型收哪些参数、哪一档），错一次再发就可能重付一次生成的钱；pi-schema 只管 JSON Schema 形状，准入层与契约层的说法、计数规则（同错三次就停、用户一句话清零）和面板 zh / en 信封是我们的。判通不通过与结构化错误全部复用 pi-ai / pi-schema 同一把尺子，这里只写归一与说法。",
-      "revisitWhen": "pi-ai 的 validateToolArguments 直接携带 ValidationError[] 抛出，且立即结果也经过 afterToolCall 时"
+      "revisitWhen": "pi-ai 的 validateToolArguments 直接携带 ValidationError[] 抛出，且立即结果也经过 tool_result 时"
     },
     {
       "id": "lane-tool-surface",
@@ -7416,7 +7464,7 @@
     },
     {
       "id": "lane-session-io",
-      "capability": "会话落盘与历史读：pi 1.7.0 SessionManager v3 之上的 0600 权限、单持有者互斥、v4→v3 无损迁移、分页与输入还原",
+      "capability": "会话落盘与历史读：pi SessionManager v3 之上的 0600 权限、单持有者互斥、v4→v3 无损迁移、老对话打开时在内存里换成 pi 认识的存法、分页与输入还原",
       "status": "justified",
       "paths": [
         "electron/agentLane/laneSession.mts",
@@ -7441,7 +7489,7 @@
           "source": "docs/research/2026-09-07-pi-reference-implementation-conformance.md"
         }
       ],
-      "whyNotIntegrated": "适配层，不是第二份持久化：会话里是用户的原稿正文，所以文件 0600 / 目录 0700 由我们收紧（领域约束：隐私承诺），且老用户 0.85.1 的 v4 会话文件在首次打开时无损单向升级到 SessionManager v3。",
+      "whyNotIntegrated": "适配层，不是第二份持久化：会话里是用户的原稿正文，所以文件 0600 / 目录 0700 由我们收紧（领域约束：隐私承诺），且老用户 0.85.1 的 v4 会话文件在首次打开时无损单向升级到 SessionManager v3；2026-12-27 前创作者的话存成自造角色，打开时只在内存里换成 pi 的 custom_message，盘上老行不动。",
       "revisitWhen": "pi 的 SessionManager 默认写 0600 文件权限且存量 v4 迁移窗口结束时"
     },
     {
@@ -7535,6 +7583,9 @@
       "paths": [
         "electron/agentLane/laneHost.mts",
         "electron/agentLane/laneHostDrive.mts",
+        "electron/agentLane/lanePiSession.mts",
+        "electron/agentLane/laneToolHooks.mts",
+        "electron/agentLane/laneRequestComposer.mts",
         "electron/agentLane/laneHostRecovery.mts",
         "electron/shared/agentLane/laneSnapshotTypes.ts",
         "electron/agentLane/laneRuntimePort.ts",
@@ -7545,7 +7596,7 @@
       ],
       "alternativesChecked": [
         {
-          "name": "pi 的 createAgentSession / AgentSessionRuntime（官方嵌入入口，我们走更底层的 AgentHarness）",
+          "name": "pi 的 createAgentSession / AgentSession（在用：发请求、断了重发、到线整理、停，全是它的；只从 lanePiSession.mts 打开）",
           "source": "node_modules/@earendil-works/pi-coding-agent/docs/sdk.md:44"
         },
         {
@@ -7553,12 +7604,12 @@
           "source": "node_modules/@earendil-works/pi-coding-agent/docs/sdk.md:1150"
         },
         {
-          "name": "pi 新会话 / 恢复会话取档（存过用存的、没存过用默认档、再夹档；只在 createAgentSession 里，未导出）",
+          "name": "pi 恢复会话时取档（在用；它不分「创作者亲手选的」和「按默认档夹出来的」，换模型时这两种要不同对待）",
           "source": "node_modules/@earendil-works/pi-coding-agent/dist/core/sdk.js:121"
         }
       ],
-      "whyNotIntegrated": "pi 包是 ESM-only，Electron 主进程只能动态 import；宿主只做三件事（lane 生命周期、把 Nomi 的闸挂到 before_tool / after_tool、投影推送）。2026-12-24 已在 spike/pi-agent-session-eval（11c1332cec、3a7d13dd28）用真 AgentSession + 假模型完成一轮评估（10/10 过，零花费）：净行数仅 -25 到 +145（打平偏增），且实测会静默丢失 Nomi v3 的 nomi.ui.trace 历史与 nomi.input 创作者原话、tool_call 钩子无 AbortSignal、compact() 忽略 maxTokens、英文重试表误重试「余额不足」2 次，结论 NO-GO，保持直接用 pi-agent-core Agent + SessionManager v3 原语。 取档：pi 只在 createAgentSession 里有这条规则、没导出，laneThinkingStart.mts 照它写几行，夹档与可选档仍直接调 pi-ai（复盘 docs/engineering/direction-checks/2026-12-05-agent-thinking-level-start.md）。",
-      "revisitWhen": "上游支持自定义消息角色、tool_call 带中止信号、compact() 认 maxTokens，三样都有了",
+      "whyNotIntegrated": "一轮话怎么跑已经交给 pi 的 AgentSession，这里只剩它没有的：pi 包是 ESM-only，Electron 主进程只能动态 import；点头闸挂在它的 tool_call / tool_result 上；每次请求前按这句话的选区、所选技能和作品版本号现拼；强关重开先补读、花钱的动作重新点头；界面状态与推送。2026-12-24 那次评估（11c1332cec、3a7d13dd28）判的 NO-GO 已作废，四条理由重核过：创作者原话丢，是因为角色是自造的，现在存成 pi 的 custom_message；tool_call 没有中止信号，从 ctx.signal 拿到；整理忽略 maxTokens，摘要仍走 session_before_compact 里我们自己那次调用；余额不足误重试，由供应商层先归一。取档：夹档与可选档直接调 pi-ai，laneThinkingStart.mts 只记「这一档是不是创作者亲手选的」。",
+      "revisitWhen": "pi 的思考档条目能分清「亲手选的」和「默认夹出来的」，或 AgentSession 重开时能自己把停在半路的只读工具补跑完，就删掉对应那一段",
       "revisitBy": "2027-02-28"
     },
     {
@@ -7577,7 +7628,7 @@
       ],
       "alternativesChecked": [
         {
-          "name": "pi 的 compact() 与 CompactionSettings（在用，只出配置与领域摘要指令）",
+          "name": "pi 的 AgentSession 自动 / 手动整理与 CompactionSettings（在用：到线、切点、留尾巴、写进对话文件都是它的，我们只给几个数和摘要指令）",
           "source": "electron/agentLane/laneContextBudget.mts:1"
         },
         {
