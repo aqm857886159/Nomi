@@ -1,7 +1,6 @@
 // 历史小窗里每条对话的名字 = 他在里面说的第一句话。只读不存；读到就停，长对话不整份读进来。
 import assert from 'node:assert/strict'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import test from 'node:test'
 import { laneSessionCwd, laneSessionDirectory, listLaneSessions } from '../../electron/agentLane/laneSession.mjs'
@@ -21,8 +20,7 @@ const LINES: Record<string, readonly unknown[]> = {
 }
 
 test('every conversation is named by the first thing the creator said, whichever format it was saved in', async t => {
-  const projectDir = await mkdtemp(join(tmpdir(), 'nomi-title-'))
-  t.after(() => rm(projectDir, { recursive: true, force: true }))
+  const { projectDir } = await createLaneFixture(t, [])
   const save = async (name: string, text: string) => {
     const directory = laneSessionDirectory(projectDir, name)
     await mkdir(directory, { recursive: true })

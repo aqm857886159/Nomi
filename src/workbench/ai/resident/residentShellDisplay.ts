@@ -1,7 +1,13 @@
 import React from 'react'
+import type { TFunction } from 'i18next'
 import type { WorkspaceMode } from '../../workbenchStore'
 
 export type ResidentSurface = Extract<WorkspaceMode, 'creation' | 'storyboard' | 'generation' | 'preview'>
+
+/** 一条对话在列表和提示里叫什么：他说的第一句话。一句都没说过 = 「未命名对话」，只贴了东西没写字 = 「图片」。 */
+export function residentThreadName(thread: { title?: string } | undefined, t: TFunction): string {
+  return thread?.title === undefined ? t('agentResident.untitledThread') : thread.title || t('agentResident.imageThread')
+}
 
 /**
  * 面板尺寸只有真实 DOM 知道。v4 的积木按面板高度 derive composer 上限，所以必须量。
