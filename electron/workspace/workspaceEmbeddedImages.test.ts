@@ -10,6 +10,7 @@ import * as paths from "./workspacePaths";
 import { localAssetUrl, readLocalAssetAddress, stableAssetId } from "../assets/assetPaths";
 import { createWorkspaceProject, readWorkspaceProject, saveWorkspaceProject, updateWorkspaceProject } from "./workspaceRepository";
 import * as locks from "./workspaceManifestLock";
+import { withWorkspaceManifestTransactionSync } from "./workspaceManifestTransaction";
 import { resolveWorkspaceRelativePath, workspaceAssetsGeneratedDir, workspaceProjectFile } from "./workspacePaths";
 
 const shots = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../resources/onboarding-demo");
@@ -242,5 +243,79 @@ describe("workspace image receipts", () => {
       reads.mockRestore();
       parses.mockRestore();
     }
+  });
+
+  it("does not publish a stale receipt when another original changes while the second JPEG lands", async () => {
+    const { file, images, imagePath, primary, save } = fixture();
+    await save({ script: "intact" });
+    const previous = fs.readFileSync(file);
+    const a = jpeg(4);
+    const b = jpeg(2);
+    const other = jpeg(3);
+    const original = primary(a, "a.jpg");
+    const raw = receipt([inline(a), inline(b)]);
+    const result = { type: "image", ...original, taskId: raw.data.id, raw };
+    const draft = { result, script: "pending" };
+    const replace = imagePath(original.url);
+    const write = fs.promises.writeFile.bind(fs.promises);
+    let hits = 0;
+    const inject = vi.spyOn(fs.promises, "writeFile").mockImplementation(async (target, data, options) => {
+      await write(target, data, options);
+      if (data instanceof Uint8Array && Buffer.from(data).equals(b) && typeof options === "object" && options?.flag === "wx") {
+        hits++;
+        expect(images().some(item => item.hash === digest(b))).toBe(true);
+        expect(fs.readFileSync(file).equals(previous)).toBe(true);
+        fs.writeFileSync(replace + ".new", other);
+        fs.renameSync(replace + ".new", replace);
+      }
+    });
+    const [landed] = await Promise.allSettled([save(draft)]).finally(() => inject.mockRestore());
+    const unchanged = fs.readFileSync(file).equals(previous);
+    const leaked = landed?.status === "fulfilled" &&
+      fs.readFileSync(imagePath(landed.value.result.raw.data.result.images[0]!.url[0]!)).equals(other);
+    const again = await save(draft);
+    const recovered = again.result.raw.data.result.images.map(item => digest(fs.readFileSync(imagePath(item.url[0]!))));
+    expect(recovered).toEqual([digest(a), digest(b)]);
+    expect(fs.readFileSync(replace).equals(other)).toBe(true);
+    expect(images().map(item => item.hash).sort()).toEqual([a, b, other].map(digest).sort());
+    expect({ hits, status: landed?.status, unchanged, leaked }).toEqual({ hits: 1, status: "rejected", unchanged: true, leaked: false });
+    expect(landed?.status === "rejected" && landed.reason).toMatchObject({ message: "Image source changed during project save" });
+  });
+
+  it("also refuses a synchronous publication if an identical existing image is replaced while the second JPEG lands", () => {
+    const { file, primary, imagePath, id } = fixture();
+    const a = jpeg(4);
+    const b = jpeg(2);
+    const other = jpeg(3);
+    const own = primary(a);
+    const first = imagePath(own.url);
+    const second = path.join(path.dirname(first), "b.jpg");
+    const before = fs.readFileSync(file, "utf8");
+    const root = path.dirname(path.dirname(file));
+    const write = fs.writeFileSync.bind(fs);
+    let hits = 0;
+    const inject = vi.spyOn(fs, "writeFileSync").mockImplementation((...args: Parameters<typeof fs.writeFileSync>) => {
+      write(...args);
+      if (args[1] instanceof Uint8Array && Buffer.from(args[1]).equals(b)) {
+        hits++;
+        write(first + ".new", other);
+        fs.renameSync(first + ".new", first);
+      }
+    });
+    try {
+      expect(() => withWorkspaceManifestTransactionSync(root, transaction => {
+        transaction.writeFile(first, a, "wx");
+        transaction.writeFile(second, b, "wx");
+        transaction.replaceJson(file, {
+          ...JSON.parse(before), payload: { urls: [own.url, localAssetUrl(id, path.relative(root, second).replace(/\\/g, "/"))] },
+        });
+      })).toThrow("Image source changed during project save");
+    } finally {
+      inject.mockRestore();
+    }
+    expect(hits).toBe(1);
+    expect(fs.readFileSync(file, "utf8")).toBe(before);
+    expect(fs.readFileSync(first).equals(other)).toBe(true);
+    expect(fs.readFileSync(second).equals(b)).toBe(true);
   });
 });

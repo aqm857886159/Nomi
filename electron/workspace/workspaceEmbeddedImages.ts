@@ -1,11 +1,12 @@
 import { createHash } from "node:crypto";
+import { lstatSync, type BigIntStats } from "node:fs";
 import fs from "node:fs/promises";
 import { LRUCache } from "lru-cache";
 
 import { contentHashForFile, parseDataUrl } from "../assets/assetBytes";
 import { contentTypeFromPath, extensionFromMime, localAssetUrl, readLocalAssetAddress, stableAssetId } from "../assets/assetPaths";
 import { isJsonRecord, type JsonRecord } from "../jsonUtils";
-import { createAssetProbe, workspaceFileStamp } from "./workspacePaths";
+import { createAssetProbe, resolveWorkspaceRelativePath, workspaceFileStamp } from "./workspacePaths";
 
 const digest = (value: string | Buffer) => createHash("sha256").update(value).digest("hex");
 type ImageTarget = { relativePath: string; bytes?: Buffer };
@@ -69,11 +70,46 @@ function collect(input: unknown, projectId: string) {
   return { groups, candidates };
 }
 
+type ImageIdentity = { stamp: string; key?: string; hash?: string };
+
+/** 清单锁挡不住外部换图。写完其他原件和正本临时文件后，每次替换正本前复核一次。 */
+export function createImageChecks(root: string) {
+  const expected = new Map<string, ImageIdentity>();
+  const changed = () => new Error("Image source changed during project save");
+  const confirm = (stat: BigIntStats, image: ImageIdentity) => {
+    if (!stat.isFile() || workspaceFileStamp(stat) !== image.stamp) throw changed();
+    if (image.key && image.hash) verified.set(image.key, image.hash);
+  };
+  return {
+    get active() { return expected.size > 0; },
+    remember(relative: string, image: ImageIdentity) {
+      const previous = expected.get(relative);
+      if (previous && previous.stamp !== image.stamp) throw changed();
+      expected.set(relative, image);
+    },
+    confirmSync() {
+      for (const [relative, image] of expected) {
+        const file = resolveWorkspaceRelativePath(root, relative);
+        confirm(lstatSync(file, { bigint: true }), image);
+      }
+    },
+    async confirmAsync() {
+      const probe = await createAssetProbe(root);
+      for (const [relative, image] of expected) {
+        const found = await probe(relative);
+        if (found.state !== "present") throw changed();
+        confirm(await fs.lstat(found.absolutePath, { bigint: true }), image);
+      }
+    },
+  };
+}
+
+export type ImageChecks = ReturnType<typeof createImageChecks>;
+
 /** 同批所有卡共用探测和摘要。只给实际复用的文件做发布前复核。 */
-async function originalsForSave(root: string, projectId: string) {
+async function originalsForSave(root: string, projectId: string, checks: ImageChecks) {
   const probe = await createAssetProbe(root);
   const checked = new Map<string, Candidate | undefined>();
-  const reused = new Map<string, Candidate>();
   const inspect = async (relative: string): Promise<Candidate | undefined> => {
     const found = await probe(relative);
     if (found.state === "missing") return;
@@ -94,28 +130,22 @@ async function originalsForSave(root: string, projectId: string) {
         if (candidate.size !== image.size) return "different";
         candidate.hash ??= await contentHashForFile(candidate.file);
         if (candidate.hash !== image.hash) return "different";
-        reused.set(relative, candidate);
+        checks.remember(relative, candidate);
         return "same";
       } catch {
         return "unreadable";
-      }
-    },
-    async confirm() {
-      // 清单锁挡不住用户改素材。验后续图片时前面的原件可能被替换，不能把新地址写给旧回执。
-      for (const [relative, original] of reused) {
-        const current = await inspect(relative);
-        if (current?.stamp !== original.stamp) throw new Error("Image source changed during project save");
-        if (original.hash) verified.set(original.key, original.hash);
       }
     },
   };
 }
 
 /** 只读核实。承诺新建的字节仍由清单事务发布。 */
-export async function prepareEmbeddedImages(root: string, projectId: string, input: unknown): Promise<PreparedImages | undefined> {
+export async function prepareEmbeddedImages(
+  root: string, projectId: string, input: unknown, checks: ImageChecks,
+): Promise<PreparedImages | undefined> {
   const { groups, candidates } = collect(input, projectId);
   if (!groups.size) return undefined;
-  const originals = await originalsForSave(root, projectId);
+  const originals = await originalsForSave(root, projectId, checks);
   const result: PreparedImages = new Map();
   const sources = new Map<string, ImageDigest>();
   const reserved = new Map<string, { hash: string; bytes: Buffer }>();
@@ -168,6 +198,5 @@ export async function prepareEmbeddedImages(root: string, projectId: string, inp
       }
     }
   }
-  await originals.confirm();
   return result;
 }
