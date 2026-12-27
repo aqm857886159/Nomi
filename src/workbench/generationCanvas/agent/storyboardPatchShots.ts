@@ -53,11 +53,15 @@ function patchShotAt<P extends StoryboardPlan>(plan: P, position: number, patch:
   const shot = plan.shots[position]!
   const { promptAppend, params, aspectRatio, shotKind, modelKey, modelVendor, variantId, ...named } = patch
   const kindChanged = shotKind !== undefined && shotKind !== (shot.shotKind ?? LEGACY_OMITTED_SHOT_KIND)
-  // 同一个模型再点一遍不算换：这一镜的方式、档位、参数都留着。
+  // 同一个模型再点一遍不算换：这一镜的方式、档位都留着。
   const newModel = modelKey !== undefined && !(modelKey === shot.modelKey && modelVendor === shot.modelVendor)
+  // 他没提的参数，换了模型也留着（和起草那条路 `patchStoryboardSubject` 一样）：清掉的话 720p 会悄悄变成新模型默认的 1080p。
+  // 换了种类才清：图片和视频的参数不是同一套。
+  const kept = kindChanged ? {} : foldRatioIntoSlot(shot.params ?? {}, shot)
   const next: PlanShotPatch = {
     ...(kindChanged ? shotKindPatch(shot, shotKind) : {}),
-    ...(newModel ? planModelSelection(modelKey, modelVendor, variantId) : variantId === undefined ? {} : { variantId }),
+    ...(newModel ? { ...planModelSelection(modelKey, modelVendor, variantId), ...(Object.keys(kept).length ? { params: kept } : {}) }
+      : variantId === undefined ? {} : { variantId }),
     ...named,
   }
   if (promptAppend !== undefined && !shot.prompt.endsWith(promptAppend)) next.prompt = `${shot.prompt}${shot.prompt ? '，' : ''}${promptAppend}`
@@ -73,7 +77,7 @@ function patchShotAt<P extends StoryboardPlan>(plan: P, position: number, patch:
   const model = { ...shot, ...next }
   // 这一镜原来的比例先收进槽，点名的才盖得住它（老方案写在模型自己的尺寸键上）。
   const { aspect_ratio: aspect, ...others } = foldRatioIntoSlot(settings, model)
-  const merged = mergeNamedParameters(kindChanged || newModel ? {} : foldRatioIntoSlot(shot.params ?? {}, shot), others)
+  const merged = mergeNamedParameters(kept, others)
   next.params = typeof aspect === 'string' ? withOwnAspect({ ...model, params: merged }, aspect).params : merged
   const patched = updateShotAt(plan, position, next)
   // 写 null = 收回，跟回整片。`updateShotAt` 会替这一镜留住它自己的画幅，所以收回得明说。
