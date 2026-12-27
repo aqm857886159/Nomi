@@ -1,7 +1,7 @@
 import type { ToastType } from '../../ui/toast'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { IconChevronDown, IconCircleCheck, IconFolderOpen, IconRefresh, IconSettings } from '@tabler/icons-react'
+import { IconChevronDown, IconCircleCheck, IconFolderOpen, IconRefresh } from '@tabler/icons-react'
 import { DecisionBar, DesignButton, ICON_TIERS, WorkbenchButton } from '../../design'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { cn } from '../../utils/cn'

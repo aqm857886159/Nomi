@@ -3,7 +3,7 @@ import React, { type JSX } from 'react'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 
-import { DecisionBar, DesignButton, DesignSwitch, DesignTextInput, ICON_TIERS, WorkbenchButton } from '../../design'
+import { DecisionBar, DesignSwitch, DesignTextInput, ICON_TIERS, WorkbenchButton } from '../../design'
 import { getDesktopBridge, type AssetTransportChannelView } from '../../desktop/bridge'
 import { logRendererWarn } from '../../desktop/rendererLog'
 import type { AutomationPolicySettings } from '../../../electron/shared/contracts/automationPolicyContract'
