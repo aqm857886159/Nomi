@@ -493,13 +493,15 @@ describe('PromptAssistInline and canvas slash commands', () => {
       if (into) board('write.n')!.dispatchEvent(new MouseEvent('pointermove', { bubbles: true }))
       else board('write.n')!.dispatchEvent(new MouseEvent('pointerleave'))
     })
-    // 等到成立为止，不设钟：一直不成立，由这条测试自己的超时报红。
-    const until = async (check: () => boolean) => {
-      while (!check()) await act(async () => { await new Promise(resolve => setTimeout(resolve)) })
-    }
-    const tip = (key: 'aria' | 'again', cost = '') => until(() =>
-      document.querySelector('[role=tooltip]')?.textContent === i18n.t(`generationCommon.optimizer.${key}`) + cost)
-    const about = (amount: string) => ` ${i18n.t('generationCommon.composer.sendCost.amount.about', { amount })}`
+    // 文案不符时要把期望与实值留在这一条里。继续轮询已卸载的编辑器会干扰后面的用例。
+    const until = (check: () => void) => vi.waitFor(async () => {
+      await act(async () => { await new Promise(resolve => setTimeout(resolve)) })
+      check()
+    }, { interval: 0, timeout: 10_000 })
+    const tip = (key: 'aria' | 'again', cost = '') => until(() => {
+      expect(document.querySelector('[role=tooltip]')?.textContent).toBe(i18n.t(`generationCommon.optimizer.${key}`) + cost)
+    })
+    const about = (amount: string) => ' ' + i18n.t('generationCommon.composer.sendCost.amount.about', { amount })
     const cost = about(i18n.t('generationCommon.composer.sendCost.amount.credits', { value: '0.4' }))
     await canvas('rain')
     expect(ask).not.toHaveBeenCalled()
@@ -532,7 +534,7 @@ describe('PromptAssistInline and canvas slash commands', () => {
     await press('Enter')
     expect(board('assist.diff')).toBeTruthy()
     expect(document.querySelector('[role=tooltip]')?.textContent).toBe(i18n.t('generationCommon.optimizer.aria') + cost)
-    await until(() => ask.mock.calls.length > 0)
+    await until(() => { expect(ask).toHaveBeenCalled() })
     expect(document.querySelector('[role=tooltip]')?.textContent).toBe(i18n.t('generationCommon.optimizer.aria') + cost)
     await act(async () => answer({ ...price, usd: 0.05, credits: 0.5 }))
     await tip('aria', cost.replace('0.4', '0.5'))
@@ -542,7 +544,7 @@ describe('PromptAssistInline and canvas slash commands', () => {
     ask.mockResolvedValue(null)
     await type('y')
     await point(true)
-    await until(() => JSON.stringify(ask.mock.lastCall).includes('dusky'))
+    await until(() => { expect(JSON.stringify(ask.mock.lastCall)).toContain('dusky') })
     await tip('aria')
     expect(model).toHaveBeenCalledTimes(2)
   })
