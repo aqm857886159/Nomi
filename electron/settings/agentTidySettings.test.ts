@@ -3,12 +3,19 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { buildWorld, damageWorldFile } from '../../tests/world'
 import { readAgentTidyAt, writeAgentTidyAt } from './agentTidySettings'
+import { SETTINGS_ROOT_ENV } from './settingsRoot'
 
-vi.mock('./settingsRoot', () => ({ getSettingsRoot: () => root }))
 let root = ''
-beforeEach(() => { root = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-agent-tidy-')) })
-afterEach(() => { fs.rmSync(root, { recursive: true, force: true }) })
+beforeEach(() => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-agent-tidy-'))
+  vi.stubEnv(SETTINGS_ROOT_ENV, root)
+})
+afterEach(() => {
+  vi.unstubAllEnvs()
+  fs.rmSync(root, { recursive: true, force: true })
+})
 
 it('没选过是 80%；选了什么，下次读到就是什么', () => {
   expect(readAgentTidyAt()).toBe(80)
@@ -19,10 +26,11 @@ it('没选过是 80%；选了什么，下次读到就是什么', () => {
 })
 
 it('存坏了、存着认不出的数：回到 80%', () => {
-  writeAgentTidyAt('off')
-  const [file] = fs.readdirSync(root)
-  for (const broken of ['{', '[]', fs.readFileSync(path.join(root, file), 'utf8').replace('"off"', '55')]) {
-    fs.writeFileSync(path.join(root, file), broken)
-    expect(readAgentTidyAt()).toBe(80)
+  for (const kind of ['truncate', 'invalid-json', 'empty'] as const) {
+    writeAgentTidyAt('off')
+    damageWorldFile(buildWorld({ builtinSeeds: false, projects: [], settingsDir: root }), 'agent-tidy.json', kind)
+    expect(readAgentTidyAt(), kind).toBe(80)
   }
+  writeAgentTidyAt(55 as never)
+  expect(readAgentTidyAt()).toBe(80)
 })
