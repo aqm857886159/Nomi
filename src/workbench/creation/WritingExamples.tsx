@@ -37,12 +37,12 @@ function RewritePreview(): JSX.Element {
       <del className="text-nomi-ink-40 decoration-nomi-ink-30 [@container_(max-width:700px)]:line-clamp-3 [@container_(max-width:480px)]:hidden">
         {t('creationAi.editor.examples.longLine')}
       </del>
-      <ins className={cn('mt-2 -mx-4 border-l-[3px] border-nomi-accent px-4 font-semibold text-nomi-ink no-underline [@container_(max-width:700px)]:-mx-3 [@container_(max-width:700px)]:px-3 [@container_(max-width:480px)]:hidden', reveal, '[animation-delay:1200ms]')}>
+      <ins className={cn('mt-2 -mx-4 border-l-[3px] border-nomi-ink-30 px-4 font-semibold text-nomi-ink no-underline [@container_(max-width:700px)]:-mx-3 [@container_(max-width:700px)]:px-3 [@container_(max-width:480px)]:hidden', reveal, '[animation-delay:1200ms]')}>
         {t('creationAi.editor.examples.shortLine')}
       </ins>
       <span className="hidden h-1.5 rounded-pill bg-nomi-ink-20 [@container_(max-width:480px)]:block" />
       <span className={cn('mt-2 hidden h-1.5 w-3/5 rounded-pill bg-nomi-ink [@container_(max-width:480px)]:block', reveal, '[animation-delay:1200ms]')} />
-      <span className="mt-auto flex justify-between gap-1 pt-1 text-body-sm font-medium leading-[26px] [@container_(max-width:480px)]:hidden">
+      <span className="mt-auto flex flex-wrap gap-1 pt-1 text-body-sm font-medium leading-[26px] [@container_(max-width:480px)]:hidden">
         <span className="rounded-nomi-sm bg-nomi-ink px-2 text-nomi-paper">{t('creationAi.rewrite.preset.shorter')}</span>
         <span className="rounded-nomi-sm bg-nomi-accent px-2 text-nomi-media-ink">{t('creationAi.rewrite.accept')}</span>
       </span>
