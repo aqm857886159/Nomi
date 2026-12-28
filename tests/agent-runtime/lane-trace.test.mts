@@ -276,6 +276,7 @@ test('copied projects with the same native session id retain independent live tr
   const a = await first.openLane(first.options);
   await a.execute({ kind: 'prompt', text: 'Source prompt.' });
   const second = await createLaneFixture(t, [{ type: 'text', text: 'Copy.' }]);
+  if (process.platform === 'win32') await prepareMainDirectory(second.projectDir);
   await cp(join(first.projectDir, '.nomi'), join(second.projectDir, '.nomi'), { recursive: true });
   const b = await second.openLane(second.options);
   assert.equal(a.sessionId, b.sessionId);

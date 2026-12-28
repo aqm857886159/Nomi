@@ -33,7 +33,14 @@ $me = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 
 // Independent observation via the ACL provider. Never compare a user name or Unix mode on Windows.
 export function assertWindowsTree(projectDir: string, files: string[]): void {
-  const root = laneSessionsRoot(projectDir);
+  assertPrivateTree(laneSessionsRoot(projectDir), files);
+}
+
+export function assertWindowsArchive(projectDir: string, files: string[]): void {
+  assertPrivateTree(join(projectDir, '.nomi', 'legacy-archive'), files);
+}
+
+function assertPrivateTree(root: string, files: string[]): void {
   const paths = new Set([root]);
   for (const file of files) {
     const name = relative(root, file);

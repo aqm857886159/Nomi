@@ -25,6 +25,15 @@ export function rethrowLaneAccessFailure(cause: unknown): void {
   if (code === 'EACCES' || code === 'EPERM' || code === 'ELOOP') throw new LaneSessionPermissionError(cause);
 }
 
+export async function protectLegacyArchive(path: string, kind: 'directory' | 'file'): Promise<void> {
+  if (process.platform !== 'win32') return;
+  try {
+    await checkWindowsLanePath(path, kind, 'legacy-archive');
+  } catch (cause) {
+    throw new LaneSessionPermissionError(cause);
+  }
+}
+
 export async function ensureLaneSessionsRoot(directory: string): Promise<void> {
   try {
     if (process.platform === 'win32') {

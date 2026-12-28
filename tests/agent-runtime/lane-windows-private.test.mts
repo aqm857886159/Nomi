@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { test, type TestContext } from 'node:test';
-import { writeLaneTrace } from '../../electron/agentLane/laneTrace.mjs';
+import { laneTraceDirectory, writeLaneTrace, writeTraceFile } from '../../electron/agentLane/laneTrace.mjs';
 import { openLaneSession } from '../../electron/agentLane/laneSession.mjs';
 import { upgradeV4SessionFileIfNeeded } from '../../electron/agentLane/laneSessionV4Migration.mjs';
 import { addFixtureGrant, assertWindowsTree, prepareMainDirectory } from './laneAclFixture.mjs';
@@ -16,6 +16,21 @@ async function project(t: TestContext) {
   t.after(() => rm(dir, { recursive: true, force: true }));
   return dir;
 }
+
+test('an ordinary copy with an inherited root cannot resume or change either transcript', windows, async t => {
+  const source = await project(t);
+  const copy = await project(t);
+  const opened = await openLaneSession({ projectDir: source });
+  const file = opened.session.metadata.path;
+  await opened.release();
+  const before = await readFile(file);
+  await cp(join(source, '.nomi'), join(copy, '.nomi'), { recursive: true });
+  const copied = join(copy, relative(source, file));
+  assert.deepEqual(await readFile(copied), before);
+  await assert.rejects(openLaneSession({ projectDir: copy }), denied);
+  assert.deepEqual(await readFile(copied), before);
+  assert.deepEqual(await readFile(file), before);
+});
 
 test('a foreign Allow on the existing slug stops new transcripts before their first byte', windows, async t => {
   const projectDir = await project(t);
@@ -50,6 +65,35 @@ test('an unexpected grant after open blocks an append without changing bytes', w
   await assert.rejects(opened.session.branchTo(null), denied);
   assert.equal(opened.session.getTipId(), tip);
   assert.deepEqual(await readFile(file), before);
+});
+
+test('parallel legacy trace views stay private when their temporary names exceed MAX_PATH', windows, async t => {
+  const parent = await project(t);
+  // Keep the same slug and session name as a real migration, regardless of how short TEMP is.
+  const projectDir = join(parent, 'p'.repeat(Math.max(1, 97 - parent.length)));
+  await mkdir(projectDir);
+  const opened = await openLaneSession({ projectDir, laneName: `legacy-${'a'.repeat(32)}` });
+  try {
+    const directory = laneTraceDirectory(opened.session.metadata);
+    const json = join(directory, 'trace.jsonl');
+    const markdown = join(directory, 'trace.md');
+    assert.ok(markdown.length + 41 >= 260, 'the shorter temporary sibling must also cross MAX_PATH');
+    const writes = await Promise.allSettled([
+      writeTraceFile(directory, 'trace.jsonl', 'previous'),
+      writeTraceFile(directory, 'trace.md', 'previous'),
+    ]);
+    for (const result of writes) if (result.status === 'rejected') throw result.reason;
+    assert.equal(await readFile(json, 'utf8'), 'previous');
+    assert.equal(await readFile(markdown, 'utf8'), 'previous');
+
+    assert.equal(await writeLaneTrace(opened.session), directory);
+    assert.equal(await readFile(json, 'utf8'), '');
+    assert.ok((await readFile(markdown, 'utf8')).includes(opened.session.metadata.id));
+    assert.deepEqual((await readdir(directory)).sort(), ['trace.jsonl', 'trace.md']);
+    assertWindowsTree(projectDir, [opened.session.metadata.path, json, markdown]);
+  } finally {
+    await opened.release();
+  }
 });
 
 test('a foreign Allow on the second trace stops both exports before any replacement', windows, async t => {

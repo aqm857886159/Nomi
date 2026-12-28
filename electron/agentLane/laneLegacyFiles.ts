@@ -30,7 +30,10 @@ function readRegular(path: string, links = 1): { bytes: Buffer; identity: fs.Big
 }
 
 /** roots are captured main-process project/userData directories, never renderer paths. */
-export function createLegacyFileAccess(inputRoots: readonly string[]) {
+export function createLegacyFileAccess(
+  inputRoots: readonly string[],
+  protectArchive: (path: string, kind: 'directory' | 'file') => Promise<void>,
+) {
   const roots = inputRoots.map(root => resolve(root));
   const directories = new Map<string, fs.BigIntStats>();
   for (const root of roots) {
@@ -77,11 +80,28 @@ export function createLegacyFileAccess(inputRoots: readonly string[]) {
     if (!directory(dirname(path))) return;
     const result = readRegular(path); check(); return result;
   }
-  function archive(path: string, bytes: Buffer): void {
+  // Windows checks the real file's own ACL as well as the private ancestor chain.
+  // Keep the two-link, interrupted-publication case under the existing identity rules.
+  async function checkArchiveFile(path: string, identity: fs.BigIntStats): Promise<void> {
+    await protectArchive(path, 'file');
+    check();
+    const current = stat(path);
+    if (!sameIdentity(identity, current) || current?.nlink !== identity.nlink
+      || current.size !== identity.size || current.mtimeMs !== identity.mtimeMs) fail();
+  }
+  async function archive(path: string, bytes: Buffer): Promise<void> {
     path = resolve(path);
-    directory(dirname(path), true);
+    if (process.platform === 'win32') {
+      directory(dirname(path)); // validate the captured root before allowing any creation
+      await protectArchive(dirname(path), 'directory');
+      if (!directory(dirname(path))) fail();
+    } else directory(dirname(path), true);
     const partial = `${path}.partial`;
     const published = stat(path); const temporary = stat(partial);
+    if (process.platform === 'win32') {
+      if (published) await checkArchiveFile(path, published);
+      if (temporary) await checkArchiveFile(partial, temporary);
+    }
     // link publishes without overwriting. If the process died between link and
     // unlink, finish removing its second name only after byte/identity proof.
     if (published?.nlink === 2n && temporary && sameIdentity(published, temporary)) {
@@ -101,13 +121,34 @@ export function createLegacyFileAccess(inputRoots: readonly string[]) {
       check(); if (!sameIdentity(abandoned.identity, stat(partial))) fail(); fs.unlinkSync(partial);
     }
     const fd = fs.openSync(partial, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL, 0o600);
-    try { fs.writeFileSync(fd, bytes); fs.fchmodSync(fd, 0o400); fsyncIfDurable(fd); }
-    finally { fs.closeSync(fd); }
+    let opened: fs.BigIntStats | undefined;
+    let ready = false;
+    try {
+      opened = fs.fstatSync(fd, { bigint: true });
+      if (opened.nlink !== 1n || opened.size !== 0n) fail();
+      if (process.platform === 'win32') await checkArchiveFile(partial, opened);
+      ready = true;
+      fs.writeFileSync(fd, bytes); fs.fchmodSync(fd, 0o400); fsyncIfDurable(fd);
+    } finally {
+      fs.closeSync(fd);
+      if (!ready && opened) {
+        check();
+        const current = stat(partial);
+        if (sameIdentity(opened, current) && current?.nlink === 1n && current.size === 0n) fs.unlinkSync(partial);
+      }
+    }
+    if (!sameIdentity(opened, stat(partial))) fail();
     check(); fs.linkSync(partial, path); fs.unlinkSync(partial); fsyncDirectoryIfDurable(dirname(path));
     if (!read(path)?.bytes.equals(bytes)) fail();
   }
-  function remove(path: string, archivedPath: string, bytes: Buffer): void {
+  async function remove(path: string, archivedPath: string, bytes: Buffer): Promise<void> {
     path = resolve(path); archivedPath = resolve(archivedPath);
+    if (process.platform === 'win32') {
+      if (!directory(dirname(archivedPath))) fail();
+      const archived = stat(archivedPath);
+      if (!archived) fail();
+      await checkArchiveFile(archivedPath, archived);
+    }
     if (resolve(path) === resolve(archivedPath) || !read(archivedPath)?.bytes.equals(bytes)) fail();
     const source = read(path);
     if (!source) return;

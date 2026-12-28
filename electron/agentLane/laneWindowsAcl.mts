@@ -3,7 +3,7 @@
 // No user content, interpolated commands, display names, profiles or policy changes.
 import { spawn, type ChildProcessByStdio } from 'node:child_process';
 import { Socket } from 'node:net';
-import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, resolve, toNamespacedPath } from 'node:path';
 import { createInterface } from 'node:readline';
 import type { Readable, Writable } from 'node:stream';
 
@@ -120,25 +120,28 @@ function start() {
 
 // Only the managed root and its descendants may be created with session ACLs.
 // The project and .nomi are checked for reparse points, never re-permissioned.
-function pathRequest(path: string, kind: 'directory' | 'file'): string {
+type ManagedRoot = 'agent-sessions' | 'legacy-archive';
+function pathRequest(path: string, kind: 'directory' | 'file', root: ManagedRoot): string {
   const parts: string[] = [];
   let cursor = resolve(path);
   if (kind === 'file') {
     parts.push(cursor);
     cursor = dirname(cursor);
   }
-  while (basename(cursor) !== 'agent-sessions') {
+  while (basename(cursor) !== root) {
     if (dirname(cursor) === cursor || parts.length > 2) throw new Error('Outside session storage');
     parts.unshift(cursor);
     cursor = dirname(cursor);
   }
+  if (root === 'legacy-archive' && (kind === 'file' ? parts.length !== 2 : parts.length > 1)) throw new Error('Outside legacy archive');
   const parent = dirname(cursor);
   if (basename(parent) !== '.nomi' || (kind === 'file' && parts.length === 0)) throw new Error('Outside session storage');
   const paths = [dirname(parent), parent, cursor, ...parts];
-  const request = [kind, ...paths.map((file) => Buffer.from(file).toString('base64'))].join('|');
+  // Convert only the validated absolute chain. WinPS 5.1 otherwise misses long paths that Node opened.
+  const request = [kind, ...paths.map((file) => Buffer.from(toNamespacedPath(file)).toString('base64'))].join('|');
   return request;
 }
 
-export async function checkWindowsLanePath(path: string, kind: 'directory' | 'file'): Promise<void> {
-  await (active ??= start()).check(pathRequest(path, kind));
+export async function checkWindowsLanePath(path: string, kind: 'directory' | 'file', root: ManagedRoot = 'agent-sessions'): Promise<void> {
+  await (active ??= start()).check(pathRequest(path, kind, root));
 }
