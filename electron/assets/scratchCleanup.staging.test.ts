@@ -100,6 +100,32 @@ describe("abandoned upload staging needs proof of ownership and release", () => 
     expect(fs.readFileSync(ordinary, "utf8")).toBe("keep");
   });
 
+  it("does not unlink a video still being written after its allocator exits", async () => {
+    const root = project();
+    const job = await otherProcess(root);
+    const output = path.join(job.dir, "source-playable.mp4");
+    // Hold the actual writer open across the allocator's exit, independent of OS delete sharing.
+    let writer: number | undefined;
+    try {
+      try {
+        writer = fs.openSync(output, "wx");
+        fs.writeSync(writer, "start");
+        fs.utimesSync(job.dir, 1, 1);
+        reapAbandonedUploadStaging(root);
+        await sweepAbandonedUploadStaging(root);
+        expect(fs.readFileSync(output, "utf8")).toBe("start");
+      } finally { await job.finish(); }
+      const unlink = vi.spyOn(fs, "unlinkSync");
+      try {
+        reapAbandonedUploadStaging(root);
+        await sweepAbandonedUploadStaging(root);
+        expect(unlink).not.toHaveBeenCalledWith(output);
+      } finally { unlink.mockRestore(); }
+      fs.writeSync(writer, "end");
+      expect(fs.readFileSync(output, "utf8")).toBe("startend");
+    } finally { if (writer !== undefined) fs.closeSync(writer); }
+  });
+
   it("ownership recheck preserves a replaced file after a busy release in both sweeps", async () => {
     for (const mode of ["open", "import"]) {
       const root = project();

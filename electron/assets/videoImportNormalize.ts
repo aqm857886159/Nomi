@@ -22,7 +22,8 @@ import {
   type MediaProbeMetadata,
 } from "../export/mediaProbe";
 import { registerInflightProbe } from "../inflightProbe";
-import { assertVideoScratch, createPreviewScratchDir, createUploadStagingDir, removeScratchAfterUse } from "./scratchCleanup";
+import { logWarn } from "../logging/logger";
+import { createPreviewScratchDir, createUploadStagingDir, prepareVideoOutput, removeScratchAfterUse, VIDEO_OUTPUT } from "./scratchCleanup";
 import { playableVideoCodecs } from "./videoPlaybackSupport";
 import { inspectMediaDecode } from "./generatedMediaDecode";
 import { readAssetHeader } from "./assetBytes";
@@ -255,7 +256,7 @@ export async function normalizeToPlayableMp4(
   fileName: string,
   outputDir: VideoScratchDir,
   options: VideoNormalizeOptions & { signal: AbortSignal },
-): Promise<{ outputPath: string; reason: string } | null> {
+): Promise<{ outputPath: string; reason: string; verify: (file?: string) => void } | null> {
   const { signal } = options;
   const { inputPath } = source;
   signal.throwIfAborted();
@@ -273,7 +274,7 @@ export async function normalizeToPlayableMp4(
   }
   if (!reason) return null;
 
-  const outputPath = path.join(outputDir, "source-playable.mp4");
+  const outputPath = path.join(outputDir, VIDEO_OUTPUT);
   const plan = playableMp4Plan(reason, probe, playableCodecs);
   const args = plan.video === "encode"
     ? transcodeArgsForPlayableMp4(inputPath, outputPath)
@@ -284,7 +285,15 @@ export async function normalizeToPlayableMp4(
 
   try {
     options.onProgress?.(0);
-    assertVideoScratch(outputDir);
+    if (signal.aborted) throw new BoundedProcessError("cancelled");
+    const output = await prepareVideoOutput(outputDir);
+    const releasePartial = async () => {
+      try {
+        await output.closed();
+      } catch (error) {
+        logWarn("assets", "video-scratch-cleanup-deferred", undefined, error);
+      }
+    };
     // -loglevel error：只留真正的错误，警告刷屏不再挤占 stderr；进度走 -progress，tail 模式不因量杀进程。
     // 坏包不能被换封装或重编码抹掉。转换失败时导入原件，由上传回执给出播放提醒。
     const result = await runBoundedProcess(ffmpegPath, ["-hide_banner", "-loglevel", "error", "-nostats", "-progress", "pipe:2", "-xerror", ...args], {
@@ -294,20 +303,28 @@ export async function normalizeToPlayableMp4(
       stderrMode: "tail",
       lowPriority: plan.video === "encode",
       signal,
-      ...(options.onProgress && durationMs !== undefined
-        ? { onProgress: (progress: { outTimeMs?: number }) => {
-          if (progress.outTimeMs !== undefined) options.onProgress?.(progressFromOutTime(progress.outTimeMs, durationMs));
-        } }
-        : {}),
+      onProgress: (progress) => {
+        output.observe();
+        if (durationMs !== undefined && progress.outTimeMs !== undefined) options.onProgress?.(progressFromOutTime(progress.outTimeMs, durationMs));
+      },
+    }).catch(async (error: unknown) => {
+      // These failures are delivered only after close. A cleanup deadline is not close.
+      if (error instanceof BoundedProcessError && ["cancelled", "timeout", "output_limit"].includes(error.code)) await releasePartial();
+      throw error;
     });
+    if (result.code !== 0) {
+      // -n can refuse a name claimed after our preflight. A refusal cannot confer ownership.
+      if (!/already exists|not overwriting|file exists/i.test(result.stderr)) await releasePartial();
+      throw new Error(ffmpegFailureMessage(result.stderr, result.code));
+    }
+    const stat = await output.closed();
     if (signal.aborted) throw new BoundedProcessError("cancelled");
-    if (result.code !== 0) throw new Error(ffmpegFailureMessage(result.stderr, result.code));
-    const stat = fs.statSync(outputPath);
-    if (!stat.isFile() || stat.size <= 0) throw new Error("transcoded mp4 is empty");
-    const derivative = await inspectMediaDecode({ kind: "video", stagedPath: outputPath, byteLength: stat.size, contentType: "video/mp4", signal });
+    if (!stat || stat.size <= 0n) throw new Error("transcoded mp4 is empty");
+    const derivative = await inspectMediaDecode({ kind: "video", stagedPath: outputPath, byteLength: Number(stat.size), contentType: "video/mp4", signal });
     if (derivative.verdict !== "decodable") throw new Error(`Playback copy verification failed (${derivative.reason})`);
     if (durationMs !== undefined) options.onProgress?.(1);
-    return { outputPath, reason };
+    output.verify();
+    return { outputPath, reason, verify: output.verify };
   } catch (error) {
     // 统一由分配者在消费回调结束后释放，失败时也绝不按目标名删文件。
     if (signal.aborted) throw new BoundedProcessError("cancelled");

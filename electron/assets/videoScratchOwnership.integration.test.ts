@@ -225,6 +225,70 @@ it("does not create a marker, reuses a valid legacy one and leaves a playable or
   expect(watch.outputs).toHaveLength(1);
 });
 
+it("keeps an equal-length replacement between reading the repair and its first cleanup", async () => {
+  const video = original("mkv");
+  const before = snapshot(video.dir);
+  const held = path.join(root, "held-before-release.mp4");
+  const open = fs.openSync;
+  let replacement: fs.BigIntStats | undefined;
+  const intercept = vi.spyOn(fs, "openSync").mockImplementation((file, flags, mode) => {
+    if (!replacement && flags === "wx" && String(file).endsWith(".mp4") && watch.outputs.length === 1) {
+      const output = watch.outputs[0]!;
+      fs.renameSync(output, held);
+      fs.copyFileSync(held, output, fs.constants.COPYFILE_EXCL);
+      replacement = fs.lstatSync(output, { bigint: true });
+    }
+    return open(file, flags, mode);
+  });
+  let result: Result;
+  try { result = await ensurePlayableAsset(video.payload) as Result; }
+  finally { intercept.mockRestore(); }
+  expect(replacement).toBeDefined();
+  expect(replacement!.ino).not.toBe(fs.lstatSync(held, { bigint: true }).ino);
+  expect(watch.outputs).toHaveLength(1);
+  const output = watch.outputs[0]!;
+  const check = () => {
+    expect(fs.lstatSync(output, { bigint: true }).ino).toBe(replacement!.ino);
+    expect(fs.readFileSync(output).equals(fs.readFileSync(held))).toBe(true);
+  };
+  check();
+  reapAbandonedUploadStaging(root);
+  await sweepAbandonedUploadStaging(root);
+  check();
+  expect(snapshot(video.dir)).toEqual(before);
+  verify(result, video.relative);
+
+  // Normal import drops the scratch name immediately after publishing a hard link,
+  // before the allocator's finally. Replace that name only after the link exists.
+  const plain = original("mov");
+  const prior = snapshot(plain.dir);
+  const linked = path.join(root, "held-after-link.mp4");
+  const link = fs.linkSync;
+  let changed: fs.BigIntStats | undefined;
+  const swap = vi.spyOn(fs, "linkSync").mockImplementation((from, to) => {
+    link(from, to);
+    if (changed || !watch.outputs.includes(String(from))) return;
+    fs.renameSync(from, linked);
+    fs.copyFileSync(linked, from, fs.constants.COPYFILE_EXCL);
+    changed = fs.lstatSync(from, { bigint: true });
+  });
+  let imported: Result;
+  try {
+    imported = await importLocalFile({ projectId, bytes: fs.readFileSync(plain.source), contentType: "video/quicktime", fileName: "shot.mov" }) as Result;
+  } finally { swap.mockRestore(); }
+  expect(changed).toBeDefined();
+  const staged = watch.outputs.at(-1)!;
+  expect(changed!.ino).not.toBe(fs.lstatSync(linked, { bigint: true }).ino);
+  expect(fs.lstatSync(staged, { bigint: true }).ino).toBe(changed!.ino);
+  reapAbandonedUploadStaging(root);
+  await sweepAbandonedUploadStaging(root);
+  expect(fs.lstatSync(staged, { bigint: true }).ino).toBe(changed!.ino);
+  expect(fs.readFileSync(staged).equals(fs.readFileSync(linked))).toBe(true);
+  expect(snapshot(plain.dir)).toEqual(prior);
+  check();
+  verify(imported, imported.data.originalRelativePath);
+}, 30_000);
+
 it("keeps the published result when releasing its own output fails", async () => {
   const video = original("mkv");
   const unlink = fs.unlinkSync;
