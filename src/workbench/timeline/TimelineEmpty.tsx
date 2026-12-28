@@ -86,7 +86,7 @@ export function TimelineEmpty({ onCanvas, onArrange, viewportWidth = 0 }: {
       </div>
     )
     const button = (
-      <WorkbenchButton variant="primary" className={cn('ml-auto shrink-0 rounded-pill', onCanvas ? 'h-8 px-4' : 'h-9 px-[18px]')} onClick={onArrange}>
+      <WorkbenchButton variant="primary" className={cn('shrink-0 rounded-pill', onCanvas ? 'h-8 px-4' : 'h-9 px-[18px]')} onClick={onArrange}>
         {t('timelineEditor.empty.arrangeInOrder')}
       </WorkbenchButton>
     )
@@ -94,15 +94,15 @@ export function TimelineEmpty({ onCanvas, onArrange, viewportWidth = 0 }: {
       <div
         className={cn(
           'sticky left-[var(--workbench-timeline-label-width)] ml-[var(--workbench-timeline-label-width)] mr-3 flex min-h-0 flex-1 overflow-hidden',
-          onCanvas ? 'flex-row items-center gap-3 py-1.5' : 'flex-col justify-between gap-2 py-2',
+          onCanvas ? 'flex-row items-center gap-3 py-1.5' : 'flex-col gap-2 py-2',
         )}
         style={viewportWidth > 0 ? { width: Math.max(200, viewportWidth - 12) } : undefined}
         data-timeline-empty="ready"
       >
         {strip}
         {onCanvas ? button : (
-          <div className="flex min-w-0 items-center justify-between gap-3">
-            <p className="m-0 min-w-0 truncate text-caption text-nomi-ink-60">{t('timelineEditor.empty.dragOwn')}</p>
+          <div className="flex min-w-0 items-center gap-3">
+            <p className="m-0 min-w-0 flex-1 truncate text-caption text-nomi-ink-60">{t('timelineEditor.empty.dragOwn')}</p>
             {button}
           </div>
         )}
