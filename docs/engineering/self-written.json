@@ -27,6 +27,26 @@
       "reason": "去剪映接着改：Nomi 时间轴到外部剪辑器的映射、每次另建一份和差异回执。剪映草稿格式本身归 capcut-cli。"
     },
     {
+      "path": "electron/projects/timelineVersions.ts",
+      "reason": "片子的历史版本：时间轴存盘那一份按「剪完一段」另留一个文件，编号和一行里写什么是 Nomi 独有。原子写归 atomically，压缩归系统自带的 zlib，核对归 zod。"
+    },
+    {
+      "path": "electron/shared/contracts/timelineVersions.ts",
+      "reason": "片子的历史版本：一行里写什么（谁、几点、动了什么、多长），Nomi 独有。"
+    },
+    {
+      "path": "src/workbench/timeline/versions/timelineVersion*",
+      "reason": "片子的历史版本：助手一轮、创作者停手什么时候算剪完一段，以及一版叫什么名字，Nomi 独有。"
+    },
+    {
+      "path": "src/workbench/timeline/versions/versionFacts.ts",
+      "reason": "片子的历史版本：两版之间按镜、字幕、声音、转场说差在哪；改动名单用现成的 timelineChanges。"
+    },
+    {
+      "path": "src/workbench/timeline/versions/goBackToCut.ts",
+      "reason": "片子的历史版本：回到那一版时哪些跟着退、哪些留在原处，和撤销一个分法。"
+    },
+    {
       "path": "electron/shared/projectNaming.ts",
       "reason": "项目命名：空白项目重名编号、剧本标题与手动改名归属"
     },
@@ -2469,6 +2489,10 @@
     {
       "path": "src/workbench/ai/v4/AgentPanelV4SlotShell*",
       "reason": "介入卡的外壳：统一槽位的边框与动作区"
+    },
+    {
+      "path": "src/workbench/ai/v4/AttachmentFace.tsx",
+      "reason": "附件认人的那一格：图片、视频、声音放自己的小图，文档放文件图标"
     },
     {
       "path": "src/workbench/ai/v4/AgentPanelV4Cards*",
@@ -9903,6 +9927,9 @@
       "reviewBy": "2027-01-19",
       "paths": [
         "electron/shared/filmFrameColors.ts",
+        "electron/export/colorNormalize.ts",
+        "electron/export/exportSegmentPlan.ts",
+        "electron/export/videoEncoderPolicy.ts",
         "electron/export/renderFilm.ts",
         "electron/export/ffmpegFiltergraph.ts",
         "electron/export/ffmpegGraphPrimitives.ts",

@@ -204,10 +204,9 @@ vi.mock('./resident/useAgentReferenceMentions', () => ({
   }),
 }))
 vi.mock('./composer/useComposerAttachments', () => ({
-  COMPOSER_ATTACHMENT_ACCEPT: '',
   useComposerAttachments: () => ({
-    inputRef: { current: null },
-    onInputChange: vi.fn(),
+    composerEntry: {},
+    dropTarget: {},
     removeAttachment: vi.fn(),
   }),
 }))

@@ -4,6 +4,7 @@ import { isShortcutTextTarget, keyboardHoldsControl, pressedInEditingArea, regis
 import { openPreviewExportCard, requestPreviewFullscreen } from '../preview/previewExportRequest'
 import { useWorkbenchStore } from '../workbenchStore'
 import { clipUnderFrame, primaryClipIdOf } from './kernel/timelineGeometry'
+import { refusedWhileLookingBack, shownTimeline } from './timelineCommit'
 import { computeTimelineDuration } from './timelineMath'
 import type { TimelineClip } from './timelineTypes'
 import { toggleTimelinePlayback } from './useTimelinePlaybackClock'
@@ -216,9 +217,14 @@ export function cutFrame(clips: readonly Span[], frame: number, to: CutTarget, e
   return later.length ? Math.min(...later) : frame
 }
 
+/** 只是看：在看留过的那一版时也照常。别的都是动手改，先回到那一版。 */
+const ONLY_LOOKS: ReadonlySet<TimelineShortcutAction['type']> = new Set(['toggle-playback', 'step', 'jump', 'zoom', 'fullscreen'])
+
 export function executeTimelinePanelShortcutAction(action: TimelineShortcutAction, { clipId, fit, zoom, toggleSnap, showsCaptions }: { /** 工具条点名的那一段；不给就是选中的那段。 */ clipId?: string; fit: () => void; zoom: (scale: number) => void; toggleSnap: () => void; showsCaptions: boolean }): void {
   const store = useWorkbenchStore.getState()
-  const { timeline, selectedTimelineClipIds: selected, timelinePlayheadFrame: playheadFrame } = store
+  if (!ONLY_LOOKS.has(action.type) && refusedWhileLookingBack(store, action.type === 'export' ? 'export' : 'edit')) return
+  const { selectedTimelineClipIds: selected, timelinePlayheadFrame: playheadFrame } = store
+  const timeline = shownTimeline(store)
   const { tracks, scale } = timeline
   const clips = tracks.flatMap((track) => track.clips)
   const primaryClipId = clipId ?? primaryClipIdOf(selected, tracks)
