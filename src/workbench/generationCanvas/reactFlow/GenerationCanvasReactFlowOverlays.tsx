@@ -110,6 +110,12 @@ export function GenerationCanvasReactFlowOverlays({
 }: GenerationCanvasReactFlowOverlaysProps): JSX.Element {
   // 选区在浮层这一层自己订阅（右键菜单的「编组 / 复制变体」、小地图的选中高亮），画布壳不因选中重渲。
   const selectedNodeIds = useGenerationCanvasStore((state) => state.selectedNodeIds)
+  const fitExamples = React.useRef(false)
+  React.useLayoutEffect(() => {
+    if (!fitExamples.current || !nodes.length) return
+    fitExamples.current = false
+    if (!readOnly && activeCategoryId === 'shots') onFitView()
+  }, [activeCategoryId, nodes.length, onFitView, readOnly])
   const selectedSet = React.useMemo(() => new Set(selectedNodeIds), [selectedNodeIds])
   // 添加菜单偏好在共同宿主层加载一次：0 节点空画布起步格、有节点底部工具条与空白右键菜单共用同一份显隐/排序，0→1 节点切换无异步迟滞重排。
   React.useEffect(() => {
@@ -128,7 +134,10 @@ export function GenerationCanvasReactFlowOverlays({
     <>
       {screenshotOverlay}
       {nodes.length === 0 ? (
-        <CanvasEmptyState activeCategoryId={activeCategoryId} getInsertionPosition={getInsertionPosition} readOnly={readOnly} />
+        <CanvasEmptyState
+          activeCategoryId={activeCategoryId} totalNodes={allNodes.length} getInsertionPosition={getInsertionPosition}
+          readOnly={readOnly} stageWidth={stageSize.width || undefined} onFitAfterPlacement={() => { fitExamples.current = true }}
+        />
       ) : resolveCanvasCreationSurface({ readOnly, nodeCount: nodes.length }) === 'toolbar' ? (
         <CanvasToolbar getInsertionPosition={getInsertionPosition} categoryId={activeCategoryId} stageWidth={stageSize.width || undefined} />
       ) : null}

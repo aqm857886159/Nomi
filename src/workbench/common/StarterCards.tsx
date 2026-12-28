@@ -53,7 +53,7 @@ type Example = {
   onChoose: () => void
 }
 
-function ExampleButton({ example, reduced }: { example: Example; reduced: boolean }): JSX.Element {
+function ExampleButton({ example, reduced, canvas }: { example: Example; reduced: boolean; canvas: boolean }): JSX.Element {
   const [play, replay] = useState(0)
   return (
     <WorkbenchButton
@@ -62,7 +62,10 @@ function ExampleButton({ example, reduced }: { example: Example; reduced: boolea
       aria-label={example.title}
       className={cn(
         'group pointer-events-auto grid min-w-0 grid-cols-1 content-start items-start justify-start gap-0 whitespace-normal p-0 text-left',
-        '[@container_(max-width:480px)]:grid-cols-[clamp(48px,24cqw,72px)_minmax(0,1fr)] [@container_(max-width:480px)]:content-center [@container_(max-width:480px)]:gap-x-2',
+        '[@container_(max-width:480px)]:content-center',
+        canvas
+          ? '[@container_(max-width:480px)]:grid-cols-[64px_minmax(0,1fr)] [@container_(max-width:480px)]:gap-x-2.5'
+          : '[@container_(max-width:480px)]:grid-cols-[clamp(48px,24cqw,72px)_minmax(0,1fr)] [@container_(max-width:480px)]:gap-x-2',
       )}
       onMouseEnter={reduced ? undefined : () => replay(value => value + 1)}
       onClick={example.onChoose}
@@ -70,14 +73,27 @@ function ExampleButton({ example, reduced }: { example: Example; reduced: boolea
       <span
         key={play}
         aria-hidden
-        className="relative block aspect-[9/10] w-full overflow-hidden rounded-nomi-lg bg-gradient-to-br from-nomi-warning-soft to-nomi-ink-10 transition-shadow duration-nomi-normal group-hover:shadow-nomi-lg [@container_(max-width:480px)]:row-span-2 [@container_(max-width:480px)]:rounded-nomi"
+        className={cn(
+          'relative block w-full overflow-hidden rounded-nomi-lg bg-gradient-to-br from-nomi-warning-soft to-nomi-ink-10 transition-shadow duration-nomi-normal group-hover:shadow-nomi-lg [@container_(max-width:480px)]:rounded-nomi',
+          canvas ? 'aspect-[16/10]' : 'aspect-[9/10] [@container_(max-width:480px)]:row-span-2',
+        )}
       >
         {example.scene}
       </span>
-      <strong className="mt-4 text-lead font-semibold leading-[26px] text-nomi-ink [@container_(min-width:481px)_and_(max-width:700px)]:mt-3 [@container_(min-width:481px)_and_(max-width:700px)]:text-title [@container_(min-width:481px)_and_(max-width:700px)]:leading-6 [@container_(max-width:480px)]:mt-0 [@container_(max-width:480px)]:self-end [@container_(max-width:480px)]:text-body [@container_(max-width:480px)]:leading-5">
+      <strong className={cn(
+        'font-semibold text-nomi-ink [@container_(max-width:480px)]:mt-0 [@container_(max-width:480px)]:text-body [@container_(max-width:480px)]:leading-5',
+        canvas
+          ? 'mt-2.5 text-title leading-6 [@container_(min-width:481px)_and_(max-width:700px)]:mt-2 [@container_(min-width:481px)_and_(max-width:700px)]:leading-[22px] [@container_(max-width:480px)]:self-center'
+          : 'mt-4 text-lead leading-[26px] [@container_(min-width:481px)_and_(max-width:700px)]:mt-3 [@container_(min-width:481px)_and_(max-width:700px)]:text-title [@container_(min-width:481px)_and_(max-width:700px)]:leading-6 [@container_(max-width:480px)]:self-end',
+      )}>
         {example.title}
       </strong>
-      <span className="mt-1 text-body font-normal leading-[22px] text-nomi-ink-60 [@container_(min-width:481px)_and_(max-width:700px)]:text-body-sm [@container_(min-width:481px)_and_(max-width:700px)]:leading-5 [@container_(max-width:480px)]:mt-0 [@container_(max-width:480px)]:text-caption [@container_(max-width:480px)]:leading-4">
+      <span className={cn(
+        'font-normal text-nomi-ink-60',
+        canvas
+          ? 'text-body-sm leading-5 [@container_(min-width:481px)_and_(max-width:700px)]:text-caption [@container_(min-width:481px)_and_(max-width:700px)]:leading-[18px] [@container_(max-width:480px)]:hidden'
+          : 'mt-1 text-body leading-[22px] [@container_(min-width:481px)_and_(max-width:700px)]:text-body-sm [@container_(min-width:481px)_and_(max-width:700px)]:leading-5 [@container_(max-width:480px)]:mt-0 [@container_(max-width:480px)]:text-caption [@container_(max-width:480px)]:leading-4',
+      )}>
         {example.detail}
       </span>
     </WorkbenchButton>
@@ -85,21 +101,31 @@ function ExampleButton({ example, reduced }: { example: Example; reduced: boolea
 }
 
 /** The host keeps empty space clickable. Only the examples and their actions take focus. */
-export function StarterCards({ title, examples, children }: {
+export function StarterCards({ title, examples, children, variant = 'writing' }: {
+  variant?: 'writing' | 'canvas'
   title: string
   examples: readonly Example[]
   children: ReactNode
 }): JSX.Element {
   const reduced = usePrefersReducedMotion()
+  const canvas = variant === 'canvas'
   return (
     <section
-      className="mx-auto flex w-[calc(100%-48px)] max-w-[842px] flex-col items-center gap-8 [@container_(max-width:700px)]:gap-6 [@container_(max-width:480px)]:w-[calc(100%-32px)]"
+      className={cn(
+        'mx-auto flex w-[calc(100%-48px)] max-w-[842px] flex-col items-center [@container_(max-width:480px)]:w-[calc(100%-32px)]',
+        canvas ? 'gap-[26px] [@container_(max-width:700px)]:gap-[18px]' : 'gap-8 [@container_(max-width:700px)]:gap-6',
+      )}
       onMouseDown={event => event.stopPropagation()}
       onClick={event => event.stopPropagation()}
     >
       <h1 className="m-0 text-center text-display font-semibold leading-9 tracking-tight text-nomi-ink [@container_(min-width:481px)_and_(max-width:700px)]:text-h1 [@container_(max-width:480px)]:text-h2 [@container_(max-width:480px)]:leading-7">{title}</h1>
-      <div className="grid w-full grid-cols-3 gap-4 [@container_(max-width:700px)]:gap-3 [@container_(max-width:480px)]:grid-cols-1">
-        {examples.map(example => <ExampleButton key={example.id} example={example} reduced={reduced} />)}
+      <div className={cn(
+        'grid w-full grid-cols-3 [@container_(max-width:480px)]:grid-cols-1',
+        canvas
+          ? 'gap-x-4 gap-y-[22px] [@container_(min-width:481px)_and_(max-width:700px)]:gap-x-3 [@container_(min-width:481px)_and_(max-width:700px)]:gap-y-4 [@container_(max-width:480px)]:gap-2'
+          : 'gap-4 [@container_(max-width:700px)]:gap-3',
+      )}>
+        {examples.map(example => <ExampleButton key={example.id} example={example} reduced={reduced} canvas={canvas} />)}
       </div>
       {children}
     </section>

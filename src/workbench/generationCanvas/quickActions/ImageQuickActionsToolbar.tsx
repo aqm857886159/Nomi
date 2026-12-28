@@ -326,6 +326,7 @@ export default function ImageQuickActionsToolbar(props: ImageQuickActionsToolbar
         ) : null}
         <ToolbarActionMenu
           id="refine"
+          refineNodeId={node.id}
           dataBoard="u2.image-toolbar.menus"
           icon={<IconAdjustmentsHorizontal size={I.size} stroke={I.stroke} />}
           label={t('generationCommon.quickActions.refine')}

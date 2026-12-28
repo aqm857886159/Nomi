@@ -100,10 +100,15 @@ export function canvasResidentAddIntents(preference?: CanvasMenuPreferenceSettin
   return orderedIntents(CANVAS_ADD_SECTIONS.flatMap((section) => section.intents.filter((intent) => intent.placement === 'resident')), preference)
 }
 
-/** 左缘 ＋「更多」菜单：只有溢出意图的段，段名用 overflowLabelKey。 */
-export function canvasMoreAddSections(preference?: CanvasMenuPreferenceSettings): readonly CanvasAddSectionView[] {
+/** 最窄空画布的其余工具挪进「更多」，不能只藏图标却失去入口。 */
+export function compactResident(intent: CanvasAddIntent): boolean {
+  return intent.kind === 'image' || intent.kind === 'video' || intent.id === 'import-file'
+}
+
+/** 「更多」菜单只列常驻区放不下的意图。 */
+export function canvasMoreAddSections(preference?: CanvasMenuPreferenceSettings, compact = false): readonly CanvasAddSectionView[] {
   return CANVAS_ADD_SECTIONS.flatMap((section) => {
-    const intents = orderedIntents(section.intents.filter((intent) => intent.placement === 'more'), preference)
+    const intents = orderedIntents(section.intents.filter((intent) => intent.placement === 'more' || (compact && !compactResident(intent))), preference)
     return intents.length ? [{ id: section.id, labelKey: section.overflowLabelKey, intents }] : []
   })
 }
@@ -130,7 +135,7 @@ export function canvasToolbarNodeKinds(): GenerationNodeKind[] {
 
 export type CanvasCreationSurface = 'none' | 'empty-starter' | 'toolbar'
 
-/** 空画布（0 节点）由中央起步格独占创建入口；一旦有 ≥1 节点才切换到底部工具条，避免同屏双工具栏打架。 */
+/** 两种可写状态都只挂一条底栏。空分类带图标文字，并按项目是否为空决定要不要放示例。 */
 export function resolveCanvasCreationSurface({
   readOnly,
   nodeCount,

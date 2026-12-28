@@ -1,0 +1,323 @@
+{
+  "$comment": "画布空页和有卡页面共用一个底栏。示例只做可以撤销的本地编辑。",
+  "board": "CanvasExamples",
+  "approvedOn": "2026-12-28",
+  "stage": "built",
+  "manifestOnly": true,
+  "brand": {
+    "shows": "none",
+    "why": "折纸小人留在助手输入框后面，画布示例只展示制作流程。"
+  },
+  "approval": {
+    "status": "已拍板",
+    "date": "2026-12-28",
+    "approver": "用户",
+    "quote": "照这版做。",
+    "canvas": "主标题、上下两排六个样例、两个入口和带文字的底栏。",
+    "source": "nomi-collab#487"
+  },
+  "designIntent": "第一次打开画布，不用先想提示词就能拿样片试一次。点工具时停在模型生成和付费前，已有项目不插示例。",
+  "priorArt": "designs/canvas/2026-12-28-what-it-does@0a4bc7b",
+  "boundarySheet": [
+    {
+      "where": "窗口及助手",
+      "max": "700 像素宽且助手打开，画布可用空间不到 480 像素",
+      "source": "src/workbench/common/StarterCards.tsx",
+      "layout": "让开浮窗，六张卡改成六行，保留名称和导入。",
+      "board": "CanvasExamples",
+      "element": "move"
+    },
+    {
+      "where": "分类和项目内容",
+      "max": "当前画面分类无卡，角色、场景、声音等其他分类已有卡",
+      "source": "src/workbench/generationCanvas/components/CanvasEmptyState.tsx",
+      "layout": "空类别只保留短句和带文字的底栏，不出整组示例；只读状态无创建入口。",
+      "board": "CanvasExamples",
+      "element": "dock"
+    },
+    {
+      "where": "无可用模型",
+      "max": "没有配置模型和供应商",
+      "source": "src/workbench/generationCanvas/components/applyCanvasExample.ts",
+      "layout": "只连线、编辑或打开本机面板，后续执行仍由原来的动作判断。",
+      "board": "CanvasExamples",
+      "element": "same"
+    }
+  ],
+  "components": [
+    "src/workbench/generationCanvas/components/CanvasExamples.tsx",
+    "src/workbench/generationCanvas/components/CanvasEmptyState.tsx",
+    "src/workbench/generationCanvas/components/CanvasToolbar.tsx",
+    "src/workbench/common/StarterCards.tsx"
+  ],
+  "appearsIn": [
+    {
+      "place": "生成页的空画布",
+      "files": [
+        "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowOverlays.tsx"
+      ],
+      "board": "CanvasExamples",
+      "element": "move"
+    }
+  ],
+  "appearsInExcluded": [
+    {
+      "file": "src/devlab/designLab/canvasAddMenu/states/01-add-menu.tsx",
+      "reason": "设计实验室只按原组件检查追加菜单。"
+    },
+    {
+      "file": "src/workbench/creation/WritingExamples.tsx",
+      "reason": "文稿借用同一组展示组件，文稿示例另有 WritingExamples 设计板。"
+    }
+  ],
+  "functionCensus": [
+    {
+      "censusId": "CE-1",
+      "function": "让图动起来",
+      "before": "从图片连视频",
+      "after": "move",
+      "placement": "direct",
+      "ifRemoved": "不知静帧能继续做成视频"
+    },
+    {
+      "censusId": "CE-2",
+      "function": "每一镜都是同一个人",
+      "before": "将照片连为参考",
+      "after": "same",
+      "placement": "direct",
+      "ifRemoved": "不同镜头容易丢失同一个人物"
+    },
+    {
+      "censusId": "CE-3",
+      "function": "改一张图",
+      "before": "图片浮条的改图菜单",
+      "after": "fix",
+      "placement": "direct",
+      "ifRemoved": "不知道从哪里改已有图片"
+    },
+    {
+      "censusId": "CE-4",
+      "function": "先摆好，再拍",
+      "before": "更多里的导演台",
+      "after": "stage3d",
+      "placement": "direct",
+      "ifRemoved": "不知道能先安排人物和相机"
+    },
+    {
+      "censusId": "CE-5",
+      "function": "拆一条片子",
+      "before": "视频浮条按镜头拆",
+      "after": "cuts",
+      "placement": "direct",
+      "ifRemoved": "不知如何把参考视频拆成单个画面"
+    },
+    {
+      "censusId": "CE-6",
+      "function": "接成一条片",
+      "before": "剪辑卡",
+      "after": "join",
+      "placement": "direct",
+      "ifRemoved": "不知怎样把镜头接起来试播"
+    },
+    {
+      "censusId": "CE-7",
+      "function": "插入样片",
+      "before": "没有示例入口",
+      "after": "sample",
+      "placement": "direct",
+      "ifRemoved": "未准备素材就无法尝试"
+    },
+    {
+      "censusId": "CE-8",
+      "function": "导入文件",
+      "before": "中央导入和拖放",
+      "after": "import",
+      "placement": "direct",
+      "ifRemoved": "只能看样例，没法拿自己的内容试"
+    },
+    {
+      "censusId": "CE-9",
+      "function": "图片、视频、声音、文字、剪辑、导入、更多",
+      "before": "中央七颗按钮",
+      "after": "dock",
+      "placement": "direct",
+      "ifRemoved": "从示例出来会找不到普通工具"
+    }
+  ],
+  "priorDecisions": [
+    {
+      "what": "每页只显示一个工具栏，尊重显隐和排序。",
+      "source": "docs/engineering/concept-owners/canvas.creation-surface-exclusivity.json",
+      "stillValid": "空态和有卡时都使用 CanvasToolbar。七项工具从中央移到底部，入口只保留一份。"
+    },
+    {
+      "what": "更多菜单不能被工具条自身裁掉。",
+      "source": "docs/engineering/concept-owners/canvas.add-more-menu.json",
+      "stillValid": "更多继续经 AnchoredPopover 呈现。"
+    }
+  ],
+  "elements": [
+    {
+      "id": "move",
+      "region": "上排左",
+      "label": "让图动起来",
+      "change": "added",
+      "states": [
+        "empty",
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/generationCanvas/components/CanvasExamples.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "放一张样图并连到已写提示词的视频卡，停在生成之前。"
+      ]
+    },
+    {
+      "id": "same",
+      "region": "上排中",
+      "label": "每一镜都是同一个人",
+      "change": "added",
+      "states": [
+        "empty",
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/generationCanvas/components/CanvasExamples.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "同一张人像连到三张待生成的图片卡，每张都有可编辑的提示词。"
+      ]
+    },
+    {
+      "id": "fix",
+      "region": "上排右",
+      "label": "改一张图",
+      "change": "added",
+      "states": [
+        "empty",
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/generationCanvas/components/CanvasExamples.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "选中人像，打开现有改图菜单，尚未选择处理工具。"
+      ]
+    },
+    {
+      "id": "stage3d",
+      "region": "下排左",
+      "label": "先摆好，再拍",
+      "change": "added",
+      "states": [
+        "empty",
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/generationCanvas/components/CanvasExamples.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "打开有街景、人物和机位的导演台场景，不启动采帧或出图。"
+      ]
+    },
+    {
+      "id": "cuts",
+      "region": "下排中",
+      "label": "拆一条片子",
+      "change": "added",
+      "states": [
+        "empty",
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/generationCanvas/components/CanvasExamples.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "选中本地静音样片并打开按镜头拆的面板，检测由本机完成。"
+      ]
+    },
+    {
+      "id": "join",
+      "region": "下排右",
+      "label": "接成一条片",
+      "change": "added",
+      "states": [
+        "empty",
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/generationCanvas/components/CanvasExamples.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "四镜按顺序进入剪辑卡，不改主时间轴。"
+      ]
+    },
+    {
+      "id": "sample",
+      "region": "底部次按钮",
+      "label": "插入样片",
+      "change": "added",
+      "states": [
+        "empty",
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/generationCanvas/components/CanvasExamples.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "放入一图一片并清空选择，窄到一列时收起。"
+      ]
+    },
+    {
+      "id": "import",
+      "region": "底部主按钮",
+      "label": "导入文件",
+      "change": "added",
+      "states": [
+        "empty",
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/generationCanvas/components/CanvasExamples.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "与底栏复用同一个多选文件选择器，既有拖放保持。"
+      ]
+    },
+    {
+      "id": "dock",
+      "region": "底栏",
+      "label": "图片、视频、声音、文字、剪辑、导入、更多",
+      "change": "changed",
+      "states": [
+        "empty",
+        "narrow",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/generationCanvas/components/CanvasToolbar.tsx",
+      "status": "implemented",
+      "anchor": "未定",
+      "assertions": [
+        "空分类的底栏显示文字，第一张卡落下后只留图标。极窄时声音、文字和剪辑移到更多。"
+      ]
+    }
+  ]
+}

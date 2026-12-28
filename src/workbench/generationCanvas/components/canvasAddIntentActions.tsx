@@ -37,9 +37,9 @@ export function intentActionLabel(intent: CanvasAddIntent, t: TFunction): string
   return intent.kind ? t('canvas.addNode', { type: nodeKindLabel(intent.kind, t) }) : t('canvas.importFileAction')
 }
 
-/** 空画布任务卡上的名字：节点用种类名，导入用完整动作名（卡片单独出现，没有段名可借）。 */
+/** 底栏只放短名称，完整动作名留在无障碍标签与提示中。 */
 export function intentCardLabel(intent: CanvasAddIntent, t: TFunction): string {
-  return intent.kind ? nodeKindLabel(intent.kind, t) : t('canvas.importFileAction')
+  return intent.kind ? nodeKindLabel(intent.kind, t) : t('canvas.addSections.import')
 }
 
 export type IntentIcon = (props: { size?: number; stroke?: number }) => JSX.Element
@@ -90,7 +90,7 @@ export function useCanvasAddIntentAction({ getInsertionPosition, categoryId, onC
   getInsertionPosition: () => { x: number; y: number }
   categoryId?: string
   onCreatedNode?: (created: { id: string; kind: GenerationNodeKind }) => void
-}): { run: (intent: CanvasAddIntent) => void; pickerInput: JSX.Element } {
+}): { run: (intent: CanvasAddIntent) => void; pickerInput: JSX.Element; openPicker: () => void } {
   const picker = useLocalFilePicker((files) => {
     void importLocalFilesToGenerationCanvas(files, { basePosition: getInsertionPosition(), categoryId })
   })
@@ -100,5 +100,5 @@ export function useCanvasAddIntentAction({ getInsertionPosition, categoryId, onC
       onCreatedNode?.({ id: created.id, kind: intent.kind })
     } else picker.open()
   }
-  return { run, pickerInput: picker.input }
+  return { run, pickerInput: picker.input, openPicker: picker.open }
 }

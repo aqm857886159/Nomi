@@ -53,6 +53,10 @@
   ],
   "appearsInExcluded": [
     {
+      "file": "src/workbench/generationCanvas/components/CanvasExamples.tsx",
+      "reason": "空画布共用示例卡片的展示和避让，六项能力及入口由 CanvasExamples 单独登记。"
+    },
+    {
       "file": "src/devlab/designLab/creationAiRewrite/CreationAiRewriteStage.tsx",
       "reason": "设计实验室调用同一份文稿编辑器。"
     }

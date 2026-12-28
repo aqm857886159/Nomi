@@ -11,8 +11,9 @@ import type { GenerationNodeKind } from '../model/generationCanvasTypes'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { canvasPluginRegistry } from '../plugins/defaultCanvasPluginRegistry'
 import { AnchoredPopover, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../../../design'
-import { intentActionLabel, intentIcon, intentLabel, nodeKindLabel, useCanvasAddIntentAction, useLocalFilePicker } from './canvasAddIntentActions'
+import { intentActionLabel, intentCardLabel, intentIcon, intentLabel, nodeKindLabel, useCanvasAddIntentAction, useLocalFilePicker } from './canvasAddIntentActions'
 import {
+  compactResident,
   canvasFullAddSections,
   canvasMoreAddSections,
   canvasResidentAddIntents,
@@ -86,7 +87,8 @@ function CanvasAddSectionList({
  * 底部加节点条最后的「+」和空画布起步行的「更多」**同一个**菜单组件（Claude Design 拍板稿 EmptyStates），不另写一份。
  * 点开 / Esc / 点外面收起；定位与关闭交互由 AnchoredPopover 负责。
  */
-export function CanvasMoreAddMenu({ anchorRef, anchorRect, onPick, onClose }: {
+function CanvasMoreAddMenu({ anchorRef, anchorRect, onPick, onClose, compact }: {
+  compact?: boolean
   anchorRef: React.RefObject<HTMLButtonElement | null>
   anchorRect?: () => DOMRect
   onPick: (intent: CanvasAddIntent) => void
@@ -113,7 +115,7 @@ export function CanvasMoreAddMenu({ anchorRef, anchorRect, onPick, onClose }: {
         role="menu"
         aria-label={t('canvas.moreMenu')}
       >
-        <CanvasAddSectionList sections={canvasMoreAddSections(preference)} onPick={onPick} />
+        <CanvasAddSectionList sections={canvasMoreAddSections(preference, compact)} onPick={onPick} />
       </div>
     </AnchoredPopover>
   )
@@ -179,6 +181,9 @@ export function NodeAddMenu({
 }
 
 type CanvasToolbarProps = {
+  empty?: boolean
+  /** 示例区的「放自己的图或片子」复用本工具条的文件选择器。 */
+  children?: (openPicker: () => void) => JSX.Element
   // 只给「期望落点」（视口锚换算的画布坐标）；真实 AABB 碰撞避让统一收口在 store.addNode。
   getInsertionPosition: () => { x: number; y: number }
   categoryId?: string
@@ -200,7 +205,7 @@ const TOOLBAR_BUTTON_CLASS = cn(
   '[&>svg]:size-[18px]',
 )
 
-export default function CanvasToolbar({ getInsertionPosition, categoryId, stageWidth }: CanvasToolbarProps): JSX.Element {
+export default function CanvasToolbar({ getInsertionPosition, categoryId, stageWidth, empty, children }: CanvasToolbarProps): JSX.Element {
   const { t } = useTranslation()
   const addNode = useGenerationCanvasStore((state) => state.addNode)
   const workflowTemplates = useGenerationCanvasStore((state) => state.workflowTemplates)
@@ -221,16 +226,26 @@ export default function CanvasToolbar({ getInsertionPosition, categoryId, stageW
   useCanvasChromeOcclusion(dockRef)
   const lifted = stageWidth !== undefined && stageWidth < ADD_BAR_SHARES_BOTTOM_ROW_MIN_STAGE_WIDTH
 
+  const compact = empty && stageWidth !== undefined && stageWidth <= 480
+  const resident = canvasResidentAddIntents(preference).filter(intent => !compact || compactResident(intent))
+  const withText = cn(TOOLBAR_BUTTON_CLASS, empty && 'h-11 w-auto min-w-11 content-center gap-0.5 px-1 text-caption font-medium')
   return (
+    <>
+    {children?.(addIntent.openPicker)}
     <div
       ref={dockRef}
+      data-empty-canvas-tasks={empty || undefined}
+      aria-description={empty ? t('generationCommon.canvas.empty.dropHint') : undefined}
       style={{ zIndex: CANVAS_LAYER.chromeDock }}
       className={cn(
         'generation-canvas-v2-toolbar',
         // 拍板稿 Main 板：加节点条是内容区底部正中的一条横排（图片 视频 声音 文字 剪辑 | 导入 +），贴着时间轴窄条上沿。
         'absolute inline-flex items-center gap-0.5 p-1',
         // 只有靠左那档能换行（要给右下小窗让位）；居中那档被 left-1/2 限在半幅宽里，能换行就会提前折成两排。
-        lifted ? 'left-4 bottom-[60px] min-h-10 max-w-[calc(100%-280px)] flex-wrap' : 'left-1/2 bottom-4 h-10 max-w-[calc(100%-32px)] -translate-x-1/2',
+        lifted
+          ? empty ? 'bottom-[60px] left-1/2 max-w-[calc(100%-16px)] -translate-x-1/2' : 'left-4 bottom-[60px] min-h-10 max-w-[calc(100%-280px)] flex-wrap'
+          : 'bottom-4 left-1/2 max-w-[calc(100%-32px)] -translate-x-1/2',
+        empty ? 'w-max' : !lifted && 'h-10',
         'border border-workbench-border rounded-nomi bg-nomi-paper shadow-workbench-md',
       )}
       // 常驻底部：选择浮条 / 时间轴胶囊得让开这一块（同左下缩放簇）。
@@ -239,7 +254,7 @@ export default function CanvasToolbar({ getInsertionPosition, categoryId, stageW
     >
       {addIntent.pickerInput}
       <TooltipProvider delayDuration={250} disableHoverableContent>
-        {canvasResidentAddIntents(preference).map((intent, index) => {
+        {resident.map((intent, index) => {
           const Icon = intentIcon(intent)
           const action = intentActionLabel(intent, t)
           const tip = intent.kind ? t('canvas.nodeName', { type: nodeKindLabel(intent.kind, t) }) : action
@@ -253,12 +268,12 @@ export default function CanvasToolbar({ getInsertionPosition, categoryId, stageW
                     type="button"
                     data-add-intent={intent.id}
                     {...(intent.kind ? { 'data-node-kind': intent.kind } : {})}
-                    className={TOOLBAR_BUTTON_CLASS}
+                    className={withText}
                     aria-label={action}
                     onClick={() => addIntent.run(intent)}
                   >
                     <Icon size={18} stroke={1.5} />
-                    <span className="hidden">{intentLabel(intent, t)}</span>
+                    {empty ? <span>{intentCardLabel(intent, t)}</span> : <span className="hidden">{intentLabel(intent, t)}</span>}
                   </button>
                 </TooltipTrigger>
                 <TooltipContent side="top">{tip}</TooltipContent>
@@ -276,16 +291,18 @@ export default function CanvasToolbar({ getInsertionPosition, categoryId, stageW
               aria-haspopup="menu"
               aria-expanded={moreOpen}
               aria-label={t('canvas.moreMenu')}
-              className={cn(TOOLBAR_BUTTON_CLASS, moreOpen && 'bg-nomi-ink-10 text-nomi-ink')}
+              className={cn(withText, moreOpen && 'bg-nomi-ink-10 text-nomi-ink')}
               onClick={() => setMoreOpen((open) => !open)}
             >
               <IconPlus size={18} stroke={1.5} />
+              {empty && <span>{t('canvas.addSections.more')}</span>}
             </button>
           </TooltipTrigger>
           {moreOpen ? null : <TooltipContent side="top">{t('canvas.moreMenu')}</TooltipContent>}
         </Tooltip>
         {moreOpen ? (
           <CanvasMoreAddMenu
+            compact={compact}
             anchorRef={moreAnchorRef}
             anchorRect={() => {
               const r = moreAnchorRef.current!.getBoundingClientRect()
@@ -347,5 +364,6 @@ export default function CanvasToolbar({ getInsertionPosition, categoryId, stageW
         ) : null}
       </TooltipProvider>
     </div>
+    </>
   )
 }
