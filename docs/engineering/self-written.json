@@ -5194,6 +5194,10 @@
       "reason": "松手会多一行时亮出的那一条，说清是盖在上面还是垫在下面；只画 timelineLanding 算出来的结果"
     },
     {
+      "path": "src/workbench/timeline/editingFileLanding.ts",
+      "reason": "把本批项目素材回执按文件顺序交给同一次时间轴放置。松手时的剪辑、项目与版本不再匹配就只保留已入库素材。"
+    },
+    {
       "path": "src/workbench/timeline/timelineDropIn.ts",
       "reason": "素材格、镜头格、画布卡片和电脑里的文件拿到时间轴上会落在哪：把来源认成镜头或素材，再问同一份落点规则"
     },
