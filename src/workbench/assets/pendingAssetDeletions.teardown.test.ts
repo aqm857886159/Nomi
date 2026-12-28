@@ -4,6 +4,7 @@ import type { AssetRef } from './assetTypes'
 import type { ProjectExecutionContext } from '../project/projectCanvasReadSurface'
 import { clearHistory } from '../generationCanvas/events/canvasPatchHistory'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
+import { useTimelineVersionStore } from '../timeline/versions/timelineVersionStore'
 import {
   clearActiveWorkbenchProjectSaveTarget,
   setActiveWorkbenchProjectSaveTarget,
@@ -65,6 +66,7 @@ function projectAsset(projectId: string, resultId: string): AssetRef {
 
 function setCanvas(projectId: string, nodes: GenerationCanvasNode[]): void {
   useGenerationCanvasStore.getState().restoreSnapshot({ nodes, edges: [], groups: [], selectedNodeIds: [] }, projectId)
+  useTimelineVersionStore.setState({ rows: [], files: [] }) // 读过了，一版都没留过
   setActiveWorkbenchProjectSaveTarget({
     projectId,
     canPersist: () => true,
@@ -94,6 +96,7 @@ describe('pendingAssetDeletions lifecycle, teardown isolation, and cross-project
 
   afterEach(() => {
     __resetPendingAssetDeletionsForTests()
+    useTimelineVersionStore.setState({ rows: [], files: null })
     clearActiveWorkbenchProjectSaveTarget()
     clearHistory()
     restoreWindow()
