@@ -145,7 +145,7 @@ if (want('library-empty')) {
     close = launched.close
     const win = launched.win
     await expect(win.locator('[data-shell-topbar]'), '空项目库没有 44px 顶栏').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
-    await expect(win.locator('[data-library-tab-button="projects"]'), '项目库没有页签').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
+    await expect(win.locator('[data-library-first-run]'), '空项目库没有第一屏').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
     measures.libraryEmpty = { topbar: await box(win, '[data-shell-topbar]'), rail: await box(win, '[data-shell-rail]') }
     await shoot(win, 'library-empty')
   } finally {
@@ -248,21 +248,48 @@ try {
     expect(probeBox.left, '槽没挂在分段右边').toBeGreaterThan(stepperAfter.right)
     await shoot(win, 'check-topbar-slot')
     await win.evaluate(() => document.getElementById('walk-slot-probe')?.remove())
-    // ① 加节点条：横排、水平居中于内容区、贴底（在时间轴窄条之上）。
+    // ① 底边永远一排（#222）：画布 700 / 814 / 1100 三档，看画布（缩放条 + 帮助）和往画布加东西同一条底边、互不压住；
+    //    加东西那条放得下就在正中，放不下就贴着帮助往右排。
+    const browserWindow = await launched.app.browserWindow(win)
+    const resizeContent = async (next) => {
+      await browserWindow.evaluate((w, size) => w.setContentSize(size.width, size.height), { width: next, height })
+      await win.setViewportSize({ width: next, height })
+    }
+    const startWidth = await win.evaluate(() => window.innerWidth)
+    for (const canvasWidth of [700, 814, 1100]) {
+      const current = await rect('.workbench-generation__canvas')
+      await resizeContent(Math.round((await win.evaluate(() => window.innerWidth)) + canvasWidth - current.width))
+      await expect.poll(async () => Math.round((await rect('.workbench-generation__canvas')).width), { message: `画布没调到 ${canvasWidth}`, timeout: DEFAULT_TIMEOUT_MS }).toBe(canvasWidth)
+      const stage = await rect('.workbench-generation__canvas')
+      const addBar = await rect(CANVAS_ADD_BAR)
+      const zoomBar = await rect(CANVAS_ZOOM_BAR)
+      const help = await rect('[data-view-option="controls-help"]')
+      expect(Boolean(addBar?.width && zoomBar?.width && help?.width), `${canvasWidth}: 底边有一组看不见`).toBe(true)
+      const buttons = await win.evaluate((bar) => [...document.querySelectorAll(`${bar} [data-add-intent]`)].map((el) => ({ intent: el.getAttribute('data-add-intent'), top: Math.round(el.getBoundingClientRect().top) })), CANVAS_ADD_BAR)
+      expect(buttons.map((b) => b.intent), '常驻位：图片 视频 声音 文字 剪辑 导入').toEqual(['image', 'video', 'audio', 'text', 'clip', 'import-file'])
+      expect(new Set(buttons.map((b) => b.top)).size, `${canvasWidth}: 加节点条不是一条横排`).toBe(1)
+      expect(Math.abs(zoomBar.bottom - addBar.bottom), `${canvasWidth}: 两组不在同一排`).toBeLessThanOrEqual(1)
+      expect(Math.abs(help.bottom - addBar.bottom), `${canvasWidth}: 帮助不在同一排`).toBeLessThanOrEqual(1)
+      expect(stage.bottom - addBar.bottom, `${canvasWidth}: 加节点条没贴着底`).toBeLessThanOrEqual(24)
+      expect(zoomBar.left - stage.left, `${canvasWidth}: 缩放簇不在左下`).toBeLessThanOrEqual(24)
+      expect(help.left, `${canvasWidth}: 帮助压住缩放簇`).toBeGreaterThanOrEqual(zoomBar.right)
+      expect(addBar.left, `${canvasWidth}: 加节点条压住帮助`).toBeGreaterThanOrEqual(help.right)
+      const corner = await rect('[data-generation-agent-corner-slot] button')
+      if (corner) {
+        const fits = stage.right - 12 - corner.width >= addBar.right + 8
+        expect(Math.abs(corner.bottom - (fits ? stage.bottom : addBar.top - 8)), `${canvasWidth}: Nomi 未按右侧空当落位`).toBeLessThanOrEqual(1)
+        expect(corner.left >= addBar.right + 8 || corner.bottom <= addBar.top - 8, `${canvasWidth}: 加节点条压住右下角的 Nomi`).toBe(true)
+      }
+      const stageCenter = stage.left + stage.width / 2
+      if (stageCenter - addBar.width / 2 >= help.right + 8) expect(Math.abs(addBar.cx - stageCenter), `${canvasWidth}: 放得下却没在正中`).toBeLessThanOrEqual(2)
+      else expect(Math.abs(addBar.left - help.right - 8), `${canvasWidth}: 放不下时没贴着帮助`).toBeLessThanOrEqual(1)
+      measures.bottomRow = { ...(measures.bottomRow ?? {}), [canvasWidth]: { zoomBar: [zoomBar.left, zoomBar.right], help: [help.left, help.right], addBar: [addBar.left, addBar.right], corner: corner ? [corner.left, corner.right] : null } }
+      await shoot(win, 'check-canvas-chrome')
+    }
+    await resizeContent(startWidth)
     const stage = await rect('.workbench-generation__canvas')
     const addBar = await rect(CANVAS_ADD_BAR)
-    const buttons = await win.evaluate((bar) => [...document.querySelectorAll(`${bar} [data-add-intent]`)].map((el) => ({ intent: el.getAttribute('data-add-intent'), top: Math.round(el.getBoundingClientRect().top), left: Math.round(el.getBoundingClientRect().left) })), CANVAS_ADD_BAR)
-    expect(buttons.map((b) => b.intent), '常驻位：图片 视频 声音 文字 剪辑 导入').toEqual(['image', 'video', 'audio', 'text', 'clip', 'import-file'])
-    expect(new Set(buttons.map((b) => b.top)).size, '加节点条不是一条横排').toBe(1)
-    expect(Math.abs(addBar.cx - (stage.left + stage.width / 2)), `加节点条中心 ${addBar.cx} 没落在内容区中线 ${stage.left + stage.width / 2}`).toBeLessThanOrEqual(2)
-    // 舞台窄于 820 时加节点条整体上抬 44px，让出左下缩放簇那一排（CanvasToolbar 的 ADD_BAR_SHARES_BOTTOM_ROW_MIN_STAGE_WIDTH）。
-    const lifted = stage.width < 820
-    expect(stage.bottom - addBar.bottom, '加节点条没贴着底').toBeLessThanOrEqual(lifted ? 24 + 44 : 24)
-    // ② 缩放簇：左下，五个控件；⋯ 里原来的控件都在。
     const zoomBar = await rect(CANVAS_ZOOM_BAR)
-    expect(zoomBar.left - stage.left, '缩放簇不在左下').toBeLessThanOrEqual(24)
-    expect(stage.bottom - zoomBar.bottom, '缩放簇没贴着底').toBeLessThanOrEqual(24)
-    if (!lifted) expect(Math.abs(zoomBar.bottom - addBar.bottom), '缩放簇与加节点条底边不齐').toBeLessThanOrEqual(1)
     const zoomBefore = await canvasZoomPercent(win)
     await canvasZoomStep(win, 'in')
     await expect.poll(() => canvasZoomPercent(win), { message: '点 + 没放大', timeout: DEFAULT_TIMEOUT_MS }).toBeGreaterThan(zoomBefore)
@@ -572,12 +599,12 @@ try {
     await expect(win.locator('[data-shell-drawer-shots]'), '剪辑页目录抽屉没有镜头格').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
     await win.waitForTimeout(800)
     await shoot(win, 'preview-catalog')
-    // 点抽屉里的镜头 = 追加到时间轴末尾（原 PreviewSourcePanel「镜头」页签同一个动作）。
+    // 点抽屉镜头的「加入」= 追加到时间轴末尾（原 PreviewSourcePanel「镜头」页签同一个动作）。
     if (want('check-preview-append')) {
       const clips = win.locator('[data-testid="timeline-clip"]')
       const before = await clips.count()
-      await clickOrFail(win.locator('[data-shell-drawer-shots] [data-testid="preview-source-shot"]').first(), '点抽屉里的镜头 1')
-      await expect.poll(() => clips.count(), { message: '点抽屉镜头后时间轴没多一段', timeout: stationTimeout() }).toBe(before + 1)
+      await clickOrFail(win.locator('[data-shell-drawer-shots] [data-add-to-timeline]').first(), '加入抽屉里的镜头 1')
+      await expect.poll(() => clips.count(), { message: '点加入后时间轴没多一段', timeout: stationTimeout() }).toBe(before + 1)
       measures.previewAppend = { before, after: await clips.count() }
       await shoot(win, 'check-preview-append')
     }
@@ -618,21 +645,26 @@ try {
     // #35 剪辑页布局菜单：顶栏右簇「剪辑布局」图标钮（窄于 1440 只剩图标 + ▾）。
     await clickOrFail(win.locator('.nomi-stepper__step[data-mode="preview"]'), '#35 切到剪辑页')
     await win.waitForTimeout(800)
-    const layoutTrigger = win.locator('[data-shell-topbar] button[aria-label="布局"]').first()
+    const layoutTitle = uiText(locale, 'timelinePreview.previewLayout.title')
+    const layoutTrigger = win.locator('[data-shell-topbar]').getByRole('button', { name: layoutTitle, exact: true }).first()
     await clickOrFail(layoutTrigger, '#35 顶栏剪辑布局菜单')
-    const layoutMenu = win.locator('[data-shell-topbar] [role="menu"][aria-label="布局"]').first()
+    const layoutMenu = win.getByRole('menu', { name: layoutTitle, exact: true })
     await expect(layoutMenu, '#35 布局菜单没打开').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
     await expect(layoutMenu.locator('[role="menuitemcheckbox"]').first(), '#35 面板显隐项不在').toBeVisible()
     await expect(layoutMenu.locator('[role="menuitemradio"]').first(), '#35 布局预设不在').toBeVisible()
     const panelToggles = await layoutMenu.locator('[role="menuitemcheckbox"]').count()
     const presets = await layoutMenu.locator('[role="menuitemradio"]').count()
-    await expect(layoutMenu.locator('[role="menuitem"]').last(), '#35 恢复默认不在').toBeVisible()
+    const defaultLayout = uiText(locale, 'timelinePreview.previewLayout.presets.default')
+    const focusLayout = uiText(locale, 'timelinePreview.previewLayout.presets.focus')
+    await expect(layoutMenu.getByRole('menuitemradio'), '#35 布局只有两种预设').toHaveText([defaultLayout, focusLayout])
+    // 面板开关和互斥预设以外没有单独的重置命令，避免绑定另一处菜单的同名文案。
+    await expect(layoutMenu.locator('[role^="menuitem"]'), '#35 只有面板开关与两项布局，无额外重置命令').toHaveCount(panelToggles + 2)
     const firstToggle = layoutMenu.locator('[role="menuitemcheckbox"]').first()
     const checkedBefore = await firstToggle.getAttribute('aria-checked')
     await clickOrFail(firstToggle, '#35 切一个面板显隐')
     await expect(firstToggle, '#35 面板显隐点了没变').not.toHaveAttribute('aria-checked', checkedBefore ?? '')
     await shoot(win, 'check-parity-layout-menu')
-    await clickOrFail(layoutMenu.locator('[role="menuitem"]').last(), '#35 恢复默认')
+    await clickOrFail(layoutMenu.getByRole('menuitemradio', { name: defaultLayout, exact: true }), '#35 回到默认布局')
     parity.layoutMenu = { panelToggles, presets }
 
     // #44 / #45 时间轴：回生成页点窄条 ^ 展开，工具条、右键、拖播放头都在（上一步剪辑页已追加了一段）。
@@ -940,7 +972,7 @@ try {
     await clickOrFail(win.locator('.nomi-stepper__step[data-mode="preview"]'), '#37 切到剪辑页')
     await win.waitForTimeout(800)
     const layoutTrigger = win.locator('[data-shell-topbar] button[aria-label="布局"]').first()
-    const layoutMenu = win.locator('[data-shell-topbar] [role="menu"][aria-label="布局"]').first()
+    const layoutMenu = win.locator('[role="menu"][aria-label="布局"]:visible')
     await clickOrFail(layoutTrigger, '#37 打开布局菜单')
     const toggle = layoutMenu.locator('[role="menuitemcheckbox"]').first()
     const checked0 = await toggle.getAttribute('aria-checked')

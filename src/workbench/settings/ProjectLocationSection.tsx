@@ -1,8 +1,8 @@
 import type { ToastType } from '../../ui/toast'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { IconChevronDown, IconCircleCheck, IconFolderOpen, IconRefresh, IconSettings } from '@tabler/icons-react'
-import { DesignButton, ICON_TIERS } from '../../design'
+import { IconChevronDown, IconCircleCheck, IconFolderOpen, IconRefresh } from '@tabler/icons-react'
+import { DecisionBar, DesignButton, ICON_TIERS, WorkbenchButton } from '../../design'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { cn } from '../../utils/cn'
 import type {
@@ -111,40 +111,23 @@ export function ProjectLocationSection(): JSX.Element {
           >
             {location?.path || (loading ? t('settings.file.projectLocationLoading') : t('settings.file.projectLocationUnavailable'))}
           </div>
-          <div className="flex flex-wrap gap-2">
-            <DesignButton
-              type="button"
-              size="xs"
-              variant="filled"
-              disabled={unavailable || managed}
-              leftSection={<IconSettings size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} aria-hidden="true" />}
-              onClick={() => { if (api) void run(api.pick) }}
-            >
-              {t('settings.file.projectLocationChange')}
-            </DesignButton>
-            <DesignButton
-              type="button"
-              size="xs"
-              variant="default"
-              disabled={unavailable || !location}
-              leftSection={<IconFolderOpen size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} aria-hidden="true" />}
-              onClick={() => { if (api) void run(api.reveal) }}
-            >
-              {t('settings.file.projectLocationReveal')}
-            </DesignButton>
-            {location?.source === 'custom' ? (
-              <DesignButton
-                type="button"
-                size="xs"
-                variant="subtle"
-                disabled={unavailable}
-                leftSection={<IconRefresh size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} aria-hidden="true" />}
-                onClick={() => { if (api) void run(api.reset) }}
-              >
+          <DecisionBar
+            leading={location?.source === 'custom' ? (
+              <WorkbenchButton size="sm" variant="text" iconTier="corner" disabled={unavailable} onClick={() => { if (api) void run(api.reset) }}>
+                <IconRefresh aria-hidden="true" />
                 {t('settings.file.projectLocationReset')}
-              </DesignButton>
+              </WorkbenchButton>
             ) : null}
-          </div>
+            middle={
+              <WorkbenchButton size="sm" iconTier="corner" disabled={unavailable || !location} onClick={() => { if (api) void run(api.reveal) }}>
+                <IconFolderOpen aria-hidden="true" />
+                {t('settings.file.projectLocationReveal')}
+              </WorkbenchButton>
+            }
+            primaryLabel={t('settings.file.projectLocationChange')}
+            primaryDisabled={unavailable || managed}
+            onPrimary={() => { if (api) void run(api.pick) }}
+          />
           <div className="text-caption leading-4 text-nomi-ink-60">
             {managed ? t('settings.file.projectLocationManaged') : t('settings.file.projectLocationHint')}
           </div>

@@ -18,15 +18,20 @@ import { NODE_COMPOSER_WIDTH } from '../../generationCanvas/nodes/nodeSizing'
 import { NodeStageSurface } from '../../generationCanvas/nodes/NodeStageSurface'
 import { getNodeSurfaceContract } from '../../generationCanvas/nodes/nodeSurfaceContract'
 import { isCardRenderKind, nodeHasGenerationComposer, resolveNodeRenderKind } from '../../generationCanvas/nodes/resolveRenderKind'
-import { NodeSampleRow } from '../../generationCanvas/nodes/sampleRow/NodeSampleRow'
+import { NodeBelowFailureStrip, NodeSampleRow } from '../../generationCanvas/nodes/sampleRow/NodeSampleRow'
+import { useWhiteboardSession } from '../../generationCanvas/nodes/whiteboard/whiteboardSession'
+import { useNodeNoticeAutoClear, type NodeInlineFailure } from '../../generationCanvas/nodes/useNodeImageEditing'
 import { nodeVersionEntries } from '../../generationCanvas/nodes/versionCards/nodeVersionEntries'
 import { switchNodeMainVersion } from '../../generationCanvas/nodes/versionCards/switchNodeMainVersion'
 import { docToPlainText } from '../../generationCanvas/runner/textGenerationDocument'
 import { getGenerationNodeExecutionKind } from '../../generationCanvas/model/generationNodeKinds'
 import { resultIdentity } from '../../generationCanvas/model/nodeResultLifecycle'
+import { useRegionEditOpen } from '../../generationCanvas/regionEdit/regionEditSession'
 import type { GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
 import { selectCanvasNodeById } from '../../generationCanvas/store/canvasNodeGenerationIndex'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
+import { useWorkbenchStore } from '../../workbenchStore'
+import { observeBottomDockClearance } from '../workspaceBottomDocks'
 import { useGenerationViewStore } from './generationViewStore'
 import { ListStatusTag } from './GenerationListParts'
 import { formatSeconds, readAspect, readDurationSeconds } from './generationListMediaFacts'
@@ -90,12 +95,22 @@ function RailRow({ card, active, onSelect }: { card: GenerationListCard; active:
   )
 }
 
-/** 左边 288 窄列：同一份投影，点别的镜即切换。 */
+/** 左边 288 窄列：同一份投影，点别的镜即切换；打开或切镜时自动滚到当前激活行。 */
 export function DetailRail({ sections, activeKey, onSelect }: { sections: readonly GenerationListSection[]; activeKey: string; onSelect: (key: string) => void }): JSX.Element {
   const { t } = useTranslation()
+  const railRef = React.useRef<HTMLElement | null>(null)
   const rows = sections.filter((section) => section.cards.some((card) => card.variant !== 'tool'))
+  React.useEffect(() => {
+    const rail = railRef.current
+    if (!rail) return
+    const escaped = typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+      ? CSS.escape(activeKey)
+      : activeKey.replace(/["\\]/g, '\\$&')
+    const activeRow = rail.querySelector<HTMLElement>(`[data-list-detail-row="${escaped}"]`)
+    if (activeRow && typeof activeRow.scrollIntoView === 'function') activeRow.scrollIntoView({ block: 'nearest' })
+  }, [activeKey])
   return (
-    <nav className="flex w-[288px] shrink-0 flex-col overflow-y-auto border-r border-nomi-line-soft pb-3" aria-label={t('generationList.aria')} data-list-detail-rail>
+    <nav ref={railRef} className="flex w-[288px] shrink-0 flex-col overflow-y-auto border-r border-nomi-line-soft pb-3" aria-label={t('generationList.aria')} data-list-detail-rail>
       {rows.map((section) => (
         <div key={section.key} data-list-detail-rail-section={section.key}>
           <div className="flex h-[52px] shrink-0 items-center gap-2 px-4">
@@ -172,12 +187,23 @@ export function GenerationListDetail({ card, onBack }: { card: GenerationListCar
   const node = useGenerationCanvasStore((state) => selectCanvasNodeById(state, card.nodeId))
   const queued = useGenerationQueueStore((state) => selectIsNodeQueued(state, card.nodeId))
   const [feedback, setFeedback] = React.useState<string | null>(null)
+  const [inlineFailure, setInlineFailure] = React.useState<NodeInlineFailure | null>(null)
+  const whiteboardOpen = useWhiteboardSession((state) => state.nodeId === card.nodeId)
   const reportFeedback = React.useCallback(
     (message: string) => {
       notify({ identity: `GenerationListDetail:${card.nodeId}`, reason: 'interaction', message, level: 'inline', present: setFeedback })
     },
     [card.nodeId],
   )
+  const regionEditOpen = useRegionEditOpen(card.nodeId ?? '')
+  const dismissFeedback = React.useCallback(() => setFeedback(null), [])
+  const dismissInlineFailure = React.useCallback(() => setInlineFailure(null), [])
+  const clearNotices = React.useCallback(() => {
+    setFeedback(null)
+    setInlineFailure(null)
+  }, [])
+  const hasNotice = Boolean(feedback?.trim() || inlineFailure?.message.trim())
+  useNodeNoticeAutoClear(node, whiteboardOpen, clearNotices, hasNotice)
   const derived = useFollowDerivedNode(node?.id)
   const modelLabel = useNodeModelLabel(node)
   const execution = node ? getGenerationNodeExecutionKind(node.kind) : undefined
@@ -188,6 +214,14 @@ export function GenerationListDetail({ card, onBack }: { card: GenerationListCar
   const ratio = (aw || 16) / (ah || 9)
   const previewWidth = Math.round(Math.min(DETAIL_STAGE_MAX_WIDTH, DETAIL_PREVIEW_MAX_HEIGHT * ratio))
   const contract = node ? getNodeSurfaceContract(node.kind) : null
+  // 窄窗口里右下角站着收起的助手：打开一镜就把编辑框滚到它上面，发送那颗按钮整个露出来。画面换了宽高、助手收起或打开都重算。
+  const scrollRef = React.useRef<HTMLDivElement>(null)
+  const composerRef = React.useRef<HTMLDivElement>(null)
+  const agentCollapsed = useWorkbenchStore((state) => state.projectAgentDockCollapsed)
+  React.useLayoutEffect(
+    () => (scrollRef.current && composerRef.current ? observeBottomDockClearance(scrollRef.current, composerRef.current) : undefined),
+    [card.key, previewWidth, agentCollapsed],
+  )
 
   const renderSection = (slots: DetailSlots): JSX.Element => (
     <section className="flex min-h-0 min-w-0 flex-1 flex-col" data-list-inspector={card.key} data-list-detail data-node-id={node?.id} aria-label={shotLabel(t, card)}>
@@ -207,8 +241,8 @@ export function GenerationListDetail({ card, onBack }: { card: GenerationListCar
           {slots.headerMore}
         </div>
       </header>
-      <div className="min-h-0 flex-1 overflow-y-auto" data-list-detail-scroll>
-        <div className="mx-auto flex w-full max-w-[648px] flex-col items-center px-6 pb-24 pt-4" data-list-detail-coaxial>
+      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto" data-list-detail-scroll>
+        <div className="mx-auto flex w-full max-w-[648px] flex-col items-center px-6 pb-36 pt-4" data-list-detail-coaxial>
           <div className="flex w-full max-w-[600px] flex-col items-center" data-list-detail-stage-axis>
             {feedback ? (
               <p role="status" className="mb-2 w-full rounded-nomi-sm bg-nomi-ink-05 px-3 py-1.5 text-center text-caption text-nomi-ink-80">
@@ -228,8 +262,9 @@ export function GenerationListDetail({ card, onBack }: { card: GenerationListCar
                 {node.kind !== 'text' && !isCardRenderKind(resolveNodeRenderKind(node)) ? (
                   <NodeSampleRow node={node} onFeedback={reportFeedback} flowWidth={DETAIL_STAGE_MAX_WIDTH} />
                 ) : null}
-                {nodeHasGenerationComposer(node.kind) ? (
-                  <div className="mt-3 flex w-full justify-center [&>div]:w-full" data-inspector-composer>
+                <NodeBelowFailureStrip node={node} failure={inlineFailure} onDismissFailure={dismissInlineFailure} inFlow />
+                {nodeHasGenerationComposer(node.kind) || regionEditOpen ? (
+                  <div ref={composerRef} className="mt-3 flex w-full justify-center [&>div]:w-full" data-inspector-composer>
                     <LazyNodeGenerationComposer
                       node={node}
                       visualSize={{ width: DETAIL_STAGE_MAX_WIDTH, height: 220 }}
@@ -257,6 +292,8 @@ export function GenerationListDetail({ card, onBack }: { card: GenerationListCar
       visualSize={{ width: DETAIL_STAGE_MAX_WIDTH, height: DETAIL_PREVIEW_MAX_HEIGHT }}
       detailFrameStyle={{ maxWidth: previewWidth, aspectRatio: String(ratio) }}
       onFeedback={reportFeedback}
+      onDismissFeedback={dismissFeedback}
+      onInlineFailure={setInlineFailure}
       onOpenInCanvas={() => viewNodeInCanvas(node.id)}
       renderLayout={renderSection}
     />

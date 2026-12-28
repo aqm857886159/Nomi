@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 依赖 react、react-i18next、../../scene/LabelProjector 的 ProjectedLabel、../../scene/character/characterLabel 的名牌排版、
  *          ../../scene/creation 三个 hook 的 API 类型、../topbar/topChrome 的 DIRECTOR_TOP_CHROME_PX
- * [OUTPUT]: 对外提供 ViewportLabels（角色名标签层）、PlacementHud（放置 / 画框模式提示条）、PathDrawHud（画线 / 逐点模式提示条）
+ * [OUTPUT]: 对外提供 ViewportLabels（角色名标签层）、PlacementHud（放置短提示、拖拽朝向 / 画框模式提示条）、PathDrawHud（画线 / 逐点模式提示条）
  * [POS]: director/panels/viewport 的叠加层（清单 §2.4 V6）：纯 DOM，绝对定位在视口之上，pointer-events 关闭不挡视口。
  *        三条提示条共用一个位置（HudBar）：顶部让开悬浮顶栏（DIRECTOR_TOP_CHROME_PX，和属性卡 / POV 卡同一条线），
  *        横向在属性卡左边剩下的那块里居中（属性卡出现时写 --nomi-director-side-width；画线 / 逐点的钮住在卡头，画线时卡一定开着），
@@ -62,9 +62,9 @@ export function PlacementHud({ placement, boxDraw }: { placement: CharacterPlace
   if (placement.active) {
     return (
       <HudBar>
-        <span className="text-nomi-ink-40">{t('director.hud.placementLabel')}</span>
-        <span className="font-semibold">{placement.crowd ? t('director.creation.crowd') : placement.gender === 'female' ? t('director.creation.female') : t('director.creation.male')}</span>
-        <span className="text-nomi-ink-40">{t('director.hud.placementHint', { heading: placement.headingDeg.toFixed(0) })}</span>
+        {placement.crowd ? <span className="font-semibold">{t('director.creation.crowd')}</span> : null}
+        <span>{t('director.hud.placementHint')}</span>
+        {placement.headingDeg !== 0 ? <span className="text-nomi-ink-60">{t('director.hud.placementHeading', { heading: placement.headingDeg.toFixed(0) })}</span> : null}
       </HudBar>
     )
   }

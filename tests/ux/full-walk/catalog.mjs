@@ -1,3 +1,5 @@
+import { uiText } from './invariants.mjs'
+
 // 全功能走查的**场景目录 = 功能状态表**（唯一一份，活的：目录自检接在 contracts 里）。
 //
 // 用户要的是一张「所有用户功能 × 每个功能的各个状态」的表，出问题时能查表修（Google「关键用户旅程」+ UI 状态规范那一路）。
@@ -376,8 +378,9 @@ export const FULL_WALK_JOURNEYS = Object.freeze([
     id: 'J09-export-film',
     title: Object.freeze({ 'zh-CN': '导出成片', en: 'Export the film' }),
     states: Object.freeze([
-      { id: 'timeline-ready', kind: 'user', visibleText: ['generationCommon.exportStatus.emptyTimeline'], actions: ['点「导出」'], owner: 'src/workbench/export/exportApi.ts#exportTimelineToMp4', deadline: USER },
-      { id: 'exporting', kind: 'system', visibleText: ['taskCenter.exportJob.statuses.rendering', 'taskCenter.exportJob.statuses.encoding', 'generationCommon.exportStatus.exporting'], actions: ['取消'], owner: 'src/workbench/taskCenter/exportJobTaskCenter.ts#buildExportJobTaskRows', deadline: { gap: '导出没有总时长上限（长片导几小时是正常的）；没有新进度会停：renderFilm.ts 的 STALLED_AFTER_MS，随素材时长放宽，走查读不到这个数' } },
+      { id: 'timeline-ready', kind: 'user', visibleText: ['timelinePreview.exportMp4'], actions: ['打开导出设置'], owner: 'src/ui/app-shell/shell/ShellExportButton.tsx#ShellExportButton', deadline: USER },
+      { id: 'export-card', kind: 'user', visibleText: ['timelinePreview.exportCard.resolution', 'timelinePreview.exportCard.quality'], actions: ['选择清晰度', '确认导出'], owner: 'src/ui/app-shell/shell/ShellExportCard.tsx#ShellExportCard', deadline: USER },
+      { id: 'exporting', kind: 'system', visibleText: ['taskCenter.exportJob.statuses.rendering', 'taskCenter.exportJob.statuses.encoding', 'timelinePreview.exporting', 'taskCenter.row.cancel'], actions: [uiText('zh-CN', 'timelinePreview.exporting'), '取消'], owner: 'src/workbench/taskCenter/exportJobTaskCenter.ts#buildExportJobTaskRows', deadline: { gap: '导出没有总时长上限（长片导几小时是正常的）；没有新进度会停：renderFilm.ts 的 STALLED_AFTER_MS，随素材时长放宽，走查读不到这个数' } },
       { id: 'succeeded', kind: 'terminal', visibleText: ['taskCenter.exportJob.statuses.succeeded'], actions: ['打开文件'], owner: 'src/workbench/taskCenter/exportJobTaskCenter.ts#buildExportJobTaskRows' },
       { id: 'failed', kind: 'terminal', visibleText: ['taskCenter.exportJob.failed', 'taskCenter.exportJob.diskFull'], actions: ['重试'], owner: 'src/workbench/taskCenter/exportJobTaskCenter.ts#buildExportJobTaskRows' },
     ].map(Object.freeze)),
@@ -389,7 +392,7 @@ export const FULL_WALK_JOURNEYS = Object.freeze([
     id: 'J10-open-old-project',
     title: Object.freeze({ 'zh-CN': '打开旧项目', en: 'Open an old project' }),
     states: Object.freeze([
-      { id: 'library', kind: 'user', visibleText: ['library.recentProjects', 'library.continueCreating'], actions: ['点项目卡', '新建空白项目'], owner: 'src/workbench/library/ProjectLibraryPage.tsx#ProjectLibraryPage', deadline: USER },
+      { id: 'library', kind: 'user', visibleText: ['library.recentProjects', 'library.continueCreating'], actions: ['点项目卡', '新建项目'], owner: 'src/workbench/library/ProjectLibraryPage.tsx#ProjectLibraryPage', deadline: USER },
       { id: 'loading', kind: 'system', visibleText: ['library.loadingProjects'], actions: [], owner: 'src/workbench/project/projectHydrationRecovery.ts#hydrateWorkbenchProjectWithRecovery', deadline: { gap: '打开 / 迁移项目没有登记时限' } },
       { id: 'opened', kind: 'terminal', visibleText: [], actions: ['继续创作'], owner: 'src/workbench/project/projectNormalize.ts#normalizeRecord' },
       { id: 'load-failed', kind: 'terminal', visibleText: ['library.loadFailedTitle', 'library.loadFailedDescription'], actions: ['重试', '打开文件夹'], owner: 'src/workbench/library/ProjectLibraryPage.tsx#ProjectLibraryPage' },

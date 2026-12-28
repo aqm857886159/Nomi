@@ -97,7 +97,8 @@ export default function StoryboardComposerParams({
   const orderedVendorKeys = useVendorPreferenceOrder()
   const option = findModelOptionByIdentifier(modelOptions, target.modelKey, target.modelVendor, orderedVendorKeys)
   const meta = React.useMemo(() => storyboardComposerMeta(target, composerEntryIndex(option)), [target, option])
-  const modelControls = React.useMemo(() => storyboardComposerControls(option, meta, kind), [option, meta, kind])
+  const readMappings = useVendorMappingsReader()
+  const modelControls = React.useMemo(() => storyboardComposerControls(option, meta, kind, readMappings), [option, meta, kind, readMappings])
   const controls: DynamicModelControl[] = React.useMemo(
     // 记着的模型此刻不可用时，分镜自己的选项（停留时长）仍可改。
     () => (option || target.modelKey ? [...modelControls, ...extraControls] : []),
@@ -106,7 +107,7 @@ export default function StoryboardComposerParams({
   const extraKeys = React.useMemo(() => new Set(extraControls.map((control) => control.key)), [extraControls])
 
   const archetype = resolveArchetypeForOption(option, { variantId: target.variantId, modelId: option?.modelKey })
-  const axisLiveOf = useVariantAxisLiveOf(useVendorMappingsReader())
+  const axisLiveOf = useVariantAxisLiveOf(readMappings)
   const variantMenu: ModelVariantMenu = {
     activeVariantId: archetype ? currentArchetypeVariant(archetype, meta)?.id ?? '' : '',
     axisLiveOf,

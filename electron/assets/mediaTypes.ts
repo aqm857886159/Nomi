@@ -51,6 +51,7 @@ export const MEDIA_TYPES: readonly MediaTypeEntry[] = [
   { ext: '.ico', contentType: 'image/x-icon', kind: 'image' },
   { ext: '.tiff', contentType: 'image/tiff', kind: 'image' },
   { ext: '.heic', contentType: 'image/heic', kind: 'image' },
+  { ext: '.heif', contentType: 'image/heic', kind: 'image' },
   // video
   { ext: '.mp4', contentType: 'video/mp4', kind: 'video' },
   { ext: '.webm', contentType: 'video/webm', kind: 'video' },
@@ -189,6 +190,9 @@ export function contentTypeFromMagicBytes(bytes: Uint8Array): string | null {
   const ascii = (start: number, text: string) =>
     [...text].every((ch, i) => at(start + i) === ch.charCodeAt(0))
   if (bytes.length < 12) return null
+
+  // GLB 的 magic 后是小端版本号。只写着 “glTF …” 的普通文本不能据此算作模型。
+  if (ascii(0, 'glTF') && ascii(5, '\0\0\0')) return 'model/gltf-binary'
   // ISO-BMFF：AVIF/HEIC 与 mp4/mov 共用 ftyp；major 与 compatible brands 都是格式声明。
   if (ascii(4, 'ftyp')) {
     return isoBmffContentType(bytes)

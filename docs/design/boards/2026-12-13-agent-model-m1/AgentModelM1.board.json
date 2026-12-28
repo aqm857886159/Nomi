@@ -124,7 +124,7 @@
       "where": "输入栏模型钮：最窄面板 300（1060 宽停靠，行宽 274）",
       "max": "同家族四个 GPT-6 要分得清；「GPT-6.1 Terra · 超高 / XHigh」在设计实验室与 agent-panel-mechanics 夹具里演",
       "source": "WindowNarrow 板 composer.tight 阈值；agent-panel-mechanics.walk.mjs 340 / 300 实量",
-      "layout": "容器 ≤285 时档位去「·」只留档名、Skill 只留图标；名字家族名先让，16px 品牌标 + 后半截 + 档位完整可见",
+      "layout": "容器 ≤403 时 Skill 只留图标，≤303 时 16px 品牌标收起、档位去「·」只留档名；名字家族名先让，后半截 + 档位完整可见",
       "board": "AgentModelM1",
       "element": "agent.composer.model-level"
     },

@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>跨镜一致性：AI 视频导演技能｜Nomi 技能库</title>
-<meta name="description" content="治 AI 视频多镜头「同角色换脸 / 同道具换形 / 同场景换景」三大顽疾的方法论——五维一致性检查、参考图锚定、场内状态表、段间承接。Nomi 拆镜头与跨镜生成时参考：把每个跨镜元素落成画布 anchor 节点（角色/场景/道具/风格），镜头用 anchorIds 引用、系统连参考边，段间用首尾帧承接。" />
+<meta name="description" content="治 AI 视频多镜头「同角色换脸 / 同道具换形 / 同场景换景」三大顽疾的方法论——六维一致性检查、参考图锚定、场内状态表、段间承接。Nomi 拆镜头与跨镜生成时参考：把每个跨镜的角色/场景/道具落成参考卡，镜头用 anchorIds 引用、系统连参考边；风格没有卡，同一句原话写进每一镜；段间用首尾帧承接。" />
 <meta name="robots" content="index,follow,max-image-preview:large" />
 <meta name="theme-color" content="#0b0b0c" />
 <link rel="canonical" href="https://nomiaqm.com/skills/director-consistency" />
@@ -15,16 +15,16 @@
 <meta property="og:site_name" content="Nomi" />
 <meta property="og:locale" content="zh_CN" />
 <meta property="og:title" content="跨镜一致性：AI 视频导演技能｜Nomi 技能库" />
-<meta property="og:description" content="治 AI 视频多镜头「同角色换脸 / 同道具换形 / 同场景换景」三大顽疾的方法论——五维一致性检查、参考图锚定、场内状态表、段间承接。Nomi 拆镜头与跨镜生成时参考：把每个跨镜元素落成画布 anchor 节点（角色/场景/道具/风格），镜头用 anchorIds 引用、系统连参考边，段间用首尾帧承接。" />
+<meta property="og:description" content="治 AI 视频多镜头「同角色换脸 / 同道具换形 / 同场景换景」三大顽疾的方法论——六维一致性检查、参考图锚定、场内状态表、段间承接。Nomi 拆镜头与跨镜生成时参考：把每个跨镜的角色/场景/道具落成参考卡，镜头用 anchorIds 引用、系统连参考边；风格没有卡，同一句原话写进每一镜；段间用首尾帧承接。" />
 <meta property="og:url" content="https://nomiaqm.com/skills/director-consistency" />
 <meta property="og:image" content="https://nomiaqm.com/assets/library/director-consistency-1280.webp" />
 <meta property="og:image:alt" content="跨镜一致性" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="跨镜一致性：AI 视频导演技能｜Nomi 技能库" />
-<meta name="twitter:description" content="治 AI 视频多镜头「同角色换脸 / 同道具换形 / 同场景换景」三大顽疾的方法论——五维一致性检查、参考图锚定、场内状态表、段间承接。Nomi 拆镜头与跨镜生成时参考：把每个跨镜元素落成画布 anchor 节点（角色/场景/道具/风格），镜头用 anchorIds 引用、系统连参考边，段间用首尾帧承接。" />
+<meta name="twitter:description" content="治 AI 视频多镜头「同角色换脸 / 同道具换形 / 同场景换景」三大顽疾的方法论——六维一致性检查、参考图锚定、场内状态表、段间承接。Nomi 拆镜头与跨镜生成时参考：把每个跨镜的角色/场景/道具落成参考卡，镜头用 anchorIds 引用、系统连参考边；风格没有卡，同一句原话写进每一镜；段间用首尾帧承接。" />
 <meta name="twitter:image" content="https://nomiaqm.com/assets/library/director-consistency-1280.webp" />
 <meta name="twitter:image:alt" content="跨镜一致性" />
-<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://nomiaqm.com/#website","name":"Nomi","url":"https://nomiaqm.com/","inLanguage":["zh-CN","en"],"publisher":{"@id":"https://nomiaqm.com/#organization"}},{"@type":"Organization","@id":"https://nomiaqm.com/#organization","name":"Nomi","url":"https://nomiaqm.com/","logo":"https://nomiaqm.com/assets/nomi-logo.svg","sameAs":["https://github.com/aqm857886159/Nomi","https://atomgit.com/aqm857886159/Nomi","https://x.com/sdf297417627618"]},{"@type":"WebPage","@id":"https://nomiaqm.com/skills/director-consistency","url":"https://nomiaqm.com/skills/director-consistency","name":"跨镜一致性：AI 视频导演技能｜Nomi 技能库","description":"治 AI 视频多镜头「同角色换脸 / 同道具换形 / 同场景换景」三大顽疾的方法论——五维一致性检查、参考图锚定、场内状态表、段间承接。Nomi 拆镜头与跨镜生成时参考：把每个跨镜元素落成画布 anchor 节点（角色/场景/道具/风格），镜头用 anchorIds 引用、系统连参考边，段间用首尾帧承接。","inLanguage":"zh-CN","isPartOf":{"@id":"https://nomiaqm.com/#website"},"about":{"@id":"https://nomiaqm.com/#application"},"primaryImageOfPage":{"@type":"ImageObject","contentUrl":"https://nomiaqm.com/assets/library/director-consistency-1280.webp"},"breadcrumb":{"@id":"https://nomiaqm.com/skills/director-consistency#breadcrumbs"}},{"@type":"SoftwareApplication","@id":"https://nomiaqm.com/#application","name":"Nomi","applicationCategory":"MultimediaApplication","operatingSystem":"macOS, Windows","codeRepository":"https://github.com/aqm857886159/Nomi","license":"https://www.gnu.org/licenses/agpl-3.0.html","url":"https://nomiaqm.com/","softwareVersion":"0.25.1","downloadUrl":"https://github.com/aqm857886159/Nomi/releases/latest","description":"开源 AI 视频画布，不收订阅费：同样的模型价格更低，每一镜点之前就知道大概花多少；接你自己的 Key、中转站或本地 ComfyUI，从剧本到成片在一张画布上做完。","screenshot":"https://nomiaqm.com/assets/promo-0.22/still-agent.jpg","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@id":"https://nomiaqm.com/#organization"},"publisher":{"@id":"https://nomiaqm.com/#organization"}},{"@type":"BreadcrumbList","@id":"https://nomiaqm.com/skills/director-consistency#breadcrumbs","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://nomiaqm.com/"},{"@type":"ListItem","position":2,"name":"技能库","item":"https://nomiaqm.com/skills"},{"@type":"ListItem","position":3,"name":"导演","item":"https://nomiaqm.com/skills#directing"},{"@type":"ListItem","position":4,"name":"跨镜一致性","item":"https://nomiaqm.com/skills/director-consistency"}]},{"@type":"SoftwareSourceCode","@id":"https://nomiaqm.com/skills/director-consistency#skill","name":"跨镜一致性","description":"治 AI 视频多镜头「同角色换脸 / 同道具换形 / 同场景换景」三大顽疾的方法论——五维一致性检查、参考图锚定、场内状态表、段间承接。Nomi 拆镜头与跨镜生成时参考：把每个跨镜元素落成画布 anchor 节点（角色/场景/道具/风格），镜头用 anchorIds 引用、系统连参考边，段间用首尾帧承接。","license":"AGPL-3.0-only","codeRepository":"https://github.com/aqm857886159/Nomi/tree/main/skills/director-consistency","programmingLanguage":"Markdown","runtimePlatform":"Agent Skills (SKILL.md)","author":{"@type":"Organization","name":"Nomi contributors"}}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://nomiaqm.com/#website","name":"Nomi","url":"https://nomiaqm.com/","inLanguage":["zh-CN","en"],"publisher":{"@id":"https://nomiaqm.com/#organization"}},{"@type":"Organization","@id":"https://nomiaqm.com/#organization","name":"Nomi","url":"https://nomiaqm.com/","logo":"https://nomiaqm.com/assets/nomi-logo.svg","sameAs":["https://github.com/aqm857886159/Nomi","https://atomgit.com/aqm857886159/Nomi","https://x.com/sdf297417627618"]},{"@type":"WebPage","@id":"https://nomiaqm.com/skills/director-consistency","url":"https://nomiaqm.com/skills/director-consistency","name":"跨镜一致性：AI 视频导演技能｜Nomi 技能库","description":"治 AI 视频多镜头「同角色换脸 / 同道具换形 / 同场景换景」三大顽疾的方法论——六维一致性检查、参考图锚定、场内状态表、段间承接。Nomi 拆镜头与跨镜生成时参考：把每个跨镜的角色/场景/道具落成参考卡，镜头用 anchorIds 引用、系统连参考边；风格没有卡，同一句原话写进每一镜；段间用首尾帧承接。","inLanguage":"zh-CN","isPartOf":{"@id":"https://nomiaqm.com/#website"},"about":{"@id":"https://nomiaqm.com/#application"},"primaryImageOfPage":{"@type":"ImageObject","contentUrl":"https://nomiaqm.com/assets/library/director-consistency-1280.webp"},"breadcrumb":{"@id":"https://nomiaqm.com/skills/director-consistency#breadcrumbs"}},{"@type":"SoftwareApplication","@id":"https://nomiaqm.com/#application","name":"Nomi","applicationCategory":"MultimediaApplication","operatingSystem":"macOS, Windows","codeRepository":"https://github.com/aqm857886159/Nomi","license":"https://www.gnu.org/licenses/agpl-3.0.html","url":"https://nomiaqm.com/","softwareVersion":"0.25.1","downloadUrl":"https://github.com/aqm857886159/Nomi/releases/latest","description":"开源 AI 视频画布，不收订阅费：同样的模型价格更低，每一镜点之前就知道大概花多少；接你自己的 Key、中转站或本地 ComfyUI，从剧本到成片在一张画布上做完。","screenshot":"https://nomiaqm.com/assets/promo-0.22/still-agent.jpg","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@id":"https://nomiaqm.com/#organization"},"publisher":{"@id":"https://nomiaqm.com/#organization"}},{"@type":"BreadcrumbList","@id":"https://nomiaqm.com/skills/director-consistency#breadcrumbs","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://nomiaqm.com/"},{"@type":"ListItem","position":2,"name":"技能库","item":"https://nomiaqm.com/skills"},{"@type":"ListItem","position":3,"name":"导演","item":"https://nomiaqm.com/skills#directing"},{"@type":"ListItem","position":4,"name":"跨镜一致性","item":"https://nomiaqm.com/skills/director-consistency"}]},{"@type":"SoftwareSourceCode","@id":"https://nomiaqm.com/skills/director-consistency#skill","name":"跨镜一致性","description":"治 AI 视频多镜头「同角色换脸 / 同道具换形 / 同场景换景」三大顽疾的方法论——六维一致性检查、参考图锚定、场内状态表、段间承接。Nomi 拆镜头与跨镜生成时参考：把每个跨镜的角色/场景/道具落成参考卡，镜头用 anchorIds 引用、系统连参考边；风格没有卡，同一句原话写进每一镜；段间用首尾帧承接。","license":"AGPL-3.0-only","codeRepository":"https://github.com/aqm857886159/Nomi/tree/main/skills/director-consistency","programmingLanguage":"Markdown","runtimePlatform":"Agent Skills (SKILL.md)","author":{"@type":"Organization","name":"Nomi contributors"}}]}</script>
 <link rel="icon" type="image/svg+xml" href="/assets/nomi-logo.svg" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -584,7 +584,7 @@ body.mp-lock { overflow: hidden; }
   <div class="wrap">
     <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/">首页</a></li><li><a href="/skills">技能库</a></li><li><a href="/skills#directing">导演</a></li><li><span aria-current="page">跨镜一致性</span></li></ol></nav>
     <h1 class="display lib-title"><span>跨镜一致性</span></h1>
-    <p class="lede">治 AI 视频多镜头「同角色换脸 / 同道具换形 / 同场景换景」三大顽疾的方法论——五维一致性检查、参考图锚定、场内状态表、段间承接。Nomi 拆镜头与跨镜生成时参考：把每个跨镜元素落成画布 anchor 节点（角色/场景/道具/风格），镜头用 anchorIds 引用、系统连参考边，段间用首尾帧承接。</p>
+    <p class="lede">治 AI 视频多镜头「同角色换脸 / 同道具换形 / 同场景换景」三大顽疾的方法论——六维一致性检查、参考图锚定、场内状态表、段间承接。Nomi 拆镜头与跨镜生成时参考：把每个跨镜的角色/场景/道具落成参考卡，镜头用 anchorIds 引用、系统连参考边；风格没有卡，同一句原话写进每一镜；段间用首尾帧承接。</p>
     <ul class="chips hero-chips"><li>适用：文字</li><li>许可证：AGPL-3.0-only</li></ul>
     <div class="hero-actions">
       <a class="button primary" data-download-nomi href="#download-options">下载 Nomi</a>
@@ -601,12 +601,13 @@ body.mp-lock { overflow: hidden; }
 </section>
 <section class="block skill-body">
   <div class="wrap skill-layout">
-    <nav class="toc" aria-label="本页目录"><p>本页目录</p><ol><li><a href="#一-一致性的五个维度">一、一致性的五个维度</a></li><li><a href="#二-三级锚定体系">二、三级锚定体系</a></li><li><a href="#三-场内状态表-state-table">三、场内状态表 (State Table)</a></li><li><a href="#四-段与段的承接检查">四、段与段的承接检查</a></li><li><a href="#五-常见一致性陷阱与规避">五、常见一致性陷阱与规避</a></li><li><a href="#六-拆镜头-审镜头时的一致性核对清单">六、拆镜头 / 审镜头时的一致性核对清单</a></li></ol></nav>
+    <nav class="toc" aria-label="本页目录"><p>本页目录</p><ol><li><a href="#一-一致性的六个维度">一、一致性的六个维度</a></li><li><a href="#二-三级锚定体系">二、三级锚定体系</a></li><li><a href="#三-场内状态表-state-table">三、场内状态表 (State Table)</a></li><li><a href="#四-段与段的承接检查">四、段与段的承接检查</a></li><li><a href="#五-常见一致性陷阱与规避">五、常见一致性陷阱与规避</a></li><li><a href="#六-拆镜头-审镜头时的一致性核对清单">六、拆镜头 / 审镜头时的一致性核对清单</a></li></ol></nav>
     <div class="skill-main">
       <article class="prose"><p>AI 视频生成的头号敌人不是「画面不好看」，而是<strong>同一个人看起来不像同一个人</strong>。多镜头、多段的片子若不解决一致性，观众看两三镜就出戏。本文不发明技术，而是把业界已验证的一致性手段整理成拆镜头与生成时的强制动作。</p>
-<p><strong>在 Nomi 里落地的方式</strong>：凡是「跨镜头要保持一致」的东西，都建成画布上的 <strong>anchor 节点</strong>（<code>kind</code>：<code>character</code> 角色 / <code>scene</code> 场景 / <code>prop</code> 道具 / <code>style</code> 风格）。视觉锚（<code>carrier: visual</code>）会先生成一张参考图锁住长相；文本锚（<code>carrier: text</code>）把特征词拼进每个引用它的镜头。镜头用 <code>anchorIds</code> 引用哪些锚，系统据此给视觉锚<strong>连参考边</strong>、把文本锚描述拼进 prompt。所以下文凡说「@引用某素材」，在 Nomi 里就是<strong>在该镜的 <code>anchorIds</code> 里点名那个 anchor</strong>，不是把提示词复制到外部工具。</p>
+<p><strong>在 Nomi 里落地的方式</strong>：跨镜头要保持一致的角色、场景、道具，都建成画布上的<strong>参考卡</strong>（下文叫锚；<code>kind</code>：<code>character</code> 角色 / <code>scene</code> 场景 / <code>prop</code> 道具），每张卡出一张参考图锁住长相。镜头用 <code>anchorIds</code> 点名哪些卡、提示词里用卡的名字叫它，系统就把那些卡的图<strong>连给这一镜</strong>。所以下文凡说「@引用某素材」，在 Nomi 里就是<strong>在该镜的 <code>anchorIds</code> 里点名那张卡</strong>，不是把提示词复制到外部工具。</p>
+<p><strong>一镜发给模型的只有它自己的提示词和连上的图。</strong> 连上的卡管长相，不用重写脸和衣服；没有图的，把认得出它的几处写进这一镜。风格、色调、画质没有卡，用同一句原话写进每一镜。</p>
 <hr>
-<h2 id="一-一致性的五个维度">一、一致性的五个维度</h2>
+<h2 id="一-一致性的六个维度">一、一致性的六个维度</h2>
 <p>每个镜头产出前，逐维度自检——哪一维会漂移，就为它建/引用对应的锚：</p>
 <table>
 <thead>
@@ -627,7 +628,7 @@ body.mp-lock { overflow: hidden; }
 <td><strong>服化</strong></td>
 <td>服装版型、配色、质地、饰品、武器</td>
 <td>同场戏换衣、纽扣数变化</td>
-<td>视觉锚定妆图锁版型 + 文本锚补服装色卡/关键细节词</td>
+<td>角色卡的定妆图锁版型和配色；有图连不上的镜头，在这一镜写关键细节词</td>
 </tr>
 <tr>
 <td><strong>道具</strong></td>
@@ -642,33 +643,39 @@ body.mp-lock { overflow: hidden; }
 <td><code>scene</code> 视觉锚（空场景全景 + 光位）+ 镜头复述主光方向</td>
 </tr>
 <tr>
+<td><strong>风格</strong></td>
+<td>色调、光感、颗粒、画质</td>
+<td>一镜暖一镜冷、有的像胶片有的像动画</td>
+<td>没有卡。定一句原话，一字不改地写进每一镜的 prompt</td>
+</tr>
+<tr>
 <td><strong>时序</strong></td>
 <td>同场戏内动作连续性、伤痕、服装残损</td>
 <td>上一镜干净下一镜染血（或反之）</td>
 <td>场内状态表（见 §三），锚管不了「同一场内的状态推进」</td>
 </tr>
 </tbody></table>
-<p>前四维靠<strong>锚</strong>（跨镜「这一个特定实例」保持不变），第五维靠<strong>状态表</strong>（同场景内状态只增不倒退）——两套机制互补，别混用。</p>
+<p>前四维靠<strong>锚</strong>（跨镜「这一个特定实例」保持不变），风格靠<strong>每镜同一句原话</strong>，时序靠<strong>状态表</strong>（同场景内状态只增不倒退）——三套机制互补，别混用。</p>
 <hr>
 <h2 id="二-三级锚定体系">二、三级锚定体系</h2>
 <p>一致性靠三层由强到弱的绑定，越靠上越硬：</p>
 <h3 id="level-1-参考图锚定-源头">Level 1 · 参考图锚定（源头）</h3>
-<p>主要角色、关键道具、固定场景都建成<strong>视觉锚</strong>，让系统先生成一张参考图作为「唯一真相」。参考图质量直接决定后面所有镜头的下限，所以定妆/定景描述要中性、干净：</p>
+<p>主要角色、关键道具、固定场景都建成<strong>参考卡</strong>，先出一张参考图作为「唯一真相」。图只照卡上的 <code>prompt</code> 出，认得出它的特征全写在里面。参考图质量直接决定后面所有镜头的下限，所以定妆/定景描述要中性、干净：</p>
 <ul>
-<li><strong>角色</strong>：<code>面部特写 + 全身三视图（正/侧/背） + 干净背景</code>，全身中性站姿、不带剧情动作、光影不过强。</li>
-<li><strong>道具</strong>：<code>多角度（至少 3 个视角） + 材质特写 + 比例参照</code>（放一只手或常见物体作尺度）。</li>
-<li><strong>场景</strong>：<code>空场景全景 + 关键光位</code>，不带人物、不带剧情。</li>
+<li><strong>角色</strong>：<code>面部特写 + 全身三视图（正/侧/背） + 干净背景</code>，全身中性站姿、不带剧情动作、光影不过强，<strong>零文字标注、零漫画特效</strong>。</li>
+<li><strong>道具</strong>：<code>多角度（至少 3 个视角） + 材质特写 + 比例参照</code>（放一只手或常见物体作尺度）；商业产品挂客户实物原图作参考。</li>
+<li><strong>场景</strong>：<code>单张空场景全景 + 关键光位</code>，不带人物、不带剧情、无分格线。</li>
 </ul>
 <blockquote>
-<p><strong>一元素一锚，不要合成</strong>：人物、场景、道具各自独立建锚、各自独立参考图，<strong>绝不把人物和场景塞进同一张参考图</strong>——合成会同时拉低场景和人物的 identity 精度。这正是 Nomi「每个跨镜元素一个 anchor 节点」的设计初衷：系统会把多张参考图分别喂给生成，不需要、也不要你手动拼成一张。</p>
+<p><strong>一元素一锚，不要合成</strong>：人物、场景、道具各自独立建锚、各自独立参考图，<strong>绝不把人物和场景塞进同一张参考图，也绝不把多场景宫格图直接连作 <code>scene</code> 参考锚</strong>（宫格只作前期风格探索板，进正式生成前必须裁切或单出一张无格线的空景全景图，见 <code>director-art-design</code>）。合成或拼格会同时拉低 identity 精度并把格线污染进视频。这正是 Nomi「每个跨镜元素一个 anchor 节点」的设计初衷：系统会把多张参考图分别喂给生成，不需要、也不要你手动拼成一张。</p>
 </blockquote>
 <h3 id="level-2-anchor-引用-镜头层">Level 2 · anchor 引用（镜头层）</h3>
-<p>镜头<strong>只引用锚，不在 prompt 里重描锚的静态外貌</strong>。外貌交给参考图/文本锚，镜头 prompt 只写这一镜独有的运镜与动作：</p>
+<p>镜头引用了锚，图也连上了，就<strong>不在 prompt 里重描它的静态外貌</strong>。外貌由参考图管，镜头 prompt 写这一镜独有的运镜与动作，再加全片那句风格：</p>
 <ul>
-<li>良例：<code>anchorIds: [角色A, 指挥舱]</code>；prompt =「角色A背部直挺，右手食指缓慢从面板抬起后放下」。</li>
+<li>良例：<code>anchorIds: [角色A, 指挥舱]</code>；prompt =「角色A背部直挺，右手食指缓慢从面板抬起后放下。冷蓝低饱和，胶片颗粒」（最后一句每镜相同）。</li>
 <li>劣例：不引用锚，prompt 里从头描述「一个穿制服的男人在飞船舱桥中……」→ 每镜重描 = 每镜重掷骰子 = 必漂移。</li>
 </ul>
-<p><strong>硬规则</strong>：出现在某镜里的每个角色 / 所在场景 / 用到的道具 / 整片风格，都要列进这一镜的 <code>anchorIds</code>；只出现一次的一次性元素（群演、路过的物件）<strong>不建锚</strong>，直接写进那一镜 prompt。</p>
+<p><strong>硬规则</strong>：出现在某镜里的每个角色 / 所在场景 / 用到的道具，都要列进这一镜的 <code>anchorIds</code>；只出现一次的一次性元素（群演、路过的物件）<strong>不建锚</strong>，直接写进那一镜 prompt。</p>
 <h3 id="level-3-段间承接-handoff">Level 3 · 段间承接（handoff）</h3>
 <p>段与段之间（一场戏拆成多个连续镜头，或一整段接下一段）的视觉连续性，靠<strong>首尾帧承接</strong>：上一镜的尾帧状态（角色位置/朝向/姿态/环境/光位）明确传给下一镜的起点。Nomi 里对应「用上一镜产物做下一镜的首帧（<code>first_frame</code>）」或在下一镜 prompt 里显式承接尾帧状态。承接分三级：</p>
 <table>
@@ -715,7 +722,7 @@ body.mp-lock { overflow: hidden; }
 <li><strong>末状态对齐</strong>：下一段首镜的角色状态（伤痕/服装/情绪残留）要接上一段末镜的状态，除非剧情明确跳了时间。</li>
 <li><strong>道具延续</strong>：跨段出现的同一道具（飞船、关键物件）<strong>复用同一个 anchor</strong>，不要为它重新建锚、重新生成参考图。</li>
 <li><strong>场景复用</strong>：跨段复用的场景<strong>沿用原来那个 <code>scene</code> 锚</strong>，不重新生成参考图——重生成 = 家具搬家。</li>
-<li><strong>重大外观变化才拆锚</strong>：只有「少年↔成年 / 伤前↔伤后 / 彻底换装」这种<strong>认不出是同一个</strong>的变化，才把同一角色拆成两个锚并在 <code>description</code> 写清差异；普通情绪/小动作变化不拆锚。</li>
+<li><strong>重大外观变化才拆锚</strong>：只有「少年↔成年 / 伤前↔伤后 / 彻底换装」这种<strong>认不出是同一个</strong>的变化，才把同一角色拆成两个锚并在各自的 <code>prompt</code> 写清差异；普通情绪/小动作变化不拆锚。</li>
 </ol>
 <hr>
 <h2 id="五-常见一致性陷阱与规避">五、常见一致性陷阱与规避</h2>
@@ -741,7 +748,7 @@ body.mp-lock { overflow: hidden; }
 <tr>
 <td><strong>文字/铭文</strong></td>
 <td>招牌字、飞船编号、徽章文字反复变且乱码</td>
-<td>prompt <strong>不写要渲染的文字</strong>；用图形符号代替字母，片名/字幕一律后期叠</td>
+<td>非产品区 prompt <strong>不写要渲染的文字</strong>，用图形符号代替字母，片名/字幕一律后期叠；商业产品包装上的客户自有品牌字例外，须挂高清产品参考卡保真并按 <code>director-keyframe-review</code> 核对字准与排版</td>
 </tr>
 <tr>
 <td><strong>比例漂移</strong></td>
@@ -755,16 +762,17 @@ body.mp-lock { overflow: hidden; }
 </tr>
 <tr>
 <td><strong>口型对白</strong></td>
-<td>正脸对白口型对不上</td>
-<td>侧脸 / 画外音 / 不露正脸，配音交后期</td>
+<td>无原生音轨模型口型对不上，或原生音频跨镜声线/混响分裂</td>
+<td>按所选模型能力分流（见 <code>director-sound</code>）：无原生音轨模型用侧脸/画外音 + 后期配音；支持原生音画模型可写明台词，但同场多镜持续对话仍优先统一后期配音</td>
 </tr>
 </tbody></table>
 <hr>
 <h2 id="六-拆镜头-审镜头时的一致性核对清单">六、拆镜头 / 审镜头时的一致性核对清单</h2>
 <p>拆完镜头、或复核一份分镜方案时，逐条打勾：</p>
 <ul>
-<li><input disabled="" type="checkbox"> 出现在某镜里的角色 / 场景 / 道具 / 全片风格，是否都进了这一镜的 <code>anchorIds</code>？（漏引用 = 漏锚 = 会漂）</li>
-<li><input disabled="" type="checkbox"> 镜头 prompt 里有没有<strong>重复描述锚的静态外貌</strong>？（应交参考图/文本锚，prompt 只写运镜+动作）</li>
+<li><input disabled="" type="checkbox"> 出现在某镜里的角色 / 场景 / 道具，是否都进了这一镜的 <code>anchorIds</code>？（漏引用 = 漏锚 = 会漂）</li>
+<li><input disabled="" type="checkbox"> 全片那句风格，是不是<strong>每一镜的 prompt 里都有、一字不差</strong>？（风格没有卡，漏写的那一镜就没有这个风格）</li>
+<li><input disabled="" type="checkbox"> 连上了卡的镜头，prompt 里有没有<strong>重复描述它的静态外貌</strong>？（长相由图管）没连上的，要紧特征写进去了没有？</li>
 <li><input disabled="" type="checkbox"> 同一个人是否只建了<strong>一个</strong>角色锚？（别名/职称/「他」都归并成一个，别一人两锚）</li>
 <li><input disabled="" type="checkbox"> 同场戏内的状态（伤/血/衣破/湿身）是否与状态表一致、只进不退？</li>
 <li><input disabled="" type="checkbox"> 相邻/跨段镜头的承接级别（L1/L2/L3）是否想清楚，L1 是否用尾帧做了首帧或 prompt 承接？</li>
@@ -777,7 +785,7 @@ body.mp-lock { overflow: hidden; }
     <div><dt>出处</dt><dd><a href="https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/director-consistency/SKILL.md" target="_blank" rel="noreferrer">Nomi contributors</a> · <code>7a072f1</code></dd></div>
     
     <div><dt>许可证</dt><dd>AGPL-3.0-only</dd></div>
-    <div><dt>Nomi 做的改动</dt><dd>Nomi adds library presentation metadata; the skill body is unchanged.</dd></div>
+    <div><dt>Nomi 做的改动</dt><dd>Nomi adds library presentation metadata and keeps the reference-card and style rules in step with its own tools.</dd></div>
   </dl>
   <a href="https://github.com/aqm857886159/Nomi/tree/main/skills/director-consistency" target="_blank" rel="noreferrer">在 GitHub 看原文件 ↗</a>
   
@@ -834,7 +842,7 @@ body.mp-lock { overflow: hidden; }
     <div class="card-body">
       <h3>服化道设计</h3>
       
-      <p class="card-text">服化道——设计「人物设定图」与「场景环境图」的生图提示词，含顶部「风格前缀块」（摄影机/胶片/调色/画幅等烧进画面的统一风格）+ 生图 avoid（多指/文字水印/穿帮等）+ identity DNA（角色跨图一致的关键特征锁定）。Nomi 为角色/场景等视觉 anchor（`carrier: visual`）生成参考图、写它的生图 prompt 时参考。</p>
+      <p class="card-text">服化道——设计「人物设定图」与「场景环境图」的生图提示词，含顶部「风格前缀块」（摄影机/胶片/调色/画幅等烧进画面的统一风格）+ 生图 avoid（多指/文字水印/穿帮等）+ identity DNA（角色跨图一致的关键特征锁定）。Nomi 为角色/场景/道具参考卡写生图 prompt 时参考。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>

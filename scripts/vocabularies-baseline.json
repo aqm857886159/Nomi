@@ -320,7 +320,7 @@
         "S11.5",
         "S11.6"
       ],
-      "reason": "接模型信封里「这一跳动了哪一格状态」的唯一 owner（docs/plan/2026-09-18-agent-model-onboarding.md §4.3）。它不是会话阶段（IntegrationStage 那份回答「这次接入走到哪」），而是**后果的坐标**：连接 / 模型记录 / 声明 / 自检 / 显示 / 在途各一格，宿主据它算 blastRadius 与撤销范围。复用 IntegrationStage 会把「会话在哪一步」与「这一跳改了什么」混成一个词，而它们连基数都不同（一次 submit_declaration 同时动 S11.4 与 S11.5）。",
+      "reason": "接模型信封里「这一跳动了哪一格状态」的唯一 owner。它不是会话阶段（IntegrationStage 那份回答「这次接入走到哪」），而是**后果的坐标**：连接 / 模型记录 / 声明 / 自检 / 显示 / 在途各一格，宿主据它算 blastRadius 与撤销范围。复用 IntegrationStage 会把「会话在哪一步」与「这一跳改了什么」混成一个词，而它们连基数都不同（一次 submit_declaration 同时动 S11.4 与 S11.5）。",
       "site": "electron/capabilityCore/modelOnboarding/envelope.ts::type:OnboardingStateId/type-union"
     },
     {
@@ -469,7 +469,7 @@
         "unknown"
       ],
       "reason": "CERTIFICATION_SUBMISSION_STATES 是付费认证单次远端提交的耐久状态机：idle 尚未提交，submitting 已在 create 前落盘，submitted 已取得远端任务标识，unknown 表示受理结果不确定且只准 reconcile，settled 表示该提交已得到确定结果；它是本地防重复花费边界，不等同于 Provider Adapter 展示阶段。",
-      "site": "electron/integrationCertification/types.ts::variable:CERTIFICATION_SUBMISSION_STATES/as-const"
+      "site": "electron/shared/contracts/providerAdapterContract.ts::variable:CERTIFICATION_SUBMISSION_STATES/as-const"
     },
     {
       "members": [
@@ -773,6 +773,7 @@
         "agent_lane_conversation_exists",
         "agent_lane_conversation_in_use",
         "agent_lane_conversation_missing",
+        "agent_lane_conversation_private_access",
         "agent_lane_disposed",
         "agent_lane_execute_failed",
         "agent_lane_input_cancelled",
@@ -794,7 +795,7 @@
         "project_binding_stale",
         "project_identity_unavailable"
       ],
-      "reason": "Canonical lane error codes shared by IPC and renderer translations, including cancelled admissions, invalid original-input references, unavailable replay media and changed skill versions. Consumers import this owner.",
+      "reason": "Canonical lane error codes shared by IPC and renderer translations, including cancelled admissions, invalid original-input references, unavailable replay media, changed skill versions and private session storage failures. Consumers import this owner.",
       "site": "electron/shared/observability/errorTaxonomyDomains.ts::variable:LANE_ERROR_CODES/as-const"
     },
     {
@@ -820,11 +821,12 @@
     },
     {
       "members": [
+        "nearest",
         "none",
         "placed",
         "unsupported"
       ],
-      "reason": "placeAspectRatio 把分镜 / 画布的比例意图落到某个模式真实比例键上的结果：placed = 落到了这个模式声明的一档，unsupported = 这个模式没有比例选择或没有这一档、语义槽已从参数里拿掉（诚实缺席），none = 参数里本来就没有比例意图。它只描述一次落地的结果，分镜批量范围靠它判断这一档能不能落到某镜（storyboardShotScope 的 placeable），不持久化、不进请求；和 resolveAspectRatioChoice 的 ok/失败原因不是一回事（那是宿主翻译单值），所以不复用。2026-10-05 加。",
+      "reason": "placeAspectRatio 把分镜 / 画布的比例意图落到某个模式真实比例键上的结果：placed = 落到了这个模式声明的一档，nearest = 没有这一档、用了同方向最接近的，unsupported = 这个模式没有画幅可选、语义槽已从参数里拿掉（诚实缺席），none = 参数里本来就没有比例意图。它只描述一次落地的结果，分镜每一行的画面框和那句提示靠它判断发出去的是不是原话（storyboardSentAspect），不持久化、不进请求；和 resolveAspectRatioChoice 的 ok/失败原因不是一回事（那是宿主翻译单值），所以不复用。2026-10-05 加，2026-12-27 加 nearest。",
       "site": "electron/shared/aspectRatioValue.ts::type:AspectRatioPlacement/property:outcome/type-union"
     },
     {
@@ -877,7 +879,7 @@
         "ready",
         "running"
       ],
-      "reason": "拆参考片流水线的状态 owner（docs/plan/2026-09-10-shot-table-contract.md）：idle 未拆 / running 拆解中 / ready 事实可采用 / failed 整次拆解失败；2026-09-22 补上 interrupted 与 cancelled，补的是终态保证——每个节点必须落到成功/失败/可找回之一，没有「永远在跑」这一格。五格各对应一种不同的下一步动作（重新付费重拆 / 免费重拆 / 从没拆过 / 看结果 / 等），合并任何两个都会让其中一种没有出口；逐条理由见 docs/fixes/2026-09-22-deconstruction-node-terminal-state.root-cause.json。running 是唯一非终态，其成立与否的判据在 deconstructionLifecycle.ts 的在飞登记，不在这个持久化字段。它不是生成任务或 Agent 注意力状态，保留独立语义；逐镜失败仍由 fact row visionFailed 表达。",
+      "reason": "拆参考片流水线的状态 owner：idle 未拆 / running 拆解中 / ready 事实可采用 / failed 整次拆解失败；2026-09-22 补上 interrupted 与 cancelled，补的是终态保证——每个节点必须落到成功/失败/可找回之一，没有「永远在跑」这一格。五格各对应一种不同的下一步动作（重新付费重拆 / 免费重拆 / 从没拆过 / 看结果 / 等），合并任何两个都会让其中一种没有出口；逐条理由见 docs/fixes/2026-09-22-deconstruction-node-terminal-state.root-cause.json。running 是唯一非终态，其成立与否的判据在 deconstructionLifecycle.ts 的在飞登记，不在这个持久化字段。它不是生成任务或 Agent 注意力状态，保留独立语义；逐镜失败仍由 fact row visionFailed 表达。",
       "site": "electron/shared/canvas/shotTable.ts::variable:deconstructionShotTableSchema/property:source/property:status/z.enum"
     },
     {
@@ -1133,7 +1135,7 @@
         "failure",
         "success"
       ],
-      "reason": "O-loop S3 任务结算契约（docs/plan/2026-12-05-o-loop-observability-standard.md）在主进程 task.settled 出站边界固定使用 cancelled 记取消态，对应 intake-radar 聚合口径，不能复用历史遥测的 cancel（TELEMETRY_RESULT_VALUES）或渲染层 TaskCenterOutcome 的 error。",
+      "reason": "O-loop S3 任务结算契约在主进程 task.settled 出站边界固定使用 cancelled 记取消态，对应 intake-radar 聚合口径，不能复用历史遥测的 cancel（TELEMETRY_RESULT_VALUES）或渲染层 TaskCenterOutcome 的 error。",
       "site": "electron/shared/contracts/taskSettlement.ts::variable:TASK_SETTLED_RESULTS/as-const"
     },
     {
@@ -1209,7 +1211,7 @@
         "incomplete",
         "success"
       ],
-      "reason": "O-loop Agent 轨迹单步工具执行结果（docs/plan/2026-12-05-o-loop-observability-standard.md）：回合在工具执行途中被打断时记录为 incomplete（且 problem 为 null），与 TELEMETRY_RESULT_VALUES 的 cancel 语义不同，故在 trajectorySubmission.ts 独立声明。",
+      "reason": "O-loop Agent 轨迹单步工具执行结果：回合在工具执行途中被打断时记录为 incomplete（且 problem 为 null），与 TELEMETRY_RESULT_VALUES 的 cancel 语义不同，故在 trajectorySubmission.ts 独立声明。",
       "site": "electron/shared/contracts/trajectorySubmission.ts::variable:step/property:result/z.enum"
     },
     {
@@ -1219,7 +1221,7 @@
         "interrupted",
         "stopped"
       ],
-      "reason": "O-loop S9 Agent 回合轨迹终局词表（docs/plan/2026-12-05-o-loop-observability-standard.md）：区分用户主动停止（stopped）、会话异常中断（interrupted）、失败（error）与正常完成（completed），供 trajectoryProjection 与 telemetry.trajectory 对账使用。",
+      "reason": "O-loop S9 Agent 回合轨迹终局词表：区分用户主动停止（stopped）、会话异常中断（interrupted）、失败（error）与正常完成（completed），供 trajectoryProjection 与 telemetry.trajectory 对账使用。",
       "site": "electron/shared/contracts/trajectorySubmission.ts::variable:trajectoryPropsSchema/property:outcome/z.enum"
     },
     {
@@ -2202,15 +2204,6 @@
     },
     {
       "members": [
-        "finale",
-        "idle",
-        "running"
-      ],
-      "reason": "**引导动画**播放态，finale 是动画收尾帧，纯 UI。",
-      "site": "src/workbench/onboarding/journeyTourStore.ts::type:TourPhase/type-union"
-    },
-    {
-      "members": [
         "exported",
         "generated",
         "model",
@@ -2259,7 +2252,7 @@
         "view",
         "window"
       ],
-      "reason": "C1 的寿命轴 canonical owner：store 数据字段「活到什么时候」的唯一词表，14 个 store 的 declareStoreLifetime 声明与 check:store-lifetime 门岗都读它。加第六个值等于改语义（审计 docs/audit/2026-09-17-ownership-lifetime-census.md §6 C1 定的五档），不是扩充词表。",
+      "reason": "C1 的寿命轴 canonical owner：store 数据字段「活到什么时候」的唯一词表，14 个 store 的 declareStoreLifetime 声明与 check:store-lifetime 门岗都读它。加第六个值等于改语义（所有权与寿命审计定的五档），不是扩充词表。",
       "site": "src/workbench/project/storeLifetime.ts::type:StateLifetime/type-union"
     },
     {
@@ -2393,6 +2386,19 @@
     },
     {
       "members": [
+        "ambiguous",
+        "missing",
+        "partial",
+        "pending",
+        "protected",
+        "unchanged",
+        "updated"
+      ],
+      "reason": "分镜写入后逐镜记录主卡是否唯一、哪些字段实际同步及哪些受手改保护。文稿保存成功时主卡仍可能缺失或仅部分更新，不能用文稿保存状态或制作任务进度替代。",
+      "site": "electron/shared/storyboard/storyboardSubjectAdapter.ts::type:StoryboardProjection/property:state/type-union"
+    },
+    {
+      "members": [
         "awaiting_user",
         "needs_attention",
         "not_started",
@@ -2402,6 +2408,55 @@
       ],
       "reason": "nomi_read(target=operation) 的线上 executionState 投影词表（沿用既有操作回执合约的 submitted / succeeded 词汇，由 projectHandedOverBatchProgress 与批次 state 同步产出）。与批次展示态 running / completed 不同层，不可互替。",
       "site": "electron/shared/productionGenerationPresentation.ts::type:HandedOverBatchProgress/property:executionState/type-union"
+    },
+    {
+      "members": [
+        "initialize",
+        "open",
+        "picking",
+        "used"
+      ],
+      "reason": "原生文件夹选择器按窗口主帧记录本次选择从等待、可打开、可初始化到已使用的阶段，防止旧选择被再次使用。目录检查结果无法说明这次操作还可不可以执行。",
+      "site": "electron/workspace/workspaceIpc.ts::type:PickerIntent/property:phase/type-union"
+    },
+    {
+      "members": [
+        "healthy",
+        "unavailable",
+        "unknown"
+      ],
+      "reason": "启动时检查整份项目登记表，这三种结果都没有可预览的恢复计划。只有确认登记表损坏的分支才提供预览，单个项目的同步状态无法判断整表是否需要恢复。",
+      "site": "electron/workspace/workspaceRegistryRecovery.ts::type:RecoveryInspection/property:status/type-union"
+    },
+    {
+      "members": [
+        "add",
+        "blocked",
+        "keep",
+        "missing"
+      ],
+      "reason": "恢复预览逐项说明哪些目录新增、沿用、暂缺或阻止提交。暂缺仍保留原登记，冲突才阻止整批提交，单个素材是否存在无法表达这些决定。",
+      "site": "electron/workspace/workspaceRegistryRecovery.ts::type:RecoveryItem/property:state/type-union"
+    },
+    {
+      "members": [
+        "backup-failed",
+        "blocked",
+        "changed",
+        "unavailable",
+        "unverified"
+      ],
+      "reason": "恢复登记表和登记单个项目共用的提交回执。未确认可被拒绝，提交前发现变化、无法备份与写后无法核实需要分别处理，只有确认提交的分支才返回项目编号。",
+      "site": "electron/workspace/workspaceRegistryRecovery.ts::type:RecoveryResult/property:status/type-union"
+    },
+    {
+      "members": [
+        "blocked",
+        "unavailable",
+        "uninitialized"
+      ],
+      "reason": "打开选中目录时这三种结果都没有可用的项目绑定或登记候选。仅确认目录尚未初始化时才可请用户新建，目录冲突或登记不可用时不得新建。",
+      "site": "electron/workspace/workspaceRegistryRecovery.ts::type:RegistrationInspection/property:status/type-union"
     }
   ],
   "debt": [

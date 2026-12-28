@@ -15,7 +15,8 @@ import {
 import { assertProjectExportRelativePath, createExportTempDir, FILM_WORK_DIR } from "./exportPaths";
 import type { ExportJobStatus } from "./exportTypes";
 import { ExportJobStore } from "./exportJobStore";
-import { ExportFailedError, type ExportSelfCheck } from "../shared/contracts/exportTypes";
+import { ExportFailedError, type ExportSelfCheck, type ExportTimeRange } from "../shared/contracts/exportTypes";
+import { filmGaps } from "../shared/agentCapabilities/filmSheet";
 import { desktopT } from "../desktopStrings";
 import { logWarn } from "../logging/logger";
 
@@ -48,6 +49,8 @@ export type ExportJobVerification = Readonly<{
   verificationLevel: "export_job_output";
   contentDecoded: boolean;
   selfCheck?: ExportSelfCheck;
+  relativeOutputPath?: string;
+  pictureGaps?: ExportTimeRange[];
   status: ExportJobStatus;
   manifestIntegrity: ExportJobSnapshot["manifestIntegrity"];
   bytes?: number;
@@ -411,8 +414,21 @@ export class ExportJobManager {
       const result = normalizeSuccessfulResult(job, job.result);
       // 历史任务仅验证文件回执，绝不补签解码成功。
       const decoded = result.selfCheck?.contentDecoded;
+      // An older receipt may know only the grade. Its own full-film timeline can
+      // locate empty picture tracks, never the black pixels in the encoded file.
+      const { timeline, execution, textOverlays } = job.manifest;
+      const { fps, range, durationFrames, tracks } = timeline;
+      const pictureGaps = result.selfCheck?.contentDecoded && result.selfCheck.black !== "none"
+        && !result.selfCheck.blackRanges?.length && execution.backend === "filtergraph"
+        && range.startFrame === 0 && range.endFrame === durationFrames && fps > 0
+        ? filmGaps(tracks, range)
+          .filter(gap => !textOverlays?.some(text => text.startFrame < gap.endFrame && text.endFrame > gap.startFrame))
+          .map(gap => ({ startSeconds: gap.startFrame / fps, endSeconds: gap.endFrame / fps }))
+        : [];
       return {
         ...base,
+        ...(decoded !== false ? { relativeOutputPath: result.relativeOutputPath } : {}),
+        ...(pictureGaps.length ? { pictureGaps } : {}),
         verified: decoded !== false,
         contentDecoded: decoded === true,
         ...(decoded === false ? { code: "output_verification_failed" } : {}),

@@ -607,7 +607,7 @@ body.mp-lock { overflow: hidden; }
 <p><strong>怎么在 Nomi 用</strong>：</p>
 <ul>
 <li><strong>运镜</strong> → 写进镜头 <code>prompt</code>（推/拉/摇/跟 + 动作演进 + 节奏感），经应用内 Seedance / 可灵等视频模型生成。</li>
-<li><strong>剪辑节奏 / 声画卡点</strong> → 属<strong>后期剪辑</strong>，是你在 Nomi 时间轴上排片、卡切点的参考。⚠️ 视频模型的 <code>prompt</code> <strong>不含音频</strong>，别把 BPM / 音乐 / 声效写进画面提示词——那些只在你剪辑时用。</li>
+<li><strong>剪辑节奏 / 声画卡点</strong> → 属<strong>后期剪辑</strong>，是你在 Nomi 时间轴上排片、卡切点的参考。BGM 旋律与剪辑 BPM 卡点留给后期时间轴，不写进单镜画面提示词；台词与动作拟音是否写入提示词按所选模型是否支持原生音频分流（见 <code>director-sound</code>）。</li>
 </ul>
 <hr>
 <h2 id="一-两位导演的核武器-先认武器-才会融合">一 · 两位导演的核武器（先认武器，才会融合）</h2>
@@ -834,7 +834,7 @@ body.mp-lock { overflow: hidden; }
     <div><dt>出处</dt><dd><a href="https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/director-style-otomo-wright/SKILL.md" target="_blank" rel="noreferrer">Nomi contributors</a> · <code>7a072f1</code></dd></div>
     
     <div><dt>许可证</dt><dd>AGPL-3.0-only</dd></div>
-    <div><dt>Nomi 做的改动</dt><dd>Nomi adds library presentation metadata; the skill body is unchanged.</dd></div>
+    <div><dt>Nomi 做的改动</dt><dd>Nomi adds library presentation metadata and aligns audio-in-prompt routing with director-sound.</dd></div>
   </dl>
   <a href="https://github.com/aqm857886159/Nomi/tree/main/skills/director-style-otomo-wright" target="_blank" rel="noreferrer">在 GitHub 看原文件 ↗</a>
   
@@ -891,7 +891,7 @@ body.mp-lock { overflow: hidden; }
     <div class="card-body">
       <h3>服化道设计</h3>
       
-      <p class="card-text">服化道——设计「人物设定图」与「场景环境图」的生图提示词，含顶部「风格前缀块」（摄影机/胶片/调色/画幅等烧进画面的统一风格）+ 生图 avoid（多指/文字水印/穿帮等）+ identity DNA（角色跨图一致的关键特征锁定）。Nomi 为角色/场景等视觉 anchor（`carrier: visual`）生成参考图、写它的生图 prompt 时参考。</p>
+      <p class="card-text">服化道——设计「人物设定图」与「场景环境图」的生图提示词，含顶部「风格前缀块」（摄影机/胶片/调色/画幅等烧进画面的统一风格）+ 生图 avoid（多指/文字水印/穿帮等）+ identity DNA（角色跨图一致的关键特征锁定）。Nomi 为角色/场景/道具参考卡写生图 prompt 时参考。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>

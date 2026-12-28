@@ -1,4 +1,3 @@
-import crypto from 'node:crypto'
 import type { JsonRecord } from '../jsonUtils'
 import type { CustomCallTranscriptEntry } from '../shared/customCapabilityContract'
 import type { ProfileKind } from './types'
@@ -32,7 +31,6 @@ export type CustomCallTestRunSnapshot = {
   modeId?: string
   taskKind?: ProfileKind
   state: CustomCallTestRunState
-  scriptDigest: string
   result?: CustomCallTestRunResult
   startedAt: string
   updatedAt: string
@@ -44,10 +42,6 @@ type ExecuteCustomCallTest = (
 ) => Promise<CustomCallTestRunResult>
 
 const MAX_KEPT_RUNS = 50
-
-function digestScript(script: string): string {
-  return crypto.createHash('sha256').update(script).digest('hex')
-}
 
 function snapshotCopy(snapshot: CustomCallTestRunSnapshot | undefined): CustomCallTestRunSnapshot | undefined {
   return snapshot ? structuredClone(snapshot) : undefined
@@ -95,7 +89,6 @@ export function createCustomCallTestRunRegistry({ execute }: { execute: ExecuteC
       ...(input.modeId ? { modeId: input.modeId } : {}),
       ...(input.taskKind ? { taskKind: input.taskKind } : {}),
       state: 'running',
-      scriptDigest: digestScript(input.script),
       startedAt: now,
       updatedAt: now,
     }
@@ -134,17 +127,6 @@ export function createCustomCallTestRunRegistry({ execute }: { execute: ExecuteC
 
   return {
     start,
-    get(runId: string): CustomCallTestRunSnapshot | undefined {
-      return snapshotCopy(runs.get(runId))
-    },
-    latest(identity: { vendorKey: string; modelKey: string; modeId?: string }): CustomCallTestRunSnapshot | undefined {
-      const candidates = [...runs.values()].filter((run) =>
-        run.vendorKey === identity.vendorKey &&
-        run.modelKey === identity.modelKey &&
-        (run.modeId ?? '') === (identity.modeId ?? ''),
-      )
-      return snapshotCopy(candidates.at(-1))
-    },
     cancel(runId: string): CustomCallTestRunSnapshot | undefined {
       const current = runs.get(runId)
       if (!current || isTerminal(current.state)) return snapshotCopy(current)
@@ -156,9 +138,6 @@ export function createCustomCallTestRunRegistry({ execute }: { execute: ExecuteC
       const completion = pending.get(runId)
       if (completion) await completion
       return snapshotCopy(runs.get(runId))
-    },
-    matchesScript(snapshot: CustomCallTestRunSnapshot, script: string): boolean {
-      return snapshot.scriptDigest === digestScript(script)
     },
   }
 }

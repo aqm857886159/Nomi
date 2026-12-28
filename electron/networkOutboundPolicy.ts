@@ -1,11 +1,10 @@
 /**
  * 按目的地**地址**判断出网的唯一 owner——现在只服务「取回的文字会进模型」的入口
- * （`hardenedFetch` 的 `textEntersModelContext`：Agent 读文档网址 `catalogCommit.fetchModelCatalogDocs`、
- * 接入向导抓文档 `providerAdapter/providedDocs.ts` / `docsDiscovery.ts`）。
+ * （`hardenedFetch` 的 `textEntersModelContext`：接入向导抓文档 `providerAdapter/providedDocs.ts` / `docsDiscovery.ts`）。
  *
  * 生成的提交、轮询、上传、取回成片、下载、探测、媒体转发都**不再**问这里（2026-11-13 用户拍板删掉
  * 那一层：开着代理的人一直被它拦，见 docs/engineering/direction-checks/2026-11-13-outbound-address-layer-delete.md）。
- * 这两处为什么还留：任意网页文字进模型上下文，是唯一说得出真实路径的一条（恶意文档页诱导 Agent 去读
+ * 这一处为什么还留：任意网页文字进模型上下文，是唯一说得出真实路径的一条（恶意文档页诱导 Agent 去读
  * 本机 / 内网地址）；协调 2026-11-13 定「这一轮原样保留、另行定夺」。新增调用方先过协调会话。
  *
  * 判据（原样）：名字层拒本机 / 内网 / 链路本地字面量与 localhost/.local（实验室精确 origin 例外，只在未打包构建）；

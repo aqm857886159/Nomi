@@ -4,6 +4,7 @@
 // - 每张卡和节点一样大；
 // - 张数排成接近正方形的宫格：列数 = ⌈√n⌉、行数 = ⌈n / 列⌉（2 张 1×2、3–4 张 2×2、5–6 张 3×2、7–9 张 3×3）；
 // - 收着的时候最多 9 格；超过 9 版时前 8 格放最新的 8 版、第 9 格是「+N」，点开后全部铺开（同一条规则排）；
+// - 节点当前展示的主图不再在宫格里重复排一次（`exclude` 滤掉后按同一条宫格规则排其余旧版）；
 // - 最新一版离节点最近：从贴着节点的那一角开始，先横后竖；往左铺时整块镜像；
 // - 生成中占位卡排在最前（新的一版会落在那里）。
 
@@ -37,18 +38,22 @@ export function versionGridShape(count: number): { columns: number; rows: number
   return { columns, rows: Math.ceil(count / columns) }
 }
 
-/** 新 → 旧排好的版本 → 要摆的格子（含占位 / 「+N」）。 */
-export function versionGridItems<T>(newestFirst: readonly T[], options: { pending?: boolean; showAll?: boolean } = {}): VersionGridItem<T>[] {
+/** 新 → 旧排好的版本 → 要摆的格子（含占位 / 「+N」）。可经 `exclude` 滤掉节点当前主图，不在宫格里重复出现。 */
+export function versionGridItems<T>(
+  newestFirst: readonly T[],
+  options: { pending?: boolean; showAll?: boolean; exclude?: (version: T) => boolean } = {},
+): VersionGridItem<T>[] {
+  const visible = options.exclude ? newestFirst.filter((version) => !options.exclude!(version)) : newestFirst
   const head: VersionGridItem<T>[] = options.pending ? [{ kind: 'pending' }] : []
   const room = VERSION_GRID_COLLAPSED_LIMIT - head.length
-  if (options.showAll || newestFirst.length <= room) {
-    return [...head, ...newestFirst.map((version): VersionGridItem<T> => ({ kind: 'version', version }))]
+  if (options.showAll || visible.length <= room) {
+    return [...head, ...visible.map((version): VersionGridItem<T> => ({ kind: 'version', version }))]
   }
-  const shown = newestFirst.slice(0, room - 1)
+  const shown = visible.slice(0, room - 1)
   return [
     ...head,
     ...shown.map((version): VersionGridItem<T> => ({ kind: 'version', version })),
-    { kind: 'more', hidden: newestFirst.slice(room - 1) },
+    { kind: 'more', hidden: visible.slice(room - 1) },
   ]
 }
 

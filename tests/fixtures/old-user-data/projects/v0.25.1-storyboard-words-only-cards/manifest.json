@@ -1,0 +1,111 @@
+{
+  "release": "v0.25.1",
+  "sourceCommit": "ee69feca7ea48e292b619eb925a3aeb6141ec044",
+  "generator": "generators/zzStoryboardGen.ts.txt",
+  "projectId": "workspace-9531f40c-2ca1-4046-b4f3-def2b7dfdd37",
+  "documentId": "doc-8a84cc31-60ac-4ae8-9fc1-b6887afe3cc2",
+  "designId": "storyboard-b746100a-b8ef-4f7a-b68c-f1408a3b565e",
+  "folder": "project",
+  "expectedPlan": {
+    "title": "Old bookshop storyboard",
+    "anchors": [
+      {
+        "id": "anchor-1",
+        "kind": "character",
+        "name": "Reader",
+        "description": "Reader in a blue coat",
+        "carrier": "visual",
+        "scope": "selective",
+        "referenceUrl": "https://example.invalid/old-reader.png",
+        "referenceKind": "image"
+      },
+      {
+        "id": "anchor-2",
+        "kind": "style",
+        "name": "Film look",
+        "description": "Warm film tone, fine grain",
+        "carrier": "text",
+        "scope": "all"
+      },
+      {
+        "id": "anchor-3",
+        "kind": "character",
+        "name": "Narrator",
+        "description": "Never seen, calm old voice",
+        "carrier": "text",
+        "scope": "selective"
+      }
+    ],
+    "aspectRatio": "9:16",
+    "shots": [
+      {
+        "index": 1,
+        "shotId": "shot-1",
+        "shotKind": "video",
+        "durationSec": 5,
+        "anchorIds": [
+          "anchor-1",
+          "anchor-2",
+          "anchor-3"
+        ],
+        "prompt": "Old shot 1",
+        "modelKey": "doubao-seedance-2.0",
+        "modelVendor": "apimart",
+        "sceneId": "scene-1",
+        "params": {
+          "aspect_ratio": "16:9"
+        },
+        "keyframe": {
+          "enabled": true,
+          "prompt": "Keep this authored first frame"
+        },
+        "referenceBindings": {
+          "image_ref": [
+            {
+              "url": "https://example.invalid/old-reader.png",
+              "name": "Old reader",
+              "anchorId": "anchor-1"
+            }
+          ]
+        }
+      },
+      {
+        "index": 2,
+        "shotId": "shot-2",
+        "shotKind": "video",
+        "durationSec": 8,
+        "anchorIds": [
+          "anchor-1",
+          "anchor-2",
+          "anchor-3"
+        ],
+        "prompt": "Old shot 2",
+        "modelKey": "doubao-seedance-2.0",
+        "modelVendor": "apimart",
+        "sceneId": "scene-1",
+        "params": {
+          "aspect_ratio": "9:16"
+        },
+        "keyframe": {
+          "enabled": false,
+          "prompt": "Keep this authored first frame"
+        },
+        "referenceBindings": {
+          "image_ref": [
+            {
+              "url": "https://example.invalid/old-reader.png",
+              "name": "Old reader",
+              "anchorId": "anchor-1"
+            }
+          ]
+        }
+      }
+    ],
+    "scenes": [
+      {
+        "id": "scene-1",
+        "title": "Bookshop"
+      }
+    ]
+  }
+}

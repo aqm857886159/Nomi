@@ -52,19 +52,11 @@ export const ASSISTANT_DOCK_TRACK_MIN = ASSISTANT_WIDTH_MIN + ASSISTANT_PANE_GUT
  */
 export const ASSISTANT_DOCK_CONTENT_FLOOR = ASSISTANT_CONTENT_FLOOR - SHELL_RAIL_WIDTH - SHELL_GUTTER - ASSISTANT_PANE_GUTTER
 
-function dockColumns(trackMax: string): string {
-  return `minmax(min(${ASSISTANT_DOCK_CONTENT_FLOOR}px, 100%), 1fr) minmax(min(${trackMax}, ${ASSISTANT_DOCK_TRACK_MIN}px), ${trackMax})`
-}
-
 /**
  * 四个工作区停靠 Agent 时网格的两列（唯一出处）：内容列先保底，停靠栏吃剩下的——放得下就是存的宽，
  * 放不下就让到 308；按容器真实宽度让，不读窗口、不写存档，宽回来自己放回。
  */
 export function assistantDockColumns(width: number): string {
-  return dockColumns(`${assistantPaneWidth(width)}px`)
-}
-
-/** 同上，停靠栏那一轨最宽由一个会动画的 CSS 变量给（生成页收起 / 展开逐帧插值；变量 0px = 这一轨收成 0）。 */
-export function assistantDockColumnsAnimated(trackMaxVar: string): string {
-  return dockColumns(trackMaxVar)
+  const track = `${assistantPaneWidth(width)}px`
+  return `minmax(min(${ASSISTANT_DOCK_CONTENT_FLOOR}px, 100%), 1fr) minmax(min(${track}, ${ASSISTANT_DOCK_TRACK_MIN}px), ${track})`
 }

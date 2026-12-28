@@ -4,9 +4,9 @@
 // （R29 登记表 `session-persistence`）。Nomi 在这里只回答四件事：
 //   1. 写到哪儿（`<project>/.nomi/agent-sessions/--nomi-lane-<name>--/`，不绑宿主绝对路径）；
 //   2. 谁在持有它（进程内同一份 `.jsonl` 只允许一个所有者，防双写损坏，见上游 #8852）；
-//   3. 文件与目录权限（`0o600` / `0o700` fail-closed）；
+//   3. 文件与目录权限（Windows 核对访问名单，POSIX 使用 0o600 / 0o700，失败即停止写入）；
 //   4. 存量 `0.85.1` v4 JSONL 打开前单向无损升级至 v3（`laneSessionV4Migration.mts`）。
-import { open, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { open, readdir, readFile, rm, stat } from 'node:fs/promises';
 import { join, relative, resolve, sep } from 'node:path';
 import { ignoreExpectedError } from '../shared/expectedError.js';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
@@ -16,6 +16,7 @@ import type {
   SessionEntry,
   SessionManager as PiSessionManager,
   SessionContext as PiSessionContext,
+  SessionProjection,
 } from '@earendil-works/pi-coding-agent';
 import type {
   LaneBranchQuery,
@@ -25,7 +26,8 @@ import type {
 import {
   ensureLaneSessionsRoot,
   hardenLaneSessionFile,
-  LANE_FILE_MODE,
+  createPrivateLaneFile,
+  rethrowLaneAccessFailure,
   LANE_IDENTITY_ROOT,
 } from './laneFileSystem.mjs';
 import {
@@ -34,6 +36,7 @@ import {
   parseAnyLaneSessionHeader,
   upgradeV4SessionFileIfNeeded,
 } from './laneSessionV4Migration.mjs';
+import { readOpeningWords } from './laneOpeningWords.mjs';
 import { laneTraceDirectory, writeLaneTrace, writeTraceFile, type LaneTraceTurn } from './laneTrace.mjs';
 import { refreshLiveLaneTrace } from './laneTraceRecorder.mjs';
 
@@ -88,9 +91,11 @@ function readOldInputsAsCustomMessages(manager: PiSessionManager): void {
   }
 }
 
-function loadSessionManagerModule(): Promise<Pick<
-  typeof import('@earendil-works/pi-coding-agent'), 'SessionManager' | 'parseSessionEntries'
->> {
+type PiSessionModule = Pick<
+  typeof import('@earendil-works/pi-coding-agent'), 'SessionManager' | 'parseSessionEntries' | 'buildSessionProjection'
+>;
+
+function loadSessionManagerModule(): Promise<PiSessionModule> {
   // 冷开历史只加载会话模块。公开类型由包入口提供，运行时仍避开整包入口。
   return import(new URL('./core/session-manager.js', import.meta.resolve('@earendil-works/pi-coding-agent')).href);
 }
@@ -130,6 +135,8 @@ export interface LaneSessionSummary {
   sessionId: string;
   createdAt: number;
   updatedAt: number;
+  /** 他说的第一句话（只读不存，见 `laneOpeningWords.mts`）。 */
+  title?: string;
 }
 
 const HEADER_READ_BYTES = 4_096;
@@ -144,7 +151,8 @@ async function readFirstLine(filePath: string): Promise<string | undefined> {
     const chunk = buffer.subarray(0, bytesRead).toString('utf8');
     const newline = chunk.indexOf('\n');
     return newline === -1 ? chunk : chunk.slice(0, newline);
-  } catch {
+  } catch (error) {
+    rethrowLaneAccessFailure(error);
     return undefined;
   } finally {
     await handle?.close().catch(() => undefined);
@@ -155,7 +163,8 @@ async function scanSessionDirectory(directory: string): Promise<LaneSessionMetad
   let names: string[];
   try {
     names = await readdir(directory);
-  } catch {
+  } catch (error) {
+    rethrowLaneAccessFailure(error);
     return [];
   }
   const found: LaneSessionMetadata[] = [];
@@ -176,6 +185,7 @@ async function scanSessionDirectory(directory: string): Promise<LaneSessionMetad
         modifiedAt: Math.trunc(info.mtimeMs),
       });
     } catch (error) {
+      rethrowLaneAccessFailure(error);
       // Skip concurrently removed files.
       ignoreExpectedError('lane-session-file-removed-concurrently', error);
     }
@@ -191,7 +201,8 @@ async function listAllSessionMetadata(projectDir: string, laneName?: string): Pr
   let subdirs;
   try {
     subdirs = await readdir(root, { withFileTypes: true });
-  } catch {
+  } catch (error) {
+    rethrowLaneAccessFailure(error);
     return [];
   }
   const all: LaneSessionMetadata[] = [];
@@ -315,7 +326,9 @@ export interface LaneSession {
   getTipId(): string | null;
   getStats(): LaneSnapshot['stats'];
   buildSessionContext(): PiSessionContext;
-  branchTo(parentId: string | null): void;
+  /** 发给模型的那份对话，每条带着它在对话文件里的出处。给了 `atId` 就是停在那一条时的样子。 */
+  projection(atId?: string | null): SessionProjection;
+  branchTo(parentId: string | null): Promise<void>;
   appendMessage(message: AgentMessage): Promise<string>;
   appendCustomEntry(customType: string, data?: JsonValue): Promise<string>;
   appendCompaction(
@@ -329,13 +342,18 @@ export interface LaneSession {
   appendContextEdit(targetId: string, replacement: { content: Array<{ type: 'text'; text: string }> } | null): Promise<string>;
   appendModelChange(provider: string, modelId: string): Promise<string>;
   appendThinkingLevelChange(thinkingLevel: string): Promise<string>;
+  /** 记一笔不属于任何一条回复的花费（后台写要点）。只进「已花」，不进发给模型的内容。 */
+  appendUsage(kind: string, model: Readonly<{ provider: string; id: string }>, usage: Usage): Promise<string>;
   close(): Promise<void>;
 }
 
-function createLaneSessionAdapter(manager: PiSessionManager, metadata: LaneSessionMetadata, onClose: () => void): LaneSession {
+function createLaneSessionAdapter(
+  manager: PiSessionManager, metadata: LaneSessionMetadata, buildSessionProjection: PiSessionModule['buildSessionProjection'], onClose: () => void,
+): LaneSession {
   let closed = false;
   const assertOpen = () => {
     if (closed) throw new Error('Closed');
+    if (metadata.path && !manager.isPersisted()) throw new Error('agent_lane_read_only');
   };
 
   const indexedEntries = (): { list: LaneEntry[]; byId: Map<string, LaneEntry> } => {
@@ -407,9 +425,11 @@ function createLaneSessionAdapter(manager: PiSessionManager, metadata: LaneSessi
     return out;
   };
 
-  const harden = async (): Promise<void> => {
-    if (!metadata.path) return;
+  const beforeAppend = async (): Promise<void> => {
+    assertOpen();
+    if (!manager.isPersisted()) throw new Error('agent_lane_read_only');
     await hardenLaneSessionFile(metadata.path);
+    assertOpen();
   };
 
   return {
@@ -447,52 +467,46 @@ function createLaneSessionAdapter(manager: PiSessionManager, metadata: LaneSessi
       return { messageCount, usage };
     },
     buildSessionContext: () => manager.buildSessionContext(),
-    branchTo: (parentId) => {
-      assertOpen();
+    projection: (atId) => (atId === undefined ? manager.buildSessionProjection() : buildSessionProjection(manager.getEntries(), atId)),
+    branchTo: async (parentId) => {
       if (manager.isPersisted()) {
+        await beforeAppend();
         manager.resetLeaf();
         manager.appendCustomEntry(LANE_LEAF_POINTER_NOTE, { targetId: parentId });
-      }
+      } else assertOpen();
       if (parentId === null) manager.resetLeaf();
       else manager.branch(parentId);
     },
     appendMessage: async (message) => {
-      assertOpen();
+      await beforeAppend();
       // 和 pi 的 AgentSession 收到带附加数据的消息时同一种存法。
-      const id = message.role === 'custom'
+      return message.role === 'custom'
         ? manager.appendCustomMessageEntry(message.customType, message.content, message.display, message.details)
         : manager.appendMessage(message as Parameters<PiSessionManager['appendMessage']>[0]);
-      await harden();
-      return id;
     },
     appendCustomEntry: async (customType, data) => {
-      assertOpen();
-      const id = manager.appendCustomEntry(customType, data);
-      await harden();
-      return id;
+      await beforeAppend();
+      return manager.appendCustomEntry(customType, data);
     },
     appendCompaction: async (summary, firstKeptEntryId, tokensBefore, details, fromHook, usage) => {
-      assertOpen();
-      const id = manager.appendCompaction(summary, firstKeptEntryId, tokensBefore, details, fromHook, usage);
-      await harden();
-      return id;
+      await beforeAppend();
+      return manager.appendCompaction(summary, firstKeptEntryId, tokensBefore, details, fromHook, usage);
     },
     appendContextEdit: async (targetId, replacement) => {
-      assertOpen();
-      const id = manager.appendContextEdit(targetId, replacement);
-      await harden();
-      return id;
+      await beforeAppend();
+      return manager.appendContextEdit(targetId, replacement);
     },
     appendModelChange: async (provider, modelId) => {
-      assertOpen();
-      const id = manager.appendModelChange(provider, modelId);
-      await harden();
-      return id;
+      await beforeAppend();
+      return manager.appendModelChange(provider, modelId);
     },
     appendThinkingLevelChange: async (thinkingLevel) => {
-      assertOpen();
-      const id = manager.appendThinkingLevelChange(thinkingLevel);
-      await harden();
+      await beforeAppend();
+      return manager.appendThinkingLevelChange(thinkingLevel);
+    },
+    appendUsage: async (kind, model, usage) => {
+      await beforeAppend();
+      const { id } = manager.appendUsage(kind, model.provider, model.id, usage);
       return id;
     },
     close: async () => {
@@ -526,16 +540,17 @@ export interface LaneSessionOpen {
 
 /**
  * 这个项目盘上有哪些对话，最近更新的在前。
- * 只读每个 `.jsonl` 文件首行表头（v3 与 v4 都认），绝不创建目录或写盘（冷开零写入）。
+ * 只读每个 `.jsonl` 文件首行表头（v3 与 v4 都认）和他说的第一句话，绝不创建目录或写盘（冷开零写入）。
  */
 export async function listLaneSessions(projectDir: string): Promise<LaneSessionSummary[]> {
   const all = await listAllSessionMetadata(projectDir);
-  const byLane = new Map<string, LaneSessionSummary>();
+  const byLane = new Map<string, LaneSessionSummary & { path: string }>();
   for (const metadata of all) {
     if (!metadata.cwd.startsWith(LANE_IDENTITY_ROOT)) continue;
     const laneName = metadata.cwd.slice(LANE_IDENTITY_ROOT.length);
     if (!laneName) continue;
-    const summary: LaneSessionSummary = {
+    const summary = {
+      path: metadata.path,
       laneName,
       sessionId: metadata.id,
       createdAt: metadata.createdAt,
@@ -544,7 +559,11 @@ export async function listLaneSessions(projectDir: string): Promise<LaneSessionS
     const existing = byLane.get(laneName);
     if (!existing || existing.createdAt < summary.createdAt) byLane.set(laneName, summary);
   }
-  return [...byLane.values()].sort((left, right) => right.updatedAt - left.updatedAt
+  const summaries = await Promise.all([...byLane.values()].map(async ({ path, ...summary }): Promise<LaneSessionSummary> => {
+    const title = await readOpeningWords(path);
+    return title === undefined ? summary : { ...summary, title };
+  }));
+  return summaries.sort((left, right) => right.updatedAt - left.updatedAt
     || left.laneName.localeCompare(right.laneName));
 }
 
@@ -564,27 +583,38 @@ export async function deleteLaneSession(projectDir: string, laneName: string): P
   return true;
 }
 
-async function openReadonlyV4InMemory(
-  metadata: LaneSessionMetadata,
-  laneName: string,
-  loader: Pick<typeof import('@earendil-works/pi-coding-agent'), 'SessionManager' | 'parseSessionEntries'>,
-): Promise<PiSessionManager | undefined> {
-  const firstLine = await readFirstLine(metadata.path);
-  const parsedHeader = firstLine ? parseAnyLaneSessionHeader(firstLine.replace(/\r$/, '')) : undefined;
-  if (parsedHeader?.format !== 'v4') return undefined;
-  const rawV4 = await readFile(metadata.path, 'utf8');
-  const converted = convertV4SessionContentToV3(rawV4, laneName);
-  if (!converted.migrated) return undefined;
-  const { SessionManager, parseSessionEntries } = loader;
-  return SessionManager.inMemory(metadata.cwd, undefined, parseSessionEntries(converted.v3Content));
+async function readPreviewEntries(metadata: LaneSessionMetadata, laneName: string, loader: PiSessionModule) {
+  // SessionManager.open can repair a missing final newline or migrate earlier versions on disk.
+  const raw = await readFile(metadata.path, 'utf8');
+  const end = raw.indexOf('\n');
+  const header = parseAnyLaneSessionHeader(raw.slice(0, end < 0 ? raw.length : end).replace(/\r$/, ''));
+  if (!header || header.id !== metadata.id || header.cwd !== metadata.cwd) throw new Error('agent_lane_execute_failed');
+  const converted = header.format === 'v4' ? convertV4SessionContentToV3(raw, laneName) : undefined;
+  if (converted && !converted.migrated) throw new Error('agent_lane_execute_failed');
+  const entries = loader.parseSessionEntries(converted?.migrated ? converted.v3Content : raw);
+  if (entries[0]?.type !== 'session' || entries[0].id !== metadata.id) throw new Error('agent_lane_execute_failed');
+  return entries;
+}
+
+/** A preview may be blank, pre-addressed, or projected from disk. Never bind Pi to a writable path here. */
+async function createInMemorySession(laneName: string, loader: PiSessionModule, source?: LaneSessionMetadata | string): Promise<PiSessionManager> {
+  const saved = typeof source === 'object' ? source : undefined;
+  const entries = saved && await readPreviewEntries(saved, laneName, loader);
+  const options = typeof source === 'string' && source ? { id: source } : undefined;
+  return loader.SessionManager.inMemory(saved?.cwd ?? laneSessionCwd(laneName), options, entries);
 }
 
 function openSessionHandle(
   manager: PiSessionManager,
   metadata: LaneSessionMetadata,
+  { buildSessionProjection }: PiSessionModule,
   releaseOwner: () => void,
+  readOnly: boolean,
 ): LaneSessionOpen {
-  const session = createLaneSessionAdapter(manager, metadata, releaseOwner);
+  const file = manager.getSessionFile();
+  if (manager.isPersisted() === readOnly || manager.getSessionId() !== metadata.id
+    || (!readOnly && (!file || resolve(file) !== resolve(metadata.path)))) throw new Error('agent_lane_execute_failed');
+  const session = createLaneSessionAdapter(manager, metadata, buildSessionProjection, releaseOwner);
   return {
     session,
     sessionId: metadata.id,
@@ -606,17 +636,18 @@ async function openExistingMetadata(
     openSessionPaths.delete(metadata.path);
   };
   try {
-    const { SessionManager, parseSessionEntries } = await loadSessionManagerModule();
-    let manager: PiSessionManager | undefined;
+    const module = await loadSessionManagerModule();
+    let manager: PiSessionManager;
     if (readOnly) {
-      manager = await openReadonlyV4InMemory(metadata, laneName, { SessionManager, parseSessionEntries });
+      manager = await createInMemorySession(laneName, module, metadata);
     } else {
       await upgradeV4SessionFileIfNeeded(metadata.path, laneName);
+      await hardenLaneSessionFile(metadata.path);
+      manager = module.SessionManager.open(metadata.path, join(metadata.path, '..'), metadata.cwd);
     }
-    manager ??= SessionManager.open(metadata.path, join(metadata.path, '..'), metadata.cwd);
     readOldInputsAsCustomMessages(manager);
     restorePersistedLeaf(manager);
-    const opened = openSessionHandle(manager, metadata, releaseOwner);
+    const opened = openSessionHandle(manager, metadata, module, releaseOwner, readOnly);
     transferred = true;
     return opened;
   } finally {
@@ -630,8 +661,8 @@ async function createNewSession(projectDir: string, laneName: string, explicitId
   const cwd = laneSessionCwd(laneName);
   await ensureLaneSessionsRoot(root);
   await ensureLaneSessionsRoot(dir);
-  const { SessionManager } = await loadSessionManagerModule();
-  const manager = SessionManager.create(cwd, dir, explicitId ? { id: explicitId } : undefined);
+  const module = await loadSessionManagerModule();
+  const manager = module.SessionManager.create(cwd, dir, explicitId ? { id: explicitId } : undefined);
   const rawFile = manager.getSessionFile();
   if (!rawFile) throw new Error('agent_lane_execute_failed');
   const filePath = resolve(rawFile);
@@ -652,8 +683,7 @@ async function createNewSession(projectDir: string, laneName: string, explicitId
     //   2. 创作者的话（`custom_message`）与纯 custom 笔记无需等首条 `user`/`assistant` 就能落盘；
     //   3. 文件从诞生起即为 `0o600`，不存在先 `0o644` 再 chmod 的竞争窗口。
     const diskHeader = { ...header, cwd };
-    await writeFile(filePath, `${JSON.stringify(diskHeader)}\n`, { mode: LANE_FILE_MODE, flag: 'wx' });
-    await hardenLaneSessionFile(filePath);
+    await createPrivateLaneFile(filePath, `${JSON.stringify(diskHeader)}\n`);
     manager.setSessionFile(filePath);
     const info = await stat(filePath);
     const metadata: LaneSessionMetadata = {
@@ -663,7 +693,7 @@ async function createNewSession(projectDir: string, laneName: string, explicitId
       createdAt: toTimestampMs(header.timestamp),
       modifiedAt: Math.trunc(info.mtimeMs),
     };
-    const opened = openSessionHandle(manager, metadata, releaseOwner);
+    const opened = openSessionHandle(manager, metadata, module, releaseOwner, false);
     transferred = true;
     return opened;
   } finally {
@@ -671,20 +701,14 @@ async function createNewSession(projectDir: string, laneName: string, explicitId
   }
 }
 
-async function createInMemorySession(laneName: string, explicitId?: string): Promise<LaneSessionOpen> {
-  const cwd = laneSessionCwd(laneName);
-  const { SessionManager } = await loadSessionManagerModule();
-  const manager = SessionManager.inMemory(cwd, explicitId ? { id: explicitId } : undefined);
+async function openEmptyPreview(laneName: string, explicitId?: string): Promise<LaneSessionOpen> {
+  const module = await loadSessionManagerModule();
+  const manager = await createInMemorySession(laneName, module, explicitId);
   const header = manager.getHeader();
   const timestamp = header ? toTimestampMs(header.timestamp) : Date.now();
-  const metadata: LaneSessionMetadata = {
-    id: manager.getSessionId(),
-    cwd,
-    path: '',
-    createdAt: timestamp,
-    modifiedAt: timestamp,
-  };
-  return openSessionHandle(manager, metadata, () => undefined);
+  return openSessionHandle(manager, {
+    id: manager.getSessionId(), cwd: laneSessionCwd(laneName), path: '', createdAt: timestamp, modifiedAt: timestamp,
+  }, module, () => undefined, true);
 }
 
 export async function openLaneSession(
@@ -710,7 +734,7 @@ export async function openLaneSession(
       return known[0]
         ? await openExistingMetadata(known[0], laneName, readOnly)
         : readOnly
-          ? await createInMemorySession(laneName, options.createSessionId)
+          ? await openEmptyPreview(laneName, options.createSessionId)
           : await createNewSession(options.projectDir, laneName, options.createSessionId);
     }
     if (options.sessionId === undefined) {
@@ -721,7 +745,7 @@ export async function openLaneSession(
       return newest
         ? await openExistingMetadata(newest, laneName, readOnly)
         : readOnly
-          ? await createInMemorySession(laneName)
+          ? await openEmptyPreview(laneName)
           : await createNewSession(options.projectDir, laneName);
     }
     const metadata = known.find((candidate) => candidate.id === options.sessionId);

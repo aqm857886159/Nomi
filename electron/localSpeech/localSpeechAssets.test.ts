@@ -10,7 +10,7 @@ import {
 
 const allAssets = [
   ...LOCAL_SPEECH_ENGINE_PLATFORMS.map((entry) => entry.archive),
-  ...LOCAL_SPEECH_TIERS.map((tier) => tier.model),
+  ...LOCAL_SPEECH_TIERS.flatMap((tier) => [tier.model, tier.voiceModel]),
 ];
 
 describe("本地转写资产清单", () => {

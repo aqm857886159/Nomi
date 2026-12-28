@@ -39,16 +39,10 @@ describe('capabilityCore/canvasGraph', () => {
     expect(before.nodes).toHaveLength(0)
   })
 
-  it('addNodes 给 vendor+modelKey → 绑进 meta 的解析器可见四件（同 UI 身份）', () => {
-    const { snapshot } = addNodes(emptyCanvasSnapshot(), [
-      { kind: 'video', vendor: 'apimart', modelKey: 'seedance-2' },
-    ])
-    expect(snapshot.nodes[0].meta).toEqual({
-      modelKey: 'seedance-2',
-      modelAlias: 'seedance-2',
-      modelVendor: 'apimart',
-      vendor: 'apimart',
-    })
+  it('addNodes 给了准入好的 meta → 原样落在节点上', () => {
+    const meta = { modelKey: 'seedance-2', modelVendor: 'apimart', resolution: '480p' }
+    const { snapshot } = addNodes(emptyCanvasSnapshot(), [{ kind: 'video', meta }])
+    expect(snapshot.nodes[0].meta).toEqual(meta)
   })
 
   it('addNodes 不给模型 → meta {}（触发渲染层 auto-select）；镜头节点仍领镜号', () => {

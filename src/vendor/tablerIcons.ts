@@ -191,6 +191,7 @@ export { default as IconTypography } from '@tabler/icons-react/dist/esm/icons/Ic
 export { default as IconUpload } from '@tabler/icons-react/dist/esm/icons/IconUpload.mjs'
 export { default as IconUser } from '@tabler/icons-react/dist/esm/icons/IconUser.mjs'
 export { default as IconUserPlus } from '@tabler/icons-react/dist/esm/icons/IconUserPlus.mjs'
+export { default as IconVersions } from '@tabler/icons-react/dist/esm/icons/IconVersions.mjs'
 export { default as IconVideo } from '@tabler/icons-react/dist/esm/icons/IconVideo.mjs'
 export { default as IconVolume } from '@tabler/icons-react/dist/esm/icons/IconVolume.mjs'
 export { default as IconVolumeOff } from '@tabler/icons-react/dist/esm/icons/IconVolumeOff.mjs'
@@ -219,3 +220,5 @@ export { default as IconLayoutSidebarRight } from '@tabler/icons-react/dist/esm/
 export { default as IconKeyframe } from '@tabler/icons-react/dist/esm/icons/IconKeyframe.mjs'
 export { default as IconPictureInPicture } from '@tabler/icons-react/dist/esm/icons/IconPictureInPicture.mjs'
 export { default as IconArrowsLeftRight } from '@tabler/icons-react/dist/esm/icons/IconArrowsLeftRight.mjs'
+export { default as IconMarquee2 } from '@tabler/icons-react/dist/esm/icons/IconMarquee2.mjs'
+export { default as IconWifiOff } from '@tabler/icons-react/dist/esm/icons/IconWifiOff.mjs'

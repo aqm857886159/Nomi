@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process'
+import { pathToFileURL } from 'node:url'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -128,7 +129,9 @@ function runGate({ script = (s) => s, seam = (s) => s, baseline, files = {} }: M
   const baselineFile = path.join(corpus, 'scripts/i18n-electron-baseline.json')
   if (baseline !== undefined) fs.writeFileSync(baselineFile, baseline)
   const gateCopy = path.join(tempDir, 'gateCopy.mjs')
-  fs.writeFileSync(gateCopy, script(fs.readFileSync(GATE, 'utf8')))
+  // 副本跑在临时目录里，相对 import 指回仓库里那一份。
+  const shared = JSON.stringify(pathToFileURL(path.join(path.dirname(GATE), 'lib/baselineCompare.mjs')).href)
+  fs.writeFileSync(gateCopy, script(fs.readFileSync(GATE, 'utf8')).replace("'./lib/baselineCompare.mjs'", shared))
 
   try {
     // cwd = 语料目录：门岗的 ROOT/SRC_ROOT/ELECTRON_ROOT 全从 cwd 派生，于是只扫这几十字节。

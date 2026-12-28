@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { changedFields, checkSeenWrite, stamp, type Edit, type EditReader, type Evidence, type Observation, type Target } from './seenWrite'
-import { DEFAULT_TEXT_FONT_ID, DEFAULT_TEXT_POSITION, framingSchema, resolveCaptionLook, textLayoutSchema, type TextLayoutPatch } from "./timelineVisuals";
+import { DEFAULT_TEXT_FONT_ID, DEFAULT_TEXT_POSITION, framingSchema, previewAspectSchema, resolveCaptionLook, textLayoutSchema, type TextLayoutPatch } from "./timelineVisuals";
 import { TRANSITION_TYPES } from "../timeline/transitionTypes";
 import { timelineOperationSchema } from "../timeline/timelineOperations";
 
@@ -103,7 +103,7 @@ const previewFacts = {
   operation: z.literal("preview_timeline"),
   projectId: canonicalIdSchema.max(256),
   revision: revisionSchema,
-  aspectRatio: z.enum(["16:9", "9:16", "1:1", "4:5", "3:4", "4:3", "21:9"]),
+  aspectRatio: previewAspectSchema,
   fps: z.number().finite().positive(),
   /** 实际看的那一截：都不给就是整片，超出片尾的已经夹到片尾。 */
   startFrame: nonNegativeFrameSchema,
@@ -255,6 +255,8 @@ export const timelineReadResultSchema = z.discriminatedUnion("operation", [
     ...projectedTimelineFields,
     remainingCount: nonNegativeFrameSchema.optional(),
     nextOffset: nonNegativeFrameSchema.optional(),
+    /** 最近留过的几版，一行一版：几点、谁、做了什么、编号。一版都没留过就没有这一项。 */
+    versions: z.object({ how: z.string(), recent: z.array(z.string()).min(1) }).strict().optional(),
   }).strict(),
   z
     .object({

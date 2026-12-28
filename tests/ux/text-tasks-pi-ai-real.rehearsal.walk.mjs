@@ -13,7 +13,7 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { expect } from './_assert.mjs'
 import { FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
 import { CANVAS_PANEL, chooseAssistantModel, createRuntimeWalk, openCanvas } from './agent-runtime-walk-support.mjs'
-import { MARK, makeTwoShotVideo, runDeconstruct, runTextTaskEntries } from './_textTasksSteps.mjs'
+import { MARK, checkTextOrders, makeTwoShotVideo, runDeconstruct, runTextTaskEntries } from './_textTasksSteps.mjs'
 import { openCanvasAnyLocale, switchAppLocale } from './_permissionTiersPaidSteps.mjs'
 
 const THINK_FRAMES = 7
@@ -63,6 +63,7 @@ try {
   const zhSlow = report.calls.filter((row) => (row.entry.startsWith('#1') || row.entry.startsWith('#2')) && row.result === 'ok').slice(0, 2)
   if (!only) expect(zhSlow.length, '至少 #1 扩写（流式）在中文轮完成').toBeGreaterThan(0)
   for (const row of zhSlow) expect(row.totalMs, `${row.entry} 真的等过了 30 秒首字闸`).toBeGreaterThan(30_000)
+  if (!only) checkTextOrders(report, walk.settingsDir)
   console.log('\ntext-tasks-pi-ai 演练通过')
 } catch (error) {
   failure = error

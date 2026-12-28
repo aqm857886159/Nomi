@@ -1,0 +1,701 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-26-custom-mode-references",
+  "problem_type": "手填模型的执行方式、素材角色和实际可发数量在不同入口被重新解释",
+  "symptom": "登记图生视频可用零到三张图和零到一段视频，重开后连两张图或一图一视频却提示这次发不出，超限又可能悄悄截掉最后一件。",
+  "direct_cause": "发布和运行分别只让通用脚本接手模型类别的最小任务。图生视频退回旧单图模板，画布也按该模板收窄。发出前的投影在没有模板时提前返回，画布的按槽截取还会抹掉超量事实。 同一份参考还可能被再次当成首帧或源视频，扁平地址没有保留素材角色，直接调用的同义字段可以互相冲突。原样模板只会发送一部分素材，助手试用先看了映射才检查实际调用。 首帧已由连线占用时，标准参考数组仍按空帧重新落格。脚本从合并键或同名参数猜角色时，会遗漏数组首帧、标量视频，也会把扁平合并中的视频当成图。",
+  "class_root": "缺少一份由已验证的方式身份直接决定的脚本执行计划，消费者把传输名称、旧模板或已截取的素材当成了本次调用的依据。",
+  "affected_population": [
+    "在设置中手填能力和自定义调用的创作者，包括已有目录行、重新打开后的画布和没有画布的直接调用。"
+  ],
+  "scope_paths": [
+    "electron/shared/capabilityModeManifest.ts",
+    "electron/shared/modelPublication.ts",
+    "electron/catalog/customCallMode.ts",
+    "electron/catalog/taskParams.ts",
+    "electron/catalog/taskParamsGuard.ts",
+    "electron/runtime.ts",
+    "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+    "src/i18n/locales/generationCommon.ts",
+    "electron/catalog/modelCatalogListing.ts",
+    "src/config/modelOptionMappers.ts",
+    "src/workbench/generationCanvas/nodes/NodeParameterControls.tsx",
+    "src/workbench/generationCanvas/runner/generationReferenceResolver.ts",
+    "src/workbench/generationCanvas/nodes/controls/archetypeMeta.ts",
+    "electron/catalog/customCallContract.ts",
+    "electron/capabilityCore/modelOnboarding/tryModel.ts",
+    "electron/shared/generationLowering/headlessReferences.ts",
+    "electron/catalog/customCallDispatch.ts",
+    "electron/catalog/customCallRunner.ts"
+  ],
+  "entry_points": [
+    "模型目录发布和可用参考汇总",
+    "画布方式提示、连线和请求组装",
+    "运行时按方式选择脚本、检查必需输入与超量",
+    "编辑器内置模板、源素材与参考素材同时使用、无画布直调和只靠脚本发布的助手试用。",
+    "脚本派发的素材预检、本地地址替换和沙箱 references 投影。"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "问题取决于 Nomi 自己的所有模式选项、目录方式身份和本地脚本参数投影。供应商协议无法代替这些内部事实。",
+  "invariants": [
+    "专用脚本优先。所有模式只覆盖同一模型中通过校验、任务种类相符的显式方式，已损坏声明不得回退。",
+    "画布截取前和实际调用前各按声明核量，同一批参考的标准键与槽投影不重复相加。",
+    "旧模型、真实模板、分层限制和消费授权沿用原路径。",
+    "每个槽只接收实际落格的素材。重叠字段内容和顺序必须相同。扁平合并需能从各槽原始输入按声明重现。",
+    "原样内置模板只能发送其真实读取的槽，已经改写的内容不猜测。无映射试用也需有匹配的登记方式，先检查原单和可用性，再按既有规则批准。",
+    "首尾帧连线占格后，标准数组、档案参数和提示词编号须按同一顺序保留其余上传图。",
+    "实际脚本的 references 从已经核准且完成地址替换的角色分组取值。原始 params 的数组或标量形状按手填声明保留，调用者不能提供内部角色。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/shared/capabilityModeManifest.ts",
+    "tests": [
+      "electron/runtime.referenceSelection.test.ts",
+      "electron/shared/modelPublication.test.ts",
+      "electron/capabilityCore/modelOnboarding/tryModelAvailability.test.ts",
+      "electron/runtime.referenceLoopback.test.ts",
+      "src/workbench/generationCanvas/runner/catalogTaskActions.test.ts",
+      "electron/runtime.referenceRoles.test.ts"
+    ]
+  },
+  "detected_by": "user",
+  "context": {
+    "kind": "multi-source-drift",
+    "evidence": "目录读回仍允许三张图和一段视频，发布和派发却各自判断通用调用的适用方式，图生视频走了旧的单图模板。"
+  },
+  "recurrence_check_on": "2027-01-09",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/apimartGenerationProvider.ts",
+      "symbol": "resolveCustomCallExecution"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/modelOnboarding/tryModel.ts",
+      "symbol": "resolveCustomCallExecution"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/customCallContract.ts",
+      "symbol": "CUSTOM_CALL_VARIABLES"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/customCallDraft.ts",
+      "symbol": "customCallDraft"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/customCallIpc.ts",
+      "symbol": "CUSTOM_CALL_VARIABLES"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/customCallIpc.ts",
+      "symbol": "CUSTOM_CALL_TEMPLATES"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/taskParamsGuard.ts",
+      "symbol": "imageEditGuardRefusal"
+    },
+    {
+      "kind": "read",
+      "path": "electron/runtime.ts",
+      "symbol": "resolveCustomCallExecution"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/capabilityModeManifest.ts",
+      "symbol": "resolveCapabilityModeEvidence"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/locales/generationCommon.ts",
+      "symbol": "zhGenerationCommon"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/resources.ts",
+      "symbol": "zhGenerationCommon"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/adapterVerificationViewModel.ts",
+      "symbol": "customCallDraft"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/ModelEnableEditor.tsx",
+      "symbol": "customCallDraft"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/modelSettingsCatalogProjection.ts",
+      "symbol": "customCallDraft"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/OnboardingDrawer.tsx",
+      "symbol": "customCallDraft"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/adapters/modelOptionsAdapter.ts",
+      "symbol": "resolveGenerationReferences"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/model/canvasReferenceConnection.ts",
+      "symbol": "resolveReferencePlacement"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/model/referenceInputSlots.ts",
+      "symbol": "resolveReferencePlacement"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/controls/frameReferenceMode.ts",
+      "symbol": "resolveReferencePlacement"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/controls/modeMenuModel.ts",
+      "symbol": "zhGenerationCommon"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/controls/nodeAssetSlotValues.ts",
+      "symbol": "resolveReferencePlacement"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/controls/referenceWrites.ts",
+      "symbol": "resolveReferencePlacement"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/director/agent/attachCameraMoveForNode.ts",
+      "symbol": "resolveGenerationReferences"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/textProcessRun.ts",
+      "symbol": "resolveGenerationReferences"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+      "symbol": "resolveGenerationReferences"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/generationNodeExecutor.ts",
+      "symbol": "resolveGenerationReferences"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/generationReferenceResolver.ts",
+      "symbol": "resolveReferencePlacement"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "symbol": "resolveGenerationReferences"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/recoverTaskActions.ts",
+      "symbol": "resolveGenerationReferences"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/referenceSlots.ts",
+      "symbol": "resolveReferencePlacement"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/runProjectDelivery.ts",
+      "symbol": "resolveGenerationReferences"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/textActions.ts",
+      "symbol": "resolveGenerationReferences"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/spend/useNodePricePreview.ts",
+      "symbol": "resolveGenerationReferences"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/production/handOverPrecheck.ts",
+      "symbol": "resolveGenerationReferences"
+    },
+    {
+      "kind": "write",
+      "path": "electron/ai/onboarding/vendorPriceRequest.ts",
+      "symbol": "applyHeadlessParamDefaults"
+    },
+    {
+      "kind": "write",
+      "path": "electron/ai/onboarding/vendorPriceRequest.ts",
+      "symbol": "modelReferenceSelection"
+    },
+    {
+      "kind": "write",
+      "path": "electron/audioTaskRunner.ts",
+      "symbol": "taskTemplateParams"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/apimartGenerationProvider.ts",
+      "symbol": "derivePublishedExecution"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/apimartGenerationProvider.ts",
+      "symbol": "applyHeadlessParamDefaults"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/apimartGenerationProvider.ts",
+      "symbol": "modelReferenceSelection"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/generationDefaultModelResolver.ts",
+      "symbol": "derivePublishedExecution"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/modelOnboarding/dispatch.ts",
+      "symbol": "tryModel"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/modelOnboarding/tryModel.ts",
+      "symbol": "customCallPlan"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/moduleCatalogBootstrap.ts",
+      "symbol": "derivePublishedExecution"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/antigravityCreatePreflight.ts",
+      "symbol": "taskTemplateParams"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/catalogStore.ts",
+      "symbol": "derivePublishedExecution"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/customCallDispatch.ts",
+      "symbol": "taskTemplateParams"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/customCallMode.ts",
+      "symbol": "customCallPlan"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/modelCatalogListing.ts",
+      "symbol": "modelReferenceSelection"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/modelCatalogListing.ts",
+      "symbol": "customCallPlan"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/profileHttpRequest.ts",
+      "symbol": "taskTemplateParams"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/rendererCatalogMutation.ts",
+      "symbol": "derivePublishedExecution"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/stagedVendorIdentity.ts",
+      "symbol": "derivePublishedExecution"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/taskParams.ts",
+      "symbol": "originalTemplateSlots"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/taskParams.ts",
+      "symbol": "lowerDeclaredHeadlessReferences"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/taskParams.ts",
+      "symbol": "assertReferenceCapacity"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/taskParams.ts",
+      "symbol": "lowerHeadlessReferences"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/taskParamsGuard.ts",
+      "symbol": "taskTemplateParams"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/taskParamsGuard.ts",
+      "symbol": "imageEditGuardRefusal"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/vendorLineageLifecycle.ts",
+      "symbol": "derivePublishedExecution"
+    },
+    {
+      "kind": "write",
+      "path": "electron/providerAdapter/existingConnection.ts",
+      "symbol": "derivePublishedExecution"
+    },
+    {
+      "kind": "write",
+      "path": "electron/runtime.ts",
+      "symbol": "modelReferenceSelection"
+    },
+    {
+      "kind": "write",
+      "path": "electron/runtime.ts",
+      "symbol": "applyHeadlessParamDefaults"
+    },
+    {
+      "kind": "write",
+      "path": "electron/runtime.ts",
+      "symbol": "imageEditGuardRefusal"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/modelAvailability.ts",
+      "symbol": "derivePublishedExecution"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/modelPublication.ts",
+      "symbol": "customCallPlan"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/modelPublication.ts",
+      "symbol": "derivePublishedExecution"
+    },
+    {
+      "kind": "write",
+      "path": "src/config/modelOptionMappers.ts",
+      "symbol": "customCallPlan"
+    },
+    {
+      "kind": "write",
+      "path": "src/ui/onboarding/CustomCallEditor.tsx",
+      "symbol": "customCallScriptPatch"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/controls/archetypeMeta.ts",
+      "symbol": "sentValueForSingleSlot"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/NodeParameterControls.tsx",
+      "symbol": "useChannelCreateBodies"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+      "symbol": "declaredReferenceArrays"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+      "symbol": "assertReferenceCapacity"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+      "symbol": "buildArchetypeInputParams"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+      "symbol": "sentValueForSingleSlot"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+      "symbol": "buildCatalogTaskRequest"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/spend/useNodePricePreview.ts",
+      "symbol": "buildCatalogTaskRequest"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/generationLowering/headlessReferences.ts",
+      "symbol": "lowerGenerationIntent"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/customCallIpc.ts",
+      "symbol": "runCustomCallScript"
+    },
+    {
+      "kind": "write",
+      "path": "electron/runtime.ts",
+      "symbol": "runCustomCallTask"
+    },
+    {
+      "kind": "write",
+      "path": "electron/tasks/acceptedTaskResult.ts",
+      "symbol": "runCustomCallScript"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/customCallDispatch.ts",
+      "symbol": "scriptTransportExtras"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/customCallDispatch.ts",
+      "symbol": "runCustomCallScript"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/customCallRunner.ts",
+      "symbol": "referencesViewFromParams"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/taskParams.ts",
+      "symbol": "declaredScriptInputs"
+    }
+  ],
+  "door_reduction": {
+    "before": 74,
+    "after": 85,
+    "why_not": "保留登记、画布、参数和试用的现有入口。删掉发布与派发各自判断通用调用的分叉，改为发布、试用、派发、目录和选项同读一个计划。画布截取前核对连线，主进程在授权前依同一声明核对实际槽位和原样模板。两个入口分别能看到截取前数量与最终参数，缺一不可。 脚本派发、编辑器试跑和旧任务读回都使用同一执行器。只有实际派发经过本次角色核量，预检和地址替换前只展开一次，不改造旧回执。"
+  },
+  "generality_proof": "共享执行计划按验证过的方式取值，不匹配供应商名或固定数量。改成两张上限、没有模板或直接传参都沿用该方式自己的数量，真实映射仍按其请求体核可达性。",
+  "shared_boundaries": [
+    {
+      "path": "electron/shared/capabilityModeManifest.ts",
+      "symbol": "customCallPlan",
+      "responsibility": "将先验身份、专用脚本、通用脚本和旧式最小任务归到同一个计划。"
+    },
+    {
+      "path": "electron/shared/capabilityModeManifest.ts",
+      "symbol": "declaredReferenceArrays",
+      "responsibility": "按已有素材分类找到已校验方式的数组槽，保留数量且不混入首尾帧。"
+    },
+    {
+      "path": "electron/catalog/taskParams.ts",
+      "symbol": "applyHeadlessParamDefaults",
+      "responsibility": "实际脚本接手时按方式核量，不再按旧模板做参考降级。"
+    },
+    {
+      "path": "electron/catalog/taskParams.ts",
+      "symbol": "declaredScriptInputs",
+      "responsibility": "先把同一角色的不同写法核对成唯一列表，再依同一份声明生成参数和输入数量。"
+    },
+    {
+      "path": "electron/catalog/customCallContract.ts",
+      "symbol": "originalTemplateSlots",
+      "responsibility": "只从编辑器原样模板定义得知它会读取哪些素材，不改模板内容和对外字段。"
+    },
+    {
+      "path": "electron/shared/generationLowering/headlessReferences.ts",
+      "symbol": "lowerDeclaredHeadlessReferences",
+      "responsibility": "在现有放置主人内将逐槽素材交给声明编译器，调用侧只合并已验证的结果。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/controls/archetypeMeta.ts",
+      "symbol": "uploadPlacementForMode",
+      "responsibility": "保留已连线的首尾帧和源视频占位，按现有落格结果分配上传图。"
+    },
+    {
+      "path": "electron/catalog/customCallRunner.ts",
+      "symbol": "referencesViewFromParams",
+      "responsibility": "手填脚本按核准的素材角色生成便捷视图，历史回执缺少角色分组时保留旧参数读法。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/shared/modelPublication.ts",
+      "entry_point": "derivePublishedExecution",
+      "disposition": "enforced",
+      "evidence": "只发布执行计划和现有映射能证明的任务，并保留卡片的发布限制。"
+    },
+    {
+      "path": "electron/catalog/customCallMode.ts",
+      "entry_point": "resolveCustomCallExecution",
+      "disposition": "enforced",
+      "evidence": "拒绝身份和任务不匹配的方式，按计划读取精确方式的脚本。"
+    },
+    {
+      "path": "electron/catalog/modelCatalogListing.ts",
+      "entry_point": "deriveModelListing",
+      "disposition": "enforced",
+      "evidence": "按已接手的方式汇总参考种类，保留同一传输上未由脚本接手的模板。"
+    },
+    {
+      "path": "src/config/modelOptionMappers.ts",
+      "entry_point": "toCatalogModelOptions",
+      "disposition": "enforced",
+      "evidence": "只把执行计划中的方式号放进选项。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/NodeParameterControls.tsx",
+      "entry_point": "NodeParameterControls",
+      "disposition": "enforced",
+      "evidence": "对脚本已接手的手填方式不再读旧模板的槽可达性。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+      "entry_point": "buildCatalogTaskRequest",
+      "disposition": "enforced",
+      "evidence": "在画布按槽截取前验量，保留已安排给首尾帧和用户先放一边的图。 已占用首帧或首尾帧后新增的两张图同时进入标准数组和档案数组，提示词按数组顺序编号。"
+    },
+    {
+      "path": "electron/runtime.ts",
+      "entry_point": "runTask",
+      "disposition": "enforced",
+      "evidence": "选路一次，将默认方式和真实路线同时交给两个发送前检查点。"
+    },
+    {
+      "path": "electron/catalog/taskParamsGuard.ts",
+      "entry_point": "imageEditGuardRefusal",
+      "disposition": "enforced",
+      "evidence": "脚本已核实手填方式的最小值才不按传输名要求额外图片。其他真实模板照常检查。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/runner/generationReferenceResolver.ts",
+      "entry_point": "resolveGenerationReferences",
+      "disposition": "enforced",
+      "evidence": "用原有落格结果划分首尾帧、源视频和数组，不删除数组里尚未拒发的超量输入。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/controls/archetypeMeta.ts",
+      "entry_point": "sentValueForSingleSlot",
+      "disposition": "enforced",
+      "evidence": "单槽读取画布的独立源视频，未声明两种角色时保留旧规则。"
+    },
+    {
+      "path": "electron/capabilityCore/modelOnboarding/tryModel.ts",
+      "entry_point": "tryModel",
+      "disposition": "enforced",
+      "evidence": "没有映射时只认已登记的匹配脚本。不调整授权、价格、既有回执和保存项目限制。"
+    },
+    {
+      "path": "electron/shared/generationLowering/headlessReferences.ts",
+      "entry_point": "lowerDeclaredHeadlessReferences",
+      "disposition": "enforced",
+      "evidence": "已有的无画布入口按用户声明的绑定顺序、角色及原始上限投影。旧的无声明模板分支不变。"
+    },
+    {
+      "path": "electron/catalog/customCallDispatch.ts",
+      "entry_point": "runCustomCallTask",
+      "disposition": "enforced",
+      "evidence": "预检和地址替换使用受控的角色分组副本，授权检查仍使用原请求。本机回环核对上传一次且首帧已替换。"
+    },
+    {
+      "path": "electron/catalog/customCallRunner.ts",
+      "entry_point": "runCustomCallScript",
+      "disposition": "enforced",
+      "evidence": "从核准分组生成 references 并从交给脚本的参数中移除内部字段。数组首帧、标量视频、扁平混合和自定义角色在真实回环逐项核对。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "每增加一个手填方式或从旧模板切换到脚本都可能再次出现，且无画布直调不会经历画布校验。",
+    "same_class_scan": [
+      "检索 resolveCapabilityModeEvidence、defaultCustomCallTaskKind、derivePublishedExecution、resolveCustomCallExecution 核对发布与发送的不同判断。",
+      "检索 sendRouteFor、applyHeadlessParamDefaults、imageEditGuardRefusal、useChannelCreateBodies、referenceSupportForModel 核对两端投影与原模板检查。",
+      "复核 resolveReferencePlacement、sentValueForSingleSlot、referencesViewFromParams、CUSTOM_CALL_TEMPLATES、tryModel。原收包断言没有把同类媒体放进两个不同槽，也没有同时检查脚本读取面和模板实际发送面。",
+      "按首帧连线加两张上传、首尾帧占用加两张上传，以及数组、标量、带角色或扁平合并，核对标准参数、档案、提示词和脚本实际请求。同一角色名跨类别重用、未知角色和缺地址在授权前拒绝。同类多件保留原序。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/shared/capabilityModeManifest.ts",
+    "invariant": "只有同一份执行计划认可的方式能代表手填脚本，消费者不得从旧模板或任务名称猜其输入数量。",
+    "failure_mode": "坏声明没有计划，身份冲突没有脚本。超出上限、缺必需输入或模板确实带不动时都在发送前拒绝。",
+    "exception_policy": "none",
+    "strategy": "取消发布和派发各自的任务特判，二者同读执行计划，画布与主进程复用声明的原上限和原拒发码。",
+    "artifacts": [
+      "electron/shared/capabilityModeManifest.ts",
+      "electron/shared/modelPublication.ts",
+      "electron/catalog/customCallMode.ts",
+      "electron/catalog/taskParams.ts",
+      "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+      "src/workbench/generationCanvas/runner/generationReferenceResolver.ts",
+      "src/workbench/generationCanvas/nodes/controls/archetypeMeta.ts",
+      "electron/catalog/customCallContract.ts",
+      "electron/capabilityCore/modelOnboarding/tryModel.ts",
+      "electron/shared/generationLowering/headlessReferences.ts",
+      "electron/catalog/customCallDispatch.ts",
+      "electron/catalog/customCallRunner.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/runtime.referenceSelection.test.ts",
+    "electron/shared/modelPublication.test.ts",
+    "electron/capabilityCore/modelOnboarding/tryModelAvailability.test.ts",
+    "electron/runtime.referenceLoopback.test.ts",
+    "src/workbench/generationCanvas/runner/catalogTaskActions.test.ts",
+    "electron/runtime.referenceRoles.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/runtime.referenceSelection.test.ts",
+    "electron/shared/modelPublication.test.ts",
+    "electron/capabilityCore/modelOnboarding/tryModelAvailability.test.ts",
+    "electron/runtime.referenceLoopback.test.ts",
+    "src/workbench/generationCanvas/runner/catalogTaskActions.test.ts",
+    "electron/runtime.referenceRoles.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/shared/modelPublication.ts",
+      "electron/catalog/customCallMode.ts",
+      "electron/catalog/taskParams.ts",
+      "src/workbench/generationCanvas/nodes/controls/archetypeMeta.ts",
+      "electron/capabilityCore/modelOnboarding/tryModel.ts"
+    ],
+    "rationale": "删除通用脚本在发布和执行处各自判断任务的实现。未声明旧模型的默认任务仍由执行计划保留。 移除手填脚本按数组最大长度核量、源格无条件取首个参考视频及试用只认映射的判断。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "全部变化限现有项目里的声明、脚本和参考投影，未新增或变更依赖。",
+    "exit_criteria": []
+  },
+  "migration": "读取已有目录中的方式和调用内容，不改保存格式、不重写用户数据，旧模板和旧脚本继续沿原规则使用。",
+  "residual_risks": [
+    "本机回环只验证原样模板和指定测试脚本的实际请求。不能保证任意第三方脚本会使用全部素材。",
+    "未接真实服务、未付费，也未在此任务中打开真实窗口。",
+    "目录与助手的模型说明仍可能按声明列出原样模板无法接收的素材。实际发送仍在授权前拒绝。",
+    "未验证带角色参数的旧任务跨版本重放。助手试用沿用标量参数限制。"
+  ]
+}

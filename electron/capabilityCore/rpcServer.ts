@@ -23,10 +23,13 @@ import { resolveMcpOrigin, verifyToken } from './security'
 import { MCP_CALL_ID_HEADER, MCP_CALL_TOOL_HEADER } from './mcpLoopbackRpcRequest'
 import { MCP_VERIFY_PROBE_NAME } from './mcpHttpEndpoint'
 import { mcpUsageRegistry } from './mcpUsageRegistry'
+import { MCP_PROJECT_SESSION_TOOL } from './mcpProjectSessionTool'
 import { getProductionRunService } from '../productionRun/productionRunRuntime'
 import { handleArtifactPreviewHttpRequest } from '../productionRun/artifactPreviewHttpServer'
 import { setArtifactPreviewHttpOrigin } from '../productionRun/artifactProjection'
 import { startCredentialElicitationServer } from '../integrationCertification/credentialElicitationServer'
+import { resolvedWorkspaceProjectName } from '../workspace/workspaceRepository'
+import { getSettingsRoot } from '../runtimePaths'
 import { dispatchAndEnrich } from './mcpResultEnrichLive'
 import { rpcErrorWirePayload } from './mcpRpcError'
 import type { ApprovalReceiptAuthority } from './approvalReceipt'
@@ -87,6 +90,8 @@ export type RpcServerOptions = {
   verifyClientGenerationGateInMain?: (input: { challengeToken: string; authenticatedClient: string; answer?: { action?: unknown; confirm?: unknown } }) => Promise<unknown>
   generationContext?: (params: Record<string, unknown>) => unknown | Promise<unknown>
   generationPlanning?: import('./dispatcher').DispatchContext['generationPlanning']
+  /** 缺席 = 没有生成装配：点名了模型或设置的建节点请求当场拒。 */
+  admitCanvasNodes?: import('./dispatcher').DispatchContext['admitCanvasNodes']
   projectRevisionResolver?: (projectId: string) => number | undefined
   /** B4 main-only executor. When absent canvas.read is denied, never routed to legacy dispatch. */
   canvasReadExecutionRuntime?: CanvasReadExecutionRuntime
@@ -99,8 +104,11 @@ export type RpcServerOptions = {
 export type RpcServerHandle = { port: number; close: () => Promise<void> }
 
 type RpcAppEnv = {
-  Bindings: { signal: AbortSignal; onResponseClose: (listener: () => void) => void }
-  Variables: { bearer: string }
+  Bindings: {
+    signal: AbortSignal
+    bearer: string
+    recordCall: (client: string | null, tool: string, callId: string, method: string) => ((result: unknown) => void) | undefined
+  }
 }
 
 type RpcRequestBody = { method?: unknown; params?: unknown; planConfirmed?: unknown; documentConfirmed?: unknown }
@@ -121,8 +129,32 @@ const EDITING_SCOPE_BY_METHOD = {
   'document.write': 'document:write', 'asset.read': 'asset:read',
 } as const
 
-function extractBearerToken(authorization: string | undefined): string {
-  const match = /^Bearer\s+(.+)$/i.exec(authorization ?? '')
+/** 仅从主进程刚签发的会话结果取身份。请求参数、工具标签和助手自报的名称都不是项目凭据。 */
+function sessionProjectName(result: unknown): string | null {
+  if (!result || typeof result !== 'object') return null
+  const { projectId, immutableProjectUuid, projectGeneration } = result as Partial<ProjectBinding>
+  if (typeof projectId !== 'string' || typeof immutableProjectUuid !== 'string' || typeof projectGeneration !== 'number') return null
+  return resolvedWorkspaceProjectName({ projectId, immutableProjectUuid, projectGeneration }, { settingsRoot: getSettingsRoot() })
+}
+
+/** close 包括失败和取消。只有真正开会话的成功响应送出后，才单独记一次项目会话。 */
+function recordMcpToolCall(res: http.ServerResponse, client: string | null, tool: string, callId: string, method: string) {
+  if (!client || !CALL_LABEL.test(tool) || !CALL_LABEL.test(callId)) return
+  const usage = mcpUsageRegistry()
+  res.once('close', usage.callStarted(client, { tool, id: callId }))
+  if (method !== MCP_PROJECT_SESSION_TOOL.method) return
+  const opened = usage.sessionOpening(client)
+  return (result: unknown) => {
+    const name = sessionProjectName(result)
+    res.once('finish', () => {
+      if (res.statusCode === 200) opened(name)
+    })
+  }
+}
+
+function bearerToken(req: http.IncomingMessage): string {
+  const header = req.headers.authorization || ''
+  const match = /^Bearer\s+(.+)$/i.exec(Array.isArray(header) ? header[0] : header)
   return match ? match[1].trim() : ''
 }
 
@@ -295,7 +327,6 @@ function createRpcApp(
     return requestRenderer(rendererOp, rendererPayload, 30_000)
   }
 
-  app.notFound((c) => c.json({ ok: false, error: '仅支持 POST /rpc' }, 404))
   app.onError((error, c) => {
     const { status, payload } = rpcErrorStatusAndPayload(error)
     return c.json({ ok: false, error: payload }, status as ContentfulStatusCode)
@@ -303,19 +334,12 @@ function createRpcApp(
 
   app.post(
     '/rpc',
-    async (c, next) => {
-      if (new URL(c.req.url).search) throw new RpcError('仅支持 POST /rpc', 404)
-      const token = extractBearerToken(c.req.header('authorization'))
-      if (!verifyToken(token)) throw new RpcError('鉴权失败：token 无效', 401)
-      c.set('bearer', token)
-      await next()
-    },
     bodyLimit({
       maxSize: MAX_RPC_BODY_BYTES,
       onError: () => { throw new RpcError('请求体过大', 413, { code: 'capability_input_invalid' }) },
     }),
     async (c) => {
-      const { signal, onResponseClose } = c.env
+      const { signal, bearer, recordCall } = c.env
       const raw = await c.req.text()
       throwIfRequestAborted(signal)
       const parsed = parseRpcBody(raw)
@@ -332,11 +356,8 @@ function createRpcApp(
       }
 
       options.onRpcActivity?.()
-      const callTool = c.req.header(MCP_CALL_TOOL_HEADER) ?? ''
-      const callId = c.req.header(MCP_CALL_ID_HEADER) ?? ''
-      if (identity.verifiedClient && CALL_LABEL.test(callTool) && CALL_LABEL.test(callId)) {
-        onResponseClose(mcpUsageRegistry().callStarted(identity.verifiedClient, { tool: callTool, id: callId }))
-      }
+      // 只记身份已验证的客户端；工具名与调用号是传输随请求头带来的记账标签，不参与授权。
+      const onSessionOpen = recordCall(identity.verifiedClient, c.req.header(MCP_CALL_TOOL_HEADER) ?? '', c.req.header(MCP_CALL_ID_HEADER) ?? '', method)
 
       const isCanvasRead = isCanvasReadTransportMethod(method)
       // Renderer-owned canvas.write operations share one list: CANVAS_WRITE_LIVE_RENDERER_OPERATIONS.
@@ -348,12 +369,12 @@ function createRpcApp(
 
       const controlResult = await tryHandleControlMethod(method, params, identity.verifiedClient, signal)
       if (controlResult !== NOT_HANDLED) return c.json({ ok: true, result: controlResult })
-      if (isCanvasRead) return c.json({ ok: true, result: await executeCanvasRead(method, params, c.get('bearer'), identity, signal) })
+      if (isCanvasRead) return c.json({ ok: true, result: await executeCanvasRead(method, params, bearer, identity, signal) })
       if (isEditing || isLiveRendererCanvasWrite) {
         return c.json({ ok: true, result: await executeEditingMethod(method, params, parsed, isLiveRendererCanvasWrite, identity, signal) })
       }
 
-      // 付费放行**只有一个 owner**：主进程收据门；dispatch + 生成结果富化收口在 dispatchAndEnrich（0a）。
+      // 付费放行**只有一个 owner**：主进程收据门（2026-09-11 删掉调用方自报的 spendConfirmed，因任何能读 token 的本地进程都能借此静默花钱）；dispatch + 生成结果富化收口在 dispatchAndEnrich（0a）。
       throwIfRequestAborted(signal)
       const result = await dispatchAndEnrich(method, params, {
         signal,
@@ -366,6 +387,7 @@ function createRpcApp(
         ...(identity.hasMcpTransportClaims ? { mcpCaller: true } : {}),
         generationContext: options.generationContext,
         generationPlanning: options.generationPlanning,
+        admitCanvasNodes: options.admitCanvasNodes ?? null,
         projectRevisionResolver: options.projectRevisionResolver,
         openCredentialsInNomi: options.openCredentialsInNomi,
         ...(options.projectSessionAuthority && identity.projectSessionConnection
@@ -378,9 +400,10 @@ function createRpcApp(
         markPolicyDecisionFailed: options.markPolicyDecisionFailed,
         requestGenerationGate: options.requestGenerationGate,
         authorizeGeneration: options.authorizeGeneration,
-        // 画布方案已在聊天里确认（协议层 elicitation-first）→ addNodes 预批准方案门、渲染层不再弹卡（免双问）。
+        // 画布方案已在聊天里确认（协议层 elicitation-first）→ addNodes 预批准方案门、渲染层不再弹卡（免双问）；planConfirmed 敢信是因为加节点免费可撤且客户端拿不到它本来没有的权限。
         ...(parsed.planConfirmed === true ? { planConfirmed: true } : {}),
       })
+      onSessionOpen?.(result)
       return c.json({ ok: true, result })
     },
   )
@@ -411,16 +434,18 @@ export function startRpcServer(options: RpcServerOptions): Promise<RpcServerHand
       res.once('close', abortOnClosedReply)
       try {
         if (await handleArtifactPreviewHttpRequest(req, res, productionRuns)) return
+        // 先验路径与钥匙，再读请求体（避免未鉴权本地进程在鉴权前灌入 8MB 正文；app 内不再重复校验）。
+        if (req.method !== 'POST' || req.url !== '/rpc') throw new RpcError('仅支持 POST /rpc', 404)
+        const token = bearerToken(req)
+        if (!verifyToken(token)) throw new RpcError('鉴权失败：token 无效', 401)
         const webRequest = await toWebRequest(req, undefined, {
           signal: requestController.signal,
           maxRequestBodySize: MAX_RPC_BODY_BYTES,
         })
         const response = await app.fetch(webRequest, {
           signal: requestController.signal,
-          onResponseClose: (listener) => {
-            if (res.closed || res.destroyed) listener()
-            else res.once('close', listener)
-          },
+          bearer: token,
+          recordCall: (client, tool, callId, method) => recordMcpToolCall(res, client, tool, callId, method),
         })
         await writeWebResponse(res, response)
       } catch (error) {

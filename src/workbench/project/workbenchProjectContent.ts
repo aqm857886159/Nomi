@@ -57,14 +57,20 @@ export const PROJECT_SESSION_FIELD_ROLES: Readonly<Record<string, Readonly<Recor
     timelineHistory: 'session-undo', detachedTimelineClips: 'session-undo', timelineClipboard: 'session-undo',
     workspaceMode: UI_STATE, activeCategoryId: UI_STATE, canvasFitNonce: UI_STATE, canvasFitCategoryId: UI_STATE,
     creationAiModeId: UI_STATE, storyboardPlannerLauncher: { none: '视图发布的回调函数，不是数据' },
-    activeStoryboardId: UI_STATE, storyboardRowFocus: UI_STATE, projectAgentDraftRevision: UI_STATE, projectAgentAdmissionId: UI_STATE,
+    activeStoryboardId: UI_STATE, storyboardRowFocus: UI_STATE, storyboardFollow: UI_STATE, projectAgentDraftRevision: UI_STATE, projectAgentAdmissionId: UI_STATE,
     projectAgentApprovalPolicy: UI_STATE, projectAgentDockCollapsed: UI_STATE, timelinePlaying: UI_STATE,
+    timelineVersionsOpen: { none: '正在看的那一版是从盘上的历史版本读出来的，它用着的文件已经记在 useTimelineVersionStore.files' },
     selectedTimelineClipIds: UI_STATE, timelineSnapGuide: UI_STATE, timelineSplitMode: UI_STATE,
-    editingPanelHistory: { none: '面板尺寸 / 显隐的撤销，不装文件' }, editingSourceOpenedNow: UI_STATE, previewAssetKinds: UI_STATE,
+    editingPanelHistory: { none: '面板尺寸 / 显隐的撤销，不装文件' }, editingSourceOpenedNow: UI_STATE, editingLegacyCustom: UI_STATE, previewAssetKinds: UI_STATE,
   },
   sessionFrameStore: {
     value: { none: 'temporal 的 present 是同步用的镜像。可恢复的引用只来自 workbench 的 timeline 和 timelineHistory.entries；旅行前以当前内容覆盖镜像。' },
     metadata: { none: 'Agent 回执授权身份与 revision，不装素材地址' },
+  },
+  useTimelineVersionStore: {
+    files: 'pending',
+    refused: UI_STATE,
+    rows: { none: '历史版本列表上的那几行字；每一版用着哪些文件单独在 files 里' },
   },
   'useGenerationCanvasStore': {
     nodes: 'content', edges: 'content', groups: 'content', unreadCanvasContent: 'content',
@@ -74,9 +80,12 @@ export const PROJECT_SESSION_FIELD_ROLES: Readonly<Record<string, Readonly<Recor
     pendingConnectionSourceSide: UI_STATE, pendingConnectionSourceKind: UI_STATE, canUndo: UI_STATE, canRedo: UI_STATE, hasClipboard: UI_STATE,
     generationAiCollapsed: UI_STATE,
   },
-  'useAgentFormViewStore': { machineBySurface: UI_STATE },
+  'useAgentFormViewStore': { machineBySurface: UI_STATE, canvasFollows: UI_STATE },
   'useNodePromptFocusStore': { request: UI_STATE },
-  'useWhiteboardSession': { nodeId: UI_STATE },
+  'useWhiteboardSession': {
+    nodeId: UI_STATE,
+    cancelBaseline: { none: '画板会话打开前快照，仅用于 Esc 取消回退，引用来自节点本身或当前编辑草稿，关板与切项目时清空' },
+  },
   'useShotVerifyStore': {
     status: UI_STATE, deviations: { none: '审片偏差说明（文字 + 节点 id），不是素材引用' },
     unverified: { none: '审片未校验说明（原因码 + 节点 id），不是素材引用' }, budget: UI_STATE,
@@ -90,7 +99,7 @@ export const PROJECT_SESSION_FIELD_ROLES: Readonly<Record<string, Readonly<Recor
   'useBatchPlanPreviewStore': { plan: { none: '批量生成预览：引用来自节点本身（已在 content 里）' }, running: UI_STATE },
   'useNodeLivePreviewStore': { byNode: { none: '生成中的实时预览帧，不是项目文件' } },
   'useSavedLinks': { local: { none: '网页链接存成了哪份本机文件（地址、小图、时长）。画布节点存过的也在里面，整张算在用，没人用的素材就删不掉了；时间轴正在放哪几份，由 `projectLivenessContent.ts` 单独算' } },
-  'useResidentActivityStore': { dotClassName: UI_STATE, label: UI_STATE, dockStatus: UI_STATE, dockFaceStatus: UI_STATE, dockPendingCount: UI_STATE, dockUnreadCount: UI_STATE },
+  'useResidentActivityStore': { dotClassName: UI_STATE, label: UI_STATE, talking: UI_STATE, dockStatus: UI_STATE, dockFaceStatus: UI_STATE, dockPendingCount: UI_STATE, dockUnreadCount: UI_STATE },
   'useResidentComposerFocusStore': { request: UI_STATE },
   'useProductionRunStore': {
     projectId: UI_STATE, run: { none: '制作运行台账的只读镜像：记的是过去发生过什么（主进程台账同理）' }, cursor: UI_STATE,
@@ -100,4 +109,13 @@ export const PROJECT_SESSION_FIELD_ROLES: Readonly<Record<string, Readonly<Recor
   'useNodePointerStore': { locatedNodeId: UI_STATE, returnTo: UI_STATE },
   'useGenerationViewStore': { view: UI_STATE, reveal: UI_STATE, inspectorKey: UI_STATE },
   'useGenerationPageLayerTenants': { open: UI_STATE },
+  'useRegionEditSession': {
+    open: UI_STATE,
+    drafts: { none: '区域改图会话草稿（框坐标、一句话与参数覆盖），源图来自节点主结果本身（已在 content 里）' },
+    peekNodeId: UI_STATE,
+    sizes: { none: '按源图地址缓存的真实像素宽高，源图来自节点主结果本身（已在 content 里）' },
+  },
+  'useRegionEditAsks': {
+    asks: { none: '助手发起的区域改图待确认项：只存节点 id、draftKey、模型目录与回调，源图在节点本身（已在 content 里）' },
+  },
 }

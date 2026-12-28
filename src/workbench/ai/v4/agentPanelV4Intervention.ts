@@ -29,6 +29,7 @@ import type { InterventionData, PlanRow, V4InterventionKind } from './agentPanel
 import { useTranslation } from 'react-i18next'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import { selectCanvasNodeById } from '../../generationCanvas/store/canvasNodeGenerationIndex'
+import { resolveCanvasNodeReference } from '../../generationCanvas/agent/clientIdRegistry'
 import { formatStoryboardShotLabel, storyboardLabelSource } from '../../generation/list/storyboardLabels'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { resolveStoryboardShotLabel } from '../../../../electron/shared/canvas/storyboardShotLabel'
@@ -323,7 +324,10 @@ export function useDeleteTargetSummary(toolName: string | undefined, args: unkno
     if (!toolName || !isCanvasDeleteToolName(toolName, args)) return undefined
     const ids = (args as { nodeIds?: unknown } | null)?.nodeIds
     if (!Array.isArray(ids) || !ids.length) return undefined
-    const nodes = ids.slice(0, NAMED).map((id) => selectCanvasNodeById(state, String(id)))
+    const nodes = ids.slice(0, NAMED).map((id) => {
+      const resolved = resolveCanvasNodeReference(String(id), state.nodes)
+      return resolved.kind === 'resolved' ? selectCanvasNodeById(state, resolved.nodeId) : undefined
+    })
     // 画布上读不到（项目还没载完、id 不存在）时退回原来的个数句，不编名字。
     if (nodes.some((node) => !node)) return undefined
     const names = nodes.map((node) => {

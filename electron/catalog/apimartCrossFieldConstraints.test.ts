@@ -4,7 +4,10 @@
  * 用例原样迁过来，走的是两个发送口共用的那一步；H3 只剩「首尾帧和参考素材不能同时出现」还在它自己的变换里。
  */
 import { describe, expect, it } from 'vitest';
+import { APIMART_IMAGE_MODELS } from './apimartImages';
 import { APIMART_VIDEO_MODELS } from './apimartVideos';
+import { EVERY_VARIANT, resolveModelArchetype } from '../shared/modelArchetypes';
+import { constrainParameterControls, normalizeConditionalParameters } from '../shared/videoCapabilities/crossFieldConstraints';
 import { applyHeadlessParamDefaults } from './taskParams';
 import { validateMinimaxH3Body } from './apimartMinimaxH3';
 import { desktopT } from '../desktopStrings';
@@ -51,5 +54,40 @@ describe('APIMart request contract（发送前通用一步）', () => {
   });
   it('MiniMax H3 变换只剩一条：首尾帧和参考素材不能同时出现', () => {
     expect(() => validateMinimaxH3Body({ first_frame_image: 'f', image_urls: ['i'] })).toThrow(desktopT('minimaxH3.mixedReferences'));
+  });
+});
+
+describe('Nano Banana 2 on APIMart', () => {
+  const modelKey = 'gemini-3.1-flash-image-preview';
+  const model = APIMART_IMAGE_MODELS.find(row => row.modelKey === modelKey)!;
+  const profile = (vendorKey: string, modelAlias?: string) =>
+    resolveModelArchetype({ vendorKey, modelKey, modelAlias }, { variant: EVERY_VARIANT })!;
+  it.each(['t2i', 'edit'])('keeps the Ext 1K condition local to the active row (%s)', modeId => {
+    const params = (vendor: string, alias?: string) => profile(vendor, alias).modes.find(mode => mode.id === modeId)!.params;
+    const selected = { size: '4:1', resolution: '2K' };
+    const options = (vendor: string, key: string, alias?: string) =>
+      constrainParameterControls(params(vendor, alias), selected).find(control => control.key === key)!.options.map(option => option.value);
+    expect(options('apimart', 'resolution', modelKey + '-official')).toContain('2K');
+    expect(options('apimart', 'resolution')).toEqual(['1K']);
+    expect(options('apimart', 'size')).not.toContain('4:1');
+    expect(options('apimart', 'resolution', 'nano-banana-2-ext')).toEqual(['1K']);
+    expect(options('apimart', 'size', modelKey + '-official')).toContain('4:1');
+    expect(options('kie', 'aspect_ratio')).toContain('4:1');
+    expect(normalizeConditionalParameters(params('apimart'), selected)).toBe(selected);
+    const edit = modeId === 'edit';
+    const taskKind = edit ? 'image_edit' : 'text_to_image';
+    const op = model.mappings.find(mapping => mapping.taskKind === taskKind)!.create;
+    const send = (size: string, resolution: string) => applyHeadlessParamDefaults(
+      { size, resolution, ...(edit ? { image_urls: ['https://example.com/flower.png'] } : {}) },
+      { vendorKey: 'apimart', modelKey, modelMeta: { archetypeId: model.archetypeId }, taskKind, modeId },
+      op.defaultParams, op.body,
+    );
+    for (const size of ['1:4', '4:1', '1:8', '8:1']) {
+      expect(send(size, '1K')).toMatchObject({ size, resolution: '1K' });
+      for (const resolution of ['2K', '4K']) {
+        expect(() => send(size, resolution)).toThrow(desktopT('modelConstraints.parameterCombination', { parameter: 'size' }));
+      }
+    }
+    expect(send('16:9', '4K')).toMatchObject({ size: '16:9', resolution: '4K' });
   });
 });

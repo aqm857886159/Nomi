@@ -8,6 +8,10 @@ vi.mock('../ipcSenderGuard', () => ({
   assertTrustedFireAndForget: (event: { sender?: unknown }) => mainWindows.has(event.sender),
 }))
 
+import { inputIssuesRefusal } from '../shared/agentLane/toolInputIssues'
+import { settleCapabilityApply } from '../shared/capabilityApplyReply'
+import { rpcErrorFromPayload, rpcErrorWirePayload } from './mcpRpcError'
+import { buildToolErrorOutcome } from './mcpToolErrorResults'
 import {
   CAPABILITY_APPLY_READY_CHANNEL,
   CAPABILITY_APPLY_REPLY_CHANNEL,
@@ -309,6 +313,19 @@ describe('renderer readiness', () => {
     }
     expect(await answer({ error: 'not here', projectNotOpen: true })).toBeInstanceOf(ProjectNotOpenInWindowError)
     expect(await answer({ error: 'not here' })).not.toBeInstanceOf(ProjectNotOpenInWindowError)
+    // 目标（创作者视角）：外部助手把一镜的方式、参数写错，它读到的就是哪一格、能选哪几个，不是一句「参数不合法」。
+    const reply = await settleCapabilityApply(() => {
+      throw inputIssuesRefusal([
+        { path: 'shots.1.modeId', kind: 'not_allowed', allowed: ['t2v', 'omni'] },
+        { path: 'shots.1.params.cfg_scale', kind: 'unknown_field', allowed: ['resolution', 'duration'] },
+        { path: 'shots.1.params.duration', kind: 'out_of_range', min: 4, max: 15 },
+      ])
+    })
+    const received = rpcErrorFromPayload({ error: rpcErrorWirePayload(await answer(structuredClone(reply))) }, 500)
+    for (const locale of ['zh-CN', 'en'] as const) {
+      const { text } = buildToolErrorOutcome('nomi_canvas_edit', received, locale)
+      expect(text).toMatch(/shots\.1\.modeId.*t2v, omni[^]*shots\.1\.params\.cfg_scale.*resolution, duration[^]*shots\.1\.params\.duration.*4–15/)
+    }
     setRendererTarget(null)
   })
 

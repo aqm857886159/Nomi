@@ -16,20 +16,26 @@
 import type { LocalSpeechProgress } from "./localSpeechTranscribe";
 
 type Sink = (progress: LocalSpeechProgress) => void;
+/** `signal` 走同一条路：发起的那边停了，引擎和下载跟着停。 */
+type Listener = { sink: Sink; signal?: AbortSignal };
 
-const sinks = new Map<string, Sink>();
+const sinks = new Map<string, Listener>();
+const listenerOf = (key: string) => sinks.get(String(key || "").trim());
 
-export function registerLocalSpeechProgressSink(key: string, sink: Sink): () => void {
+export function registerLocalSpeechProgressSink(key: string, sink: Sink, signal?: AbortSignal): () => void {
   const id = String(key || "").trim();
   if (!id) return () => undefined;
-  sinks.set(id, sink);
+  const listener = { sink, signal };
+  sinks.set(id, listener);
   return () => {
-    if (sinks.get(id) === sink) sinks.delete(id);
+    if (sinks.get(id) === listener) sinks.delete(id);
   };
 }
 
+export const localSpeechStopSignal = (key: string): AbortSignal | undefined => listenerOf(key)?.signal;
+
 export function emitLocalSpeechProgress(key: string, progress: LocalSpeechProgress): void {
-  const sink = sinks.get(String(key || "").trim());
+  const sink = listenerOf(key)?.sink;
   if (!sink) return;
   try {
     sink(progress);

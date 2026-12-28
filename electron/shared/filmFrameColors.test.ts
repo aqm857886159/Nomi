@@ -6,7 +6,7 @@ import { filmFrame } from './filmFrameColors'
 // Count each paint site, including both FFmpeg bases and the video fade cover.
 // An unused import must not make an otherwise theme-bound renderer pass.
 const sites = [
-  ['src/workbench/preview/TimelinePreview.tsx', 'background text pill stroke'],
+  ['src/workbench/preview/TimelinePreview.tsx', 'background'],
   ['src/workbench/preview/PlayheadNotice.tsx', 'gapHint'],
   ['src/workbench/preview/PreviewVideoStage.tsx', 'background'],
   ['src/workbench/preview/TimelineTransitionLayer.tsx', 'background background background'],
@@ -14,7 +14,7 @@ const sites = [
   ['src/workbench/timeline/TimelineMiniPreview.tsx', 'background'],
   ['src/workbench/timeline/textLayout.ts', 'caption text pill'],
   ['src/workbench/timeline/textOverlayCanvas.ts', 'stroke caption caption'],
-  ['electron/export/ffmpegFiltergraph.ts', 'background background'],
+  ['electron/export/ffmpegFiltergraph.ts', 'background background background background background background background background'],
 ] as const
 
 function checkPaint(source: string, fields: string) {

@@ -36,7 +36,7 @@ export type CatalogPackage = {
   vendors: CatalogPackageVendorBundle[];
 };
 
-export type CatalogImportConflict = Readonly<{
+type CatalogImportConflict = Readonly<{
   kind: "vendor" | "model" | "mapping";
   vendorKey: string;
   modelKey?: string;
@@ -184,13 +184,25 @@ const importBundleSchema = z
   })
   .passthrough();
 
-export const catalogPackageImportSchema = z
+const catalogPackageImportSchema = z
   .object({
     version: z.literal(CATALOG_PACKAGE_VERSION).optional(),
     exportedAt: z.string().optional(),
     vendors: z.array(importBundleSchema).max(2_000).optional(),
   })
   .passthrough();
+
+/** 先校验包信封。只交出已解析的供应商包，失败时沿用导入的零计数结果。 */
+export function parseCatalogPackageVendors(payload: unknown) {
+  // 信封先过公开契约（docs/engineering/formats/desktop-local-v1.schema.json 就是它导出来的）。
+  // 骨架不对 = 整包不写、原因照实说，而不是一路 as 下去在某条 upsert 里抛一句看不懂的话。
+  // 条目内部仍交给既有 apply*Upsert 归一（新旧两种 mapping 形状都收），这里不改写任何一格。
+  const envelope = catalogPackageImportSchema.safeParse(payload);
+  if (envelope.success) return envelope.data.vendors ?? [];
+  return emptyImportResult(
+    envelope.error.issues.slice(0, 8).map((issue) => `${issue.path.join(".") || "package"}: ${issue.message}`),
+  );
+}
 
 /**
  * 导出侧的包构造（2026-09-10 从 catalogStore 移来）。

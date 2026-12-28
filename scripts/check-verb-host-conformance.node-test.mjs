@@ -137,5 +137,5 @@ test('来源棘轮 · 总数不变也不能偷换身份', () => {
   ], runGate)
   assert.equal(outcome.red, true)
   assert.match(outcome.output, /棘轮禁止新增身份：generate/)
-  assert.match(outcome.output, /基线有陈旧身份：list_models/)
+  assert.match(outcome.output, /\[清单有多余行\].*list_models/)
 })

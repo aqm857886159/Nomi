@@ -32,6 +32,7 @@ import { issuesFromToolError, publicToolInputIssues, renderToolInputIssue, safeT
 import { handEditReason, hasCredentialBearingDiagnostic, type CreatorSentence, type LaneToolPublicFailure } from "./laneToolFailureEnvelope";
 import { generationProblemOf, type GenerationProblem } from "../generationProblem";
 import { timelineFailureRecordFrom, type TimelineFailureRecord } from "./timelineFailureRecord";
+import { CanvasAmbiguousReferenceError, CanvasCollidingClientIdError } from "../agentCapabilities/canvasWriteEvidence";
 import { capabilityProjectionSpecFor, isBlockedAction, safeGenerationProblem, sanitizeCapabilityErrorText, toolFailureAdvice, toolField, type CapabilityRecoveryAction, type CapabilityTargetSurface } from "../agentCapabilities/capabilityErrorProjection";
 
 export {
@@ -222,6 +223,14 @@ export function laneFailureOfThrown(
   input: Readonly<{ args?: unknown; schema?: unknown; example?: unknown }> = {},
 ): LaneToolFailureShape {
   if (error instanceof LaneDomainFailure) return safeLaneFailure(error.failure);
+  if (error instanceof CanvasAmbiguousReferenceError || error instanceof CanvasCollidingClientIdError) {
+    return safeLaneFailure({
+      code: "capability_input_invalid",
+      message: error.message,
+      nextAction: error.nextAction,
+      recoveryAction: "retry-turn",
+    });
+  }
   const record = error && typeof error === "object" ? error as Record<string, unknown> : {};
   // Older descriptor ports throw a bare registered code. Never take free text as a reason.
   const code = toolField(record.code ?? record.errorCode ?? record.message);

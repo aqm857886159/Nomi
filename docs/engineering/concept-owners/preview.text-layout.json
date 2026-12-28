@@ -1,0 +1,37 @@
+{
+  "name": "画面里的字怎么排：断在哪、多大、放哪",
+  "subject": "preview.text-layout",
+  "lifecycle": "projection",
+  "authority_kind": "decision",
+  "trust_domain": "renderer",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "src/workbench/timeline/textLayout.ts",
+    "symbol": "layoutTextBlock"
+  },
+  "write_api": [
+    {
+      "path": "src/workbench/timeline/textLayout.ts",
+      "symbol": "layoutTextBlock"
+    }
+  ],
+  "forbidden_derivations": [
+    {
+      "kind": "reference",
+      "symbol": "resolveTextBox",
+      "why": "拿字号和限宽另排一遍，就是第二份画法（预览两行、成片一行）。画面上的字走 drawTextBox，只要范围走 measureTextBlock。"
+    },
+    {
+      "kind": "reference",
+      "symbol": "wrapTextToWidth",
+      "why": "断行只在 layoutTextBlock 里做。"
+    }
+  ],
+  "parity_test": "src/workbench/timeline/textOverlayCanvas.test.ts",
+  "allowed_consumers": [
+    "src/workbench/export/textOverlayPng.ts"
+  ],
+  "since": "2026-12-27",
+  "notes": "预览、样式缩略图、去剪映前看画面和导出成片都用 drawTextBox 画；点击范围和输入框尺寸用 measureTextBlock。走查 tests/ux/one-text-layout.walk.mjs 把预览和成片叠起来比。"
+}
