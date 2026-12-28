@@ -309,7 +309,7 @@ describe('P0-1: main-process single-owner availableModels eliminates 263KB IPC o
       skillWrite: { prepare: vi.fn(), execute: vi.fn(), dispose: vi.fn() },
       generation: () => ({ tryExecute: generationTryExecute, withdrawPresentation: vi.fn(), readPresentationOutcome: vi.fn(), dispose: vi.fn() }),
       receipts: { read: () => null },
-      spendCard: { whenCardCloses: vi.fn() },
+      spendCard: { whenCardCloses: vi.fn() }, areaEdit: { ask: vi.fn(), withdraw: vi.fn() },
       context: () => ({ approvalPolicy: { mode: 'direct' } }),
       availableModels: readLaneAvailableModels,
     }

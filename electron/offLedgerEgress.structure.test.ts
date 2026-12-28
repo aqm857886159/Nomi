@@ -42,7 +42,7 @@ const REGISTRY: Record<string, Entry> = {
   "electron/export/mediaProbe.ts#child-process": CHILD_ASYNC,
   "electron/localSpeech/localSpeechInstall.ts#child-process": CHILD_ASYNC,
   "electron/localSpeech/localSpeechServer.ts#child-process": CHILD_ASYNC,
-  "electron/localSpeech/localSpeechTranscribe.ts#child-process": CHILD_ASYNC,
+  "electron/localSpeech/localSpeechSound.ts#child-process": CHILD_ASYNC,
   "electron/video/depthVideoJob.ts#child-process": CHILD_ASYNC,
   "electron/video/detectShotCuts.ts#child-process": CHILD_ASYNC,
   "electron/video/extractAudioTrack.ts#child-process": CHILD_ASYNC,

@@ -81,7 +81,7 @@ const EDGE_MODE: Partial<Record<keyof typeof SOURCE_KIND, GenerationCanvasEdgeMo
 const EXTENSION = { image: "png", video: "mp4", audio: "mp3" } as const;
 
 /** 上一步各用一个不带参考就发得出去的模型。 */
-const SOURCE_MODEL = { image: "gpt-image-2", video: "doubao-seedance-2.0", audio: "nomi-audio", text: "gpt-6-luna" } as const;
+const SOURCE_MODEL = { image: "gpt-image-2", video: "doubao-seedance-2.0", audio: "seed-audio-1.5", text: "gpt-6-luna" } as const;
 
 type Upstream = { id: string; kind: "image" | "video" | "audio" | "text"; edge: GenerationCanvasEdgeMode };
 

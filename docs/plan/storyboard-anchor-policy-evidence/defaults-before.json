@@ -1609,11 +1609,11 @@
     },
     "video": {}
   },
-  "nomi-audio/kie": {
+  "apimart-whisper/kie": {
     "image": {},
     "video": {}
   },
-  "nomi-audio/apimart": {
+  "apimart-whisper/apimart": {
     "image": {},
     "video": {}
   },

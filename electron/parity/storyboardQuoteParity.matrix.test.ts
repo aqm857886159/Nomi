@@ -47,7 +47,8 @@ vi.mock("../../src/workbench/api/vendorPreferenceApi", () => ({ getVendorPrefere
 
 import { buildWorld } from "../../tests/world";
 import { readLaneAvailableModels } from "../agentLane/laneDesktopAvailableModels";
-import { listModelCatalogModels, listModelCatalogVendors, readCatalog } from "../catalog/catalogStore";
+import { listModelCatalogMappings, listModelCatalogModels, listModelCatalogVendors, readCatalog } from "../catalog/catalogStore";
+import { selectTaskMapping, type ProfileKind } from "../catalog/types";
 import { makeApiKeyRecordFromPlain } from "../catalog/secrets";
 import { quoteFinalRequest } from "../ai/onboarding/vendorPricePreview";
 import { summarizeDraftedShotsForModel } from "../shared/agentLane/draftCanvasLanding";
@@ -89,6 +90,7 @@ const NOW = "2026-12-26T00:00:00.000Z";
 const world = buildWorld({ projects: [], encryptedApiKeys: { [VENDOR]: makeApiKeyRecordFromPlain("test-key", VENDOR, true, NOW, NOW) } });
 const leaveWorld = world.activate();
 const catalogModels = listModelCatalogModels();
+const catalogMappings = listModelCatalogMappings({ vendorKey: VENDOR });
 catalogRows.models = catalogModels;
 catalogRows.vendors = listModelCatalogVendors();
 
@@ -357,7 +359,10 @@ describe("分镜表报价 = 真要发的那一份", () => {
 
   for (const row of rows) {
     for (const mode of row.archetype.modes) {
-      if (!modeTransportFor(mode, row.archetype, VENDOR)) continue;
+      const transport = modeTransportFor(mode, row.archetype, VENDOR);
+      if (!transport) continue;
+      // 与 draftNodeSendParity.test.ts 同口径：用生产 selectTaskMapping 核对目录是否给该模型启用了该方式（如 grok-imagine-2.0-ext 无 image_edit 映射）。
+      if (!selectTaskMapping([...catalogMappings], VENDOR, transport as ProfileKind, row.modelKey, mode.id)) continue;
       const cells = cellsOf(row, mode.id);
       it(`${row.modelKey} · ${mode.id}（${cells.length} 格）`, async () => {
         const wrong: string[] = [];

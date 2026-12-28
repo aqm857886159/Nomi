@@ -3,7 +3,7 @@
 // 「换成谁」必须指向现役同类 curated 行（不许指向空气，也不许指向另一张下架行）。
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { RETIRED_MODELS, retiredModelFor, type RetiredModel, type RetiredModelOfKind } from "../shared/modelRetirement";
+import { RETIRED_MODELS, SCHEDULED_RETIREMENTS, currentModelAddress, retiredModelFor, type RetiredModel, type RetiredModelOfKind } from "../shared/modelRetirement";
 import { applyBuiltinSeeds, builtinCatalogModelKeys } from "./seedBuiltins";
 import { pruneRetiredBuiltins } from "./builtinOwnedFields";
 import type { CatalogState } from "./types";
@@ -122,6 +122,54 @@ describe("2026-12-05 那一批：老装机摘行回放", () => {
     expect(JSON.stringify(first.state.mappings.filter((mp) => mp.id.startsWith("seed-")))).not.toContain("V5_5");
     expect(first.state.mappings.find((mp) => mp.id === "user-kie-suno-custom")).toBeTruthy();
     expect(applyBuiltinSeeds(first.state, NOW).changed).toBe(false);
+  });
+});
+
+describe("自带的配音「声音」（apimart/nomi-audio，上游 2027-01-06 停用）", () => {
+  const row = retiredModelFor("apimart", "nomi-audio")!;
+  /** 0.24.0 自己落盘的目录：里面真有「声音」这一行和它的配音、转写两条路由。 */
+  const oldCatalog = () => JSON.parse(readFileSync(new URL("../../tests/fixtures/old-user-data/builtin-connection/v0.24.0-builtin-plain/model-catalog.json", import.meta.url), "utf8")) as CatalogState;
+  const mine = { id: "user-my-voice", vendorKey: "apimart", taskKind: "text_to_audio", modelKey: "nomi-audio", name: "我自建的", enabled: true, create: { method: "POST", path: "/v1/mine" }, createdAt: NOW, updatedAt: NOW } as CatalogState["mappings"][number];
+
+  it("老装机升级：配音那一行和它的两条路由摘掉，转写单独成一行；用户自建的路由不碰；再开一次不再改", () => {
+    const old = oldCatalog();
+    expect(old.models.some((m) => m.modelKey === "nomi-audio")).toBe(true);
+    const { state } = applyBuiltinSeeds({ ...old, mappings: [...old.mappings, mine] }, NOW);
+    expect(state.models.some((m) => m.vendorKey === "apimart" && m.modelKey === "nomi-audio")).toBe(false);
+    expect(state.mappings.filter((m) => m.modelKey === "nomi-audio" || row.legacyMappingIds!.includes(m.id)).map((m) => m.id)).toEqual(["user-my-voice"]);
+    expect(state.models.find((m) => m.vendorKey === "apimart" && m.modelKey === "whisper-1")).toMatchObject({ kind: "audio", enabled: true });
+    expect(state.mappings.filter((m) => m.vendorKey === "apimart" && m.modelKey === "whisper-1").map((m) => m.taskKind)).toEqual(["transcribe"]);
+    expect(applyBuiltinSeeds(state, NOW).changed).toBe(false);
+  });
+
+  it("搬了家的用法指向现役同类行；没搬家的原样", () => {
+    for (const retired of RETIRED_MODELS) {
+      for (const [modeId, home] of Object.entries(retired.movedModes ?? {})) {
+        const target = fresh.models.find((m) => m.vendorKey === home.vendorKey && m.modelKey === home.modelKey);
+        expect(target?.kind, `${home.modelKey} 是现役行`).toBe(retired.kind);
+        expect(fresh.mappings.some((m) => m.vendorKey === home.vendorKey && m.modelKey === home.modelKey && m.taskKind === modeId), `${home.modelKey} 真有「${modeId}」这条路由`).toBe(true);
+      }
+    }
+    const old = { vendorKey: "apimart", modelKey: "nomi-audio" };
+    expect(currentModelAddress(old, "transcribe")).toEqual({ vendorKey: "apimart", modelKey: "whisper-1" });
+    expect(currentModelAddress(old, "speech"), "配音那种用法不许悄悄换，要创作者点").toBe(old);
+    expect(currentModelAddress(old, undefined)).toBe(old);
+    expect(currentModelAddress({ vendorKey: "openai", modelKey: "nomi-audio" }, "transcribe"), "别家同名行不碰").toEqual({ vendorKey: "openai", modelKey: "nomi-audio" });
+  });
+
+  it("旧的六个音色每个都有去处", () => {
+    expect(Object.keys(row.voiceSuccessors!).sort()).toEqual(["alloy", "echo", "fable", "nova", "onyx", "shimmer"]);
+  });
+
+  it("排了停用日、今天还在用的行：两头都是现役行，到期提醒在停用日之前", () => {
+    const owner = JSON.parse(readFileSync(new URL("../../docs/engineering/concept-owners/catalog.model-retirement.json", import.meta.url), "utf8")) as { exception_deadlines: Array<{ id: string; due: string }> };
+    expect(owner.exception_deadlines.map((entry) => entry.id).sort()).toEqual(SCHEDULED_RETIREMENTS.map((entry) => `${entry.modelKey}-shutdown`).sort());
+    for (const entry of SCHEDULED_RETIREMENTS) {
+      expect(retiredModelFor(entry.vendorKey, entry.modelKey), `${entry.modelKey} 今天还没下架`).toBeUndefined();
+      for (const ref of [entry, entry.successor]) expect(fresh.models.find((m) => m.vendorKey === ref.vendorKey && m.modelKey === ref.modelKey)?.kind).toBe(entry.kind);
+      const { due } = owner.exception_deadlines.find((candidate) => candidate.id === `${entry.modelKey}-shutdown`)!;
+      expect(due < entry.shutdownOn, `${entry.modelKey} 的提醒 ${due} 要早于停用日 ${entry.shutdownOn}`).toBe(true);
+    }
   });
 });
 
