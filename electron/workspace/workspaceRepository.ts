@@ -145,8 +145,9 @@ function findRecentEntry(projectId: string, deps: WorkspaceRepositoryDeps) {
   return entry?.id === projectId ? entry : null;
 }
 
-function readManifestOrMigrateLegacy(rootPath: string, options?: { localizeEmbeddedMedia: boolean }): WorkspaceProjectRecordV2 | null {
-  const manifest = readWorkspaceManifestSnapshot(rootPath) ?? readWorkspaceManifest(rootPath, options);
+function readManifestOrMigrateLegacy(rootPath: string): WorkspaceProjectRecordV2 | null {
+  // 同步查询没有发布授权。已有清单的媒体迁移只走异步打开的登记核验与提交。
+  const manifest = readWorkspaceManifestSnapshot(rootPath) ?? readWorkspaceManifest(rootPath, { localizeEmbeddedMedia: false });
   if (manifest) return manifest;
   if (!hasLegacyProjectFile(rootPath)) return null;
   return migrateLegacyProjectFolder(rootPath);
@@ -294,9 +295,7 @@ export function readWorkspaceProject(
     return null;
   }
   let instance: string | undefined;
-  if (entry.source === "native") {
-    readWorkspaceSyncBaseline(deps.settingsRoot, projectId, entry.rootPath, "registered", value => { instance = value; });
-  }
+  readWorkspaceSyncBaseline(deps.settingsRoot, projectId, entry.rootPath, "registered", value => { instance = value; });
   instance ??= nativeDirectoryInstance(entry.rootPath);
   const manifest = readManifestOrMigrateLegacy(entry.rootPath);
   if (!manifest || manifest.id !== projectId) {
@@ -629,8 +628,7 @@ export function resolveWorkspaceProjectDir(projectId: string, deps: WorkspaceRep
   const known = resolvedProjectDirs.get(key);
   if (known && stamp && known.manifestStamp === stamp) return entry.rootPath;
   projectDirManifestReads += 1;
-  // 目录查询也会由打开后的缓存清理触发，不可趁此改写尚未确认来源的旧稿。
-  const manifest = readManifestOrMigrateLegacy(entry.rootPath, { localizeEmbeddedMedia: false });
+  const manifest = readManifestOrMigrateLegacy(entry.rootPath);
   if (!manifest || manifest.id !== projectId) {
     resolvedProjectDirs.delete(key);
     return null;

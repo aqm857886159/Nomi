@@ -19,6 +19,7 @@ import {
 } from "./workspaceSyncBaseline";
 
 type ProjectLookup = (projectId: string) => unknown | Promise<unknown>;
+type InspectionPurpose = "library" | "registration";
 
 /** 批量检查同时在飞的项目数。每个项目内部还有素材探测（workspaceSync 里另有进程级上限）。 */
 export const SYNC_INSPECT_BATCH_CONCURRENCY = 2;
@@ -31,6 +32,11 @@ function confirmedInspection(inspection: WorkspaceSyncInspection): WorkspaceSync
   return { ...inspection, status: inspection.missingAssetCount ? "missing-assets" : "ready" };
 }
 
+// 项目库的提示可以认本机上次发布。采纳、重新登记和另有冲突副本时不能借它消除外改。
+function canCheckLocalPublication(purpose: InspectionPurpose, adopt: boolean, inspection: WorkspaceSyncInspection) {
+  return purpose === "library" && !adopt && inspection.status === "external-change" && !inspection.syncConflictIds?.length;
+}
+
 /**
  * 查一个项目的同步状态；单个「重新检查」与批量共用这一份（含「首次检查记下基线 / 用户确认时采纳新版本」）。
  */
@@ -39,7 +45,7 @@ async function inspectProjectSync(
   id: string,
   rootPath: string,
   intent: "inspect" | "open" | "adopt",
-  purpose: "library" | "registration" = "registration",
+  purpose: InspectionPurpose = "registration",
   inspect: typeof inspectWorkspaceSync = inspectWorkspaceSync,
   initial?: ReturnType<typeof readWorkspaceSyncBaselineAsync>,
 ): Promise<WorkspaceOpenInspection> {
@@ -83,8 +89,8 @@ async function inspectProjectSync(
     if (latest) {
       if (latest.revision === current.revision && latest.contentHash === current.contentHash) return confirmedInspection(inspection);
       if (registrationChanged(baseline, latest)) return recheck(latest);
-      if (purpose === "library" && !adopt && inspection.status === "external-change"
-        && !inspection.syncConflictIds?.length && await matchesLocalPublication(settingsRoot, id, { from: latest, to: current },
+      if (canCheckLocalPublication(purpose, adopt, inspection)
+        && await matchesLocalPublication(settingsRoot, id, { from: latest, to: current },
           async () => await findRegisteredWorkspaceRootAsync(settingsRoot, id) === rootPath)) {
         return confirmedInspection(inspection);
       }

@@ -2,8 +2,14 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { restoreProjectBackup } from "../tests/world/replicateProject";
 import { createProjectAsync, readProjectAsync } from "./projects/repository";
-import { nativeDirectoryInstance } from "./workspace/workspaceSyncBaseline";
+import { getSettingsRoot } from "./runtimePaths";
+import { withWorkspaceManifestStagedTransaction } from "./workspace/workspaceManifestTransaction";
+import { bindWorkspaceLocation } from "./workspace/workspaceRegistry";
+import { readWorkspaceProject } from "./workspace/workspaceRepository";
+import { inspectWorkspaceSync } from "./workspace/workspaceSync";
+import { nativeDirectoryInstance, readWorkspaceSyncBaseline, writeWorkspaceSyncBaselineAsync } from "./workspace/workspaceSyncBaseline";
 import { fixtureRename } from "./projects/__tests__/fixtureRename";
 import { createProject, deleteProject, listProjects, readProject, resolveProjectRelativePath, saveProject } from "./runtime";
 import { canCreateSymlink } from "./testSupport/canCreateSymlink";
@@ -54,6 +60,13 @@ function makeTempDir(name = "nomi-runtime-workspace-test-"): string {
   return dir;
 }
 
+async function stageExternalPayload(root: string, payload: object) {
+  await withWorkspaceManifestStagedTransaction(root, tx => {
+    const original = tx.readJson(tx.manifestPath) as object;
+    tx.replaceJson(tx.manifestPath, { ...original, payload });
+  });
+}
+
 describe("runtime workspace project APIs", () => {
   it("createProject accepts rootPath and writes .nomi/project.json", async () => {
     const workspaceRoot = makeTempDir();
@@ -88,7 +101,31 @@ describe("runtime workspace project APIs", () => {
     expect(readProject(created.id)).toEqual(created);
   });
 
-  it("localizes embedded data media URLs before parsing a workspace manifest", () => {
+  it.each(["folder", "native"])("rejects a same-id %s replacement before a synchronous read can rewrite its media", async kind => {
+    const selected = kind === "folder" ? { rootPath: path.join(makeTempDir(), "film") } : {};
+    const created = createProject({ ...selected, name: "Original", payload: {} });
+    const root = "lastKnownRootPath" in created ? String(created.lastKnownRootPath) : "";
+    expect(path.isAbsolute(root)).toBe(true);
+    const instance = created.nativeDirectoryInstance;
+    expect(instance).toBeTruthy();
+    const file = workspaceProjectFile(root);
+    await stageExternalPayload(root, { image: "data:image/png;base64,aGVsbG8=" });
+    const before = fs.readFileSync(file);
+    const parked = root + "-original";
+    fs.renameSync(root, parked);
+    restoreProjectBackup(parked, root);
+    expect(nativeDirectoryInstance(root)).not.toBe(instance);
+    expect(fs.readFileSync(file)).toEqual(before);
+    expect.soft(() => readProject(created.id)).toThrow("Workspace folder changed");
+    expect.soft(fs.readFileSync(file).equals(before)).toBe(true);
+    expect.soft(fs.existsSync(path.join(root, "assets"))).toBe(false);
+    fs.renameSync(root, root + "-copy");
+    fs.renameSync(parked, root);
+    expect(readProject(created.id)).toMatchObject({ id: created.id, nativeDirectoryInstance: instance });
+    expect(fs.readFileSync(file)).toEqual(before);
+  });
+
+  it("leaves external embedded media intact until an accepted project opens for migration", async () => {
     const workspaceRoot = makeTempDir();
     const created = createProject({ rootPath: workspaceRoot, name: "Slim Embedded", payload: {} });
     const manifestPath = workspaceProjectFile(workspaceRoot);
@@ -114,9 +151,31 @@ describe("runtime workspace project APIs", () => {
         },
       },
     };
-    fs.writeFileSync(manifestPath, JSON.stringify(bloated), "utf8");
+    await stageExternalPayload(workspaceRoot, bloated.payload);
+    const external = fs.readFileSync(manifestPath);
+    expect(readProject(created.id)?.payload).toEqual(bloated.payload);
+    expect(fs.readFileSync(manifestPath)).toEqual(external);
+    // 另一份本机项目库只知道路径，尚无同步登记。查内容也不代表可以改写。
+    const fresh = { settingsRoot: makeTempDir(), defaultProjectsRoot: makeTempDir() };
+    bindWorkspaceLocation(fresh.settingsRoot, {
+      id: created.id, name: created.name, rootPath: workspaceRoot, origin: { source: "folder" },
+    });
+    expect(readWorkspaceSyncBaseline(fresh.settingsRoot, created.id, workspaceRoot)).toBeNull();
+    expect(readWorkspaceProject(created.id, fresh)?.payload).toEqual(bloated.payload);
+    expect(fs.readFileSync(manifestPath)).toEqual(external);
 
-    const read = readProject(created.id) as typeof bloated;
+    const settings = getSettingsRoot();
+    const prior = readWorkspaceSyncBaseline(settings, created.id, workspaceRoot);
+    if (!prior) throw new Error("Missing initial registration");
+    const inspection = await inspectWorkspaceSync(workspaceRoot, created.id, prior);
+    expect(inspection.status).toBe("external-change");
+    const { observedRevision, contentHash } = inspection;
+    if (observedRevision === null || !contentHash) throw new Error("Missing manifest");
+    expect(await writeWorkspaceSyncBaselineAsync(settings, created.id, {
+      rootPath: workspaceRoot, revision: observedRevision, contentHash,
+    }, { inspected: prior })).toBe(true);
+
+    const read = await readProjectAsync(created.id) as typeof bloated;
     const rawAfterRead = fs.readFileSync(manifestPath, "utf8");
     const localizedUrl = read.payload.generationCanvas.nodes[0].result.url;
 
