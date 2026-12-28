@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { cn } from '../../utils/cn'
 import type { TimelineClipName } from '../generation/list/storyboardLabels'
 import { useWorkbenchStore } from '../workbenchStore'
+import { shownTimeline } from './timelineCommit'
 import { captionsRidingWith } from './kernel/timelineFollow'
 import { clipVisibleFrames, frameToPixel, pixelToFrame } from './kernel/timelineGeometry'
 import { buildSnapPoints, heldSnap, resolveSnap, pixelThresholdToFrames, snapLabel, type SnapResult } from './snapping'
@@ -98,7 +99,7 @@ type ClipBodyProps = TimelineClipProps & {
 const clipBounds = (clip: TimelineClipData, scale: number) => ({ left: frameToPixel(clip.startFrame, scale), width: Math.max(1, frameToPixel(clipVisibleFrames(clip), scale) - 1) })
 /** 跟着比例走的都在这里：缩放时每一段只重画这一层。 */
 function ClipBody({ clip, played, enterFrames, enterFrom, fps, name, duration, sound, state, startLabel, endLabel, ...hint }: ClipBodyProps & ClipHintTarget): JSX.Element {
-  const scale = useWorkbenchStore((state) => state.timeline.scale)
+  const scale = useWorkbenchStore((state) => shownTimeline(state).scale)
   // 仅订阅"本 clip 是否选中"（布尔），避免选区变化时所有 clip 重渲染
   const isSelected = useWorkbenchStore((state) => state.selectedTimelineClipIds.includes(clip.id))
   const splitMode = useWorkbenchStore((state) => state.timelineSplitMode)
@@ -409,7 +410,7 @@ function ClipBody({ clip, played, enterFrames, enterFrom, fps, name, duration, s
 /** 名字、多长、声音这些跟比例无关的在这一层算好，缩放时不重算，提示也不跟着重画。 */
 function TimelineClip({ clip, enterFrames, enterFrom }: TimelineClipProps): JSX.Element {
   const { t } = useTranslation()
-  const fps = useWorkbenchStore((state) => state.timeline.fps) || 30
+  const fps = useWorkbenchStore((state) => shownTimeline(state).fps) || 30
   const name = useTimelineClipName(clip)
   const duration = timelineTimecodePrecise(clipVisibleFrames(clip), fps)
   const played = usePlayableClip(clip)

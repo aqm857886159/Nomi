@@ -18,6 +18,7 @@ import { withProjectAction } from '../project/projectCanvasReadSurface'
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from '../project/projectSessionTestHarness'
 import { releaseWorkbenchProjectRuntimeState } from '../project/releaseWorkbenchProjectSession'
 import { useWorkbenchStore } from '../workbenchStore'
+import { useTimelineVersionStore } from './versions/timelineVersionStore'
 import TimelineClip from './TimelineClip'
 import TimelineMiniPreview from './TimelineMiniPreview'
 
@@ -128,6 +129,7 @@ describe('在素材库里删掉存下来的那份视频', () => {
     useGenerationCanvasStore.setState({ nodes, isReady: true, projectId: 'p1' })
     useWorkbenchStore.setState({ timeline })
     await act(() => project.open('p1'))
+    useTimelineVersionStore.setState({ rows: [], files: [] })
     await act(() => saveRemoteMedia({ projectId: 'p1', url: web('rain.mp4'), expectedKind: 'video', ownerNodeId: null, linkOf: 'existing-reference' }))
     return withProjectAction((loaded) => deleteAssetResult(file, loaded))
   }

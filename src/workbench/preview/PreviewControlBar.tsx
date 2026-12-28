@@ -7,7 +7,7 @@ import { filmFrame } from '../../../electron/shared/filmFrameColors'
 import { ratioShape } from '../generationCanvas/nodes/aspectRatioShape'
 import { decibelsFromPercent, resolveClipsMaxGainDb, volumePercent } from '../timeline/clipAudio'
 import { resolveClipFraming } from '../timeline/clipFraming'
-import { selectViewedAspect } from '../timeline/composition'
+import { selectShownAspect, shownTimeline } from '../timeline/timelineCommit'
 import { useTimelineSlider } from '../timeline/timelineGesture'
 import { workspaceInputAttributes } from '../shortcutSurface'
 import { timelineHasVisualClips } from '../timeline/timelineMath'
@@ -34,13 +34,13 @@ const RATIO_ICONS = Object.fromEntries(PREVIEW_RATIOS.map(({ value }) => [value,
  *  刚加的那种多半要去黑边，所以顺手选中正在看的这一镜，右边马上就能改。 */
 function useAspectItem(clip: TimelineClip | null | undefined, narrow: boolean): Omit<NomiOverflowRowItem, 'id'> & { many: boolean } {
   const { t } = useTranslation()
-  const viewed = useWorkbenchStore(selectViewedAspect)
-  const aspects = useWorkbenchStore((state) => state.timeline.aspects) ?? [viewed]
+  const viewed = useWorkbenchStore(selectShownAspect)
+  const aspects = useWorkbenchStore((state) => shownTimeline(state).aspects) ?? [viewed]
   const choose = useWorkbenchStore((state) => state.setCompositionAspect)
   const view = useWorkbenchStore((state) => state.viewCompositionAspect)
   const drop = useWorkbenchStore((state) => state.dropCompositionAspect)
   const select = useWorkbenchStore((state) => state.selectTimelineClip)
-  const empty = useWorkbenchStore((state) => !timelineHasVisualClips(state.timeline))
+  const empty = useWorkbenchStore((state) => !timelineHasVisualClips(shownTimeline(state)))
   const many = aspects.length > 1
   const inline = many && !narrow && aspects.length <= 3
   const add: WorkbenchMenuNode = {
@@ -102,7 +102,7 @@ function VolumeButton({ muted, onMutedChange, volume, onVolumeChange }: Pick<Pre
 function MusicVolume(): JSX.Element {
   const { t } = useTranslation()
   const shift = useWorkbenchStore((state) => state.shiftTimelineClipAudioGain)
-  const tracks = useWorkbenchStore((state) => state.timeline.tracks)
+  const tracks = useWorkbenchStore((state) => shownTimeline(state).tracks)
   const clips = React.useMemo(() => tracks.filter((track) => track.type === 'audio').flatMap((track) => track.clips), [tracks])
   const setPercent = (percent: number): void => shift(clips.map((clip) => clip.id), decibelsFromPercent(Math.min(100, percent)))
   const slide = useTimelineSlider(setPercent)

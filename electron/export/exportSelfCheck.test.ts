@@ -6,7 +6,8 @@ import { cleanupTestTemp, makeTempDir } from "../../scripts/_test-temp.mjs";
 import { buildWorld } from "../../tests/world";
 import { runTechnicalCheck } from "../review/technicalCheck";
 import { ensureWorkspaceProjectIdentity } from "../workspace/workspaceProjectIdentity";
-import { getExportJobStatus, listExportJobs, startExportJob, subscribeExportJobEvents, verifyExportJob, waitForExportJob } from "./exportJobs";
+import { cancelExportJob, getExportJobStatus, listExportJobs, startExportJob, subscribeExportJobEvents, verifyExportJob, waitForExportJob } from "./exportJobs";
+import { FILM_WORK_DIR } from "./exportPaths";
 import { resolveFfmpegPath } from "./ffmpegRunner";
 
 let root: string;
@@ -85,12 +86,11 @@ it.each([
     diagnostics: { warnings: [] },
   };
   const { jobId } = await startExportJob({ projectId, manifest }, identity);
-  // Damage only the finished MP4, keeping its size unchanged so a byte receipt would still pass.
+  // Damage only the job-private staged MP4 before commit, keeping its size unchanged so a byte receipt would still pass.
   const stop = subscribeExportJobEvents((event) => {
     if (!corrupt || event.jobId !== jobId || event.type !== "status" || event.snapshot.status !== "finalizing") return;
-    const dir = path.join(root, "exports");
-    const file = path.join(dir, fs.readdirSync(dir).find((name) => name.endsWith(".mp4"))!);
-    fs.writeFileSync(file, Buffer.alloc(fs.statSync(file).size));
+    const staged = path.join(event.snapshot.jobDir, FILM_WORK_DIR, "film.mp4");
+    fs.writeFileSync(staged, Buffer.alloc(fs.statSync(staged).size));
   });
   const result = await waitForExportJob(identity, jobId).finally(stop);
   const snapshot = getExportJobStatus(identity, jobId);
@@ -142,4 +142,81 @@ it("两张坏图：开始前就一次点名，不建任务，也不卡住；换�
   for (const name of ["half.png", "page.png"]) picture(name);
   const { jobId } = await start();
   expect((await waitForExportJob(identity, jobId)).selfCheck).toMatchObject({ contentDecoded: true, durationSeconds: 3 });
+});
+
+it("cancelling during finalizing cleans the newly created output and keeps any pre-existing MP4 untouched", async () => {
+  const projectId = "cancel-finalizing";
+  buildWorld({ rootDir: root, projectsDir: root, settingsDir: path.join(root, ".settings"), builtinSeeds: false,
+    projects: [{ id: projectId, rootPath: root, name: "CancelSafe", version: 1 }] });
+  const identity = await ensureWorkspaceProjectIdentity(root);
+  fixture();
+  const exportsDir = path.join(root, "exports");
+  fs.mkdirSync(exportsDir, { recursive: true });
+  const oldExport = path.join(exportsDir, "old-master.mp4");
+  const oldBytes = Buffer.from("OLD-MASTER-MP4-INTACT");
+  fs.writeFileSync(oldExport, oldBytes);
+
+  const manifest = {
+    version: 1, projectId, createdAt: "2026-12-27T00:00:00.000Z",
+    timeline: {
+      fps: 24, durationFrames: 24, range: { startFrame: 0, endFrame: 24 },
+      tracks: [{ id: "track", kind: "video", clips: [{ id: "clip", assetId: "video", startFrame: 0, endFrame: 24 }] }],
+    },
+    profile: { preset: "publish", container: "mp4", videoCodec: "h264", audioCodec: "none", audioMode: "mute",
+      width: 90, height: 160, fps: 24, pixelFormat: "yuv420p", quality: "small" },
+    assets: { video: { id: "video", kind: "video", url: `nomi-local://asset/${projectId}/assets/imported/clip.mp4` } },
+    diagnostics: { warnings: [] },
+  };
+  const { jobId } = await startExportJob({ projectId, manifest, outputName: "new-cut" }, identity);
+  const stop = subscribeExportJobEvents((event) => {
+    if (event.jobId === jobId && event.type === "status" && event.snapshot.status === "finalizing") {
+      void cancelExportJob(identity, jobId);
+    }
+  });
+  await expect(waitForExportJob(identity, jobId).finally(stop)).rejects.toMatchObject({ name: "ExportCancelledError" });
+  expect(fs.readdirSync(exportsDir)).toEqual(["old-master.mp4"]);
+  expect(fs.readFileSync(oldExport).equals(oldBytes)).toBe(true);
+});
+
+it("cancelling during finalizing never deletes a same-name replacement MP4 in exports/", async () => {
+  const projectId = "cancel-same-name-replacement";
+  buildWorld({ rootDir: root, projectsDir: root, settingsDir: path.join(root, ".settings"), builtinSeeds: false,
+    projects: [{ id: projectId, rootPath: root, name: "SameNameSafe", version: 1 }] });
+  const identity = await ensureWorkspaceProjectIdentity(root);
+  fixture();
+  const exportsDir = path.join(root, "exports");
+  fs.mkdirSync(exportsDir, { recursive: true });
+  const targetPath = path.join(exportsDir, "target-cut.mp4");
+  const replacementBytes = fs.readFileSync(path.join(root, "assets", "imported", "clip.mp4"));
+
+  const manifest = {
+    version: 1, projectId, createdAt: "2026-12-28T00:00:00.000Z",
+    timeline: {
+      fps: 24, durationFrames: 24, range: { startFrame: 0, endFrame: 24 },
+      tracks: [{ id: "track", kind: "video", clips: [{ id: "clip", assetId: "video", startFrame: 0, endFrame: 24 }] }],
+    },
+    profile: { preset: "publish", container: "mp4", videoCodec: "h264", audioCodec: "none", audioMode: "mute",
+      width: 90, height: 160, fps: 24, pixelFormat: "yuv420p", quality: "small" },
+    assets: { video: { id: "video", kind: "video", url: `nomi-local://asset/${projectId}/assets/imported/clip.mp4` } },
+    diagnostics: { warnings: [] },
+  };
+  const { jobId } = await startExportJob({ projectId, manifest, outputName: "target-cut" }, identity);
+  let replacementIno: number | null = null;
+  let stagedWorkDir = "";
+  const stop = subscribeExportJobEvents((event) => {
+    if (event.jobId !== jobId || event.type !== "status" || event.snapshot.status !== "finalizing") return;
+    stagedWorkDir = path.join(event.snapshot.jobDir, FILM_WORK_DIR);
+    // 验收仍在任务私有暂存目录里进行，exports/ 下尚无本次产物；放入另一条同名替换片再取消。
+    expect(fs.existsSync(targetPath)).toBe(false);
+    fs.writeFileSync(targetPath, replacementBytes);
+    replacementIno = fs.statSync(targetPath).ino;
+    void cancelExportJob(identity, jobId);
+  });
+  await expect(waitForExportJob(identity, jobId).finally(stop)).rejects.toMatchObject({ name: "ExportCancelledError" });
+  expect(getExportJobStatus(identity, jobId).status).toBe("cancelled");
+  expect(replacementIno).not.toBeNull();
+  expect(fs.existsSync(targetPath)).toBe(true);
+  expect(fs.statSync(targetPath).ino).toBe(replacementIno);
+  expect(fs.readFileSync(targetPath).equals(replacementBytes)).toBe(true);
+  expect(fs.existsSync(stagedWorkDir)).toBe(false);
 });

@@ -59,12 +59,18 @@ export const PROJECT_SESSION_FIELD_ROLES: Readonly<Record<string, Readonly<Recor
     creationAiModeId: UI_STATE, storyboardPlannerLauncher: { none: '视图发布的回调函数，不是数据' },
     activeStoryboardId: UI_STATE, storyboardRowFocus: UI_STATE, storyboardFollow: UI_STATE, projectAgentDraftRevision: UI_STATE, projectAgentAdmissionId: UI_STATE,
     projectAgentApprovalPolicy: UI_STATE, projectAgentDockCollapsed: UI_STATE, timelinePlaying: UI_STATE,
+    timelineVersionsOpen: { none: '正在看的那一版是从盘上的历史版本读出来的，它用着的文件已经记在 useTimelineVersionStore.files' },
     selectedTimelineClipIds: UI_STATE, timelineSnapGuide: UI_STATE, timelineSplitMode: UI_STATE,
     editingPanelHistory: { none: '面板尺寸 / 显隐的撤销，不装文件' }, editingSourceOpenedNow: UI_STATE, previewAssetKinds: UI_STATE,
   },
   sessionFrameStore: {
     value: { none: 'temporal 的 present 是同步用的镜像。可恢复的引用只来自 workbench 的 timeline 和 timelineHistory.entries；旅行前以当前内容覆盖镜像。' },
     metadata: { none: 'Agent 回执授权身份与 revision，不装素材地址' },
+  },
+  useTimelineVersionStore: {
+    files: 'pending',
+    refused: UI_STATE,
+    rows: { none: '历史版本列表上的那几行字；每一版用着哪些文件单独在 files 里' },
   },
   'useGenerationCanvasStore': {
     nodes: 'content', edges: 'content', groups: 'content', unreadCanvasContent: 'content',

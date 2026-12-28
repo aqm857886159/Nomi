@@ -214,6 +214,26 @@ describe('剪辑页右边那张卡', () => {
     expect(said().endsWith('撤销这 2 处')).toBe(true)
   })
 
+  it('打开历史版本：打开前说的不露，开着时说的照样露；回到那一段，刚改的几处还能撤', async () => {
+    await draw()
+    mode = 'idle'
+    await draw()
+    const versions = async (open: boolean) => act(async () => useWorkbenchStore.getState()[open ? 'openTimelineVersions' : 'closeTimelineVersions']())
+    await versions(true)
+    expect(one('[data-v4-last-exchange]')).toBeNull()
+    mode = 'running'
+    await draw()
+    expect(said()).toContain('短一秒')
+    mode = 'idle'
+    await draw()
+    expect(said()).toContain('剪短了')
+    await versions(false)
+    await versions(true)
+    expect(one('[data-v4-last-exchange]')).toBeNull()
+    await select('a')
+    expect(said().endsWith('撤销这 2 处')).toBe(true)
+  })
+
   it('打开项目还没说过话：属性下面不翻出旧话', async () => {
     mode = 'idle'
     await select('a')
