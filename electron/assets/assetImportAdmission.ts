@@ -3,16 +3,10 @@ import path from "node:path";
 import { canonicalAssetFileName } from "./assetPaths";
 import { readAssetHeader } from "./assetBytes";
 import { contentTypeFromMagicBytes } from "./mediaTypes";
-import { admitMediaImport, mediaImportSizeRejection, mediaKindForImport, type MediaImportRejection, type MediaImportSurfaceId, type StorageCapacity } from "../shared/contracts/mediaImportPolicy";
+import { admitMediaImport, mediaImportSizeRejection, mediaKindForImport, MediaImportRejectedError, type MediaImportSurfaceId, type StorageCapacity } from "../shared/contracts/mediaImportPolicy";
 import { readStorageCapacity } from "./storageCapacity";
 
-/** 准入闸挡下时抛这个：调用方要把 rejection 里的数字讲给用户听，不许退化成一句「过大」。 */
-export class MediaImportRejectedError extends Error {
-  constructor(public readonly rejection: MediaImportRejection, public readonly fileName: string) {
-    super(`media import rejected: ${rejection.reason}`);
-    this.name = "MediaImportRejectedError";
-  }
-}
+export { MediaImportRejectedError };
 
 /**
  * 落盘前的**权威准入闸**（R28：防线建在最早同时握有磁盘事实与真实字节的那层）。

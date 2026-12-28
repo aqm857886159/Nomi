@@ -26,7 +26,6 @@ import { cn } from '../../../utils/cn'
 import { AgentPanelV4Composer, type AgentPanelV4ComposerProps } from './AgentPanelV4Composer'
 import { V4Tidied } from './AgentPanelV4Context'
 import { V4InterventionSlot, V4Queue, type V4InterventionHandlers } from './AgentPanelV4Cards'
-import type { RejectFollowUpState } from './AgentPanelV4SlotShell'
 import { V4AssistantMessage, V4Thinking, V4UserBubble } from './AgentPanelV4Message'
 import { assistantFaultProblem } from '../lane/laneCommandFailure'
 import { V4LastExchange, V4ReceiptUndoScope } from './AgentPanelV4ReceiptExchange'
@@ -103,6 +102,8 @@ export type AgentPanelV4PanelProps = {
   slotHandlers: V4InterventionHandlers
   queueHandlers?: V4QueueHandlers
   onHistory?: () => void
+  /** 历史小窗贴着谁弹出：头上那颗历史键（窄时收进「⋯」就是「⋯」）。 */
+  historyAnchorRef?: React.RefObject<HTMLButtonElement | null>
   /** Workspace/lane/session identity, distinct from remembered reading position. */
   historyIdentity?: string
   historyCursor?: string
@@ -134,13 +135,11 @@ function V4FlowRowImpl({
   item,
   index,
   darkMode,
-  inProcess,
   handlers,
 }: {
   item: V4FlowItem
   index?: number
   darkMode: boolean
-  inProcess?: boolean
   handlers?: V4FlowHandlers
 }): JSX.Element {
   const labels = useV4Labels()
@@ -148,8 +147,8 @@ function V4FlowRowImpl({
   if (item.kind === 'user') return <V4UserBubble text={item.text} chips={item.chips} aboutClipId={item.aboutClipId} darkMode={darkMode} />
   if (item.kind === 'assistant') {
     // 每个动作**接了才画钮**：没有 handler 的钮和能用的钮长得一模一样，而按下去一个有事、
-    // 一个没事（2026-09-14 用户报的「重试点了没反应」）。「继续」还要多一个条件——
-    // 没有 `continuationEntryId` 就是没有半句话可接，宿主那边本来也会原地返回。
+    // 一个没事（2026-09-14 用户报的「重试点了没反应」）。「继续」和「重来」还各要一个条件：
+    // 没有 `continuationEntryId` 就是没有半句话可接，没有 `retryInputEntryId` 就是找不到当时那句话，宿主都会原地返回。
     return (
       <V4AssistantMessage
         text={item.text}
@@ -157,7 +156,7 @@ function V4FlowRowImpl({
         {...(item.skill ? { skill: item.skill } : {})}
         labels={labels.assistant}
         {...(handlers?.onCopy ? { onCopy: handlers.onCopy } : {})}
-        {...(handlers?.onRetry ? { onRetry: () => handlers.onRetry?.(at) } : {})}
+        {...(handlers?.onRetry && item.retryInputEntryId ? { onRetry: () => handlers.onRetry?.(at) } : {})}
         {...(handlers?.onContinue && item.continuationEntryId
           ? { onContinue: () => handlers.onContinue?.(at) } : {})}
       />
@@ -168,7 +167,7 @@ function V4FlowRowImpl({
     return <V4Tidied text={item.text} source={item.source} onEditing={handlers?.onEditNotes}
       {...(save ? { onSave: (text: string) => save(item.entryId, text) } : {})} />
   }
-  if (item.kind === 'thinking') return <V4Thinking label={item.label} meta={item.meta} text={item.text} streaming={item.streaming} />
+  if (item.kind === 'thinking') return <V4Thinking label={item.label} meta={item.meta} text={item.text} streaming={item.streaming} retry={item.retry} />
   if (item.kind === 'tool') {
     return (
       <V4ToolReceipt
@@ -184,33 +183,28 @@ function V4FlowRowImpl({
   if (item.kind === 'tool-group') {
     return <V4ToolGroup group={item} statusLabel={labels.toolStatus[item.status]} undoLabel={labels.task.undo} onUndo={handlers?.onUndoTool} viewLabel={labels.task.view} onView={handlers?.onShowTool} />
   }
+  if (item.kind === 'tool-failed') {
+    return (
+      <V4ToolFailureRow
+        receipt={item.receipt}
+        count={item.count}
+        onAction={handlers?.onErrorAction ? () => handlers.onErrorAction?.(at) : undefined}
+        onFeedback={handlers?.onFeedback ? (problem, summary) => handlers.onFeedback?.(at, summary, problem, item.receipt.turnId) : undefined}
+      />
+    )
+  }
   if (item.kind === 'process') return <V4Process {...item}>{item.details?.map((detail, position) => (
-    <V4FlowRow key={position} item={detail.item} index={detail.index} darkMode={darkMode} inProcess handlers={handlers} />
+    <V4FlowRow key={position} item={detail.item} index={detail.index} darkMode={darkMode} handlers={handlers} />
   ))}</V4Process>
   if (item.recovered) {
     return <div className="px-2.5 text-caption text-nomi-ink-40" data-v4-block="error-recovered">{item.reason}</div>
-  }
-  if (inProcess) {
-    return (
-      <V4ToolFailureRow
-        reason={item.reason}
-        raw={item.raw}
-        localizedReason={item.fault || item.failure ? item.reason : undefined}
-        failure={item.failure}
-        identity={assistantFaultProblem(item.fault)}
-        action={item.action}
-        onAction={handlers?.onErrorAction ? () => handlers.onErrorAction?.(at) : undefined}
-        onFeedback={handlers?.onFeedback ? (problem, summary) => handlers.onFeedback?.(at, summary, problem, item.turnId) : undefined}
-      />
-    )
   }
   return (
     <V4ErrorBar
       reason={item.reason}
       raw={item.raw}
       transient={item.transient}
-      localizedReason={item.fault || item.failure ? item.reason : undefined}
-      failure={item.failure}
+      localizedReason={item.fault ? item.reason : undefined}
       identity={assistantFaultProblem(item.fault)}
       action={item.action}
       onAction={handlers?.onErrorAction ? () => handlers.onErrorAction?.(at) : undefined}
@@ -251,6 +245,7 @@ export function AgentPanelV4Panel({
   slotHandlers,
   queueHandlers,
   onHistory,
+  historyAnchorRef,
   onLoadOlder,
   historyIdentity,
   historyCursor,
@@ -476,16 +471,8 @@ export function AgentPanelV4Panel({
     if (node.scrollHeight <= node.clientHeight) onScroll()
     return () => node.removeEventListener('scroll', onScroll)
   }, [onLoadOlder, flow, historyIdentity, historyCursor, pageCompletion, scrollRef])
-  const [rejectFollowUp, setRejectFollowUp] = React.useState<RejectFollowUpState>(null)
-  React.useEffect(() => {
-    if (!rejectFollowUp) return
-    if (rejectFollowUp.conversationKey !== conversationKey || (slot && slot !== rejectFollowUp.fromSlot)) {
-      setRejectFollowUp(null)
-    }
-  }, [conversationKey, rejectFollowUp, slot])
   const onComposerSubmit = composer?.onSubmit
   const submitAndFollow = React.useCallback((choice?: 'primary' | 'secondary') => {
-    setRejectFollowUp(null)
     // 发出去的那句永远要看得见：他刚才翻在半路也拉回最新一条，接着跟（拍板 2）。
     followLatest()
     onComposerSubmit?.(choice)
@@ -508,6 +495,7 @@ export function AgentPanelV4Panel({
           className={cn('flex shrink-0 select-none items-center gap-2 text-body-sm font-semibold', workspaceFrame ? workspacePanelHeader : 'h-12 border-b border-nomi-line-soft px-3', headerSlot?.dragHandleClassName,
             card && 'border-b-0 pl-4 pr-2.5 text-body', quiet && 'hidden')}
           data-board="agent.header.crisp-single-tier"
+          data-agent-panel-header
           {...dockedHeaderDragProps}
         >
           {card ? <h3 className="m-0 shrink-0 text-body font-semibold text-nomi-ink">{card.title}</h3> : (
@@ -523,10 +511,10 @@ export function AgentPanelV4Panel({
           {card?.close ? (
             <WorkbenchIconButton size="sm" icon={<IconX />} label={card.close.label} onClick={card.close.onClose} />
           ) : headerSlot ? (
-            <V4HeaderShellActions slot={headerSlot} compact={!card && width < AGENT_HEADER_COMPACT_WIDTH} onHistory={onHistory} historyLabel={t('agentPanelV4.history')} moreLabel={t('agentPanelV4.headerMore')} />
+            <V4HeaderShellActions slot={headerSlot} compact={!card && width < AGENT_HEADER_COMPACT_WIDTH} onHistory={onHistory} historyAnchorRef={historyAnchorRef} historyLabel={t('agentPanelV4.history')} moreLabel={t('agentPanelV4.headerMore')} />
           ) : (
           <span className="flex shrink-0 items-center gap-0.5 text-nomi-ink-60">
-            <button type="button" className="grid size-7 shrink-0 place-items-center rounded-nomi-sm hover:bg-nomi-ink-05 hover:text-nomi-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink" aria-label={t('agentPanelV4.history')} onClick={onHistory} data-v4-control="history">
+            <button ref={historyAnchorRef} type="button" className="grid size-7 shrink-0 place-items-center rounded-nomi-sm hover:bg-nomi-ink-05 hover:text-nomi-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink" aria-label={t('agentPanelV4.history')} onClick={onHistory} data-v4-control="history">
               <IconHistory size={16} stroke={1.5} />
             </button>
             <button type="button" className="grid size-7 shrink-0 place-items-center rounded-nomi-sm hover:bg-nomi-ink-05 hover:text-nomi-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink" aria-label={t('agentPanelV4.collapsePanel')} onClick={onCollapse} data-v4-control="collapse">
@@ -586,9 +574,6 @@ export function AgentPanelV4Panel({
           slotHandlers={slotHandlers}
           spendConfirmRef={spendConfirmButton}
           labels={labels.intervention}
-          rejectFollowUp={rejectFollowUp}
-          conversationKey={conversationKey}
-          setRejectFollowUp={setRejectFollowUp}
         />
         {queue?.length ? (
           <div className="shrink-0 px-2.5 pb-2">
@@ -596,7 +581,7 @@ export function AgentPanelV4Panel({
             {queueHint ? <p className="px-1 pt-1 text-micro text-nomi-ink-60">{queueHint}</p> : null}
           </div>
         ) : null}
-        <div className={cn('flex shrink-0 flex-col px-2 pb-2.5', errorBanner ? 'gap-1.5' : 'gap-1', !slot && !rejectFollowUp && !queue?.length && 'pt-1.5', card && 'px-2.5')}>
+        <div className={cn('flex shrink-0 flex-col px-2 pb-2.5', errorBanner ? 'gap-1.5' : 'gap-1', !slot && !queue?.length && 'pt-1.5', card && 'px-2.5')}>
           {errorBanner}
           {composerBanner}
           <div className="flex shrink-0 flex-col">

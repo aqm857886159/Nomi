@@ -1,9 +1,12 @@
+import type { AssetLocalizationEvent } from '../../../electron/shared/assets/assetLocalizationEvent'
 import { getDesktopBridge, type DesktopAssetDto, type DesktopBridge } from '../../desktop/bridge'
+import { logRendererWarn } from '../../desktop/rendererLog'
 import { reportCanvasFeedback } from '../generationCanvas/components/canvasFeedback'
 import type { TaskKind } from './taskApi'
 import type { AssetKind } from '../assets/assetTypes'
 import type { ProjectBinding } from '../../../electron/shared/projectBinding'
-import { unwrapAssetImportResult } from '../../../electron/shared/contracts/assetImportResult'
+import { AssetImportError, unwrapAssetImportResult } from '../../../electron/shared/contracts/assetImportResult'
+import { PROVIDER_MEDIA_BYTE_CAP } from '../../../electron/shared/assets/providerMediaRetrievalBudget'
 import { canvasPreviewFieldsFromReceipt, type CanvasPreviewFields } from '../../../electron/shared/canvas/canvasMediaPreview'
 
 export type WorkbenchAssetDto = DesktopAssetDto
@@ -52,10 +55,46 @@ function requireDesktopRuntime(feature: string): DesktopBridge {
   return desktop
 }
 
+/** 按每次 IPC 签发，不能拿同一文件重试会复用的缓存键或节点号作撤回地址。 */
+async function sendLocalImport<T>(
+  desktop: DesktopBridge,
+  signal: AbortSignal | undefined,
+  send: (address: { requestId?: string }) => Promise<T>,
+): Promise<T> {
+  if (!signal) return send({})
+  signal.throwIfAborted()
+  const cancelImport = desktop.assets.cancelImport
+  if (!cancelImport) throw new Error('Local asset import cancellation is unavailable')
+  const requestId = crypto.randomUUID()
+  const cancel = () => {
+    void cancelImport({ requestId }).catch(error => logRendererWarn('asset-import-cancel-failed', undefined, error))
+  }
+  signal.addEventListener('abort', cancel, { once: true })
+  try {
+    return await send({ requestId })
+  } finally {
+    signal.removeEventListener('abort', cancel)
+  }
+}
+
+/** 仅渲染层识别的重选提示。原生路径仍可导入同一份文件。 */
+export class LocalFileReselectionRequired extends AssetImportError {
+  constructor() {
+    super({ code: 'capability_execution_failed', reason: 'import-failed' })
+    this.name = 'LocalFileReselectionRequired'
+  }
+}
+
+export type LocalFileProgress = Pick<AssetLocalizationEvent, 'phase' | 'ratio' | 'durationSeconds' | 'previewUrl'>
+
 export async function importWorkbenchLocalAssetFile(
   file: File,
   name: string | undefined,
-  meta: UploadWorkbenchAssetMeta & { surface?: 'agent-composer' },
+  meta: UploadWorkbenchAssetMeta & {
+    surface?: 'agent-composer'
+    signal?: AbortSignal
+    onProgress?: (event: LocalFileProgress) => void
+  },
 ): Promise<WorkbenchAssetDto> {
   meta.assertCurrent()
   const desktop = requireDesktopRuntime('local asset import')
@@ -69,12 +108,32 @@ export async function importWorkbenchLocalAssetFile(
     // 导入进度广播的收件人：主进程按它把「已拷贝字节 / 总字节」回报给画布上那张卡。
     ownerNodeId: meta?.ownerNodeId || null,
   }
-  let imported = await desktop.assets.importNativeFile?.(file, request)
+  let imported = await sendLocalImport(desktop, meta.signal, async address => {
+    const onProgress = meta.onProgress
+    let active = true
+    const unsubscribe = !request.ownerNodeId && address.requestId && onProgress
+      ? desktop.assets.onLocalizationStarted?.(event => {
+          if (!active || meta.signal?.aborted || event.nodeId !== '' || event.projectId !== request.projectId ||
+            event.requestId !== address.requestId || !event.phase) return
+          onProgress(event)
+        })
+      : undefined
+    try {
+      return await desktop.assets.importNativeFile?.(file, { ...request, ...address })
+    } finally {
+      active = false
+      unsubscribe?.()
+    }
+  })
   meta.assertCurrent()
   if (!imported) {
+    meta.signal?.throwIfAborted()
+    // 只有字节回退需要整份进内存。沿用整段缓冲预算，不能限制原生流式导入。
+    if (file.size > PROVIDER_MEDIA_BYTE_CAP) throw new LocalFileReselectionRequired()
     const bytes = await file.arrayBuffer()
     meta.assertCurrent()
-    imported = await desktop.assets.importFile({ ...request, bytes })
+    imported = await sendLocalImport(desktop, meta.signal, address =>
+      desktop.assets.importFile({ ...request, ...address, bytes }))
     meta.assertCurrent()
   }
   const asset = unwrapAssetImportResult(imported)

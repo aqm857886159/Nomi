@@ -1,6 +1,7 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Icon3dCubeSphere, IconCheck, IconEye, IconEyeOff, IconFolder, IconMusic, IconPhoto, IconTrash } from '@tabler/icons-react'
+import { ImportFileLabel } from './ImportFileLabel'
 import type { AssetCaption } from './assetShotNames'
 import { cn } from '../../utils/cn'
 import { NomiImage } from '../../design/media'
@@ -23,6 +24,23 @@ const KIND_ICON: Record<Exclude<AssetKind, 'video'>, typeof IconPhoto> = {
   image: IconPhoto,
   audio: IconMusic,
   model3d: Icon3dCubeSphere,
+}
+
+function AssetTileCaption({ asset, caption, showDuration }: {
+  asset: AssetRef
+  caption?: AssetCaption
+  showDuration: boolean
+}): JSX.Element {
+  const name = caption?.title ?? asset.name
+  if (showDuration && (asset.kind === 'audio' || asset.kind === 'video')) {
+    return <ImportFileLabel name={name} version={caption?.version} durationSeconds={asset.durationSeconds} />
+  }
+  return (
+    <span className="flex min-w-0 items-center gap-1" title={caption?.full ?? name}>
+      <span className="truncate">{name}</span>
+      {caption?.version && <span className="shrink-0">{caption.version}</span>}
+    </span>
+  )
 }
 
 function AssetKindBadge({ kind, compact = false, iconOnly = false }: { kind: AssetKind; compact?: boolean; iconOnly?: boolean }): JSX.Element | null {
@@ -277,6 +295,7 @@ export function NewFolderInput({
 export const AssetGridCell = React.memo(function AssetGridCell({
   asset,
   caption,
+  showDuration = false,
   compact = false,
   selected = false,
   selectable = false,
@@ -291,6 +310,7 @@ export const AssetGridCell = React.memo(function AssetGridCell({
 }: {
   asset: AssetRef
   caption?: AssetCaption
+  showDuration?: boolean
   compact?: boolean
   selected?: boolean
   selectable?: boolean
@@ -310,12 +330,7 @@ export const AssetGridCell = React.memo(function AssetGridCell({
   const { t } = useTranslation()
   const displayName = caption?.full ?? asset.name
   const thumb = caption ? { ...asset, name: displayName } : asset
-  const captionLine = (
-    <span className="flex min-w-0 items-center gap-1" title={displayName}>
-      <span className="truncate">{caption?.title ?? displayName}</span>
-      {caption?.version && <span className="shrink-0">{caption.version}</span>}
-    </span>
-  )
+  const captionLine = <AssetTileCaption asset={asset} caption={caption} showDuration={compact && showDuration} />
   const canDrag = draggable && asset.kind !== 'model3d'
   const handleDragStart = React.useCallback((event: React.DragEvent<HTMLDivElement>) => {
     if (!canDrag || !onDragStartAsset) {

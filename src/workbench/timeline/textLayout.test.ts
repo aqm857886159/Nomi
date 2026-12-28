@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CAPTION_PRESETS, resolveTextBox, wrapTextToWidth } from './textLayout'
+import { CAPTION_PRESETS, layoutTextBlock, resolveTextBox, stackCaptions, wrapTextToWidth } from './textLayout'
 import type { TimelineTextClip } from './timelineTypes'
 
 // 等宽度量：每个码点算 1 个单位宽。让折行断言可预测（真实 canvas 传 ctx.measureText().width）。
@@ -89,5 +89,30 @@ describe('末行只剩一两个字时匀行', () => {
 
   it('只动末行落单的那一段', () => {
     expect(wrapTextToWidth('一二三四五六七八九十甲\n他抬头看了一眼窗外的天色说走吧', 14, unitMeasure)).toEqual(['一二三四五六七八九十甲', '他抬头看了一眼', '窗外的天色说走吧'])
+  })
+})
+
+describe('同一刻有两条字幕', () => {
+  const caption = (id: string, startFrame: number, endFrame: number, extra: Partial<TimelineTextClip> = {}): TimelineTextClip => ({ id, text: '一二三四五六七八', style: 'caption', startFrame, endFrame, ...extra })
+  const rows: Record<string, number> = { lower: 0, upper: 1 }
+
+  it.each([[1920, 1080, 0.86], [1080, 1920, 0.86], [1080, 1920, 0.04]])('%dx%d 停在 %d：两条都看得见，下层的不动，整个都在画面里', (width, height, y) => {
+    const measure = (clip: TimelineTextClip) => layoutTextBlock(clip, width, height, () => (text) => Array.from(text).length * 40)
+    const clips = [caption('upper', 30, 90, { position: { x: 0.5, y } }), caption('lower', 0, 60, { position: { x: 0.5, y } })]
+    const [upper, lower] = stackCaptions(clips, (id) => rows[id], height, measure)
+    expect(lower).toBe(clips[1])
+    const [high, low] = [measure(upper), measure(lower)]
+    expect(high.top + high.height <= low.top || low.top + low.height <= high.top).toBe(true)
+    expect(Math.min(high.top, low.top)).toBeGreaterThanOrEqual(0)
+    expect(Math.max(high.top + high.height, low.top + low.height)).toBeLessThanOrEqual(height)
+    expect(clips[0].position).toEqual({ x: 0.5, y })
+  })
+
+  it('不同时、自己挪开了、或是标题卡，都原样', () => {
+    const measure = (clip: TimelineTextClip) => layoutTextBlock(clip, 1920, 1080, () => (text) => Array.from(text).length * 40)
+    for (const upper of [caption('upper', 60, 90), caption('upper', 30, 90, { position: { x: 0.5, y: 0.2 } }), caption('upper', 30, 90, { style: 'title', position: { x: 0.5, y: 0.86 } })]) {
+      const clips = [caption('lower', 0, 60), upper]
+      expect(stackCaptions(clips, (id) => rows[id], 1080, measure)).toBe(clips)
+    }
   })
 })

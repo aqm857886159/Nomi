@@ -22,9 +22,15 @@ export function overviewBounds(bounds: CanvasFitRect, nodes: CanvasFitRect): Can
   return unionCanvasFitBounds([bounds, labeledNodes])!
 }
 
+export function measureEditingView(host: HTMLElement, editor?: Editor | null, options?: { forInsertion: boolean }) {
+  const rect = host.getBoundingClientRect()
+  const stage = { width: rect.width, height: rect.height }
+  const overlays = collectCanvasOverlayRects(host, rect, options)
+  return { stage, overlays, free: resolveFreeViewRect(stage, overlays, editor?.composer) }
+}
+
 export function editingView(host: HTMLElement, editor?: Editor | null): FocusViewRect {
-  const stage = host.getBoundingClientRect()
-  return resolveFreeViewRect(stage, collectCanvasOverlayRects(host, stage), editor?.composer)
+  return measureEditingView(host, editor).free
 }
 
 /** 整个舞台（舞台坐标，和 `editingView` 同一套）：生成框伸出这块才真的被裁掉，停靠条会给它让位。 */

@@ -1,10 +1,10 @@
 import { TIMELINE_RECEIPT_LIMIT, type TimelineReceipt } from '../../../../electron/shared/agentCapabilities/timelineWrite'
-import { requireClip } from '../kernel/timelineClips'
+import { layerOf, requireClip } from '../kernel/timelineClips'
 import { itemsOf, shotsOf, type Item } from '../kernel/timelineFollow'
 import { clipVisibleFrames, lastEndOf, type Span } from '../kernel/timelineGeometry'
 import { trimAsked } from '../kernel/timelineOperationRules'
 import type { TimelineEditResult, TimelineOperation } from '../kernel/timelineKernel'
-import type { TimelineClip, TimelineState } from '../timelineTypes'
+import { pictureRows, soundRows, underRows, type TimelineClip, type TimelineState } from '../timelineTypes'
 import { isClip, timelineChanges, type TimelineChange } from './timelineChanges'
 
 // 给模型的回执。改了什么从 timelineChanges.ts 那份名单来，不看模型说了什么：回执里的起止帧和重新读到的一定一样。
@@ -30,13 +30,13 @@ function receiptLists(changes: readonly TimelineChange[]) {
   const pushed: NonNullable<TimelineReceipt['pushed']> = []
   const captionsMoved: typeof pushed = []
   const captionsRemoved: NonNullable<TimelineReceipt['captionsRemoved']> = []
-  const row = (op: Changed['op'], { id: clipId, sourceNodeId, startFrame, endFrame }: Item): Changed =>
-    ({ op, clipId, ...(sourceNodeId ? { sourceId: sourceNodeId } : {}), startFrame, endFrame })
+  const row = (op: Changed['op'], { id: clipId, sourceNodeId, startFrame, endFrame }: Item, layer?: number): Changed =>
+    ({ op, clipId, ...(sourceNodeId ? { sourceId: sourceNodeId } : {}), startFrame, endFrame, ...(layer === undefined ? {} : { layer }) })
   const first = (entry: Changed) => { if (!changed.has(entry.clipId)) changed.set(entry.clipId, entry) }
   for (const change of changes) {
     const { kind, asked } = change
     if (kind === 'aspect') continue
-    if (kind === 'added') first(row(asked?.op ?? (isClip(change.now) ? 'split' : 'place'), change.now))
+    if (kind === 'added') first(row(asked?.op ?? (isClip(change.now) ? 'split' : 'place'), change.now, change.layer))
     // 一段名下写最后点到它的那种操作：切开、加转场排在单独改它的后面。
     else if (kind === 'cut') change.pieces.forEach((piece) => first(row('split', piece)))
     else if (kind === 'seam') { if (asked) first(row('transition', change.to)) }
@@ -46,7 +46,7 @@ function receiptLists(changes: readonly TimelineChange[]) {
     } else {
       const { was, now } = change
       if (was.id !== now.id) changed.set(was.id, { op: 'remove', clipId: was.id })
-      if (change.part !== undefined || (asked && (kind === 'edited' || asked.moved))) changed.set(now.id, row(asked?.op ?? 'split', now))
+      if (change.part !== undefined || (asked && (kind === 'edited' || asked.moved))) changed.set(now.id, row(asked?.op ?? 'split', now, change.layer))
       else if (was.startFrame !== now.startFrame) (isClip(now) ? pushed : captionsMoved).push({ clipId: now.id, startFrame: now.startFrame, wasStartFrame: was.startFrame })
     }
   }
@@ -75,9 +75,8 @@ export type Miss = { /** 现在的样子。 */ item: Item; why: Why; holders: re
 
 /** 想放的地方现在是谁占着。没人占着：按次序插入且排在最后的会紧接前一段；其余是当时被占着。 */
 function whoIsThere(after: TimelineState, { id, startFrame, endFrame }: Placed, canCloseUp: boolean): Pick<Miss, 'why' | 'holders'> {
-  const isText = after.textClips.some((clip) => clip.id === id)
-  const lane: readonly Item[] = isText ? after.textClips
-    : after.tracks.find((track) => track.type === 'audio')?.clips.find((clip) => clip.id === id) ? after.tracks.flatMap((track) => track.type === 'audio' ? track.clips : []) : shotsOf(after).all
+  const row = after.tracks.find((track) => track.clips.some((clip) => clip.id === id))
+  const lane: readonly Item[] = !row ? after.textClips : row.type === 'audio' || layerOf(after, row.id) ? row.clips : shotsOf(after).all
   const others = lane.filter((other) => other.id !== id)
   const holders = others.filter((other) => other.startFrame < endFrame && other.endFrame > startFrame)
   return { holders, why: holders.length > 0 ? 'taken' : canCloseUp && startFrame >= lastEndOf(others) ? 'closes_up' : 'freed' }
@@ -104,8 +103,11 @@ function trimGot(before: TimelineState, done: TimelineState, { clipId }: { clipI
 function askedAndLanded(operations: readonly TimelineOperation[], states: readonly TimelineState[]): Map<string, Miss | undefined> {
   const after = states[states.length - 1]
   const said = new Map<string, Miss | undefined>()
-  const laneOf = (id: string) => after.textClips.some((clip) => clip.id === id) ? 'text'
-    : after.tracks.find((track) => track.type === 'audio')?.clips.some((clip) => clip.id === id) ? 'audio' : 'visual'
+  /** 占地方的只有同一行的；老项目垫底的那一行和主行算一起。 */
+  const laneOf = (id: string) => {
+    const row = after.tracks.find((track) => track.clips.some((clip) => clip.id === id))
+    return row ? `${row.type} ${layerOf(after, row.id) ?? 0}` : after.textClips.some((clip) => clip.id === id) ? 'text' : 'visual 0'
+  }
   const takenLater = (fromIndex: number, target: Placed) => {
     const lane = laneOf(target.id)
     return operations.slice(fromIndex + 1).some((later, offset) => {
@@ -152,6 +154,19 @@ function missNote(miss: Miss): string {
   return miss.kind === 'place'
     ? `${id} is at ${startFrame}-${endFrame}, not ${miss.asked.startFrame}-${miss.asked.endFrame}: ${why}`
     : `${id} got ${Math.abs(miss.got)} of the ${Math.abs(miss.asked)} frames ${miss.asked > 0 ? 'longer' : 'shorter'}: ${why}`
+}
+
+/** 说了放第几层、最后不在那一层的：那儿被占着就往外找空的，中间也不留空行。 */
+function rowNotes(after: TimelineState, operations: readonly TimelineOperation[]): string[] {
+  const asked = new Map(operations.flatMap((operation): [string, number | undefined][] => operation.kind === 'move' ? [[operation.clipId, operation.layer]]
+    : operation.kind === 'place' && 'sequence' in operation ? operation.sequence.map(({ clip }) => [clip.id, operation.layer]) : []))
+  return after.tracks.flatMap((row) => row.clips.flatMap((clip) => {
+    const layer = layerOf(after, row.id) ?? 0, want = asked.get(clip.id)
+    if (want === undefined || want === layer) return []
+    const rows = row.type === 'audio' ? soundRows(after) : want < 0 ? [undefined, ...underRows(after)] : pictureRows(after)
+    const holders = (rows[Math.abs(want)]?.clips ?? []).filter((other) => other.startFrame < clip.endFrame && other.endFrame > clip.startFrame)
+    return [`${clip.id} is on layer ${layer}, not ${want}: ${holders.length > 0 ? `${holders.map(({ id, startFrame, endFrame }) => `${id} (${startFrame}-${endFrame})`).join(', ')} ${holders.length > 1 ? 'are' : 'is'} there` : 'no empty layer is kept in between'}`]
+  }))
 }
 
 /** 声音比最后一个画面长出多少帧，成片就多出多少帧黑屏。没有画面时不算。 */
@@ -214,6 +229,7 @@ export function timelineNotes(
   return [
     ...aspect,
     ...note('Not as asked', [...landed.values()].flatMap((miss) => miss ? [missNote(miss)] : [])),
+    ...note('On another layer', rowNotes(after, operations)),
     ...note('No room at their own place', crowded),
     ...note('Removed with their cut', cut.map((item) => `${item.fromClipId}>${item.toClipId} ${item.type}`)),
     ...note('End of the new source left out, because a replaced clip keeps its length', rest),

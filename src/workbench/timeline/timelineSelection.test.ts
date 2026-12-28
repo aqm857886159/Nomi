@@ -41,7 +41,7 @@ describe('one selection for shots and captions', () => {
 
   it('moves a shot, its own caption and a picked loose caption by the same amount, once', () => {
     store().setTimelineSelection(['b', 'own', 'loose'])
-    store().shiftTimelineClips(store().selectedTimelineClipIds, 10)
+    store().dragTimelineClipTo('own', 100, undefined, store().selectedTimelineClipIds)
     expect(spans()).toMatchObject({ a: [0, 60], b: [100, 160], own: [100, 130], loose: [210, 240] })
   })
 

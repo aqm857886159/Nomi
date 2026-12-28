@@ -1,15 +1,16 @@
 import React, { type JSX } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
+import { useShallow } from 'zustand/react/shallow'
 import { lazyWithChunkBoundary } from '../../../ui/chunkBoundary'
 import { useShownForm } from '../../../ui/app-shell/shell/agentFormStore'
 import { useWorkbenchStore } from '../../workbenchStore'
-import { residentSelectionInput, resolveResidentSelectionMembers } from './residentContextSnapshot'
 import type { V4ComposerReference, V4PanelCard } from '../v4/agentPanelV4Types'
 import { computeTimelineDuration } from '../../timeline/timelineMath'
 import { timelineSeconds } from '../../timeline/timelineTimecode'
 import { useTimelineClipName } from '../../timeline/useTimelineClipName'
 import type { TimelineState } from '../../timeline/timelineTypes'
+import { residentSelectionInput, resolveResidentSelectionMembers, type ResidentSelectionSources } from './residentContextSnapshot'
 import type { ResidentSurface } from './residentShellDisplay'
 import { TimelinePlanPreviewLayer } from '../../timeline/agent/TimelinePlanPreviewLayer'
 import { timelineEditBands } from '../../timeline/agent/timelinePlanPreview'
@@ -48,6 +49,13 @@ export function useTimelineAgentEditHighlight(surface: string, label: string): J
 }
 
 const NO_CANVAS = Object.freeze({ persistRevision: '', nodes: Object.freeze([]), selectedNodeIds: Object.freeze([]) })
+
+/** 剪辑页此刻选中的那几段：已经不在的、重复的不算，和芯片、发送同一份算法。 */
+function selectedTimelineIds(workbench: ResidentSelectionSources['workbench']): readonly string[] {
+  if (!workbench.selectedTimelineClipIds.length) return []
+  return resolveResidentSelectionMembers(residentSelectionInput('preview', { workbench, canvas: NO_CANVAS, readTimelineRevision: () => '' }))
+    .timelineMembers.map((member) => member.id)
+}
 
 /**
  * Live view of what the composer chips point at. It subscribes to the timeline
@@ -92,7 +100,7 @@ export function editingSide(timeline: Pick<TimelineState, 'tracks' | 'textClips'
   return !clip ? 'chat' : clip.type === 'audio' ? 'music' : 'clip'
 }
 
-const sideOf = (state: ReturnType<typeof useWorkbenchStore.getState>): EditingSide => showingVersions(state) ? 'versions' : editingSide(state.timeline, state.selectedTimelineClipIds)
+const sideOf = (state: ReturnType<typeof useWorkbenchStore.getState>): EditingSide => showingVersions(state) ? 'versions' : editingSide(state.timeline, selectedTimelineIds(state))
 export const useEditingSide = (): EditingSide => useWorkbenchStore(sideOf)
 export const editingSideNow = (): EditingSide => sideOf(useWorkbenchStore.getState())
 
@@ -105,7 +113,7 @@ export function useEditingCard(surface: ResidentSurface, running: boolean): V4Pa
   const docked = useShownForm('preview') !== 'float'
   const side = useEditingSide()
   const timeline = useWorkbenchStore((state) => state.timeline)
-  const ids = useWorkbenchStore((state) => state.selectedTimelineClipIds)
+  const ids = useWorkbenchStore(useShallow(selectedTimelineIds))
   const clip = React.useMemo(() => side === 'clip' ? timeline.tracks.flatMap((track) => track.clips).find((entry) => entry.id === ids[0]) : undefined, [ids, side, timeline.tracks])
   const { shot } = useTimelineClipName(clip)
   if (surface !== 'preview' || !docked) return undefined

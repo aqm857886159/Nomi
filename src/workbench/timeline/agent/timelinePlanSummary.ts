@@ -57,6 +57,10 @@ export function timelinePlanLines(changes: readonly TimelineChange[], misses: re
   const names = (items: readonly Item[]) => items.map((item) => say('named', { clip: nameOf(item) })).join('')
   const followed = (line: string, follow: TimelineChange['follow']) => follow ? say(follow === 'closed' ? 'thenClose' : 'thenOpen', { change: line }) : line
 
+  /** 换到了哪一行，接在挪、放那一句后面。 */
+  const onRow = (line: string, sound: boolean, layer: number | undefined): string => layer === undefined ? line
+    : sound ? say('rowSound', { change: line, number: layer + 1 }) : say(layer === 0 ? 'rowMain' : layer > 0 ? 'rowOver' : 'rowUnder', { change: line })
+
   const missed = new Map(misses.map((miss) => [`${miss.item.id} ${miss.kind}`, miss]))
   const missLine = (miss: Miss): string => {
     const [clip, why] = [nameOf(miss.item), say(`why_${miss.why}`, { clips: names(miss.holders) })]
@@ -110,7 +114,7 @@ export function timelinePlanLines(changes: readonly TimelineChange[], misses: re
     return lines.map((line, index) => index === lines.length - 1 ? followed(line, follow) : line)
   }
 
-  const clipEdited = ({ was, now, asked, follow }: Change<'edited' | 'moved'> & { was: TimelineClip; now: TimelineClip }): string[] => {
+  const clipEdited = ({ was, now, asked, follow, layer }: Change<'edited' | 'moved'> & { was: TimelineClip; now: TimelineClip }): string[] => {
     const clip = nameOf(now)
     const swapped = !sameSource(was, now)
     const cut = trimmed(was, now)
@@ -141,7 +145,7 @@ export function timelinePlanLines(changes: readonly TimelineChange[], misses: re
     return [
       ...(swapped ? [kept(say('replace', { clip, source: now.label || say('untitled') }))] : []),
       ...(slid ? [kept(say('replaceWindow', { clip, seconds: seconds(now.offsetStartFrame) }))] : trims(was, now, follow)),
-      ...(miss ? [missLine(miss)] : asked?.moved && now.startFrame !== was.startFrame ? [say('move', { clip, time: time(now.startFrame) })] : []),
+      ...(miss ? [missLine(miss)] : asked?.moved && (now.startFrame !== was.startFrame || layer !== undefined) ? [onRow(say('move', { clip, time: time(now.startFrame) }), now.type === 'audio', layer)] : []),
       ...(sound.length > 0 ? [say('audio', { clip, changes: sound.join(' · ') })] : []),
       ...picture,
     ]
@@ -190,9 +194,10 @@ export function timelinePlanLines(changes: readonly TimelineChange[], misses: re
         }
         const placed = items.flatMap((one) => takeMiss(one, 'place') ?? []).map(missLine)
         const trimmedAfter = items.flatMap((one) => takeMiss(one, 'length') ?? []).map(missLine)
-        const line = items.length > 1 ? [say('placeMany', { count: items.length, seconds: seconds(items.reduce((sum, one) => sum + lengthOf(one), 0)) })]
+        const landed = (line: string) => onRow(line, item.type === 'audio', change.layer)
+        const line = items.length > 1 ? [landed(say('placeMany', { count: items.length, seconds: seconds(items.reduce((sum, one) => sum + lengthOf(one), 0)) }))]
           // 停在哪、要的是哪，一句话说完。
-          : placed.length > 0 ? [] : [say('place', { clip: nameOf(item), start: time(item.startFrame), end: time(item.endFrame) })]
+          : placed.length > 0 ? [] : [landed(say('place', { clip: nameOf(item), start: time(item.startFrame), end: time(item.endFrame) }))]
         return [...line, ...placed, ...trimmedAfter]
       }
       case 'removed': {

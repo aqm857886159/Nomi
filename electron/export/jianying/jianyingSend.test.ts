@@ -83,7 +83,7 @@ function request(overrides: { video?: unknown[]; image?: unknown[]; transitions?
     projectId: "p1",
     title: "雨夜/追车: 终版",
     textLayers: [
-      { id: "t1", startFrame: 0, endFrame: 60, text: "第一句", box: { fontSizePx: 56, centerX: 960, centerY: 950, rotation: 0 }, color: "rgb(29, 29, 31)", backdrop: "rgba(248, 247, 243, 0.86)" },
+      { id: "t1", row: 0, startFrame: 0, endFrame: 60, text: "第一句", box: { fontSizePx: 56, centerX: 960, centerY: 950, rotation: 0 }, color: "rgb(29, 29, 31)", backdrop: "rgba(248, 247, 243, 0.86)" },
     ],
     manifest: {
       version: 1,
@@ -178,6 +178,19 @@ describe("sendToJianying", () => {
     // 剪映专业版里实看过：只有这个组合会换行；写了 fixed_width 像素宽，反而一行到底。
     expect(caption).toMatchObject({ type: "text", force_apply_line_max_width: true, line_max_width: 0.82, fixed_width: -1 });
     expect(JSON.parse(caption.content).text).toBe(input.textLayers[0].text);
+  }, 60_000);
+
+  it("puts two captions of the same moment on two text tracks, the lower timeline row below", async () => {
+    const input = request();
+    const [first] = input.textLayers;
+    // 先来的那条在上面一层：照时间轴的层排，不照谁先开始。
+    input.textLayers = [{ ...first, row: 1 }, { ...first, id: "t2", row: 0, startFrame: 30, endFrame: 90, text: "第二句" }, { ...first, id: "t3", row: 0, startFrame: 90, endFrame: 120, text: "第三句" }];
+    const result = await sendToJianying(input, { compile, now: NOW });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const draft = JSON.parse(fs.readFileSync(path.join(fs.realpathSync(draftsDir), result.draftName, "draft_info.json"), "utf8")) as { materials: { texts: Array<{ id: string; content: string }> }; tracks: Array<{ type: string; segments: Array<{ material_id: string }> }> };
+    const said = new Map(draft.materials.texts.map((text) => [text.id, (JSON.parse(text.content) as { text: string }).text]));
+    expect(draft.tracks.filter((track) => track.type === "text").map((track) => track.segments.map((segment) => said.get(segment.material_id)))).toEqual([["第二句", "第三句"], ["第一句"]]);
   }, 60_000);
 
   it("never overwrites: a second run makes a second draft", async () => {

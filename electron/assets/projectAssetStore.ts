@@ -14,11 +14,11 @@ import { ensureDir } from "../runtimePaths";
 import { broadcastAssetsUpdated } from "./assetEvents";
 import { readAssetSidecarMeta, writeAssetSidecarMeta } from "./assetSidecar";
 import { absolutePathFromLocalAssetUrl } from "./localAssetFile";
-import { attachStoredAssetPreview, isStoredAssetPreviewPath, type StoredAssetPreview } from "./assetPreview";
+import { attachPublishedImportPreview, attachStoredAssetPreview, isStoredAssetPreviewPath, type StoredAssetPreview } from "./assetPreview";
 import { copyFileWithProgress, type AssetCopyProgress } from "./assetImportProgress";
 import { renameSyncWithRetry, retryOnSharingViolationAsync } from "../jsonFile";
 import { createUploadStagingDirSync, reapAbandonedUploadStaging, removeScratchAfterUse, removeScratchAfterUseSync } from "./scratchCleanup";
-import { collectFilesRecursively, parseDataUrl, readAssetHeader } from "./assetBytes";
+import { collectFilesRecursively, parseDataUrl, readAssetHeader, withAssetSource } from "./assetBytes";
 import {
   assetBucketFromMeta,
   canonicalAssetFileName,
@@ -30,15 +30,11 @@ import {
 import { finalizeAssetMeta, type GeneratedRemoteAssetImportPayload, type MoveAssetFileMeta, type NonGeneratedRemoteAssetImportOptions, type NonGeneratedRemoteAssetImportPayload, type RemoteAssetImportOptions, type UntrustedIpcRemoteAssetImportOptions } from "./assetSourceEvidence";
 export type { GeneratedRemoteAssetImportPayload, MoveAssetFileMeta, NonGeneratedRemoteAssetImportOptions, NonGeneratedRemoteAssetImportPayload, RemoteAssetImportOptions, UntrustedIpcRemoteAssetImportOptions };
 import { mediaKindFromContentType } from "./mediaTypes";
-import { contentTypeFromStoredFile, downloadedAssetFile, effectiveContentType, resolveProjectAssetSources, storedAssetFileParts, uniqueAssetPath, type ProjectAssetCopy, type LocalAssetRecord } from "./storedAssetFile";
+import { contentTypeFromStoredFile, downloadedAssetFile, effectiveContentType, resolveProjectAssetSources, storedAssetFileParts, storedAssetListRecord, uniqueAssetPath, type ProjectAssetCopy, type LocalAssetRecord } from "./storedAssetFile";
 import { assertAdmitted, assertAgentFile, captureAgentAdmission } from "./assetImportAdmission";
 import { validateGlbStructure } from "../shared/contracts/model3dValidation";
 import { isGeneratedAssetMeta, prepareVerifiedGeneratedAsset, type GeneratedAssetMeta, type UserAssetMeta, type VerifiedStagedAsset } from "./generatedAssetStaging";
 import { localizedAssetTypeOf, type LocalizedAssetType } from "./localizedAsset";
-
-function validateStructuredAsset(contentType: string, bytes: Uint8Array): void {
-  if (contentType === "model/gltf-binary") validateGlbStructure(bytes);
-}
 
 /**
  * 同步写入边界不写生成产物：生成产物要先异步校验（generatedAssetStaging.prepareVerifiedGeneratedAsset），
@@ -57,14 +53,15 @@ export function writeAsset(
   rawMeta: JsonRecord,
   context?: AssetWriteContext,
   videoImport?: VideoImportOptions,
+  emptyPng = false,
 ): unknown {
   // 唯一 sidecar 写入者之一：落盘的 meta（含来源结论）只由 finalizeAssetMeta 出。
   const meta = finalizeAssetMeta(rawMeta);
   assertNotUnverifiedGenerated(meta);
   const actualContentType = effectiveContentType(fileName, contentType, bytes);
-  validateStructuredAsset(actualContentType, bytes);
+  if (actualContentType === "model/gltf-binary") validateGlbStructure(bytes);
   const storageFileName = canonicalAssetFileName(fileName, actualContentType);
-  if (isContentAddressedUpload(meta)) return persistUploadBytes(projectId, bytes, storageFileName, actualContentType, meta, context, videoImport);
+  if (isContentAddressedUpload(meta)) return persistUploadBytes(projectId, bytes, storageFileName, actualContentType, meta, context, videoImport, emptyPng);
   context?.assertCurrent();
   const { absolutePath } = uniqueAssetPath(projectId, storageFileName, actualContentType, assetBucketFromMeta(meta), context);
   fs.writeFileSync(absolutePath, bytes);
@@ -199,8 +196,9 @@ export type CopyAssetFileOptions = {
   /** 拷贝流的字节回调：导入中节点的渐显靠它驱动（没有就走原来的整块 copyFile）。 */
   onCopyProgress?: AssetCopyProgress
   videoImport?: VideoImportOptions
-  /** 与拷贝并行派生的那一帧预览；落盘后由 attachStoredAssetPreview 认领，不重派生。 */
+  /** 复用从私有暂存件派生的预览，入库后认领同一帧。 */
   preparedPreview?: StoredAssetPreview | Promise<StoredAssetPreview | undefined>
+  emptyPng?: Promise<boolean>
 };
 
 /**
@@ -247,36 +245,44 @@ async function copyAssetFileByMeta(
   context.assertCurrent();
   const meta = finalizeAssetMeta(rawMeta);
   // 文件头无条件读：声明对不对要靠字节验，只在 octet-stream 时读等于「只在声明已经认输时才查证」。
-  const header = await readAssetHeader(sourcePath);
+  const { nativeSource, signal } = context;
+  const header = nativeSource?.header ?? await readAssetHeader(sourcePath, signal);
   const actualContentType = effectiveContentType(fileName, contentType, header);
   if (isGeneratedAssetMeta(meta)) {
     // 生成产物：拷进本项目私有暂存、在暂存件上校验、同步原子发布——校验的就是发布的那一份。
     const staged = await prepareVerifiedGeneratedAsset({ projectId, source: { path: sourcePath, onCopyProgress: options.onCopyProgress }, fileName, contentType, rawMeta: meta, expectedKind: generatedExpectation(expectedKind), context });
-    return attachStoredAssetPreview(publishVerifiedGeneratedAsset(staged), await options.preparedPreview);
+    return attachStoredAssetPreview(publishVerifiedGeneratedAsset(staged), await options.preparedPreview, { signal });
   }
-  if (actualContentType === "model/gltf-binary") validateStructuredAsset(actualContentType, await fs.promises.readFile(sourcePath));
+  if (actualContentType === "model/gltf-binary") {
+    const bytes = await withAssetSource(sourcePath, signal, nativeSource?.stat, file => file.readFile({ signal }));
+    validateGlbStructure(bytes);
+  }
   const storageFileName = canonicalAssetFileName(fileName, actualContentType);
   const stored = isContentAddressedUpload(meta)
-    ? await persistUploadFile(projectId, sourcePath, storageFileName, actualContentType, meta, context, options.onCopyProgress, options.videoImport)
+    ? await persistUploadFile(projectId, sourcePath, storageFileName, actualContentType, meta, context, options.onCopyProgress, options.videoImport, options.emptyPng)
     : await copyNativeFileToBucket(context, sourcePath, fileName, storageFileName, actualContentType, meta, options.onCopyProgress);
   // 原生路径拷贝是本地导入 / Finder 粘贴拖入 / MCP import_asset / 跨项目复制的共用门：预览在这里派生一次。
-  return attachStoredAssetPreview(stored, await options.preparedPreview);
+  return attachPublishedImportPreview(stored, await options.preparedPreview, { signal, localImport: Boolean(nativeSource) });
 }
 
 // 拷贝仍然先落暂存、再 link 进桶（AssetWriteContext 那条「写回世代必须还是发起时那个项目」的规矩不动）；
 // 本次只把**字节回调**接进来：进度是拷贝过程的副产物，不是另一条写盘路（P1：不开第二条）。
 async function copyNativeFileToBucket(context: AssetWriteContext, sourcePath: string, fileName: string, storageFileName: string, contentType: string, meta: JsonRecord, onCopyProgress?: AssetCopyProgress): Promise<unknown> {
   context.assertCurrent();
-  const { projectId } = context;
+  const { projectId, signal, nativeSource } = context;
   reapAbandonedUploadStaging(context.root);
   const staging = createUploadStagingDirSync(context.root);
   const snapshot = path.join(staging, 'content');
   try {
-    await copyFileWithProgress(sourcePath, snapshot, onCopyProgress);
-    const contentHash = await contentHashForFile(snapshot);
+    await copyFileWithProgress(sourcePath, snapshot, onCopyProgress, signal, undefined, nativeSource?.stat);
+    const contentHash = await contentHashForFile(snapshot, signal);
     context.assertCurrent();
     const { absolutePath } = uniqueAssetPath(projectId, storageFileName, contentType, assetBucketFromMeta(meta), context);
-    await retryOnSharingViolationAsync(() => fs.promises.link(snapshot, absolutePath));
+    await retryOnSharingViolationAsync(() => {
+      signal?.throwIfAborted();
+      context.assertCurrent();
+      return fs.promises.link(snapshot, absolutePath);
+    });
     writeAssetSidecarMeta(absolutePath, meta);
     broadcastAssetsUpdated(projectId);
     return storedAssetRecord(projectId, absolutePath, sanitizeName(fileName, "asset"), contentType, meta, contentHash, context);
@@ -334,7 +340,7 @@ export function moveAssetFile<K extends string = string>(
     }
   })();
   const actualContentType = effectiveContentType(fileName, contentType, header);
-  if (actualContentType === "model/gltf-binary") validateStructuredAsset(actualContentType, fs.readFileSync(sourcePath));
+  if (actualContentType === "model/gltf-binary") validateGlbStructure(fs.readFileSync(sourcePath));
   const storageFileName = canonicalAssetFileName(fileName, actualContentType);
   const { absolutePath, relativePath } = uniqueAssetPath(projectId, storageFileName, actualContentType, assetBucketFromMeta(meta));
   try {
@@ -465,33 +471,7 @@ const projectAssetPath = (projectDir: string, absolutePath: string) => path.rela
 function projectAssetRecord(projectId: string, projectDir: string, absolutePath: string): LocalAssetRecord {
   const stat = fs.statSync(absolutePath);
   const relativePath = projectAssetPath(projectDir, absolutePath);
-  const contentType = contentTypeFromStoredFile(absolutePath);
-  const sidecarMeta = readAssetSidecarMeta(absolutePath);
-  const mediaKind = assetKindFromContentType(contentType);
-  const sidecarKind = typeof sidecarMeta.kind === "string" && sidecarMeta.kind.trim() ? sidecarMeta.kind.trim() : "";
-  return {
-    id: stableAssetId(projectId, relativePath),
-    name: path.basename(absolutePath),
-    userId: "local",
-    projectId,
-    createdAt: new Date(stat.birthtimeMs || stat.mtimeMs).toISOString(),
-    updatedAt: new Date(stat.mtimeMs).toISOString(),
-    data: {
-      ...sidecarMeta,
-      url: localAssetUrl(projectId, relativePath),
-      relativePath,
-      absolutePath,
-      contentType,
-      size: stat.size,
-      kind: sidecarKind || mediaKind,
-      mediaType:
-        typeof sidecarMeta.mediaType === "string" && sidecarMeta.mediaType
-          ? sidecarMeta.mediaType
-          : mediaKind === "image" || mediaKind === "video" || mediaKind === "audio"
-            ? mediaKind
-            : undefined,
-    },
-  };
+  return storedAssetListRecord(projectId, relativePath, absolutePath, stat);
 }
 
 export function listProjectAssets(payload: unknown): { items: LocalAssetRecord[]; cursor: string | null } {

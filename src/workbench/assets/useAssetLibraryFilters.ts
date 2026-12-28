@@ -37,7 +37,7 @@ export function useAssetLibraryFilters(usageContext: AssetLibraryUsageContext): 
     () => new Set(ASSET_PROVENANCE_VALUES),
   )
 
-  // 「添加配乐」带人来预览页左栏时点名只看声音；之后照常能改筛选。画布那边的素材库不听这个。
+  // 「＋ → 声音」带人来预览页左栏时点名只看声音；之后照常能改筛选。画布那边的素材库不听这个。
   const onlyKinds = useWorkbenchStore((state) => (usageContext === 'timeline' ? state.previewAssetKinds : null))
   React.useLayoutEffect(() => {
     if (onlyKinds) setVisibleKinds(new Set(onlyKinds))

@@ -51,7 +51,7 @@ const readEmpty = (panel) => panel.evaluate((root) => {
     spills: controls.some((child) => child.cut || child.left < frame.left - 1 || child.right > frame.right + 1 || child.top < frame.top - 1 || child.bottom > frame.bottom + 1) || Boolean(frame && frame.bottom > box(root).bottom + 1),
     rows: [...root.querySelectorAll('[data-testid="timeline-track"]')].map((row) => row.dataset.trackType).sort(),
     lit: [...root.querySelectorAll('[data-testid="timeline-track"]')].filter((row) => row.querySelector('[data-drop-valid="true"]')).map((row) => row.dataset.trackType),
-    landing: root.querySelector('[data-drag-over="true"]')?.innerText.trim() ?? '',
+    landing: root.querySelector('[data-timeline-outline="landing"]')?.innerText.trim() ?? '',
     ghost: Boolean(ghost),
     ghostLeft: ghost?.getBoundingClientRect().left,
     clips: [...root.querySelectorAll('[data-testid="timeline-clip"]')].map((clip) => ({ id: clip.dataset.clipId, left: clip.getBoundingClientRect().left })).sort((a, b) => a.left - b.left),

@@ -42,7 +42,7 @@ const fixture = vi.hoisted(() => {
   }
   return { state, owner: { subscriptionId: 'workspace-a', binding: { projectId: 'project-a', immutableProjectUuid: 'uuid-a' } } as { subscriptionId: string; binding?: { projectId?: string; immutableProjectUuid: string } } | null, say: vi.fn(), models: vi.fn(),
     prepareInput: vi.fn(),
-    cancelQueued: vi.fn(), abort: vi.fn(),
+    cancelQueued: vi.fn(), abort: vi.fn(), createLane: vi.fn(),
     full: false, running: false, compact: vi.fn(), editSummary: vi.fn(),
     record: null as ProjectAgentCommittedProposalRecord | null, undo: vi.fn(), projection: { lane: 'main', parts: [] as LanePart[] } }
 })
@@ -55,7 +55,8 @@ vi.mock('react-i18next', async importOriginal => ({
 vi.mock('../lane/laneClient', () => ({ laneClient: { context: () => fixture.owner, say: fixture.say,
   prepareInput: () => fixture.prepareInput(),
   conversation: () => fixture.owner ? { workspaceId: (fixture.owner as { subscriptionId: string }).subscriptionId, laneName: fixture.projection.lane, sessionId: 'session-main' } : null,
-  projection: () => fixture.projection, cancelQueued: fixture.cancelQueued, abort: fixture.abort, compact: fixture.compact, editSummary: fixture.editSummary } }))
+  projection: () => fixture.projection, cancelQueued: fixture.cancelQueued, abort: fixture.abort,
+  createLane: fixture.createLane, lanes: () => [{ laneName: 'main' }], compact: fixture.compact, editSummary: fixture.editSummary } }))
 vi.mock('../../workbenchStore', () => ({ useWorkbenchStore: Object.assign(
   (selector: (state: typeof fixture.state) => unknown) => selector(fixture.state), { getState: () => fixture.state, setState: (patch: Partial<typeof fixture.state> | ((state: typeof fixture.state) => Partial<typeof fixture.state>)) => Object.assign(fixture.state, typeof patch === 'function' ? patch(fixture.state) : patch) },
 ) }))
@@ -66,10 +67,21 @@ vi.mock('../../generationCanvas/agent/proposalUndo', () => ({ getCommittedPropos
 vi.mock('../../generationCanvas/agent/canvasSystemPrompt', () => ({ buildStaticAgentSystemPrompt: () => 'generation domain prompt' }))
 
 const onFull = vi.fn()
-function mountActions(surface: 'creation' | 'generation' | 'storyboard' = 'generation', renderer?: ReturnType<typeof createReactTestRenderer>, latest?: { current?: AgentPanelV4Actions; refresh?: () => void }) {
+function mountActions(
+  surface: 'creation' | 'generation' | 'storyboard' = 'generation',
+  renderer?: ReturnType<typeof createReactTestRenderer>,
+  latest?: { current?: AgentPanelV4Actions; refresh?: () => void },
+  active: Partial<AgentPanelV4Data['snapshot']['active']> = {},
+  more: Partial<AgentPanelV4Data> = {},
+) {
   let actions!: AgentPanelV4Actions
   function Consumer() {
-    actions = useAgentPanelV4Actions(surface, { context: { full: fixture.full }, running: fixture.running, snapshot: { workspaceId: 'workspace-a', lanes: [{ laneName: 'main', sessionId: 'session-main' }], active: { lane: 'main', queues: [{ entryId: 'queued-1' }] } } } as unknown as AgentPanelV4Data, onFull)
+    actions = useAgentPanelV4Actions(surface, {
+      context: { full: fixture.full },
+      running: fixture.running,
+      snapshot: { workspaceId: 'workspace-a', lanes: [{ laneName: 'main', sessionId: 'session-main' }], active: { lane: 'main', queues: [{ entryId: 'queued-1' }], ...active } },
+      ...more,
+    } as unknown as AgentPanelV4Data, onFull)
     if (latest) latest.current = actions
     return null
   }
@@ -908,4 +920,17 @@ it('unmount and a late ACK leave a replacement admission alone', async () => {
   expect(await sending).toBe(false)
   expect(fixture.state.projectAgentAdmissionId).toBe('replacement')
   expect(fixture.state.projectAgentDraft).toBe('keep this draft')
+})
+
+describe('点「新对话」', () => {
+  it.each([
+    ['这一段一句都没说过：不多建一段空的', { parts: [], queues: [] }, {}, 0],
+    ['说过话了：建一段', { parts: [{ id: 'said' }], queues: [] }, {}, 1],
+    ['这一段没打开成：还能建一段走开', { parts: [], queues: [] }, { connectionFailure: { ok: false } }, 1],
+    ['刚发出去还没回：建一段', { parts: [], queues: [] }, { running: true }, 1],
+  ])('%s', (_name, active, more, times) => {
+    fixture.createLane.mockReset().mockResolvedValue({ ok: true })
+    mountActions('creation', undefined, undefined, active as never, more as never).newThread()
+    expect(fixture.createLane).toHaveBeenCalledTimes(times)
+  })
 })

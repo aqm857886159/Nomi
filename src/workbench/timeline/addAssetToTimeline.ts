@@ -6,19 +6,15 @@ import { createWorkbenchAdoptionPorts } from '../adoption/adoptionStorePorts'
 import { parseAssetLibraryDragItems, type AssetLibraryDragPayload } from '../assets/assetLibraryDrag'
 import { materializeAssetLibraryItems } from '../assets/assetLibraryMaterialize'
 import { assetToDragPayload } from '../assets/assetLibraryUsage'
-import type { AssetKind, AssetRef } from '../assets/assetTypes'
+import type { AssetRef } from '../assets/assetTypes'
 import { useWorkbenchStore } from '../workbenchStore'
 import { refusedWhileLookingBack } from './timelineCommit'
 import { trackTimelineAdopted } from '../adoption/adoptGenerationNode'
 import { buildClipFromAssetRef } from './buildClipFromAssetRef'
 import { appendFrame } from './kernel/timelineGeometry'
-import type { TimelineClip, TimelineClipType } from './timelineTypes'
+import type { TimelineClip, TimelineClipType, TimelineRowTarget } from './timelineTypes'
 import { logRendererWarn } from '../../desktop/rendererLog'
 import i18n from '../../i18n'
-
-export type AssetDropResolution =
-  | { status: 'accept'; asset: TimelineAssetRef }
-  | { status: 'reject'; expectedTrack: TimelineClipType }
 
 type TimelineAssetRef = AssetRef & { kind: TimelineClipType }
 
@@ -55,17 +51,6 @@ export function assetRefFromDragPayload(payload: AssetLibraryDragPayload): Timel
   }
 }
 
-export function resolveAssetDrop(
-  payload: AssetLibraryDragPayload,
-  trackType: TimelineClipType,
-): AssetDropResolution | null {
-  const asset = assetRefFromDragPayload(payload)
-  if (!asset) return null
-  return asset.kind === trackType
-    ? { status: 'accept', asset }
-    : { status: 'reject', expectedTrack: asset.kind }
-}
-
 export async function buildAssetTimelineClip(
   asset: AssetRef,
   options: { fps: number; startFrame: number },
@@ -88,7 +73,7 @@ export async function buildAssetTimelineClip(
   return clip && sourceAspectRatio ? { ...clip, sourceAspectRatio } : clip
 }
 
-type DropTarget = { fps: number; startFrame: number }
+type DropTarget = { startFrame: number } & TimelineRowTarget
 class AssetPlacementError extends Error {}
 
 /** 明示加入和拖放仅落点不同。先把素材归到当前项目，再构建整批片段，一次采纳。 */
@@ -97,7 +82,7 @@ async function placeAssets(payloads: AssetLibraryDragPayload[], project: Project
   const { items, failed } = await materializeAssetLibraryItems(payloads, project)
   if (failed) throw new AssetPlacementError(i18n.t('assetLibrary.copyIntoProjectFailed', { count: failed }))
   if (!isProjectExecutionContextCurrent(project)) return false
-  const fps = drop?.fps ?? useWorkbenchStore.getState().timeline.fps
+  const { fps } = useWorkbenchStore.getState().timeline
   const sequence = await Promise.all(items.map(async (item) => {
     const asset = assetRefFromDragPayload(item)
     const clip = asset && await buildAssetTimelineClip(asset, { fps, startFrame: drop?.startFrame ?? 0 })
@@ -108,11 +93,12 @@ async function placeAssets(payloads: AssetLibraryDragPayload[], project: Project
   const store = useWorkbenchStore.getState()
   if (refusedWhileLookingBack(store)) return false
   const { clip } = sequence[0]
-  // 单件拖放仍找最近空位，整批按勾选顺序插入；按钮只追加到对应轨道的末尾。
-  const startFrame = drop?.startFrame ?? appendFrame(store.timeline, clip.type)
-  const applied = applyAdoption(createWorkbenchAdoptionPorts(), sequence.length === 1
-    ? { kind: 'place', clips: [{ clip, startFrame }], whenOccupied: drop ? undefined : 'refuse' }
-    : { kind: 'place', sequence, startFrame })
+  // 拖放放到亮着的那一处（行与起点一并交给内核）；按钮只追加到对应轨道的末尾。
+  const applied = applyAdoption(createWorkbenchAdoptionPorts(), drop
+    ? { kind: 'place', sequence, ...drop }
+    : sequence.length === 1
+      ? { kind: 'place', clips: [{ clip, startFrame: appendFrame(store.timeline, clip.type) }], whenOccupied: 'refuse' }
+      : { kind: 'place', sequence, startFrame: appendFrame(store.timeline, clip.type) })
   if (!applied.ok) {
     throw new AssetPlacementError(i18n.t(applied.recovered ? 'timelineEditor.adoption.failedRecovered' : 'timelineEditor.adoption.needsRecovery'), { cause: applied.error })
   }
@@ -136,21 +122,14 @@ export async function addAssetToTimelineEnd(asset: AssetRef, project: ProjectExe
   }
 }
 
-/** Parse and route an asset-library drop without duplicating media-kind logic in track components. */
-export function tryAddAssetFromDragData(
-  raw: string | null | undefined,
-  options: DropTarget & { targetTrackType: TimelineClipType; onFailure: (error: unknown) => void },
-): ({ status: 'accept'; kind: AssetKind } | { status: 'reject'; expectedTrack: TimelineClipType }) | null {
+/** 素材库拖来的放到亮着的那一处：几份都按勾选的先后接着放，一步撤销。交回来的等它放完；null 说明带来的不是素材。 */
+export function dropAssetsOnTimeline(raw: string | null | undefined, drop: DropTarget, onFailure: (error: unknown) => void): Promise<void> | null {
   const payloads = parseAssetLibraryDragItems(raw)
-  const [payload] = payloads
-  if (!payload) return null
+  if (payloads.length === 0) return null
   // 拖放即动作起点：签发此刻打开的项目，复制与之后写时间轴都只认它。
   const project = withProjectAction((issued) => issued)
-  if (!project) return null
-  const resolution = resolveAssetDrop(payload, options.targetTrackType)
-  if (!resolution) return null
-  if (resolution.status === 'reject') return resolution
-  void placeAssets(payloads, project, options)
-    .catch((error: unknown) => { if (isProjectExecutionContextCurrent(project)) options.onFailure(error) })
-  return { status: 'accept', kind: resolution.asset.kind }
+  if (!project) return Promise.resolve()
+  return placeAssets(payloads, project, drop)
+    .then(() => undefined)
+    .catch((error: unknown) => { if (isProjectExecutionContextCurrent(project)) onFailure(error) })
 }

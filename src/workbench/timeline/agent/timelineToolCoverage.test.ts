@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { TIMELINE_OPERATIONS } from '../../../../electron/shared/timeline/timelineOperations'
 import { TIMELINE_TOOLS, type TimelineToolName } from '../../../../electron/shared/timeline/timelineTools'
-import type { TimelineOperationKind } from '../kernel/timelineOperationRules'
+import type { TimelineOperation } from '../kernel/timelineKernel'
+
+type TimelineOperationKind = TimelineOperation['kind']
 
 type TimelineOperationCoverage =
   | readonly [TimelineToolName, ...TimelineToolName[]]
