@@ -79,7 +79,7 @@ describe('add_clips', () => {
     useWorkbenchStore.setState({ timeline: loadTimeline({ version: 1, fps: 30, tracks: [], textClips: [] }).timeline })
     const projectDir = makeTempDir('nomi-lookup-batch-')
     onTestFinished(() => cleanupTestTemp(projectDir))
-    const lookups = nodes.map(({ id }) => ({ id: `lookup-${id}`, name: 'look_at_media', arguments: { assetId: id } }))
+    const lookups = nodes.map(({ id }) => ({ id: `lookup-${id}`, name: 'inspect_media', arguments: { assetId: id } }))
     const http = await createHttpFixture([
       { type: 'tool', calls: lookups },
       { type: 'tool', calls: [{ id: 'place', name: 'add_clips', arguments: { clips: nodes.map(({ id }) => ({ sourceId: id, sourceEndFrame: 60 })) } }] },
@@ -90,7 +90,7 @@ describe('add_clips', () => {
       ok: false, code: 'media_not_found', message: `Canvas shot: write ${assetId} as sourceId in add_clips.` }) } })
     const lane = await openLane({ projectDir, fetch: globalThis.fetch, systemPrompt: 'Edit the timeline.',
       model: { kind: 'openai-compatible', providerId: 'fixture', modelId: 'fixture', baseURL: http.baseURL, authType: 'api-key', apiKey: 'fixture' },
-      tools: ports.tools.filter((tool) => ['look_at_media', 'add_clips'].includes(tool.name)), toolLifecycle: ports.toolLifecycle })
+      tools: ports.tools.filter((tool) => ['inspect_media', 'add_clips'].includes(tool.name)), toolLifecycle: ports.toolLifecycle })
     onTestFinished(() => lane.close())
     await lane.execute({ kind: 'prompt', text: '把六个镜头按顺序剪到时间轴上。' })
     expect(http.requests).toHaveLength(3)

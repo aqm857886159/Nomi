@@ -14,7 +14,7 @@ import type { DocumentReadInput } from "../documentRead";
 import { modelArgumentTolerance } from "../modelArgumentTolerance";
 import type { VerbDeclaration } from "../verbDeclaration";
 import { checkJobModelSchema, readScriptModelSchema, searchLibraryModelSchema, READ_SCRIPT_SCOPE_DEFAULT } from "./verbProjections";
-import { assetReadInputOf, timelineReadInputOf } from "./verbSemanticInput";
+import { assetReadInputOf, searchMediaInputOf, timelineReadInputOf } from "./verbSemanticInput";
 
 const OUTPUT_LIMIT = `Truncated at ${LANE_MODEL_OUTPUT_MAX_LINES} lines/${LANE_MODEL_OUTPUT_MAX_BYTES / 1024}KB.`;
 
@@ -33,13 +33,40 @@ export const DOCUMENT_ID_TRANSPORT_FIELD = Object.freeze({
 
 const assetId = z.string().trim().min(1).max(512).describe("Asset id (never a path/filename).");
 
+export function appendedReadVerbs(): VerbDeclaration[] {
+  const inspectMedia: VerbDeclaration = {
+    name: "inspect_media", contractId: "asset.read", effect: "read", nextAction: "none", internalGroup: "media",
+    describe: {
+      does: "Inspect one media asset or frame range (metadata + sound frames).",
+      useWhen: "Checking duration, resolution, fps or audible frame spans of one library asset.",
+      notWhen: "No visuals/speech. Not for searching (search_media), dialogue (read_transcript) or canvas (look_at_canvas).",
+      params: "Give assetId alone, or with both startFrame and endFrame.",
+    },
+    mcpGuidelines: READ_GUIDELINES,
+    schema: z.object({
+      assetId,
+      startFrame: z.number().int().min(0).optional().describe("Start frame."),
+      endFrame: z.number().int().min(1).optional().describe("Exclusive end frame."),
+    }).strict().superRefine((value, context) => {
+      rangeRefinement("startFrame", "endFrame")(value as Record<string, unknown>, context);
+    }),
+    examples: [
+      { when: "Read one asset's record and container facts:", arguments: { assetId: "asset-1" } },
+      { when: "Validate source frames 0-120 of a clip:", arguments: { assetId: "asset-1", startFrame: 0, endFrame: 120 } },
+    ],
+    prepareArguments: modelArgumentTolerance({}),
+    semanticInputOf: (args) => assetReadInputOf(args) as unknown as Record<string, unknown>,
+  };
+  return [inspectMedia];
+}
+
 export function readVerbs(): VerbDeclaration[] {
   const lookAtCanvas: VerbDeclaration = {
     name: "look_at_canvas", contractId: "canvas.read", effect: "read", nextAction: "none",
     describe: {
       does: "Read canvas nodes, shot rows, links, groups and selection.",
       useWhen: "Before editing shots/links/groups or resolving shot numbers.",
-      notWhen: "Not for script (read_script), timeline (read_timeline) or media (look_at_media).",
+      notWhen: "Not for script (read_script), timeline (read_timeline) or media (search_media).",
       params: "No args: all cards (short prompts); source of canvas ids.",
     },
     mcpGuidelines: READ_GUIDELINES,
@@ -99,45 +126,26 @@ export function readVerbs(): VerbDeclaration[] {
     prepareArguments: modelArgumentTolerance({}),
     semanticInputOf: (args) => ({ operation: "preview_timeline", ...timelineRangeArgs.parse(args) }),
   };
-  // 素材读按组延迟披露（与 export_video / cancel_job 同组），执行走 `laneVerbTransport` → phase4 读适配器。
-  const lookAtMedia: VerbDeclaration = {
-    name: "look_at_media", contractId: "asset.read", effect: "read", nextAction: "none", internalGroup: "media",
+  // 素材读按组延迟披露（与 export_video / cancel_job 同组），拆成「搜库」与「查单条/帧区间」两只平铺动词，
+  // 彻底消灭跨模式 XOR 互斥；对外 MCP `nomi_media_query` 按 `assetId` 有无分派到各自 `.strict()` schema（合法搜库/单查保持兼容，混传 `{ query, assetId }` 明确拒收），执行走 `laneVerbTransport` → phase4 读适配器。
+  const searchMedia: VerbDeclaration = {
+    name: "search_media", contractId: "asset.read", effect: "read", nextAction: "none", internalGroup: "media",
     describe: {
-      does: "Search project media or inspect an asset/frame range (metadata + sound frames).",
+      does: "Search project library media by text or kind to get asset ids.",
       useWhen: "Finding library assets (canvas shots go directly to add_clips via look_at_canvas).",
-      notWhen: "No visuals/speech. Not for canvas (look_at_canvas) or timeline (read_timeline).",
-      params: "One mode per call: search, assetId, or assetId+range.",
+      notWhen: "Not for one asset's metadata/sound (inspect_media), canvas (look_at_canvas) or timeline (read_timeline).",
     },
     mcpGuidelines: READ_GUIDELINES,
     schema: z.object({
       query: z.string().trim().max(200).optional().describe("Search text."),
       kinds: z.array(z.enum(["image", "video", "audio"])).max(3).optional().describe("Kind filter."),
       limit: z.number().int().min(1).max(100).optional().describe("Max results."),
-      assetId: assetId.optional(),
-      startFrame: z.number().int().min(0).optional().describe("Start frame (with assetId)."),
-      endFrame: z.number().int().min(1).optional().describe("Exclusive end frame."),
-    }).strict().superRefine((value, context) => {
-      rangeRefinement("startFrame", "endFrame")(value as Record<string, unknown>, context);
-      // 四合一读**按参数形状**派生方法名，所以「同时给两套参数」不是更精确，是有一套会被静默忽略。
-      // 把互斥写进声明，模型当场知道该给哪一套。
-      const modes = [
-        value.query !== undefined || value.kinds !== undefined || value.limit !== undefined ? "search" : undefined,
-        value.startFrame !== undefined || value.endFrame !== undefined ? "frame range" : undefined,
-      ].filter(Boolean);
-      if (modes.length > 1) {
-        context.addIssue({ code: z.ZodIssueCode.custom, path: ["assetId"], message: `give only one of: search (query/kinds/limit), frame range (startFrame+endFrame) — got ${modes.join(" and ")}` });
-      }
-      if (value.assetId === undefined && modes.length > 0 && modes[0] !== "search") {
-        context.addIssue({ code: z.ZodIssueCode.custom, path: ["assetId"], message: `assetId is required to read a ${modes[0]}` });
-      }
-    }),
+    }).strict(),
     examples: [
       { when: "Find rainy footage:", arguments: { query: "雨天", kinds: ["video"] } },
-      { when: "Read one asset's record and container facts:", arguments: { assetId: "asset-1" } },
-      { when: "Validate source frames 0-120 of a clip:", arguments: { assetId: "asset-1", startFrame: 0, endFrame: 120 } },
     ],
     prepareArguments: modelArgumentTolerance({ arrayFields: ["kinds"] }),
-    semanticInputOf: (args) => assetReadInputOf(args) as unknown as Record<string, unknown>,
+    semanticInputOf: (args) => searchMediaInputOf(args) as unknown as Record<string, unknown>,
   };
   // `models` 组由原生装配层绑定执行（`laneModelRead.mts`），按组延迟披露。
   // 真实返回（`laneModelRead.mts`）：薄名单 `{models: 行[]}`，或单模型 `{model: 详情 | null, …拒收出路}`。
@@ -200,7 +208,7 @@ export function readVerbs(): VerbDeclaration[] {
     describe: {
       does: "Search prompt recipes and creator skills by keyword (max 5).",
       useWhen: "Finding prompt recipes, styles, or skills before drafting/reading.",
-      notWhen: "Not for media (look_at_media) or models (list_models); save via save_skill, open via read.",
+      notWhen: "Not for media (search_media) or models (list_models); save via save_skill, open via read.",
     },
     schema: searchLibraryModelSchema,
     examples: [{ when: "Search video prompt recipes for product turntable:", arguments: { query: "turntable", kind: "video" } }],
@@ -211,7 +219,7 @@ export function readVerbs(): VerbDeclaration[] {
     describe: {
       does: "Timestamped dialogue of a media asset on project frames; listens if needed.",
       useWhen: "Getting spoken lines and frame bounds.",
-      notWhen: "Not for search (find_transcript) or sound activity (look_at_media).",
+      notWhen: "Not for search (find_transcript) or sound activity (inspect_media).",
     },
     mcpGuidelines: READ_GUIDELINES,
     schema: readTranscriptPiInputSchema,
@@ -224,7 +232,7 @@ export function readVerbs(): VerbDeclaration[] {
     describe: {
       does: "Search cached transcripts for spoken phrases and frame ranges.",
       useWhen: "Locating when a phrase is spoken.",
-      notWhen: "Not for paging dialogue (read_transcript) or media files (look_at_media).",
+      notWhen: "Not for paging dialogue (read_transcript) or media files (search_media).",
     },
     mcpGuidelines: READ_GUIDELINES,
     schema: findTranscriptPiInputSchema,
@@ -232,5 +240,5 @@ export function readVerbs(): VerbDeclaration[] {
     examples: [{ when: "Find spoken phrase:", arguments: { query: "price" } }],
     prepareArguments: modelArgumentTolerance({}),
   };
-  return [lookAtCanvas, readScript, readTimeline, previewTimeline, lookAtMedia, listModels, checkJob, searchLibrary, readTranscript, findTranscript];
+  return [lookAtCanvas, readScript, readTimeline, previewTimeline, searchMedia, listModels, checkJob, searchLibrary, readTranscript, findTranscript];
 }

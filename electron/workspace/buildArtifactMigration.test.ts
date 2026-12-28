@@ -4,12 +4,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { registerOnboardingDemoAssetSourceDir } from "../onboarding/demoAssetSource";
 import { BuildArtifactUrlPersistError } from "./buildArtifactMigration";
-import { readWorkspaceManifest, readWorkspaceManifestSnapshot, writeWorkspaceManifest } from "./workspaceManifest";
-import { workspaceProjectFile } from "./workspacePaths";
+import { readWorkspaceManifest, readWorkspaceManifestSnapshot, withWorkspaceManifestStagedMutation, writeWorkspaceManifest } from "./workspaceManifest";
+import { workspaceAssetsGeneratedDir, workspaceProjectFile } from "./workspacePaths";
 import type { WorkspaceProjectRecordV2 } from "./workspaceTypes";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -64,6 +64,51 @@ describe("旧项目里的引导示例图构建地址 → 项目资产", () => {
     // 迁移结果已写回磁盘：快照读取也拿到干净记录。
     expect(fs.readFileSync(workspaceProjectFile(root), "utf8")).not.toMatch(/app\.asar/);
     expect(JSON.stringify(readWorkspaceManifestSnapshot(root))).toBe(text);
+  });
+
+  it("孤立旁件和单独的图片都保留，示例图与旁件一起落到首个空名", () => {
+    const root = legacyDemoProject(demoPayload());
+    vi.useFakeTimers({ toFake: ["Date"] }); // 选名和迁移跨 UTC 午夜也在同一日期目录。
+    try {
+      const dir = workspaceAssetsGeneratedDir(root);
+      fs.mkdirSync(dir, { recursive: true });
+      const oldMeta = Buffer.from('{"kind":"original"}\n');
+      const oldPicture = Buffer.from("original picture");
+      fs.writeFileSync(path.join(dir, "kid.jpg.meta"), oldMeta, { flag: "wx" });
+      fs.writeFileSync(path.join(dir, "kid-2.jpg"), oldPicture, { flag: "wx" });
+
+      const record = readWorkspaceManifest(root)!;
+      const kid = (record.payload as ReturnType<typeof demoPayload>).generationCanvas.nodes[0];
+      expect(kid.result.url).toMatch(/\/kid-3\.jpg$/);
+      expect(kid.history?.[0]?.url).toBe(kid.result.url);
+      expect(fs.readFileSync(path.join(dir, "kid.jpg.meta"))).toEqual(oldMeta);
+      expect(fs.existsSync(path.join(dir, "kid.jpg"))).toBe(false);
+      expect(fs.readFileSync(path.join(dir, "kid-2.jpg"))).toEqual(oldPicture);
+      expect(fs.existsSync(path.join(dir, "kid-2.jpg.meta"))).toBe(false);
+      expect(fs.readFileSync(path.join(dir, "kid-3.jpg"))).toEqual(fs.readFileSync(path.join(DEMO_DIR, "kid.jpg")));
+      expect(JSON.parse(fs.readFileSync(path.join(dir, "kid-3.jpg.meta"), "utf8"))).toEqual({ kind: "onboarding-demo", originalName: "kid.jpg" });
+      expect(readWorkspaceManifestSnapshot(root)).toEqual(record);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each(["", ".meta"])("示例图选名后才到的 kid.jpg%s 不得覆盖，也不把旧清单换成新地址", async (suffix) => {
+    const root = legacyDemoProject(demoPayload());
+    const before = fs.readFileSync(workspaceProjectFile(root));
+    const arriving = Buffer.from("other file");
+    let target = "";
+    // 创建 context 时已决定迁移地址，回调结束后才提交图片、旁件和清单。
+    const migrating = withWorkspaceManifestStagedMutation(root, ({ current, canonicalRootPath }) => {
+      const kid = (current!.payload as ReturnType<typeof demoPayload>).generationCanvas.nodes[0];
+      expect(kid.result.url).toMatch(/^nomi-local:\/\/asset\/demo-project\/assets\/generated\/.+\/kid\.jpg$/);
+      target = path.join(canonicalRootPath, decodeURIComponent(kid.result.url.replace("nomi-local://asset/demo-project/", ""))) + suffix;
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, arriving, { flag: "wx" });
+    }, {}, { migrateCurrent: true });
+    await expect(migrating).rejects.toMatchObject({ code: "EEXIST" });
+    expect(fs.readFileSync(target)).toEqual(arriving);
+    expect(fs.readFileSync(workspaceProjectFile(root))).toEqual(before);
   });
 
   it("同一张图在记录里出现多次只落一份；重读不再落新文件", () => {

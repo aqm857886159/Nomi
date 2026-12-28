@@ -105,16 +105,16 @@ test('Process facts name refusals by cause, and say when the picture was checked
     refused(editTool + ' could not move the clip (move_overlap). operation.startFrame (move_overlap)'),
     refused('Validation failed for tool "' + editTool + '":\n  - operations: required'),
     refused('generate failed (generation_provider_unavailable).'),
-    call('look_at_media', { isError: true, resultText: 'look_at_media could not complete the requested action (capability_execution_failed).' }),
+    call('inspect_media', { isError: true, resultText: 'inspect_media could not complete the requested action (capability_execution_failed).' }),
     call('ask_user'), call('preview_timeline'), call(editTool), call('read_timeline'),
   ], 'T01')
   assert.deepEqual(facts, { calls: 8, asked: 1, wrongTools: 0, errors: { args: 1, state: 1, vendor: 1, unclear: 1 },
-    unclear: ['look_at_media（capability_execution_failed）'], looked: false })
+    unclear: ['inspect_media（capability_execution_failed）'], looked: false })
   assert.equal(processFacts([call(editTool), call('preview_timeline')]).looked, true)
   assert.equal(processFacts([call('read_timeline')]).looked, null)
   const row = (round, right) => ({ id: 'T01', round, provider: 'apimart', modelKey: 'm', mode: 'request', right, passed: right, cards: [], process: facts })
   const text = markdown([row(1, true), row(2, false), row(3, true)])
-  assert.match(text, /^# 改时间轴写得对不对\n\n\*\*说不清原因的工具报错（当我们的 bug 查）\*\*\n\n- apimart\/m T01：look_at_media/)
+  assert.match(text, /^# 改时间轴写得对不对\n\n\*\*说不清原因的工具报错（当我们的 bug 查）\*\*\n\n- apimart\/m T01：inspect_media/)
   assert.match(text, /\| apimart\/m \| T01 \| 3 \| 24 \| 3 \| 0 \| 0 \| 3 \| 3 \| 3 \| 3 \| 0\/3 \| 0 \|/)
   assert.match(text, /\| apimart\/m\/request \| 3 \| 2 \| 1\/12 \| 0\/12 \|/)
 })

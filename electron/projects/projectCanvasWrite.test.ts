@@ -8,7 +8,9 @@ vi.mock("electron", () => ({ app: { isPackaged: false, getPath: (name: string) =
 
 import { replayCanvasEvents, type CanvasProjection } from "../../src/workbench/generationCanvas/events/canvasEventReducer";
 import { appendEvents, readRecoveryTail } from "../events/eventLogRepository";
+import { withWorkspaceManifestStagedTransaction } from "../workspace/workspaceManifestTransaction";
 import { applyCanvasNodePatch, withCanvasOnDisk } from "./projectCanvasWrite";
+import { fixtureRename } from "./__tests__/fixtureRename";
 import { createProject, legacyProjectDirById, listProjects, readProject, readProjectAsync, saveProject, updateProject } from "./repository";
 
 type Payload = { generationCanvas: { nodes: Array<Record<string, unknown>> } } & Record<string, unknown>;
@@ -31,10 +33,28 @@ describe("changing a project on disk", () => {
   });
 
   it("each change starts from what the one before it left, whoever queued it", async () => {
-    // 整份保存是另一个写者：它排在两次改动中间，后面那次改动从它写下的内容推。
-    const whole = { ...readProject(id)!, payload: { ...payloadOf(id), generationCanvas: { nodes: [titled("saved", "whole save")], edges: [], groups: [] } } };
-    await Promise.all([addNode("before"), saveProject(id, whole), addNode("after-1"), addNode("after-2")]);
+    await addNode("before");
+    const current = readProject(id)!;
+    const whole = {
+      kind: "content" as const, baseRevision: current.revision ?? 0,
+      payload: { ...current.payload as Payload, generationCanvas: { nodes: [titled("saved", "whole save")], edges: [], groups: [] } },
+    };
+    await Promise.all([saveProject(id, whole), addNode("after-1"), addNode("after-2")]);
     expect(payloadOf(id).generationCanvas.nodes.map((node) => node.id)).toEqual(["saved", "after-1", "after-2"]);
+  });
+
+  it("rejects a stale whole save queued after a node edit and still drains later edits", async () => {
+    const previous = readProject(id)!;
+    const baseRevision = previous.revision ?? 0;
+    await Promise.all([
+      addNode("before"),
+      expect(saveProject(id, { kind: "content", baseRevision, payload: previous.payload as Payload }))
+        .rejects.toThrow("project_binding_stale"),
+      addNode("after-1"),
+      addNode("after-2"),
+    ]);
+    expect(payloadOf(id).generationCanvas.nodes.map((node) => node.id)).toEqual(["n1", "before", "after-1", "after-2"]);
+    expect(readProject(id)?.revision).toBe(baseRevision + 3);
   });
 
   it("a change that throws writes nothing and does not stop the next one", async () => {
@@ -59,19 +79,31 @@ describe("changing a project on disk", () => {
     expect(change).not.toHaveBeenCalled();
   });
 
-  it("an old project not registered yet is tidied before the write, and opens with the change", async () => {
+  it("an unregistered project keeps its name and unrecognised fields across a canvas update", async () => {
     // 登记表里没有、只有根目录 project.json：走 updateProject 的另一支。这时没有画布日志，改动只在项目文件里。
     const record = readProject(id)!;
     vi.stubEnv("NOMI_SETTINGS_DIR", path.join(dirs.root, "settings-without-it"));
-    await saveProject(id, record);
-    const folder = legacyProjectDirById(id)!;
-    fs.rmSync(path.join(folder, ".nomi"), { recursive: true });
-    await updateProject(id, (current) => ({
-      ...withCanvasOnDisk(current, (now) => ({ ...now, nodes: [titled("n1", "renamed")] }))!, name: "My/Film", revision: undefined,
-    }));
-    expect(JSON.parse(fs.readFileSync(path.join(folder, "project.json"), "utf8"))).toMatchObject({ id, name: "My_Film", revision: 0 });
+    const projects = path.join(dirs.root, "legacy-projects");
+    vi.stubEnv("NOMI_PROJECTS_DIR", projects);
+    const folder = path.join(projects, "old");
+    fs.mkdirSync(folder, { recursive: true });
+    await withWorkspaceManifestStagedTransaction(folder, (tx) => {
+      tx.replaceJson(path.join(tx.canonicalRootPath, "project.json"), {
+        id, version: 1, name: "My/Film", extra: "legacy", payload: record.payload,
+      });
+    });
+    expect(legacyProjectDirById(id)).toBe(folder);
+    expect(fs.existsSync(path.join(folder, ".nomi", "project.json"))).toBe(false);
+    await updateProject(id, (current) => {
+      const patch = withCanvasOnDisk(current, (now) => ({ ...now, nodes: [titled("n1", "renamed")] }));
+      return patch && { ...patch, name: "not a rename", autoName: true };
+    });
+    const latest = JSON.parse(fs.readFileSync(path.join(folder, "project.json"), "utf8"));
+    expect(latest).toMatchObject({ id, version: 1, name: "My/Film", extra: "legacy", revision: 1 });
+    expect(latest).not.toHaveProperty("autoName");
     await listProjects();
     const opened = (await readProjectAsync(id))!;
+    expect(opened).toMatchObject({ id, name: "My/Film", revision: 1 });
     expect((opened.payload as Payload).generationCanvas.nodes[0].title).toBe("renamed");
     expect(readRecoveryTail(id, 0)).toEqual([]);
   });
@@ -108,7 +140,10 @@ describe("a change made while the project is closed survives the tail the last c
     return replayCanvasEvents(readRecoveryTail(id, 0), { nodes, edges, groups });
   };
   beforeEach(async () => {
-    await saveProject(id, { ...readProject(id)!, payload: { ...payloadOf(id), generationCanvas: canvas } });
+    const current = readProject(id)!;
+    await saveProject(id, {
+      kind: "content", baseRevision: current.revision ?? 0, payload: { ...current.payload as Payload, generationCanvas: canvas },
+    });
     appendEvents(id, [{ id: "open", source: "runtime", type: "canvas.snapshot.restored", payload: { snapshot: canvas } }]);
   });
 
@@ -133,7 +168,8 @@ describe("a change made while the project is closed survives the tail the last c
   });
 
   it("nothing changed on the canvas, nothing logged", async () => {
-    await updateProject(id, (current) => ({ ...current, name: "renamed" }));
+    await expect(saveProject(id, fixtureRename(id, "renamed"))).resolves.toMatchObject({ kind: "rename", name: "renamed" });
+    expect(readProject(id)?.name).toBe("renamed");
     expect(readRecoveryTail(id, 0)).toHaveLength(1);
   });
 });

@@ -2,24 +2,27 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { WORKSPACE_BACKUP_ROTATE_INTERVAL_MS, WORKSPACE_BACKUP_ROTATE_REVISIONS } from "./workspaceProjectWrite";
 import {
-  WORKSPACE_BACKUP_ROTATE_INTERVAL_MS,
-  WORKSPACE_BACKUP_ROTATE_REVISIONS,
   createWorkspaceProject,
   deleteWorkspaceProject,
   diagnoseWorkspaceProject,
   listWorkspaceProjects,
   readWorkspaceProject,
+  readWorkspaceProjectAsync,
   recoverWorkspaceProject,
   resolveWorkspaceProjectDir,
   saveWorkspaceProject,
   updateWorkspaceProject,
   type WorkspaceRepositoryDeps,
 } from "./workspaceRepository";
+import { renameCommand } from "../testSupport/workspaceRename.testkit";
 import { workspaceProjectBackupFile, workspaceProjectFile, workspaceProjectQuarantineFile } from "./workspacePaths";
 import { bindWorkspaceLocation, bindWorkspaceLocations, findRecentWorkspace, recentWorkspacesPath, removeWorkspaceReference } from "./workspaceRegistry";
 import { WorkspaceProjectIdentityUnavailableError } from "./workspaceTypes";
+import { recoverWorkspaceManifest } from "./workspaceManifest";
 import { ensureWorkspaceProjectIdentity } from "./workspaceProjectIdentity";
+import { nativeDirectoryInstance } from "./workspaceSyncBaseline";
 import {
   releaseWorkspaceManifestLock,
   tryAcquireWorkspaceManifestLock,
@@ -163,7 +166,10 @@ describe("workspace repository", () => {
 
     const read = readWorkspaceProject(created.id, repoDeps);
 
-    expect(read).toEqual(created);
+    const instance = nativeDirectoryInstance(selectedRoot);
+    expect(instance).toBeTruthy();
+    expect(read).toEqual({ ...created, nativeDirectoryInstance: instance });
+    expect(JSON.parse(fs.readFileSync(workspaceProjectFile(selectedRoot), "utf8"))).not.toHaveProperty("nativeDirectoryInstance");
   });
 
   it("saves payload into .nomi/project.json", async () => {
@@ -175,7 +181,9 @@ describe("workspace repository", () => {
     );
     vi.setSystemTime(new Date("2026-05-31T12:30:00Z"));
 
-    const saved = await saveWorkspaceProject(created.id, { name: "Saved Name", payload: { draft: 2 } }, repoDeps);
+    const renamed = await saveWorkspaceProject(created.id, renameCommand(created, "Saved Name"), repoDeps);
+    expect(renamed).toMatchObject({ previousName: created.name, name: "Saved Name", revision: created.revision + 1 });
+    const saved = await saveWorkspaceProject(created.id, { kind: "content", baseRevision: renamed!.revision, payload: { draft: 2 } }, repoDeps);
     const raw = JSON.parse(fs.readFileSync(workspaceProjectFile(selectedRoot), "utf8"));
 
     expect(saved).toMatchObject({
@@ -184,7 +192,7 @@ describe("workspace repository", () => {
       createdAt: created.createdAt,
       updatedAt: Date.parse("2026-05-31T12:30:00Z"),
       savedAt: Date.parse("2026-05-31T12:30:00Z"),
-      revision: created.revision + 1,
+      revision: renamed!.revision + 1,
       payload: { draft: 2 },
     });
     expect(raw.payload).toEqual({ draft: 2 });
@@ -216,7 +224,7 @@ describe("workspace repository", () => {
       randomId: () => "other-writer-nonce",
     });
 
-    const saving = saveWorkspaceProject(created.id, { name: "Wait then save", payload: { draft: 2 } }, repoDeps);
+    const saving = saveWorkspaceProject(created.id, { kind: "content", baseRevision: created.revision, payload: { draft: 2 } }, repoDeps);
     await vi.advanceTimersByTimeAsync(10);
     expect(fs.readFileSync(manifestPath, "utf8")).toBe(manifestBefore);
     expect(fs.readFileSync(backupPath, "utf8")).toBe(backupBefore);
@@ -237,7 +245,7 @@ describe("workspace repository", () => {
     const current = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
     fs.writeFileSync(manifestPath, `${JSON.stringify({ ...current, futureField: { keep: [1, 2, 3] } }, null, 2)}\n`);
 
-    await saveWorkspaceProject(created.id, { name: "Saved", payload: { step: 1 } }, repoDeps);
+    await saveWorkspaceProject(created.id, { kind: "content", baseRevision: created.revision, payload: { step: 1 } }, repoDeps);
 
     expect(JSON.parse(fs.readFileSync(workspaceProjectBackupFile(selectedRoot), "utf8"))).toMatchObject({
       immutableProjectUuid: created.immutableProjectUuid,
@@ -259,7 +267,7 @@ describe("workspace repository", () => {
     const { immutableProjectUuid: _uuid, projectGeneration: _generation, ...legacy } = current;
     fs.writeFileSync(manifestPath, `${JSON.stringify(legacy, null, 2)}\n`);
 
-    const saved = await saveWorkspaceProject(created.id, { name: "Saved", payload: { step: 1 } }, repoDeps);
+    const saved = await saveWorkspaceProject(created.id, { kind: "content", baseRevision: created.revision, payload: { step: 1 } }, repoDeps);
     const identity = await ensureWorkspaceProjectIdentity(selectedRoot, {
       randomUuid: () => "11111111-1111-4111-8111-111111111111",
     });
@@ -289,7 +297,7 @@ describe("workspace repository", () => {
     const identity = await ensureWorkspaceProjectIdentity(selectedRoot, {
       randomUuid: () => "11111111-1111-4111-8111-111111111111",
     });
-    const saved = await saveWorkspaceProject(created.id, { name: "Saved", payload: { step: 1 } }, repoDeps);
+    const saved = await saveWorkspaceProject(created.id, { kind: "content", baseRevision: created.revision, payload: { step: 1 } }, repoDeps);
     const backup = JSON.parse(fs.readFileSync(workspaceProjectBackupFile(selectedRoot), "utf8"));
 
     expect(saved).toMatchObject({
@@ -311,7 +319,7 @@ describe("workspace repository", () => {
       { rootPath: selectedRoot, record: { name: "Recover Me", payload: { draft: 1 } } },
       repoDeps,
     );
-    await saveWorkspaceProject(created.id, { name: "Recover Me", payload: { draft: 2 } }, repoDeps);
+    await saveWorkspaceProject(created.id, { kind: "content", baseRevision: created.revision, payload: { draft: 2 } }, repoDeps);
     fs.writeFileSync(workspaceProjectFile(selectedRoot), "{bad json");
 
     expect(diagnoseWorkspaceProject(created.id, repoDeps)).toMatchObject({
@@ -323,6 +331,32 @@ describe("workspace repository", () => {
     expect(recovered.payload).toEqual({ draft: 1 });
     expect(readWorkspaceProject(created.id, repoDeps)?.payload).toEqual({ draft: 1 });
     expect(fs.existsSync(workspaceProjectQuarantineFile(selectedRoot, Date.now()))).toBe(true);
+  });
+
+  it.each(["valid", "missing-name"])("does not replace another project's %s manifest with an old backup", (state) => {
+    const config = deps();
+    const rootPath = makeTempDir();
+    const other = makeTempDir();
+    const a = createWorkspaceProject({ rootPath, record: { name: "A", payload: { story: "old" } } }, config);
+    const b = createWorkspaceProject({ rootPath: other, record: { name: "B", payload: { story: "new" } } }, deps());
+    expect(b.id).not.toBe(a.id);
+    const main = workspaceProjectFile(rootPath);
+    const backup = workspaceProjectBackupFile(rootPath);
+    const { immutableProjectUuid: _uuid, projectGeneration: _generation, ...legacy } = JSON.parse(fs.readFileSync(main, "utf8"));
+    fs.writeFileSync(backup, JSON.stringify(legacy));
+    fs.writeFileSync(main, "{");
+    expect(diagnoseWorkspaceProject(a.id, config)).toMatchObject({ status: "corrupt-manifest", recoverable: true });
+
+    // 同步盘在诊断后送到了另一份主文件。即使名称坏了，编号仍清楚，不能拿 A 的备份覆盖 B。
+    const incoming = fs.readFileSync(workspaceProjectFile(other), "utf8");
+    fs.writeFileSync(main, state === "valid" ? incoming : JSON.stringify({ ...JSON.parse(incoming), name: "" }));
+    const snapshot = () => [main, backup, recentWorkspacesPath(config.settingsRoot)].map((file) => fs.readFileSync(file));
+    const before = snapshot();
+    const diagnostic = diagnoseWorkspaceProject(a.id, config);
+    expect.soft(diagnostic).toMatchObject({ status: "id-mismatch", recoverable: false, backupAvailable: true });
+    expect.soft(() => recoverWorkspaceManifest(rootPath, a.id, Date.now())).toThrow(WorkspaceProjectIdentityUnavailableError);
+    expect.soft(fs.existsSync(workspaceProjectQuarantineFile(rootPath, Date.now()))).toBe(false);
+    expect(snapshot()).toEqual(before);
   });
 
   it("preserves a structurally complete current identity when recovering an old identityless backup", () => {
@@ -395,8 +429,9 @@ describe("workspace repository", () => {
     // v0.25.1 normalizeStore retains exactly these three fields, including on an unrelated save.
     state.projects[id] = { rootPath, revision, contentHash };
     fs.writeFileSync(file, JSON.stringify(state));
-    expect(readWorkspaceProject(id, config)?.name).toBe("Film");
-    await saveWorkspaceProject(id, { name: "After" }, config);
+    const current = readWorkspaceProject(id, config)!;
+    expect(current.name).toBe("Film");
+    await saveWorkspaceProject(id, renameCommand(current, "After"), config);
     expect(readWorkspaceProject(id, config)?.name).toBe("After");
     expect(JSON.parse(fs.readFileSync(file, "utf8")).projects[id]).not.toHaveProperty("nativeInstance");
     const old = findRecentWorkspace(config.settingsRoot, id)!;
@@ -427,9 +462,10 @@ describe("workspace repository", () => {
   it("stale discovery can add a new neighbour without overwriting a save made after the scan", async () => {
     const config = deps();
     const rootPath = makeTempDir();
-    const { id } = createWorkspaceProject({ rootPath, record: { name: "Before" } }, config);
-    const seen = { id, rootPath, name: "Before" };
-    await saveWorkspaceProject(id, { name: "Saved", payload: { cut: 2 } }, config);
+    const created = createWorkspaceProject({ rootPath, record: { name: "Before" } }, config);
+    const { id } = created;
+    const seen = { id, rootPath, name: created.name };
+    await saveWorkspaceProject(id, renameCommand(created, "Saved"), config);
     const saved = findRecentWorkspace(config.settingsRoot, id);
     expect(saved?.name).toBe("Saved");
     const other = makeTempDir();
@@ -443,8 +479,9 @@ describe("workspace repository", () => {
   it("a save already in progress cannot re-register the project after explicit unbinding", async () => {
     const config = deps();
     const rootPath = makeTempDir();
-    const { id } = createWorkspaceProject({ rootPath, record: { name: "Before" } }, config);
-    const written = await updateWorkspaceProject(id, () => ({ name: "Saved", payload: { cut: 2 } }),
+    const { id } = createWorkspaceProject({ rootPath, record: { name: "Before", autoName: true } }, config);
+    // A first script title updates the registry without smuggling a name through a content edit.
+    const written = await updateWorkspaceProject(id, () => ({ payload: { cut: 2, workbenchDocuments: [{ id: "draft", title: "Saved" }] } }),
       config, "content", async () => {
         const observed = findRecentWorkspace(config.settingsRoot, id);
         await removeWorkspaceReference(config.settingsRoot, id, undefined, { observed });
@@ -543,7 +580,7 @@ describe("workspace repository", () => {
     warnSpy.mockRestore();
   });
 
-  it("returns null for stale registry entries whose manifest id does not match", () => {
+  it("returns null for stale registry entries whose manifest id does not match", async () => {
     const staleRoot = makeTempDir();
     const actualRoot = makeTempDir();
     const repoDeps = deps();
@@ -561,9 +598,20 @@ describe("workspace repository", () => {
       ),
     );
 
+    const files = [workspaceProjectFile(staleRoot), workspaceProjectFile(actualRoot), recentWorkspacesPath(repoDeps.settingsRoot)];
+    const contents = () => files.map(file => fs.readFileSync(file));
+    const before = contents();
+    await expect(readWorkspaceProjectAsync(stale.id, repoDeps)).resolves.toBeNull();
     expect(readWorkspaceProject(stale.id, repoDeps)).toBeNull();
     expect(resolveWorkspaceProjectDir(stale.id, repoDeps)).toBeNull();
     expect(resolveWorkspaceProjectDir(actual.id, repoDeps)).toBe(path.resolve(actualRoot));
+    expect(contents()).toEqual(before);
+    // 同编号副本不能被当成另一个项目而吞掉目录变更。
+    fs.copyFileSync(workspaceProjectFile(staleRoot), workspaceProjectFile(actualRoot));
+    const copied = contents();
+    expect(() => readWorkspaceProject(stale.id, repoDeps)).toThrow("Workspace folder changed");
+    await expect(readWorkspaceProjectAsync(stale.id, repoDeps)).rejects.toThrow("Workspace folder changed");
+    expect(contents()).toEqual(copied);
   });
 });
 
@@ -588,7 +636,7 @@ describe("draft lifecycle + the list returns every registered project", () => {
     expect(created.revision).toBe(0);
     expect(readWorkspaceProject(created.id, repoDeps)?.draft).toBe(true);
 
-    const saved = await saveWorkspaceProject(created.id, { name: "空白", payload: { scenes: [{ id: "s1" }] } }, repoDeps);
+    const saved = await saveWorkspaceProject(created.id, { kind: "content", baseRevision: created.revision, payload: { scenes: [{ id: "s1" }] } }, repoDeps);
     expect(saved.revision).toBe(1);
     expect(saved.draft).toBeUndefined();
     expect(readWorkspaceProject(created.id, repoDeps)?.draft).toBeUndefined();
@@ -603,7 +651,7 @@ describe("draft lifecycle + the list returns every registered project", () => {
     const withAsset = createWorkspaceProject({ rootPath: nativeRoot(repoDeps, "blank-with-asset"), record: { name: "空白带素材", draft: true } }, repoDeps);
     writeAsset(resolveWorkspaceProjectDir(withAsset.id, repoDeps) as string);
     const edited = createWorkspaceProject({ rootPath: nativeRoot(repoDeps, "blank-edited"), record: { name: "空白", draft: true } }, repoDeps);
-    await saveWorkspaceProject(edited.id, { name: "已编辑", payload: { scenes: [{ id: "s1" }] } }, repoDeps);
+    await saveWorkspaceProject(edited.id, { kind: "content", baseRevision: edited.revision, payload: { scenes: [{ id: "s1" }] } }, repoDeps);
     const externalRoot = makeTempDir("nomi-external-folder-"); // 不在默认根下 = folder
     const external = createWorkspaceProject({ rootPath: externalRoot, record: { name: "外部", draft: true } }, repoDeps);
     const normal = createWorkspaceProject({ rootPath: nativeRoot(repoDeps, "normal"), record: { name: "普通" } }, repoDeps);
@@ -630,7 +678,7 @@ it.each(['immutableProjectUuid', 'projectGeneration'] as const)('rejects a backg
   fs.writeFileSync(manifestPath, JSON.stringify(replaced))
   fs.writeFileSync(workspaceProjectBackupFile(root), JSON.stringify(replaced))
   const before = fs.readFileSync(manifestPath, 'utf8')
-  await expect(saveWorkspaceProject(created.id, { payload: { value: 'late result' }, expectedBinding: {
+  await expect(saveWorkspaceProject(created.id, { kind: "content", baseRevision: original.revision, payload: { value: 'late result' }, expectedBinding: {
     projectId: created.id, immutableProjectUuid: identity.immutableProjectUuid, projectGeneration: identity.projectGeneration,
   } }, repoDeps)).rejects.toThrow('project_binding_stale')
   expect(fs.readFileSync(manifestPath, 'utf8')).toBe(before)
@@ -645,7 +693,7 @@ describe("autosave write amplification elimination", () => {
       repoDeps,
     );
     // Initial rev 0 -> rev 1 save promotes draft & rotates rev 0 into backup.
-    await saveWorkspaceProject(created.id, { payload: { step: 1 } }, repoDeps);
+    let latest = await saveWorkspaceProject(created.id, { kind: "content", baseRevision: created.revision, payload: { step: 1 } }, repoDeps);
 
     const renameTargets: string[] = [];
     const postRenameReads: string[] = [];
@@ -676,7 +724,7 @@ describe("autosave write amplification elimination", () => {
     // Routine autosave 700ms later (rev 1 -> rev 2): only project.json + workspace-sync-baseline.json rename;
     // no project.backup.json write, no recent-workspaces.json write, and no post-rename project.json readback.
     vi.advanceTimersByTime(700);
-    await saveWorkspaceProject(created.id, { payload: { step: 2 } }, repoDeps);
+    latest = await saveWorkspaceProject(created.id, { kind: "content", baseRevision: latest.revision, payload: { step: 2 } }, repoDeps);
 
     expect(renameTargets).not.toContain("project.backup.json");
     expect(renameTargets).not.toContain("recent-workspaces.json");
@@ -688,24 +736,26 @@ describe("autosave write amplification elimination", () => {
     // Advance past WORKSPACE_BACKUP_ROTATE_INTERVAL_MS -> backup rotates cleanly.
     renameTargets.length = 0;
     vi.advanceTimersByTime(WORKSPACE_BACKUP_ROTATE_INTERVAL_MS);
-    await saveWorkspaceProject(created.id, { payload: { step: 3 } }, repoDeps);
+    latest = await saveWorkspaceProject(created.id, { kind: "content", baseRevision: latest.revision, payload: { step: 3 } }, repoDeps);
     expect(renameTargets).toContain("project.backup.json");
     expect(JSON.parse(fs.readFileSync(workspaceProjectBackupFile(selectedRoot), "utf8")).payload).toEqual({ step: 2 });
 
     // Rename project -> recent-workspaces.json updates.
     renameTargets.length = 0;
-    await saveWorkspaceProject(created.id, { name: "Renamed Hot Save", payload: { step: 4 } }, repoDeps);
+    const renamed = await saveWorkspaceProject(created.id, renameCommand(latest, "Renamed Hot Save"), repoDeps);
+    expect(renamed).toMatchObject({ name: "Renamed Hot Save", revision: latest.revision + 1 });
+    let revision = renamed!.revision;
     expect(renameTargets).toContain("recent-workspaces.json");
 
     // Advance WORKSPACE_BACKUP_ROTATE_REVISIONS saves -> backup rotates by revision interval too.
     for (let i = 0; i < WORKSPACE_BACKUP_ROTATE_REVISIONS - 1; i += 1) {
       renameTargets.length = 0;
       vi.advanceTimersByTime(700);
-      await saveWorkspaceProject(created.id, { payload: { step: 5 + i } }, repoDeps);
+      revision = (await saveWorkspaceProject(created.id, { kind: "content", baseRevision: revision, payload: { step: 5 + i } }, repoDeps)).revision;
     }
     renameTargets.length = 0;
     vi.advanceTimersByTime(700);
-    await saveWorkspaceProject(created.id, { payload: { step: 99 } }, repoDeps);
+    await saveWorkspaceProject(created.id, { kind: "content", baseRevision: revision, payload: { step: 99 } }, repoDeps);
     expect(renameTargets).toContain("project.backup.json");
 
     renameSpy.mockRestore();

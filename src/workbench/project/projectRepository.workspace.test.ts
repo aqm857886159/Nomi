@@ -282,13 +282,16 @@ it('passes the original background binding through the existing desktop save cal
   mockedGetDesktopBridge.mockReturnValue(null)
   const fixture = await persistNewProject('Original')
   const record = { ...fixture, id: expectedBinding.projectId, immutableProjectUuid: expectedBinding.immutableProjectUuid, projectGeneration: expectedBinding.projectGeneration }
-  const save = vi.fn(async (_id: string, value: unknown) => ({ ok: true as const, value }))
+  const receipt = { ...record, revision: (record.revision ?? 0) + 1 }
+  const save = vi.fn().mockResolvedValueOnce({ ok: true, value: receipt })
   mockedGetDesktopBridge.mockReturnValue(stubBridge({ read: () => record, save }))
   await expect(saveProjectRecord(record.id, record.payload, expectedBinding, { viewportsOnly: true, previousRecord: record }))
     .rejects.toThrow(/binding/i)
   expect(save).not.toHaveBeenCalled()
-  await saveProjectRecord(record.id, record.payload, expectedBinding)
-  expect(save).toHaveBeenCalledExactlyOnceWith(record.id, expect.objectContaining({ expectedBinding, payload: record.payload }))
+  await expect(saveProjectRecord(record.id, record.payload, expectedBinding, { previousRecord: record })).resolves.toEqual(receipt)
+  expect(save).toHaveBeenCalledExactlyOnceWith(record.id, {
+    kind: 'content', baseRevision: record.revision, expectedBinding, payload: record.payload,
+  })
 })
 
 function installBrowserStorage() {
@@ -357,13 +360,22 @@ it('overlapping browser save and consecutive renames keep revision strictly mono
     expect(project.revision).toBe(0)
 
     const pendingSave = saveProjectRecord(project.id, project.payload)
-    // Both renames commit before the in-flight save resumes from its microtask await (0 -> 1 -> 2).
-    const rename1 = renameLocalProject(project.id, 'Rename One')
-    const rename2 = renameLocalProject(project.id, 'Rename Two')
-    const [renamed1, renamed2, saved] = await Promise.all([rename1, rename2, pendingSave])
-
-    expect(renamed1?.revision).toBe(1)
-    expect(renamed2?.revision).toBe(2)
+    // 两次改名都按实际看到的名称提交。r0 正文不能借用后来才看见的版本。
+    const rename1 = renameLocalProject(project, 'Rename One')
+    const afterFirst = readLocalProject(project.id)!
+    expect(afterFirst.name).toBe('Rename One')
+    const rename2 = renameLocalProject(afterFirst, 'Rename Two')
+    const [renamed1, renamed2] = await Promise.all([
+      rename1, rename2, expect(pendingSave).rejects.toThrow('project_binding_stale'),
+    ])
+    expect(renamed1).toMatchObject({ previousName: 'Initial Name', name: 'Rename One', parentRevision: 0, revision: 1 })
+    expect(renamed2).toMatchObject({ previousName: 'Rename One', name: 'Rename Two', parentRevision: 1, revision: 2 })
+    await expect(renameLocalProject(project, 'Rename Two')).rejects.toMatchObject({
+      reason: { kind: 'name-conflict', currentName: 'Rename Two' },
+    })
+    const afterSecond = readLocalProject(project.id)!
+    expect(afterSecond.revision).toBe(2)
+    const saved = await saveProjectRecord(project.id, afterSecond.payload, undefined, { previousRecord: afterSecond })
     expect(saved.revision).toBe(3)
     expect(saved.name).toBe('Rename Two')
 
@@ -382,12 +394,19 @@ it('overlapping browser save and consecutive renames keep revision strictly mono
     expect(listed?.revision).toBe(3)
     expect(listed?.name).toBe('Rename Two')
 
-    // Two overlapping saves also advance revisions monotonically without regressing.
-    const [concurrentA, concurrentB] = await Promise.all([
-      saveProjectRecord(project.id, project.payload),
-      saveProjectRecord(project.id, project.payload),
+    // 同一份 r3 发出的两条正文只可写一次。另一条必须重新读 r4 才能提交。
+    const concurrent = await Promise.allSettled([
+      saveProjectRecord(project.id, saved.payload),
+      saveProjectRecord(project.id, saved.payload),
     ])
-    expect([concurrentA.revision, concurrentB.revision]).toEqual([4, 5])
+    expect(concurrent).toEqual([
+      { status: 'fulfilled', value: expect.objectContaining({ revision: 4, name: 'Rename Two' }) },
+      { status: 'rejected', reason: expect.objectContaining({ message: 'project_binding_stale' }) },
+    ])
+    const afterConcurrent = readLocalProject(project.id)!
+    expect(afterConcurrent.revision).toBe(4)
+    const retried = await saveProjectRecord(project.id, afterConcurrent.payload, undefined, { previousRecord: afterConcurrent })
+    expect(retried.revision).toBe(5)
     const finalLive = JSON.parse(data.get(projectRecordKey(project.id)) || 'null') as { revision: number }
     const finalBackup = JSON.parse(data.get(projectBackupKey(project.id)) || 'null') as { revision: number }
     expect(finalLive.revision).toBe(5)

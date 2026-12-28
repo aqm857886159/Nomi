@@ -13,9 +13,10 @@ metadata:
       - add_anchors
       - add_shots
       - update_shots
-      - arrange_canvas
+      - link_canvas_nodes
       - generate
-      - look_at_media
+      - search_media
+      - inspect_media
       - read_timeline
       - add_clips
       - set_clip_properties
@@ -61,7 +62,7 @@ metadata:
           - add_anchors
           - add_shots
           - update_shots
-          - arrange_canvas
+          - link_canvas_nodes
         depends-on:
           - storyboard
         pause: true
@@ -83,7 +84,8 @@ metadata:
         goal: 把生成好的镜头按镜序排到时间轴，节奏收紧、CTA 收尾，准备预览导出。
         tools:
           - look_at_canvas
-          - look_at_media
+          - search_media
+          - inspect_media
           - read_timeline
           - add_clips
           - set_clip_properties
@@ -140,7 +142,7 @@ license: AGPL-3.0-only
 
 1. **script 剧本审阅** —— 把文案改写为编号脚本和镜头意图，用户应用或拒绝写入候选。**不碰画布、不花额度。**
 2. **storyboard 拆镜头**　先读 `skill://pre-shoot-check/SKILL.md`，把稿子照着查一遍，没过的改好。再从已确认的脚本提取产品和风格，用 `add_anchors` 保存产品参考卡。用 `add_shots` 写入镜头，引用返回的真实卡号，每一镜都带上同一句风格，交给用户审阅。
-3. **build 落画布**　用户确认后沿用原镜头。用 `update_shots` 改指定字段，额外连线交给 `arrange_canvas`。
+3. **build 落画布**　用户确认后沿用原镜头。用 `update_shots` 改指定字段，额外连线交给 `link_canvas_nodes`。
 4. **generate 生成** —— 用 `generate` 按波次生成：先生成产品参考图锁住一致性，再出各镜关键帧。片子里有人说话，这时候先照自查那份「先听一遍再拍」接一条给他听，他说行，再出视频。
 5. **assemble 排时间轴** —— 做法照 `workbench-generation` 的「排片到时间轴」。这类片子的要求：前 3 秒给钩子，结尾停在行动号召上。
 

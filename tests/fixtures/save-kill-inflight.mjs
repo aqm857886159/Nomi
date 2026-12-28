@@ -162,9 +162,14 @@ const version = (n) => String(n).padStart(8, '0').repeat(input.repeat)
 
 const created = createWorkspaceProject({ rootPath: path.join(deps.defaultProjectsRoot, 'project'), record: { name: 'kill', payload: { text: version(0) } } }, deps)
 fs.writeFileSync(path.join(root, 'id.json'), JSON.stringify({ id: created.id }))
+let baseRevision = created.revision
 for (let n = 1; n <= input.killSave; n++) {
   currentSave = n
   process.stdout.write(`saving ${n}\n`)
-  await saveWorkspaceProject(created.id, { payload: { text: version(n) } }, deps)
+  const saved = await saveWorkspaceProject(created.id, {
+    kind: 'content', baseRevision, expectedRootPath: created.lastKnownRootPath, payload: { text: version(n) },
+  }, deps)
+  if (saved.id !== created.id || saved.revision !== baseRevision + 1) throw new Error('unexpected save receipt before interruption')
+  baseRevision = saved.revision
   process.stdout.write(`saved ${n}\n`)
 }

@@ -27,6 +27,7 @@ export type PreconditionSet = Readonly<{
   nodes?: readonly Readonly<{ nodeId: string; revision?: number; contentHash: string }>[];
   groups?: readonly Readonly<{ groupId: string; membershipHash: string }>[];
   edges?: readonly Readonly<{ relationHash: string }>[];
+  category?: Readonly<{ categoryId: string }>;
   results?: readonly Readonly<{ nodeId: string; resultId: string; pointerHash: string }>[];
   clips?: readonly Readonly<{ clipId: string; revision?: number; contentHash: string }>[];
   timeline?: Readonly<{ revision: string }>;
