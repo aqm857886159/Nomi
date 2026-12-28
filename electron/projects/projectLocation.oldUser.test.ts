@@ -61,14 +61,18 @@ import { resources } from "../../src/i18n/resources";
 import { projectDeleteChoice } from "../../src/workbench/library/projectDeleteChoice";
 import { projectOperationFailureText } from "../../src/workbench/project/projectOperationFailureText";
 import { listProjectAssets } from "../assets/projectAssetStore";
-import { getProjectLocationState } from "../runtimePaths";
+import { restoreProjectBackup } from "../../tests/world/replicateProject";
+import { getProjectLocationState, getWorkspaceRepositoryDeps } from "../runtimePaths";
+import { assertProjectAgentBinding } from "../shared/projectBinding";
+import { workspaceProjectFile } from "../workspace/workspacePaths";
+import { enqueueProjectWrite } from "../workspace/workspaceRepository";
 import { checkProjectLocation, pickProjectLocation, revealProjectLocation } from "../settings/projectLocationIpc";
 import { getSettingsRoot } from "../settings/settingsRoot";
 import { projectLocationRejection, workspaceFolderCopy } from "../shared/contracts/projectLocation";
 import { resetLegacyDiscoveryGuard } from "../workspace/legacyProjectMigration";
 import { findAppOwnedLocation } from "../workspace/workspaceLocationPolicy";
 import { openWorkspaceFolder } from "../workspace/workspaceIpc";
-import { findRecentWorkspace, listRecentWorkspaces } from "../workspace/workspaceRegistry";
+import { bindWorkspaceLocation, findRecentWorkspace, listRecentWorkspaces } from "../workspace/workspaceRegistry";
 import { rendererCreate } from "./__tests__/rendererCreate";
 import { createProject, deleteProject, diagnoseProject, listProjects, projectDirById, readProject, saveProject } from "./repository";
 
@@ -174,6 +178,65 @@ async function realT(language: "zh-CN" | "en"): Promise<TFunction> {
   return i18n.t.bind(i18n) as TFunction;
 }
 
+it.each(["同字节", "仅根 project.json"] as const)("R185-I 旧库排队中的保存不得写进同址的替换目录（%s）", async mode => {
+  const external = installFixture("v0.24.1-library").projects.find(item => item.key === "external")!;
+  const { id, folder } = external;
+  const parked = path.join(base, "offline", "External Project");
+  fs.mkdirSync(path.dirname(folder), { recursive: true });
+  fs.renameSync(parked, folder);
+  if (mode === "仅根 project.json") {
+    // 走本机已经打开登记的路径。跨系统分隔符另有投影校验，不应替排队保护挡住这条。
+    bindWorkspaceLocation(userData(), { id, rootPath: folder, name: external.name });
+    expect(findRecentWorkspace(userData(), id)?.rootPath).toBe(folder);
+  }
+  const opened = readProject(id)!;
+  expect(opened).toMatchObject({ lastKnownRootPath: folder, payload: { marker: external.marker } });
+  const { immutableProjectUuid, projectGeneration } = JSON.parse(fs.readFileSync(workspaceProjectFile(folder), "utf8"));
+  const expectedBinding = { projectId: id, immutableProjectUuid, projectGeneration };
+  assertProjectAgentBinding(expectedBinding);
+  expect(fs.existsSync(path.join(userData(), "workspace-sync-baseline.json"))).toBe(false);
+  let resume!: () => void;
+  const suspended = new Promise<void>(resolve => { resume = resolve; });
+  const first = enqueueProjectWrite(id, getWorkspaceRepositoryDeps(), () => suspended);
+  const queued = saveProject(id, {
+    kind: "content", baseRevision: opened.revision ?? 0,
+    expectedRootPath: folder, expectedBinding, payload: { marker: "old-window" },
+  }).then(() => "published", error => error.message);
+  let before: ReturnType<typeof filesOf>;
+  let outcome: string;
+  let attempted: string[];
+  try {
+    fs.renameSync(folder, parked);
+    if (mode === "同字节") {
+      restoreProjectBackup(parked, folder);
+      expect(filesOf(folder)).toEqual(filesOf(parked));
+    } else {
+      fs.mkdirSync(folder);
+      fs.copyFileSync(workspaceProjectFile(parked), path.join(folder, "project.json"), fs.constants.COPYFILE_EXCL);
+      expect(fs.readdirSync(folder)).toEqual(["project.json"]);
+    }
+    before = filesOf(base);
+  } finally {
+    // 旧稿迁移会先建目录。即使失败后删掉了，也不能算拒绝得够早。
+    const mkdir = vi.spyOn(fs.promises, "mkdir");
+    try {
+      resume();
+      await first;
+      outcome = await queued;
+      attempted = mkdir.mock.calls.map(([target]) => String(target))
+        .filter(target => target === folder || target.startsWith(folder + path.sep));
+    } finally {
+      mkdir.mockRestore();
+    }
+  }
+  expect.soft(outcome).toBe("project_binding_stale");
+  if (mode === "仅根 project.json") {
+    expect.soft(attempted).toEqual([]);
+    expect.soft(fs.readdirSync(folder)).toEqual(["project.json"]);
+  }
+  expect(filesOf(base)).toEqual(before);
+});
+
 it("0.24.1 项目库升级：外盘离线时保留登记，编辑正常项目后外盘原件能按原身份接回", async () => {
   const release = "v0.24.1-library";
   const metadata = JSON.parse(fs.readFileSync(path.join(FIXTURES, release, "manifest.json"), "utf8"));
@@ -212,7 +275,11 @@ it("0.24.1 项目库升级：外盘离线时保留登记，编辑正常项目后
   expect(filesOf(base)).toEqual(original);
 
   const edited = { marker: current.marker, editedAfterUpgrade: true };
-  await saveProject(current.id, { kind: "content", baseRevision: readProject(current.id)!.revision ?? 0, payload: edited });
+  const registry = fs.readFileSync(registryFile());
+  const opened = readProject(current.id)!;
+  expect(opened).toMatchObject({ lastKnownRootPath: current.folder });
+  await saveProject(current.id, { kind: "content", baseRevision: opened.revision ?? 0, expectedRootPath: current.folder, payload: edited });
+  expect(fs.readFileSync(registryFile())).toEqual(registry);
   expect((await startApp()).filter(item => item.missing).map(item => item.id)).toEqual([external.id]);
   expect(registered()).toEqual(expected);
   expect(fs.existsSync(external.folder)).toBe(false);

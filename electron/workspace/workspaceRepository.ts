@@ -33,6 +33,7 @@ import {
   bindWorkspaceLocation,
   bindWorkspaceLocationAsync,
   findRecentWorkspace,
+  findWorkspaceForEdit,
   findRegisteredWorkspaceRootAsync,
   registeredProjectNames,
   listRecentWorkspacesAsync,
@@ -140,7 +141,7 @@ function hasLegacyProjectFile(rootPath: string): boolean {
 
 function findRecentEntry(projectId: string, deps: WorkspaceRepositoryDeps) {
   // 先按 id 找，再只探测目标目录。单项目读写不应同步等待库里其他盘，仍要求原 id 严格相等。
-  const entry = findRecentWorkspace(deps.settingsRoot, projectId);
+  const entry = findWorkspaceForEdit(deps.settingsRoot, projectId)?.entry;
   return entry?.id === projectId ? entry : null;
 }
 
@@ -341,7 +342,7 @@ function trackWorkspaceWrite<T>(promise: Promise<T>): Promise<T> {
  * drainWorkspacePersistenceWrites 因此等得到每一笔已经排队的写（打开项目的读盘靠它）。
  */
 export function enqueueProjectWrite<T>(projectId: string, deps: WorkspaceRepositoryDeps, operation: () => Promise<T>): Promise<T> {
-  const key = `${path.resolve(deps.settingsRoot)}\0${projectId}`;
+  const key = resolvedProjectDirKey(projectId, deps);
   const limit = projectSaveLimits.get(key) ?? pLimit(1);
   projectSaveLimits.set(key, limit);
   return trackWorkspaceWrite(limit(operation).finally(() => {
@@ -387,22 +388,22 @@ async function keepOriginalProjectFile(rootPath: string, keepOriginal: ProjectCo
 type WorkspaceSaveRecord = WorkspaceProjectRecordV2 & WorkspaceConflictNotice;
 
 export function saveWorkspaceProject(
-  projectId: string, command: ProjectRenameCommand, deps: WorkspaceRepositoryDeps, submittedRoot?: string | null,
+  projectId: string, command: ProjectRenameCommand, deps: WorkspaceRepositoryDeps, submitted?: ReturnType<typeof findWorkspaceForEdit>,
 ): Promise<ProjectRenameReceipt | null>;
 export function saveWorkspaceProject(
-  projectId: string, command: ProjectContentCommand | ProjectViewportsCommand, deps: WorkspaceRepositoryDeps, submittedRoot?: string | null,
+  projectId: string, command: ProjectContentCommand | ProjectViewportsCommand, deps: WorkspaceRepositoryDeps, submitted?: ReturnType<typeof findWorkspaceForEdit>,
 ): Promise<WorkspaceSaveRecord>;
 export function saveWorkspaceProject(
-  projectId: string, command: ProjectSaveCommand, deps: WorkspaceRepositoryDeps, submittedRoot?: string | null,
+  projectId: string, command: ProjectSaveCommand, deps: WorkspaceRepositoryDeps, submitted?: ReturnType<typeof findWorkspaceForEdit>,
 ): Promise<WorkspaceSaveRecord | ProjectRenameReceipt | null>;
 export async function saveWorkspaceProject(
   projectId: string, input: ProjectSaveCommand, deps: WorkspaceRepositoryDeps,
-  submittedRoot = findRecentEntry(projectId, deps)?.rootPath ?? null,
+  submitted = findWorkspaceForEdit(deps.settingsRoot, projectId),
 ): Promise<WorkspaceSaveRecord | ProjectRenameReceipt | null> {
   const [, command] = projectSaveRequestSchema.parse([projectId, input]);
   if (command.kind === "rename" && isProjectRenameNoop(command)) return null;
-  if (command.expectedRootPath !== undefined && command.expectedRootPath !== submittedRoot) throw new Error("project_binding_stale");
-  const saved = await writeWorkspaceProject(projectId, command, deps, submittedRoot);
+  if (command.expectedRootPath !== undefined && command.expectedRootPath !== submitted?.entry.rootPath) throw new Error("project_binding_stale");
+  const saved = await writeWorkspaceProject(projectId, command, deps, submitted);
   if (!saved) throw new Error("project_binding_stale");
   if (command.kind === "rename") return saved.receipt ?? null;
   return saved.record;
@@ -415,7 +416,7 @@ export async function updateWorkspaceProject(
   deps: WorkspaceRepositoryDeps,
   kind: "content" | "viewports" = "content",
   beforeWrite?: (rootPath: string) => Promise<void>,
-  submittedRoot = findRecentEntry(projectId, deps)?.rootPath ?? null,
+  submitted = findWorkspaceForEdit(deps.settingsRoot, projectId),
 ): Promise<(WorkspaceProjectRecordV2 & WorkspaceConflictNotice) | null> {
   const saved = await writeWorkspaceProject(projectId, {
     kind: "update", intent: kind, beforeWrite,
@@ -423,18 +424,25 @@ export async function updateWorkspaceProject(
       const result = change(current);
       return result === null ? null : { payload: inputPayload(result) };
     },
-  }, deps, submittedRoot);
+  }, deps, submitted);
   return saved?.record ?? null;
 }
 
 function writeWorkspaceProject(
-  projectId: string, command: WorkspaceWrite, deps: WorkspaceRepositoryDeps, submittedRoot: string | null,
+  projectId: string, command: WorkspaceWrite, deps: WorkspaceRepositoryDeps, submitted: ReturnType<typeof findWorkspaceForEdit>,
 ): Promise<{ record: WorkspaceSaveRecord; receipt?: ProjectRenameReceipt } | null> {
+  // 同项目已有写入时，旧库可能尚无持久化目录凭据。交给队列前锁定这一次看见的目录。
+  const submittedRoot = submitted?.entry.rootPath;
+  let instance = submitted?.instance;
+  if (submitted && !submitted.entry.missing && !instance && projectSaveLimits.has(resolvedProjectDirKey(projectId, deps))) {
+    instance = nativeDirectoryInstance(submitted.entry.rootPath);
+    if (!instance) throw new Error("project_binding_stale");
+  }
   return enqueueProjectWrite(projectId, deps, async () => {
     const copies = new Set<string>();
     const entry = findRecentEntry(projectId, deps);
     if (!entry) return null;
-    if (submittedRoot !== entry.rootPath) throw new Error("project_binding_stale");
+    if (submittedRoot !== entry.rootPath || (submitted?.entry.missing && !entry.missing)) throw new Error("project_binding_stale");
     if (entry.missing) {
       if (command.kind === "content" || command.kind === "viewports") {
         await fs.promises.access(entry.rootPath).catch((error: NodeJS.ErrnoException) => {
@@ -453,7 +461,11 @@ function writeWorkspaceProject(
     // 改名不是打开，不能借它把根目录旧稿迁移成新版。
     if (!hasWorkspaceManifest(rootPath)) {
       if (kind === "rename") throw new Error("project_binding_stale");
-      await readManifestOrMigrateLegacyAsync(rootPath);
+      // 迁移本身会建目录、写清单。排队时看见的原件必须在迁移前就核对，不能等到正文提交。
+      if (await findRegisteredWorkspaceRootAsync(deps.settingsRoot, projectId, instance) !== rootPath) {
+        throw new Error("project_binding_stale");
+      }
+      await readManifestOrMigrateLegacyAsync(rootPath, { settingsRoot: deps.settingsRoot, projectId, instance });
     }
     let registrationPending = false;
     let publishedStamp: string | null = null;
@@ -473,7 +485,7 @@ function writeWorkspaceProject(
             if (pendingConflictNotices.has(notice)) copies.add(hash);
           },
           beforeCommit: async () => {
-            const [root] = await Promise.all([findRegisteredWorkspaceRootAsync(deps.settingsRoot, projectId), checkInstance()]);
+            const [root] = await Promise.all([findRegisteredWorkspaceRootAsync(deps.settingsRoot, projectId, instance), checkInstance()]);
             if (root !== rootPath) throw new Error("project_binding_stale");
             if (command.kind === "rename" && command.expectedInstance !== undefined
               && await nativeDirectoryInstanceAsync(rootPath) !== command.expectedInstance) throw new Error("project_binding_stale");

@@ -42,7 +42,7 @@ import {
   isModel3dLikeGenerationNodeKind,
   isVideoLikeGenerationNodeKind,
 } from '../model/generationNodeKinds'
-import { resolveModelArchetype, variantRecordedInMeta } from '../../../../electron/shared/modelArchetypes'
+import { archetypeForNode } from '../agent/referenceEdgeCapability'
 import { effectiveArchetypeMode } from './controls/archetypeMeta'
 import { applyPromptReferenceImages } from './promptReferenceImages'
 import { readReferenceList } from './controls/referenceList'
@@ -52,6 +52,8 @@ import { COMPOSER_MIN_USABLE_HEIGHT, NODE_COMPOSER_WIDTH } from './nodeSizing'
 import { ComposerAnchor } from './composerAnchor'
 import { ConnectedTextChips } from './ConnectedTextChips'
 import TextNodeComposer from './TextNodeComposer'
+import { RegionEditComposer } from '../regionEdit/RegionEditComposer'
+import { useRegionEditOf } from '../regionEdit/regionEditSession'
 import { IconArrowsDiagonal, IconArrowsDiagonalMinimize2, IconRefresh } from '@tabler/icons-react'
 import { layerSplitComposerState } from './layerSplitComposerState'
 import { LayerSplitComposerNote } from './LayerSplitComposerNote'
@@ -61,9 +63,11 @@ import { ReferenceNamesContext, resolveReferenceInfos } from '../../assets/refer
 import { calledName, mentionUrlsInOrder } from '../../assets/promptMentions'
 import { peekAllProjectAssets } from '../../assets/useAllProjectAssets'
 import {
+  canAttemptModelForGenerationNode,
   findModelOptionByIdentifier,
   requiredModeForGenerationNode,
   useGenerationModelOptionsState,
+  useModelMenuOptions,
 } from '../adapters/modelOptionsAdapter'
 import { useVendorMappingsReader } from './controls/useChannelCreateBody'
 import { nodeSelectedModelAddress } from './controls/parameterControlModel'
@@ -125,6 +129,9 @@ function composerMaxHeight(kind: GenerationCanvasNode['kind']): number {
  * 两件东西没有共同的身体，所以按种类分开：文本走 TextNodeComposer，其余走下面这张。
  */
 export default function NodeGenerationComposer(props: Props): JSX.Element {
+  // 「改一块」开着：写那一块的框占这张卡的位置，两张不同时出。
+  const regionEdit = useRegionEditOf(props.node, !props.readOnly)
+  if (regionEdit) return <RegionEditComposer node={props.node} session={regionEdit} visualSize={props.visualSize} host={props.host ?? 'canvas'} />
   return props.node.kind === 'text'
     ? <TextNodeComposer onFeedback={props.onFeedback} node={props.node} visualSize={props.visualSize} readOnly={props.readOnly ?? false} inFlow={props.host === 'inline'} />
     : <GenericNodeGenerationComposer {...props} />
@@ -172,6 +179,7 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
   // 模型清单（可疑点 f）：整张生成框只算这一份，往下交给三份参数控件，不再各算一遍。
   const modelOptionsState = useGenerationModelOptionsState(node.kind, requiredMode)
   const modelOptions = modelOptionsState.options
+  const modelMenuOptions = useModelMenuOptions(node.kind, requiredMode, modelOptions)
   // 渠道 mapping 同理：内存里那一份（composerResidentData 启动后载入），三份控件共用一个读取器。
   const readMappings = useVendorMappingsReader()
   const selectedModelAddress = nodeSelectedModelAddress(node.meta || {})
@@ -186,8 +194,12 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
   // 「这一镜归制作流程生成」也是 canRunGenerationNode 的一个判据：它读的是制作落地 store，所以单独订它的 runs。
   const productionLandingRuns = useProductionCanvasLandingStore((state) => state.runs)
   const canGenerate = React.useMemo(
-    () => { void productionLandingRuns; return canRunGenerationNode(node, graph) },
-    [node, graph, productionLandingRuns],
+    () => { void productionLandingRuns; void modelOptionsState; return canRunGenerationNode(node, graph) },
+    [node, graph, productionLandingRuns, modelOptionsState],
+  )
+  const modelUnavailable = React.useMemo(
+    () => { void modelOptionsState; return !canAttemptModelForGenerationNode(node, graph) },
+    [node, graph, modelOptionsState],
   )
   // 跨槽依赖未满足（档案 slot.requiresAnyOf；如 Seedance 2.0 只放了参考音频、缺图/视频）。
   // 与 canGenerate 同一个判定（unmetReferenceDependencyForNode），composer 不再按 node.kind 重猜原因。
@@ -206,7 +218,8 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
   const sendCost = useSendCost(node, graph, { idle: !isGenerating && !hasPendingRefs })
   const sendCostLowBalance = useSendCostLowBalance(sendCost.vendorKey, sendCost.quote, { idle: !isGenerating && !hasPendingRefs })
   // 视频缺参考本会禁用「生成」；但若缺的是「连了线、只是还没生成」的上游 → 仍可点（去备齐），不禁用。
-  const canGenerateNow = canGenerate || hasPendingRefs
+  // 模型不在可用清单时，即使上游有待生成参考也不能直接点，先换模型。
+  const canGenerateNow = !modelUnavailable && (canGenerate || hasPendingRefs)
   const productionBinding = productionMetaOf(node)
   const productionRun = useProductionRunStore((state) => state.run?.runId === productionBinding?.runId ? state.run : null)
   const productionClaim = productionRun && productionBinding
@@ -218,13 +231,7 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
   const isAudioKind = isAudioLikeGenerationNodeKind(node.kind)
   const audioMode = React.useMemo(() => {
     if (!isAudioKind) return null
-    const meta = node.meta || {}
-    const archetype = resolveModelArchetype({
-      modelKey: typeof meta.modelKey === 'string' ? meta.modelKey : undefined,
-      modelAlias: typeof meta.modelAlias === 'string' ? meta.modelAlias : undefined,
-      vendorKey: typeof meta.modelVendor === 'string' ? meta.modelVendor : typeof meta.vendor === 'string' ? meta.vendor : null,
-      meta,
-    }, { variant: variantRecordedInMeta(meta, meta.modelKey) })
+    const archetype = archetypeForNode(node)
     // 声音档案的方式是人选的任务、不按输入改：只问节点自己就够。
     return archetype ? effectiveArchetypeMode(archetype, node, { nodes: [node], edges: [] }).mode : null
   }, [isAudioKind, node])
@@ -377,15 +384,17 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
   // 「走」钮点不了时说清为什么（§1.6 C1/C4）；点得了时说点了会怎样。
   const disabledReason = directorPreviewBlock
     ? t(directorPreviewBlock)
+    : productionClaimBlocked
+    ? t(productionClaimCopy
+      ? `generationCommon.observability.error.shotClaimed.${productionClaimCopy.key}.reason`
+      : 'generationCommon.observability.error.shotClaimed.generic.reason')
+    : modelUnavailable
+    ? t('generationCommon.composer.modelUnavailable')
     : unmetDependency
     ? t('generationCommon.composer.referenceCompanionRequired', {
         slot: unmetDependency.slotLabel,
         companions: unmetDependency.companionLabels.join(t('generationCommon.composer.companionOr')),
       })
-    : productionClaimBlocked
-    ? t(productionClaimCopy
-      ? `generationCommon.observability.error.shotClaimed.${productionClaimCopy.key}.reason`
-      : 'generationCommon.observability.error.shotClaimed.generic.reason')
     : !canGenerateNow && !isGenerating
     ? layerSplit && layerSplit.inputCount === 0
       ? t('generationCommon.layerSplitComposer.needImage')
@@ -541,6 +550,7 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
           section="parameters"
           graph={graph}
           modelOptionsState={modelOptionsState}
+          modelMenuOptions={modelMenuOptions}
           readMappings={readMappings}
           footer={{
             className: 'mt-auto pt-1',
@@ -587,6 +597,7 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
               lowBalance: sendCostLowBalance,
               attrs: sendCost.source ? { 'data-price-source': sendCost.source } : undefined,
               disabled: !canGenerateNow || productionClaimBlocked || directorPreviewBlock !== null,
+              disabledTarget: modelUnavailable ? 'model' : undefined,
               onClick: handleGenerate,
             },
             connectTooltip: nodeExecutionKind === 'image'

@@ -160,7 +160,7 @@
     {
       "kind": "write",
       "path": "electron/assets/videoImportNormalize.ts",
-      "symbol": "assertVideoScratch"
+      "symbol": "prepareVideoOutput"
     },
     {
       "kind": "write",

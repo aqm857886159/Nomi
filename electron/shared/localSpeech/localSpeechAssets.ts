@@ -6,10 +6,10 @@
  *     而英语权重对中文输入只会输出英文翻译或垃圾，那是静默错误（P1：不留逃生口）。
  *  ② 语言由**音频自动检测**（`language=auto`），UI 语言只作提示不作判据。
  *  ③ 引擎二进制**不进安装包**，首次使用才下载；来源钉死版本 + sha256。
- *  ④ **没声音的地方不喂给引擎**（2026-12-26 起，替掉 2026-09-18 的「静音过滤常开」）：whisper 碰到没人说话的
- *     音频会编话（英文 "Thank you."、中文「请不吝点赞 订阅」）。当时开了引擎自带的静音过滤，但它把静音掐掉再认，
- *     词的时间不换算回来（34 秒合成音最多偏 9.83 秒）。现在由我们自己量静音、先切掉再送（`localSpeechSegments.ts`），
- *     同一条片头 54 秒静音的 NASA 素材复测：编的话 0 句、首句 54.55 秒（静音结束 54.17 秒）、语言置信 1.000。
+ *  ④ **没人说话的地方不喂给引擎**：whisper 碰到没人说话的音频会编话（英文 "Thank you."、中文「请不吝点赞 订阅」）。
+ *     哪里有人说话，问引擎自带的人声检测；但听写时不开它：它把没人说话的地方掐掉再认，词的时间不换算回来
+ *     （34 秒合成音最多偏 9.83 秒）。所以先单问一次，我们自己切好再送（`localSpeechSegments.ts`）。
+ *     45 段没人说话的声音（音乐 26、音效 10、底噪 9）实测：只量静音时 40 多段出假字幕，问过之后剩 2 段。
  *
  * ── URL 为什么钉死、为什么不跟 latest ─────────────────────────────────────────
  * 上游 whisper.cpp 每天出 `bNNNN` 构建，**升一版就可能静默改变转写输出**（解码器阈值、
@@ -170,6 +170,8 @@ export type LocalSpeechTierId = "balanced";
 export type LocalSpeechTier = Readonly<{
   id: LocalSpeechTierId;
   model: VerifiedAsset;
+  /** 引擎用它听出哪里有人说话（Silero，引擎官方配的那份）。 */
+  voiceModel: VerifiedAsset;
   /** 引擎 `-dtw` 的对齐预设名（跟着权重走）：词的起止时间靠它。 */
   alignmentPreset: string;
   /** 实测 CER（见文件头的算式）——UI 用它诚实标注差距，不写「接近云端」这种没有数字支撑的话。 */
@@ -184,6 +186,8 @@ export type LocalSpeechTier = Readonly<{
 const WEIGHTS_COMMIT = "5359861c739e955e79d9a303bcbc70fb988958b1";
 const WEIGHTS_BASE = `https://huggingface.co/ggerganov/whisper.cpp/resolve/${WEIGHTS_COMMIT}`;
 const WEIGHTS_SOURCE_PAGE = "https://huggingface.co/ggerganov/whisper.cpp";
+/** HuggingFace `ggml-org/whisper-vad` 的钉死 commit（2026-12-27 实查；仓库自 2025-11-17 起未动）。 */
+const VOICE_COMMIT = "9ffd54a1e1ee413ddf265af9913beaf518d1639b";
 
 export const LOCAL_SPEECH_TIERS: readonly LocalSpeechTier[] = [
   {
@@ -197,6 +201,15 @@ export const LOCAL_SPEECH_TIERS: readonly LocalSpeechTier[] = [
       sha256: "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2",
       license: "MIT",
       sourcePage: WEIGHTS_SOURCE_PAGE,
+    },
+    voiceModel: {
+      id: "ggml-silero-v6.2.0",
+      fileName: "ggml-silero-v6.2.0.bin",
+      downloadUrl: `https://huggingface.co/ggml-org/whisper-vad/resolve/${VOICE_COMMIT}/ggml-silero-v6.2.0.bin`,
+      sizeBytes: 885_098,
+      sha256: "2aa269b785eeb53a82983a20501ddf7c1d9c48e33ab63a41391ac6c9f7fb6987",
+      license: "MIT",
+      sourcePage: "https://huggingface.co/ggml-org/whisper-vad",
     },
     alignmentPreset: "large.v3.turbo",
     measuredCer: 0.065,
@@ -228,7 +241,7 @@ export function localSpeechEngineForPlatform(
 export function localSpeechAssetOrigins(): readonly string[] {
   const urls = [
     ...LOCAL_SPEECH_ENGINE_PLATFORMS.map((entry) => entry.archive.downloadUrl),
-    ...LOCAL_SPEECH_TIERS.map((tier) => tier.model.downloadUrl),
+    ...LOCAL_SPEECH_TIERS.flatMap((tier) => [tier.model.downloadUrl, tier.voiceModel.downloadUrl]),
   ];
   return [...new Set(urls.map((url) => new URL(url).origin))];
 }

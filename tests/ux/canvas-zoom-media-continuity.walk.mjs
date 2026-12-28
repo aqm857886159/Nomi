@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { launchNomiApp, ACCEPTANCE_WIDE_VIEWPORT, repoRoot } from './_launchApp.mjs'
-import { addCanvasNode, canvasFitView, canvasZoomPercent, canvasZoomStep, newProjectEntry, switchWorkspace } from './_shell.mjs'
+import { addCanvasNode, canvasFitView, canvasFitViewButton, canvasZoomPercent, canvasZoomStep, newProjectEntry, switchWorkspace } from './_shell.mjs'
 import { findCanvasBlankPoint, waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { expect } from './_assert.mjs'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
@@ -28,6 +28,8 @@ try {
   const chooser = win.waitForEvent('filechooser')
   await addCanvasNode(win, 'import-file')
   await (await chooser).setFiles(files)
+  // The empty canvas mounts a disabled fit button. Wait for its live replacement before measuring it.
+  await expect(canvasFitViewButton(win)).toBeEnabled()
   await canvasFitView(win)
   await waitForCanvasViewportSettled(win)
   const blank = await findCanvasBlankPoint(win)

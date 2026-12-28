@@ -9,7 +9,7 @@ export const CATALOG_LATEST_SAMPLES = [
   // Retiring the V5.5 rows is a separate change that waits on a class review; see the design card.
   { family: 'Suno sounds', modelKey: 'suno-sounds-v6-mini', kind: 'text_to_audio', params: { sound_type: 'one-shot' } },
   { family: 'Lyria', modelKey: 'flowmusic-lyria-3.5', kind: 'text_to_audio', params: { length: 1 } },
-  { family: 'TTS', modelKey: 'nomi-audio', kind: 'text_to_audio', params: { modeId: 'speech', voice: 'alloy', speed: 1 } },
+  { family: 'Seed Audio', modelKey: 'seed-audio-1.5', kind: 'text_to_audio', params: { modeId: 'generate' } },
   // No Agent-brain samples here: creators reach text models through the Agent, not this task bridge, so a bridge
   // order would test a path nobody uses. The brains are checked one turn each through the real Agent UI instead.
 ] as const;

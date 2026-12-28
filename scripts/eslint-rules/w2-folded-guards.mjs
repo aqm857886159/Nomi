@@ -471,7 +471,7 @@ const heavyPathZeroDebtRule = {
 // ── 6. ffmpeg-process-single-owner (from check-import-ffmpeg-owner.test.mjs) ──
 export const FFMPEG_PROCESS_OWNER = 'electron/export/mediaProbe.ts'
 export const DIRECT_FFMPEG_LAUNCH_BASELINE = Object.freeze([
-  'electron/localSpeech/localSpeechTranscribe.ts',
+  'electron/localSpeech/localSpeechSound.ts',
   'electron/video/detectShotCuts.ts',
   'electron/video/extractAudioTrack.ts',
   'electron/video/extractVideoFrame.ts',

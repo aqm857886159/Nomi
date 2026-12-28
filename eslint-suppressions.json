@@ -112,11 +112,6 @@
       "count": 11
     }
   },
-  "electron/assets/videoImportNormalize.ts": {
-    "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 1
-    }
-  },
   "electron/capabilityCore/apimartGenerationProvider.ts": {
     "generic-map-eviction/no-restricted-syntax": {
       "count": 5

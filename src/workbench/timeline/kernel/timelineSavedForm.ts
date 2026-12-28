@@ -158,6 +158,7 @@ function readTextClip(input: unknown): TimelineTextClip | null {
   const clip: TimelineTextClip = {
     id,
     ...(trimmed(raw.sourceNodeId) ? { sourceNodeId: trimmed(raw.sourceNodeId) } : {}),
+    ...(raw.spoken === true ? { spoken: true } : {}),
     text: typeof raw.text === 'string' ? raw.text : '',
     style: raw.style === 'title' ? 'title' : 'caption',
     startFrame,

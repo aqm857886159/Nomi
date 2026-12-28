@@ -120,7 +120,7 @@ function resolveActionLabel(
   if (action.kind === 'reveal_export_output') return t('timelinePreview.showExportedFile')
   if (action.kind === 'return_to_export') return t('taskCenter.exportJob.returnToExport')
   if (action.kind === 'make_sample_hd') return t('generationCommon.sample.makeFinal')
-  if (action.kind === 'retry_generation' || action.kind === 'retry_sample_final') return t('taskCenter.row.retry')
+  if (action.kind === 'retry_generation' || action.kind === 'retry_one_off') return t('taskCenter.row.retry')
   if (action.kind === 'fix_failure') return narrateErrorActionLabel(action.lead, 'primary')
   if (action.kind === 'recover_generation') return t('generationCommon.production.runAction.retry-retrieval')
   return row.cancel === 'free' ? t('taskCenter.row.cancel') : t('taskCenter.row.interrupt')
@@ -410,7 +410,7 @@ export function TaskRow({
                   <span className={attemptFailed ? 'text-nomi-danger' : undefined}>{attempt.phaseText}</span>
                   {creditText ? ` · ${creditText}` : ''}
                 </span>
-                {attempt.action?.kind === 'retry_sample_final' && onHistoryAction ? (
+                {attempt.action?.kind === 'retry_one_off' && onHistoryAction ? (
                   <WorkbenchButton
                     size="sm"
                     data-task-action={attempt.action.kind}

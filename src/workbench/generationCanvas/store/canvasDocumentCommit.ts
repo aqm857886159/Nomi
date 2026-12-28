@@ -27,7 +27,7 @@ import type { CanvasRecoveryEvent } from '../../../../electron/shared/canvas/can
 import { withLiveNodeFacts, withLiveRunState } from '../../../../electron/shared/canvas/landedNodeFields'
 import { convergeDeconstructionNodes } from '../nodes/shotTable/deconstructionLifecycle'
 import type { GenerationCanvasEdge, GenerationCanvasNode, NodeGroup } from '../model/generationCanvasTypes'
-import { bumpPersistRevision } from './canvasGuards'
+import { bumpPersistRevision, stripEphemeralNodeViewState } from './canvasGuards'
 import { deriveTargetAfterConnect } from './canvasConnectDerivations'
 import { clearClipboard } from './canvasClipboard'
 import { reportSkippedEdges } from './canvasEdgeWrite'
@@ -254,7 +254,7 @@ export const createCanvasDocumentActions: CanvasSliceCreator<CanvasDocumentActio
         // 拆解进度的每一下写都走 canvas.node.updated 进了事件日志，重放会把 `status: 'running'` 原样写回来——
         // 终态判定的 owner 只有一份，重放完再问它一次；已终态的表它原样返回，幂等（重启后拆解表卡在「进行中」就是这一下）。
         // 同一个坑的另一半：存盘时在跑的本机处理 / 生成节点，重放后也要再收口一次（只在装载时收口会被尾巴盖回去，永久 running）。
-        restoring(() => set({ nodes: convergeStuckMidFlightNodes(convergeDeconstructionNodes(projection.nodes.map(withoutDroppedPromptCopy))), edges: projection.edges, groups: projection.groups }))
+        restoring(() => set({ nodes: convergeStuckMidFlightNodes(convergeDeconstructionNodes(projection.nodes.map((node) => stripEphemeralNodeViewState(withoutDroppedPromptCopy(node))))), edges: projection.edges, groups: projection.groups }))
         return
       }
       case 'rewind': {

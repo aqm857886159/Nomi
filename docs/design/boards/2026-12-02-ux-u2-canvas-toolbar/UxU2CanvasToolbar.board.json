@@ -115,7 +115,8 @@
     }
   ],
   "appearsInExcluded": [
-    { "file": "src/devlab/designLab/canvasAddMenu/states/01-add-menu.tsx", "reason": "设计实验室，只用同文件里的底边行摆加东西条，不画导航条" }
+    { "file": "src/devlab/designLab/canvasAddMenu/states/01-add-menu.tsx", "reason": "设计实验室，只用同文件里的底边行摆加东西条，不画导航条" },
+    {"file": "src/workbench/generationCanvas/components/CanvasEmptyState.tsx", "reason": "空画布借用 CanvasBottomRow 排列底栏，未挂载导航条。空态由 CanvasExamples 设计板覆盖。"}
   ],
   "boundarySheet": [
     {

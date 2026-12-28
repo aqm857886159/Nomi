@@ -323,7 +323,9 @@ const DESKTOP_PATTERNS = [/^src\/desktop\/bridge\.(?:ts|tsx|js|jsx)$/]
 // generationCanvas 的每个子目录必须在 scripts/validation-policy.node-test.mjs 里表态
 // （产出显示 → 这里；只管手势 / 样式 → critical），新目录没表态测试就红——
 // 不再靠「想起来再补一个文件名」。
+const CANVAS_ASSETS = /^src\/workbench\/generationCanvas\/assets\//
 const CANVAS_DISPLAY_OWNER_PATTERNS = [
+  CANVAS_ASSETS,
   // 主进程 / 共享层：一镜的阶段、批次成员、认领、停下原因、节点状态
   /^electron\/shared\/(?:productionShot[^/]*|productionRunStop|decideShotClaim|generationShotEnvelope)(?:\.|$)/,
   /^electron\/shared\/canvas\//,
@@ -333,7 +335,7 @@ const CANVAS_DISPLAY_OWNER_PATTERNS = [
   /^src\/workbench\/capability\/multiShotCanvasLanding(?:\.|$)/,
   /^src\/workbench\/production\/(?:ProductionCanvasLandingHost|productionCanvasLandingStore|productionShotOwnership|productionShotActions|reportDetachedShotNodes|watchDeletedProductionNodes)(?:\.|$)/,
   // 画布子树里产出显示的目录（reactFlow 另有自己的 full 规则）
-  /^src\/workbench\/generationCanvas\/(?:nodes|spend|store|runner|model|agent|events|adapters|quickActions)\//,
+  /^src\/workbench\/generationCanvas\/(?:nodes|spend|store|runner|model|agent|events|adapters|quickActions|regionEdit)\//,
   /^src\/workbench\/generationCanvas\/[^/]+\.(?:ts|tsx)$/,
 ]
 
@@ -596,7 +598,9 @@ export function classifyValidationPolicy(changedFiles, options = {}) {
 
   // 合入后那一遍不收窄：两道都按收窄之前的规矩开。
   if (!pullRequest) {
+    // 示例素材升到 full 后，保留它们原有的合后弹层检查。
     policy.popup = policy.desktop || policy.journeys || policy.canvas === 'critical'
+      || touched.some(({ path }) => CANVAS_ASSETS.test(path))
     policy.evals = true
   }
 

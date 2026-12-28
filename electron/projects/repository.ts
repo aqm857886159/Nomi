@@ -26,6 +26,7 @@ import {
   bindWorkspaceLocations,
   listRegisteredProjectIds,
   findRecentWorkspace,
+  findWorkspaceForEdit,
   findRegisteredWorkspaceRootAsync,
   registeredProjectNames,
   removeWorkspaceReference,
@@ -383,8 +384,8 @@ export function saveProject(projectId: string, input: ProjectContentCommand | Pr
 export function saveProject(projectId: string, input: ProjectSaveCommand): Promise<SavedProject | ProjectRenameReceipt | null>;
 export async function saveProject(projectId: string, input: ProjectSaveCommand): Promise<SavedProject | ProjectRenameReceipt | null> {
   const deps = getWorkspaceRepositoryDeps();
-  const target = findRecentWorkspace(deps.settingsRoot, projectId);
-  if (target) return saveWorkspaceProject(projectId, input, deps, target.rootPath);
+  const target = findWorkspaceForEdit(deps.settingsRoot, projectId);
+  if (target) return saveWorkspaceProject(projectId, input, deps, target);
 
   const [id, command] = projectSaveRequestSchema.parse([projectId, input]);
   if (command.kind === "rename" && isProjectRenameNoop(command)) return null;
@@ -459,14 +460,14 @@ export async function updateProject(
 ): Promise<ProjectRecord | null> {
   const id = String(projectId || "").trim();
   const deps = getWorkspaceRepositoryDeps();
-  const target = findRecentWorkspace(deps.settingsRoot, id);
+  const target = findWorkspaceForEdit(deps.settingsRoot, id);
   if (target) {
     let before: ProjectRecord | undefined;
     const written = await updateWorkspaceProject(id, (current) => {
       const next = change(current);
       if (next) before = current;
       return next;
-    }, deps, "content", undefined, target.rootPath);
+    }, deps, "content", undefined, target);
     if (before && written) logCanvasChange(id, before, written);
     return written;
   }
