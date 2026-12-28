@@ -131,6 +131,12 @@ export function EditingExamples(): JSX.Element {
     if (selected.length === 0) return
     setNotice('')
     void importUserFilesToEditingTimeline(selected)
+      .then((added) => {
+        if (added === 0 && active.current) setNotice(t('timelinePreview.examples.unavailable'))
+      })
+      .catch(() => {
+        if (active.current) setNotice(t('timelinePreview.examples.unavailable'))
+      })
   }
 
   return (
