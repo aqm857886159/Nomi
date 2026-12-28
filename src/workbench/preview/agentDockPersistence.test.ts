@@ -5,7 +5,7 @@ import { describe, it, expect, beforeEach } from 'vitest'
 import { useWorkbenchStore } from '../workbenchStore'
 import { readCurrentWorkbenchProjectPayload } from '../project/workbenchProjectSession'
 import { collapseAgent, openAgent, setPreviewCardFits, shownForm, useAgentFormStore } from '../../ui/app-shell/shell/agentFormStore'
-import { EDITING_PANEL_DEFAULTS } from './panelLayout'
+import { EDITING_PANEL_DEFAULTS, editingLayoutPreset, editingPanelLayoutSchema } from './panelLayout'
 import { editingLayoutNow, LAYOUT_ACTION_LAYERS } from './editingPanelLayoutSlice'
 
 /**
@@ -20,11 +20,23 @@ function reset() {
   setPreviewCardFits(true)
   openAgent('preview')
   useAgentFormStore.getState().setPreviewCardWidth(null)
-  useWorkbenchStore.setState({ editingPanelLayout: EDITING_PANEL_DEFAULTS, editingPanelHistory: createLayoutHistory(), editingSourceOpenedNow: false, projectAgentDockCollapsed: false, agentRecallNonce: 0 })
+  useWorkbenchStore.setState({ editingPanelLayout: EDITING_PANEL_DEFAULTS, editingLegacyCustom: false, editingPanelHistory: createLayoutHistory(), editingSourceOpenedNow: false, projectAgentDockCollapsed: false, agentRecallNonce: 0 })
 }
 
 describe('右边那张卡跟机器走，不让项目变脏', () => {
   beforeEach(reset)
+
+  it.each(['reset', 'result', 'portrait'])('旧预设 %s 只标成自定义，和当前预设同尺寸也不套用，不写回旧名字', (preset) => {
+    const revision = store().persistRevision
+    const raw = { ...EDITING_PANEL_DEFAULTS, visibility: { source: preset !== 'result' } }
+    store().restoreEditingPanelLayout(editingPanelLayoutSchema.parse({ ...raw, preset }))
+    expect(editingLayoutPreset(now(), store().editingLegacyCustom)).toBe('custom')
+    expect(readCurrentWorkbenchProjectPayload().editingPanelLayout).toEqual(raw)
+    expect(now().visibility.rightCard).toBe(true)
+    expect(store().persistRevision).toBe(revision)
+    store().setEditingPanelPreset('default')
+    expect(editingLayoutPreset(now(), store().editingLegacyCustom)).toBe('default')
+  })
 
   it('默认开着；布局菜单收起、再打开：这台机器记住，项目一个字不变', () => {
     const saved = JSON.stringify(readCurrentWorkbenchProjectPayload().editingPanelLayout)
@@ -95,8 +107,7 @@ describe('任意动作序列之后，项目里没有右卡的影子', () => {
     showEditingPanel: (flip) => store().showEditingPanel(flip ? 'rightCard' : 'source', !flip),
     toggleEditingPanel: (flip) => store().toggleEditingPanel(flip ? 'rightCard' : 'source'),
     writeEditingPanelLayoutFromAgent: (flip) => store().writeEditingPanelLayoutFromAgent({ ...now(), rightCardWidth: flip ? 420 : null, visibility: { source: flip, rightCard: !flip } }),
-    setEditingPanelPreset: (flip) => store().setEditingPanelPreset(flip ? 'result' : 'focus'),
-    resetEditingPanelLayout: () => store().resetEditingPanelLayout(),
+    setEditingPanelPreset: (flip) => store().setEditingPanelPreset(flip ? 'default' : 'focus'),
     undoEditingPanelLayout: () => { store().undoEditingPanelLayout() },
     syncEditingPanelSize: (flip) => store().syncEditingPanelSize({ sourceWidth: flip ? 300 : 320, timelineHeight: flip ? 260 : 220 }),
   }

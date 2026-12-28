@@ -196,6 +196,12 @@ describe('asset timeline actions', () => {
     expect(result).toEqual({ status: 'accept', kind: 'video' })
     await vi.waitFor(() => expect(onFailure).toHaveBeenCalledTimes(1))
     expect(copyProjectAsset).toHaveBeenCalledWith({ sourceProjectId: 'project-b', targetProjectId: 'project-a', relativePath: 'assets/media.mp4' })
+    const timeline = useWorkbenchStore.getState().timeline
+    const report = vi.fn()
+    const project = withProjectAction((issued) => issued)!
+    expect(await addAssetToTimelineEnd(assetRefFromDragPayload(foreign)!, project, report)).toBe(false)
+    expect(report).toHaveBeenCalledWith(expect.stringMatching(/copyIntoProjectFailed|复制|copied/))
+    expect(useWorkbenchStore.getState().timeline).toBe(timeline)
     // 复制失败时给的是「没能复制到本项目」这句人话，不是别的项目的地址进了时间轴。
     expect(String((onFailure.mock.calls[0]?.[0] as Error)?.message)).toMatch(/copyIntoProjectFailed|复制|copied/)
   })
@@ -250,6 +256,20 @@ describe('同一份素材放两次：每段各有自己的编号', () => {
     useWorkbenchStore.setState({ timeline: createDefaultTimeline(), selectedTimelineClipIds: [] })
   })
 
+  it('明示加入和拖放共用采纳，不直接写轨，一步可撤销', async () => {
+    useWorkbenchStore.setState({ timelineHistory: createTimelineHistory() })
+    const write = vi.spyOn(useWorkbenchStore.getState(), 'addTimelineClipAtFrame')
+    try {
+      expect(await addAssetToTimelineEnd(asset, project)).toBe(true)
+      expect(clips()).toHaveLength(1)
+      expect(write).not.toHaveBeenCalled()
+      useWorkbenchStore.getState().undoTimeline()
+      expect(clips()).toHaveLength(0)
+    } finally {
+      write.mockRestore()
+    }
+  })
+
   it('素材库点两次「加到末尾」：删掉一段，另一段还在', async () => {
     expect(await addAssetToTimelineEnd(asset, project)).toBe(true)
     expect(await addAssetToTimelineEnd(asset, project)).toBe(true)
@@ -292,7 +312,7 @@ describe('单个加到末尾：画面接在最后一个画面后面，不叠在�
     result: { id: `r-${type}`, type, url: urlOf[type], durationSeconds: 2, createdAt: 1 },
   }) as GenerationCanvasNode
   const entrances: Array<[string, (type: Medium) => Promise<unknown>]> = [
-    ['素材库点一下', (type) => addAssetToTimelineEnd(assetRefFromDragPayload(payload(type))!, project)],
+    ['素材库点加入', (type) => addAssetToTimelineEnd(assetRefFromDragPayload(payload(type))!, project)],
     ['画布节点「加入时间轴」', (type) => adoptGenerationNode(node(type))],
   ]
   const old = (type: Medium, startFrame: number, endFrame: number) => ({ id: `old-${type}`, type, sourceNodeId: `n-${type}`, label: type, startFrame, endFrame, frameCount: endFrame - startFrame, offsetStartFrame: 0, offsetEndFrame: 0 })

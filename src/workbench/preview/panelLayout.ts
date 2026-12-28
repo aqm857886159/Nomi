@@ -30,20 +30,19 @@ export const EDITING_PANEL_DEFAULTS: EditingPanelLayout = {
   visibility: { source: true },
 }
 
-export type EditingPanelPreset = 'default' | 'focus' | 'result' | 'portrait'
+export type EditingPanelPreset = 'default' | 'focus'
 type PresetLayout = Pick<EditingLayoutNow, 'sourceWidth' | 'timelineHeight' | 'visibility'>
 const everything: PresetLayout = { sourceWidth: EDITING_PANEL_DEFAULTS.sourceWidth, timelineHeight: EDITING_PANEL_DEFAULTS.timelineHeight, visibility: { source: true, rightCard: true } }
 
-/** 四种布局。专注 = 只留右边那张卡，看成片 = 两边都收，竖屏 = 把片库收窄、把高让给片子。 */
+/** 专注只留右边那张卡。全屏、画幅和面板开关各有自己的入口。 */
 export const EDITING_PANEL_PRESETS: Record<EditingPanelPreset, PresetLayout> = {
   default: everything,
   focus: { ...everything, visibility: { source: false, rightCard: true } },
-  result: { ...everything, visibility: { source: false, rightCard: false } },
-  portrait: { ...everything, sourceWidth: 240, timelineHeight: 240 },
 }
 
 /** 此刻摆的正好是哪一种；哪种都不是 = custom。算出来的，不存。 */
-export function editingLayoutPreset(layout: PresetLayout): EditingPanelPreset | 'custom' {
+export function editingLayoutPreset(layout: PresetLayout, legacyCustom = false): EditingPanelPreset | 'custom' {
+  if (legacyCustom) return 'custom'
   const same = (preset: PresetLayout) => preset.sourceWidth === layout.sourceWidth && preset.timelineHeight === layout.timelineHeight
     && preset.visibility.source === layout.visibility.source && preset.visibility.rightCard === layout.visibility.rightCard
   return (Object.keys(EDITING_PANEL_PRESETS) as EditingPanelPreset[]).find((name) => same(EDITING_PANEL_PRESETS[name])) ?? 'custom'
@@ -159,10 +158,9 @@ export function editingTimelineHeightMax(columnHeight: number): number {
   return Math.max(EDITING_PANEL_BOUNDS.timeline.min, Math.min(EDITING_PANEL_BOUNDS.timeline.max, Math.floor(column / 2), column - EDITING_PANEL_BOUNDS.stage.min))
 }
 
-/** 没人拖过的数，就是某个预设给的那个。 */
-const presetValues = (key: 'sourceWidth' | 'timelineHeight'): readonly number[] => Object.values(EDITING_PANEL_PRESETS).map((preset) => preset[key])
-const PRESET_TIMELINE_HEIGHTS = presetValues('timelineHeight')
-const PRESET_SOURCE_WIDTHS = presetValues('sourceWidth')
+// 旧「竖屏预览」的 240 是自动尺寸，读旧项目时不要把它当成手动拖过。
+const PRESET_TIMELINE_HEIGHTS = [EDITING_PANEL_DEFAULTS.timelineHeight, 240]
+const PRESET_SOURCE_WIDTHS = [EDITING_PANEL_DEFAULTS.sourceWidth, 240]
 
 /**
  * 时间轴画多高：夹进这一列放得下的范围。只派生、不存储。
@@ -175,7 +173,8 @@ export function resolveEditingTimelineHeight(columnHeight: number, timelineHeigh
 
 /** 以前的默认数。存着它就是没拖过，打开时换成现在的默认；拖过的数照旧。 */
 const PREVIOUS_DEFAULTS = { sourceWidth: 300, timelineHeight: 260 } as const
-export const restoredEditingLayout = (saved: EditingPanelLayout): EditingPanelLayout => ({
+export type SavedEditingPanelLayout = EditingPanelLayout & { preset?: unknown }
+export const restoredEditingLayout = (saved: SavedEditingPanelLayout): EditingPanelLayout => saved.preset === 'custom' ? saved : ({
   ...saved,
   sourceWidth: saved.sourceWidth === PREVIOUS_DEFAULTS.sourceWidth ? EDITING_PANEL_DEFAULTS.sourceWidth : saved.sourceWidth,
   timelineHeight: saved.timelineHeight === PREVIOUS_DEFAULTS.timelineHeight ? EDITING_PANEL_DEFAULTS.timelineHeight : saved.timelineHeight,
@@ -192,8 +191,13 @@ export function clampEditingPanelLayout(layout: EditingPanelLayout): EditingPane
   }
 }
 
-/** 项目文件里的那份。只认这几格，老项目多出来的（属性栏宽、两个旧开关、预设名）读进来就去掉；不加必填的新格，缺一格会整份不要。 */
-export const editingPanelLayoutSchema: z.ZodType<EditingPanelLayout> = z.object({
+/** 已删预设即使刚好和默认同尺寸也不套默认。只在打开时带这个提示，clamp 后仍只存尺寸和片库开关。 */
+export const editingPanelLayoutSchema: z.ZodType<SavedEditingPanelLayout> = z.object({
   sourceWidth: z.number().finite(), assistantWidth: z.number().finite(), timelineHeight: z.number().finite(),
   visibility: z.object({ source: z.boolean() }),
-})
+  preset: z.unknown().optional(),
+}).transform(({ preset, ...layout }) => (
+  preset === 'reset' || preset === 'result' || preset === 'portrait' || preset === 'custom'
+    ? { ...layout, preset: 'custom' }
+    : layout
+))

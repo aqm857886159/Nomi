@@ -6,14 +6,14 @@
 //   ② 片库要么是 32 的一条，要么不窄于 240；展开的卡里没有东西越出边、没有短名字被截断；
 //   ③ 右边只有一张卡：点一镜是它的属性，点「×」回到对话，没发出去的话还在，助手还是同一个（没有重新挂一遍）；
 //   ④ 只有人亲手拖才记宽：片库的宽跟项目走，右边那张卡的宽只留在这台电脑；
-//   ⑤ 布局菜单四种都点一遍，⌘Z 能撤回；助手自己关了再开，看得见；
+//   ⑤ 布局菜单两个预设、两边开关都点一遍，⌘Z 能撤回；助手自己关了再开，看得见；
 //   ⑥ 竖的、横的、两种一起，窗口多宽都一样：画面下面横着一排，播放在正中，画面两边没有东西；窄了画幅在菜单里换；
 //   ⑦ 页面藏着时改窗口宽，再回来三块卡还对（面板库 4.12.3 在页面藏着时把宽套错列，2026-11）；
 //   ⑧ 一镜在竖的里放大、在方的里去掉黑边，两边互不动；关掉重开，几种画幅和两边的摆法都在。
 // 不花钱：片子是仓库里那段真拍素材拼的，助手一句话都不发。
 // Run: pnpm run build && node tests/ux/editing-one-right-card.walk.mjs [--out <目录>]
 //      英文、深色：NOMI_WALK_LOCALE=en NOMI_WALK_SCHEME=dark
-import { clickOrFail, expect, expectAbsent, expectVisible, proveProbe } from './_assert.mjs'
+import { clickOrFail, expect, expectAbsent, expectCount, expectVisible, proveProbe } from './_assert.mjs'
 import { uiText, uiTextWith } from './full-walk/invariants.mjs'
 import { longTimeline } from './_longTimeline.mjs'
 import { NOMI_ENTRY_COLLAPSED, switchWorkspace } from './_shell.mjs'
@@ -250,10 +250,18 @@ try {
   console.log('\n── 布局菜单 ──')
   await preset('focus')
   await expectRow(words('timelinePreview.previewLayout.presets.focus'), [RAIL, 992, 332])
-  await preset('result')
-  await expectRow(words('timelinePreview.previewLayout.presets.result'), [RAIL, 1332, 'away'])
-  await preset('portrait')
-  await expectRow(words('timelinePreview.previewLayout.presets.portrait'), [240, 784, 332])
+  await layoutMenu()
+  const menu = win.getByRole('menu', { name: words('timelinePreview.previewLayout.title'), exact: true })
+  await expectCount(menu.getByRole('menuitemradio'), 2, '仅有默认和专注剪辑两个预设')
+  await expectCount(menu.getByRole('menuitemcheckbox'), 2, '左右面板可分开收起')
+  await expectCount(menu.locator('[role^="menuitem"]'), 4, '布局菜单总共只有四个可选项')
+  await clickOrFail(menu.getByRole('menuitemcheckbox', { name: words('timelinePreview.previewLayout.panels.rightCard'), exact: true }), '布局菜单里收起右卡')
+  await win.keyboard.press('Escape')
+  await expectRow('两边都收起来了', [RAIL, 1332, 'away'])
+  await preset('default')
+  await expectRow('恢复两边', ROWS[1440])
+  await drag(win.locator('#editing-surface-stage-row > [role="separator"]').first(), -92)
+  await expectRow('片库拉到最窄', [240, 784, 332])
   await preset('default')
   await expectRow('默认', ROWS[1440])
   await layoutMenu()
@@ -283,8 +291,10 @@ try {
   await expectSaved('片库拖到底', { sourceWidth: 392, source: false })
   await clickOrFail(win.locator('[data-testid="editing-surface-source"] .workbench-panel-rail').first(), '点开片库')
   await expectRow('片库回到拖过的宽', [392, 592, 372])
-  await layoutMenu()
-  await clickOrFail(win.getByRole('menuitem', { name: words('timelinePreview.previewLayout.reset'), exact: true }), '布局菜单里点「恢复默认布局」')
+  await preset('default')
+  await expectRow('默认预设不改这台电脑上拖过的右卡宽', [332, 652, 372])
+  await expectSaved('恢复片库的宽度', untouched)
+  await drag(card.locator('[data-assistant-resize]'), 40)
   await expectRow('布局恢复以后', ROWS[1440])
 
   console.log('\n── 页面藏着时改窗口宽 ──')

@@ -4,7 +4,6 @@ import {
   canManageAssetFolders,
   nextAssetSelection,
   resolveAssetLibraryItemAction,
-  shouldRunAssetItemAction,
   sourceOptionsForUsage,
 } from './assetLibraryUsage'
 
@@ -12,8 +11,8 @@ describe('asset library usage context', () => {
   it('gives every visible card one meaningful primary action', () => {
     expect(resolveAssetLibraryItemAction('canvas', 'all')).toBe('preview')
     expect(resolveAssetLibraryItemAction('canvas', 'project')).toBe('select')
-    expect(resolveAssetLibraryItemAction('timeline', 'all')).toBe('append')
-    expect(resolveAssetLibraryItemAction('timeline', 'project')).toBe('append')
+    expect(resolveAssetLibraryItemAction('timeline', 'all')).toBe('preview')
+    expect(resolveAssetLibraryItemAction('timeline', 'project')).toBe('preview')
   })
 
   it('keeps folder mutation in the canvas asset manager only', () => {
@@ -24,12 +23,6 @@ describe('asset library usage context', () => {
   it('offers the same asset source tabs in canvas and Preview', () => {
     expect(sourceOptionsForUsage('canvas').map((option) => option.value)).toEqual(['all', 'project'])
     expect(sourceOptionsForUsage('timeline').map((option) => option.value)).toEqual(['all', 'project'])
-  })
-
-  it('ignores the second click emitted by a timeline double-click', () => {
-    expect(shouldRunAssetItemAction('append', 1)).toBe(true)
-    expect(shouldRunAssetItemAction('append', 2)).toBe(false)
-    expect(shouldRunAssetItemAction('select', 2)).toBe(true)
   })
 
   it('keeps external project files out of current-project writes', () => {

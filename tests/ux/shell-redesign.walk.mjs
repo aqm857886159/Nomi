@@ -572,12 +572,12 @@ try {
     await expect(win.locator('[data-shell-drawer-shots]'), '剪辑页目录抽屉没有镜头格').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
     await win.waitForTimeout(800)
     await shoot(win, 'preview-catalog')
-    // 点抽屉里的镜头 = 追加到时间轴末尾（原 PreviewSourcePanel「镜头」页签同一个动作）。
+    // 点抽屉镜头的「加入」= 追加到时间轴末尾（原 PreviewSourcePanel「镜头」页签同一个动作）。
     if (want('check-preview-append')) {
       const clips = win.locator('[data-testid="timeline-clip"]')
       const before = await clips.count()
-      await clickOrFail(win.locator('[data-shell-drawer-shots] [data-testid="preview-source-shot"]').first(), '点抽屉里的镜头 1')
-      await expect.poll(() => clips.count(), { message: '点抽屉镜头后时间轴没多一段', timeout: stationTimeout() }).toBe(before + 1)
+      await clickOrFail(win.locator('[data-shell-drawer-shots] [data-add-to-timeline]').first(), '加入抽屉里的镜头 1')
+      await expect.poll(() => clips.count(), { message: '点加入后时间轴没多一段', timeout: stationTimeout() }).toBe(before + 1)
       measures.previewAppend = { before, after: await clips.count() }
       await shoot(win, 'check-preview-append')
     }
@@ -620,19 +620,20 @@ try {
     await win.waitForTimeout(800)
     const layoutTrigger = win.locator('[data-shell-topbar] button[aria-label="布局"]').first()
     await clickOrFail(layoutTrigger, '#35 顶栏剪辑布局菜单')
-    const layoutMenu = win.locator('[data-shell-topbar] [role="menu"][aria-label="布局"]').first()
+    const layoutMenu = win.locator('[role="menu"][aria-label="布局"]:visible')
     await expect(layoutMenu, '#35 布局菜单没打开').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
     await expect(layoutMenu.locator('[role="menuitemcheckbox"]').first(), '#35 面板显隐项不在').toBeVisible()
     await expect(layoutMenu.locator('[role="menuitemradio"]').first(), '#35 布局预设不在').toBeVisible()
     const panelToggles = await layoutMenu.locator('[role="menuitemcheckbox"]').count()
     const presets = await layoutMenu.locator('[role="menuitemradio"]').count()
-    await expect(layoutMenu.locator('[role="menuitem"]').last(), '#35 恢复默认不在').toBeVisible()
+    await expect(layoutMenu.getByRole('menuitemradio'), '#35 只保留默认、专注剪辑').toHaveText(['默认', '专注剪辑'])
+    await expect(layoutMenu, '#35 恢复默认和默认重复').not.toContainText('恢复默认')
     const firstToggle = layoutMenu.locator('[role="menuitemcheckbox"]').first()
     const checkedBefore = await firstToggle.getAttribute('aria-checked')
     await clickOrFail(firstToggle, '#35 切一个面板显隐')
     await expect(firstToggle, '#35 面板显隐点了没变').not.toHaveAttribute('aria-checked', checkedBefore ?? '')
     await shoot(win, 'check-parity-layout-menu')
-    await clickOrFail(layoutMenu.locator('[role="menuitem"]').last(), '#35 恢复默认')
+    await clickOrFail(layoutMenu.getByRole('menuitemradio', { name: '默认', exact: true }), '#35 回到默认布局')
     parity.layoutMenu = { panelToggles, presets }
 
     // #44 / #45 时间轴：回生成页点窄条 ^ 展开，工具条、右键、拖播放头都在（上一步剪辑页已追加了一段）。
@@ -940,7 +941,7 @@ try {
     await clickOrFail(win.locator('.nomi-stepper__step[data-mode="preview"]'), '#37 切到剪辑页')
     await win.waitForTimeout(800)
     const layoutTrigger = win.locator('[data-shell-topbar] button[aria-label="布局"]').first()
-    const layoutMenu = win.locator('[data-shell-topbar] [role="menu"][aria-label="布局"]').first()
+    const layoutMenu = win.locator('[role="menu"][aria-label="布局"]:visible')
     await clickOrFail(layoutTrigger, '#37 打开布局菜单')
     const toggle = layoutMenu.locator('[role="menuitemcheckbox"]').first()
     const checked0 = await toggle.getAttribute('aria-checked')
