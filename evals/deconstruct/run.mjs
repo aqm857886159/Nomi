@@ -74,7 +74,10 @@ if (FIXTURE) {
   walk.fixture.respond({
     label: 'deconstruct-vision',
     match: (body) => JSON.stringify(body?.messages ?? []).includes('拆解'),
-    reply: { type: 'text', text: JSON.stringify({ shotSize: '中景', mood: '平静', visual: '夹具回的画面描述', onScreenText: '', imagePrompt: 'p', motionPrompt: 'm' }) },
+    reply: { type: 'text', text: JSON.stringify({
+      shotSize: '中景', mood: '平静', visual: '手掌从画面左侧伸入，拿起桌上的杯子。', onScreenText: '',
+      imagePrompt: '窗边的木桌上放着一只白瓷杯，侧光柔和。', motionPrompt: '镜头跟随手掌向右平移，在杯口处停下。',
+    }) },
   })
 } else {
   if (!VISION_ARG?.includes('/')) throw new Error('缺 --vision-model <供应商/模型>（或 --fixture 走零花费）')
@@ -170,16 +173,18 @@ try {
   }
   const ran = report.cases.filter((item) => !item.skipped)
   report.summary = { ran: ran.length, failing: ran.filter((item) => item.misses.length).map((item) => item.id), visionCalls: spent }
+  report.result = report.summary.failing.length ? 'failed' :
+    ran.length && ran.length === report.cases.length ? 'passed' : 'unverified'
   const out = path.join(repoRoot, 'evals/runs', `deconstruct-${report.mode}-${new Date().toISOString().replace(/[:.]/g, '-')}.json`)
   fs.mkdirSync(path.dirname(out), { recursive: true })
   fs.writeFileSync(out, JSON.stringify(report, null, 2))
   console.log(`报告：${path.relative(repoRoot, out)}`)
-  if (report.summary.failing.length) process.exitCode = 1
+  if (report.result === 'failed') throw new Error(`拆解指标未达标：${report.summary.failing.join('、')}`)
 } catch (error) {
   failure = error
   process.exitCode = 1
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true })
   if (paid) await paid.finish(failure)
-  else await walk.finish(failure, { unscriptedFixture: true })
+  else await walk.finish(failure, { unscriptedFixture: true, result: report.result })
 }

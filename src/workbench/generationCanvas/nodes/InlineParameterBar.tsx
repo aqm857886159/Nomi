@@ -139,6 +139,8 @@ export type ComposerFooterSlots = {
   }
   /** 未连模型时最右「连接模型」主按钮的悬停说明（O1a-canvas entry.composer-connect）。 */
   connectTooltip?: string
+  /** 已连接的原型号登记成别的类型时，保留生成钮进入类型诊断。 */
+  kindMismatch?: boolean
   /** 只放流式布局放不下就整颗换行（分镜行最窄一档）；画布一行不换。 */
   wrap?: boolean
   /** 宿主的走查锚点（`data-storyboard-composer-bar` 等）。 */
@@ -399,7 +401,7 @@ export default function InlineParameterBar({
   const { panelOpen, panelInit, triggerRef, panelRef, openPanel, closePanel } = useParameterPanelPlacement()
 
   const controlWiring = { meta, onCatalogControlChange, onParameterControlChange }
-  const showFooterConnect = noUsableModels && isConfirmedEmptyCatalogStatus(modelCatalogStatus.status) && Boolean(footer?.send)
+  const showFooterConnect = noUsableModels && !footer?.kindMismatch && isConfirmedEmptyCatalogStatus(modelCatalogStatus.status) && Boolean(footer?.send)
   const sendConfig = footer?.send
   const sendDisabled = Boolean(
     sendConfig?.disabled

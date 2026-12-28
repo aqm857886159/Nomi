@@ -42,7 +42,6 @@ export const THREAD_MENU = '[data-agent-thread-menu="true"]'
  */
 export const THREAD_ROW = `${THREAD_MENU} [data-agent-thread-row]`
 export const threadRow = (laneName) => `${THREAD_MENU} [data-agent-thread-row="${laneName}"]`
-export const THREAD_DELETED = `${THREAD_MENU} [data-agent-thread-deleted]`
 
 /**
  * 创作文档的正文。认的是编辑器自带的 `data-creation-editor` 锚，不是无障碍名：无障碍名跟着界面语言变

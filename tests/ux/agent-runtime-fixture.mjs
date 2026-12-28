@@ -224,7 +224,7 @@ async function builtinApimartSlice(priced) {
   }
 }
 
-async function modelCatalog(baseURL, { generationProvider, apimartKey, extraImageVendor = false, contextWindow = null }) {
+async function modelCatalog(baseURL, { locale, generationProvider, apimartKey, extraImageVendor = false, contextWindow = null }) {
   const common = { vendorKey: FIXTURE_VENDOR, enabled: true, createdAt: NOW, updatedAt: NOW }
   const priced = process.env.NOMI_WALK_UNPRICED_MODEL !== '1'
   const builtinVendorKey = generationProvider === 'higgsfield' ? FIXTURE_NON_APIMART_VENDOR : FIXTURE_APIMART_VENDOR
@@ -246,19 +246,19 @@ async function modelCatalog(baseURL, { generationProvider, apimartKey, extraImag
       createdAt: NOW, updatedAt: NOW,
     }] : []), ...(builtin?.vendors ?? [])],
     models: [
-      { ...common, modelKey: FIXTURE_TEXT_MODEL, labelZh: FIXTURE_TEXT_MODEL_LABEL, kind: 'text', published: true, meta: { supportsImageInput: true, ...(contextWindow ? { contextWindow } : {}) } },
+      { ...common, modelKey: FIXTURE_TEXT_MODEL, labelZh: locale === 'en' ? 'Fixture Text' : FIXTURE_TEXT_MODEL_LABEL, kind: 'text', published: true, meta: { supportsImageInput: true, ...(contextWindow ? { contextWindow } : {}) } },
       // 价目是**目录里的一行**，不是走查编的数：`pricing.cost` 是基价，`specCosts` 是命中某个
       // 参数选择时的加价（`shotPricing.ts` 的唯一判据）。付费确认卡上的价格由主进程按它算出来，
       // 所以没有这一行，卡就只能诚实地印「暂时算不出价格」——那样「改参数 → 价格变」这条
       // 走查根本无从取证。加价键选 size 是因为它就是这个夹具模型真正暴露的那个参数。
-      { ...common, modelKey: FIXTURE_IMAGE_MODEL, labelZh: FIXTURE_IMAGE_MODEL_LABEL, kind: 'image', published: true,
+      { ...common, modelKey: FIXTURE_IMAGE_MODEL, labelZh: locale === 'en' ? 'Fixture Image' : FIXTURE_IMAGE_MODEL_LABEL, kind: 'image', published: true,
         meta: { archetypeId: 'agnes-image' },
         // NOMI_WALK_UNPRICED_MODEL=1：**不种这一行**，于是这个夹具模型和今天内置目录里 204 个
         // 生成模型处境一模一样（一条 pricing 都没有）。未知价开闸走查要的就是这台「干净装机」。
         ...(process.env.NOMI_WALK_UNPRICED_MODEL === '1'
           ? {}
           : { pricing: { cost: 0.3, enabled: true, specCosts: [{ specKey: 'size:1536x1024', cost: 0.2, enabled: true }] } }) },
-      ...(extraImageVendor ? [{ ...common, vendorKey: FIXTURE_IMAGE_VENDOR_B, modelKey: FIXTURE_IMAGE_MODEL, labelZh: FIXTURE_IMAGE_MODEL_B_LABEL, kind: 'image', published: true, meta: { archetypeId: 'agnes-image' } }] : []),
+      ...(extraImageVendor ? [{ ...common, vendorKey: FIXTURE_IMAGE_VENDOR_B, modelKey: FIXTURE_IMAGE_MODEL, labelZh: locale === 'en' ? 'Fixture Image B' : FIXTURE_IMAGE_MODEL_B_LABEL, kind: 'image', published: true, meta: { archetypeId: 'agnes-image' } }] : []),
       ...(builtin?.models ?? []),
     ],
     mappings: [
@@ -481,7 +481,7 @@ export function sendReply(state, reply) {
  * `videoResultPath`：apimart 档出片地址的路径段（缺省 `/fixture/video.mp4`）。真供应商的产物地址常带一个很长的
  * basename（签名段 / 哈希段），落盘时怎么起名要靠它复现（2026-09-26 长文件名被截成 `.bin`）。
  */
-export async function createAgentRuntimeFixture({ rootDir, settingsDir, generationProvider = 'loopback', userDataDir, appName, videoResultPath = '/fixture/video.mp4', usage = 'fixed', extraImageVendor = false, contextLimitTokens = null, contextWindow = null, seedApimartKey = true }) {
+export async function createAgentRuntimeFixture({ rootDir, settingsDir, locale = 'zh-CN', generationProvider = 'loopback', userDataDir, appName, videoResultPath = '/fixture/video.mp4', usage = 'fixed', extraImageVendor = false, contextLimitTokens = null, contextWindow = null, seedApimartKey = true }) {
   if (!/^\/fixture\/[^/?#]+$/.test(videoResultPath)) throw new TypeError('videoResultPath must be /fixture/<name>')
   if (!['fixed', 'measured'].includes(usage)) throw new TypeError("usage must be 'fixed' or 'measured'")
   if (!path.isAbsolute(rootDir) || !path.isAbsolute(settingsDir)) {
@@ -865,7 +865,7 @@ export async function createAgentRuntimeFixture({ rootDir, settingsDir, generati
     fixtureOrigin = baseURL
     await mkdir(settingsDir, { recursive: true })
     const catalog = await modelCatalog(baseURL, {
-      generationProvider, extraImageVendor, contextWindow,
+      locale, generationProvider, extraImageVendor, contextWindow,
       // seedApimartKey: false = 目录里不预置那把钥匙，由走查自己走可见的接入页把 key 填进去（付费走查 env-key 路的演练）。
       ...(builtinMode && seedApimartKey ? { apimartKey: encryptApimartKey({ rootDir, userDataDir, appName }) } : {}),
     })
