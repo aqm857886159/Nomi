@@ -84,10 +84,10 @@ async function modelSees(shot: Record<string, unknown>) {
 }
 
 describe("生成域有意拒绝一次调用时，模型读到的是拒绝的理由", () => {
-  it("参考素材不在库里 → 模型读到该去 look_at_media，而不是「去核对一个任务」", async () => {
+  it("参考素材不在库里 → 模型读到该去 search_media，而不是「去核对一个任务」", async () => {
     const failure = await modelSees(A3_SHOT);
     expect(failure.message).toContain("gen-v2-asset-mubc3wx1-i0us");
-    expect(failure.message).toContain("look_at_media");
+    expect(failure.message).toContain("search_media");
     // 兜底那句是这次实测里 23 次重试的直接原因，它不许再出现在一个起草工具上。
     expect(failure.message).not.toContain("submission outcome may be unknown");
     expect(failure.nextAction).not.toContain("Query the same domain-qualified task");

@@ -121,9 +121,30 @@ export const canvasWriteBatchRawEvidenceSchema = z
     }).strict().optional(),
     resolvedReferences: z.array(z.object({ requestedId: canonicalIdSchema, nodeId: canonicalIdSchema }).strict()).max(96),
     ambiguousReferences: z.array(canvasAmbiguousReferenceSchema).max(96).optional(),
+    activeCategoryId: canonicalIdSchema.optional(),
   })
   .strict();
 export type CanvasWriteBatchRawEvidence = z.infer<typeof canvasWriteBatchRawEvidenceSchema>;
+
+/** 整理画布的分类唯一裁决口：显式传入 > 取证时的当前分类 > 默认 shots。 */
+export function resolveTidyCanvasCategoryId(
+  input: Pick<Extract<CanvasWriteInput, { operation: "tidy_canvas" }>, "categoryId">,
+  evidence?: Pick<CanvasWriteBatchRawEvidence, "activeCategoryId">,
+): string {
+  const explicit = typeof input.categoryId === "string" ? input.categoryId.trim() : "";
+  if (explicit) return explicit;
+  const captured = typeof evidence?.activeCategoryId === "string" ? evidence.activeCategoryId.trim() : "";
+  return captured || "shots";
+}
+
+/** 从已确认的前置条件里读回锁定的整理分类，供执行器与回执复用同一份分类。 */
+export function extractConfirmedTidyCategoryId(preconditions: unknown): string | null {
+  if (!preconditions || typeof preconditions !== "object") return null;
+  const category = (preconditions as { category?: unknown }).category;
+  if (!category || typeof category !== "object") return null;
+  const categoryId = (category as { categoryId?: unknown }).categoryId;
+  return typeof categoryId === "string" && categoryId.trim() ? categoryId.trim() : null;
+}
 
 export type CanvasWriteAdmission<TInput = CanvasWriteInput | DirectorWriteInput> = Readonly<{
   target: Extract<TargetRef, { kind: "canvas" }>;
@@ -349,18 +370,28 @@ function verifiedBatchEvidence(value: unknown): Readonly<{ evidence: CanvasWrite
   return { evidence, resolved, relationHash };
 }
 
-function canvasBatch<TInput>(targetNodeIds: string[], relationHash: string, canonicalInput?: TInput): CanvasWriteAdmission<TInput> {
+function canvasBatch<TInput>(
+  targetNodeIds: string[],
+  relationHash: string,
+  canonicalInput?: TInput,
+  categoryId?: string,
+): CanvasWriteAdmission<TInput> {
   const target = Object.freeze({ kind: "canvas" as const, nodeIds: Object.freeze(targetNodeIds) });
-  const preconditions = Object.freeze({ edges: frozenEntry({ relationHash }) });
+  const preconditions: PreconditionSet = Object.freeze({
+    edges: frozenEntry({ relationHash }),
+    ...(categoryId ? { category: Object.freeze({ categoryId }) } : {}),
+  });
   return Object.freeze({ target, preconditions, ...(canonicalInput ? { canonicalInput } : {}) });
 }
 
 function canonicalizeBatchCanvasWriteInput(
   input: Exclude<CanvasWriteInput, { operation: NodeTargetedWriteOperation }>,
   resolved: ReadonlyMap<string, string>,
+  tidyCategoryId?: string,
 ): Exclude<CanvasWriteInput, { operation: NodeTargetedWriteOperation }> {
   switch (input.operation) {
     case "tidy_canvas":
+      return tidyCategoryId ? { ...input, categoryId: tidyCategoryId } : input;
     case "propose_storyboard_plan":
     case "patch_shots":
       return input;
@@ -428,13 +459,19 @@ function buildBatchCanvasWriteAdmission(
     }
   }
   const inputReferenceIds = requestedReferenceIds(input);
+  const tidyCategoryId = input.operation === "tidy_canvas" ? resolveTidyCanvasCategoryId(input, evidence) : undefined;
   const targetNodeIds =
     input.operation === "tidy_canvas"
       ? evidence.nodes
-          .filter((node) => (node.categoryId ?? "shots") === (input.categoryId ?? "shots"))
+          .filter((node) => (node.categoryId ?? "shots") === tidyCategoryId)
           .map((node) => node.id)
       : Array.from(new Set(inputReferenceIds.map((id) => resolved.get(id)).filter((id): id is string => Boolean(id))));
-  return canvasBatch(targetNodeIds, relationHash, canonicalizeBatchCanvasWriteInput(input, resolved));
+  return canvasBatch(
+    targetNodeIds,
+    relationHash,
+    canonicalizeBatchCanvasWriteInput(input, resolved, tidyCategoryId),
+    tidyCategoryId,
+  );
 }
 
 export function buildCanvasWriteAdmissionForOperation(value: unknown, input: CanvasWriteInput): CanvasWriteAdmission<CanvasWriteInput> {

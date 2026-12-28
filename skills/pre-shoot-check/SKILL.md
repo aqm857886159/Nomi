@@ -11,7 +11,8 @@ metadata:
     tools:
       - read_script
       - write_script
-      - look_at_media
+      - search_media
+      - inspect_media
       - add_clips
       - set_clip_properties
     required-providers:
@@ -137,7 +138,7 @@ license: AGPL-3.0-only
 
 1. **静帧。** 写镜头的时候，每一镜都写上 `firstFramePrompt`，就是这一镜的第一张画面。请他在画布上先只出这些首帧图，片子不出。别替他点生成，那样片子会一起出。拍的时候就从这张图开始，这份钱不白花。
 2. **人声。** 配音你出不了。请他在画布上加「声音」：一个人的台词放在一起，一次念完；两个人用同一个模型，不然听着不在一间屋里。嫌麻烦，拿手机自己念一遍，放进素材库也行。
-3. **接起来。** 用 `look_at_media` 查每段多长。用 `add_clips` 按镜头顺序放静帧，人声放在它那一镜开始的地方。话比画面长，用 `set_clip_properties` 把画面放长，别把话放快。
+3. **接起来。** 用 `inspect_media` 查每段多长。用 `add_clips` 按镜头顺序放静帧，人声放在它那一镜开始的地方。话比画面长，用 `set_clip_properties` 把画面放长，别把话放快。
 4. **请他从头放到尾，中间不停。** 只问三样：哪一秒走神了，哪一句不像人说的，哪里没听懂。
 
 **你听不见。** 时长对、字对，只说明没放错，不说明好听。照实告诉他，这一遍得他来听；别说你听过了，也别拿字对得上当听过。

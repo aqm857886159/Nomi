@@ -4,7 +4,7 @@
   },
   "alsoCovers": null,
   "contractId": "transcript.read",
-  "description": "Search cached transcripts for spoken phrases and frame ranges. Locating when a phrase is spoken. Not for paging dialogue (read_transcript) or media files (look_at_media).",
+  "description": "Search cached transcripts for spoken phrases and frame ranges. Locating when a phrase is spoken. Not for paging dialogue (read_transcript) or media files (search_media).",
   "effect": "read",
   "effectGroups": null,
   "examples": [
@@ -42,7 +42,7 @@
         "type": "string"
       },
       "sourceAssetId": {
-        "description": "Asset id (look_at_media; omit for primary).\nmaxLength=160.",
+        "description": "Asset id (search_media; omit for primary).\nmaxLength=160.",
         "pattern": "\\S",
         "type": "string"
       }

@@ -35,7 +35,7 @@ export const findTranscriptMatchSchema = z
 
 const sharedSourceAssetIdField = canonicalIdSchema
   .optional()
-  .describe("Asset id (look_at_media; omit for primary).");
+  .describe("Asset id (search_media; omit for primary).");
 
 const readTranscriptFields = {
   sourceAssetId: sharedSourceAssetIdField,

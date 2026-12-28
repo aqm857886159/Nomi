@@ -23,7 +23,7 @@ const OPEN_SESSION = 'mcp.openSession'
 function externalCopy(text: string): string {
   return text
     .replace(/\blist_models\b/g, MCP_READ_TOOL_NAME + ' (target="models")')
-    .replace(/\blook_at_media\b/g, MCP_MEDIA_SEARCH)
+    .replace(/\b(?:search_media|inspect_media)\b/g, MCP_MEDIA_SEARCH)
     .replace(/\blook_at_canvas\b/g, MCP_READ_TOOL_NAME + ' (target="canvas")')
     .replace(/\bstart_model_setup\b/g, 'nomi_model_setup')
     .replace(/\bread_timeline\b/g, MCP_READ_TOOL_NAME + ' (target="timeline")')
