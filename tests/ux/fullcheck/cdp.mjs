@@ -145,7 +145,7 @@ export function mapAxeViolations(violations = []) {
     help: v.help ?? '',
     sample: Array.isArray(v.nodes) ? v.nodes.slice(0, 3).map((n) => (Array.isArray(n.target) ? n.target.join(' ') : String(n.target ?? ''))) : (v.sample ?? []),
     nodeDetails: Array.isArray(v.nodes)
-      ? v.nodes.slice(0, 10).map((n) => ({
+      ? v.nodes.map((n) => ({
         selector: Array.isArray(n.target) ? n.target.join(' ') : String(n.target ?? ''),
         html: String(n.html ?? '').replace(/\s+/g, ' ').trim().slice(0, 160),
         failureSummary: String(n.failureSummary ?? '').replace(/\s+/g, ' ').trim().slice(0, 200),

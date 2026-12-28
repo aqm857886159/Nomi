@@ -50,8 +50,12 @@ export default class MergedUnitBlobReporter {
           failureMessages: (res.errors ?? []).map((err) => String(err?.stack || err?.message || err)),
         })
       }
+      const modErrors = (mod.errors?.() ?? []).map((err) => String(err?.stack || err?.message || err))
+      const modState = String(mod.state?.() ?? (modErrors.length > 0 ? 'failed' : 'passed'))
       testResults.push({
         name: mod.moduleId ?? mod.relativeModuleId ?? 'unknown',
+        status: modState === 'failed' || modErrors.length > 0 ? 'failed' : 'passed',
+        message: modErrors.join('\n'),
         startTime: 0,
         endTime: Number(modDiag.duration ?? 0) || 0,
         assertionResults,
@@ -139,29 +143,34 @@ export function buildMergedUnitSummary({
     const allCases = []
     const fileMap = new Map()
     const flakyKeyMap = new Map()
+    const failedSuites = []
 
     for (const [idx, entry] of vitestReports.entries()) {
       const report = entry?.report ?? entry
       const shardLabel = entry?.shard ?? (`shard-${idx + 1}`)
+      let shardSuiteErrors = 0
       for (const suite of report?.testResults ?? []) {
         const file = relFile(suite.name, root)
+        const assertions = Array.isArray(suite.assertionResults) ? suite.assertionResults : []
         const suiteDurationMs = Math.max(
           0,
           (Number(suite.endTime) && Number(suite.startTime) ? Number(suite.endTime) - Number(suite.startTime) : 0)
-            || (suite.assertionResults ?? []).reduce((sum, a) => sum + (Number(a.duration) || 0), 0),
+            || assertions.reduce((sum, a) => sum + (Number(a.duration) || 0), 0),
         )
         const prev = fileMap.get(file)
         if (!prev || suiteDurationMs > prev.durationMs) {
           fileMap.set(file, {
             file,
             durationMs: Math.round(suiteDurationMs * 100) / 100,
-            tests: (suite.assertionResults ?? []).length,
+            tests: assertions.length,
             shard: shardLabel,
           })
         }
-        for (const assertion of suite.assertionResults ?? []) {
+        let suiteHasFailedCase = false
+        for (const assertion of assertions) {
           const normalized = normalizeAssertionRow(assertion, file, shardLabel, maxFailureChars)
           allCases.push(normalized)
+          if (normalized.status === 'failed') suiteHasFailedCase = true
           if (normalized.flaky) {
             flakyKeyMap.set(`${normalized.file}::${normalized.fullName}`, {
               file: normalized.file,
@@ -172,6 +181,36 @@ export function buildMergedUnitSummary({
             })
           }
         }
+        const suiteMessage = String(suite.message ?? '').trim()
+        const suiteFailed = String(suite.status ?? '') === 'failed' || (Boolean(suiteMessage) && assertions.length === 0)
+        if (suiteFailed && !suiteHasFailedCase) {
+          shardSuiteErrors += 1
+          failedSuites.push({
+            file,
+            shard: shardLabel,
+            message: (suiteMessage || '测试文件导入或初始化失败（0 条用例完成）').slice(0, maxFailureChars),
+          })
+        }
+      }
+      const unhandled = Array.isArray(report?.unhandledErrors) ? report.unhandledErrors : []
+      if (unhandled.length > 0) {
+        shardSuiteErrors += unhandled.length
+        for (const err of unhandled.slice(0, 10)) {
+          failedSuites.push({
+            file: '(unhandled)',
+            shard: shardLabel,
+            message: String(err?.stack || err?.message || err).slice(0, maxFailureChars),
+          })
+        }
+      }
+      const reportedFailedSuites = Number(report?.numFailedTestSuites ?? 0) || 0
+      const reportedSuccessFalse = report?.success === false
+      if (shardSuiteErrors === 0 && (reportedFailedSuites > 0 || (reportedSuccessFalse && !allCases.some((c) => c.shard === shardLabel && c.status === 'failed')))) {
+        failedSuites.push({
+          file: '(shard)',
+          shard: shardLabel,
+          message: `分片报告标记失败（success=${String(report?.success)}，numFailedTestSuites=${reportedFailedSuites}）`,
+        })
       }
     }
 
@@ -247,6 +286,7 @@ export function buildMergedUnitSummary({
         tests: allCases.length,
         passed: passedTests,
         failed: failedAll.length,
+        failedSuites: failedSuites.length,
         skipped: skippedTests,
         flakyPassedOnRetry: flakyTests.length,
       },
@@ -254,6 +294,7 @@ export function buildMergedUnitSummary({
       topSlowestFiles,
       flakyTests,
       failedTests,
+      failedSuites: failedSuites.slice(0, 50),
       maxBytesLimit: maxBytes,
     }
   }
@@ -274,7 +315,7 @@ export function buildMergedUnitSummary({
 
 export function formatMergedUnitMarkdown(summary) {
   const cell = (v) => String(v ?? '').replace(/\|/g, '\\|').replace(/\n/g, ' ')
-  if (!summary || summary.totals?.tests === 0) {
+  if (!summary || ((summary.totals?.tests ?? 0) === 0 && (summary.totals?.failedSuites ?? 0) === 0)) {
     return [
       '## 4. 单测三片合一（最慢 10 条 & Flaky）',
       '',
@@ -283,9 +324,10 @@ export function formatMergedUnitMarkdown(summary) {
     ].join('\n')
   }
   const kb = ((summary.reportBytes ?? Buffer.byteLength(JSON.stringify(summary), 'utf8')) / 1024).toFixed(1)
-  const verdict = summary.totals.failed === 0
+  const failedSuitesCount = summary.totals.failedSuites ?? 0
+  const verdict = summary.totals.failed === 0 && failedSuitesCount === 0
     ? `✅ 全部通过（${summary.totals.tests} 条用例 / ${summary.totals.files} 个文件 · Flaky 重跑才过 ${summary.totals.flakyPassedOnRetry} 条 · 产物 ${kb} KB < 5 MB）`
-    : `❌ 失败 ${summary.totals.failed} 条（共 ${summary.totals.tests} 条用例 · Flaky 重跑才过 ${summary.totals.flakyPassedOnRetry} 条 · 产物 ${kb} KB < 5 MB）`
+    : `❌ 失败 ${summary.totals.failed} 条用例、${failedSuitesCount} 个导入/套件错误（共 ${summary.totals.tests} 条用例 · Flaky 重跑才过 ${summary.totals.flakyPassedOnRetry} 条 · 产物 ${kb} KB < 5 MB）`
   const lines = [
     '## 4. 单测三片合一（最慢 10 条 & Flaky）',
     '',
@@ -381,7 +423,7 @@ function main() {
   const md = formatMergedUnitMarkdown(summary)
   fs.writeFileSync(mdPath, md)
   process.stdout.write(md)
-  if (summary.totals.failed > 0) process.exitCode = 1
+  if (summary.totals.failed > 0 || (summary.totals.failedSuites ?? 0) > 0) process.exitCode = 1
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

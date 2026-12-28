@@ -90,4 +90,23 @@ test('一页汇总同时呈现四项检查的一眼结论，诚实区分跳过�
   assert.equal(red.pass, false)
   assert.deepEqual(red.failedChecks, ['vlm'])
   assert.match(red.markdown, /未达标项：vlm/)
+
+  // 4 项全部跳过时绝不报 pass:true，且当单测只有套件导入失败（0 条失败用例）时也必须判红
+  const allSkipped = renderFourChecksDigest({ axe: summarizeAxeScreens([]), vlm: vlmSkipped, mutation: null, unit: null })
+  assert.equal(allSkipped.pass, false)
+  assert.match(allSkipped.markdown, /全部 4 项均跳过/)
+
+  const unitImportFail = renderFourChecksDigest({
+    axe,
+    vlm: vlmSkipped,
+    mutation,
+    unit: {
+      reportBytes: 512,
+      totals: { files: 1, tests: 0, passed: 0, failed: 0, failedSuites: 1, skipped: 0, flakyPassedOnRetry: 0 },
+      topSlowestTests: [],
+      flakyTests: [],
+    },
+  })
+  assert.equal(unitImportFail.pass, false)
+  assert.deepEqual(unitImportFail.failedChecks, ['unit-merge'])
 })

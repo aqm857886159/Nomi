@@ -33,7 +33,9 @@ function summarizeTopRow({ axe, vlm, mutation, unit }) {
     ? '⏭️ 跳过（无本机密钥，跳过≠通过）'
     : vlm.status === 'passed'
       ? `✅ ${vlm.screensChecked} 屏正常 · $${vlm.spentCostUsd.toFixed(4)}`
-      : `❌ 摆错 ${vlm.failedScreens.length} 屏 · $${vlm.spentCostUsd.toFixed(4)}`
+      : vlm.reason === 'no_screenshots_found'
+        ? '❌ 待检截图为 0 张（0 屏不判通过）'
+        : `❌ 摆错 ${vlm.failedScreens.length} 屏 · $${vlm.spentCostUsd.toFixed(4)}`
 
   const mutHeadline = !mutation || !mutation.blocks?.length
     ? '⏭️ 跳过（未运行）'
@@ -41,11 +43,12 @@ function summarizeTopRow({ axe, vlm, mutation, unit }) {
       ? `✅ ${mutation.blocks.filter((b) => b.kind === 'core').length} 核心块均 <30% · 弱对照 ≥70%`
       : `❌ ${mutation.blocks.filter((b) => !b.pass).map((b) => b.id).join('、')} 未达标`
 
-  const unitHeadline = !unit || !unit.totals?.tests
+  const unitFailedSuites = unit?.totals?.failedSuites ?? 0
+  const unitHeadline = !unit || (!unit.totals?.tests && unitFailedSuites === 0)
     ? '⏭️ 跳过（无分片产物）'
-    : unit.totals.failed === 0
+    : unit.totals.failed === 0 && unitFailedSuites === 0
       ? `✅ ${unit.totals.tests} 条通过 · 最慢 ${unit.topSlowestTests[0]?.durationSec?.toFixed(2) ?? '0.00'}s · Flaky ${unit.totals.flakyPassedOnRetry} 条`
-      : `❌ 失败 ${unit.totals.failed} 条 · Flaky ${unit.totals.flakyPassedOnRetry} 条`
+      : `❌ 失败 ${unit.totals.failed} 条 / 套件错 ${unitFailedSuites} 个 · Flaky ${unit.totals.flakyPassedOnRetry} 条`
 
   return [
     { name: '1. 读屏（axe）', question: '哪颗按钮读屏软件读不出', summary: axeHeadline },
@@ -65,15 +68,37 @@ export function renderFourChecksDigest({
 } = {}) {
   const rows = summarizeTopRow({ axe, vlm, mutation, unit })
   const failedChecks = []
-  if (axe && axe.screens > 0 && !axe.pass) failedChecks.push('axe')
-  if (vlm && vlm.status === 'failed') failedChecks.push('vlm')
-  if (mutation && mutation.blocks?.length > 0 && !mutation.pass) failedChecks.push('mutation')
-  if (unit && unit.totals?.failed > 0) failedChecks.push('unit-merge')
+  const ranChecks = []
+  if (axe && axe.screens > 0) {
+    ranChecks.push('axe')
+    if (!axe.pass) failedChecks.push('axe')
+  }
+  if (vlm && vlm.status !== 'skipped') {
+    ranChecks.push('vlm')
+    if (vlm.status === 'failed') failedChecks.push('vlm')
+  }
+  if (mutation && mutation.blocks?.length > 0) {
+    ranChecks.push('mutation')
+    if (!mutation.pass) failedChecks.push('mutation')
+  }
+  if (unit && (unit.totals?.tests > 0 || (unit.totals?.failedSuites ?? 0) > 0)) {
+    ranChecks.push('unit-merge')
+    if (unit.totals?.failed > 0 || (unit.totals?.failedSuites ?? 0) > 0) failedChecks.push('unit-merge')
+  }
+  const skippedChecks = ['axe', 'vlm', 'mutation', 'unit-merge'].filter((name) => !ranChecks.includes(name))
+
+  const summaryBadge = failedChecks.length > 0
+    ? `❌ 未达标项：${failedChecks.join('、')}`
+    : ranChecks.length === 0
+      ? '⏭️ 全部 4 项均跳过（跳过 ≠ 通过）'
+      : skippedChecks.length > 0
+        ? `⚠️ 已跑 ${ranChecks.length}/4 项达标，跳过 ${skippedChecks.join('、')}（跳过 ≠ 通过）`
+        : '✅ 全部 4 项均已跑并达标'
 
   const lines = [
     '# 四项质量体检一页汇总',
     '',
-    `> 生成时间：${generatedAt} · 只挂手动全量入口（不进合并请求 CI） · ${failedChecks.length === 0 ? '✅ 已跑项全部达标' : `❌ 未达标项：${failedChecks.join('、')}`}`,
+    `> 生成时间：${generatedAt} · 只挂手动全量入口（不进合并请求 CI） · ${summaryBadge}`,
     '',
     '| 检查项 | 回答的问题 | 一眼结论 |',
     '|---|---|---|',
@@ -89,7 +114,10 @@ export function renderFourChecksDigest({
     '',
   ]
   return {
-    pass: failedChecks.length === 0,
+    pass: failedChecks.length === 0 && ranChecks.length > 0,
+    allRan: skippedChecks.length === 0,
+    ranChecks,
+    skippedChecks,
     failedChecks,
     markdown: lines.join('\n'),
   }
@@ -120,8 +148,9 @@ async function main() {
 
   let vlm = values['vlm-json'] ? readJsonIfExists(path.resolve(values['vlm-json'])) : null
   if (!vlm) {
-    const screenshots = values['vlm-dir'] ? discoverScreenshots(path.resolve(values['vlm-dir'])) : []
-    vlm = await runVlmLayoutCheck({ screenshots })
+    const dir = values['vlm-dir'] ? path.resolve(values['vlm-dir']) : null
+    const screenshots = dir ? discoverScreenshots(dir) : []
+    vlm = await runVlmLayoutCheck({ screenshots, screenshotDir: dir })
   }
 
   let mutation = values['mutation-json'] ? readJsonIfExists(path.resolve(values['mutation-json'])) : null

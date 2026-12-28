@@ -87,7 +87,7 @@ test('单屏 1 次合批检出 A1 徽章压字与 A2 底栏裁剪，干净屏 0 
       { screen: 'bug1-pill-overlap', path: 'bug1.png', buffer: makeFakePngBuffer(1280, 800) },
       { screen: 'bug2-bar-clipped', path: 'bug2.png', buffer: makeFakePngBuffer(1280, 800) },
     ],
-    env: { NOMI_VLM_LAYOUT_API_KEY: 'local-only-key' },
+    env: { NOMI_VLM_LAYOUT_API_KEY: 'local-only-key', NOMI_VLM_LAYOUT_PROVIDER: 'gemini' },
     callVlm: async ({ screen }) => {
       callsByScreen.push(screen)
       if (screen === 'bug1-pill-overlap') {
@@ -141,4 +141,80 @@ test('单屏 1 次合批检出 A1 徽章压字与 A2 底栏裁剪，干净屏 0 
 test('损坏或缺断言的 VLM JSON 一律 fail-closed 报错，不静默算过', () => {
   assert.throws(() => parseBatchedVerdict('not-json'), /非法 JSON/)
   assert.throws(() => parseBatchedVerdict(JSON.stringify({ overall_pass: true, assertions: { A1: { pass: true } } })), /断言 A2 缺少布尔值 pass/)
+})
+
+test('按提供商严格绑定凭证：不匹配模型在读图和 fetch 前直接拒跑（零跨站回退），双凭证时选对通道', async () => {
+  const originalFetch = globalThis.fetch
+  const fetchCalls = []
+  globalThis.fetch = async (url, init) => {
+    fetchCalls.push({ url: String(url), auth: init?.headers?.authorization ?? null })
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        choices: [{ message: { content: makeVerdictJson() } }],
+        usage: { prompt_tokens: 800, completion_tokens: 120 },
+      }),
+    }
+  }
+  try {
+    // 1. 仅配 GEMINI_API_KEY 但选 OpenRouter-only 模型（qwen）：读图/fetch 前直接拒跑，0 次 fetch
+    await assert.rejects(
+      () => runVlmLayoutCheck({
+        screenshots: [{ screen: 's1', path: '/Users/fake/abs/s1.png', buffer: makeFakePngBuffer() }],
+        model: 'qwen/qwen3-vl-30b-a3b-instruct',
+        env: { GEMINI_API_KEY: 'fake-gemini-only-token' },
+      }),
+      /仅支持 Gemini 的凭证 GEMINI_API_KEY.*拒绝跨站发送/,
+    )
+    assert.equal(fetchCalls.length, 0)
+
+    // 2. 通用 key 未显式指定 NOMI_VLM_LAYOUT_PROVIDER：拒绝按前缀猜测，0 次 fetch
+    await assert.rejects(
+      () => runVlmLayoutCheck({
+        screenshots: [{ screen: 's1', path: 's1.png', buffer: makeFakePngBuffer() }],
+        model: DEFAULT_VLM_MODEL,
+        env: { NOMI_VLM_LAYOUT_API_KEY: 'fake-generic-token' },
+      }),
+      /必须显式指定 NOMI_VLM_LAYOUT_PROVIDER/,
+    )
+    assert.equal(fetchCalls.length, 0)
+
+    // 3. 同时配 GEMINI_API_KEY 与 OPENROUTER_API_KEY，选 OpenRouter-only 模型：只带 OpenRouter 凭证去 OpenRouter，绝不把 Gemini 凭证交过去
+    const report = await runVlmLayoutCheck({
+      screenshots: [{ screen: 's1', path: '/Users/fake/abs/sub/s1.png', buffer: makeFakePngBuffer() }],
+      screenshotDir: '/Users/fake/abs',
+      model: 'openai/gpt-4o-mini',
+      env: {
+        GEMINI_API_KEY: 'fake-gemini-token-A',
+        OPENROUTER_API_KEY: 'fake-openrouter-token-B',
+      },
+    })
+    assert.equal(fetchCalls.length, 1)
+    assert.match(fetchCalls[0].url, /openrouter\.ai/)
+    assert.equal(fetchCalls[0].auth, 'Bearer fake-openrouter-token-B')
+    assert.equal(report.status, 'passed')
+    assert.equal(report.credentialSource, 'OPENROUTER_API_KEY')
+    assert.equal(report.provider, 'openrouter')
+    // 输出路径绝不含本机绝对路径
+    assert.equal(report.results[0].path, 'sub/s1.png')
+    assert.ok(!JSON.stringify(report).includes('/Users/'))
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+test('有本机凭证但待检截图为 0 张时绝不报 passed，而是 failed 且 0 次调用', async () => {
+  let calls = 0
+  const report = await runVlmLayoutCheck({
+    screenshots: [],
+    env: { GEMINI_API_KEY: 'fake-gemini-token' },
+    callVlm: async () => { calls += 1; return { text: makeVerdictJson() } },
+  })
+  assert.equal(calls, 0)
+  assert.equal(report.status, 'failed')
+  assert.equal(report.reason, 'no_screenshots_found')
+  assert.equal(report.screensChecked, 0)
+  const md = formatVlmLayoutMarkdown(report)
+  assert.match(md, /0 屏绝不判通过/)
 })

@@ -200,3 +200,38 @@ test('真 Vitest --reporter=blob 三片运行 + --merge-reports 合成为一份�
     cleanupTestTemp(tmp)
   }
 })
+
+test('分片 JSON 存在测试文件导入失败（0 条用例但 status=failed 或 success=false）时绝不误判为绿', () => {
+  const brokenShard = {
+    shard: 'shard-broken',
+    report: {
+      success: false,
+      numFailedTestSuites: 1,
+      testResults: [
+        {
+          name: path.join(repoRoot, 'src/broken-import.test.ts'),
+          status: 'failed',
+          message: 'SyntaxError: Unexpected token',
+          startTime: 0,
+          endTime: 10,
+          assertionResults: [],
+        },
+        {
+          name: path.join(repoRoot, 'src/ok.test.ts'),
+          status: 'passed',
+          startTime: 0,
+          endTime: 5,
+          assertionResults: [{ fullName: 'ok case', status: 'passed', duration: 5 }],
+        },
+      ],
+    },
+  }
+  const merged = buildMergedUnitSummary({ vitestReports: [brokenShard] })
+  assert.equal(merged.totals.tests, 1)
+  assert.equal(merged.totals.failed, 0)
+  assert.equal(merged.totals.failedSuites, 1)
+  assert.equal(merged.failedSuites.length, 1)
+  assert.equal(merged.failedSuites[0].file, 'src/broken-import.test.ts')
+  const md = formatMergedUnitMarkdown(merged)
+  assert.match(md, /❌ 失败 0 条用例、1 个导入\/套件错误/)
+})

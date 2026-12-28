@@ -212,3 +212,27 @@ test('axe 基线与 screens.jsonl 兼容：旧基线不误拦新绿屏，但同�
     cleanupTestTemp(root)
   }
 })
+
+test('mapAxeViolations 不截断超过 10 个的严重违规节点，第 11 个新增无名按钮仍被基线对比抓出', () => {
+  const nodes = Array.from({ length: 12 }, (_, idx) => ({
+    target: [`[data-testid="btn-${idx + 1}"]`],
+    html: `<button data-testid="btn-${idx + 1}"></button>`,
+    failureSummary: 'Fix element name',
+  }))
+  const mapped = mapAxeViolations([{ id: 'button-name', impact: 'critical', help: 'Buttons must have discernible text', nodes }])
+  assert.equal(mapped[0].nodes, 12)
+  assert.equal(mapped[0].nodeDetails.length, 12)
+
+  // 前 10 个在基线里，第 11、12 个是新增严重问题：绝不能因为截成 10 条而放过
+  const baseline = Array.from({ length: 10 }, (_, idx) =>
+    axeIssueKey({ cell: 'zh-light-1100', world: 'connected', screen: 'canvas', ruleId: 'button-name', selector: `[data-testid="btn-${idx + 1}"]` }),
+  )
+  const summary = summarizeAxeScreens(
+    [{ cell: 'zh-light-1100', world: 'connected', screen: 'canvas', reached: true, violations: mapped }],
+    { baseline },
+  )
+  assert.equal(summary.pass, false)
+  assert.equal(summary.seriousCount, 12)
+  assert.equal(summary.newSeriousCount, 2)
+  assert.deepEqual(summary.newUnnamedButtons.map((b) => b.selector), ['[data-testid="btn-11"]', '[data-testid="btn-12"]'])
+})

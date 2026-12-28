@@ -50,20 +50,78 @@ export const BATCHED_LAYOUT_RUBRIC_PROMPT = [
   '{"overall_pass":boolean,"assertions":{"A1":{"pass":boolean,"evidence":string},"A2":{"pass":boolean,"evidence":string},"A3":{"pass":boolean,"evidence":string},"A4":{"pass":boolean,"evidence":string},"A5":{"pass":boolean,"evidence":string}},"summary":string}',
 ].join('\n')
 
-const KEY_ENV_CANDIDATES = Object.freeze([
-  'NOMI_VLM_LAYOUT_API_KEY',
+const GEMINI_KEY_ENV_CANDIDATES = Object.freeze([
+  'NOMI_VLM_GEMINI_API_KEY',
   'GEMINI_API_KEY',
+])
+const OPENROUTER_KEY_ENV_CANDIDATES = Object.freeze([
+  'NOMI_VLM_OPENROUTER_API_KEY',
   'OPENROUTER_API_KEY',
 ])
+const KEY_ENV_CANDIDATES = Object.freeze([
+  'NOMI_VLM_LAYOUT_API_KEY',
+  ...GEMINI_KEY_ENV_CANDIDATES,
+  ...OPENROUTER_KEY_ENV_CANDIDATES,
+])
 
-/** 从本机环境变量解析密钥与通道（绝不读仓内文件）。 */
-export function resolveLocalVlmCredentials(env = process.env) {
-  for (const name of KEY_ENV_CANDIDATES) {
+function readFirstEnv(env, names) {
+  for (const name of names) {
     const raw = String(env[name] ?? '').trim()
-    if (!raw) continue
-    const explicitProvider = String(env.NOMI_VLM_LAYOUT_PROVIDER ?? '').trim().toLowerCase()
-    const provider = explicitProvider || (name === 'OPENROUTER_API_KEY' ? 'openrouter' : name === 'GEMINI_API_KEY' ? 'gemini' : (raw.startsWith('sk-or-') ? 'openrouter' : 'gemini'))
-    return { apiKey: raw, envVar: name, provider, baseUrl: String(env.NOMI_VLM_LAYOUT_BASE_URL ?? '').trim() || null }
+    if (raw) return { apiKey: raw, envVar: name }
+  }
+  return null
+}
+
+function supportedProvidersForModel(pricing) {
+  return pricing.geminiModel ? ['gemini', 'openrouter'] : ['openrouter']
+}
+
+/**
+ * 从本机环境变量按提供商严格解析密钥与通道（绝不读仓内文件，绝不把 A 站密钥跨发给 B 站）。
+ * 传入 model 时同时校验模型与凭证通道是否匹配；不匹配在读图/发请求前直接抛错。
+ */
+export function resolveLocalVlmCredentials(env = process.env, { model = DEFAULT_VLM_MODEL } = {}) {
+  const { pricing } = validateVlmConfig({ model, maxCostUsd: HARD_MAX_COST_USD })
+  const supported = supportedProvidersForModel(pricing)
+  const explicitProvider = String(env.NOMI_VLM_LAYOUT_PROVIDER ?? '').trim().toLowerCase()
+  const baseUrl = String(env.NOMI_VLM_LAYOUT_BASE_URL ?? '').trim() || null
+  const genericKey = String(env.NOMI_VLM_LAYOUT_API_KEY ?? '').trim()
+  const geminiKey = readFirstEnv(env, GEMINI_KEY_ENV_CANDIDATES)
+  const openrouterKey = readFirstEnv(env, OPENROUTER_KEY_ENV_CANDIDATES)
+
+  if (explicitProvider && explicitProvider !== 'gemini' && explicitProvider !== 'openrouter') {
+    throw new Error(`VLM 护栏拒跑：未知通道 NOMI_VLM_LAYOUT_PROVIDER="${explicitProvider}"（仅允许 gemini 或 openrouter）`)
+  }
+  if (explicitProvider && !supported.includes(explicitProvider)) {
+    throw new Error(`VLM 护栏拒跑：模型 "${model}" 不支持通道 "${explicitProvider}"（该模型仅支持：${supported.join(', ')}）`)
+  }
+
+  if (genericKey) {
+    if (!explicitProvider) {
+      throw new Error('VLM 护栏拒跑：使用 NOMI_VLM_LAYOUT_API_KEY 时必须显式指定 NOMI_VLM_LAYOUT_PROVIDER=gemini|openrouter，禁止按前缀猜测或跨站回退')
+    }
+    return { apiKey: genericKey, envVar: 'NOMI_VLM_LAYOUT_API_KEY', provider: explicitProvider, baseUrl }
+  }
+
+  if (explicitProvider === 'gemini') {
+    if (!geminiKey) return null
+    return { ...geminiKey, provider: 'gemini', baseUrl }
+  }
+  if (explicitProvider === 'openrouter') {
+    if (!openrouterKey) return null
+    return { ...openrouterKey, provider: 'openrouter', baseUrl }
+  }
+
+  if (supported.includes('gemini') && geminiKey) {
+    return { ...geminiKey, provider: 'gemini', baseUrl }
+  }
+  if (supported.includes('openrouter') && openrouterKey) {
+    return { ...openrouterKey, provider: 'openrouter', baseUrl }
+  }
+  if (geminiKey && !supported.includes('gemini')) {
+    throw new Error(
+      `VLM 护栏拒跑：检测到仅支持 Gemini 的凭证 ${geminiKey.envVar}，但模型 "${model}" 仅支持 OpenRouter（缺少 ${OPENROUTER_KEY_ENV_CANDIDATES.join(' / ')}），已拒绝跨站发送`,
+    )
   }
   return null
 }
@@ -160,8 +218,13 @@ export function parseBatchedVerdict(rawText) {
 async function defaultCallVlm({ credentials, model, pricing, imageBuffer, mimeType }) {
   const base64 = imageBuffer.toString('base64')
   // 单次付费写请求：严禁自动重试以免重复计费（遵循 transientRetry 写调用只跑一次原则）。
-  if (credentials.provider === 'gemini' && pricing.geminiModel && !credentials.baseUrl) {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${pricing.geminiModel}:generateContent?key=${encodeURIComponent(credentials.apiKey)}`
+  // 严格按已绑定 provider 分派，绝不把 gemini 凭证静默回退到 openrouter（或反向）。
+  if (credentials.provider === 'gemini') {
+    if (!pricing.geminiModel) {
+      throw new Error(`VLM 护栏拒跑：模型 "${model}" 不支持 Gemini 通道，禁止静默跨站回退到 OpenRouter`)
+    }
+    const base = (credentials.baseUrl || 'https://generativelanguage.googleapis.com').replace(/\/+$/, '')
+    const url = `${base}/v1beta/models/${pricing.geminiModel}:generateContent?key=${encodeURIComponent(credentials.apiKey)}`
     const response = await fetch(url, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -189,6 +252,10 @@ async function defaultCallVlm({ credentials, model, pricing, imageBuffer, mimeTy
       inputTokens: Number(usage.promptTokenCount) || null,
       outputTokens: Number(usage.candidatesTokenCount) || null,
     }
+  }
+
+  if (credentials.provider !== 'openrouter') {
+    throw new Error(`VLM 护栏拒跑：未知通道 "${credentials.provider}"，禁止发请求`)
   }
 
   const endpoint = credentials.baseUrl || 'https://openrouter.ai/api/v1/chat/completions'
@@ -238,12 +305,31 @@ export function discoverScreenshots(dir) {
   return found.sort()
 }
 
+/** 脱敏截图路径：报告中绝不落本机绝对路径（/Users/...、C:\...）。 */
+export function sanitizeScreenshotPath(filePath, baseDir = null) {
+  const raw = String(filePath ?? '').trim()
+  if (!raw) return ''
+  if (baseDir) {
+    const resolvedBase = path.resolve(baseDir)
+    const resolvedTarget = path.resolve(raw)
+    if (resolvedTarget.startsWith(`${resolvedBase}${path.sep}`)) {
+      return path.relative(resolvedBase, resolvedTarget).replaceAll('\\', '/')
+    }
+  }
+  const normalized = raw.replaceAll('\\', '/')
+  if (path.isAbsolute(raw) || /^[a-zA-Z]:[\\/]/.test(raw) || normalized.startsWith('/')) {
+    return path.basename(raw)
+  }
+  return normalized.replace(/^(?:\.\.\/)+/, '')
+}
+
 /**
  * 执行一轮 VLM 视觉布局巡检。
  * 返回结构化报告：{ status: 'passed' | 'failed' | 'skipped' | 'budget_blocked', ... }。
  */
 export async function runVlmLayoutCheck({
   screenshots = [],
+  screenshotDir = null,
   model = DEFAULT_VLM_MODEL,
   maxCostUsd = HARD_MAX_COST_USD,
   env = process.env,
@@ -251,7 +337,7 @@ export async function runVlmLayoutCheck({
   callVlm = defaultCallVlm,
 } = {}) {
   const { pricing } = validateVlmConfig({ model, maxCostUsd })
-  const credentials = resolveLocalVlmCredentials(env)
+  const credentials = resolveLocalVlmCredentials(env, { model })
 
   if (!credentials) {
     if (requireKey) {
@@ -279,6 +365,35 @@ export async function runVlmLayoutCheck({
     }
   }
 
+  if (screenshots.length === 0) {
+    return {
+      status: 'failed',
+      skippedIsNotPass: false,
+      reason: 'no_screenshots_found',
+      credentialSource: credentials.envVar,
+      provider: credentials.provider,
+      model,
+      maxCostUsd,
+      estimatedCostUsd: 0,
+      spentCostUsd: 0,
+      vlmCalls: 0,
+      screensTotal: 0,
+      screensChecked: 0,
+      failedScreens: [{
+        screen: '(none)',
+        failedAssertions: [],
+        summary: '有本机凭证但未发现任何待检截图（0 屏绝不算通过）',
+      }],
+      results: [],
+      guardrails: {
+        pinnedModel: model,
+        hardBudgetCeilingUsd: HARD_MAX_COST_USD,
+        batchedAssertionsPerCall: ASSERTION_IDS.length,
+        blindSpots: [...VLM_BLIND_SPOT_GUARDRAILS],
+      },
+    }
+  }
+
   const prepared = screenshots.map((item) => {
     const filePath = typeof item === 'string' ? item : item.path
     const screen = typeof item === 'string' ? path.basename(item, path.extname(item)) : (item.screen ?? path.basename(filePath))
@@ -287,7 +402,7 @@ export async function runVlmLayoutCheck({
     const estTokens = estimateScreenTokens(dims)
     const estCostUsd = computeCostUsd(pricing, estTokens)
     const mimeType = /\.jpe?g$/i.test(filePath) ? 'image/jpeg' : 'image/png'
-    return { screen, filePath, buffer, dims, estTokens, estCostUsd, mimeType }
+    return { screen, filePath, displayPath: sanitizeScreenshotPath(filePath, screenshotDir), buffer, dims, estTokens, estCostUsd, mimeType }
   })
 
   const estimatedCostUsd = Number(prepared.reduce((sum, s) => sum + s.estCostUsd, 0).toFixed(6))
@@ -327,7 +442,7 @@ export async function runVlmLayoutCheck({
     }
     results.push({
       screen: item.screen,
-      path: item.filePath,
+      path: item.displayPath,
       pass: verdict.overallPass,
       failedAssertions: verdict.failedAssertions,
       assertions: verdict.assertions,
@@ -343,6 +458,7 @@ export async function runVlmLayoutCheck({
     status: failedScreens.length === 0 ? 'passed' : 'failed',
     skippedIsNotPass: false,
     credentialSource: credentials.envVar,
+    provider: credentials.provider,
     model,
     maxCostUsd,
     estimatedCostUsd,
@@ -379,7 +495,9 @@ export function formatVlmLayoutMarkdown(report) {
   }
   const headline = report.status === 'passed'
     ? `✅ 通过（巡检 ${report.screensChecked} 屏，摆错 0 屏，实际花费 $${report.spentCostUsd.toFixed(4)} / 上限 $${report.maxCostUsd.toFixed(2)}）`
-    : `❌ 检出摆错 ${report.failedScreens.length} 屏（共巡检 ${report.screensChecked} 屏，实际花费 $${report.spentCostUsd.toFixed(4)} / 上限 $${report.maxCostUsd.toFixed(2)}）`
+    : report.reason === 'no_screenshots_found'
+      ? `❌ 失败（已配置凭证但待检截图为 0 张，0 屏绝不判通过）`
+      : `❌ 检出摆错 ${report.failedScreens.length} 屏（共巡检 ${report.screensChecked} 屏，实际花费 $${report.spentCostUsd.toFixed(4)} / 上限 $${report.maxCostUsd.toFixed(2)}）`
   lines.push(
     `- 结论：${headline}`,
     `- 模型与合批：\`${report.model}\` · ${report.vlmCalls} 次调用（单屏 1 次合批 A1–A5） · 密钥来源 \`${report.credentialSource}\``,
@@ -417,6 +535,7 @@ async function main() {
   const screenshots = values.dir ? discoverScreenshots(values.dir) : []
   const report = await runVlmLayoutCheck({
     screenshots,
+    screenshotDir: values.dir ? path.resolve(values.dir) : null,
     model: values.model,
     maxCostUsd: Number(values['max-cost-usd']),
     requireKey: values['require-key'],
