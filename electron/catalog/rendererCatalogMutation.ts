@@ -53,7 +53,7 @@ export function sanitizeRendererVendorMutation(payload: unknown, state: CatalogS
   return {
     ...raw,
     ...(raw.enabled === true && !hasPublishedModel ? { enabled: false } : {}),
-    meta: preserveCertificationMeta(raw.meta, existing?.meta),
+    meta: raw.meta === undefined ? undefined : preserveCertificationMeta(raw.meta, existing?.meta),
   }
 }
 
@@ -62,12 +62,12 @@ export function sanitizeRendererModelMutation(payload: unknown, state: CatalogSt
   const vendorKey = String(raw.vendorKey || '').trim()
   const modelKey = String(raw.modelKey || '').trim()
   const existing = state.models.find((model) => model.vendorKey === vendorKey && model.modelKey === modelKey)
-  const preservedMeta = preserveCertificationMeta(raw.meta, existing?.meta)
+  const preservedMeta = raw.meta === undefined ? undefined : preserveCertificationMeta(raw.meta, existing?.meta)
   const meta = existing ? preservedMeta : {
     ...record(preservedMeta),
     adapter: { state: 'unverified', modes: [] },
   }
-  const proposed = { ...(existing || {}), ...raw, vendorKey, modelKey, meta } as Model
+  const proposed = { ...(existing || {}), ...raw, vendorKey, modelKey, meta: meta ?? existing?.meta } as Model
   return {
     ...raw,
     vendorKey,
