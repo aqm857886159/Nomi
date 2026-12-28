@@ -18,7 +18,7 @@
 import { backfillShotIndexes } from '../model/shotNumbering'
 import { settleLocalImport } from '../model/localImportState'
 import { applyCanvasEvent, replayCanvasEvents } from '../events/canvasEventReducer'
-import { emitCanvasGesture } from '../events/canvasEventEmitter'
+import { emitCanvasGesture, refreshCanvasEventGenesis } from '../events/canvasEventEmitter'
 import { getHistoryFlags, popRedo, popUndo, pushUndoSnapshot, clearHistory, type ProductionCanvasHistoryIntent, type UndoRestore } from '../events/canvasPatchHistory'
 import { mergeExternalCanvasWrite, type CanvasDocLike } from '../../../../electron/shared/canvas/externalCanvasWrite'
 import type { PatchDirection } from '../events/canvasDocumentPatches'
@@ -242,8 +242,13 @@ export const createCanvasDocumentActions: CanvasSliceCreator<CanvasDocumentActio
         if (!write.events.length) {
           // A validated receipt finishes loading the original card. No edit, history entry or synthetic log event.
           const imports = write.imports
-          if (imports?.size) restoring(() => set({ nodes: get().nodes.map((node) =>
-            node.meta?.interruptedImport === true ? imports.get(node) ?? node : node) }))
+          if (imports?.size) {
+            const { projectId, nodes, edges, groups } = get()
+            const restored = nodes.map(node => node.meta?.interruptedImport === true ? imports.get(node) ?? node : node)
+            // A synchronous subscriber can emit the first gesture as soon as set publishes the recovered cards.
+            refreshCanvasEventGenesis(projectId, { nodes: restored, edges, groups })
+            restoring(() => set({ nodes: restored }))
+          }
           return
         }
         const state = get()
