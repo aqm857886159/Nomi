@@ -1,8 +1,9 @@
 import type { GenerationCanvasEdge, GenerationCanvasNode, GenerationNodeKind } from '../model/generationCanvasTypes'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { validateReferenceEdge, type EdgeSkipReason } from './referenceEdgeCapability'
+import { boxedAreas } from '../regionEdit/regionEditSession'
 import { useWorkbenchStore } from '../../workbenchStore'
-import { storyboardLabelSourceFromDesigns } from '../../../../electron/shared/canvas/storyboardShotLabel'
+import { storyboardLabelSource } from '../../generation/list/storyboardLabels'
 
 export type CreateGenerationNodeToolInput = {
   kind: GenerationNodeKind
@@ -21,13 +22,19 @@ export function readGenerationCanvasSnapshot() {
 }
 
 /**
- * Agent / MCP 的 canvas.read 源：画布快照 + 分镜编号源（`storyboards`）。
+ * Agent / MCP 的 canvas.read 源：画布快照 + 他在图上正框着的那一块（`boxedArea`）+ 分镜编号源（`storyboards`）。
  * 分镜镜头对模型只报分镜号（「<分镜名> · 镜 03」），编号在 canvasRead 投影里按同一个 owner 解析。
  */
 export function readCanvasReadSource() {
+  const snapshot = readGenerationCanvasSnapshot()
+  const boxed = boxedAreas(snapshot.nodes)
   return {
-    ...readGenerationCanvasSnapshot(),
-    storyboards: storyboardLabelSourceFromDesigns(useWorkbenchStore.getState().storyboardDesignsByDocumentId),
+    ...snapshot,
+    nodes: boxed.size === 0 ? snapshot.nodes : snapshot.nodes.map((node) => {
+      const boxedArea = boxed.get(node.id)
+      return boxedArea ? { ...node, boxedArea } : node
+    }),
+    storyboards: storyboardLabelSource(useWorkbenchStore.getState().storyboardDesignsByDocumentId),
   }
 }
 

@@ -52,7 +52,7 @@ function shotModeDirective(mode: StoryboardShotMode): string {
       '本次拆的是**图片+视频分镜**：每个逻辑镜头只允许输出一个 shot，不要把首帧图另拆成一条 image shot。',
       '每个 shot 的 shotKind 必须填 "video"，durationSec 按视频镜头填写。',
       '每个 shot 必须填 keyframe: { enabled: true, prompt: "..." }；keyframe.prompt 写一张静态首帧图：构图/景别/光线/人物姿态与表情/环境，禁止写运镜、动作演进、转场、时长感、台词/字幕/声音。',
-      'shot.prompt 写视频部分：从这张首帧继续发生的动作演进、运镜、节奏与时长感，不要复述锚的静态外貌。',
+      'shot.prompt 写视频部分：从这张首帧继续发生的动作演进、运镜、节奏与时长感。',
       'keyframe.modelKey 从可用模型清单里选图片模型；shot.modelKey 从可用模型清单里选视频模型。拿不准就留空，系统用默认模型兜底。',
       'anchorIds 只引用 anchors 里的 id，绝对不要引用 image-1、shot-1-keyframe 等系统派生 id；系统会自动创建首帧图并把它用 first_frame 连到视频。',
       '返回方案的 shots 字段必须是**数组本体**，形如 shots: [{...}, {...}]；绝对不要写成字符串，禁止 shots: "[{...}]" 或任何转义 JSON 文本。',
@@ -89,11 +89,12 @@ export function buildStoryboardPlanningMessage(input: {
   const trimmed = (input.storyText || '').trim()
   return [
     '遵守宿主的回复语言规则；用户明确要求的语言优先。用户给定的标题、角色名、字幕和台词保持原文，除非用户要求改写或翻译。',
-    '请把下面这段故事规划成一份「分镜方案」（跨镜头要一致的角色/场景/道具/风格 + 每个镜头），只返回符合所附 JSON Schema 的结构化方案 JSON 对象——先给用户在创作区审阅、修改，不要直接写画布。',
+    '请把下面这段故事规划成一份「分镜方案」（跨镜头要一致的角色/场景/道具 + 每个镜头），只返回符合所附 JSON Schema 的结构化方案 JSON 对象——先给用户在创作区审阅、修改，不要直接写画布。',
     '',
     shotModeDirective(input.shotMode ?? 'image'),
     '片种模板只能从以下内置 profile 选择：genre.short-drama（9:16、带台词轨、骨架段 shotSize/emotion）或 genre.free-form（16:9、无骨架、纯自由文本）。默认使用 genre.short-drama；输出 profileKey，并在 storyboardProfile 中原样带出所选声明。',
     '使用有骨架模板时，先按 promptSkeleton 填 prompt，再用 promptSegments 标注每段在 prompt 中的 start/end 字符范围；范围只是可丢失的视图标注，不要另造列字段或 promptOverridden。',
+    '每一镜发给模型的只有它自己的提示词和连上的图。整片统一的风格、色调、画质，用同一句原话写进每一镜的 prompt，有首帧图的也写进 keyframe.prompt；镜里出现的角色、场景、道具写上卡的名字（name）。',
     '画幅是**整片级**的：写在方案顶层 aspectRatio（如 "9:16"），只有"这一镜真的不一样"时才在那一镜的 params.aspect_ratio 上覆盖。不要把同一个画幅抄进每一镜。',
     '',
     '输出硬约束：JSON 根必须是对象，anchors/shots 必须是数组本体；不要把任何数组序列化成字符串。',

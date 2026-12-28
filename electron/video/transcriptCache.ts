@@ -8,7 +8,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { fileVersionFingerprint } from "../assets/projectCacheFile";
 import { absolutePathFromLocalAssetUrl } from "../assets/localAssetFile";
+import { iterateProjectAssets } from "../assets/assetReferenceIdentity";
 import { listProjectAssets } from "../assets/projectAssetStore";
+import { LOCAL_SPEECH_VENDOR_KEY } from "../catalog/localSpeech";
 import { writeJsonFileAtomic } from "../jsonFile";
 import { firstString, isJsonRecord } from "../jsonUtils";
 import { logError } from "../logging/logger";
@@ -140,8 +142,8 @@ function inferAssetMediaKind(data: Record<string, unknown>): ProjectMediaAsset["
 }
 
 export function listProjectMediaAssets(projectId: string): ProjectMediaAsset[] {
-  const { items } = listProjectAssets({ projectId });
-  return items.map((item) => ({
+  const items = iterateProjectAssets((cursor) => listProjectAssets({ projectId, cursor, limit: 500 }));
+  return [...items].map((item) => ({
     id: item.id,
     title: item.name || item.id,
     url: firstString(item.data.url),
@@ -151,14 +153,20 @@ export function listProjectMediaAssets(projectId: string): ProjectMediaAsset[] {
   }));
 }
 
+/** 片段上写的可能还是网页链接：素材旁边记着它原来的链接，两种写法都认；同一条链接存过几份，用最新的（素材按新到旧排，后写的赢）。 */
+const assetsByUrl = (assets: readonly ProjectMediaAsset[]) =>
+  new Map([...assets].reverse().flatMap((asset) => [asset.url, firstString(asset.data.originalUrl)].filter(Boolean).map((url) => [url, asset] as const)));
+
+/** 时间轴上这一段放的是哪份素材。 */
+export const assetOfClip = (projectId: string, clipUrl: string): ProjectMediaAsset | undefined => assetsByUrl(listProjectMediaAssets(projectId)).get(clipUrl);
+
 function timelineReferencedAssetIds(projectId: string, assets: readonly ProjectMediaAsset[]): Set<string> {
   const project = readProject(projectId);
   const payload = isJsonRecord(project?.payload) ? project.payload : null;
   const timeline = payload && isJsonRecord(payload.timeline) ? payload.timeline : null;
   const tracks = Array.isArray(timeline?.tracks) ? timeline.tracks : [];
   const byId = new Map(assets.map((asset) => [asset.id, asset]));
-  // 片段上写的可能还是网页链接：素材旁边记着它原来的链接，两种写法都认；同一条链接存过几份，用最新的（素材按新到旧排，后写的赢）。
-  const byUrl = new Map([...assets].reverse().flatMap((asset) => [asset.url, firstString(asset.data.originalUrl)].filter(Boolean).map((url) => [url, asset] as const)));
+  const byUrl = assetsByUrl(assets);
   const matched = new Set<string>();
   for (const track of tracks) {
     if (!isJsonRecord(track) || !Array.isArray(track.clips)) continue;
@@ -271,6 +279,10 @@ export function computeSourceFingerprint(
   return `url:${videoUrl}`;
 }
 
+/** 听完了、能直接用的稿子。本机的旧稿一个词的时间都没有，那一版每句话的时间也不准：当没听过，重听一次。 */
+const isUsable = ({ status, vendorKey, segments }: TranscriptAsset) => (status === "complete" || status === "no_audio")
+  && !(vendorKey === LOCAL_SPEECH_VENDOR_KEY && segments.length > 0 && !segments.some((segment) => segment.words));
+
 const memoryTranscriptCache = new Map<string, TranscriptAsset>();
 
 export function clearMemoryTranscriptCache(): void {
@@ -308,7 +320,7 @@ export function readCachedTranscriptAsset(
     if (!key) continue;
     const memKey = `${projectDir}::${key}`;
     const mem = memoryTranscriptCache.get(memKey);
-    if (mem && mem.sourceFingerprint === expectedFingerprint && (mem.status === "complete" || mem.status === "no_audio")) {
+    if (mem && mem.sourceFingerprint === expectedFingerprint && isUsable(mem)) {
       return mem;
     }
     const filePath = transcriptCacheFilePath(projectDir, key);
@@ -317,7 +329,7 @@ export function readCachedTranscriptAsset(
       const parsed = JSON.parse(fs.readFileSync(filePath, "utf8")) as unknown;
       if (!isValidTranscriptAsset(parsed)) continue;
       if (parsed.sourceFingerprint !== expectedFingerprint) continue;
-      if (parsed.status !== "complete" && parsed.status !== "no_audio") continue;
+      if (!isUsable(parsed)) continue;
       memoryTranscriptCache.set(memKey, parsed);
       return parsed;
     } catch {

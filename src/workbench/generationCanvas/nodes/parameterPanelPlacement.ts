@@ -1,7 +1,25 @@
 import React from 'react'
 import { resolveAnchoredPopoverPlacement } from '../../../design/anchoredPopoverPlacement'
+import { shouldReduceMotion } from '../../../design/motion'
 import { useModalEscapeHandler } from '../../../design/modalInputLayer'
 import { workspaceInputSurfaceIsActive } from '../../shortcutSurface'
+
+export function revealInScrollParent(el: HTMLElement): void {
+  let scroller: HTMLElement | null = el.parentElement
+  while (scroller) {
+    const overflowY = getComputedStyle(scroller).overflowY
+    if ((overflowY === 'auto' || overflowY === 'scroll') && scroller.scrollHeight > scroller.clientHeight + 1) break
+    scroller = scroller.parentElement
+  }
+  if (!scroller) return
+  const box = el.getBoundingClientRect()
+  const view = scroller.getBoundingClientRect()
+  const viewTop = view.top + scroller.clientTop
+  const viewBottom = viewTop + scroller.clientHeight
+  if (box.bottom <= viewBottom + 0.5 && box.top >= viewTop - 0.5) return
+  const delta = box.height > scroller.clientHeight ? box.top - viewTop : box.bottom > viewBottom ? box.bottom - viewBottom : box.top - viewTop
+  scroller.scrollBy({ top: delta, behavior: shouldReduceMotion() ? 'auto' : 'smooth' })
+}
 
 export const PANEL_W = 320
 const PANEL_GAP = 6

@@ -13,6 +13,7 @@ import { laneSessionsRoot } from '../../electron/agentLane/laneSession.mjs';
 import { createDocumentLaneTools } from '../../electron/agentLane/laneDocumentTools.js';
 import type { LaneToolDescriptor } from '../../electron/agentLane/laneRuntimePort.js';
 import { createDocumentPort, createLaneFixture, FIXTURE_DESCRIBE } from './laneFixture.mjs';
+import { assertWindowsTree, prepareMainDirectory } from './laneAclFixture.mjs';
 
 const ONE_TURN = [
   { type: 'tool' as const, calls: [{ id: 'call-read', name: 'read_script', arguments: {} }] },
@@ -42,6 +43,11 @@ test('the transcript is owner-only on disk — it holds the user’s manuscript,
   await lane.close();
 
   const { root, slug, file } = await theSessionFile(fixture.projectDir);
+  if (process.platform === 'win32') {
+    await writeFile(join(slug, 'control.jsonl'), 'x', { flag: 'wx' });
+    assertWindowsTree(fixture.projectDir, [file, join(slug, 'control.jsonl')]);
+    return;
+  }
   assert.equal(await mode(file), LANE_FILE_MODE, 'the session jsonl is 0o600');
   assert.equal(await mode(slug), LANE_DIR_MODE, 'the slug directory is 0o700');
   assert.equal(await mode(root), LANE_DIR_MODE, 'the sessions root is 0o700');
@@ -57,18 +63,20 @@ test('atomic same-directory upgrade replaces a v4 session in place at 0o600 with
   t.after(() => { process.umask(previousUmask); });
 
   const fixture = await createLaneFixture(t, []);
-  const target = join(fixture.projectDir, 'published.jsonl');
+  const directory = await prepareMainDirectory(fixture.projectDir);
+  const target = join(directory, 'published.jsonl');
   await writeFile(
     target,
     `${JSON.stringify({ v: 4, kind: 'header', id: 'session-atomic', cwd: '/nomi-lane/main', createdAt: 1700000000000 })}\n`,
     { mode: 0o644 },
   );
+  const before = (await readdir(directory)).sort();
   const upgraded = await upgradeV4SessionFileIfNeeded(target, 'main');
   assert.equal(upgraded, true);
-  assert.equal(await mode(target), LANE_FILE_MODE);
+  if (process.platform === 'win32') assertWindowsTree(fixture.projectDir, [target]);
+  else assert.equal(await mode(target), LANE_FILE_MODE);
   assert.equal(JSON.parse((await readFile(target, 'utf8')).split('\n')[0]!).version, 3);
-  const siblings = (await readdir(fixture.projectDir)).filter((name) => name.includes('.v3-upgrade-'));
-  assert.deepEqual(siblings, []);
+  assert.deepEqual((await readdir(directory)).sort(), before, 'no sibling staging files remain');
 });
 
 test('every atomic publish stages its temp file as a sibling — no staging file remains after close', async (t) => {
@@ -121,7 +129,7 @@ test('G-02 · a tool failure throws, so pi records an errored result instead of 
     contractId: 'document.read',
     name: 'always_fails',
     description: 'A tool that always reports a failure, used to prove failures are not recorded as successes.',
-    promptSnippet: 'always report a failure.', nextAction: 'none', describe: FIXTURE_DESCRIBE,
+    nextAction: 'none', describe: FIXTURE_DESCRIBE,
     effect: 'read',
     execution: { timeoutMs: LANE_READ_TOOL_TIMEOUT_MS },
     schema: z.object({}).strict(),

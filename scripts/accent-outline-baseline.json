@@ -23,10 +23,6 @@
     "count": 1,
     "reason": "保留：清单里「下一步」的进度圈，是进度指示"
   },
-  "src/workbench/onboarding/OnboardingSpotlight.tsx": {
-    "count": 2,
-    "reason": "保留（协调拍板）：新手引导聚光框是有意的引导，用强调色框住被讲解的控件"
-  },
   "src/workbench/timeline/agent/TimelinePlanPreviewLayer.tsx": {
     "count": 2,
     "reason": "保留（协调拍板）：AI 计划预览的新增 / 修改色带是颜色编码信息，不是强调描边"

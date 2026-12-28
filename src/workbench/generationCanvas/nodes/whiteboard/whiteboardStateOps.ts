@@ -4,8 +4,8 @@ import { getCanvasObjectRenderBounds } from './whiteboardCanvasGeometry'
 import type { CanvasAsset, LayerItem } from './lib/canvas'
 import type { CanvasObjectTarget } from './WhiteboardLeaferCanvas'
 import type { CanvasStroke } from './whiteboardCanvasTypes'
-import type { WhiteboardState } from './whiteboardTypes'
-import { createWhiteboardId } from './whiteboardState'
+import type { WhiteboardInitialImage, WhiteboardState } from './whiteboardTypes'
+import { createDefaultWhiteboardState, createWhiteboardId, serializeWhiteboardState } from './whiteboardState'
 
 export const ASSET_DRAG_MIME = 'application/x-nomi-whiteboard-asset'
 
@@ -275,4 +275,22 @@ export function parseLibraryDragPayload(dataTransfer: DataTransfer): LibraryDrag
 
 export function clampCanvasPosition(value: number, itemSize: number, canvasSize: number): number {
   return Math.min(Math.max(0, canvasSize - itemSize), Math.max(0, value))
+}
+
+export function fileToDataUrl(file: File, errorMessage: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => (typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error(errorMessage)))
+    reader.onerror = () => reject(reader.error || new Error(errorMessage))
+    reader.readAsDataURL(file)
+  })
+}
+
+export function getInitialWhiteboardState(
+  initialState: WhiteboardState | undefined,
+  initialImage: WhiteboardInitialImage | undefined,
+): WhiteboardState {
+  return initialState
+    ? serializeWhiteboardState(initialState)
+    : createDefaultWhiteboardState(initialImage?.aspectRatio || '16:9')
 }

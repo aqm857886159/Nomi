@@ -21,14 +21,12 @@ import { logWarn } from "../logging/logger";
  */
 export function migrateCatalogForward(
   state: CatalogState,
-  defaultCatalog: () => CatalogState,
   writeCatalog: (state: CatalogState) => CatalogState,
 ): CatalogState {
   let s = state;
 
-  if (!s.version || (s.version as number) < 1) {
-    // Garbled state — fall back to defaults rather than risk corruption.
-    return defaultCatalog();
+  if (typeof s.version !== "number" || !Number.isInteger(s.version) || (s.version as number) < 1) {
+    throw new Error(`[catalog] refusing to migrate catalog with invalid version: ${String(s.version)}`);
   }
 
   if (s.version === 1) {

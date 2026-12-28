@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest'
 import {
   assignRole,
   clearRole,
-  currentRoleOf,
   fieldChoicesForNode,
   normalizeBinding,
   mediaBindingsFromAnalysis,
@@ -82,13 +81,6 @@ describe('工作流绑定的角色指派', () => {
     expect(after.firstFrameNodeId).toBeUndefined()
     expect(after.firstFrameInputKey).toBeUndefined()
     expect(after.promptNodeId).toBe('110')
-  })
-
-  it('currentRoleOf 认得出节点当前担着谁', () => {
-    const bound: WorkflowBinding = { promptNodeId: '110', outputNodeId: '300' }
-    expect(currentRoleOf(bound, '110')).toBe('prompt')
-    expect(currentRoleOf(bound, '300')).toBe('output')
-    expect(currentRoleOf(bound, '292')).toBeNull()
   })
 
   it('角色改绑写回 images[]，不会让旧的首尾字段与通用媒体并行生效', () => {

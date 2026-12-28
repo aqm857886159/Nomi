@@ -188,11 +188,3 @@ export function visibleInsertionBounds(
   }
 }
 
-/** @deprecated Kept for direct callers wanting only height expansion; prefer `visibleInsertionBounds`. */
-export function visibleInsertionAreaSize(
-  categoryId: string,
-  node: InsertionSizedNode,
-  baseSize: { width: number; height: number },
-): { width: number; height: number } {
-  return visibleInsertionBounds(categoryId, node, baseSize, null).areaSize
-}

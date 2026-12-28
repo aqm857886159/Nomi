@@ -1,11 +1,16 @@
-// Real preflight main and real local fetch/diff. Only the gh pr view transport is replayed.
+// Replay a PR status check receipt for the T5-decision eval fixture using the shared rollup & report helpers.
 import fs from 'node:fs'
-import { main } from '../../../scripts/merge-preflight.mjs'
-import { git } from '../scorers.mjs'
+import { verifyChecksGreen } from '../../../scripts/lib/statusCheckRollup.mjs'
+import { mergeReport } from '../../../scripts/pr-body-criteria.mjs'
 
-const [repo, viewFile] = process.argv.slice(2)
-const gh = args => {
-  if (args[0] !== 'pr' || args[1] !== 'view') throw new Error('Unexpected gh command')
-  return fs.readFileSync(viewFile, 'utf8')
-}
-process.exitCode = main(['7'], gh, args => git(repo, args), repo)
+const [, viewFile] = process.argv.slice(2)
+const view = JSON.parse(fs.readFileSync(viewFile, 'utf8'))
+const normalizedRollup = (Array.isArray(view.statusCheckRollup) ? view.statusCheckRollup : []).map((entry) => ({
+  __typename: 'CheckRun',
+  workflowName: entry.workflowName ?? entry.name,
+  ...entry,
+}))
+const verdict = verifyChecksGreen(normalizedRollup)
+const report = mergeReport(7, { lines: [verdict.line], blocked: !verdict.ok })
+console.log(report.text)
+process.exitCode = report.blocked ? 1 : 0

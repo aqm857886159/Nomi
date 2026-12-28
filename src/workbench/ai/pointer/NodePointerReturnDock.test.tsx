@@ -174,7 +174,7 @@ describe('NodePointerReturnDock · on the real canvas only while a pointer click
     mount()
     expect(buttonShown()).toBe(true)
     created = []
-    setAgentWindowNarrow(!useAgentFormViewStore.getState().windowNarrow)
+    setAgentWindowNarrow(!useAgentFormViewStore.getState().narrow.generation)
     renderer?.flushPassiveEffects()
     expect(dockHost()).toBeUndefined()
   })

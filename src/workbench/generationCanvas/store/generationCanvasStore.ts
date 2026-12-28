@@ -3,7 +3,7 @@ import { create } from 'zustand'
 import { immer } from 'zustand/middleware/immer'
 import { subscribeWithSelector } from 'zustand/middleware'
 import { removeNodes } from '../model/graphOps'
-import { bumpPersistRevision } from './canvasGuards'
+import { bumpPersistRevision, stripEphemeralNodeViewState, stripEphemeralTemplateViewState } from './canvasGuards'
 import { bindCanvasHistoryDocument, getHistoryFlags, pushUndoSnapshot } from '../events/canvasPatchHistory'
 import {
   buildSelectedClipboard,
@@ -31,8 +31,6 @@ import { forgetUnfitModeChoices } from './canvasModeChoiceForget'
 import { reconcileTimelineForDeletedNodes } from './canvasTimelineBridge'
 import { appendAdmittedEdges, reportSkippedEdges, type AppendedEdges } from './canvasEdgeWrite'
 import { assertProductionCanvasProjectIdentity, emitProductionCanvasSignal } from '../../production/productionCanvasSignals'
-
-export { clearHistory as __resetGenerationCanvasHistoryForTests } from '../events/canvasPatchHistory'
 
 /**
  * 复制类动作（拖动复制 / Cmd+D）借用剪贴板走 pasteNodes，这样复制与粘贴只有一条落地路径；
@@ -204,13 +202,21 @@ export const useGenerationCanvasStore = create<GenerationCanvasState>()(subscrib
     }
   },
   readDocumentSnapshot: () => {
-    // 持久化视图(S5-b-0 session 摘除):选区是会话态,不进项目文件(tldraw document/session 分离)
+    // 持久化视图(S5-b-0 session 摘除):选区与版本叠展态是会话态,不进项目文件(tldraw document/session 分离)
     const state = get()
+    const nodes = state.nodes.some((n) => n.resultStackOpen !== undefined || n.resultStackSide !== undefined)
+      ? state.nodes.map(stripEphemeralNodeViewState)
+      : state.nodes
+    const workflowTemplates = state.workflowTemplates.some((tpl) =>
+      tpl.nodes.some((entry) => entry.node.resultStackOpen !== undefined || entry.node.resultStackSide !== undefined),
+    )
+      ? state.workflowTemplates.map(stripEphemeralTemplateViewState)
+      : state.workflowTemplates
     return {
-      nodes: state.nodes,
+      nodes,
       edges: state.edges,
       groups: state.groups,
-      workflowTemplates: state.workflowTemplates,
+      workflowTemplates,
     }
   },
   ...createCanvasNodeActions(set, get, store),

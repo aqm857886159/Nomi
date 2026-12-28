@@ -49,7 +49,7 @@ beforeEach(async () => {
   generate.mockClear()
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }))
-  useWorkbenchStore.setState({ storyboardDesignsByDocumentId: { doc: [{ id: 'design', title: '', plan: { shots: [2, 3, 4].map((index) => ({ index, shotId: `shot-${index}` })) } } as unknown as StoryboardDesign] } })
+  useWorkbenchStore.setState({ storyboardDesignsByDocumentId: { doc: [{ id: 'design', title: '', plan: { title: '', anchors: [], shots: [2, 3, 4].map((index) => ({ index, shotId: `shot-${index}` })) } } as unknown as StoryboardDesign] } })
   host = document.body.appendChild(document.createElement('div'))
   root = createRoot(host)
 })

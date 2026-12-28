@@ -18,17 +18,12 @@ import {
   type SurfaceSuspension,
   SurfacePortError,
 } from "./canvasReadSurfaceRegistry";
-import {
-  type CapturedCanvasReadSnapshotPort,
-  type CapturedCanvasReadSnapshotRegistry,
-} from "./canvasReadCapturedSnapshotRegistry";
 import type { ProjectBinding } from '../shared/projectBinding';
 
 const SURFACE_SUSPEND_CHANNEL = "nomi:surface:suspend";
 const SURFACE_READ_PROJECT_FOR_OPENING_CHANNEL = "nomi:surface:readProjectForOpening";
 const SURFACE_COMMIT_CANVAS_READ_CHANNEL = "nomi:surface:commitCanvasRead";
 const SURFACE_RELEASE_CHANNEL = "nomi:surface:release";
-const SURFACE_CAPTURE_CANVAS_READ_SNAPSHOT_CHANNEL = "nomi:surface:captureCanvasReadSnapshot";
 
 type OwnerRecord = Readonly<{
   contents: WebContents;
@@ -46,12 +41,6 @@ export type CanvasReadSurfaceIpcCapture = Readonly<{
   openProjectSession(event: IpcMainInvokeEvent, binding: ProjectBinding): ProjectSurfaceSession;
   openBoundProjectSession(event: IpcMainInvokeEvent, binding: unknown): ProjectSurfaceSession;
   assertProjectSession(event: IpcMainInvokeEvent, session: ProjectSurfaceSession): void;
-  consumeCapturedCanvasReadSnapshot(
-    event: IpcMainInvokeEvent,
-    handle: unknown,
-    projectId: string,
-  ): CapturedCanvasReadSnapshotPort;
-  releaseCapturedCanvasReadSnapshot(captured: CapturedCanvasReadSnapshotPort): void;
 }>;
 
 function normalizedOrigin(url: string): string {
@@ -89,7 +78,6 @@ export function registerCanvasReadSurfaceIpc(
   input: Readonly<{
     registry: CanvasReadSurfaceRegistry;
     ownerAuthority: SurfaceOwnerAuthorityRuntime;
-    capturedSnapshots: CapturedCanvasReadSnapshotRegistry;
     /** 打开项目的读盘（projectOpenRead.readProjectForOpening）；只经 registry.readForOpening 调。 */
     readProjectForOpening(projectId: string): Promise<unknown>;
   }>,
@@ -181,7 +169,6 @@ export function registerCanvasReadSurfaceIpc(
     const invalidate = (): void => {
       if (cleaned) return;
       input.registry.invalidateOwner(evidence);
-      input.capturedSnapshots.invalidateOwner(evidence);
     };
     const cleanup = (): void => {
       if (cleaned) return;
@@ -287,29 +274,6 @@ export function registerCanvasReadSurfaceIpc(
     }
   });
 
-  ipcMain.handle(SURFACE_CAPTURE_CANVAS_READ_SNAPSHOT_CHANNEL, (event, request: unknown) => {
-    try {
-      try {
-        assertTrustedSender(event);
-      } catch {
-        throw new SurfacePortError("surface_owner_mismatch");
-      }
-      const owner = captureOwnerFromTrustedSender(event);
-      const binding = input.registry.resolveBindingWire(owner, field(request, "binding"));
-      const selection = input.registry.getCommittedProjectSelection();
-      if (!selection) throw new SurfacePortError("project_binding_stale");
-      const handle = input.capturedSnapshots.seal({
-        owner,
-        binding,
-        selection,
-        snapshot: field(request, "snapshot"),
-      });
-      return { ok: true, value: { handle } } as const;
-    } catch (error) {
-      return errorEnvelope(error);
-    }
-  });
-
   ipcMain.handle(SURFACE_RELEASE_CHANNEL, (event, request: unknown) => {
     try {
       try {
@@ -321,7 +285,6 @@ export function registerCanvasReadSurfaceIpc(
       const authority = field(request, "authority");
       const resolved: SurfaceSuspension | SurfacePortBinding = input.registry.resolveReleaseWire(owner, authority);
       input.registry.release(owner, { authority: resolved });
-      input.capturedSnapshots.revokePendingForOwner(owner);
       return { ok: true, value: { released: true } } as const;
     } catch (error) {
       return errorEnvelope(error);
@@ -338,13 +301,6 @@ export function registerCanvasReadSurfaceIpc(
     },
     assertProjectSession(event, session) {
       input.registry.assertProjectSessionOwner(session, captureOwner(event));
-    },
-    consumeCapturedCanvasReadSnapshot(event, handle, requestProjectId) {
-      const owner = captureOwner(event);
-      return input.capturedSnapshots.consume({ owner, handle, projectId: requestProjectId });
-    },
-    releaseCapturedCanvasReadSnapshot(captured) {
-      input.capturedSnapshots.release(captured);
     },
   });
 }

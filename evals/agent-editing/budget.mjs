@@ -75,11 +75,17 @@ export function normalizeUsage(protocol, usage) {
 }
 
 const geminiPartKeys = new Set(['text', 'thought', 'thoughtSignature', 'functionCall', 'functionResponse'])
+// Gemini 3+ attaches tool media under functionResponse.parts, outside the ordinary JSON response.
+const textOnlyToolResponse = reply => reply === undefined || (
+  reply && typeof reply === 'object' && !Array.isArray(reply) &&
+  (reply.parts === undefined || (Array.isArray(reply.parts) && reply.parts.length === 0))
+)
 const isAllowedGeminiContent = content =>
   content && typeof content === 'object' && !Array.isArray(content) &&
   Array.isArray(content.parts) && content.parts.every(part =>
     part && typeof part === 'object' && !Array.isArray(part) &&
     Object.keys(part).every(key => geminiPartKeys.has(key)) &&
+    textOnlyToolResponse(part.functionResponse) &&
     (part.text === undefined || typeof part.text === 'string'))
 
 // One caller sends product photos and asks for a whole film in one reply. It opts in on `model`; everyone else keeps text only and 4096.

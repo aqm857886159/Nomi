@@ -34,6 +34,7 @@ type ModelCatalogHealthIssueDto = {
  */
 export type ModelCatalogReadOnlyDto =
   | { reason: 'newer_on_disk'; diskVersion: number; appVersion: number }
+  | { reason: 'invalid_schema'; detail: string }
   | { reason: 'unreadable_file'; detail: string; quarantinedPath: string | null }
 
 export type ModelCatalogHealthDto = {
@@ -80,6 +81,10 @@ function requireDesktopRuntime(feature: string): DesktopBridge {
 
 export async function listWorkbenchModelCatalogVendors(): Promise<ModelCatalogVendorDto[]> {
   return await requireDesktopRuntime('model catalog').modelCatalog.listVendors() as ModelCatalogVendorDto[]
+}
+
+export async function getWorkbenchAgentModelSnapshot(revision?: number) {
+  return requireDesktopRuntime('model catalog').modelCatalog.listAgentModels(revision)
 }
 
 export async function getWorkbenchModelCatalogHealth(): Promise<ModelCatalogHealthDto> {

@@ -10,7 +10,8 @@ import { describe, expect, it } from "vitest";
 
 import { applyBuiltinSeeds } from "../catalog/seedBuiltins";
 import { agentModelEntriesFromCatalog } from "../catalog/agentModelEntriesFromCatalog";
-import { EVERY_VARIANT, resolveModelArchetype, resolveArchetypeVariant, rescopeArchetypeVariant, specializeArchetypeForVendor } from "../shared/modelArchetypes";
+import { EVERY_VARIANT, resolveModelArchetype, resolveArchetypeVariant, rescopeArchetypeVariant } from "../shared/modelArchetypes";
+import { specializeArchetypeForVendor } from "../shared/modelArchetypes/entry";
 import { getArchetypeById } from "../shared/modelArchetypes/builtInCatalog";
 import { createLaneModelRead } from "../agentLane/laneModelRead.mjs";
 import { modelSpecRow, type ModelSpecDetail } from "../shared/agentCapabilities/modelSpecProjection";

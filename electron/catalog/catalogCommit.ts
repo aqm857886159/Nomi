@@ -4,7 +4,6 @@ import { newapiImageEditProfileForModel, newapiTransportFor, type NewapiImageEdi
 import { consumedCanonicalKeys } from "./paramTranslate";
 import { builtinVendorKeyForHostname } from "./builtinVendorSeeds";
 import type { NativeWireProfile } from "./nativeWireProfiles";
-import { hardenedFetchText } from "../hardenedFetch";
 import type { BillingModelKind, HttpOperation, Model, ProfileKind, Vendor } from "./types";
 import { modelHasPublishedExecution } from "../shared/modelPublication";
 import {
@@ -16,9 +15,11 @@ import {
 } from "./stagedVendorIdentity";
 import {
   mutateCatalog,
+  normalizeProviderKind,
   readCatalog,
   type CatalogMutation,
 } from "./catalogStore";
+import type { VendorUpsertInput } from "./networkConfigStore";
 
 export type OnboardedModelCommit = {
   outcome: unknown;
@@ -30,7 +31,7 @@ export type OnboardedModelCommit = {
 type PreparedOnboardedModel = {
   vendorKey: string;
   userApiKey: string;
-  vendorPayload: Record<string, unknown>;
+  vendorPayload: VendorUpsertInput;
   supersededVendorKeys: string[];
   applyModel: (tx: CatalogMutation) => Model;
 };
@@ -238,14 +239,14 @@ function prepareOnboardedModel(
       : {}),
   };
 
-  const vendorPayload = {
+  const vendorPayload: VendorUpsertInput = {
     key: vendorKey,
     name: vendorName,
     baseUrlHint: vendorBaseUrl,
     authType,
-    authHeader: auth.headerName || null,
-    authQueryParam: auth.queryParam || null,
-    providerKind: draft.vendorProviderKind || "openai-compatible",
+    authHeader: typeof auth.headerName === "string" && auth.headerName ? auth.headerName : null,
+    authQueryParam: typeof auth.queryParam === "string" && auth.queryParam ? auth.queryParam : null,
+    providerKind: normalizeProviderKind(draft.vendorProviderKind),
     enabled: vendorHasPublishedModel,
     ...(draft.vendorMeta !== undefined || vendorKey !== sourceVendorKey
       ? { meta: {
@@ -343,7 +344,7 @@ function commitOnboardedModelsToCatalog(payload: { entries: OnboardedModelCommit
   const revisionId = newCandidateRevisionId("manual-onboarding");
   const prepared = entries.map((entry) => prepareOnboardedModel(entry, before, revisionId));
   const credentialByVendor = new Map<string, string>();
-  const vendorPayloadByKey = new Map<string, Record<string, unknown>>();
+  const vendorPayloadByKey = new Map<string, VendorUpsertInput>();
   for (const item of prepared) {
     const existing = credentialByVendor.get(item.vendorKey);
     if (existing !== undefined && existing !== item.userApiKey) {
@@ -510,30 +511,4 @@ export function draftShapeForKind(
   // 所以 3D 只登记身份、等有通道那天这些条目直接能用；接入向导会明着标它现在跑不了（D4 缺口明标）。
   if (kind === "model3d") return { targetKind: "model3d", modelFields: [] };
   return { targetKind: "text", modelFields: [] };
-}
-
-export async function fetchModelCatalogDocs(payload: unknown): Promise<unknown> {
-  const targetUrl = String((payload as JsonRecord)?.url || "").trim();
-  if (!/^https?:\/\//i.test(targetUrl)) throw new Error("http/https url is required");
-  // 正文回给 Agent（进模型上下文）：按地址判，本机 / 内网文档页拒；超时 + 限制大小。
-  const fetched = await hardenedFetchText(targetUrl, {
-    textEntersModelContext: true,
-    timeoutMs: 15_000,
-    maxBytes: 5 * 1024 * 1024, // 文档抓取 5MB 上限够用
-  });
-  const html = fetched.text;
-  const contentType = fetched.contentType;
-  const title = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]?.replace(/\s+/g, " ").trim() || null;
-  const text = html.replace(/<script[\s\S]*?<\/script>/gi, "").replace(/<style[\s\S]*?<\/style>/gi, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
-  const max = 120000;
-  return {
-    url: targetUrl,
-    finalUrl: fetched.finalUrl,
-    status: fetched.status,
-    contentType,
-    title,
-    text: text.slice(0, max),
-    truncated: text.length > max,
-    diagnostics: [],
-  };
 }

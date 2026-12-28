@@ -273,9 +273,21 @@
       ],
       "board": "PromptSlashMenu",
       "element": "slash.agent.groups"
+    },
+    {
+      "place": "分镜镜头行参考条（打开 @ 素材选择浮层）",
+      "files": [
+        "src/workbench/creation/storyboard/shotRow/ShotReferenceStrip.tsx"
+      ],
+      "board": "PromptSlashMenu",
+      "element": "slash.kernel.panel"
     }
   ],
   "appearsInExcluded": [
+    {
+      "file": "src/workbench/ai/v4/AgentPanelV4ModelPopover.tsx",
+      "reason": "模型选择浮窗只借用 isPromptCompositionKey，输入法选字时跳过推理档位和模型列表的键盘操作，不渲染 @ 或 / 建议浮层。"
+    },
     {
       "file": "src/workbench/creation/storyboard/shotRow/PromptSkeletonSegments.tsx",
       "reason": "分镜镜头行：S4 另出一张板（#2081 设计卡 §6），本板不画"

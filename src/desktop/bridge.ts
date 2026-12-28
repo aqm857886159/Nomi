@@ -4,17 +4,17 @@ import type { FilmSheetReply, FilmSheetRequest } from '../../electron/shared/age
 import type { DesktopMp4ExportResult } from '../../electron/shared/contracts/exportTypes'
 import type { UpdateEvent, UpdateReminderMemory, UpdateSnapshot } from '../../electron/shared/updateReminder'
 import type { WorkspaceFileListResult } from '../../electron/workspace/workspaceFileIndex'
-import type { WorkspaceSyncInspection } from '../../electron/shared/workspaceSyncContracts'
+import type { WorkspaceOpenInspection, WorkspaceSyncInspection } from '../../electron/shared/workspaceSyncContracts'
 import type { ProjectDeleteIntent } from '../../electron/shared/projectDeleteIntent'
 import type { DesktopMediaBridge, DesktopVideoDepthBridge } from './bridgeMedia'
 import type { DeleteAssetResultOutcome } from '../workbench/assets/deleteAssetResult'
 import type { ExportableManifest } from '../workbench/export/exportTypes'
 import type { DesktopConnectorBridge } from './bridgeConnector'
+import type { McpInstallRequest, McpRevokeRequest, McpTarget } from '../../electron/shared/mcpConnectionContract'
 import type { McpClientProfile, McpClientUsage, McpInfo, McpInstallResult, McpMigrationResult, McpMigrationState, McpUninstallResult, McpVerifyResult } from './mcpBridgeTypes'
 import type { DesktopSettingsBridge } from './settingsBridge'
 import type { DesktopOnboardingBridge } from './onboardingBridgeTypes'
 import type { DesktopProductionRunBridge } from './productionRunBridgeTypes'
-import type { ComfyCandidateTestPayload, ComfyCandidateTestResult } from './comfyCandidateContracts'
 import type { CanvasReadSurfaceBridge } from '../../electron/shared/surfacePortBinding'
 import type { CapabilityApplyOutcome } from '../../electron/shared/capabilityApplyReply'
 import type { CanvasAdmission } from '../../electron/shared/canvas/canvasResendDecide'
@@ -31,6 +31,7 @@ export type { DesktopAdapterModeResult, DesktopProviderAdapterRun } from './onbo
 export type { ScreenshotHotkeyStatus, DesktopAssetDto, DesktopAssetFoldersState } from './bridgeMedia'
 export type { DesktopDirectorBridge, DesktopDirectorMobileEvent, DesktopDirectorMobileStatus } from './directorBridgeTypes'
 import type { DesktopDirectorBridge } from './directorBridgeTypes'
+import type { TimelineVersionsBridge } from '../../electron/shared/contracts/timelineVersions'
 
 /** 代理三态：跟随系统探测 / 只对 Nomi 生效的自定义地址 / 强制直连。 */
 
@@ -200,24 +201,29 @@ export type DesktopBridge = DesktopMediaBridge &
       relativePaths: string[]
     }) => Promise<{ ok: boolean; deletedCount: number; failedCount: number }>
     revealProjectFolder: (payload: { projectId: string }) => Promise<{ ok: boolean }>
-    syncInspect?: (payload: string | { projectId: string; adopt?: boolean }) => Promise<WorkspaceSyncInspection>
+    syncInspect?: {
+      (payload: string | { projectId: string; adopt?: true }): Promise<WorkspaceSyncInspection>
+      (payload: string | { projectId: string; adopt?: boolean }): Promise<WorkspaceOpenInspection>
+    }
     /** 项目库卡片批量检查：一次一批、主进程限并发；查不了的项目值是 null。 */
     syncInspectMany?: (projectIds: string[]) => Promise<Record<string, WorkspaceSyncInspection | null>>
-    syncReveal?: (projectId: string) => Promise<{ ok: boolean }>
-    syncCopyConflict?: (payload: { projectId: string; source?: 'local' | 'remote' }) => Promise<{ path: string }>
+    syncOpenConflict?: (payload: { projectId: string; conflictId: string }) => Promise<{ id: string }>
   }
   /** 系统通知（任务中心：跑完且窗口失焦才发）。声音与系统通知偏好由主进程统一判定。 */
   notifications?: {
     show: (payload: { title: string; body?: string; event?: import("../../electron/shared/contracts/attentionSound").AttentionSoundEvent }) => Promise<{ ok: boolean; reason?: string }>
   }
   projects: {
+    onChanged?: (callback: () => void) => () => void
     /** 项目列表摘要：唯一读口，异步（没有同步版）。 */
     listAsync: () => Promise<unknown[]>
-    create: (record: unknown) => unknown
+    create: (record: unknown) => Promise<unknown>
     read: (projectId: string) => unknown | null
     readAsync?: (projectId: string) => Promise<unknown | null>
     /** 把被隔离那一项的原样内容原子写进项目自己的隔离区（`.nomi/quarantine/`）。写不成回失败包络（只带错误码和第几项），这次保存就不覆盖项目文件。 */
     quarantineWrite?: (projectId: string, items: unknown) => Promise<import("../../electron/shared/contracts/ipcResult").IpcResult<import("../../electron/shared/contracts/projectSaveFailure").QuarantineWriteOutcome, import("../../electron/shared/contracts/projectSaveFailure").QuarantineWriteFailure>>
+    /** 片子的每一版，存在项目自己的 `.nomi/timeline-versions/`。 */
+    timelineVersions?: TimelineVersionsBridge
     diagnose?: (projectId: string) => Promise<{ projectId: string; rootPath?: string; status: 'ok' | 'not-registered' | 'missing-folder' | 'missing-manifest' | 'corrupt-manifest' | 'id-mismatch'; recoverable: boolean; backupAvailable: boolean }>
     recover?: (projectId: string) => Promise<unknown>
     save: (projectId: string, record: unknown) => Promise<import("../../electron/shared/contracts/ipcResult").IpcResult<unknown, import("../../electron/shared/contracts/projectSaveFailure").ProjectSaveFailure>>
@@ -265,8 +271,6 @@ export type DesktopBridge = DesktopMediaBridge &
     canvasRelease?: (payload: CanvasReleasePayload) => Promise<void>
     canvasConsent?: (payload: { projectId: string; shots: Array<{ nodeId: string; runRecordId: string; vendor: string; approved: ApprovedRequest; production?: { runId: string; shotId: string } }> }) => Promise<{ runIds: string[] }>
     canvasWithdraw?: (payload: { projectId: string; runRecordIds: string[]; by: 'removed' | 'user_closed' | 'stopped' }) => Promise<void>
-    runComfyCandidateTest?: (payload: ComfyCandidateTestPayload) => Promise<ComfyCandidateTestResult>
-    cancelComfyCandidateTest?: (payload: { revisionId: string; modelKey: string; taskKind: string }) => Promise<{ ok: boolean }>
     runTextStream: (payload: unknown) => Promise<{ streamId: string }>
     cancelTextStream: (streamId: string) => Promise<unknown>
     prewarmTextModel?: () => Promise<{ ok: boolean }>
@@ -368,14 +372,14 @@ export type DesktopBridge = DesktopMediaBridge &
     setActiveProject: (projectId: string) => void
     /** 「接入 AI 编程助手」卡：读接入状态 + 各客户端配置片段（类型见 mcpBridgeTypes）。 */
     mcpInfo: () => McpInfo
-    /** 一键写入指定客户端配置的 nomi 条目（合并 + 备份）。默认 Claude Code。 */
-    installMcp: (client?: string) => McpInstallResult
-    /** 撤销接入指定客户端：删 nomi 条目。默认 Claude Code。 */
-    uninstallMcp: (client?: string) => McpUninstallResult
+    /** 一键写入指定客户端配置的 nomi 条目（合并 + 备份）。须有当前行的读取版本。 */
+    installMcp: (request: McpInstallRequest) => McpInstallResult
+    /** 撤销接入指定客户端：只删确认时看到的 nomi 条目。 */
+    uninstallMcp: (request: McpRevokeRequest) => McpUninstallResult
     /** 迁移提示：哪些宿主还写着旧连接方式（只读）；老 preload 无此口。 */
     mcpMigrationState?: () => Promise<McpMigrationState>
     /** 用户点「改过去」后：把名单里的宿主改成本机直连；每个宿主独立返回结果。 */
-    migrateMcpHosts?: (clients: string[]) => Promise<McpMigrationResult[]>
+    migrateMcpHosts?: (targets: McpTarget[]) => Promise<McpMigrationResult[]>
     listCustomMcpProfiles?: () => Promise<McpClientProfile[]>
     registerCustomMcpProfile?: (profile: unknown) => Promise<McpClientProfile | null>
     removeCustomMcpProfile?: (key: string) => Promise<boolean>

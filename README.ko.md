@@ -59,7 +59,7 @@
 ## 한눈에 보기
 
 - **소개:** 데스크톱용 프로급 AI 비디오 캔버스입니다. 스토리를 샷 단위로 나누고, 3D 카메라 워킹을 연출한 뒤, 샷마다 키프레임과 영상을 생성해 멀티트랙 타임라인에 배치하고 MP4로 내보냅니다.
-- **가격:** Nomi 자체는 무료입니다. Nomi 계정도, 구독료도 없습니다. 내 API 키(BYOK) 또는 종량제 계정(내장 APIMart 등)을 연결하고, 비용을 지불하기 *전*에 예상 비용을 미리 확인한 뒤(`spendConfirmGrant`) 선택한 모델 채널에만 결제하세요.
+- **가격:** Nomi 자체는 무료입니다. Nomi 계정도, 구독료도 없습니다. 내 API 키(BYOK) 또는 종량제 계정(내장 APIMart 등)을 연결하고, 비용을 지불하기 *전*에 예상 비용을 미리 확인한 뒤 선택한 모델 채널에만 결제하세요. 비용이 드는 작업은 매번 승인을 받으며, 승인한 내용이 그대로 전송됩니다.
 - **120개 이상의 모델 및 맞춤 라우팅:** Seedance 2.5, Kling 3.0 / 4.0, Veo 3.1, Wan 3.0, MiniMax H3 / H3 Max, MAGI-2, HappyWan, Nano Banana 3 & 2, GPT Image 2.6, Seedream 5.0 / 5.5, Suno V6을 포함한 125개 내장 모델을 지원합니다. 내장 APIMart, Kie.ai, Volcano Engine, ModelScope, RunningHub, 모든 OpenAI 호환 릴레이, 로컬 및 클라우드 ComfyUI 워크플로 가져오기로 연결할 수 있습니다.
 - **에이전트 & MCP:** 내장 캔버스 에이전트 오케스트레이션과 로컬 MCP 서버를 통해 Claude Code, Codex, Cursor, Claude Desktop, WorkBuddy가 배치별 승인 하에 안전하게 샷을 구성하고, 프로젝트를 점검하며, 워크플로를 실행할 수 있습니다.
 - **로컬 우선 및 투명한 진단:** Nomi 계정이 필요 없으며 프로젝트, 프롬프트, 암호화된 API 키는 로컬 디스크에 저장됩니다. 기본적인 익명 오류 및 상태 진단은 전송 전에 앱 내에서 먼저 안내되며(지역에 따라 기본 켜짐 또는 옵트인으로 시작), **Settings → General → Privacy & diagnostics**에서 언제든 끌 수 있습니다. API 키, 사용자 파일, 이미지, 동영상은 절대 수집하지 않습니다.
@@ -149,7 +149,7 @@ Gatekeeper를 전역으로 비활성화하지 마세요. 업데이트할 때는 
 
 <img src="docs/assets/readme/en/price.webp" alt="전송 버튼 옆 예상 비용 칩과 툴팁" width="100%" />
 
-- **지출 *전* 비용 미리보기 및 샘플 모드:** 전송 버튼 옆에 지원되는 APIMart 모델의 실행 전 예상 비용을 표시합니다(크레딧·위안화·달러 단위 전환 가능, 배치별 `spendConfirmGrant` 승인으로 몰래 결제되는 일 없음). **샘플 모드(Sample Mode)**(`Seedance 2.5` 샘플 모드 등)를 사용하면 먼저 저렴한 480p 초안으로 테스트한 뒤 원클릭으로 1080p HD로 업그레이드할 수 있습니다.
+- **지출 *전* 비용 미리보기 및 샘플 모드:** 전송 버튼 옆에 지원되는 APIMart 모델의 실행 전 예상 비용을 표시합니다(크레딧·위안화·달러 단위 전환 가능, 비용이 드는 작업은 매번 승인을 받으며, 승인한 내용이 그대로 전송됨). **샘플 모드(Sample Mode)**(`Seedance 2.5` 샘플 모드 등)를 사용하면 먼저 저렴한 480p 초안으로 테스트한 뒤 원클릭으로 1080p HD로 업그레이드할 수 있습니다.
 
 <img src="docs/assets/readme/en/agent.webp" alt="에이전트 권한 메뉴: Ask first 및 Auto-run" width="100%" />
 

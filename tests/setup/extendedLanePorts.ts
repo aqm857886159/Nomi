@@ -18,5 +18,6 @@ export function extendedLaneInputs(binding: ProjectBinding): LaneExtendedDesktop
     generation: () => undefined,
     receipts: { read: () => null },
     spendCard: { whenCardCloses: unexpected },
+    areaEdit: { ask: unexpected, withdraw: unexpected },
   }
 }

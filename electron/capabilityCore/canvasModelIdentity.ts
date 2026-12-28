@@ -12,14 +12,14 @@ const MODEL_KIND_FOR_NODE_KIND: Record<string, string> = {
   video: 'video', clip: 'video', audio: 'audio', model3d: 'model3d',
 }
 
-/** 判据要的那几列（= `ModelListingEntry` 的子集，故调用方直接把 `listAvailableModels()` 递进来）。 */
+/** 判据要的那几列。 */
 export type ModelIdentityRow = { vendor: string; modelKey: string; kind: string }
 
 /**
  * 外部调用方给的 `(vendor, modelKey)` 必须真的在目录里，且 kind 对得上节点。
  *
- * 判据读的就是调用方递进来的那一份清单——生产里是 `listAvailableModels()`，
- * 也就是全 App 唯一的「有哪些模型 / 能不能用」；本文件不另写一套查找，也不自己去读目录。
+ * 判据读的就是调用方递进来的那一份清单——生产里是 `canvasNodeAdmission` 这次调用取到的那一版目录；
+ * 本文件不另写一套查找，也不自己去读目录。
  * 拒绝时**不**把 100 多个模型抄进错误里（那会把回合上下文撑爆，也正是分级披露要治的事），
  * 只给最接近的那个 + 指向薄名单的那一句。
  */

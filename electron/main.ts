@@ -8,12 +8,11 @@ import type { Rectangle, WebContents } from "electron";
 import path from "node:path";
 import { setImmediate as yieldToMain } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
-import { createProject, createProjectAsync, deleteProject, diagnoseProject, drainWorkspacePersistenceWrites, listProjects, readProject, readProjectAsync, recoverProject, saveProject } from "./projects/repository";
+import { createProjectAsync, deleteProject, diagnoseProject, drainWorkspacePersistenceWrites, listProjects, readProject, readProjectAsync, recoverProject, saveProject } from "./projects/repository";
 import { registerProjectsIpc } from "./projects/projectsIpc";
 import { registerAssetsIpc } from "./assets/assetsIpc";
 import {
   clearModelCatalogVendorApiKey,
-  deleteModelCatalogMapping,
   deleteModelCatalogModel,
   deleteModelCatalogModels,
   deleteModelCatalogVendor,
@@ -25,15 +24,20 @@ import {
   listModelCatalogModels,
   listModelCatalogVendors,
 } from "./catalog/catalogStore";
+import { readLaneAgentModelSnapshot } from "./agentLane/laneDesktopAvailableModels";
 import { installCatalogBroadcaster } from "./catalog/catalogBroadcast";
 import { projectRendererCatalogModel } from "./catalog/catalogModelAvailability";
 import { projectRendererCatalogMapping } from "./catalog/catalogSnapshotProjection";
-import { importRendererCatalogPackage, upsertRendererCatalogMapping, upsertRendererCatalogModel, upsertRendererCatalogVendor } from "./catalog/rendererCatalogMutation";
+import { importRendererCatalogPackage, upsertRendererCatalogModel, upsertRendererCatalogVendor } from "./catalog/rendererCatalogMutation";
 import { registerAssetTransportIpc } from "./assetTransportIpc";
 import { retypeModelCatalogModel } from "./catalog/modelRetype";
 import { registerTaskIpcHandlers } from "./tasks/taskIpcHandlers";
 import { registerNotificationIpc } from "./notificationIpc";
-import { openWorkspaceFolder, selectWorkspaceFolder } from "./workspace/workspaceIpc";
+import { createWorkspacePicker, localRecoveryDestination, recoverLibraryAtStartup } from "./workspace/workspaceIpc";
+import { inspectWorkspaceRecovery, prepareWorkspaceRegistration } from "./workspace/workspaceRegistryRecovery";
+import { getWorkspaceRepositoryDeps } from "./runtimePaths";
+import { hasInFlightTasks } from "./tasks/taskCache";
+import { activeExportCount } from "./export/exportJobs";
 import { listWorkspaceFiles, resolveWorkspaceFilePath } from "./workspace/workspaceFileIndex";
 import { registerWorkspaceFileDeleteIpc } from "./workspace/workspaceFileDelete";
 import { registerWorkspaceSyncIpc } from "./workspace/workspaceSyncIpc";
@@ -60,13 +64,13 @@ import { registerCustomMcpProfileIpc, watchMcpProfiles } from "./capabilityCore/
 import { registerLocalProtocol } from "./protocol/localProtocol";
 import { installMainWindowInteractions } from "./mainWindowInteractions";
 import { DEFAULT_DEV_RENDERER_URL, getMainWindow, resolveExplicitRendererUrl } from "./appWindowRegistry";
-import { adoptMainWindow, installMainWindowOwner, mainWindowPhase, openMainWindow, rebuildMainWindow, revealMainWindow } from "./mainWindowPresence";
+import { adoptMainWindow, hasOpenDesktopWindows, installMainWindowOwner, mainWindowPhase, openMainWindow, rebuildMainWindow, revealMainWindow } from "./mainWindowPresence";
 import { assertTrustedFireAndForget, assertTrustedSender, assertTrustedSync, assertTrustedUiSender } from "./ipcSenderGuard";
 import { registerDirectorMobileIpc } from "./director/mobileBridgeIpc";
 import { registerScreenshotIpc } from "./screenshot/screenshotIpc";
 import { registerVideoIpc } from "./video/videoIpc";
 import { registerTikhubConnectorIpc } from "./connectors/tikhubConnectorIpc";
-import { desktopT, registerI18nIpc, setDesktopLocale } from "./i18n";
+import { registerI18nIpc, setDesktopLocale } from "./i18n";
 import { registerSettingsIpc } from "./settings/registerSettingsIpc";
 import { registerIntegrationHandoffIpc } from "./integrationCertification/handoffQueue";
 import { registerIntegrationSessionIpc } from "./integrationCertification/integrationSessionIpc";
@@ -92,7 +96,7 @@ import { registerRendererLogIpc } from "./logging/rendererLog";
 import { createProjectInteractionCapture } from "./assets/projectInteractionCapture";
 import { issueChildWindowProject } from "./assets/windowProjectCapture";
 import { installWindowNavigation } from "./windowNavigation";
-import { registerQuitDrain } from "./quitTeardown";
+import { isQuitRequested, registerQuitDrain } from "./quitTeardown";
 import { installMainQuitOwner } from "./quitOwnerMain";
 import { backgroundWindowOptions, disposeBackgroundLifecycle, installBackgroundLifecycle, installBackgroundWindowBehavior, isBackgroundLaunch, touchBackgroundActivity } from "./backgroundLaunch";
 // profile 重定向必须排在 installMainProcessLifecycle **之前**：崩溃处理与日志一装上就会写盘，
@@ -331,8 +335,13 @@ async function buildMainWindow(
   return mainWindow;
 }
 // 主窗口唯一主人：建窗、叫回、关窗决策、维护重建都在 mainWindowPresence；「有活在跑」只认 busyGate 那一份。
+// 深链和 second-instance 也能从 absent 建首窗，统一在这里等冷启裁决和 IPC。
+let allowFirstWindow: () => void;
+const beforeFirstWindow = new Promise<void>((resolve) => { allowFirstWindow = resolve; });
+const exclusiveDesktop = () => launchMode.kind === "interactive-desktop" && hasSingleInstanceLock
+  && !allowE2eMultiInstance && app.hasSingleInstanceLock() && !isQuitRequested();
 installMainWindowOwner({
-  build: () => buildMainWindow(),
+  build: async () => { await beforeFirstWindow; return buildMainWindow(); },
   onWindowReady: () => flushPendingProductionDeepLink(),
   isBusy: isProductionWorkBusy,
   isBackgroundLaunch,
@@ -372,7 +381,13 @@ function registerSyncIpc<TArgs extends unknown[], TResult>(
   });
 }
 function registerIpc(): void {
-  const selectedWorkspaceRoots = new Set<string>();
+  let hadProject = false;
+  canvasReadSurfaceRuntime.subscribeCommittedProject((project) => { if (project) hadProject = true; });
+  const picker = createWorkspacePicker({
+    dialog, createProject: createProjectAsync,
+    prepare: (root) => prepareWorkspaceRegistration(getWorkspaceRepositoryDeps(), root),
+    isSafe: () => !hadProject && exclusiveDesktop() && mainWindowPhase() === "open" && !isProductionWorkBusy(),
+  });
   // Static app-main Surface authority: registered before createWindow and
   // independent from the delayed/optional external capability core.
   const canvasReadExecutionRuntime = registerDesktopCanvasReadRuntime();
@@ -395,7 +410,7 @@ function registerIpc(): void {
   registerProjectsIpc({
     registerSyncIpc,
     listProjects,
-    createProject,
+    createProject: createProjectAsync,
     readProject,
     readProjectAsync,
     saveProject,
@@ -414,6 +429,7 @@ function registerIpc(): void {
   // 读目录的 IPC 是**纯读**：种子对账（写盘）只在启动期跑一次。挂在读上时，盘上版本比应用新就会
   // 让每次读都抛 → 设置页全空零报错（判据住 electron/catalogReadChannelsPureRead.test.ts）。
   ipcMain.handle("nomi:model-catalog:vendors:list", (event) => { assertTrustedSender(event); return listModelCatalogVendors(); }); // 目录读一律异步：sendSync 会卡住整个渲染进程
+  ipcMain.handle("nomi:model-catalog:agent-models:list", (event, revision) => { assertTrustedSender(event); return readLaneAgentModelSnapshot(revision); });
   ipcMain.handle("nomi:model-catalog:models:list", (event, params) => { assertTrustedSender(event); return listModelCatalogModels(params).map(projectRendererCatalogModel); });
   ipcMain.handle("nomi:model-catalog:mappings:list", (event, params) => { assertTrustedSender(event); return listModelCatalogMappings(params).map(projectRendererCatalogMapping); });
   ipcMain.handle("nomi:model-catalog:health", (event) => { assertTrustedSender(event); return getModelCatalogHealth(); });
@@ -427,8 +443,6 @@ function registerIpc(): void {
   registerSyncIpc("nomi:model-catalog:model:retype", retypeModelCatalogModel);
   registerSyncIpc("nomi:model-catalog:model:delete", deleteModelCatalogModel);
   registerSyncIpc("nomi:model-catalog:models:delete", deleteModelCatalogModels);
-  registerSyncIpc("nomi:model-catalog:mapping:upsert", upsertRendererCatalogMapping);
-  registerSyncIpc("nomi:model-catalog:mapping:delete", deleteModelCatalogMapping);
   registerSyncIpc("nomi:model-catalog:export", exportModelCatalogPackage);
   registerSyncIpc("nomi:model-catalog:import", importRendererCatalogPackage);
   // 域 IPC 各住各的模块（给 main.ts 800 行门腾空间；新通道加到对应模块，别回填这里）。comfy 那棵树重 → 惰性 require；素材通道薄 → 顶部静态 import。
@@ -441,11 +455,6 @@ function registerIpc(): void {
   // Skill / Playbook 域在自己的 IPC 模块；ZIP import 异步流式解析，不能阻塞 renderer。
   registerSkillIpc(registerSyncIpc);
 
-  ipcMain.handle("nomi:model-catalog:docs:fetch", async (event, payload) => {
-    assertTrustedSender(event);
-    const { fetchModelCatalogDocs } = await import("./catalog/catalogCommit");
-    return fetchModelCatalogDocs(payload);
-  });
   // 即梦会员（dreamina CLI）：设备码登录/账户检测/安装（异步，spawn 本地 CLI）。
   ipcMain.handle("nomi:dreamina:status", async (event) => {
     assertTrustedSender(event);
@@ -474,27 +483,11 @@ function registerIpc(): void {
   });
   ipcMain.handle("nomi:workspace:select-folder", async (event) => {
     assertTrustedSender(event);
-    const selection = await selectWorkspaceFolder({ showOpenDialog: (options) => dialog.showOpenDialog(options) });
-    if (!selection.canceled) selectedWorkspaceRoots.add(selection.rootPath);
-    return selection;
+    return picker.select(event.sender);
   });
   ipcMain.handle("nomi:workspace:open-folder", (event, payload) => {
     assertTrustedSender(event);
-    return openWorkspaceFolder(payload, {
-      createProject: createProjectAsync,
-      selectedRootPaths: selectedWorkspaceRoots,
-      confirmInitialize: async (rootPath) => {
-        const result = await dialog.showMessageBox({
-          type: "question",
-          buttons: [desktopT("common.cancel"), desktopT("common.initialize")],
-          defaultId: 1,
-          cancelId: 0,
-          message: desktopT("workspace.initializeTitle"),
-          detail: desktopT("workspace.initializeDetail", { path: rootPath }),
-        });
-        return result.response === 1;
-      },
-    });
+    return picker.open(event.sender, payload);
   });
   ipcMain.handle("nomi:workspace:list-files", async (event, payload) => {
     assertTrustedSender(event);
@@ -612,7 +605,15 @@ if (hasSingleInstanceLock)
       } catch (error) {
         logError("catalog", "builtin-model-seeds-failed", error);
       }
+      await recoverLibraryAtStartup({
+        dialog, inspect: () => inspectWorkspaceRecovery(getWorkspaceRepositoryDeps()),
+        // 退出用的 busyGate 本身要读位置表，坏表恒为忙。这里还未注册 IPC、Run 或外部 RPC。
+        isSafe: () => exclusiveDesktop() && !hasOpenDesktopWindows()
+          && !hasInFlightTasks() && activeExportCount() === 0,
+        isLocal: localRecoveryDestination,
+      });
       registerIpc(); void import('./telemetry/telemetryLifecycle').then(({ recordAppStarted }) => recordAppStarted());
+      allowFirstWindow();
       await openMainWindow();
       installBackgroundLifecycle({ hasInFlightWork: isProductionWorkBusy, quit: () => app.quit() });
       // 外部 capability RPC 不是首窗依赖，且它一旦 listen 就可能收到会解析凭据的 models/generation 请求。
@@ -625,11 +626,6 @@ if (hasSingleInstanceLock)
       flushPendingProductionDeepLink();
       setTimeout(
         () => {
-          // 存量中转模型升级会在真实探测前按需解密凭据；首窗完成后再让出一个后台时段调度，
-          // 避免 OS Keychain 阻塞初始窗口或调试握手。动态导入/维护失败均显式消化，不反向拖垮首窗。
-          void import("./catalog/relayNativeWireUpgrade")
-            .then((m) => m.scheduleRelayNativeWireUpgrade())
-            .catch(() => logWarn("catalog", "post-window-maintenance-unavailable"));
           void import("./productionRun/submissionIntent").then((m) => m.forgetSettledAppOrders())
             .catch((error) => logWarn("production-run", "settled-orders-not-swept", {}, error));
           // 全局截图热键：默认关，只有用户在设置里开过才会真注册（见 screenshot/screenshotHotkey.ts）。

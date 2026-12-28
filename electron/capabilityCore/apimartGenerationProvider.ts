@@ -38,6 +38,7 @@ import { profileAcceptanceIdentity } from "../tasks/responseParsing";
 import { randomUUID } from "node:crypto";
 import type { TaskRequest } from "../runtime";
 import "../catalog/apimartMinimaxH3";
+import "../catalog/apimartSeedAudioVoice";
 import { productionFixtureBaseOrigin } from "../shared/productionRunE2eFixtureGate";
 import {
   assertNoProjectionCredential,
@@ -56,8 +57,6 @@ import { spendReferenceKey } from "../shared/contracts/pendingSpendConfirm";
 import { ApimartGenerationProviderError as CatalogGenerationProviderError } from "./apimartGenerationErrors";
 import { catalogFingerprint, strictBaseUrl, preparedForSelection, findPrepared, type CatalogSelection, type PreparedRequest } from "./apimartGenerationIdentity";
 
-
-export { ApimartGenerationProviderError as CatalogGenerationProviderError } from "./apimartGenerationErrors";
 
 export type CatalogGenerationProviderOptions = {
   /**

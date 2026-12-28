@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { EXPORT_JOB_STATUSES, EXPORT_STAGES, isMp4ExportProfile } from "./exportTypes";
+import { EXPORT_STAGES, isMp4ExportProfile } from "./exportTypes";
+import { EXPORT_JOB_STATUSES } from "../shared/contracts/exportTypes";
 
 describe("export domain types", () => {
   it("enumerates export job statuses and active stages separately", () => {

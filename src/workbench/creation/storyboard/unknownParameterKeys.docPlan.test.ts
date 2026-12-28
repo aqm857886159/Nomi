@@ -8,7 +8,7 @@ import { agentStoryboardLane } from '../../../../tests/parity/agentStoryboardLan
 import type { updateShotsSchema } from '../../../../electron/shared/agentCapabilities/verbs/writeVerbs'
 import type { StoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
 import { buildAgentModelEntries } from '../../generationCanvas/agent/availableModels'
-import { buildModelEntryIndex, buildPlannedNodeMeta } from '../../generationCanvas/agent/plannedNodeMeta'
+import { buildModelEntryIndex, buildPlannedNodeMeta } from '../../../../electron/shared/canvas/plannedNodeMeta'
 import { withFixedCatalog } from '../../../../electron/capabilityCore/generationFixedCatalog.testkit'
 
 vi.mock('../../project/projectCanvasReadSurface', () => ({
@@ -91,6 +91,17 @@ describe('文稿方案 · 模型写的未知键', () => {
     expect(paramsOfShots(operationId)).toEqual(shots.map((_, i) => ({ aspect_ratio: i === 2 ? '9:16' : '16:9' })))
   })
 
+  it('回执照实说左边开没开着这一份：开着就是开着，他在写别的就不许说开着', async () => {
+    const request = lane()
+    const openedOf = (reply: { result?: Record<string, unknown> }) => (reply.result?.storyboardSaved ?? reply.result?.storyboardExtended ?? reply.result) as { opened?: boolean }
+    expect(openedOf(await request('r1')({ media: 'image', model, shots: [shot('开场')] })).opened).toBe(false)
+    const operationId = designs()[0].id
+    useWorkbenchStore.getState().openStoryboardDesign(operationId, 'doc')
+    useWorkbenchStore.getState().setWorkspaceMode('storyboard')
+    expect(openedOf(await request('r2')({ operationId, media: 'image', model, shots: [shot('第二镜')] })).opened).toBe(true)
+    expect(openedOf(await request('r3')({ operationId, items: [{ shotId: 'shot-2', prompt: '夜景' }] })).opened).toBe(true)
+  })
+
   it('文稿回执仅报第三镜实际保存的五秒，不拿最初的十秒当结果', async () => {
     const request = lane()
     const shots = Array.from({ length: 6 }, (_, i) => ({
@@ -142,13 +153,13 @@ describe('文稿方案 · 模型写的未知键', () => {
     })
   })
 
-  it('图片不收首帧，镜头不收参考卡的格子，改稿不覆盖原镜', async () => {
+  it('图片不收首帧，改稿不覆盖原镜', async () => {
     const request = lane()
     await request('r1')({ media: 'image', model, shots: [shot('开场')] })
     const operationId = designs()[0].id
     const before = planOf(operationId).shots[0]
-    const reply = await request('r2')({ operationId, items: [{ shotId: 'shot-1', firstFramePrompt: '风吹过', card: { carrier: 'visual' } }] })
-    expect(reply).toMatchObject({ ok: true, result: { clearedParameters: expect.arrayContaining(['keyframe', 'carrier']) } })
+    const reply = await request('r2')({ operationId, items: [{ shotId: 'shot-1', firstFramePrompt: '风吹过' }] })
+    expect(reply).toMatchObject({ ok: true, result: { clearedParameters: ['keyframe'] } })
     expect(planOf(operationId).shots[0]).toEqual(before)
   })
 
@@ -256,7 +267,6 @@ describe('助手填的每一格：要么存住，要么当场说没改', () => {
     modeId: { value: 'omni', shot: [], card: ['modeId'] },
     aspectRatio: { value: '16:9', shot: ['params'], card: ['params'] },
     options: { value: [{ name: 'resolution', value: '720p' }], shot: ['params'], card: ['params'] },
-    card: { value: { staticFeatures: '左眉有一颗痣' }, shot: [], card: ['staticFeatures'] },
     reset: { value: ['resolution'], shot: ['params'], card: ['params'] },
   }
   const cells = (Object.entries(EDITS) as [ItemField, (typeof EDITS)[ItemField]][])

@@ -222,11 +222,11 @@ try {
   await stage.waitFor({ state: 'visible', timeout: stationTimeout() })
 
   // 侧栏「素材库」
-  await openRailDrawer(win, 'assets', '侧栏「素材库」')
+  const drawer = await openRailDrawer(win, 'assets', '侧栏「素材库」')
   await win.waitForTimeout(1200)
   await snap(win, '01-all-assets')
 
-  const tile = (name) => win.locator(`[role="button"][aria-label="${name}"]`).first()
+  const tile = (name) => drawer.getByRole('button', { name, exact: true })
   const dropPoint = async (dx, dy) => {
     const box = await stage.boundingBox()
     return { x: Math.round(box.width * dx), y: Math.round(box.height * dy) }
@@ -289,7 +289,7 @@ try {
   check('④ 项目素材：拖到画布多一张卡', after4 === before4 + 1, `${before4} → ${after4}`)
   await snap(win, '07-project-tab-drag-to-canvas')
   const folder = win.locator('[role="button"]', { hasText: locale === 'en' ? 'Cast' : '角色' }).first()
-  await tile('a-street').dragTo(folder)
+  await tile('a-street.png').dragTo(folder)
   await win.waitForTimeout(1200)
   const folderText = (await folder.textContent()) ?? ''
   check('④ 项目素材：拖到文件夹归类', /1\s*$/.test(folderText.trim()), `folder=${folderText.trim()}`)
@@ -343,20 +343,25 @@ try {
     await snap(win, '10b-all-tab-after-delete-two')
 
     // ⑥ 删画布上那张卡的素材：画布结果摘掉（⌘Z 能撤），文件等撤销窗口过去才进回收站——这期间两个页签都不许把它列回来。
-    const CANVAS_CARD = '画布上的卡'
     const HERO = 'a-hero.png'
+    // 这是导入文件，项目与全部素材都保留文件名。另按原节点验实际摘掉的结果。
+    const heroNode = () => win.evaluate(id => {
+      const node = window.__nomiCanvasStore.getState().nodes.find(item => item.id === id)
+      return node ? { url: node.result?.url ?? null } : null
+    }, `${projectA.id}-node-1`)
     const heroProof = await proveProbe(tile(HERO), '删除前全部素材里有 a-hero.png')
     await win.locator('[role="tab"]', { hasText: PROJECT_TAB }).first().click()
-    const cardProof = await proveProbe(tile(CANVAS_CARD), '删除前项目素材里有画布上那张卡')
-    await tile(CANVAS_CARD).hover()
-    await clickTick(CANVAS_CARD)
+    const cardProof = await proveProbe(tile(HERO), '删除前项目素材里有画布上那张卡')
+    await expect.poll(heroNode).toEqual({ url: projectA.files[0].url })
+    await tile(HERO).hover()
+    await clickTick(HERO)
     await win.waitForTimeout(300)
     check('⑥ 只选中画布上那张卡', (await selectedCount()) === 1, `selected=${await selectedCount()}`)
     await deleteButton.click()
     await win.waitForTimeout(500)
     await confirmDelete()
-    await checkAbsent('⑥ 删画布上的卡：项目素材里没了', tile(CANVAS_CARD), cardProof, '确认删除后画布那张卡的素材不该还在')
-    await checkAbsent('⑥ 文件没有换成文件名回到项目素材', tile(HERO), heroProof, '删掉的素材不该以文件名 a-hero.png 回到项目素材')
+    await expect.poll(heroNode, '原卡保留，卡上的文件已摘掉').toEqual({ url: null })
+    await checkAbsent('⑥ 删画布上的卡：项目素材里没了', tile(HERO), cardProof, '项目素材不该重新列出 a-hero.png')
     await confirmDialogGone()
     await snap(win, '11-after-delete-canvas-card')
     await win.locator('[role="tab"]', { hasText: ALL_TAB }).first().click()

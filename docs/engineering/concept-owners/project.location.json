@@ -1,5 +1,5 @@
 {
-  "name": "项目在哪（项目 id → 项目文件夹：只登记用户这次打开 / 新建的目录，读路径不摘不建，同一 id 两个文件夹都在时不改绑）",
+  "name": "项目在哪（项目 id 到项目文件夹，读路径不摘不建，发现和找回保留原有离线位置）",
   "subject": "project.location",
   "lifecycle": "project-data",
   "authority_kind": "writer",
@@ -26,6 +26,30 @@
     {
       "path": "electron/workspace/workspaceRegistry.ts",
       "symbol": "removeWorkspaceReference"
+    },
+    {
+      "path": "electron/workspace/workspaceRegistry.ts",
+      "symbol": "backfillWorkspaceOrigins"
+    },
+    {
+      "path": "electron/workspace/workspaceRegistry.ts",
+      "symbol": "withRegistryLock"
+    },
+    {
+      "path": "electron/workspace/workspaceRegistry.ts",
+      "symbol": "withRegistryLockAsync"
+    },
+    {
+      "path": "electron/workspace/workspaceRegistry.ts",
+      "symbol": "inspectRegistryForRecovery"
+    },
+    {
+      "path": "electron/workspace/workspaceRegistry.ts",
+      "symbol": "writeRecentWorkspaces"
+    },
+    {
+      "path": "electron/workspace/workspaceRegistry.ts",
+      "symbol": "writeRecentWorkspacesAsync"
     }
   ],
   "forbidden_derivations": [
@@ -46,7 +70,12 @@
     }
   ],
   "parity_test": "electron/projects/projectLocation.matrix.test.ts",
-  "allowed_consumers": [],
+  "allowed_consumers": [
+    "electron/projects/repository.ts",
+    "electron/settings/projectLocationIpc.ts",
+    "electron/workspace/workspaceRegistryRecovery.ts",
+    "electron/workspace/workspaceRepository.ts"
+  ],
   "since": "2026-10-29",
-  "notes": "设计卡 docs/plan/2026-10-29-project-location-owner.md，合同 docs/fixes/2026-10-29-project-location-owner.root-cause.json，用户 2026-10-29 批准四条方向。写调用方只有：新建 / 打开（createWorkspaceProject 传用户所选或新建的目录）、保存 / 恢复（传登记里的同一路径）、启动对账（electron/projects/repository.ts 的 listProjects 传扫到的目录，第二刀挪进 app ready）。同一 id 已登记在另一个还在、还装着这个 id 的文件夹上：单条抛 WorkspaceFolderCopyError（electron/shared/contracts/projectLocation.ts），批量跳过并返回冲突。摘登记只剩用户的「从项目库移除」与删除（removeWorkspaceReference）；列表读面不摘（文件夹不在 ≠ 用户删了，卡片标 missing 一直留到用户自己处理）。读路径不可达这些写门由 check:read-path-writes 守（delivery.read-path-destruction-gate）。项目能不能放在某处的判据在 project.location-admission。还没收的：按 id 扫默认根（repository.ts 的 legacyProjectDirById，readProject / projectDirById 的兜底）与媒体解析的无锁「在哪」由第二刀收（删除清单第 4、5 条）。"
+  "notes": "沿用 docs/plan/2026-10-29-project-location-owner.md 和 docs/fixes/2026-10-29-project-location-owner.root-cause.json。补充 docs/fixes/2026-12-26-workspace-registry-recovery.root-cause.json。workspaceRegistry 统一校验旧数组、持锁替换并保留离线项。workspaceRepository 用实际目录绑定，保存和恢复沿用登记路径。projects/repository.listProjects 只批量加入未被其他位置占用的项目，登记成功后才记发现完成。设置切换与列表通过 backfillWorkspaceOrigins 补旧来源，移除和删除才摘登记。inspectRegistryForRecovery 返回的 publish 持有原件，只有 workspaceRegistryRecovery 在确认计划的 commit 中调用。main 经 workspaceIpc 编排冷启找回与健康库补选。两条路径都经位置表主人核对原件、身份、选择与锁，坏表先排他留存再发布。位置准入归 project.location-admission，主备身份归 project.identity-ensure，位置登记不能采纳内容。 重选已登记位置时，选择器只查现有绑定，异步检查后按原页面与目录再次确认，不经过新建。 旧址缺失时，扫描和手选都可能拒绝同号的真正改名。不能用原址找不到推定另一个副本有写权。"
 }

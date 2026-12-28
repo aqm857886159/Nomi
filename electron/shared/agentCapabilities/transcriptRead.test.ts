@@ -155,8 +155,8 @@ describe("transcript.read capability & MCP/Lane projection", () => {
           raw: {
             language: "en",
             segments: [
-              { start: 0, end: 2, text: "First hook sentence" },
-              { start: 2, end: 4, text: "Discount price offer" },
+              { start: 0, end: 2, text: "First hook sentence", words: [{ start: 0, end: 2, text: "First hook sentence" }] },
+              { start: 2, end: 4, text: "Discount price offer", words: [{ start: 2, end: 4, text: "Discount price offer" }] },
             ],
           },
         },

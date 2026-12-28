@@ -185,6 +185,7 @@ export async function saveSystemPromptSnapshot(
  * `{ overrides, custom }` 之前的旧调用（`reset({ story: '…' })`）仍能通过类型检查，
  * 却因为没有 `overrides` 键而静默变成「复位成空」——测试照跑，断言全绿，实际什么都没设进去。
  * 这里要求显式给出两个键中的至少一个字段名，写错的旧形状会当场编译报错而不是无声失效。
+ * @internal 只给测试用
  */
 export function resetSystemPromptOverridesForTest(
   next: { overrides?: SystemPromptOverrideMap; custom?: CustomSystemPrompt[] } = {},

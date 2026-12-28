@@ -91,7 +91,7 @@ describe('published generation error-kind matrix × all five failure surfaces', 
         if (index >= 3) expect(html).toContain('data-storyboard-failure-actions')
         if (index >= 3 && decision.primary === 'reconcile') expect(html).toContain(renderToStaticMarkup(<span>{narrateErrorActionLabel('reconcile', 'primary')}</span>).slice(6, -7))
         if (decision.secondary === 'release-regenerate') expect(html).toContain(renderToStaticMarkup(<span>{i18n.t('generationCommon.observability.action.releaseRegenerate.alt')}</span>).slice(6, -7))
-        const retry = index >= 3 ? 'data-storyboard-retry-state=' : decision.primary === 'retry' ? `aria-label="${i18n.t('generationCommon.observability.action.retry.main')}"` : `>${narrateErrorActionLabel('retry', 'secondary', decision.actionContext ? { context: decision.actionContext } : undefined)}<`
+        const retry = index >= 3 ? 'data-storyboard-retry-state=' : decision.primary === 'retry' ? `</svg>${i18n.t('generationCommon.observability.action.retry.main')}</button>` : `>${narrateErrorActionLabel('retry', 'secondary', decision.actionContext ? { context: decision.actionContext } : undefined)}<`
         expect(html.includes(retry), `surface ${index} retry`).toBe(offersPaidRerun(decision))
       }
     } finally { server.nodes = saved }

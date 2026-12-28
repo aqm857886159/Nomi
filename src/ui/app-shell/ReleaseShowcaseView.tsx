@@ -20,7 +20,9 @@ export function FullNotesLink({ href }: { href: string }): JSX.Element {
   )
 }
 
-export type ShowcaseNavigation = { openCanvas: () => void } | { chooseProject: () => void }
+export type ShowcaseNavigation = ({ openCanvas: () => void } | { chooseProject: () => void }) & {
+  leaveSettings?: () => void
+}
 
 function TryAction({ action, navigation, onClose, overlay }: {
   overlay?: boolean
@@ -41,6 +43,7 @@ function TryAction({ action, navigation, onClose, overlay }: {
   }
   const run = () => {
     onClose()
+    if (action.kind === 'open-canvas' || action.kind === 'open-docs') navigation.leaveSettings?.()
     switch (action.kind) {
       case 'open-settings': window.dispatchEvent(new CustomEvent('nomi-open-settings', { detail: { tab: action.target } })); break
       case 'open-docs': window.dispatchEvent(new CustomEvent('nomi-open-handbook')); break
@@ -61,6 +64,7 @@ function TryAction({ action, navigation, onClose, overlay }: {
 
 type Props = {
   opened?: boolean
+  withinPortal?: boolean
   showcase: ShowcaseContent
   title: string
   currentVersion?: string | null
@@ -72,7 +76,7 @@ type Props = {
 }
 
 /** One Mantine layer for both the release and its zoom view. Escape unwinds one step at a time. */
-export function ReleaseShowcaseView({ opened = true, showcase, title, currentVersion, actions, onClose, navigation, localMedia, testId }: Props): JSX.Element {
+export function ReleaseShowcaseView({ opened = true, withinPortal = false, showcase, title, currentVersion, actions, onClose, navigation, localMedia, testId }: Props): JSX.Element {
   const { t } = useTranslation()
   const locale = useUpdateLocale()
   const { hero, highlights, version } = showcase
@@ -137,7 +141,7 @@ export function ReleaseShowcaseView({ opened = true, showcase, title, currentVer
     ? t('updateReminder.showcase.range', { from: currentVersion, version })
     : t('updateReminder.showcase.version', { version })
   return (
-    <DesignModal opened={opened} centered withinPortal={false} closeOnClickOutside={false} innerScroll
+    <DesignModal opened={opened} centered withinPortal={withinPortal} closeOnClickOutside={!!navigation} innerScroll
       testId={testId} onKeyDown={navigate} onClose={close} size={zoom ? 1040 : 760}
       title={zoom ? zoom.alt[locale] : title} closeButtonProps={{ 'aria-label': t('common.close') }}
       classNames={{ header: 'border-b border-nomi-line-soft', title: 'block m-0 text-title font-semibold text-nomi-ink' }}

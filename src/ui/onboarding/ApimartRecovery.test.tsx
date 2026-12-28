@@ -9,6 +9,7 @@ import i18n from '../../i18n'
 import { ApimartConnectPage } from './ApimartConnectPage'
 import { ApimartConnectedHint } from './ApimartConnectedHint'
 import { APIMART_REGISTER_URL } from './apimartConnectRoute'
+import { presentConnectionStatus } from '../../../electron/shared/modelStatusPresentation'
 import { ModelAccountCard } from './ModelAccountCard'
 
 let root: Root
@@ -101,7 +102,7 @@ it('rechecks topup on empty Enter and debounces billing', async () => {
   await enter()
   expect(recheck).toHaveBeenCalledOnce()
   expect(save).toHaveBeenCalledOnce()
-  clickExternal(document.querySelector('[data-apimart-topup] button')!, '/billing')
+  clickExternal(document.querySelector('[data-apimart-topup] [data-decision-group] > :last-child button')!, '/billing')
 })
 
 it.each([
@@ -124,7 +125,7 @@ it.each(['amount', 'stale', 'error'])('keeps billing accessible for account stat
     accountCredits: null, reportedBalance: 0.75, accountStaleSince: state === 'stale' ? 123456 : null, unlimited: true,
   })
   await act(async () => root.render(<MantineProvider env="test">
-    <ModelAccountCard vendor="apimart" name="APIMart" onReplaceKey={vi.fn()} onAddress={vi.fn()}
+    <ModelAccountCard vendor="apimart" status={presentConnectionStatus({ signedInAccount: true, models: [] })} name="APIMart" onReplaceKey={vi.fn()} onAddress={vi.fn()}
       onManage={vi.fn()} onDisconnect={vi.fn()} onUsage={vi.fn()} readOnly={false} />
   </MantineProvider>))
   const row = document.querySelector('[data-model-account-balance-row]')!

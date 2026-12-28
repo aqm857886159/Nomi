@@ -19,10 +19,10 @@ import type { ModelParameterControl } from "../shared/videoCapabilities/types";
 import type { ExecutionContractCompileOptions, PlanCandidate } from "./executionContract";
 import type { ParameterField } from "./moduleManifest";
 
-/** 目录行里档案解析要用到的两样（`meta.archetypeId` 是非常规模型键钉档案的唯一凭据）。 */
-export type CatalogRowIdentity = { modelAlias?: string | null; meta?: unknown };
-/** 注入的「按 (providerId, modelId) 取目录行」缝——本模块不自己读目录（它是纯函数）。 */
-export type CatalogRowLookup = (providerId: string, modelId: string) => CatalogRowIdentity | undefined;
+/** 已存视频只记模型名时，画幅解析可以读到命中的商家，不写回卡片。 */
+export type CatalogRowIdentity = { modelAlias?: string | null; meta?: unknown; vendorKey?: string };
+/** 生成准入始终精确取行。只有画布补画幅能声明自己在读取旧视频选择。 */
+export type CatalogRowLookup = (providerId: string, modelId: string, source?: 'saved-video-aspect') => CatalogRowIdentity | undefined;
 let rowSource: (() => CatalogRowLookup | undefined) | undefined;
 /** 装配期注入（见 `modelSpecRead.installCatalogRowLookup`）。不注入 = 退回「没有目录行」，行为与注入前一致。 */
 export function setCatalogRowLookup(source: typeof rowSource): void { rowSource = source; }

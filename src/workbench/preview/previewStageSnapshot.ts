@@ -2,20 +2,12 @@ import type { TimelineState } from '../timeline/timelineTypes'
 import { resolveActiveClipsAtFrame, resolveActiveTextClipsAtFrame } from '../timeline/timelineMath'
 import { resolveTimelineTransitionsAtFrame } from '../timeline/timelineTransition'
 
-type StageSnapshot = { timeline: TimelineState } & (
-  | { playheadFrame: number; seekEpoch: number; playing: boolean }
-  | { timelinePlayheadFrame: number; timelinePlayheadSeekEpoch: number; timelinePlaying: boolean }
-)
+type StageSnapshot = { timeline: TimelineState; playheadFrame: number; seekEpoch: number; playing: boolean }
 
 const intervals = new WeakMap<TimelineState, { start: number; end: number; seekEpoch: number; key: string }>()
 
 // 播放头独立于不可变的 timeline。区间内只让时码、音量和转场属性跟帧。
-export function buildPreviewStageRenderKey(state: StageSnapshot): string {
-  const { timeline } = state
-  const store = 'timelinePlaying' in state
-  const frame = store ? state.timelinePlayheadFrame : state.playheadFrame
-  const seekEpoch = store ? state.timelinePlayheadSeekEpoch : state.seekEpoch
-  const playing = store ? state.timelinePlaying : state.playing
+export function buildPreviewStageRenderKey({ timeline, playheadFrame: frame, seekEpoch, playing }: StageSnapshot): string {
   if (!playing) return `paused|${seekEpoch}|${frame}`
 
   const cached = intervals.get(timeline)

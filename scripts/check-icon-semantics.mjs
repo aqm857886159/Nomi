@@ -241,6 +241,12 @@ export function loadRegisteredIcons(root = ROOT) {
   return registered
 }
 
+/** 构建认得的图标：src/vendor/tablerIcons.ts 转出去的那些。 */
+export function loadBundledIcons(root = ROOT) {
+  const text = fs.readFileSync(path.join(root, 'src', 'vendor', 'tablerIcons.ts'), 'utf8')
+  return new Set([...text.matchAll(/export \{ default as (Icon\w+) \}/g)].map((match) => match[1]))
+}
+
 /* ───────────────────────── 规则三：纯图标按钮必须带名字 ───────────────────────── */
 
 const NAME_ATTRS = new Set(['aria-label', 'ariaLabel', 'title', 'aria-labelledby'])
@@ -550,6 +556,16 @@ if (unregistered.length > 0) {
   ② 确实是新语义 → 在 docs/design/nomi-design-system.md §6「语义图标登记」表里加一行
      （语义 / 图标 / 用在哪），门岗读那张表放行。**别往基线的 dictionary 数组里加**——
      那一步是无声的，而 §6 那一行才是规则真正要的那次「词典里有没有现成的」思考。`)
+  process.exit(1)
+}
+
+// 构建只认 src/vendor/tablerIcons.ts 里转出去的图标；类型检查和单测看的是原包，漏加了它们不红，要等构建才知道。
+const bundled = loadBundledIcons()
+const unbundled = icons.filter((icon) => !bundled.has(icon))
+if (unbundled.length > 0) {
+  console.error(`❌ check:icon-semantics —— ${unbundled.length} 个图标没加进 src/vendor/tablerIcons.ts，构建会红：\n`)
+  for (const icon of unbundled) console.error(`  ✗ ${icon}（${[...dictionary.get(icon)].sort()[0]}）`)
+  console.error('\n修法：在 src/vendor/tablerIcons.ts 里照旁边的写法加一行。')
   process.exit(1)
 }
 

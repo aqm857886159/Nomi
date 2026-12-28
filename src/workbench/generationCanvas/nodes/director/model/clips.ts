@@ -2,7 +2,7 @@
  * [INPUT]: 依赖 ./directorTypes 的 TrajectoryClip / Waypoint / Vec3、./timeGrid 的 quantizeToFrame / secondsToFrame / FRAME_EPSILON / FRAME_SECONDS / sameFrameTime
  * [OUTPUT]: 对外提供 clipsOverlap、findFreeStart、clipBounds、lastClipEndedBefore、firstClipStartingAfter、extendClipTo、
  *           waypointBelongsToClip、waypointsOfClip、upsertWaypointAt、patchWaypoint、createTrajectoryClip、
- *           trimClipToPlayhead、splitClipAt、duplicateClipAfter
+ *           trimClipToPlayhead、splitClipAt
  * [POS]: director/model 的片段几何：放置（找空位）、重叠检测、裁剪/分割、路标与片段的归属；纯函数，时间轴 UI 与
  *        store action 都调这里而不各自算重叠。
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -170,16 +170,6 @@ export function splitClipAt<T extends ClipLike & { startFrame: number; endFrame:
   clip.endTime = time
   clip.endFrame = secondsToFrame(time)
   return right
-}
-
-// 「紧贴最后连续复制」：把片段复制到轨道上最后一段之后
-export function duplicateClipAfter<T extends ClipLike & { startFrame: number; endFrame: number }>(clip: T, siblings: ClipLike[], newId: string, maxEnd: number): T | null {
-  const duration = clip.endTime - clip.startTime
-  const tail = siblings.reduce((max, item) => Math.max(max, item.endTime), 0)
-  const start = findFreeStart(siblings, tail, duration, maxEnd)
-  if (start === null) return null
-  const end = quantizeToFrame(start + duration)
-  return { ...clip, id: newId, startTime: quantizeToFrame(start), endTime: end, startFrame: secondsToFrame(start), endFrame: secondsToFrame(end) }
 }
 
 // 相邻路标的最小时间间隔（帧）——拖路标时的夹紧

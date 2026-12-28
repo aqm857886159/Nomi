@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   getLibraryUsage,
   getLibraryUsageVersion,
+  libraryUsageSnapshot,
   markLibraryUsed,
   matchesLibraryQuery,
   normalizeLibraryQuery,
@@ -17,6 +18,23 @@ describe('library discovery helpers', () => {
     const item = { title: 'Sunset', description: 'Warm backlight', tags: ['cinematic', 'portrait'] }
     expect(matchesLibraryQuery(item, 'sunset portrait')).toBe(true)
     expect(matchesLibraryQuery(item, 'sunset landscape')).toBe(false)
+  })
+
+  it('keeps the open editing grid stable and reorders it on the next visit', () => {
+    const storage = new Map<string, string>()
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+    })
+    try {
+      markLibraryUsed('asset', 'b', 10)
+      const opened = libraryUsageSnapshot('asset')
+      markLibraryUsed('asset', 'c', 20)
+      expect(sortByLibraryUsage(['a', 'b', 'c'], 'asset', x => x, undefined, opened)).toEqual(['b', 'a', 'c'])
+      expect(sortByLibraryUsage(['a', 'b', 'c'], 'asset', x => x)).toEqual(['c', 'b', 'a'])
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('remembers last use and sorts ties deterministically', () => {

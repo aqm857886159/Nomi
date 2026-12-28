@@ -19,6 +19,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { launchNomiApp, repoRoot } from '../tests/ux/_launchApp.mjs'
 import { screenshotSettled } from '../tests/ux/_assert.mjs'
+import { newProjectEntry } from '../tests/ux/_shell.mjs'
 
 const BASE_URL = process.env.COMFY_BASE_URL || 'http://127.0.0.1:8188'
 const EVID = path.join(repoRoot, 'docs/plan/2026-09-11-comfyui-cert-evidence')
@@ -226,7 +227,7 @@ try {
   let entered = false
   for (let attempt = 0; attempt < 5 && !entered; attempt += 1) {
     try {
-      await win.getByRole('button', { name: /新建空白项目/ }).first().click({ timeout: 4000 })
+      await newProjectEntry(win).click({ timeout: 4000 })
       entered = true
     } catch {
       await win.keyboard.press('Escape')

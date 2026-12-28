@@ -13,8 +13,8 @@
  */
 import React from 'react'
 import { selectTaskMapping, type Mapping } from '../../../../../electron/catalog/types'
-import { loadChannelMappings, peekChannelMappings, subscribeCatalogCache } from '../../../../config/modelCatalogCache'
-import { wireReferencedParamKeys } from './archetypeMeta'
+import { loadChannelMappings, peekChannelMappings, subscribeCatalogStore } from '../../../../config/modelCatalogCache'
+import { mappedImageOptionFilter, wireReferencedParamKeys } from './archetypeMeta'
 import type { ModeChannelBody } from './channelModeReach'
 
 /** 按供应商取渠道 mapping 列表；undefined = 查不到（无 bridge / 老 preload / 还没载 / 读失败）。 */
@@ -55,7 +55,7 @@ export function mappingsEvidenceLoaded(reader: VendorMappingsReader): boolean {
  * 载好后订阅通知重渲。读取器按全表身份记住：同一份全表 = 同一个读取器引用，下游 memo 不会白算。
  */
 export function useVendorMappingsReader(): VendorMappingsReader {
-  const snapshot = React.useSyncExternalStore(subscribeCatalogCache, peekChannelMappings, peekChannelMappings)
+  const snapshot = React.useSyncExternalStore(subscribeCatalogStore, peekChannelMappings, peekChannelMappings)
   React.useEffect(() => {
     if (!snapshot.loaded) void loadChannelMappings()
   }, [snapshot.loaded])
@@ -95,7 +95,8 @@ export function readModeChannelBody(
     if (!mapping) return null
     // wireParamKeys 在这里算而不是留给调用方：只有这儿拿得到**整条 create op**。渲染层若只收到 body，
     // 进程型渠道（即梦走 create.process.args，根本没有 body）会被误判成「什么参数都发不出」。
-    return { body: mapping.create?.body ?? null, wireParamKeys: wireReferencedParamKeys(mapping.create) }
+    const allowOption = mappedImageOptionFilter(mapping.create?.paramMap, taskKind)
+    return { body: mapping.create?.body ?? null, wireParamKeys: wireReferencedParamKeys(mapping.create), ...(allowOption && { allowOption }) }
   } catch {
     return undefined
   }

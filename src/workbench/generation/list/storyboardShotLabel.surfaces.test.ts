@@ -4,12 +4,12 @@ import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import i18n from '../../../i18n'
+import { createEmptyStoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
 import type { GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
 import type { StoryboardDesign } from '../../workbenchTypes'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { projectCanvasRead } from '../../../../electron/shared/agentCapabilities/canvasRead'
 import { formatCanvasForAgent } from '../../../../electron/shared/agentCapabilities/canvasReadCompact'
-import { storyboardLabelSourceFromDesigns } from '../../../../electron/shared/canvas/storyboardShotLabel'
 import { deriveGenerationList, shotLabel } from './generationListModel'
 import { NodeInlineImageTitle } from '../../generationCanvas/nodes/NodeImagePreviewActions'
 import { NodeShotLabel } from './CanvasListLinks'
@@ -17,7 +17,7 @@ import { selectShotIdentity } from '../../generationCanvas/hooks/useNodeRelation
 import { selectFrameOwner } from './useDisplayShotLabel'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import { ShotGrid } from '../../preview/PreviewSourcePanel'
-import { resolveDisplayShotLabel, timelineClipName } from './storyboardLabels'
+import { resolveDisplayShotLabel, storyboardLabelSource, timelineClipName } from './storyboardLabels'
 import { fullClipName } from '../../timeline/timelineClipFace'
 
 // i18n 实例自己 import react-i18next：mock 工厂里不能再 import 它（循环等待会挂死 worker），改成调用时再取。
@@ -78,7 +78,7 @@ describe('one storyboard shot, one label everywhere (two storyboards in the proj
   })
 
   it('Agent: canvas.read carries the storyboard label and hides shotIndex for storyboard shots', () => {
-    const read = projectCanvasRead({ nodes: [shot], edges: [], selectedNodeIds: [], groups: [], storyboards: storyboardLabelSourceFromDesigns(designs) })
+    const read = projectCanvasRead({ nodes: [shot], edges: [], selectedNodeIds: [], groups: [], storyboards: storyboardLabelSource(designs) })
     const node = read.nodes[0] as typeof read.nodes[0] & { shotLabel?: string }
     expect(node.shotLabel).toBe('雨夜 · 镜 03')
     expect(node).not.toHaveProperty('shotIndex')
@@ -88,20 +88,43 @@ describe('one storyboard shot, one label everywhere (two storyboards in the proj
   })
 
   it('timeline: the clip of that node is named 「雨夜 · 镜 03」', () => {
-    const name = fullClipName(timelineClipName({ label: '镜头 3', sourceNodeId: shot.id }, shot, storyboardLabelSourceFromDesigns(designs), (key, options) => (key === 'generationList.shotScoped' ? `${options?.storyboard} · 镜 ${options?.index}` : `镜 ${options?.index}`)))
+    const name = fullClipName(timelineClipName({ label: '镜头 3', sourceNodeId: shot.id }, shot, storyboardLabelSource(designs), (key, options) => (key === 'generationList.shotScoped' ? `${options?.storyboard} · 镜 ${options?.index}` : `镜 ${options?.index}`)))
     expect(name).toBe('雨夜 · 镜 03')
   })
 
   it('a project with ONE storyboard drops the storyboard name: 「镜 03」', () => {
     const one = { doc: [design('rain', '雨夜', 3)] }
-    const read = projectCanvasRead({ nodes: [shot], edges: [], selectedNodeIds: [], groups: [], storyboards: storyboardLabelSourceFromDesigns(one) })
+    const read = projectCanvasRead({ nodes: [shot], edges: [], selectedNodeIds: [], groups: [], storyboards: storyboardLabelSource(one) })
     expect((read.nodes[0] as { shotLabel?: string }).shotLabel).toBe('镜 03')
+  })
+})
+
+describe('the untouched starter of a blank project is not another storyboard', () => {
+  const t = (key: string, options?: Record<string, unknown>) => (key === 'generationList.shotScoped' ? `${options?.storyboard} · 镜 ${options?.index}` : `镜 ${options?.index}`)
+  const starter: StoryboardDesign = { ...design('starter', '', 0), plan: createEmptyStoryboardPlan() }
+  const started = { doc: [starter, design('rain', '雨夜', 3)] }
+  const source = storyboardLabelSource(started)
+
+  it('list, Agent and timeline all say 「镜 03」, without the storyboard name', () => {
+    const model = deriveGenerationList({ nodes: [shot], edges: [], groups: [], designsByDocumentId: started, imageModelOptions: [], videoModelOptions: [] })
+    const card = model.sections.flatMap((section) => section.cards).find((candidate) => candidate.nodeId === shot.id)!
+    const read = projectCanvasRead({ nodes: [shot], edges: [], selectedNodeIds: [], groups: [], storyboards: source })
+    expect([
+      shotLabel(t, card),
+      (read.nodes[0] as { shotLabel?: string }).shotLabel,
+      fullClipName(timelineClipName({ label: '镜头 3', sourceNodeId: shot.id }, shot, source, t)),
+    ]).toEqual(['镜 03', '镜 03', '镜 03'])
+  })
+
+  it('a shot already placed from the starter keeps its own number', () => {
+    const shotId = source[0]!.shots[1]!.shotId
+    expect(resolveDisplayShotLabel({ ...shot, meta: { storyboardDesignId: 'starter', shotId } }, source)?.number).toBe(2)
   })
 })
 
 describe('direct display numbers never grant storyboard membership or repair a broken binding', () => {
   const t = (key: string, options?: Record<string, unknown>) => (key === 'generationList.shotScoped' ? `${options?.storyboard} · 镜 ${options?.index}` : `镜 ${options?.index}`)
-  const source = storyboardLabelSourceFromDesigns(designs)
+  const source = storyboardLabelSource(designs)
   const base = { id: 'plain', kind: 'image', title: '雨棚草图', prompt: 'p', position: { x: 0, y: 0 }, status: 'success', categoryId: 'shots', shotIndex: 7, result: { id: 'r', type: 'image', url: 'https://example.test/a.png', createdAt: 1 } }
   const direct = { ...base } as GenerationCanvasNode
   const broken: Array<[string, GenerationCanvasNode]> = [
@@ -154,10 +177,10 @@ describe('direct display numbers never grant storyboard membership or repair a b
     try {
       workbench.storyboardDesignsByDocumentId = designs
       expect(grid(direct)).toContain('镜 07 · 雨棚草图')
-      expect(grid(direct)).toContain('>7</span>')
+      expect(grid(direct)).toContain('>07</b>')
       expect(grid({ ...direct, meta: shot.meta })).toContain('雨夜 · 镜 03')
-      for (const [, node] of broken) expect(grid(node)).not.toMatch(/镜 0[37]|>[37]<\/span>/)
-      expect(grid({ ...direct, meta: { referenceSheet: true } })).not.toContain('>7</span>')
+      for (const [, node] of broken) expect(grid(node)).not.toMatch(/镜 0[37]|>0[37]<\/b>/)
+      expect(grid({ ...direct, meta: { referenceSheet: true } })).not.toContain('>07</b>')
     } finally {
       canvas.nodes = saved.nodes
       workbench.storyboardDesignsByDocumentId = saved.designs

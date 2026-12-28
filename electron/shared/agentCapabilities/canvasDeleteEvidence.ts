@@ -1,6 +1,7 @@
 import type { PreconditionSet, TargetRef } from "../capabilityTargeting";
 import type { CanvasDeleteInput } from "./canvasDelete";
 import {
+  CanvasAmbiguousReferenceError,
   canvasWriteBatchRawEvidenceSchema,
   canvasWriteEvidenceHash,
   CanvasWriteEvidenceError,
@@ -10,6 +11,7 @@ import {
 export type CanvasDeleteAdmission = Readonly<{
   target: Extract<TargetRef, { kind: "canvas" }>;
   preconditions: PreconditionSet;
+  canonicalInput?: CanvasDeleteInput;
 }>;
 
 function stale(): never {
@@ -39,6 +41,9 @@ export function buildCanvasDeleteAdmission(value: unknown, input: CanvasDeleteIn
   const parsed = canvasWriteBatchRawEvidenceSchema.safeParse(value);
   if (!parsed.success) throw new CanvasWriteEvidenceError("capability_input_invalid");
   const evidence = parsed.data;
+  if (evidence.ambiguousReferences && evidence.ambiguousReferences.length > 0) {
+    throw new CanvasAmbiguousReferenceError(evidence.ambiguousReferences);
+  }
   assertUnique(evidence.nodes.map((node) => node.id));
   assertUnique(evidence.edges.map((edge) => edge.id));
   assertUnique(evidence.groups.map((group) => group.id));
@@ -132,7 +137,11 @@ export function buildCanvasDeleteAdmission(value: unknown, input: CanvasDeleteIn
         }
       : {}),
   });
-  return Object.freeze({ target, preconditions });
+  const canonicalInput: CanvasDeleteInput = Object.freeze({
+    ...input,
+    nodeIds: Object.freeze(nodes.map((node) => node.id)) as unknown as string[],
+  });
+  return Object.freeze({ target, preconditions, canonicalInput });
 }
 
 export function assertCanvasDeleteAdmissionMatches(

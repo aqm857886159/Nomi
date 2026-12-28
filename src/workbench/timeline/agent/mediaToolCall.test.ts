@@ -1,12 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
-import { MODEL_TOOL_READ_TIMEOUT_MS_VALUE } from '../../../../electron/shared/agentCapabilities/verbDeclaration'
+import { assetReadResultSchema } from '../../../../electron/shared/agentCapabilities/assetRead'
+import { TIMELINE_TOOLS } from '../../../../electron/shared/timeline/timelineTools'
 import type { DesktopAssetDto } from '../../../desktop/bridge'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import { createProjectSessionTestHarness } from '../../project/projectSessionTestHarness'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { loadTimeline } from '../kernel/timelineSavedForm'
 import { useSavedLinks } from '../timelinePlaybackUrl'
-import { applyMediaToolCall, resolveCanvasAssetIdsOp, WAVEFORM_READ_TIMEOUT_MS, type MediaToolRuntime } from './mediaToolCall'
+import { applyMediaToolCall, resolveCanvasAssetIdsOp, type MediaToolRuntime } from './mediaToolCall'
 
 const videoAsset: DesktopAssetDto = {
   id: 'stable-video-id',
@@ -56,14 +57,7 @@ function runtime(): MediaToolRuntime {
     inspectAsset: vi.fn(async (asset) => asset.id === videoAsset.id
       ? { durationSeconds: 4, width: 1920, height: 1080, fps: 30, hasAudio: true }
       : { durationSeconds: 2, sampleRate: 48_000, channels: 2 }),
-    readWaveform: vi.fn(async (_asset, range) => ({
-      durationSeconds: 2,
-      sampleRate: 48_000,
-      channels: 2,
-      startSeconds: range.startSeconds,
-      endSeconds: range.endSeconds ?? 2,
-      buckets: [{ startSeconds: 0, endSeconds: 1, peak: 0.8, rms: 0.25 }],
-    })),
+    readSound: vi.fn(async () => ({ spans: [{ start: 0.14, end: 1.2 }, { start: 1.94, end: 4.02 }], ignoredPause: 0.3 })),
     readTimeline: () => timeline,
   }
 }
@@ -138,18 +132,38 @@ describe('project-scoped media Agent tools', () => {
     }
   })
 
-  it('returns bounded real waveform values through the decoder runtime', async () => {
-    const deps = runtime()
-    const result = await applyMediaToolCall('read_waveform', {
-      projectId: 'project-1', assetId: 'stable-audio-id', startSeconds: 0, endSeconds: 1, buckets: 32,
-    }, deps)
+  // 剪九镜那次：每条素材回一百格起伏，九条 7.8 万字，要的只是哪几段有声。
+  it('says which source frames have sound, short enough to read for every shot and ready for add_clips', async () => {
+    const result = assetReadResultSchema.parse(await applyMediaToolCall('inspect_media', { projectId: 'project-1', assetId: 'stable-video-id' }, runtime()))
     expect(result).toMatchObject({
-      assetId: 'stable-audio-id', sampleRate: 48_000, channels: 2,
-      buckets: [{ peak: 0.8, rms: 0.25 }],
+      timelineFps: 30, knownSourceFrames: 120, pausesInsideUpToSeconds: 0.3,
+      sound: [{ sourceStartFrame: 4, sourceEndFrame: 36 }, { sourceStartFrame: 58, sourceEndFrame: 120 }],
     })
-    expect(deps.readWaveform).toHaveBeenCalledWith(expect.objectContaining({ id: 'stable-audio-id' }), {
-      startSeconds: 0, endSeconds: 1, buckets: 32,
-    }, expect.any(AbortSignal))
+    expect(serialized(result).length).toBeLessThan(800)
+    const { sound = [] } = result as { sound?: { sourceStartFrame: number; sourceEndFrame: number }[] }
+    expect(TIMELINE_TOOLS.add_clips.schema.safeParse({ clips: sound.map((span) => ({ sourceId: 'stable-video-id', ...span })) }).success).toBe(true)
+  })
+
+  it('reads the sound of just the asked range', async () => {
+    const deps = runtime()
+    expect(assetReadResultSchema.parse(await applyMediaToolCall('inspect_source_range', {
+      projectId: 'project-1', assetId: 'stable-audio-id', startFrame: 15, endFrame: 45,
+    }, deps))).toMatchObject({ sound: [{ sourceStartFrame: 4 }, { sourceStartFrame: 58 }] })
+    expect(deps.readSound).toHaveBeenCalledWith(expect.objectContaining({ id: 'stable-audio-id' }), undefined, { startSeconds: 0.5, endSeconds: 1.5 })
+  })
+
+  it('keeps silent, unreadable and too-long apart, and says nothing about sound for a picture', async () => {
+    const read = async (sound: Awaited<ReturnType<MediaToolRuntime['readSound']>>) => assetReadResultSchema.parse(await applyMediaToolCall(
+      'inspect_media', { projectId: 'project-1', assetId: 'stable-video-id' }, { ...runtime(), readSound: async () => sound }))
+    const silent = await read({ spans: [], ignoredPause: 0 })
+    expect(silent).toMatchObject({ sound: [] })
+    expect(silent).not.toHaveProperty('pausesInsideUpToSeconds')
+    for (const [reason, words] of [['too_long', 'shorter startFrame/endFrame'], ['unreadable', 'does not mean it is silent']] as const) {
+      const missing = await read({ notMeasured: reason })
+      expect(missing).not.toHaveProperty('sound')
+      expect(missing).toMatchObject({ soundNotMeasured: expect.stringContaining(words) })
+    }
+    expect(Object.keys(await read(undefined)).filter((key) => /sound|frames|fps/i.test(key))).toEqual([])
   })
 
   it('requires an explicit project and rejects cross-project records', async () => {
@@ -220,6 +234,55 @@ describe('project-scoped media Agent tools', () => {
         .resolves.toMatchObject({ media: { id: 'asset-owned' } })
     } finally {
       useGenerationCanvasStore.setState({ nodes: [] })
+      session.dispose()
+    }
+  })
+
+  it('resolves only the sent canvas image version on the addressed card, including after the asset read', async () => {
+    const session = createProjectSessionTestHarness()
+    await session.open('project-1')
+    const picture = (id: string, assetId: string, versionNo: number) => ({
+      id, type: 'image' as const, assetId, versionNo, createdAt: versionNo, url: 'nomi-local://project-1/assets/' + assetId + '.png',
+    })
+    const other = picture('r2', 'other', 2)
+    const selected = picture('r2', 'selected', 2)
+    const main = picture('r3', 'main', 3)
+    const assets = [other, main, selected].map(entry => ({
+      ...videoAsset, id: entry.assetId, data: { mediaType: 'image', contentType: 'image/png', url: entry.url },
+    }))
+    const first = { id: 'first', kind: 'image' as const, title: 'Same', position: { x: 0, y: 0 }, result: other, history: [other] }
+    const second = { ...first, id: 'second', result: main, history: [main, selected] }
+    const current = useGenerationCanvasStore.getState()
+    const store = (history: typeof second.history) => useGenerationCanvasStore.setState({
+      nodes: [first, { ...second, history }], selectedNodeIds: ['first'],
+    })
+    const payload = { projectId: 'project-1', ids: [], canvasSubjects: [
+      { targetId: second.id, revision: '41', canvasResult: { resultId: selected.id, versionNo: 2 } },
+    ] }
+    const read = () => resolveCanvasAssetIdsOp(payload, { listProjectAssets: async () => assets })
+    try {
+      store(second.history)
+      expect(await read()).toEqual({ resolved: { second: 'selected' }, unhosted: [] })
+      const lookup = await resolveCanvasAssetIdsOp({ projectId: 'project-1', ids: ['r3'], includeCanvasSourceIds: true },
+        { listProjectAssets: async () => assets })
+      expect(lookup).toEqual({ resolved: { r3: 'main' }, unhosted: [], canvasSourceIds: { r3: 'second' } })
+      expect(useGenerationCanvasStore.getState().nodes[1]).toEqual(second)
+      expect(useGenerationCanvasStore.getState().selectedNodeIds).toEqual(['first'])
+      store([main, { ...selected, assetId: 'missing' }])
+      expect((await read()).resolved).toEqual({})
+      store([main, { ...selected, versionNo: 4 }])
+      expect((await read()).resolved).toEqual({})
+      store([main, { ...selected, id: 'replacement' }])
+      expect((await read()).resolved).toEqual({})
+      store(second.history)
+      const removed = await resolveCanvasAssetIdsOp(payload, { listProjectAssets: async () => {
+        store([main])
+        return assets
+      } })
+      expect(removed.resolved).toEqual({})
+      expect(useGenerationCanvasStore.getState().nodes[1]?.result).toEqual(main)
+    } finally {
+      useGenerationCanvasStore.setState({ nodes: current.nodes, selectedNodeIds: current.selectedNodeIds })
       session.dispose()
     }
   })
@@ -301,10 +364,4 @@ describe('project-scoped media Agent tools', () => {
     await expect(applyMediaToolCall('get_media', { assetId: 'stable-video-id', projectId: 'project-1' }, runtime()))
       .resolves.toMatchObject({ operation: 'get_media', media: { id: 'stable-video-id' } })
   })
-})
-
-it('keeps the entire waveform deadline strictly inside the model read budget', () => {
-  expect(WAVEFORM_READ_TIMEOUT_MS).toBeGreaterThan(0)
-  expect(WAVEFORM_READ_TIMEOUT_MS).toBeLessThanOrEqual(26_000)
-  expect(WAVEFORM_READ_TIMEOUT_MS).toBeLessThan(MODEL_TOOL_READ_TIMEOUT_MS_VALUE)
 })

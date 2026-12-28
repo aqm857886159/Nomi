@@ -19,8 +19,9 @@
   "forbidden_derivations": [],
   "parity_test": "electron/agentLane/laneDesktopAvailableModels.test.ts",
   "allowed_consumers": [
-    "electron/agentLane/laneDesktopRuntime.ts"
+    "electron/agentLane/laneDesktopRuntime.ts",
+    "electron/main.ts"
   ],
   "since": "2026-12-13",
-  "notes": "合同 docs/fixes/2026-12-13-agent-ipc-models-and-error-masking.root-cause.json：主进程直接由 agentModelEntriesFromCatalog(readCatalog())（滤 row.availability.usable）+ readVendorPreferenceSettings().orderedVendorKeys 派生并按 catalogRevisionToken() 与偏好顺序缓存可用模型清单，彻底消除渲染层 263KB availableModels IPC 回传溢出与 pi JSONL 膨胀。"
+  "notes": "合同 docs/fixes/2026-12-13-agent-ipc-models-and-error-masking.root-cause.json：主进程直接由 agentModelEntriesFromCatalog(readCatalog())（滤 row.availability.usable）+ readVendorPreferenceSettings().orderedVendorKeys 派生并按 catalogRevisionToken() 与偏好顺序缓存可用模型清单，彻底消除渲染层 263KB availableModels IPC 回传溢出与 pi JSONL 膨胀。渲染层按需经 nomi:model-catalog:agent-models:list 只读同一份投影，目录及偏好未变时只传版本号。"
 }

@@ -1,8 +1,12 @@
+import { modeTransportFor } from '../../../../electron/shared/videoCapabilities/modeTransport'
+import { readModeChannelBody, type VendorMappingsReader } from './controls/useChannelCreateBody'
+import type { ModeChannelBody } from './controls/channelModeReach'
 import { constrainParameterControls, type ReferenceCounts } from '../../../../electron/shared/videoCapabilities/crossFieldConstraints'
 import { nodeReferenceCounts } from './controls/nodeCrossFieldConstraints'
 // NodeParameterControls 的模型/档案派生纯函数。
 // 从 NodeParameterControls.tsx 抽出，供组件、InlineParameterBar、useNodeModelAutoSelect 共用（单一来源）。
 import type { ModelOption } from '../../../config/models'
+import { DEFAULT_SOUND_MODEL_KEY } from '../../../config/autoGenerationModel'
 import { parseModelParameterControls } from '../../../config/modelCatalogMeta'
 import {
   type DynamicModelControl,
@@ -44,8 +48,11 @@ export function chooseDefaultModelOption(
   // 健康避让（modelHealthMemory）：近 24h 连败 ≥2 的模型让出「自动默认」位——上游挂掉的模型
   // 不再霸占默认让新节点必死（2026-07-29 批量体检根治）。只影响自动默认（手动选择不拦）；
   // 全部候选都在避让期 → 回退原序，绝不空选。
+  const healthy = runnable.filter((option) => !isModelRecentlyAiling({ modelKey: option.modelKey || option.value, vendor: option.vendor }))
+  // 声音清单按接入先后排，第一个可能是只做音乐的；能念台词的那个写明在前（图片 / 视频有自己的梯队，这个名字只在声音清单里有）。
   return (
-    runnable.find((option) => !isModelRecentlyAiling({ modelKey: option.modelKey || option.value, vendor: option.vendor })) ||
+    healthy.find((option) => option.modelKey === DEFAULT_SOUND_MODEL_KEY) ||
+    healthy[0] ||
     runnable[0] ||
     recognized[0] ||
     options[0]
@@ -68,8 +75,8 @@ export function resolveArchetypeForOption(option: ModelOption | null, variant: A
  * 分镜行 / 参考卡还没落到画布、没有输入可算，参数按方案里写明的方式（`plannedModeId`）；落地后由画布按输入现算。
  */
 export type RenderedControlsContext =
-  | { node: Pick<GenerationCanvasNode, 'id' | 'meta' | 'kind'>; graph: ModeGraph }
-  | { plannedModeId: string | undefined }
+  | { node: Pick<GenerationCanvasNode, 'id' | 'meta' | 'kind'>; graph: ModeGraph; channel?: ModeChannelBody }
+  | { plannedModeId: string | undefined; readMappings?: VendorMappingsReader }
 
 /** 卡在画布上（能看到连线）才数参考；看不到输入时不给计数 → 不按槽收窄（交给发送前判定）。 */
 function renderedReferenceCounts(context: RenderedControlsContext | undefined): ReferenceCounts | undefined {
@@ -110,9 +117,16 @@ export function resolveRenderedControls(
     const mode = context && 'plannedModeId' in context
       ? archetypeModeById(specialized, context.plannedModeId)
       : effectiveArchetypeMode(specialized, context?.node ?? { id: '', meta, kind: isVideoLike ? 'video' : 'image' }, context?.graph ?? { nodes: [], edges: [] }).mode
+    // 画布已取过这条线缆，分镜按计划方式查同一个映射。无证据不收窄，也不回写旧参数。
+    const channel = context && 'plannedModeId' in context
+      ? isImageLike && context.readMappings
+        ? readModeChannelBody(option?.vendor ?? '', option?.value ?? '',
+            modeTransportFor(mode, specialized, option?.vendor) ?? '', mode.id, context.readMappings)
+        : undefined
+      : context?.channel
     return localizeDynamicControls(
       buildDynamicControls({
-        parameterControls: constrainParameterControls(archetypeModeParams(mode), meta, renderedReferenceCounts(context)),
+        parameterControls: constrainParameterControls(archetypeModeParams(mode), meta, renderedReferenceCounts(context), channel?.allowOption),
         imageCatalogConfig: null,
         videoCatalogConfig: null,
         isImageLike,

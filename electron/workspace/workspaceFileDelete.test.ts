@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   broadcast: vi.fn(),
   relay: vi.fn(),
   mainOnly: vi.fn(),
+  afterTrash: vi.fn(),
 }));
 
 vi.mock("electron", () => ({
@@ -17,6 +18,7 @@ vi.mock("electron", () => ({
     trashItem: async (target: string) => {
       mocks.trashed.push(target);
       fs.rmSync(target, { force: true });
+      mocks.afterTrash();
     },
   },
 }));
@@ -25,6 +27,9 @@ vi.mock("../capabilityCore/rendererBridge", () => ({ requestRenderer: mocks.rela
 vi.mock("../assets/assetEvents", () => ({ broadcastAssetsUpdated: mocks.broadcast }));
 
 import { registerWorkspaceFileDeleteIpc } from "./workspaceFileDelete";
+import { readProjectAsync } from "../projects/repository";
+import { createWorkspaceProjectAsync } from "./workspaceRepository";
+import { restoreProjectBackup } from "../../tests/world/replicateProject";
 
 const roots: string[] = [];
 
@@ -51,19 +56,92 @@ beforeEach(() => {
   mocks.broadcast.mockReset();
   mocks.relay.mockReset();
   mocks.mainOnly.mockReset();
+  mocks.afterTrash.mockReset();
+  vi.stubEnv("NOMI_SETTINGS_DIR", projectRoot([]));
 });
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
 });
 
+async function nativePicture() {
+  const base = fs.realpathSync(projectRoot([]));
+  const settingsRoot = path.join(base, "settings");
+  const defaultProjectsRoot = path.join(base, "native");
+  vi.stubEnv("NOMI_SETTINGS_DIR", settingsRoot);
+  vi.stubEnv("NOMI_PROJECTS_DIR", defaultProjectsRoot);
+  const rootPath = path.join(defaultProjectsRoot, "春天");
+  const { id } = await createWorkspaceProjectAsync({
+    rootPath, origin: { source: "native", nativeRootPath: defaultProjectsRoot },
+    record: { name: "春天", payload: { cut: 1 } },
+  }, { settingsRoot, defaultProjectsRoot });
+  const relative = "assets/imported/frame.png";
+  const image = path.join(rootPath, relative);
+  const sidecar = image + ".meta";
+  const write = (label: string) => {
+    fs.mkdirSync(path.dirname(image), { recursive: true });
+    fs.writeFileSync(image, label);
+    fs.writeFileSync(sidecar, label + "-meta");
+  };
+  write("original");
+  const restore = () => {
+    const moved = path.join(base, "移走的原件");
+    fs.renameSync(rootPath, moved);
+    restoreProjectBackup(moved, rootPath);
+    write("restored");
+  };
+  registerWorkspaceFileDeleteIpc({ readProject: readProjectAsync, childWindowProject: () => undefined });
+  const remove = () => mocks.handlers.get("nomi:workspace:delete-files")!({ sender: {} }, { projectId: id, relativePaths: [relative] });
+  const contents = () => [image, sidecar].map(file => fs.readFileSync(file, "utf8"));
+  return { id, rootPath, image, sidecar, restore, remove, contents };
+}
+
 describe("workspace delete-files", () => {
+  it("trashes a registered original image and sidecar through the project reader", async () => {
+    const f = await nativePicture();
+    await expect(f.remove()).resolves.toEqual({ ok: true, deletedCount: 1, failedCount: 0 });
+    expect(mocks.trashed).toEqual([f.image, f.sidecar]);
+  });
+
+  it("does not trash a restored preview even when its project and relative path still match", async () => {
+    const f = await nativePicture();
+    f.restore();
+    await expect(readProjectAsync(f.id)).resolves.toMatchObject({ id: f.id, lastKnownRootPath: f.rootPath });
+    await expect(f.remove()).resolves.toEqual({ ok: false, deletedCount: 0, failedCount: 1 });
+    expect(mocks.trashed).toEqual([]);
+    expect(mocks.broadcast).not.toHaveBeenCalled();
+    expect(f.contents()).toEqual(["restored", "restored-meta"]);
+  });
+
+  it("does not trash a restored preview's sidecar if the folder changes during trash", async () => {
+    const f = await nativePicture();
+    mocks.afterTrash.mockImplementationOnce(f.restore);
+    await f.remove();
+    expect(mocks.trashed).toEqual([f.image]);
+    expect(f.contents()).toEqual(["restored", "restored-meta"]);
+  });
+
+  it("keeps a restored sidecar if the trash call for the original sidecar fails", async () => {
+    const f = await nativePicture();
+    mocks.afterTrash.mockImplementationOnce(() => undefined).mockImplementationOnce(() => {
+      f.restore();
+      throw new Error("Lost trash receipt");
+    });
+    await f.remove();
+    expect(mocks.trashed).toEqual([f.image, f.sidecar]);
+    expect(f.contents()).toEqual(["restored", "restored-meta"]);
+  });
+
   it("trashes the file with its sidecar and tells every list the project's assets changed", async () => {
     const root = projectRoot(["assets/imported/a.png", "assets/imported/a.png.meta"]);
 
     await expect(deleteFiles(root, ["assets/imported/a.png"])).resolves.toEqual({ ok: true, deletedCount: 1, failedCount: 0 });
 
-    expect(mocks.trashed.map((target) => path.relative(root, target))).toEqual(["assets/imported/a.png", "assets/imported/a.png.meta"]);
+    expect(mocks.trashed).toEqual([
+      path.join(root, "assets", "imported", "a.png"),
+      path.join(root, "assets", "imported", "a.png.meta"),
+    ]);
     // 删除和写入走同一个信号：素材库两个页签与「所有项目」清单都靠它刷新，调用方不必各自手动重拉。
     expect(mocks.broadcast).toHaveBeenCalledTimes(1);
     expect(mocks.broadcast).toHaveBeenCalledWith("p1");
