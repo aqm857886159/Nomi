@@ -1,4 +1,5 @@
-vi.mock('../api/taskApi', async original => ({ ...await original<typeof import('../api/taskApi')>(), canvasOpenRuns: vi.fn(async () => []) }))
+vi.mock('../api/taskApi', async original => ({ ...await original<typeof import('../api/taskApi')>(), canvasOpenRuns: vi.fn(async () => []), consentCanvasShots: vi.fn() }))
+vi.mock('../generationCanvas/runner/generationRunWaves', () => ({ runGenerationNodesByPlan: vi.fn() }))
 import { autoReferenceFromCanvas } from '../creation/storyboard/exec/storyboardAutoReference'
 import { mentionUrlsInOrder } from '../assets/promptMentions'
 vi.mock('../generationCanvas/runner/runProjectDelivery', async original => ({ ...await original<typeof import('../generationCanvas/runner/runProjectDelivery')>(), isRunTargetLoaded: () => true }))
@@ -9,7 +10,9 @@ import { presentStoryboard } from './storyboardPresent'
 import { patchAgentStoryboardDesign } from '../creation/storyboard/agentStoryboardDesign'
 import { listNodeResultVersions } from '../generationCanvas/model/nodeResultLifecycle'
 import { stamp } from '../../../electron/shared/agentCapabilities/seenWrite'
-import { canvasOpenRuns } from '../api/taskApi'
+import { canvasOpenRuns, consentCanvasShots } from '../api/taskApi'
+import { runGenerationNodesByPlan } from '../generationCanvas/runner/generationRunWaves'
+import { approveCanvasRequests } from '../generationCanvas/runner/approvedCanvasRequest'
 import i18n from '../../i18n'
 import * as desktop from '../../desktop/bridge'
 vi.mock('../../desktop/bridge', async original => ({ ...await original<typeof desktop>(), getDesktopBridge: vi.fn(() => null) }))
@@ -30,7 +33,7 @@ const look = vi.hoisted(() => ({ real: false }))
 vi.mock('../generationCanvas/runner/approvedCanvasRequest', async importOriginal => {
   const real = await importOriginal<typeof import('../generationCanvas/runner/approvedCanvasRequest')>()
   const { approvalsForTest } = await import('../generationCanvas/runner/approvedCanvasRequestTestUtils')
-  return { ...real, ...approvalsForTest, unsendableNow: (input: Parameters<typeof real.unsendableNow>[0]) => (look.real ? real : approvalsForTest).unsendableNow(input) }
+  return { ...real, approveCanvasRequests: vi.fn(approvalsForTest.approveCanvasRequests), unsendableNow: (input: Parameters<typeof real.unsendableNow>[0]) => (look.real ? real : approvalsForTest).unsendableNow(input) }
 })
 vi.mock('../generationCanvas/components/batchPlanPreview', () => ({ confirmAndRunPlan: calls.confirm, reportOpenRunSkips: vi.fn(), countUnretrieved: vi.fn(() => 0) }))
 vi.mock('../generationCanvas/runner/generationRunController', () => ({ confirmAndRunNode: calls.single, regenerateNodeInPlace: vi.fn() }))
@@ -261,6 +264,97 @@ it('文稿重做 · 改过再点名同一镜，先开一张确认卡，只在原
   expect(listNodeResultVersions(shotNodes()[0]!).map(v => [v.id, v.versionNo])).toEqual([['v2', 2], ['v1', 1]])
   graph.setNodeMainResult(id, 'v1')
   expect(shotNodes()[0]?.result?.id).toBe('v1')
+})
+
+it.each(['declined', 'started'] as const)('文稿重做 · 三图视频只改清晰度，确认前原卡、台词与旧版本不动 · %s', async decision => {
+  const turnId = crypto.randomUUID()
+  const prompt = '林夏推门，低声说你终于来了。【招牌：沿江路七号】'
+  const urls = ['person', 'shop', 'bag'].map(name => `https://fixture.invalid/${name}.png`)
+  const modelKey = 'doubao-seedance-2.0'
+  const archetype = { id: SEEDANCE_2_APIMART_ARCHETYPE.id, modeId: 'omni', variantId: 'mini' }
+  calls.preload.mockResolvedValue([{ value: modelKey, label: 'Seedance', vendor: 'apimart', kind: 'video' }])
+  const graph = useGenerationCanvasStore.getState()
+  const { id } = graph.addNode({ kind: 'video', prompt, meta: {
+    storyboardDesignId: 'run', shotId: 'shot-1', modelKey, modelVendor: 'apimart', archetype,
+    resolution: '480p', aspect_ratio: '9:16', duration: 5, referenceImageUrls: [...urls],
+  } })
+  editPlan(next => {
+    next.shots[0] = { ...next.shots[0]!, shotKind: 'video', prompt, durationSec: 5, modelKey, modelVendor: 'apimart',
+      modeId: 'omni', variantId: 'mini', params: { resolution: '480p', aspect_ratio: '9:16' },
+      referenceBindings: { image_ref: urls.map(url => ({ url })) } }
+  })
+  graph.addNodeResult(id, { id: 'v1', createdAt: 1, type: 'video', url: 'https://fixture.invalid/v1.mp4' })
+  const saved = patchAgentStoryboardDesign({
+    projectId: 'p', documentId: 'doc', designId: 'run', shotId: 'shot-1', turnId,
+    patch: { parameters: { resolution: '720p' } },
+    seen: { origin: desktopOrigin, fields: [{
+      target: ['shot', 'doc', 'run', 'shot-1'], field: 'params.resolution', coverage: 'full', stamp: stamp('480p'),
+    }] },
+  })
+  expect(saved).toMatchObject({ status: 'saved', shotId: 'shot-1' })
+  expect(design().plan.shots[0]).toMatchObject({ prompt, params: { resolution: '720p', aspect_ratio: '9:16' } })
+  expect(shotNodes()).toMatchObject([{ id, prompt, result: { id: 'v1' },
+    meta: { archetype, resolution: '720p', referenceImageUrls: urls } }])
+
+  // 编辑已保存。此后询价只读，取消生成也不能把已改好的草稿退回去。
+  const read = () => {
+    const { nodes, edges } = useGenerationCanvasStore.getState()
+    return { plan: design().plan, nodes, edges }
+  }
+  const before = structuredClone(read())
+  if (decision === 'started') {
+    // 走真正的批量比价和请求组装，只在开单 IPC 和执行器处停下。
+    const batch = await vi.importActual<typeof import('../generationCanvas/components/batchPlanPreview')>('../generationCanvas/components/batchPlanPreview')
+    const approval = await vi.importActual<typeof import('../generationCanvas/runner/approvedCanvasRequest')>('../generationCanvas/runner/approvedCanvasRequest')
+    calls.confirm.mockImplementationOnce(batch.confirmAndRunPlan)
+    vi.mocked(approveCanvasRequests).mockImplementationOnce(approval.approveCanvasRequests)
+    vi.mocked(consentCanvasShots).mockImplementationOnce(async ({ shots }) => shots.map(shot => `canvas-${shot.runRecordId}`))
+    vi.mocked(runGenerationNodesByPlan).mockResolvedValueOnce({ totalCount: 1, skipped: [], successes: [], failures: [] })
+  }
+  calls.spend.mockImplementationOnce(async () => {
+    expect(read()).toStrictEqual(before)
+    expect(calls.confirm).not.toHaveBeenCalled()
+    expect(consentCanvasShots).not.toHaveBeenCalled()
+    expect(runGenerationNodesByPlan).not.toHaveBeenCalled()
+    return decision === 'started'
+  })
+  const scope = { ...input(), origin: structuredClone(desktopOrigin), turnId }
+  const result = await presentStoryboard(scope)
+  expect(result).toMatchObject({ status: 'presented', decision, shotIds: ['shot-1'] })
+  if (decision === 'started') {
+    expect(await presentStoryboard(scope)).toMatchObject({ decision: 'nothing-to-run' })
+  }
+  expect(calls.spend).toHaveBeenCalledOnce()
+  const extras = { modelKey, archetype, resolution: '720p', aspect_ratio: '9:16', archetypeInput: { image_urls: urls } }
+  expect(calls.spend.mock.calls[0][0]).toMatchObject({
+    planRows: [{ id: 'shot:shot-1', checked: true }],
+    price: [{ rowId: 'shot:shot-1', request: { vendorKey: 'apimart', request: {
+      kind: 'image_to_video', extras,
+    } } }],
+  })
+  expect(calls.single).not.toHaveBeenCalled()
+  if (decision === 'declined') {
+    expect(calls.confirm).not.toHaveBeenCalled()
+    expect(consentCanvasShots).not.toHaveBeenCalled()
+    expect(runGenerationNodesByPlan).not.toHaveBeenCalled()
+    expect(read()).toStrictEqual(before)
+    return
+  }
+  expect(calls.confirm).toHaveBeenCalledOnce()
+  expect(consentCanvasShots).toHaveBeenCalledOnce()
+  const { shots } = vi.mocked(consentCanvasShots).mock.calls[0]![0]
+  expect(shots).toHaveLength(1)
+  const { runRecordId, approved } = shots[0]!
+  expect(shots[0]).toMatchObject({ nodeId: id, vendor: 'apimart', approved: {
+    requests: [{ kind: 'image_to_video', prompt, extras: { ...extras, idempotencyKey: runRecordId, forceRerun: true } }],
+    awaits: [],
+  } })
+  expect(result).toMatchObject({ operations: [`canvas-${runRecordId}`] })
+  expect(runGenerationNodesByPlan).toHaveBeenCalledOnce()
+  const [enqueued, options] = vi.mocked(runGenerationNodesByPlan).mock.calls[0]!
+  expect(enqueued.waves.flat()).toEqual([id])
+  expect(options.canvasConsents).toEqual(new Map([[id, { runRecordId, approved }]]))
+  expect(shotNodes()).toMatchObject([{ id, prompt, result: { id: 'v1' } }])
 })
 
 it('文稿重做 · 拒绝保留旧版和方案，重放本轮调用不再出卡', async () => {
