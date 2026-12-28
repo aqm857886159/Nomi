@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest'
-import { BOTTOM_DOCK_ATTR, observeBottomDockClearance } from './workspaceBottomDocks'
+import { BOTTOM_DOCK_ATTR, collectCanvasOverlayRects, observeBottomDockClearance } from './workspaceBottomDocks'
 
 afterEach(() => {
   document.body.replaceChildren()
@@ -103,4 +103,25 @@ it('does not make room for a dock nobody can see', () => {
   bar.checkVisibility = () => false
   observeBottomDockClearance(scroll, row)()
   expect(scroll.scrollTop).toBe(0)
+})
+
+it('新建前量空画布的双行工具条，只给插入位置附上同排常驻条的上沿', () => {
+  const row = document.createElement('div')
+  row.dataset.canvasBottomRow = 'true'
+  const nav = document.createElement('div')
+  nav.dataset.board = 'u2.canvas.view-nav'
+  const add = document.createElement('div')
+  add.setAttribute(BOTTOM_DOCK_ATTR, 'true')
+  add.dataset.emptyCanvasTasks = 'true'
+  row.append(nav, add)
+  document.body.append(row)
+  const origin = { top: 44, left: 60 }
+  add.getBoundingClientRect = () => new DOMRect(580, 846, 340, 54)
+  nav.getBoundingClientRect = () => new DOMRect(76, 860, 240, 40)
+  const current = { left: 520, top: 802, right: 860, bottom: 856 }
+  expect(collectCanvasOverlayRects(row, origin)).toEqual([current])
+  const insertion = () => collectCanvasOverlayRects(row, origin, { forInsertion: true })
+  expect(insertion()).toEqual([{ ...current, afterInsertTop: 816 }])
+  nav.remove()
+  expect(insertion()).toEqual([current])
 })
