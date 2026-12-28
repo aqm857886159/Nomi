@@ -1,7 +1,8 @@
 // 可执行模型解析（vendor 启用 + 模型启用 + key 解密）——从 runtime.ts 下沉（R12 净减，
 // 依赖全在 catalog 域）；runtime re-export 保住 textTaskRunner/taskResultQuery 既有 import 面。
+import { isDeepStrictEqual } from "node:util";
 import { catalogKeyForVendorAlias } from "../shared/catalog/vendorModelAliases";
-import { listModelCatalogModels, readCatalog } from "./catalogStore";
+import { listModelCatalogModels, readCatalog, type CatalogView } from "./catalogStore";
 import { apiKeyDecryptStatus, decryptApiKeyRecord, decryptCustomConfigWithLegacy } from "./secrets";
 import { billingKindForTaskKind, selectExecutableModel, type BillingModelKind, type ProfileKind } from "./types";
 import type { Model, Vendor } from "./types";
@@ -11,12 +12,43 @@ import { rowServesMode, type PublishedExecution } from "../shared/modelPublicati
 import type { ModelAvailability } from "../shared/modelAvailability";
 import { PreSendError } from "../shared/generationDefiniteSendRefusal";
 
+/** 发送和取回都有等待，但前者能拒发，后者只能重试取回。只在这里比较两版连接。 */
+export function catalogWithSameConnection(view: CatalogView | undefined, vendorKey: string): CatalogView | undefined {
+  return sameConnection(view, vendorKey, readCatalog("shared"));
+}
+
+function sameConnection(view: CatalogView | undefined, vendorKey: string, current: CatalogView): CatalogView | undefined {
+  if (!view || view === current) return current;
+  // 未缓存的投影即使内容一致也会换身份；别家改设置也不使本次连接失效。
+  const connection = (state: CatalogView) => [
+    state.vendors.find(row => row.key === vendorKey), state.apiKeysByVendor[vendorKey],
+    state.models.filter(row => row.vendorKey === vendorKey), state.mappings.filter(row => row.vendorKey === vendorKey),
+  ];
+  return isDeepStrictEqual(connection(view), connection(current)) ? current : undefined;
+}
+
+export function catalogAfterWait(view: CatalogView | undefined, vendorKey: string): CatalogView {
+  return requireConnection(catalogWithSameConnection(view, vendorKey));
+}
+
+export async function checkDispatchConnection(view: CatalogView, vendorKey: string): Promise<void> {
+  requireConnection(sameConnection(view, vendorKey, await readCatalog("shared", view)));
+}
+
+function requireConnection(current: CatalogView | undefined): CatalogView {
+  if (!current) {
+    throw new PreSendError("model-config", "The model connection changed before submission. Check it and try again.");
+  }
+  return current;
+}
+
 export function findExecutableModel(
   vendorKey: string,
   modelKey: string,
   kind?: BillingModelKind,
+  view?: CatalogView,
 ): { vendor: Vendor; model: Model; apiKey: string; customConfig: Record<string, string> } {
-  const state = readCatalog();
+  const state = view ?? readCatalog();
   const vendor = state.vendors.find((item) => item.key === vendorKey && item.enabled);
   if (!vendor) throw new PreSendError("model-disabled", `Vendor is not enabled: ${vendorKey}`, { subject: vendorKey });
   // 精确 modelKey 优先于 alias（修双键 OR 误路由，selectExecutableModel 纯函数单测覆盖）。
@@ -77,15 +109,16 @@ export function findExecutableModelForTask(
   vendorKey: string,
   modelKey: string,
   kind: BillingModelKind,
+  view?: CatalogView,
 ): { vendor: Vendor; model: Model; apiKey: string; customConfig: Record<string, string> } {
-  if (modelKey) return findExecutableModel(vendorKey, modelKey, kind);
-  const state = readCatalog();
+  const state = view ?? readCatalog("shared");
+  if (modelKey) return findExecutableModel(vendorKey, modelKey, kind, state);
   const availability = createCatalogAvailability(state);
   const model = state.models.find((item) => item.vendorKey === vendorKey && item.kind === kind
     && availability.of(item).usable);
   // eslint-disable-next-line pre-send-reason/no-restricted-syntax -- 没点名模型的查询路，不是发送守卫
   if (!model) throw new Error(`No enabled ${kind} model for vendor: ${vendorKey}`);
-  return findExecutableModel(vendorKey, model.modelKey, kind);
+  return findExecutableModel(vendorKey, model.modelKey, kind, state);
 }
 
 
