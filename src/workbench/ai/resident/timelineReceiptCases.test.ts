@@ -24,18 +24,19 @@ vi.mock('../../timeline/buildGenerationNodeTimelineClip', async (original) => ({
 // Agent 改完，创作者手里只有四样：那一行字、播放头停在哪、哪几处标亮、撤几下能回去。
 // 期望全是对着片子手写的，没有一格从操作参数里抄。
 // 片子：开场 0–8 秒、近景 8–12 秒、回望 12–16 秒，每份素材 20 秒、都从第 2 秒放起；30 帧 = 1 秒。
-const shot = (id: string, label: string, startFrame: number, endFrame: number) => ({
+const shot = (id: string, label: string, startFrame: number, endFrame: number, sourceAspectRatio?: number) => ({
   id, type: 'video', sourceNodeId: `node-${id}`, label, startFrame, endFrame,
   frameCount: 600, offsetStartFrame: 60, offsetEndFrame: 540 - (endFrame - startFrame),
+  ...(sourceAspectRatio ? { sourceAspectRatio } : {}),
 })
 const line = (id: string, text: string, startFrame: number, endFrame: number) => ({ id, text, style: 'caption', startFrame, endFrame })
 const seam = (fromClipId: string, toClipId: string) => ({ id: `${fromClipId}-${toClipId}`, fromClipId, toClipId, type: 'dissolve', durationFrames: 15 })
 const TWO_LINES = [line('cap-b', '她推门', 300, 350), line('cap-c', '她回头', 380, 430)]
-type Film = { music?: boolean; lines?: ReturnType<typeof line>[]; seams?: ReturnType<typeof seam>[] }
-const film = ({ music, lines = TWO_LINES, seams = [] }: Film) => loadTimeline({
+type Film = { music?: boolean; lines?: ReturnType<typeof line>[]; seams?: ReturnType<typeof seam>[]; ratio?: number }
+const film = ({ music, lines = TWO_LINES, seams = [], ratio }: Film) => loadTimeline({
   version: 1, fps: 30, scale: 1,
   tracks: [
-    { id: 'videoTrack', type: 'video', label: '', clips: [shot('a', '开场', 0, 240), shot('b', '近景', 240, 360), shot('c', '回望', 360, 480)] },
+    { id: 'videoTrack', type: 'video', label: '', clips: [shot('a', '开场', 0, 240, ratio), shot('b', '近景', 240, 360, ratio), shot('c', '回望', 360, 480, ratio)] },
     { id: 'audioTrack', type: 'audio', label: '', clips: music ? [{ ...shot('bgm', '配乐', 0, 480), type: 'audio' }] : [] },
   ],
   textClips: lines, transitions: seams,
@@ -113,6 +114,8 @@ const CASES: Case[] = [
   { name: '换素材，长短不变', does: [{ kind: 'replace', clipId: 'b', ...NEW }], says: ['「近景」换成「雨夜」，位置和时长没动'], lands: 240, marks: [240] },
   { name: '换素材又剪短', does: [{ kind: 'replace', clipId: 'b', ...NEW }, trim('b', 'right', -30)], says: ['「近景」换成「雨夜」', '「近景」结尾收紧 1.00 秒', '1 条字幕跟着变短'], lands: 240, marks: [240] },
   { name: '同一份素材改从别处放起', does: [{ kind: 'replace', clipId: 'b', sourceStartFrame: 150 }], says: ['「近景」改从素材第 5.00 秒放起，位置和时长没动'], lands: 240, marks: [240] },
+  { name: '改画幅成竖版，点出露黑边的三段', ratio: 16 / 9, does: [{ kind: 'aspect', aspectRatio: '9:16' }], says: ['画幅改成 9:16。3 段上下露黑边：开场、近景、回望'], lands: 0, marks: [0, 240, 360] },
+  { name: '改画幅但本来就是 16:9', does: [{ kind: 'aspect', aspectRatio: '16:9' }], says: [SAME], lands: 'stays', marks: [] },
 ]
 
 const REST = 77

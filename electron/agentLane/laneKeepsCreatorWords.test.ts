@@ -166,6 +166,7 @@ async function runFortyShotLongChat(opts: LongChatOptions = {}) {
     operation: 'read_timeline',
     revision: String(tlRev),
     fps: 30,
+    aspectRatio: '16:9',
     scale: 1,
     playheadFrame: 0,
     durationFrames: SHOTS * 90,
