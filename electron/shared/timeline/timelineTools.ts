@@ -31,7 +31,7 @@ const list = <I extends z.ZodTypeAny>(item: I, most: number) => z.array(item).mi
 const says = <Z extends z.ZodTypeAny>(field: Z, text: string): Z =>
   (field instanceof z.ZodOptional ? field.unwrap().describe(text).optional() : field.describe(text)) as Z;
 const fromCanvas = ["model-authored", "from-read:look_at_canvas.id"] as const;
-const fromAudio = [...fromCanvas, "from-read:search_media.assetId"] as const;
+const fromAudio = [...fromCanvas, "from-read:search_media.id"] as const;
 const fromTimeline = ["model-authored", "from-read:read_timeline.pictures"] as const;
 
 const { startFrame, beforeClipId, items } = shapeOf(TABLE.place.forms[0]);
@@ -141,8 +141,23 @@ export const TIMELINE_TOOLS = {
     source: { items: fromTimeline },
     toOperations: ({ items }, step) => items.map((item, index) => step({ kind: "text", action: "edit", ...placed(item) }, `items[${index}]`)),
   }),
+  set_aspect_ratio: tool("set_aspect_ratio", {
+    describe: {
+      does: "Change the timeline aspect ratio, keeping all clips, timings and manual framings intact.",
+      params: "Returns which clips show black bars or crop; use set_clip_properties to adjust framing.",
+    },
+    schema: object({
+      aspectRatio: says(
+        shapeOf(TABLE.aspect.forms[0]).aspectRatio,
+        "Target aspect ratio (e.g. 9:16 or 16:9)",
+      ),
+    }),
+    example: { when: "Switch the cut to 9:16 portrait:", arguments: { aspectRatio: "9:16" } },
+    source: { aspectRatio: ["model-authored"] },
+    toOperations: ({ aspectRatio }, step) => [step({ kind: "aspect", aspectRatio }, "aspectRatio")],
+  }),
   add_voiceovers: tool("add_voiceovers", {
-    describe: { does: "Place full voiceovers at exact timeline frames. Overlaps use separate sound rows." },
+    describe: { does: "Place full voiceovers at exact timeline frames; overlapping items stack on new lines." },
     schema: TABLE["place-voiceovers"].forms[0].omit({ kind: true }),
     source: { items: fromAudio },
     toOperations: ({ items }, step) => [
@@ -150,7 +165,7 @@ export const TIMELINE_TOOLS = {
     ],
   }),
   replace_clip_audio: tool("replace_clip_audio", {
-    describe: { does: "Mute a video and add separate audio from frame zero, trimmed to fit. Short sources fail." },
+    describe: { does: "Mute a video clip and add matching audio from frame 0, trimmed to fit; short audio fails." },
     schema: TABLE["replace-clip-audio"].forms[0].omit({ kind: true }),
     source: { clipId: fromTimeline, sourceId: fromAudio },
     toOperations: (args, step) => [step({ kind: "replace-clip-audio", ...args }, "")],

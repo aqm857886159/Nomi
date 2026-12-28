@@ -4,7 +4,7 @@
   },
   "alsoCovers": null,
   "contractId": "timeline.write",
-  "description": "Place full voiceovers at exact timeline frames. Overlaps use separate sound rows.",
+  "description": "Place full voiceovers at exact timeline frames; overlapping items stack on new lines.",
   "effect": "reversible_local",
   "effectGroups": null,
   "examples": [],
@@ -31,7 +31,7 @@
           "additionalProperties": false,
           "properties": {
             "sourceId": {
-              "description": "Audio node, version or asset id",
+              "description": "Audio id",
               "pattern": "\\S",
               "type": "string"
             },

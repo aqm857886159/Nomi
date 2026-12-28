@@ -45,6 +45,7 @@ import { runProposalUndoByChangeId } from '../../generationCanvas/agent/proposal
 import { planStoryboardTimeline } from '../../generationCanvas/agent/storyboardTimelinePlan'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import type { TimelineDiagnostic } from '../kernel/timelineInspect'
+import { readImageAspectRatio, readVideoMetadata } from '../../../media/videoDurationProbe'
 import { remapOrigin, resolveTimelinePlan, type ResolvedTimelinePlan } from './resolveTimelinePlan'
 import { timelineNotes, timelineReceipt } from './timelineReceipt'
 
@@ -243,6 +244,7 @@ function projectTimeline(timeline: TimelineState, offset = 0, paginate = false, 
   const base: JsonRecord = {
     revision: timelineRevision(normalized),
     fps: normalized.fps,
+    aspectRatio: viewedAspect(normalized),
     scale: normalized.scale,
     playheadFrame: normalized.playheadFrame,
     durationFrames,
@@ -401,6 +403,23 @@ function refusalsOf(operations: InAppPlan['operations'], resolved: ResolvedTimel
   return [...first, ...later].sort((left, right) => (left.operationIndex ?? 0) - (right.operationIndex ?? 0))
 }
 
+/** 改画幅时补量缺源比例的画面片段（只读、不改片段也不进版本号），让旧项目也能报出黑边片段。 */
+async function measureMissingAspectRatios(timeline: TimelineState, signal: AbortSignal): Promise<ReadonlyMap<string, number>> {
+  const missing = timeline.tracks
+    .filter((track) => track.type === 'visual')
+    .flatMap((track) => track.clips)
+    .filter((clip) => clip.sourceAspectRatio === undefined && Boolean(clip.url))
+  if (missing.length === 0) return new Map()
+  const entries = await Promise.all(missing.map(async (clip): Promise<[string, number] | undefined> => {
+    if (signal.aborted) return undefined
+    const ratio = clip.type === 'image'
+      ? await readImageAspectRatio(clip.url ?? '').catch(() => undefined)
+      : (await readVideoMetadata(clip.url ?? '').catch(() => null))?.aspectRatio
+    return ratio && Number.isFinite(ratio) && ratio > 0 ? [clip.id, ratio] : undefined
+  }))
+  return new Map(entries.flatMap((entry) => entry ? [entry] : []))
+}
+
 /** 试算一份计划：来源照样真去查，时间轴一处不动。 */
 export async function previewTimelineEditPlan(plan: InAppPlan, { projectId, signal }: { projectId: string; signal: AbortSignal }): Promise<JsonRecord> {
   const snapshot = readWorkbenchTimeline()
@@ -408,6 +427,9 @@ export async function previewTimelineEditPlan(plan: InAppPlan, { projectId, sign
   const base = readWorkbenchTimeline()
   const result = applyTimelineOperations(base, resolved.ok ? resolved.operations : [], { expectedRevision: plan.baseRevision })
   const ok = resolved.ok && result.ok
+  const sourceRatios = ok && resolved.operations.some((op) => op.kind === 'aspect')
+    ? await measureMissingAspectRatios(result.previewTimeline, signal)
+    : undefined
   return {
     operation: 'propose_edit_plan' as const,
     planId: plan.planId,
@@ -418,7 +440,7 @@ export async function previewTimelineEditPlan(plan: InAppPlan, { projectId, sign
     revision: result.revision,
     appliedOperationCount: originalCount(resolved, result, plan.operations.length),
     diagnostics: resolved.ok && result.ok
-      ? timelineNotes(base, resolved.operations, result).map((message) => ({ code: 'timeline_note', severity: 'warning' as const, path: 'timeline', message }))
+      ? timelineNotes(base, resolved.operations, result, undefined, sourceRatios).map((message) => ({ code: 'timeline_note', severity: 'warning' as const, path: 'timeline', message }))
       : refusalsOf(plan.operations, resolved, result),
     diff: projectTimelineDiff(result.diff),
     ...(ok ? { preview: projectTimeline(result.previewTimeline) } : {}),
@@ -520,6 +542,9 @@ async function applyPlan(request: TimelineWriteTargetExecution & { input: Extrac
   })
   const snapshot = ports.readTimeline()
   const resolved = await resolveTimelinePlan(input.operations, { projectId, fps: snapshot.fps, signal: request.signal, timeline: snapshot })
+  const sourceRatios = resolved.ok && resolved.operations.some((op) => op.kind === 'aspect')
+    ? await measureMissingAspectRatios(ports.readTimeline(), request.signal)
+    : undefined
   // 查来源要等文件打开；这期间项目可能换了、时间轴可能被手改了，都以现在的为准再核一次。
   assertExecutionCurrent(request)
   const base = ports.readTimeline()
@@ -533,8 +558,24 @@ async function applyPlan(request: TimelineWriteTargetExecution & { input: Extrac
   const { nodes, edges } = useGenerationCanvasStore.getState()
   const { activeCategoryId } = useWorkbenchStore.getState()
   const { operations } = resolved
-  const receipt = timelineReceipt(base, next, operations, result, planStoryboardTimeline(nodes, edges, { categoryId: activeCategoryId }).units.map((unit) => unit.nodeId))
-  const remember = () => { if (request.turnId) rememberTimelineAgentEdit(request.receiptProposalId, { turnId: request.turnId, operations, states: [base, ...result.steps.slice(0, -1), next] }) }
+  const receipt = timelineReceipt(
+    base,
+    next,
+    operations,
+    result,
+    planStoryboardTimeline(nodes, edges, { categoryId: activeCategoryId }).units.map((unit) => unit.nodeId),
+    sourceRatios,
+  )
+  const remember = () => {
+    if (request.turnId) {
+      rememberTimelineAgentEdit(request.receiptProposalId, {
+        turnId: request.turnId,
+        operations,
+        states: [base, ...result.steps.slice(0, -1), next],
+        ...(sourceRatios && sourceRatios.size > 0 ? { sourceRatios } : {}),
+      })
+    }
+  }
   const done = {
     operation: input.operation, planId: input.planId, summary: input.summary, ok: true as const,
     baseRevision: input.baseRevision, revision, appliedOperationCount: input.operations.length, ...receipt,
@@ -542,6 +583,12 @@ async function applyPlan(request: TimelineWriteTargetExecution & { input: Extrac
   if (unchanged) {
     remember()
     return { ...done, applied: false }
+  }
+  // 切到片子里本来就有的另一种画幅：和界面切视角一致，只改正在看的那种、不往撤销栈里压零版本号差的步骤。
+  if (revision === input.baseRevision && viewedAspect(base) !== viewedAspect(next)) {
+    useWorkbenchStore.getState().viewCompositionAspect(viewedAspect(next), 'master')
+    remember()
+    return { ...done, applied: true, replayed: false }
   }
   const changeId = makeChangeId('timeline', request.receiptProposalId)
   const metadata: TimelineAgentUndoMetadata = {

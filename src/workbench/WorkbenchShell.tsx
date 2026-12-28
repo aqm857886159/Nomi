@@ -1,3 +1,5 @@
+import type { RenameProject } from './project/useProjectRenameInput'
+import type { LocalProjectSummary } from './library/localProjectStore'
 import { workspaceInputAttributes } from './shortcutSurface'
 import React, { type JSX } from "react";
 import { WorkspacePanelFrameContext } from "./WorkspacePanelFrame";
@@ -52,7 +54,8 @@ type WorkbenchShellProps = {
     projectName?: string;
     onBackToLibrary?: () => void;
     onOpenSettings?: () => void;
-    onRenameProject?: (name: string) => void;
+    renameTarget?: LocalProjectSummary | null;
+    onRenameProject?: RenameProject;
     /** 顶栏项目菜单：最近项目 / 新建。 */
     onOpenProject?: (projectId: string) => void;
     onNewProject?: () => void;
@@ -179,6 +182,7 @@ export default function WorkbenchShell({
     projectName,
     onBackToLibrary,
     onOpenSettings,
+    renameTarget,
     onRenameProject,
     onOpenProject,
     onNewProject,
@@ -328,6 +332,7 @@ export default function WorkbenchShell({
                             onBackToLibrary={onBackToLibrary}
                             onOpenProject={onOpenProject}
                             onNewProject={onNewProject}
+                            renameTarget={renameTarget}
                             onRenameProject={onRenameProject}
                             onOpenSettings={onOpenSettings}
                             viewSwitcher={<GenerationViewSwitcher />}

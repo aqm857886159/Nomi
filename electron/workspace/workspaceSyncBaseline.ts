@@ -264,10 +264,11 @@ export async function nativeOrigins(settingsRoot: string) {
   }
   return {
     confirmed,
-    async available(id: string, root: string) {
+    async presence(id: string, root: string) {
       const proof = registeredProject(store, id, undefined)?.nativeInstance;
-      if (proof) return proof === await nativeDirectoryInstanceAsync(root);
-      return fs.promises.access(root).then(() => true, () => false);
+      if (!proof) return { missing: !await fs.promises.access(root).then(() => true, () => false), verifiedInstance: undefined };
+      return proof === await nativeDirectoryInstanceAsync(root)
+        ? { missing: false, verifiedInstance: proof } : { missing: true, verifiedInstance: undefined };
     },
     async accepts(id: string, root: string, adding = false) {
       const entry = registeredProject(store, id, undefined);
@@ -300,13 +301,19 @@ export function relocateWorkspaceBaselines(settingsRoot: string, moves: Workspac
   return true;
 }
 
+export class WorkspaceFolderChangedError extends Error {
+  constructor(readonly code: "workspace_location_unconfirmed" | "workspace_folder_changed") {
+    super("Workspace folder changed");
+  }
+}
+
 // 自动找回只投影已核对的同一实体。不能靠一次读取把旧位置或未确认的正文改掉。
 function located(entry: WorkspaceSyncBaseline | undefined, root: string, observed: string | undefined) {
   // 登记写完、位置凭据写失败时，旧外部目录没有实例字段。异址拒绝首登，
   // 否则「重新检查」会把用户从未确认的外部改动记成基线。
-  if (entry && root !== entry.rootPath && (entry.pending || !entry.nativeInstance)) throw new Error("Workspace folder changed");
+  if (entry && root !== entry.rootPath && (entry.pending || !entry.nativeInstance)) throw new WorkspaceFolderChangedError("workspace_location_unconfirmed");
   if (!entry?.nativeInstance) return entry;
-  if (observed !== entry.nativeInstance) throw Object.assign(new Error("Workspace folder changed"), { code: "workspace_folder_changed" });
+  if (observed !== entry.nativeInstance) throw new WorkspaceFolderChangedError("workspace_folder_changed");
   return { ...entry, rootPath: root };
 }
 
@@ -315,13 +322,16 @@ function content(entry: WorkspaceSyncBaseline): WorkspaceSyncBaseline {
   return value;
 }
 
-export function readWorkspaceSyncBaseline(settingsRoot: string, projectId: string, rootPath: string, use: "lookup" | "registered" = "lookup") {
+export function readWorkspaceSyncBaseline(settingsRoot: string, projectId: string, rootPath: string, use: "lookup" | "registered" = "lookup", onVerified?: (instance: string) => void) {
   const state = readStore(settingsRoot);
   const id = String(projectId || "").trim();
   const prior = registeredProject(state.store, id, unrecorded.get(publicationKey(baselinePath(settingsRoot), id)));
   // 登记前查询不同位置，旧表不能拿来复用。登记后的检查必须拦住只写成了一半的位置变更。
   if (use === "lookup" && prior && !prior.nativeInstance && !prior.pending && prior.rootPath !== path.resolve(rootPath)) return null;
-  return baselineForRoot(settingsRoot, id, rootPath, state, prior?.nativeInstance ? nativeDirectoryInstance(rootPath) : undefined);
+  const observed = prior?.nativeInstance ? nativeDirectoryInstance(rootPath) : undefined;
+  const baseline = baselineForRoot(settingsRoot, id, rootPath, state, observed);
+  if (observed) onVerified?.(observed);
+  return baseline;
 }
 
 function observeRoot(state: ReturnType<typeof readStore>, id: string, rootPath: string) {
@@ -337,6 +347,15 @@ export async function readWorkspaceSyncBaselineAsync(settingsRoot: string, proje
   return readAtRoot(settingsRoot, projectId, rootPath, await readStoreAsync(settingsRoot).catch(missingStore));
 }
 
+/** 旧项目迁入媒体仅跟随可写的真实登记。重开提示或内存中的临时凭据都不是改写授权。 */
+export async function canMigrateWorkspaceMedia(settingsRoot: string, id: string, rootPath: string) {
+  const state = await readStoreAsync(settingsRoot).catch(missingStore);
+  const root = path.resolve(rootPath);
+  const entry = located(registeredProject(state.store, id, undefined), root, await observeRoot(state, id, rootPath));
+  return (contentHash: string, revision: number) =>
+    state.writable && (!entry || matches(entry, { rootPath: root, revision, contentHash }));
+}
+
 /** 仅同一批同时起步的卡片共读磁盘。启动读盘时就丢掉共享引用，排队或复核不能复用旧表。 */
 export function batchWorkspaceSyncReader(settingsRoot: string) {
   let pending: ReturnType<typeof readStoreAsync> | undefined;
@@ -350,11 +369,12 @@ export function batchWorkspaceSyncReader(settingsRoot: string) {
 }
 
 /** 打开时有目录身份就已确认根存在。旧表和探测失败仍区分“找不到”与“已换入”。 */
-export async function hasWorkspaceReadTarget(settingsRoot: string, id: string, rootPath: string) {
+export async function hasWorkspaceReadTarget(settingsRoot: string, id: string, rootPath: string, onVerified?: (instance: string) => void) {
   const state = await readStoreAsync(settingsRoot).catch(missingStore);
   const observed = await observeRoot(state, id, rootPath);
   if (!observed && !await fs.promises.access(rootPath).then(() => true, () => false)) return false;
   baselineForRoot(settingsRoot, id, rootPath, state, observed);
+  if (observed) onVerified?.(observed);
   return true;
 }
 
@@ -397,7 +417,7 @@ export function writeWorkspaceSyncBaseline(
   return true;
 }
 
-export type WorkspacePublicationKind = "content" | "viewports" | "identity";
+export type WorkspacePublicationKind = "content" | "viewports" | "identity" | "rename" | "media";
 
 type WorkspacePublication = {
   beforeHash: string;
@@ -414,6 +434,7 @@ function planPublication(
   confirmed: WorkspaceSyncBaseline,
   writable: boolean,
   publication: WorkspacePublication,
+  recorded: WorkspaceSyncBaseline | undefined,
 ) {
   const { rootPath, revision, contentHash, nativeInstance } = confirmed;
   const { beforeHash, beforeRevision } = publication;
@@ -430,7 +451,16 @@ function planPublication(
     ? { revision: beforeRevision, contentHash: beforeHash } : undefined;
   const prepared = prior && (!divergent || preserved)
     ? { ...prior, pending: { revision, contentHash, ...(preserved ? { preserved } : {}) } } : undefined;
-  return { prior, divergent, preserved, prepared };
+  // 改名和迁移媒体都不能顺带采纳外改。改名必须已有登记，媒体在首次登记前也能迁入。
+  const before = beforeRevision === undefined ? undefined : { rootPath, revision: beforeRevision, contentHash: beforeHash };
+  if (publication.kind === "rename" || publication.kind === "media") {
+    if (!writable || divergent || !before || (recorded && !matches(recorded, before))
+      || (publication.kind === "rename" && (!recorded || !prepared))) {
+      throw new Error("project_binding_stale");
+    }
+  }
+  const mustStage = publication.kind === "rename" || (publication.kind === "media" && !!prior);
+  return { prior, divergent, preserved, prepared, before, mustStage };
 }
 
 export async function writeWorkspaceSyncBaselineAsync(
@@ -484,6 +514,7 @@ export async function writeWorkspaceSyncBaselineAsync(
               try {
                 await writeJsonFileAtomicAsync(target, store);
               } catch (error) {
+                if (publication?.kind === "rename" && entry.pending) throw error;
                 if (publication || (inspection && registered) || (operation && "created" in operation)) return false;
                 throw error;
               }
@@ -503,20 +534,20 @@ export async function writeWorkspaceSyncBaselineAsync(
 
           // 仍在同一登记队列内，先保全、预记，再发布。等待确认或回滚结束才释放活动写入标记。
           const publishManifest = async () => {
-            const { beforeHash, beforeRevision } = publication;
-            const { prior, divergent, preserved, prepared } = planPublication(registered, confirmed, writable, publication);
+            const recorded = registeredProject(store, id, undefined);
+            const { prior, divergent, preserved, prepared, before, mustStage } = planPublication(
+              registered, confirmed, writable, publication, recorded,
+            );
             concurrentSync.delete(id);
-            const before = beforeRevision === undefined ? undefined : { rootPath, revision: beforeRevision, contentHash: beforeHash };
             const localBefore = local && before && matches(local.to, before) ? local : undefined;
             // 只在不可写的混合表里查本行。未确认的预记和丢失目录身份的行不参与。
             const eligibleSource = () => {
               if (writable || !before || registered?.pending || !publication.verifyOwnership || !publication.preserve) return;
-              const entry = registeredProject(store, id, undefined);
-              if (!entry?.nativeInstance || entry.pending || entry.nativeInstance !== observed || entry.rootPath !== rootPath) return;
-              if (publication.kind === "content" && revision === before.revision + 1) return entry;
+              if (!recorded?.nativeInstance || recorded.pending || recorded.nativeInstance !== observed || recorded.rootPath !== rootPath) return;
+              if (publication.kind === "content" && revision === before.revision + 1) return recorded;
               // 退出时仅接续本进程已存的正文。视角不能认领冷启凭据，也不能跳过保全。
               if (publication.kind === "viewports" && revision === before.revision && localBefore
-                && localBefore.to.nativeInstance === observed && matches(entry, localBefore.from)) return entry;
+                && localBefore.to.nativeInstance === observed && matches(recorded, localBefore.from)) return recorded;
               return undefined;
             };
             const source = eligibleSource();
@@ -529,6 +560,7 @@ export async function writeWorkspaceSyncBaselineAsync(
             const continuation = priorPublished && (publication.kind === "content" || localBefore?.requiresProof);
             if (divergent && !continuation) await publication.preserve?.();
             const staged = prepared && await persist(prepared);
+            if (mustStage && !staged) throw new Error("project_binding_stale");
             const finish = async (entry: WorkspaceSyncBaseline) => {
               // 发布过程中若整表已损坏、升级或被别处更新，不用过时的副本作确认或回滚。
               const latest = await readStoreAsync(settingsRoot).catch(() => null);

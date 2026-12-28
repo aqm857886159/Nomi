@@ -3,6 +3,7 @@ import {
   DEFAULT_CLIP_FRAMING,
   clampFramingScale,
   cleanFraming,
+  clipFramingImpact,
   computeFramedRect,
   resolveClipFraming,
 } from './clipFraming'
@@ -115,5 +116,22 @@ describe('computeFramedRect', () => {
 
   it('returns an empty rect when the source has no dimensions', () => {
     expect(computeFramedRect(DEFAULT_CLIP_FRAMING, 320, 180, 0, 100)).toEqual({ x: 0, y: 0, width: 0, height: 0 })
+  })
+})
+
+describe('clipFramingImpact', () => {
+  it('detects top/bottom bars, left/right bars, significant crop, and clean close fits via computeFramedRect', () => {
+    const landscape = { type: 'video', sourceAspectRatio: 16 / 9 } as const
+    const portrait = { type: 'video', sourceAspectRatio: 9 / 16 } as const
+    const tb = clipFramingImpact(landscape, '9:16')
+    expect(tb).toMatchObject({ kind: 'bars', edges: 'top-bottom' })
+    expect(tb?.kind === 'bars' ? tb.barRatio : 0).toBeCloseTo(1 - (9 / 16) / (16 / 9), 2)
+    expect(clipFramingImpact(portrait, '16:9')).toMatchObject({ kind: 'bars', edges: 'left-right' })
+    expect(clipFramingImpact({ ...landscape, framings: { '9:16': { fit: 'cover', scale: 1, offsetX: 0, offsetY: 0 } } }, '9:16'))
+      .toMatchObject({ kind: 'crop' })
+    expect(clipFramingImpact({ type: 'video', sourceAspectRatio: 480 / 832 }, '9:16')).toBeUndefined()
+    expect(clipFramingImpact({ type: 'video' }, '9:16')).toBeUndefined()
+    expect(clipFramingImpact({ type: 'video' }, '9:16', 16 / 9)).toMatchObject({ kind: 'bars', edges: 'top-bottom' })
+    expect(clipFramingImpact({ type: 'audio', sourceAspectRatio: 16 / 9 }, '9:16')).toBeUndefined()
   })
 })

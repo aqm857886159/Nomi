@@ -9,7 +9,7 @@ import { cancellationVerbs } from "./cancellationVerbs";
 import { z } from "zod";
 import { TIMELINE_WRITE_ALIASES, timelineWriteResultSchema } from "../timelineWrite";
 import { shapeOf } from "../../timeline/timelineOperations";
-import { TIMELINE_TOOLS } from "../../timeline/timelineTools";
+import { TIMELINE_TOOLS, type TimelineToolName } from "../../timeline/timelineTools";
 import { exportWriteResultSchema } from "../exportCapabilities";
 
 import { canvasDeletePiInputSchema } from "../canvasDelete";
@@ -136,6 +136,28 @@ const prepareWriteScriptArguments = (() => {
 const CANVAS_WRITE_GUIDELINES = Object.freeze([
   "Local and reversible. Report only what userSees confirms.",
 ]);
+
+const APPENDED_TIMELINE_TOOLS: ReadonlySet<TimelineToolName> = new Set([
+  "set_aspect_ratio",
+  "add_voiceovers",
+  "replace_clip_audio",
+]);
+
+const toTimelineVerbDeclaration = ({ name, describe, schema, example }: (typeof TIMELINE_TOOLS)[TimelineToolName]): VerbDeclaration => ({
+  name, profiles: ["internal"], profileReason: "headlessHost", contractId: "timeline.write", effect: "reversible_local", nextAction: "none", internalGroup: "timeline",
+  aliasBoundInput: { operation: TIMELINE_WRITE_ALIASES.applyPlan },
+  describe, schema, outputSchema: timelineWriteResultSchema.options[0],
+  mcpGuidelines: ["Use integer frames at the timeline fps for all positions and durations."],
+  examples: example ? [example] : [],
+  prepareArguments: modelArgumentTolerance({ arrayFields: Object.entries(shapeOf(schema) as z.ZodRawShape).flatMap(([field, type]) => type instanceof z.ZodArray ? [field] : []) }),
+});
+
+/** 后来追加的时间轴动词挂在 `VERB_DECLARATIONS` 最末尾，避免挪动前面已有动词的 prompt / KV-cache 前缀。 */
+export function appendedTimelineVerbs(): VerbDeclaration[] {
+  return Object.values(TIMELINE_TOOLS)
+    .filter(({ name }) => APPENDED_TIMELINE_TOOLS.has(name))
+    .map(toTimelineVerbDeclaration);
+}
 
 export function writeVerbs(): VerbDeclaration[] {
   const writeScript: VerbDeclaration = {
@@ -310,14 +332,10 @@ export function writeVerbs(): VerbDeclaration[] {
   };
 
   // 改时间轴的那几个，一个工具一行都在 `timelineTools.ts`；它看到的是哪一版、编号、摘要由宿主填。
-  const timelineTools = Object.values(TIMELINE_TOOLS).map(({ name, describe, schema, example }): VerbDeclaration => ({
-    name, profiles: ["internal"], profileReason: "headlessHost", contractId: "timeline.write", effect: "reversible_local", nextAction: "none", internalGroup: "timeline",
-    aliasBoundInput: { operation: TIMELINE_WRITE_ALIASES.applyPlan },
-    describe, schema, outputSchema: timelineWriteResultSchema.options[0],
-    mcpGuidelines: ["Use integer frames at the timeline fps for all positions and durations."],
-    examples: example ? [example] : [],
-    prepareArguments: modelArgumentTolerance({ arrayFields: Object.entries(shapeOf(schema) as z.ZodRawShape).flatMap(([field, type]) => type instanceof z.ZodArray ? [field] : []) }),
-  }));
+  // 后来追加的时间轴工具经 `appendedTimelineVerbs()` 挂到注册表最末尾，保护前缀缓存。
+  const timelineTools = Object.values(TIMELINE_TOOLS)
+    .filter(({ name }) => !APPENDED_TIMELINE_TOOLS.has(name))
+    .map(toTimelineVerbDeclaration);
 
   const undo: VerbDeclaration = {
     name: "undo", profiles: ["internal"], profileReason: "mcpHandwrittenTransport", contractId: "timeline.write", effect: "reversible_local", nextAction: "none", internalGroup: "timeline",

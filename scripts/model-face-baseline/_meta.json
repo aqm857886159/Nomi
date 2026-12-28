@@ -29,8 +29,6 @@
     "set_transitions",
     "add_texts",
     "update_texts",
-    "add_voiceovers",
-    "replace_clip_audio",
     "undo",
     "delete_from_canvas",
     "export_video",
@@ -48,6 +46,9 @@
     "try_model",
     "remove_model_provider",
     "inspect_media",
-    "tidy_canvas"
+    "tidy_canvas",
+    "set_aspect_ratio",
+    "add_voiceovers",
+    "replace_clip_audio"
   ]
 }

@@ -16,6 +16,7 @@ import { buildWorld, seedOldUserData, worldRows } from '../../tests/world'
 import { copyOldUserData, resolveOldUserData } from '../../tests/world/oldUserData.mjs'
 import { runTask } from '../runtime'
 import { approvedSend } from '../tasks/approvedRunTestUtils'
+import { projectSaveRequestSchema } from '../shared/contracts/projectSave'
 import { openWorkspaceFolder } from '../workspace/workspaceIpc'
 import { createProject, readProject, readProjectAsync, saveProject } from './repository'
 import type { ModelOption } from '../../src/config/models'
@@ -98,8 +99,12 @@ beforeEach(() => {
   sent = []
   const storage = new Map<string, string>()
   vi.stubGlobal('fetch', upstream)
+  const save = async (id: string, input: unknown) => {
+    const [projectId, command] = projectSaveRequestSchema.parse(structuredClone([id, input]))
+    return { ok: true, value: await saveProject(projectId, command) }
+  }
   vi.stubGlobal('window', {
-    nomiDesktop: { projects: { read: readProject, readAsync: readProjectAsync, listAsync: async () => [], save: async (id: string, record: unknown) => ({ ok: true, value: await saveProject(id, structuredClone(record)) }) } },
+    nomiDesktop: { projects: { read: readProject, readAsync: readProjectAsync, listAsync: async () => [], save } },
     localStorage: { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => storage.set(key, value) },
     setTimeout, clearTimeout, dispatchEvent: () => true, addEventListener: () => {}, removeEventListener: () => {},
   })

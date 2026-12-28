@@ -7,10 +7,10 @@ import { isFramableClip } from '../framingTarget'
 import { withDefaultLook } from '../textLayout'
 import type { PreviewAspectRatio } from '../../workbenchTypes'
 import type { TextFontId } from '../textFonts'
-import { BACKDROP_TRACK_ID, pictureRows, soundRows, trackAccepts, trackForClipType, type TimelineClip, type TimelineRowTarget, type TimelineState, type TimelineTextClip, type TimelineTransition } from '../timelineTypes'
+import { trackAccepts, trackForClipType, type TimelineClip, type TimelineRowTarget, type TimelineState, type TimelineTextClip, type TimelineTransition } from '../timelineTypes'
 import { resolveTimelineTransitionFeedback, type TimelineTransitionFeedbackReason } from '../timelineVisualFeedback'
 import { applyTextLayout, atFreeSpan, requireTextRange, retimeText, written } from './timelineCaptions'
-import { allClipIds, bringIn, choose, findClip, layerOf, listed, mapMainRow, placeInRow, refuse, requireClip, requireDelta, requireFrame, requireTrack, shiftClip, takenIds, withClip, withTextClip, withTrackClips, withVisibleRange, without, type Kept, type KeptShots, type KeptTimeline } from './timelineClips'
+import { allClipIds, bringIn, choose, dropEmptiedRows, findClip, layerOf, listed, mapMainRow, placeInRow, refuse, requireClip, requireDelta, requireFrame, requireTrack, shiftClip, takenIds, withClip, withTextClip, withTrackClips, withVisibleRange, without, type Kept, type KeptShots, type KeptTimeline } from './timelineClips'
 import { closeShots, closeTime, dropBrokenSeams, followShots, freedBy, itemsOf, openTime, shotsOf, shotUnder, uncovered } from './timelineFollow'
 import { blocksOf, lastEndOf, moveTo, nearestLegalStart, sourceLeft, withClipStartFrame, type Span } from './timelineGeometry'
 import { freeId, isFrame, isInteger, type Notes } from './timelineInspect'
@@ -29,8 +29,8 @@ export type CaptionEdit = { preset: string } | { color: string } | { scale: numb
 type HostOperations = {
   /** 从声音里听出来的字幕，一次上齐。放哪几帧由 spokenCaptions.ts 算好，互相不叠。 */
   'spoken-captions': { lines: readonly SpokenLine[] }
-  /** 换成片画幅。谁换的（创作者、分镜）决定换得动换不动，见 composition.ts。 */
-  aspect: { aspectRatio: PreviewAspectRatio; authority: 'storyboard' | 'explicit' }
+  /** 换成片画幅。谁换的（创作者、分镜）决定换得动换不动，见 composition.ts。模型调用不传 authority，默认按 explicit，且已在目标画幅时原地不动。 */
+  aspect: { aspectRatio: PreviewAspectRatio; authority?: 'storyboard' | 'explicit' }
   /** 不要这种画幅了。 */
   'aspect-away': { aspectRatio: PreviewAspectRatio }
   'caption-look': { clipId: string; applyToAll: boolean; edit: CaptionEdit }
@@ -128,7 +128,9 @@ export const trimAsked = (clip: TimelineClip, operation: OperationOf<'trim'>): {
   'edge' in operation ? operation : { edge: 'right', deltaFrame: operation.durationFrames - clip.endFrame + clip.startFrame }
 
 const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
-  aspect: (timeline, { aspectRatio, authority }) => withAspectChosen(timeline, aspectRatio, authority),
+  aspect: (timeline, { aspectRatio, authority }) => authority === undefined && viewedAspect(timeline) === aspectRatio
+    ? timeline
+    : withAspectChosen(timeline, aspectRatio, authority ?? 'explicit'),
   'aspect-away': (timeline, { aspectRatio }) => withoutAspect(timeline, aspectRatio),
   /** beforeClipId 写 "end" = 排到最后。声音和字幕没有先后，只认第几帧。 */
   move(timeline, { clipId, startFrame, beforeClipId, layer, insert, withClipIds }, notes) {
@@ -419,12 +421,4 @@ export function applyOperationRule(timeline: TimelineState, operation: TimelineO
   if (!('after' in changed)) return dropEmptiedRows(timeline, changed)
   const next = followShots(timeline, changed, notes)
   return dropEmptiedRows(timeline, changed.resized ? next : dropBrokenSeams(timeline, next))
-}
-
-/** 这一下拖空、删空的行收掉。主行和第一行声音一直在；本来就空着的不管。 */
-function dropEmptiedRows(before: TimelineState, after: TimelineState): TimelineState {
-  const held = new Set(before.tracks.flatMap((track) => track.clips.length > 0 ? [track.id] : []))
-  const always = new Set([BACKDROP_TRACK_ID, pictureRows(before)[0]?.id, soundRows(before)[0]?.id])
-  const tracks = without(after.tracks, (track) => track.clips.length === 0 && held.has(track.id) && !always.has(track.id))
-  return tracks === after.tracks ? after : { ...after, tracks }
 }

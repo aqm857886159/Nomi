@@ -22,6 +22,9 @@ const { isTimelineTool } = tsxRequire('../../electron/shared/timeline/timelineTo
 const OTHER_WRITES = new Set([
   'write_node_text', 'link_canvas_nodes', 'tidy_canvas', 'stage_shot', 'make_artifact',
   'write_script', 'undo', 'delete_from_canvas',
+  'add_clips', 'insert_clips', 'move_clips', 'remove_clips', 'split_clips',
+  'set_clip_properties', 'swap_clip_media', 'set_transitions', 'add_texts', 'update_texts',
+  'add_voiceovers', 'replace_clip_audio', 'set_aspect_ratio',
 ])
 /** 「第一个写入动作」的候选：写入类 + generate。 */
 const isWrite = (name) => isShotWrite(name) || isTimelineTool(name) || OTHER_WRITES.has(name)

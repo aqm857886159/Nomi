@@ -17,6 +17,7 @@ import {
   type CanvasStroke,
   type LeaferCanvasHandle,
 } from './WhiteboardLeaferCanvas'
+import { isEditableKeyboardTarget } from './whiteboardCanvasGeometry'
 import type { WhiteboardInitialImage, WhiteboardInitialImageStatus, WhiteboardResultLibraryItem, WhiteboardState } from './whiteboardTypes'
 import {
   createImageAssetForCanvas,
@@ -549,8 +550,7 @@ const WhiteboardDrawingTool = React.forwardRef<WhiteboardDrawingToolHandle, Whit
     useModalEscapeHandler(true, {
       canHandle: (event) => {
         if (frameRef.current && !workspaceInputSurfaceIsActive(frameRef.current)) return false
-        const target = event?.target as HTMLElement | null | undefined
-        return Boolean(panel) || !target?.closest?.('input,textarea,select,[contenteditable=true]')
+        return Boolean(panel) || !isEditableKeyboardTarget(event?.target)
       },
       onEscape: handleEscape,
     })
@@ -561,9 +561,8 @@ const WhiteboardDrawingTool = React.forwardRef<WhiteboardDrawingToolHandle, Whit
         onKeyDownCapture={(event) => {
           if (screenshotBusy) { event.preventDefault(); event.stopPropagation(); return }
           if (event.nativeEvent.isComposing || event.keyCode === 229) return
-          const target = event.target as HTMLElement
           if (event.key === 'Escape' && panel) { event.preventDefault(); event.stopPropagation(); setPanel(null); return }
-          if (target.closest('input,textarea,select,[contenteditable=true]')) { event.stopPropagation(); return }
+          if (isEditableKeyboardTarget(event.target)) { event.stopPropagation(); return }
           if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') { event.preventDefault(); event.stopPropagation(); moveHistory(event.shiftKey ? 'forward' : 'back'); return }
           if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); handleEscape(); return }
           if (leaferCanvasRef.current?.handleKeyDown(event.nativeEvent)) { event.preventDefault(); event.stopPropagation() }

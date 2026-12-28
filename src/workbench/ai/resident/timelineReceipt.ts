@@ -1,6 +1,7 @@
 import { makeChangeId, parseChangeId } from '../../../../electron/shared/agentCapabilities/changeId'
 import { changedNothing, joinEdits, landedOf, liveTimelineAgentStep, timelineAgentEditOf, type TimelineAgentEdit } from '../../timeline/agent/timelineAgentEdits'
 import { timelineChanges } from '../../timeline/agent/timelineChanges'
+import { timelineRevision } from '../../timeline/kernel/timelineKernel'
 import { focusPreviewTimeline } from '../../timeline/timelineShortcuts'
 import { landingFrame } from '../../timeline/agent/timelinePlanPreview'
 import { timelinePlanLines, type PlanTranslate } from '../../timeline/agent/timelinePlanSummary'
@@ -35,7 +36,7 @@ function timelineReceiptStep(receiptId: string) {
   return { state: step.state, leads: ids.at(-1) === receiptId, edit: joinEdits(ids.flatMap(id => timelineAgentEditOf(id) ?? [])) }
 }
 
-const changesIn = (edit: TimelineAgentEdit) => timelineChanges(edit.states[0], landedOf(edit), edit.operations)
+const changesIn = (edit: TimelineAgentEdit) => timelineChanges(edit.states[0], landedOf(edit), edit.operations, edit.sourceRatios)
 
 /** 那一行和展开后的几句，有话说的行就单独留着。整段连起来说：前一次没落到、后一次补上了的，不再说没落到。 */
 function receiptText(edit: TimelineAgentEdit, t: PlanTranslate): Pick<ToolReceipt, 'ownRow' | 'summary' | 'output' | 'changes'> {
@@ -93,7 +94,11 @@ export function timelineReceiptFacts(
     if (!receiptId || !edit) return undefined
     if (changedNothing(edit)) return edit.intoNext ? { summary: undefined } : { ...receiptText(edit, t), expanded: true }
     const step = timelineReceiptStep(receiptId)
-    if (!step) return undefined
+    if (!step) {
+      return timelineRevision(edit.states[0]) === timelineRevision(landedOf(edit))
+        ? { ...receiptText(edit, t), expanded: true }
+        : undefined
+    }
     if (!step.leads) return { summary: undefined }
     const { state } = step
     return {

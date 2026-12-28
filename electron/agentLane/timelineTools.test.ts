@@ -2,7 +2,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useGenerationCanvasStore } from '../../src/workbench/generationCanvas/store/generationCanvasStore'
 import { executeTimelineWriteTarget, type TimelineWriteTargetExecution } from '../../src/workbench/timeline/agent/timelineCapabilityTarget'
-import { timelineRevision } from '../../src/workbench/timeline/kernel/timelineKernel'
+import { viewedAspect } from '../../src/workbench/timeline/composition'
+import { editTimeline, timelineRevision } from '../../src/workbench/timeline/kernel/timelineKernel'
 import { loadTimeline, saveTimeline } from '../../src/workbench/timeline/kernel/timelineSavedForm'
 import { useWorkbenchStore } from '../../src/workbench/workbenchStore'
 import type { z } from 'zod'
@@ -10,6 +11,7 @@ import { cleanupTestTemp, makeTempDir } from '../../scripts/_test-temp.mjs'
 import { createHttpFixture } from '../../tests/agent-runtime/httpFixture.mjs'
 import { openLane } from './laneHost.mjs'
 import { toPublishedJsonSchema } from '../shared/agentCapabilities/modelVisibleJsonSchema'
+import { issuesFromZod, renderToolInputIssue } from '../shared/agentLane/toolInputIssues'
 import { timelineEditPlanModelSchema, timelineEditPlanSchema } from '../shared/agentCapabilities/timelineRead'
 import { TIMELINE_RECEIPT_LIMIT } from '../shared/agentCapabilities/timelineWrite'
 import { TIMELINE_TOOLS, type TimelineToolName } from '../shared/timeline/timelineTools'
@@ -763,5 +765,124 @@ describe('add_voiceovers 与 replace_clip_audio（#475 旁白与换音）', () =
     expect(replaceErr).toContain('audio')
     const pictureErr = await refusal('add_clips', { clips: [{ sourceId: 'node-p' }] })
     expect(pictureErr).toContain('write node-pf to hold its place')
+  })
+})
+
+describe('set_aspect_ratio（#488 三条必过反例 + 幂等）', () => {
+  it('反例 1：传错值 9x16 被拒，时间轴不动，且错误说明列出全部 7 个合法值', async () => {
+    const before = timelineRevision(timeline())
+    const parsed = TIMELINE_TOOLS.set_aspect_ratio.schema.safeParse({ aspectRatio: '9x16' })
+    expect(parsed.success).toBe(false)
+    if (!parsed.success) {
+      const rendered = issuesFromZod(parsed.error.issues, { aspectRatio: '9x16' }).map(renderToolInputIssue).join('\n')
+      for (const ratio of ['16:9', '9:16', '1:1', '4:5', '3:4', '4:3', '21:9']) {
+        expect(rendered).toContain(ratio)
+      }
+      expect(rendered).toContain('Did you mean "9:16"')
+    }
+    await expect((await openTimelineLane()).call('set_aspect_ratio', { aspectRatio: '9x16' })).rejects.toThrow(/aspectRatio/)
+    expect(timelineRevision(timeline())).toBe(before)
+    expect(viewedAspect(timeline())).toBe('16:9')
+  })
+
+  it('反例 2：改画幅后再调取景，一步撤回同时恢复画幅和构图', async () => {
+    const [beforeRev, lane] = [timelineRevision(timeline()), await openTimelineLane()]
+    const beforeFramings = timeline().tracks.flatMap((t) => t.clips).map((c) => c.framings)
+    const read1 = await lane.call('read_timeline')
+    expect(read1).toMatchObject({ ok: true, text: expect.stringContaining('"aspectRatio":"16:9"') })
+
+    const switched = await edit('set_aspect_ratio', { aspectRatio: '9:16' }, lane) as Receipt & { aspectRatio?: string; applied?: boolean }
+    expect(switched.aspectRatio).toBe('9:16')
+    expect(switched.applied).toBe(true)
+    expect(switched.notes?.[0]).toContain('top/bottom black bars')
+    expect(switched.notes?.[0]).toContain('clip-a (a)')
+    expect(viewedAspect(timeline())).toBe('9:16')
+
+    await edit('set_clip_properties', { items: [{ clipId: 'clip-a', fit: 'cover' }] }, lane)
+    expect(item('clip-a')?.framings?.['9:16']?.fit).toBe('cover')
+    expect(useWorkbenchStore.getState().timelineHistory.entries.pastStates).toHaveLength(1)
+
+    expect(await lane.call('undo')).toMatchObject({ ok: true })
+    expect(timelineRevision(timeline())).toBe(beforeRev)
+    expect(viewedAspect(timeline())).toBe('16:9')
+    expect(timeline().tracks.flatMap((t) => t.clips).map((c) => c.framings)).toEqual(beforeFramings)
+  })
+
+  it('反例 3：已手调过取景的镜头在切画幅后保留原手调参数（不被覆盖）', async () => {
+    const manual16x9 = { fit: 'cover' as const, scale: 1.5, offsetX: 0.12, offsetY: -0.08 }
+    const manualEvery = { fit: 'cover' as const, scale: 1.25, offsetX: -0.05, offsetY: 0.04 }
+    const framed = editTimeline(useWorkbenchStore.getState().timeline, [{ kind: 'clip-framing', clipId: 'clip-a', framing: manual16x9 }]).timeline
+    const saved = saveTimeline(framed, null)
+    useWorkbenchStore.setState({
+      timeline: loadTimeline({
+        ...saved,
+        tracks: saved.tracks.map((track) => ({
+          ...track,
+          clips: (track.clips ?? []).map((clip) => (clip as { id?: string }).id === 'clip-b'
+            ? { ...(clip as Record<string, unknown>), framingIn: { every: manualEvery } }
+            : clip),
+        })),
+      }).timeline,
+    })
+    const lane = await openTimelineLane()
+    await edit('set_aspect_ratio', { aspectRatio: '9:16' }, lane)
+    expect(viewedAspect(timeline())).toBe('9:16')
+    expect(item('clip-a')?.framings?.['16:9']).toEqual(manual16x9)
+    expect(item('clip-b')?.framings?.every).toEqual(manualEvery)
+    // 再切回片子里已有的 16:9 视角：不新增重复画幅，手调取景仍完好。
+    const back = await edit('set_aspect_ratio', { aspectRatio: '16:9' }, lane) as Receipt & { aspectRatio?: string; applied?: boolean }
+    expect(back.applied).toBe(true)
+    expect(back.aspectRatio).toBe('16:9')
+    expect(viewedAspect(timeline())).toBe('16:9')
+    expect(item('clip-a')?.framings?.['16:9']).toEqual(manual16x9)
+  })
+
+  it('反例 4：看着历史版本时，助手切已有画幅和调取景都落在现在这条片子上', async () => {
+    const store = useWorkbenchStore.getState
+    const old = loadTimeline(structuredClone(timeline())).timeline
+    store().setCompositionAspect('9:16')
+    store().viewCompositionAspect('16:9')
+    expect(timeline().aspects).toContain('9:16')
+    expect(viewedAspect(timeline())).toBe('16:9')
+
+    store().openTimelineVersions()
+    store().viewTimelineVersion('old', old)
+    try {
+      const preview = store().timelineVersionsOpen?.viewed
+      expect(preview?.id).toBe('old')
+      expect(viewedAspect(preview!.timeline)).toBe('16:9')
+      const undoBefore = [...store().timelineHistory.entries.pastStates]
+      const revisionBefore = timelineRevision(timeline())
+      const lane = await openTimelineLane()
+
+      const switched = await edit('set_aspect_ratio', { aspectRatio: '9:16' }, lane)
+      expect(switched).toMatchObject({ applied: true, aspectRatio: '9:16' })
+      const read = await lane.call('read_timeline')
+      expect(read).toMatchObject({ ok: true, text: expect.stringContaining('"aspectRatio":"9:16"') })
+      expect(viewedAspect(timeline())).toBe('9:16')
+      expect(timelineRevision(timeline())).toBe(revisionBefore)
+      expect(store().timelineHistory.entries.pastStates).toEqual(undoBefore)
+      expect(store().timelineVersionsOpen?.viewed).toBe(preview)
+
+      await edit('set_clip_properties', { items: [{ clipId: 'clip-a', fit: 'cover' }] }, lane)
+      expect(item('clip-a')?.framings?.['9:16']?.fit).toBe('cover')
+      expect(item('clip-a')?.framings?.['16:9']).toBeUndefined()
+      expect(store().timelineVersionsOpen?.viewed).toBe(preview)
+      expect(viewedAspect(preview!.timeline)).toBe('16:9')
+      expect(store().timelineHistory.entries.pastStates).toHaveLength(undoBefore.length + 1)
+    } finally {
+      store().closeTimelineVersions()
+    }
+  })
+
+  it('幂等：本来就是 16:9 时再改 16:9，什么都不改、不入撤销栈', async () => {
+    const before = timelineRevision(timeline())
+    const lane = await openTimelineLane()
+    const receipt = await edit('set_aspect_ratio', { aspectRatio: '16:9' }, lane) as Receipt & { applied?: boolean; changeId?: string }
+    expect(receipt.applied).toBe(false)
+    expect(receipt.changeId).toBeUndefined()
+    expect(receipt.notes).toEqual(['Already 16:9; nothing on the timeline changed'])
+    expect(timelineRevision(timeline())).toBe(before)
+    expect(useWorkbenchStore.getState().timelineHistory.entries.pastStates).toHaveLength(0)
   })
 })
