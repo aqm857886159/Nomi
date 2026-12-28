@@ -2,11 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "generation.plan",
-<<<<<<< HEAD
   "description": "Create reference cards for recurring characters, places or props. Before add_shots; pass returned ids in anchorIds. One-offs, styles and colour tones go in add_shots; edit cards with update_shots. Not for arrange_canvas, make_artifact or stage_scene. Each card is one picture, made from its prompt alone. Only the user can undo it (Cmd+Z / Ctrl+Z).",
-=======
-  "description": "Create reference cards for recurring subjects. Before add_shots; link via anchorIds. One-offs/styles: add_shots; edit: update_shots. Not for arrange_canvas, make_artifact, stage_shot. Each card renders one image from its prompt. Only the user can undo it (Cmd+Z / Ctrl+Z).",
->>>>>>> origin/main
   "effect": "reversible_local",
   "effectGroups": [
     "canvas-node-creation"
@@ -91,32 +87,32 @@
         "type": "string"
       },
       "modeId": {
-        "description": "Mode id (default matches refs)",
+        "description": "From list_models (default matches refs)",
         "pattern": "\\S",
         "type": "string"
       },
       "model": {
-        "description": "Model id@vendor (default user's)",
+        "description": "Full model name (default user's)",
         "pattern": "\\S",
         "type": "string"
       },
       "operationId": {
-        "description": "Plan id or \"new\" (default current)\nmaxLength=160.",
+        "description": "Plan id, or \"new\" (default current plan)\nmaxLength=160.",
         "pattern": "\\S",
         "type": "string"
       },
       "options": {
-        "description": "Model-specific options from list_models (e.g. resolution)",
+        "description": "Model options (e.g. resolution)",
         "items": {
           "additionalProperties": false,
           "properties": {
             "name": {
-              "description": "Option key from list_models (never duration or aspectRatio)",
+              "description": "From list_models",
               "pattern": "\\S",
               "type": "string"
             },
             "value": {
-              "description": "Allowed value as string from list_models",
+              "description": "String value",
               "type": "string"
             }
           },
@@ -129,7 +125,7 @@
         "type": "array"
       },
       "variantId": {
-        "description": "Variant id (list_models)",
+        "description": "From list_models",
         "pattern": "\\S",
         "type": "string"
       }
