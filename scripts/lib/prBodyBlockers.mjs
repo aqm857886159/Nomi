@@ -595,12 +595,6 @@ export function checkCommentVeto(comments, { headSha = null, headRelation = unde
   }
   const effectiveTimestamp = (comment) =>
     comment?.updatedAt || comment?.updated_at || comment?.createdAt || comment?.created_at || ''
-  const ordered = comments
-    .map((comment, index) => ({ comment, index, ts: Date.parse(effectiveTimestamp(comment)) }))
-    .sort((a, b) => {
-      if (Number.isFinite(a.ts) && Number.isFinite(b.ts) && a.ts !== b.ts) return a.ts - b.ts
-      return a.index - b.index
-    })
 
   const normalizedHead = headSha ? String(headSha).toLowerCase() : null
   const matchesCurrentHead = (shas) => {
@@ -612,31 +606,42 @@ export function checkCommentVeto(comments, { headSha = null, headRelation = unde
     return false
   }
 
-  let activeVeto = null
-  for (const { comment } of ordered) {
+  // 与数组顺序无关的严格时间序判据：同一秒（含无时间戳）无法证明「通过」晚于「不通过」，必须保持拦住（fail-closed）。
+  const vetoes = []
+  const passes = []
+  for (const comment of comments) {
     if (!comment || typeof comment.body !== 'string') continue
     const { verdict, blocked } = classifyVerdictLine(comment.body)
     if (verdict === 'unknown') continue
     const shas = extractCommentHeads(comment.body)
+    const ts = Date.parse(effectiveTimestamp(comment))
     if (verdict === 'fail' || blocked) {
       // 拦的时候宁可偏严：缺身份字段仍按可信拦住；明确的非成员（NONE/CONTRIBUTOR 等）忽略。
       if (!isTrustedReviewerAssociation(comment.authorAssociation, { allowMissing: true })) continue
-      const applies = shas.length === 0 || matchesCurrentHead(shas)
-      if (applies) {
-        activeVeto = {
+      if (shas.length === 0 || matchesCurrentHead(shas)) {
+        vetoes.push({
           comment,
+          ts,
           firstLine: comment.body.split(/\r?\n/, 1)[0].trim().slice(0, 80),
-        }
+        })
       }
     } else if (verdict === 'pass' && !blocked) {
       // 放的时候必须带真实成员身份：缺 authorAssociation 不许解除已有「不通过」。
       if (!isTrustedReviewerAssociation(comment.authorAssociation, { allowMissing: false })) continue
       const clears = normalizedHead ? (shas.length > 0 && matchesCurrentHead(shas)) : true
-      if (clears) activeVeto = null
+      if (clears) passes.push({ comment, ts })
     }
   }
 
-  if (activeVeto) {
+  const unclearedVetoes = vetoes.filter(
+    (veto) => !(Number.isFinite(veto.ts) && passes.some((pass) => Number.isFinite(pass.ts) && pass.ts > veto.ts)),
+  )
+
+  if (unclearedVetoes.length > 0) {
+    const latest = unclearedVetoes.reduce((best, cur) =>
+      Number.isFinite(cur.ts) && (!Number.isFinite(best.ts) || cur.ts >= best.ts) ? cur : best,
+    )
+    const activeVeto = { comment: latest.comment, firstLine: latest.firstLine }
     const when = effectiveTimestamp(activeVeto.comment) || '最新留言'
     return {
       ok: false,

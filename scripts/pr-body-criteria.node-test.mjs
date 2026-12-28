@@ -13,6 +13,7 @@ import {
   checkBoardClaim,
   checkBodySecrets,
   checkBottomLineReview,
+  checkCommentVeto,
   checkIndependentAcceptance,
   checkPaidRunId,
   classifyAcceptanceVerdict,
@@ -1040,6 +1041,37 @@ test('留言否决：同一头上后写的「不通过」必须拦住正文里�
   assert.equal(editedWithoutUpdatedAt.blocked, true)
   assert.equal(editedWithoutUpdatedAt.blockers.commentVeto.ok, false)
   assert.match(editedWithoutUpdatedAt.blockers.commentVeto.lines.join('\n'), /updatedAt/)
+
+  // 11) 同秒平手反例（两种创建/数组顺序）：生效时刻 updatedAt 同为 10:10:00Z 时，无法证明通过更晚，两种顺序都必拦
+  const sameSecondVeto = {
+    id: '8110990007',
+    author: 'reviewer-a',
+    authorAssociation: 'OWNER',
+    createdAt: '2026-12-28T10:00:00Z',
+    updatedAt: '2026-12-28T10:10:00Z',
+    body: `不通过 ${head47}，同秒否决`,
+  }
+  const sameSecondPass = {
+    id: '8110990008',
+    author: 'reviewer-b',
+    authorAssociation: 'OWNER',
+    createdAt: '2026-12-28T10:05:00Z',
+    updatedAt: '2026-12-28T10:10:00Z',
+    body: `通过 ${head47}`,
+  }
+  for (const pair of [[sameSecondVeto, sameSecondPass], [sameSecondPass, sameSecondVeto]]) {
+    const directVeto = checkCommentVeto(pair, { headSha: head47 })
+    assert.equal(directVeto.ok, false)
+    const tiedRes = evaluatePrBody({
+      body: bodyApproved,
+      files,
+      comments: pair,
+      stage: 'merge',
+      evidence: { headSha: head47 },
+    })
+    assert.equal(tiedRes.blocked, true)
+    assert.equal(tiedRes.blockers.commentVeto.ok, false)
+  }
 })
 
 test('阻断 2 只认写着付费那一段里的编号：别处走查的号不顶数，厂商任务号算', () => {
