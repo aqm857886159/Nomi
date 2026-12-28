@@ -73,9 +73,14 @@ try {
     expect(systemText, `system 里缺少专长层的「${clause}」——像是只到了一部分，检查是否被截断`).toContain(clause)
   }
   // 工具只在工具表里说一遍：表里有它的说明，system 里没有第二份。
-  const stageShot = (wire.body.tools ?? []).find((tool) => tool.function?.name === 'stage_shot')
-  expect(stageShot?.function?.description ?? '', '工具表没有发布现役摆位与运镜动词 stage_shot').toMatch(/^Build or change a 3D-BOX director plan\b/)
-  expect(systemText, 'system 又把工具说明抄了一遍').not.toContain('Build or change a 3D-BOX director plan')
+  const stageShots = (wire.body.tools ?? []).filter((tool) => tool.function?.name === 'stage_shot')
+  expect(stageShots, '工具表应只发布一次 stage_shot').toHaveLength(1)
+  const description = stageShots[0].function.description ?? ''
+  const summary = 'Create or patch a 3D-BOX blocking/camera reference plan.'
+  expect(description.slice(0, summary.length), 'stage_shot 应说明可新建和修改摆位与运镜参考').toBe(summary)
+  expect(description).toContain('Create: plan (+ target.shotId).')
+  expect(description).toContain('Edit: target.directorNodeId, baseRevision and edits.')
+  expect(systemText, 'system 又把工具说明抄了一遍').not.toContain(summary)
   expect(systemText.indexOf(IDENTITY_MARKER), '专长层应排在共享身份层之后（identity → panel）').toBeLessThan(systemText.indexOf(PANEL_LAYER_MARKER))
   console.log(`  ✅ wire：system 长度 ${systemText.length}，身份层 + 生成画布专长层 + ${PANEL_LAYER_CLAUSES.length} 条约束均在，stage_shot 在工具表里`)
 

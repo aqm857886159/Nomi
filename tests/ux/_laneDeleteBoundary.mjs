@@ -4,7 +4,7 @@ import { clickOrFail, DEFAULT_TIMEOUT_MS, expect, screenshotSettled } from './_a
 import { AGENT_PANEL, backToLibrary, createBlankProject, ensureAgentPanelOpen } from './_shell.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
 import { uiText } from './full-walk/invariants.mjs'
-import { HISTORY_BUTTON, newConversation, THREAD_ROW } from './agent-runtime-walk-support.mjs'
+import { HISTORY_BUTTON, newConversation, THREAD_ROW, threadRow } from './agent-runtime-walk-support.mjs'
 import { readLaneTranscripts } from './agent-lane-observer.mjs'
 
 // The normal E2E launcher skips close confirmation. Exercise the production
@@ -42,13 +42,16 @@ export async function walkLaneDeleteBoundary(boundary) {
     await clickOrFail(win.locator(AGENT_PANEL + ' ' + HISTORY_BUTTON), 'Open conversation list')
     const rows = win.locator(THREAD_ROW)
     await expect(rows).toHaveCount(2)
-    const row = rows.filter({ has: win.getByRole('button', { name: target.laneName, exact: true }) })
+    const row = win.locator(threadRow(target.laneName))
+    await expect(row).toHaveCount(1)
     const remove = row.getByRole('button', { name: label('agentResident.removeThread'), exact: true })
     const undo = win.locator('[data-toast-action]').filter({ hasText: label('common.undo') })
     const selected = row.locator('[aria-current="true"]')
     await expect(selected).toBeVisible()
     await shot('before')
     if (boundary === 'workspace-switch') {
+      const laneOrder = () => rows.evaluateAll(items => items.map(item => item.dataset.agentThreadRow))
+      const lanes = await laneOrder()
       const order = await rows.allTextContents()
       await clickOrFail(remove, 'Delete active conversation')
       await expect(rows).toHaveCount(1)
@@ -56,6 +59,7 @@ export async function walkLaneDeleteBoundary(boundary) {
       await clickOrFail(undo, 'Restore active conversation')
       await expect(rows).toHaveCount(2)
       await expect(selected).toBeVisible()
+      expect(await laneOrder()).toEqual(lanes)
       expect(await rows.allTextContents()).toEqual(order)
       await expect(undo).toBeHidden()
       expect(transcripts()).toHaveLength(2)

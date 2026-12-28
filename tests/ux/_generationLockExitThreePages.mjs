@@ -1,6 +1,6 @@
 import { generationFailedToast } from './_generationLockExitListChecks.mjs'
 import { confirmLockExitSpend } from './_generationLockExitHosting.mjs'
-import { expectCssColor, expectToken } from './_generationLockExitApprovedCard.mjs'
+import { expectToken, expectRetainedFailure } from './_generationFailureSurface.mjs'
 import { findCanvasBlankPoint, waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { GROUP_FRAME_SELECTOR, groupFrameGenerateAll } from './_groupFrame.mjs'
 import { stationTimeout } from './_station-budget.mjs'
@@ -95,6 +95,8 @@ export async function threePageLockExitJourney(input) {
     await expect.poll(async () => (await nodes()).filter(n => bound.some(b => b.id === n.id) && n.status === 'success').length, { timeout: stationTimeout({ operations: 5 }) }).toBe(5)
     report.checks.queue = true
     assert.equal(proxy.records.filter(r => r.forwarded).length, 5)
+    const batchStart = proxy.records.length
+    const originals = new Map((await nodes()).filter(n => n.meta?.storyboardDesignId === design.id).map(n => [n.id, n]))
 
     await canvas(); await page.evaluate(() => window.__nomiSetBatchConcurrency(null)); proxy.setLimit(1)
     await generateGroup()
@@ -107,35 +109,23 @@ export async function threePageLockExitJourney(input) {
     await expect(frameCounts).toBeInViewport()
     await expect(frameCounts).toHaveText(locale === 'en' ? 'Done 1 · 4 failed' : '已完成 1 · 失败 4', { timeout: stationTimeout({ operations: 5 }) })
     await expectAbsent(generationFailedToast(page), { provenBy: input.failureProof, message: '组框已显示失败数，不应重复通知' })
+    assert.equal(proxy.records.slice(batchStart).filter(r => r.rejected).length, 4)
     proxy.setLimit(2)
     const failed = (await nodes()).find(n => n.status === 'error' && n.meta?.shotId)
     assert.ok(failed)
     await canvas(failed.id)
     // board:UnknownResultCard/other-failures.red — retain the actual danger token on all three surfaces.
-    await expectCssColor(page.locator(`[data-node-id="${failed.id}"] [role="alert"]`).first(), 'background-color', 'color-mix(in oklch,var(--workbench-danger) 5%,var(--nomi-paper))')
+    const original = originals.get(failed.id)
+    assert.equal(original.status, 'success')
+    await expectRetainedFailure(page.locator(`[data-node-id="${failed.id}"][data-kind]`), original, failed, locale)
     await shot('429-canvas')
     await list(failed.id, false); await shot('429-list-small')
     await page.locator(`[data-list-card="${failed.id}"]`).click()
-    await expectCssColor(page.locator('[data-list-detail-preview] [role="alert"]').first(), 'background-color', 'color-mix(in oklch,var(--workbench-danger) 5%,var(--nomi-paper))')
+    await expectRetainedFailure(page.locator('[data-list-detail]'), original, (await nodes()).find(n => n.id === failed.id), locale)
     await shot('429-list-detail')
     assert.ok(!(await page.locator('[data-list-detail]').innerText()).includes('Error invoking remote method'))
     await expect(page.locator('[data-list-detail]')).toHaveAttribute('data-node-id', failed.id)
-    const postsBeforePicker = proxy.records.length
-    const runsBeforePicker = JSON.stringify((await nodes()).find(n => n.id === failed.id).runs)
-    const modelChip = page.locator('[data-list-detail]').getByRole('button', { name: t('generationCommon.parameters.model'), exact: true }).first()
-    await modelChip.evaluate(element => element.addEventListener('click', () => { element.dataset.lockExitModelClicked = 'true' }, { once: true }))
-    await page.locator('[data-list-detail-preview]').getByRole('button', { name: t('generationCommon.observability.action.switchModel.alt'), exact: true }).click()
-    await expect(modelChip).toHaveAttribute('data-lock-exit-model-clicked', 'true')
-    await expect(modelChip).toHaveAttribute('aria-expanded', 'true')
-    const modelMenu = page.locator('[data-nomi-select-dropdown]:visible')
-    const modelMenuProof = await proveProbe(modelMenu, 'The model menu opened from the active list detail')
-    await shot('429-list-model-open')
-    await page.keyboard.press('Escape')
-    await expectAbsent(modelMenu, { provenBy: modelMenuProof, message: 'Escape closes the active model menu' })
-    await expect(page.locator('[data-list-detail]')).toHaveAttribute('data-node-id', failed.id)
-    assert.equal(JSON.stringify((await nodes()).find(n => n.id === failed.id).runs), runsBeforePicker)
-    assert.equal(proxy.records.length, postsBeforePicker)
-    report.checks.listModelChip = true
+    // The switch-model action belongs to the first-failure alert, exercised by offscreenBatchFailure.
     await storyboard(design.id, failed)
     const failedRowIndex = design.plan.shots.find(value => value.shotId === failed.meta.shotId).index
     await expectToken(page.locator(`[data-storyboard-row="${failedRowIndex}"] [data-storyboard-visual-box]`).first(), 'background-color', 'workbench-danger-soft')

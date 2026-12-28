@@ -10,6 +10,16 @@ import { openStoryboardEditor } from './_creationResourceTree.mjs'
 import { expectAbsent, proveProbe, waitForVisualQuiescence } from './_assert.mjs'
 import { prepareLockExitStoryboard } from './_generationLockExitSteps.mjs'
 import { uiText } from './full-walk/invariants.mjs'
+import { expectFirstFailure } from './_generationFailureSurface.mjs'
+
+function listScreenshot({ page, locale, screenshotDir }, report) {
+  return async name => {
+    await waitForVisualQuiescence(page)
+    fs.mkdirSync(screenshotDir, { recursive: true })
+    const file = path.join(screenshotDir, `${locale}-${name}.png`)
+    await page.screenshot({ path: file }); report.screenshots.push(file)
+  }
+}
 
 export const generationFailedToast = page => page.locator('[data-notification-reason="generation-failed"]')
 
@@ -31,27 +41,62 @@ export async function offscreenBatchFailure(input) {
   // Selection placement looks for canvas nodes. In list view the failed batch needs a toast.
   proxy.setLimit(0)
   assert.equal(await page.evaluate(ids => window.__nomiRunGroupGenerate(ids), shots.map(node => node.id)), 'started')
-  const report = {}
+  const report = { checks: {}, screenshots: [] }
   await confirmLockExitSpend(page, report)
   report.proof = await proveProbe(generationFailedToast(page), '画布节点不在视野内时，批量生成失败会弹出通知')
   assert.ok(proxy.records.some(record => record.rejected))
+  // Reuse the first 429s here. ThreePages regenerates completed shots and cannot show these alerts.
+  const { locale } = input
+  const t = key => uiText(locale, key)
+  const shot = listScreenshot(input, report)
+  const nodes = async () => (await readProject(page, projectId)).payload.generationCanvas.nodes
+  const reason = t('generationCommon.observability.error.quota.reason')
+  const failed = shots[0]
+  assert.ok(!failed.result)
+  const tile = page.locator(`[data-list-card="${failed.id}"]`)
+  await expect(tile).toContainText(reason)
+  await tile.click()
+  const detail = page.locator(`[data-list-detail][data-node-id="${failed.id}"]`)
+  const alert = await expectFirstFailure(detail.locator('[data-list-detail-preview]'), locale, reason)
+  const current = await page.evaluate(id => {
+    const { status, result } = window.__nomiCanvasStore.getState().nodes.find(n => n.id === id)
+    return { status, hasResult: Boolean(result) }
+  }, failed.id)
+  assert.equal(current.status, 'error')
+  assert.equal(current.hasResult, false)
+  assert.ok(proxy.records.every(r => r.rejected && !r.forwarded))
+  const postsBeforePicker = proxy.records.length
+  const runsBeforePicker = JSON.stringify((await nodes()).find(n => n.id === failed.id).runs)
+  const modelChip = page.locator('[data-list-detail]').getByRole('button', { name: t('generationCommon.parameters.model'), exact: true }).first()
+  await modelChip.evaluate(element => element.addEventListener('click', () => { element.dataset.lockExitModelClicked = 'true' }, { once: true }))
+  await alert.getByRole('button', { name: t('generationCommon.observability.action.switchModel.alt'), exact: true }).click()
+  await expect(modelChip).toHaveAttribute('data-lock-exit-model-clicked', 'true')
+  await expect(modelChip).toHaveAttribute('aria-expanded', 'true')
+  const modelMenu = page.locator('[data-nomi-select-dropdown]:visible')
+  const modelMenuProof = await proveProbe(modelMenu, 'The model menu opened from the active list detail')
+  await shot('429-list-model-open')
+  await page.keyboard.press('Escape')
+  await expectAbsent(modelMenu, { provenBy: modelMenuProof, message: 'Escape closes the active model menu' })
+  await expect(page.locator('[data-list-detail]')).toHaveAttribute('data-node-id', failed.id)
+  assert.equal(JSON.stringify((await nodes()).find(n => n.id === failed.id).runs), runsBeforePicker)
+  assert.equal(proxy.records.length, postsBeforePicker)
+  report.checks.listModelChip = true
+
+  await detail.locator('[data-list-detail-view-canvas]').click()
+  await expectFirstFailure(page.locator(`[data-node-id="${failed.id}"][data-kind]`), locale, reason)
+  report.checks.firstFailureColors = true
   return report
 }
 
 /** The list header's own entry, plus readable small-card/queue receipts. No blocked retry-policy assertion. */
 export async function listEntryLockExitJourney(input) {
-  const { page, projectId, proxy, locale, screenshotDir } = input
+  const { page, projectId, proxy, locale } = input
   const t = key => uiText(locale, key)
   const report = { locale, checks: {}, screenshots: [], heartbeat: [] }
   const timer = setInterval(() => { const began = Date.now(); void page.evaluate(() => document.readyState).then(() => report.heartbeat.push(Date.now() - began)).catch(() => {}) }, 1000)
   const nodes = async () => (await readProject(page, projectId)).payload.generationCanvas.nodes
   const dialog = page.locator('[data-spend-confirm-dialog]')
-  const shot = async name => {
-    await waitForVisualQuiescence(page)
-    fs.mkdirSync(screenshotDir, { recursive: true })
-    const file = path.join(screenshotDir, `${locale}-${name}.png`)
-    await page.screenshot({ path: file }); report.screenshots.push(file)
-  }
+  const shot = listScreenshot(input, report)
   try {
     await openLockExitList(input)
     await page.locator('[data-section-generate]').first().click()

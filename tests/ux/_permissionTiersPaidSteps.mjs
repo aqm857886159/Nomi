@@ -198,7 +198,9 @@ export async function runPlanAndBrakeStep(ctx, { askText, askMoreText }) {
   const { win, walk, snapshot, record, cap, allowedModel } = ctx
   const panel = CREATION_PANEL
   // 写两句文稿（真键盘输入，编辑器是 tiptap）。
-  await clickOrFail(win.locator(DOCUMENT), uiText('zh-CN', 'creationAi.editor.documentAria'))
+  const editor = win.locator(DOCUMENT)
+  await clickOrFail(editor.locator('p').first(), uiText('zh-CN', 'creationAi.editor.documentAria'))
+  await expect(editor).toBeFocused()
   await win.keyboard.type(DOCUMENT_TEXT)
   await win.waitForTimeout(1_500)
   const watch = await watchSpendUi(win, panel)
@@ -378,6 +380,7 @@ export async function runStopStep(ctx, { askText, graceMs = QUIET_WINDOW_MS, set
   await walk.snap('paid-06-en-after-stop')
   // 重开面板：整页重载（项目路由在地址里），再等一会儿看有没有重复提交。
   await win.reload({ waitUntil: 'domcontentloaded' })
+  await expandResidentPanel(win)
   await expect(win.locator(`${panel} ${COMPOSER}`).first(), '重载后面板回来了').toBeVisible({ timeout: stationTimeout({ operations: 4 }) })
   await win.waitForTimeout(QUIET_WINDOW_MS)
   const reopened = snapshot()

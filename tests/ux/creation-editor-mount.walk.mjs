@@ -175,7 +175,8 @@ try {
   })
 
   // ── 核心断言 4：真的能往里打字（回归里编辑器是崩的、根本输不进）──
-  await clickOrFail(editor, '编辑器可编辑区域（点进去准备输入）')
+  await clickOrFail(editor.locator('p').first(), '创作正文首行')
+  await expect(editor).toBeFocused()
   await win.keyboard.type('创作区挂载自检 OK')
   await expectVisible(
     editor.getByText('创作区挂载自检 OK', { exact: false }),

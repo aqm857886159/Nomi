@@ -259,8 +259,9 @@ try {
   check('没有配乐时喇叭里写着「还没有配乐」，能拖的只有「我听的声音」', sliders.join('、') === uiText('zh-CN', 'timelinePreview.myVolume'), sliders.join('、'))
   await clickOrFail(speaker, '收起喇叭')
 
-  // ══ 第 3 步：按顺序排好 3 个镜头 —— 空时间轴正中那颗按钮 ═════════════════════════════
-  await clickOrFail(timelinePanel.getByRole('button', { name: '按顺序排好 3 个镜头', exact: true }).first(), '按顺序排好 3 个镜头')
+  // ══ 第 3 步：从空时间轴按镜序排入三镜 ═════════════════════════════════════════
+  const arrange = uiText('zh-CN', 'timelineEditor.empty.arrangeInOrder')
+  await clickOrFail(timelinePanel.getByRole('button', { name: arrange, exact: true }), '按顺序排好 3 个镜头')
   await expect.poll(async () => videoClips(await persisted()).length,
     { message: '没把镜头排进时间轴', timeout: DEFAULT_TIMEOUT_MS }).toBe(3)
   const arranged = videoClips(await persisted()).slice().sort((a, b) => a.startFrame - b.startFrame)
@@ -270,7 +271,7 @@ try {
   check('三镜首尾相接、总长 15 秒（3 × 5s）', arranged[0].startFrame === 0 && arranged[2].endFrame === 450,
     `${arranged.map((clip) => `${clip.startFrame}-${clip.endFrame}`).join(' ')}`)
   await snap('02-arranged')
-  note('按顺序排好镜头', '空着的时候正中就一颗按钮，写着要排几个；一下就铺满了，收据 toast 带撤销，心里有底。')
+  note('按顺序排好镜头', `点「${arrange}」，三镜按镜序排入时间轴，总长 15 秒。`)
 
   // ══ 第 4 步：接缝加转场 → 改成淡入淡出 → 改时长 ══════════════════════════════════
   const clipA = arranged[0].id
