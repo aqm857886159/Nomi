@@ -4,7 +4,7 @@ export const MCP_PROJECT_SESSION_TOOL = Object.freeze({
   name: 'nomi_session_open',
   annotations: LOCAL_EDIT_ANNOTATIONS,
   title: '打开项目安全会话',
-  description: 'Open a leased project session for this connection.',
+  description: 'Open a leased project session and return leaseHandle for project-scoped tools. Pass projectSelectionHandle from nomi_read(target=projects) or bootstrap.mode=current_project. Local setup; no paid calls.',
   inputSchema: Object.freeze({
     type: 'object',
     properties: Object.freeze({
