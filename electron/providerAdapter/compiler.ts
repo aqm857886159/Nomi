@@ -2,6 +2,7 @@ import { callModelOnce } from "../ai/modelCallBridge";
 import { modelCallTransport } from "../ai/modelCallFetch";
 import { modelCallFailure } from "../ai/runtimeVendorError";
 import type { NomiModelConfig } from "../shared/agentLane/laneModelConfig";
+import type { CompileOrders } from "./compilerOrders";
 import type { AdapterAuthType, ProviderAdapterCompilation, ProviderAdapterDraft } from "./types";
 import { adapterModelContractSchema, validateCompiledAdapterDraft } from "./validator";
 import { redactAdapterSecrets, sanitizedAdapterJson } from "./redaction";
@@ -19,15 +20,14 @@ export class AdapterNeedsAiError extends Error {
  */
 export type CompilerLanguageModel = NomiModelConfig;
 
+/** 叫一次文本模型，交回它的原话。读不读得懂由 `generateModelContract` 判：答了就是答了，读不懂不等于没答。 */
 export type StructuredGenerator = (input: {
   model: CompilerLanguageModel;
-  schema: typeof adapterModelContractSchema;
   system: string;
   prompt: string;
   abortSignal: AbortSignal;
-  maxRetries: number;
   maxTokens: number;
-}) => Promise<{ object: unknown }>;
+}) => Promise<{ text: string }>;
 
 type SelectedModel = { modelKey: string; label: string; kind: "text" | "image" | "video" | "audio" | "model3d" };
 type DocPage = { url: string; title?: string; text: string };
@@ -61,10 +61,8 @@ Mapping rules:
 Nomi supplies and locks the provider identity, model id, display label and billing kind. Return only that one model's parameters and modes in the structured contract requested by the schema.`;
 
 /**
- * 一次模型调用 → 说明卡 JSON。迁移前是 ai@4 的 generateObject(mode:"json")：它在 OpenAI 兼容协议上发
- * `response_format: json_object`，拿回文本再修框、再按 schema 校验。这里照同样的三步走，只是调用换成唯一核心：
- * 请求体同样声明 JSON 输出（只在 chat completions 上，与迁移前一致），回来的文本经 parseAdapterContractText
- * （安全修框 + zod 校验）——校验失败照旧抛，由 generateModelContract 换下一个候选模型。
+ * 一次模型调用 → 说明卡原文。请求体声明 JSON 输出（只在 chat completions 上），回来的文本由 generateModelContract 经
+ * parseAdapterContractText（安全修框 + zod 校验）读成说明卡。底层不自己重发：再叫一次由 generateModelContract 决定、逐次记账。
  */
 const defaultGenerate: StructuredGenerator = async (input) => {
   const transport = modelCallTransport({ modelId: input.model.modelId, knownSecrets: [input.model.apiKey ?? ""] });
@@ -74,7 +72,7 @@ const defaultGenerate: StructuredGenerator = async (input) => {
     systemPrompt: input.system,
     content: input.prompt,
     maxTokens: input.maxTokens,
-    maxRetries: input.maxRetries,
+    maxRetries: 0,
     signal: input.abortSignal,
     onPayload: (payload, api) => api === "openai-completions" && payload && typeof payload === "object"
       ? { ...(payload as Record<string, unknown>), response_format: { type: "json_object" } } : payload,
@@ -83,8 +81,7 @@ const defaultGenerate: StructuredGenerator = async (input) => {
     throw modelCallFailure({ vendorKey: input.model.providerId, errorMessage: message.errorMessage,
       attempt: transport.lastAttempt(), redact: transport.redact });
   }
-  const text = message.content.filter((part) => part.type === "text").map((part) => (part as { text: string }).text).join("");
-  return { object: parseAdapterContractText(text) };
+  return { text: message.content.filter((part) => part.type === "text").map((part) => (part as { text: string }).text).join("") };
 };
 
 function stripTrailingJsonCommas(text: string): string {
@@ -221,6 +218,8 @@ ${rejection}`;
 }
 
 async function generateModelContract(input: {
+  modelKey: string;
+  orders: CompileOrders;
   languageModels: readonly CompilerLanguageModel[];
   prompt: string;
   generate: StructuredGenerator;
@@ -232,7 +231,7 @@ async function generateModelContract(input: {
   const attempts = input.languageModels.length === 1
     ? [input.languageModels[0], input.languageModels[0]]
     : input.languageModels.slice(0, 4);
-  for (const languageModel of attempts) {
+  for (const [index, languageModel] of attempts.entries()) {
     if (input.signal?.aborted) {
       throw input.signal.reason instanceof Error ? input.signal.reason : new Error("Adapter compilation cancelled");
     }
@@ -241,32 +240,35 @@ async function generateModelContract(input: {
     if (input.signal?.aborted) relayAbort();
     else input.signal?.addEventListener("abort", relayAbort, { once: true });
     const timer = setTimeout(() => attemptController.abort(new Error("Adapter compiler model timed out")), 75_000);
-    let answered = false;
-    try {
-      const result = await input.generate({
+    const outcome = await input.orders(
+      { modelKey: input.modelKey, nth: index + 1, compiler: languageModel, signal: attemptController.signal },
+      () => input.generate({
         model: languageModel,
-        schema: adapterModelContractSchema,
         system: SYSTEM_PROMPT,
         prompt: promptWithRejection(input.prompt, lastRejection),
         abortSignal: attemptController.signal,
-        maxRetries: 0,
         maxTokens: 6_000,
-      });
-      answered = true;
-      const contract = adapterModelContractSchema.parse(result.object);
+      }),
+    ).finally(() => {
+      clearTimeout(timer);
+      input.signal?.removeEventListener("abort", relayAbort);
+    });
+    if (input.signal?.aborted) {
+      throw input.signal.reason instanceof Error ? input.signal.reason : new Error("Adapter compilation cancelled");
+    }
+    if (outcome.kind === "unknown") throw outcome.error;
+    if (outcome.kind === "not-accepted") {
+      lastError = outcome.error;
+      continue;
+    }
+    try {
+      const contract = parseAdapterContractText(outcome.reply.text);
       input.validate?.(contract);
       return contract;
     } catch (error) {
-      if (input.signal?.aborted) {
-        throw input.signal.reason instanceof Error ? input.signal.reason : new Error("Adapter compilation cancelled");
-      }
       lastError = error;
       // 模型交了卡、卡被拒：下一次尝试要知道错在哪——同一句提示词重发，只会交回同一张被拒的卡。
-      // 网络、超时这类没交到卡的失败不算拒绝，不带进提示词。
-      if (answered) lastRejection = redactAdapterSecrets(error instanceof Error ? error.message : String(error)).slice(0, 600);
-    } finally {
-      clearTimeout(timer);
-      input.signal?.removeEventListener("abort", relayAbort);
+      lastRejection = redactAdapterSecrets(error instanceof Error ? error.message : String(error)).slice(0, 600);
     }
   }
   throw lastError;
@@ -274,6 +276,8 @@ async function generateModelContract(input: {
 
 export async function compileProviderAdapter(
   input: {
+    /** 每叫一次模型都先经它记账；没有它就叫不出去。 */
+    orders: CompileOrders;
     languageModel?: CompilerLanguageModel | null;
     languageModels?: readonly CompilerLanguageModel[];
     providerBaseUrl: string;
@@ -313,6 +317,8 @@ ${docsBlock(relevantDocs)}`;
         modes: contract.modes,
       });
       const contract = await generateModelContract({
+        modelKey: selectedModel.modelKey,
+        orders: input.orders,
         languageModels,
         prompt,
         signal: input.signal,

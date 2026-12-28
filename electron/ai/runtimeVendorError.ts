@@ -68,7 +68,7 @@ export function vendorErrorFromRuntimeFacts(error: RuntimeErrorFacts, vendorKey:
     ...(error.kind === 'network' || error.kind === 'timeout' ? { neverSent: error.neverSent } : {}),
     upstreamMsg: upstreamMsg.slice(0, 256), ...(upstreamCode ? { upstreamCode } : {}),
     ...categorizeVendorFailure(error.status, sseLogicalCode, { ...identifiers, message: error.kind === 'http' ? upstreamMsg : undefined }),
-  });
+  }, error.kind === 'http' && error.status !== undefined ? { httpStatus: error.status, envelopeFailure: true, taskIdReturned: false } : undefined);
 }
 
 const STALL_KEYS: Record<LaneModelTimeoutPhase, Parameters<typeof desktopT>[0]> = {

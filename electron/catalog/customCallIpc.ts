@@ -70,12 +70,14 @@ async function executeCustomCallTest(
     if (!input.script.trim()) throw new Error(desktopT("customCall.emptyScript"));
     const canned = cannedTestInput(model.kind);
     const taskKind = input.taskKind || cannedTaskKind(model.kind);
+    const { scriptTrialAdmission } = await import("./customCallTrialOrders");
     const executed = await runCustomCallScript({
       vendor,
       model,
       apiKey,
       customConfig,
       script: input.script,
+      admission: scriptTrialAdmission({ runId: input.runId, vendorKey: vendor.key, modelKey: model.modelKey, taskKind }),
       prompt: input.prompt?.trim() || canned.prompt,
       // 试跑参数由渲染层按模式槽拼好、不经 taskTemplateParams：参考链接在交给脚本之前过同一道序列化（outboundReferenceUrl），
       // 脚本拿到的就是要发的写法（脚本若对请求体签名，签的也是这一份）。
@@ -155,26 +157,6 @@ export function registerCustomCallIpc(registerSyncIpc: (channel: string, handler
       params: isJsonRecord(raw.params) ? raw.params : undefined,
     });
     return customCallTestRuns.wait(runId);
-  });
-
-  ipcMain.handle("nomi:model-catalog:custom-call:test-get", async (event, payload) => {
-    assertTrustedSender(event);
-    const raw = (payload || {}) as Record<string, unknown>;
-    return customCallTestRuns.get(trim(raw.runId)) || null;
-  });
-
-  ipcMain.handle("nomi:model-catalog:custom-call:test-latest", async (event, payload) => {
-    assertTrustedSender(event);
-    const raw = (payload || {}) as Record<string, unknown>;
-    const run = customCallTestRuns.latest({
-      vendorKey: trim(raw.vendorKey),
-      modelKey: trim(raw.modelKey),
-      modeId: trim(raw.modeId) || undefined,
-    });
-    return {
-      run: run || null,
-      matchesScript: Boolean(run && typeof raw.script === "string" && customCallTestRuns.matchesScript(run, raw.script)),
-    };
   });
 
   ipcMain.handle("nomi:model-catalog:custom-call:test-cancel", async (event, payload) => {

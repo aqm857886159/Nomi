@@ -163,7 +163,7 @@ export function selectStableCanvasNodes(
   return projected
 }
 
-/** Test-only: reset the module cache so cases don't leak reuse state into each other. */
+/** Test-only: reset the module cache so cases don't leak reuse state into each other. @internal 只给测试用 */
 export function __resetStableCanvasNodesCacheForTests(): void {
   cache.sourceRef = null
   cache.projected = []

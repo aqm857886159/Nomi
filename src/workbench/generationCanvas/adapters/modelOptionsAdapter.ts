@@ -21,6 +21,7 @@ export function findModelOptionByIdentifier(
   return findCatalogModelOptionByIdentifier(options, value, vendor)
 }
 
+/** @internal 只给测试用 */
 export function useGenerationModelOptions(kind: GenerationNodeKind, requiredMode?: ProfileKind): ModelOption[] {
   return useModelOptions(toCatalogNodeKind(kind, requiredMode), requiredMode)
 }

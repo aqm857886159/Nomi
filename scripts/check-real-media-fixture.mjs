@@ -10,7 +10,7 @@
 // 只要点的是合成素材，就照样测不出来。所以第④件必须单列，并且必须是机器判据。
 // 详见 docs/lessons/2026-09-14-real-media-first-run-exposed-import-and-open-time.md
 //
-// 三层判据（和 check:standard-formats / check:framework-surface 同一套棘轮形状）：
+// 三层判据：
 //   (a) 覆盖面：画布性能 / 导入 / 导出 / 走查四类各至少一条登记测试；指到的文件必须存在、
 //       必须真的读 NOMI_REAL_MEDIA_DIR、且不许带 skip 逃生口。还没建的登记成带到期日的债。
 //   (b) 合成夹具棘轮：媒体相关测试里的合成素材构造（testsrc2 / lavfi / svg data URI / 硬写几何）
@@ -286,7 +286,7 @@ async function main() {
     console.error(`\n✖ check:real-media-fixture 红了（${errors.length} 条）：`)
     for (const e of errors) console.error(`  - ${e}`)
     console.error(
-      `\n真实素材怎么配：export ${registry.mediaEnvVar}="${registry.localDefaultDir}"；登记表 ${REGISTRY_FILE}；规则 R13「四件真实」第④件。`,
+      `\n真实素材怎么配：export ${registry.mediaEnvVar}="${registry.localDefaultDir}"；登记表 ${REGISTRY_FILE}；「四件真实」第④件见 docs/engineering-rules.md 的 R13。`,
     )
     process.exit(1)
   }

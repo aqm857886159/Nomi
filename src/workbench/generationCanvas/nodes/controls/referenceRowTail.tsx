@@ -41,13 +41,15 @@ const UNUSED_LIST_NOTE: Record<UnusedListReason, string> = {
   workflow: 'assetLibrary.refRow.workflowUnusedNote',
 }
 
-export default function referenceRowTail(t: (key: string, values?: Record<string, unknown>) => string, { unusedListReason, unusedCount, counts, full, guidanceNote, modelLimit, switchNotice, imageEdit }: {
+export default function referenceRowTail(t: (key: string, values?: Record<string, unknown>) => string, { unusedListReason, unusedCount, counts, full, marked = false, guidanceNote, modelLimit, switchNotice, imageEdit }: {
   unusedListReason: UnusedListReason | null
   unusedCount: number
   /** 参考数组里各类型放了几个。 */
   counts: ReferenceKindCounts
   /** 每种都到上限。 */
   full?: boolean
+  /** 最后一格后面已经写着「3/3」：只放了一种时行尾不再报一遍数。 */
+  marked?: boolean
   guidanceNote: React.ReactNode
   modelLimit?: ModelLimitNotice | null
   switchNotice?: ModeSwitchNotice | null
@@ -57,7 +59,8 @@ export default function referenceRowTail(t: (key: string, values?: Record<string
   const count = (n: number) => t('assetLibrary.refRow.count', { count: n })
   const unusedNote = unusedListReason && unusedCount > 0 ? <span>{count(unusedCount)} · {t(UNUSED_LIST_NOTE[unusedListReason])}</span> : null
   if (unusedListReason === 'model' || unusedNote) return unusedNote ?? undefined
-  const countLabel = referenceCountText(t, counts, full)
+  const counted = marked && Object.values(counts).filter(Boolean).length <= 1
+  const countLabel = counted ? '' : referenceCountText(t, counts, full)
   const countNode = countLabel ? <span>{countLabel}</span> : null
   if (guidanceNote) return <>{countNode}{guidanceNote}</>
   if (modelLimit && modelLimit.total > modelLimit.max) {
@@ -78,7 +81,7 @@ export default function referenceRowTail(t: (key: string, values?: Record<string
       </span>
     )
   }
+  if (imageEdit) return <span>{countLabel ? `${countLabel} · ` : ''}{t('assetLibrary.refRow.imageEdit')}</span>
   if (!countNode) return undefined
-  if (imageEdit) return <span>{countLabel} · {t('assetLibrary.refRow.imageEdit')}</span>
   return countNode
 }

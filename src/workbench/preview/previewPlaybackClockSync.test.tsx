@@ -3,16 +3,18 @@ import fs from 'node:fs'
 import path from 'node:path'
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
+import { MantineProvider } from '@mantine/core'
 import { describe, expect, it, vi } from 'vitest'
 import { host, instrumentMediaElement, makeTimeline, makeVideoClip, mountPlaying, mountStage, tick, translation, makeAudioClip } from './testSupport/previewPlayback.test.utils'
 import { toggleTimelinePlayback } from '../timeline/useTimelinePlaybackClock'
 import * as transitions from '../timeline/timelineTransition'
 import { buildPreviewStageRenderKey } from './previewStageSnapshot'
-import { enTimelinePreview, zhTimelinePreview } from '../../i18n/locales/timelinePreview'
 import { useWorkbenchStore } from '../workbenchStore'
 import type { TimelineClip } from '../timeline/timelineTypes'
 import * as previewMediaFraming from './previewMediaFraming'
-import TimelinePreview from './TimelinePreview'
+import TimelinePreview, { CaptionLayer } from './TimelinePreview'
+import { renderTextOverlays } from '../export/textOverlayPng'
+import { CAPTION_PRESETS } from '../timeline/textLayout'
 import { PreviewAudioHost } from './PreviewMediaHost'
 import { PreviewStagePlayer } from './PreviewWorkspace'
 import { usePreviewVideoPlayheadSync } from './usePreviewVideoPlayheadSync'
@@ -322,7 +324,8 @@ describe('preview iGPU playback clock sync and render isolation', () => {
       expect(media.map(m => m.volume)).toEqual([gain, gain])
     }
     expect(render).not.toHaveBeenCalled()
-    const toggle = () => act(() => host.querySelector<HTMLButtonElement>('button[aria-label^="timelinePreview."][aria-label$="mute"]')!.click())
+    act(() => host.querySelector<HTMLElement>('[data-preview-volume]')!.click())
+    const toggle = () => act(() => document.querySelector<HTMLButtonElement>('button[aria-label^="timelinePreview."][aria-label$="mute"]')!.click())
     toggle()
     expect(media.map(m => m.volume)).toEqual([0, 0])
     toggle()
@@ -378,17 +381,8 @@ describe('preview iGPU playback clock sync and render isolation', () => {
   it('isolates PreviewTimecode updates so PreviewStagePlayer skips per-frame re-renders and avoids redundant video.volume writes', () => {
     vi.spyOn(window, 'requestAnimationFrame').mockImplementation(() => 1)
     vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => undefined)
-    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
-      width: 640,
-      height: 360,
-      top: 0,
-      left: 0,
-      right: 640,
-      bottom: 360,
-      x: 0,
-      y: 0,
-      toJSON: () => ({}),
-    })
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(692)
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(532)
     const videoClip = makeVideoClip({ startFrame: 0, endFrame: 300 })
     const timeline = makeTimeline({
       video: [videoClip],
@@ -428,7 +422,6 @@ describe('preview iGPU playback clock sync and render isolation', () => {
       const now = timecode.firstElementChild as HTMLElement
       const width = now.style.width
       for (let frame = 3; frame <= 60; frame += 3) tick(frame)
-      expect(calls('timelinePreview.timeSummary')).toBe(1)
       expect(now.classList.contains('[contain:strict]')).toBe(true)
       expect(width).toContain('ch')
       expect(now.style.width).toBe(width)
@@ -436,7 +429,7 @@ describe('preview iGPU playback clock sync and render isolation', () => {
       expect(videoSpy.volumeWrites).toEqual([])
       expect(videoSpy.mutedWrites).toEqual([])
       expect(videoSpy.currentTimeWrites).toEqual([])
-      expect(host.textContent).toContain('"current":"0:02.00"')
+      expect(now.textContent).toBe('0:02.00')
       expect(host.textContent).not.toContain('Hello')
 
       // Cross into the text clip at frame 90: discrete stage state changes -> stage mounts subtitle,
@@ -455,17 +448,11 @@ describe('preview iGPU playback clock sync and render isolation', () => {
       expect(host.textContent).not.toContain('Hello')
       const longer = makeTimeline({ video: [makeVideoClip({ endFrame: 600 })] })
       act(() => root.render(<PreviewStagePlayer timeline={longer} aspectRatio="16:9" />))
-      expect(calls('timelinePreview.timeSummary')).toBe(2)
-      expect(timecode.textContent).toContain('"total":"0:20.00"')
+      t.mockClear()
+      tick(153)
+      expect(t).not.toHaveBeenCalled()
+      expect(timecode.textContent).toBe('0:05.10/ 0:20.00')
       t.mockRestore()
-      for (const locale of [zhTimelinePreview, enTimelinePreview]) {
-        const localized = vi.spyOn(translation, 't').mockImplementation((key, params) =>
-          key === 'timelinePreview.timeSummary' ? locale.timeSummary.replace('{{current}}', String(params?.current)).replace('{{total}}', String(params?.total)) : key)
-        tick(useWorkbenchStore.getState().timelinePlayheadFrame + 3)
-        expect(localized).toHaveBeenCalledTimes(1)
-        expect(timecode.textContent).toBe(locale === zhTimelinePreview ? '0:05.10 / 0:20.00' : '0:05.20 / 0:20.00')
-        localized.mockRestore()
-      }
     } finally {
       act(() => {
         root.unmount()
@@ -474,22 +461,13 @@ describe('preview iGPU playback clock sync and render isolation', () => {
   })
 
   it('attaches will-change-transform and inline transform only when video framing is non-identity, and writes video.volume only when changed', () => {
-    const transformedClip = makeVideoClip({
-      framing: { fit: 'contain', scale: 1.25, offsetX: 0.1, offsetY: 0 },
-    })
-    const timeline = makeTimeline({ video: [transformedClip] })
+    const timeline = makeTimeline({ video: [makeVideoClip()] })
+    timeline.tracks.flatMap((track) => track.clips)[0].framings = { every: { fit: 'contain', scale: 1.25, offsetX: 0.1, offsetY: 0 } }
     useWorkbenchStore.setState({ timeline, timelinePlayheadFrame: 0, timelinePlaying: false })
 
     const root = createRoot(host)
     act(() => {
-      root.render(
-        <TimelinePreview
-          aspectRatio="16:9"
-          fps={30}
-          playheadFrame={0}
-          timeline={timeline}
-        />,
-      )
+      root.render(<MantineProvider><TimelinePreview aspectRatio="16:9" fps={30} playheadFrame={0} timeline={timeline} /></MantineProvider>)
     })
 
     const videoEl = host.querySelector('video') as HTMLVideoElement
@@ -501,21 +479,15 @@ describe('preview iGPU playback clock sync and render isolation', () => {
     // Re-render unchanged volume frames -> 0 writes.
     act(() => {
       for (let frame = 1; frame <= 10; frame += 1) {
-        root.render(
-          <TimelinePreview
-            aspectRatio="16:9"
-            fps={30}
-            playheadFrame={frame}
-            timeline={timeline}
-          />,
-        )
+        root.render(<MantineProvider><TimelinePreview aspectRatio="16:9" fps={30} playheadFrame={frame} timeline={timeline} /></MantineProvider>)
       }
     })
     expect(videoSpy.volumeWrites).toEqual([])
     expect(videoSpy.mutedWrites).toEqual([])
 
     // Clicking mute button MUST write video.volume = 0 and video.muted = true once.
-    const muteBtn = host.querySelector('button[aria-label="timelinePreview.mute"]') as HTMLButtonElement
+    act(() => host.querySelector<HTMLElement>('[data-preview-volume]')!.click())
+    const muteBtn = document.querySelector('button[aria-label="timelinePreview.mute"]') as HTMLButtonElement
     act(() => {
       muteBtn.click()
     })
@@ -589,5 +561,32 @@ describe('preview iGPU playback clock sync and render isolation', () => {
       const source = fs.readFileSync(fullPath, 'utf8')
       expect(source).not.toMatch(/playing\s*\?\s*0\.3\s*:\s*0\.04/)
     }
+  })
+})
+
+describe.each([[1920, 1080], [1080, 1920]])('caption preview and MP4 at %i × %i', (width, height) => {
+  it.each(CAPTION_PRESETS)('$preset produces the same canvas commands in both paths', ({ preset, outline, weight }) => {
+    const commands: unknown[][] = []
+    const record = (name: string) => (...args: unknown[]) => { commands.push([name, ...args]) }
+    const context = new Proxy({
+      clearRect() {},
+      measureText: (s: string) => ({ width: s.length * 30 }),
+    }, {
+      get: (target, key) => Reflect.get(target, key) ?? record(String(key)),
+      set: (_, key, value) => { commands.push([key, value]); return true },
+    })
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as never)
+    vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,YQ==')
+    const clip = { id: 'test', style: 'caption' as const, text: 'Sub', look: { preset }, startFrame: 10, endFrame: 70 }
+    const root = createRoot(host)
+    act(() => root.render(<CaptionLayer clip={clip} width={width} height={height} />))
+    const preview = commands.splice(0)
+    act(() => root.unmount())
+    expect(renderTextOverlays(makeTimeline({ textClips: [clip] }), width, height)).toMatchObject([{ startFrame: 10, endFrame: 70 }])
+    expect(commands).toEqual(preview)
+    expect(commands).toContainEqual(['font', expect.stringMatching(new RegExp('^' + weight + ' '))])
+    expect(commands.some(([name]) => name === 'strokeText')).toBe(outline > 0)
+    expect(commands.some(([name]) => name === 'fill')).toBe(outline === 0)
+    expect(commands.at(-2)).toMatchObject(['fillText', 'Sub', width / 2, expect.any(Number)])
   })
 })

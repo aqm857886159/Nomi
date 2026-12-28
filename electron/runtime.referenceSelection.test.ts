@@ -1,14 +1,3 @@
-// Fixture user accepts the quote card; the real taskSpend guard still runs.
-vi.mock("./capabilityCore/rendererBridge", () => ({
-  requestRendererDecision: vi.fn(async (operation: string) => {
-    if (operation !== "spend.confirm") throw new Error(`Unexpected renderer operation: ${operation}`);
-    return { confirmed: true };
-  }),
-  requestRenderer: vi.fn(async (operation: string) => {
-    throw new Error(`Spend confirmation must not use the timeout-bound bridge: ${operation}`);
-  }),
-}));
-
 // 第一闸、第三闸照常执行，只是记下它们收到的参数。
 vi.mock("./catalog/taskParams", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./catalog/taskParams")>();
@@ -47,7 +36,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { listModelCatalogModels, readCatalog, upsertModelCatalogMapping, upsertModelCatalogModel, upsertModelCatalogVendor, upsertModelCatalogVendorApiKey } from "./catalog/catalogStore";
+import { listModelCatalogModels, mutateCatalog, readCatalog, upsertModelCatalogModel, upsertModelCatalogVendor, upsertModelCatalogVendorApiKey } from "./catalog/catalogStore";
 import { createCustomCallDraft, finalizeCustomCallDraft } from "./catalog/customCallDraft";
 import { deriveModelListing } from "./catalog/modelCatalogListing";
 import { toCatalogModelOptions } from "../src/config/modelOptionMappers";
@@ -62,9 +51,9 @@ import i18n from "../src/i18n";
 import { applyHeadlessParamDefaults } from "./catalog/taskParams";
 import { imageEditGuardRefusal } from "./catalog/taskParamsGuard";
 import { desktopT } from "./desktopStrings";
-import { mintSpendGrant } from "./spendGrant";
 import { PreSendError } from "./shared/generationDefiniteSendRefusal";
 import { runTask } from "./runtime";
+import { approvedSend } from "./tasks/approvedRunTestUtils";
 
 const META = { archetypeId: "rh-seedream-4.5" };
 
@@ -89,9 +78,8 @@ describe("runTask × 第三闸的模型身份", () => {
       meta: META,
       customCall: { modes: { edit: { script: "return 'data:image/png;base64,eA=='" } } },
     });
-    const grantId = mintSpendGrant({ nodeIds: ["n1"] });
 
-    const result = await runTask({
+    const result = await runTask(...approvedSend({
       vendor: "custom-ref",
       request: {
         kind: "image_edit",
@@ -99,12 +87,11 @@ describe("runTask × 第三闸的模型身份", () => {
         extras: {
           modelKey: "relay-custom-edit",
           nodeId: "n1",
-          grantId,
           archetype: { id: META.archetypeId, modeId: "edit" },
           referenceImages: ["https://cdn.example.com/reference.png"],
         },
       },
-    });
+    }));
 
     expect(result.status).toBe("succeeded");
     const calls = vi.mocked(imageEditGuardRefusal).mock.calls;
@@ -149,17 +136,17 @@ describe("runTask × 第一闸（applyHeadlessParamDefaults）：自写能力合
     upsertModelCatalogVendor({ key: "custom-relay", name: "Relay", baseUrlHint: "https://relay.example/v1", authType: "bearer", enabled: true });
     upsertModelCatalogVendorApiKey("custom-relay", { apiKey: "sk-relay-1", enabled: true });
     upsertModelCatalogModel({ vendorKey: "custom-relay", modelKey: "custom-video-v1", kind: "video", enabled: true, meta: { customCapabilityContract } });
-    upsertModelCatalogMapping({
+    mutateCatalog((tx) => tx.upsertMapping({
       id: "custom-relay-image_to_video", vendorKey: "custom-relay", modelKey: "custom-video-v1", taskKind: "image_to_video", name: "Custom references", enabled: true,
       create: { method: "POST", path: "/videos", body: { model: "{{model.modelKey}}", prompt: "{{request.prompt}}", image_urls: "{{request.params.image_urls}}" }, response_mapping: { task_id: "id" } },
-    });
+    }));
   });
   afterEach(() => {
     vi.unstubAllGlobals();
     for (const dir of tempRoots.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
   });
 
-  const run = (count: number) => runTask({
+  const run = (count: number) => runTask(...approvedSend({
     vendor: "custom-relay",
     request: {
       kind: "image_to_video",
@@ -167,11 +154,10 @@ describe("runTask × 第一闸（applyHeadlessParamDefaults）：自写能力合
       extras: {
         modelKey: "custom-video-v1",
         nodeId: "n1",
-        grantId: mintSpendGrant({ nodeIds: ["n1"] }),
         referenceImages: Array.from({ length: count }, (_, index) => `https://cdn.example/reference-${index + 1}.png`),
       },
     },
-  });
+  }));
 
   it("9 张参考：以「这个模型最多收 8张图片参考。」拒，上游一次都没收到", async () => {
     await expect(run(9)).rejects.toThrow(desktopT("modelConstraints.imageReferenceCapacity", { max: 8 }));
@@ -208,7 +194,7 @@ describe("runTask × 零参数模板请求体拒发", () => {
     upsertModelCatalogVendor({ key: "zero-param-relay", name: "Zero Param Relay", enabled: true, authType: "bearer", authHeader: "Authorization", baseUrlHint: "https://relay.example" });
     upsertModelCatalogVendorApiKey("zero-param-relay", { apiKey: "test-key" });
     upsertModelCatalogModel({ vendorKey: "zero-param-relay", modelKey: "zero-param-t2i", kind: "image", labelZh: "零参数图像", enabled: true });
-    upsertModelCatalogMapping({
+    mutateCatalog((tx) => tx.upsertMapping({
       id: "zero-param-relay-t2i",
       vendorKey: "zero-param-relay",
       modelKey: "zero-param-t2i",
@@ -221,7 +207,7 @@ describe("runTask × 零参数模板请求体拒发", () => {
         body: { model: "{{model.modelKey}}", prompt: "{{request.prompt}}" },
         response_mapping: { task_id: "id" },
       },
-    });
+    }));
   });
 
   afterEach(() => {
@@ -232,7 +218,7 @@ describe("runTask × 零参数模板请求体拒发", () => {
   it("带参考图 + 零参数模板 { model, prompt } → 发送前拒发且 0 HTTP 请求", async () => {
     let thrown: unknown;
     try {
-      await runTask({
+      await runTask(...approvedSend({
         vendor: "zero-param-relay",
         request: {
           kind: "text_to_image",
@@ -240,11 +226,10 @@ describe("runTask × 零参数模板请求体拒发", () => {
           extras: {
             modelKey: "zero-param-t2i",
             nodeId: "n1",
-            grantId: mintSpendGrant({ nodeIds: ["n1"] }),
             referenceImages: ["https://cdn.example/ref.png"],
           },
         },
-      });
+      }));
     } catch (error) {
       thrown = error;
     }
@@ -256,7 +241,7 @@ describe("runTask × 零参数模板请求体拒发", () => {
   });
 
   it("纯文生对照：不带参考 + 零参数模板 { model, prompt } → 正常发出 1 次请求", async () => {
-    await runTask({
+    await runTask(...approvedSend({
       vendor: "zero-param-relay",
       request: {
         kind: "text_to_image",
@@ -264,10 +249,9 @@ describe("runTask × 零参数模板请求体拒发", () => {
         extras: {
           modelKey: "zero-param-t2i",
           nodeId: "n1",
-          grantId: mintSpendGrant({ nodeIds: ["n1"] }),
         },
       },
-    }).catch(() => undefined);
+    })).catch(() => undefined);
     expect(sent).toHaveLength(1);
     expect(sent[0]?.body).toEqual({ model: "zero-param-t2i", prompt: "pure text prompt" });
   });
@@ -309,9 +293,9 @@ describe("手填多参考从登记到发送", () => {
     const { contract, errors } = validateCapabilityContractDraft(draft);
     expect(errors).toEqual({});
     upsertModelCatalogModel({ vendorKey, modelKey, enabled: true, meta: { customCapabilityContract: contract } });
-    if (template) upsertModelCatalogMapping({
+    if (template) mutateCatalog((tx) => tx.upsertMapping({
       vendorKey, modelKey, name: "single", enabled: true, taskKind: "image_to_video", create: NEWAPI_VIDEO_CREATE_OP,
-    });
+    }));
     const row = listModelCatalogModels({ vendorKey })[0]!;
     const meta = replaceCustomCapabilityContractMeta({ modelVendor: vendorKey, modelKey, referenceImageUrls: uploads }, row.meta);
     const target: GenerationCanvasNode = { id: "target", kind: "video", title: "target", prompt: "move", position: { x: 0, y: 0 }, size: { width: 200, height: 120 }, meta };

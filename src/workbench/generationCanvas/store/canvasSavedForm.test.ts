@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { loadCanvas, saveCanvas } from './canvasSavedForm'
-import { __resetGenerationCanvasHistoryForTests, useGenerationCanvasStore } from './generationCanvasStore'
+import { useGenerationCanvasStore } from './generationCanvasStore'
+import { clearHistory as __resetGenerationCanvasHistoryForTests } from '../events/canvasPatchHistory'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 
 const knownImage = (id = 'n1', over: Record<string, unknown> = {}) => ({

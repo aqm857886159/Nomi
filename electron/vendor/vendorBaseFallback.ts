@@ -244,11 +244,12 @@ export function codeDeclaredFallbackOrigins(vendorKey: string): string[] {
   return [...new Set([family.primary, ...family.alternates].map(normalizeOrigin).filter(Boolean))];
 }
 
+/** @internal 只给测试用 */
 export function activeVendorBaseOverride(vendorKey: string): string | null {
   return overrides[vendorKey] ?? null;
 }
 
-/** 测试钩子：清空模块态（与 systemProxy 的 reset 习惯一致）。 */
+/** 测试钩子：清空模块态（与 systemProxy 的 reset 习惯一致）。 @internal 只给测试用 */
 export function resetVendorBaseFallbackForTests(): void {
   stateFilePath = null;
   overrides = {};

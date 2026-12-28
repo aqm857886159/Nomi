@@ -33,7 +33,7 @@ vi.mock("electron", () => ({
 import {
   listModelCatalogMappings,
   listModelCatalogVendors,
-  upsertModelCatalogMapping,
+  mutateCatalog,
   upsertModelCatalogVendor,
 } from "./catalogStore";
 import type { Mapping, Vendor } from "./types";
@@ -128,18 +128,18 @@ describe("vendor upsert 不丢字段（整类）", () => {
   it("同类入口：mapping upsert 不丢 delivery / abandon（导入的传输契约）", () => {
     upsertModelCatalogVendor({ key: "acme-relay", name: "Acme", baseUrlHint: "https://relay.acme.example/v1" });
     const create = { method: "POST", path: "/images" };
-    upsertModelCatalogMapping({
+    mutateCatalog((tx) => tx.upsertMapping({
       vendorKey: "acme-relay",
       taskKind: "text_to_image",
       name: "acme t2i",
       create,
       delivery: "synchronous" satisfies Mapping["delivery"],
       abandon: { via: "poll-to-completion" } satisfies Mapping["abandon"],
-    });
+    }));
     const before = listModelCatalogMappings().find((m) => m.vendorKey === "acme-relay");
     expect(before?.delivery).toBe("synchronous");
 
-    upsertModelCatalogMapping({ id: before?.id, vendorKey: "acme-relay", taskKind: "text_to_image", name: "acme t2i 改名", create });
+    mutateCatalog((tx) => tx.upsertMapping({ id: before?.id, vendorKey: "acme-relay", taskKind: "text_to_image", name: "acme t2i 改名", create }));
     const after = listModelCatalogMappings().find((m) => m.vendorKey === "acme-relay");
     expect(after?.name).toBe("acme t2i 改名");
     expect(after?.delivery).toBe("synchronous");

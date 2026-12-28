@@ -193,3 +193,34 @@ describe('delete keys', () => {
     }
   })
 })
+
+describe('fitTimelineToViewport persistence', () => {
+  it('keeps automatic viewport fit read-only, while persisting an explicit user fit reset', () => {
+    const timeline = createDefaultTimeline()
+    useWorkbenchStore.setState({
+      timeline,
+      persistedTimelineScale: timeline.scale,
+      timelineFit: { auto: true, viewportWidth: 0 },
+      persistRevision: 10,
+    })
+    // 刚打开或改窗自动适配：不脏盘、不递增 persistRevision。
+    useWorkbenchStore.getState().fitTimelineToViewport(300, 1000)
+    const afterAuto = useWorkbenchStore.getState()
+    expect(afterAuto.persistRevision).toBe(10)
+    expect(afterAuto.timeline.scale).not.toBe(timeline.scale)
+
+    // 手动放大后落盘。
+    useWorkbenchStore.getState().setTimelineZoom(afterAuto.timeline.scale * 2, 'user')
+    const afterZoom = useWorkbenchStore.getState()
+    expect(afterZoom.persistRevision).toBe(11)
+    expect(afterZoom.timelineFit.auto).toBe(false)
+
+    // 创作者显式按 0 / 点「看全片」（reset=true）：回到适配比例且更新落盘缩放。
+    useWorkbenchStore.getState().fitTimelineToViewport(300, 1000, true)
+    const afterReset = useWorkbenchStore.getState()
+    expect(afterReset.timelineFit.auto).toBe(true)
+    expect(afterReset.timeline.scale).toBe(afterAuto.timeline.scale)
+    expect(afterReset.persistedTimelineScale).toBe(afterAuto.timeline.scale)
+    expect(afterReset.persistRevision).toBe(12)
+  })
+})

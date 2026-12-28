@@ -6,6 +6,7 @@ import { shotsOnOffer } from "../shared/agentCapabilities/generationShotScope";
 import crypto from "node:crypto";
 import { shotAuthorFields } from "../shared/generationShotEnvelope";
 import { hasMentions } from "../shared/storyboard/promptMentions";
+import { unsavedTitleNote } from "../shared/storyboard/storyboardSubjectAdapter";
 import {
   compileExecutionContract,
   type PlanCandidate,
@@ -26,13 +27,13 @@ import {
 } from "./mcpGenerationVideoResolve";
 import type { ProjectLeaseV2 } from "./projectLease";
 import { GenerationProviderCapabilityError } from "./generationRuntimeAdapter";
-import { applyShotRevision, executeCanvasPlanPatchBatch, normalizeStoredDraft, resolvePatchReferencesFor } from "./generationPlanPatch";
+import { applyShotRevision, executeCanvasPlanPatchBatch, newDraftReceipt, normalizeStoredDraft, resolvePatchReferencesFor } from "./generationPlanPatch";
 import { declaredDefaultDeviations } from "./semanticGenerationCandidate";
 import { createDraftAdmission, draftContinuationNextAction, persistCreatedDraft, type DraftNamesReceipt } from "./generationDraftAdmission";
 import { settingReceipt, type DraftStage } from "./generationAuthoredSettings";
 import type { ResolvedModelName } from "../shared/agentCapabilities/modelHandle";
 import { projectGenerationOperationPreview } from "./mcpGenerationPreview";
-import { generationCandidateSchema, shotRevisionSchema, type ShotRevision } from "../shared/agentCapabilities/generationPlanSchemas";
+import { generationCandidateSchema, shotRevisionSchema, type ShotAddress, type ShotRevision } from "../shared/agentCapabilities/generationPlanSchemas";
 import { resolveProviderReadiness } from "./mcpGenerationProviderReadiness";
 import {
   buildMultiShotGateProjectionFor,
@@ -116,14 +117,16 @@ async function handleCreateOperation(
   const entries = single ? [{ params, candidate }] : authored.length
     ? shots.map((shot, i) => ({ shotId: shot.shotId, params: (authored[i] ?? {}) as Record<string, unknown>, candidate: shot.candidate }))
     : [];
-  return persistCreatedDraft({
-    operations, saveDocumentPlan: ctx.documentPlans.saveDocumentPlan,
+  const saved = await persistCreatedDraft({
+    operations, saveDocumentPlan: (project, source, id, rows, target, turn) =>
+      ctx.documentPlans.saveDocumentPlan(project, source, id, rows, target, turn, input.editReader),
     operationId, projectId, candidate, ...(multi || single?.storyboard ? { shots } : {}), planShots: shots, now: ctx.now(), origin: input.origin,
     storyboardTarget: input.storyboardTarget, turnId: input.turnId, cardHidden: params.cardHidden === true,
     policySnapshot: input.approvalPolicy, namesReceipt,
     deviations: declaredDefaultDeviations(entries, ctx.deps.defaultModelForTaskKind, input.modelNames),
     anchorsOnly: !!multi && multi.shots.every((shot) => shot.role === "anchor"),
   });
+  return input.editReader && !input.origin?.sourceDocument ? { ...saved, ...newDraftReceipt(operationId, shots) } : saved;
 }
 
 function assertExtendable(operation: GenerationOperation): void {
@@ -169,16 +172,16 @@ async function handlePresentOperation(
 
 async function reviseShots(ctx: PlanningCallContext, input: PlanningInput, lease: ProjectLeaseV2, revision: ShotRevision) {
   const { projectId } = lease, { operations, requestRenderer } = ctx.deps;
-  return applyShotRevision(projectId, revision, input.storyboardTarget, ctx.deps, async (params, sourceDocumentId, stage) => {
+  return applyShotRevision(projectId, revision, input.storyboardTarget, ctx.deps, async (params, sourceDocumentId, stage, addresses) => {
     const { operationId } = params;
     const current = await readOperationAllowMissing(operations.read, projectId, operationId);
     if (current && current.sourceDocumentId !== sourceDocumentId) refuseArgument("Stale plan address. Next: read the project again.");
     if (current && current.state !== "draft") refuseArgument(`${operationId} was approved as a whole and no longer takes changes. Next: use add_shots with operationId "new".`);
     if (sourceDocumentId) {
-      await patchStoryboardAuthoring({ sourceDocumentId }, params, projectId, operationId, ctx.resolvePatchReferences, ctx.deps.resolveStoryboardReferenceUrl, requestRenderer, ctx.deps, stage);
-    } else if (current) await handlePlanPatchOperation(ctx, current, { ...input, params }, lease, operationId, stage);
+      await patchStoryboardAuthoring({ sourceDocumentId, editReader: input.editReader }, params, projectId, operationId, ctx.resolvePatchReferences, ctx.deps.resolveStoryboardReferenceUrl, requestRenderer, ctx.deps, stage);
+    } else if (current) await handlePlanPatchOperation(ctx, current, { ...input, params }, lease, operationId, stage, addresses);
     else refuseArgument("The draft no longer exists. Next: read the project again.");
-  });
+  }, input.editReader);
 }
 
 async function handlePlanPatchOperation(
@@ -188,10 +191,11 @@ async function handlePlanPatchOperation(
   lease: ProjectLeaseV2,
   operationId: string,
   stage?: DraftStage,
+  addresses?: ShotAddress[],
 ): Promise<unknown> {
   const { params } = input;
   return executeCanvasPlanPatchBatch({
-    current, stage,
+    current, stage, addresses, editReader: input.editReader,
     params,
     projectId: lease.projectId,
     operationId,
@@ -201,7 +205,8 @@ async function handlePlanPatchOperation(
     defaultModelForTaskKind: ctx.deps.defaultModelForTaskKind,
     resolvePatchReferences: ctx.resolvePatchReferences,
     resolveAsset: assetId => ctx.deps.resolveAssetReferenceIdentity?.(lease.projectId, assetId),
-    applyPatch: (patch, now, shotId, envelope) => ctx.deps.operations.patch(lease.projectId, operationId, patch, now, shotId, input.storyboardTarget, envelope),
+    applyPatch: (patch, now, shotId, envelope, verify) =>
+      ctx.deps.operations.patch(lease.projectId, operationId, patch, now, shotId, input.storyboardTarget, envelope, verify),
   });
 }
 
@@ -252,12 +257,16 @@ async function handleGateRequestOperation(
   if (current.sourceDocumentId) refuseArgument("This draft came from a storyboard; use the original storyboard confirmation instead of requesting a gate here.");
   // 逐镜（2026-09-30）：这一次封哪几镜——点到的那几镜；不点名 = 最近一张卡上还没定、也还没封的（2026-10-27，一镜不剩就拒）。
   // 一次没点完、盖着别的镜的那份等人授权先撤掉（只解封它盖着的镜），再按这一次的范围封（`resolveGateScope`）。
+  // 过了期还没人答的那一份批不了了：同样先撤掉，再按它盖的那几镜重封重问。不撤，这份草稿就再也要不到确认。
   let base = current;
   let decision = resolveGateScope(base, params.shotIds);
-  if (decision.kind === "abandon-then-seal") {
+  const lapsed = decision.kind === "reuse" && base.authorization?.status === "waiting"
+    && Date.parse(base.authorization.envelope.expiresAt) <= Date.parse(ctx.now());
+  const asked = lapsed && decision.kind === "reuse" ? decision.scope : params.shotIds;
+  if (decision.kind === "abandon-then-seal" || lapsed) {
     if (!ctx.deps.operations.abandonWaitingAuthorization) throw Object.assign(new Error("generation_scope_invalid"), { code: "generation_scope_invalid" });
     base = await ctx.deps.operations.abandonWaitingAuthorization(lease.projectId, operationId, ctx.now()) as typeof current;
-    decision = resolveGateScope(base, params.shotIds);
+    decision = resolveGateScope(base, asked);
   }
   const needsSeal = decision.kind === "seal";
   const scope = decision.kind === "abandon-then-seal" ? undefined : decision.scope;
@@ -289,7 +298,8 @@ async function handleGateRequestOperation(
     : base;
   // P4 S2: the receipt's cost ceiling is the known derived price. 价格算不出 → `null`，
   // 卡上走「暂时算不出价格」那一档；**永远不是 ¥0**。
-  const expiresAt = new Date(Date.parse(ctx.now()) + 10 * 60 * 1000).toISOString();
+  // 到期时间只有一个：封好的那份授权自己的。它也印进签了名的卡片内容，现算一个「此刻 + 10 分钟」会让同一份授权再问一次就对不上。
+  const expiresAt = sealed.authorization?.envelope.expiresAt ?? new Date(Date.parse(ctx.now()) + 10 * 60 * 1000).toISOString();
   // P4 S4: for a multi-shot operation, build the real display.shots (the S3a card's data) and use the
   // PLAN-LEVEL cost as the receipt ceiling. A single-shot op omits `shots` → flat card, unchanged.
   const multiShot = buildMultiShotGateProjectionFor(ctx.deps, sealed, scope);
@@ -315,7 +325,7 @@ async function dispatchOperationCapability(
     resolveDocumentId: () => ctx.documentPlans.resolveDesignDocument(lease.projectId, operationId, input.storyboardTarget),
     preview: (sourceDocumentId) => ctx.documentPlans.previewDocumentPlan(lease.projectId, sourceDocumentId, operationId, current),
     present: (sourceDocumentId) => presentStoryboardAuthoring(sourceDocumentId, lease.projectId, operationId, params.shotIds, ctx.deps.requestRendererDecision),
-    patch: (sourceDocumentId) => patchStoryboardAuthoring({ sourceDocumentId }, params, lease.projectId, operationId, ctx.resolvePatchReferences, ctx.deps.resolveStoryboardReferenceUrl, ctx.deps.requestRenderer, ctx.deps),
+    patch: (sourceDocumentId) => patchStoryboardAuthoring({ sourceDocumentId, editReader: input.editReader }, params, lease.projectId, operationId, ctx.resolvePatchReferences, ctx.deps.resolveStoryboardReferenceUrl, ctx.deps.requestRenderer, ctx.deps),
   });
   if (docResult !== undefined) return docResult;
   if (!current) throw new GenerationOperationNotFoundError();
@@ -360,20 +370,22 @@ async function dispatchOperationCapability(
  * 一次调用的规划逻辑。这里面不许放跨调用要记住的状态——每次调用都重新绑一遍；
  * 要记的（同一请求起草出的方案）由外面建好传进来。
  */
-export function planningForCall(deps: GenerationPlanningCallDependencies, documentPlans: DocumentPlansAuthoring) {
+export function planningForCall(deps: GenerationPlanningCallDependencies, documentPlans: DocumentPlansAuthoring, reader: PlanningInput["editReader"]) {
   const now = deps.now ?? (() => new Date().toISOString());
   const contractFor = (candidate: PlanCandidate, projectId: string) => compileCandidateContract(deps, candidate, projectId);
   const resolvePatchReferences = (projectId: string, value: unknown) => resolvePatchReferencesFor(deps, projectId, value);
   /** 文稿由分镜表接收并读回实时方案，画布由原 Run 追加。两条路都保留原方案编号。 */
   const extendedReceipt = async (operation: GenerationOperation, shots: readonly GenerationOperationDraftShot[], names: DraftNamesReceipt, note?: string) => {
     const receipt = { taskRef: generationTaskReference(operation.operationId), nextAction: draftContinuationNextAction(names), ...names, ...(note ? { note } : {}) };
-    if (!operation.sourceDocumentId) return { ...receipt, operation: await deps.operations.append(operation, shots, now()) };
-    const extended = await documentPlans.extendDocumentPlan(operation, shots);
+    if (!operation.sourceDocumentId) return { ...receipt, operation: await deps.operations.append(operation, shots, now()),
+      ...(reader ? newDraftReceipt(operation.operationId, shots) : {}) };
+    const extended = await documentPlans.extendDocumentPlan(operation, shots, reader);
     // Numbering follows the live table, which may already contain hand-added shots.
     const assigned = new Map(shots.map((shot, index) => [shot.shotId, extended.storyboardExtended.added[index]!.id]));
     const adjustments = names.adjustments?.map(item => item.shotId
       ? { ...item, shotId: assigned.get(item.shotId) ?? item.shotId } : item);
-    return { ...receipt, ...extended, ...(adjustments ? { adjustments } : {}) };
+    const notes = [note, unsavedTitleNote(shots)].filter(Boolean);
+    return { ...receipt, ...extended, ...(notes.length ? { note: notes.join(" ") } : {}), ...(adjustments ? { adjustments } : {}) };
   };
   // P4 S6.5 生产入口: the multi-shot create/seal helpers (resolveCreateShots + sealMultiShotFor) live in
   // mcpGenerationMultiShot.ts; wire them with this handler's shared derivations (all single source of truth).

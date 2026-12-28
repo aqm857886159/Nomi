@@ -69,6 +69,7 @@ export const CUSTOM_CALL_VARIABLES: CustomCallVariableDoc[] = [
   { name: "signal", type: "AbortSignal", desc: "cancellation signal; http/request already honor it" },
 ];
 
+/** @internal 只给测试用 */
 export const CUSTOM_CALL_INJECTED_KEYS = CUSTOM_CALL_VARIABLES.map((v) => v.name);
 
 /** 返回值约定（AI 指令 + 编辑器展示共用；用户可见文案版走 i18n customCall.returnContract）。 */

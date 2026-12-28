@@ -121,6 +121,7 @@ if (new Set(ELEVENLABS_MODELS.flatMap((model) => model.mappings.map((mapping) =>
   throw new Error("ElevenLabs mapping identity manifest drift");
 }
 
+/** @internal 只给测试用 */
 export const ELEVENLABS_OPERATIONS = {
   elevenV3: ELEVEN_V3_CREATE,
   musicV2: MUSIC_V2_CREATE,

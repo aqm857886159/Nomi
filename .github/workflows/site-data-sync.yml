@@ -17,6 +17,11 @@ concurrency:
   group: site-data-sync
   cancel-in-progress: false
 
+env:
+  # 拉代码连着 60 秒不到 100 KB/s 就断开，actions/checkout 自己重来（最多三次）；没有它，网络挂死会等满整个作业。
+  GIT_HTTP_LOW_SPEED_LIMIT: "100000"
+  GIT_HTTP_LOW_SPEED_TIME: "60"
+
 jobs:
   sync:
     runs-on: ubuntu-24.04
@@ -24,13 +29,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 10.8.1
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
+      - uses: ./.github/actions/setup-env
 
       # 不跑根包的 postinstall（它会下载 Electron 运行时）：导出脚本只读 App 的 TS 源，用不到 Electron。
       - uses: ./.github/actions/cache-external-downloads

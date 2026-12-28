@@ -1,9 +1,10 @@
 name: Design Lab comparison
 
+# 设计实验室画面对照的唯一做法：同一台 Linux 机器上，把改前、改后两版的格子各拍一遍再比。
+# 只被别的工作流调用，自己不触发：主干每天比一次由 lab-daily.yml 调；合之前想先看，手动起 full-experience-run.yml（lab: paired）。
+# 图变了不算红，变得对不对由看的人判；有一格画不出来、或这一趟没比成才红。结果都在产物 lab-review 里，打开 index.html。
+
 on:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
-    paths-ignore: ['docs/**/*.md', '*.md']
   workflow_call:
     inputs:
       head:
@@ -18,14 +19,13 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: lab-pair-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: true
-
 env:
-  NOMI_LAB_HEAD: ${{ inputs.head || github.sha }}
-  NOMI_LAB_BASE: ${{ inputs.base || github.event.pull_request.base.sha || '' }}
-  NOMI_LAB_MODE: ${{ inputs.mode || 'paired' }}
+  # 拉代码连着 60 秒不到 100 KB/s 就断开，actions/checkout 自己重来（最多三次）；没有它，网络挂死会等满整个作业。
+  GIT_HTTP_LOW_SPEED_LIMIT: "100000"
+  GIT_HTTP_LOW_SPEED_TIME: "60"
+  NOMI_LAB_HEAD: ${{ inputs.head }}
+  NOMI_LAB_BASE: ${{ inputs.base }}
+  NOMI_LAB_MODE: ${{ inputs.mode }}
 
 defaults:
   run:
@@ -34,7 +34,6 @@ defaults:
 jobs:
   select:
     name: Select tiles and compare small changes
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     container: &browser
@@ -51,14 +50,9 @@ jobs:
       - &containerGit
         name: Trust the checked-out workspace inside the browser container
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
-      - uses: pnpm/action-setup@v6
+      - uses: ./.github/actions/setup-env
         with:
-          version: 10.8.1
-      - &node
-        uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          package-manager-cache: false
+          package-manager-cache: 'false'
       - uses: ./.github/actions/cache-external-downloads
       - name: Install the lockfile
         run: pnpm install --frozen-lockfile
@@ -91,7 +85,7 @@ jobs:
           retention-days: 1
           compression-level: 1
       - &runtime
-        name: Check the pinned browser and package index
+        name: Check the pinned browser
         if: steps.plan.outputs.parts == '1' || env.NOMI_LAB_SHARD != ''
         timeout-minutes: 2
         run: |
@@ -100,14 +94,13 @@ jobs:
             ln -s /ms-playwright "$PLAYWRIGHT_BROWSERS_PATH"
           fi
           node --input-type=module -e "import { chromium } from 'playwright'; import fs from 'node:fs'; fs.accessSync(chromium.executablePath())"
-          apt-get update -qq
       - &fonts
         name: Install fonts
         if: steps.plan.outputs.parts == '1' || env.NOMI_LAB_SHARD != ''
         timeout-minutes: 2
         run: |
           set -euo pipefail
-          bash scripts/ci-install-lab-fonts.sh 4.0+ds-1 1:20230817+repack1-3
+          bash scripts/ci-apt-install.sh sh -c 'apt-get update && apt-get install -y --no-install-recommends fonts-inter=4.0+ds-1 fonts-noto-cjk=1:20230817+repack1-3'
           fc-cache -f
           fc-match --format='%{family}' Inter | grep -i Inter
           fc-match --format='%{family}' 'Noto Sans CJK SC' | grep 'Noto Sans CJK SC'
@@ -118,8 +111,9 @@ jobs:
         id: capture
         if: steps.plan.outputs.parts == '1' || env.NOMI_LAB_SHARD != ''
         run: node tests/ux/design-lab/localRelative.mjs --capture
+      # 0 格也出一份：没变和没跑要分得开。
       - name: Assemble the review
-        if: steps.plan.outputs.parts == '1'
+        if: steps.plan.outputs.parts != '4'
         run: node tests/ux/design-lab/relativeReview.mjs
       - &gallery
         name: Save ready-to-open review
@@ -129,6 +123,7 @@ jobs:
           name: lab-review
           path: |
             outputs/design-lab/index.html
+            outputs/design-lab/summary.md
             outputs/design-lab/*-overview.png
             outputs/design-lab/changes.json
             outputs/design-lab/selection.json
@@ -165,7 +160,11 @@ jobs:
     steps:
       - *checkout
       - *containerGit
-      - *node
+      - &node
+        uses: ./.github/actions/setup-env
+        with:
+          pnpm: 'false'
+          package-manager-cache: 'false'
       - &download
         uses: actions/download-artifact@v7
         with:

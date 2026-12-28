@@ -1,5 +1,4 @@
 export type {
-  ArchetypeExpressionChannel,
   ArchetypeIntent,
   ArchetypeMode,
   ArchetypeReferenceSlot,

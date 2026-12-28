@@ -1,11 +1,14 @@
+import { LEGACY_OMITTED_SHOT_KIND } from '../../../../../electron/shared/storyboard/storyboardPlan'
 import type { GenerationCanvasNode } from '../../../generationCanvas/model/generationCanvasTypes'
-import type { PlanAnchor, PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
-import { stableShotId } from '../../../generationCanvas/agent/storyboardPlan'
+import type { PlanAnchor, PlanShot, StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
+import { isVisualAnchor } from '../../../generationCanvas/agent/storyboardPromptCompiler'
+import { parseNomiLocalAssetUrl } from '../../../../media/nomiLocalAssetUrl'
+import { renderShotKeyframePrompt, renderShotNodePrompt, stableShotId } from '../../../generationCanvas/agent/storyboardPlan'
 
 /**
  * 分镜表 ↔ 画布节点的**绑定层**（纯函数，v5 B）：表是节点的表格表示版，绑定键落在节点 meta 里
  * （落画布时由 storyboardPlan 转换器写入，随项目持久化、重启仍在）——
- * - 镜行 ↔ 节点：`meta.storyboardDesignId × meta.shotId`（首帧图节点另带 `meta.storyboardKeyframe`）；
+ * - 镜行 ↔ 节点：`meta.storyboardDesignId × meta.shotId × kind`（首帧图节点另带 `meta.storyboardKeyframe`）；
  * - 参考卡 ↔ 节点：`meta.storyboardDesignId × meta.anchorId`（B 起写入；旧落的卡回退
  *   `meta.referenceSheet + title === anchor.name` 匹配，不丢老项目）。
  * 「基于此生成变体」会复制出同绑定键的新节点（regeneratedFrom 血缘）——绑定优先认**原节点**，
@@ -30,12 +33,13 @@ function preferOriginal(matches: GenerationCanvasNode[]): GenerationCanvasNode |
 export function findShotNode(
   nodes: readonly GenerationCanvasNode[],
   designId: string,
-  shot: PlanShot,
+  shot: Pick<PlanShot, 'shotId' | 'index' | 'shotKind'>,
 ): GenerationCanvasNode | null {
   const shotId = stableShotId(shot)
+  const kind = shot.shotKind ?? LEGACY_OMITTED_SHOT_KIND
   return preferOriginal(nodes.filter((node) => {
     const meta = metaOf(node)
-    return belongsToDesign(node, designId) && meta.shotId === shotId && meta.storyboardKeyframe !== true
+    return node.kind === kind && belongsToDesign(node, designId) && meta.shotId === shotId && meta.storyboardKeyframe !== true
       && !node.regeneratedFrom && !node.derivedFrom
   }))
 }
@@ -53,20 +57,85 @@ export function findShotKeyframeNode(
   }))
 }
 
+/** 反过来找：这张卡是哪份分镜的哪一镜。 */
+export function shotOfNode<Design extends { id: string; plan: StoryboardPlan }>(
+  node: GenerationCanvasNode,
+  designs: readonly Design[],
+): { design: Design; shot: PlanShot } | null {
+  const { storyboardDesignId, shotId } = metaOf(node)
+  const design = designs.find((candidate) => candidate.id === storyboardDesignId)
+  const shot = design?.plan.shots.find((candidate) => stableShotId(candidate) === shotId)
+  return design && shot ? { design, shot } : null
+}
+
+/** 这一镜已经写好、该落在这张卡上的字；首帧图卡是首帧那段。查不到是哪一镜就是空的。 */
+export function shotPromptOfNode(node: GenerationCanvasNode, designs: readonly { id: string; plan: StoryboardPlan }[]): string {
+  const bound = shotOfNode(node, designs)
+  if (!bound) return ''
+  return (metaOf(node).storyboardKeyframe === true ? renderShotKeyframePrompt : renderShotNodePrompt)(bound.design.plan, bound.shot)
+}
+
 /** 该参考卡绑定的画布节点（B 起按 meta.anchorId；旧项目回退 referenceSheet + 同名匹配）。 */
 export function findAnchorNode(
   nodes: readonly GenerationCanvasNode[],
   designId: string,
   anchor: PlanAnchor,
 ): GenerationCanvasNode | null {
-  const byAnchorId = preferOriginal(nodes.filter((node) => belongsToDesign(node, designId) && metaOf(node).anchorId === anchor.id))
-  if (byAnchorId) return byAnchorId
+  return preferOriginal(anchorCandidates(nodes, designId, anchor))
+}
+
+function anchorCandidates(nodes: readonly GenerationCanvasNode[], designId: string, anchor: PlanAnchor) {
+  const byId = nodes.filter(node => belongsToDesign(node, designId) && metaOf(node).anchorId === anchor.id)
+  if (byId.length) return byId
   const name = anchor.name.trim()
-  if (!name) return null
-  return preferOriginal(nodes.filter((node) => {
+  if (!name) return []
+  return nodes.filter((node) => {
     const meta = metaOf(node)
     return belongsToDesign(node, designId) && meta.referenceSheet === true && meta.anchorId === undefined && node.title.trim() === name
-  }))
+  })
+}
+
+function projectImage(url: string | undefined, projectId: string | null | undefined): string | null {
+  const target = parseNomiLocalAssetUrl(url)
+  return url && !/[?#]/.test(url) && projectId && target?.projectId === projectId && target.relativePath.startsWith('assets/generated/')
+    ? url : null
+}
+
+/** 静态原图只供预览和显式选用，没有可写节点，也不是一次新出图。 */
+export function storedAnchorImage(anchor: PlanAnchor, projectId: string | null | undefined): string | null {
+  return anchor.referenceKind === 'image' && !anchor.referenceSourceNodeId ? projectImage(anchor.referenceUrl, projectId) : null
+}
+
+/** 保留镜头绑定与锚本身的输入。只固定源方案的主图，不复制节点、任务、历史或生成权限。 */
+export function copyStoryboardPlan(
+  source: { id: string; plan: StoryboardPlan },
+  canvas: { projectId: string | null; isReady: boolean; nodes: readonly GenerationCanvasNode[] },
+): StoryboardPlan | null {
+  const plan = structuredClone(source.plan)
+  for (const anchor of plan.anchors) {
+    if (!isVisualAnchor(anchor)) continue
+    const candidates = anchorCandidates(canvas.nodes, source.id, anchor)
+    if (!candidates.length) continue
+    const originals = candidates.filter(node => !node.regeneratedFrom && !node.derivedFrom)
+    const node = originals.length === 1 ? originals[0] : undefined
+    // 找不到唯一归属时，不能用同名卡或变体的图，也不把在途、可找回或已有结果的卡复制成空卡。
+    if (!node || (!metaOf(node).anchorId && plan.anchors.filter(a => a.name.trim() === anchor.name.trim()).length !== 1)) {
+      if (candidates.some(hasPendingOrExistingImage)) return null
+      continue
+    }
+    if (!hasPendingOrExistingImage(node)) continue
+    const url = canvas.isReady && node.kind === 'image' && node.result?.type === 'image'
+      ? projectImage(node.result.url, canvas.projectId) : null
+    if (!url) return null
+    anchor.referenceUrl = url
+    anchor.referenceKind = 'image'
+    delete anchor.referenceSourceNodeId
+  }
+  return plan
+}
+
+function hasPendingOrExistingImage(node: GenerationCanvasNode): boolean {
+  return Boolean(node.result || node.history?.length || node.status === 'success' || node.status === 'queued' || node.status === 'running' || node.status === 'recoverable')
 }
 
 /** 已建节点的镜数（方案卡「已建 N 镜」与 committed 语义的 derive 源）。 */

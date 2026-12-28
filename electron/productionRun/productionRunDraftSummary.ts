@@ -3,6 +3,7 @@
 //
 // 它修的是这个用户可见缺口：agent 建完草稿，任务面板上只有一句「等待开始」——
 // 模型是哪个、提示词是什么、几个镜，结构上就投影不出来（Summary 里根本没有 generationPlan）。
+import { withoutAwaitedWords } from "../shared/canvas/approvedRequest";
 import type { ProductionRun, ProductionRunDraftSummary } from "./productionRunTypes";
 
 /**
@@ -47,7 +48,7 @@ export function buildProductionRunDraftSummary(run: ProductionRun): ProductionRu
     modelKey: candidate.modelId,
     mode: candidate.mode,
     ...(candidate.modeId ? { modeId: candidate.modeId } : {}),
-    promptLine: promptFirstLine(candidate.prompt ?? ""),
+    promptLine: promptFirstLine(withoutAwaitedWords(candidate.prompt ?? "")),
     ...(aspect ? { aspectRatio: aspect } : {}),
     shotCount: included.length > 0 ? included.length : 1,
   };

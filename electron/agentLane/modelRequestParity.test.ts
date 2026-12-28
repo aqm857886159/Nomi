@@ -41,7 +41,8 @@ vi.mock("../assets/localAssetFile", async (importOriginal) => ({
   readNomiLocalAsset: (url: string) => url.startsWith("nomi-local://frame") ? { bytes: FRAME_PNG, contentType: "image/png" }
     : url.endsWith(".pdf") ? { bytes: PDF, contentType: "application/pdf" } : null,
 }));
-vi.mock("../assets/projectAssetStore", () => ({
+vi.mock("../assets/projectAssetStore", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../assets/projectAssetStore")>(),
   resolveProjectAgentAttachmentClaims: (_projectId: string, claims: ReadonlyArray<{ assetId: string }>) => claims.map((claim) => ({
     assetId: claim.assetId, contentHash: `hash-${claim.assetId}`, version: 1,
     display: { url: `nomi-local://asset/parity/${claim.assetId}.pdf`, fileName: `${claim.assetId}.pdf`,
@@ -60,6 +61,7 @@ import { makeApiKeyRecordFromPlain } from "../catalog/secrets";
 import { nomiModelConfigFor } from "../ai/vendorModelConnection";
 import { registerTextStreamIpc } from "../ai/textStreamIpc";
 import { executeTextTask } from "../textTaskRunner";
+import { oneAdmission } from "../tasks/approvedRunTestUtils";
 import { ANTIGRAVITY_VENDOR_KEY } from "../shared/antigravity";
 
 const GOLDEN = fileURLToPath(new URL("../../tests/fixtures/model-request-parity/requests.json", import.meta.url));
@@ -149,7 +151,10 @@ async function runLane(row: Row): Promise<Wire[]> {
     roots.push(projectDir);
     const config = nomiModelConfigFor(pointAt(row.vendor, server.origin), row.model, API_KEY);
     const lane = await openLane({ fetch: globalThis.fetch, projectDir, systemPrompt: "NOMI_PARITY_SYSTEM", model: config,
-      tools: createDocumentLaneTools(createDocumentPort()) });
+      tools: createDocumentLaneTools(createDocumentPort()),
+      // 和软件里一样：创作者的话带着当时的设置存，发之前才展开。
+      input: { capture: () => ({ approvalPolicy: { mode: "request" } }), activate: () => undefined, rewritePayload: (payload) => payload,
+        providerContent: async (message) => message.content } });
     try { await lane.execute({ kind: "prompt", text: "Read the script, then summarise it." }); } finally { await lane.close(); }
     expect(server.requests, row.id).toHaveLength(2);
     return wires(server.requests, projectDir);
@@ -160,8 +165,8 @@ async function runOneShot(row: Row): Promise<Wire[]> {
   return withServer([{ type: "text", text: "A frame." }], async (server) => {
     const vendor = pointAt(row.vendor, server.origin);
     const request = { kind: "image_to_prompt" as const, prompt: "Describe these frames.",
-      extras: { modelKey: row.model.modelKey, temperature: 0.2, maxTokens: 1200, maxRetries: 0, referenceImages: FRAMES } };
-    const result = await executeTextTask({ vendor, model: row.model, apiKey: API_KEY, kind: request.kind, request, taskId: "task-parity" });
+      extras: { modelKey: row.model.modelKey, temperature: 0.2, maxTokens: 1200, referenceImages: FRAMES } };
+    const result = await executeTextTask({ admission: oneAdmission(), vendor, model: row.model, apiKey: API_KEY, kind: request.kind, request, taskId: "task-parity" });
     expect(result.status, row.id).toBe("succeeded");
     expect(server.requests, row.id).toHaveLength(1);
     return wires(server.requests);

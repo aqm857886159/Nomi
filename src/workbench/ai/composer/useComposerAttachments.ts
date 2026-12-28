@@ -1,5 +1,10 @@
 import React from 'react'
 import i18n from '../../../i18n'
+import { AssetImportError } from '../../../../electron/shared/contracts/assetImportResult'
+import { LANE_COMPOSER_CONTEXT_LIMITS } from '../../../../electron/shared/agentLane/laneDesktopContracts'
+import { admitMediaImport, mediaKindForImport, type MediaKind } from '../../../../electron/shared/contracts/mediaImportPolicy'
+import { mediaImportRejectionMessage } from '../../assets/mediaImportMessage'
+import { useAssetFileDrop } from '../../assets/assetFileDrop'
 import type { AssetRef } from '../../assets/assetTypes'
 import { canvasNodeToAssetRefs } from '../../assets/assetTypes'
 import { listNodeMediaResults, resultIdentity } from '../../generationCanvas/model/nodeResultLifecycle'
@@ -13,10 +18,15 @@ import {
   type ComposerAttachment,
 } from './composerAttachmentTypes'
 
-// composer 附件入口可接受的类型（点击上传 / 拖拽 / 粘贴共用）。
-// 传输层格式无关（nomi-local），这里只做友好筛选 + 体验提示。
-export const COMPOSER_ATTACHMENT_ACCEPT =
-  'image/*,video/*,audio/*,.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.md,.markdown'
+function oversizedAttachment(name: string): string {
+  return i18n.t('runtime.attachments.tooLarge', { name, limit: formatAttachmentSize(COMPOSER_ATTACHMENT_MAX_BYTES) })
+}
+
+function agentFileRejection(name: string, kind: MediaKind | null, sizeBytes: number): string | null {
+  const admission = admitMediaImport('agent-composer', { kind, sizeBytes }, null)
+  if (admission.ok) return null
+  return admission.reason === 'over-hard-cap' ? oversizedAttachment(name) : mediaImportRejectionMessage(name, admission)
+}
 
 type SetAttachments = (updater: (prev: ComposerAttachment[]) => ComposerAttachment[]) => void
 
@@ -37,39 +47,56 @@ function readAssetContentHash(asset: { data?: Record<string, unknown> }): string
 }
 
 export type UseComposerAttachments = {
-  isDragging: boolean
-  openFilePicker: () => void
-  inputRef: React.RefObject<HTMLInputElement | null>
-  onInputChange: (event: React.ChangeEvent<HTMLInputElement>) => void
   addAsset: (asset: AssetRef) => Promise<{ url: string } | null>
   addFiles: (files: FileList | File[] | null | undefined) => void
   removeAttachment: (id: string) => void
-  clearAttachments: () => void
-  handlePaste: (event: React.ClipboardEvent) => void
-  dragHandlers: {
-    onDragEnter: (event: React.DragEvent) => void
-    onDragOver: (event: React.DragEvent) => void
-    onDragLeave: (event: React.DragEvent) => void
-    onDrop: (event: React.DragEvent) => void
+  /** 输入框收文件的几条路，整份展开到输入框上：换面板时一次全接上，不会只接「+」漏掉粘贴和拖。 */
+  composerEntry: {
+    onAddFile: (files: File[]) => void
+    /** 挂在输入框外层的捕获段：收下文件就吃掉这次粘贴，编辑器不再往框里写文件名。 */
+    onPasteCapture: (event: React.ClipboardEvent) => void
+    /** 正有文件拖在 `dropTarget` 上面。 */
+    dropping: boolean
   }
+  dropTarget: Required<Pick<React.DOMAttributes<HTMLElement>, 'onDragOver' | 'onDragLeave' | 'onDropCapture'>>
 }
 
-// 把附件状态（来源可以是 store 或 useState）注入，hook 负责上传编排 + 拖拽/粘贴/选择三入口。
 export function useComposerAttachments(opts: {
   attachments: ComposerAttachment[]
   setAttachments: SetAttachments
+  /** 只有助手把附件交给模型。分镜行的素材导入仍按项目存储处理。 */
+  surface?: 'agent-composer'
   /** A resident host may have moved this upload into a recovered draft while it awaited I/O. */
-  settleAttachment?: (context: ProjectExecutionContext, id: string, update: (item: ComposerAttachment) => ComposerAttachment) => void
+  settleAttachment?: typeof import('../projectAgentDraftRecovery').settleProjectAgentAttachment
   onError?: (message: string) => void
 }): UseComposerAttachments {
-  const { setAttachments, settleAttachment, onError } = opts
-  const inputRef = React.useRef<HTMLInputElement>(null)
+  const { setAttachments, settleAttachment, onError, surface } = opts
   const attachmentsRef = React.useRef(opts.attachments)
   attachmentsRef.current = opts.attachments
-  const [dragDepth, setDragDepth] = React.useState(0)
   const referenceImports = React.useRef(new Map<string, Promise<{ url: string } | null>>())
   const onErrorRef = React.useRef(onError)
   onErrorRef.current = onError
+
+  const available = React.useCallback((count: number) => {
+    if (!surface) return true
+    const limit = LANE_COMPOSER_CONTEXT_LIMITS.maxAttachments
+    const remaining = Math.max(0, limit - attachmentsRef.current.length)
+    if (count <= remaining) return true
+    onErrorRef.current?.(i18n.t('runtime.attachments.batchLimit', { limit, remaining }))
+    return false
+  }, [surface])
+
+  const removeAttachment = React.useCallback((id: string) => {
+    if (surface) onErrorRef.current?.('')
+    attachmentsRef.current = attachmentsRef.current.filter(item => item.id !== id)
+    setAttachments((prev) => {
+      const target = prev.find((item) => item.id === id)
+      if (target?.previewUrl) {
+        try { URL.revokeObjectURL(target.previewUrl) } catch { /* noop */ }
+      }
+      return prev.filter((item) => item.id !== id)
+    })
+  }, [setAttachments, surface])
 
   const uploadOne = React.useCallback(async (id: string, file: File | AssetRef, context: ProjectExecutionContext) => {
     const settle = (update: (item: ComposerAttachment) => ComposerAttachment) => {
@@ -79,7 +106,7 @@ export function useComposerAttachments(opts: {
     }
     try {
       context.assertCurrent()
-      const meta = { projectBinding: context.binding, assertCurrent: context.assertCurrent }
+      const meta = { projectBinding: context.binding, assertCurrent: context.assertCurrent, surface }
       const asset = 'origin' in file
         ? await importWorkbenchRemoteAssetUrl(file.renderUrl, file.name, meta)
         : await importWorkbenchLocalAssetFile(file, file.name, meta)
@@ -88,7 +115,7 @@ export function useComposerAttachments(opts: {
       const contentHash = readAssetContentHash(asset)
       if (!asset.id || !url || !contentHash) throw new Error(i18n.t('runtime.attachments.uploadNoUrl'))
       const size = typeof asset.data.size === 'number' ? asset.data.size : undefined
-      if (size !== undefined && size > COMPOSER_ATTACHMENT_MAX_BYTES) throw new Error(i18n.t('runtime.attachments.tooLarge', { name: file.name, limit: formatAttachmentSize(COMPOSER_ATTACHMENT_MAX_BYTES) }))
+      if (size !== undefined && size > COMPOSER_ATTACHMENT_MAX_BYTES) throw new Error(oversizedAttachment(file.name))
       settle(item => {
         if (item.previewUrl) {
           try { if (item.previewUrl.startsWith('blob:')) URL.revokeObjectURL(item.previewUrl) } catch { /* noop */ }
@@ -106,12 +133,30 @@ export function useComposerAttachments(opts: {
         })
         return null
       }
+      // 项目索引可能已经过期。主进程拒收时释放本次占位，不能留一条永远发不出的附件。
+      if (surface && caught instanceof AssetImportError && (caught.reason === 'over-hard-cap' || caught.reason === 'unsupported-kind')) {
+        if (settleAttachment) {
+          const visible = settleAttachment(context, id, item => {
+            if (item.previewUrl?.startsWith('blob:')) URL.revokeObjectURL(item.previewUrl)
+            return null
+          })
+          if (!visible) return null
+          attachmentsRef.current = attachmentsRef.current.filter(item => item.id !== id)
+        } else {
+          if (!attachmentsRef.current.some(item => item.id === id)) return null
+          removeAttachment(id)
+        }
+        onErrorRef.current?.(caught.reason === 'over-hard-cap'
+          ? oversizedAttachment(file.name)
+          : i18n.t('assetLibrary.rejectedUnsupportedUnknown', { name: file.name }))
+        return null
+      }
       const message = caught instanceof Error ? caught.message : i18n.t('runtime.attachments.uploadFailed')
       settle(item => ({ ...item, status: 'error', error: message }))
       onErrorRef.current?.(i18n.t('runtime.attachments.uploadFailedWithName', { name: file.name, message }))
       return null
     }
-  }, [setAttachments, settleAttachment])
+  }, [setAttachments, settleAttachment, surface, removeAttachment])
 
   const addAsset = React.useCallback((selected: AssetRef) => {
     return withProjectAction(context => {
@@ -143,10 +188,16 @@ export function useComposerAttachments(opts: {
         }
         return existing.status === 'ready' && existing.url ? Promise.resolve({ url: existing.url }) : referenceImports.current.get(existing.id) ?? Promise.resolve(null)
       }
+      if (!available(1)) return Promise.resolve(null)
+      if (surface) {
+        const reason = agentFileRejection(asset.name, asset.kind, asset.sizeBytes ?? 0)
+        onErrorRef.current?.(reason ?? '')
+        if (reason) return Promise.resolve(null)
+      }
       const id = nextAttachmentId()
       const attachment: ComposerAttachment = { id, referenceSource: source, fileName: asset.name,
         ...(referenceNode ? { referenceNode } : {}),
-        contentType: `${asset.kind}/${asset.kind === 'image' ? 'png' : 'octet-stream'}`, sizeBytes: 0,
+        contentType: `${asset.kind}/${asset.kind === 'image' ? 'png' : 'octet-stream'}`, sizeBytes: asset.sizeBytes ?? 0,
         kind: asset.kind === 'image' ? 'image' : 'file', status: 'uploading',
         previewUrl: asset.kind === 'image' ? asset.renderUrl : undefined }
       // Reserve synchronously: two picks before the next render must start one I/O.
@@ -159,22 +210,22 @@ export function useComposerAttachments(opts: {
       referenceImports.current.set(id, imported)
       return imported
     }, () => Promise.resolve(null))
-  }, [setAttachments, uploadOne])
+  }, [setAttachments, uploadOne, available, surface])
 
   const addFiles = React.useCallback((files: FileList | File[] | null | undefined) => {
     const list = files ? Array.from(files) : []
     if (!list.length) return
     withProjectAction((context) => {
+      if (!available(list.length)) return
       const accepted: Array<{ id: string; file: File }> = []
+      const rejected: string[] = []
       const nextAttachments: ComposerAttachment[] = []
       for (const file of list) {
-        if (file.size > COMPOSER_ATTACHMENT_MAX_BYTES) {
-          onErrorRef.current?.(
-            i18n.t('runtime.attachments.tooLarge', {
-              name: file.name,
-              limit: formatAttachmentSize(COMPOSER_ATTACHMENT_MAX_BYTES),
-            }),
-          )
+        if (surface) {
+          const reason = agentFileRejection(file.name, mediaKindForImport(file.name, file.type), file.size)
+          if (reason) { rejected.push(reason); continue }
+        } else if (file.size > COMPOSER_ATTACHMENT_MAX_BYTES) {
+          onErrorRef.current?.(oversizedAttachment(file.name))
           continue
         }
         const id = nextAttachmentId()
@@ -191,88 +242,28 @@ export function useComposerAttachments(opts: {
         })
         accepted.push({ id, file })
       }
+      if (surface) onErrorRef.current?.(rejected.join(' '))
       if (!nextAttachments.length) return
+      // 在下次渲染前锁定这批名额，和从素材库选入共用同一份计数。
+      attachmentsRef.current = [...attachmentsRef.current, ...nextAttachments]
       setAttachments((prev) => isProjectExecutionContextCurrent(context) ? [...prev, ...nextAttachments] : prev)
       for (const { id, file } of accepted) void uploadOne(id, file, context)
     })
-  }, [setAttachments, uploadOne])
+  }, [setAttachments, uploadOne, available, surface])
 
-  const removeAttachment = React.useCallback((id: string) => {
-    attachmentsRef.current = attachmentsRef.current.filter(item => item.id !== id)
-    setAttachments((prev) => {
-      const target = prev.find((item) => item.id === id)
-      if (target?.previewUrl) {
-        try { URL.revokeObjectURL(target.previewUrl) } catch { /* noop */ }
-      }
-      return prev.filter((item) => item.id !== id)
-    })
-  }, [setAttachments])
-
-  const clearAttachments = React.useCallback(() => {
-    attachmentsRef.current = []
-    setAttachments((prev) => {
-      for (const item of prev) {
-        if (item.previewUrl) {
-          try { if (item.previewUrl.startsWith('blob:')) URL.revokeObjectURL(item.previewUrl) } catch { /* noop */ }
-        }
-      }
-      return []
-    })
-  }, [setAttachments])
-
-  const openFilePicker = React.useCallback(() => {
-    inputRef.current?.click()
-  }, [])
-
-  const onInputChange = React.useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
-    addFiles(event.currentTarget.files)
-    event.currentTarget.value = ''
+  const onPasteCapture = React.useCallback((event: React.ClipboardEvent) => {
+    const data = event.clipboardData
+    // Word / Excel 复制一段字会顺手带一张图：同时有纯文字和排版，要的是字。
+    if (!data.files.length || (data.getData('text/plain') && data.getData('text/html'))) return
+    event.preventDefault()
+    addFiles(data.files)
   }, [addFiles])
 
-  const handlePaste = React.useCallback((event: React.ClipboardEvent) => {
-    const files = Array.from(event.clipboardData?.files || [])
-    const images = files.filter((file) => file.type.startsWith('image/'))
-    if (images.length) {
-      event.preventDefault()
-      addFiles(images)
-    }
-  }, [addFiles])
-
-  const hasFiles = (event: React.DragEvent): boolean =>
-    Array.from(event.dataTransfer?.types || []).includes('Files')
-
-  const dragHandlers = {
-    onDragEnter: (event: React.DragEvent) => {
-      if (!hasFiles(event)) return
-      event.preventDefault()
-      setDragDepth((depth) => depth + 1)
-    },
-    onDragOver: (event: React.DragEvent) => {
-      if (!hasFiles(event)) return
-      event.preventDefault()
-    },
-    onDragLeave: (event: React.DragEvent) => {
-      if (!hasFiles(event)) return
-      setDragDepth((depth) => Math.max(0, depth - 1))
-    },
-    onDrop: (event: React.DragEvent) => {
-      if (!hasFiles(event)) return
-      event.preventDefault()
-      setDragDepth(0)
-      addFiles(event.dataTransfer?.files)
-    },
-  }
-
+  const { isDragOver, onDragOver, onDragLeave, onDrop } = useAssetFileDrop(addFiles)
   return {
-    isDragging: dragDepth > 0,
-    openFilePicker,
-    inputRef,
-    onInputChange,
-    addFiles,
-    addAsset,
-    removeAttachment,
-    clearAttachments,
-    handlePaste,
-    dragHandlers,
+    addFiles, addAsset, removeAttachment,
+    // 文件还可能同时带一段 HTML。等正文冒泡到面板才收，编辑器已经把它写进草稿了。
+    dropTarget: { onDragOver, onDragLeave, onDropCapture: onDrop },
+    composerEntry: { onAddFile: addFiles, onPasteCapture, dropping: isDragOver },
   }
 }

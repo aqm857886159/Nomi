@@ -1,11 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../../i18n'
 import { classifyGenerationError } from '../../observability/classifyError'
-import {
-  buildCatalogTaskRequest,
-  normalizeCatalogTaskResults,
-  runCatalogGenerationTask,
-} from './catalogTaskActions'
+import { buildCatalogTaskRequest, runCatalogGenerationTask } from './catalogTaskActions'
+import { normalizeCatalogTaskResults } from './catalogTaskResultParse'
 import {
   isRateLimitedPollError,
   isSlowLaneBackend,
@@ -553,6 +550,7 @@ describe('runCatalogGenerationTask — 旧节点供应商只由用户切换', ()
   it('启用的文本模型用于图像节点 → 保留身份到主进程，类型错配且零出站', async ({ onTestFinished }) => {
     const { buildWorld } = await import('../../../../tests/world')
     const { runTask: runMainTask } = await import('../../../../electron/runtime')
+    const { approvedSend } = await import('../../../../electron/tasks/approvedRunTestUtils')
     const { listModelCatalogVendors, listModelCatalogModels } = await import('../../../../electron/catalog/catalogStore')
     const world = buildWorld({ builtinSeeds: false, projects: [], catalog: {
       vendors: [{ key: 'kie', name: 'Local fixture', enabled: true, authType: 'none' }],
@@ -563,7 +561,7 @@ describe('runCatalogGenerationTask — 旧节点供应商只由用户切换', ()
     const outbound = vi.fn(() => { throw new Error('unexpected HTTP request') })
     vi.stubGlobal('fetch', outbound)
     const runTask = vi.fn(async (vendor: string, request: TaskRequestDto) => {
-      await runMainTask({ vendor, request: { ...request, extras: { ...request.extras, grantId: 'test-grant' } } })
+      await runMainTask(...approvedSend({ vendor, request }))
       throw new Error('unexpected task success')
     })
     await expect(runCatalogGenerationTask(staleKieNode, { projectTarget: TEST_TARGET,
@@ -686,6 +684,26 @@ describe('runCatalogGenerationTask — 轮询硬超时抛 RecoverableTimeoutErro
     expect(error.detail).toMatchObject({
       taskId: 'up-task-9', vendor: 'asyncv', taskKind: 'text_to_video', modelKey: 'vid',
     })
+  })
+
+  it('stops at hardTimeoutMs without firing any query at or after the deadline when sleep crosses deadline', async () => {
+    const { isRecoverableTimeoutError } = await import('./recoverableTimeout')
+    const fetchTaskResult = vi.fn(async () => ({
+      vendor: 'asyncv',
+      result: { id: 'up-task-10', kind: 'text_to_video' as const, status: 'queued' as const, assets: [], raw: {} },
+    }))
+    const pending = runCatalogGenerationTask(videoNode, {
+      projectTarget: TEST_TARGET,
+      runTask: async (_v, req) => ({ id: 'up-task-10', kind: req.kind, status: 'queued' as const, assets: [], raw: {} }),
+      fetchTaskResult,
+      pollIntervalMs: 5000,
+      pollRandom: () => 0.5,
+      pollTimeoutMs: 2000,
+    }).catch((e) => e)
+    await vi.advanceTimersByTimeAsync(2000)
+    const error = await pending
+    expect(isRecoverableTimeoutError(error)).toBe(true)
+    expect(fetchTaskResult).not.toHaveBeenCalled()
   })
 })
 

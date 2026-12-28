@@ -15,7 +15,6 @@
 //                 复用同一次构建；2026-09-25 用户拍板）。
 //   默认（全量）  九个动作的时延 + 结构计数，每项 3 轮取中位；对照跟手级预算（拖 / 滑杆 / 打字每帧 ≤ 50ms，@ 弹出与新建节点 ≤ 100ms）
 //                 只报不判（机器相关）；结构断言照样判。
-//   两份结果（改前 / 改后）并排出 Markdown 对比表：node tests/ux/canvas-follow-hand/report.mjs <改前.json> <改后.json>
 //
 // 用法（先 pnpm build；Windows 上别开别的 Nomi / Electron）：
 //   node tests/ux/canvas-follow-hand.perf.mjs --structural

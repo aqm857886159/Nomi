@@ -225,3 +225,11 @@ describe("交之前的准入拒绝：中文界面不拿内部英文当标题", (
     expect(report.reason).not.toContain(code);
   });
 });
+
+it("keeps confirmation refusals distinct from an active order on the agent card", () => {
+  const code = "node_generation_in_flight";
+  expect(handOverFailureOf({ code, reason: "resend_confirmation_required" })).toEqual({
+    kind: "not_sent", code: "resend_confirmation_required",
+  });
+  expect(handOverFailureOf({ code, reason: "in_flight" }).code).toBe(code);
+});

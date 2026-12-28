@@ -7,9 +7,11 @@ import type { TiptapEditorHTMLElement } from '@tiptap/core'
 import { MantineProvider } from '@mantine/core'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import i18n from '../../i18n'
+import { ConfirmDialogHost } from '../../design/confirmDialog'
 import TimelinePreview from '../preview/TimelinePreview'
 import { createDefaultTimeline } from '../timeline/kernel/timelineSavedForm'
 import { useWorkbenchStore } from '../workbenchStore'
+import type { WorkbenchDocument } from '../workbenchTypes'
 import WorkbenchEditor from './WorkbenchEditor'
 
 class ResizeObserverStub {
@@ -61,8 +63,9 @@ describe('WorkbenchEditor empty-starter pass-through contract (C-01)', () => {
     initialDocuments = state.workbenchDocuments
     initialActiveDocumentId = state.activeDocumentId
     initialLauncher = state.storyboardPlannerLauncher
-    const emptyDoc = {
+    const emptyDoc: WorkbenchDocument = {
       id: 'doc-empty-starter-test',
+      version: 1,
       title: '空白原稿',
       contentJson: { type: 'doc', content: [] },
       updatedAt: 1,
@@ -96,9 +99,9 @@ describe('WorkbenchEditor empty-starter pass-through contract (C-01)', () => {
     document.elementFromPoint = originalElementFromPoint
   })
 
-  async function mountEditor() {
+  async function mountEditor(withDialog = false) {
     await act(async () => {
-      root!.render(<MantineProvider env="test"><WorkbenchEditor /></MantineProvider>)
+      root!.render(<MantineProvider env="test"><WorkbenchEditor />{withDialog && <ConfirmDialogHost />}</MantineProvider>)
     })
     return container!.querySelector<TiptapEditorHTMLElement>('.tiptap')!.editor!
   }
@@ -115,6 +118,9 @@ describe('WorkbenchEditor empty-starter pass-through contract (C-01)', () => {
           editor.chain().focus().toggleCode().run()
         } else if (mark === 'underline') {
           editor.chain().focus().toggleUnderline().run()
+        } else if (mark === 'link') {
+          // 仍兼容有地址的存储标记。工具栏要先问地址，另测取消和实际写入。
+          editor.chain().focus().setLink({ href: 'https://example.test/old' }).run()
         } else {
           container!.querySelector<HTMLButtonElement>(`[data-rich-text-action="${mark}"]`)!.click()
         }
@@ -136,6 +142,88 @@ describe('WorkbenchEditor empty-starter pass-through contract (C-01)', () => {
       expect(editor.getJSON()).toEqual(typed)
     },
   )
+
+  const address = () => document.querySelector<HTMLInputElement>('[data-confirm-dialog-input]')!
+  const apply = () => document.querySelector<HTMLButtonElement>('[data-confirm-dialog-confirm]')!
+  const openLink = async () => act(async () => {
+    container!.querySelector<HTMLButtonElement>('[data-rich-text-action="link"]')!.click()
+  })
+  const fill = async (value: string) => act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(address(), value)
+    address().dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  const press = async (key: string) => act(async () => {
+    address().dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+  })
+  const href = 'https://example.test/one'
+
+  it('选字后取消链接不写正文，合法确认只改原词，光标在链接内也能改和移除', async () => {
+    const editor = await mountEditor(true)
+    act(() => {
+      editor.commands.insertContent('甲乙丙丁')
+      editor.commands.setTextSelection({ from: 2, to: 4 })
+    })
+    const initial = editor.state
+    await openLink()
+    expect(editor.state.doc).toBe(initial.doc)
+    expect(address()).toBeTruthy()
+    await fill(href)
+    await press('Escape')
+    expect(editor.state.doc).toBe(initial.doc)
+    expect(editor.state.selection.eq(initial.selection)).toBe(true)
+    await openLink()
+    for (const bad of ['https://', 'javascript:alert(1)', '//example.test', 'https://u:p@example.test/']) {
+      await fill(bad)
+      expect(apply().disabled).toBe(true)
+      await press('Enter')
+      expect(editor.state.doc).toBe(initial.doc)
+    }
+    await fill(href)
+    await press('Enter')
+    expect(editor.getText()).toBe('甲乙丙丁')
+    const link = () => container!.querySelector('.tiptap a')
+    expect(link()?.textContent).toBe('乙丙')
+    expect(link()?.getAttribute('href')).toBe(href)
+    act(() => { editor.commands.setTextSelection(3) })
+    await openLink()
+    expect(address().value).toBe(href)
+    await fill(href + '/two')
+    await act(async () => { apply().click() })
+    expect(link()?.getAttribute('href')).toBe(href + '/two')
+    act(() => { editor.commands.setTextSelection(3) })
+    await openLink()
+    await fill('')
+    await act(async () => { apply().click() })
+    expect(link()).toBeNull()
+    expect(editor.getText()).toBe('甲乙丙丁')
+  })
+
+  it('空光标确认地址才插入一条可撤销链接，下一字是正文；等待时换选区不能错写', async () => {
+    const editor = await mountEditor(true)
+    await openLink()
+    expect(editor.isActive('link')).toBe(false)
+    expect(editor.can().undo()).toBe(false)
+    expect(apply().disabled).toBe(true)
+    await fill(href)
+    await press('Enter')
+    expect(editor.getText()).toBe(href)
+    expect(container!.querySelector('.tiptap a')?.textContent).toBe(href)
+    act(() => { editor.view.dispatch(editor.state.tr.insertText('稿')) })
+    expect(editor.getText()).toBe(href + '稿')
+    expect(container!.querySelector('.tiptap a')?.textContent).toBe(href)
+    const typed = editor.getJSON()
+    act(() => { expect(editor.commands.undo()).toBe(true) })
+    expect(editor.getText()).not.toBe(href + '稿')
+    act(() => { expect(editor.commands.redo()).toBe(true) })
+    expect(editor.getJSON()).toEqual(typed)
+    act(() => { editor.commands.setTextSelection(editor.state.doc.content.size - 1) })
+    await openLink()
+    await fill(href + '/wrong')
+    act(() => { editor.commands.setTextSelection(2) })
+    const before = editor.state.doc
+    await press('Enter')
+    expect(editor.state.doc).toBe(before)
+  })
 
   it('keeps an equivalent external empty document out of editing history', async () => {
     const initial = useWorkbenchStore.getState().workbenchDocuments[0]
@@ -205,6 +293,7 @@ describe('WorkbenchEditor empty-starter pass-through contract (C-01)', () => {
     await act(async () => {
       useWorkbenchStore.getState().setWorkbenchDocument({
         id: 'doc-empty-starter-test',
+        version: 1,
         title: '空白原稿',
         contentJson: {
           type: 'doc',
@@ -222,6 +311,7 @@ describe('WorkbenchEditor empty-starter pass-through contract (C-01)', () => {
     await act(async () => {
       useWorkbenchStore.getState().setWorkbenchDocument({
         id: 'doc-empty-starter-test',
+        version: 1,
         title: '空白原稿',
         contentJson: {
           type: 'doc',
@@ -299,6 +389,7 @@ describe('WorkbenchEditor empty-starter pass-through contract (C-01)', () => {
     await act(async () => {
       useWorkbenchStore.getState().setWorkbenchDocument({
         id: 'doc-empty-starter-test',
+        version: 1,
         title: '空白原稿',
         contentJson: {
           type: 'doc',
@@ -325,6 +416,7 @@ describe('WorkbenchEditor empty-starter pass-through contract (C-01)', () => {
     await act(async () => {
       useWorkbenchStore.getState().setWorkbenchDocument({
         id: 'doc-empty-starter-test',
+        version: 1,
         title: '空白原稿',
         contentJson: {
           type: 'doc',
@@ -342,6 +434,7 @@ describe('WorkbenchEditor empty-starter pass-through contract (C-01)', () => {
     await act(async () => {
       useWorkbenchStore.getState().setWorkbenchDocument({
         id: 'doc-empty-starter-test',
+        version: 1,
         title: '空白原稿',
         contentJson: {
           type: 'doc',

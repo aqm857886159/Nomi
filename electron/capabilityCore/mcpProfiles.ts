@@ -4,18 +4,17 @@
 //   - IPC transport：三条 profile 通道（list/register/remove）都改 async（ipcMain.handle，renderer 走
 //     invoke 而非 sendSync），对齐「IPC 读路径异步化」方向；每条都过 assertTrustedSender（renderer
 //     主 frame 才能调，防内置浏览器远程页面冒调）。
-//   - 文件 watch：检测发生在 mcpNodeLauncher（bare-Node 进程）里，它写 mcp-client-profiles.json，GUI 读
-//     同一文件。watchFile 该文件，变化即广播 nomi:mcp:profiles-changed，renderer 收到后刷新。为什么
+//   - 文件 watch：同一目录下的实例共享登记表。watchFile 变化即广播 nomi:mcp:profiles-changed，renderer 收到后刷新。为什么
 //     watchFile 而不是 fs.watch：Windows 上 fs.watch 对「tmp→rename 整文件替换」会失联（检测写入正是这种
 //     原子替换）；watchFile 按 mtime 轮询，跨平台稳定，1s 延迟对「设置页刷新」完全够。
-// 真相源在 mcpConfig.ts，这里只做 transport + 回流。
+// 登记表归 mcpCustomProfiles.ts，这里只做 transport + 回流。
 import { ipcMain } from 'electron'
 import fs from 'node:fs'
 import path from 'node:path'
 import { assertTrustedSender } from '../ipcSenderGuard'
 import { ignoreExpectedError } from '../shared/expectedError'
 import { listCustomMcpProfiles, registerCustomMcpProfile, removeCustomMcpProfile } from './mcpConfig'
-import { profilesPath } from './mcpDetectedClients'
+import { profilesPath } from './mcpCustomProfiles'
 import { migrateMcpHostsToHttp, readMcpMigrationState } from './mcpHostMigration'
 import { registerMcpUsageIpc } from './mcpUsageIpc'
 
@@ -29,7 +28,8 @@ export function registerCustomMcpProfileIpc(): void {
   })
   ipcMain.handle('nomi:capability:mcp-migrate', (event, clients: unknown) => {
     assertTrustedSender(event)
-    return migrateMcpHostsToHttp(Array.isArray(clients) ? clients.filter((c): c is string => typeof c === 'string') : [])
+    if (!Array.isArray(clients)) throw new TypeError('Expected MCP targets')
+    return migrateMcpHostsToHttp(clients)
   })
   ipcMain.handle('nomi:capability:mcp-custom-profiles', (event) => {
     assertTrustedSender(event)
@@ -64,7 +64,7 @@ export function watchMcpProfiles(): void {
   try {
     const target = profilesPath()
     fs.mkdirSync(path.dirname(target), { recursive: true })
-    if (!fs.existsSync(target)) fs.writeFileSync(target, '[]')
+    // watchFile 能观察首次创建。不要预写空表，另一进程可能刚刚登记完。
     fs.watchFile(target, { interval: 1000 }, broadcastMcpProfilesChanged)
   } catch {
     /* no-op */

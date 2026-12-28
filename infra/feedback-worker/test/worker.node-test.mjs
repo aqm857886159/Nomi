@@ -77,48 +77,6 @@ test('body 太大 413；content-length 撒谎也拦得住', async () => {
   assert.equal(lying.status, 413)
 })
 
-test('常规体与超长 ASCII 体跳过 TextEncoder.encode 整块分配，中间带多字节超限仍精确返回 413', async (t) => {
-  const { env, puts } = fakeEnv()
-  const wireBytes = new TextEncoder()
-  const normal = JSON.stringify({ summary: '诊断摘要'.repeat(20_000) })
-  const hugeAscii = JSON.stringify({ blob: 'a'.repeat(2 * 1024 * 1024 + 64) })
-  const cjkOversize = JSON.stringify({ blob: '中'.repeat(800_000) })
-  const middleAscii = JSON.stringify({ blob: 'b'.repeat(1_500_000) })
-
-  const wirePost = (bytes) =>
-    new Request('https://intake.example/v1/feedback', {
-      method: 'POST',
-      headers: { authorization: 'Bearer dev-token', 'content-type': 'application/json', 'content-length': '1' },
-      body: bytes,
-    })
-
-  const normalReq = wirePost(wireBytes.encode(normal))
-  const hugeAsciiReq = wirePost(wireBytes.encode(hugeAscii))
-  const cjkOversizeReq = wirePost(wireBytes.encode(cjkOversize))
-  const middleAsciiReq = wirePost(wireBytes.encode(middleAscii))
-
-  const encodeSpy = t.mock.method(TextEncoder.prototype, 'encode')
-  const largeEncodes = () => encodeSpy.mock.calls.filter((call) => String(call.arguments[0] ?? '').length > 1024).length
-
-  // 1) raw.length * 3 <= 2 MiB：数学保证 UTF-8 <= 2 MiB，0 次大包 TextEncoder.encode 拷贝
-  assert.ok(normal.length * 3 <= 2 * 1024 * 1024)
-  assert.equal((await worker.fetch(normalReq, env)).status, 200)
-  assert.equal(largeEncodes(), 0)
-
-  // 2) raw.length > 2 MiB 且谎报 content-length：数学保证 UTF-8 > 2 MiB，同样 0 次大包 TextEncoder.encode 拷贝
-  assert.equal((await worker.fetch(hugeAsciiReq, env)).status, 413)
-  assert.equal(largeEncodes(), 0)
-
-  // 3) 中间带（字符数 < 2 MiB 但 raw.length * 3 > 2 MiB）：多字节中文实际 2.4MB > 2 MiB → 精确拦截 413
-  assert.ok(cjkOversize.length < 2 * 1024 * 1024 && cjkOversize.length * 3 > 2 * 1024 * 1024)
-  assert.equal((await worker.fetch(cjkOversizeReq, env)).status, 413)
-  assert.equal(largeEncodes(), 1)
-
-  // 4) 中间带合法 ASCII（1.5MB <= 2 MiB）→ 正常放行 200
-  assert.equal((await worker.fetch(middleAsciiReq, env)).status, 200)
-  assert.equal(puts.length, 2)
-})
-
 test('不是 JSON 对象一律 400', async () => {
   const { env, puts } = fakeEnv()
   for (const body of ['not json', '[]', 'null', '"a string"', '42']) {
@@ -156,9 +114,14 @@ test('没绑 KV 也能收反馈', async () => {
   assert.equal(puts.length, 1)
 })
 
+const SYSTEM = { appMajor: 0, appMinor: 25, appPatch: 1, locale: 'en', osFamily: 'linux' }
+const usage = (props = { capability: 'video', source: 'agent' }, eventName = 'timeline.adopted') => ({
+  schemaVersion: 1, eventName, timestamp: '2026-12-27T00:00:00.000Z', sessionId: 'Abc12345_D67890xy', props, systemProps: { ...SYSTEM },
+})
+
 test('事件不发编号，报接收条数', async () => {
   const { env, puts } = fakeEnv()
-  const events = await (await worker.fetch(post('/v1/events', { events: [{ a: 1 }, { a: 2 }, { a: 3 }] }), env)).json()
+  const events = await (await worker.fetch(post('/v1/events', { events: [usage(), usage(), usage()] }), env)).json()
   assert.equal(events.receipt, undefined)
   assert.equal(events.accepted, 3)
   assert.deepEqual(puts.map((put) => put.key.split('/')[0]), ['events'])
@@ -222,4 +185,101 @@ test('task settlement accepts the registered identity and rejects success carryi
     assert.equal((await worker.fetch(post('/v1/events', { events: [invalid] }), env)).status, 400)
   }
   assert.equal(puts.length, 1)
+})
+
+/** 一个按需产出的请求体：看得出接收端到底拉走了多少。 */
+function streamed(path, { size, chunk = 64 * 1024, headers = {}, failAfter } = {}) {
+  const seen = { bytes: 0, cancelled: false }
+  const body = new ReadableStream({
+    pull(controller) {
+      if (failAfter !== undefined && seen.bytes >= failAfter) return controller.error(new Error('client went away'))
+      if (seen.bytes >= size) return controller.close()
+      seen.bytes += chunk
+      controller.enqueue(new Uint8Array(chunk).fill(32))
+    },
+    cancel() { seen.cancelled = true },
+  }, { highWaterMark: 0 })
+  const request = new Request(`https://intake.example${path}`, {
+    method: 'POST', headers: { authorization: 'Bearer dev-token', ...headers }, body, duplex: 'half',
+  })
+  return { seen, request }
+}
+
+for (const [name, headers] of [['没报长度', {}], ['长度撒谎', { 'content-length': '1' }]]) {
+  test(`超大的包边读边量，超了当场断（${name}）`, async () => {
+    const { env, puts } = fakeEnv()
+    const { request, seen } = streamed('/v1/feedback', { size: 64 * 1024 * 1024, headers })
+    assert.equal((await worker.fetch(request, env)).status, 413)
+    assert.ok(seen.bytes < 3 * 1024 * 1024, `拉走了 ${seen.bytes} 字节`)
+    assert.equal(puts.length, 0)
+  })
+}
+
+test('多字节正文按字节量：中文超过 2 MiB 拒，不到的收', async () => {
+  const { env, puts } = fakeEnv()
+  assert.equal((await worker.fetch(post('/v1/feedback', { blob: '中'.repeat(800_000) }), env)).status, 413)
+  assert.equal((await worker.fetch(post('/v1/feedback', { blob: '中'.repeat(600_000) }), env)).status, 200)
+  assert.equal(puts.length, 1)
+})
+
+test('压缩过的包、断掉的包、存不进去，各回一个说得清的状态', async () => {
+  const { env, puts } = fakeEnv()
+  const gzip = await worker.fetch(post('/v1/feedback', { summary: 'a' }, { headers: { 'content-encoding': 'gzip' } }), env)
+  assert.equal(gzip.status, 415)
+  assert.equal((await gzip.json()).error, 'unsupported_encoding')
+  assert.equal(gzip.headers.get('x-content-type-options'), 'nosniff')
+  const broken = await worker.fetch(streamed('/v1/feedback', { size: 1024 * 1024, failAfter: 128 * 1024 }).request, env)
+  assert.equal(broken.status, 400)
+  assert.equal(puts.length, 0)
+  env.INTAKE_BUCKET.put = async () => { throw new Error('R2 down') }
+  const down = await worker.fetch(post('/v1/feedback', { summary: 'a' }), env)
+  assert.equal(down.status, 503)
+  assert.equal((await down.json()).error, 'storage_unavailable')
+})
+
+test('每种事件都照形状验：形状不对的不落盘，同一批里好的照收', async () => {
+  const bad = [
+    usage({ capability: 'video', source: 'agent', fileContent: 'secret-bytes' }),
+    usage({ capability: ['video'], source: 'agent' }),
+    usage({ note: '/Users/someone/private.txt' }, 'app.started'),
+    usage({}, 'export.completed'),
+    { ...usage(), systemProps: { ...SYSTEM, locale: { toString: null, valueOf: null } } },
+    { ...usage(), systemProps: { ...SYSTEM, locale: ['en'] } },
+    { ...usage(), eventName: { toString: null, valueOf: null } },
+    { a: 1 },
+    null,
+  ]
+  for (const event of bad) {
+    const { env, puts } = fakeEnv()
+    const response = await worker.fetch(post('/v1/events', { events: [event] }), env)
+    assert.equal(response.status, 400, JSON.stringify(event))
+    assert.equal(puts.length, 0)
+  }
+  const { env, puts } = fakeEnv()
+  const response = await worker.fetch(post('/v1/events', { events: [...bad, usage()], extra: 'secret-bytes' }), env)
+  assert.equal(response.status, 200)
+  assert.equal((await response.json()).accepted, 1)
+  const record = JSON.parse(puts[0].body)
+  assert.deepEqual(record.payload, { events: [usage()] })
+  assert.equal(record.rejected, bad.length)
+  assert.equal((await worker.fetch(post('/v1/events', { events: [] }), env)).status, 400)
+})
+
+test('老版本发来的旧形状照收', async () => {
+  const { env, puts } = fakeEnv()
+  const old = { ...usage({ appMajor: 0, appMinor: 24, osFamily: 'macos', locale: 'zh-CN' }, 'app.started'),
+    systemProps: { appMajor: 0, appMinor: 24, locale: 'zh-CN', osFamily: 'macos' } }
+  assert.equal((await worker.fetch(post('/v1/events', { events: [old] }), env)).status, 200)
+  assert.equal(JSON.parse(puts[0].body).payload.events[0].props.lastExit, 'unknown')
+})
+
+test('工具参数里出现意外形状，文件内容、密钥、本机路径照样抹掉', async () => {
+  const { env, puts } = fakeEnv()
+  const hidden = { fileContent: 'RAW-FILE-BYTES', apiKey: 'sk-live-abcdefghijklmnop', filePath: '/Users/someone/a.png' }
+  const tool = { arguments: JSON.stringify({ type: { toString: null }, ...hidden }), result: JSON.stringify([{ type: 7 }, hidden]) }
+  const step = { tool: 'read_file', argumentKeys: [], issues: [], durationBucket: '1-5s', problem: null, result: 'success' }
+  const event = { ...usage({ model: 'gpt-5', steps: [step], outcome: 'completed', retryCount: 0, durationBucket: '1-5s',
+    tokenBucket: '<1k', truncated: false, attachments: [], messages: { input: 'hi', output: 'ok', tools: [tool] } }, 'agent.trajectory.submitted') }
+  assert.equal((await worker.fetch(post('/v1/trajectories', event), env)).status, 200)
+  for (const secret of ['RAW-FILE-BYTES', 'sk-live-abcdefghijklmnop', '/Users/someone']) assert.ok(!puts[0].body.includes(secret), secret)
 })

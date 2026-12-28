@@ -154,7 +154,6 @@ contextBridge.exposeInMainWorld("nomiDesktop", {
     revealProjectFolder: (payload: unknown) => ipcRenderer.invoke("nomi:workspace:reveal-project-folder", payload),
     syncInspect: (payload: string | { projectId: string; adopt?: boolean }) => ipcRenderer.invoke("nomi:workspace:sync-inspect", payload),
     syncInspectMany: (projectIds: string[]) => ipcRenderer.invoke("nomi:workspace:sync-inspect-many", projectIds),
-    syncReveal: (projectId: string) => ipcRenderer.invoke("nomi:workspace:sync-reveal", projectId),
     syncCopyConflict: (payload: unknown) => ipcRenderer.invoke("nomi:workspace:sync-copy-conflict", payload),
   },
   // 系统通知：任务跑完且窗口失焦时才发（判失焦在渲染层，主进程只负责发+点击拉回窗口）。
@@ -162,6 +161,11 @@ contextBridge.exposeInMainWorld("nomiDesktop", {
     show: (payload: unknown) => ipcRenderer.invoke("nomi:notifications:show", payload),
   },
   projects: {
+    onChanged: (callback: () => void) => {
+      const notify = () => callback();
+      ipcRenderer.on("nomi:projects:changed", notify);
+      return () => { ipcRenderer.removeListener("nomi:projects:changed", notify); };
+    },
     listAsync: () => ipcRenderer.invoke("nomi:projects:list-async"),
     create: (record: unknown) => invokeSync("nomi:projects:create", record),
     read: (projectId: string) => invokeSync("nomi:projects:read", projectId),
@@ -207,10 +211,6 @@ contextBridge.exposeInMainWorld("nomiDesktop", {
     antigravityCancel: () => ipcRenderer.invoke("nomi:antigravity:cancel"),
     httpConnectionConfigure: (payload: unknown) =>
       ipcRenderer.invoke("nomi:integration-certification:http:configure", payload),
-    httpCertificationStart: (payload: unknown) =>
-      ipcRenderer.invoke("nomi:integration-certification:http:start", payload),
-    certificationGet: (payload: unknown) =>
-      ipcRenderer.invoke("nomi:integration-certification:get", payload),
     certificationCancel: (payload: unknown) =>
       ipcRenderer.invoke("nomi:integration-certification:cancel", payload),
     certificationList: (payload: unknown) =>

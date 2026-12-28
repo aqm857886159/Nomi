@@ -5,7 +5,7 @@ import { loadCanvas, type UnreadCanvasContent } from '../generationCanvas/store/
 import { isEmptyStoryboardPlan } from '../generationCanvas/agent/storyboardPlan'
 import { planDefaultAspect } from '../generationCanvas/agent/storyboardShotScope'
 import { storedDocuments, unreadDocumentContent } from '../../../electron/shared/document/documentContent'
-import { normalizeWorkbenchDocument } from '../workbenchPersistence'
+import { normalizeWorkbenchDocument } from '../workbenchTypes'
 import { createDefaultWorkbenchDocument, type StoryboardDesign, type WorkbenchDocument } from '../workbenchTypes'
 import { logRendererWarn } from '../../desktop/rendererLog'
 import {
@@ -25,10 +25,6 @@ import { issuesOfZodError, storyboardDesignSchema, type SchemaFieldIssue } from 
 import { storyboardDraftPlanSchema } from '../generationCanvas/agent/storyboardPlanSchema'
 import { renumberStoryboardShots } from '../../../electron/shared/storyboard/storyboardSubjectIdentity'
 import i18n from '../../i18n'
-
-// 封面派生已收口到 ./projectCoverDerive（媒体类型分流版，2026-08-01）：
-// 旧 extractCanvasThumbnailUrls / extractThumbnailUrlsFromRaw 对视频/音频结果也取 url 塞
-// 进 <img>，纯导入视频项目封面必「加载失败」。派生真相源与 main 侧等价关系见那边头注释。
 
 export function normalizeSummary(input: unknown): WorkbenchProjectSummary | null {
   if (!input || typeof input !== 'object') return null
@@ -54,6 +50,7 @@ export function normalizeSummary(input: unknown): WorkbenchProjectSummary | null
           thumbnailUrls: raw.thumbnailUrls.filter((u): u is string => typeof u === 'string'),
         }
       : {}),
+    ...(raw.autoName === true ? { autoName: true } : {}),
     ...(typeof raw.seedKey === 'string' && raw.seedKey.trim() ? { seedKey: raw.seedKey.trim() } : {}),
     ...(raw.source === 'native' || raw.source === 'folder' ? { source: raw.source } : {}),
     ...(typeof raw.rootPath === 'string' && raw.rootPath.trim()
@@ -182,6 +179,7 @@ export function normalizePayloadWithQuarantine(input: unknown, options: { previo
   return result
 }
 
+/** @internal 只给测试用 */
 export function normalizePayload(input: unknown, options: { previous?: unknown } = {}): WorkbenchProjectPayload {
   return normalizePayloadWithQuarantine(input, options).payload
 }
@@ -300,7 +298,7 @@ function buildPayload(payload: ItemizedPayload, input: unknown): { payload: Work
     : (() => {
         const migrated: Record<string, StoryboardDesign[]> = {}
         // 迁移读不动一份旧方案时，用户失去的是整份分镜——那件事不许静默发生。schema 这一侧
-        // 已经回到「剥离未知键」（见 storyboardDraftPlanSchema 头注释），所以走到这里只剩真正残缺的
+        // 不会因为多了不认得的键就否决（见 storyboardDraftPlanSchema 头注释），所以走到这里只剩真正残缺的
         // 记录；至少把是谁、缺哪个字段留在控制台，别让它变成「打开项目分镜就没了」的谜。
         const reportUnreadablePlan = (_documentId: string, issues: readonly { path: PropertyKey[] }[]): void => {
           logRendererWarn('storyboard-plan-migration-skipped', { issues: issueFieldPaths(issues) })

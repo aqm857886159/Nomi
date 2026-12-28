@@ -15,6 +15,7 @@ import { app } from "electron";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { LaneEntry } from "../shared/agentLane/laneSnapshotTypes";
 import { executeTextTask } from "../textTaskRunner";
+import { oneAdmission } from "../tasks/approvedRunTestUtils";
 import { runTaskIpcGuard } from "../tasks/taskIpcGuard";
 import { appendEvents, readEvents, resetEventLogStateForTests, setEventLogProjectDirResolverForTests } from "../events/eventLogRepository";
 import { traceVendorCompleted } from "../events/vendorCallTrace";
@@ -100,10 +101,10 @@ async function failOneShot(fixture: Fixture, projectId: string, upstream: "http"
     const vendor = { key: "disk-fixture", baseUrlHint: server.baseURL, providerKind: "openai-compatible", authType: "bearer",
       meta: { extraHeaders: { [fixture.header]: fixture.secret } } } as never;
     const model = { modelKey: "fixture-model", vendorKey: "disk-fixture", kind: "text" } as never;
-    const request = { kind: "chat" as const, prompt: "x", extras: { projectId, nodeId: "n1", maxRetries: 0 } };
+    const request = { kind: "chat" as const, prompt: "x", extras: { projectId, nodeId: "n1" } };
     let raw: unknown;
     await runTaskIpcGuard({ vendor: "disk-fixture", request }, () =>
-      executeTextTask({ vendor, model, apiKey: "sk-disk-fixture-key", kind: "chat", request, taskId: "t" })
+      executeTextTask({ admission: oneAdmission(), vendor, model, apiKey: "sk-disk-fixture-key", kind: "chat", request, taskId: "t" })
         .catch((error: unknown) => { raw = error; throw error; }))
       .catch(() => undefined);
     // 夹具自检：上游真的收到了这个头（否则「没泄漏」是假绿）。

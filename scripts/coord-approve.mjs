@@ -16,13 +16,12 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import {
-  allowlistApprovalSubject, APPROVAL_ENV, boardApprovalSubject, describeBoardDiff, describeSelfWrittenLocIncrease,
-  describeSuppressionGrowth, evaluateSelfWrittenCapacityIncrease, GENERATED_ALLOWLIST_PATH, parseLocBaseline,
-  selfWrittenLocApprovalSubject, suppressionApprovalSubject, SUPPRESSIONS_FILE,
+  allowlistApprovalSubject, APPROVAL_ENV, boardApprovalSubject, describeBoardDiff,
+  describeSuppressionGrowth, GENERATED_ALLOWLIST_PATH,
+  resolveApprovalsPath, suppressionApprovalSubject, SUPPRESSIONS_FILE,
 } from './lib/coordApprovals.mjs'
 import { boardsAtHead } from './lib/prEvidenceInputs.mjs'
 import { scenarioPolicyHash, scenarioRemovedHash } from './perf-scenarios-lib.mjs'
-import { SELF_WRITTEN_FILE, SELF_WRITTEN_LOC_FILE, measureTreeSelfWrittenLoc } from './self-written-lib.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const realGit = (args) => execFileSync('git', args, { cwd: repoRoot, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] })
@@ -37,14 +36,12 @@ export function buildApproval({ argv, git = realGit, now = () => new Date().toIS
   const perf = argValue(argv, '--perf')
   const suppressions = argv.includes('--suppressions')
   const allowlist = argv.includes('--allowlist')
-  const selfWrittenLoc = argv.includes('--self-written-loc')
-  const usage = '用法：node scripts/coord-approve.mjs --pr <号> (--board <板名> | --perf <场景 id>) [--note 说明]；或 node scripts/coord-approve.mjs [--pr <号>] (--suppressions | --allowlist | --self-written-loc) [--note 说明]'
-  if ([board, perf, suppressions, allowlist, selfWrittenLoc].filter(Boolean).length !== 1) throw new Error(usage)
+  const usage = '用法：node scripts/coord-approve.mjs --pr <号> (--board <板名> | --perf <场景 id>) [--note 说明]；或 node scripts/coord-approve.mjs [--pr <号>] (--suppressions | --allowlist) [--note 说明]'
+  if ([board, perf, suppressions, allowlist].filter(Boolean).length !== 1) throw new Error(usage)
   if (pr !== null && (!Number.isInteger(pr) || pr <= 0)) throw new Error(usage)
-  if (pr === null && !suppressions && !allowlist && !selfWrittenLoc) throw new Error(usage)
+  if (pr === null && !suppressions && !allowlist) throw new Error(usage)
   if (suppressions) return buildSuppressionsApproval({ argv, pr, git, now, fetch })
   if (allowlist) return buildAllowlistApproval({ argv, pr, git, now, fetch })
-  if (selfWrittenLoc) return buildSelfWrittenLocApproval({ argv, pr, git, now, fetch })
   // --head <sha>：测试 / 已经 fetch 过时直接指定 PR head，不再去 fetch
   let headSha = argValue(argv, '--head')
   if (!headSha) {
@@ -110,33 +107,9 @@ function buildAllowlistApproval({ argv, pr, git, now, fetch }) {
   return { pr, kind: 'generated-allowlist', name: GENERATED_ALLOWLIST_PATH, sha256: subject.fingerprint, at: now(), note: argValue(argv, '--note') ?? '', head: headSha }
 }
 
-function buildSelfWrittenLocApproval({ argv, pr, git, now, fetch }) {
-  let headSha = argValue(argv, '--head')
-  if (!headSha) {
-    if (fetch) git(['fetch', '--quiet', 'origin', 'main'])
-    if (pr !== null) {
-      if (fetch) git(['fetch', '--quiet', 'origin', `pull/${pr}/head`])
-      headSha = String(git(['rev-parse', 'FETCH_HEAD'])).trim()
-    } else headSha = String(git(['rev-parse', 'HEAD'])).trim()
-  }
-  const base = String(git(['merge-base', 'origin/main', headSha])).trim()
-  const baseBaseline = parseLocBaseline(git(['show', `${base}:${SELF_WRITTEN_LOC_FILE}`]))
-  const headBaseline = parseLocBaseline(git(['show', `${headSha}:${SELF_WRITTEN_LOC_FILE}`]))
-  const baseRegistry = JSON.parse(git(['show', `${base}:${SELF_WRITTEN_FILE}`]))
-  const headRegistry = JSON.parse(git(['show', `${headSha}:${SELF_WRITTEN_FILE}`]))
-  const baseLoc = measureTreeSelfWrittenLoc({ git, ref: base, registry: baseRegistry }).loc
-  const headLoc = measureTreeSelfWrittenLoc({ git, ref: headSha, registry: headRegistry }).loc
-  const check = evaluateSelfWrittenCapacityIncrease({ baseBaseline, headBaseline, baseLoc, headLoc, approvals: { mode: 'ci', pr } })
-  if (!check.ok) throw new Error(check.lines.join('；'))
-  if (!check.needsApproval) throw new Error(`${SELF_WRITTEN_LOC_FILE} 在 ${String(headSha).slice(0, 9)} 上和 base 比 maxLoc 没有调大，不需要确认`)
-  const subject = selfWrittenLocApprovalSubject(baseBaseline, headBaseline)
-  console.error(`确认 ${SELF_WRITTEN_LOC_FILE}：${describeSelfWrittenLocIncrease(subject)}`)
-  return { pr, kind: 'self-written-loc-increase', name: SELF_WRITTEN_LOC_FILE, sha256: subject.fingerprint, at: now(), note: argValue(argv, '--note') ?? '', head: headSha }
-}
-
 function main() {
-  const file = process.env[APPROVAL_ENV]
-  if (!file) { console.error(`✖ 环境变量 ${APPROVAL_ENV} 没设置（协调确认记录文件的路径，本机文件，不进仓库）`); return 1 }
+  const file = resolveApprovalsPath({ env: process.env })
+  if (!file) { console.error(`✖ 环境变量 ${APPROVAL_ENV} 没设置（协调确认记录文件路径，不进仓库）`); return 1 }
   try {
     const record = buildApproval({ argv: process.argv.slice(2) })
     fs.appendFileSync(file, `${JSON.stringify(record)}\n`)

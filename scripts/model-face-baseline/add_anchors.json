@@ -1,0 +1,138 @@
+{
+  "aliasBoundInput": null,
+  "alsoCovers": null,
+  "contractId": "generation.plan",
+  "description": "Create reference cards for recurring characters, places or props. Before add_shots; pass returned ids in anchorIds. One-offs, styles and colour tones go in add_shots; edit cards with update_shots. Not for arrange_canvas, make_artifact or stage_shot. Each card is one picture, made from its prompt alone. Only the user can undo it (Cmd+Z / Ctrl+Z).",
+  "effect": "reversible_local",
+  "effectGroups": [
+    "canvas-node-creation"
+  ],
+  "examples": [
+    {
+      "arguments": {
+        "anchors": [
+          {
+            "kind": "character",
+            "prompt": "二十多岁女生，齐肩黑发，左眉有一颗痣，米色风衣，正面半身，纯色背景",
+            "title": "小林"
+          }
+        ]
+      },
+      "when": "Create a recurring character."
+    }
+  ],
+  "execution": {
+    "timeoutMs": 60000
+  },
+  "internalGroup": "generation",
+  "mcpGuidelines": null,
+  "mcpTransportFields": null,
+  "name": "add_anchors",
+  "nextAction": "none",
+  "profileReason": "headlessHost",
+  "profiles": [
+    "internal"
+  ],
+  "publishedJsonSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "anchors": {
+        "description": "Cards",
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "description": "What the picture shows. A style or colour tone has no card: write it in every shot's prompt",
+              "enum": [
+                "character",
+                "scene",
+                "prop"
+              ],
+              "type": "string"
+            },
+            "prompt": {
+              "description": "Full look (face, clothes, marks), no action\nmaxLength=8000.",
+              "pattern": "[\\s\\S]",
+              "type": "string"
+            },
+            "references": {
+              "description": "Asset ids from look_at_media",
+              "items": {
+                "pattern": "\\S",
+                "type": "string"
+              },
+              "maxItems": 30,
+              "type": "array"
+            },
+            "title": {
+              "description": "Name\nmaxLength=120.",
+              "pattern": "\\S",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "title",
+            "prompt"
+          ],
+          "type": "object"
+        },
+        "maxItems": 40,
+        "minItems": 1,
+        "type": "array"
+      },
+      "aspectRatio": {
+        "description": "e.g. 16:9 or auto",
+        "pattern": "\\S",
+        "type": "string"
+      },
+      "modeId": {
+        "description": "From list_models (default matches refs)",
+        "pattern": "\\S",
+        "type": "string"
+      },
+      "model": {
+        "description": "Full model name (default user's)",
+        "pattern": "\\S",
+        "type": "string"
+      },
+      "operationId": {
+        "description": "Plan id, or \"new\" (default current plan)\nmaxLength=160.",
+        "pattern": "\\S",
+        "type": "string"
+      },
+      "options": {
+        "description": "Model options (e.g. resolution)",
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "description": "From list_models",
+              "pattern": "\\S",
+              "type": "string"
+            },
+            "value": {
+              "description": "String value",
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "value"
+          ],
+          "type": "object"
+        },
+        "type": "array"
+      },
+      "variantId": {
+        "description": "From list_models",
+        "pattern": "\\S",
+        "type": "string"
+      }
+    },
+    "required": [
+      "anchors"
+    ],
+    "type": "object"
+  }
+}

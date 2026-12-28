@@ -1,0 +1,54 @@
+{
+  "aliasBoundInput": null,
+  "alsoCovers": null,
+  "contractId": "canvas.delete",
+  "description": "Delete specific nodes from the canvas. The user names nodes to delete. Never auto-clean (arrange_canvas tidies) or delete unread nodes (look_at_canvas). The user always sees a confirmation card first.",
+  "effect": "irreversible",
+  "effectGroups": null,
+  "examples": [
+    {
+      "arguments": {
+        "nodeIds": [
+          "node-a",
+          "node-b"
+        ]
+      },
+      "when": "Delete two nodes the user pointed at:"
+    }
+  ],
+  "execution": {
+    "timeoutMs": 60000
+  },
+  "internalGroup": "maintenance",
+  "mcpGuidelines": null,
+  "mcpTransportFields": null,
+  "name": "delete_from_canvas",
+  "nextAction": "user_sees_confirm_card",
+  "profileReason": "mcpHandwrittenTransport",
+  "profiles": [
+    "internal"
+  ],
+  "publishedJsonSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "nodeIds": {
+        "items": {
+          "description": "maxLength=512.",
+          "pattern": "\\S",
+          "type": "string"
+        },
+        "maxItems": 24,
+        "minItems": 1,
+        "type": "array"
+      },
+      "reason": {
+        "description": "maxLength=300.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "nodeIds"
+    ],
+    "type": "object"
+  }
+}

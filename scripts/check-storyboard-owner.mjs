@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { repoRelativePosix } from './lib/repoPaths.mjs'
-import { findStoryboardDesignMapWrites } from './lib/storyboardDesignWrites.mjs'
+import { findStoryboardDesignMapWrites, findWholePlanWriters } from './lib/storyboardDesignWrites.mjs'
 
 const root = process.cwd()
 const sourceRoot = path.join(root, 'src', 'workbench')
@@ -109,7 +109,7 @@ for (const [relative, fn, label] of resolverCallSites) {
 // 允许出现这个键的文件 = store 本体 / 项目读写 / 生命周期重置；新增一处必须先说清它为什么不是写入口。
 // 四种写法（属性 / 简写 / 计算键 / 取出来原地改）由语法树认，见 scripts/lib/storyboardDesignWrites.mjs；拦不住的写法也写在那里。
 const designMapWriteAllowed = new Set([
-  'src/workbench/workbenchDocumentSlice.ts',        // store 写入口（setStoryboardPlan / addStoryboardDesign / restoreStoryboardDesign…）
+  'src/workbench/workbenchDocumentSlice.ts',        // store 写入口（editStoryboardPlan / setStoryboardPlan / addStoryboardDesign / restoreStoryboardDesign…）
   'src/workbench/workbenchStore.ts',                // store 初值
   'src/workbench/workbenchStoreLifetime.ts',        // 换项目时的生命周期重置
   'src/workbench/project/workbenchProjectContent.ts', // 存盘 / 存活判定时读出 store 内容（组成载荷的唯一一处，字段归类表也在这里）
@@ -121,7 +121,26 @@ for (const file of files) {
   const relative = repoRelativePosix(file, root)
   if (designMapWriteAllowed.has(relative) || /\.test\.tsx?$/.test(relative)) continue
   for (const { line, form } of findStoryboardDesignMapWrites(fs.readFileSync(file, 'utf8'), relative)) {
-    violations.push(`${relative}:${line}: writes storyboardDesignsByDocumentId (${form}) outside the store write doors — use setStoryboardPlan / addStoryboardDesign so the draft schema judges it`)
+    violations.push(`${relative}:${line}: writes storyboardDesignsByDocumentId (${form}) outside the store write doors — use editStoryboardPlan / addStoryboardDesign so the draft schema judges it`)
+  }
+}
+
+// ── 第五段：改一份已有的方案只有一种说法——`editStoryboardPlan(哪一份, 在最新那份上怎么改)`（2026-12-27）──
+// 「拿画面上那份改完、整份盖回去」会把中间别人写的冲掉：@ 选一张图是连着两次改（先放进参考、再改字），
+// 第二次盖回去的是第一次之前的那份，参考就没了，出片时模型收不到。
+// `setStoryboardPlan` 收一整份，只留给「我就是这一份的作者」的几处；新增一处先说清它为什么手上那份不会是旧的。
+const wholePlanAuthors = new Map([
+  ['src/workbench/workbenchDocumentSlice.ts', '定义它的地方'],
+  ['src/workbench/creation/storyboard/agentStoryboardDesign.ts', '助手交来一整份新方案（upsert）'],
+  ['src/workbench/generationCanvas/agent/applyCanvasToolCall.ts', '助手提一整份方案；等目录期间目标变了就拒收'],
+  ['src/workbench/onboarding/demoCanvasLanding.ts', '示例项目：从无到有放一份'],
+  ['src/workbench/onboarding/journeyTourStore.ts', '导览：传 null 清掉当前指向'],
+])
+for (const file of files) {
+  const relative = repoRelativePosix(file, root)
+  if (wholePlanAuthors.has(relative) || /\.test\.tsx?$/.test(relative)) continue
+  for (const line of findWholePlanWriters(fs.readFileSync(file, 'utf8'), relative)) {
+    violations.push(`${relative}:${line}: hands in a whole storyboard plan (setStoryboardPlan) — a plan held across renders or awaits is stale and overwrites newer edits. Use editStoryboardPlan({ documentId, designId }, (latest) => …)`)
   }
 }
 

@@ -29,7 +29,7 @@ import { waitForProduction } from '../../electron/productionRun/productionRunTes
 import { createProject, fetchTaskResult, runTask, taskCache } from '../../electron/runtime.ts'
 import { jobAwaitsRetrieval } from '../../electron/shared/productionShotPhase.ts'
 import { runTaskIpcGuard } from '../../electron/tasks/taskIpcGuard.ts'
-import { RUN_APPROVED_ADMISSION } from '../../electron/tasks/taskSpend.ts'
+import { admitApprovedRequest } from '../../electron/productionRun/runApprovedAdmission.ts'
 import { listWorkspaceFiles } from '../../electron/workspace/workspaceFileIndex.ts'
 import i18n from '../../src/i18n/index.ts'
 import { NodeErrorReport } from '../../src/workbench/generationCanvas/nodes/NodeErrorReport.tsx'
@@ -190,8 +190,8 @@ function createHost({ project, projectRoot, row }, crash, { forgetSubmitResult =
   const receipts = createApprovalReceiptAuthority({ filePath: path.join(root, 'receipts.json'), macKey: 'k', storeMacKey: 's', keyId: 'v1' })
   const service = createProductionRunService({ repository, projectRootResolver: () => projectRoot, requestRenderer: async () => { throw new Error('no renderer') }, approvalReceiptAuthority: receipts, projectRevisionResolver: () => 0 })
   // forgetSubmitResult：提交时拿到的结果只在进程内存里。要测「崩在受理和落地之间」，这一份不能带到重启之后。
-  const execute = async (payload) => {
-    const result = await runTask(payload, RUN_APPROVED_ADMISSION)
+  const execute = async (payload, options) => {
+    const result = await runTask(payload, admitApprovedRequest(options.approvedRequestHash))
     return forgetSubmitResult ? { ...result, status: 'queued', assets: [] } : result
   }
   const transport = { networkTransport: 'app-fetch', execute, fetchResult: (payload) => fetchTaskResult(payload) }

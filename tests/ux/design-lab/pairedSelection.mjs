@@ -7,8 +7,38 @@ import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 import timings from './tile-duration-ms.json' with { type: 'json' }
 
+// 一改就可能每一格都变的文件。package.json 只在 scripts 以外变了才算（localRelative.mjs 的 changedInputs）。
+const GLOBAL_INPUTS = [
+  /^public\//,
+  /^src\/(?:styles|theme)\//,
+  /^src\/design\/tokens\./,
+  /^src\/.*\.(?:css|woff2?|ttf|otf)$/i,
+  /^design-lab\.html$/,
+  /^(?:vite|tailwind|postcss)\.config\./,
+  /^tsconfig(?:\.app|\.base)?\.json$/,
+  /^(?:pnpm-lock\.yaml|package\.json)$/,
+  /^scripts\/build-tailwind\./,
+  /^tests\/ux\/design-lab\/(?:vite\.lab\.config|labStates|labPage)\./,
+]
+
+// 再加画面会读到的其余文件。这段时间里没动过它们，就不用打包、不用拍。具体影响哪几格由打包出来的真实依赖图算；
+// 图里有哪个文件这里没认领，对照当场点名判红（unclaimedInputs），所以漏一处不会变成「没比所以没变」。
+const PICTURE_INPUTS = [
+  ...GLOBAL_INPUTS,
+  /^tests\/ux\/(?:design-lab|fixtures\/b3-refs)\//,
+  /^(?:src|electron\/(?:shared|catalog))\/(?!.*\.md$)/,
+  /^electron\/(?:assets\/mediaTypes|connectors\/(?:referenceSearch|__fixtures__\/[^/]+)|desktopLocale|desktopStrings|jsonUtils)\.(?:ts|json)$/,
+  /^electron\/productionRun\/(?:budgetLedger|productionPolicyReadiness|productionRunTypes)\.ts$/,
+  /^evals\/director\/(?:cardSchema\.ts|cards\/all\.json|s1OraclePlans\.ts)$/,
+  /^resources\/onboarding-demo\//,
+  // 界面直接把这几类文档的正文印出来。
+  /^docs\/release-notes\/v[^/]+\.(?:md|showcase\.json)$/,
+  /^agent-skills\/nomi-add-model\/SKILL\.md$/,
+]
+
+export const isLabPictureInput = file => PICTURE_INPUTS.some(pattern => pattern.test(file))
+
 const fileName = id => id.replaceAll('\\', '/').split('?')[0]
-const globalInputs = /^(?:public\/|src\/(?:styles|theme)\/|src\/design\/tokens\.|design-lab\.html$|(?:vite|tailwind)\.config\.|pnpm-lock\.yaml$|package\.json$|scripts\/build-tailwind\.|tests\/ux\/design-lab\/(?:vite\.lab\.config|labStates|labPage)\.)|\.(?:css|woff2?|ttf|otf)$/i
 
 export function tilesByFile(modules, states, styleInputs = []) {
   const all = new Set()
@@ -37,21 +67,42 @@ export function tilesByFile(modules, states, styleInputs = []) {
   return { all, owners, bundled, styles: new Set(styleInputs.map(fileName)) }
 }
 
+// 一个文件改了会碰到哪几格。The lab shell and global assets can change pixels outside any registry.
+function tilesOf(file, side) {
+  const common = GLOBAL_INPUTS.some(pattern => pattern.test(file)) || side.styles.has(file) || (side.bundled.has(file) && !side.owners.has(file))
+  return common ? side.all : side.owners.get(file) ?? []
+}
+
+/** 每一格最可能是哪几份请求改的，最多三份，带上凭的是哪个文件。碰得最专的排前面：只牵动几格的文件，比每一格都用到的文件更可能是原因。 */
+export function touchedBy(tiles, merges, base, head) {
+  const found = new Map(tiles.map(tile => [tile, new Map()]))
+  for (const { number, files } of merges) for (const file of files.map(fileName)) for (const side of [base, head]) {
+    const touched = [...tilesOf(file, side)]
+    for (const tile of touched) {
+      const seen = found.get(tile)
+      if (seen && !(seen.get(number)?.reach <= touched.length)) seen.set(number, { number, file, reach: touched.length })
+    }
+  }
+  return Object.fromEntries([...found].map(([tile, seen]) => [tile,
+    [...seen.values()].sort((a, b) => a.reach - b.reach).slice(0, 3).map(({ number, file }) => ({ number, file }))]))
+}
+
 export function affectedTiles(files, base, head) {
   const selection = new Set()
-  const sides = [base, head]
-  for (const side of sides) {
+  for (const side of [base, head]) {
     for (const tile of side.all) {
       if (!base.all.has(tile) || !head.all.has(tile)) selection.add(tile)
     }
-    for (const file of files.map(fileName)) {
-      // The lab shell and global assets can change pixels outside any registry.
-      const common = globalInputs.test(file) || side.styles.has(file) || (side.bundled.has(file) && !side.owners.has(file))
-      for (const tile of common ? side.all : side.owners.get(file) ?? []) selection.add(tile)
-    }
+    for (const file of files.map(fileName)) for (const tile of tilesOf(file, side)) selection.add(tile)
   }
   const tiles = [...selection].sort()
   return { tiles, parts: !tiles.length ? 0 : tiles.length <= 120 ? 1 : 4 }
+}
+
+// 画面真实依赖、PICTURE_INPUTS 却没认领的仓内文件。漏认领的下场是改了它不比画面，所以在算图的时候就判红。
+export function unclaimedInputs({ bundled, styles }, exists) {
+  return [...bundled, ...styles].filter(file => !path.isAbsolute(file) && !/^(?:\.\.|node_modules)\/|\0/.test(file)
+    && exists(file) && !isLabPictureInput(file)).sort()
 }
 
 // Resolve the aliases and plugins of the revision being measured, including old

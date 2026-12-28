@@ -3,13 +3,25 @@
 > 谁读：协调会话（见 [编排手册](agent-orchestration-playbook.md) §19）。
 > 第一版 2026-10-08（用户：「把这个放入仓库作为以后类似的工作模式……收集数据持续更新这些注意要点和规则」）。本文讲「怎么跑、怎么用数据改规矩」；Codex 的规矩和画像在 [codex/](codex/) 目录。
 
+## 1. 多模型能力画像与异构派工
+
+额度充足时不卡细碎强度与配额，按模型所长综合派工：
+
+| 引擎 / 模型 | 最擅长什么 | 一条行为边界 |
+|---|---|---|
+| **Claude Code · `Opus 5.6`** | 架构与合同设计、复杂跨文件重构、空间/视觉与 3D 终审 | 避免大段机械活；高强度审查留意去噪 |
+| **Claude Code · `Sonnet 5.6`** | 高吞吐日常开发、PR 高召回首轮审查、边界清晰的快修 | 遇深层跨模块推理直接交 `Opus 5.6` |
+| **Google Antigravity · `Gemini 4 Neon`** | 日常主力开发、多文件收口、调研与样图 | 深层并发/状态机根因卡壳时切 `Carbon` 或 `Opus 5.6` |
+| **Google Antigravity · `Gemini 4 Carbon`** | 深度并发/死锁排查、跨仓架构重塑、形式化与安全审计 | 速度偏慢，常规开发用 `Neon` 更快 |
+| **OpenAI Codex · `GPT-6.3 Astra`** | 对抗评审、事实普查、有界实现、前端交互与多模态原型 | 明确范围、禁触清单与门岗命令，防过度建造与自审盲区 |
+
 ## 2. 每个改动走的流水线
 
 1. **任务书**（协调会话写）：引用户原话；写清根因或合同、「别动什么」、交付物；结构改动附必红测试清单。模板见 [codex/templates/](codex/templates/)。
 2. **实现**：同 PR 完成测试与实现；目标测试需能证明在修前基线上失败（`node scripts/goal-red-on-base.mjs --changed`）。
-3. **独立审 / 验收（IA）**：独立审只给四类改动（花钱 / 长跑 / 可打断 / 新界面）与单向门方案，只审一次（模板 `independent-acceptance.md` / `adversarial-review.md`）；低风险改动只要 CI 绿 + `merge-preflight` 干净即合。
-4. **协调会话审**：共享模块语义变化、界面截图亲眼 Read、规矩解释。
-5. **推送 → CI → `pnpm run merge:pr -- <PR>`**（自动 fetch、校验、扫描、合并）→ 合并 SHA 收据；红即停。仅冲突或同改文件才并 `origin/main`。
+3. 合并照规则 COORD「多会话」。
+4. 看的时候盯：共享模块语义变化、界面截图亲眼 Read、规矩解释。
+5. **推送 → CI → `pnpm run merge:pr -- <PR>`**（自动 fetch、校验、扫描、合并）；main 红了立刻停合。仅冲突或同改文件才并 `origin/main`。
 
 ## 3. 本机运行 `codex exec`
 

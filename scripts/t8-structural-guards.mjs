@@ -2,7 +2,7 @@
 //
 // 统一收进 ESLint + 原生 eslint-suppressions.json（按文件 × 规则精确计数，只减不增）：
 //   · 独立规则 id（syntaxPlugin()）不被后面 flat-config 块覆盖；
-//   · 存量债统一冻结在 ESLint 原生 eslint-suppressions.json（同文件多加 1 处即整条规则报红，修完未收紧报 unused suppressions）；
+//   · 存量债统一冻结在 ESLint 原生 eslint-suppressions.json（同文件多加 1 处即整条规则报红，修完未收紧由推送前的 lint:changed 拦）；
 //   · 同时把原 check:main-console / check:renderer-sync-ipc / check:builtin-vendor-literals
 //     及 SM-gates-B2 的 check:model-identity / check:script-network-retry / check:batch-machines（third-frozen-judgment）
 //     收口进 ESLint 并同提交删旧，使本地与 CI 门岗总数真正净减。
@@ -408,13 +408,12 @@ export const scriptNetworkRetryRule = {
   },
 }
 
-// ── 12. SM-gates-B2-9（迁自 check:batch-machines third-frozen-judgment）：禁第三份 frozen.at > 0 判据 ──
+// ── 12. SM-gates-B2-9（迁自 check:batch-machines third-frozen-judgment）：禁第二份 frozen.at > 0 判据 ──
 export const FROZEN_JUDGMENT_HOMES = Object.freeze([
-  'electron/capabilityCore/anchorBible.ts',
-  'src/workbench/generationCanvas/model/anchorBibleKeys.ts',
+  'electron/shared/canvas/anchorBible.ts',
 ])
 export const THIRD_FROZEN_JUDGMENT_MESSAGE =
-  '冻结判据（frozen.at > 0 数值门）只准两处：electron/capabilityCore/anchorBible.ts（权威 isAnchorFrozen）与 src/workbench/generationCanvas/model/anchorBibleKeys.ts（渲染层镜像）。请直接 import 这两处之一，禁止手写第三份。'
+  '冻结判据（frozen.at > 0 数值门）只准一处：electron/shared/canvas/anchorBible.ts 的 isAnchorFrozen，两侧都直接 import 它，禁止手写第二份。'
 
 function isAtTarget(rawNode) {
   const node = unwrapTsExpression(rawNode)
@@ -525,6 +524,11 @@ const previewAudioContextSelectors = [
 
 export const t8StructuralGuardBlocks = [
   {
+    files: ['src/**/*.{ts,tsx,mts,cts}', 'electron/**/*.{ts,tsx,mts,cts}'],
+    ignores: [...TEST_IGNORES, '**/{test,tests}/**', '**/*.node-test.{ts,tsx,mts,cts}'],
+    rules: { complexity: ['error', { max: 50 }] },
+  },
+  {
     files: previewHostFiles,
     ignores: [
       ...TEST_IGNORES,
@@ -540,7 +544,6 @@ export const t8StructuralGuardBlocks = [
     ignores: [
       ...TEST_IGNORES,
       'src/workbench/preview/previewAudioOutput.ts',
-      'src/workbench/timeline/agent/mediaToolCall.ts', // agent read_waveform 离线 decodeAudioData 后即 close，不创建播放音频图，不调用 createMediaElementSource。
     ],
     plugins: { 'preview-audio-context': syntaxPlugin() },
     rules: { 'preview-audio-context/no-restricted-syntax': ['error', ...previewAudioContextSelectors] },

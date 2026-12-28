@@ -1,6 +1,6 @@
 // 设计实验室 · primitive 陈列 · 动作族（原生实现的那半）。
 //
-// `WorkbenchButton` / `WorkbenchIconButton` / `ActionCard` 是设计系统里**自己写的**按钮族
+// `WorkbenchButton` / `WorkbenchIconButton` 是设计系统里**自己写的**按钮族
 // （token + Tailwind，不经 Mantine）。它们是全仓采纳率最高的一支，所以变体×尺寸的全矩阵
 // 单独占格：漂移最先从「某处 ad-hoc 覆写一套 className」开始，而那种覆写只有在
 // 全矩阵并排时才一眼看得出来。
@@ -11,23 +11,20 @@
 //     **一个**调用点（ReconcileDeviationCard:206，且是 `accent + sm + shrink-0`），
 //     其余组合一个都不存在；
 //   · `WorkbenchIconButton` 的 md 裸态 —— 42 个真实调用点里 **40 个**传 `className`，
-//     而 `cn` 是 tailwind-merge，那些类**赢**。组件自己的默认尺寸几乎没在生产里活过；
-//   · `ActionCard` 的 primary 卡此前编了一张「从一句话开始」，而真实 primary 是「新建空项目」，
-//     `disabled` 卡则**零实例**。
+//     而 `cn` 是 tailwind-merge，那些类**赢**。组件自己的默认尺寸几乎没在生产里活过。
 // 现在每格钉住真实调用点的形状，`mirrors` 写明镜像哪一行（门岗第五项验它）。
 // 「组件支持但生产没用」的组合不再摆——那不是陈列，那是把不存在的设计钉成基线。
 import React from 'react'
 import {
   IconChevronUp,
   IconCut,
-  IconFolderOpen,
   IconPlayerPlay,
   IconPlus,
   IconSparkles,
   IconTrash,
 } from '@tabler/icons-react'
 
-import { ActionCard, WorkbenchButton, WorkbenchIconButton } from '../../../../design'
+import { WorkbenchButton, WorkbenchIconButton } from '../../../../design'
 import { PrimitiveStage, Specimen } from '../../primitives/primitivesLabKit'
 import type { LabState } from '../../labScreen'
 
@@ -74,7 +71,7 @@ export const WORKBENCH_ACTION_STATES: readonly LabState[] = [
     source: SOURCE_ACTIONS,
     mirrors: [
       'src/workbench/generationCanvas/nodes/ClipNode.tsx:582',
-      'src/workbench/ai/NoTextModelRecoveryCard.tsx:126',
+      'src/workbench/ai/NoTextModelRecoveryCard.tsx:124',
       'src/workbench/generationCanvas/components/ReconcileDeviationCard.tsx:417',
     ],
     coverage: 'shell',
@@ -165,54 +162,6 @@ export const WORKBENCH_ACTION_STATES: readonly LabState[] = [
             />
           </span>
           <WorkbenchIconButton disabled size="sm" icon={<IconTrash />} label="删除" />
-        </Specimen>
-      </PrimitiveStage>
-    ),
-  },
-  {
-    id: 'pa-04-action-card',
-    name: 'ActionCard · primary / default（项目库主入口，全仓仅此 3 张）',
-    source: 'src/design/actions.tsx ActionCard · docs/design/nomi-design-system.md §3.2',
-    mirrors: [
-      'src/workbench/library/ProjectLibraryPage.tsx:321',
-      'src/workbench/library/ProjectLibraryPage.tsx:329',
-      'src/workbench/library/ProjectLibraryPage.tsx:337',
-    ],
-    coverage: 'shell',
-    // 一页至多一张 primary（组件头注的设计约束）。
-    //
-    // 2026-09-07 修正：此前这一格把 primary 给了一张编出来的「从一句话开始」卡，
-    // 把真正的 primary（「新建空项目」）降成 default，还画了一张 `disabled` 卡——
-    // 而 `disabled` 在 ActionCard 上是**零实例**（它是从 ButtonHTMLAttributes 继承来的，
-    // 组件确实为它写了 `disabled:opacity-50`，但没有任何页面用过）。
-    // 现在三张卡逐项照抄项目库那一行：图标 `size={18}`、primary 在最左、stroke 也照抄。
-    render: () => (
-      <PrimitiveStage>
-        <Specimen label="项目库主入口三张（primary 领头 · 全仓仅有的 ActionCard）" align="stretch">
-          <ActionCard
-            variant="primary"
-            icon={<IconPlus size={18} stroke={1.8} />}
-            title="新建空项目"
-            description="自己搭画布"
-          />
-          <ActionCard
-            icon={<IconFolderOpen size={18} stroke={1.6} />}
-            title="打开文件夹"
-            description="从磁盘导入已有项目"
-          />
-          <ActionCard
-            icon={<IconPlayerPlay size={18} stroke={1.6} />}
-            title="看看 Nomi 怎么用"
-            description="三分钟跑通一条短片"
-          />
-        </Specimen>
-        <Specimen label="⚠️ disabled：组件支持（disabled:opacity-50）但生产零调用点" align="stretch">
-          <ActionCard
-            disabled
-            icon={<IconChevronUp size={18} stroke={1.6} />}
-            title="继续上次的项目"
-            description="还没有可继续的项目"
-          />
         </Specimen>
       </PrimitiveStage>
     ),

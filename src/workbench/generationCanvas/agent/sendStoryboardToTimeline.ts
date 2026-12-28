@@ -1,5 +1,6 @@
 import { isPreviewAspectRatio } from '../../preview/previewAspectRatios'
 import { planDefaultAspect } from './storyboardShotScope'
+import { storyboardIdToScope } from '../../creation/storyboard/activeStoryboardDesign'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import {
@@ -9,9 +10,6 @@ import {
 } from './storyboardTimelinePlan'
 import { adoptStoryboardBatch } from '../../adoption/adoptStoryboardBatch'
 import type { BatchAdoptionResult } from '../../adoption/adoptStoryboardBatch'
-
-// 纯规划辅助函数保持原模块导出，旧单测与调用方继续复用同一份实现；写轴本身已汇流到桥。
-export { partitionUnitsByTimelinePresence, storyboardCaptionText } from '../../adoption/adoptStoryboardBatch'
 
 /**
  * 「整批按分镜顺序排进时间轴」的入口。
@@ -38,13 +36,11 @@ export type SendStoryboardToTimelineResult = {
 }
 
 
-function syncStoryboardAspect(designId: string | undefined) {
-  if (!designId) return
-  const state = useWorkbenchStore.getState()
-  const design = Object.values(state.storyboardDesignsByDocumentId).flat().find(item => item.id === designId)
-  if (!design) return
-  const aspect = planDefaultAspect(design.plan)
-  if (isPreviewAspectRatio(aspect)) state.setCompositionAspect(aspect, 'storyboard')
+/** 这份分镜要的画幅。和排镜头是同一步，撤销一次一起退。 */
+function aspectOfDesign(designId: string | undefined) {
+  const design = designId && Object.values(useWorkbenchStore.getState().storyboardDesignsByDocumentId).flat().find(item => item.id === designId)
+  const aspect = design ? planDefaultAspect(design.plan) : undefined
+  return isPreviewAspectRatio(aspect) ? aspect : undefined
 }
 
 function toResult(outcome: BatchAdoptionResult, total: number): SendStoryboardToTimelineResult {
@@ -77,10 +73,11 @@ export async function arrangeStoryboardToTimeline(
   options: ArrangeStoryboardToTimelineOptions = {},
 ): Promise<SendStoryboardToTimelineResult> {
   const canvasState = useGenerationCanvasStore.getState()
-  const activeCategoryId = options.categoryId ?? useWorkbenchStore.getState().activeCategoryId
+  const workbench = useWorkbenchStore.getState()
+  const activeCategoryId = options.categoryId ?? workbench.activeCategoryId
   const { units, skipped, storyboardDesignId, scopeError } = planStoryboardTimeline(canvasState.nodes, canvasState.edges, {
     nodeIds: options.nodeIds,
-    storyboardDesignId: options.storyboardDesignId,
+    storyboardDesignId: storyboardIdToScope(options.storyboardDesignId, workbench.storyboardDesignsByDocumentId) ?? undefined,
     categoryId: activeCategoryId,
   })
   if (scopeError) {
@@ -91,7 +88,7 @@ export async function arrangeStoryboardToTimeline(
     units,
     skipped,
     readNodes: () => useGenerationCanvasStore.getState().nodes,
+    aspect: aspectOfDesign(storyboardDesignId),
   })
-  if (outcome.status === 'applied' && !outcome.replayed) syncStoryboardAspect(storyboardDesignId)
   return toResult(outcome, units.length)
 }

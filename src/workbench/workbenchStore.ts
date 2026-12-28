@@ -11,9 +11,10 @@ import { clipsOfNodes, stashDetachedClips, takeDetachedClips, type DetachedClips
 import { applyRegeneratedResultToClip } from './generationCanvas/model/buildClipFromGenerationNode'
 import type { GenerationNodeResult } from './generationCanvas/model/generationCanvasTypes'
 import { clampCenter, clampScale, type Vec2 } from './timeline/overlayTransform'
+import type { CaptionEdit } from './timeline/kernel/timelineOperationRules'
 import { DEFAULT_TEXT_CLIP_SECONDS } from './timeline/textLayout'
 import type { TextFontId } from './timeline/textFonts'
-import { resolveCompositionAspect, type CompositionQuality, type CompositionResolution } from './timeline/composition'
+import { sameAspects, selectViewedAspect, viewedAspect, type CompositionQuality, type CompositionResolution } from './timeline/composition'
 import type { TimelineClip, TimelineState, TimelineTextStyle, TimelineTransition } from './timeline/timelineTypes'
 import { copyOf, cutOf, cutSideOperation, itemsOf, withTimelineProfile, withTimelineView, type TimelineClipboard } from './timeline/kernel/timelineKernel'
 import { clampInteger, clipUnderFrame, fitTimelineScale, minTimelineScale, primaryClipIdOf } from './timeline/kernel/timelineGeometry'
@@ -24,6 +25,7 @@ import { normalizeWorkbenchDocument, type PreviewAspectRatio, type WorkbenchDocu
 import type { ComposerAttachment } from './ai/composer/composerAttachmentTypes'
 import type { ProjectAgentDraftRecoveryState } from './ai/projectAgentDraftRecovery'
 import { createWorkbenchDocumentSlice, type WorkbenchDocumentSlice } from './workbenchDocumentSlice'
+import { copyStoryboardPlan } from './creation/storyboard/exec/storyboardNodeBinding'
 import {
   cloneBuiltinCategories,
   createCustomCategory,
@@ -39,7 +41,7 @@ import { createEditingPanelLayoutSlice, type EditingPanelLayoutSlice } from './p
 import { createTimelineClipWritesSlice, type TimelineClipWritesSlice } from './timeline/timelineClipWritesSlice'
 import { readDockCollapsed, writeDockCollapsed } from './generation/dockCollapsePrefs'
 import { clampTimelinePanelHeight } from './timeline/timelinePanelBounds'
-import { registerTimelineReconciler } from './generationCanvas/store/canvasTimelineBridge'
+import { registerTimelineReconciler, travelPrimaryChange } from './generationCanvas/store/canvasTimelineBridge'
 
 /** 拖动中临时吸附辅助线（非持久化）。 */
 type TimelineSnapGuide = { frame: number; label: string }
@@ -120,7 +122,12 @@ type WorkbenchState = WorkbenchDocumentSlice & EditingPanelLayoutSlice & Timelin
   /** 生成页时间轴拖到的高度，没拖过是 null（会话级 UI 态，不写入项目）；真画多高见 generationTimelineHeight。 */
   timelinePanelHeight: number | null
   setTimelinePanelHeight: (height: number | null) => void
+  /** 片子要这种画幅：没有就加一种，已经留着就切过去看。 */
   setCompositionAspect: (aspect: PreviewAspectRatio, authority?: 'explicit' | 'storyboard') => void
+  /** 不要这种画幅了，它的黑边、大小、位置一起去掉。 */
+  dropCompositionAspect: (aspect: PreviewAspectRatio) => void
+  /** 换着看片子留着的几种画幅。只是看，不记撤销。 */
+  viewCompositionAspect: (aspect: PreviewAspectRatio) => void
   setCompositionResolution: (resolution: CompositionResolution) => void
   setCompositionQuality: (quality: CompositionQuality) => void
   timelineHistory: ReturnType<typeof createTimelineHistory>
@@ -218,6 +225,7 @@ type WorkbenchState = WorkbenchDocumentSlice & EditingPanelLayoutSlice & Timelin
   /** 画面内自由拖动/缩放：position(归一化中心)/scale。 */
   updateTimelineTextClipTransform: (id: string, patch: { position?: Vec2; scale?: number }) => void
   /** 文字 clip 换字体（id，见 textFonts.ts）。 */
+  updateCaptions: (id: string, applyToAll: boolean, edit: CaptionEdit) => void
   updateTimelineTextClipFont: (id: string, fontId: TextFontId) => void
 }
 export function isWorkspaceMode(value: unknown): value is WorkspaceMode {
@@ -233,8 +241,9 @@ function stillThere(timeline: TimelineState, ids: readonly string[]): string[] {
 function travelTimeline(state: WorkbenchState, direction: HistoryDirection): Partial<WorkbenchState> {
   const traveled = state.timelineHistory.travel(liveTimeline(state), direction)
   if (!traveled) return state
-  // 撤销只退内容，看到多大不跟着退。
-  const timeline = withTimelineView(withTimelineProfile(traveled, resolveCompositionAspect({ kind: 'travel', current: state.timeline, traveled })), { scale: state.timeline.scale })
+  // 撤销只退内容；看到多大、正在看哪种画幅、导出的清晰度和质量不跟着退。退掉的或找回来的就是一种画幅时，看它那时候看的那种。
+  const { resolution, quality, scale } = state.timeline
+  const timeline = withTimelineView(withTimelineProfile(traveled, { resolution, quality }), { scale, viewAspect: sameAspects(state.timeline, traveled) ? selectViewedAspect(state) : viewedAspect(traveled) })
   return {
     timeline,
     timelinePlayheadFrame: timeline.playheadFrame,
@@ -268,24 +277,32 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
   ...createWorkbenchDocumentSlice(set, get, store, design => applyStoryboardPlanProjection(
     () => get().storyboardDesignsByDocumentId[design.documentId]?.find(current => current.id === design.id),
     useGenerationCanvasStore.getState,
-  )),
+  ), design => copyStoryboardPlan(design, useGenerationCanvasStore.getState())),
   persistRevision: 0,
   workspaceMode: 'generation',
   activeCategoryId: 'shots',
   categories: cloneBuiltinCategories(),
   categoryViewports: {},
   setActiveCategoryId: (id) => {
-    if (typeof id !== 'string' || !id.trim()) return
-    set({ activeCategoryId: id })
+    if (typeof id !== 'string') return
+    const trimmed = id.trim()
+    if (!trimmed) return
+    set((state) => (state.categories.some((c) => c.id === trimmed) ? { activeCategoryId: trimmed } : state))
   },
   setCategories: (categories) => {
-    set({ categories: normalizeCategories(categories) })
+    const next = normalizeCategories(categories)
+    set((state) => ({
+      categories: next,
+      activeCategoryId: next.some((c) => c.id === state.activeCategoryId)
+        ? state.activeCategoryId
+        : DEFAULT_CATEGORY_ID,
+    }))
   },
   addCategory: (name) => {
     const current = get().categories
     const id = createCustomCategoryId(current.map((c) => c.id))
     const order = current.reduce((max, c) => Math.max(max, c.order), 0) + 1
-    const category = createCustomCategory({ id, name: (name || '').trim() || '新分组', order })
+    const category = createCustomCategory({ id, name: (name || '').trim(), order })
     set((state) => ({
       categories: [...state.categories, category],
       persistRevision: state.persistRevision + 1,
@@ -394,9 +411,10 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
       projectAgentDraftIntent: state.projectAgentDraftIntent ? { ...state.projectAgentDraftIntent, systemPrompt: undefined } : null }))
   },
   requestCanvasFit: (categoryId) => {
-    // 一次性信号：目标分类与 nonce 原子更新。显式目标立即切过去，延迟消费时若用户又手动切走则跳过。
+    // 一次性信号：目标分类与 nonce 原子更新。显式目标先校验存在于当前项目再切过去，延迟消费时若用户又手动切走则跳过。
     set((state) => {
-      const target = typeof categoryId === 'string' && categoryId.trim() ? categoryId.trim() : state.activeCategoryId
+      const trimmed = typeof categoryId === 'string' ? categoryId.trim() : ''
+      const target = trimmed && state.categories.some((c) => c.id === trimmed) ? trimmed : state.activeCategoryId
       return { activeCategoryId: target, canvasFitCategoryId: target, canvasFitNonce: state.canvasFitNonce + 1 }
     })
   },
@@ -424,8 +442,13 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
   setTimelinePlaying: (timelinePlaying) => {
     set({ timelinePlaying: Boolean(timelinePlaying) })
   },
-  setCompositionAspect: (aspectRatio, kind = 'explicit') => set(state => {
-    const timeline = withTimelineProfile(state.timeline, resolveCompositionAspect({ kind, current: state.timeline, aspectRatio }))
+  setCompositionAspect: (aspectRatio, authority = 'explicit') => {
+    set(state => commitTimelineEdit(state, [{ kind: 'aspect', aspectRatio, authority }]) ?? state)
+    if (authority === 'explicit') get().viewCompositionAspect(aspectRatio)
+  },
+  dropCompositionAspect: aspectRatio => set(state => commitTimelineEdit(state, [{ kind: 'aspect-away', aspectRatio }]) ?? state),
+  viewCompositionAspect: viewAspect => set(state => {
+    const timeline = withTimelineView(state.timeline, { viewAspect })
     return timeline === state.timeline ? state : { timeline, persistRevision: state.persistRevision + 1 }
   }),
   setCompositionResolution: resolution => set(state => state.timeline.resolution === resolution ? state
@@ -463,8 +486,16 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
     set({})
     return token
   },
-  undoTimeline: () => set(state => travelTimeline(state, 'undo')),
-  redoTimeline: () => set(state => travelTimeline(state, 'redo')),
+  undoTimeline: () => travelPrimaryChange(
+    'undo',
+    () => set(state => travelTimeline(state, 'undo')),
+    () => useGenerationCanvasStore.getState().undo(),
+  ),
+  redoTimeline: () => travelPrimaryChange(
+    'redo',
+    () => set(state => travelTimeline(state, 'redo')),
+    () => useGenerationCanvasStore.getState().redo(),
+  ),
   cutTimelineClipAtPlayhead: (side, clipId) => set(state => {
     const { timeline, timelinePlayheadFrame: frame } = state
     const target = clipId ?? clipUnderFrame(timeline.tracks, frame, primaryClipIdOf(state.selectedTimelineClipIds, timeline.tracks))
@@ -514,7 +545,7 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
       const clip = current.sourceNodeId === id ? applyRegeneratedResultToClip(current, result, state.timeline.fps) : current
       return clip === current ? [] : [{ kind: 'replace' as const, clipId: current.id, clip, regenerated: true as const }]
     })
-    return commitTimelineEdit(state, operations, { undoable: false }) ?? state
+    return commitTimelineEdit(state, operations) ?? state
   }),
   splitTimelineClip: (clipId, frame) => set(state => ({
     ...commitTimelineEdit(state, [{ kind: 'split', clipId, atFrame: clampInteger(frame, 0) }]), selectedTimelineClipIds: [clipId],
@@ -586,8 +617,13 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
     set((state) => {
       const auto = reset || state.timelineFit.auto
       const scale = auto ? fitTimelineScale(durationFrame, viewportWidth) : state.timeline.scale
-      if (scale === state.timeline.scale && auto === state.timelineFit.auto && viewportWidth === state.timelineFit.viewportWidth) return state
-      return { timeline: withTimelineView(state.timeline, { scale }), timelineFit: { auto, viewportWidth } }
+      const persist = Boolean(reset) && scale !== state.persistedTimelineScale
+      if (scale === state.timeline.scale && auto === state.timelineFit.auto && viewportWidth === state.timelineFit.viewportWidth && !persist) return state
+      const timeline = withTimelineView(state.timeline, { scale })
+      const timelineFit = { auto, viewportWidth }
+      return persist
+        ? { timeline, timelineFit, persistedTimelineScale: scale, persistRevision: state.persistRevision + 1 }
+        : { timeline, timelineFit }
     })
   },
   addTimelineTextClip: (style, startFrame) => {
@@ -610,6 +646,8 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
     const layout = { ...(position ? { position: clampCenter(position) } : {}), ...(scale === undefined ? {} : { scale: clampScale(scale) }) }
     return commitTimelineEdit(state, [{ kind: 'text', action: 'edit', clipId: id, ...layout }], { whileDragging: true }) ?? state
   }),
+  updateCaptions: (clipId, applyToAll, edit) =>
+    set(state => commitTimelineEdit(state, [{ kind: 'caption-look', clipId, applyToAll, edit }], { whileDragging: true }) ?? state),
   updateTimelineTextClipFont: (id, fontFamily) =>
     set(state => commitTimelineEdit(state, [{ kind: 'text', action: 'edit', clipId: id, fontFamily }]) ?? state),
   ...createTimelineClipWritesSlice(set, get, store),

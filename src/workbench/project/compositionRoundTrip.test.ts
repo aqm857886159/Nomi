@@ -101,6 +101,7 @@ describe('composition upgrade and 0.25 rollback', () => {
         const dispose = service.bindProjectPersistence({
           project: project!, isHydrating: () => false, canPersist: () => true, onSaved: () => {}, onSaveError: error => { throw error },
         })
+        let chosen: Record<string, unknown> = {}
         try {
           await persistActiveWorkbenchProjectNow()
           expect(save).not.toHaveBeenCalled()
@@ -111,7 +112,10 @@ describe('composition upgrade and 0.25 rollback', () => {
           expect(state.timeline).toMatchObject({
             fps: oldTimeline?.fps ?? 30, scale: oldTimeline?.scale ?? 1, resolution: '1080p', quality: 'standard',
           })
-          if (group === 'v0.24.1-storyboard') expect(state.timeline).toMatchObject({ aspect: '9:16', aspectAuthority: 'storyboard' })
+          if (group === 'v0.24.1-storyboard') expect(state.timeline).toMatchObject({ aspects: ['9:16'], aspectAuthority: 'storyboard' })
+          // 有画面的老项目选 4:5 是再加一种，原来那种还是主画幅；还没放画面的直接换。
+          const hasPicture = state.timeline.tracks.some(track => track.clips.some(clip => clip.type !== 'audio'))
+          chosen = hasPicture ? { aspect: state.timeline.aspects![0], otherAspects: ['4:5'], viewAspect: '4:5' } : { aspect: '4:5' }
           state.setCompositionAspect('4:5')
           state.setCompositionResolution('720p')
           state.setCompositionQuality('high')
@@ -121,7 +125,7 @@ describe('composition upgrade and 0.25 rollback', () => {
           await dispose()
         }
         const saved = read()
-        const profile = { aspect: '4:5', aspectAuthority: 'explicit', resolution: '720p', quality: 'high' }
+        const profile = { ...chosen, aspectAuthority: 'explicit', resolution: '720p', quality: 'high' }
         for (const key of ['previewAspect', 'composition', 'exportResolution', 'exportQuality']) {
           expect(saved.payload).not.toHaveProperty(key)
         }

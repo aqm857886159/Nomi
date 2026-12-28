@@ -48,6 +48,7 @@ import {
 import { t8StructuralGuardBlocks } from './scripts/t8-structural-guards.mjs'
 import { remoteTristateGuardBlocks } from './scripts/eslint-rules/remote-tristate-guards.mjs'
 import { modelFactsSingleSourceBlocks } from './scripts/eslint-rules/model-facts-single-source.mjs'
+import { w2FoldedGuardBlocks } from './scripts/eslint-rules/w2-folded-guards.mjs'
 
 // 用例 / 钩子不许单独设比 vitest 全局更短的超时（全局值见 vitest.config.ts 的 testTimeout / hookTimeout，都是 30_000；
 // 两处同值由 scripts/vitest-timeout-floor.test.mjs 核对）。超时被放弃的用例仍在后台跑完，把任务或半初始化模块留给下一个用例
@@ -77,10 +78,10 @@ const storeSelectorSerializeSelectors = [
 // 机器一忙（并行推送前钩子 / CI 满载）就超时——单跑都能过、满载必红。静态 import 在收集阶段加载，不占用例超时，
 // vi.mock 会被提升、静态 import 照样吃到。2026-10-15：tryModelSubmitBudget「Hook timed out in 30000ms」、readTaskTarget 单跑 35 秒、
 // runtime.fallback-path 等。确需在用例里重新加载（重启模拟 / 每例换模块状态）的，在该行上方写
-// `// eslint-disable-next-line no-restricted-syntax -- <理由>`；存量见下面的基线文件，只许减不许增（scripts/vitest-timeout-floor.test.mjs 核对）。
+// `// eslint-disable-next-line no-restricted-syntax -- <理由>`；存量见下面的基线文件，改好一个删一个，不往里加。
 export const COLD_IMPORT_BASELINE_PATH = 'docs/engineering/test-cold-import-baseline.json'
 const COLD_IMPORT_MESSAGE = 'Do not await import() inside a test or hook body: the cold transform counts against the 30s test/hook timeout and times out under load. Use a static import (vi.mock is hoisted), or for a restart simulation add // eslint-disable-next-line no-restricted-syntax -- <reason>.'
-export const coldImportSelectors = [TEST_CALL, HOOK_CALL].map((call) => ({ selector: `${call} ImportExpression`, message: COLD_IMPORT_MESSAGE }))
+const coldImportSelectors = [TEST_CALL, HOOK_CALL].map((call) => ({ selector: `${call} ImportExpression`, message: COLD_IMPORT_MESSAGE }))
 const coldImportBaselineFiles = Object.keys(JSON.parse(fs.readFileSync(new URL(COLD_IMPORT_BASELINE_PATH, import.meta.url), 'utf8')).files)
 
 const testFileRestrictedSyntax = [
@@ -505,7 +506,7 @@ const focusOwnerPlugin = { rules: { 'no-restricted-syntax': builtinRules.get('no
 
 // ⑥ 渲染层直调主进程的任务口 `nomi:tasks:run` 只有一扇门（2026-10-28）：src/workbench/api/taskApi.ts 的 runWorkbenchTaskByVendor。
 // 令牌路普查（scripts/spend-token-doors.mjs）按符号名数门，数不到 `desktop.tasks.run(...)` 这种成员调用：渲染层新文件直接调它，
-// 普查、check:run-task-grant、check:generation-entrances 全绿（独立验收 R14）；而这个口缺省走 TOKEN_ADMISSION，没有令牌的付费种类
+// 普查、check:generation-entrances 全绿（独立验收 R14）；而这个口只放行本机跑的（LOCAL_ONLY_ADMISSION），付费种类
 // 会被主进程的闸拒——浏览器「提取提示词」坏了七周就是这个形状。这条规则让「再加一个直调点」当场红。
 // 同 ② 的做法独立注册内置规则：src/** 已经有别的块配了 no-restricted-syntax，同名规则后面的块会整条覆盖前面的。
 // 拦得住：点号 / 方括号取 run（desktop.tasks.run、desktop['tasks']['run']、可选链、当值取出来、bind），
@@ -513,7 +514,7 @@ const focusOwnerPlugin = { rules: { 'no-restricted-syntax': builtinRules.get('no
 // 拦不住（明写的缺口）：换了变量名的别名（const t = desktop.tasks; t.run()）、把 desktop.tasks 当参数传出去——静态看不出那个名字是谁。
 const taskRunBridgePlugin = { rules: { 'no-restricted-syntax': builtinRules.get('no-restricted-syntax') } }
 const TASK_RUN_BRIDGE_MESSAGE = '渲染层直调 nomi:tasks:run 只有一扇门：src/workbench/api/taskApi.ts 的 runWorkbenchTaskByVendor。'
-  + '这个口没有令牌，付费种类会被主进程的闸拒（浏览器「提取提示词」就这样坏了七周）；要花钱就走主进程自己问人、铸令牌再发的那条链，并在 scripts/spend-token-doors.mjs 登记。'
+  + '这个口只放行本机跑的，付费种类会被主进程的闸拒（浏览器「提取提示词」就这样坏了七周）；要花钱就走主进程的 Run（claimAppTask / 画布单镜），并在 scripts/spend-token-doors.mjs 登记。'
 export const TASK_RUN_BRIDGE_DOOR = 'src/workbench/api/taskApi.ts'
 export const TASK_RUN_BRIDGE_FILES = ['src/**/*.{ts,tsx}']
 export const TASK_RUN_BRIDGE_IGNORES = ['src/**/*.test.{ts,tsx}', 'src/**/__tests__/**', TASK_RUN_BRIDGE_DOOR]
@@ -1504,19 +1505,19 @@ export default tseslint.config(
     },
   },
   {
-    // B1-2（替代已退役的 check:run-task-grant）：任何自拼内联 request 调用 runTask / runTaskFn（含无类型、任意层 as / satisfies / 尖括号 / 非空断言）必须在实参中显式带 grantId。
+    // `runTask` 凭什么能发（准入，必填）只在 runApprovedAdmission 里造；自己写一个放行的闸，字面量过不了类型，断言在这里红。
     files: ['src/**/*.{ts,tsx,mts,cts}', 'electron/**/*.{ts,tsx,mts,cts}'],
-    ignores: [...GENERATION_BOUNDARY_TEST_FILES, 'electron/runtime.ts'],
-    plugins: { 'run-task-grant': boundaryPlugin('no-restricted-syntax') },
+    ignores: [...GENERATION_BOUNDARY_TEST_FILES, 'electron/productionRun/runApprovedAdmission.ts'],
+    plugins: { 'run-task-admission': boundaryPlugin('no-restricted-syntax') },
     rules: {
-      'run-task-grant/no-restricted-syntax': ['error',
+      'run-task-admission/no-restricted-syntax': ['error',
         {
-          selector: "CallExpression:matches([callee.name=/^(runTask|runTaskFn)$/], [callee.property.name=/^(runTask|runTaskFn)$/], [callee.property.value=/^(runTask|runTaskFn)$/]) > ObjectExpression.arguments:first-child:has(> Property:matches([key.name='request'], [key.value='request'])):not(:has(Property:matches([key.name='grantId'], [key.value='grantId'])))",
-          message: '付费出口缺少 grantId：自拼内联 request 调用 runTask / runTaskFn 必须在 extras 中显式携带 grantId（先经 spendConfirmGrant / spendConfirm 铸令牌）。',
+          selector: ":matches(TSAsExpression, TSTypeAssertion) > .typeAnnotation:matches([typeName.name=/^(TaskAdmission|RunApprovedAdmission)$/], [typeName.right.name=/^(TaskAdmission|RunApprovedAdmission)$/], [qualifier.name=/^(TaskAdmission|RunApprovedAdmission)$/])",
+          message: '准入只在 electron/productionRun/runApprovedAdmission.ts 造：用 admitApprovedRequest（批过的那份请求的指纹），不许拿断言冒充。',
         },
         {
-          selector: "CallExpression:matches([callee.name=/^(runTask|runTaskFn)$/], [callee.property.name=/^(runTask|runTaskFn)$/], [callee.property.value=/^(runTask|runTaskFn)$/]) > :matches(TSAsExpression, TSSatisfiesExpression, TSTypeAssertion, TSNonNullExpression).arguments:first-child ObjectExpression:has(> Property:matches([key.name='request'], [key.value='request'])):not(:has(Property:matches([key.name='grantId'], [key.value='grantId'])))",
-          message: '付费出口缺少 grantId：不得用类型断言（as / satisfies / 尖括号 / 非空断言）绕过 runTask / runTaskFn 内联 request 的 grantId 必填约束。',
+          selector: "CallExpression:matches([callee.name=/^(runTask|runTaskFn)$/], [callee.property.name=/^(runTask|runTaskFn)$/], [callee.property.value=/^(runTask|runTaskFn)$/]) > :matches(TSAsExpression, TSTypeAssertion, TSNonNullExpression).arguments:nth-child(2)",
+          message: '准入只在 electron/productionRun/runApprovedAdmission.ts 造：runTask 的第二个参数不许用类型断言塞进去。',
         },
       ],
     },
@@ -1729,6 +1730,7 @@ export default tseslint.config(
   ...t8StructuralGuardBlocks,
   ...remoteTristateGuardBlocks,
   ...modelFactsSingleSourceBlocks,
+  ...w2FoldedGuardBlocks,
   prettier,
   {
     // B2-1（替代已退役的 check:mjs-parse）：拒绝 UTF-8 BOM（Node 遇 \uFEFF + #! 加载即 SyntaxError，ESLint 默认剥离 BOM，须显式开启，置于 prettier 之后防覆盖）。

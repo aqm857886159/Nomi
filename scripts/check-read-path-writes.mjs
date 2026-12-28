@@ -9,7 +9,7 @@
  *
  * 这个形状 09-14 已经有过一条教训（`docs/lessons/mcp-read-path-must-not-write-host-configs.md`，
  * 当时修在 `readMcpInfo`），但**教训没变成门岗**，于是同一个病在 connector 路由里又长了一份。
- * 这条门岗就是把那条教训变成机器判据——R17：能让门岗拦的别留给人。
+ * 这条门岗就是把那条教训变成机器判据——规则 R17「加门岗、门岗红了」。
  *
  * 判据：从每个**写盘门**沿静态调用图往上走，任何名字以 `read` / `resolve` / `list` /
  * `get` 开头的函数只要可达它，就是读路径写盘。
@@ -24,6 +24,7 @@ import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
+import { noteShrunk } from './lib/baselineCompare.mjs'
 
 const argValue = (name) => process.argv.slice(2).find((arg) => arg.startsWith(`--${name}=`))?.slice(name.length + 3)
 const repoRoot = path.resolve(argValue('root') ?? path.join(path.dirname(fileURLToPath(import.meta.url)), '..'))
@@ -50,7 +51,7 @@ const rel = (file) => path.relative(repoRoot, file).split(path.sep).join('/')
  *   · 日志（`logger.write` → `writeFileSync`）：几乎所有函数都可达它，它不是「用户状态」；
  *   · 清单迁移（`readWorkspaceManifest` 读时补写旧格式）：那是**拍板过**的惰性迁移，
  *     判据在它自己的事务层，不是「偷改偏好」；
- *   · 项目内容落盘：本来就该由用户动作触发，归根因合同的 `doors` 门表管（check:root-cause-contracts）。
+ *   · 项目内容落盘：本来就该由用户动作触发，归数门（scripts/door-map.mjs）管。
  *
  * 这条门岗管的是一件很窄但很具体的事：**名字说「我只算答案」的函数，不许改用户的设置**。
  * 范围窄不是妥协——一条拦得住、没人想关掉的规则，比一条报 200 行然后被加进豁免名单的规则有用。
@@ -173,11 +174,7 @@ for (const entry of found) {
   }
 }
 const foundKeys = new Set(found.map(pairKey))
-for (const key of registered.keys()) {
-  if (!foundKeys.has(key)) {
-    failures.push(`${key}: 登记在案但已经不可达这扇写盘门（收敛掉了就把这条删掉——棘轮只减不增）`)
-  }
-}
+noteShrunk('read-path-writes-baseline.json', [...registered.keys()].filter((key) => !foundKeys.has(key)))
 
 if (failures.length) {
   console.error('check:read-path-writes 失败：\n')

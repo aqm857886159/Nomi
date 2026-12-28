@@ -37,6 +37,23 @@ describe('拷贝流上报的字节就是渐显的进度', () => {
     expect(fs.readFileSync(target).equals(bytes)).toBe(true)
   })
 
+  it('文件在复制中继续增长时，超出限制的块不交给写端', async () => {
+    const dir = workdir()
+    const source = path.join(dir, 'live.bin')
+    const target = path.join(dir, 'snapshot')
+    const original = 1024 * 1024
+    fs.writeFileSync(source, Buffer.alloc(original))
+    const progress = vi.fn()
+    progress.mockImplementationOnce(() => fs.appendFileSync(source, Buffer.alloc(original)))
+    const stop = new Error('stop-before-write')
+    await expect(copyFileWithProgress(source, target, progress, size => {
+      if (size > original) throw stop
+    })).rejects.toBe(stop)
+    expect(fs.statSync(source).size).toBe(2 * original)
+    expect(fs.statSync(target).size).toBeLessThanOrEqual(original)
+    expect(progress.mock.calls.every(([bytes, total]) => bytes < total)).toBe(true)
+  })
+
   it('没有 onProgress 的调用方不绕流，拷贝行为不变', async () => {
     const dir = workdir()
     const source = path.join(dir, 'source.bin')

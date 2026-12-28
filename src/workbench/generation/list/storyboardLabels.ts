@@ -5,9 +5,12 @@ import React from 'react'
 import i18n from '../../../i18n'
 import { useWorkbenchStore } from '../../workbenchStore'
 import type { StoryboardDesign } from '../../workbenchTypes'
+import type { GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
+import { isEmptyStoryboardPlan, stableShotId } from '../../generationCanvas/agent/storyboardPlan'
+import { generationNodeDefaultTitles } from '../../generationCanvas/model/generationNodeKinds'
+import { isShotNumberedNode, isValidShotIndex } from '../../../../electron/shared/canvas/shotNumbering'
 import {
   resolveStoryboardShotLabel,
-  storyboardLabelSourceFromDesigns,
   type StoryboardLabelSource,
   type StoryboardShotLabel,
 } from '../../../../electron/shared/canvas/storyboardShotLabel'
@@ -17,13 +20,43 @@ type DesignsByDocumentId = Readonly<Record<string, readonly StoryboardDesign[]>>
 
 const sourceCache = new WeakMap<object, StoryboardLabelSource>()
 
-/** 分镜方案 → 编号源；同一份 designs 引用只算一次。 */
+/** 分镜方案 → 编号源（只带编号要的那几个字段）；同一份 designs 引用只算一次。 */
 export function storyboardLabelSource(designsByDocumentId: DesignsByDocumentId): StoryboardLabelSource {
   const cached = sourceCache.get(designsByDocumentId)
   if (cached) return cached
-  const source = storyboardLabelSourceFromDesigns(designsByDocumentId)
+  const source = Object.values(designsByDocumentId).flat().map((design) => ({
+    designId: design.id,
+    title: (design.title || design.plan.title || '').trim(),
+    ...(isEmptyStoryboardPlan(design.plan) ? { blank: true as const } : {}),
+    shots: design.plan.shots.map((shot) => ({ shotId: stableShotId(shot), index: shot.index })),
+  }))
   sourceCache.set(designsByDocumentId, source)
   return source
+}
+
+type DisplayNode = Pick<GenerationCanvasNode, 'kind' | 'categoryId' | 'meta' | 'shotIndex'>
+type DisplayShotLabel = StoryboardShotLabel | {
+  number: number
+  scoped: false
+  designTitle: ''
+  firstFrame: boolean
+}
+
+/** 只给人看的号。只要声明过所属表，就不能因表或镜已删而改用画布号。
+ * 无表的首帧只跟唯一关联的视频走，绝不取图上残留的旧号。 */
+export function resolveDisplayShotLabel(
+  node: DisplayNode | undefined,
+  source: StoryboardLabelSource,
+  frameOwner?: DisplayNode,
+): DisplayShotLabel | null {
+  if (!node || node.meta?.referenceSheet === true) return null
+  if (node.meta?.storyboardDesignId !== undefined) return resolveStoryboardShotLabel(node, source)
+  if (node.meta?.storyboardKeyframe === true) {
+    const owner = frameOwner?.kind === 'video' ? resolveDisplayShotLabel(frameOwner, source) : null
+    return owner && { ...owner, firstFrame: true }
+  }
+  if (!isShotNumberedNode(node) || !isValidShotIndex(node.shotIndex)) return null
+  return { number: node.shotIndex, scoped: false, designTitle: '', firstFrame: false }
 }
 
 /** 「镜 03」/「雨夜 · 镜 03」（首帧图再加「 · 首帧图」）。 */
@@ -44,6 +77,12 @@ export function isAutoStoryboardShotTitle(title: string | undefined, number: num
   if (!value) return true
   return ['zh-CN', 'en'].some((lng) => value === i18n.t('generationCommon.agentRuntime.shotTitle', { index: number, lng })
     || value === i18n.t('generationCommon.agentRuntime.shotKeyframeTitle', { index: number, lng }))
+}
+
+// 只在已经认出镜号的展示面去掉系统占位。原始标题仍交给编辑和持久化。
+export function customShotTitle(title: string | undefined, number: number): string {
+  const value = title?.trim() ?? ''
+  return generationNodeDefaultTitles().has(value) || isAutoStoryboardShotTitle(value, number) ? '' : value
 }
 
 /** 这个节点的分镜编号（不是分镜镜头 = null）。 */
@@ -72,7 +111,7 @@ function isPersistedGlobalShotText(value: string | undefined): boolean {
 export type TimelineClipName = {
   /** 分镜名：项目里不止一份分镜时才有。 */
   storyboard: string
-  /** 「镜 03」。不是分镜镜头就没有。 */
+  /** 「镜 03」。无表的独立镜头也用同一写法。 */
   shot: string
   /** 「03」。片段很窄时只写得下它。 */
   number: string
@@ -80,32 +119,36 @@ export type TimelineClipName = {
   title: string
 }
 
+const titled = (title: string): TimelineClipName => ({ storyboard: '', shot: '', number: '', title })
+
+/** 画布上一个节点的名字，分成几截。时间轴片段和片库的格子都从这里拿。 */
+export function nodeDisplayName(title: string | undefined, label: DisplayShotLabel | null, t: Translate): TimelineClipName {
+  if (!label) return titled(isPersistedGlobalShotText(title) ? '' : (title || '').trim())
+  const number = String(label.number).padStart(2, '0')
+  return {
+    storyboard: label.scoped ? label.designTitle : '',
+    shot: t('generationList.shot', { index: number }),
+    number,
+    title: [label.firstFrame ? t('generationCommon.shotConversion.firstFrame') : '', customShotTitle(title, label.number)].filter(Boolean).join(' · '),
+  }
+}
+
 /**
  * 时间轴片段的名字，按能单独丢掉的几截给：每次都按 resolver 重新算，不拿持久化的旧文字当真。
  *   - 来自分镜镜头：分镜号（+ 用户改过的标题）；
- *   - 来自别的节点（没挂分镜 / 元数据对不上）：只显示节点名，**没有镜号**；
+ *   - 无表真镜读已有身份，挂表断链、无身份的素材只显示名字；
  *   - 节点没了：片段自己的名字，但「镜头 N」这种老全局号不显示；
  *   - 不是节点生成的片段（导入的素材 / 文字片段）：照旧用片段自己的名字。
  */
 export function timelineClipName(
   clip: { label?: string; text?: string; sourceNodeId?: string },
-  node: { title?: string; meta?: Record<string, unknown> | null } | undefined,
+  node: GenerationCanvasNode | undefined,
   source: StoryboardLabelSource,
   t: Translate,
+  frameOwner?: GenerationCanvasNode,
 ): TimelineClipName {
   const own = clip.label || clip.text || ''
-  const label = node ? resolveStoryboardShotLabel(node, source) : null
-  if (label && node) {
-    const custom = isAutoStoryboardShotTitle(node.title, label.number) ? '' : (node.title || '').trim()
-    return {
-      storyboard: label.scoped ? label.designTitle : '',
-      shot: t('generationList.shot', { index: String(label.number).padStart(2, '0') }),
-      number: String(label.number).padStart(2, '0'),
-      title: [label.firstFrame ? t('generationCommon.shotConversion.firstFrame') : '', custom].filter(Boolean).join(' · '),
-    }
-  }
-  const titled = (title: string): TimelineClipName => ({ storyboard: '', shot: '', number: '', title })
-  if (node) return titled(isPersistedGlobalShotText(node.title) ? '' : (node.title || '').trim())
+  if (node) return nodeDisplayName(node.title, resolveDisplayShotLabel(node, source, frameOwner), t)
   if (clip.sourceNodeId) return titled(isPersistedGlobalShotText(own) ? '' : own)
   return titled(own || clip.sourceNodeId || '')
 }

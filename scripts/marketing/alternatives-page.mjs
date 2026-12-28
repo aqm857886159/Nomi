@@ -9,7 +9,7 @@ import { libtv } from './alternatives/libtv.mjs'
 import { contentByLocale } from './content.mjs'
 import { note } from './note.mjs'
 import { libraryGroups, publicModels } from './library/data.mjs'
-import { renderBreadcrumbs } from './library/common.mjs'
+import { renderBreadcrumbs, renderCompareTable } from './library/common.mjs'
 import { libraryCss } from './library/styles.mjs'
 import { buildMetadata } from './metadata.mjs'
 import { clipDescription } from './seo-limits.mjs'
@@ -62,7 +62,6 @@ const zhCN = {
   title: 'Nomi 和 LibTV 有什么不同',
   crumbSelf: '对比 LibTV',
   crumbHome: '首页',
-  answerLabel: '简短回答',
   tableTitle: '逐项对比',
   pickTitle: '该选哪个',
   faqTitle: '常见问题',
@@ -73,6 +72,11 @@ const zhCN = {
   downloadTitle: '想亲手试试，下载 Nomi',
   tryButton: '在线试玩',
   sourcesLabel: '出处',
+  detail: '原话与细节',
+  report: '发现写错了？提给我们 ↗',
+  calculator: '算一算整条片',
+  shotAlt: 'Nomi 生成画布真实界面',
+  verdicts: { platform: '桌面应用', storage: '你电脑上的文件夹', openSource: '开源', pricing: '不订阅，直付渠道', models: '接自己的渠道', canvas: '三样都有', export: '本机出 MP4', agent: '内置，加本机 MCP', team: '没有', noLogin: '不用账号' },
   trademark: 'LibTV 是其所有者的商标。本页只做公开信息的事实对比，和 LibTV 没有合作关系。',
   staleNote: 'LibTV 改了价格或功能，以它的官网为准。',
 }
@@ -81,7 +85,6 @@ const english = {
   title: 'How Nomi and LibTV differ',
   crumbSelf: 'Compare with LibTV',
   crumbHome: 'Home',
-  answerLabel: 'Short answer',
   tableTitle: 'Side by side',
   pickTitle: 'Which one to pick',
   faqTitle: 'FAQ',
@@ -92,6 +95,11 @@ const english = {
   downloadTitle: 'Want to try it yourself? Download Nomi',
   tryButton: 'Try online',
   sourcesLabel: 'Sources',
+  detail: 'Wording and detail',
+  report: 'Spotted a mistake? Tell us ↗',
+  calculator: 'Estimate a film',
+  shotAlt: 'The Nomi generation canvas',
+  verdicts: { platform: 'Desktop app', storage: 'A folder on your computer', openSource: 'Open source', pricing: 'No subscription', models: 'Your own provider', canvas: 'All three', export: 'MP4 on your computer', agent: 'Built in, plus local MCP', team: 'None', noLogin: 'No account needed' },
   trademark: 'LibTV is a trademark of its owner. This page is a factual comparison of public information and is not affiliated with LibTV.',
   staleNote: 'If LibTV changes prices or features, its own site is the reference.',
 }
@@ -184,13 +192,14 @@ export function metaFor(locale) {
       }
 }
 
-function renderSources(locale, page) {
+function renderSources(locale, page, repositoryUrl) {
   const urls = libtvSources()
   const links = urls.map((url) => `<li><a href="${escapeAttr(url)}" ${externalAttrs}>${escapeText(pathOf(url))}</a></li>`).join('')
   const head = locale === 'zh-CN' ? `${page.sourcesLabel}（${libtv.checkedOn} 核对）` : `${page.sourcesLabel} (checked ${libtv.checkedOn})`
   return `<footer class="alt-sources-box" data-board="alt.sources">
   <p class="alt-sources-head">${escapeText(head)}</p>
   <ul class="alt-sources">${links}</ul>
+  <p><a class="alt-report" href="${escapeAttr(`${repositoryUrl}/issues/new`)}" ${externalAttrs}>${escapeText(page.report)}</a></p>
   ${note(escapeText(page.staleNote))}
   ${note(escapeText(page.trademark), 'data-board="alt.trademark"')}
 </footer>`
@@ -210,7 +219,18 @@ export function renderAlternativesPage(siteData, locale, runtimeFacts, { routes 
     ? `LibTV 的资料核对于 ${libtv.checkedOn}，全部来自 ${hosts}，出处列在页尾。`
     : `LibTV facts were checked on ${libtv.checkedOn}, all from ${hosts}; sources are listed at the bottom.`
 
-  const rowHtml = Object.keys(page.rowHeads).map((key) => `<tr><th scope="row">${escapeText(page.rowHeads[key])}</th><td>${escapeText(copy.rows[key])}</td><td class="alt-other">${escapeText(libtv.rows[key].text[locale])}</td></tr>`).join('\n')
+  const cell = (verdict, detail) => `<strong>${escapeText(verdict)}</strong>${detail}`
+  const tableRows = Object.keys(page.rowHeads).map((key) => {
+    const own = `<span>${escapeText(copy.rows[key])}</span>${key === 'pricing' ? `<a href="${escapeAttr(localizedPath(locale, '/tools/ai-video-cost-calculator'))}">${escapeText(page.calculator)}</a>` : ''}`
+    const other = libtv.rows[key]
+    return {
+      headHtml: escapeText(page.rowHeads[key]),
+      cells: [
+        { html: cell(page.verdicts[key], own) },
+        { className: 'alt-other', html: cell(other.verdict[locale], `<details><summary>${escapeText(page.detail)}</summary><p>${escapeText(other.text[locale])}</p></details>`) },
+      ],
+    }
+  })
   const list = (items) => items.map((item) => `<li>${escapeText(item)}</li>`).join('')
   const faqHtml = copy.faq.map((item) => {
     const link = item.link ? ` <a href="${escapeAttr(localizedPath(locale, item.link.href))}">${escapeText(item.link.label)}</a>` : ''
@@ -224,17 +244,18 @@ export function renderAlternativesPage(siteData, locale, runtimeFacts, { routes 
     <header class="alt-head">
       ${renderBreadcrumbs(crumbs, locale)}
       <h1 class="display alt-title" data-board="alt.hero">${escapeText(page.title)}</h1>
-      <div class="alt-answer" data-board="alt.answer"><p class="alt-label">${escapeText(page.answerLabel)}</p><p>${escapeText(answerText(locale, facts))}</p></div>
+      <div class="alt-answer" data-board="alt.answer"><p>${escapeText(answerText(locale, facts))}</p></div>
       ${note(escapeText(checkedLine))}
     </header>
     <section aria-labelledby="alt-table-title" data-board="alt.table">
       <h2 id="alt-table-title">${escapeText(page.tableTitle)}</h2>
-      <div class="alt-scroll" tabindex="0"><table>
-        <thead><tr><th scope="col"><span class="visually-hidden">${escapeText(zh ? '项目' : 'Item')}</span></th><th scope="col">Nomi</th><th scope="col">LibTV</th></tr></thead>
-        <tbody>
-${rowHtml}
-        </tbody>
-      </table></div>
+      <div class="alt-scroll cmp-wrap" tabindex="0">${renderCompareTable({
+        locale,
+        headHtml: `<th scope="col"><span class="visually-hidden">${escapeText(zh ? '项目' : 'Item')}</span></th><th scope="col">Nomi</th><th scope="col">LibTV</th>`,
+        cols: ['', 'Nomi', 'LibTV'],
+        rows: tableRows,
+      })}</div>
+      <img class="alt-shot" loading="lazy" width="2400" height="1008" src="/assets/home-2026-12-07/canvas-${zh ? 'zh' : 'en'}.webp" alt="${escapeAttr(page.shotAlt)}" />
     </section>
     <section aria-labelledby="alt-pick-title" data-board="alt.pick">
       <h2 id="alt-pick-title">${escapeText(page.pickTitle)}</h2>
@@ -251,7 +272,7 @@ ${rowHtml}
       <h2 id="alt-go-title">${escapeText(hasTry ? page.tryTitle : page.downloadTitle)}</h2>
       <div class="alt-actions">${tryButton}${download}</div>
     </section>
-    ${renderSources(locale, page)}
+    ${renderSources(locale, page, runtimeFacts.repositoryUrl)}
   </div>
 </article>`
 
@@ -286,9 +307,8 @@ const altCss = `
 .alt-wrap { display: flex; flex-direction: column; gap: 64px; }
 .alt-head { display: flex; flex-direction: column; gap: 18px; max-width: 52em; }
 .alt-title { font-size: clamp(34px, 4.6vw, 56px); line-height: 1.15; margin: 0; }
-.alt-answer { padding: 20px 24px; border-radius: var(--radius-lg); background: var(--paper); border: 1px solid var(--line-strong); display: flex; flex-direction: column; gap: 8px; }
+.alt-answer { padding: 20px 24px; border-radius: var(--radius-lg); background: var(--paper); border: 1px solid var(--line-strong); }
 .alt-answer p { margin: 0; font-size: 18px; line-height: 1.75; }
-.alt-answer .alt-label { font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.14em; color: var(--ink-3); }
 .alt-page h2 { margin: 0 0 20px; font-size: clamp(26px, 3vw, 36px); line-height: 1.25; }
 .alt-scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius-lg); }
 .alt-scroll table { width: 100%; min-width: 760px; border-collapse: collapse; font-size: 15px; text-align: left; }
@@ -298,6 +318,13 @@ const altCss = `
 .alt-scroll thead th:first-child { width: 18%; }
 .alt-scroll tbody th { width: 18%; font-weight: 500; color: var(--ink-2); }
 .alt-scroll .alt-other { color: var(--ink-2); }
+.alt-scroll td > strong { display: block; color: var(--ink); font-weight: 600; margin-bottom: 4px; }
+.alt-scroll td > span { display: block; color: var(--ink-2); }
+.alt-scroll td > a { display: inline-block; margin-top: 4px; color: var(--ink); }
+.alt-scroll summary { cursor: pointer; font-size: 13px; color: var(--ink-3); }
+.alt-scroll details p { margin: 6px 0 0; font-size: 14px; }
+.alt-shot { display: block; width: 100%; height: auto; margin-top: 24px; border-radius: var(--radius-lg); border: 1px solid var(--line); }
+.alt-sources-box .alt-report { color: var(--ink); }
 .alt-picks { display: flex; flex-wrap: wrap; gap: 20px; }
 .alt-card { flex: 1 1 420px; min-width: 0; padding: 24px; border-radius: var(--radius-lg); border: 1px solid var(--line-strong); display: flex; flex-direction: column; gap: 10px; }
 .alt-card-nomi { background: var(--paper); }

@@ -22,11 +22,8 @@
 // 规则本体住这里（`assembleVerbDeclarations`），阳性对照住 `verbDeclarations.test.ts`（R17）。
 import type { ZodTypeAny } from "zod";
 
-import { z } from "zod";
-
 import type { CapabilityContract, CapabilityEffectClass } from "./capabilityContract";
-import { DIRECT_GENERATION_AUTHORITY_EN } from "./capabilityApprovalPolicy";
-import { capabilitySupportsUndo } from "./registry";
+import { capabilitySupportsUndo, capabilityUndoneByUserOnly } from "./registry";
 import type { JsonSchemaObject } from "./modelVisibleJsonSchema";
 import { toPublishedJsonSchema } from "./modelVisibleJsonSchema";
 
@@ -78,7 +75,7 @@ export type VerbEffectGroup = "canvas-node-creation" | "finished-piece" | "media
  * "This host cannot preview or start paid generation" 这种与付费边界矛盾的句子。
  */
 export interface VerbDescription {
-  /** 一句：改/读什么。同时是系统提示词 `Available tools` 菜单里的那一行。 */
+  /** 一句：改/读什么。 */
   readonly does: string;
   /** 用户说什么时用。 */
   readonly useWhen?: string;
@@ -93,9 +90,6 @@ export interface VerbExample {
   readonly when: string;
   readonly arguments: Readonly<Record<string, unknown>>;
 }
-
-/** 显式的空对象 schema。`{}` 说的是「随便填」，这个说的是「这个工具不收参数」。 */
-export const NO_ARGUMENTS_SCHEMA = z.object({}).strict();
 
 export interface VerbDeclaration {
   /** 内部 profile 的工具名。一别名一工具。 */
@@ -113,8 +107,11 @@ export interface VerbDeclaration {
   readonly outputSchema?: ZodTypeAny;
   /** 至少一个，当工具字段数 ≥10 或语义上有分支时（门岗 `missing-example`）。 */
   readonly examples: readonly VerbExample[];
-  /** 通道③：进系统提示词的 `Guidelines`，跨工具去重。 */
-  readonly promptGuidelines?: readonly string[];
+  /**
+   * 只给对外 MCP：外部宿主读不到我们的身份提示，跨工具的规矩跟着工具说明走，合并时去重。
+   * 应用内助手读不到这一格——只关这一个工具的写进 `describe`，跨工具的写进身份（`agentContext.ts`）。
+   */
+  readonly mcpGuidelines?: readonly string[];
   /** 延迟披露的领域组。缺省 = 常驻。 */
   readonly internalGroup?: LaneDomainToolGroup;
   /**
@@ -148,12 +145,13 @@ export interface VerbDeclaration {
 /** 后果句：`effect × nextAction` 一张表，全仓只此一份。查不到的组合 = 声明不自洽，装配期抛。 */
 const CONSEQUENCE_BY: Readonly<Record<VerbEffect, Partial<Record<VerbNextAction, string>>>> = Object.freeze({
   read: Object.freeze({
-    none: "Nothing changes; it only reads.",
-    user_sees_question_card: "Nothing changes. The turn pauses on a question card in Nomi and this call's result is the user's own answer, so carry on in the same turn once you have it; if he stops the turn instead, you get no answer.",
+    none: "Read-only.",
+    user_sees_question_card: "Nothing changes. The turn pauses on a question card and the result is the user's own answer, so carry on in the same turn; if he stops the turn, you get no answer.",
   }),
   reversible_local: Object.freeze({
-    none: "This local edit grants no new spending permission; use the tool result for any generation status.",
-    user_sees_spend_card: `${DIRECT_GENERATION_AUTHORITY_EN} Request mode always requires confirmation. When the user sees a priced confirmation card, this call waits for him. The result reports approval, dismissal, or a new message that withdraws the quote. Say generation started only when the result says so. This request does not itself prove canvas placement.`,
+    none: "The change lands in the project as a reversible local edit (it applies right away).",
+    // 先不先问是用户的设置，此刻是哪一档由系统提示里「用户当前的设置」照实说（`laneHostRecovery.mts`），这里不替它预告。
+    user_sees_spend_card: "If the user's current setting shows him a priced confirmation card first, this call waits for him and the result reports approval, dismissal, or a new message that withdraws the quote. Say generation started only when the result says so; started does not mean placed on the canvas.",
     user_sees_panel: "A Nomi panel opens for the user; this call stores nothing by itself.",
   }),
   spend: Object.freeze({
@@ -161,8 +159,8 @@ const CONSEQUENCE_BY: Readonly<Record<VerbEffect, Partial<Record<VerbNextAction,
   }),
   irreversible: Object.freeze({
     none: "Cancellation cannot be undone. The external host controls confirmation.",
-    user_sees_confirm_card: "The user always sees a confirmation card first, in every approval mode; once applied it cannot be undone by Nomi.",
-    job_running: "After the user confirms, the job runs and can be followed with the matching status tool; it cannot be undone.",
+    user_sees_confirm_card: "The user always sees a confirmation card first.",
+    job_running: "After the user confirms, the job runs; it cannot be undone.",
   }),
 });
 
@@ -171,18 +169,27 @@ type VerbAuthority = Pick<VerbDeclaration, "effect" | "nextAction" | "contractId
 export function verbConsequence({ effect, nextAction, contractId, aliasBoundInput }: VerbAuthority): string {
   const sentence = CONSEQUENCE_BY[effect][nextAction];
   if (!sentence) throw new Error(`No consequence sentence for effect "${effect}" with nextAction "${nextAction}"; the declaration is inconsistent.`);
-  if (effect === "reversible_local" && nextAction === "none") {
-    const edit = capabilitySupportsUndo(contractId, aliasBoundInput)
-      ? "The change lands in the project as a reversible local edit (it applies right away)."
-      : "This local change cannot be undone in Nomi.";
-    return `${edit} ${sentence}`;
+  // 能不能撤照契约说。撤得回是默认（身份里说一次），这里只说不一样的：删画布上的卡片撤得回
+  // （`canvas.delete` 的还原补偿 + 画布撤销点），就不提；取消任务撤不回，写明。
+  const undoable = capabilitySupportsUndo(contractId, aliasBoundInput);
+  if (effect === "reversible_local" && nextAction === "none" && !undoable) {
+    return capabilityUndoneByUserOnly(contractId)
+      ? "Only the user can undo it (Cmd+Z / Ctrl+Z)."
+      : "Cannot be undone in Nomi.";
+  }
+  if (effect === "irreversible" && nextAction === "user_sees_confirm_card" && !undoable) {
+    return `${sentence} It cannot be undone in Nomi.`;
   }
   return sentence;
 }
 
-/** 改完就落、能撤、不花钱的工具后果都是同一句：不跟着每个工具说，系统提示里点着名说一次（`lanePromptSections.ts`）。 */
+/**
+ * 改完就落、能撤、不花钱是**默认**：身份里说一次（`agentContext.ts`「主动但不越权」），这些工具自己不再说；不是这样的才在说明里写。
+ * 只读的也不说：第一个词就是 Read / Search / Inspect，再补一句「只是读」要在十几个工具里各抄一遍。
+ */
 export function sharesItsConsequence<T extends Partial<VerbAuthority>>(tool: T): tool is T & VerbAuthority {
-  return tool.effect === "reversible_local" && tool.nextAction === "none" && !!tool.contractId && capabilitySupportsUndo(tool.contractId, tool.aliasBoundInput);
+  if (tool.nextAction !== "none" || !tool.contractId) return false;
+  return tool.effect === "read" || (tool.effect === "reversible_local" && capabilitySupportsUndo(tool.contractId, tool.aliasBoundInput));
 }
 
 /** 描述五槽 → 模型读到的那一段（Anthropic 的五步顺序：做什么 → 何时用 → 何时不用 → 参数 → 后果）。 */
@@ -467,7 +474,7 @@ export function proseWithoutQuotedExamples(text: string): string {
 function assertEnglish(declaration: VerbDeclaration, schema: JsonSchemaObject): void {
   const prose: Array<[string, string]> = [
     ...Object.entries(declaration.describe).map(([slot, text]): [string, string] => [`describe.${slot}`, text]),
-    ...(declaration.promptGuidelines ?? []).map((line, index): [string, string] => [`promptGuidelines[${index}]`, line]),
+    ...(declaration.mcpGuidelines ?? []).map((line, index): [string, string] => [`mcpGuidelines[${index}]`, line]),
     ...declaration.examples.map((example, index): [string, string] => [`examples[${index}].when`, example.when]),
   ];
   const fields: Array<{ pointer: string; text: string }> = [];

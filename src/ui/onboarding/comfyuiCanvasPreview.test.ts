@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import { parseModelParameterControls } from '../../config/modelCatalogMeta'
 import { parseControlInput } from '../../../electron/shared/videoCapabilities/paramValue'
-import { buildCanvasPreview, previewValuesToExtras } from './comfyuiCanvasPreview'
+import { buildCanvasPreview } from './comfyuiCanvasPreview'
 import type { WorkflowBinding } from './comfyuiWorkflowBinding'
 
 const param = (paramKey: string, type: 'number' | 'text' | 'boolean', value: string | number | boolean) => ({
@@ -86,47 +86,6 @@ describe('画布节点预览', () => {
       },
     )
     expect(preview.fields[0].options).toBeUndefined()
-  })
-})
-
-describe('预览里填的值 → 试跑 extras', () => {
-  const fields = buildCanvasPreview({
-    promptNodeId: '110', promptInputKey: 'text',
-    firstFrameNodeId: '200', firstFrameInputKey: 'image',
-    params: [param('comfy_width', 'number', 960), param('style', 'text', 'anime'), param('hires', 'boolean', false)],
-  }).fields
-
-  it('媒体槽和提示词不进 extras（它们各有各的传法）', () => {
-    const extras = previewValuesToExtras(fields, {})
-    expect(extras).not.toHaveProperty('prompt')
-    expect(extras).not.toHaveProperty('firstFrame')
-  })
-
-  it('没填的字段落回默认值', () => {
-    expect(previewValuesToExtras(fields, {})).toEqual({ comfy_width: 960, style: 'anime', hires: false })
-  })
-
-  it('数字按数字发；打了非数字退回默认值（NaN 进 JSON 会变 null，ComfyUI 直接 400）', () => {
-    expect(previewValuesToExtras(fields, { comfy_width: '512' }).comfy_width).toBe(512)
-    expect(previewValuesToExtras(fields, { comfy_width: '一千' }).comfy_width).toBe(960)
-  })
-
-  it('布尔按字符串 true 判', () => {
-    expect(previewValuesToExtras(fields, { hires: 'true' }).hires).toBe(true)
-    expect(previewValuesToExtras(fields, { hires: 'false' }).hires).toBe(false)
-  })
-
-  it('下拉按选中项的 wire 类型发（CreateVideo.bit_depth ["auto", 8, 10]）：选 8 发数字，不发 "8"', () => {
-    const selectFields = buildCanvasPreview(
-      { params: [{ nodeId: '1', inputKey: 'bit_depth', paramKey: 'comfy_bit_depth', label: 'bit depth', type: 'text', default: 'auto' }] },
-      {
-        classTypeByNodeId: new Map([['1', 'CreateVideo']]),
-        enumOptions: [{ classType: 'CreateVideo', inputKey: 'bit_depth', options: ['auto', 8, 10] }],
-      },
-    ).fields
-    expect(previewValuesToExtras(selectFields, { comfy_bit_depth: '8' }).comfy_bit_depth).toBe(8)
-    expect(previewValuesToExtras(selectFields, { comfy_bit_depth: 'auto' }).comfy_bit_depth).toBe('auto')
-    expect(previewValuesToExtras(selectFields, {}).comfy_bit_depth).toBe('auto')
   })
 })
 

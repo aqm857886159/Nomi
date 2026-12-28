@@ -1,8 +1,10 @@
 import crypto from 'node:crypto'
 
+import { isTimelineTransitionType } from '../shared/timeline/transitionTypes'
 import { sanitizeCapabilityErrorText } from '../shared/agentCapabilities/capabilityErrorProjection'
 import { buildProductionDeepLink } from './productionDeepLink'
 import { safeProjectRelativePath, type ArtifactProjection } from './artifactProjection'
+import { isCanvasPreviewState } from '../shared/canvas/canvasMediaPreview'
 import type { ProductionArtifact, ProductionRun } from './productionRunTypes'
 
 export type ScriptProvenance = {
@@ -96,12 +98,12 @@ export function storyboardMetadata(value: unknown): Record<string, unknown> | un
   if (camIdx !== undefined) metadata.camIdx = camIdx
   if (raw.continuity !== undefined && (typeof raw.continuity === 'string' || typeof raw.continuity === 'number' || (typeof raw.continuity === 'object' && raw.continuity !== null && !Array.isArray(raw.continuity)))) metadata.continuity = raw.continuity
   const transitionValue = raw.transition
-  const transition = transitionValue === 'cut' || transitionValue === 'dissolve' || transitionValue === 'fade' || transitionValue === 'match_cut' || transitionValue === 'whip_pan'
+  const transition = isTimelineTransitionType(transitionValue)
     ? { type: transitionValue }
     : transitionValue && typeof transitionValue === 'object' && !Array.isArray(transitionValue)
       ? transitionValue as Record<string, unknown>
       : undefined
-  const transitionType = transition && (transition.type === 'cut' || transition.type === 'dissolve' || transition.type === 'fade' || transition.type === 'match_cut' || transition.type === 'whip_pan') ? transition.type : undefined
+  const transitionType = transition && isTimelineTransitionType(transition.type) ? transition.type : undefined
   const durationFrames = transition && typeof transition.durationFrames === 'number' && Number.isInteger(transition.durationFrames) && transition.durationFrames > 0 ? transition.durationFrames : undefined
   if (transitionType) metadata.transition = { type: transitionType, ...(durationFrames ? { durationFrames } : {}) }
   return Object.keys(metadata).length ? metadata : undefined
@@ -203,4 +205,21 @@ export function buildPlanAttachPayload(input: {
     expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
   }
   return { artifactId, jobs, gate }
+}
+
+/** 对账找回来的一份产物（两种供应商接法的公共形状）。 */
+export type ReconciledAsset = { type?: string; url?: string; thumbnailUrl?: string | null; previewState?: string; durationSeconds?: number; lastFrame?: { url: string | null } }
+
+/** 这份产物账上的种类和媒体事实：预览两栏、时长、视频附带的尾帧（不在本地就记「没给」）。 */
+export function reconciledMediaFields(asset: ReconciledAsset, relativePath: string, localPath: (rawUrl: unknown) => string | undefined) {
+  const thumbnailRelativePath = localPath(asset.thumbnailUrl)
+  const kind: ProductionArtifact['kind'] = asset.type === 'video' ? 'video' : asset.type === 'audio' ? 'audio' : 'image'
+  return {
+    kind,
+    projectRelativePath: relativePath,
+    ...(thumbnailRelativePath && thumbnailRelativePath !== relativePath ? { thumbnailRelativePath } : {}),
+    ...(isCanvasPreviewState(asset.previewState) ? { previewState: asset.previewState } : {}),
+    ...(asset.durationSeconds ? { durationSeconds: asset.durationSeconds } : {}),
+    ...(asset.lastFrame ? { lastFrame: { projectRelativePath: localPath(asset.lastFrame.url) ?? null } } : {}),
+  }
 }

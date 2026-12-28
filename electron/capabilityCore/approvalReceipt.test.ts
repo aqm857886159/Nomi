@@ -117,6 +117,30 @@ describe("ApprovalReceiptAuthority", () => {
     expect(() => authority.verifyChallenge(pending.token)).toThrow(ReceiptExpiredError);
   });
 
+  it("挑战过期后重开：同时只有一条有效，重开几次拿到的都是同一条；改了绑定照样拒", () => {
+    const { authority, advance } = makeAuthority();
+    const first = challenge(authority, 5_000);
+    advance(6);
+    const second = challenge(authority, 30_000);
+    expect(second.challenge.challengeId).not.toBe(first.challenge.challengeId);
+    // 过期的那条还排在账的最前面，再要一次不许又造一条。
+    expect(challenge(authority, 30_000).token).toBe(second.token);
+    expect(challenge(authority, 30_000).token).toBe(second.token);
+    expect(() => authority.requestChallenge({ ...second.input, contractHash: "contract-2" })).toThrow(ReceiptScopeError);
+  });
+
+  it("窗口里点的头过期后再点：同一份授权只有一张有效收据，不会每点一次多一张", () => {
+    const { authority, advance } = makeAuthority();
+    const { ttlMs: _ttl, ...input } = challenge(authority, 1_000).input;
+    const click = () => authority.issueDecisionReceipt({ ...input, ttlMs: 5_000 }, { kind: "gesture", webContentsId: 10, frameId: 2, origin: "app://nomi" });
+    const first = click();
+    expect(click().receiptNonce).toBe(first.receiptNonce);
+    advance(6);
+    const second = click();
+    expect(second.receiptNonce).not.toBe(first.receiptNonce);
+    expect(click().receiptNonce).toBe(second.receiptNonce);
+  });
+
   it("mints a receipt via client_elicitation attestation and records correct humanActor", () => {
     const { authority } = makeAuthority();
     const pending = challenge(authority);

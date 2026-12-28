@@ -10,6 +10,7 @@ import type { GenerationCanvasSnapshot } from '../../src/workbench/generationCan
 import { useGenerationCanvasStore } from '../../src/workbench/generationCanvas/store/generationCanvasStore'
 import { createWorkbenchProjectPersistenceService } from '../../src/workbench/project/projectPersistenceService'
 import { persistActiveWorkbenchProjectNow } from '../../src/workbench/project/workbenchProjectSession'
+import { saveTimeline } from '../../src/workbench/timeline/kernel/timelineSavedForm'
 import type { TimelineState } from '../../src/workbench/timeline/timelineTypes'
 import { useWorkbenchStore } from '../../src/workbench/workbenchStore'
 
@@ -183,7 +184,8 @@ describe('v0.25.1 旧项目组合载荷往返（nodes + groups + timeline）', (
       })),
     )
     expect(openedGroups).toEqual(expectedGroups)
-    expect(openedTimeline.tracks.map((track) => ({ id: track.id, label: track.label, clips: track.clips }))).toEqual(
+    // 内存里黑边按画幅分开记，换回文件的写法再比。不给它原文件，内存里丢了哪个字段，这里就少哪个。
+    expect(saveTimeline(openedTimeline, null).tracks.map((track) => ({ id: track.id, label: track.label, clips: track.clips }))).toEqual(
       expectedTimeline.tracks.map((track) => ({ id: track.id, label: track.label, clips: track.clips })),
     )
     expect(openedTimeline.textClips).toEqual(expectedTimeline.textClips)

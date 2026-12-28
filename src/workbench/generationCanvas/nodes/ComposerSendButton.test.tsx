@@ -18,12 +18,12 @@ vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => k
  * 3) 让到第几步只由 InlineParameterBar 经 context 发来，钮自己不量宽。
  */
 const props = { label: '生成', ariaLabel: '生成第 3 镜', onClick: () => undefined }
-const render = (node: React.ReactElement, sendIconOnly?: boolean): string => renderToStaticMarkup(
-  sendIconOnly === undefined ? node : <ComposerBarYieldContext.Provider value={{ sendIconOnly }}>{node}</ComposerBarYieldContext.Provider>,
+const render = (node: React.ReactElement, sendIconOnly?: boolean, sendCostHidden = false): string => renderToStaticMarkup(
+  sendIconOnly === undefined ? node : <ComposerBarYieldContext.Provider value={{ sendIconOnly, sendCostHidden, statusIconOnly: false }}>{node}</ComposerBarYieldContext.Provider>,
 )
 
 describe('ComposerSendButton 让法', () => {
-  it('没有 provider = provider 给「不收」：带字钮、圆钮、忙态都逐字相同，且不带提示触发器', () => {
+  it('没有 provider = provider 给「不收」：带字钮、圆钮、忙态都逐字相同，没话说就没有提示', () => {
     for (const node of [
       <ComposerSendButton key="a" {...props} />,
       <ComposerSendButton key="b" {...props} busy />,
@@ -33,7 +33,7 @@ describe('ComposerSendButton 让法', () => {
       const html = render(node)
       expect(render(node, false)).toBe(html)
       expect(html).toMatch(/<button\b[^>]*data-composer-action="generate"/)
-      expect(html).not.toContain('data-state')
+      expect(html).not.toContain('aria-describedby')
     }
     expect(render(<ComposerSendButton {...props} />)).toContain('>生成<svg')
   })
@@ -53,9 +53,96 @@ describe('ComposerSendButton 让法', () => {
   })
 })
 
+const amount = zhGenerationCommon.composer.sendCost.amount
+const about = (value: string) => amount.about.replace('{{amount}}', value)
+const pricedCredits = about(amount.credits.replace('{{value}}', '12'))
+
+describe('带字钮上的约价（分镜行、参考卡）', () => {
+  const labelCost = { text: pricedCredits + ' + ' + about('¥0.60'), description: '这次约 12 积分。' }
+  const priced = { ...props, labelCost }
+  const buttonText = (html: string): string => html.replace(/<[^>]*>/g, '')
+
+  it('字后面印合计，只留箭头，读屏多听到一句价从哪来', () => {
+    const html = render(<ComposerSendButton {...priced} />)
+    expect(buttonText(html)).toBe(props.label + '· ' + labelCost.text)
+    expect(html.match(/<svg/g)).toHaveLength(1)
+    expect(html).toContain('aria-label="生成第 3 镜"')
+    expect(html).toContain('aria-description="这次约 12 积分。"')
+  })
+
+  it('窄了先让价、再让字；忙着只写「生成中」；没有价和今天逐字一样', () => {
+    expect(buttonText(render(<ComposerSendButton {...priced} />, false, true))).toBe('生成')
+    expect(buttonText(render(<ComposerSendButton {...priced} />, true, true))).toBe('')
+    expect(render(<ComposerSendButton {...priced} busy />)).toBe(render(<ComposerSendButton {...props} busy />))
+    expect(render(<ComposerSendButton {...props} labelCost={undefined} />)).toBe(render(<ComposerSendButton {...props} />))
+  })
+})
+
+describe('带字钮从按下到「生成中」是同一颗钮', () => {
+  const labelCost = { text: pricedCredits, description: '这次约 12 积分。' }
+  const mount = async (first: React.ReactElement) => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    const host = document.body.appendChild(document.createElement('div'))
+    const root = createRoot(host)
+    const button = (): HTMLButtonElement => host.querySelector<HTMLButtonElement>('button[data-composer-action="generate"]')!
+    await act(() => root.render(first))
+    return {
+      button,
+      rerender: (node: React.ReactElement) => act(() => root.render(node)),
+      done: async () => { await act(() => root.unmount()); host.remove(); vi.unstubAllGlobals() },
+    }
+  }
+  /** 浏览器只在按下和松开落在同一个元素上时才发 click；钮被拆掉重建，这一下就没了。 */
+  const press = (element: HTMLElement) => act(() => { element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 })); element.focus() })
+  const release = (pressed: HTMLElement, current: HTMLElement) => act(() => {
+    current.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, button: 0 }))
+    if (pressed === current && pressed.isConnected) current.click()
+  })
+
+  it('手按着的时候价格到了：松开只发一次，前后同一个元素；变「生成中」后焦点还在', async () => {
+    const onClick = vi.fn()
+    const view = await mount(<ComposerSendButton {...props} onClick={onClick} />)
+    try {
+      const pressed = view.button()
+      await press(pressed)
+      await view.rerender(<ComposerSendButton {...props} onClick={onClick} labelCost={labelCost} />)
+      expect(view.button().textContent).toBe(props.label + '· ' + labelCost.text)
+      await release(pressed, view.button())
+      expect(onClick).toHaveBeenCalledTimes(1)
+      expect(view.button()).toBe(pressed)
+      await view.rerender(<ComposerSendButton {...props} onClick={onClick} labelCost={labelCost} busy />)
+      expect(view.button()).toBe(pressed)
+      expect(document.activeElement).toBe(pressed)
+      // 真浏览器把焦点从 `disabled` 的钮上拿走（jsdom 不会，所以直接看属性）；不禁用，就得自己挡住第二下。
+      expect(pressed.disabled).toBe(false)
+      expect(pressed.getAttribute('aria-disabled')).toBe('true')
+      await act(() => pressed.click())
+      expect(onClick).toHaveBeenCalledTimes(1)
+    } finally { await view.done() }
+  })
+
+  it('说明、让位、缺提示词来来去去，也还是那一颗；没话说时一个提示都不弹', async () => {
+    const view = await mount(<ComposerSendButton {...props} />)
+    try {
+      const first = view.button()
+      await act(() => first.focus())
+      expect(document.querySelector('[role="tooltip"]')).toBeNull()
+      for (const change of [{ title: '缺提示词', disabled: true }, { labelCost }, { busy: true }, {}]) {
+        await view.rerender(<ComposerSendButton {...props} {...change} />)
+        expect(view.button()).toBe(first)
+        expect(document.querySelector('[role="tooltip"]')).toBeNull()
+      }
+      await act(() => first.blur())
+      await view.rerender(<ComposerSendButton {...props} labelCost={labelCost} />)
+      await act(() => first.focus())
+      expect(document.querySelector('[role="tooltip"]')?.textContent).toBe('这次约 12 积分。')
+    } finally { await view.done() }
+  })
+})
+
 describe('ComposerSendButton 约价（板 ModelSurfaces：cost.send-pill / cost.hover）', () => {
   const round = { ariaLabel: '生成这一格', onClick: () => undefined }
-  const priced = { credits: '≈19.5', description: '这次约 19.5 积分（$1.95）。' }
+  const priced = { credits: '约 19.5 积分', description: '这次约 19.5 积分（$1.95）。' }
   const unitOptions = [
     { unit: 'credits' as const, label: '积分', formatted: '19.5' },
     { unit: 'cny' as const, label: '人民币', formatted: '¥13.09' },
@@ -95,7 +182,7 @@ describe('ComposerSendButton 约价（板 ModelSurfaces：cost.send-pill / cost.
       expect(host.querySelectorAll(selector)).toHaveLength(1)
       await rerender(<ComposerSendButton {...round} cost={priced} />)
       expect(parent?.hasAttribute('data-send-cost-group')).toBe(false)
-      expect(buttonElBefore?.textContent).toBe('≈19.5')
+      expect(buttonElBefore?.textContent).toBe('约 19.5 积分')
       await act(() => buttonElBefore?.focus())
       expect(parent?.hasAttribute('aria-describedby')).toBe(true)
       checkIdentity()
@@ -116,17 +203,16 @@ describe('ComposerSendButton 约价（板 ModelSurfaces：cost.send-pill / cost.
     }
   })
 
-  it('有价：一颗钮里只有硬币图标、积分数、↑；悬停那一句进读屏描述，不再挂原生 title', () => {
+  it('有价：一颗钮里只有「约 19.5 积分」和 ↑，不画硬币；悬停那一句进读屏描述，不再挂原生 title', () => {
     const html = render(<ComposerSendButton {...round} title="生成" cost={priced} />)
     expect(html.match(/<button/g)).toHaveLength(1)
-    // 键面上的字只有积分数——多塞任何一段文字（另起一行、加个说明）都在这里红。
-    expect(visibleText(html)).toBe('≈19.5')
-    // 图标恰好两枚：先硬币、后 ↑。换成别的图标或多加一枚都红。
+    // 键面上的字只有这一句价——多塞任何一段文字（另起一行、加个说明）都在这里红。
+    expect(visibleText(html)).toBe('约 19.5 积分')
+    // 图标只有一枚 ↑：硬币回来、或多加一枚都红。
     const icons = svgClasses(html)
-    expect(icons).toHaveLength(2)
-    expect(icons[0]).toMatch(/\btabler-icon-coin\b/)
-    expect(icons[1]).toMatch(/\btabler-icon-arrow-up\b/)
-    expect(html).toMatch(/data-send-cost="credits"[^>]*><svg[^>]*tabler-icon-coin[^>]*>.*<\/svg>≈19\.5<\/span>/)
+    expect(icons).toHaveLength(1)
+    expect(icons[0]).toMatch(/\btabler-icon-arrow-up\b/)
+    expect(html).toMatch(/data-send-cost="credits"[^>]*>约 19\.5 积分<\/span>/)
     expect(html).toContain('aria-description="这次约 19.5 积分（$1.95）。"')
     expect(html).not.toContain('title="生成"')
     // 最挤态也不折行：数字那一段不换行、胶囊不缩。
@@ -138,8 +224,7 @@ describe('ComposerSendButton 约价（板 ModelSurfaces：cost.send-pill / cost.
     const html = render(<ComposerSendButton {...round} title="缺首帧时的提示" disabled cost={priced} />)
     expect(html).toMatch(/<button[^>]*disabled=""/)
     expect(html).not.toContain('aria-busy="true"')
-    expect(visibleText(html)).toBe('≈19.5')
-    expect(svgClasses(html)[0]).toMatch(/\btabler-icon-coin\b/)
+    expect(visibleText(html)).toBe('约 19.5 积分')
   })
 
   it('估不出：钮上只剩 ↑，不印数、不印 0、不印横杠；悬停那一句仍在', () => {
@@ -162,16 +247,16 @@ describe('ComposerSendButton 约价（板 ModelSurfaces：cost.send-pill / cost.
     }
   })
 
-  it('带单位切换：左侧为独立真触发器按钮（积分含硬币、人民币/美元不含硬币、带 data-[state=open]:bg-nomi-ink-20 且不覆盖全局焦点环），右侧为独立 ↑ 发送钮', () => {
+  it('带单位切换：左侧为独立真触发器按钮（带 data-[state=open]:bg-nomi-ink-20 且不覆盖全局焦点环），右侧为独立 ↑ 发送钮', () => {
     const creditsHtml = render(
       <ComposerSendButton
         {...round}
         cost={{
-          credits: '≈19.5',
+          credits: '约 19.5 积分',
           unit: 'credits',
           unitOptions,
           unitMenuHeading: '预计',
-          unitSwitchAriaLabel: '当前约价 ≈19.5 积分，点击切换显示单位',
+          unitSwitchAriaLabel: '这次约 19.5 积分，点击切换显示单位',
           onUnitChange: () => undefined,
           description: priced.description,
         }}
@@ -183,15 +268,15 @@ describe('ComposerSendButton 约价（板 ModelSurfaces：cost.send-pill / cost.
     expect(creditsHtml).toContain('aria-haspopup="menu"')
     expect(creditsHtml).toContain('data-[state=open]:bg-nomi-ink-20')
     expect(creditsHtml).not.toContain('focus:outline-none')
-    expect(visibleText(creditsHtml)).toBe('≈19.5')
-    expect(svgClasses(creditsHtml)[0]).toMatch(/\btabler-icon-coin\b/)
-    expect(svgClasses(creditsHtml)[1]).toMatch(/\btabler-icon-arrow-up\b/)
+    expect(visibleText(creditsHtml)).toBe('约 19.5 积分')
+    expect(svgClasses(creditsHtml)).toHaveLength(1)
+    expect(svgClasses(creditsHtml)[0]).toMatch(/\btabler-icon-arrow-up\b/)
 
     const cnyHtml = render(
       <ComposerSendButton
         {...round}
         cost={{
-          credits: '≈¥13.09',
+          credits: '约 ¥13.09',
           unit: 'cny',
           unitOptions,
           unitMenuHeading: '预计',
@@ -201,7 +286,7 @@ describe('ComposerSendButton 约价（板 ModelSurfaces：cost.send-pill / cost.
       />,
     )
     expect(cnyHtml).toContain('data-send-cost-unit="cny"')
-    expect(visibleText(cnyHtml)).toBe('≈¥13.09')
+    expect(visibleText(cnyHtml)).toBe('约 ¥13.09')
     expect(svgClasses(cnyHtml)).toHaveLength(1)
     expect(svgClasses(cnyHtml)[0]).toMatch(/\btabler-icon-arrow-up\b/)
   })
@@ -264,25 +349,25 @@ describe('ComposerSendButton 约价（板 ModelSurfaces：cost.send-pill / cost.
 const SUMMARY = [50.8 + 40.3 + 36.5, 50.8 + 40.3, 50.8]
 const barWidth = (step: ComposerYieldStep): number => 100 + (step.modeIconOnly ? 0 : 76.5) + SUMMARY[step.summaryIndex] + (step.sendIconOnly ? 0 : 31.9)
 const pick = (slack: number, { send = true, mode = true }: { send?: boolean; mode?: boolean } = {}): ComposerYieldStep => composerYieldPick({
-  sendCollapsible: send, modeCollapsible: mode, statusCollapsible: false, summaryCandidates: 3,
+  sendCollapsible: send, costCollapsible: false, modeCollapsible: mode, statusCollapsible: false, summaryCandidates: 3,
   lines: (step) => [barWidth(step)],
   // 主人每一行留半像素余量（COMPOSER_FIT_MARGIN）：这里把它加回去，slack 就是「全收之后真剩多宽」。
-  available: barWidth({ sendIconOnly: send, modeIconOnly: mode, summaryIndex: 2, statusIconOnly: false, wrapped: false }) + slack + COMPOSER_FIT_MARGIN,
+  available: barWidth({ sendIconOnly: send, sendCostHidden: false, modeIconOnly: mode, summaryIndex: 2, statusIconOnly: false, wrapped: false }) + slack + COMPOSER_FIT_MARGIN,
 })
 
 describe('composerYieldPick 重要性清单（模型名 > 钮上的字 > 方式名 > 摘要从后往前的值 > 状态小标）', () => {
   it('英文带价默认宽：方式名差 3px 放不下就跳过，摘要「720p · 5s」放得回就放回', () => {
-    expect(pick(73.5, { send: false })).toEqual({ sendIconOnly: false, modeIconOnly: true, summaryIndex: 1, statusIconOnly: false, wrapped: false })
+    expect(pick(73.5, { send: false })).toEqual({ sendIconOnly: false, sendCostHidden: false, modeIconOnly: true, summaryIndex: 1, statusIconOnly: false, wrapped: false })
   })
 
   it('中文带价默认宽：方式名放下后剩 21.5px，放不下一个整值就留白，不拿方式名去换「720p」', () => {
     const zhMode = 51.9
     const step = composerYieldPick({
-      sendCollapsible: false, modeCollapsible: true, statusCollapsible: false, summaryCandidates: 3,
+      sendCollapsible: false, costCollapsible: false, modeCollapsible: true, statusCollapsible: false, summaryCandidates: 3,
       lines: (s) => [(s.modeIconOnly ? 0 : zhMode) + SUMMARY[s.summaryIndex]!],
       available: SUMMARY[2]! + zhMode + 21.5,
     })
-    expect(step).toEqual({ sendIconOnly: false, modeIconOnly: false, summaryIndex: 2, statusIconOnly: false, wrapped: false })
+    expect(step).toEqual({ sendIconOnly: false, sendCostHidden: false, modeIconOnly: false, summaryIndex: 2, statusIconOnly: false, wrapped: false })
   })
 
   it('要紧的先放：两件各自放得下、合起来放不下时，留更要紧的那件', () => {
@@ -305,7 +390,7 @@ describe('composerYieldPick 重要性清单（模型名 > 钮上的字 > 方式�
       step.summaryIndex > 0 ? SUMMARY[step.summaryIndex - 1] - SUMMARY[step.summaryIndex] : Infinity,
       step.sendIconOnly ? 31.9 : Infinity,
     ]
-    const minimal = barWidth({ sendIconOnly: true, modeIconOnly: true, summaryIndex: 2, statusIconOnly: false, wrapped: false })
+    const minimal = barWidth({ sendIconOnly: true, sendCostHidden: false, modeIconOnly: true, summaryIndex: 2, statusIconOnly: false, wrapped: false })
     for (let slack = 0; slack <= 200; slack += 0.5) {
       const step = pick(slack)
       const left = minimal + slack - barWidth(step)
@@ -318,7 +403,7 @@ describe('composerYieldPick 重要性清单（模型名 > 钮上的字 > 方式�
     expect(pick(1000)).toEqual(COMPOSER_YIELD_NONE)
     // 身份 100 + 方式名 76.5；后半组 = 摘要 + 钮上的字；整条 150：一行全收 100 + 50.8 = 150.8 放不下。
     const cramped = composerYieldPick({
-      sendCollapsible: true, modeCollapsible: true, statusCollapsible: false, summaryCandidates: 3,
+      sendCollapsible: true, costCollapsible: false, modeCollapsible: true, statusCollapsible: false, summaryCandidates: 3,
       lines: (s) => {
         const identity = 100 + (s.modeIconOnly ? 0 : 76.5)
         const tail = SUMMARY[s.summaryIndex]! + (s.sendIconOnly ? 0 : 31.9)
@@ -326,7 +411,7 @@ describe('composerYieldPick 重要性清单（模型名 > 钮上的字 > 方式�
       },
       available: 150,
     })
-    expect(cramped).toEqual({ sendIconOnly: false, modeIconOnly: true, summaryIndex: 1, statusIconOnly: false, wrapped: true })
+    expect(cramped).toEqual({ sendIconOnly: false, sendCostHidden: false, modeIconOnly: true, summaryIndex: 1, statusIconOnly: false, wrapped: true })
   })
 
   it('方式格有图标就收（撞图标也收），没图标保留文字', () => {
@@ -343,7 +428,7 @@ describe('composerYieldPick 重要性清单（模型名 > 钮上的字 > 方式�
 
   it('状态小标最后放回：它是状态不是选择，模型名之外别的都放得下它才放', () => {
     const step = composerYieldPick({
-      sendCollapsible: false, modeCollapsible: true, statusCollapsible: true, summaryCandidates: 1,
+      sendCollapsible: false, costCollapsible: false, modeCollapsible: true, statusCollapsible: true, summaryCandidates: 1,
       lines: (s) => [100 + (s.modeIconOnly ? 0 : 76.5) + (s.statusIconOnly ? 12 : 60)],
       available: 190,
     })
@@ -352,8 +437,8 @@ describe('composerYieldPick 重要性清单（模型名 > 钮上的字 > 方式�
 
   it('没有可收的钮 / 方式格时那一件不进清单，永远照原样画', () => {
     const lines = (s: ComposerYieldStep): number[] => s.wrapped ? [300, s.summaryIndex === 0 ? 260 : 60] : [400]
-    const step = composerYieldPick({ sendCollapsible: false, modeCollapsible: false, statusCollapsible: false, summaryCandidates: 2, lines, available: 200 })
-    expect(step).toEqual({ sendIconOnly: false, modeIconOnly: false, summaryIndex: 1, statusIconOnly: false, wrapped: true })
-    expect(composerYieldPick({ sendCollapsible: false, modeCollapsible: false, statusCollapsible: false, summaryCandidates: 1, lines: () => [10], available: 200 })).toEqual(COMPOSER_YIELD_NONE)
+    const step = composerYieldPick({ sendCollapsible: false, costCollapsible: false, modeCollapsible: false, statusCollapsible: false, summaryCandidates: 2, lines, available: 200 })
+    expect(step).toEqual({ sendIconOnly: false, sendCostHidden: false, modeIconOnly: false, summaryIndex: 1, statusIconOnly: false, wrapped: true })
+    expect(composerYieldPick({ sendCollapsible: false, costCollapsible: false, modeCollapsible: false, statusCollapsible: false, summaryCandidates: 1, lines: () => [10], available: 200 })).toEqual(COMPOSER_YIELD_NONE)
   })
 })

@@ -18,13 +18,15 @@ const MOSTLY = 0.9;
 /** 几次检查打出来的日志一模一样：每查一次把时间再往后挪这么多秒，读的时候就分得开。日志只印 6 位有效数字，不能挪太远。 */
 const NEXT_CHECK = 100;
 /**
- * 整张真的什么都没有才算。看两遍，两遍都空才算空：缩到 320 宽，一个小亮点都没有（月亮、小字、线稿都算有东西）；
+ * 整张真的什么都没有才算。看两遍，两遍都空才算空：先看细节，宽度至少保留一半（小图仍按 320 宽看）。
+ * 720p 直接缩到 320 宽，4 × 4 中一个亮点会从 180 平均到 26，和黑底上的噪点分不开。
  * 再缩到 96 宽，噪点抹平以后整体也是黑的。白的反过来看。
  * 这些数是在样本上定的，怎么来的、还判错哪几段见设计卡 docs/plan/2026-12-22-agent-sees-film.md「判定线」。
  */
 const empty = (tolerance: number) => `blackdetect=d=0:pic_th=0.9999:pix_th=${tolerance}`;
 const FLIP = "negate=components=y", LATER = `setpts=PTS+${NEXT_CHECK}/TB`;
-const EMPTY_CHECKS = ["scale=320:-2:flags=area", empty(0.08), FLIP, LATER, empty(0.08), "scale=96:-2:flags=area", LATER, empty(0.04), FLIP, LATER, empty(0.03)].join(",");
+const DETAIL = "scale='max(320,ceil(iw/2))':-2:flags=area";
+const EMPTY_CHECKS = [DETAIL, empty(0.08), FLIP, LATER, empty(0.08), "scale=96:-2:flags=area", LATER, empty(0.04), FLIP, LATER, empty(0.03)].join(",");
 /** 图片里透明的地方露出下面的画面，不算黑也不算白：先涂成彩色再查。不然透明底的黑标、白标会报成整张黑、整张白。 */
 const CLEAR_IS_COLORED = "format=rgba,negate=components=a,colorchannelmixer=ra=0.5:ga=-0.5,";
 /** 半毫秒：正好落在边界上的那一张，算在后面一截。 */

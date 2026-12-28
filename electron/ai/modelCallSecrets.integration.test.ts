@@ -13,6 +13,7 @@ vi.mock("../logging/logger", async (original) => ({
 
 import type { Model, Vendor } from "../catalog/types";
 import { executeTextTask } from "../textTaskRunner";
+import { oneAdmission } from "../tasks/approvedRunTestUtils";
 import { describeAgentError } from "./agentError";
 import { startTextUpstream, reply, type UpstreamProtocol, type UpstreamReply, type UpstreamRequest } from "../../tests/fixtures/textTasks/textUpstream";
 import { parseVendorErrorFromMessage } from "../shared/generationFailureWire";
@@ -42,8 +43,8 @@ async function failWith(protocol: UpstreamProtocol, answer: (request: UpstreamRe
     const vendor = { key: `relay-${protocol}`, baseUrlHint: protocol === "anthropic" ? server.origin : server.baseURL, providerKind: protocol,
       authType: "bearer", meta: { extraHeaders: { "X-Relay-Token": RELAY } } } as unknown as Vendor;
     const model = { modelKey: "fixture-model", vendorKey: vendor.key, kind: "text" } as unknown as Model;
-    const error = await executeTextTask({ vendor, model, apiKey: KEY, kind: "chat",
-      request: { kind: "chat", prompt: "fixture", extras: { maxRetries: 0 } }, taskId: "fixture" }).then(() => null, (caught: unknown) => caught);
+    const error = await executeTextTask({ admission: oneAdmission(), vendor, model, apiKey: KEY, kind: "chat",
+      request: { kind: "chat", prompt: "fixture", extras: {} }, taskId: "fixture" }).then(() => null, (caught: unknown) => caught);
     expect(error, "应当失败").toBeInstanceOf(Error);
     expect(String(server.requests[0]?.headers["x-relay-token"] ?? ""), "上游真的收到了次级凭据").toContain("relay+");
     const wire = describeAgentError(error);
@@ -97,7 +98,7 @@ describe("开发诊断出口不记正文（F2-A / F2-B 四种夹具）", () => {
     try {
       const vendor = { key: "relay-diag", baseUrlHint: server.origin, providerKind: "anthropic", authType: "bearer", meta: { extraHeaders: { [header]: secret } } } as unknown as Vendor;
       const model = { modelKey: "fixture-model", vendorKey: vendor.key, kind: "text" } as unknown as Model;
-      await executeTextTask({ vendor, model, apiKey: KEY, kind: "chat", request: { kind: "chat", prompt: "fixture", extras: { maxRetries: 0 } }, taskId: "fixture" }).catch(() => undefined);
+      await executeTextTask({ admission: oneAdmission(), vendor, model, apiKey: KEY, kind: "chat", request: { kind: "chat", prompt: "fixture", extras: {} }, taskId: "fixture" }).catch(() => undefined);
       expect(String(server.requests[0]?.headers[header.toLowerCase()] ?? "")).toBe(secret);
       const diagnostics = [...logs.dev, ...logs.calls].join(" | ");
       for (const form of [secret, echo(secret), KEY]) expect(diagnostics, `开发诊断里出现了「${form}」`).not.toContain(form);

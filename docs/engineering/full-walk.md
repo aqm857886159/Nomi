@@ -18,7 +18,7 @@ Phase 0 另登记三条跨任务的体验规格（不改变现有九条运行时
 
 ## 怎么跑
 
-发版前另运行 `pnpm run release:real-media-checklist`（[命令与参数](commands.md)），按[真素材演练发版门](../release-process.md#真素材演练发版门)分机核验。[夜跑排除登记](../../tests/ux/nightly-ci-exclusions.json)中交给 `release-checklist` 的走查由发版负责人核验。夜跑绿灯和本页免费剧本都不能代替这些证据。
+发版前另运行 `pnpm run release:real-media-checklist`（[命令与参数](commands.md)），按[真素材演练发版门](../release-process.md#真素材演练发版门)分机核验。夜跑只跑[夜跑表](../../tests/ux/nightly-walks.json)里的走查，清单里要真素材或发版机的走查由发版负责人核验。夜跑绿灯和本页免费剧本都不能代替这些证据。
 
 ```bash
 pnpm run build                                   # 走查跑的是 dist 与 dist-electron

@@ -20,8 +20,12 @@ export type MediaProbeMetadata = {
   height?: number;
   fps?: number;
   videoCodec?: string;
-  /** ffprobe `pix_fmt`（如 rgba / yuv420p10le）；预览派生靠它判断源有没有 alpha。 */
+  /** ffprobe `pix_fmt`（如 rgba / yuv420p10le）；预览派生和导出色彩归一靠它判断。 */
   pixelFormat?: string;
+  colorRange?: string;
+  colorSpace?: string;
+  colorPrimaries?: string;
+  colorTransfer?: string;
   audioCodec?: string;
   hasAudio: boolean;
   sampleRate?: number;
@@ -84,6 +88,8 @@ export type RunProbeProcess = (
 type ProcessTreeChild = {
   pid?: number;
   killed: boolean;
+  exitCode?: number | null;
+  signalCode?: NodeJS.Signals | null;
   kill(signal?: NodeJS.Signals): boolean;
 };
 
@@ -124,6 +130,21 @@ async function runWindowsTaskkill(pid: number): Promise<void> {
   });
 }
 
+// /T /F 第一次就强制结束整棵树。250 ms 后再来一次会和前一次争同一个 PID，
+// 还可能把已退出误报成清理失败。按子进程对象共用结果，不用可能被复用的 PID 做键。
+const windowsTerminations = new WeakMap<ProcessTreeChild, Promise<void>>();
+
+async function terminateOnWindows(child: ProcessTreeChild, pid: number, deps: ProcessTreeDeps): Promise<void> {
+  try {
+    await (deps.runTaskkill ?? runWindowsTaskkill)(pid);
+  } catch {
+    // 写满输出管道的小程序可能已自然退出。只认这个子进程自己的退出事实，
+    // 不把 taskkill 的非零结果本身当成功；收尾仍须等 close，且有原来的硬截止。
+    if (child.exitCode != null || child.signalCode != null) return;
+    if (!child.killed && !child.kill("SIGKILL")) throw new BoundedProcessError("process_cleanup_failed");
+  }
+}
+
 export async function terminateProcessTree(
   child: ProcessTreeChild,
   force: boolean,
@@ -136,14 +157,11 @@ export async function terminateProcessTree(
   }
   const platform = deps.platform ?? process.platform;
   if (platform === "win32") {
-    try {
-      await (deps.runTaskkill ?? runWindowsTaskkill)(pid);
-      return;
-    } catch {
-      const killed = child.killed || child.kill("SIGKILL");
-      if (!killed) throw new BoundedProcessError("process_cleanup_failed");
-      return;
-    }
+    const pending = windowsTerminations.get(child);
+    if (pending) return pending;
+    const termination = terminateOnWindows(child, pid, deps);
+    windowsTerminations.set(child, termination);
+    return termination;
   }
   try {
     (deps.killGroup ?? process.kill)(-pid, force ? "SIGKILL" : "SIGTERM");
@@ -378,6 +396,10 @@ type FfprobeStream = Record<string, unknown> & {
   codec_type?: unknown;
   codec_name?: unknown;
   pix_fmt?: unknown;
+  color_range?: unknown;
+  color_space?: unknown;
+  color_primaries?: unknown;
+  color_transfer?: unknown;
   width?: unknown;
   height?: unknown;
   avg_frame_rate?: unknown;
@@ -413,6 +435,13 @@ function finitePositiveInteger(value: unknown): number | undefined {
 
 function stringValue(value: unknown): string | undefined {
   return typeof value === "string" && value.trim().length > 0 ? value.trim() : undefined;
+}
+
+const UNKNOWN_COLOR_TAGS = new Set(["unknown", "unspecified", "reserved"]);
+
+function knownColorTag(value: unknown): string | undefined {
+  const tag = stringValue(value)?.toLowerCase();
+  return tag && !UNKNOWN_COLOR_TAGS.has(tag) ? tag : undefined;
 }
 
 function parseRational(value: unknown): number | undefined {
@@ -489,6 +518,10 @@ export function parseFfprobeJson(json: string): MediaProbeMetadata {
   const fps = parseRational(videoStream?.avg_frame_rate) ?? parseRational(videoStream?.r_frame_rate);
   const videoCodec = stringValue(videoStream?.codec_name);
   const pixelFormat = stringValue(videoStream?.pix_fmt);
+  const colorRange = knownColorTag(videoStream?.color_range);
+  const colorSpace = knownColorTag(videoStream?.color_space);
+  const colorPrimaries = knownColorTag(videoStream?.color_primaries);
+  const colorTransfer = knownColorTag(videoStream?.color_transfer);
   const audioCodec = stringValue(audioStream?.codec_name);
   const sampleRate = finitePositiveInteger(audioStream?.sample_rate);
   const channels = finitePositiveInteger(audioStream?.channels);
@@ -510,6 +543,10 @@ export function parseFfprobeJson(json: string): MediaProbeMetadata {
   if (fps !== undefined && kind !== "image") metadata.fps = fps;
   if (videoCodec !== undefined) metadata.videoCodec = videoCodec;
   if (pixelFormat !== undefined) metadata.pixelFormat = pixelFormat;
+  if (colorRange !== undefined) metadata.colorRange = colorRange;
+  if (colorSpace !== undefined) metadata.colorSpace = colorSpace;
+  if (colorPrimaries !== undefined) metadata.colorPrimaries = colorPrimaries;
+  if (colorTransfer !== undefined) metadata.colorTransfer = colorTransfer;
   if (audioCodec !== undefined) metadata.audioCodec = audioCodec;
   if (sampleRate !== undefined) metadata.sampleRate = sampleRate;
   if (channels !== undefined) metadata.channels = channels;

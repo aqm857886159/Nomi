@@ -10,12 +10,13 @@ import os from "node:os";
 import path from "node:path";
 
 import { MCP_TOOL_RESOLVER } from "./mcpToolCatalog";
-import { validateToolArguments } from "./mcpProtocol";
+import { validateToolArguments } from "./mcpInputValidationDetails";
+import { createInMemoryGenerationOperationStore } from "./mcpGenerationOperationMemoryStore";
 import { dispatch } from "./dispatcher";
 import { runTask } from "../runtime";
 import { createLiveGenerationRuntime, type LiveGenerationRuntime } from "./liveGenerationRuntime";
 import { ensureBuiltinModelSeeds } from "../catalog/catalogStore";
-import { createGenerationPlanningHandler, createInMemoryGenerationOperationStore } from "./mcpGenerationTools";
+import { createGenerationPlanningHandler } from "./mcpGenerationTools";
 import { PROJECT_LEASE_ALGORITHM, PROJECT_LEASE_AUDIENCE, PROJECT_LEASE_VERSION, type ProjectLeaseV2 } from "./projectLease";
 
 export const FAKE_KEY = "sk-fake-local-key";
@@ -47,7 +48,6 @@ export async function callTool(name: string, args: Record<string, unknown>): Pro
 }
 
 
-// 这个文件会跟着主进程一起编译进 dist-electron（只排除 *.test.ts），所以不 import vitest：
 // 资料目录自己换、自己还原，测试在 afterEach 里调 `restoreSettingsDir()`。
 let settingsDirBefore: { value: string | undefined } | null = null;
 function pointSettingsDirAt(dir: string): void {

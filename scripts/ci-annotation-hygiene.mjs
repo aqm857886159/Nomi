@@ -55,10 +55,7 @@ function delegatedOwner(annotation) {
   ) {
     return 'lint:ci warning budget'
   }
-  // 文档/生成物门在 PR 上是 advisory：失败变成一条带 docs-autosync 标题的 warning 注解，
-  // 补齐由 .github/workflows/docs-autosync.yml 在 main 上做（见 scripts/run-gates-contracts.mjs）。
-  // 它**有主体、且主体真的会跑**，所以是「委派」而不是「豁免」——因此不进需要写过期日期的
-  // allowlist：allowlist 是给临时状况用的，给一条永久且有 owner 的机制配过期日只会到期再红一次。
+  // 保留旧 CI 收据的历史委派，现有工作流不再生成这个标题。
   if (annotation.level === 'warning' && annotation.title === 'docs-autosync') {
     return 'docs-autosync workflow on main'
   }
@@ -73,7 +70,7 @@ function delegatedOwner(annotation) {
   // 于是 Quality Gate 汇总的第一行 `test ci-hygiene.outcome = success` 把它重新变回阻断门
   // （2026-09-22 main ffffadc7d 实测：1 unexpected → 汇总红 → 收据出不来）。
   // 这一格有主体、且主体是登记在案的 TODO（T-QA-23：三条布局 bug 修完 + used 连跑 5 次全绿后升阻断），
-  // 所以是「委派」而不是「豁免」，同 docs-autosync 那条的理由——不进要写过期日的 allowlist。
+  // 这类有负责人的注解不进临时 allowlist。
   // 只认非阻断名单里的格子：阻断档 Core Flow Smoke (empty) 不在 ADVISORY 名单里，它的注解照旧是 unexpected。
   if (annotation.level === 'failure' && ADVISORY_CORE_SMOKE_JOB_NAMES.has(annotation.jobName)) {
     return ADVISORY_CORE_SMOKE_OWNER

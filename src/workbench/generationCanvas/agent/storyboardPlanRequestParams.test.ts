@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { storyboardPlanToCreateNodesArgs, type StoryboardPlan } from './storyboardPlan'
 import { buildAgentModelEntries } from './availableModels'
 import type { ModelOption } from '../../../config/models'
-import { buildModelEntryIndex, buildPlannedNodeMeta } from './plannedNodeMeta'
+import { previewStoryboardPatchShots } from './storyboardPatchShots'
+import { shotKindPatch, updateShotAt } from './storyboardPlanEdits'
+import { buildModelEntryIndex, buildPlannedNodeMeta } from '../../../../electron/shared/canvas/plannedNodeMeta'
 
 /**
  * 端到端（纯函数链）：整片默认 → 落画布参数 → **runner 真正读的那份 node.meta**。
@@ -40,6 +42,18 @@ describe('整片默认 → runner 读的那份 meta', () => {
     expect(requestMeta(planOf('gpt-image-2', 'kie'))?.aspect_ratio).toBe('9:16')
   })
 
+  it.each([
+    ['手动', (plan: StoryboardPlan) => updateShotAt(plan, 0, shotKindPatch(plan.shots[0], 'image'))],
+    ['助手', (plan: StoryboardPlan) => previewStoryboardPatchShots(plan, { operation: 'patch_shots', select: { kind: 'all' }, patch: { shotKind: 'image' } }).nextPlan],
+  ])('%s把视频镜头换成图片：清晰度、时长清掉，画幅还是片子的', (_way, toImage) => {
+    const video = planOf('seedance-2-0', 'apimart')
+    Object.assign(video.shots[0], { shotKind: 'video', durationSec: 5, params: { resolution: '720p' } })
+    const image = toImage(video)
+    expect(image.shots[0]).toMatchObject({ shotKind: 'image', params: undefined })
+    const node = storyboardPlanToCreateNodesArgs(image, { defaultImageModelKey: 'gpt-image-2', defaultImageModelVendor: 'kie' }).nodes[0]
+    expect(buildPlannedNodeMeta(node, entries)).toMatchObject({ modelKey: 'gpt-image-2', aspect_ratio: '9:16' })
+  })
+
   it('行覆盖同样贯通到底', () => {
     const plan = planOf('gpt-image-2', 'kie')
     plan.shots[0].params = { aspect_ratio: '1:1' }
@@ -52,10 +66,9 @@ describe('整片默认 → runner 读的那份 meta', () => {
     expect(requestMeta(plan)?.aspect_ratio).toBe('auto')
   })
 
-  it('档案没有画幅控件的模型（Agnes 只声明像素 size）：这个键被诚实丢掉，不硬塞', () => {
+  it('只有像素尺寸可选的模型（Agnes 的 size 是 1024x1024 这种写法）：整片竖屏落到它的竖图，不多带一个它不认的键', () => {
     const meta = requestMeta(planOf('agnes-image-2.0-flash', 'agnes'))
     expect(meta?.aspect_ratio).toBeUndefined()
-    // 那一族模型走的是它自己的尺寸档；批量条用 unsupportedFilmDefaultKeys 把这件事如实说给用户。
-    expect(meta?.size).toBe('1024x1024')
+    expect(meta?.size).toBe('720x1280')
   })
 })

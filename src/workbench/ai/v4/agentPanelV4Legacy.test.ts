@@ -14,7 +14,7 @@ for (const [locale, dictionary] of [['zh-CN', zhAgentPanelV4], ['en', enAgentPan
     const i18n = createInstance()
     await i18n.init({ lng: locale, resources: { [locale]: { translation: { agentPanelV4: dictionary } } } })
     const render = (legacy?: { arrayOrder: boolean; summaries: boolean; archivedItems: boolean; missingToolArguments: boolean }) =>
-      renderToStaticMarkup(React.createElement(I18nextProvider, { i18n }, React.createElement(AgentPanelV4Panel, { slotHandlers: NO_HANDLERS, flow: [], context: {}, legacy })))
+      renderToStaticMarkup(React.createElement(I18nextProvider, { i18n }, React.createElement(AgentPanelV4Panel, { slotHandlers: NO_HANDLERS, flow: [], legacy })))
     expect(render()).not.toContain('data-v4-legacy')
     const simple = render({ arrayOrder: false, summaries: false, archivedItems: false, missingToolArguments: false })
     expect(simple).toContain(dictionary.legacyNotice)

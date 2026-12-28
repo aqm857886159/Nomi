@@ -55,6 +55,17 @@ export function parseLaneCommand(wire: unknown): LaneCommand {
     }
     return { kind: "thinking-level", level: record.level as LaneThinkingLevel };
   }
+  if (record.kind === "compact") {
+    const { remember } = record;
+    if (remember === undefined) return { kind: "compact" };
+    if (typeof remember !== "string" || Buffer.byteLength(remember, "utf8") > MAX_REASON_BYTES) {
+      throw new LaneCommandError("agent_lane_invalid_command");
+    }
+    return { kind: "compact", ...(remember.trim() ? { remember } : {}) };
+  }
+  if (record.kind === "edit-summary") {
+    return { kind: "edit-summary", entryId: parseEntryId(record.entryId), text: parseText(record.text, "Edited chat notes") };
+  }
   const { submittedAt } = record;
   if (submittedAt !== undefined && (typeof submittedAt !== "number" || !Number.isFinite(submittedAt) || submittedAt < 0)) {
     throw new LaneCommandError("agent_lane_invalid_command");

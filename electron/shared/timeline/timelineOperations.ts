@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { TRANSITION_TYPES } from "./transitionTypes";
 import { framingPatchSchema, textLayoutPatchSchema } from "../agentCapabilities/timelineVisuals";
 
 const canonicalIdSchema = z.string().trim().min(1);
@@ -175,7 +176,7 @@ export const TIMELINE_OPERATIONS = {
     forms: [
       form("transition", {
         ...transitionEndpoints, action: editAction("set"),
-        type: z.enum(["cut", "dissolve", "fade", "match_cut", "whip_pan"]).describe("Effect"),
+        type: z.enum(TRANSITION_TYPES).describe("Effect"),
         durationFrames: positiveFrameSchema.optional().describe("Length"),
       }),
       form("transition", { ...transitionEndpoints, action: editAction("remove") }),
@@ -191,7 +192,6 @@ export const TIMELINE_OPERATIONS = {
       transition_not_contiguous: (gap: number) => `close the ${gap} frame gap between them first`,
       transition_invalid_duration: (most: number) => `write durationFrames from 1 to ${most}`,
       transition_duplicate_connection: "remove the transition already on that cut first",
-      transition_unsupported_type: "write cut, dissolve or fade",
     },
   },
   text: {

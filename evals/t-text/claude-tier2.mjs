@@ -16,7 +16,7 @@ export function claudeAdapter() {
   }
   const model = process.env.T_TEXT_CLAUDE_MODEL?.trim() || 'claude-sonnet-5-5'
   return async ({ task, trial, requestedMicroUsd }) => {
-    const allowed = [task.document, task.target, task.contract].filter(Boolean)
+    const allowed = [task.document, task.target].filter(Boolean)
     const inputs = Object.keys(task.files).filter(file => !file.startsWith('scripts/'))
     const schema = { type: 'object', additionalProperties: false, properties: {
       edits: { type: 'array', items: { type: 'object', properties: { path: { type: 'string' }, content: { type: 'string' } },

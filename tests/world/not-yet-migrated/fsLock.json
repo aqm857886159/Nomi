@@ -87,7 +87,6 @@
     "electron/parity/modelListingParity.test.ts",
     "electron/parity/officialWire.matrix.test.ts",
     "electron/parity/paramValueType.parity.test.ts",
-    "electron/parity/paramsKeysByMode.matrix.test.ts",
     "electron/parity/referenceChannelByMode.test.ts",
     "electron/parity/spendUnknownPriceParity.test.ts",
     "electron/parity/variantResolutionParity.test.ts",

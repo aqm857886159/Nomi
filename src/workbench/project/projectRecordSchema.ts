@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { CategoryViewports } from '../../../electron/shared/canvas/canvasViewports'
+import type { ProjectCardCover } from '../../../electron/shared/canvas/projectCoverDerive'
 import { canvasScopeStampSchema, type CanvasScopeStamp } from '../../../electron/shared/canvas/canvasNodeScopeSnapshot'
 
 import { createDefaultTimeline, saveTimeline, type SavedTimeline } from '../timeline/kernel/timelineSavedForm'
@@ -40,6 +41,7 @@ const workbenchProjectSummarySchema = z.object({
   thumbnail: z.string().optional(),
   thumbnailUrls: z.array(z.string()).optional(),
   seedKey: z.string().min(1).optional(),
+  autoName: z.boolean().optional(),
   draft: z.boolean().optional(),
 })
 
@@ -91,7 +93,7 @@ export const workbenchProjectRecordSchema = workbenchProjectSummarySchema.extend
 /** 项目来源：原生（默认根新建）/ 外部文件夹（「打开文件夹」绑定）。桌面端由后端按目录位置派生。 */
 type WorkbenchProjectSource = 'native' | 'folder'
 
-export type WorkbenchProjectSummary = {
+export type WorkbenchProjectSummary = ProjectCardCover & {
   id: string
   name: string
   createdAt: number
@@ -99,21 +101,14 @@ export type WorkbenchProjectSummary = {
   revision?: number
   savedAt?: number
   thumbStyle?: string
-  /** 可 `<img>` 渲染的封面（图片结果 / 视频 poster）。thumbnail = thumbnailUrls[0]。 */
-  thumbnail?: string
-  thumbnailUrls?: string[]
-  /**
-   * 无任何可 `<img>` 封面时的兜底：首个视频结果 url，项目库卡片用 `<video>` 首帧当封面
-   * （纯导入视频素材项目靠它有真封面）。**transient**：list/save 时从画布内容现场派生，
-   * 刻意不进持久化 schema——封面 URL 持久化会随环境/会话腐坏（bundle-asset 教训同族）。
-   */
-  coverVideoUrl?: string
   /**
    * 播种来源的幂等键（如 `example:product-demo`）。「一键示例」等程序化创建入口
    * 用它识别「这个种子已经播过」——名字不是身份，靠名字去重必堆重复项目（审计 A8）。
    * 用户手动新建的项目无此字段。
    */
   seedKey?: string
+  /** 系统生成的项目名可由剧本命名一次，首次保存后仍保留资格。 */
+  autoName?: boolean
   /**
    * 草稿态：新建空白零编辑项目的标记。首次真实保存即清除（promote 为持久态）。
    * 列表照常返回带此标记的项目（读面不做展示上的取舍，2026-10-22）；零编辑空壳的整理并进「离开只写欠着的」那条线。

@@ -19,6 +19,7 @@ import {
   applyGenerationAuthorizationGateDecision,
   deriveGenerationReauthorizationState,
 } from "./productionGenerationAuthorizationState";
+import { waitingAuthorizationGates } from "../shared/productionSpendAuthority";
 import { applyGenerationSeal, isShotIncluded } from "./productionGenerationSeal";
 import { applyDispatchConsentRenewal } from "./productionDispatchConsentEdits";
 import { budgetExceeds, sumBudgetAmounts } from "./budgetLedger";
@@ -38,8 +39,6 @@ import {
   withdrawGenerationPresentation,
 } from "./productionGenerationPresentationEdits";
 import { applyCanvasShotClaim, applyGenerationHandoverCommand } from "./productionRunHandoverReducer";
-
-export { SealBudgetExceededError } from "./productionGenerationSeal";
 
 export type ProductionCommandEffect = {
   run: ProductionRun;
@@ -287,30 +286,30 @@ export function applyProductionCommand(
       if (!currentPlan || currentPlan.state !== "sealed" || !currentPlan.shots) {
         throw new Error("A waiting authorized multi-shot plan is required to narrow to a trial shot");
       }
+      // The card may have stayed open while a different scope was sealed. Never revoke another quote.
+      const [gate, other] = waitingAuthorizationGates(current);
+      if (!gate || other || gate.gateId !== command.payload.gateId || gate.authorizationDigest !== command.payload.authorizationDigest
+        || gate.planHash !== gate.authorizationDigest || gate.authorizationEnvelope.gateId !== gate.gateId
+        || gate.authorizationEnvelope.costScope !== `generation.multi-shot:${current.runId}`) {
+        throw new Error("Trial-first must match the waiting multi-shot quote");
+      }
+      const quoted = new Set(gate.authorizationEnvelope.jobs.map((job) => job.shotId));
+      const first = currentPlan.shots.find((shot) => shot.role !== "anchor" && isShotIncluded(shot) && quoted.has(shot.shotId));
+      if (!first) throw new Error("No included video shot to trial");
       const revoked = revokeWaitingGenerationAuthorization(current, currentPlan, now, "Trial-first");
-      const videoShots = currentPlan.shots.filter((shot) => shot.role !== "anchor");
-      const firstIncludedVideo = videoShots.find((shot) => isShotIncluded(shot));
-      if (!firstIncludedVideo) throw new Error("No included video shot to trial");
-      const shots = currentPlan.shots.map((shot) => {
-        const included = shot.role === "anchor" || shot.shotId === firstIncludedVideo.shotId;
-        return {
-          ...shot,
-          included,
-          candidate: { ...shot.candidate, sealedContractHash: undefined },
-          contract: undefined,
-          approvedReceiptId: undefined,
-          approvedAt: undefined,
-          approvedAttempt: undefined,
-          updatedAt: now,
-        };
-      });
+      const draft = unsealedGenerationPlanFields(currentPlan, now);
+      const shots = draft.shots?.map((shot) => ({
+        ...shot,
+        included: quoted.has(shot.shotId) && (shot.role === "anchor" || shot.shotId === first.shotId),
+        updatedAt: now,
+      }));
       return {
         run: {
           ...current,
           planVersion: revoked.planVersion,
           gates: revoked.gates,
           jobs: revoked.jobs,
-          generationPlan: { ...unsealedGenerationPlanFields(currentPlan, now), shots },
+          generationPlan: { ...draft, shots },
           updatedAt: now,
         },
         eventType: "generation.plan.updated",

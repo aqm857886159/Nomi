@@ -3,6 +3,7 @@ export const zhLibraries = {
   // 技能库 / 提示词库共用的排版词（2026-10-24 拍板图）：分类三段、组头「全部 N ›」、项目库页上没开项目时的禁用原因。
   layout: {
     all: '全部',
+    resetFilters: '清除筛选',
     mine: '我的',
     other: '其他',
     segment: { builtin: '内置', public: '公开库' },
@@ -85,6 +86,8 @@ export const zhLibraries = {
     dropFormats: 'SKILL.md · zip 包 · 技能文件夹',
     create: '新建',
     createAria: '用 AI 新建技能',
+    occupied: '先在助手输入框移除已有的技能或提示词，再添加新技能',
+    recoveredDraft: '请先在助手里处理恢复的草稿，再添加技能',
     categoryNavAria: '技能分类',
     searchPlaceholder: '搜技能…',
     searchAria: '搜索技能',
@@ -182,6 +185,7 @@ export const enLibraries = {
   gallery: { groupCount_one: '{{name}} · 1 item', groupCount_other: '{{name}} · {{count}} items', all: 'All', effect: 'Effects', appended: 'Appended to node', source: 'Source', licenseUnknown: 'License not declared' },
   layout: {
     all: 'All',
+    resetFilters: 'Reset filters',
     mine: 'Mine',
     other: 'Other',
     segment: { builtin: 'Built-in', public: 'Public' },
@@ -264,6 +268,8 @@ export const enLibraries = {
     dropFormats: 'SKILL.md · zip · skill folder',
     create: 'New',
     createAria: 'Create a skill with AI',
+    occupied: 'Remove the current skill or prompt from the assistant input before adding another skill.',
+    recoveredDraft: 'Finish or clear the recovered draft in the assistant before adding a skill.',
     categoryNavAria: 'Skill categories',
     searchPlaceholder: 'Search skills…',
     searchAria: 'Search skills',

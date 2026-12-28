@@ -17,7 +17,7 @@ import { useWorkbenchStore } from '../../workbenchStore'
 import { projectAgentAttachmentClaims } from '../projectAgentAttachments'
 import { restoreProjectAgentInputs } from '../projectAgentDraftRecovery'
 import { composeResidentSystemPrompt } from '../resident/residentPromptSelection'
-import type { ResidentSurface } from '../resident/residentShellDisplay'
+import { residentThreadName, type ResidentSurface } from '../resident/residentShellDisplay'
 import { LaneCommandFailure, projectLaneCommandFailure, type ProjectedLaneFailure } from '../lane/laneCommandFailure'
 import { buildStaticAgentSystemPrompt } from '../../generationCanvas/agent/canvasSystemPrompt'
 import { getCreationAiMode } from '../../creation/creationAiModes'
@@ -29,6 +29,7 @@ import type { PermissionTier } from './agentPanelV4Types'
 import { answerToolResult, type V4QuestionReply } from './agentPanelV4Question'
 import { approvalPolicyForTier } from './agentPanelV4Logic'
 import { attachmentNames } from './agentPanelV4Intervention'
+import type { V4TidyControls } from './AgentPanelV4Context'
 import type { AgentPanelV4Data } from './useAgentPanelV4Data'
 import type { LibraryPrompt } from '../../api/promptLibraryApi'
 import type { StoryboardRequestTarget } from '../../../../electron/shared/agentCapabilities/generationInvocationContext'
@@ -73,6 +74,14 @@ export type AgentPanelV4Actions = Readonly<{
   /** True means the lane accepted the input, not that the model or generation succeeded. */
   send: (text: string, options?: { skillKey?: string; displayText?: string; continueFromEntryId?: string; retryFromEntryId?: string; choice?: 'primary' | 'secondary'; openStoryboardResult?: true }) => Promise<boolean>
   stop: () => void
+  /** 用量弹窗里能点的：现在就整理（可以带一句要记住的话），和装到多少自动整理（整台机器一份，不跟项目走）。 */
+  tidy: Pick<V4TidyControls, 'failed' | 'onTidy' | 'onTidyAt'>
+  /** 他点的那次整理还没回话。 */
+  tidying: boolean
+  /** 刚才没整理成：写在输入框上面的那一句。再整理、再发话、换对话就没了。 */
+  tidyFailure?: string
+  /** 存他改过的要点；没存成返回 false，他写的还在框里。 */
+  editNotes: (entryId: string, text: string) => Promise<boolean>
   approve: () => void
   reject: (reason?: string) => void
   /** Allow this capability for this lane session; never widens project policy. */
@@ -166,9 +175,17 @@ function boundComposerContext(context: LaneComposerContext): LaneComposerContext
   return context
 }
 
-export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPanelV4Data): AgentPanelV4Actions {
+/** `onFull` = 选了不自动、又装满了，他还按发送：这句不发、草稿留着，请他先整理。 */
+export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPanelV4Data, onFull: () => void): AgentPanelV4Actions {
   const { t } = useTranslation()
-  const [failure, setFailure] = React.useState<AgentPanelV4ActionFailure | null>(null)
+  const [reported, setFailure] = React.useState<AgentPanelV4ActionFailure | 'attachments_too_many' | null>(null)
+  // 超额只记发生过，数量随草稿实时变化。别的失败回执不能被删附件抹掉。
+  const limit = LANE_COMPOSER_CONTEXT_LIMITS.maxAttachments
+  const excess = useWorkbenchStore(state => reported === 'attachments_too_many' ? state.projectAgentAttachments.length - limit : 0)
+  const failure: AgentPanelV4ActionFailure | null = reported !== 'attachments_too_many' ? reported
+    : excess > 0 ? { localizedReason: t('runtime.attachments.sendLimit', { limit, excess }), raw: reported } : null
+  /** 他点的那次整理。写着原因 = 没整理成；没写 = 还在等回话。 */
+  const [tidyRun, setTidyRun] = React.useState<Readonly<{ sessionId: string; reason?: string }> | null>(null)
   const error = failure?.localizedReason ?? ''
   const pendingAdmission = React.useRef<{ id: string; address: ReturnType<typeof laneClient.conversation>; dispatched: boolean } | null>(null)
   const releaseAdmission = React.useCallback((id: string) => {
@@ -191,6 +208,8 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
   const visibleConversation = laneConversationOf(data.snapshot)
   const visibleAddress = React.useMemo(() => owner && visibleConversation && data.snapshot.workspaceId === owner.subscriptionId
     ? { ...visibleConversation, workspaceId: owner.subscriptionId } : undefined, [owner, visibleConversation, data.snapshot.workspaceId])
+  const ownTidy = tidyRun && tidyRun.sessionId === visibleAddress?.sessionId ? tidyRun : null
+  const untidied = ownTidy?.reason
   const checked = React.useCallback(async (command: Promise<LaneCommandResult>) => {
     const draftRevision = useWorkbenchStore.getState().projectAgentDraftRevision
     const result = await command
@@ -207,18 +226,35 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
     void command().catch((caught: unknown) => setFailure(projectActionFailure(caught, t)))
   }, [t])
   const thinkingLevel = data.thinking?.level ?? data.snapshot.active.thinking?.level
+  /** 整理和改要点都用他现在选着的模型和档位。 */
+  const chosen = () => ({
+    ...(data.selectedModel ? { model: { vendorKey: data.selectedModel.vendorKey, modelKey: data.selectedModel.modelKey } } : {}),
+    ...(thinkingLevel ? { thinkingLevel } : {}),
+    approvalPolicy,
+  })
+  // 助手还在说话时不拦：那句是排队的，轮到它时可能已经整理过了。
+  const full = data.context.full === true && !data.running
 
   const send = React.useCallback(async (rawText: string, options?: { skillKey?: string; displayText?: string; continueFromEntryId?: string; retryFromEntryId?: string; choice?: 'primary' | 'secondary'; openStoryboardResult?: true }) => {
     const text = rawText.trim()
     if (!text) return false
+    if (full) {
+      onFull()
+      return false
+    }
     setFailure(null)
+    setTidyRun((now) => (now?.reason === undefined ? now : null))
     const state = useWorkbenchStore.getState()
     if (state.projectAgentAdmissionId) return false
     const replaying = Boolean(options?.retryFromEntryId || options?.continueFromEntryId)
     const capturedDraftRevision = state.projectAgentDraftRevision
     const capturedSkill = replaying ? null : state.creationActiveSkill
     const capturedPrompt = replaying ? null : state.selectedLibraryPrompt
-    const capturedAttachments = replaying ? [] : state.projectAgentAttachments.slice(0, LANE_COMPOSER_CONTEXT_LIMITS.maxAttachments)
+    const capturedAttachments = replaying ? [] : state.projectAgentAttachments
+    if (capturedAttachments.length > limit) {
+      setFailure('attachments_too_many')
+      return false
+    }
     const capturedIntent = replaying ? null : state.projectAgentDraftIntent
     if (capturedAttachments.some((attachment) => attachment.status === 'uploading')) {
       setFailure({ localizedReason: t('creationAi.attachmentsUploading'), raw: 'attachments_uploading' })
@@ -334,7 +370,7 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
     finally {
       releaseAdmission(admissionId)
     }
-  }, [checked, data.selectedModel, thinkingLevel, surface, t, releaseAdmission])
+  }, [checked, data.selectedModel, thinkingLevel, surface, t, releaseAdmission, full, onFull, limit])
 
   const answer = (action: 'allow-once' | 'allow-session' | 'deny' | 'answer', reason?: string) => {
     const pending = data.primaryPending
@@ -386,6 +422,32 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
       }
       run(() => checked(laneClient.abort(visibleAddress)))
     },
+    tidy: {
+      failed: untidied !== undefined,
+      onTidy: (remember) => {
+        if (!visibleAddress) return
+        setFailure(null)
+        const { sessionId } = visibleAddress
+        const mine = { sessionId }
+        setTidyRun(mine)
+        const settle = (next: typeof tidyRun) => setTidyRun((now) => (now === mine ? next : now))
+        void checked(laneClient.compact(remember, chosen(), visibleAddress)).then(() => settle(null),
+          (caught: unknown) => settle({ sessionId, reason: projectActionFailure(caught, t).localizedReason }))
+      },
+      onTidyAt: (at) => run(() => checked(laneClient.setTidyAt(at))),
+    },
+    tidying: ownTidy !== null && untidied === undefined,
+    ...(untidied === undefined ? {} : { tidyFailure: untidied }),
+    editNotes: async (entryId, text) => {
+      if (!visibleAddress) return false
+      try {
+        await checked(laneClient.editSummary(entryId, text, chosen(), visibleAddress))
+        return true
+      } catch (caught) {
+        setFailure(projectActionFailure(caught, t))
+        return false
+      }
+    },
     approve: () => answer('allow-once'),
     reject: (reason) => answer('deny', reason),
     stopAsking: () => answer('allow-session'),
@@ -397,7 +459,7 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
     activateThread: (name) => run(() => checked(laneClient.selectLane(name))),
     removeThread: (name) => deleteLaneWithUndo({
       name, client: laneClient, newLaneName, checked, showUndoToast,
-      message: t('agentResident.threadDeleted', { name: name === 'main' ? t('agentResident.untitledThread') : name }),
+      message: t('agentResident.threadDeleted', { name: residentThreadName(data.snapshot.lanes.find((lane) => lane.laneName === name), t) }),
       onError: error => setFailure(projectActionFailure(error, t)),
     }),
     undoTool: (toolCallId) => {

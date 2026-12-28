@@ -10,33 +10,17 @@
 //   首尾帧兜底格、单张参考格的键（firstFrameUrl / lastFrameUrl / referenceImageUrl）在这一臂是现役存储，各留在自己的格上。
 // - declared-only：没有有效能力合同的 ComfyUI 工作流 → 只认工作流声明的参数槽，
 //   参考列表一格不落、全淡显，行尾写「这个工作流用不上」。
-import type { ArchetypeMode, ModelArchetype } from '../../../../electron/shared/modelArchetypes'
-import { archetypeForMeta, genericAcceptedReferenceAssets } from '../../../../electron/shared/canvas/edgeAdmission'
+import type { ArchetypeMode } from '../../../../electron/shared/modelArchetypes'
+import { genericAcceptedReferenceAssets } from '../../../../electron/shared/canvas/edgeAdmission'
 import { GENERIC_REFERENCE_SLOTS } from '../../../../electron/shared/modelArchetypes/anchorPolicy'
-import { isComfyuiDeclaredOnlyMeta } from '../model/comfyuiVendor'
 
-export type NodeReferenceArm =
-  | { kind: 'archetype'; archetype: ModelArchetype }
-  | { kind: 'generic' }
-  | { kind: 'declared-only' }
+export { nodeReferenceArm, type NodeReferenceArm } from '../../../../electron/shared/canvas/edgeAdmission'
 
 /**
  * 参考区的摆法：只有槽和总数上限。故意不是完整的 ArchetypeMode——通用臂的摆法不是档案方式，类型上递不进发送侧
  * （buildArchetypeInputParams / uploadPlacementForMode 要的是 ArchetypeMode）。
  */
 export type ReferenceLayout = Pick<ArchetypeMode, 'slots' | 'maxTotalReferences'>
-
-/** 与发送侧共用工作流归属判据，有效的自定义能力合同和内置档案走同一条路径。 */
-export function nodeReferenceArm(meta: unknown): NodeReferenceArm {
-  if (isComfyuiDeclaredOnlyMeta(meta)) return { kind: 'declared-only' }
-  const archetype = archetypeForMeta(meta)
-  return archetype ? { kind: 'archetype', archetype } : { kind: 'generic' }
-}
-
-/** 旧的按槽存的键（firstFrameUrl…）算不算「旧键」：只有档案那一臂算（发送侧也只在档案分支归一，catalogTaskActions）。 */
-export function referenceListFoldsLegacyKeys(meta: unknown): boolean {
-  return nodeReferenceArm(meta).kind === 'archetype'
-}
 
 const genericLayoutCache = new Map<string, ReferenceLayout>()
 

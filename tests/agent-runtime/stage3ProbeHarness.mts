@@ -19,7 +19,6 @@ import {
   type AssistantMessage,
   type JsonValue,
   type Message,
-  type Provider,
   type RetryPolicy,
   type StreamOptions,
 } from '@earendil-works/pi-ai';
@@ -109,7 +108,6 @@ export interface ProbeLane {
 
 export interface ProbeLaneOptions {
   sessionId?: string;
-  wrapProvider?(provider: Provider): Provider;
   beforeTool?: ProbeBeforeToolHandler;
 }
 
@@ -165,10 +163,9 @@ export async function openProbeLane(
   const modelFacts: LaneModelFacts = {
     pricing: pricingBasis,
     supportedThinkingLevels: getSupportedThinkingLevels(model) as readonly LaneThinkingLevel[],
-    ...(options.model.contextWindow === undefined ? {} : { contextWindow: options.model.contextWindow }),
   };
   const models = createModels({ credentials });
-  models.setProvider(probe.wrapProvider ? probe.wrapProvider(provider) : provider);
+  models.setProvider(provider);
 
   let registeredTools: AgentTool[] = [...createLaneTools(options.tools)];
   let activeToolNames: string[] = registeredTools.map((tool) => tool.name);
@@ -644,22 +641,4 @@ export function deferred<T = void>(): { promise: Promise<T>; resolve: (value: T)
   let reject!: (error: unknown) => void;
   const promise = new Promise<T>((yes, no) => { resolve = yes; reject = no; });
   return { promise, resolve, reject };
-}
-
-/** `AbortSignal` → 一个在 abort 时**拒绝**的 promise（拒绝理由 = `signal.reason`）。 */
-export function rejectOnAbort(signal: AbortSignal | undefined): Promise<never> {
-  return new Promise<never>((_resolve, reject) => {
-    if (!signal) return;
-    if (signal.aborted) { reject(signal.reason); return; }
-    signal.addEventListener('abort', () => reject(signal.reason), { once: true });
-  });
-}
-
-/** `AbortSignal` → 一个在 abort 时**兑现**的 promise。 */
-export function resolveOnAbort(signal: AbortSignal | undefined): Promise<void> {
-  return new Promise<void>((resolve) => {
-    if (!signal) return;
-    if (signal.aborted) { resolve(); return; }
-    signal.addEventListener('abort', () => resolve(), { once: true });
-  });
 }

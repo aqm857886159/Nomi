@@ -554,7 +554,7 @@ export function taskTemplateParams(request: TaskParamsInput, selected?: Paramete
     seed: request.seed ?? numericWireParam(extras.seed),
     steps: request.steps ?? numericWireParam(extras.steps),
     cfgScale: request.cfgScale,
-    cfg_scale: request.cfgScale,
+    cfg_scale: request.cfgScale ?? numericWireParam(extras.cfg_scale),
     negative_prompt: request.negativePrompt ?? extras.negative_prompt,
     duration,
     ...(speed !== undefined ? { speed } : {}),
@@ -625,6 +625,7 @@ function numericWireParam(value: unknown): number | string | undefined {
  *
  * @returns 仅**新放**的键（overlay）的冻结快照；无可放 → 空对象。只读：给测试、说明与盘点看；
  * 要并进请求参数走 `applyHeadlessParamDefaults`（它拿的是解析产物本身，经 `withLoweredReferences` 并入）。
+ * @internal 只给测试用
  */
 export function headlessReferenceOverlay(
   extras: Record<string, unknown> | undefined,

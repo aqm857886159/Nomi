@@ -1,11 +1,10 @@
 import { describe, expect, it } from "vitest";
-import {
-  recommendVideoGeneration,
-  SEEDANCE_2_APIMART_ARCHETYPE,
-  SEEDANCE_2_5_APIMART_ARCHETYPE,
-  type VideoModelCandidate,
-} from "../videoCapabilities";
-import type { ArchetypeExpressionChannel, ModelArchetype } from "./types";
+import { recommendVideoGeneration } from "../videoCapabilities";
+import { SEEDANCE_2_APIMART_ARCHETYPE } from "../videoCapabilities/seedanceApimart";
+import { SEEDANCE_2_5_APIMART_ARCHETYPE } from "../videoCapabilities/seedance25Apimart";
+import type { VideoModelCandidate } from "../videoCapabilities/recommendation";
+import type { ArchetypeExpressionChannel } from "../videoCapabilities/types";
+import type { ModelArchetype } from "./types";
 
 const seedance20: VideoModelCandidate = {
   provider: "apimart",

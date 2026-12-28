@@ -3,7 +3,7 @@
 //
 // 修复前的真实假象：`useLocalProjects` 只解构 `{ data, mutate }`，配 `fallbackData: []`，
 // 于是 `desktop.projects.listAsync()` reject 时 `projects` 仍是 `[]`，页面落进
-// `library.firstEmpty`——用户看到的是**崭新的首启空库引导屏**，读作「我的项目全没了」。
+// 空库那一支——用户看到的是**第一次打开的那一屏**，读作「我的项目全没了」。
 //
 // 这条走查证三件事：
 //   ① 空态探针是活的（读得到的时候确实显示首启引导屏）——排除「断言恒真」；

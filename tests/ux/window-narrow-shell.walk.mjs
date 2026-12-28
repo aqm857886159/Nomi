@@ -391,7 +391,8 @@ async function runRound({ locale, scheme, tag, projectName }) {
           sendInside: box && send ? send.left >= box.left && send.right <= box.right - 1 : null,
         }
       }, AGENT_PANEL)
-      check(`${BOARD.tight} 1100（面板 340）：Skill 带字`, wide.skillTextShown === true, JSON.stringify(wide))
+      // 工具行加了用量圈以后，「Skill」两个字在 403 宽以下就收（图上定的是「先收这两个字」），340 宽只剩图标。
+      check(`board:UsageRing/ring.toolbar 1100（面板 340）：Skill 先收成图标`, wide.skillTextShown === false, JSON.stringify(wide))
       check(`${BOARD.tight} 1100（面板 340）：发送钮在输入框里、这一排不溢出`, wide.sendInside === true && wide.rowOverflow === 0, JSON.stringify(wide))
       // 1100 停靠态下切到小窗，验证「停靠」钮可点不灰，再切回停靠。
       await clickOrFail(win.locator(`${AGENT_PANEL} [data-agent-form-to="float"]`).first(), '1100 停靠切小窗核验停靠钮')
@@ -441,14 +442,14 @@ async function runRound({ locale, scheme, tag, projectName }) {
     await clickOrFail(win.locator(`${AGENT_PANEL} ${COLLAPSE_BUTTON}`).first(), '浮窗收起（入口回到顶栏）')
     await expect(narrowCollapsed.first()).toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
     {
-      // NomiEntryTopbar 板 D7：顶栏开关显示待确认点，右下胶囊显示本地化的待确认数量。
+      // NomiEntryTopbar 板 D7：顶栏开关显示待确认点，右下纸人旁边说等你确认几条。
       const setBadge = (status, pending, unread = 0) => win.evaluate(([s, n, u]) => window.__nomiResidentActivityStore?.getState().setResidentDockBadge(s, s === 'needs-confirm' ? 'idle' : s, n, u), [status, pending, unread])
       await setBadge('needs-confirm', 2)
       const dot = win.locator(`${NOMI_ENTRY_COLLAPSED}[data-shape="toggle"][data-pending="2"] [data-nomi-entry-dot="needs-confirm"]`)
       await expect(dot, '700 顶栏开关应显示待确认点').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
-      const status = win.locator('[data-shell-agent-collapsed-capsule][data-status="needs-confirm"] [data-nomi-agent-count]')
-      await expect(status, '700 右下小方应显示待确认数量').toBeVisible()
-      await expect(status).toHaveText('2')
+      const status = win.locator('[data-shell-agent-collapsed-capsule][data-status="needs-confirm"] [data-shell-agent-says]')
+      await expect(status, '700 右下纸人旁边应说等你确认几条').toBeVisible()
+      await expect(status).toHaveText(uiTextWith(locale, 'agentPanelV4.dockNeedsConfirm', { count: 2 }))
       const problems = await outOfWindow(win, NOMI_ENTRY)
       check(`${BOARD.neverYield} 700：带待确认点的顶栏 Nomi 入口整个在窗内`, problems.length === 0, problems.join('; '))
       await shot(win, 'creation-700-pending')
@@ -522,7 +523,8 @@ async function runRound({ locale, scheme, tag, projectName }) {
       for (const page of PAGES) {
         await switchWorkspace(win, page)
         await win.waitForTimeout(600)
-        const narrowTier = width < THRESHOLD
+        // 剪辑页自己算放不放得下（片库 240 + 片子 480 + 右边 300，窗口要 1104），这几档都先收着；别的页看外壳那一道 1060。
+        const narrowTier = page === 'preview' || width < THRESHOLD
         const shown = await win.evaluate(([panelSelector, collapsedSelector]) => ({
           panel: Boolean(document.querySelector(panelSelector)?.getClientRects().length),
           collapsed: Boolean(document.querySelector(collapsedSelector)?.getClientRects().length),
@@ -559,11 +561,14 @@ async function runRound({ locale, scheme, tag, projectName }) {
       await input.pressSequentially(locale === 'en' ? 'still fits' : '窄窗里也能聊')
       await shot(win, `flow-${width}-generation-float`)
       await clickOrFail(win.locator(`${AGENT_PANEL} ${COLLAPSE_BUTTON}`).first(), `${width} 生成页收回`)
-      // 预览页：停靠的页显示收起，⌘J 叫出浮窗并聚焦输入框；播放区和时间轴都在。
+      // 剪辑页：右边那张卡先收着，⌘J 叫出来（是并排的卡，不是压在片子上的浮窗）并聚焦输入框。
       await switchWorkspace(win, 'preview')
       await expect(narrowCollapsed.first(), `${width} 预览页应是收起`).toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
       await win.keyboard.press('Meta+J')
-      await expect(win.locator('[data-agent-float]').first(), `${width} ⌘J 应叫出浮窗`).toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
+      const rightCard = win.locator('#editing-surface-assistant')
+      await expect(rightCard, `${width} ⌘J 应叫出右边那张卡`).toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
+      const beside = await win.evaluate(() => [document.querySelector('.workbench-preview .workbench-preview-player'), document.querySelector('#editing-surface-assistant')].map((el) => el?.getBoundingClientRect().toJSON()))
+      check(`${BOARD.neverYield} ${width} 剪辑页 ⌘J：卡在片子右边、整个在窗内`, beside[0].right <= beside[1].left && beside[1].right <= width, JSON.stringify(beside.map((box) => [Math.round(box.left), Math.round(box.right)])))
       // 按 composer 锚点 + 富文本编辑器判焦点（同 expectComposerFocused），不按标签名。
       const focusedIn = () => win.evaluate(({ panel, input }) => {
         const active = document.activeElement
@@ -575,9 +580,10 @@ async function runRound({ locale, scheme, tag, projectName }) {
         await win.waitForTimeout(250)
         focus = await focusedIn()
       }
-      check(`${BOARD.float} ${width} 预览页 ⌘J：浮窗出来、焦点在输入框`, focus.inPanel, `焦点在 ${focus.at}`)
-      await shot(win, `flow-${width}-preview-float`)
-      await clickOrFail(win.locator(`${AGENT_PANEL} ${COLLAPSE_BUTTON}`).first(), `${width} 预览页收回`)
+      check(`${BOARD.float} ${width} 剪辑页 ⌘J：焦点在输入框`, focus.inPanel, `焦点在 ${focus.at}`)
+      await shot(win, `flow-${width}-preview-card`)
+      await clickOrFail(win.locator(NOMI_ENTRY).first(), `${width} 剪辑页收回`)
+      await expect(rightCard, `${width} 再点一下收回`).toBeHidden({ timeout: DEFAULT_TIMEOUT_MS })
       // 创作页：在正文里打字，内容区里没有东西挡字（叫回入口在顶栏）。
       await switchWorkspace(win, 'creation')
       const editor = win.locator('[data-creation-editor] [contenteditable="true"]').first()

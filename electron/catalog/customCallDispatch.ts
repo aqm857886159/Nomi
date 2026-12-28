@@ -11,16 +11,17 @@ import { classifyUpstreamTaskStatus } from "../shared/taskStatus";
 import crypto from "node:crypto";
 import { buildNormalizedRecipe, buildTaskProvenance } from "../vendor/provenance";
 import { readCachedTaskResult, recipeFingerprint, rememberTaskResult } from "../vendor/fingerprintCache";
-import type { consumeTaskSpend } from "../tasks/taskSpend";
+import type { TaskAdmission } from "../productionRun/runApprovedAdmission";
 import { traceVendorCompleted, traceVendorRequested } from "../events/vendorCallTrace";
 import { assertLocalAssetTransportReady, resolveAssetIngestionWithFallback } from "./assetLocalization";
 import { decryptApiKeyRecord } from "./secrets";
 import { readNomiLocalAsset, postJsonForAssetUpload, postMultipartForAssetUpload, putBinaryForAssetUpload } from "../assets/localAssetFile";
 import { unlocalizedTaskAsset } from "../tasks/unlocalizedTaskAsset";
-import { assertLayerSplitNotScriptRouted, scriptTransportExtras, taskTemplateParams } from "./taskParams";
+import { assertLayerSplitNotScriptRouted, scriptTransportExtras, taskTemplateParams, variantFromRequestExtras } from "./taskParams";
 import { LAYER_SPLIT_MODE_ID } from "../shared/modelArchetypes/modeForInputs";
 import { resolveModelArchetype } from "../shared/modelArchetypes";
 import { collectCustomCallAssets, joinCustomCallUrl, runCustomCallScript } from "./customCallRunner";
+import { WHOLE_SCRIPT_APPROVED } from "./customCallAdmission";
 import { CustomCallScriptError, isScriptWrite } from "./customCallScriptError";
 import { VendorRequestError } from "../shared/vendorFailure";
 import { readCatalog } from "./catalogStore";
@@ -48,10 +49,9 @@ export type CustomCallDispatchInput = {
   wantedKind: BillingModelKind;
   projectId: string;
   nodeId: string;
-  grantId: string;
   taskId: string;
-  /** 发出去之前的付费闸（令牌路核销令牌；Run 路批准已在 Run 的门上）。由 runtime 注入，这里不自己选。 */
-  spendGate: typeof consumeTaskSpend;
+  /** 发出去之前的付费闸。由 runtime 注入，这里不自己选。 */
+  spendGate: TaskAdmission["spendGate"];
   beforeSend?: () => void | Promise<void>;
   /** runtime 内部的资产落地（注入避免循环依赖）。 */
   localizeTaskAsset: (
@@ -74,11 +74,11 @@ export async function saveCustomCallMedia(input: Pick<CustomCallDispatchInput, "
 }
 
 export async function runCustomCallTask(input: CustomCallDispatchInput): Promise<TaskResult> {
-  const { vendor, model, apiKey, customConfig, script, taskKind, modeId, request, kind, wantedKind, projectId, nodeId, grantId, taskId, spendGate } = input;
+  const { vendor, model, apiKey, customConfig, script, taskKind, modeId, request, kind, wantedKind, projectId, nodeId, taskId, spendGate } = input;
   const resolvedMode = modeId === LAYER_SPLIT_MODE_ID
     ? { layerSplit: { maxLayers: 1 } }
     : modeId
-      ? resolveModelArchetype(model, { variant: { variantId: request.extras?.variantId, modelId: request.extras?.model } })?.modes.find((candidate) => candidate.id === modeId)
+      ? resolveModelArchetype(model, { variant: (every) => variantFromRequestExtras(every, request.extras, model.modelKey) })?.modes.find((candidate) => candidate.id === modeId)
       : undefined;
   assertLayerSplitNotScriptRouted(resolvedMode, { sends: "script" });
   // S8 指纹缓存同语义：脚本内容进 recipe（改脚本=新配方），mappingId 槽复用为脚本指纹。
@@ -103,7 +103,7 @@ export async function runCustomCallTask(input: CustomCallDispatchInput): Promise
     readNomiLocalAsset,
     localizationOptions,
   );
-  await spendGate({ grantId, nodeId, projectId, vendorKey: vendor.key, modelKey: model.modelKey, request }); // 付费守卫：本地资产/上传策略预检通过后才消费
+  await spendGate({ nodeId, projectId, vendorKey: vendor.key, modelKey: model.modelKey, request }); // 本地资产/上传策略预检通过后才过付费闸
   traceVendorRequested(projectId, { runId: taskId, nodeId, recipe });
   const localized = await localizeForSend(
     transportExtras,
@@ -139,6 +139,7 @@ export async function runCustomCallTask(input: CustomCallDispatchInput): Promise
       apiKey,
       customConfig,
       script,
+      admission: WHOLE_SCRIPT_APPROVED,
       onHttpResponse: (call, response) => {
         if (!isScriptWrite(call.method)) return;
         const create = input.operation;

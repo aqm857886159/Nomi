@@ -246,7 +246,7 @@ export function TikhubConnectorCard(): JSX.Element {
                   size="xs"
                   type="password"
                   // 深链（没配 key → 去设置）进来时光标放这儿：来这一节就是为了填它（settingsSectionFocus）。
-                  data-settings-section-focus=""
+                  data-model-settings-autofocus=""
                   aria-label={t('settings.ai.tikhub.keyAria')}
                   placeholder={t('settings.ai.tikhub.keyPlaceholder')}
                   value={keyDraft}

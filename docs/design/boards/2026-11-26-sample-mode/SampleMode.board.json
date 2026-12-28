@@ -148,7 +148,7 @@
     },
     {
       "id": "D-1126-sd-cost-unit",
-      "text": "合入 main 后发送键约价多了显示单位（积分 / 人民币 / 美元）。出高清钮、重拍钮和第二次出高清确认框主钮的价跟发送键同一个单位：积分带硬币，人民币 / 美元只写 ≈ 数、不带硬币。板上只画了积分",
+      "text": "合入 main 后发送键约价多了显示单位（积分 / 人民币 / 美元）。出高清钮、重拍钮和第二次出高清确认框主钮的价跟发送键同一个单位：都写「约 N 积分 / 约 ¥N / 约 $N」，不画硬币（用户 12-27 拍板）。板上只画了积分",
       "source": "实现线 11-26 按「同一个价同一个写法」定，已报协调"
     }
   ],
@@ -442,7 +442,7 @@
       "id": "sample.hd-button",
       "artboard": "Main / States / Dark1440En",
       "region": "节点下方一行右侧；板上依据：Main 注 3；Dark 注 2；§1.8（按钮字 ≤4 字）",
-      "label": "「出高清」描边次按钮 + 价（与发送键同一个显示单位；积分带硬币）；悬停名/读屏名「出 1080p 高清版」；英文「Make HD」/「Make 1080p HD version」；第一次点了不弹框直接发",
+      "label": "「出高清」描边次按钮 + 价（与发送键同一句，如「约 19.5 积分」）；悬停名/读屏名「出 1080p 高清版」；英文「Make HD」/「Make 1080p HD version」；第一次点了不弹框直接发",
       "change": "added",
       "states": [
         "hover",
@@ -806,6 +806,10 @@
     {
       "file": "src/workbench/creation/storyboard/shotRow/ShotComposerBar.tsx",
       "reason": "分镜行底栏只把「已生成 / 已定稿 / 可找回」状态小标交给让位清单的同一个组件，不渲染模型选择器或样片行"
+    },
+    {
+      "file": "src/workbench/generationCanvas/spend/nodeMadeWith.ts",
+      "reason": "付费确认卡每行只取模型的显示名（样片行的名字随档案 label 走），不画模型行"
     },
     {
       "file": "src/devlab/designLab/vendorOrder/vendorOrderLabKit.tsx",

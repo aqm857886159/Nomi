@@ -20,6 +20,29 @@ test('shared node:test temp roots are removed synchronously and asynchronously',
   assert.equal(fs.existsSync(asyncRoot), false)
 })
 
+test('门岗临时票在下一次入队时收回，主锁和计数器仍是原件', (t) => {
+  const root = makeTempDir('nomi-gate-ticket-')
+  t.after(() => cleanupTestTemp(root))
+  const lock = path.join(root, 'gates.lock')
+  const queue = `${lock}.queue`
+  fs.mkdirSync(queue)
+  fs.writeFileSync(lock, '0')
+  const identity = fs.statSync(lock, { bigint: true }).ino
+  fs.writeFileSync(path.join(queue, 'counter'), '2')
+  for (const n of [0, 1]) fs.writeFileSync(path.join(queue, `ticket-${String(n).padStart(20, '0')}.lock`), '0')
+
+  const python = process.platform === 'win32' ? 'python' : 'python3'
+  const wrapper = fileURLToPath(new URL('./with-gates-lock.py', import.meta.url))
+  execFileSync(python, [wrapper, '--', python, '-c', 'pass'], {
+    env: { ...process.env, NOMI_GATES_LOCK_PATH: lock },
+    timeout: 10_000,
+  })
+
+  assert.deepEqual(fs.readdirSync(queue).filter(name => name.startsWith('ticket-')), [])
+  assert.equal(fs.readFileSync(path.join(queue, 'counter'), 'utf8'), '2')
+  assert.equal(fs.statSync(lock, { bigint: true }).ino, identity)
+})
+
 // macOS 的 tmpdir 是符号链接（/var → /private/var）。在 Linux CI 上用一个指向真目录的链接当 TMPDIR 复现同一处境，
 // 让「临时目录返回链接路径」这类问题在 CI 就红，而不是只在 Mac 本机红。
 test('temp roots are canonical even when TMPDIR is a symlink', (t) => checkLinkedTemp(t, 'dir'))
