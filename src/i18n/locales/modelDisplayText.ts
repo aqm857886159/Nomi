@@ -480,7 +480,7 @@ export const enModelDisplayText: Readonly<Record<string, string>> = {
   'FLUX 3 Video（样片模式）': 'FLUX 3 Video (Draft mode)',
   '安全容忍度': 'Safety tolerance',
   '转正片按全价收费，不抵扣样片费。续拍按续拍单价计算。': 'Final renders are billed at full price. The draft fee is separate. Extensions use the continuation rate.',
-  '接着一段 MP4 续拍 5–20 秒，按续拍单价计费': 'Extend one MP4 by 5–20 seconds at the continuation rate',
+  '接着一段 MP4 续拍 5–20 秒，按续拍单价计算': 'Extend one MP4 by 5–20 seconds at the continuation rate',
   '1–15 张参考图（1 张也按参考），必须写提示词': '1–15 reference images (even one counts as a reference); a prompt is required',
   '刚好 1 张图，比例跟随图片': 'Exactly 1 image; aspect ratio follows the image',
   单张公网参考图: 'One reference image (public URL)',

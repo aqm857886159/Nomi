@@ -7,12 +7,11 @@ import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { useProductionCanvasLandingStore } from '../../production/productionCanvasLandingStore'
 import { isNodeGenerationOwnedByProduction } from '../../production/productionShotOwnership'
 import { directorPreviewSpendBlock, directorPreviewSpendBlockMessageKey } from '../nodes/director/model/directorPreviewState'
-import { hasAnyArchetypeReference, sendArchetypeMode } from '../nodes/controls/archetypeMeta'
+import { hasAnyArchetypeReference, sendArchetypeMode, sourceTaskInputsReady } from '../nodes/controls/archetypeMeta'
 import { filledReferenceKinds, nodeUnmetReferenceDependency, type UnmetReferenceDependency } from '../nodes/controls/referenceDependency'
 import { resolveTaskArchetype } from './catalogTaskResolve'
 import { resolveGenerationReferences } from './generationReferenceResolver'
 import { canAttemptModelForGenerationNode } from '../adapters/modelOptionsAdapter'
-import { taskSourceFor, validateModeConstraints } from '../../../../electron/shared/videoCapabilities/crossFieldConstraints'
 import { modeTakesAllInputs } from '../../../../electron/shared/modelArchetypes/modeForInputs'
 
 /** 这张卡现在能不能发一次：按钮置灰、提交咽喉、卡上那句「还缺什么」都只问这里。发送本身在 `generationRunController`。 */
@@ -54,20 +53,13 @@ export function generationNodeInputsReady(
   // 没有档案时由运行时按实际工作流校验，不能给纯文生工作流猜出一个必填首帧。
   if (!archetype) return true
   const references = resolveGenerationReferences(node, context)
-  // 同一份现算结果允许继续添加，但必填槽未齐时不能提交（含多图下限和跨媒体必填）。
-  if (references.archetypeMode?.status === 'needsInput') return false
   const mode = sendArchetypeMode(archetype, node, references)
-  if (!mode.slots.length) return true
   // 编辑/续写先选任务再给来源。只读本方式公开的输入框，避免旧请求里的任务号顶替当前视频。
   const sourceKey = mode.slots.find(slot => slot.sourceTaskIdParam)?.sourceTaskIdParam
-  const source = sourceKey && taskSourceFor(mode)
-  if (sourceKey && source) {
-    const id = meta[sourceKey]
-    const values = id === '' || id == null ? {} : { [source.key]: id }
-    const filled = filledReferenceKinds(meta, mode, references)
-    const counts = Object.fromEntries(Array.from(filled, kind => [kind, 1]))
-    return !validateModeConstraints(mode, values, counts)
-  }
+  if (sourceKey) return sourceTaskInputsReady(mode, meta[sourceKey], filledReferenceKinds(meta, mode, references))
+  // 只有上面的显式源任务号能替代必填素材。其他方式缺件时仍允许继续添加，但不能提交。
+  if (references.archetypeMode?.status === 'needsInput') return false
+  if (!mode.slots.length) return true
   if (executionKind === 'image' && mode.transportTaskKind !== 'image_edit') return true
   if (executionKind === 'audio' && !mode.slots.some(slot => slot.kind === 'audio_ref')) return true
   // 念白「可带」参考音频，不是「必须带」：一件没放、也没有必填格，只写台词就能发。连了还没出好的上游（taken > 0）照旧往下查。

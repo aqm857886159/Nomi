@@ -19,7 +19,7 @@ export function attachmentTaskInput(mode: ArchetypeMode): string | undefined {
 export function archetypeModeParams(mode: ArchetypeMode): ModelParameterControl[] {
   const controls = mode.params.map(localizeModelParameterControl)
   const key = attachmentTaskInput(mode)
-  if (key) controls.push(localizeModelParameterControl({ key, label: '源任务 ID', type: 'text', options: [] }))
+  if (key) controls.push({ key, label: translateModelDisplayText('源任务 ID'), type: 'text', options: [] })
   return controls
 }
 

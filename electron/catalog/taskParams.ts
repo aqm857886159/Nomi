@@ -132,7 +132,7 @@ function modeDefaultsOf(selection: Parameters<typeof declaredModeParams>[0]): Re
  * 产出（2026-10-27）。以前这里只收散参数、往投影边界递一个只剩 `{ archetypeId }` 的缩减 meta：自写能力合同
  * （customCapabilityContract）声明的参考上限因此在第一闸读不到，headless 超量参考一路走到发送前才被别处拦或干脆发出去。
  */
-export function applyHeadlessParamDefaults(
+export function prepareHeadlessTaskParams(
   extras: Record<string, unknown> | undefined,
   selected: ParameterReferenceSelection & { readonly taskKind: string },
   mappingDefaults: Record<string, unknown> | undefined,
@@ -140,7 +140,7 @@ export function applyHeadlessParamDefaults(
   createBody?: unknown,
   /** 这次真实派发走哪条路（发送口用 sendRouteFor 定一次）。缺省 = 就按这份 createBody 发。 */
   route: SendRoute = MAPPING_BODY_ROUTE,
-): Record<string, unknown> | undefined {
+): { extras: Record<string, unknown> | undefined; checkedVideoMode?: ArchetypeMode } {
   assertDeclaredCapabilityForTask(selected.modelMeta, selected.taskKind);
   const { taskKind, vendorKey } = selected;
   const declaredArchetype = isJsonRecord(selected.modelMeta) ? selected.modelMeta.archetypeId : undefined;
@@ -240,23 +240,32 @@ export function applyHeadlessParamDefaults(
     }
     const { params, counts } = declaredScriptInputs(route.declared, withDefaults ?? {}, route.templateSlots);
     assertModeAcceptsInputs(modeSelection, params, { route: "seen", counts, unrouted: {} });
-    return params;
+    return { extras: params };
   }
   // ③ 参考键形态投影（既有值优先 → 渲染层已填 archetypeInput 时 no-op）。在缺参兜底之后做，看到的是合并后的 extras。
-  if (typeof createBody === "undefined") return withDefaults;
+  if (typeof createBody === "undefined") return { extras: withDefaults };
   const projected = headlessReferenceLowering(withDefaults, createBody, selected);
   const lowered = projected.placedKeys.length ? withLoweredReferences(withDefaults || {}, projected) : withDefaults;
   // ④ 这个方式收不收这一次的参数和输入（缺必需输入 / 依赖的槽没有 / 选项要的槽没有 / 参数组合 / 参考合计）：
   // 两个发送口都经这里，判在降级之后——数的是真要发出去的那几个键。规则只在 crossFieldConstraints 一处。
   // 互斥槽同时有料时，先按方式列表留下更靠前的一侧，再校验。接口要求省略另一边，不是整单拒发。
-  if (!modeSelection || !mode) return lowered;
+  if (!modeSelection || !mode) return { extras: lowered };
   const evidence = modeInputEvidence(mode, lowered ?? {}, createBody, selected, route);
   const omitted = slotsOmittedByExcludes(mode, (kind) => (evidence.counts[kind] ?? 0) > 0);
   const accepted = omitted.length ? withoutOmittedReferenceSlots(mode, lowered ?? {}, omitted) : lowered;
   assertModeAcceptsInputs(modeSelection, accepted ?? {}, omitted.length
     ? modeInputEvidence(mode, accepted ?? {}, createBody, selected, route)
     : evidence);
-  return accepted;
+  // 只把本次过完约束的模式交给发送护栏。不得从请求自报的 extras 读取这份依据。
+  const checkedVideoMode = route.sends === "mapping-body" && taskKind === "image_to_video"
+    && modeSelection.archetype.kind === "video" && modeTransportFor(mode, modeSelection.archetype, vendorKey) === taskKind
+    ? mode : undefined;
+  return { extras: accepted, checkedVideoMode };
+}
+
+/** 不派发的调用方只读取参数。 */
+export function applyHeadlessParamDefaults(...args: Parameters<typeof prepareHeadlessTaskParams>): Record<string, unknown> | undefined {
+  return prepareHeadlessTaskParams(...args).extras;
 }
 
 const REFERENCE_KEYS_BY_FAMILY: Record<ReferenceFamily, readonly string[]> = {
@@ -437,6 +446,18 @@ type CatalogInputEvidence = ModeInputEvidence & {
   template?: { keys: readonly string[]; aliases: ReadonlySet<string> };
 };
 
+/** 标准列表只是已落好槽的参考或其子集时，不能再把整组算给每个首尾帧。 */
+function projectedReferenceSlot(
+  mode: ArchetypeMode, family: ReferenceFamily, list: unknown, read: (key: string) => unknown,
+): ArchetypeReferenceSlotKind | null {
+  if (!mode.attachmentLimits || !Array.isArray(list) || !list.length) return null;
+  const slot = mode.slots.find((item) => item.kind === `${family}_ref`);
+  if (!slot?.inputKey || slot.max === undefined || list.length > slot.max) return null;
+  const placed = read(slot.inputKey);
+  if (!Array.isArray(placed) || list.length > placed.length || new Set(list).size !== list.length) return null;
+  return list.every((value) => typeof value === "string" && placed.includes(value)) ? slot.kind : null;
+}
+
 /**
  * 降级后的请求里，这个方式每个槽各带了几件（按绑定数：自己的键数项数，合并键按角色数；扁平合并分不清就整袋都算给它，宁可不拒），
  * 未声明的脚本只交下限。手填脚本看登记的槽，真实模板看能读到的键，模板没有位置的件数记进 unrouted。
@@ -513,7 +534,8 @@ function modeInputEvidence(
   const unrouted: ReferenceCounts = {};
   for (const [key, family, frame] of STANDARD) {
     const routed = route.sends === "script" || bodyFamilies.has(family);
-    credit(family, frame, referenceValueCount(standard[key]), routed ? counts : unrouted);
+    const slot = frame ?? projectedReferenceSlot(mode, family, standard[key], read);
+    credit(family, slot, referenceValueCount(standard[key]), routed ? counts : unrouted);
   }
   return route.sends === "script" ? { route: "unseen", counts } : { route: "seen", counts, unrouted, template: { keys: bodyKeys, aliases: templateAliases } };
 }

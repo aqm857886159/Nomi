@@ -3,7 +3,7 @@ import { resolveArchetypeVariant, resolveModelArchetype, type ArchetypeMode } fr
 import { modeForInputs, slotCountsForMode } from "../modelArchetypes/modeForInputs";
 import { effectiveModeParams } from "../modelArchetypes/modeParams";
 import { referenceDemandForRole, referenceDemandsForCandidate, type ReferenceDemand } from "../canvas/edgeAdmission";
-import { validateModeConstraints } from "../videoCapabilities/crossFieldConstraints";
+import { taskSourceFor, validateModeConstraints } from "../videoCapabilities/crossFieldConstraints";
 import type { SavedStoryboardRows } from "../storyboard/storyboardSubjectAdapter";
 import { modelHandleOf } from "../agentCapabilities/modelHandle";
 import { SECONDS_KEYS } from "../videoCapabilities/paramValue";
@@ -188,8 +188,11 @@ function shortQuote(shot: DraftShotLike): string {
   return ` "${clipped}"`;
 }
 
-function missingSlotText(mode: ArchetypeMode, effective: Record<string, unknown>, counts: ReturnType<typeof slotCountsForMode>): string {
+function missingSlotText(mode: ArchetypeMode, effective: Record<string, unknown>, counts: ReturnType<typeof slotCountsForMode>): string | undefined {
   const violation = validateModeConstraints(mode, effective, counts);
+  // 素材槽没有视频时，只有通过同一份准入校验的源任务号才能补足。旧参数中的视频不算画布上的边。
+  const task = taskSourceFor(mode);
+  if (!violation && task?.enabled && (effective[task.key] || (task.alias && effective[task.alias]))) return undefined;
   if (violation && (violation.kind === "slotMissing" || violation.kind === "companionMissing" || violation.kind === "optionNeedsSlot")) {
     const slot = mode.slots.find((item) => item.kind === violation.slot);
     return slot?.label ? `${slot.label} (${violation.slot})` : violation.slot;
@@ -429,9 +432,8 @@ export function summarizeDraftedShotsForModel(result: unknown, operationId?: str
       : slotBreakdown
         ? `references=${totalRefs} (${slotBreakdown})`
         : `references=${totalRefs}`;
-    const needsInput = modeResult.status === "needsInput"
-      ? `, NEEDS_INPUT: missing required ${missingSlotText(effectiveMode, effectiveParams, counts)} before generation`
-      : "";
+    const missing = modeResult.status === "needsInput" ? missingSlotText(effectiveMode, effectiveParams, counts) : undefined;
+    const needsInput = missing ? `, NEEDS_INPUT: missing required ${missing} before generation` : "";
     return `- ${label}${shortQuote(shot)} (${targetId}): model=${modelHandle}, effectiveMode=${effectiveMode.id} (${effectiveMode.vendorTerm}), ${refText}, explicitParams={${formatParamPairs(explicitEntries)}}, defaultedParams={${formatParamPairs(defaultedEntries)}}${needsInput}${diffSuffix}`;
   });
   const placed = !kept.length && shots.length > 0 && shots.every(({ shot }) => nodeByShot.has(shot.shotId));

@@ -5,6 +5,7 @@
  * （`when: { slotEmpty }`）、槽下限、`requiresAnyOf`、`excludes`、参考合计。面板收窄选项和主进程发送前读的是同一组规则。
  * `excludes` 在校验里仍报 excluded；发送口按方式列表留下更靠前的一侧，把另一侧的键拿掉再发（接口写的是省略，不是整单作废）。
  */
+import { classifyAssetValue } from '../../catalog/assetValueScheme';
 import { isParamValueAllowed } from './paramConstraints';
 import { admitParamValue, isFiniteNumber } from './paramValue';
 import type { ArchetypeMode, ArchetypeReferenceSlotKind, ModelArchetypeVariant, ModelParameterControl } from './types';
@@ -195,6 +196,16 @@ function inlineBytes(value: unknown, pdf: boolean, rawImage = false): number | u
   return Math.floor(base64.length * 3 / 4) - padding;
 }
 
+// The same check runs before both the price projection and the upload adapter.
+// A project asset can be localized later. Inline bytes are not a direct URL.
+function directSourceUrl(value: unknown): boolean {
+  if (typeof value !== 'string' || !URL.canParse(value)) return false;
+  if (/^https?:\/\//i.test(value)) return true;
+  if (classifyAssetValue(value) !== 'nomi-local') return false;
+  const url = new URL(value);
+  return url.host === 'asset' && !url.username && !url.password && /^\/[^/]+\/[^/]/.test(url.pathname);
+}
+
 function attachmentEvidence(
   mode: ArchetypeMode, values: Values, counts: ReferenceCounts, unrouted: ReferenceCounts,
 ): { extra: number; source?: ArchetypeReferenceSlotKind } | ModeConstraintViolation {
@@ -223,7 +234,7 @@ function attachmentEvidence(
         if (!slot.inputKey) continue;
         const raw = values[slot.inputKey];
         const urls = raw == null ? [] : Array.isArray(raw) ? raw : [raw];
-        if (urls.some((url) => typeof url !== 'string' || !/^https?:\/\//i.test(url) || !URL.canParse(url))) return invalid(slot.inputKey);
+        if (urls.some((url) => !directSourceUrl(url))) return invalid(slot.inputKey);
       }
     }
     return { extra, source };

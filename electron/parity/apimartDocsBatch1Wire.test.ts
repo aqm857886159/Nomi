@@ -79,6 +79,82 @@ async function run(p: { modelId: string; modeId: string; mode: string; params?: 
   return record.request.body as Body;
 }
 
+describe("declared video inputs at submission", () => {
+  const task = "task_previous";
+  const muse = "muse-video-ext";
+  const cases = [
+    ...["gemini-omni-1.2-flash", "gemini-omni-1.2-flash-ext"].flatMap(modelId =>
+      ["edit", "extend"].map(modeId => ({ modelId, modeId }))),
+    ...["v2v", "edit", "extend"].map(modeId => ({ modelId: muse, modeId })),
+  ];
+
+  describe.each(cases)("$modelId / $modeId", ({ modelId, modeId }) => {
+    it.each(["canvas", "run"])("sends the selected task once without a video URL via %s", async engine => {
+      const key = modelId === muse ? "museSourceTaskId" : "extend_from_task_id";
+      const op = modelId === muse ? "generation_type" : "omni_reference_task_type";
+      const body = engine === "canvas"
+        ? await canvas({
+            modelKey: modelId, archetypeId: modelId, modeId, kind: "video",
+            params: { [key]: task, archetype: { id: modelId, modeId, modeChosenBy: "human" } },
+          })
+        : await run({ modelId, modeId, mode: "image_to_video", params: { extend_from_task_id: task } });
+      expect(body).toMatchObject({ [op]: modeId, extend_from_task_id: task });
+      expect(body).not.toHaveProperty("video_urls");
+      expect(body).not.toHaveProperty("museSourceTaskId");
+      expect(capture.calls.filter(call => call.method === "POST")).toHaveLength(1);
+    });
+  });
+
+  it("sends one Muse auto prompt with the same body as canvas text generation", async () => {
+    const text = await canvas({ modelKey: muse, archetypeId: muse, modeId: "auto", kind: "video" });
+    expect(text).toMatchObject({ prompt: "一个镜头" });
+    expect(text).not.toHaveProperty("generation_type");
+    expect(capture.calls.filter(call => call.method === "POST")).toHaveLength(1);
+    const body = await run({ modelId: muse, modeId: "auto", mode: "image_to_video" });
+    expect(body).toStrictEqual(text);
+    expect(capture.calls.filter(call => call.method === "POST")).toHaveLength(1);
+  });
+
+  it.each([undefined, "reference", "i2v", "edit"])("still refuses empty Muse image input (%s)", async modeId => {
+    const record = await driveEngineB(capture, {
+      vendorKey: "apimart", modelId: muse, mode: "image_to_video", ...(modeId ? { modeId } : {}),
+      prompt: "一个镜头", parameters: {},
+    });
+    expect(record.failure).toBeDefined();
+    expect(capture.calls).toHaveLength(0);
+  });
+
+  it("sends just the PDF when the direct request uses the Muse reference mode", async () => {
+    const docs = ["https://assets.example.com/batch1/notes.pdf"];
+    const record = await driveEngineA(capture, {
+      vendorKey: "apimart", kind: "image_to_video", prompt: "describe",
+      extras: { modelKey: muse, archetype: { id: muse, modeId: "reference" }, document_urls: docs },
+    });
+    expect(record.request?.body).toMatchObject({ generation_type: "reference", document_urls: docs });
+    expect(record.request?.body).not.toHaveProperty("image_urls");
+    expect(capture.calls.filter(call => call.method === "POST")).toHaveLength(1);
+  });
+
+  it("sends a declared PDF reference on its own", async () => {
+    const docs = ["https://assets.example.com/batch1/notes.pdf"];
+    const body = await run({ modelId: muse, modeId: "reference", mode: "image_to_video", params: { document_urls: docs } });
+    expect(body).toMatchObject({ generation_type: "reference", document_urls: docs });
+    expect(capture.calls.filter(call => call.method === "POST")).toHaveLength(1);
+  });
+
+  it("refuses two sources before sending anything", async () => {
+    const record = await driveEngineA(capture, {
+      vendorKey: "apimart", kind: "image_to_video", prompt: "continue",
+      extras: {
+        modelKey: muse, archetype: { id: muse, modeId: "extend" },
+        extend_from_task_id: task, video_urls: [VID_A],
+      },
+    });
+    expect(record.failure).toBeDefined();
+    expect(capture.calls).toHaveLength(0);
+  });
+});
+
 describe("APIMart GPT 改图的自动比例按第一张实际发送的参考图选档", () => {
   it.each([["apimart", "4:5"], ["apimart--mini", "4:5"], ["kie", "auto"]])("同模型切换连接 %s → %s", (modelVendor, expected) => {
     const shot = createGenerationNode({ id: "edit", kind: "image", prompt: "改成日落" });

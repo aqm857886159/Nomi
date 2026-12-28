@@ -43,6 +43,8 @@ export const KLING_V4 = videoModel({
   },
   paramMap: {
     rules: [
+      // 只传秒数以省略空值。可灵编辑允许自定时长，不能套用 Omni 编辑一律省略的规则。
+      { wire: "duration", fromMany: ["duration"], transform: "omniOutputSeconds" },
       { wire: "aspect_ratio_wire", fromMany: ["aspect_ratio", "omni_reference_task_type"], transform: "kling4InputAspect" },
       { wire: "audio_setting", fromMany: ["audio_setting", "omni_reference_task_type"], transform: "kling4InputAudio" },
     ],

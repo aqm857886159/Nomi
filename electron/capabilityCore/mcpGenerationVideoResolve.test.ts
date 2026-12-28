@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildVideoModelCandidates } from "../shared/videoCapabilities";
+import { referenceDemandForRole } from "../shared/canvas/edgeAdmission";
 import { effectiveVideoModes } from "../shared/videoCapabilities/recommendation";
 import { modeTransportFor } from "../shared/videoCapabilities/modeTransport";
 import { normalizeVideoCandidate } from "./mcpGenerationVideoResolve";
@@ -24,6 +25,22 @@ const plan = (providerId: string, modelId: string, mode: string, modeId?: string
 });
 
 describe("模式决定种类", () => {
+  it("resolves an explicit Muse auto prompt before pricing without turning an old image placeholder into consent", () => {
+    const modelKey = "muse-video-ext";
+    const candidates = buildVideoModelCandidates([{ provider: "apimart", modelKey, label: modelKey }]);
+    const empty = plan("apimart", modelKey, "image_to_video");
+    const auto = { ...empty, modeId: "auto" };
+    const normalized = normalizeVideoCandidate(empty, candidates);
+    expect(normalizeVideoCandidate(normalized, candidates)).toMatchObject({ mode: empty.mode });
+    expect(normalized.modeId).toBeUndefined();
+    expect(normalizeVideoCandidate(auto, candidates)).toMatchObject({ mode: "text_to_video", modeId: "t2v" });
+    expect(normalizeVideoCandidate(auto, candidates, [referenceDemandForRole(undefined, "image")])).toMatchObject(auto);
+    expect(normalizeVideoCandidate({ ...auto, sealedContractHash: "sealed" }, candidates)).toMatchObject(auto);
+    for (const parameters of [{ first_frame_image: "" }, { document_urls: ["bad"] }, { extend_from_task_id: "task_1" }]) {
+      expect(normalizeVideoCandidate({ ...auto, parameters }, candidates)).toMatchObject({ ...auto, parameters });
+    }
+  });
+
   it.each(replays)("%s：modeId 决定传输，不拿 taskKind 拒收", (_id, provider, modelKey, modeId, taskKind) => {
     const candidates = buildVideoModelCandidates([{ provider, modelKey, label: modelKey }]);
     expect(candidates).toHaveLength(1);

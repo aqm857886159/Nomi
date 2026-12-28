@@ -168,9 +168,15 @@ function buildReferenceExtras(
     const archetypeInput = buildArchetypeInputParams(meta, mode, edgeReferences)
     if (references.referenceDurations) {
       const issue = referenceDurationIssue(mode, archetypeInput, references.referenceDurations)
-      if (issue) throw new Error(i18n.t(`generationCommon.runner.${issue.kind}`, {
-        media: translateModelDisplayText(issue.label), seconds: issue.seconds,
-      }))
+      if (issue) {
+        const params = { media: translateModelDisplayText(issue.label), seconds: issue.seconds }
+        const message = {
+          referenceTooShort: 'generationCommon.runner.referenceTooShort',
+          referenceTooLong: 'generationCommon.runner.referenceTooLong',
+          referenceTotalTooLong: 'generationCommon.runner.referenceTotalTooLong',
+        } as const
+        throw new Error(i18n.t(message[issue.kind], params))
+      }
     }
     // 标准参考面（camelCase firstFrameUrl/lastFrameUrl/referenceImages）**与档案投影并存**——
     // electron 侧的标准键（reference_images/chat_image_parts/image_url…）由它派生，通用中转模板

@@ -68,8 +68,18 @@ export function resolveAnchoredPopoverPlacement(
  * NomiSelect 整个露出的菜单的选项区高度：内容多高就多高，但不许被窗口边切掉——
  * 窗口剩余高度（减去小标题、尾行这些滚动区外的部分）放不下时取窗口那一截，在菜单里滚。纯 DOM 量，不猜行高。
  */
-export function fittedOptionsHeight(list: HTMLElement, availableHeight: number): number {
+export function fittedOptionsHeight(list: HTMLElement, availableHeight: number, wholeRows?: number): number {
   const dropdown = list.parentElement
   const outside = dropdown ? Math.max(0, dropdown.getBoundingClientRect().height - list.getBoundingClientRect().height) : 0
-  return Math.max(0, Math.floor(Math.min(list.scrollHeight, availableHeight - outside)))
+  const fitted = Math.max(0, Math.floor(Math.min(list.scrollHeight, availableHeight - outside)))
+  if (!wholeRows) return fitted
+  // 首屏只量到最后一整行；说明可换行。两行之差不受列表已滚动距离影响。
+  const rows = list.querySelectorAll('[role="option"]')
+  const top = rows[0]?.getBoundingClientRect().top
+  if (top === undefined) return fitted
+  for (let count = Math.min(rows.length, wholeRows); count > 0; count--) {
+    const height = Math.ceil(rows[count - 1]!.getBoundingClientRect().bottom - top)
+    if (height > 0 && height <= fitted) return height
+  }
+  return fitted
 }

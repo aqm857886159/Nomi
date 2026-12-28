@@ -44,7 +44,7 @@ vi.mock("../capabilityCore/rendererBridge", () => ({
 
 import { specializeArchetypeForVendor } from "../shared/modelArchetypes/entry";
 import { getArchetypeById } from "../shared/modelArchetypes/builtInCatalog";
-import { modeIsTaskChoice } from "../shared/modelArchetypes/modeForInputs";
+import { imageListCapacity, modeIsTaskChoice } from "../shared/modelArchetypes/modeForInputs";
 import { modeTransportFor } from "../shared/videoCapabilities/modeTransport";
 import { videoArchetypeIdFromMeta } from "../shared/videoCapabilities";
 import { spendReferenceKey } from "../shared/contracts/pendingSpendConfirm";
@@ -110,7 +110,10 @@ function buildCells() {
     for (const mode of archetype.modes) {
       const imgSlots = mode.slots.filter((s: { kind: string }) => ["first_frame", "last_frame", "image_ref"].includes(s.kind));
       const cap = imgSlots.reduce((s: number, slot: { kind: string; max?: number }) => s + (slot.max ?? (slot.kind === "image_ref" ? 3 : 1)), 0);
-      const sizes = imgSlots.length ? [0, 1, cap] : [0];
+      // A larger catalog limit must not retire the previous boundary. Probe the shared ceiling as well as the slot sum.
+      const prefix = `${row.modelKey}|${mode.id}|n=`;
+      const previous = Object.keys(bodiesSnapshot.bodies).filter(key => key.startsWith(prefix)).map(key => Number(key.slice(prefix.length)));
+      const sizes = imgSlots.length ? [0, 1, Math.min(cap, imageListCapacity(mode)), cap, ...previous] : [0];
       for (const n of [...new Set(sizes)]) {
         cells.push({
           cell: {

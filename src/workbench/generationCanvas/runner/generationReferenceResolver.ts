@@ -431,7 +431,7 @@ function resolveReferencesWithFrames(
       const last = urlIn('last_frame')
       return {
         hasFirst: Boolean(slotOf('first_frame')), hasLast: Boolean(slotOf('last_frame')), first, last, sourceVideoUrl,
-        images: manual && slotOf('image_ref') && (first || last)
+        images: slotOf('image_ref') && (first || last)
           ? imageReferenceImages.filter((url) => (url !== first && url !== last) || inArray('image_ref', url))
           : imageReferenceImages,
         videos: sourceVideoUrl ? referenceVideos.filter((url) => url !== sourceVideoUrl || inArray('video_ref', url)) : referenceVideos,

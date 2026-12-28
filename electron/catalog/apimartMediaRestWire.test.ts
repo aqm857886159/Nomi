@@ -428,6 +428,17 @@ describe("APIMart 可灵 4.0 的参考、编辑和续写", () => {
     expect(() => send("reference", { ...image, audio_setting: "origin" })).toThrow();
   });
 
+  it("没有方式记录也按编辑标记跟随源片时长，显式秒数照发", () => {
+    const edit = { omni_reference_task_type: "edit", video_urls: [clip] };
+    const wire = (params: Record<string, unknown>) => buildBody(model, "image_to_video", params, undefined, true).body;
+    const body = wire(edit);
+    expect(body).toMatchObject({ ...edit, audio_setting: "origin" });
+    expect(body).not.toHaveProperty("duration");
+    expect(wire({ ...edit, duration: 6 })).toHaveProperty("duration", 6);
+    expect(wire({ ...edit, omni_reference_task_type: "extend" })).toHaveProperty("duration", 5);
+    expect(() => wire({ ...edit, video_urls: [] })).toThrow();
+  });
+
   it("编辑恰收一段源视频，省时长和比例跟随原片，主动选 auto 必须生成新声", () => {
     const src = { video_urls: [clip], image_urls: [REF] };
     const body = send("edit", src);
@@ -670,6 +681,23 @@ describe("FLUX 3 Video · APIMart generation.md 2026-12-27", () => {
     expect(single).toMatchObject({ mode: "v2v", video_urls: [clip], resolution: "fhd" });
     expect(single).not.toHaveProperty("video_url");
     expect(() => buildBody(row(key), "image_to_video", { video_urls: [clip], safety_tolerance: 5 }, "v2v", true)).toThrow();
+  });
+
+  it("样片封存后按原目录键复核，普通行不能借样片标记或外部参数混过", () => {
+    const recheck = (body: unknown, sealedCatalogModelKey: string) =>
+      applyRequestTransformSync("apimart-canonical-model-id", body, {
+        baseUrl: "", sealedCatalogModelKey, request: { extras: { modelKey: sample } },
+      });
+    const draft = buildBody(row(sample), "text_to_video", {}, "t2v", true).body;
+    expect(recheck(draft, sample)).toEqual(draft);
+    expect(() => recheck(draft, key)).toThrow();
+    expect(() => recheck({ ...draft, resolution: "fhd" }, sample)).toThrow();
+    const final = buildBody(row(sample), "text_to_video", {
+      archetype: { id: sample, modeId: "sample-final" }, draft_task_id: "task_fixture", resolution: "fhd",
+    }, "sample-final", true).body;
+    expect(recheck(final, sample)).toEqual(final);
+    expect(() => recheck(final, key)).toThrow();
+    expect(() => recheck({ ...final, prompt: "unexpected" }, sample)).toThrow();
   });
 
   it("样片继承三个入口、只出 hd，转正片只交样片号和目标清晰度", () => {

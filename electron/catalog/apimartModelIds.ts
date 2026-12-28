@@ -126,7 +126,8 @@ function normalizeFluxVideo(input: JsonRecord, sample: boolean): JsonRecord {
 // 在模型别名归一之前区分样片与正片。旧字段若误落普通映射，不能把转正片变成一次新的付费生成。
 function checkedFluxVideo(input: unknown, context: RequestTransformContext): unknown {
   if (!isRecord(input)) return input;
-  const sample = input.model === FLUX_3_VIDEO_SAMPLE_ARCHETYPE.id;
+  const sample = input.model === FLUX_3_VIDEO_SAMPLE_ARCHETYPE.id
+    || (input.model === FLUX_3_VIDEO_ARCHETYPE.id && context.sealedCatalogModelKey === FLUX_3_VIDEO_SAMPLE_ARCHETYPE.id);
   if (!sample && input.model !== FLUX_3_VIDEO_ARCHETYPE.id) return input;
   const body = normalizeFluxVideo(input, sample);
   const extras = isRecord(context.request) && isRecord(context.request.extras) ? context.request.extras : {};

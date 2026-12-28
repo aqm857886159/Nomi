@@ -444,8 +444,10 @@ export function priceQueryFromFinalRequest(
   const snapshotOnlyUnit = !rendered && row?.billing === 'per-unit' && row.category === kind
   if (!rendered && !roughOnly && !snapshotOnlyUnit) return { reason: 'not-listed' }
   const unsupported = Object.keys(body).filter(key => !quotable(key))
-  // 未核价的来源或附件也不能用只有快照的粗估兜底。
-  if (unsupported.some(key => key === 'extend_from_task_id' || key === 'document_urls')) return { reason: 'not-listed' }
+  // 画布用 undefined 清掉旧参考，和点头模板过线后缺键同义。实际带来的未核价附件仍拒绝粗估。
+  if (unsupported.some(key => (key === 'extend_from_task_id' || key === 'document_urls') && body[key] !== undefined)) {
+    return { reason: 'not-listed' }
+  }
   // 仅有快照行的粗估仍不得放行未核价的审核开关或未投影的样片标记。
   if (snapshotOnlyUnit && unsupported.some(key => key === 'nsfw_check' || key === 'draft')) {
     return { reason: 'not-listed' }

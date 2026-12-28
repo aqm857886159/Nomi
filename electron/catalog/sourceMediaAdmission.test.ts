@@ -51,6 +51,16 @@ describe("source media and previous results use the same admission decision", ()
     expect(() => project(omni, { video_urls: ["data:video/mp4;base64,AAAA"] }, "extend")).toThrow();
   });
 
+  it("does not turn a restored list of two Muse references into two starts and two ends", () => {
+    const images = [still, "https://example.invalid/restored.png"];
+    const input = { archetypeInput: { image_urls: images }, referenceImages: images, referenceImageUrls: [...images] };
+    expect(project(muse, input, "auto")).toMatchObject({ image_urls: images });
+    // The mirror cannot fill either required frame or conceal two files sent to a single frame.
+    expect(() => project(muse, input, "first_last")).toThrow();
+    expect(() => project(muse, { ...input, first_frame_image: images }, "auto")).toThrow();
+    expect(() => project(muse, { ...input, referenceImages: [still, "https://example.invalid/other.png"] }, "auto")).toThrow();
+  });
+
   it("counts a Muse task once across aliases, and PDFs once outside the media slots", () => {
     const mode = getArchetypeById(muse)!.modes.find((item) => item.id === "extend")!;
     const docs = Array.from({ length: 10 }, (_, index) => `https://example.invalid/${index}.pdf`);

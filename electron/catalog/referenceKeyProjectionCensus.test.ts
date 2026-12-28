@@ -29,8 +29,13 @@ function seededContext(mapping: ReturnType<typeof seededMapping>) {
 describe("reference-key projection census — declared reference behavior", () => {
   it("has no false positives in real seeded creation bodies", () => {
     const census = buildReferenceKeyCensus();
-    expect(census.summary.seededMappings).toBe(345); // 主线 343 + Seed Audio 1.5 生成 / 分离 / 配音（+3）；2026-12-25 KIE Suno v5.5 -4 + APIMart Suno v6.1 +4 净 0；2026-12-27 停用自带配音 nomi-audio text_to_audio（-1）
-    expect(census.summary.rowsWithClassifiedKeys).toBe(181); // 2026-12-25 删 KIE Suno v5.5（upload-extend/upload-cover 两条带参考键）= -2，APIMart Suno v6.1 四条无参考键
+    // FLUX 样片新增三条映射。图生和续拍共用媒体模板，转成片的样片任务号不属于媒体参考键。
+    expect(census.summary.seededMappings).toBe(348);
+    expect(census.summary.rowsWithClassifiedKeys).toBe(182);
+    const sample = census.rows.filter((row) => row.modelKey === "flux-3-video-sample");
+    expect(sample.map(({ id, keys }) => ({ id, keys: keys.map(({ key }) => key).sort() }))).toEqual([
+      { id: "seed-apimart-flux-3-video-sample-image_to_video", keys: ["image_urls", "video_url", "video_urls"] },
+    ]);
     expect(census.summary.falsePositiveRows).toBe(0);
     expect(census.summary.falsePositiveKeys).toBe(0);
     expect(census.summary.falsePositiveKeyNames).toEqual([]);

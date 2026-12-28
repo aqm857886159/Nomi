@@ -57,7 +57,7 @@
     {
       "family": "flux",
       "source": "docs/plan/2026-11-07-catalog-media-rest.md",
-      "latest": ["flux-3-image", "flux-3-image-klein", "flux-3-video"],
+      "latest": ["flux-3-image", "flux-3-image-klein", "flux-3-video", "flux-3-video-sample"],
       "previous": [],
       "older": [],
       "note": "FLUX 2 Pro 只在 Kie 和 Runway，不在 APIMart 目录"

@@ -464,8 +464,8 @@ type SingleNodeRunOptions = {
   onStarted?: () => void
 }
 export async function confirmAndRunNode(nodeId: string, opts: SingleNodeRunOptions & GenerationConfirmationGuards): Promise<GenerationRunOutcome> {
-  // 样片转正片和局部改图各有一份独立的报价与输入，不能让确认和执行选到不同的请求。
-  if (opts.sampleFinal && opts.regionEdit) throw new Error(i18n.t('generationCommon.sample.sourceMismatch'))
+  // 局部改图和待落地的草稿各有独立报价与输入，不能和出高清共用一次批准。
+  if (opts.sampleFinal && (opts.regionEdit || opts.deferredMaterialization)) throw new Error(i18n.t('generationCommon.sample.sourceMismatch'))
   // 点「生成」即动作起点：签发此刻打开的项目。提交前（含异步画圈与确认卡）换了项目 = 取消，没花钱；
   // 一旦提交，运行归原项目（target），之后切页/切项目都不取消它。
   const project = withProjectAction((issued) => issued)
@@ -503,9 +503,8 @@ export async function confirmAndRunNode(nodeId: string, opts: SingleNodeRunOptio
       : captureApprovedGenerationInputs([nodeId])
     const graph = useGenerationCanvasStore.getState()
     const node = opts.deferredMaterialization?.draftNode ?? graph.nodes.find(n => n.id === nodeId)
-    // 改一块花的是写字框里那个模型的钱：能不能跑、要不要问、多少钱都按换好输入的那个节点判。
-    const spending = node && edit ? regionEditExecutionNode(node, edit) : node
-    const spendingGraph = spending && edit ? { nodes: [spending], edges: [] } : graph
+    const inputNode = node && edit ? regionEditExecutionNode(node, edit) : node
+    const inputGraph = inputNode && edit ? { nodes: [inputNode], edges: [] } : graph
     // 直发才需要抢先显示排队。取回和失败卡在裁决期间仍归原运行，确认后由 own.start 接手。
     // 旧版可能已删掉主进程的索引。原卡上的取回凭据只能要求先问，不能替人同意。
     const repeatMayCharge = !opts.rerun && (
@@ -515,7 +514,7 @@ export async function confirmAndRunNode(nodeId: string, opts: SingleNodeRunOptio
     const resend = opts.resend || repeatMayCharge
     const direct = !opts.rerun && !opts.deferredMaterialization && !opts.sampleFinal && !resend
     const available = (node?.status ?? 'idle') === 'idle' || node?.status === 'success'
-    if (direct && available && node && !isGenerationNodeBusy(node) && canRunGenerationNode(spending, spendingGraph)) {
+    if (direct && available && node && !isGenerationNodeBusy(node) && canRunGenerationNode(inputNode, inputGraph)) {
       const runId = createRunId(nodeId)
       optimisticRunId = runId
       await deliverRunOutcome(project.binding, nodeId, {
@@ -536,7 +535,7 @@ export async function confirmAndRunNode(nodeId: string, opts: SingleNodeRunOptio
       })
     }
     // 高清原单是否可附着由 submit 按样片号决定。先按节点问 openRuns 会给同一笔在途单误弹重发卡。
-    const checkNodeResend = !opts.sampleFinal && (resend || (!opts.rerun && generationNodeLedger(spending)))
+    const checkNodeResend = !opts.sampleFinal && (resend || (!opts.rerun && generationNodeLedger(inputNode)))
     const first: CanvasResendDecision = checkNodeResend ? await decideResend(Boolean(resend)) : { action: 'send' }
     if (first.action === 'refuse') {
       const message = first.reason ? `${first.code}: ${first.reason}` : first.code
@@ -548,6 +547,11 @@ export async function confirmAndRunNode(nodeId: string, opts: SingleNodeRunOptio
     const request = opts.sampleFinal && node ? sampleFinalRetryOf(node, opts.sampleFinal.draftTaskId, Date.now(), opts.sampleFinal.resolution) : null
     const approvedFinal = source && request ? { source, request } : undefined
     if (opts.sampleFinal && !approvedFinal) throw new Error(i18n.t('generationCommon.sample.unavailable'))
+    // 出高清只用原样片的连接和型号。确认、耗时和用料与执行一样，不借当前节点的模型或上游参考。
+    const spending = node && approvedFinal
+      ? sampleFinalExecutionNode(node, approvedFinal.source, approvedFinal.request)
+      : inputNode
+    const spendGraph = approvedFinal && spending ? { nodes: [spending], edges: [] } : opts.deferredMaterialization?.graph
     let resendDecisionId: string | undefined
     const askToResend = async (decision: Extract<CanvasResendDecision, { action: 'ask' }>): Promise<GenerationRunOutcome | null> => {
       if (!isProjectExecutionContextCurrent(project)) return 'unavailable'
@@ -592,7 +596,7 @@ export async function confirmAndRunNode(nodeId: string, opts: SingleNodeRunOptio
       project,
       initiator: opts.initiator,
       price,
-      ...(opts.deferredMaterialization ? { graph: opts.deferredMaterialization.graph } : {}),
+      ...(spendGraph ? { graph: spendGraph } : {}),
       title: variant || opts.title || i18n.t('generationCommon.spend.startGeneration'),
       message: eta ? describeGenerationCost(1, kind, eta, price) : '',
       confirmLabel: variant || opts.confirmLabel || i18n.t('generationCommon.spend.generate'),

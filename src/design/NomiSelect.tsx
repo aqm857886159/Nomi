@@ -148,7 +148,7 @@ const DROPDOWN_MAX_WIDTH_WITH_DESCRIPTION = 340
 const DROPDOWN_MAX_WIDTH_WITH_RICH_ROWS = 400
 /**
  * 组件自己的一条规则（不是调用方的开关，2026-11-14 方向检查）：选项不超过这么多行的菜单整个露出、不滚；
- * 超过的照旧按固定最高（380 / 240）在菜单里滚。起因：方式菜单六行带说明，固定 240 时第 6 行只露半行。
+ * 超过时仍在菜单内滚动。带图标和说明的操作按实高露整行，模型和普通长列表仍封顶 380 / 240。
  */
 export const NOMI_SELECT_WHOLE_ROWS = 8
 
@@ -236,19 +236,23 @@ export function NomiSelect({
   const collapsedCount = query ? 0 : options.length - visibleOptions.length
   const hasChips = React.useMemo(() => options.some((option) => (option.chips?.length ?? 0) > 0), [options])
   const optionsRef = React.useRef<HTMLDivElement | null>(null)
-  // 行数不超过 NOMI_SELECT_WHOLE_ROWS 才整露（不设固定最高）；超过的菜单按 380 / 240 上限滚动，
+  // 长操作列表保持每项可选，首屏按整行量。其余长列表仍按原来的 380 / 240 上限滚动，
   // 且无论行数多少都用 size 中间件夹在可视区内，避免 720px 窄窗下下拉顶出视口。
   // keepMounted 在收起态会保持 display:none（scrollHeight === 0），若此时写入 maxHeight=0px 会骗过下次打开时的 flip 测量；
   // 仅在真正打开且选项区已测量到高度时写 maxHeight，关闭时立即清空。
   const showWhole = visibleOptions.length <= NOMI_SELECT_WHOLE_ROWS
   const maxDropdownOptionsHeight = showWhole ? undefined : hasRichRows ? 380 : 240
+  const fitActionRows = !showWhole && !hasRichRows && !hasChips && !searchable
+    && visibleOptions.some(option => option.glyph)
+    && visibleOptions.every(option => option.description && !option.group && !option.dividerAfter && !option.more)
   const rowFit = {
     padding: 8,
     apply: ({ availableHeight }: { availableHeight: number }) => {
       const list = optionsRef.current
       if (!list || !isOpenRef.current || list.scrollHeight === 0) return
-      const fitted = fittedOptionsHeight(list, availableHeight)
-      list.style.maxHeight = `${maxDropdownOptionsHeight === undefined ? fitted : Math.min(maxDropdownOptionsHeight, fitted)}px`
+      const fitted = fittedOptionsHeight(list, availableHeight, fitActionRows ? NOMI_SELECT_WHOLE_ROWS : undefined)
+      const height = fitActionRows || maxDropdownOptionsHeight === undefined ? fitted : Math.min(maxDropdownOptionsHeight, fitted)
+      list.style.maxHeight = `${height}px`
     },
   }
 

@@ -751,6 +751,14 @@
     },
     {
       "members": [
+        "check",
+        "stopped"
+      ],
+      "reason": "LaneStopOutcome 只记录创作者主动停止后单次工具调用的回执。审批前停下或纯读中断且结果明确时显示「已停止」，已发出的改动可能生效或回执不明时显示「待核对」。审批决定只能说明是否放行，工具失败状态也无法区分这两种结果。主进程、历史回放和面板共用这个类型。",
+      "site": "electron/shared/agentLane/laneContracts.ts::type:LaneStopOutcome/type-union"
+    },
+    {
+      "members": [
         "answered",
         "auto-granted",
         "cancelled",

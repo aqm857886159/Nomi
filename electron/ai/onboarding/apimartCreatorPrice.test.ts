@@ -47,7 +47,7 @@ describe('APIMart creator price previews', () => {
   })
 
   it.each(['gemini-omni-1.2-flash', 'gemini-omni-1.2-flash-ext'])('%s counts only added seconds, for either video source', model => {
-    for (const source of [{ extend_from_task_id: task }, { referenceVideoUrls: [clip] }]) {
+    for (const source of [{ extend_from_task_id: task }, { referenceVideoUrls: [clip] }, { archetypeInput: { video_urls: ['nomi-local://asset/project-omni/assets/take.mp4'] } }]) {
       const extend = video(model, 'extend', { ...source, duration: 6, resolution: '4k' })
       expect(priceQueryFromRequest(extend, catalog)).toMatchObject({ query: { modelId: model, hasVideoInput: true, durationSec: 6, resolution: '4k' } })
       const row = snapshot.models[model]
@@ -58,6 +58,14 @@ describe('APIMart creator price previews', () => {
     }
     const moderated = video(model, 'extend', { extend_from_task_id: task, duration: 6, nsfw_check: true })
     expect(quoteFinalRequest(moderated, catalog)).toMatchObject({ kind: 'unknown', reason: 'not-listed' })
+  })
+
+  it('treats an unrecorded Kling edit without seconds as inheriting the source duration', () => {
+    const edit: VendorPriceRequest = { vendorKey, request: { kind: 'image_to_video', prompt: '', extras: {
+      modelKey: 'kling-v4', omni_reference_task_type: 'edit', video_urls: [clip],
+    } } }
+    expect(renderFinalPriceRequest(edit, catalog)).toMatchObject({ body: { omni_reference_task_type: 'edit', video_urls: [clip] } })
+    expect(quoteFinalRequest(edit, catalog)).toMatchObject({ kind: 'unknown', reason: 'auto-param' })
   })
 
   it('does not apply Omni pricing to Muse tasks, or ordinary output rates to Kling video edits', () => {

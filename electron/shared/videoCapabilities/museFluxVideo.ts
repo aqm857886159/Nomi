@@ -39,7 +39,8 @@ function museMode(
         { slot: MUSE_VIDEOS.kind, key: MUSE_VIDEOS.inputKey!, maxBytes: 40 * MIB },
         { slot: MUSE_AUDIOS.kind, key: MUSE_AUDIOS.inputKey!, maxBytes: 32 * MIB },
       ],
-      ...(id === "reference" ? { minCount: 1 } : {}),
+      // Only explicit auto accepts a prompt alone. An unrecorded image task still needs a reference.
+      ...(id === "reference" ? { minCount: 1 } : id === "auto" ? { minCount: 0 } : {}),
       documents: { key: "document_urls", max: id === "t2v" ? 0 : 10, maxBytes: 32 * MIB },
       sourceTask: { key: "extend_from_task_id", alias: "source_task_id", prefix: "task_", slot: "video_ref", enabled: fromVideo || id === "auto" },
     },
@@ -129,7 +130,7 @@ export const FLUX_3_VIDEO_ARCHETYPE: ModelArchetype = {
       params: FLUX_PARAMS,
     },
     {
-      id: "v2v", intent: "edit", vendorTerm: "视频续写", hint: "接着一段 MP4 续拍 5–20 秒，按续拍单价计费", promptRequired: true,
+      id: "v2v", intent: "edit", vendorTerm: "视频续写", hint: "接着一段 MP4 续拍 5–20 秒，按续拍单价计算", promptRequired: true,
       transportTaskKind: "image_to_video", fixedParams: { mode: "v2v" },
       slots: [{ kind: "video_ref", label: "源视频", min: 1, max: 1, asArray: true, inputKey: "video_urls" }],
       params: FLUX_PARAMS,

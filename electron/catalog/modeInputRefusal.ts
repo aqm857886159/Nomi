@@ -4,10 +4,10 @@
  */
 import { desktopT } from "../desktopStrings";
 import { PreSendError, type DefiniteSendRefusal } from "../shared/generationDefiniteSendRefusal";
-import { modeForInputs, type ModeInput } from "../shared/modelArchetypes/modeForInputs";
+import { modeForInputs, slotCountsForMode, type ModeInput } from "../shared/modelArchetypes/modeForInputs";
 import { SLOT_ACCEPTS } from "../shared/modelArchetypes/anchorPolicy";
 import type { ArchetypeMode, ArchetypeReferenceSlotKind, ModelArchetype } from "../shared/modelArchetypes/types";
-import type { ModeConstraintViolation, ReferenceCounts } from "../shared/videoCapabilities/crossFieldConstraints";
+import { validateModeConstraints, type ModeConstraintViolation, type ReferenceCounts } from "../shared/videoCapabilities/crossFieldConstraints";
 
 /**
  * 发送前拒收：方式要的输入请求里没有。`code` 供机读（尺子、Agent 回执）；原话给人看。
@@ -58,6 +58,8 @@ function modeThatFitsInputs(archetype: ModelArchetype, current: ArchetypeMode, c
   if (!inputs.length) return undefined;
   const fit = modeForInputs(archetype, inputs, null);
   if (fit.status !== "ok" || fit.taken !== inputs.length || fit.mode.id === current.id) return undefined;
+  // 槽位放得下仍可能缺配套素材。用推荐方式实际分配的角色复核，避免点名后再次被同一规则拒收。
+  if (validateModeConstraints(fit.mode, {}, slotCountsForMode(fit.mode, inputs))) return undefined;
   return fit.mode;
 }
 

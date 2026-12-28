@@ -35,7 +35,13 @@ describe("official vendor-doc audit wire construction", () => {
     expect(mappings.filter((mapping) => mapping.vendorKey === "kie")).toHaveLength(36);
     // 2026-09-28 −2 apimart：Sora 2 退役（文生 + 图生两条 mapping 随目录行一起摘掉）。
     // 2026-12-25 +4 apimart：新增 Suno V6.1 / V6.1 WILD 及各自 Sounds 映射。
-    expect(mappings.filter((mapping) => mapping.vendorKey === "apimart")).toHaveLength(140); // 2026-12-27 −1：停用自带配音 nomi-audio text_to_audio（转写拆为 whisper-1）；Seed Audio 1.5 生成 / 分离 / 配音（+3）；2026-12-20 +4：可灵 4.5 Preview / Seedance 2.6 各文生 + 图生；2026-12-10 R5.1 +2：Nano Banana 3 / Ext 的 upscale 映射；之前 128
+    // FLUX 3 Video 样片增加文生、媒体输入和转成片三条独立映射。
+    expect(mappings.filter((mapping) => mapping.vendorKey === "apimart")).toHaveLength(143);
+    expect(mappings.filter((mapping) => mapping.modelKey === "flux-3-video-sample").map(({ id }) => id).sort()).toEqual([
+      "seed-apimart-flux-3-video-sample-final-text_to_video",
+      "seed-apimart-flux-3-video-sample-image_to_video",
+      "seed-apimart-flux-3-video-sample-text_to_video",
+    ]);
 
     for (const mapping of mappings) {
       const operation = mapping.create;

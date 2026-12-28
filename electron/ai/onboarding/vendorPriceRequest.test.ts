@@ -515,6 +515,8 @@ it('does not guess a Muse attachment fee from the output-only snapshot', () => {
   const body = { model: modelId, duration: 8, resolution: '720p' }
   const request = { vendorKey: 'apimart', kind: 'video' as const, modelId, body }
   expect(priceQueryFromFinalRequest(request)).toMatchObject({ query: { assumedOptions: true } })
+  expect(priceQueryFromFinalRequest({ ...request, body: { ...body, document_urls: undefined } }))
+    .toEqual(priceQueryFromFinalRequest(request))
   expect(priceQueryFromFinalRequest({ ...request, body: { ...body, document_urls: ['https://example.invalid/brief.pdf'] } }))
     .toEqual({ reason: 'not-listed' })
 })

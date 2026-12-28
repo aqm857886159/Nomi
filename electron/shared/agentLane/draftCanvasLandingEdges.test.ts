@@ -43,6 +43,27 @@ describe("回执读画布上真实的边（#29）", () => {
       .toEqual([{ anchorNodeId: "n-a1", shotNodeId: "n-v1" }]);
   });
 
+  it.each([
+    ["gemini-omni-1.2-flash", "edit", "extend_from_task_id"],
+    ["gemini-omni-1.2-flash-ext", "extend", "extend_from_task_id"],
+    ["muse-video-ext", "v2v", "source_task_id"],
+  ])("%s/%s 回执只在源任务号通过校验时免报缺视频", (modelId, modeId, key) => {
+    const line = (parameters: Record<string, unknown>) => summarizeDraftedShotsForModel({
+      operation: { candidate: { ...candidate("v1", "image-to-video"), modelId, modeId, references: [], parameters } },
+    })!;
+    const task = { [key]: "task_fixture" };
+    const valid = line(task);
+    expect(valid).toContain("effectiveMode=" + modeId);
+    expect(valid).toContain("references=0 (none attached)");
+    expect(valid).toContain(key + ': "task_fixture"');
+    expect(valid).not.toContain("NEEDS_INPUT");
+    expect(line({})).toContain("NEEDS_INPUT");
+    expect(line({ [key]: "  " })).toContain("NEEDS_INPUT");
+    const stale = { video_urls: ["https://example.invalid/old.mp4"] };
+    expect(line(stale)).toContain("NEEDS_INPUT");
+    expect(line({ ...task, ...stale })).toContain("NEEDS_INPUT");
+  });
+
   it("文案只在真有边时说「N 条连接」；零条边不说", () => {
     const placed = (edges?: unknown[]) => ({ state: "placed" as const, shotCount: 2, nodes, ...(edges ? { edges } : {}) });
     const text = (edges?: unknown[]) => describeDraftCanvasLanding(draftCanvasLandingOf({ canvasLanding: placed(edges) }));
