@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { cp, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { cleanupTestTemp, makeTempDirAsync } from '../../scripts/_test-temp.mjs';
 import { join, relative } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { laneTraceDirectory, writeLaneTrace, writeTraceFile } from '../../electron/agentLane/laneTrace.mjs';
@@ -12,8 +12,8 @@ const windows = { skip: process.platform !== 'win32' };
 const denied = { code: 'permission_denied' };
 
 async function project(t: TestContext) {
-  const dir = await mkdtemp(join(tmpdir(), 'nomi-acl-隔离-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = await makeTempDirAsync('nomi-acl-隔离-');
+  t.after(() => cleanupTestTemp(dir));
   return dir;
 }
 

@@ -427,7 +427,8 @@ function createLaneSessionAdapter(
 
   const beforeAppend = async (): Promise<void> => {
     assertOpen();
-    if (metadata.path) await hardenLaneSessionFile(metadata.path);
+    if (!manager.isPersisted()) throw new Error('agent_lane_read_only');
+    await hardenLaneSessionFile(metadata.path);
     assertOpen();
   };
 
@@ -479,35 +480,29 @@ function createLaneSessionAdapter(
     appendMessage: async (message) => {
       await beforeAppend();
       // 和 pi 的 AgentSession 收到带附加数据的消息时同一种存法。
-      const id = message.role === 'custom'
+      return message.role === 'custom'
         ? manager.appendCustomMessageEntry(message.customType, message.content, message.display, message.details)
         : manager.appendMessage(message as Parameters<PiSessionManager['appendMessage']>[0]);
-      return id;
     },
     appendCustomEntry: async (customType, data) => {
       await beforeAppend();
-      const id = manager.appendCustomEntry(customType, data);
-      return id;
+      return manager.appendCustomEntry(customType, data);
     },
     appendCompaction: async (summary, firstKeptEntryId, tokensBefore, details, fromHook, usage) => {
       await beforeAppend();
-      const id = manager.appendCompaction(summary, firstKeptEntryId, tokensBefore, details, fromHook, usage);
-      return id;
+      return manager.appendCompaction(summary, firstKeptEntryId, tokensBefore, details, fromHook, usage);
     },
     appendContextEdit: async (targetId, replacement) => {
       await beforeAppend();
-      const id = manager.appendContextEdit(targetId, replacement);
-      return id;
+      return manager.appendContextEdit(targetId, replacement);
     },
     appendModelChange: async (provider, modelId) => {
       await beforeAppend();
-      const id = manager.appendModelChange(provider, modelId);
-      return id;
+      return manager.appendModelChange(provider, modelId);
     },
     appendThinkingLevelChange: async (thinkingLevel) => {
       await beforeAppend();
-      const id = manager.appendThinkingLevelChange(thinkingLevel);
-      return id;
+      return manager.appendThinkingLevelChange(thinkingLevel);
     },
     appendUsage: async (kind, model, usage) => {
       await beforeAppend();
@@ -588,11 +583,7 @@ export async function deleteLaneSession(projectDir: string, laneName: string): P
   return true;
 }
 
-async function openReadonlyInMemory(
-  metadata: LaneSessionMetadata,
-  laneName: string,
-  loader: Pick<typeof import('@earendil-works/pi-coding-agent'), 'SessionManager' | 'parseSessionEntries'>,
-): Promise<PiSessionManager> {
+async function readPreviewEntries(metadata: LaneSessionMetadata, laneName: string, loader: PiSessionModule) {
   // SessionManager.open can repair a missing final newline or migrate earlier versions on disk.
   const raw = await readFile(metadata.path, 'utf8');
   const end = raw.indexOf('\n');
@@ -602,7 +593,15 @@ async function openReadonlyInMemory(
   if (converted && !converted.migrated) throw new Error('agent_lane_execute_failed');
   const entries = loader.parseSessionEntries(converted?.migrated ? converted.v3Content : raw);
   if (entries[0]?.type !== 'session' || entries[0].id !== metadata.id) throw new Error('agent_lane_execute_failed');
-  return loader.SessionManager.inMemory(metadata.cwd, undefined, entries);
+  return entries;
+}
+
+/** A preview may be blank, pre-addressed, or projected from disk. Never bind Pi to a writable path here. */
+async function createInMemorySession(laneName: string, loader: PiSessionModule, source?: LaneSessionMetadata | string): Promise<PiSessionManager> {
+  const saved = typeof source === 'object' ? source : undefined;
+  const entries = saved && await readPreviewEntries(saved, laneName, loader);
+  const options = typeof source === 'string' && source ? { id: source } : undefined;
+  return loader.SessionManager.inMemory(saved?.cwd ?? laneSessionCwd(laneName), options, entries);
 }
 
 function openSessionHandle(
@@ -610,7 +609,11 @@ function openSessionHandle(
   metadata: LaneSessionMetadata,
   { buildSessionProjection }: PiSessionModule,
   releaseOwner: () => void,
+  readOnly: boolean,
 ): LaneSessionOpen {
+  const file = manager.getSessionFile();
+  if (manager.isPersisted() === readOnly || manager.getSessionId() !== metadata.id
+    || (!readOnly && (!file || resolve(file) !== resolve(metadata.path)))) throw new Error('agent_lane_execute_failed');
   const session = createLaneSessionAdapter(manager, metadata, buildSessionProjection, releaseOwner);
   return {
     session,
@@ -636,7 +639,7 @@ async function openExistingMetadata(
     const module = await loadSessionManagerModule();
     let manager: PiSessionManager;
     if (readOnly) {
-      manager = await openReadonlyInMemory(metadata, laneName, module);
+      manager = await createInMemorySession(laneName, module, metadata);
     } else {
       await upgradeV4SessionFileIfNeeded(metadata.path, laneName);
       await hardenLaneSessionFile(metadata.path);
@@ -644,7 +647,7 @@ async function openExistingMetadata(
     }
     readOldInputsAsCustomMessages(manager);
     restorePersistedLeaf(manager);
-    const opened = openSessionHandle(manager, metadata, module, releaseOwner);
+    const opened = openSessionHandle(manager, metadata, module, releaseOwner, readOnly);
     transferred = true;
     return opened;
   } finally {
@@ -690,7 +693,7 @@ async function createNewSession(projectDir: string, laneName: string, explicitId
       createdAt: toTimestampMs(header.timestamp),
       modifiedAt: Math.trunc(info.mtimeMs),
     };
-    const opened = openSessionHandle(manager, metadata, module, releaseOwner);
+    const opened = openSessionHandle(manager, metadata, module, releaseOwner, false);
     transferred = true;
     return opened;
   } finally {
@@ -698,20 +701,14 @@ async function createNewSession(projectDir: string, laneName: string, explicitId
   }
 }
 
-async function createInMemorySession(laneName: string, explicitId?: string): Promise<LaneSessionOpen> {
-  const cwd = laneSessionCwd(laneName);
+async function openEmptyPreview(laneName: string, explicitId?: string): Promise<LaneSessionOpen> {
   const module = await loadSessionManagerModule();
-  const manager = module.SessionManager.inMemory(cwd, explicitId ? { id: explicitId } : undefined);
+  const manager = await createInMemorySession(laneName, module, explicitId);
   const header = manager.getHeader();
   const timestamp = header ? toTimestampMs(header.timestamp) : Date.now();
-  const metadata: LaneSessionMetadata = {
-    id: manager.getSessionId(),
-    cwd,
-    path: '',
-    createdAt: timestamp,
-    modifiedAt: timestamp,
-  };
-  return openSessionHandle(manager, metadata, module, () => undefined);
+  return openSessionHandle(manager, {
+    id: manager.getSessionId(), cwd: laneSessionCwd(laneName), path: '', createdAt: timestamp, modifiedAt: timestamp,
+  }, module, () => undefined, true);
 }
 
 export async function openLaneSession(
@@ -737,7 +734,7 @@ export async function openLaneSession(
       return known[0]
         ? await openExistingMetadata(known[0], laneName, readOnly)
         : readOnly
-          ? await createInMemorySession(laneName, options.createSessionId)
+          ? await openEmptyPreview(laneName, options.createSessionId)
           : await createNewSession(options.projectDir, laneName, options.createSessionId);
     }
     if (options.sessionId === undefined) {
@@ -748,7 +745,7 @@ export async function openLaneSession(
       return newest
         ? await openExistingMetadata(newest, laneName, readOnly)
         : readOnly
-          ? await createInMemorySession(laneName)
+          ? await openEmptyPreview(laneName)
           : await createNewSession(options.projectDir, laneName);
     }
     const metadata = known.find((candidate) => candidate.id === options.sessionId);

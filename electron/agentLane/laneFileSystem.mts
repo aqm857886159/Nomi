@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { constants, type BigIntStats } from 'node:fs';
 import { chmod, lstat, mkdir, open, rm } from 'node:fs/promises';
 import { basename, dirname } from 'node:path';
+import { fsyncIfDurable } from '../durability.js';
 import { sameFileIdentity } from '../fileIdentity.js';
 import { renameWithRetry } from '../jsonFile.js';
 import { checkWindowsLanePath } from './laneWindowsAcl.mjs';
@@ -25,7 +26,7 @@ export function rethrowLaneAccessFailure(cause: unknown): void {
   if (code === 'EACCES' || code === 'EPERM' || code === 'ELOOP') throw new LaneSessionPermissionError(cause);
 }
 
-export async function protectLegacyArchive(path: string, kind: 'directory' | 'file'): Promise<void> {
+async function checkArchiveAccess(path: string, kind: 'directory' | 'file'): Promise<void> {
   if (process.platform !== 'win32') return;
   try {
     await checkWindowsLanePath(path, kind, 'legacy-archive');
@@ -33,6 +34,20 @@ export async function protectLegacyArchive(path: string, kind: 'directory' | 'fi
     throw new LaneSessionPermissionError(cause);
   }
 }
+
+// Recovery can find two names for one archive. The caller still proves the exact pair and its bytes.
+export const protectLegacyArchive = {
+  directory: (path: string) => checkArchiveAccess(path, 'directory'),
+  async file(path: string, expected: BigIntStats | undefined): Promise<BigIntStats | undefined> {
+    if (!expected || process.platform !== 'win32') return expected;
+    await checkArchiveAccess(path, 'file');
+    const current = await lstat(path, { bigint: true });
+    if (!current.isFile() || !sameFileIdentity(expected, current) || current.nlink !== expected.nlink
+      || current.size !== expected.size || current.mtimeMs !== expected.mtimeMs) throw new LaneSessionPermissionError();
+    return current;
+  },
+  stage: (path: string, bytes: Buffer, check: () => void) => createPrivateFile(path, bytes, check),
+};
 
 export async function ensureLaneSessionsRoot(directory: string): Promise<void> {
   try {
@@ -98,24 +113,41 @@ async function discardOwned(path: string, owned: BigIntStats): Promise<void> {
 }
 
 /** Exclusive, empty file first. Verify the inherited ACL and the open handle before writing text. */
-export async function createPrivateLaneFile(path: string, contents: string): Promise<BigIntStats> {
+export function createPrivateLaneFile(path: string, contents: string): Promise<BigIntStats> {
+  return createPrivateFile(path, contents);
+}
+
+async function createPrivateFile(path: string, contents: string | Buffer, archiveGuard?: () => void): Promise<BigIntStats> {
   const file = await open(path, 'wx', LANE_FILE_MODE).catch((error) => {
     rethrowLaneAccessFailure(error);
     throw error;
   });
   let owned: BigIntStats | undefined;
+  let writingArchive = false;
   let complete = false;
   try {
     owned = await file.stat({ bigint: true });
     if (process.platform !== 'win32') await file.chmod(LANE_FILE_MODE);
-    if (!sameFileIdentity(owned, await checkLaneSessionFile(path))) throw new LaneSessionPermissionError();
-    await file.writeFile(contents, 'utf8');
+    if (archiveGuard) {
+      if (owned.nlink !== 1n || owned.size !== 0n) throw new LaneSessionPermissionError();
+      await protectLegacyArchive.file(path, owned);
+      archiveGuard();
+      writingArchive = true;
+    } else if (!sameFileIdentity(owned, await checkLaneSessionFile(path))) throw new LaneSessionPermissionError();
+    await file.writeFile(contents);
+    if (archiveGuard) {
+      await file.chmod(0o400);
+      fsyncIfDurable(file.fd);
+    }
     await verifyIdentity(path, owned);
     complete = true;
     return owned;
   } finally {
     await file.close();
-    if (!complete && owned) await discardOwned(path, owned);
+    if (!complete && owned && !writingArchive) {
+      archiveGuard?.();
+      if (!archiveGuard || (await namedFile(path))?.size === 0n) await discardOwned(path, owned);
+    }
   }
 }
 

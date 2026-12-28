@@ -144,18 +144,13 @@ async function migrate(options: LegacyMigrationOptions): Promise<LegacyMigration
     const targets = plan.conversations.map(conversation => targetShape(conversation,
       sources.find(source => source.id === conversation.sourceKind)!.hash!));
     if (manifest) {
-      const knownManifestSources = sources.map(source => {
-        const recorded = manifestById!.get(source.id)!;
-        return { id: recorded.id, hash: recorded.hash };
-      });
-      if (!same(knownManifestSources, sources) || !same(manifest.counts, counts)
+      if (sources.some(source => manifestById!.get(source.id)?.hash !== source.hash)
+        || !same(manifest.counts, counts)
         || !same(manifest.targets.map(targetFields), targets)) fail();
     } else {
       if (!counts.sourceFiles) return counts;
-      if (process.platform === 'win32') {
-        await protectLegacyArchive(join(nomi, 'legacy-archive'), 'directory');
-        access.check();
-      }
+      await protectLegacyArchive.directory(join(nomi, 'legacy-archive'));
+      access.check();
       manifest = { version: 1, parserVersion: 1, transactionId, phase: 'prepared', locale: options.locale,
         binding: options.binding, sources, counts, targets: targets.map(target => ({ ...target, sessionId: randomUUID() })) };
       manifestBytes = access.writeManifest(file, manifest, undefined);

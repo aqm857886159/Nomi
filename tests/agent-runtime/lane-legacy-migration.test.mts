@@ -251,7 +251,7 @@ async function copyV0251Stage(t: TestContext, stage: 'prepared' | 'verified' | '
   if (process.platform === 'win32' && stage !== 'completed' && privateCopy) {
     const nomi = join(projectDir, '.nomi');
     fs.mkdirSync(nomi, { recursive: true });
-    await protectLegacyArchive(join(nomi, 'legacy-archive'), 'directory');
+    await protectLegacyArchive.directory(join(nomi, 'legacy-archive'));
     if (stage === 'verified') await ensureLaneSessionsRoot(join(nomi, 'agent-sessions'));
   }
   await cp(join(V0251_FIXTURE, stage, 'project'), projectDir, { recursive: true });
