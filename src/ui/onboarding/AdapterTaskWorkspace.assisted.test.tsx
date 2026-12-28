@@ -122,10 +122,10 @@ describe('assisted recovery', () => {
   it('review opens the clicked model and offers only the two connected assistants', async () => {
     secondClient = true
     await render()
-    expect(buttons('Set up with an assistant')).toHaveLength(2)
-    await click(buttons('Set up myself')[1])
+    expect(buttons(i18n.t('onboardingProviders.adapterVerification.action.askAssistant'))).toHaveLength(2)
+    await click(buttons(i18n.t('onboardingProviders.adapterVerification.action.manualSetup'))[1])
     expect(manual).toHaveBeenCalledWith('atlas-v2')
-    await click(buttons('Set up with an assistant')[1])
+    await click(buttons(i18n.t('onboardingProviders.adapterVerification.action.askAssistant'))[1])
     expect(by('[data-model-home-assisted-onboarding="codex"]')).toBeTruthy()
     expect(host.querySelectorAll('[data-assisted-onboarding-body] input[type="radio"]')).toHaveLength(2)
     expect(host.textContent).toContain('Codex is connected')
@@ -153,11 +153,11 @@ describe('assisted recovery', () => {
     hasUsage = reason !== 'no activity'
     entryNotOwned = reason === 'foreign configuration'
     await render()
-    expect(buttons('Set up with an assistant')).toHaveLength(0)
-    expect(buttons('Set up myself')).toHaveLength(2)
+    expect(buttons(i18n.t('onboardingProviders.adapterVerification.action.askAssistant'))).toHaveLength(0)
+    expect(buttons(i18n.t('onboardingProviders.adapterVerification.action.manualSetup'))).toHaveLength(2)
     expect(host.textContent).not.toMatch(/Codex|Claude|WorkBuddy|Checked |elapsed|ready ·|return to this task|Retry/)
     expect(host.querySelector('[role="progressbar"]')).toBeNull()
-    expect(host.textContent).toContain('Automatic setup failed')
+    expect(host.textContent).toContain(i18n.t('onboardingProviders.adapterVerification.stage.failed'))
     expect(by('details button')).toBeTruthy()
     expect([...host.querySelectorAll('span')].find(el => el.textContent === 'Text to image')?.className).not.toContain('danger')
     expect(writeText).not.toHaveBeenCalled()
@@ -165,7 +165,7 @@ describe('assisted recovery', () => {
 
   it.each(['launcher-elsewhere', 'auth-stale', 'changed-location', 'changed-revision', 'entry-not-owned'])('review drops a prior session on %s', async state => {
     await render()
-    await click(buttons('Set up with an assistant')[1])
+    await click(buttons(i18n.t('onboardingProviders.adapterVerification.action.askAssistant'))[1])
     expect(by('[data-assisted-onboarding-copy]')).toBeTruthy()
     if (state === 'changed-location') locationId = 'another-host'
     else if (state === 'changed-revision') revision = 'entry-2'
@@ -173,14 +173,14 @@ describe('assisted recovery', () => {
     else clientState = state
     await act(async () => { window.dispatchEvent(new Event('nomi-automation-policy-changed')) })
     expect(by('[data-assisted-onboarding-copy]')).toBeNull()
-    expect(buttons('Set up with an assistant')).toHaveLength(0)
-    expect(buttons('Set up myself')).toHaveLength(2)
+    expect(buttons(i18n.t('onboardingProviders.adapterVerification.action.askAssistant'))).toHaveLength(0)
+    expect(buttons(i18n.t('onboardingProviders.adapterVerification.action.manualSetup'))).toHaveLength(2)
   })
 
   it('review starts without a chat model using the one real external assistant', async () => {
     await i18n.changeLanguage('zh-CN')
     await render({ ...base, stage: 'needs_ai', models: [{ ...base.models[1], modes: [] }] }, 'https://art.example.invalid')
-    await click(buttons('让助手接上')[0])
+    await click(buttons(i18n.t('onboardingProviders.adapterVerification.action.askAssistant'))[0])
     expect(host.textContent).toContain('Codex 已接好')
     expect(by('[data-assisted-onboarding-connect]')).toBeNull()
     expect(by('input[type="radio"]')).toBeNull()
@@ -194,30 +194,30 @@ describe('assisted recovery', () => {
     await render({ ...base, stage: 'testing' })
     expect(host.textContent).toContain('Checked')
     expect(buttons('Stop')).toHaveLength(1)
-    expect(buttons('Set up with an assistant')).toHaveLength(0)
+    expect(buttons(i18n.t('onboardingProviders.adapterVerification.action.askAssistant'))).toHaveLength(0)
   })
 
   it('does not turn private URLs, deleted targets or uncertain submissions into a new trial', async () => {
     for (const url of ['https://u:private@x.invalid', 'https://x.invalid/signed/private', 'https://x.invalid?q=private', 'https://x.invalid#private', 'https://x.invalid/v1%3Fprivate', 'https://127.0.0.1/v1', '']) {
       await render(base, url)
-      expect(buttons('Set up with an assistant')).toHaveLength(0)
-      expect(buttons('Set up myself')).toHaveLength(2)
+      expect(buttons(i18n.t('onboardingProviders.adapterVerification.action.askAssistant'))).toHaveLength(0)
+      expect(buttons(i18n.t('onboardingProviders.adapterVerification.action.manualSetup'))).toHaveLength(2)
     }
     await render({ ...base, recovery: { reasonCode: 'submission_unknown', userAction: 'reconcile_or_contact_provider' } })
-    expect(buttons('Set up with an assistant')).toHaveLength(0)
+    expect(buttons(i18n.t('onboardingProviders.adapterVerification.action.askAssistant'))).toHaveLength(0)
     expect(buttons('Retry')).toHaveLength(0)
     for (const submissionState of ['submitting', 'submitted', 'unknown', 'settled', 'idle'] as const) {
       await render({ ...base, certificationOperations: { item: { operationKey: 'operation', submissionState } } })
-      expect(buttons('Set up with an assistant')).toHaveLength(submissionState === 'idle' || submissionState === 'settled' ? 2 : 0)
+      expect(buttons(i18n.t('onboardingProviders.adapterVerification.action.askAssistant'))).toHaveLength(submissionState === 'idle' || submissionState === 'settled' ? 2 : 0)
     }
     for (const vendorKey of ['atlas\nprivate', 'sk-fake-invalid-sentinel', 'a'.repeat(200)]) {
       await render({ ...base, vendorKey })
-      expect(buttons('Set up with an assistant')).toHaveLength(0)
+      expect(buttons(i18n.t('onboardingProviders.adapterVerification.action.askAssistant'))).toHaveLength(0)
     }
     await render(base, 'https://art.example.invalid/api/v2', 'atlas-v2')
-    expect(buttons('Set up with an assistant')).toHaveLength(1)
+    expect(buttons(i18n.t('onboardingProviders.adapterVerification.action.askAssistant'))).toHaveLength(1)
     await render({ ...base, selectedModelKeys: ['atlas-v1'] })
-    expect(buttons('Set up with an assistant')).toHaveLength(1)
+    expect(buttons(i18n.t('onboardingProviders.adapterVerification.action.askAssistant'))).toHaveLength(1)
     expect(writeText).not.toHaveBeenCalled()
   })
 
@@ -226,7 +226,7 @@ describe('assisted recovery', () => {
     const modelKey = 'atlas-image-pro-illustration-product-photography-ultra-202612'
     const run = { ...base, selectedModelKeys: [modelKey], models: [{ ...base.models[0], modelKey }] }
     await render(run, 'https://art.example.invalid/v1beta/')
-    await click(buttons('Set up with an assistant')[0])
+    await click(buttons(i18n.t('onboardingProviders.adapterVerification.action.askAssistant'))[0])
     expect(host.textContent).toContain(modelKey)
     writeText.mockRejectedValueOnce(new Error('private OS detail'))
     await click(by('[data-assisted-onboarding-copy]'))
@@ -248,10 +248,10 @@ describe('assisted recovery', () => {
       { ...base.models[0], modes: [ok] },
       { ...base.models[1], modes: [ok, failed] },
     ] })
-    expect(buttons('Set up with an assistant')).toHaveLength(1)
-    expect(buttons('Set up myself')).toHaveLength(1)
+    expect(buttons(i18n.t('onboardingProviders.adapterVerification.action.askAssistant'))).toHaveLength(1)
+    expect(buttons(i18n.t('onboardingProviders.adapterVerification.action.manualSetup'))).toHaveLength(1)
     expect(host.textContent).not.toContain(' ready ·')
-    await click(buttons('Set up with an assistant')[0])
+    await click(buttons(i18n.t('onboardingProviders.adapterVerification.action.askAssistant'))[0])
     await click(by('[data-assisted-onboarding-copy]'))
     const message = writeText.mock.calls[0][0]
     expect(message).toContain('atlas-v2')
@@ -331,12 +331,12 @@ describe('assisted recovery', () => {
     await render()
     const frame = async () => { await act(async () => { await new Promise(requestAnimationFrame) }) }
     await frame()
-    buttons('Set up with an assistant')[1].focus()
-    await click(buttons('Set up with an assistant')[1])
+    buttons(i18n.t('onboardingProviders.adapterVerification.action.askAssistant'))[1].focus()
+    await click(buttons(i18n.t('onboardingProviders.adapterVerification.action.askAssistant'))[1])
     await frame()
     await click(by('[data-model-settings-back]'))
     await frame()
-    expect(document.activeElement).toBe(buttons('Set up with an assistant')[1])
+    expect(document.activeElement).toBe(buttons(i18n.t('onboardingProviders.adapterVerification.action.askAssistant'))[1])
   })
 
   it.each(['zh-CN', 'en'])('uses plain language in %s for hover and preview, retaining diagnostics on request', async language => {
@@ -347,7 +347,7 @@ describe('assisted recovery', () => {
     await render({ ...base, models: [{ ...base.models[0], modes: [mode] }] })
     expect([...host.querySelectorAll('[title]')].map(el => el.getAttribute('title'))).not.toContain(raw)
     expect(by('details')?.textContent).toContain(raw)
-    await click(buttons(language === 'en' ? 'Set up with an assistant' : '让助手接上')[0])
+    await click(buttons(i18n.t('onboardingProviders.adapterVerification.action.askAssistant'))[0])
     await click(by('[data-assisted-onboarding-preview]'))
     expect(host.textContent).toContain('atlas-v1')
     expect(host.textContent).not.toMatch(/nomi_try_model|nomi_model_setup|submit_declaration|vendorKey|text_to_image|manual call script|JSON/)
@@ -356,15 +356,15 @@ describe('assisted recovery', () => {
 
   it('keeps credential recovery and refuses to hand off a cancelled run', async () => {
     await render({ ...base, models: [{ ...base.models[0], modes: [{ taskKind: 'text_to_image', state: 'failed', attempts: 1, errorCategory: 'auth' }] }] })
-    expect(buttons('Set up with an assistant')).toHaveLength(0)
-    await click(buttons('Change the key')[0])
+    expect(buttons(i18n.t('onboardingProviders.adapterVerification.action.askAssistant'))).toHaveLength(0)
+    await click(buttons(i18n.t('onboardingProviders.adapterVerification.action.fixKey'))[0])
     expect(fix).toHaveBeenCalledWith('apiKey')
     await render({ ...base, models: [{ ...base.models[0], modes: [{ taskKind: 'text_to_image', state: 'failed', attempts: 1, httpStatus: 404 }] }] })
-    expect(buttons('Set up with an assistant')).toHaveLength(0)
-    await click(buttons('Fix the address')[0])
+    expect(buttons(i18n.t('onboardingProviders.adapterVerification.action.askAssistant'))).toHaveLength(0)
+    await click(buttons(i18n.t('onboardingProviders.adapterVerification.action.fixUrl'))[0])
     expect(fix).toHaveBeenCalledWith('baseUrl')
     await render({ ...base, stage: 'cancelled' })
-    expect(buttons('Set up with an assistant')).toHaveLength(0)
+    expect(buttons(i18n.t('onboardingProviders.adapterVerification.action.askAssistant'))).toHaveLength(0)
     expect(writeText).not.toHaveBeenCalled()
   })
 })

@@ -12,7 +12,7 @@ describe('adapter request-format user-facing copy', () => {
     expect(copy.stage.timed_out.toLocaleLowerCase()).toContain(localeWord(_locale, 'timedOut'))
     expect(copy.availabilitySummary).not.toContain(localeWord(_locale, 'stillUsable'))
     expect(copy.action.manualSetup).toBe(localeWord(_locale, 'manualSetup'))
-    expect(copy.action.askAssistant).toBe(_locale === 'zh-CN' ? '让助手接上' : 'Set up with an assistant')
+    expect(copy.action.askAssistant).toBe(_locale === 'zh-CN' ? '找助手' : 'Ask assistant')
   })
 
   // 3D 经通用中转接入时零通道，用户此前拿到的是一句生英文技术串。它必须①是本地化的
@@ -33,7 +33,7 @@ describe('adapter request-format user-facing copy', () => {
 function localeWord(locale: string, key: 'completed' | 'cancelled' | 'timedOut' | 'stillUsable' | 'manualSetup'): string {
   const values = {
     'zh-CN': { completed: '完成', cancelled: '停止', timedOut: '超时', stillUsable: '仍可使用', manualSetup: '我自己接' },
-    en: { completed: 'complete', cancelled: 'stopped', timedOut: 'timed out', stillUsable: 'still usable', manualSetup: 'Set up myself' },
+    en: { completed: 'complete', cancelled: 'stopped', timedOut: 'timed out', stillUsable: 'still usable', manualSetup: 'Configure manually' },
   } as const
   return values[locale as keyof typeof values][key]
 }
