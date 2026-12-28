@@ -6,6 +6,7 @@
 //   · 只有语法损坏（corrupt_json）才改名留底 `.broken-*.json`；
 //   · 结构非法（invalid_schema）与高版本（newer）原地保留原字节、不挪文件、拒写；
 //   · 外部修好文件后下一次读自动销账恢复。
+import { fileVersionStamp } from "../fileIdentity";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -191,6 +192,17 @@ export function readCatalogFile(): CatalogReadOutcome {
     return { kind: "unreadable", detail: outcome.message };
   }
   return classifyParsedCatalog(outcome.value, filePath);
+}
+
+/** 只核对同一次派发里已经读过的文件；不能作为下一次读目录的缓存键。 */
+export async function dispatchFileStamp(): Promise<string | undefined> {
+  try {
+    const info = await fs.promises.stat(catalogPath(), { bigint: true });
+    return info.isFile() && info.dev && info.ino && info.ctimeNs > 0n ? fileVersionStamp(info) : undefined;
+  } catch {
+    // 无法证明还是同一文件，强制下一个核对走完整读盘。
+    return undefined;
+  }
 }
 
 /** 盘上目录文件的原始字节（读缓存的键）；读不到返回 null，交给 readCatalogFile 走正规的缺失/失败路径。 */

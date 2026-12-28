@@ -30,6 +30,21 @@ function fixture(color = "red", audio = "sine=frequency=440") {
   return file;
 }
 
+it("keeps each measured interval, including a middle section, in the finished MP4 clock", async () => {
+  const file = path.join(root, "two-spans.mp4");
+  execFileSync(resolveFfmpegPath(), [
+    "-v", "error", "-f", "lavfi", "-i", "color=c=red:s=90x160:r=24:d=4",
+    "-vf", "drawbox=color=black:t=fill:enable='between(n,24,47)+gte(n,72)'",
+    "-c:v", "libx264", file,
+  ]);
+  const { video } = await runTechnicalCheck(file, "video");
+  expect(video?.black).toBe("some");
+  expect(video?.blackRanges).toEqual([
+    { startSeconds: 1, endSeconds: 2 },
+    { startSeconds: 3, endSeconds: expect.closeTo(4, 1) },
+  ]);
+});
+
 it("rejects a truncated MP4 even when its fast-start header still probes successfully", async () => {
   const file = fixture();
   fs.truncateSync(file, Math.floor(fs.statSync(file).size * 0.65));

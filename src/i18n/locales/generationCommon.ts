@@ -6,11 +6,6 @@ export const zhGenerationCommon = {
     prompt: '提示词',
     webMedia: '网页媒体',
   },
-  exportStatus: {
-    emptyTimeline: '时间轴为空，先添加素材',
-    converting: '正在转码 MP4',
-    exporting: '导出中 {{percent}}%',
-  },
   workspace: {
     timelineChunk: '生成时间轴',
     aria: '生成区',
@@ -2202,11 +2197,6 @@ export const enGenerationCommon = {
     referenceVideo: 'Reference video',
     prompt: 'Prompt',
     webMedia: 'Web media',
-  },
-  exportStatus: {
-    emptyTimeline: 'The timeline is empty. Add some media first.',
-    converting: 'Converting to MP4',
-    exporting: 'Exporting {{percent}}%',
   },
   workspace: {
     timelineChunk: 'Generation timeline',
