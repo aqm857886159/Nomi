@@ -8,7 +8,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createElement } from 'react'
 import { describe, expect, it, vi } from 'vitest'
-import { toMenuItem } from './editorToolbarMenuItem'
+import { toMenuItem, writingFormatMenu } from './editorToolbarMenuItem'
 
 const read = (file: string): string => fs.readFileSync(path.join(process.cwd(), file), 'utf8')
 const stripComments = (source: string): string => source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\{\/\*[\s\S]*?\*\/\}/g, '').replace(/^\s*\/\/.*$/gm, '')
@@ -27,7 +27,7 @@ describe('创作页编辑区：窄时不裁、撤销重做钉右端', () => {
     expect(formats).toContain('!historyIds.includes(action.id)')
     expect(formats.indexOf('actions.filter(action => historyIds.includes(action.id)).map')).toBeGreaterThan(formats.indexOf('<WritingStyleMenu'))
     expect(formats.indexOf('<NomiOverflowRow')).toBeGreaterThan(formats.indexOf('actions.filter(action => historyIds.includes(action.id)).map'))
-    expect(formats).toContain('overflowItems={more.map(toMenuItem)}')
+    expect(formats).toContain('overflowItems={writingFormatMenu(more)}')
     expect(editor.indexOf('data-document-storyboard')).toBeGreaterThan(editor.indexOf('<WritingFormats'))
   })
 
@@ -43,6 +43,15 @@ describe('创作页编辑区：窄时不裁、撤销重做钉右端', () => {
     expect(item.kind ?? 'action').toBe('action')
     expect(item).toMatchObject({ onSelect: onClick })
     expect(item).not.toHaveProperty('checked')
+  })
+
+  it('keeps all actions ordered in the fixed writing menu and separates related commands', () => {
+    const menu = writingFormatMenu(['bold', 'code', 'blockquote', 'bullet-list', 'table', 'link'].map(id => ({
+      id, label: id, icon: createElement('svg'), onClick: vi.fn(),
+    })))
+    expect(menu.map(item => item.kind === 'separator' ? '|' : item.id)).toEqual([
+      'bold', 'code', '|', 'blockquote', '|', 'bullet-list', '|', 'table', 'link',
+    ])
   })
 
   it('不按窗口宽写断点：编辑区、收起组件、四个工作区根都只认量出来的放不下', () => {

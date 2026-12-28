@@ -6,14 +6,14 @@ import { NomiOverflowRow, Tooltip, TooltipContent, TooltipProvider, TooltipTrigg
 import { cn } from '../../utils/cn'
 import { useRichTextActions, type RichTextAction } from '../common/richTextActions'
 import { RichTextActionButton } from '../common/RichTextActionButton'
-import { toMenuItem } from './editorToolbarMenuItem'
+import { writingFormatMenu } from './editorToolbarMenuItem'
 import type { WritingOutline } from './useWritingOutline'
 
 const headingIds = ['h1', 'h2', 'h3']
 const historyIds = ['undo', 'redo']
 const inlineIds = ['bold', 'italic', 'strike', 'highlight', ...headingIds, 'link']
 const triggerClass = cn(
-  'h-[30px] justify-start [&>svg]:shrink-0 gap-1 rounded-nomi-sm px-1.5 font-normal text-workbench-muted hover:bg-workbench-hover hover:text-workbench-ink',
+  'h-[30px] shrink-0 [&>svg]:shrink-0 gap-1 rounded-nomi-sm px-1.5 font-normal text-workbench-muted hover:bg-workbench-hover hover:text-workbench-ink',
   WORKBENCH_MENU_TRIGGER_OPEN_CLASS,
 )
 // 两种触发按钮收起文字后，正文样式还要容下箭头，大纲只留图标。菜单本身由内容定宽。
@@ -21,32 +21,15 @@ const styleTriggerClass = cn(triggerClass, 'min-w-[45px]')
 const outlineTriggerClass = cn(triggerClass, 'min-w-8')
 const iconClass = 'workbench-editor-toolbar__button size-[30px] text-workbench-muted hover:bg-workbench-hover hover:text-workbench-ink [&>svg]:size-4 [&>svg]:stroke-2'
 
-// 保留文字的自然宽度，按按钮实际分到的空间决定是否只露图标。隐藏不改槽宽，避免反复收放。
-function useWritingLabel(text: string | undefined) {
-  const ref = React.useRef<HTMLSpanElement>(null)
-  const [clipped, setClipped] = React.useState(false)
-  React.useLayoutEffect(() => {
-    const slot = ref.current
-    if (!slot) return
-    const measure = () => setClipped(slot.scrollWidth > slot.clientWidth)
-    measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(slot)
-    return () => observer.disconnect()
-  }, [text])
-  return {
-    clipped,
-    label: text && <span ref={ref} className={cn('min-w-0 overflow-hidden', clipped && 'invisible')}>{text}</span>,
-  }
-}
+// 依文稿工具栏的实际可用宽度收文字。图标和可访问名称常驻，不让隐藏的字继续占位。
+const labelClass = '[@container_(max-width:480px)]:hidden'
 
 export function DocumentSplitLabel(): JSX.Element {
   const { t } = useTranslation()
-  const split = useWritingLabel(t('creationAi.editor.splitDocument'))
   return (
     <>
-      <IconLayoutRows aria-hidden="true" className={split.clipped ? 'relative left-1/2 -translate-x-1/2' : undefined} />
-      {split.label}
+      <IconLayoutRows aria-hidden="true" />
+      <span className={labelClass}>{t('creationAi.editor.splitDocument')}</span>
     </>
   )
 }
@@ -60,7 +43,6 @@ function WritingStyleMenu({ editor, actions, compact = false }: {
   const headings = actions.filter(action => headingIds.includes(action.id))
   const options = [{ id: 'paragraph', label: t('creationAi.editor.paragraph') }, ...headings]
   const active = headings.find(action => action.active) ?? options[0]
-  const style = useWritingLabel(compact ? undefined : active.label)
   return (
     <Tooltip>
       <WorkbenchMenu
@@ -68,8 +50,8 @@ function WritingStyleMenu({ editor, actions, compact = false }: {
           <TooltipTrigger asChild>
             <WorkbenchButton variant="text" chevron data-writing-style aria-label={active.label}
               className={styleTriggerClass}>
-              {compact || style.clipped ? <IconTypography aria-hidden="true" className={compact ? undefined : 'absolute left-1.5'} /> : null}
-              {style.label}
+              <IconTypography aria-hidden="true" className={compact ? undefined : 'hidden [@container_(max-width:480px)]:block'} />
+              {!compact && <span className={labelClass}>{active.label}</span>}
             </WorkbenchButton>
           </TooltipTrigger>
         )}
@@ -101,8 +83,7 @@ export function WritingFormats({ editor, outline }: { editor: Editor; outline: W
       ))}
       <NomiOverflowRow
         overflowDivider={false}
-        groups={[]}
-        overflowItems={more.map(toMenuItem)}
+        overflowItems={writingFormatMenu(more)}
         overflowLabel={t('creationAi.editor.moreTools')}
         overflowButtonClassName={iconClass}
         className="flex-none"
@@ -139,7 +120,6 @@ export function OutlineNavigation({ outline }: { outline: WritingOutline }): JSX
       rail.scrollTop = item.offsetTop + item.offsetHeight - rail.clientHeight
     }
   }, [current, items, expanded])
-  const outlineLabel = useWritingLabel(!expanded && items.length ? label : undefined)
   if (!items.length) return null
   const title = (index: number) => items[index].text || t('creationAi.editor.untitledHeading', { number: index + 1 })
   if (!expanded) return (
@@ -148,8 +128,8 @@ export function OutlineNavigation({ outline }: { outline: WritingOutline }): JSX
         trigger={(
           <TooltipTrigger asChild>
             <WorkbenchButton variant="text" data-writing-outline aria-label={label} className={outlineTriggerClass}>
-              <IconListTree aria-hidden="true" className={outlineLabel.clipped ? 'relative left-1/2 -translate-x-1/2' : undefined} />
-              {outlineLabel.label}
+              <IconListTree aria-hidden="true" />
+              <span className="[@container_(max-width:560px)]:hidden">{label}</span>
             </WorkbenchButton>
           </TooltipTrigger>
         )}

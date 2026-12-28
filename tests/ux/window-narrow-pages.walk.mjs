@@ -151,10 +151,11 @@ async function creationStation(walk, win, round) {
     return { rows, menuRight: rect.right, menuLeft: rect.left, menuTop: rect.top, triggerRight: trigger.right, triggerBottom: trigger.bottom, triggerActive: document.querySelector(triggerSelector).getAttribute('data-active') }
   }, { menuSelector: MENU, triggerSelector: TRIGGER })
   report.menu = menuFacts
-  const itemRows = menuFacts.rows.filter((row) => row.kind === 'item')
-  expect(itemRows.map((row) => row.id), `${A.menu}（${round}）：格式都保留`).toEqual([
-    'bold', 'italic', 'strike', 'code', 'highlight', 'blockquote', 'horizontal-rule', 'bullet-list', 'ordered-list', 'task-list', 'table', 'link',
+  expect(menuFacts.rows.map(row => row.kind === 'separator' ? '|' : row.id), `${A.menu}（${round}）：格式按段分隔`).toEqual([
+    'bold', 'italic', 'strike', 'code', 'highlight', '|', 'blockquote', 'horizontal-rule',
+    '|', 'bullet-list', 'ordered-list', 'task-list', '|', 'table', 'link',
   ])
+  const itemRows = menuFacts.rows.filter((row) => row.kind === 'item')
   expect(itemRows.every((row) => row.icon && row.label), `${A.menu}（${round}）：每一项都有图标和名称`).toBe(true)
   expect(Math.abs(menuFacts.menuRight - menuFacts.triggerRight), `${A.menu}（${round}）：菜单右边对齐「⋯」`).toBeLessThanOrEqual(1.5)
   expect(menuFacts.menuTop, `${A.menu}（${round}）：菜单在「⋯」下面`).toBeGreaterThanOrEqual(menuFacts.triggerBottom)

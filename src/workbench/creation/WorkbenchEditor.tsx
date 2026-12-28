@@ -63,7 +63,7 @@ function WorkbenchEditorToolbar({ editor, outline, storyboardPlannerLauncher, st
       className={cn(
         'workbench-editor-toolbar',
         workspacePanelHeader,
-        'flex min-w-0 items-center px-1',
+        'flex min-w-0 items-center gap-1 [container-type:inline-size]',
       )}
       aria-label={t('creationAi.editor.toolbarAria')}
     >
@@ -75,7 +75,7 @@ function WorkbenchEditorToolbar({ editor, outline, storyboardPlannerLauncher, st
         <WorkbenchButton
           size="sm"
           variant="accent"
-          className="min-w-9 justify-start gap-0.5 px-2 [&>svg]:shrink-0"
+          className="min-w-9 shrink-0 gap-1 px-2"
           aria-label={t('creationAi.editor.splitDocumentTitle')}
           ref={storyboardButton}
           data-document-storyboard

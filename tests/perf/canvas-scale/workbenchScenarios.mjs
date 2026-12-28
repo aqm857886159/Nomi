@@ -17,6 +17,7 @@ import { generationIdle, prepareGenerationIdle } from './generationIdleScenario.
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
+import { observeCreationToolbar, assertToolbarMotion } from './creationToolbarProbe.mjs'
 import { armResponse, takeResponse } from './responseTimer.mjs'
 import { findCanvasBlankPoint, revealArrivals } from '../../ux/_canvasHit.mjs'
 import { addCanvasNode, canvasAddBar, canvasFitViewButton, collapseAgentPanel, ensureAgentPanelOpen, openModelSettings, revealCanvasDock } from '../../ux/_shell.mjs'
@@ -141,7 +142,7 @@ export async function prepareWorkbenchLaunch(scenario, { fixture, root, repoRoot
     seedLongDocument(fixture, REWRITE_DOCUMENT_PARAGRAPHS)
     return { launch: {}, close: async () => {} }
   }
-  if (scenario.startsWith('library-') || scenario === 'onboarding-connect-open') {
+  if (scenario.startsWith('library-') || scenario === 'onboarding-connect-open' || scenario === 'creation-toolbar-resize') {
     // 技能库 / 提示词库（设计卡 docs/plan/2026-10-23-skill-prompt-library-layout.md ★7）与 T-5 连接 APIMart 大页：
     // 零外网（网络闸只放行本机，远端示例媒体照样「发出去」、被闸拦下，媒体请求数照数）；提示词场景把公开库撑到最坏规模（5 个来源 × 280 = 1400 条）。
     const settingsDir = path.join(root, 'settings')
@@ -748,23 +749,21 @@ async function documentTyping(page, ctx, size) {
 }
 
 /**
- * 窄窗：拖 Nomi 栏的边，创作页主区在约 680–870 之间来回变宽变窄，编辑工具条跟着反复收起 / 展开
- * （2026-11-07 窄窗拍板 creation.toolbar-overflow，设计卡 ★7）。真鼠标拖 `[data-assistant-resize]`，余弦来回两趟、约 2 秒。
- * 量拖动期间的帧间隔与长任务。前提：拖动中工具条真的收起又展开过（收起项数变了至少 4 次），否则不作数。
- * 窗口：量具默认 1600 宽时 Nomi 栏最宽 600，主区 ≥ 924，工具条（约 780）永远放得下、量不到收起；
- * 所以这一项改按 1280 宽量（栏 300–520，主区约 684–904，跨过「放不下」那条线），量完还原，不影响后面的场景。
+ * 1280 宽，真实拖停靠手柄往返两趟。写作版「更多」常驻，收放的是左右操作间的可用空间。
+ * 旧版分组仍须测到收起项数变化。两版都用同一测量窗口、手势、帧间隔及长任务预算。
  */
 async function creationToolbarResize(page, ctx) {
   if (!ctx.state.onCreation) {
     await switchTo(page, 'creation')
     ctx.state.onCreation = true
   }
-  await sleep(page, 400)
-  if (!(await page.locator('.workbench-editor-toolbar [data-nomi-overflow-row]').count())) return { skipped: '工具条不是可收起的那一排（构建里没有 NomiOverflowRow）' }
   const original = page.viewportSize() ?? await page.evaluate(() => ({ width: innerWidth, height: innerHeight }))
-  await page.setViewportSize({ width: 1280, height: original.height })
-  await page.waitForFunction(() => innerWidth === 1280)
   try {
+    await page.setViewportSize({ width: 1280, height: original.height })
+    await page.waitForFunction(() => innerWidth === 1280)
+    await ensureAgentPanelOpen(page, '测文稿工具条时停靠助手', { form: 'dock' })
+    await page.locator('.workbench-creation .workbench-editor-toolbar [data-nomi-overflow-row]').waitFor({ state: 'attached' })
+    await sleep(page, 400)
     return await dragDockEdgeAcrossToolbarFit(page, ctx)
   } finally {
     await page.setViewportSize(original)
@@ -773,46 +772,37 @@ async function creationToolbarResize(page, ctx) {
 }
 
 async function dragDockEdgeAcrossToolbarFit(page, ctx) {
-  const handle = await page.evaluate(() => {
-    const rect = document.querySelector('[data-assistant-resize]')?.getBoundingClientRect()
-    return rect && rect.height > 0 ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 } : null
-  })
-  if (!handle) return { skipped: '创作页没有可拖的 Nomi 栏边（Nomi 没停靠）' }
-  await page.evaluate(() => {
-    const toolbar = document.querySelector('.workbench-editor-toolbar')
-    const count = () => toolbar.querySelectorAll('[data-overflow-item][data-overflowing]').length
-    const rec = { changes: 0, last: count(), min: count(), max: count() }
-    rec.mo = new MutationObserver(() => {
-      const next = count()
-      if (next === rec.last) return
-      rec.changes += 1
-      rec.last = next
-      rec.min = Math.min(rec.min, next)
-      rec.max = Math.max(rec.max, next)
-    })
-    rec.mo.observe(toolbar, { attributes: true, attributeFilter: ['data-overflowing'], subtree: true, childList: true })
-    window.__nomiToolbarProbe = rec
-  })
-  await page.mouse.move(handle.x, handle.y)
-  await page.mouse.down()
-  await ctx.startWindow(page)
-  const steps = 120
-  const span = 320
-  for (let index = 1; index <= steps; index += 1) {
-    const ratio = (1 - Math.cos((index / steps) * Math.PI * 4)) / 2
-    await page.mouse.move(handle.x - span * ratio, handle.y, { steps: 1 })
-    await sleep(page, 14)
+  const probe = await page.evaluateHandle(observeCreationToolbar)
+  let raw, motion
+  try {
+    const handle = await probe.evaluate((state) => state.handle)
+    await page.mouse.move(handle.x, handle.y)
+    await page.mouse.down()
+    try {
+      await ctx.startWindow(page)
+      const steps = 120
+      const span = 320
+      for (let index = 1; index <= steps; index += 1) {
+        const ratio = (1 - Math.cos((index / steps) * Math.PI * 4)) / 2
+        await page.mouse.move(handle.x - span * ratio, handle.y, { steps: 1 })
+        await sleep(page, 14)
+      }
+      raw = await ctx.stopWindow(page)
+    } finally {
+      await page.mouse.up()
+    }
+    await sleep(page, 300)
+  } finally {
+    motion = await probe.evaluate((state) => state.stop())
+    await probe.dispose()
   }
-  const raw = await ctx.stopWindow(page)
-  await page.mouse.up()
-  await sleep(page, 300)
-  const probe = await page.evaluate(() => {
-    const rec = window.__nomiToolbarProbe
-    rec.mo.disconnect()
-    return { changes: rec.changes, min: rec.min, max: rec.max }
-  })
-  if (probe.changes < 4 || probe.max === probe.min) return { skipped: `拖动中工具条收起项数只变了 ${probe.changes} 次（${probe.min}–${probe.max}），没有真的来回收起 / 展开` }
-  return { raw, toolbarChanges: probe.changes, hiddenRange: `${probe.min}–${probe.max}`, path: 'drag agent dock edge (creation)' }
+  console.log('    [creation-toolbar] ' + JSON.stringify(motion))
+  assertToolbarMotion(motion)
+  const { hidden, writing } = motion
+  return {
+    raw, path: 'drag agent dock edge (creation)',
+    ...(writing ? {} : { toolbarChanges: hidden.changes, hiddenRange: hidden.min + '–' + hidden.max }),
+  }
 }
 
 /**
