@@ -259,7 +259,7 @@ const INTERNAL_AUDIO_OPERATIONS = {
     refusals: {
       ...audioRefusals,
       replace_needs_video: "use the clipId of a video",
-      replace_audio_ambiguous: (audioIds: readonly string[]) => `use swap_clip_media on ${audioIds.join(", ")} (or remove_clips it first) before replacing audio again`,
+      replace_audio_ambiguous: (audioIds?: readonly string[]) => `swap or remove the existing audio clip${Array.isArray(audioIds) && audioIds.length ? ` (${audioIds.join(", ")})` : ""} before replacing audio again`,
     },
   },
 } as const satisfies Record<string, OperationRow>;
