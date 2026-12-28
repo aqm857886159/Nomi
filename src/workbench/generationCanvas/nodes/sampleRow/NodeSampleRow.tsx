@@ -209,17 +209,19 @@ function SampleRowBody({ node, facts, onFeedback, flowWidth, readOnly, onSpace }
   }
   const failure = run?.phase === 'failed' && !actionError ? run.error : actionError
   const topUpPrimary = failure && generationFailureActions(failure).primary === 'top-up' ? (
-    <button
+    <WorkbenchButton
       type="button"
+      variant="ghost"
+      size="sm"
       data-sample-failure-top-up=""
       onClick={(event) => {
         event.stopPropagation()
         openVendorTopUp(failureVendorKeyOf({ message: failure, attemptVendorKey: sample.vendorKey, meta: node.meta }))
       }}
-      className="cursor-pointer border-0 bg-transparent p-0 text-caption font-semibold text-nomi-accent hover:underline"
+      className="h-auto min-h-0 px-0 py-0 text-caption font-semibold text-nomi-accent hover:bg-transparent hover:underline"
     >
       {narrateErrorActionLabel('top-up', 'primary')}
-    </button>
+    </WorkbenchButton>
   ) : undefined
   const spec = sample.archetype.sampleOf.spec
   const resolution = sampleFinalResolution(spec)
