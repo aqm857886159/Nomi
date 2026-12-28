@@ -45,8 +45,8 @@ async function otherProcess(root: string, prepareVideo = false) {
 async function sweepAged(root: string, paths: string[]) {
   vi.useFakeTimers({ toFake: ["Date"] });
   try {
-    vi.setSystemTime(Date.now() + 24 * 60 * 60_000);
-    for (const file of paths) expect(Date.now() - fs.lstatSync(file).mtimeMs).toBeGreaterThan(10 * 60_000);
+    const latest = Math.max(...paths.map(file => fs.lstatSync(file).mtimeMs));
+    vi.setSystemTime(latest + 24 * 60 * 60_000);
     reapAbandonedUploadStaging(root);
     await sweepAbandonedUploadStaging(root);
   } finally { vi.useRealTimers(); }
@@ -85,7 +85,8 @@ describe("abandoned upload staging needs proof of ownership and release", () => 
     }
     expect(fs.existsSync(own)).toBe(false);
     expect(fs.readFileSync(path.join(job.dir, "content"), "utf8")).toBe("partialdone");
-    expect(Date.now() - fs.lstatSync(job.dir).mtimeMs).toBeLessThan(10 * 60_000);
+    // Test a fresh directory without changing its identity or timing the test.
+    vi.useFakeTimers({ toFake: ["Date"], now: fs.lstatSync(job.dir).mtimeMs });
     const kill = process.kill;
     const unknownOwner = vi.spyOn(process, "kill").mockImplementation((pid, signal) => {
       if (pid === job.pid && signal === 0) throw Object.assign(new Error("unknown"), { code: "EIO" });
@@ -96,7 +97,7 @@ describe("abandoned upload staging needs proof of ownership and release", () => 
       await sweepAbandonedUploadStaging(root);
       expect(unknownOwner).toHaveBeenCalledWith(job.pid, 0);
       expect(fs.existsSync(job.dir)).toBe(true);
-    } finally { unknownOwner.mockRestore(); }
+    } finally { unknownOwner.mockRestore(); vi.useRealTimers(); }
     if (mode === "open") {
       opened.root = root;
       await expect(readProjectForOpening("project-1")).resolves.toMatchObject({ id: "project-1" });
