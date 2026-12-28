@@ -1,7 +1,8 @@
 import { notify, revealNotificationTarget } from '../../ui/notificationPolicy'
 import { isProjectOpen } from '../project/projectCanvasReadSurface'
 import { useWorkbenchStore } from '../workbenchStore'
-import { getDesktopBridge, type DesktopMp4ExportResult } from '../../desktop/bridge'
+import type { DesktopMp4ExportResult } from '../../desktop/bridge'
+import { runExportJobTaskAction } from '../taskCenter/exportJobTaskAction'
 import { exportCheckReceipt } from '../export/exportCopy'
 
 export function reportPreviewExportSuccess(input: Pick<DesktopMp4ExportResult, 'relativePath' | 'selfCheck'> & {
@@ -18,7 +19,7 @@ export function reportPreviewExportSuccess(input: Pick<DesktopMp4ExportResult, '
     type: warningCount ? 'warning' : 'success',
     message: summary,
     actionLabel,
-    onAction: () => { void getDesktopBridge()?.exports.showInFolder({ projectId, relativePath }).catch(() => undefined) },
+    onAction: () => { void runExportJobTaskAction({ kind: 'reveal_export_output', projectId, relativePath }).catch(() => undefined) },
   })
 }
 

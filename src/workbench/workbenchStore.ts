@@ -176,7 +176,7 @@ type WorkbenchState = WorkbenchDocumentSlice & EditingPanelLayoutSlice & Timelin
   /** 单片拖动 / 成组拖动 / 裁边：拖动中每次都从按下之前的时间轴重算，deltaFrame 是从按下算起的总位移。 */
   dragTimelineClipTo: (clipId: string, startFrame: number) => void
   shiftTimelineClips: (clipIds: string[], deltaFrame: number) => void
-  resizeTimelineClip: (clipId: string, edge: 'left' | 'right', deltaFrame: number) => void
+  resizeTimelineClip: (clipId: string, edge: 'left' | 'right', deltaFrame: number, options?: { keepGap?: boolean }) => void
   setTimelineSnapGuide: (guide: TimelineSnapGuide | null) => void
   /** 裁掉播放头左边或右边（Q / W）。给了 clipId 只认那一段。 */
   cutTimelineClipAtPlayhead: (side: 'left' | 'right', clipId?: string) => void
@@ -485,8 +485,11 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
     const left = new Set(itemsOf(edit.timeline).map((item) => item.id))
     return state.selectedTimelineClipIds.every((id) => left.has(id)) ? edit : { ...edit, selectedTimelineClipIds: clipIds }
   }),
-  resizeTimelineClip: (clipId, edge, deltaFrame) => set(state => {
-    const edit = commitTimelineEdit(state, [{ kind: 'trim', clipId, edge, deltaFrame }], { whileDragging: true })
+  resizeTimelineClip: (clipId, edge, deltaFrame, options) => set(state => {
+    const pressed = state.timelineHistory.gestureBase() ?? state.timeline
+    const cut = cutSideOperation(pressed, clipId, { deltaFrame, keepGap: options?.keepGap }, edge)
+    if (!cut) return state
+    const edit = commitTimelineEdit(state, [cut], { whileDragging: true })
     const selectedTimelineClipIds = onlySelect(state, clipId)
     return edit || selectedTimelineClipIds !== state.selectedTimelineClipIds ? { ...edit, selectedTimelineClipIds } : state
   }),

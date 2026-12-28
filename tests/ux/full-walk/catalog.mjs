@@ -376,8 +376,9 @@ export const FULL_WALK_JOURNEYS = Object.freeze([
     id: 'J09-export-film',
     title: Object.freeze({ 'zh-CN': '导出成片', en: 'Export the film' }),
     states: Object.freeze([
-      { id: 'timeline-ready', kind: 'user', visibleText: ['generationCommon.exportStatus.emptyTimeline'], actions: ['点「导出」'], owner: 'src/workbench/export/exportApi.ts#exportTimelineToMp4', deadline: USER },
-      { id: 'exporting', kind: 'system', visibleText: ['taskCenter.exportJob.statuses.rendering', 'taskCenter.exportJob.statuses.encoding', 'generationCommon.exportStatus.exporting'], actions: ['取消'], owner: 'src/workbench/taskCenter/exportJobTaskCenter.ts#buildExportJobTaskRows', deadline: { gap: '导出没有总时长上限（长片导几小时是正常的）；没有新进度会停：renderFilm.ts 的 STALLED_AFTER_MS，随素材时长放宽，走查读不到这个数' } },
+      { id: 'timeline-ready', kind: 'user', visibleText: ['timelinePreview.exportMp4'], actions: ['打开导出设置'], owner: 'src/ui/app-shell/shell/ShellExportButton.tsx#ShellExportButton', deadline: USER },
+      { id: 'export-card', kind: 'user', visibleText: ['timelinePreview.exportCard.resolution', 'timelinePreview.exportCard.quality'], actions: ['选择清晰度', '确认导出'], owner: 'src/ui/app-shell/shell/ShellExportCard.tsx#ShellExportCard', deadline: USER },
+      { id: 'exporting', kind: 'system', visibleText: ['taskCenter.exportJob.statuses.rendering', 'taskCenter.exportJob.statuses.encoding', 'timelinePreview.exporting', 'taskCenter.row.cancel'], actions: ['查看导出', '取消'], owner: 'src/workbench/taskCenter/exportJobTaskCenter.ts#buildExportJobTaskRows', deadline: { gap: '导出没有总时长上限（长片导几小时是正常的）；没有新进度会停：renderFilm.ts 的 STALLED_AFTER_MS，随素材时长放宽，走查读不到这个数' } },
       { id: 'succeeded', kind: 'terminal', visibleText: ['taskCenter.exportJob.statuses.succeeded'], actions: ['打开文件'], owner: 'src/workbench/taskCenter/exportJobTaskCenter.ts#buildExportJobTaskRows' },
       { id: 'failed', kind: 'terminal', visibleText: ['taskCenter.exportJob.failed', 'taskCenter.exportJob.diskFull'], actions: ['重试'], owner: 'src/workbench/taskCenter/exportJobTaskCenter.ts#buildExportJobTaskRows' },
     ].map(Object.freeze)),

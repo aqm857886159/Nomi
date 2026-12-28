@@ -168,8 +168,24 @@ try {
   { const { x, y } = await seamCenter(5); await win.mouse.click(x, y) }
   await rest()
   const picker = win.getByRole('dialog', { name: text('timelineEditor.transition.pickerTitle') })
+  async function expectControlsClear() {
+    const play = win.locator('[data-preview-play]:visible').first()
+    await expectVisible(play, '选择器开着也能看到播放')
+    await expectVisible(panel.locator('[data-timeline-toolbar-row]'), '选择器开着时间轴工具条仍在')
+    await until('选择器避开播放和时间轴工具条', () => picker.evaluate((dialog) => {
+      const box = dialog.getBoundingClientRect()
+      const bars = document.querySelectorAll('[data-preview-controls], [data-timeline-toolbar-row], [data-timeline-toolbar-tail]')
+      return [...bars].filter((bar) => {
+        const rect = bar.getBoundingClientRect()
+        return bar.checkVisibility() && box.left < rect.right && rect.left < box.right && box.top < rect.bottom && rect.top < box.bottom
+      }).map((bar) => bar.getAttribute('aria-label') ?? bar.className)
+    }), (wrong) => wrong)
+    await play.click({ trial: true, timeout: DEFAULT_TIMEOUT_MS })
+    await expectVisible(picker, '检查播放命中后选择器仍在')
+  }
   await expectVisible(picker, '第一下只打开选择器')
   await expectOverlayReachable(picker, '空接缝的转场选择器')
+  await expectControlsClear()
   await expect((await clip(6)).slope).toBeNull()
   const emptyPicker = await proveProbe(picker, '空缝第一次点击后的选择器')
   await snapTo(win, '43-empty-picker')
@@ -180,6 +196,7 @@ try {
   await picker.getByRole('button', { name: text('timelineEditor.transition.types.dissolve'), exact: true }).click()
   await until('选了叠化才加上半秒，镜 06 开头多了一道斜线', async () => [await clip(6), await perFrame()], ([{ slope }, scale]) => (slope && Math.abs(slope.width - HALF_SECOND * scale) <= 1 ? [] : [JSON.stringify(slope)]))
   await expectOverlayReachable(picker, '转场选择器')
+  await expectControlsClear()
   await expect(picker.locator('.grid > button')).toHaveText(['cut', 'dissolve', 'fade'].map((type) => text(`timelineEditor.transition.types.${type}`)))
   await snapTo(win, '44-picker')
   await picker.getByRole('button', { name: text('timelineEditor.transition.types.cut'), exact: true }).click()

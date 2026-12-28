@@ -278,12 +278,18 @@ export default function TimelinePreview({
     const failed: string[] = []
     try {
       for (const [index, aspect] of aspects.entries()) {
-        const show = (status: Exclude<ExportProgressStatus, 'done'>, ratio: number): void => publishPreviewExportState({ status, progress: (index + ratio) / count, ...(count > 1 ? { part: { index: index + 1, count } } : {}) })
+        let jobId: string | undefined
+        const show = (status: Exclude<ExportProgressStatus, 'done'>, ratio: number): void => publishPreviewExportState({
+          status, progress: (index + ratio) / count,
+          run: { projectId, signal: controller.signal, ...(jobId ? { jobId } : {}) },
+          ...(count > 1 ? { part: { index: index + 1, count } } : {}),
+        })
         show('preparing', 0)
         try {
           const result = await exportTimelineToMp4({
             timeline, aspectRatio: aspect, projectId, outputName: `nomi-export-${aspect.replace(':', 'x')}`,
             resolution: exportResolution, quality: exportQuality, generationNodes, signal: controller.signal,
+            onJobStarted: (job) => { jobId = job.jobId },
             onProgress: ({ status, ratio }) => { if (!controller.signal.aborted && status !== 'done') show(status, ratio) },
           })
           // 上手清单第 4 步「导出成片」打勾（导出 fire-and-forget 无持久历史，靠这里标记）。
