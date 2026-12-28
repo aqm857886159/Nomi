@@ -3,11 +3,15 @@ import fs from 'node:fs'
 import { require as tsxRequire } from 'tsx/cjs/api'
 import { expect, expectAbsent, proveProbe } from './_assert.mjs'
 import { parseToolResult, seedMcpClientIdentityEnv, spawnMcpStdioClient } from './_mcpJourney.mjs'
-import { SPEND_DIALOG, readProductionRuns, spendReceipt, watchSpendDialogs } from './_paidRun.mjs'
+import { SPEND_DIALOG, handedOverRuns, readProductionRuns, spendReceipt, watchSpendDialogs } from './_paidRun.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { openCanvas, readProject } from './agent-runtime-walk-support.mjs'
+import {
+  CARD_CANCEL, CARD_PARAMS, POINTER, SPEND_CARD, offerFacts, offerRows, pressPrimary, shotGestureReceipts,
+} from './_spendCardWalk.mjs'
 
 const { MCP_TOOL_RESOLVER } = tsxRequire('../../electron/capabilityCore/mcpToolCatalog.ts', import.meta.url)
+const { modelHandleOf } = tsxRequire('../../electron/shared/agentCapabilities/modelHandle.ts', import.meta.url)
 const { localAssetUrl } = tsxRequire('../../electron/assets/assetPaths.ts', import.meta.url)
 const { resolveOwnedArtifactFile } = tsxRequire('../../electron/productionRun/artifactProjection.ts', import.meta.url)
 
@@ -37,11 +41,11 @@ function assertSingleCount(fields) {
 }
 
 function assertSingleImageBudgetCap(candidate, operation, preview) {
-  expect(operation.shots ?? [], '单镜不允许附带其他镜头').toHaveLength(0)
+  expect(operation.shots, '只允许这一镜，不能夹带其他镜头').toHaveLength(1)
   expect(preview.pricing.shots, '只为一镜报价').toHaveLength(1)
   expect(preview.operationId).toBe(operation.operationId)
   expect(preview.providerReady, '供应商可以提交').toBe(true)
-  for (const shot of [candidate, operation.candidate, preview.contract]) {
+  for (const shot of [candidate, operation.candidate, operation.shots[0].candidate, preview.contract]) {
     expect(shot).toMatchObject({
       moduleId: 'generation.single-shot', providerId: IMAGE.vendorKey, modelId: IMAGE.modelKey,
       mode: 'text_to_image', modeId: 't2i', prompt: PROMPT, references: [],
@@ -70,17 +74,69 @@ function judgeSingleImageLedger(entries) {
   assertSingleCount(body)
 }
 
-async function verifyLanding({ mcp, win, projectId, projectRoot, leaseHandle, operationId }) {
-  let run
+// 两种外部客户端都只能把草稿交给 Nomi。未得到本次手势前，零创建，且不许另开弹窗或客户端确认。
+export async function confirmExternalImage({ paid, mcp, win, projectId, leaseHandle, operationId, model, observeCreates }) {
+  const gate = toolData(await mcp.callTool('nomi_operation_gate', {
+    phase: 'request', leaseHandle, projectId, operationId,
+  }, { timeoutMs: stationTimeout({ turns: 2 }) }))
+  expect(gate).toMatchObject({ operationId, nextAction: 'await_user' })
+  expect(mcp.elicitationCount(), '外部助手不得代用户确认').toBe(0)
+
+  const card = win.locator(SPEND_CARD)
+  const proof = await proveProbe(card, 'Nomi 侧栏出价可见', stationTimeout({ operations: 2 }))
+  await expect(card).toHaveCount(1)
+  await expectAbsent(win.locator(SPEND_DIALOG), { provenBy: proof, message: '没有第二个确认弹窗' })
+  // 单镜没有行尾的排除/恢复动作，只有镜头按钮，没有挂动作的外壳。
+  const shot = offerRows(card).locator(POINTER)
+  await expect(shot).toHaveCount(1)
+  await expect(shot).toBeVisible()
+  await expect(shot).toHaveAttribute('data-node-pointer-id', /\S/)
+  await expect(shot).toContainText('纸船')
+  const modelLabel = paid.label(model.vendorKey, model.modelKey) || model.modelKey
+  await expect(card.locator(CARD_PARAMS)).toContainText(modelLabel)
+  await expect(card.locator(CARD_CANCEL)).toBeEnabled()
+  const offer = await offerFacts(win, projectId, operationId)
+  expect(offer).toMatchObject({ open: true, removed: [], handOvers: [], productionJobs: 0 })
+  expect(offer.shotIds).toHaveLength(1)
+  await paid.walk.snap('before-confirm')
+  expect(observeCreates(), '直到用户点生成都没有提交').toBe(0)
+  await pressPrimary(card, '用户在 Nomi 侧栏确认这张图')
+  await expect.poll(observeCreates, { timeout: stationTimeout({ operations: 3 }) }).toBe(1)
+  expect(mcp.elicitationCount(), '不追加客户端二次确认').toBe(0)
+}
+
+// 一份语义草稿只交出一镜。实际任务、手势收据和原图都在那份画布 Run 上。
+export async function readConfirmedImage({ mcp, win, projectId, projectRoot, capabilityDir, leaseHandle, operationId }) {
+  let observation
   await expect.poll(async () => {
-    const observation = toolData(await mcp.callTool('nomi_read', { target: 'operation', projectId, leaseHandle, operationId }))
+    observation = toolData(await mcp.callTool('nomi_read', { target: 'operation', projectId, leaseHandle, operationId }))
     expect(observation.operationId).toBe(operationId)
-    // 草稿止于 submitted，MCP 把完成投影为 succeeded。再核对同一份 .nomi/runs 记录的 completed。
-    const state = observation.executionState ?? observation.state ?? observation.operation?.state
-    if (state !== 'succeeded' && state !== 'completed') return state
-    run = readProductionRuns(projectRoot).find((item) => item.runId === operationId)
-    return run?.status
-  }, { timeout: stationTimeout({ turns: 1 }) }).toBe('completed')
+    return observation.executionState
+  }, { timeout: stationTimeout({ turns: 4 }) }).toBe('succeeded')
+
+  const offer = await offerFacts(win, projectId, operationId)
+  expect(offer.productionJobs).toBe(0)
+  expect(offer.handOvers).toMatchObject([{ by: 'gesture', outcome: 'accepted' }])
+  const runId = offer.handOvers[0].canvasRunId
+  expect(runId).toMatch(/\S/)
+  expect(observation.operation.presentations.at(-1).handOvers.map((item) => item.canvasRunId)).toEqual([runId])
+  const gestures = await shotGestureReceipts(win, { projectId, projectRoot, capabilityDir, operationId })
+  expect(gestures).toMatchObject([{ via: 'handover', canvasRunId: runId, receipts: [{ decidedBy: 'human:gesture' }] }])
+  const { artifacts } = toolData(await mcp.callTool('nomi_read', { target: 'run', projectId, leaseHandle, runId }))
+  expect(artifacts).toHaveLength(1)
+  expect(artifacts[0].artifactId).toMatch(/\S/)
+  const runs = readProductionRuns(projectRoot)
+  expect(runs.map((item) => item.runId).sort()).toEqual([operationId, runId].sort())
+  const [run] = handedOverRuns(runs, operationId)
+  expect(run.runId).toBe(runId)
+  expect(run.status).toBe('completed')
+  expect(run.jobs, '交出去的这镜只建一个作业').toHaveLength(1)
+  return { run, artifactId: artifacts[0].artifactId }
+}
+
+async function verifyLanding(context) {
+  const { mcp, win, projectId, projectRoot, leaseHandle } = context
+  const { run, artifactId } = await readConfirmedImage(context)
 
   let landed
   await expect.poll(async () => {
@@ -95,6 +151,7 @@ async function verifyLanding({ mcp, win, projectId, projectRoot, leaseHandle, op
   expect(canvas.nodes.map((item) => item.id), 'MCP 读到同一个落图节点').toContain(node.id)
   const images = run.artifacts.filter((item) => item.kind === 'image' && item.status !== 'rejected')
   expect(images, '本次 Run 只落地一张图').toHaveLength(1)
+  expect(images[0].artifactId).toBe(artifactId)
   const file = images[0].projectRelativePath
   expect(node.result.url).toBe(localAssetUrl(projectId, file))
   expect(fs.statSync(resolveOwnedArtifactFile(projectRoot, file)).size, '原图文件非空').toBeGreaterThan(0)
@@ -102,9 +159,6 @@ async function verifyLanding({ mcp, win, projectId, projectRoot, leaseHandle, op
   // 单镜在封存前绑定画布节点时，production-run job 未继承 nodeId，spendReceipt 无法把 canvas 与 job 两条并成一条，
   // 真实到过供应商的任务数以带 taskId 的项及 Run/节点各自恰好 1 条为准（参见 _paidFacts.mjs）。
   expect(media.filter((entry) => entry.taskId), '供应商只记一次媒体任务').toHaveLength(1)
-  expect(run.jobs, '本次 Run 只建一个生成作业').toHaveLength(1)
-  expect(run.gates.filter((gate) => gate.status === 'approved'), '只批准一道付费门').toHaveLength(1)
-  expect(readProductionRuns(projectRoot), '项目只有一个生产 Run').toHaveLength(1)
   expect(node.runs ?? [], '画布节点只记录一次生成').toHaveLength(1)
   expect(node.runs[0].status, '画布节点生成成功').toBe('success')
   const img = win.locator(`[data-node-id="${node.id}"] img`).first()
@@ -126,7 +180,7 @@ export async function runMcpExternalSpendJourney({ paid, expectImageLanding, obs
   const mcp = spawnMcpStdioClient({
     settingsDir, userDataDir, projectsDir, capabilityDir,
     clientInfo: { name: 'External MCP Assistant', version: '1.0' },
-    capabilities: { elicitation: {} }, elicitationAction: 'accept',
+    capabilities: { elicitation: {} }, elicitationAction: 'decline',
     env: {
       // 复用 GUI 的 capabilityDir/token，为 codex 派生 HMAC-SHA256 客户端证明。
       ...seedMcpClientIdentityEnv(capabilityDir, 'codex'),
@@ -138,15 +192,20 @@ export async function runMcpExternalSpendJourney({ paid, expectImageLanding, obs
     mcp.notify('notifications/initialized')
     const catalog = await mcp.rpc('tools/list', {})
     const names = catalog.result.tools.map((tool) => tool.name)
-    expect(names).toHaveLength(25)
-    expect(names.sort()).toEqual(MCP_TOOL_RESOLVER.list().map((tool) => tool.name).sort())
+    expect(names).toEqual(MCP_TOOL_RESOLVER.list().map((tool) => tool.name))
 
     const opened = toolData(await mcp.callTool('nomi_session_open', { bootstrap: { mode: 'current_project' } }))
     const { leaseHandle } = opened
     expect(leaseHandle).toMatch(/\S/)
     expect(opened.projectId).toBe(projectId)
     const { models } = toolData(await mcp.callTool('nomi_read', { target: 'models' }))
-    expect(models).toContainEqual(expect.objectContaining({ vendor: IMAGE.vendorKey, modelId: IMAGE.modelKey, usable: true }))
+    // 薄名单给完整模型名和连接管理键。先定位唯一一行，避免其他模型挤掉失败诊断。
+    const handle = modelHandleOf({ vendor: IMAGE.vendorKey, modelId: IMAGE.modelKey })
+    const listed = models.filter((row) => row.model === handle)
+    expect(listed, handle).toHaveLength(1)
+    expect(listed[0]).toMatchObject({
+      management: IMAGE, kind: 'image', modeIds: expect.arrayContaining(['t2i']), usable: true,
+    })
     const context = toolData(await mcp.callTool('nomi_read', { target: 'generation_context', projectId, leaseHandle }))
     expect(context.providerProfiles).toContainEqual(expect.objectContaining({
       providerId: IMAGE.vendorKey, modelIds: expect.arrayContaining([IMAGE.modelKey]),
@@ -165,27 +224,18 @@ export async function runMcpExternalSpendJourney({ paid, expectImageLanding, obs
     expect(observeCreates(), '规划和预览均不提交').toBe(0)
     assertSingleImageBudgetCap(candidate, operation, preview)
 
-    const gateRes = await mcp.callTool('nomi_operation_gate', {
-      phase: 'request', leaseHandle, projectId, operationId, waitMs: 30_000,
-    }, { timeoutMs: stationTimeout({ turns: 2 }) })
-    expect(mcp.elicitationCount(), '仅在客户端确认一次').toBe(1)
+    const gateContext = { mcp, win, projectId, projectRoot, capabilityDir, leaseHandle, operationId }
+    await confirmExternalImage({ ...gateContext, paid, model: IMAGE, observeCreates })
     await expectAbsent(win.locator(SPEND_DIALOG), {
-      provenBy: canvasProbe, message: '外部助手确认后主窗没有付费确认卡',
+      provenBy: canvasProbe, message: '侧栏确认后没有额外弹窗',
     }, stationTimeout({ operations: 1 }))
-
     if (expectImageLanding) {
-      const { confirmation, started, approved } = toolData(gateRes)
-      expect(confirmation.surface).toBe('client')
-      expect(confirmation.confirmed).toBe(true)
-      expect(Boolean(started), '客户端确认后生成已启动').toBe(true)
-      await verifyLanding({ mcp, win, projectId, projectRoot, operationId, leaseHandle: approved?.leaseHandle ?? leaseHandle })
+      await verifyLanding(gateContext)
       await walk.snap('external-mcp-spend-landed')
-    } else {
-      await expect.poll(observeCreates, { timeout: stationTimeout({ operations: 3 }) }).toBe(1)
     }
     const dialogLog = await dialogs.read()
     expect(dialogLog.liveness.length, 'GUI 确认框观察者存活').toBeGreaterThan(0)
-    expect(dialogLog.dialogs, '整个流程没有闪现 GUI 卡').toBe(0)
+    expect(dialogLog.dialogs, '整个流程没有闪现旧弹窗').toBe(0)
     expect(observeCreates(), '只提交一次').toBe(1)
     judgeSingleImageLedger(readCreateEntries())
   } finally {
