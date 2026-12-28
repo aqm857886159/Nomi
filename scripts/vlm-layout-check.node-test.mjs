@@ -147,11 +147,17 @@ test('按提供商严格绑定凭证：不匹配模型在读图和 fetch 前直�
   const originalFetch = globalThis.fetch
   const fetchCalls = []
   globalThis.fetch = async (url, init) => {
-    fetchCalls.push({ url: String(url), auth: init?.headers?.authorization ?? null })
+    fetchCalls.push({
+      url: String(url),
+      auth: init?.headers?.authorization ?? null,
+      redirect: init?.redirect ?? null,
+    })
     return {
       ok: true,
       status: 200,
       json: async () => ({
+        candidates: [{ content: { parts: [{ text: makeVerdictJson() }] } }],
+        usageMetadata: { promptTokenCount: 800, candidatesTokenCount: 120 },
         choices: [{ message: { content: makeVerdictJson() } }],
         usage: { prompt_tokens: 800, completion_tokens: 120 },
       }),
@@ -180,7 +186,51 @@ test('按提供商严格绑定凭证：不匹配模型在读图和 fetch 前直�
     )
     assert.equal(fetchCalls.length, 0)
 
-    // 3. 同时配 GEMINI_API_KEY 与 OPENROUTER_API_KEY，选 OpenRouter-only 模型：只带 OpenRouter 凭证去 OpenRouter，绝不把 Gemini 凭证交过去
+    // 3. 双向 BASE_URL 跨站阻断反例：
+    // 3a. 残留 OpenRouter 地址 + Gemini 专用凭证 + Gemini 模型 -> 发出前拒绝，0 次 fetch
+    await assert.rejects(
+      () => runVlmLayoutCheck({
+        screenshots: [{ screen: 's1', path: 's1.png', buffer: makeFakePngBuffer() }],
+        model: DEFAULT_VLM_MODEL,
+        env: {
+          GEMINI_API_KEY: 'fake-gemini-token-A',
+          NOMI_VLM_LAYOUT_BASE_URL: 'https://openrouter.ai/api/v1/chat/completions',
+        },
+      }),
+      /仅绑定可信接收方 https:\/\/generativelanguage\.googleapis\.com.*已拒绝将它发往 "https:\/\/openrouter\.ai"/,
+    )
+    assert.equal(fetchCalls.length, 0)
+
+    // 3b. 残留 Gemini 地址 + OpenRouter 专用凭证 + OpenRouter 模型 -> 发出前拒绝，0 次 fetch
+    await assert.rejects(
+      () => runVlmLayoutCheck({
+        screenshots: [{ screen: 's1', path: 's1.png', buffer: makeFakePngBuffer() }],
+        model: 'openai/gpt-4o-mini',
+        env: {
+          OPENROUTER_API_KEY: 'fake-openrouter-token-B',
+          NOMI_VLM_LAYOUT_BASE_URL: 'https://generativelanguage.googleapis.com',
+        },
+      }),
+      /仅绑定可信接收方 https:\/\/openrouter\.ai.*已拒绝将它发往 "https:\/\/generativelanguage\.googleapis\.com"/,
+    )
+    assert.equal(fetchCalls.length, 0)
+
+    // 3c. 任意第三方代理地址 + 专用凭证 -> 拒绝，0 次 fetch
+    await assert.rejects(
+      () => runVlmLayoutCheck({
+        screenshots: [{ screen: 's1', path: 's1.png', buffer: makeFakePngBuffer() }],
+        model: DEFAULT_VLM_MODEL,
+        env: {
+          GEMINI_API_KEY: 'fake-gemini-token-A',
+          NOMI_VLM_LAYOUT_BASE_URL: 'https://proxy.example.invalid/vlm',
+        },
+      }),
+      /NOMI_VLM_LAYOUT_CUSTOM_API_KEY/,
+    )
+    assert.equal(fetchCalls.length, 0)
+
+    // 4. 同时配 GEMINI_API_KEY 与 OPENROUTER_API_KEY，默认域正例：
+    // 4a. OpenRouter-only 模型 -> 只带 OpenRouter 凭证去 openrouter.ai 且 redirect:'error'
     const report = await runVlmLayoutCheck({
       screenshots: [{ screen: 's1', path: '/Users/fake/abs/sub/s1.png', buffer: makeFakePngBuffer() }],
       screenshotDir: '/Users/fake/abs',
@@ -191,14 +241,50 @@ test('按提供商严格绑定凭证：不匹配模型在读图和 fetch 前直�
       },
     })
     assert.equal(fetchCalls.length, 1)
-    assert.match(fetchCalls[0].url, /openrouter\.ai/)
+    assert.match(fetchCalls[0].url, /^https:\/\/openrouter\.ai\//)
     assert.equal(fetchCalls[0].auth, 'Bearer fake-openrouter-token-B')
+    assert.equal(fetchCalls[0].redirect, 'error')
     assert.equal(report.status, 'passed')
     assert.equal(report.credentialSource, 'OPENROUTER_API_KEY')
     assert.equal(report.provider, 'openrouter')
     // 输出路径绝不含本机绝对路径
     assert.equal(report.results[0].path, 'sub/s1.png')
     assert.ok(!JSON.stringify(report).includes('/Users/'))
+
+    // 4b. 默认 Gemini 模型 -> 只带 Gemini 凭证去 generativelanguage.googleapis.com 且 redirect:'error'
+    const geminiReport = await runVlmLayoutCheck({
+      screenshots: [{ screen: 's2', path: 's2.png', buffer: makeFakePngBuffer() }],
+      model: DEFAULT_VLM_MODEL,
+      env: {
+        GEMINI_API_KEY: 'fake-gemini-token-A',
+        OPENROUTER_API_KEY: 'fake-openrouter-token-B',
+      },
+    })
+    assert.equal(fetchCalls.length, 2)
+    assert.match(fetchCalls[1].url, /^https:\/\/generativelanguage\.googleapis\.com\//)
+    assert.match(fetchCalls[1].url, /key=fake-gemini-token-A/)
+    assert.equal(fetchCalls[1].redirect, 'error')
+    assert.equal(geminiReport.status, 'passed')
+    assert.equal(geminiReport.provider, 'gemini')
+
+    // 5. 显式自定义通道 + 独立 NOMI_VLM_LAYOUT_CUSTOM_API_KEY（即使壳里有残留专用凭证，也只发送独立凭证且禁跳转）
+    const customReport = await runVlmLayoutCheck({
+      screenshots: [{ screen: 's3', path: 's3.png', buffer: makeFakePngBuffer() }],
+      model: 'openai/gpt-4o-mini',
+      env: {
+        GEMINI_API_KEY: 'fake-gemini-token-A',
+        OPENROUTER_API_KEY: 'fake-openrouter-token-B',
+        NOMI_VLM_LAYOUT_PROVIDER: 'openrouter',
+        NOMI_VLM_LAYOUT_BASE_URL: 'https://relay.example.test/v1/chat/completions',
+        NOMI_VLM_LAYOUT_CUSTOM_API_KEY: 'fake-custom-relay-token-C',
+      },
+    })
+    assert.equal(fetchCalls.length, 3)
+    assert.equal(fetchCalls[2].url, 'https://relay.example.test/v1/chat/completions')
+    assert.equal(fetchCalls[2].auth, 'Bearer fake-custom-relay-token-C')
+    assert.equal(fetchCalls[2].redirect, 'error')
+    assert.equal(customReport.status, 'passed')
+    assert.equal(customReport.credentialSource, 'NOMI_VLM_LAYOUT_CUSTOM_API_KEY')
   } finally {
     globalThis.fetch = originalFetch
   }

@@ -58,11 +58,65 @@ const OPENROUTER_KEY_ENV_CANDIDATES = Object.freeze([
   'NOMI_VLM_OPENROUTER_API_KEY',
   'OPENROUTER_API_KEY',
 ])
+const CUSTOM_KEY_ENV_NAME = 'NOMI_VLM_LAYOUT_CUSTOM_API_KEY'
 const KEY_ENV_CANDIDATES = Object.freeze([
+  CUSTOM_KEY_ENV_NAME,
   'NOMI_VLM_LAYOUT_API_KEY',
   ...GEMINI_KEY_ENV_CANDIDATES,
   ...OPENROUTER_KEY_ENV_CANDIDATES,
 ])
+
+export const CANONICAL_PROVIDER_ORIGINS = Object.freeze({
+  gemini: 'https://generativelanguage.googleapis.com',
+  openrouter: 'https://openrouter.ai',
+})
+
+function isLoopbackHttp(parsed) {
+  return parsed.protocol === 'http:' && (parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost')
+}
+
+/**
+ * 校验端点地址与凭证归属的强绑定：
+ * - 专用凭证（GEMINI / OPENROUTER）与通用凭证只允许发往已选提供方的可信官方域；
+ * - 指向非官方域的自定义 NOMI_VLM_LAYOUT_BASE_URL 必须配独立凭证 NOMI_VLM_LAYOUT_CUSTOM_API_KEY，
+ *   禁止把任何专用凭证跨站带去另一家或第三方地址。
+ */
+export function assertEndpointCredentialBinding({ provider, baseUrl, envVar }) {
+  const canonicalOrigin = CANONICAL_PROVIDER_ORIGINS[provider]
+  if (!canonicalOrigin) {
+    throw new Error(`VLM 护栏拒跑：未知通道 "${provider}"，禁止发请求`)
+  }
+  if (!baseUrl) {
+    if (envVar === CUSTOM_KEY_ENV_NAME) {
+      throw new Error(`VLM 护栏拒跑：${CUSTOM_KEY_ENV_NAME} 仅用于显式自定义 NOMI_VLM_LAYOUT_BASE_URL`)
+    }
+    return { origin: canonicalOrigin, isCustomOrigin: false }
+  }
+  let parsed
+  try {
+    parsed = new URL(baseUrl)
+  } catch (error) {
+    throw new Error(`VLM 护栏拒跑：NOMI_VLM_LAYOUT_BASE_URL 不是合法 URL`, { cause: error })
+  }
+  if (parsed.username || parsed.password) {
+    throw new Error('VLM 护栏拒跑：NOMI_VLM_LAYOUT_BASE_URL 禁止内嵌认证信息')
+  }
+  if (parsed.protocol !== 'https:' && !isLoopbackHttp(parsed)) {
+    throw new Error(`VLM 护栏拒跑：NOMI_VLM_LAYOUT_BASE_URL 仅允许 https（或本机 loopback http），已拒绝 "${parsed.protocol}"`)
+  }
+  if (parsed.origin === canonicalOrigin) {
+    if (envVar === CUSTOM_KEY_ENV_NAME) {
+      throw new Error(`VLM 护栏拒跑：${CUSTOM_KEY_ENV_NAME} 仅用于非官方自定义地址；官方域 ${canonicalOrigin} 请使用对应提供方凭证`)
+    }
+    return { origin: parsed.origin, isCustomOrigin: false }
+  }
+  if (envVar !== CUSTOM_KEY_ENV_NAME) {
+    throw new Error(
+      `VLM 护栏拒跑：凭证 ${envVar} 仅绑定可信接收方 ${canonicalOrigin}，已拒绝将它发往 "${parsed.origin}"（自定义通道请显式配置 ${CUSTOM_KEY_ENV_NAME} 与 NOMI_VLM_LAYOUT_PROVIDER）`,
+    )
+  }
+  return { origin: parsed.origin, isCustomOrigin: true }
+}
 
 function readFirstEnv(env, names) {
   for (const name of names) {
@@ -78,13 +132,14 @@ function supportedProvidersForModel(pricing) {
 
 /**
  * 从本机环境变量按提供商严格解析密钥与通道（绝不读仓内文件，绝不把 A 站密钥跨发给 B 站）。
- * 传入 model 时同时校验模型与凭证通道是否匹配；不匹配在读图/发请求前直接抛错。
+ * 传入 model 时同时校验模型、凭证通道与端点接收方是否匹配；不匹配在读图/发请求前直接抛错。
  */
 export function resolveLocalVlmCredentials(env = process.env, { model = DEFAULT_VLM_MODEL } = {}) {
   const { pricing } = validateVlmConfig({ model, maxCostUsd: HARD_MAX_COST_USD })
   const supported = supportedProvidersForModel(pricing)
   const explicitProvider = String(env.NOMI_VLM_LAYOUT_PROVIDER ?? '').trim().toLowerCase()
   const baseUrl = String(env.NOMI_VLM_LAYOUT_BASE_URL ?? '').trim() || null
+  const customKey = String(env[CUSTOM_KEY_ENV_NAME] ?? '').trim()
   const genericKey = String(env.NOMI_VLM_LAYOUT_API_KEY ?? '').trim()
   const geminiKey = readFirstEnv(env, GEMINI_KEY_ENV_CANDIDATES)
   const openrouterKey = readFirstEnv(env, OPENROUTER_KEY_ENV_CANDIDATES)
@@ -96,34 +151,34 @@ export function resolveLocalVlmCredentials(env = process.env, { model = DEFAULT_
     throw new Error(`VLM 护栏拒跑：模型 "${model}" 不支持通道 "${explicitProvider}"（该模型仅支持：${supported.join(', ')}）`)
   }
 
-  if (genericKey) {
+  let resolved = null
+  if (customKey) {
+    if (!explicitProvider) {
+      throw new Error(`VLM 护栏拒跑：使用 ${CUSTOM_KEY_ENV_NAME} 时必须显式指定 NOMI_VLM_LAYOUT_PROVIDER=gemini|openrouter`)
+    }
+    resolved = { apiKey: customKey, envVar: CUSTOM_KEY_ENV_NAME, provider: explicitProvider, baseUrl }
+  } else if (genericKey) {
     if (!explicitProvider) {
       throw new Error('VLM 护栏拒跑：使用 NOMI_VLM_LAYOUT_API_KEY 时必须显式指定 NOMI_VLM_LAYOUT_PROVIDER=gemini|openrouter，禁止按前缀猜测或跨站回退')
     }
-    return { apiKey: genericKey, envVar: 'NOMI_VLM_LAYOUT_API_KEY', provider: explicitProvider, baseUrl }
-  }
-
-  if (explicitProvider === 'gemini') {
-    if (!geminiKey) return null
-    return { ...geminiKey, provider: 'gemini', baseUrl }
-  }
-  if (explicitProvider === 'openrouter') {
-    if (!openrouterKey) return null
-    return { ...openrouterKey, provider: 'openrouter', baseUrl }
-  }
-
-  if (supported.includes('gemini') && geminiKey) {
-    return { ...geminiKey, provider: 'gemini', baseUrl }
-  }
-  if (supported.includes('openrouter') && openrouterKey) {
-    return { ...openrouterKey, provider: 'openrouter', baseUrl }
-  }
-  if (geminiKey && !supported.includes('gemini')) {
+    resolved = { apiKey: genericKey, envVar: 'NOMI_VLM_LAYOUT_API_KEY', provider: explicitProvider, baseUrl }
+  } else if (explicitProvider === 'gemini') {
+    resolved = geminiKey ? { ...geminiKey, provider: 'gemini', baseUrl } : null
+  } else if (explicitProvider === 'openrouter') {
+    resolved = openrouterKey ? { ...openrouterKey, provider: 'openrouter', baseUrl } : null
+  } else if (supported.includes('gemini') && geminiKey) {
+    resolved = { ...geminiKey, provider: 'gemini', baseUrl }
+  } else if (supported.includes('openrouter') && openrouterKey) {
+    resolved = { ...openrouterKey, provider: 'openrouter', baseUrl }
+  } else if (geminiKey && !supported.includes('gemini')) {
     throw new Error(
       `VLM 护栏拒跑：检测到仅支持 Gemini 的凭证 ${geminiKey.envVar}，但模型 "${model}" 仅支持 OpenRouter（缺少 ${OPENROUTER_KEY_ENV_CANDIDATES.join(' / ')}），已拒绝跨站发送`,
     )
   }
-  return null
+
+  if (!resolved) return null
+  assertEndpointCredentialBinding(resolved)
+  return resolved
 }
 
 /** 护栏 1a：校验模型白名单与硬预算上限（单轮上限不可高于 $0.20）。 */
@@ -216,17 +271,19 @@ export function parseBatchedVerdict(rawText) {
 }
 
 async function defaultCallVlm({ credentials, model, pricing, imageBuffer, mimeType }) {
+  assertEndpointCredentialBinding(credentials)
   const base64 = imageBuffer.toString('base64')
   // 单次付费写请求：严禁自动重试以免重复计费（遵循 transientRetry 写调用只跑一次原则）。
-  // 严格按已绑定 provider 分派，绝不把 gemini 凭证静默回退到 openrouter（或反向）。
+  // 严格按已绑定 provider 与可信接收方分派，并禁用 redirect 自动跳转以免带图写请求将凭证跨站转发。
   if (credentials.provider === 'gemini') {
     if (!pricing.geminiModel) {
       throw new Error(`VLM 护栏拒跑：模型 "${model}" 不支持 Gemini 通道，禁止静默跨站回退到 OpenRouter`)
     }
-    const base = (credentials.baseUrl || 'https://generativelanguage.googleapis.com').replace(/\/+$/, '')
+    const base = (credentials.baseUrl || CANONICAL_PROVIDER_ORIGINS.gemini).replace(/\/+$/, '')
     const url = `${base}/v1beta/models/${pricing.geminiModel}:generateContent?key=${encodeURIComponent(credentials.apiKey)}`
     const response = await fetch(url, {
       method: 'POST',
+      redirect: 'error',
       headers: { 'content-type': 'application/json' },
       signal: AbortSignal.timeout(45_000),
       body: JSON.stringify({
@@ -258,9 +315,10 @@ async function defaultCallVlm({ credentials, model, pricing, imageBuffer, mimeTy
     throw new Error(`VLM 护栏拒跑：未知通道 "${credentials.provider}"，禁止发请求`)
   }
 
-  const endpoint = credentials.baseUrl || 'https://openrouter.ai/api/v1/chat/completions'
+  const endpoint = credentials.baseUrl || `${CANONICAL_PROVIDER_ORIGINS.openrouter}/api/v1/chat/completions`
   const response = await fetch(endpoint, {
     method: 'POST',
+    redirect: 'error',
     headers: {
       'content-type': 'application/json',
       authorization: `Bearer ${credentials.apiKey}`,
