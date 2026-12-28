@@ -6,9 +6,9 @@
  * 范例不取评测题库里的任何一道题。英文：工具说明按 A3 只收英文。
  */
 export const DIRECTOR_PLAN_MODEL_GUIDELINES = [
-  "State intent only (no coordinates/distances).",
-  "Copy subject/place names verbatim; reuse ids in blocking, shots[].subject, placement refs.",
-  "Anchors: street = s1-street-ground, s1-street-road-left, s1-street-road-right, s1-street-building-left, s1-street-building-right; room = s1-room-floor, s1-room-back, s1-room-left; courtyard = s1-courtyard-ground, s1-courtyard-wall-north, s1-courtyard-wall-east, s1-courtyard-gate, s1-courtyard-tree; product_stage = s1-product-ground, s1-product-backdrop, s1-product-pedestal.",
-  "Gapless second windows; transitionIn continuous only for continuous camera moves; keep 180-deg axis.",
-  "Report measured cuts, reorderedOverrides (undoable), and changedEntities (kept).",
+  "State intent only (who, where, actions, framing, moves); never coordinates/distances.",
+  "Copy brief nouns verbatim; reuse ids in blocking, shots[].subject and placement refs.",
+  "Template anchors: street: s1-street-ground/-road-left/-road-right/-building-left/-building-right; room: s1-room-floor/-back/-left; courtyard: s1-courtyard-ground/-wall-north/-wall-east/-gate/-tree; product_stage: s1-product-ground/-backdrop/-pedestal.",
+  "Contiguous second windows; transitionIn continuous only carries camera motion; keep 180-deg axis for pairs.",
+  "Report cuts, reorderedOverrides, changedEntities.",
 ].join(" ");

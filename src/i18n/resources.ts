@@ -304,6 +304,7 @@ export const zhCN = {
     loadFailedTitle: '读不到本地项目',
     loadFailedDescription: '请检查磁盘和访问权限后重新读取。若项目位置列表损坏，请确认更改已保存，完全退出并重新打开 Nomi，按提示找回项目。',
     syncBeforeOpenFailed: '暂时无法检查这个项目。请稍后再试。',
+    syncRegistrationUnavailable: '这次没能核对“{{name}}”的同步记录。编辑前请打开项目目录，确认文件是你要用的版本。',
     retryLoad: '重新读取',
     loadingProjects: '正在读取项目…',
     // 有项目、但当前来源筛选下为空：措辞跟「来源」走，不叫「分类」（首屏没有分类概念）。
@@ -820,6 +821,7 @@ export const en = {
     loadFailedTitle: 'Could not read your local projects',
     loadFailedDescription: 'Check the drive and permissions, then try again. If the project list is damaged, make sure your work is saved, quit Nomi completely and reopen it to find your projects.',
     syncBeforeOpenFailed: 'Could not check this project. Try again later.',
+    syncRegistrationUnavailable: 'Couldn’t verify the sync record for “{{name}}”. Before editing, open the folder and check that this is the version you want.',
     retryLoad: 'Try again',
     loadingProjects: 'Loading projects…',
     noProjectsInSource: 'No projects from this source yet',

@@ -10,7 +10,7 @@ import type { ModelOption } from '../../config/models'
 import type { NomiSelectOption } from '../../design'
 import type { NomiSelectProps } from '../../design/NomiSelect'
 import i18n from '../../i18n'
-import { dedupeModelOptions, providerConnectionSuffixes, sortModelProviders, modelCatalogLifecycle, type DedupedModel } from '../../config/modelIdentity'
+import { dedupeModelOptions, isTranscriptionModel, providerConnectionSuffixes, sortModelProviders, modelCatalogLifecycle, type DedupedModel } from '../../config/modelIdentity'
 import { pickImplicitVendorMatch } from '../../../electron/shared/contracts/vendorPreference'
 import { partitionByModelBoxPreference, rememberedProviderIndex, rememberedVendorFor } from '../../config/modelBoxPreference'
 import type { ModelBoxPreferenceSettings } from '../../../electron/shared/contracts/modelBoxPreference'
@@ -239,6 +239,7 @@ function expandModelRows(model: DedupedModel, variantMenu: ModelVariantMenu | un
 /** 行上写的名字：变体行 = 模型名 + 变体名（变体名已含模型名、或就是「标准」则不重复）。 */
 function menuRowLabel(row: ModelMenuRow): string {
   const base = modelDisplayLabel(row.model)
+  if (isTranscriptionModel(row.model)) return i18n.t('generationCommon.parameters.transcribesRow', { model: base })
   const variant = row.variant
   if (!variant) return base
   const lower = variant.label.trim().toLowerCase()

@@ -4,6 +4,8 @@ import { IconEye, IconEyeOff, IconTrash } from '@tabler/icons-react'
 import { useStateHistory } from '@mantine/hooks'
 import { BoundedCache } from '../../../../../electron/shared/boundedCache'
 import { cn } from '../../../../utils/cn'
+import { useModalEscapeHandler } from '../../../../design/modalInputLayer'
+import { workspaceInputSurfaceIsActive } from '../../../shortcutSurface'
 import { notify } from '../../../../ui/notificationPolicy'
 import { persistNodeImageFile } from '../../adapters/persistNodeImage'
 import { isProjectImportCancellation } from '../../adapters/assetImportAdapter'
@@ -17,7 +19,6 @@ import {
 } from './WhiteboardLeaferCanvas'
 import type { WhiteboardInitialImage, WhiteboardInitialImageStatus, WhiteboardResultLibraryItem, WhiteboardState } from './whiteboardTypes'
 import {
-  createDefaultWhiteboardState,
   createImageAssetForCanvas,
   createWhiteboardId,
   loadImageSize,
@@ -36,7 +37,9 @@ import {
   clampCanvasPosition,
   commitStrokeToState,
   deleteTargetFromState,
+  fileToDataUrl,
   getAssetPanelItems,
+  getInitialWhiteboardState,
   groupTargetsIntoLayer,
   isWhiteboardAssetDrag,
   parseLibraryDragPayload,
@@ -70,30 +73,6 @@ type WhiteboardDrawingToolProps = {
   onScreenshot?: () => void
 }
 
-function fileToDataUrl(file: File, errorMessage: string): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        resolve(reader.result)
-        return
-      }
-      reject(new Error(errorMessage))
-    }
-    reader.onerror = () => reject(reader.error || new Error(errorMessage))
-    reader.readAsDataURL(file)
-  })
-}
-
-function getInitialState(
-  initialState: WhiteboardState | undefined,
-  initialImage: WhiteboardInitialImage | undefined,
-): WhiteboardState {
-  return initialState
-    ? serializeWhiteboardState(initialState)
-    : createDefaultWhiteboardState(initialImage?.aspectRatio || '16:9')
-}
-
 const WhiteboardDrawingTool = React.forwardRef<WhiteboardDrawingToolHandle, WhiteboardDrawingToolProps>(
   function WhiteboardDrawingTool(
     {
@@ -125,7 +104,7 @@ const WhiteboardDrawingTool = React.forwardRef<WhiteboardDrawingToolHandle, Whit
     const [activeTool, setActiveTool] = React.useState<ToolKey>('brush')
     const [selectedColor, setSelectedColor] = React.useState('#2563eb')
     const [brushSize, setBrushSize] = React.useState(10)
-    const [initialDocument] = React.useState(() => ({ state: getInitialState(initialState, initialImage) }))
+    const [initialDocument] = React.useState(() => ({ state: getInitialWhiteboardState(initialState, initialImage) }))
     const [snapshots] = React.useState(() =>
       new BoundedCache<number, { state: WhiteboardState }>({ maxEntries: 50, order: 'fifo' }).set(0, initialDocument),
     )
@@ -561,6 +540,21 @@ const WhiteboardDrawingTool = React.forwardRef<WhiteboardDrawingToolHandle, Whit
       </div>
     ) : null
 
+    const handleEscape = React.useCallback(() => {
+      if (screenshotBusy) return
+      if (panel) { setPanel(null); return }
+      if (initialImageStatus === 'failed' || (!uploading && !removeBgBusy)) onAbort?.()
+    }, [initialImageStatus, onAbort, panel, removeBgBusy, screenshotBusy, uploading])
+
+    useModalEscapeHandler(true, {
+      canHandle: (event) => {
+        if (frameRef.current && !workspaceInputSurfaceIsActive(frameRef.current)) return false
+        const target = event?.target as HTMLElement | null | undefined
+        return Boolean(panel) || !target?.closest?.('input,textarea,select,[contenteditable=true]')
+      },
+      onEscape: handleEscape,
+    })
+
     return (
       <div ref={frameRef} tabIndex={-1} className={cn('whiteboard-tool nodrag nopan nokey nowheel absolute inset-0 overflow-visible text-nomi-ink', screenshotBusy && 'pointer-events-none',
         '[--accent:var(--nomi-accent)] [--accent-strong:var(--nomi-accent)] [--canvas:var(--nomi-paper)]')}
@@ -571,7 +565,7 @@ const WhiteboardDrawingTool = React.forwardRef<WhiteboardDrawingToolHandle, Whit
           if (event.key === 'Escape' && panel) { event.preventDefault(); event.stopPropagation(); setPanel(null); return }
           if (target.closest('input,textarea,select,[contenteditable=true]')) { event.stopPropagation(); return }
           if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') { event.preventDefault(); event.stopPropagation(); moveHistory(event.shiftKey ? 'forward' : 'back'); return }
-          if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); if (panel) setPanel(null); else if (initialImageStatus === 'failed') onAbort?.(); else if (initialImageStatus === 'ready' && !uploading && !removeBgBusy) onDone?.(); return }
+          if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); handleEscape(); return }
           if (leaferCanvasRef.current?.handleKeyDown(event.nativeEvent)) { event.preventDefault(); event.stopPropagation() }
         }}
         onPointerDownCapture={(event) => { if ((event.target as HTMLElement).closest('[data-whiteboard-stage]')) event.currentTarget.focus({ preventScroll: true }) }}>

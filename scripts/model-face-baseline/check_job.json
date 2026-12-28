@@ -36,7 +36,7 @@
     "additionalProperties": false,
     "properties": {
       "domain": {
-        "description": "Domain from taskRef.",
+        "description": "Domain from taskRef (never infer from node ID).",
         "enum": [
           "generation",
           "export"

@@ -7,7 +7,7 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 //
 // 这份走查按真实路径点：新建项目 → 视频节点 → Seedance 2.0 → 「+」→ 上传本地文件，读底栏方式格。中文、英文各走一遍：
 //   ① 空节点「+」给的类别里有音频，上传一段音频 → 方式格自己变成全能参考；
-//   ② 放一张图、方式菜单点图生视频 →「+」还在 → 再放一张 → 方式格自己换到收得下两张的那种，行尾说一句。
+//   ② 「+」加的 @ 不改成帧。明确填首帧后仍能点「+」加第二张，另用没有 @ 的两张图核首尾帧。
 // 截图进 tests/ux/shots/mode-bar-add-reference/（每张都要人眼 Read 过）。
 //
 // 用法：node tests/ux/mode-bar-add-reference.walk.mjs
@@ -19,7 +19,7 @@ import { DEFAULT_TIMEOUT_MS, expect, expectAbsent, expectVisible, clickOrFail, p
 import { composerPlus, plusFileInput } from './_composerPlus.mjs'
 import { canvasAddBar, newProjectEntry } from './_shell.mjs'
 import { closeModeMenu, modeName, openModeMenu, pickMode, readModeCell } from './_modeMenu.mjs'
-import { uiText } from './full-walk/invariants.mjs'
+import { uiText, uiTextWith } from './full-walk/invariants.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const shotsDir = path.join(repoRoot, 'tests/ux/shots/mode-bar-add-reference')
@@ -82,6 +82,20 @@ async function openPlus() {
   return { input, accept: (await input.getAttribute('accept')) ?? '' }
 }
 
+// 空节点不能先切帧方式。「+」会插入 @，这里把本地图片拖到生成框的参考行，再明确选择帧。
+async function pickFrames(locale, kind, files, mentionProof) {
+  const row = composer.locator('[data-reference-row]')
+  await row.drop({ files })
+  await expect(row.locator('[data-asset-tile="image"]')).toHaveCount(files.length, { timeout: DEFAULT_TIMEOUT_MS })
+  await expectAbsent(composer.locator('[data-asset-mention]'), { provenBy: mentionProof, message: '拖入图片不应插入 @ 引用' })
+  await pickMode(win, composer, locale, kind)
+  await expect.poll(() => readModeCell(composer, locale), { message: '选择帧方式后，底栏应显示所选方式' }).toBe(modeName(locale, kind))
+  for (const index of files.keys()) {
+    const slot = row.locator('[data-asset-slot]').nth(index)
+    await expect(slot.locator('[data-asset-tile="image"]')).toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
+  }
+}
+
 async function scenario(lang, locale) {
   // ① 文生视频的空节点：「+」在，给的类别里有音频；放一段音频 → 全能参考。
   await newSeedanceNode(locale)
@@ -100,37 +114,66 @@ async function scenario(lang, locale) {
   record(`${lang} · 「+」上传音频 → 方式格「${modeName(locale, 'reference')}」`)
   await shot(`${lang}-02-audio-to-reference`)
 
-  // ② 放一张图 → 菜单点图生视频 →「+」还在 → 再放一张 → 方式自己换走。
+  // ② + 上传会插入 @，不可把引用悄悄改作帧。
   await newSeedanceNode(locale)
   const first = await openPlus()
   await first.input.setInputFiles(pngA)
   await expect.poll(() => readModeCell(composer, locale), { message: '放了一张图后方式格应离开文生视频', timeout: DEFAULT_TIMEOUT_MS }).not.toBe(modeName(locale, 'text'))
+  const mentions = composer.locator('[data-asset-mention]')
+  const images = composer.locator('[data-reference-row] [data-asset-tile="image"]')
+  await expect(mentions).toHaveCount(1)
+  await expect(images).toHaveCount(1)
   await win.keyboard.press('Escape')
-  await pickMode(win, composer, locale, 'image')
-  await expect.poll(() => readModeCell(composer, locale), { message: '菜单点了图生视频，方式格应是它' }).toBe(modeName(locale, 'image'))
+  const blocked = await openModeMenu(win, composer, locale)
+  await closeModeMenu(win)
+  const reason = uiText(locale, 'generationCommon.modeMenu.editMentionsFirst')
+  expect(blocked.find(row => row.name === modeName(locale, 'image'))).toMatchObject({ disabled: true, description: reason })
+  await expect(mentions).toHaveCount(1)
+
+  const mentionProof = await proveProbe(mentions, '「+」上传插入了 @ 引用')
+  await newSeedanceNode(locale)
+  const emptyRows = await openModeMenu(win, composer, locale)
+  await closeModeMenu(win)
+  for (const [kind, count] of [['image', 1], ['firstLast', 2]]) {
+    expect(emptyRows.find(row => row.name === modeName(locale, kind))).toMatchObject({
+      disabled: true, description: uiTextWith(locale, 'generationCommon.modeMenu.needImages', { count }),
+    })
+  }
+  await pickFrames(locale, 'image', [pngA], mentionProof)
+  await expect.poll(() => readModeCell(composer, locale)).toBe(modeName(locale, 'image'))
   await expectVisible(plus(), '图生视频放了首帧之后「+」还在（以前这里没有「+」）')
   record(`${lang} · 图生视频放了首帧后「+」还在`)
   await shot(`${lang}-03-i2v-plus-still-there`)
   const second = await openPlus()
   await second.input.setInputFiles(pngB)
-  // 图生视频只收 1 张：再放一张就放不下了，方式格自己换到收得下两张的那一种（换到哪种由 modeForInputs 定，
-  // Seedance 2.0 首尾帧 / 全能参考都收得下，它取全能参考；只有首尾帧格的模型换成首尾帧——类测试逐格覆盖），行尾说一句「已改成 X」。
-  await expect.poll(() => readModeCell(composer, locale), { message: '图生视频再放一张，方式格应自己换走', timeout: DEFAULT_TIMEOUT_MS }).not.toBe(modeName(locale, 'image'))
+  await expect.poll(() => readModeCell(composer, locale), { message: '第二张作为 @ 引用加入，必须换到全能参考', timeout: DEFAULT_TIMEOUT_MS }).toBe(modeName(locale, 'reference'))
   await win.keyboard.press('Escape')
   const switched = await readModeCell(composer, locale)
-  if (![modeName(locale, 'firstLast'), modeName(locale, 'reference')].includes(switched)) throw new Error(`WALK FAIL: 再放一张后应换到首尾帧或全能参考，实际「${switched}」`)
-  // 菜单里首尾帧仍可点（两张都收得下）：换走的那一种不是唯一出路，用户要首尾帧点一下就是。
+  await expect(images).toHaveCount(2)
+  await expect(mentions).toHaveCount(1)
+  expect(switched).toBe(modeName(locale, 'reference'))
   const rows = await openModeMenu(win, composer, locale)
   await closeModeMenu(win)
   const firstLastRow = rows.find((row) => row.name === modeName(locale, 'firstLast'))
-  if (!firstLastRow || firstLastRow.disabled) throw new Error(`WALK FAIL: 放了两张图，菜单里「${modeName(locale, 'firstLast')}」应可点：${JSON.stringify(rows)}`)
+  expect(firstLastRow).toMatchObject({ disabled: true, description: reason })
   const tail = ((await composer.locator('[data-reference-tail-kind="mode-switched"]').first().textContent().catch(() => '')) ?? '').trim()
   if (!tail.includes(switched)) throw new Error(`WALK FAIL: 方式换成「${switched}」了，行尾却没说（行尾：「${tail}」）`)
-  record(`${lang} · 图生视频再放一张 → 方式格「${switched}」（owner 现算），行尾「${tail}」，菜单里首尾帧可点`)
+  record(`${lang} · 图生视频再放一张 → 方式格「${switched}」，行尾「${tail}」，保留 @`)
   // 节点已经放了输入：「试试」里那几项点了要么接不上、要么接上就变了方式，一项都不列。
   await expectAbsent(win.locator('[data-node-try-recipe]'), { provenBy: tryProof, message: '节点已放了两张图，「试试」不该还列着' })
   record(`${lang} · 放了输入的节点不再列「试试」`)
   await shot(`${lang}-04-second-image-switched`)
+
+  // 反向对照：相同的两张图，没有 @，首尾帧和参考方式可以来回切。
+  await newSeedanceNode(locale)
+  await pickFrames(locale, 'firstLast', [pngA, pngB], mentionProof)
+  await pickMode(win, composer, locale, 'reference')
+  await expect.poll(() => readModeCell(composer, locale)).toBe(modeName(locale, 'reference'))
+  await expect(images).toHaveCount(2)
+  await pickMode(win, composer, locale, 'firstLast')
+  await expect.poll(() => readModeCell(composer, locale)).toBe(modeName(locale, 'firstLast'))
+  await expect(composer.locator('[data-asset-slot] [data-asset-tile="image"]')).toHaveCount(2)
+  record(`${lang} · 没有 @ 的两张图可以切回首尾帧`)
 }
 
 async function switchToEnglish() {

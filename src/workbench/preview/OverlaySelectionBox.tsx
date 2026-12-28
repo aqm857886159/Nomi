@@ -106,7 +106,7 @@ export default function OverlaySelectionBox({
     <div
       className={cn(
         'workbench-overlay-selection',
-        'absolute pointer-events-auto cursor-move touch-none',
+        'absolute w-max pointer-events-auto cursor-move touch-none',
         SELECTION_OUTLINE_CLASS,
       )}
       style={{

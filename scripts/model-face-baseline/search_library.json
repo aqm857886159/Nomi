@@ -39,7 +39,7 @@
         "type": "string"
       },
       "language": {
-        "description": "Language rank boost (no filter).",
+        "description": "Preferred language rank boost (never filters).",
         "enum": [
           "zh-CN",
           "en"

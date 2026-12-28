@@ -16,6 +16,7 @@
 //
 // 为什么薄的那一档必须真薄：108 个模型的完整说明书是十万字量级，塞进每一回合就是把
 // 上下文烧光、把工具写对率拖垮。薄名单只留**选型需要的最少字段**，选定之后再查那一个。
+import { acceptsMultipleDeclaredImages } from "../modelArchetypes/anchorPolicy";
 import type { AgentModelEntry, AgentModelVariant } from "./availableModels";
 import { missingDeclaredCapabilityFields } from "../customCapabilityContract";
 import { EVERY_VARIANT, resolveArchetypeVariant, resolveModelArchetype } from "../modelArchetypes";
@@ -122,7 +123,9 @@ function acceptsOf(entry: AgentModelEntry): ModelSpecFacts["accepts"] {
     video: kinds.has("video_ref") || kinds.has("source_video"),
     audio: kinds.has("audio_ref"),
     // 能不能一次吃多张图：看声明的槽容量，不另立判据。
-    multiImage: slots.some((slot) => IMAGE_SLOTS.has(slot.kind) && (slot.max ?? 1) > 1),
+    multiImage: entry.archetypeId?.startsWith("custom-capability:")
+      ? entry.modes.some((mode) => acceptsMultipleDeclaredImages(mode.slots))
+      : slots.some((slot) => IMAGE_SLOTS.has(slot.kind) && (slot.max ?? 1) > 1),
   };
 }
 

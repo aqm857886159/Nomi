@@ -15,10 +15,10 @@ export function askVerbs(): readonly VerbDeclaration[] {
     effect: "read",
     nextAction: "user_sees_question_card",
     describe: {
-      does: "Ask 1-3 questions on one card and wait for answers.",
-      useWhen: "When >1 candidate matches, a missing fact changes output, scope before spend/irreversible action is unclear, or approaches conflict.",
-      notWhen: "Not when a default fits, for readable facts (look_at_canvas, read_script, list_models), or to confirm reversible edits/generate price. Never ask in prose.",
-      params: `1-${ASK_USER_QUESTION_RANGE.max} questions in user language; ${ASK_USER_OPTION_RANGE.min}-${ASK_USER_OPTION_RANGE.max} labels (<=12 chars, no internal ids/cancel/skip/other) or omit for free text.`,
+      does: "Ask 1-3 related questions on one card and wait.",
+      useWhen: "Ambiguous target after reading, missing unreadable fact, unspecified spend/irreversible scope, or real trade-off/conflict.",
+      notWhen: "Not when defaults work, for readable facts (look_at_canvas, read_script, list_models), or reversible edits/price. Never ask in prose.",
+      params: `1-${ASK_USER_QUESTION_RANGE.max} user-language questions; ${ASK_USER_OPTION_RANGE.min}-${ASK_USER_OPTION_RANGE.max} labels (<=12 chars, no internal/cancel/other) or omit for free text.`,
     },
     schema: askUserInputSchema,
     examples: [

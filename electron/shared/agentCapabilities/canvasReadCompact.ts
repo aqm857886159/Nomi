@@ -140,6 +140,7 @@ function cardLine(node: CanvasCard, selected: boolean, words: string, sent?: Can
     flags.length ? ` | ${flags.join(",")}` : "",
     sent ? ` | canvasResult: ${JSON.stringify(sent)}` : "",
     words,
+    node.boxedArea ? ` | 他在图上框了一块 boxedArea: ${JSON.stringify(node.boxedArea.box)}${node.boxedArea.change ? `，写了「${compactHead(node.boxedArea.change, 200)}」` : "，还没写要改成什么"}` : "",
     node.currentResultId ? ` | currentResultId: ${compactHead(node.currentResultId, 120)}` : "",
     resultIds && resultIds !== node.currentResultId ? ` | resultIds: ${resultIds}` : "",
     node.operationId ? ` | operationId: ${compactHead(node.operationId, 120)}` : "",
