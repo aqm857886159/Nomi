@@ -11,20 +11,16 @@ import { V4Row } from './AgentPanelV4Row'
 //
 // ⑥ 队列行：只在「运行中还继续输入」时出现在 composer 顶上；完成的划掉；空队列不渲染。
 import React, { type JSX } from 'react'
-import { useTranslation } from 'react-i18next'
 import { WorkbenchButton } from '../../../design'
 import { cn } from '../../../utils/cn'
 import { IconX } from './AgentPanelV4Icons'
 import { V4AskCard, type V4AskCardLabels } from './AgentPanelV4AskCard'
 import {
-  resolveSlotWithRejectFollowUp,
   SlotContent,
   SlotRejectActions,
   slotTitle,
   useSlotReject,
-  V4RejectFollowUp,
   V4SlotShell,
-  type RejectFollowUpState,
 } from './AgentPanelV4SlotShell'
 import { V4SpendBar } from './AgentPanelV4SpendBar'
 import { askCardQuestions } from './agentPanelV4AskModel'
@@ -221,7 +217,6 @@ export function V4Intervention({
               className="min-w-20 shrink-0"
             >
               {data.confirmLabel ?? labels.confirm}
-              <span aria-hidden="true" className="text-micro opacity-70">⏎</span>
             </WorkbenchButton>
           </span>
         </>
@@ -247,7 +242,6 @@ export function V4Intervention({
 export type V4InterventionHandlers = Readonly<{
   onConfirm?: () => void
   onReject?: (reason?: string) => void
-  onRejectFollowUp?: (note: string) => void
   onEscalate?: () => void
   /** 次动作（「改一下」「换模型」「去配置」）。 */
   onAlternate?: () => void
@@ -266,9 +260,6 @@ export function V4InterventionSlot({
   slotHandlers,
   spendConfirmRef,
   labels,
-  rejectFollowUp,
-  conversationKey,
-  setRejectFollowUp,
 }: {
   slot?: InterventionData
   slotBody?: React.ReactNode
@@ -276,42 +267,13 @@ export function V4InterventionSlot({
   slotHandlers: V4InterventionHandlers
   spendConfirmRef?: React.Ref<HTMLButtonElement>
   labels: React.ComponentProps<typeof V4Intervention>['labels']
-  rejectFollowUp: RejectFollowUpState
-  conversationKey?: string
-  setRejectFollowUp: React.Dispatch<React.SetStateAction<RejectFollowUpState>>
 }): JSX.Element | null {
-  const { t } = useTranslation()
-  const { onRejectFollowUp, effectiveSlotHandlers, showRejectFollowUp } = resolveSlotWithRejectFollowUp(
-    slot,
-    slotHandlers,
-    rejectFollowUp,
-    conversationKey,
-    setRejectFollowUp,
+  if (!slot) return null
+  return (
+    <div className="shrink-0 px-2.5 pb-2">
+      <V4Intervention data={slot} spendConfirmRef={spendConfirmRef} labels={labels} {...(slotBody ? { body: slotBody } : {})} {...(slotWaiting === undefined ? {} : { waiting: slotWaiting })} {...slotHandlers} />
+    </div>
   )
-  if (slot) {
-    return (
-      <div className="shrink-0 px-2.5 pb-2">
-        <V4Intervention data={slot} spendConfirmRef={spendConfirmRef} labels={labels} {...(slotBody ? { body: slotBody } : {})} {...(slotWaiting === undefined ? {} : { waiting: slotWaiting })} {...effectiveSlotHandlers} />
-      </div>
-    )
-  }
-  if (showRejectFollowUp) {
-    return (
-      <div className="shrink-0 px-2.5 pb-2">
-        <V4RejectFollowUp
-          placeholder={t('agentPanelV4.rejectFollowUpPlaceholder')}
-          submitLabel={t('agentPanelV4.askSend')}
-          dismissLabel={t('agentPanelV4.dismissError')}
-          onSubmit={(text) => {
-            setRejectFollowUp(null)
-            onRejectFollowUp?.(text)
-          }}
-          onDismiss={() => setRejectFollowUp(null)}
-        />
-      </div>
-    )
-  }
-  return null
 }
 
 export function V4Queue({

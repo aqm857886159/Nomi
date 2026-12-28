@@ -17,7 +17,7 @@ describe('model button level text', () => {
     }
   })
 
-  it('names the whole model and level for screen readers even when the family is not drawn', () => {
+  it('names the whole model and level for screen readers even when the family is not written', () => {
     const html = renderToStaticMarkup(React.createElement(V4ModelTrigger, {
       modelLabel: 'Claude Sonnet 5.5',
       thinking: { supportedLevels: ['off', 'xhigh'], level: 'xhigh', canTurnOff: true },
@@ -26,9 +26,9 @@ describe('model button level text', () => {
     expect(html).toContain('aria-label="Claude Sonnet 5.5 · agentPanelV4.thinkingShort.xhigh"')
   })
 
-  it('draws the family before the row is measured (first paint, server render)', () => {
+  it('writes the full name before the row is measured (first paint, server render)', () => {
     const html = renderToStaticMarkup(React.createElement(V4ModelTrigger, { modelLabel: 'Claude Sonnet 5.5', open: false }))
-    expect(html).toContain('data-v4-model-family="shown"')
+    expect(html).toContain('data-v4-model-name="Claude Sonnet 5.5">Claude Sonnet 5.5<')
     expect(html).not.toContain('data-identity-icon="model"')
   })
 

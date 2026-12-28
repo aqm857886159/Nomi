@@ -38,10 +38,11 @@ export const PANEL_ERROR = '[data-agent-error="true"]'
 export const THREAD_MENU = '[data-agent-thread-menu="true"]'
 /**
  * 对话列表里「一条对话」那一行，值是它的 laneName（main = 项目自带的第一条）。行上写的名字是创作者说的第一句话，
- * 换一句就变，所以认行不认字。
+ * 换一句就变，所以认行不认字。删掉还能撤的那几秒，这一行原地换成 THREAD_DELETED。
  */
 export const THREAD_ROW = `${THREAD_MENU} [data-agent-thread-row]`
 export const threadRow = (laneName) => `${THREAD_MENU} [data-agent-thread-row="${laneName}"]`
+export const THREAD_DELETED = `${THREAD_MENU} [data-agent-thread-deleted]`
 
 /**
  * 创作文档的正文。认的是编辑器自带的 `data-creation-editor` 锚，不是无障碍名：无障碍名跟着界面语言变
@@ -59,8 +60,8 @@ export const ASSISTANT_MESSAGE = '[data-v4-block="assistant"]'
 export const THINKING_LINE = '[data-v4-block="thinking"]'
 export const SUGGESTION = '[data-v4-block="suggestion"]'
 export const TOOL_RECEIPT = '[data-v4-block="tool"]'
-/** 没做成的那一步下面的红条：说为什么。 */
-export const TOOL_ERROR = '[data-v4-block="tool-error"]'
+/** 没做成的那一步自己那一行上写的原因：写全、只写一次。 */
+export const TOOL_ERROR = '[data-v4-tool-reason]'
 /**
  * 过程行：一段工作（工具调用 + 思考）折成的那一块 `<details>`，**默认收起**
  * （33b30b851，2026-09-09「One process per work stretch」——单个工具调用也折）。
