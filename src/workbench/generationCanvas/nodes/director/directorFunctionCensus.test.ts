@@ -103,6 +103,9 @@ const PROBES: ReadonlyArray<readonly [string, () => void | Promise<void>]> = [
     expect(TOPBAR).toContain('<AddObjectMenu onOpenAssets={onOpenAssets} />')
     const menu = read('panels/topbar/AddObjectMenu.tsx')
     for (const token of ["'crowd'", "'camera'", "'light'", 'boxDraw', 'usePanoramaImport', 'onOpenAssets']) expect(menu).toContain(token)
+    // 空场、顶栏和 Shift+A 必须走同一处取景换算，别给某一条路径另写相机编号、坐标系或 POV 限制。
+    const entries = [EDITOR, VIEW, REFINE, menu, read('panels/shotStrip/DirectorShotStrip.tsx')]
+    expect(entries.join('\n').match(/\.captureCurrentView\(/g)).toHaveLength(1)
     expect(REFINE).toContain('<AssetsDrawer onClose={closeAssets} />')
   }],
   ['视图 ▾', () => {
