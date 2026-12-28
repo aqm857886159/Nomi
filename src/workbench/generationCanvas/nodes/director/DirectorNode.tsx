@@ -3,9 +3,9 @@
  *          ../../../generation/pageLayer 的 GenerationPageLayer（导演台挂进生成页那一格）、
  *          ../../../../design 的 WorkbenchButton、@tabler/icons-react 图标、../../store/generationCanvasStore、
  *          ../../model/generationCanvasTypes、
- *          ../../../project/workbenchProjectSession 的 persistActiveWorkbenchProjectNow、./model/directorProject（normalize/stats）、./model/assetKinds（连线文件类型判定）
+ *          ../../../project/workbenchProjectSession 的 savesEditsToProject / persistActiveWorkbenchProjectNow、./model/directorProject（normalize/stats）、./model/assetKinds（连线文件类型判定）
  * [OUTPUT]: 对外提供 DirectorNode（default，React.memo）：画布上的导演台节点卡片 —— 统计摘要 + 入连摘要 + 打开按钮，
- *           打开时懒加载 DirectorEditor 并经 GenerationPageLayer 挂进生成页那一格，关闭时把工程写回 node.meta.directorProject 并立即落盘
+ *           打开时懒加载 DirectorEditor 并经 GenerationPageLayer 挂进生成页那一格，手动返回等项目回执后归还入口焦点
  * [POS]: director 与画布的接缝（方案 §2.2）：节点数据只在这里读写；编辑期真相在 DirectorEditor 的 store 里。
  *        打开状态归 pageLayerContext 按节点 id 保存；画布裁剪后重挂仍开着，删节点 / 释放项目时清掉。
  *        模板参考 V1 Scene3DEditor（meta 读写、chunk 预热、关闭落盘），但作为顶层节点组件注册（不改 BaseGenerationNode）。
@@ -20,7 +20,7 @@ import { lazyWithChunkBoundary } from '../../../../ui/chunkBoundary'
 import { cn } from '../../../../utils/cn'
 import { GenerationPageLayer } from '../../../generation/pageLayer'
 import { setGenerationPageLayerTenantOpen, useGenerationPageLayerTenantOpen } from '../../../generation/pageLayerContext'
-import { persistActiveWorkbenchProjectNow } from '../../../project/workbenchProjectSession'
+import { persistActiveWorkbenchProjectNow, savesEditsToProject } from '../../../project/workbenchProjectSession'
 import type { GenerationCanvasNode } from '../../model/generationCanvasTypes'
 import { useGenerationCanvasStore } from '../../store/generationCanvasStore'
 import { resolveNodeVisualSize } from '../nodeSizing'
@@ -141,13 +141,50 @@ function DirectorNode({ node: rawNode, selected, readOnly = false }: Props): JSX
     requestDirectorPreviewRender(node.id)
   }, [node.id])
 
-  const handleClose = React.useCallback(() => {
+  const projectId = useGenerationCanvasStore((state) => state.projectId)
+  const flushProject = React.useCallback(async (writeNode: () => boolean) => {
+    if (!projectId) return false
+    const ownsNode = () => {
+      const canvas = useGenerationCanvasStore.getState()
+      return canvas.projectId === projectId && savesEditsToProject(projectId)
+        && canvas.nodes.some((item) => item.id === node.id && item.kind === 'director')
+    }
+    if (!ownsNode() || !writeNode()) return false
+    // 写节点的同步订阅也可能已切换项目，不能因此触发另一个项目的保存。
+    if (!ownsNode()) return false
+    const receipt = await persistActiveWorkbenchProjectNow()
+    return receipt?.id === projectId && ownsNode()
+  }, [node.id, projectId])
+
+  const opener = React.useRef<HTMLButtonElement | null>(null)
+  const card = React.useRef<HTMLElement>(null)
+  const handleOpen = (event: React.MouseEvent<HTMLButtonElement>) => {
+    event.stopPropagation()
+    opener.current = event.currentTarget
+    setGenerationPageLayerTenantOpen('director', node.id, true)
+  }
+  React.useLayoutEffect(() => {
+    if (open || !opener.current) return
+    // 编辑器卸载后焦点回到 body 才归还。用户已移到助手或其他控件时不抢焦点。
+    if (document.activeElement === document.body) {
+      const target = opener.current.isConnected ? opener.current : card.current
+      target?.focus({ preventScroll: true })
+    }
+    opener.current = null
+  }, [open])
+
+  const handleClose = React.useCallback((reason: 'exit' | 'produce') => {
+    if (reason === 'produce') opener.current = null
     setGenerationPageLayerTenantOpen('director', node.id, false)
-    void persistActiveWorkbenchProjectNow().catch((error) => logRendererWarn('director-close-persist-failed', { nodeId: node.id }, error))
+    if (reason === 'produce') {
+      void persistActiveWorkbenchProjectNow().catch((error) => logRendererWarn('director-close-persist-failed', { nodeId: node.id }, error))
+    }
   }, [node.id])
 
   return (
     <article
+      ref={card}
+      tabIndex={-1}
       className={cn(
         'generation-canvas-v2-node relative block isolate group/node cursor-grab select-none touch-none overflow-visible',
         'p-0 border-0 rounded-none bg-transparent shadow-none',
@@ -177,10 +214,7 @@ function DirectorNode({ node: rawNode, selected, readOnly = false }: Props): JSX
               aria-label={t('director.node.open')}
               onPointerEnter={() => void loadDirectorEditor()}
               onPointerDown={(event) => event.stopPropagation()}
-              onClick={(event) => {
-                event.stopPropagation()
-                setGenerationPageLayerTenantOpen('director', node.id, true)
-              }}
+              onClick={handleOpen}
             >
               <IconMaximize size={15} stroke={1.9} />
             </button>
@@ -227,10 +261,7 @@ function DirectorNode({ node: rawNode, selected, readOnly = false }: Props): JSX
               data-testid="director-node-open"
               onPointerEnter={() => void loadDirectorEditor()}
               onPointerDown={(event) => event.stopPropagation()}
-              onClick={(event) => {
-                event.stopPropagation()
-                setGenerationPageLayerTenantOpen('director', node.id, true)
-              }}
+              onClick={handleOpen}
             >
               {t('director.node.openShort')}
             </WorkbenchButton>
@@ -247,6 +278,7 @@ function DirectorNode({ node: rawNode, selected, readOnly = false }: Props): JSX
               linkedAssets={linkedAssets}
               nodeId={node.id}
               onSendToCanvas={handleSendToCanvas}
+              flushProject={flushProject}
               onClose={handleClose}
               onProjectChange={handleProjectChange}
             />
