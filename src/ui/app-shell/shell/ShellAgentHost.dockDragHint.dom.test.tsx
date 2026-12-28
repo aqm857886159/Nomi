@@ -89,7 +89,6 @@ function mountDockedHost(): { container: HTMLDivElement; unmount: () => void } {
             <AgentPanelV4Panel
               flow={[]}
               slotHandlers={NO_HANDLERS}
-              emptyOverride={<span />}
             />
           )}
         />

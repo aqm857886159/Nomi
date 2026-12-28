@@ -1,11 +1,10 @@
 import { cancelCanvasInputGestures, workspaceInputAttributes } from '../shortcutSurface'
 import { cancelCanvasDraggingWithin } from '../generationCanvas/components/canvasDraggingFlag'
 import { AssistantPane } from '../AssistantPane'
-import { assistantDockColumnsAnimated, assistantPaneWidth } from '../assistantWidthBounds'
+import { assistantDockColumns } from '../assistantWidthBounds'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconChevronUp, IconLayoutList } from '@tabler/icons-react'
-import { motion, useReducedMotion } from 'framer-motion'
 import { cn } from '../../utils/cn'
 import { lazyWithChunkBoundary } from '../../ui/chunkBoundary'
 import { useWorkbenchStore } from '../workbenchStore'
@@ -45,13 +44,6 @@ type GenerationWorkspaceProps = {
   agentCornerRef?: React.Ref<HTMLDivElement>
 }
 
-const ASSISTANT_LAYOUT_SPRING = {
-  type: 'spring',
-  stiffness: 320,
-  damping: 34,
-  mass: 0.9,
-} as const
-
 /**
  * 生成页（10-08 外壳拍板稿 Main / CanvasAgent）：被外壳底色包住的圆角工作面。
  *
@@ -71,11 +63,9 @@ export default function GenerationWorkspace({
 }: GenerationWorkspaceProps): JSX.Element {
   const { t } = useTranslation()
   const width = useWorkbenchStore((s) => s.editingPanelLayout.assistantWidth)
-  const reduceMotion = useReducedMotion()
   const timelineCollapsed = useWorkbenchStore((state) => state.timelinePanelCollapsed)
   const timelineHeight = useWorkbenchStore(generationTimelineHeight)
   const setTimelineCollapsed = useWorkbenchStore((state) => state.setTimelinePanelCollapsed)
-  const assistantTargetWidth = `${assistantPaneWidth(width)}px`
   const hasAssistant = Boolean(agentDockRef)
   // 「画布 | 列表」：画布始终挂着（落地宿主跟着它常驻、视口不重算），列表开着时画布只是不可见、不可交互。
   const generationView = useGenerationViewStore((state) => state.view)
@@ -108,24 +98,18 @@ export default function GenerationWorkspace({
     }, { timeout: 4000 })
     return () => idle.cancelIdleCallback?.(handle)
   }, [])
-  const assistantColumnWidth = hasAssistant ? (aiCollapsed ? '0px' : assistantTargetWidth) : '0px'
-  const isDockedAssistant = hasAssistant
   const workspaceStyle = {
-    '--generation-assistant-width': assistantColumnWidth,
-    '--generation-assistant-target-width': assistantTargetWidth,
-    // 停靠栏那一轨的最宽由会动画的变量给（收起 / 展开逐帧插值），放不下时 Grid 按容器真实宽度让到 308，不写存档。
-    gridTemplateColumns: isDockedAssistant ? assistantDockColumnsAnimated('var(--generation-assistant-width)') : 'minmax(0,1fr)',
+    // 面板没了画布就在同一帧铺满：这里不放宽度动画，慢下来的那一截会露出一条空的外壳底色。
+    gridTemplateColumns: hasAssistant && !aiCollapsed ? assistantDockColumns(width) : 'minmax(0,1fr)',
     gridTemplateRows: `minmax(0,1fr) ${timelineCollapsed ? '0px' : `${timelineHeight}px`}`,
     '--workbench-timeline-height': `${timelineHeight}px`,
   } as React.CSSProperties & {
-    '--generation-assistant-width': string
-    '--generation-assistant-target-width': string
     '--workbench-timeline-height': string
   }
 
   return (
     <GenerationPageLayerProvider value={pageLayer}>
-    <motion.section
+    <section
       className={cn(
         'workbench-generation',
         'relative',
@@ -133,9 +117,6 @@ export default function GenerationWorkspace({
         'w-full h-full overflow-hidden bg-nomi-chrome',
       )}
       style={workspaceStyle}
-      initial={false}
-      animate={{ '--generation-assistant-width': assistantColumnWidth } as Record<string, string>}
-      transition={reduceMotion ? { duration: 0 } : ASSISTANT_LAYOUT_SPRING}
       data-has-ai={hasAssistant ? 'true' : 'false'}
       data-ai-layout={hasAssistant ? (aiCollapsed ? 'overlay' : 'sidebar') : 'none'}
       aria-label={t('generationCommon.workspace.aria')}
@@ -186,14 +167,8 @@ export default function GenerationWorkspace({
           />
         ) : null}
       </div>
-      {/* 面板的落位由外壳给，两态都写明（停靠 = 内容行第 2 列；收起 = 内容行横跨两列的空壳，浮窗不住这里）。 */}
-      {hasAssistant ? (
-        <AssistantPane
-          dockRef={agentDockRef}
-          collapsed={aiCollapsed}
-          className={aiCollapsed ? 'row-start-1 row-end-2 col-span-full' : 'row-start-1 row-end-2 col-start-2'}
-        />
-      ) : null}
+      {/* 停靠栏落在内容行第 2 列；收起 / 浮窗时这里什么都不挂。 */}
+      {hasAssistant ? <AssistantPane dockRef={agentDockRef} collapsed={aiCollapsed} className="row-start-1 row-end-2 col-start-2" /> : null}
       {/* 时间轴展开时横贯整个工作区（`grid-column: 1 / -1`），面板被它顶上去（09-14 用户拍板）。
           容器关系由 generationWorkspaceLayout.structure.test.ts 锁住。 */}
       <div className={cn('workbench-generation__timeline', 'relative col-span-full min-w-0 min-h-0', !timelineCollapsed && 'pt-2')}>
@@ -210,7 +185,7 @@ export default function GenerationWorkspace({
           </div>
         )}
       </div>
-    </motion.section>
+    </section>
     </GenerationPageLayerProvider>
   )
 }

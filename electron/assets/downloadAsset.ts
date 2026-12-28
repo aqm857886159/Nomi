@@ -9,7 +9,7 @@ import { logBreadcrumb, logCrash } from "../crashLog";
 import { fetchProviderMedia } from "./providerMediaFetch";
 import { getLastDownloadDir, pickDownloadDir, rememberDownloadDir } from "./downloadPrefs";
 
-function isDirectory(dir: string): boolean {
+export function isDirectory(dir: string): boolean {
   try {
     return existsSync(dir) && statSync(dir).isDirectory();
   } catch {

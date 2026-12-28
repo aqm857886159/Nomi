@@ -1,67 +1,122 @@
-// Agent 面板 v4 · 空态的**起手动作表**（纯换算，不碰 React）。
+// Agent 面板 v4 · 对话还空着时说什么（纯换算，不碰 React；长相在 AgentPanelV4Empty.tsx）。
 //
-// 冷启动时对话流是空的。57 张拍板态里从来没画过这一格，于是面板主体就是一片白——
-// 那不是「干净」，是**沉默**：用户看不出这块面板能做什么，也不知道第一句话该说什么。
-// 空态给的不是插图、不是欢迎语，是三句**他真的可以说出口的话**。
-//
-// 「真的可以说」这件事必须可证，否则空态就成了一排指向不存在动作的假按钮——
-// 那比空白更糟（用户点了、什么都没发生）。所以每条起手都声明它靠哪一个**已注册能力**：
-//   ① 能力 id 对着 `electron/shared/agentCapabilities/registry` 那张注册表解析，
-//      注册表里没有这个 id，这条起手当场消失（不是渲染成一个死 chip）；
-//   ② `agentPanelV4EmptyState.test.ts` 断言每个面**恰好三条**——于是「能力改名/下架」
-//      不是静默少一颗 chip，而是当场红；
-//   ③ 那个测试还断言这个能力在模型真正拿到的内部工具面（`modelFacingToolSpecs("internal")`）
-//      上至少有一个动词，证明这句话发出去之后模型手里真有那个工具。
-import { CAPABILITY_CONTRACTS } from '../../../../electron/shared/agentCapabilities/registry'
-import type { ResidentSurface } from '../resident/residentShellDisplay'
+// 只有两种空：项目里还没有镜头 → 给三条短片，挑一条，把那句话换成自己的；已经有镜头 → 说清拍到哪了，接着做哪一步。
+// 每一句都是点完进输入框、由他自己按发送的话，所以必须真的做得到：各自写明靠哪个已注册能力，
+// `agentPanelV4EmptyState.test.ts` 逐条对着能力表和模型手里的工具查，能力改名 / 下架当场红。
 import type { TranslationKey } from '../../../i18n/translationKey'
+import { resolveDisplayShotLabel, storyboardLabelSource } from '../../generation/list/storyboardLabels'
+import { isEmptyStoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
+import { planStoryboardTimeline } from '../../generationCanvas/agent/storyboardTimelinePlan'
+import type { GenerationCanvasEdge, GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
+import { canvasImageSourceOf, canvasVideoPosterOf, type CanvasImageSource } from '../../generationCanvas/nodes/canvasImageSource'
+import { timelineEnd } from '../../timeline/timelineMath'
+import type { TimelineState } from '../../timeline/timelineTypes'
+import type { StoryboardDesign } from '../../workbenchTypes'
+import adFilm from './assets/first-ad.mp4'
+import adStill from './assets/first-ad.webp'
+import dramaFilm from './assets/first-drama.mp4'
+import dramaStill from './assets/first-drama.webp'
+import toonFilm from './assets/first-toon.mp4'
+import toonStill from './assets/first-toon.webp'
 
-export type V4StarterChip = Readonly<{
-  /** 稳定 DOM 身份，走查按它点第一颗 chip。 */
-  id: string
-  /** 这条起手靠哪一个已注册能力。注册表里没有 = 这条起手不存在。 */
-  capabilityId: string
-  labelKey: TranslationKey
-  /** 点下去填进 composer 的那句话（**不自动发送**：第一句话该由用户按下发送）。 */
-  promptKey: TranslationKey
+/** 三条短片都是我们自己拍的。`line` 里「⟦」「⟧」夹住的是可以换成他自己的词，第一个是最该换的那个。 */
+export const FIRST_FILMS = [
+  { id: 'ad', film: adFilm, still: adStill, needs: 'canvas.write', name: 'agentPanelV4.firstFilmAd', line: 'agentPanelV4.firstFilmAdLine' },
+  { id: 'drama', film: dramaFilm, still: dramaStill, needs: 'canvas.write', name: 'agentPanelV4.firstFilmDrama', line: 'agentPanelV4.firstFilmDramaLine' },
+  { id: 'toon', film: toonFilm, still: toonStill, needs: 'canvas.write', name: 'agentPanelV4.firstFilmToon', line: 'agentPanelV4.firstFilmToonLine' },
+] as const satisfies readonly { id: string; film: string; still: string; needs: string; name: TranslationKey; line: TranslationKey }[]
+
+export type FilmLinePart = Readonly<{ text: string; swap: boolean }>
+
+/** 「给⟦牙膏⟧拍一条…」→ 一段一段的字，能换的那几段标出来。 */
+export function filmLineParts(line: string): readonly FilmLinePart[] {
+  return line.split(/(⟦[^⟧]+⟧)/).filter(Boolean)
+    .map((piece) => (piece.startsWith('⟦') ? { text: piece.slice(1, -1), swap: true } : { text: piece, swap: false }))
+}
+
+export type ShotCell = Readonly<{
+  /** 画布上写着的那个镜号；认不出号的没有。 */
+  number?: number
+  image: CanvasImageSource | null
+  /** 拍好了：视频出来了，或者这一镜本来就是一张图。只有首帧图还不算。 */
+  done: boolean
+  placed: boolean
 }>
 
-/** 每个面的空态标题：一句话说清这块面板在这里能干什么。 */
-export const V4_EMPTY_TITLE_KEY = {
-  creation: 'agentPanelV4.emptyCreation',
-  storyboard: 'agentPanelV4.emptyStoryboard',
-  generation: 'agentPanelV4.emptyGeneration',
-  preview: 'agentPanelV4.emptyPreview',
-} as const satisfies Record<ResidentSurface, TranslationKey>
+export type ProjectGlance = Readonly<{
+  /** 项目里不止一份分镜时，数的是哪一份。 */
+  storyboard?: string
+  shots: readonly ShotCell[]
+  clips: number
+  seconds: number
+}>
 
-const SURFACE_STARTERS = {
-  creation: [
-    { id: 'write-script', capabilityId: 'document.write', labelKey: 'agentPanelV4.starterWriteScript', promptKey: 'agentPanelV4.starterWriteScriptPrompt' },
-    { id: 'break-shots', capabilityId: 'canvas.write', labelKey: 'agentPanelV4.starterBreakShots', promptKey: 'agentPanelV4.starterBreakShotsPrompt' },
-    { id: 'tighten-draft', capabilityId: 'document.write', labelKey: 'agentPanelV4.starterTightenDraft', promptKey: 'agentPanelV4.starterTightenDraftPrompt' },
-  ],
-  storyboard: [
-    { id: 'read-script', capabilityId: 'document.read', labelKey: 'agentPanelV4.starterReadScript', promptKey: 'agentPanelV4.starterReadScriptPrompt' },
-    { id: 'break-shots', capabilityId: 'canvas.write', labelKey: 'agentPanelV4.starterBreakShots', promptKey: 'agentPanelV4.starterBreakShotsPrompt' },
-    { id: 'check-shots', capabilityId: 'canvas.read', labelKey: 'agentPanelV4.starterCheckShots', promptKey: 'agentPanelV4.starterCheckShotsPrompt' },
-  ],
-  generation: [
-    { id: 'break-reference', capabilityId: 'asset.read', labelKey: 'agentPanelV4.starterBreakReference', promptKey: 'agentPanelV4.starterBreakReferencePrompt' },
-    { id: 'check-canvas', capabilityId: 'canvas.read', labelKey: 'agentPanelV4.starterCheckCanvas', promptKey: 'agentPanelV4.starterCheckCanvasPrompt' },
-  ],
-  preview: [
-    { id: 'read-timeline', capabilityId: 'timeline.read', labelKey: 'agentPanelV4.starterReadTimeline', promptKey: 'agentPanelV4.starterReadTimelinePrompt' },
-    { id: 'trim-clips', capabilityId: 'timeline.write', labelKey: 'agentPanelV4.starterTrimClips', promptKey: 'agentPanelV4.starterTrimClipsPrompt' },
-    { id: 'export', capabilityId: 'export.write', labelKey: 'agentPanelV4.starterExport', promptKey: 'agentPanelV4.starterExportPrompt' },
-  ],
-} as const satisfies Record<ResidentSurface, readonly V4StarterChip[]>
+/** 这个项目拍到哪了。镜头谁好了、按什么顺序，和时间轴「按顺序排好」同一份规则；镜号和画布角标同一份。 */
+export function projectGlance(
+  { nodes, edges }: { nodes: readonly GenerationCanvasNode[]; edges: readonly GenerationCanvasEdge[] },
+  designs: Readonly<Record<string, readonly StoryboardDesign[]>>,
+  activeStoryboardId: string | null,
+  timeline: TimelineState,
+): ProjectGlance {
+  const byId = new Map(nodes.map((node) => [node.id, node]))
+  const source = storyboardLabelSource(designs)
+  // 新项目自带的那两行空分镜是留给他写的地方，还不是镜头，也不算「开着的那份」。
+  const written = new Set(Object.values(designs).flat().filter(({ plan }) => !isEmptyStoryboardPlan(plan)).map(({ id }) => id))
+  const storyboards = source.filter(({ designId, shots }) => written.has(designId) && shots.length > 0)
+  const opened = activeStoryboardId && written.has(activeStoryboardId) ? activeStoryboardId : undefined
+  // 有好几份分镜、又没开着哪一份：数最后放上画布的那份。
+  const latest = [...nodes].reverse().find((node) => typeof node.meta?.storyboardDesignId === 'string')?.meta?.storyboardDesignId
+  const open = planStoryboardTimeline(nodes, edges, { storyboardDesignId: opened })
+  const plan = open.scopeError ? planStoryboardTimeline(nodes, edges, { storyboardDesignId: String(latest) }) : open
+  const onTimeline = new Set(timeline.tracks.flatMap((track) => track.clips.map((clip) => clip.sourceNodeId)))
 
-const REGISTERED_CAPABILITY_IDS: ReadonlySet<string> = new Set(CAPABILITY_CONTRACTS.map((contract) => contract.id))
+  const cells = [
+    ...plan.units.map(({ nodeId, role }) => ({ nodeId, done: role !== 'placeholder' })),
+    ...plan.skipped.map(({ nodeId }) => ({ nodeId, done: false })),
+  ].map(({ nodeId, done }) => {
+    const node = byId.get(nodeId)
+    return {
+      number: resolveDisplayShotLabel(node, source)?.number,
+      image: canvasImageSourceOf(node?.result) ?? canvasVideoPosterOf(node?.result),
+      done,
+      placed: onTimeline.has(nodeId),
+    }
+  })
+  const design = storyboards.find((candidate) => candidate.designId === plan.storyboardDesignId)
+  const planned = (design?.shots ?? []).map(({ index }) => ({ number: index, image: null, done: false, placed: false }))
+  // 同一镜出过好几版只算一镜，拍好的那版说了算；分镜里写了、还没放上画布的也算还差。
+  const shots = new Map<number | string, ShotCell>()
+  for (const [position, cell] of [...cells, ...planned].entries()) {
+    const key = cell.number ?? `unnumbered-${position}`
+    const known = shots.get(key)
+    if (!known || (cell.done && !known.done)) shots.set(key, cell)
+  }
+  return {
+    ...(design && storyboards.length > 1 ? { storyboard: design.title } : {}),
+    shots: [...shots.values()].sort((one, other) => (one.number ?? Infinity) - (other.number ?? Infinity)),
+    clips: timeline.tracks.filter((track) => track.type === 'visual').reduce((count, track) => count + track.clips.length, 0),
+    seconds: Math.round(timelineEnd(timeline) / timeline.fps),
+  }
+}
 
-/**
- * 这个面的起手动作。只留**注册表里真有**的那几条：能力下架了，chip 跟着消失，
- * 而不是留一颗点下去什么都不会发生的按钮。
- */
-export function starterChipsForSurface(surface: ResidentSurface): readonly V4StarterChip[] {
-  return SURFACE_STARTERS[surface].filter((chip) => REGISTERED_CAPABILITY_IDS.has(chip.capabilityId))
+/** 接着能做的那几步。`say` 是行上的字，`ask` 是点完进输入框的那句。 */
+export const NEXT_STEPS = {
+  finish: { needs: 'canvas.write', say: 'agentPanelV4.nextFinish', ask: 'agentPanelV4.nextFinishAsk' },
+  flow: { needs: 'canvas.read', say: 'agentPanelV4.nextFlow', ask: 'agentPanelV4.nextFlowAsk' },
+  cut: { needs: 'timeline.write', say: 'agentPanelV4.nextCut', ask: 'agentPanelV4.nextCutAsk' },
+  pace: { needs: 'timeline.read', say: 'agentPanelV4.nextPace', ask: 'agentPanelV4.nextPaceAsk' },
+  export: { needs: 'export.write', say: 'agentPanelV4.nextExport', ask: 'agentPanelV4.nextExportAsk' },
+} as const satisfies Record<string, { needs: string; say: TranslationKey; ask: TranslationKey }>
+
+/** 最多三步：还差的先配好；两镜以上才谈接不接得上；没剪的先剪，全剪上了就看节奏、都拍完了就导出。 */
+export function nextSteps(shots: readonly ShotCell[]): readonly (keyof typeof NEXT_STEPS)[] {
+  const done = shots.filter((shot) => shot.done)
+  const left = done.length < shots.length
+  const cut = done.length > 0 && done.every((shot) => shot.placed)
+  return [
+    ...(left ? ['finish'] as const : []),
+    ...(done.length > 1 ? ['flow'] as const : []),
+    ...(cut ? ['pace'] as const : done.length > 1 ? ['cut'] as const : []),
+    ...(cut && !left ? ['export'] as const : []),
+  ]
 }

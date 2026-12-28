@@ -72,11 +72,6 @@
       "count": 4
     }
   },
-  "electron/assets/autoSaveAsset.ts": {
-    "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 1
-    }
-  },
   "electron/assets/downloadAsset.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
       "count": 2
@@ -345,7 +340,7 @@
   },
   "electron/preload/modelOnboardingBridge.ts": {
     "renderer-sync-ipc/no-restricted-syntax": {
-      "count": 21
+      "count": 17
     }
   },
   "electron/preload/runtimeBridge.ts": {

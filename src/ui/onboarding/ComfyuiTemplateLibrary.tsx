@@ -13,6 +13,7 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconBooks, IconCheck, IconX, IconExternalLink, IconRefresh, IconAlertTriangle, IconSearch } from '@tabler/icons-react'
+import { DecisionBar } from '../../design'
 import { cn } from '../../utils/cn'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { notify } from '../notificationPolicy'
@@ -277,36 +278,30 @@ function TemplateDetailBlock({
           <IconCheck size={11} />{t('onboardingProviders.comfyTemplates.allReady')}
         </div>
       ) : null}
-      <div className="flex items-center gap-2 pt-0.5">
-        <button
-          type="button"
-          disabled={gate === 'disabled'}
-          // arm = 首次点击（缺件/未连接）→ 只把风险摊开，不启用；再点一次才真启用。
-          onClick={() => { if (gate === 'arm') setArmed(true); else onEnable(entry, detail) }}
-          title={gate === 'arm' || gate === 'confirm' ? riskNote : undefined}
-          // shrink-0 + nowrap：面板只有 ~340px 宽，不钉住会被旁边说明挤成方块/折行（走查截图实见）。
-          className={cn('inline-flex shrink-0 items-center h-7 px-3 whitespace-nowrap rounded-nomi-sm bg-nomi-ink text-nomi-paper',
-            'text-micro font-medium hover:bg-nomi-accent disabled:opacity-45')}
-        >
-          {gate === 'arm'
-            ? t('onboardingProviders.comfyTemplates.enableAnyway')
-            : gate === 'confirm'
-              ? t('onboardingProviders.comfyTemplates.enableConfirm')
-              : t('onboardingProviders.comfyTemplates.enableButton')}
-        </button>
-        {entry.tutorialUrl ? (
+      <DecisionBar
+        className="pt-0.5"
+        leading={!ready && detail.serverReachable && gate !== 'confirm' ? (
+          <span className="min-w-0 text-micro text-nomi-ink-30">{t('onboardingProviders.comfyTemplates.gateNote')}</span>
+        ) : null}
+        middle={entry.tutorialUrl ? (
           <button
             type="button"
             onClick={() => window.open(entry.tutorialUrl, '_blank', 'noopener')}
-            className="inline-flex items-center gap-1 text-micro text-nomi-ink-40 hover:text-nomi-accent"
+            className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-micro text-nomi-ink-40 hover:text-nomi-accent"
           >
             {t('onboardingProviders.comfyTemplates.tutorial')}<IconExternalLink size={10} stroke={1.6} />
           </button>
         ) : null}
-        {!ready && detail.serverReachable && gate !== 'confirm' ? (
-          <span className="min-w-0 text-micro text-nomi-ink-30">{t('onboardingProviders.comfyTemplates.gateNote')}</span>
-        ) : null}
-      </div>
+        primaryLabel={gate === 'arm'
+          ? t('onboardingProviders.comfyTemplates.enableAnyway')
+          : gate === 'confirm'
+            ? t('onboardingProviders.comfyTemplates.enableConfirm')
+            : t('onboardingProviders.comfyTemplates.enableButton')}
+        primaryDisabled={gate === 'disabled'}
+        primaryHint={gate === 'arm' || gate === 'confirm' ? riskNote : undefined}
+        // arm = 首次点击（缺件/未连接）→ 只把风险摊开，不启用；再点一次才真启用。
+        onPrimary={() => { if (gate === 'arm') setArmed(true); else onEnable(entry, detail) }}
+      />
       {/* 风险话术放按钮**下方**：放上方会把主按钮往下顶，用户点完第一下得再去找第二下（走查实见）。 */}
       {gate === 'confirm' ? (
         <div className="flex items-start gap-1.5 rounded-nomi-sm bg-[var(--workbench-danger-soft)] px-2 py-1.5">
