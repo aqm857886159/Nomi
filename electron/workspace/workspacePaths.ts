@@ -36,6 +36,11 @@ function assertRelativeInsideRoot(rootPath: string, targetPath: string): string 
   return targetPath;
 }
 
+// 同步旧入口、目录边界和登记锁使用相同的不跟随链接的文件身份。异步打开和保存走 fs.promises。
+export function workspaceEntryStatSync(entry: string): fs.BigIntStats {
+  return fs.lstatSync(entry, { bigint: true });
+}
+
 function assertExistingAncestorsStayInsideWorkspace(workspaceRoot: string, targetPath: string): void {
   if (!fs.existsSync(workspaceRoot)) {
     return;
@@ -51,7 +56,7 @@ function assertExistingAncestorsStayInsideWorkspace(workspaceRoot: string, targe
     if (!fs.existsSync(cursor)) {
       break;
     }
-    const stat = fs.lstatSync(cursor);
+    const stat = workspaceEntryStatSync(cursor);
     if (stat.isSymbolicLink()) {
       assertRelativeInsideRoot(realRoot, fs.realpathSync(cursor));
     }
@@ -133,26 +138,25 @@ const NOMI_DIR_NAME = ".nomi";
 const PROJECT_MANIFEST_NAME = "project.json";
 const PROJECT_BACKUP_NAME = "project.backup.json";
 
-export type WorkspaceReadFile = "manifest" | "backup" | "sync-state";
+export type WorkspaceReadFile = "manifest" | "backup";
 const READ_FILE_NAMES: Record<WorkspaceReadFile, string> = {
   manifest: PROJECT_MANIFEST_NAME,
   backup: PROJECT_BACKUP_NAME,
-  "sync-state": "sync-state.json",
 };
 
 /**
- * 只读列举 / 检查用：解析 `.nomi/` 下一个固定名字的文件的**真实路径**，不存在返回 null。
+ * 只读列举 / 检查用：解析 .nomi 目录本身或其中固定文件的真实路径，不存在返回 null。
  * 异步（realpath 走线程池），一次系统调用同时回答「在不在」和「真实路径还在不在项目根里」：
  * `.nomi` 被换成指向根外的目录 junction、文件被换成指向根外的 symlink，realpath 解出来都在根外 →
  * 抛边界错（与同步路径 workspaceProjectFile 的 assertInsideWorkspace 同一口径，只是不再逐段 existsSync + lstat，
  * 那一串在 Windows 上合计约 300ms 的主进程占用，2026-10-21 剖析）。写、删、迁移仍走带校验的同步函数。
  * 注册根本身若是链接，以它的真实路径为界（用户把项目文件夹放在链接下是合法的）。
  */
-export async function resolveWorkspaceReadFile(workspaceRoot: string, file: WorkspaceReadFile): Promise<string | null> {
+async function resolveWorkspaceReadPath(workspaceRoot: string, file: WorkspaceReadFile | null): Promise<string | null> {
   const root = assertWorkspaceRoot(workspaceRoot);
   const realRoot = await fsp.realpath(root).catch(() => null);
   if (!realRoot) return null;
-  const target = path.join(root, NOMI_DIR_NAME, READ_FILE_NAMES[file]);
+  const target = path.join(root, NOMI_DIR_NAME, file === null ? "" : READ_FILE_NAMES[file]);
   let real: string;
   try {
     real = await fsp.realpath(target);
@@ -163,6 +167,14 @@ export async function resolveWorkspaceReadFile(workspaceRoot: string, file: Work
   }
   assertRelativeInsideRoot(realRoot, real);
   return real;
+}
+
+export function resolveWorkspaceReadFile(workspaceRoot: string, file: WorkspaceReadFile): Promise<string | null> {
+  return resolveWorkspaceReadPath(workspaceRoot, file);
+}
+
+export function workspaceNomiDirAsync(workspaceRoot: string): Promise<string | null> {
+  return resolveWorkspaceReadPath(workspaceRoot, null);
 }
 
 export function workspaceNomiDir(workspaceRoot: string): string {

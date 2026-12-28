@@ -19,6 +19,7 @@ import { LaneDomainFailure, type LaneToolExecutionContext, type OpenLaneOptions 
 import { laneDecisionFacts, laneFailureFromDecision } from '../shared/agentLane/laneFailureFromDecision'
 import { createDocumentLaneTools } from './laneDocumentTools'
 import { createCanvasLaneTools } from './laneCanvasTools'
+import { sentCanvasSelection } from './laneModelContext'
 import { createTimelineLaneTools } from './laneTimelineTools'
 import type { DesktopCanvasReadRuntime } from '../capabilityCore/canvasReadMainRuntime'
 import { canvasReadSurfaceRuntime } from '../capabilityCore/canvasReadSurfaceRuntime'
@@ -177,6 +178,7 @@ export function createDesktopLaneTools(input: {
       },
     }),
     ...createCanvasLaneTools({
+      context: input.context,
       read: async (context) => resultOf(await readCanvas(context.toolCallId, context.signal), 'look_at_canvas'),
       write: (_value, context) => writeCanvas<CanvasWriteResult>(context, 'canvas write'),
       writeDirector: (_value, context) => writeCanvas<DirectorWriteResult>(context, 'stage_shot'),
@@ -279,10 +281,8 @@ export function createDesktopLaneTools(input: {
       async modelInput(id, messages, captureSelection) {
         memory.modelInput(id, messages)
         if (!captureSelection) return
-        const { target, contextSnapshot } = input.context()
-        const ids = new Set(target?.kind === 'canvas' ? target.nodeIds : [])
-        for (const handle of contextSnapshot?.handles ?? []) if (handle.kind === 'canvasNode') ids.add(handle.targetId)
-        if (!ids.size) return
+        const ids = sentCanvasSelection(input.context())?.ids
+        if (!ids?.size) return
         const read = await readCanvas(randomUUID(), new AbortController().signal)
         if (!read?.ok) return
         const selected = selectedBodiesForAgent(canvasReadResultSchema.parse(read.result), ids)

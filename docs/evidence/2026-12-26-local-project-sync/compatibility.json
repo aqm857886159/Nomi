@@ -1,0 +1,92 @@
+[
+  {
+    "label": "0.25.1 project opened on current",
+    "expected": "ready",
+    "status": "ready",
+    "revision": 0
+  },
+  {
+    "label": "downgrade to 0.25.1 reads new project",
+    "expected": "ready",
+    "status": "ready",
+    "revision": 1
+  },
+  {
+    "label": "legacy save then upgrade",
+    "expected": "ready",
+    "status": "ready",
+    "revision": 2
+  },
+  {
+    "label": "updated app saves after downgrade",
+    "expected": "ready",
+    "status": "ready",
+    "revision": 3
+  },
+  {
+    "label": "second device first access",
+    "expected": "ready",
+    "status": "ready",
+    "revision": 3
+  },
+  {
+    "label": "foreign 0.25.1 write with unchanged manifest format",
+    "expected": "external-change",
+    "status": "external-change",
+    "revision": 4
+  },
+  {
+    "label": "foreign change followed by local viewport update",
+    "expected": "external-change",
+    "status": "external-change",
+    "revision": 4
+  },
+  {
+    "label": "unacknowledged target stays unconfirmed in 0.25.1",
+    "expected": "external-change",
+    "status": "external-change",
+    "revision": 5
+  },
+  {
+    "label": "while prepared but old manifest still current",
+    "expected": "ready",
+    "status": "ready",
+    "revision": 4
+  },
+  {
+    "label": "same content reserialized while local ack missing",
+    "expected": "external-change",
+    "status": "external-change",
+    "revision": 5
+  },
+  {
+    "label": "late inspection preserves newer baseline",
+    "expected": "ready",
+    "status": "ready",
+    "revision": 6
+  },
+  {
+    "label": "bad main remains recoverable",
+    "expected": "corrupt-manifest",
+    "status": "corrupt-manifest",
+    "revision": null
+  },
+  {
+    "label": "both corrupted never treated as own save",
+    "expected": "corrupt-manifest",
+    "status": "corrupt-manifest",
+    "revision": null
+  },
+  {
+    "label": "recovered older backup still requires acknowledgement",
+    "expected": "external-change",
+    "status": "external-change",
+    "revision": 0
+  },
+  {
+    "label": "restored original known manifest",
+    "expected": "ready",
+    "status": "ready",
+    "revision": 6
+  }
+]

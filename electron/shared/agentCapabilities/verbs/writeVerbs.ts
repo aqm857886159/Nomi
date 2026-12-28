@@ -198,13 +198,15 @@ export function writeVerbs(): VerbDeclaration[] {
     name: "generate", profiles: ["internal"], profileReason: "mcpHandwrittenTransport", contractId: "generation.plan", effect: "reversible_local", nextAction: "user_sees_spend_card", internalGroup: "generation",
     describe: {
       does: "Run drafted shots or edit one picture area under user approval.",
-      useWhen: "After add_shots/add_anchors/update_shots when asked, for drafts (shotIds), or partial image edits (area).",
-      notWhen: "Not for prices (look_at_canvas) or unrequested runs; edit via update_shots.",
+      useWhen: "After add_shots/add_anchors/update_shots when asked to generate, for canvas cards (shotIds), or for partial image edits (area).",
+      notWhen: "Not for prices (look_at_canvas) or when told not to generate. Edit shots first with update_shots.",
+      params: "For canvas cards, copy node ids from look_at_canvas to shotIds and omit operationId (one plan per call). For one picture area, pass area alone without operationId or shotIds.",
     },
     // 模型面 = `generation.plan` 的 `present` 分支减掉 `operation`，只覆写描述（`verbProjections.ts`）。
     schema: generateModelSchema,
     examples: [
-      { when: "Ask the user to approve a draft, and learn what he decided:", arguments: { operationId: "op-1" } },
+      { when: "Generate the selected canvas card.", arguments: { shotIds: ["node-3"] } },
+      { when: "Offer the remaining shots.", arguments: { operationId: "op-1" } },
       { when: "Change only the part of a picture he boxed:", arguments: { area: { nodeId: "node-7", change: "杯子换成红的" } } },
     ],
     prepareArguments: modelArgumentTolerance({ arrayFields: ["shotIds"] }),

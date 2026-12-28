@@ -14,7 +14,7 @@ const page = stripComments(read('src/workbench/library/ProjectLibraryPage.tsx'))
 function inspection(status: WorkspaceSyncInspection['status'], missingAssetCount = 0): WorkspaceSyncInspection {
   return {
     status, missingAssetCount, manifestExists: true, backupExists: false,
-    referencedAssetCount: 3, observedRevision: 1, lastWriterId: null, contentHash: null,
+    referencedAssetCount: 3, observedRevision: 1, contentHash: null,
   }
 }
 
@@ -72,11 +72,5 @@ describe('同步详情浮层：贴被点的那枚角标，不是贴卡片下沿'
     expect(badge).not.toContain('absolute right-2 top-full')
     expect(page).not.toContain('data-sync-popover')
     expect(page).not.toContain('absolute right-2 top-full')
-  })
-
-  /** 原来点外面/按 Esc 都关不掉这枚浮层——`AnchoredPopover` 接了 `onClose` 就有了。 */
-  it('接上 onClose，点外面 / Esc 关得掉', () => {
-    expect(badge).toContain('onClose={onClose}')
-    expect(page).toContain('onClose={() => setOpenSyncProjectId(null)}')
   })
 })

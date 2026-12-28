@@ -61,7 +61,7 @@ export const PROJECT_SESSION_FIELD_ROLES: Readonly<Record<string, Readonly<Recor
     projectAgentApprovalPolicy: UI_STATE, projectAgentDockCollapsed: UI_STATE, timelinePlaying: UI_STATE,
     timelineVersionsOpen: { none: '正在看的那一版是从盘上的历史版本读出来的，它用着的文件已经记在 useTimelineVersionStore.files' },
     selectedTimelineClipIds: UI_STATE, timelineSnapGuide: UI_STATE, timelineSplitMode: UI_STATE,
-    editingPanelHistory: { none: '面板尺寸 / 显隐的撤销，不装文件' }, editingSourceOpenedNow: UI_STATE, previewAssetKinds: UI_STATE,
+    editingPanelHistory: { none: '面板尺寸 / 显隐的撤销，不装文件' }, editingSourceOpenedNow: UI_STATE, editingLegacyCustom: UI_STATE, previewAssetKinds: UI_STATE,
   },
   sessionFrameStore: {
     value: { none: 'temporal 的 present 是同步用的镜像。可恢复的引用只来自 workbench 的 timeline 和 timelineHistory.entries；旅行前以当前内容覆盖镜像。' },

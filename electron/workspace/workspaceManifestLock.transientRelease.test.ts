@@ -15,7 +15,7 @@ import {
   releaseWorkspaceManifestLock,
   tryAcquireWorkspaceManifestLock,
 } from "./workspaceManifestLock";
-import { withWorkspaceManifestTransaction } from "./workspaceManifestTransaction";
+import { withWorkspaceManifestStagedTransaction } from "./workspaceManifestTransaction";
 
 const tempRoots: string[] = [];
 afterEach(() => {
@@ -143,9 +143,16 @@ describe("workspace manifest lock under transient Windows sharing violations", (
       return realRename(from, to);
     }) as typeof fs.promises.rename);
 
-    await expect(withWorkspaceManifestTransaction(root, () => "committed")).resolves.toBe("committed");
+    const save = (revision: number) => withWorkspaceManifestStagedTransaction(root, tx => {
+      tx.replaceJson(tx.manifestPath, { revision });
+      return tx.manifestPath;
+    }, { waitTimeoutMs: 300 });
+    const manifest = await save(1);
+    expect(spy.mock.calls.some(([from, to]) => String(from) === lockDir && String(to).includes("manifest-transaction.release-"))).toBe(true);
     spy.mockRestore();
-    await expect(withWorkspaceManifestTransaction(root, () => "next save", { waitTimeoutMs: 300 })).resolves.toBe("next save");
+    expect(JSON.parse(fs.readFileSync(manifest, "utf8"))).toEqual({ revision: 1 });
+    await save(2);
+    expect(JSON.parse(fs.readFileSync(manifest, "utf8"))).toEqual({ revision: 2 });
     expect(fs.existsSync(lockDir)).toBe(false);
   });
 });

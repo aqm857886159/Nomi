@@ -4,6 +4,7 @@ import { createDefaultTimeline } from '../../timeline/kernel/timelineSavedForm'
 import { selectPrimaryAspect } from '../../timeline/composition'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
+import { ownPendingCanvasWrite, whenCanvasWriteBoundarySettled } from '../../generationCanvas/events/canvasWriteBoundary'
 import { createEmptyStoryboardPlan, isUntouchedStarterPlan, type StoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
 import type { StoryboardDesign } from '../../workbenchTypes'
 import { overriddenAspectCount, planDefaultAspect } from '../../generationCanvas/agent/storyboardShotScope'
@@ -59,6 +60,36 @@ describe('the agent writes into the same plan list a hand-made plan lives in', (
       .toMatchObject({ status: 'saved', shotId: 'shot-1', savedRows: [{ shotId: 'shot-1', title: 'A at dusk', modelId: 'm', providerId: 'v' }] })
     expect(designs()[0].plan.shots[0]).toMatchObject({ prompt: 'A at dusk', modelKey: 'm', modelVendor: 'v' })
     expect(designs()[0].plan.shots[1].prompt).toBe('B')
+  })
+
+  it('文稿重做 · 首帧、重名主卡和没有变化的原值不能证明主镜已改', () => {
+    upsert('op-1', plan('Plan', 'A'))
+    const graph = useGenerationCanvasStore.getState()
+    const address = { projectId: 'p', documentId: 'doc', designId: 'op-1', shotId: 'shot-1' }
+    const edit = (prompt: string) => patchAgentStoryboardDesign({ ...address, patch: { prompt } })
+    const meta = { storyboardDesignId: 'op-1', shotId: 'shot-1' }
+    graph.addNode({ kind: 'image', prompt: 'A', meta: { ...meta, storyboardKeyframe: true } })
+    expect(edit('B')).toMatchObject({ savedRows: [{ projection: { state: 'missing', fields: [] } }] })
+    graph.addNode({ kind: 'image', prompt: 'B', meta })
+    expect(edit('B')).toMatchObject({ savedRows: [{ written: [], projection: { state: 'unchanged', fields: [] } }] })
+    graph.addNode({ kind: 'image', prompt: 'B', meta })
+    expect(edit('C')).toMatchObject({ savedRows: [{ projection: { state: 'ambiguous', fields: [] } }] })
+  })
+
+  it('文稿重做 · 另一笔画布写入尚未结束时只承认文稿，延后投影不冒充当场生效', async () => {
+    upsert('op-1', plan('Plan', 'A'))
+    const graph = () => useGenerationCanvasStore.getState()
+    const node = graph().addNode({ kind: 'image', prompt: 'A', meta: { storyboardDesignId: 'op-1', shotId: 'shot-1' } })
+    const release = await ownPendingCanvasWrite('foreign-receipt', () => false)
+    try {
+      const reply = patchAgentStoryboardDesign({ projectId: 'p', documentId: 'doc', designId: 'op-1', shotId: 'shot-1', patch: { prompt: 'B' } })
+      expect(graph().nodes.find(n => n.id === node.id)?.prompt).toBe('A')
+      expect(reply).toMatchObject({ status: 'saved', savedRows: [{ projection: { state: 'pending', nodeId: node.id, fields: [] } }] })
+    } finally {
+      release()
+      await whenCanvasWriteBoundarySettled()
+    }
+    expect(graph().nodes.find(n => n.id === node.id)?.prompt).toBe('B')
   })
 
   it('appends shots and reference cards to the named plan, numbering shots after the existing ones and never in the anchor range', () => {
@@ -512,6 +543,7 @@ describe('文稿分镜方案批量改镜的原子性（零半截脏写、单次�
       savedRows: [1, 2].map(index => ({
         index, role: 'shot', shotId: 'shot-' + index, title: 'Clean ' + index, durationSec: 5,
         anchors: 0, aspect: '16:9', parameters: {}, references: 0,
+        projection: { state: 'missing', fields: [] },
         written: ['durationSec', 'prompt'].map(field => ({
           target: ['shot', 'doc', 'op-batch', 'shot-' + index], field,
           coverage: 'full', stamp: expect.stringMatching(/^sha256-[0-9a-f]{64}$/),

@@ -1,7 +1,8 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { IconRefresh } from '@tabler/icons-react'
+import { IconInfoCircle, IconRefresh } from '@tabler/icons-react'
 import { AnchoredPopover, DecisionBar, WorkbenchButton } from '../../design'
+import { savedCopyIds } from '../project/workspaceConflictCopies'
 import { syncFaceOf, SYNC_TONE_CLASS } from './projectSyncFace'
 import { cn } from '../../utils/cn'
 import type { WorkspaceSyncInspection } from '../../../electron/shared/workspaceSyncContracts'
@@ -34,6 +35,7 @@ export default function ProjectSyncBadge({
   onClose,
   onRecheck,
   onOpenFolder,
+  onOpenConflict,
   recheckFailed,
 }: {
   inspection: WorkspaceSyncInspection
@@ -44,12 +46,39 @@ export default function ProjectSyncBadge({
   onRecheck: () => void
   /** 缺省 = 宿主没有「打开目录」这条路（如 Web 预览），那颗钮整枚不渲染。 */
   onOpenFolder?: (() => void) | undefined
+  onOpenConflict?: ((conflictId: string) => Promise<void>) | undefined
   recheckFailed: boolean
 }): JSX.Element {
   const { t } = useTranslation()
   const anchorRef = React.useRef<HTMLButtonElement | null>(null)
-  const face = syncFaceOf(inspection, t)
+  const base = syncFaceOf(inspection, t)
   const ready = inspection.status === 'ready'
+  const copies = onOpenConflict ? savedCopyIds(inspection) : []
+  const pending = React.useRef(false)
+  const [opening, setOpening] = React.useState(false)
+  const [failed, setFailed] = React.useState<string | null>(null)
+  const openCopy = async (id: string): Promise<void> => {
+    if (pending.current || !onOpenConflict) return
+    pending.current = true
+    setOpening(true)
+    setFailed(null)
+    try {
+      await onOpenConflict(id)
+    } catch {
+      setFailed(id)
+    } finally {
+      pending.current = false
+      setOpening(false)
+    }
+  }
+  const notice = copies.length > 1 ? t('library.syncConflictMultiple', { count: copies.length }) : t('library.syncConflictNotice')
+  const face = copies.length ? {
+    ...base,
+    badge: t('library.syncBadgeCopies'),
+    full: ready ? notice : [base.full, notice].join(' '),
+    Icon: ready ? IconInfoCircle : base.Icon,
+    tone: ready ? 'warn' as const : base.tone,
+  } : base
   const openFolder = onOpenFolder ? <WorkbenchButton size="sm" onClick={onOpenFolder}>{t('library.syncOpenFolder')}</WorkbenchButton> : null
   return (
     <>
@@ -70,18 +99,45 @@ export default function ProjectSyncBadge({
         <AnchoredPopover anchorRef={anchorRef} align="start" onClose={onClose}>
           <div
             role="dialog"
-            aria-label={face.title}
+            aria-label={copies.length ? notice : face.title}
             data-sync-popover
             className="w-64 rounded-nomi border border-nomi-line bg-nomi-paper p-3 shadow-nomi-lg"
             onClick={(event) => event.stopPropagation()}
           >
-            <div className="text-caption font-medium text-nomi-ink">{face.title}</div>
-            <div className="mt-1 text-micro leading-relaxed text-nomi-ink-60">{face.hint}</div>
+            {copies.length ? (
+              <>
+                <div className="text-caption font-medium text-nomi-ink">{notice}</div>
+                <div className="mt-2 grid gap-1.5" aria-busy={opening}>
+                  {copies.map((id, index) => (
+                    <div key={id}>
+                      <WorkbenchButton
+                        type="button"
+                        size="sm"
+                        variant="primary"
+                        disabled={opening}
+                        aria-label={copies.length === 1 ? t('library.syncOpenConflict') : undefined}
+                        className="w-full rounded-nomi-sm px-2.5 text-micro"
+                        onClick={() => { void openCopy(id) }}
+                      >
+                        {copies.length === 1 ? t('library.syncOpenConflictLabel') : t('library.syncOpenConflictNumber', { number: index + 1 })}
+                      </WorkbenchButton>
+                      {failed === id ? <div role="alert" className="mt-1 text-micro text-nomi-danger">{t('library.syncOpenConflictFailed')}</div> : null}
+                    </div>
+                  ))}
+                </div>
+              </>
+            ) : null}
+            {!copies.length || !ready ? (
+              <>
+                <div className={cn('text-caption font-medium text-nomi-ink', copies.length > 0 && 'mt-3')}>{face.title}</div>
+                <div className="mt-1 text-micro leading-relaxed text-nomi-ink-60">{face.hint}</div>
+              </>
+            ) : null}
             <div className="mt-2 truncate rounded-nomi-sm bg-nomi-ink-05 px-2 py-1.5 font-mono text-micro text-nomi-ink-60" title={rootPath}>{rootPath}</div>
             {ready ? (
               openFolder ? <div className="mt-3 flex justify-end">{openFolder}</div> : null
             ) : (
-              <DecisionBar className="mt-3" middle={openFolder} primaryLabel={<><IconRefresh aria-hidden="true" />{t('library.syncRecheck')}</>} primaryProps={{ autoFocus: true }} onPrimary={onRecheck} />
+              <DecisionBar className="mt-3" middle={openFolder} primaryLabel={<><IconRefresh aria-hidden="true" />{t('library.syncRecheck')}</>} primaryProps={{ autoFocus: copies.length === 0 }} onPrimary={onRecheck} />
             )}
             {recheckFailed ? (
               <div role="alert" className="mt-2 text-micro leading-relaxed text-nomi-danger">

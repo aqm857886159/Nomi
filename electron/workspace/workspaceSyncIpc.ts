@@ -3,10 +3,12 @@ import path from "node:path";
 import { assertTrustedSender } from "../ipcSenderGuard";
 import { getSettingsRoot } from "../settings/settingsRoot";
 import pLimit from "p-limit";
-import type { WorkspaceSyncInspection } from "../shared/workspaceSyncContracts";
-import { listRegisteredWorkspaceRoots } from "./workspaceRegistry";
-import { inspectWorkspaceSync, quarantineWorkspaceConflict } from "./workspaceSync";
-import { readWorkspaceSyncBaseline, writeWorkspaceSyncBaseline } from "./workspaceSyncBaseline";
+import type { WorkspaceOpenInspection, WorkspaceSyncInspection } from "../shared/workspaceSyncContracts";
+import { readWorkspaceManifestSnapshotAsync } from "./workspaceManifest";
+import { findRegisteredWorkspaceRootAsync, listRegisteredWorkspaceRootsAsync } from "./workspaceRegistry";
+import { inspectWorkspaceSync } from "./workspaceSync";
+import { openWorkspaceConflict } from "../projects/repository";
+import { batchWorkspaceSyncReader, readWorkspaceSyncBaseline, readWorkspaceSyncBaselineAsync, writeWorkspaceSyncBaselineAsync } from "./workspaceSyncBaseline";
 
 type ProjectLookup = (projectId: string) => unknown | Promise<unknown>;
 
@@ -20,18 +22,59 @@ async function inspectProjectSync(
   settingsRoot: string,
   id: string,
   rootPath: string,
-  adopt: boolean,
+  intent: "inspect" | "open" | "adopt",
   inspect: typeof inspectWorkspaceSync = inspectWorkspaceSync,
-): Promise<WorkspaceSyncInspection> {
-  const baseline = readWorkspaceSyncBaseline(settingsRoot, id, rootPath);
-  const inspection = await inspect(rootPath, id, baseline ? { revision: baseline.revision, contentHash: baseline.contentHash } : undefined);
-  if ((baseline === null || adopt) && inspection.observedRevision !== null && inspection.contentHash) {
-    writeWorkspaceSyncBaseline(settingsRoot, id, { rootPath, revision: inspection.observedRevision, contentHash: inspection.contentHash });
-    // Adoption is an explicit acknowledgement: re-read against the new
-    // baseline so the UI reflects the state the user just accepted.
-    return inspect(rootPath, id, undefined);
+  initial?: ReturnType<typeof readWorkspaceSyncBaselineAsync>,
+): Promise<WorkspaceOpenInspection> {
+  const adopt = intent === "adopt";
+  const read = () => readWorkspaceSyncBaseline(settingsRoot, id, rootPath, "registered");
+  const baseline = initial ? await initial : intent === "open" ? await readWorkspaceSyncBaselineAsync(settingsRoot, id, rootPath) : read();
+  const unavailable = () => new Error("Workspace sync registration unavailable");
+  const recheck = (fallback: NonNullable<typeof baseline> | null) => inspect(rootPath, id, () => {
+    const latest = read();
+    if (latest === undefined && !fallback) throw unavailable();
+    return latest ?? fallback;
+  });
+  const inspection = await inspect(rootPath, id, baseline ?? undefined);
+  if (intent === "open" && !inspection.manifestExists && !inspection.backupExists) {
+    throw new Error("Project folder is unavailable");
   }
-  return inspection;
+  if (inspection.observedRevision === null || !inspection.contentHash) return inspection;
+  if (intent === "open" && !baseline) {
+    // 无凭据时素材检查不核对项目 id。只读快照，不走可能迁移或修复项目的完整加载。
+    const snapshot = await readWorkspaceManifestSnapshotAsync(rootPath);
+    if (snapshot?.id !== id || (await findRegisteredWorkspaceRootAsync(settingsRoot, id)) !== rootPath) throw unavailable();
+    const latest = read();
+    if (latest) return recheck(latest);
+    return { status: "registration-unknown", projectId: id, rootPath };
+  }
+  // 表不可用不等于首次打开。保留缺件/损坏结果，正常清单不授予同步就绪标记。
+  if (baseline === undefined) {
+    if (inspection.status === "missing-assets") return inspection;
+    throw unavailable();
+  }
+  const current = { rootPath, revision: inspection.observedRevision, contentHash: inspection.contentHash };
+  if (!baseline || inspection.status === "external-change") {
+    const latest = read();
+    if (latest === undefined) {
+      if (baseline && !adopt) return inspection;
+      throw unavailable();
+    }
+    if (latest?.revision === current.revision && latest.contentHash === current.contentHash) {
+      return { ...inspection, status: inspection.missingAssetCount ? "missing-assets" : "ready" };
+    }
+    if (latest && (!baseline || latest.contentHash !== baseline.contentHash
+      || latest.pending?.contentHash !== baseline.pending?.contentHash)) return recheck(latest);
+  }
+  // 点卡只读。首登和补记由原有后台检查处理，采纳只来自明确的重新检查。
+  if (intent === "open") return inspection;
+  const repair = baseline && current.contentHash !== baseline.contentHash
+    && (inspection.status === "ready" || inspection.status === "missing-assets");
+  if (baseline && !adopt && !repair) return inspection;
+  const written = await writeWorkspaceSyncBaselineAsync(settingsRoot, id, current, { inspected: baseline });
+  if (adopt && !written) throw unavailable();
+  // 首登或采纳成功后，复读即使暂时读不到表，也只能认刚写成的版本。
+  return written && repair && !adopt ? inspection : recheck(written ? current : null);
 }
 
 /**
@@ -45,9 +88,12 @@ export async function inspectProjectsSyncBatch(
     rootPathOf: (projectId: string) => string | null;
     inspect?: typeof inspectWorkspaceSync;
     concurrency?: number;
+    /** 重选同一目录的另一种拼写只核对原登记，不借机首登或补记。 */
+    readOnly?: boolean;
   },
 ): Promise<Record<string, WorkspaceSyncInspection | null>> {
   const limit = pLimit(deps.concurrency ?? SYNC_INSPECT_BATCH_CONCURRENCY);
+  const initial = batchWorkspaceSyncReader(settingsRoot);
   const ids = [...new Set(projectIds.map((id) => String(id || "").trim()).filter(Boolean))];
   const entries = await Promise.all(
     ids.map((id) =>
@@ -55,7 +101,8 @@ export async function inspectProjectsSyncBatch(
         const rootPath = deps.rootPathOf(id);
         if (!rootPath) return [id, null];
         try {
-          return [id, await inspectProjectSync(settingsRoot, id, rootPath, false, deps.inspect)];
+          const result = await inspectProjectSync(settingsRoot, id, rootPath, deps.readOnly ? "open" : "inspect", deps.inspect, initial(id, rootPath));
+          return [id, result.status === "registration-unknown" ? null : result];
         } catch {
           return [id, null];
         }
@@ -71,30 +118,32 @@ export function registerWorkspaceSyncIpc(deps: { readProject: ProjectLookup }): 
     const id = typeof payload === "object" && payload !== null
       ? String((payload as { projectId?: unknown }).projectId || "").trim()
       : String(payload || "").trim();
-    const adopt = typeof payload === "object" && payload !== null && (payload as { adopt?: unknown }).adopt === true;
+    const adopt = typeof payload === "object" && payload !== null ? (payload as { adopt?: unknown }).adopt : undefined;
     if (!id) throw new Error("projectId is required");
+    const settingsRoot = getSettingsRoot();
+    if (adopt === false) {
+      const rootPath = await findRegisteredWorkspaceRootAsync(settingsRoot, id);
+      if (!rootPath) throw new Error("Project folder is unavailable");
+      return inspectProjectSync(settingsRoot, id, rootPath, "open");
+    }
     const project = (await deps.readProject(id)) as { lastKnownRootPath?: unknown } | null;
     const rootPath = typeof project?.lastKnownRootPath === "string" ? path.resolve(project.lastKnownRootPath) : "";
     if (!rootPath) throw new Error("Project folder is unavailable");
-    return inspectProjectSync(getSettingsRoot(), id, rootPath, adopt);
+    return inspectProjectSync(settingsRoot, id, rootPath, adopt === true ? "adopt" : "inspect");
   });
 
   ipcMain.handle("nomi:workspace:sync-inspect-many", async (event, projectIds: unknown) => {
     assertTrustedSender(event);
     const ids = Array.isArray(projectIds) ? projectIds.map((id) => String(id || "")) : [];
     const settingsRoot = getSettingsRoot();
-    const roots = listRegisteredWorkspaceRoots(settingsRoot);
+    const roots = await listRegisteredWorkspaceRootsAsync(settingsRoot);
     return inspectProjectsSyncBatch(settingsRoot, ids, { rootPathOf: (id) => roots.get(id) ?? null });
   });
 
-  ipcMain.handle("nomi:workspace:sync-copy-conflict", async (event, payload: unknown) => {
+  ipcMain.handle("nomi:workspace:sync-open-conflict", async (event, payload: unknown) => {
     assertTrustedSender(event);
-    const id = String((payload as { projectId?: unknown } | null)?.projectId || "").trim();
-    const source = (payload as { source?: unknown } | null)?.source === "local" ? "local" : "remote";
-    if (!id) throw new Error("projectId is required");
-    const project = (await deps.readProject(id)) as { lastKnownRootPath?: unknown } | null;
-    const rootPath = typeof project?.lastKnownRootPath === "string" ? path.resolve(project.lastKnownRootPath) : "";
-    if (!rootPath) throw new Error("Project folder is unavailable");
-    return { path: quarantineWorkspaceConflict(rootPath, source) };
+    const { projectId, conflictId } = (payload ?? {}) as { projectId?: unknown; conflictId?: unknown };
+    if (typeof projectId !== "string" || typeof conflictId !== "string") throw new Error("Invalid workspace conflict");
+    return openWorkspaceConflict(projectId, conflictId);
   });
 }

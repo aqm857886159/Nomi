@@ -1,10 +1,10 @@
 import type { ShotAddress } from '../../../../electron/shared/agentCapabilities/generationPlanSchemas'
 import { storyboardAskSchema } from '../../../../electron/shared/agentCapabilities/generationInvocationContext'
 import { generationShotEnvelopeOf } from '../../../../electron/shared/generationShotEnvelope'
-import { landedNodeLive } from '../../capability/landedShotIntent'
-import { checkDraftRows, type Basis, type DraftRow, type WriteFeedback } from '../../../../electron/shared/agentCapabilities/seenWrite'
+import { canvasOfferTarget, landedNodeLive } from '../../capability/landedShotIntent'
+import { checkDraftRows, stamp, type Basis, type DraftRow, type WriteFeedback } from '../../../../electron/shared/agentCapabilities/seenWrite'
 import { planAnchorSchema, planShotSchema, reconcilePlanShotDurations, storyboardPlanSchema } from '../../../../electron/shared/storyboard/storyboardPlanSchema'
-import { patchStoryboardSubject, storyboardRows, storyboardPatchBasis, type SavedStoryboardRows, type StoryboardPatchRead } from '../../../../electron/shared/storyboard/storyboardSubjectAdapter'
+import { patchStoryboardSubject, storyboardRows, storyboardPatchBasis, type SavedStoryboardRows, type StoryboardProjection, type StoryboardPatchRead } from '../../../../electron/shared/storyboard/storyboardSubjectAdapter'
 import {
   appendStoryboardSubjects, stableShotId, StoryboardSubjectNotFoundError, type AppendedStoryboardSubject,
 } from '../../../../electron/shared/storyboard/storyboardSubjectIdentity'
@@ -15,8 +15,14 @@ import { adoptSharedShotAspect, withDefaultStoryboardAspect } from '../../genera
 import { withProjectAction } from '../../project/projectCanvasReadSurface'
 import { generationEditEffects } from '../../generationCanvas/runner/generationEditEffects'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
+import { recordStoryboardEdit } from '../../capability/storyboardPresentEdits'
+import { projectShotOntoNodeByPlanMode } from './exec/storyboardProjection'
+import { overriddenShotFields } from '../../generationCanvas/model/storyboardOverrides'
+import { MODEL_IDENTITY_META_KEYS, nodeModelSelection } from '../../../../electron/shared/canvas/plannedNodeMeta'
+import { ASPECT_EXPLICIT_META_KEY } from '../../../../electron/shared/canvas/aspectExplicit'
+import type { GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
 import { CANDIDATE_META_KEYS } from '../../generationCanvas/agent/candidateNodeMeta'
-import { findAnchorNode, findShotKeyframeNode, findShotNode } from './exec/storyboardNodeBinding'
+import { findAnchorNode, findShotKeyframeNode, findShotNode, findUniqueShotNode, findUniqueAnchorNode, presentationTarget } from './exec/storyboardNodeBinding'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { defaultAspectOfWrittenPlan } from '../../workbenchDocumentSlice'
 import type { StoryboardDesign } from '../../workbenchTypes'
@@ -68,6 +74,7 @@ export function hasAgentStoryboardDesign(data: Record<string, unknown>): boolean
   const store = useWorkbenchStore.getState()
   if (data.inspectTargets === true) {
     assertProject(data.projectId as string)
+    const { nodes } = useGenerationCanvasStore.getState()
     const named = store.workbenchDocuments.flatMap(({ id }) => (!data.documentId || id === data.documentId ? store.storyboardDesignsByDocumentId[id] ?? [] : [])
       .filter(design => !data.designId || data.designId === design.id).map(design => ({ id, design })))
     // 有写过的方案时，没人动过的起手式不来争「第二镜是哪一镜」：它那两行是空的，不可能是他说的那一镜。
@@ -76,12 +83,21 @@ export function hasAgentStoryboardDesign(data: Record<string, unknown>): boolean
       const ids = [...plan.anchors.map(a => a.id), ...plan.shots.map(stableShotId)]
       return storyboardRows(plan, ids).map(row => {
         const { shotId, title } = generationShotEnvelopeOf(row.saved)
+        if (data.forPresentation === true) {
+          const node = row.kind === 'shot' ? findUniqueShotNode(nodes, operationId, row.shot)
+            : findUniqueAnchorNode(nodes, operationId, row.anchor)
+          if (node) return { operationId, sourceDocumentId: id, shotId, nodeIds: [node.id], presentation: presentationTarget(shotId, node) }
+        }
         return { operationId, sourceDocumentId: id, title, shotId, nodeIds: rowNodes(operationId, row) }
       })
     })
     if (Array.isArray(data.canvasTargets)) {
-      const { nodes } = useGenerationCanvasStore.getState()
       for (const { operationId, shotId, parameterKeys = [] } of data.canvasTargets as ShotAddress[]) {
+        if (data.forPresentation === true) {
+          const presentation = canvasOfferTarget(nodes, operationId, shotId)
+          if (presentation) addresses.push({ operationId, shotId, nodeIds: [presentation.nodeId], presentation })
+          continue
+        }
         const node = nodes.find(item => item.meta?.productionRunId === operationId && item.meta.productionShotId === shotId)
         if (!node) continue
         const prior = node.meta?.[CANDIDATE_META_KEYS.candidateRevision]
@@ -100,6 +116,68 @@ function rowNodes(designId: string, row: ReturnType<typeof storyboardRows>[numbe
   const { nodes } = useGenerationCanvasStore.getState()
   return (row.kind === 'shot' ? [findShotNode(nodes, designId, row.shot), findShotKeyframeNode(nodes, designId, row.shot)]
     : [findAnchorNode(nodes, designId, row.anchor)]).flatMap(node => node ? [node.id] : [])
+}
+
+// 同一张主卡、同一份初始值，只比较两版分镜会改变的生成输入。
+// 界面显示名、图片在时间轴的停留时长等变化不构成一次新生成。
+function cardInputs({ prompt, meta = {} }: GenerationCanvasNode): Record<string, unknown> {
+  const inputs: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(meta)) {
+    if (!MODEL_IDENTITY_META_KEYS.includes(key) && key !== ASPECT_EXPLICIT_META_KEY && key !== 'imageDurationSec') inputs[key] = value
+  }
+  return { ...inputs, prompt: prompt ?? '', model: nodeModelSelection(meta).model }
+}
+
+type ShotGraph = { nodes: readonly GenerationCanvasNode[] }
+function shotProjection(designId: string, oldShot: PlanShot, shot: PlanShot, written: readonly string[],
+  before: StoryboardPlan, plan: StoryboardPlan, graph: ShotGraph, after: ShotGraph): StoryboardProjection {
+  const node = findUniqueShotNode(after.nodes, designId, shot)
+  if (!node) return { state: findShotNode(after.nodes, designId, shot) ? 'ambiguous' : 'missing', fields: [] }
+  const prior = findUniqueShotNode(graph.nodes, designId, oldShot)
+  if (prior?.id !== node.id) return { state: 'ambiguous', fields: [] }
+  const nodeId = node.id
+  if (!written.length) return { state: 'unchanged', nodeId, fields: [] }
+
+  const held = overriddenShotFields(node).some(field => written.includes(field))
+  const projected = (source: StoryboardPlan, subject: PlanShot) =>
+    cardInputs({ ...prior, ...projectShotOntoNodeByPlanMode(source, subject, prior) })
+  const from = projected(before, oldShot), to = projected(plan, shot)
+  const original = cardInputs(prior), actual = cardInputs(node)
+  const differs = (a: unknown, b: unknown) => a !== b && stamp(a) !== stamp(b)
+  const expected = [...new Set([...Object.keys(from), ...Object.keys(to)])].filter(key => differs(from[key], to[key]))
+  const landed = expected.filter(key => !differs(to[key], actual[key]))
+  const fields = landed.filter(key => differs(original[key], actual[key]))
+  const incomplete = landed.length !== expected.length
+  const state = fields.length ? (held || incomplete ? 'partial' : 'updated')
+    : held ? 'protected' : incomplete ? 'pending' : 'unchanged'
+  return { state, nodeId, fields }
+}
+
+// 标题按原有长度取预览；改动在长提示词后半段时，把窗口移到改到的地方。
+function editedTitle(previous: string, current: string) {
+  const clean = (text: string) => text.replace(/\b(?:https?|file|nomi-local):\/\/\S+/gi, '[link]').replace(/\s+/g, ' ').trim()
+  const before = Array.from(clean(previous)), after = Array.from(clean(current))
+  let start = 0
+  while (start < after.length && before[start] === after[start]) start++
+  const offset = start > 24 ? start - 8 : 0
+  return (offset ? '…' : '') + after.slice(offset, offset + (offset ? 35 : 36)).join('')
+}
+
+function projectedRows(rows: SavedStoryboardRows, designId: string, before: StoryboardPlan, plan: StoryboardPlan,
+  graph: ShotGraph, after: ShotGraph): SavedStoryboardRows {
+  const previous = new Map(before.shots.map(shot => [stableShotId(shot), shot]))
+  const current = new Map(plan.shots.map(shot => [stableShotId(shot), shot]))
+  return rows.map(row => {
+    const oldShot = previous.get(row.shotId), shot = current.get(row.shotId)
+    if (row.role !== 'shot' || !oldShot || !shot) return row
+    const written = row.written?.map(write => write.field) ?? []
+    const title = written.includes('prompt') ? editedTitle(oldShot.prompt, shot.prompt) : row.title
+    const projection = shotProjection(designId, oldShot, shot, written, before, plan, graph, after)
+    const { omissions, ...rest } = row
+    const report = projection.state === 'protected' || projection.state === 'partial'
+      ? omissions?.filter(item => projection.fields.includes(item.field)) : omissions
+    return { ...rest, title, projection, ...(report?.length ? { omissions: report } : {}) }
+  })
 }
 
 type SavedRows = { savedRows: SavedStoryboardRows; notice?: string }
@@ -130,8 +208,12 @@ function rowChanges(documentId: string, designId: string, plan: StoryboardPlan, 
   }
   const check = checkDraftRows(changes, seen)
   if (check.status === 'changed') return check
-  const savedRows = rows.map(({ saved }, index) => ({ ...saved, written: check.written.filter(({ target }) =>
-    target[0] === 'plan' ? index === 0 : target[0] === saved.role && target.at(-1) === saved.shotId) }))
+  const savedRows = rows.map(({ saved }, index) => {
+    const written = check.written.filter(({ target }) =>
+      target[0] === 'plan' ? index === 0 : target[0] === saved.role && target.at(-1) === saved.shotId)
+    const omissions = check.omissions?.filter(item => item.shotId === saved.shotId)
+    return { ...saved, written, ...(omissions?.length ? { omissions } : {}) }
+  })
   return { status: 'ready' as const, rows, receipt: { savedRows, ...(check.notice ? { notice: check.notice } : {}) } }
 }
 
@@ -281,7 +363,10 @@ export function patchAgentStoryboardDesign(data: Record<string, unknown>): (({ s
   if ('reply' in result) return result.reply
   const bindings = result.rows.flatMap(row => rowNodes(designId, row).map(nodeId => ({ shotId: row.saved.shotId, nodeId })))
   const editEffects = generationEditEffects(data.projectId as string, bindings, graph, { before: result.before, after: result.saved.plan })
-  const receipt = { open: result.open, ...result.receipt, ...(editEffects.length ? { editEffects } : {}) }
+  const after = useGenerationCanvasStore.getState()
+  const savedRows = projectedRows(result.receipt.savedRows, designId, result.before, result.saved.plan, graph, after)
+  recordStoryboardEdit({ before: graph, after, documentId, designId, plan: result.saved.plan, rows: savedRows, seen, turnId: data.turnId })
+  const receipt = { open: result.open, ...result.receipt, savedRows, ...(editEffects.length ? { editEffects } : {}) }
   return batch ? { status: 'saved', shotIds, ...receipt } : { status: 'saved', shotId: shotIds[0]!, ...receipt }
 }
 

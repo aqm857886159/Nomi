@@ -16,6 +16,7 @@ import type { GenerationCanvasState } from '../store/canvasStoreTypes'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { selectCanvasNodeById } from '../store/canvasNodeGenerationIndex'
 import { createComposerGraphSelector } from '../nodes/composerGraphSnapshot'
+import { printableQuote } from './sendCostFormat'
 
 /** 改参数后等这么久再问价（连着改只问最后一次）。 */
 export const PRICE_DEBOUNCE_MS = 100
@@ -208,20 +209,20 @@ function createPriceRequestsSelector(nodeIds: readonly string[]): (state: Pick<G
  * 某一镜改了参数、新价还没回来：和发送键同一条暂留规则（`PRICE_HOLD_MS`）——同一组镜头上一次的整组价先留着，
  * 新价回来直接换；过了还没回来才收成 undefined。否则卡上的逐镜明细会在每次改参数时先消失一下（展开的也被收起）。
  */
-export function useNodesPricePreview(nodeIds: readonly string[]): readonly PricedItem[] | undefined {
+export function useNodesPricePreview(nodeIds: readonly string[]) {
+  type Batch = { key: string; items: readonly PricedItem[] }
   const idsKey = nodeIds.join('\n')
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const selector = React.useMemo(() => createPriceRequestsSelector(nodeIds), [idsKey])
   const key = useGenerationCanvasStore(selector)
-  const [result, setResult] = React.useState<{ key: string; items: readonly PricedItem[] }>()
+  const [result, setResult] = React.useState<Batch>()
   const [expiredFor, setExpiredFor] = React.useState<string | null>(null)
   // 和 usePricePreview 同一个写法：上一次印着的整组、请求变了那一刻要暂留的整组，都在渲染里同步定（不等 effect，否则闪一帧）。
-  const shown = React.useRef<{ idsKey: string; items: readonly PricedItem[] } | null>(null)
-  const change = React.useRef<{ key: string | null; prior: readonly PricedItem[] | null }>({ key: null, prior: null })
-  if (change.current.key !== key) change.current = { key, prior: shown.current?.idsKey === idsKey ? shown.current.items : null }
-  const current = result && result.key === key ? result.items : undefined
-  const items = current ?? (expiredFor !== key ? change.current.prior ?? undefined : undefined)
-  shown.current = items ? { idsKey, items } : null
+  const shown = React.useRef<{ idsKey: string; batch: Batch } | null>(null)
+  const change = React.useRef<{ key: string | null; prior?: Batch }>({ key: null })
+  if (change.current.key !== key) change.current = { key, prior: shown.current?.idsKey === idsKey ? shown.current.batch : undefined }
+  const batch = result?.key === key ? result : expiredFor !== key ? change.current.prior : undefined
+  shown.current = batch ? { idsKey, batch } : null
   React.useEffect(() => {
     let active = true
     // 用 globalThis 的计时器：卡的钩子也在没有 window 的测试渲染器里跑（useAgentPanelSpendCard.test.ts）。
@@ -229,5 +230,16 @@ export function useNodesPricePreview(nodeIds: readonly string[]): readonly Price
     readPricedItems(JSON.parse(key) as (VendorPriceRequest | null)[], (items) => { if (active) setResult({ key, items }) })
     return () => { active = false; globalThis.clearTimeout(hold) }
   }, [key])
-  return items
+  // 只在点击时核对。用问价的同一个选择器，带上上游参考。暂留的数只属于原来的请求。
+  const currentFor = (selected: ReadonlySet<string>) => {
+    const live = selector(useGenerationCanvasStore.getState())
+    if (live === key && (!batch || batch.key === key)) return true
+    const requests = (value: string) => (JSON.parse(value) as unknown[]).map(request => JSON.stringify(request))
+    const rendered = requests(key)
+    const latest = live === key ? rendered : requests(live)
+    const priced = batch && batch.key !== key ? requests(batch.key) : rendered
+    return nodeIds.every((id, index) => !selected.has(id) || (latest[index] === rendered[index]
+      && (priced[index] === rendered[index] || !printableQuote(batch?.items[index]?.price))))
+  }
+  return { items: batch?.items, currentFor }
 }

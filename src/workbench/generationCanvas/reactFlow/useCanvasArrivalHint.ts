@@ -5,10 +5,11 @@ import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { getUndoJournalGeneration } from '../events/canvasPatchHistory'
 import { arrivalBounds, composerOverflowSide, nextComposerWatch, nextUnseenArrivals, resolveArrivalHint, type ArrivalHint, type ComposerWatch } from '../components/canvasArrivalModel'
 import { CANVAS_MIN_ZOOM, fitPaddingFromRatio, type CanvasFitRect } from '../model/canvasFitBounds'
+import { shouldMountGenerationComposer } from '../nodes/generationComposerVisibility'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { selectCanvasNodeById } from '../store/canvasNodeGenerationIndex'
 import type { FocusViewRect } from './focusViewportRecovery'
-import { composerMounted, composerScreenRect, editingView, fitEditingBounds, selectedEditor, selectionRevealMode, stageView } from './selectionComposerViewport'
+import { composerMounted, composerScreenRect, editingBoundsFitInView, editingView, fitEditingBounds, selectedEditor, selectionRevealMode, stageView } from './selectionComposerViewport'
 
 type FlowViewport = { x: number; y: number; zoom: number }
 
@@ -60,7 +61,7 @@ export function useCanvasArrivalHint(input: {
   // 刚盯上时生成框往往还没挂上：等它挂上再量（有期限，同 useSelectionComposerPan 等首帧的 500ms），不拿估高去判。
   const composerWaitRef = React.useRef(0)
   const [composerFrame, setComposerFrame] = React.useState(0)
-  const baselineRef = React.useRef<{ generation: number; ids: Set<string> } | null>(null)
+  const baselineRef = React.useRef<{ generation: number; ids: Set<string>; width: number; height: number } | null>(null)
   const [unseen, setUnseen] = React.useState<string[]>([])
   const unseenRef = React.useRef(unseen)
   unseenRef.current = unseen
@@ -82,21 +83,25 @@ export function useCanvasArrivalHint(input: {
       return
     }
     const generation = getUndoJournalGeneration()
-    const baseline = baselineRef.current && baselineRef.current.generation === generation ? baselineRef.current.ids : null
+    const prior = baselineRef.current?.generation === generation ? baselineRef.current : null
+    const baseline = prior?.ids ?? null
     const next = nextUnseenArrivals({ previousIds: baseline, unseen: baseline ? unseenRef.current : [], nodes: allNodes, activeCategoryId, visible })
     const storeState = useGenerationCanvasStore.getState()
     const selectedId = storeState.selectedNodeIds.length === 1 ? storeState.selectedNodeIds[0]! : null
     const selected = selectedId ? allNodes.find((node) => node.id === selectedId) ?? null : null
     const arrivedUnrevealed = Boolean(selected && baseline && !baseline.has(selected.id)
       && selectionRevealMode(selected.id, [], storeState.edges) === null)
-    const previousWatch = composerWatchRef.current
-    composerWatchRef.current = nextComposerWatch(previousWatch, selected, arrivedUnrevealed)
+    const previousWatch = prior ? composerWatchRef.current : null
+    // 助手展开、时间轴抬高时，卡和选区都没变，原先露出的生成钮却可能被裁。只补查这一张，不替用户移画布。
+    const lostRoom = Boolean(prior && visible && selected && previousWatch?.id === selected.id
+      && (stageSize.width < prior.width || stageSize.height < prior.height) && shouldMountGenerationComposer(selected))
+    composerWatchRef.current = nextComposerWatch(previousWatch, selected, arrivedUnrevealed || lostRoom)
     if (composerWatchRef.current?.armed && !(previousWatch?.armed && previousWatch.id === composerWatchRef.current.id)) {
       composerWaitRef.current = performance.now() + 500
     }
-    baselineRef.current = { generation, ids: new Set(allNodes.map((node) => node.id)) }
+    baselineRef.current = { generation, ids: new Set(allNodes.map((node) => node.id)), width: stageSize.width, height: stageSize.height }
     setUnseen((previous) => (previous.length === next.length && previous.every((id, index) => id === next[index]) ? previous : next))
-  }, [activeCategoryId, allNodes, ready, visible])
+  }, [activeCategoryId, allNodes, ready, stageSize.height, stageSize.width, visible])
 
   // 仅选区变化（nodes 未变）时同步 composerWatch：记录新单选节点的基准尺寸，换选 / 取消选中时撤防并清掉已有 composerHint。
   // nodes 同步变了（如新建并选中）则交给上面按 allNodes 触发的 effect，避免在 baseline 更新前抢跑。
@@ -126,15 +131,23 @@ export function useCanvasArrivalHint(input: {
       const frame = requestAnimationFrame(() => setComposerFrame((tick) => tick + 1))
       return () => cancelAnimationFrame(frame)
     }
-    const side = editor && host ? composerOverflowSide(composerScreenRect(viewport, editor), stageView(host)) : null
+    const composerSide = editor && host ? composerOverflowSide(composerScreenRect(viewport, editor), stageView(host)) : null
+    let cardTop = false
+    if (!composerSide && host && editor && watch?.grewFromY !== undefined) {
+      // 同一视口比较前后标题，仅在变高把它推过上沿、且点击后确实放得下时提示。生成框越界仍优先。
+      const titleY = (nodeY: number) => (nodeY - (editor.above?.label ?? 0)) * viewport.zoom + viewport.y
+      cardTop = titleY(watch.grewFromY) >= -0.5 && titleY(editor.node.y) < -0.5 &&
+        editingBoundsFitInView(editor.node, editingView(host, editor), editor)
+    }
+    const side = composerSide ?? (cardTop ? 'up' : null)
     if (!side || !node) {
       if (watch) watch.armed = false
       setComposerHint((previous) => (previous ? null : previous))
       return
     }
-    setComposerHint((previous) => (previous?.kind === 'composer' && previous.direction === side && previous.nodeIds[0] === node.id
+    setComposerHint((previous) => (previous?.kind === 'composer' && previous.direction === side && previous.cardTop === cardTop && previous.nodeIds[0] === node.id
       ? previous
-      : { kind: 'composer', direction: side, count: 1, categoryId: activeCategoryId, nodeIds: [node.id] }))
+      : { kind: 'composer', direction: side, cardTop, count: 1, categoryId: activeCategoryId, nodeIds: [node.id] }))
   }, [activeCategoryId, allNodes, composerFrame, getViewport, hostRef, ready, visible])
 
   const arrivalHint = React.useMemo(
@@ -150,9 +163,6 @@ export function useCanvasArrivalHint(input: {
     const bounds = arrivalBounds(nodeIds, allNodes)
     if (!bounds || !(stageSize.width > 0 && stageSize.height > 0)) return
     const host = hostRef?.current ?? null
-    const free: FocusViewRect = host
-      ? editingView(host)
-      : { left: 0, top: 0, width: stageSize.width, height: stageSize.height }
     const currentViewport = getViewport()
     const maxZoom = Math.max(CANVAS_MIN_ZOOM, currentViewport.zoom || 1)
     const selectedIds = useGenerationCanvasStore.getState().selectedNodeIds
@@ -160,6 +170,9 @@ export function useCanvasArrivalHint(input: {
       ? allNodes.find((node) => node.id === selectedIds[0])
       : undefined
     const editor = host && selectedArrival ? selectedEditor(host, selectedArrival, currentViewport.zoom || 1) : null
+    const free: FocusViewRect = host
+      ? editingView(host, editor)
+      : { left: 0, top: 0, width: stageSize.width, height: stageSize.height }
     const next = resolveArrivalViewport({ bounds, free, maxZoom, editor })
     if (![next.x, next.y, next.zoom].every(Number.isFinite)) return
     animateViewportTo(next.zoom, { x: next.x, y: next.y }, 220)

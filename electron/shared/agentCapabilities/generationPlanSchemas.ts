@@ -196,13 +196,31 @@ export const shotRevisionSchema = z.object({
     patch: candidatePatch.extend({ title: createFields.shots.unwrap().element.shape.title }).strict(),
   }).strict()).min(1).max(40),
 }).strict();
-export const lanePlanSchemaFor = (args: unknown) => args && typeof args === "object" && "items" in args ? shotRevisionSchema : generationPlanInputSchema;
+// A lane can name cards instead of a plan, or edit one area of a picture. Public MCP descriptors still require a plan id.
+export const lanePresentationFields = generationPlanInputSchema.options[4].extend({ operationId: operationId.optional() });
+export const hasPresentationAddress = (args: { operationId?: string; shotIds?: string[]; area?: unknown }) =>
+  Boolean(args.area) !== (Boolean(args.operationId) || Boolean(args.shotIds?.length));
+const lanePresentation = lanePresentationFields.refine(
+  hasPresentationAddress,
+  "Supply either area (edit one area of a picture) or operationId / shotIds (generate drafted shots), never both.",
+);
+export function lanePlanSchemaFor(args: unknown) {
+  if (args && typeof args === "object") {
+    if ("items" in args) return shotRevisionSchema;
+    if ("operation" in args && args.operation === "present") return lanePresentation;
+  }
+  return generationPlanInputSchema;
+}
+
+/** Host-only identity at inspection. Never accepted from a tool argument. */
+export type PresentationTarget = { shotId: string; nodeId: string; prior?: number; resultId?: string; versionNo?: number; hasResult?: boolean; promptStamp?: string };
 export type ShotRevision = z.infer<typeof shotRevisionSchema>;
 export type ShotAddress = {
   operationId: string; shotId: string; nodeIds: string[]; title?: string; sourceDocumentId?: string;
   live?: { prompt: string; title: string; [key: string]: unknown };
   prior?: number;
   parameterKeys?: string[];
+  presentation?: PresentationTarget;
 };
 
 export const generationStatusInputSchema = z.discriminatedUnion("operation", [

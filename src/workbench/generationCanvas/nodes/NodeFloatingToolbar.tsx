@@ -12,6 +12,9 @@ import { resolveUsableBottomAboveDocks } from '../../generation/workspaceBottomD
 import { logRendererCrash } from '../../../desktop/rendererLog'
 import { canDragGenerationNodeToTimeline } from '../model/timelineDragAffordance'
 import { ICON_TIERS } from '../../../design'
+import { NomiLogoMark } from '../../../design/identity'
+import { requestResidentComposerFocus } from '../../ai/residentComposerFocus'
+import { useWorkbenchStore } from '../../workbenchStore'
 import { useNodeStageHost } from './nodeStageHostContext'
 import { useToolbarTimelineAction } from './toolbarTimelineAction'
 
@@ -163,6 +166,7 @@ function FloatingToolbarFrame({ ariaLabel, nodeId, dataBoard, children, side = '
       // 节点 onClick，把选中改回这个节点——「拆解 ▾ → 镜头表」刚选中新表，同一下点击又把视频选回来（2026-10-18 走查）。
       onClick={(event) => event.stopPropagation()}
     >
+      {nodeId ? <ToolbarAskNomiButton /> : null}
       {children}
       {nodeId ? <ToolbarTimelineButton nodeId={nodeId} /> : null}
     </div>
@@ -221,6 +225,25 @@ export function ToolbarIconButton({ icon, disabled, title, ariaLabel, actionId, 
     >
       {icon}
     </button>
+  )
+}
+
+/** 选区已经由常驻助手读取。这里只叫回面板并聚焦，不写草稿、不重复挂附件。 */
+export function ToolbarAskNomiButton(): JSX.Element {
+  const { t } = useTranslation()
+  const label = t('generationCommon.selection.askNomi')
+  return (
+    <ToolbarButton
+      actionId="ask-nomi"
+      icon={<NomiLogoMark size={ICON.size} />}
+      label={label}
+      title={label}
+      onClick={(event) => {
+        event.stopPropagation()
+        useWorkbenchStore.getState().setProjectAgentDockCollapsed(false)
+        requestResidentComposerFocus()
+      }}
+    />
   )
 }
 

@@ -39,6 +39,7 @@ import { watchSpendCardClose } from "../agentLane/laneSpendCardClose";
 import type { ModelPricing } from "../productionRun/shotPricing";
 import type { PlanCandidate } from "./executionContract";
 import { resolveIndexedReferencePreview, type SpendReferenceAssets } from "./pendingSpendReferences";
+import { stamp } from "../shared/agentCapabilities/seenWrite";
 import { withFixedCatalog } from "./generationFixedCatalog.testkit";
 
 // Agent 面板付费卡的端到端夹具（D2 第③步：卡 = 指向元素 + 一行只读摘要 + 主按钮；一台发动机）。
@@ -194,6 +195,15 @@ function rendererDouble(validateNode: SpendWorldOptions["validateNode"]) {
   };
 
   const requestRenderer = async (op: string, payload: unknown): Promise<unknown> => {
+    if (op === "storyboard.has-design") {
+      const lookup = payload as { inspectTargets?: boolean; forPresentation?: boolean };
+      if (!lookup.inspectTargets) return false;
+      if (!lookup.forPresentation) return [];
+      return [...nodes.values()].map(({ nodeId, runId, shotId, candidateRevision, prompt }) => ({
+        operationId: runId, shotId, nodeIds: [nodeId],
+        presentation: { shotId, nodeId, prior: candidateRevision, hasResult: false, promptStamp: stamp(prompt) },
+      }));
+    }
     if (op === "production.materialize-shots") {
       if (landingFailing) throw new Error("Nomi window unavailable");
       const wire = payload as MaterializeShotsWirePayload;
@@ -340,6 +350,7 @@ export function spendWorld(options: SpendWorldOptions = {}) {
   const handler = createGenerationPlanningHandler(withFixedCatalog({
     registry: options.registry ?? registry,
     operations,
+    requestRenderer: renderer.requestRenderer,
     ...(options.videoModelCandidates ? { videoModelCandidates: options.videoModelCandidates } : {}),
     ...(options.assets ? { resolveAssetReferenceIdentity: options.assets.identity } : {}),
     resolveModelPricing: () => options.pricing,

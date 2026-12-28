@@ -76,6 +76,11 @@ export const OFFICIAL_VALUES: Record<string, Official> = {
   "gpt-image-2": { aspect_ratio: GPT_IMAGE_RATIOS, resolution: ["1K", "2K", "4K"] },
   "gpt-image-2.6-flare": GPT26,
   "gpt-image-2.6-sunburst": GPT26,
+  // 2026-12-28 核 docs.apimart.ai/en/api-reference/images/gemini-3.1-flash/generation。Ext 四档极端比例仅支持 1K，组合另见 apimartCrossFieldConstraints.test.ts。
+  "nano-banana-2": {
+    size: ["auto", "1:1", "3:2", "2:3", "4:3", "3:4", "16:9", "9:16", "5:4", "4:5", "21:9", "1:4", "4:1", "1:8", "8:1"],
+    resolution: ["0.5K", "1K", "2K", "4K"],
+  },
   "gemini-nano-banana-2.1": { ...NB21, n: [1, 2, 3, 4] },
   "gemini-nano-banana-2.1-ext": NB21,
   "gemini-nano-banana-3": { size: NB3_RATIOS, n: [1, 2, 3, 4], ...NB3_SHARED },

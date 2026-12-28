@@ -424,6 +424,10 @@
       "reason": "只用了 NomiLogoMark，不是 Agent 脸也不是顶栏，本次不碰"
     },
     {
+      "file": "src/workbench/generationCanvas/nodes/NodeFloatingToolbar.tsx",
+      "reason": "画布选区浮条的「交给助手」按钮只用 NomiLogoMark 作图标，不绘制顶栏入口或小球。"
+    },
+    {
       "file": "src/workbench/generationCanvas/nodes/NodeGenerationComposer.tsx",
       "reason": "只用了 NomiLoadingMark，不是 Agent 脸也不是顶栏，本次不碰"
     },

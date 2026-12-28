@@ -1,3 +1,6 @@
+import { modeTransportFor } from '../../../../electron/shared/videoCapabilities/modeTransport'
+import { readModeChannelBody, type VendorMappingsReader } from './controls/useChannelCreateBody'
+import type { ModeChannelBody } from './controls/channelModeReach'
 import { constrainParameterControls, type ReferenceCounts } from '../../../../electron/shared/videoCapabilities/crossFieldConstraints'
 import { nodeReferenceCounts } from './controls/nodeCrossFieldConstraints'
 // NodeParameterControls 的模型/档案派生纯函数。
@@ -72,8 +75,8 @@ export function resolveArchetypeForOption(option: ModelOption | null, variant: A
  * 分镜行 / 参考卡还没落到画布、没有输入可算，参数按方案里写明的方式（`plannedModeId`）；落地后由画布按输入现算。
  */
 export type RenderedControlsContext =
-  | { node: Pick<GenerationCanvasNode, 'id' | 'meta' | 'kind'>; graph: ModeGraph }
-  | { plannedModeId: string | undefined }
+  | { node: Pick<GenerationCanvasNode, 'id' | 'meta' | 'kind'>; graph: ModeGraph; channel?: ModeChannelBody }
+  | { plannedModeId: string | undefined; readMappings?: VendorMappingsReader }
 
 /** 卡在画布上（能看到连线）才数参考；看不到输入时不给计数 → 不按槽收窄（交给发送前判定）。 */
 function renderedReferenceCounts(context: RenderedControlsContext | undefined): ReferenceCounts | undefined {
@@ -114,9 +117,16 @@ export function resolveRenderedControls(
     const mode = context && 'plannedModeId' in context
       ? archetypeModeById(specialized, context.plannedModeId)
       : effectiveArchetypeMode(specialized, context?.node ?? { id: '', meta, kind: isVideoLike ? 'video' : 'image' }, context?.graph ?? { nodes: [], edges: [] }).mode
+    // 画布已取过这条线缆，分镜按计划方式查同一个映射。无证据不收窄，也不回写旧参数。
+    const channel = context && 'plannedModeId' in context
+      ? isImageLike && context.readMappings
+        ? readModeChannelBody(option?.vendor ?? '', option?.value ?? '',
+            modeTransportFor(mode, specialized, option?.vendor) ?? '', mode.id, context.readMappings)
+        : undefined
+      : context?.channel
     return localizeDynamicControls(
       buildDynamicControls({
-        parameterControls: constrainParameterControls(archetypeModeParams(mode), meta, renderedReferenceCounts(context)),
+        parameterControls: constrainParameterControls(archetypeModeParams(mode), meta, renderedReferenceCounts(context), channel?.allowOption),
         imageCatalogConfig: null,
         videoCatalogConfig: null,
         isImageLike,

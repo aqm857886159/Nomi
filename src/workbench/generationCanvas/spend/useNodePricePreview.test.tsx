@@ -151,7 +151,7 @@ describe('useNodesPricePreview 时序', () => {
   function mountMany() {
     const frames: Array<string> = []
     function Probe() {
-      const items = useNodesPricePreview(['n1', 'n2'])
+      const { items } = useNodesPricePreview(['n1', 'n2'])
       frames.push(items ? items.map((item) => (item.price && item.price.kind !== 'unknown' && item.price.kind !== 'local' ? String(item.price.credits) : '-')).join(',') : 'none')
       return null
     }

@@ -92,11 +92,12 @@ beforeEach(() => {
   });
   tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-export-job-ipc-test-"));
   vi.stubEnv("NOMI_PROJECTS_DIR", tempRoot);
+  vi.stubEnv("NOMI_SETTINGS_DIR", path.join(tempRoot, ".settings"));
   runtime.createProject({ id: PROJECT_ID, rootPath: tempRoot, name: "Project One", version: 1 });
 });
 
 afterEach(() => {
-  vi.stubEnv("NOMI_PROJECTS_DIR", undefined);
+  vi.unstubAllEnvs();
   fs.rmSync(tempRoot, { recursive: true, force: true });
 });
 
