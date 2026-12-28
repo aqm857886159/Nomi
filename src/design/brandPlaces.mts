@@ -18,13 +18,14 @@ export const BRAND_PLACES = {
   panelHeader: { shows: 'figure', as: 'peek', headWidth: 56, why: '聊起来以后，说明它在做什么' },
   editCorner: { shows: 'figure', as: 'peek', headWidth: 46, why: '只在剪辑页：那张卡收着时站在播放那排右边，96 会盖住那排的钮' },
   editAsk: { shows: 'figure', as: 'peek', headWidth: 50, why: '剪辑页那张卡的输入框里，说明在跟谁说话' },
-  libraryFirstRun: { shows: 'figure', as: 'peek', headWidth: 96, why: '第一次打开，带你看怎么出片' },
   aiEdit: { shows: 'none', why: '选中文字后让 AI 改：16 像素认不出是它' },
   aiRewrite: { shows: 'none', why: '告诉它怎么改：16 像素认不出是它' },
   promptRewrite: { shows: 'none', why: '画布上让 AI 改提示词：16 像素认不出是它' },
   siteNotFound: { shows: 'figure', as: 'head', headWidth: 120, why: '迷路时有个人在，替中间的 0' },
   siteHome: { shows: 'figure', as: 'peek', headWidth: 144, why: '第一次见面，从软件画面后面探头' },
   releaseCover: { shows: 'figure', as: 'peek', headWidth: 200, why: '封面签名，旁边有 Nomi 名字' },
+  // —— 软件里不放的地方
+  libraryFirstRun: { shows: 'none', why: '第一次打开，主角是一条做好的片子，助手还没有正在做的事' },
   // —— 只叫名字
   handbook: { shows: 'wordmark', why: '手册标题' },
   // —— 官网页面族：默认不放

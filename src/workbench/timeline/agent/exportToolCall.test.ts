@@ -210,14 +210,18 @@ describe('export completion facts', () => {
     const previous = i18n.language
     await i18n.changeLanguage(locale)
     try {
+      const relativeOutputPath = 'exports/file.mp4'
       const snapshot = job({ status: 'succeeded', result: {
-        outputPath: 'C:/private/file.mp4', relativeOutputPath: 'exports/file.mp4', bytes: 100, selfCheck,
+        outputPath: 'C:/private/file.mp4', relativeOutputPath, bytes: 100, selfCheck,
         execution: { auditManifestDigest: 'a', input: { kind: 'filtergraph' }, correlationDigest: 'c' },
       } })
       const deps = runtime({
         getJob: async () => snapshot,
         verifyJob: async () => ({ jobId: snapshot.id, verified: selfCheck.contentDecoded, status: 'succeeded',
-          manifestIntegrity: 'canonical', verificationLevel: 'export_job_output', contentDecoded: selfCheck.contentDecoded, selfCheck }),
+          manifestIntegrity: 'canonical', verificationLevel: 'export_job_output', contentDecoded: selfCheck.contentDecoded, selfCheck,
+          ...(selfCheck.contentDecoded ? { relativeOutputPath } : {}),
+          ...(selfCheck.contentDecoded && selfCheck.black !== 'none' ? { pictureGaps: [{ startSeconds: 0, endSeconds: 0.75 }] } : {}),
+        }),
       })
       const input = { jobId: snapshot.id, projectId: snapshot.projectId }
       const [row] = buildExportJobTaskRows([snapshot], exportJobTaskLabels((key) => i18n.t(key)))
@@ -225,7 +229,7 @@ describe('export completion facts', () => {
       expect(summary).toContain(expected)
       expect(Boolean(row.checkWarning)).toBe(warningCount > 0)
       expect(renderToStaticMarkup(createElement(TaskRow, { row }))).toContain(summary)
-      reportPreviewExportSuccess({ projectId: snapshot.projectId, relativePath: 'exports/file.mp4', selfCheck, actionLabel: 'Show file' })
+      reportPreviewExportSuccess({ projectId: snapshot.projectId, relativePath: relativeOutputPath, selfCheck, actionLabel: 'Show file' })
       const toast = notificationsStore.getState().notifications[0].message as ReactElement<{ message: string }>
       expect(toast.props.message).toBe(summary)
       for (const operation of ['inspect_export_job', 'verify_render'] as const) {

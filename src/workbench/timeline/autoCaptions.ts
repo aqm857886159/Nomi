@@ -5,6 +5,7 @@ import { getDesktopBridge, type DesktopBridge } from '../../desktop/bridge'
 import { withProjectAction, type ProjectExecutionContext } from '../project/projectCanvasReadSurface'
 import { useWorkbenchStore } from '../workbenchStore'
 import { speakingClips, spokenLines } from './spokenCaptions'
+import { refusedWhileLookingBack } from './timelineCommit'
 
 // 点一下「自动字幕」：把时间轴上会出声的素材都听完，再一次把字幕上齐（一步撤销）。听写在本机，不花钱。
 
@@ -32,6 +33,7 @@ type Run = Map<string, string | null>
 let running: Run | null = null
 
 export function startAutoCaptions(allowDownload = false): void {
+  if (refusedWhileLookingBack(useWorkbenchStore.getState())) return
   const video = getDesktopBridge()?.video
   if (running || !video) return
   withProjectAction((project) => {
@@ -105,7 +107,12 @@ async function listenThrough(project: ProjectExecutionContext, video: NonNullabl
   const lost = missed.size > 0 ? await getDesktopBridge()?.assets?.missingFiles?.({ urls: [...missed] }).catch(() => []) ?? [] : []
   if (running !== run) return
   running = null
-  const { timeline, addSpokenCaptions } = useWorkbenchStore.getState()
+  const store = useWorkbenchStore.getState()
+  if (refusedWhileLookingBack(store)) {
+    show(IDLE)
+    return
+  }
+  const { timeline, addSpokenCaptions } = store
   const spoke = spokenLines({ ...timeline, textClips: [] }, heard).length > 0
   const failed = clips().filter(({ url }) => missed.has(url) && !lost.includes(url)).length
   const end: AutoCaptions = { kind: 'done', added: addSpokenCaptions(heard), spoke, failed, lost }

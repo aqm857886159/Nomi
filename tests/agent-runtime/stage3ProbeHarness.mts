@@ -163,7 +163,6 @@ export async function openProbeLane(
   const modelFacts: LaneModelFacts = {
     pricing: pricingBasis,
     supportedThinkingLevels: getSupportedThinkingLevels(model) as readonly LaneThinkingLevel[],
-    ...(options.model.contextWindow === undefined ? {} : { contextWindow: options.model.contextWindow }),
   };
   const models = createModels({ credentials });
   models.setProvider(provider);

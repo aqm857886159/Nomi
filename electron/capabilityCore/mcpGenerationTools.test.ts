@@ -3,6 +3,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
+import { createProjectSessionTestHarness } from "../../src/workbench/project/projectSessionTestHarness";
+import { useGenerationCanvasStore as store } from "../../src/workbench/generationCanvas/store/generationCanvasStore";
+import { resolveCanvasAssetIdsOp } from "../../src/workbench/timeline/agent/mediaToolCall";
+
 import { createModuleRegistry } from "./moduleRegistry";
 import { coldstartEtaForGate } from "./generationGateProjections";
 import { createGenerationPlanningHandler, type GenerationOperation } from "./mcpGenerationTools";
@@ -18,6 +22,7 @@ import { createProductionGenerationOperationStore } from "../productionRun/produ
 import { createProductionRunRepository } from "../productionRun/productionRunRepository";
 import { createProductionRunService } from "../productionRun/productionRunService";
 import type { CatalogState } from "../catalog/types";
+import { encodeMention } from "../shared/storyboard/promptMentions";
 import { fixedCatalogCall, withFixedCatalog } from "./generationFixedCatalog.testkit";
 
 const videoModelCandidates = buildVideoModelCandidates([
@@ -806,9 +811,9 @@ describe("semantic MCP generation tools", () => {
       const sealedContract = { schemaVersion: 1 as const, candidateId: "candidate-1", candidateRevision: 1, moduleId: "generation.single-shot", moduleVersion: "1.0.0", providerId: "fixture-provider", modelId: "fixture-model", mode: "text-to-image", prompt: "p", parameters: { aspectRatio: "1:1" }, references: [], contractHash: "hash-top", warnings: [] };
       const shotContract = (id: string, hash: string, prompt: string) => ({ ...sealedContract, candidateId: id, prompt, contractHash: hash });
       const shots = [
-        { shotId: "anchor-1", role: "anchor" as const, candidate: { ...candidate({ candidateId: "cand-anchor", prompt: "主角 阿雨 定妆" }) }, contract: shotContract("cand-anchor", "hash-anchor", "主角 阿雨 定妆") },
+        { shotId: "anchor-1", role: "anchor" as const, candidate: { ...candidate({ candidateId: "cand-anchor", prompt: `${encodeMention("nomi-local://asset/p/look.png")} 主角 阿雨 定妆` }) }, contract: shotContract("cand-anchor", "hash-anchor", "主角 阿雨 定妆") },
         { shotId: "shot-a", candidate: { ...candidate({ candidateId: "cand-a", prompt: "雨夜推门", parameters: { aspectRatio: "1:1", duration: 15 } }) }, contract: shotContract("cand-a", "hash-a", "雨夜推门") },
-        { shotId: "shot-b", candidate: { ...candidate({ candidateId: "cand-b", prompt: "货架对视", parameters: { aspectRatio: "1:1", duration: 15 } }) }, contract: shotContract("cand-b", "hash-b", "货架对视") },
+        { shotId: "shot-b", candidate: { ...candidate({ candidateId: "cand-b", prompt: `${encodeMention("nomi-local://asset/p/heroine.png")} 货架对视`, parameters: { aspectRatio: "1:1", duration: 15 } }) }, contract: shotContract("cand-b", "hash-b", "货架对视") },
       ];
       // 最近一份授权（那道门上的信封）：gate_request 回执的摘要与成本范围都读它。
       const authorization = { gateId: "generation-authorization:op-multi:v3", digest: "plan-hash-x", status: "waiting" as const,
@@ -831,7 +836,7 @@ describe("semantic MCP generation tools", () => {
     it("returns a serializable display.shots with per-shot rows + anchor chips + plan-level cost", async () => {
       const handler = createGenerationPlanningHandler(withFixedCatalog({ registry, operations: multiShotStore(), resolveModelPricing, now: () => "2026-08-23T00:00:00.000Z" }));
       const result = await handler({ capability: "gate_request", params: { operationId: "op-multi" }, lease }) as {
-        shots?: { shots: Array<{ shotId: string; index: number; price: unknown }>; anchorChips?: unknown[]; planHash?: string; hardLimit?: number; specs?: { shotCount: number; durationSeconds?: number } };
+        shots?: { shots: Array<{ shotId: string; index: number; sceneOneLiner: string; price: unknown }>; anchorChips?: Array<{ label: string }>; planHash?: string; hardLimit?: number; specs?: { shotCount: number; durationSeconds?: number } };
         maximumCost: number;
         costScope: string;
         contractHash: string;
@@ -841,7 +846,9 @@ describe("semantic MCP generation tools", () => {
       expect(result.shots?.shots.map((s) => s.shotId)).toEqual(["shot-a", "shot-b"]);
       expect(result.shots?.shots[0]).toMatchObject({ index: 1, price: { known: true, amount: 6 } });
       expect(result.shots?.specs).toMatchObject({ shotCount: 2, durationSeconds: 30 });
-      expect(result.shots?.anchorChips).toHaveLength(1);
+      // 没起标题就用他写的字，提示词里的引用标记（内部地址）不上卡。
+      expect(result.shots?.shots.map((s) => s.sceneOneLiner)).toEqual(["雨夜推门", "货架对视"]);
+      expect(result.shots?.anchorChips?.map((chip) => chip.label)).toEqual(["主角 阿雨 定妆"]);
       // Plan-level cost = 2 video shots (¥6 each) + 1 anchor (¥6) = ¥18; receipt keyed on the plan hash.
       expect(result.maximumCost).toBe(18);
       expect(result.contractHash).toBe("plan-hash-x");
@@ -1069,7 +1076,7 @@ describe("semantic MCP generation tools", () => {
     it("参考卡（anchor）只能是图片", async () => {
       const { handler } = planning();
       await expect(handler({ capability: "create", params: { operationId: "op-anchor", shots: [
-        { shotId: "a1", role: "anchor", storyboard: { kind: "character", carrier: "visual" }, title: "阿雨", prompt: "阿雨的正脸", candidate: explicit("a1", "video-model", "text_to_video") },
+        { shotId: "a1", role: "anchor", storyboard: { kind: "character" }, title: "阿雨", prompt: "阿雨的正脸", candidate: explicit("a1", "video-model", "text_to_video") },
         { shotId: "s1", prompt: "第一镜", modelId: "video-model" },
       ] }, lease })).rejects.toThrow(/must be an image/);
     });
@@ -1220,7 +1227,8 @@ describe("plan patch addressed to one shot of a multi-shot draft", () => {
 it('a document-admitted draft saves its author body into that document\'s plan, keeping the draft id as the plan id', async () => {
   const operations=createInMemoryGenerationOperationStore()
   const saved:Array<{op:string;payload:Record<string,unknown>}>=[]
-  const requestRenderer=async(op:string,payload:unknown)=>{saved.push({op,payload:payload as Record<string,unknown>});return {status:'saved',designId:(payload as {designId:string}).designId}}
+  const requestRenderer=async(op:string,payload:unknown)=>{saved.push({op,payload:payload as Record<string,unknown>});return {status:'saved',designId:(payload as {designId:string}).designId,open:onScreen}}
+  let onScreen=false
   const handler=createGenerationPlanningHandler(withFixedCatalog({registry,operations,requestRenderer}))
   const authored={anchorIds:[]}
   const input={candidate:{candidateId:'execution-id',revision:1,moduleId:'generation.single-shot',providerId:'fixture-provider',modelId:'fixture-model',mode:'text-to-image',prompt:'Original',parameters:{},references:[]},storyboard:authored}
@@ -1237,16 +1245,17 @@ it('a document-admitted draft saves its author body into that document\'s plan, 
     // The Run keeps no second copy of the author body — the document's plan is the only one.
     expect(result.operation).not.toHaveProperty('editorial')
     expect(result.operation.sourceDocumentId).toBe('doc')
-    // 写给模型的回执必须说清「存了、没替用户打开、去哪点开」——回话里那句话读的是这条事实，不是它自己的想象。
-    expect((result as { storyboardSaved?: unknown }).storyboardSaved).toMatchObject({ designId: result.operation.operationId, opened: false, openFrom: expect.stringContaining('NOT opened') })
-    expect(saved[0].payload.initiator).toBe('agent')
+    // 左边开没开着这一份，只照渲染层报的说：没开着就不许说开着。
+    expect((result as { storyboardSaved?: unknown }).storyboardSaved).toMatchObject({ designId: result.operation.operationId, opened: false })
+    expect(saved[0].payload).not.toHaveProperty('ask')
   }
-  // 用户亲手点「拆分镜」：目标上带 openResult，落地时发起人是 user、回执说已替他打开。
+  // 用户亲手点「拆分镜」：哪句话、点的那一刻文稿的版本，跟着方案一起交给渲染层。
   saved.length=0
+  onScreen=true
   const fromButton=await handler({capability:'create',lease,origin:{host:'nomi',sourceDocument:{documentId:'doc',revision:1,contentHash:'hash'}},
     storyboardTarget:{projectId:'project-1',sourceDocumentId:'doc',sourceDocumentRevision:1,sourceDocumentContentHash:'hash',targetKind:'storyboard',requestId:'r',plans:[],openResult:true},
     params:{operation:'create',...input}}) as {storyboardSaved?:{opened:boolean}}
-  expect(saved[0].payload.initiator).toBe('user')
+  expect(saved[0].payload.ask).toEqual({ turnId: 'r', askedAt: 1 })
   expect(fromButton.storyboardSaved?.opened).toBe(true)
   // 不是从文稿来的草稿没有方案列表可存，也就没有这条事实。
   const plain=await handler({capability:'create',lease,params:{operation:'create',...input}}) as Record<string,unknown>
@@ -1283,6 +1292,124 @@ describe('canvas version ID resolution before pinAssetReference', () => {
   }])
   const resolveAssetReferenceIdentity = (_projectId: string, assetId: string) =>
     assetId === 'asset-lib-1' ? { contentHash: imageHash, version: 1, kind: 'image' as const } : undefined
+
+  it('pins the sent canvas image version before a same-id library match and never falls back after deletion', async () => {
+    const operations = createInMemoryGenerationOperationStore()
+    const subject = { targetId: 'second', revision: '41', canvasResult: { resultId: 'r2', versionNo: 2 } }
+    const origin = { host: 'nomi', actorId: 'project-agent-host' }
+    let available = true
+    const requestRenderer = vi.fn(async (op: string, payload: unknown) => {
+      expect(op).toBe('canvas.resolve-asset-ids')
+      expect(payload).toEqual({ projectId: lease.projectId, ids: [], canvasSubjects: [subject] })
+      return { resolved: available ? { second: 'asset-lib-1' } : {}, unhosted: [] }
+    })
+    const handler = createGenerationPlanningHandler(withFixedCatalog({
+      registry: refRegistry, operations, requestRenderer,
+      resolveAssetReferenceIdentity: (projectId, id) => id === 'r2'
+        ? { contentHash: 'b'.repeat(64), version: 1, kind: 'image' as const }
+        : resolveAssetReferenceIdentity(projectId, id),
+    }))
+    const draft = (assetId: string) => handler({
+      capability: 'create', lease, origin, canvasSubjects: [subject],
+      params: { shots: [{ prompt: 'brighten', taskKind: 'image_edit', modelId: 'fixture-model',
+        providerId: 'fixture-provider', references: [{ assetId }] }] },
+    }) as Promise<{ operation: GenerationOperation }>
+    for (const key of ['r2', 'second', 'second:r2']) {
+      const { operation } = await draft(key)
+      expect(operation.shots?.[0]?.candidate.references).toEqual([
+        { assetId: 'asset-lib-1', contentHash: imageHash, version: 1, kind: 'image' },
+      ])
+      expect(operation.state).toBe('draft')
+    }
+    await expect(draft('second:r3')).rejects.toThrow(/重新选择/)
+    available = false
+    await expect(draft('r2')).rejects.toThrow(/重新选择/)
+    expect(requestRenderer).toHaveBeenCalledTimes(4)
+  })
+
+  it('rejects the current image of a different sent version even as a bare result id, without blocking another card', async () => {
+    const subject = { targetId: 'second', revision: '41', canvasResult: { resultId: 'second-r2', versionNo: 2 } }
+    const requestRenderer = vi.fn(async (_op: string, payload: unknown) => {
+      const { ids, includeCanvasSourceIds } = payload as { ids: string[]; includeCanvasSourceIds?: boolean }
+      const id = ids[0]!
+      const owner = id === 'other-r1' ? 'other' : 'second'
+      return { resolved: { [id]: 'asset-lib-1' }, unhosted: [],
+        ...(includeCanvasSourceIds && id !== 'unknown-r1' ? { canvasSourceIds: { [id]: owner } } : {}) }
+    })
+    const handler = createGenerationPlanningHandler(withFixedCatalog({
+      registry: refRegistry, operations: createInMemoryGenerationOperationStore(), requestRenderer, resolveAssetReferenceIdentity,
+    }))
+    const draft = (assetId: string) => handler({
+      capability: 'create', lease, origin: { host: 'nomi', actorId: 'project-agent-host' }, canvasSubjects: [subject],
+      params: { shots: [{ prompt: 'brighten', taskKind: 'image_edit', modelId: 'fixture-model',
+        providerId: 'fixture-provider', references: [{ assetId }] }] },
+    }) as Promise<{ operation: GenerationOperation }>
+    await expect(draft('second:second-r3')).rejects.toThrow(/重新选择/)
+    await expect(draft('second-r3')).rejects.toThrow(/重新选择/)
+    await expect(draft('unknown-r1')).rejects.toThrow(/重新选择/)
+    for (const id of ['other-r1', 'asset-lib-1']) {
+      const { operation } = await draft(id)
+      expect(operation.shots?.[0]?.candidate.references).toEqual([
+        { assetId: 'asset-lib-1', contentHash: imageHash, version: 1, kind: 'image' },
+      ])
+    }
+    expect(requestRenderer).toHaveBeenCalledTimes(3)
+  })
+
+  it('local gesture evidence - feeds the actual sent version through renderer lookup and planning', async () => {
+    const session = createProjectSessionTestHarness()
+    const previous = store.getState()
+    const picture = (id: string, assetId: string, versionNo: number) => ({
+      id, assetId, versionNo, createdAt: versionNo, type: 'image' as const,
+      url: 'nomi-local://project-1/assets/' + assetId + '.png',
+    })
+    const other = picture('other-r1', 'asset-other', 1)
+    const sent = picture('second-r2', 'asset-sent', 2)
+    const main = picture('second-r3', 'asset-main', 3)
+    const assets = [sent, main, other].map(({ assetId, url }) => ({
+      id: assetId, name: assetId + '.png', userId: 'local', projectId: lease.projectId,
+      createdAt: lease.issuedAt, updatedAt: lease.issuedAt, data: { mediaType: 'image', contentType: 'image/png', url },
+    }))
+    const first = { id: 'first', kind: 'image' as const, title: 'Same', position: { x: 0, y: 0 }, result: other, history: [other] }
+    const put = (history: typeof first.history) => store.setState({
+      nodes: [first, { ...first, id: 'second', result: main, history }], selectedNodeIds: ['first'],
+    })
+    const handler = createGenerationPlanningHandler(withFixedCatalog({
+      registry: refRegistry, operations: createInMemoryGenerationOperationStore(),
+      requestRenderer: async (op: string, payload: unknown) => {
+        expect(op).toBe('canvas.resolve-asset-ids')
+        return resolveCanvasAssetIdsOp(payload as Record<string, unknown>, { listProjectAssets: async () => assets })
+      },
+      resolveAssetReferenceIdentity: (_pid, id) => {
+        const index = assets.findIndex(asset => asset.id === id)
+        return index < 0 ? undefined : { contentHash: String(index + 1).repeat(64), kind: 'image' as const, version: 1 }
+      },
+    }))
+    const draft = (assetId: string) => handler({
+      capability: 'create', lease, origin: { host: 'nomi', actorId: 'project-agent-host' },
+      canvasSubjects: [{ targetId: 'second', revision: '41', canvasResult: { resultId: sent.id, versionNo: sent.versionNo } }],
+      params: { shots: [{ prompt: 'brighten', taskKind: 'image_edit', modelId: 'fixture-model',
+        providerId: 'fixture-provider', references: [{ assetId }] }] },
+    }) as Promise<{ operation: GenerationOperation }>
+    try {
+      await session.open(lease.projectId)
+      put([main, sent])
+      const pinned = (await draft('second')).operation
+      expect(pinned.state).toBe('draft')
+      expect(pinned.shots?.[0]?.candidate.references).toEqual([
+        { assetId: sent.assetId, contentHash: '1'.repeat(64), version: 1, kind: 'image' },
+      ])
+      await expect(draft(main.id)).rejects.toThrow(/重新选择/)
+      expect((await draft(other.id)).operation.shots?.[0]?.candidate.references[0]?.assetId).toBe(other.assetId)
+      expect(store.getState().selectedNodeIds).toEqual(['first'])
+      expect(store.getState().nodes[1]?.result).toEqual(main)
+      put([main]) // The library still contains v2, the addressed card no longer does.
+      await expect(draft(sent.id)).rejects.toThrow(/重新选择/)
+    } finally {
+      store.setState({ nodes: previous.nodes, selectedNodeIds: previous.selectedNodeIds })
+      session.dispose()
+    }
+  })
 
   it('resolves canvas version IDs on create and skips IPC for library asset IDs', async () => {
     const operations = createInMemoryGenerationOperationStore()

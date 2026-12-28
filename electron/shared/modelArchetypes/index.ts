@@ -22,6 +22,7 @@ export {
   builtInModeManifest,
   builtInModeTransports,
   builtInParameterKeys,
+  builtInRegionEditPreferredLabel,
   builtInSizeIsRatioSemantic,
   everyBuiltInArchetype,
   EVERY_VARIANT,

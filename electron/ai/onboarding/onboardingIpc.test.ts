@@ -18,12 +18,33 @@ vi.mock("../../catalog/rendererCatalogMutation", () => ({
   upsertRendererCatalogVendorApiKey: vi.fn(async () => { throw new Error("candidate rejected; old key preserved"); }),
 }));
 
+import { HttpProviderConnector } from "../../integrationCertification/httpConnector";
 import { registerOnboardingIpc } from "./onboardingIpc";
 
 beforeEach(() => { handlers.clear(); registerOnboardingIpc(); });
 afterEach(() => vi.unstubAllGlobals());
 
 describe("onboarding discovery IPC preserves the shared result contract", () => {
+  it("keeps Wan video IDs out of chat on both picker and remote discovery", async () => {
+    const baseUrl = "https://gateway.test/v1";
+    const data = [{ id: "wan-2.2" }, { id: "qwen-plus" }, { id: "wan-2.1", architecture: { output_modalities: ["text"] } }];
+    const relay = vi.fn(async () => Response.json({ data }));
+    vi.stubGlobal("fetch", relay);
+    const connector = new HttpProviderConnector({} as never);
+    const candidates = await connector.discoverModels({
+      baseUrl, providerKind: "openai-compatible", apiKey: "fixture", auth: { authType: "bearer" }, headers: {},
+    });
+    expect(candidates).toMatchObject([
+      { modelKey: "wan-2.2", kind: "video", classification: "unknown", modes: ["text_to_video"] },
+      { modelKey: "qwen-plus", kind: "text", modes: ["chat"] },
+      { modelKey: "wan-2.1", kind: "text", modes: ["chat"] },
+    ]);
+    expect(candidates[0]).not.toHaveProperty("detail");
+    expect(await handlers.get("nomi:onboarding:guess-kinds")?.({}, { ids: ["wan-2.2", "qwen-plus"] }))
+      .toEqual({ kinds: { "wan-2.2": "video", "qwen-plus": "text" } });
+    expect(relay).toHaveBeenCalledTimes(1);
+  });
+
   it("returns credential rejection in the IPC result envelope", async () => {
     const handler = handlers.get("nomi:model-catalog:vendor-api-key:upsert");
     expect(handler).toBeTypeOf("function");

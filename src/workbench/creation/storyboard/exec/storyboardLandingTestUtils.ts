@@ -1,5 +1,5 @@
 import { buildAgentModelEntries } from '../../../generationCanvas/agent/availableModels'
-import { buildModelEntryIndex, plannedNodeMetaOf } from '../../../generationCanvas/agent/plannedNodeMeta'
+import { buildModelEntryIndex, plannedNodeMetaOf } from '../../../../../electron/shared/canvas/plannedNodeMeta'
 
 /** 测试目录里只有一个按清晰度计价的出图模型：卡上才有问价单，才看得出后来换了清晰度。 */
 export const pricedCatalog = () => buildAgentModelEntries([{ value: 'gpt-image-2', label: 'GPT Image 2', vendor: 'apimart', modelKey: 'gpt-image-2', kind: 'image' }])

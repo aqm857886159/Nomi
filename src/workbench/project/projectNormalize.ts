@@ -298,7 +298,7 @@ function buildPayload(payload: ItemizedPayload, input: unknown): { payload: Work
     : (() => {
         const migrated: Record<string, StoryboardDesign[]> = {}
         // 迁移读不动一份旧方案时，用户失去的是整份分镜——那件事不许静默发生。schema 这一侧
-        // 已经回到「剥离未知键」（见 storyboardDraftPlanSchema 头注释），所以走到这里只剩真正残缺的
+        // 不会因为多了不认得的键就否决（见 storyboardDraftPlanSchema 头注释），所以走到这里只剩真正残缺的
         // 记录；至少把是谁、缺哪个字段留在控制台，别让它变成「打开项目分镜就没了」的谜。
         const reportUnreadablePlan = (_documentId: string, issues: readonly { path: PropertyKey[] }[]): void => {
           logRendererWarn('storyboard-plan-migration-skipped', { issues: issueFieldPaths(issues) })

@@ -67,6 +67,7 @@ export const workbenchStoreLifetime = declareStoreLifetime({
     storyboardDesignsByDocumentId: 'project',
     activeStoryboardId: 'project',
     storyboardRowFocus: 'project',
+    storyboardFollow: 'project',
     projectAgentDraft: 'project',
     projectAgentDraftRevision: 'project',
     // Unsent recovered buffers are keyed by immutable project UUID + pi session; late ACKs
@@ -83,6 +84,7 @@ export const workbenchStoreLifetime = declareStoreLifetime({
     timelineFit: 'project',
     timelinePlaying: 'project',
     selectedTimelineClipIds: 'project',
+    timelineVersionsOpen: 'project',
     timelineSnapGuide: 'project',
     timelineLanding: 'project',
     timelineTrimFrame: 'project',
@@ -93,6 +95,7 @@ export const workbenchStoreLifetime = declareStoreLifetime({
     timelineClipboard: 'project',
     editingPanelLayout: 'project',
     editingPanelHistory: 'project',
+    editingLegacyCustom: 'project',
     // 「窗口窄时刚点开片库」：上一个项目里点的，与新项目无关。
     editingSourceOpenedNow: 'project',
     previewAssetKinds: 'project',
@@ -116,6 +119,7 @@ export const workbenchStoreLifetime = declareStoreLifetime({
       storyboardDesignsByDocumentId: {},
       activeStoryboardId: null,
       storyboardRowFocus: null,
+      storyboardFollow: null,
       projectAgentDraft: '',
       projectAgentDraftRevision: 0,
       projectAgentDraftIntent: null, projectAgentDraftDisplayText: null, projectAgentAdmissionId: null,
@@ -130,6 +134,7 @@ export const workbenchStoreLifetime = declareStoreLifetime({
       timelineFit: { auto: true, viewportWidth: 0 },
       timelinePlaying: false,
       selectedTimelineClipIds: [],
+      timelineVersionsOpen: null,
       timelineClipboard: null,
       timelineSnapGuide: null,
       timelineLanding: null,
@@ -140,6 +145,7 @@ export const workbenchStoreLifetime = declareStoreLifetime({
       detachedTimelineClips: {},
       editingPanelLayout: EDITING_PANEL_DEFAULTS,
       editingPanelHistory: createLayoutHistory(),
+      editingLegacyCustom: false,
       editingSourceOpenedNow: false,
       previewAssetKinds: null,
     })

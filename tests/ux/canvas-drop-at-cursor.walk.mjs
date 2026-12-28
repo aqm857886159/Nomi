@@ -305,7 +305,7 @@ try {
   await dismissFirstRun()
 
   const blankProject = newProjectEntry(getWin())
-  await expect(blankProject, '首页上找不到「新建空白项目」').toBeVisible({ timeout: stationTimeout({ operations: 2 }) })
+  await expect(blankProject, '首页上找不到「新建项目」').toBeVisible({ timeout: stationTimeout({ operations: 2 }) })
   await blankProject.click()
   await dismissFirstRun()
   const generation = getWin().getByRole('button', { name: LOCALE === 'en' ? 'Generate' : '生成', exact: true }).first()

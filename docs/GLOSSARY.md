@@ -29,6 +29,7 @@
 | 排片 · 送上时间轴 · arrange | Agent 用 **`add_clips`**，插在中间用 `insert_clips`（都转成操作表里的 `place`）；界面上的批量按钮走 `arrangeStoryboardToTimeline` | `electron/shared/timeline/timelineTools.ts`、`electron/shared/timeline/timelineOperations.ts`、`src/workbench/generationCanvas/agent/sendStoryboardToTimeline.ts#arrangeStoryboardToTimeline` |
 | 插入 · 接到片尾 · 放到某镜前面 · insert | **`place`**（`beforeClipId` 不写就是接到最后一个画面后面） | `src/workbench/timeline/kernel/timelineOperationRules.ts` |
 | 换素材 · 换一版 · 替换镜头 · swap | **`replace`**（位置和长短不变。重新生成后自动换上也是它，只多一条：原来放到素材末尾的还放到末尾） | 同上 |
+| 历史版本 · 回到之前那一版 · version history | **`TimelineVersion`**（这条片子留过的一版，整份存盘内容）；界面上统一写「历史版本」。一镜出过的几版是另一回事（节点的 `history`） | `electron/shared/contracts/timelineVersions.ts`、`src/workbench/timeline/versions/goBackToCut.ts` |
 | 字幕 · 台词 · caption · subtitle | 时间轴侧叫 **`textClips`**；分镜侧叫 **`subtitle` / `dialogue`**（node.meta） | `src/workbench/timeline/timelineTypes.ts`、`src/workbench/adoption/adoptStoryboardBatch.ts#storyboardCaptionText` |
 | 取景 · 构图 · 裁切 · crop | **framing / ClipFraming**（contain/cover + scale + offset） | `src/workbench/timeline/clipFraming.ts` |
 

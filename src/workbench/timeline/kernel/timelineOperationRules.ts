@@ -79,12 +79,15 @@ export function gapAt(timeline: TimelineState, frame: number): Span | null {
   return uncovered({ startFrame: 0, endFrame: lastEndOf(shots) }, shots).find((gap) => gap.startFrame <= frame && frame < gap.endFrame) ?? null
 }
 
-/** 把这一段在这一帧的左边或右边裁掉。单独成镜的后面跟着合拢；声音和铺底图只裁自己。帧不在段内 = null。 */
-export function cutSideOperation(timeline: TimelineState, clipId: string, frame: number, side: 'left' | 'right') {
+/** Q/W 只裁段内。拖柄给相对按下时的位移，越界仍交给 trim 按素材、字幕和邻居限幅。 */
+export function cutSideOperation(timeline: TimelineState, clipId: string, at: number | { deltaFrame: number; keepGap?: boolean }, side: 'left' | 'right') {
   const clip = findClip(timeline, clipId)?.clip
-  if (!clip || frame <= clip.startFrame || frame >= clip.endFrame) return null
-  const deltaFrame = frame - (side === 'left' ? clip.startFrame : clip.endFrame)
-  return { kind: 'trim' as const, clipId, edge: side, deltaFrame, ripple: shotsOf(timeline).all.includes(clip) }
+  const drag = typeof at !== 'number'
+  if (!clip || (!drag && (at <= clip.startFrame || at >= clip.endFrame))) return null
+  const deltaFrame = drag ? at.deltaFrame : at - (side === 'left' ? clip.startFrame : clip.endFrame)
+  const shorter = side === 'left' ? deltaFrame > 0 : deltaFrame < 0
+  const ripple = shorter && !(drag && at.keepGap) && shotsOf(timeline).all.includes(clip)
+  return { kind: 'trim' as const, clipId, edge: side, deltaFrame, ripple }
 }
 
 function rippleLane<T extends { startFrame: number; endFrame: number }>(clips: T[], fromFrame: number, deltaFrame: number, path: string): T[] {

@@ -1,5 +1,6 @@
 import { stamp, type Evidence, type Observation } from './seenWrite'
 import type { CanvasReadResult } from "./canvasRead";
+import type { CanvasResultSubject } from "../agentContextSnapshot";
 import { parsePromptSegments } from "../storyboard/promptMentions";
 import { SHOT_TABLE_COMPACT_CHARACTERS, formatShotTableForAgent } from "./canvasReadShotTable";
 
@@ -118,7 +119,7 @@ export function selectedBodiesForAgent(result: CanvasReadResult, ids: ReadonlySe
 type CanvasCard = CanvasReadResult["nodes"][number];
 
 /** 一张卡的身份行；`words` 是提示词和正文那一格，总表放摘要，点名读时整句另起一段。 */
-function cardLine(node: CanvasCard, selected: boolean, words: string): string {
+function cardLine(node: CanvasCard, selected: boolean, words: string, sent?: CanvasResultSubject["canvasResult"]): string {
   const storyboardDesignId = (node as unknown as { meta?: { storyboardDesignId?: unknown } }).meta?.storyboardDesignId;
   const flags = [
     selected ? "选中" : null,
@@ -137,6 +138,7 @@ function cardLine(node: CanvasCard, selected: boolean, words: string): string {
     typeof storyboardDesignId === "string" && storyboardDesignId.trim() ? ` | storyboard:${storyboardDesignId.trim()}` : "",
     ` | ${compactHead(node.title, 80)}`,
     flags.length ? ` | ${flags.join(",")}` : "",
+    sent ? ` | canvasResult: ${JSON.stringify(sent)}` : "",
     words,
     node.boxedArea ? ` | 他在图上框了一块 boxedArea: ${JSON.stringify(node.boxedArea.box)}${node.boxedArea.change ? `，写了「${compactHead(node.boxedArea.change, 200)}」` : "，还没写要改成什么"}` : "",
     node.currentResultId ? ` | currentResultId: ${compactHead(node.currentResultId, 120)}` : "",
@@ -181,7 +183,7 @@ function promptHeads(nodes: readonly CanvasCard[]): (node: CanvasCard) => string
 }
 
 /** 点了名的那几张：身份行，加整句提示词、正文、分镜表。放不下的和画布上没有的都把编号说出来。 */
-function namedCards(result: CanvasReadResult, nodeIds: readonly string[]): CanvasAgentProjection {
+function namedCards(result: CanvasReadResult, nodeIds: readonly string[], versions?: ReadonlyMap<string, CanvasResultSubject["canvasResult"]>): CanvasAgentProjection {
   const byId = new Map(result.nodes.map((node) => [node.id, node]));
   const selectedIds = new Set(result.selectedNodeIds ?? []);
   const wanted = [...new Set(nodeIds)];
@@ -195,7 +197,7 @@ function namedCards(result: CanvasReadResult, nodeIds: readonly string[]): Canva
     const node = byId.get(id);
     if (!node) continue;
     const card = [
-      cardLine(node, selectedIds.has(id), ""),
+      cardLine(node, selectedIds.has(id), "", versions?.get(id)),
       node.prompt ? `完整提示词:\n${node.prompt}` : "",
       node.text ? `文本正文${node.textTruncated ? "(已截断)" : ""}:\n${node.text}` : "",
       node.shotTable ? formatShotTableForAgent({ id, title: node.title, table: node.shotTable }, SHOT_TABLE_COMPACT_CHARACTERS) : "",
@@ -228,9 +230,10 @@ export function formatCanvasForAgent(result: CanvasReadResult): string {
  * 紧凑文本的唯一 owner。选区那一块的不变量：节点行上的「选中」标记与总数对得上；
  * 选中的节点优先进入节点预算，放不下就明说列出了多少。给了 `nodeIds` 就只回那几张，账也只算那几张。截断不是静默的——`…` 说的是节点 / 边 / 分镜表被截了；写在提示词最前面，是说开头和上面某张相同。
  */
-export function projectCanvasForAgent(result: CanvasReadResult, nodeIds: readonly string[] = []): CanvasAgentProjection {
+export function projectCanvasForAgent(result: CanvasReadResult, nodeIds: readonly string[] = [], subjects?: readonly CanvasResultSubject[]): CanvasAgentProjection {
   if (result.nodes.length === 0) return { text: "画布当前为空。", selection: EMPTY_SELECTION };
-  if (nodeIds.length) return namedCards(result, nodeIds);
+  const versions = subjects?.length ? new Map(subjects.map(item => [item.targetId, item.canvasResult])) : undefined;
+  if (nodeIds.length) return namedCards(result, nodeIds, versions);
 
   const selectedAll = result.selectedNodeIds ?? [];
   const selectedIds = new Set(selectedAll);
@@ -243,7 +246,7 @@ export function projectCanvasForAgent(result: CanvasReadResult, nodeIds: readonl
   const promptHeadOf = promptHeads(orderedNodes);
   const nodes = boundedJoin(orderedNodes, NODE_SUMMARY_BUDGET, "\n", (node) => {
     const promptHead = promptHeadOf(node);
-    return cardLine(node, selectedIds.has(node.id), `${promptHead ? ` | prompt: ${promptHead}` : ""}${node.text ? ` | text: ${compactHead(node.text, 60)}${node.textTruncated ? "(正文已截断)" : ""}` : ""}`);
+    return cardLine(node, selectedIds.has(node.id), `${promptHead ? ` | prompt: ${promptHead}` : ""}${node.text ? ` | text: ${compactHead(node.text, 60)}${node.textTruncated ? "(正文已截断)" : ""}` : ""}`, versions?.get(node.id));
   });
   const shown = orderedNodes.slice(0, nodes.listed).filter(node => node.text)
   const fullBodies = new Set(shown.filter(node => node.text === compactHead(node.text!, 60)).map(node => node.id))

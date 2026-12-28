@@ -1,5 +1,6 @@
 import React, { type JSX } from 'react'
 import { useWorkbenchStore } from '../workbenchStore'
+import { isLookingBack, shownTimeline } from './timelineCommit'
 import { cn } from '../../utils/cn'
 import TimelineClip from './TimelineClip'
 import { TimelineClipOutline } from './TimelineNewRow'
@@ -49,7 +50,8 @@ function TimelineTrack({ track, role, layer, held = null, landing = null, waitin
   const splitMode = useWorkbenchStore((state) => state.timelineSplitMode)
   // 只订阅渲染真正用到的 scale，**不订阅整条 timeline**：播放推进每帧换 timeline 引用，
   // 订阅整条会让本轨道（连同所有 clip）每帧重渲；playhead 由独立 overlay 订阅 playheadFrame。
-  const scale = useWorkbenchStore((state) => state.timeline.scale)
+  const scale = useWorkbenchStore((state) => shownTimeline(state).scale)
+  const lookingBack = useWorkbenchStore(isLookingBack)
   const presentFeedback = React.useCallback((message: string) => {
     notify({ identity: `timeline-track:${track.id}`, reason: 'drop', level: 'inline', type: 'error', message, present: onFeedback })
   }, [onFeedback, track.id])
@@ -71,13 +73,13 @@ function TimelineTrack({ track, role, layer, held = null, landing = null, waitin
           className="workbench-timeline-track__clips group/clips relative h-full w-[var(--workbench-timeline-content-width)] flex-none cursor-crosshair"
           data-drop-valid={landing ? 'true' : undefined}
         >
-          {carrying || role === 'sound' || role === 'overlay' ? null : <TimelineShotGaps track={track} height={TIMELINE_ROW_HEIGHT[role]} onFailure={presentFeedback} />}
+          {carrying || lookingBack || role === 'sound' || role === 'overlay' ? null : <TimelineShotGaps track={track} height={TIMELINE_ROW_HEIGHT[role]} onFailure={presentFeedback} />}
           {held?.map(({ from, copy }) => copy ? <TimelineClip key={from.id} clip={from} role={role} /> : <TimelineClipOutline key={from.id} clip={from} scale={scale} home />)}
           {landing?.clips.map((clip) => <TimelineClipOutline key={clip.id} clip={clip} scale={scale} note={clip.id === landing.heldId ? landing.note : undefined} />)}
           {clipsInDomOrder.map((clip) => (
             <TimelineClip key={clip.id} clip={clip} role={role} lifted={held?.some((one) => one.clip === clip)} enterFrames={entering.get(clip.id)?.frames} enterFrom={entering.get(clip.id)?.from} />
           ))}
-          {role === 'sound' ? null : <TimelineSeams track={track} kind={role} transitions={transitionFeedback} still={!carrying && !splitMode} />}
+          {role === 'sound' ? null : <TimelineSeams track={track} kind={role} transitions={transitionFeedback} still={!carrying && !splitMode && !lookingBack} />}
         </div>
       </div>
     </div>

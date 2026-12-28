@@ -42,10 +42,10 @@ const RETRY_ANYWAY = L('action.retry.alt')
 const CHECK_MODEL = L('action.modelAccess.main')
 /** 每种失败该读回的：原因、主次动作名（动作表的值）、按钮上的字。结果不明不走主次表，读回「再发一次 / 查看任务」。 */
 const EXPECT = Object.freeze({
-  guard: { reason: L('error.requestHeaderInvalid.reason'), primary: 'open-model-access', secondary: 'retry', buttons: [CHECK_MODEL, RETRY] },
-  rejected: { reason: L('error.requestRejected.reason'), primary: 'switch-model', secondary: 'retry', buttons: [SWITCH, RETRY_ANYWAY] },
-  ratelimit: { reason: L('error.quota.reason'), primary: 'retry', secondary: 'switch-model', buttons: [RETRY, SWITCH] },
-  'insufficient-balance': { reason: L('error.balance.reason'), primary: 'open-model-access', secondary: 'retry', buttons: [CHECK_MODEL, RETRY_ANYWAY] },
+  guard: { reason: L('error.requestHeaderInvalid.reason'), primary: 'open-model-access', secondary: 'retry', buttons: [RETRY, CHECK_MODEL] },
+  rejected: { reason: L('error.requestRejected.reason'), primary: 'switch-model', secondary: 'retry', buttons: [RETRY_ANYWAY, SWITCH] },
+  ratelimit: { reason: L('error.quota.reason'), primary: 'retry', secondary: 'switch-model', buttons: [SWITCH, RETRY] },
+  'insufficient-balance': { reason: L('error.balance.reason'), primary: 'open-model-access', secondary: 'retry', buttons: [RETRY_ANYWAY, CHECK_MODEL] },
   'unknown-result': { reason: L('error.submissionUnknown.reason'), primary: null, secondary: null, buttons: [L('action.releaseRegenerate.main'), L('action.reconcile.main')] },
 })
 
@@ -227,7 +227,7 @@ for (const mode of modes) {
 
     if (mode === 'guard') {
       // 「检查模型」= 打开设置里的模型接入，不弹付费确认。
-      ui('click', `css:${SHOT_ROW} [data-storyboard-failure-primary] > button`)
+      ui('click', `css:${SHOT_ROW} [data-storyboard-failure-primary] [data-decision-group] > :last-child button`)
       await expect.poll(() => read(DIALOG_OPEN), { message: '镜头行「检查模型」打开模型接入', timeout: stationTimeout({ operations: 1 }) }).toBe(true)
       assert.equal(read('!!document.querySelector(\'[data-spend-confirm-action]\')'), false, '「检查模型」不弹付费确认')
       ui('shot', shotName(mode, 'shot-model-access'))
@@ -323,7 +323,7 @@ for (const mode of modes) {
       record.nodeCard = read(`(() => { const card = document.querySelector('[data-model-access-entry][role="alert"]'); const footer = card && card.querySelector('[data-board="retired.fail-footer-overflow"]'); const node = card && (card.closest('.react-flow__node') ?? card); const r = node && node.getBoundingClientRect(); return card ? { box: { left: r.left, right: r.right, top: r.top - 40, bottom: r.bottom }, aria: card.getAttribute('aria-label') || '', text: card.innerText, buttons: footer ? [...footer.querySelectorAll('button')].map((b) => (b.innerText || b.getAttribute('aria-label') || '').trim()).filter(Boolean) : [] } : null })()`)
       ui('shot', shotName(mode, 'node-card'))
       assert.ok(record.nodeCard && record.nodeCard.aria.includes(EXPECT.guard.reason), `节点卡标题读 T1：${JSON.stringify(record.nodeCard)}`)
-      assert.equal(record.nodeCard.buttons[0], CHECK_MODEL, '节点卡主钮是「检查模型」（次钮按卡宽收进「⋯」）')
+      assert.equal(record.nodeCard.buttons.at(-1), CHECK_MODEL, '节点卡主钮是「检查模型」（次钮按卡宽收进「⋯」）')
     }
   } finally {
     ui('down')

@@ -27,6 +27,7 @@ import React, { type JSX } from 'react'
 import { projectToolOutput } from './agentPanelV4ToolOutput'
 import { AgentPanelV4Markdown } from './AgentPanelV4Markdown'
 import { V4Row, V4Shimmer } from './AgentPanelV4Row'
+import { useReceiptUndo } from './useReceiptUndo'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../../../utils/cn'
 import { ActionIcon, IconCheck, IconChevronRight, IconX, ToolStatusIcon } from './AgentPanelV4Icons'
@@ -78,8 +79,7 @@ export function V4ToolReceipt({
   onView?: () => void
 }): JSX.Element {
   const expandable = Boolean(receipt.output)
-  const [asked, setAsked] = React.useState(false)
-  if (asked && !receipt.undoHint) setAsked(false)
+  const { hint: undoHint, undo } = useReceiptUndo(receipt, onUndo)
   if (receipt.rereadAfterHandEdit) {
     return (
       <V4Row className="min-h-6 px-0.5 text-caption text-nomi-ink-40" data-v4-block="tool" data-reread-after-hand-edit="true">
@@ -87,8 +87,8 @@ export function V4ToolReceipt({
       </V4Row>
     )
   }
-  const hint = asked && receipt.undoHint
-    ? <p className="m-0 px-0.5 text-micro text-nomi-ink-60" role="status" data-v4-receipt-undo-hint>{receipt.undoHint}</p>
+  const hint = undoHint
+    ? <p className="m-0 px-0.5 text-micro text-nomi-ink-60" role="status" data-v4-receipt-undo-hint>{undoHint}</p>
     : null
   // 答完的反问不红：协议上它是一次 `output-denied`（lane 只有准 / 不准），但用户没有拒绝
   // 任何东西——他回答了一个问题。红色在这条面板上只说一件事「这里出问题了」，
@@ -109,7 +109,7 @@ export function V4ToolReceipt({
         {receipt.undone ? null : receipt.answered ? <IconCheck size={12} aria-hidden="true" /> : <ToolStatusIcon status={receipt.status} />}
         {receipt.trailing ?? statusLabel}
         {receipt.jumpable && viewLabel ? <ReceiptAction label={viewLabel} onPress={() => onView?.()} view /> : null}
-        {receipt.undoable && undoLabel ? <ReceiptAction label={undoLabel} onPress={() => { setAsked(Boolean(receipt.undoHint)); onUndo?.() }} /> : null}
+        {receipt.undoable && undoLabel ? <ReceiptAction label={undoLabel} onPress={undo} /> : null}
         {/* › 只在有展开体时出现：没有内容可看的行不该给用户一个空按钮。 */}
         {expandable ? (
           <IconChevronRight
@@ -120,20 +120,16 @@ export function V4ToolReceipt({
       </span>
     </>
   )
-  if (!expandable) {
-    return (
-      <V4Row
-        className="min-h-6 px-0.5 text-caption text-nomi-ink-40"
-        data-v4-block="tool"
-        data-status={receipt.status}
-        {...(receipt.answered ? { 'data-answered': 'true' } : {})}
-      >
-        {row}
-      </V4Row>
-    )
-  }
-  return (
-    <>
+  const content = !expandable ? (
+    <V4Row
+      className="min-h-6 px-0.5 text-caption text-nomi-ink-40"
+      data-v4-block="tool"
+      data-status={receipt.status}
+      {...(receipt.answered ? { 'data-answered': 'true' } : {})}
+    >
+      {row}
+    </V4Row>
+  ) : (
     <details
       open={receipt.expanded}
       className="group/receipt"
@@ -149,12 +145,11 @@ export function V4ToolReceipt({
         {row}
       </V4Row>
       <div className="ml-1.5 mt-1 border-l border-nomi-line py-0.5 pl-2.5 text-caption text-nomi-ink-60">
-        {receipt.output ? <ReceiptBlock labelKey="agentPanelV4.output" value={receipt.output} markdown /> : null}
+        {receipt.output ? <ReceiptBlock value={receipt.output} markdown /> : null}
       </div>
     </details>
-    {hint}
-    </>
   )
+  return <>{content}{hint}</>
 }
 
 /** 宿主确定性给出的那句提示（ToolReceipt.notice），画在流水行外面、不随过程行收起。 */
@@ -166,12 +161,12 @@ export function V4ReceiptNotice({ text }: { text: string }): JSX.Element {
   )
 }
 
-function ReceiptBlock({ labelKey, value, markdown = false }: { labelKey: string; value: string; markdown?: boolean }): JSX.Element {
+function ReceiptBlock({ value, markdown = false }: { value: string; markdown?: boolean }): JSX.Element {
   const { t } = useTranslation()
   const content = markdown ? projectToolOutput(value) : { technical: value }
   return (
     <div className="mb-1.5 last:mb-0">
-      <div className="mb-0.5 text-micro text-nomi-ink-40">{t(labelKey)}</div>
+      <div className="mb-0.5 text-micro text-nomi-ink-40">{t('agentPanelV4.output')}</div>
       {content.markdown !== undefined ? <AgentPanelV4Markdown text={content.markdown} /> : null}
       {content.technical !== undefined ? <pre className="m-0 whitespace-pre-wrap rounded-nomi-sm bg-nomi-ink-05 px-2 py-1.5 font-nomi-mono text-micro text-nomi-ink-80">
         {content.technical}

@@ -19,16 +19,13 @@ describe('custom call test run registry', () => {
 
     const started = registry.start(BASE_INPUT)
     expect(started.state).toBe('running')
-    expect(registry.latest({ vendorKey: 'vendor-a', modelKey: 'model-a', modeId: 'references' })?.id).toBe('run-1')
-    expect(registry.matchesScript(started, BASE_INPUT.script)).toBe(true)
-    expect(registry.matchesScript(started, 'return null')).toBe(false)
 
     await Promise.resolve()
     finish?.({ ok: true, assets: ['https://assets.test/result.png'], transcript: [], durationMs: 42 })
     const completed = await registry.wait('run-1')
     expect(completed?.state).toBe('succeeded')
     expect(completed?.result?.assets).toEqual(['https://assets.test/result.png'])
-    expect(registry.get('run-1')).toEqual(completed)
+    expect(await registry.wait('run-1')).toEqual(completed)
   })
 
   it('cancels the actual AbortSignal and reaches a terminal cancelled state', async () => {
@@ -65,19 +62,5 @@ describe('custom call test run registry', () => {
     expect(failed?.state).toBe('failed')
     expect(failed?.result?.errorMessage).toBe('401 invalid key')
     expect(failed?.result?.transcript).toHaveLength(1)
-  })
-
-  it('does not let an older run replace the latest run for the same mode', async () => {
-    const pending = new Map<string, (value: { ok: true; assets: string[]; transcript: []; durationMs: number }) => void>()
-    const registry = createCustomCallTestRunRegistry({
-      execute: (input) => new Promise((resolve) => pending.set(input.runId, resolve)),
-    })
-    registry.start(BASE_INPUT)
-    registry.start({ ...BASE_INPUT, runId: 'run-2', script: 'return { url: "new" }' })
-
-    await Promise.resolve()
-    pending.get('run-1')?.({ ok: true, assets: ['old'], transcript: [], durationMs: 1 })
-    await registry.wait('run-1')
-    expect(registry.latest({ vendorKey: 'vendor-a', modelKey: 'model-a', modeId: 'references' })?.id).toBe('run-2')
   })
 })

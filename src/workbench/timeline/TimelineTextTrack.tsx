@@ -2,6 +2,7 @@ import React, { type JSX } from 'react'
 import { useTimelineEditSession } from './timelineGesture'
 import { useTranslation } from 'react-i18next'
 import { useWorkbenchStore } from '../workbenchStore'
+import { shownTimeline } from './timelineCommit'
 import { requestPreviewTextEdit } from '../preview/previewExportRequest'
 import { cn } from '../../utils/cn'
 import { captionRows } from './kernel/timelineCaptions'
@@ -62,11 +63,11 @@ function keepRowsBelow(track: HTMLElement | null, grown: number): void {
 /** 文字轨：一句都没有时不占行，只在预览标签出现；点选把 playhead 移到起点供编辑，拖动改时间。同一刻有两条就多画一层，两条都看得见。 */
 export default function TimelineTextTrack(): JSX.Element | null {
   const { t } = useTranslation()
-  const shown = useWorkbenchStore((state) => timelineOnScreen(state.timeline, state.timelineLanding))
+  const shown = useWorkbenchStore((state) => timelineOnScreen(shownTimeline(state), state.timelineLanding))
   const { textClips } = shown, rows = captionRows(shown)
   const height = captionRowsHeight(Math.max(rows.count, useWorkbenchStore((state) => state.timelineCaptionRowsHeld)))
-  const scale = useWorkbenchStore((state) => state.timeline.scale)
-  const fps = useWorkbenchStore((state) => state.timeline.fps)
+  const scale = useWorkbenchStore((state) => shownTimeline(state).scale)
+  const fps = useWorkbenchStore((state) => shownTimeline(state).fps)
   const selectedClipIds = useWorkbenchStore((state) => state.selectedTimelineClipIds)
   const retimeTimelineTextClip = useWorkbenchStore((state) => state.retimeTimelineTextClip)
   const setTimelinePlayhead = useWorkbenchStore((state) => state.setTimelinePlayhead)

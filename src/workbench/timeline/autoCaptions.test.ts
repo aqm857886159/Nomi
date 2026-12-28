@@ -4,6 +4,7 @@ import { createTimelineHistory } from '../history/historyMiddleware'
 import { useWorkbenchStore } from '../workbenchStore'
 import { lostClips, startAutoCaptions, stopAutoCaptions, useAutoCaptions } from './autoCaptions'
 import { loadTimeline } from './kernel/timelineSavedForm'
+import { useTimelineVersionStore } from './versions/timelineVersionStore'
 
 type Ask = { requestId: string; clipUrl: string; allowDownload?: boolean; answer: (result: ListenResult | null) => void }
 const world = vi.hoisted(() => ({ cancelled: [] as string[], progress: new Set<(event: unknown) => void>(), project: new AbortController(), gone: [] as string[] }))
@@ -133,6 +134,60 @@ describe('自动字幕', () => {
     expect(world.cancelled).toEqual(inHand)
     await answer({ b: said('乙说的'), c: null })
     expect([now().kind, captions()]).toEqual(['idle', []])
+  })
+  it('回看旧版时点自动字幕，听写中退出也不应写进当前版；退出后正常加一条并可撤销', async () => {
+    load('live')
+    useTimelineVersionStore.setState({ rows: [], files: [], refused: null })
+    const { openTimelineVersions, viewTimelineVersion, leaveTimelineVersion, closeTimelineVersions, persistRevision } = useWorkbenchStore.getState()
+    openTimelineVersions()
+    try {
+      viewTimelineVersion('earlier', film(['earlier']))
+      await start()
+      await start(true)
+      const targets = asks.map(({ clipUrl }) => clipUrl)
+      expect(useTimelineVersionStore.getState().refused).toBe('edit')
+      leaveTimelineVersion()
+      // 入口若误派听写，让已发出的结果完整返回，确认正片没被改。
+      await answer(Object.fromEntries(targets.map((url) => [url, said('迟到的字幕')])))
+      const after = useWorkbenchStore.getState()
+      expect({
+        targets,
+        captions: captions(),
+        revision: after.persistRevision - persistRevision,
+        undo: after.timelineHistory.entries.pastStates.length,
+      }).toEqual({ targets: [], captions: [], revision: 0, undo: 0 })
+    } finally {
+      closeTimelineVersions()
+      useTimelineVersionStore.setState({ rows: null, files: null, refused: null })
+    }
+    // 普通模式正常添加一条并可撤销
+    await start()
+    await answer({ live: said('正常字幕') })
+    expect(captions()).toEqual(['正常字幕'])
+    useWorkbenchStore.getState().undoTimeline()
+    expect(captions()).toEqual([])
+  })
+  it('听写中途切进回看旧版：结果回来时不改正片，也不误报「说话的地方都有字幕了」', async () => {
+    load('live')
+    useTimelineVersionStore.setState({ rows: [], files: [], refused: null })
+    const { openTimelineVersions, viewTimelineVersion, closeTimelineVersions, persistRevision } = useWorkbenchStore.getState()
+    await start()
+    expect(asks.map(({ clipUrl }) => clipUrl)).toEqual(['live'])
+    openTimelineVersions()
+    try {
+      viewTimelineVersion('earlier', film(['earlier']))
+      await answer({ live: said('回看期间听完的') })
+      const after = useWorkbenchStore.getState()
+      expect({
+        kind: now().kind,
+        captions: captions(),
+        revision: after.persistRevision - persistRevision,
+        refused: useTimelineVersionStore.getState().refused,
+      }).toEqual({ kind: 'idle', captions: [], revision: 0, refused: 'edit' })
+    } finally {
+      closeTimelineVersions()
+      useTimelineVersionStore.setState({ rows: null, files: null, refused: null })
+    }
   })
   it('换了项目：停掉，不往别的项目里加', async () => {
     load('a')

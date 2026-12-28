@@ -159,12 +159,12 @@ describe('预览里播放头处没有画面时说什么', () => {
     expect(text()).not.toContain(i18n.t('timelinePreview.gapHint'))
   })
 
-  it.each([false, true])('真空隙写空隙；只剩配乐、一段都没有写平常的空状态（小窗 %s）', async (compact) => {
+  it.each([false, true])('真空隙写空隙；只剩配乐、一段都没有保持干净空态不重复说教（小窗 %s）', async (compact) => {
     await said([clip('a', 60)], [node('a')], null, compact)
     expect(text()).toContain(i18n.t('timelinePreview.gapHint'))
     await said([], [], null, compact)
     const emptyText = text()
-    expect(emptyText).toContain(i18n.t('timelinePreview.emptyHint'))
+    expect(emptyText).toBe('')
 
     const music = { ...clip('m', 0), type: 'audio' as const }
     useWorkbenchStore.setState({ timeline: timeline([], { tracks: [{ id: 'audio', type: 'audio', label: '', clips: [music] }] as TimelineState['tracks'] }) })

@@ -26,12 +26,17 @@ export function areaEditOf(args: unknown): AreaEdit | undefined {
   return parsed.success ? parsed.data : undefined
 }
 
-/** `generate` 只有两种用法：生成一份草稿，或改一张图上的一块。两个都给、都不给都不知道该花哪一笔。 */
+/** `generate` 只有两种用法：生成一份草稿（或画布上的镜头卡），或改一张图上的一块。两个都给、都不给都不知道该花哪一笔。 */
 export function requireOneGenerateTarget(args: unknown): void {
-  const { operationId, area } = (args ?? {}) as { operationId?: unknown; area?: unknown }
-  if (Boolean(operationId) !== Boolean(area)) return
+  const { operationId, shotIds, area } = (args ?? {}) as { operationId?: unknown; shotIds?: unknown; area?: unknown }
+  const hasShots = Boolean(operationId) || (Array.isArray(shotIds) && shotIds.length > 0)
+  if (Boolean(area) !== hasShots) return
   throw new LaneDomainFailure(toolArgumentsRejected('generate', [
-    { path: operationId ? 'area' : 'operationId', kind: operationId ? 'invalid' : 'missing', expected: 'exactly one of operationId (generate drafted shots) or area (edit one area of a picture)' },
+    {
+      path: hasShots ? 'area' : 'operationId',
+      kind: hasShots ? 'invalid' : 'missing',
+      expected: 'either operationId / shotIds (generate drafted shots or canvas cards) or area (edit one area of a picture), never both',
+    },
   ]))
 }
 

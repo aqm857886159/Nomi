@@ -16,7 +16,7 @@ import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { readCanvasView, registerCanvasViewMeasure } from '../store/canvasVisibleArea'
 import type { GenerationFlowEdge, GenerationFlowNode } from './generationCanvasReactFlowAdapter'
 import { resolveCanvasFocusViewport, resolvePendingCanvasFocus, type PendingCanvasFocus } from './focusViewportRecovery'
-import { editingView } from './selectionComposerViewport'
+import { editingView, selectedEditor } from './selectionComposerViewport'
 import { EXTERNAL_FLASH_MS } from '../store/nodeExternalHighlightStore'
 
 type HostEffectsArgs = {
@@ -114,7 +114,7 @@ export function useGenerationCanvasReactFlowHostEffects({
     const host = hostRef.current
     if (host) {
       // 对焦框住的是「节点 + 选中后出现的生成框」，可见区要扣掉浮层（浮动 Agent 窗、迷你画面窗、缩放条、工具条）。
-      const view = editingView(host)
+      const view = editingView(host, selectedEditor(host, decision.node, flow.getViewport().zoom))
       const position = safeNodePosition(decision.node)
       const next = resolveCanvasFocusViewport({
         node: { x: position.x, y: position.y, width: size.width, height: size.height },

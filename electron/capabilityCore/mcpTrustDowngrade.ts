@@ -1,12 +1,11 @@
-// 能力核 · MCP 「以后 ¥X 内别再逐镜问」的客户端确认（nomi_run_control action=set_trust → budget_only）。
+// 能力核 · 降到 budget_only（创意方向和样片不再停下来问）的客户端确认（nomi_run_control action=set_trust）。
 //
 // 2026-09-10 21:00 用户拍板：外部 MCP 客户端不该被逼回 Nomi 界面点确认——否则他为什么在外面用 MCP。
 // 所以这次降档也弹在**调用方客户端**里：摊开逐镜价目与合计，答「是」当场拿主进程铸的收据，
 // 收据随 `production.control` 回到 Run 命令边界验+一次性消费（productionRunApprovalReceipt.ts）。
 //
-// Nomi 只坚持一条：**每笔付费放行都要对应一次真人答过的确认**。降到 budget_only 之后逐镜确认门
-// 不再生成，剩余镜头直接提交给供应商——那就是一次付费放行，所以它要收据。其余档位（key_confirm /
-// confirm_all）是收紧，不走这条路，原样 invoke。
+// 少问一道也得真人自己答应，所以它要收据。降档不放行任何一笔钱：付费门照样每次停下来问，
+// 确认里也只这么说。其余档位（key_confirm / confirm_all）是收紧，不走这条路，原样 invoke。
 //
 // 确认面复用 `requestGenerationConfirmation`（mcpGateConfirmation.ts）：同一条 challenge → 恰好一个
 // 确认面、同 challengeId 并发去重、客户端问不了时落 Nomi 卡兜底。不新建第二个确认流（P1）。
@@ -25,7 +24,7 @@ export type TrustDowngradeDependencies = {
 
 const COPY = {
   unpriced: (locale: ResultLocale) => desktopT('trust.unpriced', {}, locale),
-  denied: (locale: ResultLocale) => desktopT('trust.denied', {}, locale),
+  unchanged: (locale: ResultLocale) => desktopT('trust.unchanged', {}, locale),
   noSurface: (locale: ResultLocale) => desktopT('trust.noSurface', {}, locale),
 }
 
@@ -61,9 +60,14 @@ export async function handleTrustDowngrade(
     deps.reply(input.id, { content: [{ type: 'text', text: denied.text }], isError: true, structuredContent: denied.structuredContent })
     return true
   }
-  if (!confirmation.confirmed) {
-    errorReply(deps, input.id, confirmation.surface === 'none' ? COPY.noSurface(deps.locale()) : COPY.denied(deps.locale()),
-      confirmation.surface === 'none' ? 'in_nomi' : 'stop')
+  if (!confirmation.confirmed || (!confirmation.receiptToken && !confirmation.receiptId) || input.requestSignal?.aborted) {
+    const reason = input.requestSignal?.aborted ? 'withdrawn' : confirmation.reason ?? 'unshown'
+    const unavailable = reason === 'unshown'
+    const text = unavailable ? COPY.noSurface(deps.locale()) : COPY.unchanged(deps.locale())
+    deps.reply(input.id, {
+      content: [{ type: 'text', text }], isError: true,
+      structuredContent: { nomiOutcome: { applied: false, reason, nextAction: unavailable ? 'in_nomi' : 'stop' } },
+    })
     return true
   }
   const result = await deps.invokeForRequest(input.routedMethod, {

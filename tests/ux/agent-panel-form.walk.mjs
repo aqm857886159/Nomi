@@ -107,11 +107,14 @@ try {
   await page.keyboard.press('End')
   await expect.poll(width).toBe(600)
   await shot('width-600')
-  for (const surface of ['generation', 'preview', 'creation']) {
-    await switchWorkspace(page, surface)
-    await expect.poll(width).toBe(600)
-    if (surface === 'preview') await shot('width-600-preview')
-  }
+  await switchWorkspace(page, 'generation')
+  await expect.poll(width).toBe(600)
+  // 剪辑页右边是属性和助手共用的那张卡，宽自己记：别的页拖多宽都不动它。
+  await switchWorkspace(page, 'preview')
+  await expect.poll(width).toBe(Math.round(receipt.frames.preview.width))
+  await shot('width-preview-keeps-its-own')
+  await switchWorkspace(page, 'creation')
+  await expect.poll(width).toBe(600)
   receipt.crossSurface600 = true
   await handle.focus()
   await page.keyboard.press('Home')

@@ -306,6 +306,8 @@ describe('跟着镜头走：其余', () => {
     const store = useWorkbenchStore.getState()
     const token = store.captureTimelineUndo()
     store.resizeTimelineClip('b', 'right', -95)
+    expect(table(live()).text).toBe('ta 10-60 | tb 100-105 | tc 115-165')
+    store.resizeTimelineClip('b', 'right', -95, { keepGap: true })
     expect(table(live()).text).toBe('ta 10-60 | tb 100-105 | tc 210-260')
     store.resizeTimelineClip('b', 'right', 0)
     expect(table(live())).toEqual(table(base))

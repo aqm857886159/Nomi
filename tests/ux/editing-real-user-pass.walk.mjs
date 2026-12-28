@@ -27,9 +27,9 @@ import { launchNomiApp, repoRoot } from './_launchApp.mjs'
 import { clickOrFail, expect, expectVisible, expectHittable, expectOverlayReachable, proveProbe, expectAbsent, screenshotSettled, DEFAULT_TIMEOUT_MS } from './_assert.mjs'
 import { COMPOSER, PREVIEW_PANEL } from './agent-runtime-walk-support.mjs'
 import { startPreviewExport } from './_previewExport.mjs'
-import { closeRailDrawer, railDrawerPanel } from './_shell.mjs'
+import { closeRailDrawer, openRailDrawer, railDrawerPanel } from './_shell.mjs'
 import { assertOutsideRepo, defaultEvidenceDir } from './uiDriverOptions.mjs'
-import { uiText } from './full-walk/invariants.mjs'
+import { uiText, uiTextWith } from './full-walk/invariants.mjs'
 
 const require = createRequire(import.meta.url)
 const ffmpegPath = require('ffmpeg-static')
@@ -496,13 +496,21 @@ try {
   await closeRailDrawer(win, 'assets')
 
   // ══ 第 11 步：配乐进音频轨 → 轨道头静音 → 整体音量滑杆解禁并写盘 ══════════════════
-  await clickOrFail(timelinePanel.locator('[data-timeline-add]'), '点时间轴左上角的「＋」')
-  await clickOrFail(win.locator('[data-menu-item="add-sound"]'), '＋ → 声音')
-  await expectVisible(assets, '「＋ → 声音」没有打开最左边的「素材」')
-  await clickOrFail(assets.getByRole('button', { name: MUSIC_FILE }).first(), `点一下配乐 ${MUSIC_FILE}`)
-  check('「＋ → 声音」打开最左边的「素材」，点一下就接到配乐行', true)
+  await openRailDrawer(win, 'assets', '剪辑页直接打开素材，试听配乐')
+  const musicName = uiTextWith('zh-CN', 'assetLibrary.previewAria', { name: MUSIC_FILE })
+  const musicCell = assets.getByRole('button', { name: musicName, exact: true })
+  await clickOrFail(musicCell, '先试听，不改片子')
+  const audition = win.getByRole('dialog', { name: musicName, exact: true })
+  const auditionProof = await proveProbe(audition, '试听窗显示正在试听的这首配乐')
+  await expectVisible(audition.locator('audio[controls]'), '试听窗缺少音频控件')
+  await expect(audition.locator('audio[controls]')).toHaveAttribute('aria-label', MUSIC_FILE)
+  await clickOrFail(audition.getByRole('button', { name: uiText('zh-CN', 'assetLibrary.previewClose'), exact: true }), '收起试听')
+  await expectAbsent(audition, { provenBy: auditionProof, message: '试听窗没有收起' })
+  expect((await persisted()).tracks.find((track) => track.id === 'audioTrack')?.clips ?? [], '试听后不应写入音频轨').toHaveLength(0)
+  await clickOrFail(assets.getByRole('button', { name: uiTextWith('zh-CN', 'timelineEditor.addNamed', { name: MUSIC_FILE }), exact: true }), '明确加入这首配乐')
   await expect.poll(async () => ((await persisted()).tracks.find((track) => track.id === 'audioTrack')?.clips ?? []).length,
     { message: '配乐没有落到音频轨', timeout: DEFAULT_TIMEOUT_MS }).toBe(1)
+  check('点配乐试听不落盘，明确加入后音频轨只多一段', true)
   // 第一段配乐必须铺在片头：落在播放头上会让 15 秒的片子导出成 22 秒，多出来的那一截是黑场。
   check('第一段配乐铺在片头（不是随手停在哪就从哪开始）',
     ((await persisted()).tracks.find((track) => track.id === 'audioTrack')?.clips ?? [])[0]?.startFrame === 0,

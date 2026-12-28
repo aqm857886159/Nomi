@@ -638,7 +638,7 @@ body.mp-lock { overflow: hidden; }
     <div class="card-body">
       <h3>服化道设计</h3>
       
-      <p class="card-text">服化道——设计「人物设定图」与「场景环境图」的生图提示词，含顶部「风格前缀块」（摄影机/胶片/调色/画幅等烧进画面的统一风格）+ 生图 avoid（多指/文字水印/穿帮等）+ identity DNA（角色跨图一致的关键特征锁定）。Nomi 为角色/场景等视觉 anchor（`carrier: visual`）生成参考图、写它的生图 prompt 时参考。</p>
+      <p class="card-text">服化道——设计「人物设定图」与「场景环境图」的生图提示词，含顶部「风格前缀块」（摄影机/胶片/调色/画幅等烧进画面的统一风格）+ 生图 avoid（多指/文字水印/穿帮等）+ identity DNA（角色跨图一致的关键特征锁定）。Nomi 为角色/场景/道具参考卡写生图 prompt 时参考。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -677,7 +677,7 @@ body.mp-lock { overflow: hidden; }
     <div class="card-body">
       <h3>跨镜一致性</h3>
       
-      <p class="card-text">治 AI 视频多镜头「同角色换脸 / 同道具换形 / 同场景换景」三大顽疾的方法论——五维一致性检查、参考图锚定、场内状态表、段间承接。Nomi 拆镜头与跨镜生成时参考：把每个跨镜元素落成画布 anchor 节点（角色/场景/道具/风格），镜头用 anchorIds 引用、系统连参考边，段间用首尾帧承接。</p>
+      <p class="card-text">治 AI 视频多镜头「同角色换脸 / 同道具换形 / 同场景换景」三大顽疾的方法论——六维一致性检查、参考图锚定、场内状态表、段间承接。Nomi 拆镜头与跨镜生成时参考：把每个跨镜的角色/场景/道具落成参考卡，镜头用 anchorIds 引用、系统连参考边；风格没有卡，同一句原话写进每一镜；段间用首尾帧承接。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -703,7 +703,7 @@ body.mp-lock { overflow: hidden; }
     <div class="card-body">
       <h3>参考图审查</h3>
       
-      <p class="card-text">参考图（角色/场景设定图）的 Go/No-Go 审图清单——逐项检查 + 判定规则 + 反馈模板，帮用户快速识别设定图是否合格、不合格时怎么反馈调整重抽；Nomi 生成参考图后审核时用。</p>
+      <p class="card-text">参考图（角色/场景/产品设定图）的 Go/No-Go 审图清单——区分意外文字乱码与客户指定产品标识，含逐项检查 + 判定规则 + 反馈模板，帮用户快速识别设定图是否合格、不合格时怎么反馈调整重抽；Nomi 生成参考图后审核时用。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -742,7 +742,7 @@ body.mp-lock { overflow: hidden; }
     <div class="card-body">
       <h3>声音设计</h3>
       
-      <p class="card-text">声音设计知识——环境音/音效/配乐情绪/沉默设计/听觉记号（leitmotif）/声画对位，仅供叙事规划与后期剪辑参考；⚠️视频生成提示词不含音频，这些内容不写进 shot 的 prompt，是给 Nomi 时间轴后期配音/配乐用的。</p>
+      <p class="card-text">声音设计知识——环境音/音效/配乐情绪/沉默设计/听觉记号（leitmotif）/声画对位，服务叙事规划、原生音画视频模型提示词与 Nomi 时间轴后期混音：无原生音轨模型不写音频词，支持原生音频的模型可按需写台词与环境音，BGM 与多镜统一对白交后期。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>
@@ -1168,7 +1168,7 @@ body.mp-lock { overflow: hidden; }
     <div class="card-body">
       <h3>定妆定景</h3>
       
-      <p class="card-text">定妆/定景规划师。从一段剧本里识别主要角色与关键场景，为每个建一张卡节点，并注入「身份板/场景板」提示词（剧本驱动、逐字标注、身份锁定），写入生成画布。</p>
+      <p class="card-text">定妆/定景规划师。从一段剧本里识别主要角色与关键场景，为每个建一张参考卡，并写入净底无文字的定妆/定景提示词（剧本驱动、一锚一图、身份锁定），写入生成画布。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>

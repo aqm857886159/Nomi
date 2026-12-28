@@ -123,7 +123,7 @@ describe('timeline and layout session history', () => {
 
   it('undoes only the targeted preview command: both cards come back, the timeline keeps its own steps', () => {
     state().addTimelineTextClip('caption', 0)
-    state().setEditingPanelPreset('result')
+    state().writeEditingPanelLayoutFromAgent({ visibility: { source: false, rightCard: false } })
     expect(editingLayoutNow(state()).visibility).toEqual({ source: false, rightCard: false })
     state().undoEditingPanelLayout()
     expect(editingLayoutNow(state()).visibility).toEqual({ source: true, rightCard: true })

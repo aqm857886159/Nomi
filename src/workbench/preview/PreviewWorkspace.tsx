@@ -1,4 +1,4 @@
-import { selectViewedAspect } from '../timeline/composition'
+import { isLookingBack, selectShownAspect, shownTimeline } from '../timeline/timelineCommit'
 import { registerPreviewLayoutHistoryShortcut } from '../history/historyMiddleware'
 import { AssistantPane } from '../AssistantPane'
 import { workspacePanelFrame } from '../WorkspacePanelFrame'
@@ -14,9 +14,15 @@ import { WorkbenchButton, WorkbenchIconButton } from '../../design'
 import TimelinePanel from '../timeline/TimelinePanel'
 import { computeTimelineDuration } from '../timeline/timelineMath'
 import { timelineHeightForRows } from '../timeline/timelinePanelBounds'
+import TimelineVersionList from '../timeline/versions/timelineVersionList'
+import { useVersionsStayWithCard } from '../timeline/versions/timelineVersionCard'
 import TimelinePreview from './TimelinePreview'
 import PreviewSourcePanel from './PreviewSourcePanel'
 import PreviewInspector from './inspector/PreviewInspector'
+import { EditingExamples } from './EditingExamples'
+import { showEditingExamples } from './editingExamplesModel'
+import { selectCanvasShotSourcesFromStore } from './canvasShotSources'
+import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import {
   EDITING_CARD_GAP,
   EDITING_PANEL_BOUNDS,
@@ -115,11 +121,11 @@ function useApplyGroupLayout(group: React.RefObject<GroupImperativeHandle | null
   }, [group, signature])
 }
 
-export function PreviewStagePlayer({ timeline, aspectRatio, cornerTaken = false }: { timeline: ReturnType<typeof useWorkbenchStore.getState>['timeline']; aspectRatio: ReturnType<typeof selectViewedAspect>; cornerTaken?: boolean }): JSX.Element {
+export function PreviewStagePlayer({ timeline, aspectRatio, cornerTaken = false }: { timeline: ReturnType<typeof useWorkbenchStore.getState>['timeline']; aspectRatio: ReturnType<typeof selectShownAspect>; cornerTaken?: boolean }): JSX.Element {
   const playing = useWorkbenchStore((state) => state.timelinePlaying)
   const setTimelinePlaying = useWorkbenchStore((state) => state.setTimelinePlaying)
   const setTimelinePlayhead = useWorkbenchStore((state) => state.setTimelinePlayhead)
-  useWorkbenchStore(buildPreviewStageRenderKey)
+  useWorkbenchStore((state) => buildPreviewStageRenderKey({ timeline: shownTimeline(state), playheadFrame: state.timelinePlayheadFrame, seekEpoch: state.timelinePlayheadSeekEpoch, playing: state.timelinePlaying }))
   const { timelinePlayheadFrame: stagePlayheadFrame, timelinePlayheadSeekEpoch: seekEpoch } = useWorkbenchStore.getState()
   // 正裁着一头：看裁到的那一帧，松手回到播放头那一帧。
   const trimFrame = useWorkbenchStore((state) => state.timelinePlaying ? null : state.timelineTrimFrame)
@@ -166,11 +172,15 @@ export function PreviewStagePlayer({ timeline, aspectRatio, cornerTaken = false 
 
 export default function PreviewWorkspace({ active = true, agentDockRef, agentCornerRef }: PreviewWorkspaceProps): JSX.Element {
   const { t } = useTranslation()
-  const timeline = useWorkbenchStore((state) => state.timeline)
+  const timeline = useWorkbenchStore(shownTimeline)
+  const lookingBack = useWorkbenchStore(isLookingBack)
+  const canvasShotCount = useGenerationCanvasStore((state) => selectCanvasShotSourcesFromStore(state).length)
+  const hasTimelineContent = timeline.tracks.some((track) => track.clips.length > 0) || timeline.textClips.length > 0
+  const showExamples = active && showEditingExamples({ hasTimelineContent, canvasShotCount, lookingBack })
   // 关掉只管这一次打开：重新打开项目读出来的是另一份，会再说一次。
   const unread = useWorkbenchStore((state) => state.unreadTimelineContent)
   const [dismissedUnread, setDismissedUnread] = React.useState<typeof unread>(null)
-  const previewAspectRatio = useWorkbenchStore(selectViewedAspect)
+  const previewAspectRatio = useWorkbenchStore(selectShownAspect)
   const layout = useWorkbenchStore((state) => state.editingPanelLayout)
   const sourceOpenedNow = useWorkbenchStore((state) => state.editingSourceOpenedNow)
   const syncSize = useWorkbenchStore((state) => state.syncEditingPanelSize)
@@ -181,6 +191,7 @@ export default function PreviewWorkspace({ active = true, agentDockRef, agentCor
   const agentForm = useShownForm('preview')
   const cardShown = previewCardShown(agentForm, useAgentNarrow('preview'))
   const side = useEditingSide()
+  useVersionsStayWithCard(active && cardShown)
   const inputHostRef = React.useRef<HTMLElement | null>(null)
   const sourcePanelRef = usePanelRef()
   const timelinePanelRef = usePanelRef()
@@ -297,6 +308,7 @@ export default function PreviewWorkspace({ active = true, agentDockRef, agentCor
                   <Panel id={STAGE_PANEL.preview} minSize={Math.min(frame?.preview ?? EDITING_PANEL_BOUNDS.preview.min, EDITING_PANEL_BOUNDS.preview.min)}>
                     <div className={cn('relative h-full min-w-0', workspacePanelFrame)}>
                       {active && <PreviewStagePlayer timeline={timeline} aspectRatio={previewAspectRatio} cornerTaken={agentForm === 'collapsed'} />}
+                      {showExamples ? <EditingExamples /> : null}
                     </div>
                   </Panel>
                 </Group>
@@ -320,7 +332,7 @@ export default function PreviewWorkspace({ active = true, agentDockRef, agentCor
                               {t('timelinePreview.rightCard.floating')}
                               <WorkbenchButton className="h-7 px-2 text-body-sm font-semibold" onClick={() => chooseAgentPlacement('preview', 'dock')}>{t('timelinePreview.rightCard.dock')}</WorkbenchButton>
                             </p>
-                          ) : <PreviewInspector />}
+                          ) : side === 'versions' ? <TimelineVersionList /> : <PreviewInspector />}
                         </div>
                       ) : null}
                     </AssistantPane>

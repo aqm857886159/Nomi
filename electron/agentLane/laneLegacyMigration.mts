@@ -8,6 +8,7 @@ import type { DesktopLocale } from '../desktopLocale.js';
 import { stableProjectAgentJson } from '../shared/legacyAgentJson.js';
 import { LANE_LEGACY_NOTE, LANE_LEGACY_COMPLETE_NOTE } from '../shared/agentLane/laneLegacyNote.js';
 import { projectLaneSnapshot } from '../shared/agentLane/laneProjection.js';
+import { protectLegacyArchive } from './laneFileSystem.mjs';
 import { createLegacyFileAccess, withLegacyMigrationLock } from './laneLegacyFiles.js';
 import { parseLegacySource, type LegacySourceKind } from './laneLegacySources.js';
 import { planLegacyImport, type LegacyAppendOperation, type LegacyConversationPlan } from './laneLegacyImportPlan.mjs';
@@ -104,10 +105,10 @@ const targetFields = ({ sourceId, key, laneName, parts, sourceItems }: Manifest[
   ({ sourceId, key, laneName, parts, sourceItems });
 
 async function migrate(options: LegacyMigrationOptions): Promise<LegacyMigrationCounts> {
-  const access = createLegacyFileAccess([options.projectDir, options.userDataDir]);
+  const access = createLegacyFileAccess([options.projectDir, options.userDataDir], protectLegacyArchive);
   const projectDir = resolve(options.projectDir); const nomi = join(projectDir, '.nomi');
   const file = join(nomi, 'lane-legacy-migration.json'); const specs = sourcePaths(options);
-  const settled = settledWithoutLock(createLegacyFileAccess([options.projectDir, options.userDataDir]), file, specs, options);
+  const settled = settledWithoutLock(createLegacyFileAccess([options.projectDir, options.userDataDir], protectLegacyArchive), file, specs, options);
   if (settled) return settled;
   return withLegacyMigrationLock(access, projectDir, async () => {
     let manifestBytes = access.read(file)?.bytes;
@@ -143,21 +144,20 @@ async function migrate(options: LegacyMigrationOptions): Promise<LegacyMigration
     const targets = plan.conversations.map(conversation => targetShape(conversation,
       sources.find(source => source.id === conversation.sourceKind)!.hash!));
     if (manifest) {
-      const knownManifestSources = sources.map(source => {
-        const recorded = manifestById!.get(source.id)!;
-        return { id: recorded.id, hash: recorded.hash };
-      });
-      if (!same(knownManifestSources, sources) || !same(manifest.counts, counts)
+      if (sources.some(source => manifestById!.get(source.id)?.hash !== source.hash)
+        || !same(manifest.counts, counts)
         || !same(manifest.targets.map(targetFields), targets)) fail();
     } else {
       if (!counts.sourceFiles) return counts;
+      await protectLegacyArchive.directory(join(nomi, 'legacy-archive'));
+      access.check();
       manifest = { version: 1, parserVersion: 1, transactionId, phase: 'prepared', locale: options.locale,
         binding: options.binding, sources, counts, targets: targets.map(target => ({ ...target, sessionId: randomUUID() })) };
       manifestBytes = access.writeManifest(file, manifest, undefined);
     }
     await options.checkpoint?.('prepared'); access.check();
     for (const { spec, bytes } of loaded) if (bytes !== undefined) {
-      access.archive(join(directory, spec.archive), bytes);
+      await access.archive(join(directory, spec.archive), bytes);
       await options.checkpoint?.('archived'); access.check();
     }
     for (const [index, target] of manifest.targets.entries()) {
@@ -196,7 +196,7 @@ async function migrate(options: LegacyMigrationOptions): Promise<LegacyMigration
     }
     access.check();
     for (const { spec, bytes } of loaded) {
-      if (bytes !== undefined) access.remove(spec.file, join(directory, spec.archive), bytes);
+      if (bytes !== undefined) await access.remove(spec.file, join(directory, spec.archive), bytes);
       else if (access.read(spec.file)) fail();
       await options.checkpoint?.('cleanup'); access.check();
     }

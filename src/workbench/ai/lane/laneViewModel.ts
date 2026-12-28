@@ -1,7 +1,8 @@
 import { dropKindFromFile } from '../../generationCanvas/model/nodeAssetDrop'
 import { numberPromptReferences } from '../../assets/promptMentions'
 import { capabilitySupportsUndo } from '../../../../electron/shared/agentCapabilities/registry'
-import { redactResidentSensitiveText } from '../resident/residentToolText'
+import { isCurrentShotWrite } from '../../../../electron/shared/agentCapabilities/isShotWrite'
+import { maskResidentSensitiveText, redactResidentSensitiveText } from '../resident/residentToolText'
 import { parseQuestionSheet } from '../v4/agentPanelV4Question'
 // Agent lane · 视图投影（纯函数，唯一 owner）
 //
@@ -22,7 +23,8 @@ import { parseQuestionSheet } from '../v4/agentPanelV4Question'
 // 终于按发生顺序出现。
 import type {
   LaneApprovalNote,
-  LaneMetric,
+  LaneCanvasReference,
+  LaneContextUsage,
   LanePart,
   LanePendingApproval,
   LaneProjection,
@@ -89,12 +91,6 @@ export interface LaneViewModelLabels {
    * 同一个 commit 出现，就在把面板接到 lane 的那次切换 PR 里。
    */
   retryLabel(attempt: number, maxAttempts: number): string
-  /**
-   * 「这个数我们没有」的占位（面板上那个 `—`）。三态里的 `unknown` 走它——
-   * **整行留着、数字位写占位符**，让用户看见「这一项存在但拿不到」，而不是看见一个 0，
-   * 也不是让整行凭空消失（消失会让人以为这一项不存在）。
-   */
-  unknown: string
   /** 历史里那条用户消息挂过的附件，文件现在解不出来时签上写的那句（「附件不可用」）。 */
   attachmentUnavailable: string
   /**
@@ -123,19 +119,40 @@ export interface LaneViewModelLabels {
    * 这一层同样不持有技能目录，所以由调用方喂。缺席（设计实验室、单测）= 没有封面。
    */
   skillMedia?(skillKey: string): { cover?: string; preview?: { url: string; type: 'image' | 'video' } } | undefined
+  /** Key by sent reference, not by card: a conversation may cite several versions of the same card. */
+  canvasMedia?: ReadonlyMap<LaneCanvasReference, string | null>
 }
 
-/**
- * 三态 → 一个字符串或「整行不要」。**这里是「绝不画 0」那条规则唯一的执行点。**
- *
- * · `known`          → 格式化那个数（真是 0 就印 0 —— 那是量到的，不是编的）
- * · `unknown`        → 占位符（`—`）
- * · `not-applicable` → `undefined`，调用方整行不渲染；花费行例外，它有一句更好的话（「免费」）
- */
-function metricText(metric: LaneMetric, format: (value: number) => string, unknown: string): string | undefined {
-  if (metric.state === 'known') return format(metric.value)
-  if (metric.state === 'unknown') return unknown
-  return undefined
+/** 三类各占百分之几：加起来必须正好等于圈上那个数，所以零头给零头最大的那几类。 */
+function partShares(parts: NonNullable<LaneContextUsage['parts']>, percent: number): NonNullable<ContextUsage['parts']> {
+  const total = parts.film + parts.talk + parts.other
+  const exact = [parts.film, parts.talk, parts.other].map((tokens) => (total > 0 ? (tokens / total) * percent : 0))
+  const shares = exact.map(Math.floor)
+  const spare = percent - shares.reduce((sum, share) => sum + share, 0)
+  exact.map((share, index) => ({ index, left: share - Math.floor(share) }))
+    .sort((a, b) => b.left - a.left).slice(0, Math.max(0, spare)).forEach(({ index }) => { shares[index]! += 1 })
+  return { film: shares[0]!, talk: shares[1]!, other: shares[2]! }
+}
+
+/** 主进程量好的数 → 圈和弹窗能印的字。没有的数就缺着，绝不画 0。 */
+function contextUsageOf({ context, cost }: LaneProjection['usage'], labels: LaneViewModelLabels): ContextUsage {
+  const { tokens, capacity, parts, tidyCost } = context
+  const known = tokens.state === 'known'
+  const percent = known && capacity ? Math.min(100, Math.round((tokens.value / capacity) * 100)) : undefined
+  return {
+    ...(percent === undefined ? {} : { percent }),
+    ...(context.estimated ? { estimated: true as const } : {}),
+    ...(known ? { used: labels.formatTokens(tokens.value) } : {}),
+    ...(context.full ? { full: true as const } : {}),
+    ...(percent === undefined || !parts ? {} : { parts: partShares(parts, percent) }),
+    // 不按量收费的模型整行不画：界面不谈钱，也不替它说「免费」。
+    ...(cost.state === 'not-applicable' ? {} : { cost: cost.state === 'known' ? { amount: labels.formatCost(cost.value) } : 'unknown' as const }),
+    tidyAt: context.tidyAt,
+    // 是个大概数：不到一分钱也写一分，不写成 0。
+    tidyCost: tidyCost === 'nothing' ? tidyCost
+      : tidyCost.state === 'known' ? { amount: labels.formatCost(Math.max(0.01, tidyCost.value)) }
+        : tidyCost.state === 'unknown' ? 'unknown' : 'free',
+  }
 }
 
 export interface LaneViewModel {
@@ -332,6 +349,7 @@ export function laneViewModel(
   const skillOfTurn = new Map<number, string>()
   let turnId: string | undefined
   let turn = 0
+  let sourceDocumentId: string | undefined
   let identity: string | undefined
   const push = (item: V4FlowItem): void => { turnOf.push(turn); items.push({ ...item, ...(identity ? { identity } : {}) }) }
 
@@ -358,6 +376,7 @@ export function laneViewModel(
       // 用户说话 = 新回合开始。这是转录里唯一硬的回合分界（模型一轮回复内部没有分界可言）。
       turnId = part.entryId
       turn += 1
+      sourceDocumentId = part.storyboardTarget?.sourceDocumentId
       // 名字只从 `labels.skillLabel`（技能库的 `skillDisplayTitle`）来。快照的 `name` 是主进程按 SKILL.md
       // 记下的**标识**、与 key 同值——把它当名字印，composer 上挂的「分镜规划」发出去就成了
       // `workbench-storyboard-planner`（8e89e19ce 那次回归）。快照只回答另一件事：主进程这一轮
@@ -379,7 +398,15 @@ export function laneViewModel(
         ...(mediaReferences.some(reference=>reference.url===attachment.display?.url)
           ? { reference:mediaReferences.find(reference=>reference.url===attachment.display?.url) } : {}),
       }))
-      const chips = [...fileChips, ...(skillChip ? [skillChip] : [])]
+      const canvasChips = (part.canvasReferences ?? []).map((reference): V4Chip => {
+        const cover = labels.canvasMedia?.get(reference)
+        return {
+          id: `canvas-node:${reference.targetId}`, kind: 'node', label: reference.title,
+          ...(reference.canvasResult ? { versionNo: reference.canvasResult.versionNo } : {}),
+          ...(cover === null ? { deleted: true as const } : cover ? { cover } : {}),
+        }
+      })
+      const chips = [...fileChips, ...(skillChip ? [skillChip] : []), ...canvasChips]
       push({ kind: 'user', text: part.text, ...(part.aboutClipId ? { aboutClipId: part.aboutClipId } : {}), ...(chips.length ? { chips } : {}) })
       continue
     }
@@ -390,7 +417,9 @@ export function laneViewModel(
       continue
     }
     if (part.kind === 'tidied') {
-      push({ kind: 'tidied', text: redactResidentSensitiveText(part.text) })
+      // 助手在说话、在整理时先不给改：那一刻存进去的会和它正在写的撞上。
+      push({ kind: 'tidied', text: maskResidentSensitiveText(part.text), entryId: part.entryId,
+        ...(part.editable && !projection.running && !projection.compacting ? { source: part.text } : {}) })
       continue
     }
     if (part.kind === 'thinking') {
@@ -438,6 +467,9 @@ export function laneViewModel(
         ? nonEmptyId(meta?.nextAction?.operationId)
           ?? (meta?.nextAction?.kind === 'job_running' ? nonEmptyId(meta.nextAction.jobId) : undefined)
         : undefined
+      const writtenOperationId = !isError && isCurrentShotWrite(toolName)
+        ? nonEmptyId(meta?.nextAction?.operationId)
+        : undefined
       push({
         kind: 'tool',
         receipt: denial !== undefined
@@ -452,6 +484,7 @@ export function laneViewModel(
             ...(!isError && toolCall.toolCallId === undoableToolCallId
               && capabilitySupportsUndo(resolveModelToolCapabilityId(toolName, args) ?? toolName, args) ? { undoable: true } : {}),
             ...(generationOperationId ? { generation: { operationId: generationOperationId } } : {}),
+            ...(writtenOperationId ? { storyboard: { operationId: writtenOperationId, ...(sourceDocumentId ? { documentId: sourceDocumentId } : {}) } } : {}),
             output: isError
               ? (failureEnvelope ? redactResidentSensitiveText(labels.toolFailureDetail(failureEnvelope)) : undefined)
               : undefined,
@@ -461,10 +494,6 @@ export function laneViewModel(
     }
   }
 
-  const { usage } = projection
-  // 花费的 `not-applicable`（这个模型不按 token 计）整行不画：界面不谈钱，不替它说「免费」。
-  const cost = metricText(usage.cost, labels.formatCost, labels.unknown)
-  const reasoning = metricText(usage.reasoningTokens, labels.formatTokens, labels.unknown)
   return {
     items: mergeAssistantTextPerTurn(items, turnOf, (at) => skillOfTurn.get(at)),
     running: projection.running,
@@ -475,24 +504,7 @@ export function laneViewModel(
       : {}),
     ...(projection.compacting ? { compacting: true } : {}),
     ...(projection.pending ? { pending: projection.pending } : {}),
-    usage: {
-      // 环的分子是「现在上下文里装了多少」，不是累计用量——累计会画出一个 300% 的环。
-      // 三态里只有 `known` 能当分子；`unknown` 时**连 `used` 都不给**，钮上退回 `—`。
-      ...(usage.contextTokens.state === 'known' ? { used: usage.contextTokens.value } : {}),
-      // 分母缺就是缺。`?? 0` 会在环上画一个我们没量过的百分比
-      //（`agentPanelV4Types.ContextUsage` 的注释已经把这条钉死，这里只是遵守它）。
-      ...(usage.contextWindow === undefined ? {} : { max: usage.contextWindow }),
-      input: labels.formatTokens(usage.inputTokens),
-      output: labels.formatTokens(usage.outputTokens),
-      // 缓存命中那一列。它不是装饰：前缀合同（工具定义顺序 + 系统提示词）一旦被自己抖坏，
-      // 症状就是这个数塌到 0 而 `input` 猛涨——不单独印出来就只能等账单来告诉我们。
-      // 写入那一列留在契约里不上屏：一条 lane 的第一轮几乎全是写入，印出来只会误导。
-      cache: labels.formatTokens(usage.cacheReadTokens),
-      // 推理：模型不会思考就整行不渲染（`not-applicable`）；会思考但供应商没报，
-      // 印占位符——那一行存在，只是这一轮没数。
-      ...(reasoning === undefined ? {} : { reasoning }),
-      ...(cost === undefined ? {} : { cost }),
-    },
+    usage: contextUsageOf(projection.usage, labels),
   }
 }
 

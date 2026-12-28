@@ -17,7 +17,6 @@
     }
   },
   "componentSrcMap": {
-    "ActionCard": "src/design/actions.tsx",
     "BodyPortal": "src/design/portal.tsx",
     "ConfirmDialogHost": "src/design/confirmDialog.tsx",
     "DesignBadge": "src/design/status.tsx",

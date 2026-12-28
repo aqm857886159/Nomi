@@ -2,7 +2,7 @@ import type { StoryboardDesign } from '../../../workbenchTypes'
 import type { useGenerationCanvasStore } from '../../../generationCanvas/store/generationCanvasStore'
 import { findShotNode, findShotKeyframeNode } from './storyboardNodeBinding'
 import { buildAgentModelEntries } from '../../../generationCanvas/agent/availableModels'
-import { buildModelEntryIndex, buildPlannedNodeMeta, replacePlannedModel } from '../../../generationCanvas/agent/plannedNodeMeta'
+import { buildModelEntryIndex, buildPlannedNodeMeta, replacePlannedModel } from '../../../../../electron/shared/canvas/plannedNodeMeta'
 import { archetypeChoiceInMeta, resolveModelArchetype } from '../../../../../electron/shared/modelArchetypes'
 import type { GenerationCanvasNode } from '../../../generationCanvas/model/generationCanvasTypes'
 import { overriddenShotFields, nodeShotField } from '../../../generationCanvas/model/storyboardOverrides'
@@ -12,12 +12,12 @@ import { storedModelName } from '../../../generationCanvas/nodes/storedModelName
 import { renderShotNodePrompt, renderShotKeyframePrompt, effectiveShotDurationSec, stableShotId, type PlanAnchor, type PlanShot, type StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
 import { shotReferenceMetaPatch } from '../shotRow/shotReferenceSlots'
 import { buildAnchorSheetPrompt, compileShotOutbound } from '../../../generationCanvas/agent/storyboardPromptCompiler'
-import { ANCHOR_META_KEYS } from '../../../generationCanvas/model/anchorBibleKeys'
+import { ANCHOR_META_KEYS } from '../../../../../electron/shared/canvas/anchorBible'
 import { storyboardComposerMeta } from '../shotRow/storyboardComposerModel'
 import { landedSeconds, resolveKeyframeParams, resolveShotParams, shotModeControls } from '../../../generationCanvas/agent/storyboardShotScope'
-import { aspectRatioControlKey, aspectRatioControlsOf, placeAspectRatio } from '../../../../../electron/shared/aspectRatioValue'
+import { aspectRatioControlsOf, placeAspectRatio, shapeControlKey } from '../../../../../electron/shared/aspectRatioValue'
 import type { ArchetypeMode } from '../../../../../electron/shared/modelArchetypes/types'
-import { ASPECT_EXPLICIT_META_KEY } from '../../../generationCanvas/nodes/aspectExplicit'
+import { ASPECT_EXPLICIT_META_KEY } from '../../../../../electron/shared/canvas/aspectExplicit'
 
 const PRIMITIVE = new Set(['string', 'number', 'boolean'])
 
@@ -85,7 +85,7 @@ export function projectShotNode(
     const ratioControls = controls ? aspectRatioControlsOf(controls) : []
     const placed = controls ? placeAspectRatio(rowParams, ratioControls).parameters : rowParams
     // 写进来的哪个键是这个模式的比例控件按控件的选项判（与落画布那一处 buildPlannedNodeMeta 同一个判据），不按键名。
-    const ratioKey = aspectRatioControlKey(ratioControls)
+    const ratioKey = shapeControlKey(ratioControls)
     for (const [key, value] of Object.entries(placed)) {
       if (!PRIMITIVE.has(typeof value)) continue
       meta[key] = value

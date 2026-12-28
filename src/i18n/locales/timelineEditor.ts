@@ -31,10 +31,10 @@ export const zhTimelineEditor = {
     selectFirst: '先点一段',
     regenerate: '重新生成{{clip}}', failed: '{{clip}} 没生成出来', keepsPrevious: '{{reason}}，先用着上一版',
     zoom: '缩放', fit: '看全片', more: '更多',
-    arrange_one: '按顺序排好 {{count}} 个镜头', arrange_other: '按顺序排好 {{count}} 个镜头', arrangeShots: '按顺序排好镜头', allArranged: '生成好的镜头都已经在时间轴上了',
+    arrange_one: '按顺序排好 {{count}} 个镜头', arrange_other: '按顺序排好 {{count}} 个镜头', arrangeShots: '按顺序排好镜头', addMusic: '添加配乐', allArranged: '生成好的镜头都已经在时间轴上了',
   },
   add: { title: '添加', picture: '画面', sound: '声音' },
-  empty: { title: '还没有生成好的镜头', dragOwn: '自己的视频、图片、音乐也可以直接拖进来', dragFromLeft: '也可以从左边拖进来' },
+  empty: { dragOwn: '也可以把自己的视频、音乐拖进来', arrangeInOrder: '按序排上' },
   snapToggle: '吸附',
   context: {
     rowUp: '挪到上一行', rowDown: '挪到下一行', rowOutermost: '已经在最外面一行了',
@@ -49,7 +49,9 @@ export const zhTimelineEditor = {
   } },
   ruler: '时间刻度',
   dragPlayhead: '拖动播放头',
-  dragToTimeline: '加入时间轴（点击贴尾 · 拖拽自选位置）',
+  addNamed: '将「{{name}}」加入时间轴',
+  addToCut: '加入',
+  dragToTimeline: '点击预览，点「加入」接到片尾，或拖到轨道',
   addedToEnd: '已加入时间轴末尾',
   addedAtPosition: '已加入时间轴指定位置',
   adoption: {
@@ -153,7 +155,7 @@ export const zhTimelineEditor = {
     why_neighbour: '碰到{{clips}}了',
   },
   transition: {
-    pickerTitle: '转场', close: '关闭转场选择器', addDefault: '加叠化', durationLabel: '时长', durationShorter: '转场调短一帧', durationLonger: '转场调长一帧', remove: '删除转场', fpsHint: '{{fps}} fps',
+    pickerTitle: '转场', close: '关闭转场选择器', durationLabel: '时长', durationShorter: '转场调短一帧', durationLonger: '转场调长一帧', remove: '删除转场', fpsHint: '{{fps}} fps',
     types: {
       cut: '硬切',
       dissolve: '叠化',
@@ -239,10 +241,10 @@ export const enTimelineEditor = {
     selectFirst: 'Select a clip first',
     regenerate: 'Regenerate {{clip}}', failed: '{{clip}} failed', keepsPrevious: '{{reason}} · keeping the previous version',
     zoom: 'Zoom', fit: 'Fit timeline', more: 'More',
-    arrange_one: 'Lay out {{count}} shot in order', arrange_other: 'Lay out {{count}} shots in order', arrangeShots: 'Lay out shots in order', allArranged: 'Every finished shot is already on the timeline',
+    arrange_one: 'Lay out {{count}} shot in order', arrange_other: 'Lay out {{count}} shots in order', arrangeShots: 'Lay out shots in order', addMusic: 'Add music', allArranged: 'Every finished shot is already on the timeline',
   },
   add: { title: 'Add', picture: 'Visuals', sound: 'Sound' },
-  empty: { title: 'No finished shots yet', dragOwn: 'You can also drag in your own videos, images or music', dragFromLeft: 'Or drag from the left' },
+  empty: { dragOwn: 'Or drag your own video or music here', arrangeInOrder: 'Arrange shots' },
   snapToggle: 'Snapping',
   context: {
     rowUp: 'Move up a row', rowDown: 'Move down a row', rowOutermost: 'Already on the outermost row',
@@ -257,7 +259,9 @@ export const enTimelineEditor = {
   } },
   ruler: 'Time ruler',
   dragPlayhead: 'Drag playhead',
-  dragToTimeline: 'Add to timeline (click appends · drag to place)',
+  addNamed: 'Add {{name}} to timeline',
+  addToCut: 'Add',
+  dragToTimeline: 'Click to preview, use Add to append, or drag onto a track',
   addedToEnd: 'Added to the end of the timeline',
   addedAtPosition: 'Added to the timeline where you dropped it',
   adoption: {
@@ -360,7 +364,7 @@ export const enTimelineEditor = {
     why_neighbour: 'blocked by {{clips}}',
   },
   transition: {
-    pickerTitle: 'Transition', close: 'Close transition picker', addDefault: 'Add dissolve', durationLabel: 'Duration', durationShorter: 'One frame shorter', durationLonger: 'One frame longer', remove: 'Remove transition', fpsHint: '{{fps}} fps',
+    pickerTitle: 'Transition', close: 'Close transition picker', durationLabel: 'Duration', durationShorter: 'One frame shorter', durationLonger: 'One frame longer', remove: 'Remove transition', fpsHint: '{{fps}} fps',
     types: {
       cut: 'Cut',
       dissolve: 'Dissolve',

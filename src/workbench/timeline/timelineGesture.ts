@@ -20,6 +20,7 @@ import React from 'react'
 import { CANVAS_DRAGGING_OWNER, beginCanvasDragging } from '../generationCanvas/components/canvasDraggingFlag'
 import { useWorkbenchStore } from '../workbenchStore'
 import { followEdges } from './timelineEdgeScroll'
+import { refusedWhileLookingBack } from './timelineCommit'
 
 type PointerSessionEndReason = 'release' | 'interrupted' | 'escape' | 'dispose'
 
@@ -182,6 +183,8 @@ export function useTimelineEditSession(): (input: TimelineEditSessionInput) => v
       event,
       onMove: (move, travelled) => {
         if (!token && clickSlop && Math.max(Math.abs(move.clientX - startX), Math.abs(move.clientY - startY)) <= clickSlop) return
+        // 在看留过的那一版：拖不动，顶上那句话说为什么；只点一下照常挪播放头。
+        if (refusedWhileLookingBack(store())) return
         token ??= store().captureTimelineUndo()
         onMove?.(move, travelled)
       },
@@ -195,7 +198,7 @@ export function useTimelineEditSession(): (input: TimelineEditSessionInput) => v
         onEnd?.()
       },
     })
-    if (fromPress) token = store().captureTimelineUndo()
+    if (fromPress && !refusedWhileLookingBack(store())) token = store().captureTimelineUndo()
   }, [startSession])
 }
 

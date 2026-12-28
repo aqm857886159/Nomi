@@ -1,6 +1,6 @@
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // R13 真页面走查（零额度）：TikHub 数据 connector 的 UI 亲验，两处重点：
-//   ① 归位：TikHub 卡的家在 **设置 → 模型 → 数据源** 区（2026-09-01 从「AI 策略」搬来——它是数据源接入，不是 AI 策略）。
+//   ① 归位：TikHub 的家在 **设置 → 模型 → 其他接入方式 → 数据源**（它是数据源接入，不是 AI 策略）。
 //   ② 假成功已修：保存一个**乱填的 key** → 得到**诚实错误态**（不再显示「已连接」、不出现「线路」行）。
 //      真实校验（打 TikHub 鉴权账户端点验 key）在无真 key/无网的沙箱里必然失败——
 //      失败可能是 auth（网通、被 TikHub 拒）或 no-route（网不通），两者都是诚实错误、都不是假的「已连接」。
@@ -18,6 +18,7 @@ import crypto from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 
 import { openRailDrawer } from './_shell.mjs'
+import { openOtherWays } from './_settingsSubpageNav.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const shotsDir = path.join(repoRoot, 'tests/ux/shots/tikhub-connector')
@@ -87,7 +88,7 @@ try {
     await win.waitForTimeout(120)
   }
 
-  // ── ① 归位亲验：设置 → 模型 tab → 「数据源」区里的 TikHub 卡 ──
+  // ── ① 归位亲验：设置 → 模型 tab → 其他接入方式 → 「数据源」里的 TikHub ──
   win = getWin()
   await clickOrFail(win.locator('button[aria-label*="设置"], button[aria-label*="Settings"]').first(), '打开设置')
   const dialog = win.locator('[role="dialog"][aria-modal="true"]').first()
@@ -95,19 +96,20 @@ try {
   await clickOrFail(dialog.locator('[data-settings-tab-id="models"]'), '切到「模型」tab')
   await win.waitForTimeout(1200) // OnboardingDrawer 懒加载 + 目录读取
 
-  // 卡的新家在「数据源」分组里（data-model-home-data-sources）。先证这个分组在「模型」tab 出现。
-  const dataSourceSection = dialog.locator('[data-model-home-data-sources]')
-  await expectVisible(dataSourceSection, 'TikHub 卡的新家「数据源」分组没出现在「模型」tab')
+  // 「数据源」分组在「其他接入方式」那一页里：首页点进去，看到分组，再点 TikHub 那一行进它自己的页。
+  const dataSourceSection = (await openOtherWays(win)).locator('[data-model-home-data-sources]')
+  await expectVisible(dataSourceSection, '「其他接入方式」里没有「数据源」分组')
+  // 数据源和模型厂商分开（P4：数据源≠模型），所以分组要有自己的标题。
+  check('数据源分组有标题', /数据源|Data source/i.test(await scopedText(dataSourceSection)))
+  await clickOrFail(dataSourceSection.locator('[data-model-home-action="tikhub"]'), '数据源里的 TikHub 那一行')
   const tikhubCard = dialog.locator('[data-settings-section="tikhub-connector"]')
-  await expectVisible(tikhubCard, 'TikHub 卡没出现在「模型」tab 的数据源区')
+  await expectVisible(tikhubCard, '点了 TikHub 那一行，它的 Key 卡没出来')
   await tikhubCard.scrollIntoViewIfNeeded()
   await win.waitForTimeout(400)
   const cardText = await scopedText(tikhubCard)
   check('卡片标题含 TikHub', /TikHub/.test(cardText), cardText.slice(0, 80))
   check('卡片给了 key 输入框', await expect(tikhubCard.locator('input[type="password"]')).toHaveCount(1).then(() => true, () => false))
   check('卡片带第三方抓取诚实提示', /第三方|抓取|风控/.test(cardText), cardText)
-  // 「数据源」分组标题与它同在，且与模型家清单分开（P4：数据源≠模型）。
-  check('数据源分组有标题', /数据源|Data source/i.test(await scopedText(dataSourceSection)))
   await tikhubCard.screenshot({ path: path.join(shotsDir, '01-settings-models-tab-datasource-card.png') })
 
   // ── ② 假成功已修：乱填 key → 诚实错误态（不「已连接」、不出「线路」行）──
@@ -121,7 +123,7 @@ try {
   await clickOrFail(tikhubCard.getByRole('button', { name: /保存|Save|验证中|Verifying/ }).first(), '点保存（触发真实校验）')
 
   // 校验会真打一发（免费账户端点）。等它落地：要么 auth（被拒）要么 no-route（网不通），都给诚实错误。
-  const errorLine = tikhubCard.locator('.text-workbench-danger')
+  const errorLine = tikhubCard.locator('.text-workbench-danger-ink')
   await expectVisible(errorLine, '乱填 key 保存后没有给出任何错误提示（这就是修掉的「假成功」）')
   const errText = await scopedText(errorLine)
   check(
@@ -191,7 +193,7 @@ try {
 
   console.log(`\n📸 截图已存到 ${path.relative(repoRoot, shotsDir)}/`)
   console.log('  01-settings-models-tab-datasource-card / 02-bogus-key-honest-error / 03-asset-library-paste-entry / 04-paste-no-key-guides-to-settings')
-  console.log('✅ TikHub 走查通过：卡在「模型→数据源」新家；乱填 key 得到诚实错误态（无假「已连接」）；截图待人眼亲验')
+  console.log('✅ TikHub 走查通过：TikHub 在「模型→其他接入方式→数据源」；乱填 key 得到诚实错误态（无假「已连接」）；截图待人眼亲验')
   console.log('ℹ️ 正确 key 的「已连接 + 线路行」正路需真 key + 真网，沙箱给不了；见 tikhub-connector.e2e（TIKHUB_E2E=1）')
 } finally {
   if (app) await app.close().catch(() => {})

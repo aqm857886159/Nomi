@@ -1,14 +1,14 @@
 import { canvasWindowInput, historyShortcut } from '../../../shortcutSurface'
 /**
- * [INPUT]: 依赖 react、react-i18next、../../../../design 的 confirmDialog / TooltipProvider、
+ * [INPUT]: 依赖 react、react-i18next、../../../../design 的 TooltipProvider、
  *          ../../../generation/pageLayerContext 的 useGenerationPageLayerActive（这一格此刻看不看得见）、
  *          ./model/directorStore 的 createDirectorStore、./DirectorEditorContext、
  *          ./scene/ViewportApiContext、
  *          ./scene/viewSettings（偏好读写）、./useDirectorHotkeys、./useMobileCamera、./MobileCameraContext、
  *          ./panels/dialogs/{MobileConnectDialog, SettingsDialog, HelpDialog}、./model/directorTypes、./DirectorViewShell、./DirectorRefineShell、./directorSessionRegistry、./directorEditorPersistence（写回规矩的唯一 owner）
  *          ./model/cameraCoordinateSpace / sceneObjectGraph 的当前世界视角转图层局部位姿、创建模式取消登记
- * [OUTPUT]: 对外提供 DirectorEditor（default）：导演台页面根 —— 精修（DirectorRefineShell：顶栏 / 满宽视口 / 选中才出的属性卡 / 时间轴）+ 退出确认 + 写回接线（规矩住 directorEditorPersistence）+
- *           占画布区的导演视图外壳（默认；2026-10-16 起唯一的导演台，开关与旧导演台已删），镜头条只读且沿用实测模块；编辑器会话登记为外部 AI 写入入口
+ * [OUTPUT]: 对外提供 DirectorEditor（default）：导演台页面根 —— 精修（DirectorRefineShell：顶栏 / 满宽视口 / 选中才出的属性卡 / 时间轴）+ 手动退出等保存回执 + 写回接线（规矩住 directorEditorPersistence）+
+ *           占画布区的导演视图外壳（默认；2026-10-16 起唯一的导演台，开关与旧导演台已删），镜头卡只读且沿用实测模块，空场创建与精修、快捷键共用动作；编辑器会话登记为外部 AI 写入入口
  *           区域感知快捷键 + 手机虚拟相机桥 + 本机偏好（漫游 / 灵敏度 / 视口主题）与设置 / 帮助对话框
  * [POS]: director 的页面根：创建并注入 store 与视口 API，负责「打开/关闭/写回」生命周期与区域布局（方案 §4.0 O1–O5）。
  *        2026-10-29 起它是**生成页里的一块**（DirectorNode 经 GenerationPageLayer 把它挂进画布那一格），根 `size-full` 铺满所在容器：
@@ -20,7 +20,7 @@ import { canvasWindowInput, historyShortcut } from '../../../shortcutSurface'
  */
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { TooltipProvider, confirmDialog } from '../../../../design'
+import { TooltipProvider } from '../../../../design'
 import { toast } from '../../../../ui/toast'
 import { useGenerationPageLayerActive } from '../../../generation/pageLayerContext'
 import { NomiColorSchemeContext } from '../../../../theme/colorScheme'
@@ -39,7 +39,7 @@ import { useDirectorOutputs } from './useDirectorOutputs'
 import { HelpDialog } from './panels/dialogs/HelpDialog'
 import { MobileConnectDialog } from './panels/dialogs/MobileConnectDialog'
 import { SettingsDialog } from './panels/dialogs/SettingsDialog'
-import { CreationModeContext } from './panels/CreationModeContext'
+import { CreationModeContext, type CreationModeApi } from './panels/CreationModeContext'
 import { useBoxDraw } from './scene/creation/useBoxDraw'
 import { useCharacterPlacement } from './scene/creation/useCharacterPlacement'
 import { readDirectorPreferences, writeDirectorPreferences, type DirectorPreferences } from './scene/viewSettings'
@@ -68,7 +68,8 @@ export type DirectorEditorProps = {
   // 所属画布节点 id（产物落盘的 owner）与「发送到画布」回调；开发入口都没有 → 发送按钮禁用
   nodeId?: string
   onSendToCanvas?: (output: DirectorOutput) => void
-  onClose: () => void
+  flushProject?: (writeNode: () => boolean) => Promise<boolean>
+  onClose: (reason: 'exit' | 'produce') => void
   onProjectChange: (project: DirectorProject) => void
 }
 
@@ -102,6 +103,7 @@ type EditorStageProps = {
   timelineCollapsed: boolean
   onToggleTimeline: () => void
   onResetView: () => void
+  captureCamera: () => void
   onExit: () => void
   onOpenSettings: () => void
   onOpenHelp: () => void
@@ -115,7 +117,7 @@ type EditorStageProps = {
  * 而那个 Provider 是 EditorBody 渲染的 —— 在 EditorBody 自己的函数体里调，拿到的是 provider 之外的空值，
  * useViewportApi() 当场抛错、整块懒加载壳落到「加载失败」（2026-09-09 真机走查抓到）。
  */
-function EditorStage({ nodeTitle, scopeRef, preferences, cancelCreationRef, timelineCollapsed, onToggleTimeline, onResetView, onExit, onOpenSettings, onOpenHelp, viewMode, onViewModeChange, produce }: EditorStageProps): JSX.Element {
+function EditorStage({ nodeTitle, scopeRef, preferences, cancelCreationRef, timelineCollapsed, onToggleTimeline, onResetView, captureCamera, onExit, onOpenSettings, onOpenHelp, viewMode, onViewModeChange, produce }: EditorStageProps): JSX.Element {
   const { t } = useTranslation()
   // 创建模式只调一次 hook，经 CreationModeContext 下发：视口要指针路由与 ghost ref，顶栏「＋添加」要能发起。
   // 两处各调一次 = 两份互不知情的模式状态（P1 的并行版）。
@@ -124,22 +126,35 @@ function EditorStage({ nodeTitle, scopeRef, preferences, cancelCreationRef, time
     crowdNames: { group: t('director.creation.crowdGroupName'), member: t('director.creation.crowdMemberName') },
   })
   const boxDraw = useBoxDraw({ boxName: (index) => t('director.creation.boxName', { index }) })
-  const creationMode = React.useMemo(() => ({ placement, boxDraw }), [placement, boxDraw])
+  const creationMode = React.useMemo<CreationModeApi>(() => ({
+    placement,
+    boxDraw,
+    captureCamera,
+    readOnly: produce.readOnly,
+    startPlacement(gender, crowd) {
+      boxDraw.cancel()
+      placement.start(gender, crowd)
+    },
+  }), [placement, boxDraw, captureCamera, produce.readOnly])
   // 时间轴上一个实体都没有时把它钉成一条：比例记忆不动，加了轨道立刻回到用户自己的分栏
   const timelineEmpty = useDirectorStore((state) => orderedTimelineEntities(state.activeScene()).length === 0)
   if (viewMode === 'director') {
-    return <DirectorViewShell
-      nodeTitle={nodeTitle}
-      scopeRef={scopeRef}
-      placement={placement}
-      boxDraw={boxDraw}
-      cancelCreationRef={cancelCreationRef}
-      theme={preferences.theme}
-      viewSettings={preferences.view}
-      onExit={onExit}
-      onViewModeChange={onViewModeChange}
-      produce={produce}
-    />
+    return (
+      <CreationModeContext.Provider value={creationMode}>
+        <DirectorViewShell
+          nodeTitle={nodeTitle}
+          scopeRef={scopeRef}
+          placement={placement}
+          boxDraw={boxDraw}
+          cancelCreationRef={cancelCreationRef}
+          theme={preferences.theme}
+          viewSettings={preferences.view}
+          onExit={onExit}
+          onViewModeChange={onViewModeChange}
+          produce={produce}
+        />
+      </CreationModeContext.Provider>
+    )
   }
   // 精修 = 「选中才出」（2026-10-04 用户拍板方向 A）
   return (
@@ -201,20 +216,25 @@ function EditorBody({ nodeTitle, scopeRef, onExit, preferences, onChangePreferen
     ...(nodeId ? createEditorShotFocusSession(nodeId, store) : {}),
   }), [nodeId, onExternalProjectChange, store, t])
 
+  // 空场、精修菜单、Shift+A 共用自由视角取景和机位编号，按点击时的活动场景换算。
+  const captureCamera = React.useCallback(() => {
+    const pose = apiRef.current?.getViewPose()
+    const state = store.getState()
+    if (!pose) {
+      toast(t('director.camera.viewLoading'), 'info')
+      return
+    }
+    const name = t('director.creation.cameraName', { index: state.activeScene().cameras.length + 1 })
+    const id = state.captureCurrentView(transformCameraPose(pose, invertFrame(sceneFrame(state.activeScene().sceneConfig))), name)
+    if (id) toast(t('director.camera.captured', { name }), 'success')
+    else toast(t('director.camera.captureNeedsFree'), 'warning')
+  }, [store, t])
+
   useDirectorHotkeys({
     scopeRef,
     handlers: {
       resetCamera: () => apiRef.current?.resetView(),
-      // Shift+A：自由视角固化成新机位（清单 §6 C3）
-      captureCamera: () => {
-        const pose = apiRef.current?.getViewPose()
-        const state = store.getState()
-        if (!pose) return
-        const name = t('director.creation.cameraName', { index: state.activeScene().cameras.length + 1 })
-        const id = state.captureCurrentView(transformCameraPose(pose, invertFrame(sceneFrame(state.activeScene().sceneConfig))), name)
-        if (id) toast(t('director.camera.captured', { name }), 'success')
-        else toast(t('director.camera.captureNeedsFree'), 'warning')
-      },
+      captureCamera,
       recordMotion: () => (recorder.active ? recorder.stop() : recorder.start()),
       screenshot: () => {
         void outputs.takeScreenshot()
@@ -242,6 +262,7 @@ function EditorBody({ nodeTitle, scopeRef, onExit, preferences, onChangePreferen
         timelineCollapsed={timelineCollapsed}
         onToggleTimeline={toggleTimeline}
         onResetView={() => apiRef.current?.resetView()}
+        captureCamera={captureCamera}
         onExit={onExit}
         onOpenSettings={() => setSettingsOpen(true)}
         onOpenHelp={() => setHelpOpen(true)}
@@ -282,7 +303,7 @@ function useDirectorForcedDark(active: boolean): void {
   }, [acquire, active])
 }
 
-export default function DirectorEditor({ rawProject, nodeTitle, readOnly = false, linkedAssets = EMPTY_LINKED_ASSETS, nodeId, onSendToCanvas, onClose, onProjectChange }: DirectorEditorProps): JSX.Element {
+export default function DirectorEditor({ rawProject, nodeTitle, readOnly = false, linkedAssets = EMPTY_LINKED_ASSETS, nodeId, onSendToCanvas, flushProject, onClose, onProjectChange }: DirectorEditorProps): JSX.Element {
   const { t } = useTranslation()
   const layerActive = useGenerationPageLayerActive()
   useDirectorForcedDark(layerActive)
@@ -337,7 +358,7 @@ export default function DirectorEditor({ rawProject, nodeTitle, readOnly = false
     setProducePending(false)
     if (outcome.kind === 'blocked') return
     if (outcome.toast) toast(outcome.toast.message, outcome.toast.level)
-    onClose()
+    onClose('produce')
     viewNodeInCanvas(outcome.videoNodeId)
   }, [nodeId, onClose, persistence, readOnly, store])
   const previewStatus = useGenerationCanvasStore((state) => (nodeId ? readDirectorPreview(state.nodes.find((node) => node.id === nodeId))?.status : undefined))
@@ -348,18 +369,33 @@ export default function DirectorEditor({ rawProject, nodeTitle, readOnly = false
   }, [previewStatus, produce, producePending])
   const produceControl = React.useMemo<ProduceControl>(() => ({ nodeId, readOnly, pending: producePending, onProduce: produce }), [nodeId, produce, producePending, readOnly])
 
+  // 两个面与 Esc 共用一条退出路径。保存中重复点不重发，切走或卸载后旧回执不关新会话。
+  const pendingExit = React.useRef<symbol | null>(null)
+  React.useLayoutEffect(() => () => { pendingExit.current = null }, [layerActive, nodeId, readOnly])
   const handleExit = React.useCallback(async () => {
-    const ok = await confirmDialog({
-      title: t('director.editor.exitConfirmTitle'),
-      message: t('director.editor.exitConfirmMessage'),
-      confirmLabel: t('director.editor.exitConfirmOk'),
-    })
-    if (!ok) return
-    if (!readOnly) persistence.saveNow()
-    onClose()
-  }, [onClose, persistence, readOnly, t])
+    if (!layerActive || pendingExit.current) return
+    const ticket = Symbol()
+    pendingExit.current = ticket
+    try {
+      const ready = await persistence.saveForExit({ readOnly, flushProject })
+      if (pendingExit.current !== ticket) return
+      const state = store.getState()
+      const saved = ready && !persistence.isDirty() && !state.recording && !state.videoRecording
+      if (!saved) {
+        if (state.recording || state.videoRecording) toast(t('director.editor.finishRecordingFirst'), 'warning')
+        else toast(t('director.editor.exitPending'), 'warning')
+        return
+      }
+    } catch {
+      if (pendingExit.current === ticket) toast(t('studio.projectSaveFailed'), 'error')
+      return
+    } finally {
+      if (pendingExit.current === ticket) pendingExit.current = null
+    }
+    onClose('exit')
+  }, [flushProject, layerActive, onClose, persistence, readOnly, store, t])
 
-  // Esc 归属（O5）：浮层/模式先吃；再清工具 + 选择；再退 POV；都没有 → 退出确认
+  // Esc 归属（O5）：浮层/模式先吃；再清工具 + 选择；再退 POV；都没有 → 保存成功后退出
   // 藏着（切去别的页 / 列表视图）时整条监听摘掉：它在 window 捕获期、会 stopPropagation，留着就吞掉那一页的 Esc。
   React.useEffect(() => {
     if (!layerActive) return undefined
@@ -384,7 +420,7 @@ export default function DirectorEditor({ rawProject, nodeTitle, readOnly = false
         state.clearSelection()
         return
       }
-      // 再按：机位视角里退回自由视角；都没有 → 退出确认（这两步是壳自己的归属）
+      // 再按：机位视角里退回自由视角；都没有 → 保存成功后退出（这两步是壳自己的归属）
       if (state.activeCameraId !== 'free') {
         state.exitCameraPOV()
         return

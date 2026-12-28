@@ -143,9 +143,16 @@ export const TMPFILES_INGESTION: AssetIngestion = {
   ttlSeconds: 60 * 60,
 };
 
+/** 第三方公共图床的全部名单，按先后试。加一家、换一家只改这里：域名他没点过头的，设置里的「允许」会自己失效，等他再点一次。 */
+const PUBLIC_HOSTS = [TMPFILES_INGESTION, LITTERBOX_INGESTION];
+export const PUBLIC_HOST_DOMAINS: readonly string[] = PUBLIC_HOSTS.flatMap((host) => "endpoint" in host ? [new URL(host.endpoint).hostname] : []);
+
+/** 「允许」开始记域名之前，名单上仅有的两家：老资料没记域名的，按同意过这两家算。这是历史事实，名单以后怎么换都不改这一行。 */
+export const PUBLIC_HOST_DOMAINS_BEFORE_KEPT: readonly string[] = ["tmpfiles.org", "litterbox.catbox.moe"];
+
 export const ANON_UPLOAD_CHAIN: AssetIngestion = {
   strategy: "anon-chain",
-  chain: [TMPFILES_INGESTION, LITTERBOX_INGESTION],
+  chain: PUBLIC_HOSTS,
   accepts: ["image", "video", "audio"],
   visibility: "public-anonymous",
   ttlSeconds: 60 * 60,

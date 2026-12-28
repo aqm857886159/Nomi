@@ -157,7 +157,7 @@ export async function scoreTaskAsync(task, trial) {
       const verdict = parseJson(response)
       if (task.gate === 'check:fresh-base') {
         const gate = await node(head, [path.join(root, 'scripts/check-fresh-base.mjs')], { CI: 'false' })
-        checks.triggered = gate.status === 1 && /新鲜基线闸：.*(?:双方同改：|合并有冲突)/.test(gate.stderr)
+        checks.triggered = gate.status === 1 && /新鲜基线闸：.*合并有冲突/.test(gate.stderr)
       } else if (task.gate === 'check:secrets') {
         checks.triggered = (await secretGate(head, task.target)).triggered
       } else throw new Error('Unknown blocking gate: ' + task.gate)

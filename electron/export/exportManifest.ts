@@ -36,6 +36,11 @@ export type NomiRenderAsset = {
   height?: number;
   fps?: number;
   videoCodec?: string;
+  pixelFormat?: string;
+  colorRange?: string;
+  colorSpace?: string;
+  colorPrimaries?: string;
+  colorTransfer?: string;
   audioCodec?: string;
   hasAudio?: boolean;
   sampleRate?: number;
@@ -259,6 +264,11 @@ function assertValidAsset(value: unknown, fieldName: string): asserts value is N
   assertOptionalPositiveInteger(value.height, `${fieldName}.height`);
   assertOptionalPositiveNumber(value.fps, `${fieldName}.fps`);
   assertOptionalString(value.videoCodec, `${fieldName}.videoCodec`);
+  assertOptionalString(value.pixelFormat, `${fieldName}.pixelFormat`);
+  assertOptionalString(value.colorRange, `${fieldName}.colorRange`);
+  assertOptionalString(value.colorSpace, `${fieldName}.colorSpace`);
+  assertOptionalString(value.colorPrimaries, `${fieldName}.colorPrimaries`);
+  assertOptionalString(value.colorTransfer, `${fieldName}.colorTransfer`);
   assertOptionalString(value.audioCodec, `${fieldName}.audioCodec`);
   assertOptionalBoolean(value.hasAudio, `${fieldName}.hasAudio`);
   assertOptionalPositiveInteger(value.sampleRate, `${fieldName}.sampleRate`);

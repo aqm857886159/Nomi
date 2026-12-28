@@ -70,6 +70,27 @@ describe('parseLaneComposerContext availableModels 缓存与严格校验', () =>
     expect((caught as Error).message).toContain(`>${LANE_COMPOSER_CONTEXT_LIMITS.maxBytes}`)
   })
 
+  it('画布版本必须是本条消息中同一张被选卡的真实 ID 和正整数号，恢复草稿同样检查', () => {
+    const handle = { id: 'canvas-node:n2', targetId: 'n2', kind: 'canvasNode', intentRole: 'subject', revision: '11',
+      display: { title: '同名' }, locator: { type: 'canvasSelection', nodeIds: ['n2'] }, canvasResult: { resultId: 'r2', versionNo: 2 } }
+    const policy = { approvalPolicy: { mode: 'request' } }
+    const intent = (patch = {}, nodeIds = ['n2']) => ({
+      target: { kind: 'canvas', nodeIds }, contextSnapshot: { version: 1, handles: [{ ...handle, ...patch }] },
+    })
+    expect(parseLaneComposerContext({ ...policy, ...intent() }).contextSnapshot?.handles).toEqual([handle])
+    for (const invalid of [
+      ...['', ' ', 'x'.repeat(161), 'https://private.invalid/p', 'data:image/png;base64,abc', '//private.invalid/p']
+        .map(resultId => intent({ canvasResult: { resultId, versionNo: 2 } })),
+      ...[0, -1, 1.1, Number.MAX_SAFE_INTEGER + 1].map(versionNo => intent({ canvasResult: { resultId: 'r2', versionNo } })),
+      intent({ intentRole: 'source' }), intent({ kind: 'image' }), intent({}, []),
+      intent({ locator: { type: 'canvasSelection', nodeIds: ['n1'] } }),
+      intent({ canvasResult: { ...handle.canvasResult, url: 'private' } }),
+    ]) {
+      expect(() => parseLaneComposerContext({ ...policy, ...invalid })).toThrow(/schema_invalid/)
+      expect(() => parseLaneComposerContext({ ...policy, restoredIntent: invalid })).toThrow(/schema_invalid/)
+    }
+  })
+
   it('accepts 256 O(N) canvas handles and reports exact Zod path when handle, plan, or attachment caps are exceeded', () => {
     const handles256 = Array.from({ length: LANE_COMPOSER_CONTEXT_LIMITS.maxContextHandles }, (_, i) => ({
       id: `canvas-node:node-${i}`,

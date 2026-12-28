@@ -507,6 +507,8 @@ const workbenchBasePlugin = plugin(({ addBase, addUtilities }) => {
       color: 'var(--mantine-color-text, var(--tc-color-text-primary))',
     },
     [UNBALANCED_TEXT.selector]: { 'text-wrap-style': 'auto' },
+    // 写作区内嵌的编辑条是界面文案，恢复平衡换行，保留条里的单行截断。
+    '.workbench-ai-rewrite-bar': { 'text-wrap-style': 'balance' },
     ':root[data-mantine-color-scheme="light"] body': {
       'background-color': '#f7f9ff',
       'background-image':
@@ -693,6 +695,8 @@ const workbenchBasePlugin = plugin(({ addBase, addUtilities }) => {
 })
 
 export default {
+  // 组件沿用根上的换行规则，防止 text-pretty 等简写在子元素重设它。
+  corePlugins: { textWrap: false },
   /**
    * 扫 `.ts` 和 `.tsx` 两种后缀。**别只扫 `.tsx`**：类名字符串住在哪个后缀里，
    * 是 R9 分层的结果（纯换算函数该从壳里搬出去，搬出去就落进 `.ts`），
@@ -900,9 +904,11 @@ export default {
         'body-sm': '13px',
         caption: '12px',
         title: '16px',
+        lead: '18px',
         h2: '20px',
         h1: '24px',
         display: '28px',
+        hero: '40px',
       },
       fontFamily: {
         'nomi-sans': 'var(--nomi-font-sans)',

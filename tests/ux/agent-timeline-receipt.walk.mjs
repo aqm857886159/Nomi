@@ -292,9 +292,23 @@ try {
   await expect.poll(async () => (await persistedVideoClips()).length, { message: '⌘Z 先退自己那步', timeout: DEFAULT_TIMEOUT_MS }).toBe(2)
   await expectAbsent(hint, { provenBy: hintProof, message: '能直接退了，那句话收起来' })
   // 在聊天里打过字、再点一下时间轴上的片段：接着按键就是时间轴的。
-  await win.locator(`${COMPOSER_INPUT}:visible`).first().click()
-  await timelinePanel.locator('[data-testid="timeline-clip"]').first().click()
-  await expect(timelinePanel, '点时间轴后焦点不留在聊天输入框').toBeFocused()
+  const chat = win.locator(`${COMPOSER_INPUT}:visible`).first()
+  await chat.click()
+  await expect(chat, '点片段前，键盘确实在聊天输入框').toBeFocused()
+  await clip.click()
+  await expect(clip).toHaveAttribute('data-selected', 'true')
+  // Pointer capture releases the outside input. The panel itself need not take DOM focus.
+  await expect.poll(() => timelinePanel.evaluate(panel =>
+    document.activeElement === document.body || panel.contains(document.activeElement)),
+  { message: '点时间轴后焦点不留在聊天输入框' }).toBe(true)
+  const playhead = timelinePanel.locator('[data-timeline-playhead]')
+  const position = () => playhead.evaluate(node => new DOMMatrix(getComputedStyle(node).transform).m41)
+  const beforeStep = await position()
+  const forward = beforeStep === 0
+  await win.keyboard.press(forward ? 'ArrowRight' : 'ArrowLeft')
+  await expect.poll(position, { message: '方向键应移动播放头' }).not.toBe(beforeStep)
+  await win.keyboard.press(forward ? 'ArrowLeft' : 'ArrowRight')
+  await expect.poll(position, { message: '反向一步回到原位' }).toBe(beforeStep)
   await backToChat()
   await clickOrFail(undo, '回执里的撤销')
   await expect.poll(async () => (await persistedVideoClips()).length, { message: '一下撤回', timeout: DEFAULT_TIMEOUT_MS }).toBe(1)

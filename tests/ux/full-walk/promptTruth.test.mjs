@@ -7,7 +7,7 @@ const DRAGON = '一条巨龙盘在山顶'
 const HERO_LINE = '林薇·身份特征（跨镜保持一致）：黑色齐肩短发、瓜子脸的年轻女子，左眉有一道浅疤'
 const MOOD_LINE = '全片风格：赛博霓虹，冷蓝洋红'
 // 分镜编辑器此刻的全部文字：有提示词、有锚的名字，没有锚的身份特征。
-const EDITOR_TEXT = `巨龙走查\n林薇\n被 3 镜引用\n全片风格\n不生成图\n01\n${DRAGON}\n生成剩余`
+const EDITOR_TEXT = `巨龙走查\n林薇\n被 3 镜引用\n全片风格\n不会发送\n01\n${DRAGON}\n生成剩余`
 
 describe('unseenPromptAdditions · 该红的', () => {
   it('分镜行：用户写「巨龙」，发出去多了定妆卡的身份特征和文本锚整段 → 两段都是看不见的追加', () => {

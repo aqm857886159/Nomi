@@ -152,7 +152,7 @@ it('accounts for both profiles, native factories, shared verb identities and the
     'read_script', 'read_timeline', 'read_transcript', 'write_script'])
   expect(new Set(inputs.map(([name]) => name))).toEqual(new Set(published.keys()))
   expect(inputs.filter(row => row[3] === 'normal').map(row => row[0])).toEqual(Object.keys(optional))
-  expect(new Set(inputs.map(([name, id]) => name + '/' + id)).size).toBe(110)
+  expect(new Set(inputs.map(([name, id]) => name + '/' + id)).size).toBe(111)
   for (const name of published.keys()) {
     const samples = inputs.filter(row => row[0] === name)
     expect(new Set(samples.map(row => row[4] === 'ok')), name).toEqual(new Set([true, false]))
@@ -198,7 +198,7 @@ function checkSchemas(rows: WireTool[], protocol: number, enabled: boolean) {
       expect(refs.filter(ref => ref.endsWith('/' + key + '"')).length, name).toBeGreaterThan(1)
     }
   }
-  let identical = 0
+  const changed: string[] = []
   for (const tool of tools) {
     const { name } = tool
     const row = rows.find(t => t.name === name)!
@@ -222,7 +222,7 @@ function checkSchemas(rows: WireTool[], protocol: number, enabled: boolean) {
         })
       }
     }
-    if (isDeepStrictEqual(row.parameters, original)) identical++
+    if (!isDeepStrictEqual(row.parameters, original)) changed.push(name)
     // Independently pin the permitted edits, including every nested constraint in the old branch.
     const source = published.get(name)!
     const normal = protocol === 3 ? { ...source, required: source.required ?? [] } : source
@@ -232,7 +232,28 @@ function checkSchemas(rows: WireTool[], protocol: number, enabled: boolean) {
     expect(wireAccepts(rows.find(t => t.name === 'move_clips')!, { moves: [{ clipId: value, startFrame: 0 }] })).toBe(false)
     expect(wireAccepts(rows.find(t => t.name === 'update_texts')!, { items: [{ clipId: 'c', text: value }] })).toBe(false)
   }
-  expect(identical).toBe(protocol === 3 ? (enabled ? 20 : 24) : (enabled ? 28 : 36))
+  // Protocol 3 fills absent top-level required arrays. Pin the exact affected
+  // tools so one accidental change cannot cancel out another in a count.
+  const filled = protocol === 3 ? [
+    'look_at_canvas', 'read_script', 'read_timeline', 'arrange_canvas', 'stage_shot', 'start_model_setup',
+    'preview_timeline', 'look_at_media', 'read_transcript', 'generate', 'undo', 'list_models',
+  ] : []
+  const expected = new Set([...filled, ...(enabled ? Object.keys(optional) : [])])
+  expect(changed.sort()).toEqual([...expected].sort())
+
+  const generate = rows.find(row => row.name === 'generate')!
+  const card = { shotIds: ['node-1'] }
+  const area = { area: { nodeId: 'node-1', change: '杯子换成红的' } }
+  expect(wireAccepts(generate, card)).toBe(true)
+  expect(wireAccepts(generate, area)).toBe(true)
+  expect(wireAccepts(generate, { shotIds: [' '] })).toBe(false)
+  const spec = catalog.find(t => t.name === 'generate')!
+  expect(declarationVerdict(spec, card, true)).toBe('ok')
+  expect(declarationVerdict(spec, area, true)).toBe('ok')
+  expect(declarationVerdict(spec, { ...card, ...area }, true)).toBe('custom:')
+  expect(declarationVerdict(spec, { operationId: 'op-1', ...area }, true)).toBe('custom:')
+  expect(declarationVerdict(spec, {}, true)).toBe('custom:')
+  expect(declarationVerdict(spec, { shotIds: [] }, true)).toBe('custom:')
 }
 
 function wireAccepts(tool: WireTool, args: JsonObject): boolean {
@@ -290,7 +311,7 @@ function checkCorpus(rows: WireTool[], enabled: boolean) {
   // Optional scope:null is dropped on normal schemas. In strict mode pi can coerce "" to
   // the null branch of outputName or changeId, but the actual pattern must still reject that string.
   expect(coercions).toEqual(enabled ? ['undo/blank', 'export_video/blank'] : ['read_script/null'])
-  expect([inputs.length, rawGap, preparedGap, reverse]).toEqual(enabled ? [110, 22, 23, 10] : [110, 21, 22, 2])
+  expect([inputs.length, rawGap, preparedGap, reverse]).toEqual(enabled ? [111, 22, 23, 10] : [111, 21, 22, 2])
   expect(gaps).toEqual({
     ...(enabled ? { read_script: 1 } : {}), read_timeline: 2, preview_timeline: 2, arrange_canvas: 3, stage_shot: 5, look_at_media: 4,
     read_transcript: 1, move_clips: 1, set_clip_properties: 1, swap_clip_media: 1, update_texts: 1, delete_from_canvas: 1,
@@ -358,6 +379,8 @@ it('captures tools/list and reconciles every frozen finding by identity', async 
     const listed = reply.result.tools
     const fields = ({ name, inputSchema, description }: Listed) => ({ name, inputSchema, description })
     expect(listed.map(fields)).toStrictEqual(MCP_TOOL_RESOLVER.list().map(fields))
+    expect(listed.find(row => row.name === 'nomi_operation_gate')!.inputSchema.required)
+      .toEqual(['leaseHandle', 'operationId', 'phase'])
     const identities = (rows: Listed[]) => rows.map(t => 'mcp/' + t.name).sort()
     const thin = identities(listed.filter(t => saidAbout({ description: t.description, schema: t.inputSchema }) < 120))
     const missing = identities(listed.filter(t => Object.keys(t.inputSchema.properties as object).length >= 10
@@ -443,8 +466,9 @@ const inputs: Sample[] = [
   ['add_shots', 'ratio', {media:'image',aspectRatio:'1:1',shots:[{prompt:'x'}]}, 'both', 'ok', '比例在整批设置'],
   ['add_shots', 'duration', {media:'video',shots:[{prompt:'x',durationSec:2}],options:[{name:'duration',value:'1'}]}, 'both', 'ok', '时长冲突在翻译时拦'],
   ['add_shots', 'same', {media:'video',shots:[{prompt:'x',durationSec:2}],options:[{name:'duration',value:'2'}]}, 'both', 'ok', '时长一致'],
-  ['add_anchors', 'style', {anchors:[{kind:'style',title:'t',prompt:'x'}]}, 'both', 'ok', '新建风格卡'],
-  ['add_anchors', 'no-title', {anchors:[{kind:'style',prompt:'x'}]}, 'neither', 'invalid_type:anchors.0.title', '卡片缺名字'],
+  ['add_anchors', 'prop', {anchors:[{kind:'prop',title:'t',prompt:'x'}]}, 'both', 'ok', '新建道具卡'],
+  ['add_anchors', 'style', {anchors:[{kind:'style',title:'t',prompt:'x'}]}, 'neither', 'invalid_enum_value:anchors.0.kind', '没有风格卡：风格写进每一镜'],
+  ['add_anchors', 'no-title', {anchors:[{kind:'prop',prompt:'x'}]}, 'neither', 'invalid_type:anchors.0.title', '卡片缺名字'],
   ['generate', 'plan', {"operationId":"o"}, 'both', 'ok', '计划号非空'],
   ['generate', 'shot', {"operationId":"o","shotIds":[""]}, 'neither', 'too_small:shotIds.0', '镜号为空'],
   ['add_clips', 'end', {"clips":[{"sourceId":"s"}]}, 'both', 'ok', '只写来源'],

@@ -6,10 +6,10 @@ import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import type { DynamicModelControl } from '../nodes/controls/parameterControlModel'
 import type { VendorMappingsReader } from '../nodes/controls/useChannelCreateBody'
 import { useRegionEditCost, type SendCost } from '../spend/useSendCost'
-import { freezeRegionEdit, type RegionRect } from './regionEdit'
+import { freezeRegionEdit, paintToPng, regionEditSizeBlock, regionEditSourceOf, type RegionRect } from './regionEdit'
 import { sendRegionEdit } from './regionEditAsk'
 import { chooseRegionEdit, regionEditControls, regionEditModelToAdd, type RegionEditChoice, type RegionEditPick } from './regionEditModels'
-import { peekRegionBefore, useMeasuredRegionSource, useRegionSourceSize, type RegionEditDraft } from './regionEditSession'
+import { peekRegionBefore, regionDraftKey, useMeasuredRegionSource, useRegionSourceSize, type RegionEditDraft } from './regionEditSession'
 
 const WHOLE: RegionRect = { x: 0, y: 0, width: 1, height: 1 }
 /** 只问价、不发送：圈图的内容不影响价，用一个不存在的地址占位，不为问价去画一张。 */
@@ -31,11 +31,12 @@ export type RegionEditOffer = Readonly<{
 }>
 
 /** 这一次要发的是什么、多少钱、现在能不能按：图上的写字框和对话栏那一格读同一份，按下去是同一件事。 */
-export function useRegionEditOffer({ node, draft, options, readMappings }: {
+export function useRegionEditOffer({ node, draft, options, readMappings, askId }: {
   node: GenerationCanvasNode | null
   draft: RegionEditDraft
   options: readonly ModelOption[]
   readMappings: VendorMappingsReader
+  askId?: string
 }): RegionEditOffer {
   const { t } = useTranslation()
   const measured = useMeasuredRegionSource(node)
@@ -65,12 +66,28 @@ export function useRegionEditOffer({ node, draft, options, readMappings }: {
       : undefined)
 
   const send = async (): Promise<void> => {
-    if (missing || !node || !pick || !draft.rect) return
+    if (missing || !node || !pick || !draft.rect || !measured) return
     peekRegionBefore(null)
-    // 发出去的圈图按量过的原图画（卡上记的大小只够判断收不收）。
-    const request = freezeRegionEdit({ node, size: measured, rect: draft.rect, text, meta: pick.meta, spec: pick.spec })
-    if (typeof request === 'string') throw new Error(t('generationCommon.regionEdit.failed'))
-    await sendRegionEdit(node.id, request)
+    // 发出去的圈图按量过的原图异步画（卡上记的大小只够判断收不收）；
+    // 点击瞬间即同步签发原项目、原问与原图版本，编码期间失效即终止，绝不串项目或跳过拒绝。
+    if (!regionEditSourceOf(node) || regionEditSizeBlock(pick.spec, measured)) {
+      throw new Error(t('generationCommon.regionEdit.failed'))
+    }
+    const [clickedNode, clickedRect, clickedSize, clickedPick, clickedText] = [node, draft.rect, measured, pick, text]
+    const draftKey = regionDraftKey(clickedNode)
+    await sendRegionEdit(
+      clickedNode.id,
+      async () => {
+        const pngUrl = await paintToPng(clickedPick.spec.paint, clickedRect, clickedSize)
+        const request = freezeRegionEdit(
+          { node: clickedNode, size: clickedSize, rect: clickedRect, text: clickedText, meta: clickedPick.meta, spec: clickedPick.spec },
+          () => pngUrl,
+        )
+        if (typeof request === 'string') throw new Error(t('generationCommon.regionEdit.failed'))
+        return request
+      },
+      { draftKey, ...(askId ? { askId } : {}) },
+    )
   }
   return { choice, pick, controls, cost, busy, blocked, missing, send }
 }

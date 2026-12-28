@@ -63,7 +63,7 @@ describe('「已下线」失败卡：换成后继', () => {
         </MantineProvider>,
       )
     })
-    const primary = container.querySelector<HTMLButtonElement>('[role="alert"] button[aria-label]')
+    const primary = Array.from(container.querySelectorAll<HTMLButtonElement>('[role="alert"] [data-decision-group] button')).at(-1)
     return { primary, onRetry }
   }
 

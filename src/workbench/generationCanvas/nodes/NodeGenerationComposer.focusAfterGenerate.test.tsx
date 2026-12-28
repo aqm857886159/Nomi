@@ -220,7 +220,7 @@ describe('image and video cards keep prompt focus after clicking generate (#107)
       expect(el).not.toBeNull()
       return el!
     })
-    const retryButton = stage.querySelector<HTMLButtonElement>('[data-board="retired.fail-footer-overflow"] button')
+    const retryButton = stage.querySelector<HTMLButtonElement>('[data-board="retired.fail-footer-overflow"] [data-decision-group] > :last-child button')
     expect(retryButton).not.toBeNull()
 
     await act(async () => {
@@ -276,7 +276,7 @@ describe('image and video cards keep prompt focus after clicking generate (#107)
         expect(el).not.toBeNull()
         return el!
       })
-      const primaryButton = stage.querySelector<HTMLButtonElement>('[data-board="retired.fail-footer-overflow"] button')
+      const primaryButton = stage.querySelector<HTMLButtonElement>('[data-board="retired.fail-footer-overflow"] [data-decision-group] > :last-child button')
       expect(primaryButton, item.name).not.toBeNull()
 
       await act(async () => {

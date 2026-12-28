@@ -70,6 +70,8 @@ import { createProject, executeProfileOperation, runTask } from "../runtime";
 import { readNomiLocalAsset } from "../assets/localAssetFile";
 import { resolveProjectRelativePath } from "../projects/repository";
 import { tryModel } from "../capabilityCore/modelOnboarding/tryModel";
+import { explainedRefusalOf } from "../shared/generationDefiniteSendRefusal";
+import { readCatalog } from "./catalogStore";
 import { runCustomCallTask } from "./customCallDispatch";
 import { resolveProductionReferenceUrls, reworkReferenceUrls } from "../capabilityCore/productionReferenceUrls";
 import { spendReferenceKey } from "../shared/contracts/pendingSpendConfirm";
@@ -521,11 +523,11 @@ describe("入口：三个发送入口，窗内链接失效 → 发出去的是�
     localAssets.read.set(reference(), asset("gen.png", link));
     return { vendor, model: relayModel(vendor.key), outbound: onlyLoopbackFetch() };
   };
-  const runtimeSend = (vendor: Vendor, model: Model) => executeProfileOperation({
+  const runtimeSend = (vendor: Vendor, model: Model, catalog?: Parameters<typeof executeProfileOperation>[1]) => executeProfileOperation({
     vendor, model, apiKey: "sk-test", stage: "create", operation: generateOperation,
     request: { kind: "image_edit", prompt: "keep the boat", extras: { modelKey: model.modelKey, referenceImages: [reference()] } },
     localAssetReader: (url: string) => (localAssets.read.get(url) as LocalAsset | undefined) ?? null,
-  } as Parameters<typeof executeProfileOperation>[0]);
+  } as Parameters<typeof executeProfileOperation>[0], catalog);
 
   it("runtime.ts 普通生成：失效 → 请求体里是上传后的新链接，生成 POST 1 次", async () => {
     const { vendor, model, outbound } = prepare(deadLink());
@@ -546,6 +548,27 @@ describe("入口：三个发送入口，窗内链接失效 → 发出去的是�
     expect(outbound).toEqual([]);
   });
 
+  it("runtime.ts 原图探测期间停用连接，原图可用也不发生成请求", async () => {
+    const { vendor, model, outbound } = prepare(aliveLink());
+    const catalog = readCatalog("shared");
+    // 真实回环请求已抵达、206 还没回，且不修改本次发送握有的 vendor。
+    const disable = (req: http.IncomingMessage) => {
+      if (req.url === "/gen/ok") customCall.catalog.current = { ...catalog, vendors: [{ ...vendor, enabled: false }] };
+    };
+    server.prependOnceListener("request", disable);
+    try {
+      const result = await runtimeSend(vendor, model, catalog).catch((error: unknown) => error);
+      expect(readCatalog("shared").vendors[0]?.enabled).toBe(false);
+      expect(hits.get("/gen/ok")).toBe(1);
+      expect(uploads).toHaveLength(0);
+      expect(outbound).toEqual([]);
+      expect({ refusal: explainedRefusalOf(result)?.refusalCode, posts: generated.length })
+        .toEqual({ refusal: "model-config", posts: 0 });
+    } finally {
+      server.off("request", disable);
+    }
+  });
+
   it("runtime.ts 普通生成：失效且上传全失败 → 抛「参考图没能送到服务商」，生成 POST 0 次", async () => {
     const { vendor, model, outbound } = prepare(deadLink());
     const failing = { ...vendor, assetIngestion: { strategy: "upload-multipart", endpoint: `${origin}/v1/uploads-fail`, urlPath: "url", accepts: ["image"] } as AssetIngestion };
@@ -555,6 +578,25 @@ describe("入口：三个发送入口，窗内链接失效 → 发出去的是�
     expect(generated).toHaveLength(0);
     // 匿名图床也被试过（兜底链），但全局 fetch 只放行回环：没有一个字节出过机器。
     expect(outbound.every((url) => !url.startsWith(origin))).toBe(true);
+  });
+
+  it("自定义调用在等待中换了上传地址：新旧通道都不传，脚本不运行", async () => {
+    const { vendor, model, outbound } = prepare(deadLink());
+    const spendGate = vi.fn(async () => {
+      const changed = relayVendor(vendor.key, { strategy: "upload-multipart", endpoint: `${origin}/v1/uploads-fail`, urlPath: "url", accepts: ["image"] });
+      customCall.catalog.current = { version: 13, vendors: [changed], models: [model], mappings: [], apiKeysByVendor: {} };
+    });
+    await expect(runCustomCallTask({
+      vendor, model, apiKey: "sk-test", customConfig: {}, script: "return {}", taskKind: "image_edit",
+      request: { kind: "image_edit", prompt: "keep the boat", extras: { modelKey: model.modelKey, referenceImages: [reference()] } },
+      kind: "image_edit", wantedKind: "image", projectId: "p", nodeId: "n", taskId: "t",
+      spendGate, localizeTaskAsset: vi.fn(),
+    })).rejects.toMatchObject({ refusalCode: "model-config" });
+    expect(spendGate).toHaveBeenCalledOnce();
+    expect(hits.size).toBe(0);
+    expect(uploads).toHaveLength(0);
+    expect(customCall.runScript).not.toHaveBeenCalled();
+    expect(outbound).toEqual([]);
   });
 
   it("customCallDispatch.ts 自定义调用：失效 → 脚本拿到的参考是新链接", async () => {

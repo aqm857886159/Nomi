@@ -54,10 +54,14 @@ describe('助手只改一块', () => {
     expect(receiptOf(decision)?.userSees).toContain('Nothing was sent')
   })
 
-  it('一次只能是一种：草稿和「只改一块」都给、都不给都退回', () => {
+  it('一次只能是一种：草稿/镜头卡和「只改一块」都给、都不给都退回', () => {
     expect(() => requireOneGenerateTarget({ operationId: 'op' })).not.toThrow()
+    expect(() => requireOneGenerateTarget({ shotIds: ['node-1'] })).not.toThrow()
+    expect(() => requireOneGenerateTarget({ operationId: 'op', shotIds: ['shot-1'] })).not.toThrow()
     expect(() => requireOneGenerateTarget({ area: AREA })).not.toThrow()
     expect(() => requireOneGenerateTarget({ operationId: 'op', area: AREA })).toThrow()
+    expect(() => requireOneGenerateTarget({ shotIds: ['node-1'], area: AREA })).toThrow()
+    expect(() => requireOneGenerateTarget({ shotIds: [] })).toThrow()
     expect(() => requireOneGenerateTarget({})).toThrow()
   })
 })

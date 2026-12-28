@@ -37,7 +37,7 @@ export type TimelineChange = Readonly<{ at: number; marks: readonly TimelineMark
 export const isClip = (item: Item): item is TimelineClip => 'type' in item
 export const lengthOf = ({ startFrame, endFrame }: Pick<Item, 'startFrame' | 'endFrame'>) => endFrame - startFrame
 const sourceEnd = (clip: TimelineClip) => clip.frameCount - clip.offsetEndFrame
-const markOf = (kind: TimelineMark['kind'], { id, startFrame, endFrame }: Item): TimelineMark => ({ kind, clipId: id, startFrame, endFrame })
+export const markOf = (kind: TimelineMark['kind'], { id, startFrame, endFrame }: Item): TimelineMark => ({ kind, clipId: id, startFrame, endFrame })
 
 /** 这个操作点名了哪几段。 */
 function namedBy(operation: TimelineOperation): (string | undefined)[] {

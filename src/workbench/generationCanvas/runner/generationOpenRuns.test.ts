@@ -54,6 +54,23 @@ it('a saved recovery card without an open marker asks before the next paid click
  expect(store().nodes.find(value => value.id === node.id)).toEqual(before)
 })
 
+it.each([
+ { runRecordId: 'original', hasTaskId: true, recoverable: true },
+ { runRecordId: 'original', hasTaskId: false, recoverable: false },
+ { runRecordId: 'older', hasTaskId: true, recoverable: false },
+])('the resend prompt only recommends retrieval for the same accepted task ($runRecordId, $hasTaskId)', async ({ runRecordId, hasTaskId, recoverable }) => {
+ const node = store().addNode({ kind: 'image', prompt: 'slow order' })
+ store().appendNodeRun(node.id, { id: 'original', status: 'recoverable', projectId: 'project-a', taskId: 'accepted-task', startedAt: 2 })
+ store().setNodeStatus(node.id, 'recoverable')
+ calls.open.mockResolvedValue([{ nodeId: node.id, runId: 'canvas-' + runRecordId, runRecordId, startedAt: 1, reason: 'in_flight', hasTaskId }])
+ const request = vi.mocked(useSpendConfirmStore.getState().requestConfirm).mockResolvedValue(false)
+ expect(await confirmAndRunNode(node.id, { initiator: 'user' })).toBe('declined')
+ const message = recoverable ? i18n.t('generationCommon.spend.resend.unretrieved') : i18n.t('generationCommon.spend.resend.unknown')
+ expect(request).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ message }))
+ expect(calls.execute).not.toHaveBeenCalled()
+ expect(store().nodes.find(item => item.id === node.id)?.runs?.[0]).toMatchObject({ id: 'original', status: 'recoverable', taskId: 'accepted-task' })
+})
+
 it('F3/F12: opening confirmation changes neither the original runs nor the free recovery state', async () => {
  vi.mocked(useSpendConfirmStore.getState().requestConfirm).mockResolvedValue(false)
  const id = add(); const before = structuredClone(store().nodes.find(node => node.id === id)!)
@@ -61,7 +78,7 @@ it('F3/F12: opening confirmation changes neither the original runs nor the free 
  await confirmAndRunNode(id, { initiator: 'user' })
  expect(calls.execute).not.toHaveBeenCalled()
  expect(store().nodes.find(node => node.id === id)).toEqual(before)
- expect(useSpendConfirmStore.getState().requestConfirm).toHaveBeenCalledOnce()
+ expect(useSpendConfirmStore.getState().requestConfirm).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ message: i18n.t('generationCommon.spend.resend.waiting') }))
 })
 it('F4: continuation still sends when the host reports that the old Run has already finished', async () => {
  const id = add()

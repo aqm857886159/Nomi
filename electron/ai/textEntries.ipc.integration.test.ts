@@ -64,19 +64,10 @@ vi.mock("electron", async () => {
 const fixture = vi.hoisted(() => ({ baseURL: "" }));
 vi.mock("../ipcSenderGuard", () => ({ assertTrustedSender: () => undefined }));
 vi.mock("../events/vendorCallTrace", () => ({ traceVendorCompleted: () => undefined, traceVendorRequested: () => undefined }));
-// 目录：一条启用着的文本模型，key 已解开。别的都走真的（准入、执行器、错误编码）。
-vi.mock("../catalog/executableModel", () => {
-  const selection = () => ({
-    vendor: { key: "fixture-text", name: "fixture", enabled: true, baseUrlHint: fixture.baseURL, providerKind: "openai-compatible", authType: "bearer" },
-    model: { modelKey: "fixture-model", vendorKey: "fixture-text", kind: "text", enabled: true },
-    apiKey: "sk-fixture-key",
-    customConfig: {},
-  });
-  return { findExecutableModel: selection, findExecutableModelForTask: selection };
-});
+// 目录：一条启用着的文本模型，用上面的隔离 safeStorage。别的都走真的（准入、执行器、错误编码）。
 vi.mock("../catalog/catalogStore", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../catalog/catalogStore")>()),
-  readCatalog: () => ({ vendors: [], models: [], mappings: [], apiKeysByVendor: {} }),
+  readCatalog: () => textUpstreamCatalog(fixture.baseURL),
 }));
 
 // 渲染层：桥就是真 preload 的 tasks 面（频道名一字不差），项目盘在内存里。
@@ -98,7 +89,7 @@ vi.mock("../../src/workbench/library/localProjectStore", async () => {
   };
 });
 
-import { startTextUpstream, reply, type UpstreamReply } from "../../tests/fixtures/textTasks/textUpstream";
+import { startTextUpstream, textUpstreamCatalog, reply, type UpstreamReply } from "../../tests/fixtures/textTasks/textUpstream";
 import * as runtime from "../runtime";
 import { appIntent } from "../productionRun/appOrder";
 import { registerTaskIpcHandlers } from "../tasks/taskIpcHandlers";

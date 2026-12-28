@@ -6,7 +6,7 @@ import { estimateTokens } from '@earendil-works/pi-coding-agent';
 import { formatAvailableModelsForPrompt } from '../../electron/shared/agentCapabilities/availableModels.js';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { createLaneFixture, readFixtureNativeEntries } from './laneFixture.mjs';
+import { createLaneFixture, fillsTheWindow, readFixtureNativeEntries, talkWithSummary } from './laneFixture.mjs';
 import { createLaneNativeAssembly } from '../../electron/agentLane/laneNativeAssembly.mjs';
 import { createTimelineLaneTools } from '../../electron/agentLane/laneTimelineTools.js';
 import type { LaneComposerContext } from '../../electron/shared/agentLane/laneDesktopContracts.js';
@@ -68,15 +68,12 @@ test('C58 resident read loads a Skill but refuses project files without coding',
 });
 
 test('C61 native compaction runs once the conversation reaches the end of the model window', async (t) => {
-  const fixture = await createLaneFixture(t, [
-    { type: 'text', text: '第 1 镜的节点 id 是 node-opening。' + '历史材料。'.repeat(18000), usage: { input: 81000, output: 100 } },
-    { type: 'text', text: '任务摘要：第 1 镜 = node-opening，已建节点待试拍。', usage: { input: 1200, output: 40 } },
-    { type: 'text', text: '继续第 1 镜。' },
-  ]);
+  const fixture = await createLaneFixture(t, talkWithSummary('任务摘要：第 1 镜 = node-opening，已建节点待试拍。',
+    [...fillsTheWindow('第 1 镜的节点 id 是 node-opening。'), { type: 'text', text: '继续第 1 镜。' }]));
   const lane = await fixture.openLane({ ...fixture.options, model: { ...fixture.options.model, contextWindow: 96_000 } });
   await lane.execute({ kind: 'prompt', text: '建第 1 镜，保留它的引用。' });
   await lane.execute({ kind: 'prompt', text: '第 1 镜继续。' });
-  assert.equal(fixture.http.requests.length, 3, 'An upstream summary request must precede the second assistant call (pi 1.7.0 skips empty-prefix LLM call)');
+  assert.equal(fixture.http.requests.length, 4, 'two steps, one summary written ahead and used as is, then the next answer');
   const last = JSON.stringify(fixture.http.requests.at(-1)?.body.messages);
   assert.match(last, /node-opening/);
   assert.match(last, /任务摘要/);
@@ -238,12 +235,11 @@ test('NF-0928-0003 one user turn that keeps re-reading a long script carries onl
   for (const [index, count] of han.entries()) {
     assert.ok(count <= han[0]! + oneCopy * 1.05, `request ${index} carries ${count} Han chars; one copy is ${oneCopy}: ${JSON.stringify(han)}`);
   }
-  // 每个旧副本保留一条说明，后续读取不改变它。
-  const notes = fixture.http.requests.map(request =>
-    JSON.stringify(request.body.messages).match(/Earlier read_script result omitted[^"]*/g) ?? []);
-  for (let i = 2; i <= reads; i++) {
-    assert.equal(notes[i]!.length, i - 1);
-    assert.deepEqual(notes[i]!.slice(0, -1), notes[i - 1]);
+  // 第一份原样留着，后面每次只回一句「和上面那次一样」；发过的内容不改。
+  const sent = fixture.http.requests.map((request) => request.body.messages as unknown[]);
+  for (let i = 1; i <= reads; i++) {
+    assert.deepEqual(sent[i]!.slice(0, sent[i - 1]!.length), sent[i - 1]);
+    assert.equal(JSON.stringify(sent[i]).match(/Nothing changed/g)?.length ?? 0, i - 1);
   }
 });
 

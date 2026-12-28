@@ -20,7 +20,7 @@ import { stationTimeout } from './_station-budget.mjs'
 import { NODE_COMPOSER_WIDTH } from './_composerWidth.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 import { expectArrivalsReachable, expectCanvasViewportHeld, expectToolbarInsideStageEverywhere, findCanvasBlankPoint, findEdgeHitPoint, waitForCanvasViewportSettled } from './_canvasHit.mjs'
-import { backToLibrary, canvasFitViewButton } from './_shell.mjs'
+import { AGENT_PANEL, backToLibrary, canvasFitViewButton, collapseAgentPanel, ensureAgentPanelOpen } from './_shell.mjs'
 import { clickFrameToolbarAction } from './_groupFrame.mjs'
 
 const root = makeTempDir('nomi-card-stack-walk-')
@@ -287,7 +287,20 @@ try {
   await expectAbsent(imagePreview, { provenBy: imagePreviewProof, message: '关闭后版本预览应从画布移除' })
   check('点卡片只是预览，主图没变', (await cardOrder()).join(',') === 'image-v3,image-v2')
   await expectAbsent(canvasComposer, { provenBy: await proveProbe(card('image-v2'), '关闭预览后第二版仍在宫格里'), message: '预览开关不浮出生成框' })
-  check('预览开关不选中节点（弹层是挂在节点里的门户，点击不冒回节点）', await imageNode.evaluate((node) => !node.closest('.react-flow__node')?.classList.contains('selected')))
+  // 明确点开某版，会选中所属节点并把所看的版本交给助手。浮层不能把这次选择换回主图。
+  await expect(imageNode, '主动预览后保留这张卡的选择').toHaveAttribute('data-selected', 'true')
+  await ensureAgentPanelOpen(win)
+  const chosen = win.locator(AGENT_PANEL).locator('[data-v4-chip-id="canvas-node:image-versions"]')
+  const v2 = uiText('zh-CN', 'generationCommon.versionCards.versionShort').replace('{{n}}', '2')
+  await expect(chosen, '选择应只进入助手输入框一次').toHaveCount(1)
+  await expect(chosen, '助手收到刚看过的版本而非当前主图').toHaveAttribute('title', `雨夜入场 · ${v2}`)
+  await expectVisible(chosen, '助手输入框标明当前预览版')
+  await collapseAgentPanel(win)
+  check('关闭预览和助手后主图仍为第一版', (await cardOrder()).join(',') === 'image-v3,image-v2')
+  const clearPoint = await findCanvasBlankPoint(win, { inset: 40 })
+  expect(clearPoint, '取消版本选择的空白处').not.toBeNull()
+  await win.mouse.click(clearPoint.x, clearPoint.y)
+  await expect(imageNode, '点空白仍能取消预览版的选择').not.toHaveAttribute('data-selected', 'true')
 
   const downloadPath = path.join(root, 'downloads', '雨夜入场.png')
   await launched.app.evaluate(({ dialog }, filePath) => {
@@ -298,7 +311,7 @@ try {
   check('版本卡提供下载入口', await imageDownloadButton.isEnabled())
   await clickOrFail(imageDownloadButton, '下载第 3 版')
   await expect.poll(() => fs.existsSync(downloadPath) && fs.statSync(downloadPath).size > 0, { message: '下载桥接应写出非空版本图片文件', timeout: stationTimeout() }).toBe(true)
-  check('版本图片下载文件非空', fs.statSync(downloadPath).size > 0)
+  check('保存的确实是第 3 版原图', fs.readFileSync(downloadPath).equals(fs.readFileSync(path.join(projectRoot, 'assets', 'generated', 'rain-3.svg'))))
 
   const deleteCard = card('image-v2')
   const deleteCardProof = await proveProbe(deleteCard, '待删除的第 2 版确实铺在画布上')

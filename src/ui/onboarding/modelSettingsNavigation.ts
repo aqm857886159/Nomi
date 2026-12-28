@@ -15,7 +15,7 @@ export type ModelSettingsPage =
   | { type: 'model'; vendorKey: string; modelKey: string }
   | { type: 'capability'; vendorKey: string; modelKey: string }
   | { type: 'add'; preset?: string; existingVendorKey?: string; initialScreen?: 'form' | 'scriptDraft'; integrationSessionId?: string }
-  | { type: 'verification'; runId: string }
+  | { type: 'verification'; runId: string; assistedModelKey?: string }
   | { type: 'script'; vendorKey: string; modelKey: string }
 
 export type ModelSettingsConnectionFocus = {
@@ -143,6 +143,8 @@ export function modelSettingsDialogOwner(
   navigation: ModelSettingsNavigation,
 ): Extract<ModelSettingsPage, { type: 'model' }> | null {
   const current = currentModelSettingsPage(navigation)
+  // 助手任务要能切到“自动化与权限”。全局弹窗不会随模型工作区隐藏，返回时再恢复原弹窗。
+  if (current.type === 'verification' && current.assistedModelKey) return null
   if (current.type !== 'model' && current.type !== 'capability' && current.type !== 'script' && current.type !== 'verification') {
     return null
   }

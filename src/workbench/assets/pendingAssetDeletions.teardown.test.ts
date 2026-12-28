@@ -8,6 +8,7 @@ import {
   clearActiveWorkbenchProjectSaveTarget,
   setActiveWorkbenchProjectSaveTarget,
 } from '../project/workbenchProjectSession'
+import { useTimelineVersionStore } from '../timeline/versions/timelineVersionStore'
 import { deleteAssetResult } from './deleteAssetResult'
 import {
   __resetPendingAssetDeletionsForTests,
@@ -65,6 +66,8 @@ function projectAsset(projectId: string, resultId: string): AssetRef {
 
 function setCanvas(projectId: string, nodes: GenerationCanvasNode[]): void {
   useGenerationCanvasStore.getState().restoreSnapshot({ nodes, edges: [], groups: [], selectedNodeIds: [] }, projectId)
+  // This fixture opened a readable project with no saved cuts. Null means the list is still unknown.
+  useTimelineVersionStore.setState({ rows: [], files: [] })
   setActiveWorkbenchProjectSaveTarget({
     projectId,
     canPersist: () => true,
@@ -95,8 +98,21 @@ describe('pendingAssetDeletions lifecycle, teardown isolation, and cross-project
   afterEach(() => {
     __resetPendingAssetDeletionsForTests()
     clearActiveWorkbenchProjectSaveTarget()
+    useTimelineVersionStore.setState(useTimelineVersionStore.getInitialState())
     clearHistory()
     restoreWindow()
+  })
+
+  it.each([
+    { label: 'unread', files: null },
+    { label: 'used by a saved cut', files: ['assets/generated/kept.png'] },
+  ])('does not trash a file when timeline references are $label', async ({ files }) => {
+    useTimelineVersionStore.setState({ files })
+    const result = await sweepPersistedAssetDeletions('project-A', [
+      { source: 'asset-library', relativePath: 'assets/generated/kept.png' },
+    ])
+    expect(result).toEqual({ keptReferencedCount: 1, deletedFileCount: 0, failedFileCount: 0 })
+    expect(deleteFiles).not.toHaveBeenCalled()
   })
 
   it('cancels a queued undo-eviction microtask when test reset runs before the microtask executes', async () => {

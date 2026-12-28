@@ -77,14 +77,17 @@ export async function materializeProductionStoryboard(data: Record<string, unkno
     connectedCount?: unknown
   }
   const clientIdToNodeId = createdNodeMap(applied?.clientIdToNodeId)
+  const canvasState = useGenerationCanvasStore.getState()
+  const resolveForPlan = (id: string) => clientIdToNodeId[id] || resolveCanvasToolNodeId(id, canvasState.nodes)
   // 落地后按各镜当前模式投影「行上的提示词 + 参考图」进节点：与分镜表点生成同一个投影（对等测试 shotOutbound.parity）。
-  projectPlanShotsOntoCreatedNodes(plan, (id) => clientIdToNodeId[id] || resolveCanvasToolNodeId(id), useGenerationCanvasStore.getState())
-  const nodeById = new Map(useGenerationCanvasStore.getState().nodes.map((node) => [node.id, node]))
+  projectPlanShotsOntoCreatedNodes(plan, resolveForPlan, canvasState)
+  const liveNodes = useGenerationCanvasStore.getState().nodes
+  const nodeById = new Map(liveNodes.map((node) => [node.id, node]))
   const bindings = args.nodes
     .map((created) => {
       const mapped = clientIdToNodeId[created.clientId]
       const nodeId =
-        typeof mapped === 'string' && mapped.trim() ? mapped : resolveCanvasToolNodeId(created.clientId)
+        typeof mapped === 'string' && mapped.trim() ? mapped : resolveCanvasToolNodeId(created.clientId, liveNodes)
       const node = nodeById.get(nodeId)
       const meta = node?.meta as Record<string, unknown> | undefined
       return {

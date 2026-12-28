@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { cn } from '../../utils/cn'
 import type { TimelineClipName } from '../generation/list/storyboardLabels'
 import { useWorkbenchStore } from '../workbenchStore'
+import { shownTimeline } from './timelineCommit'
 import { captionsRidingWith } from './kernel/timelineFollow'
 import { clipVisibleFrames, frameToPixel, pixelToFrame, sourceLeft } from './kernel/timelineGeometry'
 import { buildSnapPoints, heldSnap, resolveSnap, pixelThresholdToFrames, snapEnds, snapLabel, type SnapResult } from './snapping'
@@ -105,7 +106,7 @@ type ClipBodyProps = TimelineClipProps & {
 const clipBounds = (clip: TimelineClipData, scale: number) => ({ left: frameToPixel(clip.startFrame, scale), width: Math.max(1, frameToPixel(clipVisibleFrames(clip), scale) - 1) })
 /** 跟着比例走的都在这里：缩放时每一段只重画这一层。 */
 function ClipBody({ clip, role, played, enterFrames, enterFrom, lifted, fps, name, duration, sound, state, startLabel, endLabel, ...hint }: ClipBodyProps & ClipHintTarget): JSX.Element {
-  const scale = useWorkbenchStore((state) => state.timeline.scale)
+  const scale = useWorkbenchStore((state) => shownTimeline(state).scale)
   // 仅订阅"本 clip 是否选中"（布尔），避免选区变化时所有 clip 重渲染
   const isSelected = useWorkbenchStore((state) => state.selectedTimelineClipIds.includes(clip.id))
   const splitMode = useWorkbenchStore((state) => state.timelineSplitMode)
@@ -116,10 +117,9 @@ function ClipBody({ clip, role, played, enterFrames, enterFrom, lifted, fps, nam
   // 剪刀模式：悬停时切点线相对本 clip 左缘的像素位置（null = 不在切点范围/未悬停）
   const [cutPx, setCutPx] = React.useState<number | null>(null)
   // 裁剪提示「裁完多长，少了多少」，只在拖边时出现。
-  // 只记从哪条边、哪一帧开始裁；显示的数按片段现在真实的边算（可能被相邻片段或素材长度挡住）。spent = 还在往外拉，可素材到头了。
-  const [trimming, setTrimming] = React.useState<{ edge: 'left' | 'right'; from: number; spent: boolean } | null>(null)
-  // 起点往后挪是变短，终点往后挪是变长。
-  const grownFrames = trimming ? (clip[EDGE_FIELD[trimming.edge]] - trimming.from) * (trimming.edge === 'left' ? -1 : 1) : 0
+  // 裁左合拢后起点不动，变化量看实际露出的长度；spent = 还在往外拉，可素材到头了。
+  const [trimming, setTrimming] = React.useState<{ edge: 'left' | 'right'; length: number; spent: boolean } | null>(null)
+  const grownFrames = trimming ? clipVisibleFrames(clip) - trimming.length : 0
   const clipRef = React.useRef<HTMLDivElement | null>(null)
   // 手里那一段说离这一行多高，写在这一行上：一起拎着的几段都照它走。
   const [lift, setLift] = React.useState<{ clientY: number; grab: number } | null>(null)
@@ -158,11 +158,13 @@ function ClipBody({ clip, role, played, enterFrames, enterFrom, lifted, fps, nam
       event.preventDefault()
       event.stopPropagation()
       const pressed = useWorkbenchStore.getState().timeline
-      const trim = { edge, from: clip[EDGE_FIELD[edge]] }
+      const from = clip[EDGE_FIELD[edge]]
+      const trim = { edge, length: clipVisibleFrames(clip) }
       const excludeClipIds = new Set([clip.id])
       let cachedPlayhead = Number.NaN
       let cachedSnapPoints: ReturnType<typeof buildSnapPoints> = []
       let lastDeltaFrame: number | null = null
+      let lastKeepGap = false
       let lastSnapEnabled: boolean | null = null
       lastSnapLabelRef.current = null
       const snaps = createDragSnapSwitch(event)
@@ -181,14 +183,17 @@ function ClipBody({ clip, role, played, enterFrames, enterFrom, lifted, fps, nam
           }
           const targets = { excludeClipIds, playheadFrame }
           const snapEnabled = snaps(moveEvent)
-          const snap = snapEnabled ? resolveSnap(trim.from + deltaFrame, cachedSnapPoints, pixelThresholdToFrames(scaleNow)) : null
-          if (snap) deltaFrame = snap.frame - trim.from
-          if (!playheadChanged && deltaFrame === lastDeltaFrame && snapEnabled === lastSnapEnabled) return
+          const snap = snapEnabled ? resolveSnap(from + deltaFrame, cachedSnapPoints, pixelThresholdToFrames(scaleNow)) : null
+          if (snap) deltaFrame = snap.frame - from
+          const keepGap = moveEvent.altKey
+          if (!playheadChanged && deltaFrame === lastDeltaFrame && snapEnabled === lastSnapEnabled && keepGap === lastKeepGap) return
+          lastKeepGap = keepGap
           lastDeltaFrame = deltaFrame
           lastSnapEnabled = snapEnabled
-          store.resizeTimelineClip(clip.id, edge, deltaFrame)
+          store.resizeTimelineClip(clip.id, edge, deltaFrame, { keepGap })
           const now = clipNow(clip), reached = now[EDGE_FIELD[edge]]
-          const spent = (trim.from + deltaFrame - reached) * (edge === 'left' ? -1 : 1) > 0 && sourceLeft(now, edge) <= 0
+          const wantedGrow = edge === 'left' ? -deltaFrame : deltaFrame
+          const spent = wantedGrow > clipVisibleFrames(now) - trim.length && sourceLeft(now, edge) <= 0
           applySnapGuide(heldSnap(snap, [reached], useWorkbenchStore.getState().timeline, targets))
           // 刚按下、还没挪出一帧时不算在裁。裁开了再拖回原处也接着显示，大画面一直看着手里这一头。
           if (deltaFrame === 0 && useWorkbenchStore.getState().timelineTrimFrame === null) return
@@ -426,12 +431,12 @@ function ClipBody({ clip, role, played, enterFrames, enterFrom, lifted, fps, nam
 /** 名字、多长、声音这些跟比例无关的在这一层算好，缩放时不重算，提示也不跟着重画。 */
 function TimelineClip({ clip, role, enterFrames, enterFrom, lifted }: TimelineClipProps): JSX.Element {
   const { t } = useTranslation()
-  const fps = useWorkbenchStore((state) => state.timeline.fps) || 30
+  const fps = useWorkbenchStore((state) => shownTimeline(state).fps) || 30
   const name = useTimelineClipName(clip)
   const duration = timelineTimecodePrecise(clipVisibleFrames(clip), fps)
   const played = usePlayableClip(clip)
   const playedFrom = usePlayableClip(enterFrom)
-  useMediaViewport(played.url, React.useCallback(() => clipBounds(clip, useWorkbenchStore.getState().timeline.scale), [clip]))
+  useMediaViewport(played.url, React.useCallback(() => clipBounds(clip, shownTimeline(useWorkbenchStore.getState()).scale), [clip]))
   const sound = useClipSound(played, fps)
   const state = useClipState(clip)
   // 停上去：哪一镜、多长；全名；这一段怎么了；波形没读出来时说一声。

@@ -2,6 +2,7 @@
 import React from 'react'
 import { flushSync } from 'react-dom'
 import { useWorkbenchStore } from '../workbenchStore'
+import { shownTimeline } from './timelineCommit'
 import { pressedInEditingArea, shortcutSurfaceMayHandle } from '../shortcutSurface'
 import { isTimelineGestureActive } from './timelineGesture'
 import { frameToPixel } from './kernel/timelineGeometry'
@@ -11,9 +12,9 @@ const WHEEL_ZOOM_FACTOR = 1.24
 
 /** 改缩放，frame 这一帧前后停在屏幕原处。滚轮给指针底下那一帧，键和按钮给播放头。 */
 function zoomAroundFrame(scroller: HTMLElement, frame: number, nextScale: number): void {
-  const before = useWorkbenchStore.getState().timeline.scale
+  const before = shownTimeline(useWorkbenchStore.getState()).scale
   flushSync(() => useWorkbenchStore.getState().setTimelineZoom(nextScale))
-  scroller.scrollLeft += frame * (useWorkbenchStore.getState().timeline.scale - before)
+  scroller.scrollLeft += frame * (shownTimeline(useWorkbenchStore.getState()).scale - before)
 }
 
 /** 时间轴内容露出来多宽（不算左边的轨道名）。 */
@@ -30,12 +31,13 @@ export function useTimelineViewport(
     const scroller = scrollerRef.current
     const content = contentRef.current
     if (!scroller || !content) return
-    const { timeline, timelinePlayheadFrame: frame } = useWorkbenchStore.getState()
+    const state = useWorkbenchStore.getState()
+    const frame = state.timelinePlayheadFrame
     const visible = visibleWidth(scroller)
-    const x = frame * timeline.scale
+    const x = frame * shownTimeline(state).scale
     const seen = x >= scroller.scrollLeft && x <= scroller.scrollLeft + visible
     zoomAroundFrame(scroller, frame, nextScale)
-    if (!seen) scroller.scrollLeft = Math.max(0, frame * useWorkbenchStore.getState().timeline.scale - visible / 2)
+    if (!seen) scroller.scrollLeft = Math.max(0, frame * shownTimeline(useWorkbenchStore.getState()).scale - visible / 2)
   }, [scrollerRef, contentRef])
 
   React.useEffect(() => {
@@ -46,7 +48,7 @@ export function useTimelineViewport(
       if ((event.target as Element).closest('[role="dialog"], [role="menu"]')) return
       if (event.ctrlKey || event.metaKey) {
         event.preventDefault()
-        const { scale } = useWorkbenchStore.getState().timeline
+        const { scale } = shownTimeline(useWorkbenchStore.getState())
         const x = Math.max(0, event.clientX - (contentRef.current?.getBoundingClientRect().left ?? event.clientX))
         zoomAroundFrame(scroller, x / scale, scale * (event.deltaY < 0 ? WHEEL_ZOOM_FACTOR : 1 / WHEEL_ZOOM_FACTOR))
       } else if (!event.shiftKey && Math.abs(event.deltaY) > Math.abs(event.deltaX) && scroller.scrollHeight <= scroller.clientHeight) {
@@ -64,7 +66,7 @@ export function useTimelineViewport(
     const content = contentRef.current
     if (state.timelinePlayheadFrame === previous.timelinePlayheadFrame || !scroller || !content || isTimelineGestureActive()) return
     const visible = visibleWidth(scroller)
-    const x = frameToPixel(state.timelinePlayheadFrame, state.timeline.scale)
+    const x = frameToPixel(state.timelinePlayheadFrame, shownTimeline(state).scale)
     if (visible > 0 && (x < scroller.scrollLeft || x > scroller.scrollLeft + visible)) scroller.scrollLeft = Math.max(0, x - 8)
   }), [scrollerRef, contentRef])
 
@@ -72,7 +74,7 @@ export function useTimelineViewport(
     const panel = panelRef.current
     // 生成页的时间轴和画布同屏：刚按在时间轴里才轮到它。
     if (!shortcutSurfaceMayHandle(panel) || (!fullDensity && !pressedInEditingArea(panel))) return
-    zoomAtPlayhead(useWorkbenchStore.getState().timeline.scale * (direction > 0 ? 1.25 : 0.8))
+    zoomAtPlayhead(shownTimeline(useWorkbenchStore.getState()).scale * (direction > 0 ? 1.25 : 0.8))
   }), [panelRef, fullDensity, zoomAtPlayhead])
 
   return zoomAtPlayhead

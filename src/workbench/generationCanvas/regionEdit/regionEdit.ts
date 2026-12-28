@@ -7,6 +7,7 @@ import type { ModelOption } from '../../../config/models'
 import type { AreaBox } from '../../../../electron/shared/agentCapabilities/areaEdit'
 import type { ArchetypeRegionEdit, ModelArchetype } from '../../../../electron/shared/modelArchetypes/types'
 import { ASPECT_RATIO_META_KEYS } from '../../../../electron/shared/aspectRatioValue'
+import { modesInTask } from '../../../../electron/shared/modelArchetypes/modeForInputs'
 import { GENERIC_REFERENCE_KEYS } from '../../../../electron/shared/modelArchetypes/referenceKeys'
 import { modelText } from '../../ai/systemPrompt/modelText'
 import { getGenerationNodeExecutionKind } from '../model/generationNodeKinds'
@@ -68,8 +69,10 @@ export function regionPixels(rect: RegionRect, size: PixelSize): { x: number; y:
 }
 
 /** 这个档案里「给图改图」的那个方式（放大、拆图层也收图，但它们不听一句话）。 */
-export function regionEditModeOf(archetype: ModelArchetype | null | undefined) {
-  return archetype?.modes.find((mode) => mode.transportTaskKind === 'image_edit' && mode.id !== 'upscale' && !mode.layerSplit)
+export function regionEditModeOf(archetype: ModelArchetype | null | undefined, vendor: string | null = null) {
+  return archetype
+    ? modesInTask(archetype, { kind: 'image_edit', vendor }).find((mode) => mode.id !== 'upscale' && !mode.layerSplit)
+    : undefined
 }
 
 /**
@@ -79,7 +82,7 @@ export function regionEditModeOf(archetype: ModelArchetype | null | undefined) {
 export function regionEditSpecOf(option: ModelOption | null | undefined, readMappings: VendorMappingsReader): ArchetypeRegionEdit | null {
   if (!option?.vendor) return null
   const archetype = resolveArchetypeForOption(option, { variantId: undefined, modelId: option.modelKey })
-  const mode = regionEditModeOf(archetype)
+  const mode = regionEditModeOf(archetype, option.vendor)
   const spec = archetype?.regionEdit
   if (!spec || !mode || option.customCallScriptModes?.includes(mode.id)) return null
   const wire = readModeChannelBody(option.vendor, option.modelKey || option.value, 'image_edit', mode.id, readMappings)
@@ -122,15 +125,35 @@ export function drawRegionPaint(context: PaintContext, paint: ArchetypeRegionEdi
   context.fillRect(box.x, box.y, box.width, box.height)
 }
 
-/** 只有几条直边、和原图同尺寸的 PNG，几 KB；就地带着走，不落进项目素材。 */
-function paintToPng(paint: ArchetypeRegionEdit['paint'], rect: RegionRect, size: PixelSize): string {
-  const canvas = document.createElement('canvas')
-  canvas.width = size.width
-  canvas.height = size.height
-  const context = canvas.getContext('2d')
-  if (!context) throw new Error('region paint: no 2d context')
-  drawRegionPaint(context, paint, rect, size)
-  return canvas.toDataURL('image/png')
+function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => (typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('region paint: empty data url')))
+    reader.onerror = () => reject(reader.error ?? new Error('region paint: read failed'))
+    reader.readAsDataURL(blob)
+  })
+}
+
+/** 只有几条直边、和原图同尺寸的 PNG，几 KB；异步编码不冻主线程，就地带着走，不落进项目素材。 */
+export async function paintToPng(paint: ArchetypeRegionEdit['paint'], rect: RegionRect, size: PixelSize): Promise<string> {
+  let blob: Blob | null
+  if (typeof OffscreenCanvas !== 'undefined') {
+    const offscreen = new OffscreenCanvas(size.width, size.height)
+    const context = offscreen.getContext('2d')
+    if (!context) throw new Error('region paint: no 2d context')
+    drawRegionPaint(context, paint, rect, size)
+    blob = await offscreen.convertToBlob({ type: 'image/png' })
+  } else {
+    const canvas = document.createElement('canvas')
+    canvas.width = size.width
+    canvas.height = size.height
+    const context = canvas.getContext('2d')
+    if (!context) throw new Error('region paint: no 2d context')
+    drawRegionPaint(context, paint, rect, size)
+    blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
+  }
+  if (!blob) throw new Error('region paint: png encode failed')
+  return blobToDataUrl(blob)
 }
 
 /** 给模型的那句话：说清圈的意思、只动哪里。创作者写的原样放进去。 */
@@ -155,7 +178,7 @@ const sourceTier = (size: PixelSize): string => size.width * size.height <= 1024
 /** 点下去那一刻：把那一版、圈、那句话、模型和参数冻成一次请求。冻不成就说为什么，不退成整张重画。 */
 export function freezeRegionEdit(
   input: Readonly<{ node: GenerationCanvasNode; size: PixelSize | null; rect: RegionRect; text: string; meta: Record<string, unknown>; spec: ArchetypeRegionEdit }>,
-  render: typeof paintToPng = paintToPng,
+  render: (paint: ArchetypeRegionEdit['paint'], rect: RegionRect, size: PixelSize) => string,
 ): RegionEditRequest | RegionEditBlock {
   const { node, size, rect, spec } = input
   const source = regionEditSourceOf(node)
@@ -179,7 +202,12 @@ export function regionEditExecutionNode(node: GenerationCanvasNode, request: Reg
   const { source, paint, text } = request
   const kept = Object.fromEntries(Object.entries(request.meta).filter(([key]) => !DROPPED_META_KEYS.has(key) && !GENERIC_REFERENCE_KEYS.has(key)))
   const archetype = resolveTaskArchetype(kept)
-  const mode = regionEditModeOf(archetype)
+  const rawVendor = typeof kept.modelVendor === 'string' && kept.modelVendor.trim()
+    ? kept.modelVendor.trim()
+    : typeof kept.vendor === 'string' && kept.vendor.trim()
+      ? kept.vendor.trim()
+      : null
+  const mode = regionEditModeOf(archetype, rawVendor)
   const meta = archetype && mode ? applyHumanModeChoice(kept, archetype, mode.id) : kept
   return {
     ...node,
