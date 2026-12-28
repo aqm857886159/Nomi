@@ -7,7 +7,7 @@
 //   ① 没选中（只点一下正文）：浮条不出。
 //   ② 拆成镜头：交给 Agent——这句恰好发出去 1 次、留在创作面；气泡上的技能小签和回复头上的凭据
 //      印技能库里的名字，不印 key（分镜启动器发的是点号 key）。先走这颗，后面「没多出气泡」才有活探针。
-//   ③ 生成图片：画布多一个图片节点、提示词就是这句；回到创作面，对话里没多出气泡、没发文本请求。
+//   ③ 生成图片：当前仍在创作面，手动去画布核对图片草稿和提示词，回到创作面，对话里没多出气泡、没发文本请求。
 //   ④ 生成视频（用户点的那颗相机）：画布多一个视频节点；同样不发文字。
 //   ⑤ 回到创作面再选一次：真窗里浮条的位置（「拆成镜头」在「AI 编辑」右边、「生成」只剩图片和视频）
 //      和对话里的「分镜规划」同框拍一张，中英各一张，拿去和样张逐项对账。
@@ -19,9 +19,10 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { clickOrFail, expect, expectAbsent, proveProbe } from './_assert.mjs'
-import { flattenRequestText } from './agent-runtime-fixture.mjs'
+import { FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
 import {
   ASSISTANT_MESSAGE,
+  COMPOSER_MODEL,
   CREATION_PANEL,
   DOCUMENT,
   USER_BUBBLE,
@@ -76,7 +77,8 @@ try {
   const popover = win.locator(POPOVER)
   const workspace = win.locator(WORKSPACE)
   const generateButton = (key) => popover.getByRole('button', { name: uiText(locale, key), exact: true })
-  await clickOrFail(doc, '创作正文')
+  // 空稿中央放着可点的样片，真实书写入口在第一行。
+  await clickOrFail(doc.locator('p').first(), '创作正文首行')
   await win.keyboard.type(SENTENCE)
 
   /** 用户那一下：先在正文里点一下，再从句首拖到句尾。返回浏览器里真选中的字。 */
@@ -119,9 +121,13 @@ try {
     reply: { type: 'text', text: REPLY },
   })
   await dragSelect()
-  await clickOrFail(generateButton('creationAi.selection.storyboard'), '浮条「拆成镜头」')
-  await recorded(planned.received, '拆成镜头发出的那次请求')
   const panel = win.locator(CREATION_PANEL)
+  const button = generateButton('creationAi.selection.storyboard')
+  await expect(panel.locator(`${COMPOSER_MODEL} [data-v4-model-name]`)).toHaveAttribute('data-v4-model-name', FIXTURE_TEXT_MODEL_LABEL)
+  await expect(button).toBeEnabled()
+  // 这里不导航。用同一句的请求和回复判断完成，与常驻输入框发送一致。
+  await clickOrFail(button, '浮条「拆成镜头」', { noWaitAfter: true })
+  await recorded(planned.received, '拆成镜头发出的那次请求')
   await waitForV4TurnIdle(win, { panel: CREATION_PANEL, settledBy: panel.getByText(REPLY).first() })
   expect(sentenceRequests(), '选中的那句该恰好发给 Agent 一次').toBe(1)
   await expect(workspace, '「拆成镜头」不该把人带离创作面').toHaveAttribute('data-workspace-mode', 'creation')
@@ -149,12 +155,15 @@ try {
   await walk.snap(`after-storyboard-${locale}`)
   const bubbleProof = await proveProbe(userBubbles.first(), '「拆成镜头」发出去的那条用户气泡')
 
-  /** 建节点的两颗：切到画布、多一个对应节点、提示词是这句；回到创作面，对话里没有多出任何气泡、这句没再发出去。 */
+  /** 后台建草稿不打断创作。手动切到画布核对节点，再回创作面核对对话和请求。 */
   const createsNodeOnly = async ({ key, label, kind, expected }) => {
     const before = walk.fixture.requests.length
     await dragSelect()
     await clickOrFail(generateButton(key), `浮条「${label}」`)
-    await expect(workspace, `点「${label}」后没切到生成画布`).toHaveAttribute('data-workspace-mode', 'generation')
+    await expectAbsent(popover, { provenBy: popoverProof, message: `点「${label}」后选区浮条没收起` })
+    await expect(workspace, `点「${label}」建草稿却离开了创作面`).toHaveAttribute('data-workspace-mode', 'creation')
+    await switchWorkspace(win, 'generation')
+    await expect(workspace, `查看「${label}」草稿时没切到生成画布`).toHaveAttribute('data-workspace-mode', 'generation')
     await expect.poll(canvasNodes, { message: `点「${label}」后画布上的节点不对（种类 + 提示词，按建出顺序）` })
       .toEqual(expected)
     await walk.snap(`after-${kind}-${locale}`)
