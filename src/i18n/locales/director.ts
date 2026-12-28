@@ -23,9 +23,8 @@ export const zhDirector = {
   editor: {
     aria: '3D 导演台',
     exit: '退出导演台',
-    exitConfirmTitle: '退出导演台',
-    exitConfirmMessage: '是否确认退出？数据会自动保存。',
-    exitConfirmOk: '退出',
+    finishRecordingFirst: '请先完成或取消录制，再退出导演台。',
+    exitPending: '还没确认最新改动已保存。请再点一次返回。',
     ualMigrated: '已换成新的默认人偶和动作库：{{actions}} 处跪 / 坐地动作换成了相近动作，{{bones}} 处手指等细节姿势没有保留。改动保存后再用旧版 Nomi 打开，人偶会停在 T 字姿势、不会动。',
     editMode: '编辑模式',
     editModeRest: '静止',
@@ -1020,9 +1019,8 @@ export const enDirector = {
   editor: {
     aria: '3D director',
     exit: 'Exit director',
-    exitConfirmTitle: 'Exit director',
-    exitConfirmMessage: 'Exit now? Your work is saved automatically.',
-    exitConfirmOk: 'Exit',
+    finishRecordingFirst: 'Finish or cancel the recording before leaving the director.',
+    exitPending: 'Your latest changes may still be saving. Try going back again.',
     ualMigrated: 'Switched to the new default mannequin and action library: {{actions}} kneel / sit-on-ground actions now use the closest match, and {{bones}} finger-level pose tweaks were not kept. Once you save a change, older Nomi versions will show these characters frozen in a T-pose.',
     editMode: 'Edit mode',
     editModeRest: 'rest',
