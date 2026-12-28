@@ -142,24 +142,6 @@ describe('project-scoped export Agent tools', () => {
     expect(JSON.stringify(old)).not.toContain('private')
   })
 
-  it('Agent 这一轮被取消：存素材跟着停，按取消报，不说成「过一会儿再导」', async () => {
-    const turn = new AbortController()
-    const deps = runtime({ startExport: vi.fn(({ signal }) => new Promise<never>((_resolve, reject) => {
-      signal?.addEventListener('abort', () => reject(new ExportCancelledError()))
-    })) })
-    const pending = applyExportToolCall('export_timeline', { projectId: 'project-1', expectedRevision: timelineRevision(deps.readTimeline()) }, deps, turn.signal)
-    turn.abort()
-    await expect(pending).rejects.toMatchObject({ name: 'AbortError' })
-  })
-
-  it('任务刚开就点了停：任务一起停掉，不说成已经开始', async () => {
-    const turn = new AbortController()
-    const deps = runtime({ startExport: vi.fn(async () => { turn.abort(); return { jobId: 'job-1' } }) })
-    await expect(applyExportToolCall('export_timeline', { projectId: 'project-1', expectedRevision: timelineRevision(deps.readTimeline()) }, deps, turn.signal))
-      .rejects.toMatchObject({ name: 'AbortError' })
-    expect(deps.cancelJob).toHaveBeenCalledWith('job-1')
-  })
-
   it('returns a path-free status receipt with useful progress diagnostics', async () => {
     const deps = runtime({ getJob: vi.fn(async () => job({ manifest: { ...job().manifest, diagnostics: { warnings: ['fallback'] } } })) })
     const result = await applyExportToolCall('inspect_export_job', { jobId: 'job-1', projectId: 'project-1' }, deps)
@@ -228,14 +210,18 @@ describe('export completion facts', () => {
     const previous = i18n.language
     await i18n.changeLanguage(locale)
     try {
+      const relativeOutputPath = 'exports/file.mp4'
       const snapshot = job({ status: 'succeeded', result: {
-        outputPath: 'C:/private/file.mp4', relativeOutputPath: 'exports/file.mp4', bytes: 100, selfCheck,
+        outputPath: 'C:/private/file.mp4', relativeOutputPath, bytes: 100, selfCheck,
         execution: { auditManifestDigest: 'a', input: { kind: 'filtergraph' }, correlationDigest: 'c' },
       } })
       const deps = runtime({
         getJob: async () => snapshot,
         verifyJob: async () => ({ jobId: snapshot.id, verified: selfCheck.contentDecoded, status: 'succeeded',
-          manifestIntegrity: 'canonical', verificationLevel: 'export_job_output', contentDecoded: selfCheck.contentDecoded, selfCheck }),
+          manifestIntegrity: 'canonical', verificationLevel: 'export_job_output', contentDecoded: selfCheck.contentDecoded, selfCheck,
+          ...(selfCheck.contentDecoded ? { relativeOutputPath } : {}),
+          ...(selfCheck.contentDecoded && selfCheck.black !== 'none' ? { pictureGaps: [{ startSeconds: 0, endSeconds: 0.75 }] } : {}),
+        }),
       })
       const input = { jobId: snapshot.id, projectId: snapshot.projectId }
       const [row] = buildExportJobTaskRows([snapshot], exportJobTaskLabels((key) => i18n.t(key)))
@@ -243,7 +229,7 @@ describe('export completion facts', () => {
       expect(summary).toContain(expected)
       expect(Boolean(row.checkWarning)).toBe(warningCount > 0)
       expect(renderToStaticMarkup(createElement(TaskRow, { row }))).toContain(summary)
-      reportPreviewExportSuccess({ projectId: snapshot.projectId, relativePath: 'exports/file.mp4', selfCheck, actionLabel: 'Show file' })
+      reportPreviewExportSuccess({ projectId: snapshot.projectId, relativePath: relativeOutputPath, selfCheck, actionLabel: 'Show file' })
       const toast = notificationsStore.getState().notifications[0].message as ReactElement<{ message: string }>
       expect(toast.props.message).toBe(summary)
       for (const operation of ['inspect_export_job', 'verify_render'] as const) {

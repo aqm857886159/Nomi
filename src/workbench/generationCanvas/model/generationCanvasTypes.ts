@@ -96,6 +96,8 @@ export type GenerationNodeResult = {
   settledCredits?: number
   settledUsd?: number
   remoteExpiresAt?: number
+  /** 要了「返回尾帧」的视频才有：`url: null` = 这次没给；`cardId` = 已经落成哪张图片卡。 */
+  lastFrame?: { url: string | null; cardId?: string }
   raw?: unknown
   createdAt: number
   /** Phase E E11: Complete provenance for reproducibility. */
@@ -138,6 +140,8 @@ export type GenerationNodeProgress = {
    * 花钱的那条路在主进程准入前只占显示、不写记录，那一段只有进度认得出是出高清（runOwnOutcomes 每一帧都盖上）。
    */
   draftTaskId?: string
+  /** 这次在跑的是「改一块」：照着改的那一版（和运行记录 attempt.editedFrom 同一个值）。 */
+  editedFrom?: string
   /** 这次运行能怎么停：干活的一方在拿到回执 / 开始处理时声明（model/taskCancelRoute）。没有 = 没有真能停下上游的路。 */
   cancel?: TaskCancelRoute
   heartbeat?: GenerationProgressHeartbeat
@@ -158,6 +162,8 @@ export type GenerationNodeRunAttempt = {
   modelKey: string
   /** 这次是从这条样片出高清（提交那一刻从请求的 draft_task_id 记下）；普通发送不带。 */
   draftTaskId?: string
+  /** 这次是「改一块」：照着改的那一版（`resultIdentity`，点下去那一刻记下）；普通发送不带。 */
+  editedFrom?: string
 }
 
 /**

@@ -168,7 +168,7 @@ export function applyModelBoxDefaults<T extends DefaultsRow>(
     .map(({ row }) => ({ row, collapsed: defaultCollapsed(row) }))
 }
 
-/** 测试用：两张表里登记的全部标识。 */
+/** 测试用：两张表里登记的全部标识。 @internal 只给测试用 */
 export function registeredModelBoxDefaultKeys(): string[] {
   return [...DEFAULT_ORDER, ...DEFAULT_COLLAPSED]
 }

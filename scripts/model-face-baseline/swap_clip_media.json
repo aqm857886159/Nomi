@@ -12,6 +12,9 @@
     "timeoutMs": 60000
   },
   "internalGroup": "timeline",
+  "mcpGuidelines": [
+    "Use integer frames at the timeline fps for all positions and durations."
+  ],
   "mcpTransportFields": null,
   "name": "swap_clip_media",
   "nextAction": "none",
@@ -19,15 +22,11 @@
   "profiles": [
     "internal"
   ],
-  "promptGuidelines": [
-    "Use integer frames at the timeline fps for all positions and durations."
-  ],
-  "promptSnippet": "Replace a clip's source media or source offset, keeping position, length and framing.",
   "publishedJsonSchema": {
     "additionalProperties": false,
     "properties": {
       "clipId": {
-        "description": "Target",
+        "description": "Clip id (read_timeline)",
         "pattern": "\\S",
         "type": "string"
       },

@@ -225,19 +225,19 @@ async function assertAgentDropdown(brainReady, shot) {
   await expectVisible(getWin().locator('[data-v4-panel]').first(), '项目 Agent 面板')
   await clickOrFail(getWin().locator('[data-v4-control="model"]:visible').first(), 'Agent 模型入口')
   const popover = getWin().locator('[data-v4-popover="model"]:visible').first()
-  await expectVisible(popover, 'Agent 模型弹层')
   let labels = []
   if (brainReady) {
+    await expectVisible(popover, 'Agent 模型弹层')
     const list = popover.locator('[role="listbox"]').first()
     await expectVisible(list, '真实模型候选列表')
     labels = await list.locator('[data-v4-model-option-label]').allTextContents()
     check(labels.some(x => /Qwen/i.test(x)), '保存凭据后真实 Agent 下拉提供文本模型', JSON.stringify(labels))
   } else {
-    const emptyNotice = popover.getByText('目录里没有可用的', { exact: true })
-    await expectVisible(emptyNotice.first(), '没有凭据时 Agent 明确显示不可用')
-    await expectAbsent(popover.locator('[data-v4-model-option-label]'), {
-      provenBy: await proveProbe(emptyNotice, '模型弹层显示不可用提示'),
-      message: '无凭据时没有可选模型',
+    const connect = getWin().locator('[data-apimart-connect-page]')
+    await expectVisible(connect, '这份夹具没有任何可用模型，模型钮直达接入')
+    await expectAbsent(popover, {
+      provenBy: await proveProbe(connect, '接入页可见'),
+      message: '无凭据时不出现空弹层',
     })
   }
   console.log('AGENT_MENU', shot, JSON.stringify(labels))

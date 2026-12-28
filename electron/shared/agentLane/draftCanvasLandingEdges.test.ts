@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { installModelNameSourceLookup } from "../modelArchetypes";
+import { installModelNameSourceLookup } from "../modelArchetypes/modelNameSource";
 import { settingReceipt } from "../../capabilityCore/generationAuthoredSettings";
 import { setCatalogRowLookup } from "../../capabilityCore/modelAdmissionSchema";
 import { describeDraftCanvasLanding, draftCanvasLandingOf, summarizeDraftedShotsForModel } from "./draftCanvasLanding";
@@ -58,5 +58,25 @@ describe("回执读画布上真实的边（#29）", () => {
     expect(connected).not.toBe(none);
     expect(unknown).toBe(connected);
     expect(summaryOf({ state: "not_placed", reason: "document_plan" })).toBeTruthy();
+  });
+
+  it("renders allowed options right next to Not used / Changed to fit and omits noise when clean", () => {
+    const base = drafted({ state: "placed", shotCount: 2, nodes });
+    const withDrop = summarizeDraftedShotsForModel({
+      ...base,
+      clearedParameters: ["foo"],
+      availableOptions: { 'doubao-seedance-2.5@apimart [mode=t2v]': 'generate_audio: boolean, resolution: "720p"|"1080p"' },
+    })!;
+    expect(withDrop).toContain('Not used: foo (not available for this shot or model)\nAllowed options for doubao-seedance-2.5@apimart [mode=t2v]: generate_audio: boolean, resolution: "720p"|"1080p"');
+
+    const withAdjust = summarizeDraftedShotsForModel({
+      ...base,
+      adjustments: [{ shotId: "v1", field: "resolution", requested: "8k", applied: "1080p", reason: "nearest offered setting" }],
+      availableOptions: { 'doubao-seedance-2.5@apimart [mode=t2v]': 'generate_audio: boolean, resolution: "720p"|"1080p"' },
+    })!;
+    expect(withAdjust).toContain('Changed to fit: v1 resolution "8k" -> "1080p" (nearest offered setting)\nAllowed options for doubao-seedance-2.5@apimart [mode=t2v]: generate_audio: boolean, resolution: "720p"|"1080p"');
+
+    const clean = summarizeDraftedShotsForModel(base)!;
+    expect(clean).not.toContain("Allowed options");
   });
 });

@@ -80,7 +80,7 @@ type RegisterSyncIpc = (channel: string, handler: (...args: unknown[]) => unknow
 /**
  * Register the renderer-facing skill list boundary used by the ref Host wiring.
  *
- * 协议按通道分两种，且**每条通道两侧必须同一种**（`check:skill-ipc-coverage` 门岗）：
+ * 协议按通道分两种，且**每条通道两侧必须同一种**：
  *   · `nomi:skill:list` 走 `ipcMain.handle` / `ipcRenderer.invoke`——目录由 pi 的加载器给，它是 async 的；
  *   · 三条写通道（import / export / delete）仍走 `registerSyncIpc` / `invokeSync`——它们不碰目录，
  *     渲染层拿到 `{ok, ...}` 对象而非 Promise，`res.ok` 检查有意义（2026-09-03 合同不变量 ③）。

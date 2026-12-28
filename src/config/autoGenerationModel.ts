@@ -54,6 +54,9 @@ export const VIDEO_AUTO_MODEL_LADDER: readonly string[] = [
   'viduq3',
 ]
 
+/** 新声音卡默认用它（能念台词的那一个）；没接它的人照旧拿清单里第一个能跑的。 */
+export const DEFAULT_SOUND_MODEL_KEY = 'seed-audio-1.5'
+
 const LADDER_BY_KIND: Readonly<Record<GenerationDefaultMediaKind, ReadonlyMap<string, number>>> = {
   image: new Map(IMAGE_AUTO_MODEL_LADDER.map((key, index) => [key, index])),
   video: new Map(VIDEO_AUTO_MODEL_LADDER.map((key, index) => [key, index])),

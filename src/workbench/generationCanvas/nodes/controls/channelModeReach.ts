@@ -1,3 +1,4 @@
+import type { ParameterOptionFilter } from '../../../../../electron/shared/videoCapabilities/crossFieldConstraints'
 // 「档案声明的能力」×「这条渠道真发得出的键」——**渲染层的收窄判据**（模式级 + 槽级）。
 //
 // 为什么单独一个模块：archetypeMeta 管的是「档案 → UI 形状」的映射（模式/槽/参数怎么长、meta 怎么读写），
@@ -26,7 +27,7 @@ import { translateModelDisplayText } from '../../../../i18n/modelDisplayText'
  * - `undefined`：**查不出来**（老 preload / 拿不到 bridge / 未知 vendor / 自建中转）→ **fail-open**，
  *   一律不收窄。绝不因为查不到就藏用户的模式，与槽级收窄同一条纪律。
  */
-export type ModeChannelBody = { body: unknown; wireParamKeys: readonly string[] } | null | undefined
+export type ModeChannelBody = { body: unknown; wireParamKeys: readonly string[]; allowOption?: ParameterOptionFilter } | null | undefined
 
 /**
  * **模式栏收窄的唯一判据**（U4）——这个模式在这条渠道上到底立不立得住。
@@ -36,7 +37,7 @@ export type ModeChannelBody = { body: unknown; wireParamKeys: readonly string[] 
  *
  * 判据（隐藏当且仅当满足其一）：
  * - (a) 桶已知但这个模式**没有自己的 mapping**（bodyResult === null）；
- * - (b) 声明了参考槽、且**全部** reach = `none`（= `modeIsUsable` 为假）。
+ * - (b) 声明了参考槽、且**全部** reach = `none`。
  *
  * 永不隐藏：无槽的纯文生模式；以及 `undefined`（查不到 body）时的任何模式。
  *
@@ -48,7 +49,7 @@ export type ModeChannelBody = { body: unknown; wireParamKeys: readonly string[] 
  * 没有自己的 mapping。所以「承载力缩水」是**槽级**的事——槽如实收成 1 张即可（NodeParameterControls 已在
  * 做），不是模式级的隐藏理由。
  *
- * 判据复用 `modeSlotReach` / `modeIsUsable`（electron/catalog/referenceReachability）——与第三闸、与槽级
+ * 判据复用 `modeSlotReach`（electron/catalog/referenceReachability）——与第三闸、与槽级
  * 徽标**同一把尺子**。这里绝不另写一份可达性判断：UI 说能发、闸门判发不出，正是本仓反复在修的那类病。
  */
 export function archetypeModeIsVisible(mode: ArchetypeMode, bodyResult: ModeChannelBody): boolean {

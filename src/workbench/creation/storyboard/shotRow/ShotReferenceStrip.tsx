@@ -3,9 +3,11 @@ import { useTranslation } from 'react-i18next'
 import { isProjectExecutionContextCurrent, isProjectImportCancellation, withProjectAction } from '../../../project/projectCanvasReadSurface'
 import { useOpenProjectId } from '../../../project/useOpenProjectId'
 import { AnchoredPopover } from '../../../../design'
-import AssetTile, { AssetAddTile } from '../../../assets/AssetTile'
+import AssetTile, { AssetRow } from '../../../assets/AssetTile'
 import AssetPicker from '../../../assets/AssetPicker'
 import AssetPickerPopover from '../../../assets/AssetPickerPopover'
+import { PromptMentionPicker } from '../../../assets/PromptSuggestionPanel'
+import type { MentionSuggestionItem, MentionUploadControls } from '../../../assets/AssetMentionSuggestionList'
 import type { AssetKind, AssetRef } from '../../../assets/assetTypes'
 import { importWorkbenchLocalAssetFile } from '../../../api/assetUploadApi'
 import { assetUrl } from '../../../generationCanvas/nodes/controls/parameterControlModel'
@@ -49,11 +51,12 @@ type Props = {
   onRemove: (slotKey: string, url: string) => void
   /** 点缩略图 = 在提示词光标处插一枚指向它的 @（画布同一手势）。 */
   onInsertMention?: ((url: string) => void) | undefined
-  /**
-   * 契约未知（默认模型、认不出档案，不知道能收什么参考）时「+」的去处：在提示词里起一个 @，
-   * 让用户从 @ 面板挑（选中即绑定，与手动 @ 同一条路）。缺省 = 不摆「+」。
-   */
-  onTriggerMention?: (() => void) | undefined
+  /** 没有可识别的档案时复用 @ 列表，确认前不动提示词。 */
+  mention?: {
+    search(query: string): MentionSuggestionItem[]
+    upload?: MentionUploadControls | undefined
+    start(): ((item: MentionSuggestionItem) => void) | null
+  } | undefined
   /** 允许为放参考切模式（已出过结果的行不允许：切了就和它手上的结果对不上）。 */
   canSwitchMode: boolean
   /** 图没放进去时说的那句话，一行一份：提示词里 @、粘贴放不下，说在同一个地方。 */
@@ -77,7 +80,7 @@ type Props = {
 type Tile = { slot: ArchetypeReferenceSlot; slotKey: string; indexInSlot: number; number: number; url: string; name: string; kind: AssetKind }
 
 export default function ShotReferenceStrip({
-  mode, archetype, bindings, onEdit, onRemove, onInsertMention, onTriggerMention, canSwitchMode, notice, planned, layout,
+  mode, archetype, bindings, onEdit, onRemove, onInsertMention, mention, canSwitchMode, notice, planned, layout,
 }: Props): JSX.Element | null {
   const { t } = useTranslation()
   const projectId = useOpenProjectId()
@@ -89,6 +92,9 @@ export default function ShotReferenceStrip({
   const width = layout.placement === 'right' ? scaled(layout.columnWidth) - scaled(layout.frameWidth) - RIGHT_GAP : layout.placement === 'below' ? scaled(layout.width) : 0
   const height = layout.placement === 'right' ? densityBox({ width: layout.frameWidth, height: layout.frameHeight }, narrow).height : 0
   const [pickerOpen, setPickerOpen] = React.useState(false)
+  // @ 列表开着时 = 挑中一项后要执行的那一下（起 @ 时定下的光标位置）。
+  const [insertMention, setInsertMention] = React.useState<((item: MentionSuggestionItem) => void) | null>(null)
+  const closeMention = (): void => setInsertMention(null)
   const [overflowOpen, setOverflowOpen] = React.useState(false)
   const [uploading, setUploading] = React.useState(false)
   const overflowRef = React.useRef<HTMLButtonElement>(null)
@@ -107,7 +113,7 @@ export default function ShotReferenceStrip({
   const accepts = [...new Set((targetMode?.slots ?? []).map((slot) => referenceSlotAccept(slot.kind)))]
   const canAdd = Boolean(targetMode) && accepts.length > 0
 
-  const mentionEntry = !mode && !archetype && Boolean(onTriggerMention)
+  const mentionEntry = !mode && !archetype ? mention : undefined
   if (tiles.length === 0 && !canAdd && !planned && !mentionEntry && !notice.message) return null
 
   const place = (asset: { url: string; kind: AssetKind; name?: string; sourceNodeId?: string }): boolean => {
@@ -185,12 +191,42 @@ export default function ShotReferenceStrip({
 
   return (
     <div className={cn('flex flex-col gap-1', !right && !above && 'mt-1.5', above && 'px-2 pt-2')} data-storyboard-refs={layout.placement} data-storyboard-refs-size={size}>
-      <div
+      <AssetRow
         className={right ? 'grid' : above ? 'flex flex-wrap items-center' : 'flex flex-wrap'}
         style={above ? { gap: GAP + 2 } : right
           // 竖着排：先填满一列再换下一列（序号 1、2、3 从上往下读）。
           ? { gap: GAP, width, gridAutoFlow: 'column', gridTemplateRows: `repeat(${perColumn}, ${size}px)`, gridAutoColumns: `${size}px` }
           : { gap: GAP, width }}
+        add={mentionEntry ? {
+          'data-asset-add-tile': 'true', 'data-storyboard-ref-add': 'mention', className: tileClass,
+          'aria-label': t('storyboardEditor.row.atRefAria'), selected: Boolean(insertMention),
+          onClick: () => {
+            const next = insertMention ? null : mentionEntry.start()
+            setInsertMention(() => next)
+          },
+          picker: insertMention ? (
+            <AssetPickerPopover onClose={closeMention}>
+              <PromptMentionPicker search={mentionEntry.search} upload={mentionEntry.upload} onSelect={(item) => { closeMention(); insertMention(item) }} />
+            </AssetPickerPopover>
+          ) : null,
+        } : canAdd ? {
+          'data-asset-add-tile': 'true', 'data-storyboard-ref-add': targetMode === mode ? 'own' : 'switch-mode', className: tileClass,
+          selected: pickerOpen, onClick: () => setPickerOpen((open) => !open),
+          picker: pickerOpen ? (
+            <AssetPickerPopover onClose={() => setPickerOpen(false)}>
+              <AssetPicker
+                projectId={projectId}
+                accept={accepts}
+                uploading={uploading}
+                onPick={(asset: AssetRef) => {
+                  if (place({ url: asset.renderUrl, kind: asset.kind, name: asset.name, ...(asset.origin.source === 'canvas' ? { sourceNodeId: asset.origin.nodeId } : {}) })) setPickerOpen(false)
+                }}
+                onUpload={(file) => { void upload(file) }}
+                onBrowseAll={() => { setPickerOpen(false); window.dispatchEvent(new CustomEvent('nomi-open-files-panel')) }}
+              />
+            </AssetPickerPopover>
+          ) : null,
+        } : null}
       >
         {planned ? (
           <span title={t('storyboardEditor.slot.plannedFirstFrameTitle', { label: translateModelDisplayText(declared.get(planned.slotKind)?.label ?? '') })} data-storyboard-ref-planned="first-frame">
@@ -221,31 +257,7 @@ export default function ShotReferenceStrip({
             +{hidden}
           </button>
         ) : null}
-        {mentionEntry ? (
-          <span className="relative inline-flex" data-storyboard-ref-add="mention">
-            <AssetAddTile className={tileClass} label={t('storyboardEditor.row.atRefAria')} onClick={() => onTriggerMention?.()} />
-          </span>
-        ) : null}
-        {canAdd ? (
-          <span className="relative inline-flex" data-storyboard-ref-add={targetMode === mode ? 'own' : 'switch-mode'}>
-            <AssetAddTile className={tileClass} label={t('assetLibrary.addReference')} selected={pickerOpen} onClick={() => setPickerOpen((open) => !open)} />
-            {pickerOpen ? (
-              <AssetPickerPopover onClose={() => setPickerOpen(false)}>
-                <AssetPicker
-                  projectId={projectId}
-                  accept={accepts}
-                  uploading={uploading}
-                  onPick={(asset: AssetRef) => {
-                    if (place({ url: asset.renderUrl, kind: asset.kind, name: asset.name, ...(asset.origin.source === 'canvas' ? { sourceNodeId: asset.origin.nodeId } : {}) })) setPickerOpen(false)
-                  }}
-                  onUpload={(file) => { void upload(file) }}
-                  onBrowseAll={() => { setPickerOpen(false); window.dispatchEvent(new CustomEvent('nomi-open-files-panel')) }}
-                />
-              </AssetPickerPopover>
-            ) : null}
-          </span>
-        ) : null}
-      </div>
+      </AssetRow>
       {overflowOpen ? (
         <AnchoredPopover anchorRef={overflowRef} align="start" gap={6} onClose={() => setOverflowOpen(false)}>
           <div className="flex max-w-[240px] flex-wrap gap-1 rounded-nomi-sm border border-nomi-line bg-nomi-paper p-2 shadow-nomi-md" data-storyboard-ref-overflow="true">

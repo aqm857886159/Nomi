@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useShallow } from 'zustand/react/shallow'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
 import { useGenerationQueueStore, type GenerationQueueEntry } from '../generationCanvas/runner/generationQueueStore'
 import { generationFeedback } from './generationFeedback'
@@ -33,6 +34,7 @@ const inactiveSubscribe = () => () => {}
  * 两个时刻谁先谁后由**模块加载顺序**决定：早一点则窗口内、晚一点则 elapsed 为负当作没落地，
  * 同一条断言随机绿红（2026-09-12 全量套件里实测到一次）。
  * 要判窗口就得锚同一份时钟——这个函数就是那份时钟的读口。
+ * @internal 只给测试用
  */
 export function generationFeedbackClockNow(): number {
   return now
@@ -51,28 +53,63 @@ export function useGenerationFeedbackClockValue<T extends string | number | bool
   return useSyncExternalStore(active ? subscribe : inactiveSubscribe, value, value)
 }
 
-/** Both the shot and its prerequisite keyframe may own the current operation. */
-export function selectGenerationFeedbackNode(node: GenerationCanvasNode | null | undefined, keyframeNode: GenerationCanvasNode | null | undefined, entries: readonly GenerationQueueEntry[]) {
+type NodeQueueSnapshot = {
+  readonly queuedNodeId: string | null
+  readonly queueAhead: number | undefined
+}
+
+const NOT_QUEUED: NodeQueueSnapshot = Object.freeze({ queuedNodeId: null, queueAhead: undefined })
+
+function selectNodeQueueSnapshot(
+  entries: readonly GenerationQueueEntry[],
+  nodeId: string | undefined,
+  keyframeId: string | undefined,
+): NodeQueueSnapshot {
+  if (!nodeId && !keyframeId) return NOT_QUEUED
+  const queuedEntry = entries.find(
+    (entry) => entry.state === 'queued' && ((nodeId !== undefined && entry.nodeId === nodeId) || (keyframeId !== undefined && entry.nodeId === keyframeId)),
+  )
+  if (!queuedEntry) return NOT_QUEUED
+  let queueAhead = 0
+  for (const entry of entries) {
+    if (entry.batchId !== queuedEntry.batchId || entry.state !== 'queued') continue
+    if (entry.id === queuedEntry.id) break
+    queueAhead += 1
+  }
+  return { queuedNodeId: queuedEntry.nodeId, queueAhead }
+}
+
+function resolveGenerationFeedbackNode(
+  node: GenerationCanvasNode | null | undefined,
+  keyframeNode: GenerationCanvasNode | null | undefined,
+  queue: NodeQueueSnapshot,
+) {
   const candidates = [node, keyframeNode].filter((candidate): candidate is GenerationCanvasNode => Boolean(candidate))
-  const queuedEntry = entries.find((entry) => entry.state === 'queued' && candidates.some((candidate) => candidate.id === entry.nodeId))
   const current = candidates.find((candidate) => candidate.status === 'running')
-    ?? candidates.find((candidate) => candidate.id === queuedEntry?.nodeId)
+    ?? (queue.queuedNodeId ? candidates.find((candidate) => candidate.id === queue.queuedNodeId) : undefined)
     ?? candidates.find((candidate) => candidate.status === 'queued')
     ?? candidates.find((candidate) => candidate.status === 'error')
     ?? candidates.find((candidate) => candidate.status === 'recoverable')
     ?? node ?? keyframeNode
-  const queued = Boolean(queuedEntry && queuedEntry.nodeId === current?.id)
-  const queueAhead = queued && queuedEntry
-    ? entries.filter((entry) => entry.batchId === queuedEntry.batchId && entry.state === 'queued').findIndex((entry) => entry.id === queuedEntry.id)
-    : undefined
+  const queued = Boolean(queue.queuedNodeId && queue.queuedNodeId === current?.id)
+  const queueAhead = queued ? queue.queueAhead : undefined
   const active = queued || current?.status === 'queued' || current?.status === 'running'
   return { current, queued, queueAhead, active }
 }
 
+/** Both the shot and its prerequisite keyframe may own the current operation. */
+export function selectGenerationFeedbackNode(node: GenerationCanvasNode | null | undefined, keyframeNode: GenerationCanvasNode | null | undefined, entries: readonly GenerationQueueEntry[]) {
+  return resolveGenerationFeedbackNode(node, keyframeNode, selectNodeQueueSnapshot(entries, node?.id, keyframeNode?.id))
+}
+
 export function useGenerationFeedback(node: GenerationCanvasNode | null | undefined, keyframeNode?: GenerationCanvasNode | null) {
   useTranslation()
-  const entries = useGenerationQueueStore((state) => state.entries)
-  const { current, queued, queueAhead, active } = selectGenerationFeedbackNode(node, keyframeNode, entries)
+  const nodeId = node?.id
+  const keyframeId = keyframeNode?.id
+  const queue = useGenerationQueueStore(
+    useShallow((state) => selectNodeQueueSnapshot(state.entries, nodeId, keyframeId)),
+  )
+  const { current, queued, queueAhead, active } = resolveGenerationFeedbackNode(node, keyframeNode, queue)
   const timestamp = useGenerationFeedbackClock(active)
   return current ? generationFeedback(current, timestamp, queued, queueAhead) : null
 }

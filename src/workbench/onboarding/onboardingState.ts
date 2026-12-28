@@ -1,5 +1,5 @@
 /**
- * 上手清单、示例旅程与遥测 0.24 只读迁移标记（跨会话）。
+ * 上手清单与遥测 0.24 只读迁移标记（跨会话）。
  *
  * 走 localStorage（不进 workbenchStore——那边的持久化绑定项目存档）。
  * 遥测同意的唯一写入真源为主进程 `telemetry-settings.json`：渲染层不再双写
@@ -14,7 +14,6 @@ import { generationIdentity, type NomiProblemIdentity } from '../../../electron/
 const CHECKLIST_KEY = 'nomi:checklist:v1'
 const CHECKLIST_FIRST_SHOWN_KEY = 'nomi:checklist-first-shown:v1'
 const CHECKLIST_DISMISSED_KEY = 'nomi:checklist-dismissed:v1'
-const JOURNEY_TOUR_KEY = 'nomi:journey-tour:v1'
 const FIRST_GENERATION_TELEMETRY_KEY = 'nomi:first-generation-telemetry:v1'
 let promptShownReportedThisSession = false
 
@@ -67,27 +66,6 @@ export function markChecklistStep(step: ChecklistStep): void {
     state[step] = true
     window.localStorage.setItem(CHECKLIST_KEY, JSON.stringify(state))
     notifyOnboardingStateChanged()
-  } catch (error) {
-    ignoreStorageUnavailable(error)
-  }
-}
-
-/**
- * 引导旅途（首页主动点的「60 秒看 Nomi 怎么出片」预置回放）是否看过。
- * 用于首页 CTA 文案在「看一遍 / 重看一遍」之间切换；不阻断、永远可重看。
- */
-export function hasSeenJourneyTour(): boolean {
-  try {
-    return window.localStorage.getItem(JOURNEY_TOUR_KEY) === 'seen'
-  } catch (error) {
-    ignoreStorageUnavailable(error)
-    return false
-  }
-}
-
-export function markJourneyTourSeen(): void {
-  try {
-    window.localStorage.setItem(JOURNEY_TOUR_KEY, 'seen')
   } catch (error) {
     ignoreStorageUnavailable(error)
   }
@@ -175,6 +153,7 @@ export function hasReachedFirstConsentMilestone(options?: { hasHistoricalAgentTh
  * 首次遥测询问卡的唯一准入谓词（UX-A4）：
  * 仅在未问过且已完成首次生成、首轮 Agent 对话或已有历史线程时返回 true。
  * localStorage 不可用时 hasAskedAgentConsent() 退化为 true → 此处 fail-closed 返回 false。
+ * @internal 只给测试用
  */
 export function canAskFirstAgentConsent(options?: { hasHistoricalAgentThread?: boolean }): boolean {
   if (hasAskedAgentConsent()) return false
@@ -272,6 +251,7 @@ export function tryConsumeFirstGenerationTelemetry(): boolean {
   }
 }
 
+/** @internal 只给测试用 */
 export function resetOnboardingTelemetrySessionForTests(): void {
   promptShownReportedThisSession = false
 }

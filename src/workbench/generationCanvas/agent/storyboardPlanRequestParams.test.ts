@@ -4,7 +4,7 @@ import { buildAgentModelEntries } from './availableModels'
 import type { ModelOption } from '../../../config/models'
 import { previewStoryboardPatchShots } from './storyboardPatchShots'
 import { shotKindPatch, updateShotAt } from './storyboardPlanEdits'
-import { buildModelEntryIndex, buildPlannedNodeMeta } from './plannedNodeMeta'
+import { buildModelEntryIndex, buildPlannedNodeMeta } from '../../../../electron/shared/canvas/plannedNodeMeta'
 
 /**
  * 端到端（纯函数链）：整片默认 → 落画布参数 → **runner 真正读的那份 node.meta**。
@@ -66,10 +66,9 @@ describe('整片默认 → runner 读的那份 meta', () => {
     expect(requestMeta(plan)?.aspect_ratio).toBe('auto')
   })
 
-  it('档案没有画幅控件的模型（魔搭图像只声明像素 size）：这个键被诚实丢掉，不硬塞', () => {
+  it('只有像素尺寸可选的模型（魔搭图像）：整片竖屏落到它的竖图，不多带一个它不认的键', () => {
     const meta = requestMeta(planOf('Tongyi-MAI/Z-Image-Turbo', 'modelscope'))
     expect(meta?.aspect_ratio).toBeUndefined()
-    // 那一族模型走的是它自己的尺寸档；批量条用 unsupportedFilmDefaultKeys 把这件事如实说给用户。
-    expect(meta?.size).toBe('1024x1024')
+    expect(meta?.size).toBe('720x1280')
   })
 })

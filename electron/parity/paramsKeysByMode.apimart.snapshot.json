@@ -1,7 +1,7 @@
 {
  "summary": {
-  "samples": 384,
-  "archetypes": 61,
+  "samples": 382,
+  "archetypes": 60,
   "samplesWithLeaks": {
    "canvas": 0,
    "run": 0,
@@ -600,8 +600,6 @@
   "muse-image-ext|apimart|muse-image-ext|t2i->i2i",
   "muse-video-ext|apimart|muse-video-ext|i2v->t2v",
   "muse-video-ext|apimart|muse-video-ext|t2v->i2v",
-  "nomi-audio|apimart|nomi-audio|speech->transcribe",
-  "nomi-audio|apimart|nomi-audio|transcribe->speech",
   "omni-flash-ext|apimart|Omni-Flash-Ext|i2v->t2v",
   "omni-flash-ext|apimart|Omni-Flash-Ext|t2v->i2v",
   "pixverse-v6-max|apimart|pixverse-v6-max|i2v->t2v",
@@ -1489,40 +1487,6 @@
   },
   {
    "id": "kling-v4|apimart|kling-v4|t2v->i2v",
-   "canvas": {
-    "status": "sent",
-    "statusWithParams": "sent",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   },
-   "run": {
-    "status": "sent",
-    "statusWithParams": "refused:apimart_provider_error",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   }
-  },
-  {
-   "id": "nomi-audio|apimart|nomi-audio|speech->transcribe",
-   "canvas": {
-    "status": "refused:PreSendError",
-    "statusWithParams": "refused:PreSendError",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   },
-   "run": {
-    "status": "refused:apimart_provider_error",
-    "statusWithParams": "refused:apimart_provider_error",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   }
-  },
-  {
-   "id": "nomi-audio|apimart|nomi-audio|transcribe->speech",
    "canvas": {
     "status": "sent",
     "statusWithParams": "sent",

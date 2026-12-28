@@ -1,31 +1,17 @@
-import React from 'react'
+import { AssetFileButton } from './AssetReferenceButton'
 import { useTranslation } from 'react-i18next'
 import { IconFocus2, IconUpload } from '@tabler/icons-react'
 import { WorkbenchButton, ICON_TIERS } from '../../design'
 import { cn } from '../../utils/cn'
 import { AssetThumb } from './AssetTile'
 import type { AssetKind, AssetRef } from './assetTypes'
-import type { VisualAnchorKind } from '../../../electron/shared/visualAnchorKind'
+import { mentionLabel, type MentionSuggestionItem } from './mentionSuggestionItem'
+
+export type { MentionSuggestionItem } from './mentionSuggestionItem'
 
 // @ suggestion 下拉：列出可引用的媒体，按来源分组，打字即过滤。
 // 键盘：↑↓ 移动、Enter 选、Esc 关（Esc 在扩展层处理）。
-export type MentionSuggestionItem = {
-  key: string
-  url: string
-  label: string
-  kind?: 'image' | 'video' | 'audio'
-  /** 落盘边界派生的预览（图片缩略 / 视频封面）；列表画它，不为一个 28px 的格子解码原图或抽帧。 */
-  thumbnailUrl?: string
-  group: 'current' | 'canvas' | 'library' | 'upload'
-  sourceNodeId?: string
-  /** 角色 / 场景 / 道具卡：名字后面写一句它是什么。 */
-  role?: VisualAnchorKind
-  index?: number
-  /** 分镜候选可把 canvas owner 的结果单独标成「某镜结果」，不复制 group 语义。 */
-  groupLabelKey?: string
-}
-
-export type MentionUploadControls = { openFilePicker: () => void; inputRef: React.RefObject<HTMLInputElement | null>; onInputChange: (event: React.ChangeEvent<HTMLInputElement>) => void; isDragging: boolean }
+export type MentionUploadControls = { addFiles: (files: File[]) => void }
 
 function displayAsset(url: string, kind: AssetKind, name: string, thumbnailUrl?: string): AssetRef {
   return {
@@ -41,13 +27,14 @@ function displayAsset(url: string, kind: AssetKind, name: string, thumbnailUrl?:
 
 export function MentionContent({ item }: { item: MentionSuggestionItem }) {
   const { t } = useTranslation()
+  const label = mentionLabel(item)
   return (
     <>
       <span className={cn('relative size-7 shrink-0 select-none overflow-hidden rounded-nomi-sm bg-nomi-ink-05 flex items-center justify-center')} aria-hidden>
-        <AssetThumb asset={displayAsset(item.url, item.kind ?? 'image', item.label, item.thumbnailUrl)} playSize={12} face />
+        <AssetThumb asset={displayAsset(item.url, item.kind ?? 'image', label, item.thumbnailUrl)} face />
       </span>
       <span className="flex min-w-0 flex-1 items-center gap-2">
-        <span className="truncate text-micro leading-none text-nomi-ink-80">{item.label}</span>
+        <span className="truncate text-micro leading-none text-nomi-ink-80">{label}</span>
         {item.role && item.group !== 'current' ? (
           <span data-board="tab.role" className="shrink-0 text-micro leading-none text-nomi-ink-60">
             {t(`storyboardEditor.anchor.kind.${item.role}`)}
@@ -93,14 +80,15 @@ export function MentionUpload({ upload }: { upload: MentionUploadControls }) {
   const { t } = useTranslation()
   return (
     <div className={cn('mt-[4px] border-t border-nomi-line pt-[5px]')}>
-      <WorkbenchButton
-        size="sm"
-        onClick={upload.openFilePicker}
-        className={cn('w-full rounded-nomi-sm border border-dashed border-nomi-ink-20 px-[6px] py-[5px] text-left text-micro text-nomi-ink-60 hover:border-nomi-ink-30 hover:text-nomi-accent')}
-      >
-        {upload.isDragging ? t('assetLibrary.mentionDropUpload') : t('assetLibrary.mentionUpload')}
-      </WorkbenchButton>
-      <input ref={upload.inputRef} type="file" accept="image/*,video/*,audio/*" onChange={upload.onInputChange} className="sr-only" />
+      <AssetFileButton onFiles={upload.addFiles}>{(open) => (
+        <WorkbenchButton
+          size="sm"
+          onClick={open}
+          className={cn('w-full rounded-nomi-sm border border-dashed border-nomi-ink-20 px-[6px] py-[5px] text-left text-micro text-nomi-ink-60 hover:border-nomi-ink-30 hover:text-nomi-accent')}
+        >
+          {t('assetLibrary.mentionUpload')}
+        </WorkbenchButton>
+      )}</AssetFileButton>
     </div>
   )
 }

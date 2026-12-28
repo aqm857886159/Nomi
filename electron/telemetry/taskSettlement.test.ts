@@ -7,10 +7,12 @@ import type { TaskResult } from '../runtime'
 import type { TaskRequest } from '../taskTypes'
 import { SubmissionNotDispatchedError, SubmissionReceiptUnknownError } from '../productionRun/submissionOutbox'
 import { observeGenerationSubmission, observeGenerationSubmit, recordPreSendRefusal, settleGenerationCancellation, settleGenerationPoll } from '../tasks/generationSettlement'
+import { recordTaskSettlement } from './taskSettlement'
 
-const { record } = vi.hoisted(() => ({ record: vi.fn() }))
+const { record, logWarnMock } = vi.hoisted(() => ({ record: vi.fn(), logWarnMock: vi.fn() }))
 vi.mock('electron', () => ({ app: { getVersion: () => '0.25.1' } }))
 vi.mock('./telemetryOutbox', () => ({ recordTelemetryEvent: record }))
+vi.mock('../logging/logger', () => ({ logWarn: (...args: unknown[]) => logWarnMock(...args) }))
 
 describe('task.settled', () => {
   it('admits only the exact success/cancelled/failure shapes and the taxonomy class paired with its own code', () => {
@@ -152,5 +154,24 @@ describe('task.settled', () => {
       expect.objectContaining({ task: 'image.generate', result: 'success' }),
     ])
     expect(props.every(isTaskSettledProps)).toBe(true)
+  })
+
+  it('never leaks an unhandled rejection when detached telemetry recording fails and logWarn itself throws during teardown', async () => {
+    const unhandled: unknown[] = []
+    const onUnhandled = (reason: unknown) => { unhandled.push(reason) }
+    process.on('unhandledRejection', onUnhandled)
+    try {
+      record.mockImplementationOnce(() => { throw new Error('telemetry outbox closed') })
+      logWarnMock.mockImplementationOnce(() => { throw new Error('No "logWarn" export on partial mock') })
+
+      recordTaskSettlement('video.deconstruct', 100, { result: 'success' })
+      await new Promise((resolve) => setTimeout(resolve, 20))
+
+      expect(unhandled).toEqual([])
+    } finally {
+      process.off('unhandledRejection', onUnhandled)
+      logWarnMock.mockReset()
+      record.mockReset()
+    }
   })
 })

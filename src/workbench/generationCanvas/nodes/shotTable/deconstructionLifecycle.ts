@@ -96,6 +96,7 @@ export function deconstructionNoticeKey(status: DeconstructionStatus): string | 
  * 没有任何地方「该」清空它：项目切换不清（切走的那张画布上的节点 id 随画布一起消失，
  * 而真在飞的那次调用仍然归它自己的 finally 注销），进程结束自然就空了。
  * 单测需要每个 case 从空登记起跑，只为这一件事开这个口。
+ * @internal 只给测试用
  */
 export function resetDeconstructionRuns(): void {
   liveRuns.clear()

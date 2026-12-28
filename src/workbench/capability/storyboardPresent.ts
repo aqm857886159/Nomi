@@ -1,5 +1,6 @@
 import { classifyGenerationScope, NO_CURRENT_OFFER, resolveUndecidedGenerationShotScope } from '../../../electron/shared/agentCapabilities/generationShotScope'
-import { storyboardAnchorScopeItem } from '../generationCanvas/runner/generationScopeFacts'
+import { storyboardPresentation } from './storyboardPresentEdits'
+import { storyboardAnchorScopeItem, storyboardRowScopeItem } from '../generationCanvas/runner/generationScopeFacts'
 import { createStoryboardActionGuard } from '../creation/storyboard/exec/storyboardActionGuard'
 import { isRunTargetLoaded, readRunProjectRecord } from '../generationCanvas/runner/runProjectDelivery'
 import { preloadModelOptions } from '../../config/useModelOptions'
@@ -10,6 +11,7 @@ import { deriveStoryboardBatch, deriveStoryboardRowRuntimes, deriveAnchorCardRun
 import { getDesktopBridge } from '../../desktop/bridge'
 import { resolveGeneratableGate } from '../creation/storyboard/strategyGate'
 import { unavailableStoryboardShots } from './storyboardUnavailableShots'
+import { afterReferenceWave } from '../creation/storyboard/exec/storyboardRowDrafts'
 import { generateAnchorCard, runStoryboardBatch } from '../creation/storyboard/exec/storyboardRowActions'
 import { mergeRunOutcomes, type GenerationRunOutcome } from '../generationCanvas/runner/generationRunOutcome'
 import type { StoryboardPresentResult } from '../../../electron/shared/agentLane/generateUserDecision'
@@ -38,7 +40,19 @@ export async function presentStoryboard(data: Record<string, unknown>): Promise<
     let plan = readDesign(sourceDocumentId, designId).plan
     const ids = [...plan.anchors.map(anchor => anchor.id), ...plan.shots.map(shot => shot.shotId!)]
     // 文稿方案没有出价账：不点名 = 这一轮的全部（锚卡 + 镜头），点名只认方案里的；规则与 Agent 的 generate 是同一条。
-    const scope = resolveUndecidedGenerationShotScope({ door: 'present', planShotIds: ids, requested: data.shotIds, currentOffer: NO_CURRENT_OFFER, offerable: ids })
+    const requested = resolveUndecidedGenerationShotScope({ door: 'present', planShotIds: ids, requested: data.shotIds, currentOffer: NO_CURRENT_OFFER, offerable: ids })
+    // A card rebound elsewhere is no longer a blank row of this design. Narrowing the remainder never names a retry.
+    const moved = data.excludedShotIds ?? []
+    if (!Array.isArray(moved) || !moved.every(id => typeof id === 'string')) throw new Error('storyboard_content_conflict')
+    const excluded = new Set<string>(moved)
+    if (plan.anchors.some(anchor => excluded.has(anchor.id))) {
+      const wave = afterReferenceWave({ documentId: sourceDocumentId, designId, plan })
+      for (const id of wave.shotsNeeding(excluded)) excluded.add(id)
+    }
+    if (data.shotIds !== undefined && requested.some(id => excluded.has(id))) throw new Error('storyboard_content_conflict')
+    const scope = data.shotIds === undefined ? requested.filter(id => !excluded.has(id)) : requested
+    if (!scope.length) return { status: 'presented' as const, designId, shotIds: scope, decision: 'nothing-to-run' as const }
+    const presentation = storyboardPresentation(data, project.binding, plan, sourceDocumentId, designId, scope)
     const [imageModelOptions, videoModelOptions] = await Promise.all([preloadModelOptions('image', 'any-published'), preloadModelOptions('video', 'any-published')])
     project.assertCurrent()
     const actionGuard = createStoryboardActionGuard({ plan, designId, shotIds: scope,
@@ -49,18 +63,24 @@ export async function presentStoryboard(data: Record<string, unknown>): Promise<
       editPlan: edit => { project.assertCurrent(); return useWorkbenchStore.getState().editStoryboardPlan({ documentId: sourceDocumentId, designId }, edit)?.plan ?? null },
     })
     const assertAuthorCurrent = actionGuard.assertAuthorCurrent
-    const assertCurrent = async (targets = scope) => { project.assertCurrent(); await actionGuard.assertCurrent(targets); project.assertCurrent() }
+    const assertCurrent = async (targets = scope) => {
+      project.assertCurrent()
+      await actionGuard.assertCurrent(targets)
+      project.assertCurrent()
+      if (presentation.targets.size && !targets.every(presentation.current)) throw new Error('storyboard_content_conflict')
+    }
     await assertCurrent()
     const canvas = useGenerationCanvasStore.getState()
     const context = { documentId: sourceDocumentId, designId, plan, assertCurrent, assertAuthorCurrent, actionGuard,
+      ...(presentation.targets.size ? { targetCurrent: presentation.current } : {}),
       gesture: { source: 'agent' as const, txnId: crypto.randomUUID(), canWrite: () => { project.assertCurrent(); return !project.signal.aborted } } }
     const runtimes = () => deriveStoryboardRowRuntimes({ plan, designId,
       nodes: useGenerationCanvasStore.getState().nodes, imageModelOptions, videoModelOptions })
-    const anchors = deriveAnchorCardRuntimes({ plan, designId, nodes: canvas.nodes })
+    const anchors = deriveAnchorCardRuntimes({ plan, designId, nodes: canvas.nodes, projectId })
     // 每一次问都可能被他拒掉，所以逐次收结局，最后合成一个（规则见 `mergeRunOutcomes`）。
     const outcomes: GenerationRunOutcome[] = []
     // 哪几张参考卡要先生成：共用主人的 anchor-wave 意图（与表上「生成未生成的」同一个判据）。
-    const visualAnchors = anchors.filter(value => scope.includes(value.anchor.id) && value.visual)
+    const visualAnchors = anchors.filter(value => scope.includes(value.anchor.id) && value.visual && (value.node || !value.resultUrl))
     const toGenerate = new Set(classifyGenerationScope('anchor-wave', visualAnchors.map(entry => storyboardAnchorScopeItem(entry.anchor.id, entry.node)))
       .filter(row => row.state === 'checked').map(row => row.id))
     for (const entry of visualAnchors) {
@@ -68,12 +88,20 @@ export async function presentStoryboard(data: Record<string, unknown>): Promise<
       const anchorContext = { ...context, assertCurrent: () => assertCurrent([entry.anchor.id]) }
       await anchorContext.assertCurrent()
       outcomes.push(await generateAnchorCard(anchorContext, entry.anchor))
+      if (outcomes.at(-1) === 'started') presentation.targets.delete(entry.anchor.id)
       // 他对锚卡说了「不」，就别再拿下一张卡追问他——这一次 present 到此为止。
       if (outcomes[outcomes.length - 1] === 'declined') return declined(designId, scope, outcomes)
     }
     plan = await actionGuard.refreshReferences()
     context.plan = plan
-    const rows = deriveStoryboardBatch(runtimes().filter(row => scope.includes(row.shot.shotId!))).runnable
+    const selected = runtimes().filter(row => scope.includes(row.shot.shotId!))
+    const ordinary = new Set(deriveStoryboardBatch(selected).runnable)
+    const rows = selected.filter(row => {
+      const id = row.shot.shotId!
+      if (!presentation.revised.has(id)) return ordinary.has(row)
+      // A previous result masks missing slots in the display status. Retrying needs today's inputs.
+      return !row.exec.missingSlots.length && classifyGenerationScope('shot-row', [storyboardRowScopeItem(id, row.exec.status)])[0]?.state === 'checked'
+    })
     const blocker = await resolveGeneratableGate(plan, projectId, getDesktopBridge()?.generationStrategy,
       rows.map(row => row.shot.shotId!))
     if (blocker) return { status: 'blocked' as const, designId, shotIds: scope, blocker }
@@ -93,6 +121,8 @@ export async function presentStoryboard(data: Record<string, unknown>): Promise<
         // 已经交回了：整批在后台跑，跑挂由批量自己的失败汇总说话（runPlanWithToasts），这里不再有人等它的结果。
         void batch.catch(() => undefined)
       } else {
+        // 卡没人答就换了项目：照实报停下，不回一句含糊的「已摆出」。
+        if (first.outcome === 'unavailable') project.assertCurrent()
         outcomes.push(first.outcome)
       }
     }

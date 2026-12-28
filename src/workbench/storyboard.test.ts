@@ -4,7 +4,6 @@ import {
   STORYBOARD_PLANNER_SKILL,
 } from './generationCanvas/agent/storyboardLauncher'
 import type { StoryboardPlan } from './generationCanvas/agent/storyboardPlan'
-import { buildStoryDocument, TRY_NOW_EXAMPLES } from './library/tryNowExamples'
 
 describe('Phase C storyboard happy path', () => {
   describe('buildStoryboardPlanningMessage', () => {
@@ -16,6 +15,8 @@ describe('Phase C storyboard happy path', () => {
       expect(message).toContain('--- 故事正文 ---')
       expect(message).toContain('--- 故事正文结束 ---')
       expect(message).toContain('Once upon a time...')
+      expect(message).toContain('用同一句原话写进每一镜的 prompt')
+      expect(message).not.toContain('不要复述')
       // Whitespace around the story should be trimmed.
       expect(message).not.toContain('  Once')
     })
@@ -53,41 +54,6 @@ describe('Phase C storyboard happy path', () => {
         key: 'workbench.storyboard.planner',
         name: '故事板规划师',
       })
-    })
-  })
-
-  describe('Try-Now example fixtures', () => {
-    it('places the product ad example first while keeping legacy narrative examples intact', () => {
-      expect(TRY_NOW_EXAMPLES.map((example) => example.id)).toEqual([
-        'product-ad',
-        'product-demo',
-        'manga',
-        'travel-vlog',
-      ])
-    })
-
-    it('every example carries a non-empty story body and a project name', () => {
-      for (const example of TRY_NOW_EXAMPLES) {
-        expect(example.projectName.length).toBeGreaterThan(0)
-        expect(example.story.trim().length).toBeGreaterThan(80)
-      }
-    })
-
-    it('buildStoryDocument splits paragraphs and emits a tiptap-shaped doc', () => {
-      const doc = buildStoryDocument('第一段。\n\n第二段。', '示例项目')
-      expect(doc.title).toBe('示例项目')
-      const root = doc.contentJson as { type: string; content: Array<{ type: string; content?: Array<{ type: string; text: string }> }> }
-      expect(root.type).toBe('doc')
-      expect(root.content).toHaveLength(2)
-      expect(root.content[0].type).toBe('paragraph')
-      expect(root.content[0].content?.[0]).toEqual({ type: 'text', text: '第一段。' })
-      expect(root.content[1].content?.[0]).toEqual({ type: 'text', text: '第二段。' })
-    })
-
-    it('buildStoryDocument emits an empty paragraph for an empty story', () => {
-      const doc = buildStoryDocument('   ')
-      const root = doc.contentJson as { content: Array<{ type: string }> }
-      expect(root.content).toEqual([{ type: 'paragraph' }])
     })
   })
 })

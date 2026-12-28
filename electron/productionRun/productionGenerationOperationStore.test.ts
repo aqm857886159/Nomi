@@ -72,6 +72,38 @@ describe("nomi_operation_plan shot addressing", () => {
     return { edit, read, handler, operations, repository, service };
   }
 
+  it("S18 checks the persisted shot and refuses without writing a Run command or notifying the canvas", async () => {
+    const { operations, read, service } = await draft();
+    const hand = "The rider has a bandage on her left hand";
+    await operations.patch(lease.projectId, operationId, { prompt: hand }, now(), "opening");
+    const before = read();
+    let notified = 0;
+    const reopened = createProductionGenerationOperationStore(service, { onPlanChanged() { notified++ } });
+    await expect(reopened.patch(lease.projectId, operationId, { prompt: "Early morning" }, now(), "opening",
+      undefined, undefined, latest => {
+        expect(latest.runRevision).toBe(before.revision);
+        expect(latest.shots![0].candidate.prompt).toBe(hand);
+        throw new Error("current shot needed");
+      })).rejects.toThrow("current shot needed");
+    expect(read()).toEqual(before);
+    expect(notified).toBe(0);
+  });
+
+  it("Q09 attaches the checked shot to its committed revision for landing only", async () => {
+    const { service, read } = await draft();
+    const seen: unknown[] = [];
+    const reopened = createProductionGenerationOperationStore(service, {
+      onPlanChanged(projectId, runId, edit) { seen.push({ projectId, runId, edit }); },
+    });
+    const checked = { shotId: "opening", nodeId: "node-a", prior: 1, fields: { prompt: "opaque-stamp" } };
+    const updated = await reopened.patch(lease.projectId, operationId, { prompt: "Dawn" }, now(), "opening",
+      undefined, undefined, () => checked);
+    const revision = updated.shots![0].candidate.revision;
+    expect(revision).toBe(2);
+    expect(seen).toEqual([{ projectId: lease.projectId, runId: operationId, edit: { ...checked, revision } }]);
+    expect(JSON.stringify(read())).not.toContain("opaque-stamp");
+  });
+
   it("appends to a canvas draft without changing earlier shots or replaying a command twice", async () => {
     const { handler, read, service } = await draft();
     const before = read();

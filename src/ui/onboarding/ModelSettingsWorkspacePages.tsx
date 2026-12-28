@@ -168,6 +168,7 @@ export function ModelWorkspacePage({
   connection?: ModelWorkspaceConnection
 }): JSX.Element {
   const { t } = useTranslation()
+  const [moreOpen, setMoreOpen] = React.useState(false)
   if (!model) {
     return <ModelWorkspaceRecovery vendorName={vendorName} modelKey={modelKey} onBack={onBack} />
   }
@@ -254,12 +255,13 @@ export function ModelWorkspacePage({
               requestSummaryOverride={connection?.requestSummary}
             />
 
-            {!connection ? <details className="group border-t border-nomi-line-soft pt-1">
-              <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between gap-3 text-caption font-semibold text-nomi-ink-60 hover:text-nomi-ink [&::-webkit-details-marker]:hidden">
+            {/* Mantine 用 [tabindex] 识别原生 summary。折叠后，删除按钮不能留作弹窗最后一个可聚焦控件。 */}
+            {!connection ? <details onToggle={event => setMoreOpen(event.currentTarget.open)} className="group border-t border-nomi-line-soft pt-1">
+              <summary tabIndex={0} className="flex min-h-10 cursor-pointer list-none items-center justify-between gap-3 text-caption font-semibold text-nomi-ink-60 hover:text-nomi-ink [&::-webkit-details-marker]:hidden">
                 {t('onboardingProviders.workspace.moreActions')}
                 <IconChevronDown size={16} stroke={1.6} className="transition-transform group-open:rotate-180" aria-hidden="true" />
               </summary>
-              <div className="flex flex-col border-t border-nomi-line-soft pt-2">
+              {moreOpen ? <div className="flex flex-col border-t border-nomi-line-soft pt-2">
                 <DesignButton
                   type="button"
                   size="xs"
@@ -270,7 +272,7 @@ export function ModelWorkspacePage({
                 >
                   {t('onboardingProviders.drawer.deleteModel')}
                 </DesignButton>
-              </div>
+              </div> : null}
             </details> : null}
           </div>
         </div>
@@ -443,11 +445,10 @@ export function ModelUsagePage({ vendor, name, onBack }: { vendor: string; name:
     if (preview?.kind === 'rough') {
       const rough = printableRough(preview)
       if (!rough) return t('settings.modelsHome.unavailable')
-      const { text, unit } = sendCostRoughPrinted(rough, i18n.language, 'credits')
+      const { text, unit } = sendCostRoughPrinted(rough, i18n.language, 'credits', t)
       const description = sendCostRoughDescription(rough, t, i18n.language, unit, name)
-      const label = unit !== 'credits' || rough.credits === undefined ? text
-        : rough.perCall ? t('settings.modelsHome.credits', { amount: text })
-          : t(unitKey, { amount: formatCreditValue(rough.credits, i18n.language) })
+      const label = unit !== 'credits' || rough.credits === undefined || rough.perCall ? text
+        : t(unitKey, { amount: formatCreditValue(rough.credits, i18n.language) })
       return <span title={description} aria-label={description}>{label}</span>
     }
     if (preview && preview.kind !== 'unknown' && typeof preview.credits === 'number' && Number.isFinite(preview.credits)) {

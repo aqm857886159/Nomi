@@ -67,7 +67,7 @@ function parseJsonBody(body) {
   try { return JSON.parse(body) } catch { return null }
 }
 
-export async function startFakeApimartServer({ pendingPolls = 0, dropSubmits = 0, failTasks = 0, expiredDrafts = [], rejectSubmit = null } = {}) {
+export async function startFakeApimartServer({ pendingPolls = 0, dropSubmits = 0, failTasks = 0, expiredDrafts = [], rejectSubmit = null, resultImages = [] } = {}) {
   const expired = new Set(expiredDrafts.map(String))
   let holdProcessing = false
   let dropsLeft = dropSubmits
@@ -77,12 +77,16 @@ export async function startFakeApimartServer({ pendingPolls = 0, dropSubmits = 0
   const hits = []
   /** 真建成的任务（被 400 拒掉的不算）：任务号 + 请求体，按建的先后。 */
   const created = []
+  /** 上传上来的每一张图，字节原样留着：走查按请求体里的地址找回它，看真发出去的那张画的是什么。 */
+  const uploads = []
   let sequence = 0
   const socketEvents = []
   const server = http.createServer((req, res) => {
-    let body = ''
-    req.on('data', (chunk) => { body += chunk })
+    const chunks = []
+    req.on('data', (chunk) => { chunks.push(chunk) })
     req.on('end', () => {
+      const raw = Buffer.concat(chunks)
+      const body = raw.toString('utf8')
       hits.push({ method: req.method, url: req.url, body, at: new Date().toISOString() })
       const json = (value, status = 200) => {
         const payload = JSON.stringify(value)
@@ -95,6 +99,9 @@ export async function startFakeApimartServer({ pendingPolls = 0, dropSubmits = 0
       if (req.url === '/fixture/poster.png') {
         res.writeHead(200, { 'content-type': 'image/png', 'content-length': media.poster.length }); res.end(media.poster); return
       }
+      if (req.url === '/fixture/last-frame.png') {
+        res.writeHead(200, { 'content-type': 'image/png', 'content-length': media.poster.length }); res.end(media.poster); return
+      }
       if (req.url === '/fixture/video.mp4') {
         res.writeHead(200, { 'content-type': 'video/mp4', 'content-length': media.video.length }); res.end(media.video); return
       }
@@ -103,9 +110,20 @@ export async function startFakeApimartServer({ pendingPolls = 0, dropSubmits = 0
         const bytes = media.layers[Number(layerFile[1])]
         res.writeHead(200, { 'content-type': 'image/png', 'content-length': bytes.length }); res.end(bytes); return
       }
+      const resultFile = /^\/fixture\/result-(\d+)\.png$/.exec(req.url || '')
+      if (resultFile && resultImages[Number(resultFile[1])]) {
+        const bytes = resultImages[Number(resultFile[1])]
+        res.writeHead(200, { 'content-type': 'image/png', 'content-length': bytes.length }); res.end(bytes); return
+      }
+      const uploadFile = /^\/fixture\/upload-(\d+)\.png$/.exec(req.url || '')
+      if (uploadFile && uploads[Number(uploadFile[1])]) {
+        const bytes = uploads[Number(uploadFile[1])]
+        res.writeHead(200, { 'content-type': 'image/png', 'content-length': bytes.length }); res.end(bytes); return
+      }
       const pricingUrl = new URL(req.url || '/', 'http://fixture')
       if (req.url === '/v1/uploads/images') {
-        setTimeout(() => json({ url: `${origin}/fixture/image.png` }), 25)
+        const url = `${origin}/fixture/upload-${uploads.push(uploadedFile(raw)) - 1}.png`
+        setTimeout(() => json({ url }), 25)
         return
       }
       const create = /^\/v1\/(images|videos)\/generations$/.exec(req.url || '')
@@ -133,7 +151,9 @@ export async function startFakeApimartServer({ pendingPolls = 0, dropSubmits = 0
         if (failsLeft > 0) failsLeft -= 1
         const layerSplit = create[1] === 'images' && parsedBody?.layer_decomposition === true
         const createdAtSec = Math.floor(Date.now() / 1000)
-        tasks.set(taskId, { kind: create[1] === 'videos' ? 'video' : 'image', remaining: pendingPolls, initialRemaining: pendingPolls, body, failed, failureMode, layerSplit, draft: parsedBody?.draft === true, createdAtSec })
+        // 给了 `resultImages` 时第 n 次出图回第 n 张（用完一直回最后一张）：新旧两版看得出不是同一张。
+        const imageIndex = created.filter((item) => item.url === '/v1/images/generations').length
+        tasks.set(taskId, { imageIndex, kind: create[1] === 'videos' ? 'video' : 'image', remaining: pendingPolls, initialRemaining: pendingPolls, body, failed, failureMode, layerSplit, draft: parsedBody?.draft === true, createdAtSec })
         created.push({ taskId, url: req.url, body: parsedBody })
         json({ code: 200, data: [{ status: 'submitted', task_id: taskId }] }); return
       }
@@ -175,10 +195,12 @@ export async function startFakeApimartServer({ pendingPolls = 0, dropSubmits = 0
         }
         const expiresAtSec = task.createdAtSec + 72 * 3600
         const entry = task.kind === 'video'
-          ? { id: query[1], url: [`${origin}/fixture/video.mp4`], thumbnail_url: `${origin}/fixture/poster.png`, filename: 'fixture.mp4', expires_at: expiresAtSec }
+          ? { id: query[1], url: [`${origin}/fixture/video.mp4`], thumbnail_url: `${origin}/fixture/poster.png`, filename: 'fixture.mp4', expires_at: expiresAtSec,
+              // Seedance 2.5 查询结果（docs.apimart.ai … seedance-2-5/generation）：要了尾帧才挂在这条视频上；提示词带 [no-last-frame] 时不给。
+              ...(parseJsonBody(task.body)?.return_last_frame === true && !String(parseJsonBody(task.body)?.prompt).includes('[no-last-frame]') ? { last_frame_url: `${origin}/fixture/last-frame.png` } : {}) }
           : task.layerSplit
             ? { id: query[1], url: LAYER_SPLIT_FIXTURE.map((_, index) => `${origin}/fixture/layer-${index}.png`), filename: 'layers.png', layers: LAYER_SPLIT_FIXTURE.map((item) => item.layer), expires_at: expiresAtSec }
-            : { id: query[1], url: [`${origin}/fixture/image.png`], filename: 'fixture.png', expires_at: expiresAtSec }
+            : { id: query[1], url: [`${origin}/fixture/${resultImages.length ? `result-${Math.min(task.imageIndex, resultImages.length - 1)}` : 'image'}.png`], filename: 'fixture.png', expires_at: expiresAtSec }
         json({ code: 200, data: { id: query[1], status: 'completed', progress: 100, cost: 0.15, credits_cost: 1.5, created: task.createdAtSec, completed: Math.floor(Date.now() / 1000), actual_time: 12, result: task.kind === 'video' ? { videos: [entry] } : { images: [entry] } } }); return
       }
       json({ error: 'not found' }, 404)
@@ -198,12 +220,20 @@ export async function startFakeApimartServer({ pendingPolls = 0, dropSubmits = 0
   })
   let origin = ''
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
-  origin = `http://127.0.0.1:${server.address().port}`
+  const port = server.address().port
+  origin = `http://127.0.0.1:${port}`
   return {
     origin,
     hits,
     created,
+    uploads,
     socketEvents,
+    /** 断网 / 恢复：断开时端口没人听，调用方当场连不上，一个字节都没送到。 */
+    setOffline: (offline) => new Promise((resolve) => {
+      if (!offline) { server.listen(port, '127.0.0.1', resolve); return }
+      server.close(resolve)
+      server.closeAllConnections()
+    }),
     /** 走查中途把某个样片号标成已过期（官方 3 天有效期，走查不真等）。 */
     expireDraft: (taskId) => { expired.add(String(taskId)) },
     setProcessingHold: (held) => { holdProcessing = held },
@@ -232,7 +262,15 @@ export function writeFakeApimartCatalog(settingsDir, userDataDir, _origin = '', 
   return { apiKeysByVendor: withKey ? { apimart: record } : {} }
 }
 
-function buildPng(width, height, [r, g, b, a]) {
+/** multipart 里那个文件的原始字节：空行之后，到下一条分隔线之前。 */
+function uploadedFile(raw) {
+  const boundary = raw.subarray(0, raw.indexOf('\r\n'))
+  const start = raw.indexOf('\r\n\r\n') + 4
+  const end = raw.indexOf(Buffer.concat([Buffer.from('\r\n'), boundary]), start)
+  return raw.subarray(start, end < 0 ? raw.length : end)
+}
+
+export function buildPng(width, height, [r, g, b, a]) {
   const zlib = require('node:zlib')
   const raw = Buffer.alloc(height * (1 + width * 4))
   for (let y = 0; y < height; y += 1) { const row = y * (1 + width * 4); raw[row] = 0; for (let x = 0; x < width; x += 1) { const p = row + 1 + x * 4; raw[p] = r; raw[p + 1] = g; raw[p + 2] = b; raw[p + 3] = a } }

@@ -97,6 +97,9 @@ function seedProfile(root) {
   nodes.push(
     { id: 'trio-video', kind: 'video', categoryId: 'shots', title: '三张参考', position: { x: 700, y: 700 }, size: { width: 340, height: 192 }, status: 'idle',
       prompt: '海边的清晨慢慢过渡到傍晚。', meta: videoMeta({ referenceImageUrls: thirty.slice(0, 3) }) },
+    // Veo 的尾帧可选。独立试一次断开再补图，保留下面 Seedance 两条边的往返现场。
+    { id: 'picker-video', kind: 'video', categoryId: 'shots', title: '可选尾帧', position: { x: 1240, y: 0 }, size: { width: 340, height: 192 }, status: 'idle',
+      prompt: '晨光落在树梢。', meta: videoMeta({ modelKey: 'veo3.1', archetype: { id: 'veo-3.1', modeId: 'frame' }, duration: 8 }) },
     { id: 'edges-video', kind: 'video', categoryId: 'shots', title: '两条参考连线', position: { x: 1240, y: 700 }, size: { width: 340, height: 192 }, status: 'idle',
       prompt: '从清晨推到傍晚。', meta: videoMeta({ archetype: { id: 'seedance-2.5', modeId: 'firstlast' } }) },
     { id: 'thirty-video', kind: 'video', categoryId: 'shots', title: '三十张参考', position: { x: 160, y: 700 }, size: { width: 340, height: 192 }, status: 'idle',
@@ -113,6 +116,8 @@ function seedProfile(root) {
     // 用户 10-22 拍板 ⑪：两条参考连线进首尾帧，第一条落首帧、第二条落尾帧。
     { id: 'e3', source: 'ref-forest', target: 'edges-video', mode: 'reference', order: 0 },
     { id: 'e4', source: 'ref-portrait', target: 'edges-video', mode: 'reference', order: 1 },
+    { id: 'e5', source: 'ref-forest', target: 'picker-video', mode: 'first_frame', order: 0 },
+    { id: 'e6', source: 'ref-seaside', target: 'picker-video', mode: 'last_frame', order: 1 },
   ]
   const designId = 'b3-design'
   const shot = (index, prompt, bindings) => ({
@@ -261,9 +266,13 @@ async function runPass({ locale, scheme }) {
     })
     await section('keep-picker', async () => {
       // 首尾帧空格上的 + 还是开选择器（那一格要的是「首帧」，不是字里提到谁）。
-      await selectNode('edges-video')
-      await composer().locator('[data-reference-row] [data-asset-tile-remove]').first().click()
-      await composer().locator('[data-asset-slot] [data-asset-add-tile]').first().click()
+      await selectNode('picker-video')
+      const slots = composer().locator('[data-asset-slot]')
+      const tail = slots.nth(1)
+      await tail.locator('[data-asset-tile]').hover()
+      await clickOrFail(tail.locator('[data-asset-tile-remove]'), '断开可选尾帧')
+      await expectVisible(slots.first().locator('[data-asset-tile]'), '断开尾帧后首帧仍在')
+      await clickOrFail(tail.locator('[data-asset-add-tile]'), '点空尾帧的加号')
       const picker = win.locator('[data-testid="asset-picker"]').first()
       await expectVisible(picker, '选择器')
       const surface = await picker.evaluate((el) => ({ search: Boolean(el.querySelector('input:not([type="file"])')), file: Boolean(el.querySelector('input[type="file"]')) }))
@@ -295,11 +304,14 @@ async function runPass({ locale, scheme }) {
       await snap('14-presets-library')
       check(`[${tag}] board:ComposerB3/keep.presets.library：点提示词预设钮不报错（弹层见截图 14）`, true)
       await win.keyboard.press('Escape')
+      // 点 N 直接就写，不再开小输入框。这份资料里没有文本模型：框下面一行话说清，提示词一个字没动。
+      const written = await c.locator('.generation-canvas-v2-node__prompt-input').innerText()
       await c.locator('[data-prompt-tool="optimize"]').click()
-      await expectVisible(win.locator('textarea, input[type="text"]').last(), '优化弹层的想法输入')
-      check(`[${tag}] board:ComposerB3/keep.optimize.popover：点优化钮打开想法输入`, true)
-      await snap('15-optimize-popover')
-      await win.keyboard.press('Escape')
+      const notice = c.locator('[data-board="write.notice"][data-notice="no-text-model"]')
+      await expectVisible(notice, '没有文本模型时的一行话')
+      check(`[${tag}] board:PromptWriteTab/write.notice：没有文本模型时说清，提示词不动`, await c.locator('.generation-canvas-v2-node__prompt-input').innerText() === written)
+      await snap('15-write-no-text-model')
+      await clickOrFail(notice.getByRole('button').last(), '收起这行话')
     })
     await section('keep-params-behavior', async () => {
       await selectNode('target-video')

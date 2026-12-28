@@ -10,8 +10,7 @@
  * 每张卡 O(1) Map.get 查询。zustand immer 保证未改的数组引用稳定 → 缓存命中率高。
  */
 import { waitingForFrameSource } from '../runner/generationReferenceResolver'
-export { waitingForFrameSource } from '../runner/generationReferenceResolver'
-import { isShotCategoryId } from '../../../../electron/shared/canvas/shotNumbering'
+import { isShotCategoryId, resolveShotIdentities, type ShotIdentity } from '../../../../electron/shared/canvas/shotNumbering'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import type { GenerationCanvasNode, GenerationCanvasEdge } from '../model/generationCanvasTypes'
 
@@ -99,4 +98,32 @@ export function useNodeVariantCount(nodeId: string): number {
  */
 export function useWaitingForFrameSource(nodeId: string, enabled: boolean): boolean {
   return useGenerationCanvasStore((state) => enabled && waitingForFrameSource(nodeId, state.nodes, state.edges))
+}
+
+const shotIdentityCache = new WeakMap<readonly GenerationCanvasNode[], WeakMap<readonly GenerationCanvasEdge[], Map<string, ShotIdentity>>>()
+const EMPTY_SHOT_IDENTITY: ShotIdentity = Object.freeze({})
+
+let latestShotIdentities = new Map<string, ShotIdentity>()
+
+/** The asset drawer and shot labels share one stable identity per node. */
+export function selectShotIdentity(state: { nodes: readonly GenerationCanvasNode[]; edges: readonly GenerationCanvasEdge[] }, nodeId: string): ShotIdentity {
+  let byEdges = shotIdentityCache.get(state.nodes)
+  if (!byEdges) {
+    byEdges = new WeakMap()
+    shotIdentityCache.set(state.nodes, byEdges)
+  }
+  let identities = byEdges.get(state.edges)
+  if (!identities) {
+    identities = resolveShotIdentities(state.nodes, state.edges)
+    // Movement/progress changes the node array, but must not repaint every label.
+    for (const [id, identity] of identities) {
+      const previous = latestShotIdentities.get(id)
+      if (previous && previous.shotIndex === identity.shotIndex && previous.shotRole === identity.shotRole &&
+          (previous.shotOwnerNodeIds?.length ?? 0) === (identity.shotOwnerNodeIds?.length ?? 0) &&
+          (previous.shotOwnerNodeIds ?? []).every((owner, index) => owner === identity.shotOwnerNodeIds?.[index])) identities.set(id, previous)
+    }
+    latestShotIdentities = identities
+    byEdges.set(state.edges, identities)
+  }
+  return identities.get(nodeId) ?? EMPTY_SHOT_IDENTITY
 }

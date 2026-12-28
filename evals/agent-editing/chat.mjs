@@ -103,7 +103,7 @@ export async function chatRelay({ upstream, model, rates, ledger, trial, persist
     if (authorization) keys.add(authorization.replace(/^Bearer\s+/i, ''))
     if (googApiKey) keys.add(googApiKey)
     return fetch(url, {
-      method, body, redirect: 'error', signal: AbortSignal.any([closing.signal, AbortSignal.timeout(90_000)]),
+      method, body, redirect: 'error', signal: AbortSignal.any([closing.signal, AbortSignal.timeout(model.replyTimeoutMs ?? 90_000)]),
       headers: {
         accept: headers.accept ?? '*/*',
         ...(authorization && { authorization }),

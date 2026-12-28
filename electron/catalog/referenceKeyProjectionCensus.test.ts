@@ -29,8 +29,8 @@ function seededContext(mapping: ReturnType<typeof seededMapping>) {
 describe("reference-key projection census — declared reference behavior", () => {
   it("has no false positives in real seeded creation bodies", () => {
     const census = buildReferenceKeyCensus();
-    expect(census.summary.seededMappings).toBe(332); // 2026-12-27 nomi-collab#469 退役 10 个老模型 −14 条 mapping（原 346）
-    expect(census.summary.rowsWithClassifiedKeys).toBe(176); // 2026-12-27 退役 5 个带改图参考键的图片模型 −5（原 181）
+    expect(census.summary.seededMappings).toBe(331); // 345 − 14 (#469)
+    expect(census.summary.rowsWithClassifiedKeys).toBe(176); // 181 − 5 (#469)
     expect(census.summary.falsePositiveRows).toBe(0);
     expect(census.summary.falsePositiveKeys).toBe(0);
     expect(census.summary.falsePositiveKeyNames).toEqual([]);

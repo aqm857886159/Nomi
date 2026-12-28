@@ -1,11 +1,18 @@
 import { z } from 'zod'
 
 // Canonical values shared by the renderer controls, edit kernel and wire projections.
+export const previewAspectSchema = z.enum(['16:9', '9:16', '1:1', '4:5', '3:4', '4:3', '21:9'])
 export const FRAMING_SCALE_MIN = 0.25
 export const FRAMING_SCALE_MAX = 4
 export const OVERLAY_SCALE_MIN = 0.2
 export const OVERLAY_SCALE_MAX = 5
 export const TEXT_FONT_IDS = ['default', 'songti', 'kaiti', 'yuanti', 'serif-en'] as const
+
+export const DEFAULT_TEXT_FONT_ID: typeof TEXT_FONT_IDS[number] = 'default'
+export const DEFAULT_TEXT_POSITION = {
+  caption: { x: 0.5, y: 0.86 },
+  title: { x: 0.5, y: 0.5 },
+} as const
 
 export const framingSchema = z.object({
   fit: z.enum(['contain', 'cover']).describe('Contain the whole image or cover the frame.'),
@@ -24,6 +31,11 @@ export const captionLookSchema = z.object({
   color: z.string().regex(/^#[0-9a-f]{6}$/i).describe('Text color override (#RRGGBB)').optional(),
 }).strict()
 export type CaptionLook = z.infer<typeof captionLookSchema>
+
+/** 单改颜色沿用预设；切换预设时只保留这次指定的颜色。 */
+export function resolveCaptionLook(previous: CaptionLook | undefined, patch: Partial<CaptionLook>): CaptionLook {
+  return { preset: patch.preset ?? previous?.preset ?? 'legacy-bar', ...(patch.color ? { color: patch.color } : {}) }
+}
 
 export const textLayoutSchema = z.object({
   position: z.object({

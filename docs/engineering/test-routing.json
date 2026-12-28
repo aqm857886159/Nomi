@@ -6,7 +6,7 @@
     "四类（花钱 / 长跑 / 可打断 / 新界面）的判定也在这里（pathRules 的 legacy 字段），不再另起一套；fourClass 为 true 的类别触发设计卡 9 格与独立验收。",
     "evidence[].when：只有两种取值——pr = 每个 PR 按功能分类跑（零花费且能在 CI 跑的由 CI 自动跑；paid: true 的——真付费、真模型的——在 PR 上只要求正文交证据，不在 CI 自动跑）；manual-full = 只在用户手动触发的全量跑里跑（PR 正文不要求）。没有定时触发。",
     "evidence[].tool：exists = 工具已有；missing = 还没有工具——PR 对这类证据可以写「未验证：工具未建」，扫描器和体检报告会把缺口列出来，免得缺工具变成永久豁免。",
-    "判据代码在 scripts/pr-judgement-lib.mjs，合并前扫描（scripts/merge-preflight.mjs）和 CI（「PR Body」检查）调用同一份。可读视图在 docs/engineering/experience-system.md。",
+    "判据代码在 scripts/pr-judgement-lib.mjs，推送前（scripts/check-pr-judgement.mjs）和云端「PR Body」检查调用同一份。可读视图在 docs/engineering/experience-system.md。",
     "pathRules.pattern / scope 是正则源码（大小写不敏感）；scope 限定它只对哪些路径生效；added = 只在文件是新增（status A）时命中；exclude = 命中这个正则的路径不算（设计实验室本身不算改交互）；skipTests 默认 true（测试、文档、json 不推类别）。"
   ],
   "effectiveFrom": "2026-10-07",
@@ -61,6 +61,11 @@
           "aliases": ["spend-walks", "payment walkthroughs"],
           "tool": "exists",
           "toolRef": "tests/ux/*.walk.mjs (per-walk timeout; blocking subset in PR, remainder scheduled)",
+          "reaches": [
+            "agent-lane.drive-lifecycle", "agent-lane.awaiting-user", "agent-panel.receipt-approval", "agent-panel.spend-batch-stop",
+            "canvas.spend-card-hand-over-op", "production.spend-card-hand-over", "spend.approval-decision",
+            "canvas.shot-run", "production.submission-admission"
+          ],
           "walks": [
             { "path": "tests/ux/agent-panel-missing-card.walk.mjs", "blocking": false, "reason": "Agent panel missing-card regression; scheduled coverages sufficient" },
             { "path": "tests/ux/agent-spend-card.walk.mjs", "blocking": true, "reason": "Spend approval card is a payment safety boundary" },
@@ -161,7 +166,8 @@
       { "id": "smoke", "label": "Electron 冒烟", "script": "test:e2e" },
       { "id": "journeys", "label": "CI 安全的用户任务链", "script": "test:journeys" },
       { "id": "canvas-acceptance", "label": "画布全量验收", "script": "test:canvas:acceptance" },
-      { "id": "canvas-performance", "label": "画布性能（合成规模，p95 / 最长卡顿）", "script": "test:canvas:performance" }
+      { "id": "canvas-performance", "label": "画布性能（合成规模，p95 / 最长卡顿）", "script": "test:canvas:performance" },
+      { "id": "four-checks", "label": "四项质量体检汇总（axe 读屏 / VLM 布局跳过回执 / 核心纯逻辑变异 / 单测分片合并）", "script": "four-checks:run" }
     ]
   },
   "layerToolGaps": [

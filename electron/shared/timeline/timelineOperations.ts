@@ -7,17 +7,19 @@ const nonNegativeFrameSchema = z.number().int().nonnegative();
 const positiveFrameSchema = z.number().int().positive();
 const integerFrameSchema = z.number().int();
 
-const targetClip = canonicalIdSchema.describe("Target");
-const startFrame = nonNegativeFrameSchema.describe("Start");
+const targetClip = canonicalIdSchema.describe("Clip id (read_timeline)");
+const startFrame = nonNegativeFrameSchema.describe("Start frame (>=0)");
 const deltaFrame = integerFrameSchema.describe("Frames, minus = earlier");
 const ripple = z.boolean().optional().describe("Later shots follow");
-const editAction = <T extends string>(action: T) => z.enum([action]).describe("Mode");
+const editAction = <T extends string>(action: T) => z.enum([action]).describe("Op action");
 
 /** 放在哪一处的两种说法：排在哪一段前面，或从第几帧起。不能都写。 */
 const landing = {
   beforeClipId: canonicalIdSchema.optional().describe("Insert before"),
   startFrame: startFrame.optional(),
 };
+/** 叠在第几层：0 是一镜接一镜的主行，往上盖住下面的，负数垫在主行下面；声音从上往下数。不写就不换行。 */
+export const layer = z.number().int().optional().describe("Row: 0 = main, higher covers lower");
 const oneLanding = (value: { beforeClipId?: string; startFrame?: number }) => value.beforeClipId === undefined || value.startFrame === undefined;
 export const exactlyOneLanding = [(value: { beforeClipId?: string; startFrame?: number }) => oneLanding(value) && (value.beforeClipId ?? value.startFrame) !== undefined,
   { message: "write exactly one of beforeClipId and startFrame" }] as const;
@@ -30,28 +32,28 @@ const sourceId = canonicalIdSchema.describe("Shot, shot:version or asset");
 const sourceStartFrame = nonNegativeFrameSchema.optional().describe("Source in");
 
 /** 一种填法。 */
-const form = <K extends string, F extends z.ZodRawShape>(kind: K, fields: F) => z.object({ kind: z.enum([kind]).describe("Edit") }).extend(fields).strict();
+const form = <K extends string, F extends z.ZodRawShape>(kind: K, fields: F) => z.object({ kind: z.enum([kind]).describe("Timeline op kind") }).extend(fields).strict();
 
 const removal = { clipIds: z.array(canonicalIdSchema).min(1).describe("Clips and captions"), ripple: z.boolean().optional().describe("Close gap") };
 
-const transitionEndpoints = { fromClipId: canonicalIdSchema.describe("Outgoing"), toClipId: canonicalIdSchema.describe("Incoming") };
+const transitionEndpoints = { fromClipId: canonicalIdSchema.describe("Outgoing clip id"), toClipId: canonicalIdSchema.describe("Incoming clip id") };
 
 const textFields = {
-  text: z.string().trim().min(1).describe("Text"),
+  text: z.string().trim().min(1).describe("Display text"),
   style: z.enum(["caption", "title"]).describe("caption: bottom; title: centered"),
   startFrame,
-  endFrame: nonNegativeFrameSchema.describe("End"),
+  endFrame: nonNegativeFrameSchema.describe("Exclusive end frame"),
 };
 const textPatch = { ...z.object(textFields).partial().shape, ...textLayoutPatchSchema.shape };
-const textEdit = <A extends [string, ...string[]]>(...actions: A) => form("text", { clipId: targetClip, action: z.enum(actions as A).describe("Mode"), ...textPatch })
+const textEdit = <A extends [string, ...string[]]>(...actions: A) => form("text", { clipId: targetClip, action: z.enum(actions as A).describe("Op action"), ...textPatch })
   .refine(...atLeastOne(textPatch));
 
 /** 只写要改的几项。音量和淡入淡出的范围由内核定，不在这里再写一份。 */
 const audioPatch = z.object({
   gainDb: z.number().finite().optional().describe("Gain in dB"),
-  muted: z.boolean().optional().describe("Silence"),
-  fadeInFrames: nonNegativeFrameSchema.optional().describe("Fade in"),
-  fadeOutFrames: nonNegativeFrameSchema.optional().describe("Fade out"),
+  muted: z.boolean().optional().describe("Mute audio"),
+  fadeInFrames: nonNegativeFrameSchema.optional().describe("Fade-in frames"),
+  fadeOutFrames: nonNegativeFrameSchema.optional().describe("Fade-out frames"),
 }).strict().refine((value) => Object.keys(value).length > 0, { message: "audio patch requires at least one field" });
 
 /** 下一步怎么办。带数字的，由拒绝的那一处把数字递进来。 */
@@ -101,10 +103,11 @@ export const TIMELINE_OPERATIONS = {
         clipId: canonicalIdSchema.optional().describe("New clip"),
       }).strict()).min(1).max(PLACE_MOST).describe("Play order"),
       ...landing,
+      layer,
     }).refine(oneLanding, { message: "write beforeClipId or startFrame, not both" })],
     refusals: {
       ...sourceRefusals, ...windowRefusals, ...orderRefusals,
-      place_occupied: (free: number) => `put it at frame ${free}, or shorten or remove that sound first`,
+      place_occupied: (free: number) => `put it at frame ${free}, write layer 1 to play both, or shorten or remove that sound first`,
       clip_id_duplicate: "give the new clip an id that is not on the timeline yet, or none",
       end_frame_invalid: "use a source with at least one frame",
     },
@@ -124,7 +127,7 @@ export const TIMELINE_OPERATIONS = {
   },
   move: {
     tools: ["move_clips"],
-    forms: [form("move", { clipId: targetClip, ...landing, beforeClipId: landing.beforeClipId.describe('"end" = last') })
+    forms: [form("move", { clipId: targetClip, ...landing, beforeClipId: landing.beforeClipId.describe('"end" = last'), layer })
       .refine(...exactlyOneLanding)],
     refusals: {
       ...orderRefusals,
@@ -176,8 +179,8 @@ export const TIMELINE_OPERATIONS = {
     forms: [
       form("transition", {
         ...transitionEndpoints, action: editAction("set"),
-        type: z.enum(TRANSITION_TYPES).describe("Effect"),
-        durationFrames: positiveFrameSchema.optional().describe("Length"),
+        type: z.enum(TRANSITION_TYPES).describe("Transition type"),
+        durationFrames: positiveFrameSchema.optional().describe("Transition frames"),
       }),
       form("transition", { ...transitionEndpoints, action: editAction("remove") }),
     ],

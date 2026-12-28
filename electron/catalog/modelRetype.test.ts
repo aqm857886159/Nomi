@@ -6,6 +6,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { selectTaskMapping } from "./types";
 import type { CatalogState, Model } from "./types";
+import { approvedSend } from "../tasks/approvedRunTestUtils";
 
 let mockedUserDataRoot = "";
 const tempRoots: string[] = [];
@@ -78,12 +79,11 @@ describe("retypeModelCatalogModel", () => {
 
     // 真走一次运行入口：不花钱、不出门，错误能被分类成「去模型接入」，不是分类不了的英文原话 + 重试。
     const fetchSpy = vi.spyOn(globalThis, "fetch");
-    const spendGate = vi.fn(async () => {});
+    const spendGate = vi.fn();
     const { runTask } = await import("../runtime");
-    const failure = await runTask(
-      { vendor: "relay", request: { kind: "text_to_video", prompt: "a marble", extras: { modelKey: "kling-v2", grantId: "test-grant" } } },
-      { spendGate },
-    ).then(() => null, (error: unknown) => error as Error);
+    const failure = await runTask(...approvedSend(
+      { vendor: "relay", request: { kind: "text_to_video", prompt: "a marble", extras: { modelKey: "kling-v2" } } }, spendGate,
+    )).then(() => null, (error: unknown) => error as Error);
     expect(failure?.message).toMatch(/not published/);
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(spendGate).not.toHaveBeenCalled();
@@ -115,12 +115,12 @@ describe("retypeModelCatalogModel", () => {
   it("只增不删：改走 image 后，同 vendor 别的模型在用的通道不受影响", async () => {
     seedCatalog();
     const { retypeModelCatalogModel } = await import("./modelRetype");
-    const { listModelCatalogMappings, upsertModelCatalogMapping } = await import("./catalogStore");
+    const { listModelCatalogMappings, mutateCatalog } = await import("./catalogStore");
     // 同 vendor 已有一条别人在用的 generic 视频通道。
-    upsertModelCatalogMapping({
+    mutateCatalog((tx) => tx.upsertMapping({
       vendorKey: "relay", taskKind: "text_to_video", name: "video", enabled: true,
       create: { method: "POST", path: "/video/generations" },
-    });
+    }));
     retypeModelCatalogModel({ vendorKey: "relay", modelKey: "seedream-4-0", kind: "image" });
     expect(selectTaskMapping([...listModelCatalogMappings()], "relay", "text_to_video")).toBeTruthy();
   });

@@ -168,7 +168,8 @@ const LEGACY_MODEL_KEYS = new Set([
   "rhart-image-v1",
   "agnes-video-v2.0",
   "meshy6",
-  "nomi-audio",
+  // 2027-02-26 上游停用（见 modelRetirement.ts 的 SCHEDULED_RETIREMENTS），收进「更多」只作云端转写。
+  "whisper-1",
 ]);
 
 export function curatedCatalogLifecycle(modelKey: string): CatalogLifecycle {

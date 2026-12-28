@@ -23,7 +23,7 @@ const lateNotes = (session: LaneSession) => session.entries().filter((entry) => 
 it.for<{ name: string; then: (session: LaneSession, ids: string[]) => Promise<void>; left: string[] }>([
   { name: '撤回到第一句的回答', left: ['第一句', '第一答'], then: async (session, ids) => session.branchTo(ids[1]!) },
   { name: '撤回以后马上改口重说', left: ['第一句', '第一答', '第二句改成这样'], then: async (session, ids) => {
-    session.branchTo(ids[1]!)
+    await session.branchTo(ids[1]!)
     await session.appendMessage(said('第二句改成这样'))
   } },
   { name: '全部撤回', left: [], then: async (session) => session.branchTo(null) },

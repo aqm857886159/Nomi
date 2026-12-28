@@ -2,7 +2,8 @@ import { workspaceInputSurfaceIsActive } from '../../shortcutSurface'
 import { useModalEscapeHandler } from '../../../design/modalInputLayer'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useViewport } from '@xyflow/react'
+import { useViewportStore } from '@xyflow/react'
+import { selectFlowZoom } from '../reactFlow/canvasViewportScale'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { NomiImage } from '../../../design/media'
 import { useFilmstrip } from '../../../media/useFilmstrip'
@@ -21,7 +22,7 @@ export default function NodeVideoClipPanel(props: { node: GenerationCanvasNode; 
 }
 
 function CanvasNodeVideoClipPanel(props: { node: GenerationCanvasNode; onClose: () => void }): JSX.Element {
-  const { zoom: canvasZoom } = useViewport()
+  const canvasZoom = useViewportStore(selectFlowZoom)
   return <NodeVideoClipPanelBody {...props} zoom={canvasZoom || 1} inline={false} />
 }
 

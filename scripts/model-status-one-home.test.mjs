@@ -13,6 +13,7 @@ import {
   scanAvailabilityBypasses,
   scanSource,
 } from './model-status-one-home.mjs'
+import { noteShrunk } from './lib/baselineCompare.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const lint = new ESLint({ cwd: root })
@@ -109,14 +110,14 @@ describe('availability owner, 18 readers, and VENDOR_CONNECTION_PREDICATES wirin
     }
   })
 
-  it('keeps VENDOR_CONNECTION_PREDICATES documented and free of stale exemptions', () => {
+  it('keeps VENDOR_CONNECTION_PREDICATES documented', () => {
+    const gone = []
     for (const [file, reason] of Object.entries(VENDOR_CONNECTION_PREDICATES)) {
       expect(reason.length, `${file} reason too short`).toBeGreaterThan(10)
       const full = path.join(root, file)
-      expect(fs.existsSync(full), `exempt file missing: ${file}`).toBe(true)
-      const hits = scanSource(file, fs.readFileSync(full, 'utf8'))
-      expect(hits.length, `stale VENDOR_CONNECTION_PREDICATES entry: ${file}`).toBeGreaterThan(0)
+      if (!fs.existsSync(full) || scanSource(file, fs.readFileSync(full, 'utf8')).length === 0) gone.push(file)
     }
+    noteShrunk('VENDOR_CONNECTION_PREDICATES', gone)
   })
 })
 

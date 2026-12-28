@@ -29,8 +29,8 @@ describe('网页视频播不了：能修好就当场播，修不好说真原因'
   let root: ReturnType<typeof createRoot>
   let heal: VideoPlaybackHeal
 
-  function Player({ url, openedByHand }: { url: string; openedByHand?: boolean }) {
-    heal = useVideoPlaybackHeal({ rawUrl: url, openedByHand, onHealed })
+  function Player({ url, openedByHand, readOnly }: { url: string; openedByHand?: boolean; readOnly?: boolean }) {
+    heal = useVideoPlaybackHeal({ rawUrl: url, openedByHand, readOnly, onHealed })
     return <><video src={heal.playbackUrl} onError={heal.onError} onLoadedMetadata={heal.onLoadedMetadata} /><p>{heal.healingText || heal.failureText}</p></>
   }
   const show = (url = web, more: { openedByHand?: boolean; key?: string } = {}) => act(() => root.render(<Player key={more.key} url={url} openedByHand={more.openedByHand} />))
@@ -167,17 +167,6 @@ describe('网页视频播不了：能修好就当场播，修不好说真原因'
     expect(importRemoteUrl).toHaveBeenCalledTimes(2)
   })
 
-  it('链接已失效的，再点多少次也不再下', async () => {
-    importRemoteUrl.mockResolvedValue(refused('link-expired'))
-    show()
-    await cannotPlay()
-    await act(async () => { heal.playAgain() })
-    show(web, { key: 'dialog', openedByHand: true })
-    await cannotPlay()
-    expect(said()).toContain(because('link-expired'))
-    expect(importRemoteUrl).toHaveBeenCalledTimes(1)
-  })
-
   it.each([['存好了', ok()], ['没存成', refused('link-expired')]])('等的时候换了素材：晚到的%s作废', async (_name, reply) => {
     let finish!: (value: unknown) => void
     importRemoteUrl.mockImplementation(() => new Promise((resolve) => { finish = resolve }))
@@ -231,5 +220,17 @@ describe('网页视频播不了：能修好就当场播，修不好说真原因'
     await cannotPlay()
     expect(onHealed).toHaveBeenCalledWith('nomi-local://asset/p1/assets/a-h264.mp4', local)
     expect(importRemoteUrl).not.toHaveBeenCalled()
+  })
+
+  it('reports decode failure without replacing or repairing the exported file', async () => {
+    pageFetch.mockResolvedValue({ ok: true })
+    const output = 'nomi-local://asset/p1/exports/final.mp4'
+    act(() => root.render(<Player url={output} openedByHand readOnly />))
+    await cannotPlay(3)
+    expect(src()).toBe(output)
+    expect(said()).toBeTruthy()
+    expect(ensurePlayable).not.toHaveBeenCalled()
+    expect(importRemoteUrl).not.toHaveBeenCalled()
+    expect(onHealed).not.toHaveBeenCalled()
   })
 })

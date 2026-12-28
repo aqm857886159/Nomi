@@ -37,12 +37,12 @@ export function layoutShots(override: Partial<Record<1 | 2 | 3, string>> = {}): 
   const aspect = (index: 1 | 2 | 3) => (override[index] ? { params: { aspect_ratio: override[index] } } : {})
   return [
     labShot({
-      index: 1, modelKey: 'seedance-2-5', modelVendor: 'kie', modeId: 'omni', anchorIds: ['a-linwei'],
+      index: 1, modelKey: 'bytedance/seedance-2-5', modelVendor: 'kie', modeId: 'omni', anchorIds: ['a-linwei'],
       prompt: `林薇${encodeMention(REF_LINWEI)}冲进后巷，镜头跟拍，雨水溅起，${encodeMention(REF_NEON)}的霓虹在积水里晃`,
       referenceBindings: { image_ref: [{ url: REF_LINWEI, name: '林薇', anchorId: 'a-linwei' }, { url: REF_NEON, name: '招牌' }] },
       ...aspect(1),
     }),
-    labShot({ index: 2, modelKey: 'seedance-2-5', modelVendor: 'kie', modeId: 't2v', anchorIds: [], prompt: '她回头，追兵的车灯扫过', referenceBindings: {}, ...aspect(2) }),
+    labShot({ index: 2, modelKey: 'bytedance/seedance-2-5', modelVendor: 'kie', modeId: 't2v', anchorIds: [], prompt: '她回头，追兵的车灯扫过', referenceBindings: {}, ...aspect(2) }),
     labShot({
       index: 3, shotKind: 'image', durationSec: 3, modelKey: 'nano-banana-2', modelVendor: 'kie', modeId: 'edit', anchorIds: [],
       prompt: `特写，${encodeMention(REF_WATCH)} 躺在积水里，表盖反光`,

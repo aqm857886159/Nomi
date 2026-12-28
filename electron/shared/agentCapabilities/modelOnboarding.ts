@@ -105,7 +105,7 @@ export const modelSetupInputSchema = z.discriminatedUnion("action", [
  * 只会在某个真实用户的账单上出现——那正是该文件开头记下的失败方式。
  *
  * 钱怎么把关：它走的是**手动画布那条执行器**（`runtime.runTask`），钱闸也是那一条
- * （`spendGrant` → 渲染层报价确认卡）。模型能调这个工具，但结不了这笔账——确认按钮在
+ * （Run 批准 → 渲染层报价确认卡）。模型能调这个工具，但结不了这笔账——确认按钮在
  * 用户自己的 Nomi 窗口里。这与付费边界那句「宿主看得见、永远批不动」是同一个意思。
  */
 export const modelTryInputSchema = z.object({

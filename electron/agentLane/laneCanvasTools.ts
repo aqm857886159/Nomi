@@ -1,3 +1,4 @@
+import { seenFirstText } from "../shared/agentCapabilities/seenWrite";
 // Agent lane · `canvas.read` / `canvas.write` 的**执行那一半**。
 //
 // 说明书那一半是 `verbs/readVerbs.ts` 的 `look_at_canvas` 与 `verbs/writeVerbs.ts` 的
@@ -15,8 +16,12 @@ import { toSemanticInput } from "../shared/agentCapabilities/modelFacingTools";
 import { DIRECTOR_WRITE_CAPABILITY, type DirectorWriteInput, type DirectorWriteResult } from "../shared/agentCapabilities/directorWrite";
 import { LaneDomainFailure } from "../shared/agentLane/laneToolContract";
 
+import { sentCanvasSelection } from './laneModelContext'
+import type { LaneComposerContext } from '../shared/agentLane/laneDesktopContracts'
+
 /** 领域侧。lane 不认识 React Flow，只认识「读一次画布」和「提一次可撤销的改动」。 */
 export interface CanvasLanePort {
+  context?(): Pick<LaneComposerContext, 'target' | 'contextSnapshot'>;
   read(context: LaneToolExecutionContext): Promise<unknown>;
   write(input: CanvasWriteInput, context: LaneToolExecutionContext): Promise<CanvasWriteResult>;
   /**
@@ -31,10 +36,23 @@ export function createCanvasLaneTools(port: CanvasLanePort): LaneToolDescriptor[
     .filter(spec => projectsToProfile(spec, "internal"))
   return specs.map((spec) => {
     if (spec.contractId === "canvas.read") {
-      return bindLaneTool(spec, async (_args, context) => {
+      return bindLaneTool(spec, async (args, context) => {
+        const sent = port.context && sentCanvasSelection(port.context());
         const result: CanvasReadResult = canvasReadResultSchema.parse(await port.read(context));
-        const projection = projectCanvasForAgent(result);
-        return { ok: true, text: projection.text, details: { nodeCount: result.nodes.length, selection: projection.selection } };
+        if (sent) {
+          const nodes = new Map(result.nodes.map(node => [node.id, node]));
+          for (const { targetId, canvasResult } of sent.subjects) {
+            const node = nodes.get(targetId);
+            if (node?.currentResultId !== canvasResult.resultId && !node?.resultIds?.includes(canvasResult.resultId)) {
+              throw new LaneDomainFailure({ code: "capability_target_stale",
+                message: "The selected canvas version is no longer available in this view.",
+                nextAction: "Ask the user to reselect the version. Do not substitute the current image." });
+            }
+          }
+          result.selectedNodeIds = [...sent.ids].filter(id => nodes.has(id));
+        }
+        const projection = projectCanvasForAgent(result, (args as { nodeIds?: string[] }).nodeIds, sent?.subjects);
+        return { ok: true, text: projection.text, observed: projection.observed, details: { nodeCount: result.nodes.length, selection: projection.selection } };
       });
     }
     if (spec.contractId === DIRECTOR_WRITE_CAPABILITY.id) {
@@ -61,6 +79,7 @@ export function createCanvasLaneTools(port: CanvasLanePort): LaneToolDescriptor[
 }
 
 function canvasWriteNextAction(input: CanvasWriteInput, receipt: CanvasWriteResult): { kind: "none"; userSees: string; changeId?: string } {
+  if (seenFirstText(receipt)) return { kind: "none", userSees: "Nothing changed on the canvas." };
   if ("cancelled" in receipt) return { kind: "none", userSees: "Nothing changed: the user declined the proposal." };
   const what = input.operation === "connect_canvas_edges" ? "the new reference links"
     : input.operation === "tidy_canvas" ? "the tidied layout"
@@ -74,6 +93,8 @@ function canvasWriteNextAction(input: CanvasWriteInput, receipt: CanvasWriteResu
  * 模型看到的是一张**收据**，不是被写进去的正文——正文它自己刚写的，回显一遍只是在烧上下文。
  */
 function canvasWriteReceiptText(input: CanvasWriteInput, receipt: CanvasWriteResult): string {
+  const shownFirst = seenFirstText(receipt);
+  if (shownFirst) return shownFirst;
   if ("cancelled" in receipt) return `The user declined the ${input.operation} proposal. Nothing changed on the canvas.`;
   const lines = [`Applied directly (undoable).`];
   if ("clientIdToNodeId" in receipt) {

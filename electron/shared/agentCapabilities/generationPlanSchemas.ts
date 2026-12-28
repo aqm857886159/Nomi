@@ -1,5 +1,7 @@
-import { planAnchorSchema, planShotSchema } from '../storyboard/storyboardPlanSchema'
+import { authoredPlanAnchorSchema, planShotSchema } from '../storyboard/storyboardPlanSchema'
+import type { GenerationShotEnvelope } from '../generationShotEnvelope'
 import { z } from "zod";
+import { areaChangeSchema } from "./areaEdit";
 
 export const GENERATION_RECONCILE_OUTCOMES = ["found", "not_found"] as const;
 
@@ -52,12 +54,12 @@ const parameters = z.record(generationJsonValueSchema);
 
 /** Original author-only fields; candidate identity and prompt keep their existing input owner. */
 const authorFieldDescriptions: Record<string,string> = {
-  kind:'Anchor category',carrier:'Visual or text guidance',scope:'All or selected',
+  kind:'What the picture shows. Style goes in every prompt',
   referenceUrl:'Media URL',referenceKind:'Media type',referenceSourceNodeId:'Node id',
   anchorIds:'Reused anchor ids',referenceBindings:'Slot media',promptSegments:'Prompt ranges',
   variationType:'Variation strength',camIdx:'Camera index',ffDesc:'First-frame description',lfDesc:'Last-frame description',
   motionDesc:'Frame-to-frame motion',continuity:'Continuity',keyframe:'Independent keyframe',
-  enabled:'Enable',prompt:'Prompt',modelKey:'Model id',modelVendor:'Provider',modeId:'Mode',params:'Model parameters',
+  enabled:'Enable',prompt:'Prompt',modelKey:'Model id',modelVendor:'Provider',modeId:'Mode',variantId:'Tier',params:'Model parameters',
   url:'Media URL',name:'Media name',sourceNodeId:'Source node id',anchorId:'Source anchor id',ignore:'Features to ignore',
   key:'Segment name',start:'Start offset',end:'End offset',durationSec:'Seconds for stills too',
 };
@@ -76,13 +78,13 @@ const describeAuthorFields = <T extends z.ZodRawShape>(shape:T):T => Object.from
 })) as T;
 const originalBindings=planShotSchema.shape.referenceBindings.unwrap();
 const authorBindings=z.record(z.array(z.object(describeAuthorFields(originalBindings.element.element.shape))));
-const authorShape=planAnchorSchema.omit({id:true,name:true,description:true,modelKey:true,modelVendor:true,modeId:true,variantId:true,params:true,referenceBindings:true})
-  .merge(planShotSchema.omit({shotId:true,index:true,autoReferenced:true,prompt:true,shotKind:true,modelKey:true,modelVendor:true,modeId:true,variantId:true,params:true,referenceBindings:true,keyframe:true,continuity:true,promptSegments:true})).partial().extend({
+// 卡片的样子只写在 `prompt` 里，创作者在描述框里看得见：staticFeatures / dynamicFeatures 只存不发；variants 会拼进卡片提示词，框里却看不见。
+const authorShape=authoredPlanAnchorSchema.omit({id:true,name:true,description:true,staticFeatures:true,dynamicFeatures:true,variants:true,modelKey:true,modelVendor:true,modeId:true,variantId:true,params:true,referenceBindings:true})
+  .merge(planShotSchema.omit({shotId:true,index:true,autoReferenced:true,prompt:true,shotKind:true,modelKey:true,modelVendor:true,modeId:true,variantId:true,params:true,referenceBindings:true,keyframe:true,continuity:true,promptSegments:true,title:true})).partial().extend({
     referenceBindings:authorBindings.optional(),
     promptSegments:z.array(z.object(describeAuthorFields(planShotSchema.shape.promptSegments.unwrap().element.shape))).optional(),
     continuity:z.union([z.string(),z.number(),parameters]).optional(),
-    // 首帧图是图片模型，图片模型没有档位：不给模型一个填了也没用的格子。
-    keyframe:z.object(describeAuthorFields(planShotSchema.shape.keyframe.unwrap().omit({variantId:true}).extend({params:parameters.optional()}).shape)).strict().optional(),
+    keyframe:z.object(describeAuthorFields(planShotSchema.shape.keyframe.unwrap().extend({params:parameters.optional()}).shape)).strict().optional(),
   });
 export const storyboardAuthorFieldsSchema=z.lazy(()=>z.object(describeAuthorFields(authorShape.shape)).strict());
 export type StoryboardAuthorFields=z.infer<typeof storyboardAuthorFieldsSchema>;
@@ -95,63 +97,44 @@ export const generationCandidateSchema = z.object({
   parameters: parameters.default({}), references: z.array(reference).default([]),
 }).strip();
 
-const candidatePatch = z.object({
-  storyboard: storyboardAuthorFieldsSchema.optional(),
-  prompt: z.string().optional(),
+// Single and multi-shot drafts must name the same provider, model and settings.
+// Updates accept an empty string for clearing a field. A new draft still requires trimmed values.
+const draftFields = (text: z.ZodString) => ({
+  prompt: text.optional(),
   taskKind: z.enum(["text_to_image", "image_edit", "text_to_video", "image_to_video"]).optional(),
-  moduleId: z.string().optional(),
-  providerId: z.string().optional(),
-  modelId: z.string().optional(),
-  mode: z.string().optional(),
-  modeId: z.string().optional(),
-  variantId: z.string().optional(),
+  moduleId: text.optional(),
+  providerId: text.optional(),
+  modelId: text.optional(),
+  mode: text.optional(),
+  modeId: text.optional(),
+  variantId: text.optional(),
   parameters: parameters.optional(),
   references: z.array(planReferenceInput).optional(),
+});
+const candidatePatch = z.object({
+  storyboard: storyboardAuthorFieldsSchema.optional(),
+  ...draftFields(z.string()),
 }).strict();
+const newDraftFields = draftFields(z.string().trim().min(1));
+
+// The author may omit the host-assigned id. Only these four envelope fields are accepted
+// on a new shot. Resolved anchor links and editorial fields have their own admission.
+const shotIdentity = z.object({ shotId: z.string().trim().min(1) }).strict();
+const authoredEnvelope = shotIdentity.partial().extend({
+  role: z.enum(["anchor", "shot"]).optional(),
+  included: z.boolean().optional(),
+  title: z.string().trim().min(1).max(120).optional(),
+}).strict() satisfies z.ZodType<Partial<Pick<GenerationShotEnvelope, "shotId" | "role" | "included" | "title">>>;
 
 const createFields = {
   storyboard: storyboardAuthorFieldsSchema.optional(),
-  prompt: z.string().trim().min(1).optional(),
-  taskKind: z.enum(["text_to_image", "image_edit", "text_to_video", "image_to_video"]).optional(),
-  moduleId: z.string().trim().min(1).optional(),
-  providerId: z.string().trim().min(1).optional(),
-  modelId: z.string().trim().min(1).optional(),
-  mode: z.string().trim().min(1).optional(),
-  modeId: z.string().trim().min(1).optional(),
-  variantId: z.string().trim().min(1).optional(),
-  parameters: parameters.optional(),
-  references: z.array(planReferenceInput).optional(),
+  ...newDraftFields,
   candidate: generationCandidateSchema.optional(),
   shots: z.array(z.object({
     storyboard: storyboardAuthorFieldsSchema.optional(),
-    shotId: z.string().trim().min(1).optional(),
-    role: z.enum(["anchor", "shot"]).optional(),
-    included: z.boolean().optional(),
-    /**
-     * 这一镜给人看的短标题（模型自己拟，如「日落前的一分钟」）。两个终点在等它：画布节点的标签，
-     * 以及花钱确认卡上那行「#1 〈标题〉· 模型 · 价格」。上限 120 与 `sceneOneLiner` 的截断长度同源。
-     */
-    title: z.string().trim().min(1).max(120).optional(),
+    ...authoredEnvelope.shape,
     candidate: generationCandidateSchema.optional(),
-    prompt: z.string().trim().min(1).optional(),
-    taskKind: z.enum(["text_to_image", "image_edit", "text_to_video", "image_to_video"]).optional(),
-    /**
-     * 2026-09-18 扫描：这两个字段**合成器早就在读**（`semanticCandidateFromParams` 按 `params.moduleId`
-     * / `params.providerId` 取身份），只有这份 `.strict()` 的 shots 元素没声明它们。于是模型按目录点名
-     * 「用 apimart 的 image-1」时，多镜那条路要么被整条拒收、要么把点名悄悄丢掉、落回用户的默认模型——
-     * 一次**花钱**的调用用错模型且没有任何人报错。补齐的是声明，不是新能力。
-     *
-     * 换一个角度说同一件事（两份根因合同同一天各自挖到）：一镜能点名模型却点不了它的供应商，
-     * 身份就只剩一半——没有 `providerId`，「这一笔花在哪个模型上」在多镜路上根本无法表达。
-     */
-    moduleId: z.string().trim().min(1).optional(),
-    providerId: z.string().trim().min(1).optional(),
-    modelId: z.string().trim().min(1).optional(),
-    mode: z.string().trim().min(1).optional(),
-    modeId: z.string().trim().min(1).optional(),
-    variantId: z.string().trim().min(1).optional(),
-    parameters: parameters.optional(),
-    references: z.array(planReferenceInput).optional(),
+    ...newDraftFields,
   }).strict()).optional(),
   scriptText: z.string().trim().min(1).optional(),
   startSegment: z.number().int().min(1).optional().describe("From scriptBatch.nextStartSegment."),
@@ -186,14 +169,15 @@ export const generationPlanInputSchema = z.discriminatedUnion("operation", [
   z.object({
     operation: z.literal("patch"),
     operationId,
-    shotId: z.string().trim().min(1).optional(),
+    shotId: authoredEnvelope.shape.shotId,
     patch: candidatePatch.optional(),
-    patches: z.array(z.object({ shotId: z.string().trim().min(1), patch: candidatePatch }).strict()).min(1).max(40).optional(),
+    patches: z.array(shotIdentity.extend({ patch: candidatePatch }).strict()).min(1).max(40).optional(),
   }).strict(),
   z.object({ operation: z.literal("preview"), operationId }).strict(),
   /**
    * `generate` 动词：把已建草稿的报价卡摆到用户面前；`shotIds` 点名摆哪几镜，缺省 = 最近一张卡上还没定的
    * （第一次出价 = 勾着、没送过的；规则只在 `resolveUndecidedGenerationShotScope`）。
+   * 对外 MCP 仍要求 `operationId`；内部 lane 的无计划号卡片寻址与 `change` 局部改图由下方 `lanePresentationFields` 扩展。
    */
   z.object({ operation: z.literal("present"), operationId, shotIds: z.array(z.string().trim().min(1).max(160)).max(40).optional() }).strict(),
   // Strategy resolution is the separate GENERATION_RESOLVE_CAPABILITY owner.
@@ -212,9 +196,37 @@ export const shotRevisionSchema = z.object({
     patch: candidatePatch.extend({ title: createFields.shots.unwrap().element.shape.title }).strict(),
   }).strict()).min(1).max(40),
 }).strict();
-export const lanePlanSchemaFor = (args: unknown) => args && typeof args === "object" && "items" in args ? shotRevisionSchema : generationPlanInputSchema;
+// A lane can name cards instead of a plan, or edit one area he boxed on a picture. Public MCP descriptors still require a plan id.
+export const lanePresentationFields = generationPlanInputSchema.options[4].extend({
+  operationId: operationId.optional(),
+  change: areaChangeSchema.optional(),
+});
+export const hasPresentationAddress = (args: { operationId?: string; shotIds?: string[]; change?: unknown }) =>
+  args.change !== undefined
+    ? !args.operationId && Array.isArray(args.shotIds) && args.shotIds.length === 1
+    : Boolean(args.operationId) || Boolean(args.shotIds?.length);
+const lanePresentation = lanePresentationFields.refine(
+  hasPresentationAddress,
+  "Supply either change with one card id in shotIds (edit one area he boxed) or operationId / shotIds (generate drafted shots or canvas cards), never both.",
+);
+export function lanePlanSchemaFor(args: unknown) {
+  if (args && typeof args === "object") {
+    if ("items" in args) return shotRevisionSchema;
+    if ("operation" in args && args.operation === "present") return lanePresentation;
+  }
+  return generationPlanInputSchema;
+}
+
+/** Host-only identity at inspection. Never accepted from a tool argument. */
+export type PresentationTarget = { shotId: string; nodeId: string; prior?: number; resultId?: string; versionNo?: number; hasResult?: boolean; promptStamp?: string };
 export type ShotRevision = z.infer<typeof shotRevisionSchema>;
-export type ShotAddress = { operationId: string; shotId: string; nodeIds: string[]; title?: string; sourceDocumentId?: string };
+export type ShotAddress = {
+  operationId: string; shotId: string; nodeIds: string[]; title?: string; sourceDocumentId?: string;
+  live?: { prompt: string; title: string; [key: string]: unknown };
+  prior?: number;
+  parameterKeys?: string[];
+  presentation?: PresentationTarget;
+};
 
 export const generationStatusInputSchema = z.discriminatedUnion("operation", [
   z.object({ operation: z.literal("read"), operationId }).strict(),

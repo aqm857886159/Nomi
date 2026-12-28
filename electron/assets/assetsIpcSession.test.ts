@@ -46,6 +46,17 @@ describe('interactive asset IPC publication authority', () => {
     await expect(paste()).rejects.toThrow('access denied')
   })
 
+  it('mention admission: keeps the typed rejection when the file grew after indexing', async () => {
+    registerAssetsIpc(createProjectInteractionCapture({} as CanvasReadSurfaceIpcCapture, () => undefined))
+    mocks.importRemote.mockRejectedValueOnce(new MediaImportRejectedError({
+      reason: 'over-hard-cap', fileBytes: 31, capBytes: 30, because: 'fixture',
+    }, 'long.wav'))
+    const payload = { projectId: 'a', url: 'nomi-local://asset/a/long.wav', surface: 'agent-composer' }
+    await expect(mocks.handlers.get('nomi:assets:import-remote-url')!(event, payload)).resolves.toEqual({
+      ok: false, failure: { code: 'capability_execution_failed', reason: 'over-hard-cap' },
+    })
+  })
+
   it.each(['nomi:assets:import-file', 'nomi:assets:import-native-file'])('preserves real admission reasons in the wire reply: %s', async channel => {
     registerAssetsIpc(createProjectInteractionCapture({} as CanvasReadSurfaceIpcCapture, () => undefined))
     mocks.importFile.mockRejectedValue(new MediaImportRejectedError({
@@ -71,6 +82,67 @@ describe('interactive asset IPC publication authority', () => {
     expect(capture.openProjectSession).toHaveBeenCalledWith(event, binding)
     current = false
     await expect(pending).resolves.toMatchObject({ ok: false, failure: { code: 'project_binding_stale' } })
+  })
+
+  it.each(['nomi:assets:import-file', 'nomi:assets:import-native-file'])('checks the session again after publication while finishing the preview: %s', async channel => {
+    const session = Object.freeze({})
+    let current = true
+    const capture = {
+      openProjectSession: () => session,
+      assertProjectSession: () => { if (!current) throw new SurfacePortWireError('project_binding_stale') },
+    }
+    registerAssetsIpc(createProjectInteractionCapture(capture as unknown as CanvasReadSurfaceIpcCapture, () => undefined))
+    mocks.importFile.mockImplementationOnce(async (_payload, options) => {
+      options.assertCurrent()
+      const stored = { id: 'published-in-a' }
+      // 预览可以放弃，但此时原片已经落到 A。切到 B 后不能把 A 的回执给 B。
+      await Promise.resolve()
+      current = false
+      return stored
+    })
+    await expect(mocks.handlers.get(channel)!(event, {
+      projectId: 'a', projectBinding: binding, requestId: 'published', bytes: new Uint8Array([1]), sourcePath: '/native',
+    })).resolves.toMatchObject({ ok: false, failure: { code: 'project_binding_stale' } })
+  })
+
+  it('registers before loading the importer and stops only the named import of the sending window', async () => {
+    registerAssetsIpc(() => undefined)
+    const cancel = mocks.handlers.get('nomi:assets:cancel-import')!
+    expect(cancel).toBeTypeOf('function')
+    const native = mocks.handlers.get('nomi:assets:import-native-file')!
+    const bytes = mocks.handlers.get('nomi:assets:import-file')!
+    const other = { ...event, sender: { ...sender, id: 2 } } as unknown as IpcMainInvokeEvent
+    const cancelled = { ok: false, failure: { code: 'capability_cancelled' } }
+    const first = native(event, { projectId: 'a', requestId: 'early' })
+    const stopped = cancel(event, { requestId: 'early' })
+    expect(await stopped).toBe(true)
+    await expect(first).resolves.toMatchObject(cancelled)
+    expect(mocks.importFile).not.toHaveBeenCalled()
+
+    let release!: () => void
+    const finish = new Promise<void>(resolve => { release = resolve })
+    const started = new Promise<AbortSignal>(resolve => {
+      mocks.importFile.mockImplementationOnce(async (_payload, { signal }) => {
+        resolve(signal)
+        await finish
+        signal.throwIfAborted()
+        return { id: 'unexpected' }
+      })
+    })
+    const pending = bytes(event, { projectId: 'a', bytes: new Uint8Array([1]), requestId: 'live' })
+    const signal = await started
+    try {
+      mocks.trusted.mockImplementationOnce(() => { throw new Error('untrusted') })
+      await expect(async () => cancel(event, { requestId: 'live' })).rejects.toThrow('untrusted')
+      expect(await cancel(other, { requestId: 'live' })).toBe(false)
+      expect(await cancel(event, { requestId: 'early' })).toBe(false)
+      expect(await cancel(event, {})).toBe(false)
+      expect(signal.aborted).toBe(false)
+      expect(await cancel(event, { requestId: 'live' })).toBe(true)
+      expect(signal.aborted).toBe(true)
+    } finally { release() }
+    await expect(pending).resolves.toMatchObject(cancelled)
+    expect(await cancel(event, { requestId: 'live' })).toBe(false)
   })
 
   it('does not turn explicit project file IO into a current-window-only operation', async () => {

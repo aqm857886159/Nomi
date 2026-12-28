@@ -2,9 +2,9 @@ import { describe, expect, it, vi } from 'vitest'
 import { writeFileSync, readFileSync } from 'node:fs'
 import { MODEL_ARCHETYPES } from '../../../../electron/shared/modelArchetypes/builtInCatalog'
 import type { ModelOption } from '../../../config/models'
-import { resolveStoryboardImageDefault, resolveStoryboardVideoDefault } from './availableModels'
+import { buildAgentModelEntries, resolveStoryboardImageDefault, resolveStoryboardVideoDefault } from './availableModels'
 const catalog = vi.hoisted(() => ({ options: [] as ModelOption[] }))
-vi.mock('../../../config/modelCatalogCache', () => ({ preloadModelOptions: async (kind: string) => catalog.options.filter(o => o.kind === kind) }))
+vi.mock('../../../config/modelCatalogCache', () => ({ preloadAgentModels: async () => buildAgentModelEntries(catalog.options) }))
 
 describe('all archetype storyboard defaults', () => {
   it('preserves each profile/vendor and combined catalog defaults', async () => {

@@ -18,7 +18,7 @@ import { absolutePathFromLocalAssetUrl } from "../assets/localAssetFile";
 import { localSpeechTier } from "../shared/localSpeech/localSpeechAssets";
 import { resolveLocalSpeechTierId } from "../catalog/localSpeech";
 import { localSpeechFailure } from "./localSpeechErrors";
-import { emitLocalSpeechProgress } from "./localSpeechProgressBus";
+import { emitLocalSpeechProgress, localSpeechStopSignal } from "./localSpeechProgressBus";
 import { transcribeLocally, type LocalSpeechTranscribeResult } from "./localSpeechTranscribe";
 
 export type LocalSpeechBridgeInput = {
@@ -26,9 +26,8 @@ export type LocalSpeechBridgeInput = {
   audioUrl: string;
   /** 请求里携带的档位（`request.params[op.localEngine.tierParam]`）。 */
   requestedTier: unknown;
-  /** 进度接收器的绑定键（拆解用 nodeId）；空则不报进度。 */
+  /** 进度接收器和停止信号的绑定键（拆解用 nodeId）；空则不报进度、也停不下来。 */
   progressKey: string;
-  signal?: AbortSignal;
 };
 
 /**
@@ -86,7 +85,7 @@ export async function runLocalSpeechTranscription(input: LocalSpeechBridgeInput)
     return await transcribeLocally({
       audioFilePath: filePath,
       tier,
-      signal: input.signal,
+      signal: localSpeechStopSignal(input.progressKey),
       onProgress: (progress) => emitLocalSpeechProgress(input.progressKey, progress),
     });
   } finally {

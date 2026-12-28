@@ -7,8 +7,8 @@
 //     （NEWAPI_AUDIO_TTS_OP）、没有声明映射时的缺省 /v1/audio/speech；以及同一判据下的「视频结果是文件流」。
 //   · 有项目：本机回环假服务按声明回真音频字节（WAV / MP3、二进制 / JSON hex / NDJSON base64），
 //     落盘走 generatedAssetStaging 的真校验（ffmpeg 解码），读回文件核类型。
-//   · 没项目：三个入口（tasks:run 令牌路、画布单镜 Run 路、Agent 的 try_model）都在发生成请求之前拒——
-//     零生成请求、令牌不扣、不弹付费卡、try_model 不开单；待复验凭据仅允许一次 GET 模型列表。
+//   · 没项目：三个入口（tasks:run 一次性路、画布单镜 Run 路、Agent 的 try_model）都在发生成请求之前拒——
+//     零生成请求、准入不用掉、不弹付费卡、try_model 不开单；待复验凭据仅允许一次 GET 模型列表。
 //   · 同一类的另两处入口（2026-11-09，计划表 A4d）：自定义调用脚本用 saveFile 存字节、进程类（即梦 CLI、
 //     Codex 本机生图、Antigravity）的本地文件。有项目 → 走同一道生成产物关口、期望类型 = 任务种类；
 //     没项目 → 和上面一样在付费前拒。进程声明从内置目录枚举；「请求数」把本机进程也算进去。
@@ -51,7 +51,7 @@ vi.mock("../projects/repository", async (importOriginal) => ({
 }));
 vi.mock("../review/reviewTrace", () => ({ scheduleTechnicalReview: vi.fn() }));
 vi.mock("../assets/assetEvents", async (importOriginal) => ({ ...await importOriginal<typeof import("../assets/assetEvents")>(), broadcastAssetLocalizationStarted: vi.fn(async () => {}), broadcastAssetsUpdated: vi.fn() }));
-/** 付费确认卡：被叫到就记一笔（= 用户会看到一张卡）。这里替用户按「确认」，于是钱会不会花只看令牌和请求数。 */
+/** 付费确认卡：被叫到就记一笔（= 用户会看到一张卡）。这里替用户按「确认」，于是钱会不会花只看准入和请求数。 */
 const cards: string[] = [];
 vi.mock("../capabilityCore/rendererBridge", async (importOriginal) => ({
   ...await importOriginal<typeof import("../capabilityCore/rendererBridge")>(),
@@ -103,8 +103,8 @@ const { applyBuiltinSeeds } = await import("../catalog/seedBuiltins");
 const { CURRENT_CATALOG_VERSION, billingKindForTaskKind } = await import("../catalog/types");
 const { NEWAPI_AUDIO_TTS_OP, openAiVideoMode } = await import("../catalog/newapiTransport");
 const { runTask } = await import("../runtime");
-const { TOKEN_ADMISSION, RUN_APPROVED_ADMISSION } = await import("./taskSpend");
-const { mintSpendGrant, __resetSpendGrantsForTests, __spendGrantCountForTests } = await import("../spendGrant");
+const { approvedSend } = await import("./approvedRunTestUtils");
+const { LOCAL_ONLY_ADMISSION } = await import("../productionRun/runApprovedAdmission");
 const { tryModel } = await import("../capabilityCore/modelOnboarding/tryModel");
 const { resultOnlyLandsAsProjectFile } = await import("./projectFileResult");
 const { DREAMINA_CURATED_MAPPINGS } = await import("../catalog/dreaminaVideos");
@@ -150,6 +150,7 @@ function catalog(): CatalogState {
     models: [
       ...seeded.models,
       { vendorKey: "relay-tts", modelKey: "seed-tts-2.0", labelZh: "中转配音", kind: "audio", enabled: true, ...stamp },
+      { vendorKey: "relay-tts", modelKey: "wav-tts", labelZh: "中转 WAV 配音", kind: "audio", enabled: true, ...stamp },
       { vendorKey: "bare-tts", modelKey: "tts-1", labelZh: "无映射配音", kind: "audio", enabled: true, ...stamp },
       { vendorKey: "relay-video", modelKey: "sora-2", labelZh: "中转视频", kind: "video", enabled: true, ...stamp },
       { vendorKey: "script-relay", modelKey: "script-tts", labelZh: "脚本配音", kind: "audio", enabled: true, customCall: { script: SAVE_AUDIO_SCRIPT, updatedAt: NOW }, ...stamp },
@@ -163,6 +164,7 @@ function catalog(): CatalogState {
     mappings: [
       ...seeded.mappings,
       { id: "relay-tts-text_to_audio", vendorKey: "relay-tts", modelKey: "seed-tts-2.0", taskKind: "text_to_audio", name: "中转配音", enabled: true, create: NEWAPI_AUDIO_TTS_OP, ...stamp },
+      { id: "relay-tts-wav-text_to_audio", vendorKey: "relay-tts", modelKey: "wav-tts", taskKind: "text_to_audio", name: "中转 WAV 配音", enabled: true, create: { ...NEWAPI_AUDIO_TTS_OP, audioResponse: { type: "binary", contentType: "audio/wav", extension: "wav" } }, ...stamp },
       { id: "relay-video-text_to_video", vendorKey: "relay-video", modelKey: "sora-2", taskKind: "text_to_video", name: "中转视频", enabled: true, create: video.create, query: video.query, result: video.result, statusMapping: video.statusMapping, ...stamp },
       { id: "script-tts-text_to_audio", vendorKey: "script-relay", modelKey: "script-tts", taskKind: "text_to_audio", name: "脚本配音", enabled: true, create: SCRIPT_DECLARED_OP, ...stamp },
       { id: "script-video-text_to_video", vendorKey: "script-relay", modelKey: "script-video", taskKind: "text_to_video", name: "脚本视频", enabled: true, create: SCRIPT_DECLARED_OP, ...stamp },
@@ -262,7 +264,6 @@ beforeEach(() => {
   wire.length = 0;
   processRuns.length = 0;
   cards.length = 0;
-  __resetSpendGrantsForTests();
   cachedCatalog = null;
 });
 
@@ -293,7 +294,7 @@ describe.each(syncBytesCells())("有项目：$name 的结果落进项目", (cell
   it("一次请求，结果是项目里能读回的音频文件", async () => {
     responder = (res) => respond(cell.create, res);
     const before = new Set(publishedAudio());
-    const result = await runTask(payload(cell, { projectId: "project-1" }), RUN_APPROVED_ADMISSION);
+    const result = await runTask(...approvedSend(payload(cell, { projectId: "project-1" })));
     expect(posts()).toBe(1);
     expect(result.status).toBe("succeeded");
     expect(result.assets).toHaveLength(1);
@@ -346,7 +347,7 @@ describe.each(scriptSaveCells())("有项目：$name 的字节走生成产物关�
   it("一次请求，结果是项目里能读回的生成产物，类型 = 任务种类", async () => {
     responder = bytesResponder(cell.bytes);
     const before = new Set(publishedMedia());
-    const result = await runTask(payload(cell, { projectId: "project-1" }), RUN_APPROVED_ADMISSION);
+    const result = await runTask(...approvedSend(payload(cell, { projectId: "project-1" })));
     expect(posts()).toBe(1);
     expect(result.status).toBe("succeeded");
     expect(result.assets).toHaveLength(1);
@@ -365,7 +366,7 @@ describe.each([
   it("上游 Content-Type 为二进制媒体流时，http.post 直返 Uint8Array，落盘字节与上游完全一致", async () => {
     responder = rawBytesResponder(cell.bytes, cell.contentType);
     const before = new Set(publishedMedia());
-    const result = await runTask(payload(cell, { projectId: "project-1" }), RUN_APPROVED_ADMISSION);
+    const result = await runTask(...approvedSend(payload(cell, { projectId: "project-1" })));
     expect(posts()).toBe(1);
     expect(result.status).toBe("succeeded");
     expect(result.assets).toHaveLength(1);
@@ -385,7 +386,7 @@ describe("脚本 saveFile 只信任务种类，不信脚本给的后缀", () => 
     // 换一句提示词：同模型同参数的上一格结果在任务缓存里，不换就直接命中缓存、根本不跑脚本。
     const base = payload(video, { projectId: "project-1", nodeId: "wrong-kind" });
     // 拒的是落盘关口的「类型不符」（tasks.outputKindMismatch），不是别的什么错。
-    await expect(runTask({ ...base, request: { ...base.request, prompt: "上游回错了类型的字节。" } }, RUN_APPROVED_ADMISSION))
+    await expect(runTask(...approvedSend({ ...base, request: { ...base.request, prompt: "上游回错了类型的字节。" } })))
       .rejects.toThrow(/这笔任务要的是|but this task asked for/);
     expect(posts()).toBe(1);
     expect(publishedMedia()).toEqual(before);
@@ -393,7 +394,7 @@ describe("脚本 saveFile 只信任务种类，不信脚本给的后缀", () => 
 
   it("没项目、脚本只回地址：照常跑，不因为是脚本就多拒", async () => {
     responder = jsonResponder({ url: "https://cdn.example.com/script-result.mp4" });
-    const result = await runTask(payload({ vendorKey: "script-relay", modelKey: "script-video-url", taskKind: "text_to_video" }, {}), RUN_APPROVED_ADMISSION);
+    const result = await runTask(...approvedSend(payload({ vendorKey: "script-relay", modelKey: "script-video-url", taskKind: "text_to_video" }, {})));
     expect(posts()).toBe(1);
     expect(result.status).toBe("succeeded");
     expect(result.assets.map((asset) => asset.url)).toEqual(["https://cdn.example.com/script-result.mp4"]);
@@ -403,7 +404,7 @@ describe("脚本 saveFile 只信任务种类，不信脚本给的后缀", () => 
 describe("有项目：进程本地下载的文件走生成产物关口落进项目", () => {
   it("起一次进程，本地下载的视频成为项目里的生成产物", async () => {
     const before = new Set(publishedMedia());
-    const result = await runTask(payload({ vendorKey: "process-video", modelKey: "process-video", taskKind: "text_to_video" }, { projectId: "project-1" }), RUN_APPROVED_ADMISSION);
+    const result = await runTask(...approvedSend(payload({ vendorKey: "process-video", modelKey: "process-video", taskKind: "text_to_video" }, { projectId: "project-1" })));
     expect(processRuns).toEqual(["dreamina-cli"]);
     expect(result.status).toBe("succeeded");
     expect(result.assets[0]).toMatchObject({ type: "video", url: expect.stringMatching(/^nomi-local:\/\//) });
@@ -465,36 +466,31 @@ describe.each([
     expect(cards).toEqual([]);
   }
 
-  it("tasks:run（令牌路）：发生成请求前拒，令牌原样留着，不弹付费卡", async () => {
+  it("tasks:run（渲染层直接发的那条）：发生成请求前拒，不弹付费卡", async () => {
     responder = noProjectResponder(cell);
-    const grantId = mintSpendGrant({ nodeIds: ["node-1"], maxAttemptsPerNode: 1 });
-    const base = noProjectPayload(cell, {});
-    const error = await runTask({ ...base, request: { ...base.request, extras: { ...base.request.extras, grantId } } }, TOKEN_ADMISSION).then(() => null, (caught: Error) => caught);
+    const error = await runTask(noProjectPayload(cell, {}), LOCAL_ONLY_ADMISSION).then(() => null, (caught: Error) => caught);
     expect(error, "must refuse").toBeInstanceOf(Error);
     expect(error!.message).toMatch(/项目|project/i);
     expectNoGeneration();
-    expect(__spendGrantCountForTests(), "the spend token was not consumed").toBe(1);
     expect(cards).toEqual([]);
   });
 
   it("画布单镜（Run 已批准）：发生成请求前拒", async () => {
     responder = noProjectResponder(cell);
-    await expect(runTask(noProjectPayload(cell, {}), RUN_APPROVED_ADMISSION)).rejects.toThrow(/项目|project/i);
+    await expect(runTask(...approvedSend(noProjectPayload(cell, {})))).rejects.toThrow(/项目|project/i);
     expectNoGeneration();
-    expect(__spendGrantCountForTests()).toBe(0);
   });
 
-  it("Agent 的 try_model：回 needs_input，不开单、不铸令牌、不弹卡、不发请求", async () => {
+  it("Agent 的 try_model：回 needs_input，不开单、不弹卡、不发请求", async () => {
     responder = noProjectResponder(cell);
     const intents = path.join(settingsRoot, "app-executions");
     const filesBefore = fs.existsSync(intents) ? fs.readdirSync(intents, { recursive: true }).length : 0;
-    const result = await tryModel({ runTask: (input) => runTask(input) }, { vendorKey: cell.vendorKey, modelKey: cell.modelKey, taskKind: cell.taskKind });
+    const result = await tryModel({ runTask }, { vendorKey: cell.vendorKey, modelKey: cell.modelKey, taskKind: cell.taskKind });
     expect(result.ok).toBe(false);
     // try_model 只试「声明了映射」的模式；没有映射的那格它本来就在更早一步回 not_found——同样一个请求都不发。
     expect((result as { code?: string }).code).toBe(cell.create ? "needs_input" : "not_found");
     if (cell.create) expect((result as { message?: string }).message).toMatch(/project/i);
     expectNoGeneration(true);
-    expect(__spendGrantCountForTests()).toBe(0);
     expect(cards).toEqual([]);
     expect(fs.existsSync(intents) ? fs.readdirSync(intents, { recursive: true }).length : 0, "no trial order was opened").toBe(filesBefore);
   });

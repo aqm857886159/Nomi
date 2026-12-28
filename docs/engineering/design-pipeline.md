@@ -2,7 +2,7 @@
 
 日期：2026-10-10 定；2026-12-26 改主干（都是用户拍板）。适用：新界面、改布局。只改单个元素样子的，和修 bug 带出看得见差异的，跳过第 1 步的出稿和生人关，从第 2 步做起；图照样放进真页面里看。
 
-样图谁批照规则 P5「动手前想清楚怎么做到最好」，批过由协调登记（`coord-approve`），每天给用户看成品。碰到 AUTO 停下清单的（删功能、官网改版、推翻用户点过头的图等）仍交用户决定。
+样图谁批照规则 P5，样张合同变更须非作者在 PR 正文写「通过 + 提交号」（云端 PR Body 把关），每天给用户看成品。碰到 AUTO 停下清单的（删功能、官网改版、推翻用户点过头的图等）仍交用户决定。
 
 ## 一张图要答两个问题
 
@@ -103,7 +103,7 @@
   - R15 边界表覆盖：`states` 里有 `max-count` 或 `long-text` 的元素，必须被边界表某一行的 `element` 指到；边界表写 `{ none }` 却有这样的元素也红。它查不到「这个元素会变多却没标 `max-count`」——那一步还是出图的人数。
   - 合同差异口径（`compareBoardManifests`，短档核实「base/head 清单有没有差异」用）：`components / appearsIn / appearsInExcluded / priorDecisions` 和普查的四个新列是出图依据，不算差异；`priorArt` 照旧算。
 - R17 按元素检查生产组件 `component`。已放弃和已移除的元素豁免，历史缺口沿用 `scripts/board-component-legacy.json` 的只减不增上限。
-- 合并前：`scripts/merge-preflight.mjs` 读 PR 正文的 `## 拍板图`（一行一板：`- Main: 元素id, 元素id`），这些元素在 PR 头上必须是 implemented，或带用户原话的 deferred / dropped，否则红。
+- 合并前：云端 PR Body 把关样张合同变更（须非作者在 PR 正文写「通过 + 提交号」）；`check:board-parity` 核对拍板清单元素为 implemented 或带用户原话的 deferred / dropped。
 
 ## 方向检查（自写登记 gate-family）
 

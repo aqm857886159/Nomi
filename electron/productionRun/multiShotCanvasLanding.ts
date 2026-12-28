@@ -7,8 +7,8 @@
 //   · 派发之后的投影（草稿投影 / Run 跟随 / 打开项目对账，`landCanvasForRun`）：只让画布跟上账本，失败只记 warn。
 //
 // 幂等（§3.4）：materializationOperationId = `canvas-landing:{runId}`（每 Run 一个稳定 op），跑两次不重复建节点/组。
-import { readEditEffects, type GenerationEditEffect } from "../shared/agentLane/draftCanvasLanding";
-import { shotAuthorFields, type ShotAuthorFields } from "../shared/generationShotEnvelope";
+import { readEditEffects, type GenerationEditEffect, type CanvasLandingEdit } from "../shared/agentLane/draftCanvasLanding";
+import { shotAuthorFields, shotLabel, type ShotAuthorFields } from "../shared/generationShotEnvelope";
 import { generationShotKind, type GenerationShotKind } from "../shared/generationShotKind";
 import { modelKindForTaskKind } from "../shared/capabilityModeManifest";
 import { archetypeIdForModel, builtInModeManifest } from "../shared/modelArchetypes";
@@ -17,6 +17,7 @@ import { localAssetUrl } from "../assets/assetPaths";
 import { canvasPreviewFieldsFromReceipt, type CanvasPreviewState } from "../shared/canvas/canvasMediaPreview";
 import type { ProductionRun, ProductionGenerationShot, ProductionJob } from "./productionRunTypes";
 import type { PlanCandidate } from "../capabilityCore/executionContract";
+import type { LandedWrite } from "../shared/agentCapabilities/seenWrite";
 import type { MaterializeShotCandidateWire } from "../shared/canvas/materializeShotCandidate";
 import { logInfo, logWarn } from "../logging/logger";
 import { deriveProductionShotState, productionJobResults, productionRunRecordId } from "../shared/productionShotPhase";
@@ -40,7 +41,8 @@ type MaterializeShotGenerationWire =
   | { state: "ended" };
 
 /** 一镜落到节点上的一份结果（跨 RPC 序列化形状）。 */
-type MaterializeShotResultWire = { id: string; type: "image" | "video"; url: string; createdAt: number; thumbnailUrl?: string; previewState?: CanvasPreviewState; durationSeconds?: number; providerUrl?: string; model?: string };
+type TaskLastFrame = import("../shared/videoCapabilities/lastFrameSources").TaskLastFrame;
+type MaterializeShotResultWire = { id: string; type: "image" | "video"; url: string; createdAt: number; thumbnailUrl?: string; previewState?: CanvasPreviewState; durationSeconds?: number; providerUrl?: string; model?: string; lastFrame?: TaskLastFrame };
 
 /** 渲染层 materialize-shots 载荷里的一镜（与渲染层 MaterializeShotInput 对齐，跨 RPC 序列化形状）。 */
 type MaterializeShotWire = ShotAuthorFields & {
@@ -52,8 +54,10 @@ type MaterializeShotWire = ShotAuthorFields & {
   /** 视频镜引用的视觉锚的 shotId（起草 / 改稿准入已解析）：渲染层据它把「锚 → 视频」的边建出来。 */
   anchorIds?: string[];
   title?: string;
+  autoTitle?: boolean;
   prompt?: string;
   candidate?: MaterializeShotCandidateWire;
+  checked?: CanvasLandingEdit | null;
   /** 这一镜那笔作业账上的每一份产物（一次出几张就有几张，按落账顺序）。 */
   results?: MaterializeShotResultWire[];
   /** 带 results 时：这些结果归哪条节点运行记录（这笔作业的运行记录号）。每份都按这个号结账，和画布单镜同一条归属规则。 */
@@ -202,6 +206,19 @@ function latestReadyJobForShot(
   return latest;
 }
 
+/** 尾帧那一栏：文件还在项目里才给地址，不在了如实说没有。 */
+function lastFrameWire(projectRoot: string, projectId: string, lastFrame: { projectRelativePath: string | null } | undefined): { lastFrame?: TaskLastFrame } {
+  if (!lastFrame) return {};
+  const relative = safeProjectRelativePath(lastFrame.projectRelativePath ?? undefined);
+  if (relative) {
+    try {
+      resolveOwnedArtifactFile(projectRoot, relative);
+      return { lastFrame: { url: localAssetUrl(projectId, relative) } };
+    } catch { /* 文件缺失 / 越界 */ }
+  }
+  return { lastFrame: { url: null } };
+}
+
 function projectReadyJobResults(
   run: ProductionRun,
   job: ProductionJob,
@@ -235,6 +252,7 @@ function projectReadyJobResults(
         type,
         url,
         ...preview,
+        ...lastFrameWire(projectRoot, run.projectId, artifact.lastFrame),
         // 用产物自己的时刻：同一份产物每次投影都是同一个结果（幂等），「已保存」回执也不会在重开项目时再冒一次。
         createdAt: Number.isFinite(createdAt) ? createdAt : 0,
       });
@@ -303,24 +321,6 @@ export function runHasBeenOnCanvas(run: ProductionRun): boolean {
 /** 该 Run 的画布落地稳定 op id（每 Run 一个 → 崩溃/重开补齐都对同一章去重）。 */
 export function canvasLandingOperationId(runId: string): string {
   return `canvas-landing:${runId}`;
-}
-
-/**
- * 这一镜落到画布上的标签。
- *
- * 优先用**模型自己拟的标题**（`add_shots` 的 `title`，如「日落前的一分钟」）。以前这里读不到它：
- * 动词收下了，翻译层扔了，草稿信封没有装它的口袋，于是主进程只能自己编一个「镜头 N」。
- *
- * 编不出来时**返回空**，让渲染层用它那份带 zh/en 的 i18n 兜底
- * （`generationCommon.production.canvasLanding.shotFallbackTitle`）。主进程再合成一份就是第二份兜底，
- * 而且是硬编码中文——它会盖过 i18n 那份，英文用户因此在画布上看到「镜头 1」（R15）。
- * 只保留「图片镜/锚用提示词前缀」这一条派生：它随输入 derive，不是写死的语言。
- */
-function shotLabel(shot: ProductionGenerationShot): string {
-  const authored = shot.title?.trim() ?? "";
-  if (authored) return authored;
-  const isStill = shot.role === "anchor" || /image/i.test(shot.candidate?.mode ?? "");
-  return isStill ? (shot.candidate?.prompt?.trim().slice(0, 24) ?? "") : "";
 }
 
 /** 候选参数里能过线的那一半：标量。非标量（引用、嵌套对象）由参考槽那条路自己走。 */
@@ -392,8 +392,8 @@ const CANDIDATE_LANDING_FIELDS: { readonly [K in keyof Required<PlanCandidate>]:
   sealedContractHash: { staysInHost: "封印合同哈希是付费授权的内部凭据" },
 };
 
-/** 候选 → 落地报文里的候选身份（只此一处；逐键规则见上表）。 */
-function candidateWire(candidate: PlanCandidate, context: CandidateLandingContext): MaterializeShotCandidateWire {
+/** 候选 → 落地报文里的候选身份（只此一处；逐键规则见上表）。外部助手直接建节点也用它（`canvasNodeAdmission`）。 */
+export function candidateWire(candidate: PlanCandidate, context: CandidateLandingContext): MaterializeShotCandidateWire {
   const wire: Partial<MaterializeShotCandidateWire> = {};
   for (const rule of Object.values(CANDIDATE_LANDING_FIELDS)) {
     if (typeof rule === "function") Object.assign(wire, rule(candidate, context));
@@ -436,6 +436,7 @@ export function buildMaterializeShotsPayload(
   // 同一镜切过种类后（图 ↔ 视频），已完成结果与运行态共用唯一归属判定 jobMatchesShotKind：
   // 跨节点 / 异种 / 未知种类的历史作业既不得冒充当前镜种的完成结果，也不得覆盖目标节点的真实运行态。
   const shots: MaterializeShotWire[] = sourceShots.map((shot) => {
+    const title = shotLabel(shot);
     const kind = shotKind(shot);
     const readyJob = deps.projectRoot
       ? latestReadyJobForShot(run, shot, kind, multiShot, deps.resolveNodeKind)
@@ -453,7 +454,7 @@ export function buildMaterializeShotsPayload(
       ...(shot.role !== "anchor" ? shotAuthorFields(shot) : {}),
       ...(shot.role !== "anchor" && shot.anchorIds?.length ? { anchorIds: [...shot.anchorIds] } : {}),
       // 空标题**不发**：发空串会盖掉渲染层的 i18n 兜底，和发硬编码中文是同一个 bug。
-      ...(shotLabel(shot) ? { title: shotLabel(shot) } : {}),
+      ...(title ? { title, ...(!shot.title?.trim() && { autoTitle: true }) } : {}),
       prompt: shot.candidate?.prompt ?? "",
       ...(shot.candidate ? { candidate: candidateWire(shot.candidate, { projectId: run.projectId, ...(deps.resolveReferenceUrl ? { resolveReferenceUrl: deps.resolveReferenceUrl } : {}) }) } : {}),
       ...(results && readyJob ? { results, runRecordId: productionRunRecordId(readyJob.jobId) } : {}),
@@ -477,9 +478,12 @@ export function buildMaterializeShotsPayload(
 }
 
 export type CanvasLandingDeps = {
+  edits?: ReadonlyMap<string, CanvasLandingEdit>;
   requestRenderer: (op: string, payload: unknown, timeoutMs: number) => Promise<unknown>;
   /** 渲染层报回的、此刻画布上真有的「锚 → 视频」边（节点 id 对）：草稿回执读它（见 draftCanvasLanding）。 */
   anchorEdgesReported?: (edges: ReadonlyArray<{ source: string; target: string }>, effects: GenerationEditEffect[]) => void;
+  /** 渲染层这一笔自己写上去的格子（回执据它记成见过）。 */
+  writesReported?: (wrote: readonly LandedWrite[]) => void;
   /** 执行一条 Run 命令（bind-shot-nodes 写回 nodeId）。 */
   bindShotNodes: (projectId: string, runId: string, expectedRevision: number, bindings: Array<{ shotId: string; nodeId: string }>) => Promise<void>;
   projectRoot: string | null;
@@ -527,8 +531,14 @@ export async function landCanvasForRunOrThrow(run: ProductionRun, deps: CanvasLa
     ...(deps.resolveNodeKind ? { resolveNodeKind: deps.resolveNodeKind } : {}),
   });
   if (!payload) return false;
+  // 投影可能在同一 run 的前一笔后面排队。核对证据必须精确匹配要落的版本。
+  if (deps.edits) for (const shot of payload.shots) {
+    const edit = deps.edits.get(shot.shotId);
+    shot.checked = edit && edit.revision === shot.candidate?.revision ? edit : null;
+  }
   if (deps.isCurrent && !deps.isCurrent()) return false;
-  const rendered = (await deps.requestRenderer("production.materialize-shots", payload, 60_000)) as { bindings?: unknown; anchorEdges?: unknown; editEffects?: unknown } | null;
+  const rendered = (await deps.requestRenderer("production.materialize-shots", payload, 60_000)) as { bindings?: unknown; anchorEdges?: unknown; editEffects?: unknown; wrote?: LandedWrite[] } | null;
+  if (rendered?.wrote) deps.writesReported?.(rendered.wrote);
   if (deps.anchorEdgesReported && Array.isArray(rendered?.anchorEdges)) {
     deps.anchorEdgesReported(rendered!.anchorEdges.flatMap((raw) => {
       const edge = raw && typeof raw === "object" && !Array.isArray(raw) ? raw as Record<string, unknown> : {};

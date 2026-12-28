@@ -64,13 +64,18 @@ export function readProjectFromOutside<W, D>(access: OutsideAccess, inWindow: ()
   return atTheMomentOfUse(access, inWindow, onDisk, false).then(({ result }) => result)
 }
 
-/** 写：`change` 拿锁内现值同步算出要写的整份记录。 */
+type DiskChange = (current: ProjectRecord) => ProjectRecord | null
+
+/** 仅在实际走磁盘时同步准备锁外数据，随后立即入队，锁内从最新记录算出改动。 */
 export async function writeProjectFromOutside<W>(
   access: OutsideAccess,
   inWindow: () => Promise<W>,
-  change: (current: ProjectRecord) => ProjectRecord | null,
+  change: DiskChange | { prepare: () => DiskChange },
 ): Promise<Settled<W, ProjectRecord>> {
-  const settled = await atTheMomentOfUse(access, inWindow, () => updateProject(access.projectId, change), true)
+  const settled = await atTheMomentOfUse(access, inWindow, () => {
+    const apply = typeof change === 'function' ? change : change.prepare()
+    return updateProject(access.projectId, apply)
+  }, true)
   if (settled.where === 'window') return settled
   if (!settled.result) throw new Error(`项目不存在: ${access.projectId}`)
   return { where: 'disk', result: settled.result }

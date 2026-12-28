@@ -1,6 +1,5 @@
 import type {
   CanvasReadSurfaceBridge,
-  CapturedCanvasReadSnapshotHandleWire,
   SurfacePortBindingWire,
   SurfaceRequestOnCancel,
   SurfaceSuspensionWire,
@@ -46,10 +45,6 @@ export type ProjectCanvasReadSurfaceCoordinator = Readonly<{
   beginHydration(): ProjectHydrationEpoch
   releaseCurrent(): Promise<void>
   getCurrentBinding(): SurfacePortBindingWire | null
-  sealCanvasReadSnapshot(
-    binding: SurfacePortBindingWire,
-    snapshot: unknown,
-  ): Promise<CapturedCanvasReadSnapshotHandleWire>
   registerCanvasReadSource(readSnapshot: () => unknown): () => void
   registerDocumentReadSource(
     readDocument: (input: { documentId: string; scope: 'full' | 'selection' }) => unknown,
@@ -373,16 +368,6 @@ export function isProjectImportCancellation(error: unknown): boolean {
   return code === 'capability_cancelled' || code === 'project_binding_stale' || code === 'project_identity_unavailable'
 }
 
-/** Exchange the already-captured exact binding and bytes; never recapture global state after an await. */
-export function sealCurrentProjectCanvasReadSnapshot(
-  binding: SurfacePortBindingWire,
-  snapshot: unknown,
-): Promise<CapturedCanvasReadSnapshotHandleWire> {
-  const coordinator = registeredCoordinator
-  if (!coordinator) return Promise.reject(new SurfacePortWireError('surface_port_unavailable'))
-  return coordinator.sealCanvasReadSnapshot(binding, snapshot)
-}
-
 type EpochState = {
   id: number
   controller: AbortController
@@ -560,20 +545,6 @@ export function createProjectCanvasReadSurfaceCoordinator(
     },
     getCurrentBinding() {
       return current?.binding ?? null
-    },
-    sealCanvasReadSnapshot(binding, snapshot) {
-      const state = current
-      if (!state?.binding || !state.bridge) {
-        return Promise.reject(new SurfacePortWireError(state ? 'surface_port_suspended' : 'surface_port_unavailable'))
-      }
-      if (!sameBinding(binding, state.binding)) {
-        return Promise.reject(new SurfacePortWireError('surface_port_stale'))
-      }
-      // IPC dispatch happens during this call. Its reply deliberately does not
-      // consult `current`: the main-sealed bytes belong to the submitted turn.
-      return Promise.resolve(state.bridge.captureCanvasReadSnapshot({ binding, snapshot })).then(
-        (reply) => reply.handle,
-      )
     },
     registerCanvasReadSource(readSnapshot) {
       const bridge = input.getSurfaceBridge()

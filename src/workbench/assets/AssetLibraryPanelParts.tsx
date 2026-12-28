@@ -1,9 +1,12 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Icon3dCubeSphere, IconCheck, IconEye, IconEyeOff, IconFolder, IconMusic, IconPhoto, IconPlayerPlayFilled, IconTrash } from '@tabler/icons-react'
+import { Icon3dCubeSphere, IconCheck, IconEye, IconEyeOff, IconFolder, IconMusic, IconPhoto, IconTrash } from '@tabler/icons-react'
+import { ImportFileLabel } from './ImportFileLabel'
+import type { AssetCaption } from './assetShotNames'
 import { cn } from '../../utils/cn'
 import { NomiImage } from '../../design/media'
 import { DesignEmptyState, ICON_TIERS, Tooltip, TooltipContent, TooltipTrigger, WorkbenchButton } from '../../design'
+import { AddToTimelineButton } from '../adoption/AddToTimelineButton'
 import type { ReferencePlatform } from '../../../electron/shared/contracts/referenceSearch'
 import { AssetThumb } from './AssetTile'
 import { assetAspectRatio, type AssetKind, type AssetRef } from './assetTypes'
@@ -11,22 +14,38 @@ import { isAssetGridActivationKey, type AssetGridActivationEvent, type AssetLibr
 import { ASSET_KIND_FILTER_VALUES, FILTER_OPTIONS, type FilterValue } from './assetLibraryPanelFilters'
 import { ASSET_PROVENANCE_OPTIONS, type AssetProvenance } from './assetProvenance'
 
-const KIND_LABEL_KEY: Record<AssetKind, string> = {
+const KIND_LABEL_KEY: Record<Exclude<AssetKind, 'video'>, string> = {
   image: 'assetLibrary.image',
-  video: 'assetLibrary.video',
   audio: 'assetLibrary.audio',
   model3d: 'assetLibrary.model3d',
 }
 
-const KIND_ICON: Record<AssetKind, typeof IconPhoto> = {
+const KIND_ICON: Record<Exclude<AssetKind, 'video'>, typeof IconPhoto> = {
   image: IconPhoto,
-  video: IconPlayerPlayFilled,
   audio: IconMusic,
   model3d: Icon3dCubeSphere,
 }
 
-function AssetKindBadge({ kind, compact = false }: { kind: AssetKind; compact?: boolean }): JSX.Element {
+function AssetTileCaption({ asset, caption, showDuration }: {
+  asset: AssetRef
+  caption?: AssetCaption
+  showDuration: boolean
+}): JSX.Element {
+  const name = caption?.title ?? asset.name
+  if (showDuration && (asset.kind === 'audio' || asset.kind === 'video')) {
+    return <ImportFileLabel name={name} version={caption?.version} durationSeconds={asset.durationSeconds} />
+  }
+  return (
+    <span className="flex min-w-0 items-center gap-1" title={caption?.full ?? name}>
+      <span className="truncate">{name}</span>
+      {caption?.version && <span className="shrink-0">{caption.version}</span>}
+    </span>
+  )
+}
+
+function AssetKindBadge({ kind, compact = false, iconOnly = false }: { kind: AssetKind; compact?: boolean; iconOnly?: boolean }): JSX.Element | null {
   const { t } = useTranslation()
+  if (kind === 'video') return null // AssetThumb 已有播放三角。
   const Icon = KIND_ICON[kind]
   return (
     <span
@@ -37,7 +56,7 @@ function AssetKindBadge({ kind, compact = false }: { kind: AssetKind; compact?: 
       )}
     >
       <Icon size={compact ? 10 : 11} stroke={1.8} aria-hidden="true" />
-      {t(KIND_LABEL_KEY[kind])}
+      {iconOnly ? <span className="sr-only">{t(KIND_LABEL_KEY[kind])}</span> : t(KIND_LABEL_KEY[kind])}
     </span>
   )
 }
@@ -275,6 +294,8 @@ export function NewFolderInput({
 
 export const AssetGridCell = React.memo(function AssetGridCell({
   asset,
+  caption,
+  showDuration = false,
   compact = false,
   selected = false,
   selectable = false,
@@ -284,9 +305,12 @@ export const AssetGridCell = React.memo(function AssetGridCell({
   onToggleSelect,
   onDragStartAsset,
   onPreview,
+  onAddToTimeline,
   onDelete,
 }: {
   asset: AssetRef
+  caption?: AssetCaption
+  showDuration?: boolean
   compact?: boolean
   selected?: boolean
   selectable?: boolean
@@ -298,10 +322,15 @@ export const AssetGridCell = React.memo(function AssetGridCell({
   onDragStartAsset?: (asset: AssetRef, event: React.DragEvent<HTMLDivElement>) => void
   /** 双击放大预览（#52）；缺省则不响应双击。 */
   onPreview?: (asset: AssetRef) => void
+  /** 剪辑页点卡片预览，加入片尾另用一颗按钮。 */
+  onAddToTimeline?: (asset: AssetRef) => void
   /** 结果级删除；只删这一张/这一段，不删除承载它的画布节点。 */
   onDelete?: (asset: AssetRef) => void
 }): JSX.Element {
   const { t } = useTranslation()
+  const displayName = caption?.full ?? asset.name
+  const thumb = caption ? { ...asset, name: displayName } : asset
+  const captionLine = <AssetTileCaption asset={asset} caption={caption} showDuration={compact && showDuration} />
   const canDrag = draggable && asset.kind !== 'model3d'
   const handleDragStart = React.useCallback((event: React.DragEvent<HTMLDivElement>) => {
     if (!canDrag || !onDragStartAsset) {
@@ -320,7 +349,7 @@ export const AssetGridCell = React.memo(function AssetGridCell({
       metaKey: event.metaKey,
       ctrlKey: event.ctrlKey,
       shiftKey: event.shiftKey,
-      detail: 1,
+      currentTarget: event.currentTarget,
     })
   }, [asset, onSelect])
   const handleDoubleClick = React.useCallback((event: React.MouseEvent<HTMLDivElement>) => {
@@ -341,9 +370,9 @@ export const AssetGridCell = React.memo(function AssetGridCell({
     <button
       type="button"
       className={cn(checkClassName, 'z-[2] cursor-pointer hover:border-nomi-ink-30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nomi-ink')}
-      data-asset-select-toggle={asset.name}
+      data-asset-select-toggle={displayName}
       aria-pressed={selected}
-      aria-label={t('assetLibrary.toggleSelectNamed', { name: asset.name })}
+      aria-label={t('assetLibrary.toggleSelectNamed', { name: displayName })}
       draggable={false}
       onClick={(event) => {
         event.stopPropagation()
@@ -367,7 +396,7 @@ export const AssetGridCell = React.memo(function AssetGridCell({
         'hover:bg-workbench-danger-soft focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-workbench-danger/25',
         'group-hover:opacity-100',
       )}
-      aria-label={t('assetLibrary.deleteNamed', { name: asset.name })}
+      aria-label={t('assetLibrary.deleteNamed', { name: displayName })}
       title={t('assetLibrary.deleteProjectAsset')}
       onPointerDown={(event) => event.stopPropagation()}
       onClick={(event) => {
@@ -379,16 +408,26 @@ export const AssetGridCell = React.memo(function AssetGridCell({
     </button>
   ) : null
 
-  return (
+  const interaction = {
+    draggable: canDrag,
+    onDragStart: handleDragStart,
+    onDoubleClick: onPreview ? handleDoubleClick : undefined,
+    'aria-selected': selectable ? selected : undefined,
+    ...(onSelect ? {
+      role: 'button',
+      tabIndex: 0,
+      'aria-label': onAddToTimeline ? t('assetLibrary.previewAria', { name: displayName }) : displayName,
+      'aria-haspopup': onAddToTimeline ? 'dialog' as const : undefined,
+      onClick: handleClick,
+      onKeyDown: handleKeyDown,
+    } : {}),
+  }
+  const cell = (
     <Tooltip>
       <TooltipTrigger asChild>
         {compact ? (
           <div
-            draggable={canDrag}
-            onClick={onSelect ? handleClick : undefined}
-            onKeyDown={onSelect ? handleKeyDown : undefined}
-            onDoubleClick={onPreview ? handleDoubleClick : undefined}
-            onDragStart={handleDragStart}
+            {...interaction}
             className={cn(
               'group relative mb-2.5 inline-block w-full overflow-hidden rounded-nomi border border-nomi-line bg-nomi-paper align-top',
               'shadow-nomi-sm transition-[border-color,box-shadow,transform] duration-nomi-fast ease-nomi-fast',
@@ -397,14 +436,11 @@ export const AssetGridCell = React.memo(function AssetGridCell({
               selected && 'shadow-nomi-md',
             )}
             style={{ breakInside: 'avoid' }}
-            role={onSelect ? 'button' : undefined}
-            tabIndex={onSelect ? 0 : undefined}
-            aria-label={onSelect ? asset.name : undefined}
-            aria-selected={selectable ? selected : undefined}
           >
             <div
               className={cn(
                 'relative overflow-hidden bg-nomi-ink-05',
+                onAddToTimeline && 'min-h-9',
                 asset.kind === 'video' && !mediaAspectRatio && 'h-[96px] min-h-[86px]',
               )}
               style={mediaAspectRatio ? { aspectRatio: mediaAspectRatio } : undefined}
@@ -414,53 +450,56 @@ export const AssetGridCell = React.memo(function AssetGridCell({
                   className={cn('block w-full object-contain', mediaAspectRatio ? 'h-full' : 'h-auto')}
                   thumbnailSrc={asset.thumbUrl}
                   src={asset.renderUrl}
-                  alt={asset.name}
+                  alt={displayName}
                 />
               ) : asset.kind === 'video' ? (
                 <div className="relative h-full w-full">
-                  <AssetThumb asset={asset} playSize={22} />
+                  <AssetThumb asset={thumb} />
                 </div>
               ) : (
                 <div className="flex h-[92px] items-center justify-center bg-nomi-ink-05">
-                  <AssetThumb asset={asset} />
+                  <AssetThumb asset={thumb} />
                 </div>
               )}
-              <AssetKindBadge kind={asset.kind} compact />
+              <AssetKindBadge kind={asset.kind} compact iconOnly={!!onAddToTimeline} />
               {check}
               {deleteButton}
             </div>
-            <div className="min-w-0 truncate px-1.5 py-1 text-micro text-nomi-ink-60" title={asset.name}>
-              {asset.name}
+            <div className="min-w-0 px-1.5 py-1 text-micro text-nomi-ink-60">
+              {captionLine}
             </div>
           </div>
         ) : (
           <div
-            draggable={canDrag}
-            onClick={onSelect ? handleClick : undefined}
-            onKeyDown={onSelect ? handleKeyDown : undefined}
-            onDoubleClick={onPreview ? handleDoubleClick : undefined}
-            onDragStart={handleDragStart}
+            {...interaction}
             className={cn(
               'group relative flex aspect-square items-center justify-center overflow-hidden rounded-nomi-sm border border-nomi-line bg-nomi-ink-05',
               canDrag ? 'cursor-grab active:cursor-grabbing' : onPreview || selectable ? 'cursor-pointer' : 'cursor-default',
             )}
-            role={onSelect ? 'button' : undefined}
-            tabIndex={onSelect ? 0 : undefined}
-            aria-label={onSelect ? asset.name : undefined}
-            aria-selected={selectable ? selected : undefined}
           >
-            <AssetThumb asset={asset} />
+            <AssetThumb asset={thumb} />
             <AssetKindBadge kind={asset.kind} />
             {check}
             {deleteButton}
             <span className="absolute bottom-0 left-0 right-0 truncate bg-gradient-to-t from-[oklch(0_0_0/0.6)] to-transparent px-1.5 pb-1 pt-2.5 text-micro text-nomi-paper">
-              {asset.name}
+              {captionLine}
             </span>
           </div>
         )}
       </TooltipTrigger>
-      <TooltipContent side="top">{`${asset.name} · ${dragHint}`}</TooltipContent>
+      <TooltipContent side="top">{`${displayName} · ${dragHint}`}</TooltipContent>
     </Tooltip>
+  )
+  if (!onAddToTimeline) return cell
+  return (
+    <div className="relative inline-block w-full break-inside-avoid align-top">
+      {cell}
+      <AddToTimelineButton
+        className="absolute right-1 top-1 z-[2] shadow-nomi-sm"
+        name={displayName}
+        onAdd={() => onAddToTimeline(asset)}
+      />
+    </div>
   )
 })
 

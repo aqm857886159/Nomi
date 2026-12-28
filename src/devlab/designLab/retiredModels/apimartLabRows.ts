@@ -36,7 +36,7 @@ export const APIMART_IMAGE_LAB_ROWS: readonly Row[] = [
 ]
 
 export const APIMART_AUDIO_LAB_ROWS: readonly Row[] = [
-  ["nomi-audio", "声音", "nomi-audio", ["text_to_audio","transcribe"]],
+  ["whisper-1", "Whisper", "apimart-whisper", ["transcribe"]],
   ["suno-v6-mini", "Suno V6 MINI", "suno-v6-mini", ["text_to_audio"]],
   ["suno-sounds-v6-mini", "Suno Sounds V6 MINI", "suno-sfx-v6-mini", ["text_to_audio"]],
   ["suno-v6.1", "Suno V6.1", "suno-v6.1", ["text_to_audio"]],

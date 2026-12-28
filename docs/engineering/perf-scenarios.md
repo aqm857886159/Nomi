@@ -142,6 +142,8 @@ Windows 上 `pnpm run perf:scenarios` 外面那层 `python3 scripts/with-gates-l
 - **判预算和基线仍然手动全量跑**：在同一台机器上量，`pnpm run build && pnpm run perf:scenarios -- --out perf-nightly.json`；退化（中位数比基线差 >20%）或超预算输出报告并开待办，不自动改任何东西；改了场景或修了性能的人自己更新基线（`--update-baseline`）。同一条命令也是 `Full Experience Run` 全量跑里的 `perf-real-scale` 层。
 - 为什么加：2026-12 一次实测 15 条场景悄悄判 no-data（选择器过时、入口挪了位置），一个月没人发现。2026-10-06「不设定时触发」那条是针对体验类全量跑；夜跑走查 10-07 上线后这个前提变了，冒烟没有花钱、不判预算，放进现有夜跑。
 
+要比改前改后、又没有安静的机器：点名开同一条工作流的 `perf`，`gh workflow run nightly-walkthroughs.yml -f perf="<场景 id> <改前提交> <改后提交>"`。两个提交在同一台云机器上轮流量，各四组、每组五次，数字在 `perf-compare` 附件里。只能互相比快了几成，不和本机的预算、基线比。
+
 ## 内联画板场景（2026-10-17，#1189 审查 F7）
 
 量具 `tests/ux/whiteboard-perf.probe.mjs`（`--scene` 选场景；CDP `Performance.getMetrics` + 页内 rAF / PerformanceObserver + 共用 response 计时器），素材固定用仓库自带的真实镜头抽帧（`--repo-media`，640×360），不冒充 4K 结论；默认模式要用素材库里的 4K 片，库缺了就红。
@@ -202,7 +204,7 @@ node scripts/perf-scenarios.mjs --measure-only --out perf-$(node -p "process.pla
 - **旧欠账**只对有同机证据且登记了 `budgetDebt` 的存量场景放行（棘轮照旧）；待测（pending）不是欠账，不放行。
 - 「不适用：理由」照旧，不要求原始结果。
 
-- **场景文件默认全拦、白名单放行**（2026-10-22）：场景文件按 base 与 head 的整份规范化内容对比；白名单（PR 可以自己改）只有 `feature` / `scale` / `group` 描述字段和 `baseline` 的 `machine` / `date` / `commit`，**其余任何差异**（预算、统计层级、尾部预算、主指标、预算状态、欠账 / 噪声、基线的 median / p95 / runs、待测状态、量具与参数、`budgetBasis`、以后新加的字段、整个文件被删、PR 新增的场景）判定一律用 base 的值，要用 PR 自己的值得协调确认（`node scripts/coord-approve.mjs --pr <号> --perf <场景 id>`，哈希绑整份规范化内容）。`merge-preflight` 没有记录红，CI 只提示「待协调确认」。机制见 `delivery-and-review.md` 的「协调确认记录」。基线刷新的批量确认是后续跟进。
+- **场景文件默认全拦、白名单放行**（2026-10-22）：场景文件按 base 与 head 的整份规范化内容对比；白名单（PR 可以自己改）只有 `feature` / `scale` / `group` 描述字段和 `baseline` 的 `machine` / `date` / `commit`，**其余任何差异**（预算、统计层级、尾部预算、主指标、预算状态、欠账 / 噪声、基线的 median / p95 / runs、待测状态、量具与参数、`budgetBasis`、以后新加的字段、整个文件被删、PR 新增的场景）判定一律用 base 的值，要用 PR 自己的值得由非作者在 PR 正文附「通过 + 提交号」，由云端「PR Body」检查把关（无「通过 + 提交号」即红）。机制见 `delivery-and-review.md`。基线刷新的批量确认是后续跟进。
 
 回滚：删掉 `test-routing.json` 里的 `evidenceJudgement` 一节，三处新口径同时退回旧判据。
 

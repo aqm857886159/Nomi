@@ -19,7 +19,7 @@ import type { ProductionGate, ProductionRun } from "./productionRunTypes";
  *      全部锚（新生成+复用）→ 决议放行镜头。事实在 Run gate 列表，崩溃/断客户端不丢。语义调度器用它。
  *   ② legacy `meta.frozen` 轨（画布节点概念）：用户在锚卡点「定妆」写 node.meta.frozen；
  *      GUI dependencyWaves（`isUnfrozenVisualAnchor`）与 brand.promo driveGeneration（`readUnfrozenAnchors`
- *      经 production.check-frozen 桥）读它。判据走 anchorBible / anchorBibleKeys 镜像（equivalence 钉死）。
+ *      经 production.check-frozen 桥）读它。判据走 anchorBible。
  * 两轨判据在 main 上已贯通（同一 anchorBible）。**S7b 收编 brand.promo driveGeneration 时，②并入①**
  * （headless 冻结门 → 语义检查点）。在此之前别把冻结判据抄第三遍（check:batch-machines 规则 4 钉死）。
  */
@@ -41,7 +41,7 @@ export type BuildAnchorCheckpointGateInput = {
   planHash: string;
   anchorJobIds: string[];
   now: string;
-  /** How long the checkpoint stays open before it expires (default 24h — a decision, not a spend). */
+  /** Written on the gate for the record only: a look check never lapses (see `gateDecisionLapsed`). */
   ttlMs?: number;
 };
 
@@ -64,6 +64,19 @@ export function buildAnchorCheckpointGate(input: BuildAnchorCheckpointGateInput)
     createdAt: input.now,
     expiresAt: new Date(Date.parse(input.now) + ttlMs).toISOString(),
   };
+}
+
+/**
+ * 这道门是不是过了时限、不能再点头（主进程两处决定口共用这一份）。
+ *
+ * 花钱的门过了时限要重新出价，所以过期就拒。看形象的门不花钱，它绑的是那几张图：图没换，晚一天点头还是同一件事；
+ * 图换了，作业号跟着换，门也是新的一道。以前它一样按 24 小时拒，而没有任何地方会替同几张图再开一道——
+ * 隔天回来的人就再也点不下去，后面的镜头永远不拍（#91）。放行后真要花钱的镜头照样过它自己的同意窗口。
+ */
+export function gateDecisionLapsed(gate: Pick<ProductionGate, "scope" | "expiresAt">, nowMs: number): boolean {
+  if (gate.scope === "anchor_checkpoint") return false;
+  const expiresMs = Date.parse(gate.expiresAt);
+  return !Number.isFinite(nowMs) || !Number.isFinite(expiresMs) || nowMs >= expiresMs;
 }
 
 /** Approval is reusable only for the exact same frozen anchor executions, including attempts. */

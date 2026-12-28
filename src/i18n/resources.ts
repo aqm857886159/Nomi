@@ -14,6 +14,7 @@ import { enComfyuiWorkflowPage, zhComfyuiWorkflowPage } from './locales/comfyuiW
 import { enLibraries, zhLibraries } from './locales/libraries'
 import { enDirector, zhDirector } from './locales/director'
 import { enTimelineEditor, zhTimelineEditor } from './locales/timelineEditor'
+import { enTimelineVersions, zhTimelineVersions } from './locales/timelineVersions'
 import { enCreationAi, zhCreationAi } from './locales/creationAi'
 import { enStoryboardEditor, zhStoryboardEditor } from './locales/storyboardEditor'
 import { enGenerationCommon, zhGenerationCommon } from './locales/generationCommon'
@@ -26,10 +27,12 @@ import { enAgentPanelV4, zhAgentPanelV4 } from './locales/agentPanelV4'
 import { enAgentLaneError, zhAgentLaneError } from './locales/agentLaneError'
 import { enAgentToolFailure, zhAgentToolFailure } from './locales/agentToolFailure'
 import { enAppShell, zhAppShell } from './locales/appShell'
+import { enFirstFilm, zhFirstFilm } from './locales/firstFilm'
 import { enUpdateReminder, zhUpdateReminder } from './locales/updateReminder'
 
 export const zhCN = {
   appShell: zhAppShell,
+  firstFilm: zhFirstFilm,
   shotTable: zhShotTable,
   generationList: zhGenerationList,
   siteDemo: zhSiteDemo,
@@ -243,17 +246,12 @@ export const zhCN = {
     openBrowser: '打开浏览器',
     browser: '浏览器',
     revealProjectFolderTitle: '在访达中显示项目文件夹',
-    newBlankProject: '新建空白项目',
-    newBlankProjectDescription: '放进产品图、广告文案或脚本开始',
     relativeJustNow: '刚刚',
     relativeMinutesAgo: '{{count}} 分钟前',
     relativeHoursAgo: '{{count}} 小时前',
     relativeDaysAgo_one: '{{count}} 天前',
     relativeDaysAgo_other: '{{count}} 天前',
-    openFolder: '打开已有文件夹',
-    openFolderDescription: '直接接管客户给的产品图、实拍素材目录',
-    watchNomiDescription: '60 秒预览：从分镜、锁参考到单镜重做与导出',
-    replayGuide: '重看一遍引导',
+    openFolder: '打开文件夹',
     recentProjects: '最近项目',
     all: '全部',
     local: '本地新建',
@@ -282,25 +280,31 @@ export const zhCN = {
     // 「检查这一下自己失败了」≠「检查跑完发现还没就绪」——不出声的话两者在界面上完全一样。
     syncRecheckFailed: '这次没检查成——文件夹可能暂时读不到，稍后再试一次。',
     syncOpenFolder: '打开目录',
+    syncBadgeCopies: '有副本',
+    syncConflictNotice: '另一台电脑也改过这个项目，两份都留着。',
+    syncConflictMultiple_one: '另一台电脑也改过这个项目，已保留 {{count}} 份副本。',
+    syncConflictMultiple_other: '另一台电脑也改过这个项目，已保留 {{count}} 份副本。',
+    syncOpenConflict: '打开另一份',
+    syncOpenConflictLabel: '打开副本',
+    syncOpenConflictNumber: '打开副本 {{number}}',
+    syncOpenConflictFailed: '没能打开这份副本，请再试一次。',
     searchPlaceholder: '搜索项目',
     continueCreating: '继续创作',
     deleteProject: '删除项目',
     renameHint: '双击改名',
     renameProject: '重命名「{{name}}」',
     models: '模型',
-    startProject: '开始一条新片',
-    watchHow: '看 Nomi 怎么出片',
     modelStatus: '模型状态',
     textModelMissing: '还没连模型',
     textModelMissingHint: '出图、出视频、Agent 都靠一个 APIMart 账户，通常几分钟连好。',
     connectTextModel: '连接模型',
     sourceFilter: '筛选项目来源',
     noMatchNamed: '没有匹配「{{query}}」的项目',
-    // 首次空库（无搜索、来源=全部、零项目）：给行动指引，别用系统腔（2026-08-25 走查 F1）。
-    firstEmpty: '还没有项目——从上方「新建空白项目」开始',
     // 读取失败态：必须排在空态前面，否则「读不到」会被冒充成「你一个项目都没有」（B2）。
     loadFailedTitle: '读不到本地项目',
-    loadFailedDescription: '项目文件还在硬盘上，只是这次没读出来。重试一次通常就好了。',
+    loadFailedDescription: '请检查磁盘和访问权限后重新读取。若项目位置列表损坏，请确认更改已保存，完全退出并重新打开 Nomi，按提示找回项目。',
+    syncBeforeOpenFailed: '暂时无法检查这个项目。请稍后再试。',
+    syncRegistrationUnavailable: '这次没能核对“{{name}}”的同步记录。编辑前请打开项目目录，确认文件是你要用的版本。',
     retryLoad: '重新读取',
     loadingProjects: '正在读取项目…',
     // 有项目、但当前来源筛选下为空：措辞跟「来源」走，不叫「分类」（首屏没有分类概念）。
@@ -311,7 +315,7 @@ export const zhCN = {
     folderUnavailable: '找不到这个文件夹',
     // 卡片名字下面一直在的那一小句（不只悬停才看见），替掉同步角标：文件夹不在时角标只会说「文件异常」。下一步写在下面那条悬停说明里。
     folderMissingBadge: '找不到文件夹',
-    folderMissingHint: '文件夹被改名、挪走或删掉了。用「打开已有文件夹」重新选它就能接上原项目；不要了可以删除这张卡片，只从项目库移除，不删文件。',
+    folderMissingHint: '文件夹被改名、挪走或删掉了。用「选文件夹」重新选它就能接上原项目；不要了可以删除这张卡片，只从项目库移除，不删文件。',
     // 项目数据读不出来的置灰卡（悬停标签 + title 写下一步）：删除只从项目库移除、不删文件。
     dataOutsideFolder: '项目数据指向文件夹外，已停止读取',
     dataOutsideFolderHint: '可从项目库移除，不会删除文件。修复这个文件夹里的项目配置后，回到项目库会自动恢复。',
@@ -352,7 +356,7 @@ export const zhCN = {
     generationCanvas: '生成画布',
     aiAssistantEntry: 'AI 助手入口',
     spendConfirmation: '生成确认',
-    journeyTour: '引导旅途',
+    firstFilm: '第一屏那条片子',
     filePreview: '文件预览',
     browser: '浏览器',
     globalAssetWindow: '全局素材浮窗',
@@ -457,7 +461,6 @@ export const zhCN = {
     workspaceFolderIsCopy: '没有打开：这个文件夹是「{{name}}」的副本，原文件夹还在 {{path}}。要改用这个文件夹，请先把原文件夹移走或改名，再打开它。',
   },
   onboarding: {
-    skip: '跳过',
     trigger: '上手',
     progressLabel: '上手 4 步，已完成 {{done}} / {{total}}',
     panelLabel: '上手 4 步指引',
@@ -543,6 +546,7 @@ export const zhCN = {
   agentLaneError: zhAgentLaneError,
   agentToolFailure: zhAgentToolFailure,
   updateReminder: zhUpdateReminder,
+  timelineVersions: zhTimelineVersions,
 } as const
 
 type TranslationShape<T> = {
@@ -551,6 +555,7 @@ type TranslationShape<T> = {
 
 export const en = {
   appShell: enAppShell,
+  firstFilm: enFirstFilm,
   shotTable: enShotTable,
   generationList: enGenerationList,
   siteDemo: enSiteDemo,
@@ -761,17 +766,12 @@ export const en = {
     openBrowser: 'Open browser',
     browser: 'Browser',
     revealProjectFolderTitle: 'Show project folder in Finder',
-    newBlankProject: 'New blank project',
-    newBlankProjectDescription: 'Start from product photos, a brief, or a script',
     relativeJustNow: 'Just now',
     relativeMinutesAgo: '{{count}} min ago',
     relativeHoursAgo: '{{count}} hr ago',
     relativeDaysAgo_one: '1 day ago',
     relativeDaysAgo_other: '{{count}} days ago',
-    openFolder: 'Open existing folder',
-    openFolderDescription: 'Turn a client product & footage folder into a project',
-    watchNomiDescription: '60-second walkthrough: storyboard, lock refs, redo a shot, export',
-    replayGuide: 'Replay guide',
+    openFolder: 'Open a folder',
     recentProjects: 'Recent projects',
     all: 'All',
     local: 'Local',
@@ -797,14 +797,20 @@ export const en = {
     syncRecheck: 'Check again',
     syncRecheckFailed: 'The check itself failed — the folder may be temporarily unreadable. Try again in a moment.',
     syncOpenFolder: 'Open folder',
+    syncBadgeCopies: 'Copies',
+    syncConflictNotice: 'This project was also edited on another computer. Both versions were kept.',
+    syncConflictMultiple_one: 'This project was also edited on another computer. We saved {{count}} copy.',
+    syncConflictMultiple_other: 'This project was also edited on another computer. We saved {{count}} copies.',
+    syncOpenConflict: 'Open the other version',
+    syncOpenConflictLabel: 'Open copy',
+    syncOpenConflictNumber: 'Open copy {{number}}',
+    syncOpenConflictFailed: 'Couldn’t open this copy. Try again.',
     searchPlaceholder: 'Search projects',
     continueCreating: 'Continue creating',
     deleteProject: 'Delete project',
     renameHint: 'Double-click to rename',
     renameProject: 'Rename "{{name}}"',
     models: 'Models',
-    startProject: 'Start a new video',
-    watchHow: 'See how Nomi makes a video',
     modelStatus: 'Model status',
     textModelMissing: 'No model connected yet',
     textModelMissingHint:
@@ -812,9 +818,10 @@ export const en = {
     connectTextModel: 'Connect',
     sourceFilter: 'Filter project sources',
     noMatchNamed: 'No projects match “{{query}}”',
-    firstEmpty: 'No projects yet — start with “New blank project” above',
     loadFailedTitle: 'Could not read your local projects',
-    loadFailedDescription: 'Your project files are still on disk — this read just failed. Retrying usually fixes it.',
+    loadFailedDescription: 'Check the drive and permissions, then try again. If the project list is damaged, make sure your work is saved, quit Nomi completely and reopen it to find your projects.',
+    syncBeforeOpenFailed: 'Could not check this project. Try again later.',
+    syncRegistrationUnavailable: 'Couldn’t verify the sync record for “{{name}}”. Before editing, open the folder and check that this is the version you want.',
     retryLoad: 'Try again',
     loadingProjects: 'Loading projects…',
     noProjectsInSource: 'No projects from this source yet',
@@ -822,7 +829,7 @@ export const en = {
     deleteNamedProject: 'Delete project {{name}}',
     folderUnavailable: 'Folder not found',
     folderMissingBadge: 'Folder missing',
-    folderMissingHint: 'The folder was renamed, moved, or deleted. Use “Open existing folder” to pick it again and reconnect the project; if you no longer need it, delete this card. It only leaves the library; no files are deleted.',
+    folderMissingHint: 'The folder was renamed, moved, or deleted. Use “Open folder” to pick it again and reconnect the project; if you no longer need it, delete this card. It only leaves the library; no files are deleted.',
     dataOutsideFolder: 'Project data points outside its folder; reading stopped',
     dataOutsideFolderHint: 'You can remove it from the library; no files are deleted. Fix the project settings in this folder and it comes back next time you open the library.',
     dataUnreadable: "Can't read this project's data",
@@ -864,7 +871,7 @@ export const en = {
     generationCanvas: 'Generation canvas',
     aiAssistantEntry: 'AI assistant entry',
     spendConfirmation: 'Generation confirmation',
-    journeyTour: 'Guided journey',
+    firstFilm: 'The first film',
     filePreview: 'File preview',
     browser: 'Browser',
     globalAssetWindow: 'Global asset window',
@@ -967,7 +974,6 @@ export const en = {
     workspaceFolderIsCopy: 'Not opened: this folder is a copy of “{{name}}”, and the original folder is still at {{path}}. To use this folder instead, move or rename the original folder first, then open this one.',
   },
   onboarding: {
-    skip: 'Skip',
     trigger: 'Getting started',
     progressLabel: 'Getting started: {{done}} of {{total}} steps complete',
     panelLabel: '4-step quick start',
@@ -1054,6 +1060,7 @@ export const en = {
   agentLaneError: enAgentLaneError,
   agentToolFailure: enAgentToolFailure,
   updateReminder: enUpdateReminder,
+  timelineVersions: enTimelineVersions,
 } satisfies TranslationShape<typeof zhCN>
 
 export const resources = {

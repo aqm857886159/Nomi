@@ -145,7 +145,7 @@ license: AGPL-3.0-only
 
 ## 五、AI 提示词翻译要点
 
-- **英文风格前缀常用词**（写进角色/场景 anchor 或镜头 prompt）：`photoreal live-action / ancient Chinese <dynasty> period drama / Hanfu / traditional Chinese architecture / <屋顶式样> roof / candlelit interior / muted elegant palette`；导演风格可叠（侯孝贤/张艺谋等）。
+- **英文风格前缀常用词**（写进角色/场景参考卡；镜头 prompt 里也要写，每一镜用同一句）：`photoreal live-action / ancient Chinese <dynasty> period drama / Hanfu / traditional Chinese architecture / <屋顶式样> roof / candlelit interior / muted elegant palette`；导演风格可叠（侯孝贤/张艺谋等）。
 - **avoid 清单（古装专用·关键·归生图阶段）**：
   ```
   avoid modern objects, avoid english letters, avoid printed font, avoid watermark, avoid logo, avoid HUD elements, avoid zipper, avoid plastic buttons, avoid wristwatch, avoid eyeglasses, avoid modern hairstyle, avoid dyed hair, avoid modern makeup, avoid electric light, avoid bright saturated neon, avoid interior staircase（堂内场景加）

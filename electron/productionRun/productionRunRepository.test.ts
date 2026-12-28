@@ -703,6 +703,24 @@ describe('K3 trusted absence boundary', () => {
 
   it('reserves null for absent durable records', () => {
     expect(repository().read('project-1', 'never-created')).toBeNull();
+    fs.mkdirSync(productionRunPaths(root, 'empty').dir, { recursive: true });
+    expect(repository().read('project-1', 'empty')).toBeNull();
+  });
+
+  it('rejects a file occupying the Run directory even when both child reads report ENOENT', () => {
+    const paths = productionRunPaths(root, 'run-blocked');
+    fs.mkdirSync(path.dirname(paths.dir), { recursive: true });
+    fs.writeFileSync(paths.dir, 'preserve this record');
+    // Exercise the Windows child lookup result on every host. The parent and its bytes are real.
+    const realRead = fs.readFileSync;
+    const spy = vi.spyOn(fs, 'readFileSync').mockImplementation((...args: Parameters<typeof fs.readFileSync>) => {
+      if (args[0] === paths.events || args[0] === paths.snapshot) throw Object.assign(new Error('missing child'), { code: 'ENOENT' });
+      return realRead(...args);
+    });
+    try {
+      expect(() => repository().read('project-1', 'run-blocked')).toThrow('Production run storage read failed');
+    } finally { spy.mockRestore(); }
+    expect(fs.readFileSync(paths.dir, 'utf8')).toBe('preserve this record');
   });
 
   it('does not classify an existing empty event log as an absent Run', () => {

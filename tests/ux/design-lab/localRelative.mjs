@@ -1,5 +1,5 @@
 // 设计实验室画面对照：同一台机器上把改前（merge-base）、改后两版各拍一遍再比。像素判定只用 Playwright。
-// 两种用法：CI 按改动选格、分片（--plan / --capture）；本机只比点名的一屏（check:design-lab --screen <屏>）。
+// 两种用法：云端按改动选格、分片（--plan / --capture；主干每天一次，合之前想看也能手动起）；本机只比点名的一屏（check:design-lab --screen <屏>）。
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
@@ -8,11 +8,11 @@ import path from 'node:path'
 import { spawn, spawnSync } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
 import { readCalibration, REPO_ROOT } from './labStates.mjs'
-import { affectedTiles, checkSelection, labGraph, medianMs, partitionTiles, tilesForPart, unclaimedInputs } from './pairedSelection.mjs'
+import { affectedTiles, checkSelection, isLabPictureInput, labGraph, medianMs, partitionTiles, tilesForPart, touchedBy, unclaimedInputs } from './pairedSelection.mjs'
 import { lockId, preparedLab } from './pairedRuntime.mjs'
 import { labChildEnv } from './labServer.mjs'
 import { cleanupTestTemp, makeTempDir } from '../../../scripts/_test-temp.mjs'
-import { isLabPictureInput, packagingManifest } from '../../../scripts/validation-policy.mjs'
+import { packagingManifest } from '../../../scripts/validation-policy.mjs'
 import { collectDiffImages, formatLabFailure, triageLabRun } from './failureTriage.mjs'
 import { pairTolerance } from './pairTolerance.mjs'
 
@@ -371,7 +371,9 @@ export async function runLocalRelative({ repoRoot, calibration, resultsDir, scre
           console.log(`${commit} → ${paired.head} [${pass}/${paired.passes}]: ${run.compared} compared, ${run.changed.length} changed`)
         }
       })
-      const incomplete = invalid.length || runs.some(run => run.failures.length)
+      // 点得出格名的失败是那一格画不出来，照记，别的格照比；点不出的是这一趟没跑完，什么结论都不能给。
+      const broken = new Set([...invalid, ...runs.flatMap(run => run.failures.map(item => item.name))])
+      const incomplete = [...broken].some(name => !paired.selected.has(name))
       if (!incomplete) {
         // Only keep the images that a reviewer needs. No absolute runner paths in a review packet.
         const save = (tile, kind, source) => {
@@ -386,9 +388,13 @@ export async function runLocalRelative({ repoRoot, calibration, resultsDir, scre
           }
           return file
         }
+        for (const tile of broken) {
+          const before = path.join(snapshots, tile + '.png')
+          if (fs.existsSync(before)) save(tile, 'base', before)
+        }
         for (const run of runs) {
-          for (const tile of run.removed) save(tile, 'base', path.join(snapshots, tile + '.png'))
-          for (const tile of run.added) save(tile, 'head', image(tile, actuals.get(tile), 'actual'))
+          for (const tile of run.removed) if (!broken.has(tile)) save(tile, 'base', path.join(snapshots, tile + '.png'))
+          for (const tile of run.added) if (!broken.has(tile)) save(tile, 'head', image(tile, actuals.get(tile), 'actual'))
           for (const entry of run.changed) {
             save(entry.name, 'base', path.join(snapshots, entry.name + '.png'))
             save(entry.name, 'head', image(entry.name, entry.actual, 'actual'))
@@ -399,7 +405,7 @@ export async function runLocalRelative({ repoRoot, calibration, resultsDir, scre
         }
       }
       // 两个不同版本允许有意增删，同提交的注册表必须相同。
-      const same = !incomplete && runs.every(run => !run.changed.length &&
+      const same = !broken.size && runs.every(run => !run.changed.length &&
         (commit !== paired.head || (!run.added.length && !run.removed.length)))
       const summary = {
         status: incomplete ? 'incomplete' : 'complete', verdict: incomplete ? 'unmeasured' : same ? 'pass' : 'mismatch',
@@ -419,7 +425,7 @@ export async function runLocalRelative({ repoRoot, calibration, resultsDir, scre
     console.log(`\n✅ ${summary.changed.length} 格相对主分支变了；基准 ${commit}；比了 ${summary.compared} 格；新增 ${summary.added.length} 格；删除 ${summary.removed.length} 格；本机不稳定，没比 ${unstable.length} 格。`)
     for (const { name, diff } of summary.changed) console.log(`  变化 ${name}：${diff}`)
     for (const [kind, names] of [['新增', summary.added], ['删除', summary.removed], ['本机不稳定，没比', unstable]]) for (const name of names) console.log(`  ${kind} ${name}`)
-    console.log(`结果：${resultFile}\n合并以 CI 的 Design Lab changes 为准：它在 Linux 上比所有被这次改动碰到的格。`)
+    console.log(`结果：${resultFile}\n合并不看这个；合进主干后，每天早上在 Linux 上把前一天改到的格全比一遍。`)
     return 0
   } catch (error) {
     fs.writeFileSync(resultFile, `${JSON.stringify({ status: 'failed', error: error.message, elapsedMs: Date.now() - started }, null, 2)}\n`)
@@ -438,11 +444,21 @@ export function changedInputs({ commit, head }, git = gitCommand, root = REPO_RO
     .filter(file => isLabPictureInput(file) && (file !== 'package.json' || manifest(commit) !== manifest(head)))
 }
 
+/** 这一对之间合进主干的请求，每份带它自己改过的画面文件。 */
+export function mergesBetween({ commit, head }, git = gitCommand, root = REPO_ROOT) {
+  return git(root, ['log', '--first-parent', '--format=%H%x09%s%x09%b%x00', `${commit}..${head}`]).split('\0').map(entry => entry.trim()).filter(Boolean)
+    .map(entry => {
+      const [sha, subject, body = ''] = entry.split('\t')
+      const number = /^Merge pull request #(\d+)|\(#(\d+)\)$/.exec(subject)
+      return { number: number ? `#${number[1] ?? number[2]}` : sha.slice(0, 10), title: number?.[1] ? body.split('\n')[0] : subject, files: changedInputs({ commit: `${sha}^1`, head: sha }, git, root) }
+    }).filter(merge => merge.files.length)
+}
+
 // 同一个计划既是分片清单，也是收齐以后核对漏拍、重拍的依据。
 export async function planSelection(pair) {
   const files = changedInputs(pair)
-  if (pair.head !== pair.commit && !files.length) {
-    return { ...pair, parts: 0, tiles: [], added: [], removed: [] }
+  if (pair.passes === 1 && !files.length) {
+    return { ...pair, parts: 0, tiles: [], added: [], removed: [], touched: {}, merges: [] }
   }
   const scratch = makeTempDir('lab-selection-')
   try {
@@ -451,7 +467,7 @@ export async function planSelection(pair) {
     const graph = async (source, sha) => {
       const result = await labGraph(source)
       const unclaimed = sha === pair.head ? unclaimedInputs(result, file => fs.existsSync(path.join(source, file))) : []
-      if (unclaimed.length) throw new Error(`画面读到了分类器不认识的文件，改了它就没人比画面：${unclaimed.join('、')}。加进 scripts/validation-policy.mjs 的 LAB_PICTURE_INPUTS。`)
+      if (unclaimed.length) throw new Error(`画面读到了没认领的文件，改了它就没人比画面：${unclaimed.join('、')}。加进 tests/ux/design-lab/pairedSelection.mjs 的 PICTURE_INPUTS。`)
       preparing.saveBundle(source, sha)
       return result
     }
@@ -471,7 +487,9 @@ export async function planSelection(pair) {
     }
     const added = selected.tiles.filter(name => !base.all.has(name))
     const removed = selected.tiles.filter(name => !head.all.has(name))
-    return checkSelection({ ...pair, ...selected, added, removed, artifacts: preparing.hashes }, pair.head, pair.commit)
+    const merges = mergesBetween(pair)
+    const touched = touchedBy(selected.tiles, merges, base, head)
+    return checkSelection({ ...pair, ...selected, added, removed, touched, merges: merges.map(({ number, title }) => ({ number, title })), artifacts: preparing.hashes }, pair.head, pair.commit)
   } finally {
     cleanupTestTemp(scratch)
   }
@@ -483,12 +501,15 @@ if (import.meta.main) {
   const pair = comparisonPlan({ head, base, mode: NOMI_LAB_MODE })
   const filename = path.join(REPO_ROOT, 'outputs/design-lab/selection.json')
   if (process.argv.includes('--plan')) {
-    const value = await planSelection(pair)
+    const value = await planSelection(pair).catch(error => {
+      console.log(`::error title=样张没比成::${error.message.replaceAll('\n', '%0A')}`)
+      throw error
+    })
     fs.mkdirSync(path.dirname(filename), { recursive: true })
     fs.writeFileSync(filename, JSON.stringify(value))
     const report = `${value.tiles.length} tiles in ${value.parts} parts`
     console.log(report)
-    if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `parts=${value.parts}\n${value.parts ? '' : 'changed=0\n'}`)
+    if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `parts=${value.parts}\n`)
     if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, report + '\n')
   } else {
     const plan = checkSelection(JSON.parse(fs.readFileSync(filename, 'utf8')), pair.head, pair.commit)

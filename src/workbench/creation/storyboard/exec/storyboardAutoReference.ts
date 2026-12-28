@@ -4,7 +4,7 @@ import { deriveAnchorCardRuntimes, deriveStoryboardRowRuntimes } from './storybo
 import { insertAutoMentions, removeMention, type AutoMentionCandidate } from '../../../assets/promptMentions'
 import { resolveModelArchetype } from '../../../../../electron/shared/modelArchetypes'
 import type { ArchetypeMode, ModelArchetype } from '../../../../../electron/shared/modelArchetypes/types'
-import type { PlanShot, StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
+import type { PlanReferenceBinding, PlanShot, StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
 import { stableShotId } from '../../../generationCanvas/agent/storyboardPlan'
 import { appendBinding } from '../shotRow/shotReferenceSlots'
 
@@ -61,6 +61,23 @@ export function imageReferenceMode(archetype: ModelArchetype | null | undefined)
     && candidate.slots.every((slot) => slot.kind === 'image_ref' || slot.min === 0)) ?? null
 }
 
+// 长名优先只管识别名字。报价一次补齐、实跑逐张回来，发给模型的 @imageN 都按方案的参考卡顺序。
+// 只在 appendBinding 新建的桶内移动刚加的那张，遇到手工绑定或旧版图片就停，绝不重排已有项。
+function positionNewReference(refs: PlanReferenceBinding[], ready: readonly ReadyAnchorImage[], automatic: ReadonlySet<string>): void {
+  const rank = (ref: PlanReferenceBinding) => ready.findIndex(card => card.anchorId === ref.anchorId && card.url === ref.url)
+  const last = refs.length - 1
+  if (last < 1) return
+  const target = rank(refs[last]!)
+  if (target < 0) return
+  let index = last
+  while (index > 0) {
+    const prior = refs[index - 1]!
+    if (!prior.anchorId || !automatic.has(prior.anchorId) || rank(prior) <= target) break
+    index--
+  }
+  if (index < last) refs.splice(index, 0, refs.pop()!)
+}
+
 /** 这一镜的文字里提到、又还没补过 @ 的那几张卡。补 @ 和「先出哪几张卡」用同一把尺。 */
 export function mentionedAnchorImages(shot: PlanShot, ready: readonly ReadyAnchorImage[], knownNames: readonly string[]) {
   const candidates: AutoMentionCandidate[] = ready.map((image) => ({ key: image.anchorId, name: image.name, url: image.url }))
@@ -82,9 +99,15 @@ export function autoReferenceShot(shot: PlanShot, ready: readonly ReadyAnchorIma
   let prompt = result.prompt
   let bindings = shot.referenceBindings
   const applied = new Set(result.applied)
+  const automatic = new Set(shot.autoReferenced)
   for (const image of result.inserted) {
     const appended = appendBinding(bindings, slot, { url: image.url, name: image.name, anchorId: image.key }, 'image')
-    if (appended.status === 'added') { bindings = appended.next; continue }
+    if (appended.status === 'added') {
+      bindings = appended.next
+      positionNewReference(bindings[slot.kind]!, ready, automatic)
+      automatic.add(image.key)
+      continue
+    }
     if (appended.status === 'duplicate') continue
     // 参考框满了：@ 也不留（一起成、一起不成），账本也不记，下次有空位还能补。
     prompt = removeMention(prompt, image.url)
@@ -127,7 +150,7 @@ export function autoReferencePlan<P extends StoryboardPlan>(
 /** Editor effects and the reference-to-shot phase boundary share the same ready/settled census. */
 export function autoReferenceFromCanvas<P extends StoryboardPlan>(plan: P, designId: string, nodes: GenerationCanvasNode[], entries: readonly GenerationQueueEntry[]): P {
   const ready = deriveAnchorCardRuntimes({ plan, designId, nodes })
-    .filter(card => card.visual && card.resultUrl && !card.generating)
+    .filter(card => card.node && card.visual && card.resultUrl && !card.generating)
     .map(card => ({ anchorId: card.anchor.id, name: card.anchor.name, url: card.resultUrl! }))
   const active = new Set(entries.filter(entry => entry.state === 'queued' || entry.state === 'running').map(entry => entry.nodeId))
   const rows = deriveStoryboardRowRuntimes({ plan, designId, nodes, imageModelOptions: [], videoModelOptions: [] })

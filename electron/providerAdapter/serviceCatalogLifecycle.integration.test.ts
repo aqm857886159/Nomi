@@ -24,7 +24,7 @@ import {
   listModelCatalogModels,
   listModelCatalogVendors,
   readCatalog,
-  upsertModelCatalogMapping,
+  mutateCatalog,
 } from "../catalog/catalogStore";
 import { CURRENT_CATALOG_VERSION, type CatalogState } from "../catalog/types";
 import { ProviderAdapterService, type ProviderAdapterServiceDependencies } from "./service";
@@ -35,6 +35,8 @@ import { resolveExecutableNodeFromCatalog } from "../../src/workbench/generation
 import type { GenerationCanvasNode } from "../../src/workbench/generationCanvas/model/generationCanvasTypes";
 import { ConnectionCertificationService } from "../integrationCertification/service";
 import { HttpProviderConnector } from "../integrationCertification/httpConnector";
+import { certificationModeOperationKey } from "../integrationCertification/modeIdentity";
+import { OperationLedger } from "../integrationCertification/operationLedger";
 import { safeCertificationIpcError } from "./ipcValidationError";
 
 const now = "2026-08-28T00:00:00.000Z";
@@ -215,14 +217,14 @@ async function startCandidate(service: ProviderAdapterService) {
       remoteIdempotency: "unknown",
     },
   });
-  upsertModelCatalogMapping({
+  mutateCatalog((tx) => tx.upsertMapping({
     vendorKey: run.vendorKey,
     modelKey: targetModelKey,
     taskKind: "text_to_image",
     name: "staged candidate mapping",
     enabled: false,
     create: { method: "POST", path: "/staged-candidate" },
-  });
+  }));
   return run;
 }
 
@@ -468,9 +470,46 @@ describe("ProviderAdapterService real catalog candidate lifecycle", () => {
     expectOnlyActiveSourceRemains(sourceBefore, started.vendorKey);
   });
 
-  it("blocks a competing lineage revision after provider create may have been accepted", async () => {
+  const competingCandidate = {
+    catalogVendorKey: rootVendorKey,
+    vendorName: "New candidate",
+    baseUrl: "https://candidate.example.test/v2",
+    apiKey: "new-candidate-key",
+    authType: "bearer" as const,
+    providerKind: "openai-compatible" as const,
+    models: [{ modelKey: targetModelKey, labelZh: "Image V1 candidate", kind: "image" as const }],
+    certification: {
+      contractDigest: "b".repeat(64),
+      idempotencyKey: "catalog-lifecycle-competing-candidate",
+      remoteIdempotency: "unknown" as const,
+    },
+  };
+
+  // 早期版本的接入真的会交东西给供应商；那样的一条还在账上没有下文时，新的一次接入照旧被挡，取消也不装作撤成了。
+  it("blocks a competing lineage revision while an earlier version's provider create is still unresolved", async () => {
     let sequence = 0;
-    let providerCreates = 0;
+    const store = new ProviderAdapterStore(path.join(userDataRoot, "provider-adapters.json"));
+    const older = await startCandidate(new ProviderAdapterService(store, serviceDependencies({ id: () => `run-real-${++sequence}` })));
+    const ledger = new OperationLedger(store.integrationCertificationPath("operations.json"));
+    ledger.markSubmitting(older.id, {
+      operationKey: certificationModeOperationKey(targetModelKey, "text_to_image", 1),
+      modelKey: targetModelKey, taskKind: "text_to_image", attempt: 1, providerIdempotency: "unknown",
+      expectedRevision: ledger.getByRunId(older.id)!.revision, now,
+    });
+    const service = new ProviderAdapterService(store, serviceDependencies({ id: () => `run-real-${++sequence}` }));
+
+    await expect(service.start(competingCandidate)).rejects.toThrowError(/unresolved remote submission/i);
+    expect(service.cancel(older.id)).toMatchObject({
+      stage: "reconciling",
+      recovery: { reasonCode: expect.stringMatching(/^submission_/) },
+    });
+    expect(readCatalog().vendors.some((vendor) => vendor.key === older.vendorKey)).toBe(true);
+    expect(service.listRuns().filter((run) => run.activeRevision)).toEqual([]);
+  });
+
+  // 自检整件在本机做完，没有东西交出去：换一份说明卡重来不该被它挡住，它晚到的结果也不能回来盖掉新的。
+  it("lets a new candidate replace one that is still in its local self-check", async () => {
+    let sequence = 0;
     // 等「旧候选真的走到 verify」用它自己发的信号，不轮询：vi.waitFor 默认 1s 预算在满载 CI 上不够
     // （2026-09-24 RC 36010368891 第 1 次运行在全量 14,804 条测试下红过一次）。上限由 testTimeout 兜。
     let reachedVerify!: (signal: AbortSignal | undefined) => void;
@@ -479,11 +518,7 @@ describe("ProviderAdapterService real catalog candidate lifecycle", () => {
       new ProviderAdapterStore(path.join(userDataRoot, "provider-adapters.json")),
       serviceDependencies({
         id: () => `run-real-${++sequence}`,
-        verify: ({ signal }) => {
-          providerCreates += 1;
-          reachedVerify(signal);
-          return new Promise(() => {});
-        },
+        verify: ({ signal }) => { reachedVerify(signal); return new Promise(() => {}); },
         verifyTimeoutMs: 60_000,
       }),
     );
@@ -491,47 +526,25 @@ describe("ProviderAdapterService real catalog candidate lifecycle", () => {
     const olderWork = service.executeRun(older.id);
     const oldVerifySignal = await verifyReached;
 
-    await expect(
-      service.start({
-        catalogVendorKey: rootVendorKey,
-        vendorName: "New candidate",
-        baseUrl: "https://candidate.example.test/v2",
-        apiKey: "new-candidate-key",
-        authType: "bearer",
-        providerKind: "openai-compatible",
-        models: [{ modelKey: targetModelKey, labelZh: "Image V1 candidate", kind: "image" }],
-        certification: {
-          contractDigest: "b".repeat(64),
-          idempotencyKey: "catalog-lifecycle-competing-candidate",
-          remoteIdempotency: "unknown",
-        },
-      }),
-    ).rejects.toThrowError(/unresolved remote submission/i);
+    const newer = await service.start(competingCandidate);
 
-    expect(providerCreates).toBe(1);
-    expect(oldVerifySignal?.aborted).toBe(false);
-    expect(service.cancel(older.id)).toMatchObject({
-      stage: "reconciling",
-      recovery: { reasonCode: "submission_unknown" },
-    });
+    expect(newer.id).not.toBe(older.id);
     expect(oldVerifySignal?.aborted).toBe(true);
     await olderWork;
-    expect(providerCreates).toBe(1);
-    expect(service.getRun(older.id)?.stage).toBe("reconciling");
-    expect(service.getRun(older.id)?.stage).not.toBe("completed");
-    expect(readCatalog().vendors.some((vendor) => vendor.key === older.vendorKey)).toBe(true);
+    expect(service.getRun(older.id)).toBeUndefined();
+    expect(service.getRun(newer.id)?.stage).toBe(newer.stage);
     expect(service.listRuns().filter((run) => run.activeRevision)).toEqual([]);
   });
 
   it("restores every predecessor mode and old-node route after deleting a partial promotion", async () => {
-    upsertModelCatalogMapping({
+    mutateCatalog((tx) => tx.upsertMapping({
       vendorKey: rootVendorKey,
       modelKey: targetModelKey,
       taskKind: "image_edit",
       name: "source edit",
       enabled: true,
       create: { method: "POST", path: "/source-edit" },
-    });
+    }));
     const partialDraft: ProviderAdapterDraft = {
       ...candidateDraft(),
       models: [

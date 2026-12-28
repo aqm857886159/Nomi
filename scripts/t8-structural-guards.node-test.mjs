@@ -190,7 +190,7 @@ describe('T-8 第 3 类：禁止同一判断写两层', () => {
     })
   }
 
-  test('preview-audio-context：允许音频输出和测试创建音频图，允许波形工具读取 AudioContext', async () => {
+  test('preview-audio-context：只允许音频输出和测试创建音频图，助手读素材那个文件不再例外', async () => {
     for (const file of [
       'src/workbench/preview/previewAudioOutput.ts',
       'src/workbench/preview/probeAudioContext.test.ts',
@@ -199,7 +199,7 @@ describe('T-8 第 3 类：禁止同一判断写两层', () => {
         assert.deepEqual(await ruleIds(`export const context = ${expression}\n`, file), [], `${file} ${expression}`)
       }
     }
-    assert.deepEqual(await ruleIds('export const ctor = globalThis.AudioContext\n', mediaTool), [])
+    assert.ok((await ruleIds('export const ctor = globalThis.AudioContext\n', mediaTool)).includes('preview-audio-context/no-restricted-syntax'))
   })
 
   test('vendor-failure-one-home：非主人文件（含 generationFailureDetect.ts）匹配 insufficient_quota / 余额不足必红；仅 vendorFailure.ts 豁免', async () => {

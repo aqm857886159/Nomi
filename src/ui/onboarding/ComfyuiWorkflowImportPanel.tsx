@@ -21,7 +21,6 @@ import { cn } from '../../utils/cn'
 import { logRendererWarn } from '../../desktop/rendererLog'
 import { NomiSelect } from '../../design'
 import { getDesktopBridge } from '../../desktop/bridge'
-import { cancelComfyCandidateTestRevision, type TaskKind } from '../../workbench/api/taskApi'
 import { paramCandidates } from './comfyuiParamCandidates'
 import { buildGitHubIssueUrl } from '../community/communityLinks'
 // 类型与参数塑形规则的单一真相源——整页（工作流设置）与这条导入路共用同一份，
@@ -155,19 +154,6 @@ export function ComfyuiWorkflowImportPanel({ onImported, onVerificationRequested
   const [reconcile, setReconcile] = React.useState<Reconcile | null>(null)
   const [uiWorkflowText, setUiWorkflowText] = React.useState('')
   const reconcileSeq = React.useRef(0)
-  const candidateRef = React.useRef<{ revisionId: string; modelKey: string; taskKind: TaskKind } | null>(null)
-  const replaceCandidate = React.useCallback((candidate: { revisionId: string; modelKey: string; taskKind: TaskKind } | null) => {
-    const previous = candidateRef.current
-    candidateRef.current = candidate
-    if (previous && previous.revisionId !== candidate?.revisionId) {
-      void cancelComfyCandidateTestRevision(previous).catch(() => undefined)
-    }
-  }, [])
-  React.useEffect(() => () => {
-    const candidate = candidateRef.current
-    candidateRef.current = null
-    if (candidate) void cancelComfyCandidateTestRevision(candidate).catch(() => undefined)
-  }, [])
 
   // 缺件对账（异步，不阻塞绑定 UI）：分析成功后问本机 /object_info，缺节点/缺模型在导入前就说清。
   // seq 防串台：快速换文本重新分析时，旧请求晚到不覆盖新结果。
@@ -182,9 +168,8 @@ export function ComfyuiWorkflowImportPanel({ onImported, onVerificationRequested
   }, [vendorKey])
 
   const reset = React.useCallback(() => {
-    replaceCandidate(null)
     setText(''); setAnalysis(null); setBinding(null); setLabelZh(''); setError(''); setReconcile(null); setUiWorkflowText('')
-  }, [replaceCandidate])
+  }, [])
 
   /**
    * 分析：贴什么格式都吃（T1）。先走 smart（界面格式会借 ComfyUI 自己的前端自动转成 API），

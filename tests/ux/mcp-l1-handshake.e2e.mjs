@@ -5,6 +5,7 @@ import crypto from 'node:crypto'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { launchNomiApp } from './_launchApp.mjs'
 import { buildWorld } from './_world.mjs'
@@ -51,6 +52,8 @@ async function main() {
           `C51 ${client} ${method} rejects an unverified client with the stable authentication code`)
       }
       check(!denied.childExited(), 'C51 rejection keeps stdio framing alive')
+      const exit = await Promise.race([denied.disconnect(), delay(10_000, null, { ref: false })])
+      check(exit?.code === 0 && !exit.signal, 'C51 closing the host input pipe stops the server without killing it')
     } finally { await denied.terminate() }
   }
   const dirs = makeIsolatedDirs('nomi-mcp-l1-')
@@ -124,7 +127,7 @@ async function main() {
     check(payloadBytes <= BASELINE_PAYLOAD_BYTES, 'C2 tools/list payload is within ratchet budget')
 
     // C3 · protocol error vs recoverable tool execution error.
-    // unknown-tool-probe：故意调不存在的工具验 -32602，不是忘了跟进面收敛（见 check:mcp-tool-refs）。
+    // 故意调不存在的工具验 -32602。
     const unknown = await mcp.rpc('tools/call', { name: 'nomi_not_a_real_tool', arguments: {} }, 10_000)
     check(unknown.error?.code === -32602, 'C3 unknown tool returns -32602')
     // nomi_canvas_edit：不属于任何 operation 分支的参数仍触发 schema 校验拒绝。
@@ -141,14 +144,15 @@ async function main() {
     const session = await mcp.callTool('nomi_session_open', {
       projectSelectionHandle: parseToolResult(project).json?.projectSelectionHandle,
     }, { timeoutMs: 10_000 })
+    const leaseHandle = parseToolResult(session).json?.leaseHandle
     const started = await mcp.callTool('nomi_run_start', {
-      projectId, leaseHandle: parseToolResult(session).json?.leaseHandle, playbook: 'brand.promo', brief: { goal: 'L1 cancellation fixture' },
+      projectId, leaseHandle, playbook: 'brand.promo', brief: { goal: 'L1 cancellation fixture' },
     }, { timeoutMs: 10_000 })
     const runId = started?.structuredContent?.nomiOutcome?.runId || ''
     check(Boolean(projectId && runId), 'C4 created a real project/run before cancellation')
     const cancelledRequestId = mcp.nextRequestId()
     const cancelledResponse = mcp.rpc('tools/call', {
-      name: 'nomi_read', arguments: { target: 'run_events', projectId, runId, afterCursor: 999999, waitMs: 25_000 },
+      name: 'nomi_read', arguments: { target: 'run_events', projectId, leaseHandle, runId, afterCursor: 999999, waitMs: 25_000 },
     }, 2_000)
     mcp.notify('notifications/cancelled', { requestId: cancelledRequestId, reason: 'L1 test cancellation' })
     let cancellationRejected = false

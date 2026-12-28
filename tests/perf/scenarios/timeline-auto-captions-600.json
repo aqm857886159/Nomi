@@ -1,0 +1,26 @@
+{
+  "id": "timeline-auto-captions-600",
+  "feature": "点一下「自动字幕」，听完以后一次上齐 600 条字幕，主线程停多久；上齐以后拖着裁一镜，每动一下停多久",
+  "script": "tests/perf/node-json-bench.mjs",
+  "args": [
+    "--instrument",
+    "tests/perf/timeline-agent-batch-bench.mjs",
+    "--"
+  ],
+  "scale": "成片 200 个说话的镜头，每镜三句，一次上齐 600 条字幕（autoCaptionsMs）；再裁第 1 镜（trimWithCaptionsMs）",
+  "metrics": [
+    "autoCaptionsMs",
+    "trimWithCaptionsMs"
+  ],
+  "budget": 33,
+  "budgetStatus": "proposed",
+  "budgetBasis": "同 timeline-agent-batch-128：在渲染进程主线程上算，不掉第二帧（60Hz 下 33ms）。",
+  "baseline": {
+    "median": 16.21,
+    "p95": 16.78,
+    "runs": 5,
+    "machine": "darwin arm64 Apple M5 x10 / 24GB",
+    "date": "2026-12-27",
+    "commit": "1b09b087d0"
+  }
+}

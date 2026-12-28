@@ -9,7 +9,7 @@
 //   · 关窗只有两种结果：空闲就退；macOS 上有活就藏起来，活干完自己退；
 //   · 看不见的窗口不发问：先亮出来再问。只有后台冷启、用户从没见过、又空闲的实例直接存盘退出；
 //   · 「退出中」从主人放行主窗关闭那一刻、或更新安装开始前算起，此后不碰窗口；被叫回就在进程退完后重开一次。
-import { app, type BrowserWindow } from "electron";
+import { app, BrowserWindow } from "electron";
 
 import { getMainWindow, setMainWindow } from "./appWindowRegistry";
 import { isBackgroundWindowUnshown } from "./backgroundIdleExit";
@@ -60,6 +60,11 @@ const confirmedWindows = new WeakSet<BrowserWindow>();
 
 export function installMainWindowOwner(next: MainWindowOwnerDependencies): void {
   deps = next;
+}
+
+/** 启动恢复需要所有窗口都不存在，隐藏窗口和未登记为主窗的辅助窗口也算。 */
+export function hasOpenDesktopWindows(): boolean {
+  return Boolean(getMainWindow()) || BrowserWindow.getAllWindows().length > 0;
 }
 
 export function mainWindowPhase(): MainWindowPhase {
@@ -288,7 +293,7 @@ export function rebuildMainWindow(old: BrowserWindow | null, plan: { reason: str
     });
 }
 
-/** Vitest isolation hook. */
+/** Vitest isolation hook. @internal 只给测试用 */
 export function resetMainWindowOwnerForTests(): void {
   stopWorkPoll();
   deps = null;

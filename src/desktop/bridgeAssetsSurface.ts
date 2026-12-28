@@ -4,8 +4,11 @@
  * 从 src/desktop/bridge.ts 抽出来（R9）。只搬家、不改形状；bridge.ts 用
  * `assets: DesktopAssetsSurface` 组装。
  */
-import type { MediaImportRejection, StorageCapacity } from '../../electron/shared/contracts/mediaImportPolicy'
+import type { MediaImportRejection, MediaImportSurfaceId, StorageCapacity } from '../../electron/shared/contracts/mediaImportPolicy'
+import type { AssetSound, AssetSoundRequest } from '../../electron/shared/agentCapabilities/assetRead'
 import type { AssetLocalizationEvent } from '../../electron/shared/assets/assetLocalizationEvent'
+import type { FirstFilmAssets, FirstFilmLocale } from '../../electron/shared/firstFilm'
+import type { AutoSaveOutcome, AutoSavePrefs, AutoSaveSettings } from '../../electron/shared/contracts/autoSave'
 import type { DesktopAssetDto, DesktopAssetFoldersState } from './bridgeMedia'
 
 export type DesktopAssetsSurface = {
@@ -30,6 +33,7 @@ export type DesktopAssetsSurface = {
     projectId: string
     projectBinding?: import('../../electron/shared/projectBinding').ProjectBinding
     url: string
+    surface?: 'agent-composer'
     kind?: string
     fileName?: string
     ownerNodeId?: string | null
@@ -39,23 +43,29 @@ export type DesktopAssetsSurface = {
     | { expectedKind: null; linkOf?: never }
   )) => Promise<import('../../electron/shared/contracts/assetImportResult').AssetImportResult<DesktopAssetDto>>
   importFile: (payload: {
+    requestId?: string
     projectId: string
     projectBinding?: import('../../electron/shared/projectBinding').ProjectBinding
     fileName: string
     contentType?: string
     bytes: ArrayBuffer
     kind?: string
+    surface?: MediaImportSurfaceId
     /** 导入进度广播的收件人：主进程按它把拷贝字节回报给画布上那张卡。 */
     ownerNodeId?: string | null
   }) => Promise<import('../../electron/shared/contracts/assetImportResult').AssetImportResult<DesktopAssetDto>>
   /** Electron 原生 File 直传 preload；路径只在隔离桥内解析，大文件不复制进 renderer 内存。 */
   importNativeFile?: (file: File, payload: {
+    requestId?: string
     projectId: string
     projectBinding?: import('../../electron/shared/projectBinding').ProjectBinding
     fileName: string
     contentType?: string
     kind?: string
+    surface?: MediaImportSurfaceId
   }) => Promise<import('../../electron/shared/contracts/assetImportResult').AssetImportResult<DesktopAssetDto> | null>
+  /** 只撤回同窗口这一笔本地导入，已落定或匿名的请求不受影响。 */
+  cancelImport?: (payload: { requestId: string }) => Promise<boolean>
   copyFiles?: (payload: { projectId: string; paths: string[] }) => Promise<{
     created: DesktopAssetDto[]
     /** 被准入闸挡下的文件，带机器可读原因与数字（渲染层据此说人话）。 */
@@ -78,19 +88,21 @@ export type DesktopAssetsSurface = {
   ensurePreview?: (payload: { url: string; projectBinding?: import('../../electron/shared/projectBinding').ProjectBinding; requestId?: string }) => Promise<{ thumbnailUrl?: string; previewState?: string } | null>
   /** 撤回一个在途的补预览（同一窗口发起的 requestId）：主进程杀子进程、删产物。 */
   cancelPreview?: (payload: { requestId: string }) => Promise<boolean>
+  /** 一条素材（或其中一截）哪几段有声；撤回或窗口没了 → null。 */
+  readSound?: (payload: AssetSoundRequest & { requestId: string }) => Promise<AssetSound | null>
+  cancelReadSound?: (payload: { requestId: string }) => Promise<boolean>
   /**
-   * 引导示例项目的预置成图 → 项目资产，回 clientId → nomi-local URL。
-   * 必须走主进程：渲染侧只有构建产物 URL（dev 是 dev-server 地址、打包版是带哈希的 file://），
-   * 那种易变值一旦被 addNodeResult 写进项目文件，换环境/重新构建就裂图（2026-07-30 根因修复）。
+   * 随包片子 → 这个项目里的素材和对话，回每份素材的 nomi-local 地址。
+   * 必须走主进程：渲染侧只有构建产物地址，写进项目文件后换环境 / 重新构建就裂图（2026-07-30 根因修复）。
    */
-  seedOnboardingDemo?: (payload: { projectId: string }) => Promise<Record<string, string>>
+  seedFirstFilm?: (payload: { projectId: string; locale: FirstFilmLocale }) => Promise<FirstFilmAssets>
   download: (payload: {
     url: string
     suggestedName?: string
   }) => Promise<{ ok: boolean; canceled?: boolean; path?: string }>
   /** 自动另存（集中设置页开启时，生成完成即调；best-effort）+ 设置读写/选目录。 */
-  autoSave?: (payload: { url: string; suggestedName?: string }) => Promise<{ ok: boolean; path?: string }>
-  getAutoSavePrefs?: () => Promise<{ enabled: boolean; dir: string }>
-  setAutoSavePrefs?: (payload: { enabled: boolean; dir: string }) => Promise<{ enabled: boolean; dir: string }>
+  autoSave?: (payload: { url: string; suggestedName?: string }) => Promise<AutoSaveOutcome>
+  getAutoSavePrefs?: () => Promise<AutoSaveSettings>
+  setAutoSavePrefs?: (payload: AutoSavePrefs) => Promise<AutoSaveSettings>
   pickSaveDir?: () => Promise<{ dir: string }>
 }

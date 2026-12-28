@@ -5,11 +5,20 @@
 import { Fragment, Slice, type Node as ProseMirrorNode } from '@tiptap/pm/model'
 import type { EditorState, Transaction } from '@tiptap/pm/state'
 import { encodeMention, type PromptReference } from './promptMentions'
+import { isPromptCommand } from './promptCommand'
 import { promptToContent } from './promptEditorContent'
 
-/** 与 PromptEditor.contentToPrompt 同一套序列化：段落 → \n，assetMention → @[asset:url]，硬换行 → \n。 */
+/** 与 PromptEditor.contentToPrompt 同一套序列化：段落 → \n，assetMention → @[asset:url]，硬换行 → \n，「/帮写 …」那一段跳过。 */
 export function promptTextBetween(doc: ProseMirrorNode, from: number, to: number): string {
-  return doc.textBetween(from, to, '\n', (leaf) => (leaf.type.name === 'assetMention' ? encodeMention(String(leaf.attrs.url || '')) : leaf.type.name === 'hardBreak' ? '\n' : ''))
+  let text = ''
+  let started = false
+  doc.nodesBetween(from, to, (node, at) => {
+    if (node.isTextblock) { if (started) text += '\n'; started = true }
+    else if (node.isText) { if (!isPromptCommand(node.marks)) text += node.text!.slice(Math.max(from - at, 0), to - at) }
+    else if (node.type.name === 'assetMention') text += encodeMention(String(node.attrs.url || ''))
+    else if (node.type.name === 'hardBreak') text += '\n'
+  })
+  return text
 }
 
 /**

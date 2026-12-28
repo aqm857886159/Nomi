@@ -56,11 +56,12 @@
     "older": []
   },
   {
-    "family": "umbrella-voice-row",
-    "note": "nomi-audio 是配音 + 转写的伞形行，不是一代模型；2026-08-30 起就是 legacy（收进「更多」，新节点想要明确的当前型号）。这里只登记现状，不替它改档。",
-    "source": "https://docs.apimart.ai/en/api-reference/audios/tts.md",
+    "family": "transcribe",
+    "note": "nomi-audio 原是配音 + 转写合住的一行；配音那一头（gpt-4o-mini-tts）2027-01-06 停用，整行退役、后继 seed-audio-1.5。转写那一头拆成 whisper-1，上游 2027-02-26 停用，停用前留在 legacy。",
+    "source": "https://docs.apimart.ai/en/api-reference/audios/whisper-1.md",
     "latest": [],
     "previous": [],
-    "older": ["nomi-audio"]
+    "retired": ["nomi-audio"],
+    "older": ["whisper-1"]
   }
 ]

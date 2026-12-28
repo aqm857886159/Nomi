@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { notifyModelOptionsRefresh, preloadModelOptions } from '../../../../config/modelCatalogCache'
+import { getCatalogStoreGeneration, notifyModelOptionsRefresh, preloadModelOptions } from '../../../../config/modelCatalogCache'
+import { buildAgentModelEntries } from '../../../generationCanvas/agent/availableModels'
 import type { ModelCatalogHealthDto, ModelCatalogModelDto } from '../../../api/modelCatalogApi'
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from '../../../project/projectSessionTestHarness'
 import { useWorkbenchStore } from '../../../workbenchStore'
@@ -25,8 +26,19 @@ const health: ModelCatalogHealthDto = { ok: true, counts: { vendors: 1, enabledV
     kind: kind as 'image' | 'video', enabledModels: 1, executableModels: 1 })), issues: [] }
 // Replace catalog IPC and supplier/approval endpoints, retaining the actual model
 // projection, row action, confirmation funnel, input guard and wave runner.
+vi.mock('../../../generationCanvas/runner/approvedCanvasRequest', async importOriginal => ({
+  ...await importOriginal<typeof import('../../../generationCanvas/runner/approvedCanvasRequest')>(),
+  ...(await import('../../../generationCanvas/runner/approvedCanvasRequestTestUtils')).approvalsForTest,
+}))
 vi.mock('../../../api/modelCatalogApi', () => ({
-  listWorkbenchModelCatalogModels: async ({ kind }: { kind: string }) => models.filter(model => model.kind === kind),
+  listWorkbenchModelCatalogModels: async ({ kind, vendorKey }: { kind?: string; vendorKey?: string } = {}) =>
+    models.filter(model => (!kind || model.kind === kind) && (!vendorKey || model.vendorKey === vendorKey)),
+  getWorkbenchAgentModelSnapshot: async (knownRevision?: number) => {
+    const revision = getCatalogStoreGeneration()
+    if (knownRevision === revision) return { revision }
+    const options = await Promise.all([preloadModelOptions('image', 'any-published'), preloadModelOptions('video', 'any-published')])
+    return { revision, entries: buildAgentModelEntries(options.flat()) }
+  },
   listWorkbenchModelCatalogVendors: async () => [{ key: 'approval-fixture', name: 'Fixture', enabled: true, authType: 'none', createdAt: 't', updatedAt: 't' }],
   getWorkbenchModelCatalogHealth: async () => health,
 }))
@@ -55,7 +67,7 @@ beforeEach(async () => {
   notifyModelOptionsRefresh()
   calls.execute.mockReset().mockImplementation(async (node, execution) => {
     expect(execution.projectTarget?.projectId).toBe('project-a')
-    // 批量卡点了确认 = 卡上每一镜在主进程开好的出价；每一镜交的时候带它自己那一份运行记录号（不铸令牌）。
+    // 批量卡点了确认 = 卡上每一镜在主进程开好的出价；每一镜交的时候带它自己那一份运行记录号。
     expect(execution.canvasRun?.runRecordId).toBe(consentedRecordFor(node.id))
     if (node.kind === 'video') {
       expect(resolveGenerationReferences(node, execution).firstFrameUrl).toBe('https://fixture.invalid/frame.jpg')

@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "skill.write",
-  "description": "Save a validated skill package to the user's library. The user asks to save a reusable workflow as a skill. Not for one-offs; find existing skills with search_library, read files with read. Cannot be undone in Nomi. This local edit grants no new spending permission; use the tool result for any generation status.",
+  "description": "Save a validated skill package to the user's library. Only when the user asks. Not for one-offs; search with search_library, read with read. Cannot be undone in Nomi.",
   "effect": "reversible_local",
   "effectGroups": null,
   "examples": [
@@ -18,6 +18,7 @@
     "timeoutMs": 60000
   },
   "internalGroup": "skills",
+  "mcpGuidelines": null,
   "mcpTransportFields": null,
   "name": "save_skill",
   "nextAction": "none",
@@ -25,8 +26,6 @@
   "profiles": [
     "internal"
   ],
-  "promptGuidelines": null,
-  "promptSnippet": "Save a validated skill package to the user's library.",
   "publishedJsonSchema": {
     "additionalProperties": false,
     "properties": {

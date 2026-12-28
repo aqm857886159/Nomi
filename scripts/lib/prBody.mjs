@@ -77,16 +77,72 @@ export function resolvePullRequestBody({
   }
 
   // CI 的 checkout 是游离 HEAD，`gh pr view` 认不出分支，所以 PR 号由工作流显式传进来。
+  // 一并取 files、headRefOid、comments 与 url：再按 REST /issues/{num}/comments 取回带可信 updated_at（最后编辑时间）的完整留言，
+  // 防止「编辑旧留言为不通过」在仅按 createdAt 排序时判反（#358）。
   const number = String(env.NOMI_PR_NUMBER ?? '').trim()
   const args = ['pr', 'view']
   if (number) args.push(number)
-  args.push('--json', 'title,body,createdAt')
+  args.push('--json', 'title,body,createdAt,files,headRefOid,comments,url')
   try {
-    const { title, body, createdAt } = JSON.parse(fetchBody(args, cwd))
+    const parsed = JSON.parse(fetchBody(args, cwd))
+    const { title, body, createdAt } = parsed
     if (typeof title !== 'string' || !title.trim() || typeof body !== 'string') {
       return { available: false, required: true, reason: 'gh pr view 缺少 PR 标题或正文' }
     }
-    return { available: true, title, body, createdAt, source: number ? `gh pr view ${number}` : 'gh pr view' }
+    const prFiles = Array.isArray(parsed.files)
+      ? parsed.files
+          .map((item) => (typeof item === 'string' ? item : item?.path))
+          .filter((filePath) => typeof filePath === 'string' && filePath.trim())
+          .map((filePath) => ({ path: filePath, status: 'M' }))
+      : undefined
+    const headRefOid = typeof parsed.headRefOid === 'string' && parsed.headRefOid.trim() ? parsed.headRefOid.trim() : undefined
+    const urlMatch = typeof parsed.url === 'string'
+      ? /^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)(?:[/?#]|$)/i.exec(parsed.url.trim())
+      : null
+    const repoSlug = urlMatch?.[1] || String(env.GH_REPO || env.GITHUB_REPOSITORY || '').trim() || null
+    const prNumber = urlMatch?.[2] || (number && /^\d+$/.test(number) ? number : null)
+    const mapComment = (item) => {
+      const created = typeof item.created_at === 'string'
+        ? item.created_at
+        : (typeof item.createdAt === 'string' ? item.createdAt : null)
+      const updated = typeof item.updated_at === 'string'
+        ? item.updated_at
+        : (typeof item.updatedAt === 'string' ? item.updatedAt : null)
+      return {
+        id: item.id ?? null,
+        author: typeof item.user?.login === 'string'
+          ? item.user.login
+          : (typeof item.author?.login === 'string' ? item.author.login : null),
+        authorAssociation: typeof item.author_association === 'string'
+          ? item.author_association
+          : (typeof item.authorAssociation === 'string' ? item.authorAssociation : null),
+        body: item.body,
+        createdAt: created,
+        ...(updated ? { updatedAt: updated } : {}),
+        ...(item.includesCreatedEdit === true ? { includesCreatedEdit: true } : {}),
+      }
+    }
+    let comments
+    if (repoSlug && prNumber) {
+      const rawPages = JSON.parse(fetchBody(['api', '--paginate', '--slurp', `repos/${repoSlug}/issues/${prNumber}/comments?per_page=100`], cwd))
+      if (!Array.isArray(rawPages)) {
+        return { available: false, required: true, reason: 'gh api 留言返回非数组，无法核实评审先后（fail-closed）' }
+      }
+      const flat = Array.isArray(rawPages[0]) ? rawPages.flat() : rawPages
+      comments = flat.filter((item) => item && typeof item.body === 'string').map(mapComment)
+    } else if (Array.isArray(parsed.comments)) {
+      comments = parsed.comments.filter((item) => item && typeof item.body === 'string').map(mapComment)
+    }
+    return {
+      available: true,
+      title,
+      body,
+      createdAt,
+      ...(prFiles ? { files: prFiles } : {}),
+      ...(headRefOid ? { headRefOid } : {}),
+      ...(comments ? { comments } : {}),
+      source: number ? `gh pr view ${number}` : 'gh pr view',
+    }
   } catch (error) {
     // 只有能识别出的「这个分支没有 PR」才允许走草稿 / 跳过；其余（超时、没装 gh、没登录、没权限、网络错）一律是明确的红，写清下一步
     const stderrText = `${error && error.stderr ? error.stderr : ''}${'\n'}${error instanceof Error ? error.message : String(error)}`

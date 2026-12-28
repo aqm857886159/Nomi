@@ -71,14 +71,6 @@ export const PROJECT_TEMPLATES: Record<ProjectTemplateId, ProjectTemplate> = {
   },
 }
 
-export const PROJECT_TEMPLATE_LIST: ProjectTemplate[] = [
-  PROJECT_TEMPLATES['commercial-ad'],
-  PROJECT_TEMPLATES['explain-first-ad'],
-  PROJECT_TEMPLATES['product-demo'],
-  PROJECT_TEMPLATES['free-form'],
-  PROJECT_TEMPLATES['manga-short'],
-]
-
 const EN_PROJECT_TEMPLATES: Record<ProjectTemplateId, ProjectTemplate> = {
   'commercial-ad': {
     ...PROJECT_TEMPLATES['commercial-ad'],

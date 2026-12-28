@@ -3,6 +3,18 @@ const mocks = vi.hoisted(() => ({ showInFolder: vi.fn(), cancel: vi.fn(), reveal
 vi.mock('../../desktop/bridge', () => ({ getDesktopBridge: () => mocks.bridge ? { exports: { showInFolder: mocks.showInFolder, cancel: mocks.cancel } } : null }))
 vi.mock('../../ui/notificationPolicy', () => ({ revealNotificationTarget: mocks.reveal }))
 import { runExportJobTaskAction } from './exportJobTaskAction'
+it('keeps folder dispatch and verification in one export action owner across the two completion surfaces', () => {
+  const sources = import.meta.glob([
+    './exportJobTaskAction.ts', './TaskCenterRow.tsx', './TaskCenterPanel.tsx',
+    './exportJobTaskCenter.ts', '../preview/previewExportFeedback.ts',
+  ], { eager: true, query: '?raw', import: 'default' })
+  for (const call of ['showInFolder', 'verify']) {
+    const sites = Object.entries(sources).flatMap(([file, source]) =>
+      Array.from(String(source).matchAll(new RegExp('\\bexports\\s*\\??\\.\\s*' + call + '\\b', 'g')), () => file))
+    expect(sites).toEqual(['./exportJobTaskAction.ts'])
+  }
+})
+
 beforeEach(() => { vi.clearAllMocks(); mocks.bridge = true })
 it('reveals the actual project output and acknowledges success', async () => {
   mocks.showInFolder.mockResolvedValue({ ok: true })

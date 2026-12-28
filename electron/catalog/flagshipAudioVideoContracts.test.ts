@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { wireReferencedParamKeys } from "./paramTranslate";
 import { applyBuiltinSeeds } from "./seedBuiltins";
 import { normalizeMinimaxH3OfficialBody } from "./minimaxOfficial";
-import { FAL_OFFICIAL_ENDPOINT_COUNT, FAL_OFFICIAL_MODELS } from "./falOfficial";
-import { RUNWAY_OFFICIAL_BLOCKERS, RUNWAY_OFFICIAL_ENDPOINTS, RUNWAY_VENDOR_SEED } from "./runwayOfficial";
+import { FAL_OFFICIAL_MODELS } from "./falOfficial";
+import { RUNWAY_VENDOR_SEED } from "./runwayOfficial";
 import { applyRequestTransform } from "../tasks/requestTransforms";
 import { selectTaskMapping, type CatalogState } from "./types";
 import { buildTemplateContext, renderTemplateValue } from "../ai/requestPipeline";
@@ -101,8 +101,6 @@ describe("2026-08 flagship media contracts", () => {
     const falModels = state.models.filter((item) => item.vendorKey === "fal");
     const falMappings = state.mappings.filter((item) => item.vendorKey === "fal");
     expect(falModels).toHaveLength(10);
-    expect(falMappings).toHaveLength(FAL_OFFICIAL_ENDPOINT_COUNT);
-    expect(FAL_OFFICIAL_ENDPOINT_COUNT).toBe(20);
     expect(FAL_OFFICIAL_MODELS.flatMap((item) => item.mappings)).toHaveLength(20);
     for (const mapping of falMappings) {
       expect(mapping.create.method).toBe("POST");
@@ -124,25 +122,6 @@ describe("2026-08 flagship media contracts", () => {
       "seed_audio", "eleven_text_to_sound_v2", "eleven_multilingual_v2", "eleven_v3",
     ]));
     expect(runwayMappings.length).toBeGreaterThanOrEqual(3);
-    expect(RUNWAY_OFFICIAL_ENDPOINTS).toEqual([
-      "POST /v1/text_to_video",
-      "POST /v1/image_to_video",
-      "POST /v1/video_to_video",
-      "POST /v1/text_to_image",
-      "POST /v1/image_upscale",
-      "POST /v1/video_upscale",
-      "POST /v1/video_to_hdr",
-      "POST /v1/avatar_videos",
-      "POST /v1/character_performance",
-      "POST /v1/sound_effect",
-      "POST /v1/text_to_speech",
-      "POST /v1/speech_to_speech",
-      "POST /v1/voice_dubbing",
-      "POST /v1/voice_isolation",
-      "GET /v1/tasks/{id}",
-      "POST /v1/uploads",
-      "POST signed upload",
-    ]);
 
     const t2v = selectTaskMapping(state.mappings, "runway", "text_to_video", "gen4.5", "t2v");
     const i2v = selectTaskMapping(state.mappings, "runway", "image_to_video", "gen4.5", "i2v");
@@ -173,17 +152,6 @@ describe("2026-08 flagship media contracts", () => {
     expect(audio.every((item) => item.query?.path === "/v1/tasks/{{providerMeta.task_id}}" && item.result?.response_mapping?.assets === "output")).toBe(true);
     expect(selectTaskMapping(state.mappings, "runway", "text_to_audio", "seed_audio")).toBeNull();
     expect(selectTaskMapping(state.mappings, "runway", "text_to_audio", "seed_audio", "sfx")?.id).toBe("seed-runway-seed-audio-sfx");
-    expect(RUNWAY_OFFICIAL_BLOCKERS).toEqual(expect.arrayContaining([
-      expect.objectContaining({ modelKey: "aleph2" }),
-      expect.objectContaining({ modelKey: "act_two" }),
-      expect.objectContaining({ modelKey: "gwm1_avatars" }),
-      expect.objectContaining({ modelKey: "magnific_precision_upscaler_v2" }),
-      expect.objectContaining({ modelKey: "magnific_video_upscaler_creative" }),
-      expect.objectContaining({ modelKey: "ruby" }),
-      expect.objectContaining({ modelKey: "eleven_voice_isolation" }),
-      expect.objectContaining({ modelKey: "eleven_voice_dubbing" }),
-      expect.objectContaining({ modelKey: "eleven_multilingual_sts_v2" }),
-    ]));
   });
 
   it.each([

@@ -78,6 +78,12 @@ async function waitFor(label, read, predicate, timeoutMs = 15_000) {
   throw new Error(`timeout waiting for ${label}`)
 }
 async function openProject(instance) {
+  // A copied project is not registered until the library finishes discovery.
+  // A legacy project.json read alone cannot authorize the current-project session.
+  const listed = await instance.win.evaluate(async (id) =>
+    (await window.nomiDesktop.projects.listAsync()).find(project => project.id === id), projectId)
+  check(listed && !listed.missing && !listed.unreadableReason && fs.realpathSync(listed.rootPath) === fs.realpathSync(projectRoot),
+    'the library registered this exact readable storyboard folder before opening it')
   // Navigate the real app document with the project route before React mounts.
   // A post-mount hash mutation can make disk reads pass while the app's Host
   // projection is still absent, which would not be a valid receipt journey.

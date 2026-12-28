@@ -76,18 +76,34 @@ export function CatalogStatusNotices({
     <>
       {readOnly ? (
         <CatalogNoticeBanner
-          marker={readOnly.reason === 'newer_on_disk' ? 'read-only-newer' : 'read-only-unreadable'}
-          title={readOnly.reason === 'newer_on_disk'
-            ? t('onboardingProviders.drawer.readOnlyNewerTitle')
-            : t('onboardingProviders.drawer.unreadableTitle')}
-          body={readOnly.reason === 'newer_on_disk'
-            ? t('onboardingProviders.drawer.readOnlyNewerBody', {
-              diskVersion: readOnly.diskVersion ?? '?',
-              appVersion: readOnly.appVersion ?? '?',
-            })
-            : t('onboardingProviders.drawer.unreadableBody', {
-              path: readOnly.quarantinedPath || readOnly.detail || '',
-            })}
+          marker={
+            readOnly.reason === 'newer_on_disk'
+              ? 'read-only-newer'
+              : readOnly.reason === 'invalid_schema'
+                ? 'read-only-invalid-schema'
+                : 'read-only-unreadable'
+          }
+          title={
+            readOnly.reason === 'newer_on_disk'
+              ? t('onboardingProviders.drawer.readOnlyNewerTitle')
+              : readOnly.reason === 'invalid_schema'
+                ? t('onboardingProviders.drawer.invalidSchemaTitle')
+                : t('onboardingProviders.drawer.unreadableTitle')
+          }
+          body={
+            readOnly.reason === 'newer_on_disk'
+              ? t('onboardingProviders.drawer.readOnlyNewerBody', {
+                diskVersion: readOnly.diskVersion ?? '?',
+                appVersion: readOnly.appVersion ?? '?',
+              })
+              : readOnly.reason === 'invalid_schema'
+                ? t('onboardingProviders.drawer.invalidSchemaBody', {
+                  detail: readOnly.detail || '',
+                })
+                : t('onboardingProviders.drawer.unreadableBody', {
+                  path: readOnly.quarantinedPath || readOnly.detail || '',
+                })
+          }
         />
       ) : null}
       {loadError ? (

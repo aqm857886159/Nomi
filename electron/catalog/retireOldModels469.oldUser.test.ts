@@ -205,9 +205,16 @@ const CUSTOM_VENDOR: Vendor = {
 describe("nomi-collab#469：v0.25.1 老项目与自定义中转回归", () => {
   it("本次退役批次完整登记在 RETIRED_MODELS，且显式保留项全部健在", () => {
     const batch = RETIRED_MODELS.filter((row) => row.since === "2026-12-27");
-    expect(batch.map((row) => `${row.vendorKey}:${row.modelKey}`)).toEqual(
-      RETIRED_469.map((row) => `${row.vendorKey}:${row.modelKey}`),
+    expect(batch.map((row) => `${row.vendorKey}:${row.modelKey}`).sort()).toEqual(
+      [...RETIRED_469.map((row) => `${row.vendorKey}:${row.modelKey}`), "apimart:nomi-audio"].sort(),
     );
+    expect(retiredModelFor("apimart", "nomi-audio")).toMatchObject({
+      disposition: "prune",
+      successor: { vendorKey: "apimart", modelKey: "seed-audio-1.5" },
+      movedModes: {
+        transcribe: { vendorKey: "apimart", modelKey: "whisper-1" },
+      },
+    });
     // 明确按 #469 规则保留的模型不得被误删：
     const mustKeep: ReadonlyArray<[string, string]> = [
       ["apimart", "doubao-seedance-2.5-sample"],
@@ -215,7 +222,8 @@ describe("nomi-collab#469：v0.25.1 老项目与自定义中转回归", () => {
       ["apimart", "kling-3.0-turbo"],
       ["apimart", "kling-v3"],
       ["apimart", "doubao-seedream-4.5"],
-      ["apimart", "nomi-audio"],
+      ["apimart", "seed-audio-1.5"],
+      ["apimart", "whisper-1"],
       ["apimart", "suno-v6.1"],
       ["apimart", "suno-v6.1-wild"],
       ["apimart", "suno-v6-mini"],

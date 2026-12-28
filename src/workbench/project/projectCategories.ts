@@ -95,7 +95,7 @@ export const DEFAULT_CATEGORY_ID: BuiltinCategoryId = 'shots'
 const tablerIconNameSchema = z.enum(['IconLayoutRows', 'IconUser', 'IconPhoto', 'IconBox', 'IconChartBar', 'IconTag'])
 
 /** 自定义顶层分类的默认外观：通用图标 + 通用「分镜帧」节点样式（用户已拍板：通用第一）。 */
-const CUSTOM_CATEGORY_ICON_NAME: TablerIconName = 'IconTag'
+export const CUSTOM_CATEGORY_ICON_NAME: TablerIconName = 'IconTag'
 const CUSTOM_CATEGORY_RENDER_KIND: NodeRenderKind = 'shot-frame'
 
 /** 生成不与现有 id 冲突的自定义分类 id。 */

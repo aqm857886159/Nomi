@@ -36,8 +36,8 @@ describe("official vendor-doc audit wire construction", () => {
     expect(mappings.filter((mapping) => mapping.vendorKey === "kie")).toHaveLength(34);
     // 2026-09-28 −2 apimart：Sora 2 退役（文生 + 图生两条 mapping 随目录行一起摘掉）。
     // 2026-12-25 +4 apimart：新增 Suno V6.1 / V6.1 WILD 及各自 Sounds 映射。
-    // 2026-12-27 −6 apimart：nomi-collab#469 退役 Suno V6/V6 WILD 及各自 Sounds（−4）+ Nano Banana 2（−2）。
-    expect(mappings.filter((mapping) => mapping.vendorKey === "apimart")).toHaveLength(135);
+    // 2026-12-27：停用 nomi-audio 后 140 条；#469 再退役 6 条。
+    expect(mappings.filter((mapping) => mapping.vendorKey === "apimart")).toHaveLength(134);
 
     for (const mapping of mappings) {
       const operation = mapping.create;

@@ -380,11 +380,20 @@ describe("search_library capability transport adapter", () => {
     expect(ids.some((id) => id.startsWith("effect-"))).toBe(false);
   });
 
-  // 用真技能包、照创作者会说的话搜：先讲道理的归 explain-first-ad，一上来亮产品的仍归 brand-promo。
+  // 用真技能包、照创作者会说的话搜：几种广告拍法各归各的，一上来亮产品的仍归 brand-promo。
   it.each([
     ["照讲道理那种拍法", "explain-first-ad"],
     ["先讲原理再带产品", "explain-first-ad"],
     ["像科普一样的广告", "explain-first-ad"],
+    ["讲道理的长片", "explain-first-ad"],
+    ["先吊胃口再带产品", "cliffhanger-ad"],
+    ["中间插一段广告", "cliffhanger-ad"],
+    ["当正片拍", "content-first-ad"],
+    ["最后才亮牌子", "content-first-ad"],
+    ["检查广告稿子", "pre-shoot-check"],
+    ["剧情前后接不上", "pre-shoot-check"],
+    ["这份稿子能不能拍", "pre-shoot-check"],
+    ["开拍前过一遍剧本", "pre-shoot-check"],
     ["产品宣传片", "brand-promo"],
     ["产品视频", "brand-promo"],
   ])("ranks the right ad skill first for %s", async (query, expected) => {

@@ -41,6 +41,8 @@ export type AssetRef = {
   name: string
   createdAt?: string
   updatedAt?: string
+  /** 项目索引中的文件大小仅供预检，落盘前重新按真实文件判断。 */
+  sizeBytes?: number
   /** 渲染地址：界面展示用（nomi-local:// 或 http），不保证 vendor 可达。 */
   renderUrl: string
   /** 从哪条网页链接存下来的；片段上写的可能还是它。 */
@@ -201,6 +203,7 @@ export function workspaceNodeToAssetRef(node: WorkspaceFileNode, projectId: stri
     kind: kind as AssetKind,
     name: node.name,
     updatedAt: node.updatedAt,
+    sizeBytes: node.size,
     renderUrl: buildWorkspaceFileUrl(projectId, node.relativePath),
     source: 'project',
     origin: { source: 'project', projectId, relativePath: node.relativePath },
@@ -216,13 +219,32 @@ export function moveArrayItem<T>(arr: readonly T[], from: number, to: number): T
   return next
 }
 
+/** 搜索时不计大小写和空格：「镜09」「镜 09」是同一个意思。 */
+export const searchKey = (text: string): string => text.toLowerCase().replace(/\s+/g, '')
+
+// 三处 @ 都先按显示名、短号、原名或参考编号匹配，再裁剪候选。显示名永不覆盖原名。
+export function mentionFilter(query: string, lookup?: (url: string, origin?: AssetOrigin, searchQuery?: string) => string | undefined) {
+  const q = searchKey(query)
+  const matches = (text?: string) => Boolean(text && searchKey(text).includes(q))
+  return (label: string, url?: string, origin?: AssetOrigin, alias?: string): { displayLabel?: string } | null => {
+    const displayLabel = url && lookup?.(url, origin)
+    if (q && !matches(label) && !matches(alias) && !matches(displayLabel)
+      && !(displayLabel && url && matches(lookup?.(url, origin, query)))) return null
+    return displayLabel ? { displayLabel } : {}
+  }
+}
+
 /** 按种类 + 素材名模糊搜索过滤素材（picker/素材库共用，纯函数便于单测）。 */
-export function filterAssets(assets: AssetRef[], opts: { query?: string; accept?: AssetKind[] } = {}): AssetRef[] {
-  const query = (opts.query || '').trim().toLowerCase()
+export function filterAssets(assets: AssetRef[], opts: {
+  query?: string
+  accept?: AssetKind[]
+  displayName?: (asset: AssetRef) => string
+} = {}): AssetRef[] {
+  const query = searchKey(opts.query || '')
   const accept = opts.accept && opts.accept.length ? opts.accept : null
   return assets.filter((asset) => {
     if (accept && !accept.includes(asset.kind)) return false
-    return !query || asset.name.toLowerCase().includes(query)
+    return !query || [asset.name, opts.displayName?.(asset) ?? ''].some(name => searchKey(name).includes(query))
   })
 }
 
