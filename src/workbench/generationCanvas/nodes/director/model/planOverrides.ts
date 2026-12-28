@@ -174,7 +174,64 @@ export type DirectorOverlayResult = Readonly<{
   changedEntities: string[]
   /** 重放了手改的实体 id（编译期几何问题对它们已不成立）。 */
   replayedEntities: string[]
+  /** 落盘的新编译基线指纹：未受补丁影响的跨版本遗留属性沿用旧基线，避免被误判为手调。 */
+  compiledBase: DirectorCompiledBase
+  /** 是否保留了与新编译器输出不同的遗留编译属性（用于对最终工程重新测量连续性）。 */
+  preservedLegacy: boolean
 }>
+
+function mergeLegacyEntity(
+  storedEntityFp: EntityFingerprint,
+  deltaEntityFp: EntityFingerprint,
+  nextEntityFp: EntityFingerprint,
+  currentEntity: Record<string, unknown>,
+  holder: Record<string, unknown>,
+): { fingerprint: EntityFingerprint; preserved: boolean } {
+  let preserved = false
+  const mergedFp: Record<string, string> = {}
+  for (const prop of new Set([...Object.keys(storedEntityFp), ...Object.keys(nextEntityFp)])) {
+    if (NOT_HAND_ADJUSTABLE.has(prop)) continue
+    const storedHash = storedEntityFp[prop] ?? ABSENT
+    const nextHash = nextEntityFp[prop] ?? ABSENT
+    if ((deltaEntityFp[prop] ?? ABSENT) !== nextHash) {
+      if (nextHash !== ABSENT) mergedFp[prop] = nextHash
+      continue
+    }
+    if (storedHash !== ABSENT) mergedFp[prop] = storedHash
+    if (storedHash !== nextHash && hashOf(currentEntity[prop]) === storedHash) {
+      if (currentEntity[prop] !== undefined) holder[prop] = clone(currentEntity[prop])
+      else delete holder[prop]
+      preserved = true
+    }
+  }
+  return { fingerprint: mergedFp, preserved }
+}
+
+function mergeLegacyCompiledBase(input: Readonly<{
+  storedBase: DirectorCompiledBase
+  deltaBase: DirectorCompiledBase
+  nextFingerprint: DirectorCompiledBase
+  currentEntities: Map<string, Record<string, unknown>>
+  scene: DirectorScene
+  findIn: (key: string) => Entity | undefined
+}>): { compiledBase: DirectorCompiledBase; preservedLegacy: boolean } {
+  let preservedLegacy = false
+  const entities: Record<string, EntityFingerprint> = {}
+  for (const [key, nextEntityFp] of Object.entries(input.nextFingerprint.entities)) {
+    const storedEntityFp = input.storedBase.entities[key]
+    const deltaEntityFp = input.deltaBase.entities[key]
+    const currentEntity = input.currentEntities.get(key)
+    if (!storedEntityFp || !deltaEntityFp || !currentEntity) {
+      entities[key] = nextEntityFp
+      continue
+    }
+    const holder = (key === 'scene' ? input.scene : input.findIn(key)) as unknown as Record<string, unknown>
+    const merged = mergeLegacyEntity(storedEntityFp, deltaEntityFp, nextEntityFp, currentEntity, holder)
+    entities[key] = merged.fingerprint
+    if (merged.preserved) preservedLegacy = true
+  }
+  return { compiledBase: { v: VERSION, entities }, preservedLegacy }
+}
 
 /**
  * 新编译 + 覆盖层 → 最终工程。工程级状态（出片记录、素材库、导出比例）与用户自建图层不是编译产物，取当前工程原样。
@@ -183,18 +240,22 @@ export function overlayDirectorProject(input: Readonly<{
   compiled: DirectorProject
   current: DirectorProject
   base: DirectorCompiledBase
+  /** 当前编译器对补丁前计划算出的基线指纹；缺省退回 `base`（同版本调用等价）。 */
+  compiledBefore?: DirectorCompiledBase
   touched: readonly string[]
 }>): DirectorOverlayResult {
   const overrides = deriveDirectorOverrides(input.base, input.current)
+  const deltaBase = input.compiledBefore ?? input.base
   const nextFingerprint = fingerprintDirectorProject(input.compiled)
   const currentEntities = entitiesOf(input.current)
   const project = normalized(input.compiled)
   const scene = compiledScene(project)!
   const nextEntities = entitiesOf(project)
-  const owned = directlyOwned(input.touched, [...Object.keys(input.base.entities), ...nextEntities.keys()])
+  const owned = directlyOwned(input.touched, [...Object.keys(input.base.entities), ...Object.keys(deltaBase.entities), ...nextEntities.keys()])
   const reordered: string[] = []
   const replayed = new Set<string>()
   const findIn = (key: string) => (scene[collectionOf(key)] as Entity[]).find((item) => item.id === idOf(key))
+  const { compiledBase, preservedLegacy } = mergeLegacyCompiledBase({ storedBase: input.base, deltaBase, nextFingerprint, currentEntities, scene, findIn })
 
   for (const override of overrides) {
     if (override.kind === 'removed') {
@@ -215,7 +276,7 @@ export function overlayDirectorProject(input: Readonly<{
     const target = retarget(override, currentEntities, nextEntities)
     if ('lost' in target || !nextEntities.has(target.key)) { reordered.push(label); continue }
     const direct = owned.has(override.entity) || owned.has(target.key)
-    if (direct && changedProps(input.base.entities[override.entity], nextFingerprint.entities[target.key]).has(override.prop)) { reordered.push(label); continue }
+    if (direct && changedProps(deltaBase.entities[override.entity], nextFingerprint.entities[target.key]).has(override.prop)) { reordered.push(label); continue }
     const holder = (target.key === 'scene' ? scene : findIn(target.key)) as unknown as Record<string, unknown>
     if (target.key === 'scene' && override.prop === 'timelineTrackOrder') holder.timelineTrackOrder = mergeTrackOrder(override.value, scene.timelineTrackOrder)
     else if (override.present) holder[override.prop] = clone(override.value)
@@ -224,9 +285,9 @@ export function overlayDirectorProject(input: Readonly<{
   }
 
   const changedEntities: string[] = []
-  for (const key of new Set([...Object.keys(input.base.entities), ...Object.keys(nextFingerprint.entities)])) {
+  for (const key of new Set([...Object.keys(deltaBase.entities), ...Object.keys(nextFingerprint.entities)])) {
     if (owned.has(key)) continue
-    if (changedProps(input.base.entities[key], nextFingerprint.entities[key]).size) changedEntities.push(idOf(key))
+    if (changedProps(deltaBase.entities[key], nextFingerprint.entities[key]).size) changedEntities.push(idOf(key))
   }
   const current = normalized(input.current)
   const userLayers = current.scenes.filter((item) => item.id !== DIRECTOR_COMPILED_SCENE_ID)
@@ -239,5 +300,12 @@ export function overlayDirectorProject(input: Readonly<{
     outputs: current.outputs,
     assets: current.assets,
   }
-  return { project: normalizeDirectorProject(merged), reorderedOverrides: reordered, changedEntities, replayedEntities: [...replayed] }
+  return {
+    project: normalizeDirectorProject(merged),
+    compiledBase,
+    preservedLegacy,
+    reorderedOverrides: reordered,
+    changedEntities,
+    replayedEntities: [...replayed],
+  }
 }

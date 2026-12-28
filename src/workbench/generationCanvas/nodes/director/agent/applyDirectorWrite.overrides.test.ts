@@ -20,6 +20,7 @@ import { findDirectorPatchNote } from '../model/directorPatchNotes'
 import { normalizeDirectorProject } from '../model/directorProject'
 import { summarizeDirectorShots } from '../model/directorShotSummaries'
 import { createDirectorStore } from '../model/directorStore'
+import { fingerprintDirectorProject } from '../model/planOverrides'
 import type { DirectorCamera, DirectorProject } from '../model/directorTypes'
 
 const compileCalls = vi.hoisted(() => ({ count: 0 }))
@@ -70,6 +71,32 @@ async function created(lastEnd = 6) {
   const { result } = await run({ operation: 'create_director_plan', plan: plan(lastEnd) } as DirectorWriteInput)
   if (!result.applied) throw new Error('create failed')
   return result
+}
+
+/**
+ * 模拟旧版编译器（origin/main 5bd973cb39）建出的节点：plan 里 close 是 slow+linear，
+ * 但旧编译器忽略 move.speed/easing，烘焙出 91 个线性路标并把它的指纹存成 compiledBase。
+ */
+async function createdLegacyLinear(lastEnd = 6) {
+  const director = await created(lastEnd)
+  const id = director.directorNodeId
+  const legacyInput = {
+    ...director.plan,
+    shots: director.plan.shots.map((shot) => ({ ...shot, move: { ...shot.move, speed: 'medium' as const, easing: 'linear' as const } })),
+  }
+  const legacyCompiled = compileDirectorPlan(legacyInput)
+  if (!legacyCompiled.ok) throw new Error(legacyCompiled.errors.join('; '))
+  const legacyProject = normalizeDirectorProject(legacyCompiled.project)
+  const node = nodeById(id)!
+  const oldPlanMeta = node.meta?.[DIRECTOR_PLAN_META_KEY] as Record<string, unknown>
+  useGenerationCanvasStore.getState().updateNode(id, {
+    meta: {
+      ...node.meta,
+      [DIRECTOR_PROJECT_META_KEY]: legacyProject,
+      [DIRECTOR_PLAN_META_KEY]: { ...oldPlanMeta, compiledBase: fingerprintDirectorProject(legacyProject) },
+    },
+  })
+  return director
 }
 
 function resetCanvas() {
@@ -244,6 +271,115 @@ describe('3c 按指令最小改动 + 手改覆盖层', () => {
       expect(points[0]).toEqual(paths[0][0])
       expect(points.at(-1)).toEqual(paths[0].at(-1))
     }
+  })
+
+  it('cross-version Case 2: unrelated cast edit preserves untouched legacy-compiled shot without phantom hand edits and undoes exactly', async () => {
+    const director = await createdLegacyLinear()
+    const id = director.directorNodeId
+    expect(readCanvasReadSource().directorHandAdjustedIds).not.toContain(id)
+    const beforeMeta = JSON.stringify(nodeById(id)?.meta)
+    const beforeClose = cameraOf(projectOf(id), 'shot:close/camera').motionTrajectory!
+    expect(beforeClose).toHaveLength(91)
+
+    useGenerationCanvasStore.setState({ selectedNodeIds: [] })
+    const { result, compensation } = await run({
+      operation: 'upsert_director_cast',
+      directorNodeId: id,
+      baseRevision: director.revision,
+      actors: [{ id: 'friend', desc: '新描述' }],
+    })
+    if (!result.applied) throw new Error(JSON.stringify(result))
+    expect(result.unchanged).toBe(false)
+    expect(result.touched).toEqual(['actor:friend'])
+    expect(result.changedEntities).toEqual([])
+    expect(result.reorderedOverrides).toEqual([])
+    const after = projectOf(id)
+    expect(actorOf(after, 'actor:friend').name).toBe('新描述')
+    expect(cameraOf(after, 'shot:close/camera').motionTrajectory).toEqual(beforeClose)
+    expect(readCanvasReadSource().directorHandAdjustedIds).not.toContain(id)
+
+    // Follow-up explicit speed edit on the still-unselected node is not blocked by phantom hand edits and moves 89 interior points.
+    const followUp = await run({
+      operation: 'upsert_director_camera',
+      directorNodeId: id,
+      baseRevision: result.revision,
+      shots: [{ id: 'close', move: { speed: 'fast' } }],
+    })
+    if (!followUp.result.applied) throw new Error(JSON.stringify(followUp.result))
+    expect(followUp.result.reorderedOverrides).toEqual([])
+    const afterFast = cameraOf(projectOf(id), 'shot:close/camera').motionTrajectory!
+    const travel = (p: (typeof beforeClose)[number]) => Math.hypot(p.x - beforeClose[0].x, p.y - beforeClose[0].y, p.z - beforeClose[0].z)
+    expect(travel(afterFast[45])).toBeGreaterThan(travel(beforeClose[45]) + 1e-4)
+    expect(afterFast[0]).toEqual(beforeClose[0])
+    expect(afterFast.at(-1)).toEqual(beforeClose.at(-1))
+
+    applyCompensationOps(followUp.compensation)
+    applyCompensationOps(compensation)
+    expect(JSON.stringify(nodeById(id)?.meta)).toBe(beforeMeta)
+  })
+
+  it('cross-version Case 1: explicit speed edits on legacy-compiled slow shot reconcile medium, move on non-colliding speed, and guard/supersede hand edits', async () => {
+    const legacy = await createdLegacyLinear()
+    const id = legacy.directorNodeId
+    const beforeMeta = JSON.stringify(nodeById(id)?.meta)
+    const beforeClose = cameraOf(projectOf(id), 'shot:close/camera').motionTrajectory!
+    const toMedium = await run({
+      operation: 'upsert_director_camera',
+      directorNodeId: id,
+      baseRevision: legacy.revision,
+      shots: [{ id: 'close', move: { speed: 'medium' } }],
+    })
+    if (!toMedium.result.applied) throw new Error(JSON.stringify(toMedium.result))
+    expect(toMedium.result.unchanged).toBe(false)
+    expect(toMedium.result.plan.shots[1].move).toMatchObject({ kind: 'push_in', speed: 'medium', easing: 'linear' })
+    expect(toMedium.result.changedEntities).toEqual([])
+    expect(toMedium.result.reorderedOverrides).toEqual([])
+    expect(readCanvasReadSource().directorHandAdjustedIds).not.toContain(id)
+    expect(cameraOf(projectOf(id), 'shot:close/camera').motionTrajectory).toEqual(beforeClose)
+
+    const backToSlow = await run({
+      operation: 'upsert_director_camera',
+      directorNodeId: id,
+      baseRevision: toMedium.result.revision,
+      shots: [{ id: 'close', move: { speed: 'slow' } }],
+    })
+    if (!backToSlow.result.applied) throw new Error(JSON.stringify(backToSlow.result))
+    const afterSlow = cameraOf(projectOf(id), 'shot:close/camera').motionTrajectory!
+    const travel = (p: (typeof beforeClose)[number]) => Math.hypot(p.x - beforeClose[0].x, p.y - beforeClose[0].y, p.z - beforeClose[0].z)
+    expect(travel(afterSlow[45])).toBeLessThan(travel(beforeClose[45]) - 1e-4)
+    expect(afterSlow[0]).toEqual(beforeClose[0])
+    expect(afterSlow.at(-1)).toEqual(beforeClose.at(-1))
+    applyCompensationOps(backToSlow.compensation)
+    applyCompensationOps(toMedium.compensation)
+    expect(JSON.stringify(nodeById(id)?.meta)).toBe(beforeMeta)
+
+    // Hand-edited legacy slow shot -> medium: 3-way deltaBase detects real change, guards unselected, supersedes when selected.
+    const tuned = await createdLegacyLinear()
+    const tunedId = tuned.directorNodeId
+    handEditClosed(tunedId, (project) => Object.assign(cameraOf(project, 'shot:close/camera'), narrowed(cameraOf(project, 'shot:close/camera'))))
+    const handMeta = JSON.stringify(nodeById(tunedId)?.meta)
+    useGenerationCanvasStore.setState({ selectedNodeIds: [] })
+    const blocked = await run({
+      operation: 'upsert_director_camera',
+      directorNodeId: tunedId,
+      baseRevision: tuned.revision,
+      shots: [{ id: 'close', move: { speed: 'medium' } }],
+    })
+    expect(blocked.result).toMatchObject({ applied: false, rejected: 'invalid_patch' })
+    expect(JSON.stringify(nodeById(tunedId)?.meta)).toBe(handMeta)
+
+    useGenerationCanvasStore.setState({ selectedNodeIds: [tunedId] })
+    const superseded = await run({
+      operation: 'upsert_director_camera',
+      directorNodeId: tunedId,
+      baseRevision: tuned.revision,
+      shots: [{ id: 'close', move: { speed: 'medium' } }],
+    })
+    if (!superseded.result.applied) throw new Error(JSON.stringify(superseded.result))
+    expect(superseded.result.reorderedOverrides).toContain('shot:close/camera.motionTrajectory')
+    expect(cameraOf(projectOf(tunedId), 'shot:close/camera').motionTrajectory?.every((point) => point.fov === 45)).toBe(true)
+    applyCompensationOps(superseded.compensation)
+    expect(JSON.stringify(nodeById(tunedId)?.meta)).toBe(handMeta)
   })
 
   it('补丁后规范化计划不变 → unchanged，不重编译、不写画布', async () => {

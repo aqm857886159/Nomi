@@ -16,7 +16,7 @@
 import i18n from '../../../../../i18n'
 import type { DirectorPreviewStatus } from '../../../../../../electron/shared/director/directorPreviewStatus'
 import { parseDirectorPlan, type DirectorPlan } from '../../../../../../electron/shared/director/directorPlanSchema'
-import { compiledBaseOf } from './directorCompiledBase'
+import { compiledBasesForUpdate } from './directorCompiledBase'
 import {
   applyDirectorCameraUpsert,
   applyDirectorCastUpsert,
@@ -168,8 +168,13 @@ type PlanMetaValue = { plan: DirectorPlan; revision: string; issueCount: number;
  * 测量对「编译 + 覆盖」后的工程测（方案 §6.5）：连续性问题在最终工程上重量；编译期的几何判断（挤出实心、视线被挡）
  * 说的是编译出来的摆位，对重放了手改的实体已不成立，去掉——否则 Agent 会为了「修」它去改那一镜，反把手改丢掉。
  */
-function measuredIssues(compiled: Extract<ReturnType<typeof compileDirectorPlan>, { ok: true }>, project: DirectorProject, replayed: readonly string[]): DirectorCompileIssue[] {
-  if (!replayed.length) return compiled.issues
+function measuredIssues(
+  compiled: Extract<ReturnType<typeof compileDirectorPlan>, { ok: true }>,
+  project: DirectorProject,
+  replayed: readonly string[],
+  remeasure = false,
+): DirectorCompileIssue[] {
+  if (!replayed.length && !remeasure) return compiled.issues
   const handled = new Set(replayed)
   const kept = compiled.issues.filter((issue) => issue.kind !== 'measurement' && !((issue.kind === 'overlap' || issue.kind === 'occluded') && issue.objectId && (handled.has(issue.objectId) || handled.has(`actor:${issue.objectId}`))))
   const measured = { ...project, activeSceneId: DIRECTOR_COMPILED_SCENE_ID }
@@ -258,7 +263,8 @@ function updatePlan(
   }
   const currentPreview = readDirectorPreview(node)
   const targetShotTitle = shotTitleOf(currentPreview?.targetNodeId, nodes)
-  const patched = apply(canonicalDirectorPlan(base.data))
+  const basePlan = canonicalDirectorPlan(base.data)
+  const patched = apply(basePlan)
   if (!patched.ok) return { applied: false, rejected: 'invalid_patch', messages: [...patched.errors] }
   const current = currentDirectorProject(directorNodeId, node.meta)
   const conflict = directorIdentityConflict(current)
@@ -284,8 +290,8 @@ function updatePlan(
   const tooShortOrLong = durationRejection(currentPreview?.targetNodeId, compiled.duration)
   if (tooShortOrLong) return tooShortOrLong
   // 方案 §6.2–6.4：整份重编译后按稳定 id 叠回手改；编译器不知道覆盖层（结构守卫 planOverrides.guard.test.ts）
-  const baseFingerprint = compiledBaseOf(node.meta?.[DIRECTOR_PLAN_META_KEY], base.data)
-  const overlay = overlayDirectorProject({ compiled: compiled.project, current, base: baseFingerprint, touched: patched.touched })
+  const { base: baseFingerprint, compiledBefore } = compiledBasesForUpdate(node.meta?.[DIRECTOR_PLAN_META_KEY], basePlan)
+  const overlay = overlayDirectorProject({ compiled: compiled.project, current, base: baseFingerprint, compiledBefore, touched: patched.touched })
   const overlayConflict = directorIdentityConflict(overlay.project)
   if (overlayConflict !== undefined) {
     return {
@@ -307,12 +313,12 @@ function updatePlan(
       ],
     }
   }
-  const issues = measuredIssues(compiled, overlay.project, overlay.replayedEntities)
+  const issues = measuredIssues(compiled, overlay.project, overlay.replayedEntities, overlay.preservedLegacy)
   const revision = directorPlanRevision(patched.plan)
   const preview = previewMetaFor(currentPreview?.targetNodeId, revision, compiled.duration, context.proposalId, missingActionNotes(patched.plan, compiled.issues))
   // 这一笔覆盖了哪些手调（按提议 id 记）：Agent 面板在那一笔工具行下面确定性地说出来，不靠模型复述
   const patchNotes = recordDirectorPatchNote(readDirectorPatchNotes(node.meta?.[DIRECTOR_PLAN_META_KEY]), context.proposalId, overlay.reorderedOverrides)
-  const planMetaValue: PlanMetaValue = { plan: patched.plan, revision, issueCount: issues.length, compiledBase: fingerprintDirectorProject(compiled.project), ...(Object.keys(patchNotes).length ? { patchNotes } : {}) }
+  const planMetaValue: PlanMetaValue = { plan: patched.plan, revision, issueCount: issues.length, compiledBase: overlay.compiledBase, ...(Object.keys(patchNotes).length ? { patchNotes } : {}) }
   context.inCtx(() => {
     // 一个写者（方案 §3）：编辑器开着 → 进编辑器 store（3a 的唯一外部写口会立刻落到节点 meta）；关着 → 直接写节点 meta。
     const mounted = hasDirectorSession(directorNodeId) && writeExternalDirectorProject(directorNodeId, overlay.project)
