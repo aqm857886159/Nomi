@@ -290,7 +290,7 @@ export default function WorkbenchEditor(): JSX.Element {
     if (kind === 'edit') rewrite.controller?.open()
     if (kind === 'split' && !readBrowserMotion('media-query')?.matches) {
       storyboardButton.current?.animate?.(
-        [{ boxShadow: '0 0 0 3px var(--nomi-accent)' }, { boxShadow: 'none' }],
+        [{ boxShadow: '0 0 0 3px var(--nomi-ink-30)' }, { boxShadow: 'none' }],
         NOMI_DURATION_MS.morph,
       )
     }
