@@ -193,6 +193,23 @@ export const zhGenerationCommon = {
         composition_ref: '构图',
       },
     },
+    examples: {
+      title: '从一张图，做到一条片',
+      move: { title: '让图动起来', detail: '选一张图，接着出视频', prompt: '镜头慢慢推近，牙刷上的白色泡沫轻轻膨起，保持刷头和背景不变。' },
+      same: {
+        title: '每一镜都是同一个人', detail: '把他的照片连到每一镜',
+        first: '沿用参考图中的人物和衣着，近景拍他抬头看着头顶碎掉的鸡蛋。',
+        second: '沿用参考图中的人物和衣着，广角拍他从卧室门口飞扑向床铺。',
+        third: '沿用参考图中的人物和衣着，让他趴在巨大齿轮钟的红色指针上。',
+      },
+      fix: { title: '改一张图', detail: '抠图、扩图、变清楚、换机位' },
+      stage3d: { title: '先摆好，再拍', detail: '摆人、摆机位，照着出画面' },
+      cuts: { title: '拆一条片子', detail: '按镜头切开，一镜一张图' },
+      join: { title: '接成一条片', detail: '把做好的镜头排好，直接播' },
+      sample: '插入样片', import: '导入文件',
+      media: { timer: '计时器', egg: '碎鸡蛋', foam: '牙刷上的泡沫', person: '男孩参考照', film: '刷了几秒' },
+      unavailable: '没能放入样片。请确认项目可写后再试。',
+    },
     empty: {
       categories: {
         shots: '画面',
@@ -2388,6 +2405,23 @@ export const enGenerationCommon = {
         character_ref: 'Character',
         composition_ref: 'Composition',
       },
+    },
+    examples: {
+      title: 'From one picture to a finished film',
+      move: { title: 'Make a picture move', detail: 'Pick a picture, turn it into video', prompt: 'Push in slowly as the white foam on the toothbrush gently rises. Keep the brush head and background still.' },
+      same: {
+        title: 'Same person, every shot', detail: 'Connect their photo to each shot',
+        first: 'Keep the person and outfit from the reference. Show him looking up at a cracked egg on his head.',
+        second: 'Keep the person and outfit from the reference. In a wide shot, show him diving onto his bed.',
+        third: 'Keep the person and outfit from the reference. Show him clinging to the red hand of a giant clock.',
+      },
+      fix: { title: 'Fix a picture', detail: 'Cut out, extend, sharpen, new angles' },
+      stage3d: { title: 'Stage it in 3D', detail: 'Place people and camera, then shoot' },
+      cuts: { title: 'Break down a video', detail: 'One picture for every cut' },
+      join: { title: 'Join the shots', detail: 'Line them up and play' },
+      sample: 'Try samples', import: 'Import files',
+      media: { timer: 'Timer', egg: 'Cracked egg', foam: 'Toothbrush foam', person: 'Boy portrait', film: 'How long did you brush' },
+      unavailable: 'Could not add the sample. Check that the project is writable and try again.',
     },
     empty: {
       categories: {

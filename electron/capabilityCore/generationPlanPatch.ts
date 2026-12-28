@@ -281,7 +281,7 @@ export function resolvePlanPatch(input: {
   if (derivedKey && reseed) delete retained[derivedKey];
   let derivedVideoAspectKey = derivedKey && reseed ? null : derivedKey;
   const written = mergeNamedParameters({}, userPatch.parameters);
-  const { candidate, storyboard, adjustments, clearedParameters: unused } = normalizeAuthoredCandidate(
+  const { candidate, storyboard, adjustments, clearedParameters: unused, availableOptions } = normalizeAuthoredCandidate(
     { ...stripped.candidate, parameters: written }, registry, videoModelCandidates, kept,
     { partial: true, enforceExplicitModeInputs: false, role: input.role, storyboard: input.storyboard },
   );
@@ -333,6 +333,7 @@ export function resolvePlanPatch(input: {
     ...(renamed?.resolved ? { modelNameResolved: renamed.resolved } : {}),
     ...(adjustments.length ? { adjustments } : {}),
     ...(clearedParameters.length ? { clearedParameters } : {}),
+    ...(availableOptions ? { availableOptions } : {}),
   };
 }
 

@@ -26,7 +26,7 @@
     "additionalProperties": false,
     "properties": {
       "clipId": {
-        "description": "Target",
+        "description": "Clip id (read_timeline)",
         "pattern": "\\S",
         "type": "string"
       },

@@ -4,7 +4,8 @@ import crypto from "node:crypto";
 import type { ResolvedModule } from "./moduleRegistry";
 import type { ParameterField } from "./moduleManifest";
 import { generationPlanningHintType } from "./generationPlanningParameters";
-import { admitParamValue, isFiniteNumber } from "../shared/videoCapabilities/paramValue";
+import { admitParamValue, isFiniteNumber, SECONDS_KEYS } from "../shared/videoCapabilities/paramValue";
+import { ASPECT_RATIO_SEMANTIC_KEY, shapeControlKey } from "../shared/aspectRatioValue";
 import { draftFieldForMisplacedParameter } from "../shared/agentCapabilities/draftFieldAliases";
 import { hasMentions, numberPromptReferences, projectPromptForSend } from "../shared/storyboard/promptMentions";
 import { closestKey as nearestKeyOf } from "../shared/agentLane/toolInputIssues";
@@ -188,6 +189,41 @@ function parameterMatches(type: string, value: unknown): boolean {
 
 const displayValue = (value: unknown): string => (typeof value === "string" ? value : JSON.stringify(value));
 
+const NO_EXTRA_OPTIONS_LABEL = "(none — this model takes no extra options)";
+
+function formatParameterFieldSpec(field: ParameterField): string {
+  if (field.enum && field.enum.length > 0) {
+    return field.enum.map((value) => (typeof value === "string" ? JSON.stringify(value) : String(value))).join("|");
+  }
+  if (field.type === "integer" || field.type === "number") {
+    if (field.min !== undefined && field.max !== undefined) return `${field.type}(${field.min}..${field.max})`;
+    if (field.min !== undefined) return `${field.type}(>=${field.min})`;
+    if (field.max !== undefined) return `${field.type}(<=${field.max})`;
+  }
+  return field.type;
+}
+
+/** Deterministic single-source summary of extra `options` accepted by a resolved model+mode. */
+export function formatAllowedModelOptions(parameterSchema: Readonly<Record<string, ParameterField>>): string {
+  const entries = Object.entries(parameterSchema);
+  const ratioKey = shapeControlKey(entries.map(([key, field]) => ({
+    key,
+    options: (field.enum ?? []).map((value) => ({ value })),
+    defaultValue: field.default,
+  })));
+  const formatted = entries
+    .filter(([key, field]) => {
+      if (SECONDS_KEYS.some((name) => name === key) || key === "durationSec") return false;
+      if (generationPlanningHintType(key)) return false;
+      if (key === ratioKey) return false;
+      if (!field.enum?.length && (key === ASPECT_RATIO_SEMANTIC_KEY || key === "aspect_ratio")) return false;
+      return true;
+    })
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([key, field]) => `${key}: ${formatParameterFieldSpec(field)}`);
+  return formatted.length > 0 ? formatted.join(", ") : NO_EXTRA_OPTIONS_LABEL;
+}
+
 
 /**
  * 参数值层的**唯一**准入边界（两个模型面、三个调用点共用这一处）。
@@ -202,6 +238,7 @@ function compileParameters(candidate: PlanCandidate, module: ResolvedModule, all
   const warnings: string[] = [];
   const allowedKeys = Object.keys(module.parameterSchema).sort();
   const model = `${module.providerId}/${module.modelId}`;
+  const allowedOptionsSuffix = () => ` Allowed options: ${formatAllowedModelOptions(module.parameterSchema)}.`;
   // 写成 null / undefined 的键：大模型惯用 null 表示「不设」（2026-10-18 真走查：deepseek-v4-pro 写了 `seed: null`，
   // 起草放行、点「生成」才在这里被 `typeof null === "object"` 拒掉）。**只放宽空值这一件事**：
   // 空值 = 没填，不进合同、留一条 warning 供追查；必填参数写空 = 缺必填（下面那一趟点名）。
@@ -249,7 +286,8 @@ function compileParameters(candidate: PlanCandidate, module: ResolvedModule, all
             + (variants ? `该模型的变体：${variants.length ? variants.join("、") : "（这个模型没有变体，不用传 variantId）"}。` : "")
           : "")
         + (!useField && nearestKey ? `最接近的合法键是 ${nearestKey}。` : "")
-        + `该模型此刻接受的参数键：${allowedKeys.length ? allowedKeys.join("、") : "（无）"}。`,
+        + `该模型此刻接受的参数键：${allowedKeys.length ? allowedKeys.join("、") : "（无）"}。`
+        + allowedOptionsSuffix(),
         { code: "unknown_parameter", path: `parameters.${key}`, allowedKeys, ...(nearestKey && !useField ? { closestKey: nearestKey } : {}), ...(useField ? { useField } : {}), ...(variants ? { allowedVariantIds: variants } : {}) },
       );
     }
@@ -257,14 +295,14 @@ function compileParameters(candidate: PlanCandidate, module: ResolvedModule, all
     const admitted = admitParamValue({ type: field.type === "enum" ? "select" : field.type, options: field.enum?.map((option) => ({ value: option })) }, value);
     if (!parameterMatches(field.type, admitted)) {
       throw new ContractCompilationError(
-        `参数 parameters.${key} 的类型不对：${model} 要 ${field.type}，收到的是 ${typeof value}。`,
+        `参数 parameters.${key} 的类型不对：${model} 要 ${field.type}，收到的是 ${typeof value}。${allowedOptionsSuffix()}`,
         { code: "parameter_type_mismatch", path: `parameters.${key}`, expectedType: field.type, allowedKeys },
       );
     }
     if (field.enum && !field.enum.some((option) => Object.is(option, admitted))) {
       throw new ContractCompilationError(
         `参数 parameters.${key} 的取值 ${displayValue(value)} 不在 ${model} 的合法取值里。`
-        + `合法取值：${field.enum.map(displayValue).join("、")}。`,
+        + `合法取值：${field.enum.map(displayValue).join("、")}。${allowedOptionsSuffix()}`,
         { code: "parameter_not_in_enum", path: `parameters.${key}`, allowedValues: [...field.enum], allowedKeys },
       );
     }
@@ -272,7 +310,7 @@ function compileParameters(candidate: PlanCandidate, module: ResolvedModule, all
       && ((field.min !== undefined && admitted < field.min) || (field.max !== undefined && admitted > field.max))) {
       throw new ContractCompilationError(
         `参数 parameters.${key} 的取值 ${admitted} 超出 ${model} 声明的范围`
-        + `（${field.min ?? "不限"} ～ ${field.max ?? "不限"}）。`,
+        + `（${field.min ?? "不限"} ～ ${field.max ?? "不限"}）。${allowedOptionsSuffix()}`,
         {
           code: "parameter_out_of_range",
           path: `parameters.${key}`,

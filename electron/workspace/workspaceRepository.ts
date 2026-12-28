@@ -29,6 +29,7 @@ import {
   bindWorkspaceLocation,
   bindWorkspaceLocationAsync,
   findRecentWorkspace,
+  findWorkspaceForEdit,
   findRegisteredWorkspaceRootAsync,
   registeredProjectNames,
   listRecentWorkspacesAsync,
@@ -168,7 +169,7 @@ async function hasLegacyProjectFileAsync(rootPath: string): Promise<boolean> {
 
 function findRecentEntry(projectId: string, deps: WorkspaceRepositoryDeps) {
   // 先按 id 找，再只探测目标目录。单项目读写不应同步等待库里其他盘，仍要求原 id 严格相等。
-  const entry = findRecentWorkspace(deps.settingsRoot, projectId);
+  const entry = findWorkspaceForEdit(deps.settingsRoot, projectId)?.entry;
   return entry?.id === projectId ? entry : null;
 }
 
@@ -372,7 +373,7 @@ function trackWorkspaceWrite<T>(promise: Promise<T>): Promise<T> {
  * drainWorkspacePersistenceWrites 因此等得到每一笔已经排队的写（打开项目的读盘靠它）。
  */
 export function enqueueProjectWrite<T>(projectId: string, deps: WorkspaceRepositoryDeps, operation: () => Promise<T>): Promise<T> {
-  const key = `${path.resolve(deps.settingsRoot)}\0${projectId}`;
+  const key = resolvedProjectDirKey(projectId, deps);
   const limit = projectSaveLimits.get(key) ?? pLimit(1);
   projectSaveLimits.set(key, limit);
   return trackWorkspaceWrite(limit(operation).finally(() => {
@@ -423,12 +424,12 @@ export async function saveWorkspaceProject(
   projectId: string,
   record: unknown,
   deps: WorkspaceRepositoryDeps,
-  submittedRoot = findRecentEntry(projectId, deps)?.rootPath ?? null,
+  submitted = findWorkspaceForEdit(deps.settingsRoot, projectId),
 ): Promise<WorkspaceProjectRecordV2 & WorkspaceConflictNotice> {
   // 只比较打开时另传的预期路径，写入位置仍由主进程登记决定。
   // 老项目内容里的 lastKnownRootPath 可能是迁移前的地址，不能据此否决保存。
   if (record && typeof record === "object" && "expectedRootPath" in record
-    && record.expectedRootPath !== undefined && record.expectedRootPath !== submittedRoot) throw new Error("project_binding_stale");
+    && record.expectedRootPath !== undefined && record.expectedRootPath !== submitted?.entry.rootPath) throw new Error("project_binding_stale");
   const saved = await updateWorkspaceProject(projectId, (existing) => {
     const expectedBinding = record && typeof record === "object" ? (record as { expectedBinding?: ProjectBinding }).expectedBinding : undefined;
     if (expectedBinding !== undefined) {
@@ -437,7 +438,7 @@ export async function saveWorkspaceProject(
         immutableProjectUuid: existing.immutableProjectUuid ?? "", projectGeneration: existing.projectGeneration ?? 0 })) throw new Error("project_binding_stale");
     }
     return record;
-  }, deps, isViewportSave(record) ? "viewports" : "content", (rootPath) => keepOriginalProjectFile(rootPath, record), submittedRoot);
+  }, deps, isViewportSave(record) ? "viewports" : "content", (rootPath) => keepOriginalProjectFile(rootPath, record), submitted);
   if (!saved) throw new Error(`Workspace project not found: ${projectId}`);
   return saved;
 }
@@ -453,13 +454,20 @@ export async function updateWorkspaceProject(
   deps: WorkspaceRepositoryDeps,
   kind: "content" | "viewports" = "content",
   beforeWrite?: (rootPath: string) => Promise<void>,
-  submittedRoot = findRecentEntry(projectId, deps)?.rootPath ?? null,
+  submitted = findWorkspaceForEdit(deps.settingsRoot, projectId),
 ): Promise<(WorkspaceProjectRecordV2 & WorkspaceConflictNotice) | null> {
+  // 同项目已有写入时，旧库可能尚无持久化目录凭据。交给队列前锁定这一次看见的目录。
+  const submittedRoot = submitted?.entry.rootPath;
+  let instance = submitted?.instance;
+  if (submitted && !submitted.entry.missing && !instance && projectSaveLimits.has(resolvedProjectDirKey(projectId, deps))) {
+    instance = nativeDirectoryInstance(submitted.entry.rootPath);
+    if (!instance) throw new Error("project_binding_stale");
+  }
   return enqueueProjectWrite(projectId, deps, async () => {
     const copies = new Set<string>();
     const entry = findRecentEntry(projectId, deps);
     if (!entry || entry.missing) return null;
-    if (submittedRoot !== entry.rootPath) throw new Error("project_binding_stale");
+    if (submitted?.entry.missing || submittedRoot !== entry.rootPath) throw new Error("project_binding_stale");
     const noticeKey = (hash: string) => `${resolvedProjectDirKey(projectId, deps)}\u0000${entry.rootPath}\u0000${hash}`;
     const checkInstance = () => readWorkspaceSyncBaselineAsync(deps.settingsRoot, projectId, entry.rootPath);
     await checkInstance();
@@ -533,7 +541,7 @@ export async function updateWorkspaceProject(
         },
         // 等清单锁期间可能换了同名目录。锁内核对，先于保全副本、备份、内嵌素材及正本。
         beforeCommit: async () => {
-          const [root] = await Promise.all([findRegisteredWorkspaceRootAsync(deps.settingsRoot, projectId), checkInstance()]);
+          const [root] = await Promise.all([findRegisteredWorkspaceRootAsync(deps.settingsRoot, projectId, instance), checkInstance()]);
           if (root !== entry.rootPath) throw new Error("project_binding_stale");
           await beforeWrite?.(entry.rootPath);
         },

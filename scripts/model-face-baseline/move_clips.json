@@ -36,12 +36,12 @@
               "type": "string"
             },
             "clipId": {
-              "description": "Target",
+              "description": "Clip id (read_timeline)",
               "pattern": "\\S",
               "type": "string"
             },
             "startFrame": {
-              "description": "Start",
+              "description": "Start frame (>=0)",
               "minimum": 0,
               "type": "integer"
             }
