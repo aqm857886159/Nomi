@@ -21,7 +21,7 @@ describe('一条片子留着几种画幅：存、读、改', () => {
     const { timeline, unread } = loadTimeline(fullTimeline())
     expect(JSON.stringify(saveTimeline(timeline, unread))).toBe(JSON.stringify(fullTimeline()))
     expect([timeline.aspects, timeline.viewAspect]).toEqual([['9:16', '16:9', '1:1'], '16:9'])
-    const [still, shot1, shot2] = timeline.tracks.flatMap((track) => track.clips)
+    const [still, shot1, shot2] = ['still', 'shot-1', 'shot-2'].map((id) => timeline.tracks.flatMap((track) => track.clips).find((clip) => clip.id === id)!)
     expect(still.framings).toEqual({ every: { ...cover, scale: 1.2, offsetY: 0.1 } })
     expect(shot1.framings).toEqual({ '9:16': { fit: 'contain', scale: 1.5, offsetX: 0, offsetY: 0.1 }, '16:9': { ...cover, offsetY: 0.1 } })
     expect(shot2).not.toHaveProperty('framings')

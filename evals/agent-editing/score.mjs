@@ -84,7 +84,7 @@ function wholeShots(before, actual) {
     Math.abs(clip.endFrame - clip.startFrame - shots[i].result.durationSeconds * 30) <= 1)
 }
 
-// loadTimeline repairs what it reads: it spreads overlapping captions and renames duplicate ids. Unknown content it keeps
+// loadTimeline repairs what it reads: it sorts out-of-order clips and renames duplicate ids. Unknown content it keeps
 // as it was in the file and names in unread.unrecognized; unread alone only means the file is not byte for byte what we write.
 // A saved cut is sound only when there was nothing to repair.
 export function soundAsSaved(saved) {

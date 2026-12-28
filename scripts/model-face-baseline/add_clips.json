@@ -42,6 +42,10 @@
         "items": {
           "additionalProperties": false,
           "properties": {
+            "layer": {
+              "description": "Row: 0 = main, higher covers lower",
+              "type": "integer"
+            },
             "sourceEndFrame": {
               "description": "Exclusive end frame (default full)",
               "exclusiveMinimum": 0,

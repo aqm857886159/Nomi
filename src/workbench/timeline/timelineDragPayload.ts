@@ -31,18 +31,29 @@ export function readTimelineIncoming(types: readonly string[]): TimelineIncoming
   return null
 }
 
-/** 从素材库拖出去：图片铺多长是定好的；视频和配乐存着时长就用它，没存的要松手后读文件才知道。 */
-export function markTimelineIncomingAsset(data: DataTransfer, { kind, durationSeconds }: Pick<AssetRef, 'kind' | 'durationSeconds'>): void {
-  if (kind === 'model3d') return
-  markTimelineIncoming(data, { kind, seconds: kind === 'image' ? DEFAULT_DURATION_SECONDS.image : durationSeconds })
+/**
+ * 从素材库拖出去：图片铺多长是定好的；视频和配乐存着时长就用它，没存的要松手后读文件才知道。
+ * 拖好几份时画面接画面、声音接声音，说的是第一份那一类连起来多长。
+ */
+export function markTimelineIncomingAssets(data: DataTransfer, assets: readonly Pick<AssetRef, 'kind' | 'durationSeconds'>[]): void {
+  const kind = assets[0]?.kind
+  if (!kind || kind === 'model3d') return
+  const seconds = assets.filter((asset) => (asset.kind === 'audio') === (kind === 'audio')).map((asset) => asset.kind === 'image' ? DEFAULT_DURATION_SECONDS.image : asset.durationSeconds)
+  markTimelineIncoming(data, { kind, seconds: seconds.every((each) => each !== undefined) ? seconds.reduce((sum, each) => sum + each, 0) : undefined })
+}
+
+/** 这个镜头放到时间轴上是哪种素材、多长。还没出片就是 null。 */
+export function timelineIncomingOf(node: GenerationCanvasNode): TimelineIncoming | null {
+  const clip = buildClipFromGenerationNode(node, { fps: 100 })
+  return clip && { kind: clip.type, seconds: clip.frameCount / 100 }
 }
 
 /** 把一个生成好的镜头拖出去：发起这种拖拽都走这里。 */
 export function startGenerationNodeDrag(data: DataTransfer, node: GenerationCanvasNode): void {
   data.effectAllowed = 'copy'
   data.setData(TIMELINE_GENERATION_NODE_DRAG_MIME, encodeTimelineGenerationNodeDragPayload(node))
-  const clip = buildClipFromGenerationNode(node, { fps: 100 })
-  if (clip) markTimelineIncoming(data, { kind: clip.type, seconds: clip.frameCount / 100 })
+  const incoming = timelineIncomingOf(node)
+  if (incoming) markTimelineIncoming(data, incoming)
 }
 
 function parseJsonPayload(value: string): unknown {

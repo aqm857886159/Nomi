@@ -90,7 +90,7 @@ function buildTimeline(nodes) {
     fps: FPS,
     scale: 1,
     playheadFrame: 0,
-    // 三轨定义与 TIMELINE_TRACK_DEFINITIONS 对齐（imageTrack / videoTrack / audioTrack）。
+    // 0.25 及以前存下来的样子：图片单独一行、垫在视频下面。
     tracks: [
       { id: 'imageTrack', type: 'image', label: '图片轨', clips },
       { id: 'videoTrack', type: 'video', label: '视频轨', clips: [] },

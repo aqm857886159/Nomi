@@ -157,12 +157,12 @@ const EDITS: Record<OperationName, Case[]> = {
     { does: '同一条素材改从别处放起', edit: () => [{ kind: 'trim', clipId: 'e', edge: 'right', deltaFrame: -20 }, { kind: 'replace', clipId: 'e', sourceStartFrame: 10 }] },
     // 图片没有声音，调过的音量跟着去掉；换到另一条画面轨，接它的转场也去掉。背景图先拿走，给它腾位置。
     {
-      does: '视频换成图片', gone: ['pic', 'd>e', 'e.audio'],
+      does: '视频换成图片', gone: ['pic', 'e.audio'],
       edit: () => [{ kind: 'remove', clipId: 'pic' }, { kind: 'replace', clipId: 'e', clip: still }],
       agent: () => [{ kind: 'remove', clipId: 'pic' }, { kind: 'replace', clipId: 'e', sourceId: 'node-still' }],
     },
     {
-      does: '换成图片再换回视频', gone: ['pic', 'd>e', 'e.audio'],
+      does: '换成图片再换回视频', gone: ['pic', 'e.audio'],
       edit: () => [{ kind: 'remove', clipId: 'pic' }, { kind: 'replace', clipId: 'e', clip: still }, { kind: 'replace', clipId: 'e', clip: swapped }],
       agent: () => [{ kind: 'remove', clipId: 'pic' }, { kind: 'replace', clipId: 'e', sourceId: 'node-still' }, { kind: 'replace', clipId: 'e', sourceId: 'node-new' }],
     },

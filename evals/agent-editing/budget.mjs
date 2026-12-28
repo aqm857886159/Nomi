@@ -88,12 +88,18 @@ const isAllowedGeminiContent = content =>
     textOnlyToolResponse(part.functionResponse) &&
     (part.text === undefined || typeof part.text === 'string'))
 
+// One caller sends product photos and asks for a whole film in one reply. It opts in on `model`; everyone else keeps text only and 4096.
+// An inline image is reserved at its wire bytes plus this, far above what any listed model bills for one.
+const IMAGE_TOKENS = 4096
+const inlineImage = part => part.type === 'image_url' && typeof part.image_url?.url === 'string' && part.image_url.url.startsWith('data:image/')
+
 export function quote(rates, model, body, protocol = 'openai') {
   const price = rates[model.provider + '/' + model.modelKey]
   if (rates.date !== new Date().toISOString().slice(0, 10) ||
       ![price?.input, price?.output, price?.cacheRead ?? price?.input].every(n => Number.isFinite(n) && n > 0) || price.cacheRead > price.input) throw Error('Need current USD/MTok rates')
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw Error('Unquoted request')
-  let framingCount, max
+  const outputLimit = model.maxOutputTokens ?? 4096
+  let framingCount, max, images = 0
   if (protocol === 'gemini') {
     const gen = body.generationConfig ?? {}
     if ((body.model !== undefined && body.model !== model.modelKey) ||
@@ -105,7 +111,7 @@ export function quote(rates, model, body, protocol = 'openai') {
         (body.systemInstruction !== undefined && !isAllowedGeminiContent(body.systemInstruction))) {
       throw Error('Unquoted request')
     }
-    max = Math.min(gen.maxOutputTokens ?? 4096, 4096)
+    max = Math.min(gen.maxOutputTokens ?? outputLimit, outputLimit)
     if (!Number.isSafeInteger(max) || max <= 0) throw Error('Invalid output limit')
     const nextGen = { ...gen, maxOutputTokens: max }
     if (gen.thinkingConfig !== undefined) {
@@ -125,10 +131,12 @@ export function quote(rates, model, body, protocol = 'openai') {
     framingCount = body.contents.length + (body.systemInstruction ? 1 : 0)
   } else if (protocol === 'openai') {
     if (body.model !== model.modelKey || (body.stream !== undefined && typeof body.stream !== 'boolean') ||
-        (body.n ?? 1) !== 1 || !Array.isArray(body.messages) ||
-        body.messages.some(m => Array.isArray(m.content) && m.content.some(part => part.type !== 'text'))) throw Error('Unquoted request')
-    // Text only. Reserve one input token per UTF-8 wire byte plus chat framing.
-    max = Math.min(body.max_tokens ?? body.max_completion_tokens ?? 4096, 4096)
+        (body.n ?? 1) !== 1 || !Array.isArray(body.messages)) throw Error('Unquoted request')
+    const attached = body.messages.flatMap(m => Array.isArray(m.content) ? m.content : []).filter(part => part.type !== 'text')
+    if (attached.length && !(model.inlineImages === true && attached.every(inlineImage))) throw Error('Unquoted request')
+    images = attached.length
+    // Reserve one input token per UTF-8 wire byte plus chat framing.
+    max = Math.min(body.max_tokens ?? body.max_completion_tokens ?? outputLimit, outputLimit)
     if (!Number.isSafeInteger(max) || max <= 0) throw Error('Invalid output limit')
     delete body.max_completion_tokens
     body.max_tokens = max
@@ -146,7 +154,7 @@ export function quote(rates, model, body, protocol = 'openai') {
   return {
     protocol,
     // The reservation never assumes a cache hit: it is what stops an overspend before the request leaves.
-    upper: cost(Buffer.byteLength(JSON.stringify(body)) + 32 * framingCount, max),
+    upper: cost(Buffer.byteLength(JSON.stringify(body)) + 32 * framingCount + IMAGE_TOKENS * images, max),
     normalize,
     actual: usage => {
       const normalized = normalize(usage)

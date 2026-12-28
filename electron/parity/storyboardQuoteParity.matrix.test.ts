@@ -82,6 +82,7 @@ import { createStoryboardActionGuard } from "../../src/workbench/creation/storyb
 import { materializeShotRow, runStoryboardBatch, type RowActionContext } from "../../src/workbench/creation/storyboard/exec/storyboardRowActions";
 import { storyboardBatchDrafts, storyboardBatchPrice } from "../../src/workbench/creation/storyboard/exec/storyboardRowDrafts";
 import { cardPriceKey, shotPriceKey, storyboardRowRequests } from "../../src/workbench/creation/storyboard/exec/storyboardRowPrices";
+import { autoReferenceFromCanvas } from "../../src/workbench/creation/storyboard/exec/storyboardAutoReference";
 import { deriveStoryboardRowRuntimes } from "../../src/workbench/creation/storyboard/exec/storyboardRowStatus";
 import { useWorkbenchStore } from "../../src/workbench/workbenchStore";
 
@@ -428,7 +429,19 @@ describe("分镜表报价 = 真要发的那一份", () => {
   // 卡上点过头，参考卡先出图，这几十秒里别处改了东西：轮到镜头时，换了就照现在的价再问，没换就不问。
   const THREE = planOf([1, 2, 3].map((index) => seedanceShot({ index, shotId: `shot-${index}`, prompt: "阿泽走进街口", modeId: "omni" })), { anchors: [HERO] });
   const change = (shotId: string, patch: Partial<PlanShot>) => (plan: StoryboardPlan) => ({ ...plan, shots: plan.shots.map((shot) => shot.shotId === shotId ? { ...shot, ...patch } : shot) });
+  const bookstore = planOf([{
+    index: 1, shotId: "shot-1", shotKind: "image", prompt: "林薇走到旧书店窗边", durationSec: 0, anchorIds: ["hero", "store"],
+    modelKey: HERO.modelKey, modelVendor: VENDOR, modeId: "t2i", params: { resolution: "1K", aspect_ratio: "16:9" },
+  }], { anchors: [{ ...HERO, name: "林薇" }, { ...HERO, id: "store", kind: "scene", name: "旧书店" }] });
+  // 报价同时看到两张占位。编辑器先按第一张落图补引用，阶段边界再按真画布补齐。
+  const arrivedFirst = (id: string): Meanwhile => ({ edit: plan => {
+    const first = autoReferenceFromCanvas(plan, "design", [nodeWhere(meta => meta.anchorId === id)], []);
+    expect(first.shots[0].referenceBindings?.image_ref?.map(ref => ref.anchorId)).toEqual([id]);
+    return first;
+  } });
   const WHILE_DRAWING: Array<[string, boolean, StoryboardPlan, Meanwhile, (() => Promise<void>)?]> = [
+    ["短名参考先出图", false, bookstore, arrivedFirst("hero")],
+    ["长名参考先出图", false, bookstore, arrivedFirst("store")],
     ["什么都没改", false, THREE, { edit: (plan) => plan }],
     ["只改了提示词", false, THREE, { edit: change("shot-2", { prompt: "阿泽走出街口" }) }],
     ["没勾的那一镜换了清晰度", false, THREE, { uncheck: ["shot:shot-3"], edit: change("shot-3", { params: { resolution: "720p", aspect_ratio: "9:16" } }) }],

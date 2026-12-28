@@ -8,6 +8,7 @@ import { spawnSync } from "node:child_process";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resolveFfmpegPath } from "../export/ffmpegRunner";
 import { probeMediaMetadata } from "../export/mediaProbe";
+import type { AssetRequestProgress } from "../shared/assets/assetLocalizationEvent";
 import { attachStoredAssetPreview, createStoredAssetPreview, pixelFormatHasAlpha, PREVIEW_LONG_EDGE_PX } from "./assetPreview";
 import { readAssetSidecarMeta } from "./assetSidecar";
 
@@ -183,6 +184,108 @@ describe("attachStoredAssetPreview", () => {
 });
 
 describe("import boundaries derive the same preview", () => {
+  it("导入开始后替换同名原件，不拿旧图预览发布新文件", async () => {
+    const { createProject } = await import("../projects/repository");
+    const { importLocalFile } = await import("./localFileImport");
+    const { listProjectAssets } = await import("./projectAssetStore");
+    const projectRoot = makeTempDir();
+    const project = createProject({ rootPath: projectRoot, name: "Replaced source", payload: {} });
+    const source = path.join(makeTempDir(), "take.png");
+    const retained = source + ".old";
+    fs.writeFileSync(source, SMALL_PNG);
+    const send = vi.fn(() => {
+      if (fs.existsSync(retained)) return;
+      fs.renameSync(source, retained);
+      fs.writeFileSync(source, SMALL_PNG);
+    });
+    await expect(importLocalFile({
+      projectId: project.id, sourcePath: source, fileName: "take.png", contentType: "image/png",
+    }, { allowSourcePath: true, requestProgress: { requestId: "replaced", send } }))
+      .rejects.toThrow("source file is unavailable");
+    expect(send).toHaveBeenCalled();
+    expect(fs.readFileSync(retained)).toEqual(SMALL_PNG);
+    expect(fs.readFileSync(source)).toEqual(SMALL_PNG);
+    expect(listProjectAssets({ projectId: project.id }).items).toHaveLength(0);
+    expect(fs.readdirSync(projectRoot).some(file => file.startsWith(".nomi-upload-"))).toBe(false);
+  });
+
+  it("预览探测只打开项目快照，用户在探测前换件不会改变封面或入库原件", async () => {
+    const { createProject } = await import("../projects/repository");
+    const { importLocalFile } = await import("./localFileImport");
+    const media = await import("../export/mediaProbe");
+    const root = makeTempDir();
+    const project = createProject({ rootPath: root, name: "Snapshot preview", payload: {} });
+    const source = path.join(makeTempDir(), "take.jpg");
+    fs.writeFileSync(source, BIG_JPEG);
+    const send = vi.fn();
+    const read = media.probeMediaMetadata;
+    const probe = vi.spyOn(media, "probeMediaMetadata").mockImplementation(async (file, options) => {
+      if (!fs.existsSync(source + ".old")) {
+        fs.renameSync(source, source + ".old");
+        fs.writeFileSync(source, SMALL_PNG);
+      }
+      return read(file, options);
+    });
+    try {
+      const [result] = await Promise.allSettled([importLocalFile({
+        projectId: project.id, sourcePath: source, fileName: "take.jpg", contentType: "image/jpeg",
+      }, { allowSourcePath: true, requestProgress: { requestId: "pick-jpg", send } })]);
+      expect(probe).toHaveBeenCalledOnce();
+      expect(path.relative(root, probe.mock.calls[0]![0]).split(path.sep)[0]).toMatch(/^\.nomi-upload-/);
+      expect(result).toMatchObject({ status: "fulfilled", value: { data: { width: 1600, height: 900, previewState: "ready" } } });
+      const stored = (result as PromiseFulfilledResult<{ data: { absolutePath: string } }>).value.data;
+      expect(fs.readFileSync(stored.absolutePath).equals(BIG_JPEG)).toBe(true);
+      expect(fs.readFileSync(source + ".old").equals(BIG_JPEG)).toBe(true);
+      expect(fs.readFileSync(source).equals(SMALL_PNG)).toBe(true);
+      expect(send.mock.calls.filter(([event]) => event.previewUrl)).toHaveLength(1);
+      expect(fs.readdirSync(root).some(file => file.startsWith(".nomi-upload-"))).toBe(false);
+    } finally {
+      probe.mockRestore();
+    }
+  });
+
+  it("无节点的大视频在允许写入主资产前即可交出一张封面和时长，失败清空暂存", async () => {
+    const { createProject } = await import("../projects/repository");
+    const { importLocalFile } = await import("./localFileImport");
+    const { broadcastAssetImportProgress } = await import("./assetEvents");
+    const runtime = await import("../runtime");
+    const root = makeTempDir();
+    const project = createProject({ rootPath: root, name: "Import request", payload: {} });
+    const source = path.join(makeTempDir(), "private.mp4");
+    fs.writeFileSync(source, CLIP_MP4);
+    vi.mocked(broadcastAssetImportProgress).mockClear();
+    const stop = new AbortController();
+    const blocked = new Error("stop before publication");
+    let countAtPoster: number | undefined;
+    const send = vi.fn((event: AssetRequestProgress) => {
+      if (!event.previewUrl) return;
+      countAtPoster = runtime.listProjectAssets({ projectId: project.id }).items.length;
+      stop.abort(blocked);
+    });
+    await expect(importLocalFile({
+      projectId: project.id, sourcePath: source, fileName: "private.mp4", contentType: "application/octet-stream",
+    }, { allowSourcePath: true, signal: stop.signal, requestProgress: { requestId: "pick-A", send } })).rejects.toBe(blocked);
+    expect(countAtPoster).toBe(0);
+    const events = send.mock.calls.map(([event]) => event);
+    expect(events[0]).toEqual({
+      projectId: project.id, nodeId: "", requestId: "pick-A", phase: "preparing", totalBytes: CLIP_MP4.length,
+    });
+    const facts = events.findIndex(event => (event.durationSeconds ?? 0) > 0.5);
+    const copied = events.findIndex(event => event.phase === "copying" && event.ratio === 1);
+    expect(copied).toBeGreaterThan(0);
+    expect(facts).toBeGreaterThan(copied);
+    expect(events[facts]).toMatchObject({ width: 1280, height: 720 });
+    expect(events.findIndex(event => event.previewUrl)).toBeGreaterThan(facts);
+    expect(events.filter(event => event.previewUrl).map(event => event.previewUrl)).toEqual([
+      expect.stringMatching(/^data:image\/jpeg;base64,/),
+    ]);
+    expect(JSON.stringify(events)).not.toMatch(/private\.mp4|previewPath|absolutePath|sourcePath|\.nomi-upload-|copiedBytes/);
+    expect(broadcastAssetImportProgress).not.toHaveBeenCalled();
+    expect(fs.readdirSync(root, { recursive: true, encoding: "utf8" }).filter(file => file.includes(".nomi-upload-"))).toEqual([]);
+    expect(runtime.listProjectAssets({ projectId: project.id }).items).toHaveLength(0);
+    expect(fs.readFileSync(source)).toEqual(CLIP_MP4);
+  });
+
   it("keeps the announced frame readable after adoption and repeat imports; cleans every prepared file", async () => {
     const { createProject } = await import("../projects/repository");
     const { importLocalFile } = await import("./localFileImport");
@@ -213,6 +316,107 @@ describe("import boundaries derive the same preview", () => {
       expect(urls).toHaveLength(1);
       const files = fs.readdirSync(projectRoot, { recursive: true, encoding: "utf8" });
       expect(files.filter(file => file.split(path.sep).some(part => part.startsWith(".nomi-upload-") || part === ".import-previews"))).toEqual([]);
+    }
+  });
+
+  it("rejects header-only PNGs before publication in a mixed native batch and on paste, leaving all source files intact", async () => {
+    const { createProject } = await import("../projects/repository");
+    const { importLocalFile } = await import("./localFileImport");
+    const { importLocalFilePaths } = await import("./localFileCopy");
+    const { listProjectAssets } = await import("./projectAssetStore");
+    const decoder = await import("./generatedMediaDecode");
+    const project = createProject({ rootPath: makeTempDir(), name: "Import", payload: {} });
+    const incoming = makeTempDir();
+    const cut = SMALL_PNG.subarray(0, 24);
+    expect(cut.toString("hex")).toBe("89504e470d0a1a0a0000000d494844520000028000000168");
+    const originals = [SMALL_PNG, cut, BIG_RGBA_PNG];
+    const paths = originals.map((bytes, index) => {
+      const source = path.join(incoming, "shot-" + index + ".png");
+      fs.writeFileSync(source, bytes);
+      return source;
+    });
+    const inspect = vi.spyOn(decoder, "inspectMediaDecode");
+    try {
+      const batch = await importLocalFilePaths(project.id, paths);
+      expect(batch.rejected).toEqual([{ fileName: "shot-1.png", rejection: { reason: "decode-failed" } }]);
+      expect(batch.failedCount).toBe(0);
+      expect(batch.created).toHaveLength(2);
+      expect(inspect).toHaveBeenCalledOnce();
+      const checked = inspect.mock.calls[0]![0];
+      expect(checked).toMatchObject({ kind: "image", byteLength: cut.length });
+      expect(paths).not.toContain(checked.stagedPath);
+      expect(fs.existsSync(checked.stagedPath)).toBe(false);
+
+      await expect(importLocalFile({ projectId: project.id, bytes: cut, fileName: "paste.png", contentType: "image/png" }))
+        .rejects.toMatchObject({ name: "MediaImportRejectedError", rejection: { reason: "decode-failed" } });
+      expect(listProjectAssets({ projectId: project.id }).items.map((item) => item.name).sort()).toEqual(["shot-0.png", "shot-2.png"]);
+      paths.forEach((source, index) => expect(fs.readFileSync(source)).toEqual(originals[index]));
+      expect(fs.readdirSync(incoming).sort()).toEqual(["shot-0.png", "shot-1.png", "shot-2.png"]);
+    } finally {
+      inspect.mockRestore();
+    }
+  });
+
+  it("checks an empty native decode against the actual snapshot, even with intact IEND, without treating an unavailable decoder as a verdict", async () => {
+    const { createProject } = await import("../projects/repository");
+    const { importLocalFile } = await import("./localFileImport");
+    const { listProjectAssets } = await import("./projectAssetStore");
+    const project = createProject({ rootPath: makeTempDir(), name: "Confirm", payload: {} });
+    const decoder = await import("./generatedMediaDecode");
+    const inspect = vi.spyOn(decoder, "inspectMediaDecode");
+    const input = { projectId: project.id, fileName: "source.png", contentType: "image/png" };
+    // Real PNG chunks with a valid IHDR and IEND, but no image data.
+    const noPixels = Buffer.concat([SMALL_PNG.subarray(0, 33), SMALL_PNG.subarray(-12)]);
+    const sourcePath = path.join(makeTempDir(), input.fileName);
+    fs.writeFileSync(sourcePath, noPixels);
+    decodePng.mockReturnValue({ isEmpty: () => true, getSize: () => ({ width: 0, height: 0 }) });
+    const rejected = { rejection: { reason: "decode-failed" } };
+    try {
+      await expect(importLocalFile({ ...input, bytes: noPixels })).rejects.toMatchObject(rejected);
+      await expect(importLocalFile({ ...input, sourcePath, ownerNodeId: "card" }, { allowSourcePath: true })).rejects.toMatchObject(rejected);
+      await expect(importLocalFile({ ...input, sourcePath }, { allowSourcePath: true })).rejects.toMatchObject(rejected);
+      expect(inspect).toHaveBeenCalledTimes(3);
+      expect(inspect.mock.calls.every(([request]) => request.stagedPath !== sourcePath)).toBe(true);
+      expect(fs.readFileSync(sourcePath)).toEqual(noPixels);
+      expect(listProjectAssets({ projectId: project.id }).items).toHaveLength(0);
+
+      // The native decoder can itself be wrong. A real frame from FFmpeg wins.
+      await expect(importLocalFile({ ...input, bytes: SMALL_PNG })).resolves.toMatchObject({ data: { contentType: "image/png" } });
+      expect(inspect).toHaveBeenCalledTimes(4);
+      decodePng.mockImplementation(() => { throw new Error("native decoder offline"); });
+      await expect(importLocalFile({ ...input, bytes: SMALL_PNG })).resolves.toMatchObject({ data: { contentType: "image/png" } });
+      expect(inspect).toHaveBeenCalledTimes(4);
+    } finally {
+      inspect.mockRestore();
+      decodePng.mockReset();
+    }
+  });
+
+  it("requires a negative image verdict, even if a preview fails or there are extra bytes after IEND", async () => {
+    const { createProject } = await import("../projects/repository");
+    const { importLocalFile } = await import("./localFileImport");
+    const project = createProject({ rootPath: makeTempDir(), name: "Import", payload: {} });
+    const media = await import("../export/mediaProbe");
+    const decoder = await import("./generatedMediaDecode");
+    const probe = vi.spyOn(media, "probeMediaMetadata").mockRejectedValue(new Error("temporarily unavailable"));
+    const inspect = vi.spyOn(decoder, "inspectMediaDecode").mockResolvedValueOnce({ verdict: "unverified", reason: "timeout", message: "" });
+    try {
+      const upload = (fileName: string, contentType: string, bytes: Buffer) =>
+        importLocalFile({ projectId: project.id, fileName, contentType, bytes });
+      for (const suffix of ["A", "B"]) {
+        const bytes = Buffer.concat([SMALL_PNG, Buffer.from(suffix)]);
+        await expect(upload(suffix + ".png", "image/png", bytes)).resolves.toMatchObject({ data: { contentType: "image/png" } });
+      }
+      expect(inspect).toHaveBeenCalledTimes(2);
+      expect(probe).toHaveBeenCalled();
+      await expect(upload("drawing.svg", "image/svg+xml", Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"/>')))
+        .resolves.toMatchObject({ data: { contentType: "image/svg+xml" } });
+      const gif = synthesize("testsrc2=s=32x32:r=2", ["-frames:v", "2", "-f", "gif"]);
+      await expect(upload("motion.gif", "image/gif", gif)).resolves.toMatchObject({ data: { contentType: "image/gif" } });
+      expect(inspect).toHaveBeenCalledTimes(2);
+    } finally {
+      inspect.mockRestore();
+      probe.mockRestore();
     }
   });
 

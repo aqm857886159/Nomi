@@ -71,7 +71,7 @@ export const createTimelineClipWritesSlice: StateCreator<ClipWritesHostState, [[
     if (!base) return state // 这次拖动已经作废：打断它的那次改动自己记过了
     if (!sameTimelineContent(base, state.timeline)) return { ...timelineEditView(state, state.timeline), persistRevision: state.persistRevision + 1 }
     state.timelineHistory.cancelGesture(token)
-    return state
+    return { timelineCaptionRowsHeld: 0 }
   }),
   cancelTimelineGesture: (token) => set((state) => {
     const timeline = state.timelineHistory.cancelGesture(token)

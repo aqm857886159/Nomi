@@ -2544,7 +2544,7 @@
     },
     {
       "path": "src/workbench/ai/v4/AgentPanelV4ModelTrigger*",
-      "reason": "输入栏模型钮：按我们目录的模型名 + lane 投影的推理档位读作「模型 · 档」（D-1205-reasoning-in-model-button）；省略只用 CSS 现成的 text-overflow，不自写测量"
+      "reason": "输入栏模型钮：按我们目录的模型名 + lane 投影的推理档位读作「模型 · 档」（D-1205-reasoning-in-model-button）；省略用 CSS 现成的 text-overflow；只量一件事：全名放不放得下"
     },
     {
       "path": "src/workbench/ai/v4/AgentPanelV4ModelPopover*",
@@ -2552,7 +2552,7 @@
     },
     {
       "path": "src/workbench/ai/v4/agentPanelV4ModelLabel*",
-      "reason": "模型钮上那串字的领域规则：目录标签去供应商后缀、按家族名 / 版本型号拆（同一家族靠后半截分彼此）、档位可见判定与档名整键"
+      "reason": "模型钮上那串字的领域规则：目录标签去供应商后缀、放不下全名时去掉家族名、档位可见判定与档名整键"
     },
     {
       "path": "src/workbench/ai/v4/agentPanelV4ToolOutput*",
@@ -5174,6 +5174,26 @@
       "reason": "时间轴一段都没有时：数出已经出片的镜头，一颗按钮按分镜顺序排进来；一个都没有就带去生成。镜头与分镜顺序是 Nomi 独有，和 arrangeableShots 同一件事的界面"
     },
     {
+      "path": "src/workbench/timeline/timelineLanding.ts",
+      "reason": "手里这一段松手会落在第几行、第几秒、让开谁：直接拿内核那条规则先算一遍画出来，松手就是那个结果；行的先后（上面盖住下面）和落点规则是 Nomi 时间轴独有"
+    },
+    {
+      "path": "src/workbench/timeline/TimelineNewRow.tsx",
+      "reason": "松手会多一行时亮出的那一条，说清是盖在上面还是垫在下面；只画 timelineLanding 算出来的结果"
+    },
+    {
+      "path": "src/workbench/timeline/timelineDropIn.ts",
+      "reason": "素材格、镜头格、画布卡片和电脑里的文件拿到时间轴上会落在哪：把来源认成镜头或素材，再问同一份落点规则"
+    },
+    {
+      "path": "src/workbench/timeline/timelineEdgeScroll.ts",
+      "reason": "拿着片段靠近时间轴边上自动滚：滚的是按帧排的这一条，滚一下就得按新位置重算落在第几帧"
+    },
+    {
+      "path": "src/workbench/timeline/TimelineAddMenu.tsx",
+      "reason": "时间轴左上角「＋」：点画面或声音，左边素材库只列那一种；菜单本身是设计组件"
+    },
+    {
       "path": "src/workbench/timeline/TimelineShotGap.tsx",
       "reason": "时间轴上缺的那一镜：按分镜方案说清缺哪几镜，在原处就能去生成；分镜与镜头领域本身"
     },
@@ -5320,6 +5340,22 @@
     {
       "path": "src/workbench/assets/faceView.ts",
       "reason": "角色卡的小图只取脸，创作者靠脸认人。找脸用 Chromium 自带的 FaceDetector（Mac 走 Vision，Windows 走系统找脸），不自写识别；这里只写定妆图里几张脸取哪一张、四周留多少"
+    },
+    {
+      "path": "src/workbench/assets/EditingDropZone.tsx",
+      "reason": "剪辑镜头栏、素材抽屉和预览区共用当前项目的导入批次，排除片库与时间轴的内部拖动。"
+    },
+    {
+      "path": "src/workbench/assets/ImportBatchFeedback.tsx",
+      "reason": "同一剪辑项目的导入回执，呈现入库进度、取消和按原目录区分的未收项。"
+    },
+    {
+      "path": "src/workbench/assets/ImportFileLabel.tsx",
+      "reason": "剪辑素材格与入库进度共用素材标题、镜头版本及实测时长。"
+    },
+    {
+      "path": "src/workbench/assets/confirmEditingCopy.ts",
+      "reason": "按项目容量预检后的原件总量确认剪辑素材拷贝。"
     },
     {
       "path": "src/workbench/assets/importAudioToLibrary.ts",
@@ -9680,6 +9716,7 @@
         "electron/shared/timeline/timelineTools.ts",
         "electron/shared/timeline/transitionTypes.ts",
         "src/workbench/timeline/composition.ts",
+        "src/workbench/timeline/kernel/timelineCaptions.ts",
         "src/workbench/timeline/kernel/timelineClips.ts",
         "src/workbench/timeline/kernel/timelineFollow.ts",
         "src/workbench/timeline/kernel/timelineGeometry.ts",
@@ -9731,13 +9768,15 @@
         "src/workbench/timeline/TimelineTrack.tsx",
         "src/workbench/timeline/TimelineTrackHead.tsx",
         "src/workbench/timeline/timelineClipFace.ts",
+        "src/workbench/timeline/timelineDragSlice.ts",
         "src/workbench/timeline/timelineFiles.ts",
         "src/workbench/timeline/timelinePanelBounds.ts",
         "src/workbench/timeline/timelineShortcuts.ts",
         "src/workbench/timeline/timelineViewport.ts",
         "src/workbench/timeline/useClipSound.ts",
         "src/workbench/timeline/useClipState.ts",
-        "src/workbench/timeline/useTimelineClipName.ts"
+        "src/workbench/timeline/useTimelineClipName.ts",
+        "src/workbench/timeline/useTimelineMarquee.ts"
       ],
       "alternativesChecked": [
         {
@@ -10277,6 +10316,34 @@
       ],
       "whyNotIntegrated": "领域约束：权限回调和调试开关均使用 Electron 原生接口。Nomi 决定哪些会话仅记录权限请求、哪些浏览器配置拒绝请求，以及哪些未打包的开发或端到端测试进程可启用调试端口。",
       "revisitWhen": "当 Nomi 结束会话权限观察期或取消开发及端到端测试的远程调试入口时，复核并删除不再需要的策略分支。"
+    },
+    {
+      "id": "editing-project-media-batch",
+      "capability": "把剪辑表面的文件选择与目录拖放绑定到一次项目会话，按原输入顺序展示已入库素材，保留逐项失败名称和停止后的成功回执",
+      "status": "justified",
+      "paths": [
+        "src/workbench/assets/useEditingBatch.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "目录读取复用 FileSystemDirectoryReader.readEntries，分批读到空，文件与目录在松手时取得",
+          "source": "https://developer.mozilla.org/en-US/docs/Web/API/FileSystemDirectoryReader/readEntries"
+        },
+        {
+          "name": "用 withProjectAction 及其项目会话信号识别发起方，包含关掉后再打开同一个项目的情形",
+          "source": "src/workbench/project/projectCanvasReadSurface.ts:277"
+        },
+        {
+          "name": "撤回交给已有的 IPC 请求登记和 AbortSignal，按发起窗口与单次请求区分",
+          "source": "electron/ipcRequestRegistry.ts:30"
+        },
+        {
+          "name": "沿用 Electron webUtils 和原生文件导入，跳过渲染层整件读入",
+          "source": "https://www.electronjs.org/docs/latest/api/web-utils"
+        }
+      ],
+      "whyNotIntegrated": "目录枚举、项目授权、取消和复制都由现有入口负责。剪辑页的镜头、预览和侧栏抽屉要认领同一批回执。第一份成功才打开项目素材，后续结果沿用用户后来选择的页面。位置取入库时的项目内路径和原输入次序，不能拿复制完成时间或文件名决定。",
+      "revisitWhen": "项目素材服务若能同时返回按会话隔离的批次进度、原输入顺序、停止后已入库项目及逐项拒绝原因，改为订阅这些回执并删除本地批次维护。"
     },
     {
       "id": "shot-media-display",

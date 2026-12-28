@@ -130,6 +130,38 @@ describe('importLocalMediaFilesToGenerationCanvas', () => {
     expect(useGenerationCanvasStore.getState().nodes[0].result).toBeUndefined()
   })
 
+  it('never treats a rejected PNG as a stored data URL, even for a tiny file', async () => {
+    const recoverFile = vi.fn(async () => null)
+    const result = await importLocalMediaFilesToGenerationCanvas([makeImageFile('incomplete.png', 24)], {
+      projectContext: currentProject(), basePosition: { x: 0, y: 0 }, capacity: null,
+      createObjectUrl: () => 'blob:test', revokeObjectUrl: vi.fn(), readImageDimensions: async () => null,
+      uploadFile: async () => { throw new AssetImportError({ code: 'capability_execution_failed', reason: 'decode-failed' }) },
+      recoverFile,
+    })
+    expect(result).toMatchObject({
+      created: [], succeededNodeIds: [], failedCount: 0,
+      rejected: [{ fileName: 'incomplete.png', rejection: { reason: 'decode-failed' } }],
+    })
+    expect(recoverFile).not.toHaveBeenCalled()
+    expect(useGenerationCanvasStore.getState().nodes).toEqual([])
+  })
+
+  it('ends a retried copy when the decoder can finally report a damaged PNG', async () => {
+    await importLocalMediaFilesToGenerationCanvas([makeImageFile('broken.png', 600 * 1024)], {
+      projectContext: currentProject(), basePosition: { x: 0, y: 0 }, capacity: null,
+      createObjectUrl: () => 'blob:test', revokeObjectUrl: vi.fn(), readImageDimensions: async () => null,
+      uploadFile: async () => { throw new Error('copy failed') }, recoverFile: async () => null,
+    })
+    const [node] = useGenerationCanvasStore.getState().nodes
+    expect(node.meta?.retryableImport).toBe(true)
+    const importNativeFile = async () => ({ ok: false, failure: { code: 'capability_execution_failed', reason: 'decode-failed' } })
+    vi.stubGlobal('window', { nomiDesktop: { assets: { importNativeFile } } })
+    await expect(retryLocalAssetImport(node.id)).resolves.toBe(false)
+    const [settled] = useGenerationCanvasStore.getState().nodes
+    expect(settled).toMatchObject({ id: node.id, status: 'error', meta: { uploadStatus: 'local-only', retryableImport: true } })
+    expect(settled.error).toContain('broken.png')
+  })
+
   it('打不开的手机照片点名、不留空卡，好的照样进来，也不叠在一起', async () => {
     const photo = (name: string) => new File([new Uint8Array(8)], name, { type: 'image/heic', lastModified: 1 })
     const stored = { ...asset, data: { ...asset.data, width: 3024, height: 4032 } }

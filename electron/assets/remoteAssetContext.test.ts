@@ -2,7 +2,7 @@ import { IMPORT_DISK_RESERVE_BYTES, MEDIA_IMPORT_SURFACES } from '../shared/cont
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import { localAssetUrl } from './assetPaths'
-import { readAssetHeader } from './assetBytes'
+import { readAssetHeader, readAssetSource } from './assetBytes'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -11,7 +11,7 @@ const mock = vi.hoisted(() => ({ root: '', fetch: vi.fn() }))
 vi.mock('electron', () => ({ app: { getPath: () => mock.root, getAppPath: () => process.cwd() } }))
 vi.mock('./assetBytes', async importOriginal => {
   const actual = await importOriginal<typeof import('./assetBytes')>()
-  return { ...actual, readAssetHeader: vi.fn(actual.readAssetHeader) }
+  return { ...actual, readAssetHeader: vi.fn(actual.readAssetHeader), readAssetSource: vi.fn(actual.readAssetSource) }
 })
 vi.mock('../hardenedFetch', async importOriginal => ({
   ...await importOriginal<typeof import('../hardenedFetch')>(),
@@ -133,6 +133,7 @@ it.each([
   { entry: 'mention', from: 29, to: 31, room: 64, reason: 'over-hard-cap' },
   { entry: 'native', from: 29, to: 31, room: 64, reason: 'over-hard-cap' },
   { entry: 'mention', from: 8, to: 16, room: 12, reason: 'no-disk-space' },
+  { entry: 'native', from: 8, to: 16, room: 12, reason: 'no-disk-space' },
 ])('$entry race: a recording growing from $from to $to MiB is rejected for $reason', async ({ entry, from, to, room, reason }) => {
   mock.root = temp()
   const { createProject, projectDirById } = await import('../projects/repository')
@@ -145,15 +146,25 @@ it.each([
   const mb = 1024 * 1024
   const wav = silentWav(to * mb)
   fs.writeFileSync(source, wav.subarray(0, from * mb), { flag: 'wx' })
-  const read = (await vi.importActual<typeof import('./assetBytes')>('./assetBytes')).readAssetHeader
-  // 原生文件先判手机照片，第二次读头才在取大小之后。
-  if (native) vi.mocked(readAssetHeader).mockImplementationOnce(read)
-  vi.mocked(readAssetHeader).mockImplementationOnce(async file => {
+  const actual = await vi.importActual<typeof import('./assetBytes')>('./assetBytes')
+  // 原生入口现在只读一次文件头，引用入口仍只读头。两者都在这次快照和开始复制之间增长。
+  const grow = (file: string) => {
     expect(file).toBe(source)
-    const head = await read(file)
     fs.appendFileSync(file, wav.subarray(from * mb))
-    return head
-  })
+  }
+  if (native) {
+    vi.mocked(readAssetSource).mockImplementationOnce(async (file, signal) => {
+      const snapshot = await actual.readAssetSource(file, signal)
+      grow(file)
+      return snapshot
+    })
+  } else {
+    vi.mocked(readAssetHeader).mockImplementationOnce(async (file, signal) => {
+      const header = await actual.readAssetHeader(file, signal)
+      grow(file)
+      return header
+    })
+  }
   const capacity = await import('./storageCapacity')
   const disk = vi.spyOn(capacity, 'readStorageCapacity').mockReturnValue({ freeBytes: IMPORT_DISK_RESERVE_BYTES + room * mb })
   try {
@@ -166,6 +177,8 @@ it.each([
     expect(listProjectAssets({ projectId: project.id }).items).toEqual([])
     expect(broadcastAssetsUpdated).not.toHaveBeenCalled()
   } finally {
+    vi.mocked(readAssetHeader).mockReset()
+    vi.mocked(readAssetSource).mockReset()
     disk.mockRestore()
   }
 })
