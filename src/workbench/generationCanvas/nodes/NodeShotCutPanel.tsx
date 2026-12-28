@@ -17,6 +17,8 @@ import { IconAlertTriangle, IconX } from '@tabler/icons-react'
 import { useModalInputLayer } from '../../../design/modalInputLayer'
 import { NOMI_OVERLAY_Z_INDEX } from '../../../design/overlayLayers'
 import { cn } from '../../../utils/cn'
+import { readImageAspectRatio } from '../../../media/videoDurationProbe'
+import { readNodeMediaAspectRatio } from './nodeSizing'
 import { getDesktopBridge } from '../../../desktop/bridge'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import type { ShotCutCoverage } from '../../../../electron/shared/canvas/shotTable'
@@ -110,6 +112,21 @@ export default function NodeShotCutPanel({ onFeedback, node, onClose }: Props): 
       })
     return () => { alive = false }
   }, [t, videoUrl])
+
+  // 跟原视频的画幅走；旧卡没有宽高时只量一次整张联系表，再分成单格。
+  const videoAspect = readNodeMediaAspectRatio(node)
+  const sheetUrl = state.phase === 'ready' ? state.sheetUrl : null
+  const [measured, setMeasured] = React.useState<{ url: string; aspect: number }>()
+  React.useEffect(() => {
+    if (videoAspect || !sheetUrl) return
+    let alive = true
+    void readImageAspectRatio(sheetUrl).then((aspect) => {
+      if (alive && aspect) setMeasured({ url: sheetUrl, aspect })
+    })
+    return () => { alive = false }
+  }, [sheetUrl, videoAspect])
+  const tileAspect = videoAspect ?? (state.phase === 'ready' && measured && measured.url === state.sheetUrl
+    ? measured.aspect * state.sheetRows / state.sheetColumns : null)
 
   const allCuts = React.useMemo(() => (state.phase === 'ready' ? state.cuts : []), [state])
   const visible = React.useMemo(() => filterShotCuts(allCuts, threshold), [allCuts, threshold])
@@ -287,15 +304,14 @@ export default function NodeShotCutPanel({ onFeedback, node, onClose }: Props): 
                     disabled={Boolean(committing)}
                     onClick={() => toggle(cut.index)}
                   >
-                    <span
-                      className="block h-[64px] w-full bg-nomi-ink-05 bg-no-repeat"
-                      style={
-                        state.sheetUrl
-                          ? { backgroundImage: `url("${state.sheetUrl}")`, ...tile }
-                          : undefined
-                      }
-                      aria-hidden
-                    />
+                    <span className="flex h-[64px] w-full items-center justify-center bg-nomi-ink-05 [container-type:size]" aria-hidden>
+                      {state.sheetUrl && tileAspect ? (
+                        <span
+                          className="max-h-full max-w-full flex-none bg-no-repeat"
+                          style={{ aspectRatio: tileAspect, width: `${100 * tileAspect}cqh`, backgroundImage: `url("${state.sheetUrl}")`, ...tile }}
+                        />
+                      ) : null}
+                    </span>
                     <span className="flex items-center justify-between gap-1 px-2 py-1 text-micro text-nomi-ink-60">
                       <span>{formatShotTimestamp(cut.seconds)}</span>
                       <span>{isOn ? '✓' : ''}</span>

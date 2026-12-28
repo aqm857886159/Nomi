@@ -4,6 +4,7 @@ import { isDeepStrictEqual } from "node:util";
 import { readWorkspaceManifestSnapshotAsync } from "./workspaceManifest";
 import { nativeDirectoryInstanceAsync, nativeOrigins, type WorkspaceRelocation } from "./workspaceSyncBaseline";
 import { verifiedWorkspaceSnapshot } from "./workspaceRegistryOrigins";
+import { registeredLocationPath } from "./workspaceRegistryFile";
 import { inspectRegistryForRecovery, type WorkspaceLocationBinding } from "./workspaceRegistry";
 
 export type RecoveryDeps = { settingsRoot: string; defaultProjectsRoot: string };
@@ -113,6 +114,12 @@ async function collect(snapshot: Snapshot, defaults: string, selected: readonly 
         return;
       }
       seen.push(rootPath);
+      const unnamed = snapshot.missingNames.find(row => samePath(row.rootPath, rootPath));
+      if (unnamed && (!requested || registeredLocationPath(unnamed.rootPath) !== rootPath || (unnamed.source === "native"
+        && (!unnamed.nativeRootPath || registeredLocationPath(unnamed.nativeRootPath) !== defaults || path.dirname(rootPath) !== defaults)))) {
+        block(rootPath);
+        return;
+      }
       const observed = previous ? await stat(rootPath) : undefined;
       if (previous && !observed) {
         items.push({ id: previous.id, name: previous.name, rootPath, state: "missing", source: previous.source ?? "unknown" });
@@ -131,10 +138,12 @@ async function collect(snapshot: Snapshot, defaults: string, selected: readonly 
         ? isDeepStrictEqual(move, await relocation(snapshot, settingsRoot, id, rootPath))
         : await origins.accepts(id, rootPath, !previous);
       const conflict = !accepted || ids.has(id) || realRoots.has(canonical) || identities.has(immutableProjectUuid)
-        || (previous && previous.id !== id)
+        || (previous && previous.id !== id) || (unnamed && unnamed.id !== id)
+        || snapshot.missingNames.some(row => row.id === id && row !== unnamed)
         || snapshot.rejected.some(row => row.id === id || (row.rootPath && path.isAbsolute(row.rootPath) && samePath(row.rootPath, rootPath)));
       // 重新指定的副本没有原目录的删除授权，即便用户把它放在默认目录下。
-      const source = previous ? previous.source ?? "unknown" : !reselect && samePath(path.dirname(rootPath), defaults) ? "native" : "folder";
+      const existing = previous ?? unnamed;
+      const source = existing ? existing.source ?? "unknown" : !reselect && samePath(path.dirname(rootPath), defaults) ? "native" : "folder";
       items.push({ id, name: candidate.name, rootPath, source, state: conflict ? "blocked" : previous ? "keep" : "add" });
       ids.add(id);
       identities.add(immutableProjectUuid);
@@ -159,6 +168,9 @@ async function collect(snapshot: Snapshot, defaults: string, selected: readonly 
   } else if (snapshot.damaged && !items.length) {
     // 默认根离线时不能当作已核实的空库。
     block(defaults);
+  }
+  for (const row of snapshot.missingNames) {
+    if (!seen.some(root => samePath(root, row.rootPath))) block(row.rootPath);
   }
   // 补选只可加入此次选定的一个，不能顺便接管启动发现尚未核准的同号项目。
   if (!snapshot.damaged && bindings.length !== 1) block(defaults);

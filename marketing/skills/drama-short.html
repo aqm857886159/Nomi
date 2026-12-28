@@ -673,11 +673,10 @@ body.mp-lock { overflow: hidden; }
 </tr>
 </tbody></table>
 <h2 id="写镜头提示词时">写镜头提示词时</h2>
-<p>镜头语言方法论查 <code>director.shot-translation</code>（运镜翻译表、污染词铁律）与 <code>director.consistency</code>（跨镜一致性六维）。
+<p>镜头语言方法论查 <code>director-shot-translation</code>（运镜翻译表、污染词铁律）与 <code>director-consistency</code>（跨镜一致性六维）。
 最容易翻车的两条，这里重复一次：</p>
 <ul>
-<li><strong>运动描述里不要写角色名</strong>——视频模型认不出专有名词。写「短发圆脸的女性抬头」，不要写「小周抬头」。
-身份靠参考图锚定，不靠名字。</li>
+<li><strong>角色指代对齐 <code>director-consistency</code>（连卡用卡名、不重描外貌）</strong>——该镜在 <code>anchorIds</code> 里连上了角色参考卡时，直接用卡名指代（如「小周抬头」），让系统把参考图绑定到对应主体，<strong>绝不整段重描脸和衣服</strong>；仅在纯文生或该镜未接上参考卡时，才用简短固定外观特征词兜底（如「短发圆脸的女性抬头」）。</li>
 <li><strong>不要写「望向 / 注视 / 凝视」</strong>——模型会强行出正脸，把你要的背影镜毁掉。拆成「身体朝向 + 视线所及物体的
 具体描述」，比如「背对镜头站立，画面右侧出现那扇亮着的窗」。</li>
 </ul>

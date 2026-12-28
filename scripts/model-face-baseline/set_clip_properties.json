@@ -48,7 +48,7 @@
           "additionalProperties": false,
           "properties": {
             "clipId": {
-              "description": "Target",
+              "description": "Clip id (read_timeline)",
               "pattern": "\\S",
               "type": "string"
             },
@@ -58,12 +58,12 @@
               "type": "integer"
             },
             "fadeInFrames": {
-              "description": "Fade in",
+              "description": "Fade-in frames",
               "minimum": 0,
               "type": "integer"
             },
             "fadeOutFrames": {
-              "description": "Fade out",
+              "description": "Fade-out frames",
               "minimum": 0,
               "type": "integer"
             },
@@ -80,7 +80,7 @@
               "type": "number"
             },
             "muted": {
-              "description": "Silence",
+              "description": "Mute audio",
               "type": "boolean"
             },
             "offsetX": {

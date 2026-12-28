@@ -246,8 +246,8 @@ const exportJobMcpInput = contractModelSchema("inspect_export_job", exportReadPi
 // Retain full paths on nested Zod issues at runtime. Flatten only for publication.
 const timelineEditMcpInput = timelineEditInput(timelineEditPlanSchema);
 // tools/list 字节有只减不增的上限：只把字段名再说一遍的说明不发给外部客户端。带单位、取值、先后关系的都留着。
-export const TIMELINE_EDIT_NAME_ONLY_NOTES: ReadonlySet<unknown> = new Set(["Target", "Start", "End", "Text", "Text zoom", "Typeface",
-  "Mix patch", "View patch", "Silence", "Caption preset ID", "Text color override (#RRGGBB)"]);
+export const TIMELINE_EDIT_NAME_ONLY_NOTES: ReadonlySet<unknown> = new Set(["Text zoom", "Typeface",
+  "Mix patch", "View patch", "Caption preset ID", "Text color override (#RRGGBB)"]);
 const timelineEditTransportSchema = transportSchemaFromZod(
   flattenDiscriminatedUnion(timelineEditInput(timelineEditPlanModelSchema), { name: "nomi_timeline_edit", discriminatorDescription: "Action" }),
   { label: "timelineEdit", modelVisible: false, omitNotes: TIMELINE_EDIT_NAME_ONLY_NOTES },
@@ -447,6 +447,7 @@ const CANVAS_MAINTENANCE_MCP_ADAPTER: McpCapabilityAdapter = Object.freeze({
   contract: CANVAS_DELETE_CAPABILITY,
   authority: Object.freeze({ kind: "project_session", requiredScope: CANVAS_DELETE_CAPABILITY.requiredScope }),
   port: Object.freeze({ kind: "canvas", access: "write" }),
+  description: "Delete specific canvas nodes (operation=delete_canvas_nodes with nodeIds and confirmation) or undo a prior delete (operation=undo_canvas_delete with changeId). Requires leaseHandle. Destructive on delete; for creating, linking, editing, or tidying nodes use nomi_canvas_edit.",
   transportInputSchema: canvasMaintenanceTransportSchema,
   outputSchema: canvasDeleteResultSchema,
   parseCall(args) {

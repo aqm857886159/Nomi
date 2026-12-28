@@ -109,6 +109,7 @@ export const SCAN_GUARD_CI_ONLY = Object.freeze([
       'electron/capabilityCore/projectAgentProposalReceiptStore.test.ts',
       'electron/skills/builtinSkills.test.ts',
       'electron/skills/skillFrontmatter.test.ts',
+      'electron/skills/skillRuleConsistency.test.ts',
       'electron/catalog/curatedVideoSharedContracts.test.ts',
       'src/ui/input/resizeSeparatorGesture.structure.test.ts',
       'src/bundleAssetUrlBoundary.test.ts',

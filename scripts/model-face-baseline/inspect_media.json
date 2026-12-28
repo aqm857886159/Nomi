@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "asset.read",
-  "description": "Inspect one media asset or frame range: metadata and which source frames have sound. Checking duration, resolution, fps or audible frame spans of one library asset. Never says what is shown or spoken. Not for searching (search_media), dialogue (read_transcript) or canvas (look_at_canvas). Give assetId alone, or with both startFrame and endFrame.",
+  "description": "Inspect one media asset or frame range (metadata + sound frames). Checking duration, resolution, fps or audible frame spans of one library asset. No visuals/speech. Not for searching (search_media), dialogue (read_transcript) or canvas (look_at_canvas). Give assetId alone, or with both startFrame and endFrame.",
   "effect": "read",
   "effectGroups": null,
   "examples": [
@@ -37,17 +37,17 @@
     "additionalProperties": false,
     "properties": {
       "assetId": {
-        "description": "ID from search_media, canvas or timeline. Never a path or filename.\nmaxLength=512.",
+        "description": "Asset id (never a path/filename).\nmaxLength=512.",
         "pattern": "\\S",
         "type": "string"
       },
       "endFrame": {
-        "description": "Exclusive end source frame.",
+        "description": "Exclusive end frame.",
         "minimum": 1,
         "type": "integer"
       },
       "startFrame": {
-        "description": "Start source frame.",
+        "description": "Start frame.",
         "minimum": 0,
         "type": "integer"
       }

@@ -5,7 +5,6 @@
     "read_timeline",
     "preview_timeline",
     "search_media",
-    "inspect_media",
     "list_models",
     "check_job",
     "search_library",
@@ -32,7 +31,6 @@
     "update_texts",
     "undo",
     "delete_from_canvas",
-    "tidy_canvas",
     "export_video",
     "cancel_job",
     "save_skill",
@@ -46,6 +44,8 @@
     "show_provider_models",
     "cancel_model_setup",
     "try_model",
-    "remove_model_provider"
+    "remove_model_provider",
+    "inspect_media",
+    "tidy_canvas"
   ]
 }

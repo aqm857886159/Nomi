@@ -32,6 +32,7 @@
     "additionalProperties": false,
     "properties": {
       "nodeIds": {
+        "description": "Canvas node ids to delete (from look_at_canvas).",
         "items": {
           "description": "maxLength=512.",
           "pattern": "\\S",
@@ -42,7 +43,7 @@
         "type": "array"
       },
       "reason": {
-        "description": "maxLength=300.",
+        "description": "Short reason for deleting these nodes.\nmaxLength=300.",
         "type": "string"
       }
     },

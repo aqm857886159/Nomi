@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "asset.read",
-  "description": "Search project library media by text or kind to get asset ids. Finding library footage or asset ids (canvas shots go straight into add_clips from look_at_canvas). Not for one asset's metadata/sound (inspect_media), canvas (look_at_canvas) or timeline (read_timeline).",
+  "description": "Search project library media by text or kind to get asset ids. Finding library assets (canvas shots go directly to add_clips via look_at_canvas). Not for one asset's metadata/sound (inspect_media), canvas (look_at_canvas) or timeline (read_timeline).",
   "effect": "read",
   "effectGroups": null,
   "examples": [

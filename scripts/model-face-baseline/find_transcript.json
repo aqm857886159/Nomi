@@ -4,7 +4,7 @@
   },
   "alsoCovers": null,
   "contractId": "transcript.read",
-  "description": "Search cached transcripts for spoken phrases and frame ranges. Finding when a phrase was spoken in project media. Not for paging dialogue (read_transcript) or media files (search_media).",
+  "description": "Search cached transcripts for spoken phrases and frame ranges. Locating when a phrase is spoken. Not for paging dialogue (read_transcript) or media files (search_media).",
   "effect": "read",
   "effectGroups": null,
   "examples": [
@@ -31,18 +31,18 @@
     "additionalProperties": false,
     "properties": {
       "maxMatches": {
-        "description": "Max matches to return (default 20, max 50).",
+        "description": "Max matches (default 20).",
         "maximum": 50,
         "minimum": 1,
         "type": "integer"
       },
       "query": {
-        "description": "Phrase or keyword to find in spoken dialogue.\nmaxLength=200.",
+        "description": "Spoken phrase/keyword.\nmaxLength=200.",
         "pattern": "\\S",
         "type": "string"
       },
       "sourceAssetId": {
-        "description": "Media asset ID from search_media; omit for primary media.\nmaxLength=160.",
+        "description": "Asset id (search_media; omit for primary).\nmaxLength=160.",
         "pattern": "\\S",
         "type": "string"
       }

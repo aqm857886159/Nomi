@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "skill.write",
-  "description": "Save a validated skill package to the user's library. Only when the user asks. Not for one-offs; find existing skills with search_library, read files with read. Cannot be undone in Nomi.",
+  "description": "Save a validated skill package to the user's library. Only when the user asks. Not for one-offs; search with search_library, read with read. Cannot be undone in Nomi.",
   "effect": "reversible_local",
   "effectGroups": null,
   "examples": [

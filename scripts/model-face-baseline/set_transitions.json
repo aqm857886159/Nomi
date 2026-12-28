@@ -36,17 +36,17 @@
               "type": "integer"
             },
             "fromClipId": {
-              "description": "Outgoing",
+              "description": "Outgoing clip id",
               "pattern": "\\S",
               "type": "string"
             },
             "toClipId": {
-              "description": "Incoming",
+              "description": "Incoming clip id",
               "pattern": "\\S",
               "type": "string"
             },
             "type": {
-              "description": "Effect",
+              "description": "Transition type",
               "enum": [
                 "cut",
                 "dissolve",

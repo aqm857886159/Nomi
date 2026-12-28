@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "canvas.write",
-  "description": "Link existing canvas nodes as references. Connecting existing canvas cards with reference edges. Not for layout (tidy_canvas), generating nodes (add_shots, add_anchors), artifacts (make_artifact) or 3D staging (stage_shot).",
+  "description": "Link existing canvas nodes as references. Connecting existing canvas cards with reference edges. Not for layout (tidy_canvas), add_shots, add_anchors, make_artifact or stage_shot.",
   "effect": "reversible_local",
   "effectGroups": [
     "canvas-node-creation"
