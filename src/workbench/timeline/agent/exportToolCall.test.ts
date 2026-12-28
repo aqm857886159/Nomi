@@ -77,6 +77,24 @@ describe('project-scoped export Agent tools', () => {
     expect(result).toMatchObject({ accepted: true, profile })
   })
 
+  it('exports the currently viewed aspect when multiple aspects are authored and reports it in the receipt', async () => {
+    const current = timeline()
+    current.aspects = ['16:9', '9:16']
+    current.viewAspect = '9:16'
+    current.aspectAuthority = 'explicit'
+    const deps = runtime({ readTimeline: () => current })
+    const result = await applyExportToolCall('export_timeline', {
+      projectId: 'project-1', expectedRevision: timelineRevision(current),
+    }, deps)
+    expect(deps.startExport).toHaveBeenCalledWith(expect.objectContaining({
+      profile: expect.objectContaining({ aspectRatio: '9:16' }),
+    }))
+    expect(result).toMatchObject({
+      accepted: true,
+      profile: expect.objectContaining({ aspectRatio: '9:16' }),
+    })
+  })
+
   // 2026-09-06 根因回归（docs/fixes/2026-09-06-mcp-lease-project-binding.root-cause.json）：
   // 导出作业按 projectId 在主进程登记表里寻址，跟「Nomi 里正开着哪个项目」无关。调用必须带
   // 显式 projectId（lease 或动作起点签发的项目）；没带就 project_scope_required，绝不回退读 GUI 当前项目。
