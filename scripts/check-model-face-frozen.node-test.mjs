@@ -55,7 +55,7 @@ const MUTATIONS = [
       'return [lookAtCanvas, readScript, readTimeline, previewTimeline, lookAtMedia, listModels, searchLibrary, checkJob, readTranscript, findTranscript];'],
   ], /目录\*\*顺序\*\*变了/],
   ['接模型那一族整族没接进装配', [
-    ['electron/shared/agentCapabilities/verbDeclarations.ts', ', ...onboardingVerbs()],', '],'],
+    ['electron/shared/agentCapabilities/verbDeclarations.ts', ', ...onboardingVerbs()', ''],
   ], /- connect_model_provider（.+onboardingVerbs\.ts 里声明了，没装配上）/],
 ]
 
