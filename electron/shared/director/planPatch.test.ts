@@ -109,7 +109,7 @@ describe('applyDirectorCastUpsert', () => {
     expect(result.ok).toBe(false)
     if (result.ok) return
     expect(result.errors.join(' ')).toContain('stage_camera')
-    expect(result.errors.join(' ')).toContain('b')
+    expect(result.errors.join(' ')).toContain('shot(s) b')
   })
 
   it('lists valid existing refs and template anchors when a new actor has an unknown placement.ref', () => {
