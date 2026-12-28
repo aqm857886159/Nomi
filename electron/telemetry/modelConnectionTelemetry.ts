@@ -13,7 +13,9 @@ export function modelConnectionAttempt(providerClass: ModelClass) {
     if (step === 'verify_succeeded') recordTaskSettlement('model.connect', Date.now() - start, { result: 'success' })
     void Promise.resolve().then(() => recordTelemetryEvent({
       eventName: 'onboarding.step', props: { step, providerClass, ...problem },
-    }, app.getVersion(), getDesktopLocale())).catch((error) => logWarn('telemetry', 'onboarding-telemetry-record-failed', { step }, error))
+    }, app.getVersion(), getDesktopLocale())).catch((error) => {
+      try { logWarn('telemetry', 'onboarding-telemetry-record-failed', { step }, error) } catch { /* 卸载/部分 mock 时不把遥测错误升级为未处理拒绝 */ }
+    })
   }
   step('key_submitted')
   return step

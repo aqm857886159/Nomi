@@ -8,6 +8,7 @@
 import { probeMediaMetadata } from "../export/mediaProbe";
 import { absolutePathFromLocalAssetUrl } from "../assets/localAssetFile";
 import { desktopT } from "../i18n";
+import { registerInflightProbe } from "../inflightProbe";
 import { isLocalSpeechModelCached, pendingLocalSpeechBytes } from "../localSpeech/localSpeechInstall";
 import { LOCAL_SPEECH_MODEL_KEY, LOCAL_SPEECH_VENDOR_KEY } from "../catalog/localSpeech";
 import { LOCAL_SPEECH_DEFAULT_TIER, localSpeechEngineForPlatform, localSpeechTier } from "../shared/localSpeech/localSpeechAssets";
@@ -26,12 +27,21 @@ const ASSUMED_DOWNLOAD_BYTES_PER_SECOND = 5_000_000;
 type Job = { name: string; done: Promise<TranscribeVideoOutcome>; startedAt: number; expectedSeconds: number; /** 正在下载识别文件：下到哪了。 */ download?: string; settled?: TranscribeVideoOutcome | Error; stop: AbortController; /** 助手也要这份稿：剪辑页按「停」不许把它停掉。 */ forAssistant: boolean };
 
 const jobs = new Map<string, Job>();
+const inflight = new Set<Job>();
 const urlOf = (asset: ProjectMediaAsset) => asset.url || `file://${asset.absolutePath}`;
 
 /** @internal 只给测试用 */
-export function resetTranscriptListeningForTests(): void {
+export async function resetTranscriptListeningForTests(): Promise<void> {
+  const pending = [...new Set([...jobs.values(), ...inflight])];
   jobs.clear();
+  for (const job of pending) job.stop.abort();
+  await Promise.allSettled(pending.map((job) => job.done));
 }
+
+registerInflightProbe("transcript-listening", {
+  count: () => inflight.size,
+  settle: resetTranscriptListeningForTests,
+});
 
 async function expectedSeconds(projectId: string, asset: ProjectMediaAsset): Promise<number> {
   const tier = localSpeechTier(LOCAL_SPEECH_DEFAULT_TIER);
@@ -66,7 +76,9 @@ function start(projectId: string, asset: ProjectMediaAsset, key: string, seconds
     // 不挂在某一次工具调用上：助手这一轮停了，听到一半的稿子还要；只有剪辑页那边不要了才真的停。关软件时引擎进程由它自己的主人收。
     signal: job.stop.signal,
   });
-  job.done.then((outcome) => { job.settled = outcome; }, (error: unknown) => { job.settled = error instanceof Error ? error : new Error(String(error)); });
+  inflight.add(job);
+  const settle = (value: TranscribeVideoOutcome | Error) => { job.settled = value; inflight.delete(job); };
+  job.done.then(settle, (error: unknown) => settle(error instanceof Error ? error : new Error(String(error))));
   jobs.set(key, job);
   return job;
 }
