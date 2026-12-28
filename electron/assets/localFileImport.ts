@@ -5,7 +5,7 @@ import path from "node:path";
 
 import { sameFileIdentity } from "../fileIdentity";
 import { copyAssetFile, writeAsset } from "../runtime";
-import { readAssetHeader } from "./assetBytes";
+import { assetSourceStat, readAssetSource, withAssetSource } from "./assetBytes";
 import { assetBucketFromMeta, canonicalAssetFileName, extensionFromMime } from "./assetPaths";
 import { resolveContentType } from "./mediaTypes";
 import { assertAdmitted, captureAgentAdmission, MediaImportRejectedError } from "./assetImportAdmission";
@@ -98,7 +98,7 @@ function prepareNativeImportFeedback(
   projectId: string,
   contentType: string,
   projectRoot: string,
-  totalBytes: number,
+  sourceStat: fs.BigIntStats,
   parentSignal?: AbortSignal,
   requestProgress?: NativeImportProgress,
 ): NativeImportFeedback {
@@ -106,7 +106,7 @@ function prepareNativeImportFeedback(
   if (!nodeId && !requestProgress) return {};
   const stopPreview = new AbortController();
   const signal = parentSignal ? AbortSignal.any([parentSignal, stopPreview.signal]) : stopPreview.signal;
-  const reporter = createAssetImportProgressReporter({ projectId, nodeId, totalBytes, requestProgress });
+  const reporter = createAssetImportProgressReporter({ projectId, nodeId, totalBytes: Number(sourceStat.size), requestProgress });
   // 先说话再干活：卡片立刻有「导入中 · 0% · 1.38 GB」，不等 ffprobe。
   reporter.announce();
   // Stage alongside the project's other imports. Its existing owner/sweeper also recovers an interrupted process.
@@ -114,13 +114,22 @@ function prepareNativeImportFeedback(
   let emptyPng = false;
   const preparedPreview = (async () => {
     stagingDirectory = await createUploadStagingDir(projectRoot);
+    await assetSourceStat(sourcePath, signal, sourceStat);
+    let metadata: Promise<void> | undefined;
     const preview = await createStoredAssetPreview(sourcePath, contentType, {
       previewOwnerPath: path.join(stagingDirectory, "frame"),
       localImport: true,
       onEmptyPng: () => { emptyPng = true; },
-      onMetadata: !nodeId ? reporter.setMetadata : undefined,
+      onMetadata: nodeId ? undefined : facts => {
+        metadata = assetSourceStat(sourcePath, signal, sourceStat).then(
+          () => { if (!signal.aborted) reporter.setMetadata(facts); },
+          () => undefined,
+        );
+      },
       signal,
     });
+    await metadata;
+    await assetSourceStat(sourcePath, signal, sourceStat);
     if (preview.previewPath && !signal?.aborted) {
       // The renderer can start decoding after adoption. Only the bounded derivative crosses IPC, once.
       try {
@@ -138,8 +147,8 @@ function prepareNativeImportFeedback(
   });
   return {
     preparedPreview,
-    // 无节点请求仍在私有快照上核验 PNG，导入前的预览不能替代快照验证。
-    emptyPng: nodeId && contentType === 'image/png' ? preparedPreview.then(() => emptyPng) : undefined,
+    // 未取得同一原件的预览时，交给实际暂存件的解码确认，不能把未知当成有效。
+    emptyPng: nodeId && contentType === "image/png" ? preparedPreview.then(preview => !preview || emptyPng) : undefined,
     releasePreview: async () => {
       stopPreview.abort();
       await preparedPreview;
@@ -163,17 +172,16 @@ async function importNativeSourcePath(
   projectId: string,
   fileName: string,
   contentType: string,
-  context: AssetWriteContext,
+  context: AssetWriteContext & { nativeSource: NonNullable<AssetWriteContext["nativeSource"]> },
   requestProgress?: NativeImportProgress,
 ): Promise<unknown> {
-  const stat = await fs.promises.stat(sourcePath);
-  if (!stat.isFile()) throw new Error("source file is unavailable");
+  const { stat, header } = context.nativeSource;
   let effectiveContentType = contentType;
   const sizeBytes = Number(stat.size) || 0;
   if (contentType.toLowerCase().split(";")[0] === "application/octet-stream" && (!path.extname(fileName) || path.extname(fileName).toLowerCase() === ".bin")) {
-    effectiveContentType = resolveContentType(fileName, await readAssetHeader(sourcePath));
+    effectiveContentType = resolveContentType(fileName, header);
   }
-  assertAdmitted(projectId, fileName, effectiveContentType, sizeBytes, surfaceFromPayload(raw));
+  assertAdmitted(projectId, fileName, effectiveContentType, sizeBytes, surfaceFromPayload(raw), header);
   // 扩展名必须补回来再往下走：调用方传进来的常常是**节点标签**（画布导入用的就是去掉扩展名的
   // 文件名）。而「要不要转码」第一步就看容器扩展名——名字里没有 `.mov`，`videoNeedsPlayabilityTranscode`
   // 只能判 `container:unknown` 一律转码，本机能不能原生播就白探了（实测：同一段 10s HEVC，
@@ -185,7 +193,7 @@ async function importNativeSourcePath(
   context.assertCurrent();
   const previewType = effectiveContentType.toLowerCase().split(";")[0] === "application/octet-stream"
     ? resolveContentType(storedName) : effectiveContentType;
-  const feedback = prepareNativeImportFeedback(raw, sourcePath, projectId, previewType, context.root, sizeBytes, context.signal, requestProgress);
+  const feedback = prepareNativeImportFeedback(raw, sourcePath, projectId, previewType, context.root, stat, context.signal, requestProgress);
   try {
     return await copyAssetFile(projectId, sourcePath, storedName, effectiveContentType, baseMeta, null, context, {
       ...feedback,
@@ -198,14 +206,23 @@ async function importNativeSourcePath(
 }
 
 /** 手机拍的 HEIC 先换成 JPG，再走和别的照片同一条路；打不开就点名挡下这一张。 */
-async function importPhonePhoto<K extends string>(payload: LocalFileImportPayload<K>, photo: string | Buffer, context: AssetWriteContext, options: ImportLocalFileOptions): Promise<unknown> {
-  const name = String(payload.fileName || (typeof photo === "string" ? path.basename(photo) : "photo.heic"));
-  const sizeBytes = typeof photo === "string" ? (await fs.promises.stat(photo)).size : photo.length;
+async function importPhonePhoto<K extends string>(
+  payload: LocalFileImportPayload<K>, photo: { path: string; stat: fs.BigIntStats } | Buffer,
+  context: AssetWriteContext, options: ImportLocalFileOptions,
+): Promise<unknown> {
+  const name = String(payload.fileName || (Buffer.isBuffer(photo) ? "photo.heic" : path.basename(photo.path)));
+  const sizeBytes = Buffer.isBuffer(photo) ? photo.length : Number(photo.stat.size);
   assertAdmitted(payload.projectId, name, "image/heic", sizeBytes, surfaceFromPayload(payload));
+  const { signal } = options;
+  signal?.throwIfAborted();
   const directory = await createUploadStagingDir(context.root);
   try {
-    const source = typeof photo === "string" ? photo
-      : (await writePhotoScratch(directory, "photo.heic", (_, handle) => handle.writeFile(photo))).file;
+    // 解码线程只看本次私有的普通文件，不再按用户路径重新打开。
+    const { file: source } = await writePhotoScratch(directory, "photo.heic", (_, handle) =>
+      Buffer.isBuffer(photo) ? handle.writeFile(photo, { signal })
+        : withAssetSource(photo.path, signal, photo.stat, file =>
+          fs.promises.writeFile(handle, file.createReadStream(), { signal })));
+    signal?.throwIfAborted();
     const jpeg = await phonePhotoToJpeg(source, directory, options.signal).catch((error: unknown) => {
       if (options.signal?.aborted) throw error;
       logWarn("assets", "phone-photo-unreadable", { projectId: payload.projectId }, error);
@@ -231,14 +248,18 @@ export async function importLocalFile<K extends string = string>(payload: LocalF
   const hintedContentType = String(raw.contentType || "application/octet-stream");
   const sourcePath = options.allowSourcePath ? String(raw.sourcePath || "").trim() : "";
   const { signal } = options;
-  const bytes = sourcePath ? null : bytesFromPayload(raw.bytes);
-  const header = bytes ?? await readAssetHeader(sourcePath).catch(() => null);
-  if (header && isPhonePhoto(header)) return importPhonePhoto(payload, bytes ?? sourcePath, context, options);
-  if (!bytes) {
+  if (sourcePath) {
+    const nativeSource = await readAssetSource(sourcePath, signal);
+    if (isPhonePhoto(nativeSource.header)) {
+      return importPhonePhoto(payload, { path: sourcePath, stat: nativeSource.stat }, context, options);
+    }
     const rawName = String(raw.fileName || path.basename(sourcePath) || `asset-${Date.now()}.bin`);
-    const stored = await importNativeSourcePath(raw, kind, sourcePath, projectId, rawName, hintedContentType, context, options.requestProgress);
+    const stored = await importNativeSourcePath(raw, kind, sourcePath, projectId, rawName, hintedContentType,
+      { ...context, nativeSource }, options.requestProgress);
     return attachStoredAssetPreview(stored, undefined, { signal, localImport: true });
   }
+  const bytes = bytesFromPayload(raw.bytes);
+  if (isPhonePhoto(bytes)) return importPhonePhoto(payload, bytes, context, options);
   const rawFileName = String(raw.fileName || "").trim();
   const contentType = hintedContentType.toLowerCase().split(";")[0] === "application/octet-stream" && (!path.extname(rawFileName) || path.extname(rawFileName).toLowerCase() === ".bin")
     ? resolveContentType(rawFileName, bytes)

@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { importWorkbenchLocalAssetFile, importWorkbenchRemoteAssetUrl } from './assetUploadApi'
 import { reportCanvasFeedback } from '../generationCanvas/components/canvasFeedback'
 import { desktopT } from '../../../electron/desktopStrings'
-import { BUFFERED_MEDIA_BYTE_CAP } from '../../../electron/shared/assets/providerMediaRetrievalBudget'
+import { PROVIDER_MEDIA_BYTE_CAP } from '../../../electron/shared/assets/providerMediaRetrievalBudget'
 
 vi.mock('../generationCanvas/components/canvasFeedback', () => ({ reportCanvasFeedback: vi.fn() }))
 
@@ -166,14 +166,14 @@ describe('local asset upload transport', () => {
     Object.defineProperty(globalThis, 'window', { configurable: true, value: { nomiDesktop: { assets: { importFile } } } })
     const pick = (file: File) => importWorkbenchLocalAssetFile(file, file.name, issued('p'))
     const large = new File(['x'], 'large.mp4', { type: 'video/mp4' })
-    Object.defineProperty(large, 'size', { value: BUFFERED_MEDIA_BYTE_CAP + 1 })
+    Object.defineProperty(large, 'size', { value: PROVIDER_MEDIA_BYTE_CAP + 1 })
     const read = vi.spyOn(large, 'arrayBuffer')
     await expect(pick(large)).rejects.toMatchObject({ code: 'capability_execution_failed', reason: 'import-failed' })
     expect(read).not.toHaveBeenCalled()
     expect(importFile).not.toHaveBeenCalled()
 
     const exact = new File(['x'], 'exact.mp4', { type: 'video/mp4' })
-    Object.defineProperty(exact, 'size', { value: BUFFERED_MEDIA_BYTE_CAP })
+    Object.defineProperty(exact, 'size', { value: PROVIDER_MEDIA_BYTE_CAP })
     await expect(pick(exact)).resolves.toEqual({ id: 'within-budget' })
     expect(importFile).toHaveBeenCalledOnce()
   })
@@ -190,7 +190,7 @@ describe('local asset upload transport', () => {
       value: { nomiDesktop: { assets: { importNativeFile, importFile } } },
     })
     const arrayBuffer = vi.fn(async () => new ArrayBuffer(4))
-    const file = { name: 'large-video.mp4', type: 'video/mp4', size: BUFFERED_MEDIA_BYTE_CAP + 1, arrayBuffer } as unknown as File
+    const file = { name: 'large-video.mp4', type: 'video/mp4', size: PROVIDER_MEDIA_BYTE_CAP + 1, arrayBuffer } as unknown as File
 
     const result = await importWorkbenchLocalAssetFile(file, file.name, issued('project-1'))
 

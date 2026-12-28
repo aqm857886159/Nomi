@@ -145,7 +145,60 @@ describe('project upload content identity', () => {
     expect(fs.readFileSync(copies[0].data.absolutePath)).toEqual(bytes)
     expect(listProjectAssets({ projectId: 'one' }).items).toHaveLength(1)
   })
-  it('跨盘上传在拷贝中停下，不报收尾、不发布、原件可重试', async () => {
+  it('stopping after publication never starts another preview or changes the stored receipt', async () => {
+    const { importLocalFile } = await import('./localFileImport')
+    const events = await import('./assetEvents')
+    const media = await import('../export/mediaProbe')
+    const { binding, root: home } = await captureAssetWriteContext('one')
+    const source = path.join(root, 'on-set.wav')
+    const original = fs.readFileSync(path.join(__dirname, '../providerAdapter/__fixtures__/certification-media/valid.wav'))
+    fs.writeFileSync(source, original)
+    const stop = new AbortController()
+    // 只控制探测耗时。真正发布在先或探测在先都要等到两者相遇，不靠平台是否支持克隆。
+    let published = false
+    let probing = false
+    const broadcast = events.broadcastAssetsUpdated
+    const announced = vi.spyOn(events, 'broadcastAssetsUpdated').mockImplementation(id => {
+      broadcast(id)
+      published = true
+      if (probing) stop.abort()
+    })
+    const probe = vi.spyOn(media, 'probeMediaMetadata').mockImplementation(async (file, options) => {
+      if (file === source && options?.signal) {
+        const signal = options.signal
+        probing = true
+        if (published) stop.abort()
+        if (!signal.aborted) await new Promise<void>(resolve => signal.addEventListener('abort', () => resolve(), { once: true }))
+        signal.throwIfAborted()
+      }
+      // 若取消后又对正式件无信号重探，旧实现会把这份迟到的时长写进边车。
+      return { kind: 'audio' as const, hasAudio: true, streamCount: 1, durationSeconds: 97 }
+    })
+    try {
+      await expect(importLocalFile({
+        projectId: 'one', projectBinding: binding, kind: 'upload', fileName: 'on-set.wav',
+        ownerNodeId: null, sourcePath: source, contentType: 'audio/wav', surface: 'asset-library',
+      }, { allowSourcePath: true, signal: stop.signal, requestProgress: { requestId: 'on-set', send: () => {} } }))
+        .rejects.toMatchObject({ name: 'AssetPreviewCancelledError' })
+      expect(stop.signal.aborted).toBe(true)
+      expect(announced.mock.calls).toEqual([['one']])
+      expect.soft(probe.mock.calls.map(([file]) => file)).toEqual([source])
+      const items = listProjectAssets({ projectId: 'one' }).items
+      expect(items).toHaveLength(1)
+      const target = items[0]!.data.absolutePath
+      expect(fs.realpathSync(target).startsWith(home + path.sep)).toBe(true)
+      expect(fs.readFileSync(target).equals(original)).toBe(true)
+      expect(JSON.parse(fs.readFileSync(target + '.meta', 'utf8'))).not.toHaveProperty('durationSeconds')
+      expect(fs.readFileSync(source).equals(original)).toBe(true)
+      expect(fs.readdirSync(home).some(name => name.startsWith('.nomi-upload-'))).toBe(false)
+      expect(listProjectAssets({ projectId: 'two' }).items).toEqual([])
+    } finally {
+      probe.mockRestore()
+      announced.mockRestore()
+    }
+  })
+
+  it.each(['upload', 'reference'] as const)('跨盘上传在拷贝中停下，不报收尾、不发布、原件可重试 (%s)', async kind => {
     const source = path.join(root, 'clip.wav')
     const original = Buffer.alloc(512 * 1024, 7)
     fs.writeFileSync(source, original)
@@ -154,7 +207,7 @@ describe('project upload content identity', () => {
     const seen: number[] = []
     const copy = vi.spyOn(fs.promises, 'copyFile').mockRejectedValueOnce(Object.assign(new Error('cross-device'), { code: 'EXDEV' }))
     try {
-      await expect(copyAssetFile('one', source, 'clip.wav', 'audio/wav', { kind: 'upload' }, null, context, {
+      await expect(copyAssetFile('one', source, 'clip.wav', 'audio/wav', { kind }, null, context, {
         onCopyProgress(copied, total) {
           seen.push(copied)
           if (copied > 0 && copied < total) controller.abort()
@@ -167,7 +220,7 @@ describe('project upload content identity', () => {
     expect(fs.readFileSync(source).equals(original)).toBe(true)
     expect(listProjectAssets({ projectId: 'one' }).items).toHaveLength(0)
     expect(fs.readdirSync(context.root).some(name => name.startsWith('.nomi-upload-'))).toBe(false)
-    const retried = await copyAssetFile('one', source, 'clip.wav', 'audio/wav', { kind: 'upload' }, null) as Asset
+    const retried = await copyAssetFile('one', source, 'clip.wav', 'audio/wav', { kind }, null) as Asset
     expect(fs.readFileSync(retried.data.absolutePath).equals(original)).toBe(true)
   })
   it('reuses concurrent native imports and preserved metadata across module reload', async () => {

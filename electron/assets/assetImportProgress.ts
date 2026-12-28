@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import { pipeline } from "node:stream/promises";
 
+import { withAssetSource } from "./assetBytes";
 import { broadcastAssetImportProgress } from "./assetEvents";
 import type { AssetLocalizationEvent, AssetRequestProgress } from "../shared/assets/assetLocalizationEvent";
 
@@ -15,46 +16,50 @@ type ImportMetadata = Pick<AssetRequestProgress, "width" | "height" | "durationS
 const PROGRESS_BROADCAST_INTERVAL_MS = 80;
 
 export type AssetCopyProgress = (copiedBytes: number, totalBytes: number) => void;
-export type AssetConversionProgress = (ratio: number) => void;
+
+async function cloneAsset(source: string, target: string, signal?: AbortSignal): Promise<boolean> {
+  const { COPYFILE_EXCL, COPYFILE_FICLONE_FORCE } = fs.constants;
+  try {
+    await fs.promises.copyFile(source, target, COPYFILE_EXCL | COPYFILE_FICLONE_FORCE);
+    return true;
+  } catch (error) {
+    signal?.throwIfAborted();
+    const code = (error as NodeJS.ErrnoException).code;
+    // 外置盘和云盘可能只拒绝克隆。流仍然独占创建，已有目标、缺件、无空间按原错失败。
+    if (!code || !["EXDEV", "ENOSYS", "ENOTSUP", "EOPNOTSUPP", "ENOTTY", "EINVAL", "EPERM"].includes(code)) throw error;
+    return false;
+  }
+}
 
 /** 目标是调用方私有暂存目录中的新文件。失败也只由目录的主人收尾。 */
 export async function copyFileWithProgress(
   sourcePath: string, destinationPath: string, onProgress?: AssetCopyProgress, signal?: AbortSignal,
-  checkSize?: (bytes: number) => void,
+  checkSize?: (bytes: number) => void, expected?: fs.BigIntStats,
 ): Promise<void> {
-  const { COPYFILE_EXCL, COPYFILE_FICLONE, COPYFILE_FICLONE_FORCE } = fs.constants;
-  if (!onProgress && !signal && !checkSize) {
-    // 系统可自行回退到普通复制。成功只证明副本可用。
-    await fs.promises.copyFile(sourcePath, destinationPath, COPYFILE_EXCL | COPYFILE_FICLONE);
-    return;
-  }
-
-  signal?.throwIfAborted();
-  const total = onProgress || checkSize ? (await fs.promises.stat(sourcePath)).size : 0;
-  checkSize?.(total);
-  signal?.throwIfAborted();
-  if (total > 0) onProgress?.(0, total);
-  signal?.throwIfAborted();
-  // 助手附件可能仍在增长，必须在交给写端之前逐块验收，整文件复制没有这一道回调。
-  let cloned = false;
-  if (!checkSize) {
-    try {
-      await fs.promises.copyFile(sourcePath, destinationPath, COPYFILE_EXCL | COPYFILE_FICLONE_FORCE);
-      cloned = true;
-    } catch (error) {
-      signal?.throwIfAborted();
-      const code = (error as NodeJS.ErrnoException).code;
-      if (!code || !["EXDEV", "ENOSYS", "ENOTSUP", "EOPNOTSUPP", "ENOTTY"].includes(code)) throw error;
+  const completed = await withAssetSource(sourcePath, signal, expected, async (file, stat) => {
+    const total = Number(stat.size);
+    if (!expected && !onProgress && !signal && !checkSize) {
+      const { COPYFILE_EXCL, COPYFILE_FICLONE } = fs.constants;
+      await fs.promises.copyFile(sourcePath, destinationPath, COPYFILE_EXCL | COPYFILE_FICLONE);
+      return total;
     }
-  }
-  let completed = total;
-  if (!cloned) {
+    checkSize?.(total);
+    signal?.throwIfAborted();
+    if (total > 0) onProgress?.(0, total);
+    signal?.throwIfAborted();
+
+    // 本机选中的 POSIX 原件不再按用户路径打开，避免它在进度回调期间变成管道。
+    // 助手附件必须在交给写端之前逐块验收，整文件复制没有这一道回调。
+    const cloneSource = expected && process.platform !== "win32" ? `/dev/fd/${file.fd}` : sourcePath;
+    if (!checkSize && await cloneAsset(cloneSource, destinationPath, signal)) return total;
+
+    signal?.throwIfAborted();
     const target = fs.createWriteStream(destinationPath, { flags: "wx", mode: 0o600 });
     if (onProgress) target.on("drain", () => {
       const written = target.bytesWritten;
       if (!signal?.aborted && written > 0 && written < total) onProgress(written, total);
     });
-    const source = fs.createReadStream(sourcePath);
+    const source = file.createReadStream({ start: 0 });
     if (checkSize) {
       const check = checkSize;
       await pipeline(source, async function* (chunks: AsyncIterable<Buffer>) {
@@ -68,10 +73,10 @@ export async function copyFileWithProgress(
     } else {
       await pipeline(source, target, { signal });
     }
-    completed = target.bytesWritten;
-  }
+    return target.bytesWritten;
+  });
   signal?.throwIfAborted();
-  // 读到最后一块时写端还可能失败，完成只在复制成功后报一次。
+  // 读到最后一块时写端还可能失败，完成只在复制成功、原件仍匹配后报一次。
   onProgress?.(completed, completed);
 }
 

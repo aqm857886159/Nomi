@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -5,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('./assetEvents', () => ({ broadcastAssetImportProgress: vi.fn(async () => {}) }))
 
+import { readAssetHeader } from './assetBytes'
 import { broadcastAssetImportProgress } from './assetEvents'
 import { copyFileWithProgress, createAssetImportProgressReporter } from './assetImportProgress'
 
@@ -45,6 +47,88 @@ it('无节点请求只给原发起方真实阶段比例，晚到的封面不重�
     { ...base, phase: 'finalizing' },
   ])
   expect(broadcastAssetImportProgress).not.toHaveBeenCalled()
+})
+
+describe('本机素材只读普通原件', () => {
+  it('目录和特殊文件不应进入打开步骤，软链也不借目标的身份准入', async () => {
+    const dir = workdir()
+    const candidates = [dir]
+    if (process.platform !== 'win32') {
+      const pipe = path.join(dir, 'clip.mp4')
+      const alias = path.join(dir, 'phone.heic')
+      const photo = path.join(dir, 'photo.heic')
+      fs.writeFileSync(photo, 'outside selection')
+      fs.symlinkSync(photo, alias)
+      execFileSync('mkfifo', [pipe])
+      candidates.push(pipe, alias, '/dev/null')
+    }
+    // 旧实现也须能安全失败，绝不让一条坏用例把线程池堵住。
+    const opened = vi.spyOn(fs.promises, 'open').mockRejectedValue(new Error('unexpected source open'))
+    try {
+      for (const file of candidates) await expect(readAssetHeader(file)).rejects.toThrow()
+      expect(opened).not.toHaveBeenCalled()
+    } finally { opened.mockRestore() }
+  })
+
+  it('在检查和打开之间换件也不读，新目录项归用户', async () => {
+    const dir = workdir()
+    const selected = path.join(dir, 'clip.mp4')
+    const original = path.join(dir, 'original')
+    fs.writeFileSync(selected, 'picked')
+    const open = fs.promises.open
+    const opened = vi.spyOn(fs.promises, 'open').mockImplementationOnce(async (file, flags, mode) => {
+      fs.renameSync(selected, original)
+      if (process.platform === 'win32') fs.writeFileSync(selected, 'second')
+      else {
+        execFileSync('mkfifo', [selected])
+        // 这个条件在调用系统 open 之前判断，保护红测本身。
+        if (!(Number(flags) & fs.constants.O_NONBLOCK)) throw new Error('blocking open')
+      }
+      return open(file, flags, mode)
+    })
+    try {
+      await expect(readAssetHeader(selected)).rejects.toThrow('source file is unavailable')
+      expect(opened).toHaveBeenCalledOnce()
+      expect(fs.readFileSync(original, 'utf8')).toBe('picked')
+      if (process.platform === 'win32') expect(fs.readFileSync(selected, 'utf8')).toBe('second')
+      else expect(fs.lstatSync(selected).isFIFO()).toBe(true)
+    } finally { opened.mockRestore() }
+  })
+
+  it.each(['EINVAL', 'EPERM'])('克隆不支持 %s 时仍能读只读源且不覆盖已有目标', async code => {
+    const dir = workdir()
+    const source = path.join(dir, 'source.bin')
+    const target = path.join(dir, 'snapshot')
+    fs.writeFileSync(source, 'original')
+    fs.chmodSync(source, 0o444)
+    const clone = vi.spyOn(fs.promises, 'copyFile').mockRejectedValue(Object.assign(new Error(code), { code }))
+    const sent = vi.fn()
+    try {
+      await copyFileWithProgress(source, target, sent)
+      expect(sent).toHaveBeenLastCalledWith(8, 8)
+      expect(fs.readFileSync(target, 'utf8')).toBe('original')
+      fs.writeFileSync(target, 'keep')
+      await expect(copyFileWithProgress(source, target, sent)).rejects.toMatchObject({ code: 'EEXIST' })
+      expect(fs.readFileSync(target, 'utf8')).toBe('keep')
+      expect(fs.readFileSync(source, 'utf8')).toBe('original')
+    } finally {
+      clone.mockRestore()
+      fs.chmodSync(source, 0o600)
+    }
+  })
+
+  it.each(['EEXIST', 'ENOENT', 'ENOSPC'])('克隆失败 %s 时保留原错，不另开写流', async code => {
+    const dir = workdir()
+    const source = path.join(dir, 'source.bin')
+    const target = path.join(dir, 'snapshot')
+    fs.writeFileSync(source, 'original')
+    const failure = Object.assign(new Error(code), { code })
+    const clone = vi.spyOn(fs.promises, 'copyFile').mockRejectedValueOnce(failure)
+    try {
+      await expect(copyFileWithProgress(source, target, vi.fn())).rejects.toBe(failure)
+      expect(fs.existsSync(target)).toBe(false)
+    } finally { clone.mockRestore() }
+  })
 })
 
 describe('拷贝流上报的字节就是渐显的进度', () => {

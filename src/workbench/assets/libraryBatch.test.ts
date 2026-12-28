@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import { IMPORT_DISK_RESERVE_BYTES } from '../../../electron/shared/contracts/mediaImportPolicy'
-import { BUFFERED_MEDIA_BYTE_CAP } from '../../../electron/shared/assets/providerMediaRetrievalBudget'
+import { PROVIDER_MEDIA_BYTE_CAP } from '../../../electron/shared/assets/providerMediaRetrievalBudget'
 import { AssetImportError } from '../../../electron/shared/contracts/assetImportResult'
 import { importFilesToLibrary, type LibrarySettlement } from './importAudioToLibrary'
 
@@ -25,7 +25,7 @@ it('asks for the original large file when preload returns null and imports the s
   const api = await vi.importActual<typeof import('../api/assetUploadApi')>('../api/assetUploadApi')
   writeFile.mockReset().mockImplementation(api.importWorkbenchLocalAssetFile)
   const large = new File(['x'], 'clip.mp4', { type: 'video/mp4' })
-  Object.defineProperty(large, 'size', { value: BUFFERED_MEDIA_BYTE_CAP + 1 })
+  Object.defineProperty(large, 'size', { value: PROVIDER_MEDIA_BYTE_CAP + 1 })
   const read = vi.spyOn(large, 'arrayBuffer')
   const small = image(2)
   const rows: LibrarySettlement[] = []

@@ -262,7 +262,7 @@ export async function persistUploadBytes(projectId: string, bytes: Buffer, fileN
 
 // 助手的文件可能仍在录制。流中检查不反复查容量，私有快照与转码副本各自在发布前按真实字节准入。
 function stageSource(context: AssetWriteContext, source: string, snapshot: string, fileName: string, contentType: string, onProgress?: AssetCopyProgress) {
-  return copyFileWithProgress(source, snapshot, onProgress, context.signal, context.checkUpload?.bind(null, fileName, contentType))
+  return copyFileWithProgress(source, snapshot, onProgress, context.signal, context.checkUpload?.bind(null, fileName, contentType), context.nativeSource?.stat)
 }
 
 async function prepareSnapshot(

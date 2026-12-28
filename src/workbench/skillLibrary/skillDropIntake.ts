@@ -15,7 +15,7 @@
  * 格式解析仍复用 `parseSkillImport.ts` 的既有导出，真正的安全校验仍在主进程
  * （`electron/skills/skillPackage.ts`）——渲染层的判断一律不可信。
  */
-import { collectDropFolder, takeDropItems, type DirEntryLike } from '../assets/assetFileDropIntake'
+import { collectDropFolder, DropScanLimitError, takeDropItems, type DirEntryLike } from '../assets/assetFileDropIntake'
 export type { DirEntryLike } from '../assets/assetFileDropIntake'
 
 import {
@@ -58,7 +58,14 @@ export async function collectFolderFiles(root: DirEntryLike): Promise<FolderInta
 
 /** 文件夹 → 导入载荷。目录名建议同 md 路径：frontmatter name > 文件夹名。 */
 export async function packageFromFolder(root: DirEntryLike): Promise<SkillImportParse> {
-  const { files, skipped } = await collectFolderFiles(root)
+  let folder: FolderIntake
+  try {
+    folder = await collectFolderFiles(root)
+  } catch (error) {
+    if (error instanceof DropScanLimitError) return { ok: false, reason: 'tooBig' }
+    throw error
+  }
+  const { files, skipped } = folder
   if (!Object.keys(files).length && !skipped.length) return { ok: false, reason: 'empty' }
   const body = files['SKILL.md']
   if (!body?.trim()) return { ok: false, reason: 'noSkillMd' }

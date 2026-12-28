@@ -8,16 +8,20 @@ import { expect, it, vi } from 'vitest'
 import { resources } from '../../i18n/resources'
 import { ImportBatchFeedback, type ImportBatchFeedbackProps } from './ImportBatchFeedback'
 
-it.each([
-  ['zh-CN', '停止导入', '已跳过 3 个文件', '查看文件名', '打不开', '格式不支持'],
-  ['en', 'Stop import', 'Skipped 3 files', 'Show filenames', 'Cannot open', 'Unsupported format'],
-])('keeps one stoppable batch and exposes every skipped path in %s', async (lng, stop, summary, show, broken, unsupported) => {
+it.each(['zh-CN', 'en'])('keeps one stoppable batch and exposes every skipped path in %s', async lng => {
   vi.stubGlobal('matchMedia', () => ({
     matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {},
   }))
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   const locale = createInstance()
   await locale.init({ lng, resources, fallbackLng: false })
+  const stop = locale.t('assetLibrary.batchStop')
+  const show = locale.t('assetLibrary.batchShow')
+  const summary = locale.t('assetLibrary.batchSkipped', { count: 3 })
+  const broken = locale.t('assetLibrary.importUnreadable')
+  const unsupported = locale.t('assetLibrary.importNotSupported')
+  expect(summary).toContain('3')
+  expect(broken).not.toBe(unsupported)
   const host = document.body.appendChild(document.createElement('div'))
   const root = createRoot(host)
   const onCancel = vi.fn()
@@ -54,25 +58,25 @@ it.each([
     const progress = { ...batch, done: 7, skipped }
     await render({ ...progress, activeFile: { name: file.name, phase: 'preparing' } })
     expect(host.textContent).toContain(file.name)
-    expect(host.textContent).toContain(lng === 'en' ? 'Preparing' : '准备中')
+    expect(host.textContent).toContain(locale.t('assetLibrary.filePreparing'))
     expect(host.querySelector('time, img')).toBeNull()
     const stopActive = vi.fn()
     await render({ ...progress, onCancel: stopActive, activeFile: { ...file, phase: 'copying', ratio: 0.375 } })
     expect(host.querySelector('time')?.textContent).toBe('1:04')
     expect(host.querySelector('img')).toBeNull()
-    expect(host.textContent).toContain(lng === 'en' ? 'Copying · 37%' : '正在复制 · 37%')
+    expect(host.textContent).toContain(locale.t('assetLibrary.fileCopying') + ' · 37%')
     expect(status()).toBe(batchStatus)
     await act(() => button(stop)!.click())
     expect(stopActive).toHaveBeenCalledOnce()
     await render({ ...progress, activeFile: { ...file, previewUrl, phase: 'converting', ratio: 0 } })
     expect(host.querySelector('img')?.getAttribute('src')).toBe(previewUrl)
-    expect(host.textContent).toContain(lng === 'en' ? 'Converting' : '正在转码')
+    expect(host.textContent).toContain(locale.t('assetLibrary.fileConverting'))
     expect(host.textContent).not.toContain('0%')
     await render({ ...progress, activeFile: { ...file, previewUrl, phase: 'converting', ratio: 0.625 } })
-    expect(host.textContent).toContain(lng === 'en' ? 'Converting · 62%' : '正在转码 · 62%')
+    expect(host.textContent).toContain(locale.t('assetLibrary.fileConverting') + ' · 62%')
     await render({ ...progress, activeFile: { ...file, previewUrl, phase: 'finalizing', ratio: 1 } })
     expect(status()).toBe(batchStatus)
-    expect(host.textContent).toContain(lng === 'en' ? 'Finishing up' : '收尾中')
+    expect(host.textContent).toContain(locale.t('assetLibrary.fileFinishing'))
     expect(host.textContent).not.toContain('100%')
     await render({ ...progress, activeFile: {
       name: 'B/02.wav', durationSeconds: NaN, previewUrl: 'nomi-local://asset/film/original.mov', phase: 'copying', ratio: Infinity,

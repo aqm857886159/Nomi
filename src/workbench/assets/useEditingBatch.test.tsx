@@ -232,12 +232,14 @@ it('does not revive a busy batch or route its callbacks to a reopened project wi
   untouched()
 })
 
-it.each([
-  ['zh-CN', '查看文件名', '不支持的格式', '文件打不开', '重复文件'],
-  ['en', 'Show filenames', 'Unsupported format', 'Could not open the file', 'Duplicate file'],
-])('keeps the accepted file and names each skipped folder entry once in %s', async (language, show, unsupported, damaged, duplicate) => {
+it.each(['zh-CN', 'en'])('keeps the accepted file and names each skipped folder entry once in %s', async language => {
   const initial = i18n.language
   await i18n.changeLanguage(language)
+  const show = i18n.t('assetLibrary.batchShow')
+  const unsupported = i18n.t('assetLibrary.importNotSupported')
+  const damaged = i18n.t('assetLibrary.importUnreadable')
+  const duplicate = i18n.t('assetLibrary.importDuplicate')
+  expect(new Set([unsupported, damaged, duplicate]).size).toBe(3)
   onTestFinished(async () => { await i18n.changeLanguage(initial) })
   const { sent, read, host, untouched } = await mountBatch(true)
   const file = (name: string, type = 'image/png'): DirEntryLike => {
@@ -271,5 +273,26 @@ it.each([
   expect([...host.querySelectorAll('li')].map(item => item.textContent).sort()).toEqual([
     'Client/1.xyz · ' + unsupported, 'Client/A/3.png · ' + duplicate, 'Client/B/3.png · ' + damaged,
   ])
+  untouched()
+})
+
+it('does not submit the good prefix of a looping directory or leave the batch busy', async () => {
+  const { sent, read, host, untouched } = await mountBatch(true)
+  const good: DirEntryLike = { name: '1.mp4', isFile: true, isDirectory: false, file: ok => ok(clip(1)) }
+  const root: DirEntryLike = { name: 'shoot', isFile: false, isDirectory: true }
+  const pages = [[good], [root]]
+  root.createReader = () => ({ readEntries: ok => ok(pages.shift() ?? []) })
+  const items = [{ kind: 'file', webkitGetAsEntry: () => root }]
+  await act(async () => {
+    const drop = Object.assign(new MouseEvent('drop', { bubbles: true, cancelable: true }), {
+      dataTransfer: { types: ['Files'], items, files: [] },
+    })
+    host.querySelector('[data-editing-import="stage"]')!.dispatchEvent(drop)
+  })
+  expect(sent).toHaveLength(0)
+  expect(read().value.busy).toBe(false)
+  expect(drawer()).toBeNull()
+  expect(read().feedback).toMatchObject({ done: 0, total: 0, skipped: [] })
+  expect(host.querySelector('[role="status"]')?.textContent).toBe(i18n.t('assetLibrary.importScanLimit'))
   untouched()
 })

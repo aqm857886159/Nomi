@@ -66,3 +66,43 @@ it('读目录仍在等待时能立即取消，迟到的回调不继续打开文�
   done([{ ...leaf(media('late.mov')), file: next }])
   expect(next).not.toHaveBeenCalled()
 })
+
+const drag = (...folders: DirEntryLike[]) => ({
+  items: folders.map(root => ({ kind: 'file', webkitGetAsEntry: () => root })),
+}) as unknown as DataTransfer
+
+it('stops a repeated subtree before reopening it and bounds fresh aliases on every level', async () => {
+  const repeated = folder('shared', [leaf(media('take.mp4'))])
+  const reader = vi.spyOn(repeated, 'createReader')
+  await expect(collectDroppedFiles(drag(folder('A', [repeated]), folder('B', [repeated])))).rejects.toThrow()
+  expect(reader).toHaveBeenCalledOnce()
+
+  const opened = vi.fn((ok: (file: File) => void) => ok(media('too-far.mp4')))
+  let fresh = folder('end', [{ ...leaf(media('too-far.mp4')), file: opened }])
+  // A finite chain keeps the old implementation safe to test even when every alias is a fresh object.
+  for (let n = 0; n < 32; n++) fresh = folder('alias', [fresh])
+  await expect(collectDroppedFiles(drag(fresh))).rejects.toThrow()
+  expect(opened).not.toHaveBeenCalled()
+})
+
+it('counts hidden entries, empty directories and every page across roots without merging same-name folders', async () => {
+  const a = media('1.mp4'), b = media('1.mp4')
+  const ignored = vi.fn()
+  const metadata = { ...leaf(media('.DS_Store')), file: (ok: (file: File) => void) => { ignored(); ok(media('.DS_Store')) } }
+  const hidden = { ...folder('__MACOSX'), createReader: ignored }
+  const good = await collectDroppedFiles(drag(
+    folder('shoot', [metadata, hidden], [leaf(a)]),
+    folder('shoot', [leaf(media('._1.mp4')), leaf(b)]),
+  ))
+  expect(good).toEqual({ files: [{ file: a, relativePath: 'shoot/1.mp4' }, { file: b, relativePath: 'shoot/1.mp4' }], skipped: [] })
+  expect(ignored).not.toHaveBeenCalled()
+  const take = media('1.mp4', 'shoot/1.mp4')
+  expect(await collectDroppedFiles([take, media('.DS_Store', 'shoot/.DS_Store'), media('1.mp4', 'shoot/__MACOSX/1.mp4'), media('._1.mp4')]))
+    .toEqual({ files: [{ file: take, relativePath: 'shoot/1.mp4' }], skipped: [] })
+
+  const padding = Array.from({ length: 1_997 }, () => metadata)
+  const scan = (extra: DirEntryLike[]) => collectDroppedFiles(drag(folder('A', padding), folder('B', [folder('empty')], extra)))
+  expect(await scan([])).toEqual({ files: [], skipped: [] })
+  await expect(scan([leaf(media('over.mp4'))])).rejects.toThrow()
+  await expect(collectDroppedFiles(Array.from({ length: 2_001 }, () => take))).rejects.toThrow()
+})

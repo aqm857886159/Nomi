@@ -6,7 +6,7 @@ import type { TaskKind } from './taskApi'
 import type { AssetKind } from '../assets/assetTypes'
 import type { ProjectBinding } from '../../../electron/shared/projectBinding'
 import { AssetImportError, unwrapAssetImportResult } from '../../../electron/shared/contracts/assetImportResult'
-import { BUFFERED_MEDIA_BYTE_CAP } from '../../../electron/shared/assets/providerMediaRetrievalBudget'
+import { PROVIDER_MEDIA_BYTE_CAP } from '../../../electron/shared/assets/providerMediaRetrievalBudget'
 import { canvasPreviewFieldsFromReceipt, type CanvasPreviewFields } from '../../../electron/shared/canvas/canvasMediaPreview'
 
 export type WorkbenchAssetDto = DesktopAssetDto
@@ -129,7 +129,7 @@ export async function importWorkbenchLocalAssetFile(
   if (!imported) {
     meta.signal?.throwIfAborted()
     // 只有字节回退需要整份进内存。沿用整段缓冲预算，不能限制原生流式导入。
-    if (file.size > BUFFERED_MEDIA_BYTE_CAP) throw new LocalFileReselectionRequired()
+    if (file.size > PROVIDER_MEDIA_BYTE_CAP) throw new LocalFileReselectionRequired()
     const bytes = await file.arrayBuffer()
     meta.assertCurrent()
     imported = await sendLocalImport(desktop, meta.signal, address =>

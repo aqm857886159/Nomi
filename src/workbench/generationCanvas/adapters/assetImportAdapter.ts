@@ -392,7 +392,7 @@ async function importFilesInProject(
   }
   const uploaded = await Promise.all(created.map(({ node, file, kind }) =>
     limit(() => uploadAndApplyAssetToNode(node.id, file, kind, deps, context, undoTxn))))
-  const ended = (state: 'stored' | 'failed') => created.filter((_, index) => uploaded[index] === state)
+  const ended = (state: Extract<(typeof uploaded)[number], string>) => created.filter((_, index) => uploaded[index] === state)
   const rejected = [...declined]
   const kept = inUndoTxn(undoTxn, () => created.filter(({ node, file }, index) => {
     const receipt = uploaded[index]!

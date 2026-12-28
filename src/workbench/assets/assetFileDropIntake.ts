@@ -16,6 +16,18 @@ type FolderOptions = {
   take?: (entry: DirEntryLike, relativePath: string, depth: number) => 'read' | 'skip' | 'ignore'
 }
 
+// 一次清单对齐项目文件枚举量级，目录和读不到的项也占预算。软链每层可能返回新句柄，另限活跃 reader 深度。
+export const MAX_DROP_ENTRIES = 2_000
+const MAX_FOLDER_DEPTH = 32
+
+export class DropScanLimitError extends Error {
+  constructor() { super('drop_scan_limit') }
+}
+
+function finderMetadata(name: string) {
+  return name === '.DS_Store' || name === '__MACOSX' || name.startsWith('._')
+}
+
 // 浏览器的回调不能撤回。取消就停止等待，未能读取的条目由调用方留下名字。
 async function readEntry<T>(
   begin: (ok: (value: T) => void, fail: (error: unknown) => void) => void,
@@ -78,13 +90,21 @@ export async function takeDropItems(source: DropSource, signal?: AbortSignal) {
 }
 
 /** 同一个 reader 按批读到空。技能在打开文件前筛掉不收的路径；媒体只取 File，不读取内容。 */
-export async function collectDropFolder(root: DirEntryLike, options: FolderOptions = {}): Promise<DropFiles> {
+export function collectDropFolder(root: DirEntryLike, options: FolderOptions = {}): Promise<DropFiles> {
+  return collectFolders([root], { prefix: '', ...options })
+}
+
+async function collectFolders(roots: DirEntryLike[], options: FolderOptions): Promise<DropFiles> {
   const files: DropFiles['files'] = []
   const skipped: string[] = []
-  const { signal, limit = Infinity, take } = options
+  const { signal, take } = options
+  let remaining = options.limit !== undefined && options.limit < MAX_DROP_ENTRIES ? options.limit : MAX_DROP_ENTRIES
+  const visited = new WeakSet<DirEntryLike>()
 
   async function visit(dir: DirEntryLike, prefix: string, depth: number): Promise<void> {
     signal?.throwIfAborted()
+    if (depth > MAX_FOLDER_DEPTH || visited.has(dir)) throw new DropScanLimitError()
+    visited.add(dir)
     let reader
     try {
       reader = dir.createReader?.()
@@ -96,22 +116,29 @@ export async function collectDropFolder(root: DirEntryLike, options: FolderOptio
       skipped.push(prefix || dir.name)
       return
     }
-    let seen = 0
-    while (seen < limit && files.length + skipped.length < limit) {
+    // 同一目录跨页重复给出同名子目录时，浏览器也可能换一份句柄。不同根同名不能合并。
+    const children = new Set<string>()
+    for (;;) {
       const batch = await readEntry<DirEntryLike[]>((ok, fail) => reader.readEntries(ok, fail), signal)
       if (!batch) {
         skipped.push(prefix || dir.name)
         return
       }
       if (!batch.length) return
+      // 必须拿到空页才算完成。到达上限后仍读一次，区分刚好装下和丢了尾页。
+      if (batch.length > remaining) throw new DropScanLimitError()
+      remaining -= batch.length
       for (const entry of batch) {
-        if (++seen > limit || files.length + skipped.length >= limit) return
+        signal?.throwIfAborted()
         const path = prefix ? `${prefix}/${entry.name}` : entry.name
         const action = take?.(entry, path, depth)
         if (action === 'ignore') continue
         if (action === 'skip') skipped.push(path)
-        else if (entry.isDirectory) await visit(entry, path, depth + 1)
-        else {
+        else if (entry.isDirectory) {
+          if (children.has(entry.name)) throw new DropScanLimitError()
+          children.add(entry.name)
+          await visit(entry, path, depth + 1)
+        } else {
           const file = await openFile(entry, signal)
           if (file) files.push({ file, relativePath: path })
           else skipped.push(path)
@@ -120,7 +147,7 @@ export async function collectDropFolder(root: DirEntryLike, options: FolderOptio
     }
   }
 
-  await visit(root, options.prefix ?? '', 1)
+  for (const root of roots) await visit(root, options.prefix ?? root.name, 1)
   signal?.throwIfAborted()
   return { files, skipped }
 }
@@ -128,13 +155,25 @@ export async function collectDropFolder(root: DirEntryLike, options: FolderOptio
 const byName = new Intl.Collator(undefined, { numeric: true })
 
 export async function collectDroppedFiles(source: DropSource, signal?: AbortSignal): Promise<DropFiles> {
+  signal?.throwIfAborted()
+  // 在复制浏览器列表和打开首个句柄前限住整批，普通选取和拖入均走这里。
+  const count = 'length' in source ? source.length : Math.max(source.items?.length ?? 0, source.files?.length ?? 0)
+  if (count > MAX_DROP_ENTRIES) throw new DropScanLimitError()
   const { folders, files: plain, skipped } = await takeDropItems(source, signal)
-  const files = plain.map(file => ({ file, relativePath: file.webkitRelativePath || file.name }))
-  for (const folder of folders) {
-    const group = await collectDropFolder(folder, { prefix: folder.name, signal })
-    for (const row of group.files) files.push(row)
-    for (const name of group.skipped) skipped.push(name)
+  const files: DropFiles['files'] = []
+  for (const file of plain) {
+    const relativePath = file.webkitRelativePath || file.name
+    const parts = relativePath.split('/', MAX_FOLDER_DEPTH + 2)
+    if (parts.length > MAX_FOLDER_DEPTH + 1) throw new DropScanLimitError()
+    if (!parts.some(finderMetadata)) files.push({ file, relativePath })
   }
+  const group = await collectFolders(folders.filter(folder => !finderMetadata(folder.name)), {
+    signal,
+    limit: MAX_DROP_ENTRIES - folders.length - plain.length - skipped.length,
+    take: entry => finderMetadata(entry.name) ? 'ignore' : 'read',
+  })
+  files.push(...group.files)
+  skipped.push(...group.skipped)
   signal?.throwIfAborted()
   files.sort((a, b) => byName.compare(a.relativePath, b.relativePath))
   return { files, skipped: skipped.sort(byName.compare) }

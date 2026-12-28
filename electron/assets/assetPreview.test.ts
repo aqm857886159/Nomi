@@ -183,6 +183,31 @@ describe("attachStoredAssetPreview", () => {
 });
 
 describe("import boundaries derive the same preview", () => {
+  it("导入开始后替换同名原件，不拿旧图预览发布新文件", async () => {
+    const { createProject } = await import("../projects/repository");
+    const { importLocalFile } = await import("./localFileImport");
+    const { listProjectAssets } = await import("./projectAssetStore");
+    const projectRoot = makeTempDir();
+    const project = createProject({ rootPath: projectRoot, name: "Replaced source", payload: {} });
+    const source = path.join(makeTempDir(), "take.png");
+    const retained = source + ".old";
+    fs.writeFileSync(source, SMALL_PNG);
+    const send = vi.fn(() => {
+      if (fs.existsSync(retained)) return;
+      fs.renameSync(source, retained);
+      fs.writeFileSync(source, SMALL_PNG);
+    });
+    await expect(importLocalFile({
+      projectId: project.id, sourcePath: source, fileName: "take.png", contentType: "image/png",
+    }, { allowSourcePath: true, requestProgress: { requestId: "replaced", send } }))
+      .rejects.toThrow("source file is unavailable");
+    expect(send).toHaveBeenCalled();
+    expect(fs.readFileSync(retained)).toEqual(SMALL_PNG);
+    expect(fs.readFileSync(source)).toEqual(SMALL_PNG);
+    expect(listProjectAssets({ projectId: project.id }).items).toHaveLength(0);
+    expect(fs.readdirSync(projectRoot).some(file => file.startsWith(".nomi-upload-"))).toBe(false);
+  });
+
   it("无节点的大视频在允许写入主资产前即可交出一张封面和时长，失败清空暂存", async () => {
     const { createProject } = await import("../projects/repository");
     const { importLocalFile } = await import("./localFileImport");

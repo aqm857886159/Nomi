@@ -1,6 +1,8 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import type { FileHandle } from "node:fs/promises";
+import { sameFileIdentity } from "../fileIdentity";
 
 // 从 runtime.ts 拆出（巨壳门岗·只减不增，相5 资产 I/O 拆分的第一步）：
 // 纯字节/路径 helper，无 runtime 状态依赖。
@@ -39,15 +41,51 @@ export async function contentHashForFile(filePath: string, signal?: AbortSignal)
   return (await hashSnapshot(filePath, signal)).hash;
 }
 
-export async function readAssetHeader(filePath: string): Promise<Buffer> {
-  const handle = await fs.promises.open(filePath, "r");
-  try {
-    const buffer = Buffer.alloc(HEADER_BYTES);
-    const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
-    return buffer.subarray(0, bytesRead);
-  } finally {
-    await handle.close();
+function verifySource(stat: fs.BigIntStats, expected?: fs.BigIntStats): void {
+  if (!stat.isFile() || (expected && (!sameFileIdentity(expected, stat) || stat.size !== expected.size
+    || stat.mtimeNs !== expected.mtimeNs || stat.ctimeNs !== expected.ctimeNs))) {
+    throw new Error("source file is unavailable");
   }
+}
+
+/** 不跟随叶子软链。文件名相同也不能把上一件的文件头、尺寸或封面交给下一件。 */
+export async function assetSourceStat(filePath: string, signal?: AbortSignal, expected?: fs.BigIntStats) {
+  signal?.throwIfAborted();
+  const stat = await fs.promises.lstat(filePath, { bigint: true });
+  signal?.throwIfAborted();
+  verifySource(stat, expected);
+  return stat;
+}
+
+/** 先挡设备和管道；两步之间换成 FIFO 也不能阻塞打开。句柄和读完时的目录项都要核对。 */
+export async function withAssetSource<T>(
+  filePath: string, signal: AbortSignal | undefined, expected: fs.BigIntStats | undefined,
+  read: (file: FileHandle, stat: fs.BigIntStats) => Promise<T>,
+): Promise<T> {
+  const stat = await assetSourceStat(filePath, signal, expected);
+  const { O_RDONLY, O_NOFOLLOW, O_NONBLOCK } = fs.constants;
+  const file = await fs.promises.open(filePath, O_RDONLY | (O_NOFOLLOW ?? 0) | (O_NONBLOCK ?? 0));
+  try {
+    verifySource(await file.stat({ bigint: true }), stat);
+    signal?.throwIfAborted();
+    const result = await read(file, stat);
+    await assetSourceStat(filePath, signal, stat);
+    return result;
+  } finally {
+    await file.close();
+  }
+}
+
+export function readAssetSource(filePath: string, signal?: AbortSignal) {
+  return withAssetSource(filePath, signal, undefined, async (file, stat) => {
+    const buffer = Buffer.alloc(HEADER_BYTES);
+    const { bytesRead } = await file.read(buffer, 0, buffer.length, 0);
+    return { header: buffer.subarray(0, bytesRead), stat };
+  });
+}
+
+export async function readAssetHeader(filePath: string, signal?: AbortSignal): Promise<Buffer> {
+  return (await readAssetSource(filePath, signal)).header;
 }
 
 /** 递归收集目录下所有文件的绝对路径（目录不存在 → 空）。 */

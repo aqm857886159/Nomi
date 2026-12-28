@@ -69,7 +69,7 @@ export function EditingDropZone({ region, rail, children, className, ...props }:
           data-editing-import-hint
           role="status"
           className={cn(
-            'pointer-events-none absolute inset-0 z-40 grid place-items-center overflow-hidden bg-nomi-accent/10 ring-2 ring-inset ring-nomi-accent',
+            'pointer-events-none absolute inset-0 z-40 grid place-items-center overflow-hidden bg-nomi-ink/5 ring-2 ring-inset ring-nomi-ink-30',
             rail ? 'p-1' : 'p-3',
           )}
         >

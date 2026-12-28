@@ -98,6 +98,12 @@ describe('collectFolderFiles', () => {
 })
 
 describe('packageFromFolder', () => {
+  it('refuses the entire oversized skill even when its manifest came first', async () => {
+    const entries = Array.from({ length: 399 }, (_, index) => file(index + '.md', 'text'))
+    const root = dir('oversized', [file('SKILL.md', SKILL_MD), ...entries, file('last.md', 'text')])
+    expect(await packageFromFolder(root)).toEqual({ ok: false, reason: 'tooBig' })
+  })
+
   it('目录名取 frontmatter 的 name（与选文件那条路同口径）', async () => {
     const parsed = await packageFromFolder(dir('audit-code', [file('SKILL.md', SKILL_MD)]))
     expect(parsed.ok).toBe(true)

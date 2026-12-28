@@ -5,6 +5,7 @@ import { cn } from '../../utils/cn'
 import { acceptAttrForSurface } from '../../../electron/shared/contracts/mediaImportPolicy'
 import { DesignSearchInput, WorkbenchMenu } from '../../design'
 import { useEditingImport } from './assetEditingImport'
+import { MAX_DROP_ENTRIES } from './assetFileDropIntake'
 import { AssetFilterMenu, NewFolderInput } from './AssetLibraryPanelParts'
 import type { FilterValue } from './assetLibraryPanelFilters'
 import type { AssetKind } from './assetTypes'
@@ -90,7 +91,10 @@ function LibraryUpload({ compact, uploadInputRef }: Pick<AssetLibraryToolbarProp
 
   const choose = ({ currentTarget }: React.ChangeEvent<HTMLInputElement>) => {
     // 清空前同步取出原 File，保住原生文件身份和目录相对路径，同一批也能再次选择。
-    const files = Array.from(currentTarget.files ?? [])
+    // 超量时只需多取一项，交给同一个收件入口整批拒绝并提示，避免先复制海量句柄。
+    const picked = currentTarget.files
+    const length = Math.min(picked?.length ?? 0, MAX_DROP_ENTRIES + 1)
+    const files = Array.from({ length }, (_, index) => picked![index]!)
     currentTarget.value = ''
     if (files.length && !editing.busy) editing.pick(files)
   }

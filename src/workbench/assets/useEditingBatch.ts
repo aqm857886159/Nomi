@@ -7,7 +7,7 @@ import {
 } from '../project/projectCanvasReadSurface'
 import { useWorkbenchStore } from '../workbenchStore'
 import { ASSET_KIND_FILTER_VALUES } from './assetLibraryPanelFilters'
-import { collectDroppedFiles } from './assetFileDropIntake'
+import { collectDroppedFiles, DropScanLimitError } from './assetFileDropIntake'
 import type { EditingImport } from './assetEditingImport'
 import { importFilesToLibrary, type LibrarySkip } from './importAudioToLibrary'
 import type { ImportBatchFeedbackProps } from './ImportBatchFeedback'
@@ -132,6 +132,8 @@ export function useEditingBatch() {
           progress.notice = progress.done > progress.skipped.length
             ? t('assetLibrary.importStopped')
             : t('assetLibrary.importStoppedEmpty')
+        } else if (error instanceof DropScanLimitError) {
+          progress.notice = t('assetLibrary.importScanLimit')
         } else {
           logRendererError('asset-import-failed', error)
           progress.notice = t('assetLibrary.importNotRead')

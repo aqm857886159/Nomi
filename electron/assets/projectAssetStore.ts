@@ -18,7 +18,7 @@ import { attachStoredAssetPreview, isStoredAssetPreviewPath, type StoredAssetPre
 import { copyFileWithProgress, type AssetCopyProgress } from "./assetImportProgress";
 import { renameSyncWithRetry, retryOnSharingViolationAsync } from "../jsonFile";
 import { createUploadStagingDirSync, reapAbandonedUploadStaging, removeScratchAfterUse, removeScratchAfterUseSync } from "./scratchCleanup";
-import { collectFilesRecursively, parseDataUrl, readAssetHeader } from "./assetBytes";
+import { collectFilesRecursively, parseDataUrl, readAssetHeader, withAssetSource } from "./assetBytes";
 import {
   assetBucketFromMeta,
   canonicalAssetFileName,
@@ -249,36 +249,44 @@ async function copyAssetFileByMeta(
   context.assertCurrent();
   const meta = finalizeAssetMeta(rawMeta);
   // 文件头无条件读：声明对不对要靠字节验，只在 octet-stream 时读等于「只在声明已经认输时才查证」。
-  const header = await readAssetHeader(sourcePath);
+  const { nativeSource, signal } = context;
+  const header = nativeSource?.header ?? await readAssetHeader(sourcePath, signal);
   const actualContentType = effectiveContentType(fileName, contentType, header);
   if (isGeneratedAssetMeta(meta)) {
     // 生成产物：拷进本项目私有暂存、在暂存件上校验、同步原子发布——校验的就是发布的那一份。
     const staged = await prepareVerifiedGeneratedAsset({ projectId, source: { path: sourcePath, onCopyProgress: options.onCopyProgress }, fileName, contentType, rawMeta: meta, expectedKind: generatedExpectation(expectedKind), context });
-    return attachStoredAssetPreview(publishVerifiedGeneratedAsset(staged), await options.preparedPreview);
+    return attachStoredAssetPreview(publishVerifiedGeneratedAsset(staged), await options.preparedPreview, { signal });
   }
-  if (actualContentType === "model/gltf-binary") validateStructuredAsset(actualContentType, await fs.promises.readFile(sourcePath));
+  if (actualContentType === "model/gltf-binary") {
+    const bytes = await withAssetSource(sourcePath, signal, nativeSource?.stat, file => file.readFile({ signal }));
+    validateStructuredAsset(actualContentType, bytes);
+  }
   const storageFileName = canonicalAssetFileName(fileName, actualContentType);
   const stored = isContentAddressedUpload(meta)
     ? await persistUploadFile(projectId, sourcePath, storageFileName, actualContentType, meta, context, options.onCopyProgress, options.videoImport, options.emptyPng)
     : await copyNativeFileToBucket(context, sourcePath, fileName, storageFileName, actualContentType, meta, options.onCopyProgress);
   // 原生路径拷贝是本地导入 / Finder 粘贴拖入 / MCP import_asset / 跨项目复制的共用门：预览在这里派生一次。
-  return attachStoredAssetPreview(stored, await options.preparedPreview);
+  return attachStoredAssetPreview(stored, await options.preparedPreview, { signal });
 }
 
 // 拷贝仍然先落暂存、再 link 进桶（AssetWriteContext 那条「写回世代必须还是发起时那个项目」的规矩不动）；
 // 本次只把**字节回调**接进来：进度是拷贝过程的副产物，不是另一条写盘路（P1：不开第二条）。
 async function copyNativeFileToBucket(context: AssetWriteContext, sourcePath: string, fileName: string, storageFileName: string, contentType: string, meta: JsonRecord, onCopyProgress?: AssetCopyProgress): Promise<unknown> {
   context.assertCurrent();
-  const { projectId } = context;
+  const { projectId, signal, nativeSource } = context;
   reapAbandonedUploadStaging(context.root);
   const staging = createUploadStagingDirSync(context.root);
   const snapshot = path.join(staging, 'content');
   try {
-    await copyFileWithProgress(sourcePath, snapshot, onCopyProgress);
-    const contentHash = await contentHashForFile(snapshot);
+    await copyFileWithProgress(sourcePath, snapshot, onCopyProgress, signal, undefined, nativeSource?.stat);
+    const contentHash = await contentHashForFile(snapshot, signal);
     context.assertCurrent();
     const { absolutePath } = uniqueAssetPath(projectId, storageFileName, contentType, assetBucketFromMeta(meta), context);
-    await retryOnSharingViolationAsync(() => fs.promises.link(snapshot, absolutePath));
+    await retryOnSharingViolationAsync(() => {
+      signal?.throwIfAborted();
+      context.assertCurrent();
+      return fs.promises.link(snapshot, absolutePath);
+    });
     writeAssetSidecarMeta(absolutePath, meta);
     broadcastAssetsUpdated(projectId);
     return storedAssetRecord(projectId, absolutePath, sanitizeName(fileName, "asset"), contentType, meta, contentHash, context);

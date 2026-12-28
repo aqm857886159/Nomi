@@ -2,7 +2,7 @@ import pLimit from "p-limit";
 import { LRUCache } from "lru-cache";
 import { withVideoImportScratchDir } from "./videoImportNormalize";
 import fs from "node:fs";
-import { PNG_HEADER, PNG_END } from "./assetBytes";
+import { PNG_HEADER, PNG_END, withAssetSource } from "./assetBytes";
 import { nativeImage } from "electron";
 import path from "node:path";
 import { renameSyncOnce, renameSyncWithRetry } from "../jsonFile";
@@ -140,17 +140,14 @@ export function boundedPngSize(bytes: Buffer): { width: number; height: number }
 }
 
 export async function readBoundedPngSize(filePath: string, signal?: AbortSignal) {
-  const file = await fs.promises.open(filePath, "r");
-  try {
-    const { size } = await file.stat();
+  return withAssetSource(filePath, signal, undefined, async (file, stat) => {
+    const size = Number(stat.size);
     if (!boundedPngBytes(size)) return;
     const bytes = Buffer.allocUnsafe(size);
     if ((await file.read(bytes)).bytesRead !== size) return;
     throwIfCancelled(signal);
     return boundedPngSize(bytes);
-  } finally {
-    await file.close();
-  }
+  });
 }
 
 async function runFfmpegPreview(args: string[], signal?: AbortSignal): Promise<boolean> {
