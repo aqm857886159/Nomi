@@ -41,7 +41,7 @@ const fixture = vi.hoisted(() => {
     setProjectAgentApprovalPolicy: vi.fn(),
   }
   return { state, owner: { subscriptionId: 'workspace-a', binding: { projectId: 'project-a', immutableProjectUuid: 'uuid-a' } } as { subscriptionId: string; binding?: { projectId?: string; immutableProjectUuid: string } } | null, say: vi.fn(), models: vi.fn(),
-    prepareInput: vi.fn(),
+    prepareInput: vi.fn(), setPolicy: vi.fn(),
     cancelQueued: vi.fn(), abort: vi.fn(),
     full: false, running: false, compact: vi.fn(), editSummary: vi.fn(),
     record: null as ProjectAgentCommittedProposalRecord | null, undo: vi.fn(), projection: { lane: 'main', parts: [] as LanePart[] } }
@@ -53,6 +53,7 @@ vi.mock('react-i18next', async importOriginal => ({
   ...await importOriginal<typeof import('react-i18next')>(), useTranslation: () => ({ t: (key: string, detail?: { excess?: number }) => key === 'runtime.attachments.sendLimit' ? [key, detail?.excess].join(' ') : key }),
 }))
 vi.mock('../lane/laneClient', () => ({ laneClient: { context: () => fixture.owner, say: fixture.say,
+  setPolicy: fixture.setPolicy,
   prepareInput: () => fixture.prepareInput(),
   conversation: () => fixture.owner ? { workspaceId: (fixture.owner as { subscriptionId: string }).subscriptionId, laneName: fixture.projection.lane, sessionId: 'session-main' } : null,
   projection: () => fixture.projection, cancelQueued: fixture.cancelQueued, abort: fixture.abort, compact: fixture.compact, editSummary: fixture.editSummary } }))
@@ -106,6 +107,9 @@ beforeEach(() => {
   fixture.state.projectAgentDraftDisplayText = null
   fixture.state.creationActiveSkill = null
   fixture.state.selectedLibraryPrompt = null
+  fixture.state.projectAgentApprovalPolicy = { mode: 'request' }
+  fixture.state.setProjectAgentApprovalPolicy.mockReset().mockImplementation(policy => { fixture.state.projectAgentApprovalPolicy = policy })
+  fixture.setPolicy.mockReset()
   fixture.say.mockReset()
   fixture.models.mockReset().mockResolvedValue([])
   fixture.prepareInput.mockReset().mockImplementation(async () => currentAddress())
@@ -117,6 +121,65 @@ beforeEach(() => {
   fixture.record = null
   fixture.projection = { lane: 'main', parts: [] }
   fixture.undo.mockReset().mockResolvedValue(undefined)
+})
+
+describe('切换花费权限', () => {
+  it('直接生成已写盘但回执晚到，随即撤回失败仍显示直接生成和失败原因', async () => {
+    const renderer = createReactTestRenderer()
+    const latest: { current?: AgentPanelV4Actions; refresh?: () => void } = {}
+    const receipt = deferred()
+    fixture.running = true
+    fixture.setPolicy.mockReturnValueOnce(receipt.promise)
+      .mockResolvedValueOnce({ ok: false, code: 'agent_lane_execute_failed', diagnostic: 'disk full' })
+    const actions = mountActions('generation', renderer, latest)
+    actions.setPermission('direct', '480p')
+    await vi.waitFor(() => expect(fixture.setPolicy).toHaveBeenCalledOnce())
+    actions.setPermission('request')
+    receipt.resolve({ ok: true })
+    await vi.waitFor(() => expect(latest.current?.failure).toBeTruthy())
+    latest.refresh!()
+    expect(fixture.setPolicy.mock.calls).toEqual([[{ mode: 'direct' }, '480p'], [{ mode: 'request' }, undefined]])
+    expect(latest.current?.permission).toBe('direct')
+    expect(latest.current?.error).not.toBe('')
+    renderer.close()
+  })
+
+  it('撤回排队期间保留草稿，面板卸载不丢失同一项目的撤回', async () => {
+    const renderer = createReactTestRenderer()
+    const receipt = deferred()
+    fixture.setPolicy.mockReturnValueOnce(receipt.promise).mockResolvedValueOnce({ ok: true })
+    fixture.say.mockResolvedValue({ ok: true })
+    const actions = mountActions('generation', renderer)
+    actions.setPermission('direct', '720p')
+    await vi.waitFor(() => expect(fixture.setPolicy).toHaveBeenCalledOnce())
+    actions.setPermission('request')
+    const sent = await actions.send('keep this draft')
+    renderer.close()
+    receipt.resolve({ ok: true })
+    await vi.waitFor(() => expect(fixture.setPolicy).toHaveBeenCalledTimes(2))
+    expect(sent).toBe(false)
+    expect(fixture.say).not.toHaveBeenCalled()
+    expect(fixture.state.projectAgentDraft).toBe('keep this draft')
+    await vi.waitFor(() => expect(fixture.state.setProjectAgentApprovalPolicy.mock.calls)
+      .toEqual([[{ mode: 'direct' }], [{ mode: 'request' }]]))
+  })
+
+  it('换项目后旧回执和队列中的旧操作都不能改新项目的权限', async () => {
+    const renderer = createReactTestRenderer()
+    const receipt = deferred()
+    fixture.setPolicy.mockReturnValueOnce(receipt.promise).mockResolvedValue({ ok: true })
+    const actions = mountActions('generation', renderer)
+    actions.setPermission('direct', '480p')
+    await vi.waitFor(() => expect(fixture.setPolicy).toHaveBeenCalledOnce())
+    actions.setPermission('request')
+    renderer.close()
+    fixture.owner = { subscriptionId: 'workspace-b', binding: { projectId: 'project-b', immutableProjectUuid: 'uuid-b' } }
+    receipt.resolve({ ok: true })
+    mountActions().setPermission('request')
+    await vi.waitFor(() => expect(fixture.state.setProjectAgentApprovalPolicy).toHaveBeenCalledWith({ mode: 'request' }))
+    expect(fixture.setPolicy).toHaveBeenCalledTimes(2)
+    expect(fixture.state.setProjectAgentApprovalPolicy).toHaveBeenCalledOnce()
+  })
 })
 
 describe('composer sends commit local cleanup only after current admission', () => {

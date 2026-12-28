@@ -311,9 +311,9 @@ export async function listWorkspaceProjects(deps: WorkspaceRepositoryDeps): Prom
   return summaries;
 }
 
-/** 盘上那份读出来的样子：窗口、助手、外部工具、花钱前核对都从这里拿同一份。补的都只在读出来的内容上，不写盘。 */
-const openedRecord = (manifest: WorkspaceProjectRecordV2, rootPath: string): WorkspaceProjectRecordV2 =>
-  normalizeWorkspaceProjectRecord({ ...withShotDialogueInPrompt(repairCanvasLogDamage(manifest, rootPath)), lastKnownRootPath: rootPath });
+/** 只有打开项目这一条会继续重放日志，其他读取拿合并了台词的成品。读取不写盘。 */
+const openedRecord = (manifest: WorkspaceProjectRecordV2, rootPath: string, phase?: "before-replay"): WorkspaceProjectRecordV2 =>
+  normalizeWorkspaceProjectRecord({ ...withShotDialogueInPrompt(repairCanvasLogDamage(manifest, rootPath), phase), lastKnownRootPath: rootPath });
 
 export function readWorkspaceProject(
   projectId: string,
@@ -334,6 +334,7 @@ export function readWorkspaceProject(
 export async function readWorkspaceProjectAsync(
   projectId: string,
   deps: Pick<WorkspaceRepositoryDeps, "settingsRoot">,
+  phase?: "before-replay",
 ): Promise<WorkspaceProjectRecordV2 | null> {
   const rootPath = await findRegisteredWorkspaceRootAsync(deps.settingsRoot, projectId);
   if (!rootPath) return null;
@@ -342,7 +343,7 @@ export async function readWorkspaceProjectAsync(
   } catch (error) {
     if ((error as NodeJS.ErrnoException)?.code === "workspace_folder_changed") {
       const preview = await restoredWorkspaceSnapshot(deps.settingsRoot, projectId, rootPath);
-      if (preview) return { ...withShotDialogueInPrompt(preview), lastKnownRootPath: rootPath };
+      if (preview) return { ...withShotDialogueInPrompt(preview, phase), lastKnownRootPath: rootPath };
     }
     throw error;
   }
@@ -350,7 +351,7 @@ export async function readWorkspaceProjectAsync(
   if (!manifest || manifest.id !== projectId) {
     return null;
   }
-  return openedRecord(manifest, rootPath);
+  return openedRecord(manifest, rootPath, phase);
 }
 
 const projectSaveLimits = new Map<string, ReturnType<typeof pLimit>>();
@@ -450,7 +451,7 @@ export async function saveWorkspaceProject(
  */
 export async function updateWorkspaceProject(
   projectId: string,
-  change: (existing: WorkspaceProjectRecordV2) => unknown,
+  change: (existing: WorkspaceProjectRecordV2, stored: WorkspaceProjectRecordV2) => unknown,
   deps: WorkspaceRepositoryDeps,
   kind: "content" | "viewports" = "content",
   beforeWrite?: (rootPath: string) => Promise<void>,
@@ -479,7 +480,7 @@ export async function updateWorkspaceProject(
       const existing = context.current;
       if (!existing || existing.id !== projectId) return null;
       // 要改内容的人看到的和读出来的一样（老台词已经在提示词里）；只存视角时盘上内容原样不动。
-      const record = change(withShotDialogueInPrompt(existing));
+      const record = change(withShotDialogueInPrompt(existing), existing);
       if (record === null) return { written: null, existing };
       if (kind === "viewports") {
         const { payload } = withSavedViewports(existing, inputPayload(record));

@@ -8,6 +8,8 @@ import { seedOldUserData } from '../../tests/world'
 const dirs = vi.hoisted(() => ({ root: '' }))
 vi.mock('electron', () => ({ app: { isPackaged: false, getPath: (name: string) => path.join(dirs.root, name), getAppPath: () => process.cwd(), getName: () => 'Nomi', getVersion: () => '0.21.0', on: () => undefined } }))
 import { createProject, readProjectAsync, saveProject, updateProject } from './repository'
+import { readProjectForOpening } from './projectOpenRead'
+import { appendEvents, readRecoveryTail, resetEventLogStateForTests } from '../events/eventLogRepository'
 import { semanticCanvasNodeSnapshotFromGraph } from '../shared/canvas/canvasNodeScopeSnapshot'
 import { openWorkspaceFolder } from '../workspace/workspaceIpc'
 import type { GenerationCanvasNode, GenerationCanvasSnapshot } from '../../src/workbench/generationCanvas/model/generationCanvasTypes'
@@ -34,7 +36,7 @@ async function open() {
   for (const release of releases.splice(0)) await release()
   await openWorkspaceFolder({ rootPath: folder, initialize: false }, { createProject, selectedRootPaths: new Set([folder]), confirmInitialize: () => true, homedir: dirs.root })
   const service = createWorkbenchProjectPersistenceService({ setActiveProject: () => {}, isActiveProject: () => true })
-  const project = await service.hydrateProject(saved().id, { signal: new AbortController().signal, assertCurrent: () => {}, readProject: async (id) => ({ record: await readProjectAsync(id) }) })
+  const project = await service.hydrateProject(saved().id, { signal: new AbortController().signal, assertCurrent: () => {}, readProject: async (id) => ({ record: await readProjectForOpening(id) }) })
   releases.push(service.bindProjectPersistence({ project: project!, isHydrating: () => false, canPersist: () => true, onSaved: () => {}, onSaveError: (error) => { throw error } }))
 }
 
@@ -54,7 +56,7 @@ beforeEach(() => {
   undo.push(world.activate(), world.cleanup)
   const storage = new Map<string, string>()
   vi.stubGlobal('window', {
-    nomiDesktop: { projects: { readAsync: readProjectAsync, listAsync: async () => [], save } },
+    nomiDesktop: { projects: { readAsync: readProjectAsync, listAsync: async () => [], save }, events: { recoveryTail: readRecoveryTail } },
     localStorage: { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => storage.set(key, value) },
     setTimeout, clearTimeout, dispatchEvent: () => true, addEventListener: () => {}, removeEventListener: () => {},
   })
@@ -62,6 +64,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   for (const release of releases.splice(0)) await release()
+  resetEventLogStateForTests()
   vi.unstubAllGlobals()
   for (const step of undo.splice(0)) step()
 })
@@ -110,6 +113,42 @@ it('存了再开、再存再开，那句话只有一遍；旧版没存完的那�
   canvas().applyEventTail([{ seq: 1, type: 'canvas.snapshot.restored', payload: { snapshot: raw } }] as unknown as Parameters<ReturnType<typeof canvas>['applyEventTail']>[0])
   expect(canvas().nodes.map((node) => [keyOf(node), node.prompt, node.meta?.subtitle])).toEqual(first)
   expect(canvas().nodes.filter((node) => 'dialogue' in node.meta!)).toEqual([])
+})
+
+it.each([false, true])('旧快照只改提示词的恢复尾巴不能丢独立台词，手动删掉后不再补回（后台写入 %s）', async (background) => {
+  await open()
+  const { id, payload } = saved()
+  const shot = byShot(payload.generationCanvas.nodes)['own-caption/video']!
+  const dialogue = '小周：我找一本地图册。'
+  const subtitle = '他要找一本地图册'
+  expect(shot.meta).toMatchObject({ dialogue, subtitle })
+  // 旧快照配上真写口产生的 v2 日志。旧版 v1 可能遮过字，不能用来重放。
+  const [base] = appendEvents(id, [{ id: 'snapshot', source: 'runtime', type: 'canvas.snapshot.restored', payload: { snapshot: payload.generationCanvas } }])
+  expect(base?.v).toBe(2)
+  await saveProject(id, { payload: { ...payload, generationCanvasLastSeq: base!.seq } })
+  const restored = () => byShot(canvas().nodes)['own-caption/video']!
+  const atCursor = onDisk()
+  await open()
+  expect(onDisk()).toBe(atCursor)
+  expect(restored().prompt).toBe(shot.prompt + '\n\n对白：' + dialogue)
+  expect(restored().meta).not.toHaveProperty('dialogue')
+  const prompt = '镜头从书架慢慢推近'
+  appendEvents(id, [{ id: 'edit', source: 'user', type: 'canvas.node.prompt-changed', payload: { nodeId: shot.id, prompt } }])
+  if (background) await updateProject(id, current => ({ ...current, name: '后台更新' }))
+  expect(readRecoveryTail(id, base!.seq)).toEqual([{ seq: base!.seq + 1, type: 'canvas.node.prompt-changed', payload: { nodeId: shot.id, prompt } }])
+  const before = onDisk()
+  await open()
+  expect(onDisk()).toBe(before)
+  expect(restored().prompt).toBe(prompt + '\n\n对白：' + dialogue)
+  expect(restored().meta?.subtitle).toBe(subtitle)
+  expect(restored().meta).not.toHaveProperty('dialogue')
+  canvas().updateNodePrompt(shot.id, prompt)
+  await persistActiveWorkbenchProjectNow()
+  expect(byShot(saved().payload.generationCanvas.nodes)['own-caption/video']!.meta).not.toHaveProperty('dialogue')
+  await open()
+  expect(restored().prompt).toBe(prompt)
+  expect(restored().meta?.subtitle).toBe(subtitle)
+  expect(restored().meta).not.toHaveProperty('dialogue')
 })
 
 it('静音镜头里的单字对白和自写字幕，存盘重开后镜头与模板各保留一份', async () => {

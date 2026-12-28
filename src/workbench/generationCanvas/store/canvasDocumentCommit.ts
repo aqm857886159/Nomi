@@ -223,8 +223,13 @@ export const createCanvasDocumentActions: CanvasSliceCreator<CanvasDocumentActio
       }
       case 'load-tail': {
         // S5-b-1 崩溃恢复:把快照之后落盘的事件(lastSeq 尾巴)重放回投影。reducer 全 case 幂等。
-        if (!write.events.length) return
         const state = get()
+        if (!write.events.length) {
+          // 有存盘游标也可能没有可接的事件（包括日志不可读）。仍须在原快照上收口一次。
+          const nodes = state.nodes.map(nodeWithDialogueInPrompt)
+          if (nodes.some((node, index) => node !== state.nodes[index])) restoring(() => set({ nodes }))
+          return
+        }
         const projection = replayCanvasEvents(write.events, { nodes: state.nodes, edges: state.edges, groups: state.groups })
         assertProductionCanvasProjectIdentity(state.projectId, projection.nodes, 'load event tail')
         // 拆解进度的每一下写都走 canvas.node.updated 进了事件日志，重放会把 `status: 'running'` 原样写回来——

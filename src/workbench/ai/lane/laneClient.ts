@@ -23,6 +23,7 @@ import type { LaneComposerContext, LaneConversationAddress, LaneDesktopCommand, 
 import { laneConversationOf } from '../../../../electron/shared/agentLane/laneConversation'
 import { laneComposerIntent, type LaneComposerIntent } from '../../../../electron/shared/agentLane/laneComposerIntent'
 import { LaneCommandFailure, laneCommandFailureAsResult } from './laneCommandFailure'
+import { useWorkbenchStore } from '../../workbenchStore'
 
 export type LaneCommandResult = LaneDesktopResult
 
@@ -149,7 +150,10 @@ const NO_BRIDGE: LaneCommandResult = {
   diagnostic: 'nomiDesktop.agentLane is not exposed on this build',
 }
 
-export function createLaneClient(bridge: LaneBridge | undefined = resolveLaneBridge()): LaneClient {
+export function createLaneClient(
+  bridge: LaneBridge | undefined = resolveLaneBridge(),
+  onOpenPolicy?: (policy: LaneComposerContext['approvalPolicy']) => void,
+): LaneClient {
   let latest: LaneWorkspaceProjection = EMPTY_LANE_WORKSPACE
   let current: Readonly<{ subscriptionId: string; binding: ProjectBinding }> | null = null
   let reopen: { binding: ProjectBinding; model?: LaneComposerContext['model'] } | null = null
@@ -308,6 +312,7 @@ export function createLaneClient(bridge: LaneBridge | undefined = resolveLaneBri
       setConnectionFailure(result.ok ? null : result)
       if (generation === epoch && result.ok && result.workspaceId) {
         current = Object.freeze({ subscriptionId: result.workspaceId, binding: Object.freeze({ ...binding }) })
+        if (result.approvalPolicy) onOpenPolicy?.(result.approvalPolicy)
         const buffered = openingProjections.get(result.workspaceId)
         if (buffered) publish(buffered)
       }
@@ -399,7 +404,7 @@ export function createLaneClient(bridge: LaneBridge | undefined = resolveLaneBri
 }
 
 /** One subscription owner for the persistent panel and collapsed dock. */
-export const laneClient = createLaneClient()
+export const laneClient = createLaneClient(resolveLaneBridge(), policy => useWorkbenchStore.getState().setProjectAgentApprovalPolicy(policy))
 
 // 走查探针（只读，仓里既有的 `__nomiE2E` 写法：只在 localStorage 置了旗才给值，生产不置旗）。
 // 真 App 走查要核「卡上画的就是宿主那一份」，而那一份唯一的来路就是这条投影——2026-10-05 起没有第二条去拉它的 IPC。

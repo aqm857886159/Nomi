@@ -4,6 +4,7 @@ import { mentionUrlsInOrder } from '../../assets/promptMentions'
 import { storyboardShotIdsForTarget, isStoryboardReference } from '../resident/residentReferences'
 // Composer intent and input remain local; the lane owns execution, model catalog resolution, and approvals.
 import React from 'react'
+import pLimit from 'p-limit'
 import { useTranslation } from 'react-i18next'
 import type { LaneThinkingLevel } from '../../../../electron/shared/agentLane/laneContracts'
 import { LANE_COMPOSER_CONTEXT_LIMITS, truncateUtf8ToBytes, type LaneComposerContext } from '../../../../electron/shared/agentLane/laneDesktopContracts'
@@ -38,6 +39,10 @@ import type { StoryboardRequestTarget } from '../../../../electron/shared/agentC
 import { laneConversationOf } from '../../../../electron/shared/agentLane/laneConversation'
 
 export type AgentPanelV4ActionFailure = ProjectedLaneFailure
+
+// 所有面板共用主进程的一个权限写口。上一笔成功后才写下一笔，撤回失败时仍显示真实生效的档位。
+const writePermission = pLimit(1)
+const permissionPending = () => writePermission.activeCount > 0 || writePermission.pendingCount > 0
 
 type FailureTranslate = (key: string, options?: Record<string, unknown>) => string
 
@@ -222,7 +227,11 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
   const approvalPolicy = useWorkbenchStore((state) => state.projectAgentApprovalPolicy)
   const setApprovalPolicy = useWorkbenchStore((state) => state.setProjectAgentApprovalPolicy)
   const owner = laneClient.context()
-  const policyIntent = React.useRef(0)
+  const mounted = React.useRef(true)
+  React.useLayoutEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false }
+  }, [])
   const visibleConversation = laneConversationOf(data.snapshot)
   // No draft exclusions cross a conversation, project or surface boundary.
   const canvasScope = React.useMemo(() => ({
@@ -260,7 +269,7 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
 
   const send = React.useCallback(async (rawText: string, options?: { skillKey?: string; displayText?: string; continueFromEntryId?: string; retryFromEntryId?: string; choice?: 'primary' | 'secondary'; openStoryboardResult?: true }) => {
     const text = rawText.trim()
-    if (!text) return false
+    if (!text || permissionPending()) return false
     if (full) {
       onFull()
       return false
@@ -268,7 +277,7 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
     setFailure(null)
     setTidyRun((now) => (now?.reason === undefined ? now : null))
     const state = useWorkbenchStore.getState()
-    if (state.projectAgentAdmissionId) return false
+    if (state.projectAgentAdmissionId || state.projectAgentApprovalPolicy.mode !== approvalPolicy.mode) return false
     const replaying = Boolean(options?.retryFromEntryId || options?.continueFromEntryId)
     const capturedDraftRevision = state.projectAgentDraftRevision
     const capturedSkill = replaying ? null : state.creationActiveSkill
@@ -367,6 +376,8 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
       })
       const pending = pendingAdmission.current
       if (pending?.id !== admissionId) return false
+      // 输入准备期间也可能切档。保留原稿，由用户在已确认的权限下重新发送。
+      if (permissionPending() || useWorkbenchStore.getState().projectAgentApprovalPolicy.mode !== approvalPolicy.mode) return false
       pending.dispatched = true
       await checked(laneClient.say(text, options?.choice ?? 'primary', context, conversation))
       if (!stillCurrent() || useWorkbenchStore.getState().projectAgentAdmissionId !== admissionId) return false
@@ -400,7 +411,7 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
     finally {
       releaseAdmission(admissionId)
     }
-  }, [canvasScope, checked, data.selectedModel, thinkingLevel, surface, t, releaseAdmission, full, onFull, limit])
+  }, [canvasScope, checked, data.selectedModel, thinkingLevel, surface, t, releaseAdmission, full, onFull, limit, approvalPolicy.mode])
 
   const answer = (action: 'allow-once' | 'allow-session' | 'deny' | 'answer', reason?: string) => {
     const pending = data.primaryPending
@@ -514,13 +525,19 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
     },
     selectedLibraryPrompt, setSelectedLibraryPrompt,
     permission: approvalPolicy.mode,
-    setPermission: (tier, expectedResolution) => run(async () => {
-      if (!owner || owner.subscriptionId !== laneClient.context()?.subscriptionId) return
-      const intent = ++policyIntent.current
-      const policy = approvalPolicyForTier(tier)
-      await checked(laneClient.setPolicy(policy, expectedResolution))
-      if (intent === policyIntent.current && owner.subscriptionId === laneClient.context()?.subscriptionId) setApprovalPolicy(policy)
-    }),
+    setPermission: (tier, expectedResolution) => {
+      if (!owner || !mounted.current) return
+      const current = () => owner.subscriptionId === laneClient.context()?.subscriptionId
+      void writePermission(async () => {
+        // 卸载后不新授予直接生成，但已点的撤回和已落盘的回执仍属于原工作区。
+        if (!current() || (!mounted.current && tier === 'direct')) return
+        const policy = approvalPolicyForTier(tier)
+        await checked(laneClient.setPolicy(policy, expectedResolution))
+        if (current()) setApprovalPolicy(policy)
+      }).catch((caught: unknown) => {
+        if (mounted.current && current()) setFailure(projectActionFailure(caught, t))
+      })
+    },
     setThinkingLevel: (level) => {
       if (!visibleAddress) return
       run(() => checked(laneClient.setThinkingLevel(level, visibleAddress)))

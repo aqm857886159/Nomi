@@ -6,6 +6,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { isViewportSave, withSavedViewports } from "../shared/canvas/canvasViewports";
+import { keepUnreplayedDialogue, withShotDialogueInPrompt } from "../shared/canvas/shotDialogueInPrompt";
 import { ensureExportDirs } from "../export/exportPaths";
 import { readJsonFileAsync, writeJsonFileAtomicAsync } from "../jsonFile";
 import { isJsonRecord, type JsonRecord } from "../jsonUtils";
@@ -344,10 +345,10 @@ export function readProject(projectId: string): ProjectRecord | null {
   return normalizeProjectRecord(readJson<ProjectRecord>(path.join(projectDir, PROJECT_FILE), {} as ProjectRecord));
 }
 
-export async function readProjectAsync(projectId: string): Promise<ProjectRecord | null> {
+export async function readProjectAsync(projectId: string, phase?: "before-replay"): Promise<ProjectRecord | null> {
   await drainWorkspacePersistenceWrites();
   const id = String(projectId || "").trim();
-  const workspaceRecord = await readWorkspaceProjectAsync(id, { settingsRoot: getSettingsRoot() });
+  const workspaceRecord = await readWorkspaceProjectAsync(id, { settingsRoot: getSettingsRoot() }, phase);
   if (workspaceRecord) return workspaceRecord;
 
   const projectDir = legacyProjectDirById(id);
@@ -416,13 +417,18 @@ export async function updateProject(
   const target = findWorkspaceForEdit(deps.settingsRoot, id);
   if (target) {
     let before: ProjectRecord | undefined;
-    const written = await updateWorkspaceProject(id, (current) => {
+    let keptDialogue = false;
+    const written = await updateWorkspaceProject(id, (current, stored) => {
       const next = change(current);
-      if (next) before = current;
-      return next;
+      if (!next) return null;
+      const pending = current === stored ? next : keepUnreplayedDialogue(stored, next);
+      keptDialogue = pending !== next;
+      // 后台只记真正改过的那几格，不把打开时才会合并的原话记成一次用户修改。
+      before = keptDialogue ? stored : current;
+      return pending;
     }, deps, "content", undefined, target);
     if (before && written) logCanvasChange(id, before, written);
-    return written;
+    return keptDialogue && written ? withShotDialogueInPrompt(written) : written;
   }
   return enqueueProjectWrite(id, deps, async () => {
     const projectDir = legacyProjectDirById(id);

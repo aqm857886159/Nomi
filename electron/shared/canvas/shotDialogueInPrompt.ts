@@ -46,12 +46,12 @@ function mapSame(list: unknown, change: (item: unknown) => unknown): unknown {
   return next.some((item, index) => item !== list[index]) ? next : list;
 }
 
-/** 整份项目：没有老台词的原样返回同一个对象。存成模板的镜头一起并。 */
-export function withShotDialogueInPrompt<T extends { payload?: unknown }>(project: T): T {
+/** 打开项目时，日志可能整段改写提示词。先让它在旧节点上重放，模板不参与重放。 */
+export function withShotDialogueInPrompt<T extends { payload?: unknown }>(project: T, phase?: "before-replay"): T {
   const payload = project.payload;
   if (!isBag(payload) || !isBag(payload.generationCanvas)) return project;
   const canvas = payload.generationCanvas;
-  const nodes = mapSame(canvas.nodes, nodeWithDialogueInPrompt);
+  const nodes = phase === "before-replay" && payload.generationCanvasLastSeq ? canvas.nodes : mapSame(canvas.nodes, nodeWithDialogueInPrompt);
   const workflowTemplates = mapSame(canvas.workflowTemplates, (template) => {
     if (!isBag(template)) return template;
     const entries = mapSame(template.nodes, (entry) => {
@@ -62,4 +62,28 @@ export function withShotDialogueInPrompt<T extends { payload?: unknown }>(projec
   });
   if (nodes === canvas.nodes && workflowTemplates === canvas.workflowTemplates) return project;
   return { ...project, payload: { ...payload, generationCanvas: { ...canvas, nodes, ...(workflowTemplates === canvas.workflowTemplates ? {} : { workflowTemplates }) } } };
+}
+
+/** 后台交回结果时没接过日志。游标和提示词都没改的老镜头，原话留给打开项目的那一步。 */
+export function keepUnreplayedDialogue<T extends { payload?: unknown }>(saved: { payload?: unknown }, next: T): T {
+  const old = saved.payload;
+  const payload = next.payload;
+  if (!isBag(old) || !old.generationCanvasLastSeq || !isBag(payload) || old.generationCanvasLastSeq !== payload.generationCanvasLastSeq) return next;
+  if (!isBag(old.generationCanvas) || !Array.isArray(old.generationCanvas.nodes) || !isBag(payload.generationCanvas)) return next;
+  const canvas = payload.generationCanvas;
+  const originals = new Map(old.generationCanvas.nodes.filter(isBag).map((node) => [node.id, node]));
+  const nodes = mapSame(canvas.nodes, (node) => {
+    if (!isBag(node) || !isBag(node.meta) || "dialogue" in node.meta) return node;
+    const original = originals.get(node.id);
+    if (!original || original.kind !== node.kind || !isBag(original.meta) || !words(original.meta.dialogue)) return node;
+    const visible = nodeWithDialogueInPrompt(original);
+    if (visible === original || visible.prompt !== node.prompt || !isBag(visible.meta)) return node;
+    const meta: Bag = { ...node.meta, dialogue: original.meta.dialogue };
+    if (node.meta.subtitle === visible.meta.subtitle) {
+      if ("subtitle" in original.meta) meta.subtitle = original.meta.subtitle;
+      else delete meta.subtitle;
+    }
+    return { ...node, prompt: original.prompt, meta };
+  });
+  return nodes === canvas.nodes ? next : { ...next, payload: { ...payload, generationCanvas: { ...canvas, nodes } } };
 }

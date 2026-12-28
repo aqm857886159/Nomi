@@ -6,7 +6,7 @@ import type {
 } from '../../../../electron/shared/agentLane/laneContracts'
 import type { LaneDesktopCommand } from '../../../../electron/shared/agentLane/laneDesktopContracts'
 import {
-  EMPTY_LANE_PROJECTION, EMPTY_LANE_WORKSPACE, createLaneClient, resolveLaneBridge, type LaneBridge, type LaneCommandResult,
+  EMPTY_LANE_PROJECTION, EMPTY_LANE_WORKSPACE, createLaneClient, laneClient, resolveLaneBridge, type LaneBridge, type LaneCommandResult,
 } from './laneClient'
 
 function fakeBridge() {
@@ -44,6 +44,39 @@ const projection = (text: string): LaneProjection => ({
 })
 
 describe('laneClient', () => {
+  it('冷启和回库重开按主进程回执显示权限，旧项目晚到的回执不覆盖新项目', async () => {
+    const { useWorkbenchStore } = await import('../../workbenchStore')
+    const before = useWorkbenchStore.getState()
+    const { bridge, push, sent } = fakeBridge()
+    const project = { projectId: 'a', immutableProjectUuid: 'uuid-a', projectGeneration: 1 }
+    let finish!: (result: LaneCommandResult) => void
+    const direct = { ok: true, workspaceId: 'one', approvalPolicy: { mode: 'direct' } } as const
+    bridge.send = async command => {
+      sent.push(command)
+      if (command.kind !== 'workspace-open') return { ok: true }
+      if (command.binding.projectId === 'b') return new Promise(resolve => { finish = resolve })
+      push({ ...workspace(projection('history')), workspaceId: 'one' })
+      return direct
+    }
+    const displayed = () => useWorkbenchStore.getState().projectAgentApprovalPolicy.mode
+    laneClient.connect(bridge)
+    try {
+      await laneClient.open(project)
+      expect(displayed()).toBe('direct')
+      await laneClient.close()
+      before.setProjectAgentApprovalPolicy({ mode: 'request' })
+      const late = laneClient.open({ ...project, projectId: 'b', immutableProjectUuid: 'uuid-b' })
+      await laneClient.open(project)
+      finish({ ok: true, workspaceId: 'late', approvalPolicy: { mode: 'request' } })
+      await late
+      expect(displayed()).toBe('direct')
+      expect(sent.some(command => command.kind === 'workspace-policy')).toBe(false)
+    } finally {
+      laneClient.connect(undefined)
+      useWorkbenchStore.setState(before)
+    }
+  })
+
   it('keeps failure visible and retries the last binding', async () => {
     const { bridge, sent } = fakeBridge()
     bridge.send = vi.fn()
