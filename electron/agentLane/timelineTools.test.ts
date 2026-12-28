@@ -564,7 +564,7 @@ describe('set_aspect_ratio（#488 三条必过反例 + 幂等）', () => {
         ...saved,
         tracks: saved.tracks.map((track) => ({
           ...track,
-          clips: track.clips.map((clip) => (clip as { id?: string }).id === 'clip-b'
+          clips: (track.clips ?? []).map((clip) => (clip as { id?: string }).id === 'clip-b'
             ? { ...(clip as Record<string, unknown>), framingIn: { every: manualEvery } }
             : clip),
         })),
