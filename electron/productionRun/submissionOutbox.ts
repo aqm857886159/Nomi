@@ -117,6 +117,8 @@ export type SubmissionOutboxDependencies = {
    * 生产里由提交出口（`productionGenerationSubmission`）自己接上镜头认领闸（画布接手 / 删节点 / 急停），装配方换不掉。
    */
   beforeDispatch?: (input: ProviderDispatchInput) => void | Promise<void>;
+  /** 同步复核即将交给 executeBatch 的那一版 Run，不得在复核与落盘之间让出执行权。 */
+  assertDispatchSnapshot?: (input: Pick<ProviderDispatchInput, "run" | "job">) => void;
   /** Keep a paid reply in memory for fenced recovery only. */
   onFencedReceipt?: (receipt: PaidSubmissionReceipt) => void;
   persistAcceptance?: (receipt: PaidSubmissionReceipt, input: ProviderDispatchInput) => void;
@@ -388,13 +390,17 @@ export function createSubmissionOutbox(deps: SubmissionOutboxDependencies) {
 
     // 预留 → 提交意向 → 提交中：三条命令、同样的命令号、同样的先后，**一次落盘**（发动机收敛第一刀第 3 步的性能尾巴；
     // 以前是三次完整落盘）。顺序与崩溃语义不变：这一批要么整体在盘上、要么整体不在，都发生在交给供应商之前。
-    const ledger = deps.repository.readBudgetLedger(request.projectId, request.runId);
     const commandPrefix = intentKey;
     // 准入闸是异步的：落这一批之前重读一次（别的写手可能刚落了一条，修订号以盘上为准）。
     run = requiredRun(deps.repository, request.projectId, request.runId);
     const current = requiredJob(run, request.jobId);
-    if (current.status !== "authorized" || current.providerTaskId || current.providerBusyCount !== job.providerBusyCount) {
+    const ledger = deps.repository.readBudgetLedger(request.projectId, request.runId);
+    if (current.status !== "authorized" || current.providerTaskId || current.attempt !== job.attempt || current.providerBusyCount !== job.providerBusyCount) {
       throw new SubmissionReconciliationRequiredError();
+    }
+    deps.assertDispatchSnapshot?.({ run, job: current });
+    if (ledger.reservations[reservationId]?.status === "released") {
+      throw new SubmissionAuthorizationError("reservation-released");
     }
     const issuedAt = now();
     const preDispatch: Array<Omit<RunCommand, "expectedRevision">> = [...(request.leadingCommands ?? [])];

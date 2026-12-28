@@ -69,16 +69,17 @@ async function setup(imageReply?: unknown) {
     });
     return result;
   });
+  const beforeDispatch = vi.fn((): void => undefined);
   const submission = createProductionGenerationSubmission({
     repository, projectRoot: root, immutableProjectUuid: "uuid-1", projectGeneration: 1, intentMacKey: "test-intent-key",
-    beforeDispatch: () => undefined, now,
+    beforeDispatch, now,
     provider: { providerId: "fixture-provider", capabilities, buildRequest: (value) => value, submit },
   });
   const started = submission.start({ ...input, admission: await landedAdmission(repository, "project-1", "op-1") });
   const outcome = started.then((value) => ({ value, error: null }), (error: unknown) => ({ value: null, error }));
   await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
   const job = () => repository.read("project-1", "op-1")!.jobs[0];
-  return { root, repository, submission, submit, outcome, job, answer: (id = "task-1") => answer({ providerTaskId: id }), fail: (e: Error) => fail(e) };
+  return { root, repository, submission, submit, beforeDispatch, outcome, job, answer: (id = "task-1") => answer({ providerTaskId: id }), fail: (e: Error) => fail(e) };
 }
 
 const lockFile = (root: string) => productionRunPaths(root, "op-1").lock;
@@ -139,6 +140,44 @@ describe("slow synchronous provider", () => {
     run.answer("accepted-once");
     expect((await run.outcome).value).toMatchObject({ providerTaskId: "accepted-once", attempt: 1 });
     expect(run.job().status).toBe("provider_accepted");
+  });
+
+  it("cannot submit a busy retry cancelled after admission but before the outbox write", async () => {
+    const run = await setup();
+    const read = () => run.repository.read(input.projectId, input.operationId)!;
+    expect(run.beforeDispatch).toHaveBeenCalledTimes(1);
+    run.beforeDispatch.mockImplementationOnce(() => {
+      // Do not return this promise. Cancel between the two await continuations.
+      void Promise.resolve().then(() => undefined).then(() => {
+        const current = read();
+        applyRunControl(run.repository, input.projectId, input.operationId, current, {
+          commandId: "cancel-after-retry-admission",
+          expectedRevision: current.revision,
+          type: "run.control",
+          payload: { action: "cancel" },
+          issuedAt: new Date().toISOString(),
+        });
+      });
+    });
+
+    run.fail(Object.assign(new Error("concurrency limit reached"), {
+      providerAnswer: { httpStatus: 429, taskIdReturned: false, envelopeFailure: false, concurrencyBusy: true },
+    }));
+    await vi.advanceTimersByTimeAsync(100);
+
+    const job = run.job()!;
+    expect(job).toMatchObject({ status: "authorized", providerBusyCount: 1 });
+    const reservationId = `${input.operationId}:${job.jobId}:${job.attempt}`;
+    const reservation = () => run.repository.readBudgetLedger(input.projectId, input.operationId).reservations[reservationId];
+    expect(reservation()?.status).toBe("reserved");
+
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(run.beforeDispatch).toHaveBeenCalledTimes(2);
+    expect(read().status).toBe("cancelled");
+    expect(reservation()?.status).toBe("released");
+    expect(run.submit).toHaveBeenCalledTimes(1);
+    expect(run.job()).toMatchObject({ status: "authorized", providerBusyCount: 1 });
+    expect(run.job()!.providerTaskId).toBeFalsy();
   });
 
   it.each(["cancel", "pause"] as const)("%s settles only terminal queued reservations", async (action) => {

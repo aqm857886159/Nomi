@@ -22,7 +22,7 @@
  *
  * 设计卡：docs/plan/2026-10-05-engine-convergence-cut1-step12-design-card.md、docs/plan/2026-10-05-engine-convergence-cut1-step34-design-card.md。
  */
-import { queuedForProvider } from "../productionRun/providerSubmissionQueue";
+import { cancelledProviderQueue, queuedForProvider } from "../shared/productionShotJobs";
 import { readCanvasNodeScopeFromRecord, type CanvasScopeStamp } from "../shared/canvas/canvasNodeScopeSnapshot";
 import { setImmediate as yieldToMain } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
@@ -448,6 +448,7 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
     const settled = readSettledCanvasResult(projectRoot, run, job, kind);
     if (settled) return settled;
     if (job.status === "needs_attention") return failedResult(job, kind, projectRoot, run);
+    if (cancelledProviderQueue(run, job)) return { ...failedResult(job, kind), error: "cancelled" };
     if (queuedForProvider(job)) return queuedProviderResult(run.runId, kind);
     if (job.providerTaskId) return { id: job.providerTaskId, kind, status: "queued", assets: [], raw: {} };
     throw coded(`node_generation_in_flight: ${run.runId}`, "node_generation_in_flight", "in_flight");
@@ -479,6 +480,10 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
     }
     if (job.status === "submission_unknown" && job.providerBusyCount !== undefined) {
       throw new Error(tagNomiError("submission-unknown", job.errorMessage || "The previous request got no result"));
+    }
+    if (cancelledProviderQueue(run, job)) {
+      if (!transient || hasOpenMarker()) settle(projectId, projectRoot, runId, job);
+      return { ...failedResult(job, kind), error: "cancelled" };
     }
     if (queuedForProvider(job)) return queuedProviderResult(runId, kind);
     if (!job.providerTaskId && submitting.has(`${projectId}\u0000${runId}`)) return running(runId);

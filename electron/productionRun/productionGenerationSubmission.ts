@@ -337,6 +337,9 @@ export function createProductionGenerationSubmission(deps: ProductionGenerationS
           await deps.beforeDispatch?.({ run: dispatchInput.run, job: dispatchInput.job });
           assertShotCanDispatch({ run: dispatchInput.run, job: dispatchInput.job });
         },
+        assertDispatchSnapshot: ({ run, job }) => {
+          createProductionShotDispatchGuard({ readRun: () => run })({ run, job });
+        },
         dispatch: async (dispatchInput) => {
           const currentBinding = dispatchInput.job.executionBinding;
           if (!currentBinding) throw new Error("Generation job is missing its sealed execution binding");

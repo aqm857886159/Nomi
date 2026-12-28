@@ -65,6 +65,50 @@ describe("durable provider queue", () => {
     });
   }
 
+  it.each(["poll-first", "open-first"] as const)(
+    "settles a cancelled unaccepted provider queue (%s)",
+    async (order) => {
+      vi.useFakeTimers();
+      try {
+        const h = setup();
+        const runRecordId = "cancel-local-queue";
+        const read = () => runOf(h.repository, runRecordId)!;
+        const open = () => h.runs.canvasOpenRuns({ projectId: PROJECT, nodeId: "node-a" });
+        const poll = () => h.runs.poll({ projectId: PROJECT, runRecordId, senderId: h.senderId });
+        h.vendor.answer = async () => { throw busy(); };
+
+        await expect(h.submit("node-a", runRecordId)).resolves.toMatchObject({
+          status: "queued", providerQueued: true,
+        });
+        expect(read().jobs[0]).toMatchObject({ status: "authorized", providerBusyCount: 1 });
+        expect(open()).toMatchObject([{ runRecordId, reason: "in_flight", hasTaskId: false }]);
+        expect(reservationStatus(h, runRecordId)).toEqual(["reserved"]);
+
+        const current = read();
+        await h.service.command(PROJECT, current.runId, {
+          commandId: "cancel-local-queue",
+          expectedRevision: current.revision,
+          type: "run.control",
+          payload: { action: "cancel" },
+          issuedAt: new Date().toISOString(),
+        });
+        await vi.advanceTimersByTimeAsync(1100);
+        expect(read().status).toBe("cancelled");
+        expect(reservationStatus(h, runRecordId)).toEqual(["released"]);
+        expect(h.vendor.executes).toHaveLength(1);
+
+        if (order === "open-first") expect(open()).toEqual([]);
+        await expect(poll()).resolves.toMatchObject({ status: "failed", error: "cancelled" });
+        expect(open()).toEqual([]);
+        expect(openCanvasRuns(h.root)).toEqual([]);
+        expect(read().status).toBe("cancelled");
+        expect(h.vendor.executes).toHaveLength(1);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
   it("drains a refused shot without duplicating a sibling or a reservation", async () => {
     const h = setup();
     h.vendor.answer = async call => {
