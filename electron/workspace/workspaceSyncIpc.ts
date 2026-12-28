@@ -46,7 +46,8 @@ async function inspectProjectSync(
     if (snapshot?.id !== id || (await findRegisteredWorkspaceRootAsync(settingsRoot, id)) !== rootPath) throw unavailable();
     const latest = read();
     if (latest) return recheck(latest);
-    return { status: "registration-unknown", projectId: id, rootPath };
+    const unknown = { status: "registration-unknown" as const, projectId: id, rootPath };
+    return latest === undefined ? { ...unknown, registrationUnavailable: true } : unknown;
   }
   // 表不可用不等于首次打开。保留缺件/损坏结果，正常清单不授予同步就绪标记。
   if (baseline === undefined) {

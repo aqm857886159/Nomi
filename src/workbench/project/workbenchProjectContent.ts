@@ -82,7 +82,10 @@ export const PROJECT_SESSION_FIELD_ROLES: Readonly<Record<string, Readonly<Recor
   },
   'useAgentFormViewStore': { machineBySurface: UI_STATE, canvasFollows: UI_STATE },
   'useNodePromptFocusStore': { request: UI_STATE },
-  'useWhiteboardSession': { nodeId: UI_STATE },
+  'useWhiteboardSession': {
+    nodeId: UI_STATE,
+    cancelBaseline: { none: '画板会话打开前快照，仅用于 Esc 取消回退，引用来自节点本身或当前编辑草稿，关板与切项目时清空' },
+  },
   'useShotVerifyStore': {
     status: UI_STATE, deviations: { none: '审片偏差说明（文字 + 节点 id），不是素材引用' },
     unverified: { none: '审片未校验说明（原因码 + 节点 id），不是素材引用' }, budget: UI_STATE,
@@ -106,4 +109,13 @@ export const PROJECT_SESSION_FIELD_ROLES: Readonly<Record<string, Readonly<Recor
   'useNodePointerStore': { locatedNodeId: UI_STATE, returnTo: UI_STATE },
   'useGenerationViewStore': { view: UI_STATE, reveal: UI_STATE, inspectorKey: UI_STATE },
   'useGenerationPageLayerTenants': { open: UI_STATE },
+  'useRegionEditSession': {
+    open: UI_STATE,
+    drafts: { none: '区域改图会话草稿（框坐标、一句话与参数覆盖），源图来自节点主结果本身（已在 content 里）' },
+    peekNodeId: UI_STATE,
+    sizes: { none: '按源图地址缓存的真实像素宽高，源图来自节点主结果本身（已在 content 里）' },
+  },
+  'useRegionEditAsks': {
+    asks: { none: '助手发起的区域改图待确认项：只存节点 id、draftKey、模型目录与回调，源图在节点本身（已在 content 里）' },
+  },
 }

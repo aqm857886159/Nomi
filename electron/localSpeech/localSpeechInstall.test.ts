@@ -105,9 +105,17 @@ async function loadInstall(engine: ReturnType<typeof engineFixture>) {
   return import("./localSpeechInstall");
 }
 
+function voiceFixture() {
+  const bytes = Buffer.from("voice");
+  const url = "/fixture-voice.bin";
+  routes.set(url, bytes);
+  return { id: "fixture-voice", fileName: "fixture-voice.bin", downloadUrl: `${origin}${url}`, sizeBytes: bytes.byteLength, sha256: sha(bytes), license: "MIT", sourcePage: "https://example.invalid/fixture" };
+}
+
 const tierOf = (model: { downloadUrl: string; sizeBytes: number; sha256: string; fileName: string; id: string }) => ({
   id: "balanced" as const,
   model: { ...model, license: "MIT", sourcePage: "https://example.invalid/fixture" },
+  voiceModel: voiceFixture(),
   alignmentPreset: "large.v3.turbo",
   measuredCer: 0.065,
   measuredRealtimeFactor: 11.5,
@@ -131,6 +139,7 @@ describe.runIf(ENGINE_SHIPS_HERE)("本地转写引擎安装（本平台发引擎
     expect(fs.existsSync(ready.executablePath)).toBe(true);
     expect(fs.statSync(ready.executablePath).mode & 0o111).toBeGreaterThan(0);
     expect(fs.existsSync(ready.modelPath)).toBe(true);
+    expect(fs.existsSync(ready.voiceModelPath)).toBe(true);
     expect(install.isLocalSpeechEngineInstalled(engine)).toBe(true);
     const cacheRoot = path.dirname(path.dirname(ready.executablePath));
     expect(fs.readdirSync(cacheRoot)).not.toContain("engine-fixture.zip");
@@ -209,12 +218,38 @@ describe.runIf(ENGINE_SHIPS_HERE)("本地转写引擎安装（本平台发引擎
     await expect(install.ensureLocalSpeechReady(model)).rejects.toMatchObject({ reason: "unsupported-platform" });
   });
 
-  it("首次下载的分母就是引擎包加权重，不再多下静音过滤模型", async () => {
+  it("首次下载的分母就是引擎包加两份模型", async () => {
     const engine = engineFixture({ members: { "whisper-server": Buffer.from("real") }, executable: "whisper-server" });
     const install = await loadInstall(engine);
     const model = modelFixture(Buffer.from("weights"));
 
-    expect(install.pendingLocalSpeechBytes(model, engine)).toBe(engine.archive.sizeBytes + model.model.sizeBytes);
+    expect(install.pendingLocalSpeechBytes(model, engine)).toBe(engine.archive.sizeBytes + model.model.sizeBytes + model.voiceModel.sizeBytes);
+  });
+
+  it("老用户只缺人声模型：不再问「要不要下几百 MB」，用的时候补那一份", async () => {
+    const engine = engineFixture({ members: { "whisper-server": Buffer.from("real") }, executable: "whisper-server" });
+    const install = await loadInstall(engine);
+    const model = modelFixture(Buffer.from("weights"));
+    const { voiceModelPath } = await install.ensureLocalSpeechReady(model);
+    fs.rmSync(voiceModelPath);
+
+    expect(install.isLocalSpeechModelCached(model)).toBe(true);
+    expect(install.pendingLocalSpeechBytes(model, engine)).toBe(model.voiceModel.sizeBytes);
+    await install.ensureLocalSpeechReady(model);
+    expect(fs.existsSync(voiceModelPath)).toBe(true);
+  });
+
+  it("几段一起听、都是第一次用：只下一份，后到的等着用同一份", async () => {
+    const engine = engineFixture({ members: { "whisper-server": Buffer.from("real") }, executable: "whisper-server" });
+    const install = await loadInstall(engine);
+    const model = modelFixture(Buffer.from("weights"));
+    let asked = 0;
+    server.on("request", (request) => { if (request.url?.endsWith(".zip")) asked += 1; });
+
+    const ready = await Promise.all([1, 2, 3].map(() => install.ensureLocalSpeechReady(model)));
+
+    expect(new Set(ready.map((files) => files.modelPath)).size).toBe(1);
+    expect(asked).toBe(1);
   });
 
   it("已装好的引擎与权重不会被重下（存在即已校验，见下载层第 3 条规矩）", async () => {

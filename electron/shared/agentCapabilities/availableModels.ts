@@ -32,6 +32,9 @@ export type AgentModelVariant = {
   modelKey?: string;
 };
 
+/** 只读目录。只有读方持有同一版时才省略行，空目录仍返回 entries: []。 */
+export type AgentModelSnapshot = Readonly<{ revision: number; entries?: readonly AgentModelEntry[] }>;
+
 export type AgentModelEntry = {
   /**
    * 目录里这个模型的 id。**模型面与宿主面同名**（`add_shots` 的 `model`、

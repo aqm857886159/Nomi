@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TimelineVersion } from '../../../../electron/shared/contracts/timelineVersions'
 import { TooltipProvider } from '../../../design/tooltip'
 import i18n from '../../../i18n'
+import { AutoCaptionsButton, useAutoCaptionsAction } from '../../preview/AutoCaptions'
 import { createWorkbenchAdoptionPorts } from '../../adoption/adoptionStorePorts'
 import { useEditingSide } from '../../ai/resident/timelineAgentSurface'
 import { useWorkbenchStore } from '../../workbenchStore'
@@ -269,5 +270,35 @@ describe('列表和顶上那一行', () => {
     expect(bar()?.textContent).toContain(text('timelineVersions.lostAfter', { lost: text('timelineEditor.clip.lost', { clip: text('timelineVersions.titled', { title: 's2' }) }) }))
     await press(host.querySelector('[data-version-go-back]'))
     expect(store().timeline.tracks.flatMap((track) => track.clips).map(({ id, startFrame }) => [id, startFrame])).toEqual([['s1', 0], ['s2', 90], ['s3', 180]])
+  })
+
+  it('回看旧版时自动字幕两个共用入口同时禁用并说明先回到这一版，退出后恢复可用', async () => {
+    let menuAction!: ReturnType<typeof useAutoCaptionsAction>
+    function Probe() {
+      menuAction = useAutoCaptionsAction()
+      return <AutoCaptionsButton data-test-auto-captions />
+    }
+    const probeHost = document.body.appendChild(document.createElement('div'))
+    const probeRoot = createRoot(probeHost)
+    try {
+      await act(async () => probeRoot.render(<MantineProvider><Probe /></MantineProvider>))
+      const button = () => probeHost.querySelector('[data-test-auto-captions]') as HTMLButtonElement
+      expect(menuAction.disabled).toBe(false)
+      expect(button().disabled).toBe(false)
+
+      await press(lines()[1].querySelector('button'))
+      expect(menuAction.disabled).toBe(true)
+      expect(menuAction.disabledReason).toBe(text('timelineVersions.editFirst'))
+      expect(button().disabled).toBe(true)
+      expect(button().title).toBe(text('timelineVersions.editFirst'))
+
+      await press(host.querySelector('[data-version-leave]'))
+      expect(menuAction.disabled).toBe(false)
+      expect(menuAction.disabledReason).toBeUndefined()
+      expect(button().disabled).toBe(false)
+    } finally {
+      act(() => probeRoot.unmount())
+      probeHost.remove()
+    }
   })
 })
