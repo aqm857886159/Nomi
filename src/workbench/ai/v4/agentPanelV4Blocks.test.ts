@@ -86,6 +86,17 @@ describe('① 用户气泡', () => {
     expect(markup.indexOf('data-v4-chip')).toBeGreaterThan(markup.indexOf('data-v4-block="user"'))
   })
 
+  it('附件：图片放它自己的小图，文档放文件图标，输入框里和发出去以后是同一格', () => {
+    const shot = { id: 'a', kind: 'file' as const, label: 'image.png', reference: { url: 'nomi-local://a.png', kind: 'image' as const } }
+    const doc = { id: 'b', kind: 'file' as const, label: '分镜第二稿.pdf' }
+    const onRemove = () => undefined
+    for (const markup of [html(el(V4UserBubble, { text: 'x', chips: [shot, doc] })),
+      html(el(AgentPanelV4Composer, { draft: fixedEditorOwner(''), draftReadOnly: true, chips: [{ ...shot, onRemove }, { ...doc, onRemove }] }))]) {
+      expect(markup.match(/nomi-local:\/\/a\.png/g)).toHaveLength(1)
+      expect(markup.match(/data-v4-chip-icon="file"/g)).toHaveLength(1)
+    }
+  })
+
   it('浅色用温润 ink-05 气泡、暗色用 ink-10 底，气泡内 chip 保持边框可读', () => {
     const dark = html(el(V4UserBubble, { text: 'x', darkMode: true }))
     const light = html(el(V4UserBubble, { text: 'x', chips: [{ kind: 'file', label: '样图.png' }] }))
@@ -648,7 +659,7 @@ describe('⑧ composer 底栏逐件', () => {
     expect(markup).toContain('data-v4-control="skill"')
     expect(markup).toContain('data-v4-control="permission"')
     expect(markup).toContain('data-v4-control="send"')
-    expect(markup).toContain('添加任意文件')
+    expect(markup).toContain(zhAgentPanelV4.addAnyFile)
     // 模型钮只显示模型名，没有 icon 跟着它。
     expect(markup).toContain('GPT-5.6')
     expect(markup.toLowerCase()).not.toContain('microphone')

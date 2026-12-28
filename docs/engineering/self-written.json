@@ -2495,6 +2495,10 @@
       "reason": "介入卡的外壳：统一槽位的边框与动作区"
     },
     {
+      "path": "src/workbench/ai/v4/AttachmentFace.tsx",
+      "reason": "附件认人的那一格：图片、视频、声音放自己的小图，文档放文件图标"
+    },
+    {
       "path": "src/workbench/ai/v4/AgentPanelV4Cards*",
       "reason": "面板里的领域卡片：任务卡、候选卡"
     },
@@ -8672,6 +8676,30 @@
       "revisitWhen": "use-gesture（或 dnd-kit）提供区分 release / cancel 并覆盖 blur、lostpointercapture、Esc 的会话原语时；或预览区 OverlaySelectionBox / TimelinePreview 的拖动也迁入同一会话、需要把它抽成通用手势层时"
     },
     {
+      "id": "agent-receipt-undo-hint",
+      "capability": "Agent 写入回执的撤销提示。完整对话和剪辑属性中的最近一问一答共用提示，只在当前对话点过的那次工具操作上显示。",
+      "status": "justified",
+      "paths": [
+        "src/workbench/ai/v4/useReceiptUndo.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "沿用 React Context 传递本次点击。V4ReceiptUndoScope 在会话变化或回执失效后清空请求。",
+          "source": "src/workbench/ai/v4/AgentPanelV4ReceiptExchange.tsx"
+        },
+        {
+          "name": "复用回执已有的 toolCallId 和 undoHint。撤销执行仍由原有入口核对宿主批准记录。",
+          "source": "src/workbench/ai/lane/laneReceiptUndo.ts"
+        },
+        {
+          "name": "常驻面板提供工作区、通道和线程组成的会话身份，两个视图都沿用它。",
+          "source": "src/workbench/ai/ProjectAgentResidentShell.tsx"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：同一个会话在完整对话和剪辑属性之间切换时，只有点过的那张写入回执可以展示手改后的撤销提示。通用上下文负责传值，由回执上的工具调用编号和当前提示决定显示内容。这里不保存撤销权限或项目快照。",
+      "revisitWhen": "完整对话与剪辑属性共用同一个回执操作组件时，把提示读取和点击处理并入该组件。"
+    },
+    {
       "id": "spend-card-host-hook",
       "capability": "Agent 面板付费卡的接线 hook（D2 SpendCardQ1）：出价（对话投影推来）× 那几镜节点的现读事实 → 卡的投影；主按钮那一下（交给画布 / 定位到节点）与「取消 / 先不发了」各自的在飞标记；按过「生成」的那几镜（卡关时闪）",
       "status": "justified",
@@ -9893,6 +9921,9 @@
       "reviewBy": "2027-01-19",
       "paths": [
         "electron/shared/filmFrameColors.ts",
+        "electron/export/colorNormalize.ts",
+        "electron/export/exportSegmentPlan.ts",
+        "electron/export/videoEncoderPolicy.ts",
         "electron/export/renderFilm.ts",
         "electron/export/ffmpegFiltergraph.ts",
         "electron/export/ffmpegGraphPrimitives.ts",

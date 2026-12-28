@@ -7,13 +7,9 @@ import { sameFileIdentity } from "../fileIdentity";
 import { copyAssetFile, writeAsset } from "../runtime";
 import { readAssetHeader } from "./assetBytes";
 import { assetBucketFromMeta, canonicalAssetFileName, extensionFromMime } from "./assetPaths";
-import { mediaKindFromContentType, mediaKindFromExtension, resolveContentType } from "./mediaTypes";
-import {
-  admitMediaImport,
-  type MediaImportRejection,
-  type MediaImportSurfaceId,
-} from "../shared/contracts/mediaImportPolicy";
-import { readStorageCapacity } from "./storageCapacity";
+import { resolveContentType } from "./mediaTypes";
+import { assertAdmitted, captureAgentAdmission, MediaImportRejectedError } from "./assetImportAdmission";
+import type { MediaImportSurfaceId } from "../shared/contracts/mediaImportPolicy";
 import { parseLocalAssetUrl } from "../protocol/localProtocol";
 import {
   playableMp4FileName,
@@ -56,13 +52,7 @@ type ImportLocalFileOptions = { allowSourcePath?: boolean; assertCurrent?: () =>
  */
 export type LocalFileImportPayload<K extends string = string> = JsonRecord & { projectId: string; kind?: NotGeneratedKind<K>; expectedKind?: never };
 
-/** 准入闸挡下时抛这个：调用方要把 rejection 里的数字讲给用户听，不许退化成一句「过大」。 */
-export class MediaImportRejectedError extends Error {
-  constructor(public readonly rejection: MediaImportRejection, public readonly fileName: string) {
-    super(`media import rejected: ${rejection.reason}`);
-    this.name = "MediaImportRejectedError";
-  }
-}
+export { MediaImportRejectedError };
 
 /**
  * 导入被停下（发起窗口没了 / 项目会话失效 / 应用退出）：既不是成功也不是失败，不发布资产、不写 missing。
@@ -74,23 +64,6 @@ export class AssetImportCancelledError extends Error {
     super("asset import cancelled");
     this.name = "AssetImportCancelledError";
   }
-}
-
-/**
- * 落盘前的**权威准入闸**（R28：防线建在最早同时握有磁盘事实与真实字节的那层）。
- * 渲染层会先用同一个 admitMediaImport 做预检以免白建节点——同一个函数两个调用者是派生，不是并行版。
- */
-function assertAdmitted(
-  projectId: string,
-  fileName: string,
-  contentType: string,
-  sizeBytes: number,
-  surface: MediaImportSurfaceId,
-): void {
-  // 扩展名是第一事实（落盘前已按魔数补正），认不出才问 contentType——两问都只有 mediaTypes 一份答案。
-  const kind = mediaKindFromExtension(fileName) ?? mediaKindFromContentType(contentType);
-  const admission = admitMediaImport(surface, { kind, sizeBytes }, readStorageCapacity(projectId));
-  if (!admission.ok) throw new MediaImportRejectedError(admission, fileName);
 }
 
 function surfaceFromPayload(raw: JsonRecord): MediaImportSurfaceId {
@@ -223,7 +196,8 @@ export async function importLocalFile<K extends string = string>(payload: LocalF
   if (!projectId) throw new Error("projectId is required");
   // 渲染层载荷不过类型系统：kind 在这里解析一次，是生成产物就当场拒；往下只用解析出来的值。
   const kind = checkedUserAssetKind(raw.kind, "upload", "local_file_import_refuses_generated_output");
-  const context = await captureAssetWriteContext(projectId, raw.projectBinding as ProjectBinding | undefined, options.assertCurrent, options.signal);
+  const context = await captureAssetWriteContext(projectId, raw.projectBinding as ProjectBinding | undefined, options.assertCurrent, options.signal,
+    surfaceFromPayload(raw) === "agent-composer" ? captureAgentAdmission(projectId) : undefined);
   const hintedContentType = String(raw.contentType || "application/octet-stream");
   const sourcePath = options.allowSourcePath ? String(raw.sourcePath || "").trim() : "";
   const { signal } = options;
@@ -248,7 +222,7 @@ export async function importLocalFile<K extends string = string>(payload: LocalF
     : hintedContentType;
   const ext = extensionFromMime(contentType, "bin");
   const fileName = rawFileName || `asset-${Date.now()}.${ext}`;
-  assertAdmitted(projectId, fileName, contentType, bytes.length, surfaceFromPayload(raw));
+  assertAdmitted(projectId, fileName, contentType, bytes.length, surfaceFromPayload(raw), bytes);
   const nodeId = String(raw.ownerNodeId || "").trim();
   const reporter = contentType.startsWith("video/") && nodeId
     ? createAssetImportProgressReporter({ projectId, nodeId, totalBytes: bytes.length })

@@ -1,11 +1,13 @@
 // 外部 MCP 的生成确认卡（渲染层）：一张语义生成挑战 → 一张确认卡。
 // 从 capabilityApplyHandler.ts 按职责拆出（该文件已到 800 行上限）；付费确认仍复用全仓唯一的 useSpendConfirmStore，不另造并行 UI（P1）。
+import type { GateDismissal } from '../../../electron/shared/capabilityApplyReply'
 import i18n from '../../i18n'
-import { useSpendConfirmStore } from '../generationCanvas/spend/spendConfirm'
+import { useSpendConfirmStore, type SpendConfirmRequest } from '../generationCanvas/spend/spendConfirm'
 import { buildMultiShotContractView, type MultiShotGatePayload } from '../generationCanvas/spend/productionContractView'
 
 export type GenerationGateConfirmPayload = {
   challengeId?: string
+  purpose?: 'generation' | 'trust'
   projectName?: string
   shotSummary?: string
   model?: string
@@ -23,20 +25,49 @@ export type GenerationGateConfirmPayload = {
   shots?: MultiShotGatePayload
 }
 
-/**
- * One user-facing confirmation card for the semantic generation challenge.
- *
- * P4 S3a：payload 带 `shots`（多镜合同投影）→ 弹**多镜确认卡**（唯一 spendConfirm 漏斗的 contract 槽，
- * 逐镜清单 + 固定 footer + 试拍/返回修改，P1 不造并行卡）；无 `shots` → 走今日扁平单镜卡（字节不动）。
- * 试拍/返回修改经回调回传：`{ confirmed:false, trialFirst:true }`。缩到首镜 + 重封存 + 重发 gate = S4。
- */
-export async function confirmGenerationGateForAgent(
-  info: GenerationGateConfirmPayload,
-): Promise<{ confirmed: boolean; trialFirst?: boolean; challengeId?: string }> {
-  const withChallenge = <T extends Record<string, unknown>>(base: T) => ({
-    ...base,
+// 只把人的原动作交还主进程。设置和生成可以带同一份报价，呈现和按钮由签发目的决定。
+export async function confirmGenerationGateForAgent(info: GenerationGateConfirmPayload) {
+  const identity = {
     ...(info.challengeId ? { challengeId: info.challengeId } : {}),
-  })
+    ...(info.purpose ? { purpose: info.purpose } : {}),
+  }
+  // 同一张卡上的逐镜、合计和单镜共用金额出口，保留单镜已有的紧排样式。
+  const costText = (amount: number | null) => amount === null
+    ? i18n.t('runtime.capability.generationGateCostUnknown')
+    : `${typeof info.currency === 'string' ? info.currency : ''}${info.purpose === 'trust' ? ' ' : ''}${amount}`
+  const ask = async (card: SpendConfirmRequest) => {
+    let action: GateDismissal | 'trial' | undefined
+    const confirmed = await useSpendConfirmStore.getState().requestConfirm({
+      ...card,
+      challengeId: info.challengeId,
+      onGateDismissed: (reason) => { action = reason },
+    })
+    if (confirmed) return { ...identity, confirmed }
+    return { ...identity, confirmed, ...(action === 'trial' ? { trialFirst: true } : { reason: action ?? 'unshown' }) }
+  }
+  if (info.purpose === 'trust') {
+    const { currency, maximumCost, shots } = info
+    if (!currency || !shots?.shots.length || typeof maximumCost !== 'number' || !Number.isFinite(maximumCost) || maximumCost <= 0
+      || shots.shots.some(({ price }) => !price.known || !Number.isFinite(price.amount) || price.amount < 0)) {
+      return { ...identity, confirmed: false, reason: 'unshown' }
+    }
+    return ask({
+      kind: 'trust',
+      source: 'agent',
+      title: i18n.t('runtime.capability.trustGateTitle'),
+      message: i18n.t('runtime.capability.trustGateMessage'),
+      confirmLabel: i18n.t('runtime.capability.trustGateConfirm'),
+      details: [
+        ...(info.projectName ? [{ label: i18n.t('runtime.capability.generationGateProject'), value: info.projectName }] : []),
+        ...shots.shots.map(shot => ({
+          label: `#${shot.index} · ${shot.providerModelText}`,
+          value: costText(shot.price.known ? shot.price.amount : null),
+        })),
+        { label: i18n.t('runtime.capability.trustGateTotal'), value: costText(maximumCost) },
+        ...(info.expiresAt ? [{ label: i18n.t('runtime.capability.generationGateExpires'), value: formatGateExpiry(info.expiresAt) }] : []),
+      ],
+    })
+  }
 
   // ── 多镜路径（S3a 用户可见 UI）──
   if (info.shots && Array.isArray(info.shots.shots) && info.shots.shots.length > 0) {
@@ -48,9 +79,7 @@ export async function confirmGenerationGateForAgent(
     }
     const contract = buildMultiShotContractView(payload)
     const projectName = typeof info.projectName === 'string' ? info.projectName.trim() : ''
-    let trialFirst = false
-    let backToEdit = false
-    const ok = await useSpendConfirmStore.getState().requestConfirm({
+    return ask({
       kind: 'contract',
       title: i18n.t('runtime.capability.generationGateBatchTitle'),
       // 一句话正文：项目名 +「先出主角形象给你过目，点头后才开拍」（零内部术语）。
@@ -60,16 +89,7 @@ export async function confirmGenerationGateForAgent(
       confirmLabel: i18n.t('generationCommon.production.batch.confirm', { count: payload.shots.length }),
       source: 'agent',
       contract,
-      onTrialFirst: () => {
-        trialFirst = true
-      },
-      onBackToEdit: () => {
-        backToEdit = true
-      },
     })
-    // 试拍/返回修改都不算确认；只有试拍需要给主进程一个「缩到首镜重发」的信号（S4 落地）。
-    void backToEdit
-    return withChallenge({ confirmed: Boolean(ok), ...(trialFirst ? { trialFirst: true } : {}) })
   }
 
   // ── 单镜路径（今日形态，字节不动；单镜 E2E 是回归门）──
@@ -80,10 +100,8 @@ export async function confirmGenerationGateForAgent(
   // 「算不出价」和「0 元」是两件事：只有后者才该印出一个数。缺席/非数 → 走未知那一档的文案，
   // 绝不落成 ¥0（2026-09-21 未知价开闸；三种可能里只有 0 会被读成「这次免费」）。
   const costKnown = typeof info.maximumCost === 'number' && Number.isFinite(info.maximumCost)
-  const cost = costKnown
-    ? `${typeof info.currency === 'string' ? info.currency : ''}${Number(info.maximumCost)}`
-    : i18n.t('runtime.capability.generationGateCostUnknown')
-  const ok = await useSpendConfirmStore.getState().requestConfirm({
+  const cost = costText(costKnown ? Number(info.maximumCost) : null)
+  return ask({
     kind: 'generation',
     title: i18n.t('runtime.capability.generationGateTitle'),
     message: costKnown
@@ -104,7 +122,6 @@ export async function confirmGenerationGateForAgent(
       ...(info.expiresAt ? [{ label: i18n.t('runtime.capability.generationGateExpires'), value: formatGateExpiry(info.expiresAt) }] : []),
     ],
   })
-  return withChallenge({ confirmed: Boolean(ok) })
 }
 
 /** 有效期给人看：本地时间的短格式（按界面语言），不是原始 ISO 串；解析不了就原样给。 */

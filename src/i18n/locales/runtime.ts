@@ -102,6 +102,8 @@ export const zhRuntime = {
     uploadFailed: '附件上传失败',
     uploadFailedWithName: '附件「{{name}}」上传失败：{{message}}',
     tooLarge: '附件「{{name}}」超过 {{limit}} 上限。',
+    batchLimit: '这批文件没加上。每条消息最多带 {{limit}} 个附件，还能加 {{remaining}} 个。请分批发送。',
+    sendLimit: '每条消息最多带 {{limit}} 个附件。请先移除 {{excess}} 个，再分批发送。',
   },
   capability: {
     intent: {
@@ -132,6 +134,11 @@ export const zhRuntime = {
     promptExtractionScreenshot: '页面截图',
     confirmPromptExtraction: '提取',
     generationGateTitle: '允许 Nomi 生成这一镜？',
+    trustGateTitle: '跳过创意方向和样片确认？',
+    trustGateNotice: 'AI 助手请求更改这次制作的设置',
+    trustGateMessage: '只改本次制作的设置，不会开拍。每份报价仍需你单独确认。',
+    trustGateConfirm: '更改设置',
+    trustGateTotal: '当前报价上限',
     generationGateBatchTitle: '允许 Nomi 生成这一批镜头？',
     generationGateMessage: '允许 Nomi 在当前项目使用模型 {{model}}，生成这一镜？',
     // 目录暂时没有处理信息时，只说信息状态，不替用户判断费用。
@@ -339,6 +346,8 @@ export const enRuntime = {
     uploadFailed: 'Attachment upload failed',
     uploadFailedWithName: 'Failed to upload “{{name}}”: {{message}}',
     tooLarge: '“{{name}}” exceeds the {{limit}} attachment limit.',
+    batchLimit: 'No files added. You have {{remaining}} of {{limit}} attachment slots left. Split the files across messages.',
+    sendLimit: 'Each message can include up to {{limit}} attachments. Remove {{excess}} and send them separately.',
   },
   capability: {
     intent: {
@@ -366,6 +375,11 @@ export const enRuntime = {
     promptExtractionScreenshot: 'Page screenshot',
     confirmPromptExtraction: 'Extract',
     generationGateTitle: 'Allow Nomi to generate this shot?',
+    trustGateTitle: 'Skip creative direction and sample reviews?',
+    trustGateNotice: 'An AI assistant wants to change this setting',
+    trustGateMessage: 'This changes the setting for this production only. Nothing starts now. Each quote still needs your approval.',
+    trustGateConfirm: 'Change setting',
+    trustGateTotal: 'Current quote limit',
     generationGateBatchTitle: 'Allow Nomi to generate this batch of shots?',
     generationGateMessage: 'Allow Nomi to use {{model}} in the current project to generate this shot?',
     generationGateMessageUnknownCost: 'Allow Nomi to use {{model}} in the current project to generate this shot?',
