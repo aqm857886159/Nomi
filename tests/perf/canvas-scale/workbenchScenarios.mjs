@@ -1649,9 +1649,9 @@ async function ensureSpendCard(page, ctx) {
   await ensureAgentPanelOpen(page)
   const present = kit.createPresenter('PERF_SPEND_CARD')
   const { card } = await present({ fixture: ctx.extras.provider, report: {} }, page, {
-    kind: 'video',
+    kind: 'video', model: SPEND_CARD_CANDIDATE,
     shots: (tag) => Array.from({ length: SPEND_CARD_SHOTS }, (_, index) => ({
-      title: `${tag} 镜 ${index + 1}`, prompt: `${tag} 第 ${index + 1} 镜：雨夜的站台，列车进站的灯扫过积水`, taskKind: 'text_to_video', model: SPEND_CARD_CANDIDATE,
+      title: `${tag} 镜 ${index + 1}`, prompt: `${tag} 第 ${index + 1} 镜：雨夜的站台，列车进站的灯扫过积水`,
     })),
   })
   await kit.unfoldPointers(card, '性能场景')
@@ -1857,9 +1857,9 @@ async function freshSpendRows(page, ctx) {
   await ensureAgentPanelOpen(page)
   const present = ctx.state.spendRowsPresent ??= kit.createPresenter('PERF_SPEND_ROWS')
   const { card, turnDone } = await present({ fixture: ctx.extras.provider, report: {} }, page, {
-    kind: 'video',
+    kind: 'video', model: SPEND_CARD_CANDIDATE,
     shots: (tag) => Array.from({ length: SPEND_ROWS_MAX_SHOTS }, (_, index) => ({
-      title: `${tag} 镜 ${index + 1}`, prompt: `${tag} 第 ${index + 1} 镜：雨夜的站台，列车进站的灯扫过积水`, taskKind: 'text_to_video', model: SPEND_CARD_CANDIDATE,
+      title: `${tag} 镜 ${index + 1}`, prompt: `${tag} 第 ${index + 1} 镜：雨夜的站台，列车进站的灯扫过积水`,
     })),
   })
   await canvasFitViewButton(page).click()
