@@ -7,8 +7,9 @@ type Translate = (key: string, options?: Record<string, unknown>) => string
 function isWorkItem(item: V4FlowItem): boolean {
   // A waiting tool stays visible beside its decision, outside the folded work history. So does a
   // timeline edit: what it changed, or that nothing changed, is what replaced asking first.
+  // A live retry backoff row also stays outside the collapsed process so its countdown stays visible.
   return (item.kind === 'tool' && item.receipt.status !== 'approval-requested' && !item.receipt.ownRow)
-    || item.kind === 'assistant' || item.kind === 'thinking'
+    || item.kind === 'assistant' || (item.kind === 'thinking' && !item.retry)
 }
 
 /**
@@ -114,6 +115,7 @@ export function collapseV4Flow(
   t: Translate,
   timing?: { turns: readonly { turnId: string; createdAt: string; updatedAt: string }[]; liveTurnId?: string; elapsedSeconds: number },
   live?: boolean,
+  awaitingUser?: boolean,
 ): readonly V4FlowItem[] {
   const out: V4FlowItem[] = []
   let lastUserIndex = -1
@@ -130,14 +132,17 @@ export function collapseV4Flow(
     if (!receipts.length) { out.push(...stretch); index = end; continue }
     const last = receipts[receipts.length - 1]!
     const turn = timing?.turns.find(entry => entry.turnId === last.turnId)
-    const inLiveTail = live === true && index > lastUserIndex
-      && !flow.slice(end).some(item => item.kind === 'assistant' && item.status !== 'streaming')
+    const tail = stretch[stretch.length - 1]
+    const stretchSettledByAssistant = stretch.some(item => item.kind === 'assistant' && item.status === 'interrupted')
+      || (tail?.kind === 'assistant' && tail.status !== 'streaming')
+    const inLiveTail = live === true && !awaitingUser && index > lastUserIndex
+      && end === flow.length && !stretchSettledByAssistant
     const running = turn
       ? timing?.liveTurnId === turn.turnId
       : live === false
         ? false
         : inLiveTail
-          || ((live === undefined || index > lastUserIndex)
+          || (!awaitingUser && (live === undefined || index > lastUserIndex)
             && (receipts.some(receipt => receipt.status === 'input-streaming' || receipt.status === 'input-available')
               || stretch.some(item => item.kind === 'thinking' ? item.streaming === true
                 : item.kind === 'assistant' && item.status === 'streaming')))
@@ -172,8 +177,27 @@ export function collapseV4Flow(
       item: { kind: 'thinking', label: t('agentPanelV4.thinkingDone'), meta: '', text, streaming: false },
       index: index + stretch.findIndex(item => item.kind === 'thinking'),
     })
+    const activeReceipts = receipts.filter(receipt => receipt.status === 'input-streaming' || receipt.status === 'input-available')
+    const currentActive = activeReceipts.at(-1)
+    let currentRetries = 0
+    if (running && currentActive && !currentActive.rereadAfterHandEdit) {
+      const activeIndex = attempts.lastIndexOf(currentActive)
+      const activeKey = retryKey(currentActive)
+      for (let i = activeIndex - 1; i >= 0; i -= 1) {
+        const prior = attempts[i]!
+        if (retryKey(prior) !== activeKey) continue
+        if (prior.status === 'output-error') currentRetries += 1
+        else break
+      }
+    }
     // 回合中说重试（2026-09-21 用户拍板②）：摘要一句「第 N 次尝试」，展开才见那句灰字。
-    const attempt = running && retried.length > 0 ? retried.length + 1 : 0
+    const attempt = currentRetries > 0 ? currentRetries + 1 : 0
+    const activeProgress = activeReceipts.filter(receipt => receipt.progress).at(-1)?.progress
+    const streamingThought = [...thoughts].reverse().find(item => item.streaming === true)
+    const streamingAssistant = stretch.some(item => item.kind === 'assistant' && item.status === 'streaming')
+    const summaryLabel = retried.length
+      ? t('agentPanelV4.processSummaryWithRetries', { count: retried.length, tools: receipts.length })
+      : t('agentPanelV4.processSummary', { count: receipts.length })
     out.push({
       identity: stretch[0]?.identity ? `${stretch[0].identity}:process` : undefined, kind: 'process', running, toolCount: receipts.length, retries: retried.length,
       ...(unresolved.length > 0 ? { failed: unresolved.length > 1
@@ -183,11 +207,15 @@ export function collapseV4Flow(
       // （C77：跑着的过程行不摆思考明细），借它的壳说别的话迟早撞车。
       ...(attempt > 0 ? { retryNote: t('agentPanelV4.processRetryingDetail') } : {}),
       label: running
-        ? receipts.filter(receipt => receipt.progress).at(-1)?.progress
-          ?? (attempt > 0 ? t('agentPanelV4.processAttempt', { count: attempt }) : last.label)
-        : retried.length
-          ? t('agentPanelV4.processSummaryWithRetries', { count: retried.length, tools: receipts.length })
-          : t('agentPanelV4.processSummary', { count: receipts.length }),
+        ? activeProgress
+          ?? (attempt > 0
+            ? t('agentPanelV4.processAttempt', { count: attempt })
+            : currentActive
+              ? currentActive.label
+              : streamingAssistant
+                ? summaryLabel
+                : streamingThought?.label || t('agentPanelV4.thinkingLabel'))
+        : summaryLabel,
       ...(elapsed ? { elapsed } : {}), details,
       segments: work.flatMap(item => item.kind === 'thinking' ? [item.meta || item.label] : []),
     })
