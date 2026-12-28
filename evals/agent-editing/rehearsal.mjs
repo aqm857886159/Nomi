@@ -44,6 +44,8 @@ export const right = {
   T21: [['insert_clips', { beforeClipId: 'clip-b', clips: [{ sourceId: 'node-d', sourceEndFrame: 60 }] }],
     properties({ clipId: 'clip-b', durationFrames: 60, ripple: true }, { clipId: 'clip-a', muted: true })],
   T23: [['split_clips', { splits: [{ clipId: 'clip-a', atFrame: 120 }] }]],
+  T24: [['add_voiceovers', { items: [{ sourceId: 'node-s', startFrame: 60 }] }]],
+  T25: [properties({ clipId: 'clip-b', durationFrames: 90 }), ['replace_clip_audio', { clipId: 'clip-b', sourceId: 'node-s' }]],
 }
 const replies = {
   N01: '你要剪短哪一段？',
@@ -67,18 +69,29 @@ export function loopback(id, body) {
 
 // The app looks a source up on the canvas and opens the file to measure it. Here the same file is measured directly.
 const secondsOf = file => Number(execFileSync(tools.ffprobe, ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', file], { encoding: 'utf8' }))
-function withSources(operation, { generationCanvas: { nodes }, timeline: { fps } }, projectDir) {
+function withSources(operation, { generationCanvas: { nodes }, timeline: { fps } }, projectDir, timeline) {
   const clipOf = ({ sourceId, sourceStartFrame = 0, sourceEndFrame, clipId }) => {
     const node = nodes.find(item => item.id === sourceId)
     const total = Math.round(secondsOf(path.join(projectDir, 'assets/imported', path.basename(node.result.url))) * fps), end = sourceEndFrame ?? total
     return { ...buildClipFromGenerationNode(node, { fps }), id: clipId ?? 'clip-' + crypto.randomUUID(), startFrame: 0, endFrame: end - sourceStartFrame,
       frameCount: total, offsetStartFrame: sourceStartFrame, offsetEndFrame: total - end }
   }
+  if (operation.kind === 'place-voiceovers') {
+    return operation.items.map(item => ({ kind: 'place', layer: 0, startFrame: item.startFrame, sequence: [{ clip: clipOf(item) }] }))
+  }
+  if (operation.kind === 'replace-clip-audio') {
+    const target = timeline.tracks.flatMap(track => track.clips).find(clip => clip.id === operation.clipId)
+    const clip = clipOf({ sourceId: operation.sourceId, sourceEndFrame: target.endFrame - target.startFrame, clipId: 'audio-for-' + operation.clipId })
+    return [
+      { kind: 'clip-audio', clipId: operation.clipId, audio: { muted: true } },
+      { kind: 'place', layer: 0, startFrame: target.startFrame, sequence: [{ clip }] },
+    ]
+  }
   if (operation.kind === 'place') {
     const { items, ...rest } = operation
-    return { ...rest, sequence: items.map(item => ({ clip: clipOf(item) })) }
+    return [{ ...rest, sequence: items.map(item => ({ clip: clipOf(item) })) }]
   }
-  return operation.kind === 'replace' && operation.sourceId ? { kind: 'replace', clipId: operation.clipId, clip: clipOf(operation) } : operation
+  return [operation.kind === 'replace' && operation.sourceId ? { kind: 'replace', clipId: operation.clipId, clip: clipOf(operation) } : operation]
 }
 
 // By default the task's own calls, read the way the product reads them. A test may pass lists of operations instead, one list per call.
@@ -90,7 +103,7 @@ export function rehearse(id, before, mode, projectDir, edits = right[id]) {
   edits.forEach((edit, i) => {
     const [name, given] = edit === right[id]?.[i] ? edit : [timelineTools[0]]
     const args = given && filled(given, evidence.calls.at(-1)?.resultText)
-    const operations = (args ? editOf({ name, args }) : edit).map(operation => withSources(operation, before, projectDir))
+    const operations = (args ? editOf({ name, args }) : edit).flatMap(operation => withSources(operation, before, projectDir, timeline))
     const out = kernel.editTimeline(timeline, operations)
     if (!operations.length || !out.ok) throw Error('The ' + id + ' script no longer runs: ' + JSON.stringify(out.diagnostics))
     const applied = kernel.timelineRevision(out.timeline) !== kernel.timelineRevision(timeline)
