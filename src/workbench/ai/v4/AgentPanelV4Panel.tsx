@@ -29,7 +29,7 @@ import { V4InterventionSlot, V4Queue, type V4InterventionHandlers } from './Agen
 import type { RejectFollowUpState } from './AgentPanelV4SlotShell'
 import { V4AssistantMessage, V4Thinking, V4UserBubble } from './AgentPanelV4Message'
 import { assistantFaultProblem } from '../lane/laneCommandFailure'
-import { V4LastExchange } from './AgentPanelV4ReceiptExchange'
+import { V4LastExchange, V4ReceiptUndoScope } from './AgentPanelV4ReceiptExchange'
 import { V4ErrorBar, V4Process, V4ReceiptNotice, V4ToolFailureRow, V4ToolGroup, V4ToolReceipt } from './AgentPanelV4Receipt'
 import { flowItemNotices } from './useDirectorPatchNotices'
 import { useStore } from 'zustand'
@@ -38,10 +38,10 @@ import { createSpendOfferRowsStore, SpendOfferRowsContext } from './spendCardOff
 import { StoryboardFirstWritePointer, StoryboardPointer } from '../pointer/StoryboardPointer'
 import { flowWithReceipts } from '../pointer/generationReceiptFacts'
 import { IconHistory, IconLayoutSidebarRightCollapse, IconX } from './AgentPanelV4Icons'
-import { V4DockDragHint, V4HeaderStatus } from './AgentPanelV4Row'
-import { AGENT_HEADER_COMPACT_WIDTH, AgentPanelHeaderSlotContext, useDockedHeaderDragAttempt, type AgentPanelHeaderSlot } from '../../../ui/app-shell/shell/agentPanelHeaderSlot'
-import { WorkbenchIconButton, WorkbenchMenu, type WorkbenchMenuNode } from '../../../design'
-import { IconArrowDown, IconDots } from '@tabler/icons-react'
+import { V4DockDragHint, V4HeaderShellActions, V4HeaderStatus } from './AgentPanelV4Row'
+import { AGENT_HEADER_COMPACT_WIDTH, AgentPanelHeaderSlotContext, useDockedHeaderDragAttempt } from '../../../ui/app-shell/shell/agentPanelHeaderSlot'
+import { WorkbenchIconButton } from '../../../design'
+import { IconArrowDown } from '@tabler/icons-react'
 import { useV4Labels } from './agentPanelV4Labels'
 import {
   InterventionData,
@@ -123,6 +123,8 @@ export type AgentPanelV4PanelProps = {
    * 不给（设计实验室、单测）= 只在挂载时落到底。
    */
   conversationKey?: string
+  /** 同一次项目会话中的线程，跨文稿、画布和剪辑保持不变。 */
+  receiptOwner?: string
   /** 剪辑页右边那张卡。不给 = 另外三页的样子。 */
   card?: V4PanelCard
 }
@@ -255,6 +257,7 @@ export function AgentPanelV4Panel({
   onCollapse,
   persona,
   conversationKey,
+  receiptOwner = conversationKey,
   card,
 }: AgentPanelV4PanelProps): JSX.Element {
   const { t } = useTranslation()
@@ -488,6 +491,7 @@ export function AgentPanelV4Panel({
     onComposerSubmit?.(choice)
   }, [followLatest, onComposerSubmit])
   return (
+    <V4ReceiptUndoScope rows={rows} conversationKey={receiptOwner}>
     <SpendOfferRowsContext.Provider value={spendOfferRows}>
       <section
         // `overflow-clip` 而不是 `overflow-hidden`：hidden 仍然是一个**可以被程序滚动**的
@@ -570,7 +574,7 @@ export function AgentPanelV4Panel({
           shown={quiet}
           rows={rows}
           running={composer?.mode === 'running'}
-          conversationKey={conversationKey}
+          conversationKey={receiptOwner}
           drawRow={drawRow}
           onUndo={(toolCallId) => stableFlowHandlers?.onUndoTool?.(toolCallId)}
         />
@@ -619,54 +623,6 @@ export function AgentPanelV4Panel({
         </div>
       </section>
     </SpendOfferRowsContext.Provider>
-  )
-}
-
-/**
- * 外壳插口给了形态切换时的头部右端（10-08 外壳拍板稿 CanvasAgent / CreationDoc）：历史 · 小球 / 浮窗 / 停靠。
- * 浮窗被拖窄（< AGENT_HEADER_COMPACT_WIDTH）时两样一起收进一颗「⋯」，菜单里是同几件事（协调裁决第 57 项）。
- */
-function V4HeaderShellActions({ slot, compact, onHistory, historyLabel, moreLabel }: {
-  slot: AgentPanelHeaderSlot
-  compact: boolean
-  onHistory?: () => void
-  historyLabel: string
-  moreLabel: string
-}): JSX.Element {
-  const [menu, setMenu] = React.useState<{ left: number; top: number; width: number; height: number } | null>(null)
-  const iconButton = 'grid size-7 shrink-0 place-items-center rounded-nomi-sm text-nomi-ink-60 hover:bg-nomi-ink-05 hover:text-nomi-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink'
-  if (compact) {
-    const items: WorkbenchMenuNode[] = [
-      { id: 'history', label: historyLabel, icon: IconHistory, onSelect: () => onHistory?.() },
-      { kind: 'separator', id: 'sep' },
-      ...(slot.menuItems ?? []).map((item) => ({ id: item.id, label: item.label, onSelect: item.onSelect, disabled: item.disabled, disabledReason: item.disabledReason })),
-    ]
-    return (
-      <>
-        <button
-          type="button"
-          className={iconButton}
-          aria-label={moreLabel}
-          title={moreLabel}
-          aria-haspopup="menu"
-          data-v4-control="more"
-          onClick={(event) => {
-            const box = event.currentTarget.getBoundingClientRect()
-            setMenu(menu ? null : { left: box.left, top: box.top, width: box.width, height: box.height })
-          }}
-        >
-          <IconDots size={16} stroke={1.5} />
-        </button>
-        <WorkbenchMenu open={menu !== null} onOpenChange={(next) => { if (!next) setMenu(null) }} anchorRect={menu ?? { left: 0, top: 0, width: 0, height: 0 }} items={items} ariaLabel={moreLabel} />
-      </>
-    )
-  }
-  return (
-    <span className="flex shrink-0 items-center gap-0.5">
-      <button type="button" className={iconButton} aria-label={historyLabel} title={historyLabel} onClick={onHistory} data-v4-control="history">
-        <IconHistory size={16} stroke={1.5} />
-      </button>
-      {slot.actions}
-    </span>
+    </V4ReceiptUndoScope>
   )
 }
