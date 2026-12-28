@@ -275,10 +275,12 @@ export function AgentPanelV4Composer({
   const written = text !== '/' && Boolean(text || chips?.some(chip => chip.kind !== 'node'))
   /** 装满了、「先整理」的弹窗正开着：这句发不出去，钮和回车都停用。关着时照样能按，按了就打开它。 */
   const held = written && !running && openPopover === 'context' && context?.usage.full === true
-  const canSend = !admitting && written && !blockedReason && !held
+  // 附件已经占着草稿，不能把回车交给付费卡或把发送变成停止。发消息还需要正文。
+  const fileNeedsText = !text && chips?.some(chip => chip.kind === 'file')
+  const canSend = !admitting && written && !fileNeedsText && !blockedReason && !held
   /** 这颗圆钮此刻是「停止」：在跑，而且框里没有要发的东西。 */
   const stopping = running && (admitting || !written)
-  // 有东西可发才点亮（文本或已挂 chip）。画布自己两种画法都出现过——
+  // 有东西可发才点亮。画布自己两种画法都出现过——
   // 高度① 那格（专门讲空框）画的是灰钮，Flow 三板画的是深钮。
   // 取「空框不该假装能发」这一条：它是那格的**论点**，另两处只是背景。
   // 2026-09-06 用户拍板补齐：灰只是长相，钮还是能按（Enter 也照样触发 submit），

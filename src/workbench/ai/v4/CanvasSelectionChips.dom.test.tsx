@@ -66,6 +66,34 @@ describe('canvas references in the resident assistant', () => {
     expect(host.querySelector('button')).toBeNull()
   })
 
+  it('keeps a file-only draft without sending, confirming a price or stopping the run', async () => {
+    const file: V4ComposerReference = { id: 'f', kind: 'file', label: 'brief.pdf', onRemove: vi.fn() }
+    const submit = vi.fn(), stop = vi.fn(), confirm = vi.fn()
+    const show = async (mode: 'reference' | 'running', text: string) => act(async () => {
+      root.render(<TooltipProvider>
+        <AgentPanelV4Composer draft={{ ...draft, getSnapshot: () => text }} mode={mode} chips={[file]}
+          onSubmit={submit} onStop={stop} onEmptyEnter={confirm} />
+      </TooltipProvider>)
+    })
+    await show('reference', '')
+    await enter()
+    await enter(true)
+    await act(async () => send().click())
+    expect(send().disabled).toBe(true)
+    await show('running', '   ')
+    expect(send().disabled).toBe(true)
+    await act(async () => send().click())
+    expect(submit).not.toHaveBeenCalled()
+    expect(confirm).not.toHaveBeenCalled()
+    expect(stop).not.toHaveBeenCalled()
+    expect(file.onRemove).not.toHaveBeenCalled()
+    await show('reference', 'Summarize this')
+    expect(send().disabled).toBe(false)
+    await enter()
+    expect(submit).toHaveBeenCalledExactlyOnceWith('primary')
+    expect(confirm).not.toHaveBeenCalled()
+  })
+
   it('board:AnnotateToAgent/agent.selection-chip.over-limit — folds only nodes, blocks both keys and click, trims on request', async () => {
     const nodes = Array.from({ length: 15 }, (_, i) => node(i + 1))
     const file: V4ComposerReference = { id: 'f', kind: 'file', label: 'sample.png', onRemove: vi.fn() }
