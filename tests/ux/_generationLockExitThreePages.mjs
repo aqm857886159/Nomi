@@ -1,6 +1,6 @@
 import { generationFailedToast } from './_generationLockExitListChecks.mjs'
 import { confirmLockExitSpend } from './_generationLockExitHosting.mjs'
-import { expectToken, expectRetainedFailure } from './_generationFailureSurface.mjs'
+import { expectToken, expectRetainedFailure, expectRetainedResult } from './_generationFailureSurface.mjs'
 import { findCanvasBlankPoint, waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { GROUP_FRAME_SELECTOR, groupFrameGenerateAll } from './_groupFrame.mjs'
 import { stationTimeout } from './_station-budget.mjs'
@@ -150,11 +150,24 @@ export async function threePageLockExitJourney(input) {
     assert.equal(proxy.records.length, count)
     // board:UnknownResultCard/restart.card — these checks also run in the final three-page journey.
     const unknown = { name: t('generationCommon.observability.error.submissionUnknown.reason'), exact: true }
-    await expectToken(page.locator(`[data-node-id="${failed.id}"]`).getByRole('status', unknown), 'background-color', 'nomi-paper')
+    // A previous result stays visible. Its recovery card must be below the media on the very same node.
+    const retainedWarning = async surface => {
+      const current = (await nodes()).find(node => node.id === failed.id)
+      const row = await expectRetainedResult(surface, original, current)
+      const warning = row.getByRole('status', unknown)
+      await expect(warning).toBeVisible()
+      await expectToken(warning, 'background-color', 'nomi-paper')
+      await expectToken(warning, 'border-top-color', 'nomi-line')
+      const resend = warning.getByRole('button', { name: t('generationCommon.observability.action.releaseRegenerate.main'), exact: true })
+      await expect(resend).toBeVisible()
+      await expectToken(resend, 'background-color', 'nomi-ink')
+      await expect(resend).toBeEnabled()
+      return warning
+    }
+    await retainedWarning(page.locator(`[data-node-id="${failed.id}"][data-kind]`))
     await shot('unknown-canvas-light')
     await list(failed.id)
-    const listWarning = page.locator('[data-list-detail-preview]').getByRole('status', unknown)
-    await expectToken(listWarning, 'background-color', 'nomi-paper')
+    const listWarning = await retainedWarning(page.locator('[data-list-detail]'))
     await shot('unknown-list-detail-light')
     await expect(listWarning).toBeVisible()
     await storyboard(design.id, failed)
@@ -190,7 +203,8 @@ export async function threePageLockExitJourney(input) {
     await openStoryboardEditor(page, design.id); await shot('restart-unknown-storyboard')
     report.checks.restart = true
     await canvas(failed.id); await list(failed.id)
-    await page.locator('[data-list-detail-preview]').getByRole('button', { name: t('generationCommon.observability.action.releaseRegenerate.alt'), exact: true }).click()
+    const restoredWarning = await retainedWarning(page.locator('[data-list-detail]'))
+    await restoredWarning.getByRole('button', { name: t('generationCommon.observability.action.releaseRegenerate.alt'), exact: true }).click()
     await shot('list-release-confirm')
     await confirmLockExitSpend(page, report, { shot })
     await expect.poll(async () => (await nodes()).find(n => n.id === failed.id)?.status, { timeout: stationTimeout({ operations: 5 }) }).toBe('success')

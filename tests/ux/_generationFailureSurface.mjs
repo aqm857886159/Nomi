@@ -28,30 +28,39 @@ export async function expectFirstFailure(stage, locale, reason) {
 }
 
 // The canvas and list share the same strip outside the preview.
-export async function expectRetainedFailure(surface, before, failed, locale, reason = uiText(locale, 'generationCommon.observability.error.quota.reason')) {
+export async function expectRetainedResult(surface, before, failed) {
   assert.ok(before.result?.id && before.result.url)
   assert.equal(failed.id, before.id)
   assert.equal(failed.status, 'error')
   assert.equal(failed.result?.id, before.result.id)
   assert.ok(failed.result.url === before.result.url, 'Regeneration replaced the previous media')
   await expect(surface).toHaveAttribute('data-node-id', before.id)
-  const stripSelector = '[data-node-below-failure-strip="true"][role="status"]'
+  const stripSelector = '[data-node-below-failure-strip="true"]'
   const strip = surface.locator(stripSelector)
   await expect(strip).toBeVisible()
+  // A hidden generic frame follows the painted card. Playwright's :has(+ ...)
+  // cannot reliably locate that sibling. Stay in this node, outside version chips.
+  const cardBody = surface.locator(':scope > .generation-canvas-v2-node__preview.hidden')
+    .locator('xpath=preceding-sibling::*[1]')
+  const preview = surface.locator('.generation-canvas-v2-node__preview:not(.hidden), [data-list-detail-preview]').or(cardBody)
+  await expect(preview).toBeVisible()
+  await expect(preview.locator('[data-node-media-state="ready"]')).toBeVisible()
+  await expect(preview.locator('img')).toBeVisible()
+  const below = await preview.evaluate((frame, selector) => {
+    const row = frame.closest('[data-node-id]').querySelector(selector)
+    return row.getBoundingClientRect().top >= frame.getBoundingClientRect().bottom
+  }, stripSelector)
+  assert.ok(below, 'Failure message covers the previous media')
+  return strip
+}
+
+export async function expectRetainedFailure(surface, before, failed, locale, reason = uiText(locale, 'generationCommon.observability.error.quota.reason')) {
+  const strip = await expectRetainedResult(surface, before, failed)
+  await expect(strip).toHaveAttribute('role', 'status')
   const message = strip.getByText(reason, { exact: true })
   await expect(message).toBeVisible()
   await expectToken(message, 'color', 'nomi-danger-ink')
-  const previewSelector = '.generation-canvas-v2-node__preview, [data-list-detail-preview]'
-  const preview = surface.locator(previewSelector)
-  await expect(preview.locator('[data-node-media-state="ready"]')).toBeVisible()
-  await expect(preview.locator('img')).toBeVisible()
   await expect(surface.locator('[data-model-access-entry="failure-recovery"]')).toBeHidden()
-  const below = await surface.evaluate((element, { previewSelector, stripSelector }) => {
-    const frame = element.querySelector(previewSelector)
-    const row = element.querySelector(stripSelector)
-    return row.getBoundingClientRect().top >= frame.getBoundingClientRect().bottom
-  }, { previewSelector, stripSelector })
-  assert.ok(below, 'Failure message covers the previous media')
   for (const key of ['generationCommon.observability.action.retry.main', 'generationCommon.error.dismiss']) {
     const action = strip.getByRole('button', { name: uiText(locale, key), exact: true })
     await expect(action).toBeVisible()
