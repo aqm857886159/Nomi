@@ -19,6 +19,34 @@ afterEach(() => {
   vi.mocked(broadcastAssetImportProgress).mockClear()
 })
 
+it('无节点请求只给原发起方真实阶段比例，晚到的封面不重置进度、不泄漏原生地址', () => {
+  const send = vi.fn()
+  const reporter = createAssetImportProgressReporter({
+    projectId: 'p', nodeId: '', totalBytes: 4096, requestProgress: { requestId: 'pick-A', send },
+  })
+  reporter.announce()
+  reporter.report(128, 512)
+  reporter.report(512, 512)
+  reporter.finalize()
+  reporter.convert(0.4)
+  reporter.convert(0.1)
+  reporter.setPreviewUrl('file:///private/clip.mov')
+  reporter.setPreviewUrl('data:image/jpeg;base64,AA==')
+  reporter.setPreviewUrl('data:image/jpeg;base64,AQ==')
+  reporter.finalize()
+  const base = { projectId: 'p', nodeId: '', requestId: 'pick-A', totalBytes: 4096 }
+  expect(send.mock.calls.map(([event]) => event)).toEqual([
+    { ...base, phase: 'preparing' },
+    { ...base, phase: 'copying', ratio: 0.25 },
+    { ...base, phase: 'copying', ratio: 1 },
+    { ...base, phase: 'finalizing' },
+    { ...base, phase: 'converting', ratio: 0.4 },
+    { ...base, phase: 'converting', ratio: 0.4, previewUrl: 'data:image/jpeg;base64,AA==' },
+    { ...base, phase: 'finalizing' },
+  ])
+  expect(broadcastAssetImportProgress).not.toHaveBeenCalled()
+})
+
 describe('拷贝流上报的字节就是渐显的进度', () => {
   it('字节单调递增、最后一条正好是总字节，拷出来的内容逐字相同', async () => {
     const dir = workdir()
@@ -37,6 +65,33 @@ describe('拷贝流上报的字节就是渐显的进度', () => {
     expect(fs.readFileSync(target).equals(bytes)).toBe(true)
   })
 
+  it('既有目标不覆盖，即使目标就是原件', async () => {
+    const dir = workdir()
+    const source = path.join(dir, 'source.bin')
+    const target = path.join(dir, 'target.bin')
+    fs.writeFileSync(source, 'original')
+    fs.writeFileSync(target, 'keep')
+    await expect(copyFileWithProgress(source, target)).rejects.toMatchObject({ code: 'EEXIST' })
+    await expect(copyFileWithProgress(source, source, () => {})).rejects.toMatchObject({ code: 'EEXIST' })
+    expect(fs.readFileSync(source, 'utf8')).toBe('original')
+    expect(fs.readFileSync(target, 'utf8')).toBe('keep')
+  })
+
+  it('向系统请求独占的写时复制，写入副本不改变原件', async () => {
+    const dir = workdir()
+    const source = path.join(dir, 'source.bin')
+    const target = path.join(dir, 'target.bin')
+    fs.writeFileSync(source, 'original')
+    const copy = vi.spyOn(fs.promises, 'copyFile')
+    try {
+      await copyFileWithProgress(source, target)
+      expect(copy).toHaveBeenCalledWith(source, target, fs.constants.COPYFILE_EXCL | fs.constants.COPYFILE_FICLONE)
+      expect(fs.readFileSync(target, 'utf8')).toBe('original')
+      fs.writeFileSync(target, 'modified')
+      expect(fs.readFileSync(source, 'utf8')).toBe('original')
+    } finally { copy.mockRestore() }
+  })
+
   it('文件在复制中继续增长时，超出限制的块不交给写端', async () => {
     const dir = workdir()
     const source = path.join(dir, 'live.bin')
@@ -46,7 +101,7 @@ describe('拷贝流上报的字节就是渐显的进度', () => {
     const progress = vi.fn()
     progress.mockImplementationOnce(() => fs.appendFileSync(source, Buffer.alloc(original)))
     const stop = new Error('stop-before-write')
-    await expect(copyFileWithProgress(source, target, progress, size => {
+    await expect(copyFileWithProgress(source, target, progress, undefined, size => {
       if (size > original) throw stop
     })).rejects.toBe(stop)
     expect(fs.statSync(source).size).toBe(2 * original)

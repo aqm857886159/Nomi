@@ -74,6 +74,21 @@ describe('collectFolderFiles', () => {
     expect(Object.keys(files).length).toBeGreaterThan(50)
   })
 
+  it('目录读到一半失败保留已取的正文和出错的目录名，不打开不收的文件', async () => {
+    const blocked = file('bad.mov', 'binary')
+    let opened = false
+    blocked.file = () => { opened = true }
+    const sub = dir('references', [])
+    let page = 0
+    sub.createReader = () => ({
+      readEntries: (ok, fail) => page++ === 0 ? ok([file('shot.md', 'ok')]) : fail(new Error('gone')),
+    })
+    const { files, skipped } = await collectFolderFiles(dir('demo', [file('SKILL.md', SKILL_MD), sub, blocked]))
+    expect(files).toEqual({ 'SKILL.md': SKILL_MD, 'references/shot.md': 'ok' })
+    expect(skipped.sort()).toEqual(['bad.mov', 'references'])
+    expect(opened).toBe(false)
+  })
+
   it('超过深度上限的层不再往下走（防深层炸弹）', async () => {
     const deep = dir('a', [dir('b', [dir('c', [dir('d', [file('too-deep.md', 'x')])])])])
     const root = dir('s', [file('SKILL.md', SKILL_MD), deep])

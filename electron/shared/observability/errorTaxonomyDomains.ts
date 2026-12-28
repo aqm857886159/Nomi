@@ -106,6 +106,7 @@ export const GENERATION = {
 export const ASSET_IMPORT_FAILURE_REASONS = [
   'unsupported-kind',
   'no-disk-space',
+  'decode-failed',
   'over-hard-cap',
   'unreadable-photo',
   'link-expired',

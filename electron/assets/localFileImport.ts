@@ -25,7 +25,7 @@ import { contentTypeFromStoredFile } from "./storedAssetFile";
 import { readAssetSidecarMeta } from "./assetSidecar";
 import type { AssetSourceFact } from "./assetSourceEvidence";
 import { attachStoredAssetPreview, boundedPngSize, createStoredAssetPreview, type AssetPreviewOptions, type StoredAssetPreview } from "./assetPreview";
-import { createAssetImportProgressReporter, type AssetCopyProgress } from "./assetImportProgress";
+import { createAssetImportProgressReporter, type AssetCopyProgress, type NativeImportProgress } from "./assetImportProgress";
 import type { CanvasPreviewFields } from "../shared/canvas/canvasMediaPreview";
 import type { ProjectBinding } from "../shared/projectBinding";
 import { captureAssetWriteContext, type AssetWriteContext } from "./assetWriteContext";
@@ -41,7 +41,12 @@ function bytesFromPayload(value: unknown): Buffer {
   throw new Error("bytes must be an ArrayBuffer");
 }
 
-type ImportLocalFileOptions = { allowSourcePath?: boolean; assertCurrent?: () => void; signal?: AbortSignal };
+type ImportLocalFileOptions = {
+  allowSourcePath?: boolean;
+  assertCurrent?: () => void;
+  signal?: AbortSignal;
+  requestProgress?: NativeImportProgress;
+};
 
 /**
  * 用户的文件进项目（上传 / 导入 / 粘贴拖入 / MCP import_asset）。**不收生成产物**：生成产物要说清「该是哪一类」、
@@ -79,40 +84,52 @@ type NativeImportFeedback = {
   onCopyProgress?: AssetCopyProgress;
   onConversionProgress?: (ratio: number) => void;
   preparedPreview?: Promise<StoredAssetPreview | undefined>;
+  emptyPng?: Promise<boolean>;
   releasePreview?: () => Promise<void>;
 };
 
 /**
- * 拷贝开始前先出一帧 + 开一条进度上报：导入中节点的马赛克按「已拷贝字节 / 总字节」长出来，
- * 而不是按时间跑动画。没有 ownerNodeId（素材盒批量导入、MCP 等无节点宿主）时整条反馈不启用。
+ * 准入后与拷贝并行派生一帧。已有节点继续按节点广播，具名无节点请求只回发起方。
+ * 匿名调用（例如 MCP）不启动这条反馈。
  */
-async function prepareNativeImportFeedback(
+function prepareNativeImportFeedback(
   raw: JsonRecord,
   sourcePath: string,
   projectId: string,
   contentType: string,
   projectRoot: string,
-  signal?: AbortSignal,
-): Promise<NativeImportFeedback> {
+  totalBytes: number,
+  parentSignal?: AbortSignal,
+  requestProgress?: NativeImportProgress,
+): NativeImportFeedback {
   const nodeId = String(raw.ownerNodeId || "").trim();
-  if (!nodeId) return {};
-  const totalBytes = await fs.promises.stat(sourcePath).then((stat) => stat.size).catch(() => 0);
-  const reporter = createAssetImportProgressReporter({ projectId, nodeId, totalBytes });
+  if (!nodeId && !requestProgress) return {};
+  const stopPreview = new AbortController();
+  const signal = parentSignal ? AbortSignal.any([parentSignal, stopPreview.signal]) : stopPreview.signal;
+  const reporter = createAssetImportProgressReporter({ projectId, nodeId, totalBytes, requestProgress });
   // 先说话再干活：卡片立刻有「导入中 · 0% · 1.38 GB」，不等 ffprobe。
   reporter.announce();
   // Stage alongside the project's other imports. Its existing owner/sweeper also recovers an interrupted process.
   let stagingDirectory: string | undefined;
+  let emptyPng = false;
   const preparedPreview = (async () => {
     stagingDirectory = await createUploadStagingDir(projectRoot);
     const preview = await createStoredAssetPreview(sourcePath, contentType, {
       previewOwnerPath: path.join(stagingDirectory, "frame"),
       localImport: true,
+      onEmptyPng: () => { emptyPng = true; },
+      onMetadata: !nodeId ? reporter.setMetadata : undefined,
       signal,
     });
     if (preview.previewPath && !signal?.aborted) {
       // The renderer can start decoding after adoption. Only the bounded derivative crosses IPC, once.
-      const bytes = await fs.promises.readFile(preview.previewPath);
-      reporter.setPreviewUrl(`data:${contentTypeFromStoredFile(preview.previewPath)};base64,${bytes.toString("base64")}`);
+      try {
+        const bytes = await fs.promises.readFile(preview.previewPath, { signal });
+        if (!signal?.aborted) reporter.setPreviewUrl(`data:${contentTypeFromStoredFile(preview.previewPath)};base64,${bytes.toString("base64")}`);
+      } catch (error) {
+        // 回传失败仍交给落盘层认领同一帧。
+        if (!signal?.aborted) logWarn("assets", "import-progress-preview-read-failed", { nodeId, projectId }, error);
+      }
     }
     return preview;
   })().catch((error: unknown) => {
@@ -121,7 +138,10 @@ async function prepareNativeImportFeedback(
   });
   return {
     preparedPreview,
+    // 无节点请求仍在私有快照上核验 PNG，导入前的预览不能替代快照验证。
+    emptyPng: nodeId && contentType === 'image/png' ? preparedPreview.then(() => emptyPng) : undefined,
     releasePreview: async () => {
+      stopPreview.abort();
       await preparedPreview;
       if (stagingDirectory) await removeScratchAfterUse(stagingDirectory);
     },
@@ -144,7 +164,7 @@ async function importNativeSourcePath(
   fileName: string,
   contentType: string,
   context: AssetWriteContext,
-  feedback: NativeImportFeedback = {},
+  requestProgress?: NativeImportProgress,
 ): Promise<unknown> {
   const stat = await fs.promises.stat(sourcePath);
   if (!stat.isFile()) throw new Error("source file is unavailable");
@@ -161,10 +181,20 @@ async function importNativeSourcePath(
   const storedName = canonicalAssetFileName(fileName, effectiveContentType);
   // 本机导入只交来源事实「用户自己的文件」；落盘形状（usageStatus、时间）由素材库定。
   const baseMeta = { kind, originalName: raw.fileName || null, sourceEvidence: USER_SOURCE };
-  return copyAssetFile(projectId, sourcePath, storedName, effectiveContentType, baseMeta, null, context, {
-    ...feedback,
-    ...(effectiveContentType.startsWith("video/") ? { videoImport: { onProgress: feedback.onConversionProgress } } : {}),
-  });
+  context.signal?.throwIfAborted();
+  context.assertCurrent();
+  const previewType = effectiveContentType.toLowerCase().split(";")[0] === "application/octet-stream"
+    ? resolveContentType(storedName) : effectiveContentType;
+  const feedback = prepareNativeImportFeedback(raw, sourcePath, projectId, previewType, context.root, sizeBytes, context.signal, requestProgress);
+  try {
+    return await copyAssetFile(projectId, sourcePath, storedName, effectiveContentType, baseMeta, null, context, {
+      ...feedback,
+      ...(effectiveContentType.startsWith("video/") ? { videoImport: { onProgress: feedback.onConversionProgress } } : {}),
+    });
+  } finally {
+    // 缓存命中、失败或撤回时，仍由本次请求收走自己的暂存目录。
+    await feedback.releasePreview?.();
+  }
 }
 
 /** 手机拍的 HEIC 先换成 JPG，再走和别的照片同一条路；打不开就点名挡下这一张。 */
@@ -206,14 +236,7 @@ export async function importLocalFile<K extends string = string>(payload: LocalF
   if (header && isPhonePhoto(header)) return importPhonePhoto(payload, bytes ?? sourcePath, context, options);
   if (!bytes) {
     const rawName = String(raw.fileName || path.basename(sourcePath) || `asset-${Date.now()}.bin`);
-    const feedback = await prepareNativeImportFeedback(raw, sourcePath, projectId, hintedContentType, context.root, signal);
-    let stored: unknown;
-    try {
-      stored = await importNativeSourcePath(raw, kind, sourcePath, projectId, rawName, hintedContentType, context, feedback);
-    } finally {
-      // Cache hits and early failures may finish without adopting the temporary preview.
-      await feedback.releasePreview?.();
-    }
+    const stored = await importNativeSourcePath(raw, kind, sourcePath, projectId, rawName, hintedContentType, context, options.requestProgress);
     return attachStoredAssetPreview(stored, undefined, { signal, localImport: true });
   }
   const rawFileName = String(raw.fileName || "").trim();
@@ -229,10 +252,11 @@ export async function importLocalFile<K extends string = string>(payload: LocalF
     : undefined;
   reporter?.announce();
   context.assertCurrent();
-  const size = contentType === "image/png" ? boundedPngSize(bytes) : undefined;
+  const image = contentType === "image/png" ? boundedPngSize(bytes) : undefined;
+  const size = image === "empty" ? undefined : image;
   const stored = await writeAsset(projectId, bytes, fileName, contentType, {
     kind, originalName: raw.fileName || null, sourceEvidence: USER_SOURCE, ...size,
-  }, context, contentType.startsWith("video/") ? { onProgress: reporter?.convert } : undefined);
+  }, context, contentType.startsWith("video/") ? { onProgress: reporter?.convert } : undefined, image === "empty");
   reporter?.report(bytes.length, bytes.length);
   reporter?.finalize();
   return attachStoredAssetPreview(stored, size, { signal, localImport: Boolean(size) });

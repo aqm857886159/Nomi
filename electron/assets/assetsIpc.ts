@@ -15,9 +15,12 @@ import type { AssetImportResult } from '../shared/contracts/assetImportResult';
 import type { LocalFileImportPayload } from './localFileImport';
 import type { AssetImportFailure } from '../shared/contracts/assetImportResult';
 import type { ProjectInteractionCapture } from './projectInteractionCapture';
-import { surfacePortFailure } from '../shared/surfacePortBinding';
+import { SurfacePortWireError, surfacePortFailure } from '../shared/surfacePortBinding';
 import { registerOnboardingDemoAssetSourceDir } from '../onboarding/demoAssetSource';
 import { createIpcRequestRegistry, type IpcRequestRegistry, type IpcRequestSender } from '../ipcRequestRegistry';
+import { isJsonRecord } from '../jsonUtils';
+import { ignoreExpectedError } from '../shared/expectedError';
+import type { NativeImportProgress } from './assetImportProgress';
 import { registerQuitDrain } from '../quitTeardown';
 
 /**
@@ -31,8 +34,8 @@ function importFailure(error: unknown, reason: AssetImportFailure['reason'] = 'i
 }
 
 /**
- * 导入类请求（界面导入、拷贝文件、懒自愈）都登在中立的 ipcRequestRegistry 上，不带请求号：
- * 没有渲染层撤回口，同一个窗口同时来几件互不相撤。登记里回 null = 停下；懒自愈自己会合法地回 null
+ * 只有可撤回的本地选择传请求号；匿名导入、拷贝文件、懒自愈仍可同时进行。
+ * 登记里回 null = 停下；懒自愈自己会合法地回 null
  * （本就可播 / 无法处理），所以结果先装进箱子，箱子是 null 才是停下。
  */
 function runImport<T>(
@@ -40,8 +43,14 @@ function runImport<T>(
   sender: IpcRequestSender,
   assertCurrent: (() => void) | undefined,
   work: (signal: AbortSignal) => Promise<T>,
+  requestId = "",
 ): Promise<{ result: T } | null> {
-  return imports.run(sender, "", assertCurrent, async (signal) => ({ result: await work(signal) }));
+  return imports.run(sender, requestId, assertCurrent, async (signal) => ({ result: await work(signal) }));
+}
+
+function importRequestId(payload: unknown): string {
+  const id = (payload as { requestId?: unknown } | null)?.requestId;
+  return typeof id === "string" && id.length <= 128 && id === id.trim() ? id : "";
 }
 
 async function observeAssetImport<T>(work: () => Promise<T>): Promise<T> {
@@ -65,26 +74,56 @@ async function importAssetResult(
   capture: () => (() => void) | undefined,
   allowSourcePath: boolean,
   imports: IpcRequestRegistry,
-  sender: IpcRequestSender,
+  sender: Electron.WebContents,
 ): Promise<AssetImportResult<unknown>> {
   let rejectReason: AssetImportFailure['reason'] = 'import-failed';
   try {
     const asset = await observeAssetImport(async () => {
       const assertCurrent = capture();
-      const { importLocalFile, AssetImportCancelledError } = await import('./localFileImport');
-      try {
-        const done = await runImport(imports, sender, assertCurrent, (signal) => importLocalFile(payload as LocalFileImportPayload, {
-          allowSourcePath,
-          assertCurrent,
-          signal,
-        }));
-        if (done) return done.result;
-        assertCurrent?.();
-        throw new AssetImportCancelledError();
-      } catch (error) {
-        if (error instanceof MediaImportRejectedError) rejectReason = error.rejection.reason;
-        throw error;
-      }
+      const requestId = importRequestId(payload);
+      // 先登记，再加载导入模块。点停可能紧跟在 invoke 后，不能漏掉这一段。
+      const done = await runImport(imports, sender, assertCurrent, async (signal) => {
+        const { importLocalFile } = await import('./localFileImport');
+        signal.throwIfAborted();
+        let active = true;
+        // 回复原发起方。匿名调用、字节通道和非标地址继续沿用原回执。
+        const unowned = allowSourcePath && isJsonRecord(payload) && !String(payload.ownerNodeId || '').trim();
+        const requestProgress: NativeImportProgress | undefined = unowned && /^[A-Za-z0-9_-]{1,128}$/.test(requestId)
+          ? {
+              requestId,
+              send(progress) {
+                if (!active || signal.aborted || sender.isDestroyed()) return;
+                try {
+                  assertCurrent?.();
+                  sender.send('nomi:assets:localization-started', progress);
+                } catch (error) {
+                  active = false;
+                  ignoreExpectedError('asset-import-progress-recipient-gone', error);
+                }
+              },
+            }
+          : undefined;
+        try {
+          const result = await importLocalFile(payload as LocalFileImportPayload, { allowSourcePath, assertCurrent, signal, requestProgress });
+          if (!requestProgress || !isJsonRecord(result) || !isJsonRecord(result.data)) return result;
+          // 只裁剪 IPC 副本。保留项目相对路径和 nomi-local 地址，主进程仍用原记录认领预览。
+          const data = { ...result.data };
+          delete data.absolutePath;
+          delete data.sourcePath;
+          delete data.previewPath;
+          return { ...result, data };
+        } catch (error) {
+          if (!signal.aborted && error instanceof MediaImportRejectedError) rejectReason = error.rejection.reason;
+          throw error;
+        } finally {
+          active = false;
+        }
+      }, requestId);
+      if (done) return done.result;
+      assertCurrent?.();
+      if (requestId) throw new SurfacePortWireError('capability_cancelled');
+      const { AssetImportCancelledError } = await import('./localFileImport');
+      throw new AssetImportCancelledError();
     });
     return { ok: true, asset };
   } catch (error) {
@@ -208,6 +247,10 @@ export function registerAssetsIpc(captureInteraction: ProjectInteractionCapture)
   ipcMain.handle("nomi:assets:import-native-file", async (event, payload) => {
     assertTrustedSender(event);
     return importAssetResult(payload, () => captureInteraction(event, payload), true, imports, event.sender);
+  });
+  ipcMain.handle("nomi:assets:cancel-import", (event, payload) => {
+    assertTrustedSender(event);
+    return imports.cancel(event.sender.id, importRequestId(payload));
   });
   ipcMain.handle("nomi:assets:import-remote-url", async (event, payload): Promise<AssetImportResult<unknown>> => {
     assertTrustedSender(event);

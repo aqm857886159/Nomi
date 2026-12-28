@@ -1,13 +1,14 @@
 import crypto from 'node:crypto'
-import { contentHashForFile, readAssetHeader } from './assetBytes'
-export { contentHashForFile } from './assetBytes'
 import fs from 'node:fs'
 import path from 'node:path'
 import { assertInsideWorkspace } from '../workspace/workspacePaths'
 import { isJsonRecord, type JsonRecord } from '../jsonUtils'
+import { boundedPngBytes, isStoredAssetPreviewPath, readBoundedPngSize } from './assetPreview'
+import { contentHashForFile, hashSnapshot, needsPngFrameCheck, readAssetHeader } from './assetBytes'
+import { MediaImportRejectedError } from '../shared/contracts/mediaImportPolicy'
 import { projectDirById } from '../projects/repository'
 import { assetBucketFromMeta, localAssetUrl, stableAssetId } from './assetPaths'
-import { uniqueAssetPath, type ProjectAssetSource } from './storedAssetFile'
+import { storedAssetFileParts, uniqueAssetPath, type ProjectAssetSource } from './storedAssetFile'
 import { broadcastAssetsUpdated } from './assetEvents'
 import { captureAssetWriteContext, type AssetWriteContext } from './assetWriteContext'
 import { copyFileWithProgress, type AssetCopyProgress } from './assetImportProgress'
@@ -21,8 +22,14 @@ import { logWarn } from '../logging/logger'
 import { BoundedProcessError } from '../export/mediaProbe'
 import { desktopT } from '../desktopStrings'
 
+export { contentHashForFile } from './assetBytes'
+
 export function isContentAddressedUpload(meta: unknown): boolean {
   return isJsonRecord(meta) && ['upload', 'imported', 'local'].includes(String(meta.kind || '').toLowerCase())
+}
+
+function localPng(contentType: string, meta: JsonRecord): boolean {
+  return contentType === 'image/png' && isJsonRecord(meta.sourceEvidence) && meta.sourceEvidence.source === 'user'
 }
 
 export function storedAssetRecord(projectId: string, absolutePath: string, fileName: string, contentType: string, meta: JsonRecord, contentHash: string, context?: AssetWriteContext) {
@@ -60,10 +67,12 @@ function uploadPath(context: AssetWriteContext, { fileName, contentType, hash, m
   }
   const { directory } = uploadFolders(context, hash)
   fs.mkdirSync(directory, { recursive: true })
-  const parsed = path.parse(path.basename(fileName))
-  let target = path.join(directory, path.basename(fileName))
+  const { stem, ext } = storedAssetFileParts(fileName, contentType)
+  // 原件不能占用预览的保留名称，否则素材库和重开恢复都会过滤掉它。
+  const base = isStoredAssetPreviewPath(stem + ext) ? stem.replace(/\./g, '_') : stem
+  let target = path.join(directory, base + ext)
   for (let index = 2; fs.existsSync(target) || fs.existsSync(`${target}.meta`); index += 1) {
-    target = path.join(directory, `${parsed.name}-${index}${parsed.ext}`)
+    target = path.join(directory, `${base}-${index}${ext}`)
   }
   return target
 }
@@ -103,10 +112,12 @@ function publish(context: AssetWriteContext, upload: PreparedUpload | PreparedGe
 async function findStoredUpload(context: AssetWriteContext, size: number, hash: string, incoming: JsonRecord) {
   const { imported, hashDirectory } = uploadFolders(context, hash)
   const walk = async (directory: string): Promise<string | null> => {
+    context.signal?.throwIfAborted()
     let entries: fs.Dirent[]
     try { entries = await fs.promises.readdir(directory, { withFileTypes: true }) }
     catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null; throw error }
     for (const entry of entries) {
+      context.signal?.throwIfAborted()
       if (entry.name.endsWith('.meta')) continue
       // 只用散列目录缩小候选范围。同桶仍核内容和来源，旧日期目录仍按原规则找。
       if (directory === hashDirectory && entry.isDirectory() && /^[0-9a-f]{64}$/.test(entry.name) && entry.name !== hash) continue
@@ -122,8 +133,9 @@ async function findStoredUpload(context: AssetWriteContext, size: number, hash: 
       // 不同原片能转出相同的 MP4。不能把另一份原件的归属交给这次导入。
       if (incoming.originalRelativePath !== meta.originalRelativePath) continue
       const cached = meta.contentHashSize === stat.size && meta.contentHashMtime === stat.mtimeMs && meta.contentHashCtime === stat.ctimeMs && typeof meta.contentHash === 'string'
-      const candidateHash = cached ? String(meta.contentHash) : await contentHashForFile(absolutePath)
+      const candidateHash = cached ? String(meta.contentHash) : await contentHashForFile(absolutePath, context.signal)
       const afterHash = await fs.promises.stat(absolutePath)
+      context.signal?.throwIfAborted()
       if (afterHash.size !== stat.size || afterHash.mtimeMs !== stat.mtimeMs || afterHash.ctimeMs !== stat.ctimeMs) continue
       if (!cached) {
         context.assertCurrent()
@@ -234,10 +246,13 @@ async function uploadReceipt(stored: StoredAsset, context: AssetWriteContext, or
 
 export type VideoImportOptions = { onProgress?: (ratio: number) => void }
 
-export async function persistUploadBytes(projectId: string, bytes: Buffer, fileName: string, contentType: string, meta: JsonRecord, captured?: AssetWriteContext, videoImport?: VideoImportOptions) {
+export async function persistUploadBytes(projectId: string, bytes: Buffer, fileName: string, contentType: string, meta: JsonRecord, captured?: AssetWriteContext, videoImport?: VideoImportOptions, emptyPng = false) {
   const context = captured ?? await captureAssetWriteContext(projectId)
   context.assertCurrent()
   if (videoImport) return importVideo(context, bytes, fileName, contentType, meta, videoImport)
+  if (localPng(contentType, meta) && (emptyPng || needsPngFrameCheck(bytes))) {
+    return persistUploadSnapshot(context, bytes, fileName, contentType, meta, undefined, emptyPng)
+  }
   const hash = crypto.createHash('sha256').update(bytes).digest('hex')
   const { receipt } = await commitUpload(context, {
     fileName, contentType, meta, hash, size: bytes.byteLength, bytes,
@@ -247,14 +262,37 @@ export async function persistUploadBytes(projectId: string, bytes: Buffer, fileN
 
 // 助手的文件可能仍在录制。流中检查不反复查容量，私有快照与转码副本各自在发布前按真实字节准入。
 function stageSource(context: AssetWriteContext, source: string, snapshot: string, fileName: string, contentType: string, onProgress?: AssetCopyProgress) {
-  return copyFileWithProgress(source, snapshot, onProgress, context.checkUpload?.bind(null, fileName, contentType))
+  return copyFileWithProgress(source, snapshot, onProgress, context.signal, context.checkUpload?.bind(null, fileName, contentType))
 }
 
-async function prepareSnapshot(snapshot: string, fileName: string, contentType: string, meta: JsonRecord, context: AssetWriteContext, verify?: (file: string) => void): Promise<PreparedUpload> {
+async function prepareSnapshot(
+  snapshot: string, fileName: string, contentType: string, meta: JsonRecord, context: AssetWriteContext,
+  { emptyPng, verify }: { emptyPng?: boolean | Promise<boolean>; verify?: (file: string) => void } = {},
+): Promise<PreparedUpload> {
+  const { signal } = context
+  signal?.throwIfAborted()
   verify?.(snapshot)
   const { size } = await fs.promises.stat(snapshot)
   context.checkUpload?.(fileName, contentType, size, await readAssetHeader(snapshot))
-  const hash = await contentHashForFile(snapshot, context.signal)
+  const png = localPng(contentType, meta)
+  const { hash, checkFrame } = await hashSnapshot(snapshot, signal, png)
+  let confirm = checkFrame
+  if (png && !confirm && boundedPngBytes(size)) {
+    // A pre-copy preview is a hint only. Library imports without a card have no early decoder.
+    if (emptyPng !== undefined) confirm = await emptyPng
+    else {
+      const inspected = await readBoundedPngSize(snapshot, signal).catch(() => undefined)
+      if (inspected === 'empty') confirm = true
+      else if (inspected) meta = { ...meta, ...inspected }
+    }
+    signal?.throwIfAborted()
+  }
+  if (confirm) {
+    // Only the decoder can reject the exact staged original, before either reuse or publication.
+    const verdict = await inspectMediaDecode({ kind: 'image', stagedPath: snapshot, byteLength: size, contentType, signal })
+    signal?.throwIfAborted()
+    if (verdict.verdict === 'undecodable') throw new MediaImportRejectedError({ reason: 'decode-failed' }, fileName)
+  }
   verify?.(snapshot)
   return { hash, size, fileName, contentType, meta, stagedPath: snapshot, ...(verify && { verify }) }
 }
@@ -295,7 +333,7 @@ async function importVideo(
       const sourceUpload = await prepareSnapshot(snapshot, fileName, contentType, meta, scoped)
       if (keepSource && 'stagedPath' in sourceUpload) sourceUpload.keepStaged = true
       const derivative = playback ? await prepareSnapshot(playback.outputPath, playableMp4FileName(fileName), 'video/mp4',
-        { ...meta, playbackNormalizedFrom: playback.reason }, scoped, playback.verify) : undefined
+        { ...meta, playbackNormalizedFrom: playback.reason }, scoped, { verify: playback.verify }) : undefined
       const { receipt } = await commitUpload(scoped, sourceUpload, derivative)
       return await uploadReceipt(receipt, scoped, original)
     } catch (error) {
@@ -342,17 +380,25 @@ export async function persistUploadFile(
   captured?: AssetWriteContext,
   onCopyProgress?: AssetCopyProgress,
   videoImport?: VideoImportOptions,
+  emptyPng?: Promise<boolean>,
 ) {
   const context = captured ?? await captureAssetWriteContext(projectId)
   context.assertCurrent()
   if (videoImport) return importVideo(context, source, fileName, contentType, meta, videoImport, onCopyProgress)
+  return persistUploadSnapshot(context, source, fileName, contentType, meta, onCopyProgress, emptyPng)
+}
+
+async function persistUploadSnapshot(
+  context: AssetWriteContext, source: string | Buffer, fileName: string, contentType: string,
+  meta: JsonRecord, onCopyProgress?: AssetCopyProgress, emptyPng?: boolean | Promise<boolean>,
+) {
   reapAbandonedUploadStaging(context.root)
   const staging = createUploadStagingDirSync(context.root)
   const snapshot = path.join(staging, 'content')
   try {
-    await stageSource(context, source, snapshot, fileName, contentType, onCopyProgress)
-    const prepared = await prepareSnapshot(snapshot, fileName, contentType, meta, context)
-    const { receipt } = await commitUpload(context, prepared)
+    if (typeof source === 'string') await stageSource(context, source, snapshot, fileName, contentType, onCopyProgress)
+    else await fs.promises.writeFile(snapshot, source, { flag: 'wx', signal: context.signal })
+    const { receipt } = await commitUpload(context, await prepareSnapshot(snapshot, fileName, contentType, meta, context, { emptyPng }))
     return await uploadReceipt(receipt, context)
   } finally {
     await removeScratchAfterUse(staging)

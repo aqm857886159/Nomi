@@ -2,6 +2,7 @@ import pLimit from "p-limit";
 import { LRUCache } from "lru-cache";
 import { withVideoImportScratchDir } from "./videoImportNormalize";
 import fs from "node:fs";
+import { PNG_HEADER, PNG_END } from "./assetBytes";
 import { nativeImage } from "electron";
 import path from "node:path";
 import { renameSyncOnce, renameSyncWithRetry } from "../jsonFile";
@@ -119,26 +120,26 @@ function throwIfCancelled(signal: AbortSignal | undefined): void {
 }
 
 /** 派生的取消信号（可选）：一路传到 ffprobe / ffmpeg 子进程，取消即杀进程（runBoundedProcess）。 */
-export type AssetPreviewOptions = { signal?: AbortSignal; localImport?: boolean };
+export type AssetPreviewOptions = { signal?: AbortSignal; localImport?: boolean; onEmptyPng?: () => void };
 
-const PNG_HEADER = Buffer.from("89504e470d0a1a0a0000000d49484452", "hex");
-const PNG_END = Buffer.from("0000000049454e44ae426082", "hex");
-const boundedPngBytes = (size: number) => size >= 45 && size <= PREVIEW_LONG_EDGE_PX ** 2 * 4;
+export const boundedPngBytes = (size: number) => size >= 45 && size <= PREVIEW_LONG_EDGE_PX ** 2 * 4;
 
 /** 只在本机导入时检查原件。先限制读入量和解码像素，再让 Electron 核实，动画和方向信息仍交给媒体探测。 */
-export function boundedPngSize(bytes: Buffer): { width: number; height: number } | undefined {
+export function boundedPngSize(bytes: Buffer): { width: number; height: number } | "empty" | undefined {
   if (!boundedPngBytes(bytes.length) || !bytes.subarray(0, 16).equals(PNG_HEADER)
     || !bytes.subarray(-12).equals(PNG_END) || bytes.includes("acTL") || bytes.includes("eXIf")) return;
   const width = bytes.readUInt32BE(16);
   const height = bytes.readUInt32BE(20);
   if (!isBoundedImage(width, height)) return;
   try {
-    const decoded = nativeImage.createFromBuffer(bytes).getSize();
+    const image = nativeImage.createFromBuffer(bytes);
+    if (image.isEmpty?.()) return "empty";
+    const decoded = image.getSize();
     if (decoded.width === width && decoded.height === height) return { width, height };
   } catch { /* 解码器不可用时照常走媒体探测。 */ }
 }
 
-async function readBoundedPngSize(filePath: string, signal?: AbortSignal) {
+export async function readBoundedPngSize(filePath: string, signal?: AbortSignal) {
   const file = await fs.promises.open(filePath, "r");
   try {
     const { size } = await file.stat();
@@ -175,7 +176,7 @@ async function runFfmpegPreview(args: string[], signal?: AbortSignal): Promise<b
 export async function createStoredAssetPreview(
   absolutePath: string,
   contentType: string,
-  options: { previewOwnerPath?: string } & AssetPreviewOptions = {},
+  options: { previewOwnerPath?: string; onMetadata?: (facts: Omit<StoredAssetPreview, "previewPath">) => void } & AssetPreviewOptions = {},
 ): Promise<StoredAssetPreview> {
   const { signal } = options;
   throwIfCancelled(signal);
@@ -187,7 +188,11 @@ export async function createStoredAssetPreview(
   if (options.localImport && contentType === "image/png") {
     const size = await readBoundedPngSize(absolutePath, signal).catch(() => undefined);
     throwIfCancelled(signal);
-    if (size) return size;
+    if (size === "empty") options.onEmptyPng?.();
+    else if (size) {
+      options.onMetadata?.(size);
+      return size;
+    }
   }
   try {
     probe = await probeMediaMetadata(absolutePath, signal ? { signal } : {});
@@ -199,6 +204,8 @@ export async function createStoredAssetPreview(
   throwIfCancelled(signal);
   const dimensions = probe.width && probe.height ? { width: probe.width, height: probe.height } : {};
   const duration = kind !== "image" && probe.durationSeconds ? { durationSeconds: probe.durationSeconds } : {};
+  // 同一次探测先交时长和尺寸，首帧可能还要等 ffmpeg。
+  if (dimensions.width || duration.durationSeconds) options.onMetadata?.({ ...dimensions, ...duration });
   if (kind === "audio") return duration;
   if (kind === "image" && (!probe.width || !probe.height || Math.max(probe.width, probe.height) <= PREVIEW_LONG_EDGE_PX)) {
     return { ...dimensions };

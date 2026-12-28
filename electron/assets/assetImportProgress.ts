@@ -2,7 +2,14 @@ import fs from "node:fs";
 import { pipeline } from "node:stream/promises";
 
 import { broadcastAssetImportProgress } from "./assetEvents";
-import type { AssetLocalizationEvent } from "../shared/assets/assetLocalizationEvent";
+import type { AssetLocalizationEvent, AssetRequestProgress } from "../shared/assets/assetLocalizationEvent";
+
+export type NativeImportProgress = {
+  requestId: string;
+  send: (event: AssetRequestProgress) => void;
+};
+
+type ImportMetadata = Pick<AssetRequestProgress, "width" | "height" | "durationSeconds">;
 
 /** 拷贝流每几十 KB 就回调一次；广播按这个间隔节流（末帧无条件发，保证一定收到 100%）。 */
 const PROGRESS_BROADCAST_INTERVAL_MS = 80;
@@ -10,27 +17,66 @@ const PROGRESS_BROADCAST_INTERVAL_MS = 80;
 export type AssetCopyProgress = (copiedBytes: number, totalBytes: number) => void;
 export type AssetConversionProgress = (ratio: number) => void;
 
-/**
- * 带进度的文件拷贝：导入中节点的渐显是「已拷贝字节 / 总字节」驱动的，进度只能从真正搬字节的那一层来。
- * 普通复制交给 copyFile。需要报告进度或检查大小时，共用一条有背压的管线。
- */
-export async function copyFileWithProgress(sourcePath: string, destinationPath: string, onProgress?: AssetCopyProgress, checkSize?: (bytes: number) => void): Promise<void> {
-  if (!onProgress && !checkSize) return fs.promises.copyFile(sourcePath, destinationPath);
-  const total = (await fs.promises.stat(sourcePath)).size;
+/** 目标是调用方私有暂存目录中的新文件。失败也只由目录的主人收尾。 */
+export async function copyFileWithProgress(
+  sourcePath: string, destinationPath: string, onProgress?: AssetCopyProgress, signal?: AbortSignal,
+  checkSize?: (bytes: number) => void,
+): Promise<void> {
+  const { COPYFILE_EXCL, COPYFILE_FICLONE, COPYFILE_FICLONE_FORCE } = fs.constants;
+  if (!onProgress && !signal && !checkSize) {
+    // 系统可自行回退到普通复制。成功只证明副本可用。
+    await fs.promises.copyFile(sourcePath, destinationPath, COPYFILE_EXCL | COPYFILE_FICLONE);
+    return;
+  }
+
+  signal?.throwIfAborted();
+  const total = onProgress || checkSize ? (await fs.promises.stat(sourcePath)).size : 0;
   checkSize?.(total);
-  const source = fs.createReadStream(sourcePath);
-  await pipeline(source, async function* (chunks: AsyncIterable<Buffer>) {
-    for await (const chunk of chunks) {
-      checkSize?.(source.bytesRead);
-      if (source.bytesRead < total) onProgress?.(source.bytesRead, total);
-      yield chunk;
+  signal?.throwIfAborted();
+  if (total > 0) onProgress?.(0, total);
+  signal?.throwIfAborted();
+  // 助手附件可能仍在增长，必须在交给写端之前逐块验收，整文件复制没有这一道回调。
+  let cloned = false;
+  if (!checkSize) {
+    try {
+      await fs.promises.copyFile(sourcePath, destinationPath, COPYFILE_EXCL | COPYFILE_FICLONE_FORCE);
+      cloned = true;
+    } catch (error) {
+      signal?.throwIfAborted();
+      const code = (error as NodeJS.ErrnoException).code;
+      if (!code || !["EXDEV", "ENOSYS", "ENOTSUP", "EOPNOTSUPP", "ENOTTY"].includes(code)) throw error;
     }
-  }, fs.createWriteStream(destinationPath, { flags: checkSize ? "wx" : "w" }));
-  onProgress?.(source.bytesRead, source.bytesRead);
+  }
+  let completed = total;
+  if (!cloned) {
+    const target = fs.createWriteStream(destinationPath, { flags: "wx", mode: 0o600 });
+    if (onProgress) target.on("drain", () => {
+      const written = target.bytesWritten;
+      if (!signal?.aborted && written > 0 && written < total) onProgress(written, total);
+    });
+    const source = fs.createReadStream(sourcePath);
+    if (checkSize) {
+      const check = checkSize;
+      await pipeline(source, async function* (chunks: AsyncIterable<Buffer>) {
+        let received = 0;
+        for await (const chunk of chunks) {
+          received += chunk.length;
+          check(received);
+          yield chunk;
+        }
+      }, target, { signal });
+    } else {
+      await pipeline(source, target, { signal });
+    }
+    completed = target.bytesWritten;
+  }
+  signal?.throwIfAborted();
+  // 读到最后一块时写端还可能失败，完成只在复制成功后报一次。
+  onProgress?.(completed, completed);
 }
 
 /**
- * 一次导入的进度上报器（渲染层按 nodeId 认领）。
+ * 一次导入的进度上报器。节点广播与单次请求回传共用阶段和节流。
  *
  * 为什么先广播一次 0：**在派生预览之前**就要让卡片有话说（4K 源 ffprobe + 缩放要好几秒，
  * 挡在前面就是一张五秒钟的空卡）。预览好了再补一条带 URL 的，渲染层从那时起往上盖格子；
@@ -41,7 +87,10 @@ export function createAssetImportProgressReporter(input: {
   nodeId: string
   totalBytes: number
   previewUrl?: string
-}): { announce: () => void; report: AssetCopyProgress; convert: AssetConversionProgress; finalize: () => void; setPreviewUrl: (url: string) => void } {
+  requestProgress?: NativeImportProgress
+}) {
+  const request = input.nodeId ? undefined : input.requestProgress;
+  let sentPoster = false;
   let lastSentAt = 0;
   // 显示给用户的永远是**他选的那个文件**的大小。视频先归一化再拷贝时，拷的是转码产物
   // （325.7 MB 的源会变成 68.1 MB 的中间件），让那个数字跳到标签上等于换了个文件在讲。
@@ -50,10 +99,21 @@ export function createAssetImportProgressReporter(input: {
   // 阶段词表的唯一 owner 是事件契约（`AssetLocalizationEvent["phase"]`）——
   // 在这里抄一份同样的联合，就是等着两边哪天不一样。
   type Phase = NonNullable<AssetLocalizationEvent["phase"]>;
-  let phase: Phase = "copying";
-  const send = (ratio: number, previewUrl?: string, eventPhase: Phase = phase) => {
+  let phase: Phase = request ? "preparing" : "copying";
+  const send = (ratio: number, previewUrl?: string, eventPhase: Phase = phase, facts?: ImportMetadata) => {
     lastSentAt = Date.now();
     lastRatio = ratio;
+    if (request) {
+      const { width, height, durationSeconds } = facts ?? {};
+      request.send({
+        projectId: input.projectId, nodeId: "", requestId: request.requestId, totalBytes: sourceBytes, phase: eventPhase,
+        ...(eventPhase === "copying" || eventPhase === "converting" ? { ratio } : {}),
+        ...(width && height && width > 0 && height > 0 && Number.isFinite(width) && Number.isFinite(height) ? { width, height } : {}),
+        ...(durationSeconds && durationSeconds > 0 && Number.isFinite(durationSeconds) ? { durationSeconds } : {}),
+        ...(previewUrl ? { previewUrl } : {}),
+      });
+      return;
+    }
     void broadcastAssetImportProgress({
       projectId: input.projectId,
       nodeId: input.nodeId,
@@ -65,15 +125,16 @@ export function createAssetImportProgressReporter(input: {
   };
   return {
     // preparing 唯一标识一轮的开始。迟到的预览与转换进度都不能重新开场。
-    announce: () => send(0, input.previewUrl, "preparing"),
-    report: (copiedBytes, totalBytes) => {
+    announce: () => send(0, request ? undefined : input.previewUrl, "preparing"),
+    report: (copiedBytes: number, totalBytes: number) => {
+      const entering = request && phase !== "copying";
       phase = "copying";
       const ratio = totalBytes > 0 ? Math.min(1, copiedBytes / totalBytes) : 0;
       const now = Date.now();
-      if (ratio < 1 && now - lastSentAt < PROGRESS_BROADCAST_INTERVAL_MS) return;
+      if (!entering && ratio < 1 && now - lastSentAt < PROGRESS_BROADCAST_INTERVAL_MS) return;
       send(ratio);
     },
-    convert: (ratio) => {
+    convert: (ratio: number) => {
       const clamped = Math.max(0, Math.min(1, Number.isFinite(ratio) ? ratio : 0));
       if (phase === "converting" && clamped < lastRatio) return;
       phase = "converting";
@@ -85,6 +146,16 @@ export function createAssetImportProgressReporter(input: {
     finalize: () => { phase = "finalizing"; send(1); },
     // 预览是和拷贝并行派生的（ffprobe+缩放对 4K 源要好几秒，绝不能挡在拷贝前面）：
     // 它什么时候好，就什么时候补一条带 URL 的进度，渲染层据此开始往上盖格子。
-    setPreviewUrl: (url: string) => { if (url) send(lastRatio, url); },
+    setMetadata: (facts: ImportMetadata) => {
+      if (request) send(lastRatio, undefined, phase, facts);
+    },
+    setPreviewUrl: (url: string) => {
+      if (!url) return;
+      if (request) {
+        if (sentPoster || !/^data:image\/(?:jpeg|png);base64,[A-Za-z0-9+/]+=*$/.test(url)) return;
+        sentPoster = true;
+      }
+      send(lastRatio, url);
+    },
   };
 }

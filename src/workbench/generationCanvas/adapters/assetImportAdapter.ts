@@ -10,7 +10,8 @@ import {
 } from '../../api/assetUploadApi'
 import { isProjectImportCancellation, type ProjectExecutionContext } from '../../project/projectCanvasReadSurface'
 import { surfacePortFailure } from '../../../../electron/shared/surfacePortBinding'
-import { AssetImportError } from '../../../../electron/shared/contracts/assetImportResult'
+import { AssetImportError, isAssetDecodeRejection } from '../../../../electron/shared/contracts/assetImportResult'
+import { mediaImportRejectionMessage } from '../../assets/mediaImportMessage'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { dropKindFromFile } from '../model/nodeAssetDrop'
 import { readVideoDurationSeconds } from '../../../media/videoDurationProbe'
@@ -43,7 +44,7 @@ export type GenerationAssetImportResult = {
   /** `created` 里**真的导入成功**的节点 id（上传 / 落盘成功，含小图 data-url 兜底）。失败的卡留在画布上成 error（可重试），但不在这里——调用方据此决定要不要接线。 */
   succeededNodeIds: string[]
   skippedDuplicateCount: number
-  /** 没收进来的文件和原因：准入闸挡下的（类型不对 / 硬上限 / 磁盘装不下），和打不开的手机照片。画布上不留它们的卡。 */
+  /** 没收进来的文件和原因：准入闸挡下的（类型不对 / 硬上限 / 磁盘装不下），和明确解码失败的图片。画布上不留它们的卡。 */
   rejected: GenerationAssetImportSkip[]
   /** 上传/落盘失败、最终落 error 态的数量（让调用方提示「N 张导入失败」）。 */
   failedCount: number
@@ -177,7 +178,7 @@ export function clearPendingRetryImports(): void {
 }
 
 // 单文件「上传→落节点」的单一实现：初次导入与「重试」共用（P1 不造并行版）。
-// unreadable = 照片本身打不开：重试也没用，卡不动，由调用方收走并点名。
+// 解码确认打不开的图片不能退回 data URL 报成功。保留原始原因，交给本次导入点名。
 async function uploadAndApplyAssetToNode(
   nodeId: string,
   file: File,
@@ -185,7 +186,7 @@ async function uploadAndApplyAssetToNode(
   deps: AssetUploadDeps,
   context: ProjectExecutionContext,
   undoTxn?: string,
-): Promise<'stored' | 'failed' | 'unreadable'> {
+): Promise<'stored' | 'failed' | { reason: 'unreadable-photo' | 'decode-failed' }> {
   context.assertCurrent()
   const store = useGenerationCanvasStore.getState()
   ensureAssetImportProgressBridge()
@@ -196,9 +197,11 @@ async function uploadAndApplyAssetToNode(
     })
   } catch (error) {
     context.assertCurrent()
-    if (error instanceof AssetImportError && error.reason === 'unreadable-photo') {
+    const reason = isAssetDecodeRejection(error) ? error.reason
+      : error instanceof AssetImportError && error.reason === 'unreadable-photo' ? error.reason : undefined
+    if (reason) {
       useAssetImportProgressStore.getState().clear(nodeId)
-      return 'unreadable'
+      return { reason }
     }
     if (surfacePortFailure(error).code !== 'capability_execution_failed') throw error
     hosted = await deps.recoverFile(file)
@@ -279,11 +282,22 @@ export async function retryLocalAssetImport(nodeId: string): Promise<boolean> {
       error: undefined,
       meta: { ...(useGenerationCanvasStore.getState().nodes.find((c) => c.id === nodeId)?.meta || {}), uploadStatus: 'uploading', retryableImport: false },
     })
-    return await uploadAndApplyAssetToNode(nodeId, pending.file, pending.kind, {
+    const result = await uploadAndApplyAssetToNode(nodeId, pending.file, pending.kind, {
       uploadFile: importWorkbenchLocalAssetFile,
       recoverFile: recoverImportedWorkbenchLocalAssetFile,
       probeVideoDuration: readVideoDurationSeconds,
-    }, pending.context) === 'stored'
+    }, pending.context)
+    if (typeof result !== 'string' && pendingRetryImports.get(nodeId) === pending) {
+      pending.context.assertCurrent()
+      const store = useGenerationCanvasStore.getState()
+      const node = store.nodes.find(item => item.id === nodeId)
+      if (node) store.updateNode(nodeId, {
+        status: 'error',
+        error: localProcessingError(mediaImportRejectionMessage(pending.file.name, result)),
+        meta: { ...node.meta, uploadStatus: 'local-only', retryableImport: true },
+      })
+    }
+    return result === 'stored'
   } catch (error) {
     if (!pending.context.signal.aborted && !isProjectImportCancellation(error)) throw error
     return false
@@ -316,8 +330,8 @@ async function importFilesInProject(
   const readImageDimensions = options.readImageDimensions ?? readBrowserImageDimensions
   const capacity = options.capacity !== undefined ? options.capacity : await readStorageCapacitySnapshot(context.binding.projectId)
   context.assertCurrent()
-  const { files: accepted, ...admission } = filterImportableMediaFiles('generation-canvas', inputFiles, capacity)
-  if (!accepted.length) return { ...admission, created: [], succeededNodeIds: [], failedCount: 0 }
+  const { files: accepted, skippedDuplicateCount, rejected: declined } = filterImportableMediaFiles('generation-canvas', inputFiles, capacity)
+  if (!accepted.length) return { skippedDuplicateCount, rejected: declined, created: [], succeededNodeIds: [], failedCount: 0 }
 
   const limit = pLimit(IMPORT_CONCURRENCY)
   const prepared = await Promise.all(accepted.map((file) => limit(async () => {
@@ -378,14 +392,20 @@ async function importFilesInProject(
   }
   const uploaded = await Promise.all(created.map(({ node, file, kind }) =>
     limit(() => uploadAndApplyAssetToNode(node.id, file, kind, deps, context, undoTxn))))
-  const ended = (state: (typeof uploaded)[number]) => created.filter((_, index) => uploaded[index] === state)
-  const unreadable = ended('unreadable')
-  inUndoTxn(undoTxn, () => { for (const { node } of unreadable) useGenerationCanvasStore.getState().deleteNode(node.id) })
+  const ended = (state: 'stored' | 'failed') => created.filter((_, index) => uploaded[index] === state)
+  const rejected = [...declined]
+  const kept = inUndoTxn(undoTxn, () => created.filter(({ node, file }, index) => {
+    const receipt = uploaded[index]!
+    if (typeof receipt === 'string') return true
+    rejected.push({ fileName: file.name, rejection: receipt })
+    useGenerationCanvasStore.getState().deleteNode(node.id)
+    return false
+  }))
   return {
-    ...admission,
-    created: created.filter((item) => !unreadable.includes(item)),
+    skippedDuplicateCount,
+    created: kept,
     succeededNodeIds: ended('stored').map(({ node }) => node.id),
-    rejected: [...admission.rejected, ...unreadable.map(({ file }) => ({ fileName: file.name || '', rejection: { reason: 'unreadable-photo' as const } }))],
+    rejected,
     failedCount: ended('failed').length,
   }
 }

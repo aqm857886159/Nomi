@@ -131,8 +131,11 @@ export function storedAssetFileParts(fileName: string, contentType: string): { s
   const parsed = path.parse(canonicalAssetFileName(fileName, contentType));
   const ext = /^\.[a-z0-9]{1,8}$/i.test(parsed.ext) ? parsed.ext : ".bin";
   const rawStem = ext === parsed.ext ? parsed.name : parsed.base;
-  const stem = sanitizeName(rawStem, "asset").slice(0, SANITIZED_NAME_MAX_LENGTH - ext.length).trim();
-  return { stem: stem || "asset", ext };
+  const limit = SANITIZED_NAME_MAX_LENGTH - ext.length;
+  const stem = sanitizeName(rawStem, "asset").slice(0, limit).trim().replace(/\p{Surrogate}$/u, "");
+  // UTF-8 盘上也只用相同长度 UTF-16 的字节预算，给同目录的 .meta 和预览暂存名留空间。
+  const { read } = new TextEncoder().encodeInto(stem, new Uint8Array(limit * 2));
+  return { stem: stem.slice(0, read).trim() || "asset", ext };
 }
 
 export function uniqueAssetPath(
