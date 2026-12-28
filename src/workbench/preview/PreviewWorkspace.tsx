@@ -279,7 +279,8 @@ export default function PreviewWorkspace({ active = true, agentDockRef, agentCor
           ) : null}
           <Group orientation="vertical" className="min-h-0 flex-1" id="editing-surface-left" groupRef={columnGroupRef} elementRef={columnRef} onLayoutChanged={onColumnLayoutChanged}>
             <Panel id={COLUMN_PANEL.stage} minSize={EDITING_PANEL_BOUNDS.stage.min}>
-              <div ref={rowRef} className="relative flex size-full min-w-0">
+              {/* 纸人探头时身子藏在这排下面，不能撑出 Panel 的滚动条挤掉片库的宽度。 */}
+              <div ref={rowRef} className="relative flex size-full min-w-0 overflow-clip">
                 <Group orientation="horizontal" className="h-full min-w-0 flex-1" id="editing-surface-stage-row" groupRef={stageGroupRef} elementRef={stageRef} onLayoutChanged={onStageLayoutChanged}>
                   <Panel
                     id={STAGE_PANEL.source}

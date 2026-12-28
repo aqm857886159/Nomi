@@ -26,12 +26,45 @@ function Empty({ surface, nodes = [], width, height = 780 }: { surface: Resident
   return <ShellStage surface={surface} snapshot={labHostState({ items: [] })} width={width} height={height} />
 }
 
-const cell = (id: string, name: string, stage: JSX.Element): LabState => ({ id, name, source: SOURCE, coverage: 'shell', span: 2, render: () => stage })
-
 export const V4_EMPTY_STATES: readonly LabState[] = [
-  cell('v4-empty-first-time', '第一次打开 · 照着一条，拍你的', <Empty surface="creation" />),
-  cell('v4-empty-first-time-narrow', '第一次打开 · 最窄 300', <Empty surface="creation" width={300} />),
-  cell('v4-empty-first-time-short', '第一次打开 · 窗口矮', <Empty surface="creation" height={520} />),
-  cell('v4-empty-new-talk', '开新对话 · 九镜拍好六镜', <Empty surface="generation" nodes={SHOTS} />),
-  cell('v4-empty-canvas-teaches', '画布还空着 · 主区在教第一步，这边只站纸人', <Empty surface="generation" />),
+  {
+    id: 'v4-empty-first-time',
+    name: '第一次打开 · 照着一条，拍你的',
+    source: SOURCE,
+    coverage: 'shell',
+    span: 2,
+    render: () => <Empty surface="creation" />,
+  },
+  {
+    id: 'v4-empty-first-time-narrow',
+    name: '第一次打开 · 最窄 300',
+    source: SOURCE,
+    coverage: 'shell',
+    span: 2,
+    render: () => <Empty surface="creation" width={300} />,
+  },
+  {
+    id: 'v4-empty-first-time-short',
+    name: '第一次打开 · 窗口矮',
+    source: SOURCE,
+    coverage: 'shell',
+    span: 2,
+    render: () => <Empty surface="creation" height={520} />,
+  },
+  {
+    id: 'v4-empty-new-talk',
+    name: '开新对话 · 九镜拍好六镜',
+    source: SOURCE,
+    coverage: 'shell',
+    span: 2,
+    render: () => <Empty surface="generation" nodes={SHOTS} />,
+  },
+  {
+    id: 'v4-empty-canvas-teaches',
+    name: '画布还空着 · 主区在教第一步，这边只站纸人',
+    source: SOURCE,
+    coverage: 'shell',
+    span: 2,
+    render: () => <Empty surface="generation" />,
+  },
 ]
