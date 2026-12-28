@@ -2,7 +2,12 @@ import { redactKernel } from '../../../../electron/shared/redaction/redactKernel
 
 // Display-only redaction. No transcript cache or browser storage.
 export function redactResidentSensitiveText(value: string): string {
-  return redactKernel(value, { urls: 'local', mask: '[redacted]' }).trim().slice(0, 2_000)
+  return maskResidentSensitiveText(value).slice(0, 2_000)
+}
+
+/** 只遮不截：给整段都要看得到的地方用（整理出来的要点）。 */
+export function maskResidentSensitiveText(value: string): string {
+  return redactKernel(value, { urls: 'local', mask: '[redacted]' }).trim()
 }
 
 /**
@@ -23,6 +28,7 @@ const INTERNAL_SHAPES: readonly RegExp[] = [
   /\[nomi-classified:/,
 ]
 
+/** @internal 只给测试用 */
 export function leaksInternals(text: string): boolean {
   return INTERNAL_SHAPES.some((shape) => shape.test(text))
 }

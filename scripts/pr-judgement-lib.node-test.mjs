@@ -625,8 +625,24 @@ test('端到端：改了存盘格式时，正文缺少老项目实证双档拦�
     env: { ...process.env, PR_JUDGEMENT_REPO_ROOT: root, PR_JUDGEMENT_BASE_REF: base, NOMI_PR_BODY: body, GITHUB_EVENT_NAME: '' },
   })
   assert.equal(run('1. 做了什么：改存盘格式\n4. 碰没碰钱和老项目：试过了', 'push').status, 1)
-  const okBody = `1. 做了什么：改存盘格式\n4. 碰没碰钱和老项目：跑过 electron/projects/v0251LegacyRoundtrip.oldUser.test.ts 全绿\n通过：已复核迁移 ${head.slice(0, 10)}\n`
+  const okBody = `1. 做了什么：改存盘格式\n4. 碰没碰钱和老项目：跑过 electron/projects/v0251LegacyRoundtrip.oldUser.test.ts 全绿\n通过：已复核迁移\n验收 HEAD：${head}\n`
   assert.equal(run(okBody, 'merge').status, 0)
+  // 外层 CI 跑本测试时 process.env 自带 GITHUB_EVENT_PATH（指向外层 PR 的 head.sha），临时仓的 head 不得被外层事件污染
+  const outerEventPath = path.join(root, 'outer-pr-event.json')
+  fs.writeFileSync(outerEventPath, JSON.stringify({ pull_request: { head: { sha: 'deadbeefdeadbeefdeadbeefdeadbeefdeadbeef' } } }))
+  const withOuterEvent = spawnSync(process.execPath, [path.join(here, 'check-pr-judgement.mjs'), '--stage=merge'], {
+    encoding: 'utf8',
+    env: {
+      ...process.env,
+      PR_JUDGEMENT_REPO_ROOT: root,
+      PR_JUDGEMENT_BASE_REF: base,
+      NOMI_PR_BODY: okBody,
+      GITHUB_EVENT_NAME: '',
+      GITHUB_EVENT_PATH: outerEventPath,
+      GITHUB_WORKSPACE: path.resolve(here, '..'),
+    },
+  })
+  assert.equal(withOuterEvent.status, 0, `外层 GITHUB_EVENT_PATH 不得污染临时仓判定：${withOuterEvent.stdout}\n${withOuterEvent.stderr}`)
 })
 
 test('exclude：设计实验室（src/devlab）的 tsx 不算「改交互」；真界面照算', () => {
@@ -905,4 +921,40 @@ test('端到端：自写登记范围里净增行数，合并档要正文写比�
   git(root, 'commit', '-qam', 'shrink')
   const shrunk = run('1. 做了什么：删一段')
   assert.equal(shrunk.status, 0, shrunk.stdout + shrunk.stderr)
+})
+
+test('端到端：新引进的库要写各有多少人用（12-22 时间轴库那句旧话会红）；补上放行，升版本不用写', (t) => {
+  const root = makeTempDir('pr-judgement-new-dependency-')
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  const write = (rel, value) => {
+    fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true })
+    fs.writeFileSync(path.join(root, rel), value)
+  }
+  const manifest = (dependencies) => write('package.json', JSON.stringify({ name: 'x', dependencies }))
+  git(root, 'init', '-q'); git(root, 'config', 'user.email', 't@t'); git(root, 'config', 'user.name', 't'); git(root, 'config', 'commit.gpgsign', 'false')
+  write('docs/engineering/test-routing.json', fs.readFileSync(path.join(here, '..', 'docs/engineering/test-routing.json'), 'utf8'))
+  write('docs/engineering/generated-allowlist.json', '[]')
+  manifest({ react: '19.0.0', '@radix-ui/react-slot': '1.0.0' })
+  git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'base')
+  const base = git(root, 'rev-parse', 'HEAD').trim()
+  const run = (body) => spawnSync(process.execPath, [path.join(here, 'check-pr-judgement.mjs'), '--stage=merge'], {
+    encoding: 'utf8',
+    env: { ...process.env, PR_JUDGEMENT_REPO_ROOT: root, PR_JUDGEMENT_BASE_REF: base, NOMI_PR_BODY: body, GITHUB_EVENT_NAME: '' },
+  })
+  manifest({ react: '19.1.0', '@radix-ui/react-slot': '1.0.0', '@radix-ui/react-tabs': '1.0.0', '@types/x': '1.0.0' })
+  git(root, 'commit', '-qam', 'bump')
+  const bumped = run('1. 做了什么：升版本')
+  assert.equal(bumped.status, 0, bumped.stdout + bumped.stderr)
+  manifest({ react: '19.1.0', 'dnd-timeline': '2.2.0' })
+  git(root, 'commit', '-qam', 'add library')
+  const old = '- 我的打算是先试 `dnd-timeline`（https://github.com/samuelarbibe/dnd-timeline），一个免费开源、专做时间轴拖动的库，不带样式，外观可以照样图来。'
+  const silent = run(old)
+  assert.equal(silent.status, 1, silent.stdout)
+  assert.match(silent.stdout, /dnd-timeline 没有「新依赖 dnd-timeline：」这一行/)
+  const line = '新依赖 dnd-timeline：dnd-timeline 252 星（https://github.com/samuelarbibe/dnd-timeline）；react-timeline-editor 500 星（https://github.com/xzdarcy/react-timeline-editor）；dnd-kit 1.2 万星（https://github.com/clauderic/dnd-kit）；2026-12-23 查'
+  const smaller = run(`${old}\n${line}`)
+  assert.equal(smaller.status, 1, smaller.stdout)
+  assert.match(smaller.stdout, /不是这几家里用的人最多的/)
+  const told = run(`${line}；不用人多的：只有它不带样式又专做时间轴`)
+  assert.equal(told.status, 0, told.stdout + told.stderr)
 })

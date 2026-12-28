@@ -178,7 +178,18 @@ export async function generateRelayVideo({ win, prepared, capture, kind = 'video
     return Boolean(stored && stored.data.mediaType === kind)
   }, { timeout: stationTimeout() }).toBe(true)
   const library = await openRailDrawer(win, 'assets', 'Open the project asset library')
-  await expect(library.getByText(stored.name, { exact: true }).first()).toBeVisible()
+  // 全部素材保留原文件名供检索，界面显示所属镜头。不能拿第一张同名卡顶替本次落盘。
+  expect(stored.projectId).toBe(projectId)
+  expect(stored.name).toBeTruthy()
+  await library.getByRole('searchbox').fill(stored.name)
+  const card = library.locator('[role="button"][draggable="true"]')
+  await expect(card).toHaveCount(1)
+  await expect(card).toBeVisible()
+  await expect(card).toHaveAttribute('aria-label', /\S/)
+  const caption = await card.getAttribute('aria-label')
+  await expect(card.getByTitle(caption, { exact: true })).toBeVisible()
+  if (kind === 'video') await expect(card.locator('[data-asset-play]')).toBeVisible()
+  if (stored.data.thumbnailUrl) await expect(card.locator('img')).toHaveAttribute('src', stored.data.thumbnailUrl)
   await capture('asset-library')
   return { nodeId, runId: freshRuns[0].id, taskId: freshRuns[0].taskId, url: landed.result.url, media, playable, library: { id: stored.id, name: stored.name, mediaType: stored.data.mediaType } }
 }

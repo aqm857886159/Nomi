@@ -2,6 +2,7 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { createPortal } from 'react-dom'
 import { IconDownload, IconLoader2, IconX } from '@tabler/icons-react'
+import { WorkbenchButton } from '../../design/actions'
 import { NomiImage } from '../../design/media'
 import { useModalInputLayer } from '../../design/modalInputLayer'
 import { NOMI_OVERLAY_Z_INDEX } from '../../design/overlayLayers'
@@ -31,12 +32,14 @@ export type AssetPreviewSequenceItem = {
   label?: string
 }
 
-export function AssetPreviewDialog({ asset, onClose, sequence, initialIndex = 0 }: {
+export function AssetPreviewDialog({ asset, onClose, sequence, initialIndex = 0, exportMarkers }: {
   asset: AssetRef
   onClose: () => void
   /** Optional ordered playback mode; it keeps this dialog's single body-portal owner. */
   sequence?: readonly AssetPreviewSequenceItem[]
   initialIndex?: number
+  /** Present, even when empty, only for a verified read-only export. */
+  exportMarkers?: readonly { at: number; label: string }[]
 }): JSX.Element {
   const { t } = useTranslation()
   const [sequenceIndex, setSequenceIndex] = React.useState(() => Math.max(0, Math.min(initialIndex, (sequence?.length ?? 1) - 1)))
@@ -52,7 +55,8 @@ export function AssetPreviewDialog({ asset, onClose, sequence, initialIndex = 0 
   const currentPlayable = currentItem?.playable ?? true
   const currentAudio = currentItem?.audio
   const currentDuration = sequence?.[sequenceIndex]?.durationSec ?? 0
-  const heal = useVideoPlaybackHeal({ rawUrl: current.renderUrl, openedByHand: !sequence })
+  const video = React.useRef<HTMLVideoElement>(null)
+  const heal = useVideoPlaybackHeal({ rawUrl: current.renderUrl, openedByHand: !sequence, readOnly: !!exportMarkers })
   const title = current.name || ''
   const sourceName = current.sourceProjectName?.trim() || ''
   const mediaTypeLabel = current.kind === 'video' ? t('assetLibrary.video') : t('assetLibrary.image')
@@ -102,7 +106,7 @@ export function AssetPreviewDialog({ asset, onClose, sequence, initialIndex = 0 
 
   return createPortal(
     <div
-      className={cn('fixed inset-x-0 bottom-0 z-application-modal flex items-center justify-center overflow-hidden p-8', 'bg-black/60')}
+      className={cn('fixed inset-x-0 bottom-0 z-application-modal flex items-center justify-center overflow-hidden p-8', 'bg-black/60', exportMarkers?.length && 'pb-20')}
       style={{ top: currentFullscreenOverlayTopOffset() }}
       role="dialog"
       aria-modal="true"
@@ -197,6 +201,7 @@ export function AssetPreviewDialog({ asset, onClose, sequence, initialIndex = 0 
       ) : currentPlayable && current.kind === 'video' ? (
         <div className="relative flex max-h-full max-w-full" onPointerDown={(event) => event.stopPropagation()} onClick={heal.playAgain}>
           <video
+            ref={video}
             src={heal.playbackUrl}
             className="max-h-full max-w-full rounded-nomi bg-nomi-ink shadow-nomi-lg"
             aria-label={title}
@@ -207,7 +212,7 @@ export function AssetPreviewDialog({ asset, onClose, sequence, initialIndex = 0 
             preload="metadata"
             onError={heal.onError}
             onLoadedMetadata={heal.onLoadedMetadata}
-            onEnded={advance}
+            onEnded={exportMarkers ? undefined : advance}
           />
           <VideoPlaybackStatusOverlay healingText={heal.healingText} failureText={heal.failureText} className="rounded-nomi" />
         </div>
@@ -233,6 +238,24 @@ export function AssetPreviewDialog({ asset, onClose, sequence, initialIndex = 0 
           {!sequence?.some((item) => item.playable) ? t('storyboardEditor.playback.allNotGenerated') : currentItem?.label || t('storyboardEditor.playback.notGenerated')}
         </div>
       )}
+      {exportMarkers?.length ? (
+        <div className="absolute bottom-3 flex max-w-[90%] gap-2 overflow-x-auto py-1" data-export-markers="">
+          {exportMarkers.map(({ at, label }, index) => (
+            <WorkbenchButton
+              key={index}
+              size="sm"
+              className="shrink-0 rounded-full"
+              onClick={() => {
+                const player = video.current
+                if (!player || at >= player.duration) return
+                player.currentTime = at
+              }}
+            >
+              {label}
+            </WorkbenchButton>
+          ))}
+        </div>
+      ) : null}
       {currentAudio && currentPlayable ? <audio key={`${currentAudio.id}:${sequenceIndex}`} src={currentAudio.renderUrl} autoPlay aria-label={t('storyboardEditor.playback.audio')} /> : null}
       {sequence && sequence.length > 0 ? (
         <div className="absolute bottom-5 left-1/2 flex w-[min(86vw,760px)] -translate-x-1/2 gap-1" data-storyboard-playback-progress="true" aria-label={t('storyboardEditor.playback.progressAria')}>

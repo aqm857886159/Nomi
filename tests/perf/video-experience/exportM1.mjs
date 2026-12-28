@@ -127,7 +127,8 @@ export function productionCommand(manifest, outputPath, mutate = graph => graph)
   // 产品把滤镜图写进工作目录的文件；这里没有工作目录，同一张图直接写在命令里。
   args.splice(args.indexOf('-filter_complex_script'), 2, '-filter_complex', filtergraph.filterComplex)
   return { args, warnings: filtergraph.warnings, inputs: filtergraph.inputs.length,
-    blends: filtergraph.filterComplex.match(/blend=all_expr/g)?.length ?? 0 }
+    blends: filtergraph.filterComplex.match(/blend=all_expr/g)?.length ?? 0,
+    xfades: filtergraph.filterComplex.match(/xfade=transition=fade/g)?.length ?? 0 }
 }
 
 function prototypeArgs(out, encoder) {
@@ -219,8 +220,8 @@ export async function runM1(ctx) {
       let args
       if (control) {
         const command = productionCommand(videoManifest(), out)
-        const { warnings, inputs, blends } = command
-        evidence.baseline = { warnings, inputs, blends, timing: 'different_transition_timing' }
+        const { warnings, inputs, blends, xfades } = command
+        evidence.baseline = { warnings, inputs, blends, xfades, timing: 'seam_xfade' }
         args = command.args
       } else args = prototypeArgs(out, software)
       ctx.stage(`m1_encode_${round}_${name.replaceAll('-', '_')}`)
@@ -240,7 +241,7 @@ export async function runM1(ctx) {
       const withinBudget = limitMs !== null && elapsedMs <= limitMs
       const valid = control
         ? inspection.decoded && inspection.checks.frames && inspection.audioStreams === 1 &&
-          evidence.baseline.inputs === 6 && evidence.baseline.blends === 3
+          evidence.baseline.inputs === 6 && evidence.baseline.blends === 0 && evidence.baseline.xfades === 3
         : inspection.passed && windows.length === 6 && windows.every(w => w.passed)
       Object.assign(sample, { inspection, withinBudget, valid, validationMs: nowMs() - checkStart })
     }

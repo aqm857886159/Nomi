@@ -1,11 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../../i18n'
 import { classifyGenerationError } from '../../observability/classifyError'
-import {
-  buildCatalogTaskRequest,
-  normalizeCatalogTaskResults,
-  runCatalogGenerationTask,
-} from './catalogTaskActions'
+import { buildCatalogTaskRequest, runCatalogGenerationTask } from './catalogTaskActions'
+import { normalizeCatalogTaskResults } from './catalogTaskResultParse'
 import {
   isRateLimitedPollError,
   isSlowLaneBackend,
@@ -201,6 +198,46 @@ describe('buildCatalogTaskRequest — 档案驱动 input（extras.archetypeInput
     expect(ai.reference_image_urls).toEqual(['c1.png', 'c2.png'])
     expect(ai.reference_video_urls).toEqual(['v1.mp4'])
     expect(ai.first_frame_url).toBeUndefined()
+  })
+
+  it('首尾帧占位后两张上传图的标准数组、档案和提示词编号一致', () => {
+    const first = 'https://assets.example.test/first.png'
+    const last = 'https://assets.example.test/last.png'
+    const a = 'https://assets.example.test/a.png'
+    const b = 'https://assets.example.test/b.png'
+    const node: GenerationCanvasNode = {
+      id: 'target', kind: 'video', title: '', position: { x: 0, y: 0 },
+      prompt: `${encodeMention(b)} follows ${encodeMention(a)}`,
+      meta: {
+        modelVendor: 'custom-script-local-roles', modelKey: 'motion/roles', referenceImageUrls: [a, b],
+        customCapabilityContract: {
+          version: 1, kind: 'video', defaultModeId: 'manual', transportTaskKind: 'image_to_video',
+          modes: [{
+            id: 'manual', intent: 'character', vendorTerm: '多参考', hint: '动作', params: [], promptRequired: true,
+            slots: [
+              { kind: 'first_frame', min: 1, max: 1, label: '首帧' },
+              { kind: 'last_frame', min: 1, max: 1, label: '尾帧' },
+              { kind: 'image_ref', min: 0, max: 3, label: '参考图' },
+            ],
+          }],
+        },
+      },
+    }
+    const { request } = buildCatalogTaskRequest(node, { references: { firstFrameUrl: first, lastFrameUrl: last } })
+    expect(request).toMatchObject({
+      prompt: '@image2 follows @image1',
+      extras: {
+        firstFrameUrl: first, lastFrameUrl: last, referenceImages: [a, b], referenceImageUrls: [a, b],
+        archetypeInput: { first_frame_url: first, last_frame_url: last, reference_image_urls: [a, b] },
+      },
+    })
+    const four = [a, b, 'https://assets.example.test/c.png', 'https://assets.example.test/d.png']
+    const extra = { ...node, meta: { ...node.meta, referenceImageUrls: four } }
+    expect(() => buildCatalogTaskRequest(extra, { references: { firstFrameUrl: first, lastFrameUrl: last } }))
+      .toThrow(expect.objectContaining({
+        refusalCode: 'reference-limit-exceeded', refusalParams: { context: 'image', count: '4', max: '3' },
+        message: expect.stringContaining(i18n.t('generationCommon.observability.error.referenceLimitExceeded.hint', { max: '3', count: 4 })),
+      }))
   })
 
   it('全能参考模式：连入的视频引用在最终请求提示词中投影为 @video1', () => {

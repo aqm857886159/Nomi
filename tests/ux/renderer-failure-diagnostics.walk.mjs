@@ -20,11 +20,12 @@ import { strFromU8, unzipSync } from 'fflate'
 import { launchNomiApp, repoRoot } from './_launchApp.mjs'
 import { clickOrFail, expect, expectVisible, screenshotSettled } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
+import { newProjectEntry } from './_shell.mjs'
 
 const LOCALE = process.argv[2] === 'en' ? 'en' : 'zh-CN'
 const UI = LOCALE === 'en'
-  ? { newProject: /^New blank project/, document: 'Creation document editor', inUse: 'This project is in use elsewhere', settings: 'Settings', general: 'General', exportBundle: 'Export bundle' }
-  : { newProject: /^新建空白项目/, document: '创作文档编辑区', inUse: '项目正被别处占用', settings: '设置', general: '通用', exportBundle: '导出诊断' }
+  ? { document: 'Creation document editor', inUse: 'This project is in use elsewhere', settings: 'Settings', general: 'General', exportBundle: 'Export bundle' }
+  : { document: '创作文档编辑区', inUse: '项目正被别处占用', settings: '设置', general: '通用', exportBundle: '导出诊断' }
 const DOCUMENT = `[aria-label="${UI.document}"] .tiptap[contenteditable="true"]`
 const shotsDir = path.join(repoRoot, 'tests/ux/shots/renderer-failure-diagnostics', LOCALE)
 fs.rmSync(shotsDir, { recursive: true, force: true })
@@ -56,7 +57,7 @@ try {
   }, targetZip)
 
   // ── 1. 像用户一样：项目库 → 新建空白项目 → 落在创作页 ─────────────────────────
-  await clickOrFail(win.getByRole('button', { name: UI.newProject }), '新建空白项目')
+  await clickOrFail(newProjectEntry(win), '新建空白项目')
   await expect.poll(() => app.windows().some((page) => /projectId=/.test(page.url())), { timeout: stationTimeout({ operations: 2 }) }).toBe(true)
   win = app.windows().find((page) => /projectId=/.test(page.url()))
   await expectVisible(win.locator(DOCUMENT), '创作文档编辑区', stationTimeout({ operations: 2 }))

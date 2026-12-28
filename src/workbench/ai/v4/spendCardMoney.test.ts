@@ -3,7 +3,7 @@ import type { VendorAccountBalance } from '../../../../electron/shared/contracts
 import type { VendorPricePreview } from '../../../../electron/shared/contracts/vendorPricePreview'
 import type { StarterVideoResolution } from '../../../../electron/shared/contracts/generationModelDefaultsContract'
 import i18n from '../../../i18n'
-import { projectSpendCard, type SpendCardShotFacts } from './agentPanelSpendCard'
+import { projectSpendCard, spendCardPayeeKey, type SpendCardShotFacts } from './agentPanelSpendCard'
 import type { SpendCardMoneyOptions } from './spendCardMoney'
 
 // 带 480p / 720p 两格的确认卡（没定过默认视频模型的新装的人）：格子上的数、主按钮上的数、按钮左边的余额，说的是同一件事。
@@ -100,6 +100,27 @@ describe('估不准就照实说，不给偏低的数', () => {
 describe('从谁的账户扣', () => {
   const at = (remain: VendorAccountBalance | null, options: Partial<SpendCardMoneyOptions> = {}) =>
     card(three(), { payee: { ...PAYEE, balance: remain }, ...options })
+
+  it('输入变化后，按重试镜当前 720p 的金额核余额，不借已过期或尚未决定镜头的付款方', () => {
+    const facts = [named({ vendorKey: 'expired' }), starterShot('720p'), named({ vendorKey: 'other' })]
+    const pending = {
+      projectId: 'p', runId: 'r', operationId: 'op', planVersion: 1, quoteId: 'q', handOverRevision: 1, currency: 'CNY',
+      shots: facts.map((_, index) => ({
+        shotId: `s${index}`, nodeId: `n${index}`, index: index + 1, kind: 'video' as const,
+        draftedModel: { providerId: 'apimart', modelId: 'mini' },
+        ...(index === 2 ? { offer: 'undecided' as const } : {
+          offer: 'not_sent' as const,
+          failure: { kind: 'not_sent' as const, code: index === 0 ? 'generation_requote_required' as const : 'generation_quote_changed' as const },
+        }),
+      })),
+    } as const
+    expect(spendCardPayeeKey(pending.shots, facts)).toBe(PAYEE.vendorKey)
+    const retryAt = (credits: number) => projectSpendCard(pending, facts, { busy: false, stopping: false }, t,
+      { locale: 'zh-CN', unit: 'cny', payee: { ...PAYEE, balance: balance(credits) } })!
+    expect(retryAt(1.5).primary).toEqual({ kind: 'topUp', vendorKey: 'apimart', url: PAYEE.topUpUrl })
+    expect(retryAt(1.5).slot.confirmIcon).toBe('external')
+    expect(retryAt(2).primary).toEqual({ kind: 'retry', shotIds: ['s1'] })
+  })
 
   it('余额读得到：只说余额多少，和按钮上的价同一个单位；点余额去那一家的账户页', () => {
     expect(at(balance(23.4)).slot.account).toEqual({ text: 'account.balance(APIMart|约 ¥15.71)', hint: 'account.payee(APIMart)', url: PAYEE.topUpUrl })

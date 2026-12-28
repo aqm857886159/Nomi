@@ -31,20 +31,10 @@ export function Message({ role, children }: { role: 'user' | 'assistant'; childr
 
 export function MessageResponse({
   children,
-  streaming = false,
 }: {
   children: React.ReactNode
-  streaming?: boolean
 }): JSX.Element {
-  return (
-    <div
-      data-ai-element="response"
-      data-streaming={streaming ? 'true' : undefined}
-
-    >
-      {children}
-    </div>
-  )
+  return <div data-ai-element="response">{children}</div>
 }
 
 export function MessageActions({

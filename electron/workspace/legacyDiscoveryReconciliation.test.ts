@@ -164,7 +164,7 @@ describe("legacy 发现 = 对 registry 缺失项的增量对账（类级不变�
     expect(io.lockedReads()).toBe(0);
   });
 
-  it("discoverLegacyProjectsOnce 同样按 registry 增量对账（列举入口不绕过边界）", () => {
+  it("discoverLegacyProjectsOnce 同样按 registry 增量对账（列举入口不绕过边界）", async () => {
     const settingsRoot = makeTempDir();
     const defaultRoot = makeTempDir();
     const projectRoot = path.join(defaultRoot, "known");
@@ -172,7 +172,7 @@ describe("legacy 发现 = 对 registry 缺失项的增量对账（类级不变�
     seedRegistry(settingsRoot, projectRoot, "known");
 
     const io = observeManifestIo();
-    const discovered = discoverLegacyProjectsOnce(defaultRoot, { settingsRoot });
+    const discovered = await discoverLegacyProjectsOnce(defaultRoot, { settingsRoot });
 
     expect(discovered).toEqual([]);
     expect(io.lockedReads()).toBe(0);

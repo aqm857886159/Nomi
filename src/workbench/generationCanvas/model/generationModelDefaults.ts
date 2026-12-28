@@ -137,7 +137,7 @@ export async function rememberStarterVideoResolution(next: StarterVideoResolutio
   await store(snapshot, next)
 }
 
-/** 仅供单测复位模块级状态。 */
+/** 仅供单测复位模块级状态。 @internal 只给测试用 */
 export function resetGenerationModelDefaultsForTest(
   next: { defaults?: GenerationModelDefaultMap; starter?: StarterVideoResolution | null; loaded?: boolean } = {},
 ): void {

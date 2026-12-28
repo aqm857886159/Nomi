@@ -6,11 +6,14 @@ import { ReactFlowProvider } from '@xyflow/react'
 import { describe, expect, it, vi } from 'vitest'
 import i18n from '../../../i18n'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
-import { CanvasNavigationStack, WIDE_NAV_LABELS_MIN_STAGE_WIDTH } from '../components/CanvasNavigationStack'
-import { ADD_BAR_SHARES_BOTTOM_ROW_MIN_STAGE_WIDTH } from '../components/CanvasToolbar'
+import { CanvasNavigationStack } from '../components/CanvasNavigationStack'
 import { NodeDetailMoreMenu } from '../nodes/NodeDetailActionsMenu'
 import * as NodeFloatingToolbarModule from '../nodes/NodeFloatingToolbar'
 import ImageQuickActionsToolbar from './ImageQuickActionsToolbar'
+import { CanvasSelectionToolbar } from '../components/CanvasSelectionToolbar'
+import { useWorkbenchStore } from '../../workbenchStore'
+import { useResidentComposerFocusStore } from '../../ai/residentComposerFocus'
+import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 
 ;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 if (typeof window !== 'undefined' && typeof window.matchMedia !== 'function') {
@@ -96,7 +99,7 @@ describe('Batch U-2 canvas toolbar, menu & view nav invariants', () => {
     }
   })
 
-  it('A. ImageQuickActionsToolbar exposes <= 6 direct buttons, unified menu triggers (no split/dialog mismatch), and uniform h-7/rounded-nomi-sm geometry', async () => {
+  it('A. ImageQuickActionsToolbar starts with Ask Nomi and keeps <= 6 original actions, unified menu triggers (no split/dialog mismatch), and uniform h-7/rounded-nomi-sm geometry', async () => {
     await i18n.changeLanguage('zh-CN')
     const { container, cleanup } = await renderDom(
       <ReactFlowProvider>
@@ -123,7 +126,8 @@ describe('Batch U-2 canvas toolbar, menu & view nav invariants', () => {
       expect(toolbar).not.toBeNull()
       expect(toolbar?.getAttribute('data-board')).toBe('u2.image-toolbar.shell')
       const buttons = [...toolbar!.querySelectorAll('button')]
-      expect(buttons.length).toBeLessThanOrEqual(6)
+      expect(buttons[0]?.getAttribute('aria-label')).toBe(i18n.t('generationCommon.selection.askNomi', { lng: 'zh-CN' }))
+      expect(buttons.slice(1).length).toBeLessThanOrEqual(6)
       for (const btn of buttons) {
         expect(btn.className).toContain('h-7')
         expect(btn.className).toContain('rounded-nomi-sm')
@@ -146,6 +150,41 @@ describe('Batch U-2 canvas toolbar, menu & view nav invariants', () => {
       }
     } finally {
       await cleanup()
+    }
+  })
+
+  it('multi-select opens the same assistant first, preserves the selection and asks for focus without sending', async () => {
+    await i18n.changeLanguage('en')
+    const workbench = useWorkbenchStore.getState()
+    const previousFocus = useResidentComposerFocusStore.getState()
+    const previousIds = useGenerationCanvasStore.getState().selectedNodeIds
+    const ids = ['first', 'second']
+    const otherAction = vi.fn()
+    const { container, cleanup } = await renderDom(
+      <CanvasSelectionToolbar
+        selectedCount={ids.length} transform="none" contactSheetCount={2}
+        onGroupSelectedNodes={otherAction} onBuildContactSheet={otherAction}
+        onSaveWorkflow={otherAction} onClearSelection={otherAction}
+      />,
+    )
+    try {
+      useGenerationCanvasStore.setState({ selectedNodeIds: ids })
+      useWorkbenchStore.setState({ projectAgentDockCollapsed: true })
+      useResidentComposerFocusStore.setState({ request: null })
+      const first = container.querySelector('button')!
+      expect(first.getAttribute('aria-label')).toBe(i18n.t('generationCommon.selection.askNomi', { lng: 'en' }))
+      await act(async () => first.click())
+      expect(useWorkbenchStore.getState().projectAgentDockCollapsed).toBe(false)
+      expect(useResidentComposerFocusStore.getState().request).not.toBeNull()
+      expect(useWorkbenchStore.getState().projectAgentDraft).toBe(workbench.projectAgentDraft)
+      expect(useGenerationCanvasStore.getState().selectedNodeIds).toEqual(ids)
+      expect(otherAction).not.toHaveBeenCalled()
+    } finally {
+      await cleanup()
+      useResidentComposerFocusStore.setState(previousFocus)
+      useGenerationCanvasStore.setState({ selectedNodeIds: previousIds })
+      useWorkbenchStore.setState({ projectAgentDockCollapsed: workbench.projectAgentDockCollapsed, agentRecallNonce: workbench.agentRecallNonce })
+      await i18n.changeLanguage('zh-CN')
     }
   })
 
@@ -180,9 +219,7 @@ describe('Batch U-2 canvas toolbar, menu & view nav invariants', () => {
     }
   })
 
-  it('E. CanvasNavigationStack renders flat 1-click actions, responsive icon-only collapse < 1160px, adjacent [?] help, and 100% zoom popover', async () => {
-    expect(WIDE_NAV_LABELS_MIN_STAGE_WIDTH).toBeGreaterThanOrEqual(1160)
-    expect(WIDE_NAV_LABELS_MIN_STAGE_WIDTH).toBeGreaterThan(ADD_BAR_SHARES_BOTTOM_ROW_MIN_STAGE_WIDTH)
+  it('E. CanvasNavigationStack renders flat 1-click icon actions named for screen readers, adjacent [?] help, and 100% zoom popover', async () => {
     await i18n.changeLanguage('zh-CN')
     const onFitView = vi.fn()
     const onTidy = vi.fn()
@@ -213,18 +250,12 @@ describe('Batch U-2 canvas toolbar, menu & view nav invariants', () => {
     try {
       const zoomBar = container.querySelector('[data-board="u2.canvas.view-nav"]')
       expect(zoomBar).not.toBeNull()
-      expect(zoomBar!.getAttribute('data-nav-labels')).toBe('shown')
-      expect(zoomBar!.className).toContain('h-9')
 
-      for (const [option, shortText] of [
-        ['minimap', '地图'],
-        ['tidy', '整理'],
-        ['frame-tool', '编组'],
-        ['fit-view', '适应'],
-      ] as const) {
+      for (const option of ['minimap', 'tidy', 'frame-tool', 'fit-view']) {
         const btn = zoomBar!.querySelector<HTMLButtonElement>(`[data-view-option="${option}"]`)
         expect(btn, option).not.toBeNull()
-        expect(btn!.textContent).toContain(shortText)
+        expect(btn!.getAttribute('aria-label'), option).toBeTruthy()
+        expect(btn!.textContent?.trim(), option).toBe('')
         expect(btn!.hasAttribute('title')).toBe(false)
       }
 
@@ -235,8 +266,6 @@ describe('Batch U-2 canvas toolbar, menu & view nav invariants', () => {
 
       const helpBtn = container.querySelector<HTMLButtonElement>('[data-view-option="controls-help"]')
       expect(helpBtn).not.toBeNull()
-      expect(helpBtn!.className).toContain('size-9')
-
       const trigger = zoomBar!.querySelector<HTMLButtonElement>('[data-canvas-view-trigger="true"]')
       expect(trigger).not.toBeNull()
       expect(trigger!.getAttribute('aria-label')).toBe(i18n.t('generationCommon.navigation.viewOptions'))
@@ -251,64 +280,20 @@ describe('Batch U-2 canvas toolbar, menu & view nav invariants', () => {
         expect(popover!.querySelector(`[data-view-option="${option}"]`)).not.toBeNull()
       }
       expect(popover!.querySelector('input[type="range"]')).not.toBeNull()
+
+      // Open with focus on a preset. Unlike the slider, this button has a live Radix tooltip.
+      const fit = popover!.querySelector<HTMLButtonElement>('[data-view-option="fit-view"]')!
+      await act(async () => { fit.focus() })
+      expect(document.activeElement).toBe(fit)
+      expect(document.getElementById(fit.getAttribute('aria-describedby') ?? '')?.getAttribute('role')).toBe('tooltip')
+      await act(async () => {
+        fit.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+      })
+      expect(trigger!.getAttribute('aria-expanded')).toBe('false')
+      expect(document.querySelector('[data-canvas-view-options="true"]')).toBeNull()
+      expect(onFitView).not.toHaveBeenCalled()
     } finally {
       await cleanup()
-    }
-
-    const narrow = await renderDom(
-      <CanvasNavigationStack
-        readOnly={false}
-        nodes={[IMAGE_NODE]}
-        selectedIds={new Set()}
-        zoom={1}
-        zoomPercent={100}
-        offset={{ x: 0, y: 0 }}
-        stageSize={{ width: 1032, height: 800 }}
-        minimapVisible={false}
-        onToggleMinimap={onToggleMinimap}
-        onJumpToCanvasPoint={vi.fn()}
-        onFitView={onFitView}
-        onResetView={onResetView}
-        onTidy={onTidy}
-        onZoomTo={onZoomTo}
-        frameToolArmed={false}
-        onToggleFrameTool={onToggleFrameTool}
-      />,
-    )
-    try {
-      const narrowBar = narrow.container.querySelector('[data-board="u2.canvas.view-nav"]')
-      expect(narrowBar?.getAttribute('data-nav-labels')).toBe('collapsed')
-      expect(narrowBar?.querySelector('[data-view-option="minimap"]')?.textContent?.trim()).toBe('')
-    } finally {
-      await narrow.cleanup()
-    }
-
-    const wide = await renderDom(
-      <CanvasNavigationStack
-        readOnly={false}
-        nodes={[IMAGE_NODE]}
-        selectedIds={new Set()}
-        zoom={1}
-        zoomPercent={100}
-        offset={{ x: 0, y: 0 }}
-        stageSize={{ width: 1212, height: 800 }}
-        minimapVisible={false}
-        onToggleMinimap={onToggleMinimap}
-        onJumpToCanvasPoint={vi.fn()}
-        onFitView={onFitView}
-        onResetView={onResetView}
-        onTidy={onTidy}
-        onZoomTo={onZoomTo}
-        frameToolArmed={false}
-        onToggleFrameTool={onToggleFrameTool}
-      />,
-    )
-    try {
-      const wideBar = wide.container.querySelector('[data-board="u2.canvas.view-nav"]')
-      expect(wideBar?.getAttribute('data-nav-labels')).toBe('shown')
-      expect(wideBar?.querySelector('[data-view-option="minimap"]')?.textContent).toContain('地图')
-    } finally {
-      await wide.cleanup()
     }
   })
 })

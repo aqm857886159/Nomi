@@ -393,8 +393,8 @@ const CANDIDATE_LANDING_FIELDS: { readonly [K in keyof Required<PlanCandidate>]:
   sealedContractHash: { staysInHost: "封印合同哈希是付费授权的内部凭据" },
 };
 
-/** 候选 → 落地报文里的候选身份（只此一处；逐键规则见上表）。 */
-function candidateWire(candidate: PlanCandidate, context: CandidateLandingContext): MaterializeShotCandidateWire {
+/** 候选 → 落地报文里的候选身份（只此一处；逐键规则见上表）。外部助手直接建节点也用它（`canvasNodeAdmission`）。 */
+export function candidateWire(candidate: PlanCandidate, context: CandidateLandingContext): MaterializeShotCandidateWire {
   const wire: Partial<MaterializeShotCandidateWire> = {};
   for (const rule of Object.values(CANDIDATE_LANDING_FIELDS)) {
     if (typeof rule === "function") Object.assign(wire, rule(candidate, context));

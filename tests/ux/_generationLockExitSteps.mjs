@@ -247,8 +247,8 @@ export async function prepareLockExitStoryboard({ page, projectId, model, textLa
   const chosen = `${model.modelKey}@${model.vendorKey}`
   const turn = fixture && scriptTurn(fixture, { label: 'lock-exit-draft', marker: '旧书店', steps: [
     { name: 'add_anchors', args: { model: chosen, anchors: [
-      { title: '林薇', kind: 'character', carrier: 'visual', prompt: '林薇，短发，灰色外套' },
-      { title: '旧书店', kind: 'scene', carrier: 'visual', prompt: '旧书店，木桌和窗户' },
+      { title: '林薇', kind: 'character', prompt: '林薇，短发，灰色外套' },
+      { title: '旧书店', kind: 'scene', prompt: '旧书店，木桌和窗户' },
     ] } },
     { name: 'add_shots', args: ({ previous }) => {
       const anchorIds = draftShotIdsOf(previous)

@@ -67,7 +67,7 @@ metadata:
         model-prefs:
           - kind: text
       - id: build
-        goal: 把获批分镜落成画布节点，连接角色、道具和风格锚，写入可直接生成且包含连续性出入点的提示词。
+        goal: 把获批分镜落成画布节点，连接角色、场景和道具参考卡，写入可直接生成且包含连续性出入点的提示词，每一镜带上同一句风格原话。
         tools:
           - look_at_canvas
           - add_anchors

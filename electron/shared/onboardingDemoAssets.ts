@@ -4,7 +4,7 @@
 export const DEMO_ASSET_KIND = "onboarding-demo";
 
 /**
- * clientId → 随包图片文件名。clientId 必须与 `src/workbench/onboarding/demoProject.ts`
+ * clientId → 随包图片文件名。clientId 必须与 `src/siteDemo/kit/robotStoryboard.ts`
  * 里分镜方案的 anchors/shots 一致——`electron/onboarding/demoAssetSeed.test.ts` 锁住这条跨进程约定。
  * rooftop(场景锚)复用屋顶日落镜 shot-8，故 8 个镜头共 10 个 clientId、9 个文件。
  */

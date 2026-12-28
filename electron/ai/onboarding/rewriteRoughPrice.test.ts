@@ -54,7 +54,8 @@ describe("帮写、改写一次约多少", () => {
     const tip = quoteFinalRequest(rewrite("gemini-4-neon"), catalog);
     if (sent?.kind !== "estimate" || tip?.kind !== "rough") throw new Error("应当一份约价、一份粗估");
     for (const [locale, t] of [["zh-CN", zh], ["en", en]] as const) {
-      for (const [unit, mark] of [["credits", t("generationCommon.composer.sendCost.amount.credits", { value: "" }).trim()], ["cny", "¥"], ["usd", "$"]] as const) {
+      // 按钮和气泡都把单位写在金额后面，跟随同一个单位选择。
+      for (const [unit, mark] of [["credits", locale === "zh-CN" ? "积分" : "credits"], ["cny", "¥"], ["usd", "$"]] as const) {
         expect(sendCostPrinted(sent, locale, unit, t).unit).toBe(unit);
         expect(sendCostRoughPrinted(tip, locale, unit, t).text).toContain(mark);
         expect(sendCostPrinted(sent, locale, unit, t).text).toContain(mark);

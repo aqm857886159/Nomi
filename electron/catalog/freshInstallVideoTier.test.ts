@@ -6,6 +6,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { buildWorld, damageWorldFile, seedOldUserData, type World } from "../../tests/world";
+import { configBackupPath, configNeverExisted } from "../configFileStore";
+import { catalogPath, readCatalogFile } from "./catalogFileAccess";
 import { readGenerationModelDefaults } from "../settings/generationModelDefaultsSettings";
 import { ensureBuiltinModelSeeds } from "./catalogStore";
 
@@ -41,6 +43,26 @@ describe("只有从没装过的人才写下那一档", () => {
     boot();
     expect(defaults()).toBe(before);
     expect(readGenerationModelDefaults()).not.toHaveProperty("starterVideoResolution");
+  });
+
+  it("模型目录缺失、生成偏好只剩备份：不补新装档，不改旧备份", () => {
+    const world = seedOldUserData("generation-defaults/v0.24.1-four-rows");
+    const { boot, defaults } = enter(world);
+    const file = path.join(world.settingsDir, DEFAULTS);
+    const backup = configBackupPath(file);
+    const before = fs.readFileSync(file);
+    // 只移动隔离世界里的真旧文件。模型目录整个移出设置根，旧偏好只留下备份。
+    fs.renameSync(catalogPath(), path.join(world.rootDir, "previous-catalog.json"));
+    fs.renameSync(file, backup);
+    expect(configNeverExisted(catalogPath())).toBe(true);
+    expect(defaults()).toBeNull();
+    for (let round = 0; round < 2; round += 1) {
+      boot();
+      expect(readCatalogFile().kind).toBe("ok");
+      expect(defaults()).toBeNull();
+      expect(fs.readFileSync(backup)).toEqual(before);
+      expect(readGenerationModelDefaults()).not.toHaveProperty("starterVideoResolution");
+    }
   });
 
   it("老用户的目录坏了、被改名留底：下一次启动看着像没装过，也不当他是新装的", () => {

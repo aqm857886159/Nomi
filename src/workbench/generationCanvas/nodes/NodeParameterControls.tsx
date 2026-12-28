@@ -86,7 +86,7 @@ import { isLayerSplitMode } from '../../../../electron/shared/modelArchetypes/mo
 import { useNodeModelAutoSelect } from './useNodeModelAutoSelect'
 import { resolveArchetypeForOption, resolveRenderedControls } from './nodeModelArchetype'
 import { buildAspectRatioNodePatch } from './nodeSizing'
-import { ASPECT_EXPLICIT_META_KEY } from './aspectExplicit'
+import { ASPECT_EXPLICIT_META_KEY } from '../../../../electron/shared/canvas/aspectExplicit'
 import { parseAspectRatioValue } from '../../../../electron/shared/aspectRatioValue'
 import { buildModeSwitchMeta } from './buildNodeModelChangePatch'
 import type { ModelVariantMenu } from '../../common/useDedupedModelSelect'
@@ -159,25 +159,28 @@ export default function NodeParameterControls({
     node, graph, isVideoLike, model: selectedModelOption, imageCatalogConfig,
     frameLabels: { first: t('generationCommon.parameters.firstFrame'), last: t('generationCommon.parameters.lastFrame') },
   })
-  const renderedControls = resolveRenderedControls(selectedModelOption, meta, isImageLike, isVideoLike, { node, graph })
 
   const modeBodySpecs = React.useMemo(
     () =>
-      (archetype?.modes ?? []).map((mode) => ({
-        key: mode.id,
-        taskKind: (modeTransportFor(mode, archetype, selectedModelOption?.vendor) ?? '') as string,
-        modeId: mode.id,
-      })),
-    [archetype, selectedModelOption?.vendor],
+      (archetype?.modes ?? [])
+        .filter((mode) => archetype?.family !== 'custom-capability' || !selectedModelOption?.customCallScriptModes?.includes(mode.id))
+        .map((mode) => ({
+          key: mode.id,
+          taskKind: (modeTransportFor(mode, archetype, selectedModelOption?.vendor) ?? '') as string,
+          modeId: mode.id,
+        })),
+    [archetype, selectedModelOption?.vendor, selectedModelOption?.customCallScriptModes],
   )
   const modeBodies = useChannelCreateBodies(
     selectedModelOption?.vendor ?? '',
     selectedModelOption?.value ?? '',
     modeBodySpecs, readMappings,
   )
+  const channel = archMode ? modeBodies[archMode.id] : undefined
+  const renderedControls = resolveRenderedControls(selectedModelOption, meta, isImageLike, isVideoLike, { node, graph, channel })
   const axisLiveOf = useVariantAxisLiveOf(readMappings)
   // 槽级收窄仍只看**当前**模式的 body（口径不变）。三态里的 undefined/null 都落到「拿不到 body」→ 不收窄。
-  const channelCreateBody = archMode ? (modeBodies[archMode.id]?.body ?? null) : null
+  const channelCreateBody = channel?.body ?? null
   const slotReachByKey = React.useMemo(
     () => (archMode && channelCreateBody ? archetypeModeSlotReachByKey(archMode, channelCreateBody) : {}),
     [archMode, channelCreateBody],

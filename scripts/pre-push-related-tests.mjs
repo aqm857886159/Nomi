@@ -25,6 +25,7 @@ import path from 'node:path'
 import { gitPaths } from './lib/gitPaths.mjs'
 import { loadTypeScript } from './lib/moduleReferences.mjs'
 import { resolveRelative } from './lib/scanGuardDetect.mjs'
+import { LARGE_CHANGE_FILES } from './validation-policy.mjs'
 
 /** 触发：改动里有这些根目录下的源码（含测试）。纯文档、配置不触发。 */
 export const SOURCE_FILE = /^(?:src|electron|evals|scripts|tests)\/.*\.(?:[cm]?[jt]sx?)$/
@@ -43,16 +44,14 @@ export const NODE_TEST_ARGV_PREFIX = Object.freeze(['--import', 'tsx', '--test']
 export const RELATED_TESTS_GATE = Object.freeze({ name: 'test:related' })
 /** 整个「相关单测」阶段的时间上限（毫秒）：vitest 与 node:test 两路并行，各自受它限制。 */
 export const RELATED_BUDGET_MS = 75_000
-/** 一次最多跑几个测试文件；超出的按优先级截掉并如实报「CI 会跑」。 */
+/** 一次最多跑几个测试文件；超出的按优先级截掉，直说该跑几份、只跑了几份。 */
 export const MAX_RELATED_FILES = 40
 
 /**
- * 整份跑不进 60–90 秒、所以不进「相关单测」的测试文件：文件 → 原因。它们仍在 CI 里跑（pre-push-contracts.node-test.mjs 由 check:claude-hooks-real-entry 跑；
- * parity 矩阵整份由 Vitest CI 分片和 `pnpm run test:parity-matrix` 跑，快对拍单测照进推送前 test:related）；
+ * 整份跑不进 60–90 秒、所以不进「相关单测」的测试文件：文件 → 原因。它们仍在 CI 里跑（parity 矩阵整份由 Vitest CI 分片和 `pnpm run test:parity-matrix` 跑，快对拍单测照进推送前 test:related）；
  * 它们里的快用例已拆到别的文件（见原因），在推送前由自己的门岗跑。
  */
 export const SLOW_TEST_FILES = Object.freeze({
-  'scripts/pre-push-contracts.node-test.mjs': '真入口 / tsc 探针 / 超时用例整份 > 90 秒；其中的契约 / 结构用例已拆到 scripts/pre-push-structure.node-test.mjs（推送前门岗 test:pre-push-structure）',
   'electron/parity/officialWire.matrix.test.ts': '官方字段矩阵 326 格单跑 46s+，合并相关单测易超 RELATED_BUDGET_MS（75s）；快对拍单测照进相关单测，完整矩阵在 CI 与 test:parity-matrix 跑',
   'electron/capabilityCore/modelOnboarding/tryModelIntent.matrix.test.ts': '接入试跑 227 格矩阵单跑 ~60s，并发推送易超 RELATED_BUDGET_MS（75s）；快单测照进相关单测，完整矩阵在 CI 与 test:parity-matrix 跑',
   'electron/parity/paramValueType.parity.test.ts': '参数值类型全档案矩阵单跑 ~45s，合并相关单测易超 RELATED_BUDGET_MS（75s）；完整矩阵在 CI 与 test:parity-matrix 跑',
@@ -61,7 +60,6 @@ export const SLOW_TEST_FILES = Object.freeze({
   'electron/workspace/saveFaultSweep.test.ts': '磁盘落盘 146 轮故障注入矩阵单跑 80s+，超过 RELATED_BUDGET_MS（75s）；快落盘对拍单测（saveParity / workspaceManifestTransaction / workspaceRepository）照进相关单测，完整故障矩阵在 CI 与 test:save-fault-sweep 跑',
   'src/workbench/generationCanvas/nodes/nodeReferenceAdd.classes.test.ts': '全档案 × 4 渠道 × 4 起点 BFS 814 格矩阵在 origin/main 单跑 84s+，超过 RELATED_BUDGET_MS（75s）；快参考单测（edgeAdmission / nodeReferenceLayout / referenceSlots / nodeAssetDrop / modeForInputs.exhaustive）照进相关单测，完整矩阵在 CI 与 test:reference-add-matrix 跑',
   'evals/t-text/tier2.node-test.mjs': '全量 15 组 × 60 trial 离线演练单跑 38.6–53.5s，合并相关单测易超 RELATED_BUDGET_MS（75s）；快单测（evals/t-text/t-text.node-test.mjs）照进相关单测，完整演练在 CI full 车道 test:node-suites 跑',
-  'scripts/check-mcp-operation-constructible.node-test.mjs': 'gate-mutation-harness 串行跑 7 次 node --import tsx 变异副本，单跑 59.81s、并发 121.84s，超过 RELATED_BUDGET_MS（75s）；完整变异自检由 CI gates:contracts 的 check:mcp-operation-constructible 跑',
   'scripts/check-verb-host-conformance.node-test.mjs': 'gate-mutation-harness 串行跑变异副本，单跑 270.22s，超过 RELATED_BUDGET_MS（75s）；完整变异自检由 CI gates:contracts 的 check:verb-host-conformance 跑',
   'scripts/check-model-face-frozen.node-test.mjs': 'gate-mutation-harness 串行跑变异副本，单跑 118.55s，超过 RELATED_BUDGET_MS（75s）；完整变异自检由 CI gates:contracts 的 check:model-face-frozen 跑',
 })
@@ -103,7 +101,7 @@ export function tokenReferences(token, testFile, changedFile) {
 }
 
 /** 一行文本里的所有路径串：引号串再按空白 / 常见分隔符切开。 */
-function pathTokens(line) {
+export function pathTokens(line) {
   const tokens = []
   for (const match of line.matchAll(/(['"`])([^'"`\n]+)\1/g)) tokens.push(...match[2].split(/[\s,;:=()]+/).filter(Boolean))
   return tokens
@@ -267,7 +265,9 @@ export async function runRelatedTests(selection, run, { budgetMs = RELATED_BUDGE
     } else if (result.status !== 0) { status = result.status; output += `${result.output}\n` }
     else notes.push(`${item.label} ${item.files.length} 个文件通过`)
   }
-  if (selection.truncated > 0) notes.push(`另有 ${selection.truncated} 个相关单测超出单次上限（${MAX_RELATED_FILES} 个）没挑进来，CI 会跑`)
+  if (selection.truncated > 0) {
+    notes.push(`该跑 ${selection.truncated + MAX_RELATED_FILES} 份，这里只跑 ${MAX_RELATED_FILES} 份，其余 ${selection.truncated} 份没验过：改到 ${LARGE_CHANGE_FILES} 个文件的草稿推上去，云端先把单测全套跑一遍，别的转正式时跑`)
+  }
   for (const item of selection.skipped) notes.push(`${item.file} 太慢没跑，CI 会跑（${item.reason}）`)
   if (selection.browser.length > 0) notes.push(browserNote(selection.browser))
   return { name: RELATED_TESTS_GATE.name, status, output, ms: Date.now() - started, note: notes.join('；') }

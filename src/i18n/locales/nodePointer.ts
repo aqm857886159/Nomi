@@ -25,6 +25,8 @@ export const zhNodePointer = {
   ariaOutcome: '{{name}}，{{status}}，{{outcome}}，点了在画布上定位',
   ariaPlain: '{{name}}，点了在画布上定位',
   ariaDeleted: '{{name}}，已删除',
+  /** 指着一份分镜的那一条：点了左边打开它。 */
+  ariaStoryboard: '{{name}}，{{detail}}，点了打开',
   /** 节点此刻不在画布上、宿主也没说删（画布还在载入 / 撤销回放那一瞬）：不说已删除，只说现在定位不了。 */
   ariaUnavailable: '{{name}}，现在还定位不到',
   untitled: '未命名',
@@ -45,6 +47,7 @@ export const enNodePointer: typeof zhNodePointer = {
   ariaOutcome: '{{name}}, {{status}}, {{outcome}}. Opens it on the canvas',
   ariaPlain: '{{name}}. Opens it on the canvas',
   ariaDeleted: '{{name}}, deleted',
+  ariaStoryboard: '{{name}}, {{detail}}. Opens it',
   ariaUnavailable: '{{name}}, can’t be located right now',
   untitled: 'Untitled',
 }

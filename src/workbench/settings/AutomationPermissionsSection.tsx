@@ -8,7 +8,8 @@ import { lazyWithChunkBoundary } from '../../ui/chunkBoundary'
 import type { AutomationPolicySettings } from '../../../electron/shared/contracts/automationPolicyContract'
 import { BUILTIN_MCP_CLIENTS } from '../../../electron/shared/mcpClientRegistry'
 import { getAssistantBrandIcon } from '../../config/assistantIcons'
-import { ASSISTANT_CLIENT_LABEL, type AssistantClientKey } from '../../ui/onboarding/assistantActivationState'
+import { useMcpUsage } from '../../ui/onboarding/useMcpUsage'
+import { ASSISTANT_CLIENT_LABEL, resolveAssistantClient, showAssistantClient, type AssistantClientKey } from '../../ui/onboarding/assistantActivationState'
 import { SystemPromptSection } from '../ai/systemPrompt/SystemPromptSection'
 import { AssistantBrandLogo, SettingsGroup, SettingsPageHeader, SettingsRow } from './SettingsPrimitives'
 
@@ -39,6 +40,7 @@ export function AutomationPermissionsSection({ settings, onChange }: Props): JSX
   const rootRef = React.useRef<HTMLDivElement>(null)
   const backButtonRef = React.useRef<HTMLButtonElement>(null)
   const [page, setPage] = React.useState<'main' | 'mcp' | 'prompt'>('main')
+  const usageByClient = useMcpUsage(page === 'main')
   const [selectedClient, setSelectedClient] = React.useState<AssistantClientKey | 'generic' | undefined>(undefined)
   const [mcpSnapshot, setMcpSnapshot] = React.useState<McpConnectionSnapshot>(readMcpConnectionSnapshot)
   const refreshMcpInfo = React.useCallback(() => {
@@ -130,7 +132,7 @@ export function AutomationPermissionsSection({ settings, onChange }: Props): JSX
 
   const info = mcpSnapshot.phase === 'ready' ? mcpSnapshot.info : null
   const visibleClients = info
-    ? BUILTIN_MCP_CLIENTS.filter((key) => info.clients[key]?.appInstalled === true || info.clients[key]?.installed === true)
+    ? BUILTIN_MCP_CLIENTS.filter((key) => showAssistantClient(info.clients[key], usageByClient[key]))
     : BUILTIN_MCP_CLIENTS.slice(0, 3)
   const clientsToShow = visibleClients.length > 0 ? visibleClients : BUILTIN_MCP_CLIENTS.slice(0, 3)
 
@@ -166,7 +168,16 @@ export function AutomationPermissionsSection({ settings, onChange }: Props): JSX
           >
             {clientsToShow.map((key) => {
               const entry = info?.clients[key]
-              const connected = entry?.installed === true
+              const status = resolveAssistantClient({
+                target: key, entry, usage: usageByClient[key], trustedHosts: settings.trustedHosts,
+              })
+              const pending = status.box === 'none'
+                ? t('settings.automation.mcp.statusDisconnected')
+                : status.box === 'broken'
+                  ? t('onboardingProviders.assistant.status.broken')
+                  : status.box === 'elsewhere' || entry?.configState === 'custom'
+                    ? t('onboardingProviders.assistant.status.review')
+                    : t('onboardingProviders.assistant.status.configured')
               const label = `${ASSISTANT_CLIENT_LABEL[key]} (MCP)`
               return (
                 <SettingsRow
@@ -175,10 +186,10 @@ export function AutomationPermissionsSection({ settings, onChange }: Props): JSX
                   title={label}
                   subtitle={t('settings.automation.mcp.hint')}
                   leadingLogo={<AssistantBrandLogo icon={getAssistantBrandIcon(key)} size={18} />}
-                  trailing={connected ? (
-                    <StatusBadge tone="success">{t('settings.automation.mcp.statusConnected')}</StatusBadge>
+                  trailing={status.headerStatus === 'ok' ? (
+                    <StatusBadge tone="success">{t('onboardingProviders.assistant.status.connected')}</StatusBadge>
                   ) : (
-                    <span className="text-caption text-nomi-ink-60">{t('settings.automation.mcp.statusDisconnected')}</span>
+                    <span className="text-caption text-nomi-ink-60">{pending}</span>
                   )}
                   chevron
                   onClick={() => openMcpManage(key)}

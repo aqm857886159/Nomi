@@ -114,7 +114,9 @@
       "element": "u2.canvas.view-nav"
     }
   ],
-  "appearsInExcluded": [],
+  "appearsInExcluded": [
+    { "file": "src/devlab/designLab/canvasAddMenu/states/01-add-menu.tsx", "reason": "设计实验室，只用同文件里的底边行摆加东西条，不画导航条" }
+  ],
   "boundarySheet": [
     {
       "where": "图片节点浮条中英文最宽态（含英文标签 Create video / Remove background / Edit / Angles & Grid / More）",
@@ -211,12 +213,12 @@
     },
     {
       "id": "u2.canvas.view-nav",
-      "label": "画布左下 1-click 扁平导航条（36px）：宽屏直出 [地图][整理][编组][适应] | [− 100% +]（< 1160px 窄画布折叠为纯图标避免撞居中加节点条）+ 相邻 36×36px [?] 帮助钮；点击 100% 展开缩放预设（适应全部 / 100% / 50% / 200%）与缩放滑块",
+      "label": "画布左下 1-click 扁平导航条（40px，与同一排的加节点条等高）：任何画布宽都是纯图标 [地图][整理][编组][适应] | [− 100% +]，悬停出名字 + 相邻 40×40px [?] 帮助钮；点击 100% 展开缩放预设（适应全部 / 100% / 50% / 200%）与缩放滑块",
       "change": "changed",
       "component": "src/workbench/generationCanvas/components/CanvasNavigationStack.tsx",
       "anchor": "[data-board=\"u2.canvas.view-nav\"]",
       "assertions": [
-        "左下 36px 单排条直出地图 / 整理 / 编组 / 适应与 − 100% +，窄屏 < 1160px 自动收起文字标签为纯图标；相邻 36×36px [?] 触发快捷键帮助；点击 100% 弹出适应全部 / 100% / 50% / 200% 预设与缩放滑块"
+        "左下 40px 单排条直出地图 / 整理 / 编组 / 适应与 − 100% +，不随画布宽度出现或收起文字（2026-12-27 #222 底边永远一排）；相邻 40×40px [?] 触发快捷键帮助；点击 100% 弹出适应全部 / 100% / 50% / 200% 预设与缩放滑块"
       ],
       "status": "implemented",
       "states": ["zh-en", "dark", "hover", "selected", "narrow"]

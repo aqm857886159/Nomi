@@ -5,7 +5,6 @@ import { buildQaRetryPlans } from '../productionRun/productionQaVerdict'
 import { latestJob } from '../capabilityCore/canvasShotResult'
 import { settleFromRun } from '../capabilityCore/canvasShotHandover'
 import { shotLandingFacts, shotStopFacts, shotsAwaitingDispatch } from '../productionRun/shotLandingAdmission'
-import { shotHandoverPhase } from '../productionRun/shotProviderHandover'
 import { decideShotClaim, lastShotEngine } from './decideShotClaim'
 import { resumeOutlook } from '../productionRun/resumeOutlook'
 import type { ProductionGenerationPlan, ProductionJob, ProductionRun } from '../productionRun/productionRunTypes'
@@ -79,7 +78,6 @@ describe('shot job parity at consumer outputs (canvas, storyboard, Agent and gen
       const addressed = latestJobForShot(r, 's')
       expect(addressed).toBeUndefined()
       const unresolved = hasUnresolvedShotSubmission(r, 's')
-      expect(shotHandoverPhase(r, 's')).toBe(unresolved ? 'settled_without_acceptance' : 'waiting_dispatch')
       const writeBack = vi.fn()
       settleFromRun({ projectId: 'p', link: { runId: 'parent', shotId: 's' }, canvasRunId: 'r', shotId: 's',
         error: new Error('failed'), readRun: () => r, writeBack, now: () => t3 })
@@ -114,12 +112,6 @@ describe('shot job parity at consumer outputs (canvas, storyboard, Agent and gen
         const current = latestJobForShot(r, id)
         return current && isUnsubmittedJobStatus(current.status)
       }))
-      const phase = !selected && hasUnresolvedShotSubmission(r, 's') ? 'settled_without_acceptance'
-        : !selected || isUnsubmittedJobStatus(selected.status) ? 'waiting_dispatch'
-          : selected.status === 'submit_intent_persisted' || selected.status === 'submitting' ? 'submitting'
-            : selected.providerTaskId ? 'accepted' : 'settled_without_acceptance'
-      expect(shotHandoverPhase(r, 's'), 'card handover final phase').toBe(phase)
-
       const writeBack = vi.fn()
       settleFromRun({ projectId: 'p', link: { runId: 'parent', shotId: 's' }, canvasRunId: 'r', shotId: 's',
         error: new Error('failed'), readRun: () => r, writeBack, now: () => t3 })

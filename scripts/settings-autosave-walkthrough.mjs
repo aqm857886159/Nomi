@@ -9,6 +9,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { newProjectEntry } from '../tests/ux/_shell.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const outDir = path.join(repoRoot, '.settings-autosave-walk')
@@ -75,7 +76,7 @@ try {
   if (stillOpen !== 0) { failed = true; console.error('  ❌ Esc 没关闭设置页') }
 
   // studio 入口：新建项目进画布 → studio 顶栏齿轮 → 同一设置页（另一入口）
-  await win.getByText('新建空白项目', { exact: false }).first().click()
+  await newProjectEntry(win).click()
   await win.waitForTimeout(2400)
   await win.keyboard.press('Escape').catch(() => {})
   // 限定 studio 顶栏（.nomi-appbar）——项目库是 hidden 切换不卸载，getByRole first() 会误点隐藏的项目库齿轮。

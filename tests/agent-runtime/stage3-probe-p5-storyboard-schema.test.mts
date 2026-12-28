@@ -62,8 +62,8 @@ test('P5 author fields stay with the correct action and each object is closed', 
   const tools = createLaneTools(createExtendedLaneTools(port([])));
   const expected = {
     add_shots: ['shots', 'prompt', 'firstFramePrompt', 'anchorIds', 'sceneId'],
-    add_anchors: ['anchors', 'kind', 'title', 'prompt', 'carrier', 'staticFeatures', 'variants'],
-    update_shots: ['items', 'shotId', 'reset', 'card', 'firstFrameModel', 'durationSec'],
+    add_anchors: ['anchors', 'kind', 'title', 'prompt', 'references'],
+    update_shots: ['items', 'shotId', 'reset', 'firstFrameModel', 'durationSec'],
   } as const;
   for (const name of SHOT_WRITES) {
     const spec = tools.find(item => item.name === name)!.parameters as { properties: Record<string, { items: { properties: object; additionalProperties: boolean } }>; additionalProperties: boolean };
@@ -72,7 +72,7 @@ test('P5 author fields stay with the correct action and each object is closed', 
     assert.equal(spec.additionalProperties, false);
     assert.equal(item.additionalProperties, false);
     for (const field of fields) assert.ok(field in item.properties, name + '/' + field);
-    for (const field of ['storyboard', 'keyframe', 'parameters', 'taskKind']) assert.equal(field in item.properties, false, field);
+    for (const field of ['storyboard', 'keyframe', 'parameters', 'taskKind', 'card', 'carrier', 'scope']) assert.equal(field in item.properties, false, field);
   }
 });
 

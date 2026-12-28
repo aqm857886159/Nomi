@@ -8,6 +8,7 @@ import process from 'node:process'
 import zlib from 'node:zlib'
 import yaml from 'js-yaml'
 import { CHROMIUM_INSTALL_STEP } from './ci-browser-install.mjs'
+import { planMetadata } from './release-rollout.mjs'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   assertReleaseVersion,
@@ -282,6 +283,39 @@ describe('release contract', () => {
     expect(fs.readFileSync(path.join(output, 'Nomi-mac-intel.dmg'), 'utf8')).toBe('release asset: Nomi-mac-x64.dmg')
     expect(fs.readFileSync(path.join(output, 'Nomi-windows-setup.exe'), 'utf8')).toBe('release asset: Nomi-win-x64.exe')
     expect(fs.readFileSync(path.join(output, 'SHA256SUMS.txt'), 'utf8')).toContain('Nomi-mac-arm64.dmg')
+  })
+
+  it('guards both macOS architectures by Darwin version before checksumming, including staged updates', () => {
+    const { input, output } = makeReleaseFixture()
+    const read = (dir, name) => fs.readFileSync(path.join(dir, name), 'utf8')
+    const originalMac = read(input, 'latest-mac.yml')
+    const originalWindows = read(input, 'latest.yml')
+    prepareReleaseAssets(input, output, '0.20.0')
+    expect(read(input, 'latest-mac.yml')).toBe(originalMac)
+    expect(read(output, 'latest.yml')).toBe(originalWindows)
+    const expected = { ...yaml.load(originalMac), minimumSystemVersion: '22.0.0' }
+    let files = Object.fromEntries(['latest-mac.yml', 'latest.yml', 'SHA256SUMS.txt'].map(name => [name, read(output, name)]))
+    expect(yaml.load(files['latest-mac.yml'])).toEqual(expected)
+    expect(files['SHA256SUMS.txt']).toContain(`${sha256(path.join(output, 'latest-mac.yml'))}  latest-mac.yml\n`)
+    for (const percentage of [20, 100]) {
+      files = planMetadata(files, percentage, '0.20.0').files
+      expect(yaml.load(files['latest-mac.yml'])).toEqual({ ...expected, stagingPercentage: percentage })
+      expect(yaml.load(files['latest.yml'])).toEqual({ ...yaml.load(originalWindows), stagingPercentage: percentage })
+      const digest = crypto.createHash('sha256').update(files['latest-mac.yml']).digest('hex')
+      expect(files['SHA256SUMS.txt']).toContain(`${digest}  latest-mac.yml\n`)
+    }
+  })
+
+  it('raises an obsolete Darwin floor, preserves a stricter one and rejects malformed kernel versions', () => {
+    const { input, output } = makeReleaseFixture()
+    const doc = metadataDocument(input, MAC_ASSETS, 'Nomi-mac-arm64.zip')
+    for (const [current, expected] of [['21.6.0', '22.0.0'], ['23.2.1', '23.2.1']]) {
+      writeMetadata(input, 'latest-mac.yml', { ...doc, minimumSystemVersion: current })
+      prepareReleaseAssets(input, output, '0.20.0')
+      expect(yaml.load(fs.readFileSync(path.join(output, 'latest-mac.yml'), 'utf8')).minimumSystemVersion).toBe(expected)
+    }
+    writeMetadata(input, 'latest-mac.yml', { ...doc, minimumSystemVersion: '13.0' })
+    expect(() => prepareReleaseAssets(input, output, '0.20.0')).toThrow(/latest-mac\.yml.*minimumSystemVersion/)
   })
 
   it('rejects malformed updater YAML', () => {

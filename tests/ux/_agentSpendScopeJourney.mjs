@@ -95,7 +95,7 @@ export async function checkSpendScopeJourney(walk, win) {
   const baselineGraph = await graph()
   const operationId = await draft(
     Array.from({ length: 30 }, (_, index) => makeShot(index + 4)),
-    Array.from({ length: 3 }, (_, index) => ({ ...makeShot(index + 1, 'anchor'), kind: 'character', carrier: 'visual' })),
+    Array.from({ length: 3 }, (_, index) => ({ ...makeShot(index + 1, 'anchor'), kind: 'character' })),
   )
   const originalShots = (await readRun(operationId)).generationPlan.shots
   expect(originalShots).toHaveLength(33)

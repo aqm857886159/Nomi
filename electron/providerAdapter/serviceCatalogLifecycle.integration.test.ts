@@ -24,7 +24,7 @@ import {
   listModelCatalogModels,
   listModelCatalogVendors,
   readCatalog,
-  upsertModelCatalogMapping,
+  mutateCatalog,
 } from "../catalog/catalogStore";
 import { CURRENT_CATALOG_VERSION, type CatalogState } from "../catalog/types";
 import { ProviderAdapterService, type ProviderAdapterServiceDependencies } from "./service";
@@ -217,14 +217,14 @@ async function startCandidate(service: ProviderAdapterService) {
       remoteIdempotency: "unknown",
     },
   });
-  upsertModelCatalogMapping({
+  mutateCatalog((tx) => tx.upsertMapping({
     vendorKey: run.vendorKey,
     modelKey: targetModelKey,
     taskKind: "text_to_image",
     name: "staged candidate mapping",
     enabled: false,
     create: { method: "POST", path: "/staged-candidate" },
-  });
+  }));
   return run;
 }
 
@@ -537,14 +537,14 @@ describe("ProviderAdapterService real catalog candidate lifecycle", () => {
   });
 
   it("restores every predecessor mode and old-node route after deleting a partial promotion", async () => {
-    upsertModelCatalogMapping({
+    mutateCatalog((tx) => tx.upsertMapping({
       vendorKey: rootVendorKey,
       modelKey: targetModelKey,
       taskKind: "image_edit",
       name: "source edit",
       enabled: true,
       create: { method: "POST", path: "/source-edit" },
-    });
+    }));
     const partialDraft: ProviderAdapterDraft = {
       ...candidateDraft(),
       models: [

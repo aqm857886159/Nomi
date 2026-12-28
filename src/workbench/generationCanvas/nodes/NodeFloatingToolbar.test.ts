@@ -67,9 +67,10 @@ describe('按屏幕几何摆放的画布浮层只读 React Flow 的缩放', () =
   // 浮条要「量屏幕 → 夹进舞台」，屏幕位置随平移也会变：只订缩放的话平移完不重渲、不重量，
   // 贴边时停在旧位置被裁（2026-10-07 CI 画布验收 canvas-card-stack「节点贴左边」box.x=38 < 舞台 60）。
   // 这一条只能钉在源码上（SSR 走 getServerSnapshot 渲不出平移）；真机判据是那条画布验收。
-  it('节点浮条订整个视口（平移 + 缩放），平移完会重量', () => {
+  it('节点浮条订整个视口 transform（平移 + 缩放），平移完会重量', () => {
     const source = read('NodeFloatingToolbar.tsx')
-    expect(source).toContain('useViewport()')
+    expect(source).toMatch(/useViewportStore\(\s*\(?[a-zA-Z_$][\w$]*\)?\s*=>\s*[a-zA-Z_$][\w$]*\.transform\s*\)/)
     expect(source).not.toContain('useCanvasLiveZoom()')
+    expect(source).not.toContain('selectFlowZoom')
   })
 })

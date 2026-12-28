@@ -1,6 +1,6 @@
 import type { TFunction } from 'i18next'
 import type { PriceQuoteKind, PriceUnknownReason, RoughPriceBasis, VendorPricePreview, VendorPriceQuote, VendorPriceQuoteAmount, VendorPriceRough, VendorPriceUnknown } from '../../../../electron/shared/contracts/vendorPricePreview'
-import type { PriceSubtotal, PriceTotals } from '../../../../electron/shared/contracts/vendorPriceTotals'
+import { sumPricesByUnit, type PricedItem, type PriceSubtotal, type PriceTotals } from '../../../../electron/shared/contracts/vendorPriceTotals'
 import { formatMoney } from '../../ai/v4/formatMoney'
 import type { SendCostUnit } from './sendCostUnitStore'
 
@@ -70,6 +70,7 @@ function formatVendorLabelForLocale(label: string, isZh: boolean): string {
   return `${leading}${label}${trailing}`
 }
 
+/** @internal 只给测试用 */
 export function formatSendCostVendorName(vendorName: string, locale: string): string {
   return formatVendorLabelForLocale(vendorName.trim(), locale.toLowerCase().startsWith('zh'))
 }
@@ -156,6 +157,9 @@ export function sendCostPrinted(quote: VendorPriceQuote, locale: string, preferr
   return { text: sendCostPillText(quote, locale, unit, t), unit }
 }
 
+/** 分镜行、参考卡按钮上的约价与悬停说明。 */
+export type SendCostLabel = Readonly<{ text: string; description: string }>
+
 /** 一个单位桶的小计当成一份约价来印（同一个格式化函数）。 */
 function subtotalAmount(subtotal: PriceSubtotal): VendorPriceQuoteAmount {
   const { bucket: _bucket, vendorKey: _vendorKey, ...amount } = subtotal
@@ -227,6 +231,14 @@ function amountText(quote: VendorPriceQuoteAmount, locale: string, unit: SendCos
   return effectiveUnit === 'credits' ? t('generationCommon.composer.sendCost.amount.credits', { value }) : value
 }
 
+/** 只给人看的合计：粗估也当约价加进来。要不要点头、名额扣多少仍认 `sumPricesByUnit`，那里粗估不算数。 */
+export function priceTotalsForDisplay(items: readonly PricedItem[]): PriceTotals {
+  return sumPricesByUnit(items.map((item) => {
+    const rough = printableRough(item.price)
+    return rough ? { ...item, price: { ...rough, kind: 'estimate' } as VendorPriceQuote } : item
+  }))
+}
+
 /**
  * 键上印的约数：「约 1.95 积分」「最多 8.46 积分」「至少 9 积分」「约 $0.20」。
  * 单位写成字，不画硬币（用户 12-27 11:29 拍板：「一开始就按积分吧」；硬币加数字新手看不懂是什么钱）。
@@ -266,8 +278,8 @@ export function sendCostUnitMenuAria(t: TFunction): string {
   return t('generationCommon.composer.sendCost.unitMenuAria')
 }
 
-export function sendCostUnitSwitchAria(quote: VendorPriceQuote, t: TFunction, locale: string, unit: SendCostUnit): string {
-  return t('generationCommon.composer.sendCost.unitSwitchAria', { amount: sendCostPillText(quote, locale, unit, t) })
+export function sendCostUnitSwitchAria(printed: SendCostPrinted, t: TFunction): string {
+  return t('generationCommon.composer.sendCost.unitSwitchAria', { amount: printed.text })
 }
 
 /** 价目日期印成「12 月 14 日 / Dec 14」（只到月日：价目快照最多放 30 天）。 */
@@ -292,10 +304,6 @@ const ROUGH_HOVER_KEYS = {
 export function sendCostRoughPrinted(rough: VendorPriceRough, locale: string, preferred: SendCostUnit, t: PriceTranslate): SendCostPrinted {
   const unit = resolveSendCostUnit(rough, preferred)
   return { text: t(AMOUNT_KEYS.estimate, { amount: amountText(rough, locale, unit, t) }), unit }
-}
-
-export function sendCostRoughUnitSwitchAria(rough: VendorPriceRough, t: TFunction, locale: string, unit: SendCostUnit): string {
-  return t('generationCommon.composer.sendCost.unitSwitchAria', { amount: sendCostRoughPrinted(rough, locale, unit, t).text })
 }
 
 export function sendCostRoughDescription(

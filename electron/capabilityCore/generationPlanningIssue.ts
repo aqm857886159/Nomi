@@ -38,7 +38,9 @@ export function assertIssuedGenerationPlanning<T>(planning: T, where: string): a
 // 测试的桩（测派发和门、不测装配的那些）也要进名单。发放的能力只由测试 setup 文件打开；
 // 生产里没有人打开过，调了就抛错。这两个函数只许测试 setup 文件和 `*.testkit.ts` 引。
 let testIssueOpen = false;
+/** @internal 只给测试用 */
 export function openGenerationPlanningTestIssue(): void { testIssueOpen = true; }
+/** @internal 只给测试用 */
 export function issueGenerationPlanningForTest<T extends object>(planning: T): T & IssuedByGenerationDomain {
   if (!testIssueOpen) throw new Error("generation_planning_test_issue_closed: only the test setup file may open it");
   return record(planning);

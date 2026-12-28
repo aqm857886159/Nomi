@@ -1,3 +1,4 @@
+import { videoAspectDefaultPatch } from "./canvas/videoAspectSeed";
 // 全目录普查：Agent 说的比例在每一个「档案 × 变体 × 供应商分层 × 模式」组合上会落到哪里。
 //
 // 数法（与验收线 V-1023 对齐，设计卡 docs/plan/2026-10-05-agent-aspect-ratio-semantic.md §1 ⑥）：
@@ -7,10 +8,11 @@
 // 这些数是目录的事实，目录长了就会变：变的时候改这里的数，并在 PR 里说一句是哪个档案带来的。
 import { describe, expect, it } from "vitest";
 
-import { rescopeArchetypeVariant, specializeArchetypeForVendor } from "./modelArchetypes";
+import { rescopeArchetypeVariant } from "./modelArchetypes";
+import { specializeArchetypeForVendor } from "./modelArchetypes/entry";
 import { MODEL_ARCHETYPES } from "./modelArchetypes/builtInCatalog";
 import { aspectRatioControlKey, optionsAreAspectRatios, resolveAspectRatioChoice, sameAspectRatio } from "./aspectRatioValue";
-import { isAspectRatioControl, videoAspectDefaultPatch, type DynamicModelControl } from "../../src/workbench/generationCanvas/nodes/controls/parameterControlModel";
+import { isAspectRatioControl, toAspectSeedControl, type DynamicModelControl } from "../../src/workbench/generationCanvas/nodes/controls/parameterControlModel";
 
 type Combo = { id: string; kind: string; controls: Array<{ key: string; options: Array<{ value: unknown; text?: string }>; defaultValue?: unknown }> };
 
@@ -118,11 +120,11 @@ describe("全目录普查（档案 × 变体 × 供应商分层 × 模式）", (
         const hasLandscape = control.options.some(({ value, text }) => sameAspectRatio(value, "16:9") || sameAspectRatio(text, "16:9"));
         const hasPortrait = control.options.some(({ value, text }) => sameAspectRatio(value, "9:16") || sameAspectRatio(text, "9:16"));
         if (isAspectRatioControl(dynamic)) {
-          if (hasLandscape) expect(videoAspectDefaultPatch([dynamic], { otherRatios: [] }), combo.id).not.toEqual({});
-          if (hasPortrait) expect(videoAspectDefaultPatch([dynamic], { otherRatios: [9 / 16] }), combo.id).not.toEqual({});
+          if (hasLandscape) expect(videoAspectDefaultPatch([toAspectSeedControl(dynamic)], { otherRatios: [] }), combo.id).not.toEqual({});
+          if (hasPortrait) expect(videoAspectDefaultPatch([toAspectSeedControl(dynamic)], { otherRatios: [9 / 16] }), combo.id).not.toEqual({});
         } else {
-          expect(videoAspectDefaultPatch([dynamic], { otherRatios: [] }), `${combo.id}:${control.key}`).toEqual({});
-          expect(videoAspectDefaultPatch([dynamic], { otherRatios: [9 / 16] }), `${combo.id}:${control.key}`).toEqual({});
+          expect(videoAspectDefaultPatch([toAspectSeedControl(dynamic)], { otherRatios: [] }), `${combo.id}:${control.key}`).toEqual({});
+          expect(videoAspectDefaultPatch([toAspectSeedControl(dynamic)], { otherRatios: [9 / 16] }), `${combo.id}:${control.key}`).toEqual({});
         }
       }
     }

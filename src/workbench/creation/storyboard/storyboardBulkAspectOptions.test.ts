@@ -1,4 +1,6 @@
 import { expect, it } from 'vitest'
+import { NEWAPI_IMAGE_CREATE_OP } from '../../../../electron/catalog/newapiTransport'
+import { vendorMappingsReader } from '../../generationCanvas/nodes/controls/useChannelCreateBody'
 import type { ModelOption } from '../../../config/models'
 import type { StoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
 import { projectAspectOptions, storyboardBulkAspectOptions } from './storyboardBulkAspectOptions'
@@ -14,4 +16,21 @@ it('film aspect retains the catalog intersection, current value, and model-defau
   expect(storyboardBulkAspectOptions(derived, '4:3').map(option => option.value)).toEqual(['', '16:9', '9:16', '4:3'])
   expect(plan.aspectRatio).toBe('4:3')
   expect(plan.shots.every(shot => shot.params === undefined)).toBe(true)
+})
+
+it('derives the image choices from the active route without rewriting an old selection', () => {
+  const modelKey = 'nano-banana-2'
+  const vendor = 'local-image'
+  const models: ModelOption[] = [{ value: modelKey, modelKey, vendor, label: modelKey, kind: 'image' }]
+  const plan: StoryboardPlan = { title: 'Film', anchors: [], aspectRatio: '4:1', shots: [{
+    index: 1, shotKind: 'image', durationSec: 5, prompt: 'Shot', anchorIds: [], modelKey, modelVendor: vendor,
+  }] }
+  const reader = vendorMappingsReader([{ modelKey, vendorKey: vendor, enabled: true,
+    modeId: 't2i', taskKind: 'text_to_image', create: NEWAPI_IMAGE_CREATE_OP }])
+  expect(projectAspectOptions(plan, models, [])).toContain('4:1')
+  const narrowed = projectAspectOptions(plan, models, [], reader)
+  expect(narrowed).toContain('16:9')
+  expect(narrowed).not.toContain('4:1')
+  expect(storyboardBulkAspectOptions(narrowed, '4:1')).toContainEqual({ value: '4:1', label: '4:1', disabled: true })
+  expect(plan.aspectRatio).toBe('4:1')
 })

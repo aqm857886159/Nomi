@@ -1,9 +1,9 @@
 // 演示的「舞台」：所有演示共用的那一份真实工作区 + 示例项目。
 // 单一真源：界面是生产组件本身（GenerationWorkspace 包着 GenerationCanvas，列表 / 时间轴窄条都是它自己挂的）；
-// 数据是应用引导用的同一份 demoProject 与 resources/onboarding-demo；模型目录用设计实验室的同一个只读桥。
+// 数据是示例片「修好一个小机器人」（./robotStoryboard.ts + resources/onboarding-demo）；模型目录用设计实验室的同一个只读桥。
 // 不接主进程、不发网络、不调模型。新演示只写一份脚本（demos/*.ts），不再造舞台。
 import i18n from '../../i18n'
-import { attachDemoImages, landDemoStoryboard, registerDemoStoryboard } from '../../workbench/onboarding/demoCanvasLanding'
+import { attachDemoImages, landDemoStoryboard, registerDemoStoryboard } from './robotLanding'
 import { useWorkbenchStore } from '../../workbench/workbenchStore'
 import { DEMO_ASSET_FILES } from '../../../electron/shared/onboardingDemoAssets'
 import { useGenerationCanvasStore } from '../../workbench/generationCanvas/store/generationCanvasStore'
@@ -44,7 +44,7 @@ async function preloadImages(): Promise<void> {
   })))
 }
 
-/** 把示例项目放上画布：和新手引导同一个入口（demoCanvasLanding：登记分镜方案 → 绑定这份方案落画布 → 挂成图）。 */
+/** 把示例项目放上画布：走 ./robotLanding.ts（登记分镜方案 → 绑定这份方案落画布 → 挂成图）。 */
 export async function seedDemoProject(): Promise<void> {
   installCatalogBridge()
   await preloadImages()

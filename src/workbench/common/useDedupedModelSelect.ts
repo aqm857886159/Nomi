@@ -10,7 +10,8 @@ import type { ModelOption } from '../../config/models'
 import type { NomiSelectOption } from '../../design'
 import type { NomiSelectProps } from '../../design/NomiSelect'
 import i18n from '../../i18n'
-import { dedupeModelOptions, pickImplicitVendorMatch, providerConnectionSuffixes, sortModelProviders, modelCatalogLifecycle, type DedupedModel } from '../../config/modelIdentity'
+import { dedupeModelOptions, providerConnectionSuffixes, sortModelProviders, modelCatalogLifecycle, type DedupedModel } from '../../config/modelIdentity'
+import { pickImplicitVendorMatch } from '../../../electron/shared/contracts/vendorPreference'
 import { partitionByModelBoxPreference, rememberedProviderIndex, rememberedVendorFor } from '../../config/modelBoxPreference'
 import type { ModelBoxPreferenceSettings } from '../../../electron/shared/contracts/modelBoxPreference'
 import { useVendorPreferenceOrder } from './useVendorPreference'
@@ -335,6 +336,7 @@ export function buildModelMenu(
   return { options: [...healthy, ...ailing].map(toOption), rows, hiddenCount: hidden.length }
 }
 
+/** @internal 只给测试用 */
 export function buildModelSelectOptions(
   deduped: readonly DedupedModel[],
   isAiling: AilingProbe,

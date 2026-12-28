@@ -13,7 +13,7 @@ import { resolveArchetypeVariant } from "../shared/modelArchetypes/variantResolu
 import { bodyReferencedParamKeys } from "./paramTranslate";
 import { assertReferenceCapacity, referenceUrlCount, type ReferenceFamily } from "./referenceReachability";
 import { referenceFrameKindFor, referenceKeyCapacityDeclarationFor } from "../shared/modelArchetypes/referenceKeys";
-import { lowerHeadlessReferences } from "../shared/generationLowering/headlessReferences";
+import { lowerDeclaredHeadlessReferences, lowerHeadlessReferences } from "../shared/generationLowering/headlessReferences";
 import { withLoweredReferences, type LoweredGeneration } from "../shared/generationLowering/lowerGenerationIntent";
 import { chatImageParts, jsonImageEditInput } from "./referenceCarrierShapes";
 import type { ParameterReferenceSelection } from "./parameterReferenceContract";
@@ -22,8 +22,11 @@ import { serializeReferenceParams } from "./outboundReferenceUrl";
 import { referenceValueCount, slotsOmittedByExcludes, validateModeConstraints, variantAllowsMode, type ModeInputEvidence, type ReferenceCounts } from "../shared/videoCapabilities/crossFieldConstraints";
 import { modeTransportFor } from "../shared/videoCapabilities/modeTransport";
 import type { ArchetypeMode, ArchetypeReferenceSlotKind, ModelArchetype } from "../shared/modelArchetypes/types";
-import { declarationForMode } from "../shared/generationLowering/declarationForMode";
+import { combineForMode, declarationForMode } from "../shared/generationLowering/declarationForMode";
+import { originalTemplateSlots } from "./customCallContract";
+import { PreSendError } from "../shared/generationDefiniteSendRefusal";
 import { SLOT_ACCEPTS } from "../shared/modelArchetypes/anchorPolicy";
+import type { CustomCapabilityModeV1 } from "../shared/customCapabilityContract";
 import { ModeRouteMissingError, modeInputRefusal } from "./modeInputRefusal";
 import { isLayerSplitMode, layerSplitWireReady } from "../shared/modelArchetypes/modeForInputs";
 import { desktopT } from "../desktopStrings";
@@ -198,6 +201,23 @@ export function applyHeadlessParamDefaults(
   const countControl = wireArchetype?.kind === "image" ? mode?.params.find((control) => control.key === "n") : undefined;
   const encodedNested = countControl && isJsonRecord(nested) ? encodeParamsForWire([countControl], nested) : nested;
   const withDefaults = applyWireDefaults(encodedNested === nested ? encoded : { ...encoded, archetypeInput: encodedNested }, mappingDefaults);
+  // 内部角色只由下方核量生成，直接调用和嵌套投影都不能提供或覆盖。
+  if (route.sends === "script" && (withDefaults?.$nomiReferenceRoles !== undefined ||
+    (isJsonRecord(encodedNested) && encodedNested.$nomiReferenceRoles !== undefined))) {
+    const subject = route.declared?.slots.map((slot) => slot.label).join(" / ") || taskKind;
+    throw new PreSendError("reference-unsendable", desktopT("modeInput.routeMissing", { mode: route.declared?.vendorTerm ?? taskKind, slot: subject }), { subject });
+  }
+  // 手填方式由脚本直接读取 params。即使没有旧模板也要核对声明，不能让旧模板裁掉或改写脚本的输入。
+  if (route.sends === "script" && route.declared) {
+    if (!modeSelection || modeSelection.modeId !== route.declared.id) {
+      throw new ModeRouteMissingError(desktopT("modeInput.routeMissing", {
+        mode: route.declared.vendorTerm, slot: route.declared.slots.map((slot) => slot.label).join(" / "),
+      }));
+    }
+    const { params, counts } = declaredScriptInputs(route.declared, withDefaults ?? {}, route.templateSlots);
+    assertModeAcceptsInputs(modeSelection, params, { route: "seen", counts, unrouted: {} });
+    return params;
+  }
   // ③ 参考键形态投影（既有值优先 → 渲染层已填 archetypeInput 时 no-op）。在缺参兜底之后做，看到的是合并后的 extras。
   if (typeof createBody === "undefined") return withDefaults;
   const projected = headlessReferenceLowering(withDefaults, createBody, selected);
@@ -209,7 +229,9 @@ export function applyHeadlessParamDefaults(
   const evidence = modeInputEvidence(mode, lowered ?? {}, createBody, selected, route);
   const omitted = slotsOmittedByExcludes(mode, (kind) => (evidence.counts[kind] ?? 0) > 0);
   const accepted = omitted.length ? withoutOmittedReferenceSlots(mode, lowered ?? {}, omitted) : lowered;
-  assertModeAcceptsInputs(modeSelection, accepted ?? {}, createBody, selected, route);
+  assertModeAcceptsInputs(modeSelection, accepted ?? {}, omitted.length
+    ? modeInputEvidence(mode, accepted ?? {}, createBody, selected, route)
+    : evidence);
   return accepted;
 }
 
@@ -254,12 +276,17 @@ function withoutOmittedReferenceSlots(
  * 老护栏 imageEditGuardError 读同一个结果：
  *   · mapping-body：按这条 mapping 的 create body 发，判定看得清这份 body 读哪几族素材。
  *   · script：自定义调用脚本接管，脚本自己读 params（referenceImages 等），目录里留着的 mapping body 不是派发那份——
- *     判定看不清，不拒（2026-11-14：新判定按失效的旧 body 把给了图的请求数成 0）。
+ *     手填方式按声明检查，旧脚本没有声明，仍不能用失效的旧 body 把给了图的请求数成 0。
  */
-export type SendRoute = { readonly sends: "mapping-body" } | { readonly sends: "script" };
+export type SendRoute = { readonly sends: "mapping-body" } | {
+  readonly sends: "script";
+  readonly declared?: CustomCapabilityModeV1;
+  readonly templateSlots?: readonly ArchetypeReferenceSlotKind[];
+};
 const MAPPING_BODY_ROUTE: SendRoute = { sends: "mapping-body" };
-export function sendRouteFor(customCallScript: string | undefined): SendRoute {
-  return customCallScript ? { sends: "script" } : MAPPING_BODY_ROUTE;
+export function sendRouteFor(customCallScript: string | undefined, declared?: CustomCapabilityModeV1): SendRoute {
+  if (!customCallScript) return MAPPING_BODY_ROUTE;
+  return declared ? { sends: "script", declared, templateSlots: originalTemplateSlots(customCallScript) } : { sends: "script" };
 }
 /** 自定义调用脚本不承载结构化图层契约：发送预检与脚本执行器共用同一道拒发闸（P1）。 */
 export function assertLayerSplitNotScriptRouted(
@@ -275,9 +302,116 @@ export function dispatchedCreateBody(route: SendRoute, createBody: unknown): unk
   return route.sends === "script" ? undefined : createBody;
 }
 
+// 角色随核量结果走，不能进入配方指纹、报价或项目溯源。只在脚本本地化时放入内部参数袋。
+const scriptRoles = Symbol("declaredScriptRoles");
+export function scriptTransportExtras(extras?: JsonRecord & { [scriptRoles]?: JsonRecord }): JsonRecord | undefined {
+  const roles = extras?.[scriptRoles];
+  return roles ? { ...extras, $nomiReferenceRoles: roles } : extras;
+}
+
+/** 手填脚本只核一次实际交给它的素材。标准字段、显式槽键、合并键是同一组素材的不同写法。 */
+function declaredScriptInputs(
+  mode: CustomCapabilityModeV1,
+  values: JsonRecord,
+  templateSlots?: readonly ArchetypeReferenceSlotKind[],
+): { params: JsonRecord; counts: ReferenceCounts } {
+  const refuse = (kind: ArchetypeReferenceSlotKind): never => {
+    const subject = desktopT(`modeInput.slotKind.${kind}`);
+    throw new PreSendError("reference-unsendable", desktopT("modeInput.routeMissing", { mode: mode.vendorTerm, slot: subject }), { subject });
+  };
+  const sources = isJsonRecord(values.archetypeInput) ? [values, values.archetypeInput] : [values];
+  const byKind = new Map<ArchetypeReferenceSlotKind, string[]>();
+  const record = (kind: ArchetypeReferenceSlotKind, raw: unknown) => {
+    const urls = (Array.isArray(raw) ? raw : [raw]).flatMap((value) => typeof value === "string" && value.trim() ? [value.trim()] : []);
+    if (Array.isArray(raw) && urls.length !== raw.length) refuse(kind);
+    if (!urls.length) return;
+    if (!mode.slots.some((slot) => slot.kind === kind)) refuse(kind);
+    const previous = byKind.get(kind);
+    if (previous && (previous.length !== urls.length || previous.some((url, index) => url !== urls[index]))) refuse(kind);
+    byKind.set(kind, urls);
+  };
+  const combined = combineForMode(mode);
+  // 先按声明认领整组，不能按槽过滤以后才核量。每项只有一个主人，同一角色可有多件。
+  const roles = new Map<string, ArchetypeReferenceSlotKind>();
+  if (combined && !combined.flat) {
+    for (const { role, kind } of combined.roleSlots) {
+      if (roles.has(role)) refuse(kind);
+      roles.set(role, kind);
+    }
+  }
+  for (const source of sources) {
+    const read = (kind: ArchetypeReferenceSlotKind, ...keys: string[]) => {
+      for (const key of keys) if (key !== combined?.key) record(kind, source[key]);
+    };
+    read("first_frame", "firstFrameUrl", "first_frame_url");
+    read("last_frame", "lastFrameUrl", "last_frame_url");
+    read("source_video", "sourceVideoUrl", "source_video_url");
+    read("image_ref", "referenceImages", "referenceImageUrls", "reference_images", "reference_image_urls");
+    read("video_ref", "referenceVideoUrls", "reference_video_urls");
+    read("audio_ref", "referenceAudioUrls", "reference_audio_urls");
+    if (!combined) continue;
+    const entries = source[combined.key];
+    if (entries == null) continue;
+    const subject = combined.roleSlots[0]!.kind;
+    if (!Array.isArray(entries)) return refuse(subject);
+    if (combined.flat) {
+      if (combined.roleSlots.length === 1) record(subject, entries);
+      continue;
+    }
+    const group = new Map<ArchetypeReferenceSlotKind, string[]>();
+    for (const entry of entries) {
+      if (!isJsonRecord(entry) || typeof entry.role !== "string") return refuse(subject);
+      const kind = roles.get(entry.role);
+      if (!kind || typeof entry.url !== "string" || !entry.url.trim()) return refuse(kind ?? subject);
+      const urls = group.get(kind) ?? [];
+      urls.push(entry.url);
+      group.set(kind, urls);
+    }
+    for (const [kind, urls] of group) record(kind, urls);
+  }
+  const counts: ReferenceCounts = {};
+  const lowered = lowerDeclaredHeadlessReferences(mode, ({ kind, target }) => {
+    if (target.select === "declared") {
+      for (const source of sources) record(kind, source[target.key]);
+    }
+    const urls = byKind.get(kind) ?? [];
+    counts[kind] = urls.length;
+    return urls;
+  });
+  for (const problem of lowered.problems) {
+    if (problem.code === "reference_over_capacity") assertReferenceCapacity(SLOT_ACCEPTS[problem.kind][0]!, problem.max, problem.count);
+  }
+  // 带角色的每组已逐类核过顺序和地址，还须防整类缺失。扁平数组则要逐项重现。
+  if (combined) {
+    const actual = lowered.snapshot()[combined.key];
+    for (const source of sources) {
+      const raw = source[combined.key];
+      if (raw == null) continue;
+      const matches = combined.flat
+        ? JSON.stringify(raw) === JSON.stringify(actual ?? [])
+        : referenceValueCount(raw) === referenceValueCount(actual);
+      if (!matches) refuse(mode.slots[0]!.kind);
+    }
+  }
+  for (const kind of byKind.keys()) if (templateSlots && !templateSlots.includes(kind)) refuse(kind);
+  // 与原参数一起做地址替换、序列化和回执重放。$ 不在声明键的字符集，脚本只看到 references。
+  const images = byKind.get("image_ref");
+  const params = withLoweredReferences({
+    ...values,
+    ...(images ? { referenceImages: images, referenceImageUrls: images } : {}),
+    ...(byKind.has("video_ref") ? { referenceVideoUrls: byKind.get("video_ref") } : {}),
+    ...(byKind.has("audio_ref") ? { referenceAudioUrls: byKind.get("audio_ref") } : {}),
+    ...(byKind.has("first_frame") ? { firstFrameUrl: byKind.get("first_frame")![0] } : {}),
+    ...(byKind.has("last_frame") ? { lastFrameUrl: byKind.get("last_frame")![0] } : {}),
+    ...(byKind.has("source_video") ? { source_video_url: byKind.get("source_video")![0] } : {}),
+  }, lowered);
+  Object.defineProperty(params, scriptRoles, { value: Object.fromEntries(byKind) });
+  return { params, counts };
+}
+
 /**
  * 降级后的请求里，这个方式每个槽各带了几件（按绑定数：自己的键数项数，合并键按角色数；扁平合并分不清就整袋都算给它，宁可不拒），
- * 外加看不看得清：脚本接管 → unseen（只交下限）；按 body 发 → seen，调用方交了、body 却没有这一族位置的件数记进 unrouted。
+ * 未声明的脚本只交下限。手填脚本看登记的槽，真实模板看能读到的键，模板没有位置的件数记进 unrouted。
  */
 function modeInputEvidence(
   mode: ArchetypeMode,
@@ -357,15 +491,12 @@ function modeInputEvidence(
 function assertModeAcceptsInputs(
   selection: { archetype: ModelArchetype; modeId: string; variantId?: string },
   values: Record<string, unknown>,
-  createBody: unknown,
-  selected: ParameterReferenceSelection,
-  route: SendRoute,
+  evidence: ModeInputEvidence,
 ): void {
   // selection.archetype 是入口按 selection.variantId 那一档收窄好的，不再收一遍。
   const { archetype } = selection;
   const mode = findArchetypeMode(archetype, selection.modeId);
   if (!mode) return;
-  const evidence = modeInputEvidence(mode, values, createBody, selected, route);
   // The template overlays archetypeInput last. Validate the same effective scalars.
   const effective = isJsonRecord(values.archetypeInput) ? { ...values, ...values.archetypeInput } : values;
   const violation = validateModeConstraints(mode, effective, evidence);
@@ -494,6 +625,7 @@ function numericWireParam(value: unknown): number | string | undefined {
  *
  * @returns 仅**新放**的键（overlay）的冻结快照；无可放 → 空对象。只读：给测试、说明与盘点看；
  * 要并进请求参数走 `applyHeadlessParamDefaults`（它拿的是解析产物本身，经 `withLoweredReferences` 并入）。
+ * @internal 只给测试用
  */
 export function headlessReferenceOverlay(
   extras: Record<string, unknown> | undefined,

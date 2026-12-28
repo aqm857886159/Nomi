@@ -13,7 +13,7 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconMovie, IconCheck, IconX, IconCopy, IconExternalLink, IconRefresh, IconAlertTriangle } from '@tabler/icons-react'
-import { DesignButton, ICON_TIERS } from '../../design'
+import { DecisionBar, ICON_TIERS, WorkbenchButton } from '../../design'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { notify } from '../notificationPolicy'
 import { resolvePrecheckGateAction } from './precheckGate'
@@ -184,39 +184,29 @@ export function ComfyuiPresetSection({ vendorKey, modelLabels, onImported, onVer
                     </div>
                   )
                 })}
-                <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                  <DesignButton
-                    type="button"
-                    size="xs"
-                    variant="filled"
-                    disabled={gate === 'disabled'}
-                    // arm = 首次点击（缺件/未连接）→ 只把风险摊开，不启用；再点一次才真启用。
-                    onClick={() => { if (gate === 'arm') setArmedKey(preset.key); else enable(preset) }}
-                    title={gate === 'arm' || gate === 'confirm' ? riskNote : undefined}
-                  >
-                    {alreadyEnabled
-                      ? t('onboardingProviders.comfyPreset.enabledButton')
-                      : gate === 'arm'
-                        ? t('onboardingProviders.comfyPreset.enableAnyway')
-                        : gate === 'confirm'
-                          ? t('onboardingProviders.comfyPreset.enableConfirm')
-                          : t('onboardingProviders.comfyPreset.enableButton')}
-                  </DesignButton>
-                  <DesignButton
-                    type="button"
-                    size="xs"
-                    variant="default"
-                    onClick={() => check(preset)}
-                    loading={checking}
-                    disabled={checking}
-                    leftSection={<IconRefresh size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} />}
-                  >
-                    {t('onboardingProviders.comfyPreset.recheck')}
-                  </DesignButton>
-                  {gate === 'confirm' ? null : (
+                <DecisionBar
+                  className="pt-0.5"
+                  leading={gate === 'confirm' ? null : (
                     <span className="min-w-0 text-micro text-nomi-ink-60">{t('onboardingProviders.comfyPreset.gateNote')}</span>
                   )}
-                </div>
+                  middle={
+                    <WorkbenchButton size="sm" iconTier="corner" onClick={() => check(preset)} loading={checking}>
+                      <IconRefresh aria-hidden="true" />
+                      {t('onboardingProviders.comfyPreset.recheck')}
+                    </WorkbenchButton>
+                  }
+                  primaryLabel={alreadyEnabled
+                    ? t('onboardingProviders.comfyPreset.enabledButton')
+                    : gate === 'arm'
+                      ? t('onboardingProviders.comfyPreset.enableAnyway')
+                      : gate === 'confirm'
+                        ? t('onboardingProviders.comfyPreset.enableConfirm')
+                        : t('onboardingProviders.comfyPreset.enableButton')}
+                  primaryDisabled={gate === 'disabled'}
+                  primaryHint={gate === 'arm' || gate === 'confirm' ? riskNote : undefined}
+                  // arm = 首次点击（缺件/未连接）→ 只把风险摊开，不启用；再点一次才真启用。
+                  onPrimary={() => { if (gate === 'arm') setArmedKey(preset.key); else enable(preset) }}
+                />
                 {/* 风险话术放按钮**下方**：放上方会把主按钮往下顶出可视区，用户点完第一下得去找第二下（走查实见）。 */}
                 {gate === 'confirm' ? (
                   <div className="flex items-start gap-2 rounded-nomi-sm bg-workbench-danger-soft px-2.5 py-2">

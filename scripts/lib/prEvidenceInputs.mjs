@@ -1,11 +1,9 @@
-// 「证据判对不对」要的本地输入（2026-10-21）：PR 当前 head、报告 / 原始结果怎么读、拍板图清单。
-// 判据在 scripts/pr-body-criteria.mjs（纯函数，输入由调用方给）；这里只是 CI / 推送前（check-pr-judgement）没有显式注入时的默认取法，
-// 合并前扫描（scripts/merge-preflight.mjs）用 gh 取数，自己注入同形状的对象。
+// 「证据判对不对」要的本地输入（2026-10-21）：PR 当前 head、报告 / 原始结果怎么读、拍板图清单与治理棘轮基线。
+// 判据在 scripts/pr-body-criteria.mjs（纯函数，输入由调用方给）；这里只是 CI / 推送前（check-pr-judgement）没有显式注入时的默认取法。
 //
-// 谁能读什么（CI 能核什么 / 本机核什么）：
-//   · 仓库内的文件（docs/…、tests/perf/results/…）：CI 与本机都从 PR head（git show <headSha>:路径，和 headSha 同源）读；
-//   · 协调目录里的验收报告（D:/Nomi-coord-state/reports/…，绝对路径）和外部链接：CI 读不到 → 返回 undefined（只核正文贴的首行 / HEAD / 验收线，
-//     提示「本机核」）；合并前扫描在协调会话本机跑，会读报告本体，读不到就红（那边自己的 readReport 对读不到返回 null）。
+// 谁能读什么：
+//   · 仓库内的文件（docs/…、tests/perf/results/…）：从 PR head（git show <headSha>:路径，和 headSha 同源）读；
+//   · 外部链接：返回 undefined（只核正文贴的「通过 + 提交号」）；
 //   · PR 当前 head：pull_request 事件的 pull_request.head.sha（CI 检出的 HEAD 是合并提交，不是 PR head）；没有事件就取本地 HEAD。
 import { execFileSync } from 'node:child_process'
 import crypto from 'node:crypto'
@@ -16,13 +14,18 @@ import { fileURLToPath } from 'node:url'
 
 import { loadManifests } from '../check-board-parity.mjs'
 import { readTreeSnapshot } from './walkthroughBaselineGuard.mjs'
-import { BOARD_ASSET_PATH, BOARD_TEXT_ASSET, ciApprovals, collectArtboardBlobs, pushApprovals, SUPPRESSIONS_FILE } from './coordApprovals.mjs'
+import {
+  BOARD_ASSET_PATH,
+  BOARD_TEXT_ASSET,
+  SUPPRESSIONS_FILE,
+  collectArtboardBlobs,
+} from './governanceRatchets.mjs'
 
 const defaultRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 
 /**
  * 报告引用是仓库内相对路径（CI 与本机都能读）还是本机绝对路径 / 外部链接（CI 读不到）。
- * 合并前扫描（scripts/merge-preflight.mjs）与 CI 默认取法共用这一个分类，Windows 分隔符、父目录一并认（V-gates S7）。
+ * Windows 分隔符、父目录一并认（V-gates S7）。
  */
 export const isRepoRelativeRef = (ref) => {
   const text = String(ref)
@@ -33,13 +36,18 @@ export const isRepoRelativeRef = (ref) => {
  * CI / 推送前（check-pr-judgement 没有显式注入时）的默认取法。读文件统一取 PR head（git show <headSha>:路径），和 headSha 同源——
  * CI 的检出是合并提交，不是 PR head，直接读工作树会读到另一个版本。取不到 PR head 的对象（浅克隆）= 读不到。
  */
-export function localEvidenceInputs({ root = process.env.PR_JUDGEMENT_REPO_ROOT || defaultRoot, env = process.env, stage = 'merge' } = {}) {
+export function localEvidenceInputs({ root = process.env.PR_JUDGEMENT_REPO_ROOT || defaultRoot, env = process.env } = {}) {
   const git = (args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] })
   const headFromEvent = () => {
-    if (!env.GITHUB_EVENT_PATH) return null
+    if ((env.GITHUB_EVENT_NAME !== 'pull_request' && env.GITHUB_EVENT_NAME !== 'pull_request_target') || !env.GITHUB_EVENT_PATH) return null
+    if (env.PR_JUDGEMENT_REPO_ROOT && env.GITHUB_WORKSPACE && path.resolve(env.PR_JUDGEMENT_REPO_ROOT) !== path.resolve(env.GITHUB_WORKSPACE)) return null
     try { return JSON.parse(fs.readFileSync(env.GITHUB_EVENT_PATH, 'utf8'))?.pull_request?.head?.sha ?? null } catch { return null }
   }
   const headSha = (() => {
+    const explicitHead = env.PR_JUDGEMENT_HEAD_REF?.trim()
+    if (explicitHead && !/^0+$/.test(explicitHead)) {
+      try { return git(['rev-parse', '--verify', `${explicitHead}^{commit}`]).trim() || null } catch { /* 往下找 */ }
+    }
     const fromEvent = headFromEvent()
     if (fromEvent) return fromEvent
     try { return git(['rev-parse', 'HEAD']).trim() || null } catch { return null }
@@ -64,14 +72,10 @@ export function localEvidenceInputs({ root = process.env.PR_JUDGEMENT_REPO_ROOT 
   const manifestsAt = (sha) => { try { return sha ? boardsAtHead({ git, sha, cache: boardsCache }) : null } catch { return null } }
   return {
     headSha,
-    // 拍板清单：PR head 上的内容；base 上的内容用来判「哪些板 / 元素是 PR 新增的」（新增的要协调确认，CI 只提示）
     boards: () => manifestsAt(headSha),
     baseBoards: () => manifestsAt(baseSha()),
-    // ESLint 批量抑制：非 CI 本机推送档与 lint:changed 共用 pushApprovals + checkSuppressionContracts，CI / merge 档用 ciApprovals
     suppressions: () => suppressionsAt({ git, sha: headSha }),
     baseSuppressions: () => suppressionsAt({ git, sha: baseSha() }),
-    suppressionApprovals: stage === 'push' && !env.CI && !env.GITHUB_ACTIONS ? pushApprovals({ pr: null, env }) : ciApprovals,
-    approvals: ciApprovals,
     headRelation: (accepted, head, opts = {}) => checkHeadAncestry({ git, accepted, head, ...opts }),
     readRaw: (ref) => (isRepoRelativeRef(ref) ? showAtHead(ref) : null),
     readReport: (ref) => (isRepoRelativeRef(ref) ? showAtHead(ref) : undefined),
@@ -79,20 +83,23 @@ export function localEvidenceInputs({ root = process.env.PR_JUDGEMENT_REPO_ROOT 
 }
 
 /**
- * 验收之后允许免重验的非产品路径：文档、测试、登记表 / 基线 JSON（不含 src/electron 产品源码，且禁止符号链接）。
+ * 验收之后允许免重验的非产品路径：文档、测试、非棘轮登记表 / 基线 JSON（不含 src/electron 产品源码、不含治理棘轮文件，且禁止符号链接）。
  */
 export const EVIDENCE_EXTENSIONS = /\.(?:json|md|txt|csv|log)$/i
+// 样张合同（拍板清单）与三类云端治理棘轮文件（性能场景政策 / ESLint 抑制冻结 / 机器产出白名单）绝不算「非产品免重验路径」，
+// 「通过」之后再改其中任何一类都必须按新 HEAD 重验。
+const GOVERNANCE_RATCHET_PATH_RE = /^(?:docs\/design\/boards\/|tests\/perf\/scenarios\/|eslint-suppressions\.json$|docs\/engineering\/generated-allowlist\.json$)/i
 const NON_PRODUCT_REVIEW_PATTERNS = Object.freeze([
   /^docs\/.+\.(?:md|json|jsonl|txt|csv|log)$/i,
   /\.md$/i,
   /\.(?:test|spec|node-test|e2e)\.[^.]+$/i,
   /(?:^|\/)(?:tests?|__tests__|fixtures|__fixtures__|testSupport)\//i,
   /^scripts\/[^/]*(?:baseline|allowlist|ledger)[^/]*\.json$/i,
-  /^eslint-suppressions\.json$/i,
 ])
 
 export function isNonProductReviewPath(filePath) {
   const normalized = String(filePath ?? '').replaceAll('\\', '/')
+  if (GOVERNANCE_RATCHET_PATH_RE.test(normalized)) return false
   return NON_PRODUCT_REVIEW_PATTERNS.some((re) => re.test(normalized))
 }
 

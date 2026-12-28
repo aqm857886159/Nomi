@@ -1,6 +1,7 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useWorkbenchStore } from '../workbenchStore'
+import { isLookingBack, shownTimeline } from './timelineCommit'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { cn } from '../../utils/cn'
 import { buildClipFromGenerationNode } from '../generationCanvas/model/buildClipFromGenerationNode'
@@ -56,8 +57,9 @@ function TimelineTrack({ track, transitionFeedback = [], incoming = null, onFeed
   const splitMode = useWorkbenchStore((state) => state.timelineSplitMode)
   // 只订阅渲染真正用到的 scale/fps，**不订阅整条 timeline**：播放推进每帧换 timeline 引用，
   // 订阅整条会让本轨道（连同所有 clip）每帧重渲；playhead 由独立 overlay 订阅 playheadFrame。
-  const scale = useWorkbenchStore((state) => state.timeline.scale)
-  const fps = useWorkbenchStore((state) => state.timeline.fps)
+  const scale = useWorkbenchStore((state) => shownTimeline(state).scale)
+  const fps = useWorkbenchStore((state) => shownTimeline(state).fps)
+  const lookingBack = useWorkbenchStore(isLookingBack)
   const setTimelinePlayhead = useWorkbenchStore((state) => state.setTimelinePlayhead)
   const setTimelineSelection = useWorkbenchStore((state) => state.setTimelineSelection)
   const clipsRef = React.useRef<HTMLDivElement | null>(null)
@@ -199,11 +201,11 @@ function TimelineTrack({ track, transitionFeedback = [], incoming = null, onFeed
               <TimelineDragHint>{t('timelineEditor.track.placeAt', { timecode: timelineTimecodePrecise(landing.start, fps) })}</TimelineDragHint>
             </div>
           ) : null}
-          {gestureActive || trackType === 'audio' ? null : <TimelineShotGaps track={track} height={TIMELINE_ROW_HEIGHT[trackType]} onFailure={presentFeedback} />}
+          {gestureActive || lookingBack || trackType === 'audio' ? null : <TimelineShotGaps track={track} height={TIMELINE_ROW_HEIGHT[trackType]} onFailure={presentFeedback} />}
           {clipsInDomOrder.map((clip) => (
             <TimelineClip key={clip.id} clip={clip} enterFrames={entering.get(clip.id)?.frames} enterFrom={entering.get(clip.id)?.from} />
           ))}
-          {trackType === 'audio' ? null : <TimelineSeams track={track} kind={trackType} transitions={transitionFeedback} still={!gestureActive && !splitMode} />}
+          {trackType === 'audio' ? null : <TimelineSeams track={track} kind={trackType} transitions={transitionFeedback} still={!gestureActive && !splitMode && !lookingBack} />}
         </div>
       </div>
     </div>

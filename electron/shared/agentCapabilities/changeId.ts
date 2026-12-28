@@ -3,7 +3,8 @@
  * the contract: `undo` can route without reading the other surface's state.
  */
 const CHANGE_ID_VERSION = "v1" as const
-export type ChangeKind = "canvas" | "timeline"
+/** `version` is a kept cut of the whole timeline: undoing to it puts that cut back. */
+export type ChangeKind = "canvas" | "timeline" | "version"
 
 type ParsedChangeId = Readonly<{
   kind: ChangeKind
@@ -17,6 +18,6 @@ export function makeChangeId(kind: ChangeKind, id: string): string {
 }
 
 export function parseChangeId(value: string): ParsedChangeId | null {
-  const match = /^(canvas|timeline):v1:([A-Za-z0-9._:-]+)$/.exec(value.trim())
+  const match = /^(canvas|timeline|version):v1:([A-Za-z0-9._:-]+)$/.exec(value.trim())
   return match ? { kind: match[1] as ChangeKind, id: match[2] } : null
 }

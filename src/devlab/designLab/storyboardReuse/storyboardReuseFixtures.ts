@@ -56,7 +56,7 @@ export const LINWEI_RESULT = STILL_PORTRAIT
 export function shotOmni(): PlanShot {
   return labShot({
     index: 1,
-    modelKey: 'seedance-2-5',
+    modelKey: 'bytedance/seedance-2-5',
     modelVendor: 'kie',
     modeId: 'omni',
     anchorIds: ['a-linwei', 'a-alley'],
@@ -69,7 +69,7 @@ export function shotOmni(): PlanShot {
 function shotTextToVideo(): PlanShot {
   return labShot({
     index: 2,
-    modelKey: 'seedance-2-5',
+    modelKey: 'bytedance/seedance-2-5',
     modelVendor: 'kie',
     modeId: 't2v',
     anchorIds: ['a-linwei'],

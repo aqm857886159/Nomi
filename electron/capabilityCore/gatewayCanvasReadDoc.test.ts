@@ -2,6 +2,8 @@ import fs from 'node:fs'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createProjectGateway } from './gateway'
+import { setCatalogRowLookup } from './modelAdmissionSchema'
+import { ASPECT_EXPLICIT_META_KEY } from '../shared/canvas/aspectExplicit'
 
 const io = vi.hoisted(() => ({
   readProjectAsync: vi.fn(),
@@ -39,6 +41,37 @@ const RAW_DOCUMENT = {
 
 describe('ProjectGateway raw canvas document port', () => {
   beforeEach(() => vi.clearAllMocks())
+
+  it('连线画幅只在磁盘路线按需取一次目录，进写队列前取完', async () => {
+    const gateway = createProjectGateway('project-a')
+    const snapshot = vi.fn(() => () => ({}))
+    const base: Awaited<ReturnType<typeof gateway.readDoc>> = { nodes: [
+      RAW_DOCUMENT.nodes[0],
+      { id: 'v', title: 'video', kind: 'video', position: { x: 1, y: 2 }, meta: { modelKey: 'viduq3', modelVendor: 'apimart' } },
+    ], edges: [] }
+    const edges = [{ id: 'e', source: 'node-a', target: 'v', mode: 'first_frame' }]
+    setCatalogRowLookup(snapshot)
+    try {
+      io.presence = 'open'
+      io.requestRenderer.mockResolvedValue(undefined)
+      await gateway.apply({ ...base, edges }, base)
+      expect(io.requestRenderer).toHaveBeenCalledOnce()
+      expect(io.updateProject).not.toHaveBeenCalled()
+      expect.soft(snapshot).not.toHaveBeenCalled()
+      io.presence = 'closed'
+      io.updateProject.mockResolvedValue({ payload: {} })
+      const chosen = { ...base, nodes: base.nodes.map(node => node.kind === 'video'
+        ? { ...node, meta: { ...node.meta, [ASPECT_EXPLICIT_META_KEY]: true } } : node) }
+      await gateway.apply({ ...chosen, edges }, chosen)
+      expect.soft(snapshot).not.toHaveBeenCalled()
+      await gateway.apply({ ...base, edges }, base)
+      expect(io.updateProject).toHaveBeenCalledTimes(2)
+      expect(snapshot).toHaveBeenCalledOnce()
+      expect(snapshot.mock.invocationCallOrder[0]).toBeLessThan(io.updateProject.mock.invocationCallOrder[1])
+    } finally {
+      setCatalogRowLookup(undefined)
+    }
+  })
 
   it('does not relabel an external canvas edit as a delayed renderer save', async () => {
     io.presence = 'closed'

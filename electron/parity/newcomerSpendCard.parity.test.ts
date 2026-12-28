@@ -39,6 +39,7 @@ vi.mock("../../src/workbench/api/modelCatalogApi", async (importOriginal) => ({
 import { buildWorld, seedOldUserData, type World } from "../../tests/world";
 import type { GenerationModelDefaults } from "../shared/contracts/generationModelDefaultsContract";
 import type { VendorPricePreview, VendorPriceRequest } from "../shared/contracts/vendorPricePreview";
+import { readLaneAgentModelSnapshot } from "../agentLane/laneDesktopAvailableModels";
 import { readGenerationDefaultModelResolver } from "../capabilityCore/generationDefaultModelResolver";
 import type { PlanCandidate } from "../capabilityCore/executionContract";
 import { createGenerationProviderBootstrap } from "../capabilityCore/generationProviderBootstrap";
@@ -65,8 +66,8 @@ import type { PendingSpendConfirm, PendingSpendRead } from "../../src/desktop/pr
 import { getStarterVideoResolution, loadGenerationModelDefaults, resetGenerationModelDefaultsForTest, saveGenerationModelDefaults } from "../../src/workbench/generationCanvas/model/generationModelDefaults";
 import { applyPickedNodeModel } from "../../src/workbench/generationCanvas/nodes/buildNodeModelChangePatch";
 import { computeNodeAutoModel } from "../../src/workbench/generationCanvas/nodes/nodeAutoModelPicker";
-import { resetClientIdRegistry } from "../../src/workbench/generationCanvas/agent/applyCanvasToolCall";
 import { materializeShots } from "../../src/workbench/capability/multiShotCanvasLanding";
+import { resetClientIdRegistry } from "../../src/workbench/generationCanvas/agent/clientIdRegistry";
 import { createProjectSessionTestHarness } from "../../src/workbench/project/projectSessionTestHarness";
 import { approveCanvasRequests } from "../../src/workbench/generationCanvas/runner/approvedCanvasRequest";
 import { resetSendCostUnitForTest } from "../../src/workbench/generationCanvas/spend/sendCostUnitStore";
@@ -96,6 +97,7 @@ const saveDefaults = (next: GenerationModelDefaults) => ipc.call("nomi:settings:
 function connectDesktop(): void {
   vi.stubGlobal("window", {
     nomiDesktop: {
+      modelCatalog: { listAgentModels: async (revision?: number) => readLaneAgentModelSnapshot(revision) },
       onboarding: { vendorPricePreview: quote },
       settings: { generationModelDefaults: {
         get: () => ipc.call("nomi:settings:generation-model-defaults-get"),

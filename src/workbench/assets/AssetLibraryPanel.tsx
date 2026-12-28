@@ -9,7 +9,7 @@
  */
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useVirtualizer } from '@tanstack/react-virtual'
+import { useAssetLibraryGrid } from './assetLibraryGrid'
 import { IconX } from '@tabler/icons-react'
 import { cn } from '../../utils/cn'
 import { getDesktopBridge } from '../../desktop/bridge'
@@ -19,7 +19,7 @@ import { mergeAssetRefs, useAllProjectAssets } from './useAllProjectAssets'
 import { assetsForFolderScope, folderCountsForAssets, useAssetFolderInteractions, useAssetFolders } from './useAssetFolders'
 import type { AssetRef } from './assetTypes'
 import { startAssetLibraryDrag } from './assetLibraryDrag'
-import { importAudioFilesToLibrary } from './importAudioToLibrary'
+import { importFilesToLibrary } from './importAudioToLibrary'
 import { importLocalMediaFilesToGenerationCanvas } from '../generationCanvas/adapters/assetImportAdapter'
 import { useWorkbenchStore } from '../workbenchStore'
 import { visibleInsertionPoint } from '../generationCanvas/store/canvasVisibleArea'
@@ -29,7 +29,7 @@ import type { ReferencePlatform } from '../../../electron/shared/contracts/refer
 import { acceptAttrForSurface } from '../../../electron/shared/contracts/mediaImportPolicy'
 import { notify } from '../../ui/notificationPolicy'
 import { FeedbackButton } from '../../ui/community/FeedbackButton'
-import { rejectionOf, reportAudioImport, reportMediaImport, unsupportedKindRejection, type AssetImportRejectionReport } from './assetImportRejection'
+import { rejectionOf, reportMediaImport, unsupportedKindRejection, type AssetImportRejectionReport } from './assetImportRejection'
 import {
   AssetGridCell,
   AssetLibraryEmptyState,
@@ -37,14 +37,14 @@ import {
 } from './AssetLibraryPanelParts'
 import { AssetLibraryToolbar } from './AssetLibraryToolbar'
 import { AssetPreviewDialog } from './AssetPreviewDialog'
+import { useAssetPreview } from './useAssetPreview'
 import type { FilterValue } from './assetLibraryPanelFilters'
 import { assetProvenanceOf, countAssetProvenance } from './assetProvenance'
 import { useAssetLibraryFilters } from './useAssetLibraryFilters'
 import { filterCanvasLibraryAssets, filterPlayableAssets } from './assetLibrarySources'
-import { deleteAssetResult, type DeleteAssetResultOutcome } from './deleteAssetResult'
+import { deleteAssetResult, notDeletedMessages, type DeleteAssetResultOutcome } from './deleteAssetResult'
 import { readPendingAssetDeletionsVersion, subscribePendingAssetDeletions, withoutFilesAwaitingTrash } from './pendingAssetDeletions'
-import { addAssetToTimelineEnd, assetRefFromDragPayload } from '../timeline/addAssetToTimeline'
-import { materializeAssetLibraryItems } from './assetLibraryMaterialize'
+import { addAssetToTimelineEnd } from '../timeline/addAssetToTimeline'
 import { useAssetLibraryLocalImport } from './assetLibraryLocalImport'
 import { logRendererError } from '../../desktop/rendererLog'
 import {
@@ -54,7 +54,6 @@ import {
   canManageAssetFolders,
   nextAssetSelection,
   resolveAssetLibraryItemAction,
-  shouldRunAssetItemAction,
   sourceOptionsForUsage,
   type AssetLibrarySourceFilter,
   type AssetLibraryUsageContext,
@@ -64,15 +63,9 @@ import { markLibraryUsed } from '../library/libraryDiscovery'
 import { runPasteShareLinkImport } from './pasteShareLinkImport'
 import { isProjectExecutionContextCurrent, isProjectImportCancellation, withProjectAction } from '../project/projectCanvasReadSurface'
 
-const DEFAULT_GRID_COLS = 3
-const ESTIMATED_ROW_HEIGHT = 121
-const COMPACT_ESTIMATED_ROW_HEIGHT = 113
-
 // 从准入 owner 派生：这个面收哪些 kind 由 MEDIA_IMPORT_SURFACES 声明（不许自己写 accept 字面量）。
 const UPLOAD_ACCEPT = acceptAttrForSurface('asset-library')
 
-// 上传文件分流住在 ./uploadClassification（R9：面板是壳）；re-export 保住既有 import 面。
-export { classifyUploadFiles,  } from './uploadClassification'
 import { classifyUploadFiles } from './uploadClassification'
 
 type AssetLibraryContentProps = {
@@ -117,7 +110,7 @@ export function AssetLibraryContent({
   const uploadInputRef = React.useRef<HTMLInputElement>(null)
   const filterButtonRef = React.useRef<HTMLButtonElement | null>(null)
   const filterMenuRef = React.useRef<HTMLDivElement | null>(null)
-  const [previewAsset, setPreviewAsset] = React.useState<AssetRef | null>(null)
+  const { asset: previewAsset, open: openPreview, close: closePreview, closeIfCurrent } = useAssetPreview()
   const [sourceFilter, setSourceFilter] = React.useState<AssetLibrarySourceFilter>('all')
   const filters = useAssetLibraryFilters(usageContext)
   const [filterOpen, setFilterOpen] = React.useState(false)
@@ -166,7 +159,7 @@ export function AssetLibraryContent({
     [currentProjectAssets, includeAudio],
   )
   const { sourceEmpty, captionFor, filterBaseAssets } = useAssetLibrarySource(
-    projectId, sourceFilter === 'project' ? projectSourceAssets : allSourceAssets, sourceFilter, query,
+    projectId, sourceFilter === 'project' ? projectSourceAssets : allSourceAssets, sourceFilter, query, usageContext,
   )
   const provenanceCounts = React.useMemo(() => countAssetProvenance(filterBaseAssets), [filterBaseAssets])
   const filterCounts = React.useMemo(() => {
@@ -226,33 +219,18 @@ export function AssetLibraryContent({
     [projectSelectionEnabled, selectedAssets],
   )
 
-  // 虚拟化：按行渲染，只挂当前视口内的格子（图多时不再一次性渲染上百个 DOM 节点）。
-  //
-  // 根因坑（实测定位）：滚动容器用 flex-1 取高度，面板刚打开时它高度还是 0，虚拟器此刻
-  // 测到 scrollRect={0,0} → range=null → 一个格子都不挂；之后 flex 撑到 258px，但用对象
-  // useRef 时「ref 挂载/尺寸变化不会触发 React 重渲」，虚拟器没机会重算，于是一直空白
-  // （直到搜索等无关操作偶然触发重渲才恢复）。
-  // 解法：滚动元素用「callback-ref 写进 state」——元素挂载那一刻就强制一次重渲，虚拟器
-  // 立刻拿到带高度的元素重算。useState 的 setter 引用稳定，不会反复 detach/attach。
-  const [scrollEl, setScrollEl] = React.useState<HTMLDivElement | null>(null)
-  const gridCols = compact ? 2 : DEFAULT_GRID_COLS
-  const estimatedRowHeight = compact ? COMPACT_ESTIMATED_ROW_HEIGHT : ESTIMATED_ROW_HEIGHT
-  const rowCount = Math.ceil(scopedAssets.length / gridCols)
-  const rowVirtualizer = useVirtualizer({
-    count: rowCount,
-    getScrollElement: () => scrollEl,
-    estimateSize: () => estimatedRowHeight,
-    overscan: 3,
-  })
+  const { gridCols, setScrollEl, rowVirtualizer } = useAssetLibraryGrid(scopedAssets.length, compact)
 
   const handleUploadFiles = React.useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
-    present('')
     const all = Array.from(event.currentTarget.files || [])
+    if (!all.length) return
     event.currentTarget.value = ''
-    const { mediaFiles, audioFiles, unsupported } = classifyUploadFiles(all)
-    if (mediaFiles.length) withProjectAction((projectContext) => {
+    present('')
+    setRejection(null)
+    const { canvasFiles, libraryFiles, unsupported } = classifyUploadFiles(all, usageContext)
+    if (canvasFiles.length) withProjectAction((projectContext) => {
       const activeCategoryId = useWorkbenchStore.getState().activeCategoryId
-      void importLocalMediaFilesToGenerationCanvas(mediaFiles, { projectContext, basePosition: visibleInsertionPoint(activeCategoryId) ?? { x: 120, y: 90 } })
+      void importLocalMediaFilesToGenerationCanvas(canvasFiles, { projectContext, basePosition: visibleInsertionPoint(activeCategoryId) ?? { x: 120, y: 90 } })
         .then((result) => {
           if (result.cancelled) return
           refreshProjectAssets()
@@ -268,18 +246,18 @@ export function AssetLibraryContent({
           setRejection(rejectionOf('failed', 1))
         })
     })
-    if (audioFiles.length) withProjectAction((project) => {
-      void importAudioFilesToLibrary(audioFiles, project)
+    if (libraryFiles.length) withProjectAction((project) => {
+      void importFilesToLibrary(libraryFiles, project)
         .then((result) => {
           if (!isProjectExecutionContextCurrent(project)) return
           refreshProjectAssets()
           refreshAllProjectAssets()
-          reportAudioImport(result, report, setRejection)
+          reportMediaImport(result, report, setRejection)
         })
         .catch((error) => {
           if (!isProjectExecutionContextCurrent(project) || isProjectImportCancellation(error)) return
-          logRendererError('asset-audio-import-failed', error)
-          report(t('assetLibrary.audioImportFailed'), 'error')
+          logRendererError('asset-import-failed', error)
+          report(t(usageContext === 'timeline' ? 'assetLibrary.importFailed' : 'assetLibrary.audioImportFailed'), 'error')
           setRejection(rejectionOf('failed', 1))
         })
     })
@@ -289,7 +267,7 @@ export function AssetLibraryContent({
       // 摘要用**第一个**被挡住的文件名，与上面那句内联行逐字同源（2026-09-17 W-02）。
       setRejection(unsupportedKindRejection(unsupported[0]?.name || ''))
     }
-  }, [refreshAllProjectAssets, refreshProjectAssets, present, report, t])
+  }, [refreshAllProjectAssets, refreshProjectAssets, present, report, t, usageContext])
 
   /** 工具栏那颗 🔗 = 「找参考」的家（一功能一个家）：开合内嵌面板，不弹层。 */
   const handleToggleFind = React.useCallback(() => {
@@ -365,38 +343,29 @@ export function AssetLibraryContent({
     lastSelectedIdRef.current = asset.id
   }, [])
 
+  const openAssetPreview = React.useCallback((asset: AssetRef, opener?: HTMLElement) => {
+    openPreview(asset, opener)
+    // 只看一眼不改变剪辑素材顺序。画布素材库仍按原规则记录使用。
+    if (usageContext !== 'timeline' && assetBelongsToProject(asset, projectId)) markLibraryUsed('asset', asset.id)
+  }, [openPreview, projectId, usageContext])
+
   const activateAsset = React.useCallback((asset: AssetRef, event: AssetGridActivationEvent): void => {
-    if (!shouldRunAssetItemAction(itemAction, event.detail)) return
-    if (itemAction === 'append') {
-      // 别的项目的素材先复制进本项目（与拖放同一个关口 materializeAssetLibraryItems），
-      // 时间轴只写本项目自己的地址。
-      withProjectAction((project) => {
-        void materializeAssetLibraryItems([assetToDragPayload(asset)], project).then(({ items }) => {
-          const local = items[0] ? assetRefFromDragPayload(items[0]) : null
-          if (!local) {
-            if (isProjectExecutionContextCurrent(project)) report(t('assetLibrary.copyIntoProjectFailed', { count: 1 }), 'warning')
-            return
-          }
-          return addAssetToTimelineEnd(local, project).then((added) => {
-            if (added) markLibraryUsed('asset', asset.id)
-            else if (isProjectExecutionContextCurrent(project)) report(t('timelineEditor.adoption.failedRecovered'), 'warning')
-          })
-        })
-      })
-      return
-    }
-    if (itemAction === 'preview') {
-      setPreviewAsset(asset)
-      if (assetBelongsToProject(asset, projectId)) markLibraryUsed('asset', asset.id)
-      return
-    }
+    if (itemAction === 'preview') return openAssetPreview(asset, event.currentTarget)
     selectAsset(asset, event)
-  }, [itemAction, projectId, report, selectAsset, t])
+  }, [itemAction, openAssetPreview, selectAsset])
+
+  const appendAsset = React.useCallback((asset: AssetRef) => {
+    withProjectAction((project) => {
+      void addAssetToTimelineEnd(asset, project, (message) => report(message, 'warning')).then((added) => {
+        if (added) markLibraryUsed('asset', asset.id)
+      })
+    })
+  }, [report])
 
   // 对勾是开关：点一下加进 / 移出选择，不动其它已选——和 ⌘/Ctrl 点同一条选择逻辑（selectAsset 唯一 owner）。
   // 此前对勾只是装饰，点它等于普通点击＝换选：选不了第二张，也取消不了（2026-09-25 用户反馈）。
   const toggleAssetSelection = React.useCallback((asset: AssetRef): void => {
-    selectAsset(asset, { metaKey: false, ctrlKey: true, shiftKey: false, detail: 1 })
+    selectAsset(asset, { metaKey: false, ctrlKey: true, shiftKey: false })
   }, [selectAsset])
 
   // 两个 tab 同一份拖拽载荷：落在画布 / 时间轴＝用它（别的项目的先复制进来，见 assetLibraryMaterialize），
@@ -427,18 +396,11 @@ export function AssetLibraryContent({
     : projectSelectionEnabled
       ? t('assetLibrary.dragHintFolder')
       : undefined
-  const assetPreviewAction = React.useMemo(() => itemAction === 'select' ? (asset: AssetRef) => {
-    setPreviewAsset(asset)
-    if (assetBelongsToProject(asset, projectId)) markLibraryUsed('asset', asset.id)
-  } : undefined, [itemAction, projectId])
 
   // 两扇删除门（项目素材多选、全部素材单张）共用这一份回报：删掉的由列表变化回执（不另弹），
   // 只说没删成的——还被别处用着的（说原因和下一步）、进回收站失败的。不再有「一张都没认出来」的兜底话。
   const reportDeletion = React.useCallback((outcomes: readonly DeleteAssetResultOutcome[]): void => {
-    const keptInUse = outcomes.reduce((total, outcome) => total + outcome.keptInUseCount, 0)
-    const failedFiles = outcomes.reduce((total, outcome) => total + outcome.failedFileCount, 0)
-    if (keptInUse > 0) report(t('assetLibrary.keptInUse', { count: keptInUse }), 'warning')
-    if (failedFiles > 0) report(t('assetLibrary.failedFiles', { count: failedFiles }), 'warning')
+    for (const message of notDeletedMessages(outcomes, t)) report(message, 'warning')
   }, [report, t])
 
   const deleteSelectedProjectAssets = React.useCallback(async (): Promise<void> => {
@@ -489,13 +451,13 @@ export function AssetLibraryContent({
     if (!confirmed || (loaded && !isProjectExecutionContextCurrent(loaded))) return
     try {
       const outcome = await deleteAssetResult(asset, loaded)
-      setPreviewAsset((current) => current?.id === asset.id ? null : current)
+      closeIfCurrent(asset.id)
       reportDeletion([outcome])
     } catch (error) {
       logRendererError('asset-result-delete-failed', error)
       report(t('assetLibrary.deleteFailed'), 'error')
     }
-  }, [projectId, reportDeletion, present, report, t])
+  }, [closeIfCurrent, projectId, reportDeletion, present, report, t])
 
   const renderAssetCell = (asset: AssetRef, isCompact = false): JSX.Element => (
     <AssetGridCell
@@ -508,7 +470,8 @@ export function AssetLibraryContent({
       dragHint={assetBelongsToProject(asset, projectId) ? assetDragHint : t('assetLibrary.externalAssetHint')}
       onSelect={activateAsset}
       onToggleSelect={projectSelectionEnabled ? toggleAssetSelection : undefined}
-      onPreview={assetPreviewAction}
+      onPreview={projectSelectionEnabled ? openAssetPreview : undefined}
+      onAddToTimeline={usageContext === 'timeline' ? appendAsset : undefined}
       onDragStartAsset={handleAssetDragStart}
       onDelete={usageContext === 'canvas' && sourceFilter === 'all' && assetBelongsToProject(asset, projectId) ? (assetToDelete) => void deleteOneAsset(assetToDelete) : undefined}
     />
@@ -718,7 +681,7 @@ export function AssetLibraryContent({
         )}
       </div>
       {previewAsset ? (
-        <AssetPreviewDialog asset={{ ...previewAsset, name: captionFor(previewAsset).full }} onClose={() => setPreviewAsset(null)} />
+        <AssetPreviewDialog asset={{ ...previewAsset, name: captionFor(previewAsset).full }} onClose={closePreview} />
       ) : null}
     </TooltipProvider>
   )

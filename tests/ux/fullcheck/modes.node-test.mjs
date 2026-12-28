@@ -64,7 +64,7 @@ test('M2 反例「全部拦下」（没在最上层的全算背后）在确认�
 
 // ── 假驱动 ──
 
-function fakeApp({ dir, items, topLayer = null, onClick = () => {}, controlVisible = () => true, selectorShown = () => false, onUp = () => {}, toastAt = () => null, tourAt = () => null }) {
+function fakeApp({ dir, items, topLayer = null, onClick = () => {}, controlVisible = () => true, selectorShown = () => false, onUp = () => {}, toastAt = () => null }) {
   const png = PNG.sync.write(new PNG({ width: 4, height: 4 }))
   const app = { open: false, toggled: false, clicks: [], presses: [], moves: [], lastMove: null, n: 0, gotos: 0 }
   const shoot = (name) => {
@@ -113,7 +113,6 @@ function fakeApp({ dir, items, topLayer = null, onClick = () => {}, controlVisib
       if (expr === ENRICH_EXPR) return { value: { vw: 1100, vh: 720, items: current(), pointerOnly: [], topLayer } }
       if (expr === DIGEST_EXPR) return { value: digest() }
       if (expr.includes('[data-toast-action]')) return { value: toastAt(app) }
-      if (expr.includes('data-onboarding-spotlight-callout')) return { value: tourAt(app) }
       const sel = /document\.querySelectorAll\(("(?:[^"\\]|\\.)*")\)/.exec(expr)
       if (sel) return { value: Number(selectorShown(app, JSON.parse(sel[1]))) }
       const at = /elementFromPoint\((\d+), (\d+)\)/.exec(expr)
@@ -252,39 +251,27 @@ test('M1 还原梯子第 ③ 级：建了项目、换新项目也回不来的，
   }
 })
 
-test('新手引导收口：放引导的卡排到这一屏最后点；下一屏进之前点「跳过」→「先逛逛」收掉，换新项目进，不在示例项目里量', async () => {
-  const root = makeTempDir('fullcheck-tour-')
+test('打开随包片子的入口排到这一屏最后点；下一屏换新项目进，不在那个项目里量', async () => {
+  const root = makeTempDir('fullcheck-first-film-')
   try {
     const out = path.join(root, 'cell', 'new-user')
     fs.mkdirSync(out, { recursive: true })
-    const zh = (key) => uiText('zh-CN', key)
-    // 空库卡片的可读名是「标题 + 说明」连在一起；它排在普通按钮前面。
-    const replay = enrichItem({ tag: 'button', text: `${zh('library.replayGuide')}${zh('library.watchNomiDescription')}`, aria: '', x: 100, y: 100, topmost: true })
+    const film = enrichItem({ tag: 'button', text: uiText('zh-CN', 'firstFilm.screen.open'), aria: '', x: 100, y: 100, topmost: true })
     const plain = enrichItem({ tag: 'button', aria: 'p1', x: 200, y: 100, topmost: true })
     const write = enrichItem({ tag: 'button', aria: 'c1', x: 300, y: 100, topmost: true })
-    const skipAt = { x: 550, y: 680 }
-    const browseAt = { x: 600, y: 400 }
     const { app, ui } = fakeApp({
       dir: out,
-      items: (state) => (state.lastGoto === 'creation' ? [write] : [replay, plain]),
-      onClick: (state, hit) => {
-        const last = state.clicks.at(-1)
-        if (hit === replay) Object.assign(state, { tour: 'cinematic', toggled: true, order: [...(state.order ?? []), 'replay'] })
-        else if (hit === plain) state.order = [...(state.order ?? []), 'plain']
-        else if (hit === write) state.tourWhenWriting = state.tour ?? null
-        else if (state.tour === 'cinematic' && last.x === skipAt.x) state.tour = 'finale'
-        else if (state.tour === 'finale' && last.x === browseAt.x) state.tour = null
-      },
-      tourAt: (state) => (state.tour === 'cinematic' ? { kind: 'cinematic', ...skipAt } : state.tour === 'finale' ? { kind: 'finale', ...browseAt } : null),
+      items: (state) => (state.lastGoto === 'creation' ? [write] : [film, plain]),
+      onClick: (state, hit) => { if (hit === film || hit === plain) state.order = [...(state.order ?? []), hit === film ? 'film' : 'plain'] },
     })
     const { explorer, rows } = explorerIn(root, 'explore', ui)
     explorer.ensureDriver()
     await explorer.explore(screensFor('library,creation'), 'explore')
-    assert.deepEqual(app.order, ['plain', 'replay'], '放引导的卡该排到这一屏最后点')
+    assert.deepEqual(app.order, ['plain', 'film'], '打开片子的入口该排到这一屏最后点')
     assert.equal(rows().find((row) => row.label === 'c1')?.clicked, true)
-    assert.equal(app.tourWhenWriting, null, '创作页是在引导开着的时候量的')
-    assert.equal(explorer.toursEnded, 1)
-    assert.match(fs.readFileSync(path.join(out, 'restarts.log'), 'utf8'), /\[fresh-project\] creation.*新手引导/)
+    const fresh = fs.readFileSync(path.join(out, 'restarts.log'), 'utf8').match(/\[fresh-project\] .*/g)
+    assert.equal(fresh.length, 1, '点普通按钮以后不该换新项目')
+    assert.match(fresh[0], /creation.*随包片子/)
   } finally {
     cleanupTestTemp(root)
   }
@@ -341,45 +328,6 @@ test('goto 回来留着文稿抽屉（点的是已经开着的方案，抽屉不
   }
 })
 
-test('引导屏自己放引导：回到这一屏前不收引导、不换新项目（goto 会重放引导），引导里的项照样点到', async () => {
-  const root = makeTempDir('fullcheck-tour-screen-')
-  try {
-    const out = path.join(root, 'cell', 'new-user')
-    fs.mkdirSync(out, { recursive: true })
-    const skipAt = { x: 550, y: 680 }
-    const browseAt = { x: 600, y: 400 }
-    const alive = enrichItem({ tag: 'button', aria: 't1', x: 100, y: 100, topmost: true })
-    const next = enrichItem({ tag: 'button', aria: 't2', x: 200, y: 100, topmost: true })
-    const { app, ui } = fakeApp({
-      dir: out,
-      items: [alive, next],
-      onClick: (state, hit) => {
-        const last = state.clicks.at(-1)
-        if (hit) state.toggled = !state.toggled
-        else if (state.tour === 'cinematic' && last.x === skipAt.x) state.tour = 'finale'
-        else if (state.tour === 'finale' && last.x === browseAt.x) state.tour = null
-      },
-      tourAt: (state) => (state.tour === 'cinematic' ? { kind: 'cinematic', ...skipAt } : state.tour === 'finale' ? { kind: 'finale', ...browseAt } : null),
-    })
-    const goto = ui.goto
-    ui.goto = (name) => {
-      const result = goto(name)
-      if (name === 'tour') app.tour = 'cinematic'
-      return result
-    }
-    const { explorer, rows } = explorerIn(root, 'explore', ui)
-    explorer.ensureDriver()
-    await explorer.explore(screensFor('tour'), 'explore')
-    for (const name of ['t1', 't2']) assert.equal(rows().find((row) => row.label === name)?.clicked, true, `${name} 没点到`)
-    assert.ok(app.gotos >= 2, '第一颗点完该重新进屏')
-    assert.equal(explorer.toursEnded, 0, '引导屏上把引导收掉了')
-    const restarts = path.join(out, 'restarts.log')
-    assert.doesNotMatch(fs.existsSync(restarts) ? fs.readFileSync(restarts, 'utf8') : '', /\[fresh-project\] tour/)
-  } finally {
-    cleanupTestTemp(root)
-  }
-})
-
 test('M5 删除给了撤销提示就点提示上的「撤销」（不按 ⌘Z）；没给提示才按 ⌘Z', async () => {
   const root = makeTempDir('fullcheck-toast-undo-')
   try {
@@ -431,38 +379,6 @@ test('M3 悬停才显形：先悬停、显形了就点；悬停后还看不见�
 })
 
 // ── M11 步骤器 ──
-
-test('M11 步骤器：引导自动播放时就地等、一路点「下一步」到收尾卡，不重新 goto；收尾卡上的钮照样点到', async () => {
-  const root = makeTempDir('fullcheck-steps-')
-  try {
-    const out = path.join(root, 'cell', 'new-user')
-    fs.mkdirSync(out, { recursive: true })
-    const entry = enrichItem({ tag: 'button', aria: 'r1', x: 100, y: 100, topmost: true, data: { 'data-r': '' } })
-    const next = enrichItem({ tag: 'button', text: uiText('zh-CN', 'onboardingProviders.journey.next'), aria: '', x: 500, y: 600, topmost: true })
-    const own = enrichItem({ tag: 'button', aria: 's1', x: 550, y: 400, topmost: true, data: { 'data-s': '' } })
-    const state = { phase: 0 }
-    const { app, ui } = fakeApp({
-      dir: out,
-      items: () => (state.phase === 0 ? [entry] : state.phase < 4 ? [next] : [own]),
-      onClick: (_, hit) => { if (hit === entry || hit === next) state.phase += 1 },
-      selectorShown: (_, selector) => selector === '[data-f]' && state.phase >= 4,
-    })
-    const { explorer } = explorerIn(root, 'steps', ui)
-    explorer.ensureDriver()
-    await explorer.steps([{ id: 't.tour', level: '新手必会', world: 'new-user', screen: 'library', steps: [
-      { find: { hook: 'data-r' } },
-      { find: { selector: '[data-f]' }, kind: 'state', wait: 20000, advanceTour: true, regoto: false },
-      { find: { hook: 'data-s' }, regoto: false },
-    ] }])
-    const row = JSON.parse(fs.readFileSync(path.join(out, 'steps.jsonl'), 'utf8').trim())
-    assert.equal(row.walked, true, JSON.stringify(row.steps.map((step) => step.why)))
-    assert.equal(app.gotos, 1, '走引导时重新 goto 了（等于换了项目，引导就断了）')
-    assert.equal(row.steps[1].advanced, 3)
-    assert.equal(row.steps[2].clicked, true)
-  } finally {
-    cleanupTestTemp(root)
-  }
-})
 
 test('步骤器：点完核结果的选择器，点之前就有的不算；点完变多了才算', async () => {
   const root = makeTempDir('fullcheck-steps-before-')
@@ -565,26 +481,26 @@ test('down 之后旧驱动 pid 还活着：SIGTERM 收掉；本来就没了不�
   assert.equal(reapDriver(4321, { alive: () => true, kill: () => {}, sleep: () => {}, waitMs: 400, stepMs: 200 }), 'stuck')
 })
 
-// ── 两个新手功能没走过：卡片的可读名是「标题+描述」，清单名只是标题；失败原因还把清单的盘点世界当成前置状态 ──
+// ── 可读名后面带着说明，清单名只是标题；失败原因还把清单的盘点世界当成前置状态 ──
 
-test('步骤器：卡片名带描述时用词典键前缀找得到；找不到时原因不拿清单的盘点世界冒充前置状态', async () => {
+test('步骤器：按钮名后面带着别的字时用词典键前缀找得到；找不到时原因不拿清单的盘点世界冒充前置状态', async () => {
   const root = makeTempDir('fullcheck-steps-cardname-')
   try {
     const out = path.join(root, 'cell', 'new-user')
     fs.mkdirSync(path.join(root, 'inventory'), { recursive: true })
-    const entry = { id: 'page.library.card', layer: 'control', surface: 'page', kind: 'button', name: { zh: uiText('zh-CN', 'library.newBlankProject'), en: uiText('en', 'library.newBlankProject') }, locator: `text="${uiText('zh-CN', 'library.newBlankProject')}"`, reach: 'connected: 启动 → 项目库', world: 'connected', risk: 'none', area: 'library' }
+    const entry = { id: 'page.library.card', layer: 'control', surface: 'page', kind: 'button', name: { zh: uiText('zh-CN', 'appShell.library.newProject'), en: uiText('en', 'appShell.library.newProject') }, locator: `text="${uiText('zh-CN', 'appShell.library.newProject')}"`, reach: 'connected: 启动 → 项目库', world: 'connected', risk: 'none', area: 'library' }
     fs.writeFileSync(path.join(root, 'inventory', 'inventory.json'), JSON.stringify([entry]))
     fs.mkdirSync(out, { recursive: true })
-    const card = enrichItem({ tag: 'button', text: `${uiText('zh-CN', 'library.newBlankProject')}${uiText('zh-CN', 'library.newBlankProjectDescription')}`, x: 254, y: 436, topmost: true })
+    const card = enrichItem({ tag: 'button', text: `${uiText('zh-CN', 'appShell.library.newProject')}${uiText('zh-CN', 'firstFilm.screen.lead')}`, x: 254, y: 436, topmost: true })
     const { ui } = fakeApp({ dir: out, items: [card] })
     const { explorer } = explorerIn(root, 'steps', ui)
     explorer.ensureDriver()
     await explorer.steps([
-      { id: 'with-prefix', level: '新手必会', world: 'new-user', screen: 'library', steps: [{ id: 'page.library.card', find: { uiKey: 'library.newBlankProject', prefix: true }, click: false, wait: 1 }] },
+      { id: 'with-prefix', level: '新手必会', world: 'new-user', screen: 'library', steps: [{ id: 'page.library.card', find: { uiKey: 'appShell.library.newProject', prefix: true }, click: false, wait: 1 }] },
       { id: 'id-only', level: '新手必会', world: 'new-user', screen: 'library', steps: [{ id: 'page.library.card', wait: 1 }] },
     ])
     const rows = fs.readFileSync(path.join(out, 'steps.jsonl'), 'utf8').trim().split('\n').map((line) => JSON.parse(line))
-    assert.deepEqual(rows.map((row) => [row.feature, row.walked]), [['with-prefix', true], ['id-only', false]], '带前缀才找得到；只写 id 的整串相等对不上卡片')
+    assert.deepEqual(rows.map((row) => [row.feature, row.walked]), [['with-prefix', true], ['id-only', false]], '带前缀才找得到；只写 id 的整串相等对不上')
     assert.equal(rows[1].steps[0].why, 'snap 里没有', '功能本来就标给 new-user，清单项的盘点世界 connected 不能记成「前置状态造不出」')
   } finally {
     cleanupTestTemp(root)

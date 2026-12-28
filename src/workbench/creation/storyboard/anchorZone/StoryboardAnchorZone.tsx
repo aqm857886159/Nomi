@@ -3,9 +3,8 @@ import { useTranslation } from 'react-i18next'
 import { IconChevronDown, IconChevronUp, IconPlus } from '../../../../vendor/tablerIcons'
 import { WorkbenchButton } from '../../../../design'
 import type { ModelOption } from '../../../../config/models'
-import type { PlanAnchorKind } from '../../../generationCanvas/agent/storyboardPlan'
 import type { AnchorCardRuntime } from '../exec/storyboardRowStatus'
-import type { PlanAnchorEdit } from '../../../generationCanvas/agent/storyboardPlanEdits'
+import type { AnchorCardKind, PlanAnchorEdit } from '../../../generationCanvas/agent/storyboardPlanEdits'
 import StoryboardAnchorStrip from './StoryboardAnchorStrip'
 import StoryboardAnchorRow from './StoryboardAnchorRow'
 import { StoryboardRowsBox } from '../shotRow/storyboardRowDensity'
@@ -32,7 +31,7 @@ type Props = {
   expanded?: boolean
   onToggleExpanded?: ((next: boolean) => void) | undefined
   onUpdateAnchor: (anchorId: string, edit: PlanAnchorEdit) => object | null
-  onChangeKind: (anchorId: string, kind: PlanAnchorKind) => void
+  onChangeKind: (anchorId: string, kind: AnchorCardKind) => void
   onRemoveAnchor: (anchorId: string) => void
   onGenerateAnchor: (runtime: AnchorCardRuntime) => void
   onRegenerateAnchor: (runtime: AnchorCardRuntime) => void

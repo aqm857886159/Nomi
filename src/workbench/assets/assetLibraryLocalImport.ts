@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { useAssetFileDrop } from './assetFileDrop'
 import i18n from '../../i18n'
 import { getDesktopBridge, type DesktopAssetDto } from '../../desktop/bridge'
 import { notify } from '../../ui/notificationPolicy'
@@ -81,7 +82,6 @@ export function useAssetLibraryLocalImport({
   onDrop: React.DragEventHandler<HTMLDivElement>
   onPaste: React.ClipboardEventHandler<HTMLDivElement>
 } {
-  const [isDragOver, setIsDragOver] = React.useState(false)
   const report = React.useCallback((message: string, type: 'warning' | 'error' = 'warning') => {
     notify({ identity: `asset-import:${projectId ?? ''}`, reason: 'local-import', message, type, level: 'inline', present })
   }, [projectId, present])
@@ -103,24 +103,10 @@ export function useAssetLibraryLocalImport({
     }
   }, [projectId, refreshAllProjectAssets, refreshProjectAssets, present, report])
 
-  const onDragOver = React.useCallback<React.DragEventHandler<HTMLDivElement>>((event) => {
-    if (!Array.from(event.dataTransfer.types).includes('Files')) return
-    event.preventDefault()
-    event.dataTransfer.dropEffect = 'copy'
-    setIsDragOver(true)
-  }, [])
-
-  const onDragLeave = React.useCallback<React.DragEventHandler<HTMLDivElement>>((event) => {
-    if (event.currentTarget.contains(event.relatedTarget as Node | null)) return
-    setIsDragOver(false)
-  }, [])
-
-  const onDrop = React.useCallback<React.DragEventHandler<HTMLDivElement>>((event) => {
-    if (!Array.from(event.dataTransfer.types).includes('Files')) return
-    event.preventDefault()
-    setIsDragOver(false)
-    void runImport(filePathsFromDrop(event.dataTransfer.files, getDesktopBridge()?.clipboard?.getPathForFile))
+  const receive = React.useCallback((files: FileList) => {
+    void runImport(filePathsFromDrop(files, getDesktopBridge()?.clipboard?.getPathForFile))
   }, [runImport])
+  const drop = useAssetFileDrop(receive)
 
   const onPaste = React.useCallback<React.ClipboardEventHandler<HTMLDivElement>>((event) => {
     if (isTextEditingTarget(event.target)) return
@@ -139,5 +125,5 @@ export function useAssetLibraryLocalImport({
       })
   }, [runImport, present, report])
 
-  return { isDragOver, onDragOver, onDragLeave, onDrop, onPaste }
+  return { ...drop, onPaste }
 }

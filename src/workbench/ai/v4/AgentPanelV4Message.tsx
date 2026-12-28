@@ -12,10 +12,14 @@ import { V4Row, V4Shimmer } from './AgentPanelV4Row'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../../../utils/cn'
+import { useSpokenClipName, useTimelineClipName } from '../../timeline/useTimelineClipName'
+import { useWorkbenchStore } from '../../workbenchStore'
+import { AttachmentFace } from './AttachmentFace'
 import { AgentPanelV4Markdown } from './AgentPanelV4Markdown'
 import { ActionIcon, IconBooks, IconBulb, IconCheck, IconChevronRight, IconCopy, IconRefresh } from './AgentPanelV4Icons'
 import { Message, MessageActions, MessageResponse } from './vendor/aiElementsPrimitives'
 import { SkillMedia } from '../../skillLibrary/SkillMedia'
+import { CanvasSelectionChips } from './CanvasSelectionChips'
 import type { V4AssistantStatus, V4Chip } from './agentPanelV4Types'
 
 /**
@@ -26,13 +30,10 @@ import type { V4AssistantStatus, V4Chip } from './agentPanelV4Types'
  * （2026-09-10）：他挂技能时在 composer 上看见的是封面，发出去就变成一个色块，
  * 同一颗 chip 长成两副样子。没封面的技能仍落到 `SkillMedia` 自己的图标占位。
  */
-function BubbleChip({ chip, onDark }: { chip: V4Chip; onDark: boolean }): JSX.Element {
+function BubbleChip({ chip }: { chip: V4Chip }): JSX.Element {
   return (
     <span
-      className={cn(
-        'inline-flex h-6 shrink-0 items-center gap-1.5 rounded-nomi-sm px-2 py-0 pl-1 text-micro',
-        onDark ? 'bg-nomi-paper/15' : 'border border-nomi-line text-nomi-ink-80',
-      )}
+      className="inline-flex h-6 shrink-0 items-center gap-1.5 rounded-nomi-sm border border-nomi-line px-2 py-0 pl-1 text-micro text-nomi-ink-80"
       data-v4-chip={chip.kind}
     >
       {chip.kind === 'skill' ? (
@@ -41,33 +42,39 @@ function BubbleChip({ chip, onDark }: { chip: V4Chip; onDark: boolean }): JSX.El
           : <IconBooks size={13} stroke={1.6} className="shrink-0" aria-hidden="true" />
       ) : chip.kind === 'prompt' ? (
         <IconBulb size={13} stroke={1.6} className="shrink-0" aria-hidden="true" />
+      ) : chip.kind === 'clip' ? (
+        <span className="h-3 w-4 shrink-0 rounded-sm bg-nomi-track-video" aria-hidden="true" />
       ) : (
-        <span
-          className={cn(
-            'h-3 w-4 shrink-0 rounded-sm',
-            chip.kind === 'clip' ? 'bg-nomi-track-video' : onDark ? 'bg-nomi-paper/40' : 'bg-nomi-ink-20',
-          )}
-          aria-hidden="true"
-        />
+        <AttachmentFace chip={chip} />
       )}
       <span className="truncate">{chip.label}</span>
     </span>
   )
 }
 
+/** 说这句话时选着的那一段：「镜 09」。片子里已经没有它了就不写。 */
+function AboutClip({ id }: { id: string }): JSX.Element | null {
+  const clip = useWorkbenchStore((state) => state.timeline.tracks.flatMap((track) => track.clips).find((entry) => entry.id === id))
+  const name = useSpokenClipName()(useTimelineClipName(clip), true)
+  return clip ? <b className="mr-1.5 font-semibold" data-v4-about-clip="true">{name}</b> : null
+}
+
 export function V4UserBubble({
   text,
   chips,
+  aboutClipId,
   darkMode = false,
 }: {
   text: string
   chips?: readonly V4Chip[]
+  aboutClipId?: string
   darkMode?: boolean
 }): JSX.Element {
   const { t } = useTranslation()
   const lines = text.split(/\r?\n/)
   const inlineUrls = new Set(mentionUrlsInOrder(text))
   const visibleChips = chips?.filter(chip=>!chip.reference || !inlineUrls.has(chip.reference.url))
+  const about = aboutClipId ? <AboutClip id={aboutClipId} /> : null
   const renderContent = (value:string) => hasMentions(value) ? parsePromptSegments(value).map((segment,index)=> segment.type==='text' ? segment.value
     : <AssetInlineReference key={index} {...chips?.find(chip=>chip.reference?.url===segment.url)?.reference} url={segment.url} />) : value
   return (
@@ -81,21 +88,22 @@ export function V4UserBubble({
     >
       {visibleChips?.length ? (
         <div className="mb-1.5 flex flex-wrap gap-1.5">
-          {visibleChips.map((chip) => (
-            <BubbleChip key={chip.id ?? chip.label} chip={chip} onDark={false} />
+          {visibleChips.filter(chip => chip.kind !== 'node').map((chip) => (
+            <BubbleChip key={chip.id ?? chip.label} chip={chip} />
           ))}
+          <CanvasSelectionChips nodes={visibleChips.filter(chip => chip.kind === 'node')} />
         </div>
       ) : null}
       {lines.length > 12 ? (
         <details className="group/user-input">
           <summary className="cursor-pointer list-none">
-            <span className="block whitespace-pre-wrap group-open/user-input:hidden">{renderContent(lines.slice(0, 12).join('\n'))}</span>
+            <span className="block whitespace-pre-wrap group-open/user-input:hidden">{about}{renderContent(lines.slice(0, 12).join('\n'))}</span>
             <span className="text-micro group-open/user-input:hidden">{t('agentPanelV4.expand')}</span>
             <span className="hidden text-micro group-open/user-input:inline">{t('agentPanelV4.collapse')}</span>
           </summary>
-          <p className="m-0 whitespace-pre-wrap">{renderContent(text)}</p>
+          <p className="m-0 whitespace-pre-wrap">{about}{renderContent(text)}</p>
         </details>
-      ) : <p className="m-0 whitespace-pre-wrap">{renderContent(text)}</p>}
+      ) : <p className="m-0 whitespace-pre-wrap">{about}{renderContent(text)}</p>}
     </div>
   )
 }
@@ -155,8 +163,8 @@ export function V4AssistantMessage({
             {t('agentPanelV4.skillUsed', { name: skill })}
           </p>
         ) : null}
-        <MessageResponse streaming={status === 'streaming'}>
-          <AgentPanelV4Markdown text={text} status={status} />
+        <MessageResponse>
+          <AgentPanelV4Markdown answer text={text} status={status} />
         </MessageResponse>
         {/* 完成态才有动作，且 **hover 才显**——定稿 ②「hover 出复制/重来两个图标」。 */}
         {status === 'complete' && (onCopy || onRetry) ? (

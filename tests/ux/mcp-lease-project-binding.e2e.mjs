@@ -114,7 +114,7 @@ try {
   check(stillOpen === openProjectId, 'lease 签发没有动过人正在看的窗口，GUI 仍停在 Q')
 
   // ── 3 · 可寻址面：素材库按 lease 的项目寻址（旧代码在这里 project_scope_required） ─────
-  const imported = json(await mcp.callTool('nomi_asset_import', { projectId: leaseProjectId, path: fixturePng }))
+  const imported = json(await mcp.callTool('nomi_asset_import', { projectId: leaseProjectId, leaseHandle, path: fixturePng }))
   check(!imported.isError, '素材导入进 P（不是 Q）')
 
   const media = await mcp.callTool('nomi_media_query', { leaseHandle, limit: 10 })

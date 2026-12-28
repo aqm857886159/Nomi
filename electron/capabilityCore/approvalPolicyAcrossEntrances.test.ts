@@ -14,7 +14,6 @@
  * 行为那半（gate 分支）证明「读得到档位时决策是对的」；结构那半证明「宿主真的把档位递了下去」。
  * 只有前者会漏掉真正的 bug——判据写得再对，没人把档位交给它，它照样答不出来。
  */
-import { issueGenerationPlanningForTest } from "./generationPlanningIssue";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -24,7 +23,6 @@ import { dispatchSemanticGeneration } from "./generationDispatcher";
 import type { DispatchContext } from "./dispatcher";
 import type { ProjectAgentApprovalPolicy } from "../shared/agentCapabilities/capabilityApprovalPolicy";
 
-const CONTRACT_HASH = "c".repeat(64);
 const LEASE = Object.freeze({
   projectId: "project-1",
   immutableProjectUuid: "project-uuid-1",
@@ -38,16 +36,6 @@ type Minted = { receipt: { receiptId: string; decidedBy: string }; token: string
 function receiptAuthority(): { authority: NonNullable<DispatchContext["approvalReceiptAuthority"]>; minted: Minted[] } {
   const minted: Minted[] = [];
   const authority = {
-    requestChallenge: () => ({
-      challenge: {
-        challengeId: "challenge-1",
-        nonce: "nonce-1",
-        expiresAt: "2026-09-21T01:00:00.000Z",
-        costScope: "generation.single-shot",
-        reservationPreview: { currency: "CNY", maximum: 3 },
-      },
-      token: "challenge-token",
-    }),
     createPolicyDecisionAttestation: (_token: string, input: { policyMode: string; policySurface: string }) =>
       ({ kind: "policy_decision", ...input }),
     mintReceipt: (_token: string, attestation: { policySurface?: string }) => {
@@ -73,18 +61,12 @@ function contextFor(policy: ProjectAgentApprovalPolicy | undefined, withPolicy: 
       authority: { verifyLease: async () => LEASE },
       connection: {},
     },
-    generationPlanning: issueGenerationPlanningForTest(async () => ({
-      operationId: "op-1",
-      contractHash: CONTRACT_HASH,
-      maximumCost: 3,
-      currency: "CNY",
-      model: "fixture-model",
-    })),
+    // 挑战只由 Run 自己的付费门铸（runOwnedGenerationGateAuthority）；这里只核「拿到挑战以后按哪一档决」。
+    requestGenerationGate: async () => ({ handoff: { challengeToken: "challenge-token" } }),
     origin: { host: "codex" },
     trustedHosts: () => ["codex"],
     productionRuns: { readFull: () => undefined },
     approvalReceiptAuthority: receipts.authority,
-    projectRevisionResolver: () => 1,
     ...(withPolicy ? { approvalPolicy: () => policy } : {}),
   } as unknown as DispatchContext;
   return { ctx, receipts };

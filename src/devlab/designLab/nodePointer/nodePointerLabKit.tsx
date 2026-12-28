@@ -5,8 +5,7 @@
 // （externalHighlightShellClass），悬停读的是同一个 nodeExternalHighlightStore——实验室里没有 React Flow 投影，
 // 所以「悬停 → 节点亮」这里直接读 store（真画布那一头走投影，单测 + 对焦走查各钉一遍）。
 // 对话面板、Agent 那一句话、画布点阵是取景用的布景（样张同款），不是生产件。
-// 「生成中」那一格不带开始时间：状态条只说「生成中」（节点自己那一句），截图不随墙钟变；不去冻全局时钟——
-// 画布节点的结果图走延迟加载队列，队列按 Date.now 判空闲，冻住它图就永远排着。
+// 「生成中」那一格不带开始时间：状态条只说「生成中」（节点自己那一句）。
 import React, { type JSX } from 'react'
 import { cn } from '../../../utils/cn'
 import type { GenerationCanvasNode } from '../../../workbench/generationCanvas/model/generationCanvasTypes'

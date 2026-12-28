@@ -32,7 +32,7 @@ type DescribeCatalog = {
 const DESCRIBED_KINDS: ReadonlyArray<AssetMediaKind> = ["image", "video", "audio"];
 
 function hostOf(ingestion: AssetIngestion): string | null {
-  // anon-chain 自己没有端点，真正收文件的是链上第一跳（litterbox）——它失败才轮到第二跳，
+  // anon-chain 自己没有端点，真正收文件的是链上第一跳——它失败才轮到第二跳，
   // 所以「现在走哪」的诚实答案就是第一跳，ttl 也取它的（链上声明的是全链保守下限，会低报）。
   if (ingestion.strategy === "anon-chain") {
     const first = ingestion.chain[0];

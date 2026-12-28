@@ -70,7 +70,7 @@ function useShotLineLayout(count: number, sent: boolean): readonly [React.RefObj
   React.useLayoutEffect(() => {
     const group = ref.current
     const flow = group?.closest<HTMLElement>('[data-v4-flow]')
-    const block = group?.closest<HTMLElement>('[data-v4-block="generation-receipt-pointers"]')
+    const block = group?.closest<HTMLElement>('[data-v4-block="generation-receipt-pointers"],[data-v4-block="storyboard-drafts"]')
     if (!group || !flow || !block) return undefined
     const measure = (): void => {
       if (!flow.clientHeight) return

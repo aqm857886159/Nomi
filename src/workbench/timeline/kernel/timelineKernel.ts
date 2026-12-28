@@ -44,10 +44,14 @@ function diffWalk(before: unknown, after: unknown, path: string, entries: Timeli
 export function diffTimelines(before: TimelineState, after: TimelineState): TimelineDiff { const entries: TimelineDiffEntry[] = []; diffWalk(before, after, '$', entries); return { changed: entries.length > 0, entries } }
 /** Shared content projection for revisions and shallow subscriptions; keep nested framings/scale. */
 export function timelineContentOf(timeline: TimelineState): Omit<TimelineState, 'scale' | 'playheadFrame' | 'viewAspect'> { const { scale: _scale, playheadFrame: _playheadFrame, viewAspect: _viewAspect, ...content } = timeline; return content }
-/** Content revision for edit sessions and adoption; zoom, playback and which aspect is on screen are view state. 轨道类型按存盘旧名算，换内存写法不改版本号。 */
-export function timelineRevision(timeline: TimelineState): string {
+/** 剪成什么样，写成一段字：一样的两份写出来一字不差。缩放、播放头、正在看哪种画幅不算。轨道类型按存盘旧名写，换内存写法不改它。 */
+export function timelineContentText(timeline: TimelineState): string {
   const content = timelineContentOf(normalizeKernelTimeline(timeline))
-  const input = JSON.stringify({ ...content, tracks: content.tracks.map((track) => ({ ...track, type: savedTrackType(track) })) }, sorted)
+  return JSON.stringify({ ...content, tracks: content.tracks.map((track) => ({ ...track, type: savedTrackType(track) })) }, sorted)
+}
+/** Content revision for edit sessions and adoption. */
+export function timelineRevision(timeline: TimelineState): string {
+  const input = timelineContentText(timeline)
   let hash = 2166136261
   for (let index = 0; index < input.length; index += 1) { hash ^= input.charCodeAt(index); hash = Math.imul(hash, 16777619) }
   return (hash >>> 0).toString(16).padStart(8, '0')

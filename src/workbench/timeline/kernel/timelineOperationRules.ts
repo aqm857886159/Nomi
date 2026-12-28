@@ -2,7 +2,7 @@ import type { ModelTimelineOperation } from '../../../../electron/shared/timelin
 import { framingPatchSchema, hasTextLayout, resolveCaptionLook, textLayoutPatchSchema, type TextLayoutPatch } from '../../../../electron/shared/agentCapabilities/timelineVisuals'
 import { MAX_CLIP_GAIN_DB, MIN_CLIP_GAIN_DB, resolveClipAudio } from '../clipAudio'
 import { resolveClipFraming, withFramingAt } from '../clipFraming'
-import { viewedAspect, withAspectChosen } from '../composition'
+import { viewedAspect, withAspectChosen, withoutAspect } from '../composition'
 import { isFramableClip } from '../framingTarget'
 import { isPortrait } from './timelineReading'
 import { resolveOverlayTransform, withDefaultLook } from '../textLayout'
@@ -27,6 +27,8 @@ export type CaptionEdit = { preset: string } | { color: string } | { scale: numb
 type HostOperations = {
   /** 换成片画幅。谁换的（创作者、分镜）决定换得动换不动，见 composition.ts。 */
   aspect: { aspectRatio: PreviewAspectRatio; authority: 'storyboard' | 'explicit' }
+  /** 不要这种画幅了。 */
+  'aspect-away': { aspectRatio: PreviewAspectRatio }
   'caption-look': { clipId: string; applyToAll: boolean; edit: CaptionEdit }
   remove: { clipId?: string; clipIds?: readonly string[]; ripple?: boolean; /** 连本来就有的空隙一起收掉（画布剪辑节点）。 */ closeAllGaps?: boolean }
   /** 复制选中的几段，接在它们后面。 */
@@ -77,12 +79,15 @@ export function gapAt(timeline: TimelineState, frame: number): Span | null {
   return uncovered({ startFrame: 0, endFrame: lastEndOf(shots) }, shots).find((gap) => gap.startFrame <= frame && frame < gap.endFrame) ?? null
 }
 
-/** 把这一段在这一帧的左边或右边裁掉。单独成镜的后面跟着合拢；声音和铺底图只裁自己。帧不在段内 = null。 */
-export function cutSideOperation(timeline: TimelineState, clipId: string, frame: number, side: 'left' | 'right') {
+/** Q/W 只裁段内。拖柄给相对按下时的位移，越界仍交给 trim 按素材、字幕和邻居限幅。 */
+export function cutSideOperation(timeline: TimelineState, clipId: string, at: number | { deltaFrame: number; keepGap?: boolean }, side: 'left' | 'right') {
   const clip = findClip(timeline, clipId)?.clip
-  if (!clip || frame <= clip.startFrame || frame >= clip.endFrame) return null
-  const deltaFrame = frame - (side === 'left' ? clip.startFrame : clip.endFrame)
-  return { kind: 'trim' as const, clipId, edge: side, deltaFrame, ripple: shotsOf(timeline).all.includes(clip) }
+  const drag = typeof at !== 'number'
+  if (!clip || (!drag && (at <= clip.startFrame || at >= clip.endFrame))) return null
+  const deltaFrame = drag ? at.deltaFrame : at - (side === 'left' ? clip.startFrame : clip.endFrame)
+  const shorter = side === 'left' ? deltaFrame > 0 : deltaFrame < 0
+  const ripple = shorter && !(drag && at.keepGap) && shotsOf(timeline).all.includes(clip)
+  return { kind: 'trim' as const, clipId, edge: side, deltaFrame, ripple }
 }
 
 function rippleLane<T extends { startFrame: number; endFrame: number }>(clips: T[], fromFrame: number, deltaFrame: number, path: string): T[] {
@@ -153,6 +158,7 @@ export const trimAsked = (clip: TimelineClip, operation: OperationOf<'trim'>): {
 
 const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
   aspect: (timeline, { aspectRatio, authority }) => withAspectChosen(timeline, aspectRatio, authority),
+  'aspect-away': (timeline, { aspectRatio }) => withoutAspect(timeline, aspectRatio),
   /** beforeClipId 写 "end" = 排到最后。声音和字幕没有先后，只认第几帧。 */
   move(timeline, { clipId, startFrame, beforeClipId }) {
     const clip = requireItem(timeline, clipId, 'operation.clipId'), shots = shotsOf(timeline).all

@@ -1,0 +1,69 @@
+{
+  "machine": "darwin arm64 Apple M5 x10 / 24GB",
+  "commit": "7f2c44deab",
+  "head": "7f2c44deabe1b5130a16c816828abd958daffa68",
+  "dirty": false,
+  "sourceTree": "699680f9365b203f95d574a9cf640f0302cf13d4",
+  "date": "2026-12-26",
+  "runs": 5,
+  "results": [
+    {
+      "id": "timeline-preview-play",
+      "machine": "darwin arm64 Apple M5 x10 / 24GB",
+      "metrics": {
+        "frameGapP95": {
+          "runs": 5,
+          "median": 10.3,
+          "p95": 10.3
+        },
+        "longTasks": {
+          "runs": 5,
+          "median": 0,
+          "p95": 0
+        }
+      },
+      "samples": {
+        "frameGapP95": [
+          10.3,
+          10.3,
+          10.3,
+          10.3,
+          10.3
+        ],
+        "longTasks": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "scriptMs": [
+          115.2,
+          144.9,
+          135.6,
+          126.4,
+          129
+        ],
+        "response": [],
+        "keyP50Ms": [],
+        "keyMaxMs": [],
+        "mainRoundTripMax": [],
+        "mediaRequests": [],
+        "blankCardPct": []
+      },
+      "budget": 33,
+      "baseline": {
+        "median": 13.3,
+        "p95": 16.8,
+        "runs": 5,
+        "machine": "win32 x64 13th Gen Intel(R) Core(TM) i9-13900H x20 / 64GB",
+        "date": "2026-10-16",
+        "commit": "94724f860"
+      },
+      "verdict": {
+        "status": "no-same-machine-baseline",
+        "note": ""
+      }
+    }
+  ]
+}

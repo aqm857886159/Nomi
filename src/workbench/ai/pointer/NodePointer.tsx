@@ -43,6 +43,56 @@ export type { NodePointerDensity, NodePointerSubject } from './nodePointerModel'
 /** 单个竖版槽高固定、宽按真比例（组里一格的 16:9 槽见 nodePointerModel 的 SLOT_ASPECT）。 */
 const SIDE_SLOT_HEIGHT = 96
 
+const LIT = 'border-transparent bg-nomi-ink-05'
+
+/** 对话里一行一个的指向长什么样：左边小图、中间名字和第二行、行尾一个小动作。节点、分镜都用这一行。 */
+export function PointerRow({
+  art,
+  artClassName,
+  wide,
+  lit = false,
+  gone,
+  trailing,
+  className,
+  children,
+  ...button
+}: Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'type'> & {
+  art: React.ReactNode
+  artClassName: string
+  /** 回执那一档的横槽；不给是列表里的小方图。 */
+  wide: boolean
+  lit?: boolean
+  /** 指着的东西没了：整行静下来，点不动。 */
+  gone: boolean
+  trailing?: React.ReactNode
+}): JSX.Element {
+  return (
+    <button
+      {...button}
+      type="button"
+      aria-disabled={gone ? true : button['aria-disabled']}
+      className={cn(
+        'flex min-h-10 w-full min-w-0 items-center gap-2 rounded-nomi border border-nomi-line bg-nomi-paper py-1 pl-1 pr-2 text-left text-caption transition-colors',
+        lit && LIT,
+        className,
+        gone && 'cursor-default bg-nomi-ink-05',
+      )}
+    >
+      <span
+        className={cn(
+          'relative shrink-0 overflow-hidden rounded-nomi-sm ring-1 ring-inset ring-nomi-line',
+          wide ? 'grid h-[30px] w-[52px] place-items-center' : 'size-8',
+          artClassName,
+        )}
+      >
+        {art}
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col">{children}</span>
+      {trailing}
+    </button>
+  )
+}
+
 /**
  * 一个名字怎么截。`tailFrom`（组给的，见 nodePointerTitleTails）：从这儿起是「和兄弟格不一样的那一截」——
  * 前面那截公共开头先截（带省略号），这一截不截。组里的格子和对话里只写名字的那几行用同一份。
@@ -366,7 +416,7 @@ export function NodePointer({
         className={cn(
           // 嵌在一句话里：行高不跟着那句话走（leading 固定），镜号小胶囊按板缩到 18px 高。
           'inline-flex h-7 max-w-full items-center gap-1.5 whitespace-nowrap rounded-full border border-nomi-line bg-nomi-paper py-0 pl-[3px] pr-2.5 align-middle text-caption leading-[18px] text-nomi-ink transition-colors [&_[data-shot-number]]:py-0',
-          lit && 'border-transparent bg-nomi-ink-05',
+          lit && LIT,
           model.face.kind === 'failed' && 'border-nomi-danger-edge',
           gone && 'cursor-default bg-nomi-ink-05 text-nomi-ink-40',
         )}

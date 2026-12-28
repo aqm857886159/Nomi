@@ -1,5 +1,7 @@
+import { collectInputAspectRatios } from "../../../../electron/shared/canvas/videoAspectSeed";
 import { describe, it, expect } from "vitest";
-import { collectInputAspectRatios, commonRatioSortKey, isAspectInputEdgeMode, preferredVideoAspect, readNodeAspectRatio } from "./aspectRatio";
+import { commonRatioSortKey, isAspectInputEdgeMode, readNodeAspectRatio } from "./aspectRatio";
+import { preferredVideoAspect } from "../../../../electron/shared/aspectRatioValue";
 import { readAspect } from "../../generation/list/generationListMediaFacts";
 import { ASPECT_RATIO_META_KEYS, normalizeAspectRatioToWH, parseAspectRatioValue } from "../../../../electron/shared/aspectRatioValue";
 import type { GenerationCanvasEdge, GenerationCanvasEdgeMode, GenerationCanvasNode } from "../model/generationCanvasTypes";

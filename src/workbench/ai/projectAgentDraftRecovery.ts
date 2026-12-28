@@ -78,17 +78,29 @@ export function discardRecoveredAgentDraft(id: string, projectUuid: string, conv
 }
 
 /** Upload settlement follows the unique attachment in its original project, even after a buffer swap. */
-export function settleProjectAgentAttachment(context: ProjectExecutionContext, id: string, update: (item: ComposerAttachment) => ComposerAttachment): void {
+export function settleProjectAgentAttachment(context: ProjectExecutionContext, id: string, update: (item: ComposerAttachment) => ComposerAttachment | null): boolean {
+  let visible = false
   useWorkbenchStore.setState(state => {
-    const settle = (items: ComposerAttachment[]) => items.some(item => item.id === id)
-      ? items.map(item => item.id === id ? update(item) : item) : items
+    const settle = (items: ComposerAttachment[]) => {
+      const index = items.findIndex(item => item.id === id)
+      if (index < 0) return items
+      const replacement = update(items[index])
+      if (!replacement) return items.filter((_, i) => i !== index)
+      return items.map((item, i) => i === index ? replacement : item)
+    }
     const attachments = isProjectExecutionContextCurrent(context) ? settle(state.projectAgentAttachments) : state.projectAgentAttachments
+    visible = attachments !== state.projectAgentAttachments
     return {
       projectAgentAttachments: attachments,
-      projectAgentDraftRevision: state.projectAgentDraftRevision + (attachments === state.projectAgentAttachments ? 0 : 1),
-      projectAgentRecoveredDrafts: state.projectAgentRecoveredDrafts.map(draft =>
-        draft.projectUuid === context.binding.immutableProjectUuid
-          ? { ...draft, attachments: settle(draft.attachments) } : draft),
+      projectAgentDraftRevision: state.projectAgentDraftRevision + (visible ? 1 : 0),
+      projectAgentRecoveredDrafts: state.projectAgentRecoveredDrafts.flatMap(draft => {
+        if (draft.projectUuid !== context.binding.immutableProjectUuid) return [draft]
+        const files = settle(draft.attachments)
+        if (files === draft.attachments) return [draft]
+        const settled = { ...draft, attachments: files }
+        return occupied(settled) ? [settled] : []
+      }),
     }
   })
+  return visible
 }

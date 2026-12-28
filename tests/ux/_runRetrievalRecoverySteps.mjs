@@ -10,7 +10,7 @@ import { expect, expectAbsent, expectVisibleText, proveProbe, waitForVisualQuies
 import { readProductionRuns } from './_paidRun.mjs'
 import { closeRailDrawer, openRailDrawer } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
-import { uiText } from './full-walk/invariants.mjs'
+import { uiText, uiTextWith } from './full-walk/invariants.mjs'
 
 /** 修复后才会原样进产物的字面量（electron/productionRun/singleShotRunLifecycle.ts、electron/shared/nomiErrorCodes.ts）。 */
 export const RECOVERY_BUILD_MARKERS = ['Nomi could not check this accepted task this time', 'Nomi cannot ask the provider about this accepted task right now']
@@ -361,13 +361,26 @@ export async function windowOpenJourney(ctx) {
   expect(firstArtifact.projectRelativePath).not.toBe(secondArtifact.projectRelativePath)
   const assets = await openRailDrawer(page, 'assets', 'open the assets drawer after confirmed resend')
   await page.locator('[role="tab"]', { hasText: labels.projectAssets }).first().click()
+  // 同一镜两版的名字都带镜号和版本。按落盘地址认回版本，不能用先后到达的顺序猜版号。
+  const { projectId, versions } = await page.evaluate(id => {
+    const state = window.__nomiCanvasStore.getState()
+    const node = state.nodes.find(item => item.id === id)
+    return { projectId: state.projectId, versions: node.history.map(({ url, thumbnailUrl, versionNo }) => ({ url, thumbnailUrl, versionNo })) }
+  }, c.id)
+  expect(versions.map(item => item.versionNo).sort()).toEqual([1, 2])
+  const cards = assets.locator('[role="button"][draggable="true"]').filter({ hasText: 'Retrieve c' })
+  await expect(cards).toHaveCount(2, { timeout: stationTimeout({ operations: 2 }) })
   for (const runArtifact of [firstArtifact, secondArtifact]) {
     expect(fs.existsSync(path.join(projectRoot, runArtifact.projectRelativePath))).toBe(true)
     const fileName = path.basename(runArtifact.projectRelativePath)
-    const assetCard = assets.locator('[role="button"][aria-label="Retrieve c"]').filter({ has: page.locator(`img[src*="${fileName}"]`) })
+    const url = `nomi-local://asset/${encodeURIComponent(projectId)}/${runArtifact.projectRelativePath.split('/').map(encodeURIComponent).join('/')}`
+    const version = versions.find(item => item.url === url)
+    expect(version, `node c contains the exact artifact ${fileName}`).toBeTruthy()
+    const label = uiTextWith(locale, 'generationCommon.versionCards.versionShort', { n: version.versionNo })
+    const assetCard = cards.filter({ has: page.getByText(label, { exact: true }) })
     await expect(assetCard, `asset card for ${fileName} is visible in drawer`).toBeVisible({ timeout: stationTimeout({ operations: 2 }) })
+    await expect(assetCard.locator('img')).toHaveAttribute('src', version.thumbnailUrl || version.url)
   }
-  await expect(assets.locator('[role="button"][aria-label="Retrieve c"]')).toHaveCount(2, { timeout: stationTimeout({ operations: 2 }) })
   await settledShot(`${scenario}-5-in-assets`, assets)
   await closeRailDrawer(page, 'assets', 'close the assets drawer')
   report.posts = posts() - postsAtStart

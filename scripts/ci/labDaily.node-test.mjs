@@ -1,0 +1,41 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { dailyPage, nextRound } from './labDaily.mjs'
+
+const at = (beijing) => Date.parse(`2026-12-28T${beijing}:00+08:00`)
+const run = (beijing, conclusion, head_sha, day = '2026-12-28') =>
+  ({ created_at: `${day}T${beijing}:00+08:00`, status: conclusion ? 'completed' : 'in_progress', conclusion, head_sha })
+const green = run('06:10', 'success', 'last-green', '2026-12-26')
+const red = run('05:40', 'failure', 'yesterday', '2026-12-27')
+
+test('每天清早起一次；红过的那天不往前挪，第二天还从最近一次绿的那版比起', () => {
+  assert.deepEqual(nextRound({ now: at('05:23'), runs: [red, green] }), { base: 'last-green' })
+  assert.match(nextRound({ now: at('04:59'), runs: [red, green] }).wait, /5 点/)
+  assert.match(nextRound({ now: at('05:30'), runs: [run('05:23'), green] }).wait, /正在比/)
+  assert.match(nextRound({ now: at('17:00'), runs: [run('05:23', 'success', 'today'), green] }).wait, /出过/)
+})
+
+test('红了当天再起一次，两次都红就停；早上没赶上的，晚了也补', () => {
+  const failed = run('05:23', 'failure', 'today')
+  assert.deepEqual(nextRound({ now: at('07:23'), runs: [failed, green] }), { base: 'last-green' })
+  assert.match(nextRound({ now: at('08:23'), runs: [run('07:23', 'cancelled', 'today'), failed, green] }).wait, /两次/)
+  assert.deepEqual(nextRound({ now: at('11:40'), runs: [green] }), { base: 'last-green' })
+  assert.match(nextRound({ now: at('07:23'), runs: [red] }).wait, /第一次手动起/)
+})
+
+test('标题一眼分得开：变了几格、0 格、有格画不出来、没比成', () => {
+  const page = (review, problems = []) => dailyPage({ now: at('05:52'), repo: 'o/r', run: '7', review, problems })
+  const title = (count) => page({ count, summary: '正文' }).title
+  assert.equal(title({ failed: 0, changed: 12 }), '样张每天比一次 · 12-28 变了 12 格')
+  assert.equal(title({ failed: 0, changed: 0 }), '样张每天比一次 · 12-28 变了 0 格')
+  assert.equal(title({ failed: 1, changed: 2 }), '样张每天比一次 · 12-28 画不出来 1 格，变了 2 格')
+  const { body } = page({ count: { failed: 0, changed: 0 }, summary: '正文' })
+  assert.match(body, /2026-12-28 05:52（北京）/)
+  assert.match(body, /gh run download 7 -R o\/r -n lab-review -D lab-12-28\n/)
+  assert.match(body, /正文$/)
+  const broken = page(null, ['compare / select · Resolve both lab graphs：没认领的文件'])
+  assert.equal(broken.title, '样张每天比一次 · 12-28 没比成')
+  assert.match(broken.body, /不等于没变/)
+  assert.match(broken.body, /- compare .*没认领的文件/)
+  assert.doesNotMatch(broken.body, /gh run download/)
+})

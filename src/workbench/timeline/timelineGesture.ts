@@ -19,6 +19,7 @@ import { workspaceInputSurfaceIsActive } from '../shortcutSurface'
 import React from 'react'
 import { CANVAS_DRAGGING_OWNER, beginCanvasDragging } from '../generationCanvas/components/canvasDraggingFlag'
 import { useWorkbenchStore } from '../workbenchStore'
+import { refusedWhileLookingBack } from './timelineCommit'
 
 type PointerSessionEndReason = 'release' | 'interrupted' | 'escape' | 'dispose'
 
@@ -172,6 +173,8 @@ export function useTimelineEditSession(): (input: TimelineEditSessionInput) => v
       event,
       onMove: (move) => {
         if (!token && clickSlop && Math.abs(move.clientX - startX) <= clickSlop) return
+        // 在看留过的那一版：拖不动，顶上那句话说为什么；只点一下照常挪播放头。
+        if (refusedWhileLookingBack(store())) return
         token ??= store().captureTimelineUndo()
         onMove?.(move)
       },
@@ -185,6 +188,34 @@ export function useTimelineEditSession(): (input: TimelineEditSessionInput) => v
         onEnd?.()
       },
     })
-    if (fromPress) token = store().captureTimelineUndo()
+    if (fromPress && !refusedWhileLookingBack(store())) token = store().captureTimelineUndo()
   }, [startSession])
+}
+
+/** 改时间轴内容的滑杆：按住拖一次算一步撤销。把返回的几样原样交给滑杆。 */
+export function useTimelineSlider(onChange: (value: number) => void): Readonly<{
+  onPointerDown: (event: React.PointerEvent) => void
+  onChange: (value: number) => void
+  onChangeEnd: () => void
+}> {
+  const startEditSession = useTimelineEditSession()
+  // 滑杆的数晚一帧才到。松手那一刻已经记好撤销，拖过之后再来的那一下就不收，不然会多出一步；按了 Esc 则一直不收到松手为止。
+  const press = React.useRef<'idle' | 'pressed' | 'moved' | 'closed'>('idle')
+  return {
+    onPointerDown: (event) => {
+      press.current = 'pressed'
+      startEditSession({
+        event,
+        fromPress: true,
+        onCancel: () => { press.current = 'closed' },
+        onEnd: () => { press.current = press.current === 'pressed' ? 'idle' : 'closed' },
+      })
+    },
+    onChange: (value) => {
+      if (press.current === 'closed') return
+      if (press.current === 'pressed') press.current = 'moved'
+      onChange(value)
+    },
+    onChangeEnd: () => { requestAnimationFrame(() => { if (press.current === 'closed') press.current = 'idle' }) },
+  }
 }

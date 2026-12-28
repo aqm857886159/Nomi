@@ -9,7 +9,7 @@ const defaultRepoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)
 /**
  * Read the approved artboard exclusively from committed Git objects:
  * - prefer merge-base(HEAD, origin/main) whenever that artboard already carries data-board="<id>";
- * - otherwise read HEAD:<path> (the committed PR head bound to coordApprovals), never uncommitted disk files;
+ * - otherwise read HEAD:<path> (the committed PR head verified by PR Body), never uncommitted disk files;
  * - fail closed if merge-base or the committed artboard cannot be resolved.
  */
 export function readApprovedBoardHtml(boardHtmlPath, elementId, { repoRoot = defaultRepoRoot, git } = {}) {

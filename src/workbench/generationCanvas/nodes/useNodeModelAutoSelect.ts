@@ -46,7 +46,7 @@ import {
   nodeHasImageReference,
   resolveDefaultModelOption,
 } from './defaultNodeModelSelection'
-import { ASPECT_EXPLICIT_META_KEY } from './aspectExplicit'
+import { ASPECT_EXPLICIT_META_KEY } from '../../../../electron/shared/canvas/aspectExplicit'
 import { readCandidateNodeIdentity } from '../agent/candidateNodeMeta'
 import { applyVideoAspectSeed, videoAspectSeedPatch } from './videoAspectSeed'
 import {

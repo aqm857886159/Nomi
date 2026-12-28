@@ -219,8 +219,32 @@ function confirmAction(ask: { count: number; single: boolean; remaining: boolean
   return t(video ? 'agentPanelV4.spendCard.generateAll' : 'agentPanelV4.spendCard.generateAllImage', { count })
 }
 
+// 已过期的出价需要用户点名重新确认，不能借同一卡上其他镜的重试一起交出去。
+const needsRequote = (entry: Entry): boolean => entry.role === 'notSent' && entry.shot.failure?.code === 'generation_requote_required'
+
+function entriesOf(shots: readonly PendingSpendShot[], facts: readonly SpendCardShotFacts[]): Entry[] {
+  return shots.map((shot, index) => ({ shot, facts: facts[index]!, role: roleOf(shot, facts[index]!) }))
+    .filter((entry) => Boolean(entry.facts))
+}
+
+// 动作、金额、余额都跟同一组能重试的镜走。不连带未决定的镜，也不借机重新交过期出价。
+function retryOffer(entries: readonly Entry[]) {
+  const retry = entries.filter((entry) => entry.role === 'notSent' && !needsRequote(entry) && entry.shot.failure?.kind !== 'parameter_rejected')
+  const changed = retry.some((entry) => entry.shot.failure?.code === 'generation_quote_changed')
+  return { retry, changed }
+}
+
+export function spendCardPayeeKey(shots: readonly PendingSpendShot[], facts: readonly SpendCardShotFacts[]): string | undefined {
+  if (!facts.some((fact) => fact.starter)) return undefined
+  const entries = entriesOf(shots, facts)
+  const { retry, changed } = retryOffer(entries)
+  const billed = changed ? retry : entries.filter((entry) => entry.shot.offer === 'undecided')
+  const vendors = new Set(billed.flatMap((entry) => entry.facts.vendorKey ? [entry.facts.vendorKey] : []))
+  return vendors.size === 1 ? [...vendors][0] : undefined
+}
+
 /** 失败时条上那一段：标题、主按钮（原因写在没成的那一行，条上不重复）。 */
-function attentionView(attention: Entry, entries: readonly Entry[], view: SpendCardView, t: Translate): Readonly<{ title: string; primary: SpendCardPrimary; confirmLabel: string }> {
+function attentionView(attention: Entry, entries: readonly Entry[], t: Translate): Readonly<{ title: string; primary: SpendCardPrimary; confirmLabel: string; changedFacts?: readonly SpendCardShotFacts[] }> {
   const shot = attention.facts.shotRef
   const locate = (label: string): SpendCardPrimary => ({ kind: 'locate', nodeId: attention.shot.nodeId ?? '', label })
   if (attention.role === 'unclear') {
@@ -233,15 +257,19 @@ function attentionView(attention: Entry, entries: readonly Entry[], view: SpendC
     const label = failure.kind === 'parameter_rejected' ? t('agentPanelV4.spendCard.goEdit', { shot }) : t('agentPanelV4.spendCard.goCheck', { shot })
     return { title: t('agentPanelV4.spendCard.failedTitle.blocked', { shot }), primary: locate(shot), confirmLabel: label }
   }
+  if (needsRequote(attention)) {
+    return { title: t('agentPanelV4.spendCard.failedTitle.notSent', { shot }), primary: locate(shot), confirmLabel: t('agentPanelV4.spendCard.goCheck', { shot }) }
+  }
   if (failure.kind === 'parameter_rejected') {
     return { title: t('agentPanelV4.spendCard.failedTitle.rejected', { shot }), primary: locate(shot), confirmLabel: t('agentPanelV4.spendCard.goEdit', { shot }) }
   }
   // 没发出去（没花钱）：「再试一次」只重发没发出去的那几镜（不连带还没决定的）。
-  const retry = entries.filter((entry) => entry.role === 'notSent' && entry.shot.failure?.kind !== 'parameter_rejected')
+  const { retry, changed } = retryOffer(entries)
   return {
     title: t('agentPanelV4.spendCard.failedTitle.notSent', { shot }),
     primary: { kind: 'retry', shotIds: retry.map((entry) => entry.shot.shotId) },
     confirmLabel: t('agentPanelV4.spendCard.retry'),
+    ...(changed ? { changedFacts: retry.map((entry) => entry.facts) } : {}),
   }
 }
 
@@ -259,10 +287,7 @@ export function projectSpendCard(
    */
   options: SpendCardMoneyOptions,
 ): SpendCardModel | undefined {
-  const entries: Entry[] = pending.shots
-    .map((shot, index) => ({ shot, facts: facts[index]!, role: roleOf(shot, facts[index]!) }))
-    .filter((entry) => Boolean(entry.facts))
-    .sort((a, b) => a.shot.index - b.shot.index)
+  const entries = entriesOf(pending.shots, facts).sort((a, b) => a.shot.index - b.shot.index)
   if (entries.length === 0) return undefined
   const single = entries.length === 1
   const has = (role: Role) => entries.some((entry) => entry.role === role)
@@ -280,7 +305,8 @@ export function projectSpendCard(
   const money = view.repricing ? { ...options, repricing: true } : options
   const tier = spendCardTierChoice(asking, money, t)
   // 失败时的确认条：没发出去 / 结果不确定的那一镜；一段能发的都没有时，本机判得出发不出去的那一镜也是（有能发的时它只占一行说明）。
-  const attention = sending ? undefined : entries.find((entry) => entry.role === 'notSent' || entry.role === 'unclear' || (entry.role === 'blocked' && sendable.length === 0))
+  const attention = sending ? undefined : entries.find((entry) => (entry.role === 'notSent' && !needsRequote(entry))
+    || entry.role === 'unclear' || (entry.role === 'blocked' && sendable.length === 0)) ?? entries.find(needsRequote)
   const saysVideo = spendCardSaysVideo(sendable.length ? sendable.map((entry) => entry.shot) : entries.map((entry) => entry.shot))
   const brake = pending.brake ? { summary: t(BRAKE_COPY[pending.brake.reason]) } : {}
   // 那一行第二行的原因（和确认条上那一句同一个产地）：没发出去 / 参数被拒 / 现在发不出去 / 待核对。
@@ -333,34 +359,56 @@ export function projectSpendCard(
     }
   }
 
-  if (attention) {
-    const shown = attentionView(attention, entries, view, t)
+  const funding = (items: readonly SpendCardShotFacts[]) => {
+    const account = spendCardAccount(items, money, t)
+    const topUp = account?.short && options.payee?.topUpUrl ? { vendorKey: options.payee.vendorKey, url: options.payee.topUpUrl } : undefined
+    return { account, topUp }
+  }
+
+  const showFailure = (failed: Entry): SpendCardModel => {
+    const shown = attentionView(failed, entries, t)
+    const dismissLabel = t('agentPanelV4.spendCard.decline')
     const retryEmpty = shown.primary.kind === 'retry' && shown.primary.shotIds.length === 0
-    // 原因只说一遍（用户 2026-11-16）：写在没成的那一行第二行（`outcome`），条上只留标题和两颗按钮，不再摆一行红字原因。
+    // 用户上次看到的输入变了，原按钮上报这次重试的价。等新价时不把暂留的旧数当成新价。
+    const next = shown.changedFacts
+    const waiting = Boolean(next && view.repricing)
+    const { account, topUp } = funding(next && !waiting ? next : [])
+    const confirm = next && !waiting ? spendCardConfirm(shown.confirmLabel, next, false, money, t).label : shown.confirmLabel
+    // 失败行要留给原因；几镜档位不同，就把各自的档位留在这条摘要里。
+    const summary = next && join([
+      spendCardCommonParams(next, t),
+      ...(differingDimensions(next).has('resolution') ? next.map((fact) => fact.resolution && join([fact.shotRef, fact.resolution], ' ')) : []),
+    ])
+    // 原因只说一遍（用户 2026-11-16）：写在没成的那一行第二行（`outcome`），条上不再摆一行红字原因。
     return {
       slot: Object.freeze({
         kind: 'spend' as const,
         title: shown.title,
         ...brake,
         failed: true as const,
-        dismissLabel: t('agentPanelV4.spendCard.decline'),
-        confirmLabel: shown.confirmLabel,
+        dismissLabel,
+        ...(account ? { account } : {}),
+        confirmLabel: topUp ? t('generationCommon.composer.sendCostLowBalance.topUp') : confirm,
+        ...(topUp ? { confirmIcon: 'external' as const } : {}),
         ...(shown.primary.kind === 'locate' ? { confirmIcon: 'locate' as const } : {}),
-        ...(view.busy || retryEmpty ? { actionsDisabled: true as const } : {}),
+        ...(view.busy || retryEmpty || waiting ? { actionsDisabled: true as const } : {}),
       }),
-      pointers,
-      notices: [],
-      primary: shown.primary,
+      pointers, ...(summary ? { summary } : {}),
+      // 只在旧卡需要收回时解释操作。还有别的镜可重试或待决定，不引导用户关整张卡。
+      notices: needsRequote(failed) && !entries.some((entry) => entry.shot.offer === 'undecided')
+        ? [{ tone: 'neutral', text: t('agentPanelV4.spendCard.reconfirmAfterDismiss', { dismissLabel }) }]
+        : [],
+      primary: topUp ? { kind: 'topUp', ...topUp } : shown.primary,
     }
   }
+  if (attention) return showFailure(attention)
 
   // 等人决定。N = 主按钮这一下会交出去的段数（去掉的、被删的、节点上已经点过 ↑ 的、本机判得出发不出去的都不算）。
   const count = sendable.length
   const asked = count + pick('blocked', 'absent').filter((entry) => entry.shot.offer === 'undecided').length
   // 节点上点过 ↑ 的（画布接走了）或早先交出去的：卡上剩下的就说「生成剩下 N 段」（板 card.generate）。
   const remaining = has('taken') || has('sent') || has('unclear')
-  const account = spendCardAccount(asking, money, t)
-  const topUp = account?.short && options.payee?.topUpUrl ? { vendorKey: options.payee.vendorKey, url: options.payee.topUpUrl } : undefined
+  const { account, topUp } = funding(asking)
   const confirm = spendCardConfirm(confirmAction({ count, single, remaining, video: saysVideo, tiered: Boolean(tier) }, t), asking, Boolean(tier), money, t)
   // 钱（统一部分报价规则，与批量条 / 确认卡共用 `sumPricesByUnit` + `priceTotalsText`）：
   // 已知镜价不同、或混有算不出价的镜时折叠明细印每镜价 + 仅含已知项的小计（不写成总价）；全未知（无已知价）整块不印。

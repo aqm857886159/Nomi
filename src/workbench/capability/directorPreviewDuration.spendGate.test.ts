@@ -5,7 +5,7 @@ import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from 
 import { materializeShots } from './multiShotCanvasLanding'
 import { directorPreviewBlocksOp } from './directorPreviewBlocksOp'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
-import { resetClientIdRegistry } from '../generationCanvas/agent/applyCanvasToolCall'
+import { resetClientIdRegistry } from '../generationCanvas/agent/clientIdRegistry'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
 import { applyPreviewCaptured } from '../generationCanvas/nodes/director/agent/directorPreviewCapture'
 import { readDirectorPreview } from '../generationCanvas/nodes/director/model/directorPreviewState'
