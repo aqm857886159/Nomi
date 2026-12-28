@@ -18,6 +18,7 @@ type Allocation = {
   proof: string;
   released: boolean;
   photoFiles?: Map<string, fs.BigIntStats>;
+  videoOutput?: fs.BigIntStats;
   remaining?: Map<string, fs.BigIntStats>;
   retryProof?: string;
 };
@@ -84,8 +85,40 @@ function activeScratch(directory: string): Allocation | undefined {
   return active && !active.released && sameDirectory(active) && identityAt(active.proof, "directory") ? active : undefined;
 }
 
-export function assertVideoScratch(directory: string): void {
-  if (!activeScratch(directory)) throw new Error("Video scratch directory no longer owned");
+export const VIDEO_OUTPUT = "source-playable.mp4";
+
+// An empty owner marker authorizes a later sweep. Withdraw it while the independent
+// writer may still be alive, including the interval before FFmpeg creates its output.
+export async function prepareVideoOutput(directory: string) {
+  const active = activeScratch(directory);
+  if (!active) throw new Error("Video scratch directory no longer owned");
+  const file = path.join(directory, VIDEO_OUTPUT);
+  const existing = await fs.promises.lstat(file).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== "ENOENT") throw error;
+  });
+  if (existing) throw new Error("Video scratch output already exists");
+  await fs.promises.rmdir(active.proof);
+  if (!sameDirectory(active)) throw new Error("Video scratch directory changed");
+  let writer: fs.BigIntStats | undefined;
+  return {
+    observe() {
+      if (!writer && sameDirectory(active)) writer = identityAt(file, "file");
+    },
+    async closed() {
+      if (allocations.get(directory) !== active || active.released || !sameDirectory(active)) throw new Error("Video scratch directory changed");
+      const stat = identityAt(file, "file");
+      // Size and modification time legitimately change while the encoder writes.
+      if (writer && (!stat || !sameFileIdentity(writer, stat) || writer.birthtimeNs !== stat.birthtimeNs)) {
+        throw new Error("Video scratch output changed while writing");
+      }
+      await fs.promises.mkdir(active.proof, { mode: 0o700 });
+      if (stat) active.videoOutput = stat;
+      return stat;
+    },
+    verify(target: string = file) {
+      if (activeScratch(directory) !== active || !unchangedFile(target, active.videoOutput)) throw new Error("Video scratch output changed");
+    },
+  };
 }
 
 // These names are ordinary photos outside this conversion. Claim each file exclusively,
@@ -112,11 +145,15 @@ export async function writePhotoScratch<T>(
   return { file, value };
 }
 
+function unchangedFile(file: string, expected?: fs.BigIntStats): boolean {
+  const current = identityAt(file, "file");
+  return !!expected && !!current && sameFileIdentity(expected, current) && expected.birthtimeNs === current.birthtimeNs
+    && expected.size === current.size && expected.mtimeNs === current.mtimeNs;
+}
+
 // Keep the last identity check adjacent to unlink, including retries after a sharing violation.
 function unlinkOriginal(file: string, expected?: fs.BigIntStats): boolean {
-  const current = identityAt(file, "file");
-  if (!expected || !current || !sameFileIdentity(expected, current) || expected.birthtimeNs !== current.birthtimeNs
-    || expected.size !== current.size || expected.mtimeNs !== current.mtimeNs) return false;
+  if (!unchangedFile(file, expected)) return false;
   fs.unlinkSync(file);
   return true;
 }
@@ -168,7 +205,14 @@ function clean(allocation: Allocation, entries: fs.Dirent[]): void {
   if (!allocation.remaining) {
     const remaining = new Map<string, fs.BigIntStats>();
     for (const { name } of files) {
-      const stat = photoFiles ? photoFiles.get(name) : identityAt(path.join(directory, name), "file");
+      // An old allocator PID does not establish ownership of a child encoder's output.
+      // Only the writer's snapshot or a verified busy-retry digest can authorize unlink.
+      const output = name === VIDEO_OUTPUT ? allocation.videoOutput : undefined;
+      if (name === VIDEO_OUTPUT && !output && !retry) {
+        allocations.delete(directory);
+        return;
+      }
+      const stat = photoFiles ? photoFiles.get(name) : output ?? identityAt(path.join(directory, name), "file");
       if (!stat) return;
       remaining.set(name, stat);
     }

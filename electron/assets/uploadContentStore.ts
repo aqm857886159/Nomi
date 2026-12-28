@@ -38,7 +38,7 @@ export function storedAssetRecord(projectId: string, absolutePath: string, fileN
   }
 }
 
-type PublicationFiles = { meta: JsonRecord } & ({ stagedPath: string } | { bytes: Buffer })
+type PublicationFiles = { meta: JsonRecord } & ({ stagedPath: string; verify?: (file: string) => void; keepStaged?: boolean } | { bytes: Buffer })
 type PreparedUpload = PublicationFiles & {
   fileName: string
   contentType: string
@@ -79,10 +79,18 @@ function publish(context: AssetWriteContext, upload: PreparedUpload | PreparedGe
   function writeFiles(target: string, files: PublicationFiles) {
     writeNewFile(`${target}.meta`, JSON.stringify(files.meta))
     if ('bytes' in files) return writeNewFile(target, files.bytes)
-    retryOnSharingViolation(() => fs.linkSync(files.stagedPath, target))
+    retryOnSharingViolation(() => {
+      files.verify?.(files.stagedPath)
+      fs.linkSync(files.stagedPath, target)
+    })
+    files.verify?.(target)
     created.push(target)
+    if (files.keepStaged) return
     // 立刻摘掉暂存名，以免延迟改变 ctime 让并发的同内容导入认不出这份。
-    try { unlinkFile(files.stagedPath) } catch { /* 交给暂存目录清理 */ }
+    try {
+      files.verify?.(files.stagedPath)
+      unlinkFile(files.stagedPath)
+    } catch { /* 交给暂存目录清理 */ }
   }
   if ('publish' in upload) return upload.publish(writeFiles)
   const { contentType, hash, meta } = upload
@@ -242,11 +250,13 @@ function stageSource(context: AssetWriteContext, source: string, snapshot: strin
   return copyFileWithProgress(source, snapshot, onProgress, context.checkUpload?.bind(null, fileName, contentType))
 }
 
-async function prepareSnapshot(snapshot: string, fileName: string, contentType: string, meta: JsonRecord, context: AssetWriteContext): Promise<PreparedUpload> {
+async function prepareSnapshot(snapshot: string, fileName: string, contentType: string, meta: JsonRecord, context: AssetWriteContext, verify?: (file: string) => void): Promise<PreparedUpload> {
+  verify?.(snapshot)
   const { size } = await fs.promises.stat(snapshot)
   context.checkUpload?.(fileName, contentType, size, await readAssetHeader(snapshot))
   const hash = await contentHashForFile(snapshot, context.signal)
-  return { hash, size, fileName, contentType, meta, stagedPath: snapshot }
+  verify?.(snapshot)
+  return { hash, size, fileName, contentType, meta, stagedPath: snapshot, ...(verify && { verify }) }
 }
 
 /** 原件只复制一次。校验、转换和最终发布用同一份私有快照，撤销时不发布半成品。 */
@@ -270,18 +280,22 @@ async function importVideo(
       scoped.assertCurrent()
       const original = await inspectVideoForImport(snapshot, fileName, signal)
       let playback = null
+      let keepSource = false
       if (original.verdict === 'decodable') {
         try {
           playback = await normalizeToPlayableMp4(original, fileName, directory, { signal, onProgress: options.onProgress })
         } catch (error) {
           scoped.assertCurrent()
+          // FFmpeg may still have to reopen the input. Publish the original without retiring its scratch name.
+          keepSource = error instanceof BoundedProcessError && error.code === 'process_cleanup_failed'
           logWarn('assets', 'video-normalize-failed-import-original', undefined, error)
         }
       }
       scoped.assertCurrent()
       const sourceUpload = await prepareSnapshot(snapshot, fileName, contentType, meta, scoped)
+      if (keepSource && 'stagedPath' in sourceUpload) sourceUpload.keepStaged = true
       const derivative = playback ? await prepareSnapshot(playback.outputPath, playableMp4FileName(fileName), 'video/mp4',
-        { ...meta, playbackNormalizedFrom: playback.reason }, scoped) : undefined
+        { ...meta, playbackNormalizedFrom: playback.reason }, scoped, playback.verify) : undefined
       const { receipt } = await commitUpload(scoped, sourceUpload, derivative)
       return await uploadReceipt(receipt, scoped, original)
     } catch (error) {
