@@ -9,9 +9,9 @@ import { workspaceFolderCopyError } from "../shared/contracts/projectLocation";
 import { logWarn } from "../logging/logger";
 import { hasTrashReceipt, pendingTrashReceipts, reservedTrashTargets, updateTrashReceipts, type returnedNativeProjects, type TrashReceipt } from "./workspaceTrashReceipt";
 import { archiveMatches, decodeRegistry, keepRegistryBytes, recoveryRows, registeredLocationPath, validateRegistry } from "./workspaceRegistryFile";
-import { reconnectNativeFolders, rememberLegacyOrigins, sameRegistration, type WorkspaceLocationBinding } from "./workspaceRegistryOrigins";
+import { editLocation, verifiedEditLocation, verifiedEditRoot, sortRecentWorkspaces, storedOrigin, computeBackfilledOrigins, entryForBinding, reconnectNativeFolders, rememberLegacyOrigins, sameRegistration, type WorkspaceLocationBinding } from "./workspaceRegistryOrigins";
 export type { WorkspaceLocationBinding } from "./workspaceRegistryOrigins";
-import { nativeDirectoryInstance, nativeDirectoryInstanceAsync, nativeOrigins, relocateWorkspaceBaselines, type WorkspaceRelocation } from "./workspaceSyncBaseline";
+import { nativeOrigins, relocateWorkspaceBaselines, type WorkspaceRelocation } from "./workspaceSyncBaseline";
 import {
   acquireRegistryLockAsync, assertPreviousWriter, checkLock, checkOrphan, currentMarker, registryBusy, registryLockOptions,
   registryWriter, releaseRegistryLockAsync, retryLock, type HeldRegistryLock,
@@ -20,7 +20,6 @@ import { workspaceEntryStatSync, workspaceProjectBackupFile, workspaceProjectFil
 import {
   normalizeRecentWorkspaceEntry,
   type RecentWorkspaceEntry,
-  type WorkspaceOrigin,
 } from "./workspaceTypes";
 
 type ActiveAsyncRegistryLock = {
@@ -250,10 +249,6 @@ function mutateRegistryAsync<T>(
   });
 }
 
-function sortRecentWorkspaces(entries: RecentWorkspaceEntry[]): RecentWorkspaceEntry[] {
-  return [...entries].sort((a, b) => b.lastOpenedAt - a.lastOpenedAt || a.name.localeCompare(b.name));
-}
-
 function withMissingState(entry: RecentWorkspaceEntry): RecentWorkspaceEntry {
   return {
     ...entry,
@@ -290,20 +285,10 @@ export async function listRecentWorkspacesAsync(
   return sortRecentWorkspaces(withState);
 }
 
-function editLocation(entry: RecentWorkspaceEntry): RecentWorkspaceEntry {
-  const rootPath = registeredLocationPath(entry.rootPath);
-  return rootPath === entry.rootPath ? entry : { ...entry, rootPath };
-}
-
 export function findWorkspaceForEdit(settingsRoot: string, projectId: string): { entry: RecentWorkspaceEntry; instance?: string } | null {
   const stored = findRecentWorkspace(settingsRoot, projectId);
   if (!stored) return null;
-  const entry = editLocation(stored);
-  // 本次操作的目录身份不并入登记，也不给后续提交或其它窗口复用。
-  if (entry === stored || entry.missing) return { entry };
-  const instance = nativeDirectoryInstance(entry.rootPath);
-  if (!instance) throw new Error("project_binding_stale");
-  return { entry, instance };
+  return verifiedEditLocation(stored);
 }
 
 /** 新建项目只核对登记名，不逐个访问项目目录。 */
@@ -340,12 +325,7 @@ export async function findRegisteredWorkspaceRootAsync(
   if (!projectId || projectId !== projectId.trim()) return null;
   const entry = (await registeredEntriesAsync(settingsRoot)).find(item => item.id === projectId);
   if (!entry) return null;
-  const projected = editLocation(entry);
-  if (entry !== projected || expectedInstance) {
-    const instance = await nativeDirectoryInstanceAsync(projected.rootPath);
-    if (!instance || (expectedInstance && instance !== expectedInstance)) return null;
-  }
-  return path.resolve(projected.rootPath);
+  return verifiedEditRoot(entry, expectedInstance);
 }
 
 export function findRecentWorkspace(
@@ -356,34 +336,6 @@ export function findRecentWorkspace(
   if (!id) return null;
   const entry = readRecentWorkspaceEntries(settingsRoot).find((item) => item.id === id);
   return entry ? withMissingState(entry) : null;
-}
-
-function storedOrigin(entry: RecentWorkspaceEntry | undefined): WorkspaceOrigin | undefined {
-  if (entry?.source === "native" && entry.nativeRootPath) {
-    return { source: "native", nativeRootPath: path.resolve(entry.nativeRootPath) };
-  }
-  return entry?.source === "folder" ? { source: "folder" } : undefined;
-}
-
-function strictDescendantOf(rootPath: string, candidatePath: string): boolean {
-  const root = path.resolve(rootPath);
-  const candidate = path.resolve(candidatePath);
-  return candidate !== root && candidate.startsWith(`${root}${path.sep}`);
-}
-
-function computeBackfilledOrigins(entries: RecentWorkspaceEntry[], nativeRootPath: string): RecentWorkspaceEntry[] | null {
-  let changed = false;
-  const next = entries.map((entry) => {
-    if (storedOrigin(entry)) return entry;
-    changed = true;
-    return normalizeRecentWorkspaceEntry({
-      ...entry,
-      ...(strictDescendantOf(nativeRootPath, entry.rootPath)
-        ? { source: "native", nativeRootPath }
-        : { source: "folder" }),
-    });
-  });
-  return changed ? sortRecentWorkspaces(next) : null;
 }
 
 /**
@@ -462,17 +414,6 @@ function assertExplicitBinding(binding: WorkspaceLocationBinding): void {
   if (typeof binding.rootPath !== "string" || !binding.rootPath.trim()) {
     throw new Error("bindWorkspaceLocation requires the rootPath the user opened or created");
   }
-}
-
-function entryForBinding(binding: WorkspaceLocationBinding, origin: WorkspaceOrigin | undefined): RecentWorkspaceEntry {
-  return normalizeRecentWorkspaceEntry({
-    id: binding.id,
-    name: binding.name,
-    rootPath: path.resolve(binding.rootPath),
-    lastOpenedAt: Date.now(),
-    missing: false,
-    ...origin,
-  });
 }
 
 /** 单条与批量共用的合并（唯一实现，P1）。 */
