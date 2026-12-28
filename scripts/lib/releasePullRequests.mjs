@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
+import { execGhReadSync } from './transientRetry.mjs'
 
 const page = 'pageInfo { hasNextPage endCursor }'
 const listQuery = `query($owner:String!, $name:String!, $cursor:String) {
@@ -19,7 +20,7 @@ function query(repoRoot, text, cursor, number) {
   const args = ['api', 'graphql', '-F', 'owner={owner}', '-F', 'name={repo}', '-f', `query=${text}`]
   if (cursor) args.push('-f', `cursor=${cursor}`)
   if (number) args.push('-F', `number=${number}`)
-  const json = execFileSync('gh', args, {
+  const json = execGhReadSync(args, {
     cwd: repoRoot, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024, stdio: 'pipe', timeout: 60_000,
   })
   const { data, errors } = JSON.parse(json)

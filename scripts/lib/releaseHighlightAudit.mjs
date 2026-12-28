@@ -473,7 +473,7 @@ export function findPreviousReleaseTag(repoRoot, currentVersion) {
   return candidates[0]?.tag ?? null
 }
 
-export function auditReleaseHighlights({ repoRoot, prevTag, targetRef = 'HEAD', showcase = null, allowOmit = [], changelog, version = showcase?.version, pullRequests }) {
+export function auditReleaseHighlights({ repoRoot, prevTag, targetRef = 'HEAD', showcase = null, allowOmit = [], changelog, version = showcase?.version, pullRequests = undefined }) {
   if (!resolveGitRef(repoRoot, prevTag)) throw new Error(`Previous ref not found: ${prevTag}`)
   if (!resolveGitRef(repoRoot, targetRef)) throw new Error(`Target ref not found: ${targetRef}`)
   const before = versionSources(repoRoot, prevTag)

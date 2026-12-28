@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { marked } from 'marked'
 import yaml from 'js-yaml'
 import { require as tsRequire } from 'tsx/cjs/api'
+import { cleanupTestTemp, makeTempDir } from './_test-temp.mjs'
 import {
   auditReleaseHighlights,
   changelogEntry,
@@ -184,11 +185,12 @@ function releaseSnapshot(t, prevTag, targetRef, numbers) {
 }
 
 test('highlight audit finds bundled and closed PRs by their own commits and compares exported text and skills', (t) => {
-  const { dir: repoRoot } = fixture(t)
+  const tempRepo = makeTempDir('release-audit-')
+  t.after(() => cleanupTestTemp(tempRepo))
   const git = (...args) => execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.org',
-    '-c', 'commit.gpgSign=false', ...args], { cwd: repoRoot, encoding: 'utf8' }).trim()
+    '-c', 'commit.gpgSign=false', ...args], { cwd: tempRepo, encoding: 'utf8' }).trim()
   const write = (file, text) => {
-    const dest = path.join(repoRoot, file)
+    const dest = path.join(tempRepo, file)
     fs.mkdirSync(path.dirname(dest), { recursive: true })
     fs.writeFileSync(dest, text)
   }
@@ -202,18 +204,18 @@ test('highlight audit finds bundled and closed PRs by their own commits and comp
   write('src/i18n/locales/before.ts', "export const zh = { moved: '保留', old: '删除' }")
   write('skills/old/SKILL.md', 'Delete this')
   const prevTag = commit()
-  fs.unlinkSync(path.join(repoRoot, 'src/i18n/locales/before.ts'))
+  fs.unlinkSync(path.join(tempRepo, 'src/i18n/locales/before.ts'))
   write('src/i18n/locales/after.ts', "import { copy } from '../../../electron/shared/copy'\n" +
     "export const zh = { renamed: '保留', nested: { word: `新${copy.zh}` }, duplicate: '新增' } as const")
   write('electron/shared/copy.ts', "export const copy = { zh: '增' }")
   write('src/i18n/locales/fake.test.ts', "export const zh = { test: '测试文案' }")
   const bundled = commit()
-  fs.unlinkSync(path.join(repoRoot, 'skills/old/SKILL.md'))
+  fs.unlinkSync(path.join(tempRepo, 'skills/old/SKILL.md'))
   write('skills/added/SKILL.md', 'New skill')
   const targetRef = commit()
   const pr = (number, headRefOid, files, commits = [headRefOid]) =>
     ({ number, headRefOid, commits, files, state: 'CLOSED', title: 'No hints' })
-  const report = auditReleaseHighlights({ repoRoot, prevTag, targetRef, pullRequests: [
+  const report = auditReleaseHighlights({ repoRoot: tempRepo, prevTag, targetRef, pullRequests: [
     { ...pr(2465, bundled, ['docs/first-page.md']), totalFiles: 143 },
     pr(2469, targetRef, ['skills/old/SKILL.md']),
     pr(2438, 'f'.repeat(40), ['electron/shared/copy.ts'], [bundled, 'f'.repeat(40)]),
