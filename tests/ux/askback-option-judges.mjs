@@ -153,7 +153,7 @@ const CHOICE_ITEM = /(^|\n)\s*(?:[-–—*·•]|[（(]?\d+[.)、）]|[①②③
  * 而 H1 的验收只看前者，宁可少算也不能虚报。
  */
 const READ_ONLY_TOOLS = new Set([
-  'look_at_canvas', 'read_script', 'read_timeline', 'look_at_media',
+  'look_at_canvas', 'read_script', 'read_timeline', 'search_media', 'inspect_media',
   'list_models', 'check_job', 'search_library', 'read', 'ask_user',
 ])
 

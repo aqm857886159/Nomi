@@ -228,8 +228,8 @@ async function requireMedia(assetId: string, runtime: MediaToolRuntime, boundPro
   if (asset) return asset
   const fields = shot
     ? shot.resultId
-      ? `${assetId} is a version of canvas shot ${shot.node.id} "${shot.node.title}", not library media. For the timeline, write ${assetId} as sourceId (no lookup needed). It has no library asset, so it cannot be passed in shot references yet — save or re-import it to the library first, or use a library assetId from look_at_media.`
-      : `${assetId} is canvas shot ${shot.node.id} "${shot.node.title}", not library media. For the timeline, write ${assetId} as sourceId (no lookup needed). Shot references only accept library assetIds from look_at_media (or a canvas version id linked to one); to reuse another card's look across shots, pass its id in anchorIds.`
+      ? `${assetId} is a version of canvas shot ${shot.node.id} "${shot.node.title}", not library media. For the timeline, write ${assetId} as sourceId (no lookup needed). It has no library asset, so it cannot be passed in shot references yet — save or re-import it to the library first, or use a library assetId from search_media.`
+      : `${assetId} is canvas shot ${shot.node.id} "${shot.node.title}", not library media. For the timeline, write ${assetId} as sourceId (no lookup needed). Shot references only accept library assetIds from search_media (or a canvas version id linked to one); to reuse another card's look across shots, pass its id in anchorIds.`
     : `Nothing is called ${assetId}, in the library or on the canvas.`
   throw Object.assign(new Error(`media_not_found: ${fields}`), { code: 'media_not_found', fields })
 }

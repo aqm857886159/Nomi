@@ -611,7 +611,7 @@ body.mp-lock { overflow: hidden; }
 <ol>
 <li><strong>script 剧本审阅</strong> —— 把文案改写为编号脚本和镜头意图，用户应用或拒绝写入候选。<strong>不碰画布、不花额度。</strong></li>
 <li><strong>storyboard 拆镜头</strong>　从已确认的脚本提取产品和风格，用 <code>add_anchors</code> 保存产品参考卡。用 <code>add_shots</code> 写入镜头，引用返回的真实卡号，每一镜都带上同一句风格，交给用户审阅。</li>
-<li><strong>build 落画布</strong>　用户确认后沿用原镜头。用 <code>update_shots</code> 改指定字段，额外连线交给 <code>arrange_canvas</code>。</li>
+<li><strong>build 落画布</strong>　用户确认后沿用原镜头。用 <code>update_shots</code> 改指定字段，额外连线交给 <code>link_canvas_nodes</code>。</li>
 <li><strong>generate 生成</strong> —— 用 <code>generate</code> 按波次生成：先生成产品参考图锁住一致性，再出各镜关键帧与视频。</li>
 <li><strong>assemble 排时间轴</strong> —— 做法照 <code>workbench-generation</code> 的「排片到时间轴」。这类片子的要求：前 3 秒给钩子，结尾停在行动号召上。</li>
 </ol>

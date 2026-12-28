@@ -202,7 +202,7 @@ const SAMPLES: ReadonlyArray<readonly [string, unknown, Expect]> = [
   ['references-object', write({ references: { url: 'a.png' } }),
     { says: /- shots\.0\.references: expected array, received object\./, code: 'tool_arguments_invalid', path: 'shots.0.references' }],
   ['references-unknown-id', write({ references: ['asset-nope'] }),
-    { problem: 'parameter_not_allowed', field: 'references', says: /look_at_media/, code: 'generation_input_invalid' }],
+    { problem: 'parameter_not_allowed', field: 'references', says: /search_media/, code: 'generation_input_invalid' }],
   ['video-model-image-task', write({}, { media: 'image' }),
     { says: /makes video.*write media video, or choose a model for image/, code: 'tool_arguments_invalid', path: 'model' }],
 ]

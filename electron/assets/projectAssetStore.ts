@@ -530,7 +530,7 @@ export function listProjectAssets(payload: unknown): { items: LocalAssetRecord[]
  */
 
 /**
- * assetId → 可引用身份。**模型只知道 assetId**（`look_at_media` 返回的就是它），内容哈希与版本
+ * assetId → 可引用身份。**模型只知道 assetId**（`search_media` 返回的就是它），内容哈希与版本
  * 归项目素材库管；生成计划的参考素材由宿主在这里补齐，而不是要求模型发明它拿不到的字段
  * （2026-09-18 根因，与「多镜不再要求模型发明 candidate」同一条纪律）。
  * 素材不属于本项目、或文件已经不在盘上 → `undefined`，由调用方给出人话拒绝。

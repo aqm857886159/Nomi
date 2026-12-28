@@ -22,7 +22,10 @@ const isGenerationMethodName = (method: string): boolean => (GENERATION_METHOD_N
 const ACCEPTED_BY_LANE: Record<VerbTransportCall["lane"], (method: string) => boolean> = {
   generation: isGenerationMethodName,
   timeline: (method) => resolveCapabilityAlias(method)?.contract.id === "timeline.write",
-  canvas: (method) => resolveCapabilityAlias(method)?.contract.id === "canvas.delete",
+  canvas: (method) => {
+    const id = resolveCapabilityAlias(method)?.contract.id;
+    return id === "canvas.delete" || id === "canvas.write";
+  },
   export: (method) => resolveCapabilityAlias(method)?.contract.id === "export.write",
   media: (method) => resolveCapabilityAlias(method)?.contract.id === "asset.read",
   transcript: (method) => resolveCapabilityAlias(method)?.contract.id === "transcript.read",
@@ -34,6 +37,7 @@ const ACCEPTED_BY_LANE: Record<VerbTransportCall["lane"], (method: string) => bo
 const SAMPLE_FIELDS: Record<string, unknown> = {
   media: "image", anchors: [{ kind: "scene", title: "岸", prompt: "湖边" }],
   domain: "generation", shots: [{ prompt: "海上日出" }], operationId: "op-1", jobId: "op-1", name: "ugc-ad", nodeIds: ["node-1"],
+  assetId: "asset-1", categoryId: "cat-1",
   changeId: "timeline:v1:undo-1", expectedRevision: "revision-1",
   dirName: "talking-head", skillMarkdown: "---\nname: x\n---\nbody", provider: "DeepSeek", query: "rain",
   clips: [{ sourceId: "node-1" }], beforeClipId: "clip-1", moves: [{ clipId: "clip-1", startFrame: 0 }], clipIds: ["clip-1"],
@@ -150,6 +154,32 @@ describe("verbToTransportCall · every transported verb lands on a method its la
     // 阳性对照：同一把尺子对真正走延迟组的动词返回的是一次翻译，所以 undefined 不是「恒 undefined」。
     expect(translate({ toolCallId: "call-1", toolName: "start_model_setup", args: { provider: "DeepSeek" } })).toBeUndefined();
     expect(translate({ toolCallId: "call-1", toolName: "search_library", args: { query: "turntable" } })).toBeDefined();
+  });
+
+  it("tidy_canvas routes through canvas lane as nomi_canvas_edit with tidy_canvas semantic input", () => {
+    expect(translate({ toolCallId: "t-1", toolName: "tidy_canvas", args: {} })).toEqual({
+      lane: "canvas",
+      call: { toolCallId: "t-1", toolName: "nomi_canvas_edit", args: { operation: "tidy_canvas" } },
+    });
+    expect(translate({ toolCallId: "t-2", toolName: "tidy_canvas", args: { categoryId: "shots" } })).toEqual({
+      lane: "canvas",
+      call: { toolCallId: "t-2", toolName: "nomi_canvas_edit", args: { operation: "tidy_canvas", categoryId: "shots" } },
+    });
+  });
+
+  it("search_media and inspect_media translate to their distinct asset.read methods", () => {
+    expect(translate({ toolCallId: "m-1", toolName: "search_media", args: { query: "rain", kinds: ["video"], limit: 5 } })).toEqual({
+      lane: "media",
+      call: { toolCallId: "m-1", toolName: "search_media", args: { query: "rain", kinds: ["video"], limit: 5 } },
+    });
+    expect(translate({ toolCallId: "m-2", toolName: "inspect_media", args: { assetId: "asset-1" } })).toEqual({
+      lane: "media",
+      call: { toolCallId: "m-2", toolName: "inspect_media", args: { assetId: "asset-1" } },
+    });
+    expect(translate({ toolCallId: "m-3", toolName: "inspect_media", args: { assetId: "asset-1", startFrame: 0, endFrame: 90 } })).toEqual({
+      lane: "media",
+      call: { toolCallId: "m-3", toolName: "inspect_source_range", args: { assetId: "asset-1", startFrame: 0, endFrame: 90 } },
+    });
   });
 
   it("a name that is not a generation method is rejected by the generation adapter", () => {

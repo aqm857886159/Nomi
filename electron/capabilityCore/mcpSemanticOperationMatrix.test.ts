@@ -445,7 +445,7 @@ describe('MCP semantic operation production-path matrix', () => {
           operations: [{ kind: 'remove', clipId: 'clip-not-present' }],
         },
       }],
-      // 20 动词：`look_at_media(query)` 一个动词，方法（`search_media` …）由参数形状派生，两个 profile 同一张表。
+      // 对外 MCP nomi_media_query 保持无 verb 判别字段的既有兼容契约：无 assetId 走 search_media，有 assetId 走 inspect_media。
       ['nomi_media_query', { leaseHandle, projectId: PROJECT_ID, query: '', limit: 1 }],
       ['nomi_export_job', { leaseHandle, projectId: PROJECT_ID, operation: 'status', jobId: 'job-not-started' }],
     ] as const
@@ -455,5 +455,19 @@ describe('MCP semantic operation production-path matrix', () => {
       expect(blocked.result?.content?.[0]?.text).toMatch(/未知方法|unknown/i)
     }
     client.protocol.dispose()
+  })
+
+  it('keeps nomi_media_query wire-compatible without verb/operation while rejecting mixed search+assetId args', () => {
+    const tool = MCP_CAPABILITY_RESOLVER.resolve('nomi_media_query')!
+    expect(tool.inputSchema.required).toEqual(['leaseHandle'])
+    expect(tool.inputSchema.properties).not.toHaveProperty('verb')
+    expect(tool.build({ leaseHandle: 'lease-1', query: 'rain', limit: 10 }))
+      .toEqual({ leaseHandle: 'lease-1', operation: 'search_media', query: 'rain', limit: 10 })
+    expect(tool.build({ leaseHandle: 'lease-1', assetId: 'asset-1' }))
+      .toEqual({ leaseHandle: 'lease-1', operation: 'inspect_media', assetId: 'asset-1' })
+    expect(tool.build({ leaseHandle: 'lease-1', assetId: 'asset-1', startFrame: 0, endFrame: 120 }))
+      .toEqual({ leaseHandle: 'lease-1', operation: 'inspect_source_range', assetId: 'asset-1', startFrame: 0, endFrame: 120 })
+    expect(() => tool.build({ leaseHandle: 'lease-1', query: 'rain', assetId: 'asset-1' })).toThrow()
+    expect(() => tool.build({ leaseHandle: 'lease-1', startFrame: 0, endFrame: 120 })).toThrow()
   })
 })

@@ -199,10 +199,10 @@ describe("built-in skill packs", () => {
     expect(generation).toContain("read_timeline");
     expect(generation).toContain("add_clips");
 
-    // look_at_media 自己的说明写着只报文件数据、从不描述看得见听得见什么；技能说它能「看画面」，助手就会以为自己看过了。
+    // search_media / inspect_media 只报文件数据与有声帧、从不描述看得见听得见什么；技能说它能「看画面」，助手就会以为自己看过了。
     for (const dir of dirs) {
       const text = fs.readFileSync(path.join(SKILLS_DIR, dir, "SKILL.md"), "utf8");
-      expect(text, dir).not.toMatch(/`look_at_media`\s*(?:来)?(?:看|听|读)(?:画面|台词|内容|声音)/);
+      expect(text, dir).not.toMatch(/`(?:look_at_media|search_media|inspect_media)`\s*(?:来)?(?:看|听|读)(?:画面|台词|内容|声音)/);
     }
 
     for (const playbook of ["brand-promo", "drama-short"]) {

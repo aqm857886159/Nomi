@@ -13,7 +13,7 @@ metadata:
       - add_anchors
       - add_shots
       - update_shots
-      - arrange_canvas
+      - link_canvas_nodes
       - generate
       - read_timeline
       - add_clips
@@ -73,7 +73,7 @@ metadata:
           - add_anchors
           - add_shots
           - update_shots
-          - arrange_canvas
+          - link_canvas_nodes
         depends-on:
           - story
         pause: true

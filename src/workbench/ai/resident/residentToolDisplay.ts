@@ -143,8 +143,8 @@ function isAllArtifactDelivery(args: unknown): boolean {
 
 /**
  * 确切动词名 → 它自己的说法。按名字**精确**查表，不走下面的子串 / 契约桶：
- * 几个动词共用同一份契约（canvas.write 一桶就有 arrange_canvas / make_artifact / write_node_text / stage_shot；
- * generation.plan 一桶有 add_shots / generate），按契约桶说话，新动词默认继承别人的话——
+ * 几个动词共用同一份契约（canvas.write 一桶就有 link_canvas_nodes / tidy_canvas / make_artifact / write_node_text；
+ * asset.read 一桶有 search_media / inspect_media；generation.plan 一桶有 add_shots / generate），按契约桶说话，新动词默认继承别人的话——
  * 改文本节点正文的回执说成「创建或修改镜头卡 · 把镜头卡写入当前画布」（2026-10-09 真模型走查）。
  * 新动词进 lane 目录而没有登记：residentToolDisplay.test.ts 的「每个 lane 工具说的话都不同」会红。
  * 没登记的旧动词仍走下面的老判断（只登记会被桶说错的；其余已有独立的人话）。
@@ -153,8 +153,11 @@ const LEGACY_VERB_DISPLAY = {
   [LEGACY_SHOT_WRITE]: { name: 'agentResident.toolShotsDraft', summary: 'agentResident.toolShotsDraftSummary' },
 } as const satisfies Record<string, { name: TranslationKey; summary: TranslationKey }>
 const VERB_DISPLAY = {
+  search_media: { name: 'agentResident.toolMediaSearch', summary: 'agentResident.toolMediaSearchSummary' },
+  inspect_media: { name: 'agentResident.toolMediaInspect', summary: 'agentResident.toolMediaInspectSummary' },
   write_node_text: { name: 'agentResident.toolNodeTextWrite', summary: 'agentResident.toolNodeTextWriteSummary' },
-  arrange_canvas: { name: 'agentResident.toolCanvasArrange', summary: 'agentResident.toolCanvasArrangeSummary' },
+  link_canvas_nodes: { name: 'agentResident.toolCanvasLink', summary: 'agentResident.toolCanvasLinkSummary' },
+  tidy_canvas: { name: 'agentResident.toolCanvasTidy', summary: 'agentResident.toolCanvasTidySummary' },
   make_artifact: { name: 'agentResident.toolCanvasWriteArtifact', summary: 'agentResident.toolCanvasWriteArtifactSummary' },
   stage_shot: { name: 'agentResident.toolStageShot', summary: 'agentResident.toolStageShotSummary' },
   add_shots: { name: 'agentResident.toolShotsAdd', summary: 'agentResident.toolShotsAddSummary' },
