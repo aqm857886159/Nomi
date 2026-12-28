@@ -5,6 +5,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fsyncDirectoryIfDurable, fsyncIfDurable } from '../durability';
 import { sameFileIdentity } from '../fileIdentity';
 import { writeJsonFileAtomic } from '../jsonFile';
+import type { LegacyArchiveProtection } from '../shared/agentLane/laneLegacyMigrationContract';
 
 function fail(): never { throw new Error('legacy-file-identity-or-content-changed'); }
 function missing(error: unknown): boolean { return (error as NodeJS.ErrnoException).code === 'ENOENT'; }
@@ -30,14 +31,7 @@ function readRegular(path: string, links = 1): { bytes: Buffer; identity: fs.Big
 }
 
 /** roots are captured main-process project/userData directories, never renderer paths. */
-export function createLegacyFileAccess(
-  inputRoots: readonly string[],
-  protectArchive: {
-    directory(path: string): Promise<void>;
-    file(path: string, expected: fs.BigIntStats | undefined): Promise<fs.BigIntStats | undefined>;
-    stage(path: string, bytes: Buffer, check: () => void): Promise<fs.BigIntStats>;
-  },
-) {
+export function createLegacyFileAccess(inputRoots: readonly string[], protectArchive: LegacyArchiveProtection<fs.BigIntStats, Buffer>) {
   const roots = inputRoots.map(root => resolve(root));
   const directories = new Map<string, fs.BigIntStats>();
   for (const root of roots) {

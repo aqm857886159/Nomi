@@ -7,6 +7,7 @@ import { basename, dirname } from 'node:path';
 import { fsyncIfDurable } from '../durability.js';
 import { sameFileIdentity } from '../fileIdentity.js';
 import { renameWithRetry } from '../jsonFile.js';
+import type { LegacyArchiveProtection } from '../shared/agentLane/laneLegacyMigrationContract.js';
 import { checkWindowsLanePath } from './laneWindowsAcl.mjs';
 
 export const LANE_FILE_MODE = 0o600;
@@ -37,8 +38,8 @@ async function checkArchiveAccess(path: string, kind: 'directory' | 'file'): Pro
 
 // Recovery can find two names for one archive. The caller still proves the exact pair and its bytes.
 export const protectLegacyArchive = {
-  directory: (path: string) => checkArchiveAccess(path, 'directory'),
-  async file(path: string, expected: BigIntStats | undefined): Promise<BigIntStats | undefined> {
+  directory: (path) => checkArchiveAccess(path, 'directory'),
+  async file(path, expected) {
     if (!expected || process.platform !== 'win32') return expected;
     await checkArchiveAccess(path, 'file');
     const current = await lstat(path, { bigint: true });
@@ -46,8 +47,8 @@ export const protectLegacyArchive = {
       || current.size !== expected.size || current.mtimeMs !== expected.mtimeMs) throw new LaneSessionPermissionError();
     return current;
   },
-  stage: (path: string, bytes: Buffer, check: () => void) => createPrivateFile(path, bytes, check),
-};
+  stage: (path, bytes, check) => createPrivateFile(path, bytes, check),
+} satisfies LegacyArchiveProtection<BigIntStats, Buffer>;
 
 export async function ensureLaneSessionsRoot(directory: string): Promise<void> {
   try {
