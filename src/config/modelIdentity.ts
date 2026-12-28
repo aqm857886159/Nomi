@@ -62,10 +62,16 @@ export function modelCatalogLifecycle(model: DedupedModel): CatalogLifecycle | n
   return lifecycle
 }
 
+/** 声音卡菜单里「把声音转成文字」的那几行。 */
+export function isTranscriptionModel(model: DedupedModel): boolean {
+  return model.providers.every(({ option }) => option.transcribes === true)
+}
+
 export function sortModelsByCatalogLifecycle(models: readonly DedupedModel[]): DedupedModel[] {
   return models
-    .map((model, index) => ({ model, index, lifecycle: modelCatalogLifecycle(model) }))
+    .map((model, index) => ({ model, index, lifecycle: modelCatalogLifecycle(model), transcribes: isTranscriptionModel(model) }))
     .sort((left, right) => {
+      if (left.transcribes !== right.transcribes) return left.transcribes ? 1 : -1
       // Unclassified user models stay with companion routes. Stable index keeps their own order intact.
       const leftRank = left.lifecycle ? CATALOG_LIFECYCLE_RANK[left.lifecycle] : CATALOG_LIFECYCLE_RANK.companion
       const rightRank = right.lifecycle ? CATALOG_LIFECYCLE_RANK[right.lifecycle] : CATALOG_LIFECYCLE_RANK.companion

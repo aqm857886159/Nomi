@@ -167,13 +167,14 @@ function attemptControls(
   }
   if (group === 'done' && outcome === 'error') {
     const draftTaskId = entry?.draftTaskId ?? run?.attempt?.draftTaskId
-    if (entry || draftTaskId || (latest && node.status === 'error')) {
+    // 改一块要再发的那一份（圈、那句话）只在这次会话里有；重开以后没有它就不给重试，不拿整张重画顶替。
+    if (entry || draftTaskId || (latest && node.status === 'error' && !run?.attempt?.editedFrom)) {
       // 高清有自己的样片号和失败原因，不能借用当前普通生成的错误或任务号。
-      const error = draftTaskId ? entry?.error || run?.error || '' : node?.error || entry?.error || run?.error || ''
+      const error = draftTaskId ? entry?.error || run?.error || '' : (useNodeState && node?.error) || entry?.error || run?.error || ''
       const failure = generationFailureActions(error, run ?? (draftTaskId ? undefined : node?.runs?.[0]))
       // 旧高清在本机被拦下，不能借后续普通失败重提。当前行仍可修好后重试。
       if (offersPaidRerun(failure) && (latest || failure.unchangedResend !== 'stops-here')) {
-        return { cancel: 'none', action: retryActionFor(draftTaskId, nodeId, node, now, latest, failureLeadOf(failure), failure.actionContext) }
+        return { cancel: 'none', action: retryActionFor({ draftTaskId, regionEdit: entry?.regionEdit }, nodeId, node, now, latest, failureLeadOf(failure), failure.actionContext) }
       }
       if (!recoverable) return { cancel: 'none', action: fixOnlyActionFor(failure, nodeId, node, latest) }
     }

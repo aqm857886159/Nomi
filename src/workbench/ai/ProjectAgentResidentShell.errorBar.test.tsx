@@ -127,11 +127,15 @@ vi.mock('../workbenchStore', () => ({
   ),
 }))
 
-vi.mock('../generationCanvas/store/generationCanvasStore', () => ({
-  useGenerationCanvasStore: {
-    getState: () => ({ persistRevision: 1, nodes: [], selectedNodeIds: [] }),
-  },
-}))
+vi.mock('../generationCanvas/store/generationCanvasStore', () => {
+  const canvasState = { persistRevision: 1, nodes: [], selectedNodeIds: [] }
+  return {
+    useGenerationCanvasStore: Object.assign(
+      (selector: (state: typeof canvasState) => unknown) => selector(canvasState),
+      { getState: () => canvasState },
+    ),
+  }
+})
 
 vi.mock('../../ui/community/FeedbackButton', () => ({
   openFeedbackFor: hoisted.openFeedbackFor,

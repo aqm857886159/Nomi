@@ -23,6 +23,14 @@ vi.mock("../../src/workbench/api/modelCatalogApi", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../src/workbench/api/modelCatalogApi")>()),
   listWorkbenchModelCatalogModels: async ({ kind }: { kind?: string } = {}) => catalogRows.models.filter((model) => !kind || model.kind === kind),
   listWorkbenchModelCatalogVendors: async () => catalogRows.vendors,
+  getWorkbenchAgentModelSnapshot: async (knownRevision?: number) => {
+    const revision = getCatalogStoreGeneration();
+    if (knownRevision === revision) return { revision };
+    // 常规矩阵走主进程的可用性和模板限制。临时改目录的用例只改了桥上的行，按刷新后的行投影。
+    if (catalogRows.models === catalogModels) return { revision, entries: readLaneAvailableModels() };
+    const options = await Promise.all([preloadModelOptions("image", "any-published"), preloadModelOptions("video", "any-published")]);
+    return { revision, entries: buildAgentModelEntries(options.flat()) };
+  },
   getWorkbenchModelCatalogHealth: async () => ({ ok: true, counts: {}, byKind: [], issues: [] }),
 }));
 vi.mock("../../src/workbench/api/taskApi", async (importOriginal) => ({
@@ -38,7 +46,9 @@ vi.mock("../../src/workbench/generationCanvas/components/batchPlanPreview", asyn
 vi.mock("../../src/workbench/api/vendorPreferenceApi", () => ({ getVendorPreference: async () => ({ schemaVersion: 1, orderedVendorKeys: ["apimart"] }) }));
 
 import { buildWorld } from "../../tests/world";
-import { listModelCatalogModels, listModelCatalogVendors, readCatalog } from "../catalog/catalogStore";
+import { readLaneAvailableModels } from "../agentLane/laneDesktopAvailableModels";
+import { listModelCatalogMappings, listModelCatalogModels, listModelCatalogVendors, readCatalog } from "../catalog/catalogStore";
+import { selectTaskMapping, type ProfileKind } from "../catalog/types";
 import { makeApiKeyRecordFromPlain } from "../catalog/secrets";
 import { quoteFinalRequest } from "../ai/onboarding/vendorPricePreview";
 import { summarizeDraftedShotsForModel } from "../shared/agentLane/draftCanvasLanding";
@@ -53,7 +63,8 @@ import { EVERY_VARIANT, rescopeArchetypeVariant, resolveArchetypeVariant, resolv
 import { aspectRatioControlKey, aspectRatioControlsOf } from "../shared/aspectRatioValue";
 import { modeTransportFor } from "../shared/videoCapabilities/modeTransport";
 import { variantAllowsMode } from "../shared/videoCapabilities/crossFieldConstraints";
-import { notifyModelOptionsRefresh, preloadModelOptions } from "../../src/config/modelCatalogCache";
+import { getCatalogStoreGeneration, notifyModelOptionsRefresh, preloadModelOptions } from "../../src/config/modelCatalogCache";
+import { buildAgentModelEntries } from "../../src/workbench/generationCanvas/agent/availableModels";
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from "../../src/workbench/project/projectSessionTestHarness";
 import { applyCanvasToolCall } from "../../src/workbench/generationCanvas/agent/applyCanvasToolCall";
 import { resetClientIdRegistry } from "../../src/workbench/generationCanvas/agent/clientIdRegistry";
@@ -79,7 +90,8 @@ const NOW = "2026-12-26T00:00:00.000Z";
 const world = buildWorld({ projects: [], encryptedApiKeys: { [VENDOR]: makeApiKeyRecordFromPlain("test-key", VENDOR, true, NOW, NOW) } });
 const leaveWorld = world.activate();
 const catalogModels = listModelCatalogModels();
-catalogRows.models = [...catalogModels];
+const catalogMappings = listModelCatalogMappings({ vendorKey: VENDOR });
+catalogRows.models = catalogModels;
 catalogRows.vendors = listModelCatalogVendors();
 
 type Row = { modelKey: string; kind: "video" | "image"; archetype: ModelArchetype };
@@ -347,7 +359,10 @@ describe("分镜表报价 = 真要发的那一份", () => {
 
   for (const row of rows) {
     for (const mode of row.archetype.modes) {
-      if (!modeTransportFor(mode, row.archetype, VENDOR)) continue;
+      const transport = modeTransportFor(mode, row.archetype, VENDOR);
+      if (!transport) continue;
+      // 与 draftNodeSendParity.test.ts 同口径：用生产 selectTaskMapping 核对目录是否给该模型启用了该方式（如 grok-imagine-2.0-ext 无 image_edit 映射）。
+      if (!selectTaskMapping([...catalogMappings], VENDOR, transport as ProfileKind, row.modelKey, mode.id)) continue;
       const cells = cellsOf(row, mode.id);
       it(`${row.modelKey} · ${mode.id}（${cells.length} 格）`, async () => {
         const wrong: string[] = [];
@@ -437,7 +452,7 @@ describe("分镜表报价 = 真要发的那一份", () => {
       const { asked, sent } = await runBatch(plan, undefined, meanwhile);
       expect(sent.length).toBeGreaterThan(1);
       expect(asked).toEqual([false, asksAgain]);
-    } finally { catalogRows.models = [...catalogModels]; }
+    } finally { catalogRows.models = catalogModels; }
   }, 60_000);
 
   // 2026-12-26 真事：创作者说「用 Mini、480p、竖屏」，助手填了，方案里没留住，卡上报的又是第三个数。

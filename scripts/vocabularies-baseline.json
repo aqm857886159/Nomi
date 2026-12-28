@@ -469,7 +469,7 @@
         "unknown"
       ],
       "reason": "CERTIFICATION_SUBMISSION_STATES 是付费认证单次远端提交的耐久状态机：idle 尚未提交，submitting 已在 create 前落盘，submitted 已取得远端任务标识，unknown 表示受理结果不确定且只准 reconcile，settled 表示该提交已得到确定结果；它是本地防重复花费边界，不等同于 Provider Adapter 展示阶段。",
-      "site": "electron/integrationCertification/types.ts::variable:CERTIFICATION_SUBMISSION_STATES/as-const"
+      "site": "electron/shared/contracts/providerAdapterContract.ts::variable:CERTIFICATION_SUBMISSION_STATES/as-const"
     },
     {
       "members": [
@@ -773,6 +773,7 @@
         "agent_lane_conversation_exists",
         "agent_lane_conversation_in_use",
         "agent_lane_conversation_missing",
+        "agent_lane_conversation_private_access",
         "agent_lane_disposed",
         "agent_lane_execute_failed",
         "agent_lane_input_cancelled",
@@ -794,7 +795,7 @@
         "project_binding_stale",
         "project_identity_unavailable"
       ],
-      "reason": "Canonical lane error codes shared by IPC and renderer translations, including cancelled admissions, invalid original-input references, unavailable replay media and changed skill versions. Consumers import this owner.",
+      "reason": "Canonical lane error codes shared by IPC and renderer translations, including cancelled admissions, invalid original-input references, unavailable replay media, changed skill versions and private session storage failures. Consumers import this owner.",
       "site": "electron/shared/observability/errorTaxonomyDomains.ts::variable:LANE_ERROR_CODES/as-const"
     },
     {
@@ -2382,6 +2383,19 @@
       ],
       "reason": "交给画布的批次进度聚合状态（electron/shared/productionGenerationPresentation.ts）：由 projectHandedOverBatchProgress 唯一算出，供 nomi_read(target=run) 与 nomi_read(target=operation) 共用同一套人话与状态。与旧制作流程 run.status 及操作协议的 executionState（submitted/succeeded）分层不同，不可合并。",
       "site": "electron/shared/productionGenerationPresentation.ts::variable:HANDED_OVER_BATCH_STATES/as-const"
+    },
+    {
+      "members": [
+        "ambiguous",
+        "missing",
+        "partial",
+        "pending",
+        "protected",
+        "unchanged",
+        "updated"
+      ],
+      "reason": "分镜写入后逐镜记录主卡是否唯一、哪些字段实际同步及哪些受手改保护。文稿保存成功时主卡仍可能缺失或仅部分更新，不能用文稿保存状态或制作任务进度替代。",
+      "site": "electron/shared/storyboard/storyboardSubjectAdapter.ts::type:StoryboardProjection/property:state/type-union"
     },
     {
       "members": [

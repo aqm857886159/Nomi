@@ -5,8 +5,7 @@
 import { describe, it, expect } from "vitest";
 import { DREAMINA_IMAGE_CURATED_MAPPINGS } from "./dreaminaImages";
 import { DREAMINA_CURATED_MAPPINGS } from "./dreaminaVideos";
-import { applyWireDefaults, applyHeadlessParamDefaults, taskTemplateParams } from "./taskParams";
-import { APIMART_AUDIO_MODELS } from "./apimartAudios";
+import { applyWireDefaults, applyHeadlessParamDefaults } from "./taskParams";
 
 describe("dreamina CLI：--download_dir 只许 query_result（提交子命令带它=unknown flag 秒挂）", () => {
   const allMappings = [...DREAMINA_IMAGE_CURATED_MAPPINGS, ...DREAMINA_CURATED_MAPPINGS];
@@ -33,14 +32,11 @@ describe("headless wire 兜底：缺必填参 vendor 直接拒 → 档案默认�
     const out = applyHeadlessParamDefaults({}, archetype("volcengine-seedream", "text_to_image", "volcengine"), undefined);
     expect(out?.size).toBe("2048x2048");
   });
-  it("apimart 配音 headless：线上 model 由 owner 按模式给 gpt-4o-mini-tts（缺 model→HTTP 500），默认表只补 voice", () => {
-    const out = applyHeadlessParamDefaults({}, archetype("nomi-audio", "text_to_audio", "apimart"), undefined);
+  it("apimart 念白 headless：默认表补输出格式，不碰线上 model", () => {
+    const out = applyHeadlessParamDefaults({}, archetype("seed-audio-1.5", "text_to_audio", "apimart"), undefined);
     // model 不归默认表（2026-10-16）：发哪个 model 串只问 wireModelIdentity。
     expect(out).not.toHaveProperty("model");
-    expect(out?.voice).toBeTruthy();
-    const tts = APIMART_AUDIO_MODELS[0]!.mappings.find((mapping) => mapping.taskKind === "text_to_audio")!;
-    const params = taskTemplateParams({ kind: "text_to_audio", extras: out }, { vendorKey: "apimart", modelKey: "nomi-audio", modelMeta: { archetypeId: "nomi-audio" }, operation: tts.create });
-    expect(params.model).toBe("gpt-4o-mini-tts");
+    expect(out?.output_format).toBe("mp3");
   });
   it("豆包语音 缺 voice → 桥接填档案默认音色（缺 voice→「未选择音色」）", () => {
     const out = applyHeadlessParamDefaults({}, archetype("volcengine-doubao-tts", "text_to_audio", "volcengine-speech"), undefined);

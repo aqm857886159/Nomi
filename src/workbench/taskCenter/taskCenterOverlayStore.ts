@@ -1,3 +1,4 @@
+import { useLayoutEffect } from 'react'
 import { create } from 'zustand'
 import { declareStoreLifetime } from '../project/storeLifetime'
 
@@ -42,4 +43,35 @@ export function setTaskCenterOverlayRect(next: TaskCenterOverlayRect | null): vo
     return
   }
   useTaskCenterOverlayStore.setState({ rect: next })
+}
+
+export function useTaskCenterOverlayRect(panelNode: HTMLElement | null): void {
+  useLayoutEffect(() => {
+    if (!panelNode) {
+      setTaskCenterOverlayRect(null)
+      return undefined
+    }
+    const syncRect = () => {
+      const box = panelNode.getBoundingClientRect()
+      if (box.width <= 0 || box.height <= 0) {
+        setTaskCenterOverlayRect(null)
+        return
+      }
+      setTaskCenterOverlayRect({
+        top: Math.round(box.top),
+        bottom: Math.round(box.bottom),
+        left: Math.round(box.left),
+        right: Math.round(box.right),
+      })
+    }
+    syncRect()
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(syncRect) : null
+    observer?.observe(panelNode)
+    window.addEventListener('resize', syncRect)
+    return () => {
+      observer?.disconnect()
+      window.removeEventListener('resize', syncRect)
+      setTaskCenterOverlayRect(null)
+    }
+  }, [panelNode])
 }

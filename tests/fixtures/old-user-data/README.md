@@ -80,6 +80,7 @@
 | `projects/main-77d70f23d-agent-task-card` | main 77d70f23d（不是发布标签；写这条记录的代码 v0.25.0..77d70f23d 无差异，核对命令见 manifest.json） | 在 77d70f23d 的源码上构建，跑 pb05 走查中文轨（隔离 profile、回环夹具、零花费），走查进行中把项目的 `.nomi/agent-sessions/` 拷出，只留会话 jsonl，字节未改 | 一份 Agent 会话：创作页和生成页各让 Agent 起草三镜并生成，`nomi.ui.task`（Agent 任务卡，2026-12-18 删）两条，挂在对话链中间；由 `tests/agent-runtime/lane-retired-task-note.test.mts` 重开，核对不投任务段、对话链不断、旧行原样留在盘上 |
 | `projects/v0.25.1-canvas-log-damage` | 0.25.1（已发标签的源码构建，提交见 manifest.json） | 隔离资料目录、模拟钥匙串、不联网的真窗口：导入四张图，一张连到图片卡，另放两张画布上没有的进这张卡的参考区；三张图片卡写带电话、邮箱的提示词并改名；正常退出再打开，改名 0.3 秒后强行退出，重开后再改一次名，正常存盘；整个项目文件夹拷出，去掉小预览 | 被那一版弄坏的样子：四张图和卡上两张参考的地址是 `<path>`，电话、邮箱是 `«redacted»`；备份停在加后两张卡之前；图都还在盘上。`electron/workspace/canvasLogDamageRepair.oldUser.test.ts` 经真的读取打开（有备份、没备份各一遍），核对图、参考和字、不写盘；`tests/ux/canvas-log-repair.walk.mjs` 在真窗口里从打开一直走到补好出图。0.30.0 起随修补一起删 |
 | `projects/v0.25.1-canvas-log-damage-edits` | 同上 | 同上，隔离真窗口：裁剪、旋转、翻转、切四格、拼总览图、在画板里放一张图画几笔，正常退出再打开，改名 0.3 秒后强行退出，重开后再改几次名，正常退出；整个项目文件夹拷出，去掉小预览 | 在 Nomi 里改出来的图和画板被弄坏的样子：这些图没有素材编号，备份停在做这些之前，只能靠文件名认。同一个测试和同一条走查读它：每张图各回到自己那个文件，画板如实显示丢失。0.30.0 起随修补一起删 |
+| `projects/v0.24.1-builtin-voice`、`projects/v0.25.1-builtin-voice` | 0.24.1、0.25.1（源码提交见各自的 manifest.json） | 在那一版的导出里跑 `generators/zzBuiltinVoiceGen.ts.txt`：那一版自己的 `addNode` / `ensureArchetypeNodeMeta` / `applyArchetypeModeSwitch` / 任务结果转卡上结果 → `normalizePayload` → `createProject`/`saveProject` | 用自带配音「声音」（`nomi-audio`）做过的项目：没动过音色并已出声、换过音色和语速并已出声、只写了台词三张配音卡，加一张出过字的转写卡，带两段测试声音；由 `electron/projects/builtinVoiceRetire.oldUser.test.ts` 和 `tests/ux/tts-save-expected-kind-real.rehearsal.walk.mjs` 打开、换模型、再生成 |
 | `projects/v0.25.1-text-node` | 0.25.1 正式版的真窗口（隔离资料、本机替身当模型、零花费） | 项目由脚本铺好；画布上的文本节点在窗口里新建、手打两句、点「续写」，关窗后把项目文件夹拷出，除根路径外一字未改 | 四个项目：续写写回待办 `todo`、高亮 `highlight`、表格 `table` 后没再碰的（那一版画面是空的，两句原文和续写都还在盘上），和变空以后打了一个字的 `typed-after-blank`（盘上只剩那个字，找不回来）；由 `src/workbench/generationCanvas/nodes/render/TextDocumentNode.browser.test.ts` 打开，核对看得见、接着打字一个字不少；真窗口走 `tests/ux/canvas-text-node-rich-blocks.walk.mjs` |
 
 绝对路径落盘后统一换成占位符 `__OLD_USER_ROOT__`，测试把目录拷到临时位置时换回来，仓库里的文件从不被改动。生成器不带两样东西：锁文件（临时物），和同步基线 `workspace-sync-baseline.json`——它存的是清单内容的哈希，而清单里写着这台机器的绝对路径，换了根目录就对不上，只会在项目库里凭空报"另一台电脑改过"；基线只是缓存，缺了是正常状态。
@@ -180,6 +181,10 @@ pnpm exec vitest run electron/projects/projectLocation.oldUser.test.ts
 退回 0.25.1 再保存也要验。用独立副本打开 `projects/v0.25.1-timeline`，在新版把第一镜调成横版、竖版和方版三种构图，分别设不同的缩放和偏移，停在方版后保存。用 0.25.1 打开同一份，改两次文稿，每次等保存完成。回新版后核对新文稿、三种画幅的取景和最后查看的画幅。只打开时，项目文件应逐字节不变。再主动删掉副画幅，重复往返，已删的不能复活。
 
 `pnpm exec vitest run electron/workspace/workspaceTimelineAspects.test.ts` 检查上述保存边界。0.25.1 回存时只认识主画幅，兼容数据随同一份 `.nomi/project.json` 原子写入顶层 `timelineAspectsV1`。原有单画幅工程不增加字段。旧版换了素材、删了镜头或改过主画幅取景时，保留旧版这次的修改。这个测试用旧版写出的字段形态复现覆盖，发版前仍用安装版往返核验。
+
+### 自带配音夹具生成
+
+把 `generators/zzBuiltinVoiceGen.ts.txt` 复制到 v0.24.1（或 v0.25.1）导出的 `electron/projects/zzBuiltinVoiceGen.test.ts`，在那份导出里装好依赖，设 `V_OUT` 为产物目录、`V_RELEASE` 为那一版的标签、`V_SOURCE_REPO` 为含这两个 tag 的仓库、`V_SOUND` 为 `electron/providerAdapter/__fixtures__/certification-media/valid.wav`，运行该文件；路径换占位符的命令同上面时间轴那段。不发送请求、不含凭据。
 
 ## 匿名统计的同意与待发队列（`telemetry/`）
 

@@ -199,6 +199,9 @@ function spendCardShotNote(fact: SpendCardShotFacts, differing: ReadonlySet<Dime
   return line || undefined
 }
 
+// 已过期的出价需要用户点名重新确认，不能借同一卡上其他镜的重试一起交出去。
+const needsRequote = (entry: Entry): boolean => entry.role === 'notSent' && entry.shot.failure?.code === 'generation_requote_required'
+
 /** 失败时条上那一段：标题、主按钮（原因写在没成的那一行，条上不重复）。 */
 function attentionView(attention: Entry, entries: readonly Entry[], view: SpendCardView, t: Translate): Readonly<{ title: string; primary: SpendCardPrimary; confirmLabel: string }> {
   const shot = attention.facts.shotRef
@@ -213,11 +216,14 @@ function attentionView(attention: Entry, entries: readonly Entry[], view: SpendC
     const label = failure.kind === 'parameter_rejected' ? t('agentPanelV4.spendCard.goEdit', { shot }) : t('agentPanelV4.spendCard.goCheck', { shot })
     return { title: t('agentPanelV4.spendCard.failedTitle.blocked', { shot }), primary: locate(shot), confirmLabel: label }
   }
+  if (needsRequote(attention)) {
+    return { title: t('agentPanelV4.spendCard.failedTitle.notSent', { shot }), primary: locate(shot), confirmLabel: t('agentPanelV4.spendCard.goCheck', { shot }) }
+  }
   if (failure.kind === 'parameter_rejected') {
     return { title: t('agentPanelV4.spendCard.failedTitle.rejected', { shot }), primary: locate(shot), confirmLabel: t('agentPanelV4.spendCard.goEdit', { shot }) }
   }
   // 没发出去（没花钱）：「再试一次」只重发没发出去的那几镜（不连带还没决定的）。
-  const retry = entries.filter((entry) => entry.role === 'notSent' && entry.shot.failure?.kind !== 'parameter_rejected')
+  const retry = entries.filter((entry) => entry.role === 'notSent' && !needsRequote(entry) && entry.shot.failure?.kind !== 'parameter_rejected')
   return {
     title: t('agentPanelV4.spendCard.failedTitle.notSent', { shot }),
     primary: { kind: 'retry', shotIds: retry.map((entry) => entry.shot.shotId) },
@@ -257,7 +263,8 @@ export function projectSpendCard(
   // 逐镜不同的那几项只看主按钮这一下要交的那几镜（和确认条上的共同参数同一个集合）。
   const differing = differingDimensions(sendable.map((entry) => entry.facts))
   // 失败时的确认条：没发出去 / 结果不确定的那一镜；一段能发的都没有时，本机判得出发不出去的那一镜也是（有能发的时它只占一行说明）。
-  const attention = sending ? undefined : entries.find((entry) => entry.role === 'notSent' || entry.role === 'unclear' || (entry.role === 'blocked' && sendable.length === 0))
+  const attention = sending ? undefined : entries.find((entry) => (entry.role === 'notSent' && !needsRequote(entry))
+    || entry.role === 'unclear' || (entry.role === 'blocked' && sendable.length === 0)) ?? entries.find(needsRequote)
   const saysVideo = spendCardSaysVideo(sendable.length ? sendable.map((entry) => entry.shot) : entries.map((entry) => entry.shot))
   const brake = pending.brake ? { summary: t(BRAKE_COPY[pending.brake.reason]) } : {}
   // 那一行第二行的原因（和确认条上那一句同一个产地）：没发出去 / 参数被拒 / 现在发不出去 / 待核对。
@@ -309,21 +316,25 @@ export function projectSpendCard(
 
   if (attention) {
     const shown = attentionView(attention, entries, view, t)
+    const dismissLabel = t('agentPanelV4.spendCard.decline')
     const retryEmpty = shown.primary.kind === 'retry' && shown.primary.shotIds.length === 0
-    // 原因只说一遍（用户 2026-11-16）：写在没成的那一行第二行（`outcome`），条上只留标题和两颗按钮，不再摆一行红字原因。
+    // 原因只说一遍（用户 2026-11-16）：写在没成的那一行第二行（`outcome`），条上不再摆一行红字原因。
     return {
       slot: Object.freeze({
         kind: 'spend' as const,
         title: shown.title,
         ...brake,
         failed: true as const,
-        dismissLabel: t('agentPanelV4.spendCard.decline'),
+        dismissLabel,
         confirmLabel: shown.confirmLabel,
         ...(shown.primary.kind === 'locate' ? { confirmIcon: 'locate' as const } : {}),
         ...(view.busy || retryEmpty ? { actionsDisabled: true as const } : {}),
       }),
       pointers,
-      notices: [],
+      // 只在旧卡需要收回时解释操作。还有别的镜可重试或待决定，不引导用户关整张卡。
+      notices: needsRequote(attention) && !entries.some((entry) => entry.shot.offer === 'undecided')
+        ? [{ tone: 'neutral', text: t('agentPanelV4.spendCard.reconfirmAfterDismiss', { dismissLabel }) }]
+        : [],
       primary: shown.primary,
     }
   }

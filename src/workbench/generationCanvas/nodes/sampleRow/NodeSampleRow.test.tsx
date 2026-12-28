@@ -8,12 +8,20 @@ import type { SendCost } from '../../spend/useSendCost'
 
 const HOUR = 3_600_000
 const T0 = 1_800_000_000_000
-const env = vi.hoisted(() => ({ now: 0, cost: {} as SendCost }))
+const env = vi.hoisted(() => ({
+  now: 0,
+  cost: {} as SendCost,
+  retiredSuccessor: null as { option: { label: string }; apply: () => void } | null,
+}))
 
 vi.mock('react-i18next', async (importOriginal) => ({
   ...(await importOriginal<typeof import('react-i18next')>()),
-  useTranslation: () => ({ t: (key: string, options?: Record<string, unknown>) => (options ? `${key}${JSON.stringify(options)}` : key) }),
+  useTranslation: () => ({
+    t: (key: string, options?: Record<string, unknown>) => (options ? `${key}${JSON.stringify(options)}` : key),
+    i18n: { language: 'zh-CN' },
+  }),
 }))
+vi.mock('../useSameCapabilityAlternative', () => ({ useRetiredSuccessor: () => env.retiredSuccessor }))
 vi.mock('../../../observability/useGenerationFeedback', () => ({ useGenerationFeedbackClockValue: (read: (now: number) => unknown) => read(env.now) }))
 vi.mock('../../spend/useSendCost', () => ({ useSampleFinalCost: () => env.cost, useSendCost: () => env.cost }))
 vi.mock('../composerGraphSnapshot', () => ({ useComposerGraph: () => ({ nodes: [], edges: [] }) }))
@@ -21,7 +29,7 @@ vi.mock('../nodeOutsideRows', () => ({ useNodeOutsideRowsHidden: () => false }))
 vi.mock('../../runner/generationRunController', () => ({ confirmAndRunNode: vi.fn() }))
 vi.mock('../composerRun', () => ({ startGenerationFromComposer: vi.fn() }))
 
-const { NodeSampleRow } = await import('./NodeSampleRow')
+const { NodeBelowFailureStrip, NodeSampleRow } = await import('./NodeSampleRow')
 
 const sampleArchetype = { id: 'seedance-2.5-apimart-sample', modeId: 'text_to_video' }
 
@@ -48,6 +56,7 @@ const buttonText = (html: string): string => (html.match(/<button[\s\S]*?<\/butt
 beforeEach(() => {
   env.now = T0 + HOUR
   env.cost = { credits: '21.6', description: '这次约 21.6 积分（$2.16）。' }
+  env.retiredSuccessor = null
 })
 
 describe('这一行在不在：只读样片事实（★9-5 反例）', () => {
@@ -135,5 +144,23 @@ describe('出高清在路上 / 没成', () => {
     expect(html).toContain('data-sample-make-final=""')
     expect(html).toContain('data-sample-final-failure=""')
     expect(html).toContain('generationCommon.sample.failed{&quot;reason&quot;:')
+  })
+})
+
+describe('NodeBelowFailureStrip：已有结果的老配音卡下线后给「换成后继」入口（#2468 + #2473）', () => {
+  it('模型已下线且有配音后继时，条上写音色提示并挂 retired.fail-switch-successor 按钮', () => {
+    env.retiredSuccessor = { option: { label: 'Seed Audio 1.5' }, apply: vi.fn() }
+    const retiredAudio = node({
+      kind: 'audio',
+      status: 'error',
+      error: '[nomi-error:model-retired] 这个模型已下线',
+      result: { id: 'a1', type: 'audio', url: 'nomi-local://asset/p/a1.mp3', createdAt: T0 } as unknown as GenerationNodeResult,
+      meta: { vendor: 'apimart', modelVendor: 'apimart', modelKey: 'nomi-audio', voice: 'alloy' },
+    })
+    const html = renderToStaticMarkup(<NodeBelowFailureStrip node={retiredAudio} />)
+    expect(html).toContain('data-node-below-failure-strip="true"')
+    expect(html).toContain('data-board="retired.fail-switch-successor"')
+    expect(html).toContain('generationCommon.observability.error.modelRetired.hintSuccessorVoice')
+    expect(html).toContain('Seed Audio 1.5')
   })
 })

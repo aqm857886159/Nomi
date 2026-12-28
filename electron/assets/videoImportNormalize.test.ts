@@ -12,7 +12,7 @@ import {
   transcodeTimeoutMs,
   videoNeedsPlayabilityTranscode,
 } from "./videoImportNormalize";
-import { probeMediaMetadata, runBoundedProcess, type BoundedProcessOptions, type MediaProbeMetadata } from "../export/mediaProbe";
+import { BoundedProcessError, probeMediaMetadata, runBoundedProcess, type BoundedProcessOptions, type MediaProbeMetadata } from "../export/mediaProbe";
 
 // 这里的占位字节只驱动转码参数，原件检查由真实导入集成用例覆盖。
 vi.mock("./generatedMediaDecode", () => ({ inspectMediaDecode: async () => ({ verdict: "decodable", message: "" }) }));
@@ -214,6 +214,30 @@ describe("transcodeFileToPlayableMp4IfNeeded — 交给有界运行器的那一�
     });
     await expect(transcodeFileToPlayableMp4IfNeeded(input, "clip.avi", { projectRoot: dir }, readReason)).rejects.toThrow("Error while decoding stream #0:0: Invalid data found when processing input");
     expect(fs.readdirSync(dir)).toEqual(["clip.avi"]);
+  });
+
+  it("keeps a possible live output if the runner cannot confirm process cleanup", async () => {
+    vi.mocked(probeMediaMetadata).mockResolvedValue(probe({ videoCodec: "mpeg4" }));
+    let output = "";
+    vi.mocked(runBoundedProcess).mockImplementation(async (_command, args) => {
+      output = args[args.length - 1]!;
+      fs.writeFileSync(output, "partial", { flag: "wx" });
+      throw new BoundedProcessError("process_cleanup_failed");
+    });
+    await expect(transcodeFileToPlayableMp4IfNeeded(input, "clip.avi", { projectRoot: dir }, readReason))
+      .rejects.toMatchObject({ code: "process_cleanup_failed" });
+    expect(fs.readFileSync(output, "utf8")).toBe("partial");
+
+    // A different file won the name after our preflight. FFmpeg refused it with -n.
+    vi.mocked(runBoundedProcess).mockImplementation(async (_command, args) => {
+      expect(args).toContain("-n");
+      output = args.at(-1)!;
+      fs.writeFileSync(output, "other", { flag: "wx" });
+      return { code: 1, stdout: "", stderr: "File already exists. Exiting." };
+    });
+    await expect(transcodeFileToPlayableMp4IfNeeded(input, "clip.avi", { projectRoot: dir }, readReason))
+      .rejects.toThrow("File already exists");
+    expect(fs.readFileSync(output, "utf8")).toBe("other");
   });
 
   it("探测被同一个信号截断 → 以取消结束，不当探测失败去转码", async () => {

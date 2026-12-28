@@ -276,6 +276,10 @@
   ],
   "appearsInExcluded": [
     {
+      "file": "src/workbench/generationCanvas/regionEdit/RegionEditStrip.tsx",
+      "reason": "只取品牌加载标 NomiLoadingMark 做「正在改」的忙态，不是顶栏入口，不算入口真身出现的一处"
+    },
+    {
       "file": "src/workbench/common/StarterCards.tsx",
       "reason": "空页只用助手浮窗的开合状态给示例让出空间，顶栏入口仍由工作台绘制。"
     },
@@ -418,6 +422,10 @@
     {
       "file": "src/workbench/generationCanvas/components/SelectionPromptSaveController.tsx",
       "reason": "只用了 NomiLogoMark，不是 Agent 脸也不是顶栏，本次不碰"
+    },
+    {
+      "file": "src/workbench/generationCanvas/nodes/NodeFloatingToolbar.tsx",
+      "reason": "画布选区浮条的「交给助手」按钮只用 NomiLogoMark 作图标，不绘制顶栏入口或小球。"
     },
     {
       "file": "src/workbench/generationCanvas/nodes/NodeGenerationComposer.tsx",

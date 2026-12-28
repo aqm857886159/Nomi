@@ -1,18 +1,22 @@
 import React from 'react'
 import type { VendorPricePreview, VendorPriceRequest } from '../../../../electron/shared/contracts/vendorPricePreview'
+import { spokenLineSeconds } from '../../../../electron/shared/audioCapabilities/seedAudio15WireFacts'
 import { getDesktopBridge } from '../../../desktop/bridge'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { getGenerationNodeExecutionKind, isGenerationNodeKind } from '../model/generationNodeKinds'
+import { hasUsableModelForGenerationNode } from '../adapters/modelOptionsAdapter'
 import type { ComposerGraph } from '../nodes/composerGraphSnapshot'
 import { buildCatalogTaskRequest } from '../runner/catalogTaskActions'
 import { resolveGenerationReferences } from '../runner/generationReferenceResolver'
 import { layerSplitComposerState } from '../nodes/layerSplitComposerState'
+import { regionEditExecutionNode, type RegionEditRequest } from '../regionEdit/regionEdit'
 import { sampleByTaskId, type SampleFacts, type SampleFinalRequest } from '../model/sampleFacts'
 import type { PricedItem } from '../../../../electron/shared/contracts/vendorPriceTotals'
 import type { GenerationCanvasState } from '../store/canvasStoreTypes'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { selectCanvasNodeById } from '../store/canvasNodeGenerationIndex'
 import { createComposerGraphSelector } from '../nodes/composerGraphSnapshot'
+import { printableQuote } from './sendCostFormat'
 
 /** 改参数后等这么久再问价（连着改只问最后一次）。 */
 export const PRICE_DEBOUNCE_MS = 100
@@ -24,25 +28,29 @@ const LAYER_SPLIT_PRICE_PLACEHOLDER = 'nomi-local://asset/layer-split-price-plac
 
 /**
  * 约价只读发送那一刻的最终请求（交接处 `archetype-panel-request` 的产出，`buildCatalogTaskRequest`），
- * 不另拼一份；提示词清掉再交主进程（价目和提示词无关，也不让正文过 IPC）。只读、不上传、不发。
+ * 不另拼一份；提示词清掉再交主进程（不让正文过 IPC，改一个字也不重问）。只读、不上传、不发。
+ * 只有选了嗓子念台词的，价跟着念多久走：先折成整秒带过去（`spokenLineSeconds`，主进程从真发的报文折的也是它），秒数没变就不重问。
  * 图层分离一次只拆 1 张：还没放图（发送键灰着）时按「放进那一张之后」要发的请求问价——价只随层数 / 清晰度变，
  * 键上的数不因参考被拿掉而消失（板 2026-11-26-layer-split · layers.no-image-hint「价照印」）。
  */
-function generationPriceCandidate(node: GenerationCanvasNode, graph: ComposerGraph, rowId: string): PriceCandidate {
+function generationPriceCandidate(node: GenerationCanvasNode, graph: ComposerGraph, rowId: string, regionEdit?: RegionEditRequest): PriceCandidate {
   // 目录行能带用户填价的媒体节点都问价目主人，由它判断自填价和官方价目是否适用。
   // 按节点登记表的出图 / 出视频 / 出音频种类认，不按 kind 字面：角色卡、场景卡、首帧卡也是出图节点（旧写法只认 image / video，
   // 它们的发送键、确认卡上永远是「价未知」）。
   const execution = isGenerationNodeKind(node.kind) ? getGenerationNodeExecutionKind(node.kind) : undefined
   if (execution !== 'image' && execution !== 'video' && execution !== 'audio') return { rowId, request: null }
+  if (!hasUsableModelForGenerationNode(node, graph)) return { rowId, request: null }
   try {
     const prompted = node.prompt?.trim() ? node : { ...node, prompt: '…' }
     const draft = layerSplitComposerState(node, graph)?.inputCount === 0
       ? { ...prompted, meta: { ...(prompted.meta ?? {}), referenceImageUrls: [LAYER_SPLIT_PRICE_PLACEHOLDER] } }
       : prompted
     const references = resolveGenerationReferences(draft, { nodes: graph.nodes, edges: graph.edges })
-    const { vendor, request, outputCount } = buildCatalogTaskRequest(draft, { references })
+    // 改一块的比例按源图定（建请求时从这张图里读源图尺寸），问价和真发给的是同一张图，约价才不会按方图报。
+    const { vendor, request, outputCount } = buildCatalogTaskRequest(draft, { references, ...(regionEdit ? { regionEdit, referenceContext: graph } : {}) })
+    const spokenSeconds = node.prompt?.trim() && request.extras?.preset_voice ? spokenLineSeconds(request.prompt, request.extras.speech_rate) : null
     return { rowId, ...(outputCount ? { outputCount } : {}),
-      request: { vendorKey: vendor, request: { ...request, prompt: '', negativePrompt: undefined } } }
+      request: { vendorKey: vendor, request: { ...request, prompt: '', negativePrompt: undefined }, ...(spokenSeconds ? { spokenSeconds } : {}) } }
   } catch {
     return { rowId, request: null }
   }
@@ -92,15 +100,20 @@ export type PriceCandidate = Readonly<{ rowId: string; request: VendorPriceReque
 
 /**
  * 一个要发出去的节点的问价单——确认卡唯一的造法（画布批量、列表「生成全部」、单节点、任务中心重试、分镜批量都从这里造）：
- * 普通生成问的是发送键那一份（`priceRequest`）；出高清问的是出高清钮那一份（`sampleFinalPriceRequest`，按样片号）。
+ * 普通生成问的是发送键那一份（`priceRequest`）；出高清问的是出高清钮那一份（`sampleFinalPriceRequest`，按样片号）；
+ * 改一块问的是写字框那一份（带圈图、比例照源图）。
  * `graph` 是这个节点读参考的那张图（还没落到画布上的草稿传草稿图）。
  */
 export function priceCandidateOf(
   node: GenerationCanvasNode,
   graph: ComposerGraph,
-  options: { rowId?: string; sampleFinal?: SampleFinalRequest } = {},
+  options: { rowId?: string; sampleFinal?: SampleFinalRequest; regionEdit?: RegionEditRequest } = {},
 ): PriceCandidate {
   const rowId = options.rowId ?? node.id
+  if (options.regionEdit) {
+    const edited = regionEditExecutionNode(node, options.regionEdit)
+    return generationPriceCandidate(edited, { nodes: [edited], edges: [] }, rowId, options.regionEdit)
+  }
   if (!options.sampleFinal) return generationPriceCandidate(node, graph, rowId)
   const sample = sampleByTaskId(node, options.sampleFinal.draftTaskId)
   return { rowId, request: sample ? sampleFinalPriceRequest(sample, options.sampleFinal.resolution) : null }
@@ -135,7 +148,8 @@ export type NodePricePreview = {
  * 改参数后旧数暂留 `PRICE_HOLD_MS`，新数回来直接替换，中间不闪箭头、不闪 0。
  */
 export function useNodePricePreview(node: GenerationCanvasNode, graph: ComposerGraph): NodePricePreview {
-  return usePricePreview(React.useMemo(() => priceRequest(node, graph), [node, graph]))
+  const usableModel = hasUsableModelForGenerationNode(node, graph)
+  return usePricePreview(React.useMemo(() => (usableModel ? priceRequest(node, graph) : null), [node, graph, usableModel]))
 }
 
 /** 一份约价请求的公开估价（节点发送键、出高清按钮共用这一套暂留 / 防抖 / 防倒灌）。null = 不约价。 */
@@ -195,20 +209,20 @@ function createPriceRequestsSelector(nodeIds: readonly string[]): (state: Pick<G
  * 某一镜改了参数、新价还没回来：和发送键同一条暂留规则（`PRICE_HOLD_MS`）——同一组镜头上一次的整组价先留着，
  * 新价回来直接换；过了还没回来才收成 undefined。否则卡上的逐镜明细会在每次改参数时先消失一下（展开的也被收起）。
  */
-export function useNodesPricePreview(nodeIds: readonly string[]): readonly PricedItem[] | undefined {
+export function useNodesPricePreview(nodeIds: readonly string[]) {
+  type Batch = { key: string; items: readonly PricedItem[] }
   const idsKey = nodeIds.join('\n')
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const selector = React.useMemo(() => createPriceRequestsSelector(nodeIds), [idsKey])
   const key = useGenerationCanvasStore(selector)
-  const [result, setResult] = React.useState<{ key: string; items: readonly PricedItem[] }>()
+  const [result, setResult] = React.useState<Batch>()
   const [expiredFor, setExpiredFor] = React.useState<string | null>(null)
   // 和 usePricePreview 同一个写法：上一次印着的整组、请求变了那一刻要暂留的整组，都在渲染里同步定（不等 effect，否则闪一帧）。
-  const shown = React.useRef<{ idsKey: string; items: readonly PricedItem[] } | null>(null)
-  const change = React.useRef<{ key: string | null; prior: readonly PricedItem[] | null }>({ key: null, prior: null })
-  if (change.current.key !== key) change.current = { key, prior: shown.current?.idsKey === idsKey ? shown.current.items : null }
-  const current = result && result.key === key ? result.items : undefined
-  const items = current ?? (expiredFor !== key ? change.current.prior ?? undefined : undefined)
-  shown.current = items ? { idsKey, items } : null
+  const shown = React.useRef<{ idsKey: string; batch: Batch } | null>(null)
+  const change = React.useRef<{ key: string | null; prior?: Batch }>({ key: null })
+  if (change.current.key !== key) change.current = { key, prior: shown.current?.idsKey === idsKey ? shown.current.batch : undefined }
+  const batch = result?.key === key ? result : expiredFor !== key ? change.current.prior : undefined
+  shown.current = batch ? { idsKey, batch } : null
   React.useEffect(() => {
     let active = true
     // 用 globalThis 的计时器：卡的钩子也在没有 window 的测试渲染器里跑（useAgentPanelSpendCard.test.ts）。
@@ -216,5 +230,16 @@ export function useNodesPricePreview(nodeIds: readonly string[]): readonly Price
     readPricedItems(JSON.parse(key) as (VendorPriceRequest | null)[], (items) => { if (active) setResult({ key, items }) })
     return () => { active = false; globalThis.clearTimeout(hold) }
   }, [key])
-  return items
+  // 只在点击时核对。用问价的同一个选择器，带上上游参考。暂留的数只属于原来的请求。
+  const currentFor = (selected: ReadonlySet<string>) => {
+    const live = selector(useGenerationCanvasStore.getState())
+    if (live === key && (!batch || batch.key === key)) return true
+    const requests = (value: string) => (JSON.parse(value) as unknown[]).map(request => JSON.stringify(request))
+    const rendered = requests(key)
+    const latest = live === key ? rendered : requests(live)
+    const priced = batch && batch.key !== key ? requests(batch.key) : rendered
+    return nodeIds.every((id, index) => !selected.has(id) || (latest[index] === rendered[index]
+      && (priced[index] === rendered[index] || !printableQuote(batch?.items[index]?.price))))
+  }
+  return { items: batch?.items, currentFor }
 }

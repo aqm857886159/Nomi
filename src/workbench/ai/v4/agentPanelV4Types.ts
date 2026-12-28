@@ -88,8 +88,8 @@ export type PermissionTier = ProjectAgentApprovalPolicy['mode']
 /** composer 底栏可弹的四个层，一次只开一个（推理档位 2026-12-05 并进模型菜单，不再单开一层）。 */
 export type ComposerPopover = 'model' | 'skill' | 'permission' | 'context'
 
-type V4ChipKind = 'file' | 'skill' | 'prompt' | 'clip'
-export type V4Chip = Readonly<{ reference?: { url: string; kind:'image'|'video'|'audio'; index?:number }; id?: string; kind: V4ChipKind; label: string; description?: string; cover?: string; preview?: { url: string; type: 'image' | 'video' }; illustration?: boolean }>
+type V4ChipKind = 'file' | 'skill' | 'prompt' | 'clip' | 'node'
+export type V4Chip = Readonly<{ reference?: { url: string; kind:'image'|'video'|'audio'; index?:number }; id?: string; kind: V4ChipKind; label: string; versionNo?: number; deleted?: true; description?: string; cover?: string; preview?: { url: string; type: 'image' | 'video' }; illustration?: boolean }>
 
 /** 当前引用绑定主人动作；历史 V4Chip 只读，不携带取消选中。 */
 export type V4ComposerReference = V4Chip & Readonly<{
@@ -208,6 +208,8 @@ export type InterventionData = Readonly<{
    */
   answerDraft?: string
   plan?: readonly PlanRow[]
+  /** 这一下大约多少钱（写在「取消 / 生成」那一行左边）：就是图上发送键印的那一格，字和单位都不另算。 */
+  estimate?: Readonly<{ text: string; unit: SendCostAmountUnit }>
   /**
    * 付费卡的逐镜价格折叠（SpendCardQ1 板 card.per-shot，D5）：已知镜价不同、或混有算不出价的镜时出现，展开每镜一行
    * （镜号 · 模型 · 比例 · 时长 + 那一镜的价）+ 仅含已知项的小计（复用 `sumPricesByUnit` + `priceTotalsText`，不标成总价 / Total）。

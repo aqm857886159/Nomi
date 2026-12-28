@@ -12,6 +12,7 @@ export const DRAFT_CANVAS_LANDING_KEY = "canvasLanding";
 
 // 内置 Agent 与规划器在同一进程。跨出主进程的 MCP JSON 保持原有形状。
 export const SAVED_STORYBOARD_ROWS = Symbol("savedStoryboardRows");
+export const DRAFT_PROMPT_OMISSIONS = Symbol('draftPromptOmissions');
 export const WRITTEN_DRAFT_FIELDS = Symbol('writtenDraftFields');
 export const WRITTEN_SHOT_IDS = Symbol("writtenShotIds");
 /** `opened`：写完那一刻，他左边开着的就是这一份（渲染层照实报，不是「该打开了」）。 */
@@ -60,7 +61,11 @@ export type DraftCanvasLanding =
   | Readonly<{ state: "not_placed"; reason: "document_plan"; /** 读回执时才有：渲染层写完那一刻报的。 */ opened?: boolean }>
   | Readonly<{ state: "not_placed"; reason: "project_closed" | "not_landed" }>;
 
-export function draftCanvasLandingOf(result: unknown): DraftCanvasLanding | undefined {
+export function draftCanvasLandingOf(result: unknown): DraftCanvasLanding | { state: "edited"; updated: string[] } | undefined {
+  // 只有本次写入的节点回执能证明投影。文稿 Run 缺节点号、或留着旧号，均不能替代它。
+  const rows = isRecord(result) ? documentReceiptOf(result)?.[SAVED_STORYBOARD_ROWS] : undefined;
+  if (rows?.some(row => row.projection)) return { state: "edited", updated: rows.flatMap(({ projection }) =>
+    projection?.state === "updated" && projection.nodeId ? [projection.nodeId] : []) };
   const record = isRecord(result) && result[DRAFT_CANVAS_LANDING_KEY];
   if (!isRecord(record)) return undefined;
   if (record.state === "not_placed") {
@@ -79,8 +84,12 @@ export function draftCanvasLandingOf(result: unknown): DraftCanvasLanding | unde
 
 /** 给模型转述的一句话（英文，对模型说、带下一步）。`undefined` = 宿主没报落地结果，回执就不提画布。 */
 const KEPT_NOTICE = "The user's changes were kept on the canvas. Read the current node before describing or editing it.";
-export function describeDraftCanvasLanding(landing: DraftCanvasLanding | undefined): string | undefined {
+export function describeDraftCanvasLanding(landing: ReturnType<typeof draftCanvasLandingOf>): string | undefined {
   if (!landing) return undefined;
+  if (landing.state === "edited") {
+    const cards = landing.updated.length ? "Updated canvas cards: " + landing.updated.join(", ") + "." : "No full canvas card update was confirmed.";
+    return "Saved the document edits. " + cards + " See each shot for the actual changes. This edit did not start generation or incur a charge.";
+  }
   if (landing.state === "placed") {
     if (landing.editEffects?.some(effect => effect.effect === "kept")) return KEPT_NOTICE + " This edit did not start generation or incur a charge.";
     const ids = landing.nodes.map((node) => node.nodeId).join(", ");
@@ -248,6 +257,19 @@ function formatEditDiff(entry: ReturnType<typeof editedShotsOf>[number], kept?: 
   return parts.size ? `${entry.shotId} [${[...parts.values()].join(", ")}]` : "";
 }
 
+function documentEdit(row: SavedStoryboardRows[number]) {
+  const edit = row.projection;
+  if (!edit) return "";
+  const saved = row.written?.map(write => write.field).join(", ") || "none";
+  const status = {
+    updated: "updated", partial: "partly updated; check the other fields before generating",
+    protected: "kept the user's edits", pending: "update not confirmed yet",
+    missing: "no matching main card", ambiguous: "could not confirm a unique current card", unchanged: "no input changed",
+  }[edit.state];
+  const changed = edit.fields.length ? " (" + edit.fields.join(", ") + ")" : "";
+  return ", document changes: " + saved + ", canvas" + (edit.nodeId ? " nodeId=" + edit.nodeId : "") + " " + status + changed;
+}
+
 export function writtenDraftFields(result: unknown): readonly import('../agentCapabilities/seenWrite').Evidence[] {
   if (!isRecord(result)) return [];
   if (Array.isArray(result.revised)) return result.revised.flatMap(writtenDraftFields);
@@ -260,6 +282,22 @@ export function writtenDraftFields(result: unknown): readonly import('../agentCa
       && edit.shotId === write.target.at(-1) && retained(edit, write.field)));
   }
   return documentReceiptOf(record)?.[SAVED_STORYBOARD_ROWS]?.flatMap(row => row.written ?? []) ?? [];
+}
+
+function promptOmissionLines(record: Record<string, unknown>, rows: SavedStoryboardRows | undefined, kept: readonly GenerationEditEffect[]) {
+  const lines: string[] = [];
+  const omissions = rows ? rows.flatMap(row => row.omissions ?? [])
+    : DRAFT_PROMPT_OMISSIONS in record ? record[DRAFT_PROMPT_OMISSIONS] as readonly import('../agentCapabilities/seenWrite').PromptOmission[] : [];
+  if (omissions.length) {
+    const written = writtenDraftFields(record);
+    for (const { shotId, field, parts } of omissions) {
+      if (kept.some(edit => edit.shotId === shotId && retained(edit, field))) continue;
+      if (written.some(cell => cell.target.at(-1) === shotId && cell.field === field && cell.coverage === 'full')) {
+        lines.push(shotId + ' ' + field + ' 原稿有、新稿没有 ' + JSON.stringify(parts));
+      }
+    }
+  }
+  return lines;
 }
 
 /**
@@ -311,7 +349,7 @@ export function summarizeDraftedShotsForModel(result: unknown, operationId?: str
       `savedParams={${formatParamPairs(Object.entries(row.parameters).filter(([key, value]) => key !== "aspect_ratio" || value !== row.aspect))}}`,
     ];
     const label = row.role === "anchor" ? "Anchor" : `Shot ${row.index}`;
-    return `- ${label} ${JSON.stringify(row.title)} (shotId=${row.shotId}): ${facts.filter(Boolean).join(", ")}`;
+    return `- ${label} ${JSON.stringify(row.title)} (shotId=${row.shotId}): ${facts.filter(Boolean).join(", ")}${documentEdit(row)}`;
   }) : shots.map(({ shot, index }) => {
     const { candidate } = shot;
     const label = shot.role === "anchor" ? `Anchor ${index + 1}` : `Shot ${index + 1}`;
@@ -411,6 +449,7 @@ export function summarizeDraftedShotsForModel(result: unknown, operationId?: str
     }
     if (typeof record.defaultDeviationNote === "string") lines.push(record.defaultDeviationNote);
   }
+  lines.push(...promptOmissionLines(record, rows, kept));
   for (const note of [record.note, !kept.length && record.notice, document !== record && document?.notice]) if (typeof note === "string") lines.push(note);
   return [heading, ...lines, ...changed, ...unused, ...(changed.length || unused.length ? ["Tell the user in one sentence."] : []), ...outcomes].join("\n");
 }

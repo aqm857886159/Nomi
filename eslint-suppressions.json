@@ -112,11 +112,6 @@
       "count": 11
     }
   },
-  "electron/assets/videoImportNormalize.ts": {
-    "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 1
-    }
-  },
   "electron/capabilityCore/apimartGenerationProvider.ts": {
     "generic-map-eviction/no-restricted-syntax": {
       "count": 5
@@ -653,11 +648,6 @@
   "scripts/canvas-image-sharpness-measure.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 2
-    }
-  },
-  "scripts/canvas-store-subscriptions.test.mjs": {
-    "no-control-regex": {
-      "count": 1
     }
   },
   "scripts/check-app-icons.cjs": {

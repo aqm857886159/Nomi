@@ -15,6 +15,8 @@ import { generationCanvasTools } from '../generationCanvas/agent/generationCanva
 import { resolveReferenceSlots } from '../generationCanvas/runner/referenceSlots'
 import { planReferenceProjection, type CandidateReferenceInput } from '../generationCanvas/model/referenceInputSlots'
 import { readReferenceList, withReferenceList } from '../generationCanvas/nodes/controls/referenceList'
+import { presentationTarget } from '../creation/storyboard/exec/storyboardNodeBinding'
+import { hasUsableResult } from '../generationCanvas/runner/generationScopeFacts'
 import { resultUrl } from '../generationCanvas/runner/referenceUrl'
 import { ASPECT_EXPLICIT_META_KEY } from '../../../electron/shared/canvas/aspectExplicit'
 import { ASPECT_RATIO_ALIAS_KEY, isAspectRatioControl } from '../generationCanvas/nodes/controls/parameterControlModel'
@@ -122,6 +124,15 @@ function referenceOwnership(previous: readonly string[], { local, connected }: R
   if (available.some(edge => owned.some(item => item.url === edge.url))) matches = false
   if (connected.filter(edge => ordered.includes(edge)).some((edge, i) => edge !== ordered[i])) matches = false
   return { matches: matches && fieldStamp(uploads) === fieldStamp(local), owned, remaining }
+}
+
+// A retake belongs to one current original. The candidate revision may advance even when the user kept their prompt.
+export function canvasOfferTarget(nodes: readonly GenerationCanvasNode[], operationId: string, shotId: string) {
+  const matches = nodes.filter(item => item.meta?.productionRunId === operationId && item.meta.productionShotId === shotId
+    && !item.meta.storyboardDesignId && !item.meta.storyboardKeyframe && !item.regeneratedFrom && !item.derivedFrom)
+  if (matches.length !== 1) return
+  const node = matches[0]!
+  return { ...presentationTarget(shotId, node), hasResult: hasUsableResult(node), promptStamp: fieldStamp(node.prompt ?? '') ?? undefined }
 }
 
 export function inspectLandedReferences(node: GenerationCanvasNode) {

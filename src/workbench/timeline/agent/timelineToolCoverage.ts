@@ -21,6 +21,9 @@ export const TIMELINE_OPERATION_TOOL_COVERAGE: Readonly<Record<TimelineOperation
   'clip-audio': ['set_clip_properties'],
   'clip-framing': ['set_clip_properties'],
   aspect: ['set_aspect_ratio'],
+  'spoken-captions': {
+    omit: 'UI auto-captions transcription action from speech audio; assistant reads transcripts via read_transcript/find_transcript and adds or edits captions via add_texts and update_texts.',
+  },
   'source-window': {
     omit: 'External MCP legacy op; in-app assistant adjusts source offset via swap_clip_media and length via set_clip_properties.',
   },

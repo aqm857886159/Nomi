@@ -132,6 +132,8 @@ export const COST_LABEL_EXACT = Object.freeze({
   'generationCommon.composer.sendCostLowBalance.topUp': Object.freeze({ 'zh-CN': '去充值', en: 'Top up' }),
   'generationCommon.composer.sendCostLowBalance.topUpAria': Object.freeze({ 'zh-CN': '去{{vendor}}充值（还差 {{value}} 积分）', en: 'Top up on {{vendor}} (short {{value}} credits)' }),
   'generationCommon.composer.sendCostLowBalance.description': Object.freeze({ 'zh-CN': '当前余额约 {{balance}} 积分，这次约需 {{need}} 积分，还差 {{shortfall}} 积分。充值后返回即可继续生成。', en: 'Current balance is about {{balance}} credits; this run needs about {{need}} credits ({{shortfall}} short). Return after topping up to continue.' }),
+  // 供应商先押后退的那句（APIMart 官方文档写明提交时按上限先押）：不说清，看着像约价写错了。只认这一句。
+  'generationCommon.composer.sendCostLowBalance.heldDescription': Object.freeze({ 'zh-CN': '这次大约只花 {{cost}} 积分，但{{vendor}}会先押 {{need}} 积分（按最长时长），出完按实际扣，多的退回。余额约 {{balance}} 积分，还差 {{shortfall}} 积分才押得下。', en: 'This run costs only about {{cost}} credits, but {{vendor}} first holds {{need}} credits (the longest length), then charges what was used and returns the rest. Your balance is about {{balance}} credits, {{shortfall}} short of the hold.' }),
   'modelSetup.apimartVerification.credits': Object.freeze({ 'zh-CN': '{{value}} 积分', en: '{{value}} credits' }),
   'taskCenter.row.settledCredits': Object.freeze({ 'zh-CN': '{{amount}} 积分', en: '{{amount}} credits' }),
   'taskCenter.row.settledRefunded': Object.freeze({ 'zh-CN': '0 积分 · 已退回', en: '0 credits · refunded' }),

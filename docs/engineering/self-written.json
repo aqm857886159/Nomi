@@ -2027,6 +2027,10 @@
       "reason": "创作向视频处理：抽帧、切镜检测、深度、拆解"
     },
     {
+      "path": "electron/shared/localSpeech/listenResult.ts",
+      "reason": "听一份素材的回话长什么样：助手读稿和剪辑页自动字幕认同一份"
+    },
+    {
       "path": "electron/video/transcriptListening.ts",
       "reason": "素材听写的编排：读没听过的素材时起一次本机转写、报还要多久、缺文件先问创作者；识别引擎是 whisper.cpp，结果只落在 transcriptCache"
     },
@@ -2275,6 +2279,10 @@
       "reason": "首次使用引导与演示素材"
     },
     {
+      "path": "electron/localSpeech/localSpeechEngine.ts",
+      "reason": "本地转写 provider 的编排：引擎是 whisper.cpp，我们只编排下载、校验、分段与回落规则"
+    },
+    {
       "path": "electron/localSpeech/localSpeechErrors.ts",
       "reason": "本地转写 provider 的编排：引擎是 whisper.cpp，我们只编排下载、校验、分段与回落规则"
     },
@@ -2292,6 +2300,10 @@
     },
     {
       "path": "electron/localSpeech/localSpeechServer.ts",
+      "reason": "本地转写 provider 的编排：引擎是 whisper.cpp，我们只编排下载、校验、分段与回落规则"
+    },
+    {
+      "path": "electron/localSpeech/localSpeechSound.ts",
       "reason": "本地转写 provider 的编排：引擎是 whisper.cpp，我们只编排下载、校验、分段与回落规则"
     },
     {
@@ -4338,6 +4350,30 @@
       "reason": "画布节点的生成执行：提交、轮询、失败归属"
     },
     {
+      "path": "src/workbench/generationCanvas/regionEdit/regionEdit*",
+      "reason": "「改一块」：哪几个模型能局部改、圈图按各家官方要求画、改好的一版落进哪张卡，都是 Nomi 的模型档案与版本语义；取景框接裁剪那个，发送与确认接画布单张那条路（docs/engineering/direction-checks/2026-12-27-edit-one-area.md）"
+    },
+    {
+      "path": "src/workbench/generationCanvas/regionEdit/RegionEdit*",
+      "reason": "「改一块」：哪几个模型能局部改、圈图按各家官方要求画、改好的一版落进哪张卡，都是 Nomi 的模型档案与版本语义；取景框接裁剪那个，发送与确认接画布单张那条路（docs/engineering/direction-checks/2026-12-27-edit-one-area.md）"
+    },
+    {
+      "path": "src/workbench/ai/v4/RegionEditAskBody.tsx",
+      "reason": "「改一块」助手那一半：把他说的框和那句话递给窗口、等他点头、把他的决定说给模型，Nomi 自己的花钱语义（docs/engineering/direction-checks/2026-12-27-edit-one-area.md）"
+    },
+    {
+      "path": "electron/agentLane/laneAreaEdit.ts",
+      "reason": "「改一块」助手那一半：把他说的框和那句话递给窗口、等他点头、把他的决定说给模型，Nomi 自己的花钱语义（docs/engineering/direction-checks/2026-12-27-edit-one-area.md）"
+    },
+    {
+      "path": "electron/shared/agentCapabilities/areaEdit.ts",
+      "reason": "「改一块」助手那一半：把他说的框和那句话递给窗口、等他点头、把他的决定说给模型，Nomi 自己的花钱语义（docs/engineering/direction-checks/2026-12-27-edit-one-area.md）"
+    },
+    {
+      "path": "src/workbench/generationCanvas/runner/generationNodeReadiness.ts",
+      "reason": "画布节点的生成执行：提交、轮询、失败归属"
+    },
+    {
       "path": "src/workbench/generationCanvas/runner/textProcessPresets.ts",
       "reason": "画布节点的生成执行：提交、轮询、失败归属"
     },
@@ -5100,6 +5136,18 @@
     {
       "path": "src/workbench/timeline/TimelineGenerationFeedback.tsx",
       "reason": "已采纳片段按画布节点展示再生成进度，保留原剪辑位置"
+    },
+    {
+      "path": "src/workbench/timeline/autoCaptions.ts",
+      "reason": "剪辑页点一下自动字幕：按时间轴现在的样子一份一份听、报听到哪了、随时能停、听完一次上齐；听写走 transcriptListening，落字走时间轴内核"
+    },
+    {
+      "path": "src/workbench/timeline/spokenCaptions.ts",
+      "reason": "把素材里说的话对到成片时间轴的哪一镜哪一帧、分成一行一条、跳过已经有字幕的地方；分词用系统自带的 Intl.Segmenter，镜头与时间轴的对应关系是 Nomi 独有"
+    },
+    {
+      "path": "src/workbench/preview/AutoCaptions.tsx",
+      "reason": "自动字幕的那一下和听到哪了的提示条，和 autoCaptions 同一件事的界面，按钮用设计系统的"
     },
     {
       "path": "src/workbench/timeline/clipState.ts",
@@ -7644,13 +7692,14 @@
     },
     {
       "id": "lane-session-io",
-      "capability": "会话落盘与历史读：pi SessionManager v3 之上的 0600 权限、单持有者互斥、v4→v3 无损迁移、老对话打开时在内存里换成 pi 认识的存法、分页与输入还原",
+      "capability": "会话落盘与历史读：pi SessionManager v3 之上的 POSIX 0600 和 Windows 访问名单、单持有者互斥、v4→v3 无损迁移、老对话打开时在内存里换成 pi 认识的存法、分页与输入还原",
       "status": "justified",
       "paths": [
         "electron/agentLane/laneSession.mts",
         "electron/agentLane/laneOpeningWords.mts",
         "electron/agentLane/laneSessionV4Migration.mts",
         "electron/agentLane/laneFileSystem.mts",
+        "electron/agentLane/laneWindowsAcl.mts",
         "electron/agentLane/laneHistory.mts",
         "electron/agentLane/laneHistoryPage.mts",
         "electron/agentLane/laneOriginalInput.mts",
@@ -7662,6 +7711,10 @@
       ],
       "alternativesChecked": [
         {
+          "name": "Windows PowerShell 5.1 与 .NET Framework 的 Directory.CreateDirectory(path, DirectorySecurity)（在用）",
+          "source": "https://learn.microsoft.com/en-us/dotnet/api/system.io.directory.createdirectory?view=netframework-4.8.1"
+        },
+        {
           "name": "pi 1.7.0 的 SessionManager v3 / buildSessionProjection / appendContextEdit（在用）",
           "source": "electron/agentLane/laneSession.mts:13"
         },
@@ -7670,8 +7723,8 @@
           "source": "docs/research/2026-09-07-pi-reference-implementation-conformance.md"
         }
       ],
-      "whyNotIntegrated": "适配层，不是第二份持久化：会话里是用户的原稿正文，所以文件 0600 / 目录 0700 由我们收紧（领域约束：隐私承诺），且老用户 0.85.1 的 v4 会话文件在首次打开时无损单向升级到 SessionManager v3；2026-12-27 前创作者的话存成自造角色，打开时只在内存里换成 pi 的 custom_message，盘上老行不动。",
-      "revisitWhen": "pi 的 SessionManager 默认写 0600 文件权限且存量 v4 迁移窗口结束时"
+      "whyNotIntegrated": "会话包含用户原稿。pi 不负责项目目录的访问名单。POSIX 文件用 0600、目录用 0700，Windows 通过系统接口把访问权限限于当前用户和系统，在写入或替换前复核。老用户 0.85.1 的 v4 会话文件在首次打开时无损单向升级到 SessionManager v3；2026-12-27 前创作者的话存成自造角色，打开时只在内存里换成 pi 的 custom_message，盘上老行不动。",
+      "revisitWhen": "pi 能直接保证 POSIX 权限与 Windows 目录和文件的访问名单，且存量 v4 迁移窗口结束时"
     },
     {
       "id": "lane-workspace",
@@ -8721,10 +8774,12 @@
     },
     {
       "id": "spend-card-host-hook",
-      "capability": "Agent 面板付费卡的接线 hook（D2 SpendCardQ1）：出价（对话投影推来）× 那几镜节点的现读事实 → 卡的投影；主按钮那一下（交给画布 / 定位到节点）与「取消 / 先不发了」各自的在飞标记；按过「生成」的那几镜（卡关时闪）",
+      "capability": "Agent 面板付费卡的接线 hook（D2 SpendCardQ1）：出价（对话投影推来）× 那几镜节点的现读事实 → 卡的投影；主按钮那一下（交给画布 / 定位到节点）与「取消 / 先不发了」各自的在飞标记；按过「生成」的那几镜（卡关时闪）。「改一块」的两个接线 hook 同一类：图上写字框和对话栏那一格读同一份框、话、模型、约价（useRegionEditOffer），两边的「生成」是同一下（useRegionEditAskSlot）",
       "status": "justified",
       "paths": [
-        "src/workbench/ai/v4/useAgentPanelSpendCard.ts"
+        "src/workbench/ai/v4/useAgentPanelSpendCard.ts",
+        "src/workbench/ai/v4/useRegionEditAskSlot.tsx",
+        "src/workbench/generationCanvas/regionEdit/useRegionEditOffer.ts"
       ],
       "alternativesChecked": [
         {
@@ -8965,6 +9020,48 @@
       "revisitWhen": "画板文档尺寸不再跟着画框走（例如画框只做视图缩放、尺寸只由比例和尺寸框决定），或节点外壳把「拖把手结束」交给节点自己处理时，删掉这份判定，改在拖完那一下提交。"
     },
     {
+      "id": "agent-canvas-reference-version",
+      "capability": "助手引用画布结果时，区分本次选择的版本与消息实际发出的版本",
+      "status": "justified",
+      "paths": [
+        "src/workbench/ai/resident/sentCanvasMedia.ts",
+        "src/workbench/ai/v4/CanvasSelectionChips.tsx",
+        "src/workbench/generationCanvas/agent/canvasVersionFocus.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "复用节点结果历史的稳定版本号和媒体列表",
+          "source": "src/workbench/generationCanvas/model/nodeResultLifecycle.ts"
+        },
+        {
+          "name": "复用 V4Chip 的版本、封面与删除标记",
+          "source": "src/workbench/ai/v4/agentPanelV4Types.ts"
+        }
+      ],
+      "whyNotIntegrated": "显式选版只在当前项目的这次选区内有效，不改主图。已发引用按原卡、结果编号和版本号找封面，不能拿后来选中的主图顶替。折叠只影响显示，发送和移除仍按完整选区。订阅与比较复用 Zustand。",
+      "revisitWhen": "画布引用接口能同时提供随选区失效的选版和按已发结果回查的封面时，收回这层接线。"
+    },
+    {
+      "id": "storyboard-present-edits",
+      "capability": "分镜改写后核对原镜头主卡，确定本轮哪些镜头可重新报价",
+      "status": "justified",
+      "paths": [
+        "src/workbench/capability/storyboardPresentEdits.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "复用分镜编辑回执中实际写到主卡的字段",
+          "source": "src/workbench/creation/storyboard/agentStoryboardDesign.ts"
+        },
+        {
+          "name": "复用唯一镜头节点查找与报价目标身份",
+          "source": "src/workbench/creation/storyboard/exec/storyboardNodeBinding.ts"
+        }
+      ],
+      "whyNotIntegrated": "文稿已保存不代表已有结果的主卡已同步。只有本项目、本会话、本轮点名且写入原卡的改动可供重新报价一次，报价时还要核对目标与输入。缓存复用 BoundedCache。",
+      "revisitWhen": "分镜写入回执能直接为同轮报价提供可复核、一次消费的原卡改动时，移除单独记录。"
+    },
+    {
       "id": "agent-inline-reference-admission",
       "capability": "常驻 Agent 的句中媒体引用：把共享 PromptEditor 的原件缩略图与现有项目附件准入、会话寿命和 canonical claim 对齐",
       "status": "justified",
@@ -8990,7 +9087,7 @@
     },
     {
       "id": "mcp-client-usage-status",
-      "capability": "AI 助手连接卡的「谁在用 Nomi」：主进程内存里按助手记工具调用与握手（账本）、把变化推给设置卡、卡上的订阅读取，以及工具展示名（中英）",
+      "capability": "记录 MCP 助手在 Nomi 的握手与工具调用，向设置页推送使用情况和工具显示名，在同一设置窗口用管理页验证结果和当前配置筛选可接手模型任务的助手",
       "status": "justified",
       "plan": "docs/plan/2026-10-05-mcp-official-sdk.md",
       "paths": [
@@ -8998,6 +9095,8 @@
         "electron/capabilityCore/mcpUsageIpc.ts",
         "electron/shared/mcpToolDisplayTitles.ts",
         "src/ui/onboarding/useMcpUsage.ts",
+        "src/ui/onboarding/assistantConnectionContext.ts",
+        "src/ui/onboarding/useConnectedModelAssistants.ts",
         "src/devlab/designLab/hostConfig/useLabLocale.ts"
       ],
       "alternativesChecked": [
@@ -9012,10 +9111,22 @@
         {
           "name": "相对时间（刚刚 / N 小时前）：平台自带 Intl.RelativeTimeFormat，已直接使用，没有自写格式化",
           "source": "https://developer.mozilla.org/docs/Web/JavaScript/Reference/Global_Objects/Intl/RelativeTimeFormat"
+        },
+        {
+          "name": "沿用 useMcpUsage 的首读与订阅。使用记录没有配置版本或管理页验证失败的结论。",
+          "source": "src/ui/onboarding/useMcpUsage.ts:10"
+        },
+        {
+          "name": "沿用 React Context 在同一设置窗口共享管理页验证结果。模型页保持挂载，切换页签时不再握手。",
+          "source": "src/workbench/settings/SettingsDialog.tsx:98"
+        },
+        {
+          "name": "实连只由 ConnectAssistantCard 发起。模型页复用结果，不向助手发验证请求。",
+          "source": "src/ui/onboarding/ConnectAssistantCard.tsx:202"
         }
       ],
-      "whyNotIntegrated": "领域约束：「这个助手这次运行里用了哪个 Nomi 工具、几次、还有几个没跑完」是 Nomi 工具面的事实，只有 Nomi 的工具目录与回环 RPC 边界知道；通用的部分（推送、相对时间、协议）都已接现成能力，自写的只剩一本几十行的账与一张展示名表。",
-      "revisitWhen": "MCP SDK 提供跨传输的会话 / 调用观测钩子，或要把使用情况持久化成审计账时（审计走收据，不走这本账）"
+      "whyNotIntegrated": "只有 Nomi 的工具目录与回环 RPC 边界知道每次工具调用归属。助手能否接手还取决于本次设置窗口的验证结果、受管配置是否更换，以及最近握手是否晚于更换时间。协议、事件、订阅和窗口内传值使用现成实现。",
+      "revisitWhen": "主进程提供同时绑定客户端、配置版本和最近有效握手的可用性投影时，移除渲染层的配置变化记录和跨页验证结果传递。SDK 支持跨传输统计或需要持久化审计时复查内存账本。"
     },
     {
       "id": "modal-input-layer",
@@ -9047,12 +9158,15 @@
     },
     {
       "id": "starter-examples",
-      "capability": "空白文稿和画布的示范入口。文稿功能逐项归到示范，点卡只把样稿交给现有编辑器和选区。助手浮窗打开时，示例仍能在旁边操作。",
+      "capability": "空白文稿、画布和剪辑页的示范入口。各页功能逐项归到示范，点卡只把样稿交给现有编辑器、画布或时间轴内核。助手浮窗打开时，示例仍能在旁边操作。",
       "status": "justified",
       "paths": [
         "src/workbench/common/StarterCards.tsx",
         "src/workbench/creation/WritingExamples.tsx",
-        "src/workbench/creation/writingExamplesModel.ts"
+        "src/workbench/creation/writingExamplesModel.ts",
+        "src/workbench/preview/EditingExamples.tsx",
+        "src/workbench/preview/applyEditingExample.ts",
+        "src/workbench/preview/editingExamplesModel.ts"
       ],
       "alternativesChecked": [
         {
@@ -9717,6 +9831,7 @@
       "paths": [
         "electron/export/ffmpegTextOverlayGraph.ts",
         "src/workbench/export/textOverlayPng.ts",
+        "src/workbench/preview/PreviewTextLayer.tsx",
         "src/workbench/preview/inspector/TextClipFields.tsx",
         "src/workbench/timeline/textFonts.ts",
         "src/workbench/timeline/textLayout.ts",

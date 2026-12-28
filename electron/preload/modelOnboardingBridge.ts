@@ -4,6 +4,7 @@
  * 从 electron/preload.ts 抽出来（R9：preload.ts 顶着 800 行硬上限，每加一条桥都在撞线）。
  * 这里**只搬家、不改行为**：每个键、每条频道名、每句注释都逐字保留，preload.ts 用 `...modelOnboardingBridge` 组装，暴露给渲染层的对象形状逐字节不变。
  */
+import type { AgentModelSnapshot } from "../shared/agentCapabilities/availableModels";
 import { ipcRenderer } from "electron";
 import { invokeSync, unwrapIpcResult } from "./ipcCall";
 
@@ -17,6 +18,7 @@ export const modelOnboardingBridge = {
     // 目录读一律异步（同步那几条已删，scripts/check-renderer-sync-ipc.mjs 只减不增）。
     snapshot: () => ipcRenderer.invoke("nomi:model-catalog:snapshot") as Promise<unknown>,
     listVendors: () => ipcRenderer.invoke("nomi:model-catalog:vendors:list") as Promise<unknown[]>,
+    listAgentModels: (revision?: number) => ipcRenderer.invoke("nomi:model-catalog:agent-models:list", revision) as Promise<AgentModelSnapshot>,
     listModels: (params?: unknown) => ipcRenderer.invoke("nomi:model-catalog:models:list", params) as Promise<unknown[]>,
     listMappings: (params?: unknown) => ipcRenderer.invoke("nomi:model-catalog:mappings:list", params) as Promise<unknown[]>,
     health: () => ipcRenderer.invoke("nomi:model-catalog:health") as Promise<unknown>,

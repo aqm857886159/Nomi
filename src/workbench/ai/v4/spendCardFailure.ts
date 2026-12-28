@@ -44,6 +44,7 @@ export function spendActionFailureCopy(outcome: SpendActionOutcome | undefined):
 
 /** 登记过的交接失败码 → 卡上那一行原因。没登记的按种类说（见 `handOverFailureCopy`）。 */
 export const HAND_OVER_FAILURE_COPY = {
+  generation_requote_required: 'agentPanelV4.spendCard.failure.generation_requote_required',
   provider_not_reached: 'agentPanelV4.spendCard.failure.provider_not_reached',
   generation_reference_scope_changed: 'agentPanelV4.spendCard.failure.generation_reference_scope_changed',
   project_not_open: 'agentPanelV4.spendCard.failure.project_not_open',

@@ -57,7 +57,8 @@
   "invariants": [
     "稿子里词的起止只来自引擎的对齐和量出来的静音，不用引擎自己偏半秒的起止",
     "没对齐的回信直接报错，不退回整段时间充数",
-    "整条没有声音时不起引擎；只有音乐或底噪时编出来的话不进稿子",
+    "整条没有声音时不起引擎；整整一个窗口（30 秒）没人说话不送去听",
+    "真说的话一句不丢：真假只看词对没对上声音，引擎给整句的起止不收进来（一分钟旁白里它会偏 8 秒）",
     "说「没有声音」只能在真听过以后，没听过就自己去听",
     "一段素材同一时间只听一次，听成才落盘"
   ],
@@ -114,6 +115,7 @@
     "why_not": "多出的两扇就是要补的那条路：读稿遇到没听过时去听，和它调同一个听写主人。按段拼句子的 acceptChunkSegments 已删，本机改走云端同一个分句函数。"
   },
   "regression_tests": [
+    "electron/localSpeech/localSpeechHeard.test.ts",
     "electron/localSpeech/localSpeechSegments.test.ts",
     "electron/localSpeech/localSpeechServer.test.ts",
     "electron/localSpeech/localSpeechTranscribe.test.ts",
@@ -122,6 +124,8 @@
     "electron/video/understanding.test.ts"
   ],
   "residual_risks": [
+    "两句话中间隔着十秒以上的音乐时，引擎自己还会漏听个别句子（60 句里 3 句），我们没有办法补；紧挨着音乐的那一个字偶尔会错开两三秒（92 句里 4 处）。",
+    "整份素材只有一个「对」「嗯」时，引擎会把它认成别的语言（75 份里 14 份），没有别处可借；同一份素材里还有长段时会跟着长段听，14 处里 10 处变回中文，3 处仍写成英文（「嗯」「呃」「然后」），1 处没出字（「哦」）。反过来，中文素材里带口音的英文短句偶尔会被听成中文（13 段里 1 段）。",
     "连着说的地方没有手标，真人录音里词尾准不准未验证；只量了停顿前的词尾。",
     "Windows 上没有显卡加速，加了对齐以后要多久没有量过。",
     "引擎的对齐是实验功能，块尾剩 0.11 到 0.15 秒时会崩；现在崩了就重起、分两半再听。"
@@ -188,6 +192,7 @@
     ]
   },
   "class_regression_tests": [
+    "electron/localSpeech/localSpeechHeard.test.ts",
     "electron/localSpeech/localSpeechServer.test.ts",
     "electron/localSpeech/localSpeechSegments.test.ts"
   ],

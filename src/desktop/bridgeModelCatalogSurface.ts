@@ -10,6 +10,7 @@ export type DesktopModelCatalogSurface = CustomCallBridge & {
   onChanged?: (cb: (snapshot?: unknown) => void) => () => void
   snapshot?: () => Promise<unknown>
   listVendors: () => Promise<unknown[]>
+  listAgentModels: (revision?: number) => Promise<import('../../electron/shared/agentCapabilities/availableModels').AgentModelSnapshot>
   listModels: (params?: unknown) => Promise<unknown[]>
   listMappings: (params?: unknown) => Promise<unknown[]>
   health: () => Promise<unknown>

@@ -55,6 +55,10 @@
     {
       "file": "src/devlab/designLab/creationAiRewrite/CreationAiRewriteStage.tsx",
       "reason": "设计实验室调用同一份文稿编辑器。"
+    },
+    {
+      "file": "src/workbench/preview/EditingExamples.tsx",
+      "reason": "剪辑空页借用同一组展示组件，剪辑示例另有 EditingExamples 设计板。"
     }
   ],
   "functionCensus": [

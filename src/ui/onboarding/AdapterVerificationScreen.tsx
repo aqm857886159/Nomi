@@ -12,9 +12,8 @@ import {
   adapterRunProgress,
   adapterRunTerminalReasonKey,
   isAdapterRunTerminal,
-  shouldShowAdapterModelRecovery,
 } from './adapterVerificationViewModel'
-import { adapterFailureAdvice } from './adapterFailureAdvice'
+import { adapterModelRecovery, adapterSubmissionPending } from './adapterFailureAdvice'
 import { FeedbackButton } from '../community/FeedbackButton'
 import { translateModelDisplayText } from '../../i18n/modelDisplayText'
 
@@ -33,17 +32,14 @@ const MODE_LABEL_KEYS: Record<string, string> = {
 }
 function modeTone(mode: DesktopAdapterModeResult): string {
   if (mode.state === 'verified') return 'bg-workbench-success-soft text-workbench-success-ink'
-  if (mode.state === 'failed') return 'bg-workbench-danger-soft text-workbench-danger-ink'
   return 'bg-nomi-ink-05 text-nomi-ink-60'
-}
-
-/** 一个模型里最值得解释的那条失败（多模式失败时只讲第一条，别把三段红字堆给用户）。 */
-function primaryFailure(model: DesktopProviderAdapterRun['models'][number]): DesktopAdapterModeResult | null {
-  return model.modes.find((mode) => mode.state === 'failed') ?? null
 }
 
 export function AdapterVerificationScreen({
   run,
+  savedBaseUrlFor,
+  assistantButtonRef,
+  onAssistedConnect,
   onClose,
   onSelfConnect,
   onRetry,
@@ -51,6 +47,9 @@ export function AdapterVerificationScreen({
   onRecoverConnection,
 }: {
   run: DesktopProviderAdapterRun
+  savedBaseUrlFor?: (modelKey: string) => string | undefined
+  assistantButtonRef?: React.RefCallback<HTMLButtonElement>
+  onAssistedConnect?: (modelKey: string) => void
   onClose: () => void
   /** 回到该模型详情，继续补齐输入能力与请求方式。 */
   onSelfConnect?: (modelKey: string, label: string) => void
@@ -76,7 +75,7 @@ export function AdapterVerificationScreen({
   const pendingCount = Math.max(0, progress.total - progress.verified)
   const completed = run.stage === 'completed'
   const terminalReasonKey = adapterRunTerminalReasonKey(run.stage)
-  const showModelRecovery = shouldShowAdapterModelRecovery(run.stage)
+  const pendingSubmission = adapterSubmissionPending(run)
   const needsAttentionCount = run.models.filter((model) => {
     const state = adapterModelProgressState(model, terminal)
     return state === 'failed' || state === 'partial' || state === 'needs_attention'
@@ -104,60 +103,57 @@ export function AdapterVerificationScreen({
               ? t(`onboardingProviders.adapterVerification.stage.${run.stage}`, { model: run.currentModelKey || '' })
               : t('onboardingProviders.adapterVerification.title.running')}
           </div>
-          <div className="text-caption text-nomi-ink-60">
-            {terminal
-              ? allPassed
+          {!terminal || allPassed ? (
+            <div className="text-caption text-nomi-ink-60">
+              {allPassed
                 ? t('onboardingProviders.adapterVerification.addedAllPassed')
-                : t('onboardingProviders.adapterVerification.addedSomeFailed', { failed: needsAttentionCount })
-              : t(`onboardingProviders.adapterVerification.stage.${run.stage}`, { model: run.currentModelKey || '' })}
-          </div>
+                : t(`onboardingProviders.adapterVerification.stage.${run.stage}`, { model: run.currentModelKey || '' })}
+            </div>
+          ) : null}
         </div>
       </Group>
 
-      {terminal && needsAttentionCount > 0 ? (
-        <div className="rounded-nomi bg-nomi-accent-soft px-3 py-2 text-caption leading-4 text-nomi-ink-80">
-          {t('onboardingProviders.adapterVerification.selfCheckMeaning')}
+      {!terminal || allPassed ? (
+        <div>
+          <Group justify="space-between" align="center" mb={5}>
+            <span className="text-caption text-nomi-ink-60">
+              {t('onboardingProviders.adapterVerification.progress', { completed: progress.completed, total: progress.total })}
+            </span>
+            <Group gap={7} wrap="nowrap">
+              {!terminal && run.repairAttempt > 0 ? (
+                <Group gap={4} wrap="nowrap">
+                  <IconRefresh size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} className="text-nomi-accent" />
+                  <span className="text-caption text-nomi-accent">
+                    {t('onboardingProviders.adapterVerification.repairing', { attempt: run.repairAttempt })}
+                  </span>
+                </Group>
+              ) : null}
+              <span className="text-caption text-nomi-ink-60">
+                {t('onboardingProviders.adapterVerification.elapsed', { seconds: elapsedSeconds })}
+              </span>
+            </Group>
+          </Group>
+          <DesignProgress value={progressValue} size="xs" color="var(--nomi-accent)" />
+          <p className="m-0 mt-1 text-caption text-nomi-ink-60">
+            {t('onboardingProviders.adapterVerification.availabilitySummary', {
+              verified: progress.verified,
+              pending: pendingCount,
+            })}
+          </p>
         </div>
       ) : null}
-
-      <div>
-        <Group justify="space-between" align="center" mb={5}>
-          <span className="text-caption text-nomi-ink-60">
-            {t('onboardingProviders.adapterVerification.progress', { completed: progress.completed, total: progress.total })}
-          </span>
-          <Group gap={7} wrap="nowrap">
-            {!terminal && run.repairAttempt > 0 ? (
-              <Group gap={4} wrap="nowrap">
-                <IconRefresh size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} className="text-nomi-accent" />
-                <span className="text-caption text-nomi-accent">
-                  {t('onboardingProviders.adapterVerification.repairing', { attempt: run.repairAttempt })}
-                </span>
-              </Group>
-            ) : null}
-            <span className="text-caption text-nomi-ink-60">
-              {t('onboardingProviders.adapterVerification.elapsed', { seconds: elapsedSeconds })}
-            </span>
-          </Group>
-        </Group>
-        <DesignProgress value={progressValue} size="xs" color="var(--nomi-accent)" />
-        <p className="m-0 mt-1 text-caption text-nomi-ink-60">
-          {t('onboardingProviders.adapterVerification.availabilitySummary', {
-            verified: progress.verified,
-            pending: pendingCount,
-          })}
-        </p>
-      </div>
 
       <Stack gap={6} mah={300} style={{ overflowY: 'auto' }}>
         {run.models.map(model => {
           const state = adapterModelProgressState(model, terminal)
           const passed = model.modes.filter(mode => mode.state === 'verified').length
+          const recovery = adapterModelRecovery(run, model, savedBaseUrlFor?.(model.modelKey), pendingSubmission)
           return (
             <div key={model.modelKey} className="rounded-nomi border border-nomi-line bg-nomi-paper px-3 py-2.5">
-              <Group justify="space-between" wrap="nowrap" align="center" gap={8}>
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-body-sm font-semibold text-nomi-ink">{translateModelDisplayText(model.labelZh)}</div>
-                  <div className="truncate text-caption text-nomi-ink-60">{model.modelKey}</div>
+              <Group justify="space-between" wrap="wrap" align="center" gap={8} className="[container-type:inline-size]">
+                <div className="min-w-0 flex-auto whitespace-normal [overflow-wrap:anywhere] [@container_(max-width:330px)]:basis-full">
+                  <div className="text-body-sm font-semibold text-nomi-ink" title={translateModelDisplayText(model.labelZh)}>{translateModelDisplayText(model.labelZh)}</div>
+                  <div className="text-caption text-nomi-ink-60" title={model.modelKey}>{model.modelKey}</div>
                 </div>
                 <span
                   className={cn(
@@ -181,7 +177,7 @@ export function AdapterVerificationScreen({
               {model.modes.length > 0 ? (
                 <div className="flex flex-wrap gap-1.5 mt-2">
                   {model.modes.map(mode => (
-                    <span key={mode.taskKind} title={mode.error} className={cn('px-2 py-1 rounded-full text-micro', modeTone(mode))}>
+                    <span key={mode.taskKind} className={cn('px-2 py-1 rounded-full text-micro', modeTone(mode))}>
                       {t(`onboardingProviders.adapterVerification.mode.${MODE_LABEL_KEYS[mode.taskKind] || mode.taskKind}`)}
                     </span>
                   ))}
@@ -192,47 +188,32 @@ export function AdapterVerificationScreen({
                 归类是抛出点查表定好的，不在这里猜措辞。原始报错折叠起来备查——它对普通用户是噪音，
                 对来求助的人是唯一线索，两边都不能丢。
               */}
-              {showModelRecovery && (state === 'failed' || state === 'needs_attention') ? (() => {
-                const failure = state === 'failed' ? primaryFailure(model) : null
-                if (!failure) {
-                  return (
-                    <div className="mt-2.5 flex flex-col gap-2">
-                      <p className="m-0 text-caption leading-4 text-nomi-ink-80">
-                        {t(state === 'needs_attention'
-                          ? 'onboardingProviders.adapterVerification.unfinishedModel'
-                          : 'onboardingProviders.adapterVerification.noContract')}
-                      </p>
-                      {onSelfConnect ? (
-                        <Group gap={8} wrap="wrap">
-                          <DesignButton
-                            size="xs"
-                            variant="light"
-                            onClick={() => onSelfConnect(model.modelKey, model.labelZh)}
-                          >
-                        {t('onboardingProviders.adapterVerification.action.manualSetup')}
-                          </DesignButton>
-                        </Group>
-                      ) : null}
-                    </div>
-                  )
-                }
-                const advice = adapterFailureAdvice({
-                  errorCategory: failure.errorCategory,
-                  httpStatus: failure.httpStatus,
-                  stage: failure.stage,
-                  compileFailureReason: failure.compileFailureReason,
-                  selfCheckReason: failure.selfCheckReason,
-                })
-                const status = failure.httpStatus
+              {recovery ? (() => {
+                const { advice, failure, task } = recovery
+                const status = failure?.httpStatus
                   ? String(failure.httpStatus)
                   : t('onboardingProviders.adapterVerification.whyStatusUnknown')
+                const reason = pendingSubmission ? t('onboardingProviders.adapterVerification.checkSubmission')
+                  : advice.action === 'askAssistant' && (!onAssistedConnect || !task)
+                    ? t(task ? 'onboardingProviders.adapterVerification.manualOnly' : 'onboardingProviders.adapterVerification.privateTarget')
+                    : failure ? t(`onboardingProviders.adapterVerification.why.${advice.reasonKey}` as 'onboardingProviders.adapterVerification.why.unknown', { status })
+                      : t(model.modes.length ? 'onboardingProviders.adapterVerification.unfinishedModel' : 'onboardingProviders.adapterVerification.noContract')
                 return (
                   <div className="mt-2.5 flex flex-col gap-2">
-                    <p className="m-0 text-caption leading-4 text-nomi-ink-80">
-                      {t(`onboardingProviders.adapterVerification.why.${advice.reasonKey}` as 'onboardingProviders.adapterVerification.why.unknown', { status })}
-                    </p>
+                    <p className="m-0 text-caption leading-4 text-nomi-ink-80">{reason}</p>
                     <Group gap={8} wrap="wrap">
-                      {advice.action === 'retry' && onRetry ? (
+                      {task && onAssistedConnect ? (
+                        <DesignButton
+                          ref={assistantButtonRef}
+                          data-model-settings-assistant={task.modelKey}
+                          size="xs"
+                          variant="filled"
+                          onClick={() => onAssistedConnect(task.modelKey)}
+                        >
+                          {t('onboardingProviders.adapterVerification.action.askAssistant')}
+                        </DesignButton>
+                      ) : null}
+                      {advice.action === 'retry' && !pendingSubmission && onRetry ? (
                         <DesignButton size="xs" variant="light" onClick={() => onRetry(model.modelKey)}>
                           {t('onboardingProviders.adapterVerification.retryOne')}
                         </DesignButton>
@@ -249,36 +230,34 @@ export function AdapterVerificationScreen({
                       {onSelfConnect ? (
                         <DesignButton
                           size="xs"
-                          variant={advice.action === 'selfConnect' ? 'light' : 'subtle'}
+                          variant={advice.action === 'askAssistant' && (!task || !onAssistedConnect) ? 'light' : 'subtle'}
                           onClick={() => onSelfConnect(model.modelKey, model.labelZh)}
                         >
                           {t('onboardingProviders.adapterVerification.action.manualSetup')}
                         </DesignButton>
                       ) : null}
-                      {/* 失败面之一（四处共用同一颗钮 + 同一张卡）。那句人话由**适配器域自己的
-                          owner** 给：`adapterFailureAdvice` 已经把 reasonKey 算出来了，这里直接取它的译文。 */}
+                    </Group>
+                    <details className="text-micro text-nomi-ink-60">
+                      <summary className="cursor-pointer select-none">
+                        {t('onboardingProviders.adapterVerification.rawErrorToggle')}
+                      </summary>
+                      {failure?.error || run.error ? (
+                        <div className="mt-1 select-text break-words rounded-nomi-sm bg-nomi-ink-05 p-2 font-nomi-mono text-micro">
+                          {failure?.error || run.error}
+                        </div>
+                      ) : null}
                       <FeedbackButton
                         request={{
                           intent: 'problem',
                           surface: 'model-validation',
                           stage: 'model',
                           errorKind: advice.reasonKey,
-                          summary: t(`onboardingProviders.adapterVerification.why.${advice.reasonKey}` as 'onboardingProviders.adapterVerification.why.unknown', { status }),
+                          summary: reason,
                           provider: run.vendorKey,
                           model: model.modelKey,
                         }}
                       />
-                    </Group>
-                    {failure.error ? (
-                      <details className="text-micro text-nomi-ink-40">
-                        <summary className="cursor-pointer select-none">
-                          {t('onboardingProviders.adapterVerification.rawErrorToggle')}
-                        </summary>
-                        <div className="mt-1 select-text break-words rounded-nomi-sm bg-nomi-ink-05 p-2 font-nomi-mono text-micro text-nomi-ink-60">
-                          {failure.error}
-                        </div>
-                      </details>
-                    ) : null}
+                    </details>
                   </div>
                 )
               })() : null}
@@ -291,17 +270,14 @@ export function AdapterVerificationScreen({
         <p className="m-0 rounded-nomi bg-nomi-ink-05 px-3 py-2 text-caption text-nomi-ink-60">
           {t(terminalReasonKey)}
         </p>
-      ) : run.error ? (
-        <p className="m-0 rounded-nomi bg-workbench-danger-soft px-3 py-2 text-caption text-workbench-danger-ink">
-          {run.error}
-        </p>
+      ) : run.error && needsAttentionCount === 0 ? (
+        <details className="text-caption text-nomi-ink-60">
+          <summary className="cursor-pointer">{t('onboardingProviders.adapterVerification.rawErrorToggle')}</summary>
+          <p className="m-0 mt-1 select-text break-words">{run.error}</p>
+        </details>
       ) : !terminal ? (
         <p className="m-0 text-caption text-nomi-ink-60">
           {t('onboardingProviders.adapterVerification.backgroundHint')}
-        </p>
-      ) : run.stage === 'partial' ? (
-        <p className="m-0 text-caption text-nomi-ink-60">
-          {t('onboardingProviders.adapterVerification.partialHint')}
         </p>
       ) : null}
 
@@ -311,12 +287,12 @@ export function AdapterVerificationScreen({
             {t('onboardingProviders.adapterVerification.cancelRun')}
           </DesignButton>
         ) : null}
-        {terminal && needsAttentionCount > 0 && onRetry ? (
+        {terminalReasonKey && needsAttentionCount > 0 && !pendingSubmission && onRetry ? (
           <DesignButton size="xs" variant="subtle" onClick={() => onRetry()}>
             {t('onboardingProviders.adapterVerification.retryAll')}
           </DesignButton>
         ) : null}
-        <DesignButton size="xs" variant={terminal ? 'filled' : 'subtle'} onClick={onClose}>
+        <DesignButton size="xs" variant={terminal && needsAttentionCount === 0 ? 'filled' : 'subtle'} onClick={onClose}>
           {terminal ? t('modelSetup.done') : t('onboardingProviders.adapterVerification.runInBackground')}
         </DesignButton>
       </Group>

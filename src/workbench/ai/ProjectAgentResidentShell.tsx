@@ -29,7 +29,7 @@ import { useReportResidentActivity, useResidentActivityStore } from './residentA
 import { focusComposerEditor, requestResidentComposerFocus, useResidentComposerFocusRequest } from './residentComposerFocus'
 import { TimelineAgentReceiptEffect } from './resident/TimelineAgentReceiptEffect'
 import { useEditingCard, useTimelineAgentEditHighlight } from './resident/timelineAgentSurface'
-import { usePanelSize, type ResidentSurface } from './resident/residentShellDisplay'
+import { lastFlowFailed, usePanelSize, type ResidentSurface } from './resident/residentShellDisplay'
 import { V4ErrorBar } from './v4/AgentPanelV4Receipt'
 import { AgentPanelV4Panel, type V4InterventionHandlers } from './v4/AgentPanelV4Panel'
 import { V4EmptyState } from './v4/AgentPanelV4Empty'
@@ -48,6 +48,7 @@ import { openAgentPanelFeedback, projectActionFailure, useAgentPanelV4Actions } 
 import { LaneCommandFailure } from './lane/laneCommandFailure'
 import { AgentPanelV4SpendCardBody } from './v4/AgentPanelV4SpendCardBody'
 import { assertAnnouncedCardRendered } from './v4/missingInterventionCard'
+import { useRegionEditAskSlot } from './v4/useRegionEditAskSlot'
 import { useAgentPanelAutoMode } from './v4/useAgentPanelAutoMode'
 import { V4ComposerBanner } from './v4/AgentPanelV4SandboxNotice'
 import { useShotVerifyFeedback } from './resident/useShotVerifyFeedback'
@@ -60,12 +61,6 @@ import { ResidentThreadMenu } from './resident/ResidentThreadMenu'
 import { openApimartConnect, openModelSettingsHome } from '../../ui/onboarding/apimartConnectRoute'
 import { useHasTextModel } from '../library/useHasTextModel'
 import { NoTextModelRecoveryCard } from './NoTextModelRecoveryCard'
-
-/** 流末尾那一条是「还没解决的失败」。已被自动重试化解的错误（灰字一行）不算——否则收起的 logo 会为一件已经好了的事挂红点。 */
-function lastFlowFailed(flow: readonly { kind: string; recovered?: true }[]): boolean {
-  const last = flow[flow.length - 1]
-  return last?.kind === 'error' && !last.recovered
-}
 
 export default function ProjectAgentResidentShell({ surface }: { surface: ResidentSurface }): JSX.Element {
   const { t } = useTranslation()
@@ -136,11 +131,13 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
   // 付费卡让位不会丢：它没有倒计时、永不因空闲超时（同行一致 + 09-01 定稿），
   // 答完档位它就回到原处，价格一个字都没变。
   // lane 的工具审批排最后，因为档位恰恰决定它以后还问不问。
-  const activeSlot = autoMode.slot ?? spend.slot ?? data.slot
+  // 助手替他开好的「改一块」也是钱，排在同一档；它没有草稿，不在 Run 的出价里。
+  const areaAsk = useRegionEditAskSlot()
+  const activeSlot = autoMode.slot ?? spend.slot ?? areaAsk?.slot ?? data.slot
   // 三条 announce 面各自都说得出「我这里有没有一条在等」。任何一条说有、而槽里最终什么都没画，
   // 在开发/测试里当场抛（`missingInterventionCard.ts`）；打包版里那条链已各自渲成会说话的卡。
   // 它拦的是**下一条**静默分支：新接一个 announce 面而忘了接渲染，CI 当场红。
-  assertAnnouncedCardRendered({ announcer: 'agent-panel-intervention-slot', announced: Boolean(data.primaryPending) || Boolean(spend.pending), rendered: activeSlot })
+  assertAnnouncedCardRendered({ announcer: 'agent-panel-intervention-slot', announced: Boolean(data.primaryPending) || Boolean(spend.pending) || Boolean(areaAsk), rendered: activeSlot })
   // 主按钮那一下由投影定（生成 / 再试一次 / 去改镜 N）；「取消」/「先不发了」任何时候立刻送到宿主。
   // 「不生成 ×」/「恢复」长在卡体的指向元素上，不占决定栏。
   const spendSlotHandlers = { onConfirm: spend.primary, onReject: spend.discard }
@@ -175,7 +172,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
     ? { ...autoModeSlotHandlers, ...planSlotHandlers }
     : spend.slot
       ? { ...spendSlotHandlers, ...planSlotHandlers }
-      : {
+      : areaAsk ? { ...areaAsk.handlers, ...planSlotHandlers } : {
         onConfirm: confirmLaneSlot,
         onReject: actions.reject,
         onRejectFollowUp: (note) => { void actions.send(note) },
@@ -319,7 +316,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
    * 会让一个早就被绕过去的错误永远在 logo 上挂着，那是假报警。
    */
   // 付费卡也算一条在等你的（Q5：顶栏入口的待确认计数读同一份 spend，不另开一条真相）。
-  const dockPendingCount = (data.primaryPending?.pendingCount ?? 0) + (spend.pending ? 1 : 0)
+  const dockPendingCount = (data.primaryPending?.pendingCount ?? 0) + (spend.pending ? 1 : 0) + (areaAsk ? 1 : 0)
   const dockFailed = Boolean(actions.error) || actions.tidyFailure !== undefined || lastFlowFailed(data.flow)
   // 合并状态和脸的状态（脸不算待确认，NomiEntryTopbar 板 B5）由同一个 hook 一次求出，宿主只读这一处。
   const { status: dockStatus, faceStatus: dockFaceStatus } = useV4DockStatus({
@@ -501,7 +498,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
 
   const card = useEditingCard(surface, data.running)
   // 选中的就是上面摆着属性的那一段，输入框上不再写一遍它的名字；选了好几段才写。
-  const liveChips = useResidentComposerContext(surface, data.skills, data.skillLabel, attachmentApi.removeAttachment)
+  const liveChips = useResidentComposerContext(surface, data.skills, data.skillLabel, attachmentApi.removeAttachment, actions.canvasDraft)
     .filter((chip) => !card?.side || chip.kind !== 'clip')
   // 收起 = 外壳把面板收起、入口在顶栏最右（NomiEntryTopbar 板 2026-11-22：收起 / 浮窗 / 停靠三形态，src/ui/app-shell/shell/ShellAgentHost.tsx）。
   // 收起时**不换一棵树**：同一个面板原样挂着，只是外壳把它的 DOM 挪进看不见的容器——待确认卡的勾选与折叠、
@@ -548,7 +545,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
           connect={hasTextModel === false ? <NoTextModelRecoveryCard /> : undefined} />}
         card={card}
         slot={activeSlot}
-        {...(!autoMode.slot && spend.slot && spendBody ? { slotBody: spendBody } : {})}
+        {...(!autoMode.slot && spend.slot && spendBody ? { slotBody: spendBody } : activeSlot && activeSlot === areaAsk?.slot ? { slotBody: areaAsk.body } : {})}
         {...(panelErrorBanner ? { errorBanner: panelErrorBanner } : {})}
         composerBanner={<V4ComposerBanner data={data} actions={actions} autoMode={autoMode} written={draft.trim() !== ''} contextOpen={popover === 'context'} />}
         queue={queue}

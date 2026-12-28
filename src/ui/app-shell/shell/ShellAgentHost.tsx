@@ -25,7 +25,9 @@ import { useWorkbenchStore } from '../../../workbench/workbenchStore'
 import { useTaskCenterOverlayStore } from '../../../workbench/taskCenter/taskCenterOverlayStore'
 import { useResidentActivityStore } from '../../../workbench/ai/residentActivity'
 import { requestResidentComposerFocus } from '../../../workbench/ai/residentComposerFocus'
-import { BOTTOM_DOCK_ATTR } from '../../../workbench/generation/workspaceBottomDocks'
+import { useGenerationViewStore } from '../../../workbench/generation/list/generationViewStore'
+import { BOTTOM_DOCK_ATTR, resolveUsableBottomAboveDocks } from '../../../workbench/generation/workspaceBottomDocks'
+import { useCanvasBottomDockRects } from '../../../workbench/generationCanvas/reactFlow/useCanvasBottomDockRects'
 import {
   AgentPanelHeaderSlotContext,
   hasSeenDockDragHint,
@@ -174,8 +176,20 @@ function AgentFloat({
   const stored = useAgentFormStore((state) => state.bySurface[surface].float)
   const setFloatRect = useAgentFormStore((state) => state.setFloatRect)
   const taskRect = useTaskCenterOverlayStore((state) => state.rect)
+  const autoPlace = useGenerationViewStore((state) => surface === 'generation' && !stored && state.view === 'canvas')
+  const layerRef = React.useMemo(() => ({ current: layerNode }), [layerNode])
+  const docks = useCanvasBottomDockRects(layerRef, autoPlace)
   if (!area.width || !area.height) return null
-  const baseRect = clampRect(stored ?? defaultFloatRect(area), area)
+
+  // 只给尚未摆过的画布浮窗留出下方工具条。拖动范围仍是完整父层，手动位置不回写、不让位。
+  const preferred = stored ? clampRect(stored, area) : defaultFloatRect(area)
+  const dockTop = autoPlace ? resolveUsableBottomAboveDocks({
+    viewport: { top: 0, bottom: area.height },
+    span: { left: preferred.x, right: preferred.x + preferred.width },
+    docks,
+  }) : area.height
+  const bottom = Math.min(area.height, Math.max(FLOAT_MIN.height, dockTop))
+  const baseRect = bottom < area.height ? defaultFloatRect({ width: area.width, height: bottom }) : preferred
   let effectiveY = baseRect.y
   let effectiveHeight = baseRect.height
   if (taskRect && layerNode) {
@@ -186,8 +200,8 @@ function AgentFloat({
     if (overlapsHorizontally) {
       const clearanceTop = Math.max(0, Math.ceil(taskRect.bottom + 8 - layerBox.top))
       if (clearanceTop > effectiveY) {
-        effectiveY = Math.min(clearanceTop, Math.max(0, area.height - 200))
-        const availableHeight = Math.max(180, area.height - effectiveY - 8)
+        effectiveY = Math.min(clearanceTop, Math.max(0, bottom - 200))
+        const availableHeight = Math.max(180, bottom - effectiveY - 8)
         effectiveHeight = Math.min(baseRect.height, availableHeight)
       }
     }

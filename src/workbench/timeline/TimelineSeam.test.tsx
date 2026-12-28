@@ -257,12 +257,19 @@ describe('属性栏的转场和接缝说同一件事', () => {
 
   it('两个时间轴同时存在时，右键入口只打开前台接缝，失效转场仍可删', async () => {
     await draw([[0, 80], [90, 160]], { inspect: 0, transitions: [dissolve(6)] })
+    const before = steps()
     expect(seams()).toHaveLength(2)
     await act(async () => { openTimelineTransitionPicker('a', 'b') })
     expect(seams().map((button) => button.getAttribute('aria-expanded'))).toEqual(['false', 'true'])
+    expect(dialog()!.textContent).toContain(i18n.t('timelineEditor.transition.reasons.not_contiguous'))
+    expect(dialog()!.querySelector('button[aria-pressed], output')).toBeNull()
+    expect(saved()).toEqual([dissolve(6)])
+    expect(steps()).toBe(before)
     expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1)
     await pressed([...dialog()!.querySelectorAll('button')].find((button) => button.textContent === i18n.t('timelineEditor.transition.remove'))!)
     expect(saved()).toEqual([])
+    expect(steps()).toBe(before + 1)
+    expect(dialog()).toBeNull()
   })
 
   it('没有外侧按下事件，从接缝换到右栏也只开一个选择器', async () => {

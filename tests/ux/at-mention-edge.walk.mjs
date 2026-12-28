@@ -11,7 +11,7 @@ import { require as tsxRequire } from 'tsx/cjs/api'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { screenshotSettled } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
-import { uiText } from './full-walk/invariants.mjs'
+import { uiText, uiTextWith } from './full-walk/invariants.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const require = createRequire(import.meta.url)
@@ -184,7 +184,9 @@ const dropdownInfo = await win.evaluate(() => {
 })
 console.log('  → @ 浮层信息:', JSON.stringify(dropdownInfo))
 const videoMention = dropdownInfo.mentionItems.find((item) => item.kind === 'video')
-check('可按视频节点标题过滤出视频候选', videoMention?.label === 'drone reference', JSON.stringify(videoMention))
+const shotLabel = uiTextWith('zh-CN', 'generationList.shot', { index: String(videoSource.shotIndex).padStart(2, '0') })
+const videoLabel = `${shotLabel} · ${videoSource.title}`
+check('按视频原名检索，候选同时展示镜号和标题', videoMention?.label === videoLabel, JSON.stringify(videoMention))
 
 // 选择候选后必须建立真实参考边、填视频槽，并插入按资产名截取的 chip。
 const edgesBefore = await win.locator('.generation-canvas-v2__edge-path').count()
@@ -195,7 +197,7 @@ const readGraph = () => win.evaluate(() => {
 const referencesForTarget = ({ nodes, edges }) =>
   currentReferenceMedia(nodes.find((node) => node.id === videoTarget.id), nodes, edges)
 const referencesBefore = referencesForTarget(await readGraph())
-const videoOption = win.locator('[data-mention-item][data-mention-kind="video"]', { hasText: 'drone reference' }).first()
+const videoOption = win.locator('[data-mention-item][data-mention-kind="video"]').and(win.getByLabel(videoLabel, { exact: true }))
 if (await videoOption.count()) await videoOption.click({ timeout: 5000 }).catch(() => {})
 await win.waitForTimeout(1800)
 const selectedState = await win.evaluate(() => ({

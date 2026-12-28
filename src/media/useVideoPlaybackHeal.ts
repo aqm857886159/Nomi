@@ -42,12 +42,15 @@ export type VideoPlaybackHeal = {
 export function useVideoPlaybackHeal({
   rawUrl,
   openedByHand = false,
+  readOnly = false,
   onHealed,
 }: {
   /** 节点 result.url 原值——诊断探针与自愈都要原始 URL，不要 buildVideoPlaybackUrl 之后的。 */
   rawUrl: string
   /** 这个面是人点开才出现的（大图）：打开就算又播了一次。 */
   openedByHand?: boolean
+  /** Preview the actual export without creating or substituting a repaired file. */
+  readOnly?: boolean
   /** 转码成功回调（网页视频存成本机那份不走这里，写回节点只有 resultMediaBackfillBridge 一家）：有持久化去处的面（画布节点/时间轴源节点）借此把新 URL 写回，下次开项目直接好。
    * sourceUrl 是发起自愈时的原始 URL——持久化方必须校验节点当前 result.url 仍是它，防止旧自愈
    * 结论覆盖期间重新生成的新结果。 */
@@ -100,7 +103,7 @@ export function useVideoPlaybackHeal({
   const onError: React.ReactEventHandler<HTMLVideoElement> = (event) => {
     const mediaError = event.currentTarget.error
     const alreadyTried = healAttemptedRef.current === source
-    const saving = isRemoteHttpUrl(source) && saveToPlay(openedByHand && !alreadyTried)
+    const saving = !readOnly && isRemoteHttpUrl(source) && saveToPlay(openedByHand && !alreadyTried)
     if (saving) healAttemptedRef.current = source
     void diagnoseVideoPlaybackFailure(source, mediaError).then(async (diagnostics) => {
       // 诊断在飞时 rawUrl 已被换掉 → 旧结论作废（reset effect 只在换的那一刻跑，拦不住之后 resolve 的写回）。
@@ -110,7 +113,7 @@ export function useVideoPlaybackHeal({
       const decodeFailure = diagnostics.mediaErrorCode === 3 || diagnostics.mediaErrorCode === 4
       const ensurePlayable = getDesktopBridge()?.assets?.ensurePlayable
       // 每条地址只自愈一次：转码很贵，失败了重试也只会同样失败。
-      if (decodeFailure && !alreadyTried && source.startsWith('nomi-local://') && ensurePlayable) {
+      if (!readOnly && decodeFailure && !alreadyTried && source.startsWith('nomi-local://') && ensurePlayable) {
         healAttemptedRef.current = source
         setHealing('converting')
         try {
@@ -149,6 +152,6 @@ export function useVideoPlaybackHeal({
       : healing === 'converting' ? t('generationCommon.node.videoRepairing') : '',
     failureText: failure?.text ?? '',
     failureSettled: Boolean(failure?.reason),
-    playAgain: () => failure?.reason === 'link-unreachable' && saveToPlay(true),
+    playAgain: () => !readOnly && failure?.reason === 'link-unreachable' && saveToPlay(true),
   }
 }
