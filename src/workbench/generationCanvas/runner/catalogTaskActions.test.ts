@@ -231,6 +231,13 @@ describe('buildCatalogTaskRequest — 档案驱动 input（extras.archetypeInput
         archetypeInput: { first_frame_url: first, last_frame_url: last, reference_image_urls: [a, b] },
       },
     })
+    const four = [a, b, 'https://assets.example.test/c.png', 'https://assets.example.test/d.png']
+    const extra = { ...node, meta: { ...node.meta, referenceImageUrls: four } }
+    expect(() => buildCatalogTaskRequest(extra, { references: { firstFrameUrl: first, lastFrameUrl: last } }))
+      .toThrow(expect.objectContaining({
+        refusalCode: 'reference-limit-exceeded', refusalParams: { context: 'image', count: '4', max: '3' },
+        message: expect.stringContaining(i18n.t('generationCommon.observability.error.referenceLimitExceeded.hint', { max: '3', count: 4 })),
+      }))
   })
 
   it('全能参考模式：连入的视频引用在最终请求提示词中投影为 @video1', () => {

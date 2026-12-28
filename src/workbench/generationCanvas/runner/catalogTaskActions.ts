@@ -6,6 +6,7 @@ import { matchApprovedRequest } from '../../../../electron/shared/canvas/approve
 import { withAssetLocalizationFeedback } from './assetLocalizationFeedback'
 import { getDesktopBridge } from '../../../desktop/bridge'
 import i18n from '../../../i18n'
+import { narrateFailureText } from '../../observability/narrate'
 import {
   type TaskKind,
   type TaskRequestDto,
@@ -26,8 +27,7 @@ import { buildArchetypeInputParams, currentArchetypeVariant, fixDropdownsBeforeS
 import { numberPromptReferences, projectPromptForSend, type PromptReference } from '../../assets/promptMentions'
 import { normalizeReferenceListMeta } from '../nodes/controls/referenceList'
 import { declaredReferenceArrays } from '../../../../electron/shared/capabilityModeManifest'
-import { assertReferenceCapacity } from '../../../../electron/catalog/referenceReachability'
-import { PreSendError } from '../../../../electron/shared/generationDefiniteSendRefusal'
+import { assertReferenceCapacity } from '../../../../electron/shared/generationDefiniteSendRefusal'
 import { tagNomiError } from '../../../../electron/shared/nomiErrorCodes'
 import {
   type CatalogTaskActionOptions,
@@ -151,13 +151,14 @@ function buildReferenceExtras(
         video: [...edgeReferences.referenceVideos, ...readStringArray(meta.referenceVideoUrls)],
         audio: [...edgeReferences.referenceAudios, ...readStringArray(meta.referenceAudioUrls)],
       }
-      try {
-        for (const { asset, slot } of declaredReferenceArrays(mode)) {
-          if (slot.max !== undefined) assertReferenceCapacity(asset, slot.max, uniqueStrings(refs[asset]).length)
-        }
-      } catch (error) {
-        if (error instanceof PreSendError) error.message = tagNomiError(error.refusalCode, error.message, error.refusalParams)
-        throw error
+      for (const { asset, slot } of declaredReferenceArrays(mode)) {
+        if (slot.max === undefined) continue
+        const count = uniqueStrings(refs[asset]).length
+        assertReferenceCapacity(asset, slot.max, count, params => tagNomiError(
+          'reference-limit-exceeded',
+          narrateFailureText({ key: 'generationCommon.observability.error.referenceLimitExceeded.hint', params }),
+          params,
+        ))
       }
     }
     const archetypeInput = buildArchetypeInputParams(meta, mode, edgeReferences)
