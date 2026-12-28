@@ -8,6 +8,7 @@ import type { GenerationCanvasNode } from '../generationCanvas/model/generationC
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { declareStoreLifetime } from '../project/storeLifetime'
 import { useWorkbenchStore } from '../workbenchStore'
+import { shownTimeline } from './timelineCommit'
 import { playableClipWithNode, useSavedLinks, type SavedLinks } from './timelinePlaybackUrl'
 import type { TimelineClip } from './timelineTypes'
 
@@ -27,7 +28,7 @@ export const useMissingFiles = (): ReadonlySet<string> => useMissing((state) => 
  * 只在三种时候问：打开项目、用到的素材变了、切回 Nomi 窗口。拖动、缩放、播放都不改用到的素材，不会问。
  */
 export function useWatchTimelineFiles(): void {
-  const tracks = useWorkbenchStore((state) => state.timeline.tracks)
+  const tracks = useWorkbenchStore((state) => shownTimeline(state).tracks)
   const saved = useSavedLinks((state) => state.local)
   // 拼成一个字符串：画布上拖节点、进度跳一格，用到的还是这几个地址，面板就不跟着重画。
   const used = useGenerationCanvasStore((state) => {

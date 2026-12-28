@@ -22,6 +22,7 @@ import {
   usePreviewExportState,
 } from '../../../workbench/preview/previewExportRequest'
 import { selectCompositionResolution, selectViewedAspect } from '../../../workbench/timeline/composition'
+import { isLookingBack } from '../../../workbench/timeline/timelineCommit'
 import { useWorkbenchStore } from '../../../workbench/workbenchStore'
 import { isProjectOpen } from '../../../workbench/project/projectCanvasReadSurface'
 import { fullClipName } from '../../../workbench/timeline/timelineClipFace'
@@ -42,13 +43,15 @@ export function ShellExportButton({ compact, projectName }: { compact: boolean; 
   const empty = !canExportPreviewTimeline(useWorkbenchStore(useShallow((state) => ({ tracks: state.timeline.tracks, textClips: state.timeline.textClips }))))
   const aspect = useWorkbenchStore(selectViewedAspect)
   const resolution = useWorkbenchStore(selectCompositionResolution)
-  const disabled = !sending && (empty || cancelling)
+  // 眼前是留过的一版，导出来的却会是现在这版：先回去或不看了。正在导的照样能取消。
+  const lookingBack = useWorkbenchStore(isLookingBack) && !busy
+  const disabled = !sending && (empty || cancelling || lookingBack)
   const stageKey = previewExportStageKey(status)
   const percent = Math.round(progress * 100)
   const buttonRef = React.useRef<HTMLButtonElement>(null)
   const [cardAsked, setCardAsked] = React.useState(false)
   // 在忙、没东西可导：卡都不在。
-  const cardOpen = cardAsked && !busy && !empty
+  const cardOpen = cardAsked && !busy && !empty && !lookingBack
   if (cardAsked && !cardOpen) setCardAsked(false)
   React.useEffect(() => {
     const open = (): void => setCardAsked(true)
@@ -67,7 +70,8 @@ export function ShellExportButton({ compact, projectName }: { compact: boolean; 
   const widest = { idle: t('timelinePreview.exportMp4'), sending: t('timelinePreview.jianying.cancel'), cancelling: t('timelinePreview.exportCancelling'), exporting: exportingFace(100) }
   const text = sending ? widest.sending : cancelling ? widest.cancelling : exportBusy ? exportingFace(percent) : widest.idle
   const tooltip = busy ? label
-    : empty ? t('timelinePreview.exportEmptyReason')
+    : lookingBack ? t('timelineVersions.exportFirst')
+      : empty ? t('timelinePreview.exportEmptyReason')
       : `${label} · ${aspect} · ${resolution}`
   return (
     <>

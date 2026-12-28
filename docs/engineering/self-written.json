@@ -27,6 +27,26 @@
       "reason": "去剪映接着改：Nomi 时间轴到外部剪辑器的映射、每次另建一份和差异回执。剪映草稿格式本身归 capcut-cli。"
     },
     {
+      "path": "electron/projects/timelineVersions.ts",
+      "reason": "片子的历史版本：时间轴存盘那一份按「剪完一段」另留一个文件，编号和一行里写什么是 Nomi 独有。原子写归 atomically，压缩归系统自带的 zlib，核对归 zod。"
+    },
+    {
+      "path": "electron/shared/contracts/timelineVersions.ts",
+      "reason": "片子的历史版本：一行里写什么（谁、几点、动了什么、多长），Nomi 独有。"
+    },
+    {
+      "path": "src/workbench/timeline/versions/timelineVersion*",
+      "reason": "片子的历史版本：助手一轮、创作者停手什么时候算剪完一段，以及一版叫什么名字，Nomi 独有。"
+    },
+    {
+      "path": "src/workbench/timeline/versions/versionFacts.ts",
+      "reason": "片子的历史版本：两版之间按镜、字幕、声音、转场说差在哪；改动名单用现成的 timelineChanges。"
+    },
+    {
+      "path": "src/workbench/timeline/versions/goBackToCut.ts",
+      "reason": "片子的历史版本：回到那一版时哪些跟着退、哪些留在原处，和撤销一个分法。"
+    },
+    {
       "path": "electron/shared/projectNaming.ts",
       "reason": "项目命名：空白项目重名编号、剧本标题与手动改名归属"
     },

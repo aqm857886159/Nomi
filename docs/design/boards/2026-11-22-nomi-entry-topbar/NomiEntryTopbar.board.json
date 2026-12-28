@@ -296,6 +296,10 @@
       "reason": "不画入口：只读那张卡开没开、多宽，给它留地方"
     },
     {
+      "file": "src/workbench/timeline/versions/timelineVersionCard.ts",
+      "reason": "不画入口：点「历史版本」时把右边那张卡叫出来"
+    },
+    {
       "file": "src/workbench/preview/editingPanelLayoutSlice.ts",
       "reason": "不画入口：布局预设和撤销把那张卡的开合、宽写回这台机器"
     },
