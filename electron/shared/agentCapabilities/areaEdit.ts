@@ -7,7 +7,12 @@ export const MAX_AREA_CHANGE_CHARACTERS = 2_000;
 const fraction = z.number().min(0).max(1);
 
 /** 创作者在图上画的那个框：左上右下，按图的宽高算 0–1。 */
-const areaBoxSchema = z.object({ left: fraction, top: fraction, right: fraction, bottom: fraction }).strict();
+export const areaBoxSchema = z.object({
+  left: fraction.describe("Left 0-1."),
+  top: fraction.describe("Top 0-1."),
+  right: fraction.describe("Right 0-1."),
+  bottom: fraction.describe("Bottom 0-1."),
+}).strict().describe("0-1 box.");
 export type AreaBox = z.infer<typeof areaBoxSchema>;
 
 /** 助手替他「只改一块」：哪张卡、改成什么。框只认他自己画的那个——助手看不见画布上的图，给它一格框就是叫它猜着花钱。 */

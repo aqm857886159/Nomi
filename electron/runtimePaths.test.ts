@@ -7,7 +7,7 @@ vi.mock("electron", () => ({
   app: { getPath: () => os.tmpdir(), getAppPath: () => process.cwd(), getName: () => "Nomi" },
 }));
 
-import { defaultProjectsFolderName, getProjectLocationState, getProjectsRoot, readJson, readText } from "./runtimePaths";
+import { defaultProjectsFolderName, getProjectLocationState, getProjectsRoot, readJson } from "./runtimePaths";
 import { writeProjectsRoot } from "./settings/projectLocationSettings";
 
 const tempRoots: string[] = [];
@@ -39,16 +39,6 @@ describe("readJson", () => {
     const bad = path.join(dir, "bad.json");
     fs.writeFileSync(bad, "{not json");
     expect(readJson(bad, null)).toBeNull();
-  });
-});
-
-describe("readText", () => {
-  it("reads file contents, '' when missing", () => {
-    const dir = makeTempDir();
-    const file = path.join(dir, "x.txt");
-    fs.writeFileSync(file, "hello");
-    expect(readText(file)).toBe("hello");
-    expect(readText(path.join(dir, "missing.txt"))).toBe("");
   });
 });
 

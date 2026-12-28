@@ -1,9 +1,11 @@
 // Only explicit asset-library deletion owns deferred file recycling.
 // Version-card removal leaves originals in project assets; legacy unmarked requests have no authority.
+import { ignoreExpectedError } from '../../../electron/shared/expectedError'
 import { trashProjectFiles } from './assetFileDeletion'
 import { logRendererError } from '../../desktop/rendererLog'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { useWorkbenchStore } from '../workbenchStore'
+import { useTimelineVersionStore } from '../timeline/versions/timelineVersionStore'
 import { readReachableUndoNodes, registerUndoHistoryEvictionHandler, type UndoHistoryEviction } from '../generationCanvas/events/canvasPatchHistory'
 import { collectProjectFileReferences, isProjectFileReferenced, type ProjectFileReferences, type ProjectFileTarget } from './assetResultDeletion'
 import { readLoadedProjectLivenessContent, type ProjectSessionMoment } from './projectLivenessContent'
@@ -27,9 +29,17 @@ export const MAX_DELETE_ATTEMPTS = 3
 
 export type AssetDeletionRelease = { deletedFileCount: number; failedFileCount: number; keptReferencedCount: number }
 
+const EMPTY_RELEASE: AssetDeletionRelease = { deletedFileCount: 0, failedFileCount: 0, keptReferencedCount: 0 }
+
 const pending = new Map<string, PendingAssetDeletion>()
+/** 撤销挤出已同步认领、等当前微任务排空的那几笔；切项目时由 releaseLoadedProjectAssetDeletions 同步接管。 */
+const queuedEvictions = new Map<string, PendingAssetDeletion>()
 /** 已经到点、正在进回收站（deleteFiles 还没回来）的那几笔：这期间列表照样不列它。 */
 const releasing = new Set<string>()
+/** 在途释放任务 → 它启动时的 disposalEpoch，供测试收尾探针发现泄漏并按代次作废。 */
+const activeReleases = new Map<Promise<unknown>, number>()
+let sessionEpoch = 0
+let disposalEpoch = 0
 let version = 0
 const listeners = new Set<() => void>()
 
@@ -37,8 +47,25 @@ function keyOf(target: ProjectFileTarget): string {
   return `${target.projectId}\u0000${target.relativePath}`
 }
 
+function reportDeletionError(event: string, error: unknown): void {
+  try {
+    logRendererError(event, error)
+  } catch (logError) {
+    ignoreExpectedError('pending-asset-deletion-log-unavailable', logError)
+  }
+}
+
+function trackRelease<T>(promise: Promise<T>, disposal: number): Promise<T> {
+  activeReleases.set(promise, disposal)
+  const cleanup = () => {
+    activeReleases.delete(promise)
+  }
+  void promise.then(cleanup, cleanup)
+  return promise
+}
+
 function changed(): void {
-  if (!pending.size && !releasing.size) listMemo = null
+  if (!pending.size && !queuedEvictions.size && !releasing.size) listMemo = null
   version += 1
   for (const listener of [...listeners]) listener()
 }
@@ -56,17 +83,18 @@ export function readPendingAssetDeletionsVersion(): number {
 /** 此刻已加载项目的引用索引（读不全 = null，判定当「有人用」）。 */
 function loadedProjectReferences(projectId: string, moment: ProjectSessionMoment): ProjectFileReferences | null {
   const content = readLoadedProjectLivenessContent(projectId, moment)
-  return content ? collectProjectFileReferences(content.nodes, content.rest) : null
+  return content?.versions ? collectProjectFileReferences(content.nodes, [content.rest, content.versions]) : null
 }
 
-// 列表用的索引按「画布 store + 工作台 store 的那一刻状态」记一份：store 一变（任何字段换了引用）就重扫，同一刻的整张列表只扫一次。
-let listMemo: { projectId: string; canvas: object; workbench: object; references: ProjectFileReferences | null } | null = null
+// 列表用的索引按「画布 store + 工作台 store + 历史版本的那一刻状态」记一份：store 一变（任何字段换了引用）就重扫，同一刻的整张列表只扫一次。
+let listMemo: { projectId: string; canvas: object; workbench: object; versions: object; references: ProjectFileReferences | null } | null = null
 function listReferences(projectId: string): ProjectFileReferences | null {
   const canvas = useGenerationCanvasStore.getState()
   const workbench = useWorkbenchStore.getState()
-  if (listMemo && listMemo.projectId === projectId && listMemo.canvas === canvas && listMemo.workbench === workbench) return listMemo.references
+  const versions = useTimelineVersionStore.getState()
+  if (listMemo && listMemo.projectId === projectId && listMemo.canvas === canvas && listMemo.workbench === workbench && listMemo.versions === versions) return listMemo.references
   const references = loadedProjectReferences(projectId, 'alive')
-  listMemo = { projectId, canvas, workbench, references }
+  listMemo = { projectId, canvas, workbench, versions, references }
   return references
 }
 
@@ -76,13 +104,13 @@ function listReferences(projectId: string): ProjectFileReferences | null {
  */
 export function isAssetFileAwaitingTrash(target: ProjectFileTarget): boolean {
   const key = keyOf(target)
-  if (!pending.has(key) && !releasing.has(key)) return false
+  if (!pending.has(key) && !queuedEvictions.has(key) && !releasing.has(key)) return false
   return !isProjectFileReferenced(target, listReferences(target.projectId))
 }
 
 /** 列表用：去掉「已经删了、只等进回收站」的落盘文件。没有待删时原样返回（不新建数组，下游记忆不抖）。 */
 export function withoutFilesAwaitingTrash<T extends AssetRef>(assets: readonly T[]): readonly T[] {
-  if (pending.size === 0 && releasing.size === 0) return assets
+  if (pending.size === 0 && queuedEvictions.size === 0 && releasing.size === 0) return assets
   return assets.filter((asset) => asset.origin.source !== 'project' || !isAssetFileAwaitingTrash(asset.origin))
 }
 
@@ -104,12 +132,17 @@ export function forgetDeferredAssetDeletion(target: ProjectFileTarget): void {
 }
 
 /**
- * 跟着项目存盘的那份清单。待删只可能属于此刻已加载的项目：只有已加载项目的删除会延后
- * （关闭项目的删除当场删），换项目时 `releaseLoadedProjectAssetDeletions` 先把上一个项目的全部领走。
+ * 跟着项目存盘的那份清单。只返回此刻已加载项目的条目：关闭项目的删除当场删，
+ * 换项目时 `releaseLoadedProjectAssetDeletions` 推进会话代次，旧项目在途失败绝不写进新项目清单。
  */
 export function listPersistedAssetDeletions(): PersistedAssetDeletion[] | undefined {
   if (pending.size === 0) return undefined
-  return [...pending.values()].map((entry) => ({ relativePath: entry.relativePath, source: entry.source, ...(entry.failedAttempts ? { failedAttempts: entry.failedAttempts } : {}) }))
+  const activeProjectId = useGenerationCanvasStore.getState().projectId
+  const entries = activeProjectId
+    ? [...pending.values()].filter((entry) => entry.projectId === activeProjectId)
+    : [...pending.values()]
+  if (entries.length === 0) return undefined
+  return entries.map((entry) => ({ relativePath: entry.relativePath, source: entry.source, ...(entry.failedAttempts ? { failedAttempts: entry.failedAttempts } : {}) }))
 }
 
 function take(predicate: (entry: PendingAssetDeletion) => boolean): PendingAssetDeletion[] {
@@ -118,53 +151,80 @@ function take(predicate: (entry: PendingAssetDeletion) => boolean): PendingAsset
   return due
 }
 
+function takeQueuedEvictions(predicate: (entry: PendingAssetDeletion) => boolean = () => true): PendingAssetDeletion[] {
+  const due = [...queuedEvictions.values()].filter(predicate)
+  for (const entry of due) queuedEvictions.delete(keyOf(entry))
+  return due
+}
+
 /**
- * 删失败的那一笔记一次失败、放回清单（只在这个项目还开着时放回——它的清单随项目存盘；
- * 换项目那一刻的失败不放回内存，项目文件里那一笔还在，下次打开再试）。到上限就放弃。
+ * 删失败的那一笔记一次失败、放回清单（只在这个项目仍处于同一会话代次且仍是当前已加载项目时放回——
+ * 换项目那一刻的失败不放回内存，原项目文件里那一笔还在，下次打开再试）。到上限就放弃。
  */
-function requeueFailed(entry: PendingAssetDeletion, requeue: boolean): void {
+function requeueFailed(entry: PendingAssetDeletion, requeue: boolean, session: number, disposal: number): void {
+  if (disposal !== disposalEpoch) return
   const failedAttempts = (entry.failedAttempts ?? 0) + 1
   if (failedAttempts >= MAX_DELETE_ATTEMPTS) {
-    logRendererError('pending-asset-deletion-gave-up', new Error(`${entry.relativePath} failed ${failedAttempts} times`))
+    reportDeletionError('pending-asset-deletion-gave-up', new Error(`${entry.relativePath} failed ${failedAttempts} times`))
     return
   }
-  if (requeue) pending.set(keyOf(entry), { projectId: entry.projectId, relativePath: entry.relativePath, source: entry.source, failedAttempts })
+  const sameActiveProject = session === sessionEpoch && useGenerationCanvasStore.getState().projectId === entry.projectId
+  if (requeue && sameActiveProject) {
+    pending.set(keyOf(entry), { projectId: entry.projectId, relativePath: entry.relativePath, source: entry.source, failedAttempts })
+  }
 }
 
 /** 到点的逐条再判一次引用：没人用了才删；有人用（撤销回来了 / 别处在用 / 读不全）只销账。 */
-async function release(due: readonly PendingAssetDeletion[], requeue: boolean, moment: ProjectSessionMoment): Promise<AssetDeletionRelease> {
-  const outcome: AssetDeletionRelease = { deletedFileCount: 0, failedFileCount: 0, keptReferencedCount: 0 }
-  if (due.length === 0) return outcome
-  // 进回收站这一路上（deleteFiles 还没回来）列表照样不列它；回来以后由主进程的删除广播刷新列表。
-  for (const entry of due) releasing.add(keyOf(entry))
-  try {
-    // 引用判定读的是此刻已加载项目的整份内容，同步、在第一个 await 之前；条目不是此刻载入的项目的 → 读不到 → 保留。
-    // 同一批到点的按项目各扫一次（不随条目数线性变慢）。
-    const byProject = new Map<string, ProjectFileReferences | null>()
-    const referencesOf = (projectId: string) => {
-      if (!byProject.has(projectId)) byProject.set(projectId, loadedProjectReferences(projectId, moment))
-      return byProject.get(projectId) ?? null
-    }
-    const unreferenced = due.filter((entry) => !isProjectFileReferenced(entry, referencesOf(entry.projectId)))
-    outcome.keptReferencedCount = due.length - unreferenced.length
-    if (unreferenced.length === 0) return outcome
-    for (const entry of unreferenced) {
-      try {
-        const result = await trashProjectFiles(entry.projectId, [entry.relativePath])
-        outcome.deletedFileCount += result.deletedCount
-        outcome.failedFileCount += result.failedCount
-        if (result.failedCount > 0) requeueFailed(entry, requeue)
-      } catch (error) {
-        outcome.failedFileCount += 1
-        logRendererError('pending-asset-deletion-failed', error)
-        requeueFailed(entry, requeue)
+function release(
+  due: readonly PendingAssetDeletion[],
+  requeue: boolean,
+  moment: ProjectSessionMoment,
+  session: number,
+  disposal: number,
+): Promise<AssetDeletionRelease> {
+  if (due.length === 0 || disposal !== disposalEpoch) return Promise.resolve({ ...EMPTY_RELEASE })
+  const run = async (): Promise<AssetDeletionRelease> => {
+    const outcome: AssetDeletionRelease = { ...EMPTY_RELEASE }
+    // 进回收站这一路上（deleteFiles 还没回来）列表照样不列它；回来以后由主进程的删除广播刷新列表。
+    for (const entry of due) releasing.add(keyOf(entry))
+    try {
+      // 引用判定读的是此刻已加载项目的整份内容，同步、在第一个 await 之前；条目不是此刻载入的项目的 → 读不到 → 保留。
+      // 同一批到点的按项目各扫一次（不随条目数线性变慢）。
+      const byProject = new Map<string, ProjectFileReferences | null>()
+      const referencesOf = (projectId: string) => {
+        if (!byProject.has(projectId)) byProject.set(projectId, loadedProjectReferences(projectId, moment))
+        return byProject.get(projectId) ?? null
+      }
+      const unreferenced = due.filter((entry) => !isProjectFileReferenced(entry, referencesOf(entry.projectId)))
+      outcome.keptReferencedCount = due.length - unreferenced.length
+      if (unreferenced.length === 0) return outcome
+      for (const entry of unreferenced) {
+        if (disposal !== disposalEpoch) return outcome
+        try {
+          const result = await trashProjectFiles(entry.projectId, [entry.relativePath])
+          if (disposal !== disposalEpoch) return outcome
+          const valid = Boolean(result && typeof result === 'object')
+          const deletedCount = valid && typeof result.deletedCount === 'number' ? result.deletedCount : 0
+          const failedCount = valid ? (typeof result.failedCount === 'number' ? result.failedCount : 0) : 1
+          outcome.deletedFileCount += deletedCount
+          outcome.failedFileCount += failedCount
+          if (failedCount > 0) requeueFailed(entry, requeue, session, disposal)
+        } catch (error) {
+          if (disposal !== disposalEpoch) return outcome
+          outcome.failedFileCount += 1
+          reportDeletionError('pending-asset-deletion-failed', error)
+          requeueFailed(entry, requeue, session, disposal)
+        }
+      }
+      return outcome
+    } finally {
+      if (disposal === disposalEpoch) {
+        for (const entry of due) releasing.delete(keyOf(entry))
+        changed()
       }
     }
-    return outcome
-  } finally {
-    for (const entry of due) releasing.delete(keyOf(entry))
-    changed()
   }
+  return trackRelease(run(), disposal)
 }
 
 /** 撤销日志挤出了最老的几步：只放行「那一步本身已经退不回去」的待删。 */
@@ -182,10 +242,29 @@ function releaseEvictedAssetDeletions(eviction: UndoHistoryEviction): Promise<As
     }
     return true
   })
-  if (due.length) changed()
+  if (expired.length === 0) {
+    if (due.length) changed()
+    return Promise.resolve({ ...EMPTY_RELEASE })
+  }
+  const session = sessionEpoch
+  const disposal = disposalEpoch
+  const keys = new Set<string>()
+  for (const entry of expired) {
+    const key = keyOf(entry)
+    queuedEvictions.set(key, entry)
+    keys.add(key)
+  }
+  changed()
   // Claim expired requests synchronously. A branch-opening edit can publish new
   // live references before recycling starts, so check the project again after it.
-  return Promise.resolve().then(() => release(expired, true, 'alive'))
+  return trackRelease(
+    Promise.resolve().then(() => {
+      if (disposal !== disposalEpoch || session !== sessionEpoch) return { ...EMPTY_RELEASE }
+      const batch = takeQueuedEvictions((entry) => keys.has(keyOf(entry)))
+      return release(batch, true, 'alive', session, disposal)
+    }),
+    disposal,
+  )
 }
 
 /**
@@ -194,8 +273,12 @@ function releaseEvictedAssetDeletions(eviction: UndoHistoryEviction): Promise<As
  */
 export function releaseLoadedProjectAssetDeletions(): Promise<AssetDeletionRelease> {
   listMemo = null
+  sessionEpoch += 1
+  const session = sessionEpoch
+  const disposal = disposalEpoch
   // 撤销栈随后清零：会话撤销材料这一次不算「有人用」，不然文件永远删不掉。
-  return release(take(() => true), false, 'ending')
+  const due = [...takeQueuedEvictions(), ...take(() => true)]
+  return release(due, false, 'ending', session, disposal)
 }
 
 /**
@@ -213,18 +296,43 @@ export async function sweepPersistedAssetDeletions(projectId: string, persisted:
           : []
       })
     : []
-  const outcome = await release(entries, true, 'alive')
-  if (entries.length > 0) onListChanged?.()
+  if (entries.length === 0) return { ...EMPTY_RELEASE }
+  const session = sessionEpoch
+  const disposal = disposalEpoch
+  const outcome = await release(entries, true, 'alive', session, disposal)
+  if (disposal === disposalEpoch && session === sessionEpoch) onListChanged?.()
   return outcome
 }
 
 registerUndoHistoryEvictionHandler((eviction) => {
-  void releaseEvictedAssetDeletions(eviction).catch((error: unknown) => logRendererError('pending-asset-deletion-release-failed', error))
+  void releaseEvictedAssetDeletions(eviction).catch((error: unknown) => reportDeletionError('pending-asset-deletion-release-failed', error))
 })
 
+/** @internal 只给测试用 */
 export function __resetPendingAssetDeletionsForTests(): void {
+  disposalEpoch += 1
+  sessionEpoch += 1
   listMemo = null
   pending.clear()
+  queuedEvictions.clear()
   releasing.clear()
   listeners.clear()
 }
+
+type InflightProbe = Readonly<{ count: () => number; settle: () => Promise<void> }>
+const INFLIGHT_PROBES_KEY = Symbol.for('nomi.inflightProbes')
+const probeHost = globalThis as { [INFLIGHT_PROBES_KEY]?: Map<string, InflightProbe> }
+if (!probeHost[INFLIGHT_PROBES_KEY]) probeHost[INFLIGHT_PROBES_KEY] = new Map()
+probeHost[INFLIGHT_PROBES_KEY].set('pending-asset-deletions', {
+  count: () => {
+    let active = 0
+    for (const epoch of activeReleases.values()) {
+      if (epoch === disposalEpoch) active += 1
+    }
+    return active
+  },
+  settle: async () => {
+    __resetPendingAssetDeletionsForTests()
+    await Promise.resolve()
+  },
+})

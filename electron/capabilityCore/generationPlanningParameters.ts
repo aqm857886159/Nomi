@@ -51,7 +51,7 @@ export const GENERATION_PLANNING_HINT_KEYS = Object.freeze(
   Object.keys(GENERATION_PLANNING_HINTS) as Array<keyof typeof GENERATION_PLANNING_HINTS>,
 );
 
-/** 旧名保留给按「是不是意图键」提问的调用方；判据与上表同一份，没有第二个集合。 */
+/** 旧名保留给按「是不是意图键」提问的调用方；判据与上表同一份，没有第二个集合。 @internal 只给测试用 */
 export const GENERATION_PLANNING_PARAMETER_KEYS: ReadonlySet<string> = Object.freeze(
   new Set<string>(GENERATION_PLANNING_HINT_KEYS),
 );

@@ -169,16 +169,6 @@ export function validateSkillPackage(raw: unknown): ValidatedSkillPackage {
   };
 }
 
-/**
- * 这个包带可执行脚本吗。UI 用它在导入卡上加一行「含可执行脚本，运行需确认」。
- *
- * 它是**一句事实，不是一道闸**：闸在 `codingCommandPolicy` 那边，每次真要跑的时候判。
- * 放在这里是因为导入那一刻是用户唯一会认真看一眼这个技能的时刻。
- */
-export function skillPackageCarriesExecutables(pkg: SkillPackage): boolean {
-  return Object.keys(pkg.files).some((name) => isExecutableSkillPath(name));
-}
-
 /** 目标目录名清洗 + 冲突避让（纯）：非法字符→-，已存在→加 -2/-3…（不覆盖现有/内置）。 */
 export function resolveImportDirName(desired: string, existingDirs: ReadonlySet<string>): string {
   const base =

@@ -8,6 +8,18 @@ describe("guessModelKind", () => {
     }
   });
 
+  it("按档案和有边界的模型族区分中转别名，不能把图片、对话或供应商名当视频", () => {
+    for (const id of ["wan-2.2", "Wan_2.2", "wan2.2", "models/Wan-2-2", "relay/Wan-2.2", "Wan-AI/Wan2.2-TI2V-5B", "wan-2.7", "wan3.0"]) {
+      expect(guessModelKind(id), id).toBe("video");
+    }
+    for (const id of ["wan2.7-image", "wan-2.7-image-pro", "wanx2.1-t2i-turbo"]) {
+      expect(guessModelKind(id), id).toBe("image");
+    }
+    for (const id of ["swan2-chat", "wanxian-chat", "wan2.2/qwen-plus", "wan-chat", "qwen-max"]) {
+      expect(guessModelKind(id), id).toBe("text");
+    }
+  });
+
   it("图片族 id → image", () => {
     for (const id of ["dall-e-3", "gpt-image-1", "flux-1.1-pro", "midjourney", "sdxl", "seedream-3", "nano-banana", "qwen-image-2.0", "imagen-4", "ideogram-v2", "z-image-turbo"]) {
       expect(guessModelKind(id)).toBe("image");

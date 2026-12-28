@@ -263,6 +263,7 @@ export function AssetLibraryToolbar({
       <div className="flex min-w-0 items-center gap-2">
         <DesignSearchInput ref={searchRef} className="min-w-0 flex-1 focus-within:border-nomi-ink-40" placeholder={t('assetLibrary.search')} ariaLabel={t('assetLibrary.searchAria')} value={query} onChange={onQueryChange} />
         {deleteSelectedButton}
+        {categoryFilterButton}
         {projectSelectionEnabled ? (
           newFolderOpen ? (
             <NewFolderInput onCreate={onCreateFolder} onCancel={onCloseNewFolder} />
@@ -282,7 +283,6 @@ export function AssetLibraryToolbar({
             </button>
           )
         ) : null}
-        {categoryFilterButton}
       </div>
       {folderViewActive && activeFolder ? (
         <div className="flex min-w-0 items-center gap-1.5">

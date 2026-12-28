@@ -37,7 +37,6 @@ export function catalogTaskOf(node: GenerationCanvasNode, context: GenerationNod
       references: resolveGenerationReferences(node, context),
       referenceContext: { nodes: context.nodes, edges: context.edges },
       ...(promptSuffix ? { promptSuffix } : {}),
-      // 改一块的圈图：漏了这一格，发出去就成了整张重画，照样扣钱。
       ...(regionEdit ? { regionEdit } : {}),
     },
   }

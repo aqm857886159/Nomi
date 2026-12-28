@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-// 小箭头里是两项；没有去剪映能力（旧 preload / 非 Mac）就没有箭头。
+// 只有一颗「导出 MP4」，点开是那张卡；没有去剪映能力（旧 preload / 非 Mac）卡里就没有那一行。
+import { MantineProvider } from '@mantine/core'
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -24,9 +25,13 @@ vi.mock('../../../workbench/preview/previewExportRequest', async (importOriginal
   requestPreviewExport: vi.fn(),
 }))
 
-// 取数那一步要一个真项目；这里只看焦点，给它一份空清单。
+// 取数那一步要一个真项目；这里只看焦点和送的是哪种画幅，给它一份空清单。
+const planned = vi.hoisted(() => vi.fn())
 vi.mock('../../../workbench/export/exportApi', () => ({
-  prepareTimelineRenderPlan: async () => ({ timeline: {}, manifest: { profile: { width: 1920, height: 1080 } } }),
+  prepareTimelineRenderPlan: async (options: { aspectRatio: string }) => {
+    planned(options.aspectRatio)
+    return { timeline: {}, manifest: { profile: { width: 1920, height: 1080 } } }
+  },
   isExportCancelledError: () => false,
   readExportFailure: () => ({ sentence: null }),
 }))
@@ -35,7 +40,7 @@ vi.mock('../../../workbench/export/textOverlayPng', () => ({ layoutTextOverlays:
 import { TooltipProvider } from '../../../design'
 import { useJianyingHandoff } from '../../../workbench/export/jianying/jianyingHandoff'
 import { publishPreviewExportState, requestPreviewExport, resetPreviewExportState } from '../../../workbench/preview/previewExportRequest'
-import { createDefaultTimeline } from '../../../workbench/timeline/kernel/timelineSavedForm'
+import { createDefaultTimeline, loadTimeline } from '../../../workbench/timeline/kernel/timelineSavedForm'
 import { useWorkbenchStore } from '../../../workbench/workbenchStore'
 import { JianyingReceipt } from './JianyingReceipt'
 import { ShellExportButton } from './ShellExportButton'
@@ -44,6 +49,7 @@ const host = document.createElement('div')
 let root: ReturnType<typeof createRoot> | null = null
 
 async function mount(exports: Record<string, unknown> = { sendToJianying: vi.fn() }, compact = false): Promise<void> {
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
   installBridge(exports)
   const timeline = createDefaultTimeline()
   timeline.textClips = [{ id: 't', text: 'x', style: 'caption', startFrame: 0, endFrame: 30 }]
@@ -51,7 +57,7 @@ async function mount(exports: Record<string, unknown> = { sendToJianying: vi.fn(
   document.body.appendChild(host)
   root = createRoot(host)
   await act(async () => {
-    root?.render(<TooltipProvider><ShellExportButton compact={compact} projectName="p" /></TooltipProvider>)
+    root?.render(<MantineProvider><TooltipProvider><ShellExportButton compact={compact} projectName="p" /></TooltipProvider></MantineProvider>)
   })
 }
 
@@ -62,33 +68,40 @@ afterEach(async () => {
 })
 
 describe('ShellExportButton', () => {
-  it('offers MP4 and Jianying from the arrow', async () => {
-    await mount()
-    const arrow = document.querySelector<HTMLButtonElement>('[data-shell-export-more]')
-    expect(arrow).not.toBeNull()
-    await act(async () => {
-      arrow?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
-    })
-    expect([...document.querySelectorAll('[data-menu-item]')].map((item) => item.getAttribute('data-menu-item'))).toEqual(['mp4', 'jianying'])
+  it.each([['wide', false], ['crowded', true]] as const)('opens the one card from the one button, %s bar', async (_name, compact) => {
+    await mount({ sendToJianying: vi.fn() }, compact)
+    const buttons = document.querySelectorAll<HTMLButtonElement>('button')
+    expect(buttons).toHaveLength(1)
+    expect(buttons[0].getAttribute('aria-label')).toBe('timelinePreview.exportMp4')
+    expect(buttons[0].getAttribute('aria-haspopup')).toBe('dialog')
+    await act(async () => { buttons[0].click() })
+    expect(document.querySelector('[data-export-card] [data-export-start]')).not.toBeNull()
+    const jianying = document.querySelector('[data-export-card] [data-export-jianying]')
+    expect(jianying?.textContent).toBe('timelinePreview.jianying.continue')
+    // 改了回不来，得在点之前就说，不等送完。
+    expect(jianying?.nextElementSibling?.textContent).toBe('timelinePreview.jianying.oneWay')
   })
 
-  it('folds into one menu button when the bar is crowded', async () => {
-    await mount({ sendToJianying: vi.fn() }, true)
-    expect(document.querySelector('[data-shell-export-more]')).toBeNull()
-    const button = document.querySelector<HTMLButtonElement>('[data-shell-export]')
-    expect(button?.getAttribute('aria-label')).toBe('timelinePreview.exportMenu')
-    expect(button?.getAttribute('aria-haspopup')).toBe('menu')
+  it('says which aspect goes to Jianying when the film keeps several, whatever is ticked for MP4', async () => {
+    await mount({ sendToJianying: vi.fn(async () => ({ ok: false, code: 'cancelled' })) })
     await act(async () => {
-      button?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+      useWorkbenchStore.setState({ timeline: loadTimeline({ version: 1, fps: 30, tracks: [], textClips: [{ id: 't', text: 'x', style: 'caption', startFrame: 0, endFrame: 30 }], aspect: '16:9', otherAspects: ['9:16'], viewAspect: '9:16' }).timeline })
+      document.querySelector<HTMLButtonElement>('[data-shell-export]')?.click()
     })
-    expect([...document.querySelectorAll('[data-menu-item]')].map((item) => item.getAttribute('data-menu-item'))).toEqual(['mp4', 'jianying'])
+    await act(async () => { document.querySelector<HTMLInputElement>('[data-export-aspect="9:16"] input')?.click() })
+    const jianying = document.querySelector<HTMLButtonElement>('[data-export-jianying]')
+    expect(jianying?.textContent).toBe('timelinePreview.jianying.continue · timelinePreview.aspect.tall{"ratio":"9:16"}')
+    await act(async () => { jianying?.click() })
+    expect(planned.mock.lastCall).toEqual(['9:16'])
+    await act(async () => { useJianyingHandoff.setState({ result: null }); resetPreviewExportState() })
   })
 
-  it('keeps the crowded button a plain export where there is no menu', async () => {
-    await mount({}, true)
-    const button = document.querySelector<HTMLButtonElement>('[data-shell-export]')
-    expect(button?.getAttribute('aria-label')).toBe('timelinePreview.exportMp4')
-    expect(button?.getAttribute('aria-haspopup')).toBeNull()
+  it('keeps Jianying off the card where it cannot be reached', async () => {
+    await mount({})
+    await act(async () => { document.querySelector<HTMLButtonElement>('[data-shell-export]')?.click() })
+    const card = document.querySelector('[data-export-card]')
+    expect(card?.querySelector('[data-export-start]')).not.toBeNull()
+    expect(card?.textContent).not.toContain('jianying')
   })
 
   it('holds the same widest labels whatever it is busy with, showing only the current one', async () => {
@@ -96,7 +109,7 @@ describe('ShellExportButton', () => {
     const sizers = () => [...document.querySelectorAll('[data-shell-export-sizer]')].map((el) => el.textContent)
     const shown = () => document.querySelector('[data-shell-export-text]')?.textContent
     const idle = sizers()
-    expect(idle).toEqual(['timelinePreview.exportMp4', 'timelinePreview.jianying.cancel', 'timelinePreview.exportCancelling', 'timelinePreview.exporting{"percent":100}'])
+    expect(idle).toEqual(['timelinePreview.exportMp4', 'timelinePreview.jianying.cancel', 'timelinePreview.exportCancelling', 'timelinePreview.exporting'])
     expect(shown()).toBe('timelinePreview.exportMp4')
     await act(async () => { publishPreviewExportState({ status: 'sending', progress: 0 }) })
     expect(sizers()).toEqual(idle)
@@ -112,8 +125,7 @@ describe('ShellExportButton', () => {
     const send = vi.fn(() => new Promise((resolve) => { finish = resolve }))
     const settle = () => new Promise((resolve) => setTimeout(resolve, 20))
     const main = () => document.querySelector<HTMLButtonElement>('[data-shell-export]')
-    const trigger = () => (compact ? main() : document.querySelector<HTMLButtonElement>('[data-shell-export-more]'))
-    const item = () => document.querySelector<HTMLElement>('[data-menu-item="jianying"]')
+    const item = () => document.querySelector<HTMLElement>('[data-export-jianying]')
 
     // jsdom 不把按键变成按钮点击；照浏览器的样子补上（被拦下默认动作就不点）。
     const press = (key: string) => act(async () => {
@@ -123,7 +135,7 @@ describe('ShellExportButton', () => {
       await settle()
     })
     const sendByKeyboard = async () => {
-      await act(async () => { trigger()?.focus() })
+      await act(async () => { main()?.focus() })
       await press('Enter')
       await act(async () => { item()?.focus() })
       await press('Enter')
@@ -139,18 +151,18 @@ describe('ShellExportButton', () => {
       await mount({ sendToJianying: send, cancelJianying, openJianying }, compact)
     })
 
-    it('stays on the same trigger while sending; Enter on it cancels when crowded', async () => {
-      const before = trigger()
+    it('stays on the same button while sending; Enter on it cancels', async () => {
+      const before = main()
       await sendByKeyboard()
       expect(send).toHaveBeenCalledTimes(1)
-      expect(trigger()?.getAttribute(compact ? 'aria-haspopup' : 'aria-disabled')).toBe(compact ? 'false' : 'true')
-      expect(trigger()).toBe(before)
+      expect(main()?.getAttribute('aria-haspopup')).toBeNull()
+      expect(main()).toBe(before)
       expect(document.activeElement).toBe(before)
       await press('Enter')
-      expect(document.querySelector('[data-menu-item]')).toBeNull()
-      expect(cancelJianying).toHaveBeenCalledTimes(compact ? 1 : 0)
+      expect(document.querySelector('[data-export-card]')).toBeNull()
+      expect(cancelJianying).toHaveBeenCalledTimes(1)
       await finishWith(cancelled)
-      expect(trigger()).toBe(before)
+      expect(main()).toBe(before)
       expect(document.activeElement).toBe(before)
     })
 
@@ -179,8 +191,8 @@ describe('ShellExportButton', () => {
       expect(requestPreviewExport).not.toHaveBeenCalled()
     })
 
-    it('closes an open menu when an export starts, and does not reopen it', async () => {
-      await act(async () => { trigger()?.focus() })
+    it('closes an open card when an export starts, and does not reopen it', async () => {
+      await act(async () => { main()?.focus() })
       await press('Enter')
       expect(item()).not.toBeNull()
       await act(async () => { publishPreviewExportState({ status: 'sending', progress: 0 }); await settle() })
@@ -219,7 +231,7 @@ describe('ShellExportButton', () => {
       await vi.waitFor(() => expect(document.querySelector('[data-jianying-receipt]')?.parentElement?.contains(document.activeElement)).toBe(true))
       await press('Escape')
       expect(document.querySelector('[data-jianying-receipt]')).toBeNull()
-      await vi.waitFor(() => expect(document.activeElement).toBe(trigger()))
+      await vi.waitFor(() => expect(document.activeElement).toBe(main()))
     })
 
     it('does not take focus for a mouse send after a keyboard one', async () => {
@@ -227,7 +239,8 @@ describe('ShellExportButton', () => {
       await finishWith(cancelled)
       await act(async () => { (document.activeElement as HTMLElement).blur() })
       await act(async () => {
-        trigger()?.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }))
+        main()?.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }))
+        main()?.click()
         await settle()
       })
       await act(async () => {
@@ -240,12 +253,6 @@ describe('ShellExportButton', () => {
       await finishWith(cancelled)
       expect(document.activeElement).toBe(document.body)
     })
-  })
-
-  it('shows no arrow without the capability', async () => {
-    await mount({})
-    expect(document.querySelector('[data-shell-export]')).not.toBeNull()
-    expect(document.querySelector('[data-shell-export-more]')).toBeNull()
   })
 })
 

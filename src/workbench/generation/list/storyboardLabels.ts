@@ -6,11 +6,11 @@ import i18n from '../../../i18n'
 import { useWorkbenchStore } from '../../workbenchStore'
 import type { StoryboardDesign } from '../../workbenchTypes'
 import type { GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
+import { isEmptyStoryboardPlan, stableShotId } from '../../generationCanvas/agent/storyboardPlan'
 import { generationNodeDefaultTitles } from '../../generationCanvas/model/generationNodeKinds'
 import { isShotNumberedNode, isValidShotIndex } from '../../../../electron/shared/canvas/shotNumbering'
 import {
   resolveStoryboardShotLabel,
-  storyboardLabelSourceFromDesigns,
   type StoryboardLabelSource,
   type StoryboardShotLabel,
 } from '../../../../electron/shared/canvas/storyboardShotLabel'
@@ -20,11 +20,16 @@ type DesignsByDocumentId = Readonly<Record<string, readonly StoryboardDesign[]>>
 
 const sourceCache = new WeakMap<object, StoryboardLabelSource>()
 
-/** 分镜方案 → 编号源；同一份 designs 引用只算一次。 */
+/** 分镜方案 → 编号源（只带编号要的那几个字段）；同一份 designs 引用只算一次。 */
 export function storyboardLabelSource(designsByDocumentId: DesignsByDocumentId): StoryboardLabelSource {
   const cached = sourceCache.get(designsByDocumentId)
   if (cached) return cached
-  const source = storyboardLabelSourceFromDesigns(designsByDocumentId)
+  const source = Object.values(designsByDocumentId).flat().map((design) => ({
+    designId: design.id,
+    title: (design.title || design.plan.title || '').trim(),
+    ...(isEmptyStoryboardPlan(design.plan) ? { blank: true as const } : {}),
+    shots: design.plan.shots.map((shot) => ({ shotId: stableShotId(shot), index: shot.index })),
+  }))
   sourceCache.set(designsByDocumentId, source)
   return source
 }
@@ -114,6 +119,20 @@ export type TimelineClipName = {
   title: string
 }
 
+const titled = (title: string): TimelineClipName => ({ storyboard: '', shot: '', number: '', title })
+
+/** 画布上一个节点的名字，分成几截。时间轴片段和片库的格子都从这里拿。 */
+export function nodeDisplayName(title: string | undefined, label: DisplayShotLabel | null, t: Translate): TimelineClipName {
+  if (!label) return titled(isPersistedGlobalShotText(title) ? '' : (title || '').trim())
+  const number = String(label.number).padStart(2, '0')
+  return {
+    storyboard: label.scoped ? label.designTitle : '',
+    shot: t('generationList.shot', { index: number }),
+    number,
+    title: [label.firstFrame ? t('generationCommon.shotConversion.firstFrame') : '', customShotTitle(title, label.number)].filter(Boolean).join(' · '),
+  }
+}
+
 /**
  * 时间轴片段的名字，按能单独丢掉的几截给：每次都按 resolver 重新算，不拿持久化的旧文字当真。
  *   - 来自分镜镜头：分镜号（+ 用户改过的标题）；
@@ -129,18 +148,7 @@ export function timelineClipName(
   frameOwner?: GenerationCanvasNode,
 ): TimelineClipName {
   const own = clip.label || clip.text || ''
-  const label = resolveDisplayShotLabel(node, source, frameOwner)
-  if (label && node) {
-    const custom = customShotTitle(node.title, label.number)
-    return {
-      storyboard: label.scoped ? label.designTitle : '',
-      shot: t('generationList.shot', { index: String(label.number).padStart(2, '0') }),
-      number: String(label.number).padStart(2, '0'),
-      title: [label.firstFrame ? t('generationCommon.shotConversion.firstFrame') : '', custom].filter(Boolean).join(' · '),
-    }
-  }
-  const titled = (title: string): TimelineClipName => ({ storyboard: '', shot: '', number: '', title })
-  if (node) return titled(isPersistedGlobalShotText(node.title) ? '' : (node.title || '').trim())
+  if (node) return nodeDisplayName(node.title, resolveDisplayShotLabel(node, source, frameOwner), t)
   if (clip.sourceNodeId) return titled(isPersistedGlobalShotText(own) ? '' : own)
   return titled(own || clip.sourceNodeId || '')
 }

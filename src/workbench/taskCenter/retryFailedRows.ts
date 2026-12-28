@@ -33,11 +33,10 @@ export function splitFailedRetries(rows: readonly TaskCenterProjection[]): Faile
   const out: FailedRetries = { regenerate: [], oneOffs: [] }
   for (const row of rows) {
     if (row.kind !== 'generation' || seen.has(row.nodeId)) continue
+    seen.add(row.nodeId)
     const action = row.action
     if (action?.kind === 'retry_generation' || (action?.kind === 'fix_failure' && action.batchRetry)) out.regenerate.push(row.nodeId)
     else if (action?.kind === 'retry_one_off') out.oneOffs.push({ nodeId: row.nodeId, run: action.run })
-    else continue
-    seen.add(row.nodeId)
   }
   return out
 }

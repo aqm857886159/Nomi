@@ -18,6 +18,7 @@ import { captureRendererObserver } from './rendererRequestObservation'
 import { ipcMain, type WebContents } from 'electron'
 import { assertTrustedFireAndForget, assertTrustedSender } from '../ipcSenderGuard'
 import { logWarn } from '../logging/logger'
+import type { ToolInputIssue } from '../shared/agentLane/toolInputIssues'
 import type { CapabilityApplyReply } from '../shared/capabilityApplyReply'
 
 const CAPABILITY_APPLY_CHANNEL = 'nomi:capability:apply'
@@ -36,9 +37,12 @@ export class RendererUnavailableError extends Error {
 }
 
 class RendererApplyError extends Error {
-  constructor(message: string) {
+  readonly code?: string
+  readonly details?: Readonly<{ issues: readonly ToolInputIssue[] }>
+  constructor(message: string, rejected?: readonly ToolInputIssue[]) {
     super(message)
     this.name = 'RendererApplyError'
+    if (rejected?.length) Object.assign(this, { code: 'capability_input_invalid', details: { issues: rejected } })
   }
 }
 
@@ -227,7 +231,7 @@ function ensureIpcListeners(): void {
     else if ('unavailable' in payload) entry.reject(new RendererUnavailableError('Nomi 界面这时没有挂好处理器，这一步没有执行'))
     else {
       const message = payload.error || '渲染层处理失败'
-      entry.reject(payload.projectNotOpen ? new ProjectNotOpenInWindowError(message) : new RendererApplyError(message))
+      entry.reject(payload.projectNotOpen ? new ProjectNotOpenInWindowError(message) : new RendererApplyError(message, payload.rejected))
     }
   })
 }

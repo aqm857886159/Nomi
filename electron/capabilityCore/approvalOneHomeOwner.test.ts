@@ -133,7 +133,7 @@ describe('createDefaultAuthorities · 旧入口问答合同', () => {
     controller.abort(new Error('client went away'))
     await new Promise((resolve) => setTimeout(resolve, 10))
     asks[0]!({ confirmed: true })
-    await expect(settled).resolves.toEqual({ confirmed: false, challengeId: pending.challenge.challengeId })
+    await expect(settled).resolves.toEqual({ confirmed: false, challengeId: pending.challenge.challengeId, reason: 'withdrawn' })
     await new Promise((resolve) => setTimeout(resolve, 10))
     expect(Object.keys(JSON.parse(fs.readFileSync(authority.filePath, 'utf8')).receipts)).toHaveLength(0)
   })

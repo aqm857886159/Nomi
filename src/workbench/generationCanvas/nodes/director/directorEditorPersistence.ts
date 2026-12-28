@@ -8,6 +8,7 @@
  *           不留旧画面，自动保存与退出保存都不会把旧工程写回去盖掉撤销；
  *        ③ 改动后空闲 2 秒落盘一次（崩溃保护），没有未落盘改动就什么都不写（多写一遍会在画布历史里多一条、挡住撤销）；
  *        ④ 提议事务 / Agent 撤销开始前先把没落盘的改动落盘（`start` 里登记 embeddedEditorFlush），撤销基线里有它们。
+ *        ⑤ 手动退出先复用 saveNow，再等项目回执。录制未结束或等待时工程有变化，保留编辑器。
  *        **不看界面模式**：导演 / 精修切换只切界面，写回规矩一条都不变
  *        （方向检查 docs/plan/2026-10-16-director-editor-persistence-direction-check.md）。纯逻辑、零 React，DirectorEditor 只做接线。
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -26,6 +27,8 @@ export type DirectorEditorPersistence = Readonly<{
   isDirty: () => boolean
   /** 有没落盘的改动就立刻落盘；没有就什么都不写（退出、撤销前都走它）。 */
   saveNow: () => void
+  /** 只有开发入口没有工作台回执。写入异常交给调用方提示，未确认或出现新改动则返回 false。 */
+  saveForExit: (options: { readOnly: boolean; flushProject?: (writeNode: () => boolean) => Promise<boolean> }) => Promise<boolean>
   /** 节点 meta 上的工程变了：是自己写的 → 忽略；是外部写的 → 重载进 store，返回 true。 */
   adoptNodeProject: (raw: unknown) => boolean
   /** 开始空闲自动保存，并登记「事务 / 撤销前先落盘」；返回停止函数（只读编辑器不调）。 */
@@ -41,9 +44,11 @@ export function createDirectorEditorPersistence(input: Readonly<{
   let lastWritten: unknown = input.initialRaw
   let savedProject = input.store.getState().project
   const persist = (project: DirectorProject) => {
-    lastWritten = project
-    savedProject = input.store.getState().project
+    // 写回抛错时仍有未保存的改动。写回期间新产生的编辑也不能算进这一次。
+    const saving = input.store.getState().project
     input.write(project)
+    lastWritten = project
+    savedProject = saving
   }
   const isDirty = () => input.store.getState().project !== savedProject
   const saveNow = () => {
@@ -53,6 +58,21 @@ export function createDirectorEditorPersistence(input: Readonly<{
     persist,
     isDirty,
     saveNow,
+    saveForExit: async ({ readOnly, flushProject }) => {
+      const before = input.store.getState()
+      if (before.recording || before.videoRecording) return false
+      if (readOnly) return !isDirty()
+      // 工作台先确认当前项目仍接收这个节点的写入，再执行写回。开发入口没有项目保存队列。
+      const writeNode = () => {
+        saveNow()
+        return !isDirty()
+      }
+      const saved = flushProject ? await flushProject(writeNode) : writeNode()
+      if (!saved || isDirty()) return false
+      // 等回执期间的另一笔编辑可能已由空闲保存写回节点，只查 dirty 会误关。
+      const after = input.store.getState()
+      return after.project === before.project && !after.recording && !after.videoRecording
+    },
     adoptNodeProject: (raw) => {
       if (raw === lastWritten) return false
       input.store.getState().loadProject(raw, input.defaultSceneName, { keepView: true })

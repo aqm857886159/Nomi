@@ -16,7 +16,7 @@ import type { ExecutionContractV1, PlanCandidate } from "../capabilityCore/execu
 import type { ShotPrice } from "../shared/contracts/shotPricingRule";
 import type { VendorPricePreview } from "../shared/contracts/vendorPricePreview";
 
-export type { ModelPricing, ModelPricingRow, ShotPrice, ShotPriceInput } from "../shared/contracts/shotPricingRule";
+export type { ModelPricing, ShotPrice } from "../shared/contracts/shotPricingRule";
 export { deriveShotPrice } from "../shared/contracts/shotPricingRule";
 
 /**

@@ -32,7 +32,7 @@ const TOOL_READ = { tool: 'nomi_read' }
 
 function clientInfo(configPath: string, over: Partial<McpClientInfo> = {}): McpClientInfo {
   return {
-    installed: true, appInstalled: true, configPath, snippet: '{}', configState: 'current', launcherKind: 'packaged',
+    installed: true, appInstalled: true, configPath, revision: configPath, snippet: '{}', configState: 'current', launcherKind: 'packaged',
     configuredCommand: 'http://127.0.0.1:47173/mcp', configuredSettingsDir: null, ...over,
   }
 }

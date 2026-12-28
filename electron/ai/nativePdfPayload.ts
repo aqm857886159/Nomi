@@ -54,6 +54,7 @@ export function rewritePdfPayload(payload: unknown, api: string, files: readonly
   return { payload: { ...payload, [field]: messages }, applied };
 }
 
+/** @internal 只给测试用 */
 export function injectPdfPayload(payload: unknown, api: string, files: readonly NativePdf[]): unknown {
   return rewritePdfPayload(payload, api, files).payload;
 }

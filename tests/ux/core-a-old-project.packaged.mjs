@@ -12,8 +12,10 @@ import { require as tsxRequire } from 'tsx/cjs/api'
 import { clickOrFail, expect, expectAbsent, proveProbe, screenshotSettled } from './_assert.mjs'
 import { createRuntimeWalk } from './agent-runtime-walk-support.mjs'
 import { repoRoot } from './_launchApp.mjs'
+import { clickOpenFolder, newProjectEntry } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { runOldStoryboardFormatMatrix } from './core-a-old-storyboard-formats.mjs'
+import { startPreviewExport } from './_previewExport.mjs'
 
 const require = createRequire(import.meta.url)
 const { productionRunsRoot } = tsxRequire('../../electron/productionRun/productionRunPaths.ts', import.meta.url)
@@ -231,9 +233,9 @@ async function rejectUnsupportedFormats({ app, win, cases, report, snap }) {
     // A reload clears the previous inline feedback via the real app lifecycle,
     // so an old alert cannot satisfy the next rejection's visible-error oracle.
     await win.reload({ waitUntil: 'domcontentloaded' })
-    const openFolder = win.getByRole('button', { name: /^打开已有文件夹/ })
-    await expect(openFolder).toBeVisible()
-    const libraryProof = await proveProbe(openFolder, '原项目库按钮确实可被角色探针找到')
+    const library = newProjectEntry(win)
+    await expect(library).toBeVisible()
+    const libraryProof = await proveProbe(library, '原项目库按钮确实可被角色探针找到')
     await expectAbsent(win.getByRole('alert'), { provenBy: libraryProof,
       message: '重新加载原库后不能沿用上一例错误提示' })
     const libraryUrl = win.url()
@@ -251,11 +253,11 @@ async function rejectUnsupportedFormats({ app, win, cases, report, snap }) {
       }
     }, test.projectRoot)
     try {
-      await clickOrFail(openFolder, `原库打开拒绝格式 ${test.key}`)
+      await clickOpenFolder(win, `原库打开拒绝格式 ${test.key}`)
       const alert = win.getByRole('alert')
       await expect(alert).toBeVisible()
       await expect(alert).toContainText(test.error)
-      await expect(openFolder).toBeVisible()
+      await expect(library).toBeVisible()
       assert.equal(win.url(), libraryUrl, 'A rejected folder must leave the original project library open')
       const rejectionProof = await proveProbe(alert, '本例原错误提示确实出现')
       await expectAbsent(win.getByRole('dialog'), { provenBy: rejectionProof,
@@ -389,14 +391,14 @@ async function main() {
     await expect(card).toBeVisible()
     await expect.poll(() => card.locator('img').evaluate(img => img.complete && img.naturalWidth > 0)).toBe(true)
     const clipsBefore = readCopy().payload.timeline.tracks.flatMap(track => track.clips)
-    await clickOrFail(card, '将旧项目真实 JPG 加入原时间轴')
+    await clickOrFail(card.locator('..').locator('[data-add-to-timeline]'), '将旧项目真实 JPG 加入原时间轴')
     await expect.poll(() => readCopy().payload.timeline.tracks.flatMap(track => track.clips).length).toBe(clipsBefore.length + 1)
     const added = assertNewSourceClip(clipsBefore, readCopy().payload.timeline.tracks.flatMap(track => track.clips), media)
     walk.report.addedClipId = added.id
     await snap('old-jpg-on-original-timeline')
     const exportsDir = path.join(copyRoot, 'exports')
     const oldExports = new Set(fs.existsSync(exportsDir) ? fs.readdirSync(exportsDir) : [])
-    await clickOrFail(win.getByRole('button', { name: '导出 MP4', exact: true }).first(), '原 MP4 导出')
+    await startPreviewExport(win, '原 MP4 导出')
     // The original exporter atomically renames .partial.mp4 after completion.
     // A temporary file is not a completed export and must not freeze our probe target.
     const newExports = () => fs.existsSync(exportsDir) ? fs.readdirSync(exportsDir)

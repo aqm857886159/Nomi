@@ -7,13 +7,8 @@ vi.mock('./availableModels', async (importOriginal) => ({
   listAvailableModelsForAgent: vi.fn(async () => []),
 }))
 
-import {
-  applyCanvasToolCall,
-  parseCameraMoveSpec,
-  parseStagingSpec,
-  resetClientIdRegistry,
-  resolveCanvasToolNodeId,
-} from './applyCanvasToolCall'
+import { applyCanvasToolCall, parseCameraMoveSpec, parseStagingSpec, resolveCanvasToolNodeId } from './applyCanvasToolCall'
+import { resetClientIdRegistry } from './clientIdRegistry'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { createDefaultTimeline } from '../../timeline/kernel/timelineSavedForm'
 import { useWorkbenchStore } from '../../workbenchStore'
@@ -383,8 +378,9 @@ describe('applyCanvasToolCall propose_storyboard_plan', () => {
     const ack = await applyCanvasToolCall('propose_storyboard_plan', PLAN)
     const ws = useWorkbenchStore.getState()
     expect(ws.storyboardDesignsByDocumentId['doc-1']?.[0]?.plan).toEqual({ ...PLAN, aspectRatio: '16:9' })
-    expect(ws.workspaceMode).toBe('creation')
-    expect(ws.activeStoryboardId).toBeNull() // Agent 新建的方案只进列表，打开是用户的动作
+    // 他在创作页、纸是空的：左边没有东西会被打断，写好就摆在他面前。
+    expect(ws.workspaceMode).toBe('storyboard')
+    expect(ws.activeStoryboardId).toBe(ws.storyboardDesignsByDocumentId['doc-1'][0].id)
     expect(useGenerationCanvasStore.getState().nodes).toEqual([]) // 写方案不碰画布（2026-10-08 不再自动建分镜表）
     expect(ack).toMatchObject({ status: 'applied', documentId: 'doc-1', storyboardDesignId: expect.any(String) })
     expect((ack as { message: string }).message).toContain('1 个锚')

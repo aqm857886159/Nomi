@@ -37,7 +37,7 @@ import { createRequire } from 'node:module'
 import { execFileSync } from 'node:child_process'
 import { launchNomiApp, repoRoot, seedSavedFixtureCredentials } from './_launchApp.mjs'
 import { addCanvasNodeFromRail } from './_canvasRail.mjs'
-import { findCanvasBlankPoint, findConnectionStartPoint, waitForCanvasViewportSettled } from './_canvasHit.mjs'
+import { findCanvasBlankPoint, pressConnectionStart, waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { clickOrFail, expect, expectAbsent, expectVisible, proveProbe, screenshotSettled } from './_assert.mjs'
 import { canvasAddBar, canvasFitViewButton, switchWorkspace } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
@@ -428,16 +428,14 @@ try {
     await fitView.click()
     await waitForCanvasViewportSettled(win)
   }
-  // 起点按人按的地方：卡外那颗「+」圈，不是 1px 测量锚点（见 _canvasHit.mjs findConnectionStartPoint）。
-  const startPoint = await findConnectionStartPoint(win, { handleSelector: `.react-flow__node[data-id="${derivedNodeId}"] .generation-canvas-react-flow__handle--source[data-side="right"]` })
+  // 起点按人按的地方：卡外那颗「+」圈，不是 1px 测量锚点（见 _canvasHit.mjs pressConnectionStart）。按住以后画布不再自己动，落点在这之后量。
+  await pressConnectionStart(win, { handleSelector: `.react-flow__node[data-id="${derivedNodeId}"] .generation-canvas-react-flow__handle--source[data-side="right"]` })
   // 落点必须是目标节点的**左输入端**，不是它的正中央：本仓没有覆写 `connectionMode`
   // （React Flow 默认 Strict），松手必须命中一个握把，落在节点身上什么都不会发生。
   // 2026-09-07 实测就是这么静默失败的，而失败的样子（少了这条边）和
   // 「深度产物不能当参考」这个产品结论一模一样——所以这一处取点写错的代价是一个假结论。
   const targetHandleBox = await targetHandleLocator.boundingBox()
-  if (!startPoint || !targetHandleBox) throw new Error('连接握把量不到（fail-closed）')
-  await win.mouse.move(startPoint.x, startPoint.y)
-  await win.mouse.down()
+  if (!targetHandleBox) throw new Error('连接握把量不到（fail-closed）')
   await win.mouse.move(targetHandleBox.x + targetHandleBox.width / 2, targetHandleBox.y + targetHandleBox.height / 2, { steps: 14 })
   await win.waitForTimeout(300)
   await win.mouse.up()

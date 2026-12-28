@@ -4,9 +4,9 @@ import { reportCanvasFeedback } from '../components/canvasFeedback'
 import { releaseUnknownSubmission, synchronizeCanvasOpenRuns } from '../../production/releaseUnknownSubmission'
 import { isGenerationNodeBusy, normalizeCanvasBatchConcurrency } from '../components/canvasProductionScope'
 import type { GenerationCanvasNode, GenerationNodeResult } from '../model/generationCanvasTypes'
-import { getDesktopBridge } from '../../../desktop/bridge'
 import { logRendererWarn } from '../../../desktop/rendererLog'
 import { getGenerationNodeExecutionKind } from '../model/generationNodeKinds'
+import { canAttemptModelForGenerationNode } from '../adapters/modelOptionsAdapter'
 import type { TaskCancelRoute } from '../model/taskCancelRoute'
 import type { GenerationRunOutcome, RunGenerationNodesBatchResult } from './generationRunOutcome'
 import { persistActiveWorkbenchProjectNow } from '../../project/workbenchProjectSession'
@@ -22,6 +22,7 @@ import { semanticCanvasNodeSnapshotFromGraph } from '../../../../electron/shared
 import { confirmGenerationResend, confirmGenerationSpend, generationSpendsCredits, spendConfirmationRequirement, generationNodeLedger, spendCostKind, describeGenerationCost, generationCostContextForNode, withGenerationEtaStats, type SpendInitiator } from '../spend/spendConfirm'
 import { generationNodeExecutor, type GenerationNodeExecutor } from './generationNodeExecutor'
 import { sendPromptSuffix } from './canvasNodeTask'
+import { autoSaveGenerated } from './autoSaveGenerated'
 import { trackActiveCanvasRun } from './nodeSubmitInFlight'
 import { requiresResendConfirmation } from '../../../../electron/shared/generationFailureDetect'
 import { classifyGenerationError, isOpenGenerationRefusal } from '../../observability/classifyError'
@@ -33,7 +34,7 @@ import { createRunOwnOutcomes, nextRunStartedAt, queuedRunProgress } from './run
 import { deliverRunOutcome, captureApprovedGenerationInputs, isRunTargetLoaded, readRunGraph, whenRunTargetLoaded, type ReadApproval, type RunGraph, type RunProjectTarget } from './runProjectDelivery'
 import { readTaskSettlementErrorMeta } from './catalogTaskResultParse'
 import { isRecoverableTimeoutError } from './recoverableTimeout'
-import { hasRecoveryCard, recoveryTaskId, retrievalRecoverableMessage } from './retrievalRecovery'
+import { hasRecoveryCard, recoveryTaskId, retrievalRecoverableMessage, shouldSuggestRetrieval } from './retrievalRecovery'
 import { describeOpaqueFailure } from '../../observability/opaqueFailure'
 import { recordNodeModelFailure, recordNodeModelSuccess } from './nodeModelHealth'
 import {
@@ -46,7 +47,7 @@ import {
 // 错误分类(classifyGenerationError)已抽到 observability/classifyError(人话叶子层,生成域+对话域共用);
 // 这里 re-export 保持 NodeErrorReport / classifyGenerationError.test 等既有 import 不破。
 export { classifyGenerationError } from '../../observability/classifyError'
-import { canRunGenerationNode, generationNodeInputsReady } from './generationNodeReadiness'
+import { canRunGenerationNode, generationNodeInputsReady, type GenerationRunContext } from './generationNodeReadiness'
 export { canRunGenerationNode, generationNodeInputsReady, unmetReferenceDependencyForNode } from './generationNodeReadiness'
 import { stampUpstreamRefSnapshot } from './refSnapshotStamp'
 import { dispatchedAttempt } from './catalogTaskResolve'
@@ -131,6 +132,19 @@ export type RunGenerationNodeOptions = {
 
 class QueueGateStoppedError extends Error {}
 
+function unrunnableNodeErrorMessage(node: GenerationCanvasNode, context: GenerationRunContext): string {
+  const executionKind = getGenerationNodeExecutionKind(node.kind)
+  if (
+    (executionKind === 'image' || executionKind === 'audio' || executionKind === 'video' || executionKind === 'model3d')
+    && !canAttemptModelForGenerationNode(node, context)
+  ) {
+    return i18n.t('generationCommon.composer.modelUnavailable')
+  }
+  if (node.kind === 'video') return i18n.t('generationCommon.runner.videoNodeNeedsUpstream')
+  if (executionKind === 'model3d') return i18n.t('generationCommon.composer.model3dReferenceRequired')
+  return i18n.t('generationCommon.runner.unsupportedNodeKind', { kind: node.kind })
+}
+
 // target 必填：运行属于哪个项目在提交那一刻就定死。
 export async function runGenerationNode(
   nodeId: string,
@@ -165,13 +179,7 @@ export async function runGenerationNode(
   const runnable = options.claimAdmittedByHost ? generationNodeInputsReady : canRunGenerationNode
   // 出高清不要上游输入（样片号带着样片的一切），上游图删了也照样能出。
   if (!sample && !runnable(initialNode, inputGraph)) {
-    throw new Error(
-      initialNode.kind === 'video'
-        ? i18n.t('generationCommon.runner.videoNodeNeedsUpstream')
-        : getGenerationNodeExecutionKind(initialNode.kind) === 'model3d'
-          ? i18n.t('generationCommon.composer.model3dReferenceRequired')
-          : i18n.t('generationCommon.runner.unsupportedNodeKind', { kind: initialNode.kind }),
-    )
+    throw new Error(unrunnableNodeErrorMessage(initialNode, inputGraph))
   }
 
   if (!sample && !edit) whenRunTargetLoaded(target, () => stampUpstreamRefSnapshot(id, { nodes: initialState.nodes, edges: initialState.edges }))
@@ -272,17 +280,7 @@ export async function runGenerationNode(
     for (const result of results) {
       landedInOpenProject = await deliverOwnOutcome({ kind: 'result', result, runId: run.id, ...(mediaDimensions ? { mediaDimensions } : {}) })
     }
-    const title = (initialNode.title || '').trim()
-    for (const result of results) {
-      // 自动另存（集中设置页开启时）：新生成的图/视频静默复制一份到用户目录（每张都存）。fire-and-forget——不 await
-      // （不拖慢生成收尾）、失败不冒泡（best-effort 全在主进程侧，关着/没设目录/失败都静默）。只对新生成，
-      // 找回(recoverTaskActions)不触发、避免重复另存。
-      if ((result.type === 'image' || result.type === 'video') && (result.url || '').trim()) {
-        void getDesktopBridge()
-          ?.assets?.autoSave?.({ url: result.url as string, suggestedName: title || undefined })
-          .catch(() => undefined)
-      }
-    }
+    autoSaveGenerated(results, (initialNode.title || '').trim(), target)
     // 批量重生成也要走回填闸（与单发路径同款）：位置不变、clip 换新产物 URL；无引用时 no-op。
     // 只有这张图就是当前图才对账（D7）：比它新的运行已经成功时，它只进了版本历史，时间轴不动。
     const latest = results[results.length - 1]!
@@ -374,7 +372,7 @@ export async function runGenerationNode(
   }
 }
 
-export type RunGenerationNodesBatchOptions = Omit<RunGenerationNodeOptions, 'ledger' | 'runRecordId' | 'regionEdit' | 'approved'> & {
+export type RunGenerationNodesBatchOptions = Omit<RunGenerationNodeOptions, 'ledger' | 'runRecordId' | 'approved' | 'regionEdit'> & {
   /**
    * 批量卡上点了确认之后，每一个要花钱的节点手里的同意（运行记录号 + 点头的那一份请求）。在这里的节点走单镜 Run（它自己那一份），
    * 不在这里的是不花钱的本地 / 文本节点。缺省 = 这一批没有要花钱的节点。
@@ -503,23 +501,24 @@ type SingleNodeRunOptions = {
    * 本节点版本栈里已有这条样片出的高清版 → 先弹「再发一次」卡（只换文案、主按钮印价），取消什么都不发。
    */
   sampleFinal?: SampleFinalRequest
-  /** 改一块（图上框好、写好那句话之后的发送键）：照这份冻住的请求改，原位多一版。问不问、怎么记账和单个生成一样。 */
-  regionEdit?: RegionEditRequest
+  /** 改一块（图上框好、写好那句话之后的发送键）：照这份冻住的请求（或异步编码回调）改，原位多一版。问不问、怎么记账和单个生成一样。 */
+  regionEdit?: RegionEditRequest | (() => Promise<RegionEditRequest | GenerationRunOutcome>)
   /** 这一次真的开跑了（运行记录已经落在节点上）：在等结局的那一方到这里就知道，不必等出图。 */
   onStarted?: () => void
 }
 export async function confirmAndRunNode(nodeId: string, opts: SingleNodeRunOptions & GenerationConfirmationGuards): Promise<GenerationRunOutcome> {
-  if (preparingSingleGeneration.has(nodeId)) return 'nothing-to-run'
-  // 点「生成」即动作起点：签发此刻打开的项目。提交前（确认卡）换了项目 = 取消，没花钱；
+  // 点「生成」即动作起点：签发此刻打开的项目。提交前（含异步画圈与确认卡）换了项目 = 取消，没花钱；
   // 一旦提交，运行归原项目（target），之后切页/切项目都不取消它。
   const project = withProjectAction((issued) => issued)
   if (!project) return 'unavailable'
+  const preparingKey = `${project.binding.projectId}\u0000${nodeId}`
+  if (preparingSingleGeneration.has(preparingKey)) return 'nothing-to-run'
   const intent = Symbol()
-  preparingSingleGeneration.set(nodeId, intent)
+  preparingSingleGeneration.set(preparingKey, intent)
   const ready = (preparing = false) => {
-    if (preparing && preparingSingleGeneration.has(nodeId) && preparingSingleGeneration.get(nodeId) !== intent) return false
-    if (preparing) preparingSingleGeneration.set(nodeId, intent)
-    else if (preparingSingleGeneration.get(nodeId) === intent) preparingSingleGeneration.delete(nodeId)
+    if (preparing && preparingSingleGeneration.has(preparingKey) && preparingSingleGeneration.get(preparingKey) !== intent) return false
+    if (preparing) preparingSingleGeneration.set(preparingKey, intent)
+    else if (preparingSingleGeneration.get(preparingKey) === intent) preparingSingleGeneration.delete(preparingKey)
     return true
   }
   let optimisticRunId: string | undefined
@@ -530,6 +529,15 @@ export async function confirmAndRunNode(nodeId: string, opts: SingleNodeRunOptio
     await deliverRunOutcome(project.binding, nodeId, { kind: 'attempt-refused', runId })
   }
   try {
+    let edit: RegionEditRequest | undefined
+    if (typeof opts.regionEdit === 'function') {
+      const prepared = await opts.regionEdit()
+      if (typeof prepared === 'string') return prepared
+      if (!isProjectExecutionContextCurrent(project)) return 'unavailable'
+      edit = prepared
+    } else {
+      edit = opts.regionEdit
+    }
     const projectId = project.binding.projectId
     let assertApprovedInputs = opts.deferredMaterialization
       ? undefined
@@ -537,7 +545,6 @@ export async function confirmAndRunNode(nodeId: string, opts: SingleNodeRunOptio
     const graph = useGenerationCanvasStore.getState()
     const node = opts.deferredMaterialization?.draftNode ?? graph.nodes.find(n => n.id === nodeId)
     // 改一块花的是写字框里那个模型的钱：能不能跑、要不要问、多少钱都按换好输入的那个节点判。
-    const edit = opts.regionEdit
     const spending = node && edit ? regionEditExecutionNode(node, edit) : node
     const spendingGraph = spending && edit ? { nodes: [spending], edges: [] } : graph
     // 直发才需要抢先显示排队。取回和失败卡在裁决期间仍归原运行，确认后由 own.start 接手。
@@ -588,9 +595,9 @@ export async function confirmAndRunNode(nodeId: string, opts: SingleNodeRunOptio
         const sample = sampleByTaskId(current, final.draftTaskId)
         const price = sample && await sampleFinalCredits(sample, final.resolution, i18n.language)
         if (!isProjectExecutionContextCurrent(project)) return 'unavailable'
-        secondSampleFinal = { resolution: final.resolution, ...(price ? { credits: price.text, unit: price.unit } : {}) }
+        secondSampleFinal = { resolution: final.resolution, ...(price ? { credits: price } : {}) }
       }
-      const confirmed = await confirmGenerationResend({ resultUnknown: decision.resultUnknown, unretrieved: decision.unretrieved, kind: current ? spendCostKind(current.kind) : 'image', secondSampleFinal })
+      const confirmed = await confirmGenerationResend({ resultUnknown: decision.resultUnknown, unretrieved: shouldSuggestRetrieval(current, decision), kind: current ? spendCostKind(current.kind) : 'image', secondSampleFinal })
       if (!isProjectExecutionContextCurrent(project)) return 'unavailable'
       if (!confirmed) return 'declined'
       try {
@@ -621,7 +628,7 @@ export async function confirmAndRunNode(nodeId: string, opts: SingleNodeRunOptio
       project,
       initiator: opts.initiator,
       price,
-      ...(edit ? { graph: spendingGraph } : opts.deferredMaterialization ? { graph: opts.deferredMaterialization.graph } : {}),
+      ...(opts.deferredMaterialization ? { graph: opts.deferredMaterialization.graph } : {}),
       title: variant || opts.title || i18n.t('generationCommon.spend.startGeneration'),
       message: eta ? describeGenerationCost(1, kind, eta, price) : '',
       confirmLabel: variant || opts.confirmLabel || i18n.t('generationCommon.spend.generate'),

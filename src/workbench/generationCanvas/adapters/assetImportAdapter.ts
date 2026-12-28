@@ -10,18 +10,15 @@ import {
 } from '../../api/assetUploadApi'
 import { isProjectImportCancellation, type ProjectExecutionContext } from '../../project/projectCanvasReadSurface'
 import { surfacePortFailure } from '../../../../electron/shared/surfacePortBinding'
+import { AssetImportError } from '../../../../electron/shared/contracts/assetImportResult'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { dropKindFromFile } from '../model/nodeAssetDrop'
 import { readVideoDurationSeconds } from '../../../media/videoDurationProbe'
 import { getGenerationNodeDefaultSize, getGenerationNodeFootprintSize } from '../model/generationNodeKinds'
 import { placementOrigin, type CanvasPlacementAnchor } from '../model/canvasPlacement'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
-import {
-  admitMediaImport,
-  diskFootprintMultiplier,
-  type MediaImportRejection,
-  type StorageCapacity,
-} from '../../../../electron/shared/contracts/mediaImportPolicy'
+import type { StorageCapacity } from '../../../../electron/shared/contracts/mediaImportPolicy'
+import { filterImportableMediaFiles, IMPORT_CONCURRENCY, type MediaImportSkip } from '../../assets/uploadClassification'
 import { readStorageCapacitySnapshot } from '../../assets/storageCapacitySnapshot'
 import { ensureAssetImportProgressBridge, useAssetImportProgressStore } from '../store/assetImportProgressStore'
 import { computeMediaMetaPatch, readMediaDimensions } from '../nodes/nodeSizing'
@@ -30,8 +27,6 @@ import { pushUndoSnapshot } from '../events/canvasPatchHistory'
 import { localProcessingError } from '../../observability/localProcessingError'
 
 const DATA_URL_FALLBACK_MAX_BYTES = 512 * 1024
-/** 一次拖多少进多少；同时读尺寸 / 存文件最多这么多个，其余排队（不截断）。 */
-const IMPORT_CONCURRENCY = 4
 
 type GenerationAssetImportItem = {
   node: GenerationCanvasNode
@@ -39,8 +34,7 @@ type GenerationAssetImportItem = {
   kind: 'image' | 'video'
 }
 
-/** 被准入闸挡下的一个文件——带机器可读原因与数字，调用方据此说人话（「过大」不可行动）。 */
-export type GenerationAssetImportSkip = { fileName: string; rejection: MediaImportRejection }
+export type GenerationAssetImportSkip = MediaImportSkip
 
 export type GenerationAssetImportResult = {
   /** Project replacement is a handled cancellation, never an upload failure or fallback request. */
@@ -49,7 +43,7 @@ export type GenerationAssetImportResult = {
   /** `created` 里**真的导入成功**的节点 id（上传 / 落盘成功，含小图 data-url 兜底）。失败的卡留在画布上成 error（可重试），但不在这里——调用方据此决定要不要接线。 */
   succeededNodeIds: string[]
   skippedDuplicateCount: number
-  /** 准入闸拒收的文件（类型不对 / 硬上限 / 磁盘装不下）。 */
+  /** 没收进来的文件和原因：准入闸挡下的（类型不对 / 硬上限 / 磁盘装不下），和打不开的手机照片。画布上不留它们的卡。 */
   rejected: GenerationAssetImportSkip[]
   /** 上传/落盘失败、最终落 error 态的数量（让调用方提示「N 张导入失败」）。 */
   failedCount: number
@@ -150,14 +144,6 @@ function readBrowserImageDimensions(url: string): Promise<ImageDimensions | null
   })
 }
 
-function fileSignature(file: File): string {
-  return [
-    file.name || '',
-    file.type || '',
-    typeof file.size === 'number' ? file.size : 0,
-  ].join('|')
-}
-
 function deriveLabelFromFileName(fileName: string): string {
   const cleaned = String(fileName || '').replace(/\.[^.]+$/, '').trim()
   return cleaned || i18n.t('generationCommon.defaultTitles.referenceImage')
@@ -176,44 +162,6 @@ function readFileDataUrl(file: File): Promise<string> {
   })
 }
 
-/** 画布素材节点只承载 image / video（无音频节点 archetype）。这条窄化不再写在这里，
- *  由 mediaImportPolicy 的 'generation-canvas' 面声明（带领域理由），此处只负责调它。 */
-function filterImportableMediaFiles(
-  files: File[],
-  capacity: StorageCapacity | null,
-): {
-  files: File[]
-  skippedDuplicateCount: number
-  rejected: GenerationAssetImportSkip[]
-} {
-  const seen = new Set<string>()
-  let skippedDuplicateCount = 0
-  const rejected: GenerationAssetImportSkip[] = []
-  const out: File[] = []
-  // 一批文件共用一块磁盘：前面收下的要从余量里扣掉，不能每个都拿整块余量比。
-  let claimedBytes = 0
-  for (const file of files) {
-    const signature = fileSignature(file)
-    if (seen.has(signature)) {
-      skippedDuplicateCount += 1
-      continue
-    }
-    seen.add(signature)
-    const admission = admitMediaImport(
-      'generation-canvas',
-      { kind: dropKindFromFile(file), sizeBytes: typeof file.size === 'number' ? file.size : 0 },
-      capacity && { ...capacity, freeBytes: capacity.freeBytes - claimedBytes },
-    )
-    if (!admission.ok) {
-      rejected.push({ fileName: file.name || '', rejection: admission })
-      continue
-    }
-    claimedBytes += (file.size || 0) * diskFootprintMultiplier(admission.kind)
-    out.push(file)
-  }
-  return { files: out, skippedDuplicateCount, rejected }
-}
-
 type AssetUploadDeps = {
   uploadFile: typeof importWorkbenchLocalAssetFile
   recoverFile: (file: File) => Promise<WorkbenchAssetDto | null>
@@ -228,7 +176,8 @@ export function clearPendingRetryImports(): void {
   pendingRetryImports.clear()
 }
 
-// 单文件「上传→落节点」的单一实现：初次导入与「重试」共用（P1 不造并行版）。返回 true=成功。
+// 单文件「上传→落节点」的单一实现：初次导入与「重试」共用（P1 不造并行版）。
+// unreadable = 照片本身打不开：重试也没用，卡不动，由调用方收走并点名。
 async function uploadAndApplyAssetToNode(
   nodeId: string,
   file: File,
@@ -236,7 +185,7 @@ async function uploadAndApplyAssetToNode(
   deps: AssetUploadDeps,
   context: ProjectExecutionContext,
   undoTxn?: string,
-): Promise<boolean> {
+): Promise<'stored' | 'failed' | 'unreadable'> {
   context.assertCurrent()
   const store = useGenerationCanvasStore.getState()
   ensureAssetImportProgressBridge()
@@ -247,6 +196,10 @@ async function uploadAndApplyAssetToNode(
     })
   } catch (error) {
     context.assertCurrent()
+    if (error instanceof AssetImportError && error.reason === 'unreadable-photo') {
+      useAssetImportProgressStore.getState().clear(nodeId)
+      return 'unreadable'
+    }
     if (surfacePortFailure(error).code !== 'capability_execution_failed') throw error
     hosted = await deps.recoverFile(file)
   }
@@ -276,7 +229,7 @@ async function uploadAndApplyAssetToNode(
     }))
     // 节点已经换成最终形态（成图/失败卡）才丢进度：先丢会让渐显层提前卸载，闪一帧空卡。
     useAssetImportProgressStore.getState().clear(nodeId)
-    return Boolean(fallbackResult)
+    return fallbackResult ? 'stored' : 'failed'
   }
   const videoDuration = kind === 'video' ? await deps.probeVideoDuration(hostedUrl) : null
   context.assertCurrent()
@@ -311,7 +264,7 @@ async function uploadAndApplyAssetToNode(
     },
   }))
   useAssetImportProgressStore.getState().clear(nodeId)
-  return true
+  return 'stored'
 }
 
 /** 节点「重试导入」：复用留存的 File 重新上传（C3）。无留存（重启/已成功）→ 返回 false。 */
@@ -330,7 +283,7 @@ export async function retryLocalAssetImport(nodeId: string): Promise<boolean> {
       uploadFile: importWorkbenchLocalAssetFile,
       recoverFile: recoverImportedWorkbenchLocalAssetFile,
       probeVideoDuration: readVideoDurationSeconds,
-    }, pending.context)
+    }, pending.context) === 'stored'
   } catch (error) {
     if (!pending.context.signal.aborted && !isProjectImportCancellation(error)) throw error
     return false
@@ -363,7 +316,7 @@ async function importFilesInProject(
   const readImageDimensions = options.readImageDimensions ?? readBrowserImageDimensions
   const capacity = options.capacity !== undefined ? options.capacity : await readStorageCapacitySnapshot(context.binding.projectId)
   context.assertCurrent()
-  const { files: accepted, ...admission } = filterImportableMediaFiles(inputFiles, capacity)
+  const { files: accepted, ...admission } = filterImportableMediaFiles('generation-canvas', inputFiles, capacity)
   if (!accepted.length) return { ...admission, created: [], succeededNodeIds: [], failedCount: 0 }
 
   const limit = pLimit(IMPORT_CONCURRENCY)
@@ -387,7 +340,8 @@ async function importFilesInProject(
     options.anchor
       ? placementOrigin({ point: options.basePosition, anchor: options.anchor }, prepared[0]!.visible)
       : options.basePosition,
-    prepared.map((item) => item.size),
+    // iPhone 照片进来之前量不出多大：按竖拍的位置留，几张一起放进来不叠。
+    prepared.map(({ kind, size }) => size ?? (kind === 'image' ? initialImageLayout({ width: 3, height: 4 }).size : undefined)),
   )
 
   // 一个撤销点：建第一张卡之前打一个屏障，之后这次导入的每一笔写都压住自己的屏障。
@@ -424,6 +378,14 @@ async function importFilesInProject(
   }
   const uploaded = await Promise.all(created.map(({ node, file, kind }) =>
     limit(() => uploadAndApplyAssetToNode(node.id, file, kind, deps, context, undoTxn))))
-  const succeededNodeIds = nodes.filter((_, index) => uploaded[index]).map(node => node.id)
-  return { ...admission, created, succeededNodeIds, failedCount: nodes.length - succeededNodeIds.length }
+  const ended = (state: (typeof uploaded)[number]) => created.filter((_, index) => uploaded[index] === state)
+  const unreadable = ended('unreadable')
+  inUndoTxn(undoTxn, () => { for (const { node } of unreadable) useGenerationCanvasStore.getState().deleteNode(node.id) })
+  return {
+    ...admission,
+    created: created.filter((item) => !unreadable.includes(item)),
+    succeededNodeIds: ended('stored').map(({ node }) => node.id),
+    rejected: [...admission.rejected, ...unreadable.map(({ file }) => ({ fileName: file.name || '', rejection: { reason: 'unreadable-photo' as const } }))],
+    failedCount: ended('failed').length,
+  }
 }

@@ -7,7 +7,7 @@
 //
 // 住在 electron/ 而非 src/：electron tsconfig 是 rootDir:"." 反向 import 不了 src；渲染层则本就 import
 // 得到 electron（bridge.ts 已在做），且本模块依赖链纯净（paramTranslate → jsonUtils，后者零 import）。
-import { PreSendError } from "../shared/generationDefiniteSendRefusal";
+import { assertReferenceCapacity as checkCapacity } from "../shared/generationDefiniteSendRefusal";
 import { bodyReferencedParamKeys } from "./paramTranslate";
 import { desktopT } from "../desktopStrings";
 import {
@@ -20,7 +20,7 @@ import { DEFAULT_LOWERING_INPUT_KEY } from "../shared/generationLowering/slotInp
 // 渲染层的变体轴收窄也要「这条 create op 引用了哪些参数键」（body ∪ 进程 args）。它的单一实现在
 // paramTranslate；从本模块转出一次，是因为 src→electron 的越界是棘轮门岗，渲染层已放行的入口只有
 // 本文件这一条（archetypeMeta 那条基线）。让渲染层再直连 paramTranslate 会被判成新增违规。
-export { wireReferencedParamKeys } from "./paramTranslate";
+export { mappedImageOptionFilter, wireReferencedParamKeys } from "./paramTranslate";
 
 /** 一个参考槽在某条渠道上的真实承载力。 */
 export type SlotReach =
@@ -101,12 +101,6 @@ export function modeSlotReach(slots: ReachSlot[], createBody: unknown, combineKe
   return reach;
 }
 
-/** 整个模式在这条渠道上能不能用：所有声明的参考槽都发不出 = 这个模式在这里是空的。 */
-export function modeIsUsable(slots: ReachSlot[], createBody: unknown, combineKey?: string): boolean {
-  if (slots.length === 0) return true; // 纯文生模式没有参考槽，永远可用。
-  return modeSlotReach(slots, createBody, combineKey).some((r) => r !== "none");
-}
-
 /** 一条 create body 能承载的参考类别（供 list_models 逐 mapping 汇报「这个模式带得动什么参考」）。 */
 export type BodyReferenceSupport = {
   /** 能发得出图片参考（首/尾帧、角色图、单图聚合位等任一）。 */
@@ -169,5 +163,5 @@ export function referenceUrlCount(value: unknown): number {
 
 /** Fail closed before a request can reach a provider when a model slot has a known maximum. */
 export function assertReferenceCapacity(family: ReferenceFamily, max: number, count: number): void {
-  if (count > max) throw new PreSendError("reference-limit-exceeded", desktopT(CAPACITY_MESSAGE_KEY[family], { max }), { max: String(max), count: String(count), context: family });
+  checkCapacity(family, max, count, () => desktopT(CAPACITY_MESSAGE_KEY[family], { max }));
 }

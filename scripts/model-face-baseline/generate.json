@@ -2,15 +2,23 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "generation.plan",
-  "description": "Generate drafted shots, or edit one area of a picture. When asked to generate, or to change only part of a picture. Not for prices (look_at_canvas) or when told not to generate. It does not grant new spending permission. Edit shots first with update_shots. Direct mode auto-approves generation unless a safety check requires a spend confirmation card. Submitted charges are not undoable. Request mode always requires confirmation. With a priced card up, this call waits for him; it returns approval, dismissal or a new message that withdraws the quote. Say generation started only when the result says so. Not proof of canvas placement.",
+  "description": "Run drafted shots or edit one boxed picture area under user approval. After add_shots/add_anchors/update_shots when asked to generate, for canvas cards (shotIds), or for his boxed area edit (shotIds + change). Not for prices (look_at_canvas) or when told not to generate. Edit shots first with update_shots. For canvas cards, pass node ids from look_at_canvas in shotIds without operationId. For one picture area, pass one node id in shotIds plus change (without operationId); he draws the box. If the user's current setting shows him a priced confirmation card first, this call waits for him and the result reports approval, dismissal, or a new message that withdraws the quote. Say generation started only when the result says so; started does not mean placed on the canvas.",
   "effect": "reversible_local",
   "effectGroups": null,
   "examples": [
     {
       "arguments": {
+        "shotIds": [
+          "node-3"
+        ]
+      },
+      "when": "Generate the selected canvas card."
+    },
+    {
+      "arguments": {
         "operationId": "op-1"
       },
-      "when": "Ask the user to approve a draft, and learn what he decided:"
+      "when": "Offer the remaining shots."
     },
     {
       "arguments": {
@@ -26,6 +34,7 @@
     "timeoutMs": 60000
   },
   "internalGroup": "generation",
+  "mcpGuidelines": null,
   "mcpTransportFields": null,
   "name": "generate",
   "nextAction": "user_sees_spend_card",
@@ -33,23 +42,21 @@
   "profiles": [
     "internal"
   ],
-  "promptGuidelines": null,
-  "promptSnippet": "Generate drafted shots, or edit one area of a picture.",
   "publishedJsonSchema": {
     "additionalProperties": false,
     "properties": {
       "change": {
-        "description": "Instead of operationId: what his boxedArea on picture shotIds[0] becomes.\nmaxLength=2000.",
+        "description": "Edit only his boxedArea on picture shotIds[0] (omit operationId).\nmaxLength=2000.",
         "pattern": "\\S",
         "type": "string"
       },
       "operationId": {
-        "description": "Plan operationId.\nmaxLength=160.",
+        "description": "Plan id for shot ids or remaining shots. Omit for canvas node ids or change.\nmaxLength=160.",
         "pattern": "\\S",
         "type": "string"
       },
       "shotIds": {
-        "description": "Shot subset (default undecided/ungenerated).",
+        "description": "Canvas node ids from look_at_canvas, or shot ids with operationId. Pass one picture node id with change.",
         "items": {
           "description": "maxLength=160.",
           "pattern": "\\S",

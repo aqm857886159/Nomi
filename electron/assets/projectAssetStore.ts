@@ -24,34 +24,17 @@ import {
   canonicalAssetFileName,
   assetKindFromContentType,
   extensionFromMime,
-  extensionFromUrl,
   localAssetUrl,
   stableAssetId,
 } from "./assetPaths";
 import { finalizeAssetMeta, type GeneratedRemoteAssetImportPayload, type MoveAssetFileMeta, type NonGeneratedRemoteAssetImportOptions, type NonGeneratedRemoteAssetImportPayload, type RemoteAssetImportOptions, type UntrustedIpcRemoteAssetImportOptions } from "./assetSourceEvidence";
 export type { GeneratedRemoteAssetImportPayload, MoveAssetFileMeta, NonGeneratedRemoteAssetImportOptions, NonGeneratedRemoteAssetImportPayload, RemoteAssetImportOptions, UntrustedIpcRemoteAssetImportOptions };
-import { mediaKindFromContentType, resolveContentType } from "./mediaTypes";
-import { contentTypeFromStoredFile, effectiveContentType, resolveProjectAssetSources, storedAssetFileParts, uniqueAssetPath, type ProjectAssetCopy } from "./storedAssetFile";
+import { mediaKindFromContentType } from "./mediaTypes";
+import { contentTypeFromStoredFile, downloadedAssetFile, effectiveContentType, resolveProjectAssetSources, storedAssetFileParts, uniqueAssetPath, type ProjectAssetCopy, type LocalAssetRecord } from "./storedAssetFile";
+import { assertAdmitted, assertAgentFile, captureAgentAdmission } from "./assetImportAdmission";
 import { validateGlbStructure } from "../shared/contracts/model3dValidation";
 import { isGeneratedAssetMeta, prepareVerifiedGeneratedAsset, type GeneratedAssetMeta, type UserAssetMeta, type VerifiedStagedAsset } from "./generatedAssetStaging";
 import { localizedAssetTypeOf, type LocalizedAssetType } from "./localizedAsset";
-
-type LocalAssetRecord = {
-  id: string;
-  name: string;
-  userId: "local";
-  projectId: string;
-  createdAt: string;
-  updatedAt: string;
-  data: {
-    url: string;
-    relativePath: string;
-    absolutePath: string;
-    contentType: string;
-    size: number;
-    kind: string;
-  } & JsonRecord;
-};
 
 function validateStructuredAsset(contentType: string, bytes: Uint8Array): void {
   if (contentType === "model/gltf-binary") validateGlbStructure(bytes);
@@ -386,6 +369,7 @@ export function moveAssetFile<K extends string = string>(
   };
 }
 
+/** @internal 只给测试用 */
 export type RemoteAssetImportPayload<K extends string = string> = GeneratedRemoteAssetImportPayload | NonGeneratedRemoteAssetImportPayload<K>;
 export function importRemoteAsset(payload: GeneratedRemoteAssetImportPayload, options?: RemoteAssetImportOptions): Promise<unknown>;
 export function importRemoteAsset(payload: unknown, options: UntrustedIpcRemoteAssetImportOptions): Promise<unknown>;
@@ -401,7 +385,9 @@ async function importRemoteAssetToStore(payload: unknown, options: RemoteAssetIm
   const url = String(raw.url || "").trim();
   if (!projectId) throw new Error("projectId is required");
   if (!url) throw new Error("url is required");
-  const context = await captureAssetWriteContext(projectId, raw.projectBinding as ProjectBinding | undefined, options.assertCurrent);
+  const assistant = raw.surface === "agent-composer";
+  const context = await captureAssetWriteContext(projectId, raw.projectBinding as ProjectBinding | undefined, options.assertCurrent,
+    undefined, assistant ? captureAgentAdmission(projectId) : undefined);
   const sourceEvidence = options.sourceEvidence;
   // 生成产物应是哪一类，由调用方说（渲染层 / 主进程都一样）；没说或说不清，生成产物在关口被拒。
   const expectedKind = localizedAssetTypeOf(raw.expectedKind);
@@ -413,6 +399,13 @@ async function importRemoteAssetToStore(payload: unknown, options: RemoteAssetIm
     if (!absolutePath || !fs.existsSync(absolutePath) || isStoredAssetPreviewPath(absolutePath)) throw new Error("project_agent_attachment_invalid");
     const relativePath = path.relative(context.root, absolutePath).replace(/\\/g, "/");
     const existing = findProjectAssetById(stableAssetId(projectId, relativePath), cursor => listProjectAssets({ projectId, limit: 500, cursor }));
+    const fileName = path.basename(absolutePath);
+    const contentType = existing?.data.contentType ?? contentTypeFromStoredFile(absolutePath);
+    // 索引只是快照。引用前查实际文件，先于内容哈希、复制、登记和广播。
+    if (assistant) {
+      await assertAgentFile(existing ? null : projectId, absolutePath, contentType);
+      context.assertCurrent();
+    }
     if (existing) {
       const identity = assetIdentityOf(existing);
       if (!identity) throw new Error("project_agent_attachment_invalid");
@@ -420,17 +413,19 @@ async function importRemoteAssetToStore(payload: unknown, options: RemoteAssetIm
     }
     // Workspace media may live outside assets/. Admit it through the existing
     // original-byte store before returning an attachable identity.
-    return copyAssetFileByMeta(projectId, absolutePath, path.basename(absolutePath),
-      contentTypeFromStoredFile(absolutePath), { kind: raw.kind || "upload" }, expectedKind, context);
+    return copyAssetFileByMeta(projectId, absolutePath, fileName, contentType, { kind: raw.kind || "upload" }, expectedKind, context);
   }
   if (url.startsWith("data:")) {
     const parsed = parseDataUrl(url);
     const ext = extensionFromMime(parsed.contentType, "bin");
+    const fileName = String(raw.fileName || `asset-${Date.now()}.${ext}`);
+    const contentType = options.certificationEvidence?.contentType || parsed.contentType;
+    context.checkUpload?.(fileName, contentType, parsed.bytes.length, parsed.bytes);
     return storeAssetBytes(
       projectId,
       parsed.bytes,
-      String(raw.fileName || `asset-${Date.now()}.${ext}`),
-      options.certificationEvidence?.contentType || parsed.contentType,
+      fileName,
+      contentType,
       { kind: raw.kind || "generated", originalUrl: null, ...(sourceEvidence ? { sourceEvidence } : {}), ...(options.certificationEvidence ? { certificationEvidence: options.certificationEvidence } : {}) },
       expectedKind,
       context,
@@ -438,19 +433,18 @@ async function importRemoteAssetToStore(payload: unknown, options: RemoteAssetIm
   }
   if (!/^https?:\/\//i.test(url)) throw new Error("Only http(s), data, and nomi-local assets are supported");
   const saved = raw.linkOf === "existing-reference" && await findSavedLink(projectId, url, expectedKind, context);
-  if (saved) return saved;
+  if (saved) {
+    if (assistant) assertAdmitted(null, saved.name, saved.data.contentType, saved.data.size, "agent-composer");
+    return saved;
+  }
   const fetched = await fetchProviderMedia(url, {
     ...(options.providerNetwork ? { providerNetwork: options.providerNetwork } : {}),
+    ...(assistant ? { agentAttachmentName: String(raw.fileName || "") } : {}),
   });
   const bytes = fetched.bytes;
-  const hintedContentType = fetched.contentType || "application/octet-stream";
-  const rawFileName = String(raw.fileName || path.basename(new URL(url).pathname) || "").trim();
-  const contentType = options.certificationEvidence?.contentType || (hintedContentType.toLowerCase().split(";")[0] === "application/octet-stream"
-    ? resolveContentType(rawFileName || url, bytes)
-    : hintedContentType);
-  const ext = extensionFromMime(contentType, extensionFromUrl(url));
-  const fileName = rawFileName || `asset-${Date.now()}.${ext}`;
-  return storeAssetBytes(projectId, bytes, fileName.includes(".") ? fileName : `${fileName}.${ext}`, contentType, {
+  const { fileName, contentType } = downloadedAssetFile(url, raw.fileName, bytes, fetched.contentType, options.certificationEvidence?.contentType);
+  context.checkUpload?.(fileName, contentType, bytes.length, bytes);
+  return storeAssetBytes(projectId, bytes, fileName, contentType, {
     kind: raw.kind || "generated",
     originalUrl: url,
     ownerNodeId: raw.ownerNodeId || null,

@@ -77,7 +77,7 @@ export function createRewriteController(host: RewriteHost, options: RewriteContr
   const run = (requirement: RewriteRequirement): void => {
     const current = session()
     if (!current || current.status === 'running') return
-    if (!requirement.instruction.trim() && (!current.promptIntent || !current.original.trim())) return
+    if (!requirement.instruction.trim() && !(current.promptIntent && (current.original.trim() || requirement.shot?.trim()))) return
     if (!rewriteSourceMatches(host.state, current)) return
     const id = current.id
     const abort = new AbortController()

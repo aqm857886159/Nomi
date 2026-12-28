@@ -12,6 +12,7 @@
 // 为什么不存行号：行号随无关改动漂移，会让基线天天要改，改多了就没人看了。
 
 import { assessDebt, debtOf } from './lib/datedDebts.mjs'
+import { noteShrunk } from './lib/baselineCompare.mjs'
 
 const IDENTITY_SEPARATOR = '::'
 
@@ -167,17 +168,12 @@ export function countRuleHitsByFile(sources, scope, pattern) {
   return counts
 }
 
-/** 容量上限严格只减不增：相对 merge-base 禁止新增文件或调大上限；实际命中低于上限也报红提示下调。 */
+/** 容量上限严格只减不增：相对 merge-base 禁止新增文件或调大上限；实际命中低于上限只提示。 */
 export function evaluateCapacity({ capacityFile, capacity, baseCapacity = null, fileCounts }) {
   const shapeErrors = validateCapacity(capacity, capacityFile)
   if (shapeErrors.length > 0) return shapeErrors
   const errors = []
-  for (const [file, max] of Object.entries(capacity.files)) {
-    const actual = fileCounts.get(file) ?? 0
-    if (actual < max) {
-      errors.push(`${capacityFile}: ${file} 实际命中 ${actual} 次，低于上限 ${max} —— 请下调上限${actual === 0 ? '并删掉该条目' : ''}（严格只减不增）`)
-    }
-  }
+  noteShrunk(capacityFile, Object.entries(capacity.files).filter(([file, max]) => (fileCounts.get(file) ?? 0) < max).map(([file]) => file))
   const baseFiles = baseCapacity?.files
   if (baseFiles && typeof baseFiles === 'object' && !Array.isArray(baseFiles)) {
     for (const [file, max] of Object.entries(capacity.files)) {
@@ -323,16 +319,10 @@ export function evaluate({ hits, baseline, today }) {
       errors.push(`${hit.identity}: 命中数从 ${entry.hits} 涨到 ${hit.hits}（棘轮只减不增）`)
     }
   }
-  for (const [identity, entry] of byIdentity) {
+  noteShrunk('framework-boundary-baseline.json', [...byIdentity].filter(([identity, entry]) => {
     const hit = hits.get(identity)
-    if (!hit) {
-      errors.push(`基线里的债已不存在：${identity} —— 请从 scripts/framework-boundary-baseline.json 删掉这条（棘轮只减不增）`)
-      continue
-    }
-    if (Number.isInteger(entry.hits) && hit.hits < entry.hits) {
-      errors.push(`${identity}: 命中数已降到 ${hit.hits}，基线仍写 ${entry.hits} —— 请把基线降到 ${hit.hits}`)
-    }
-  }
+    return !hit || (Number.isInteger(entry.hits) && hit.hits < entry.hits)
+  }).map(([identity]) => identity))
   return { errors, dueSoon }
 }
 

@@ -62,7 +62,7 @@ function validated(definition: ProductionPlaybookDefinition): ProductionPlaybook
 
 let REGISTRY: readonly ProductionPlaybookDefinition[] = [BRAND_PROMO].map(validated);
 
-/** Register a playbook and wake active MCP clients so they refresh tools/list. */
+/** Register a playbook and wake active MCP clients so they refresh tools/list. @internal 只给测试用 */
 export function registerProductionPlaybook(definition: ProductionPlaybookDefinition): void {
   const next = validated(definition);
   if (REGISTRY.some((entry) => entry.name === next.name)) {

@@ -11,6 +11,7 @@ import ffmpegPath from 'ffmpeg-static'
 import { clickOrFail, expect, expectAbsent, proveProbe } from './_assert.mjs'
 import { CANVAS_ARRIVAL_HINT_SELECTOR, panCanvasUntilInside, waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { addCanvasNodeFromRail } from './_canvasRail.mjs'
+import { readAppOrders } from './_paidRun.mjs'
 import { collapseAgentPanel } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 
@@ -150,18 +151,27 @@ export async function runTextTaskEntries(win, { report, snap, protocol = 'openai
     await snap(`${english ? 'en' : 'zh'}-05-translate-done`)
     summary(report, { entry: '#4 提示词翻译（流式）', protocol, ...timing, result: 'ok', errorKind: null })
 
-    await clickOrFail(win.locator(`${COMPOSER} [data-prompt-tool="optimize"]`).first(), label('优化钮', 'Optimize button'))
-    // 优化条和写作页的改写条是同一条：写一句要求按回车，段尾出 ✓ ✕，点 ✓ 才换进提示词。
-    const bar = win.locator('[data-rewrite-status]').first()
-    await bar.getByRole('textbox').fill(`${MARK.optimize} ${label('更有雨后的氛围', 'more after-rain mood')}`)
-    await bar.getByRole('textbox').press('Enter')
-    const apply = win.locator('[data-rewrite-status="result"]').first()
+    // 要求就打在同一个框里：「/帮写 …」回车才跑，改的地方红绿标出来，点末尾的 tab 键帽才换进提示词。
+    await prompt.click()
+    await win.keyboard.press('ControlOrMeta+a')
+    await win.keyboard.press('ArrowRight')
+    await win.keyboard.type(` ${label('/帮写', '/write')} ${MARK.optimize} ${label('更有雨后的氛围', 'more after-rain mood')}`, { delay: 20 })
+    await win.keyboard.press('Enter')
+    const apply = win.locator(`${COMPOSER} [data-rewrite-action="accept"]`).first()
     const optimizeTiming = await timed(async () => (await apply.count()) > 0, async () => (await apply.count()) > 0, { operations })
     await snap(`${english ? 'en' : 'zh'}-06-optimize-result`)
-    await clickOrFail(win.locator('[data-rewrite-action="accept"]').first(), label('「接受」✓', 'Accept'))
+    await clickOrFail(apply, label('末尾的 tab 键帽', 'the tab keycap'))
     if (expected.optimize) await expect.poll(async () => (await prompt.innerText()).trim(), { message: '#3 优化结果应用进提示词' }).toBe(expected.optimize)
     summary(report, { entry: '#3 提示词优化（流式）', protocol, ...optimizeTiming, result: 'ok', errorKind: null })
   }
+}
+
+/** 屏幕上写成了几次，账上就该有几单：少一单就是花了钱没记。拆片子一次发好几单，单独算，不混进来。 */
+export function checkTextOrders(report, settingsDir) {
+  const written = report.calls.filter((row) => !row.entry.startsWith('#6')).length
+  const orders = readAppOrders(settingsDir).filter((order) => order.kind !== 'image_to_prompt')
+  console.log(`[text-task] 写成 ${written} 次 · 账上 ${orders.length} 单 · ${[...new Set(orders.map((order) => `${order.vendor}/${order.model}`))].join('、')}`)
+  expect(orders.length, '账上的文字任务和屏幕上写成的次数一样多').toBe(written)
 }
 
 /** 一段 4 秒、两镜（红 → 蓝，硬切）的无声小视频：拆解要能切出至少两镜。 */

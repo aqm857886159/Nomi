@@ -33,14 +33,12 @@ function card(meta: Record<string, unknown> = {}): GenerationCanvasNode {
 const metaOf = (modelKey: string, vendor = 'apimart', extra: Record<string, unknown> = {}) => ({ modelKey, modelVendor: vendor, vendor, ...extra })
 const option = (modelKey: string, vendor = 'apimart') => ({ value: modelKey, label: modelKey, vendor, modelKey, kind: 'image' }) as unknown as ModelOption
 
-function painted(frozen: ReturnType<typeof freezeRegionEdit>): RegionEditRequest {
-  if (typeof frozen === 'string') throw new Error(frozen)
-  return { ...frozen, paint: { ...frozen.paint, url: PAINT } }
-}
 function freeze(modelKey: string, extra: Record<string, unknown> = {}, node = card(), vendor = 'apimart'): RegionEditRequest {
   const spec = regionEditSpecOf(option(modelKey, vendor), readMappings)
   if (!spec) throw new Error(`${modelKey} 收不了圈`)
-  return painted(freezeRegionEdit({ node, size: SIZE, rect: RECT, text: '伞换成红的', meta: metaOf(modelKey, vendor, extra), spec }))
+  const request = freezeRegionEdit({ node, size: SIZE, rect: RECT, text: '伞换成红的', meta: metaOf(modelKey, vendor, extra), spec }, () => PAINT)
+  if (typeof request === 'string') throw new Error(request)
+  return request
 }
 function payload(node: GenerationCanvasNode, regionEdit?: RegionEditRequest) {
   const running = regionEdit ? regionEditExecutionNode(node, regionEdit) : node
@@ -116,7 +114,7 @@ describe('框好以后发出去的那份请求', () => {
 describe('发之前看见的价', () => {
   const quoted = (modelKey: string, extra: Record<string, unknown> = {}, size = SIZE) => {
     const spec = regionEditSpecOf(option(modelKey), readMappings)!
-    const request = painted(freezeRegionEdit({ node: card(), size, rect: RECT, text: '伞换成红的', meta: metaOf(modelKey, 'apimart', extra), spec }))
+    const request = freezeRegionEdit({ node: card(), size, rect: RECT, text: '伞换成红的', meta: metaOf(modelKey, 'apimart', extra), spec }, () => PAINT) as RegionEditRequest
     const quote = quoteFinalRequest(payload(card(), request), catalog)
     return quote && quote.kind !== 'unknown' ? (quote as { usd: number }).usd : quote
   }

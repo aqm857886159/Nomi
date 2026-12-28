@@ -117,6 +117,12 @@ export const EDGE_MODE_SLOTS: Record<EdgeAdmissionMode, readonly ArchetypeRefere
 /** 一条「挂在节点身上的参考需求」：它想落的槽种类集合 × 源资产类型（`modeForInputs` 的一件输入就是它）。 */
 export type ReferenceDemand = { slots: readonly ArchetypeReferenceSlotKind[]; asset: ReferenceAssetKind }
 
+export function referenceDemandForEdge(source: EdgeEndpoint | undefined, mode: string = 'reference'): ReferenceDemand | undefined {
+  const asset = source && referenceAssetKindForNode(source)
+  if (!asset || !Object.prototype.hasOwnProperty.call(EDGE_MODE_SLOTS, mode)) return
+  return { slots: EDGE_MODE_SLOTS[mode as EdgeAdmissionMode], asset }
+}
+
 /** 参考的用途 → 对应的连线语义（首 / 尾帧照名；角色、通用、音频都按通用参考，落哪一格由目标的槽位解析定）。 */
 export function edgeModeForReferenceRole(role: string | undefined): EdgeAdmissionMode {
   return role === 'first_frame' || role === 'last_frame' ? role : 'reference'
@@ -155,6 +161,23 @@ export function archetypeForMeta(meta: unknown): ModelArchetype | null {
     modelAlias: typeof record.modelAlias === 'string' ? record.modelAlias : undefined,
     meta,
   }, { variant: variantRecordedInMeta(meta, modelKey) })
+}
+
+export type NodeReferenceArm =
+  | { kind: 'archetype'; archetype: ModelArchetype }
+  | { kind: 'generic' }
+  | { kind: 'declared-only' }
+
+/** 与发送侧共用工作流归属判据，有效的自定义能力合同和内置档案走同一条路径。 */
+export function nodeReferenceArm(meta: unknown): NodeReferenceArm {
+  if (isComfyuiDeclaredOnlyMeta(meta)) return { kind: 'declared-only' }
+  const archetype = archetypeForMeta(meta)
+  return archetype ? { kind: 'archetype', archetype } : { kind: 'generic' }
+}
+
+/** 旧的按槽存的键（firstFrameUrl…）算不算「旧键」：只有档案那一臂算（发送侧也只在档案分支归一，catalogTaskActions）。 */
+export function referenceListFoldsLegacyKeys(meta: unknown): boolean {
+  return nodeReferenceArm(meta).kind === 'archetype'
 }
 
 /** 显式参数或目标档案声明的槽。只有未指定能力时才用通用并集。 */

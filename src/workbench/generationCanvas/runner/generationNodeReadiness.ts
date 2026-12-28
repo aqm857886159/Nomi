@@ -8,9 +8,11 @@ import { hasAnyArchetypeReference, sendArchetypeMode } from '../nodes/controls/a
 import { nodeUnmetReferenceDependency, type UnmetReferenceDependency } from '../nodes/controls/referenceDependency'
 import { resolveTaskArchetype } from './catalogTaskResolve'
 import { resolveGenerationReferences } from './generationReferenceResolver'
+import { canAttemptModelForGenerationNode } from '../adapters/modelOptionsAdapter'
+import { modeTakesAllInputs } from '../../../../electron/shared/modelArchetypes/modeForInputs'
 
 /** 这张卡现在能不能发一次：按钮置灰、提交咽喉、卡上那句「还缺什么」都只问这里。发送本身在 `generationRunController`。 */
-type GenerationRunContext = {
+export type GenerationRunContext = {
   nodes?: GenerationCanvasNode[]
   edges?: GenerationCanvasEdge[]
 }
@@ -41,6 +43,7 @@ export function generationNodeInputsReady(
   if (executionKind === 'text') return true
   if (executionKind !== 'image' && executionKind !== 'audio' && executionKind !== 'video' && executionKind !== 'model3d') return false
   if (!('id' in node) || !node.id) return executionKind === 'image' || executionKind === 'audio'
+  if (!canAttemptModelForGenerationNode(node, context)) return false
 
   const meta = node.meta || {}
   const archetype = resolveTaskArchetype(meta)
@@ -53,6 +56,8 @@ export function generationNodeInputsReady(
   if (!mode.slots.length) return true
   if (executionKind === 'image' && mode.transportTaskKind !== 'image_edit') return true
   if (executionKind === 'audio' && !mode.slots.some(slot => slot.kind === 'audio_ref')) return true
+  // 念白「可带」参考音频，不是「必须带」：一件没放、也没有必填格，只写台词就能发。连了还没出好的上游（taken > 0）照旧往下查。
+  if (executionKind === 'audio' && !references.archetypeMode?.taken && modeTakesAllInputs(mode, [])) return true
   // 连线和上传都算，已占位的待生成边仍需备齐。跨槽依赖与生成按钮的提示共用判据。
   return hasAnyArchetypeReference(meta, mode, references) && !nodeUnmetReferenceDependency(meta, mode, references)
 }

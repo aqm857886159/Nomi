@@ -19,16 +19,9 @@ import {
 
 // 重导出：实现已拆到兄弟模块（resolvers / mappers / status / cache），
 // 现役调用方沿用 useModelOptions.ts 的 import 路径；退役的名字过滤不再导出。
+export { preloadModelOptions } from './modelCatalogCache'
 export {
-  MODEL_REFRESH_EVENT,
-  notifyModelOptionsRefresh,
-  preloadModelOptions,
-} from './modelCatalogCache'
-export {
-  deriveCatalogCollectionState,
   deriveModelCatalogStatus,
-  isConfirmedEmptyCatalogStatus,
-  normalizeCatalogLoadError,
   type CollectionRemoteState,
   type EmptyCatalogReason,
   type ModelCatalogStatus,
@@ -36,7 +29,6 @@ export {
 export {
   findModelOptionByIdentifier,
 } from './modelOptionResolvers'
-export { toCatalogModelOptions } from './modelOptionMappers'
 
 export type ModelOptionsState = {
   options: ModelOption[]

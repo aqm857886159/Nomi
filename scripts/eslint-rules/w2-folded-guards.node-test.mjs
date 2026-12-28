@@ -12,13 +12,6 @@ async function lintErrors(relFile, code) {
   return res.messages.filter((m) => m.severity === 2).map((m) => m.ruleId)
 }
 
-test('w2-desktop-strings/single-home blocks inline locale branching in electron', async () => {
-  const red = await lintErrors('electron/probeStrings.ts', 'export const label = (locale: string) => locale === "en" ? "Hi" : "你好";\n')
-  assert.ok(red.includes('w2-desktop-strings/single-home'), JSON.stringify(red))
-  const green = await lintErrors('electron/desktopStrings.ts', 'export const label = (locale: string) => locale === "en" ? "Hi" : "你好";\n')
-  assert.ok(!green.includes('w2-desktop-strings/single-home'))
-})
-
 test('w2-network-entry/single-owner blocks bare fetch and raw http clients in electron', async () => {
   const bare = await lintErrors('electron/net/probeFetch.ts', 'export const run = () => fetch("https://example.com");\n')
   assert.ok(bare.includes('w2-network-entry/single-owner'), JSON.stringify(bare))

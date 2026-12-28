@@ -37,7 +37,6 @@ type CustomCallTestRunSnapshot = {
   modeId?: string
   taskKind?: ProfileKind
   state: 'running' | 'cancelling' | 'succeeded' | 'failed' | 'cancelled'
-  scriptDigest: string
   result?: CustomCallTestResult
   startedAt: string
   updatedAt: string
@@ -73,12 +72,5 @@ export type CustomCallBridge = CustomCallDraftBridge & {
     prompt?: string
     params?: Record<string, unknown>
   }) => Promise<CustomCallTestRunSnapshot | null>
-  customCallTestGet?: (payload: { runId: string }) => Promise<CustomCallTestRunSnapshot | null>
-  customCallTestLatest?: (payload: {
-    vendorKey: string
-    modelKey: string
-    modeId?: string
-    script: string
-  }) => Promise<{ run: CustomCallTestRunSnapshot | null; matchesScript: boolean }>
   customCallTestCancel?: (payload: { runId: string }) => Promise<CustomCallTestRunSnapshot | null>
 }

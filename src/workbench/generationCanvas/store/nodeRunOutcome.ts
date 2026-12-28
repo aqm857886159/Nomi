@@ -106,6 +106,17 @@ export function projectNodeDisplay(node: Pick<GenerationCanvasNode, 'status' | '
   return { status: 'idle', error: undefined, progress: undefined }
 }
 
+/** 已有成品（`result.url`）时保留在节点上的最近一次重生成失败，供卡下方可关闭提示条展示。 */
+export function nodePreservedResultFailure(node: Pick<GenerationCanvasNode, 'status' | 'error' | 'result'>): string | null {
+  if (node.status !== 'error' || !node.result?.url) return null
+  return node.error || describeOpaqueFailure(null)
+}
+
+/** 收走失败卡：手上有旧结果就照旧显示，没有就回到空卡。运行记录一个字不动。 */
+export function dismissedFailure(node: Pick<GenerationCanvasNode, 'result'>): Pick<GenerationCanvasNode, 'status' | 'error'> {
+  return { status: node.result ? 'success' : 'idle', error: undefined }
+}
+
 /** Percent, narration and observation clocks are transient; task identity and takeover survive restart. */
 export function nodeProgressChangesRecovery(node: GenerationCanvasNode, patch: NodeRunOutcomePatch): boolean {
   if (patch.status !== undefined && patch.status !== node.status) return true

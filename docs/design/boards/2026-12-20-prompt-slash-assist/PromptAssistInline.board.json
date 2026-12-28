@@ -14,7 +14,7 @@
     "B1-assist-canvas",
     "S1-states"
   ],
-  "designIntent": "画布节点生成框 B 簇的 Nomi 钮原位换成新帮写：点了在提示词下方出结果条（一句话输入，留空直接帮写）；结果以删线 + 新增叠在原文上，@ 胶囊原样保留；✓ / Enter 接受是一笔编辑器事务、Cmd+Z 一步回原文，✕ / Esc 放弃。复用文稿区改写会话与结果条。320 浮窗不放。",
+  "designIntent": "画布节点生成框 B 簇的 Nomi 钮原位换成新帮写：点了在提示词下方出结果条（一句话输入，留空直接帮写）；结果以删线 + 新增叠在原文上，@ 胶囊原样保留；✓ / Enter 接受是一笔编辑器事务、Cmd+Z 一步回原文，✕ / Esc 放弃。复用文稿区改写会话与结果条。320 浮窗不放。 2026-12-26 起画布不再出结果条：点 N 直接写，写出来的灰着接在后面，按 Tab 收下；想说一句就在框里打「/帮写 …」，见 PromptWriteTab。文稿里的 AI 编辑照旧。",
   "priorArt": [
     {
       "kind": "same-surface",
@@ -75,38 +75,40 @@
       "id": "assist.trigger",
       "label": "B 簇 Nomi 钮原位换成新帮写：同一位置同一图标，悬停名「Nomi 帮写」；开着时变 ✕（再点 = 取消 / 关）",
       "anchor": "[data-board=\"assist.trigger\"]",
-      "status": "implemented",
+      "status": "dropped",
       "owner": "#2108",
-      "component": {
-        "file": "src/workbench/generationCanvas/nodes/NodePromptOptimizer.tsx",
-        "action": "replace"
-      },
       "states": [
         "hover",
         "selected",
         "zh-en"
-      ]
+      ],
+      "supersededBy": "docs/design/boards/2026-12-26-tab-and-connect/PromptWriteTab.board.json#write.n",
+      "userDecision": {
+        "quote": "照新的做",
+        "date": "2026-12-26"
+      }
     },
     {
       "id": "assist.bar",
       "label": "结果条：Nomi 标 + 一句话输入（留空直接帮写）+ 发送 / ↻；不放预设芯片",
       "anchor": "[data-board=\"assist.bar\"]",
-      "status": "implemented",
+      "status": "dropped",
       "owner": "#2108",
-      "component": {
-        "file": "src/workbench/creation/aiRewrite/AiRewriteBar.tsx",
-        "action": "modify"
-      },
       "states": [
         "empty",
         "loading",
         "dark",
         "zh-en"
-      ]
+      ],
+      "supersededBy": "docs/design/boards/2026-12-26-tab-and-connect/PromptWriteTab.board.json#write.command",
+      "userDecision": {
+        "quote": "照新的做",
+        "date": "2026-12-26"
+      }
     },
     {
       "id": "assist.pending",
-      "label": "运行中：原文淡蓝底，条里「正在改…」",
+      "label": "运行中：带要求的改写、翻译把原文盖上淡蓝底；接着往下写的不盖底。在写着由 N 转圈说（2026-12-26 起画布没有结果条，见 PromptWriteTab 的 write.n）",
       "anchor": "[data-board=\"assist.pending\"]",
       "status": "implemented",
       "owner": "#2108",
@@ -137,87 +139,93 @@
       "id": "assist.accept-discard",
       "label": "✓ ✕ 跟在改动段尾，长提示词时吸在可视区右下；Enter 接受 / Esc 放弃",
       "anchor": "[data-board=\"assist.accept-discard\"]",
-      "status": "implemented",
+      "status": "dropped",
       "owner": "#2108",
-      "component": {
-        "file": "src/workbench/creation/aiRewrite/rewriteSession.ts",
-        "action": "modify"
-      },
       "states": [
         "hover",
         "long-text"
-      ]
+      ],
+      "supersededBy": "docs/design/boards/2026-12-26-tab-and-connect/PromptWriteTab.board.json#write.words",
+      "userDecision": {
+        "quote": "照新的做",
+        "date": "2026-12-26"
+      }
     },
     {
       "id": "assist.failed",
       "label": "失败：一句人话原因 + ↻，原文不动",
       "anchor": "[data-board=\"assist.failed\"]",
-      "status": "implemented",
+      "status": "dropped",
       "owner": "#2108",
-      "component": {
-        "file": "src/workbench/creation/aiRewrite/AiRewriteBar.tsx",
-        "action": "modify"
-      },
       "states": [
         "error"
-      ]
+      ],
+      "supersededBy": "docs/design/boards/2026-12-26-tab-and-connect/PromptWriteTab.board.json#write.notice",
+      "userDecision": {
+        "quote": "照新的做",
+        "date": "2026-12-26"
+      }
     },
     {
       "id": "assist.stale",
       "label": "过期：等结果时原文被改 → 不给 ✓，只给 ↻，写「原文改过了，这次结果没有写入」",
       "anchor": "[data-board=\"assist.stale\"]",
-      "status": "implemented",
+      "status": "dropped",
       "owner": "#2108",
-      "component": {
-        "file": "src/workbench/creation/aiRewrite/AiRewriteBar.tsx",
-        "action": "modify"
-      },
       "states": [
         "error"
-      ]
+      ],
+      "supersededBy": "docs/design/boards/2026-12-26-tab-and-connect/PromptWriteTab.board.json#write.notice",
+      "userDecision": {
+        "quote": "照新的做",
+        "date": "2026-12-26"
+      }
     },
     {
       "id": "assist.no-text-model",
       "label": "没配文本模型：条里一句原因 + 一步「连接模型」",
       "anchor": "[data-board=\"assist.no-text-model\"]",
-      "status": "implemented",
+      "status": "dropped",
       "owner": "#2108",
-      "component": {
-        "file": "src/workbench/creation/aiRewrite/AiRewriteBar.tsx",
-        "action": "modify"
-      },
       "states": [
         "disabled",
         "long-text"
-      ]
+      ],
+      "supersededBy": "docs/design/boards/2026-12-26-tab-and-connect/PromptWriteTab.board.json#write.notice",
+      "userDecision": {
+        "quote": "照新的做",
+        "date": "2026-12-26"
+      }
     },
     {
       "id": "assist.unchanged",
       "label": "结果与原文一样：「模型返回的内容和原文一样」，不给 ✓",
       "anchor": "[data-board=\"assist.unchanged\"]",
-      "status": "implemented",
+      "status": "dropped",
       "owner": "#2108",
-      "component": {
-        "file": "src/workbench/creation/aiRewrite/AiRewriteBar.tsx",
-        "action": "modify"
-      },
       "states": [
         "empty"
-      ]
+      ],
+      "supersededBy": "docs/design/boards/2026-12-26-tab-and-connect/PromptWriteTab.board.json#write.notice",
+      "userDecision": {
+        "quote": "照新的做",
+        "date": "2026-12-26"
+      }
     },
     {
       "id": "assist.empty-prompt-idea",
       "label": "空框：结果条要一句想法再发（沿用旧优化「留空也能」）",
       "anchor": "[data-board=\"assist.empty-prompt-idea\"]",
-      "status": "implemented",
+      "status": "dropped",
       "owner": "#2108",
-      "component": {
-        "file": "src/workbench/creation/aiRewrite/AiRewriteBar.tsx",
-        "action": "modify"
-      },
       "states": [
         "empty"
-      ]
+      ],
+      "supersededBy": "docs/design/boards/2026-12-26-tab-and-connect/PromptWriteTab.board.json#write.n",
+      "userDecision": {
+        "quote": "照新的做",
+        "date": "2026-12-26"
+      }
     }
   ],
   "functionCensus": [

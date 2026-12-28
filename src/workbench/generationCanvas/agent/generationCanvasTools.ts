@@ -3,7 +3,7 @@ import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { validateReferenceEdge, type EdgeSkipReason } from './referenceEdgeCapability'
 import { boxedAreas } from '../regionEdit/regionEditSession'
 import { useWorkbenchStore } from '../../workbenchStore'
-import { storyboardLabelSourceFromDesigns } from '../../../../electron/shared/canvas/storyboardShotLabel'
+import { storyboardLabelSource } from '../../generation/list/storyboardLabels'
 
 export type CreateGenerationNodeToolInput = {
   kind: GenerationNodeKind
@@ -34,7 +34,7 @@ export function readCanvasReadSource() {
       const boxedArea = boxed.get(node.id)
       return boxedArea ? { ...node, boxedArea } : node
     }),
-    storyboards: storyboardLabelSourceFromDesigns(useWorkbenchStore.getState().storyboardDesignsByDocumentId),
+    storyboards: storyboardLabelSource(useWorkbenchStore.getState().storyboardDesignsByDocumentId),
   }
 }
 

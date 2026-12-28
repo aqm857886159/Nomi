@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { applyBuiltinSeeds } from '../../../../electron/catalog/seedBuiltins'
 
 const catalog = applyBuiltinSeeds({ version: 3, vendors: [], models: [], mappings: [], apiKeysByVendor: {} }, 'seed').state
-const world = vi.hoisted(() => ({ models: ['gpt-image-2.6-flare'], run: vi.fn(), paint: vi.fn(async (frozen: object) => frozen) }))
+const world = vi.hoisted(() => ({ models: ['gpt-image-2.6-flare'], run: vi.fn() }))
 vi.mock('../adapters/modelOptionsAdapter', async (original) => ({
   ...await original<object>(),
   loadGenerationModelOptions: async () => world.models.map((key) => ({ value: key, label: key, vendor: 'apimart', modelKey: key })),
@@ -11,7 +11,6 @@ vi.mock('../adapters/modelOptionsAdapter', async (original) => ({
 vi.mock('../../api/modelCatalogApi', async (original) => ({ ...await original<object>(), listWorkbenchModelCatalogMappings: async () => catalog.mappings }))
 vi.mock('../nodes/director/panels/imageFile', () => ({ readImageDimensions: async () => ({ width: 480, height: 832 }) }))
 vi.mock('../runner/generationRunController', () => ({ confirmAndRunNode: world.run }))
-vi.mock('./regionEdit', async (original) => ({ ...await original<object>(), paintRegionEdit: world.paint }))
 
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
@@ -31,7 +30,6 @@ const asked = () => vi.waitFor(() => expect(useRegionEditAsks.getState().asks).t
 beforeEach(() => {
   world.models = ['gpt-image-2.6-flare']
   world.run.mockReset()
-  world.paint.mockClear()
   useRegionEditAsks.setState({ asks: [] })
   useRegionEditSession.setState({ open: {}, drafts: {}, peekNodeId: null, sizes: {} })
   useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [node()], edges: [], groups: [], selectedNodeIds: [] })
@@ -84,16 +82,6 @@ describe('助手替他改一块', () => {
     await expect(ask()).resolves.toEqual({ status: 'refused', reason: 'no-model' })
     expect(isRegionEditOpen('card')).toBe(false)
     expect(useRegionEditAsks.getState().asks).toHaveLength(0)
-  })
-
-  it('圈还在画的时候又点了一下：只画一份、只发一份，助手听到的还是「发出去了」', async () => {
-    const reply = ask()
-    await asked()
-    world.run.mockImplementation(async (_id: string, options: { onStarted: () => void }) => { options.onStarted(); return 'started' })
-    await expect(Promise.all([sendRegionEdit('card', {} as never), sendRegionEdit('card', {} as never)])).resolves.toEqual(['started', 'nothing-to-run'])
-    expect(world.paint).toHaveBeenCalledTimes(1)
-    expect(world.run).toHaveBeenCalledTimes(1)
-    await expect(reply).resolves.toEqual({ status: 'decided', decision: 'started' })
   })
 
   it('没开跑就停下：对助手说没发出去，不说成已经在扣钱', async () => {

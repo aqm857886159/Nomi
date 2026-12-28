@@ -89,7 +89,7 @@ export function summarizeWorld(dir) {
       hoveredFirst: rows.filter((r) => r.hoveredFirst).length,
       driftRestored: count(rows.filter((r) => r.drifter), (r) => r.drifter?.restoredBy ?? '没还原'),
       axe: axe.length ? { screens: axe.length, reached: axe.filter((a) => a.reached).length, violations: count(axe.flatMap((a) => a.violations ?? []), (v) => v.id) } : null,
-      runs: runs.map((run) => ({ mode: run.mode ?? null, segments: run.segments?.length ?? null, ms: run.ms ?? null, complete: run.complete ?? null, restarts: run.restarts ?? 0, resets: run.resets?.length ?? 0, freshProjects: run.freshProjects?.length ?? 0, ladders: run.ladders?.length ?? 0, freshWorlds: (run.segments ?? []).reduce((sum, seg) => sum + (seg.freshWorlds ?? 0), 0), toursEnded: (run.segments ?? []).reduce((sum, seg) => sum + (seg.toursEnded ?? 0), 0) })),
+      runs: runs.map((run) => ({ mode: run.mode ?? null, segments: run.segments?.length ?? null, ms: run.ms ?? null, complete: run.complete ?? null, restarts: run.restarts ?? 0, resets: run.resets?.length ?? 0, freshProjects: run.freshProjects?.length ?? 0, ladders: run.ladders?.length ?? 0, freshWorlds: (run.segments ?? []).reduce((sum, seg) => sum + (seg.freshWorlds ?? 0), 0) })),
     },
   }
 }

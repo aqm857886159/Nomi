@@ -18,7 +18,6 @@ function deferred() {
   const promise = new Promise<boolean>(done => { resolve = done })
   return { promise, resolve }
 }
-const context = { input: '1', output: '1', reasoning: '—', cache: '0', cost: '—' }
 
 beforeAll(async () => { await import('../../../i18n/index') })
 let projectSession: ProjectSessionTestHarness
@@ -33,7 +32,7 @@ beforeEach(async () => {
 
 function FeedbackPanel({ surface }: { surface: ResidentSurface }) {
   const flowTail = useShotVerifyFeedback(surface, async () => false)
-  return React.createElement(AgentPanelV4Panel, { slotHandlers: NO_HANDLERS, flow: [], context, surface, flowTail })
+  return React.createElement(AgentPanelV4Panel, { slotHandlers: NO_HANDLERS, flow: [], flowTail })
 }
 
 describe('verified shots use the existing domain card and admission budget', () => {

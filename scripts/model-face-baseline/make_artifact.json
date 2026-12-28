@@ -21,6 +21,9 @@
     "timeoutMs": 60000
   },
   "internalGroup": null,
+  "mcpGuidelines": [
+    "Local and reversible. Report only what userSees confirms."
+  ],
   "mcpTransportFields": null,
   "name": "make_artifact",
   "nextAction": "none",
@@ -28,10 +31,6 @@
   "profiles": [
     "internal"
   ],
-  "promptGuidelines": [
-    "Local and reversible. Report only what userSees confirms."
-  ],
-  "promptSnippet": "Add hand-authored SVG, HTML, Markdown, table or text to the canvas.",
   "publishedJsonSchema": {
     "additionalProperties": false,
     "properties": {

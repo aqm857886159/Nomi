@@ -3,10 +3,13 @@ import { useTranslation } from 'react-i18next'
 import { useAgentTraceDirectory } from '../../../desktop/useAgentTraceDirectory'
 import { cn } from '../../../utils/cn'
 import { hiddenLaneIds, laneMenuOrder, subscribeLaneDeletes } from '../lane/pendingLaneDeletes'
+import { residentThreadName } from './residentShellDisplay'
 
 export type ResidentThreadEntry = Readonly<{
   laneName: string
   sessionId: string
+  /** 他在这条对话里说的第一句话；一句都没说过就没有，只贴了东西没写字是空串。 */
+  title?: string
 }>
 
 export function ResidentThreadMenu({
@@ -44,6 +47,7 @@ export function ResidentThreadMenu({
         <div
           key={thread.laneName}
           className={cn('flex items-center gap-1 rounded-nomi-sm px-2 py-1', thread.laneName === activeLane && 'bg-nomi-accent-soft')}
+          data-agent-thread-row={thread.laneName}
         >
           <button
             type="button"
@@ -51,7 +55,7 @@ export function ResidentThreadMenu({
             aria-current={thread.laneName === activeLane ? 'true' : undefined}
             onClick={() => { onActivateThread(thread.laneName); onClose() }}
           >
-            {thread.laneName === 'main' ? t('agentResident.untitledThread') : thread.laneName}
+            {residentThreadName(thread, t)}
           </button>
           <button
             type="button"

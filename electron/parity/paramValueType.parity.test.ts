@@ -35,7 +35,8 @@ vi.mock("../capabilityCore/rendererBridge", () => ({
 }));
 
 import { getArchetypeById } from "../shared/modelArchetypes/builtInCatalog";
-import { EVERY_VARIANT, resolveModelArchetype, specializeArchetypeForVendor, type ArchetypeMode, type ModelArchetype } from "../shared/modelArchetypes";
+import { EVERY_VARIANT, resolveModelArchetype, type ArchetypeMode, type ModelArchetype } from "../shared/modelArchetypes";
+import { specializeArchetypeForVendor } from "../shared/modelArchetypes/entry";
 import type { ModelParameterControl } from "../shared/videoCapabilities/types";
 import { admitNumber, admitParamValue } from "../shared/videoCapabilities/paramValue";
 import { modeTransportFor } from "../shared/videoCapabilities/modeTransport";
@@ -55,12 +56,14 @@ import { resolveRenderedControls } from "../../src/workbench/generationCanvas/no
 import { parameterChipOptions, parameterChipValue } from "../../src/workbench/generationCanvas/nodes/primaryParameterChips";
 import { composerHeadlineParts } from "../../src/workbench/generationCanvas/nodes/composerHeadlineSummary";
 import { ensureArchetypeNodeMeta, referenceSlotStorage } from "../../src/workbench/generationCanvas/nodes/controls/archetypeMeta";
+import { readModeChannelBody, vendorMappingsReader } from "../../src/workbench/generationCanvas/nodes/controls/useChannelCreateBody";
+import { archetypeModeChoices, archetypeModeSlotReachByKey } from "../../src/workbench/generationCanvas/nodes/controls/channelModeReach";
 import { isParameterControl, type DynamicModelControl } from "../../src/workbench/generationCanvas/nodes/controls/parameterControlModel";
 import { priceRequest } from "../../src/workbench/generationCanvas/spend/useNodePricePreview";
 import { quoteFinalRequest } from "../ai/onboarding/vendorPricePreview";
 import { createEmptyStoryboardPlan, storyboardShotToCreateNodesArgs } from "../../src/workbench/generationCanvas/agent/storyboardPlan";
 import { planModelSelection, updateShotAt } from "../../src/workbench/generationCanvas/agent/storyboardPlanEdits";
-import { buildPlannedNodeMeta } from "../../src/workbench/generationCanvas/agent/plannedNodeMeta";
+import { buildPlannedNodeMeta } from "../shared/canvas/plannedNodeMeta";
 import { projectShotOntoNodeByPlanMode } from "../../src/workbench/creation/storyboard/exec/storyboardProjection";
 import {
   composerEntryIndex,
@@ -139,7 +142,7 @@ const VENDOR_EXIT_STRINGIFIES: Readonly<Record<string, string>> = {
 
 /**
  * 放上必填参考图后，画布这条在参数之外就被拦下的方式（默认参数一样拦，和时长怎么存无关）：参数对拍够不着它们。
- * 拦它们的是 electron/catalog/taskParamsGuard.ts 的「没有图生视频通道」，那个守卫和 Runway 目录本刀没碰。只许减——
+ * 这些是共享档案里的方式，Runway 菜单不提供。旧节点硬指定时仍由 taskParamsGuard 拦住。只许减——
  * 哪天能发了，「名单是实的」那一格会红，届时删掉这一行、让它进对拍。键 = `供应商/模型/方式`。
  */
 const BLOCKED_BEFORE_PARAMS: ReadonlySet<string> = new Set([
@@ -280,6 +283,51 @@ describe("出站", () => {
     capture.reset();
     await globalThis.fetch("https://canary.example.com/param-value-type");
     expect(capture.calls.map((call) => call.url)).toEqual(["https://canary.example.com/param-value-type"]);
+  });
+});
+
+describe("Runway Veo 画布方式与实际发出的图片", () => {
+  const read = vendorMappingsReader(catalog.mappings);
+  const channel = (row: Row) => (mode: ArchetypeMode) =>
+    readModeChannelBody(row.vendor, row.modelKey, modeTransportFor(mode, row.archetype, row.vendor), mode.id, read);
+
+  it.each(["veo3.1", "veo3.1_fast"])("%s 有首尾帧，不把参考图当首帧", async (key) => {
+    const row = rowOf("runway", key);
+    const pick = channel(row);
+    const frame = modeOf(row, "frame");
+    expect(archetypeModeChoices(row.archetype, pick).map((mode) => mode.id)).toEqual(["t2v", "frame"]);
+    expect(archetypeModeSlotReachByKey(frame, pick(frame)?.body)).toMatchObject({ firstFrameUrl: "full", lastFrameUrl: "full" });
+    for (const lastFrameUrl of [undefined, REFERENCE_URL(10)]) {
+      await sendNode(canvasNode(row, "frame", { duration: 8, lastFrameUrl }));
+      expect(capture.calls).toHaveLength(1);
+      expect(new URL(capture.calls[0]!.url).pathname).toBe("/v1/image_to_video");
+      expect(capture.calls[0]!.body).toEqual({
+        model: key, promptText: PROMPT, audio: true, ratio: "1280:720", duration: 8,
+        promptImage: lastFrameUrl ? [
+          { uri: REFERENCE_URL(0), position: "first" },
+          { uri: lastFrameUrl, position: "last" },
+        ] : REFERENCE_URL(0),
+      });
+    }
+  });
+
+  it("外部输入只有尾帧或同一位给了两张图，发送前拦住", async () => {
+    const first = REFERENCE_URL(0), last = REFERENCE_URL(10);
+    for (const refs of [{ lastFrameUrl: last }, { image_url: REFERENCE_URL(20), image_urls: [first, last] }]) {
+      const sent = await driveEngineA(capture, {
+        vendorKey: "runway", kind: "image_to_video", prompt: PROMPT,
+        extras: { projectId: PROJECT_ID, modelKey: "veo3.1", archetype: { id: "veo-3.1", modeId: "frame" }, duration: 8, ...refs },
+      });
+      expect(sent.failure).toBeDefined();
+      expect(capture.calls).toHaveLength(0);
+    }
+  });
+
+  it("同档案的 APIMart Fast 仍可选参考图，并按原语义送出", async () => {
+    const row = rowOf("apimart", "veo3.1-fast");
+    expect(archetypeModeChoices(row.archetype, channel(row)).map((mode) => mode.id)).toContain("reference");
+    await sendNode(canvasNode(row, "reference", { duration: 8 }));
+    expect(capture.calls[0]?.body).toMatchObject({ generation_type: "reference", image_urls: [REFERENCE_URL(0)] });
   });
 });
 

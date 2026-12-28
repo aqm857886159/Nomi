@@ -1,5 +1,6 @@
 import { modelHandleOf } from "./modelHandle";
 import { archetypeChoiceInMeta } from "../modelArchetypes";
+import { currentModelAddress } from "../modelRetirement";
 import { z } from "zod";
 import { boxedAreaSchema } from "./areaEdit";
 import { taskReferenceSchema } from './taskReference';
@@ -263,7 +264,7 @@ function stableResultIds(node: UnknownRecord): string[] {
 }
 
 /**
- * 节点 meta 里的模型身份。读的键与解析器读的是**同一组**（`canvasNodeFactory.bindModelIdentity`
+ * 节点 meta 里的模型身份。读的键与解析器读的是**同一组**（`plannedNodeMeta.buildPlannedNodeMeta`
  * 写的那四件 + 变体/模式）——读写不许各认一套键，否则「读得回来」只是看起来读得回来。
  * 方式和档位存在 `meta.archetype` 里；这里以前读平铺的 `meta.modeId` / `meta.variantId`，那两个键没有任何地方写，
  * 所以助手读画布从来不知道一镜用的是哪一档（2026-12-26）。
@@ -273,8 +274,9 @@ function projectNodeModel(meta: UnknownRecord | undefined) {
   if (!modelKey) return undefined;
   const vendor = nonEmptyString(meta?.modelVendor) ?? nonEmptyString(meta?.vendor);
   const { modeId, variantId } = archetypeChoiceInMeta(meta);
+  const address = currentModelAddress({ modelKey, vendorKey: vendor ?? "" }, modeId);
   return {
-    model: modelHandleOf({ modelId: modelKey, vendor: vendor ?? null }),
+    model: modelHandleOf({ modelId: address.modelKey, vendor: address.vendorKey || null }),
     ...(variantId ? { variantId } : {}),
     ...(modeId ? { modeId } : {}),
   };

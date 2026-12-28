@@ -55,6 +55,7 @@ function Stage({ children }: { children: React.ReactNode }): JSX.Element {
   )
 }
 
+const ASSISTED_CARD_CALL = 'src/ui/onboarding/AiAssistedOnboardingSection.tsx:117'
 const noop = (): void => undefined
 
 export const ASSISTED_ONBOARDING_STATES: readonly LabState[] = [
@@ -62,7 +63,7 @@ export const ASSISTED_ONBOARDING_STATES: readonly LabState[] = [
     id: 'assisted-01-idle',
     name: '用 AI 帮我接入 · 默认（Claude Code 已连上）',
     source: '现役 AiAssistedOnboardingCard.tsx（docs/design/2026-09-11-ai-assisted-onboarding-entry.md §Main）',
-    mirrors: 'src/ui/onboarding/AiAssistedOnboardingSection.tsx:132',
+    mirrors: ASSISTED_CARD_CALL,
     coverage: 'shell',
     render: () => (
       <Stage>
@@ -78,7 +79,7 @@ export const ASSISTED_ONBOARDING_STATES: readonly LabState[] = [
     id: 'assisted-02-not-connected',
     name: '还没连上这家 · 一行状态 + 去连接（卡上没有第二颗「一键接入」）',
     source: '现役 AiAssistedOnboardingCard.tsx（设计定稿 §Checkpoints 删除清单：一键接入只有一个家）',
-    mirrors: 'src/ui/onboarding/AiAssistedOnboardingSection.tsx:132',
+    mirrors: ASSISTED_CARD_CALL,
     coverage: 'shell',
     render: () => (
       <Stage>
@@ -94,7 +95,7 @@ export const ASSISTED_ONBOARDING_STATES: readonly LabState[] = [
     id: 'assisted-03-progress',
     name: '外部 Agent 正在接 · 五步进度（stage=certifying）',
     source: '现役 AiAssistedOnboardingCard.tsx + AssistedIntegrationProgress.tsx（设计定稿 §Progress）',
-    mirrors: 'src/ui/onboarding/AiAssistedOnboardingSection.tsx:132',
+    mirrors: ASSISTED_CARD_CALL,
     coverage: 'shell',
     render: () => (
       <Stage>
@@ -115,7 +116,7 @@ export const ASSISTED_ONBOARDING_STATES: readonly LabState[] = [
     id: 'assisted-04-failed',
     name: '没有接进来 · 原始错误码与返回接入指引',
     source: '现役 AssistedIntegrationProgress.tsx 的失败分支（设计定稿 §Progress 下半）',
-    mirrors: 'src/ui/onboarding/AiAssistedOnboardingSection.tsx:132',
+    mirrors: ASSISTED_CARD_CALL,
     coverage: 'shell',
     render: () => (
       <Stage>
@@ -138,7 +139,7 @@ export const ASSISTED_ONBOARDING_STATES: readonly LabState[] = [
     id: 'assisted-05-idle-dark',
     name: '用 AI 帮我接入 · 默认 · 暗',
     source: '现役 AiAssistedOnboardingCard.tsx（docs/design/2026-09-11-ai-assisted-onboarding-entry.md §Main）',
-    mirrors: 'src/ui/onboarding/AiAssistedOnboardingSection.tsx:132',
+    mirrors: ASSISTED_CARD_CALL,
     coverage: 'shell',
     scheme: 'dark',
     render: () => (
@@ -155,7 +156,7 @@ export const ASSISTED_ONBOARDING_STATES: readonly LabState[] = [
     id: 'assisted-06-failed-dark',
     name: '没有接进来 · 暗',
     source: '现役 AssistedIntegrationProgress.tsx 的失败分支（设计定稿 §Progress 下半）',
-    mirrors: 'src/ui/onboarding/AiAssistedOnboardingSection.tsx:132',
+    mirrors: ASSISTED_CARD_CALL,
     coverage: 'shell',
     scheme: 'dark',
     render: () => (

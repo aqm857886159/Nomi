@@ -341,6 +341,32 @@ try {
   const landedData = resultTextJson(landed)
   const nodeIds = landedData.affectedNodeIds || landedData.ids || landedData.nodeIds || resultData(landed).affectedNodeIds || []
   check(Array.isArray(nodeIds) && nodeIds.length === 4, 'C8 方案确认后四镜真实落画布')
+
+  // C8 改一镜时方式名写错一次：外部助手读到的得是哪一格、能选哪几个，照着读到的选一个就改成，并且存进项目。
+  const c8Edit = (args) => landedClient.callTool('nomi_canvas_edit', { projectId: landedProjectId, leaseHandle: c8LandedLease, ...args })
+  const c8SetMode = (modeId) => c8Edit({ operation: 'patch_shots', select: { kind: 'indexes', indexes: [1] }, patch: { modeId } })
+  const c8SavedModeIs = (modeId) => win.waitForFunction(({ id, wanted }) =>
+    Object.values(window.nomiDesktop.projects.read(id)?.payload?.storyboardDesignsByDocumentId ?? {}).flat()
+      .some((design) => design.plan?.shots?.[0]?.modeId === wanted), { id: landedProjectId, wanted: modeId }, { timeout: stationTimeout() })
+  const c8Context = resultTextJson(await call(landedClient, 'nomi_read', { target: 'generation_context', projectId: landedProjectId, leaseHandle: c8LandedLease }))
+  const c8Model = (c8Context.videoModels || []).find((model) => model.providerId === 'apimart' && model.modes.length > 1)
+  check(Boolean(c8Model), 'C8 有一个能选两种以上方式的视频模型')
+  const c8Modes = c8Model.modes.map((item) => item.id)
+  const c8Planned = await c8Edit({
+    operation: 'propose_storyboard_plan', title: '湖边纸船', anchors: [],
+    shots: [{ index: 1, shotKind: 'video', durationSec: 5, anchorIds: [], prompt: '纸船慢慢漂远', modelKey: c8Model.modelId, modelVendor: c8Model.providerId, modeId: c8Modes[0] }],
+  })
+  check(!c8Planned?.isError, `C8 外部助手写好一镜的分镜${c8Planned?.isError ? `：${parseToolResult(c8Planned).text}` : ''}`)
+  await c8SavedModeIs(c8Modes[0])
+  const c8Refused = await c8SetMode('magic-mode')
+  const c8Reason = parseToolResult(c8Refused).text
+  console.log('  C8 wrong mode reply=', c8Reason)
+  const c8Offered = c8Modes.filter((id) => id !== c8Modes[0] && c8Reason.includes(id))
+  check(c8Refused?.isError === true && c8Reason.includes('shots.0.modeId') && c8Offered.length > 0, 'C8 方式名写错：读得到是哪一格、能选哪几个')
+  const c8Fixed = await c8SetMode(c8Offered[0])
+  check(!c8Fixed?.isError, `C8 照着读到的选一个，第二次就改成${c8Fixed?.isError ? `：${parseToolResult(c8Fixed).text}` : ''}`)
+  await c8SavedModeIs(c8Offered[0])
+  check(true, 'C8 改好的方式存进了项目')
   await landedClient.terminate()
   landedClient = null
 
@@ -361,7 +387,7 @@ try {
   const generationContext = resultTextJson(generationContextResult)
   const videoModel = (generationContext.videoModels || resultData(generationContextResult).videoModels || []).find((model) => model.providerId === 'apimart')
   check(Boolean(videoModel?.modelId), 'C9 generation_context 返回假供应商视频模型')
-  const importedReference = await call(mcp, 'nomi_asset_import', { projectId: c9ProjectId, path: provider.referencePath, title: 'C9 reference' })
+  const importedReference = await call(mcp, 'nomi_asset_import', { projectId: c9ProjectId, leaseHandle: c9Lease, path: provider.referencePath, title: 'C9 reference' })
   const importedData = resultTextJson(importedReference)
   console.log('  C9 imported reference payload=', JSON.stringify({ text: parseToolResult(importedReference).text, structured: importedReference.structuredContent }))
   const referenceAssetId = importedData.assetId || resultData(importedReference).assetId
@@ -474,7 +500,7 @@ try {
   const c9bElicitSessionData = resultTextJson(c9bElicitSession)
   const c9bElicitLease = c9bElicitSessionData.leaseHandle || resultData(c9bElicitSession).leaseHandle
   check(typeof c9bElicitLease === 'string' && c9bElicitLease.length > 20, 'C9b elicitation 客户端 session/open 成功')
-  const c9bElicitImportedReference = await call(c9bClient, 'nomi_asset_import', { projectId: c9bElicitProjectId, path: provider.referencePath, title: 'C9b reference' })
+  const c9bElicitImportedReference = await call(c9bClient, 'nomi_asset_import', { projectId: c9bElicitProjectId, leaseHandle: c9bElicitLease, path: provider.referencePath, title: 'C9b reference' })
   const c9bElicitImportedData = resultTextJson(c9bElicitImportedReference)
   const c9bElicitReference = {
     assetId: c9bElicitImportedData.assetId || resultData(c9bElicitImportedReference).assetId,
@@ -565,7 +591,7 @@ try {
   const c10RunId = c10RunData.runId || resultData(c10RunResult).runId
   check(typeof c10Lease === 'string' && typeof c10RunId === 'string', 'C10 断连项目已建立可观察 Run')
   const c10InFlight = c10Client.callTool('nomi_read', {
-    target: 'run_events', projectId: c10ProjectId, runId: c10RunId, afterCursor: 999_999, waitMs: 25_000,
+    target: 'run_events', projectId: c10ProjectId, leaseHandle: c10Lease, runId: c10RunId, afterCursor: 999_999, waitMs: 25_000,
   }, { timeoutMs: 30_000 }).then(() => null, (error) => error)
   await new Promise((resolve) => setTimeout(resolve, 250))
   const c10Exit = await c10Client.disconnect()
@@ -584,12 +610,12 @@ try {
 
   // C11: inspect a completed single-shot canvas Run and its video artifact poster.
   const c11RunId = canvasRunIds[0]
-  const c11Run = await call(mcp, 'nomi_read', { target: 'run', projectId: c9ProjectId, runId: c11RunId })
+  const c11Run = await call(mcp, 'nomi_read', { target: 'run', projectId: c9ProjectId, leaseHandle: c9Lease, runId: c11RunId })
   const c11RunData = resultTextJson(c11Run)
   const c11Artifacts = c11RunData.artifacts || resultData(c11Run).artifacts || []
   const videoArtifact = c11Artifacts.find((artifact) => artifact.kind === 'video') || c11Artifacts[0]
   check(Boolean(videoArtifact?.artifactId && typeof videoArtifact?.projectRelativePath === 'string' && videoArtifact.projectRelativePath.length > 0), 'C11 单镜画布 Run 物化视频 artifact 带 projectRelativePath')
-  const artifactResult = await call(mcp, 'nomi_read', { target: 'artifact', projectId: c9ProjectId, runId: c11RunId, artifactId: videoArtifact.artifactId })
+  const artifactResult = await call(mcp, 'nomi_read', { target: 'artifact', projectId: c9ProjectId, leaseHandle: c9Lease, runId: c11RunId, artifactId: videoArtifact.artifactId })
   check(Boolean(artifactResult.structuredContent?.nomiRunData), 'C11 artifact structuredContent 带 nomiRunData')
   const artifactData = resultTextJson(artifactResult)
   check(Boolean(artifactData.poster || artifactResult.structuredContent?.nomiRunData?.poster), 'C11 视频 artifact structuredContent 带 poster')

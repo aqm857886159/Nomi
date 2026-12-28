@@ -14,8 +14,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { listProjects, createProject, createProjectAsync, readProjectAsync } from '../projects/repository'
-import { readCatalog } from '../catalog/catalogStore'
-import { deriveModelListing, type ModelListingEntry } from '../catalog/modelCatalogListing'
 import {
   addNodes,
   connectNodes,
@@ -28,7 +26,6 @@ import type { ProjectGateway } from './gateway'
 import { MediaImportRejectedError, importLocalFile } from '../assets/localFileImport'
 import { mcpImportRejectionMessage } from './mcpImportRejectionMessage'
 import { checkImportAsset, contentTypeForExtension } from './importAssetGuard'
-import { assertCatalogModelIdentity } from './canvasModelIdentity'
 
 type TaskResultLike = {
   id?: string
@@ -148,6 +145,7 @@ export async function listAllProjects(): Promise<Array<{ id: string; name: strin
   return (await listProjects()).map((project) => ({ id: project.id, name: project.name, updatedAt: project.updatedAt }))
 }
 
+/** @internal 只给测试用 */
 export function createNamedProject(name?: string): { id: string; name: string } {
   const record = createProject(name ? { name } : {})
   return { id: record.id, name: record.name }
@@ -156,16 +154,6 @@ export function createNamedProject(name?: string): { id: string; name: string } 
 export async function createNamedProjectAsync(name?: string): Promise<{ id: string; name: string }> {
   const record = await createProjectAsync(name ? { name } : {})
   return { id: record.id, name: record.name }
-}
-
-/**
- * 列出 catalog 里 enabled 的模型（供外部 agent 选型）——**带真话**：每条附 keyStatus（ok/missing/locked）
- * + 一句人话状态 + 参考承载力（能不能带图/视频/音频、能否多图、哪些模式带）。派生逻辑收口在
- * catalog/modelCatalogListing（复用 secrets 三态健康度 + referenceReachability 承载力判据，P1 不另写一份）。
- * 不静默丢没 key/发不出的模型——照列并标状态，让 agent 能对用户说清"kie 没配 key"而非瞎猜可用。
- */
-export function listAvailableModels(): ModelListingEntry[] {
-  return deriveModelListing(readCatalog())
 }
 
 // ── 画布写操作（经 ProjectGateway：A 模式转发渲染层 / B 模式直写盘，统一逻辑）────
@@ -182,9 +170,7 @@ export async function addProjectNodes(gateway: ProjectGateway, specs: NodeSpec[]
     if (!approved) return { ids: [], cancelled: true }
   }
   const base = await gateway.readDoc()
-  const { snapshot, ids } = addNodes(base, specs, {
-    assertModelIdentity: (identity) => assertCatalogModelIdentity(listAvailableModels(), identity),
-  })
+  const { snapshot, ids } = addNodes(base, specs)
   await gateway.apply(snapshot, base)
   return { ids }
 }

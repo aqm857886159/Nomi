@@ -10,7 +10,7 @@ import { applyRequestTransformSync } from '../../tasks/requestTransforms'
 import { isJsonRecord } from '../../jsonUtils'
 import type { PriceUnknownReason, VendorPriceQuery, VendorPriceRequest } from '../../shared/contracts/vendorPricePreview'
 import { projectChannelFacts, resolveModelArchetype } from '../../shared/modelArchetypes'
-import { SEED_AUDIO_15_MODEL, seedAudioBillingTier, seedAudioReserveSeconds } from '../../shared/audioCapabilities/seedAudio15WireFacts'
+import { SEED_AUDIO_15_MODEL, seedAudioBillingTier, seedAudioReserveSeconds, seedAudioSpeaksOneVoice, spokenLineSeconds } from '../../shared/audioCapabilities/seedAudio15WireFacts'
 import { sampleBillingRequest } from '../../shared/videoCapabilities/sampleMode'
 import { autoTierCeiling } from '../../shared/videoCapabilities/paramConstraints'
 import { modelKindForTaskKind } from '../../shared/capabilityModeManifest'
@@ -207,16 +207,28 @@ const SEED_AUDIO_QUOTE_KEYS = new Set([
   'model', 'task_type', 'prompt', 'output_format', 'watermark', 'audio_urls', 'image_urls', 'video_urls', 'audio_config', 'include', 'dubbing_config',
 ])
 
-/** 生成档用产品页六分钟上限做预扣。分离和配音没有公布时长上限，不编一个时长，答「价目里没有这组选项」。 */
-function seedAudioPriceOutcome(vendorKey: string, body: Record<string, unknown>): PriceQueryOutcome {
+/** 念几秒：真发的那份从创作者写的台词折（报文里那句已经加了「用谁的嗓子」）；问价时台词清空了，用界面折好的那个数。两边是同一个函数。 */
+function spokenSecondsOf(body: Record<string, unknown>, line: string, fromComposer: unknown): number | null {
+  if (!seedAudioSpeaksOneVoice(body)) return null
+  if (line.trim()) return spokenLineSeconds(line, isJsonRecord(body.audio_config) ? body.audio_config.speech_rate : undefined)
+  return typeof fromComposer === 'number' && Number.isSafeInteger(fromComposer) && fromComposer > 0 ? fromComposer : null
+}
+
+/**
+ * 生成档按产品页的六分钟上限预扣；一个嗓子念台词的另带「大约念几秒」，价按它报「约」。
+ * 分离和配音没有公布时长上限，不编一个时长，答「价目里没有这组选项」。
+ */
+function seedAudioPriceOutcome(vendorKey: string, body: Record<string, unknown>, line: string, fromComposer: unknown): PriceQueryOutcome {
   if (body.model !== SEED_AUDIO_15_MODEL || !Object.keys(body).every(key => SEED_AUDIO_QUOTE_KEYS.has(key))) return { reason: 'not-listed' }
   const audioTier = seedAudioBillingTier(body)
   const durationSec = seedAudioReserveSeconds(audioTier)
   if (!audioTier || durationSec == null) return { reason: 'not-listed' }
+  const spokenSeconds = spokenSecondsOf(body, line, fromComposer)
   return {
     query: {
       vendorKey, modelId: SEED_AUDIO_15_MODEL, kind: 'audio', count: 1, referenceCount: 0,
       audioTier, durationSec, hasVideoInput: Array.isArray(body.video_urls) && body.video_urls.length > 0,
+      ...(spokenSeconds && spokenSeconds < durationSec ? { spokenSeconds } : {}),
     },
   }
 }
@@ -356,8 +368,6 @@ export function renderFinalPriceRequest(
   return renderSelectionForSnapshot(selection, resolvedSnapshot)
 }
 
-const isBatchUpscale = (body: Record<string, unknown>): boolean => body.task === 'upscale' || body.generation_type === 'upscale'
-
 /** 只有省略数量才表示一份。损坏的数量在常规和粗估路径都不得转成一。 */
 function priceOutputCount(body: Record<string, unknown>): number {
   const raw = body.n !== undefined
@@ -369,7 +379,8 @@ function priceOutputCount(body: Record<string, unknown>): number {
         : body.count
   if (raw === undefined) {
     // 批量放大（upscale）省略 n 时，每张输入图对应一张输出图（1–14 张）。
-    if (isBatchUpscale(body) && Array.isArray(body.image_urls) && body.image_urls.length >= 1) {
+    if ((body.task === 'upscale' || body.generation_type === 'upscale')
+        && Array.isArray(body.image_urls) && body.image_urls.length >= 1) {
       return body.image_urls.length
     }
     return 1
@@ -384,12 +395,14 @@ type SnapshotOnlyPriceRequest = Pick<FinalPriceRequest, 'vendorKey' | 'modelId' 
  * 能报价的请求：文生图 / 文生视频、图生视频（带参考图）、改图（带输入图），以及图层分离。
  * 输入图张数和音视频标记交给快照决定档位。仅可粗估的选项随询价标记，无法解析的字段给 `not-listed`。
  */
-export function priceQueryFromFinalRequest(final: FinalPriceRequest | SnapshotOnlyPriceRequest, snapshot?: VendorPriceSnapshot | null): PriceQueryOutcome {
+export function priceQueryFromFinalRequest(
+  final: FinalPriceRequest | SnapshotOnlyPriceRequest, snapshot?: VendorPriceSnapshot | null, spokenSeconds?: number,
+): PriceQueryOutcome {
   const { vendorKey, modelId, kind, body } = final
   const rendered = 'model' in final ? final : null
   if (kind === 'audio') {
     return rendered && !rendered.roughOnlyTransform && modelId === body.model
-      ? seedAudioPriceOutcome(vendorKey, body) : { reason: 'not-listed' }
+      ? seedAudioPriceOutcome(vendorKey, body, rendered.request.prompt, spokenSeconds) : { reason: 'not-listed' }
   }
   const resolvedSnapshot = resolveSnapshot(vendorKey, snapshot)
   // 常规报价只允许「会进查询」或「核过不改价」的键。
@@ -475,12 +488,12 @@ export function priceQueryFromFinalRequest(final: FinalPriceRequest | SnapshotOn
   const autoCeiling = archetype && body.duration != null ? autoTierCeiling(archetype.modes, 'duration', body.duration) : undefined
   const defaults = rendered && row?.billing === 'per-unit' ? row : undefined
   const duration = autoCeiling ?? (body.duration === undefined ? channelFacts?.fixedOutput?.durationSeconds ?? defaults?.defaultDurationSec : body.duration)
+  // 带蒙版改图、报文里不发清晰度的模型（Nano Banana 3）成图和原图一样大，按像素面积落 1K / 2K 档：档位由发起方照原图写在参数里。
+  const maskedResolution = hasMediaValue(body.mask_url) ? rendered?.request.extras?.resolution : undefined
   // 视频编辑模式省略 duration 时输出长度取决于源视频，绝不按硬编码 5s 误报。
   if (kind === 'video' && duration === undefined && body.omni_reference_task_type === 'edit') {
     return { reason: 'auto-param' }
   }
-  // 带蒙版改图、报文里不发清晰度的模型（Nano Banana 3）成图和原图一样大，按像素面积落 1K / 2K 档：档位由发起方照原图写在参数里。
-  const maskedResolution = hasMediaValue(body.mask_url) ? rendered?.request.extras?.resolution : undefined
   const resolution = body.resolution === undefined
     ? maskedResolution ?? (roughOnly ? body.mode : defaults?.defaultResolution)
     : body.resolution
@@ -513,7 +526,7 @@ export function priceQueryFromFinalRequest(final: FinalPriceRequest | SnapshotOn
       resolution: typeof resolution === 'string' ? resolution : undefined,
       ...(dynamicRange ? { dynamicRange } : {}),
       ...(assumedOptions || snapshotOnlyUnit || rendered?.roughOnlyTransform ? { assumedOptions: true } : {}),
-      referenceCount, ...(isBatchUpscale(body) ? { inputImagesFree: true as const } : {}), hasAudio: audio ?? undefined,
+      referenceCount, hasAudio: audio ?? undefined,
       hasVideoInput: contentMedia || [...PRICE_MEDIA_INPUT_KEYS].some(key => hasMediaValue(body[key])),
       hasVideoReference: contentVideo || [...PRICE_VIDEO_INPUT_KEYS].some(key => hasMediaValue(body[key])),
       ...(Object.keys(flags).length > 0 ? { flags } : {}),
@@ -522,7 +535,7 @@ export function priceQueryFromFinalRequest(final: FinalPriceRequest | SnapshotOn
   }
 }
 
-/** 渲染 + 读成询价（测试与「只要询价」的调用方用）。null = 不是入仓快照能覆盖的连接。 */
+/** 渲染 + 读成询价（测试与「只要询价」的调用方用）。null = 不是入仓快照能覆盖的连接。 @internal 只给测试用 */
 export function priceQueryFromRequest(
   payload: VendorPriceRequest,
   catalog: CatalogState,
@@ -530,5 +543,5 @@ export function priceQueryFromRequest(
 ): PriceQueryOutcome | null {
   const final = renderFinalPriceRequest(payload, catalog, snapshot)
   if (!final) return null
-  return 'reason' in final ? final : priceQueryFromFinalRequest(final, snapshot)
+  return 'reason' in final ? final : priceQueryFromFinalRequest(final, snapshot, payload.spokenSeconds)
 }

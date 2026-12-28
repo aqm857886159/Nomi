@@ -8,7 +8,6 @@ import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
-import { localApprovals } from './lib/coordApprovals.mjs'
 import { knownScenarios, loadScenarios } from './perf-scenarios-lib.mjs'
 import { evaluatePrBody } from './pr-body-criteria.mjs'
 import { deriveUiVerification, detectUiSurfaceDiff, evaluateProcessTier, inferRoutes, loadRoutingTable, PROCESS_TIERS } from './pr-judgement-lib.mjs'
@@ -242,19 +241,15 @@ test('T-8 第 1 类：命中界面候选路径（无论增删改或纯注释）�
   assert.equal(tierOf([M('tests/ux/gpt-image-2-edit-no-size.paid.mjs')]).tier, PROCESS_TIERS.SHORT)
 })
 
-test('三入口接线契约：推送前 / PR Body 工作流 / merge-preflight 全传 prChanges 真实文件列表', () => {
+test('双入口接线契约：推送前与云端 PR Body 工作流全传 prChanges 真实文件列表', () => {
   const root = path.resolve(here, '..')
   const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8')
   // ① 推送前入口 → check-pr-judgement.mjs；② PR Body 工作流 → check-pr-judgement.mjs --stage=merge
   assert.match(read('scripts/pre-push-contracts.mjs'), /check-pr-judgement\.mjs/)
-  assert.match(read('.github/workflows/pr-body.yml'), /check-pr-judgement\.mjs --stage=merge/)
+  assert.match(read('.github/workflows/pr-body.yml'), /check-pr-judgement\.mjs"? --stage=merge/)
   const judgeCli = read('scripts/check-pr-judgement.mjs')
   assert.match(judgeCli, /prChanges\s*\(/)
   assert.match(judgeCli, /evaluatePrBody\s*\(\{[^}]*\bfiles\b/)
-  // ③ 合并前扫描 → merge-preflight.mjs
-  const preflight = read('scripts/merge-preflight.mjs')
-  assert.match(preflight, /prChanges\s*\(/)
-  assert.match(preflight, /evaluatePrBody\s*\(\{[^}]*\bfiles\b/)
 })
 
 // ── 总入口（evaluatePrBody）：每档交什么 ──────────────────────────────────────────────────────────────────────
@@ -320,15 +315,22 @@ test('规则生效前开的 PR 不适用短档', () => {
   assert.equal(judge({ body: SHORT_CARD, files: [M('docs/plan/a.md')], createdAt: AFTER_RULE }).processTier.tier, PROCESS_TIERS.SHORT)
 })
 
-test('短档不免清单合同的批准：纯文档 PR 改了拍板清单，没有协调确认记录照样红', () => {
+test('短档不免清单合同的批准：纯文档 PR 改了拍板清单，没有非作者通过+提交号照样红', () => {
   const ELEMENT = (overrides = {}) => ({ id: 'a', label: '按钮', candidates: ['001-div'], states: ['selected'], status: 'missing', owner: '#1', ...overrides })
   const base = { Foo: { board: 'Foo', elements: [ELEMENT()] } }
   const head = { Foo: { board: 'Foo', elements: [ELEMENT(), ELEMENT({ id: 'new' })] } }
-  const approvals = localApprovals({ pr: 7, env: { NOMI_COORD_APPROVALS: 'approvals.jsonl' }, readFile: () => '' })
-  const result = judge({ body: SHORT_CARD, files: [M('docs/design/boards/2026-10-28/Foo.board.json')], evidence: { boards: head, baseBoards: base, approvals } })
+  const headSha = 'abcdef1234567890abcdef1234567890abcdef12'
+  const boardFile = [M('docs/design/boards/2026-10-28/Foo.board.json')]
+  const result = judge({ body: SHORT_CARD, files: boardFile, evidence: { headSha, boards: head, baseBoards: base } })
   assert.equal(result.processTier.tier, PROCESS_TIERS.SHORT)
   assert.equal(result.blocked, true, text(result))
-  assert.match(text(result), /清单的批准身份不能由 PR 自己给/)
+  assert.equal(result.boardContracts.hit, true)
+  assert.equal(result.ratchets.hit, false)
+  assert.match(text(result), /样张合同变更/)
+  assert.doesNotMatch(text(result), /拍板清单合同|治理棘轮命中/)
+  const approved = judge({ body: `${SHORT_CARD}\n通过：已核对样张合同 ${headSha.slice(0, 12)}\n`, files: boardFile, evidence: { headSha, boards: head, baseBoards: base } })
+  assert.equal(approved.processTier.tier, PROCESS_TIERS.SHORT)
+  assert.equal(approved.blocked, false, text(approved))
 })
 
 // ── 回放护栏 ─────────────────────────────────────────────────────────────────────────────────────────────────

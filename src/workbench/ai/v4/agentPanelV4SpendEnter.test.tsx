@@ -2,7 +2,8 @@ import React from 'react'
 import { productionRunApi } from '../../production/productionRunApi'
 import { useAgentPanelSpendCard, type AgentPanelSpendCard } from './useAgentPanelSpendCard'
 import type { PendingSpendConfirm } from '../../../desktop/productionRunBridgeTypes'
-import { spendWorld, shotsDraft, resetSpendFixture, settleMicrotasks } from '../../../../electron/capabilityCore/agentPanelSpendConfirmTestUtils'
+import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
+import { PROJECT_ID, spendWorld, shotsDraft, resetSpendFixture, settleMicrotasks } from '../../../../electron/capabilityCore/agentPanelSpendConfirmTestUtils'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import '../../../i18n'
 import { zhAgentPanelV4 } from '../../../i18n/locales/agentPanelV4'
@@ -71,7 +72,7 @@ function mount(text = '', composer: AgentPanelV4PanelProps['composer'] = {}, pan
   })
   renderer = root
   const render = (nextPanel = panel, nextComposer = composer) => root.render(<AgentPanelV4Panel
-    flow={[]} context={{}} emptyOverride={<span />}
+    flow={[]}
     slot={offer('first')}
     slotHandlers={{ onConfirm, onPlanToggle: vi.fn(), onCollapsePlan: vi.fn() }}
     composer={{ draft: { id: 'fixed', subscribe: () => () => {}, getSnapshot: () => text, write: () => {} }, onSubmit, ...nextComposer }}
@@ -97,6 +98,7 @@ describe('Agent spend bar and composer share Enter', () => {
   })
 
   it('rejects stale Enter after a clicked generation was not sent and accepts the explicit retry click', async () => {
+    const previous = useGenerationCanvasStore.getState()
     const world = spendWorld()
     const ipc = vi.spyOn(productionRunApi, 'handOverSpend').mockImplementation(world.card.handOverShots)
     const hook = createReactTestRenderer()
@@ -107,12 +109,29 @@ describe('Agent spend bar and composer share Enter', () => {
     }
     try {
       await shotsDraft(world, [{}])
+      // 卡片从当前项目的画布核对真实输入。让这里和宿主读同一次落地的镜头。
+      const landed = world.renderer.nodeOf('shot-1')!
+      useGenerationCanvasStore.setState({
+        projectId: PROJECT_ID, isReady: true, edges: [],
+        nodes: [{
+          id: landed.nodeId, title: landed.shotId, kind: landed.kind, prompt: landed.prompt, position: { x: 0, y: 0 },
+          meta: {
+            ...landed.parameters, modelVendor: landed.vendor, modelKey: landed.modelKey,
+            productionRunId: landed.runId, productionShotId: landed.shotId, productionCandidateRevision: landed.candidateRevision,
+          },
+        }],
+      })
       world.renderer.setHandOverFailing(true)
       const display = () => hook.render(<ProjectCard shown={world.pending()!} />)
       display()
       const handlers = { onConfirm: () => card.primary(), onPlanToggle: vi.fn(), onCollapsePlan: vi.fn() }
       const panel = mount('', {}, { slot: card.slot, slotHandlers: handlers })
       panel.clickPrimary()
+      expect(ipc).toHaveBeenCalledTimes(1)
+      expect(ipc.mock.calls[0]![0]).toMatchObject({
+        projectId: PROJECT_ID, shotIds: [landed.shotId],
+        inputStamps: { [landed.shotId]: expect.stringMatching(/^sha256-[a-f0-9]{64}$/) },
+      })
       const initial = ipc.mock.results[0]!.value
       await initial
       await settleMicrotasks()
@@ -141,6 +160,7 @@ describe('Agent spend bar and composer share Enter', () => {
     } finally {
       hook.close()
       ipc.mockRestore()
+      useGenerationCanvasStore.setState(previous, true)
       resetSpendFixture()
     }
   })

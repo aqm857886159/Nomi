@@ -77,6 +77,18 @@ function siblingTests(file, projectRoot = root) {
   return candidates.filter((candidate) => fs.existsSync(path.join(projectRoot, candidate)))
 }
 
+// 主进程和默认模型的产品改动已走全量。快检还会单独收到助手界面、提示词和技能。
+function affectsShortFilm(file) {
+  if (isTestFile(file)) return false
+  if (/^skills\/.*\.md$/i.test(file)) return true
+  if (!isSourceFile(file)) return false
+  return /^src\/workbench\/(?:ai|capability|skillLibrary)\//.test(file)
+    || /^src\/workbench\/(?:assistant[^/]*|api\/skillApi)\./i.test(file)
+    || /^src\/workbench\/creation\/(?:creationAiModes|(?:use)?systemPromptOverrides)\./i.test(file)
+    || file === 'scripts/check-default-assistant-completeness.mjs'
+    || /^evals\/agent-editing\/short-film(?:-|\.)/.test(file)
+}
+
 export function selectFocusedTargets(files, projectRoot = root) {
   const normalized = files.map((file) => file.replaceAll('\\', '/').replace(/^\.\//, ''))
   const exists = (file) => fs.existsSync(path.join(projectRoot, file))
@@ -94,6 +106,12 @@ export function selectFocusedTargets(files, projectRoot = root) {
   // 非源码改动（README、docs/**、JSON 等）不在 JS/TS import 图里，vitest related 抓不到；
   // 从 git ls-files 取测试清单，按字面仓库相对路径把读它的 vitest / node:test 选进来。
   for (const testFile of testsReferencingNonSource(nonSourceFiles, projectRoot)) tests.add(testFile)
+
+  // Node 回放没有 Vitest 依赖边。复用原有集合去重，只选输出离线报告的两份测试。
+  if (normalized.some(affectsShortFilm)) {
+    tests.add('evals/agent-editing/short-film-source.node-test.mjs')
+    tests.add('evals/agent-editing/short-film-wire.node-test.mjs')
+  }
 
   // 不管从哪条路选进来，归谁跑都在这里问 testLanes 一次。改动里删掉的测试没有东西可跑。
   const selected = [...tests].filter(exists)

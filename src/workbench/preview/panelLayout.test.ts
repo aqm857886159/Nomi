@@ -1,218 +1,157 @@
 import { describe, expect, it } from 'vitest'
-import { LAYOUT_READ_CAPABILITY } from '../../../electron/shared/agentCapabilities/layout'
-import { ASSISTANT_CONTENT_FLOOR, ASSISTANT_WIDTH_MAX, ASSISTANT_WIDTH_MIN, assistantPaneWidth, clampAssistantWidth } from '../assistantWidthBounds'
+import { LAYOUT_READ_CAPABILITY, layoutPatchOf } from '../../../electron/shared/agentCapabilities/layout'
 import { SHELL_GUTTER, SHELL_RAIL_WIDTH } from '../../ui/app-shell/shellGeometry'
 import { useWorkbenchStore } from '../workbenchStore'
-import { displayEditingPanelLayout } from './editingPanelLayoutSlice'
+import { editingLayoutNow } from './editingPanelLayoutSlice'
 import {
+  EDITING_CARD_GAP,
   EDITING_PANEL_BOUNDS,
   EDITING_PANEL_DEFAULTS,
   EDITING_PANEL_PRESETS,
   EDITING_PANEL_RAIL_WIDTH,
-  editingPanelDragIntent,
-  editingSidePanelDrawnOpen,
+  editingLayoutPreset,
+  editingPanelLayoutSchema,
+  editingSourceDragIntent,
   resolveEditingStageFrame,
   resolveEditingTimelineHeight,
-  restoredTimelineHeight,
-  type EditingPanelLayout,
-  type EditingSidePanel,
+  restoredEditingLayout,
+  rightCardWidthMax,
   type EditingStageFrame,
 } from './panelLayout'
 import { timelineHeightForRows } from '../timeline/timelinePanelBounds'
 
-/** 两条 1px 竖分隔线（SplitHandle w-px）。 */
-const SEPARATORS = 2
-/** Electron 主窗最小宽（electron/main 的 minWidth）。 */
-const MIN_WINDOW_WIDTH = 1100
-/** 测试支持的最宽视口（2560 宽显示器全屏）。 */
-const MAX_VIEWPORT_WIDTH = 2560
+/** 主窗最小宽，和测试覆盖到的最宽显示器。 */
+const MIN_WINDOW_WIDTH = 700
+const MAX_WINDOW_WIDTH = 2560
 
-/** 视口宽 → 舞台行三块面板宽度之和。外壳：左栏 60 + 右缝 8；Nomi 停靠时再减它那列（宽 + 8px 缝）。 */
-function stagePanelsWidth(viewport: number, assistantWidth: number | null): number {
-  const assistant = assistantWidth === null ? 0 : assistantPaneWidth(clampAssistantWidth(assistantWidth, viewport))
-  return viewport - SHELL_RAIL_WIDTH - SHELL_GUTTER - assistant - SEPARATORS
-}
+/** 窗口宽 → 上面那一排的宽。外壳：左边图标列 60、右缝 8。 */
+const rowOf = (window: number) => window - SHELL_RAIL_WIDTH - SHELL_GUTTER
 
-type Intent = Pick<EditingPanelLayout, 'sourceWidth' | 'inspectorWidth' | 'visibility'>
-const intent = (source: boolean, inspector: boolean, sourceWidth = EDITING_PANEL_DEFAULTS.sourceWidth, inspectorWidth = EDITING_PANEL_DEFAULTS.inspectorWidth): Intent =>
-  ({ sourceWidth, inspectorWidth, visibility: { source, inspector, assistant: true } })
-const solve = (panelsWidth: number, layout: Intent, keep: EditingSidePanel = 'source') => resolveEditingStageFrame({ panelsWidth, layout, keep })
-const row = (frame: EditingStageFrame) => [frame.source.open ? frame.source.width : 'rail', frame.preview, frame.inspector.open ? frame.inspector.width : 'rail']
+type Side = { source?: number | false; card?: number | null | false; opened?: boolean }
+const solve = (window: number, { source = EDITING_PANEL_DEFAULTS.sourceWidth, card = null, opened = false }: Side = {}) => resolveEditingStageFrame({
+  rowWidth: rowOf(window),
+  source: { open: source !== false, width: source === false ? EDITING_PANEL_DEFAULTS.sourceWidth : source, openedNow: opened },
+  rightCard: { shown: card !== false, width: card === false ? null : card },
+})
+const row = (frame: EditingStageFrame) => [frame.source.open ? frame.source.width : 'rail', frame.preview, frame.rightCard.shown ? `beside ${frame.rightCard.width}` : 'away']
 
-describe('resolveEditingStageFrame — 2026-11-04 拍板的数字（左 / 预览 / 属性）', () => {
-  // 先收属性：两栏放不下时默认留左栏「镜头 / 素材」。
-  it('1280 开 Nomi（默认宽 390）：300 / 480 / 收起条', () => {
-    const width = stagePanelsWidth(1280, 390)
-    expect(width).toBe(812)
-    expect(row(solve(width, intent(true, true)))).toEqual([300, 480, 'rail'])
+describe('上面那一排怎么摆：五档窗口', () => {
+  it('1440：332 / 692 / 332', () => expect(row(solve(1440))).toEqual([332, 692, 'beside 332']))
+  it('1200：片库、右卡让到最窄，片子 576', () => expect(row(solve(1200))).toEqual([240, 576, 'beside 300']))
+  it('1000：右卡放不下，自己收着；点纸人，片库收成一条，右卡还能并排', () => {
+    expect(solve(1000, { card: false }).rightCardFits).toBe(false)
+    expect(row(solve(1000, { card: false }))).toEqual([332, 592, 'away'])
+    expect(row(solve(1000))).toEqual(['rail', 584, 'beside 300'])
   })
-
-  it('1280 开 Nomi，点属性收起条（keep = 属性）：两边轮流开，左栏让成收起条', () => {
-    const frame = solve(stagePanelsWidth(1280, 390), intent(true, true), 'inspector')
-    expect(row(frame)).toEqual(['rail', 812 - 32 - 240, 240])
-    expect(frame.preview).toBeGreaterThanOrEqual(EDITING_PANEL_BOUNDS.preview.min)
+  it('850：片库让一点，片子守住 480；点开右卡，片库收成一条，剩下的 434 全是片子的', () => {
+    expect(row(solve(850, { card: false }))).toEqual([294, 480, 'away'])
+    expect(row(solve(850))).toEqual(['rail', 434, 'beside 300'])
   })
-
-  it('1440 开 Nomi：292 / 480 / 200（两栏都放得下，各自缩到预览回到 480）', () => {
-    const width = stagePanelsWidth(1440, 390)
-    expect(width).toBe(972)
-    expect(row(solve(width, intent(true, true)))).toEqual([292, 480, 200])
+  it('700：片库也收成一条；点开右卡，片子还有 284 露着；点开片库，片子让到 384', () => {
+    expect(row(solve(700, { card: false }))).toEqual(['rail', 592, 'away'])
+    expect(row(solve(700))).toEqual(['rail', 284, 'beside 300'])
+    expect(row(solve(700, { card: false, opened: true }))).toEqual([240, 384, 'away'])
   })
-
-  it('1100 开 Nomi（最小窗，Nomi 被夹到 340）：240 / 410 / 收起条；点属性条后：收起条 / 450 / 200', () => {
-    const width = stagePanelsWidth(MIN_WINDOW_WIDTH, 390)
-    expect(width).toBe(682)
-    expect(row(solve(width, intent(true, true)))).toEqual([240, 410, 'rail'])
-    expect(row(solve(width, intent(true, true), 'inspector'))).toEqual(['rail', 450, 200])
-  })
-
-  it('Nomi 关：侧栏保持用户的宽，多出来的全给预览（不再按比例撑宽）', () => {
-    expect(row(solve(stagePanelsWidth(1280, null), intent(true, true)))).toEqual([300, 1210 - 300 - 240, 240])
-    expect(row(solve(stagePanelsWidth(1440, null), intent(true, true)))).toEqual([300, 1370 - 300 - 240, 240])
-  })
-
-  it('1100 开 Nomi、两栏都收着：收起条就是 32，不会被拉成空白条', () => {
-    const frame = solve(stagePanelsWidth(MIN_WINDOW_WIDTH, 390), intent(false, false))
-    expect(frame.source).toEqual({ open: false, width: EDITING_PANEL_RAIL_WIDTH })
-    expect(frame.inspector).toEqual({ open: false, width: EDITING_PANEL_RAIL_WIDTH })
-    expect(frame.preview).toBe(682 - 64)
+  it('两边都收（看成片）：片子拿走整排', () => expect(row(solve(1440, { source: false, card: false }))).toEqual(['rail', 1372 - 32 - 8, 'away']))
+  it('拖过的宽照旧：片库 400、右卡 420，片子放得下就一像素不让', () => {
+    expect(row(solve(1600, { source: 400, card: 420 }))).toEqual([400, 1532 - 400 - 420 - 16, 'beside 420'])
   })
 })
 
-describe('resolveEditingStageFrame — 这一类的全部形状（舞台宽 × 开合 × 栏宽 × 留哪边）', () => {
-  const viewports: number[] = []
-  for (let viewport = MIN_WINDOW_WIDTH; viewport <= MAX_VIEWPORT_WIDTH; viewport += 10) viewports.push(viewport)
-  const assistants = [null, ASSISTANT_WIDTH_MIN, 340, EDITING_PANEL_DEFAULTS.assistantWidth, ASSISTANT_WIDTH_MAX]
-  const sourceWidths = [EDITING_PANEL_BOUNDS.source.min, EDITING_PANEL_DEFAULTS.sourceWidth, EDITING_PANEL_BOUNDS.source.max]
-  const inspectorWidths = [EDITING_PANEL_BOUNDS.inspector.min, EDITING_PANEL_DEFAULTS.inspectorWidth, EDITING_PANEL_BOUNDS.inspector.max]
-  const visibilities = [[true, true], [true, false], [false, true], [false, false]] as const
-  const keeps: EditingSidePanel[] = ['source', 'inspector']
+describe('上面那一排怎么摆：每一个窗口宽 × 开合 × 拖过的宽', () => {
+  const sources = [false, 240, 332, 520] as const
+  const cards = [false, null, 300, 420, 600] as const
 
-  // 求解器只看舞台宽：视口和 Nomi 宽都先经 stagePanelsWidth 变成它，所以按舞台宽扫。
-  // 支持域是最小窗开着最宽的 Nomi（外壳把 Nomi 钳到上限）到最宽视口关着 Nomi，这一段每个整数都扫、不抽样：
-  // 求解器在哪个宽度上出错都抓得到，不依赖「阈值以上只是预览变宽」这类对实现的推断（2026-11-05 方向检查）。
-  const narrowestStage = stagePanelsWidth(MIN_WINDOW_WIDTH, ASSISTANT_WIDTH_MAX)
-  const widestStage = stagePanelsWidth(MAX_VIEWPORT_WIDTH, null)
-  const stageWidths: number[] = []
-  for (let width = narrowestStage; width <= widestStage; width += 1) stageWidths.push(width)
-
-  /** 一种组合违反了哪些不变量（不用 expect 逐条断言：组合多，失败时才拼说明）。 */
-  function problemsOf(width: number, layout: Intent, keep: EditingSidePanel, frame: EditingStageFrame): string[] {
+  function problemsOf(window: number, side: Side, frame: EditingStageFrame): string[] {
     const problems: string[] = []
-    for (const panel of ['source', 'inspector'] as const) {
-      const side = frame[panel]
-      const { min, max } = EDITING_PANEL_BOUNDS[panel]
-      if (side.open) {
-        if (side.width < min || side.width > max) problems.push(`${panel} 展开却不在 ${min}–${max}`)
-        if (!editingSidePanelDrawnOpen(panel, side.width)) problems.push(`${panel} 展开却会画成收起条`)
-        // 宽度只会被缩、不会被撑：多出来的空间归预览。
-        if (side.width > Math.max(min, panel === 'source' ? layout.sourceWidth : layout.inspectorWidth)) problems.push(`${panel} 被撑宽`)
-      } else {
-        if (side.width !== EDITING_PANEL_RAIL_WIDTH) problems.push(`${panel} 收起条不是 ${EDITING_PANEL_RAIL_WIDTH}`)
-        if (editingSidePanelDrawnOpen(panel, side.width)) problems.push(`${panel} 收起条会画成展开`)
-      }
-      // 用户关掉的栏，求解永远不替他打开。
-      if (!layout.visibility[panel] && side.open) problems.push(`替用户打开了关掉的 ${panel}`)
-    }
-    if (frame.source.width + frame.preview + frame.inspector.width !== width) problems.push('三块加起来不等于舞台宽')
-    if (frame.preview < EDITING_PANEL_BOUNDS.preview.floor) problems.push('预览低于 400')
-    if (frame.previewMin > frame.preview) problems.push('previewMin 大于预览')
-    // 两栏都开着时预览至少 480；只有一栏开着时才可能让到 400。
-    if (frame.source.open && frame.inspector.open && frame.preview < EDITING_PANEL_BOUNDS.preview.min) problems.push('两栏都开时预览低于 480')
-    // 点开的那一栏（keep，且它是开着的意图）在支持的窗口宽里永远看得到：点收起条一定有用。
-    if (layout.visibility[keep] && !frame[keep].open) problems.push(`留下的 ${keep} 却是收起条`)
+    const { source, rightCard, preview } = EDITING_PANEL_BOUNDS
+    const beside = frame.rightCard.shown
+    // 放不下时人点开了右卡：片库和右卡都让到头，片子拿剩下的全部。
+    const allGiven = beside && !frame.rightCardFits && frame.source.width === EDITING_PANEL_RAIL_WIDTH && frame.rightCard.width === rightCard.min
+    if (frame.source.open ? frame.source.width < source.min || frame.source.width > source.max : frame.source.width !== EDITING_PANEL_RAIL_WIDTH) problems.push(`片库宽 ${frame.source.width}`)
+    if (side.source === false && frame.source.open) problems.push('替人打开了关掉的片库')
+    if (side.source && frame.source.width > side.source) problems.push('片库被撑宽')
+    if ((side.card === false) === beside) problems.push('右卡没照人的意思开合')
+    if (beside && (frame.rightCard.width < rightCard.min || frame.rightCard.width > rightCard.max)) problems.push(`右卡宽 ${frame.rightCard.width}`)
+    if (frame.source.width + frame.preview + EDITING_CARD_GAP + (beside ? frame.rightCard.width + EDITING_CARD_GAP : 0) !== rowOf(window)) problems.push('加起来不等于整排')
+    if (!allGiven && frame.preview < (side.opened ? preview.floor : preview.min)) problems.push(`片子只剩 ${frame.preview}`)
     return problems
   }
 
-  it('最窄的舞台行仍是 684（Nomi 宽上限 = 视口 − 760），floor 400 由它推出', () => {
-    expect(narrowestStage + SEPARATORS).toBe(ASSISTANT_CONTENT_FLOOR - SHELL_RAIL_WIDTH - SHELL_GUTTER * 2)
-    expect(narrowestStage - EDITING_PANEL_BOUNDS.source.min - EDITING_PANEL_RAIL_WIDTH).toBeGreaterThanOrEqual(EDITING_PANEL_BOUNDS.preview.floor)
-    expect(narrowestStage - EDITING_PANEL_BOUNDS.inspector.min - EDITING_PANEL_RAIL_WIDTH).toBeGreaterThanOrEqual(EDITING_PANEL_BOUNDS.preview.floor)
+  it('每一种都铺满、片子不低于 480（刚点开片库那一下是 384，窄窗点开右卡时两边都让到头）、关着的不会自己打开', () => {
+    const bad: string[] = []
+    for (let window = MIN_WINDOW_WIDTH; window <= MAX_WINDOW_WIDTH; window += 1) for (const source of sources) for (const card of cards) for (const opened of [false, true]) {
+      const side = { source, card, opened }
+      const frame = solve(window, side)
+      const problems = problemsOf(window, side, frame)
+      if (problems.length && bad.length < 5) bad.push(JSON.stringify({ window, side, frame, problems }))
+    }
+    expect(bad).toEqual([])
   })
 
-  it('视口 × Nomi 宽能到达的每一个舞台宽都在扫的里面，扫的两端就是能到达的最窄和最宽', () => {
-    const reachable = new Set(viewports.flatMap((viewport) => assistants.map((assistant) => stagePanelsWidth(viewport, assistant))))
-    const scanned = new Set(stageWidths)
-    expect([...reachable].filter((width) => !scanned.has(width))).toEqual([])
-    expect(Math.min(...reachable)).toBe(narrowestStage)
-    expect(Math.max(...reachable)).toBe(widestStage)
-  })
-
-  const combos = stageWidths.length * visibilities.length * sourceWidths.length * inspectorWidths.length * keeps.length
-  it(`每一种（${combos} 种）：侧栏要么有可读宽度要么是收起条、加起来正好铺满、预览不低于 400`, () => {
-    let failed = 0
-    const first: string[] = []
-    for (const width of stageWidths) for (const [source, inspector] of visibilities)
-      for (const sourceWidth of sourceWidths) for (const inspectorWidth of inspectorWidths) for (const keep of keeps) {
-        const layout = intent(source, inspector, sourceWidth, inspectorWidth)
-        const frame = solve(width, layout, keep)
-        const problems = problemsOf(width, layout, keep, frame)
-        if (problems.length === 0) continue
-        failed += 1
-        if (first.length < 5) first.push(JSON.stringify({ width, layout, keep, frame, problems }))
-      }
-    expect({ failed, first }).toEqual({ failed: 0, first: [] })
-  })
-
-  it('窗口变宽，被自动收起的栏自己回来：开着的栏在更宽的窗口里不会变成收起条', () => {
-    for (const assistant of assistants) for (const [source, inspector] of visibilities) for (const keep of keeps) {
-      const layout = intent(source, inspector)
-      let previous: EditingStageFrame | null = null
-      for (const viewport of viewports) {
-        const frame = solve(stagePanelsWidth(viewport, assistant), layout, keep)
-        if (previous && stagePanelsWidth(viewport, assistant) >= stagePanelsWidth(viewport - 10, assistant)) {
-          for (const panel of ['source', 'inspector'] as const) {
-            if (previous[panel].open) expect(frame[panel].open, JSON.stringify({ viewport, assistant, layout, keep })).toBe(true)
-          }
-        }
+  it('窗口变宽，让出去的自己回来：片子、片库、右卡都只会变宽或不变', () => {
+    for (const source of [332, 520]) for (const card of [null, 420]) {
+      let previous = solve(1104, { source, card })
+      for (let window = 1105; window <= MAX_WINDOW_WIDTH; window += 1) {
+        const frame = solve(window, { source, card })
+        if (previous.source.open) expect(frame.source.open, String(window)).toBe(true)
+        expect(frame.preview, String(window)).toBeGreaterThanOrEqual(EDITING_PANEL_BOUNDS.preview.min)
         previous = frame
       }
-      // 足够宽时，用户开着的栏全部回到他的宽。
-      const wide = solve(stagePanelsWidth(MAX_VIEWPORT_WIDTH, assistant), layout, keep)
-      expect(wide.source).toEqual(source ? { open: true, width: layout.sourceWidth } : { open: false, width: EDITING_PANEL_RAIL_WIDTH })
-      expect(wide.inspector).toEqual(inspector ? { open: true, width: layout.inspectorWidth } : { open: false, width: EDITING_PANEL_RAIL_WIDTH })
+      expect(row(previous)).toEqual([source, expect.any(Number), `beside ${card ?? 332}`])
     }
   })
 
-  it('只开一栏时它就是留下的那一栏（keep 指着关掉的那栏也不会把开着的那栏收掉）', () => {
-    const width = stagePanelsWidth(MIN_WINDOW_WIDTH, 390)
-    // 留下的那栏缩到最小宽，预览从 480 让到 410 / 450（≥ 400）。
-    expect(row(solve(width, intent(true, false), 'inspector'))).toEqual([240, 410, 'rail'])
-    expect(row(solve(width, intent(false, true), 'source'))).toEqual(['rail', 450, 200])
-  })
-
-  it('比最小窗还窄（测试或异常显示器）：留下的那栏也收成条，绝不画挤着的展开内容', () => {
-    const frame = solve(500, intent(true, true))
-    expect(row(frame)).toEqual(['rail', 500 - 64, 'rail'])
+  it('拖哪条缝只动它两边的：拖右卡片库不动，拖片库右卡不动；拖到头片子还有 480', () => {
+    for (const window of [1200, 1320, 1440, 1920]) {
+      const start = solve(window)
+      for (let card = 300; card <= rightCardWidthMax(rowOf(window), start.source.width); card += 10) expect(row(solve(window, { card }))).toEqual([start.source.width, start.preview + start.rightCard.width - card, `beside ${card}`])
+      for (let source = 241; source <= start.preview + start.source.width - 480; source += 10) if (source <= 520 && source !== 332) expect(row(solve(window, { source }))).toEqual([source, start.preview + start.source.width - source, `beside ${start.rightCard.width}`])
+    }
   })
 })
 
-describe('editingPanelDragIntent — 只有用户亲手拖完才写回存档', () => {
-  const frame = solve(stagePanelsWidth(1440, null), intent(true, true))
+describe('拖片库那条缝，写回什么', () => {
+  const frame = solve(1440)
+  it('拖过最窄 → 收起；从那一条拖开 → 打开并记宽', () => {
+    expect(editingSourceDragIntent(frame, EDITING_PANEL_RAIL_WIDTH)).toEqual({ open: false })
+    expect(editingSourceDragIntent(solve(1440, { source: false }), 260.4)).toEqual({ open: true, width: 260 })
+  })
+  it('只改宽 → 记宽；没动（1px 以内的取整）→ 什么都不写', () => {
+    expect(editingSourceDragIntent(frame, 360.6)).toEqual({ width: 361 })
+    expect(editingSourceDragIntent(frame, 332.8)).toEqual({})
+  })
+})
 
-  it('拖成收起条 → 关掉这一栏', () => {
-    expect(editingPanelDragIntent(frame, { source: EDITING_PANEL_RAIL_WIDTH, inspector: 240 }, 'source'))
-      .toEqual({ visibility: { source: false }, sizes: {}, keep: null })
+describe('剪辑布局', () => {
+  it('只有默认与专注；旧的两边都收和窄片库按自定义，位置不动', () => {
+    expect(EDITING_PANEL_PRESETS.focus.visibility).toEqual({ source: false, rightCard: true })
+    expect(Object.keys(EDITING_PANEL_PRESETS)).toEqual(['default', 'focus'])
+    expect(editingLayoutPreset({ ...EDITING_PANEL_PRESETS.default, visibility: { source: false, rightCard: false } })).toBe('custom')
+    expect(editingLayoutPreset({ ...EDITING_PANEL_PRESETS.default, sourceWidth: 240, timelineHeight: 240 })).toBe('custom')
+    for (const [name, preset] of Object.entries(EDITING_PANEL_PRESETS)) expect(editingLayoutPreset(preset)).toBe(name)
+    expect(editingLayoutPreset({ ...EDITING_PANEL_PRESETS.default, sourceWidth: 400 })).toBe('custom')
+  })
+})
+
+describe('打开老项目', () => {
+  // 0.25.1 存下的样子：属性栏的宽、两个旧开关、预设名都在。
+  const saved = (patch: Record<string, unknown> = {}) => editingPanelLayoutSchema.parse({
+    sourceWidth: 300, inspectorWidth: 240, assistantWidth: 390, timelineHeight: 260, preset: 'default', visibility: { source: true, inspector: true, assistant: false }, ...patch,
   })
 
-  it('从收起条拖开 → 打开、记宽，并成为放不下时留下的那一栏', () => {
-    const narrow = solve(stagePanelsWidth(1280, 390), intent(true, true))
-    expect(narrow.inspector.open).toBe(false)
-    expect(editingPanelDragIntent(narrow, { source: 300, inspector: 212.4 }, 'inspector'))
-      .toEqual({ visibility: { inspector: true }, sizes: { inspectorWidth: 212 }, keep: 'inspector' })
+  it('没拖过的换成新默认，拖过的一像素不动，关着的片库照旧关着', () => {
+    expect(restoredEditingLayout(saved())).toEqual({ sourceWidth: 332, assistantWidth: 390, timelineHeight: 300, visibility: { source: true } })
+    for (const sourceWidth of [292, 400]) expect(restoredEditingLayout(saved({ sourceWidth })).sourceWidth).toBe(sourceWidth)
+    for (const timelineHeight of [240, 210, 355]) expect(restoredEditingLayout(saved({ timelineHeight })).timelineHeight).toBe(timelineHeight)
+    expect(restoredEditingLayout(saved({ visibility: { source: false, inspector: true, assistant: true } })).visibility.source).toBe(false)
   })
 
-  it('只改宽 → 记宽；抓的是哪条分隔线就留哪一栏', () => {
-    expect(editingPanelDragIntent(frame, { source: 360.6, inspector: 240 }, 'source'))
-      .toEqual({ visibility: {}, sizes: { sourceWidth: 361 }, keep: 'source' })
-    // 拖左边分隔线时预览被挤、属性跟着缩：两栏宽都记下，留的是被抓的那栏。
-    expect(editingPanelDragIntent(frame, { source: 400, inspector: 220 }, 'source'))
-      .toEqual({ visibility: {}, sizes: { sourceWidth: 400, inspectorWidth: 220 }, keep: 'source' })
-  })
-
-  it('像素没动（≤ 1px 的取整抖动）→ 什么都不写', () => {
-    expect(editingPanelDragIntent(frame, { source: 300.8, inspector: 239.4 }, 'inspector'))
-      .toEqual({ visibility: {}, sizes: {}, keep: null })
+  it('Agent 照第 1 版的写法来写布局也收：属性、对话哪一栏开着，都算右边那张卡开着；没说到的不动', () => {
+    const first = { sourceWidth: 300, inspectorWidth: 240, assistantWidth: 390, timelineHeight: 260, preset: 'custom' as const }
+    expect(layoutPatchOf({ ...first, visibility: { source: false, inspector: true, assistant: false } })).toEqual({ sourceWidth: 300, assistantWidth: 390, timelineHeight: 260, visibility: { source: false, rightCard: true } })
+    expect(layoutPatchOf({ ...first, visibility: { source: true, inspector: false, assistant: false } }).visibility).toEqual({ source: true, rightCard: false })
+    expect(layoutPatchOf({ sourceWidth: 260 })).toEqual({ sourceWidth: 260 })
   })
 })
 
@@ -228,10 +167,10 @@ describe('时间轴高度 — 窗口变矮不改存下的高度', () => {
   it('没人拖过就贴着内容：每一行都看得见，下面不空；一段都没有时是 300', () => {
     // 顶边线 2、工具条 40、标尺 24 + 4、滚动条 6、底下的空 8；行距 2。这里独立重算，不 import 那几个常量。
     const chrome = 2 + 40 + 24 + 4 + 6 + 8
-    const drawn = (timeline: typeof everyRow, preset = EDITING_PANEL_DEFAULTS) => resolveEditingTimelineHeight(848, preset.timelineHeight, timelineHeightForRows(timeline))
+    const drawn = (timeline: typeof everyRow, preset: { timelineHeight: number } = EDITING_PANEL_DEFAULTS) => resolveEditingTimelineHeight(848, preset.timelineHeight, timelineHeightForRows(timeline))
     expect(drawn(onlyVideo)).toBe(chrome + 84)
     expect(drawn(everyRow)).toBe(chrome + 24 + 44 + 84 + 44 + 3 * 2)
-    expect(drawn(everyRow, EDITING_PANEL_PRESETS.portrait)).toBe(drawn(everyRow))
+    expect(drawn(everyRow, { timelineHeight: 240 })).toBe(drawn(everyRow))
     expect(drawn({ tracks: [], textClips: [] })).toBe(300)
     // 窗口矮到放不下就停在一半，剩下的在轨道区里滚。
     expect(resolveEditingTimelineHeight(524, EDITING_PANEL_DEFAULTS.timelineHeight, timelineHeightForRows(everyRow))).toBe(262)
@@ -248,14 +187,10 @@ describe('时间轴高度 — 窗口变矮不改存下的高度', () => {
     expect(resolveEditingTimelineHeight(2000, 10, 0)).toBe(EDITING_PANEL_BOUNDS.timeline.min)
   })
 
-  it('打开老项目：还是上一版默认高度的换成新默认，拖过的照旧', () => {
-    expect([260, 240, 210, 355].map(restoredTimelineHeight)).toEqual([300, 240, 210, 355])
-  })
-
   it('大屏上拖到最高、拖到最矮以后，Agent 读布局都不报错', () => {
     for (const dragged of [99_999, 1]) {
       useWorkbenchStore.getState().syncEditingPanelSize({ timelineHeight: dragged })
-      const layout = displayEditingPanelLayout(useWorkbenchStore.getState())
+      const layout = editingLayoutNow(useWorkbenchStore.getState())
       expect(LAYOUT_READ_CAPABILITY.outputSchema.parse({ operation: 'read_layout', ok: true, layout }).layout.timelineHeight).toBe(layout.timelineHeight)
     }
   })

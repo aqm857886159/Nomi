@@ -1,7 +1,8 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconAlertCircle, IconArrowBackUp, IconCheck, IconWifiOff, IconX, IconZoomIn } from '@tabler/icons-react'
-import { NomiLoadingMark } from '../../../design'
+import { cn } from '../../../utils/cn'
+import { NomiLoadingMark, WorkbenchButton } from '../../../design'
 import { classifyGenerationError } from '../../observability/classifyError'
 import { useGenerationFeedbackClock } from '../../observability/useGenerationFeedback'
 import { formatElapsed } from '../../taskCenter/taskCenterEntries'
@@ -10,6 +11,7 @@ import { taskCancelRoute } from '../model/taskCancelRoute'
 import { FloatingToolbarShell, TOOLBAR_ICON as I, ToolbarButton, ToolbarIconButton } from '../nodes/NodeFloatingToolbar'
 import { FOCUS_GENERATION_NODE_EVENT } from '../nodes/nodeSizing'
 import { useNodeStageHost } from '../nodes/nodeStageHostContext'
+import { toolbarButtonClass } from '../nodes/toolbarButtonClass'
 import { switchNodeMainVersion } from '../nodes/versionCards/switchNodeMainVersion'
 import { useCanvasLiveZoom } from '../reactFlow/canvasViewportScale'
 import { requestTaskCancel } from '../runner/localTaskControl'
@@ -119,15 +121,18 @@ function PeekButton({ nodeId }: { nodeId: string }): JSX.Element {
     window.addEventListener('pointercancel', release)
   }
   return (
-    <ToolbarButton
-      icon={null}
-      label={t(peeking ? 'generationCommon.regionEdit.after' : 'generationCommon.regionEdit.before')}
+    <WorkbenchButton
+      variant="text"
+      size="sm"
+      data-toolbar-action="region-peek"
+      aria-pressed={peeking}
       title={t('generationCommon.regionEdit.peek')}
-      actionId="region-peek"
-      pressed={peeking}
+      className={cn(toolbarButtonClass(false), 'px-2.5', peeking && 'bg-nomi-ink-05 text-nomi-ink')}
       onPointerDown={hold}
       onClick={(event) => { if (event.detail === 0) peekRegionBefore(peeking ? null : nodeId) }}
-    />
+    >
+      {t(peeking ? 'generationCommon.regionEdit.after' : 'generationCommon.regionEdit.before')}
+    </WorkbenchButton>
   )
 }
 

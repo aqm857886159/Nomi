@@ -42,6 +42,7 @@ export type ProcessOperationInput = {
   /** Catalog identity carried across the runtime boundary; process declarations alone are not authority. */
   identity?: { vendorKey: string; modelKey?: string; taskKind: string };
   stage?: AntigravityProcessStage;
+  readonly beforeDispatch?: () => void;
   /** Main-owned create preflight; renderer/catalog fields cannot construct it. */
   antigravityPreflight?: PreparedAntigravityTask;
 };
@@ -62,9 +63,11 @@ export async function executeProcessOperation(input: ProcessOperationInput): Pro
   // 本机进程的结果只能写进项目（即梦下到本机目录、Codex 留在本机目录、Antigravity 回字节）：没项目号就不起进程，
   // 不再「跑完再静默丢本地文件」。runTask 在付费闸之前已按同一判据拒（tasks/projectFileResult）；这里兜住续查等其余调用者。
   if (!input.projectId.trim()) throw new Error(desktopT("tasks.resultNeedsProject"));
+  const beforeDispatch = input.stage === "create" ? input.beforeDispatch : undefined;
   if (input.process.parser === "antigravity-cli-image") {
     if (!input.identity || !input.stage) throw new Error("ANTIGRAVITY_INVALID_CONFIG");
     assertCanonicalAntigravityProcessIdentity({ ...input.identity, stage: input.stage, process: input.process });
+    beforeDispatch?.();
     return executeAntigravityImageOperation(input);
   }
   if (input.process.parser === "codex-cli-image") {
@@ -80,6 +83,7 @@ export async function executeProcessOperation(input: ProcessOperationInput): Pro
       });
     }
     return startCodexImageOperation({
+      beforeDispatch,
       prompt,
       referenceImages: params.reference_images,
       projectId: input.projectId,
@@ -136,6 +140,7 @@ export async function executeProcessOperation(input: ProcessOperationInput): Pro
   try {
     // 只有取结果（query_result，不花钱）才允许 CLI 超时后自动再跑一次；提交类子命令跑起来之后超时，任务可能已经交给即梦、
     // 积分可能已经扣了，再跑一次就是第二笔——交回提交出口按「结果未知」处理（outboundDispatchEvidence 的子进程账）。
+    beforeDispatch?.();
     const ran = await runDreaminaCli(args, { timeoutMs: input.timeoutMs ?? 300_000, bin, retries: args[0] === "query_result" ? 1 : 0 });
     const normalized = normalizeDreaminaOutput(ran.stdout, ran.stderr);
 

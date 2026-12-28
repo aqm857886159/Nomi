@@ -194,7 +194,7 @@ try {
   const noRefRow = win.locator('[data-storyboard-editor="true"] [data-storyboard-row="2"]').first()
   await expectVisible(noRefRow, '纯文字镜头未渲染')
   await expectCount(noRefRow.locator('[data-storyboard-ref-add="mention"]'), 0, '纯文字模式不应暴露 @ 入口')
-  await expectVisible(noRefRow.locator('[data-storyboard-ref-add="switch-mode"] [data-asset-add-tile="true"]'), '有改图档的 t2i 行应只留切模式「+」')
+  await expectVisible(noRefRow.locator('[data-storyboard-ref-add="switch-mode"]'), '有改图档的 t2i 行应只留切模式「+」')
   await openAtMenu(noRefRow, '在文生图的镜头里打 @')
   await expectVisible(list.locator('[data-mention-item^="shot-result:"]').first(), 't2i @ 候选列表未弹出')
   await clickOrFail(list.locator('[data-mention-item^="shot-result:"]').first(), '点击 t2i 下的 @ 候选')

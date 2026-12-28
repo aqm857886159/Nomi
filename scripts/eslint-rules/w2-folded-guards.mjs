@@ -19,62 +19,7 @@ function relPath(context) {
   return path.relative(cwd, filename).split(path.sep).join('/')
 }
 
-// ── 1. desktop-strings-single-home (from check-desktop-strings-single-home.mjs) ──
-const LANG_CODE_RE = /^(en|zh|zh-CN)$/
-const LANG_ID_RE = /^(en|isEn|isEnglish)$/
-const LANG_EXPR_RE = /(?:locale|language|lang)(?:\?\.)?(?:\(\))?$/i
 const EQ_OPS = new Set(['==', '===', '!=', '!=='])
-
-function isLangCodeLiteral(node) {
-  return node?.type === 'Literal' && typeof node.value === 'string' && LANG_CODE_RE.test(node.value)
-}
-
-function selectsLanguage(node, sourceCode) {
-  if (!node) return false
-  if (node.type === 'Identifier') return LANG_ID_RE.test(node.name)
-  if (node.type !== 'BinaryExpression' || !EQ_OPS.has(node.operator)) return false
-  const target = isLangCodeLiteral(node.right) ? node.left : isLangCodeLiteral(node.left) ? node.right : null
-  return Boolean(target && LANG_EXPR_RE.test(sourceCode.getText(target)))
-}
-
-function isBooleanChoice(node, sourceCode) {
-  return node.alternate?.type === 'UnaryExpression'
-    && node.alternate.operator === '!'
-    && sourceCode.getText(node.alternate.argument) === sourceCode.getText(node.consequent)
-}
-
-const desktopStringsSingleHomeRule = {
-  meta: {
-    type: 'problem',
-    messages: {
-      inline: '请将主进程双语文案放入 electron/desktopStrings.ts 并调用 desktopT，不要在业务代码里内联语言分支。',
-    },
-  },
-  create(context) {
-    const sourceCode = context.sourceCode
-    return {
-      ConditionalExpression(node) {
-        if (
-          selectsLanguage(node.test, sourceCode)
-          && !isBooleanChoice(node, sourceCode)
-          && !(isLangCodeLiteral(node.consequent) && isLangCodeLiteral(node.alternate))
-        ) {
-          context.report({ node, messageId: 'inline' })
-        }
-      },
-      IfStatement(node) {
-        if (selectsLanguage(node.test, sourceCode)) {
-          context.report({ node, messageId: 'inline' })
-        }
-      },
-      CallExpression(node) {
-        if (node.callee.type === 'Identifier' && node.callee.name === 'L' && node.arguments.length === 3) {
-          context.report({ node, messageId: 'inline' })
-        }
-      },
-    }
-  },
-}
 
 // ── 2. network-entry-single-owner (from check-network-entry.mjs) ──
 export const NETWORK_ENTRY_EXPLICIT_BOUNDARIES = Object.freeze([
@@ -526,7 +471,7 @@ const heavyPathZeroDebtRule = {
 // ── 6. ffmpeg-process-single-owner (from check-import-ffmpeg-owner.test.mjs) ──
 export const FFMPEG_PROCESS_OWNER = 'electron/export/mediaProbe.ts'
 export const DIRECT_FFMPEG_LAUNCH_BASELINE = Object.freeze([
-  'electron/localSpeech/localSpeechTranscribe.ts',
+  'electron/localSpeech/localSpeechSound.ts',
   'electron/video/detectShotCuts.ts',
   'electron/video/extractAudioTrack.ts',
   'electron/video/extractVideoFrame.ts',
@@ -676,12 +621,6 @@ const errorSurfaceDiagnosticSinkRule = {
 }
 
 export const w2FoldedGuardBlocks = [
-  {
-    files: ['electron/**/*.{ts,tsx}'],
-    ignores: [...TEST_IGNORES, 'electron/desktopStrings.ts', 'electron/i18n.ts'],
-    plugins: { 'w2-desktop-strings': { rules: { 'single-home': desktopStringsSingleHomeRule } } },
-    rules: { 'w2-desktop-strings/single-home': 'error' },
-  },
   {
     files: ['electron/**/*.{ts,mts,cts}'],
     ignores: [...TEST_IGNORES, ...NETWORK_ENTRY_EXPLICIT_BOUNDARIES],

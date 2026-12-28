@@ -248,6 +248,8 @@ async function prepareTimelineEffects(root) {
   await expect.poll(async () => (await clipFacts(root)).length).toBe(start + 2)
   await undoTimelineClip(root, start + 2)
   await expect.poll(async () => (await clipFacts(root)).length).toBe(start + 1)
+  // 复制选中新出的那一段，撤销把它删掉后选区归空（与 prepareCanvasEffects 同理），重新点选第一段以备后续 Delete / 剪切测试。
+  await win.locator(`${root} [data-clip-id]`).first().click()
   await expect.poll(async () => (await clipFacts(root)).filter((clip) => clip.selected === 'true').length).toBeGreaterThan(0)
   return { clips: start + 1 }
 }

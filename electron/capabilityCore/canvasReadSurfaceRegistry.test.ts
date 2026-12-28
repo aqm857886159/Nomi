@@ -81,7 +81,7 @@ function expectSurfaceError(code: SurfacePortError["code"]) {
 describe("ProjectBinding dependency layer", () => {
   it("keeps the shared binding shape below both surface and invocation owners", () => {
     const registrySource = readFileSync(new URL("./canvasReadSurfaceRegistry.ts", import.meta.url), "utf8");
-    const invocationSource = readFileSync(new URL("./verifiedCapabilityInvocation.ts", import.meta.url), "utf8");
+    const invocationSource = readFileSync(new URL("./verifiedCapabilityInvocationRuntime.ts", import.meta.url), "utf8");
     const wireSource = readFileSync(new URL("../shared/surfacePortBinding.ts", import.meta.url), "utf8");
     const neutralImport = /from\s+["']\.\.\/shared\/projectBinding["']/;
 

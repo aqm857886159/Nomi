@@ -6,12 +6,15 @@ import { toolbarButtonClass } from './toolbarButtonClass'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { selectCanvasNodeById } from '../store/canvasNodeGenerationIndex'
 import { nextFloatingToolbarPlacement, type FloatingToolbarPlacement } from './floatingToolbarClamp'
-import { useViewport } from '@xyflow/react'
+import { useViewportStore } from '@xyflow/react'
 import { useCanvasBottomDockRects } from '../reactFlow/useCanvasBottomDockRects'
 import { resolveUsableBottomAboveDocks } from '../../generation/workspaceBottomDocks'
 import { logRendererCrash } from '../../../desktop/rendererLog'
 import { canDragGenerationNodeToTimeline } from '../model/timelineDragAffordance'
 import { ICON_TIERS } from '../../../design'
+import { NomiLogoMark } from '../../../design/identity'
+import { requestResidentComposerFocus } from '../../ai/residentComposerFocus'
+import { useWorkbenchStore } from '../../workbenchStore'
 import { useNodeStageHost } from './nodeStageHostContext'
 import { useToolbarTimelineAction } from './toolbarTimelineAction'
 
@@ -93,10 +96,10 @@ function FloatingToolbarFrame({ ariaLabel, nodeId, dataBoard, children, side = '
   // 反向缩放用的必须是**此刻贴在 DOM 上的那个缩放**——React Flow 的 transform（唯一真相，见 canvasViewportScale）。
   // 不许读 workbenchStore 里「记住的视角」：那份只在手势 / 动画结束时才写，打开项目摆全貌那一刻还停在 1，
   // 和屏幕上的 2.1 倍差出一倍多，下面的测量环就是被它带进无限更新的（React #185，整块画布崩）。
-  // 订的是**整个视口**（平移 + 缩放，框架自带 useViewport 按 x/y/zoom 浅比较），不只是缩放：浮条的屏幕位置随平移变，
-  // 平移完不重渲就不重量，贴边时会停在旧位置被舞台裁掉（2026-10-07 CI 画布验收「节点贴左边」抓到；
-  // 旧代码靠订 categoryViewports 整个对象、平移结束换新对象才顺带重渲，是碰巧的）。浮条只在单选时挂一条，每帧多量一次可以接受。
-  const { zoom: canvasZoom } = useViewport()
+  // 订的是整个 `transform` 元组（[x, y, zoom]，平移 + 缩放），不降到 selectFlowZoom：浮条的屏幕位置随平移变，
+  // 平移完不重渲就不重量，贴边时会停在旧位置被舞台裁掉（2026-10-07 CI 画布验收「节点贴左边」抓到）。
+  // 用 useViewportStore((s) => s.transform) 取代 useViewport()，避免 paneDragging / width / height 无关抖动与新对象分配。
+  const [, , canvasZoom] = useViewportStore((state) => state.transform)
   const shellRef = React.useRef<HTMLDivElement>(null)
   const stageRef = React.useRef<HTMLElement | null>(null)
   const docks = useCanvasBottomDockRects(stageRef, avoidBottomDocks)
@@ -163,6 +166,7 @@ function FloatingToolbarFrame({ ariaLabel, nodeId, dataBoard, children, side = '
       // 节点 onClick，把选中改回这个节点——「拆解 ▾ → 镜头表」刚选中新表，同一下点击又把视频选回来（2026-10-18 走查）。
       onClick={(event) => event.stopPropagation()}
     >
+      {nodeId ? <ToolbarAskNomiButton /> : null}
       {children}
       {nodeId ? <ToolbarTimelineButton nodeId={nodeId} /> : null}
     </div>
@@ -180,27 +184,22 @@ type ToolbarButtonProps = {
   className?: string
   /** 走查 / 单测按它找这颗钮（`data-toolbar-action`），不靠文案。 */
   actionId?: string
-  /** 开关钮：此刻是不是按下的（给了才报 aria-pressed、才有按下的底）。 */
-  pressed?: boolean
-  onPointerDown?: (event: React.PointerEvent<HTMLButtonElement>) => void
   onClick?: (event: React.MouseEvent) => void
   draggable?: boolean
   onDragStart?: (event: React.DragEvent<HTMLButtonElement>) => void
 }
 
 /** 带文字的工具栏按钮（定妆 / 裁剪 / 下载 / 抽首帧…）。 */
-export function ToolbarButton({ icon, label, accent, disabled, ariaBusy, title, ariaLabel, className, actionId, pressed, onPointerDown, onClick }: ToolbarButtonProps): JSX.Element {
+export function ToolbarButton({ icon, label, accent, disabled, ariaBusy, title, ariaLabel, className, actionId, onClick }: ToolbarButtonProps): JSX.Element {
   return (
     <button
       type="button"
       data-toolbar-action={actionId}
-      className={cn(toolbarButtonClass(accent), 'gap-1.5 px-2.5', accent && 'font-medium', pressed && 'bg-nomi-ink-05 text-nomi-ink', className)}
+      className={cn(toolbarButtonClass(accent), 'gap-1.5 px-2.5', accent && 'font-medium', className)}
       title={title}
       aria-label={ariaLabel ?? label}
       aria-busy={ariaBusy || undefined}
-      aria-pressed={pressed}
       disabled={disabled}
-      onPointerDown={onPointerDown}
       onClick={onClick}
     >
       {icon}
@@ -226,6 +225,25 @@ export function ToolbarIconButton({ icon, disabled, title, ariaLabel, actionId, 
     >
       {icon}
     </button>
+  )
+}
+
+/** 选区已经由常驻助手读取。这里只叫回面板并聚焦，不写草稿、不重复挂附件。 */
+export function ToolbarAskNomiButton(): JSX.Element {
+  const { t } = useTranslation()
+  const label = t('generationCommon.selection.askNomi')
+  return (
+    <ToolbarButton
+      actionId="ask-nomi"
+      icon={<NomiLogoMark size={ICON.size} />}
+      label={label}
+      title={label}
+      onClick={(event) => {
+        event.stopPropagation()
+        useWorkbenchStore.getState().setProjectAgentDockCollapsed(false)
+        requestResidentComposerFocus()
+      }}
+    />
   )
 }
 

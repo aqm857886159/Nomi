@@ -24,22 +24,31 @@ export type AreaEditOutcome = Readonly<{ nodeId: string; sent: boolean }>
 type GenerateArguments = { operationId?: unknown; shotIds?: readonly unknown[]; change?: unknown }
 
 export function areaEditOf(args: unknown): AreaEdit | undefined {
-  const { shotIds, change } = (args ?? {}) as GenerateArguments
-  const parsed = areaEditSchema.safeParse({ nodeId: shotIds?.[0], change })
+  const { operationId, shotIds, change } = (args ?? {}) as GenerateArguments
+  if (operationId || !Array.isArray(shotIds) || shotIds.length !== 1 || change === undefined) return undefined
+  const parsed = areaEditSchema.safeParse({ nodeId: shotIds[0], change })
   return parsed.success ? parsed.data : undefined
 }
 
-/** `generate` 只有两种用法：生成一份草稿，或改一张图上的一块。两个都给、都不给都不知道该花哪一笔。 */
+/** `generate` 只有两种用法：生成一份草稿（或画布上的镜头卡），或改一张图上他框好的一块。两个都给、都不给都不知道该花哪一笔。 */
 export function requireOneGenerateTarget(args: unknown): void {
   const { operationId, shotIds, change } = (args ?? {}) as GenerateArguments
-  if (Boolean(operationId) === Boolean(change)) {
+  const hasChange = change !== undefined && change !== null
+  if (hasChange) {
+    if (operationId) {
+      throw new LaneDomainFailure(toolArgumentsRejected('generate', [
+        { path: 'change', kind: 'invalid', expected: 'either operationId (generate drafted shots) or change with one card id in shotIds (edit one area he boxed), never both' },
+      ]))
+    }
+    if (Array.isArray(shotIds) && shotIds.length === 1) return
     throw new LaneDomainFailure(toolArgumentsRejected('generate', [
-      { path: operationId ? 'change' : 'operationId', kind: operationId ? 'invalid' : 'missing', expected: 'exactly one of operationId (generate drafted shots) or change (edit one area of a picture)' },
+      { path: 'shotIds', kind: Array.isArray(shotIds) && shotIds.length ? 'invalid' : 'missing', expected: 'with change: exactly one card id from look_at_canvas, the picture to edit' },
     ]))
   }
-  if (!change || shotIds?.length === 1) return
+  const hasShots = Boolean(operationId) || (Array.isArray(shotIds) && shotIds.length > 0)
+  if (hasShots) return
   throw new LaneDomainFailure(toolArgumentsRejected('generate', [
-    { path: 'shotIds', kind: shotIds?.length ? 'invalid' : 'missing', expected: 'with change: exactly one card id from look_at_canvas, the picture to edit' },
+    { path: 'operationId', kind: 'missing', expected: 'either operationId / shotIds (generate drafted shots or canvas cards) or change with one card id in shotIds (edit one area he boxed)' },
   ]))
 }
 

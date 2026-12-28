@@ -31,31 +31,26 @@ function userAnsweredACard(decision: LaneApprovalDecision | undefined): boolean 
   return decision === 'granted-once' || decision === 'granted-session'
 }
 
+const recordOf = (value: unknown): Record<string, unknown> => value && typeof value === 'object' ? value as Record<string, unknown> : {}
+
+/**
+ * 文稿方案的 `nothing-to-run` 只说明本次没有启动生成。shots 记录的是范围，不能当作逐镜结果。
+ * 它**不是**一个用户决定，所以不走 `GenerateUserDecision`——不给模型编一个他没做过的选择。
+ */
+const nothingNeededGenerating = (result: unknown): result is { status: 'nothing_to_generate'; shots?: unknown } => recordOf(result).status === 'nothing_to_generate'
+
 /**
  * 「全自动」档代答之后的那份结果（`generationTransportAdapters.decideByPolicyAfterDraft`）：
  * 封印 → 铸收据 → 决门 → **已经开跑**。认得出它，`generate` 的回执才说得出真话。
  */
-/**
- * 文稿方案那条路的「没得跑」：`presentStoryboardAuthoring` 在范围里一张确认框都没弹过时回它。
- * 它**不是**一个用户决定，所以不走 `GenerateUserDecision`——不给模型编一个他没做过的选择。
- */
-function nothingNeededGenerating(result: unknown): boolean {
-  const record = result && typeof result === 'object' ? result as Record<string, unknown> : {}
-  return record.status === 'nothing_to_generate'
-}
+const policyStartedGeneration = (result: unknown): boolean => typeof recordOf(recordOf(result).spendDecision).decidedBy === 'string'
 
-function policyStartedGeneration(result: unknown): boolean {
-  const record = result && typeof result === 'object' ? result as Record<string, unknown> : {}
-  const spend = record.spendDecision
-  return Boolean(spend && typeof spend === 'object' && typeof (spend as { decidedBy?: unknown }).decidedBy === 'string')
-}
-
+/** 这份结果说的是哪份方案。改镜头的结果按方案分行：只改了一份才说得出，改了两份不点名。 */
 function operationIdOf(result: unknown): string | undefined {
-  const record = result && typeof result === 'object' ? result as Record<string, unknown> : {}
-  const drafted = record.drafted && typeof record.drafted === 'object' ? record.drafted as Record<string, unknown> : record
-  const operation = drafted.operation && typeof drafted.operation === 'object' ? drafted.operation as Record<string, unknown> : undefined
-  if (typeof operation?.operationId === 'string') return operation.operationId
-  return typeof drafted.operationId === 'string' ? drafted.operationId : undefined
+  const record = recordOf(result)
+  if (Array.isArray(record.revised)) return record.revised.length === 1 ? operationIdOf(record.revised[0]) : undefined
+  const drafted = recordOf(record.drafted ?? record)
+  return [recordOf(drafted.operation).operationId, drafted.operationId].find((id): id is string => typeof id === 'string')
 }
 
 /** One receipt for an explicit policy decision that already started generation. */
@@ -101,13 +96,12 @@ function draftNextStep(operationId: string | undefined): string {
  * 让用户去点一张不存在的卡，用户等着、以为 Nomi 坏了（2026-09-12「劈成两半」那次）。
  *
  * 修法不是把那句话改对，是**让它从真实的那个结论派生**（`context.approvalDecision`）——
- * 静态表的下一个动词还会再来一次。`check:announced-card` 的 `hardcoded-card-claim` 规则
- * 把「回执里写死『用户看到卡』」这一族钉在门岗上。
+ * 静态表的下一个动词还会再来一次。
  */
 function nextActionFor(
   verb: string, result: unknown, approvalDecision: LaneApprovalDecision | undefined, generationHeld: boolean,
 ): LaneToolNextAction | undefined {
-  const record = result && typeof result === 'object' ? result as Record<string, unknown> : {}
+  const record = recordOf(result)
   const draftOperationId = operationIdOf(result)
   const confirmed = userAnsweredACard(approvalDecision)
   if (isTimelineTool(verb)) {
@@ -119,9 +113,9 @@ function nextActionFor(
     return { kind: 'none', userSees: 'The timeline edit is applied and marked on the timeline. It is reversible: one undo takes back everything you changed on the timeline this turn.' }
   }
   if (isCurrentShotWrite(verb)) {
-    if (Array.isArray(record.revised)) return { kind: 'none', userSees: record.revised.length
-      ? 'The listed edits were saved. This edit did not start generation or incur a charge.' : 'Nothing changed. Supply the fields to edit in items.' }
-    return { ...draftSavedAction(result, generationHeld), ...(draftOperationId ? { operationId: draftOperationId } : {}) }
+    const saved: LaneToolNextAction = !Array.isArray(record.revised) ? draftSavedAction(result, generationHeld)
+      : { kind: 'none', userSees: record.revised.length ? 'Saved. Nothing was generated or charged.' : 'Nothing changed. Supply the fields to edit in items.' }
+    return { ...saved, ...(draftOperationId ? { operationId: draftOperationId } : {}) }
   }
   switch (verb) {
     case 'generate':
@@ -138,6 +132,7 @@ function nextActionFor(
       const kind = typeof record.changeId === 'string' ? parseChangeId(record.changeId)?.kind : undefined
       return { kind: 'none', ...(kind ? { undone: kind } : {}), userSees: kind === 'canvas'
         ? 'The canvas is back to before that change (for a 3D-BOX plan edit: back to its previous revision, and any hand adjustments that edit replaced are restored).'
+        : kind === 'version' ? `The timeline is now the kept cut you named; the canvas is untouched.${record.previousCut ? ' The cut it replaced is kept too: undo without a changeId puts it back.' : ''}`
         : 'The timeline is back to before your changes of that turn.' }
     }
     case 'delete_from_canvas':
@@ -223,10 +218,13 @@ function generateDecisionAction(result: unknown, decision: ReturnType<typeof gen
       userSees: `While the priced card was waiting, the user wrote: "${decision.userSaid}". That is his answer for the shots he had not decided yet; that quote was withdrawn and the draft is kept. Nomi could not read back which shots had already been started from the card, so do not say that nothing was generated or that nothing was spent. Do what he wrote (revise the draft with update_shots if he asked for changes). Before calling generate again, read this draft and leave out every shot that is already generating.` }
   }
   if (policyStartedGeneration(result)) return startedGenerationAction(result)
-  // 文稿方案：范围里一张卡都没弹过——该生成的都已经有结果了。没有决定可报，也没有东西坏了。
+  // 手改是否保留看逐镜编辑回执。点名失去绑定由查址端拒绝，不能从空范围推断。
   if (nothingNeededGenerating(result)) {
+    const scope = Array.isArray(result.shots) && result.shots.length === 0
+      ? 'This generation scope is empty.'
+      : 'There was nothing to generate in this request.'
     return { kind: 'none',
-      userSees: 'Everything in that scope already has a result, so no priced card was shown and nothing was spent. Tell him it is already generated; do not call generate again for it.' }
+      userSees: `${scope} No approval to generate was recorded. Nothing started and nothing was spent. Preserve the user's edits and existing versions. Base any explanation on the shot receipts and current canvas. Do not retry automatically.` }
   }
   // 卡摆出去了，却没有任何结论随结果回来：预检期那次等待没跑（宿主没接 `toolLifecycle.approved`）。
   // 这里**不许**顺着说「已经开始生成」——那句话只属于上面那一支。照实报错，模型据此不会谎报。
