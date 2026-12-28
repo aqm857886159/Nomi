@@ -7,7 +7,7 @@ import { normalizeRecentWorkspaceEntry, recentWorkspaceEntrySchema, type RecentW
 // 保留原始登记供恢复和删除使用，不规范化别名、相对位置或大小写。
 export function registeredLocationPath(raw: string): string {
   if (path.sep === "/" || !raw.includes("/")) return raw;
-  const rootPath = raw.replaceAll("/", path.sep);
+  const rootPath = raw.split("/").join(path.sep);
   if (!/^[a-z]:\\/i.test(rootPath) || rootPath !== path.resolve(rootPath)) return raw;
   return rootPath;
 }
