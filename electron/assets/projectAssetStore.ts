@@ -14,7 +14,7 @@ import { ensureDir } from "../runtimePaths";
 import { broadcastAssetsUpdated } from "./assetEvents";
 import { readAssetSidecarMeta, writeAssetSidecarMeta } from "./assetSidecar";
 import { absolutePathFromLocalAssetUrl } from "./localAssetFile";
-import { attachStoredAssetPreview, isStoredAssetPreviewPath, type StoredAssetPreview } from "./assetPreview";
+import { attachPublishedImportPreview, attachStoredAssetPreview, isStoredAssetPreviewPath, type StoredAssetPreview } from "./assetPreview";
 import { copyFileWithProgress, type AssetCopyProgress } from "./assetImportProgress";
 import { renameSyncWithRetry, retryOnSharingViolationAsync } from "../jsonFile";
 import { createUploadStagingDirSync, reapAbandonedUploadStaging, removeScratchAfterUse, removeScratchAfterUseSync } from "./scratchCleanup";
@@ -200,7 +200,7 @@ export type CopyAssetFileOptions = {
   /** 拷贝流的字节回调：导入中节点的渐显靠它驱动（没有就走原来的整块 copyFile）。 */
   onCopyProgress?: AssetCopyProgress
   videoImport?: VideoImportOptions
-  /** 与拷贝并行派生的那一帧预览；落盘后由 attachStoredAssetPreview 认领，不重派生。 */
+  /** 复用从私有暂存件派生的预览，入库后认领同一帧。 */
   preparedPreview?: StoredAssetPreview | Promise<StoredAssetPreview | undefined>
   emptyPng?: Promise<boolean>
 };
@@ -266,7 +266,7 @@ async function copyAssetFileByMeta(
     ? await persistUploadFile(projectId, sourcePath, storageFileName, actualContentType, meta, context, options.onCopyProgress, options.videoImport, options.emptyPng)
     : await copyNativeFileToBucket(context, sourcePath, fileName, storageFileName, actualContentType, meta, options.onCopyProgress);
   // 原生路径拷贝是本地导入 / Finder 粘贴拖入 / MCP import_asset / 跨项目复制的共用门：预览在这里派生一次。
-  return attachStoredAssetPreview(stored, await options.preparedPreview, { signal });
+  return attachPublishedImportPreview(stored, await options.preparedPreview, { signal, localImport: Boolean(nativeSource) });
 }
 
 // 拷贝仍然先落暂存、再 link 进桶（AssetWriteContext 那条「写回世代必须还是发起时那个项目」的规矩不动）；

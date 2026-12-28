@@ -15,7 +15,7 @@
  * 格式解析仍复用 `parseSkillImport.ts` 的既有导出，真正的安全校验仍在主进程
  * （`electron/skills/skillPackage.ts`）——渲染层的判断一律不可信。
  */
-import { collectDropFolder, DropScanLimitError, takeDropItems, type DirEntryLike } from '../assets/assetFileDropIntake'
+import { collectDropFolder, dropItemCount, DropScanLimitError, takeDropItems, type DirEntryLike, type DropEntryBudget } from '../assets/assetFileDropIntake'
 export type { DirEntryLike } from '../assets/assetFileDropIntake'
 
 import {
@@ -36,9 +36,9 @@ const MAX_ENTRIES = 400
 
 export type FolderIntake = { files: Record<string, string>; skipped: string[] }
 
-export async function collectFolderFiles(root: DirEntryLike): Promise<FolderIntake> {
+export async function collectFolderFiles(root: DirEntryLike, budget = { remaining: MAX_ENTRIES }): Promise<FolderIntake> {
   const { files: accepted, skipped } = await collectDropFolder(root, {
-    limit: MAX_ENTRIES,
+    budget,
     take(entry, path, depth) {
       if (entry.name.startsWith('.') || entry.name === '__MACOSX') return 'ignore'
       if (entry.isDirectory) return depth >= MAX_DEPTH ? 'ignore' : 'read'
@@ -57,10 +57,10 @@ export async function collectFolderFiles(root: DirEntryLike): Promise<FolderInta
 }
 
 /** 文件夹 → 导入载荷。目录名建议同 md 路径：frontmatter name > 文件夹名。 */
-export async function packageFromFolder(root: DirEntryLike): Promise<SkillImportParse> {
+export async function packageFromFolder(root: DirEntryLike, budget?: DropEntryBudget): Promise<SkillImportParse> {
   let folder: FolderIntake
   try {
-    folder = await collectFolderFiles(root)
+    folder = await collectFolderFiles(root, budget)
   } catch (error) {
     if (error instanceof DropScanLimitError) return { ok: false, reason: 'tooBig' }
     throw error
@@ -79,9 +79,17 @@ export async function packageFromFolder(root: DirEntryLike): Promise<SkillImport
  * 一个坏包不该把另外两个好包一起否掉。
  */
 export async function parseSkillDrop(dataTransfer: DataTransfer): Promise<SkillImportParse[]> {
-  const { folders, files: plainFiles } = await takeDropItems(dataTransfer)
+  if (dropItemCount(dataTransfer) > MAX_ENTRIES) return [{ ok: false, reason: 'tooBig' }]
+  const { folders, files: plainFiles, skipped } = await takeDropItems(dataTransfer)
+  // 顶层技能目录只占入口名额。普通文件、读取失败项和所有目录的子项共用一次拖入的额度。
+  const budget = { remaining: MAX_ENTRIES - plainFiles.length - skipped.length }
   const results: SkillImportParse[] = []
-  for (const folder of folders) results.push(await packageFromFolder(folder))
+  for (const folder of folders) {
+    const result = await packageFromFolder(folder, budget)
+    // 总量超限不能导入半批。单个目录结构有问题则仅该包失败。
+    if (budget.remaining < 0) return [result]
+    results.push(result)
+  }
   for (const file of plainFiles) results.push(await parseSkillImportFile(file))
   return results
 }

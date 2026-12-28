@@ -9,10 +9,11 @@ export type DirEntryLike = {
 
 type DropSource = Pick<DataTransfer, 'items' | 'files'> | ArrayLike<File>
 type DropFiles = { files: Array<{ file: File; relativePath: string }>; skipped: string[] }
+export type DropEntryBudget = { remaining: number }
 type FolderOptions = {
   signal?: AbortSignal
   prefix?: string
-  limit?: number
+  budget?: DropEntryBudget
   take?: (entry: DirEntryLike, relativePath: string, depth: number) => 'read' | 'skip' | 'ignore'
 }
 
@@ -51,6 +52,11 @@ async function readEntry<T>(
 
 function openFile(entry: DirEntryLike, signal?: AbortSignal) {
   return entry.isFile && entry.file ? readEntry<File>((ok, fail) => entry.file!(ok, fail), signal) : undefined
+}
+
+/** 在复制浏览器列表和打开首个句柄前限住整批。items 与 files 可能是同一批文件的两种表示。 */
+export function dropItemCount(source: DropSource) {
+  return 'length' in source ? source.length : Math.max(source.items?.length ?? 0, source.files?.length ?? 0)
 }
 
 /** 松手事件结束前取完所有浏览器句柄。目录也可能出现在 files 里，不能再当普通文件收一次。 */
@@ -97,8 +103,7 @@ export function collectDropFolder(root: DirEntryLike, options: FolderOptions = {
 async function collectFolders(roots: DirEntryLike[], options: FolderOptions): Promise<DropFiles> {
   const files: DropFiles['files'] = []
   const skipped: string[] = []
-  const { signal, take } = options
-  let remaining = options.limit !== undefined && options.limit < MAX_DROP_ENTRIES ? options.limit : MAX_DROP_ENTRIES
+  const { signal, take, budget = { remaining: MAX_DROP_ENTRIES } } = options
   const visited = new WeakSet<DirEntryLike>()
 
   async function visit(dir: DirEntryLike, prefix: string, depth: number): Promise<void> {
@@ -126,8 +131,8 @@ async function collectFolders(roots: DirEntryLike[], options: FolderOptions): Pr
       }
       if (!batch.length) return
       // 必须拿到空页才算完成。到达上限后仍读一次，区分刚好装下和丢了尾页。
-      if (batch.length > remaining) throw new DropScanLimitError()
-      remaining -= batch.length
+      budget.remaining = Math.min(MAX_DROP_ENTRIES, budget.remaining) - batch.length
+      if (budget.remaining < 0) throw new DropScanLimitError()
       for (const entry of batch) {
         signal?.throwIfAborted()
         const path = prefix ? `${prefix}/${entry.name}` : entry.name
@@ -156,9 +161,7 @@ const byName = new Intl.Collator(undefined, { numeric: true })
 
 export async function collectDroppedFiles(source: DropSource, signal?: AbortSignal): Promise<DropFiles> {
   signal?.throwIfAborted()
-  // 在复制浏览器列表和打开首个句柄前限住整批，普通选取和拖入均走这里。
-  const count = 'length' in source ? source.length : Math.max(source.items?.length ?? 0, source.files?.length ?? 0)
-  if (count > MAX_DROP_ENTRIES) throw new DropScanLimitError()
+  if (dropItemCount(source) > MAX_DROP_ENTRIES) throw new DropScanLimitError()
   const { folders, files: plain, skipped } = await takeDropItems(source, signal)
   const files: DropFiles['files'] = []
   for (const file of plain) {
@@ -169,7 +172,7 @@ export async function collectDroppedFiles(source: DropSource, signal?: AbortSign
   }
   const group = await collectFolders(folders.filter(folder => !finderMetadata(folder.name)), {
     signal,
-    limit: MAX_DROP_ENTRIES - folders.length - plain.length - skipped.length,
+    budget: { remaining: MAX_DROP_ENTRIES - folders.length - plain.length - skipped.length },
     take: entry => finderMetadata(entry.name) ? 'ignore' : 'read',
   })
   files.push(...group.files)

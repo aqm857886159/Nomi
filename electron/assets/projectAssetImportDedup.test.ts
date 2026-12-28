@@ -145,7 +145,7 @@ describe('project upload content identity', () => {
     expect(fs.readFileSync(copies[0].data.absolutePath)).toEqual(bytes)
     expect(listProjectAssets({ projectId: 'one' }).items).toHaveLength(1)
   })
-  it('stopping after publication never starts another preview or changes the stored receipt', async () => {
+  it.each(['native', 'bytes', 'during-preview'] as const)('stopping after publication returns the committed receipt (%s)', async mode => {
     const { importLocalFile } = await import('./localFileImport')
     const events = await import('./assetEvents')
     const media = await import('../export/mediaProbe')
@@ -154,38 +154,29 @@ describe('project upload content identity', () => {
     const original = fs.readFileSync(path.join(__dirname, '../providerAdapter/__fixtures__/certification-media/valid.wav'))
     fs.writeFileSync(source, original)
     const stop = new AbortController()
-    // 只控制探测耗时。真正发布在先或探测在先都要等到两者相遇，不靠平台是否支持克隆。
-    let published = false
-    let probing = false
     const broadcast = events.broadcastAssetsUpdated
     const announced = vi.spyOn(events, 'broadcastAssetsUpdated').mockImplementation(id => {
       broadcast(id)
-      published = true
-      if (probing) stop.abort()
+      if (mode !== 'during-preview') stop.abort()
     })
-    const probe = vi.spyOn(media, 'probeMediaMetadata').mockImplementation(async (file, options) => {
-      if (file === source && options?.signal) {
-        const signal = options.signal
-        probing = true
-        if (published) stop.abort()
-        if (!signal.aborted) await new Promise<void>(resolve => signal.addEventListener('abort', () => resolve(), { once: true }))
-        signal.throwIfAborted()
-      }
-      // 若取消后又对正式件无信号重探，旧实现会把这份迟到的时长写进边车。
+    const probe = vi.spyOn(media, 'probeMediaMetadata').mockImplementation(async () => {
+      if (mode === 'during-preview') stop.abort()
       return { kind: 'audio' as const, hasAudio: true, streamCount: 1, durationSeconds: 97 }
     })
     try {
-      await expect(importLocalFile({
+      const receipt = await importLocalFile({
         projectId: 'one', projectBinding: binding, kind: 'upload', fileName: 'on-set.wav',
-        ownerNodeId: null, sourcePath: source, contentType: 'audio/wav', surface: 'asset-library',
-      }, { allowSourcePath: true, signal: stop.signal, requestProgress: { requestId: 'on-set', send: () => {} } }))
-        .rejects.toMatchObject({ name: 'AssetPreviewCancelledError' })
+        ownerNodeId: null, contentType: 'audio/wav', surface: 'asset-library',
+        ...(mode === 'native' ? { sourcePath: source } : { bytes: original }),
+      }, { allowSourcePath: true, signal: stop.signal, requestProgress: { requestId: 'on-set', send: () => {} } })
       expect(stop.signal.aborted).toBe(true)
       expect(announced.mock.calls).toEqual([['one']])
-      expect.soft(probe.mock.calls.map(([file]) => file)).toEqual([source])
+      expect(probe).toHaveBeenCalledTimes(mode === 'bytes' ? 0 : 1)
+      for (const [file] of probe.mock.calls) expect(file.startsWith(home + path.sep)).toBe(true)
       const items = listProjectAssets({ projectId: 'one' }).items
       expect(items).toHaveLength(1)
       const target = items[0]!.data.absolutePath
+      expect(receipt).toMatchObject({ id: items[0]!.id, data: { absolutePath: target } })
       expect(fs.realpathSync(target).startsWith(home + path.sep)).toBe(true)
       expect(fs.readFileSync(target).equals(original)).toBe(true)
       expect(JSON.parse(fs.readFileSync(target + '.meta', 'utf8'))).not.toHaveProperty('durationSeconds')

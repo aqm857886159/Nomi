@@ -125,7 +125,7 @@ describe('本机素材只读普通原件', () => {
     const failure = Object.assign(new Error(code), { code })
     const clone = vi.spyOn(fs.promises, 'copyFile').mockRejectedValueOnce(failure)
     try {
-      await expect(copyFileWithProgress(source, target, vi.fn())).rejects.toBe(failure)
+      await expect(copyFileWithProgress(source, target, () => undefined)).rejects.toBe(failure)
       expect(fs.existsSync(target)).toBe(false)
     } finally { clone.mockRestore() }
   })

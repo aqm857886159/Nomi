@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { collectFolderFiles, packageFromFolder, type DirEntryLike } from './skillDropIntake'
+import { describe, expect, it, vi } from 'vitest'
+import { collectFolderFiles, packageFromFolder, parseSkillDrop, type DirEntryLike } from './skillDropIntake'
 
 /** 造一棵假的 FileSystemEntry 树。`readEntries` 刻意按 Chromium 的分批语义返回。 */
 function dir(name: string, children: DirEntryLike[], batchSize = 100): DirEntryLike {
@@ -26,12 +26,48 @@ function file(name: string, text: string): DirEntryLike {
     isFile: true,
     isDirectory: false,
     file(ok: (f: File) => void) {
-      ok({ text: () => Promise.resolve(text) } as unknown as File)
+      ok({ name, size: text.length, text: () => Promise.resolve(text) } as unknown as File)
     },
   }
 }
 
 const SKILL_MD = ['---', 'name: dropped-skill', 'description: 拖进来的技能', '---', '', '# 正文'].join('\n')
+
+describe('parseSkillDrop', () => {
+  const drop = (...roots: DirEntryLike[]) => parseSkillDrop({
+    items: roots.map(root => ({ kind: 'file', webkitGetAsEntry: () => root })),
+  } as unknown as DataTransfer)
+  const pack = (count: number) => dir('demo', [
+    file('SKILL.md', SKILL_MD),
+    ...Array.from({ length: count - 1 }, (_, index) => file('.' + index, 'ignored')),
+  ])
+  const refused = [{ ok: false, reason: 'tooBig' }]
+
+  it('跨根、分页和普通文件共用 400 项，超限不能导入前半批', async () => {
+    expect((await drop(pack(400))).map(result => result.ok)).toEqual([true])
+    expect((await drop(pack(200), pack(200))).map(result => result.ok)).toEqual([true, true])
+    expect(await drop(pack(200), pack(201))).toEqual(refused)
+    const plain = file('no.txt', 'ignored')
+    expect(await drop(pack(400), plain)).toEqual(refused)
+  })
+
+  it('顶层超过 400 项时不取第一个浏览器句柄', async () => {
+    const webkitGetAsEntry = vi.fn(() => dir('empty', []))
+    const items = Array.from({ length: 401 }, () => ({ kind: 'file', webkitGetAsEntry }))
+    const parsed = await parseSkillDrop({ items } as unknown as DataTransfer)
+    expect(webkitGetAsEntry).not.toHaveBeenCalled()
+    expect(parsed).toEqual(refused)
+  })
+
+  it('总量未超时，缺正文与循环目录不影响后面的完整技能', async () => {
+    const children: DirEntryLike[] = []
+    const cycle = dir('loop', children)
+    children.push(cycle)
+    expect(await drop(dir('invalid', [file('note.md', 'text')]), cycle, pack(1))).toMatchObject([
+      { ok: false, reason: 'noSkillMd' }, { ok: false, reason: 'tooBig' }, { ok: true },
+    ])
+  })
+})
 
 describe('collectFolderFiles', () => {
   it('保住子目录，二进制如实计入 skipped', async () => {

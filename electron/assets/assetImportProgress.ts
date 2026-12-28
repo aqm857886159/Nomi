@@ -15,7 +15,10 @@ type ImportMetadata = Pick<AssetRequestProgress, "width" | "height" | "durationS
 /** 拷贝流每几十 KB 就回调一次；广播按这个间隔节流（末帧无条件发，保证一定收到 100%）。 */
 const PROGRESS_BROADCAST_INTERVAL_MS = 80;
 
-export type AssetCopyProgress = (copiedBytes: number, totalBytes: number) => void;
+export type AssetCopyProgress = ((copiedBytes: number, totalBytes: number) => void) & {
+  /** 私有快照已完整写入且原件身份仍一致。发布或释放临时名之前，先让预览读完。 */
+  snapshotReady?: (snapshot: string, signal?: AbortSignal) => Promise<void>;
+};
 
 async function cloneAsset(source: string, target: string, signal?: AbortSignal): Promise<boolean> {
   const { COPYFILE_EXCL, COPYFILE_FICLONE_FORCE } = fs.constants;
@@ -78,14 +81,18 @@ export async function copyFileWithProgress(
   signal?.throwIfAborted();
   // 读到最后一块时写端还可能失败，完成只在复制成功、原件仍匹配后报一次。
   onProgress?.(completed, completed);
+  if (onProgress?.snapshotReady) {
+    signal?.throwIfAborted();
+    await onProgress.snapshotReady(destinationPath, signal);
+    signal?.throwIfAborted();
+  }
 }
 
 /**
  * 一次导入的进度上报器。节点广播与单次请求回传共用阶段和节流。
  *
  * 为什么先广播一次 0：**在派生预览之前**就要让卡片有话说（4K 源 ffprobe + 缩放要好几秒，
- * 挡在前面就是一张五秒钟的空卡）。预览好了再补一条带 URL 的，渲染层从那时起往上盖格子；
- * 格子数始终由「已拷贝 / 总字节」决定，拷完刚好长满，不再切一次图。
+ * 挡在前面就是一张五秒钟的空卡）。拷贝时按字节上报，收尾时从私有快照补一条带 URL 的预览。
  */
 export function createAssetImportProgressReporter(input: {
   projectId: string
@@ -149,8 +156,7 @@ export function createAssetImportProgressReporter(input: {
     // 它没有可测的分母（哈希要重读一遍整个文件、落库和预览认领时长各不相同），
     // 所以给的是**阶段**不是百分比——诚实说「在收尾」，而不是编一个走到 99% 就停的假进度条。
     finalize: () => { phase = "finalizing"; send(1); },
-    // 预览是和拷贝并行派生的（ffprobe+缩放对 4K 源要好几秒，绝不能挡在拷贝前面）：
-    // 它什么时候好，就什么时候补一条带 URL 的进度，渲染层据此开始往上盖格子。
+    // 首帧还在生成时先显示已测得的尺寸和时长。
     setMetadata: (facts: ImportMetadata) => {
       if (request) send(lastRatio, undefined, phase, facts);
     },

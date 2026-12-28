@@ -5,7 +5,7 @@ import path from "node:path";
 
 import { sameFileIdentity } from "../fileIdentity";
 import { copyAssetFile, writeAsset } from "../runtime";
-import { assetSourceStat, readAssetSource, withAssetSource } from "./assetBytes";
+import { readAssetSource, withAssetSource } from "./assetBytes";
 import { assetBucketFromMeta, canonicalAssetFileName, extensionFromMime } from "./assetPaths";
 import { resolveContentType } from "./mediaTypes";
 import { assertAdmitted, captureAgentAdmission, MediaImportRejectedError } from "./assetImportAdmission";
@@ -24,7 +24,7 @@ import { createUploadStagingDir, removeScratchAfterUse, writePhotoScratch } from
 import { contentTypeFromStoredFile } from "./storedAssetFile";
 import { readAssetSidecarMeta } from "./assetSidecar";
 import type { AssetSourceFact } from "./assetSourceEvidence";
-import { attachStoredAssetPreview, boundedPngSize, createStoredAssetPreview, type AssetPreviewOptions, type StoredAssetPreview } from "./assetPreview";
+import { attachPublishedImportPreview, attachStoredAssetPreview, boundedPngSize, createStoredAssetPreview, type AssetPreviewOptions, type StoredAssetPreview } from "./assetPreview";
 import { createAssetImportProgressReporter, type AssetCopyProgress, type NativeImportProgress } from "./assetImportProgress";
 import type { CanvasPreviewFields } from "../shared/canvas/canvasMediaPreview";
 import type { ProjectBinding } from "../shared/projectBinding";
@@ -88,79 +88,59 @@ type NativeImportFeedback = {
   releasePreview?: () => Promise<void>;
 };
 
-/**
- * 准入后与拷贝并行派生一帧。已有节点继续按节点广播，具名无节点请求只回发起方。
- * 匿名调用（例如 MCP）不启动这条反馈。
- */
+/** 卡片和具名请求先见字节进度，封面和时长来自本次已核验的项目快照。 */
 function prepareNativeImportFeedback(
   raw: JsonRecord,
-  sourcePath: string,
   projectId: string,
   contentType: string,
   projectRoot: string,
-  sourceStat: fs.BigIntStats,
-  parentSignal?: AbortSignal,
+  totalBytes: number,
   requestProgress?: NativeImportProgress,
 ): NativeImportFeedback {
   const nodeId = String(raw.ownerNodeId || "").trim();
   if (!nodeId && !requestProgress) return {};
-  const stopPreview = new AbortController();
-  const signal = parentSignal ? AbortSignal.any([parentSignal, stopPreview.signal]) : stopPreview.signal;
-  const reporter = createAssetImportProgressReporter({ projectId, nodeId, totalBytes: Number(sourceStat.size), requestProgress });
-  // 先说话再干活：卡片立刻有「导入中 · 0% · 1.38 GB」，不等 ffprobe。
+  const reporter = createAssetImportProgressReporter({ projectId, nodeId, totalBytes, requestProgress });
   reporter.announce();
-  // Stage alongside the project's other imports. Its existing owner/sweeper also recovers an interrupted process.
+  const onCopyProgress: AssetCopyProgress = (copiedBytes, streamTotalBytes) => {
+    reporter.report(copiedBytes, streamTotalBytes);
+    if (copiedBytes >= streamTotalBytes) reporter.finalize();
+  };
+  // 拷贝边界只交私有路径，收尾等待探测完成。预览存到独立小目录，原快照发布后仍可认领。
   let stagingDirectory: string | undefined;
   let emptyPng = false;
-  const preparedPreview = (async () => {
-    stagingDirectory = await createUploadStagingDir(projectRoot);
-    await assetSourceStat(sourcePath, signal, sourceStat);
-    let metadata: Promise<void> | undefined;
-    const preview = await createStoredAssetPreview(sourcePath, contentType, {
-      previewOwnerPath: path.join(stagingDirectory, "frame"),
-      localImport: true,
-      onEmptyPng: () => { emptyPng = true; },
-      onMetadata: nodeId ? undefined : facts => {
-        metadata = assetSourceStat(sourcePath, signal, sourceStat).then(
-          () => { if (!signal.aborted) reporter.setMetadata(facts); },
-          () => undefined,
-        );
-      },
-      signal,
-    });
-    await metadata;
-    await assetSourceStat(sourcePath, signal, sourceStat);
-    if (preview.previewPath && !signal?.aborted) {
-      // The renderer can start decoding after adoption. Only the bounded derivative crosses IPC, once.
-      try {
+  let finish!: (preview: StoredAssetPreview | undefined) => void;
+  const preparedPreview = new Promise<StoredAssetPreview | undefined>(resolve => { finish = resolve; });
+  onCopyProgress.snapshotReady = async (snapshot, signal) => {
+    let preview: StoredAssetPreview | undefined;
+    try {
+      stagingDirectory = await createUploadStagingDir(projectRoot);
+      preview = await createStoredAssetPreview(snapshot, contentType, {
+        previewOwnerPath: path.join(stagingDirectory, "frame"),
+        localImport: true,
+        onEmptyPng: () => { emptyPng = true; },
+        onMetadata: facts => { if (!signal?.aborted) reporter.setMetadata(facts); },
+        signal,
+      });
+      if (preview.previewPath && !signal?.aborted) {
         const bytes = await fs.promises.readFile(preview.previewPath, { signal });
         if (!signal?.aborted) reporter.setPreviewUrl(`data:${contentTypeFromStoredFile(preview.previewPath)};base64,${bytes.toString("base64")}`);
-      } catch (error) {
-        // 回传失败仍交给落盘层认领同一帧。
-        if (!signal?.aborted) logWarn("assets", "import-progress-preview-read-failed", { nodeId, projectId }, error);
       }
+    } catch (error) {
+      // 缩略图回传失败不影响认领已生成的一帧。取消由拷贝边界在发布前检查。
+      if (!signal?.aborted) logWarn("assets", "import-progress-preview-unavailable", { nodeId, projectId }, error);
+    } finally {
+      finish(preview);
     }
-    return preview;
-  })().catch((error: unknown) => {
-    if (!signal?.aborted) logWarn("assets", "import-progress-preview-unavailable", { nodeId, projectId }, error);
-    return undefined;
-  });
+  };
   return {
+    onCopyProgress,
+    onConversionProgress: reporter.convert,
     preparedPreview,
-    // 未取得同一原件的预览时，交给实际暂存件的解码确认，不能把未知当成有效。
     emptyPng: nodeId && contentType === "image/png" ? preparedPreview.then(preview => !preview || emptyPng) : undefined,
     releasePreview: async () => {
-      stopPreview.abort();
-      await preparedPreview;
+      // 拷贝失败时没有快照，不能等一次永远不会发生的回调。
+      finish(undefined);
       if (stagingDirectory) await removeScratchAfterUse(stagingDirectory);
-    },
-    onConversionProgress: reporter.convert,
-    onCopyProgress: (copiedBytes, streamTotalBytes) => {
-      reporter.report(copiedBytes, streamTotalBytes);
-      if (copiedBytes < streamTotalBytes) return;
-      // 最后一个字节落地 = 收尾段开始（哈希重读整份文件、落库、认领预览）。这一段
-      // 在 1.3 GB 的真素材上实测约 5 秒，此前它长得和「卡在 100%」一模一样（W-08）。
-      reporter.finalize();
     },
   };
 }
@@ -193,7 +173,7 @@ async function importNativeSourcePath(
   context.assertCurrent();
   const previewType = effectiveContentType.toLowerCase().split(";")[0] === "application/octet-stream"
     ? resolveContentType(storedName) : effectiveContentType;
-  const feedback = prepareNativeImportFeedback(raw, sourcePath, projectId, previewType, context.root, stat, context.signal, requestProgress);
+  const feedback = prepareNativeImportFeedback(raw, projectId, previewType, context.root, sizeBytes, requestProgress);
   try {
     return await copyAssetFile(projectId, sourcePath, storedName, effectiveContentType, baseMeta, null, context, {
       ...feedback,
@@ -254,9 +234,8 @@ export async function importLocalFile<K extends string = string>(payload: LocalF
       return importPhonePhoto(payload, { path: sourcePath, stat: nativeSource.stat }, context, options);
     }
     const rawName = String(raw.fileName || path.basename(sourcePath) || `asset-${Date.now()}.bin`);
-    const stored = await importNativeSourcePath(raw, kind, sourcePath, projectId, rawName, hintedContentType,
+    return importNativeSourcePath(raw, kind, sourcePath, projectId, rawName, hintedContentType,
       { ...context, nativeSource }, options.requestProgress);
-    return attachStoredAssetPreview(stored, undefined, { signal, localImport: true });
   }
   const bytes = bytesFromPayload(raw.bytes);
   if (isPhonePhoto(bytes)) return importPhonePhoto(payload, bytes, context, options);
@@ -280,7 +259,7 @@ export async function importLocalFile<K extends string = string>(payload: LocalF
   }, context, contentType.startsWith("video/") ? { onProgress: reporter?.convert } : undefined, image === "empty");
   reporter?.report(bytes.length, bytes.length);
   reporter?.finalize();
-  return attachStoredAssetPreview(stored, size, { signal, localImport: Boolean(size) });
+  return attachPublishedImportPreview(stored, size, { signal, localImport: Boolean(size) });
 }
 
 /** 兼容旧项目的只读标记。新副本从正式入库时保存的原件关系找回。 */

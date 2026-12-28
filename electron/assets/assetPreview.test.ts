@@ -8,6 +8,7 @@ import { spawnSync } from "node:child_process";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resolveFfmpegPath } from "../export/ffmpegRunner";
 import { probeMediaMetadata } from "../export/mediaProbe";
+import type { AssetRequestProgress } from "../shared/assets/assetLocalizationEvent";
 import { attachStoredAssetPreview, createStoredAssetPreview, pixelFormatHasAlpha, PREVIEW_LONG_EDGE_PX } from "./assetPreview";
 import { readAssetSidecarMeta } from "./assetSidecar";
 
@@ -208,6 +209,41 @@ describe("import boundaries derive the same preview", () => {
     expect(fs.readdirSync(projectRoot).some(file => file.startsWith(".nomi-upload-"))).toBe(false);
   });
 
+  it("预览探测只打开项目快照，用户在探测前换件不会改变封面或入库原件", async () => {
+    const { createProject } = await import("../projects/repository");
+    const { importLocalFile } = await import("./localFileImport");
+    const media = await import("../export/mediaProbe");
+    const root = makeTempDir();
+    const project = createProject({ rootPath: root, name: "Snapshot preview", payload: {} });
+    const source = path.join(makeTempDir(), "take.jpg");
+    fs.writeFileSync(source, BIG_JPEG);
+    const send = vi.fn();
+    const read = media.probeMediaMetadata;
+    const probe = vi.spyOn(media, "probeMediaMetadata").mockImplementation(async (file, options) => {
+      if (!fs.existsSync(source + ".old")) {
+        fs.renameSync(source, source + ".old");
+        fs.writeFileSync(source, SMALL_PNG);
+      }
+      return read(file, options);
+    });
+    try {
+      const [result] = await Promise.allSettled([importLocalFile({
+        projectId: project.id, sourcePath: source, fileName: "take.jpg", contentType: "image/jpeg",
+      }, { allowSourcePath: true, requestProgress: { requestId: "pick-jpg", send } })]);
+      expect(probe).toHaveBeenCalledOnce();
+      expect(path.relative(root, probe.mock.calls[0]![0]).split(path.sep)[0]).toMatch(/^\.nomi-upload-/);
+      expect(result).toMatchObject({ status: "fulfilled", value: { data: { width: 1600, height: 900, previewState: "ready" } } });
+      const stored = (result as PromiseFulfilledResult<{ data: { absolutePath: string } }>).value.data;
+      expect(fs.readFileSync(stored.absolutePath).equals(BIG_JPEG)).toBe(true);
+      expect(fs.readFileSync(source + ".old").equals(BIG_JPEG)).toBe(true);
+      expect(fs.readFileSync(source).equals(SMALL_PNG)).toBe(true);
+      expect(send.mock.calls.filter(([event]) => event.previewUrl)).toHaveLength(1);
+      expect(fs.readdirSync(root).some(file => file.startsWith(".nomi-upload-"))).toBe(false);
+    } finally {
+      probe.mockRestore();
+    }
+  });
+
   it("无节点的大视频在允许写入主资产前即可交出一张封面和时长，失败清空暂存", async () => {
     const { createProject } = await import("../projects/repository");
     const { importLocalFile } = await import("./localFileImport");
@@ -217,30 +253,27 @@ describe("import boundaries derive the same preview", () => {
     const project = createProject({ rootPath: root, name: "Import request", payload: {} });
     const source = path.join(makeTempDir(), "private.mp4");
     fs.writeFileSync(source, CLIP_MP4);
-    const send = vi.fn();
     vi.mocked(broadcastAssetImportProgress).mockClear();
-    const blocked = new Error("simulated copy failure");
-    const copy = vi.spyOn(await import("./projectAssetStore"), "copyAssetFile").mockImplementationOnce(async (...args) => {
-      const options = args[7];
-      expect(options?.preparedPreview).toBeDefined();
-      await options?.preparedPreview;
-      expect(runtime.listProjectAssets({ projectId: project.id }).items).toHaveLength(0);
-      expect(send.mock.calls.some(([event]) => event.previewUrl)).toBe(true);
-      throw blocked;
+    const stop = new AbortController();
+    const blocked = new Error("stop before publication");
+    let countAtPoster: number | undefined;
+    const send = vi.fn((event: AssetRequestProgress) => {
+      if (!event.previewUrl) return;
+      countAtPoster = runtime.listProjectAssets({ projectId: project.id }).items.length;
+      stop.abort(blocked);
     });
-    try {
-      await expect(importLocalFile({
-        projectId: project.id, sourcePath: source, fileName: "private.mp4", contentType: "application/octet-stream",
-      }, { allowSourcePath: true, requestProgress: { requestId: "pick-A", send } })).rejects.toBe(blocked);
-    } finally {
-      copy.mockRestore();
-    }
+    await expect(importLocalFile({
+      projectId: project.id, sourcePath: source, fileName: "private.mp4", contentType: "application/octet-stream",
+    }, { allowSourcePath: true, signal: stop.signal, requestProgress: { requestId: "pick-A", send } })).rejects.toBe(blocked);
+    expect(countAtPoster).toBe(0);
     const events = send.mock.calls.map(([event]) => event);
     expect(events[0]).toEqual({
       projectId: project.id, nodeId: "", requestId: "pick-A", phase: "preparing", totalBytes: CLIP_MP4.length,
     });
-    const facts = events.findIndex(event => event.durationSeconds > 0.5);
-    expect(facts).toBeGreaterThan(0);
+    const facts = events.findIndex(event => (event.durationSeconds ?? 0) > 0.5);
+    const copied = events.findIndex(event => event.phase === "copying" && event.ratio === 1);
+    expect(copied).toBeGreaterThan(0);
+    expect(facts).toBeGreaterThan(copied);
     expect(events[facts]).toMatchObject({ width: 1280, height: 720 });
     expect(events.findIndex(event => event.previewUrl)).toBeGreaterThan(facts);
     expect(events.filter(event => event.previewUrl).map(event => event.previewUrl)).toEqual([

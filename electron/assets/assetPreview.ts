@@ -166,9 +166,8 @@ async function runFfmpegPreview(args: string[], signal?: AbortSignal): Promise<b
  * 为一份图片/视频派生画布预览，视频和声音顺带量出时长（文件多长只有这里量）。拿不到预览就返回不带 previewPath 的结果；唯一会抛的是取消
  * （options.signal 已中止：杀掉子进程、删掉没写完的产物，抛 AssetPreviewCancelledError）。
  *
- * `previewOwnerPath` 让预览落在「源以外的地方」：本地导入在**拷贝开始前**就要先出一帧，
- * 而那一刻素材还没落盘、内容寻址路径还不知道，预览只能先落在项目内的暂存位置
- * （绝不写进用户自己的目录）；拷完由 attachStoredAssetPreview 认领过去，不重派生第二次。
+ * 本机导入从核验过的私有暂存件派生。正式路径尚未确定时由 `previewOwnerPath`
+ * 指定项目内的预览暂存位置，发布后认领同一帧，不在用户原件旁写文件。
  */
 export async function createStoredAssetPreview(
   absolutePath: string,
@@ -284,6 +283,16 @@ type StoredAssetPreviewFields = {
   durationSeconds?: number;
 };
 export type WithStoredAssetPreview<T> = T extends { data?: infer D } ? Omit<T, "data"> & { data: D & StoredAssetPreviewFields } : T;
+
+// 只在入库已经成功时调用。停止后不再补预览，仍把已发布的回执交给导入批次。
+export async function attachPublishedImportPreview<T>(record: T, prepared?: StoredAssetPreview, options: AssetPreviewOptions = {}) {
+  try {
+    return await attachStoredAssetPreview(record, prepared, options);
+  } catch (error) {
+    if (options.signal?.aborted && isAssetPreviewCancelled(error)) return record;
+    throw error;
+  }
+}
 
 /**
  * 给 writeAsset / copyAssetFile 返回的记录补上 `thumbnailRelativePath` / `thumbnailUrl` / `width` / `height`，
