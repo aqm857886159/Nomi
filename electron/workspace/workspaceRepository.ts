@@ -170,22 +170,29 @@ function resolveFallbackOrigin(rootPath: string, defaultProjectsRoot: string): W
     : { source: "folder" };
 }
 
+// 目录凭据只交给本机读者。项目归一化后再附加，避免写进随项目同步的清单。
+function openedInDirectory(record: WorkspaceProjectRecordV2, instance: string | undefined, current: string | undefined): WorkspaceReadRecord {
+  if (instance && instance !== current) throw new Error("project_binding_stale");
+  return instance ? { ...record, nativeDirectoryInstance: instance } : record;
+}
+
 export function createWorkspaceProject(
   input: { rootPath: string; record: unknown; origin?: WorkspaceOrigin },
   deps: WorkspaceRepositoryDeps,
-): WorkspaceProjectRecordV2 {
-  const rootPath = path.resolve(input.rootPath);
+): WorkspaceReadRecord {
+  const selectedRoot = path.resolve(input.rootPath);
   // 已经是项目的文件夹（改名 / 挪走后重开、或复制出来的副本）：往里写任何东西之前先核，撞上还在的原件就拒绝，
   // 两个文件夹都不碰（收敛单不变量 ⑤）。
-  const existingId = readWorkspaceFolderProjectId(rootPath);
+  const existingId = readWorkspaceFolderProjectId(selectedRoot);
   const initial = workspaceCreateInitInput(input.record);
   if (initial.autoName && initial.name) initial.name = availableProjectName(initial.name, registeredProjectNames(deps.settingsRoot));
-  assertWorkspaceFolderBindable(deps.settingsRoot, existingId
-    ? { id: existingId, name: "", rootPath }
-    : { id: null, requestedId: initial.id });
+  const rootPath = assertWorkspaceFolderBindable(deps.settingsRoot, existingId
+    ? { id: existingId, name: "", rootPath: selectedRoot }
+    : { id: null, requestedId: initial.id }) ?? selectedRoot;
   const claim = existingId ?? initial.id;
   const prior = claim ? readWorkspaceSyncBaseline(deps.settingsRoot, claim, rootPath) : null;
   if (!existingId && prior) throw new Error("Workspace id is already registered");
+  const observed = existingId ? nativeDirectoryInstance(rootPath) : undefined;
   let nativeInstance: string | undefined;
   const initialized = initializeWorkspace(rootPath, { ...initial, onFresh: () => {
     if (input.origin?.source === "folder" || (input.origin?.source === "native" && path.dirname(rootPath) === input.origin.nativeRootPath)) {
@@ -201,29 +208,32 @@ export function createWorkspaceProject(
     const contentHash = crypto.createHash("sha256").update(fs.readFileSync(manifestPath)).digest("hex");
     writeWorkspaceSyncBaseline(deps.settingsRoot, record.id, { rootPath, revision: record.revision, contentHash, nativeInstance });
   }
-  return normalizeWorkspaceProjectRecord({ ...record, lastKnownRootPath: rootPath });
+  const opened = observed ?? nativeInstance;
+  return openedInDirectory(normalizeWorkspaceProjectRecord({ ...record, lastKnownRootPath: rootPath }), opened, opened && nativeDirectoryInstance(rootPath));
 }
 
 export async function createWorkspaceProjectAsync(
   input: { rootPath: string; record: unknown; origin?: WorkspaceOrigin },
   deps: WorkspaceRepositoryDeps,
-): Promise<WorkspaceProjectRecordV2> {
+): Promise<WorkspaceReadRecord> {
   return trackWorkspaceWrite((async () => {
-    const rootPath = path.resolve(input.rootPath);
+    const selectedRoot = path.resolve(input.rootPath);
     // 桌面默认新建的随机目录通常还不存在。只有确实不存在才跳过三处旧清单探测。
-    const target = await fs.promises.lstat(rootPath).catch((error: NodeJS.ErrnoException) => {
+    const target = await fs.promises.lstat(selectedRoot).catch((error: NodeJS.ErrnoException) => {
       if (error.code !== "ENOENT") throw error;
       return null;
     });
-    const existingId = target ? readWorkspaceFolderProjectId(rootPath) : null;
+    const existingId = target ? readWorkspaceFolderProjectId(selectedRoot) : null;
     const initial = workspaceCreateInitInput(input.record);
-    const names = await assertWorkspaceFolderBindableAsync(deps.settingsRoot, existingId
-      ? { id: existingId, name: "", rootPath }
+    const { names, registeredRoot } = await assertWorkspaceFolderBindableAsync(deps.settingsRoot, existingId
+      ? { id: existingId, name: "", rootPath: selectedRoot }
       : { id: null, requestedId: initial.id });
+    const rootPath = registeredRoot ?? selectedRoot;
     if (initial.autoName && initial.name) initial.name = availableProjectName(initial.name, names);
     const claim = existingId ?? initial.id;
     const prior = claim ? await readWorkspaceSyncBaselineAsync(deps.settingsRoot, claim, rootPath) : null;
     if (!existingId && prior) throw new Error("Workspace id is already registered");
+    const observed = existingId ? await nativeDirectoryInstanceAsync(rootPath) : undefined;
     let instance: Promise<string | undefined> | undefined;
     const initialized = await initializeWorkspaceAsync(rootPath, { ...initial, onFresh: () => {
       if (input.origin?.source === "folder" || (input.origin?.source === "native" && path.dirname(rootPath) === input.origin.nativeRootPath)) {
@@ -246,7 +256,8 @@ export async function createWorkspaceProjectAsync(
         rootPath, revision: record.revision, contentHash, nativeInstance: await instance,
       }, { created: true });
     }
-    return normalizeWorkspaceProjectRecord({ ...record, lastKnownRootPath: rootPath });
+    const opened = observed ?? await instance;
+    return openedInDirectory(normalizeWorkspaceProjectRecord({ ...record, lastKnownRootPath: rootPath }), opened, opened && await nativeDirectoryInstanceAsync(rootPath));
   })());
 }
 
@@ -292,8 +303,7 @@ export function readWorkspaceProject(
     return null;
   }
   const record = normalizeWorkspaceProjectRecord({ ...repairCanvasLogDamage(manifest, entry.rootPath), lastKnownRootPath: entry.rootPath });
-  if (instance && instance !== nativeDirectoryInstance(entry.rootPath)) throw new Error("project_binding_stale");
-  return instance ? { ...record, nativeDirectoryInstance: instance } : record;
+  return openedInDirectory(record, instance, instance && nativeDirectoryInstance(entry.rootPath));
 }
 
 export async function readWorkspaceProjectAsync(
@@ -318,8 +328,7 @@ export async function readWorkspaceProjectAsync(
     return null;
   }
   const record = normalizeWorkspaceProjectRecord({ ...repairCanvasLogDamage(manifest, rootPath), lastKnownRootPath: rootPath });
-  if (instance && instance !== await nativeDirectoryInstanceAsync(rootPath)) throw new Error("project_binding_stale");
-  return instance ? { ...record, nativeDirectoryInstance: instance } : record;
+  return openedInDirectory(record, instance, instance && await nativeDirectoryInstanceAsync(rootPath));
 }
 
 const projectSaveLimits = new Map<string, ReturnType<typeof pLimit>>();

@@ -2,6 +2,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createProjectAsync, readProjectAsync } from "./projects/repository";
+import { nativeDirectoryInstance } from "./workspace/workspaceSyncBaseline";
 import { fixtureRename } from "./projects/__tests__/fixtureRename";
 import { createProject, deleteProject, listProjects, readProject, resolveProjectRelativePath, saveProject } from "./runtime";
 import { canCreateSymlink } from "./testSupport/canCreateSymlink";
@@ -65,6 +67,15 @@ describe("runtime workspace project APIs", () => {
     });
     expect(fs.existsSync(workspaceProjectFile(workspaceRoot))).toBe(true);
     expect((await listProjects())[0]).toMatchObject({ id: created.id, name: "Runtime Workspace", missing: false });
+  });
+
+  it.each(["folder", "native"])("returns the directory identity on the first async %s receipt without saving it in the project", async kind => {
+    const created = await createProjectAsync({ ...(kind === "folder" ? { rootPath: makeTempDir() } : {}), name: "First open", payload: {} });
+    const root = "lastKnownRootPath" in created ? String(created.lastKnownRootPath) : "";
+    expect(path.isAbsolute(root)).toBe(true);
+    expect(created.nativeDirectoryInstance).toBe(nativeDirectoryInstance(root));
+    expect(await readProjectAsync(created.id)).toEqual(created);
+    expect(JSON.parse(fs.readFileSync(workspaceProjectFile(root), "utf8"))).not.toHaveProperty("nativeDirectoryInstance");
   });
 
   it("readProject finds a workspace project outside the default projects root", () => {
