@@ -150,7 +150,7 @@ export function admitTask(id: string, entry: CachedTask): void {
 
 // 可执行模型解析下沉到 catalog/executableModel（R12 净减）；re-export 保住 textTaskRunner/taskResultQuery 既有 import 面。
 export { findExecutableModel, findExecutableModelForTask } from "./catalog/executableModel";
-import { catalogAfterWait, findExecutableModel } from "./catalog/executableModel";
+import { catalogAfterWait, checkDispatchConnection, findExecutableModel } from "./catalog/executableModel";
 
 // billingKindForTaskKind 下沉到 catalog/types（R12 净减）；re-export 保住既有消费方 import 面。
 export { billingKindForTaskKind } from "./catalog/types";
@@ -194,6 +194,7 @@ export async function executeProfileOperation(input: {
     );
     return executeProcessOperation({
       process: input.operation.process,
+      ...(catalog ? { beforeDispatch: () => catalogAfterWait(catalog, input.vendor.key) } : {}),
       context,
       projectId: trim(input.request.extras?.projectId),
       writeAsset: writeGeneratedAsset, writeDeterministicAsset: writeGeneratedDeterministicAsset, signal: input.signal, stage: input.stage, identity: { vendorKey: input.vendor.key, modelKey: input.model.modelKey, taskKind: input.request.kind }, antigravityPreflight: input.antigravityPreflight,
@@ -214,7 +215,7 @@ export async function executeProfileOperation(input: {
   if (mediaResponseHandler) return mediaResponseHandler(built);
   // 变换拿封存体的私有副本、产出重新封存；出网只认封存体（profileHttpRequest 是装配主人）。
   const body = await transformProfileBody(input.operation.request_transform, built.sealed, { baseUrl: String(input.vendor.baseUrlHint || ""), promptId: trim(input.request.extras?.comfyPromptId), request: input.request });
-  if (catalog && input.operation.request_transform) catalogAfterWait(catalog, input.vendor.key);
+  if (catalog) await checkDispatchConnection(catalog, input.vendor.key);
   const { vendor, apiKey } = effectiveInput;
   const response = await sendProfileJson(vendor, apiKey, built, body, input.signal, options);
   return { response, request: built.preview };
@@ -309,7 +310,7 @@ async function dispatchTask(
   const archetypeMeta = request.extras?.archetype;
   const modeId = archetypeMeta && typeof archetypeMeta === "object" ? firstString((archetypeMeta as JsonRecord).modeId) : firstString(request.extras?.modeId);
   const stagedCandidate = resolveComfyCandidateExecution(request);
-  const catalog = readCatalog("shared");
+  const catalog = await readCatalog("shared", "start");
   const { vendor, model, apiKey, customConfig } = stagedCandidate || findExecutableModel(vendorKey, modelKey, wantedKind, catalog);
   const projectId = trim(request.extras?.projectId), nodeId = trim(request.extras?.nodeId);
   const taskId = ["task", crypto.randomUUID()].join("-");
@@ -335,7 +336,8 @@ async function dispatchTask(
     return runCustomCallTask({ vendor, model, apiKey, customConfig, script: customCallScript, mapping: mapping ?? undefined, taskKind: customCall!.taskKind, modeId: customCall!.modeId, operation: mapping?.create, request, kind, wantedKind, projectId, nodeId, taskId, localizeTaskAsset, spendGate: admission.spendGate, ...(options?.beforeSend ? { beforeSend: options.beforeSend } : {}) }, catalog);
   if (usesSynchronousAudioRunner(wantedKind, mapping)) {
     await admission.spendGate({ nodeId, projectId, vendorKey: vendor.key, modelKey: model.modelKey, request });
-    return runAudioTask({ vendor, model, apiKey, request, kind, taskId, projectId, nodeId, mapping });
+    return runAudioTask({ vendor, model, apiKey, request, kind, taskId, projectId, nodeId, mapping,
+      beforeDispatch: () => catalogAfterWait(catalog, vendor.key) });
   }
   if (mapping) {
     assertFollowUpReferenceFreeBeforeSpend(mapping);
@@ -422,7 +424,7 @@ async function dispatchTask(
     return normalized.result;
   }
 
-  if (wantedKind === "text") return executeTextTask({ admission, vendor, model, apiKey, kind, request, taskId, resendTurnedAway: options?.resendTurnedAway });
+  if (wantedKind === "text") return executeTextTask({ admission, catalog, vendor, model, apiKey, kind, request, taskId, resendTurnedAway: options?.resendTurnedAway });
 
   // Machine code, not only the wording: the canvas wraps pre-network failures as submission_not_sent and the card classifier reads that first.
   if (wantedKind === "video") throw new Error(tagNomiError("model-config", "Model is not configured: no declared video route for this mode. Provide a documented create/query/result declaration before generating."));
@@ -437,6 +439,7 @@ async function dispatchTask(
   if (fallbackHit) return fallbackHit as TaskResult;
   await admission.spendGate({ nodeId, projectId, vendorKey: vendor.key, modelKey: model.modelKey, request });
   // 键形状由 taskParams.NO_MAPPING_FALLBACK_BODY 声明并被测试钉死（两处必须同构）；体在装配主人里按固定形状组装。
+  await checkDispatchConnection(catalog, vendor.key);
   const providerResponse = await sendNoMappingImageFallback({ vendor, model, apiKey, request });
   const remoteTaskId = extractTaskIdShared(providerResponse) || null;
   checkpointPaidResponse({ vendor, model, modeId: modeId || kind, source: "profile", remoteTaskId, taskId: remoteTaskId || taskId, rawAcceptance: providerResponse });

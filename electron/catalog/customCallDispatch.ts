@@ -120,7 +120,7 @@ export async function localizeTaskReferences(
   if (refused) throw refused;
   const pending = input.beforeSend?.();
   if (pending) await pending;
-  if (localized.uploaded || pending) currentCatalog();
+  // 创建请求在各自真正发送处复核，不能用有无上传或测试回调判断是否曾等待。
   return localized;
 }
 
@@ -161,6 +161,7 @@ export async function runCustomCallTask(input: CustomCallDispatchInput, catalog?
           ? "model3d"
           : "image";
   const params = taskTemplateParams(effectiveRequest, { vendorKey: vendor.key, modelKey: model.modelKey, modelAlias: model.modelAlias, modelMeta: model.meta, operation: input.operation });
+  catalogAfterWait(current, vendor.key);
   let executed;
   try {
     executed = await runCustomCallScript({

@@ -55,6 +55,7 @@ let catalogReadCache: {
   bytes: string;
   persisted: Readonly<PersistedCatalogState>;
   projected: Readonly<ProjectedCatalogState> | null;
+  dispatchStamp?: string;
   readOnly: file.ModelCatalogReadOnlyStatus | null;
 } | null = null;
 const catalogReadStats = { byteReads: 0, parses: 0, clones: 0 };
@@ -63,9 +64,26 @@ export const __catalogReadStatsForTests = () => ({ ...catalogReadStats });
 
 // 仅在主进程内按次传递运行目录。无参仍给副本，不能把整表放进请求或任务缓存。
 export type CatalogView = ReturnType<typeof readCatalogShared>;
+// 每次新操作仍读盘上完整字节。同一次发送只有原始读前后文件一致、仍在用同一份冻结目录，
+// 并且文件身份、长度和纳秒改写记录都没变，才省掉重复读。应用内写入会清空 catalogReadCache。
+async function dispatchCatalog(dispatch: "start" | CatalogView): Promise<CatalogView> {
+  const before = await file.dispatchFileStamp();
+  if (dispatch !== "start" && before && catalogReadCache?.projected === dispatch
+    && catalogReadCache.path === file.catalogPath() && catalogReadCache.dispatchStamp === before
+    && !config.configReadFailure(catalogReadCache.path)) return dispatch;
+  const current = deepFreeze(readCatalogShared());
+  if (dispatch === "start") {
+    const after = before && await file.dispatchFileStamp();
+    if (catalogReadCache?.projected === current) catalogReadCache.dispatchStamp = before === after ? before : undefined;
+  }
+  return current;
+}
+
+export function readCatalog(mode: "shared", dispatch: "start" | CatalogView): Promise<CatalogView>;
 export function readCatalog(mode: "shared"): CatalogView;
 export function readCatalog(): CatalogState;
-export function readCatalog(mode?: "shared"): Readonly<CatalogState> {
+export function readCatalog(mode?: "shared", dispatch?: "start" | CatalogView): Readonly<CatalogState> | Promise<CatalogView> {
+  if (mode === "shared" && dispatch) return dispatchCatalog(dispatch);
   if (mode === "shared") return deepFreeze(readCatalogShared());
   catalogReadStats.clones += 1;
   return structuredClone(readCatalogShared());

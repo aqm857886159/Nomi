@@ -14,7 +14,10 @@ import { PreSendError } from "../shared/generationDefiniteSendRefusal";
 
 /** 发送和取回都有等待，但前者能拒发，后者只能重试取回。只在这里比较两版连接。 */
 export function catalogWithSameConnection(view: CatalogView | undefined, vendorKey: string): CatalogView | undefined {
-  const current = readCatalog("shared");
+  return sameConnection(view, vendorKey, readCatalog("shared"));
+}
+
+function sameConnection(view: CatalogView | undefined, vendorKey: string, current: CatalogView): CatalogView | undefined {
   if (!view || view === current) return current;
   // 未缓存的投影即使内容一致也会换身份；别家改设置也不使本次连接失效。
   const connection = (state: CatalogView) => [
@@ -25,7 +28,14 @@ export function catalogWithSameConnection(view: CatalogView | undefined, vendorK
 }
 
 export function catalogAfterWait(view: CatalogView | undefined, vendorKey: string): CatalogView {
-  const current = catalogWithSameConnection(view, vendorKey);
+  return requireConnection(catalogWithSameConnection(view, vendorKey));
+}
+
+export async function checkDispatchConnection(view: CatalogView, vendorKey: string): Promise<void> {
+  requireConnection(sameConnection(view, vendorKey, await readCatalog("shared", view)));
+}
+
+function requireConnection(current: CatalogView | undefined): CatalogView {
   if (!current) {
     throw new PreSendError("model-config", "The model connection changed before submission. Check it and try again.");
   }
@@ -99,15 +109,16 @@ export function findExecutableModelForTask(
   vendorKey: string,
   modelKey: string,
   kind: BillingModelKind,
+  view?: CatalogView,
 ): { vendor: Vendor; model: Model; apiKey: string; customConfig: Record<string, string> } {
-  if (modelKey) return findExecutableModel(vendorKey, modelKey, kind);
-  const state = readCatalog();
+  const state = view ?? readCatalog("shared");
+  if (modelKey) return findExecutableModel(vendorKey, modelKey, kind, state);
   const availability = createCatalogAvailability(state);
   const model = state.models.find((item) => item.vendorKey === vendorKey && item.kind === kind
     && availability.of(item).usable);
   // eslint-disable-next-line pre-send-reason/no-restricted-syntax -- 没点名模型的查询路，不是发送守卫
   if (!model) throw new Error(`No enabled ${kind} model for vendor: ${vendorKey}`);
-  return findExecutableModel(vendorKey, model.modelKey, kind);
+  return findExecutableModel(vendorKey, model.modelKey, kind, state);
 }
 
 

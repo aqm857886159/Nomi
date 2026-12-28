@@ -1,8 +1,9 @@
 import { expect, it, onTestFinished, vi } from "vitest";
 import { buildWorld } from "../../tests/world";
+import * as modelCall from "../ai/modelCallBridge";
 import { localAssetUrl } from "../assets/assetPaths";
 import { __catalogReadStatsForTests as stats, getModelCatalogSnapshot } from "../catalog/catalogStore";
-import { upsertRendererCatalogVendorApiKey } from "../catalog/rendererCatalogMutation";
+import { upsertRendererCatalogVendor, upsertRendererCatalogVendorApiKey } from "../catalog/rendererCatalogMutation";
 import { makeApiKeyRecordFromPlain } from "../catalog/secrets";
 import { askForAppBatch, type AppBatchLine } from "../productionRun/appSpendDecision";
 import { fetchTaskResult, runTask } from "../runtime";
@@ -137,4 +138,39 @@ it("does not dispatch with an old credential when the connection changes at the 
   const refusal = explainedRefusalOf(error);
   if (error && !refusal) throw error;
   expect(refusal?.refusalCode).toBe("model-config");
+});
+
+it.each([
+  { action: "replace-key", task: kind, model: modelKey, nodeKind: "image" },
+  { action: "disable", task: "chat", model: "gemini-3.8-flash", nodeKind: "text" },
+] as const)("refuses $task when the connection changes during spendGate ($action)", async ({ action, task, model, nodeKind }) => {
+  const capture = start();
+  const revision = getModelCatalogSnapshot().revision;
+  const text = vi.spyOn(modelCall, "callModelOnce").mockRejectedValue(new Error("Unexpected text dispatch"));
+  const taskId = "catalog-after-spend";
+  onTestFinished(() => { text.mockRestore(); taskCache.delete(taskId); });
+  capture.respondWith(() => ({ status: 200, payload: { code: 200, data: [{ status: "submitted", task_id: taskId }] } }));
+  const [payload, admission] = approvedSend({
+    vendor: vendorKey, request: { kind: task, prompt, extras: { ...extras, modelKey: model, modelAlias: model, nodeKind } },
+  });
+  // 保留真实请求指纹和一次性准入。只在准入等待中改设置，不传 beforeSend。
+  const spendGate = vi.fn<typeof admission.spendGate>(async charge => {
+    await admission.spendGate(charge);
+    if (action === "replace-key") await upsertRendererCatalogVendorApiKey(vendorKey, { apiKey: "catalog-meter-replacement" });
+    else upsertRendererCatalogVendor({ key: vendorKey, enabled: false });
+  });
+  const result = await runTask(payload, { ...admission, spendGate }).catch((error: unknown) => error);
+  expect(spendGate).toHaveBeenCalledTimes(1);
+  const after = getModelCatalogSnapshot();
+  expect(after.revision).toBeGreaterThan(revision);
+  if (action === "disable") expect(after.vendors.find(v => v.key === vendorKey)?.enabled).toBe(false);
+  expect({
+    refusal: explainedRefusalOf(result)?.refusalCode,
+    textRequests: text.mock.calls.length,
+    requests: capture.calls.map(call => [call.method, new URL(call.url).pathname]),
+  }).toEqual({
+    refusal: "model-config",
+    textRequests: 0,
+    requests: action === "replace-key" ? [["GET", "/v1/balance"]] : [],
+  });
 });
