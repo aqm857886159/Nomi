@@ -12,6 +12,62 @@ const anchorName = z.string().regex(/^[a-z][a-z0-9_]*$/)
 const move = z.enum(CAMERA_MOVES)
 const extendedMove = z.union([move, z.enum(['pan', 'tilt', 'whip', 'rack_focus'])])
 
+type IdentityRows = ReadonlyArray<{ id: string; remove?: boolean }>
+
+export function duplicateDirectorIdentities(input: {
+  actors?: IdentityRows
+  setPieces?: IdentityRows
+  shots?: IdentityRows
+  blocking?: ReadonlyArray<{ actor: string }>
+}, fullPlan = false) {
+  const issues: { path: (string | number)[]; message: string }[] = []
+  const refs = new Set<string>()
+  const activeRefs = new Set<string>()
+  const check = (
+    rows: readonly { id: string; remove?: boolean }[],
+    path: string[],
+    field: string,
+    seen = new Set<string>(),
+    sharedActive?: Set<string>,
+  ) => {
+    rows.forEach((row, index) => {
+      if (seen.has(row.id) || (!row.remove && sharedActive?.has(row.id))) {
+        issues.push({ path: [...path, index, field], message: `duplicate ${field} "${row.id}"` })
+      }
+      seen.add(row.id)
+      if (!row.remove) sharedActive?.add(row.id)
+    })
+  }
+  check(input.actors ?? [], ['actors'], 'id', fullPlan ? refs : new Set<string>(), fullPlan ? undefined : activeRefs)
+  check(
+    input.setPieces ?? [],
+    fullPlan ? ['scene', 'setPieces'] : ['setPieces'],
+    'id',
+    fullPlan ? refs : new Set<string>(),
+    fullPlan ? undefined : activeRefs,
+  )
+  check(input.shots ?? [], ['shots'], 'id')
+  if (!fullPlan) {
+    const seenBlocking = new Set<string>()
+    ;(input.blocking ?? []).forEach((row, index) => {
+      if (seenBlocking.has(row.actor)) {
+        issues.push({ path: ['blocking', index, 'actor'], message: `duplicate actor "${row.actor}"` })
+      }
+      seenBlocking.add(row.actor)
+    })
+  }
+  return issues
+}
+
+export function validateDirectorUpsertIdentities(
+  input: Parameters<typeof duplicateDirectorIdentities>[0],
+  ctx: z.RefinementCtx,
+): void {
+  for (const issue of duplicateDirectorIdentities(input)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, ...issue })
+  }
+}
+
 export function validateDirectorPlanReferences(
   plan: {
     scene: { setPieces?: ReadonlyArray<{ id: string }> }
@@ -20,6 +76,13 @@ export function validateDirectorPlanReferences(
   },
   ctx: z.RefinementCtx,
 ): void {
+  for (const issue of duplicateDirectorIdentities({
+    actors: plan.actors,
+    setPieces: plan.scene.setPieces,
+    shots: plan.shots,
+  }, true)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, ...issue })
+  }
   const actorIds = new Set(plan.actors.map(a => a.id))
   const refs = new Set([...actorIds, ...(plan.scene.setPieces ?? []).map(p => p.id)])
   for (const actor of plan.actors) {

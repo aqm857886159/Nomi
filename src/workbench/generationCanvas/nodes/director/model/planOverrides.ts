@@ -53,6 +53,19 @@ function compiledScene(project: DirectorProject): DirectorScene | undefined {
   return project.scenes.find((scene) => scene.id === DIRECTOR_COMPILED_SCENE_ID)
 }
 
+export function directorIdentityConflict(project: DirectorProject): string | undefined {
+  const scenes = project.scenes.filter((scene) => scene.id === DIRECTOR_COMPILED_SCENE_ID)
+  if (scenes.length > 1) return DIRECTOR_COMPILED_SCENE_ID
+  const scene = scenes[0]
+  if (!scene) return undefined
+  const seen = new Set<string>()
+  for (const entity of [...scene.objects, ...scene.cameras, ...scene.lights]) {
+    if (seen.has(entity.id)) return entity.id
+    seen.add(entity.id)
+  }
+  return undefined
+}
+
 /** 编译场景里的每个实体（含场景自身）→ 它的顶层属性表。两边都先过 normalizeDirectorProject：编辑器往返不产生假手改。 */
 function entitiesOf(project: DirectorProject): Map<string, Record<string, unknown>> {
   const scene = compiledScene(normalized(project))

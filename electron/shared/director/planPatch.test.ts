@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { directorVerbs } from '../agentCapabilities/verbs/directorVerbs'
+import { directorWriteSemanticInputSchema } from '../agentCapabilities/directorWrite'
 import { parseDirectorPlan, type DirectorPlan } from './directorPlanSchema'
 import {
   applyDirectorCameraUpsert,
@@ -24,6 +26,31 @@ function cafe(): DirectorPlan {
 }
 
 describe('applyDirectorCameraUpsert', () => {
+  it('rejects repeated patch owners before sequential merging', () => {
+    const base = cafe()
+    const before = JSON.stringify(base)
+    const common = { directorNodeId: 'director-1', baseRevision: directorPlanRevision(base) }
+    const shots = [{ id: 'b', size: '特写' as const }, { id: 'b', move: { speed: 'fast' as const } }]
+    const camera = { ...common, shots }
+    const castCases = [
+      { actors: [{ id: 'bob', desc: 'B' }, { id: 'bob', desc: 'C' }] },
+      { setPieces: [{ id: 'desk', kind: 'table' }, { id: 'desk', kind: 'seat' }] },
+      { blocking: [{ actor: 'bob', actions: [] }, { actor: 'bob', remove: true }] },
+    ]
+    const verbs = directorVerbs()
+    const cameraVerb = verbs.find((v) => v.name === 'stage_camera')!
+    const castVerb = verbs.find((v) => v.name === 'stage_cast')!
+    expect(cameraVerb.schema.safeParse(camera).success).toBe(false)
+    expect(directorWriteSemanticInputSchema.safeParse({ operation: 'upsert_director_camera', ...camera }).success).toBe(false)
+    expect(applyDirectorCameraUpsert(base, { shots }).ok).toBe(false)
+    for (const patch of castCases) {
+      expect(castVerb.schema.safeParse({ ...common, ...patch }).success).toBe(false)
+      expect(directorWriteSemanticInputSchema.safeParse({ operation: 'upsert_director_cast', ...common, ...patch }).success).toBe(false)
+      expect(applyDirectorCastUpsert(base, patch).ok).toBe(false)
+    }
+    expect(applyDirectorCastUpsert(base, { setPieces: [{ id: 'bob', kind: 'table' }] }).ok).toBe(false)
+    expect(JSON.stringify(base)).toBe(before)
+  })
   it('merges a single shot field and reports exactly that shot as touched', () => {
     const result = applyDirectorCameraUpsert(cafe(), { shots: [{ id: 'b', size: '特写' }] })
     expect(result.ok).toBe(true)

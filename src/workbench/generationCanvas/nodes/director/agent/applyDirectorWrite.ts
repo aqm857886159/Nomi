@@ -40,7 +40,7 @@ import {
 import { normalizeDirectorProject } from '../model/directorProject'
 import { summarizeDirectorShots } from '../model/directorShotSummaries'
 import type { DirectorProject } from '../model/directorTypes'
-import { DIRECTOR_COMPILED_SCENE_ID, deriveDirectorOverrides, fingerprintDirectorProject, overlayDirectorProject, type DirectorCompiledBase } from '../model/planOverrides'
+import { DIRECTOR_COMPILED_SCENE_ID, deriveDirectorOverrides, directorIdentityConflict, fingerprintDirectorProject, overlayDirectorProject, type DirectorCompiledBase } from '../model/planOverrides'
 import { readDirectorPatchNotes, recordDirectorPatchNote, type DirectorPatchNotes } from '../model/directorPatchNotes'
 import { modelText } from '../../../../ai/systemPrompt/modelText'
 
@@ -139,7 +139,12 @@ function previewView(meta: DirectorPreviewMeta | null | undefined, targetShotTit
 
 function compileOrReject(plan: DirectorPlan) {
   const compiled = compileDirectorPlan(plan)
-  return compiled.ok ? compiled : { ok: false as const, rejection: { applied: false as const, rejected: 'compile_failed' as const, messages: compiled.errors.length ? compiled.errors : ['the compiler rejected this plan'] } }
+  if (compiled.ok) {
+    const conflict = directorIdentityConflict(compiled.project)
+    if (conflict === undefined) return compiled
+    return { ok: false as const, rejection: { applied: false as const, rejected: 'compile_failed' as const, messages: [`duplicate compiled entity id "${conflict}"`] } }
+  }
+  return { ok: false as const, rejection: { applied: false as const, rejected: 'compile_failed' as const, messages: compiled.errors.length ? compiled.errors : ['the compiler rejected this plan'] } }
 }
 
 /**
@@ -235,6 +240,16 @@ function updatePlan(
   if (!node || node.kind !== DIRECTOR_NODE_KIND) return { applied: false, rejected: 'target_missing', messages: [`no 3D-BOX node ${targetId} on the canvas`] }
   const planMeta = readDirectorPlanMeta(node)
   const base = planMeta ? parseDirectorPlan(planMeta.plan) : null
+  if (base && !base.success) {
+    return {
+      applied: false,
+      rejected: 'invalid_patch',
+      messages: [
+        ...base.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`),
+        'Existing stage cannot be safely edited. Preserve it and create a new preview with stage_scene.',
+      ],
+    }
+  }
   if (!planMeta || !base?.success) {
     return { applied: false, rejected: 'target_missing', messages: [`${targetId} is a hand-built or legacy director stage with no 3D-BOX plan; do not overwrite it — create a new preview with stage_scene instead`] }
   }
@@ -246,6 +261,16 @@ function updatePlan(
   const patched = apply(canonicalDirectorPlan(base.data))
   if (!patched.ok) return { applied: false, rejected: 'invalid_patch', messages: [...patched.errors] }
   const current = currentDirectorProject(directorNodeId, node.meta)
+  const conflict = directorIdentityConflict(current)
+  if (conflict !== undefined) {
+    return {
+      applied: false,
+      rejected: 'invalid_patch',
+      messages: [
+        `Duplicate entity id "${conflict}" in ${directorNodeId}. Cannot safely replay hand adjustments. Preserve this stage and create a new preview with stage_scene.`,
+      ],
+    }
+  }
   if (patched.unchanged) {
     // 方案 §6.1：指令不引起计划变化就不动——不重编译、不写画布；实测照当前工程（含手改）回读
     return {
@@ -261,6 +286,16 @@ function updatePlan(
   // 方案 §6.2–6.4：整份重编译后按稳定 id 叠回手改；编译器不知道覆盖层（结构守卫 planOverrides.guard.test.ts）
   const baseFingerprint = compiledBaseOf(node.meta?.[DIRECTOR_PLAN_META_KEY], base.data)
   const overlay = overlayDirectorProject({ compiled: compiled.project, current, base: baseFingerprint, touched: patched.touched })
+  const overlayConflict = directorIdentityConflict(overlay.project)
+  if (overlayConflict !== undefined) {
+    return {
+      applied: false,
+      rejected: 'invalid_patch',
+      messages: [
+        `Duplicate entity id "${overlayConflict}" after replaying hand adjustments in ${directorNodeId}. Preserve this stage and create a new preview with stage_scene.`,
+      ],
+    }
+  }
   // 未选中且未打开导演台时，不允许把创作者手调过的 3D-BOX 舞台整场换景或顶掉手调属性（#486 / Nomi#2563）；改未手调实体或零手调 AI 节点仍放行。
   const selectedOrOpen = useGenerationCanvasStore.getState().selectedNodeIds.includes(directorNodeId) || hasDirectorSession(directorNodeId)
   if (!selectedOrOpen && (patched.touched.includes('scene') || overlay.reorderedOverrides.length > 0) && deriveDirectorOverrides(baseFingerprint, current).length > 0) {

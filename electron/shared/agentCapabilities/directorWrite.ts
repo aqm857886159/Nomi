@@ -14,7 +14,7 @@ import { z } from "zod";
 
 import type { CapabilityContract } from "./capabilityContract";
 import { DIRECTOR_PREVIEW_STATUSES } from "../director/directorPreviewStatus";
-import { directorPlanSchema, validateNewDirectorBlocking } from "../director/directorPlanSchema";
+import { directorPlanSchema, validateDirectorUpsertIdentities, validateNewDirectorBlocking } from "../director/directorPlanSchema";
 import { CAMERA_MOVES, DIRECTOR_PLACEMENT_RELATIONS, DIRECTOR_SCENE_TEMPLATES, EVAL_SHOT_SIZES } from "../director/vocab";
 
 const MAX_TOUCHED = 200;
@@ -166,6 +166,9 @@ export const directorWriteSemanticInputSchema = z.discriminatedUnion("operation"
   upsertDirectorCastInputSchema,
   upsertDirectorCameraInputSchema,
 ]).superRefine((input, ctx) => {
+  if (input.operation !== "create_director_plan") {
+    validateDirectorUpsertIdentities(input, ctx);
+  }
   if (input.operation !== "upsert_director_cast") return;
   const hasScene = input.scene !== undefined
     && Object.values(input.scene).some((value) => value !== undefined);

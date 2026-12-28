@@ -4,6 +4,11 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { directorWriteSemanticInputSchema, type DirectorWriteInput } from '../../../../../../electron/shared/agentCapabilities/directorWrite'
+import { directorVerbs } from '../../../../../../electron/shared/agentCapabilities/verbs/directorVerbs'
+import { directorPlanSchema } from '../../../../../../electron/shared/director/directorPlanSchema'
+import { compileDirectorPlan } from '../model/compiler/directorPlanCompiler'
+import { createLight } from '../model/lights'
+import { applyDirectorWrite, type DirectorWriteDomainResult } from './applyDirectorWrite'
 import { applyProposalBatch } from '../../../agent/proposalTxn'
 import { applyCompensationOps } from '../../../agent/proposalUndo'
 import { generationCanvasTools, readCanvasReadSource } from '../../../agent/generationCanvasTools'
@@ -16,7 +21,6 @@ import { normalizeDirectorProject } from '../model/directorProject'
 import { summarizeDirectorShots } from '../model/directorShotSummaries'
 import { createDirectorStore } from '../model/directorStore'
 import type { DirectorCamera, DirectorProject } from '../model/directorTypes'
-import type { DirectorWriteDomainResult } from './applyDirectorWrite'
 
 const compileCalls = vi.hoisted(() => ({ count: 0 }))
 vi.mock('../model/compiler/directorPlanCompiler', async (importOriginal) => {
@@ -76,6 +80,171 @@ function resetCanvas() {
 describe('3c 按指令最小改动 + 手改覆盖层', () => {
   beforeEach(() => { resetCanvas(); compileCalls.count = 0 })
   afterEach(resetCanvas)
+
+  it.each(['shots', 'actors', 'setPieces'] as const)(
+    'rejects duplicate %s before any canvas write',
+    (collection) => {
+      const input = plan()
+      const candidate = {
+        ...input,
+        scene: {
+          ...input.scene,
+          setPieces: collection === 'setPieces'
+            ? [{ id: 'desk', kind: 'table' }, { id: 'desk', kind: 'seat' }]
+            : [],
+        },
+        actors: collection === 'actors' ? [...input.actors, { ...input.actors[0] }] : input.actors,
+        shots: collection === 'shots' ? [input.shots[0], { ...input.shots[1], id: 'wide' }] : input.shots,
+      }
+      const verb = directorVerbs().find((v) => v.name === 'stage_scene')!
+      const write = { operation: 'create_director_plan', plan: candidate }
+      expect(verb.schema.safeParse(candidate).success).toBe(false)
+      expect(directorPlanSchema.safeParse(candidate).success).toBe(false)
+      expect(directorWriteSemanticInputSchema.safeParse(write).success).toBe(false)
+      expect(compileDirectorPlan(candidate).ok).toBe(false)
+      const before = useGenerationCanvasStore.getState().nodes.length
+      const result = applyDirectorWrite(write as unknown as DirectorWriteInput, { inCtx: (fn) => fn(), resolveNodeId: (id) => id })
+      expect(result).toMatchObject({ applied: false, rejected: 'compile_failed' })
+      expect(useGenerationCanvasStore.getState().nodes).toHaveLength(before)
+    },
+  )
+
+  it.each([true, false])(
+    'preserves both legacy cameras after unrelated cast edit; duplicate plan=%s',
+    async (duplicatePlan) => {
+      const director = await created()
+      const id = director.directorNodeId
+      const node = nodeById(id)!
+      const project = projectOf(id)
+      const scene = project.scenes[0]
+      scene.cameras[1].id = scene.cameras[0].id
+      const editor = createDirectorStore({ rawProject: project, defaultSceneName: 'S' })
+      editor.getState().updateCamera('shot:wide/camera', { fov: 18 })
+      const edited = editor.getState().project
+      expect(edited.scenes[0].cameras.map((c) => c.fov)).toEqual([18, 45])
+      const legacyPlan = structuredClone(director.plan)
+      if (duplicatePlan) legacyPlan.shots[1].id = 'wide'
+      const oldMeta = node.meta?.[DIRECTOR_PLAN_META_KEY] as Record<string, unknown>
+      useGenerationCanvasStore.getState().updateNode(id, {
+        meta: {
+          ...node.meta,
+          [DIRECTOR_PROJECT_META_KEY]: edited,
+          [DIRECTOR_PLAN_META_KEY]: { ...oldMeta, plan: legacyPlan },
+        },
+      })
+      const other = await created()
+      useGenerationCanvasStore.setState({ selectedNodeIds: [other.directorNodeId] })
+      const before = JSON.stringify(nodeById(id)?.meta)
+      compileCalls.count = 0
+      const { result, compensation } = await run({
+        operation: 'upsert_director_cast',
+        directorNodeId: id,
+        baseRevision: director.revision,
+        actors: [{ id: 'friend', desc: '新描述' }],
+      })
+      expect(result).toMatchObject({ applied: false, rejected: 'invalid_patch' })
+      expect(compensation).toEqual([])
+      expect(compileCalls.count).toBe(0)
+      expect(JSON.stringify(nodeById(id)?.meta)).toBe(before)
+      expect(projectOf(id).scenes[0].cameras.map((c) => c.fov)).toEqual([18, 45])
+      expect(readCanvasReadSource().directorHandAdjustedIds).toContain(id)
+    },
+  )
+
+  it.each(['object', 'light'] as const)('refuses ambiguous %s identities even when selected', async (kind) => {
+    const director = await created()
+    const id = director.directorNodeId
+    handEditClosed(id, (project) => {
+      const scene = project.scenes[0]
+      if (kind === 'object') {
+        const actor = actorOf(project, 'actor:reader')
+        scene.objects.push(structuredClone(actor))
+        actor.name = '手调名字'
+      } else {
+        scene.lights.push(
+          createLight('point', 'lamp', 'A', { intensity: 2 }),
+          createLight('point', 'lamp', 'B', { intensity: 5 }),
+        )
+      }
+    })
+    useGenerationCanvasStore.setState({ selectedNodeIds: [id] })
+    const before = JSON.stringify(nodeById(id)?.meta)
+    const { result, compensation } = await run({
+      operation: 'upsert_director_cast',
+      directorNodeId: id,
+      baseRevision: director.revision,
+      actors: [{ id: 'friend', desc: '新描述' }],
+    })
+    expect(result).toMatchObject({ applied: false, rejected: 'invalid_patch' })
+    expect(compensation).toEqual([])
+    expect(JSON.stringify(nodeById(id)?.meta)).toBe(before)
+  })
+
+  it('speed-only edit changes baked travel, preserves endpoints and adjacent shot, and undoes exactly', async () => {
+    const director = await created()
+    const id = director.directorNodeId
+    const beforeMeta = JSON.stringify(nodeById(id)?.meta)
+    const before = projectOf(id)
+    const wide = cameraOf(before, 'shot:wide/camera')
+    const slow = cameraOf(before, 'shot:close/camera')
+    const a = slow.motionTrajectory!
+    expect(a).toHaveLength(91)
+    const { result, compensation } = await run({
+      operation: 'upsert_director_camera',
+      directorNodeId: id,
+      baseRevision: director.revision,
+      shots: [{ id: 'close', move: { speed: 'fast' } }],
+    })
+    if (!result.applied) throw new Error(JSON.stringify(result))
+    expect(result.unchanged).toBe(false)
+    expect(result.touched).toEqual(['shot:close'])
+    expect(result.revision).not.toBe(director.revision)
+    expect(result.plan.shots[1].move).toMatchObject({ kind: 'push_in', speed: 'fast', easing: 'linear' })
+    const after = projectOf(id)
+    const fast = cameraOf(after, 'shot:close/camera')
+    const b = fast.motionTrajectory!
+    expect(b).toHaveLength(91)
+    expect(b.map((p) => [p.time, p.frameIndex])).toEqual(a.map((p) => [p.time, p.frameIndex]))
+    expect(fast.trajectoryClips).toEqual(slow.trajectoryClips)
+    expect(b[0]).toEqual(a[0])
+    expect(b.at(-1)).toEqual(a.at(-1))
+    expect(cameraOf(after, 'shot:wide/camera')).toEqual(wide)
+    const travel = (p: (typeof a)[number]) => Math.hypot(p.x - a[0].x, p.y - a[0].y, p.z - a[0].z)
+    expect(travel(b[45])).toBeGreaterThan(travel(a[45]) + 1e-4)
+    expect(b.slice(1, -1).some((p, i) => Math.hypot(p.x - a[i + 1].x, p.y - a[i + 1].y, p.z - a[i + 1].z) > 1e-4)).toBe(true)
+    applyCompensationOps(compensation)
+    expect(JSON.stringify(nodeById(id)?.meta)).toBe(beforeMeta)
+  })
+
+  it('orders physical travel by speed without moving a continuous successor', () => {
+    const compile = (speed: 'slow' | 'medium' | 'fast') => {
+      const base = plan()
+      const close = { ...base.shots[1], move: { ...base.shots[1].move, speed } }
+      const next = {
+        ...base.shots[1],
+        id: 'next',
+        window: [6, 9],
+        transitionIn: 'continuous',
+        move: { kind: 'pull_out', speed: 'medium' },
+      }
+      const result = compileDirectorPlan({ ...base, shots: [base.shots[0], close, next] })
+      if (!result.ok) throw new Error(result.errors.join('\n'))
+      return result.project
+    }
+    const projects = [compile('slow'), compile('medium'), compile('fast')]
+    const paths = projects.map((project) => cameraOf(project, 'shot:close/camera').motionTrajectory!)
+    const travel = paths.map((points) => Math.hypot(points[45].x - points[0].x, points[45].y - points[0].y, points[45].z - points[0].z))
+    expect(travel[0]).toBeLessThan(travel[1])
+    expect(travel[1]).toBeLessThan(travel[2])
+    for (const project of projects.slice(1)) {
+      expect(cameraOf(project, 'shot:wide/camera')).toEqual(cameraOf(projects[0], 'shot:wide/camera'))
+      expect(cameraOf(project, 'shot:next/camera')).toEqual(cameraOf(projects[0], 'shot:next/camera'))
+    }
+    for (const points of paths.slice(1)) {
+      expect(points[0]).toEqual(paths[0][0])
+      expect(points.at(-1)).toEqual(paths[0].at(-1))
+    }
+  })
 
   it('补丁后规范化计划不变 → unchanged，不重编译、不写画布', async () => {
     const director = await created()

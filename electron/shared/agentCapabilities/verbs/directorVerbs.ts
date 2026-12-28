@@ -16,6 +16,7 @@ import {
   normalizeDirectorPlan,
   parseDirectorPlan,
   validateDirectorPlanReferences,
+  validateDirectorUpsertIdentities,
   validateNewDirectorBlocking,
 } from "../../director/directorPlanSchema";
 import { CAMERA_MOVES, DIRECTOR_PLACEMENT_RELATIONS, DIRECTOR_SCENE_TEMPLATES, EVAL_SHOT_SIZES } from "../../director/vocab";
@@ -135,6 +136,7 @@ const stageCastModelSchema = z.object({
     tags: z.array(nonEmpty()).optional().describe("Tags"),
   }).strict().optional().describe("Scene"),
 }).strict().superRefine((value, ctx) => {
+  validateDirectorUpsertIdentities(value, ctx);
   const hasActors = (value.actors?.length ?? 0) > 0;
   const hasPieces = (value.setPieces?.length ?? 0) > 0;
   const hasBlocking = (value.blocking?.length ?? 0) > 0;
@@ -160,7 +162,7 @@ const stageCameraModelSchema = z.object({
     remove: z.boolean().optional().describe("Del"),
     move: cameraMovePartialModel.optional(),
   }).strict()).min(1).describe("Shots"),
-}).strict();
+}).strict().superRefine(validateDirectorUpsertIdentities);
 
 const tolerateScene = modelArgumentTolerance({ objectFields: ["scene"], arrayFields: ["actors", "blocking", "shots"] });
 const tolerateCast = modelArgumentTolerance({ objectFields: ["scene"], arrayFields: ["actors", "setPieces", "blocking"] });
