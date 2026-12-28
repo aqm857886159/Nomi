@@ -149,7 +149,7 @@ export const zhTimelineEditor = {
     why_neighbour: '碰到{{clips}}了',
   },
   transition: {
-    pickerTitle: '转场', close: '关闭转场选择器', addDefault: '加叠化', durationLabel: '时长', durationShorter: '转场调短一帧', durationLonger: '转场调长一帧', remove: '删除转场', fpsHint: '{{fps}} fps',
+    pickerTitle: '转场', close: '关闭转场选择器', durationLabel: '时长', durationShorter: '转场调短一帧', durationLonger: '转场调长一帧', remove: '删除转场', fpsHint: '{{fps}} fps',
     types: {
       cut: '硬切',
       dissolve: '叠化',
@@ -350,7 +350,7 @@ export const enTimelineEditor = {
     why_neighbour: 'blocked by {{clips}}',
   },
   transition: {
-    pickerTitle: 'Transition', close: 'Close transition picker', addDefault: 'Add dissolve', durationLabel: 'Duration', durationShorter: 'One frame shorter', durationLonger: 'One frame longer', remove: 'Remove transition', fpsHint: '{{fps}} fps',
+    pickerTitle: 'Transition', close: 'Close transition picker', durationLabel: 'Duration', durationShorter: 'One frame shorter', durationLonger: 'One frame longer', remove: 'Remove transition', fpsHint: '{{fps}} fps',
     types: {
       cut: 'Cut',
       dissolve: 'Dissolve',
