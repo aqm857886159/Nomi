@@ -68,6 +68,10 @@
     {
       "file": "src/workbench/creation/WritingExamples.tsx",
       "reason": "文稿借用同一组展示组件，文稿示例另有 WritingExamples 设计板。"
+    },
+    {
+      "file": "src/workbench/preview/EditingExamples.tsx",
+      "reason": "剪辑空页共用 StarterCards 和 StarterStage，由 EditingExamples 设计板覆盖。"
     }
   ],
   "functionCensus": [
