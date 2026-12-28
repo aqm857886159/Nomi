@@ -14,9 +14,11 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-import { scanEvidence, walkSites } from './lib/scanGuardDetect.mjs'
-import { implementationFiles } from './pre-push-gate-inputs.mjs'
+import { gitPaths } from './lib/gitPaths.mjs'
+import { scanEvidence, TEST_FILE, walkSites } from './lib/scanGuardDetect.mjs'
+import { implementationFiles, touchesCachedImplementation } from './pre-push-gate-inputs.mjs'
 
 /** 默认只看代码类扩展名；扫非代码文件（技能 md、站点 html、json 夹具）的守卫在条目里写 exts: '*'。 */
 const CODE_EXTS = ['ts', 'tsx', 'mts', 'cts', 'js', 'jsx', 'mjs', 'cjs']
@@ -55,6 +57,10 @@ export const SCAN_GUARDS = Object.freeze([
  */
 export const SCAN_GUARD_CI_ONLY = Object.freeze([
   {
+    reason: '扫描全部工作流以防文档修补器恢复自动提交。quality-gate.yml 的 Autosync publication regression 单独直跑，不重复占用推送前的底线守卫。',
+    files: ['docs/fixes/docs-autosync.node-test.mjs'],
+  },
+  {
     reason: 'Bucket-3 全仓扫描型守卫：由 Cloud CI Unit/Contracts 完整执行；本地 pre-push 仅保留 <=8 条快速底线守卫（<4s）以守住 <=25s 推送预算',
     files: [
       'scripts/model-status-one-home.test.mjs',
@@ -62,7 +68,6 @@ export const SCAN_GUARD_CI_ONLY = Object.freeze([
       'scripts/asset-file-owner.node-test.mjs',
       'tests/world/world.locks.test.mjs',
       'tests/ux/launcherDirs.test.mjs',
-      'scripts/typecheck.node-test.mjs',
       'electron/shared/modelArchetypes/capabilityTables.contract.test.ts',
       'src/workbench/generationCanvas/spend/sendCostFormat.test.ts',
       'tests/relay-onboarding/profile-statuses.test.mjs',
@@ -106,6 +111,7 @@ export const SCAN_GUARD_CI_ONLY = Object.freeze([
       'electron/capabilityCore/projectAgentProposalReceiptStore.test.ts',
       'electron/skills/builtinSkills.test.ts',
       'electron/skills/skillFrontmatter.test.ts',
+      'electron/skills/skillRuleConsistency.test.ts',
       'electron/catalog/curatedVideoSharedContracts.test.ts',
       'src/ui/input/resizeSeparatorGesture.structure.test.ts',
       'src/bundleAssetUrlBoundary.test.ts',
@@ -117,19 +123,16 @@ export const SCAN_GUARD_CI_ONLY = Object.freeze([
       'src/customEventWiring.test.ts',
       'src/design/mediaOverlayInk.test.ts',
       'src/design/menu.structure.test.ts',
-      'src/design/loadingMark.structure.test.ts',
       'src/design/outsidePress.structure.test.ts',
       'src/design/popoverTracking.structure.test.ts',
       'src/ui/app-shell/shell/nomiEntryLook.test.ts',
       'src/ui/app-shell/shell/narrowOneThreshold.structure.test.ts',
-      'src/ui/app-shell/shell/agentFormShownVsStored.structure.test.ts',
       'src/ui/browser/assetSurfaceInvariants.test.ts',
       'src/workbench/common/modelSelectStructure.test.ts',
       'src/workbench/common/richTextActions.structure.test.ts',
       'src/workbench/generation/dockCollapsePrefs.test.ts',
       'src/workbench/settings/settingsDialogStructure.test.ts',
       'src/workbench/generationCanvas/model/derivedOutput.test.ts',
-      'src/workbench/generationCanvas/nodes/ToolbarActionMenu.structure.test.ts',
       'src/workbench/generationCanvas/nodes/mediaPlaceholderShimmer.test.ts',
       'scripts/viteOptimizeDeps.test.mjs',
       'scripts/build-tailwind.test.ts',
@@ -140,22 +143,14 @@ export const SCAN_GUARD_CI_ONLY = Object.freeze([
       'src/workbench/project/projectActionIssuance.contract.test.ts',
       'src/assets/vendor-logos/vendorLogos.test.ts',
       'src/workbench/sessionCleanupCensus.test.ts',
-      'src/workbench/generationCanvas/components/canvasViewportMovers.structure.test.ts',
-      'src/workbench/workspaceRootGrid.structure.test.ts',
       'src/workbench/pageLayerCensus.test.ts',
-      'src/workbench/ai/pointer/pointerDoors.test.ts',
       'src/workbench/promptLibrary/userPromptDoors.guard.test.ts',
       'src/workbench/generationCanvas/nodes/fencedCanvas.invariant.test.ts',
       'src/workbench/generationCanvas/store/canvasReadyOwner.test.ts',
-      'src/workbench/generationCanvas/components/canvasControlsStructure.test.ts',
       'src/workbench/generationCanvas/reactFlow/canvasViewportScale.test.ts',
-      'src/workbench/generationCanvas/nodes/nodeInnerScrollNoWheel.test.ts',
       'src/workbench/generationCanvas/quickActions/deriveFromNode.noMoneyDoor.test.ts',
-      'src/workbench/generationCanvas/nodes/director/model/planOverrides.guard.test.ts',
-      'src/workbench/generationCanvas/nodes/director/panels/inspector/crowdEntry.structure.test.ts',
       'src/workbench/generationCanvas/nodes/director/panels/viewport/PipViewport.test.ts',
       'src/workbench/creation/storyboard/StoryboardShotTable.windowing.test.ts',
-      'src/workbench/creation/storyboard/storyboardTableReach.structure.test.ts',
       'src/workbench/timeline/timelineGesture.structure.test.ts',
       'scripts/packaging/onboarding-demo.test.ts',
       'scripts/agent-runtime-wiring.test.mjs',
@@ -277,6 +272,64 @@ export function touchesScanGuard(guard, changedFiles) {
     return (guard.roots ?? []).some((dir) => file === dir || file.startsWith(`${dir}/`))
   })
 }
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+export const VITEST_ENTRY = 'node_modules/vitest/vitest.mjs'
+
+/**
+ * 扫全仓 / 扫目录的守卫测试（登记表与理由见上方）：同一个 vitest 进程批量跑，改到哪几个守卫扫的目录（或守卫测试自己 / 它 import 的模块）就只带哪几个。
+ * 为什么要有：相关单测只挑「引用了改动文件」的测试，这类测试自己遍历源码，新增违规文件挑不中它（2026-10-10 一天漏 4 个）。
+ * 为什么批量：逐个起 vitest 进程，改一个 electron 文件要起 15 个进程（实测总和约 150 秒 CPU、墙钟 +29 秒）；一个进程跑同样 15 个文件 18 秒。
+ */
+const SCAN_GUARDS_TEST_TIMEOUT = '--testTimeout=180000'
+
+const isNodeTest = (file) => /\.node-test\.[cm]?[jt]s$/.test(file)
+
+/**
+ * 按模块登记带出来的守卫（SCAN_MODULES）：import 了已登记模块、且证据全在这些模块里的测试。
+ * 要走全部被跟踪测试的 import 闭包，所以只在改动碰到模块的 roots / 模块自己时才算（算不出改动 = 全算），算过缓存。
+ */
+let derivedGuardsCache = null
+function derivedScanGuards(files, nodeTests) {
+  const touchesModule = files === null || Object.entries(SCAN_MODULES).some(([file, entry]) => files.includes(file) || touchesScanGuard({ roots: entry.roots, exts: entry.exts }, files))
+  if (!touchesModule) return []
+  derivedGuardsCache ??= moduleScanGuards(repoRoot, gitPaths(['ls-files'], { cwd: repoRoot }).filter((file) => TEST_FILE.test(file)))
+  return derivedGuardsCache.filter((guard) => isNodeTest(guard.file) === nodeTests && !SCAN_GUARDS.some((item) => item.file === guard.file))
+}
+
+/** 登记在 SCAN_GUARDS 里的守卫：算不出改动 = 全部（入口 argv 用它，不触发模块派生的整库识别）。 */
+export function scanGuardsToRun(files, nodeTests = false) {
+  const guards = SCAN_GUARDS.filter((guard) => isNodeTest(guard.file) === nodeTests)
+  if (files === null) return guards
+  return [...guards, ...derivedScanGuards(files, nodeTests)].filter((guard) => {
+    if (touchesScanGuard(guard, files)) return true
+    return touchesCachedImplementation(`guard:${guard.file}`, files, () => [guard.file])
+  })
+}
+
+/** 批量门岗真正要跑的：登记的 + 模块派生的；算不出改动时派生的也全带。 */
+function scanGuardBatch(files, nodeTests = false) {
+  return files === null ? [...scanGuardsToRun(null, nodeTests), ...derivedScanGuards(null, nodeTests)] : scanGuardsToRun(files, nodeTests)
+}
+
+export const SCAN_GUARD_BATCHES = Object.freeze([
+  // 扫全仓 / 扫目录的守卫测试（单跑 2–13 秒，批量一个进程）：入口文件 = 全部登记的守卫（给「实现闭包被改 → 选中」和相关单测排除用），实际要跑的由 argvFor 按改动挑
+  {
+    name: SCAN_GUARDS_GATE,
+    // 扫描型测试的耗时跟着机器负载走（单跑最长约 13 秒，本机同时跑走查 / 构建时同一条超过 30 秒——2026-10-10 #1128 推送被它假红）。超时不是它们要报的信号，放宽到 3 分钟；真卡死由推送前钩子的总时限兜。
+    argv: [VITEST_ENTRY, 'run', SCAN_GUARDS_TEST_TIMEOUT, ...scanGuardsToRun(null).map((guard) => guard.file)],
+    argvFor: (files) => [VITEST_ENTRY, 'run', SCAN_GUARDS_TEST_TIMEOUT, ...scanGuardBatch(files).map((guard) => guard.file)],
+    rerun: 'node node_modules/vitest/vitest.mjs run <上面输出里 FAIL 点名的守卫测试文件>',
+    when: (files) => scanGuardsToRun(files).length > 0,
+  },
+  {
+    name: 'test:node-scan-guards',
+    argv: ['--import=tsx', '--test', ...scanGuardsToRun(null, true).map((guard) => guard.file)],
+    argvFor: (files) => ['--import=tsx', '--test', ...scanGuardBatch(files, true).map((guard) => guard.file)],
+    rerun: 'node --import tsx --test <上面输出里点名的 node 守卫测试文件>',
+    when: (files) => scanGuardsToRun(files, true).length > 0,
+  },
+])
 
 /**
  * 核对账：仓库里每个「扫描型守卫测试」都必须有去处。返回问题列表（空 = 通过）。

@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "document.write",
-  "description": "Write prose at cursor, over selection, or at document end. Writing, rewriting, tightening or extending script text. No diffs, summaries or plans. Not for shots (add_shots, add_anchors, update_shots). Read selection first (read_script) unless told verbatim.",
+  "description": "Write prose at cursor, over selection, or at document end. Writing or revising script text. Not for shots (add_shots, add_anchors, update_shots). Read selection first (read_script) unless verbatim.",
   "effect": "reversible_local",
   "effectGroups": null,
   "examples": [
@@ -18,6 +18,9 @@
     "timeoutMs": 60000
   },
   "internalGroup": null,
+  "mcpGuidelines": [
+    "Write finished prose. Never send a diff, summary or plan."
+  ],
   "mcpTransportFields": {
     "documentId": {
       "description": "Defaults to the active creation document.",
@@ -29,15 +32,11 @@
   "nextAction": "none",
   "profileReason": null,
   "profiles": null,
-  "promptGuidelines": [
-    "Write finished prose. Never send a diff, summary or plan."
-  ],
-  "promptSnippet": "Write prose at cursor, over selection, or at document end.",
   "publishedJsonSchema": {
     "additionalProperties": false,
     "properties": {
       "content": {
-        "description": "Exact prose or Markdown. No diffs or summaries.",
+        "description": "Prose/Markdown (no diffs/summaries).",
         "pattern": "[\\s\\S]",
         "type": "string"
       },

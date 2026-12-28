@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "generation.plan",
-  "description": "Edit existing shots or reference cards. Changing prompt, title, duration, ratio, model, settings or references. New shots: add_shots; links/layout: arrange_canvas; text nodes: write_node_text. Patch only supplied fields per item; shotId from look_at_canvas or last reply. reset restores defaults; prompts/lists replace; options merge by name. Cannot be undone in Nomi. This local edit grants no new spending permission; use the tool result for any generation status.",
+  "description": "Edit existing shots or reference cards. Changing prompt, title, duration, ratio, model, options or refs. New shots: add_shots; links/layout: arrange_canvas; text nodes: write_node_text. Patches supplied fields only; shotId from look_at_canvas or last reply. reset clears to default; lists replace; options merge by name. Repeat style across prompts. Only the user can undo it (Cmd+Z / Ctrl+Z).",
   "effect": "reversible_local",
   "effectGroups": null,
   "examples": [
@@ -27,6 +27,7 @@
     "timeoutMs": 60000
   },
   "internalGroup": "generation",
+  "mcpGuidelines": null,
   "mcpTransportFields": null,
   "name": "update_shots",
   "nextAction": "none",
@@ -34,11 +35,6 @@
   "profiles": [
     "internal"
   ],
-  "promptGuidelines": [
-    "Read before you write: use only IDs read in this conversation.",
-    "When YOU compose a node prompt (the user asked you to write or polish it, or only described an idea): high-quality generation prompt, in the SAME language as the user (Chinese user → Chinese prompt). Write it as a STRUCTURED skeleton, not a run-on sentence. When the user supplied the exact prompt text, copy it verbatim instead and add nothing (no extra atmosphere, light or style words). The skeleton:\n- character/scene reference card: stable appearance/environment description + unified style keywords (neutral full-body pose for a character, empty wide establishing shot for a scene; no plot action).\n- image / keyframe shot: scene·time·light → subject·action·expression → shot language (wide / close-up / low-angle…) → style keywords.\n- video shot: camera move (push / pull / pan / track…) → on-screen action progression → rhythm & duration feel; do NOT restate the static keyframe description.\nKeep the same subject's appearance description consistent across shots. agent-artifact nodes carry no prompt: send an empty string."
-  ],
-  "promptSnippet": "Edit existing shots or reference cards.",
   "publishedJsonSchema": {
     "additionalProperties": false,
     "properties": {
@@ -48,7 +44,7 @@
           "additionalProperties": false,
           "properties": {
             "anchorIds": {
-              "description": "Replacement list",
+              "description": "Replaces list",
               "items": {
                 "pattern": "\\S",
                 "type": "string"
@@ -59,45 +55,6 @@
               "description": "e.g. 16:9 or auto",
               "pattern": "\\S",
               "type": "string"
-            },
-            "card": {
-              "additionalProperties": false,
-              "description": "Card fields only",
-              "properties": {
-                "carrier": {
-                  "description": "Image or text-only",
-                  "enum": [
-                    "visual",
-                    "text"
-                  ],
-                  "type": "string"
-                },
-                "dynamicFeatures": {
-                  "description": "Clothes/state",
-                  "type": "string"
-                },
-                "scope": {
-                  "description": "All or named shots",
-                  "enum": [
-                    "all",
-                    "selective"
-                  ],
-                  "type": "string"
-                },
-                "staticFeatures": {
-                  "description": "Unchanging features",
-                  "type": "string"
-                },
-                "variants": {
-                  "description": "Other looks",
-                  "items": {
-                    "pattern": "\\S",
-                    "type": "string"
-                  },
-                  "type": "array"
-                }
-              },
-              "type": "object"
             },
             "durationSec": {
               "description": "Seconds",
@@ -122,27 +79,27 @@
               "type": "string"
             },
             "modeId": {
-              "description": "From list_models (default matches refs)",
+              "description": "Mode id (default matches refs)",
               "pattern": "\\S",
               "type": "string"
             },
             "model": {
-              "description": "Full model name (default user's)",
+              "description": "Model id@vendor (default user's)",
               "pattern": "\\S",
               "type": "string"
             },
             "options": {
-              "description": "Model options (e.g. resolution)",
+              "description": "Model-specific options from list_models (e.g. resolution)",
               "items": {
                 "additionalProperties": false,
                 "properties": {
                   "name": {
-                    "description": "From list_models",
+                    "description": "Option key from list_models (never duration or aspectRatio)",
                     "pattern": "\\S",
                     "type": "string"
                   },
                   "value": {
-                    "description": "String value",
+                    "description": "Allowed value as string from list_models",
                     "type": "string"
                   }
                 },
@@ -155,12 +112,12 @@
               "type": "array"
             },
             "prompt": {
-              "description": "New prompt\nmaxLength=8000.",
+              "description": "Prompt\nmaxLength=8000.",
               "pattern": "[\\s\\S]",
               "type": "string"
             },
             "references": {
-              "description": "Replacement list",
+              "description": "Replaces list",
               "items": {
                 "pattern": "\\S",
                 "type": "string"
@@ -187,12 +144,12 @@
               "type": "string"
             },
             "title": {
-              "description": "New title\nmaxLength=120.",
+              "description": "Title\nmaxLength=120.",
               "pattern": "\\S",
               "type": "string"
             },
             "variantId": {
-              "description": "From list_models",
+              "description": "Variant id (list_models)",
               "pattern": "\\S",
               "type": "string"
             }
@@ -207,7 +164,7 @@
         "type": "array"
       },
       "operationId": {
-        "description": "Plan id (omit for canvas node ids)\nmaxLength=160.",
+        "description": "Plan id (omit for canvas ids)\nmaxLength=160.",
         "pattern": "\\S",
         "type": "string"
       }

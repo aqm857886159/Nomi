@@ -1,3 +1,5 @@
+import { useNodePromptFocusRequest } from './nodePromptFocus'
+import { VIDEO_TOOL } from './videoToolbarModel'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconCheck, IconCut, IconDownload, IconLayoutRows, IconMaximize, IconPhoto, IconPlayerTrackNext, IconPlayerTrackPrev, IconLock, IconTable } from '@tabler/icons-react'
@@ -52,6 +54,11 @@ export default function NodeVideoFrameToolbar({ reportFeedback, node, downloadin
   const clock = useNodeVideoClock(session.player)
   const [shotCutOpen, setShotCutOpen] = React.useState(false)
   const [clipOpen, setClipOpen] = React.useState(false)
+  const openCuts = () => { setClipOpen(false); setShotCutOpen(true) }
+  useNodePromptFocusRequest(node.id, busy || inListDetail ? null : () => {
+    openCuts()
+    return true
+  }, VIDEO_TOOL.cuts)
   const capture = (request: VideoFrameRequest) => session.capture(request, reportFeedback)
   return (
     <>
@@ -65,20 +72,20 @@ export default function NodeVideoFrameToolbar({ reportFeedback, node, downloadin
     {shotCutOpen ? <NodeShotCutPanel onFeedback={reportFeedback} node={node} onClose={() => setShotCutOpen(false)} /> : null}
     <FloatingToolbarShell ariaLabel={t('generationCommon.videoToolbar.aria')} nodeId={node.id}>
       <ToolbarActionMenu
-        id="capture-frame"
+        id={VIDEO_TOOL.capture}
         icon={<IconPhoto size={I.size} stroke={I.stroke} />}
         label={busy ? t('generationCommon.videoToolbar.capturing') : t('generationCommon.videoToolbar.captureFrame')}
         menuLabel={t('generationCommon.videoToolbar.captureFrame')}
         disabled={busy}
         items={[
-          { id: 'capture-first', icon: IconPlayerTrackPrev as WorkbenchMenuIcon, label: t('generationCommon.videoToolbar.firstFrame'), onSelect: () => capture('first') },
-          { id: 'capture-last', icon: IconPlayerTrackNext as WorkbenchMenuIcon, label: t('generationCommon.videoToolbar.lastFrame'), onSelect: () => capture('last') },
+          { id: VIDEO_TOOL.first, icon: IconPlayerTrackPrev as WorkbenchMenuIcon, label: t('generationCommon.videoToolbar.firstFrame'), onSelect: () => capture('first') },
+          { id: VIDEO_TOOL.last, icon: IconPlayerTrackNext as WorkbenchMenuIcon, label: t('generationCommon.videoToolbar.lastFrame'), onSelect: () => capture('last') },
         ]}
       />
       <ToolbarButton
         icon={<IconCut size={I.size} stroke={I.stroke} />}
         label={t(clipOpen ? 'generationCommon.videoTrim.confirm' : 'generationCommon.videoTrim.toolbar')}
-        actionId="trim"
+        actionId={VIDEO_TOOL.trim}
         accent={clipOpen}
         disabled={busy || (clipOpen && (!clock.ready || clock.duration < 0.1))}
         onClick={() => {
@@ -89,15 +96,15 @@ export default function NodeVideoFrameToolbar({ reportFeedback, node, downloadin
         }}
       />
       <ToolbarActionMenu
-        id="break-down"
+        id={VIDEO_TOOL.breakdown}
         icon={<IconLayoutRows size={I.size} stroke={I.stroke} />}
         label={t('generationCommon.videoToolbar.breakDown')}
         menuLabel={t('generationCommon.videoToolbar.breakDown')}
         disabled={busy}
         items={[
-          { id: 'shot-cuts', icon: IconLayoutRows as WorkbenchMenuIcon, label: t('generationCommon.videoToolbar.shotCuts'), description: t('generationCommon.videoToolbar.shotCutsHint'), onSelect: () => { setClipOpen(false); setShotCutOpen(true) } },
+          { id: VIDEO_TOOL.cuts, icon: IconLayoutRows as WorkbenchMenuIcon, label: t('generationCommon.videoToolbar.shotCuts'), description: t('generationCommon.videoToolbar.shotCutsHint'), onSelect: openCuts },
           {
-            id: 'shot-table',
+            id: VIDEO_TOOL.table,
             icon: IconTable as WorkbenchMenuIcon,
             label: t('generationCommon.videoToolbar.shotTable'),
             description: t('generationCommon.videoToolbar.deconstructHint'),
@@ -106,15 +113,15 @@ export default function NodeVideoFrameToolbar({ reportFeedback, node, downloadin
           },
         ]}
       />
-      <NodeDepthActionButton reportFeedback={reportFeedback} node={node} disabled={busy} />
-      {inListDetail ? null : <ToolbarDuplicateVariantButton nodeId={node.id} />}
+      <NodeDepthActionButton key={VIDEO_TOOL.depth} reportFeedback={reportFeedback} node={node} disabled={busy} />
+      {inListDetail ? null : <ToolbarDuplicateVariantButton key={VIDEO_TOOL.duplicate} nodeId={node.id} />}
       {(() => {
         // 列表大详情里 复制为变体 / 定稿 / 全屏 / 下载 / 记录 都在顶栏 ⋯ 菜单（拿走、管理离开创作中轴），这一行只留「接着做」。
         if (inListDetail) return null
         const freeze = anchorFreezeToolbarProps(node)
         return freeze.canFreezeShot && freeze.onToggleFreeze ? (
           <ToolbarIconButton
-            actionId="toggle-frozen"
+            actionId={VIDEO_TOOL.freeze}
             icon={freeze.frozen ? <IconCheck size={I.size} stroke={I.stroke} /> : <IconLock size={I.size} stroke={I.stroke} />}
             title={freeze.frozen ? t('generationCommon.imageToolbar.shotFinalizedHint') : t('generationCommon.imageToolbar.shotFinalizeHint')}
             ariaLabel={freeze.frozen ? t('generationCommon.imageToolbar.shotFinalized') : t('generationCommon.imageToolbar.shotFinalize')}
@@ -126,19 +133,21 @@ export default function NodeVideoFrameToolbar({ reportFeedback, node, downloadin
         <>
           <ToolbarDivider />
           <ToolbarIconButton
+            actionId={VIDEO_TOOL.fullscreen}
             icon={<IconMaximize size={I.size} stroke={I.stroke} />}
             title={t('generationCommon.videoToolbar.fullscreen')}
             ariaLabel={t('generationCommon.videoToolbar.fullscreenAria')}
             onClick={onPreview}
           />
           <ToolbarIconButton
+            actionId={VIDEO_TOOL.download}
             icon={<IconDownload size={I.size} stroke={I.stroke} />}
             ariaLabel={t('generationCommon.imageToolbar.download')}
             title={t('generationCommon.imageToolbar.downloadHint')}
             disabled={downloading}
             onClick={onDownload}
           />
-          <ToolbarProvenanceButton onOpen={onOpenProvenance} />
+          <ToolbarProvenanceButton key={VIDEO_TOOL.provenance} onOpen={onOpenProvenance} />
         </>
       )}
       </FloatingToolbarShell>

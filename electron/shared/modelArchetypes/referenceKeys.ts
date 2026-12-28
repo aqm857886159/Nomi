@@ -12,7 +12,8 @@
 //   ① TRANSLATED_REFERENCE_INPUT_KEYS：主进程把参考翻成请求体之前读的标准输入键（不是请求体键）；
 //   ② 每个档案每个方式的参考槽 inputKey 与合并键 combineSlotsInto.key——按 M1 合同，请求体就是从这些键读参考；
 //   ③ Run 路（引擎 B）合同参数里认的参考键（apimartReferenceKeyDeclarations；以前还配一张别名镜像表，S3 删了，放置只走降级函数）；
-//   ④ 档案的 headlessReferenceKeys：请求体认、生成框没有控件的参考输入（KIE Gemini Omni 的 video_list…、fal 改图的 mask_url）；
+//   ④ 档案里不进参考槽的图：headlessReferenceKeys（请求体认、生成框没有控件，KIE Gemini Omni 的 video_list…）
+//      和 regionEdit.key（「改一块」那张圈图，只随那一次请求发，节点上残留的一律清）；
 //   ⑤ REFERENCE_PARKED_KEY：节点上「先放一边」的旧工程残留（不是请求输入，但装的是图）；
 //   ⑥ DERIVED_REFERENCE_CARRIER_KEYS：主进程 taskTemplateParams 把标准参考输入造型成协议形状的请求体键（chat 图片项、JSON 改图）。
 // 完整性门：referenceSentWithinInUse.property.test.ts「键表完整性」——内置目录每条请求体读的键都要能归类，
@@ -239,10 +240,14 @@ function mergeDeclaration(
   });
 }
 
+/** 档案里不进参考槽、但请求体会当图读的键。 */
+export const unslottedReferenceKeys = (archetype: ModelArchetype): string[] =>
+  [...archetype.headlessReferenceKeys ?? [], ...(archetype.regionEdit ? [archetype.regionEdit.key] : [])];
+
 function declaredArchetypeReferenceKeyDeclarations(): Map<string, ReferenceKeyDeclaration> {
   const declarations = new Map<string, ReferenceKeyDeclaration>();
   for (const archetype of everyBuiltInArchetype()) {
-    for (const key of archetype.headlessReferenceKeys ?? []) {
+    for (const key of unslottedReferenceKeys(archetype)) {
       const declaration = headlessReferenceKeyDeclarations[key];
       if (!declaration) throw new Error(`headless reference key has no explicit media declaration: ${key}`);
       mergeDeclaration(declarations, key, declaration);
@@ -382,7 +387,7 @@ export function referenceKeyCapacityDeclarationFor(
         };
       }
     }
-    for (const candidate of archetype.headlessReferenceKeys ?? []) {
+    for (const candidate of unslottedReferenceKeys(archetype)) {
       if (candidate === normalized) {
         const generic = referenceKeyDeclarationFor(normalized);
         if (generic) return { ...generic, source: "model-declaration" };

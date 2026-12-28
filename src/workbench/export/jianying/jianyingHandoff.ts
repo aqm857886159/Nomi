@@ -72,8 +72,9 @@ export async function startJianyingHandoff(projectName: string): Promise<void> {
     })
     controller.signal.throwIfAborted()
     const textLayers: JianyingTextLayer[] = layoutTextOverlays(timeline, manifest.profile.width, manifest.profile.height)
-      .map(({ clip, box }) => ({
+      .map(({ clip, row, box }) => ({
           id: clip.id,
+          row,
           startFrame: clip.startFrame,
           endFrame: clip.endFrame,
           text: clip.text.trim(),

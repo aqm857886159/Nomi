@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-// 门岗（PR 正文判据族，CI 与 push 前都跑；档位见用法）：设计卡 / 独立验收 + 功能分类决定的测试路由 + 规则与门岗的改动范围。
-// 判据全在 scripts/pr-body-criteria.mjs（与 scripts/pr-judgement-lib.mjs），合并前扫描（scripts/merge-preflight.mjs）调同一份，
-// 所以推送时判什么、合并前就判什么（#1094：两边口径不一，推送放行、合并才红）；这里只负责从本地 git 取数：
+// 门岗（PR 正文判据族，推送前与云端 PR Body 共用；档位见用法）：
+// 判据全在 scripts/pr-body-criteria.mjs（与 scripts/lib/prBodyBlockers.mjs / scripts/pr-judgement-lib.mjs），
+// 推送档与云端 PR Body 合并档调同一份；这里只负责从本地 git 取数（支持 PR_JUDGEMENT_HEAD_REF 以运行主干版判据审 PR 头）：
 //   · PR 正文：scripts/lib/prBody.mjs 的唯一取法（pull_request 事件里必查、取不到 = 红；本地没有 PR 就跳过）；
 //   · 改动文件 / 状态 / package.json 被删行 / 逃逸账本被删条目（条目文件被删）：对 merge-base(HEAD, origin/main) 做 git diff
-//     （scripts/lib/prChanges.mjs，和合并前扫描同一个函数；输出格式钉死，本机的 color.ui / diff.noprefix 等配置改不了）；
+//     （scripts/lib/prChanges.mjs，输出格式钉死，本机的 color.ui / diff.noprefix 等配置改不了）；
 //   · 标题（判 feat / fix）和创建时间与正文一次取回。草稿可用 NOMI_PR_TITLE 指定拟用标题，取不到创建时间按已生效处理。
 //
 // 用法：
@@ -27,20 +27,28 @@ import { knownScenarios, scenarioEntriesFromReader } from './perf-scenarios-lib.
 import { evaluatePlans, evaluatePullRequest, referencedPlans, scopePlansToChanged } from './prior-art-lib.mjs'
 import { GENERATED_ALLOWLIST_FILE, checkGeneratedWeight, loadRoutingTable, ROUTING_FILE, toolGaps } from './pr-judgement-lib.mjs'
 import { permissionListDrift } from './lib/bottomLinePaths.mjs'
-import { pushApprovals, resolveEffectiveAllowlist } from './lib/coordApprovals.mjs'
+import { resolveEffectiveAllowlist } from './lib/governanceRatchets.mjs'
 import defaultAllowlist from '../docs/engineering/generated-allowlist.json' with { type: 'json' }
 import { SELF_WRITTEN_FILE, registryChanges, selfWrittenGrowth } from './self-written-lib.mjs'
-import { prChanges } from './lib/prChanges.mjs'
+import { newDependencies, prChanges } from './lib/prChanges.mjs'
 
 const repoRoot = process.env.PR_JUDGEMENT_REPO_ROOT || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const git = (args) => execFileSync('git', args, { cwd: repoRoot, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] })
 
-function resolveBase() {
+function resolveHead() {
+  const explicit = process.env.PR_JUDGEMENT_HEAD_REF?.trim()
+  if (explicit && !/^0+$/.test(explicit)) {
+    try { return git(['rev-parse', '--verify', `${explicit}^{commit}`]).trim() } catch { /* 往下找 */ }
+  }
+  return 'HEAD'
+}
+
+function resolveBase(headRef = 'HEAD') {
   const explicit = process.env.PR_JUDGEMENT_BASE_REF?.trim()
   if (explicit && !/^0+$/.test(explicit)) {
     try { git(['rev-parse', '--verify', `${explicit}^{commit}`]); return explicit } catch { /* 往下找 */ }
   }
-  try { return git(['merge-base', 'HEAD', 'origin/main']).trim() } catch { return null }
+  try { return git(['merge-base', headRef, 'origin/main']).trim() } catch { return null }
 }
 
 export function checkPriorArtAlongside({ base, head = 'HEAD', files, body, show }) {
@@ -88,22 +96,23 @@ function main() {
     if (raw === null) return null
     try { return JSON.parse(raw) } catch { return 'invalid-json' }
   }
+  const headRef = resolveHead()
   const pr = resolvePullRequestBody({ cwd: repoRoot })
   if (!pr.available) {
     if (pr.required) {
       console.error(`✖ PR 正文取不到，无法判功能分类 / 验收证据 / 规则与门岗范围：${pr.reason}`)
       return 1
     }
-    const baseForWeight = resolveBase()
+    const baseForWeight = resolveBase(headRef)
     if (baseForWeight) {
       const showForWeight = (ref, file) => { try { return git(['show', `${ref}:${file}`]) } catch { return null } }
-      const { files: weightFiles } = prChanges({ git, base: baseForWeight, head: 'HEAD', contentScope: '^$' })
+      const { files: weightFiles } = prChanges({ git, base: baseForWeight, head: headRef, contentScope: '^$' })
       const touchedAllowlist = weightFiles.some((file) => file.path === GENERATED_ALLOWLIST_FILE)
       const baseAllowlist = parseAllowlist(showForWeight(baseForWeight, GENERATED_ALLOWLIST_FILE))
       const headAllowlist = touchedAllowlist
-        ? (weightFiles.find((file) => file.path === GENERATED_ALLOWLIST_FILE)?.status === 'D' ? 'deleted' : parseAllowlist(showForWeight('HEAD', GENERATED_ALLOWLIST_FILE)))
+        ? (weightFiles.find((file) => file.path === GENERATED_ALLOWLIST_FILE)?.status === 'D' ? 'deleted' : parseAllowlist(showForWeight(headRef, GENERATED_ALLOWLIST_FILE)))
         : undefined
-      const resolved = resolveEffectiveAllowlist({ files: weightFiles, baseAllowlist, headAllowlist, fallbackAllowlist: defaultAllowlist, approvals: pushApprovals() })
+      const resolved = resolveEffectiveAllowlist({ files: weightFiles, baseAllowlist, headAllowlist, fallbackAllowlist: defaultAllowlist })
       const weight = checkGeneratedWeight(weightFiles, resolved.allowlist, { headAllowlist: resolved.headAllowlist, unapprovedGlobs: resolved.unapprovedGlobs })
       if (!weight.ok) {
         for (const line of weight.lines) console.log(line)
@@ -114,52 +123,73 @@ function main() {
     console.log(`⏭️ PR 正文判据跳过（${pr.reason}）`)
     return 0
   }
-  const base = resolveBase()
-  if (!base) {
-    console.error('✖ 拿不到可信 base（merge-base(HEAD, origin/main)），无法判改动范围——不拿算不出来当通过')
-    return 1
-  }
-  // 新增行按文件取（AbortController 只在非测试文件里认，#1038）；文件表 / 新增行 / package.json 被删行和合并前扫描同一个函数
-  const show = (ref, file) => { try { return git(['show', `${ref}:${file}`]) } catch { return null } }
-  // 政策表（路由表）取 base 版本：PR 不能放宽自己的路由要求（G-perfreg 分工：政策取 main，可扩充数据取 PR 头）
-  const policyTable = JSON.parse(show(base, ROUTING_FILE) ?? 'null')
-  if (!policyTable) {
-    console.error(`✖ 拿不到 base 上的路由政策表（${ROUTING_FILE}），无法判——不拿 PR 头上的版本顶替`)
-    return 1
-  }
-  const { files, addedByFile, removedByFile } = prChanges({ git, base, head: 'HEAD', contentScope: policyTable.abortSignal?.scope })
-  // 逃逸账本一条一个文件：条目被删 = 条目文件在 base 有、HEAD 没有；转 fixed 看两版（同一份 ledgerChanges）。
-  const ledger = { transitions: [], ids: [], removed: [] }
-  if (files.some((file) => escapeIdOfPath(file.path))) {
-    const changes = ledgerChanges(files, (file, side) => show(side === 'base' ? base : 'HEAD', file))
-    ledger.transitions = changes.transitions
-    ledger.removed = changes.removed
-    ledger.ids = gitPaths(['ls-tree', '--name-only', 'HEAD', `${ESCAPE_LEDGER_DIR}/`], { cwd: repoRoot }).map((name) => escapeIdOfPath(name)).filter(Boolean)
-  }
-  // 性能场景 id：基线登记表（base 版本）∪ 本 PR 新增 / 改动的场景文件（HEAD 版本）；与合并前扫描同一个 knownScenarios（G-perfreg）
-  const scenarioRe = /^tests\/perf\/scenarios\/[^/]+\.json$/
-  const baseScenarios = new Map(readTreeTexts(repoRoot, base, ['tests/perf/scenarios/'], scenarioRe)
-    .map((entry) => [path.posix.basename(entry.path), entry.text]))
-  const scenarios = knownScenarios({
-    baseEntries: scenarioEntriesFromReader([...baseScenarios.keys()], (name) => baseScenarios.get(name)),
-    prFiles: files.filter((file) => file.status !== 'D' && scenarioRe.test(file.path)).map((file) => ({ file: file.path, content: show('HEAD', file.path) })),
-    removedFiles: files.filter((file) => file.status === 'D' && scenarioRe.test(file.path)).map((file) => file.path),
-  })
-  const touchedAllowlist = files.some((file) => file.path === GENERATED_ALLOWLIST_FILE)
-  const baseAllowlist = parseAllowlist(show(base, GENERATED_ALLOWLIST_FILE))
-  const headAllowlist = touchedAllowlist
-    ? (files.find((file) => file.path === GENERATED_ALLOWLIST_FILE)?.status === 'D' ? 'deleted' : parseAllowlist(show('HEAD', GENERATED_ALLOWLIST_FILE)))
-    : undefined
+  const base = resolveBase(headRef)
   const title = pr.title ?? process.env.NOMI_PR_TITLE
   const createdAt = pr.createdAt ?? process.env.PR_JUDGEMENT_CREATED_AT ?? null
-  // 自写净增：两边都按 PR 头的登记表量（补登记一个旧文件不算变多）。登记表写坏了就抛错，不当成 0。
-  const registryText = show('HEAD', SELF_WRITTEN_FILE) // 没有登记表就没有登记范围（登记表缺失由 check:self-written 拦）
-  const growth = registryText === null ? null : selfWrittenGrowth({ git, base, head: 'HEAD', registry: JSON.parse(registryText) })
-  const result = evaluatePrBody({ selfWrittenGrowth: growth, title, body: pr.body, files, baseAllowlist, headAllowlist, addedByFile, removedByFile, ledger, createdAt, stage, scenarios, table: policyTable })
+  const show = (ref, file) => { try { return git(['show', `${ref}:${file}`]) } catch { return null } }
+  let result
+  let checkedFiles
+  if (!base) {
+    if (Array.isArray(pr.files) && pr.files.length > 0) {
+      checkedFiles = pr.files
+      const fallbackTable = loadRoutingTable(repoRoot)
+      result = evaluatePrBody({
+        title,
+        body: pr.body,
+        files: pr.files,
+        comments: pr.comments,
+        createdAt,
+        stage,
+        paidStrict: stage === 'merge',
+        table: fallbackTable,
+        evidence: { headSha: pr.headRefOid ?? null },
+      })
+    } else {
+      console.error('✖ 拿不到可信 base（merge-base(HEAD, origin/main)）且无 PR 文件列表，无法判改动范围——不拿算不出来当通过')
+      return 1
+    }
+  } else {
+    // 新增行按文件取（AbortController 只在非测试文件里认，#1038）；文件表 / 新增行 / package.json 被删行共用 prChanges
+    // 政策表（路由表）取 base 版本：PR 不能放宽自己的路由要求（G-perfreg 分工：政策取 main，可扩充数据取 PR 头）
+    const policyTable = JSON.parse(show(base, ROUTING_FILE) ?? 'null')
+    if (!policyTable) {
+      console.error(`✖ 拿不到 base 上的路由政策表（${ROUTING_FILE}），无法判——不拿 PR 头上的版本顶替`)
+      return 1
+    }
+    const { files, addedByFile, removedByFile } = prChanges({ git, base, head: headRef, contentScope: policyTable.abortSignal?.scope })
+    checkedFiles = files
+    // 逃逸账本一条一个文件：条目被删 = 条目文件在 base 有、HEAD 没有；转 fixed 看两版（同一份 ledgerChanges）。
+    const ledger = { transitions: [], ids: [], removed: [] }
+    if (files.some((file) => escapeIdOfPath(file.path))) {
+      const changes = ledgerChanges(files, (file, side) => show(side === 'base' ? base : headRef, file))
+      ledger.transitions = changes.transitions
+      ledger.removed = changes.removed
+      ledger.ids = gitPaths(['ls-tree', '--name-only', headRef, `${ESCAPE_LEDGER_DIR}/`], { cwd: repoRoot }).map((name) => escapeIdOfPath(name)).filter(Boolean)
+    }
+    // 性能场景 id：基线登记表（base 版本）∪ 本 PR 新增 / 改动的场景文件（PR 头版本）
+    const scenarioRe = /^tests\/perf\/scenarios\/[^/]+\.json$/
+    const baseScenarios = new Map(readTreeTexts(repoRoot, base, ['tests/perf/scenarios/'], scenarioRe)
+      .map((entry) => [path.posix.basename(entry.path), entry.text]))
+    const scenarios = knownScenarios({
+      baseEntries: scenarioEntriesFromReader([...baseScenarios.keys()], (name) => baseScenarios.get(name)),
+      prFiles: files.filter((file) => file.status !== 'D' && scenarioRe.test(file.path)).map((file) => ({ file: file.path, content: show(headRef, file.path) })),
+      removedFiles: files.filter((file) => file.status === 'D' && scenarioRe.test(file.path)).map((file) => file.path),
+    })
+    const touchedAllowlist = files.some((file) => file.path === GENERATED_ALLOWLIST_FILE)
+    const baseAllowlist = parseAllowlist(show(base, GENERATED_ALLOWLIST_FILE))
+    const headAllowlist = touchedAllowlist
+      ? (files.find((file) => file.path === GENERATED_ALLOWLIST_FILE)?.status === 'D' ? 'deleted' : parseAllowlist(show(headRef, GENERATED_ALLOWLIST_FILE)))
+      : undefined
+    // 自写净增：两边都按 PR 头的登记表量（补登记一个旧文件不算变多）。登记表写坏了就抛错，不当成 0。
+    const registryText = show(headRef, SELF_WRITTEN_FILE) // 没有登记表就没有登记范围（登记表缺失由 check:self-written 拦）
+    const growth = registryText === null ? null : selfWrittenGrowth({ git, base, head: headRef, registry: JSON.parse(registryText) })
+    const newDependencyNames = newDependencies({ git, base, head: headRef })
+    result = evaluatePrBody({ selfWrittenGrowth: growth, newDependencyNames, title, body: pr.body, files, comments: pr.comments, baseAllowlist, headAllowlist, addedByFile, removedByFile, ledger, createdAt, stage, paidStrict: stage === 'merge', scenarios, table: policyTable })
+  }
   const labels = result.bottomLine?.labels ?? []
   console.log(`PR 正文判据（${stage === 'merge' ? '合并档' : '推送档'}，正文取自 ${pr.source}）：底线命中 = ${labels.length ? labels.join('、') : '（无）'}`)
   for (const line of result.lines) console.log(line)
-  const drift = permissionListDrift(files, (file) => show('HEAD', file))
+  const drift = permissionListDrift(checkedFiles, (file) => show(headRef, file))
   if (drift.length) {
     for (const line of drift) console.error(`✖ ${line}`)
     return 1

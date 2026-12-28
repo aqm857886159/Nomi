@@ -316,7 +316,7 @@ try {
   // ① 镜头 1 参考行的「+」→ 参考选择器「画布」一栏 → 点画布上那张第 2 版（主图）→ 挂成这一镜的参考，行上出现小图。
   await switchWorkspace(win, 'creation')
   await openStoryboardEditor(win)
-  await clickOrFail(row().locator('[data-storyboard-ref-add="own"] [data-asset-add-tile]').first(), '镜头 1 参考行的「+」')
+  await clickOrFail(row().locator('[data-storyboard-ref-add="own"]').first(), '镜头 1 参考行的「+」')
   const picker = win.locator('[data-testid="asset-picker"]').last()
   await expectVisible(picker, '「+」打开参考选择器')
   await shotPng('00-picker-open')

@@ -33,6 +33,7 @@ export type SemanticBatchStartDependencies = Readonly<{
  * submission happens in this function itself, so retries remain idempotent in
  * the scheduler/outbox and the caller never receives a false single-shot
  * success.
+ * @internal 只给测试用
  */
 export async function startSemanticMultiShotBatch(
   operation: Pick<GenerationOperation, "operationId" | "projectId" | "shots">,

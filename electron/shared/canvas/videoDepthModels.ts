@@ -59,7 +59,7 @@ export function videoDepthRequiredAssets(): readonly VideoDepthModelAsset[] {
   return VIDEO_DEPTH_MODEL_MANIFEST;
 }
 
-/** 清单里所有下载源的 origin——`check:outbound-policy` 与出站分类共用的白名单。 */
+/** 清单里所有下载源的 origin——`check:outbound-policy` 与出站分类共用的白名单。 @internal 只给测试用 */
 export function videoDepthModelOrigins(): readonly string[] {
   return [...new Set(VIDEO_DEPTH_MODEL_MANIFEST.map((asset) => new URL(asset.downloadUrl).origin))];
 }

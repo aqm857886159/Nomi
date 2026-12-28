@@ -9,8 +9,8 @@ const PICKER = '[data-testid="asset-picker"]'
 const LIST = '[data-mention-list]'
 export const PICK_BAR = '[data-canvas-pick-bar]'
 
-/** 参考行里那颗「+」；首尾帧空格上的 + 排在它后面，取第一颗。 */
-export const composerPlus = (composer) => composer.locator('[data-reference-add-entry], [data-asset-add-tile]').first()
+/** 参考行最后那颗「+」（首尾帧空格上的 + 没有这个记号）。 */
+export const composerPlus = (composer) => composer.locator('[data-reference-entry]')
 
 /** 点「+」，返回它打开了哪一个：`list`（和打 @ 同一张）或 `picker`（素材选择器）。 */
 export async function openPlus(composer, label = '生成框的「+」') {

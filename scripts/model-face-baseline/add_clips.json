@@ -24,6 +24,9 @@
     "timeoutMs": 60000
   },
   "internalGroup": "timeline",
+  "mcpGuidelines": [
+    "Use integer frames at the timeline fps for all positions and durations."
+  ],
   "mcpTransportFields": null,
   "name": "add_clips",
   "nextAction": "none",
@@ -31,10 +34,6 @@
   "profiles": [
     "internal"
   ],
-  "promptGuidelines": [
-    "Use integer frames at the timeline fps for all positions and durations."
-  ],
-  "promptSnippet": "Append shots or assets to the timeline in order.",
   "publishedJsonSchema": {
     "additionalProperties": false,
     "properties": {
@@ -43,6 +42,10 @@
         "items": {
           "additionalProperties": false,
           "properties": {
+            "layer": {
+              "description": "Row: 0 = main, higher covers lower",
+              "type": "integer"
+            },
             "sourceEndFrame": {
               "description": "Exclusive end frame (default full)",
               "exclusiveMinimum": 0,

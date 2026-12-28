@@ -13,7 +13,6 @@ import i18n from '../../i18n'
 import { buildNomiTheme } from '../../theme/nomiTheme'
 import type { VendorReportedBalance } from '../../../electron/shared/contracts/vendorAccountBalance'
 import * as sharedDomains from '../../../electron/shared/vendorDomains'
-import { LibraryOnboardingHeroCard } from '../../workbench/library/LibraryOnboardingHeroCard'
 import { ApimartConnectPage } from './ApimartConnectPage'
 import { ApimartFineprintPopover } from './ApimartFineprintPopover'
 import {
@@ -86,38 +85,6 @@ describe('T-5 E0+S7b 首屏主卡与连接 APIMart 整窗大页', () => {
     })
     openApimartConnect()
     expect(events).toEqual([NOMI_OPEN_APIMART_CONNECT_EVENT])
-  })
-
-  it('项目库首屏主卡（r8 减字版）中英文渲染四样核心信息与 3 张随包作品，不含硬编码 85', async () => {
-    const zhMarkup = renderWithTheme(
-      <LibraryOnboardingHeroCard
-        modelCount={88}
-        onConnect={() => undefined}
-        onOpenOtherProviderSettings={() => undefined}
-      />,
-    )
-    expect(zhMarkup).toContain('data-library-hero-card')
-    expect(stripTags(zhMarkup)).toContain(i18n.t('onboardingProviders.apimartConnect.hero.title', { count: 88 }))
-    expect(stripTags(zhMarkup)).toContain(i18n.t('onboardingProviders.apimartConnect.hero.cost'))
-    expect(stripTags(zhMarkup)).toContain(i18n.t('onboardingProviders.apimartConnect.hero.connect'))
-    expect(stripTags(zhMarkup)).toContain(i18n.t('onboardingProviders.apimartConnect.hero.otherProviderPrompt'))
-    expect(stripTags(zhMarkup)).toContain(i18n.t('onboardingProviders.apimartConnect.hero.otherProviderAction'))
-    expect(zhMarkup).toContain('Seedance 2.0')
-    expect(zhMarkup).toContain('Nano Banana 2')
-    expect(zhMarkup).toContain('Nano Banana')
-    expect(zhMarkup).toContain('nomi-local://runtime/onboarding-demo/seedance-2.0-poster.jpg')
-
-    await i18n.changeLanguage('en')
-    const enMarkup = renderWithTheme(
-      <LibraryOnboardingHeroCard
-        modelCount={88}
-        onConnect={() => undefined}
-        onOpenOtherProviderSettings={() => undefined}
-      />,
-    )
-    expect(stripTags(enMarkup)).toContain(i18n.t('onboardingProviders.apimartConnect.hero.title', { count: 88 }))
-    expect(stripTags(enMarkup)).toContain(i18n.t('onboardingProviders.apimartConnect.hero.connect'))
-    expect(stripTags(enMarkup)).toContain(i18n.t('onboardingProviders.apimartConnect.hero.otherProviderPrompt'))
   })
 
   it('「数字怎么来的」浮层包含全部五条口径出处与实时分类模型数', async () => {

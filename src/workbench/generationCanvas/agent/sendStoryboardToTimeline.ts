@@ -1,5 +1,6 @@
 import { isPreviewAspectRatio } from '../../preview/previewAspectRatios'
 import { planDefaultAspect } from './storyboardShotScope'
+import { storyboardIdToScope } from '../../creation/storyboard/activeStoryboardDesign'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import {
@@ -9,9 +10,6 @@ import {
 } from './storyboardTimelinePlan'
 import { adoptStoryboardBatch } from '../../adoption/adoptStoryboardBatch'
 import type { BatchAdoptionResult } from '../../adoption/adoptStoryboardBatch'
-
-// 纯规划辅助函数保持原模块导出，旧单测与调用方继续复用同一份实现；写轴本身已汇流到桥。
-export { partitionUnitsByTimelinePresence, storyboardCaptionText } from '../../adoption/adoptStoryboardBatch'
 
 /**
  * 「整批按分镜顺序排进时间轴」的入口。
@@ -75,10 +73,11 @@ export async function arrangeStoryboardToTimeline(
   options: ArrangeStoryboardToTimelineOptions = {},
 ): Promise<SendStoryboardToTimelineResult> {
   const canvasState = useGenerationCanvasStore.getState()
-  const activeCategoryId = options.categoryId ?? useWorkbenchStore.getState().activeCategoryId
+  const workbench = useWorkbenchStore.getState()
+  const activeCategoryId = options.categoryId ?? workbench.activeCategoryId
   const { units, skipped, storyboardDesignId, scopeError } = planStoryboardTimeline(canvasState.nodes, canvasState.edges, {
     nodeIds: options.nodeIds,
-    storyboardDesignId: options.storyboardDesignId,
+    storyboardDesignId: storyboardIdToScope(options.storyboardDesignId, workbench.storyboardDesignsByDocumentId) ?? undefined,
     categoryId: activeCategoryId,
   })
   if (scopeError) {

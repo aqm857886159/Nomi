@@ -114,11 +114,6 @@ function clampScore(value: unknown): number {
   return Math.max(1, Math.min(5, Math.round(n)))
 }
 
-/** 1-5 档 → 0-1 归一(与 eval judge 同口径:1→0,3→0.5,5→1)。 */
-export function normalizeShotScore(score: number): number {
-  return +((clampScore(score) - 1) / 4).toFixed(3)
-}
-
 /**
  * 组校验 prompt:给模型看「该镜首帧图」(图由 runner 作 attachment 单独喂)+ 镜头意图 + 锚描述 + rubric,
  * 要它逐轴打 1-5 档、出简短理由,只回 JSON。无前一镜则不要求评 continuity。

@@ -2,7 +2,7 @@ import type { CapabilitySlot, TimelineAdoptedSource } from '../../../electron/sh
 import { getDesktopBridge } from '../../desktop/bridge'
 import { buildGenerationNodeTimelineClip } from '../timeline/buildGenerationNodeTimelineClip'
 import { appendFrame, withClipStartFrame } from '../timeline/kernel/timelineGeometry'
-import type { TimelineClip } from '../timeline/timelineTypes'
+import type { TimelineClip, TimelineRowTarget } from '../timeline/timelineTypes'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
 import { buildClipFromGenerationNode } from '../generationCanvas/model/buildClipFromGenerationNode'
 import { applyAdoption } from './adoptionApply'
@@ -55,7 +55,7 @@ export function trackTimelineAdopted(capability: CapabilitySlot, source: Timelin
 
 type AdoptGenerationNodePlacement =
   | { kind: 'append' }
-  | { kind: 'frame'; startFrame: number }
+  | ({ kind: 'frame'; startFrame: number } & Partial<TimelineRowTarget>)
 
 type AdoptGenerationNodeOptions = {
   placement?: AdoptGenerationNodePlacement
@@ -95,7 +95,7 @@ async function runAdoptGenerationNode(
     : initialStartFrame
   const clip = withClipStartFrame(probedClip, startFrame)
 
-  const destination = destinationOf({ kind: placement.kind, trackType: probe.type, startFrame })
+  const destination = destinationOf({ ...placement, trackType: probe.type, startFrame })
   // 键在**构建之后**才算：baseRevision 要读的是「真正准备写的那一刻」的轴。
   const key = proposalKeyForNode(node, result, live, destination)
 
@@ -122,7 +122,10 @@ async function runAdoptGenerationNode(
     return { status: 'needs_attention', proposal: lookup.proposal, reason: 'artifact_version_changed' }
   }
 
-  const applied = applyAdoption(ports, { kind: 'place', clips: [{ clip, startFrame }], whenOccupied: 'refuse' })
+  // 贴尾：那儿刚好被占就不放。指着地方放的：和拖时间轴上已有的一样，画面插进次序里，别的行放不下就另开一行。
+  const applied = applyAdoption(ports, placement.kind === 'append'
+    ? { kind: 'place', clips: [{ clip, startFrame }], whenOccupied: 'refuse' }
+    : { kind: 'place', sequence: [{ clip }], startFrame, layer: placement.layer, insert: placement.insert })
   if (applied.ok) {
     const proposal = registerAdoptionProposal(key, 'applied', {
       placementKind: placement.kind,

@@ -46,6 +46,7 @@ import '@photo-sphere-viewer/core';
 import 'tailwind-merge';
 import 'swr';
 import 'swr/immutable';
+import 'swr/subscription';
 import 'tabbable';
 import 'three';
 import 'use-stick-to-bottom';

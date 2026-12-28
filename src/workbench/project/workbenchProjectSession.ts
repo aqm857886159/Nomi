@@ -38,7 +38,7 @@ export function restoreWorkbenchProjectPayload(payload: WorkbenchProjectPayload,
   // P4：恢复整套分镜方案映射。用 hydrateStoryboardDesigns（非 setStoryboardPlan）载入不标脏。
   const store = useWorkbenchStore.getState()
   store.hydrateStoryboardDesigns(payload.storyboardDesignsByDocumentId ?? {})
-  if (payload.editingPanelLayout) store.setEditingPanelLayout(payload.editingPanelLayout, false)
+  if (payload.editingPanelLayout) store.restoreEditingPanelLayout(payload.editingPanelLayout)
   useGenerationCanvasStore.getState().restoreSnapshot(payload.generationCanvas, projectId)
 }
 
@@ -188,7 +188,7 @@ type QueuedWorkbenchProjectSave = {
   useLatestReceipt?: boolean
 } & (
   | { viewportsOnly: true; previousRecord: WorkbenchProjectRecordV1 }
-  | { viewportsOnly?: false; cursor: ReturnType<typeof captureCanvasEventCursor> }
+  | { viewportsOnly?: false; cursor: ReturnType<typeof captureCanvasEventCursor>; canvasNodes?: readonly unknown[] }
 )
 
 const PROJECT_SAVE_DEBOUNCE_MS = 700
@@ -354,7 +354,12 @@ export function subscribeWorkbenchProjectPersistence(options: WorkbenchProjectPe
     // The restored stores can receive edits while React is still opening the Agent lane.
     // The service invalidates this opening's canPersist before the next restore starts.
     if (disposed || !options.canPersist() || (!baseline && options.isHydrating())) return
-    ownedSave = { projectId: options.projectId, payload: readCurrentWorkbenchProjectPayload(), cursor: captureCanvasEventCursor(options.projectId) }
+    ownedSave = {
+      projectId: options.projectId,
+      payload: readCurrentWorkbenchProjectPayload(),
+      cursor: captureCanvasEventCursor(options.projectId),
+      canvasNodes: useGenerationCanvasStore.getState().nodes,
+    }
     if (baseline) {
       baseline.workbenchRevision = useWorkbenchStore.getState().persistRevision
       baseline.canvasRevision = useGenerationCanvasStore.getState().persistRevision
@@ -371,7 +376,7 @@ export function subscribeWorkbenchProjectPersistence(options: WorkbenchProjectPe
     if (projectId !== options.projectId || !ownedSave || ownedSave.viewportsOnly || !options.canPersist()) return
     const { nodes, edges, groups } = useGenerationCanvasStore.getState()
     const snapshot = ownedSave.payload.generationCanvas
-    if (snapshot.nodes === nodes && snapshot.edges === edges && snapshot.groups === groups) {
+    if ((ownedSave.canvasNodes ?? snapshot.nodes) === nodes && snapshot.edges === edges && snapshot.groups === groups) {
       ownedSave.cursor = captureCanvasEventCursor(options.projectId)
     }
   })

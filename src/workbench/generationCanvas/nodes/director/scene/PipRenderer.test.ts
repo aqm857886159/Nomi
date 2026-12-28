@@ -1,6 +1,9 @@
 import * as THREE from 'three'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+const card = { current: null as null | (() => Promise<string | null>) }
+const captureFrame = vi.fn()
+
 const stateRef: {
   frameCallback: (() => void) | null
   scene: THREE.Scene
@@ -71,6 +74,8 @@ vi.mock('react', async () => {
     default: {
       ...actual,
       useMemo: <T,>(factory: () => T) => factory(),
+      useContext: () => card,
+      useImperativeHandle: (ref: typeof card, make: () => typeof card.current) => { ref.current = make() },
     },
   }
 })
@@ -87,17 +92,50 @@ vi.mock('@sparkjsdev/spark', () => ({
 }))
 
 vi.mock('../DirectorEditorContext', () => ({
+  DirectorCardFrameContext: {},
   useDirectorStoreApi: () => ({ getState: () => stateRef.storeState }),
 }))
 
 vi.mock('./SceneRegistryContext', () => ({
-  useSceneRegistry: () => ({ get: () => undefined }),
+  useSceneRegistry: () => ({ get: () => undefined, captureFrame }),
 }))
 
 import { DIRECTOR_SPARK_RENDERER_NAME } from './environment/SparkHost'
 import { PipRenderer } from './PipRenderer'
 
 Object.setPrototypeOf(FakeSparkRenderer.prototype, THREE.Object3D.prototype)
+
+describe('PipRenderer card frame', () => {
+  it('takes just one frame on demand from the same monitor, respecting the active tab and framing', async () => {
+    const original = stateRef.storeState.activeScene
+    const scene = original()
+    scene.cameras.push({ ...scene.cameras[0]!, id: 'cam-2', name: 'Cam 2' })
+    const rectRef = { current: { x: 4, y: 8, width: 270, height: 480 } }
+    captureFrame.mockReset().mockImplementation(async ({ cameraId }) => ({ dataUrl: cameraId }))
+    try {
+      stateRef.storeState.activeScene = () => scene
+      PipRenderer({ rectRef, followProgram: true })
+      stateRef.frameCallback?.()
+      expect(captureFrame).not.toHaveBeenCalled()
+      expect(card.current).toBeTypeOf('function')
+      expect(await card.current?.()).toBe('cam-2')
+      expect(captureFrame).toHaveBeenCalledExactlyOnceWith({ cameraId: 'cam-2', width: 270, height: 480, burnLabels: false })
+
+      // 精修明确选了第一台，退出不能串成导演页的第二台。
+      PipRenderer({ rectRef, followProgram: false })
+      expect(await card.current?.()).toBe('cam-1')
+      expect(captureFrame).toHaveBeenCalledTimes(2)
+      scene.cameras.length = 0
+      PipRenderer({ rectRef, followProgram: true })
+      expect(await card.current?.()).toBeNull()
+      expect(captureFrame).toHaveBeenCalledTimes(2)
+    } finally {
+      stateRef.storeState.activeScene = original
+      card.current = null
+      captureFrame.mockReset()
+    }
+  })
+})
 
 describe('PipRenderer SparkRenderer.autoUpdate guard', () => {
   beforeEach(() => {

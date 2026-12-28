@@ -28,6 +28,18 @@
       "reviewBy": "2027-03-05"
     },
     {
+      "id": "whisper-voice-model",
+      "what": "本地转写的人声检测小模型（HuggingFace ggml-org/whisper-vad 的 ggml-silero-v6.2.0.bin，MIT）",
+      "sourceFile": "electron/shared/localSpeech/localSpeechAssets.ts",
+      "pinnedVersion": "9ffd54a1e1ee413ddf265af9913beaf518d1639b",
+      "upstreamReleasesUrl": "https://huggingface.co/ggml-org/whisper-vad/commits/main",
+      "whyNotLatest": "钉 commit 不钉 `resolve/main`，理由同上。换版本要重测两头：没人说话的片段出不出假字幕、有人说话的片段漏不漏。",
+      "pinnedAt": "2026-12-27",
+      "lastReviewed": "2026-12-27",
+      "upstreamSeen": "ggml-org/whisper-vad 里有 v5.1.2 和 v6.2.0 两份，取新的那份实测：45 段没人说话的声音剩 2 段出假字幕，有人说话的 57 段一段没漏。",
+      "reviewBy": "2027-03-27"
+    },
+    {
       "id": "depth-anything-v2-small",
       "what": "「提取深度」权重（HuggingFace onnx-community/depth-anything-v2-small 的 fp16 onnx）",
       "sourceFile": "electron/shared/canvas/videoDepthModels.ts",
@@ -74,6 +86,18 @@
       "lastReviewed": "2026-12-26",
       "upstreamSeen": "最新发布版 v2.8.1（2026-12-22）。结论：用它。",
       "reviewBy": "2027-03-19"
+    },
+    {
+      "id": "release-please-action",
+      "what": "自动开版本号 + CHANGELOG.md 草稿 PR 的官方 GitHub Action（googleapis/release-please-action，Node 24 原生）",
+      "sourceFile": ".github/workflows/release-please.yml",
+      "pinnedVersion": "27f1e904f8f8f51ba798e71484ab92895a74d0dc",
+      "upstreamReleasesUrl": "https://github.com/googleapis/release-please-action/releases",
+      "whyNotLatest": "本工作流持有 contents: write 与 pull-requests: write 权限，必须把第三方 Action 钉死到不可变的 40 位 commit SHA（禁止 @v4 / @v5 浮动标签）。升版前需核对上游仍保持 skip-github-release: true 不触碰 tag / GitHub Release 且原生运行在 node24，并通过 pnpm run check:desktop-rc-workflow 校验。",
+      "pinnedAt": "2026-12-27",
+      "lastReviewed": "2026-12-27",
+      "upstreamSeen": "最新正式版 v5.0.4（2026-12-18，commit 27f1e904f8f8f51ba798e71484ab92895a74d0dc，runs.using: node24，内置 release-please 17.13.1）。结论：钉在该最新版完整 SHA。",
+      "reviewBy": "2027-04-20"
     }
   ]
 }

@@ -8,15 +8,15 @@ import { tabbable } from 'tabbable'
  * 那一节还不在，焦点就一直留在对话框后面的页面上——而且不报错（docs/fixes/2026-10-27-agent-composer-focus.root-cause.json）。
  * 所以每帧试一次，焦点真的进了那一节才算数（不是「调过 focus 了」）；试满 SECTION_FOCUS_FRAME_BUDGET 帧就放弃。
  *
- * 落在哪个控件：这一节自己声明的首要控件（`data-settings-section-focus`，比如 TikHub 那一节的 Key 输入框——没配 key 的人
+ * 落在哪个控件：这一节自己声明的首要控件（`data-model-settings-autofocus`，比如 TikHub 那一节的 Key 输入框——没配 key 的人
  * 被带来就是为了填它）；没声明就是这一节第一个 Tab 得到的控件（tabbable，不手写标签列表）。
  */
 
 /** 约 2 秒（60fps）：盖住第一次打开设置时懒加载那一下；再久说明那一节根本不会出现，别再等。 */
 export const SECTION_FOCUS_FRAME_BUDGET = 120
 
-/** 一节里声明「深链进来时光标放这儿」的属性（同 `data-model-settings-autofocus` 的做法：页面自己说，不让别人猜）。 */
-export const SECTION_FOCUS_TARGET_ATTRIBUTE = 'data-settings-section-focus'
+/** 声明「进来时光标放这儿」的属性，和模型设置翻页认的是同一个（useModelSettingsPageFocus）。各认各的时，TikHub 那一节搬进二级页以后，翻页先把光标放到「返回」上，这里就以为已经到位了。 */
+export const SECTION_FOCUS_TARGET_ATTRIBUTE = 'data-model-settings-autofocus'
 
 export function focusSettingsSectionWhenReady({
   dialog,

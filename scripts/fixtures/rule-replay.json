@@ -7,7 +7,7 @@
       "says": [
         "碰扣钱、权限放行、存盘格式、用户文件的，合之前看"
       ],
-      "caughtBy": "coordinator-tool:scripts/merge-preflight.mjs",
+      "caughtBy": "gate:.github/workflows/pr-body.yml",
       "level": "always",
       "why": "钱和密钥：正式包能明文存密钥、界面能自己签花钱授权。碰扣钱和权限放行，合之前由协调看一遍"
     },
@@ -152,7 +152,7 @@
         "免费演练 → 小批量试 → 全量",
         "单次硬上限",
         "重跑前先查清根因、验产物含修复标记",
-        "创作者花钱只认逐批令牌 `spendConfirmGrant`",
+        "创作者花钱只认他点过头的那一份（`approvedRequest`），内容变了要重新点头",
         "密钥存系统 `safeStorage`",
         "评测密钥只放本机受保护环境文件，不进仓"
       ]

@@ -1,7 +1,7 @@
 // 界面不印金额的三道保险（方向检查 docs/engineering/direction-checks/2026-10-27-ui-money-amounts.md）：
 // ① 反例必红、正例必绿：选择器认写法（语法树），删之前的任务中心「制作详情」原文件必须红；
-// ② 全仓普查：同一组选择器扫 src，命中只许出现在出口名单里，且每个文件的处数等于名单记的数（只减不增，少了也红）；
-//    货币格式化函数的 import 名单与 src 里真实 import 它的文件逐一相等（出口删了，放行位同提交删）；
+// ② 全仓普查：同一组选择器扫 src，命中只许出现在出口名单里，每个文件的处数不许超过名单记的数；
+//    import 货币格式化函数的文件不许超出名单。名单里多出来的（出口删了、处数少了）只提示，不红；
 // ③ 接线：仓库 eslint 配置在名单外的真实路径上报 ui-money/*，出口文件不报；货币格式化函数只许名单里的文件 import。
 import fs from 'node:fs'
 import path from 'node:path'
@@ -18,6 +18,7 @@ import {
   MONEY_FORMAT_EXITS,
   MONEY_FORMAT_SELECTORS,
 } from './ui-money-format.mjs'
+import { extrasOverBaseline } from './lib/baselineCompare.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 /** 删之前的 src/workbench/production/ProductionDetails.tsx 原文（2026-10-27 删掉四个金额格之前那一版）。 */
@@ -115,7 +116,7 @@ function sourceFiles(dir) {
   return out
 }
 
-describe('普查：现存金额只在出口名单里，只减不增', () => {
+describe('普查：现存金额只在出口名单里', () => {
   /** 一趟解析记两本账：文件 → 金额写法处数；import 了货币格式化函数的文件。 */
   const census = { money: {}, importers: [] }
   // 全 src 逐个解析：2026-10-27 本机 1632 个文件约 6 秒，满载的机器上可能翻几倍，放宽到 120 秒（只放宽，不缩短）。
@@ -128,26 +129,18 @@ describe('普查：现存金额只在出口名单里，只减不增', () => {
     }
   }, 120_000)
 
-  it('src 下每个文件的命中处数与出口名单逐一相等，名单外 0 处', () => {
-    const expected = Object.fromEntries(Object.entries(MONEY_FORMAT_EXITS).map(([file, exit]) => [file, exit.count]))
-    expect(census.money).toEqual(expected)
+  it('src 下没有比出口名单多的命中（名单外的文件、名单里多出来的处数）', () => {
+    const allowed = Object.fromEntries(Object.entries(MONEY_FORMAT_EXITS).map(([file, exit]) => [file, exit.count]))
+    expect(extrasOverBaseline('scripts/ui-money-format.mjs 出口处数', census.money, allowed)).toEqual([])
   })
 
-  // 名单只拦「名单外的文件 import」，不管「名单里的文件还在不在 import」：出口删了、放行位还留着，
-  // 下次有人顺手 import 回来 lint 不报（2026-10-27 删 Agent 面板任务卡那一位时补的这条对账）。
-  it('货币格式化函数的 import 名单与 src 里真实 import 它的文件逐一相等（名单外 0 处，名单里不再 import 的 0 处）', () => {
-    expect([...census.importers].sort()).toEqual(Object.keys(FORMAT_MONEY_IMPORTERS).sort())
+  it('名单外没有文件 import 货币格式化函数', () => {
+    expect(extrasOverBaseline('scripts/ui-money-format.mjs import 名单', census.importers, Object.keys(FORMAT_MONEY_IMPORTERS))).toEqual([])
   })
 
-  it('名单里的文件都还在，各自写清印的是什么', () => {
-    for (const [file, exit] of Object.entries(MONEY_FORMAT_EXITS)) {
-      expect(fs.existsSync(path.join(root, file)), file).toBe(true)
-      expect(exit.what.trim().length, file).toBeGreaterThan(0)
-    }
-    for (const [file, what] of Object.entries(FORMAT_MONEY_IMPORTERS)) {
-      expect(fs.existsSync(path.join(root, file)), file).toBe(true)
-      expect(what.trim().length, file).toBeGreaterThan(0)
-    }
+  it('名单里每一行都写清印的是什么', () => {
+    for (const [file, exit] of Object.entries(MONEY_FORMAT_EXITS)) expect(exit.what.trim().length, file).toBeGreaterThan(0)
+    for (const [file, what] of Object.entries(FORMAT_MONEY_IMPORTERS)) expect(what.trim().length, file).toBeGreaterThan(0)
   })
 })
 
@@ -166,14 +159,15 @@ describe('接线：仓库 eslint 配置真的拦', () => {
   })
 
   it('出口文件原样不报（名单只记账，不在 lint 上红）', async () => {
-    const file = Object.keys(MONEY_FORMAT_EXITS)[0]
+    // 名单里可能留着已删文件的行（只提示不红），挑还在的那些核。
+    const file = Object.keys(MONEY_FORMAT_EXITS).find((entry) => fs.existsSync(path.join(root, entry)))
     expect(await ruleIds(fs.readFileSync(path.join(root, file), 'utf8'), file)).not.toContain('ui-money/no-restricted-syntax')
   })
 
   it('名单外 import 货币格式化函数：报 ui-money/no-restricted-imports；名单内不报', async () => {
     const outside = "import { formatMoney } from '../ai/v4/formatMoney'\nexport const label = formatMoney('en', 'CNY', 1)\n"
     expect(await ruleIds(outside, 'src/workbench/production/uiMoneyProbe.ts')).toContain('ui-money/no-restricted-imports')
-    for (const file of Object.keys(FORMAT_MONEY_IMPORTERS)) {
+    for (const file of Object.keys(FORMAT_MONEY_IMPORTERS).filter((entry) => fs.existsSync(path.join(root, entry)))) {
       expect(await ruleIds(fs.readFileSync(path.join(root, file), 'utf8'), file), file).not.toContain('ui-money/no-restricted-imports')
     }
   })

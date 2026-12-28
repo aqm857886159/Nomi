@@ -5,7 +5,6 @@ import {
   contentTypeFromExtension,
   contentTypeFromMagicBytes,
   extensionFromContentType,
-  extensionsForKind,
   isCertifiableMediaContentType,
   isMarkupMasquerade,
   mediaKindFromContentType,
@@ -82,12 +81,6 @@ describe("extensionFromContentType", () => {
   });
 });
 
-describe("extensionsForKind", () => {
-  it("returns audio extensions without dots", () => {
-    expect(extensionsForKind("audio")).toEqual(["mp3", "wav", "m4a", "aac", "ogg", "oga", "flac", "opus", "weba"]);
-  });
-});
-
 describe("acceptAttrForKinds", () => {
   it("lists wildcards plus explicit extensions for picker", () => {
     const accept = acceptAttrForKinds(["image", "video", "audio"]);
@@ -109,6 +102,11 @@ describe("acceptAttrForKinds", () => {
 // → 视频被送进 base64 图片通道（整个文件塞进 JSON body）→ 反代 413。
 // 文件名是人起的，字节是事实：扩展名认不出就读文件头。
 describe("contentTypeFromMagicBytes / resolveContentType（扩展名认不出时读字节）", () => {
+  it("区分二进制模型和开头提到 glTF 的文字", () => {
+    expect(contentTypeFromMagicBytes(new Uint8Array([103, 108, 84, 70, 2, 0, 0, 0, 20, 0, 0, 0]))).toBe("model/gltf-binary");
+    expect(contentTypeFromMagicBytes(new TextEncoder().encode("glTF is a file format"))).toBeNull();
+  });
+
   const head = (...parts: Array<number[] | string>) => {
     const bytes: number[] = [];
     for (const part of parts) {
@@ -189,8 +187,7 @@ describe("contentTypeFromMagicBytes / resolveContentType（扩展名认不出时
 });
 
 // contentType → kind 的单一判据。这条判断此前没有 owner，于是每个落点自己写一条
-// `startsWith('image/') ? 'image' : …` 的兜底链——check:media-import-owner 的
-// adhoc-media-kind-branch 就是数这个的。
+// `startsWith('image/') ? 'image' : …` 的兜底链。
 describe("mediaKindFromContentType（contentType → kind 单源，认不出返回 null）", () => {
   it("表里的精确答案优先于顶层类型", () => {
     expect(mediaKindFromContentType("image/svg+xml")).toBe("image");

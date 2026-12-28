@@ -23,7 +23,7 @@ import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { launchNomiApp } from './_launchApp.mjs'
 import { applyColorSchemeForShot, clickOrFail, expect, expectAbsent, expectHidden, expectVisible, proveProbe, screenshotSettled } from './_assert.mjs'
-import { addCameraPreset, addTrack, enterRefine, pinCanvasImageModelByCapability, placeCharacter } from './_directorLab.mjs'
+import { addCameraPreset, addTrack, directorText, enterDirectorView, enterRefine, pinCanvasImageModelByCapability } from './_directorLab.mjs'
 import { CANVAS_ARRIVAL_HINT_SELECTOR, waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { addCanvasNodeFromRail } from './_canvasRail.mjs'
 import { bringButtonIntoReach } from './_generateReach.mjs'
@@ -48,8 +48,8 @@ function readCanvas() {
 const hasEdge = (edges, from, to, mode) => edges.some((edge) => edge.source === from && edge.target === to && (!mode || edge.mode === mode))
 
 // 读真实窗口截图中的 PiP 画面，不能以 DOM 可见或主视口骨骼就绪代替小窗已渲染。
-async function countPipCharacterPixels(page) {
-  const bytes = await page.getByTestId('director-pip').locator(':scope > div').nth(1).screenshot()
+async function countPipCharacterPixels(page, surface = page.getByTestId('director-pip').locator(':scope > div').nth(1)) {
+  const bytes = await surface.screenshot()
   return page.evaluate(async (base64) => {
     const shot = new Image()
     shot.src = `data:image/png;base64,${base64}`
@@ -148,7 +148,7 @@ await expectVisible(win.getByTestId('director-pip'), '导演台画中画没渲�
 await expectVisible(win.getByTestId('director-3dbox-view'), '进导演台没落在导演视图')
 check('① 进入全屏导演台（落在导演视图）', true)
 await snap('editor-open')
-// 放人 / 机位 / 大纲 / 截图产出都在「精修」：下面 placeCharacter 点「＋」前自己先进精修，调完停在精修
+// 空场用导演页的真实入口；主体预设、大纲、截图留在精修。
 
 // ② 放角色 + 机位 → 截图 → 发送到画布 → 退出
 const lab = {
@@ -164,10 +164,29 @@ await win.waitForFunction(() => {
   const point = bridge && typeof bridge.projectPoint === 'function' ? bridge.projectPoint(0, 0, 0) : null
   return Boolean(point && Number.isFinite(point.x) && Number.isFinite(point.y))
 }, null, { timeout: stationTimeout({ operations: 2 }) })
-await placeCharacter(lab, 'female', 0, 0)
+const emptyStrip = win.getByTestId('director-shot-strip')
+await expect(emptyStrip.getByRole('button')).toHaveCount(2)
+const placePerson = emptyStrip.getByRole('button', { name: await directorText(win, 'view.placePerson'), exact: true })
+const placeCamera = emptyStrip.getByRole('button', { name: await directorText(win, 'view.placeCamera'), exact: true })
+await expect(placePerson).toBeEnabled()
+await expect(placeCamera).toBeEnabled()
+const ground = await lab.bridge('projectPoint', 0, 0, 0)
+for (const cancel of ['Escape', 'right']) {
+  await clickOrFail(placePerson, '空场·放一个人')
+  await expectVisible(win.getByText(await directorText(win, 'hud.placementHint'), { exact: true }), '缺少落点提示')
+  if (cancel === 'Escape') await win.keyboard.press('Escape')
+  else await win.mouse.click(ground.x, ground.y, { button: 'right' })
+  await expect(placePerson).toBeEnabled()
+  await expect(win.getByTestId('director-view-history-cluster').getByRole('button').first()).toBeDisabled()
+}
+await clickOrFail(placePerson, '取消后重新放人')
+await win.mouse.click(ground.x, ground.y)
+await expect(placeCamera).toBeEnabled()
+await enterRefine(win)
 // 2026-10-04 起大纲住顶栏「▤ 图层名 ▾」浮层（精修「选中才出」），先打开再找行
 await clickOrFail(win.getByTestId('director-scene-menu'), '顶栏·▤ 图层名 ▾（大纲）')
-const characterRow = win.locator('[data-testid="director-outliner-row"]', { hasText: '角色' }).first()
+const characterRow = win.locator('[data-testid="director-outliner-row"]', { hasText: '角色' })
+await expect(characterRow).toHaveCount(1)
 await expectVisible(characterRow, '大纲里没出现放下的角色')
 // 名字趁浮层开着读：大纲行只在「▤ 图层名 ▾」浮层开着时才在 DOM 里，后面收起浮层再读会干等到超时
 const characterName = (await characterRow.innerText()).trim()
@@ -225,10 +244,17 @@ await expectHidden(screenshotToast, '截图提示未自动收起', stationTimeou
 await clickOrFail(win.locator('[aria-label="发送到画布"]').first(), '产出弹层·发送到画布')
 await expectVisible(win.locator('[role="alert"], [role="status"]', { hasText: '已发送到画布' }).first(), '没有「已发送到画布」提示')
 await snap('outputs-sent')
+// 同一静态机位，精修小窗在标题下，导演小窗在标题上。检查实际图像区域，不能拿标题文字充数。
+await enterDirectorView(win)
+const monitor = win.locator('[data-testid="director-pip"][data-pip-presentation="director"] > div').first()
+await expect.poll(() => countPipCharacterPixels(win, monitor), { timeout: stationTimeout() }).toBeGreaterThan(100)
+await screenshotSettled(win, { path: path.join(shotsDir, 'director-before-return.png') })
 await clickOrFail(win.locator('[data-testid="director-exit"]').first(), '顶栏·退出')
-const confirmExit = win.getByRole('button', { name: '退出', exact: true }).last()
-if (await confirmExit.isVisible().catch(() => false)) await confirmExit.click()
 await expectHidden(editor, '点退出后全屏壳还在')
+// 检查刚才那张导演卡本身，旁边「发送到画布」生成的独立图片不算。
+const cover = win.locator(`[data-node-id="${DIRECTOR_ID}"][data-testid="director-node"] [data-testid="director-node-frame"] img`)
+await expectVisible(cover, '返回画布后原导演卡没有机位画面', stationTimeout({ operations: 2 }))
+await expect.poll(() => countPipCharacterPixels(win, cover), { timeout: stationTimeout() }).toBeGreaterThan(100)
 await snap('back-to-canvas')
 const sent = await expect.poll(() => {
   const { nodes, edges } = readCanvas()

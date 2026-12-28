@@ -1,6 +1,6 @@
 // 分镜表 · **意图层**形态契约（拍板方手写，2026-09-03 建；2026-09-18 迁到 v6；2026-10-06 按正本 §2.3 / §2.4 修订重誊）。
 //
-// ⚠️ 文件名跟着 v5 样张走（门岗 `check:mockup-contracts` 按样张名找契约），但**条款已迁到 v6**：
+// ⚠️ 文件名跟着 v5 样张走（走查按样张名找契约），但**条款已迁到 v6**：
 // 机制的正本是 `mechanizes` 里那份获批设计合同，不是同名的 v5 样张 HTML。
 // v6（信息架构重做，0d5a56d47）有意推翻了 v5 的两条，见下方逐条注释；v5 其余条款原样保留。
 // 2026-10-06（#1042 分镜复用画布交互，用户三轮拍板）：正本 §2.3 / §2.4 加了修订——行骨架换成
@@ -11,7 +11,7 @@
 //
 // 契约的边界：这里只写「机器扫不出、但拍板那刻的人知道」的关系——哪些位置承载设计意图。
 // 挂点全不全、几何精确值、token 有没有漂，归**自动层**（同目录 `*.auto.mjs`，从样张导出）。
-// 两层共用 `tests/ux/_assert.mjs` 的 `assertMockupContract` 与门岗 `check:mockup-contracts`。
+// 两层共用 `tests/ux/_assert.mjs` 的 `assertMockupContract`。
 //
 // 每条规则都对应一次真实的拍板决定，注释写清「为什么这条是意图而不是实现细节」——
 // 没有理由的规则会随时间腐烂成教条，下一个人不敢删也不敢改。
@@ -122,14 +122,14 @@ export default {
     // 正本 §2.3 修订：参考缩略图 36 方块，末格「+」同尺寸。
     {
       name: '参考条的格子 36 方块（宽档）',
-      selector: '[data-storyboard-ref-add] [data-asset-add-tile]',
+      selector: '[data-storyboard-ref-add][data-asset-add-tile]',
       dimension: 'width',
       expected: 36,
     },
     {
       name: '画面格比参考条的格子宽（图是主角，参考是配料）',
       selector: '[data-storyboard-frame]',
-      largerThan: '[data-storyboard-ref-add] [data-asset-add-tile]',
+      largerThan: '[data-storyboard-ref-add][data-asset-add-tile]',
       dimension: 'width',
     },
 

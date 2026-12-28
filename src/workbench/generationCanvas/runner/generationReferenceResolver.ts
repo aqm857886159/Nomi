@@ -21,6 +21,8 @@ export type ResolvedGenerationReferences = {
   referenceVideos: string[]
   referenceAudios: string[]
   referenceDurations?: ReadonlyMap<string, MeasuredReference | null>
+  /** 手填方式同时有源视频和参考视频时，直接带走参考行的源格结果。null 表示源格空。 */
+  sourceVideoUrl?: string | null
   firstFrameUrl?: string
   lastFrameUrl?: string
   styleReferenceImages: string[]
@@ -420,7 +422,20 @@ function resolveReferencesWithFrames(
       const placement = resolveReferencePlacement(node, nodes, edges)
       const slotOf = (kind: string) => placement.slots.find((slot) => slot.slotKind === kind)
       const urlIn = (kind: string) => slotOf(kind)?.fills.find((fill) => fill.url)?.url ?? ''
-      return { hasFirst: Boolean(slotOf('first_frame')), hasLast: Boolean(slotOf('last_frame')), first: urlIn('first_frame'), last: urlIn('last_frame') }
+      // 两类槽同时存在时，一条线只属于实际落入的格子。保留未落格的超量输入，交由发送口按声明拒发。
+      const manual = nodeArchetype?.family === 'custom-capability'
+      const separateSource = manual && slotOf('source_video') && slotOf('video_ref')
+      const sourceVideoUrl = separateSource ? urlIn('source_video') || null : undefined
+      const inArray = (kind: string, url: string) => slotOf(kind)?.fills.some((fill) => fill.url === url)
+      const first = urlIn('first_frame')
+      const last = urlIn('last_frame')
+      return {
+        hasFirst: Boolean(slotOf('first_frame')), hasLast: Boolean(slotOf('last_frame')), first, last, sourceVideoUrl,
+        images: manual && slotOf('image_ref') && (first || last)
+          ? imageReferenceImages.filter((url) => (url !== first && url !== last) || inArray('image_ref', url))
+          : imageReferenceImages,
+        videos: sourceVideoUrl ? referenceVideos.filter((url) => url !== sourceVideoUrl || inArray('video_ref', url)) : referenceVideos,
+      }
     })()
     : null
   const fromEdge = (url: string, edge: GenerationCanvasEdge | undefined): GenericFrameSource | null =>
@@ -443,8 +458,9 @@ function resolveReferencesWithFrames(
 
   return { genericFrames, references: {
     ...(parameterSlots.length ? { parameterReferenceUrls } : {}),
-    referenceImages: imageReferenceImages,
-    referenceVideos,
+    referenceImages: frames?.images ?? imageReferenceImages,
+    referenceVideos: frames?.videos ?? referenceVideos,
+    ...(frames?.sourceVideoUrl === undefined ? {} : { sourceVideoUrl: frames.sourceVideoUrl }),
     referenceAudios,
     ...(referenceDurations?.size ? { referenceDurations } : {}),
     firstFrameUrl,

@@ -20,6 +20,10 @@ import {
   IconTable,
 } from '@tabler/icons-react'
 import type { Editor } from '@tiptap/react'
+import { getMarkRange, isTextSelection } from '@tiptap/core'
+import { closeHistory } from '@tiptap/pm/history'
+import { promptDialog } from '../../design/confirmDialogStore'
+import i18n from '../../i18n'
 import { isEditorReady, useEditorValue } from './useNomiRichTextEditor'
 
 /**
@@ -48,7 +52,68 @@ type RichTextActionDefinition = {
   run: (editor: Editor) => void
 }
 
-const DEFINITIONS: readonly RichTextActionDefinition[] = [
+// 普通选区只改标记。链接里的光标或局部选区改整条，跨多条链接时不猜目标。
+function linkTarget(editor: Editor) {
+  const { doc, selection } = editor.state
+  const link = editor.schema.marks.link
+  if (!link || !isTextSelection(selection) || !selection.$from.sameParent(selection.$to)) return null
+  const { from, to, empty } = selection
+  const linked = !empty && doc.rangeHasMark(from, to, link)
+  const range = (empty || linked) && getMarkRange(selection.$from, link)
+  if (range && range.from <= from && range.to >= to) {
+    const href: unknown = doc.nodeAt(range.from)?.marks.find(mark => mark.type === link)?.attrs.href
+    return { ...range, existing: true, href: typeof href === 'string' ? href : '' }
+  }
+  if (linked || !editor.can().setMark(link)) return null
+  return { from, to, existing: false, href: '' }
+}
+
+function webAddress(value: string): boolean {
+  if (!/^https?:\/\/[^/?#]/i.test(value) || /[\s\p{Cc}\\]/u.test(value) || /^https?:\/\/[^/?#]*@/i.test(value)) return false
+  try {
+    return Boolean(new URL(value).hostname)
+  } catch {
+    return false
+  }
+}
+
+async function editLink(editor: Editor) {
+  if (!isEditorReady(editor) || !editor.isEditable || editor.view.composing) return
+  const target = linkTarget(editor)
+  if (!target) return
+  const { doc, selection } = editor.state
+  const validate = (input: string) => input.trim() ? webAddress(input.trim()) : target.existing
+  const answer = await promptDialog({
+    title: i18n.t('creationAi.selection.linkAddress'),
+    placeholder: i18n.t('creationAi.selection.linkHint'),
+    initialValue: target.href,
+    ...(target.existing ? {
+      message: i18n.t('creationAi.selection.linkEditHint'),
+      emptyConfirmLabel: i18n.t('creationAi.selection.linkRemove'),
+    } : {}),
+    validate,
+  })
+  if (!isEditorReady(editor) || !editor.isEditable || !editor.view.dom.isConnected
+    || doc !== editor.state.doc || !selection.eq(editor.state.selection)) return
+  if (answer === null || !validate(answer)) {
+    editor.commands.focus()
+    return
+  }
+  const href = answer.trim()
+  if (href && !editor.can().setLink({ href })) return
+  const chain = editor.chain().focus().command(({ tr }) => { closeHistory(tr); return true })
+  const { from, to } = target
+  if (from === to) chain.insertContent({ type: 'text', text: href })
+  const end = from === to ? from + href.length : to
+  chain.setTextSelection({ from, to: end })
+  if (href) chain.setLink({ href })
+  else chain.unsetLink()
+  // 光标留在链接后。只去掉后续输入的标记，不反过来删掉刚加的链接。
+  chain.setTextSelection(end).unsetMark('link').run()
+  editor.view.dispatch(closeHistory(editor.state.tr))
+}
+
+const DEFINITIONS = [
   { id: 'bold', labelKey: 'creationAi.selection.bold', icon: <IconBold size={15} />, isActive: (editor) => editor.isActive('bold'), run: (editor) => editor.chain().focus().toggleBold().run() },
   { id: 'italic', labelKey: 'creationAi.selection.italic', icon: <IconItalic size={15} />, isActive: (editor) => editor.isActive('italic'), run: (editor) => editor.chain().focus().toggleItalic().run() },
   { id: 'strike', labelKey: 'creationAi.selection.strike', icon: <IconStrikethrough size={15} />, isActive: (editor) => editor.isActive('strike'), run: (editor) => editor.chain().focus().toggleStrike().run() },
@@ -63,17 +128,19 @@ const DEFINITIONS: readonly RichTextActionDefinition[] = [
   { id: 'ordered-list', labelKey: 'creationAi.selection.orderedList', icon: <IconListNumbers size={15} />, isActive: (editor) => editor.isActive('orderedList'), run: (editor) => editor.chain().focus().toggleOrderedList().run() },
   { id: 'task-list', labelKey: 'creationAi.selection.taskList', icon: <IconListCheck size={15} />, isActive: (editor) => editor.isActive('taskList'), run: (editor) => editor.chain().focus().toggleTaskList().run() },
   { id: 'table', labelKey: 'creationAi.selection.insertTable', icon: <IconTable size={15} />, run: (editor) => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() },
-  { id: 'link', labelKey: 'creationAi.selection.link', icon: <IconLink size={15} />, isActive: (editor) => editor.isActive('link'), run: (editor) => editor.chain().focus().setLink({ href: 'https://' }).run() },
+  { id: 'link', labelKey: 'creationAi.selection.link', icon: <IconLink size={15} />, isActive: (editor) => editor.isActive('link'), isDisabled: editor => !linkTarget(editor), run: editor => { void editLink(editor) } },
   { id: 'undo', labelKey: 'creationAi.selection.undo', icon: <IconArrowBackUp size={15} />, isDisabled: (editor) => !editor.can().undo(), run: (editor) => editor.chain().focus().undo().run() },
   { id: 'redo', labelKey: 'creationAi.selection.redo', icon: <IconArrowForwardUp size={15} />, isDisabled: (editor) => !editor.can().redo(), run: (editor) => editor.chain().focus().redo().run() },
-]
+] as const satisfies readonly RichTextActionDefinition[]
+
+export type RichTextActionId = typeof DEFINITIONS[number]['id']
 
 /** 每个可用按钮此刻的按下 / 禁用态。只放布尔，供 useEditorValue 做深比较——没变就不重渲。 */
 function readActionStates(editor: Editor | null, ids: readonly string[] | undefined): Array<[string, boolean, boolean]> {
   if (!isEditorReady(editor)) return []
   return DEFINITIONS
     .filter((definition) => !ids || ids.includes(definition.id))
-    .map((definition) => [definition.id, Boolean(definition.isActive?.(editor)), Boolean(definition.isDisabled?.(editor))])
+    .map((definition: RichTextActionDefinition) => [definition.id, Boolean(definition.isActive?.(editor)), Boolean(definition.isDisabled?.(editor))])
 }
 
 /**
@@ -85,7 +152,7 @@ export function useRichTextActions(editor: Editor | null, ids?: readonly string[
   const states = useEditorValue(editor, (current) => readActionStates(current, ids))
   return React.useMemo(() => {
     if (!isEditorReady(editor)) return []
-    const byId = new Map(DEFINITIONS.map((definition) => [definition.id, definition]))
+    const byId = new Map<string, RichTextActionDefinition>(DEFINITIONS.map((definition) => [definition.id, definition]))
     return states.flatMap(([id, active, disabled]) => {
       const definition = byId.get(id)
       if (!definition) return []

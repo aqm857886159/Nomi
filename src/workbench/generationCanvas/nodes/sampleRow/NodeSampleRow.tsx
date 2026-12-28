@@ -4,24 +4,31 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TranslationKey } from '../../../../i18n/translationKey'
-import { IconAlertCircle, IconClock } from '../../../../vendor/tablerIcons'
-import { ICON_TIERS, NomiSegmented } from '../../../../design'
+import { IconAlertCircle, IconClock, IconX } from '../../../../vendor/tablerIcons'
+import { ICON_TIERS, NomiSegmented, WorkbenchButton, WorkbenchIconButton } from '../../../../design'
 import { TEXT_BUTTON_PRESS } from '../../../../design/motion'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../../../../design/tooltip'
 import { cn } from '../../../../utils/cn'
 import { sampleFinalResolution } from '../../../../../electron/shared/videoCapabilities/sampleMode'
 import { classifyGenerationError } from '../../../observability/classifyError'
+import { generationFailureActions } from '../../../observability/generationFailureActions'
+import { narrateErrorActionLabel } from '../../../observability/narrate'
+import { openModelAccess } from '../../../observability/failureActionPorts'
 import { SurfaceFailure } from '../../../observability/ErrorDetailsDisclosure'
 import { useGenerationFeedbackClockValue } from '../../../observability/useGenerationFeedback'
 import type { GenerationCanvasNode } from '../../model/generationCanvasTypes'
 import { sampleExpiry, sampleRowOf, type SampleExpiry, type SampleFacts, type SampleRowFacts } from '../../model/sampleFacts'
 import { confirmAndRunNode } from '../../runner/generationRunController'
+import { useGenerationCanvasStore } from '../../store/generationCanvasStore'
+import { nodePreservedResultFailure } from '../../store/nodeRunOutcome'
+import type { NodeInlineFailure } from '../useNodeImageEditing'
 import { useSampleFinalCost, useSendCost, type SendCost } from '../../spend/useSendCost'
-import { SendCostAmount } from '../../spend/SendCostAmount'
 import { useComposerGraph } from '../composerGraphSnapshot'
 import { startGenerationFromComposer } from '../composerRun'
 import { NODE_BELOW_ROW_GAP } from '../nodeSizing'
 import { useNodeOutsideRowsHidden } from '../nodeOutsideRows'
+import { retiredVoiceSuccessor } from '../sameCapabilityAlternative'
+import { useRetiredSuccessor } from '../useSameCapabilityAlternative'
 
 type NodeSampleRowProps = {
   node: GenerationCanvasNode
@@ -37,6 +44,156 @@ type NodeSampleRowProps = {
 export function NodeSampleRow({ node, onFeedback, flowWidth, readOnly = false, onSpace }: NodeSampleRowProps): JSX.Element | null {
   const facts = React.useMemo(() => sampleRowOf(node), [node])
   return facts ? <SampleRowBody key={JSON.stringify([facts.sample.vendorKey, facts.sample.modelKey, facts.sample.draftTaskId])} node={node} facts={facts} onFeedback={onFeedback} flowWidth={flowWidth} readOnly={readOnly} onSpace={onSpace} /> : null
+}
+
+/**
+ * 卡下方共享可关闭失败条：承载「已有成品时重新生成失败」与「原地抠图/改图失败」，绝不铺粉红或白底条盖住原图。
+ * 住在与 NodeSampleRow 同一个下方行模块里，复用同一套 `onSpace` 高度上报让生成框下移不重叠。
+ */
+export function NodeBelowFailureStrip({
+  node,
+  failure,
+  onDismissFailure,
+  info,
+  onDismissInfo,
+  inFlow = false,
+  readOnly = false,
+  offsetTop = 0,
+  onSpace,
+}: {
+  node: GenerationCanvasNode
+  failure?: NodeInlineFailure | null
+  onDismissFailure?: () => void
+  info?: string | null
+  onDismissInfo?: () => void
+  inFlow?: boolean
+  readOnly?: boolean
+  offsetTop?: number
+  onSpace?: (space: number) => void
+}): JSX.Element | null {
+  const { t, i18n } = useTranslation()
+  const hidden = useNodeOutsideRowsHidden() && !inFlow
+  const stripRef = React.useRef<HTMLDivElement>(null)
+  const regenFailure = nodePreservedResultFailure(node)
+  const inlineFailure = failure?.message.trim() ? failure : null
+  const regenActions = !inlineFailure && regenFailure ? generationFailureActions(regenFailure) : null
+  const retiredSuccessor = useRetiredSuccessor(regenActions?.kind === 'model-retired' ? node.id : undefined)
+  const hasFailure = Boolean(inlineFailure || regenFailure)
+  const infoMessage = !hasFailure && info?.trim() ? info : null
+  const active = hasFailure || Boolean(infoMessage)
+
+  React.useLayoutEffect(() => {
+    if (!onSpace) return
+    const element = stripRef.current
+    if (!active || !element) {
+      onSpace(0)
+      return
+    }
+    const report = () => onSpace(NODE_BELOW_ROW_GAP + element.offsetHeight)
+    report()
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(report)
+    observer?.observe(element)
+    return () => { observer?.disconnect(); onSpace(0) }
+  }, [active, hasFailure, onSpace])
+
+  if (!active) return null
+
+  if (infoMessage) {
+    return (
+      <div
+        ref={stripRef}
+        role="status"
+        data-node-below-info-strip="true"
+        className={cn(
+          'flex items-center gap-1.5 rounded-nomi-sm border border-nomi-line bg-nomi-paper px-2 py-1 text-caption text-nomi-ink-60 shadow-nomi-sm',
+          inFlow ? 'mt-2 w-full' : 'absolute inset-x-0 z-[4]',
+        )}
+        style={inFlow ? undefined : { top: `calc(100% + ${NODE_BELOW_ROW_GAP + offsetTop}px)`, visibility: hidden ? 'hidden' : undefined }}
+        onPointerDown={(event) => event.stopPropagation()}
+      >
+        <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{infoMessage}</span>
+        {onDismissInfo ? (
+          <WorkbenchIconButton
+            icon={<IconX aria-hidden />}
+            iconTier="corner"
+            size="sm"
+            label={t('common.close')}
+            onClick={(event) => { event.stopPropagation(); onDismissInfo() }}
+            className="-mr-0.5 size-5 shrink-0 rounded-nomi-sm bg-transparent text-nomi-ink-40 hover:bg-nomi-ink-05 hover:text-nomi-ink"
+          />
+        ) : null}
+      </div>
+    )
+  }
+
+  const regenReport = !inlineFailure && regenFailure ? classifyGenerationError(regenFailure) : null
+  const successorVoice = retiredVoiceSuccessor(node.meta)?.[i18n.language.startsWith('en') ? 'en' : 'zh']
+  const retiredHint = retiredSuccessor
+    ? successorVoice
+      ? t('generationCommon.observability.error.modelRetired.hintSuccessorVoice', { model: retiredSuccessor.option.label, voice: successorVoice })
+      : t('generationCommon.observability.error.modelRetired.hintSuccessor', { model: retiredSuccessor.option.label })
+    : null
+  const message = inlineFailure?.message ?? retiredHint ?? regenReport?.reason ?? ''
+  const action = readOnly
+    ? null
+    : inlineFailure
+      ? inlineFailure.onRetry
+        ? { label: t('generationCommon.observability.action.retry.main'), onClick: inlineFailure.onRetry, boardAnchor: undefined }
+        : null
+      : retiredSuccessor
+        ? {
+            label: narrateErrorActionLabel('switch-same-capability', 'primary', { model: retiredSuccessor.option.label }),
+            onClick: retiredSuccessor.apply,
+            boardAnchor: 'retired.fail-switch-successor' as const,
+          }
+        : regenActions?.primary === 'open-model-access'
+          ? { label: t('onboardingProviders.entries.connectModel'), onClick: () => openModelAccess(), boardAnchor: undefined }
+          : regenActions?.primary === 'retry'
+            ? { label: t('generationCommon.observability.action.retry.main'), onClick: () => { void confirmAndRunNode(node.id, { initiator: 'user' }) }, boardAnchor: undefined }
+            : null
+
+  const handleDismiss = (event: React.MouseEvent<HTMLButtonElement>) => {
+    event.stopPropagation()
+    if (inlineFailure) onDismissFailure?.()
+    if (regenFailure) useGenerationCanvasStore.getState().dismissNodeError(node.id)
+  }
+
+  return (
+    <div
+      ref={stripRef}
+      role="status"
+      data-node-below-failure-strip="true"
+      className={cn(
+        'flex items-start gap-1.5 rounded-nomi-sm border border-nomi-line bg-nomi-paper px-2 py-1 text-caption leading-snug text-nomi-danger-ink shadow-nomi-sm',
+        inFlow ? 'mt-2 w-full' : 'absolute inset-x-0 z-[4]',
+      )}
+      style={inFlow ? undefined : { top: `calc(100% + ${NODE_BELOW_ROW_GAP + offsetTop}px)`, visibility: hidden ? 'hidden' : undefined }}
+      onPointerDown={(event) => event.stopPropagation()}
+    >
+      <IconAlertCircle size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} className="mt-0.5 shrink-0" aria-hidden />
+      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{message}</span>
+      {action ? (
+        <WorkbenchButton
+          variant="text"
+          size="sm"
+          data-board={action.boardAnchor}
+          onClick={(event) => { event.stopPropagation(); action.onClick() }}
+          className="h-auto shrink-0 whitespace-nowrap bg-transparent px-1 py-0 text-caption font-medium text-nomi-accent hover:bg-transparent hover:underline"
+        >
+          {action.label}
+        </WorkbenchButton>
+      ) : null}
+      <WorkbenchIconButton
+        icon={<IconX aria-hidden />}
+        iconTier="corner"
+        size="sm"
+        label={t('generationCommon.error.dismiss')}
+        title={t('generationCommon.error.dismiss')}
+        onClick={handleDismiss}
+        className="-mr-0.5 size-5 shrink-0 rounded-nomi-sm bg-transparent text-nomi-ink-40 hover:bg-nomi-ink-05 hover:text-nomi-ink"
+      />
+    </div>
+  )
 }
 
 function SampleRowBody({ node, facts, onFeedback, flowWidth, readOnly, onSpace }: NodeSampleRowProps & { facts: SampleRowFacts }): JSX.Element {
@@ -200,7 +357,7 @@ const ROW_BUTTON_CLASS = cn(
   'transition-[box-shadow,transform] duration-nomi-micro ease-nomi-out',
 )
 
-/** 钮上的价：和发送键同一个单位（积分带硬币、货币只写 ≈ 数）；估不出 / 忙着 = 不印数、不印 0。 */
+/** 钮上的价：和发送键同一句（「约 8.46 积分」）；估不出 / 忙着 = 不印数、不印 0。 */
 function RowButton({ label, ariaLabel, cost, disabled, onClick, ...attrs }: {
   label: string
   ariaLabel: string
@@ -220,8 +377,8 @@ function RowButton({ label, ariaLabel, cost, disabled, onClick, ...attrs }: {
     >
       {label}
       {cost.credits !== undefined ? (
-        <span data-sample-cost="credits" data-sample-cost-unit={cost.unit ?? 'credits'} className="inline-flex items-center gap-[3px] tabular-nums text-nomi-ink-60">
-          <SendCostAmount text={cost.credits} unit={cost.unit} />
+        <span data-sample-cost="credits" data-sample-cost-unit={cost.unit ?? 'credits'} className="tabular-nums text-nomi-ink-60">
+          {cost.credits}
         </span>
       ) : null}
     </button>

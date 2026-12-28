@@ -16,7 +16,7 @@ import type { QuickActionGuide } from './capabilityGuide'
  * 列表大详情里图片镜的「一行轻按钮」（A1 拍板：画面下方一行、无外框）：
  *   「修这张」= 抠图 · 画板 · 改图▾（含「切宫格」）｜「接着做」= 生成视频 · 多机位▾。
  * 与画布浮条 `ImageQuickActionsToolbar` 共用同一组按钮原子、同一份派生宿主与菜单项；
- * 全屏 / 下载 / 生成记录 / 复制为变体 / 定稿 / 上时间轴住顶栏，不在这一行重复。
+ * 全屏 / 下载 / 生成记录 / 定稿 / 上时间轴住顶栏，不在这一行重复（复制为变体已按 2026-12-02 U-2 移出列表详情 ⋯，留在画布右键与 ⌘C/V）。
  */
 export type ImageStageActionRowProps = {
   node: GenerationCanvasNode

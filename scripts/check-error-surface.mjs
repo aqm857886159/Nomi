@@ -108,7 +108,7 @@ for (const [file, name] of toolCodeSources) {
 const toolLocaleFile = path.join(repoRoot, 'src', 'i18n', 'locales', 'agentToolFailure.ts')
 const toolKeyMapFile = path.join(repoRoot, 'src', 'workbench', 'ai', 'lane', 'laneToolFailureText.ts')
 // 词典里这几条不是码，是兜底句与结构化细节的模板——不参与一一对应。
-const TOOL_LOCALE_NON_CODE_KEYS = new Set(['unknown', 'fieldExpected', 'allowedValues', 'useInstead'])
+const TOOL_LOCALE_NON_CODE_KEYS = new Set(['unknown', 'fieldExpected', 'allowedValues'])
 for (const [exportName, label, file, nonCode] of [
   ['zhAgentToolFailure', 'zh-CN', toolLocaleFile, TOOL_LOCALE_NON_CODE_KEYS],
   ['enAgentToolFailure', 'en', toolLocaleFile, TOOL_LOCALE_NON_CODE_KEYS],

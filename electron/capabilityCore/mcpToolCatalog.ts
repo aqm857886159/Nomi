@@ -78,7 +78,7 @@ const SEMANTIC_EDITING_TOOL_TITLES = {
   nomi_document_edit: { 'zh-CN': '编辑文稿', en: 'Edit document' },
   nomi_timeline_edit: { 'zh-CN': '预览、应用或撤销时间轴修改', en: 'Preview, apply or undo timeline edits' },
   nomi_export_job: { 'zh-CN': '查看与核验导出', en: 'Inspect or verify export' },
-  nomi_media_query: { 'zh-CN': '查询媒体与波形', en: 'Query media and waveforms' },
+  nomi_media_query: { 'zh-CN': '查询媒体与声音', en: 'Query media and sound' },
   nomi_transcript_read: { 'zh-CN': '读取或检索转写', en: 'Read or search transcript' },
   nomi_model_setup: { 'zh-CN': '接入或调整模型', en: 'Set up or adjust a model connection' },
   nomi_try_model: { 'zh-CN': '试跑一次（会花钱）', en: 'Try this model once (spends credit)' },
@@ -218,7 +218,7 @@ const ASSET_IMPORT_TOOL = {
   name: 'nomi_asset_import',
   annotations: LOCAL_EDIT_ANNOTATIONS,
   title: '导入本机素材',
-  description: 'Import local image/video (<=64MB; blocks ~/.ssh, ~/.nomi).',
+  description: 'Import a local image/video into the leased project library and return assetId. Requires leaseHandle, projectId, and path (<=64MB; blocks ~/.ssh, ~/.nomi). Local copy; inspect existing assets with nomi_media_query.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -248,7 +248,7 @@ const ARTIFACT_REVIEW_TOOL = {
   name: 'nomi_artifact_review',
   annotations: LOCAL_EDIT_ANNOTATIONS,
   title: '审阅与修订剧本或分镜',
-  description: 'Review or revise latest script/storyboard.',
+  description: 'Review (approve, request_changes, reject) or revise a run script/storyboard artifact. Requires leaseHandle, projectId, runId, artifactId, and exact expectedVersion (rejects stale versions). Local edit; materialize via nomi_run_gate.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -377,7 +377,7 @@ const PROJECT_CREATE_TOOL = {
   name: 'nomi_project_create',
   annotations: LOCAL_EDIT_ANNOTATIONS,
   title: '新建项目',
-  description: 'Create empty project.',
+  description: 'Create an empty local Nomi project (optional name) and return projectId. No lease needed before creation; next call nomi_read(target=projects) and nomi_session_open for a leaseHandle. Free local write.',
   inputSchema: { type: 'object', properties: { name: { type: 'string' } }, additionalProperties: false },
   method: 'project.create',
   build: (a: Record<string, unknown>): Record<string, unknown> => (a.name ? { name: a.name } : {}),

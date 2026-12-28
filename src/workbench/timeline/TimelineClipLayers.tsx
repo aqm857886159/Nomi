@@ -13,7 +13,7 @@ import { filmstripCell, resolveTimelineClipPreviewMedia } from './timelineClipPr
 import type { TimelineClip } from './timelineTypes'
 import type { ClipSound } from './useClipSound'
 import type { ClipState } from './useClipState'
-import { useHiddenLeft, useHiddenRight, useVisibleSlice } from './timelineViewport'
+import { useHiddenLeft, useHiddenRight, useMediaViewport, useVisibleSlice } from './timelineViewport'
 
 type LayerProps = {
   clip: TimelineClip
@@ -74,13 +74,7 @@ export function TimelineClipPicture({ clip, left, width, height, top }: LayerPro
     picture = Array.from({ length: Math.max(0, Math.ceil(slice.to / tile) - Math.floor(slice.from / tile)) }, (_, offset) => {
       const index = Math.floor(slice.from / tile) + offset
       const sourceFrame = clip.offsetStartFrame + Math.min(width, (index + 0.5) * tile) * framesPerPixel
-      return (
-        <span
-          key={index}
-          className="absolute inset-y-0 bg-no-repeat"
-          style={{ left: shift + index * tile, width: tile + 0.5, ...filmstripCell(filmstrip, clip, sourceFrame) }}
-        />
-      )
+      return <span key={index} className="absolute inset-y-0 bg-no-repeat" style={{ left: shift + index * tile, width: tile + 0.5, ...filmstripCell(filmstrip, clip, sourceFrame) }} />
     })
   } else if (still.kind === 'image') {
     picture = (
@@ -93,8 +87,10 @@ export function TimelineClipPicture({ clip, left, width, height, top }: LayerPro
 }
 
 /** 和前一段叠着的那几帧：左下是前一段还没退完的最后一格，蒙一层白，夜戏里也看得出；右上是这一段。没有前一段就是从黑场进来。 */
-export function TimelineClipDissolve({ from, width, top, height }: { from: TimelineClip | undefined; width: number; top: number; height: number }): JSX.Element {
-  const filmstrip = useFilmstrip(from?.type === 'video' ? from.url : '')
+export function TimelineClipDissolve({ from, left, width, top, height }: { left: number; from: TimelineClip | undefined; width: number; top: number; height: number }): JSX.Element {
+  const url = from?.type === 'video' ? from.url : ''
+  useMediaViewport(url, React.useCallback(() => ({ left, width }), [left, width]))
+  const filmstrip = useFilmstrip(url)
   const still = from ? resolveTimelineClipPreviewMedia(from) : null
   const last = from && filmstrip?.status === 'ready'
     ? { width: height * filmstrip.tileAspect, ...filmstripCell(filmstrip, from, from.offsetStartFrame + clipVisibleFrames(from) - 1) }
@@ -113,11 +109,15 @@ export function TimelineClipDissolve({ from, width, top, height }: { from: Timel
   )
 }
 
-export function TimelineClipHead({ clip, name, duration, left, width, height, selected, state }: LayerProps & {
+const THUMB_WIDTH = 24
+
+export function TimelineClipHead({ clip, name, duration, left, width, height, selected, state, thumb = false }: LayerProps & {
   name: TimelineClipName
   duration: string
   selected: boolean
   state: ClipState
+  /** 只有一条、画不下画面的行：名字前面放一格小图。 */
+  thumb?: boolean
 }): JSX.Element {
   const hiddenLeft = useHiddenLeft(left, width)
   const hiddenRight = useHiddenRight(left, width)
@@ -127,7 +127,8 @@ export function TimelineClipHead({ clip, name, duration, left, width, height, se
   const iconRoom = ICON_TIERS.corner.size + 6
   // 没生成出来、文件不在了：同一个样子，名字条变红。还没有画面只改字。
   const alarm = state.wrong
-  const face = timelineClipFace({ name, duration, width: width - hiddenLeft - hiddenRight, padding, reserved: (muted ? iconRoom : 0) + (alarm ? iconRoom : 0), notice: alarm || state.kind === 'absent' ? state.title : '' })
+  const still = thumb && width - hiddenLeft - hiddenRight >= THUMB_WIDTH + 2 * padding ? resolveTimelineClipPreviewMedia(clip) : null
+  const face = timelineClipFace({ name, duration, width: width - hiddenLeft - hiddenRight, padding, reserved: (still ? THUMB_WIDTH + 6 : 0) + (muted ? iconRoom : 0) + (alarm ? iconRoom : 0), notice: alarm || state.kind === 'absent' ? state.title : '' })
   const centered = face.mode === 'number'
   return (
     <div
@@ -142,6 +143,7 @@ export function TimelineClipHead({ clip, name, duration, left, width, height, se
     >
       {/* 名字贴着看得见的左边，时长贴着看得见的右边：片段哪一头滚出屏幕，两样都还在。 */}
       <span className="sticky flex flex-none items-center gap-1.5" style={{ left: `calc(var(--workbench-timeline-label-width) + ${centered ? 0 : padding}px)` }}>
+        {still ? <span className="h-[18px] flex-none overflow-hidden rounded-nomi-sm bg-nomi-ink-10" style={{ width: THUMB_WIDTH }}>{still.kind === 'image' ? <NomiImage className="block h-full w-full object-cover" src={still.src} alt="" /> : null}</span> : null}
         {alarm && face.mode !== 'none' && !centered ? <IconAlertTriangle {...ICON_TIERS.corner} className="flex-none" aria-hidden="true" /> : null}
         {face.text ? <span className="truncate" style={{ maxWidth: centered ? undefined : face.textRoom }}>{face.text}</span> : null}
         {muted && face.mode !== 'none' && !centered ? <IconVolumeOff {...ICON_TIERS.corner} className="flex-none" aria-hidden="true" /> : null}

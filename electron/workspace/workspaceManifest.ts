@@ -1,12 +1,13 @@
+import crypto from "node:crypto";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
 
 import { extensionFromMime, localAssetUrl } from "../assets/assetPaths";
 import { parseDataUrl } from "../assets/assetBytes";
+import { imageOwner, type PreparedImages, type WorkspaceImageWrite } from "./workspaceEmbeddedImages";
 import { readJsonFile, retryOnSharingViolation, retryOnSharingViolationAsync } from "../jsonFile";
 import {
-  withWorkspaceManifestTransaction,
   withWorkspaceManifestTransactionSync,
   withWorkspaceManifestStagedTransaction,
   type WorkspaceManifestTransaction,
@@ -29,6 +30,7 @@ import {
   type WorkspaceProjectRecordV2,
 } from "./workspaceTypes";
 import { logWarn } from "../logging/logger";
+import { protectTimelineAspects } from "./workspaceTimelineAspects";
 import { mayContainBuildArtifactUrl } from "../shared/buildArtifactUrl";
 import { collectBuildArtifactUrls, createBuildArtifactRewriter, keepBuildArtifactUrl, rejectNewBuildArtifactUrl } from "./buildArtifactMigration";
 import { applyInitializeWorkspace, type InitializeWorkspaceInput } from "./workspaceManifestInit";
@@ -56,12 +58,13 @@ export type WorkspaceManifestMutationContext = {
   currentBackupRaw: Readonly<Record<string, unknown>> | null;
   readProjectJsonWithEmbeddedMediaSlimming: (filePath: string) => unknown | null;
   replaceBackup: (record: WorkspaceProjectRecordV2 | Record<string, unknown>) => WorkspaceProjectRecordV2;
-  replace: (next: WorkspaceProjectRecordV2 | Record<string, unknown>) => WorkspaceProjectRecordV2;
+  replace: (next: WorkspaceProjectRecordV2 | Record<string, unknown>, images?: PreparedImages) => WorkspaceProjectRecordV2;
   manifestContentHash: () => string | null;
 };
 
 export type WorkspaceManifestMutationOptions = {
   localizeEmbeddedMedia?: boolean;
+  sync?: Omit<NonNullable<WorkspaceManifestTransaction["sync"]>, "id" | "revision">;
 };
 
 function isDataMediaUrl(value: unknown): value is string {
@@ -124,6 +127,7 @@ function localizeEmbeddedMediaUrls<T>(
   input: T,
   transaction: WorkspaceManifestTransaction,
   onUnrecoverableBuildArtifact?: (url: string) => void,
+  images?: PreparedImages,
 ): { value: T; changed: boolean } {
   const rootRecord = toProjectRecordObject(input);
   const projectId = typeof rootRecord?.id === "string" && rootRecord.id.trim() ? rootRecord.id.trim() : "";
@@ -139,8 +143,18 @@ function localizeEmbeddedMediaUrls<T>(
   let localizedCount = 0;
   const localizedByDataUrl = new Map<string, string>();
 
-  const visit = (value: unknown): unknown => {
+  const staged = new Set<string>();
+  const visit = (value: unknown, owner = ""): unknown => {
     if (isDataMediaUrl(value)) {
+      const image = images?.get(owner)?.get(value);
+      if (image) {
+        if (image.bytes && !staged.has(image.relativePath)) {
+          transaction.writeFile(path.join(rootPath, image.relativePath), image.bytes, "wx");
+          staged.add(image.relativePath);
+        }
+        changed = true;
+        return localAssetUrl(projectId, image.relativePath);
+      }
       const cached = localizedByDataUrl.get(value);
       if (cached) {
         changed = true;
@@ -161,7 +175,7 @@ function localizeEmbeddedMediaUrls<T>(
       let next: unknown[] | null = null;
       for (let index = 0; index < value.length; index += 1) {
         const current = value[index];
-        const localized = visit(current);
+        const localized = visit(current, owner);
         if (localized !== current) {
           if (!next) next = [...value];
           next[index] = localized;
@@ -174,7 +188,7 @@ function localizeEmbeddedMediaUrls<T>(
 
     let next: Record<string, unknown> | null = null;
     for (const [key, current] of Object.entries(record)) {
-      const localized = visit(current);
+      const localized = visit(current, key === "raw" && images ? imageOwner(record, projectId)?.key ?? "" : owner);
       if (localized !== current) {
         if (!next) next = { ...record };
         next[key] = localized;
@@ -392,12 +406,13 @@ function createMutationContext(
       assertProjectId(normalizeWorkspaceProjectRecord(inputRecord), "backup");
       const identity = effectiveIdentity();
       assertCandidateIdentity(inputRecord, identity, "backup");
-      const saved = persistValidated(workspaceProjectBackupFile(transaction.canonicalRootPath), inputRecord, "backup", identity);
+      const initial = !mainRawBaseline && !backupRawBaseline ? protectTimelineAspects(inputRecord) : inputRecord;
+      const saved = persistValidated(workspaceProjectBackupFile(transaction.canonicalRootPath), initial, "backup", identity);
       stagedBackupIdentity = saved.identity;
       backupReplaced = true;
       return saved.record;
     },
-    replace(next) {
+    replace(next, images) {
       if (manifestReplaced) throw new Error("Workspace manifest transaction may replace the manifest only once");
       const nextRaw = toProjectRecordObject(next);
       if (!nextRaw) throw new Error("Workspace manifest must be an object");
@@ -424,8 +439,13 @@ function createMutationContext(
               merged,
               transaction,
               rejectNewBuildArtifactUrl(collectBuildArtifactUrls(mainRawBaseline)),
+              images,
             ).value;
-      const saved = persistValidated(transaction.manifestPath, persistedValue, "manifest", authoritativeIdentity);
+      // 改身份等原样搬运保留原件。只有提交新内容时才重新生成兼容字段，先合并外层再清除已删的画幅。
+      const contentChanged = "payload" in nextRaw && nextRaw.payload !== mainRawBaseline?.payload && nextRaw.payload !== backupRawBaseline?.payload;
+      const value = contentChanged ? protectTimelineAspects(persistedValue, mainRawBaseline, frozenCurrent) : persistedValue;
+      const saved = persistValidated(transaction.manifestPath, value, "manifest", authoritativeIdentity);
+      if (options.sync) transaction.sync = { ...options.sync, id: saved.record.id, revision: saved.record.revision };
       manifestReplaced = true;
       return saved.record;
     },
@@ -448,22 +468,9 @@ export function withWorkspaceManifestMutationSync<T>(
   );
 }
 
-export function withWorkspaceManifestMutation<T>(
-  rootPath: string,
-  callback: (context: WorkspaceManifestMutationContext) => T | Promise<T>,
-  lockOptions: WorkspaceManifestLockOptions = {},
-  mutationOptions: WorkspaceManifestMutationOptions = {},
-): Promise<T> {
-  return withWorkspaceManifestTransaction(
-    rootPath,
-    (transaction) => callback(createMutationContext(transaction, mutationOptions)),
-    lockOptions,
-  );
-}
-
 export function withWorkspaceManifestStagedMutation<T>(
   rootPath: string,
-  callback: (context: WorkspaceManifestMutationContext) => T extends PromiseLike<unknown> ? never : T,
+  callback: (context: WorkspaceManifestMutationContext) => T extends PromiseLike<unknown> ? never : T | WorkspaceImageWrite<T>,
   lockOptions: WorkspaceManifestLockOptions = {},
   mutationOptions: WorkspaceManifestMutationOptions = {},
 ): Promise<T> {
@@ -555,16 +562,20 @@ export function readSettledWorkspaceIdentity(canonicalRootPath: string): { id: s
   try {
     const main = toProjectRecordObject(readJsonFile(workspaceProjectFile(canonicalRootPath)));
     const backup = toProjectRecordObject(readJsonFile(workspaceProjectBackupFile(canonicalRootPath)));
-    if (!main || !backup || typeof main.id !== "string" || !main.id || main.id !== backup.id) return null;
-    // 结构也要合法（与 readWorkspaceManifestSnapshot 同一份 schema）：身份完整但清单坏了，答案交给加锁路径按原规则处理。
-    if (!workspaceProjectRecordSchema.safeParse(main).success || !workspaceProjectRecordSchema.safeParse(backup).success) return null;
-    const mainIdentity = manifestIdentity(main);
-    const backupIdentity = manifestIdentity(backup);
-    if (mainIdentity.state !== "complete" || backupIdentity.state !== "complete" || !sameCompleteIdentity(mainIdentity, backupIdentity)) return null;
-    return { id: main.id, immutableProjectUuid: mainIdentity.immutableProjectUuid, projectGeneration: mainIdentity.projectGeneration };
+    return settledManifestIdentity(main, backup);
   } catch {
     return null;
   }
+}
+
+function settledManifestIdentity(main: Record<string, unknown> | null, backup: Record<string, unknown> | null) {
+  if (!main || !backup || typeof main.id !== "string" || !main.id || main.id !== backup.id) return null;
+  // 结构也要合法（与 readWorkspaceManifestSnapshot 同一份 schema）：身份完整但清单坏了，答案交给加锁路径按原规则处理。
+  if (!workspaceProjectRecordSchema.safeParse(main).success || !workspaceProjectRecordSchema.safeParse(backup).success) return null;
+  const mainIdentity = manifestIdentity(main);
+  const backupIdentity = manifestIdentity(backup);
+  if (mainIdentity.state !== "complete" || backupIdentity.state !== "complete" || !sameCompleteIdentity(mainIdentity, backupIdentity)) return null;
+  return { id: main.id, immutableProjectUuid: mainIdentity.immutableProjectUuid, projectGeneration: mainIdentity.projectGeneration };
 }
 
 /** 快照读的判定（纯函数，同步读与异步读共用；null = 要走加锁读）。 */
@@ -625,19 +636,24 @@ export function createWorkspaceManifestSnapshotReader(rootPath: string) {
 }
 
 /** 快照读的异步版：走线程池读盘，不占主进程事件循环（项目库一次读几十份清单）；判定与同步版共用。 */
-export async function readWorkspaceManifestSnapshotAsync(rootPath: string): Promise<WorkspaceProjectRecordV2 | null> {
+export async function readWorkspaceManifestSnapshotAsync(
+  rootPath: string,
+  options?: { requireSettledIdentity: true; expectedHash?: string },
+): Promise<WorkspaceProjectRecordV2 | null> {
   try {
     const manifestFile = await resolveWorkspaceReadFile(rootPath, "manifest");
     if (!manifestFile) return null;
-    const rawRecord = toProjectRecordObject(
-      JSON.parse(await retryOnSharingViolationAsync(() => fsp.readFile(manifestFile, "utf8"))),
-    );
+    const bytes = await retryOnSharingViolationAsync(() => fsp.readFile(manifestFile));
+    if (options?.expectedHash && crypto.createHash("sha256").update(bytes).digest("hex") !== options.expectedHash) return null;
+    const rawRecord = toProjectRecordObject(JSON.parse(bytes.toString("utf8")));
     if (!rawRecord) return null;
     const backupFile = await resolveWorkspaceReadFile(rootPath, "backup");
     const backup =
       backupFile === null
         ? null
         : { raw: toProjectRecordObject(JSON.parse(await retryOnSharingViolationAsync(() => fsp.readFile(backupFile, "utf8")))) };
+    // 恢复位置不能补写项目或猜测备份。对读取到的同一对文件同时判身份与可读快照。
+    if (options?.requireSettledIdentity && !settledManifestIdentity(rawRecord, backup?.raw ?? null)) return null;
     return snapshotFromRawManifest(rawRecord, backup);
   } catch (error) {
     if (error instanceof WorkspaceProjectIdentityUnavailableError) throw error;
@@ -652,6 +668,7 @@ export function readWorkspaceManifestSummary(rootPath: string): Omit<WorkspacePr
   return summary;
 }
 
+/** @internal 只给测试用 */
 export function writeWorkspaceManifest(rootPath: string, record: WorkspaceProjectRecordV2): WorkspaceProjectRecordV2 {
   return withWorkspaceManifestMutationSync(rootPath, (context) => context.replace(record));
 }
@@ -683,7 +700,7 @@ export function recoverWorkspaceManifest(
     }
     const parsedCurrent = workspaceProjectRecordSchema.safeParse(currentRaw);
     if (parsedCurrent.success && parsedCurrent.data.id === projectId) {
-      return normalizeWorkspaceProjectRecord(parsedCurrent.data);
+      return normalizeWorkspaceProjectRecord(currentRaw);
     }
     const currentIdentity = manifestIdentity(currentRaw);
     if (currentIdentity.state === "partial") {

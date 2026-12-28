@@ -1,6 +1,9 @@
+import { BUILTIN_VOICE_SUCCESSORS } from '../../../electron/shared/audioCapabilities/seedAudio15WireFacts'
+
 // English display equivalents for curated model metadata. The Chinese source
 // values remain stable because old projects and catalog mappings may persist them.
 export const enModelDisplayText: Readonly<Record<string, string>> = {
+  ...Object.fromEntries(Object.values(BUILTIN_VOICE_SUCCESSORS).map((voice) => [voice.zh, voice.en])),
   '秘塔 AI': 'Metaso AI',
   '仅指定结束画面': 'Set only the last frame',
   '可单独使用音频，也可搭配图或视频': 'Use audio alone or combine it with images or video',
@@ -353,6 +356,8 @@ export const enModelDisplayText: Readonly<Record<string, string>> = {
   上传续写: 'Upload continuation',
   自定义模式: 'Custom mode',
   //响度/音高/语速 变化 are ElevenLabs/Runway audio expressiveness controls.
+  响度: 'Loudness',
+  音高: 'Pitch',
   响度变化: 'Loudness variation',
   音高变化: 'Pitch variation',
   语速变化: 'Speed variation',
@@ -547,7 +552,6 @@ export const enModelDisplayText: Readonly<Record<string, string>> = {
   '用台词生成声音，可带参考音频、视频或一张图': 'Generate speech from a script, with optional audio, video, or one image',
   '拆出提示词里写的音轨，只要一段混合音频': 'Split out the tracks named in the prompt. One mix only',
   '把视频里的对白翻成一种语言，不要写提示词': 'Replace the dialogue in a video. Do not write a prompt',
-  预设音色: 'Preset voice',
   'speaker:// 或 file://voice-…': 'speaker:// or file://voice-…',
   返回成片视频: 'Return the finished video',
   '返回字幕 SRT': 'Return SRT subtitles',

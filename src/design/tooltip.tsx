@@ -27,7 +27,7 @@ const TooltipContent = React.forwardRef<React.ElementRef<typeof TooltipPrimitive
         ref={ref}
         sideOffset={sideOffset}
         collisionPadding={collisionPadding}
-        className="z-popover w-max break-words rounded-nomi-sm border border-nomi-ink-20 bg-nomi-ink px-2 py-0.5 text-caption leading-4 text-nomi-paper shadow-nomi-md select-none"
+        className="pointer-events-none [[data-radix-popper-content-wrapper]:has(>&)]:pointer-events-none z-popover w-max break-words rounded-nomi-sm border border-nomi-ink-20 bg-nomi-ink px-2 py-0.5 text-caption leading-4 text-nomi-paper shadow-nomi-md select-none"
         style={{ maxWidth: 'var(--radix-tooltip-content-available-width, 100vw)' }}
         {...props}
       >

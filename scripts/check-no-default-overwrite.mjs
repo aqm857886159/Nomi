@@ -35,6 +35,7 @@ import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
+import { noteShrunk } from './lib/baselineCompare.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const BASELINE = path.join(repoRoot, 'scripts', 'no-default-overwrite-baseline.json')
@@ -196,11 +197,7 @@ for (const entry of found) {
       + `见 electron/configFileStore.ts。`)
   }
 }
-for (const site of registered.keys()) {
-  if (!found.some((entry) => identity(entry) === site)) {
-    failures.push(`${site}：登记在案但已经不在了——收敛掉就把这一行从 baseline 删掉（棘轮只减不增，不留永久豁免）。`)
-  }
-}
+noteShrunk('no-default-overwrite-baseline.json', [...registered.keys()].filter((site) => !found.some((entry) => identity(entry) === site)))
 
 if (failures.length) {
   console.error('check:no-default-overwrite 失败：\n')

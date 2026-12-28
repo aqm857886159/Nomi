@@ -1,4 +1,3 @@
-import { classifyGenerationError } from '../observability/classifyError'
 import { progressViewOf } from '../generationCanvas/model/progressView'
 import { generationFeedback } from '../observability/generationFeedback'
 import { generationFailureActions } from '../observability/generationFailureActions'
@@ -103,18 +102,21 @@ function rowContext(now: number, fallbackTitle: string) {
   }
   const narrateCached = (state: GenerationQueueEntry['state'], recoverable: boolean): string =>
     recoverable ? outcomeCopy.recoverable : outcomeCopy[state]
-  const errorReasonMemo = new Map<string, string>()
-  const errorReasonFor = (raw: string): string => {
-    let reason = errorReasonMemo.get(raw)
-    if (reason === undefined) {
-      const report = classifyGenerationError(raw)
-      reason = report.kind === 'unknown' ? outcomeCopy.error : report.reason
-      errorReasonMemo.set(raw, reason)
+  const errors = new Map<string, { reason: string; stoppedHere: boolean }>()
+  const errorInfoFor = (raw: string) => {
+    let info = errors.get(raw)
+    if (!info) {
+      const failure = generationFailureActions(raw)
+      const { kind, reason } = failure
+      const stoppedHere = failure.unchangedResend === 'stops-here' || failure.unchangedResend === 'trimmed-request'
+        || kind === 'submission-not-sent' || kind === 'custom-script-stalled-local' || kind === 'local-refusal'
+      info = { reason: kind === 'unknown' ? outcomeCopy.error : reason, stoppedHere }
+      errors.set(raw, info)
     }
-    return reason
+    return info
   }
 
-  return { now, fallbackTitle, getResultsForNode, narrateCached, errorReasonFor }
+  return { now, fallbackTitle, getResultsForNode, narrateCached, errorInfoFor }
 }
 
 type RowContext = ReturnType<typeof rowContext>
@@ -143,7 +145,7 @@ function attemptPhaseText(
     return generationFeedback(node, context.now, group === 'queued')?.message
       ?? context.narrateCached(entry?.state ?? 'running', recoverable)
   }
-  if (outcome === 'error' && error && !recoverable) return context.errorReasonFor(error)
+  if (outcome === 'error' && error && !recoverable) return context.errorInfoFor(error).reason
   return context.narrateCached(outcome ?? entry?.state ?? 'success', recoverable)
 }
 
@@ -165,12 +167,19 @@ function attemptControls(
   }
   if (group === 'done' && outcome === 'error') {
     const draftTaskId = entry?.draftTaskId ?? run?.attempt?.draftTaskId
-    if (entry || draftTaskId || (latest && node.status === 'error')) {
-      const error = (draftTaskId && (entry?.error || run?.error)) || (useNodeState && node?.error) || entry?.error || run?.error || ''
-      const failure = generationFailureActions(error, run ?? node?.runs?.[0])
-      if (offersPaidRerun(failure)) {
+    // 改一块要再发的那一份（圈、那句话）只在这次会话里有；重开以后没有它就不给重试，不拿整张重画顶替。
+    if (entry || draftTaskId || (latest && node.status === 'error' && !run?.attempt?.editedFrom)) {
+      // 高清有自己的样片号和失败原因，不能借用当前普通生成的错误或任务号。
+      const error = draftTaskId ? entry?.error || run?.error || '' : (useNodeState && node?.error) || entry?.error || run?.error || ''
+      const failure = generationFailureActions(error, run ?? (draftTaskId ? undefined : node?.runs?.[0]))
+      // 旧高清在本机被拦下，不能借后续普通失败重提。当前行仍可修好后重试。
+      if (offersPaidRerun(failure) && (latest || failure.unchangedResend !== 'stops-here')) {
         const resolution = entry?.sampleFinalResolution ?? run?.attempt?.sampleFinalResolution
-        return { cancel: 'none', action: retryActionFor(draftTaskId, nodeId, node, now, latest, failureLeadOf(failure), failure.actionContext, resolution, run?.attempt) }
+        const action = retryActionFor(
+          { draftTaskId, regionEdit: entry?.regionEdit }, nodeId, node, now, latest,
+          failureLeadOf(failure), failure.actionContext, resolution, run?.attempt,
+        )
+        return { cancel: 'none', action }
       }
       if (!recoverable) return { cancel: 'none', action: fixOnlyActionFor(failure, nodeId, node, latest) }
     }
@@ -180,6 +189,11 @@ function attemptControls(
     return { cancel: 'none', action: { kind: 'make_sample_hd', nodeId, sampleFinal: meta.sampleFinalRequest } }
   }
   return { cancel: 'none', action: null }
+}
+
+/** 已取得任务号的失败确实发出过。其余失败沿用同一份界面判定，保留原因但不虚增尝试次数。 */
+function stoppedBeforeSend(state: RowState, run: Attempt['run'], error: string | undefined, context: RowContext): boolean {
+  return state.outcome === 'error' && !state.recoverable && !run?.taskId && !!error && context.errorInfoFor(error).stoppedHere
 }
 
 function rankAttempt(
@@ -197,7 +211,7 @@ function rankAttempt(
   const percent = group === 'running'
     ? progressViewOf(run)?.percent ?? (entry || latest ? progressViewOf(node)?.percent : undefined)
     : undefined
-  const error = entry?.error || run?.error
+  const error = entry?.error || run?.error || (outcome === 'error' && latest && !entry?.draftTaskId && !run?.attempt?.draftTaskId ? node?.error : undefined)
   const { sortTime, elapsed } = attemptTiming(attempt, context.now)
   const fallbackLatestResult = latest && outcome === 'success' && (entry !== undefined || !run.resultId)
   const meta = group === 'done'
@@ -207,6 +221,7 @@ function rankAttempt(
   return {
     seq,
     sortTime,
+    stoppedHere: stoppedBeforeSend(state, run, error, context),
     row: {
       id: entry ? entry.id : `run:${run.id}`,
       kind: 'generation',

@@ -18,6 +18,7 @@ const generationNodeProgressSchema = z.object({
   message: z.string().optional(),
   percent: z.number().optional(),
   draftTaskId: z.string().min(1).optional(),
+  editedFrom: z.string().min(1).optional(),
   updatedAt: z.number(),
 })
 
@@ -68,6 +69,7 @@ export const generationNodeRunRecordSchema = z.object({
   attempt: z.object({
     vendorKey: z.string().min(1), modelKey: z.string().min(1),
     draftTaskId: z.string().min(1).optional(), sampleFinalResolution: z.string().min(1).optional(),
+    editedFrom: z.string().min(1).optional(),
   }).optional(),
   projectId: z.string().optional(),
   taskId: z.string().optional(),
@@ -200,6 +202,7 @@ export const generationCanvasEdgeSchema = z.object({
   viaGroupId: z.string().optional(),
 })
 
+/** @internal 只给测试用 */
 export const generationCanvasSnapshotSchema = z.object({
   nodes: z.array(generationCanvasNodeSchema),
   edges: z.array(generationCanvasEdgeSchema),

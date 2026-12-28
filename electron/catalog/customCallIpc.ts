@@ -159,26 +159,6 @@ export function registerCustomCallIpc(registerSyncIpc: (channel: string, handler
     return customCallTestRuns.wait(runId);
   });
 
-  ipcMain.handle("nomi:model-catalog:custom-call:test-get", async (event, payload) => {
-    assertTrustedSender(event);
-    const raw = (payload || {}) as Record<string, unknown>;
-    return customCallTestRuns.get(trim(raw.runId)) || null;
-  });
-
-  ipcMain.handle("nomi:model-catalog:custom-call:test-latest", async (event, payload) => {
-    assertTrustedSender(event);
-    const raw = (payload || {}) as Record<string, unknown>;
-    const run = customCallTestRuns.latest({
-      vendorKey: trim(raw.vendorKey),
-      modelKey: trim(raw.modelKey),
-      modeId: trim(raw.modeId) || undefined,
-    });
-    return {
-      run: run || null,
-      matchesScript: Boolean(run && typeof raw.script === "string" && customCallTestRuns.matchesScript(run, raw.script)),
-    };
-  });
-
   ipcMain.handle("nomi:model-catalog:custom-call:test-cancel", async (event, payload) => {
     assertTrustedSender(event);
     const raw = (payload || {}) as Record<string, unknown>;

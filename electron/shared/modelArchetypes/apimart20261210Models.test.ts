@@ -19,13 +19,13 @@ describe("Nano Banana 3（APIMart）", () => {
       "size", "resolution", "n", "background", "output_format", "thinking_level", "google_search", "google_image_search", "nsfw_check",
     ]);
     expect(official.modes[1]!.params.map((param) => param.key)).toContain("media_resolution");
-    expect(official.headlessReferenceKeys).toEqual(["mask_url"]);
+    expect(official.regionEdit).toMatchObject({ key: "mask_url", paint: "white" });
 
     expect(ext.modes[0]!.params.map((param) => param.key)).toEqual([
       "aspect_ratio", "resolution", "background", "output_format", "thinking_level", "google_search", "image_search", "nsfw_check",
     ]);
     expect(ext.modes[1]!.params.map((param) => param.key)).toContain("media_resolution");
-    expect(ext.headlessReferenceKeys).toBeUndefined();
+    expect(ext.regionEdit).toBeUndefined();
 
     expect(optionValues("gemini-nano-banana-3", "t2i", "resolution")).toEqual(["1K", "2K", "4K", "8K"]);
     expect(optionValues("gemini-nano-banana-3-ext", "t2i", "resolution")).toEqual(["1K", "2K", "4K", "8K"]);

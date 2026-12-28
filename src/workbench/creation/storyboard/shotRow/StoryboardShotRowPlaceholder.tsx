@@ -17,20 +17,20 @@ import { useStoryboardRowDensity } from './storyboardRowDensity'
 export default function StoryboardShotRowPlaceholder({ shot, frameBox, onActivate }: {
   shot: PlanShot
   frameBox: FrameMediaBox
-  /** 按下即激活：`prompt` = 点在内容列（提示词 + 底栏）处，焦点进编辑器；`row` = 点在别处，焦点落在行上。 */
-  onActivate: (target: 'prompt' | 'row') => void
+  /** 不给 = 这一镜还在写，点了没有可编辑的行。按下即激活：`prompt` = 点在内容列（提示词 + 底栏）处，焦点进编辑器；`row` = 点在别处，焦点落在行上。 */
+  onActivate?: (target: 'prompt' | 'row') => void
 }): JSX.Element {
   const box = densityBox(frameBox, useStoryboardRowDensity())
   const text = parsePromptSegments(shot.prompt).map((segment) => (segment.type === 'mention' ? '@' : segment.value)).join('')
   return (
     <StoryboardRowShell
       dataAttributes={{ 'data-storyboard-row-placeholder': shot.index }}
-      onPointerDown={(event) => {
+      onPointerDown={onActivate && ((event) => {
         if (event.button !== 0) return
         event.preventDefault()
         // 完整行的内容列整块就是「提示词 + 底栏」的输入框：点在内容列任何地方，都按点进提示词处理。
         onActivate(event.target instanceof Element && event.target.closest('[data-storyboard-content-column]') ? 'prompt' : 'row')
-      }}
+      })}
       visualWidth={visualColumnWidth(frameBox, false)}
       visual={(
         <div className="relative rounded-nomi border border-dashed border-nomi-ink-20 bg-nomi-ink-05" style={{ width: box.width, height: box.height }} aria-hidden>
@@ -40,8 +40,9 @@ export default function StoryboardShotRowPlaceholder({ shot, frameBox, onActivat
         </div>
       )}
       prompt={(
-        <div className="rounded-nomi-sm border border-nomi-line-soft bg-nomi-ink-05/35 px-2.5 py-2 text-body-sm leading-normal text-nomi-ink line-clamp-3 whitespace-pre-wrap">
-          {text}
+        <div className="rounded-nomi-sm border border-nomi-line-soft bg-nomi-ink-05/35 px-2.5 py-2 text-body-sm leading-normal text-nomi-ink">
+          {/* 五行 = 完整行的提示词最多露出的高度。截行放在里层：放在有内边距的这一层，第六行会从下边距里露半截。 */}
+          <div className="line-clamp-5 whitespace-pre-wrap">{text}</div>
         </div>
       )}
     />

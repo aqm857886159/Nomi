@@ -7,7 +7,7 @@ import { uiText, uiTextWith } from './full-walk/invariants.mjs'
 import { launchVisibilityWalk } from './t5-onboarding-s6-native.mjs'
 import { launchNomiApp, repoRoot } from './_launchApp.mjs'
 import { applyColorSchemeForShot, DEFAULT_TIMEOUT_MS, expect, expectAbsent, proveProbe } from './_assert.mjs'
-import { createBlankProject, collapseAgentPanel, selectedNodeComposer, selectOrAddCanvasNode, switchWorkspace } from './_shell.mjs'
+import { createBlankProject, collapseAgentPanel, selectedNodeComposer, selectOrAddCanvasNode, switchWorkspace, openApimartConnect } from './_shell.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const out = walkEvidenceDir({ configured: process.env.EVIDENCE_DIR && path.join(process.env.EVIDENCE_DIR, 't5-onboarding-s6') })
@@ -77,11 +77,11 @@ async function run(locale, theme, width, scenario = 'draft') {
     env: { NOMI_TEST_NETWORK_GUARD: '1', NOMI_WALK_ALLOW_ORIGINS: '', NOMI_TEST_NETWORK_REDIRECTS: JSON.stringify(redirects), NOMI_LAB_TRUSTED_PRIVATE_ORIGINS: origin },
   })
   try {
-    const library = win.locator('[data-library-hero-connect]')
+    const library = win.locator('[data-library-first-run]')
     if (nativeVisibility) nativeVisibility('restore')
     await expect(library).toBeVisible()
     await applyColorSchemeForShot(win, theme)
-    await library.click()
+    await openApimartConnect(win)
     const input = win.locator('#apimart-connect-key-input')
     const rows = win.locator('[data-apimart-checks] li')
     const credits = (value) => uiTextWith(locale, 'modelSetup.apimartVerification.credits', { value })
@@ -144,7 +144,7 @@ async function run(locale, theme, width, scenario = 'draft') {
     await win.locator('[data-apimart-open-site]').click()
     await expect(win.locator('[data-apimart-waiting]'), 'board:Onboarding/wait.banner').toBeVisible()
     await win.keyboard.press('Escape')
-    await library.click()
+    await openApimartConnect(win)
     await expect(win.locator('[data-apimart-waiting]')).toBeVisible()
     await expect(win.locator('[data-apimart-return-line]'), 'board:Onboarding/wait.return-line').toBeVisible()
     await shoot(win, 'o3-' + theme)

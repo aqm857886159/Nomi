@@ -10,7 +10,7 @@ import { type McpGenerationCapability } from './mcpGenerationPolicy'
  * 或人证。所以下一步动作换成真正能照做的那一句。
  */
 const OPEN_PROJECT_SESSION_NEXT_ACTION = 'Open a new project session and retry'
-import { reservationMaximumForDisplay, type HumanApprovalReceiptV1 } from './approvalReceipt'
+import type { HumanApprovalReceiptV1 } from './approvalReceipt'
 import { approveGateByPolicy } from './runOwnedGenerationGateAuthority'
 import type { ProjectLeaseV2 } from './projectLease'
 import { isTrustedGenerationHost, leaseFailureCode } from './dispatcherProjectSession'
@@ -240,77 +240,11 @@ async function dispatchSemanticStub(
       nextAction: OPEN_PROJECT_SESSION_NEXT_ACTION,
       capability: route.capability,
     })
-    if (typeof ctx.requestGenerationGate === 'function') {
-      throwIfRequestAborted(ctx.signal)
-      const result = await ctx.requestGenerationGate({ params: leased.params, lease: leased.lease })
-      throwIfRequestAborted(ctx.signal)
-      return applyGenerationPolicy(result, ctx, leased.lease.projectId, leased.params.operationId)
-    }
-    if (typeof ctx.generationPlanning === 'function') {
-      throwIfRequestAborted(ctx.signal)
-      const planned = await ctx.generationPlanning({ capability: route.capability, params: leased.params, lease: leased.lease, origin: ctx.origin })
-      throwIfRequestAborted(ctx.signal)
-      const value = planned && typeof planned === 'object' && !Array.isArray(planned)
-        ? planned as Record<string, unknown>
-        : null
-      const authority = ctx.approvalReceiptAuthority
-      const contractHash = typeof value?.contractHash === 'string' ? value.contractHash.trim() : ''
-      const projectRevision = ctx.projectRevisionResolver?.(leased.lease.projectId)
-      if (!authority || !contractHash || !Number.isInteger(projectRevision)) {
-        return planned
-      }
-      const verifiedProjectRevision = projectRevision as number
-      const model = typeof value?.model === 'string' ? value.model : '当前模型'
-      // 「算不出价」不是 0 元：已知那部分记下来，未知的镜数单独带走（2026-09-21 开闸）。
-      const maximumCost = typeof value?.maximumCost === 'number' && Number.isFinite(value.maximumCost) ? value.maximumCost : 0
-      const unknownShotCount = typeof value?.unknownShotCount === 'number' && Number.isSafeInteger(value.unknownShotCount) && value.unknownShotCount > 0
-        ? value.unknownShotCount
-        : 0
-      const challenge = authority.requestChallenge({
-        challengeKey: `generation.single-shot:${leased.lease.projectId}:${String(value?.operationId || '')}:${contractHash}`,
-        immutableProjectUuid: leased.lease.immutableProjectUuid,
-        projectGeneration: leased.lease.projectGeneration,
-        projectId: leased.lease.projectId,
-        runId: typeof value?.operationId === 'string' ? value.operationId : String(leased.params.operationId || ''),
-        gateId: `generation-gate:${String(value?.operationId || leased.params.operationId || '')}`,
-        contractHash,
-        targetHash: contractHash,
-        projectRevision: verifiedProjectRevision,
-        revocationEpoch: leased.lease.revocationEpoch,
-        costScope: typeof value?.costScope === 'string' ? value.costScope : 'generation.single-shot',
-        pricingSnapshotHash: contractHash,
-        reservationPreview: {
-          currency: typeof value?.currency === 'string' ? value.currency : 'CNY',
-          maximum: maximumCost,
-          ...(unknownShotCount > 0 ? { unknownJobCount: unknownShotCount } : {}),
-        },
-        display: {
-          model,
-          shotSummary: typeof value?.shotSummary === 'string' ? value.shotSummary : undefined,
-          referenceCount: typeof value?.referenceCount === 'number' ? value.referenceCount : undefined,
-          // P4 S4: thread the multi-shot projection into the MAC-signed challenge so the per-shot rows the
-          // user sees are tamper-proof. Present only for a multi-shot gate_request; single-shot omits it.
-          ...(value?.shots && typeof value.shots === 'object' && !Array.isArray(value.shots) ? { shots: value.shots as never } : {}),
-        },
-      })
-      return applyGenerationPolicy({
-        ...value,
-        challengeId: challenge.challenge.challengeId,
-        nonce: challenge.challenge.nonce,
-        expiresAt: challenge.challenge.expiresAt,
-        model,
-        costScope: challenge.challenge.costScope,
-        maximumCost: reservationMaximumForDisplay(challenge.challenge.reservationPreview),
-        ...(unknownShotCount > 0 ? { unknownShotCount } : {}),
-        currency: challenge.challenge.reservationPreview.currency,
-        handoff: {
-          challengeToken: challenge.token,
-          clientAttestation: true,
-          contractHash,
-          operationId: value?.operationId,
-        },
-      }, ctx, leased.lease.projectId, value?.operationId ?? leased.params.operationId)
-    }
+    // 要一次确认只有一处能铸挑战：Run 自己的付费门（runOwnedGenerationGateAuthority）。宿主没接它就没有这个能力。
+    if (typeof ctx.requestGenerationGate !== 'function') throw unavailableSemanticRoute(route.capability)
+    const result = await ctx.requestGenerationGate({ params: leased.params, lease: leased.lease })
+    throwIfRequestAborted(ctx.signal)
+    return applyGenerationPolicy(result, ctx, leased.lease.projectId, leased.params.operationId)
   }
   if (route.requiresReceipt) {
     if (!leased.lease) throw policyError({
@@ -344,38 +278,12 @@ async function dispatchSemanticStub(
         ? { ...(result as Record<string, unknown>), leaseHandle: upgraded.token }
         : { result, leaseHandle: upgraded.token }
     }
-    if (typeof ctx.generationPlanning === 'function' && route.capability === 'gate_decide') {
-      const leaseToken = typeof leased.params.leaseHandle === 'string' ? leased.params.leaseHandle : ''
-      if (!leaseToken || !ctx.projectSession) {
-        throw policyError(policyDetails(route.capability, 'lease_required'), 'A verified project lease is required')
-      }
-      const upgraded = await ctx.projectSession.authority.authorizeGenerationSubmit(
-        leaseToken,
-        ctx.projectSession.connection,
-      )
-      const receiptToken = typeof leased.params.receiptToken === 'string' && leased.params.receiptToken.trim()
-        ? leased.params.receiptToken.trim()
-        : ctx.approvalReceiptAuthority?.resolveReceiptToken(receipt.receiptId)
-      throwIfRequestAborted(ctx.signal)
-      const result = await ctx.generationPlanning({
-        capability: route.capability,
-        params: { ...leased.params, leaseHandle: upgraded.token, receiptId: receipt.receiptId, receiptToken },
-        lease: upgraded.lease,
-        origin: ctx.origin,
-      })
-      if (receiptToken) ctx.approvalReceiptAuthority?.consumeReceipt(receiptToken)
-      return result && typeof result === 'object' && !Array.isArray(result)
-        ? { ...(result as Record<string, unknown>), leaseHandle: upgraded.token }
-        : { result, leaseHandle: upgraded.token }
-    }
   }
   if (route.contextRead && typeof ctx.generationContext === 'function') {
     throwIfRequestAborted(ctx.signal)
     return ctx.generationContext(leased.params)
   }
-  if (typeof ctx.generationPlanning === 'function'
-    && route.capability !== 'gate_request'
-    && route.capability !== 'gate_decide') {
+  if (typeof ctx.generationPlanning === 'function' && route.capability !== 'gate_decide') {
     throwIfRequestAborted(ctx.signal)
     const planningInput = {
       capability: route.capability,

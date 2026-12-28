@@ -1,5 +1,8 @@
-import { describe, it, expect } from 'vitest'
+import { afterEach, describe, it, expect } from 'vitest'
+import { resolveGenerationReferences } from './generationReferenceResolver'
 import { canRunGenerationNode } from './generationRunController'
+import { resetCatalogStoreForTests, seedModelCatalogForTests } from '../../../config/modelCatalogCache'
+import type { ModelOption } from '../../../config/models'
 import { MODEL_ARCHETYPES } from '../../../../electron/shared/modelArchetypes/builtInCatalog'
 import { SLOT_ACCEPTS } from '../agent/referenceEdgeCapability'
 import { GENERATION_NODE_KINDS, getGenerationNodeExecutionKind } from '../model/generationNodeKinds'
@@ -123,14 +126,14 @@ describe('canRunGenerationNode — 图像节点图生图参考判定', () => {
 
 // 结构保证（不变量）：把「t2v 按钮被锁死」从「修了这一处」升级成「整类不再复发」。
 // 规则（2026-11-12 起方式按输入现算）：video / model3d 节点空参考时「可生成」⟺「档案里有一种无参考槽的方式（文生）」——
-//   不管节点上存着哪种方式：没放输入就按文生发；档案没有文生（只能从图开始）才要先放参考。
+//   有源任务输入框的编辑和续写保留任务意图，缺源不可退成文生；其他方式无输入时才按文生发。
 // 走遍**所有** video + model3d 档案 × 所有存着的方式，任何新档案/新模式若让 gate 与槽声明不一致，这里立刻红。
 // 2026-09-02 起纳入 model3d（#320 J11 实证 3D 节点派发恒被挡——kind 边界漏 3D 的第二次同族发作，第一次=#286）。
 // 注：故意按 slots 判定而非 transportTaskKind——HappyHorse 把所有模式都挂 text_to_video 做 kie 分流路由，
 //   transportTaskKind 已被重载、不可信；slots 才是「这个模式吃不吃参考」的单一真相。
 const SLOT_DECLARED_KINDS = ['video', 'model3d'] as const
 
-describe('不变量：video / model3d 可生成判定 ⟺ 当前模式无参考槽（防 t2v / 文生3D 按钮锁死类复发）', () => {
+describe('不变量：视频和 3D 卡无参考时按文生，已选择的源任务方式除外', () => {
   const slotDeclaredArchetypes = MODEL_ARCHETYPES.filter((a) => (SLOT_DECLARED_KINDS as readonly string[]).includes(a.kind))
   it('覆盖到了 video 档案（防 registry 改动后空跑）', () => {
     expect(slotDeclaredArchetypes.filter((a) => a.kind === 'video').length).toBeGreaterThan(5)
@@ -141,17 +144,61 @@ describe('不变量：video / model3d 可生成判定 ⟺ 当前模式无参考�
   for (const archetype of slotDeclaredArchetypes) {
     const nodeKind = archetype.kind
     for (const mode of archetype.modes || []) {
-      const slotless = (archetype.modes || []).some((candidate) => (candidate.slots || []).length === 0)
-      it(`${archetype.id}/${mode.id}：空参考时可生成=${slotless}（档案${slotless ? '有' : '没有'}文生）`, () => {
-        const node = {
+      const sourceKey = mode.slots.find(slot => slot.sourceTaskIdParam)?.sourceTaskIdParam
+      const textReady = !sourceKey && archetype.modes.some(candidate => candidate.slots.length === 0)
+      const withInputs = (meta: Record<string, unknown>) => ({
           id: 'inv1', kind: nodeKind, title: 'v', position: { x: 0, y: 0 },
           prompt: '一只猫跳下沙发',
-          meta: { modelKey: archetype.identifierPatterns?.[0] || archetype.id, archetype: { id: archetype.id, modeId: mode.id } },
-        } as GenerationCanvasNode
-        expect(canRunGenerationNode(node, { nodes: [node], edges: [] })).toBe(slotless)
+          meta: { modelKey: archetype.identifierPatterns?.[0] || archetype.id, archetype: { id: archetype.id, modeId: mode.id }, ...meta },
+      }) as GenerationCanvasNode
+      const ready = (meta: Record<string, unknown>) => {
+        const node = withInputs(meta)
+        return canRunGenerationNode(node, { nodes: [node], edges: [] })
+      }
+      it(`${archetype.id}/${mode.id}：没有素材和任务号时可生成=${textReady}`, () => {
+        expect(ready({})).toBe(textReady)
+      })
+      if (sourceKey) it(`${archetype.id}/${mode.id}：源任务号和视频只收一种，其他参考不能顶替`, () => {
+        const task = { [sourceKey]: 'task_chosen' }
+        const video = { referenceVideoUrls: ['https://example.invalid/source.mp4'] }
+        expect(ready(task)).toBe(true)
+        expect(ready(video)).toBe(true)
+        expect(ready({ ...task, ...video })).toBe(false)
+        expect(ready({ [sourceKey]: '   ' })).toBe(false)
+        const picture = { referenceImageUrls: ['https://example.invalid/ref.png'] }
+        const node = withInputs(picture)
+        const selected = resolveGenerationReferences(node, { nodes: [node], edges: [] }).archetypeMode?.mode
+        // 能收参考图的编辑方式不会把图当作源视频。不收图的档案按输入切回图生视频。
+        const keepsEdit = mode.slots.some(slot => SLOT_ACCEPTS[slot.kind].includes('image'))
+        if (keepsEdit) expect(selected?.id).toBe(mode.id)
+        else expect(selected?.slots.some(slot => slot.sourceTaskIdParam)).toBe(false)
+        expect(ready(picture)).toBe(!keepsEdit)
+        if (sourceKey !== 'extend_from_task_id') expect(ready({ extend_from_task_id: 'task_stale' })).toBe(false)
       })
     }
   }
+})
+
+// 声音的方式是人选的任务，存着哪种就按哪种问：能不能只写台词就发，只看它有没有必填格。
+// 出处：Seed Audio 1.5 的念白「可带」参考音频，发送键却当成「必须带」，新建的声音卡写好台词也点不动。
+describe('不变量：声音卡没放参考时可生成 ⟺ 当前方式没有必填格', () => {
+  const cards = MODEL_ARCHETYPES.filter((a) => a.kind === 'audio').flatMap((archetype) => archetype.modes.map((mode) => ({ archetype, mode })))
+  it.each(cards.map((card) => [`${card.archetype.id}/${card.mode.id}`, card] as const))('%s', (_name, { archetype, mode }) => {
+    const node = {
+      id: 'au1', kind: 'audio', title: 'a', position: { x: 0, y: 0 }, prompt: '海风轻拂，她回到了小城。',
+      meta: { modelKey: archetype.identifierPatterns[0], archetype: { id: archetype.id, modeId: mode.id } },
+    } as GenerationCanvasNode
+    expect(canRunGenerationNode(node, { nodes: [node], edges: [] })).toBe(mode.slots.every((slot) => slot.min === 0))
+  })
+  it('念白连着还没出好的声音卡：不能丢下它先发', () => {
+    const source = { id: 'src', kind: 'audio', title: 's', position: { x: 0, y: 0 }, prompt: '参考' } as GenerationCanvasNode
+    const node = {
+      id: 'au2', kind: 'audio', title: 'a', position: { x: 0, y: 0 }, prompt: '她回到了小城。',
+      meta: { modelKey: 'seed-audio-1.5', archetype: { id: 'seed-audio-1.5', modeId: 'generate' } },
+    } as GenerationCanvasNode
+    const edges = [{ id: 'e', source: 'src', target: 'au2', mode: 'reference' } as never]
+    expect(canRunGenerationNode(node, { nodes: [node, source], edges })).toBe(false)
+  })
 })
 
 // 不变量 2（2026-08-20）：把「连线放了参考、按钮还是灰的」从「修了 omni 视频这一处」升级成「整类不再复发」。
@@ -194,7 +241,9 @@ describe('不变量：连一条参考边后，生成按钮与模型声明的最�
         } as GenerationCanvasNode
         const edges = [{ id: 'e', source: 'src', target: 'inv2', mode: 'reference' } as never]
         // 可自动换到单图方式；只有多件必填方式时（例如多帧、首尾帧接力），一条边还不够。
-        const sufficient = archetype.modes.some(candidate => {
+        // 当前源任务方式收得下这件参考时仍要满足它自己的必填项，不能借另一个方式的文生能力。
+        const choices = slots.some(slot => slot.sourceTaskIdParam) ? [mode] : archetype.modes
+        const sufficient = choices.some(candidate => {
           const required = candidate.slots.filter(slot => slot.min > 0)
           return !required.length || (required.length === 1 && required[0].min === 1 && SLOT_ACCEPTS[required[0].kind].includes(assetType))
         })
@@ -289,5 +338,27 @@ describe('3D-BOX 花钱闸：挂着没好的参考预演的镜头不可生成（
     expect(canRunGenerationNode(node, { nodes: [node, director('rendering')], edges: [] })).toBe(false)
     expect(canRunGenerationNode(node, { nodes: [node, director('failed')], edges: [] })).toBe(false)
     expect(canRunGenerationNode(node, { nodes: [node, director('ready')], edges: [] })).toBe(true)
+  })
+})
+
+describe('模型可用性守卫：没连模型或已保存模型断连时不可运行 (Items 41 & u3-55)', () => {
+  const health = { ok: true, counts: { vendors: 1, enabledVendors: 0, models: 0, enabledModels: 0, mappings: 0, enabledMappings: 0, enabledApiKeys: 0 }, byKind: [], issues: [] } as Parameters<typeof seedModelCatalogForTests>[0]
+  const option = (modelKey: string, vendor = 'apimart'): ModelOption => ({ value: modelKey, label: modelKey, vendor, modelKey, kind: 'image' } as ModelOption)
+  const imageShot = {
+    id: 'img-1', kind: 'image', title: 'shot', position: { x: 0, y: 0 }, prompt: 'rainy street',
+    meta: { modelVendor: 'apimart', modelKey: 'gpt-image-2' },
+  } as GenerationCanvasNode
+
+  afterEach(resetCatalogStoreForTests)
+
+  it('无可用模型或保存的模型不在清单中 → false；模型在清单中 → true', () => {
+    seedModelCatalogForTests(health, [{ kind: 'image', requiredMode: 'text_to_image', options: [] }])
+    expect(canRunGenerationNode(imageShot, { nodes: [imageShot], edges: [] })).toBe(false)
+
+    seedModelCatalogForTests(health, [{ kind: 'image', requiredMode: 'text_to_image', options: [option('other-model')] }])
+    expect(canRunGenerationNode(imageShot, { nodes: [imageShot], edges: [] })).toBe(false)
+
+    seedModelCatalogForTests(health, [{ kind: 'image', requiredMode: 'text_to_image', options: [option('gpt-image-2', 'apimart')] }])
+    expect(canRunGenerationNode(imageShot, { nodes: [imageShot], edges: [] })).toBe(true)
   })
 })

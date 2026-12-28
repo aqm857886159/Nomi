@@ -9,17 +9,16 @@
 //
 // 批量抑制（eslint-suppressions.json；2026-10-22 起 scripts / tests/ux / evals 进 ESLint，存量错误冻结在这里）：
 //   · 和 CLI 一样应用抑制（applySuppressions），否则推送前把存量当新错、CI 却放行；
-//   · 改动文件里冻结的存量变少了却没收紧 → 推送前拦，并给出收紧命令；CI 的 lint:ci 不为它判红
+//   · 改动文件里冻结的存量变少了却没收紧 → 只提示，并给出收紧命令
 //     （两条分支各自收紧过、合到一起才变少的，不该让 main 停下，下一个改到那个文件的人收紧）；
-//   · 抑制只许减少：eslint-suppressions.json 里任一文件 × 规则的冻结数比 base 多就拦（改名 / 搬家也算，要确认）；
-//     新开规则 / 扩大覆盖面确需冻进存量的，由协调确认（coord-approve --suppressions，哈希绑上涨那部分 diff），
-//     推送前读本机确认记录；CI 读不到记录，只在 PR 正文判据里提示「待协调确认」，合并前扫描没记录就红。
+//   · 抑制只许减少：eslint-suppressions.json 里任一文件 × 规则的冻结数比 base 多时，
+//     推送前给出提醒，合并档由云端 PR Body 检查要求非作者「通过 + 提交号」放行。
 import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import ts from 'typescript'
 
-import { checkSuppressionContracts, pushApprovals, SUPPRESSIONS_FILE } from './lib/coordApprovals.mjs'
+import { SUPPRESSIONS_FILE, describeSuppressionGrowth, suppressionApprovalSubject } from './lib/governanceRatchets.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const LINTABLE = /\.(?:tsx?|jsx?|[cm][jt]s)$/
@@ -44,20 +43,23 @@ const count = (messages, severity) => messages.filter((message) => message.sever
 const describe = (message) => `${message.line ?? 0}:${message.column ?? 0} ${message.ruleId ?? '(parse)'} ${message.message}`
 
 /**
- * 纯函数：抑制只许减少——直接委托 coordApprovals.mjs 的唯一主人 checkSuppressionContracts（与 check-pr-judgement 推送档同口径，不写第二份）。
- * 返回需要阻断的错误行数组（空 = 放行；警告行由 evaluateSuppressionGrowth / checkSuppressionContracts 的 lines 给出）。
+ * 纯函数：抑制只许减少——直接委托 governanceRatchets.mjs 的唯一主人 suppressionApprovalSubject。
+ * 返回 { ok, lines }（上涨时 ok=false，由调用方决定硬拦或提醒；云端 PR Body 合并档要求非作者「通过 + 提交号」）。
  */
-export function evaluateSuppressionGrowth(baseSuppressions, headSuppressions, approvals = null) {
-  return checkSuppressionContracts({
-    strict: true,
-    baseSuppressions,
-    suppressions: headSuppressions,
-    approvals: approvals ?? { mode: 'local', pr: null, lookup: () => false },
-  })
+export function evaluateSuppressionGrowth(baseSuppressions, headSuppressions) {
+  if (!baseSuppressions || !headSuppressions) {
+    return { ok: false, lines: [`✖ ${SUPPRESSIONS_FILE}：取不到 PR head 或 base 上的内容，没法对比冻结数`] }
+  }
+  const subject = suppressionApprovalSubject(baseSuppressions, headSuppressions)
+  if (!subject.needsApproval) return { ok: true, lines: [] }
+  return {
+    ok: false,
+    lines: [`✖ ${SUPPRESSIONS_FILE}：${describeSuppressionGrowth(subject)}。冻结数只许减少；确需冻进存量，须在 PR 正文附非作者「通过 + 提交号」（由云端 PR Body 检查核验放行）`],
+  }
 }
 
-export function judgeSuppressionGrowth(baseSuppressions, headSuppressions, approvals = null) {
-  const verdict = evaluateSuppressionGrowth(baseSuppressions, headSuppressions, approvals)
+export function judgeSuppressionGrowth(baseSuppressions, headSuppressions) {
+  const verdict = evaluateSuppressionGrowth(baseSuppressions, headSuppressions)
   return verdict.ok ? [] : verdict.lines
 }
 
@@ -107,7 +109,7 @@ export function judgeComplexityReplacements(file, base, head) {
     : [`✖ ${file}：新增超限函数不能占用旧函数的冻结数\n    ${describe(message)}`])
 }
 
-/** 纯函数：文件里实际被抑制的条数 < 冻结条数 = 存量变少了但没收紧。只在推送前判自己改到的文件，CI 不判。 */
+/** 纯函数：文件里实际被抑制的条数 < 冻结条数 = 存量变少了但没收紧。只提示，不拦。 */
 export function judgeUnprunedSuppressions(entries, suppressions) {
   const stale = []
   for (const { file, suppressedByRule, head = [] } of entries) {
@@ -119,7 +121,7 @@ export function judgeUnprunedSuppressions(entries, suppressions) {
     }
   }
   if (stale.length === 0) return []
-  return [`✖ ${SUPPRESSIONS_FILE}：存量变少了（好事），但冻结数没收紧，留着空位会让下一处同类错误混进来\n${stale.join('\n')}\n  → 跑 ${PRUNE_COMMAND}，把收紧后的 ${SUPPRESSIONS_FILE} 一起提交`]
+  return [`⚠ ${SUPPRESSIONS_FILE}：存量变少了（好事，不拦），可以顺手收紧冻结数\n${stale.join('\n')}\n  → 跑 ${PRUNE_COMMAND}，把收紧后的 ${SUPPRESSIONS_FILE} 一起提交`]
 }
 
 /** 纯函数：每个文件的 head / base 结果 → 拦截项文字。suppressions 只用来提示「冻结的存量被超过」。 */
@@ -204,23 +206,22 @@ export async function main({ complexityOnly = false } = {}) {
     if (replacements.length) console.error(replacements.join('\n'))
     return replacements.length ? 1 : 0
   }
-  // 冻结数和确认哈希都按提交里的版本算（推送的是提交，不是工作树）；与 check-pr-judgement 推送档共用 pushApprovals + checkSuppressionContracts
+  // 冻结数按提交里的版本算（推送的是提交，不是工作树）；冻结上涨在推送前给出提醒，由云端 PR Body 要求非作者「通过 + 提交号」阻断合并
   const suppressionsAt = (rev) => { try { return JSON.parse(git(['show', `${rev}:${SUPPRESSIONS_FILE}`])) } catch { return {} } }
   const headSuppressions = suppressionsAt('HEAD')
-  const suppressionVerdict = evaluateSuppressionGrowth(suppressionsAt(base), headSuppressions, pushApprovals({ pr: null }))
-  const growth = suppressionVerdict.ok ? [] : suppressionVerdict.lines
-  const suppressionNotices = suppressionVerdict.ok ? suppressionVerdict.lines : []
+  const suppressionVerdict = evaluateSuppressionGrowth(suppressionsAt(base), headSuppressions)
+  const suppressionNotices = suppressionVerdict.ok ? [] : suppressionVerdict.lines.map((line) => line.replace(/^✖/, '⚠'))
   const problems = [
     ...judgeLint(entries, headSuppressions),
-    ...judgeUnprunedSuppressions(entries, headSuppressions),
     ...replacements,
-    ...growth,
   ]
   if (problems.length) {
     console.error(problems.join('\n'))
     return 1
   }
   if (suppressionNotices.length) console.warn(suppressionNotices.join('\n'))
+  const unpruned = judgeUnprunedSuppressions(entries, headSuppressions)
+  if (unpruned.length) console.warn(unpruned.join('\n'))
   console.log(`✅ lint:changed：${entries.length} 个改动文件，错误 0，警告不比 origin/main 多`)
   return 0
 }

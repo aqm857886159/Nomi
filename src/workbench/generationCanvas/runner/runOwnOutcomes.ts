@@ -7,11 +7,14 @@ import { deliverRunOutcome, whenRunTargetLoaded, type RunProjectTarget } from '.
 
 type RunOutcome = Parameters<typeof deliverRunOutcome>[2]
 
-export function queuedRunProgress(runId: string, draftTaskId?: string, cancel?: TaskCancelRoute): NodeProgressInput {
+/** 这次是哪一种一次性的跑法（出高清 / 改一块）：准入前记录里还没有这次，图上、卡下那一行靠进度带着它认。 */
+type OneOffRunStamp = Pick<NodeProgressInput, 'draftTaskId' | 'editedFrom'>
+
+export function queuedRunProgress(runId: string, stamp: OneOffRunStamp = {}, cancel?: TaskCancelRoute): NodeProgressInput {
   return {
     runId,
     heartbeat: { phase: 'queued', message: narrateProgress('queued') },
-    ...(draftTaskId ? { draftTaskId } : {}),
+    ...stamp,
     ...(cancel ? { cancel } : {}),
   }
 }
@@ -46,10 +49,11 @@ export function createRunOwnOutcomes(target: RunProjectTarget, nodeId: string, r
     admitted = true
     queue({ kind: 'run-started', run: { ...run, status: 'running', updatedAt: Date.now(), ...patch } })
   }
-  // 出高清的每一帧进度都盖上样片号：准入前记录里还没有这次，节点下方那一行靠它认出「高清生成中」。
-  const draftTaskId = run.attempt?.draftTaskId
+  // 每一帧进度都盖上：节点下方那一行靠它认出「高清生成中」，图上那条小条靠它认出「正在改」。
+  const { draftTaskId, editedFrom } = run.attempt ?? {}
+  const stamp: OneOffRunStamp = { ...(draftTaskId ? { draftTaskId } : {}), ...(editedFrom ? { editedFrom } : {}) }
   const reportProgress = (frame: NodeProgressInput): void => {
-    const progress = draftTaskId ? { ...frame, draftTaskId } : frame
+    const progress = { ...frame, ...stamp }
     if (paidRun && !admitted && progress.taskId) admit({ taskId: progress.taskId })
     // 前台看进度；不在前台只把首次拿到的 taskId 写进原项目（找回靠它），其余瞬态不写盘。
     if (whenRunTargetLoaded(target, () => useGenerationCanvasStore.getState().setNodeProgress(nodeId, progress))) return
@@ -76,7 +80,7 @@ export function createRunOwnOutcomes(target: RunProjectTarget, nodeId: string, r
     deliverOwn,
     /** `cancel`：这次从排队起就能停的那条路（文本运行，见 generationRunController）；不给 = 等干活的一方拿到任务号再声明。 */
     async start(cancel?: TaskCancelRoute): Promise<void> {
-      const queuedProgress = queuedRunProgress(run.id, draftTaskId, cancel)
+      const queuedProgress = queuedRunProgress(run.id, stamp, cancel)
       if (paidRun) await deliverRunOutcome(target, nodeId, { kind: 'attempt-started', runId: run.id, progress: queuedProgress })
       else {
         await deliverRunOutcome(target, nodeId, { kind: 'run-started', run })

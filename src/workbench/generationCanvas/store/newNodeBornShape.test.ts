@@ -3,9 +3,10 @@ import { NODE_KIND_DEFAULT_SIZE } from '../../../../electron/capabilityCore/node
 import { parseAspectRatioValue } from '../../../../electron/shared/aspectRatioValue'
 import { SEEDREAM_5_PRO_ARCHETYPE } from '../../../../electron/shared/modelArchetypes/seedream5Pro'
 import { useWorkbenchStore } from '../../workbenchStore'
-import { preferredVideoAspect } from '../nodes/aspectRatio'
+import { preferredVideoAspect } from '../../../../electron/shared/aspectRatioValue'
 import { resolveNodeVisualSize } from '../nodes/nodeSizing'
 import { GENERATION_NODE_PLUGIN_BY_KIND } from '../nodes/registry'
+import { resolveFreeViewRect } from '../reactFlow/focusViewportRecovery'
 import { registerCanvasViewMeasure } from './canvasVisibleArea'
 import { useGenerationCanvasStore } from './generationCanvasStore'
 
@@ -21,6 +22,18 @@ const VIEW_1280x800 = {
 const VIEW_1440x960 = {
   stage: { width: 1440, height: 876 },
   free: { left: 0, top: 0, width: 1440, height: 820 },
+}
+
+// 1440×960 实窗的画布原点是 (60,44)，以下三块均按舞台坐标。缩窄时保留两侧停靠和居中工具条。
+function dockedView(width = 1372, height = 872) {
+  const stage = { width, height }
+  const overlays = [
+    { left: 16, right: 304.25, top: height - 56, bottom: height - 16 },
+    // 先量的是空态带字按钮，落地后用常态图标条的上沿。
+    { left: width / 2 - 170.5, right: width / 2 + 170.5, top: height - 70, afterInsertTop: height - 56, bottom: height - 16 },
+    { left: width - 112.46875, right: width - 12, top: height - 77, bottom: height },
+  ]
+  return { stage, free: resolveFreeViewRect(stage, overlays), overlays }
 }
 
 describe('new node born-in-shape contract (H-born)', () => {
@@ -77,6 +90,36 @@ describe('new node born-in-shape contract (H-born)', () => {
       useGenerationCanvasStore.setState({ nodes: [], edges: [], groups: [], selectedNodeIds: [] })
       const text = useGenerationCanvasStore.getState().addNode({ kind: 'text', categoryId: 'shots' })
       expect(text.position.y).toBeCloseTo(245.28, 2)
+    })
+
+    it('dock span: at 1440×960 only the middle toolbar limits the first image, never its right-hand neighbour', () => {
+      registerCanvasViewMeasure(() => dockedView())
+      const before = structuredClone(useWorkbenchStore.getState().categoryViewports)
+      const first = useGenerationCanvasStore.getState().addNode({ kind: 'image', categoryId: 'shots' })
+      expect(first.position.x + 60).toBeCloseTo(581.36, 2)
+      expect(288.16 - (first.position.y + 44)).toBeLessThanOrEqual(20)
+      expect(first.position.y + 340 + 14 + 220 + 16).toBe(816)
+      const next = useGenerationCanvasStore.getState().addNode({ kind: 'image', categoryId: 'shots' })
+      expect(Math.abs(next.position.x - first.position.x)).toBeGreaterThanOrEqual(340)
+      expect(next.position.y + 340 + 14 + 220 + 16).toBeLessThanOrEqual(795)
+      expect(useWorkbenchStore.getState().categoryViewports).toEqual(before)
+    })
+
+    it('dock span: at narrow width the composer alone crosses the corner and keeps its clearance', () => {
+      registerCanvasViewMeasure(() => dockedView(700))
+      const { position } = useGenerationCanvasStore.getState().addNode({ kind: 'image', categoryId: 'shots' })
+      expect(position.x + 340).toBeLessThan(700 - 112.46875)
+      expect(position.x + 170 + 300).toBeGreaterThan(700 - 112.46875)
+      expect(position.y + 340 + 14 + 220 + 16).toBe(795)
+    })
+
+    it('dock span: a shifted and zoomed canvas compares fixed-size docks and composer in screen pixels', () => {
+      registerCanvasViewMeasure(() => dockedView(1050, 620))
+      const viewports = { shots: { zoom: 0.5, offset: { x: -200, y: -80 } } }
+      useWorkbenchStore.setState({ categoryViewports: viewports })
+      const { position } = useGenerationCanvasStore.getState().addNode({ kind: 'image', categoryId: 'shots' })
+      expect((position.y + 340 + 14) * 0.5 - 80 + 220 + 16).toBeCloseTo(564, 2)
+      expect(useWorkbenchStore.getState().categoryViewports).toEqual(viewports)
     })
 
     it('landing reads the built node visual height (no +64 footprint inflation)', () => {

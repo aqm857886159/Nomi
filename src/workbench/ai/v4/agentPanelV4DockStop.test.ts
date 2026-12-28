@@ -29,7 +29,7 @@ it('keeps a stopped preview out of the done hint, including when the previous hi
   let dock: ReturnType<typeof useV4DockStatus>
   function Probe(props: { parts: LanePart[]; running: boolean; failed: boolean }) {
     const view = laneViewModel({ ...(fixture as unknown as LaneProjection), parts: props.parts, running: props.running }, laneViewTestLabels)
-    dock = useV4DockStatus({ ...view, pendingCount: 0, failed: props.failed })
+    dock = useV4DockStatus({ ...view, conversation: 'project-a:lane-a', pendingCount: 0, failed: props.failed })
     return null
   }
   function frame(parts: LanePart[], running: boolean, failed = false) {

@@ -41,7 +41,7 @@ function panel({ following = false }: { following?: boolean } = {}) {
   const start = source.indexOf('  const stick = useStickToBottom(')
   if (start < 0) throw new Error('AgentPanelV4Panel.tsx 里找不到 useStickToBottom：钩子段的起点变了，这条测试要跟着改')
   const hooks = source.slice(start, source.indexOf('\n  return (\n', start))
-  const context = evaluate(`function Probe({flow,onLoadOlder,flowTail,slot,queue,historyIdentity,historyCursor,conversationKey,composer}) {${hooks}\nreturn React.createElement('scroll',{ref:scrollRef,historyError});}`, { useStickToBottom: stickDouble(following), ResizeObserver: NoResizeObserver })
+  const context = evaluate(`function Probe({flow,onLoadOlder,flowTail,slot,queue,historyIdentity,historyCursor,conversationKey,composer}) {${hooks}\nreturn React.createElement('scroll',{ref:scrollRef,historyError});}`, { useStickToBottom: stickDouble(following), ResizeObserver: NoResizeObserver, blank: false })
   return harness(context.Probe)
 }
 const props = (id: string, load: () => Promise<unknown>) => ({ historyIdentity: id, historyCursor: id + '1', flow: [{ identity: id + '1' }], onLoadOlder: load })

@@ -231,13 +231,13 @@ export const APIMART_IMAGE_MODELS: ApimartImageModel[] = [
   imageModel({
     modelKey: "gpt-image-2.5-flare", labelZh: "GPT Image 2.5 Flare", archetypeId: "gpt-image-2.5-flare",
     t2iBody: { n: COUNT, size: SIZE, resolution: RESOLUTION, quality: QUALITY, background: BACKGROUND },
-    editBody: { n: COUNT, size: EDIT_SIZE_FOLLOWS_INPUT, resolution: RESOLUTION, quality: QUALITY, background: BACKGROUND, image_urls: "{{request.params.input_urls}}" },
+    editBody: { n: COUNT, size: EDIT_SIZE_FOLLOWS_INPUT, resolution: RESOLUTION, quality: QUALITY, background: BACKGROUND, image_urls: "{{request.params.input_urls}}", mask_url: "{{request.params.mask_url}}" },
     paramMap: GPT_IMAGE_25_APIMART_PARAM_MAP,
   }),
   imageModel({
     modelKey: "gpt-image-2.5-sunburst", labelZh: "GPT Image 2.5 Sunburst", archetypeId: "gpt-image-2.5-sunburst",
     t2iBody: { n: COUNT, size: SIZE, resolution: RESOLUTION, quality: QUALITY, background: BACKGROUND },
-    editBody: { n: COUNT, size: EDIT_SIZE_FOLLOWS_INPUT, resolution: RESOLUTION, quality: QUALITY, background: BACKGROUND, image_urls: "{{request.params.input_urls}}" },
+    editBody: { n: COUNT, size: EDIT_SIZE_FOLLOWS_INPUT, resolution: RESOLUTION, quality: QUALITY, background: BACKGROUND, image_urls: "{{request.params.input_urls}}", mask_url: "{{request.params.mask_url}}" },
     paramMap: GPT_IMAGE_25_APIMART_PARAM_MAP,
   }),
   // GPT Image 2.6 Flare / Sunburst（2026-12-10 照 docs.apimart.ai gpt-image-2.6/generation.md 对齐 R5.1）：

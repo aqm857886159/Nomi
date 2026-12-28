@@ -5,7 +5,7 @@ import { createLayoutHistory, createTimelineHistory } from './history/historyMid
 // 这份 42 个字段的声明进去就撞线。声明与 store 分家不影响门岗——
 // `check:store-lifetime` 按 store 名匹配声明，不按文件。
 import { DEFAULT_PROJECT_AGENT_APPROVAL_POLICY } from '../../electron/shared/agentCapabilities/capabilityApprovalPolicy'
-import { cloneEditingPanelLayout, EDITING_PANEL_DEFAULTS } from './preview/panelLayout'
+import { EDITING_PANEL_DEFAULTS } from './preview/panelLayout'
 import { declareStoreLifetime } from './project/storeLifetime'
 import { cloneBuiltinCategories, DEFAULT_CATEGORY_ID } from './project/projectCategories'
 import { createDefaultTimeline } from './timeline/kernel/timelineSavedForm'
@@ -36,6 +36,7 @@ declareStoreLifetime({
  *   留在 store 里 = 新项目的分镜规划入口指着旧项目。
  * - `canvasFitNonce` / `canvasFitCategoryId`：一次「把画布缩放到合适」的请求。
  *   不清的话，新项目第一帧会执行一条为上一个项目发出的适配。
+ * @internal 只给测试用
  */
 export const workbenchStoreLifetime = declareStoreLifetime({
   store: 'useWorkbenchStore',
@@ -66,6 +67,7 @@ export const workbenchStoreLifetime = declareStoreLifetime({
     storyboardDesignsByDocumentId: 'project',
     activeStoryboardId: 'project',
     storyboardRowFocus: 'project',
+    storyboardFollow: 'project',
     projectAgentDraft: 'project',
     projectAgentDraftRevision: 'project',
     // Unsent recovered buffers are keyed by immutable project UUID + pi session; late ACKs
@@ -82,15 +84,20 @@ export const workbenchStoreLifetime = declareStoreLifetime({
     timelineFit: 'project',
     timelinePlaying: 'project',
     selectedTimelineClipIds: 'project',
+    timelineVersionsOpen: 'project',
     timelineSnapGuide: 'project',
+    timelineLanding: 'project',
+    timelineTrimFrame: 'project',
+    timelineCaptionRowsHeld: 'project',
     timelineSplitMode: 'project',
     timelineHistory: 'project',
     detachedTimelineClips: 'project',
     timelineClipboard: 'project',
     editingPanelLayout: 'project',
     editingPanelHistory: 'project',
-    // 「两侧栏放不下时留哪边」：上一个项目里点开的是哪边，与新项目无关。
-    editingPanelKeep: 'project',
+    editingLegacyCustom: 'project',
+    // 「窗口窄时刚点开片库」：上一个项目里点的，与新项目无关。
+    editingSourceOpenedNow: 'project',
     previewAssetKinds: 'project',
   },
   releaseProject: () => {
@@ -112,6 +119,7 @@ export const workbenchStoreLifetime = declareStoreLifetime({
       storyboardDesignsByDocumentId: {},
       activeStoryboardId: null,
       storyboardRowFocus: null,
+      storyboardFollow: null,
       projectAgentDraft: '',
       projectAgentDraftRevision: 0,
       projectAgentDraftIntent: null, projectAgentDraftDisplayText: null, projectAgentAdmissionId: null,
@@ -126,14 +134,19 @@ export const workbenchStoreLifetime = declareStoreLifetime({
       timelineFit: { auto: true, viewportWidth: 0 },
       timelinePlaying: false,
       selectedTimelineClipIds: [],
+      timelineVersionsOpen: null,
       timelineClipboard: null,
       timelineSnapGuide: null,
+      timelineLanding: null,
+      timelineTrimFrame: null,
+      timelineCaptionRowsHeld: 0,
       timelineSplitMode: false,
       timelineHistory: createTimelineHistory(),
       detachedTimelineClips: {},
-      editingPanelLayout: cloneEditingPanelLayout(EDITING_PANEL_DEFAULTS),
+      editingPanelLayout: EDITING_PANEL_DEFAULTS,
       editingPanelHistory: createLayoutHistory(),
-      editingPanelKeep: 'source',
+      editingLegacyCustom: false,
+      editingSourceOpenedNow: false,
       previewAssetKinds: null,
     })
   },

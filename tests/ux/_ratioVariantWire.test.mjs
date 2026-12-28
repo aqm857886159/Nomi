@@ -22,7 +22,7 @@ const { resolveGenerationReferences } = await import('../../src/workbench/genera
 const { createGenerationNode } = await import('../../src/workbench/generationCanvas/model/graphOps.ts')
 const { toCatalogModelOptions } = await import('../../src/config/modelOptionMappers.ts')
 const { buildAgentModelEntries } = await import('../../src/workbench/generationCanvas/agent/availableModels.ts')
-const { buildModelEntryIndex, buildPlannedNodeMeta } = await import('../../src/workbench/generationCanvas/agent/plannedNodeMeta.ts')
+const { buildModelEntryIndex, buildPlannedNodeMeta } = await import('../../electron/shared/canvas/plannedNodeMeta.ts')
 const { RATIO_VARIANT_SHOT: SHOT, judgeRatioVariantWire, nodeShotProblems } = await import('./_ratioVariantWire.mjs')
 
 const HOST = 'api.apimart.ai'

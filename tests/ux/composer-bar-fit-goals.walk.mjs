@@ -17,7 +17,7 @@
 //   · 最宽（1200）还有东西缩着 = 红（空位无限大，什么都放得下；「全部缩着」靠这条也过不了）。
 //
 // 格子：四宿主（画布节点 / 列表详情 / 分镜行 / 锚点）× 中英 × 宽 400–1200（步长 8，换点二分）；
-//       再加「约价」一遍（画布、列表详情的发送键带硬币 + 积分数，经桌面桥 vendorPricePreview 回一份写死价，和生产同一个取数口），
+//       再加「约价」一遍（画布、列表详情的发送键带「约 N 积分」，经桌面桥 vendorPricePreview 回一份写死价，和生产同一个取数口），
 //       以及底栏行 574 这一格单独判一次（实验室夹具的模型名和真窗口的 Seedance 2.0 Mini 不一样宽，所以这一格不是任务书的「约价 600 宽」；
 //       那一格在真窗口里判：composer-bar-send-hover.walk.mjs）。
 //       分镜行 / 锚点发送键是带字钮，不接约价，约价那一遍它们和无价一样，不重复。
@@ -141,7 +141,7 @@ try {
   const width = async value => {
     await p.evaluate(width => window.__yieldHistory.set({ width }), value)
     await settle(p)
-    // 约价那一遍：等价回来（防抖 100ms 之后）硬币和数字长出来，宽才是带胶囊的宽。
+    // 约价那一遍：等价回来（防抖 100ms 之后）那句价长出来，宽才是带胶囊的宽。
     if (priced) await p.waitForFunction(() => document.querySelector('[data-yield-history] [data-send-cost="credits"]'), null, { timeout: stationTimeout() })
     return read(p)
   }

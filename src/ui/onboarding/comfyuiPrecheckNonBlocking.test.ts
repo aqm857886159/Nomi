@@ -31,14 +31,14 @@ describe('ComfyUI 预检非阻断（缺件/未连接只提示，不拦）', () =
 
   it.each(GATED_SURFACES)('%s 不把「预检没过」直接接进 disabled（这就是原来的死门）', (file) => {
     const source = stripComments(read(file))
-    const disabledExprs = [...source.matchAll(/disabled=\{([^}]*)\}/g)].map((m) => m[1])
+    const disabledExprs = [...source.matchAll(/disabled=\{([^}]*)\}/gi)].map((m) => m[1])
     expect(disabledExprs.length).toBeGreaterThan(0)
     for (const expr of disabledExprs) {
       // ready / missing* / serverReachable 出现在 disabled 里 = 缺件又变成硬拦。
       expect(expr).not.toMatch(/\bready\b|missing|serverReachable/i)
     }
     // 唯一允许的 disabled 判据是「结构上做不成」，且必须来自门槛函数的裁决。
-    expect(source).toContain("disabled={gate === 'disabled'}")
+    expect(source).toContain("primaryDisabled={gate === 'disabled'}")
   })
 
   it('缺件/未连接的风险话术在两种语言里都说清「会发生什么」，不是笼统一句可能失败', () => {

@@ -5,6 +5,7 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../../../utils/cn'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
+import { safeNodePosition } from '../nodes/nodeSizing'
 import { getCanvasNodeVisualSize } from './generationCanvasGeometry'
 
 export const MINIMAP_MIN_NODES = 6
@@ -43,10 +44,11 @@ export const CanvasMinimap = React.memo(function CanvasMinimap({
     let maxY = -Infinity
     for (const node of nodes) {
       const size = getCanvasNodeVisualSize(node)
-      minX = Math.min(minX, node.position.x)
-      minY = Math.min(minY, node.position.y)
-      maxX = Math.max(maxX, node.position.x + size.width)
-      maxY = Math.max(maxY, node.position.y + size.height)
+      const pos = safeNodePosition(node)
+      minX = Math.min(minX, pos.x)
+      minY = Math.min(minY, pos.y)
+      maxX = Math.max(maxX, pos.x + size.width)
+      maxY = Math.max(maxY, pos.y + size.height)
     }
     return { minX, minY, maxX, maxY }
   }, [nodes])
@@ -132,7 +134,8 @@ export const CanvasMinimap = React.memo(function CanvasMinimap({
       <div ref={innerRef} className="relative w-full h-full cursor-pointer">
         {nodes.map((node) => {
           const size = getCanvasNodeVisualSize(node)
-          const pos = toMap(node.position.x, node.position.y)
+          const nodePos = safeNodePosition(node)
+          const pos = toMap(nodePos.x, nodePos.y)
           return (
             <div
               key={node.id}

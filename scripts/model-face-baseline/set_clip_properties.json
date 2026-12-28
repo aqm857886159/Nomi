@@ -29,6 +29,9 @@
     "timeoutMs": 60000
   },
   "internalGroup": "timeline",
+  "mcpGuidelines": [
+    "Use integer frames at the timeline fps for all positions and durations."
+  ],
   "mcpTransportFields": null,
   "name": "set_clip_properties",
   "nextAction": "none",
@@ -36,10 +39,6 @@
   "profiles": [
     "internal"
   ],
-  "promptGuidelines": [
-    "Use integer frames at the timeline fps for all positions and durations."
-  ],
-  "promptSnippet": "Patch clip length, audio or framing (only supplied fields change).",
   "publishedJsonSchema": {
     "additionalProperties": false,
     "properties": {
@@ -49,7 +48,7 @@
           "additionalProperties": false,
           "properties": {
             "clipId": {
-              "description": "Target",
+              "description": "Clip id (read_timeline)",
               "pattern": "\\S",
               "type": "string"
             },
@@ -59,12 +58,12 @@
               "type": "integer"
             },
             "fadeInFrames": {
-              "description": "Fade in",
+              "description": "Fade-in frames",
               "minimum": 0,
               "type": "integer"
             },
             "fadeOutFrames": {
-              "description": "Fade out",
+              "description": "Fade-out frames",
               "minimum": 0,
               "type": "integer"
             },
@@ -81,7 +80,7 @@
               "type": "number"
             },
             "muted": {
-              "description": "Silence",
+              "description": "Mute audio",
               "type": "boolean"
             },
             "offsetX": {

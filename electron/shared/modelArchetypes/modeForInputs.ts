@@ -15,6 +15,27 @@ export type ModeInput = { slots: readonly ArchetypeReferenceSlotKind[]; asset: R
 /** 节点上存着的方式：人手在方式菜单里选的（human），或来历不明的（老项目 / 机器写的，unknown）。两种在这里同一个规则：放得下全部输入才用。 */
 export type ModePreference = { modeId: string; chosenBy: 'human' | 'unknown' }
 
+/** 只认同一档案（或它的旧 id）存的方式；没存 / 别的档案存的 → null。 */
+export function readModePreference(
+  archetype: { id: string; legacyIds?: readonly string[] },
+  meta: Record<string, unknown> | undefined,
+): ModePreference | null {
+  const stored = readStoredArchetypeMode(meta)
+  if (!stored || (stored.archetypeId !== archetype.id && !archetype.legacyIds?.includes(stored.archetypeId))) return null
+  return { modeId: stored.modeId, chosenBy: stored.chosenBy }
+}
+
+/** 不认档案、原样读出存着的那条（旧工程「当时那个方式」只拿它判哪几张图旧界面看得见，见 referenceList）。 */
+function readStoredArchetypeMode(meta: Record<string, unknown> | undefined): { archetypeId: string; modeId: string; chosenBy: 'human' | 'unknown' } | null {
+  const value = meta?.archetype
+  if (!value || typeof value !== 'object') return null
+  const record = value as Record<string, unknown>
+  const archetypeId = typeof record.id === 'string' ? record.id : ''
+  const modeId = typeof record.modeId === 'string' ? record.modeId : ''
+  if (!archetypeId || !modeId) return null
+  return { archetypeId, modeId, chosenBy: record.modeChosenBy === 'human' ? 'human' : 'unknown' }
+}
+
 export type ModeForInputsOptions = {
   /** 首尾帧版式里首帧格被特意空着（节点上传列表的开关）：上传图不落首帧格。 */
   firstFrameEmpty?: boolean

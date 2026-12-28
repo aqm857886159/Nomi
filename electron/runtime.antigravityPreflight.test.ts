@@ -39,20 +39,22 @@ const prepared = {
   env: {}, capability: "image", modelId: "auto", prompt: "draw", model: "auto", images: [],
 };
 
-async function writeCatalog(mutate?: (mapping: Record<string, unknown>) => Record<string, unknown>) {
-  const [{ antigravityImageMappings }, { CURRENT_CATALOG_VERSION }] = await Promise.all([
-    import("./catalog/antigravityCatalog"), import("./catalog/types"),
+async function writeCatalog(mutate?: (mapping: Record<string, unknown>) => Record<string, unknown>, enabled = true) {
+  const [{ antigravityImageMappings }, { catalogPath, defaultCatalogState, readCatalogFile }] = await Promise.all([
+    import("./catalog/antigravityCatalog"), import("./catalog/catalogFileAccess"),
   ]);
   const status = { state: "ready" as const, version: "1.1.21", checkedAt: Date.now(), loginCommand: "agy", models: [],
     checks: [{ capability: "image" as const, modelId: "auto", state: "passed" as const, version: "1.1.21", checkedAt: Date.now() }] };
   const mapping = antigravityImageMappings(status)[0] as unknown as Record<string, unknown>;
-  fs.writeFileSync(path.join(userDataRoot, "model-catalog.json"), JSON.stringify({
-    version: CURRENT_CATALOG_VERSION,
-    vendors: [{ key: "antigravity-cli", name: "Antigravity CLI", authType: "none", enabled: true, baseUrlHint: "local://antigravity" }],
+  expect(catalogPath()).toBe(path.join(userDataRoot, "model-catalog.json"));
+  fs.writeFileSync(catalogPath(), JSON.stringify({
+    ...defaultCatalogState(),
+    vendors: [{ key: "antigravity-cli", name: "Antigravity CLI", authType: "none", enabled, baseUrlHint: "local://antigravity" }],
     models: [{ vendorKey: "antigravity-cli", modelKey: "generate_image", labelZh: "Antigravity image", kind: "image", enabled: true,
       createdAt: new Date(0).toISOString(), updatedAt: new Date(0).toISOString() }],
-    mappings: [mutate ? mutate(mapping) : mapping], apiKeysByVendor: {},
+    mappings: [mutate ? mutate(mapping) : mapping],
   }), "utf8");
+  expect(readCatalogFile()).toMatchObject({ kind: "ok", raw: { vendors: [{ key: "antigravity-cli", enabled }] } });
 }
 
 const spent = vi.fn();
@@ -65,12 +67,22 @@ async function request() {
 describe("runTask Antigravity create preflight", () => {
   beforeEach(() => {
     userDataRoot = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-runtime-antigravity-preflight-"));
+    vi.stubEnv("NOMI_SETTINGS_DIR", userDataRoot);
     vi.resetModules(); vi.clearAllMocks();
     mocks.preflight.mockResolvedValue(prepared);
     mocks.run.mockResolvedValue({ text: "done", conversationId: "c", usage: {}, artifacts: [] });
   });
   afterEach(() => {
     fs.rmSync(userDataRoot, { recursive: true, force: true });
+  });
+
+  it("rejects a disabled vendor before CLI preflight or spend", async () => {
+    await writeCatalog(undefined, false);
+    await expect(request()).rejects.toMatchObject({ refusalCode: "model-disabled" });
+    expect(mocks.preflight).not.toHaveBeenCalled();
+    expect(spent).not.toHaveBeenCalled();
+    expect(mocks.run).not.toHaveBeenCalled();
+    expect(mocks.admitted).not.toHaveBeenCalled();
   });
 
   it.each([

@@ -62,6 +62,14 @@ export async function runTechnicalCheck(absolutePath: string, type: "image" | "v
         ], { signal, timeoutMs: Math.max(20_000, duration * 1000), maxStdoutBytes: 1024, maxStderrBytes: 1024 * 1024 });
         if (code !== 0) throw new MediaDecodeError();
         const blackSeconds = sumMatches(stderr, /black_duration:([\d.]+)/g);
+        const blackRanges: NonNullable<DecodedVideoFacts["blackRanges"]> = [];
+        const pattern = /black_start:([\d.]+)[ \t]+black_end:([\d.]+)[ \t]+black_duration:([\d.]+)/g;
+        for (const span of stderr.matchAll(pattern)) {
+          const startSeconds = Number(span[1]), endSeconds = Number(span[2]);
+          if (Number(span[3]) > 0 && startSeconds >= 0 && startSeconds < endSeconds && endSeconds <= duration) {
+            blackRanges.push({ startSeconds, endSeconds });
+          }
+        }
         const blackRatio = blackSeconds / duration;
         const mostlyBlack = blackRatio > BLACK_RATIO_THRESHOLD;
         checks.push({
@@ -86,7 +94,8 @@ export async function runTechnicalCheck(absolutePath: string, type: "image" | "v
           });
         }
         video = { width: meta.width, height: meta.height, durationSeconds: duration, audio,
-          black: mostlyBlack ? "mostly" : blackSeconds > 0 ? "some" : "none" };
+          black: mostlyBlack ? "mostly" : blackSeconds > 0 ? "some" : "none",
+          ...(blackRanges.length ? { blackRanges } : {}) };
       }
     }
   } catch (error) {

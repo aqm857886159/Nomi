@@ -1,91 +1,93 @@
-// 空态起手 chip 的**派生证明**。
-//
-// 空态最容易变成一排好看的假按钮：文案照着产品会议记的三个词写死，点下去模型手里
-// 根本没有那个工具，于是「什么都没发生」——比一片空白更糟。
-//
-// 这里把「这条起手真的做得到」拆成两道断言，两道都跑在真的表上、不复述任何清单：
-//   ① 每个面**恰好三条**，且每条的能力 id 在 `CAPABILITY_CONTRACTS` 里查得到。
-//      能力改名/下架 → `starterChipsForSurface` 过滤掉它 → 数量不足 → 当场红。
-//   ② 这条起手声明的能力，在模型真正拿到的内部工具面（`modelFacingToolSpecs("internal")`，
-//      注册表派生、不按意图路由裁剪——#646 之后工具集不再按 capability 分组）上至少有一个动词。
-//      这一道拦的是另一种假：能力确实注册了，但没有任何模型可见动词指向它（付费边界、
-//      「外部才有」的 profile 都会造成这种形状）。
+// 空对话里的每一句都是点完就进输入框的话。最怕的是它变成一排好看的假按钮：字写得漂亮，发出去模型手里没有那个工具。
+// 前半对着真的能力表和模型工具面查，不复述清单；后半证明「拍到哪了」和画布、时间轴说的是同一件事。
 import { describe, expect, it } from 'vitest'
 import { modelFacingToolSpecs } from '../../../../electron/shared/agentCapabilities/modelFacingToolRegistry'
-import { CAPABILITY_ALIAS_ENTRIES, CAPABILITY_CONTRACTS } from '../../../../electron/shared/agentCapabilities/registry'
 import { enAgentPanelV4, zhAgentPanelV4 } from '../../../i18n/locales/agentPanelV4'
-import { starterChipsForSurface, V4_EMPTY_TITLE_KEY } from './agentPanelV4EmptyState'
-import type { ResidentSurface } from '../resident/residentShellDisplay'
+import { createEmptyStoryboardPlan, type StoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
+import type { GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
+import { createDefaultTimeline } from '../../timeline/kernel/timelineSavedForm'
+import type { StoryboardDesign } from '../../workbenchTypes'
+import { filmLineParts, FIRST_FILMS, NEXT_STEPS, nextSteps, projectGlance, type ShotCell } from './agentPanelV4EmptyState'
 
-const SURFACES: readonly ResidentSurface[] = ['creation', 'storyboard', 'generation', 'preview']
-
-/** 一个能力在各投影面上的全部工具名（pi / mcp / ui / method + operation 别名）。 */
-function aliasesOf(capabilityId: string): readonly string[] {
-  return CAPABILITY_ALIAS_ENTRIES.filter((entry) => entry.contract.id === capabilityId).map((entry) => String(entry.alias))
-}
-
-/** 模型真正拿到的内部工具面里，指向这个能力的动词名。 */
-function internalToolNamesFor(capabilityId: string): readonly string[] {
-  return modelFacingToolSpecs('internal').filter((spec) => spec.contractId === capabilityId).map((spec) => spec.name)
-}
-
-// `key` 收 unknown：`TranslationKey` 在 tsconfig.test-types 那套工程里解析不出字面量联合
-// （i18next 的模块增强没被那套工程收进来），写成 string 会当场 TS2345。
-const localeText = (locale: typeof zhAgentPanelV4 | typeof enAgentPanelV4, key: unknown): string => {
+const LOCALES = [zhAgentPanelV4, enAgentPanelV4] as unknown as readonly Record<string, string | undefined>[]
+const text = (locale: Record<string, string | undefined>, key: unknown): string => {
   const leaf = String(key).replace(/^agentPanelV4\./, '')
-  const value = (locale as unknown as Record<string, unknown>)[leaf]
-  expect(typeof value, `${key} 在词典里缺一条`).toBe('string')
-  return value as string
+  return locale[leaf] ?? locale[`${leaf}_other`] ?? ''
 }
 
-describe('Agent 面板 v4 空态起手', () => {
-  it('每个面都有一句标题，两种语言都写了', () => {
-    for (const surface of SURFACES) {
-      for (const locale of [zhAgentPanelV4, enAgentPanelV4]) {
-        expect(localeText(locale, V4_EMPTY_TITLE_KEY[surface]).length).toBeGreaterThan(0)
-      }
+describe('空对话里能点的每一句', () => {
+  it('发出去之后，模型手里真有那个工具；两种语言都写了', () => {
+    const reachable = new Set(modelFacingToolSpecs('internal').map((spec) => String(spec.contractId)))
+    const lines = [...FIRST_FILMS.map(({ needs, line }) => ({ needs, key: line })), ...Object.values(NEXT_STEPS).flatMap(({ needs, say, ask }) => [{ needs, key: say }, { needs, key: ask }])]
+    for (const { needs, key } of lines) {
+      expect(reachable.has(needs), `${key} 靠的 ${needs}，模型手里没有`).toBe(true)
+      for (const locale of LOCALES) expect(text(locale, key), key).not.toBe('')
     }
   })
 
-  // 生成面只剩两条：「生成选中」入口 2026-10-07 用户拍板删了（批量只走编组的「生成整组」）。
-  const EXPECTED_COUNT: Record<ResidentSurface, number> = { creation: 3, storyboard: 3, generation: 2, preview: 3 }
-
-  it('每个面的起手条数固定，且每条都指向一个已注册能力', () => {
-    const registered: ReadonlySet<string> = new Set<string>(CAPABILITY_CONTRACTS.map((contract) => contract.id))
-    for (const surface of SURFACES) {
-      const chips = starterChipsForSurface(surface)
-      const expected = EXPECTED_COUNT[surface]
-      expect(chips, `${surface} 面的起手条数`).toHaveLength(expected)
-      expect(new Set(chips.map((chip) => chip.id)).size, `${surface} 面的起手 id 不许重`).toBe(expected)
-      for (const chip of chips) expect(registered.has(chip.capabilityId), `${chip.capabilityId} 不在能力注册表里`).toBe(true)
+  it('三条短片的句子都有能换成自己的词，记号不会进输入框', () => {
+    for (const film of FIRST_FILMS) for (const locale of LOCALES) {
+      const parts = filmLineParts(text(locale, film.line))
+      expect(parts.some((part) => part.swap), film.id).toBe(true)
+      expect(parts.map((part) => part.text).join('')).not.toMatch(/[⟦⟧]/)
     }
+    expect(filmLineParts('给⟦牙膏⟧拍一条')).toEqual([{ text: '给', swap: false }, { text: '牙膏', swap: true }, { text: '拍一条', swap: false }])
+  })
+})
+
+const cell = (done: boolean, placed = false): ShotCell => ({ image: null, done, placed })
+describe('接着能做哪几步', () => {
+  it('还差的先配好；两镜以上才谈接不接得上；全剪上了就看节奏，都拍完了才导出', () => {
+    expect(nextSteps([])).toEqual([])
+    expect(nextSteps([cell(true)])).toEqual([])
+    expect(nextSteps([cell(false), cell(false)])).toEqual(['finish'])
+    expect(nextSteps([cell(true, true), cell(true), cell(false)])).toEqual(['finish', 'flow', 'cut'])
+    expect(nextSteps([cell(true, true), cell(true, true), cell(false)])).toEqual(['finish', 'flow', 'pace'])
+    expect(nextSteps([cell(true, true), cell(true, true)])).toEqual(['flow', 'pace', 'export'])
+  })
+})
+
+describe('这个项目拍到哪了', () => {
+  const video = (id: string, shotIndex: number, extra: Partial<GenerationCanvasNode> = {}): GenerationCanvasNode => ({
+    id, kind: 'video', title: id, categoryId: 'shots', position: { x: 0, y: 0 }, size: { width: 1, height: 1 }, shotIndex, ...extra,
+  } as GenerationCanvasNode)
+  const shot = (id: string): NonNullable<GenerationCanvasNode['result']> => ({ id: `${id}-r`, type: 'video', url: `nomi-local://${id}.mp4`, thumbnailUrl: `nomi-local://${id}.webp`, createdAt: 1 })
+  const empty = createDefaultTimeline()
+  const design = (id: string, plan: StoryboardPlan): StoryboardDesign => ({
+    id, documentId: 'doc', title: plan.title, plan, committed: false, status: 'draft', sourceDocumentUpdatedAt: 1, createdAt: 1, updatedAt: 1,
+  })
+  const planOf = (title: string, shotIds: readonly string[]): StoryboardPlan => ({
+    title, anchors: [], shots: shotIds.map((shotId, position) => ({ shotId, index: position + 1, durationSec: 5, anchorIds: [], prompt: shotId })),
   })
 
-  it('起手句发出去之后，模型手里真有那个能力的工具（zh / en 两版的起手句都存在）', () => {
-    for (const surface of SURFACES) {
-      for (const chip of starterChipsForSurface(surface)) {
-        const aliases = aliasesOf(chip.capabilityId)
-        expect(aliases.length, `${chip.capabilityId} 一个别名都没有`).toBeGreaterThan(0)
-        const tools = internalToolNamesFor(chip.capabilityId)
-        expect(
-          tools.length,
-          `${surface} / ${chip.id}：内部工具面上没有任何动词指向 ${chip.capabilityId}`,
-        ).toBeGreaterThan(0)
-        expect(tools.every((name) => aliases.includes(name)), `${chip.capabilityId} 的动词名必须是契约自己声明的 pi 别名`).toBe(true)
-        for (const locale of [zhAgentPanelV4, enAgentPanelV4]) {
-          expect(localeText(locale, chip.promptKey).length).toBeGreaterThan(0)
-        }
-      }
-    }
+  it('按镜号排；只有首帧图的还不算拍好；段数只数画面', () => {
+    const timeline = { ...empty, tracks: empty.tracks.map((track) => ({ ...track,
+      clips: track.id === 'videoTrack' ? [{ id: 'c1', type: 'video', sourceNodeId: 'b', label: 'b', startFrame: 0, endFrame: empty.fps * 4, frameCount: empty.fps * 4, offsetStartFrame: 0, offsetEndFrame: 0 } as (typeof track.clips)[number]] : [] })) }
+    const still = { id: 'k-r', type: 'image' as const, url: 'nomi-local://k.png', thumbnailUrl: 'nomi-local://k.webp', createdAt: 1 }
+    const glance = projectGlance({ nodes: [video('c', 3, { result: still }), video('b', 2, { result: shot('b') }), video('a', 1)], edges: [] }, {}, null, timeline)
+    expect(glance.shots.map(({ number, done, placed }) => ({ number, done, placed }))).toEqual([
+      { number: 1, done: false, placed: false }, { number: 2, done: true, placed: true }, { number: 3, done: false, placed: false },
+    ])
+    expect(glance).toMatchObject({ clips: 1, seconds: 4 })
+    expect(glance.storyboard).toBeUndefined()
   })
 
-  it('生成面保持原顺序，且「生成选中」起手项不许复活（词条也不留）', () => {
-    expect(starterChipsForSurface('generation').map((chip) => chip.id)).toEqual(['break-reference', 'check-canvas'])
-    for (const surface of SURFACES) {
-      expect(starterChipsForSurface(surface).map((chip) => chip.id), `${surface} 面`).not.toContain('generate-selected')
-    }
-    for (const locale of [zhAgentPanelV4, enAgentPanelV4]) {
-      expect(Object.keys(locale).filter((key) => key.startsWith('starterGenerateSelected'))).toEqual([])
-    }
+  it('分镜里写了、还没放上画布的也算还差；同一镜出过两版只算一镜；两份分镜时说清数的是哪一份', () => {
+    const inDesign = (id: string, designId: string, shotId: string, shotIndex: number, done = false) =>
+      video(id, shotIndex, { meta: { storyboardDesignId: designId, shotId }, ...(done ? { result: shot(id) } : {}) })
+    const designs = { doc: [design('d1', planOf('雨夜', ['s1'])), design('d2', planOf('天亮', ['t1', 't2']))] }
+    const nodes = [inDesign('n1', 'd1', 's1', 1, true), inDesign('n2', 'd2', 't1', 2), inDesign('n3', 'd2', 't1', 3, true)]
+    const latest = projectGlance({ nodes, edges: [] }, designs, null, empty)
+    expect(latest.storyboard).toBe('天亮')
+    expect(latest.shots.map(({ number, done }) => [number, done])).toEqual([[1, true], [2, false]])
+    expect(projectGlance({ nodes, edges: [] }, designs, 'd1', empty).storyboard).toBe('雨夜')
+  })
+
+  it('新项目自带的两行空分镜不算镜头：什么都没有就还是第一次，画布上直接加的镜头照样数得到', () => {
+    const designs = { doc: [design('starter', createEmptyStoryboardPlan())] }
+    expect(projectGlance({ nodes: [], edges: [] }, designs, 'starter', empty).shots).toEqual([])
+    const loose = projectGlance({ nodes: [video('a', 1, { result: shot('a') }), video('b', 2), video('c', 3)], edges: [] }, designs, 'starter', empty)
+    expect(loose.shots.map(({ number, done }) => [number, done])).toEqual([[1, true], [2, false], [3, false]])
+    expect(loose.storyboard).toBeUndefined()
   })
 })

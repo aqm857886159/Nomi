@@ -483,7 +483,8 @@ it('counts all outputs on the confirmation for one 14-image upscale, just as its
     quote: quoteFinalRequest(candidate.request!, catalog),
     confirmedImages: candidate.outputCount ?? 1,
   }).toMatchObject({
-    quote: { kind: 'rough', usd: expect.closeTo(0.27216 * 14, 6) },
+    // #2478 adds Nano Banana 3 input-image reservation cost (1120 tokens × $1.2 / 1M per reference image).
+    quote: { kind: 'rough', usd: expect.closeTo(0.27216 * 14 + 14 * (1120 * 1.2) / 1e6, 6) },
     confirmedImages: 14,
   })
 })

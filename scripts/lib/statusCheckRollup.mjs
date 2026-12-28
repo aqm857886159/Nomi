@@ -1,4 +1,4 @@
-// 共享的 statusCheckRollup 判定唯一主人（merge-preflight.mjs 与 merge-pr.mjs 共用，纯 Node 无第三方依赖）。
+// 共享的 statusCheckRollup 判定唯一主人（merge-pr.mjs 等合并把关入口共用，纯 Node 无第三方依赖）。
 //
 // 核心不变量：
 //   1. 「Quality Gate」聚合检查（workflowName === 'Quality Gate'，name === 'Quality Gate' 或 'Quality Gate / Quality Gate'）
@@ -229,7 +229,7 @@ export function verifyChecksGreen(rollup) {
   }
   const prBodyLabel = `${PR_BODY_WORKFLOW_NAME} / ${PR_BODY_CHECK_NAME}`
   const qgLabel = `${QUALITY_GATE_WORKFLOW_NAME} / ${QUALITY_GATE_CHECK_NAME}`
-  // PR Body 允许同 commit 随正文编辑反复重跑，唯一判据归 scripts/lib/prBodyCheck.mjs；缺失时由 merge-preflight 拦截，此处不拦无 PR Body 的旧夹具。
+  // PR Body 允许同 commit 随正文编辑反复重跑，唯一判据归 scripts/lib/prBodyCheck.mjs；缺失时由分支保护 / 合并把关拦截，此处不拦无 PR Body 的旧夹具。
   const prBodyVerdict = prBodyCheckVerdict(validEntries)
   const hasPrBody = prBodyVerdict.state !== 'missing'
   const qgVerdict = qualityGateCheckVerdict(validEntries)

@@ -1,41 +1,29 @@
-// 画布空状态（E.2C-24，从 GenerationCanvas 抽出，R9/R12 防巨壳）。
-// 2026-10-08 用户拍板 ③ + Claude Design 拍板稿（EmptyStates）：一排起步格 = 图片 视频 声音 文字 剪辑 导入 更多，
-// 种类 = 左缘工具条常驻那几样（canvasResidentAddIntents，同一张意图表、同一份用户显隐 / 排序偏好），点一个 = 工具条上同一个动作
-// （canvasAddIntentActions）；「更多」点开 = 工具条最后那颗「+」同一个菜单（CanvasMoreAddMenu，「空间」一组）。
-// 不新增种类，不加「双击画布」入口（Tab / 右键已有）。
-import React, { type JSX } from 'react'
+import { useRef, type JSX } from 'react'
+import { StarterStage } from '../../common/StarterCards'
+import { useElementWidth } from '../../creation/storyboard/shotRow/useElementWidth'
 import { useTranslation } from 'react-i18next'
-import { IconPlus } from '../../../vendor/tablerIcons'
-import { cn } from '../../../utils/cn'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { categoryDisplayName, isBuiltinCategoryId } from '../../project/projectCategories'
-import { useCanvasMenuPreferenceStore } from '../store/canvasMenuPreferenceStore'
-import { canvasResidentAddIntents, resolveCanvasCreationSurface } from './canvasToolbarModel'
-import { intentActionLabel, intentCardLabel, intentIcon, useCanvasAddIntentAction } from './canvasAddIntentActions'
-import { CanvasMoreAddMenu } from './CanvasToolbar'
+import CanvasToolbar from './CanvasToolbar'
+import { CanvasExamples } from './CanvasExamples'
+import { CanvasBottomRow } from './CanvasNavigationStack'
+import { resolveCanvasCreationSurface } from './canvasToolbarModel'
+import { showCanvasExamples } from './canvasExamplesModel'
 
 type CanvasEmptyStateProps = {
   activeCategoryId: string
-  /** 新卡的期望落点（同左缘工具条：视口锚换算的画布坐标，避让由 store.addNode 做）。 */
   getInsertionPosition: () => { x: number; y: number }
   readOnly?: boolean
+  totalNodes?: number
+  stageWidth?: number
+  navigation?: JSX.Element
+  onFitAfterPlacement?: () => void
 }
 
-const TILE_CLASS = cn(
-  'inline-flex h-16 w-[68px] cursor-pointer flex-col items-center justify-center gap-1.5 rounded-nomi border-0 bg-nomi-paper p-0',
-  'font-[inherit] text-caption text-nomi-ink-80 shadow-nomi-sm ring-1 ring-inset ring-nomi-line',
-  'transition-colors hover:bg-nomi-ink-05 active:bg-nomi-ink-10',
-  'focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-nomi-ink',
-  '[&>svg]:size-5 [&>svg]:text-nomi-ink-60',
-)
-
-export function CanvasEmptyState({ activeCategoryId, getInsertionPosition, readOnly = false }: CanvasEmptyStateProps): JSX.Element {
+export function CanvasEmptyState({
+  activeCategoryId, getInsertionPosition, readOnly = false, totalNodes = 0, stageWidth, navigation, onFitAfterPlacement,
+}: CanvasEmptyStateProps): JSX.Element {
   const { t } = useTranslation()
-  const preference = useCanvasMenuPreferenceStore((state) => state.preference)
-  const addIntent = useCanvasAddIntentAction({ getInsertionPosition, categoryId: activeCategoryId })
-  const [moreOpen, setMoreOpen] = React.useState(false)
-  const moreAnchorRef = React.useRef<HTMLButtonElement>(null)
-  const closeMore = React.useCallback(() => setMoreOpen(false), [])
   const categories = useWorkbenchStore((state) => state.categories)
   const activeCategory = !isBuiltinCategoryId(activeCategoryId)
     ? categories.find((entry) => entry.id === activeCategoryId)
@@ -45,61 +33,49 @@ export function CanvasEmptyState({ activeCategoryId, getInsertionPosition, readO
     : activeCategory
       ? categoryDisplayName(activeCategory)
       : t('generationCommon.canvas.empty.categories.fallback')
-  const showStarter = resolveCanvasCreationSurface({ readOnly, nodeCount: 0 }) === 'empty-starter'
+  const writable = resolveCanvasCreationSurface({ readOnly, nodeCount: 0 }) === 'empty-starter'
+  const show = showCanvasExamples(activeCategoryId, totalNodes, !writable)
   return (
-    <div
-      className={cn(
-        'absolute top-[44%] left-1/2 flex flex-col items-center',
-        '-translate-x-1/2 -translate-y-1/2',
+    <>
+      {!show && (
+        <strong className="pointer-events-none absolute left-1/2 top-[44%] -translate-x-1/2 -translate-y-1/2 text-body font-semibold text-nomi-ink-80">
+          {t('generationCommon.canvas.empty.title', { category: activeCategoryName })}
+        </strong>
       )}
-    >
-      <strong className="text-body font-semibold text-nomi-ink-80">
-        {t('generationCommon.canvas.empty.title', { category: activeCategoryName })}
-      </strong>
-      {showStarter ? (
+      {writable && (
+        <EmptyCanvasTools activeCategoryId={activeCategoryId} stageWidth={stageWidth} navigation={navigation}
+          getInsertionPosition={getInsertionPosition} onFitAfterPlacement={onFitAfterPlacement} show={show} />
+      )}
+    </>
+  )
+}
+
+// 示例避让浮窗，底栏只认舞台和实际导航宽度。两块测量都不随「更多」里的项数变化。
+function EmptyCanvasTools({
+  activeCategoryId, stageWidth, navigation, getInsertionPosition, onFitAfterPlacement, show,
+}: CanvasEmptyStateProps & { show: boolean }): JSX.Element {
+  const host = useRef<HTMLDivElement>(null)
+  const nav = useRef<HTMLDivElement>(null)
+  const available = useElementWidth(host) ?? stageWidth
+  const navWidth = useElementWidth(nav) ?? 0
+  const toolWidth = stageWidth === undefined ? available : Math.min(available ?? stageWidth, stageWidth - navWidth)
+  return (
+    <CanvasToolbar empty categoryId={activeCategoryId} stageWidth={toolWidth} getInsertionPosition={getInsertionPosition}>
+      {(openPicker, toolbar) => (
         <>
-          {addIntent.pickerInput}
-          <div data-empty-canvas-tasks="true" className="mt-4 flex max-w-[34rem] flex-wrap items-center justify-center gap-2">
-            {canvasResidentAddIntents(preference).map((intent) => {
-              const Icon = intentIcon(intent)
-              return (
-                <button
-                  key={intent.id}
-                  type="button"
-                  data-add-intent={intent.id}
-                  {...(intent.kind ? { 'data-node-kind': intent.kind } : {})}
-                  className={TILE_CLASS}
-                  aria-label={intentActionLabel(intent, t)}
-                  onClick={() => addIntent.run(intent)}
-                >
-                  <Icon size={20} stroke={1.5} />
-                  <span>{intentCardLabel(intent, t)}</span>
-                </button>
-              )
-            })}
-            <button
-              type="button"
-              ref={moreAnchorRef}
-              data-canvas-add-more="true"
-              aria-haspopup="menu"
-              aria-expanded={moreOpen}
-              className={cn(TILE_CLASS, moreOpen && 'bg-nomi-ink-05')}
-              onClick={() => setMoreOpen((open) => !open)}
-            >
-              <IconPlus size={20} stroke={1.5} />
-              <span>{t('canvas.addSections.more')}</span>
-            </button>
-            {moreOpen ? (
-              <CanvasMoreAddMenu
-                anchorRef={moreAnchorRef}
-                onClose={closeMore}
-                onPick={(intent) => { setMoreOpen(false); addIntent.run(intent) }}
-              />
-            ) : null}
-          </div>
-          <span className="mt-3 text-caption text-nomi-ink-40">{t('generationCommon.canvas.empty.dropHint')}</span>
+          <StarterStage surface="generation">
+            <div className="relative size-full" ref={host}>
+              {show && (
+                <CanvasExamples onImport={openPicker} getInsertionPosition={getInsertionPosition} onFitAfterPlacement={onFitAfterPlacement} />
+              )}
+            </div>
+          </StarterStage>
+          <CanvasBottomRow>
+            <div ref={nav} className="grid w-max justify-self-start">{navigation}</div>
+            {toolbar}
+          </CanvasBottomRow>
         </>
-      ) : null}
-    </div>
+      )}
+    </CanvasToolbar>
   )
 }

@@ -225,7 +225,39 @@ it.each([
     buildTaskCenterView({ entries: [], batches, nodes: [persisted], fallbackTitle: 'Shot', now: 2000 }),
   ]) {
     expect(view.rows[0]?.action).toEqual(action)
+    expect(view.rows[0]?.attemptCount).toBe(0)
   }
+})
+
+it('本机拦下的旧记录仍可查，不增加后来那次生成的尝试次数', () => {
+  const error = 'NOMI_ERR::api-key-missing:: no key'
+  const view = buildTaskCenterView({
+    entries: [
+      entry({ id: 'local', nodeId: 'n', state: 'error', error, endedAt: 1200 }),
+      entry({ id: 'later', nodeId: 'n', state: 'running', enqueuedAt: 1300 }),
+    ],
+    batches, nodes: [node('n', { status: 'running' })], fallbackTitle: 'Shot', now: 2000,
+  })
+  expect(view.rows[0]).toMatchObject({ id: 'later', attemptCount: 1, historyAttempts: [{ id: 'local', outcome: 'error' }] })
+  expect(view.rows[0].historyAttempts?.[0].attemptIndex).toBeUndefined()
+})
+
+it('服务商已发回任务号，后续读结果缺连接仍记为一次真实尝试', () => {
+  const view = buildTaskCenterView({
+    entries: [entry({ id: 'later', nodeId: 'n', state: 'running', enqueuedAt: 1500 })],
+    nodes: [node('n', { status: 'running', runs: [{
+      id: 'submitted', status: 'error', taskId: 'accepted', error: 'NOMI_ERR::api-key-missing:: no key',
+      startedAt: 1000, updatedAt: 1200,
+    }] })],
+    batches, fallbackTitle: 'Shot', now: 2000,
+  })
+  expect(view.rows[0]).toMatchObject({ id: 'later', attemptCount: 2, historyAttempts: [{ attemptIndex: 1 }] })
+})
+
+it('原卡已删，队列旧失败仍有记录，但不能成为重试目标', () => {
+  const view = buildTaskCenterView({ entries: [entry({ nodeId: 'gone', state: 'error', error: 'HTTP 500 upstream' })],
+    batches, nodes: [], fallbackTitle: 'Shot', now: 2000 })
+  expect(view.rows[0]).toMatchObject({ nodeId: 'gone', outcome: 'error', action: null })
 })
 
 describe('resolveTaskButtonTone', () => {
@@ -301,7 +333,7 @@ describe('出高清那一行按样片号认（D-1126-sd-hd-retry-route）', () =
   it('节点照成功画，这一行仍是失败；「重试」只带样片号和清晰度', () => {
     const view = buildTaskCenterView({ entries: [hdRow()], batches, nodes: [sampleNode()], fallbackTitle: 'Shot', now: T0 + 2 * HOUR })
     expect(view.rows[0]).toMatchObject({ group: 'done', outcome: 'error' })
-    expect(view.rows[0].action).toEqual({ kind: 'retry_sample_final', nodeId: 'v', sampleFinal: { draftTaskId: 'draft-1', resolution: '1080p' } })
+    expect(view.rows[0].action).toEqual({ kind: 'retry_one_off', nodeId: 'v', run: { sampleFinal: { draftTaskId: 'draft-1', resolution: '1080p' } } })
     expect(view.summary.failed).toBe(1)
   })
 
@@ -310,8 +342,39 @@ describe('出高清那一行按样片号认（D-1126-sd-hd-retry-route）', () =
       const row = { ...hdRow(), sampleFinalResolution }
       return buildTaskCenterView({ entries: [row], batches, nodes: [sampleNode()], fallbackTitle: 'Shot', now: T0 + 2 * HOUR }).rows[0].action
     }
-    expect(retry('4k')).toEqual({ kind: 'retry_sample_final', nodeId: 'v', sampleFinal: { draftTaskId: 'draft-1', resolution: '4k' } })
+    expect(retry('4k')).toEqual({ kind: 'retry_one_off', nodeId: 'v', run: { sampleFinal: { draftTaskId: 'draft-1', resolution: '4k' } } })
     expect(retry('2160p')).toBeNull()
+  })
+
+  it('同号 1080p 找回不能冲掉 4k 失败，队列与重开仍认同一档', () => {
+    const start = T0 + HOUR
+    const failed = (id: string, startedAt: number, completedAt: number) => ({
+      id, status: 'error' as const, startedAt, updatedAt: completedAt, completedAt, error: 'HTTP 500 upstream',
+      attempt: { vendorKey: 'apimart', modelKey: sample.model, draftTaskId: sample.taskId, sampleFinalResolution: id },
+    })
+    // 离入队时间最近的是另一档。不能把那次运行配给 4k 队列行。
+    const runs = [failed('4k', start + 500, start + 1000), failed('1080p', start, start + 200)]
+    const source = sampleNode({ history: [finalAt(T0 + 2 * HOUR)], runs } as Partial<GenerationCanvasNode>)
+    for (const entries of [[hdRow({ sampleFinalResolution: '4k' })], []]) {
+      const view = buildTaskCenterView({ entries, batches, nodes: [source], fallbackTitle: 'Shot', now: T0 + 3 * HOUR })
+      expect(view.rows).toHaveLength(1)
+      expect(view.rows[0]).toMatchObject({
+        id: entries.length ? 'hd' : 'run:4k', outcome: 'error',
+        action: { kind: 'retry_one_off', nodeId: 'v', run: { sampleFinal: { draftTaskId: 'draft-1', resolution: '4k' } } },
+        historyAttempts: [{ id: 'run:1080p', outcome: 'success', action: null }],
+      })
+      expect(view.summary.failed).toBe(entries.length ? 1 : 0)
+      expect(summarizeTaskCenterGeneration({ entries, batches, nodes: [source] }).failed).toBe(view.summary.failed)
+    }
+  })
+
+  it('旧高清因缺密钥被拦，不能借后来的普通失败生成一颗高清重试按钮', () => {
+    const blocked = hdRow({ error: 'NOMI_ERR::api-key-missing:: no key' })
+    const error = '429 concurrency limit exceeded'
+    const later = entry({ id: 'later', nodeId: 'v', state: 'error', error, enqueuedAt: T0 + 3 * HOUR })
+    const view = buildTaskCenterView({ entries: [blocked, later], batches, nodes: [sampleNode({ status: 'error', error })], fallbackTitle: 'Shot', now: T0 + 4 * HOUR })
+    expect(view.rows[0].action).toEqual({ kind: 'retry_generation', nodeId: 'v' })
+    expect(view.rows[0].historyAttempts?.[0]).toMatchObject({ id: 'hd', action: null })
   })
 
   it('更早的出高清失败行（之后又照常生成过）折叠进历史记录但仍保留只走再出高清，不走普通重试', () => {
@@ -319,9 +382,9 @@ describe('出高清那一行按样片号认（D-1126-sd-hd-retry-route）', () =
     const view = buildTaskCenterView({ entries: [hdRow(), later], batches, nodes: [sampleNode()], fallbackTitle: 'Shot', now: T0 + 4 * HOUR })
     expect(view.rows).toHaveLength(1)
     expect(view.rows[0]?.historyAttempts?.find((attempt) => attempt.id === 'hd')?.action).toEqual({
-      kind: 'retry_sample_final',
+      kind: 'retry_one_off',
       nodeId: 'v',
-      sampleFinal: { draftTaskId: 'draft-1', resolution: '1080p' },
+      run: { sampleFinal: { draftTaskId: 'draft-1', resolution: '1080p' } },
     })
   })
 
@@ -351,8 +414,18 @@ describe('出高清那一行按样片号认（D-1126-sd-hd-retry-route）', () =
       const source = sampleNode({ result, runs } as Partial<GenerationCanvasNode>)
       return buildTaskCenterView({ entries: [], batches, nodes: [source], fallbackTitle: 'Shot', now: T0 + 2 * HOUR }).rows[0].action
     }
-    expect(action('apimart')).toEqual({ kind: 'retry_sample_final', nodeId: 'v', sampleFinal: { draftTaskId: 'draft-1', resolution: 'hd' } })
+    expect(action('apimart')).toEqual({ kind: 'retry_one_off', nodeId: 'v', run: { sampleFinal: { draftTaskId: 'draft-1', resolution: 'hd' } } })
     expect(action('apimart--other')).toBeNull()
+  })
+
+  it('改一块没成：再发同一份；重开以后那一份不在了就不给重试，不退成整张重画', () => {
+    const regionEdit = { source: { resultId: 'v1', url: 'nomi-local://asset/p/v1.png', width: 4, height: 4 } } as unknown as GenerationQueueEntry['regionEdit']
+    const run = { id: 'r', status: 'error', startedAt: T0, updatedAt: T0, error: 'HTTP 500 upstream', attempt: { editedFrom: 'v1' } }
+    const edited = (status: GenerationCanvasNode['status']) => node('p', { kind: 'image', status, runs: [run] } as Partial<GenerationCanvasNode>)
+    const live = buildTaskCenterView({ entries: [entry({ nodeId: 'p', state: 'error', error: 'HTTP 500 upstream', regionEdit })], batches, nodes: [edited('success')], fallbackTitle: 'Shot', now: T0 })
+    expect(live.rows[0].action).toEqual({ kind: 'retry_one_off', nodeId: 'p', run: { regionEdit } })
+    const reopened = buildTaskCenterView({ entries: [], batches, nodes: [edited('error')], fallbackTitle: 'Shot', now: T0 })
+    expect(reopened.rows[0]).toMatchObject({ outcome: 'error', action: null })
   })
 
   it('反例：普通失败行照旧是普通重试', () => {

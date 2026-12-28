@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "model.setup.open",
-  "description": "Open model settings for a provider so the user can connect it. The user asks to connect or set up a model/provider. Never accept or store API keys (entered only in that panel). Inspect connected models with list_models. A Nomi panel opens for the user; this call stores nothing by itself.",
+  "description": "Open model settings for a provider connection. Only when the user asks. Never ask for/store API keys. Inspect models with list_models. A Nomi panel opens for the user; this call stores nothing by itself.",
   "effect": "reversible_local",
   "effectGroups": null,
   "examples": [
@@ -17,6 +17,7 @@
     "timeoutMs": 60000
   },
   "internalGroup": null,
+  "mcpGuidelines": null,
   "mcpTransportFields": null,
   "name": "start_model_setup",
   "nextAction": "user_sees_panel",
@@ -24,8 +25,6 @@
   "profiles": [
     "internal"
   ],
-  "promptGuidelines": null,
-  "promptSnippet": "Open model settings for a provider so the user can connect it.",
   "publishedJsonSchema": {
     "additionalProperties": false,
     "properties": {

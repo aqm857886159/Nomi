@@ -1,5 +1,6 @@
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
+import { MantineProvider } from '@mantine/core'
 import { afterEach, beforeEach, vi } from 'vitest'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { loadTimeline, type KernelTimeline } from '../../timeline/kernel/timelineSavedForm'
@@ -157,6 +158,8 @@ export let host: HTMLDivElement
 let stageRoot: ReturnType<typeof createRoot> | undefined
 
 beforeEach(() => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }))
   vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(() => Promise.resolve())
   vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => undefined)
   vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => undefined)
@@ -207,7 +210,7 @@ export function videosFailBeforeEnteringPage(): void {
 
 export function mountStage(element: React.ReactNode) {
   const root = createRoot(host)
-  act(() => root.render(element))
+  act(() => root.render(React.createElement(MantineProvider, null, element)))
   stageRoot = root
 }
 

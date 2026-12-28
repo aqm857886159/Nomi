@@ -20,6 +20,7 @@ import {
   legacyProjectDirById,
   listProjects,
   normalizeProjectRecord,
+  readProjectAsync,
   sanitizeName,
   saveProject,
 } from "./repository";
@@ -158,6 +159,33 @@ describe("listProjects 只读：所有登记过的项目都在、不删", () => 
       nativeRootPath: path.resolve(projectsRoot),
     });
     expect(findRecentWorkspace(settingsRoot, external.id)).toMatchObject({ source: "folder" });
+  });
+
+  it("打开已登记的项目只检查自己的目录，不同步探测无关项目所在的盘", async () => {
+    const target = createProject({ name: "正在打开" });
+    const otherRoot = path.join(projectsRoot, "另一个盘");
+    createProject({ name: "无关项目", rootPath: otherRoot });
+    fs.renameSync(otherRoot, path.join(projectsRoot, "暂时离线"));
+    const probe = vi.spyOn(fs, "existsSync");
+    try {
+      await expect(readProjectAsync(target.id)).resolves.toMatchObject({ id: target.id });
+      expect(probe.mock.calls.filter(([file]) => file === otherRoot)).toHaveLength(0);
+    } finally {
+      probe.mockRestore();
+    }
+  });
+
+  it("登记位置离线时，异步打开不借用默认位置里的同号旧项目", async () => {
+    const drive = path.join(projectsRoot, "外接盘");
+    const rootPath = path.join(drive, "原项目");
+    const target = createProject({ name: "原项目", rootPath });
+    fs.renameSync(drive, path.join(projectsRoot, "暂时离线"));
+    const copy = path.join(projectsRoot, "同号旧项目");
+    fs.mkdirSync(copy);
+    fs.writeFileSync(path.join(copy, "project.json"), JSON.stringify({ id: target.id, name: "同号旧项目" }));
+
+    await expect(readProjectAsync(target.id)).resolves.toBeNull();
+    expect(findRecentWorkspace(settingsRoot, target.id)).toMatchObject({ rootPath, missing: true });
   });
 
   // 「启动时对全库做一遍工作」的成本正比于库大小（2026-09-03-startup-library-discovery-rescan 同一 class）：

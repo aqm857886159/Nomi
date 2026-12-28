@@ -11,13 +11,14 @@ import {
 } from "./workbenchStore";
 import { cn } from "../utils/cn";
 import { cancelCanvasDraggingWithin } from "./generationCanvas/components/canvasDraggingFlag";
-import { getGenerationNodeExecutionKind } from "./generationCanvas/model/generationNodeKinds";
+import { computeGenerationStepperProgress } from "./generationCanvas/nodes/buildContactSheetNode";
 import { workspaceModeCarriesCreationResourceTree } from "./creation/creationResourceTreeModes";
 import { computeTimelineDuration } from "./timeline/timelineMath";
 import { timelineTimecodePrecise } from "./timeline/timelineTimecode";
 import { lazyWithChunkBoundary } from "../ui/chunkBoundary";
 import ProjectAgentResidentShell from './ai/ProjectAgentResidentShell';
 import { useGenerationCanvasStore } from './generationCanvas/store/generationCanvasStore';
+import { EditingBatchProvider } from './assets/EditingDropZone';
 import { ShellFrame } from '../ui/app-shell/shell/ShellFrame';
 import { ShellTopBar } from '../ui/app-shell/shell/ShellTopBar';
 import { ShellRail } from '../ui/app-shell/shell/ShellRail';
@@ -158,17 +159,7 @@ function writeWorkspaceModeToUrl(mode: WorkspaceMode): void {
  * 生成 = 画布上出了结果的生成节点 / 全部生成节点（图 / 视频 / 声音）；预览 = 时间轴总时长。没有就不显示。
  */
 function useStepperMeta(): Partial<Record<"creation" | "generation" | "preview", string>> {
-    const generation = useGenerationCanvasStore((state) => {
-        let total = 0;
-        let done = 0;
-        for (const node of state.nodes) {
-            const kind = getGenerationNodeExecutionKind(node.kind);
-            if (kind !== "image" && kind !== "video" && kind !== "audio") continue;
-            total += 1;
-            if (node.status === "success" && node.result?.url) done += 1;
-        }
-        return total > 0 ? `${done}/${total}` : "";
-    });
+    const generation = useGenerationCanvasStore((state) => computeGenerationStepperProgress(state.nodes));
     const timeline = useWorkbenchStore((state) => state.timeline);
     const preview = React.useMemo(() => {
         const clips = (timeline.tracks ?? []).reduce((sum, track) => sum + (track.clips?.length ?? 0), 0);
@@ -226,9 +217,11 @@ export default function WorkbenchShell({
     // 浮窗的坐标系：生成页给画布那一格（让开底边时间轴），其余页用整块内容区。
     const [generationAgentLayer, setGenerationAgentLayer] = React.useState<HTMLDivElement | null>(null);
     const [generationAgentCorner, setGenerationAgentCorner] = React.useState<HTMLDivElement | null>(null);
-    // Agent 占不占右栏由这一页的形态决定（停靠才占）。
-    const agentForm = useShownForm(agentSurface);
-    const workspaceAiCollapsed = agentForm !== 'dock';
+    const [previewAgentCorner, setPreviewAgentCorner] = React.useState<HTMLDivElement | null>(null);
+    // 每一页给不给 Agent 留右栏，只看它自己那一页的形态（停靠才留）。藏着的页也照自己的算好，切过去那一帧就是对的。
+    const creationDocked = useShownForm('creation') === 'dock';
+    const storyboardDocked = useShownForm('storyboard') === 'dock';
+    const generationDocked = useShownForm('generation') === 'dock';
     const railCollapsed = useShellLayoutStore((state) => state.railCollapsed);
     const setRailCollapsed = useShellLayoutStore((state) => state.setRailCollapsed);
     const stepperMeta = useStepperMeta();
@@ -296,22 +289,22 @@ export default function WorkbenchShell({
         <>
             {mountedWorkspaceModes.includes("creation") ? (
                 <WorkspaceSlot active={workspaceMode === "creation"} label={t("workspace.creation")}>
-                    <CreationWorkspace aiCollapsed={workspaceAiCollapsed} agentDockRef={agentDockRefs.creation} />
+                    <CreationWorkspace aiCollapsed={!creationDocked} agentDockRef={agentDockRefs.creation} />
                 </WorkspaceSlot>
             ) : null}
             {mountedWorkspaceModes.includes("storyboard") ? (
                 <WorkspaceSlot active={workspaceMode === "storyboard"} freezeWhenHidden label={t("workspace.storyboard")}>
-                    <StoryboardWorkspace projectId={projectId} aiCollapsed={workspaceAiCollapsed} agentDockRef={agentDockRefs.storyboard} />
+                    <StoryboardWorkspace projectId={projectId} aiCollapsed={!storyboardDocked} agentDockRef={agentDockRefs.storyboard} />
                 </WorkspaceSlot>
             ) : null}
             {mountedWorkspaceModes.includes("generation") ? (
                 <WorkspaceSlot active={generationActive} label={t("workspace.generation")}>
-                    <GenerationWorkspace canvas={generation} active={generationActive} aiCollapsed={workspaceAiCollapsed} agentDockRef={agentDockRefs.generation} agentLayerRef={setGenerationAgentLayer} agentCornerRef={setGenerationAgentCorner} />
+                    <GenerationWorkspace canvas={generation} active={generationActive} aiCollapsed={!generationDocked} agentDockRef={agentDockRefs.generation} agentLayerRef={setGenerationAgentLayer} agentCornerRef={setGenerationAgentCorner} />
                 </WorkspaceSlot>
             ) : null}
             {mountedWorkspaceModes.includes("preview") ? (
                 <WorkspaceSlot active={workspaceMode === "preview"} label={t("workspace.preview")}>
-                    <PreviewWorkspace active={workspaceMode === "preview"} aiCollapsed={workspaceAiCollapsed} agentDockRef={agentDockRefs.preview} />
+                    <PreviewWorkspace active={workspaceMode === "preview"} agentDockRef={agentDockRefs.preview} agentCornerRef={setPreviewAgentCorner} />
                 </WorkspaceSlot>
             ) : null}
         </>
@@ -319,6 +312,7 @@ export default function WorkbenchShell({
 
     // 10-08 外壳重设计：一条 40px 顶栏 + 60px 左栏（抽屉浮在内容上）+ Agent 三形态（收起到顶栏入口 / 浮窗 / 停靠）。
     return (
+        <EditingBatchProvider active={workspaceMode === "preview"}>
         <WorkspacePanelFrameContext.Provider value={workspaceModeCarriesCreationResourceTree(workspaceMode)}>
             <div
                 className={cn("workbench-shell", "w-full h-full min-h-0", "bg-nomi-chrome text-workbench-ink", 'font-nomi-sans [font-feature-settings:"cv02","cv03","cv04","tnum"]')}
@@ -353,7 +347,7 @@ export default function WorkbenchShell({
                                     surface={agentSurface}
                                     dockTarget={agentDock}
                                     layerTarget={agentSurface === 'generation' ? generationAgentLayer : null}
-                                    cornerTarget={agentSurface === 'generation' ? generationAgentCorner : null}
+                                    cornerTarget={agentSurface === 'generation' ? generationAgentCorner : agentSurface === 'preview' ? previewAgentCorner : null}
                                     agent={<ProjectAgentResidentShell surface={agentSurface} />}
                                 />
                             </div>
@@ -362,5 +356,6 @@ export default function WorkbenchShell({
                 </ShellFrame>
             </div>
         </WorkspacePanelFrameContext.Provider>
+        </EditingBatchProvider>
     );
 }

@@ -4,10 +4,12 @@ import type { RefObject } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createGenerationNode } from '../model/graphOps'
 import { getClipboard, setClipboard } from '../store/canvasClipboard'
-import { __resetGenerationCanvasHistoryForTests, useGenerationCanvasStore } from '../store/generationCanvasStore'
+import { useGenerationCanvasStore } from '../store/generationCanvasStore'
+import { clearHistory as __resetGenerationCanvasHistoryForTests } from '../events/canvasPatchHistory'
+import { shortcutLetter as canvasShortcutKey } from '../../shortcutSurface'
 import { canvasControlsHelpSections } from './canvasControlsHelpModel'
 import { planSelectionConnection } from './canvasSelectionConnection'
-import { registerCanvasHistoryShortcut, canvasShortcutKey, createCanvasKeydownHandler, tabBelongsToCanvas } from './useCanvasShortcuts'
+import { registerCanvasHistoryShortcut, createCanvasKeydownHandler, tabBelongsToCanvas } from './useCanvasShortcuts'
 
 const originalWindow = globalThis.window
 const originalDocument = globalThis.document

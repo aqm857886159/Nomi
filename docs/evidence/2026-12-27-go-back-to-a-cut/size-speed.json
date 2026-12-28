@@ -1,0 +1,35 @@
+{
+  "what": "留了 0、50、200 版以后，打开、存盘的时间和文件大小。合成的片子，主进程真读真写，取中位数；量的时候机器上还有别的活，负载 25 上下",
+  "unit": { "open": "毫秒", "save": "毫秒", "projectJson": "KB", "history": "KB", "listAll": "毫秒" },
+  "films": [
+    {
+      "film": "12 镜 20 句字幕",
+      "projectJson": 23,
+      "versions": [
+        { "kept": 0, "open": 2.3, "save": 41 },
+        { "kept": 50, "open": 1.1, "save": 39, "history": 182 },
+        { "kept": 200, "open": 1.6, "save": 37, "history": 727 }
+      ]
+    },
+    {
+      "film": "60 镜 120 句字幕",
+      "projectJson": 117.5,
+      "versions": [
+        { "kept": 0, "open": 2.0, "save": 36 },
+        { "kept": 50, "open": 1.8, "save": 44, "history": 922, "listAll": 25 },
+        { "kept": 200, "open": 1.6, "save": 51, "history": 3686, "listAll": 120 }
+      ]
+    },
+    {
+      "film": "200 镜 600 句字幕",
+      "projectJson": 452,
+      "versions": [
+        { "kept": 0, "open": 6.7, "save": 59 },
+        { "kept": 50, "open": 9.8, "save": 55, "history": 3461, "listAll": 67 },
+        { "kept": 200, "open": 4.1, "save": 69, "history": 13824, "listAll": 442 }
+      ]
+    }
+  ],
+  "note": "project.json 三种情况下一个字没变。留一版约 10 毫秒，在主进程里做；列出全部只在后台读一遍，不挡打开。读一版 1 毫秒左右。",
+  "oldApp": "拿 0.25.1 的源码打开并存盘带 50、200 版的同一批项目：片子一样，历史版本的文件一个字节没变。不是安装包。"
+}

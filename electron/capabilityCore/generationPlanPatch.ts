@@ -13,7 +13,7 @@ import { modeTransportFor } from "../shared/videoCapabilities/modeTransport";
 import { statedMode } from "../shared/modelArchetypes/modeForInputs";
 import type { ResolvedModelName } from "../shared/agentCapabilities/modelHandle";
 import { landedCells, type LandedWrite, checkDraftRows, stamp, UnseenEdit, type DraftRow, type EditReader } from "../shared/agentCapabilities/seenWrite";
-import { WRITTEN_DRAFT_FIELDS, type CheckedCanvasEdit } from "../shared/agentLane/draftCanvasLanding";
+import { DRAFT_PROMPT_OMISSIONS, WRITTEN_DRAFT_FIELDS, type CheckedCanvasEdit } from "../shared/agentLane/draftCanvasLanding";
 import { shotLabel, generationShotEnvelopeOf, withShotAuthorFields, shotAuthorFields, type GenerationShotEnvelope, type ShotAuthorPatch } from "../shared/generationShotEnvelope";
 import type { GenerationInvocationContext } from "../shared/agentCapabilities/generationInvocationContext";
 import { generationCandidateSchema, type ShotAddress, type ShotRevision, type StoryboardAuthorFields } from "../shared/agentCapabilities/generationPlanSchemas";
@@ -258,7 +258,7 @@ export function resolvePlanPatch(input: {
   if (derivedKey && reseed) delete retained[derivedKey];
   let derivedVideoAspectKey = derivedKey && reseed ? null : derivedKey;
   const written = mergeNamedParameters({}, userPatch.parameters);
-  const { candidate, storyboard, adjustments, clearedParameters: unused } = normalizeAuthoredCandidate(
+  const { candidate, storyboard, adjustments, clearedParameters: unused, availableOptions } = normalizeAuthoredCandidate(
     { ...stripped.candidate, parameters: written }, registry, videoModelCandidates, kept,
     { partial: true, enforceExplicitModeInputs: false, role: input.role, storyboard: input.storyboard },
   );
@@ -310,6 +310,7 @@ export function resolvePlanPatch(input: {
     ...(renamed?.resolved ? { modelNameResolved: renamed.resolved } : {}),
     ...(adjustments.length ? { adjustments } : {}),
     ...(clearedParameters.length ? { clearedParameters } : {}),
+    ...(availableOptions ? { availableOptions } : {}),
   };
 }
 
@@ -509,6 +510,7 @@ export async function executeCanvasPlanPatchBatch<Op extends {
     const notice = checks.map(check => check.notice).filter(Boolean).join("; ");
     return {
       operation,
+      [DRAFT_PROMPT_OMISSIONS]: checks.flatMap(check => check.omissions ?? []),
       [WRITTEN_DRAFT_FIELDS]: checks.flatMap(check => check.written),
       ...(notice ? { notice } : {}),
       taskRef: generationTaskReference(operation.operationId ?? operationId),

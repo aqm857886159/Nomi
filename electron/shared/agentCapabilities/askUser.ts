@@ -33,8 +33,7 @@ import type { CapabilityContract } from "./capabilityContract";
  *
  * **不写进 schema 当硬约束**：模型多给一个选项时，`.max(4)` 会让整次调用被打回，
  * 而用户那头看到的是「模型又失败了一次」——一个他完全不关心的差别把一次本来能答的
- * 提问变成了一次重试。数量的判词归渲染层（`questionOptionCountIssue`），
- * 说明书里写清楚，校验器不拦。
+ * 提问变成了一次重试。说明书里写清楚，校验器不拦。
  */
 export const ASK_USER_OPTION_RANGE = Object.freeze({ min: 2, max: 4 });
 
@@ -45,16 +44,16 @@ export const askUserOptionSchema = z.object({
    * 留着它是因为答案要带一个结构化的「他点的是哪一颗」，而 `label` 会重复。
    */
   id: z.string().trim().min(1).optional()
-    .describe("Optional option id echoed on pick."),
+    .describe("Option id echoed on pick."),
   label: z.string().trim().min(1)
-    .describe("Button text returned on pick."),
+    .describe("Choice text."),
   description: z.string().trim().min(1).optional()
-    .describe("Short detail; omit if redundant."),
+    .describe("Brief detail."),
   // `z.literal(true)` 生成的是 `const`，而 Google 的 OpenAPI 3.03 路径不认它
   // （`check:model-schema` 的 `const-instead-of-enum`：这一族只有真模型会用一次失败告诉你）。
   // 所以这里是真 boolean，`false` 与缺席同义——「这一项我不特别推荐」本来就没有第三种意思。
   recommended: z.boolean().optional()
-    .describe("Mark at most one option as recommended."),
+    .describe("Mark <=1 recommended."),
 }).strict();
 
 export type AskUserOption = z.infer<typeof askUserOptionSchema>;
@@ -68,13 +67,13 @@ export type AskUserOption = z.infer<typeof askUserOptionSchema>;
  */
 export const askUserQuestionSchema = z.object({
   question: z.string().trim().min(1)
-    .describe("One self-contained sentence in the user's language."),
+    .describe("Question in user language."),
   options: z.array(askUserOptionSchema).optional()
-    .describe("2-4 clickable choices; omit for free text."),
+    .describe("2-4 choices (omit for free text)."),
   multiSelect: z.boolean().optional()
-    .describe("Allow multiple picks (default single)."),
+    .describe("Allow multi-pick."),
   note: z.string().trim().min(1).optional()
-    .describe("Optional brief context."),
+    .describe("Brief context."),
 }).strict();
 
 export type AskUserQuestion = z.infer<typeof askUserQuestionSchema>;
@@ -93,7 +92,7 @@ export const ASK_USER_QUESTION_RANGE = Object.freeze({ min: 1, max: 3 });
 
 export const askUserInputSchema = z.object({
   questions: z.array(askUserQuestionSchema).min(1)
-    .describe("1-3 related questions shown one at a time on one card."),
+    .describe("1-3 questions on one card."),
 }).strict();
 
 type AskUserInput = z.infer<typeof askUserInputSchema>;
@@ -163,6 +162,7 @@ export type AskUserHostReason = z.infer<typeof askUserHostReasonSchema>;
  *   ③ 同一字段被拒 3 次后的熔断    → `question` + `options` + `askReason`。
  * 模型**填不出** `missingParam` / `askReason`，所以它们不在 `askUserInputSchema` 里——
  * 让模型能自己声称「这是第 3 次了」就是给它一个伪造理由的字段。
+ * @internal 只给测试用
  */
 export const askUserPendingArgsSchema = z.object({
   questions: z.array(askUserQuestionSchema).optional(),

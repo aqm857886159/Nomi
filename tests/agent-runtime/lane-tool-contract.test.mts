@@ -17,7 +17,6 @@ import {
 } from '../../electron/shared/agentCapabilities/modelVisibleJsonSchema.js';
 import { CANVAS_WRITE_OPERATIONS, canvasWriteSemanticInputSchema } from '../../electron/shared/agentCapabilities/canvasWrite.js';
 import { LANE_MODEL_TOOL_CATALOG, LANE_DEFERRED_TOOL_CATALOG, LANE_TOOL_BUDGET } from '../../electron/agentLane/laneToolCatalog.js';
-import { renderLanePromptSections } from '../../electron/agentLane/lanePromptSections.js';
 import {
   laneToolModelDescription, renderLaneToolFailure, laneToolFailureToRpc,
 } from '../../electron/shared/agentLane/laneToolContract.js';
@@ -71,16 +70,12 @@ test('每个示例都能通过它自己工具的 schema', () => {
   }
 });
 
-test('tool descriptions live once in the tool schema; system prompt carries only one-line menu + deduplicated guidelines', () => {
+test('tool descriptions live once, in the tool schema; examples join only on request', () => {
   for (const spec of LANE_MODEL_TOOL_CATALOG) {
     assert.equal(laneToolModelDescription(spec), spec.description);
     assert.ok(!laneToolModelDescription(spec).includes('\nExample'), `${spec.name} omits examples by default (reasoning models)`);
     const withExamples = laneToolModelDescription(spec, { includeExamples: true });
     for (const example of spec.examples) assert.ok(withExamples.includes(JSON.stringify(example.arguments)));
-    const prompt = renderLanePromptSections([spec]);
-    assert.ok(prompt.includes(`- ${spec.name}: ${spec.promptSnippet}`));
-    assert.ok(!prompt.includes('Tool usage:'), 'System prompt must not duplicate full tool descriptions');
-    for (const example of spec.examples) assert.ok(!prompt.includes(JSON.stringify(example.arguments)));
   }
   // stage_shot deduplicates entity subschemas via $defs while preserving all 4 plan required fields in serialized JSON Schema.
   const stageShot = LANE_MODEL_TOOL_CATALOG.find((spec) => spec.name === 'stage_shot')!;
@@ -137,35 +132,16 @@ test('工具预算是一条会挡人的规则，不是一句注释', () => {
   assert.ok(LANE_MODEL_TOOL_CATALOG.length > 0);
 });
 
-// ── 描述三通道（G-03）────────────────────────────────────────────────────────
+// ── 能不能撤：默认说一次，不一样的自己说 ─────────────────────────────────────────
 
-test('三条描述通道各就各位，且 Guidelines 跨工具去重', () => {
-  const rendered = renderLanePromptSections(LANE_MODEL_TOOL_CATALOG);
-  for (const spec of LANE_MODEL_TOOL_CATALOG) {
-    assert.ok(rendered.includes(`- ${spec.name}: ${spec.promptSnippet}`), `${spec.name} 不在 Available tools 菜单里`);
-    assert.ok(!spec.promptSnippet.startsWith(spec.name), `${spec.name} 的 snippet 重复了自己的名字`);
-  }
-  // 去重是这条通道的**全部意义**：文档族有 5 个工具共享同 2 条纪律，渲染出来必须各只有一次。
-  const lines = rendered.split('\n');
-  const guidelineLines = lines.slice(lines.indexOf('Guidelines:') + 1);
-  assert.equal(new Set(guidelineLines).size, guidelineLines.length, 'Guidelines 出现了重复行');
-  const shared = 'Read before you write';
-  assert.equal(guidelineLines.filter((line) => line.includes(shared)).length, 1);
-  // 阳性对照：把去重摘掉会怎样——同一条纪律来自 5 个工具，不去重就是 5 行。
-  const naive = LANE_MODEL_TOOL_CATALOG.flatMap((spec) => spec.promptGuidelines ?? []);
-  assert.ok(naive.filter((line) => line.includes(shared)).length > 1, '这一族本来就该有重复，否则去重什么也没证明');
-});
-
-test('改完就落、能撤、不花钱的工具：后果只说一次，点到每一个', () => {
+test('改完就落、能撤是默认：这类工具的说明里不再说；撤不回的、只有用户能撤的，各自写明', () => {
   const tools = [...LANE_MODEL_TOOL_CATALOG, ...LANE_DEFERRED_TOOL_CATALOG];
   const consequence = verbConsequence(tools.find((tool) => tool.name === 'add_clips')!);
-  const said = renderLanePromptSections(tools).split('\n').filter((line) => line.includes(consequence));
-  assert.equal(said.length, 1);
-  const named = said[0].slice('- '.length, said[0].indexOf(':')).split(', ');
-  assert.deepEqual(named, tools.filter((tool) => tool.effect === 'reversible_local' && tool.nextAction === 'none' && capabilitySupportsUndo(tool.contractId, tool.aliasBoundInput)).map((tool) => tool.name));
-  assert.ok(named.includes('add_clips'));
-  // 撤不回的各说各的，不混进这一句。
-  assert.ok(!named.includes('save_skill'));
+  for (const tool of tools) assert.ok(!tool.description.includes(consequence), `${tool.name} 又把默认那句抄进了自己的说明`);
+  // 只看改完就落的。另两种不归这里说：`generate` 的钱退不回写在「用户当前的设置」，`start_model_setup` 只开面板、没改东西。
+  const local = tools.filter((tool) => tool.effect === 'reversible_local' && tool.nextAction === 'none' && !capabilitySupportsUndo(tool.contractId, tool.aliasBoundInput));
+  assert.ok(local.some((tool) => tool.name === 'save_skill') && local.some((tool) => tool.name === 'add_shots'));
+  for (const tool of local) assert.match(tool.description, /cannot be undone|only the user can undo/i, `${tool.name} 不能用 undo 撤，说明里没写`);
 });
 
 // ── 扁平化（G-01 / G-05）────────────────────────────────────────────────────

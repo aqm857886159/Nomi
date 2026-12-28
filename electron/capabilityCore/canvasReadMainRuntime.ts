@@ -14,12 +14,10 @@ export function registerDesktopCanvasReadRuntime(): DesktopCanvasReadRuntime {
   const surfaceCapture = registerCanvasReadSurfaceIpc({
     registry: canvasReadSurfaceRuntime.registry,
     ownerAuthority: canvasReadSurfaceRuntime.ownerAuthority,
-    capturedSnapshots: canvasReadSurfaceRuntime.capturedSnapshots,
     readProjectForOpening,
   })
   const execution = registerMainCanvasReadExecutionRuntime({
     surfaceRegistry: canvasReadSurfaceRuntime.registry,
-    capturedSnapshots: canvasReadSurfaceRuntime.capturedSnapshots,
   })
   return Object.freeze({ ...execution, surfaceCapture })
 }

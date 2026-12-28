@@ -1,5 +1,6 @@
 import React, { type JSX } from 'react'
 import type { TFunction } from 'i18next'
+import { acceptAttrForSurface } from '../../../../electron/shared/contracts/mediaImportPolicy'
 import { IconPlus, IconUpload } from '../../../vendor/tablerIcons'
 import type { GenerationNodeKind } from '../model/generationCanvasTypes'
 import { getQuickAddGenerationNodePlugins } from '../nodes/renderRegistry'
@@ -37,9 +38,9 @@ export function intentActionLabel(intent: CanvasAddIntent, t: TFunction): string
   return intent.kind ? t('canvas.addNode', { type: nodeKindLabel(intent.kind, t) }) : t('canvas.importFileAction')
 }
 
-/** 空画布任务卡上的名字：节点用种类名，导入用完整动作名（卡片单独出现，没有段名可借）。 */
+/** 底栏只放短名称，完整动作名留在无障碍标签与提示中。 */
 export function intentCardLabel(intent: CanvasAddIntent, t: TFunction): string {
-  return intent.kind ? nodeKindLabel(intent.kind, t) : t('canvas.importFileAction')
+  return intent.kind ? nodeKindLabel(intent.kind, t) : t('canvas.addSections.import')
 }
 
 export type IntentIcon = (props: { size?: number; stroke?: number }) => JSX.Element
@@ -64,9 +65,9 @@ export function useLocalFilePicker(onFiles: (files: File[]) => void): { input: J
       ref={ref}
       type="file"
       multiple
-      // 画布上只有图片 / 视频有落点（音频的家是素材库 → 时间轴），让选择器自己筛掉，
-      // 而不是让用户选完再被静默丢弃。
-      accept="image/*,video/*"
+      // 由媒体导入单一 owner（mediaImportPolicy 的 generation-canvas 面）派生：画布只承载图片 / 视频，
+      // 音频的家是素材库 → 时间轴；通配 + 显式扩展名同源下发，避免 macOS 灰掉合法格式。
+      accept={acceptAttrForSurface('generation-canvas')}
       className="hidden"
       aria-hidden="true"
       tabIndex={-1}
@@ -90,7 +91,7 @@ export function useCanvasAddIntentAction({ getInsertionPosition, categoryId, onC
   getInsertionPosition: () => { x: number; y: number }
   categoryId?: string
   onCreatedNode?: (created: { id: string; kind: GenerationNodeKind }) => void
-}): { run: (intent: CanvasAddIntent) => void; pickerInput: JSX.Element } {
+}): { run: (intent: CanvasAddIntent) => void; pickerInput: JSX.Element; openPicker: () => void } {
   const picker = useLocalFilePicker((files) => {
     void importLocalFilesToGenerationCanvas(files, { basePosition: getInsertionPosition(), categoryId })
   })
@@ -100,5 +101,5 @@ export function useCanvasAddIntentAction({ getInsertionPosition, categoryId, onC
       onCreatedNode?.({ id: created.id, kind: intent.kind })
     } else picker.open()
   }
-  return { run, pickerInput: picker.input }
+  return { run, pickerInput: picker.input, openPicker: picker.open }
 }

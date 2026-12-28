@@ -99,9 +99,7 @@ describe('resolveTimelineTransitionsAtFrame', () => {
 
     const resolved = resolveTimelineTransitionsAtFrame(state, 32)
     expect(resolved).toHaveLength(2)
-    const { backdrops, foreground } = createTimelineLayerReader(state)(32)
-    expect(backdrops.map(layer => layer.transition?.transition.type)).toEqual(['fade'])
-    expect(foreground?.transition?.transition.type).toBe('dissolve')
+    expect(createTimelineLayerReader(state)(32).map(layer => [layer.trackId, layer.transition?.transition.type])).toEqual([['imageTrack', 'fade'], ['videoTrack', 'dissolve']])
   })
 
   it('同一帧的两段入片都是图片，仍按轨取转场，组首同帧按成片的单元编号排序', () => {
@@ -111,10 +109,8 @@ describe('resolveTimelineTransitionsAtFrame', () => {
     ], [clip('a', 0, 30), clip('b', 30, 60, 'image')])
     state.tracks[0].clips = [clip('old', 0, 30, 'image'), clip('new', 30, 60, 'image'), clip('s', 0, 42, 'image')]
     const read = createTimelineLayerReader(state)
-    expect(read(33).backdrops.map(layer => layer.clip.id)).toEqual(['s', 'new'])
-    expect(read(33).backdrops[1]?.transition?.progress).toBe(0.5)
-    expect(read(33).foreground?.transition?.progress).toBe(3 / 8)
-    expect(read(36).backdrops[1]?.transition).toBeNull()
-    expect(read(60)).toEqual({ backdrops: [], foreground: undefined })
+    expect(read(33).map(layer => [layer.clip.id, layer.transition?.progress])).toEqual([['s', undefined], ['new', 0.5], ['b', 3 / 8]])
+    expect(read(36)[1]?.transition).toBeNull()
+    expect(read(60)).toEqual([])
   })
 })

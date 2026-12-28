@@ -5,6 +5,8 @@ import type { WorkspaceManifestMutationContext } from "./workspaceManifest";
 import type { WorkspaceProjectRecordV2 } from "./workspaceTypes";
 
 export type InitializeWorkspaceInput = {
+  /** 内部调用方仅可在锁内确认为全新时取目录身份，不序列化。 */
+  onFresh?: () => void;
   id?: string;
   name?: string;
   seedKey?: string;
@@ -64,6 +66,7 @@ export function applyInitializeWorkspace(
     return context.replace(staged);
   }
 
+  input.onFresh?.();
   const now = Date.now();
   const candidate = {
     id: input.id?.trim() || workspaceId(),

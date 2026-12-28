@@ -2,7 +2,7 @@
 // 免得经 index.ts 转出的 ../videoCapabilities 绕成环（check:boundaries）。
 import { builtinVendorKeyOfKey } from "../builtinVendorIdentity";
 import { anchorsConsumedBy } from './anchorPolicy';
-import { modelNameSourceFor, scopeArchetypeModelNames, type ModelNameSource } from "./modelNameSource";
+import { connectionWireModel, modelNameSourceFor, scopeArchetypeModelNames, type ModelNameSource } from "./modelNameSource";
 import type { ModelParameterControl } from "../videoCapabilities/types";
 import { normalizeDeclaredControls } from "../videoCapabilities/paramValue";
 import type { ModelArchetype, ModelArchetypeVariant } from "./types";
@@ -109,7 +109,7 @@ export type ArchetypeVariantPick =
   | ((archetype: ModelArchetype) => ArchetypeVariantRequest)
   | typeof EVERY_VARIANT;
 
-/** 每份基础档案按（供应商, 型号名来源）作用域后的结果；同一组输入同一个对象（渲染层靠引用相等省重渲染）。 */
+/** 每份基础档案按（供应商, 型号名来源, 声明过额外限制的连接名）作用域后的结果；同一组输入同一个对象（渲染层靠引用相等省重渲染）。 */
 const scopedCache = new WeakMap<ModelArchetype, Map<string, ModelArchetype>>();
 /** 作用域后的档案按档收窄的结果；记着收窄时那份 paramOverrides 与 allowedModeIds（测试夹具会临时装卸），换了就重算。 */
 const narrowedCache = new WeakMap<ModelArchetype, Map<string, {
@@ -157,13 +157,25 @@ function archetypeCarriesModelNames(archetype: ModelArchetype): boolean {
 
 function scopedArchetype(base: ModelArchetype, model: ArchetypeModelLike): ModelArchetype {
   const source = archetypeCarriesModelNames(base) ? modelNameSourceFor(model) : undefined;
-  const key = `${typeof model.vendorKey === "string" ? model.vendorKey.trim() : ""}\u0000${source ?? ""}`;
+  const vendor = typeof model.vendorKey === "string" ? model.vendorKey.trim() : "";
+  // 只拆有独立约束的具体连接名。换供应商时也要能找回原名，不让别的连接占用这一份缓存。
+  const wire = base.connectionOptionConstraints ? connectionWireModel(model) : "";
+  const row = base.connectionOptionConstraints?.some((rule) => rule.modelKeys.includes(wire)) ? wire : "";
+  const key = `${vendor}\u0000${source ?? ""}\u0000${row}`;
   let byKey = scopedCache.get(base);
   const hit = byKey?.get(key);
   if (hit) return hit;
   // 型号名按供应商作用域解析：这家这一行不接受档案的型号名 → 档案只给参数（modelNameSource.ts，唯一一处）。
   const resolved = scopeArchetypeModelNames(specializeArchetypeForVendor(base, model.vendorKey), source);
-  const raw: ModelArchetype = { ...resolved, modes: resolved.modes.map((mode) => ({ ...mode, consumesAnchors: anchorsConsumedBy(mode) })) };
+  const extra = base.connectionOptionConstraints?.find((rule) => rule.vendorKey === vendor && rule.modelKeys.includes(row))?.byKey;
+  const raw: ModelArchetype = { ...resolved, modes: resolved.modes.map((mode) => {
+    const params = extra ? mode.params.map((control) => {
+      const rules = extra[control.key];
+      if (!Array.isArray(rules)) return control;
+      return { ...control, retainUnavailableValue: true as const, optionConstraints: [...(control.optionConstraints ?? []), ...rules] };
+    }) : mode.params;
+    return { ...mode, params, consumesAnchors: anchorsConsumedBy(mode) };
+  }) };
   // 声明门放在最后：供应商特化、型号名作用域都按档案原文做完，门里拿到的只有内部类型。
   const value = admitDeclaredModes(raw);
   if (!byKey) scopedCache.set(base, (byKey = new Map()));
@@ -472,4 +484,12 @@ export function builtInParameterKeys(): ReadonlySet<string> {
     }
   }
   return keys;
+}
+
+/**
+ * 目录里支持「改一块」且收标注线（`markup_url`）的那一族名称，供用户尚未连任何局部改图模型时点名引导。
+ * 收拢在档案唯一入口内，避免调用方在入口外遍历整张内置档案表。
+ */
+export function builtInRegionEditPreferredLabel(): string {
+  return MODEL_ARCHETYPES.find((archetype) => archetype.regionEdit?.key === "markup_url")?.label ?? "";
 }

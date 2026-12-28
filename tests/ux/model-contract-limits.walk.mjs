@@ -5,6 +5,7 @@ import { spawn } from 'node:child_process'
 import { launchNomiApp, repoRoot, seedSavedFixtureCredentials } from './_launchApp.mjs'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { expect, expectAbsent, proveProbe } from './_assert.mjs'
+import { uiTextWith } from './full-walk/invariants.mjs'
 
 const out = path.join(repoRoot, 'artifacts/chip-contract-limits')
 fs.mkdirSync(out, { recursive: true })
@@ -66,7 +67,18 @@ try {
     const node = store.nodes[0]
     store.updateNode(node.id, { meta: { ...node.meta, referenceAudioUrls: ['https://example.com/1.mp3', 'https://example.com/2.mp3', 'https://example.com/3.mp3'] } })
   })
-  await expect(win.getByText('参考总数最多 12 个（图片、视频和音频合计）', { exact: true })).toBeVisible()
+  const full = win.locator('[data-board="tab.full-mark"]')
+  const limit = uiTextWith('zh-CN', 'generationCommon.parameters.referenceTotal', { max: 12 })
+  const kinds = (audio) => [
+    uiTextWith('zh-CN', 'assetLibrary.refRow.kindImage', { count: 9 }),
+    uiTextWith('zh-CN', 'assetLibrary.refRow.kindAudio', { count: audio }),
+  ].join(' · ')
+  await expect(full).toBeVisible()
+  await expect(full).toHaveText('12/12')
+  await expect(full).toHaveAttribute('title', limit)
+  await expect(addPlus).toHaveAttribute('title', limit)
+  await expect(win.locator('[data-reference-tail]')).toHaveText(kinds(3))
+  const fullProof = await proveProbe(full, 'twelve references visibly fill the shared capacity')
   await expect(addPlus, 'twelve references disable the add affordance').toBeDisabled()
   await win.screenshot({ path: path.join(out, 'h3-total-12.png'), clip: { x: 16, y: 16, width: 950, height: 300 } })
   console.log('PASS: twelve references disable adding other media and explain the shared limit')
@@ -76,6 +88,8 @@ try {
     store.updateNode(node.id, { meta: { ...node.meta, referenceAudioUrls: ['https://example.com/1.mp3', 'https://example.com/2.mp3'] } })
   })
   await expect(addPlus, 'removing one reference re-enables adding').toBeEnabled()
+  await expectAbsent(full, { provenBy: fullProof, message: 'removing one reference clears the full mark' })
+  await expect(win.locator('[data-reference-tail]')).toHaveText(kinds(2))
   console.log('PASS: removing one reference restores the picker; no media silently discarded')
 } finally {
   if (app) await app.close()

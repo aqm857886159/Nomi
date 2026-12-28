@@ -75,16 +75,22 @@ function ruleActive(rule: OptionConstraint, effective: Values, counts: Reference
   return sameValue(effective[rule.when.key], rule.when.value);
 }
 
-export function constrainParameterControls(controls: ModelParameterControl[], values: Values, counts?: ReferenceCounts): ModelParameterControl[] {
+export type ParameterOptionFilter = (key: string, value: unknown) => boolean;
+
+export function constrainParameterControls(
+  controls: ModelParameterControl[], values: Values, counts?: ReferenceCounts, allowed?: ParameterOptionFilter,
+): ModelParameterControl[] {
   const effective = Object.fromEntries(controls.map(control => [control.key, values[control.key] ?? control.defaultValue]));
   return controls.map(control => {
     const active = control.optionConstraints?.filter(rule => ruleActive(rule, effective, counts));
     const budget = control.sharedSlotBudget;
     const remaining = budget && counts ? budget.max - (counts[budget.slot] ?? 0) : Infinity;
-    if (!active?.length && remaining === Infinity) return control;
+    if (!allowed && !active?.length && remaining === Infinity) return control;
     const options = control.options.filter(option =>
+      (!allowed || allowed(control.key, option.value)) &&
       (remaining === Infinity || (isFiniteNumber(option.value) && option.value <= remaining)) &&
       (!active || active.every(rule => rule.values.some(value => sameValue(value, option.value)))));
+    if (options.length === control.options.length && !active?.length && remaining === Infinity) return control;
     const defaultValue = options.find(option => sameValue(option.value, control.defaultValue))?.value ?? options[0]?.value;
     return { ...control, options, defaultValue };
   });
@@ -94,7 +100,7 @@ export function constrainParameterControls(controls: ModelParameterControl[], va
 export function normalizeConditionalParameters(controls: ModelParameterControl[], values: Values, counts?: ReferenceCounts): Values {
   let next = values;
   for (const control of constrainParameterControls(controls, values, counts)) {
-    if (!control.optionConstraints?.length && !control.sharedSlotBudget) continue;
+    if (control.retainUnavailableValue || (!control.optionConstraints?.length && !control.sharedSlotBudget)) continue;
     const value = values[control.key] ?? control.defaultValue;
     if (control.options.some(option => sameValue(option.value, value))) continue;
     next = { ...next, [control.key]: control.defaultValue };

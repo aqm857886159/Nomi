@@ -26,7 +26,27 @@ function runKilledAt(killAt, killSave = ROUTINE_SAVE) {
   const manifest = path.join(root, 'projects', 'project', '.nomi', 'project.json')
   const record = JSON.parse(fs.readFileSync(manifest, 'utf8')) // 半截文件在这里就抛
   const saved = child.stdout.split('\n').filter(line => line.startsWith('saved ')).map(line => Number(line.slice(6)))
-  return { text: record.payload.text, lastSaved: Math.max(0, ...saved), signal: child.signal }
+  const lastSaved = Math.max(0, ...saved)
+  const marker = `killing ${killSave} ${killAt}`
+  const reached = child.stdout.split('\n').includes(marker)
+  expect(child.error).toBeUndefined()
+  if (reached) {
+    expect(lastSaved).toBe(killSave - 1)
+    if (process.platform === 'win32') {
+      // Windows TerminateProcess reports no POSIX signal. An exit code alone
+      // could also be a JS exception. Require the exact pre-kill marker above.
+      expect(child.status).toBe(1)
+      expect(child.signal).toBeNull()
+      expect(child.stderr).toBe('')
+    } else {
+      expect(child.signal).toBe('SIGKILL')
+    }
+  } else {
+    expect(child.status, child.stderr).toBe(0)
+    expect(child.signal).toBeNull()
+    expect(lastSaved).toBe(killSave)
+  }
+  return { text: record.payload.text, lastSaved, reached }
 }
 
 describe('a process killed with SIGKILL while a save is in flight', () => {
@@ -43,13 +63,13 @@ describe('a process killed with SIGKILL while a save is in flight', () => {
 
   it('the kill points that exist in the real save do kill the process in flight', () => {
     // 防空转：写项目文件与它的备份、以及改名之前，必须真的在保存中途把进程杀掉，否则上面那条什么都没证明。
-    expect(runKilledAt('write:1').signal).toBe('SIGKILL')
-    expect(runKilledAt('rename').signal).toBe('SIGKILL')
+    expect(runKilledAt('write:1').reached).toBe(true)
+    expect(runKilledAt('rename').reached).toBe(true)
     // 备份只在轮转的那次保存里写（首次保存 / 缺失 / 超过间隔或修订数）；轮转那次的备份写入照样要在中途被杀掉。
-    expect(runKilledAt('write:2', ROTATING_SAVE).signal).toBe('SIGKILL')
+    expect(runKilledAt('write:2', ROTATING_SAVE).reached).toBe(true)
   }, 60_000)
 
   it('does not rewrite the backup on a routine autosave (write:2 is never reached), so each save is one big write', () => {
-    expect(runKilledAt('write:2', ROUTINE_SAVE).signal).toBeNull()
+    expect(runKilledAt('write:2', ROUTINE_SAVE).reached).toBe(false)
   }, 60_000)
 })

@@ -51,6 +51,11 @@ describe('Vite dependency pre-bundling', () => {
     const leaked = [...new Set([...specs].filter((spec) => !spec.startsWith('node:')).map(pkgOf))]
       .filter((name) => fs.existsSync(path.join(root, 'node_modules', name)) && !included.has(name) && !KNOWN_OK_RAW_IN_DEV.has(name))
       .sort()
+    // 主入口进了预打包、子入口没进：子入口绕过那一份另走原文件，里面引的纯 CJS 在 dev 下没有具名导出。
+    // 2026-12-27：swr 在名单里，`swr/subscription` 不在，画布整块起不来，上面按包名比看不见。下面几个是纯 ESM、没有 CJS 依赖的。
+    const KNOWN_OK_SUBPATH_IN_DEV = /\.css$|^three\/examples\/jsm\/|^zustand\/(?:react\/)?shallow$/
+    const leakedSubpaths = [...specs].filter((spec) => included.has(pkgOf(spec)) && !included.has(spec) && !KNOWN_OK_SUBPATH_IN_DEV.test(spec)).sort()
+    expect(leakedSubpaths, `这些子入口没进 vite.config.ts 的 optimizeDeps.include：\n${leakedSubpaths.join('\n')}`).toEqual([])
     expect(
       leaked,
       `这些渲染依赖没进 vite.config.ts 的 optimizeDeps.include（也没在已知清单里）：\n${leaked.join('\n')}\n`

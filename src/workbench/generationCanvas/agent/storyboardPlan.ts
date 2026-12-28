@@ -8,12 +8,12 @@ import {
   compileShotOutbound,
   isVisualAnchor,
 } from './storyboardPromptCompiler'
-import { landedSeconds, planDefaultAspect, resolveKeyframeParams, resolveShotParams, shotModeControls } from './storyboardShotScope'
+import { landedSeconds, resolveKeyframeParams, resolveShotParams, shotModeControls } from './storyboardShotScope'
 
 import { LEGACY_OMITTED_SHOT_KIND, planModelChoiceOf, type PlanAnchor, type PlanModelChoice, type PlanShot, type StoryboardPlan } from '../../../../electron/shared/storyboard/storyboardPlan'
 import { stableShotId } from '../../../../electron/shared/storyboard/storyboardSubjectIdentity'
 import { anchorKindToNodeKind } from '../../../../electron/shared/visualAnchorKind'
-export type { PlanAnchorKind, PlanAnchorCarrier, StoryboardProfile, PromptSegmentRange, PlanAnchor, PlanModelChoice, PlanReferenceBinding, PlanShot, StoryboardPlan } from '../../../../electron/shared/storyboard/storyboardPlan'
+export type { PlanAnchorKind, StoryboardProfile, PromptSegmentRange, PlanAnchor, PlanModelChoice, PlanReferenceBinding, PlanShot, StoryboardPlan } from '../../../../electron/shared/storyboard/storyboardPlan'
 
 /**
  * Blank starter rows for a newly-created project or storyboard design. These rows
@@ -38,18 +38,6 @@ export function createEmptyStoryboardPlan(defaultAspectRatio: string = '16:9'): 
   }
 }
 
-/**
- * Fill the film default aspect ratio for a freshly created storyboard plan only
- * when neither an explicit `aspectRatio` (including `''` for model default) nor a
- * derived default (common shot aspect / profile) is already present.
- * Never call on persisted/hydrated/duplicated plans so legacy plans stay untouched.
- */
-export function withDefaultStoryboardAspect(plan: StoryboardPlan, defaultAspectRatio: string): StoryboardPlan {
-  const aspectRatio = defaultAspectRatio.trim()
-  if (!aspectRatio || plan.aspectRatio !== undefined || planDefaultAspect(plan)) return plan
-  return { ...plan, aspectRatio }
-}
-
 export function isEmptyStoryboardPlan(plan: StoryboardPlan): boolean {
   return plan.title.trim() === ''
     && plan.anchors.length === 0
@@ -59,6 +47,18 @@ export function isEmptyStoryboardPlan(plan: StoryboardPlan): boolean {
       && shot.prompt.trim() === ''
       && shot.anchorIds.length === 0
     ))
+}
+
+/**
+ * 还是那份没人动过的起手式：每一格都和 `createEmptyStoryboardPlan` 刚发出来时一样（画幅除外——写的人会跟着它走）。
+ * 助手写分镜时落进它，不另起一份；他放过任何一样（字、素材、模型、时长……以后新加的字段也算）就是他的东西，原样留着。
+ */
+export function isUntouchedStarterPlan(plan: StoryboardPlan): boolean {
+  const { aspectRatio: _aspect, ...fresh } = createEmptyStoryboardPlan()
+  const same = (value: object, blank: object): boolean => Object.entries(value)
+    .every(([key, held]) => held === undefined || JSON.stringify(held) === JSON.stringify((blank as Record<string, unknown>)[key]))
+  const { shots, aspectRatio: _chosen, ...rest } = plan
+  return shots.length === fresh.shots.length && same(rest, fresh) && shots.every((shot, index) => same(shot, fresh.shots[index]))
 }
 
 /**
@@ -210,7 +210,7 @@ function defaultModelOf(options: StoryboardPlanToArgsOptions, kind: 'image' | 'v
  * 没选就整份用默认模型那一家。两份不许混搭——行上残留的供应商或档位是给别的模型记的，配到默认模型上就是
  * 「选 A 家发去 B 家」（2026-09-21 同类扫描）；默认模型的方式也不套到自己选的模型上。
  */
-function landedModelOf(row: PlanModelChoice | undefined, fallback: PlanModelChoice): PlanModelChoice {
+export function landedModelOf(row: PlanModelChoice | undefined, fallback: PlanModelChoice): PlanModelChoice {
   if (row?.modelKey) return planModelChoiceOf(row)
   return planModelChoiceOf({ ...fallback, modeId: row?.modeId || fallback.modeId })
 }
@@ -324,12 +324,12 @@ function buildShotRowNodes(
   return { nodes, edges }
 }
 
-/** 该镜落到节点上的最终提示词（文本锚拼接后）——行编辑写回节点（B sync）与建节点同一渲染。 */
+/** 该镜落到节点上的最终提示词——行编辑写回节点（B sync）与建节点同一渲染。 */
 export function renderShotNodePrompt(plan: StoryboardPlan, shot: PlanShot): string {
   return compileShotOutbound(shot, 'shot').prompt
 }
 
-/** 该镜首帧图节点的最终提示词（keyframe.prompt > ffDesc > shot.prompt，文本锚拼接后）。 */
+/** 该镜首帧图节点的最终提示词（keyframe.prompt > ffDesc > shot.prompt）。 */
 export function renderShotKeyframePrompt(plan: StoryboardPlan, shot: PlanShot): string {
   return compileShotOutbound(shot, 'keyframe').prompt
 }
@@ -337,7 +337,7 @@ export function renderShotKeyframePrompt(plan: StoryboardPlan, shot: PlanShot): 
 /**
  * 确认后：把方案转成 create_canvas_nodes 参数，照常走 applyCanvasToolCall 落画布
  * （复用现有建节点+连边+依赖波次「参考层先生成」，零重写）。
- * - 视觉锚（character/scene/prop）→ 卡片节点；文本锚（style 等）不建节点、描述拼进镜头 prompt。
+ * - 视觉锚（character/scene/prop）→ 卡片节点；旧的文本锚不建节点，字也不发。
  * - 每镜经 buildShotRowNodes（与单行 materialize 同一构造器，P1 无并行版）。
  * 现役调用方：MCP production.materialize-storyboard（整方案落画布）与引导 tour；
  * 分镜表的行内/批量生成走 storyboardShotToCreateNodesArgs 按需建行。

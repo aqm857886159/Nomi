@@ -24,8 +24,7 @@ export const PRE_PUSH_ALIASES = Object.freeze({
 export const PARTIAL_LOCAL = Object.freeze({
   'check:model-face-frozen': { by: 'check:model-face-snapshot', note: '本机比对真实工具清单和冻结对照，隔离副本上的变异自检只在 CI 运行' },
   'check:verb-host-conformance': { by: 'check:verb-host-shapes', note: '本机在动词声明和宿主相关改动上跑判据，其余目录改动与变异自检交给 CI' },
-  'check:i18n': { by: 'check:test-copy-literals', note: '完整 check:i18n 本机 22–29 秒（2 个 node 单测 + 4 道检查，其中 2 道要 tsx；整库可见文案扫描已拆成 check:i18n-visible-text 进推送前）；推送前只跑了其中的「测试抄文案」一项' },
-  'check:design-lab': { by: 'check:design-lab-mirrors', note: '完整版要 python 锁 + tsc（本机约 30 秒）；推送前只跑纯 node 的结构 + mirrors 行号检查（2–3 秒）。画面不在这道门里比，由合并请求上的「Design Lab changes」比' },
+  'check:design-lab': { by: 'check:design-lab-mirrors', note: '完整版要 python 锁 + tsc（本机约 30 秒）；推送前只跑纯 node 的结构 + mirrors 行号检查（2–3 秒）。画面不在这道门里比，主干每天比一次（lab-daily.yml）' },
   'check:site': { by: 'check:site-data', note: '完整 check:site 要整套官网构建产物与链接检查（本机约 150 秒以上）；推送前只跑其中的「官网数据是否过期」一项（单跑约 2 秒），输入范围见 GATE_INPUTS' },
   'lint:ci': { by: 'lint:changed', note: '全库 eslint 总警告数只在 CI 数；推送前只查改动文件（警告数不得比 base 多、错误一律拦）' },
 })
@@ -36,26 +35,20 @@ export const CI_ONLY = Object.freeze([
     reason: '慢：单项本机 > 15 秒（或 90 秒内跑不完），超出推送前「典型 PR 60 秒内」的预算',
     gates: [
       'check:claude-hooks', // > 90 秒
-      'check:claude-hooks-real-entry', // 约 8 分钟：钩子真入口测试整份（从 check:claude-hooks 拆出，CI 里单独一个并行作业）
       'check:generation-entrances', // 约 85 秒
       'check:packaged-deps', // 约 47 秒
       'check:git-delivery', // 约 43 秒
-      'check:framework-surface', // 约 41 秒
       'check:secrets', // 约 32 秒（提交时 pre-commit 已扫暂存区）
-      'check:boundaries', // 约 24 秒
-      'check:i18n', // 22–29 秒（完整版）；推送前只跑其中的抄文案一项，见 PARTIAL_LOCAL
       'check:deadcode-knip', // Knip 全库扫描约 15 秒，含 node-test 约 18 秒；只在 CI 的 gates:contracts 跑
       'check:quality-gate-workflow', // 约 13 秒，且只在改 .github / 校验策略时有意义
       'lint:ci', // 全库 eslint；推送前只查改动文件，见 PARTIAL_LOCAL
     ],
   },
   {
-    reason: '推送前现已支持 tsx，但下面这些门尚未登记各自的本地输入范围，仍由 CI 执行',
+    reason: '要 tsx 运行器；单项 3–15 秒，云端红得少，没接进推送前。要接就照 check:mcp-payload：SCAN_TESTS 里用 `node --import tsx` 起，输入范围登记进 GATE_INPUTS',
     gates: [
       'check:orphan-cables',
       'check:mcp-scope-reachable',
-      'check:guide-mcp-hosts',
-      'check:skill-tool-binding',
       'check:credential-origin',
       'check:reference-contract',
       'check:release-notes',
@@ -71,17 +64,14 @@ export const CI_ONLY = Object.freeze([
     reason: '要网络 / 浏览器 / 构建产物 / python 锁 / electron 二进制，或随机器环境而变',
     gates: [
       'check:design-lab',
-      'check:package-budget',
       'check:feedback-worker',
       'check:site',
-      'check:gates-lock', // python3 锁（Windows 上 python3 商店别名会让它假红）
       'check:electron-install', // 要 electron 二进制已下载
     ],
   },
   {
     reason: '完整变异自检在隔离副本执行，留在 CI。工具清单和宿主合同的本机部分详见 PARTIAL_LOCAL',
     gates: [
-      'check:mcp-operation-constructible',
       'check:model-face-frozen',
       'check:verb-host-conformance',
     ],

@@ -13,7 +13,7 @@ import path from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MCP_TOOL_RESOLVER } from "../mcpToolCatalog";
-import { validateToolArguments } from "../mcpProtocol";
+import { validateToolArguments } from "../mcpInputValidationDetails";
 import { dispatch } from "../dispatcher";
 import { mutateCatalog, readCatalog } from "../../catalog/catalogStore";
 import { NEWAPI_VIDEO_CREATE_OP, NEWAPI_VIDEO_QUERY_OP } from "../../catalog/newapiTransport";

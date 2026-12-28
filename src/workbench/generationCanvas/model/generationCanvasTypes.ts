@@ -140,6 +140,8 @@ export type GenerationNodeProgress = {
    * 花钱的那条路在主进程准入前只占显示、不写记录，那一段只有进度认得出是出高清（runOwnOutcomes 每一帧都盖上）。
    */
   draftTaskId?: string
+  /** 这次在跑的是「改一块」：照着改的那一版（和运行记录 attempt.editedFrom 同一个值）。 */
+  editedFrom?: string
   /** 这次运行能怎么停：干活的一方在拿到回执 / 开始处理时声明（model/taskCancelRoute）。没有 = 没有真能停下上游的路。 */
   cancel?: TaskCancelRoute
   heartbeat?: GenerationProgressHeartbeat
@@ -162,6 +164,8 @@ export type GenerationNodeRunAttempt = {
   draftTaskId?: string
   /** 出高清当次选择。旧记录没有这个字段，按样片规格的默认档读取。 */
   sampleFinalResolution?: string
+  /** 这次是「改一块」：照着改的那一版（`resultIdentity`，点下去那一刻记下）；普通发送不带。 */
+  editedFrom?: string
 }
 
 /**

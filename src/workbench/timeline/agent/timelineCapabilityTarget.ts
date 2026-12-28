@@ -13,7 +13,7 @@ import { requireCapabilityProjectId } from '../../capability/capabilityProjectBi
 import { capabilityOfAdoptedNode, trackTimelineAdopted } from '../../adoption/adoptGenerationNode'
 import { createWorkbenchAdoptionPorts, readWorkbenchTimeline, readWorkbenchTimelineSnapshot } from '../../adoption/adoptionStorePorts'
 import { useWorkbenchStore } from '../../workbenchStore'
-import { withFilmShape } from '../timelineCommit'
+import { isLookingBack, withFilmShape } from '../timelineCommit'
 import {
   applyTimelineOperations,
   editTimeline,
@@ -26,6 +26,7 @@ import { viewedAspect } from '../composition'
 import { computeTimelineDuration } from '../timelineMath'
 import type { TimelineClip, TimelineState, TimelineTextClip } from '../timelineTypes'
 import type { PreviewAspectRatio } from '../../workbenchTypes'
+import { layerOf } from '../kernel/timelineClips'
 import { byStart, type Span } from '../kernel/timelineGeometry'
 import { LANE_MODEL_OUTPUT_MAX_BYTES } from '../../../../electron/shared/agentLane/laneContracts'
 import { isDefaultFraming, resolveClipFraming } from '../clipFraming'
@@ -35,6 +36,9 @@ import { DEFAULT_TEXT_POSITION, resolveOverlayTransform } from '../textLayout'
 import { DEFAULT_TEXT_FONT_ID, normalizeTextFontId } from '../textFonts'
 import { isDefaultClipAudio, resolveClipAudio } from '../clipAudio'
 import { liveTimelineAgentStep, rememberTimelineAgentEdit } from './timelineAgentEdits'
+import { goBackToCut } from '../versions/goBackToCut'
+import { openVersionKeeper } from '../versions/timelineVersionKeeper'
+import { useTimelineVersionStore } from '../versions/timelineVersionStore'
 import { landingFrame } from './timelinePlanPreview'
 import { changesOf, type TimelineAgentUndoMetadata } from '../../history/historyMiddleware'
 import { runProposalUndoByChangeId } from '../../generationCanvas/agent/proposalUndo'
@@ -157,7 +161,7 @@ type PagedItem = {
   item: JsonRecord
 }
 
-function compactClip(clip: TimelineClip, aspect: PreviewAspectRatio): JsonRecord {
+function compactClip(clip: TimelineClip, aspect: PreviewAspectRatio, layer: number | undefined): JsonRecord {
   const durationFrames = clip.endFrame - clip.startFrame
   const framing = isFramableClip(clip) ? resolveClipFraming(clip, aspect) : undefined
   const audio = clip.audio ? resolveClipAudio(clip.audio, durationFrames) : undefined
@@ -173,6 +177,7 @@ function compactClip(clip: TimelineClip, aspect: PreviewAspectRatio): JsonRecord
       ? { sourceWindow: null }
       : { sourceWindow: { startFrame: clip.offsetStartFrame, endFrame: clip.frameCount - clip.offsetEndFrame } }),
     ...(clip.text ? { text: clip.text } : {}),
+    ...(layer ? { layer } : {}),
     ...(framing && !isDefaultFraming(framing) ? { framing } : {}),
     ...(audio && !isDefaultClipAudio(audio) ? { audio } : {}),
     sourceAvailable: Boolean(clip.url),
@@ -201,13 +206,13 @@ function compactTextClip(clip: TimelineTextClip, portrait: boolean): JsonRecord 
 function projectedItemsOf(timeline: TimelineState, shown: (item: Span) => boolean = () => true): PagedItem[] {
   const { tracks, textClips } = timeline
   const aspect = viewedAspect(timeline)
-  const clips = tracks.flatMap((track) => track.clips).filter(shown).sort(byStart)
+  const clips = tracks.flatMap((track) => track.clips.filter(shown).map((clip) => ({ clip, layer: layerOf(timeline, track.id) }))).sort((left, right) => byStart(left.clip, right.clip))
   const items: PagedItem[] = [
-    ...clips.map((clip): PagedItem => ({
+    ...clips.map(({ clip, layer }): PagedItem => ({
       kind: clip.type === 'audio' ? 'sounds' : 'pictures',
       startFrame: clip.startFrame,
       id: clip.id,
-      item: compactClip(clip, aspect),
+      item: compactClip(clip, aspect, layer),
     })),
     ...textClips.filter(shown).map((clip): PagedItem => ({
       kind: 'textClips',
@@ -222,14 +227,14 @@ function projectedItemsOf(timeline: TimelineState, shown: (item: Span) => boolea
     || compareCodeUnit(left.kind, right.kind))
 }
 
-/** 画面、声音、文字三列，各按先后排。图片和视频是同一条先后，不分轨。 */
+/** 画面、声音、文字三列，各按先后排。图片和视频是同一条先后；叠着的写着第几层。 */
 function contentsOf(timeline: TimelineState, shown: (item: Span) => boolean = () => true): JsonRecord {
   const buckets: Record<PagedItem['kind'], JsonRecord[]> = { pictures: [], sounds: [], textClips: [] }
   for (const entry of projectedItemsOf(timeline, shown)) buckets[entry.kind].push(entry.item)
   return buckets
 }
 
-function projectTimeline(timeline: TimelineState, offset = 0, paginate = false): JsonRecord {
+function projectTimeline(timeline: TimelineState, offset = 0, paginate = false, beside: JsonRecord = {}): JsonRecord {
   const normalized = normalizeKernelTimeline(timeline)
   const validation = validateTimeline(normalized)
   const durationFrames = computeTimelineDuration(normalized)
@@ -246,6 +251,7 @@ function projectTimeline(timeline: TimelineState, offset = 0, paginate = false):
     sounds: [],
     textClips: [],
     transitions: [],
+    ...beside,
   }
   if (!paginate) {
     if (!validation.ok) base.diagnostics = validation.diagnostics
@@ -392,10 +398,11 @@ export async function previewTimelineEditPlan(plan: TimelineEditPlanInput, { pro
   }
 }
 
-export function executeTimelineReadTarget(input: Exclude<TimelineReadInput, { operation: 'preview_timeline' | 'propose_edit_plan' }>): JsonRecord {
+/** beside = 整条读回来时一起带上的（最近留过的几版），算进这一页的大小。 */
+export function executeTimelineReadTarget(input: Exclude<TimelineReadInput, { operation: 'preview_timeline' | 'propose_edit_plan' }>, beside?: JsonRecord): JsonRecord {
   const timeline = input.operation === 'read_timeline' ? readWorkbenchTimelineSnapshot() : readWorkbenchTimeline()
   if (input.operation === 'read_timeline') {
-    return { operation: input.operation, ...projectTimeline(timeline, input.offset ?? 0, true) }
+    return { operation: input.operation, ...projectTimeline(timeline, input.offset ?? 0, true, beside) }
   }
   return {
     operation: input.operation,
@@ -536,14 +543,28 @@ async function applyPlan(request: TimelineWriteTargetExecution & { input: Extrac
   const placed = operations.flatMap((operation) => operation.kind === 'place' ? operation.sequence : [])
   for (const { clip } of placed) trackTimelineAdopted(capabilityOfAdoptedNode(nodes.find(({ id }) => id === clip.sourceNodeId), clip.type), 'agent')
   remember()
-  // 应用内 Agent 直接改：播放头带到这一轮第一处改动，和高亮读同一份名单。
+  // 应用内 Agent 直接改：播放头带到这一轮第一处改动，和高亮读同一份名单。他正看着留过的一版，眼前就不跳。
   const step = request.turnId ? liveTimelineAgentStep() : undefined
   const frame = step && landingFrame(step.changes, landed)
-  if (frame !== undefined) useWorkbenchStore.getState().setTimelinePlayhead(frame)
+  const eyes = useWorkbenchStore.getState()
+  if (frame !== undefined && !isLookingBack(eyes)) eyes.setTimelinePlayhead(frame)
   return { ...done, applied: true, replayed: false, changeId }
 }
 
-function undoPlan(request: TimelineWriteTargetExecution & { input: Extract<TimelineWriteInput, { operation: 'undo_timeline_edit' }> }): TimelineWriteResult {
+type UndoRequest = TimelineWriteTargetExecution & { input: Extract<TimelineWriteInput, { operation: 'undo_timeline_edit' }> }
+
+/** 编号是历史版本里的一行：走界面上「回到这版」那一个入口。换掉的那一版也留着，丢不了东西，所以不核版本号。 */
+async function goBackToVersion(request: UndoRequest, projectId: string, id: string): Promise<TimelineWriteResult> {
+  const { operation, changeId } = request.input
+  const revision = () => timelineRevision(useWorkbenchStore.getState().timeline)
+  const listed = openVersionKeeper()?.projectId === projectId && useTimelineVersionStore.getState().rows?.some((row) => row.id === id)
+  if (!listed) return failure(operation, 'undo_token_invalid', revision(), { undone: false })
+  assertExecutionCurrent(request)
+  const previous = await goBackToCut(id)
+  return { operation, ok: true, undone: true, revision: revision(), changeId, ...(previous && previous !== id ? { previousCut: makeChangeId('version', previous) } : {}) }
+}
+
+async function undoPlan(request: UndoRequest): Promise<TimelineWriteResult> {
   const { input } = request
   const state = useWorkbenchStore.getState()
   const currentRevision = timelineRevision(state.timeline)
@@ -570,6 +591,7 @@ function undoPlan(request: TimelineWriteTargetExecution & { input: Extract<Timel
   }
   const projectId = writeProjectId(request)
   if (!projectId) return failure(input.operation, 'project_scope_required', currentRevision, { undone: false })
+  if (parsedChangeId?.kind === 'version') return goBackToVersion(request, projectId, parsedChangeId.id)
   const stack = state.timelineHistory.entries.pastStates
   const metadata = stack.at(-1)?.metadata
   if (!metadata || metadata.projectId !== projectId || !changesOf(metadata).includes(requestedChangeId)) {
@@ -605,7 +627,5 @@ export async function executeTimelineWriteTarget(request: TimelineWriteTargetExe
       input: Extract<TimelineWriteInput, { operation: 'apply_edit_plan' }>
     })
   }
-  return undoPlan(request as TimelineWriteTargetExecution & {
-    input: Extract<TimelineWriteInput, { operation: 'undo_timeline_edit' }>
-  })
+  return undoPlan(request as UndoRequest)
 }

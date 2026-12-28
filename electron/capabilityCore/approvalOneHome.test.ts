@@ -456,6 +456,9 @@ describe('U1-3 等待中客户端取消了这次调用（真回环）', () => {
       const ended = await Promise.race([settled, new Promise((resolve) => setTimeout(() => resolve('still-waiting'), 1_000))])
       // 让主进程那边先看到连接断开，再模拟人回来点「生成」。
       await new Promise((resolve) => setTimeout(resolve, 100))
+      expect.soft(renderer.asks[1]).toMatchObject({
+        channel: 'generation.gate.withdraw', payload: { challengeId: renderer.asks[0]!.payload.challengeId },
+      })
       renderer.asks[0]!.answer({ confirmed: true })
       await new Promise((resolve) => setTimeout(resolve, 100))
       expect(receiptCount()).toBe(0)
@@ -818,7 +821,7 @@ it('U2-3 客户端反半边：已批未用，再问时答否就不放行', async
 // ───────────────────────────── 不变行（对拍） ─────────────────────────────
 
 describe('不变行：界面出口同一输入同一说法、同一动作', () => {
-  it('Nomi 兜底卡收到的内容逐字不变', async () => {
+  it('Nomi 兜底卡收到生成目的和原报价', async () => {
     const authorities = createDefaultAuthorities()
     const challenge = gateChallenge()
     const pending = authorities.confirmGenerationInNomi!({ challengeToken: challenge.token })
@@ -826,6 +829,7 @@ describe('不变行：界面出口同一输入同一说法、同一动作', () =
     expect(renderer.asks[0]!.channel).toBe('generation.gate.confirm')
     expect(renderer.asks[0]!.payload).toEqual({
       challengeId: challenge.challenge.challengeId,
+      purpose: 'generation',
       projectName: '短片',
       shotSummary: '3 镜',
       model: 'm-x',
@@ -843,37 +847,104 @@ describe('不变行：界面出口同一输入同一说法、同一动作', () =
     const challenge = gateChallenge()
     const declined = authorities.confirmGenerationInNomi!({ challengeToken: challenge.token })
     await until(() => renderer.asks.length === 1, '卡')
-    renderer.asks[0]!.answer({ confirmed: false })
-    expect(await declined).toEqual({ confirmed: false, challengeId: challenge.challenge.challengeId, declined: true })
+    renderer.asks[0]!.answer({ confirmed: false, reason: 'declined' })
+    expect(await declined).toEqual({ confirmed: false, challengeId: challenge.challenge.challengeId, declined: true, reason: 'declined' })
     const silent = authorities.confirmGenerationInNomi!({ challengeToken: challenge.token })
     await until(() => renderer.asks.length === 2, '卡 2')
     renderer.asks[1]!.answer(null)
-    expect(await silent).toEqual({ confirmed: false, challengeId: challenge.challenge.challengeId })
+    expect(await silent).toEqual({ confirmed: false, challengeId: challenge.challenge.challengeId, reason: 'unshown' })
     expect(receiptCount()).toBe(0)
+  })
+
+  it('信任兜底只确认这次设置，错目的和试拍都不能改动原计划', async () => {
+    const onTrialFirst = vi.fn()
+    const authorities = createDefaultAuthorities({ onTrialFirst })
+    const current = trustRun(5)
+    const envelope = current.gates[0]!.authorizationEnvelope!
+    const job = envelope.jobs[0]!
+    const twoShots = {
+      ...current,
+      gates: [{ ...current.gates[0]!, authorizationEnvelope: {
+        ...envelope,
+        jobs: [1, 2].map(index => ({ ...job, shotId: `shot-${index}`, price: { ...job.price, maximum: index * 3 } })),
+      } }],
+    }
+    const request = issueTrustGrantChallenge(trustCtx(() => twoShots), {
+      projectId: 'project-1', runId: 'run-1',
+    }) as GenerationGateChallengeProjection
+    const { challengeId } = request
+    const ask = async (answer: Record<string, unknown>) => {
+      const index = renderer.asks.length
+      const result = authorities.confirmGenerationInNomi!({ challengeToken: String(request.handoff!.challengeToken) })
+      await until(() => renderer.asks.length === index + 1, '设置确认')
+      renderer.asks[index]!.answer({ challengeId, ...answer })
+      return result as Promise<{ confirmed: boolean; receiptToken?: string; trialFirst?: boolean }>
+    }
+    const trial = await ask({ purpose: 'trust', confirmed: false, trialFirst: true })
+    expect.soft(renderer.asks[0]!.payload).toMatchObject({ purpose: 'trust', challengeId, maximumCost: 9 })
+    expect.soft(trial.trialFirst).not.toBe(true)
+    expect.soft(onTrialFirst).not.toHaveBeenCalled()
+    expect.soft((await ask({ purpose: 'generation', confirmed: true })).confirmed).toBe(false)
+    expect.soft(receiptCount()).toBe(0)
+    const granted = await ask({ purpose: 'trust', confirmed: true })
+    expect(granted.confirmed).toBe(true)
+    const owner = createGateApprovalOwner(authority, () => 2)
+    expect(owner.verifyTrustGrant('project-1', 'run-1', twoShots, setTrust(String(granted.receiptToken)))?.receipt.costScope).toBe(request.costScope)
+    expect(receiptCount()).toBe(1)
   })
 
   it('试拍首镜：卡上点「先试拍第 1 镜」→ 交给收窄，不算批准', async () => {
     const onTrialFirst = vi.fn()
     const authorities = createDefaultAuthorities({ onTrialFirst })
-    const challenge = gateChallenge()
+    const challenge = gateChallenge('multi-shot', { costScope: 'generation.multi-shot:op-1' })
     const pending = authorities.confirmGenerationInNomi!({ challengeToken: challenge.token })
     await until(() => renderer.asks.length === 1, '卡')
     renderer.asks[0]!.answer({ confirmed: false, trialFirst: true })
     expect(await pending).toEqual({ confirmed: false, challengeId: challenge.challenge.challengeId, trialFirst: true })
-    expect(onTrialFirst).toHaveBeenCalledWith({ projectId: 'project-1', operationId: 'op-1' })
+    expect(onTrialFirst).toHaveBeenCalledWith({
+      projectId: 'project-1', operationId: 'op-1',
+      gateId: challenge.challenge.gateId, authorizationDigest: challenge.challenge.contractHash,
+    })
   })
 
-  it('D5 外部走 Nomi 兜底卡点「取消」→ 回环丢失拒绝信号，回执仍是「还没确认」', async () => {
+  it('兜底原动作穿过回环，只有明确拒绝能否决门', async () => {
+    const authorities = createDefaultAuthorities()
+    const gate = nomiOnlyGate(launcherLoopback(fakeRpcFetch(authorities)))
+    const owner = fakeRunOwner()
+    for (const reason of ['unshown', 'withdrawn', 'closed', 'modify', 'declined']) {
+      const index = renderer.asks.length
+      const challenge = gateChallenge(`decision-${reason}`)
+      const result = gate.requestGenerationConfirmation(projectionOf(challenge))
+      await until(() => renderer.asks.length === index + 1, '兜底卡')
+      renderer.asks[index]!.answer(reason === 'unshown' ? null : { confirmed: false, reason })
+      const answer = await result
+      expect.soft(answer).toMatchObject({ confirmed: false, reason })
+      expect.soft(answer.denial).toBe(reason === 'declined' ? 'declined' : undefined)
+      const decision = decideRunOwnedGenerationGate({
+        owner: owner as never, receipts: authority, confirm: authorities.confirmGenerationInNomi!,
+        lease: { immutableProjectUuid: 'uuid-1', projectGeneration: 1, projectId: 'project-1', revocationEpoch: 0 } as never,
+        operationId: 'op-r', authorization: reworkAuthorization(`gate-${reason}`, `digest-${reason}`),
+        display: { model: 'm-x' }, commandPrefix: 'rework',
+      })
+      await until(() => renderer.asks.length === index + 2, '返工卡')
+      renderer.asks[index + 1]!.answer({ confirmed: false, reason })
+      expect((await decision).approved).toBe(false)
+    }
+    expect(owner.commands.map(c => c.payload.gateId)).toEqual(['gate-declined'])
+    expect(receiptCount()).toBe(0)
+  })
+
+  it('D5 外部走 Nomi 兜底卡点「取消」→ 回环保留明确拒绝', async () => {
     const authorities = createDefaultAuthorities()
     const gate = nomiOnlyGate(launcherLoopback(fakeRpcFetch(authorities)))
     const challenge = gateChallenge()
     const pending = gate.requestGenerationConfirmation(projectionOf(challenge))
     await until(() => renderer.asks.length === 1, '卡')
-    renderer.asks[0]!.answer({ confirmed: false })
-    expect(await pending).toEqual({ challengeId: challenge.challenge.challengeId, confirmed: false, surface: 'nomi', nextAction: 'wait_for_reconciliation' })
+    renderer.asks[0]!.answer({ confirmed: false, reason: 'declined' })
+    expect(await pending).toEqual({ challengeId: challenge.challenge.challengeId, confirmed: false, surface: 'nomi', nextAction: 'wait_for_reconciliation', reason: 'declined', denial: 'declined' })
   })
 
-  it('D5 客户端 cancel 与 decline → 拒绝；D6 accept 但 confirm=false → 拒绝且不落 Nomi', async () => {
+  it('D5 客户端 cancel、decline 与 D6 未勾选都保留原因且不落 Nomi', async () => {
     for (const [answer, denial] of [[{ action: 'cancel' }, 'cancelled'], [{ action: 'decline' }, 'declined'], [{ action: 'accept', content: { confirm: false } }, 'unchecked']] as const) {
       const authorities = createDefaultAuthorities()
       const elicit = elicitationHarness()
@@ -1010,7 +1081,7 @@ describe('不变行：返工确认、面板卡、画布', () => {
       commandPrefix: 'rework',
     })
     await until(() => renderer.asks.length === 1, '返工卡')
-    renderer.asks[0]!.answer({ confirmed: false })
+    renderer.asks[0]!.answer({ confirmed: false, reason: 'declined' })
     expect((await decided).approved).toBe(false)
     expect(owner.commands[0]!.payload.status).toBe('rejected')
   })

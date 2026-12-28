@@ -2,14 +2,9 @@
 // 图片走节点那一份有序参考列表（referenceList.ts），视频 / 音频各住各的键。
 import type { ArchetypeMode } from '../../../../../electron/shared/modelArchetypes'
 import type { ArchetypeArraySlot } from './archetypeMeta'
-import { readReferenceList, REFERENCE_LIST_KEY, withReferenceList } from './referenceList'
+import { readArchetypeArray, readReferenceList, REFERENCE_LIST_KEY, withReferenceList } from './referenceList'
 
-/** 读 meta 里某数组槽的当前 URL 列表（健壮：非数组 / 含空串都过滤掉）。 */
-export function readArchetypeArray(meta: Record<string, unknown> | undefined, metaKey: string): string[] {
-  const value = meta?.[metaKey]
-  if (!Array.isArray(value)) return []
-  return value.filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
-}
+export { readArchetypeArray } from './referenceList'
 
 export type ArchetypeArrayAppend =
   | { status: 'added'; next: string[] }

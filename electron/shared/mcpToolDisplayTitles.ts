@@ -35,6 +35,7 @@ const TITLES: Readonly<Record<string, Readonly<Record<McpDisplayLocale, string>>
   nomi_remove_provider: { 'zh-CN': '删除模型连接', en: 'Remove model connection' },
 }
 
+/** @internal 只给测试用 */
 export const MCP_TOOL_DISPLAY_TOOL_NAMES: readonly string[] = Object.keys(TITLES)
 
 /** 展示名；没登记的工具回退成内部名。 */

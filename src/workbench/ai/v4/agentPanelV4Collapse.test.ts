@@ -19,22 +19,12 @@ const tool = (label: string, status: V4ToolStatus, summary?: string): V4FlowItem
 
 const assistant = (text: string): V4FlowItem => ({ kind: 'assistant', text, status: 'complete' })
 
-/**
- * 2026-09-21 起「终态失败的红条」**住在它那一行下面**，不在对话流里另起一块
- * （定稿 #4「失败留原行不弹窗」＋组件契约注释「它跟着收据或任务卡走，不是独立积木」）。
- * 所以流里不再有顶层 `error`，要看的是：这一段标了 `failed`，且它的明细里、出错那一行的
- * **紧后面**挂着一条 error。
- */
-function errorsUnderRows(item: V4FlowItem | undefined): { after: string; reason: string }[] {
+/** 没做成的那几步：原因就写在那一行上，后面不再跟一条错误。 */
+function failedRows(item: V4FlowItem | undefined): { step: string; reason: string; count: number }[] {
   if (!item || item.kind !== 'process') throw new Error('expected a process item')
-  const details = item.details ?? []
-  return details.flatMap((detail, at) => {
-    if (detail.item.kind !== 'error') return []
-    const previous = details[at - 1]?.item
-    const after = previous?.kind === 'tool' ? previous.receipt.label
-      : previous?.kind === 'tool-group' ? previous.label : '(nothing)'
-    return [{ after, reason: detail.item.reason }]
-  })
+  expect(item.details?.some(detail => detail.item.kind === 'error')).toBe(false)
+  return (item.details ?? []).flatMap(({ item: row }) =>
+    row.kind === 'tool-failed' ? [{ step: row.receipt.label, reason: row.receipt.summary, count: row.count }] : [])
 }
 
 describe('跑着的那一行', () => {
@@ -61,31 +51,40 @@ it('keeps rereads separate without counting retries or clearing a real failure',
   expect(pair).toMatchObject({ retries: 0, details: [{ item: { kind: 'tool' } }, { item: { kind: 'tool' } }] })
   expect(pair).not.toHaveProperty('failed')
   const [mixed] = collapseV4Flow([tool('write', 'output-error', 'real failure'), read], t, undefined, false)
-  expect(errorsUnderRows(mixed)).toEqual([{ after: 'write', reason: 'real failure' }])
+  expect(failedRows(mixed)).toEqual([{ step: 'write', reason: 'real failure', count: 1 }])
 })
 
 describe('③ 同一个工具连着调 N 次 → 一行', () => {
   it('六次失败折成一行，带次数、「全部失败」和第一条原因', () => {
     const flow = collapseV4Flow(
       Array.from({ length: 6 }, (_, index) =>
-        tool('创建或修改镜头卡', 'output-error', index === 0 ? 'nodes：必须是数组（收到 字符串）' : '同一个错'),
+        tool('改镜头', 'output-error', index === 0 ? '第一次的原因' : '同一个错'),
       ),
       t,
     )
     expect(flow.map(item => item.kind)).toEqual(['process'])
-    expect(flow[0]?.kind === 'process' && flow[0].failed).toBe(true)
-    // 红条挂在那一行下面，且一组里只挂第一条（后面五条是同一堵墙的复读）。
-    expect(errorsUnderRows(flow[0])).toEqual([{ after: '创建或修改镜头卡', reason: 'nodes：必须是数组（收到 字符串）' }])
-    const group = flow[0]?.kind === 'process' ? flow[0].details?.[0]?.item : undefined
-    if (!group) throw new Error('missing process detail')
-    expect(group.kind).toBe('tool-group')
-    if (group.kind !== 'tool-group') return
-    expect(group.count).toBe(6)
-    expect(group.status).toBe('output-error')
-    expect(group.trailing).toBe('agentPanelV4.toolGroupAllFailed')
-    // 原因取**第一条**：后面五条是复读，第一条才是模型撞上的那堵墙。
-    expect(group.reason).toBe('nodes：必须是数组（收到 字符串）')
-    expect(group.receipts).toHaveLength(6)
+    // 是哪一步没成写在收起的那一行上，不用点开。
+    expect(flow[0]?.kind === 'process' && flow[0].failed).toBe('agentPanelV4.processFailed(改镜头)')
+    // 后面五条是同一堵墙的复读：一行、写次数、原因取第一条，不再另挂一条说第二遍。
+    expect(failedRows(flow[0])).toEqual([{ step: '改镜头', reason: '第一次的原因', count: 6 }])
+    expect(flow[0]?.kind === 'process' && flow[0].details).toHaveLength(1)
+  })
+
+  it('前面几次成了、最后一次没成：成的照常折一行，没成的自己一行写原因', () => {
+    const flow = collapseV4Flow(
+      [tool('改镜头', 'output-available'), tool('改镜头', 'output-available'), tool('改镜头', 'output-error', '必须是数组')],
+      t,
+    )
+    const details = flow[0]?.kind === 'process' ? flow[0].details ?? [] : []
+    expect(details.map(detail => [detail.item.kind, detail.index])).toEqual([['tool-group', 0], ['tool-failed', 2]])
+    expect(failedRows(flow[0])).toEqual([{ step: '改镜头', reason: '必须是数组', count: 1 }])
+  })
+
+  it('两步都没成：收起的那一行写第一步的名字，再写一共几步', () => {
+    const flow = collapseV4Flow([tool('改镜头', 'output-error', '甲'),
+      { kind: 'tool', receipt: { ...receipt('放进时间轴', 'output-error', '乙'), action: 'timeline' } }], t)
+    expect(flow[0]?.kind === 'process' && flow[0].failed).toBe('agentPanelV4.processFailedMore(2,改镜头)')
+    expect(failedRows(flow[0]).map(row => row.reason)).toEqual(['甲', '乙'])
   })
 
   it('单次工具也收进过程，回答始终展开', () => {
@@ -109,10 +108,10 @@ describe('③ 同一个工具连着调 N 次 → 一行', () => {
       t,
     )
     expect(flow.map((item) => item.kind)).toEqual(['process'])
-    // 两个不同标签仍然是两行（行的身份是 action + 标签）；红条挂在失败那一行下面，不挂在「读取文稿」下面。
+    // 两个不同标签仍然是两行（行的身份是 action + 标签）。
     const details = flow[0]?.kind === 'process' ? flow[0].details ?? [] : []
-    expect(details.map(detail => detail.item.kind)).toEqual(['tool', 'tool-group', 'error'])
-    expect(errorsUnderRows(flow[0]).map(entry => entry.after)).toEqual(['创建或修改镜头卡'])
+    expect(details.map(detail => detail.item.kind)).toEqual(['tool', 'tool-failed'])
+    expect(failedRows(flow[0]).map(entry => entry.step)).toEqual(['创建或修改镜头卡'])
   })
 
   it('有成功有失败时不写「全部失败」——那是两件事', () => {
@@ -168,7 +167,7 @@ describe('② 过程自述折起来，最终回答摊开', () => {
       t,
     )
     expect(flow.map((item) => item.kind)).toEqual(['process', 'assistant', 'assistant', 'assistant'])
-    expect(errorsUnderRows(flow[0])).toHaveLength(1)
+    expect(failedRows(flow[0])).toHaveLength(1)
     const final = flow[3]!
     if (final.kind !== 'assistant') throw new Error('最终回答必须留在流里')
     expect(final.text).toContain('直接把分镜写进文稿')
@@ -186,7 +185,7 @@ describe('② 过程自述折起来，最终回答摊开', () => {
       t,
     )
     expect(flow.map((item) => item.kind)).toEqual(['process', 'assistant'])
-    expect(errorsUnderRows(flow[0])).toHaveLength(1)
+    expect(failedRows(flow[0])).toHaveLength(1)
   })
 
   it('夹在两次调用之间的助手文本不按位置猜成过程', () => {
@@ -199,7 +198,7 @@ describe('② 过程自述折起来，最终回答摊开', () => {
       t,
     )
     expect(flow.map((item) => item.kind)).toEqual(['process', 'assistant'])
-    expect(errorsUnderRows(flow[0])).toHaveLength(1)
+    expect(failedRows(flow[0])).toHaveLength(1)
   })
 
   it('没有中间自述时仍用同一个过程摘要', () => {
@@ -208,7 +207,7 @@ describe('② 过程自述折起来，最终回答摊开', () => {
       t,
     )
     expect(flow.map((item) => item.kind)).toEqual(['process', 'assistant'])
-    expect(errorsUnderRows(flow[0])).toHaveLength(1)
+    expect(failedRows(flow[0])).toHaveLength(1)
   })
 
   it('用户气泡截断一段：下一轮的收据不会被折进上一轮', () => {
@@ -222,7 +221,7 @@ describe('② 过程自述折起来，最终回答摊开', () => {
       t,
     )
     expect(flow.map((item) => item.kind)).toEqual(['process', 'user', 'process'])
-    expect(errorsUnderRows(flow[0])).toHaveLength(1)
+    expect(failedRows(flow[0])).toHaveLength(1)
   })
 
   it('思考行接在流尾时收入同一过程明细', () => {
@@ -235,7 +234,7 @@ describe('② 过程自述折起来，最终回答摊开', () => {
       t,
     )
     expect(flow.map((item) => item.kind)).toEqual(['process'])
-    expect(errorsUnderRows(flow[0])).toHaveLength(1)
+    expect(failedRows(flow[0])).toHaveLength(1)
   })
 })
 
@@ -250,7 +249,7 @@ describe('回合还在跑的时候：安静披露，不弹红条', () => {
     expect(flow.map(item => item.kind)).toEqual(['process'])
     expect(flow[0]?.kind === 'process' && flow[0].running).toBe(true)
     expect(flow[0]?.kind === 'process' && flow[0].failed).toBeUndefined()
-    expect(errorsUnderRows(flow[0])).toEqual([])
+    expect(failedRows(flow[0])).toEqual([])
   })
 
   it('摘要说「第 N 次尝试」，展开才见那句灰字', () => {
@@ -269,23 +268,21 @@ describe('回合还在跑的时候：安静披露，不弹红条', () => {
     expect(process.retryNote).toBe('agentPanelV4.processRetryingDetail')
   })
 
-  it('说不出原因就不挂那一条——行尾已经写着「失败」，复述行标签不是信息', () => {
+  it('说不出原因的仍是普通一行——行尾已经写着「失败」，不把动作名说成原因', () => {
     // 真实夹具里有这种：宿主只给了「这一步失败了」，没有任何原因字段。
-    // 以前会挂一条写着「停止任务」的红条——把一个**动作名**说成一个原因（设计实验室
-    // v4-wired-failure 那一屏看得见）。行仍然标 failed、过程行仍然自己展开。
     const flow = collapseV4Flow([tool('停止任务', 'output-error')], t)
-    expect(flow[0]?.kind === 'process' && flow[0].failed).toBe(true)
-    expect(errorsUnderRows(flow[0])).toEqual([])
+    expect(flow[0]?.kind === 'process' && flow[0].failed).toBe('agentPanelV4.processFailed(停止任务)')
+    expect(failedRows(flow[0])).toEqual([])
   })
 
-  it('回合落定之后同一批收据才出红条，并且标 failed', () => {
+  it('回合落定之后同一批收据才出红条，并且写出是哪一步没成', () => {
     const flow = collapseV4Flow(
       [tool('创建或修改镜头卡', 'output-error', '必须是数组'), tool('创建或修改镜头卡', 'output-error', '还是不对')],
       t,
     )
-    expect(flow[0]?.kind === 'process' && flow[0].failed).toBe(true)
+    expect(flow[0]?.kind === 'process' && flow[0].failed).toBe('agentPanelV4.processFailed(创建或修改镜头卡)')
     expect(flow[0]?.kind === 'process' && flow[0].retryNote).toBeUndefined()
-    expect(errorsUnderRows(flow[0])).toHaveLength(1)
+    expect(failedRows(flow[0])).toHaveLength(1)
   })
 
   it('同一次自纠按**动作**认，不按那一次的措辞——换了参数重发仍算一次重试', () => {
@@ -302,7 +299,7 @@ describe('回合还在跑的时候：安静披露，不弹红条', () => {
     if (process?.kind !== 'process') throw new Error('missing process')
     expect(process.retries).toBe(1)
     expect(process.failed).toBeUndefined()
-    expect(errorsUnderRows(process)).toEqual([])
+    expect(failedRows(process)).toEqual([])
   })
 })
 
@@ -398,12 +395,12 @@ it('R03 gives a process and its retained assistant distinct stable identities', 
   expect(new Set(ids).size).toBe(ids.length)
 })
 
-it('forces running=false on historical and crashed turns when projection.running is false, and carries structured failure on error rows', () => {
+it('forces running=false on historical and crashed turns when projection.running is false, and keeps the error row', () => {
   const crashed: V4FlowItem[] = [
     { kind: 'user', text: '历史轮' },
     { kind: 'thinking', label: '思考中', meta: '', streaming: true },
     tool('move_clips', 'input-available'),
-    { kind: 'error', reason: zhAgentPanelV4.capErrSurfacePortStaleSummary, failure: { code: 'surface_port_stale', recoveryAction: 'feedback', targetSurface: 'preview' } },
+    { kind: 'error', reason: zhAgentPanelV4.capErrMoveOverlapSummary },
     { kind: 'user', text: '新一轮' },
     { kind: 'thinking', label: '思考中', meta: '', streaming: true },
     tool('read_timeline', 'input-available'),
@@ -421,7 +418,6 @@ it('forces running=false on historical and crashed turns when projection.running
   const errorItem = liveCollapsed.find(item => item.kind === 'error')
   expect(errorItem).toMatchObject({
     kind: 'error',
-    reason: zhAgentPanelV4.capErrSurfacePortStaleSummary,
-    failure: { code: 'surface_port_stale', recoveryAction: 'feedback', targetSurface: 'preview' },
+    reason: zhAgentPanelV4.capErrMoveOverlapSummary,
   })
 })

@@ -41,6 +41,8 @@ export const SEEDED_CONFIG_FILES = [
   // 用户选的权限档（每步都问 / 安全自动 / 全自动）。是用户自己的一次决定，不是机器状态——
   // 不带过去就等于让他在 Preview 里重新选一次，而那一次很可能选不到他原来那一档。
   "agent-approval-policy.json",
+  // 「装到多少自动整理」：也是他自己选的一档。
+  "agent-tidy.json",
   "system-prompts.json",
   "attention-sound.json",
   "asset-relay.json",
@@ -65,6 +67,7 @@ export const SEEDED_CONFIG_FILES = [
  * `telemetry-session-state.json`：「上一次是怎么结束的」本机标记，说的是稳定版那次会话，带过去会让 Preview 首次启动报出别人的退出状态；
  * `update-reminder.json`：更新提醒的本机状态——上次运行的版本（用来生成「已更新」卡）、已 ✕ 的热修横幅、用户同意过的待装版本和**稳定版自己的安装包缓存路径**。带到 Preview / RC 会让它凭空出一张「已更新到 x」卡，或把稳定版的待装记录当成自己的（Preview 不接稳定版更新源，也没有那份缓存，只会反复显示「上次没装上」）；两份安装各记各的；
  * `project.json`：根本不在 settings 根下（它是项目目录里的工程文件），列在这里只为让扫描器闭嘴时有个交代。
+ * @internal 只给测试用
  */
 export const DELIBERATELY_NOT_SEEDED = [
   "project-location.json",
@@ -87,6 +90,7 @@ export const DELIBERATELY_NOT_SEEDED = [
  *
  * 一样不带过去：里面就有「他点过头」那一笔，点头只对稳定版里那一单算数。带过去，旧的点头在 Preview 里照样被认，
  * 同一单还会被两个软件各自去查、各自去接。单子由稳定版自己收尾。
+ * @internal 只给测试用
  */
 export const APP_EXECUTION_RECORDS_NOT_SEEDED = ["issued.json", "project-run.json", "runtime.json"] as const;
 

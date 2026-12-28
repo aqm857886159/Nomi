@@ -11,7 +11,7 @@ const shotJobs = JOBS.filter((job) => job.id.startsWith('shot-'))
 
 /** 读示例分镜（中英两版）里每个镜头声明的出场锚。 */
 function planAnchors() {
-  const source = fs.readFileSync(path.join(root, 'src/workbench/onboarding/demoProject.ts'), 'utf8')
+  const source = fs.readFileSync(path.join(root, 'src/siteDemo/kit/robotStoryboard.ts'), 'utf8')
   const rows = [...source.matchAll(/index: (\d+), durationSec: \d+, anchorIds: \[([^\]]*)\]/g)]
   return rows.map(([, index, ids]) => ({ id: `shot-${index}`, anchors: ids.split(',').map((s) => s.trim().replace(/'/g, '')).filter(Boolean) }))
 }

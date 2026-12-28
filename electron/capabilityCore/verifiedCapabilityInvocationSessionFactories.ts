@@ -5,16 +5,9 @@ import {
   type CanvasReadInput,
 } from "../shared/agentCapabilities/canvasRead";
 import {
-  DOCUMENT_READ_CAPABILITY,
-  documentReadSemanticInputSchema,
-  type DocumentReadInput,
-} from "../shared/agentCapabilities/documentRead";
-import {
   CapabilityInvocationError,
-  CANVAS_READ_INVOCATION_POLICY_REVISION,
   FORBIDDEN_AUTHORITY_FIELDS,
   deepFreeze,
-  mintCapabilityInvocation,
   mintCanvasReadInvocation,
   nonEmptyString,
   parseCanonicalInput,
@@ -23,7 +16,6 @@ import {
   type McpAuthorityEvidence,
   type McpCanvasReadInvocation,
   type VerifiedCaller,
-  type VerifiedCapabilityInvocation,
 } from "./verifiedCapabilityInvocationRuntime";
 import { CANVAS_READ_MCP_ADAPTER } from "./mcpCapabilityProjection";
 import { type ProjectLeaseV2 } from "./projectLease";
@@ -164,32 +156,6 @@ function internalRequest(value: unknown): Readonly<{ projectId: string; input: C
   });
 }
 
-function internalDocumentRequest(value: unknown): Readonly<{
-  projectId: string;
-  documentId: string;
-  input: DocumentReadInput;
-}> {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    throw new CapabilityInvocationError("capability_input_invalid");
-  }
-  const request = value as Record<string, unknown>;
-  if (Object.keys(request).some((key) => FORBIDDEN_AUTHORITY_FIELDS.has(key) || key === "leaseHandle")) {
-    throw new CapabilityInvocationError("capability_authority_invalid");
-  }
-  if (Object.keys(request).some((key) => !["projectId", "documentId", "scope"].includes(key))) {
-    throw new CapabilityInvocationError("capability_input_invalid");
-  }
-  try {
-    return Object.freeze({
-      projectId: nonEmptyString(request.projectId),
-      documentId: nonEmptyString(request.documentId),
-      input: documentReadSemanticInputSchema.parse({ scope: request.scope }),
-    });
-  } catch {
-    throw new CapabilityInvocationError("capability_input_invalid");
-  }
-}
-
 function internalEvidence(
   identity: WorkspaceProjectIdentity,
   caller: Extract<VerifiedCaller, { kind: "internal" }>,
@@ -260,62 +226,4 @@ export function createInternalCanvasReadVerifiedInvocationFactory(
 }
 
 
-export type InternalDocumentReadVerifiedInvocationFactory = Readonly<{
-  mint(
-    input: Readonly<{ bearer: string; requestBody: unknown }>,
-  ): Promise<VerifiedCapabilityInvocation<DocumentReadInput, Readonly<{ kind: "document"; documentId: string }>>>;
-}>;
 
-
-export function createInternalDocumentReadVerifiedInvocationFactory(
-  input: Readonly<{
-    verifyBearer(bearer: string): boolean | Promise<boolean>;
-    resolveProjectIdentity(projectId: string): Promise<WorkspaceProjectIdentity>;
-    randomId?: () => string;
-  }>,
-): InternalDocumentReadVerifiedInvocationFactory {
-  const randomId = input.randomId ?? (() => crypto.randomUUID());
-  return Object.freeze({
-    async mint({ bearer: bearerValue, requestBody }) {
-      const request = internalDocumentRequest(requestBody);
-      const bearer = nonEmptyString(bearerValue);
-      const operationId = nonEmptyString(randomId());
-      const caller = Object.freeze({
-        kind: "internal" as const,
-        principal: "internal:local-capability",
-        operationId,
-      });
-      const verify = async (): Promise<InternalAuthorityEvidence> => {
-        let authorized: boolean;
-        try {
-          authorized = await input.verifyBearer(bearer);
-        } catch {
-          throw new CapabilityInvocationError("capability_authority_invalid");
-        }
-        if (!authorized) throw new CapabilityInvocationError("capability_authority_invalid");
-        let identity: WorkspaceProjectIdentity;
-        try {
-          identity = await input.resolveProjectIdentity(request.projectId);
-        } catch {
-          throw new WorkspaceProjectIdentityUnavailableError();
-        }
-        if (identity.projectId !== request.projectId) throw new WorkspaceProjectIdentityUnavailableError();
-        return internalEvidence(identity, caller);
-      };
-      const evidence = await verify();
-      return mintCapabilityInvocation({
-        capability: DOCUMENT_READ_CAPABILITY,
-        policyRevision: CANVAS_READ_INVOCATION_POLICY_REVISION,
-        semanticInput: request.input,
-        target: Object.freeze({ kind: "document" as const, documentId: request.documentId }),
-        evidence,
-        revalidate: verify,
-        executionTarget: Object.freeze({
-          kind: "project",
-          binding: evidence.binding,
-          canonicalRootDigest: evidence.canonicalRootDigest,
-        }),
-      });
-    },
-  });
-}

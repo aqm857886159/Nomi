@@ -253,6 +253,8 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .prose pre code { background: none; padding: 0; font-size: inherit; }
 .prose table { display: block; width: 100%; overflow-x: auto; border-collapse: collapse; margin-top: 16px; font-size: 15px; }
 .prose th, .prose td { border-bottom: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
+/* 四列以上的表：字多的列最多按 36 个字宽抢列宽，不把第一列挤到折不折行全看字体。手机上不套。 */
+@media (min-width: 761px) { .prose td:first-child:nth-last-child(n+4) ~ td { max-width: 36em; } }
 .prose th { color: var(--ink); font-weight: 700; }
 .prose blockquote { margin: 16px 0 0; padding: 2px 0 2px 16px; border-left: 3px solid var(--accent); color: var(--ink-3); }
 .prose hr { border: 0; border-top: 1px solid var(--line); margin: 28px 0; }
@@ -861,19 +863,6 @@ body.mp-lock { overflow: hidden; }
     <div class="section-head"><h2 id="related-title">同组的其他技能</h2></div>
     <div class="card-grid"><article class="lib-card linked">
   <p class="node-title">文字</p>
-  <a class="card-frame" href="/skills/brand-promo">
-    <div class="card-media"><img src="/assets/library/brand-promo-640.webp" alt="品牌宣传片" loading="lazy" decoding="async" width="640" height="360" /></div>
-    <div class="card-body">
-      <h3>品牌宣传片</h3>
-      
-      <p class="card-text">产品/品牌宣传片：产品从头露到尾，一镜一个卖点。说「宣传片 / 产品视频 / promo / 广告片」用我；要先讲道理、最后才出产品，改用「讲道理的广告」。</p>
-      
-      <p class="card-meta">AGPL-3.0-only</p>
-    </div>
-  </a>
-</article>
-<article class="lib-card linked">
-  <p class="node-title">文字</p>
   <a class="card-frame" href="/skills/creation-edit">
     <div class="card-media"><img src="/assets/library/creation-edit-640.webp" alt="文稿编辑" loading="lazy" decoding="async" width="640" height="360" /></div>
     <div class="card-body">
@@ -932,6 +921,19 @@ body.mp-lock { overflow: hidden; }
       <h3>漫剧老李 V9 工业化套件</h3>
       
       <p class="card-text">整合 1 总控 + 10 子引擎的短剧/漫剧工业化知识库：剧本、资产模板、空间调度、打戏、FACS 与投喂质检规约（纯知识层）。</p>
+      
+      <p class="card-meta">MIT</p>
+    </div>
+  </a>
+</article>
+<article class="lib-card linked">
+  <p class="node-title">视频 · 图片</p>
+  <a class="card-frame" href="/skills/minimax-media-official-guide">
+    <div class="card-media"><img src="/assets/library/minimax-media-official-guide-640.webp" alt="MiniMax 媒体官方指南" loading="lazy" decoding="async" width="640" height="360" /></div>
+    <div class="card-body">
+      <h3>MiniMax 媒体官方指南</h3>
+      
+      <p class="card-text">MiniMax 官方视频运镜指令（[Push in] 等）、MiniMax-H3-Image 多图编辑与尺寸规格、素材预设及 Music 3 音乐提示词指南。</p>
       
       <p class="card-meta">MIT</p>
     </div>
