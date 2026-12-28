@@ -129,7 +129,8 @@ export type TimelineToolbarProps = {
   viewportWidth: number
   onRegenerate: (clipId: string) => void
   onArrange: () => void
-  onAddMusic: () => void
+  /** 生成页的素材栏不列音频，才需要从这里转去剪辑页。 */
+  onAddMusic?: () => void
   onOpenShortcuts: () => void
   /** 只有真能收起的那一页才给。 */
   onCollapse?: () => void
@@ -288,7 +289,7 @@ function EditingTools({ run, viewportWidth, onRegenerate, onArrange, onAddMusic,
             trigger={<WorkbenchIconButton size="sm" className={cn(TOOL, WORKBENCH_MENU_TRIGGER_OPEN_CLASS)} label={t('timelineEditor.toolbar.more')} title="" data-toolbar-item="more" icon={<IconDots />} />}
             items={() => [
               { id: 'duplicate', label: t('timelineEditor.context.duplicate'), shortcut: timelineKeyLabel('duplicate'), disabled: !hasSelection, disabledReason: t('timelineEditor.toolbar.selectFirst'), onSelect: () => run({ type: 'duplicate-selection' }) },
-              { id: 'add-music', label: t('timelineEditor.toolbar.addMusic'), onSelect: onAddMusic },
+              ...(onAddMusic ? [{ id: 'add-music', label: t('timelineEditor.toolbar.addMusic'), onSelect: onAddMusic }] : []),
               { ...arrangeMenuItem(), onSelect: onArrange },
               { id: 'shortcuts', label: t('timelineEditor.shortcuts.title'), shortcut: '?', onSelect: () => {
                 // 面板关掉时把焦点还给打开它时拿着焦点的那个；菜单项那时已经不在了，先交回「更多」。

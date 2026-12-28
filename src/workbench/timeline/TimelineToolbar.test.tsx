@@ -45,9 +45,9 @@ function hint(name: string): string {
   act(() => { vi.advanceTimersByTime(2000) })
   return said
 }
-const show = () => act(() => root.render(
+const show = (canvas = true) => act(() => root.render(
   <MantineProvider><TooltipProvider>
-    <TimelineToolbar run={run} viewportWidth={1200} onRegenerate={regenerate} onAddMusic={addMusic} onArrange={() => {}} onOpenShortcuts={() => {}} onCollapse={() => {}} />
+    <TimelineToolbar run={run} viewportWidth={1200} onRegenerate={regenerate} onAddMusic={canvas ? addMusic : undefined} onArrange={() => {}} onOpenShortcuts={() => {}} onCollapse={canvas ? () => {} : undefined} />
   </TooltipProvider></MantineProvider>,
 ))
 const select = (...ids: string[]) => act(() => useWorkbenchStore.setState({ selectedTimelineClipIds: ids }))
@@ -94,7 +94,16 @@ describe('没选中任何一段', () => {
     expect(hint('undo')).toBe(i18n.t('timelineEditor.toolbar.undoNone'))
   })
 
-  it('「更多」里加得了配乐：生成页的素材栏不列音频，这一颗是那边唯一能点的入口', () => {
+  it('剪辑页的素材栏可直接试听，不在更多里提供只会切换筛选的添加配乐', () => {
+    show(false)
+    act(() => { item('more').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 })) })
+    const menu = document.querySelector('[role="menu"]')
+    expect(menu?.querySelector('[data-menu-item="arrange"]')).toBeTruthy()
+    expect(menu?.querySelector('[data-menu-item="add-music"]')).toBeNull()
+    expect(addMusic).not.toHaveBeenCalled()
+  })
+
+  it('生成页的素材栏不列音频，保留更多里的配乐入口', () => {
     act(() => { item('more').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 })) })
     const entry = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((one) => one.textContent?.includes(i18n.t('timelineEditor.toolbar.addMusic')))!
     act(() => entry.click())

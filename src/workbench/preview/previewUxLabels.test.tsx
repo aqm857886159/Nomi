@@ -82,8 +82,8 @@ function renderInspector(locale: 'en' | 'zh' = 'en', timeline = SAMPLE_TIMELINE)
 
 describe('preview and timeline copy', () => {
   it('points to both paths for adding a shot', () => {
-    expect(zhTimelinePreview.emptyHint).toMatch(/点左侧镜头.*拖入轨道/)
-    expect(enTimelinePreview.emptyHint).toMatch(/Click a shot on the left .* drag onto a track/)
+    expect(zhTimelinePreview.emptyHint).toMatch(/预览.*加入.*拖入轨道/)
+    expect(enTimelinePreview.emptyHint).toMatch(/preview.*Add.*drag onto a track/)
   })
 
   it('gives the collapsed clip library a distinct label and fits Latin text upright', () => {

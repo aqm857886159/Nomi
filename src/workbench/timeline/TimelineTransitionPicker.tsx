@@ -17,13 +17,15 @@ import type { TimelineTransitionFeedback } from './timelineVisualFeedback'
  */
 export function TimelineTransitionPicker({
   feedback,
+  empty,
   fps,
   anchorRef,
   onClose,
 }: {
   feedback: TimelineTransitionFeedback
+  empty: boolean
   fps: number
-  /** 贴哪儿：接缝上那颗方块。 */
+  /** 点击的接缝按钮或属性栏按钮。 */
   anchorRef: React.RefObject<HTMLElement | null>
   onClose: () => void
 }): JSX.Element {
@@ -31,6 +33,7 @@ export function TimelineTransitionPicker({
   const setTimelineTransition = useWorkbenchStore((state) => state.setTimelineTransition)
   const removeTimelineTransition = useWorkbenchStore((state) => state.removeTimelineTransition)
   const { from, to } = feedback
+  const selected = empty ? null : feedback.transition.type
   const maxFrames = Math.max(1, Math.floor(Math.min((from?.endFrame ?? 1) - (from?.startFrame ?? 0), (to?.endFrame ?? 1) - (to?.startFrame ?? 0)) - 1))
   const currentDuration = feedback.transition.type === 'cut' ? 0 : Math.min(maxFrames, Math.max(1, feedback.durationFrames ?? 15))
 
@@ -51,15 +54,16 @@ export function TimelineTransitionPicker({
           <button
             key={type}
             type="button"
-            className={cn('flex items-center justify-between rounded-[var(--nomi-radius-sm)] px-2 py-1.5 text-left text-micro hover:bg-[var(--workbench-hover)]', type === feedback.transition.type && 'bg-[var(--workbench-accent-soft)] text-[var(--workbench-accent)]')}
+            aria-pressed={type === selected}
+            className={cn('flex items-center justify-between rounded-[var(--nomi-radius-sm)] px-2 py-1.5 text-left text-micro hover:bg-[var(--workbench-hover)]', type === selected && 'bg-[var(--workbench-accent-soft)] text-[var(--workbench-accent)]')}
             onClick={() => setTimelineTransition({ ...feedback.transition, type, ...(type === 'cut' ? {} : { durationFrames: currentDuration || undefined }) })}
           >
             {t(`timelineEditor.transition.types.${type}`)}
-            {type === feedback.transition.type ? <IconCheck size={13} /> : null}
+            {type === selected ? <IconCheck size={13} /> : null}
           </button>
         ))}
       </div>
-      {feedback.transition.type !== 'cut' ? (
+      {selected && selected !== 'cut' ? (
         /* 这一行是 <div> 不是 <label>：里面有两颗按钮、没有输入框，<label> 会把自己的
            文本挂到第一个可标注后代上——实测「−」这颗按钮的无障碍名变成了「时长 +」
            （标签文本减去它自己的字），读屏念出来就是错的。步进钮各自写明自己干什么。 */
@@ -72,9 +76,11 @@ export function TimelineTransitionPicker({
           </span>
         </div>
       ) : null}
-      <button type="button" className="mt-3 inline-flex items-center gap-1 text-micro text-[var(--workbench-danger)]" onClick={() => { removeTimelineTransition(feedback.transition.fromClipId, feedback.transition.toClipId); onClose() }}>
-        <IconTrash size={13} />{t('timelineEditor.transition.remove')}
-      </button>
+      {!empty ? (
+        <button type="button" className="mt-3 inline-flex items-center gap-1 text-micro text-[var(--workbench-danger)]" onClick={() => { removeTimelineTransition(feedback.transition.fromClipId, feedback.transition.toClipId); onClose() }}>
+          <IconTrash size={13} />{t('timelineEditor.transition.remove')}
+        </button>
+      ) : null}
       <span className="sr-only">{t('timelineEditor.transition.fpsHint', { fps })}</span>
     </div>
     </AnchoredPopover>
