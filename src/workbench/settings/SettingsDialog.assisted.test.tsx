@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { MantineProvider } from '@mantine/core'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { DEFAULT_AUTOMATION_POLICY_SETTINGS } from '../../../electron/shared/contracts/automationPolicyContract'
+import i18n from '../../i18n'
 import { NomiColorSchemeProvider } from '../../theme/NomiColorSchemeProvider'
 import '../../ui/onboarding/ConnectAssistantCard'
 import '../../ui/onboarding/OnboardingDrawer'
@@ -92,5 +93,21 @@ it('review uses the management card’s own handshake and never hands off to a b
   expect(find('[data-model-home-assisted-onboarding="codex"]')).toBeTruthy()
   expect(find('[data-assisted-onboarding-copy]')).toBeTruthy()
   expect(verify.mock.calls).toEqual([['codex'], ['codex']])
+
+  // 任务页已经退出详情弹窗，外层设置应接住首尾 Tab，不能经过背后的项目菜单。
+  const label = i18n.t('onboardingProviders.adapterVerification.action.manualSetup')
+  const manual = [...document.querySelectorAll<HTMLButtonElement>('[data-model-settings-page="verification"] button')]
+    .find(button => button.textContent?.trim() === label)
+  const close = find('[data-settings-close]')
+  expect(manual).toBeTruthy()
+  expect(close).toBeTruthy()
+  manual!.focus()
+  expect(document.activeElement).toBe(manual)
+  for (const [shiftKey, expected] of [[false, close], [true, manual]] as const) {
+    const tab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true, shiftKey })
+    document.activeElement!.dispatchEvent(tab)
+    expect(tab.defaultPrevented).toBe(true)
+    expect(document.activeElement).toBe(expected)
+  }
   expect(connect).not.toHaveBeenCalled()
 })

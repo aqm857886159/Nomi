@@ -227,7 +227,8 @@ export function SettingsDialog({
       padding={0}
       innerScroll
       {...escape}
-      trapFocus={false}
+      // 模型任务可能从详情弹窗回到外层。交给当前设置窗接住首尾 Tab，详情和选择面板仍走各自的 Portal。
+      trapFocus={tab === 'models'}
       returnFocus={false}
       zIndex={NOMI_OVERLAY_Z_INDEX.applicationModal}
       // 存量锚点（冻结名单 dialogAnchorFreeze.test.ts）：几十个走查按它认设置框。当前页签看页签按钮上的 aria-current。
