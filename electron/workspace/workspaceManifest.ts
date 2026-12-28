@@ -15,9 +15,6 @@ import {
 import { WorkspaceManifestLockBusyError, type WorkspaceManifestLockOptions } from "./workspaceManifestLock";
 import {
   workspaceAssetsGeneratedDir,
-  workspaceAssetsImportedDir,
-  workspaceExportsDir,
-  workspaceNomiDir,
   resolveWorkspaceReadFile,
   workspaceProjectBackupFile,
   workspaceProjectFile,
@@ -33,7 +30,9 @@ import { logWarn } from "../logging/logger";
 import { protectTimelineAspects } from "./workspaceTimelineAspects";
 import { mayContainBuildArtifactUrl } from "../shared/buildArtifactUrl";
 import { collectBuildArtifactUrls, createBuildArtifactRewriter, keepBuildArtifactUrl, rejectNewBuildArtifactUrl } from "./buildArtifactMigration";
-import { applyInitializeWorkspace, type InitializeWorkspaceInput } from "./workspaceManifestInit";
+import { applyInitializeWorkspace, workspaceSubdirs, ensureWorkspaceFoldersAsync, type InitializeWorkspaceInput } from "./workspaceManifestInit";
+
+export { ensureWorkspaceFoldersAsync };
 
 type TopLevelFieldsOptions = {
   keys: string[];
@@ -113,7 +112,7 @@ function localizeEmbeddedDataUrl(
     `embedded-${Date.now()}-${index}.${ext}`,
     transaction,
   );
-  transaction.writeFile(absolutePath, parsed.bytes);
+  transaction.writeFile(absolutePath, parsed.bytes, "wx");
   return localAssetUrl(projectId, relativePath);
 }
 
@@ -408,6 +407,10 @@ function createMutationContext(
       assertCandidateIdentity(inputRecord, identity, "backup");
       const initial = !mainRawBaseline && !backupRawBaseline ? protectTimelineAspects(inputRecord) : inputRecord;
       const saved = persistValidated(workspaceProjectBackupFile(transaction.canonicalRootPath), initial, "backup", identity);
+      // 打开项目只补备份时不会调用 replace，仍需在真正写盘前核对原目录。
+      if (options.sync?.kind === "identity" && frozenCurrent) {
+        transaction.sync = { ...options.sync, id: frozenCurrent.id, revision: frozenCurrent.revision };
+      }
       stagedBackupIdentity = saved.identity;
       backupReplaced = true;
       return saved.record;
@@ -491,7 +494,6 @@ export function hasWorkspaceManifest(rootPath: string): boolean {
   return fs.existsSync(workspaceProjectFile(canonicalRootPath));
 }
 
-
 export function readProjectJsonTopLevelFields(
   filePath: string,
   options: TopLevelFieldsOptions,
@@ -524,18 +526,41 @@ function handleManifestReadError(error: unknown): null {
   return null;
 }
 
-export function readWorkspaceManifest(rootPath: string): WorkspaceProjectRecordV2 | null {
+export function readWorkspaceManifest(
+  rootPath: string, options: Pick<WorkspaceManifestMutationOptions, "localizeEmbeddedMedia"> = {},
+): WorkspaceProjectRecordV2 | null {
   try {
-    return withWorkspaceManifestMutationSync(rootPath, (context) => context.current);
+    return withWorkspaceManifestMutationSync(rootPath, (context) => context.current, {}, options);
   } catch (error) {
     return handleManifestReadError(error);
   }
 }
 
-export async function readWorkspaceManifestAsync(rootPath: string): Promise<WorkspaceProjectRecordV2 | null> {
+export async function readWorkspaceManifestAsync(rootPath: string, media?: {
+  settingsRoot: string;
+  projectId: string;
+  accepts: (hash: string, revision: number) => boolean;
+  beforeCommit: () => Promise<void>;
+}): Promise<WorkspaceProjectRecordV2 | null> {
+  let migrating = false;
   try {
-    return await withWorkspaceManifestStagedMutation(rootPath, (context) => context.current);
+    return await withWorkspaceManifestStagedTransaction<WorkspaceProjectRecordV2 | null>(rootPath, transaction => {
+      const original = transaction.originalManifest;
+      const { current } = createMutationContext(transaction, {
+        localizeEmbeddedMedia: !media || !!original && media.accepts(original.contentHash, original.revision),
+      });
+      if (media && current && transaction.writtenContentHash(transaction.manifestPath)) {
+        if (current.id !== media.projectId) throw new WorkspaceProjectIdentityUnavailableError("Media project changed");
+        migrating = true;
+        transaction.sync = {
+          settingsRoot: media.settingsRoot, rootPath, id: current.id, revision: current.revision,
+          kind: "media", beforeCommit: media.beforeCommit,
+        };
+      }
+      return current;
+    });
   } catch (error) {
+    if (migrating) throw error;
     return handleManifestReadError(error);
   }
 }
@@ -745,26 +770,10 @@ export function recoverWorkspaceManifest(
   });
 }
 
-function workspaceSubdirs(canonicalRootPath: string): string[] {
-  return [
-    workspaceNomiDir(canonicalRootPath),
-    workspaceAssetsGeneratedDir(canonicalRootPath),
-    workspaceAssetsImportedDir(canonicalRootPath),
-    workspaceExportsDir(canonicalRootPath),
-  ];
-}
-
 export function ensureWorkspaceFolders(rootPath: string): void {
   const resolvedRootPath = path.resolve(rootPath);
   fs.mkdirSync(resolvedRootPath, { recursive: true });
   for (const dir of workspaceSubdirs(fs.realpathSync(resolvedRootPath))) fs.mkdirSync(dir, { recursive: true });
-}
-
-export async function ensureWorkspaceFoldersAsync(rootPath: string): Promise<void> {
-  const resolvedRootPath = path.resolve(rootPath);
-  await fsp.mkdir(resolvedRootPath, { recursive: true });
-  const canonicalRootPath = await fsp.realpath(resolvedRootPath);
-  await Promise.all(workspaceSubdirs(canonicalRootPath).map((dir) => fsp.mkdir(dir, { recursive: true })));
 }
 
 export function initializeWorkspace(

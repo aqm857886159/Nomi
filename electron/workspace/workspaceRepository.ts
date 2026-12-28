@@ -5,16 +5,16 @@ import {
   type ProjectSaveCommand, type ProjectViewportsCommand,
 } from "../shared/contracts/projectSave";
 import { stageWorkspaceWrite, type RenameTicket, type WorkspaceWrite, type WorkspaceWriteResult } from "./workspaceProjectWrite";
-export { WORKSPACE_BACKUP_ROTATE_INTERVAL_MS, WORKSPACE_BACKUP_ROTATE_REVISIONS } from "./workspaceProjectWrite";
 import { availableProjectName } from "../shared/projectNaming";
-import { readWorkspaceProjectSummary, type WorkspaceProjectSummary, type WorkspaceReadRecord } from "./workspaceProjectSummary";
+import { readRegisteredManifestFallback, readWorkspaceProjectSummary, type WorkspaceProjectSummary, type WorkspaceReadRecord } from "./workspaceProjectSummary";
 import { sameProjectAgentBinding, type ProjectBinding } from "../shared/projectBinding";
 import fs from "node:fs";
 import crypto from "node:crypto";
 import path from "node:path";
 import pLimit from "p-limit";
 import { readJsonFile, writeJsonBytesAtomicAsync } from "../jsonFile";
-import { migrateLegacyProjectFolder, migrateLegacyProjectFolderAsync } from "./legacyProjectMigration";
+import { inputPayload, workspaceCreateInitInput } from "./workspaceManifestInit";
+import { legacyProjectFile, hasLegacyProjectFileAsync, migrateLegacyProjectFolder, migrateLegacyProjectFolderAsync } from "./legacyProjectMigration";
 import {
   hasWorkspaceManifest,
   initializeWorkspace,
@@ -129,42 +129,10 @@ export function recoverWorkspaceProject(projectId: string, deps: WorkspaceReposi
 
 export type { WorkspaceProjectSummary };
 
-type RecordInput = {
-  id?: unknown;
-  name?: unknown;
-  seedKey?: unknown;
-  autoName?: unknown;
-  draft?: unknown;
-  payload?: unknown;
-};
-
-function asRecordInput(input: unknown): RecordInput {
-  return input && typeof input === "object" ? (input as RecordInput) : { payload: input };
-}
-
-function inputName(input: unknown): string | undefined {
-  const value = asRecordInput(input).name;
-  return typeof value === "string" && value.trim() ? value.trim() : undefined;
-}
-
-function inputPayload(input: unknown): unknown {
-  const objectInput = asRecordInput(input);
-  return Object.prototype.hasOwnProperty.call(objectInput, "payload") ? objectInput.payload : input;
-}
-
 function hasLegacyProjectFile(rootPath: string): boolean {
   try {
-    const filePath = path.join(path.resolve(rootPath), "project.json");
+    const filePath = legacyProjectFile(rootPath);
     return fs.existsSync(filePath) && fs.statSync(filePath).isFile();
-  } catch {
-    return false;
-  }
-}
-
-async function hasLegacyProjectFileAsync(rootPath: string): Promise<boolean> {
-  try {
-    const filePath = path.join(path.resolve(rootPath), "project.json");
-    return (await fs.promises.stat(filePath)).isFile();
   } catch {
     return false;
   }
@@ -176,31 +144,22 @@ function findRecentEntry(projectId: string, deps: WorkspaceRepositoryDeps) {
   return entry?.id === projectId ? entry : null;
 }
 
-function readManifestOrMigrateLegacy(rootPath: string): WorkspaceProjectRecordV2 | null {
-  const manifest = readWorkspaceManifestSnapshot(rootPath) ?? readWorkspaceManifest(rootPath);
+function readManifestOrMigrateLegacy(rootPath: string, options?: { localizeEmbeddedMedia: boolean }): WorkspaceProjectRecordV2 | null {
+  const manifest = readWorkspaceManifestSnapshot(rootPath) ?? readWorkspaceManifest(rootPath, options);
   if (manifest) return manifest;
   if (!hasLegacyProjectFile(rootPath)) return null;
   return migrateLegacyProjectFolder(rootPath);
 }
 
-async function readManifestOrMigrateLegacyAsync(rootPath: string): Promise<WorkspaceProjectRecordV2 | null> {
-  const manifest = (await readWorkspaceManifestSnapshotAsync(rootPath)) ?? (await readWorkspaceManifestAsync(rootPath));
+async function readManifestOrMigrateLegacyAsync(
+  rootPath: string, registered?: { settingsRoot: string; projectId: string; instance?: string },
+): Promise<WorkspaceProjectRecordV2 | null> {
+  const manifest = (await readWorkspaceManifestSnapshotAsync(rootPath)) ?? (registered
+    ? await readRegisteredManifestFallback(rootPath, registered.settingsRoot, registered.projectId, registered.instance)
+    : await readWorkspaceManifestAsync(rootPath));
   if (manifest) return manifest;
   if (!(await hasLegacyProjectFileAsync(rootPath))) return null;
   return migrateLegacyProjectFolderAsync(rootPath);
-}
-
-function workspaceCreateInitInput(recordInput: unknown) {
-  const raw = asRecordInput(recordInput);
-  const name = inputName(raw);
-  return {
-    ...(typeof raw.id === "string" && raw.id.trim() ? { id: raw.id.trim() } : {}),
-    name,
-    ...(raw.autoName === true && name ? { autoName: true } : {}),
-    ...(typeof raw.seedKey === "string" && raw.seedKey.trim() ? { seedKey: raw.seedKey.trim() } : {}),
-    ...(raw.draft === true ? { draft: true } : {}),
-    payload: inputPayload(recordInput),
-  };
 }
 
 function resolveFallbackOrigin(rootPath: string, defaultProjectsRoot: string): WorkspaceOrigin {
@@ -297,7 +256,7 @@ export const WORKSPACE_LIST_IO_CONCURRENCY = 6;
  * 列出全部已登记项目的摘要（项目库的唯一读面，**异步**：清单快照、文件夹在不在都走线程池，
  * 限并发读，列举期间主进程事件循环照常转——此前是同步一口气扫完，41 个项目约占主进程 340–480ms，
  * 保存 / 生成事件 / 别的 IPC 全在后面排队）。
- * 例外：快照读不出来（含内嵌 data URL 需要加锁瘦身、构建产物地址需要迁移）的那一个项目仍走加锁同步读，
+ * 例外：快照读不出来（含内嵌 data URL 需要加锁瘦身、构建产物地址需要迁移）的那一个项目仍走加锁异步读，
  * 它是项目自己的一次性修复，不是每次列表的常态成本。
  */
 export async function listWorkspaceProjects(deps: WorkspaceRepositoryDeps): Promise<WorkspaceProjectSummary[]> {
@@ -353,7 +312,7 @@ export async function readWorkspaceProjectAsync(
     throw error;
   }
   instance ??= await nativeDirectoryInstanceAsync(rootPath);
-  const manifest = await readManifestOrMigrateLegacyAsync(rootPath);
+  const manifest = await readManifestOrMigrateLegacyAsync(rootPath, { settingsRoot: deps.settingsRoot, projectId, instance });
   if (!manifest || manifest.id !== projectId) {
     return null;
   }
@@ -664,7 +623,8 @@ export function resolveWorkspaceProjectDir(projectId: string, deps: WorkspaceRep
   const known = resolvedProjectDirs.get(key);
   if (known && stamp && known.manifestStamp === stamp) return entry.rootPath;
   projectDirManifestReads += 1;
-  const manifest = readManifestOrMigrateLegacy(entry.rootPath);
+  // 目录查询也会由打开后的缓存清理触发，不可趁此改写尚未确认来源的旧稿。
+  const manifest = readManifestOrMigrateLegacy(entry.rootPath, { localizeEmbeddedMedia: false });
   if (!manifest || manifest.id !== projectId) {
     resolvedProjectDirs.delete(key);
     return null;

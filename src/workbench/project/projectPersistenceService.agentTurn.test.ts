@@ -1,13 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WorkbenchProjectRecordV1 } from './projectRecordSchema'
 
-const deps = vi.hoisted(() => ({ read: vi.fn(), rename: vi.fn(), save: vi.fn(), restore: vi.fn(), readTail: vi.fn(), replay: vi.fn(), upgrade: vi.fn() }))
+const deps = vi.hoisted(() => ({ read: vi.fn(), rename: vi.fn(), save: vi.fn(), restore: vi.fn(), readTail: vi.fn(), replay: vi.fn(), releaseWrites: vi.fn(), upgrade: vi.fn() }))
 vi.mock('../library/localProjectStore', () => ({ openLocalProject: deps.read, saveLocalProject: deps.save, renameLocalProject: deps.rename }))
 vi.mock('./projectMediaMigration', () => ({ upgradeWorkbenchProjectMediaUrls: deps.upgrade, backfillCanvasMediaDimensions: async (value: unknown) => value, normalizeLegacyImageAssetKinds: (value: unknown) => value }))
 vi.mock('./projectCategoryMigration', () => ({ migrateProjectRecord: (record: unknown) => ({ record, diagnostic: { alreadyMigrated: true } }) }))
 vi.mock('./projectV51ToV60Migration', () => ({ migrateProjectV51ToV60: (record: unknown) => ({ record }) }))
 vi.mock('./workbenchProjectSession', () => ({
   clearActiveWorkbenchProjectSaveTarget: vi.fn(), restoreWorkbenchProjectPayload: deps.restore,
+  releaseRecoveredProjectWrites: deps.releaseWrites,
   readCanvasRecoveryTail: deps.readTail, replayCanvasRecoveryTail: deps.replay, subscribeWorkbenchProjectPersistence: vi.fn(),
 }))
 import { createWorkbenchProjectPersistenceService } from './projectPersistenceService'
@@ -67,6 +68,7 @@ describe('project hydration invalidates Agent ownership before asynchronous work
     expect(deps.restore).toHaveBeenCalledOnce()
     expect(useShotVerifyStore.getState().isVerifyCurrent(tailVerify, 'A')).toBe(false)
     expect(deps.replay).toHaveBeenCalledWith('B', expect.anything(), tail)
+    expect(deps.releaseWrites).toHaveBeenCalledWith(expect.objectContaining({ id: 'B' }), tail)
     // The outer Surface coordinator owns the one active publish immediately
     // before commit; persistence restore must not publish a second time.
     expect(setActiveProject).not.toHaveBeenCalled()
@@ -99,6 +101,7 @@ describe('project hydration invalidates Agent ownership before asynchronous work
     await expect(service.hydrateProject('B', guard)).rejects.toThrow('project_hydration_superseded')
     expect(deps.restore).not.toHaveBeenCalled()
     expect(deps.replay).not.toHaveBeenCalled()
+    expect(deps.releaseWrites).not.toHaveBeenCalled()
     expect(setActiveProject).not.toHaveBeenCalled()
   })
 })

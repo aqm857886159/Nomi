@@ -333,12 +333,12 @@ export default function NomiStudioApp(): JSX.Element {
           return false
         }
         surfaceEpoch.assertCurrent()
-        activeProjectIdRef.current = hydrated.id
-        setActiveProject(hydrated)
-        bindAgain()
-        surfaceEpoch.assertCurrent()
         const committedBinding = await measureProjectOpenStage('canvas-read-commit', () => surfaceEpoch.commitCanvasRead(hydrated.id))
         surfaceEpoch.assertCurrent()
+        const opened = committedBinding ? service.adoptCommittedBinding(hydrated, committedBinding.binding) : hydrated
+        activeProjectIdRef.current = opened.id
+        setActiveProject(opened)
+        bindAgain()
         if (committedBinding) {
           await openProjectAgentLane(committedBinding.binding, {
             open: (binding) => measureProjectOpenStage('agent-lane-open', () => laneClient.open(binding)),

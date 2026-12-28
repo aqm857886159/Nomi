@@ -9,6 +9,7 @@ import {
   subscribeWorkbenchProjectPersistence,
   type WorkbenchProjectSaveBaseline,
 } from './workbenchProjectSession'
+import { assertProjectAgentBinding, type ProjectBinding } from '../../../electron/shared/projectBinding'
 import type { ProjectRenameCommand, ProjectRenameReceipt } from '../../../electron/shared/contracts/projectSave'
 import { IpcResultError } from '../../../electron/shared/contracts/ipcResult'
 import { applyRenameReceipt, sameProjectInstance } from './projectRename'
@@ -83,6 +84,7 @@ function writeLastActiveProjectId(projectId: string): void {
 
 export type WorkbenchProjectPersistenceService = {
   hydrateProject: (projectId: string, guard: ProjectOpening) => Promise<WorkbenchProjectRecordV1 | null>
+  adoptCommittedBinding: (hydrated: LocalProjectSummary, binding: ProjectBinding) => LocalProjectSummary
   /** 改名没有正文写权限。撤销也只提交一个改名意图。 */
   renameInSession: (project: LocalProjectSummary, nextName: string, undoOf?: ProjectRenameCommand['undoOf']) => Promise<ProjectRenameReceipt | null>
   bindProjectPersistence: (input: {
@@ -111,6 +113,23 @@ function writeInOpening<T>(owner: Opening | undefined, write: () => Promise<T>):
 
 export function createWorkbenchProjectPersistenceService(deps: Dependencies): WorkbenchProjectPersistenceService {
   let baseline: Opening | undefined
+
+  // 老项目在这次打开提交时才获得 UUID。标题与写队列必须同时改用主进程核过的同一份身份。
+  const adoptCommittedBinding: WorkbenchProjectPersistenceService['adoptCommittedBinding'] = (hydrated, binding) => {
+    assertProjectAgentBinding(binding)
+    const record = baseline?.savedRecord
+    if (!baseline || !record || binding.projectId !== hydrated.id || !sameProjectInstance(record, hydrated)) {
+      throw new IpcResultError('project_binding_stale', { kind: 'binding-stale' })
+    }
+    const { immutableProjectUuid, projectGeneration } = binding
+    const identity = { immutableProjectUuid, projectGeneration, nativeDirectoryInstance: undefined }
+    if (record.immutableProjectUuid) {
+      if (sameProjectInstance(record, { ...hydrated, ...identity })) return hydrated
+      throw new IpcResultError('project_binding_stale', { kind: 'binding-stale' })
+    }
+    baseline.savedRecord = { ...record, ...identity }
+    return { ...hydrated, ...identity }
+  }
 
   const renameInSession: WorkbenchProjectPersistenceService['renameInSession'] = (target, nextName, undoOf) => {
     const owner = baseline && sameProjectInstance(baseline.savedRecord, target) ? baseline : undefined
@@ -153,7 +172,7 @@ export function createWorkbenchProjectPersistenceService(deps: Dependencies): Wo
         if (!saveOptions?.viewportsOnly) {
           // 保存返回的清单不一定带本机目录身份，必须沿用本轮实际打开的目录。
           const { rootPath, nativeDirectoryInstance } = opened.savedRecord
-          opened.savedRecord = { ...localSaved, rootPath, nativeDirectoryInstance }
+          opened.savedRecord = { ...localSaved, rootPath, nativeDirectoryInstance: localSaved.immutableProjectUuid ? undefined : nativeDirectoryInstance }
         }
         if (input.canPersist()) writeLastActiveProjectId(localSaved.id)
         return saveOptions?.viewportsOnly ? localSaved : opened.savedRecord
@@ -248,6 +267,7 @@ export function createWorkbenchProjectPersistenceService(deps: Dependencies): Wo
 
   return {
     hydrateProject,
+    adoptCommittedBinding,
     renameInSession,
     bindProjectPersistence,
   }

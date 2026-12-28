@@ -1,13 +1,15 @@
 import { projectCardCover, type ProjectCardCover } from "../shared/canvas/projectCoverDerive";
 import { logWarn } from "../logging/logger";
 import { coverWithoutDamage } from "./canvasLogDamageRepair";
-import { isWorkspaceBoundaryError, readWorkspaceManifest, readWorkspaceManifestSnapshotAsync } from "./workspaceManifest";
+import { isWorkspaceBoundaryError, readWorkspaceManifestAsync, readWorkspaceManifestSnapshotAsync } from "./workspaceManifest";
 import { WorkspaceManifestLockBusyError } from "./workspaceManifestLock";
-import { nativeDirectoryInstanceAsync } from "./workspaceSyncBaseline";
+import { canMigrateWorkspaceMedia, nativeDirectoryInstanceAsync } from "./workspaceSyncBaseline";
+import { findRegisteredWorkspaceRootAsync } from "./workspaceRegistry";
 import { workspaceNomiDirAsync } from "./workspacePaths";
 import { restoredWorkspaceSnapshot } from "./workspaceRegistryRecovery";
 import {
   normalizeWorkspaceProjectRecord,
+  WorkspaceProjectIdentityUnavailableError,
   type RecentWorkspaceEntry,
   type WorkspaceProjectSource,
   type WorkspaceProjectRecordV2,
@@ -48,6 +50,23 @@ function withoutPayload(
   };
 }
 
+/** 仅快照不能直接使用时走这里。外来稿保持只读，媒体迁移只跟随本机已经确认的原始字节。 */
+export async function readRegisteredManifestFallback(
+  rootPath: string, settingsRoot: string, projectId: string, instance?: string,
+) {
+  const accepts = await canMigrateWorkspaceMedia(settingsRoot, projectId, rootPath);
+  return readWorkspaceManifestAsync(rootPath, {
+    projectId, settingsRoot,
+    accepts,
+    beforeCommit: async () => {
+      if (await findRegisteredWorkspaceRootAsync(settingsRoot, projectId) !== rootPath
+        || (instance && await nativeDirectoryInstanceAsync(rootPath) !== instance)) {
+        throw new WorkspaceProjectIdentityUnavailableError("Workspace directory changed during media migration");
+      }
+    },
+  });
+}
+
 export async function readWorkspaceProjectSummary(
   entry: RecentWorkspaceEntry & { verifiedInstance?: string },
   settingsRoot: string,
@@ -85,7 +104,8 @@ export async function readWorkspaceProjectSummary(
     }
     // 列库时已验证过的目录实例只在这次读取中复用，绝不落进位置表。
     instance = entry.verifiedInstance ?? await nativeDirectoryInstanceAsync(entry.rootPath);
-    manifest = (await readWorkspaceManifestSnapshotAsync(entry.rootPath)) ?? readWorkspaceManifest(entry.rootPath);
+    manifest = (await readWorkspaceManifestSnapshotAsync(entry.rootPath))
+      ?? await readRegisteredManifestFallback(entry.rootPath, settingsRoot, entry.id, instance);
   } catch (error) {
     if (error instanceof WorkspaceManifestLockBusyError) return registryCard(false);
     const unreadableReason: WorkspaceProjectUnreadableReason = isWorkspaceBoundaryError(error) ? "outside-workspace" : "unreadable";

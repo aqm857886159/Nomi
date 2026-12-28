@@ -251,6 +251,15 @@ export async function readWorkspaceSyncBaselineAsync(settingsRoot: string, proje
   return readAtRoot(settingsRoot, projectId, rootPath, await readStoreAsync(settingsRoot).catch(missingStore));
 }
 
+/** 旧项目迁入媒体仅跟随可写的真实登记。重开提示或内存中的临时凭据都不是改写授权。 */
+export async function canMigrateWorkspaceMedia(settingsRoot: string, id: string, rootPath: string) {
+  const state = await readStoreAsync(settingsRoot).catch(missingStore);
+  const root = path.resolve(rootPath);
+  const entry = located(registeredProject(state.store, id, undefined), root, await observeRoot(state, id, rootPath));
+  return (contentHash: string, revision: number) =>
+    state.writable && (!entry || matches(entry, { rootPath: root, revision, contentHash }));
+}
+
 /** 仅同一批同时起步的卡片共读磁盘。启动读盘时就丢掉共享引用，排队或复核不能复用旧表。 */
 export function batchWorkspaceSyncReader(settingsRoot: string) {
   let pending: ReturnType<typeof readStoreAsync> | undefined;
@@ -312,7 +321,7 @@ export function writeWorkspaceSyncBaseline(
   return true;
 }
 
-export type WorkspacePublicationKind = "content" | "viewports" | "identity" | "rename";
+export type WorkspacePublicationKind = "content" | "viewports" | "identity" | "rename" | "media";
 
 type WorkspacePublication = {
   beforeHash: string;
@@ -349,6 +358,11 @@ function planPublication(
   // 改名不能顺带采纳外改，未落盘的进程记忆也不是用户确认。
   if (publication.kind === "rename" && (!writable || divergent || !prepared || !recorded || beforeRevision === undefined
     || !matches(recorded, { rootPath, revision: beforeRevision, contentHash: beforeHash }))) {
+    throw new Error("project_binding_stale");
+  }
+  // 预读到正式提交之间可能等过锁。不能在另一端刚推进的登记上迁移本机旧稿。
+  if (publication.kind === "media" && (!writable || divergent || beforeRevision === undefined
+    || (recorded && !matches(recorded, { rootPath, revision: beforeRevision, contentHash: beforeHash })))) {
     throw new Error("project_binding_stale");
   }
   return { prior, divergent, preserved, prepared };
@@ -425,12 +439,12 @@ export async function writeWorkspaceSyncBaselineAsync(
             const { beforeHash, beforeRevision } = publication;
             const { prior, divergent, preserved, prepared } = planPublication(
               registered, confirmed, writable, publication,
-              publication.kind === "rename" ? registeredProject(store, id, undefined) : undefined,
+              publication.kind === "rename" || publication.kind === "media" ? registeredProject(store, id, undefined) : undefined,
             );
             concurrentSync.delete(id);
             if (divergent) await publication.preserve?.();
             const staged = prepared && await persist(prepared);
-            if (publication.kind === "rename" && !staged) throw new Error("project_binding_stale");
+            if ((publication.kind === "rename" || (publication.kind === "media" && prior)) && !staged) throw new Error("project_binding_stale");
             const finish = async (entry: WorkspaceSyncBaseline) => {
               // 发布过程中若整表已损坏、升级或被别处更新，不用过时的副本作确认或回滚。
               const latest = await readStoreAsync(settingsRoot).catch(() => null);

@@ -2,9 +2,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { WORKSPACE_BACKUP_ROTATE_INTERVAL_MS, WORKSPACE_BACKUP_ROTATE_REVISIONS } from "./workspaceProjectWrite";
 import {
-  WORKSPACE_BACKUP_ROTATE_INTERVAL_MS,
-  WORKSPACE_BACKUP_ROTATE_REVISIONS,
   createWorkspaceProject,
   deleteWorkspaceProject,
   diagnoseWorkspaceProject,

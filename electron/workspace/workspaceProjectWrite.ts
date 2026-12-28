@@ -7,7 +7,9 @@ import { WorkspaceImageWrite } from "./workspaceEmbeddedImages";
 import type { WorkspaceManifestMutationContext } from "./workspaceManifest";
 import { normalizeWorkspaceProjectRecord, type WorkspaceProjectRecordV2 } from "./workspaceTypes";
 
+/** @internal 测试按真实备份轮换边界推进。 */
 export const WORKSPACE_BACKUP_ROTATE_INTERVAL_MS = 5 * 60_000;
+/** @internal 测试按真实备份轮换边界推进。 */
 export const WORKSPACE_BACKUP_ROTATE_REVISIONS = 20;
 
 // 内部节点交回等仍用锁内回调。它从不经过 IPC，也不能作为外来保存命令解析。

@@ -1,6 +1,11 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
+import path from "node:path";
 
+import { assertProjectAgentBinding, sameProjectAgentBinding, type ProjectBinding } from "../shared/projectBinding";
+import type { WorkspaceReadRecord } from "./workspaceProjectSummary";
+import { findRegisteredWorkspaceRootAsync } from "./workspaceRegistry";
+import { hasWorkspaceReadTarget, nativeDirectoryInstanceAsync } from "./workspaceSyncBaseline";
 import { getSettingsRoot } from "../settings/settingsRoot";
 import { readSettledWorkspaceIdentity, withWorkspaceManifestStagedMutation } from "./workspaceManifest";
 import { logWarn } from "../logging/logger";
@@ -79,12 +84,66 @@ function readSettledWorkspaceProjectIdentity(actualRootPath: string): WorkspaceP
   };
 }
 
+type OpenedWorkspace = Readonly<{ projectId: string; rootPath: string } & (
+  | { binding: ProjectBinding }
+  | { instance: string }
+)>;
+
+function openedWorkspace(projectId: string, opened: unknown): OpenedWorkspace | null {
+  if (!opened || typeof opened !== "object" || Array.isArray(opened)) return null;
+  const { id, lastKnownRootPath: rootPath, immutableProjectUuid, projectGeneration, nativeDirectoryInstance: instance } = opened as Partial<WorkspaceReadRecord>;
+  if (id !== projectId || typeof rootPath !== "string" || path.resolve(rootPath) !== rootPath) return null;
+  if (immutableProjectUuid === undefined && projectGeneration === undefined) {
+    return typeof instance === "string" && instance ? { projectId, rootPath, instance } : null;
+  }
+  if (typeof immutableProjectUuid !== "string" || typeof projectGeneration !== "number") return null;
+  const binding = { projectId, immutableProjectUuid, projectGeneration };
+  try {
+    assertProjectAgentBinding(binding);
+    return { projectId, rootPath, binding };
+  } catch {
+    return null;
+  }
+}
+
+async function checkOpenedRoot(settingsRoot: string, expected: OpenedWorkspace): Promise<void> {
+  const { projectId, rootPath } = expected;
+  let observed: string | undefined;
+  if (await findRegisteredWorkspaceRootAsync(settingsRoot, projectId) !== rootPath
+    || !await hasWorkspaceReadTarget(settingsRoot, projectId, rootPath, value => { observed = value; })
+    || ("instance" in expected && (observed ?? await nativeDirectoryInstanceAsync(rootPath)) !== expected.instance)) {
+    throw identityUnavailable("Workspace project directory changed while opening");
+  }
+}
+
+/** 只留这次主进程读到的标量。没有原件证据时仍可读，不能借提交按同号重找一份来补身份。 */
+export function prepareOpenedWorkspaceIdentity(projectId: string, opened: unknown): () => Promise<WorkspaceProjectIdentity> {
+  const expected = openedWorkspace(projectId, opened);
+  return async () => {
+    if (!expected) throw identityUnavailable("Workspace project opening has no verified identity");
+    try {
+      const settingsRoot = getSettingsRoot();
+      await checkOpenedRoot(settingsRoot, expected);
+      return await ensureWorkspaceProjectIdentity(expected.rootPath, { settingsRoot, expected });
+    } catch (error) {
+      if (error instanceof WorkspaceProjectIdentityUnavailableError) throw error;
+      throw identityUnavailable("Workspace project opening could not be verified", error);
+    }
+  };
+}
+
 export async function ensureWorkspaceProjectIdentity(
   actualRootPath: string,
-  options: EnsureWorkspaceProjectIdentityOptions = {},
+  options: EnsureWorkspaceProjectIdentityOptions & { expected?: OpenedWorkspace } = {},
 ): Promise<WorkspaceProjectIdentity> {
+  const { expected } = options;
   const settled = readSettledWorkspaceProjectIdentity(actualRootPath);
-  if (settled) return settled;
+  if (settled) {
+    if (expected && (!("binding" in expected) || !sameProjectAgentBinding(expected.binding, settled))) {
+      throw identityUnavailable("Workspace project identity changed while opening");
+    }
+    return settled;
+  }
   let settingsRoot: string | undefined;
   try {
     settingsRoot = options.settingsRoot ?? getSettingsRoot();
@@ -92,7 +151,9 @@ export async function ensureWorkspaceProjectIdentity(
     logWarn("workspace", "sync-baseline-settings-unavailable", {}, error);
   }
   try {
-    return await withWorkspaceManifestStagedMutation(
+    const openedRoot = expected && await fs.promises.realpath(expected.rootPath);
+    const verify = settingsRoot && expected ? checkOpenedRoot.bind(null, settingsRoot, expected) : undefined;
+    const identity = await withWorkspaceManifestStagedMutation<WorkspaceProjectIdentity>(
       actualRootPath,
       (context) => {
         if (!context.current || !context.currentRaw) {
@@ -100,6 +161,13 @@ export async function ensureWorkspaceProjectIdentity(
         }
 
         const mainIdentity = requireCompleteOrLegacy(context.current);
+        // 老档等锁期间不应已有另一身份。这里只暂存，目录实例在 beforeCommit 核准后才写盘。
+        if (expected && (context.current.id !== expected.projectId || context.canonicalRootPath !== openedRoot
+          || ("binding" in expected
+            ? !mainIdentity || !sameProjectAgentBinding(expected.binding, projectIdentity(mainIdentity, context.canonicalRootPath))
+            : mainIdentity !== null))) {
+          throw identityUnavailable("Workspace project identity changed while opening");
+        }
         const backupIdentity = context.currentBackup ? requireCompleteOrLegacy(context.currentBackup) : null;
 
         if (mainIdentity) {
@@ -141,8 +209,13 @@ export async function ensureWorkspaceProjectIdentity(
         return projectIdentity(persistedComplete, context.canonicalRootPath);
       },
       options.lockOptions,
-      { localizeEmbeddedMedia: false, sync: settingsRoot ? { settingsRoot, rootPath: actualRootPath, kind: "identity" } : undefined },
+      { localizeEmbeddedMedia: false, sync: settingsRoot ? { settingsRoot, rootPath: actualRootPath, kind: "identity", beforeCommit: verify } : undefined },
     );
+    if (verify) await verify();
+    if (expected && await fs.promises.realpath(expected.rootPath) !== identity.canonicalRootPath) {
+      throw identityUnavailable("Workspace project root changed while opening");
+    }
+    return identity;
   } catch (error) {
     if (error instanceof WorkspaceProjectIdentityUnavailableError) throw error;
     throw identityUnavailable("Workspace project identity could not be completed", error);

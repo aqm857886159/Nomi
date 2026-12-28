@@ -185,7 +185,7 @@ type LifecycleState = {
   suspension: SurfaceSuspension;
   status: "suspended" | "committing" | "committed";
   /** 这次交接正在打开的项目；readForOpening 每读一次登记一份，读不成就清掉自己那份。 */
-  opening: Readonly<{ projectId: string }> | null;
+  opening: Readonly<{ projectId: string; resolve?: () => Promise<WorkspaceProjectIdentity> }> | null;
   binding: SurfacePortBinding | null;
   selection: CommittedSurfaceProjectSelection | null;
 };
@@ -279,6 +279,7 @@ export function createCanvasReadSurfaceRegistry(
   input: Readonly<{
     ownerAuthority: SurfaceOwnerAuthorityRuntime;
     resolveProjectIdentity(projectId: string): Promise<WorkspaceProjectIdentity>;
+    prepareOpenedIdentity?: (projectId: string, opened: unknown) => () => Promise<WorkspaceProjectIdentity>;
     randomId?: () => string;
     onCommittedProjectChanged?: (selection: CommittedSurfaceProjectSelection | null) => void;
   }>,
@@ -466,6 +467,8 @@ export function createCanvasReadSurfaceRegistry(
       ensureSuspension(state, request.suspension);
       if (state.status !== "suspended") throw new SurfacePortError("surface_port_stale");
       const opening = Object.freeze({ projectId: requiredString(request.projectId) });
+      // 已经交给窗口的同号记录不能被另一个目录顶替。读取失败后仍可在同一轮恢复重开。
+      const repeated = state.opening?.resolve && state.opening.projectId === opening.projectId;
       state.opening = opening;
       announceLifecycleChange();
       const abandon = (): void => {
@@ -476,12 +479,19 @@ export function createCanvasReadSurfaceRegistry(
       let opened: Awaited<ReturnType<typeof read>>;
       try {
         opened = await read();
+        if (current !== state || state.opening !== opening || state.status !== "suspended") throw new SurfacePortError("surface_port_stale");
+        if (opened === null) abandon();
+        else {
+          if (repeated) throw new SurfacePortError("surface_port_stale");
+          // 只留下主进程由实际读件生成的解析器，不把正文或路径带到窗口的提交请求里。
+          const { projectId } = opening;
+          const resolve = input.prepareOpenedIdentity?.(projectId, opened) ?? (() => input.resolveProjectIdentity(projectId));
+          state.opening = Object.freeze({ projectId, resolve });
+        }
       } catch (error) {
         abandon();
         throw error;
       }
-      if (current !== state) throw new SurfacePortError("surface_port_stale");
-      if (opened === null) abandon();
       return opened;
     },
 
@@ -515,12 +525,15 @@ export function createCanvasReadSurfaceRegistry(
       const suspension = ensureSuspension(state, request.suspension);
       if (state.status !== "suspended") throw new SurfacePortError("surface_port_stale");
       const projectId = requiredString(request.projectId);
-      if (projectId !== state.opening?.projectId) throw new SurfacePortError("surface_port_stale");
+      const opening = state.opening;
+      if (projectId !== opening?.projectId || !opening.resolve) throw new SurfacePortError("surface_port_stale");
       const expectedEpoch = state.epoch;
+      // 一份读取证据只能签一次。签发失败后保留「正在打开」，允许同一轮重新读盘再交。
+      state.opening = Object.freeze({ projectId });
       state.status = "committing";
       let resolved: WorkspaceProjectIdentity;
       try {
-        resolved = await input.resolveProjectIdentity(projectId);
+        resolved = await opening.resolve();
       } catch {
         if (current === state && state.epoch === expectedEpoch) state.status = "suspended";
         throw new SurfacePortError("project_identity_unavailable");
