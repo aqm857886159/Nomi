@@ -184,7 +184,7 @@ export function collectCustomCallAssets(result: unknown): string[] {
   return out;
 }
 
-/** params 里的标准参考键 → 便捷视图（键名与 archetypeInput 标准键一一对应，单源在那边）。 */
+/** 手填方式已按角色分好组。本地化和回执重放都保留这组地址，不再从合并键推断图片。 */
 export function referencesViewFromParams(params: JsonRecord): {
   firstFrame?: string;
   lastFrame?: string;
@@ -194,6 +194,17 @@ export function referencesViewFromParams(params: JsonRecord): {
 } {
   const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
   const arr = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && !!x.trim()) : []);
+  const roles = params.$nomiReferenceRoles;
+  if (isJsonRecord(roles)) {
+    return {
+      firstFrame: arr(roles.first_frame)[0],
+      lastFrame: arr(roles.last_frame)[0],
+      images: arr(roles.image_ref),
+      videos: arr(roles.video_ref),
+      audios: arr(roles.audio_ref),
+    };
+  }
+  // 旧调用和编辑器试跑可以只有模板键。
   return {
     firstFrame: str(params.first_frame_url),
     lastFrame: str(params.last_frame_url),
@@ -335,6 +346,7 @@ export async function runCustomCallScript(input: {
   };
 
   const references = referencesViewFromParams(input.params);
+  const { $nomiReferenceRoles: _roles, ...params } = input.params;
   // 顶层 model 与 params.model 是同一个值：脚本拿到的线上模型名只有 owner 一个来源（wireModelIdentity，
   // 经 taskTemplateParams 写进 params.model）；试运行没有经过参数层时才回到连接名（同一个 owner 函数）。
   const modelId = typeof input.params[WIRE_MODEL_PARAM] === "string" && input.params[WIRE_MODEL_PARAM]
@@ -345,7 +357,7 @@ export async function runCustomCallScript(input: {
     prompt: input.prompt,
     taskKind: input.taskKind,
     modeId: input.modeId,
-    params: input.params,
+    params,
     references,
     model: modelId,
     baseUrl,

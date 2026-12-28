@@ -3,12 +3,14 @@ import { fileURLToPath } from 'node:url'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
+  agentModels: vi.fn(),
   listModels: vi.fn(),
   listVendors: vi.fn(),
 }))
 
 vi.mock('../workbench/api/modelCatalogApi', () => ({
   annotateCatalogModelContextWindows: <T,>(rows: readonly T[]) => [...rows],
+  getWorkbenchAgentModelSnapshot: mocks.agentModels,
   getWorkbenchModelCatalogHealth: vi.fn(),
   getWorkbenchModelCatalogSnapshot: vi.fn().mockResolvedValue(null),
   listWorkbenchModelCatalogModels: mocks.listModels,
@@ -221,9 +223,36 @@ it('agent catalog capture includes reference-only models through the real public
     : kind === 'image'
       ? [row('edit-only', ['image_edit'], { archetypeId: 'gpt-image-2' }), row('unpublished', [], { archetypeId: 'gpt-image-2' })]
       : [])
-  const { listAvailableModelsForAgent } = await import('../workbench/generationCanvas/agent/availableModels')
+  const { listAvailableModelsForAgent, buildAgentModelEntries } = await import('../workbench/generationCanvas/agent/availableModels')
+  const options = await Promise.all([preloadModelOptions('video', 'image_to_video'), preloadModelOptions('imageEdit')])
+  mocks.agentModels.mockResolvedValueOnce({ revision: 1, entries: buildAgentModelEntries(options.flat()) })
   const entries = await listAvailableModelsForAgent()
   expect(entries.map((entry) => entry.modelId).sort()).toEqual(['edit-only', 'reference-video'])
+})
+
+it('shares concurrent agent catalog reads, reuses unchanged rows and discards a late pre-refresh result', async () => {
+  resetCatalogStoreForTests()
+  mocks.agentModels.mockReset()
+  const { listAvailableModelsForAgent } = await import('../workbench/generationCanvas/agent/availableModels')
+  const audio = { kind: 'audio', vendor: 'voice', label: 'Voice', modelId: 'voice-v1', modelAlias: null, defaultModeId: '', modes: [] }
+  mocks.agentModels.mockResolvedValueOnce({ revision: 1, entries: [audio] }).mockResolvedValueOnce({ revision: 1 })
+  const [first, same] = await Promise.all([listAvailableModelsForAgent(), listAvailableModelsForAgent()])
+  expect(first).toMatchObject([audio])
+  expect(same).toEqual(first)
+  expect(mocks.agentModels).toHaveBeenCalledTimes(1)
+  await expect(listAvailableModelsForAgent()).resolves.toEqual(first)
+  expect(mocks.agentModels).toHaveBeenLastCalledWith(1)
+
+  let finishOld!: (snapshot: unknown) => void
+  mocks.agentModels.mockImplementationOnce(() => new Promise((resolve) => { finishOld = resolve }))
+  const stale = listAvailableModelsForAgent()
+  notifyModelOptionsRefresh()
+  mocks.agentModels.mockResolvedValueOnce({ revision: 2, entries: [] })
+  const refreshed = listAvailableModelsForAgent()
+  finishOld({ revision: 1, entries: [audio] })
+  await expect(refreshed).resolves.toEqual([])
+  await expect(stale).resolves.toEqual([])
+  expect(mocks.agentModels).toHaveBeenCalledTimes(4)
 })
 
 describe('a failed catalog read never throws away the last good list', () => {
