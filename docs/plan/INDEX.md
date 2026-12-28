@@ -42,6 +42,7 @@
 | 文件 | 一句话 | 状态 |
 |---|---|---|
 | [2026-10-02-acp-agent-host.md](2026-10-02-acp-agent-host.md) | **右侧面板做开放宿主**：内置 pi 不动，用户自己的 Codex / Gemini / Claude Agent 经 ACP 接入；session/new 交出 Nomi 的 MCP，外部 Agent 的生成先建节点 + 连线、出付费卡即返回；七片切片与待核实清单 | ⏳ |
+| [2026-12-28-director-3d-flat-tools.md](2026-12-28-director-3d-flat-tools.md) | **3D-BOX 模型面扁平化重构设计卡（#486 Slice T2）**：单体 `stage_shot` 拆为 `stage_scene` / `stage_cast` / `stage_camera`（同 commit 删旧），补齐 `look_at_canvas` `handAdjusted` / `manual-stage` 与 `Created NEW` / `Updated EXISTING` 首行回执 | 🚧 |
 
 ## 时间轴 / 预览 / 导出
 
