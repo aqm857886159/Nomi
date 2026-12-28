@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { IconX } from '@tabler/icons-react'
 import type { TimelineVersionRow } from '../../../../electron/shared/contracts/timelineVersions'
 import { DesignEmptyState, WorkbenchButton, WorkbenchIconButton } from '../../../design'
+import { useModalEscapeHandler } from '../../../design/modalInputLayer'
 import { toast } from '../../../ui/toast'
 import { cn } from '../../../utils/cn'
 import { projectOperationFailureText } from '../../project/projectOperationFailureText'
@@ -109,18 +110,15 @@ export default function TimelineVersionList(): JSX.Element {
       .finally(() => setGoing(''))
   }, [t])
 
-  // Esc 先放下正在看的那一版，再按一次关掉列表。别的弹层、输入框先接。
-  React.useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || isShortcutTextTarget(event.target)) return
-      event.preventDefault()
+  // Esc 先放下正在看的那一版，再按一次关掉列表；经 modalInputLayer 栈顶派发，弹层和输入框先接。
+  useModalEscapeHandler(true, {
+    canHandle: (event) => !event || !isShortcutTextTarget(event.target),
+    onEscape: () => {
       asked += 1
       if (viewedId) leave()
       else close()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [close, leave, viewedId])
+    },
+  })
 
   const days: { day: string; rows: TimelineVersionRow[] }[] = []
   for (const row of rows ?? []) {
