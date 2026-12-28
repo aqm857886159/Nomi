@@ -86,8 +86,9 @@ export function measure(file) {
 /** 成片这一秒的画面和素材那一秒像不像：1 = 一模一样。 */
 export function likeness(film, at, source, sourceAt) {
   // -frames:v 1 只限制输出。SSIM 可能已累计后续帧，静图更会被重复使用。先各取一帧、对齐时间，再读这一帧的分数。
-  const frame = 'trim=end_frame=1,settb=AVTB,setpts=PTS-STARTPTS'
-  const filter = `[0:v]${frame},showinfo@film=checksum=0[film];[1:v]${frame},showinfo@source=checksum=0[source];[source][film]scale2ref[b][a];[a][b]ssim=stats_file=-`
+  // shapes 的素材和成片同为 1080p。直接同步这两帧，避免 scale2ref 在一侧先读完时让另一侧还没到取样点就结束。
+  const frame = 'trim=end_frame=1,settb=AVTB,setpts=PTS-STARTPTS,format=yuv420p'
+  const filter = `[0:v]${frame},showinfo@film=checksum=0[film];[1:v]${frame},showinfo@source=checksum=0[source];[film][source]ssim=stats_file=-:shortest=1:repeatlast=0`
   const result = spawnSync(ffmpeg, ['-hide_banner', '-nostats', '-v', 'info', '-ss', String(at), '-i', film,
     ...(sourceAt ? ['-ss', String(sourceAt)] : []), '-i', source,
     '-an', '-lavfi', filter, '-frames:v', '1', '-f', 'null', '-'], { encoding: 'utf8' })
