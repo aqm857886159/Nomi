@@ -25,6 +25,7 @@ vi.mock("electron", () => ({
 import { createServer } from "node:http";
 import type { Session } from "electron";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { zhAssetLibrary } from "../src/i18n/locales/assetLibrary";
 import { guardTestNetworkUrl, TestNetworkBlockedError } from "./testNetworkGuard";
 import { applySystemProxy } from "./systemProxy";
 import { CUSTOM_CALL_TEMPLATES } from "./catalog/customCallContract";
@@ -90,7 +91,7 @@ describe("手填脚本角色与发送形态", () => {
     audios: params.reference_audio_urls, first: params.first_frame_url, last: params.last_frame_url
   } }); return "data:video/mp4;base64,eA=="`;
   const images = { kind: "image_ref", min: 0, max: 3, label: "参考图" };
-  const videos = { kind: "video_ref", min: 0, max: 1, label: "参考视频" };
+  const videos = { kind: "video_ref", min: 0, max: 1, label: zhAssetLibrary.referenceVideo };
   const first = { kind: "first_frame", min: 1, max: 1, label: "首帧", asArray: true };
   const videoTemplate = CUSTOM_CALL_TEMPLATES.find((template) => template.id === "submitPollVideo")!.script;
   const media = { key: "media" };

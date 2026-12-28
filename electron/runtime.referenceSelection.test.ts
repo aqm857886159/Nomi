@@ -36,6 +36,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { zhAssetLibrary } from "../src/i18n/locales/assetLibrary";
 import { listModelCatalogModels, mutateCatalog, readCatalog, upsertModelCatalogModel, upsertModelCatalogVendor, upsertModelCatalogVendorApiKey } from "./catalog/catalogStore";
 import { createCustomCallDraft, finalizeCustomCallDraft } from "./catalog/customCallDraft";
 import { deriveModelListing } from "./catalog/modelCatalogListing";
@@ -288,7 +289,7 @@ describe("手填多参考从登记到发送", () => {
       taskKind: "image_to_video", intent: "character", description: "多参考",
       slots: [
         { ...createCapabilitySlotDraft(), label: "参考图", min: String(min), max: String(max), inputKey: namedInputs ? "cast" : "" },
-        { ...createCapabilitySlotDraft(), label: "参考视频", kind: "video_ref", max: "1", inputKey: namedInputs ? "clip" : "" },
+        { ...createCapabilitySlotDraft(), label: zhAssetLibrary.referenceVideo, kind: "video_ref", max: "1", inputKey: namedInputs ? "clip" : "" },
       ],
     });
     const { contract, errors } = validateCapabilityContractDraft(draft);

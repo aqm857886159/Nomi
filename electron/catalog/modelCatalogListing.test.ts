@@ -1,4 +1,5 @@
 import { beforeEach, describe, it, expect, vi } from "vitest";
+import { zhAssetLibrary } from "../../src/i18n/locales/assetLibrary";
 import type { CatalogState, Mapping, Model, Vendor } from "./types";
 
 // 交付1：deriveModelListing 逐模型 keyStatus（ok/missing/locked）+ 参考承载力真话。
@@ -364,7 +365,7 @@ describe("deriveModelListing — 参考承载力真话（与 referenceReachabili
 describe("deriveModelListing — 手填方式的原样模板", () => {
   const template = (id: string) => CUSTOM_CALL_TEMPLATES.find((item) => item.id === id)!.script;
   const images = { kind: "image_ref", min: 0, max: 3, label: "参考图" };
-  const videos = { kind: "video_ref", min: 0, max: 1, label: "参考视频" };
+  const videos = { kind: "video_ref", min: 0, max: 1, label: zhAssetLibrary.referenceVideo };
   const first = { kind: "first_frame", min: 1, max: 1, label: "首帧" };
   const none = { image: false, multiImage: false, video: false, audio: false, referenceModes: [] };
 
