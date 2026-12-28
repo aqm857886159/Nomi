@@ -84,6 +84,8 @@ export type RunProbeProcess = (
 type ProcessTreeChild = {
   pid?: number;
   killed: boolean;
+  exitCode?: number | null;
+  signalCode?: NodeJS.Signals | null;
   kill(signal?: NodeJS.Signals): boolean;
 };
 
@@ -124,6 +126,21 @@ async function runWindowsTaskkill(pid: number): Promise<void> {
   });
 }
 
+// /T /F 第一次就强制结束整棵树。250 ms 后再来一次会和前一次争同一个 PID，
+// 还可能把已退出误报成清理失败。按子进程对象共用结果，不用可能被复用的 PID 做键。
+const windowsTerminations = new WeakMap<ProcessTreeChild, Promise<void>>();
+
+async function terminateOnWindows(child: ProcessTreeChild, pid: number, deps: ProcessTreeDeps): Promise<void> {
+  try {
+    await (deps.runTaskkill ?? runWindowsTaskkill)(pid);
+  } catch {
+    // 写满输出管道的小程序可能已自然退出。只认这个子进程自己的退出事实，
+    // 不把 taskkill 的非零结果本身当成功；收尾仍须等 close，且有原来的硬截止。
+    if (child.exitCode != null || child.signalCode != null) return;
+    if (!child.killed && !child.kill("SIGKILL")) throw new BoundedProcessError("process_cleanup_failed");
+  }
+}
+
 export async function terminateProcessTree(
   child: ProcessTreeChild,
   force: boolean,
@@ -136,14 +153,11 @@ export async function terminateProcessTree(
   }
   const platform = deps.platform ?? process.platform;
   if (platform === "win32") {
-    try {
-      await (deps.runTaskkill ?? runWindowsTaskkill)(pid);
-      return;
-    } catch {
-      const killed = child.killed || child.kill("SIGKILL");
-      if (!killed) throw new BoundedProcessError("process_cleanup_failed");
-      return;
-    }
+    const pending = windowsTerminations.get(child);
+    if (pending) return pending;
+    const termination = terminateOnWindows(child, pid, deps);
+    windowsTerminations.set(child, termination);
+    return termination;
   }
   try {
     (deps.killGroup ?? process.kill)(-pid, force ? "SIGKILL" : "SIGTERM");

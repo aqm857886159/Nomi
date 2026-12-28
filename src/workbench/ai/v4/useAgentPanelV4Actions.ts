@@ -17,7 +17,7 @@ import { useWorkbenchStore } from '../../workbenchStore'
 import { projectAgentAttachmentClaims } from '../projectAgentAttachments'
 import { restoreProjectAgentInputs } from '../projectAgentDraftRecovery'
 import { composeResidentSystemPrompt } from '../resident/residentPromptSelection'
-import type { ResidentSurface } from '../resident/residentShellDisplay'
+import { residentThreadName, type ResidentSurface } from '../resident/residentShellDisplay'
 import { LaneCommandFailure, projectLaneCommandFailure, type ProjectedLaneFailure } from '../lane/laneCommandFailure'
 import { buildStaticAgentSystemPrompt } from '../../generationCanvas/agent/canvasSystemPrompt'
 import { getCreationAiMode } from '../../creation/creationAiModes'
@@ -178,7 +178,12 @@ function boundComposerContext(context: LaneComposerContext): LaneComposerContext
 /** `onFull` = 选了不自动、又装满了，他还按发送：这句不发、草稿留着，请他先整理。 */
 export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPanelV4Data, onFull: () => void): AgentPanelV4Actions {
   const { t } = useTranslation()
-  const [failure, setFailure] = React.useState<AgentPanelV4ActionFailure | null>(null)
+  const [reported, setFailure] = React.useState<AgentPanelV4ActionFailure | 'attachments_too_many' | null>(null)
+  // 超额只记发生过，数量随草稿实时变化。别的失败回执不能被删附件抹掉。
+  const limit = LANE_COMPOSER_CONTEXT_LIMITS.maxAttachments
+  const excess = useWorkbenchStore(state => reported === 'attachments_too_many' ? state.projectAgentAttachments.length - limit : 0)
+  const failure: AgentPanelV4ActionFailure | null = reported !== 'attachments_too_many' ? reported
+    : excess > 0 ? { localizedReason: t('runtime.attachments.sendLimit', { limit, excess }), raw: reported } : null
   /** 他点的那次整理。写着原因 = 没整理成；没写 = 还在等回话。 */
   const [tidyRun, setTidyRun] = React.useState<Readonly<{ sessionId: string; reason?: string }> | null>(null)
   const error = failure?.localizedReason ?? ''
@@ -245,7 +250,11 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
     const capturedDraftRevision = state.projectAgentDraftRevision
     const capturedSkill = replaying ? null : state.creationActiveSkill
     const capturedPrompt = replaying ? null : state.selectedLibraryPrompt
-    const capturedAttachments = replaying ? [] : state.projectAgentAttachments.slice(0, LANE_COMPOSER_CONTEXT_LIMITS.maxAttachments)
+    const capturedAttachments = replaying ? [] : state.projectAgentAttachments
+    if (capturedAttachments.length > limit) {
+      setFailure('attachments_too_many')
+      return false
+    }
     const capturedIntent = replaying ? null : state.projectAgentDraftIntent
     if (capturedAttachments.some((attachment) => attachment.status === 'uploading')) {
       setFailure({ localizedReason: t('creationAi.attachmentsUploading'), raw: 'attachments_uploading' })
@@ -361,7 +370,7 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
     finally {
       releaseAdmission(admissionId)
     }
-  }, [checked, data.selectedModel, thinkingLevel, surface, t, releaseAdmission, full, onFull])
+  }, [checked, data.selectedModel, thinkingLevel, surface, t, releaseAdmission, full, onFull, limit])
 
   const answer = (action: 'allow-once' | 'allow-session' | 'deny' | 'answer', reason?: string) => {
     const pending = data.primaryPending
@@ -450,7 +459,7 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
     activateThread: (name) => run(() => checked(laneClient.selectLane(name))),
     removeThread: (name) => deleteLaneWithUndo({
       name, client: laneClient, newLaneName, checked, showUndoToast,
-      message: t('agentResident.threadDeleted', { name: name === 'main' ? t('agentResident.untitledThread') : name }),
+      message: t('agentResident.threadDeleted', { name: residentThreadName(data.snapshot.lanes.find((lane) => lane.laneName === name), t) }),
       onError: error => setFailure(projectActionFailure(error, t)),
     }),
     undoTool: (toolCallId) => {

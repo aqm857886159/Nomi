@@ -6,6 +6,7 @@
  */
 import { ipcRenderer, webUtils } from "electron";
 import type { AssetLocalizationEvent } from "../shared/assets/assetLocalizationEvent";
+import type { AutoSaveOutcome, AutoSavePrefs, AutoSaveSettings } from "../shared/contracts/autoSave";
 import { invokeSync, taskEventSubscription } from "./ipcCall";
 import type { ExportJobEvent } from "../export/exportJobManager";
 import { importNativeFileFromPreload } from "../assets/nativeFileBridge";
@@ -57,11 +58,11 @@ export const mediaBridge = {
       }>,
     // 自动另存（生成完成即调，best-effort）+ 集中设置页读写/选目录。
     autoSave: (payload: unknown) =>
-      ipcRenderer.invoke("nomi:assets:auto-save", payload) as Promise<{ ok: boolean; path?: string }>,
+      ipcRenderer.invoke("nomi:assets:auto-save", payload) as Promise<AutoSaveOutcome>,
     getAutoSavePrefs: () =>
-      ipcRenderer.invoke("nomi:settings:auto-save-get") as Promise<{ enabled: boolean; dir: string }>,
-    setAutoSavePrefs: (payload: unknown) =>
-      ipcRenderer.invoke("nomi:settings:auto-save-set", payload) as Promise<{ enabled: boolean; dir: string }>,
+      ipcRenderer.invoke("nomi:settings:auto-save-get") as Promise<AutoSaveSettings>,
+    setAutoSavePrefs: (payload: AutoSavePrefs) =>
+      ipcRenderer.invoke("nomi:settings:auto-save-set", payload) as Promise<AutoSaveSettings>,
     pickSaveDir: () => ipcRenderer.invoke("nomi:settings:pick-dir") as Promise<{ dir: string }>,
   },
   browser: {

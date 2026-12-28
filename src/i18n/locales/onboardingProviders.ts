@@ -81,9 +81,8 @@ export const zhOnboardingProviders = {
     composerTooltipImage: '出图要先连一个 APIMart 账户（通常几分钟），这段草稿会留着',
     composerTooltipVideo: '出视频要先连一个 APIMart 账户（通常几分钟），这段草稿会留着',
     composerTooltipGeneric: '生成要先连一个 APIMart 账户（通常几分钟），这段草稿会留着',
-    agentPointerBody: '我还没有能用的模型，写分镜、出图、出视频都要先连一个。Nomi 用 APIMart：一个账户全都能用，通常几分钟连好。',
+    agentPointerBody: '写分镜、出图、出视频，都要先连上模型。一个 APIMart 账户就够，几分钟连好。',
     agentPointerTitle: '连接 APIMart',
-    agentPointerSubtitle: '点一下打开接入页，三步说明和价钱都在那里',
   },
   handbook: {
     closeAria: '关闭上手手册',
@@ -1414,10 +1413,8 @@ export const enOnboardingProviders = {
     composerTooltipImage: 'Generating images needs an APIMart account (usually a few minutes). Your draft stays here.',
     composerTooltipVideo: 'Generating video needs an APIMart account (usually a few minutes). Your draft stays here.',
     composerTooltipGeneric: 'Generating needs an APIMart account (usually a few minutes). Your draft stays here.',
-    agentPointerBody:
-      'I don’t have a usable model yet — splitting shots, making images, and making video all need one first. Nomi uses APIMart: one account works everywhere, usually connected in a few minutes.',
+    agentPointerBody: 'Shots, images and video all need a model first. One APIMart account covers them, set up in minutes.',
     agentPointerTitle: 'Connect APIMart',
-    agentPointerSubtitle: 'Open the setup page — all three steps and details are right there',
   },
   handbook: {
     closeAria: 'Close quick-start guide',

@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto'
 import type { ProjectBinding } from '../shared/projectBinding'
 import type { RuntimeToolCall, RuntimeToolDecision } from '../shared/agentCapabilities/transportContracts'
 import type { PiTimelineReadTransportAdapter, PiTimelineWriteTransportAdapter, PreparedTimelineWrite } from '../capabilityCore/timelineTransportAdapters'
-import type { PiCanvasWriteTransportAdapter, PreparedCanvasWrite } from '../capabilityCore/canvasWriteTransportAdapters'
+import { projectCanonicalCanvasDisplayArgs, type PiCanvasWriteTransportAdapter, type PreparedCanvasWrite } from '../capabilityCore/canvasWriteTransportAdapters'
 import type { PiPhase4SurfaceTransportAdapter, PreparedExportWrite } from '../capabilityCore/phase4SurfaceTransportAdapters'
 import type { PiGenerationTransportAdapter, ShotCandidateFacts } from '../capabilityCore/generationTransportAdapters'
 import type { PiTranscriptReadTransportAdapter } from '../capabilityCore/transcriptReadTransportAdapters'
@@ -341,6 +341,11 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
       // 只有停「生成」问得出这一句；导出和别的任务照旧弹卡。
       if (entry?.call.toolName !== 'cancel_job' || entry.prepared.kind !== 'direct') return false
       return input.generation()?.stopHasNothingToRecall?.(String((entry.call.args as { jobId?: unknown }).jobId ?? '')) ?? false
+    },
+    displayArgs(toolCallId) {
+      const entry = pending.get(toolCallId)
+      if (!entry || entry.prepared.kind !== 'canvas') return undefined
+      return projectCanonicalCanvasDisplayArgs(entry.call.args, entry.prepared.value.invocation.input)
     },
   }
 

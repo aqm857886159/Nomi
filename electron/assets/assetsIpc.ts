@@ -5,9 +5,11 @@ import { recordTaskSettlement } from '../telemetry/taskSettlement'
 import { app, clipboard, dialog, ipcMain } from "electron";
 import path from "node:path";
 import { assertTrustedSender, assertTrustedUiSender } from "../ipcSenderGuard";
-import { getAutoSavePrefs, setAutoSavePrefs, type AutoSavePrefs } from "./downloadPrefs";
+import { setAutoSavePrefs } from "./downloadPrefs";
+import type { AutoSavePrefs } from "../shared/contracts/autoSave";
 import { readClipboardFilePaths } from "./clipboardFilePaths";
 import { copyProjectAsset, importRemoteAsset } from "./projectAssetStore";
+import { MediaImportRejectedError } from "./assetImportAdmission";
 import { providerMediaSaveFailure } from "./providerMediaFetch";
 import type { AssetImportResult } from '../shared/contracts/assetImportResult';
 import type { LocalFileImportPayload } from './localFileImport';
@@ -69,7 +71,7 @@ async function importAssetResult(
   try {
     const asset = await observeAssetImport(async () => {
       const assertCurrent = capture();
-      const { importLocalFile, MediaImportRejectedError, AssetImportCancelledError } = await import('./localFileImport');
+      const { importLocalFile, AssetImportCancelledError } = await import('./localFileImport');
       try {
         const done = await runImport(imports, sender, assertCurrent, (signal) => importLocalFile(payload as LocalFileImportPayload, {
           allowSourcePath,
@@ -216,7 +218,9 @@ export function registerAssetsIpc(captureInteraction: ProjectInteractionCapture)
         return importRemoteAsset(payload, { assertCurrent, untrustedRendererIpc: true });
       });
       return { ok: true, asset };
-    } catch (error) { return importFailure(error, providerMediaSaveFailure(error)); }
+    } catch (error) {
+      return importFailure(error, error instanceof MediaImportRejectedError ? error.rejection.reason : providerMediaSaveFailure(error));
+    }
   });
   // 懒自愈也是导入转码那扇门：跟着发起窗口和应用退出走，同一个排空等它真停。
   ipcMain.handle("nomi:assets:ensure-playable", async (event, payload) => {
@@ -278,15 +282,15 @@ export function registerAssetsIpc(captureInteraction: ProjectInteractionCapture)
     return autoSaveAssetToDisk(String(p.url || ""), String(p.suggestedName || ""));
   });
   // 集中设置页「文件与保存」：读/写自动另存开关+目录、选目录。
-  ipcMain.handle("nomi:settings:auto-save-get", (event) => {
+  ipcMain.handle("nomi:settings:auto-save-get", async (event) => {
     assertTrustedSender(event);
-    return getAutoSavePrefs();
+    return (await import("./autoSaveAsset")).readAutoSaveSettings();
   });
-  ipcMain.handle("nomi:settings:auto-save-set", (event, payload) => {
+  ipcMain.handle("nomi:settings:auto-save-set", async (event, payload) => {
     assertTrustedSender(event);
     const p = (payload || {}) as Partial<AutoSavePrefs>;
     setAutoSavePrefs({ enabled: Boolean(p.enabled), dir: String(p.dir || "") });
-    return getAutoSavePrefs();
+    return (await import("./autoSaveAsset")).readAutoSaveSettings();
   });
   ipcMain.handle("nomi:settings:pick-dir", async (event) => {
     assertTrustedSender(event);

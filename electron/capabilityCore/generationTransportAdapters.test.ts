@@ -287,19 +287,20 @@ describe("resident semantic generation transport", () => {
 
     expect(result).toMatchObject({ ok: true, silent: true });
     expect(requestGenerationGate).toHaveBeenCalledTimes(1);
-    expect(confirmGenerationInNomi).toHaveBeenCalledWith({ challengeToken: "challenge" });
+    expect(confirmGenerationInNomi).toHaveBeenCalledWith({ challengeToken: "challenge" }, { signal: expect.any(AbortSignal) });
     expect(authorizeGeneration).toHaveBeenCalledTimes(1);
     expect(planning).toHaveBeenLastCalledWith(expect.objectContaining({ capability: "start" }));
     expect((receipts as unknown as { consumeReceipt: ReturnType<typeof vi.fn> }).consumeReceipt).toHaveBeenCalledWith("receipt-token");
   });
 
-  it("rejects without starting when the user declines the gate", async () => {
+  it("rejects only on explicit decline and does not start when the card closes", async () => {
     const planning = vi.fn().mockResolvedValue({ operationId: "op-1", handoff: { challengeToken: "challenge" } });
     const rejectGeneration = vi.fn();
     const adapter = createPiGenerationTransportAdapter(binding, {
       planning,
       requestGenerationGate: vi.fn(async () => ({ handoff: { challengeToken: "challenge" } })),
-      confirmGenerationInNomi: vi.fn(async () => ({ confirmed: false })),
+      confirmGenerationInNomi: vi.fn().mockResolvedValueOnce({ confirmed: false, reason: "closed" })
+        .mockResolvedValueOnce({ confirmed: false, declined: true }),
       authorizeGeneration: vi.fn(),
       approvalReceiptAuthority: authority(),
       rejectGeneration,
@@ -308,7 +309,10 @@ describe("resident semantic generation transport", () => {
 
     const result = await adapter.tryExecute(call("nomi_request_generation_gate", { operationId: "op-1" }), new AbortController().signal);
 
-    expect(result).toMatchObject({ ok: false, code: "generation_declined", denied: true });
+    expect(result).toMatchObject({ ok: false, code: "generation_unconfirmed" });
+    expect(rejectGeneration).not.toHaveBeenCalled();
+    const declined = await adapter.tryExecute(call("nomi_request_generation_gate", { operationId: "op-1" }), new AbortController().signal);
+    expect(declined).toMatchObject({ ok: false, code: "generation_declined", denied: true });
     expect(rejectGeneration).toHaveBeenCalledTimes(1);
     expect(planning).not.toHaveBeenCalled();
   });

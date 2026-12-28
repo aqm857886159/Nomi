@@ -2,7 +2,7 @@
 // docs/engineering/direction-checks/2026-11-13-outbound-address-layer-delete.md，设计卡 ★9 第 1、4–8 条）。
 // 开着代理（fake-ip 把域名解析进 198.18/15）、接本机 / 局域网的生成后端、供应商把结果放在局域网地址上——
 // 这几种以前都在本机被拦，现在都照发照取。密钥那两条（只去保存时确认的 origin、遇跳转即停）不受影响；
-// 只有「抓来的文字会进模型」的入口（丙 4 catalogCommit.fetchModelCatalogDocs、丙 5 providedDocs / docsDiscovery）
+// 只有「抓来的文字会进模型」的入口（丙 5 providedDocs / docsDiscovery）
 // 还按原判据拒本机 / 内网。全部零公网：提交走注入的 fetch，取回走本机回环夹具或注入的 fetch。
 import http from "node:http";
 import type { AddressInfo } from "node:net";
@@ -12,7 +12,6 @@ import { hardenedFetch } from "./hardenedFetch";
 import { OutboundDestinationRefusedError } from "./networkOutboundPolicy";
 import { requestJson, VendorRequestError } from "./vendor/vendorHttp";
 import { deriveCredentialBinding } from "./catalog/credentialBinding";
-import { fetchModelCatalogDocs } from "./catalog/catalogCommit";
 import { resolveProviderDocs } from "./providerAdapter/providedDocs";
 import type { Vendor } from "./catalog/types";
 
@@ -104,10 +103,10 @@ describe("取回：结果链接指向哪里都照取（不带密钥）", () => {
   });
 });
 
-describe("丙 4 / 丙 5：抓来的文字会进模型的入口照旧拒本机 / 内网", () => {
-  it("丙 4 Agent 读文档（fetchModelCatalogDocs）拒 127.0.0.1，夹具一次都没被请求到", async () => {
+describe("丙 5：抓来的文字会进模型的入口照旧拒本机 / 内网", () => {
+  it("带 textEntersModelContext 的抓取拒 127.0.0.1，夹具一次都没被请求到", async () => {
     const before = requests;
-    const error = await fetchModelCatalogDocs({ url: `${baseUrl}/docs` }).catch((caught: unknown) => caught);
+    const error = await hardenedFetch(`${baseUrl}/docs`, { textEntersModelContext: true }).catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(OutboundDestinationRefusedError);
     expect(requests).toBe(before);
   });

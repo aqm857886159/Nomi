@@ -123,7 +123,7 @@ export const V4_CONTEXT_STATES: readonly LabState[] = [
   },
   {
     id: 'v4-context-window-unknown',
-    name: '⑧ 用量圈 · 模型没写能装多少：不画圈，写用了多少',
+    name: '⑧ 用量圈 · 模型没写能装多少：圈是虚线，用了多少点开看',
     source: '2026-12-26 用量圈拍板图 09',
     coverage: 'component-only',
     span: 2,

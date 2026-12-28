@@ -27,11 +27,16 @@ const FLOW: V4FlowItem[] = [
 
 const undone = vi.fn()
 let mode: 'idle' | 'running' = 'running'
-let surface: 'preview' | 'generation' = 'preview'
+let surface: 'preview' | 'generation' | 'creation' = 'preview'
+const initialOwner = { workspace: 'open-a', lane: 'main', thread: 'thread-a' }
+let owner = initialOwner
 let queue: readonly QueueRowData[] = []
 function Card({ flow }: { flow: V4FlowItem[] }): JSX.Element {
   const card = useEditingCard(surface, mode === 'running')
-  return <AgentPanelV4Panel flow={flow} card={card} surface={surface} conversationKey="c1" queue={queue} composer={{ mode } as never} slotHandlers={{ onPlanToggle: () => {}, onCollapsePlan: () => {} }} flowHandlers={{ onUndoTool: undone }} onHistory={() => {}} />
+  const { workspace, lane, thread } = owner
+  return <AgentPanelV4Panel flow={flow} card={card}
+    conversationKey={JSON.stringify([workspace, surface, thread])}
+    receiptOwner={JSON.stringify([workspace, lane, thread])} queue={queue} composer={{ mode } as never} slotHandlers={{ onPlanToggle: () => {}, onCollapsePlan: () => {} }} flowHandlers={{ onUndoTool: undone }} onHistory={() => {}} />
 }
 
 let root: Root
@@ -55,6 +60,7 @@ beforeEach(() => {
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
   vi.stubGlobal('IntersectionObserver', class { observe() {} unobserve() {} disconnect() {} })
   mode = 'running'
+  owner = initialOwner
   surface = 'preview'
   queue = []
   undone.mockClear()
@@ -114,6 +120,66 @@ describe('剪辑页右边那张卡', () => {
     expect(said().endsWith('撤销这 2 处')).toBe(true)
     await act(async () => one('[data-v4-changes-undo]')!.click())
     expect(undone).toHaveBeenCalledWith('call-1')
+  })
+
+  it.each(['creation', 'generation'] as const)('在 %s 点撤销转到剪辑属性，手改提示跟着同一张回执，能撤以后收起', async from => {
+    const hint = '先退掉你那一步'
+    const stale = FLOW.map(item => item.kind === 'tool' ? { ...item, receipt: { ...item.receipt, undoHint: hint } } : item)
+    await draw(stale)
+    mode = 'idle'
+    surface = from
+    await draw(stale)
+    expect(one('[data-v4-receipt-undo-hint]')).toBeNull()
+    const undo = [...document.querySelectorAll<HTMLButtonElement>('[data-v4-block="tool"] button')].find(button => button.textContent?.trim() === '撤销')!
+    await act(async () => undo.click())
+    expect(undone).toHaveBeenCalledExactlyOnceWith('call-1')
+
+    surface = 'preview'
+    await select('b')
+    await draw(stale)
+    expect(covered(firstLine())).toBe(true)
+    expect(said()).toContain(hint)
+    await draw(FLOW)
+    expect(one('[data-v4-receipt-undo-hint]')).toBeNull()
+    await draw(stale)
+    expect(said()).not.toContain(hint)
+
+    await act(async () => one('[data-v4-changes-undo]')!.click())
+    expect(said()).toContain(hint)
+    await select()
+    const chatHint = () => one('[data-v4-receipt-undo-hint]')!
+    expect(chatHint().textContent).toBe(hint)
+    expect(covered(chatHint())).toBe(false)
+    // 真回执还带可展开的明细，换了展示方式也只出现同一句。
+    await draw(stale.map(item => item.kind === 'tool' ? { ...item, receipt: { ...item.receipt, output: '- 收紧 1 秒', expanded: true } } : item))
+    expect(chatHint().textContent).toBe(hint)
+    expect(covered(chatHint())).toBe(false)
+    expect(undone).toHaveBeenCalledTimes(2)
+  })
+
+  it('换工作区、线程或历史回执时，同号操作不能继承原来点出的提示', async () => {
+    const stale = FLOW.map(item => item.kind === 'tool' ? { ...item, receipt: { ...item.receipt, undoHint: '先退自己的修改' } } : item)
+    await select('b')
+    await draw(stale)
+    mode = 'idle'
+    const hint = () => one('[data-v4-receipt-undo-hint]')
+    for (const next of [{ workspace: 'reopened-a' }, { workspace: 'open-b' }, { thread: 'thread-b' }, { lane: 'other' }]) {
+      await act(async () => one('[data-v4-changes-undo]')!.click())
+      expect(said()).toContain('先退自己的修改')
+      owner = { ...initialOwner, ...next }
+      await draw(stale)
+      expect(hint()).toBeNull()
+      owner = initialOwner
+      await draw(stale)
+      expect(hint()).toBeNull()
+    }
+    await act(async () => one('[data-v4-changes-undo]')!.click())
+    expect(said()).toContain('先退自己的修改')
+    await draw(stale.map(item => item.kind === 'tool' ? { ...item, receipt: { ...item.receipt, toolCallId: 'call-2' } } : item))
+    expect(hint()).toBeNull()
+    await draw(stale)
+    expect(hint()).toBeNull()
+    expect(undone.mock.calls).toEqual(Array(5).fill(['call-1']))
   })
 
   it('光标在输入块里去点它上面的按钮：按下时不抢光标，第二行不收，按钮不会从手底下挪走', async () => {

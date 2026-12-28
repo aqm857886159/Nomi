@@ -24,14 +24,15 @@ import { SystemPromptSection } from './systemPrompt/SystemPromptSection'
 import { storyboardLaunchMessage } from '../generationCanvas/agent/storyboardLauncher'
 import { useWorkbenchStore } from '../workbenchStore'
 import { useAgentReferenceMentions } from './resident/useAgentReferenceMentions'
-import { useComposerAttachments, COMPOSER_ATTACHMENT_ACCEPT } from './composer/useComposerAttachments'
-import { useResidentActivityStore } from './residentActivity'
-import { focusEditorAtEnd, requestResidentComposerFocus, useResidentComposerFocusRequest } from './residentComposerFocus'
+import { useComposerAttachments } from './composer/useComposerAttachments'
+import { useReportResidentActivity, useResidentActivityStore } from './residentActivity'
+import { focusComposerEditor, requestResidentComposerFocus, useResidentComposerFocusRequest } from './residentComposerFocus'
 import { TimelineAgentReceiptEffect } from './resident/TimelineAgentReceiptEffect'
 import { useEditingCard, useTimelineAgentEditHighlight } from './resident/timelineAgentSurface'
 import { lastFlowFailed, usePanelSize, type ResidentSurface } from './resident/residentShellDisplay'
 import { V4ErrorBar } from './v4/AgentPanelV4Receipt'
 import { AgentPanelV4Panel, type V4InterventionHandlers } from './v4/AgentPanelV4Panel'
+import { V4EmptyState } from './v4/AgentPanelV4Empty'
 import { planConfirmDecision } from './v4/agentPanelV4Intervention'
 import { laneClient } from './lane/laneClient'
 import { useFollowStoryboardWriting } from './followStoryboardWriting'
@@ -185,9 +186,8 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
   const shotVerifyFeedback = useShotVerifyFeedback(surface, actions.send)
   // 面板据它判断「进了另一条对话」→ 落到那条的最新一条（换项目 / 换面 / 切线程都算）。
   const conversationKey = JSON.stringify([data.snapshot.workspaceId ?? null, surface, data.activeThreadId ?? null])
-  const historyConversation = laneConversationOf(data.snapshot)
-  const historyIdentity = data.snapshot.workspaceId && historyConversation
-    ? JSON.stringify([data.snapshot.workspaceId, historyConversation.laneName, historyConversation.sessionId, surface]) : undefined
+  const historyIdentity = data.snapshot.workspaceId && conversation
+    ? JSON.stringify([data.snapshot.workspaceId, conversation.laneName, conversation.sessionId, surface]) : undefined
   const cancelReferencePick = React.useRef<(() => void) | undefined>(undefined)
   const [pendingReferencePick, setPendingReferencePick] = React.useState<{ projectId:string | null; threadId:string | null } | null>(null)
   const [referenceError, setReferenceError] = React.useState('')
@@ -238,7 +238,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
     document.addEventListener('pointerdown', onPointerDown, true)
     return () => document.removeEventListener('pointerdown', onPointerDown, true)
   }, [popover, slashMenu])
-  const attachmentApi = useComposerAttachments({ attachments, setAttachments, settleAttachment: settleProjectAgentAttachment, onError: setReferenceError })
+  const attachmentApi = useComposerAttachments({ surface: 'agent-composer', attachments, setAttachments, settleAttachment: settleProjectAgentAttachment, onError: setReferenceError })
   const conversationId = `${openProjectId}:${data.activeThreadId}`
   const mentions = useAgentReferenceMentions({ projectId: openProjectId, conversationKey: conversationId, attachments, api:attachmentApi, draft, setDraft, onError:setReferenceError })
   // 草稿一个项目一份，换对话照旧跟着；身份带上对话，换了对话撤销从头记，退不出别的对话已经发出去的话。
@@ -300,16 +300,13 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
 
   // 收起后那颗状态点读的是同一份判据（`residentActivity` 只是它的投影口，
   // 图标条不在这棵子树里，够不着回合状态）。
-  const publishActivity = useResidentActivityStore((state) => state.setResidentActivity)
   const activityTone = data.running
     ? 'bg-nomi-accent'
     : data.primaryPending ? 'bg-nomi-warning' : 'bg-nomi-ink-30'
   const activityLabel = data.running
     ? labels.queue.running
     : data.primaryPending ? t('agentPanelV4.waitingApproval') : t('agentPanelV4.ready')
-  React.useEffect(() => {
-    publishActivity(activityTone, activityLabel)
-  }, [activityLabel, activityTone, publishActivity])
+  useReportResidentActivity(activityTone, activityLabel, data.flow.length > 0)
 
   /**
    * 收起后 logo 上叠的那一格（2026-09-06 用户改）。
@@ -323,6 +320,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
   const dockFailed = Boolean(actions.error) || actions.tidyFailure !== undefined || lastFlowFailed(data.flow)
   // 合并状态和脸的状态（脸不算待确认，NomiEntryTopbar 板 B5）由同一个 hook 一次求出，宿主只读这一处。
   const { status: dockStatus, faceStatus: dockFaceStatus } = useV4DockStatus({
+    conversation: conversationId,
     // 整理到他点的那次有了回话才算停：先停、后知道没成，中间会闪一下「刚做完」。
     running: data.running || actions.tidying,
     pendingCount: dockPendingCount,
@@ -393,6 +391,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
   const submit = React.useCallback((choice: 'primary' | 'secondary' = 'primary') => {
     const text = draft.trim()
     if (!text) return
+    setReferenceError('')
     void actions.send(text, { choice })
   }, [actions, draft])
 
@@ -401,19 +400,19 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
    * 已经在框里就不动光标；否则放到句末。返回的是焦点真的进了编辑器没有——收起时面板还在看不见的容器里，
    * 这一帧落空，请求留到下一帧。
    */
-  const focusComposer = React.useCallback(() => focusEditorAtEnd(mentions.editorRef.current), [mentions.editorRef])
+  const focusComposer = React.useCallback((select?: string) => focusComposerEditor(mentions.editorRef.current, select), [mentions.editorRef])
   useResidentComposerFocusRequest(focusComposer)
 
   /**
-   * 空态起手 chip：把那句话填进 composer 并把光标交给用户——**不发送**。
+   * 对话还空着时点的那一句：填进 composer 并把光标交给用户——**不发送**。最该换的词（`select`）已经选上。
    *
-   * 发送要花钱、要动项目，第一句话该由他自己按下去；chip 只负责替他省掉「不知道该说什么」。
+   * 发送要花钱、要动项目，第一句话该由他自己按下去；这里只替他省掉「不知道该说什么」。
    * 聚焦是请求而不是在回调里直接 `focus()`：那一刻 `value` 还是旧的，光标会落在字符串开头，
    * 用户接着打字就插在句首。请求在这次提交之后才取，新句子已经在框里，插入点放到末尾。
    */
-  const startFromStarter = React.useCallback((prompt: string) => {
+  const startFromStarter = React.useCallback((prompt: string, select?: string) => {
     setDraft(prompt)
-    requestResidentComposerFocus()
+    requestResidentComposerFocus(select)
   }, [setDraft])
 
   /**
@@ -501,8 +500,6 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
   // 选中的就是上面摆着属性的那一段，输入框上不再写一遍它的名字；选了好几段才写。
   const liveChips = useResidentComposerContext(surface, data.skills, data.skillLabel, attachmentApi.removeAttachment)
     .filter((chip) => !card?.side || chip.kind !== 'clip')
-  const attachmentInput = <input ref={attachmentApi.inputRef} type="file" multiple accept={COMPOSER_ATTACHMENT_ACCEPT}
-    className="hidden" tabIndex={-1} aria-hidden="true" onChange={attachmentApi.onInputChange} />
   // 收起 = 外壳把面板收起、入口在顶栏最右（NomiEntryTopbar 板 2026-11-22：收起 / 浮窗 / 停靠三形态，src/ui/app-shell/shell/ShellAgentHost.tsx）。
   // 收起时**不换一棵树**：同一个面板原样挂着，只是外壳把它的 DOM 挪进看不见的容器——待确认卡的勾选与折叠、
   // 滚动、历史分页、线程菜单、草稿都不丢（#1136 评审阻断 1）。时间轴回执、计划预览、附件选择器照常跑。
@@ -517,6 +514,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
       data-agent-collapsed={collapsed ? 'true' : undefined}
       data-agent-surface={surface}
       data-agent-approval-mode={actions.permission}
+      {...attachmentApi.dropTarget}
       onKeyDownCapture={(event) => {
         if (event.key === 'Escape' && !isPromptCompositionKey(event.nativeEvent)) {
           const target = event.target as HTMLElement | null
@@ -529,9 +527,9 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
     >
       <TimelineAgentReceiptEffect />
       {timelineEditHighlight}
-      {attachmentInput}
       <AgentPanelV4Panel
         conversationKey={conversationKey}
+        receiptOwner={JSON.stringify([data.snapshot.workspaceId, data.snapshot.active.lane, data.activeThreadId])}
         width={size.width}
         height={size.height}
         legacy={data.snapshot.active.legacy}
@@ -543,10 +541,9 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
           return laneClient.projection().history?.before
         } : undefined}
         flowTail={hasTextModel === false && flow.length > 0 ? <>{shotVerifyFeedback}<NoTextModelRecoveryCard /></> : shotVerifyFeedback}
-        {...(hasTextModel === false ? { emptyOverride: <NoTextModelRecoveryCard /> } : {})}
-        surface={surface}
+        empty={collapsed ? null : <V4EmptyState surface={surface} onStarter={startFromStarter} width={size.width} height={size.height}
+          connect={hasTextModel === false ? <NoTextModelRecoveryCard /> : undefined} />}
         card={card}
-        onStarter={startFromStarter}
         slot={activeSlot}
         {...(!autoMode.slot && spend.slot && spendBody ? { slotBody: spendBody } : activeSlot && activeSlot === areaAsk?.slot ? { slotBody: areaAsk.body } : {})}
         {...(panelErrorBanner ? { errorBanner: panelErrorBanner } : {})}
@@ -602,7 +599,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
           onMentionSelect: mentions.onMentionSelect,
           onSubmit: submit,
           onStop: actions.stop,
-          onAddFile: () => attachmentApi.inputRef.current?.click(),
+          ...attachmentApi.composerEntry,
           onAddReference: pickReferenceOnCanvas,
           modelLabel: hasTextModel === false && !data.selectedModel
             ? t('onboardingProviders.entries.modelChipEmpty')

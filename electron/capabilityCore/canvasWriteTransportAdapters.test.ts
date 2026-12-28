@@ -198,7 +198,7 @@ describe("canvas.write Pi transport", () => {
     expect(test.capture).toHaveBeenCalledWith({ operation: "set_node_prompt", nodeId: "client-alias", signal });
     expect(prepared?.invocation.input).toEqual({
       operation: "set_node_prompt",
-      nodeId: "client-alias",
+      nodeId: "node-real",
       prompt: "new prompt",
     });
     expect(prepared?.invocation.target).toEqual({ kind: "canvas", nodeIds: ["node-real"] });

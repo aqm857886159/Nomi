@@ -34,11 +34,15 @@ try {
   await multi.click()
   const detail = page.getByRole('dialog', { name: '跨镜一致性', exact: true })
   await expect(detail.getByRole('heading', { name: '跨镜一致性', exact: true })).toBeVisible()
-  await expect(detail.getByRole('heading', { name: '一、一致性的五个维度', exact: true })).toBeVisible()
+  await expect(detail.getByRole('heading', { name: '一、一致性的六个维度', exact: true })).toBeVisible()
   await expect(detail).not.toContainText('metadata:')
   await page.screenshot({ path: path.join(output, '02-detail.png') })
   await detail.getByRole('button', { name: '放进对话', exact: true }).click()
-  await expect(page.locator('[data-v4-chip="skill"]').first()).toContainText('跨镜一致性')
+  const firstChip = page.locator('[data-v4-chip="skill"]').first()
+  await expect(firstChip).toContainText('跨镜一致性')
+  const firstChipProof = await proveProbe(firstChip, '已挂载「跨镜一致性」技能芯片')
+  await firstChip.getByRole('button').click()
+  await expectAbsent(page.locator('[data-v4-chip="skill"]'), { provenBy: firstChipProof, message: '移除后才允许放入下一个技能' })
   // 入仓的第三方技能「Seedance 2 官方提示词优化」：中英界面各走一遍——技能库搜得到（名字随界面语言）、详情里带出处与许可、放进对话后芯片挂上。
   // 选这条而不是 lane-live-skills：这条本来就走「技能库 → 详情 → 放进对话」，且是唯一量到真实内置技能卡的那条；lane-live 走的是导入用户技能。
   const intake = { 'zh-CN': { search: 'Seedance 2 官方提示词优化', title: 'Seedance 2 官方提示词优化', add: '放进对话' }, en: { search: 'Seedance 2 Official Prompt Guide', title: 'Seedance 2 Official Prompt Guide', add: 'Add to chat' } }
@@ -65,8 +69,12 @@ try {
     await expect(seedance).not.toContainText('metadata:')
     await page.screenshot({ path: path.join(output, `07b-seedance-detail.${locale}.png`) })
     await seedance.getByRole('button', { name: text.add, exact: true }).click()
-    await expect(page.locator('[data-v4-chip="skill"]').filter({ hasText: text.title }).first(), `${locale}：放进对话后芯片没挂上「${text.title}」`).toBeVisible()
+    const seedanceChip = page.locator('[data-v4-chip="skill"]').filter({ hasText: text.title }).first()
+    await expect(seedanceChip, `${locale}：放进对话后芯片没挂上「${text.title}」`).toBeVisible()
     await page.screenshot({ path: path.join(output, `08-seedance-attached.${locale}.png`) })
+    const seedanceChipProof = await proveProbe(seedanceChip, `${locale}：已挂载 Seedance 技能芯片`)
+    await seedanceChip.getByRole('button').click()
+    await expectAbsent(page.locator('[data-v4-chip="skill"]'), { provenBy: seedanceChipProof, message: `${locale}：移除已挂技能芯片以供下一项使用` })
   }
   await page.locator(COMPOSER_SKILL).first().click()
   const selectedPicker = await agentSlashMenu(page)

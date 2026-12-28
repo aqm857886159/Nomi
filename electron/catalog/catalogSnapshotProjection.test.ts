@@ -165,7 +165,7 @@ describe("catalogSnapshotProjection privacy & monotonic revision boundary", () =
         },
       },
     });
-    store.upsertModelCatalogMapping({
+    store.mutateCatalog((tx) => tx.upsertMapping({
       vendorKey: "relay",
       modelKey: "demo-img",
       taskKind: "text_to_image",
@@ -176,7 +176,7 @@ describe("catalogSnapshotProjection privacy & monotonic revision boundary", () =
         path: "/v1/images",
         headers: { Authorization: `Bearer ${SENTINEL_HEADER_SECRET}` },
       },
-    });
+    }));
 
     const initialSnapshot = store.getModelCatalogSnapshot();
     expect(pushed.length).toBeGreaterThanOrEqual(4);

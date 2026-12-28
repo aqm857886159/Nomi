@@ -50,7 +50,7 @@ vi.mock('../../generationCanvas/agent/availableModels', async importOriginal => 
   ...await importOriginal<typeof import('../../generationCanvas/agent/availableModels')>(), listAvailableModelsForAgent: fixture.models,
 }))
 vi.mock('react-i18next', async importOriginal => ({
-  ...await importOriginal<typeof import('react-i18next')>(), useTranslation: () => ({ t: (key: string) => key }),
+  ...await importOriginal<typeof import('react-i18next')>(), useTranslation: () => ({ t: (key: string, detail?: { excess?: number }) => key === 'runtime.attachments.sendLimit' ? [key, detail?.excess].join(' ') : key }),
 }))
 vi.mock('../lane/laneClient', () => ({ laneClient: { context: () => fixture.owner, say: fixture.say,
   prepareInput: () => fixture.prepareInput(),
@@ -66,7 +66,7 @@ vi.mock('../../generationCanvas/agent/proposalUndo', () => ({ getCommittedPropos
 vi.mock('../../generationCanvas/agent/canvasSystemPrompt', () => ({ buildStaticAgentSystemPrompt: () => 'generation domain prompt' }))
 
 const onFull = vi.fn()
-function mountActions(surface: 'creation' | 'generation' | 'storyboard' = 'generation', renderer?: ReturnType<typeof createReactTestRenderer>, latest?: { current?: AgentPanelV4Actions }) {
+function mountActions(surface: 'creation' | 'generation' | 'storyboard' = 'generation', renderer?: ReturnType<typeof createReactTestRenderer>, latest?: { current?: AgentPanelV4Actions; refresh?: () => void }) {
   let actions!: AgentPanelV4Actions
   function Consumer() {
     actions = useAgentPanelV4Actions(surface, { context: { full: fixture.full }, running: fixture.running, snapshot: { workspaceId: 'workspace-a', lanes: [{ laneName: 'main', sessionId: 'session-main' }], active: { lane: 'main', queues: [{ entryId: 'queued-1' }] } } } as unknown as AgentPanelV4Data, onFull)
@@ -74,8 +74,12 @@ function mountActions(surface: 'creation' | 'generation' | 'storyboard' = 'gener
     return null
   }
   if (renderer) {
-    renderer.render(React.createElement(Consumer))
-    renderer.flushPassiveEffects()
+    const refresh = () => {
+      renderer.render(React.createElement(Consumer))
+      renderer.flushPassiveEffects()
+    }
+    if (latest) latest.refresh = refresh
+    refresh()
   } else renderToStaticMarkup(React.createElement(Consumer))
   return actions
 }
@@ -250,7 +254,7 @@ describe('composer sends commit local cleanup only after current admission', () 
     expect(fixture.models).not.toHaveBeenCalled()
   })
 
-  it('clamps oversized storyboard plans, titles, shotIds, and attachments to LANE_COMPOSER_CONTEXT_LIMITS at capture', async () => {
+  it('agent file boundary: preserves all oversized draft attachments, sends exactly the limit and keeps storyboard bounds', async () => {
     fixture.say.mockResolvedValue({ ok: true })
     fixture.state.activeStoryboardId = 'plan-0'
     fixture.state.storyboardDesignsByDocumentId = {
@@ -277,15 +281,32 @@ describe('composer sends commit local cleanup only after current admission', () 
       contentType: 'image/png',
       kind: 'image' as const,
     }))
-    const actions = mountActions('creation')
+    const renderer = createReactTestRenderer()
+    const latest: { current?: AgentPanelV4Actions; refresh?: () => void } = {}
+    const actions = mountActions('creation', renderer, latest)
+    const before = fixture.state.projectAgentAttachments
+    expect(await actions.send('update storyboard')).toBe(false)
+    renderer.flushPassiveEffects()
+    expect(latest.current?.failure?.localizedReason).toBe('runtime.attachments.sendLimit 10')
+    expect(fixture.say).not.toHaveBeenCalled()
+    expect(fixture.state.projectAgentAttachments).toBe(before)
+    fixture.state.projectAgentAttachments = before.slice(0, -1)
+    latest.refresh!()
+    expect(latest.current?.failure?.localizedReason).toBe('runtime.attachments.sendLimit 9')
+    fixture.state.projectAgentAttachments = before.slice(0, LANE_COMPOSER_CONTEXT_LIMITS.maxAttachments)
+    latest.refresh!()
+    expect(latest.current?.failure).toBeNull()
+    expect(latest.current?.error).toBe('')
+    expect(fixture.say).not.toHaveBeenCalled()
     expect(await actions.send('update storyboard')).toBe(true)
     const context = fixture.say.mock.calls[0][2]
     expect(context.storyboardTarget.plans).toHaveLength(LANE_COMPOSER_CONTEXT_LIMITS.maxStoryboardPlans)
     expect(context.storyboardTarget.plans[0].title).toHaveLength(LANE_COMPOSER_CONTEXT_LIMITS.maxStoryboardPlanTitleLength)
     expect(context.storyboardTarget.shotIds).toHaveLength(LANE_COMPOSER_CONTEXT_LIMITS.maxStoryboardShotIds)
     expect(context.attachments).toHaveLength(LANE_COMPOSER_CONTEXT_LIMITS.maxAttachments)
-    expect(fixture.state.projectAgentAttachments).toHaveLength(10)
+    expect(fixture.state.projectAgentAttachments).toHaveLength(0)
     expect(fixture.state.projectAgentReferences).toHaveLength(20)
+    renderer.close()
   })
 
   it('preserves structured LaneCommandFailure identity, raw diagnostic, and localizedReason in projectActionFailure', () => {

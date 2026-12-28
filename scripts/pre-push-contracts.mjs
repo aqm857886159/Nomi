@@ -13,7 +13,7 @@
 //   · 只有作为钩子被调用（分发器设的 NOMI_GIT_HOOK_DISPATCH=pre-push 标记 + 收到 <remote名> <url>，缺一不可）才读 stdin 的 ref 行；手动跑（无参数）不读 stdin、按「推当前 HEAD」检查——
 //     子 agent 的 shell 里 stdin 是永不关闭的管道，读它会一直挂（2026-10-09 挂了 600–1700 秒）。
 //   · 取不到 origin/main = 全部门岗都跑（宁可多跑，不拿算不出来当通过）。
-//   · 请求还是草稿、或还没开请求：只跑 DRAFT_GATES（2026-12-27）。是不是草稿只从 GitHub 读（lib/pushRound.mjs 的 onlyDrafts），没有参数能指定。
+//   · 请求还是草稿、或还没开请求：按 selectDraftGates 检查证据、测试等待、分层与控件。是不是草稿只从 GitHub 读（lib/pushRound.mjs 的 onlyDrafts），没有参数能指定。
 //   · 超过 60 秒的门岗不放进推送前（见 SLOW_GATES），它们仍在 CI 的 Contracts 里；清单和理由写在下面。
 //
 // 用法（钩子自动调；手动重跑同一套）：
@@ -29,6 +29,7 @@ import { reclaimNote, terminateAndReclaim } from './_test-temp.mjs'
 import { recordBlockEvent } from './lib/blockEvents.mjs'
 import { datedDebtWarnings } from './lib/datedDebts.mjs'
 import { gitPaths } from './lib/gitPaths.mjs'
+import { isWaitTestPath } from './lib/testWaitInputs.mjs'
 import { parsePushRefs, pushDecision } from './lib/pushRound.mjs'
 import { resolvePullRequestBody } from './lib/prBody.mjs'
 import { processTreeSpawnOptions, startTreeGuard } from './lib/processTree.mjs'
@@ -45,10 +46,10 @@ const blockContext = { stage: 'quick', gates: [] }
 
 /** 同时跑几个门岗：mjs-parse 自己就开 8 个子进程，再叠太多反而更慢。 */
 export const CONCURRENCY = Math.min(6, Math.max(3, os.availableParallelism() - 2))
-/** 多进程重门岗（test:related / test:node-scan-guards / test:scan-guards / typecheck）同时最多跑几个：避免 4 个一起起大量子进程把 CPU 打满、饿死 75s 的相关单测。 */
+/** 多进程检查与全库依赖图共用重门岗并发上限，避免挤占相关单测的预算。 */
 export const MAX_HEAVY_CONCURRENCY = 2
 /** 按优先顺序排：test:related 排首位最先起，避免在 5 份 tsc + 批量 vitest 夹击下超时。 */
-export const HEAVY_GATES = Object.freeze([RELATED_TESTS_GATE.name, 'test:node-scan-guards', SCAN_GUARDS_GATE, 'typecheck'])
+export const HEAVY_GATES = Object.freeze([RELATED_TESTS_GATE.name, 'test:node-scan-guards', SCAN_GUARDS_GATE, 'typecheck', 'check:boundaries'])
 /** 失败时回放每个门岗输出的最后几行——够定位，不灌屏。 */
 export const FAILURE_TAIL_LINES = 25
 
@@ -71,7 +72,7 @@ export const PRE_PUSH_GATES = Object.freeze([
   // 2026-11-23 T-8 与 2026-11-28 SM-gates-B2 收口：纯语法 / 模块边门岗已迁入 eslint.config.mjs 与 .dependency-cruiser.mjs，推送前由 lint:changed 覆盖。
   { name: 'check:tokens', when: (files) => touchesGateInputs('check:tokens', files) },
   { name: 'check:vocabularies', when: (files) => touchesGateInputs('check:vocabularies', files) },
-  { name: 'check:controls', when: (files) => touchesGateInputs('check:controls', files) },
+  { name: 'check:controls', docsToo: true, when: (files) => touchesGateInputs('check:controls', files) },
   { name: 'check:store-lifetime', when: (files) => touchesGateInputs('check:store-lifetime', files) },
   { name: 'check:icon-semantics', when: (files) => touchesGateInputs('check:icon-semantics', files) },
   { name: 'check:error-registries', when: (files) => touchesGateInputs('check:error-registries', files) },
@@ -100,6 +101,7 @@ export const PRE_PUSH_GATES = Object.freeze([
   { name: 'check:tikhub-search', when: null },
   { name: 'check:nul-bytes', when: null },
   { name: 'check:git-path-quoting', when: null },
+  { name: 'check:boundaries', when: (files) => touchesGateInputs('check:boundaries', files) },
   // 2026-12-17：下面几道是大门里本机十几秒内能跑完的「检查本体」，按改动碰到的输入挑（输入范围见 GATE_INPUTS）。
   // check:i18n-visible-text 是从 check:i18n 拆出的整库可见文案扫描（1–2 秒）；概念登记的单测套件照 gateCommands 的规矩，改到它们自己的文件才带。
   // docsToo：登记本身就是 docs 下的 json，纯文档 diff 也要跑（#2026 是纯文档 diff 在 CI 才红）
@@ -107,11 +109,22 @@ export const PRE_PUSH_GATES = Object.freeze([
   { name: 'check:concept-owners', docsToo: true, when: (files) => touchesGateInputs('check:concept-owners', files) },
 ])
 
-/**
- * 草稿推送只查这些：推出去就留在公开历史里、转正式再查已经晚了的东西。查密钥是钩子的上一步（git-hooks.json），任何推送都跑。
- * 其余的草稿转正式时云端全跑。2026-12-27 实测一次草稿推送占着推送位 100 多秒，多数还要并进别的车再整套查一遍。
- */
+/** 草稿原本只查公开证据。转正式不会再触发 Git，这里先检查与改动有关的规则。 */
 export const DRAFT_GATES = Object.freeze(['check:no-evidence-binaries'])
+
+export function useChangedWaits(files) {
+  return files !== null && !files.some(file => file === 'scripts/station-waits-baseline.json' || file === 'scripts/vi-waitfor-timeout-baseline.json')
+    && !touchesImplementation('check:test-waits', files)
+}
+
+export function selectDraftGates(files) {
+  const selected = [...DRAFT_GATES]
+  if (files === null || files.some(isWaitTestPath) || !useChangedWaits(files)) selected.push('check:test-waits')
+  for (const name of ['check:boundaries', 'check:controls']) {
+    if (files === null || touchesGateInputs(name, files)) selected.push(name)
+  }
+  return selected
+}
 
 const VITEST_ENTRY = 'node_modules/vitest/vitest.mjs'
 
@@ -446,12 +459,31 @@ export const TIMED_OUT = 124
 const markOf = (result) => (result.status === 0 ? '✅' : result.status === TIMED_OUT ? '⏱' : '✖')
 const verdictOf = (result) => (result.status === TIMED_OUT ? ' 没跑完，云端会跑完整的，红了照样合不进主线' : '')
 
+/** 正文门岗推送档只提醒不拦（自写净增、新依赖、待补底线复核等）；status=0 时把它的 `⚠` 行和紧跟的 `→` 提示原样回放，免得推完静默到 CI「PR Body」才红。 */
+function bodyGateWarnings(result) {
+  if (!BODY_GATES.includes(result.name) || result.status !== 0) return []
+  const warnings = []
+  let keepHint = false
+  for (const raw of String(result.output ?? '').split(/\r?\n/)) {
+    const trimmed = raw.trim()
+    if (trimmed.startsWith('⚠')) {
+      warnings.push(`[pre-push] ${trimmed}`)
+      keepHint = true
+    } else if (keepHint && trimmed.startsWith('→')) {
+      warnings.push(`[pre-push]   ${trimmed}`)
+    } else {
+      keepHint = false
+    }
+  }
+  return warnings
+}
+
 /** failed 只收真红，拦不拦推送只看它；没跑完的（124）各打一行，不进 failed。 */
 export function formatSummary(results) {
   const failed = results.filter((result) => result.status !== 0 && result.status !== TIMED_OUT)
   const out = []
   for (const result of results) out.push(`[pre-push] ${markOf(result)} ${result.name}（${(result.ms / 1000).toFixed(1)}s）${verdictOf(result)}${result.note ? ` ${result.note}` : ''}`)
-  for (const result of results) if (result.status === 0) out.push(...datedDebtWarnings(result.output))
+  for (const result of results) if (result.status === 0) out.push(...datedDebtWarnings(result.output), ...bodyGateWarnings(result))
   if (failed.length === 0) return { text: out.join('\n'), failed }
   out.push('')
   for (const result of failed) out.push(`──── ${markOf(result)} ${result.name} ────`, tail(result.output, FAILURE_TAIL_LINES), '')
@@ -515,7 +547,8 @@ export async function main(argv = process.argv.slice(2), { stdinText = null, hoo
     try { stdinText = fs.readFileSync(0, 'utf8') } catch { stdinText = '' }
   }
   const inMain = (sha) => { try { git(['merge-base', '--is-ancestor', sha, 'origin/main']); return true } catch { return false } }
-  const decision = pushDecision(parsePushRefs(stdinText), headSha, inMain, { remoteUrl: argv[1], cwd: repoRoot })
+  const files = changedFiles()
+  const decision = pushDecision(parsePushRefs(stdinText), headSha, inMain, { remoteUrl: argv[1], cwd: repoRoot, changedFiles: files })
   if (!decision.check) {
     console.error(`[pre-push] 跳过：${decision.reason}`)
     return 0
@@ -526,10 +559,9 @@ export async function main(argv = process.argv.slice(2), { stdinText = null, hoo
     return 1
   }
 
-  const files = changedFiles()
   if (files === null) console.error('[pre-push] 算不出 origin/main...HEAD 的改动（本地没有 origin/main？）——全部门岗都跑')
-  const selected = new Set(decision.draft ? DRAFT_GATES : [...selectGates(files), ...BODY_GATES])
-  if (decision.draft) console.error('[pre-push] 请求还是草稿（或还没开），本机只查推出去就收不回的；转正式时云端全跑。想现在就全查：node scripts/pre-push-contracts.mjs')
+  const selected = new Set(decision.draft ? selectDraftGates(files) : [...selectGates(files), ...BODY_GATES])
+  if (decision.draft) console.error('[pre-push] 请求还是草稿（或还没开），本机按文件查公开证据、测试等待、分层与控件；转正式时云端全跑。想现在就全查：node scripts/pre-push-contracts.mjs')
   const changed = files ?? []
   console.error(`[pre-push] 改动 ${files === null ? '（未知）' : `${files.length} 个文件`}，跑：${[...selected].join('、')}`)
 
@@ -547,7 +579,8 @@ export async function main(argv = process.argv.slice(2), { stdinText = null, hoo
           const gateEnv = gate.name === 'check:filesize' && files !== null
             ? { NOMI_FILESIZE_PATHS: JSON.stringify(changed) }
             : {}
-          last = await runNode(commandArgv, gateEnv, { name: gate.name })
+          const partial = decision.draft && gate.name === 'check:test-waits' && !commandArgv.includes('--test') && useChangedWaits(files)
+          last = await runNode(partial ? [...commandArgv, '--changed'] : commandArgv, gateEnv, { name: gate.name })
           if (last.status !== 0) break
         }
         return { name: gate.name, status: last.status, output: last.output, ms: Date.now() - started }

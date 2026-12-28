@@ -1,4 +1,5 @@
 import React from 'react'
+import type { TFunction } from 'i18next'
 import type { WorkspaceMode } from '../../workbenchStore'
 
 export type ResidentSurface = Extract<WorkspaceMode, 'creation' | 'storyboard' | 'generation' | 'preview'>
@@ -7,6 +8,11 @@ export type ResidentSurface = Extract<WorkspaceMode, 'creation' | 'storyboard' |
 export function lastFlowFailed(flow: readonly { kind: string; recovered?: true }[]): boolean {
   const last = flow[flow.length - 1]
   return last?.kind === 'error' && !last.recovered
+}
+
+/** 一条对话在列表和提示里叫什么：他说的第一句话。一句都没说过 = 「未命名对话」，只贴了东西没写字 = 「图片」。 */
+export function residentThreadName(thread: { title?: string } | undefined, t: TFunction): string {
+  return thread?.title === undefined ? t('agentResident.untitledThread') : thread.title || t('agentResident.imageThread')
 }
 
 /**
