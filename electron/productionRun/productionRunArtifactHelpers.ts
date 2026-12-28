@@ -4,6 +4,7 @@ import { isTimelineTransitionType } from '../shared/timeline/transitionTypes'
 import { sanitizeCapabilityErrorText } from '../shared/agentCapabilities/capabilityErrorProjection'
 import { buildProductionDeepLink } from './productionDeepLink'
 import { safeProjectRelativePath, type ArtifactProjection } from './artifactProjection'
+import { isCanvasPreviewState } from '../shared/canvas/canvasMediaPreview'
 import type { ProductionArtifact, ProductionRun } from './productionRunTypes'
 
 export type ScriptProvenance = {
@@ -204,4 +205,21 @@ export function buildPlanAttachPayload(input: {
     expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
   }
   return { artifactId, jobs, gate }
+}
+
+/** 对账找回来的一份产物（两种供应商接法的公共形状）。 */
+export type ReconciledAsset = { type?: string; url?: string; thumbnailUrl?: string | null; previewState?: string; durationSeconds?: number; lastFrame?: { url: string | null } }
+
+/** 这份产物账上的种类和媒体事实：预览两栏、时长、视频附带的尾帧（不在本地就记「没给」）。 */
+export function reconciledMediaFields(asset: ReconciledAsset, relativePath: string, localPath: (rawUrl: unknown) => string | undefined) {
+  const thumbnailRelativePath = localPath(asset.thumbnailUrl)
+  const kind: ProductionArtifact['kind'] = asset.type === 'video' ? 'video' : asset.type === 'audio' ? 'audio' : 'image'
+  return {
+    kind,
+    projectRelativePath: relativePath,
+    ...(thumbnailRelativePath && thumbnailRelativePath !== relativePath ? { thumbnailRelativePath } : {}),
+    ...(isCanvasPreviewState(asset.previewState) ? { previewState: asset.previewState } : {}),
+    ...(asset.durationSeconds ? { durationSeconds: asset.durationSeconds } : {}),
+    ...(asset.lastFrame ? { lastFrame: { projectRelativePath: localPath(asset.lastFrame.url) ?? null } } : {}),
+  }
 }

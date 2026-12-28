@@ -24,7 +24,7 @@ const CANVAS_ACTION_LAYERS = {
   resetGenerationAiConversation: 'session', copySelectedNodes: 'session', cutSelectedNodes: 'edit',
   duplicateNodesForDrag: 'edit', duplicateSelectedNodes: 'edit', pasteNodes: 'edit', readSnapshot: 'session', readDocumentSnapshot: 'session',
   addNode: 'edit', addNodes: 'edit', commitPersistedChange: 'session', updateNode: 'edit', updateNodes: 'edit',
-  updateNodePrompt: 'edit', setNodeResultStackOpen: 'edit', setNodeMainResult: 'edit', writeNodeBody: 'edit', restoreNodeBody: 'edit', setNodeText: 'edit', moveNode: 'edit', moveNodes: 'edit', moveSelectedNodes: 'edit',
+  updateNodePrompt: 'edit', setNodeResultStackOpen: 'session', setNodeMainResult: 'edit', writeNodeBody: 'edit', restoreNodeBody: 'edit', setNodeText: 'edit', moveNode: 'edit', moveNodes: 'edit', moveSelectedNodes: 'edit',
   tidyCategory: 'edit', deleteSelectedNodes: 'edit', selectNode: 'session', selectNodes: 'session',
   clearSelection: 'session', selectAllNodes: 'session',
   duplicateNodeForRegeneration: 'edit', reassignNodeCategory: 'edit', copyNodeToCategory: 'edit', deleteNode: 'edit',
@@ -44,7 +44,7 @@ const CANVAS_ACTION_LAYERS = {
 type ActionsOfLayer<Layer extends CanvasActionLayer> = {
   [K in ActionName]: (typeof CANVAS_ACTION_LAYERS)[K] extends Layer ? K : never
 }[ActionName]
-/** 会改项目文档的动作：存了盘就必须也写进日志，不然断开重开会丢（canvasEventReplay.property.test.ts 逐个走一遍，少一个编译不过）。 */
+/** 会改项目文档的动作：存了盘就必须也写进日志，不然断开重开会丢（canvasEventReplay.property.test.ts 逐个走一遍，少一个编译不过）。 @internal 只给测试用 */
 export type CanvasWriteAction = Exclude<ActionName, ActionsOfLayer<'session'> | 'restoreSnapshot' | 'applyEventTail'>
 type SameKeys<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false
 const documentLayerIsTheCommitPort: SameKeys<ActionsOfLayer<'document'>, keyof CanvasDocumentActions> = true

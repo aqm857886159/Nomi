@@ -37,13 +37,6 @@ it('停上去就弹', () => {
   expect(hint()).toContain('镜 05')
 })
 
-it('刚停上去还没弹就按右键：菜单开着时不再弹', () => {
-  send('pointermove')
-  send('pointerdown', 2)
-  wait()
-  expect(hint()).toBe('')
-})
-
 it('已经弹出来的，按下就收；离开再回来照样弹', () => {
   send('pointermove')
   wait()

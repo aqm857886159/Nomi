@@ -8,6 +8,7 @@ import {
   applyParamMap,
   bodyReferencedParamKeys,
   consumedCanonicalKeys,
+  mappedImageOptionFilter,
   ratioResToOpenAiSize,
   type ParamMap,
 } from "./paramTranslate";
@@ -122,6 +123,22 @@ describe("ratioResToOpenAiSize", () => {
     for (const ratio of ["16:9", "9:16", "3:1", "1:3"]) expect(offeredRatios, ratio).toContain(ratio);
     expect(offeredRatios.some((ratio) => { const [a, b] = ratio.split(/\s*[:x]\s*/).map(Number); return Math.max(a, b) > 3 * Math.min(a, b); })).toBe(true);
   });
+  it.each(["ratioResToOpenAiSize", "ratioResToFalImageSize"])("offers exactly the image ratios accepted by %s", transform => {
+    const rules = [{ wire: "size", fromMany: ["custom_shape", "resolution"], transform }];
+    for (const kind of ["text_to_image", "image_edit"]) {
+      const allowed = mappedImageOptionFilter({ rules }, kind)!;
+      expect(allowed("resolution", "1:8")).toBe(true);
+      expect(allowed("aspect_ratio", "1:8")).toBe(true);
+      for (const ratio of [...offeredRatios, "auto", "300:100", " 1 X 8 "]) {
+        const send = () => applyParamMap({ rules }, { custom_shape: ratio, resolution: "2K" }, kind);
+        if (allowed("custom_shape", ratio)) expect(send).not.toThrow();
+        else expect(send).toThrow(/aspect-ratio-unsupported/);
+      }
+    }
+    expect(mappedImageOptionFilter({ rules }, "text_to_video")).toBeUndefined();
+    expect(mappedImageOptionFilter({ rules }, "image_to_video")).toBeUndefined();
+  });
+
   it.each(offeredRatios.flatMap((ratio) => ["1K", "2K", "4K"].map((tier) => [ratio, tier])))(
     "profile ratio %s / %s: a size inside the whole provider domain, or the Nomi refusal when beyond 3:1",
     (ratio, tier) => {

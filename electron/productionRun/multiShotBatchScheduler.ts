@@ -7,7 +7,7 @@ import { logInfo, logWarn } from "../logging/logger";
 import { latestSpendAuthorizationDigest } from "../shared/productionSpendAuthority";
 import { DispatchConsentLapsedError } from "../shared/productionDispatchConsent";
 import { exponentialBackoffMs } from "../shared/retryPolicy";
-import { admitShotsForDispatch, recordLandingFailure, type LandedShotAdmission, type LandShotsOnCanvas } from "./shotLandingAdmission";
+import { admitShotsForDispatch, recordLandingFailure, shotRemovedFromCanvas, type LandedShotAdmission, type LandShotsOnCanvas } from "./shotLandingAdmission";
 import { ProductionRunLockBusyError } from "./productionRunLock";
 
 /**
@@ -225,7 +225,7 @@ export function createMultiShotBatchScheduler(deps: BatchSchedulerDependencies) 
   }
 
   /** 批次自己停下（可查询的停）。原因在停的这一刻写进命令，由生命周期 owner 落成 run.stop。 */
-  function stopRun(reason: "consent_expired" | "failed"): void {
+  function stopRun(reason: "consent_expired" | "failed" | "anchor_detached"): void {
     const run = requireRun(deps);
     if (run.status !== "running") return;
     command(run, "run.status", { status: "needs_attention", reason }, `batch-stop-${reason}-${run.revision}`);
@@ -242,6 +242,11 @@ export function createMultiShotBatchScheduler(deps: BatchSchedulerDependencies) 
    * 授权按镜批之后，它只会停下一镜用户亲手批过的镜（见 batchScheduleDerivation 文件头）。
    */
   function settleAtRest(result: BatchDerivationResult, consentLapsed: ReadonlySet<string>, landingFailed: ReadonlySet<string>): void {
+    // 重新确认或重试落地都补不回用户删掉的参考卡。保留检查点，等用户重新生成或取消。
+    if (result.checkpoint.status === "pending_anchors" && result.checkpoint.detachedAnchorIds.length > 0) {
+      stopRun("anchor_detached");
+      return;
+    }
     if (consentLapsed.size > 0) {
       stopRun("consent_expired");
       return;
@@ -356,6 +361,48 @@ export function createMultiShotBatchScheduler(deps: BatchSchedulerDependencies) 
     // 这一下 Run 锁被别的写者占着、没派成的单元：不是失败，等一拍再派（不丢、不停批）。
     const lockBusy = new Set<string>();
 
+    /**
+     * 派一个单元，参考卡和视频镜同一处：派不出去**只带走它自己**，返回真派出去没有。
+     *
+     * Run 锁被别的写者占着（别的进程 / 别的写口正在写这个 Run）：什么都还没写、没交，不是这一个的失败——
+     * 记下来等一拍再派。以前它和真失败一样进 failedShots，歇下时还说静止了，这一镜就再没人派（#1139）。
+     *
+     * 其余的错以前视频镜那段、参考卡那段都 `throw error` 逐出 `runToQuiescence`，上游只剩一行 logWarn、无人重踢——
+     * 于是一次瞬时出站失败把整批带走：已经付过钱、真在飞的兄弟停在 `polling` 再没人轮询，Run 连 `needs_attention`
+     * 都不进（2026-09-18 C9 间歇红的根因第三层）。视频镜那段当时就改了，参考卡那段漏着：两张参考一张交不出去，
+     * 另一张已经受理的就没人取回（#91）。两段收成一处，就没有第二份可漏。
+     * 单元的耐久状态由提交那层写（未派发→`needs_attention`，未知→`submission_unknown`），调度器只负责别死；
+     * 交不出去的那张参考不会放行用它的视频——放行看的是检查点，检查点要参考全出来才开。
+     */
+    async function dispatchAlone(task: DispatchTask, admission: LandedShotAdmission): Promise<boolean> {
+      try {
+        return await dispatchWithConsent(task, admission, consentLapsed);
+      } catch (error) {
+        if (error instanceof ProductionRunLockBusyError) {
+          lockBusy.add(task.shotId);
+          logInfo("production-run", "batch-dispatch-lock-busy", { shotId: task.shotId });
+          return false;
+        }
+        if (isShotNotLanded(error)) {
+          if (shotRemovedFromCanvas(requireRun(deps), task.shotId)) {
+            logInfo("production-run", "batch-dispatch-skipped", { shotId: task.shotId, reason: "canvas_detached" });
+          } else {
+            landingFailed.add(task.shotId);
+            logInfo("production-run", "batch-dispatch-not-landed", { shotId: task.shotId });
+          }
+          return false;
+        }
+        failedShots.add(task.shotId);
+        // 派发准入闸拒了（画布接手 / 删了节点 / 急停）：这一镜本来就不该派，不是一次失败，不记成 batch-dispatch-failed。
+        if (isShotClaimDenied(error)) logInfo("production-run", "batch-dispatch-skipped", { shotId: task.shotId, reason: claimDenialReason(error) });
+        else logWarn("production-run", "batch-dispatch-failed", { shotId: task.shotId }, error);
+        return false;
+      }
+    }
+    /** 这一趟里已经派不动的不再碰：重派只会再被拒一次。 */
+    const stillToDispatch = (task: DispatchTask) =>
+      !failedShots.has(task.shotId) && !consentLapsed.has(task.shotId) && !landingFailed.has(task.shotId) && !lockBusy.has(task.shotId);
+
     // A confirmed multi-shot plan drives the run. Gate approval already wrote the only budget
     // authorization; the scheduler may start execution but can never mint or raise spend authority.
     {
@@ -399,19 +446,12 @@ export function createMultiShotBatchScheduler(deps: BatchSchedulerDependencies) 
         openCheckpoint(run, result.checkpoint);
         continue; // re-derive with the gate present
       }
-      // 2. Dispatch anchors first (fresh or a rejected-checkpoint re-attempt). One whose consent went stale is
-      // left alone for the rest of this drive (re-dispatching it would only be refused again).
-      const pendingAnchors = result.anchorDispatch.filter((task) => !consentLapsed.has(task.shotId) && !landingFailed.has(task.shotId) && !lockBusy.has(task.shotId));
+      // 2. Dispatch anchors first (fresh or a rejected-checkpoint re-attempt).
+      const pendingAnchors = result.anchorDispatch.filter(stillToDispatch);
       if (pendingAnchors.length > 0) {
         if (!consumeTick()) break;
         for (const { task, admission } of await admitForDispatch(pendingAnchors, landingFailed)) {
-          try {
-            await dispatchWithConsent(task, admission, consentLapsed);
-          } catch (error) {
-            if (!(error instanceof ProductionRunLockBusyError)) throw error;
-            lockBusy.add(task.shotId);
-            logInfo("production-run", "batch-dispatch-lock-busy", { shotId: task.shotId });
-          }
+          await dispatchAlone(task, admission);
         }
         continue; // re-derive: anchors now have jobs; checkpoint may open next
       }
@@ -419,35 +459,14 @@ export function createMultiShotBatchScheduler(deps: BatchSchedulerDependencies) 
       // 3. Dispatch shots (the derivation only clears them once the checkpoint released / no anchors).
       // Reserve happens inside the Run lock; the ledger's reserve is the hard wall against spending more
       // than was approved — hitting it is a failure of that one shot, like any other dispatch error below.
-      const pendingDispatch = result.shotDispatch.filter((task) => !failedShots.has(task.shotId) && !consentLapsed.has(task.shotId) && !landingFailed.has(task.shotId) && !lockBusy.has(task.shotId));
+      const pendingDispatch = result.shotDispatch.filter(stillToDispatch);
       if (pendingDispatch.length > 0) {
         if (!consumeTick()) break;
         for (const { task, admission } of await admitForDispatch(pendingDispatch, landingFailed)) {
           if (options.maxShotsPerRun !== undefined && dispatchedShots >= options.maxShotsPerRun) {
             return { progress: result.progress, checkpoint: result.checkpoint, quiescent: true };
           }
-          try {
-            if (await dispatchWithConsent(task, admission, consentLapsed)) dispatchedShots += 1;
-          } catch (error) {
-            // Run 锁被别的写者占着（别的进程 / 别的写口正在写这个 Run）：什么都还没写、没交，不是这一镜的失败——
-            // 记下来等一拍再派。以前它和真失败一样进 failedShots，歇下时还说静止了，这一镜就再没人派（#1139）。
-            if (error instanceof ProductionRunLockBusyError) {
-              lockBusy.add(task.shotId);
-              logInfo("production-run", "batch-dispatch-lock-busy", { shotId: task.shotId });
-              continue;
-            }
-            // 派不出去的失败**只带走这一镜**。此前这里 `throw error` 会逐出 `runToQuiescence`，
-            // 上游只剩一行 logWarn、无人重踢——于是一次瞬时出站失败把整批带走：
-            // 已经付过钱、真在飞的兄弟镜停在 `polling` 再没人轮询，剩下的镜从未派发，
-            // Run 连 `needs_attention` 都不进（2026-09-18 C9 间歇红的根因第三层）。
-            // 同文件的 `observeUnitOnce` 早就写着这条防线的理由：「一条抖动不许杀死兄弟镜的长观察」。
-            // 这一镜的耐久状态由提交那层写（未派发→`needs_attention`，未知→`submission_unknown`），
-            // 调度器只负责别死。
-            failedShots.add(task.shotId);
-            // 派发准入闸拒了（画布接手 / 删了节点 / 急停）：这一镜本来就不该派，不是一次失败，不记成 batch-dispatch-failed。
-            if (isShotClaimDenied(error)) logInfo("production-run", "batch-dispatch-skipped", { shotId: task.shotId, reason: claimDenialReason(error) });
-            else logWarn("production-run", "batch-dispatch-failed", { shotId: task.shotId }, error);
-          }
+          if (await dispatchAlone(task, admission)) dispatchedShots += 1;
         }
         continue; // re-derive: dispatched shots now have jobs; stop/completion decided next
       }
@@ -513,6 +532,11 @@ export function createMultiShotBatchScheduler(deps: BatchSchedulerDependencies) 
   }
 
   return { runToQuiescence };
+}
+
+/** 派发前准入复核拒了（shotLandingAdmission.assertShotAdmission 抛出 code: shot_not_landed）。 */
+function isShotNotLanded(error: unknown): boolean {
+  return typeof error === "object" && error !== null && (error as { code?: unknown }).code === "shot_not_landed";
 }
 
 /** 派发准入闸的拒绝（canvasShotClaim 抛出的错误带结构化的 code: production_shot_claimed 与 reason）。 */

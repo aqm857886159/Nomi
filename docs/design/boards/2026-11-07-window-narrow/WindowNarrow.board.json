@@ -339,7 +339,7 @@
     "zh-en",
     "hover"
    ],
-   "component": "src/ui/app-shell/shell/ShellTopBar.tsx:254-302",
+   "component": "src/ui/app-shell/shell/ShellExportButton.tsx",
    "anchor": "未定",
    "status": "implemented",
    "owner": "I-window-narrow-shell",

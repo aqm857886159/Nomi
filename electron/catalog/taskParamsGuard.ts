@@ -7,7 +7,7 @@ import { bodyReferenceSupport, type ModelModeBody, type ReferenceFamily } from "
 import { comparableReferenceUrl, comparableReferenceValues } from "./outboundReferenceUrl";
 import type { ParameterReferenceSelection } from "../shared/contracts/parameterReferenceContract";
 import { carriedReferenceFamilies, carriedReferences, hasImageEditReferences } from "./taskParamsReferences";
-import { taskTemplateParams, type TaskParamsInput } from "./taskParams";
+import { taskTemplateParams, type SendRoute, type TaskParamsInput } from "./taskParams";
 
 /**
  * L3 诚实护栏第三闸（纯函数）：**这条 wire 的 body 到底读不读得到我要发的参考素材**。
@@ -152,6 +152,7 @@ export function imageEditGuardRefusal(
   createBody?: unknown,
   modeBodies?: ModelModeBody[],
   selected?: ParameterReferenceSelection,
+  route?: SendRoute,
 ): Error | null {
   // image_to_prompt is a runtime-fixed multimodal text path: executeTextTask
   // inlines its referenceImages into the one model call itself, so it has no
@@ -186,6 +187,8 @@ export function imageEditGuardRefusal(
     }
   }
   if (kind !== "image_edit" && kind !== "image_to_video") return null;
+  // 手填脚本已经按本次方式的槽下限查过必需输入。传输名称本身不能把“可选”改成必需一张图。
+  if (route?.sends === "script" && route.declared) return null;
   const what = kind === "image_edit" ? "图生图" : "图生视频";
   if (!hasImageEditReferences(request, selected)) {
     const missingReference = `${what}缺少参考图：这次请求里没有任何图片可以发给模型。请连接一张图片节点（或在参考槽添加图片）后再生成${kind === "image_edit" ? "，或切回「文生图」" : ""}。`;

@@ -1,7 +1,7 @@
 /**
- * [INPUT]: 依赖 react、react-i18next、../../../../../../design 的 WorkbenchIconButton、../../../../../../vendor/tablerIcons、../../../../../../utils/cn、
- *          ../../DirectorEditorContext、../../model/directorShotSummaries、../../timeline/timelineCommands（seekTo / togglePlay）、./shotLabels
- * [OUTPUT]: 对外提供 DirectorShotStrip：导演视图底部的镜头条 = 播放行（播放 / 暂停 · 04.9 / 12.0s · N 个镜头实测说明）+ 按时长等比的镜头卡 + 穿过卡片的播放指针
+ * [INPUT]: 依赖 react、react-i18next、../../../../../../design 的 WorkbenchButton / WorkbenchIconButton、../../../../../../vendor/tablerIcons、../../../../../../utils/cn、
+ *          ../../DirectorEditorContext、../CreationModeContext、../../model/directorShotSummaries、../../timeline/timelineCommands（seekTo / togglePlay）、./shotLabels
+ * [OUTPUT]: 对外提供 DirectorShotStrip：导演视图底部空场入口或镜头条 = 播放行（播放 / 暂停 · 04.9 / 12.0s · N 个镜头实测说明）+ 按时长等比的镜头卡 + 穿过卡片的播放指针
  * [POS]: 导演视图（3D-BOX v2）的镜头条（样张 director-3dbox-mockup「v2 + 镜头条」）：只读——卡上景别 / 运镜 / 时间窗全是实测值；
  *        点卡 = 选中这一镜并把播放头放到它开头；Ctrl / Shift / ⌘ 点 = 加选 / 取消（画布「3D-BOX · 正在改：镜头 N」，3c）。
  *        卡的高亮 = 选中（Agent 输入框上的「正在改：镜头 N」同源）；播放指针仍按播放头画在它所在的那张卡里。
@@ -9,14 +9,36 @@
  */
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { WorkbenchIconButton } from '../../../../../../design'
+import { WorkbenchButton, WorkbenchIconButton } from '../../../../../../design'
 import { IconPlayerPause, IconPlayerPlayFilled } from '../../../../../../vendor/tablerIcons'
 import { cn } from '../../../../../../utils/cn'
 import { useDirectorStore, useDirectorStoreApi } from '../../DirectorEditorContext'
 import { formatPlayheadSeconds, type DirectorShotSummary } from '../../model/directorShotSummaries'
 import { seekTo, togglePlay } from '../../timeline/timelineCommands'
 import { nextShotSelection } from '../../model/directorShotFocus'
+import { useCreationMode } from '../CreationModeContext'
 import { useShotLabels } from './shotLabels'
+
+// 静态机位不会自动变成可播放镜头。补齐缺的一项即可，不盖住已有的卡和画中画。
+function EmptyShotStrip(): JSX.Element {
+  const { t } = useTranslation()
+  const { startPlacement, captureCamera, placement, boxDraw, readOnly } = useCreationMode()
+  const scene = useDirectorStore((state) => state.activeScene())
+  const busy = useDirectorStore((state) => Boolean(state.recording || state.videoRecording || state.drawMode))
+  const needsPerson = !scene.objects.some((object) => object.type === 'character')
+  const needsCamera = scene.cameras.length === 0
+  const disabled = placement.active || boxDraw.active || busy
+  return (
+    <div className="flex w-full flex-wrap items-center justify-center gap-2 rounded-nomi-sm border border-dashed border-nomi-line-soft text-caption text-nomi-ink-60">
+      {readOnly || (!needsPerson && !needsCamera) ? t('director.view.empty') : (
+        <>
+          {needsPerson ? <WorkbenchButton size="sm" variant="primary" disabled={disabled} onClick={() => startPlacement('female')}>{t('director.view.placePerson')}</WorkbenchButton> : null}
+          {needsCamera ? <WorkbenchButton size="sm" disabled={disabled} onClick={captureCamera}>{t('director.view.placeCamera')}</WorkbenchButton> : null}
+        </>
+      )}
+    </div>
+  )
+}
 
 export function DirectorShotStrip({ shots, activeIndex, selectedCameraIds }: { shots: readonly DirectorShotSummary[]; activeIndex: number; selectedCameraIds: readonly string[] }): JSX.Element {
   const { t } = useTranslation()
@@ -82,7 +104,7 @@ export function DirectorShotStrip({ shots, activeIndex, selectedCameraIds }: { s
               ) : null}
             </button>
           )
-        }) : <div className="grid w-full place-items-center rounded-nomi-sm border border-dashed border-nomi-line-soft text-caption text-nomi-ink-60">{t('director.view.empty')}</div>}
+        }) : <EmptyShotStrip />}
       </div>
     </section>
   )

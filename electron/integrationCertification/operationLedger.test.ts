@@ -3,11 +3,8 @@ import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  CertificationPersistenceError,
-  OperationLedger,
-  type OperationLedgerWrite,
-} from "./operationLedger";
+import { CertificationPersistenceError } from "./certificationPersistence";
+import { OperationLedger, type OperationLedgerWrite } from "./operationLedger";
 import { ProductionRunLockBusyError } from "../productionRun/productionRunLock";
 import { certificationModeOperationKey } from "./modeIdentity";
 
@@ -450,6 +447,31 @@ describe("OperationLedger", () => {
       submissionState: "settled",
       remoteTaskId: "remote-accepted-1",
     });
+  });
+
+  // 本机做完的格式检查没有「交出去」这一步：查完一次写下结果；查到一半被关掉，账上什么也没有，下次照样能查、也不挡别的接入。
+  it("records a local check in one step and never leaves an interrupted one in flight", () => {
+    const { ledger: store, filePath } = ledger();
+    const operation = created(store.begin(beginInput()));
+    const check = (attempt: number, expectedRevision: number, ok: boolean) => ({
+      operationKey: certificationModeOperationKey("image-v1", "text_to_image", attempt),
+      modelKey: "image-v1", taskKind: "text_to_image" as const, attempt, expectedRevision, now: "2026-08-28T00:00:01.000Z",
+      settledResult: { ok, taskKind: "text_to_image" as const, stage: "contract" as const },
+    });
+
+    // 查到一半进程没了：重开之后账上没有在途的一笔。
+    const reopened = new OperationLedger(filePath);
+    expect(reopened.getByRunId("run-1")).toMatchObject({ checkpoint: "prepared", submissionState: "idle", modeOperations: {} });
+
+    const first = reopened.recordLocalCheck("run-1", check(1, operation.revision, false));
+    expect(first).toMatchObject({ checkpoint: "settled", submissionState: "settled" });
+    expect(() => reopened.recordLocalCheck("run-1", check(1, first.revision, true))).toThrowError(/attempt must advance/i);
+    const second = reopened.recordLocalCheck("run-1", check(2, first.revision, true));
+    expect(second.modeOperations[check(2, 0, true).operationKey]).toMatchObject({ submissionState: "settled", settledResult: { ok: true } });
+    expect(store.begin(beginInput({ runId: "run-2", idempotencyKey: "another-confirmation" })).status).toBe("created");
+
+    const cancelled = reopened.cancel("run-1", { expectedRevision: second.revision, leaseToken: "lease-1", now: "2026-08-28T00:00:02.000Z" });
+    expect(() => reopened.recordLocalCheck("run-1", check(3, cancelled.revision, true))).toThrowError(/cancelled/i);
   });
 
   it("recovers each post-submission and promotion checkpoint after a fresh process", () => {

@@ -38,7 +38,7 @@ export type BlastRadius = {
    * 2026-09-21 之前 `billable` 的类型是字面量 `false`——那时这张工具面上确实没有花钱的动作。
    * 试跑（`nomi_try_model`）进来之后它不再成立：一次真实生成就是花钱。类型**必须**能说出
    * 这件事，否则信封会替我们撒一个不会报错的谎。真正的闸不在类型上，在
-   * `spendGrant` → 渲染层报价确认卡那一条（模型调得动这个工具，但结不了账）。
+   * Run 批准 → 渲染层报价确认卡那一条（模型调得动这个工具，但结不了账）。
    */
   outboundRequests: Array<{ origin: string; count: number; billable: boolean }>;
 };

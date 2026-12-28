@@ -17,6 +17,7 @@
     "timeoutMs": 60000
   },
   "internalGroup": "timeline",
+  "mcpGuidelines": null,
   "mcpTransportFields": null,
   "name": "undo",
   "nextAction": "none",
@@ -24,8 +25,6 @@
   "profiles": [
     "internal"
   ],
-  "promptGuidelines": null,
-  "promptSnippet": "Undo your last change (or a canvas changeId); timeline edits from one request undo together.",
   "publishedJsonSchema": {
     "additionalProperties": false,
     "properties": {

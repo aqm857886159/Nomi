@@ -18,6 +18,7 @@ import { buildOpenAiCompatibleDraft } from '../../electron/providerAdapter/built
 import { validateProviderAdapterDraft } from '../../electron/providerAdapter/validator.ts'
 import { streamProfileMediaToFile } from '../../electron/capabilityCore/generationOutputMaterializer.ts'
 import { classifyGenerationError } from '../../src/workbench/observability/classifyError.ts'
+import { approvedSend } from '../../electron/tasks/approvedRunTestUtils.ts'
 
 vi.mock('electron', async (original) => ({ ...await original(), safeStorage: {
   isEncryptionAvailable: () => true, encryptString: (s) => Buffer.from(`test:${s}`), decryptString: (s) => s.toString().replace(/^test:/, ''),
@@ -38,7 +39,7 @@ async function prepare(shape = 'content', fault = null) {
   upsertModelCatalogVendorApiKey(row.vendorKey, { apiKey: FAKE_RELAY_KEY, enabled: true })
   const project = createProject({ name: 'Protocol matrix', rootPath: path.join(root, 'project') })
   const payload = { vendor: row.vendorKey, request: { kind: 'text_to_video', prompt: 'A blue marble', duration: 4, extras: { projectId: project.id, modelKey: row.modelKey } } }
-  const accepted = await runTask(payload, { spendGate: async () => {} })
+  const accepted = await runTask(...approvedSend(payload))
   const poll = { vendor: row.vendorKey, modelKey: row.modelKey, projectId: project.id, taskKind: 'text_to_video', taskId: accepted.id }
   return { row, project, accepted, poll, card }
 }
@@ -154,8 +155,8 @@ it('a model that only declared image-to-video, run as text-to-video, stops befor
   const row = readCatalog().models.find((m) => m.modelKey === 'opaque-gamma')
   upsertModelCatalogVendorApiKey(row.vendorKey, { apiKey: FAKE_RELAY_KEY, enabled: true })
   const project = createProject({ name: 'Frame only', rootPath: path.join(root, 'project') })
-  const spendGate = vi.fn(async () => {})
-  const failure = await runTask({ vendor: row.vendorKey, request: { kind: 'text_to_video', prompt: 'A blue marble', duration: 1, extras: { projectId: project.id, modelKey: row.modelKey } } }, { spendGate }).then(() => null, (error) => error)
+  const spendGate = vi.fn()
+  const failure = await runTask(...approvedSend({ vendor: row.vendorKey, request: { kind: 'text_to_video', prompt: 'A blue marble', duration: 1, extras: { projectId: project.id, modelKey: row.modelKey } } }, spendGate)).then(() => null, (error) => error)
   // The creation gate refuses a mode the declaration withdrew before the runtime reaches its own "no declared video route" line,
   // so the sentence here is the gate's. Both sentences carry the model-config code, and the canvas path is pinned in canvasRefusalCard.test.ts.
   expect(failure?.message).toMatch(/does not publish taskKind/)

@@ -1,5 +1,7 @@
+import React from 'react'
 import { describe, expect, it } from 'vitest'
-import { dockStatusLabel, resolveDockStatus, resolveDockStatuses, type V4DockLabels } from './agentPanelV4DockStatus'
+import { dockStatusLabel, resolveDockStatus, resolveDockStatuses, useV4DockStatus, type V4DockLabels } from './agentPanelV4DockStatus'
+import { createReactTestRenderer } from './testReactRenderer'
 
 const facts = (over: Partial<Parameters<typeof resolveDockStatus>[0]> = {}) => ({
   running: false,
@@ -37,6 +39,30 @@ describe('⑦ 收起坞 · logo 上叠的那一格', () => {
 
   it('还在跑的时候不提前报完成', () => {
     expect(resolveDockStatus(facts({ running: true, justFinished: true }))).toBe('running')
+  })
+})
+
+describe('⑦ 收起坞 · 「刚做完」只属于跑完的那一段对话', () => {
+  const statusAfter = (...steps: Array<{ conversation: string; running: boolean }>) => {
+    let status = ''
+    const Probe = (props: { conversation: string; running: boolean }) => {
+      ({ status } = useV4DockStatus({ ...props, pendingCount: 0, failed: false }))
+      return null
+    }
+    const renderer = createReactTestRenderer()
+    for (const step of steps) { renderer.render(React.createElement(Probe, step)); renderer.flushPassiveEffects() }
+    renderer.render(null)
+    return status
+  }
+  const finished = [{ conversation: 'a', running: true }, { conversation: 'a', running: false }]
+
+  it('跑完的这一段写着做完，切到别的对话就不写', () => {
+    expect(statusAfter(...finished)).toBe('done')
+    expect(statusAfter(...finished, { conversation: 'b', running: false })).toBe('idle')
+  })
+
+  it('还在跑就切走，新的那一段也不算做完', () => {
+    expect(statusAfter({ conversation: 'a', running: true }, { conversation: 'b', running: false })).toBe('idle')
   })
 })
 

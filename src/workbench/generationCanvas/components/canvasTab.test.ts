@@ -6,7 +6,8 @@ import { createGenerationNode } from '../model/graphOps'
 import { useNodeAttachedPanel } from '../nodes/nodeAttachedPanel'
 import { useClearHiddenNodePromptFocus, useNodePromptFocusRequest, useNodePromptFocusStore } from '../nodes/nodePromptFocus'
 import { runNodeTryRecipe } from '../quickActions/nodeTryRecipes'
-import { __resetGenerationCanvasHistoryForTests, useGenerationCanvasStore } from '../store/generationCanvasStore'
+import { useGenerationCanvasStore } from '../store/generationCanvasStore'
+import { clearHistory as __resetGenerationCanvasHistoryForTests } from '../events/canvasPatchHistory'
 import { createCanvasKeydownHandler } from './useCanvasShortcuts'
 
 const nodes = [

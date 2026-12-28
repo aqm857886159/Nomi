@@ -50,12 +50,13 @@ export function localizeForSend(...args: Parameters<typeof localizeAssetsForVend
   return outsidePaidDispatch(() => localizeAssetsForVendor(...args))
 }
 
-export function assetIngestionResolver(vendor: Vendor, catalog: AssetCatalog, operationIngestion?: AssetIngestion): IngestionResolver {
-  return (mediaKind) => resolveAssetIngestionWithFallback(
-    vendor,
-    catalog.vendors,
-    (key) => decryptApiKeyRecord(catalog.apiKeysByVendor[key]),
-    mediaKind,
-    operationIngestion,
-  )
+export function assetIngestionResolver(vendor: Vendor, source: AssetCatalog | (() => AssetCatalog), operationIngestion?: AssetIngestion): IngestionResolver {
+  // 到真正有本地素材时才读。一次本地化里的图、视频共用这一次，不跨请求。
+  let current: AssetCatalog | undefined
+  return (mediaKind) => {
+    const catalog = current ??= typeof source === 'function' ? source() : source
+    return resolveAssetIngestionWithFallback(
+      vendor, catalog.vendors, (key) => decryptApiKeyRecord(catalog.apiKeysByVendor[key]), mediaKind, operationIngestion,
+    )
+  }
 }

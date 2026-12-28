@@ -3,13 +3,9 @@ import { APIMART_VIDEO_MODELS } from "../../catalog/apimartVideos";
 import { applyBuiltinSeeds } from "../../catalog/seedBuiltins";
 import type { CatalogState } from "../../catalog/types";
 import { getArchetypeById } from "../modelArchetypes/builtInCatalog";
-import {
-  SEEDANCE_2_APIMART_ARCHETYPE,
-  buildVideoModelCandidates,
-  recommendVideoGeneration,
-  sourceBackedVideoProfiles,
-  videoArchetypeIdFromMeta,
-} from "./index";
+import { buildVideoModelCandidates, recommendVideoGeneration, videoArchetypeIdFromMeta } from "./index";
+import { SEEDANCE_2_APIMART_ARCHETYPE } from "./seedanceApimart";
+import { sourceBackedVideoProfiles } from "./registry";
 
 describe("shared video capability registry", () => {
   it("does not reject references just because the provider has not published a maximum", () => {

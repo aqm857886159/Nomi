@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createProductionRunRepository } from "./productionRunRepository";
 import { listPendingSpendConfirms, projectAppPendingSpendConfirm, projectPendingSpendConfirm } from "./productionPendingSpend";
 import { isProductionRunTask } from "../../src/workbench/production/productionRunView";
@@ -11,6 +11,7 @@ import { buildProductionRunTaskRows, productionRunTaskLabels } from "../../src/w
 import { createSubmissionIntent } from "./submissionIntent";
 import { SubmissionNotDispatchedError } from "./submissionOutbox";
 import { handOffToNetwork, withResultLandingEvidence } from "../outboundDispatchEvidence";
+import { bundleColdProcess } from "../testSupport/coldProcess.testkit";
 
 vi.mock("electron", () => ({ app: { getPath: () => os.tmpdir(), getName: () => "Nomi" }, ipcMain: { on() {}, handle() {} } }));
 const decide = vi.hoisted(() => vi.fn());
@@ -19,6 +20,9 @@ const exec = promisify(execFile);
 const scope = ["model-trial", "example", "model"];
 const request = { vendor: "example", model: "model", kind: "text_to_image", prompt: "apple", params: {}, spendDecidedBy: "policy:full_auto" };
 let root: string;
+let cold: Awaited<ReturnType<typeof bundleColdProcess>>;
+beforeAll(async () => { cold = await bundleColdProcess("submission-intent-host.mjs", { electron: "cold-host-electron.cjs" }); });
+afterAll(() => cold?.dispose());
 beforeEach(() => {
   decide.mockReset();
   root = fs.mkdtempSync(path.join(os.tmpdir(), "intent-matrix-"));
@@ -32,7 +36,7 @@ const claim = () => {
   return claimed;
 };
 async function anotherHost(prompt = "changed") {
-  const { stdout } = await exec(process.execPath, [path.resolve("tests/fixtures/submission-intent-host.mjs"), root, prompt]);
+  const { stdout } = await exec(process.execPath, [cold.file, root, prompt]);
   return JSON.parse(stdout);
 }
 
@@ -155,6 +159,30 @@ describe("shared durable submission intent", () => {
     }
   });
 
+  // 本机工作流首单不问；重开一单、上一单不知道成没成，档位代答也得问一次——问过答应了，就只发一次。
+  it.each([["explicit"], ["unknown"]])("a local order that had to be asked about is sent exactly once after yes (%s)", async (scenario) => {
+    const local = { ...request, vendor: "comfyui-local", spendDecidedBy: "user" };
+    const intent = createSubmissionIntent({ root, scope: ["model-trial", local.vendor, local.model] });
+    const first = intent.claim(local);
+    if (!first.owned) throw new Error("expected the first order");
+    const sent = vi.fn(async () => {
+      if (scenario === "unknown" && sent.mock.calls.length === 1) throw new Error("socket closed after the request left");
+      return { id: `task-${sent.mock.calls.length}`, status: "succeeded" };
+    });
+    const opened = intent.submit(first, sent);
+    if (scenario === "unknown") await expect(opened).rejects.toThrow();
+    else await opened;
+    expect(intent.read()?.accepted).toBe(scenario === "unknown" ? "unknown" : "accepted");
+    expect(decide).not.toHaveBeenCalled();
+    decide.mockResolvedValue({ confirmed: true });
+    const again = intent.claim({ ...local, spendDecidedBy: "policy:full_auto" }, first.job.jobId);
+    if (!again.owned) throw new Error("expected a new order");
+    await intent.submit(again, sent);
+    expect(decide).toHaveBeenCalledTimes(1);
+    expect(sent).toHaveBeenCalledTimes(2);
+    expect(intent.claim(local).owned).toBe(false);
+  });
+
   it("rejects a changed quote before asking or writing approval, even without a panel presentation", async () => {
     const intent = open();
     const attempt = claim();
@@ -207,6 +235,7 @@ describe("shared durable submission intent", () => {
     await expect(open().submit(retry, async () => { throw new SubmissionNotDispatchedError(new Error("never sent"), "never_reached_network"); })).rejects.toThrow();
     expect(open().claim(request).owned).toBe(false);
     expect((await anotherHost()).owned).toBe(false);
+    expect(open().read()?.accepted).toBe("not_sent");
     expect(open().read()?.allowedActions).not.toContain("retry");
   });
 
@@ -259,6 +288,9 @@ describe("shared durable submission intent", () => {
     const error = Object.assign(new Error("provider response"), { providerAnswer });
     await expect(intent.submit(first, async () => { throw error; })).rejects.toThrow();
     expect(intent.read()?.allowedActions.includes("retry")).toBe(retry);
+    // The order arrived and was turned down. It must never be told as "nothing was sent".
+    expect(intent.read()?.accepted === "rejected").toBe(retry);
+    expect(intent.read()?.accepted).not.toBe("not_sent");
     expect(open().claim(request).owned).toBe(retry);
   });
 

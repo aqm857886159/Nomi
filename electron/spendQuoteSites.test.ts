@@ -4,12 +4,12 @@ import { readCatalog } from './catalog/catalogStore'
 import { deriveShotPrice, ledgerShotPriceOf } from './productionRun/shotPricing'
 import type { TaskRequest } from './taskTypes'
 import { sumPricesByUnit } from './shared/contracts/vendorPriceTotals'
-import { quoteSpendLine } from './spendQuote'
+import { quoteSpendLine } from './ai/onboarding/vendorPricePreview'
 import i18n from '../src/i18n'
 import { printableQuote, priceTotalsText } from '../src/workbench/generationCanvas/spend/sendCostFormat'
 
 // 表外 5 处交报价行的地方（视频拆解的转写 / 读图、浏览器提词、customCallDispatch、runtime 引擎 A）从「交 parameters、
-// 按目录价算」改成「交这一次真要发的请求、问价目主人」。同一组输入，令牌金额和单位、封印账本记的数都要和改前一样。
+// 按目录价算」改成「交这一次真要发的请求、问价目主人」。同一组输入，报价金额和单位、封印账本记的数都要和改前一样。
 // 改前的值（base 列）是 origin/main 3efef041d6 的 quoteSpendLine 对同一组输入的真实输出（A2.1 报告里贴着那张表）；
 // 每行另用改前的算式（`deriveShotPrice` + 目录这一行的价）现算一遍，两边都对上才算。
 
@@ -65,7 +65,7 @@ const SITES: Record<string, Row[]> = {
   // electron/video/deconstructSpend.ts：转写那一行 extras 是 { language }；读图那几行是 deconstructVideo 的 visionParameters。
   'deconstruct-transcribe': [
     { label: 'ElevenLabs scribe_v2 填了价', vendorKey: 'elevenlabs', modelKey: 'scribe_v2', request: req('transcribe', { language: 'zh' }), parameters: { language: 'zh' }, base: 3, unit: 'credits' },
-    { label: 'APIMart nomi-audio 没填价', vendorKey: 'apimart', modelKey: 'nomi-audio', request: req('transcribe', { language: 'zh' }), parameters: { language: 'zh' }, base: null, unit: null },
+    { label: 'APIMart whisper-1 没填价', vendorKey: 'apimart', modelKey: 'whisper-1', request: req('transcribe', { language: 'zh' }), parameters: { language: 'zh' }, base: null, unit: null },
     { label: '本地 whisper 本机跑', local: true, vendorKey: 'local-speech', modelKey: 'whisper-cpp-local', request: req('transcribe', { language: 'zh' }), parameters: { language: 'zh' }, base: null, unit: null },
   ],
   'deconstruct-vision': [
@@ -104,14 +104,14 @@ function oldQuote(row: Row): { modelKey: string; amount: number | null } {
 }
 const oldFormula = (row: Row) => oldQuote(row).amount
 
-describe('表外 5 处报价行：同一组输入，令牌金额、单位、封印账本和改前一样', () => {
+describe('表外 5 处报价行：同一组输入，报价金额、单位、封印账本和改前一样', () => {
   for (const [site, rows] of Object.entries(SITES)) {
     it(site, () => {
       for (const row of rows) {
         expect(oldFormula(row), `${row.label}：改前算式现算`).toBe(row.base)
-        const { price, modelKey } = quoteSpendLine({ vendorKey: row.vendorKey, modelKey: row.modelKey, request: row.request })
-        // 令牌认人用的模型号也和改前一样（铸、扣两边比这个号；别名落到目录行）。
-        expect(modelKey, `${row.label}：令牌上的模型号`).toBe(oldQuote(row).modelKey)
+        const { price, modelKey } = quoteSpendLine({ vendorKey: row.vendorKey, modelKey: row.modelKey, request: row.request }, readCatalog())
+        // 报价行上的模型号也和改前一样（别名落到目录行）。
+        expect(modelKey, `${row.label}：报价行上的模型号`).toBe(oldQuote(row).modelKey)
         if (row.local) {
           expect(price, `${row.label}：本机跑，已知 0`).toMatchObject({ kind: 'local', usd: 0 })
         } else if (row.base === null) {
@@ -126,25 +126,25 @@ describe('表外 5 处报价行：同一组输入，令牌金额、单位、封�
     })
   }
 
-  it('唯一变化：APIMart 没填价的图片（GPT Image 2）令牌金额 null → 公开价 usd；封印账本仍是「未知」（单位不混进单桶），确认卡不印金额', () => {
+  it('唯一变化：APIMart 没填价的图片（GPT Image 2）报价金额 null → 公开价 usd；封印账本仍是「未知」（单位不混进单桶），确认卡不印金额', () => {
     const request = req('text_to_image', { modelKey: 'gpt-image-2' }, 'x')
     expect(oldFormula({ label: '', vendorKey: 'apimart', modelKey: 'gpt-image-2', request, parameters: { modelKey: 'gpt-image-2' }, base: null, unit: null })).toBeNull()
-    const { price } = quoteSpendLine({ vendorKey: 'apimart', modelKey: 'gpt-image-2', request })
+    const { price } = quoteSpendLine({ vendorKey: 'apimart', modelKey: 'gpt-image-2', request }, readCatalog())
     expect(price).toMatchObject({ kind: 'estimate', origin: 'snapshot', unit: 'usd' })
     expect(ledgerShotPriceOf(price)).toEqual({ known: false })
   })
 
   it('本地 ComfyUI：价目主人说「本机跑、已知 0」，封印账本记已知 0（和改前一样）；整组里有一个 ComfyUI 镜头时未知数是 0', () => {
-    const local = quoteSpendLine({ vendorKey: COMFY, modelKey: 'workflow', request: req('text_to_image', { modelKey: 'workflow' }, 'x') })
+    const local = quoteSpendLine({ vendorKey: COMFY, modelKey: 'workflow', request: req('text_to_image', { modelKey: 'workflow' }, 'x') }, readCatalog())
     expect(local.price).toEqual({ kind: 'local', origin: 'local', unit: 'usd', usd: 0, source: `local:${COMFY}`, vendorName: 'ComfyUI' })
     expect(ledgerShotPriceOf(local.price)).toEqual({ known: true, amount: 0 })
-    const sora = quoteSpendLine({ vendorKey: RELAY, modelKey: 'sora-2', request: req('text_to_video', { modelKey: 'sora-2', duration: 8 }, 'x') })
+    const sora = quoteSpendLine({ vendorKey: RELAY, modelKey: 'sora-2', request: req('text_to_video', { modelKey: 'sora-2', duration: 8 }, 'x') }, readCatalog())
     const totals = sumPricesByUnit([local, sora])
     expect(totals).toMatchObject({ unknownCount: 0, includesLowerBound: false, itemCount: 2, subtotals: [{ bucket: `credits:${RELAY}`, unit: 'credits', credits: 5 }] })
     // 印出来的字（批量条、Agent 卡同一个出口）：
     const t = i18n.getFixedT('zh-CN') as unknown as Parameters<typeof priceTotalsText>[3]
-    // · 混着一个 ComfyUI：条上「预估：≈5 点」（估价带 ≈，用户 12-20 拍板），没有「≥」、没有「K 项价未知」。
-    expect(priceTotalsText(totals, 'zh-CN', 'credits', t)).toMatchObject({ amount: '≈5 点', unknownCount: 0, parts: [{ text: '≈5 点', unit: 'credits' }] })
+    // · 混着一个 ComfyUI：条上「预估：约 5 点」（估价写「约」，用户 12-20 拍板），没有「≥」、没有「K 项价未知」。
+    expect(priceTotalsText(totals, 'zh-CN', 'credits', t)).toMatchObject({ amount: '约 5 点', unknownCount: 0, parts: [{ text: '约 5 点', unit: 'credits' }] })
     // · 全是 ComfyUI：没有可印的数也没有估不出的，费用块不出（PriceTotalsEstimate），不印 0、不印「≥」。
     expect(priceTotalsText(sumPricesByUnit([local, local]), 'zh-CN', 'credits', t)).toMatchObject({ amount: null, unknownCount: 0, parts: [] })
     // · Agent 卡逐镜那一格：本机跑不是可印的价，有它的那组不印价格明细（和改前一样）。

@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 
-import { decisionRecordOf, type ApprovalDecisionRef } from "./approvalReceiptDecision";
+import { decisionRecordOf, liveChallenge, type ApprovalDecisionRef } from "./approvalReceiptDecision";
 import { writeJsonFileAtomic } from "../jsonFile";
 import type { ProductionRunLock } from "../productionRun/productionRunLock";
 import type { MultiShotGateProjection } from "../productionRun/shotPricing";
@@ -488,14 +488,15 @@ export function createApprovalReceiptAuthority(deps: ApprovalReceiptAuthorityDep
 
   function requestChallenge(input: HumanApprovalChallengeInput): { input: HumanApprovalChallengeInput; token: string; challenge: HumanApprovalChallengeV1 } {
     return mutate<{ input: HumanApprovalChallengeInput; token: string; challenge: HumanApprovalChallengeV1 }>((state) => {
-      const existing = Object.values(state.challenges).find((record) => record.input.challengeKey === input.challengeKey);
-      if (existing && existing.status !== "expired" && Date.parse(now()) < Date.parse(existing.challenge.expiresAt)) {
+      const issuedAt = now();
+      const existing = liveChallenge(state.challenges, input.challengeKey, issuedAt, (record) => record.status !== "expired");
+      if (existing) {
         const { ttlMs: _existingTtl, ...existingBinding } = existing.input;
         const { ttlMs: _requestedTtl, ...requestedBinding } = input;
         if (stableJson(existingBinding) !== stableJson(requestedBinding)) throw new ReceiptScopeError("Challenge key conflicts with a different binding");
         return { result: { input: { ...existing.input }, token: existing.token, challenge: { ...existing.challenge } }, changed: false };
       }
-      const { challenge, token } = newChallenge(input, now());
+      const { challenge, token } = newChallenge(input, issuedAt);
       state.challenges[challenge.challengeId] = { input: { ...input }, token, challenge, status: "pending" };
       return { result: { input: { ...input }, token, challenge }, changed: true };
     });
@@ -698,8 +699,8 @@ export function createApprovalReceiptAuthority(deps: ApprovalReceiptAuthorityDep
   function issueDecisionReceipt(input: HumanApprovalChallengeInput, decision: MainProcessDecision): HumanApprovalReceiptV1 {
     return mutate<HumanApprovalReceiptV1>((state) => {
       const issuedAt = now();
-      const existing = Object.values(state.challenges).find((record) => record.input.challengeKey === input.challengeKey);
-      if (existing && existing.status === "accepted" && existing.receiptToken && Date.parse(issuedAt) < Date.parse(existing.challenge.expiresAt)) {
+      const existing = liveChallenge(state.challenges, input.challengeKey, issuedAt, (record) => record.status === "accepted" && Boolean(record.receiptToken));
+      if (existing?.receiptToken) {
         const { ttlMs: _existingTtl, ...existingBinding } = existing.input;
         const { ttlMs: _requestedTtl, ...requestedBinding } = input;
         if (stableJson(existingBinding) !== stableJson(requestedBinding)) throw new ReceiptScopeError("Challenge key conflicts with a different binding");

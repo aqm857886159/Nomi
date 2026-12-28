@@ -1,6 +1,5 @@
 import { IconLayoutRows, IconPhoto, IconVideo, type Icon } from '@tabler/icons-react'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
-import type { WorkspaceMode } from '../workbenchStore'
 import type { TranslationKey } from '../../i18n/translationKey'
 import i18n from '../../i18n'
 
@@ -50,11 +49,11 @@ type AddGenerationCanvasNode = (input: {
   kind: 'image' | 'video'
   title: string
   prompt: string
+  select: false
 }) => GenerationCanvasNode
 
 export type SelectionActionPorts = {
   addGenerationNode: AddGenerationCanvasNode
-  setWorkspaceMode: (mode: WorkspaceMode) => void
   /** 常驻 Agent 发布的分镜启动器（只在创作面有）；没有 = 「拆成镜头」灰。 */
   launchStoryboard: ((selectedText: string) => void) | null
 }
@@ -69,8 +68,8 @@ export function runSelectionAction(target: SelectionActionTarget, selectedText: 
   if (!text) return false
   switch (target.kind) {
     case 'canvas-node':
-      ports.addGenerationNode({ kind: target.nodeKind, title: i18n.t(NODE_TITLE_KEY[target.nodeKind]), prompt: text })
-      ports.setWorkspaceMode('generation')
+      // 后台只建草稿节点。编辑器和画布各自的选区都留在原处。
+      ports.addGenerationNode({ kind: target.nodeKind, title: i18n.t(NODE_TITLE_KEY[target.nodeKind]), prompt: text, select: false })
       return true
     case 'agent-storyboard':
       if (!ports.launchStoryboard) return false

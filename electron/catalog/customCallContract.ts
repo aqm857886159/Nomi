@@ -5,6 +5,8 @@
 // 变量描述给 AI 的是这里的英文技术描述（提示词工程，不是 UI 文案）；用户可见的中文说明
 // 走渲染层 i18n（customCall.vars.<name>），单测对账两边键集合一致。
 
+import type { ArchetypeReferenceSlotKind } from "../shared/modelArchetypes/types";
+
 export type CustomCallVariableDoc = {
   name: string;
   type: string;
@@ -67,6 +69,7 @@ export const CUSTOM_CALL_VARIABLES: CustomCallVariableDoc[] = [
   { name: "signal", type: "AbortSignal", desc: "cancellation signal; http/request already honor it" },
 ];
 
+/** @internal 只给测试用 */
 export const CUSTOM_CALL_INJECTED_KEYS = CUSTOM_CALL_VARIABLES.map((v) => v.name);
 
 /** 返回值约定（AI 指令 + 编辑器展示共用；用户可见文案版走 i18n customCall.returnContract）。 */
@@ -80,9 +83,10 @@ export const CUSTOM_CALL_RETURN_CONTRACT =
 export type CustomCallTemplate = { id: string; script: string };
 
 /** 模板（编辑器「插入模板」）：故意只给 3 份最常用形状，别堆。label 走渲染层 i18n（customCall.template.<id>）。 */
-export const CUSTOM_CALL_TEMPLATES: CustomCallTemplate[] = [
+const editorTemplates: (CustomCallTemplate & { slots: readonly ArchetypeReferenceSlotKind[] })[] = [
   {
     id: "openaiImage",
+    slots: [],
     script: `// OpenAI 兼容生图（同步返回）。改图时 references.images 有值。
 const body = {
   model, prompt,
@@ -96,6 +100,7 @@ return (data.data || []).map((item) =>
   },
   {
     id: "submitPollVideo",
+    slots: ["first_frame"],
     script: `// 提交任务 + 轮询取结果（多数视频中转的形状）。
 const task = await http.post('/video/generations', {
   model, prompt,
@@ -114,6 +119,7 @@ return await poll(
   },
   {
     id: "chatMultimodalEdit",
+    slots: ["image_ref"],
     script: `// chat/completions 多模态改图（gemini / nano-banana 系中转常见）。
 const content = [{ type: 'text', text: prompt }]
 for (const url of references.images) content.push({ type: 'image_url', image_url: { url } })
@@ -128,6 +134,13 @@ return match[0]
 `,
   },
 ];
+
+// 编辑器接口和已保存内容不变。只认保存时原样的模板，改写过的调用不能从模板反推能力。
+export const CUSTOM_CALL_TEMPLATES: CustomCallTemplate[] = editorTemplates.map(({ id, script }) => ({ id, script }));
+
+export function originalTemplateSlots(savedScript: string): readonly ArchetypeReferenceSlotKind[] | undefined {
+  return editorTemplates.find((template) => template.script.trim() === savedScript)?.slots;
+}
 
 /**
  * AI 帮写指令（提示词工程，主进程单源；渲染层经 IPC contract() 取走后拼上用户贴的材料发文本脑）。

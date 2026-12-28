@@ -2,20 +2,21 @@ import { showFirst, UnseenEdit } from "../shared/agentCapabilities/seenWrite";
 import { assertIssuedGenerationPlanning } from "./generationPlanningIssue";
 import { stopHasNothingToRecall } from "./canvasShotRunApi";
 import { landedDraftReceipt } from "./generationPlanPatch";
-import { DRAFT_CANVAS_LANDING_KEY, WRITTEN_DRAFT_FIELDS, WRITTEN_SHOT_IDS, readEditEffects, type DraftCanvasLanding } from "../shared/agentLane/draftCanvasLanding";
+import { DRAFT_CANVAS_LANDING_KEY, WRITTEN_DRAFT_FIELDS, WRITTEN_SHOT_IDS, draftCanvasLandingOf, readEditEffects, type DraftCanvasLanding } from "../shared/agentLane/draftCanvasLanding";
 import { undecidedShotIds, type GeneratePresentationOutcome } from "../shared/productionGenerationPresentation";
 import { GenerationScopeRefusal, NO_CURRENT_OFFER, resolveUndecidedGenerationShotScope } from '../shared/agentCapabilities/generationShotScope';
 import { productionTaskAbsenceCode } from '../productionRun/productionRunErrors';
 import { GenerationProviderCapabilityError, GenerationProviderObservationError, GenerationRuntimeBindingError } from './generationRuntimeAdapter';
 import { ProductionGenerationAuthorizationError } from '../productionRun/productionGenerationAuthorization';
 import { z } from "zod";
+import { isJsonRecord, type JsonRecord } from "../jsonUtils";
 import { logWarn } from "../logging/logger";
 import { GENERATION_ARGUMENT_REFUSAL, refuseArgument, safeTransportFailure } from "./transportFailure";
 import { ContractCompilationError } from "./executionContract";
 import { issuesFromParameterRejection } from "../shared/agentLane/toolInputIssues";
 import { generationProblemFrom, type GenerationProblem } from "../shared/generationProblem";
 import type { RuntimeToolCall, RuntimeToolDecision } from "../shared/agentCapabilities/transportContracts";
-import { GENERATION_METHODS, GENERATION_METHOD_NAMES, isGenerationMethodName, type GenerationMethodName } from "../shared/agentCapabilities/generation";
+import { GENERATION_METHODS, GENERATION_METHOD_NAMES, type GenerationMethodName } from "../shared/agentCapabilities/generation";
 import { generationPlanInputSchema, generationStatusInputSchema, lanePlanSchemaFor } from "../shared/agentCapabilities/generationPlanSchemas";
 import type { ProjectBinding } from "../shared/projectBinding";
 import type { ProjectLeaseV2 } from "./projectLease";
@@ -76,7 +77,7 @@ export type GenerationTransportAdapterDependencies = Readonly<{
   authorizeGeneration?: NonNullable<DispatchContext["authorizeGeneration"]>;
   rejectGeneration?: (input: { params: Record<string, unknown>; lease: ProjectLeaseV2 }) => unknown | Promise<unknown>;
   markPolicyDecisionFailed?: (input: { params: Record<string, unknown>; lease: ProjectLeaseV2 }) => unknown | Promise<unknown>;
-  confirmGenerationInNomi?: (input: { challengeToken: string }) => Promise<unknown>;
+  confirmGenerationInNomi?: (input: { challengeToken: string }, options?: { signal?: AbortSignal }) => Promise<unknown>;
   approvalReceiptAuthority?: ApprovalReceiptAuthority;
   leaseFor: GenerationLeaseFactory;
   /**
@@ -109,11 +110,6 @@ export type GenerationTransportAdapterDependencies = Readonly<{
 // 方法名再进来；适配器认的是方法，不是动词（根因合同 2026-09-11-agent-generation-second-door）。
 const GENERATION_TOOL_NAMES: ReadonlySet<string> = GENERATION_METHOD_NAMES;
 const GATE_TOOL = GENERATION_METHODS.gateRequest;
-
-/** Stable routing predicate shared by the Host and the transport adapter. */
-export function isPiGenerationToolName(toolName: string): toolName is GenerationMethodName {
-  return isGenerationMethodName(toolName);
-}
 
 /**
  * 我们自己 schema 产生的逐字段拒收理由。**不是**供应商文本：`issue.path` 是我们契约里的字段名。
@@ -205,10 +201,10 @@ for (const branch of [...generationPlanInputSchema.options, ...generationStatusI
   if (operation !== "read" && operation !== "cancel") legacySchemas.set(method, schema.omit({ operation: true }));
 }
 
-function legacyMethodSchema(toolName: string): z.ZodTypeAny {
+/** @internal 只给测试用 */
+export function legacyMethodSchema(toolName: string): z.ZodTypeAny {
   return legacySchemas.get(toolName) ?? byId;
 }
-export { legacyMethodSchema as legacyMethodSchemaForTest };
 
 function canonicalGenerationCall(call: RuntimeToolCall): RuntimeToolCall {
   const semanticSchema = call.toolName === GENERATION_METHODS.plan
@@ -256,12 +252,9 @@ async function abortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T
 }
 
 function receiptFromConfirmation(
-  value: unknown,
+  record: JsonRecord,
   authority: ApprovalReceiptAuthority | undefined,
 ): HumanApprovalReceiptV1 {
-  const record = value && typeof value === "object" && !Array.isArray(value)
-    ? value as Record<string, unknown>
-    : {};
   const token = typeof record.receiptToken === "string" ? record.receiptToken.trim() : "";
   const receiptId = typeof record.receiptId === "string" ? record.receiptId.trim() : "";
   if (!authority) throw Object.assign(new Error("generation_approval_unavailable"), { code: "generation_approval_unavailable" });
@@ -279,14 +272,12 @@ function draftedOperation(result: unknown) {
     : undefined;
 }
 
-function confirmed(value: unknown): boolean {
-  return Boolean(value && typeof value === "object" && !Array.isArray(value)
-    && (value as { confirmed?: unknown }).confirmed === true);
+function confirmed(value: unknown): value is JsonRecord & { confirmed: true } {
+  return isJsonRecord(value) && value.confirmed === true;
 }
 
 function trialFirst(value: unknown): boolean {
-  return Boolean(value && typeof value === "object" && !Array.isArray(value)
-    && (value as { trialFirst?: unknown }).trialFirst === true);
+  return isJsonRecord(value) && value.trialFirst === true;
 }
 
 /**
@@ -342,8 +333,15 @@ export function createPiGenerationTransportAdapter(
       lease: currentLease,
       origin: { host: "nomi", actorId: "project-agent-host", ...(context?.sourceDocument ? { sourceDocument: context.sourceDocument } : {}) },
       ...(context?.turnId ? { turnId: context.turnId } : {}),
+      ...(capability === "present" && context?.checkPresentation ? { checkPresentation: async (id: string, ids: readonly string[]) => {
+        if (disposed || signal.aborted) throw abortError();
+        const blocked = await context.checkPresentation!(id, ids);
+        if (disposed || signal.aborted) throw abortError();
+        return blocked;
+      } } : {}),
       ...(context?.editReader ? { editReader: context.editReader } : {}),
       ...(context?.storyboardTarget ? { storyboardTarget: context.storyboardTarget } : {}),
+      ...(context?.canvasSubjects?.length ? { canvasSubjects: context.canvasSubjects } : {}),
       ...(context?.modelNames ? { modelNames: context.modelNames } : {}),
       ...(deps.approvalPolicy ? { approvalPolicy: deps.approvalPolicy() } : {}),
     })),
@@ -374,10 +372,17 @@ export function createPiGenerationTransportAdapter(
    *   · **不猜档位**：`approvalPolicy` 缺席按默认档走，也就是照旧弹卡。外部 MCP 宿主那条路
    *     从来不传它，所以它们的确认语义一个字没变（那条路自己有 elicitation 与收据门）。
    */
-  /** 这一次决定归不归档位：档位 + 刹车，带 Run 的入口只问这一处（刹车成立 = 退回报价卡，由真人点）。 */
-  const policyVerdict = (drafted: unknown, args: Record<string, unknown>, currentLease: ProjectLeaseV2): SpendDecisionByPolicy => {
-    const policy = deps.approvalPolicy?.();
-    return spendDecisionByPolicy(policy, () => deps.readRun?.(currentLease.projectId, draftedOperationId(drafted, args)));
+  /**
+   * 这一次决定归不归档位：档位 + 刹车，带 Run 的入口只问这一处（刹车成立 = 退回报价卡，由真人点）。
+   * 刹车要看的账读不出来也退回给人（`unreadable`）：不能把「没看见失败」当成「没失败过」去花钱。
+   */
+  const policyVerdict = (drafted: unknown, args: Record<string, unknown>, currentLease: ProjectLeaseV2): SpendDecisionByPolicy & { unreadable?: true } => {
+    try {
+      return spendDecisionByPolicy(deps.approvalPolicy?.(), () => deps.readRun?.(currentLease.projectId, draftedOperationId(drafted, args)));
+    } catch (error) {
+      logWarn("production-run", "direct-generation-brake-unreadable", undefined, error);
+      return { decided: false, unreadable: true };
+    }
   };
 
   /**
@@ -398,7 +403,8 @@ export function createPiGenerationTransportAdapter(
     const run = deps.readRun(projectId, runId);
     const shotIds = run ? undecidedShotIds(run) : [];
     if (shotIds.length === 0) return undefined;
-    await abortable(handOver.handOver({ projectId, runId, shotIds, by: "policy" }), signal);
+    const stillDecided = () => !signal.aborted && policyVerdict(drafted, args, currentLease).decided;
+    await abortable(handOver.handOver({ projectId, runId, shotIds, by: "policy", stillDecided }), signal);
     const settled = await handOver.waitForSettlement(projectId, runId, shotIds, POLICY_SETTLEMENT_TIMEOUT_MS, signal);
     if (signal.aborted) throw abortError();
     if (settled.failed.length > 0) return undefined;
@@ -421,7 +427,7 @@ export function createPiGenerationTransportAdapter(
     let gate = await abortable(Promise.resolve(deps.requestGenerationGate({ params: { ...args }, lease: currentLease })), signal);
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const token = generationChallengeTokenOf(gate);
-      const confirmation = await abortable(deps.confirmGenerationInNomi({ challengeToken: token }), signal);
+      const confirmation = await abortable(deps.confirmGenerationInNomi({ challengeToken: token }, { signal }), signal);
       if (confirmed(confirmation)) {
         const receipt = receiptFromConfirmation(confirmation, deps.approvalReceiptAuthority);
         const approved = await abortable(Promise.resolve(deps.authorizeGeneration({
@@ -433,11 +439,8 @@ export function createPiGenerationTransportAdapter(
         // pass through the MCP dispatcher, whose normal post-authorize hook
         // consumes the receipt). Consume the one-shot receipt here after the
         // Run-owned gate has been durably approved so a replay cannot reuse it.
-        const confirmationRecord = confirmation && typeof confirmation === "object" && !Array.isArray(confirmation)
-          ? confirmation as Record<string, unknown>
-          : {};
-        const receiptToken = typeof confirmationRecord.receiptToken === "string" && confirmationRecord.receiptToken.trim()
-          ? confirmationRecord.receiptToken.trim()
+        const receiptToken = typeof confirmation.receiptToken === "string" && confirmation.receiptToken.trim()
+          ? confirmation.receiptToken.trim()
           : deps.approvalReceiptAuthority.resolveReceiptToken(receipt.receiptId);
         deps.approvalReceiptAuthority.consumeReceipt(receiptToken);
         // The gate is the only paid boundary. Start immediately after its
@@ -450,8 +453,11 @@ export function createPiGenerationTransportAdapter(
         gate = await abortable(Promise.resolve(deps.requestGenerationGate({ params: { ...args }, lease: currentLease })), signal);
         continue;
       }
-      await reject(args, currentLease, signal);
-      return { gate, confirmation, nextAction: "revise" };
+      if ((confirmation as { declined?: unknown } | null)?.declined === true) {
+        await reject(args, currentLease, signal);
+        return { gate, confirmation, nextAction: "revise" };
+      }
+      return { gate, confirmation, nextAction: "unconfirmed" };
     }
     throw Object.assign(new Error("generation_approval_required"), { code: "generation_approval_required" });
   };
@@ -478,6 +484,7 @@ export function createPiGenerationTransportAdapter(
 
   const withLanding = async (result: unknown, id: string | undefined, changed: unknown[], projectId: string) => {
     if (!id || !deps.draftLanding || !result || typeof result !== "object" || Array.isArray(result)) return result;
+    if (draftCanvasLandingOf(result)?.state === "edited") return result;
     const landing = await deps.draftLanding(projectId, id);
     if (!landing) return result;
     if (landing.state !== "placed") return { ...result, [DRAFT_CANVAS_LANDING_KEY]: landing };
@@ -521,22 +528,28 @@ export function createPiGenerationTransportAdapter(
         if (canonicalCall.toolName === GATE_TOOL) {
           if (storyboardTarget?.shotIds) refuseArgument("This storyboard selection is confirmed through its own card; do not request a separate generation gate for it.");
           const result = await requestGate(args, currentLease, signal);
-          const denied = result && typeof result === "object" && (result as { nextAction?: unknown }).nextAction === "revise";
-          return denied
+          const next = (result as { nextAction?: unknown }).nextAction;
+          if (next === "unconfirmed") return { ok: false, code: "generation_unconfirmed", message: "Confirmation did not finish. Generation was not started." };
+          return next === "revise"
             ? { ok: false, code: "generation_declined", message: "Generation was not started", denied: true }
             : { ok: true, result, silent: true };
         }
         if (!capability) throw Object.assign(new Error("generation_input_invalid"), { code: "generation_input_invalid" });
-        if (capability === "plan" && Array.isArray(args.items)) {
-          const extra = [...draftedFromDocument].flatMap(([id, doc]) => doc === storyboardTarget?.sourceDocumentId ? [{ id, title: "" }] : []);
-          const scoped = storyboardTarget ? { ...context, storyboardTarget: { ...storyboardTarget, plans: [...storyboardTarget.plans, ...extra] } } : context;
+        const byCard = call.toolName === GENERATION_METHODS.plan && capability === "present" && args.operationId === undefined && Array.isArray(args.shotIds) && args.shotIds.length > 0;
+        const multiEdit = capability === "plan" && Array.isArray(args.items);
+        let scoped = context;
+        if (storyboardTarget && (capability === "present" || multiEdit)) {
+          const extra = [...draftedFromDocument].flatMap(([id, doc]) => doc === storyboardTarget.sourceDocumentId ? [{ id, title: "" }] : []);
+          scoped = { ...context, storyboardTarget: { ...storyboardTarget, plans: [...storyboardTarget.plans, ...extra] } };
+        }
+        if (multiEdit) {
           const edit = await plan(capability, args, currentLease, signal, scoped) as {
             revised: { operationId: string; [WRITTEN_SHOT_IDS]?: string[] }[]; unchanged: string[];
           };
           const revised = await Promise.all(edit.revised.map(row => withLanding(row, row.operationId, row[WRITTEN_SHOT_IDS] ?? [], currentLease.projectId)));
           return { ok: true, result: revised.length === 1 && !edit.unchanged.length ? revised[0] : { revised, unchanged: edit.unchanged } };
         }
-        if (storyboardTarget?.shotIds) {
+        if (storyboardTarget?.shotIds && !byCard) {
           const allowed = storyboardTarget.shotIds;
           if (capability === 'plan' && (!changed.length || changed.some(id => typeof id !== 'string' || !allowed.includes(id)))) {
             refuseArgument(`This request covers only these shots: ${allowed.join(', ')}. Next: use only these shotIds.`, { field: 'shotId', allowed });
@@ -547,10 +560,11 @@ export function createPiGenerationTransportAdapter(
           // rather than silently retargeted.
           if ((capability === 'plan' || capability === 'present') && args.operationId !== storyboardTarget.designId) refuseArgument(`This request is about plan ${storyboardTarget.designId}. Use that operationId.`);
         }
-        // operationId is required by every non-create descriptor. Parsing it
-        // here keeps malformed model calls out of the durable operation store.
-        if (capability !== "context" && capability !== "create") operationId(args);
-        const result = await plan(capability, args, currentLease, signal, context);
+        if (capability !== "context" && capability !== "create" && !byCard) operationId(args);
+        const result = await plan(capability, args, currentLease, signal, scoped);
+        if (capability === "present" && result && typeof result === "object" && "blockedPresentation" in result) {
+          return result.blockedPresentation as Extract<RuntimeToolDecision, { ok: false }>;
+        }
           addressed = draftedOperationIdOrNone(result, args) ?? addressed;
           // 记下「这份方案是这条 lane 从哪份文稿起草的」。只记 create 成功的那一刻，键是宿主发的 id。
           if (capability === "create" && storyboardTarget) {
@@ -559,10 +573,10 @@ export function createPiGenerationTransportAdapter(
           }
           // 代答只发生在出价时：`present`，或建草稿时直接出价（`cardHidden` 不为 true）。
           // 修改已出价的草稿只更新候选。下一次代答仍要从 `present` 进。
-          const cardShown = capability === "present"
+          const cardShown = (capability === "present" && !!draftedOperation(result))
             || (capability === "create" && args.cardHidden !== true && draftedOperation(result)?.cardHidden !== true);
           const verdict = cardShown ? policyVerdict(result, args, currentLease) : undefined;
-          if (verdict && !verdict.decided && verdict.brake && deps.markPolicyDecisionFailed) {
+          if (verdict && !verdict.decided && (verdict.brake || verdict.unreadable) && deps.markPolicyDecisionFailed) {
             // 刹车成立：这一次不代答。把这份出价标成「要人工决定」，报价卡立刻摆出来（否则它会一直藏到代答期限过完），
             // 卡上多一行说明为什么停（`PendingSpendConfirm.brake`，由 Run 现派生）。用户在卡上点的就是正常的人为手势确认。
             // 标记写失败（如版本冲突）不改结论：这一次照样不代答；出价的代答期限一过，卡同样以「要人工决定」摆出来

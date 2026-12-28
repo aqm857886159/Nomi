@@ -1,0 +1,28 @@
+{
+  "name": "宿主配置提交与冲突原件的保留",
+  "subject": "mcp.host-config-commit",
+  "lifecycle": "host",
+  "authority_kind": "writer",
+  "trust_domain": "main",
+  "fact_kind": "durable",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/capabilityCore/hostConfigWrite.ts",
+    "symbol": "atomicWrite"
+  },
+  "write_api": [
+    {
+      "path": "electron/capabilityCore/hostConfigWrite.ts",
+      "symbol": "atomicWrite"
+    },
+    {
+      "path": "electron/capabilityCore/hostConfigWrite.ts",
+      "symbol": "reconcileLink"
+    }
+  ],
+  "forbidden_derivations": [],
+  "allowed_consumers": [],
+  "parity_test": "electron/capabilityCore/hostConfigWrite.test.ts",
+  "since": "2026-12-26",
+  "notes": "宿主路径归 mcp.host-config-location。atomicWrite 在同目标锁内执行提交，主提交与恢复共用 reconcileLink 核对文件身份、内容和独立副本，未知原件不按名字清除。 合同 docs/fixes/2026-12-26-host-config-displaced-version.root-cause.json。"
+}

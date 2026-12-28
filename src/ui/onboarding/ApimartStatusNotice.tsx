@@ -2,7 +2,7 @@ import React from 'react'
 import { IconAlertTriangle, IconExternalLink } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 import { openModelSettingsHome } from './apimartConnectRoute'
-import { DesignButton, ICON_TIERS } from '../../design'
+import { DecisionBar, ICON_TIERS, WorkbenchButton } from '../../design'
 
 export function ApimartStatusNotice({ kind, onAction, id }: {
   kind: 'format' | 'keychain' | 'invalid' | 'offline'
@@ -18,21 +18,18 @@ export function ApimartStatusNotice({ kind, onAction, id }: {
         {t(`modelSetup.apimartVerification.${kind}Title`)}
       </div>
       <p className="m-0">{t(`modelSetup.apimartVerification.${kind}Body`)}</p>
-      <div className="flex flex-wrap items-center gap-2">
-        <DesignButton
-          size="xs"
-          variant="filled"
-          onClick={onAction}
-          rightSection={official ? <IconExternalLink size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} aria-hidden /> : undefined}
-        >
-          {official ? t('onboardingProviders.apimartConnect.openSite') : t(kind === 'offline' ? 'modelSetup.apimartVerification.recheck' : 'modelSetup.apimartVerification.retry')}
-        </DesignButton>
-        {kind === 'offline' ? (
-          <DesignButton size="xs" variant="subtle" className="text-nomi-accent" onClick={() => openModelSettingsHome({ scrollToNetwork: true })}>
+      <DecisionBar
+        middle={kind === 'offline' ? (
+          <WorkbenchButton size="sm" variant="text" className="text-nomi-accent" onClick={() => openModelSettingsHome({ scrollToNetwork: true })}>
             {t('modelSetup.apimartVerification.network')}
-          </DesignButton>
+          </WorkbenchButton>
         ) : null}
-      </div>
+        primaryLabel={<>
+          {official ? t('onboardingProviders.apimartConnect.openSite') : t(kind === 'offline' ? 'modelSetup.apimartVerification.recheck' : 'modelSetup.apimartVerification.retry')}
+          {official ? <IconExternalLink aria-hidden /> : null}
+        </>}
+        onPrimary={onAction}
+      />
     </div>
   )
 }

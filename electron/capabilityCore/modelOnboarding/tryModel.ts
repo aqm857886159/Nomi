@@ -7,10 +7,9 @@ import { selectTaskMapping, type ProfileKind } from "../../catalog/types";
 import type { ModelAvailability } from "../../shared/modelAvailability";
 import type { ProjectAgentApprovalPolicy } from "../../shared/agentCapabilities/capabilityApprovalPolicy";
 import { spendDecisionByPolicy } from "../../shared/agentCapabilities/directGenerationBrakes";
-import path from "node:path";
-import { getSettingsRoot } from "../../settings/settingsRoot";
-import { createSubmissionIntent, SubmissionDeclinedError, type SubmissionIntentReceipt } from "../../productionRun/submissionIntent";
+import { appExecutionsRoot, createSubmissionIntent, SubmissionDeclinedError, type SubmissionIntentReceipt } from "../../productionRun/submissionIntent";
 import { ProductionRunLockBusyError } from "../../productionRun/productionRunLock";
+import { endedBeforeAcceptance } from "../../shared/productionSubmissionActions";
 import { RendererUnavailableError } from "../rendererBridge";
 import { sanitizedAdapterJson, redactAdapterSecrets } from "../../providerAdapter/redaction";
 import type { FetchTaskResultFn, RunTaskFn } from "../core";
@@ -18,6 +17,7 @@ import { pollTaskToTerminal } from "../pollTaskToTerminal";
 import { isTerminalTaskStatus } from "../../shared/taskStatus";
 import { resultOnlyLandsAsProjectFile } from "../../tasks/projectFileResult";
 import { resolveCustomCallExecution } from "../../catalog/customCallMode";
+import { customCallPlan } from "../../shared/capabilityModeManifest";
 import { billableRequests, noBlast, unverified, type OnboardingFailure, type OnboardingResult } from "./envelope";
 
 /**
@@ -188,7 +188,7 @@ export async function tryModel(
 ): Promise<OnboardingResult | OnboardingFailure> {
   const vendorKey = text(args.vendorKey);
   const modelKey = text(args.modelKey);
-  const intent = createSubmissionIntent({ root: path.join(getSettingsRoot(), "app-executions"), scope: ["model-trial", vendorKey, modelKey], networkTransport: "app-fetch" });
+  const intent = createSubmissionIntent({ root: appExecutionsRoot(), scope: ["model-trial", vendorKey, modelKey], networkTransport: "app-fetch" });
   const newAttemptOf = text(args.newAttemptOf);
   // 原单先于目录和参数校验回答：模型下架、卡改过都不影响核对它。判定只有共享认领那一份。
   const observed = intent.observation(newAttemptOf || undefined);
@@ -206,7 +206,13 @@ export async function tryModel(
   const declaredKinds = catalog.mappings
     .filter((mapping) => mapping.enabled && mapping.vendorKey === vendorKey && mapping.modelKey === modelKey)
     .map((mapping) => mapping.taskKind);
-  const taskKind = (text(args.taskKind) || declaredKinds[0] || "") as ProfileKind;
+  // 手填调用没有映射也能发布。未指定方式时仍先用原来的映射，否则只尝试声明中的默认方式。
+  const plan = customCallPlan(model);
+  const fallback = plan?.manifest?.declared ? plan.modes.get(plan.manifest.defaultModeId) : undefined;
+  const taskKind = (text(args.taskKind) || declaredKinds[0] || fallback?.taskKind || "") as ProfileKind;
+  if (plan?.manifest?.declared) {
+    for (const call of plan.modes.values()) if (!declaredKinds.includes(call.taskKind)) declaredKinds.push(call.taskKind);
+  }
   if (!taskKind) {
     return {
       ok: false, code: "needs_input",
@@ -216,13 +222,6 @@ export async function tryModel(
     };
   }
   const mapping = selectTaskMapping(catalog.mappings, vendorKey, taskKind, modelKey);
-  if (!mapping) {
-    return {
-      ok: false, code: "not_found",
-      message: `${modelKey} has no enabled ${taskKind} mode on ${vendorKey}. Declared modes: ${declaredKinds.join(", ") || "none"}.`,
-      nextAction: "Pass one of the declared taskKinds, or add that mode to the card and submit it again.",
-    };
-  }
   const params = (args.params && typeof args.params === "object" && !Array.isArray(args.params))
     ? { ...(args.params as Record<string, unknown>) } : {};
   // Only the main process can set transport identity or select a staged certification revision.
@@ -231,7 +230,15 @@ export async function tryModel(
   // 试跑不在任何项目里。结果只能写成项目文件的模式（配音 / 音乐 / 音效、文件流视频、脚本存文件、本机进程）在开单、
   // 问人之前就说清楚：发出去钱就花了、结果没处放（2026-11-07）。判据与 runtime.runTask 发请求前那道同一处
   // （tasks/projectFileResult）；走脚本的模型用 runTask 同一个解析函数拿到这次会跑的脚本。
-  const customCallScript = resolveCustomCallExecution(model, { kind: taskKind, prompt: "", extras: { ...params, modelKey } }, mapping)?.script;
+  const call = resolveCustomCallExecution(model, { kind: taskKind, prompt: "", extras: { ...params, modelKey } }, mapping);
+  if (!mapping && !call?.declared) {
+    return {
+      ok: false, code: "not_found",
+      message: `${modelKey} has no enabled ${taskKind} mode on ${vendorKey}. Declared modes: ${declaredKinds.join(", ") || "none"}.`,
+      nextAction: "Pass one of the declared taskKinds, or add that mode to the card and submit it again.",
+    };
+  }
+  const customCallScript = call?.script;
   if (resultOnlyLandsAsProjectFile(taskKind, mapping, customCallScript)) {
     return {
       ok: false, code: "needs_input",
@@ -274,15 +281,22 @@ export async function tryModel(
       return withSubmission({ ok: false, code: "needs_input", message: "The user has not confirmed this submission in Nomi.",
         nextAction: "Open Nomi and confirm the generation card before requesting this trial again. The provider's own console can confirm nothing arrived." }, current);
     }
-    if (current.accepted !== "not_sent") return withSubmission(submissionUnknown(redactAdapterSecrets(String(submitted.error), 300), current.attemptId), current);
+    if (!endedBeforeAcceptance(current)) return withSubmission(submissionUnknown(redactAdapterSecrets(String(submitted.error), 300), current.attemptId), current);
     if (matchNomiErrorCode(String(submitted.error)) === "asset-upload-failed") {
       return withSubmission({ ok: false, code: "provider_failed", message: desktopT("assetUpload.hostingDisabled"), nextAction: desktopT("assetUpload.retryAfterSettings") }, current);
     }
-    return withSubmission({ ok: false, code: "provider_failed", message: `Nothing was sent or the provider explicitly rejected the submission: ${redactAdapterSecrets(String(submitted.error), 512)}`,
-      nextAction: `${current.allowedActions.includes("retry") ? "It is safe to retry once; fix the named problem first." : `The retry budget is exhausted. Ask the user before passing newAttemptOf=${current.attemptId}.`} The provider's own console can confirm nothing arrived.` }, current);
+    return withSubmission({ ok: false, code: "provider_failed", message: `${NO_ORDER[current.accepted === "rejected" ? "rejected" : "not_sent"]} ${redactAdapterSecrets(String(submitted.error), 512)}`,
+      nextAction: `${current.allowedActions.includes("retry") ? "It is safe to retry once; fix the named problem first." : `The retry budget is exhausted. Ask the user before passing newAttemptOf=${current.attemptId}.`} ${NO_ORDER.check}` }, current);
   }
   return observeIntent(deps, intent, submitted.value, Math.max(0, budgetMs - (Date.now() - startedAt)), true);
 }
+
+/** Two different facts, never one sentence: the order stayed on this machine, or it arrived and was turned down. */
+const NO_ORDER = {
+  not_sent: "Nothing was sent to the provider.",
+  rejected: "The submission was sent and the provider refused it.",
+  check: "The provider's own console can confirm no order was created.",
+} as const;
 
 function withSubmission<T extends OnboardingResult | OnboardingFailure>(result: T, receipt: SubmissionIntentReceipt): T {
   return { ...result, submission: { protocol: "try-model-intent-lock", intentId: receipt.intentId, operationId: receipt.operationId, attemptId: receipt.attemptId, phase: receipt.phase,
@@ -294,8 +308,8 @@ function withSubmission<T extends OnboardingResult | OnboardingFailure>(result: 
 async function observeIntent(deps: TryModelDeps, intent: ReturnType<typeof createSubmissionIntent>, receipt: SubmissionIntentReceipt, remainingBudget?: number, submittedNow = false): Promise<OnboardingResult | OnboardingFailure> {
   if (receipt.recordDamage) return withSubmission(recordUnreadable(receipt), receipt);
   if (!receipt.result || !receipt.request) {
-    if (receipt.accepted === "not_sent") return withSubmission({ ok: false, code: "provider_failed",
-      message: "The previous submission was not sent or was explicitly rejected.", nextAction: `${receipt.allowedActions.includes("retry") ? "A bounded retry is available." : `Ask the user to authorize a new attempt with newAttemptOf=${receipt.attemptId}.`} The provider's own console can confirm nothing arrived.` }, receipt);
+    if (endedBeforeAcceptance(receipt)) return withSubmission({ ok: false, code: "provider_failed",
+      message: NO_ORDER[receipt.accepted === "rejected" ? "rejected" : "not_sent"], nextAction: `${receipt.allowedActions.includes("retry") ? "A bounded retry is available." : `Ask the user to authorize a new attempt with newAttemptOf=${receipt.attemptId}.`} ${NO_ORDER.check}` }, receipt);
     return withSubmission(submissionUnknown("The original submission has no completed receipt yet; repeated calls return this same order.", receipt.attemptId), receipt);
   }
   const { vendor: vendorKey, model: modelKey, kind: taskKind, prompt } = receipt.request;

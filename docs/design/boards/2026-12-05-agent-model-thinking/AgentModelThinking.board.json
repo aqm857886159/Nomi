@@ -118,7 +118,7 @@
       "where": "输入栏模型钮：最窄面板 300（1060 宽停靠，行宽 274）",
       "max": "同家族四个 GPT-6 要分得清；真目录里只有 Astra / Sol 声明档位（Sol · 中 / Med），「GPT-6.1 Terra · 超高 / XHigh」只在设计实验室与 agent-panel-mechanics 夹具里演",
       "source": "WindowNarrow 板 composer.tight 阈值；量具 Nomi-coord/tmp/design-reasoning/measure（旧排法 270 时 Sol / Terra 都成「GPT-6.1 …」）",
-      "layout": "容器 ≤285 时档位去「·」只留档名、Skill 只留图标；名字家族名先让（DeepS… V4.1 Flash 与 DeepS… V4 Flash 分得清）",
+      "layout": "容器 ≤403 时 Skill 只留图标，≤303 时档位去「·」只留档名；名字家族名先让（DeepS… V4.1 Flash 与 DeepS… V4 Flash 分得清）",
       "board": "AgentModelThinking",
       "element": "agent.composer.model-level"
     },

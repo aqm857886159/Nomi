@@ -16,21 +16,13 @@
 //
 // 用法: pnpm run build && node tests/ux/node-wheel-scroll-not-canvas-zoom.walk.mjs
 import { launchNomiApp } from './_launchApp.mjs'
-import fs from 'node:fs'
 import path from 'node:path'
 import { DEFAULT_TIMEOUT_MS, screenshotSettled } from './_assert.mjs'
+import { findCanvasBlankPoint, waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
 
-const repoRoot = process.cwd()
 const shotsDir = walkEvidenceDir()
-
-const userData = path.join(repoRoot, '.tmp', 'nomi-node-wheel-walk')
-const projectsDir = path.join(repoRoot, '.tmp', 'nomi-node-wheel-walk-projects')
-for (const dir of [userData, projectsDir]) {
-  fs.rmSync(dir, { recursive: true, force: true })
-  fs.mkdirSync(dir, { recursive: true })
-}
 
 const results = []
 function check(name, ok, detail) {
@@ -45,9 +37,8 @@ const LONG_PROMPT = '你是顶尖游戏/动漫概念美术大师，擅长详尽�
 console.log('  … 启动构建产物（Electron）…')
 const { app, win: _initialWin } = await launchNomiApp({
   name: 'node-wheel-scroll-not-canvas-zoom',
-  userDataDir: userData,
-  settingsDir: userData,
-  projectsDir,
+  mainRequire: [path.resolve('scripts/walkthrough-network-guard.cjs')],
+  env: { NOMI_TEST_NETWORK_GUARD: '1', NOMI_WALK_ALLOW_ORIGINS: '', NOMI_WALK_NET_LOG: path.join(shotsDir, 'network.jsonl') },
   settleMs: 0,
 })
 let win = _initialWin
@@ -89,7 +80,7 @@ try {
   check('应用 mount（起始页就绪）', ready, `console 错误 ${consoleErrors.length} 条`)
   await dismiss()
 
-  const entryCandidates = ['新建空白项目', uiText('zh-CN', 'appShell.topbar.newProject'), '新建', '示例', '空白项目']
+  const entryCandidates = [uiText('zh-CN', 'appShell.library.newProject'), '新建', '示例', '空白项目']
   for (const label of entryCandidates) {
     if ((/projectId=([^&]+)/.exec(getWin().url()) || [])[1]) break
     await getWin().locator('button, [role="button"]', { hasText: label }).first().click({ timeout: 3000 }).catch(() => {})
@@ -184,13 +175,13 @@ try {
   )
 
   // 对照组：画布空白区滚轮必须仍能缩放——证明修复没有连坐到「整个画布都不响应滚轮」。
-  const stage = getWin().locator('.generation-canvas-v2__stage').first()
-  const stageBox = await stage.boundingBox()
-  if (stageBox) {
-    await getWin().mouse.move(stageBox.x + stageBox.width - 48, stageBox.y + 48)
+  const blank = await findCanvasBlankPoint(getWin(), { inset: 48 })
+  check('对照组：能命中画布空白区', Boolean(blank), JSON.stringify(blank))
+  if (blank) {
+    await getWin().mouse.move(blank.x, blank.y)
     const blankBefore = await readTransform()
     await getWin().mouse.wheel(0, 120)
-    await getWin().waitForTimeout(250)
+    await waitForCanvasViewportSettled(getWin())
     const blankAfter = await readTransform()
     check(
       '对照组：画布空白区滚轮仍能正常缩放（修复没有连坐关掉整块画布的滚轮）',

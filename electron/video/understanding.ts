@@ -1,6 +1,6 @@
 /**
  * Single Owner for video speech transcription, whisper execution, and read/search projections
- * (`transcribeVideo`, `transcribeProjectAsset`, `readTranscript`, `findTranscript`).
+ * (`transcribeVideo`, `readTranscript`, `findTranscript`).
  *
  * Consolidates `extractAudioTrack` + whisper (local `whisper.cpp` / cloud `runTask`),
  * eliminating any duplicate ASR or frame-conversion pipeline in `deconstructVideo.ts` or agent tools.
@@ -10,9 +10,12 @@ import { findExecutableModelForMode, findExecutableModelInMode } from "../catalo
 import { desktopT, getDesktopLocale } from "../i18n";
 import { firstString, isJsonRecord, trim } from "../jsonUtils";
 import { logError } from "../logging/logger";
-import { runTask } from "../runtime";
+import { runTask, type TaskRequest, type TaskResult } from "../runtime";
 import { readVendorPreferenceSettings } from "../settings/vendorPreferenceSettings";
-import { stoppableAdmission, TOKEN_ADMISSION, type TaskAdmission } from "../tasks/taskSpend";
+import type { TranscriptStatus } from "../shared/agentCapabilities/transcriptRead";
+import type { BoundIdempotencyKey } from "../shared/generationIdempotencyKey";
+import type { AppOrderOutcome } from "../productionRun/appOrder";
+import type { TaskAdmission } from "../productionRun/runApprovedAdmission";
 import { extractAudioTrack } from "./extractAudioTrack";
 import {
   DEFAULT_FIND_MAX_MATCHES,
@@ -35,11 +38,10 @@ import {
   type ProjectMediaAsset,
   type ProjectedTranscriptSegment,
   type TranscriptAsset,
-  type TranscriptSegment,
-  type TranscriptStatus,
 } from "./transcriptCache";
+import type { TranscriptSegment } from "./shotTimeline";
 
-export { TranscriptServiceError, frameToSeconds, projectTranscriptSegments, secondsToFrame } from "./transcriptCache";
+export { TranscriptServiceError } from "./transcriptCache";
 
 export type TranscribeLegResolution =
   | { ok: true; vendorKey: string; modelKey: string }
@@ -50,13 +52,11 @@ export type TranscribeVideoRequest = {
   projectId: string;
   videoUrl: string;
   sourceAssetId?: string;
-  leg: { vendorKey: string; modelKey: string; grantId: string; nodeId: string };
-  admission: TaskAdmission;
+  leg: { vendorKey: string; modelKey: string };
+  /** 把取好的音轨发出去转写。凭什么能发、怎么记账归发起的一方：这里只管取音轨、读回答、存字幕。 */
+  send: (audioUrl: string) => Promise<AppOrderOutcome<TaskResult>>;
   signal: AbortSignal;
   language?: string;
-  forceRerun?: boolean;
-  persistCache?: boolean;
-  onDetail?: (detail: string) => void;
 };
 
 export type TranscribeVideoOutcome = {
@@ -65,7 +65,6 @@ export type TranscribeVideoOutcome = {
   language: string;
   hasAudio: boolean;
   fromCache: boolean;
-  cachedPath?: string;
   stopped?: boolean;
 };
 
@@ -170,6 +169,7 @@ export function resolveTranscribeLeg(requested?: { vendorKey: string; modelKey: 
 
 const inflightTranscriptions = new Map<string, Promise<TranscribeVideoOutcome>>();
 
+/** @internal 只给测试用 */
 export function resetTranscriptCacheForTests(): void {
   clearMemoryTranscriptCache();
   inflightTranscriptions.clear();
@@ -187,6 +187,47 @@ function normalizeWhisperSegments(raw: unknown): TranscriptSegment[] {
       && Number.isFinite(word.start) && Number.isFinite(word.end) ? [{ start: word.start as number, end: word.end as number, text: word.text }] : [])) : [];
     return [{ start, end: Number.isFinite(end) ? end : start, text, ...(words.length ? { words } : {}) }];
   });
+}
+
+/** 转写真的回了话：每句都带时间，或者整段没人说话。只有文字没有时间的归不到镜头上，不算。 */
+export function hasTimedAnswer(raw: unknown): boolean {
+  return isJsonRecord(raw) && (normalizeWhisperSegments(raw).length > 0 || !firstString(raw.text).trim());
+}
+
+/** 这段媒体是素材库里的哪一份、内容指纹是什么。存字幕、合并同时来的几次、拆解记账都认它：文件一换就是另一份。 */
+export function transcriptSourceOf(projectId: string, videoUrl: string, sourceAssetId?: string): { id: string; fingerprint: string } {
+  const matched = matchAssetIdentityForUrl(projectId, videoUrl, sourceAssetId);
+  return { id: sourceAssetId || matched?.id || videoUrl, fingerprint: computeSourceFingerprint(projectId, videoUrl, matched?.data) };
+}
+
+/** 这份内容已经有字幕了：不用再转写，也不该再问他要不要花这一次。 */
+export function hasTranscript(projectId: string, videoUrl: string): boolean {
+  const source = transcriptSourceOf(projectId, videoUrl);
+  return readCachedTranscriptAsset(projectId, [source.id, videoUrl], source.fingerprint) !== null;
+}
+
+/** 转写那一次的发送：本机跑的要先下模型、再一段一段跑几分钟，把走到哪一步说给他听。云端几秒就回，不出这句。 */
+export async function runTranscription(
+  payload: { vendor: string; request: TaskRequest }, admission: TaskAdmission,
+  options?: { idempotencyKey?: BoundIdempotencyKey },
+  /** 只有本机听写用得上：听到哪了报给谁；`signal` 停了，引擎和下载跟着停。 */
+  watch: { onDetail?: (detail: string, downloading: boolean) => void; signal?: AbortSignal } = {},
+): Promise<TaskResult> {
+  const { registerLocalSpeechProgressSink } = await import("../localSpeech/localSpeechProgressBus");
+  const release = registerLocalSpeechProgressSink(trim(payload.request.extras?.nodeId), (progress) => {
+    if (progress.phase === "starting") {
+      if (!progress.gpuAccelerated) watch.onDetail?.(desktopT("localSpeech.noGpuNotice", { minutes: progress.estimatedMinutes }), false);
+      return;
+    }
+    watch.onDetail?.(
+      progress.phase === "downloading"
+        ? desktopT("localSpeech.progressDownload", { done: Math.round(progress.doneBytes / 1_000_000), total: Math.round(progress.totalBytes / 1_000_000) })
+        : desktopT("localSpeech.progressChunk", { index: progress.chunkIndex + 1, count: progress.chunkCount, done: Math.round(progress.doneSeconds), total: Math.round(progress.totalSeconds) }),
+      progress.phase === "downloading",
+    );
+  }, watch.signal);
+  try { return await runTask(payload, admission, options); }
+  finally { release(); }
 }
 
 function buildAssetEnvelope(
@@ -218,43 +259,42 @@ function buildAssetEnvelope(
 
 /**
  * Single Transcription Service Owner:
- * extractAudioTrack -> local/cloud whisper (`runTask({ kind: "transcribe" })`) -> normalized timed segments
+ * extractAudioTrack -> the caller's approved transcription -> normalized timed segments
  * -> `.nomi/cache/transcripts` persistence -> canonical fps projection.
  */
 export async function transcribeVideo(request: TranscribeVideoRequest): Promise<TranscribeVideoOutcome> {
-  const { projectId, videoUrl, leg, admission, signal, forceRerun = false, persistCache = true, onDetail } = request;
+  const { projectId, videoUrl, leg, send, signal } = request;
   const language = trim(request.language) || transcribeLanguage();
-  const matchedAsset = matchAssetIdentityForUrl(projectId, videoUrl, request.sourceAssetId);
-  const sourceAssetId = request.sourceAssetId || matchedAsset?.id || videoUrl;
-  const sourceFingerprint = computeSourceFingerprint(projectId, videoUrl, matchedAsset?.data);
+  const { id: sourceAssetId, fingerprint: sourceFingerprint } = transcriptSourceOf(projectId, videoUrl, request.sourceAssetId);
   const fps = resolveProjectTranscriptFps(projectId);
 
-  if (!forceRerun) {
-    const cached = readCachedTranscriptAsset(projectId, [sourceAssetId, videoUrl], sourceFingerprint);
-    if (cached) {
-      return {
-        asset: cached.asset,
-        segments: projectTranscriptSegments(cached.asset.segments, fps),
-        language: cached.asset.language,
-        hasAudio: cached.asset.hasAudio,
-        fromCache: true,
-        cachedPath: cached.cachedPath,
-      };
-    }
+  const cached = readCachedTranscriptAsset(projectId, [sourceAssetId, videoUrl], sourceFingerprint);
+  if (cached) {
+    return {
+      asset: cached,
+      segments: projectTranscriptSegments(cached.segments, fps),
+      language: cached.language,
+      hasAudio: cached.hasAudio,
+      fromCache: true,
+    };
   }
 
   // 一段素材不管谁先听（拆解、助手、字幕）只听一次：按素材和文件版本认，不按语言和档位认。
   const inflightKey = `${projectId}::${sourceAssetId}::${sourceFingerprint}`;
-  if (!forceRerun) {
-    const existing = inflightTranscriptions.get(inflightKey);
-    if (existing) return existing;
+  for (let running = inflightTranscriptions.get(inflightKey); running; running = inflightTranscriptions.get(inflightKey)) {
+    try { return await running; }
+    catch (error) {
+      // 搭上的那一次被人停了，不是我停的：自己重新起。
+      if (signal.aborted || !(error instanceof TranscriptCancelledError)) throw error;
+      if (inflightTranscriptions.get(inflightKey) === running) inflightTranscriptions.delete(inflightKey);
+    }
   }
 
   const runPromise = (async (): Promise<TranscribeVideoOutcome> => {
     const base = { sourceAssetId, sourceUrl: videoUrl, sourceFingerprint, language, vendorKey: leg.vendorKey, modelKey: leg.modelKey };
     let track: Awaited<ReturnType<typeof extractAudioTrack>>;
     try {
-      track = await extractAudioTrack({ videoUrl, projectId, ...(forceRerun ? { forceRerun: true } : {}) }, { signal });
+      track = await extractAudioTrack({ videoUrl, projectId }, { signal });
     } catch (error) {
       if (signal.aborted) throw new TranscriptCancelledError();
       logError("tasks", "deconstruct.audio-track-failed", error, { projectId });
@@ -264,37 +304,15 @@ export async function transcribeVideo(request: TranscribeVideoRequest): Promise<
 
     if (!track.hasAudio || !track.url) {
       const noAudioAsset = buildAssetEnvelope({ ...base, durationSeconds: track.durationSeconds }, { hasAudio: false, status: "no_audio", complete: true, segments: [] });
-      const cachedPath = persistCache ? persistCachedTranscriptAsset(projectId, noAudioAsset) : undefined;
-      return { asset: noAudioAsset, segments: [], language, hasAudio: false, fromCache: false, cachedPath };
+      persistCachedTranscriptAsset(projectId, noAudioAsset);
+      return { asset: noAudioAsset, segments: [], language, hasAudio: false, fromCache: false };
     }
-
-    const { registerLocalSpeechProgressSink } = await import("../localSpeech/localSpeechProgressBus");
-    const releaseSink = registerLocalSpeechProgressSink(leg.nodeId, (progress) => {
-      if (progress.phase === "starting") {
-        if (!progress.gpuAccelerated) onDetail?.(desktopT("localSpeech.noGpuNotice", { minutes: progress.estimatedMinutes }));
-        return;
-      }
-      onDetail?.(
-        progress.phase === "downloading"
-          ? desktopT("localSpeech.progressDownload", { done: Math.round(progress.doneBytes / 1_000_000), total: Math.round(progress.totalBytes / 1_000_000) })
-          : desktopT("localSpeech.progressChunk", { index: progress.chunkIndex + 1, count: progress.chunkCount, done: Math.round(progress.doneSeconds), total: Math.round(progress.totalSeconds) }),
-      );
-    });
 
     try {
       if (signal.aborted) throw new TranscriptCancelledError();
-      const result = await runTask(
-        {
-          vendor: leg.vendorKey,
-          request: {
-            kind: "transcribe",
-            prompt: "",
-            extras: { projectId, file: track.url, language, modelKey: leg.modelKey, grantId: leg.grantId, nodeId: leg.nodeId },
-          },
-        },
-        admission,
-      );
-      const raw = (result as { raw?: unknown }).raw;
+      const outcome = await send(track.url);
+      if (outcome.kind !== "answered") throw outcome.error;
+      const { raw } = outcome.reply;
       const segments = normalizeWhisperSegments(raw);
       const detectedLang = isJsonRecord(raw) ? firstString(raw.language) || language : language;
 
@@ -310,15 +328,15 @@ export async function transcribeVideo(request: TranscribeVideoRequest): Promise<
         { ...base, language: detectedLang, durationSeconds: track.durationSeconds },
         { hasAudio: true, status: "complete", complete: true, segments },
       );
-      const cachedPath = persistCache ? persistCachedTranscriptAsset(projectId, completeAsset) : undefined;
-      return { asset: completeAsset, segments: projectTranscriptSegments(segments, fps), language: detectedLang, hasAudio: true, fromCache: false, cachedPath };
+      persistCachedTranscriptAsset(projectId, completeAsset);
+      return { asset: completeAsset, segments: projectTranscriptSegments(segments, fps), language: detectedLang, hasAudio: true, fromCache: false };
     } catch (error) {
       if (signal.aborted) throw new TranscriptCancelledError();
       // 「听完了，没人说话」是一个结论，不是失败：落进缓存，下次读直接给，不重听。
       if (isLocalSpeechSilence(error)) {
         const silent = buildAssetEnvelope({ ...base, durationSeconds: track.durationSeconds }, { hasAudio: true, status: "complete", complete: true, segments: [] });
-        const cachedPath = persistCache ? persistCachedTranscriptAsset(projectId, silent) : undefined;
-        return { asset: silent, segments: [], language, hasAudio: true, fromCache: false, cachedPath };
+        persistCachedTranscriptAsset(projectId, silent);
+        return { asset: silent, segments: [], language, hasAudio: true, fromCache: false };
       }
       logError("tasks", "deconstruct.transcribe-failed", error, { projectId });
       const failureKind = error instanceof Error && error.name === "LocalSpeechError" ? ("local-speech" as const) : undefined;
@@ -327,93 +345,15 @@ export async function transcribeVideo(request: TranscribeVideoRequest): Promise<
         { hasAudio: true, status: "failed", complete: false, segments: [], failureReason: messageOf(error), ...(failureKind ? { failureKind } : {}) },
       );
       return { asset: failedAsset, segments: [], language, hasAudio: true, fromCache: false };
-    } finally {
-      releaseSink();
     }
   })();
 
-  if (!forceRerun) inflightTranscriptions.set(inflightKey, runPromise);
+  inflightTranscriptions.set(inflightKey, runPromise);
   try {
     return await runPromise;
   } finally {
     if (inflightTranscriptions.get(inflightKey) === runPromise) inflightTranscriptions.delete(inflightKey);
   }
-}
-
-export type TranscribeProjectAssetOptions = {
-  projectId: string;
-  sourceAssetId?: string;
-  transcribe?: { vendorKey: string; modelKey: string } | "cloud";
-  language?: string;
-  forceRerun?: boolean;
-  signal: AbortSignal;
-  authorizeSpend: (plan: {
-    projectId: string;
-    sourceAssetId: string;
-    leg: { vendorKey: string; modelKey: string };
-    parameters: { language: string };
-  }) => Promise<{ grantId: string; nodeId: string } | null>;
-  onDetail?: (detail: string) => void;
-};
-
-/** On-demand transcription path for a project asset (checks valid cache before requesting spend confirmation). */
-export async function transcribeProjectAsset(options: TranscribeProjectAssetOptions): Promise<TranscribeVideoOutcome> {
-  const asset = resolveTargetMediaAsset(options.projectId, options.sourceAssetId);
-  const videoUrl = asset.url || (asset.absolutePath ? `file://${asset.absolutePath}` : "");
-  if (!videoUrl) {
-    throw new TranscriptServiceError("asset_not_found", `Asset "${asset.id}" has no resolvable video/audio URL.`);
-  }
-  const sourceFingerprint = computeSourceFingerprint(options.projectId, videoUrl, asset.data);
-  const fps = resolveProjectTranscriptFps(options.projectId);
-
-  if (!options.forceRerun) {
-    const cached = readCachedTranscriptAsset(options.projectId, [asset.id, videoUrl], sourceFingerprint);
-    if (cached) {
-      return {
-        asset: cached.asset,
-        segments: projectTranscriptSegments(cached.asset.segments, fps),
-        language: cached.asset.language,
-        hasAudio: cached.asset.hasAudio,
-        fromCache: true,
-        cachedPath: cached.cachedPath,
-      };
-    }
-  }
-
-  const legResolution = resolveTranscribeLeg(options.transcribe);
-  if (!legResolution.ok) {
-    throw new TranscriptServiceError(
-      "transcribe_unavailable",
-      legResolution.reason === "requested-unavailable" ? legResolution.detail : desktopT("deconstruct.noTranscribeModel"),
-    );
-  }
-
-  const language = trim(options.language) || transcribeLanguage();
-  if (options.signal.aborted) throw new TranscriptCancelledError();
-
-  const auth = await options.authorizeSpend({
-    projectId: options.projectId,
-    sourceAssetId: asset.id,
-    leg: { vendorKey: legResolution.vendorKey, modelKey: legResolution.modelKey },
-    parameters: { language },
-  });
-  if (options.signal.aborted) throw new TranscriptCancelledError();
-  if (!auth?.grantId) {
-    throw new TranscriptServiceError("transcribe_unavailable", desktopT("deconstruct.spendDeclined"));
-  }
-
-  const admission = stoppableAdmission(options.signal, TOKEN_ADMISSION);
-  return transcribeVideo({
-    projectId: options.projectId,
-    videoUrl,
-    sourceAssetId: asset.id,
-    leg: { vendorKey: legResolution.vendorKey, modelKey: legResolution.modelKey, grantId: auth.grantId, nodeId: auth.nodeId },
-    admission,
-    signal: options.signal,
-    language,
-    forceRerun: options.forceRerun,
-    onDetail: options.onDetail,
-  });
 }
 
 function isLocalSpeechSilence(error: unknown): boolean {
@@ -437,9 +377,9 @@ export function readTranscript(input: ReadTranscriptInput): ReadTranscriptResult
   const target = resolveTargetMediaAsset(projectId, sourceAssetId);
   const fps = resolveProjectTranscriptFps(projectId);
   const fingerprint = computeSourceFingerprint(projectId, target.url, target.data);
-  const cached = readCachedTranscriptAsset(projectId, [target.id, target.url], fingerprint);
+  const asset = readCachedTranscriptAsset(projectId, [target.id, target.url], fingerprint);
 
-  if (!cached) {
+  if (!asset) {
     return {
       operation: "read_transcript",
       sourceAssetId: target.id,
@@ -457,7 +397,6 @@ export function readTranscript(input: ReadTranscriptInput): ReadTranscriptResult
     };
   }
 
-  const asset = cached.asset;
   if (!asset.hasAudio || asset.status === "no_audio") {
     return {
       operation: "read_transcript",
@@ -560,13 +499,12 @@ export function findTranscript(input: FindTranscriptInput): FindTranscriptResult
 
   for (const target of targets) {
     const fingerprint = computeSourceFingerprint(input.projectId, target.url, target.data);
-    const cached = readCachedTranscriptAsset(input.projectId, [target.id, target.url], fingerprint);
-    if (!cached) {
+    const asset = readCachedTranscriptAsset(input.projectId, [target.id, target.url], fingerprint);
+    if (!asset) {
       untranscribedCount += 1;
       continue;
     }
     cachedCount += 1;
-    const asset = cached.asset;
     if (!asset.hasAudio || asset.status === "no_audio") {
       noAudioCount += 1;
       continue;

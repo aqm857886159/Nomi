@@ -1,0 +1,30 @@
+{
+  "name": "按本机登记与实盘内容判定是否有外部改动",
+  "subject": "workspace.sync-inspection",
+  "lifecycle": "project-data",
+  "authority_kind": "decision",
+  "trust_domain": "main",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/workspace/workspaceSync.ts",
+    "symbol": "inspectWorkspaceSync"
+  },
+  "write_api": [
+    {
+      "path": "electron/workspace/workspaceSync.ts",
+      "symbol": "inspectWorkspaceSync"
+    },
+    {
+      "path": "electron/workspace/workspaceSyncIpc.ts",
+      "symbol": "inspectProjectSync"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "electron/workspace/workspaceSyncInterrupted.test.ts",
+  "allowed_consumers": [
+    "electron/workspace/workspaceSyncIpc.ts"
+  ],
+  "since": "2026-12-26",
+  "notes": "inspectWorkspaceSync 按本机登记和正本字节判定是否有外部改动，独立报告缺素材、清单损坏。只有项目、版本和原始字节指纹都匹配，才能补认本机预记。inspectProjectSync 共用这项判断，区分首登、明确采纳和补记，登记有变就再查。写入归 workspace.sync-acknowledgement。重选已登记目录经 inspectProjectsSyncBatch 使用非采纳检查，外改或无结论时不交出直接打开的项目 ID。"
+}

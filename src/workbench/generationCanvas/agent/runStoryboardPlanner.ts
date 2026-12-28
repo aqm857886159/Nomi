@@ -1,13 +1,12 @@
 import { normalizeStoryboardAnchorDefaults } from './storyboardAnchorPolicy'
 import { formatAvailableModelsForPrompt } from "../../../../electron/shared/agentCapabilities/availableModels";
-import type { CapturedCanvasReadSnapshotHandleWire } from '../../../../electron/shared/surfacePortBinding'
 import type { CanvasReadResult } from '../../../../electron/shared/agentCapabilities/canvasRead'
 import { toPublishedJsonSchema } from '../../../../electron/shared/agentCapabilities/modelVisibleJsonSchema'
 import { assertTurnCanWrite } from '../../ai/agentTurnLifecycle'
 import { runSingleShotAgent } from '../../ai/agentLoopMode'
 import { STORYBOARD_PLANNER_SKILL, buildStoryboardPlanningMessage, type StoryboardShotMode } from './storyboardLauncher'
 import type { StoryboardPlan } from './storyboardPlan'
-import { parseStoryboardPlan, storyboardPlanSchema } from './storyboardPlanSchema'
+import { authoredStoryboardPlanSchema, parseStoryboardPlan } from './storyboardPlanSchema'
 import { assertIssuedCanvasReadResult } from './canvasReadResultSeal'
 import { formatCanvasForAgent } from './canvasPromptContext'
 import { listAvailableModelsForAgent } from './availableModels'
@@ -26,7 +25,6 @@ type StoryboardPlannerInput = {
   displayPrompt?: string
   skill?: { key: string; name: string }
   snapshot: CanvasReadResult
-  capturedCanvasReadSnapshot: CapturedCanvasReadSnapshotHandleWire
 }
 
 /** Production planning returns an IR. The approved materialization operation owns every write. */
@@ -39,7 +37,7 @@ export async function runStoryboardPlanner(input: StoryboardPlannerInput) {
   assertTurnCanWrite(input.canWrite)
   const prompt = [
     '只输出 JSON 对象，不调用工具，不写入画布。',
-    '输出 JSON Schema：', JSON.stringify(toPublishedJsonSchema(storyboardPlanSchema)),
+    '输出 JSON Schema：', JSON.stringify(toPublishedJsonSchema(authoredStoryboardPlanSchema)),
     '当前画布：', canvas, models,
     buildStoryboardPlanningMessage(input),
   ].filter(Boolean).join('\n\n')
@@ -54,6 +52,9 @@ export async function runStoryboardPlanner(input: StoryboardPlannerInput) {
   if (response.status !== 'finished') return { text: response.text, status: response.status }
   const text = response.text.trim()
   const candidate = text.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i)?.[1] ?? text
-  const plan = normalizeStoryboardAnchorDefaults(parseStoryboardPlan(JSON.parse(candidate)), entries, (await getVendorPreference()).orderedVendorKeys)
+  const raw: unknown = JSON.parse(candidate)
+  // 新拆的方案只收会出图的卡；改旧方案时，里面原有的风格卡、文字卡原样转回来。
+  const authored = input.currentPlan ? raw : authoredStoryboardPlanSchema.parse(raw)
+  const plan = normalizeStoryboardAnchorDefaults(parseStoryboardPlan(authored), entries, (await getVendorPreference()).orderedVendorKeys)
   return { text, status: response.status, plan }
 }

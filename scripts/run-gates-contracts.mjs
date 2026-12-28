@@ -13,15 +13,11 @@
  *
  * ── advisory 是什么（不是「关掉门岗」）──
  * `--advisory=` 里点名的门岗**照样跑、照样打印**，但它的失败不阻断本次验证，而是
- * 变成一条 GitHub warning 注解 + 汇总里的一行。前提是**这类失败有别的主体负责补齐**：
- * 目前只有三个文档/生成物门（docs-index / doc-status / ledger），补齐方是
- * `.github/workflows/docs-autosync.yml`（main 合入后自动重生成并回写）。
- * 它们的共同点是「红了也拦不住任何生产 bug，只拦记账」，且**补齐动作是确定性的、机器能做**。
- * 判据没有放松：直接跑 `pnpm run check:docs-index` 仍然 exit 1，autosync 就是靠这个语义验收的。
+ * 变成一条 GitHub warning 注解 + 汇总里的一行。当前名单为空。
+ * 账本由作者按需生成并核对，不随 main 自动回写。
  *
- * 谁能进 advisory 名单：**两类，只有两类**，且都由 `run-gates-contracts.node-test.mjs` 逐条钉住身份。
- *   ① **有机器补齐主体**：失败可由机器确定性补齐，且补齐主体已经存在并会真的跑
- *      （docs-index / doc-status / ledger ← `.github/workflows/docs-autosync.yml`）。
+ * advisory 名单由 run-gates-contracts.node-test.mjs 逐条钉住身份。
+ *   ① 有机器补齐主体时，必须核实指定工作流确实在执行。
  *   ② **判断题提醒**（2026-09-07 新增，`check:research-sources` 是第一条）：判据本身是判断题，
  *      机器**原理上补不了**，而硬拦会逼出「写一节假的来过门」——那比没有更糟。
  *      入选门槛很窄：判据必须允许「明写理由也算达标」的诚实出口，否则它就不是提醒而是躲。
@@ -30,14 +26,7 @@
  *      （`docs-index` / `doc-status` / `research-sources` 在同一次拍板里被**移出** PR 的 Contracts，不再是 advisory。）
  * 「这个门岗老是红、很烦」在前两类里都不是理由——那是要么修根因、要么删门岗，不是降级。
  *
- * ── 分作业（--only / --except，2026-11-14）──
- * CI 的 Contracts 作业曾是一条 108 道门的顺序链，最慢那道（真入口测试，约 8 分钟）占 40% 以上。
- * 现在把**同一份清单**按名字切成两半并行跑：Contracts 作业传 `--except=<慢门>`，
- * 另一个作业传 `--only=<慢门>`；本机 `pnpm run gates` 不传，仍是全量。清单只此一份，不另抄。
- * 切开不是减门：`--except` 点名的门必须在清单里、且**必须有一个 `--only` 作业接手**——
- * 后者由 check:gates-chain 对着 tests/system/profiles.mjs 核对（只写了 except 没人接 = 红）。
- *
- * 用法：node scripts/run-gates-contracts.mjs [--advisory=a,b] [--only=a,b | --except=a,b] <check:x> <check:y> ...
+ * 用法：node scripts/run-gates-contracts.mjs [--advisory=a,b] <check:x> <check:y> ...
  * 门岗清单仍然逐个写在 package.json 的 `gates:contracts` 里（顺序即执行顺序），
  * 这样 `check:gates-chain` 依旧能从 package.json 一眼看全，不用去解析别的数据文件。
  */
@@ -57,13 +46,12 @@ export class GateConfigError extends Error {}
 
 /**
  * 每个 advisory 门岗的**真实补齐机制**（2026-10-06）：汇总里的提示文案只许按这张表出，
- * 不许对所有 advisory 统一说「自动补齐」——要人判断的失败 docs-autosync 补不了，
- * 那句话就是假的。kind: 'machine' = 有机器补齐主体（`by` 是工作流文件，必须真的存在并提到这个门岗）；
+ * kind: 'machine' 的 by 必须指向确实执行该门岗的工作流。
  * kind: 'human' = 要人判断，`how` 写清谁、怎么补。没声明的 advisory 一律当 human 处理（不许默认说自动补齐）。
  * 体检：run-gates-contracts.node-test.mjs 逐条核对「声明 ↔ 工作流 ↔ 打出来的文案」。
  */
 export const ADVISORY_FILL = Object.freeze({
-  'check:ledger': Object.freeze({ kind: 'machine', by: '.github/workflows/docs-autosync.yml' }),
+  'check:ledger': Object.freeze({ kind: 'human', how: '由作者核实计划状态，运行 pnpm run gen:ledger 后用 pnpm run check:ledger 核对' }),
 })
 
 /** 一个 advisory 门岗在汇总 / 注解里的补齐说明（文案唯一出处）。 */
@@ -80,17 +68,7 @@ export function advisoryNote(name) {
 export function parseGateArgs(argv) {
   const gates = []
   const advisory = new Set()
-  const only = new Set()
-  const except = new Set()
-  const collect = (target, arg, prefix) => {
-    for (const name of arg.slice(prefix.length).split(',')) {
-      const trimmed = name.trim()
-      if (trimmed) target.add(trimmed)
-    }
-  }
   for (const arg of argv) {
-    if (arg.startsWith('--only=')) { collect(only, arg, '--only='); continue }
-    if (arg.startsWith('--except=')) { collect(except, arg, '--except='); continue }
     if (arg.startsWith('--advisory=')) {
       for (const name of arg.slice('--advisory='.length).split(',')) {
         const trimmed = name.trim()
@@ -110,15 +88,7 @@ export function parseGateArgs(argv) {
       `--advisory 点名了不在链里的门岗：${orphanAdvisory.join('、')}（名单过期了，删掉或把它接回链里）`,
     )
   }
-  if (only.size > 0 && except.size > 0) throw new GateConfigError('--only 和 --except 不能同时给')
-  const unknownSplit = [...only, ...except].filter((name) => !gates.includes(name))
-  if (unknownSplit.length > 0) {
-    throw new GateConfigError(`--only / --except 点名了不在链里的门岗：${unknownSplit.join('、')}（名单过期了，删掉或把它接回链里）`)
-  }
-  const selected = only.size > 0 ? gates.filter((name) => only.has(name)) : gates.filter((name) => !except.has(name))
-  if (selected.length === 0) throw new GateConfigError('--only / --except 之后没有任何门岗可跑——等于什么都没验')
-  const deferred = gates.filter((name) => !selected.includes(name))
-  return { gates: selected, advisory: new Set([...advisory].filter((name) => selected.includes(name))), deferred }
+  return { gates, advisory }
 }
 
 /** 门岗名必须是 package.json 里真实存在的脚本，否则 pnpm 只会说 "Command not found" 而没人看。 */
@@ -226,10 +196,8 @@ export async function runGateSuite({ gates, advisory, runGate, readWorktreeSnaps
         write(
           `${annotation(
             'warning',
-            note.machine ? 'docs-autosync' : failure.name,
-            note.machine
-              ? `${failure.name} 未通过：这是文档/生成物记账门，合入 main 后由 docs-autosync 工作流自动补齐并回写；本 PR 无需为它单开一个 commit。想现在就修：pnpm run ${failure.name}`
-              : `${failure.name} 未通过：${note.text}。想看详情：pnpm run ${failure.name}`,
+            failure.name,
+            `${failure.name} 未通过：${note.text}。想看详情：pnpm run ${failure.name}`,
           )}\n`,
         )
       }
@@ -241,7 +209,8 @@ export async function runGateSuite({ gates, advisory, runGate, readWorktreeSnaps
     for (const failure of failures) {
       write(`  · ${failure.name}（退出码 ${failure.code}）\n`)
       // 红的是哪一道报成注解：请求页面直接看得见，推送时数轮次也靠它认出是不是同一条（scripts/lib/pushRound.mjs）。
-      if (inActions) write(`${annotation('error', failure.name, `${failure.name} 没过。本机重跑：pnpm run ${failure.name}`)}\n`)
+      // 原话的尾巴跟在后面：scripts/ci/redList.mjs 从里面认出点了名的文件，对上这次改动里是谁碰的。
+      if (inActions) write(`${annotation('error', failure.name, [`${failure.name} 没过。本机重跑：pnpm run ${failure.name}`, ...failure.tail].join('\n'))}\n`)
       for (const line of failure.tail) write(`      ${line}\n`)
     }
     write('\n  这一轮已经跑完全部门岗，上面就是**全部**需要修的东西——一次改完，不用一轮推一个。\n')
@@ -277,10 +246,7 @@ function spawnGate(name) {
 }
 
 async function main() {
-  const { gates, advisory, deferred } = parseGateArgs(process.argv.slice(2))
-  if (deferred.length > 0) {
-    process.stdout.write(`本次不跑（由并行的另一个作业用 --only 接手，见 check:gates-chain 的核对）：${deferred.join('、')}\n`)
-  }
+  const { gates, advisory } = parseGateArgs(process.argv.slice(2))
   const scripts = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8')).scripts ?? {}
   assertGatesExist(gates, scripts)
   const startedAt = Date.now()

@@ -107,6 +107,8 @@ async function run(): Promise<number> {
       fetchTaskResult,
       makeGateway: (projectId) => createProjectGateway(projectId),
       productionRuns,
+      // 裸令牌到不了 canvas.write（上面那道 assert 已拒），这个进程也没有生成装配。
+      admitCanvasNodes: null,
       origin: { host: 'external' },
     })
     emit({ ok: true, result })

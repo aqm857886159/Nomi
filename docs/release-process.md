@@ -26,7 +26,7 @@ pnpm run test:journeys
 
 推送任务分支并创建 PR。禁止直接推送 `main`。
 
-PR 合入后运行 `pnpm run delivery:verify-merged -- --expected-sha <SHA>`：收据保留合入 SHA、观察时的 `tip` 和 `relation`，v4 的 `verifiedOnSha` 标明实际通过检查的 main 提交；文档门岗补齐则由 `Docs Gate Autosync` 另开 PR 回写，禁止直推受保护主线。
+PR 合入后运行 `pnpm run delivery:verify-merged -- --expected-sha <SHA>`：收据保留合入 SHA、观察时的 `tip` 和 `relation`，v4 的 `verifiedOnSha` 标明实际通过检查的 main 提交。禁止直推受保护主线。方案状态由作者按实际进度更新，合入后不会自动另开文档 PR。
 
 ### 合后立即验 main（核心冒烟第三道防线，2026-09-22）
 

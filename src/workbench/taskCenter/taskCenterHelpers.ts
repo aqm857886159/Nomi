@@ -10,9 +10,10 @@ import type {
   GenerationNodeStatus,
 } from '../generationCanvas/model/generationCanvasTypes'
 import { finalsMadeFrom, sampleExpiry, sampleFactsOf, sampleFinalRetryOf, type SampleExpiry, type SampleFinalRequest } from '../generationCanvas/model/sampleFacts'
+import { regionEditLandedSince } from '../generationCanvas/regionEdit/regionEditRuns'
 import { taskCancelRoute } from '../generationCanvas/model/taskCancelRoute'
 import { progressViewOf } from '../generationCanvas/model/progressView'
-import type { GenerationQueueBatch, GenerationQueueEntry } from '../generationCanvas/runner/generationQueueStore'
+import type { GenerationQueueBatch, GenerationQueueEntry, OneOffRun } from '../generationCanvas/runner/generationQueueStore'
 import {
   TASK_CENTER_GROUPS,
   type GenerationTaskCenterProjection,
@@ -52,7 +53,7 @@ export type TaskCenterView = {
   todayLedger: TaskCenterTodayLedger
 }
 
-export type RankedRow = { row: TaskCenterRow; seq: number; sortTime: number }
+export type RankedRow = { row: TaskCenterRow; seq: number; stoppedHere?: boolean; sortTime: number }
 
 const EMPTY_LEDGER: TaskCenterTodayLedger = { spentCredits: 0, refundedCount: 0, hasReceipts: false }
 
@@ -84,7 +85,7 @@ function isSameLocalDay(timestamp: number | undefined, now: number): boolean {
 
 export function generationRowState(
   entry: GenerationQueueEntry,
-  node: Pick<GenerationCanvasNode, 'status' | 'result' | 'history'> | undefined,
+  node: Pick<GenerationCanvasNode, 'status' | 'result' | 'history' | 'runs'> | undefined,
   isLatestForNode: boolean,
 ): { group: TaskCenterGroup; outcome?: TaskCenterOutcome; recoverable: boolean } {
   const nodeStatus: GenerationNodeStatus | undefined = node?.status
@@ -93,9 +94,10 @@ export function generationRowState(
   if (entry.state === 'error' && isLatestForNode) {
     if (nodeStatus === 'recoverable') return { group: 'attention', outcome: 'error', recoverable: true }
     if (nodeStatus === 'running') return { group: 'running', recoverable: false }
+    // 出高清、改一块没成时节点照成功画，不能拿它当「后来出来了」：各认自己那一次的结果。
     const landed = entry.draftTaskId
       ? Boolean(node && finalsMadeFrom(node, entry.draftTaskId).some((result) => result.createdAt >= entry.enqueuedAt))
-      : nodeStatus === 'success'
+      : entry.regionEdit ? regionEditLandedSince(node?.runs, entry.enqueuedAt) : nodeStatus === 'success'
     if (landed) return { group: 'done', outcome: 'success', recoverable: false }
   }
   return { group: 'done', outcome: outcomeFor(entry.state), recoverable: false }
@@ -188,7 +190,7 @@ export function failureLeadOf(decision: Readonly<{ primary: GenerationErrorActio
 }
 
 export function retryActionFor(
-  draftTaskId: string | undefined,
+  oneOff: OneOffRun,
   nodeId: string,
   node: GenerationCanvasNode | undefined,
   now: number,
@@ -196,14 +198,18 @@ export function retryActionFor(
   lead?: TaskCenterFailureLead,
   leadContext?: string,
 ): GenerationTaskCenterProjection['action'] {
-  if (!draftTaskId) {
-    if (!isLatestForNode && (node?.status === 'success' || node?.status === 'running' || node?.status === 'recoverable')) {
-      return null
+  if (!node) return null
+  if (!oneOff.draftTaskId) {
+    // 改一块要修的不是卡上那个模型和参考，只给「再发同一份」。
+    if (oneOff.regionEdit) {
+      if (!isLatestForNode && (node.status === 'success' || node.status === 'running' || node.status === 'recoverable')) return null
+      return { kind: 'retry_one_off', nodeId, run: { regionEdit: oneOff.regionEdit } }
     }
+    if (!isLatestForNode) return null
     return { kind: 'retry_generation', nodeId, ...(lead ? { lead } : {}), ...(leadContext ? { leadContext } : {}) }
   }
-  const sampleFinal = node ? sampleFinalRetryOf(node, draftTaskId, now) : null
-  return sampleFinal ? { kind: 'retry_sample_final', nodeId, sampleFinal } : null
+  const sampleFinal = sampleFinalRetryOf(node, oneOff.draftTaskId, now)
+  return sampleFinal ? { kind: 'retry_one_off', nodeId, run: { sampleFinal } } : null
 }
 
 /** 表里没给重试的失败（参考超上限 / 参考发不出）：任务中心只摆领头动作，不长重跑入口。 */
@@ -315,13 +321,14 @@ export function matchRunForEntry(
     }
   }
   const entryDraft = entry.draftTaskId ?? ''
+  const entryEditedFrom = entry.regionEdit?.source.resultId ?? ''
   const anchorTime = entry.startedAt ?? entry.enqueuedAt
   let best: GenerationNodeRunRecord | undefined
   let bestDelta = Number.POSITIVE_INFINITY
   for (let index = 0; index < node.runs.length; index += 1) {
     const run = node.runs[index]!
     if (matchedRunIds.has(run.id) || isProductionRunRecord(run)) continue
-    if ((run.attempt?.draftTaskId ?? '') !== entryDraft) continue
+    if ((run.attempt?.draftTaskId ?? '') !== entryDraft || (run.attempt?.editedFrom ?? '') !== entryEditedFrom) continue
     if (!isRunStatusCompatibleWithEntry(entry.state, run.status, isLatestEntryForNode, node.status)) continue
     const delta = Math.abs((run.startedAt ?? 0) - anchorTime)
     if (delta <= 60_000 && delta < bestDelta) {
@@ -357,15 +364,17 @@ export function foldRankedByShot(ranked: readonly RankedRow[]): RankedRow[] {
   const folded: RankedRow[] = []
   for (const items of byNode.values()) {
     if (items.length === 1) {
-      folded.push(items[0]!)
+      const only = items[0]!
+      folded.push(only.stoppedHere ? { ...only, row: { ...only.row, attemptCount: 0 } } : only)
       continue
     }
     const sorted = [...items].sort(compareRankedForShot)
     const primary = sorted[0]!
     const olderChronological = [...sorted.slice(1)].reverse()
-    const historyAttempts: TaskCenterHistoryAttempt[] = olderChronological.map((item, idx) => ({
+    let count = 0
+    const historyAttempts: TaskCenterHistoryAttempt[] = olderChronological.map((item) => ({
       id: item.row.id,
-      attemptIndex: idx + 1,
+      ...(item.stoppedHere ? {} : { attemptIndex: ++count }),
       outcome: item.row.outcome ?? 'error',
       phaseText: item.row.phaseText ?? '',
       ...(item.row.settledCredits !== undefined ? { settledCredits: item.row.settledCredits } : {}),
@@ -376,7 +385,7 @@ export function foldRankedByShot(ranked: readonly RankedRow[]): RankedRow[] {
       ...primary,
       row: {
         ...primary.row,
-        attemptCount: sorted.length,
+        attemptCount: count + (primary.stoppedHere ? 0 : 1),
         historyAttempts,
       },
     })

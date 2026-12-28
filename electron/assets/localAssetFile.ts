@@ -8,22 +8,13 @@ import { projectDirById, resolveProjectRelativePath } from "../projects/reposito
 import { getWorkspaceRepositoryDeps } from "../runtimePaths";
 import { createAssetProbe, type WorkspaceFile } from "../workspace/workspacePaths";
 import { listRecentWorkspaces } from "../workspace/workspaceRegistry";
+import { readLocalAssetAddress } from "./assetPaths";
 import { resolveContentType } from "./mediaTypes";
 import { VendorRequestError, categorizeVendorFailure } from "../vendor/vendorHttp";
 import { isJsonRecord, pickUpstreamCode, pickUpstreamMessage, pickUpstreamType } from "../jsonUtils";
 import { maybeResolveVendorBase, rewriteVendorUrl } from "../vendor/vendorBaseFallback";
+import { PUBLIC_HOST_DOMAINS } from "../catalog/assetIngestionRegistry";
 import type { LocalAsset } from "../catalog/assetLocalization";
-
-/** nomi-local 地址里写着的：哪个项目、项目里的哪个文件；不是本机素材的地址就是 null。 */
-function readLocalAssetAddress(url: unknown): { projectId: string; relativePath: string } | null {
-  const [, projectId, relativePath] = (typeof url === "string" && /^nomi-local:\/\/asset\/([^/]+)\/([^?#]+)/.exec(url)) || [];
-  if (!projectId || !relativePath) return null;
-  try {
-    return { projectId: decodeURIComponent(projectId), relativePath: relativePath.split("/").map(decodeURIComponent).join("/") };
-  } catch {
-    return null;
-  }
-}
 
 /** nomi-local URL → 项目内文件绝对路径(校验 projectId 一致 + 是真实文件);否则 null。 */
 export function absolutePathFromLocalAssetUrl(url: unknown, projectId: string): string | null {
@@ -246,7 +237,9 @@ export async function postMultipartForAssetUpload(
       // present.  Other multipart providers accept either order, so this shared
       // ordering is safe and keeps the presigned path generic.
       form.append(fileField, new Blob([arrayBuffer], { type: contentType }), fileName);
-      return appFetch(wireUrl, { method: "POST", headers: restHeaders, body: form });
+      // 公共图床叫它转去别的域名时不跟：他点头的是名单上那几个域名，跟过去就是把文件发给没同意过的第三方。
+      const redirect = PUBLIC_HOST_DOMAINS.includes(new URL(wireUrl).hostname) ? { redirect: "error" as const } : {};
+      return appFetch(wireUrl, { method: "POST", headers: restHeaders, body: form, ...redirect });
     },
     { onNetworkError: async (error) => { await maybeResolveVendorBase(wireUrl, error); } },
   );

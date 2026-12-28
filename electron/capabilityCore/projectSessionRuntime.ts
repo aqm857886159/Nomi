@@ -147,6 +147,7 @@ type ProjectSessionRuntime = ReturnType<typeof createProjectSessionRuntime>;
 /**
  * Join one exact B1 runtime with one exact transport-minted connection. Neither
  * a structural runtime, a copied connection, nor a copied binding is authority.
+ * @internal 只给测试用
  */
 export function createVerifiedProjectSessionBinding(
   runtime: ProjectSessionRuntime,

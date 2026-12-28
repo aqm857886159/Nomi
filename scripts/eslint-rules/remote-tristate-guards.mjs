@@ -37,9 +37,10 @@ const TEST_IGNORES = [
 export const CATALOG_STORE_SINGLE_OWNER_MESSAGE =
   '渲染层读取模型目录必须经单一主人 src/config/modelCatalogCache.ts（useCatalogStoreState / useModelOptions / readCatalogModelByIdentity），禁止在组件或 hook 里直接调 modelCatalog.list*/health/snapshot 或直接导入 modelCatalogApi 读函数。'
 
-const CATALOG_READ_METHOD = '/^(listModels|listVendors|listMappings|health|snapshot)$/'
+const CATALOG_READ_METHOD = '/^(listAgentModels|listModels|listVendors|listMappings|health|snapshot)$/'
 
 export const CATALOG_API_READ_IMPORTS = Object.freeze([
+  'getWorkbenchAgentModelSnapshot',
   'listWorkbenchModelCatalogModels',
   'listWorkbenchModelCatalogVendors',
   'listWorkbenchModelCatalogMappings',

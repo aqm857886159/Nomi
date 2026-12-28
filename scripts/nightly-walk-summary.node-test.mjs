@@ -489,6 +489,24 @@ test('红了的那条走查留下它自己的截图（含观察器记下的失�
   for (const bad of ['', 'x', '17e11']) assert.throws(() => summary.collectFailureShots({ root, walk, status: '1', since: bad, into }), /--failure-shots/, '开跑时间读不出就报错，不能当成 0 把整夜的图全收')
 })
 
+test('点名走查的归档日志写本条结论，保留真实退出码', (t) => {
+  const root = makeTempDir('nomi-nightly-shot-log-')
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  const walk = 'tests/ux/composer-bar-yield-cycle.walk.mjs'
+  const dir = fs.mkdtempSync(path.join(root, WALK_EVIDENCE_PREFIX))
+  const shot = path.join(dir, 'frame.png')
+  fs.writeFileSync(shot, 'frame')
+  const since = Date.now() + 60_000 // 不收工作树里同时写下的证据
+  fs.utimesSync(shot, since / 1000 + 1, since / 1000 + 1)
+  const env = { ...process.env, TMP: root, TEMP: root, TMPDIR: root, WALKS: walk }
+  for (const [status, expected] of [['0', '本条通过'], ['125', '已跳过'], ['1', '红了'], ['96', '红了']]) {
+    const into = path.join(root, 'archive', status)
+    const log = execFileSync(process.execPath, ['scripts/nightly-walk-summary.mjs', '--failure-shots', into, walk, status, String(since)], { env, encoding: 'utf8' })
+    assert.ok(log.includes(`[failure-shots] ${walk} ${expected}（退出码 ${status}）`), log)
+    assert.equal(fs.readFileSync(path.join(into, path.basename(walk), 'tmp', path.basename(dir), 'frame.png'), 'utf8'), 'frame')
+  }
+})
+
 test('工作流在每条走查定了结论之后归档、出错不打断后面的走查；归档在检出目录外，只传 7 天、不进汇总下载', () => {
   const workflow = load(fs.readFileSync('.github/workflows/nightly-walkthroughs.yml', 'utf8'))
   const steps = workflow.jobs.walks.steps

@@ -23,7 +23,7 @@ export const METASO_IMAGE_MODELS = [{
   }),
 }];
 
-/** Stable mapping identity manifest consumed by the zero-cost certification gate. */
+/** Stable mapping identity manifest consumed by the zero-cost certification gate. @internal 只给测试用 */
 export const METASO_IMAGE_MAPPING_IDS = [
   "seed-metaso-minimax-h3-image-text_to_image",
   "seed-metaso-minimax-h3-image-image_edit",

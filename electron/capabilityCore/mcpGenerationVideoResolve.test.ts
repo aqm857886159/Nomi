@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildVideoModelCandidates, effectiveVideoModes } from "../shared/videoCapabilities";
+import { buildVideoModelCandidates } from "../shared/videoCapabilities";
+import { effectiveVideoModes } from "../shared/videoCapabilities/recommendation";
 import { modeTransportFor } from "../shared/videoCapabilities/modeTransport";
 import { normalizeVideoCandidate } from "./mcpGenerationVideoResolve";
 import type { PlanCandidate } from "./executionContract";

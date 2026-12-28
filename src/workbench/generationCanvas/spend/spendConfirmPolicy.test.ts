@@ -1,12 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   confirmGenerationSpend,
+  confirmStoryboardPlanBatch,
   spendConfirmationRequirement,
   useSpendConfirmStore,
   type SpendInitiator,
 } from './spendConfirm'
+import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
+import type { ProjectExecutionContext } from '../../project/projectCanvasReadSurface'
 
-const paidNode = { meta: { modelVendor: 'relay', modelKey: 'image' } }
+const nodeOf = (id: string, meta: Record<string, unknown>): GenerationCanvasNode => ({ id, kind: 'image', title: '', position: { x: 0, y: 0 }, meta })
+const paidNode = nodeOf('paid', { modelVendor: 'relay', modelKey: 'image' })
 
 describe('spendConfirmationRequirement（唯一判据）', () => {
   // 列：说明 / 发起方 / 一下跑几份 / 要不要确认。金额不在判据里（Nomi 现在不计算价格）。
@@ -31,32 +35,44 @@ describe('confirmGenerationSpend 走判据', () => {
 
   it('reported case: a single user run skips the card and starts', async () => {
     const card = vi.spyOn(useSpendConfirmStore.getState(), 'requestConfirm')
-    expect(await confirmGenerationSpend([paidNode], { title: 'Generate', message: 'One image', initiator: 'user', price: [] })).toBe(true)
+    expect(await confirmGenerationSpend([paidNode], { project: null, title: 'Generate', message: 'One image', initiator: 'user', price: [] })).toBe(true)
     expect(card).not.toHaveBeenCalled()
   })
 
   it('×2 on the same node asks once', async () => {
     const card = vi.spyOn(useSpendConfirmStore.getState(), 'requestConfirm').mockResolvedValue(true)
-    expect(await confirmGenerationSpend([paidNode, paidNode], { title: 'Generate', message: 'Two images', initiator: 'user', price: [] })).toBe(true)
+    expect(await confirmGenerationSpend([paidNode, paidNode], { project: null, title: 'Generate', message: 'Two images', initiator: 'user', price: [] })).toBe(true)
     expect(card).toHaveBeenCalledTimes(1)
   })
 
   it('declining a card that had to be shown is a decline', async () => {
     const card = vi.spyOn(useSpendConfirmStore.getState(), 'requestConfirm').mockResolvedValue(false)
-    expect(await confirmGenerationSpend([paidNode, paidNode], { title: 'Generate', message: 'Two videos', initiator: 'user', price: [] })).toBe(false)
+    expect(await confirmGenerationSpend([paidNode, paidNode], { project: null, title: 'Generate', message: 'Two videos', initiator: 'user', price: [] })).toBe(false)
     expect(card).toHaveBeenCalledTimes(1)
   })
 
   it('an Agent-initiated single run still asks', async () => {
     const card = vi.spyOn(useSpendConfirmStore.getState(), 'requestConfirm').mockResolvedValue(true)
-    await confirmGenerationSpend([paidNode], { title: 'Generate', message: 'One image', initiator: 'agent', price: [] })
+    await confirmGenerationSpend([paidNode], { project: null, title: 'Generate', message: 'One image', initiator: 'agent', price: [] })
     expect(card).toHaveBeenCalledTimes(1)
+  })
+
+  // 点下去到出卡之间要等报价和预计时长；这几步里换了项目，这张还没排上的卡不许在新项目里冒出来。
+  it.each<[string, () => void, boolean]>([
+    ['还在原来的项目：照常出卡', () => undefined, true],
+    ['已经换了项目：不出卡，也不算同意', () => { throw new Error('project_binding_stale') }, false],
+  ])('%s', async (_label, assertCurrent, shown) => {
+    const card = vi.spyOn(useSpendConfirmStore.getState(), 'requestConfirm').mockResolvedValue(true)
+    const project = { binding: { projectId: 'project-a' }, assertCurrent } as unknown as ProjectExecutionContext
+    expect(await confirmGenerationSpend([paidNode, paidNode], { project, title: 'Generate', message: 'Two images', initiator: 'user', price: [] })).toBe(shown)
+    expect(await confirmStoryboardPlanBatch({ project, labelsFor: () => ({ title: 'Batch', confirmLabel: 'Go' }), cancelLabel: 'No', planRows: [], onPlanToggle: () => undefined, price: [] })).toBe(shown)
+    expect(card).toHaveBeenCalledTimes(shown ? 2 : 0)
   })
 
   it('local ComfyUI spends nothing: no card even for a batch', async () => {
     const card = vi.spyOn(useSpendConfirmStore.getState(), 'requestConfirm')
-    const local = { meta: { modelVendor: 'comfyui-local', modelKey: 'flux' } }
-    expect(await confirmGenerationSpend([local, local], { title: 'Generate', message: 'Two images', initiator: 'user', price: [] })).toBe(true)
+    const local = nodeOf('local', { modelVendor: 'comfyui-local', modelKey: 'flux' })
+    expect(await confirmGenerationSpend([local, local], { project: null, title: 'Generate', message: 'Two images', initiator: 'user', price: [] })).toBe(true)
     expect(card).not.toHaveBeenCalled()
   })
 })

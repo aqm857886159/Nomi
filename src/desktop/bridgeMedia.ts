@@ -1,5 +1,6 @@
 import type { ProjectBinding } from '../../electron/shared/projectBinding'
 import type { DeconstructionProgress, ShotCutCoverage } from '../../electron/shared/canvas/shotTable'
+import type { ListenResult } from '../../electron/shared/localSpeech/listenResult'
 import type { VideoDepthMainOwnedPhase } from '../../electron/shared/canvas/videoDepthRun'
 /**
  * 媒体类桥口（抽帧 / 胶片条 / 按镜头拆 / 全局截图）的类型。
@@ -96,7 +97,7 @@ export type DesktopMediaBridge = {
       customColumns?: { name: string; hint?: string }[]
       concurrency?: number
       shotIndexes?: number[]
-      /** 这次拆解挂在哪个分镜表节点上：付费令牌按它记预算，报价卡也按它说是哪张表。 */
+      /** 这次拆解挂在哪个分镜表节点上：账按它记、断了按它接着来，报价卡也按它说是哪张表。 */
       nodeId?: string
     }) => Promise<{
       shots: {
@@ -132,6 +133,9 @@ export type DesktopMediaBridge = {
      * 那次 `deconstruct` 回 `null`。已经过了付费闸的那一次照常结算（在途断开是第二刀）。
      */
     cancelDeconstruct: (payload: { requestId: string }) => Promise<{ ok: boolean }>
+    /** 听时间轴上的一段说了什么（本机、不花钱），听完才回。用 cancelDeconstruct 按 requestId 停；停了、换了项目回 null。 */
+    listen: (payload: { requestId: string; projectId: string; projectBinding: ProjectBinding; clipUrl: string; allowDownload?: boolean }) => Promise<ListenResult | null>
+    onListenProgress: (callback: (event: { requestId: string; /** 正在下载识别文件：下到哪了。 */ download: string | null }) => void) => () => void
   }
   /**
    * 全局截图热键（默认关，见 electron/screenshot/screenshotHotkey.ts）。

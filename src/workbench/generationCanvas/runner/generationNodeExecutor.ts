@@ -2,12 +2,11 @@ import type { GenerationCanvasEdge, GenerationCanvasNode } from '../model/genera
 import type { GenerationNodeResults } from './catalogTaskResultParse'
 import type { ProjectBinding } from '../../../../electron/shared/projectBinding'
 import type { CatalogTaskActionOptions } from './catalogTaskResolve'
+import { catalogTaskOf } from './canvasNodeTask'
 import { getGenerationNodeExecutionKind } from '../model/generationNodeKinds'
 import { generateAudio } from './audioActions'
 import { generateImage } from './imageActions'
 import { generate3D } from './model3dActions'
-import { resolveGenerationReferences } from './generationReferenceResolver'
-import { withConnectedTextPrompts } from './connectedTextPrompt'
 import { generateText } from './textActions'
 import { generateVideo } from './videoActions'
 import type { MediaDimensions } from '../nodes/nodeSizing'
@@ -30,6 +29,8 @@ export type GenerationNodeExecutorContext = {
   onMediaDimensions?: (dimensions: MediaDimensions) => void
   /** 出高清（样片两步的第二步）：只带样片号和目标清晰度；不解析参考、不并连线提示词、不追加提示词后缀。 */
   sampleFinal?: CatalogTaskActionOptions['sampleFinal']
+  /** 改一块：节点、nodes、edges 都已经换成那一次执行的样子，这里只把圈图带到建请求那一步。 */
+  regionEdit?: CatalogTaskActionOptions['regionEdit']
 }
 
 export type GenerationNodeExecutor = (
@@ -39,49 +40,17 @@ export type GenerationNodeExecutor = (
 
 export const generationNodeExecutor: GenerationNodeExecutor = async (node, context) => {
   const executionKind = getGenerationNodeExecutionKind(node.kind)
-  const onProgress = context.onProgress
-  const projectTarget = context.projectTarget
-  // gate = 付费相关透传（单镜 Run 号 + 幂等键），随各付费 action 一路进 buildCatalogTaskRequest 与「交」。
-  const gate = {
-    referenceContext: { nodes: context.nodes, edges: context.edges },
-    projectTarget,
-    ...(context.canvasRun ? { canvasRun: context.canvasRun } : {}),
-    ...(context.idempotencyKey ? { idempotencyKey: context.idempotencyKey } : {}),
-    ...(context.promptSuffix ? { promptSuffix: context.promptSuffix } : {}),
-  }
-  if (executionKind === 'image') {
-    const references = resolveGenerationReferences(node, context)
-    const promptNode = withConnectedTextPrompts(node, context)
-    return generateImage(promptNode, { references, ...gate, ...(onProgress ? { onProgress } : {}), ...(context.onMediaDimensions ? { onMediaDimensions: context.onMediaDimensions } : {}) })
-  }
-  if (executionKind === 'video' && context.sampleFinal) {
-    return generateVideo(node, {
-      projectTarget,
-      sampleFinal: context.sampleFinal,
-      ...(context.canvasRun ? { canvasRun: context.canvasRun } : {}),
-      ...(context.idempotencyKey ? { idempotencyKey: context.idempotencyKey } : {}),
-      ...(onProgress ? { onProgress } : {}),
-      ...(context.onMediaDimensions ? { onMediaDimensions: context.onMediaDimensions } : {}),
-    })
-  }
-  if (executionKind === 'video') {
-    const references = resolveGenerationReferences(node, context)
-    const promptNode = withConnectedTextPrompts(node, context)
-    return generateVideo(promptNode, { references, ...gate, ...(onProgress ? { onProgress } : {}), ...(context.onMediaDimensions ? { onMediaDimensions: context.onMediaDimensions } : {}) })
-  }
+  const { projectTarget, onProgress, onTextDelta, onMediaDimensions } = context
   if (executionKind === 'text') {
-    return generateText(node, { projectTarget, referenceContext: gate.referenceContext, ...(onProgress ? { onProgress } : {}), ...(context.onTextDelta ? { onTextDelta: context.onTextDelta } : {}) })
+    return generateText(node, { projectTarget, referenceContext: { nodes: context.nodes, edges: context.edges }, ...(onProgress ? { onProgress } : {}), ...(onTextDelta ? { onTextDelta } : {}) })
   }
-  if (executionKind === 'audio') {
-    const references = resolveGenerationReferences(node, context)
-    return generateAudio(node, { references, ...gate, ...(onProgress ? { onProgress } : {}) })
+  if (executionKind !== 'image' && executionKind !== 'video' && executionKind !== 'audio' && executionKind !== 'model3d') {
+    throw new Error(`${node.kind} generation is not implemented yet`)
   }
-  if (executionKind === 'model3d') {
-    const references = resolveGenerationReferences(node, context)
-    // 连线文本节点同样并入 prompt（与 image/video 同口径）——isTextPromptEdge 已把 text→3D 归类为 prompt 上下文边。
-    const promptNode = withConnectedTextPrompts(node, context)
-    return generate3D(promptNode, { references, ...gate, ...(onProgress ? { onProgress } : {}) })
-  }
-  throw new Error(`${node.kind} generation is not implemented yet`)
+  const task = catalogTaskOf(node, context)
+  const options = { ...task.options, ...(onProgress ? { onProgress } : {}) }
+  if (executionKind === 'audio') return generateAudio(task.node, options)
+  if (executionKind === 'model3d') return generate3D(task.node, options)
+  const visual = { ...options, ...(onMediaDimensions ? { onMediaDimensions } : {}) }
+  return executionKind === 'image' ? generateImage(task.node, visual) : generateVideo(task.node, visual)
 }
-

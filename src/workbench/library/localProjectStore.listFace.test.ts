@@ -29,7 +29,7 @@ function installBridge(initial: Summary[], options: { deleted?: boolean } = {}) 
     projects: {
       list: vi.fn(() => rows.map((row) => ({ ...row }))),
       listAsync: vi.fn(async () => rows.map((row) => ({ ...row }))),
-      create: vi.fn((record: Summary) => { rows.unshift({ ...record }); return record }),
+      create: vi.fn(async (record: Summary) => { rows.unshift({ ...record }); return record }),
       delete: vi.fn((id: string) => { rows.splice(rows.findIndex((row) => row.id === id), 1); return { id, deleted: options.deleted ?? true } }),
     },
   }
@@ -43,9 +43,24 @@ describe('项目列表缓存：增删发布', () => {
   beforeEach(async () => { await mutate(LOCAL_PROJECTS_SWR_KEY, undefined, { revalidate: false }) })
   afterEach(() => { vi.unstubAllGlobals() })
 
+  it('publishes a desktop creation only after acknowledgement and leaves failed creations out', async () => {
+    const old = summary('old', 10)
+    const bridge = installBridge([old])
+    await mutate(LOCAL_PROJECTS_SWR_KEY, [old], { revalidate: false })
+    let finish!: (record: Summary) => void
+    bridge.projects.create.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    const pending = createLocalProject('new')
+    expect(await cached()).toEqual([old])
+    finish(summary('created', 20))
+    expect((await pending).id).toBe('created')
+    bridge.projects.create.mockRejectedValueOnce(new Error('disk full'))
+    await expect(createLocalProject('failed')).rejects.toThrow('disk full')
+    expect((await cached())?.map(item => item.id)).toEqual(['created', 'old'])
+  })
+
   it('缓存是冷的时候新建：先从桥读一次现有列表，再把新项目排到最前', async () => {
     const bridge = installBridge([summary('old', 10)])
-    const record = createLocalProject('新的')
+    const record = await createLocalProject('新的')
     // 冷缓存时发布是异步的（先读一遍现有列表）；先让它落定再读，读本身是一次 mutate，会顶掉还没落定的那次。
     await new Promise((resolve) => setTimeout(resolve, 30))
     expect((await cached())?.map((item) => item.id)).toEqual([record.id, 'old'])
@@ -73,8 +88,8 @@ describe('项目列表缓存：增删发布', () => {
   it('缓存是热的时候紧挨着发布两次：两条都在（同步改，不被 SWR 的「只认最后一次修改」吞掉）', async () => {
     installBridge([summary('old', 10)])
     await mutate(LOCAL_PROJECTS_SWR_KEY, [summary('old', 10)], { revalidate: false })
-    const first = createLocalProject('甲')
-    const second = createLocalProject('乙')
+    const first = await createLocalProject('甲')
+    const second = await createLocalProject('乙')
     expect(new Set((await cached())?.map((item) => item.id))).toEqual(new Set([first.id, second.id, 'old']))
   })
 })

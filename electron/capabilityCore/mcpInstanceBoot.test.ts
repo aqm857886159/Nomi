@@ -176,11 +176,21 @@ it('identifies the same Nomi installation root across main binary and Helper, an
   const fakeHelper = path.join(fakeBundle, 'Contents', 'Frameworks', 'Nomi Helper.app', 'Contents', 'MacOS', 'Nomi Helper')
   fs.mkdirSync(path.dirname(fakeHelper), { recursive: true })
   fs.writeFileSync(fakeHelper, '')
+  // Darwin 只认 POSIX 绝对路径，不能把运行测试的 Windows 盘符当成 .app 包路径。
+  // 仅把模拟的 macOS 文件位置映射到同一份临时主程序文件，仍由真实文件的存在与否决定。
+  const bundle = process.platform === 'win32' ? path.posix.join('/', path.basename(directory), 'Nomi.app') : fakeBundle
+  const helper = path.posix.join(bundle, 'Contents', 'Frameworks', 'Nomi Helper.app', 'Contents', 'MacOS', 'Nomi Helper')
+  const main = path.join(bundle, 'Contents', 'MacOS', 'Nomi')
+  if (process.platform === 'win32') {
+    const exists = fs.existsSync
+    vi.spyOn(fs, 'existsSync').mockImplementation(file => exists(file === main ? fakeMain : file))
+    vi.spyOn(fs, 'readdirSync').mockReturnValue([])
+  }
   // NB1: Helper without a resolvable main app binary must return undefined, never the Helper itself.
-  expect(resolveDefaultAppCommand(fakeHelper, 'darwin')).toBeUndefined()
+  expect(resolveDefaultAppCommand(helper, 'darwin')).toBeUndefined()
   fs.mkdirSync(path.dirname(fakeMain), { recursive: true })
   fs.writeFileSync(fakeMain, '')
-  expect(resolveDefaultAppCommand(fakeHelper, 'darwin')).toBe(fakeMain)
+  expect(resolveDefaultAppCommand(helper, 'darwin')).toBe(main)
   // Normalized path check handles double slashes cleanly.
-  expect(resolveDefaultAppCommand(fakeHelper.replace('/Contents/', '//Contents/'), 'darwin')).toBe(fakeMain)
+  expect(resolveDefaultAppCommand(helper.replace('/Contents/', '//Contents/'), 'darwin')).toBe(main)
 })

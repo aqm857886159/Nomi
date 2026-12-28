@@ -1,0 +1,134 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-26-host-config-displaced-version",
+  "problem_type": "宿主配置换名后过早释放唯一原件",
+  "symptom": "修复、迁移或撤销时，宿主刚原地写过的字节可能在读错、存档失败或中断后丢失。",
+  "direct_cause": "commit 和 putBack 在 finally 释放旧链接，下一次加锁又按名字清除未对账的旧版本。 主提交与恢复还曾在换名后从旧路径重新取得文件身份，路径在首次核对前已被替换时会认错归属。",
+  "class_root": "把临时路径当成可删除的证明，缺少对文件身份、内容和独立副本耐久性的共同判断。 文件身份需要从挂链前连续传到换名、恢复和清理，不能从当前路径反推。",
+  "affected_population": [
+    "使用外部助手连接且宿主与 Nomi 交错改写同一配置的创作者"
+  ],
+  "scope_paths": [
+    "electron/capabilityCore/hostConfigWrite.ts"
+  ],
+  "entry_points": [
+    "installMcp / repairStaleMcpConfigs → writeClientConfig",
+    "uninstallMcp → writeClientConfig(revoke) → atomicWrite",
+    "migrateMcpHostsToHttp → migrateOne"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "现有写口、身份、同步与租约机制已提供所需操作，缺失的是 Nomi 对保留链接的生命周期约束。",
+  "invariants": [
+    "仅对归属可证且未变化的链接，在确认无差异或有耐久可读的独立版本后释放。",
+    "下次进入同目标锁不可按名字清除唯一原件，正常提交和可证冗余链接仍可收尾。",
+    "两次换名后均使用挂链前保存的身份。即使新文件与预期逐字相同，身份不符时也不删除、不自动放回，保留首备并报告冲突。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/capabilityCore/hostConfigWrite.ts",
+    "tests": [
+      "electron/capabilityCore/hostConfigWrite.test.ts"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-09",
+  "doors": [
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpConfig.ts",
+      "symbol": "atomicWrite"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpHostMigration.ts",
+      "symbol": "atomicWrite"
+    }
+  ],
+  "door_reduction": {
+    "before": 2,
+    "after": 2,
+    "why_not": "安装、修复与撤销的提交回调现已合并。批迁移另有首备策略，两处仍经同一个 atomicWrite 写口。"
+  },
+  "generality_proof": "对所有 edit 回调统一在 atomicWrite 收口。主提交和恢复都通过同一个旧版核对入口，下一次清扫无权重新推断归属。",
+  "shared_boundaries": [
+    {
+      "path": "electron/capabilityCore/hostConfigWrite.ts",
+      "symbol": "atomicWrite",
+      "responsibility": "同一目标锁内提交及回收，保留未知来源，区分落盘与恢复。"
+    },
+    {
+      "path": "electron/capabilityCore/hostConfigWrite.ts",
+      "symbol": "reconcileLink",
+      "responsibility": "核对被换下的版本，不同内容单独同步读回，无法确认就不删。 沿用 replaceExisting 返回的 HeldFile，主提交和恢复都在读取、删除或放回前核对该身份。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/capabilityCore/mcpConfig.ts",
+      "entry_point": "writeClientConfig",
+      "disposition": "enforced",
+      "evidence": "安装及启动修复通过 atomicWrite 默认备份提交。"
+    },
+    {
+      "path": "electron/capabilityCore/mcpConfig.ts",
+      "entry_point": "uninstallMcp",
+      "disposition": "enforced",
+      "evidence": "撤销经 writeClientConfig 的 revoke 分支，在 atomicWrite 的回调内按当前文档移除选中条目。"
+    },
+    {
+      "path": "electron/capabilityCore/mcpHostMigration.ts",
+      "entry_point": "migrateOne",
+      "disposition": "enforced",
+      "evidence": "迁移传入 PRE_MIGRATION_BACKUP，错误分流依赖是否落盘与备份标志。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "每次同目标写入与恢复都可能换下宿主的新数据，下次空操作也会触发清扫。",
+    "same_class_scan": [
+      "扫描 nomi-prev、nomi-conflict 和 atomicWrite。原四处写调用在合片后收为两个模块各一处，入口仍是 mcpConfig.ts 和 mcpHostMigration.ts。",
+      "安装、启动修复和撤销共用 writeClientConfig，迁移由 migrateOne 提交。写盘和恢复核对归 hostConfigWrite.ts。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/capabilityCore/hostConfigWrite.ts",
+    "invariant": "释放已换下的原件必须经过同一身份、内容和冲突副本确认。",
+    "failure_mode": "读错、存档失败、归属不明均留原件，已落盘的失败保留原备份。",
+    "exception_policy": "none",
+    "strategy": "删除两处无条件 finally 和跨次按名清扫路径，主提交与放回共用核对。",
+    "artifacts": [
+      "electron/capabilityCore/hostConfigWrite.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/capabilityCore/hostConfigWrite.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/capabilityCore/hostConfigWrite.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/capabilityCore/hostConfigWrite.ts"
+    ],
+    "rationale": "移除 commit 与 putBack 中的无条件删除、覆写冲突件和 sweepLeftovers 中的按名删除。 主提交和恢复均移除按换名后的路径重新赋予归属的分支。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "保留现有 fs、jsonFile、fileIdentity、durability 和租约，问题在写口如何归属与释放文件。",
+    "exit_criteria": []
+  },
+  "migration": "不换格式。旧 prev 归属不可证时保持原样，既存冲突件和迁移首备不清。",
+  "residual_risks": [
+    "外部进程在挂链和换名之间整份替换仍可能无法观测。",
+    "不保证断电实测或恶意并发替换路径的原子性。未知来源可能长期留置。",
+    "若宿主在取样后、挂链前整份替换，现有证据不足以自动回灌。保留旧链接与首备供核对。最终核对之后仍可能发生外部写入。"
+  ],
+  "context": {
+    "kind": "not-context-related",
+    "evidence": "故障可由文件换名、旧链接及冲突副本的寿命单独复现，不依赖助手读取上下文。"
+  }
+}

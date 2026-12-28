@@ -33,6 +33,7 @@ export function isStoppedRunStatus(status: ProductionRunStatus): boolean {
 }
 
 const STOP_REASONS: Readonly<Record<ProductionRunStopReason, true>> = {
+  anchor_detached: true,
   failed: true,
   user_paused: true,
   user_cancelled: true,

@@ -83,10 +83,10 @@ const readJsonl = (file) => {
 }
 const readJson = (file, fallback) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')) } catch { return fallback } }
 const safeName = (text) => String(text).replace(/[^\p{L}\p{N}._-]+/gu, '-').replace(/-+/g, '-').slice(0, 60)
-// 点了会建项目、改掉整个资料的入口（词典键，在当前语言下取名、按前缀认）：空库首屏的卡点了都会建项目，首屏从此不再画；
-// 「重看一遍引导 / 看 Nomi 怎么出片 / 新手引导」还会开一个示例项目、放起新手引导。排到这一屏最后点，放起的引导由 endTour 收掉
-// （2026-12-05 试跑：先点了「重看一遍引导」，后面创作页整屏是在示例项目里、引导开着量的）。
-const LEAVE_KEYS = ['library.newBlankProject', 'library.replayGuide', 'library.watchHow', 'appShell.library.tour']
+// 点了会建项目、改掉整个资料的入口（词典键，在当前语言下取名、按前缀认）：空库点了，第一屏从此不再画。
+// 其中打开随包片子的两颗把人带进那个项目，排到这一屏最后点，下一屏换新项目进，不在那个项目里量。
+const FIRST_FILM_KEYS = ['firstFilm.screen.open', 'appShell.library.tour']
+const LEAVE_KEYS = ['appShell.library.newProject', ...FIRST_FILM_KEYS]
 
 // 新项目默认名里的建项目时刻（projectRepository.formatDefaultProjectName：zh「12/05 10:05」、en「12/05, 10:05 AM」，撞名再加「(2)」）。
 // 换一个新项目它就变，key 里留着它，同一颗「项目菜单」换项目后就对不上（2026-12-05 试跑：为它白跑一整架还原梯子）。
@@ -153,10 +153,10 @@ export function parseCli(argv) {
 /**
  * 默认的屏序：全部非实验室 goto，按「用户走一遍」的先后排。顺序有讲究（假供应商世界里状态是累积的）：
  * 花钱确认卡（⌘A 全选两个没出图的节点编组）排在画布被各种加节点钮点乱之前；时间轴有片段以后生成框底栏会被盖住，
- * 所以选节点底栏的几屏都排在时间轴之前；新手引导会把人带进示例项目，排最后（不然后面各屏都落在示例项目里）。
+ * 所以选节点底栏的几屏都排在时间轴之前；随包片子会把人带进那个项目，排最后。
  * 不在这张表里的新 goto 追加在最后。
  */
-const DEFAULT_ORDER = ['library', 'model-settings', 'apimart-connect', 'creation', 'storyboard', 'agent-panel', 'agent-collapsed', 'spend-confirm', 'canvas-result', 'canvas', 'view-options', 'assets', 'canvas-node', 'model-menu', 'params', 'mode-menu', 'timeline', 'timeline:menu', 'preview', 'tour']
+const DEFAULT_ORDER = ['library', 'model-settings', 'apimart-connect', 'creation', 'storyboard', 'agent-panel', 'agent-collapsed', 'spend-confirm', 'canvas-result', 'canvas', 'view-options', 'assets', 'canvas-node', 'model-menu', 'params', 'mode-menu', 'timeline', 'timeline:menu', 'preview', 'first-film']
 
 /** 试跑范围：默认全部非实验室 goto（见 DEFAULT_ORDER）；--features 可点名，`名:参数` 传给 goto。 */
 export function screensFor(spec) {
@@ -199,7 +199,9 @@ export class Explorer {
     const overrides = applyRiskOverrides(readJson(this.overridesFile, null), (id) => this.byId.get(id)?.risk, this.text)
     this.riskOf = overrides.riskOf
     this.nameOverrides = overrides.nameOverrides
-    this.leaveNames = LEAVE_KEYS.map((key) => this.text(key).replace(/\s+/g, ' ').trim())
+    const nameOf = (key) => this.text(key).replace(/\s+/g, ' ').trim()
+    this.leaveNames = LEAVE_KEYS.map(nameOf)
+    this.firstFilmNames = FIRST_FILM_KEYS.map(nameOf)
     // 回来就不见的控件（M1）：这一格里量出来的，按 key 记在格子目录的 drifters.json，各世界共用，下次排到这一屏靠后。
     this.driftersFile = options.drifters ? path.resolve(options.drifters) : path.join(path.dirname(this.out), 'drifters.json')
     this.drifters = new Map(Object.entries(readJson(this.driftersFile, {}).keys ?? {}))
@@ -212,8 +214,6 @@ export class Explorer {
     this.stoppedForBudget = false
     this.restarts = 0
     this.freshWorlds = 0
-    this.toursEnded = 0
-    this.tourEnded = false
     this.stuck = []
     this.resets = []
     this.freshProjects = []
@@ -495,47 +495,21 @@ export class Explorer {
   }
 
   /** 换下一屏之前按两下 Esc：上一屏点开的弹层 / 确认卡留着会盖住下一屏的 goto（2026-12-05 冒烟：花钱确认卡没关，后三屏全超时）。 */
-  clearLeftovers({ keepTour = false } = {}) {
+  clearLeftovers() {
     if (!this.doctor) return
     this.ui.press('Escape')
     this.ui.press('Escape')
     // 预览「全屏」是 HTML 全屏（requestFullscreen）：合成的 Esc 退不出来（真 Esc 由浏览器层处理），留着它后面的 goto 全点不到
-    // （2026-12-05 正式试跑 connected：点了「全屏」，tour 屏 goto 失败）。像用户按 Esc 一样退出全屏。
+    // （2026-12-05 正式试跑 connected：点了「全屏」，下一屏 goto 失败）。像用户按 Esc 一样退出全屏。
     try { this.read('document.fullscreenElement ? (document.exitFullscreen(), true) : false') } catch { /* 读不到就算了 */ }
-    // 前面点出来的新手引导：像用户一样「跳过」→ 收尾卡「先逛逛」收掉；收掉过就记下，下一次进屏换新项目（引导把人放在示例项目里）。
-    if (!keepTour && this.endTour() > 0) this.tourEnded = true
   }
 
-  /**
-   * 收掉开着的新手引导（JourneyTourController）：自动播放气泡点「跳过」、聚光灯气泡按 Esc（onDismiss = skip），
-   * 两者都落到收尾卡，收尾卡点「先逛逛」（finish，不另建项目）。返回动了几下；没有引导 = 0。只读找位置，动作走真点击 / 真按键。
-   */
-  endTour() {
-    if (!this.doctor) return 0
-    const want = JSON.stringify({ skip: this.text('onboardingProviders.journey.skip'), browse: this.text('onboardingProviders.journey.browseFirst') })
-    const expr = `(() => { const want = ${want}; const at = (root, name) => { const b = root && [...root.querySelectorAll('button')].find((el) => el.textContent.trim() === name); if (!b) return null; const r = b.getBoundingClientRect(); return r.width && r.height ? { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) } : null }; const finale = document.querySelector('[data-journey-tour="finale"]'); if (finale) { const p = at(finale, want.browse); return p ? { kind: 'finale', ...p } : null } const cine = document.querySelector('[data-journey-tour="cinematic"]'); if (cine) { const p = at(cine, want.skip); return p ? { kind: 'cinematic', ...p } : null } return document.querySelector('[data-onboarding-spotlight-callout="true"]') ? { kind: 'spotlight' } : null })()`
-    let moves = 0
-    for (let i = 0; i < 4; i += 1) {
-      let tour
-      try { tour = this.read(expr) } catch { break }
-      if (!tour?.kind) break
-      if (tour.kind === 'spotlight') this.ui.press('Escape')
-      else this.ui.click(`xy:${tour.x},${tour.y}`)
-      moves += 1
-      fs.appendFileSync(path.join(this.out, 'restarts.log'), `${new Date().toISOString()} [tour-ended] ${tour.kind}（上一个点的是「${this.lastRow?.key ?? '—'}」）\n`)
-    }
-    if (moves) this.toursEnded += 1
-    return moves
-  }
-
-  /** 清掉上一屏留下的再进屏；收掉过新手引导就换新项目进（不在示例项目里量）。 */
+  /** 清掉上一屏留下的再进屏；上一个点的是打开随包片子，就换新项目进（不在那个项目里量）。 */
   async enterClean(screen) {
-    // 这一屏的 goto 自己就放引导（verifyFeatures tour：离开项目 → startJourneyTour），量的就是引导开着的样子：不收它，goto 会重放
-    // （2026-12-05 试跑：引导屏每行都先收引导、换新项目再 goto，13 行收了 13 次）。
-    this.clearLeftovers({ keepTour: (FEATURES[screen.name]?.exits ?? []).includes('_shell.mjs#startJourneyTour') })
-    if (!this.tourEnded) return this.enterScreen(screen)
-    this.tourEnded = false
-    return this.enterInFreshProject(screen, '收掉了前面点出来的新手引导（示例项目），换新项目进')
+    this.clearLeftovers()
+    const opened = String(this.lastRow?.label ?? '')
+    if (!this.firstFilmNames.some((name) => opened.startsWith(name))) return this.enterScreen(screen)
+    return this.enterInFreshProject(screen, '上一个点的是打开随包片子，换新项目进')
   }
 
   async enterScreen(screen) {
@@ -621,7 +595,7 @@ export class Explorer {
         state = await this.enterInFreshProject(screen, `M1：点了「${culprit.key}」之后「${key}」不见了`)
         if (has(state)) ladder.restoredBy = 'fresh-project'
       }
-      // ③ 换新项目也回不来：改的是整个资料（空库首屏点「新建空白项目」，库里从此有项目，首屏三张卡不再画）。重起一个一次性资料再进。
+      // ③ 换新项目也回不来：改的是整个资料（空库第一屏点「新建项目」，库里从此有项目，第一屏不再画）。重起一个一次性资料再进。
       if (!ladder.restoredBy && this.freshWorlds < MAX_FRESH_WORLDS && !this.o['no-restart']) {
         ladder.tried.push('fresh-world')
         this.freshWorld(`M1：点了「${culprit.key}」之后「${key}」不见了，换新项目也回不来`)
@@ -947,12 +921,6 @@ export class Explorer {
     }
   }
 
-  /** 新手引导的「下一步 / 完成」（词典取名，中英都认）：等自动播放的步骤时一路点它（M11）。 */
-  tourAdvance(items) {
-    const names = new Set(['onboardingProviders.journey.next', 'onboardingProviders.journey.complete'].map((key) => this.text(key)))
-    return items.find((item) => item.tag === 'button' && item.topmost && names.has(String(item.text ?? '').replace(/\s+/g, ' ').trim()))
-  }
-
   async steps(featureList) {
     const file = path.join(this.out, 'steps.jsonl')
     if (this.o.fresh) fs.rmSync(file, { force: true })
@@ -1021,18 +989,12 @@ export class Explorer {
           row.steps.push(step)
           break
         }
-        // M11：要等的步骤（自动播放之后才出现、点完要等结果的）就地等；引导一路点「下一步」。等不到、且这一步允许，才重新 goto 再找一次。
+        // M11：要等的步骤（自动播放之后才出现、点完要等结果的）就地等。等不到、且这一步允许，才重新 goto 再找一次。
         const wait = stepDef.wait ?? 4000
         const waitFor = async () => {
           const until = Date.now() + wait
           while (!target && Date.now() < until) {
-            const advance = stepDef.advanceTour ? this.tourAdvance(scan.items) : null
-            if (advance) {
-              this.ui.click(`xy:${advance.x},${advance.y}`)
-              row.clicks += 1
-              step.advanced = (step.advanced ?? 0) + 1
-            }
-            await this.sleep(advance ? 600 : 1200)
+            await this.sleep(1200)
             scan = this.scan(`${screen.id} | `)
             target = findTarget()
           }
@@ -1138,7 +1100,7 @@ async function main() {
   } finally {
     const runFile = path.join(explorer.out, `explore-run.${options.mode}.json`)
     const prior = readJson(runFile, null)
-    const segment = { at: new Date(started).toISOString(), ms: Date.now() - started, stoppedForBudget: explorer.stoppedForBudget, restarts: explorer.restarts, resets: explorer.resets.length, freshProjects: explorer.freshProjects.length, ladders: explorer.ladders.length, freshWorlds: explorer.freshWorlds, toursEnded: explorer.toursEnded }
+    const segment = { at: new Date(started).toISOString(), ms: Date.now() - started, stoppedForBudget: explorer.stoppedForBudget, restarts: explorer.restarts, resets: explorer.resets.length, freshProjects: explorer.freshProjects.length, ladders: explorer.ladders.length, freshWorlds: explorer.freshWorlds }
     fs.writeFileSync(runFile, JSON.stringify({
       world: options.world, mode: options.mode, locale: options.locale, theme: options.theme, size: options.size, screens: screens.map((s) => s.id),
       ms: (prior?.ms ?? 0) + segment.ms, segments: [...(prior?.segments ?? []), segment],
@@ -1148,7 +1110,7 @@ async function main() {
     explorer.finish()
     if (options.down) explorer.downAndReap()
   }
-  console.log(`${exitCode === EXIT_BUDGET ? '时间盒到了，未完（下一段接着跑）' : '完成'}：${options.world} · ${options.mode} · ${screens.length} 屏 · ${Math.round((Date.now() - started) / 1000)}s · 重启 ${explorer.restarts} 次 · 重置 ${explorer.resets.length} 次 · 换新项目 ${explorer.freshProjects.length} 次 · 还原梯子 ${explorer.ladders.length} 次 · 换新世界 ${explorer.freshWorlds} 次 · 收掉引导 ${explorer.toursEnded} 次 · ${explorer.out}`)
+  console.log(`${exitCode === EXIT_BUDGET ? '时间盒到了，未完（下一段接着跑）' : '完成'}：${options.world} · ${options.mode} · ${screens.length} 屏 · ${Math.round((Date.now() - started) / 1000)}s · 重启 ${explorer.restarts} 次 · 重置 ${explorer.resets.length} 次 · 换新项目 ${explorer.freshProjects.length} 次 · 还原梯子 ${explorer.ladders.length} 次 · 换新世界 ${explorer.freshWorlds} 次 · ${explorer.out}`)
   process.exit(exitCode)
 }
 

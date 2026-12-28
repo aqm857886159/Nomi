@@ -203,13 +203,14 @@ describe('model settings workspace structure', () => {
     expect(editor).toContain('setScriptForMode(selectedModeId, savedScriptForSelectedScope)')
   })
 
-  it('turns terminal models without an automatic contract into a manual-script exit', () => {
+  it('keeps manual setup beside the assistant for terminal models without a mode', () => {
     const verification = read('src/ui/onboarding/AdapterVerificationScreen.tsx')
     const viewModel = read('src/ui/onboarding/adapterVerificationViewModel.ts')
     expect(viewModel).toContain("return runTerminal ? 'needs_attention' : 'working'")
     expect(verification).toContain("adapterVerification.noContract")
     expect(verification).toContain('onSelfConnect(model.modelKey, model.labelZh)')
     expect(verification).toContain('adapterVerification.action.manualSetup')
+    expect(verification).toContain('adapterVerification.action.askAssistant')
   })
 
   it('routes URL and key failures to the exact editable connection field', () => {
@@ -248,8 +249,8 @@ describe('model settings workspace structure', () => {
 
   // 首页那一行此前只算 summarizeModelHomeConnection（模型能力，不看网络），于是 401 的家
   // 在用户扫视的那一屏上写着灰色「24 个可使用」——他根本不知道该点哪一行去改地址。
-  // D-1117-delete-verification：打开面板探一次的「连接健康」整套删了。行尾的词和页头计数只有一个出处
-  // （connectionHomeStatus / countModelHomeStates → modelStatusPresentation），画法只有 ModelStatusMark。
+  // D-1117-delete-verification：打开面板探一次的「连接健康」整套删了。行尾的词只有一个出处
+  // （connectionHomeStatus → modelStatusPresentation），画法只有 ModelStatusMark。
   it('reads model home row status and header counts from the one presentation home, with no probe', () => {
     const home = read('src/ui/onboarding/ModelSettingsHome.tsx')
     expect(home).not.toContain('useVendorHealth')

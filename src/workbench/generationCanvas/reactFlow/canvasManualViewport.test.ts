@@ -3,7 +3,7 @@ import { createElement, type ComponentProps } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { ReactFlowProps, Viewport } from '@xyflow/react'
 import { expect, it, vi } from 'vitest'
-import { createLocalProject, readLocalProject, saveProjectRecord } from '../../project/projectRepository'
+import { persistNewProject, readLocalProject, saveProjectRecord } from '../../project/projectRepository'
 import { persistActiveWorkbenchProjectNow, restoreWorkbenchProjectPayload, subscribeWorkbenchProjectPersistence } from '../../project/workbenchProjectSession'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
@@ -31,7 +31,7 @@ vi.mock('@xyflow/react', async importOriginal => {
 })
 
 it.each(['zoom', 'minimap'])('restores the manual viewport after eventless %s and consumes intent once', async action => {
-  const savedRecord = createLocalProject('View')
+  const savedRecord = await persistNewProject('View')
   restoreWorkbenchProjectPayload(savedRecord.payload, savedRecord.id)
   useWorkbenchStore.getState().setActiveCategoryId('shots')
   const dispose = subscribeWorkbenchProjectPersistence({

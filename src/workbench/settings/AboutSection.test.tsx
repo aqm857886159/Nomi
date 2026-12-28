@@ -102,15 +102,16 @@ describe('AboutSection inline FeedbackShareContent integration', () => {
     renderer.close()
   })
 
-  it('closes About and reopens the installed version without a new update check', async () => {
+  it('keeps About mounted when replaying the installed version without a new update check', async () => {
     const onClose = vi.fn()
     renderer.render(<AboutSection onClose={onClose} />)
     await settle()
     const entry = findLatest((h) => h.type === 'button' && collectText((h.props as AnyProps).children) === 'updateReminder.showcase.title')
     ;(entry.props as { onClick: () => void }).onClick()
-    expect(onClose).toHaveBeenCalledOnce()
-    expect(useUpdateStore.getState().replayVersion).toBe('0.24.1')
+    expect(useUpdateStore.getState().replay?.version).toBe('0.24.1')
     closeWhatsNew()
+    expect(useUpdateStore.getState().replay).toBeNull()
+    expect(onClose).not.toHaveBeenCalled()
   })
 
   it('keeps home -> feedback -> home -> share -> home -> about transitions intact and re-enters at home', async () => {

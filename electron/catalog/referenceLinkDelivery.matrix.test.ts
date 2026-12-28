@@ -69,8 +69,9 @@ import { probeProviderLink, resetProviderLinkProbes } from "../assets/providerMe
 import { createProject, executeProfileOperation, runTask } from "../runtime";
 import { readNomiLocalAsset } from "../assets/localAssetFile";
 import { resolveProjectRelativePath } from "../projects/repository";
-import { testModelCatalogMapping } from "./catalogCommit";
 import { tryModel } from "../capabilityCore/modelOnboarding/tryModel";
+import { explainedRefusalOf } from "../shared/generationDefiniteSendRefusal";
+import { readCatalog } from "./catalogStore";
 import { runCustomCallTask } from "./customCallDispatch";
 import { resolveProductionReferenceUrls, reworkReferenceUrls } from "../capabilityCore/productionReferenceUrls";
 import { spendReferenceKey } from "../shared/contracts/pendingSpendConfirm";
@@ -522,11 +523,11 @@ describe("入口：三个发送入口，窗内链接失效 → 发出去的是�
     localAssets.read.set(reference(), asset("gen.png", link));
     return { vendor, model: relayModel(vendor.key), outbound: onlyLoopbackFetch() };
   };
-  const runtimeSend = (vendor: Vendor, model: Model) => executeProfileOperation({
+  const runtimeSend = (vendor: Vendor, model: Model, catalog?: Parameters<typeof executeProfileOperation>[1]) => executeProfileOperation({
     vendor, model, apiKey: "sk-test", stage: "create", operation: generateOperation,
     request: { kind: "image_edit", prompt: "keep the boat", extras: { modelKey: model.modelKey, referenceImages: [reference()] } },
     localAssetReader: (url: string) => (localAssets.read.get(url) as LocalAsset | undefined) ?? null,
-  } as Parameters<typeof executeProfileOperation>[0]);
+  } as Parameters<typeof executeProfileOperation>[0], catalog);
 
   it("runtime.ts 普通生成：失效 → 请求体里是上传后的新链接，生成 POST 1 次", async () => {
     const { vendor, model, outbound } = prepare(deadLink());
@@ -547,6 +548,27 @@ describe("入口：三个发送入口，窗内链接失效 → 发出去的是�
     expect(outbound).toEqual([]);
   });
 
+  it("runtime.ts 原图探测期间停用连接，原图可用也不发生成请求", async () => {
+    const { vendor, model, outbound } = prepare(aliveLink());
+    const catalog = readCatalog("shared");
+    // 真实回环请求已抵达、206 还没回，且不修改本次发送握有的 vendor。
+    const disable = (req: http.IncomingMessage) => {
+      if (req.url === "/gen/ok") customCall.catalog.current = { ...catalog, vendors: [{ ...vendor, enabled: false }] };
+    };
+    server.prependOnceListener("request", disable);
+    try {
+      const result = await runtimeSend(vendor, model, catalog).catch((error: unknown) => error);
+      expect(readCatalog("shared").vendors[0]?.enabled).toBe(false);
+      expect(hits.get("/gen/ok")).toBe(1);
+      expect(uploads).toHaveLength(0);
+      expect(outbound).toEqual([]);
+      expect({ refusal: explainedRefusalOf(result)?.refusalCode, posts: generated.length })
+        .toEqual({ refusal: "model-config", posts: 0 });
+    } finally {
+      server.off("request", disable);
+    }
+  });
+
   it("runtime.ts 普通生成：失效且上传全失败 → 抛「参考图没能送到服务商」，生成 POST 0 次", async () => {
     const { vendor, model, outbound } = prepare(deadLink());
     const failing = { ...vendor, assetIngestion: { strategy: "upload-multipart", endpoint: `${origin}/v1/uploads-fail`, urlPath: "url", accepts: ["image"] } as AssetIngestion };
@@ -558,13 +580,32 @@ describe("入口：三个发送入口，窗内链接失效 → 发出去的是�
     expect(outbound.every((url) => !url.startsWith(origin))).toBe(true);
   });
 
+  it("自定义调用在等待中换了上传地址：新旧通道都不传，脚本不运行", async () => {
+    const { vendor, model, outbound } = prepare(deadLink());
+    const spendGate = vi.fn(async () => {
+      const changed = relayVendor(vendor.key, { strategy: "upload-multipart", endpoint: `${origin}/v1/uploads-fail`, urlPath: "url", accepts: ["image"] });
+      customCall.catalog.current = { version: 13, vendors: [changed], models: [model], mappings: [], apiKeysByVendor: {} };
+    });
+    await expect(runCustomCallTask({
+      vendor, model, apiKey: "sk-test", customConfig: {}, script: "return {}", taskKind: "image_edit",
+      request: { kind: "image_edit", prompt: "keep the boat", extras: { modelKey: model.modelKey, referenceImages: [reference()] } },
+      kind: "image_edit", wantedKind: "image", projectId: "p", nodeId: "n", taskId: "t",
+      spendGate, localizeTaskAsset: vi.fn(),
+    })).rejects.toMatchObject({ refusalCode: "model-config" });
+    expect(spendGate).toHaveBeenCalledOnce();
+    expect(hits.size).toBe(0);
+    expect(uploads).toHaveLength(0);
+    expect(customCall.runScript).not.toHaveBeenCalled();
+    expect(outbound).toEqual([]);
+  });
+
   it("customCallDispatch.ts 自定义调用：失效 → 脚本拿到的参考是新链接", async () => {
     const { vendor, model, outbound } = prepare(deadLink());
     customCall.runScript.mockResolvedValue({ assets: ["https://result.example.com/out.png"], transcript: [] });
     await runCustomCallTask({
       vendor, model, apiKey: "sk-test", customConfig: {}, script: "return {}", taskKind: "image_edit",
       request: { kind: "image_edit", prompt: "keep the boat", extras: { modelKey: model.modelKey, referenceImages: [reference()] } },
-      kind: "image_edit", wantedKind: "image", projectId: "p", nodeId: "n", grantId: "g", taskId: "t",
+      kind: "image_edit", wantedKind: "image", projectId: "p", nodeId: "n", taskId: "t",
       spendGate: vi.fn(async () => undefined) as never, localizeTaskAsset: vi.fn(),
     } as unknown as Parameters<typeof runCustomCallTask>[0]);
     const params = JSON.stringify(customCall.runScript.mock.calls[0][0].params);
@@ -592,7 +633,7 @@ describe("入口：三个发送入口，窗内链接失效 → 发出去的是�
         : entry === 'custom-script' ? runCustomCallTask({
           vendor, model, apiKey: 'sk-test', customConfig: {}, script: 'return {}', taskKind: 'image_edit',
           request: { kind: 'image_edit', prompt: 'keep the boat', extras: { modelKey: model.modelKey, referenceImages: [reference()], anonymousAssetHostingConsent: 'allow' } },
-          kind: 'image_edit', wantedKind: 'image', projectId: 'p', nodeId: 'n', grantId: 'g', taskId: 't',
+          kind: 'image_edit', wantedKind: 'image', projectId: 'p', nodeId: 'n', taskId: 't',
           spendGate: vi.fn(async () => undefined) as never, localizeTaskAsset: vi.fn(),
         } as unknown as Parameters<typeof runCustomCallTask>[0])
         : entry === 'semantic' ? resolveProductionReferenceUrls(input)
@@ -614,7 +655,7 @@ describe("入口：三个发送入口，窗内链接失效 → 发出去的是�
       expect(customCall.runScript).not.toHaveBeenCalled();
     });
 
-    it.each(['mapping-trial', 'assistant-try-model'])('hosting off: %s executes the real entry and sends zero anonymous bytes', async entry => {
+    it('hosting off: assistant-try-model executes the real entry and sends zero anonymous bytes', async () => {
       hostingSetting.value = 'deny';
       const { vendor, model } = prepare(source());
       vendor.authType = 'none';
@@ -622,26 +663,19 @@ describe("入口：三个发送入口，窗内链接失效 → 发出去的是�
       const mapping = { id: 'hosting-trial', vendorKey: vendor.key, modelKey: model.modelKey, taskKind: 'image_edit', enabled: true, create: { ...generateOperation, assetIngestion: ingestion } };
       customCall.catalog.current = { version: 13, vendors: [vendor], models: [model], mappings: [mapping], apiKeysByVendor: { [vendor.key]: { vendorKey: vendor.key, apiKey: Buffer.from("fixture-only-key").toString("base64"), enc: "safeStorage", enabled: true } } };
       if (scenario === 'range-denied') {
-        if (entry === 'mapping-trial') await testModelCatalogMapping(mapping.id, { execute: true, modelKey: model.modelKey, extras: { referenceImages: [reference()] } });
-        else await tryModel({ runTask, approvalPolicy: () => ({ mode: 'direct' }) }, {
+        await tryModel({ runTask, approvalPolicy: () => ({ mode: 'direct' }) }, {
           vendorKey: vendor.key, modelKey: model.modelKey, taskKind: 'image_edit', prompt: 'keep the boat', params: { referenceImages: [reference()] },
         });
         expect(generated.map(request => request.body.image)).toEqual([source()]);
         expect(uploads).toHaveLength(0);
         return;
       }
-      if (entry === 'mapping-trial') {
-        const failure = await testModelCatalogMapping(mapping.id, { execute: true, modelKey: model.modelKey, extras: { referenceImages: [reference()] } }).catch((error: Error) => error);
-        expect(failure).toBeInstanceOf(Error);
-        expect(matchNomiErrorCode(String(failure))).toBe('asset-upload-failed');
-      } else {
-        const result = await tryModel({ runTask, approvalPolicy: () => ({ mode: 'direct' }) }, {
-          vendorKey: vendor.key, modelKey: model.modelKey, taskKind: 'image_edit', prompt: 'keep the boat', params: { referenceImages: [reference()] },
-        });
-        expect(result, JSON.stringify(result)).toMatchObject({ ok: false, code: 'provider_failed' });
-        if (result.ok) throw new Error('trial unexpectedly succeeded');
-        expect(result.message).toMatch(/设置|Settings/);
-      }
+      const result = await tryModel({ runTask, approvalPolicy: () => ({ mode: 'direct' }) }, {
+        vendorKey: vendor.key, modelKey: model.modelKey, taskKind: 'image_edit', prompt: 'keep the boat', params: { referenceImages: [reference()] },
+      });
+      expect(result, JSON.stringify(result)).toMatchObject({ ok: false, code: 'provider_failed' });
+      if (result.ok) throw new Error('trial unexpectedly succeeded');
+      expect(result.message).toMatch(/设置|Settings/);
       expect(uploads).toHaveLength(0);
       expect(generated).toHaveLength(0);
     });

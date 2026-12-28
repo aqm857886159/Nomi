@@ -1306,7 +1306,7 @@
       "label": "保留：优化弹层（280px、想法输入、Cmd/Ctrl+Enter、流式预览、再点取消）与结果 diff（新增词高亮、点应用才写正文、重试、错误出口）",
       "change": "keep-as-is",
       "anchor": "未定",
-      "status": "implemented",
+      "status": "dropped",
       "retained": true,
       "states": [
         "empty",
@@ -1316,8 +1316,11 @@
         "zh-en",
         "dark"
       ],
-      "note": "不自动覆盖正文",
-      "assertions": ["board:ComposerB3/keep.optimize.popover"]
+      "note": "2026-12-26 删：点 N 直接写，写出来的灰着接在后面，按 Tab 收下；想说一句就在框里打「/帮写 …」。去处：bar.tool.optimize；样子见 PromptWriteTab 清单 write.n / write.command / write.words。原注：不自动覆盖正文",
+      "userDecision": {
+        "quote": "照新的做",
+        "date": "2026-12-26"
+      }
     },
     {
       "id": "keep.model.provider-pick",
@@ -2316,17 +2319,17 @@
       "censusId": "TOOL-03",
       "function": "优化想法输入与流式预览",
       "before": "280px 弹层、想法输入、流式文字；再点可取消",
-      "after": "keep.optimize.popover",
-      "landing": "retained",
-      "afterNote": "保留：落在 keep.optimize.popover；保留输入、快捷键、流式和取消，不自动覆盖正文。"
+      "after": "bar.tool.optimize",
+      "landing": "drawn",
+      "afterNote": "2026-12-26 起想法写在同一个框里（「/帮写 换成黄昏」，回车才跑），没有小输入框；再点一下 N 是停；不自动覆盖正文。见 PromptWriteTab。"
     },
     {
       "censusId": "TOOL-04",
       "function": "优化 diff、应用与重试",
       "before": "新增词高亮，应用才写 prompt；重试重跑，错误在弹层",
-      "after": "keep.optimize.popover",
-      "landing": "retained",
-      "afterNote": "保留：落在 keep.optimize.popover；保留差异、明确应用、重试与错误出口。"
+      "after": "bar.tool.optimize",
+      "landing": "drawn",
+      "afterNote": "2026-12-26 起红绿叠在原文上，按 Tab 收下才写进去；再点一下 N 就是重写；没成时框下面一行话。见 PromptWriteTab。"
     },
     {
       "censusId": "IMG-01",

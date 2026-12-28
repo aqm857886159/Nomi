@@ -64,12 +64,14 @@ export function findFailureDecisionBypass({ files, read }) {
     const symbolOfIdentifier = (node) => ts.isShorthandPropertyAssignment(node.parent)
       ? checker.getShorthandAssignmentValueSymbol(node.parent) : checker.getSymbolAtLocation(node)
     const declarations = (node) => symbolOfIdentifier(node)?.declarations ?? []
-    const anyChild = (node, predicate, seen) => ts.forEachChild(node, (child) => predicate(child, new Set(seen)) || undefined) || false
+    // raw / judgment / decision / controlled 问的都是「走得到吗」：一次查询共用一份 seen，每个节点只走一遍，结果不变。
+    // 按岔口各复制一份 seen，几个互相引用的变量就会让同一段代码被走上指数遍（云端跑满半小时被停）。只有 displayRaw 要两边都成立，才各带一份。
+    const anyChild = (node, predicate, seen) => ts.forEachChild(node, (child) => predicate(child, seen) || undefined) || false
     const fromDeclaration = (node, predicate, seen) => declarations(node).map((declaration) => {
-      if (declaration.initializer) return predicate(declaration.initializer, new Set(seen))
+      if (declaration.initializer) return predicate(declaration.initializer, seen)
       if (ts.isBindingElement(declaration)) {
         const binding = declaration.parent.parent
-        return binding.initializer && predicate(binding.initializer, new Set(seen))
+        return binding.initializer && predicate(binding.initializer, seen)
       }
       return false
     }).find(Boolean) || false
@@ -105,12 +107,15 @@ export function findFailureDecisionBypass({ files, read }) {
       if (!node || seen.has(node)) return false
       seen.add(node)
       if (ts.isConditionalExpression(node) && displayRaw(node)) return false
-      if (ts.isIdentifier(node)) return fromDeclaration(node, judgment, seen)
-        || (writes.get(symbolOfIdentifier(node)) ?? []).map((write) => !seen.has(write)
-          && (judgment(write.right, new Set([...seen, write])) || controlled(write, new Set([...seen, write])))).find(Boolean)
+      if (ts.isIdentifier(node)) return fromDeclaration(node, judgment, seen) || writtenFrom(symbolOfIdentifier(node), seen)
       if (ts.isBinaryExpression(node) && EQUALITY.has(node.operatorToken.kind) && (raw(node.left) || raw(node.right))) return node
       if (ts.isCallExpression(node) && RAW_METHODS.has(member(node.expression)) && raw(node)) return node
       return anyChild(node, judgment, seen)
+    }
+    const writtenFrom = (symbol, seen) => {
+      if (!symbol || seen.has(symbol)) return false
+      seen.add(symbol)
+      return (writes.get(symbol) ?? []).map((write) => judgment(write.right, seen) || controlled(write, seen)).find(Boolean) || false
     }
     const decision = (expression, seen = new Set()) => {
       const node = unwrapExpression(expression)
@@ -126,8 +131,8 @@ export function findFailureDecisionBypass({ files, read }) {
     }
     const controlled = (node, seen = new Set()) => {
       for (let at = node.parent; at && !ts.isFunctionLike(at); at = at.parent) {
-        if (ts.isIfStatement(at)) { const origin = judgment(at.expression, new Set(seen)); if (origin) return origin }
-        if (ts.isConditionalExpression(at) && at.condition !== node) { const origin = judgment(at.condition, new Set(seen)); if (origin) return origin }
+        if (ts.isIfStatement(at)) { const origin = judgment(at.expression, seen); if (origin) return origin }
+        if (ts.isConditionalExpression(at) && at.condition !== node) { const origin = judgment(at.condition, seen); if (origin) return origin }
         if (ts.isCaseBlock(at) && raw(at.parent.expression)) return at.parent.expression
       }
       return false

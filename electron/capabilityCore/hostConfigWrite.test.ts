@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('electron', () => ({ app: { getPath: () => os.tmpdir() } }))
 
+import { getDurabilityMode, setDurabilityMode } from '../durability'
 import { HostConfigChangedError, HostConfigLockLostError, atomicWrite } from './hostConfigWrite'
 
 const require = createRequire(import.meta.url)
@@ -34,7 +35,7 @@ afterEach(() => {
   fs.rmSync(dir, { recursive: true, force: true })
 })
 
-/** 目录里 Nomi 的临时件（成功或失败后都不该留下）。 */
+/** 正常提交或确认放回后不应残留的临时件。 */
 function leftovers(): string[] {
   return fs.readdirSync(dir).filter((name) => /\.nomi-(?:tmp|prev|lock)|\.part\./.test(name))
 }
@@ -65,7 +66,7 @@ describe('阻断 2：比对之后、换名之前宿主写入，不会被 Nomi �
     expect(leftovers()).toEqual([])
   })
 
-  it('宿主在比对之后用「写临时文件再换名」的方式整份替换（挂链接之前）：同样被发现并放回', () => {
+  it('挂链接之前整份替换：未确认身份的宿主版本保留待辨，不回灌', () => {
     const realLink = fs.linkSync
     let replaced = false
     vi.spyOn(fs, 'linkSync').mockImplementation(((from: fs.PathLike, to: fs.PathLike) => {
@@ -77,9 +78,14 @@ describe('阻断 2：比对之后、换名之前宿主写入，不会被 Nomi �
       }
       return realLink(from, to)
     }) as typeof fs.linkSync)
-    expect(() => atomicWrite(target, () => OURS)).toThrow(HostConfigChangedError)
-    expect(fs.readFileSync(target, 'utf8')).toBe(HOST)
-    expect(leftovers()).toEqual([])
+    expect(() => atomicWrite(target, () => OURS, { backup: PREMIGRATE })).toThrow(expect.objectContaining({ committed: true }))
+    expect(replaced).toBe(true)
+    expect(fs.readFileSync(target, 'utf8')).toBe(OURS)
+    expect(fs.readFileSync(target + PREMIGRATE.suffix, 'utf8')).toBe(ORIGINAL)
+    atomicWrite(target, () => null)
+    const [link] = leftovers()
+    expect(link).toContain('.nomi-prev.')
+    expect(fs.readFileSync(path.join(dir, link!))).toEqual(Buffer.from(HOST))
   })
 
   it('换名之后宿主立刻又写：不动宿主的新内容，如实报失败；Nomi 的内容确实落过盘，首份备份保留', () => {
@@ -140,11 +146,191 @@ describe('阻断 2 次生：备份从内存里那份原文写出，宿主在「�
   })
 })
 
+describe('保留宿主版本', () => {
+  const b = '{\r\n  "host": "宿主"\r\n}  \r\n'
+  const d = '{"later":true}'
+  const previous = getDurabilityMode()
+  afterEach(() => { setDurabilityMode(previous) })
+
+  function insertWrites(later?: 'before' | 'during') {
+    let swaps = 0
+    const rename = fs.renameSync
+    vi.spyOn(fs, 'renameSync').mockImplementation((from, to) => {
+      if (String(to) !== target || !String(from).includes('.nomi-tmp')) return rename(from, to)
+      swaps++
+      if (swaps === 1) hostWritesInPlace(b)
+      if (swaps === 2 && later === 'during') hostWritesInPlace(d)
+      rename(from, to)
+      if (swaps === 1 && later === 'before') hostWritesInPlace(d)
+    })
+    return () => swaps
+  }
+
+  function expectRetained(bytes: string) {
+    const files = fs.readdirSync(dir).filter(name => /^config\.json\.nomi-(prev|conflict)\./.test(name))
+    expect(files.map(name => fs.readFileSync(path.join(dir, name)))).toContainEqual(Buffer.from(bytes))
+  }
+
+  it.each(['读链接', '创建', '同步', '回读'] as const)('%s 失败时保留唯一原件，空操作重入也不丢', (fault) => {
+    setDurabilityMode('durable')
+    const swaps = insertWrites()
+    const read = fs.readFileSync
+    const open = fs.openSync
+    const sync = fs.fsyncSync
+    let conflictFd: number | undefined
+    let hits = 0
+    const fail = () => {
+      hits++
+      throw Object.assign(new Error(fault), { code: fault === '读链接' ? 'EBUSY' : 'EIO' })
+    }
+    vi.spyOn(fs, 'openSync').mockImplementation((file, flags, mode) => {
+      if (!String(file).includes('.nomi-conflict') || flags !== 'wx') return open(file, flags, mode)
+      if (fault === '创建') fail()
+      conflictFd = open(file, flags, mode)
+      return conflictFd
+    })
+    vi.spyOn(fs, 'fsyncSync').mockImplementation(fd => {
+      if (fault === '同步' && fd === conflictFd) fail()
+      sync(fd)
+    })
+    vi.spyOn(fs, 'readFileSync').mockImplementation(((file, options) => {
+      if (fault === '读链接' && swaps() === 1 && String(file).includes('.nomi-prev')) fail()
+      if (fault === '回读' && String(file).includes('.nomi-conflict')) { hits++; return Buffer.from('short') }
+      return read(file, options)
+    }) as typeof fs.readFileSync)
+    expect(() => atomicWrite(target, () => OURS, { backup: PREMIGRATE })).toThrow()
+    vi.restoreAllMocks()
+    expect(hits).toBeGreaterThan(fault === '读链接' ? 1 : 0)
+    expect(swaps()).toBe(1)
+    expect(read(target, 'utf8')).toBe(OURS)
+    expect(read(target + PREMIGRATE.suffix, 'utf8')).toBe(ORIGINAL)
+    const link = fs.readdirSync(dir).find(name => name.includes('.nomi-prev'))
+    expect(link).toBeDefined()
+    expect(read(path.join(dir, link!))).toEqual(Buffer.from(b))
+    expect(atomicWrite(target, () => null).written).toBe(false)
+    expect(read(path.join(dir, link!))).toEqual(Buffer.from(b))
+  })
+
+  it('模拟换名后中断的盘面，先空操作再写入，孤立旧链接与同名异物都保留', () => {
+    const prev = target + '.nomi-prev.2147483000.00000000'
+    const unknown = target + '.nomi-prev.' + process.pid + '.00000001'
+    const other = target + '.other.nomi-prev.2147483000.00000002'
+    fs.writeFileSync(target + PREMIGRATE.suffix, ORIGINAL)
+    fs.linkSync(target, prev)
+    hostWritesInPlace(b)
+    fs.writeFileSync(target + '.incoming', OURS)
+    fs.renameSync(target + '.incoming', target)
+    fs.writeFileSync(unknown, OURS)
+    fs.writeFileSync(other, d)
+    expect(atomicWrite(target, () => null).written).toBe(false)
+    expect(fs.readFileSync(prev)).toEqual(Buffer.from(b))
+    expect(atomicWrite(target, () => 'next').written).toBe(true)
+    expect(fs.readFileSync(target, 'utf8')).toBe('next')
+    expect(fs.readFileSync(prev)).toEqual(Buffer.from(b))
+    expect(fs.readFileSync(unknown, 'utf8')).toBe(OURS)
+    expect(fs.readFileSync(other, 'utf8')).toBe(d)
+  })
+
+  it.each([
+    [1, ORIGINAL], [1, 'foreign-first'],
+    [2, OURS], [2, 'foreign-second'],
+  ] as const)('第 %i 次换名返回前链接被替换，不认领新文件 %s', (stage, replacement) => {
+    const rename = fs.renameSync
+    const parked = path.join(dir, 'displaced')
+    let swaps = 0
+    let link = ''
+    vi.spyOn(fs, 'renameSync').mockImplementation((from, to) => {
+      if (String(to) !== target || !String(from).includes('.nomi-tmp')) return rename(from, to)
+      swaps++
+      hostWritesInPlace(swaps === 1 ? b : d)
+      rename(from, to)
+      if (swaps !== stage) return
+      link = path.join(dir, fs.readdirSync(dir).find(name => name.includes('.nomi-prev'))!)
+      rename(link, parked)
+      fs.writeFileSync(link, replacement, { flag: 'wx' })
+    })
+    let error: unknown
+    try { atomicWrite(target, () => OURS, { backup: PREMIGRATE }) } catch (e) { error = e }
+    vi.restoreAllMocks()
+    expect(link).not.toBe('')
+    expect.soft(error).toBeInstanceOf(HostConfigChangedError)
+    expect.soft(error).toMatchObject({ committed: true })
+    expect.soft(swaps).toBe(stage)
+    expect(atomicWrite(target, () => null).written).toBe(false)
+    expect.soft(fs.existsSync(link) && fs.readFileSync(link, 'utf8')).toBe(replacement)
+    expect.soft(fs.existsSync(target + PREMIGRATE.suffix) && fs.readFileSync(target + PREMIGRATE.suffix, 'utf8')).toBe(ORIGINAL)
+    expect.soft(fs.readFileSync(parked)).toEqual(Buffer.from(stage === 1 ? b : d))
+    expect.soft(fs.readFileSync(target)).toEqual(Buffer.from(stage === 1 ? OURS : b))
+  })
+
+  it.each(['替换', '读错'])('换名后保留链接身份%s，不按旧路径删除', (fault) => {
+    let link = ''
+    const stat = fs.lstatSync
+    expect(() => atomicWrite(target, () => OURS, {
+      backup: PREMIGRATE,
+      onCommitWindow: () => {
+        link = path.join(dir, fs.readdirSync(dir).find(name => name.includes('.nomi-prev'))!)
+        if (fault === '替换') {
+          fs.renameSync(link, link + '.original')
+          fs.writeFileSync(link, ORIGINAL)
+        } else {
+          vi.spyOn(fs, 'lstatSync').mockImplementation(((file, options) => {
+            if (String(file) === link) throw Object.assign(new Error('stat'), { code: 'EIO' })
+            return stat(file, options)
+          }) as typeof fs.lstatSync)
+        }
+      },
+    })).toThrow()
+    vi.restoreAllMocks()
+    expect(link).not.toBe('')
+    atomicWrite(target, () => null)
+    expect(fs.readFileSync(link, 'utf8')).toBe(ORIGINAL)
+    expect(fs.readFileSync(target + PREMIGRATE.suffix, 'utf8')).toBe(ORIGINAL)
+  })
+
+  it.each(['before', 'during'] as const)('放回前或途中再写 D，B、D 都能取回 (%s)', (when) => {
+    const swaps = insertWrites(when)
+    expect(() => atomicWrite(target, () => OURS)).toThrow(HostConfigChangedError)
+    vi.restoreAllMocks()
+    expect(swaps()).toBe(when === 'before' ? 1 : 2)
+    atomicWrite(target, () => null)
+    expect(fs.readFileSync(target)).toEqual(Buffer.from(when === 'before' ? d : b))
+    expectRetained(when === 'before' ? b : d)
+  })
+
+  it.each(['read', 'archive'])('放回时再写 D，第二次 %s 出错也保住两版', (fault) => {
+    const swaps = insertWrites('during')
+    const open = fs.openSync
+    const read = fs.readFileSync
+    let hit = false
+    vi.spyOn(fs, 'readFileSync').mockImplementation(((file, options) => {
+      if (fault === 'read' && swaps() === 2 && String(file).includes('.nomi-prev')) {
+        hit = true
+        throw Object.assign(new Error('io'), { code: 'EIO' })
+      }
+      return read(file, options)
+    }) as typeof fs.readFileSync)
+    vi.spyOn(fs, 'openSync').mockImplementation((file, flags, mode) => {
+      if (fault === 'archive' && swaps() === 2 && String(file).includes('.nomi-conflict')) {
+        hit = true
+        throw Object.assign(new Error('io'), { code: 'EIO' })
+      }
+      return open(file, flags, mode)
+    })
+    expect(() => atomicWrite(target, () => OURS)).toThrow()
+    vi.restoreAllMocks()
+    expect(hit).toBe(true)
+    atomicWrite(target, () => null)
+    expect(fs.readFileSync(target)).toEqual(Buffer.from(b))
+    expectRetained(d)
+  })
+})
+
 describe('崩溃残渣', () => {
-  it('写它的进程已经死了的临时文件 / 链接 / 备份半成品在下次写时清掉；活进程的、以及 .nomi-conflict 不动', () => {
+  it('写它的进程已经死了的临时文件 / 备份半成品在下次写时清掉；未知来源的 prev、活进程的、以及 .nomi-conflict 不动', () => {
     const dead = 2_147_483_000
-    const deadNames = [`config.json.nomi-tmp.${dead}.0a1b2c3d`, `config.json.nomi-prev.${dead}.0a1b2c3d`, `config.json.nomi-backup-premigrate.part.${dead}.0a1b2c3d`]
-    const kept = [`config.json.nomi-tmp.${process.pid}.0a1b2c3d`, `config.json.nomi-conflict.${dead}.0a1b2c3d`]
+    const deadNames = [`config.json.nomi-tmp.${dead}.0a1b2c3d`, `config.json.nomi-backup-premigrate.part.${dead}.0a1b2c3d`]
+    const kept = [`config.json.nomi-prev.${dead}.0a1b2c3d`, `config.json.nomi-tmp.${process.pid}.0a1b2c3d`, `config.json.nomi-conflict.${dead}.0a1b2c3d`]
     for (const name of [...deadNames, ...kept]) fs.writeFileSync(path.join(dir, name), 'x')
     atomicWrite(target, () => OURS)
     for (const name of deadNames) expect(fs.existsSync(path.join(dir, name)), name).toBe(false)
@@ -258,7 +444,7 @@ describe('失败路径不在宿主目录里留下 .nomi-prev 残留', () => {
     expect(linked).toHaveLength(1) // 重试只重试换名，不再每次新挂一个（原先 1+5 = 6 个）
     expect(fs.readFileSync(target, 'utf8')).toBe(ORIGINAL)
     expect(fs.readdirSync(dir).filter((n) => n.includes('.nomi-prev'))).toHaveLength(1)
-    atomicWrite(target, () => OURS) // 下一次写：锁内清扫把这个目标所有的 .nomi-prev 收走（不管是谁留的）
+    atomicWrite(target, () => OURS) // 下一次写：只收回本进程已知且仍指向目标的冗余链接
     expect(fs.readdirSync(dir).filter((n) => n.includes('.nomi-prev'))).toEqual([])
     expect(fs.readFileSync(target, 'utf8')).toBe(OURS)
   })

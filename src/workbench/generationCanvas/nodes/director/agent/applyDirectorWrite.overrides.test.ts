@@ -158,6 +158,7 @@ describe('3c 按指令最小改动 + 手改覆盖层', () => {
       const close = store.getState().findCamera('shot:close/camera')!
       store.getState().updateCamera(close.id, narrowed(close))
       expect(sync.isDirty()).toBe(true) // 2 秒自动保存还没到
+      useGenerationCanvasStore.setState({ selectedNodeIds: [] }) // 即使画布选区清空，导演台开着仍允许主动覆盖
       const { result, compensation } = await run({ operation: 'patch_director_plan', directorNodeId: director.directorNodeId, baseRevision: director.revision, edits: [{ op: 'replace', path: '/shots/close/size', value: '特写' }] })
       if (!result.applied) throw new Error('patch failed')
       expect(result.reorderedOverrides).toContain('shot:close/camera.motionTrajectory')
@@ -185,6 +186,84 @@ describe('3c 按指令最小改动 + 手改覆盖层', () => {
     if (!result.applied) throw new Error('patch failed')
     expect(cameraOf(projectOf(director.directorNodeId), 'shot:wide/camera').motionTrajectory?.every((point) => point.fov === 18)).toBe(true)
     expect((nodeById(director.directorNodeId)?.meta?.[DIRECTOR_PLAN_META_KEY] as { compiledBase?: unknown }).compiledBase).toBeTruthy()
+  })
+
+  it('未选中且未打开的手调 3D-BOX 节点：拒绝替换 /scene 或覆盖手调属性，画布一字不改', async () => {
+    const director = await created()
+    handEditClosed(director.directorNodeId, (project) => {
+      Object.assign(cameraOf(project, 'shot:close/camera'), narrowed(cameraOf(project, 'shot:close/camera')))
+    })
+    useGenerationCanvasStore.setState({ selectedNodeIds: [] })
+    const before = JSON.stringify(nodeById(director.directorNodeId)?.meta)
+
+    const sceneAttempt = await run({
+      operation: 'patch_director_plan',
+      directorNodeId: director.directorNodeId,
+      baseRevision: director.revision,
+      edits: [{ op: 'replace', path: '/scene/template', value: 'street' }],
+    })
+    expect(sceneAttempt.result).toMatchObject({ applied: false, rejected: 'invalid_patch' })
+    if (!sceneAttempt.result.applied) {
+      expect(sceneAttempt.result.messages.join(' ')).toMatch(/not selected or open/i)
+    }
+    expect(sceneAttempt.compensation).toEqual([])
+    expect(JSON.stringify(nodeById(director.directorNodeId)?.meta)).toBe(before)
+
+    const overrideAttempt = await run({
+      operation: 'patch_director_plan',
+      directorNodeId: director.directorNodeId,
+      baseRevision: director.revision,
+      edits: [{ op: 'replace', path: '/shots/close/size', value: '特写' }],
+    })
+    expect(overrideAttempt.result).toMatchObject({ applied: false, rejected: 'invalid_patch' })
+    if (!overrideAttempt.result.applied) {
+      expect(overrideAttempt.result.messages.join(' ')).toMatch(/hand adjustments/i)
+    }
+    expect(overrideAttempt.compensation).toEqual([])
+    expect(JSON.stringify(nodeById(director.directorNodeId)?.meta)).toBe(before)
+  })
+
+  it('未选中且未打开时：零手调 AI 节点与未碰手调实体的局部补丁照常放行且保留手调', async () => {
+    const pureAi = await created()
+    useGenerationCanvasStore.setState({ selectedNodeIds: [] })
+    const purePatch = await run({
+      operation: 'patch_director_plan',
+      directorNodeId: pureAi.directorNodeId,
+      baseRevision: pureAi.revision,
+      edits: [{ op: 'replace', path: '/shots/close/size', value: '特写' }],
+    })
+    expect(purePatch.result).toMatchObject({ applied: true, unchanged: false, reorderedOverrides: [] })
+
+    const handTuned = await created()
+    handEditClosed(handTuned.directorNodeId, (project) => {
+      Object.assign(cameraOf(project, 'shot:wide/camera'), narrowed(cameraOf(project, 'shot:wide/camera')))
+    })
+    const wideHand = cameraOf(projectOf(handTuned.directorNodeId), 'shot:wide/camera').motionTrajectory
+    useGenerationCanvasStore.setState({ selectedNodeIds: [] })
+    const safePatch = await run({
+      operation: 'patch_director_plan',
+      directorNodeId: handTuned.directorNodeId,
+      baseRevision: handTuned.revision,
+      edits: [{ op: 'replace', path: '/shots/close/size', value: '特写' }],
+    })
+    expect(safePatch.result).toMatchObject({ applied: true, unchanged: false, reorderedOverrides: [] })
+    expect(cameraOf(projectOf(handTuned.directorNodeId), 'shot:wide/camera').motionTrajectory).toEqual(wideHand)
+  })
+
+  it('手建或旧版无 3D-BOX 计划的导演节点：明确拒绝覆盖并指引新建预演', async () => {
+    const [manual] = generationCanvasTools.create_nodes([{ kind: 'director', title: '手搭导演台', prompt: '', position: { x: 0, y: 0 }, meta: { [DIRECTOR_PROJECT_META_KEY]: { scenes: [] } } }])
+    useGenerationCanvasStore.setState({ selectedNodeIds: [] })
+    const before = JSON.stringify(nodeById(manual.id)?.meta)
+    const { result, compensation } = await run({
+      operation: 'patch_director_plan',
+      directorNodeId: manual.id,
+      baseRevision: 'dplan-0000000000000000',
+      edits: [{ op: 'replace', path: '/scene/template', value: 'street' }],
+    })
+    expect(result).toMatchObject({ applied: false, rejected: 'target_missing' })
+    if (!result.applied) expect(result.messages.join(' ')).toMatch(/hand-built or legacy/i)
+    expect(compensation).toEqual([])
+    expect(JSON.stringify(nodeById(manual.id)?.meta)).toBe(before)
   })
 })
 

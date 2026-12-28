@@ -18,6 +18,9 @@
     "timeoutMs": 60000
   },
   "internalGroup": null,
+  "mcpGuidelines": [
+    "Pass projectId and runId. Finished artifacts stay in the project. For a temporary stop use nomi_run_control with action=pause."
+  ],
   "mcpTransportFields": null,
   "name": "nomi_run_cancel",
   "nextAction": "none",
@@ -25,10 +28,6 @@
   "profiles": [
     "mcp"
   ],
-  "promptGuidelines": [
-    "Pass projectId and runId. Finished artifacts stay in the project. For a temporary stop use nomi_run_control with action=pause."
-  ],
-  "promptSnippet": "Cancel a production run.",
   "publishedJsonSchema": {
     "additionalProperties": false,
     "properties": {

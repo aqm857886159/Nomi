@@ -16,7 +16,7 @@ function fakePorts(withLauncher = true) {
     ({ id: `node-${input.kind}`, ...input }) as unknown as GenerationCanvasNode)
   const setWorkspaceMode = vi.fn()
   const launchStoryboard = withLauncher ? vi.fn() : null
-  const ports: SelectionActionPorts = { addGenerationNode, setWorkspaceMode, launchStoryboard }
+  const ports: SelectionActionPorts & { setWorkspaceMode: typeof setWorkspaceMode } = { addGenerationNode, setWorkspaceMode, launchStoryboard }
   return { ports, addGenerationNode, setWorkspaceMode, launchStoryboard }
 }
 
@@ -27,20 +27,21 @@ const action = (id: string) => {
 }
 
 describe('选区浮条：每颗生成钮只做它自己那件事', () => {
-  it('用户那次：选中一句点「生成视频」→ 建视频节点、切到画布，不往 Agent 对话发文字', () => {
+  it('选句建视频节点，留在原文，不往 Agent 对话发文字', () => {
     const { ports, addGenerationNode, setWorkspaceMode, launchStoryboard } = fakePorts()
     expect(runSelectionAction(action('video').target, `  ${SENTENCE}\n`, ports)).toBe(true)
     expect(addGenerationNode).toHaveBeenCalledTimes(1)
     expect(addGenerationNode.mock.calls[0][0]).toMatchObject({ kind: 'video', prompt: SENTENCE })
-    expect(setWorkspaceMode).toHaveBeenCalledWith('generation')
+    expect(setWorkspaceMode).not.toHaveBeenCalled()
     expect(launchStoryboard).not.toHaveBeenCalled()
   })
 
-  it('「生成图片」→ 建图片节点，不发对话', () => {
-    const { ports, addGenerationNode, launchStoryboard } = fakePorts()
+  it('选句建图片节点，留在原文，不发对话', () => {
+    const { ports, addGenerationNode, setWorkspaceMode, launchStoryboard } = fakePorts()
     expect(runSelectionAction(action('image').target, SENTENCE, ports)).toBe(true)
     expect(addGenerationNode).toHaveBeenCalledTimes(1)
     expect(addGenerationNode.mock.calls[0][0]).toMatchObject({ kind: 'image', prompt: SENTENCE })
+    expect(setWorkspaceMode).not.toHaveBeenCalled()
     expect(launchStoryboard).not.toHaveBeenCalled()
   })
 
@@ -59,7 +60,7 @@ describe('选区浮条：每颗生成钮只做它自己那件事', () => {
       expect(runSelectionAction(item.target, SENTENCE, ports), item.id).toBe(true)
       if (item.target.kind === 'canvas-node') {
         expect(addGenerationNode.mock.calls.map((call) => call[0].kind), item.id).toEqual([item.target.nodeKind])
-        expect(setWorkspaceMode.mock.calls, item.id).toEqual([['generation']])
+        expect(setWorkspaceMode, item.id).not.toHaveBeenCalled()
         expect(launchStoryboard, item.id).not.toHaveBeenCalled()
       } else {
         expect(launchStoryboard?.mock.calls, item.id).toEqual([[SENTENCE]])

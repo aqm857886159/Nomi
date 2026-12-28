@@ -1,6 +1,7 @@
 import type { JSONContent } from '@tiptap/react'
 import { encodeMention, parsePromptSegments } from './promptMentions'
 import type { PromptReference } from './promptMentions'
+import { isPromptCommand } from './promptCommand'
 
 export function promptToContent(
   prompt: string,
@@ -41,10 +42,10 @@ export function promptToContent(
   }
 }
 
-/** Preserve hard breaks (Shift+Enter) and paragraph breaks in both node and Agent drafts. */
+/** Preserve hard breaks (Shift+Enter) and paragraph breaks in both node and Agent drafts. 「/帮写 …」那一段不是提示词，跳过。 */
 export function contentToPrompt(content: JSONContent): string {
   return (content.content ?? []).map(paragraph => (paragraph.content ?? []).map(node =>
     node.type === 'assetMention' ? encodeMention(String(node.attrs?.url ?? ''))
-      : node.type === 'hardBreak' ? '\n' : node.text ?? '',
+      : node.type === 'hardBreak' ? '\n' : isPromptCommand(node.marks) ? '' : node.text ?? '',
   ).join('')).join('\n')
 }

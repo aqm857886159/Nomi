@@ -1,5 +1,5 @@
 /** 空文稿的两种等价写法：`content: []` 和「一段空段落」（TipTap 挂载时把前者补成后者）。 */
-function isEmptyDocument(value: unknown): boolean {
+export function isEmptyDocument(value: unknown): boolean {
   if (!value || typeof value !== 'object') return false
   const content = (value as { type?: unknown; content?: unknown }).content
   if ((value as { type?: unknown }).type !== 'doc' || !Array.isArray(content)) return false

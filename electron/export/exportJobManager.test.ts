@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -12,7 +13,6 @@ import {
 import { ExportJobStore } from "./exportJobStore";
 import type { ExportAuditManifestV1, NewExportAuditManifest } from "./exportAuditManifest";
 import type { ExportJobProjectIdentity } from "./exportJobManager";
-import { deriveCanonicalWorkspaceRootIdentity } from "../workspace/workspaceProjectIdentity";
 
 const tempRoots: string[] = [];
 
@@ -311,6 +311,26 @@ describe("ExportJobManager", () => {
     }
   });
 
+  it.each([false, true])("labels only uncovered picture gaps in an old graded receipt (title=%s)", (title) => {
+    const projectDir = makeTempDir();
+    const manager = new ExportJobManager();
+    const manifest = makeManifest();
+    manifest.timeline.tracks[0]!.clips.push({ id: "picture", startFrame: 0, endFrame: 18 });
+    manifest.timeline.tracks.push({ id: "music", kind: "audio", clips: [{ id: "bed", startFrame: 0, endFrame: 30 }] });
+    if (title) manifest.textOverlays = [{ id: "credits", startFrame: 18, endFrame: 30, contentDigest: "a".repeat(64) }];
+    const job = manager.createJob({ projectIdentity, projectDir, manifest });
+    manager.completeJob(job.id, {
+      ...successfulResult(projectDir, job.manifest),
+      selfCheck: { ...decoded, black: "some" },
+    });
+    const restarted = new ExportJobManager();
+    restarted.listJobsForProject(projectIdentity, projectDir);
+    const receipt = restarted.verifyJobOutputForProject(projectIdentity, job.id);
+    expect(receipt.verified).toBe(true);
+    expect(receipt.selfCheck).not.toHaveProperty("blackRanges");
+    expect(receipt.pictureGaps).toEqual(title ? undefined : [{ startSeconds: 0.6, endSeconds: 1 }]);
+  });
+
   it("hydrates the current project directory before exact identity listing", () => {
     const projectDir = makeTempDir();
     const first = new ExportJobManager({ idGenerator: () => "job-1", clock: () => "2026-05-24T01:00:00.000Z" });
@@ -320,6 +340,7 @@ describe("ExportJobManager", () => {
 
     expect(restarted.listJobsForProject(projectIdentity, projectDir)).toEqual([completed]);
     expect(restarted.verifyJobOutputForProject(projectIdentity, job.id)).toMatchObject({ verified: true, contentDecoded: true, selfCheck: decoded });
+    expect(restarted.verifyJobOutputForProject(projectIdentity, job.id).relativeOutputPath).toBe("exports/video.mp4");
     const file = completed.result!.outputPath;
     fs.writeFileSync(file, "other");
     fs.utimesSync(file, 1, 1);
@@ -360,7 +381,7 @@ describe("ExportJobManager", () => {
     const manager = new ExportJobManager({ projectDirs: [projectDir], clock: () => "2026-05-24T02:00:00.000Z" });
     const identity = {
       ...projectIdentity,
-      canonicalRootDigest: deriveCanonicalWorkspaceRootIdentity(projectDir).canonicalRootDigest,
+      canonicalRootDigest: crypto.createHash("sha256").update(JSON.stringify(fs.realpathSync(projectDir))).digest("hex"),
     };
     const recovered = manager.getJob("legacy-job")!;
 

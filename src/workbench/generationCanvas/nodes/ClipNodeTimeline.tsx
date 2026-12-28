@@ -394,6 +394,10 @@ function ClipItem({
   )
 }
 
+/** 末尾那颗「+」：和轨道同高（h-10），离最后一段一条缝。 */
+const ADD_TILE_SIZE = 40
+const ADD_TILE_GAP = 8
+
 export default function ClipNodeTimeline({
   timeline,
   canvasZoom,
@@ -528,6 +532,7 @@ export default function ClipNodeTimeline({
   const playheadHitPx = playheadHitWidth(canvasZoom)
 
   const activeSnap = preview?.snap ?? null
+  const lastClipEnd = layouts.reduce((end, item) => Math.max(end, item.left + item.width), 0)
 
   return (
     <section className="grid gap-1.5" aria-label={t('generationCommon.clipNode.timeline')}>
@@ -555,7 +560,7 @@ export default function ClipNodeTimeline({
               aria-hidden="true"
             />
           ) : null}
-          <div className="absolute top-1.5 h-5" style={{ left: viewport.leadingSlotWidth + viewport.axisInset, width: viewport.timelineWidth }} data-testid="clip-node-ruler" aria-label={t('generationCommon.clipNode.scrub')}>
+          <div className="absolute top-1.5 h-5" style={{ left: viewport.axisInset, width: viewport.timelineWidth }} data-testid="clip-node-ruler" aria-label={t('generationCommon.clipNode.scrub')}>
             {ticks.map((tick, index) => (
               <span
                 key={`${tick.frame}-${index}`}
@@ -563,21 +568,21 @@ export default function ClipNodeTimeline({
                   'absolute top-0 text-micro text-nomi-ink/55',
                   index === 0 ? 'translate-x-0' : '-translate-x-1/2',
                 )}
-                style={{ left: tick.pixel - viewport.leadingSlotWidth - viewport.axisInset }}
+                style={{ left: tick.pixel - viewport.axisInset }}
               >
                 {tick.label}
               </span>
             ))}
           </div>
-          <div className="pointer-events-none absolute top-7 h-1 border-t border-nomi-paper/15" style={{ left: viewport.leadingSlotWidth + viewport.axisInset, width: viewport.timelineWidth }} aria-hidden="true">
+          <div className="pointer-events-none absolute top-7 h-1 border-t border-nomi-paper/15" style={{ left: viewport.axisInset, width: viewport.timelineWidth }} aria-hidden="true">
             {ticks.map((tick) => (
-              <span key={`mark-${tick.frame}`} className="absolute top-0 h-2 border-l border-nomi-paper/20" style={{ left: tick.pixel - viewport.leadingSlotWidth - viewport.axisInset }} />
+              <span key={`mark-${tick.frame}`} className="absolute top-0 h-2 border-l border-nomi-paper/20" style={{ left: tick.pixel - viewport.axisInset }} />
             ))}
           </div>
-          <div className="absolute bottom-2 h-10" style={{ left: viewport.leadingSlotWidth + viewport.axisInset, width: viewport.timelineWidth }} data-testid="clip-node-media-lane">
+          <div className="absolute bottom-2 h-10" style={{ left: viewport.axisInset, width: viewport.timelineWidth }} data-testid="clip-node-media-lane">
             <span
               className="pointer-events-none absolute inset-y-0 z-20 w-px bg-nomi-accent"
-              style={{ left: Math.max(0, viewport.frameToPixel(timeline.playheadFrame) - viewport.leadingSlotWidth - viewport.axisInset) }}
+              style={{ left: Math.max(0, viewport.frameToPixel(timeline.playheadFrame) - viewport.axisInset) }}
               data-testid="clip-node-playhead"
               aria-hidden="true"
             />
@@ -631,13 +636,17 @@ export default function ClipNodeTimeline({
               </span>
             </div>
           ) : null}
+          {/* 「+」跟在最后一段后面；片子比这一屏长时贴着右边缘，不用先滚到头才加得进去。 */}
           {onAddMaterial ? (
-            <WorkbenchIconButton
-              label={t('generationCommon.clipNode.addMaterial')}
-              icon={<IconPlus size={20} />}
-              className="absolute bottom-2 left-2 size-12 rounded-nomi-sm border border-nomi-line bg-nomi-paper text-nomi-ink hover:bg-nomi-accent hover:text-nomi-paper"
-              onClick={onAddMaterial}
-            />
+            <div className="pointer-events-none absolute bottom-2 z-[46] flex h-10 justify-end" style={{ left: viewport.axisInset, width: lastClipEnd + ADD_TILE_GAP + ADD_TILE_SIZE }}>
+              <WorkbenchIconButton
+                label={t('generationCommon.clipNode.addMaterial')}
+                icon={<IconPlus size={20} />}
+                className="pointer-events-auto sticky right-2 size-10 rounded-nomi-sm border border-nomi-line bg-nomi-paper text-nomi-ink hover:bg-nomi-accent hover:text-nomi-paper"
+                data-testid="clip-node-add-material"
+                onClick={onAddMaterial}
+              />
+            </div>
           ) : null}
         </div>
       </div>

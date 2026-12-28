@@ -41,7 +41,8 @@ type MaterializeShotGenerationWire =
   | { state: "ended" };
 
 /** 一镜落到节点上的一份结果（跨 RPC 序列化形状）。 */
-type MaterializeShotResultWire = { id: string; type: "image" | "video"; url: string; createdAt: number; thumbnailUrl?: string; previewState?: CanvasPreviewState; durationSeconds?: number; providerUrl?: string; model?: string };
+type TaskLastFrame = import("../shared/videoCapabilities/lastFrameSources").TaskLastFrame;
+type MaterializeShotResultWire = { id: string; type: "image" | "video"; url: string; createdAt: number; thumbnailUrl?: string; previewState?: CanvasPreviewState; durationSeconds?: number; providerUrl?: string; model?: string; lastFrame?: TaskLastFrame };
 
 /** 渲染层 materialize-shots 载荷里的一镜（与渲染层 MaterializeShotInput 对齐，跨 RPC 序列化形状）。 */
 type MaterializeShotWire = ShotAuthorFields & {
@@ -205,6 +206,19 @@ function latestReadyJobForShot(
   return latest;
 }
 
+/** 尾帧那一栏：文件还在项目里才给地址，不在了如实说没有。 */
+function lastFrameWire(projectRoot: string, projectId: string, lastFrame: { projectRelativePath: string | null } | undefined): { lastFrame?: TaskLastFrame } {
+  if (!lastFrame) return {};
+  const relative = safeProjectRelativePath(lastFrame.projectRelativePath ?? undefined);
+  if (relative) {
+    try {
+      resolveOwnedArtifactFile(projectRoot, relative);
+      return { lastFrame: { url: localAssetUrl(projectId, relative) } };
+    } catch { /* 文件缺失 / 越界 */ }
+  }
+  return { lastFrame: { url: null } };
+}
+
 function projectReadyJobResults(
   run: ProductionRun,
   job: ProductionJob,
@@ -238,6 +252,7 @@ function projectReadyJobResults(
         type,
         url,
         ...preview,
+        ...lastFrameWire(projectRoot, run.projectId, artifact.lastFrame),
         // 用产物自己的时刻：同一份产物每次投影都是同一个结果（幂等），「已保存」回执也不会在重开项目时再冒一次。
         createdAt: Number.isFinite(createdAt) ? createdAt : 0,
       });
@@ -377,8 +392,8 @@ const CANDIDATE_LANDING_FIELDS: { readonly [K in keyof Required<PlanCandidate>]:
   sealedContractHash: { staysInHost: "封印合同哈希是付费授权的内部凭据" },
 };
 
-/** 候选 → 落地报文里的候选身份（只此一处；逐键规则见上表）。 */
-function candidateWire(candidate: PlanCandidate, context: CandidateLandingContext): MaterializeShotCandidateWire {
+/** 候选 → 落地报文里的候选身份（只此一处；逐键规则见上表）。外部助手直接建节点也用它（`canvasNodeAdmission`）。 */
+export function candidateWire(candidate: PlanCandidate, context: CandidateLandingContext): MaterializeShotCandidateWire {
   const wire: Partial<MaterializeShotCandidateWire> = {};
   for (const rule of Object.values(CANDIDATE_LANDING_FIELDS)) {
     if (typeof rule === "function") Object.assign(wire, rule(candidate, context));

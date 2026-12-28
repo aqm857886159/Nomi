@@ -11,6 +11,8 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 const capabilityRoot = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-rpc-server-cap-"));
 
 import { startRpcServer, type RpcServerHandle } from "./rpcServer";
+import { MCP_CALL_ID_HEADER, MCP_CALL_TOOL_HEADER } from "./mcpLoopbackRpcRequest";
+import { mcpUsageRegistry } from "./mcpUsageRegistry";
 import { canvasReadSurfaceRuntime } from "./canvasReadSurfaceRuntime";
 import { openAndCommit } from "./canvasReadSurfaceTestSupport";
 import { ensureToken, signMcpClient, type AuthenticatedMcpClient } from "./security";
@@ -53,7 +55,7 @@ let spendReply: { confirmed?: boolean } = { confirmed: true };
 let planReply: { confirmed?: boolean } = { confirmed: true };
 let rendererOps: string[] = [];
 let documentReply: { applied: true; revision: number; contentHash: string } = { applied: true, revision: 7, contentHash: "document-hash" };
-// 捕获最后一次 runTask 请求,断言 grantId 是否随请求下传(=付费确认是否真路由+铸令牌)。
+// 最后一次 runTask 收到的请求；没走付费确认的那些例子里它该一直是空的。
 let lastRunTaskReq: { extras?: Record<string, unknown> } | null = null;
 
 vi.mock("electron", () => ({
@@ -102,12 +104,13 @@ async function rpc(
     connectionNonce?: string;
     connectionAttestation?: string;
   },
-  flags: { documentConfirmed?: boolean } = {},
+  flags: { documentConfirmed?: boolean; call?: { tool: string; id: string } } = {},
 ) {
   const res = await fetch(`http://127.0.0.1:${server!.port}/rpc`, {
     method: "POST",
     headers: {
       "content-type": "application/json",
+      ...(flags.call ? { [MCP_CALL_TOOL_HEADER]: flags.call.tool, [MCP_CALL_ID_HEADER]: flags.call.id } : {}),
       ...(auth ? { authorization: `Bearer ${auth}` } : {}),
       ...(identity
         ? {
@@ -368,16 +371,16 @@ describe("capabilityCore/rpcServer", () => {
     const created = await rpc("project.create", { name: "signed-origin" });
     const projectId = (created.body.result as { id: string }).id;
     const codexProof = signMcpClient("codex")!;
+    const leased = await leasedCanvasWriteFixture(projectId, "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD");
     const signed = await rpc(
       "production.start",
-      {
-        projectId,
+      leased.params({
         playbook: "brand.promo",
         host: "cursor",
         brief: { goal: "signed origin" },
-      },
+      }),
       token,
-      { client: "codex", proof: codexProof },
+      leased.connection,
     );
     expect((signed.body.result as { origin: { host: string } }).origin.host).toBe("codex");
 
@@ -426,7 +429,13 @@ describe("capabilityCore/rpcServer", () => {
       connectionAttestation: getMcpConnectionAttestation(context),
     };
 
-    const created = await rpc("project.create", { name: "RPC connection project" }, token, connection);
+    const lastSession = () => mcpUsageRegistry().snapshot().codex?.lastProjectSession;
+    const beforeSession = lastSession();
+    // 冒用工具名也不是会话回执。创建项目和列项目都没有替助手打开它。
+    const created = await rpc("project.create", { name: "RPC connection project" }, token, connection, {
+      call: { tool: "nomi_session_open", id: "mislabelled-create" },
+    });
+    expect(lastSession()).toEqual(beforeSession);
     const createdResult = created.body.result as { id: string; projectSelectionHandle: string };
     expect(createdResult.projectSelectionHandle).toEqual(expect.any(String));
 
@@ -437,6 +446,7 @@ describe("capabilityCore/rpcServer", () => {
       },
       token,
       connection,
+      { call: { tool: "nomi_session_open", id: "real-session" } },
     );
     expect(opened.body.result).toMatchObject({
       protocolVersion: 2,
@@ -452,6 +462,8 @@ describe("capabilityCore/rpcServer", () => {
         "timeline:read",
       ]),
     });
+    const receipt = lastSession();
+    expect(receipt).toEqual({ name: "RPC connection project", at: expect.any(Number) });
     const canonicalRead = await rpc(
       "canvas.read",
       {
@@ -481,9 +493,11 @@ describe("capabilityCore/rpcServer", () => {
         ...connection,
         connectionAttestation: getMcpConnectionAttestation(otherContext),
       },
+      { call: { tool: "nomi_session_open", id: "refused-replay" } },
     );
     expect(replay.status).toBe(403);
     expect(replay.body.ok).toBe(false);
+    expect(lastSession()).toEqual(receipt);
   });
 
   it("rejects a stolen lease replayed by a second same-client transport over the whole RPC boundary", async () => {
@@ -605,6 +619,11 @@ describe("capabilityCore/rpcServer", () => {
     for (const method of ["skills.list", "project.list"]) {
       const missingAttestation = await rpc(method, {}, token, { ...base, proof: "invalid-proof" });
       expect(missingAttestation).toMatchObject({ status: 403, body: { ok: false, error: { code: "mcp_connection_unauthenticated" } } });
+    }
+    // 有效签名但没有连接证明：没有会话，也不许退回内部通道去开别的项目。
+    for (const method of ["asset.import", "production.get"]) {
+      const noConnection = await rpc(method, { projectId: "p1", runId: "r1", path: "/tmp/a.png" }, token, base);
+      expect(noConnection).toMatchObject({ status: 403, body: { ok: false, error: { code: "lease_required" } } });
     }
   });
 

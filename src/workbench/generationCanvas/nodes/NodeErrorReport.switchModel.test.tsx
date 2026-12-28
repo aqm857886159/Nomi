@@ -46,4 +46,46 @@ describe('失败卡「换个模型」', () => {
     await act(async () => { button.click(); await new Promise((resolve) => setTimeout(resolve, 200)) })
     expect(opened).toHaveBeenCalledTimes(1)
   })
+
+  it('列表详情和隐藏画布有同一节点时，只打开详情里的模型下拉，不重试', async () => {
+    const select = vi.spyOn(useGenerationCanvasStore.getState(), 'selectNode').mockImplementation(() => undefined)
+    const retry = vi.fn()
+    const addPicker = (parent: HTMLElement) => {
+      const trigger = parent.appendChild(document.createElement('button'))
+      trigger.setAttribute('aria-label', i18n.t('generationCommon.parameters.model'))
+      trigger.scrollIntoView = () => undefined
+      const opened = vi.fn()
+      trigger.addEventListener('click', opened)
+      return { trigger, opened }
+    }
+    const stage = document.createElement('section')
+    stage.className = 'generation-canvas-v2__stage'
+    stage.setAttribute('inert', '')
+    const card = stage.appendChild(document.createElement('article'))
+    card.dataset.nodeId = 'n1'
+    // 留有布局矩形的后台画布仍可能满足旧的相交判据。
+    stage.getBoundingClientRect = () => new DOMRect(0, 0, 800, 600)
+    card.getBoundingClientRect = () => new DOMRect(10, 10, 200, 120)
+    const canvas = addPicker(card)
+    host.before(stage)
+    try {
+      host.setAttribute('data-list-detail', '')
+      const composer = host.appendChild(document.createElement('div'))
+      composer.setAttribute('data-inspector-composer', '')
+      const detail = addPicker(composer)
+      await act(async () => root.render(<MantineProvider env="test">
+        <NodeErrorReport nodeId="n1" message="Mundane malfunction" onRetry={retry} />
+      </MantineProvider>))
+      const label = i18n.t('generationCommon.observability.action.switchModel.main')
+      const action = [...host.querySelectorAll('button')].find(button => button.textContent?.includes(label))!
+      await act(async () => { action.click() })
+      expect(detail.opened).toHaveBeenCalledTimes(1)
+      expect(document.activeElement).toBe(detail.trigger)
+      expect(canvas.opened).not.toHaveBeenCalled()
+      expect(select).not.toHaveBeenCalled()
+      expect(retry).not.toHaveBeenCalled()
+    } finally {
+      stage.remove()
+    }
+  })
 })

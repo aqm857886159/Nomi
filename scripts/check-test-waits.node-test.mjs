@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import test from 'node:test'
-import { builtArtifactImportLines, asyncWaitForFunctionLines, collectTestFiles, injectedDeadlineWaitLines, unownedLaneCleanupLines } from './check-test-waits.mjs'
+import { builtArtifactImportLines, asyncWaitForFunctionLines, collectClockDeltaNames, collectTestFiles, waitScanFiles, injectedDeadlineWaitLines, unownedLaneCleanupLines } from './check-test-waits.mjs'
 
 test('injected product deadlines reject real clocks across unit test paths', () => {
   const withClock = 'vi.useFakeTimers();\nvi.useRealTimers();\n'
@@ -132,6 +132,36 @@ test('discovers real walk/e2e/helper scripts and unit tests while skipping gener
   }
 })
 
+test('a draft checks the edited or newly named tests, never the deleted path', () => {
+  const root = makeTempDir('nomi-draft-test-waits-')
+  const git = (...args) => execFileSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', ...args], { cwd: root })
+  const changed = () => waitScanFiles(root, true).files.map(file => path.basename(file)).sort()
+  const at = file => path.join(root, 'src', file)
+  fs.mkdirSync(path.join(root, 'src'))
+  git('init', '-q')
+  for (const name of ['stay.test.ts', 'old.test.ts', 'drop.test.ts', 'a.ts']) fs.writeFileSync(at(name), '// ' + name)
+  git('add', 'src')
+  git('commit', '-qm', 'initial')
+  assert.deepEqual(changed(), ['drop.test.ts', 'old.test.ts', 'stay.test.ts']) // No base yet.
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+  assert.deepEqual(changed(), [])
+  fs.renameSync(at('old.test.ts'), at('另存 回执.test.ts'))
+  fs.unlinkSync(at('drop.test.ts'))
+  fs.writeFileSync(at('new.test.ts'), 'await vi.waitFor(done, { timeout: 500 })')
+  fs.writeFileSync(at('a.ts'), 'export const a = 1')
+  git('add', '-A')
+  git('commit', '-qm', 'new and moved tests')
+  assert.deepEqual(changed(), ['new.test.ts', '另存 回执.test.ts'])
+  assert.deepEqual(waitScanFiles(root).files.map(file => path.basename(file)).sort(), ['new.test.ts', 'stay.test.ts', '另存 回执.test.ts'])
+  // An untracked file at a deleted path must not turn a deletion into a scan.
+  fs.writeFileSync(at('drop.test.ts'), '// untracked')
+  assert.deepEqual(changed(), ['new.test.ts', '另存 回执.test.ts'])
+  fs.writeFileSync(at('stay.test.ts'), 'await vi.waitFor(done)')
+  git('add', 'src/stay.test.ts')
+  git('commit', '-qm', 'edit an existing test')
+  assert.deepEqual(changed(), ['new.test.ts', 'stay.test.ts', '另存 回执.test.ts'])
+})
+
 test('station waits reject all three incidents, aliases and arithmetic, but accept budget helpers', async () => {
   const { stationWaitHits } = await import('./check-test-waits.mjs')
   const source = [
@@ -220,4 +250,21 @@ test('unit performance ownership permits result/count assertions, fake timers, p
   assert.equal(unitPerformanceProbeLines(source, 'src/example.perf.test.ts').size, 0)
   assert.equal(unitPerformanceProbeLines('performance.now(); require("node:inspector");', 'tests/perf/example.mjs').size, 0)
   assert.equal(unitPerformanceProbeLines('performance.now();', 'electron/example.test.ts').size, 0)
+})
+
+test('timings collected into an array count as clock deltas; results beside a timer do not', () => {
+  const names = source => [...collectClockDeltaNames(source)].sort()
+  // 2026-12-27 真漏过去的那一条：量 24 次、排好序、拿第 6 个去比 5 毫秒。
+  assert.deepEqual(names(`const spent = Array.from({ length: 24 }, () => {
+    const from = performance.now()
+    expect(run().length).toBeGreaterThan(0)
+    return performance.now() - from
+  }).sort((a, b) => a - b)`), ['spent'])
+  assert.deepEqual(names('const times = starts.map(start => Date.now() - start)'), ['times'])
+  assert.deepEqual(names(`const rows = inputs.map(input => {
+    const elapsed = performance.now() - began
+    console.info(elapsed)
+    return parse(input)
+  })`), ['elapsed'])
+  assert.deepEqual(names('const past = [1, 2].map(day => new Date(Date.now() - day))'), [])
 })

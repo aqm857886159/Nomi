@@ -32,10 +32,6 @@ export function remainingRounds(state: LoopBudgetState): number {
   return Math.max(0, state.maxRounds - state.roundsUsed)
 }
 
-export function isExhausted(state: LoopBudgetState): boolean {
-  return remainingRounds(state) <= 0
-}
-
 export function canStartRound(state: LoopBudgetState): boolean {
   return remainingRounds(state) > 0
 }
@@ -48,15 +44,3 @@ export function startRound(state: LoopBudgetState): LoopBudgetState {
   return { maxRounds: state.maxRounds, roundsUsed: state.roundsUsed + 1 }
 }
 
-/**
- * 闭环下一步决策(纯):给定「本轮校验后剩余的画面偏差数」+ 当前预算 → 该干啥。
- * - 无偏差 → done(闭环成功收敛);
- * - 有偏差且还有预算 → replan(回灌改分镜、重生坏镜,真付费由调用方确认);
- * - 有偏差但预算耗尽 → exhausted(停,落「已尽力,剩下手动处理」,绝不续花)。
- */
-export type LoopDecision = 'done' | 'replan' | 'exhausted'
-
-export function decideNext(deviationCount: number, state: LoopBudgetState): LoopDecision {
-  if (deviationCount <= 0) return 'done'
-  return canStartRound(state) ? 'replan' : 'exhausted'
-}

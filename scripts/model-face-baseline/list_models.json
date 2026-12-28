@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "generation.context.read",
-  "description": "Read connected models: modes, allowed parameter values and reference slots. Before picking a model or setting in add_shots, add_anchors or update_shots. Cannot connect providers (start_model_setup). Never invent a model name. Read-only.",
+  "description": "Read connected models: modes, allowed parameter values and reference slots. Before picking a model or setting in add_shots, add_anchors or update_shots. Cannot connect providers (start_model_setup). Never invent a model name.",
   "effect": "read",
   "effectGroups": null,
   "examples": [
@@ -17,6 +17,9 @@
     "timeoutMs": 30000
   },
   "internalGroup": "models",
+  "mcpGuidelines": [
+    "Read before you write: use only IDs read in this conversation."
+  ],
   "mcpTransportFields": null,
   "name": "list_models",
   "nextAction": "none",
@@ -24,10 +27,6 @@
   "profiles": [
     "internal"
   ],
-  "promptGuidelines": [
-    "Read before you write: use only IDs read in this conversation."
-  ],
-  "promptSnippet": "Read connected models: modes, allowed parameter values and reference slots.",
   "publishedJsonSchema": {
     "additionalProperties": false,
     "properties": {

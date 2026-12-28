@@ -7,8 +7,9 @@ import { useTranslation } from 'react-i18next'
 import { IconTable } from '@tabler/icons-react'
 import { WorkbenchMenu, promptDialog } from '../../../../design'
 import { cn } from '../../../../utils/cn'
+import { useShallow } from 'zustand/react/shallow'
 import { useGenerationCanvasStore } from '../../store/generationCanvasStore'
-import { selectStableCanvasNodes } from '../../store/canvasNodeProjection'
+import { selectCanvasNodeById } from '../../store/canvasNodeGenerationIndex'
 import type { GenerationCanvasNode } from '../../model/generationCanvasTypes'
 import { readShotTable, type ShotTableColumn } from '../../../../../electron/shared/canvas/shotTable'
 import { selectShotTableRows, shotTableTotalSeconds } from './selectShotTableRows'
@@ -24,6 +25,21 @@ import { ShotTableFarCard } from './ShotTableFarCard'
 import { resolveNodeVisualSize } from '../nodeSizing'
 import { knownDurationOf } from '../extractVideoFrameToNode'
 
+type ShotTableSourceFacts = {
+  readonly available: boolean
+  readonly thumbnailUrl: string | undefined
+  readonly seconds: number | undefined
+}
+const EMPTY_SOURCE: ShotTableSourceFacts = Object.freeze({ available: false, thumbnailUrl: undefined, seconds: undefined })
+function selectShotTableSourceFacts(
+  state: Pick<ReturnType<typeof useGenerationCanvasStore.getState>, 'nodes' | 'edges'>,
+  sourceNodeId: string | undefined,
+): ShotTableSourceFacts {
+  const candidate = selectCanvasNodeById(state, sourceNodeId)
+  if (!candidate) return EMPTY_SOURCE
+  return { available: Boolean(candidate.result?.url), thumbnailUrl: candidate.result?.thumbnailUrl, seconds: knownDurationOf(candidate) }
+}
+
 type NodeProps = { node: unknown; selected: boolean; readOnly?: boolean }
 export default function ShotTableNode(props: NodeProps): JSX.Element {
   const managed = useGenerationFlowNodeManagedDrag()
@@ -38,17 +54,18 @@ function ShotTableContent({ node: rawNode, selected, readOnly = false, flowDensi
   const isMultiSelectActive = useGenerationCanvasStore(state => selected && state.selectedNodeIds.length > 1)
   const { t } = useTranslation()
   const table = React.useMemo(() => readShotTable(node.meta), [node.meta])
-  const nodes = useGenerationCanvasStore(selectStableCanvasNodes)
   // 画布外的宿主（设计实验室样张）没有视口，也就没有缩放——按 1 档算。
   // 画布内的档位由 FlowShotTable 从 React Flow 的 transform 订阅（唯一真相）。
   const zoomDensity = shotTableDensityForZoom(1)
   const rows = React.useMemo(() => table ? selectShotTableRows(table) : [], [table])
   const source = table?.source
+  const sourceFacts = useGenerationCanvasStore(useShallow(state => selectShotTableSourceFacts(state, source?.sourceNodeId)))
   const totalSeconds = React.useMemo(() => shotTableTotalSeconds(rows), [rows])
   const visionFailureSummary = React.useMemo(() => {
-    const failed = rows.filter(row => row.visionFailed && row.failureReason)
+    // 认存着的原文，不认行视图里剥过码的那句：顶上这一行按码说「可能已经扣过」。
+    const failed = (table?.rows ?? []).filter(row => row.visionFailed && row.failureReason)
     return failed.length ? { count: failed.length, reason: failed[0].failureReason ?? '' } : undefined
-  }, [rows])
+  }, [table])
   const density = table?.view.density === 'auto' ? flowDensity ?? zoomDensity : table?.view.density ?? zoomDensity
   const [columnMenu, setColumnMenu] = React.useState<{ column: ShotTableColumn; point: { x: number; y: number } } | null>(null)
   const [busy, setBusy] = React.useState(false)
@@ -56,8 +73,7 @@ function ShotTableContent({ node: rawNode, selected, readOnly = false, flowDensi
   const facts = table
   // 中断 / 取消那句话按**当前语言**现取（它是界面文案，不是落盘的供应商原话）。
   const noticeKey = facts ? deconstructionNoticeKey(facts.source.status) : undefined
-  const sourceNode = source === undefined ? undefined : nodes.find(candidate => candidate.id === source.sourceNodeId)
-  const sourceAvailable = Boolean(sourceNode?.result?.url)
+  const sourceAvailable = sourceFacts.available
   const selectedIds = (table?.view.selectedRowIds ?? []).filter(id => rows.some(row => row.id === id))
   const selectRow = (id: string) => {
     const latest = useGenerationCanvasStore.getState().nodes.find(candidate => candidate.id === node.id)
@@ -106,7 +122,7 @@ function ShotTableContent({ node: rawNode, selected, readOnly = false, flowDensi
   </article>
     {engaged && facts && <ShotTableToolbar nodeId={node.id} table={facts} />}
     {engaged && facts && <ShotTableComposer nodeId={node.id} table={facts} visualSize={resolveNodeVisualSize(node)} sourceAvailable={sourceAvailable}
-      sourceThumbnail={sourceNode?.result?.thumbnailUrl} sourceSeconds={(sourceNode && knownDurationOf(sourceNode)) ?? source?.durationSeconds}
+      sourceThumbnail={sourceFacts.thumbnailUrl} sourceSeconds={sourceFacts.seconds ?? source?.durationSeconds}
       hasRows={rows.length > 0} selectedRowIds={selectedIds} onError={setError} />}
   </>
 }

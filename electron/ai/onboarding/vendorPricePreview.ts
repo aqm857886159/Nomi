@@ -18,10 +18,12 @@ import type {
   VendorPriceQuery,
   VendorPriceRequest,
 } from "../../shared/contracts/vendorPricePreview";
+import type { SpendQuoteInput, SpendQuoteLine } from "../../shared/contracts/spendQuote";
 import { codeDeclaredFallbackOrigins } from "../../vendor/vendorBaseFallback";
 import { createCatalogModelPricingResolver } from "../../productionRun/catalogPricingResolver";
 import { deriveShotPrice, type ShotPrice } from "../../productionRun/shotPricing";
 import { isComfyuiVendor, type Model } from "../../catalog/types";
+import { tokenCostUsd } from "../modelCallBridge";
 import { LOCAL_SPEECH_VENDOR_KEY } from "../../catalog/localSpeech";
 import { priceModelOf, priceQueryFromFinalRequest, renderSelectionForSnapshot, catalogPriceSelection, selectPriceRequest, validateDynamicRangeRequest } from "./vendorPriceRequest";
 
@@ -42,6 +44,18 @@ const snapshotFile = parsePriceSnapshot(priceSnapshotJson);
  */
 const LAYER_SPLIT_RESERVE_TIER: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   "seedream-5-5": { "1k": "1K", "1.5k": "1K", "2k": "2K", auto: "2K" },
+};
+
+/**
+ * 按 token 结算的图片模型，快照里只有出图那部分；每张输入图（含蒙版）另收。数 = 官方每张预扣 token × 价目接口 image_input 折后价，2026-12-27 核：
+ * GPT Image 2.5 / 2.6 每张 1536 × 6.4 美元 / 百万（/en/api-reference/images/gpt-image-2.6/generation.md「The reservation estimates 1536 image input tokens per reference image」）；
+ * Nano Banana 3 每张 1120 × 1.2 美元 / 百万（/en/api-reference/images/gemini-nano-banana-3/generation.md，media_resolution 默认 high）。
+ */
+const GPT_IMAGE_INPUT_USD = (1536 * 6.4) / 1e6;
+const INPUT_IMAGE_USD: Readonly<Record<string, number>> = {
+  "gpt-image-2.5-flare": GPT_IMAGE_INPUT_USD, "gpt-image-2.5-sunburst": GPT_IMAGE_INPUT_USD,
+  "gpt-image-2.6-flare": GPT_IMAGE_INPUT_USD, "gpt-image-2.6-sunburst": GPT_IMAGE_INPUT_USD,
+  "gemini-nano-banana-3": (1120 * 1.2) / 1e6,
 };
 
 function snapshotAmount(amount: number, vendor: VendorPriceSnapshot): VendorPriceQuoteAmount | null {
@@ -106,6 +120,26 @@ function buildSnapshotRoughQuote(
 }
 
 /**
+ * 改写一次写回来约多少 token，连模型想的那部分。改写自己不记用量，取的是同一台机器上助手真扣过费、一次只写一两条提示词的
+ * 8 次回复（2026-12-25～26，Gemini 4 Neon 与 DeepSeek V4.1 Flash）：115、253、378、539、1381、2109、2462、2995。
+ * 取最高那次凑整：宁可写贵一点，不让人扣完发现比说好的多。
+ */
+export const REWRITE_OUTPUT_TOKENS = 3_000;
+
+/** 帮写、改写一次约多少。按目录里的 token 单价；这个模型没登记单价就是 null。 */
+function roughRewritePrice(model: Model | null, prompt: string, snapshot: VendorPriceSnapshot | null, vendorName?: string): VendorPriceRough | null {
+  const pricing = model?.tokenPricing;
+  if (!pricing) return null;
+  // 发出去多少字是现成的。一个汉字三个字节、最多算一个 token，英文每个 token 不止三个字母：按三个字节一个算只会多不会少。
+  const usd = tokenCostUsd(pricing, { input: Math.ceil(Buffer.byteLength(prompt) / 3), output: REWRITE_OUTPUT_TOKENS });
+  const amount = snapshot?.unit === "usd" ? snapshotAmount(usd, snapshot) : { unit: "usd" as const, usd };
+  return amount && {
+    ...amount, kind: "rough", mediaKind: "text", origin: "snapshot", basis: "official-token", sourceReason: ROUGH_REASONS["official-token"],
+    source: pricing.source.url, asOf: pricing.source.checkedAt, ...(vendorName ? { vendorName } : {}),
+  };
+}
+
+/**
  * 图层分离的预扣口径：层数上限 × 档位单价 + 一张输入图的费（首张免费的模型不收）。官方按实际层数与像素档结算、失败全退，
  * 所以这是「最多大约多少」：口径 `upper-bound`，发送键印「≤」。这个方式一次只拆 1 张（只收第 1 张），请求里恰好 1 张输入图才算。
  */
@@ -131,7 +165,7 @@ function layerSplitPrice(
  * 口径：
  * - `estimate`：公开价 × 数量 × 时长（含声明的时长倍率、超出免费张数的输入图费用与布尔标志加价）；
  * - `output-estimate`：只有显式尺寸 + 质量时的官方 token 估算；
- * - `upper-bound`：图层分离按层数上限预扣；时长「自动」档 / Seed Audio 生成按最长秒数上限估（`auto-duration`）；
+ * - `upper-bound`：图层分离按层数上限预扣；时长「自动」档 / 估不出念多久的 Seed Audio 生成按最长秒数上限估（`auto-duration`）；
  * - `lower-bound`：带**图片**参考且无完整 `inputImagePricing` 时只算出片部分——出片按秒 / 按张恒计费、图片参考只加不减，所以出片价是下限。
  */
 function snapshotAsOf(vendor: VendorPriceSnapshot, modelId?: string): string {
@@ -154,6 +188,7 @@ type SnapshotPriceContext = {
   hasImageRefs: boolean;
   hasVideoInput: boolean;
   hasVideoReference: boolean;
+  inputImages: number;
   none: (reason: PriceUnknownReason) => SnapshotPricePreview;
   rough: (basis: RoughPriceBasis, amount: number, multiplier?: DurationMultiplierNotice) => SnapshotPricePreview;
 };
@@ -242,7 +277,7 @@ function priceTokenOrTiered(
     : 1;
   const rate = resolveTokenTieredRate(row.roughEstimate, ctx, callSeconds);
   if (rate === null) return ctx.none("not-listed");
-  const price = ctx.rough(basis, rate * (perCall ? 1 : callSeconds) * ctx.query.count);
+  const price = ctx.rough(basis, rate * (perCall ? 1 : callSeconds) * ctx.query.count + ctx.inputImages);
   return perCall && price.kind === "rough" ? { ...price, perCall } : price;
 }
 
@@ -265,7 +300,7 @@ function priceSizeQuality(
     : rawQuality;
   const estimate = rates[quality];
   if (estimate === undefined) return ctx.none("not-listed");
-  const amount = estimate * ctx.query.count;
+  const amount = estimate * ctx.query.count + ctx.inputImages;
   if (ctx.hasImageRefs || ctx.hasVideoInput) return ctx.rough("input-media-assumed", amount);
   // size-quality 是按 token 结算的输出表。auto 比例由上游决定，不能把参考比例当成实发尺寸。
   if (rawSize === "auto") return ctx.rough("official-token", amount);
@@ -387,19 +422,24 @@ export function priceFromSnapshot(query: VendorPriceQuery, vendor: VendorPriceSn
     const rate = query.audioTier ? row.usdPerMinute[query.audioTier] : undefined;
     // 生成档的 durationSec 来自 seedAudioReserveSeconds，未公布上限的档不推算时长。
     if (vendor.unit !== "usd" || rate === undefined || !validDuration) return none("not-listed");
-    return buildSnapshotQuote({ kind: "upper-bound", bound: { by: "auto-duration", seconds: duration } }, (duration / 60) * rate, vendor, source, undefined, vendorName) ?? none("not-listed");
+    const quoteOf = (kind: PriceQuoteKindFields, seconds: number) => buildSnapshotQuote(kind, (seconds / 60) * rate, vendor, source, undefined, vendorName);
+    const most = quoteOf({ kind: "upper-bound", bound: { by: "auto-duration", seconds: duration } }, duration);
+    const spoken = query.spokenSeconds ? quoteOf({ kind: "estimate" }, query.spokenSeconds) : null;
+    return (spoken && most ? { ...spoken, ...(most.credits === undefined ? {} : { heldCredits: most.credits }) } : most) ?? none("not-listed");
   }
   const defaultSec = row.billing === "per-unit" && row.defaultDurationSec ? row.defaultDurationSec : 5;
   const seconds = video ? (validDuration ? duration : defaultSec) : 1;
   const selectedResolution = query.resolution ?? (video ? query.quality : undefined);
   const resolution = typeof selectedResolution === "string" ? selectedResolution.trim().toLowerCase() : "";
   const hasVideoInput = query.hasVideoInput === true;
+  // 一次请求的输入图只收一遍，和出几张无关。
   const ctx: SnapshotPriceContext = {
     query, vendor, asOf, source, vendorName, video, duration, validDuration, seconds, resolution,
     autoResolution: !resolution || resolution === "auto",
     hasImageRefs: query.referenceCount > 0,
     hasVideoInput,
     hasVideoReference: query.hasVideoReference ?? hasVideoInput,
+    inputImages: query.referenceCount * (INPUT_IMAGE_USD[modelId] ?? 0),
     none,
     rough: (basis, amount, multiplier) =>
       buildSnapshotRoughQuote(row.category, basis, amount, { ...vendor, asOf }, source, multiplier, vendorName) ?? none(ROUGH_REASONS[basis]),
@@ -472,12 +512,13 @@ function quoteUserCatalogPrice(
 }
 
 /**
- * 价目主人（发送键、设置页、Agent 卡、批量条、令牌金额都从这里出；封印 A2.2 接入）。三步、同一个来源：
+ * 价目主人（发送键、设置页、Agent 卡、批量条、点头时和发之前报的价都从这里出）。三步、同一个来源：
  * ① 查身份（`priceModelOf`：vendor + 模型号 → 目录这一行）；
  * ② 定参数：选中了映射就用补完默认值的那一份（`selectPriceRequest`，默认值只补这一次，渲染报文吃的是同一个对象）；
  *    选不中（自定义调用、没映射、文本 / 读图类别）就用请求里的 `extras` 原样——用户填了价就按 ①+② 报，不受映射和快照形状检查影响；
  * ③ 渲染报文：只有官方价目那一支要（`renderSelectionForSnapshot`，把 ② 的同一份参数渲染成报文，按入仓带日期快照报）。
  * 本机跑的供应商（本地 ComfyUI、本机听写）不花供应商的钱：已知 0（`origin: "local"`），全仓只在这里判。
+ * 帮写和改写（`prompt_refine`）按目录里的 token 单价粗估，只给人看：合计、确认和账本照旧当「没有价」。
  * null = 这条连接不走官方公开价目（中转站 / 无快照家）、用户也没给这个模型填价（键上什么都不印，不是估不出）；
  * 官方快照连接上价目覆盖不了的请求是 unknown / not-listed，不是 null。
  */
@@ -497,6 +538,7 @@ export function quoteFinalRequest(payload: VendorPriceRequest, catalog: CatalogS
   if (pricingModel && price.known && price.amount > 0 && Number.isFinite(price.amount)) {
     return quoteUserCatalogPrice(payload.vendorKey, pricingModel, price.amount, partial, snapshot, vendorName);
   }
+  if (payload?.request?.kind === "prompt_refine") return roughRewritePrice(model, payload.request.prompt, snapshot, vendorName);
   // 音频只对快照已收录的目录行查公开价。其余音频仍只用用户填价。
   const requestKind = typeof payload?.request?.kind === "string" ? modelKindForTaskKind(payload.request.kind) : undefined;
   if (!snapshot || (requestKind !== "image" && requestKind !== "video" && requestKind !== "audio")) return null;
@@ -519,9 +561,15 @@ export function quoteFinalRequest(payload: VendorPriceRequest, catalog: CatalogS
     if ((row.billing === "token" || row.billing === "tiered") && !row.roughEstimate) return unknown(row.billing, id);
   }
   // 只有快照的请求也读同一份字段。解析给出的未知原因（特别是样片转成片）不能被粗估覆盖。
-  const outcome = priceQueryFromFinalRequest(rendered ?? { vendorKey: payload.vendorKey, modelId: id, kind: requestKind, body }, snapshot);
+  const outcome = priceQueryFromFinalRequest(rendered ?? { vendorKey: payload.vendorKey, modelId: id, kind: requestKind, body }, snapshot, payload.spokenSeconds);
   if ("reason" in outcome) return unknown(outcome.reason, id);
   return priceFromSnapshot(outcome.query, snapshot, vendorName);
+}
+
+/** 花钱的一次报一行：模型按执行时那样解出目录行（传进来的是别名也落到同一行），价和发送键同一个函数。 */
+export function quoteSpendLine(input: SpendQuoteInput, catalog: CatalogState): SpendQuoteLine {
+  const payload = { vendorKey: input.vendorKey, request: { ...input.request, extras: { ...input.request.extras, modelKey: input.modelKey } } };
+  return { vendorKey: input.vendorKey, modelKey: priceModelOf(payload, catalog)?.modelKey ?? input.modelKey, price: quoteFinalRequest(payload, catalog) };
 }
 
 /** 设置页「用量与单价」按参考规格问的价（同一个价目主人；没有请求体，直接给询价）。null = 这条连接不走公开价目。 */

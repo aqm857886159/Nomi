@@ -3,7 +3,7 @@ import type { ToastType } from '../../toast'
 // 此前提取在素材盒弹层内跑、结果存 localStorage 私账卡（正牌提示词库找不到、顶栏浮窗恒空）；
 // 提取由浏览器侧直接驱动：请求宿主原地反馈进度，成品 addUserPrompt 入主库（带参考图+模式标签）。
 // 读图那一次调用在主进程（2026-10-27，docs/plan/2026-10-27-browser-extract-grant.md）：这里只备好参考图交过去，
-// 主进程每次弹卡问人、铸令牌、再发；渲染层不碰令牌，也不再自己定温度与 maxTokens。
+// 主进程每次弹卡问人、在账上领这一单、再发；渲染层碰不到授权，也不再自己定温度与 maxTokens。
 import i18n from '../../../i18n'
 import { getDesktopBridge } from '../../../desktop/bridge'
 import { addUserPrompt, getTextBrain } from '../../../workbench/api/promptLibraryApi'

@@ -74,7 +74,3 @@ export class DepthTemporalSmoother {
   }
 }
 
-/** Build a smoother from the settings-level temporalSmoothing value. */
-export function createDepthSmoother(temporalSmoothing: number): DepthTemporalSmoother {
-  return new DepthTemporalSmoother(temporalSmoothing);
-}
