@@ -46,7 +46,6 @@ export type DirectorEntityActions = {
   cloneObject: (objectId: string, nameSuffix: string) => string | null
   renameObject: (objectId: string, name: string) => void
   updateObject: (objectId: string, patch: Partial<DirectorObject>) => void
-  updateObjectTransform: (objectId: string, position: Vec3, rotation: Vec3, scale: Vec3) => void
   writeObjectSpatialTransform: (objectId: string, patch: SpatialPatch) => SpatialWriteResult
   writeCameraSpatialTransform: (cameraId: string, patch: SpatialPatch) => SpatialWriteResult
   getObjectDescendantIds: (objectId: string) => string[]
@@ -65,13 +64,11 @@ export type DirectorEntityActions = {
   addLight: (type: DirectorLightType, name: string, overrides?: Partial<DirectorLight>) => string
   updateLight: (lightId: string, patch: Partial<DirectorLight>) => void
   deleteLight: (lightId: string) => void
-  duplicateLight: (lightId: string, nameSuffix: string) => string | null
   toggleLightVisible: (lightId: string) => void
   toggleLightEnabled: (lightId: string) => void
   toggleLightLock: (lightId: string) => void
   writeLightSpatialTransform: (lightId: string, position?: Vec3, orientation?: { yaw?: number; pitch?: number }) => void
   copyEntitiesToScene: (entityIds: string[], targetSceneId: string, move: boolean) => void
-  moveLightToScene: (lightId: string, fromSceneId: string, toSceneId: string) => void
 }
 
 function descendantIds(scene: DirectorScene, rootId: string): string[] {
@@ -214,13 +211,6 @@ export function createEntityActions(set: StoreSet, get: StoreGet, commitProject:
     updateObject: (objectId, patch) => commitProject((_, scene) => {
       const object = scene.objects.find((item) => item.id === objectId)
       if (object) Object.assign(object, patch)
-    }),
-    updateObjectTransform: (objectId, position, rotation, scale) => commitProject((_, scene) => {
-      const object = scene.objects.find((item) => item.id === objectId)
-      if (!object) return
-      object.position = { ...position }
-      object.rotation = { ...rotation }
-      object.scale = { ...scale }
     }),
     writeObjectSpatialTransform: (objectId, patch) => {
       let result: SpatialWriteResult = { layer: 'rest', applied: false, trajectoryUpdated: false }
@@ -445,20 +435,6 @@ export function createEntityActions(set: StoreSet, get: StoreGet, commitProject:
         scene.lights = scene.lights.filter((light) => light.id !== lightId)
       })
     },
-    duplicateLight: (lightId, nameSuffix) => {
-      const source = get().findLight(lightId)
-      if (!source) return null
-      save()
-      const copy = deepClone(source)
-      copy.id = createLightId()
-      copy.name = `${source.name}${nameSuffix}`
-      copy.position = { x: source.position.x + 1, y: source.position.y, z: source.position.z + 1 }
-      commitProject((_, scene) => {
-        scene.lights.push(copy)
-      })
-      get().select({ lightId: copy.id, objectId: null, cameraId: null })
-      return copy.id
-    },
     toggleLightVisible: (lightId) => {
       save()
       commitProject((_, scene) => {
@@ -532,20 +508,6 @@ export function createEntityActions(set: StoreSet, get: StoreGet, commitProject:
           source.lights = source.lights.filter(item => !selected.has(item.id))
           for (const key of ['timelineTrackOrder', 'timelineTrackPins', 'timelineTrackFolds'] as const) source[key] = source[key].filter(id => !selected.has(id))
         }
-      })
-    },
-    moveLightToScene: (lightId, fromSceneId, toSceneId) => {
-      if (fromSceneId === toSceneId) return
-      save()
-      commitProject((project) => {
-        const from = project.scenes.find((scene) => scene.id === fromSceneId)
-        const to = project.scenes.find((scene) => scene.id === toSceneId)
-        if (!from || !to) return
-        const index = from.lights.findIndex((light) => light.id === lightId)
-        if (index === -1) return
-        const [light] = from.lights.splice(index, 1)
-        transformLight(light, multiplyFrames(invertFrame(sceneFrame(to.sceneConfig)), sceneFrame(from.sceneConfig)))
-        to.lights.push(light)
       })
     },
   }

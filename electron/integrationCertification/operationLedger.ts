@@ -494,16 +494,6 @@ export class OperationLedger {
     return this.archive.find(idempotencyHash, state.archives)?.canonicalRunId;
   }
 
-  bindingForIdempotencyKey(idempotencyKey: string): { canonicalRunId: string; contractDigest: string } | undefined {
-    const idempotencyHash = hash(idempotencyKey);
-    const state = this.refresh();
-    const active = state.operations.find((item) => item.idempotencyHash === idempotencyHash);
-    if (active) return { canonicalRunId: active.runId, contractDigest: active.contractDigest };
-    const terminal = state.tombstones.find((item) => item.idempotencyHash === idempotencyHash)
-      || this.archive.find(idempotencyHash, state.archives);
-    return terminal ? { canonicalRunId: terminal.canonicalRunId, contractDigest: terminal.contractDigest } : undefined;
-  }
-
   begin(input: {
     runId: string;
     contractDigest: string;

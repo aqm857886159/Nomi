@@ -9,7 +9,7 @@ import React from 'react'
 import * as THREE from 'three'
 import { useThree } from '@react-three/fiber'
 import { poseClipInfo, poseClipStatus } from './character/poseClipLibrary'
-import { DIRECTOR_ENTITY_ID_KEY, isEditorOnly } from './sceneRefs'
+import { DIRECTOR_ENTITY_ID_KEY } from './sceneRefs'
 
 type DirectorE2EProjection = {
   // 画布客户区像素（相对 viewport，非页面）
@@ -26,8 +26,6 @@ export type DirectorE2EBridge = {
   projectPoint: (x: number, y: number, z: number) => { x: number; y: number }
   // 名字前缀匹配的全部对象（名字链 + 本地位置），排查重名 / 没被驱动
   findAll: (prefix: string, entityId?: string) => Array<{ path: string; position: [number, number, number]; scale: [number, number, number] }>
-  // 带 editor-only 旗标（出片 / 画中画不画）的对象路径，验证 gizmo / 把手 / 网格这类编辑辅助物确实被标了
-  editorOnlyPaths: () => string[]
   // 动作库某条目的加载状态（ready / loading / missing），走查用来等动作数据落地再量骨骼
   poseClipStatus: (actionId: string) => ReturnType<typeof poseClipStatus>
   poseClipInfo: (actionId: string) => { duration: number; isStatic: boolean; restHips: number[] | null; frame0Hips: number[] | null } | null
@@ -40,8 +38,6 @@ export type DirectorE2EBridge = {
   splatInfo: (entityId: string) => { identity: string; initialized: boolean; count: number; revealing: boolean } | null
   // 实体子树里所有 Bone 的世界 y 范围 + 最低 / 最高骨名，验证身高与贴地
   boneExtentByEntity: (entityId: string) => { minY: number; maxY: number; lowest: string; highest: string } | null
-  // 按名字找到的第一个 Mesh 的材质 / 可见性摘要，验证全景球淡入、白模换材质这类「有没有画出来」
-  inspectMeshByName: (name: string) => { visible: boolean; frustumCulled: boolean; material: string; opacity: number; transparent: boolean; hasMap: boolean; mapSize: [number, number] | null; side: number; renderOrder: number; scale: [number, number, number] } | null
   // 走查排障用：改一个 Mesh 的渲染开关（面向 / 剔除 / 缩放 / 渲染序），只在 E2E 标志下可用
   setMeshPropsByName: (name: string, patch: { side?: number; frustumCulled?: boolean; scale?: [number, number, number]; renderOrder?: number; visible?: boolean }) => boolean
 }
@@ -117,24 +113,6 @@ export function E2EBridge(): null {
         const object = rootOf(entityId)?.getObjectByName('directorSplat') as (THREE.Object3D & { isInitialized?: boolean; numSplats?: number; objectModifiers?: unknown[] }) | undefined
         return object ? { identity: object.uuid, initialized: object.isInitialized === true, count: object.numSplats ?? 0, revealing: Boolean(object.objectModifiers?.length) } : null
       },
-      inspectMeshByName: (name) => {
-        const object = scene.getObjectByName(name) as THREE.Mesh | undefined
-        if (!object || !(object as THREE.Mesh).isMesh) return null
-        const material = (Array.isArray(object.material) ? object.material[0] : object.material) as THREE.MeshBasicMaterial
-        const image = material.map?.image as { width?: number; height?: number } | undefined
-        return {
-          visible: object.visible,
-          frustumCulled: object.frustumCulled,
-          material: material.type,
-          opacity: material.opacity,
-          transparent: material.transparent,
-          hasMap: Boolean(material.map),
-          mapSize: image && typeof image.width === 'number' && typeof image.height === 'number' ? [image.width, image.height] : null,
-          side: material.side,
-          renderOrder: object.renderOrder,
-          scale: [object.scale.x, object.scale.y, object.scale.z],
-        }
-      },
       setMeshPropsByName: (name, patch) => {
         const object = scene.getObjectByName(name) as THREE.Mesh | undefined
         if (!object || !(object as THREE.Mesh).isMesh) return false
@@ -168,13 +146,6 @@ export function E2EBridge(): null {
       },
       poseClipStatus: (actionId) => poseClipStatus(actionId),
       poseClipInfo: (actionId) => poseClipInfo(actionId),
-      editorOnlyPaths: () => {
-        const out: string[] = []
-        scene.traverse((object) => {
-          if (isEditorOnly(object)) out.push(namePath(object))
-        })
-        return out
-      },
       findAll: (prefix, entityId) => {
         const out: Array<{ path: string; position: [number, number, number]; scale: [number, number, number] }> = []
         rootOf(entityId)?.traverse((object) => {

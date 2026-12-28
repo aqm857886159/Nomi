@@ -7,7 +7,6 @@ import { DIRECTOR_ASSET_CATALOG } from '../workbench/generationCanvas/nodes/dire
 const actionAssets = DIRECTOR_ASSET_CATALOG.filter((asset) => asset.kind === 'action')
 const propAssets = DIRECTOR_ASSET_CATALOG.filter((asset) => asset.kind !== 'action' && asset.kind !== 'pose')
 const gltfLoader = new GLTFLoader()
-const clipCache = new Map<string, THREE.AnimationClip>()
 
 function useAssetCanvas(asset: (typeof DIRECTOR_ASSET_CATALOG)[number]) {
   const ref = useRef<HTMLCanvasElement>(null)

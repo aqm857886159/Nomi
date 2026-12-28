@@ -80,7 +80,6 @@ export type DirectorStoreState = {
   recording: RecordingSession | null
   timeline: TimelineEditContext
   isTimelineDragging: boolean
-  isKeyframeTimeDragging: boolean
   ikModeEnabled: boolean
   isSkeletonEditing: boolean
   // 泼溅 / 全景显现中的黑幕计数（>0 时天空盖黑），瞬态不入工程
@@ -94,8 +93,6 @@ export type DirectorStoreState = {
   // 每个实体当前「正在编辑」的路径片段（画笔/逐点/录制都往它里面写）
   activeTrajectoryClipIds: Record<string, string>
   pendingSeek: number | null
-  showLeftPanel: boolean
-  showRightPanel: boolean
   showCameraPreview: boolean
   // ── 派生读取 ──
   activeScene: () => DirectorScene
@@ -115,7 +112,6 @@ export type DirectorStoreState = {
    * 播放头与机位视角——Agent 改完第 2 镜，用户还停在第 2 镜、「正在改：镜头 2」还在。
    */
   loadProject: (raw: unknown, defaultSceneName: string, options?: { keepView?: boolean }) => void
-  resetSession: (defaultSceneName: string) => void
   exportProject: () => DirectorProject
   setExportRatio: (ratio: DirectorExportRatio) => void
   setExportResolution: (resolution: DirectorExportResolution) => void
@@ -141,7 +137,6 @@ export type DirectorStoreState = {
   setTransformMode: (mode: TransformMode) => void
   setPlaybackRate: (rate: number) => void
   setSnapEnabled: (enabled: boolean) => void
-  setPanelVisibility: (patch: Partial<Pick<DirectorStoreState, 'showLeftPanel' | 'showRightPanel' | 'showCameraPreview'>>) => void
   setIkModeEnabled: (enabled: boolean) => void
   setSkeletonEditing: (editing: boolean) => void
   beginRevealBackdrop: () => void
@@ -153,7 +148,6 @@ export type DirectorStoreState = {
   requestSeek: (seconds: number) => void
   consumeSeek: () => number | null
   setTimelineDragging: (dragging: boolean) => void
-  setKeyframeTimeDragging: (dragging: boolean) => void
   setEvaluatedPose: (entityId: string, pose: EvaluatedPose | null) => void
   getEvaluatedPose: (entityId: string) => EvaluatedPose | null
   // ── 轨道顺序/钉住/折叠 ──
@@ -276,7 +270,6 @@ export function createDirectorStore(options: CreateDirectorStoreOptions): Direct
       recording: null,
       timeline: { currentTime: 0, autoKey: false, totalDuration: DIRECTOR_MAX_DURATION_SECONDS, isPlaying: false },
       isTimelineDragging: false,
-      isKeyframeTimeDragging: false,
       ikModeEnabled: true,
       isSkeletonEditing: false,
       revealBackdropCount: 0,
@@ -285,8 +278,6 @@ export function createDirectorStore(options: CreateDirectorStoreOptions): Direct
       evaluatedPoses: {},
       activeTrajectoryClipIds: {},
       pendingSeek: null,
-      showLeftPanel: true,
-      showRightPanel: true,
       showCameraPreview: true,
 
       activeScene: () => activeSceneOf(get().project),
@@ -317,23 +308,8 @@ export function createDirectorStore(options: CreateDirectorStoreOptions): Direct
           videoRecording: null,
           pendingSeek: null,
           isTimelineDragging: false,
-          isKeyframeTimeDragging: false,
           isSkeletonEditing: false,
           timeline: { currentTime: keep ? previous.timeline.currentTime : 0, autoKey: false, totalDuration: Math.max(sceneContentEndSeconds(scene), 1) > 1 ? Math.min(DIRECTOR_MAX_DURATION_SECONDS, Math.max(sceneContentEndSeconds(scene) + 2, 10)) : DIRECTOR_MAX_DURATION_SECONDS, isPlaying: false },
-        })
-      },
-      resetSession: (defaultSceneName) => {
-        get().loadProject(createDefaultProject(defaultSceneName), defaultSceneName)
-        set({
-          transformMode: 'translate',
-          playbackRate: 1,
-          snapEnabled: true,
-          ikModeEnabled: true,
-          revealBackdropCount: 0,
-          panoramaDimensions: null,
-          showLeftPanel: true,
-          showRightPanel: true,
-          showCameraPreview: true,
         })
       },
       exportProject: () => cloneDirectorProject(get().project),
@@ -426,7 +402,6 @@ export function createDirectorStore(options: CreateDirectorStoreOptions): Direct
       setTransformMode: (mode) => set((state) => ({ transformMode: mode, drawMode: mode === null ? state.drawMode : null })),
       setPlaybackRate: (rate) => set({ playbackRate: Math.min(2, Math.max(0.25, rate)) }),
       setSnapEnabled: (enabled) => set({ snapEnabled: enabled }),
-      setPanelVisibility: (patch) => set(patch),
       setIkModeEnabled: (enabled) => set({ ikModeEnabled: enabled }),
       setSkeletonEditing: (editing) => set({ isSkeletonEditing: editing }),
       beginRevealBackdrop: () => set((state) => ({ revealBackdropCount: state.revealBackdropCount + 1 })),
@@ -443,7 +418,6 @@ export function createDirectorStore(options: CreateDirectorStoreOptions): Direct
         return value
       },
       setTimelineDragging: (dragging) => set({ isTimelineDragging: dragging }),
-      setKeyframeTimeDragging: (dragging) => set({ isKeyframeTimeDragging: dragging }),
       setEvaluatedPose: (entityId, pose) =>
         set((state) => {
           const evaluatedPoses = { ...state.evaluatedPoses }
