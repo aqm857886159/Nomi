@@ -99,6 +99,35 @@ describe('Q / W 裁播放头压着的那一段', () => {
   })
 })
 
+describe('拖边裁短', () => {
+  it.each([['left', 30, 30], ['right', -30, 60]] as const)('%s 和工具条一样，只收裁掉的时间，原有空当跟着走', (edge, delta, frame) => {
+    open([clip('a', 0, 90), clip('b', 90, 180), clip('c', 210, 270)], {
+      captions: [caption('onB', 100, 130)], sounds: [clip('music', 0, 270, 'audio')],
+    })
+    at(frame)
+    const before = store().timeline
+    const token = store().captureTimelineUndo()
+    store().resizeTimelineClip('a', edge, delta)
+    expect(store().timelinePlayheadFrame).toBe(frame)
+    store().commitTimelineGesture(token)
+    store().timelineHistory.finishGesture(token)
+    const dragged = store().timeline
+    expect(spans()).toEqual({ a: [0, 60], b: [60, 150], c: [180, 240], onB: [70, 100], music: [0, 270] })
+    store().undoTimeline()
+    expect(timelineContentOf(store().timeline)).toEqual(timelineContentOf(before))
+    store().cutTimelineClipAtPlayhead(edge, 'a')
+    expect(timelineContentOf(dragged)).toEqual(timelineContentOf(store().timeline))
+  })
+
+  it('拖过头也保留一帧，裁声音不移动镜头', () => {
+    open([clip('a', 0, 90), clip('b', 90, 180)], { sounds: [clip('music', 0, 180, 'audio')] })
+    store().resizeTimelineClip('music', 'right', -30)
+    expect(spans()).toEqual({ a: [0, 90], b: [90, 180], music: [0, 150] })
+    store().resizeTimelineClip('a', 'right', -200)
+    expect(spans()).toEqual({ a: [0, 1], b: [1, 91], music: [0, 150] })
+  })
+})
+
 describe('合上空当', () => {
   beforeEach(() => open([clip('a', 0, 30), clip('b', 60, 90), clip('c', 120, 150)], { captions: [caption('onB', 60, 90), caption('onC', 130, 140)] }))
 

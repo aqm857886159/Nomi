@@ -201,6 +201,7 @@ for (const branch of [...generationPlanInputSchema.options, ...generationStatusI
   if (operation !== "read" && operation !== "cancel") legacySchemas.set(method, schema.omit({ operation: true }));
 }
 
+/** @internal 只给测试用 */
 export function legacyMethodSchema(toolName: string): z.ZodTypeAny {
   return legacySchemas.get(toolName) ?? byId;
 }

@@ -1,7 +1,9 @@
+import { voiceSuccessorFor, type SeedAudioVoice } from '../../../../electron/shared/audioCapabilities/seedAudio15WireFacts'
 import { retiredModelFor } from '../../../../electron/shared/modelRetirement'
 import type { ModelOption } from '../../../config/models'
 import { findModelOptionByIdentifier } from '../adapters/modelOptionsAdapter'
 import { isDedicatedUpscaleModelOption } from '../quickActions/deriveFromNode'
+import { nodeSelectedModelAddress } from './controls/parameterControlModel'
 
 /**
  * 同能力里此刻可用的另一个模型（纯函数；`useSameCapabilityAlternative` 用它）。
@@ -31,4 +33,11 @@ export function pickRetiredSuccessor(
   const successor = retiredModelFor(current.vendorKey, current.modelKey)?.successor
   if (!successor) return null
   return options.find((candidate) => candidate.vendor === successor.vendorKey && candidate.modelKey === successor.modelKey) ?? null
+}
+
+/** 停掉的配音卡换过去是哪个嗓子（失败卡先说清楚再让人点）；不是配音 → null。 */
+export function retiredVoiceSuccessor(meta: Record<string, unknown> | undefined): SeedAudioVoice | null {
+  const { vendorKey, modelKey } = nodeSelectedModelAddress(meta ?? {})
+  const voices = retiredModelFor(vendorKey, modelKey)?.voiceSuccessors
+  return voices ? voiceSuccessorFor(voices, meta?.voice) : null
 }

@@ -5,7 +5,9 @@
 //
 // 量什么（成片 152 个镜头，每镜一条字幕；批上限 128 个操作）：
 //   · editBatchMs（主指标）：开头插入 48 段，再做 127 个别的操作（裁短合拢、挪到某镜前、转场、音量、画面、字幕），合计毫秒；
-//   · captionBatchMs：200 个镜头，一批加 120 条字幕（按台词加字幕的规模）。
+//   · captionBatchMs：200 个镜头，一批加 120 条字幕（按台词加字幕的规模）；
+//   · autoCaptionsMs：200 个说话的镜头，一次上齐 600 条自动字幕（分行、找空位、落到时间轴）；
+//   · trimWithCaptionsMs：上齐以后拖着裁第 1 镜，每动一下重算 600 条字幕跟到哪。
 // 接口同 tests/perf/node-json-bench.mjs 的约定：--runs N --out 文件 → { runs, noisy, metrics: { 名字: number[] } }。
 import fs from 'node:fs'
 import os from 'node:os'
@@ -20,6 +22,7 @@ const output = arg('--out', '')
 if (!output || !Number.isInteger(runs) || runs < 1) throw new Error('Use --out <result.json> and a positive --runs')
 
 const { applyTimelineOperations } = tsxRequire('../../src/workbench/timeline/kernel/timelineKernel.ts', import.meta.url)
+const { spokenLines } = tsxRequire('../../src/workbench/timeline/spokenCaptions.ts', import.meta.url)
 const { timelineReceipt } = tsxRequire('../../src/workbench/timeline/agent/timelineReceipt.ts', import.meta.url)
 
 const LENGTH = 90
@@ -60,15 +63,38 @@ function timed(before, operations, landed) {
 const editRound = () => timed(film(152, 152), editBatch, (after) => after.tracks[1].clips.length === 200)
 const captionRound = () => timed(film(200, 0), captionBatch, (after) => after.textClips.length === 120)
 
+/** 每镜三句，一句七个词。 */
+const spoken = Array.from({ length: 3 }, (_, n) => {
+  const words = ['今天', '先', '说', '剪辑', '再', '说', '字幕'].map((text, at) => ({ text, start: n + at * 0.12, end: n + at * 0.12 + 0.12 }))
+  return { start: n, end: n + 0.84, text: words.map(({ text }) => text).join(''), words }
+})
+const heard = new Map(film(200, 0).tracks[1].clips.map(({ url }) => [url, spoken]))
+function land(before, operation, landed) {
+  const started = performance.now()
+  const result = applyTimelineOperations(before, [operation()])
+  const elapsed = performance.now() - started
+  if (!result.ok || !landed(result.timeline)) throw new Error(`edit did not land: ${JSON.stringify(result.diagnostics)}`)
+  return { timeline: result.timeline, ms: Number(elapsed.toFixed(2)) }
+}
+function autoCaptionsRound() {
+  const before = film(200, 0)
+  const added = land(before, () => ({ kind: 'spoken-captions', lines: spokenLines(before, heard) }), (after) => after.textClips.length === 600)
+  const trimmed = land(added.timeline, () => ({ kind: 'trim', clipId: 'c0', edge: 'right', deltaFrame: -40, ripple: true }), (after) => after.textClips.length === 599)
+  metrics.autoCaptionsMs.push(added.ms)
+  metrics.trimWithCaptionsMs.push(trimmed.ms)
+}
+
 const load = () => os.loadavg()[1]
 let noisy = load() >= 10
-const metrics = { editBatchMs: [], captionBatchMs: [] }
+const metrics = { editBatchMs: [], captionBatchMs: [], autoCaptionsMs: [], trimWithCaptionsMs: [] }
 let failure
 try {
-  for (let i = 0; i < 3; i += 1) { editRound(); captionRound() }
+  for (let i = 0; i < 3; i += 1) { editRound(); captionRound(); autoCaptionsRound() }
+  metrics.autoCaptionsMs.length = metrics.trimWithCaptionsMs.length = 0
   for (let i = 0; i < runs; i += 1) {
     metrics.editBatchMs.push(editRound())
     metrics.captionBatchMs.push(captionRound())
+    autoCaptionsRound()
   }
   noisy = noisy || load() >= 10
 } catch (error) {
@@ -77,7 +103,7 @@ try {
 
 fs.mkdirSync(path.dirname(path.resolve(output)), { recursive: true })
 fs.writeFileSync(output, JSON.stringify({
-  scope: `one batch of ${editBatch.length} operations on a 200 shot film, and one batch of ${captionBatch.length} captions; real kernel and receipt, no model, no files`,
+  scope: `one batch of ${editBatch.length} operations on a 200 shot film, one batch of ${captionBatch.length} captions, and 600 spoken captions landed at once then trimmed; real kernel and receipt, no model, no files`,
   date: new Date().toISOString(), machine: currentPerfMachine(), node: process.version, noisy, runs, metrics,
   ...(failure ? { failure: failure.message } : {}),
 }, null, 2))

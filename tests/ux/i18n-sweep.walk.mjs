@@ -21,6 +21,7 @@ import { launchNomiApp } from './_launchApp.mjs'
 import { prepareIsolation, dismissSplashIfPresent } from '../../evals/lib/isoApp.mjs'
 import { seedFinishedJourneyProject } from './fixtures/journey-project-fixture.mjs'
 import {
+  expect,
   screenshotSettled,
   waitForVisualQuiescence,
   expectNoRawI18nKeysInDom,
@@ -106,9 +107,10 @@ async function closeSettings(win) {
 // 点左栏某个库的导轨按钮（经 _shell.mjs：按 data-shell-rail-item 找，中英都认）。这几个按钮的 railLabel 正是今天修的
 // sidebar.workflows / .workflowLibrary——点它们直接验修复。
 async function openSidebarLibrary(win, item, label) {
-  await openRailDrawer(win, item, `侧栏「${label}」导轨`)
+  const drawer = await openRailDrawer(win, item, `侧栏「${label}」导轨`)
   await win.waitForTimeout(400)
   await waitForVisualQuiescence(win).catch(() => {})
+  return drawer
 }
 
 /**
@@ -121,8 +123,11 @@ async function sweepLocale(locale) {
   const iso = prepareIsolation(makeTempDir(`nomi-i18n-sweep-${tag}-`), { requireCatalog: false })
   // 项目名给 ASCII：它会出现在项目库卡片标题/删除按钮 aria-label 上，是**用户内容**，
   // en 界面显示中文本是对的、但现存 UI 没给它打 [data-user-content]，会被 CJK 网误报。
-  // 用 ASCII 名绕开（名字是测试产物、不是产品串）；shot 标题/正文仍中文，在画布/创作里、已豁免。
-  const seed = seedFinishedJourneyProject({ projectsDir: iso.projectsDir, projectName: 'i18n Sweep Sample' })
+  // 素材抽屉也展示镜头标题。英文夹具用英文镜名，继续逐字核对整块抽屉的产品文案。
+  const shotTitles = locale === 'en'
+    ? ['Alley at dusk', 'Meeting', 'Homeward', 'Repairs', 'Lights on', 'Rooftop sunset']
+    : undefined
+  const seed = seedFinishedJourneyProject({ projectsDir: iso.projectsDir, projectName: 'i18n Sweep Sample', shotTitles })
 
   // 用 --lang 在**首启**就把 i18n 初始化成目标语言（不 reload——见 walkthrough-no-win-reload：
   // 原地刷新会把项目会话打断、面板静默空掉）。zh-CN→中文、en-US→英文（映射由 first-launch-system-locale 证）。
@@ -190,7 +195,10 @@ async function sweepLocale(locale) {
     ]
     for (const lib of LIBS) {
       try {
-        await openSidebarLibrary(win, lib.item, locale === 'en' ? lib.en : lib.zh)
+        const drawer = await openSidebarLibrary(win, lib.item, locale === 'en' ? lib.en : lib.zh)
+        if (lib.item === 'assets' && shotTitles) {
+          for (const title of shotTitles) await expect(drawer.getByText(title, { exact: false })).toBeVisible()
+        }
         await shot(win, locale, lib.name)
         await assertSurfaceClean(win, locale, `侧栏·${locale === 'en' ? lib.en : lib.zh}`)
       } catch (error) {

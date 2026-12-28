@@ -300,7 +300,9 @@ describe('字幕和配音跟着镜头走', () => {
       (node) => moveClipNode(node, 'clip-c', 100), { ta: 10, tc: 110, tb: 260, voice: 210 }],
     ['右键靠拢删', () => rightClick('a', 'delete'), ['remove_clips', { clipIds: ['a'], ripple: true }],
       (node) => removeClipNode(node, 'clip-a'), { tb: 60, tc: 110, voice: 10 }],
-    ['拖右边裁短', () => gesture(() => store().resizeTimelineClip('b', 'right', -50)), ['set_clip_properties', { items: [{ clipId: 'b', durationFrames: 50 }] }],
+    ['拖右边裁短', () => gesture(() => store().resizeTimelineClip('b', 'right', -50)), ['set_clip_properties', { items: [{ clipId: 'b', durationFrames: 50, ripple: true }] }],
+      (node) => resizeClipNode(node, 'clip-b', 'right', -50, true), { ta: 10, tb: 120, tc: 160, voice: 110 }],
+    ['拖右边裁短并留空', () => gesture(() => store().resizeTimelineClip('b', 'right', -50, { keepGap: true })), ['set_clip_properties', { items: [{ clipId: 'b', durationFrames: 50 }] }],
       (node) => resizeClipNode(node, 'clip-b', 'right', -50), { ta: 10, tb: 120, tc: 210, voice: 110 }],
   ])('%s：手动、Agent 逐字段相同，剪辑节点的画面也一样，各一步撤销', async (_name, byHand, call, inNode, expected) => {
     const edited = manual(base, byHand)

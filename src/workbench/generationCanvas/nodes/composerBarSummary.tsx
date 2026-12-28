@@ -6,6 +6,8 @@ import { isLayerSplitMode, requestedLayerCount, LAYER_COUNT_COST_REMINDER_AT, LA
 import { composerHeadlineParts, layerSplitHeadlineParts, type HeadlinePart } from './composerHeadlineSummary'
 import { layerSplitReminderAmount } from './layerSplitComposerState'
 import type { DynamicModelControl } from './controls/parameterControlModel'
+import type { ParameterNotice } from './controls/ParameterControlBody'
+import { spokenLinePrompt } from '../../../../electron/shared/audioCapabilities/seedAudio15WireFacts'
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
 
@@ -16,7 +18,7 @@ export type ComposerBarSummary = {
   summaryIcon?: React.ReactNode
   summaryStatic?: boolean
   summaryBoardAnchor?: string
-  controlNotices?: Readonly<Record<string, React.ReactNode>>
+  controlNotices?: Readonly<Record<string, ParameterNotice>>
 }
 
 /**
@@ -30,7 +32,7 @@ export type ComposerBarSummary = {
  * - 图层分离（板 2026-11-26-layer-split · layers.composer-cell / pro-fixed）：这一格报「图层分离 · 层数 · 清晰度」、带叠层图标；
  *   层数写死的模型（没有层数参数）报「最多 N 层」、摆成不可点的静态格。比例不发（分离时比例返回 400），所以格里没有比例。
  */
-export function composerBarSummary({ t, workflowParamCount, isImageLike, isVideoLike, controls, meta, mode, sendCost }: {
+export function composerBarSummary({ t, workflowParamCount, isImageLike, isVideoLike, controls, meta, mode, sendCost, spokenLine }: {
   t: Translate
   /** 导入工作流时面板里的参数条数；不是导入工作流（或一个参数都没有）= undefined。 */
   workflowParamCount: number | undefined
@@ -40,6 +42,8 @@ export function composerBarSummary({ t, workflowParamCount, isImageLike, isVideo
   meta: Record<string, unknown>
   mode: ArchetypeMode | null
   sendCost: Parameters<typeof layerSplitReminderAmount>[0]
+  /** 创作者写的台词；放了参考就不给（那时台词原样发）。 */
+  spokenLine: string
 }): ComposerBarSummary {
   const workflowSummary = workflowParamCount !== undefined ? t('generationCommon.parameters.workflowParams', { count: workflowParamCount }) : undefined
   const layerSplit = mode && isLayerSplitMode(mode) && mode.layerSplit ? layerSplitHeadlineParts({
@@ -58,9 +62,15 @@ export function composerBarSummary({ t, workflowParamCount, isImageLike, isVideo
     ? reminder.unit === 'credits' ? t('generationCommon.layerSplitComposer.creditsAmount', { value: reminder.value }) : reminder.value
     : ''
   const layerNotices = layerSplit && !layerSplit.fixed && layerCount !== null && layerCount >= LAYER_COUNT_COST_REMINDER_AT
-    ? { [LAYER_COUNT_KEY]: sendAmount
+    ? { [LAYER_COUNT_KEY]: { text: sendAmount
       ? t('generationCommon.layerSplitComposer.costReminderEstimate', { count: layerCount, amount: sendAmount })
-      : t('generationCommon.layerSplitComposer.costReminder', { count: layerCount }) }
+      : t('generationCommon.layerSplitComposer.costReminder', { count: layerCount }) } }
+    : undefined
+  // 选了一个嗓子念台词：台词外面会加上「用谁的嗓子」再发，点之前就把整句摆出来（和真发的是同一个函数）。
+  const voiceControl = controls.find((control) => control.key === 'preset_voice')
+  const sentLine = voiceControl ? spokenLinePrompt(spokenLine, meta.preset_voice) : spokenLine
+  const voiceNotice: Record<string, ParameterNotice> | undefined = voiceControl && sentLine !== spokenLine
+    ? { [voiceControl.key]: { text: t('generationCommon.parameters.sentAs', { line: sentLine }), tone: 'plain' } }
     : undefined
   const headlineParts = workflowSummary ? [] : layerSplit ? layerSplit.parts : composerHeadlineParts({
     isImageLike,
@@ -79,7 +89,7 @@ export function composerBarSummary({ t, workflowParamCount, isImageLike, isVideo
       summaryIcon: <IconStack2 size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} data-layer-split-icon="true" />,
       summaryStatic: layerSplit.fixed,
       summaryBoardAnchor: layerSplit.fixed ? 'layers.pro-fixed' : 'layers.composer-cell',
-      ...(layerNotices ? { controlNotices: layerNotices } : {}),
     } : {}),
+    ...(layerNotices || voiceNotice ? { controlNotices: { ...layerNotices, ...voiceNotice } } : {}),
   }
 }

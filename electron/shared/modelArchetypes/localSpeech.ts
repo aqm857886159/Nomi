@@ -3,7 +3,7 @@ import type { ModelArchetype } from "./types";
 /**
  * **本地转写（离线）—— 模型身份档案。**
  *
- * 它与 `eleven-scribe-v2` / `nomi-audio` 的 transcribe 模式是**同一件事的第三个 provider**
+ * 它与 `eleven-scribe-v2` / `apimart-whisper` 的 transcribe 模式是**同一件事的第三个 provider**
  * （同一个 `transcribe` transportTaskKind、同一个音频槽、同一份结果解析），不是新概念（P1）。
  * 档案层面唯一不同的两条，都直接来自用户 2026-09-17 的硬约束：
  *
@@ -32,7 +32,7 @@ export const LOCAL_SPEECH_ARCHETYPE: ModelArchetype = {
       checkedAt: "2026-09-17",
       vendorKey: "local-speech",
       covers:
-        "whisper-server POST /inference multipart: file + language(auto) + response_format(verbose_json) + temperature; 回 {text, segments[{start,end,text}], detected_language, detected_language_probability}。2026-09-17 以 0.0.10 二进制对真素材实跑验证过该请求与响应形状。",
+        "whisper-server POST /inference multipart: file + language + response_format(verbose_json); 回 {text, segments[{start,end,text}], detected_language}。以 0.0.10 二进制对真素材实跑验证过该请求与响应形状。",
     },
   ],
   modes: [

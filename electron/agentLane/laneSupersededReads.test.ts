@@ -102,11 +102,11 @@ describe('clearing reads that were read again later', () => {
       expect(editedTargets(session)).toEqual([root, hidden])
       expect(texts(session.buildSessionContext().messages)).toEqual(['legacy note', 'main'])
 
-      session.branchTo(root)
+      await session.branchTo(root)
       await appendRead(session, 'fork')
       expect(await clearStale(session)).toEqual([root])
       expect(editedTargets(session)).toEqual([root])
-      session.branchTo(tip)
+      await session.branchTo(tip)
       expect(texts(session.buildSessionContext().messages)).toEqual(['legacy note', 'main'])
     })
   })

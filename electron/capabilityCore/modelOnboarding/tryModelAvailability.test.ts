@@ -45,6 +45,7 @@ describe("tryModel consumes deriveModelAvailability (catalogModelAvailability)",
     vendor?: Partial<Vendor>;
     model?: Partial<Model>;
     mapping?: Partial<Mapping>;
+    withoutMapping?: boolean;
     apiKeysByVendor?: CatalogState["apiKeysByVendor"];
   }): void {
     restoreEnv?.();
@@ -85,7 +86,7 @@ describe("tryModel consumes deriveModelAvailability (catalogModelAvailability)",
       catalog: {
         vendors: [vendor],
         models: [model],
-        mappings: [mapping],
+        mappings: overrides?.withoutMapping ? [] : [mapping],
       },
       encryptedApiKeys: overrides?.apiKeysByVendor as Record<string, Record<string, unknown>> | undefined,
       projects: [],
@@ -116,6 +117,41 @@ describe("tryModel consumes deriveModelAvailability (catalogModelAvailability)",
     );
     expect(result, JSON.stringify(result)).toMatchObject({ ok: true });
     expect(runTask).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    { taskKind: "image_to_video", enabled: true, blocked: "" },
+    { taskKind: "", enabled: true, blocked: "" },
+    { taskKind: "text_to_video", enabled: true, blocked: "not_found" },
+    { taskKind: "image_to_video", enabled: false, blocked: "needs_input" },
+  ])("补充反例 试用单独发布的手填调用沿用同一方式 $taskKind 启用 $enabled", async ({ taskKind, enabled, blocked }) => {
+    openWorld({
+      vendor: { authType: "none" },
+      withoutMapping: true,
+      model: {
+        kind: "video",
+        enabled,
+        customCall: { script: "return 'data:video/mp4;base64,eA=='", updatedAt: STAMP },
+        meta: { customCapabilityContract: {
+          version: 1, kind: "video", defaultModeId: "manual", transportTaskKind: "image_to_video",
+          modes: [{ id: "manual", intent: "character", vendorTerm: "多参考", hint: "动作", promptRequired: true, params: [],
+            slots: [{ kind: "image_ref", min: 0, max: 3, label: "参考图" }] }],
+        } },
+      },
+    });
+    const runTask = vi.fn(async () => ({ id: "task-1", status: "succeeded", assets: [{ type: "video", url: "https://example.com/a.mp4" }], raw: { ok: true } }));
+    const result = await tryModel(
+      { runTask: runTask as never, approvalPolicy: () => ({ mode: "direct" }) },
+      { vendorKey: "local-gw", modelKey: "demo-image", ...(taskKind ? { taskKind } : {}) },
+    );
+    if (blocked) {
+      expect(result).toMatchObject({ ok: false, code: blocked });
+      expect(runTask).not.toHaveBeenCalled();
+      return;
+    }
+    expect(result, JSON.stringify(result)).toMatchObject({ ok: true });
+    expect(runTask).toHaveBeenCalledTimes(1);
+    expect(runTask.mock.calls[0]?.at(0)).toMatchObject({ vendor: "local-gw", request: { kind: "image_to_video" } });
   });
 
   it("refuses credential_missing before claiming a run when bearer vendor has no saved key", async () => {

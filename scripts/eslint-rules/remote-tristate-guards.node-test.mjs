@@ -40,6 +40,14 @@ test('no-silent-empty-catch rejects bare and commented empty catch blocks in W0-
 })
 
 test('catalog-store-single-owner rejects direct bridge and API catalog reads outside modelCatalogCache.ts', async () => {
+  const agentRead = await lintSource(
+    "import { getWorkbenchAgentModelSnapshot } from '../workbench/api/modelCatalogApi'\nexport function run(bridge: any) { return [getWorkbenchAgentModelSnapshot(), bridge.modelCatalog.listAgentModels()] }\n",
+    'src/ui/onboarding/SomeWidget.tsx',
+  )
+  for (const guard of ['no-restricted-syntax', 'no-restricted-imports']) {
+    assert.ok(agentRead.some((m) => m.ruleId === `catalog-store-single-owner/${guard}` && m.severity === 2))
+  }
+
   const directBridge = await lintSource(
     'export async function bad(bridge: any) { return bridge.modelCatalog.listModels() }\n',
     'src/ui/onboarding/SomeWidget.tsx',

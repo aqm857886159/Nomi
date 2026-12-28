@@ -61,6 +61,19 @@ describe('resolveSendCostLowBalance（板 ModelSurfaces cost.low-balance）', ()
     }
   })
 
+  // Seed Audio 1.5 念一句台词约三分钱，但提交时先押六分钟的钱：押不够发不出去，所以按押的数判，话里说清多的会退。
+  it.each([
+    ['zh-CN', ['只花 0.3 积分', 'APIMart 会先押 9 积分', '按实际扣，多的退回', '还差 4 积分']],
+    ['en', ['about 0.3 credits', 'APIMart first holds 9 credits', 'returns the rest', '4 short of the hold']],
+  ] as const)('%s：供应商先押一笔更大的，按押的数判', async (locale, parts) => {
+    const t = await initT(locale)
+    const held: VendorPriceQuote = { ...QUOTE, usd: 0.03, credits: 0.3, creditsConversionAsOf: '2026-11-23', unit: 'usd', heldCredits: 9 }
+    const out = resolveSendCostLowBalance(held, makeBalance({ remainCredits: 5 }), t, locale)
+    expect(out?.shortfallCredits).toBeCloseTo(4, 6)
+    for (const part of parts) expect(out?.description).toContain(part)
+    expect(resolveSendCostLowBalance(held, makeBalance({ remainCredits: 9 }), t, locale)).toBeNull()
+  })
+
   it.each(['zh-CN', 'en'] as const)('%s：非 APIMart 供应商与缺省 vendorName 兜底均正确渲染 topUpAriaLabel', async (locale) => {
     const t = await initT(locale)
     const acmeOut = resolveSendCostLowBalance(

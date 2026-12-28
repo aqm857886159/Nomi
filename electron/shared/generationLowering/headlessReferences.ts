@@ -25,7 +25,8 @@ import {
   type ReferenceModelContext,
 } from "../modelArchetypes/referenceKeys";
 import type { ArchetypeReferenceSlotKind } from "../videoCapabilities/types";
-import { slotBinding } from "./declarationForMode";
+import type { CustomCapabilityModeV1 } from "../customCapabilityContract";
+import { declarationForMode, slotBinding } from "./declarationForMode";
 import { lowerGenerationIntent, type IntentReference, type LoweredGeneration, type ReferenceBinding } from "./lowerGenerationIntent";
 
 type FamilyUrls = Readonly<Record<ReferenceFamily, readonly string[]>>;
@@ -52,6 +53,17 @@ const ARRAY_KIND_FOR_FAMILY: Readonly<Record<ReferenceFamily, ArchetypeReference
   audio: "audio_ref",
 };
 const FAMILIES: readonly ReferenceFamily[] = ["image", "video", "audio"];
+
+/** 手填调用有已核准的方式，不从旧模板猜槽。发送口只读素材，键、顺序、合并和上限都由声明编译。 */
+export function lowerDeclaredHeadlessReferences(
+  mode: CustomCapabilityModeV1,
+  urlsFor: (slot: ReferenceBinding) => readonly string[],
+): LoweredGeneration {
+  const declaration = declarationForMode(mode);
+  const references = declaration.bindings.flatMap((slot, binding) =>
+    urlsFor(slot).map((value) => ({ binding, value })));
+  return lowerGenerationIntent(declaration, { references });
+}
 
 /** 什么都不放的产物（没有携带参考、或张数超了要拒）：同一个解析器产出，并入是空操作。 */
 function nothingPlaced(): LoweredGeneration {

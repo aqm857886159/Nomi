@@ -6,6 +6,7 @@ import { peekVendorDisplayName } from '../../../config/modelCatalogCache'
 import { translateModelDisplayText } from '../../../i18n/modelDisplayText'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import type { SampleFacts } from '../model/sampleFacts'
+import type { RegionEditRequest } from '../regionEdit/regionEdit'
 import type { ComposerGraph } from '../nodes/composerGraphSnapshot'
 import {
   printableQuote,
@@ -24,7 +25,7 @@ import {
 } from './sendCostFormat'
 import type { SendCostAmountUnit } from './SendCostAmount'
 import { getSendCostUnit, useSendCostUnit, type SendCostUnit } from './sendCostUnitStore'
-import { readPricePreviewOnce, sampleFinalPriceRequest, useNodePricePreview, usePricePreview, type NodePricePreview } from './useNodePricePreview'
+import { priceCandidateOf, readPricePreviewOnce, sampleFinalPriceRequest, useNodePricePreview, usePricePreview, type NodePricePreview } from './useNodePricePreview'
 
 /** 发送键那一格要说的：键上的约数、当前单位与切换菜单数据、悬停那一句、估价从哪来。 */
 export type SendCost = {
@@ -59,6 +60,12 @@ export function useSendCost(node: GenerationCanvasNode, graph: ComposerGraph, { 
 /** 节点下方「出高清」钮上的价：样片冻结的请求按成片清晰度约价（同发送键一套暂留 / 防抖 / 不印 0）。 */
 export function useSampleFinalCost(sample: SampleFacts | null, resolution: string | undefined, { idle }: { idle: boolean }): SendCost {
   const input = React.useMemo(() => (sample && resolution ? sampleFinalPriceRequest(sample, resolution) : null), [sample, resolution])
+  return useCostOf(usePricePreview(input), { idle })
+}
+
+/** 「改一块」写字框发送键上的价：问的就是点下去要发的那一份（带圈图、清晰度照写字框里选的）。`request` 为空 = 还不知道图多大，先不印数。 */
+export function useRegionEditCost(node: GenerationCanvasNode | null, request: RegionEditRequest | null, { idle }: { idle: boolean }): SendCost {
+  const input = React.useMemo(() => (node && request ? priceCandidateOf(node, { nodes: [], edges: [] }, { regionEdit: request }).request : null), [node, request])
   return useCostOf(usePricePreview(input), { idle })
 }
 

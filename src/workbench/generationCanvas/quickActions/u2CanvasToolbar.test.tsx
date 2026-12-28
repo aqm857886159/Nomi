@@ -87,6 +87,7 @@ describe('Batch U-2 canvas toolbar, menu & view nav invariants', () => {
           canFreezeShot
           onToggleFreeze={vi.fn()}
           onCreateVideo={vi.fn()}
+          regionEdit={{ onSelect: vi.fn() }}
           onQuickAction={vi.fn()}
         />
       </ReactFlowProvider>,
@@ -117,6 +118,7 @@ describe('Batch U-2 canvas toolbar, menu & view nav invariants', () => {
           canFreezeShot
           onToggleFreeze={vi.fn()}
           onCreateVideo={vi.fn()}
+          regionEdit={{ onSelect: vi.fn() }}
           onQuickAction={vi.fn()}
         />
       </ReactFlowProvider>,
