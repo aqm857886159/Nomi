@@ -1,13 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { CANVAS_WRITE_ALIASES } from "../shared/agentCapabilities/canvasWrite";
+import { directorWriteSemanticInputSchema } from "../shared/agentCapabilities/directorWrite";
 import type {
   CanvasWriteBatchRawEvidence,
   CanvasWriteRawEvidence,
 } from "../shared/agentCapabilities/canvasWriteEvidence";
 import { createMainCapabilityExecutorRegistry, type CanvasWritePort } from "./capabilityExecutorRegistry";
 import { createCanvasReadSurfaceRegistry, createSurfaceOwnerAuthority } from "./canvasReadSurfaceRegistry";
-import { createPiCanvasWriteTransportAdapter } from "./canvasWriteTransportAdapters";
+import { createPiCanvasWriteTransportAdapter, projectCanonicalCanvasDisplayArgs } from "./canvasWriteTransportAdapters";
 import { openAndCommit } from "./canvasReadSurfaceTestSupport";
 
 const RAW_EVIDENCE: CanvasWriteRawEvidence = {
@@ -442,9 +443,7 @@ describe("director.write Pi transport (3D-BOX)", () => {
     expect(decision).toMatchObject({ ok: true, result: { applied: true, operation: "create_director_plan", directorNodeId: "node-director", changeId: "canvas:v1:receipt-d" } });
   });
 
-  it("projects canonical shotNodeId onto both shotId and shotNodeId approval display args", async () => {
-    const { projectCanonicalCanvasDisplayArgs } = await import("./canvasWriteTransportAdapters");
-    const { directorWriteSemanticInputSchema } = await import("../shared/agentCapabilities/directorWrite");
+  it("projects canonical shotNodeId onto both shotId and shotNodeId approval display args", () => {
     const canonical = directorWriteSemanticInputSchema.parse({ operation: "create_director_plan", shotNodeId: "node-real", plan: PLAN });
     expect(projectCanonicalCanvasDisplayArgs({ shotId: "shot-8", scene: PLAN.scene }, canonical)).toEqual({
       shotId: "node-real", scene: PLAN.scene,

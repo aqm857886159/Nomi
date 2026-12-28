@@ -168,23 +168,19 @@ function draftOf(base: DirectorPlan): Json & { scene: Json & { setPieces: Json[]
   }
 }
 
-function baseIdentityErrors(base: DirectorPlan): string[] {
-  return duplicateDirectorIdentities(
+function upsertPrecheckErrors(base: DirectorPlan, upsert: DirectorCastUpsert | DirectorCameraUpsert): string[] {
+  const baseDuplicates = duplicateDirectorIdentities(
     { actors: base.actors, setPieces: base.scene.setPieces, shots: base.shots },
     true,
-  ).map(({ path, message }) => `${path.join('.')}: ${message}`)
-}
-
-function identityErrors(input: DirectorCastUpsert | DirectorCameraUpsert): string[] {
-  return duplicateDirectorIdentities(input).map(({ path, message }) => `${path.join('.')}: ${message}`)
+  )
+  const patchDuplicates = duplicateDirectorIdentities(upsert)
+  return [...baseDuplicates, ...patchDuplicates].map(({ path, message }) => `${path.join('.')}: ${message}`)
 }
 
 /** `stage_cast`：按实体名扁平增/改/删角色、场景件、走位与布景。 */
 export function applyDirectorCastUpsert(base: DirectorPlan, upsert: DirectorCastUpsert): DirectorPlanPatchResult {
-  const baseDuplicates = baseIdentityErrors(base)
-  if (baseDuplicates.length) return { ok: false, errors: baseDuplicates }
-  const duplicates = identityErrors(upsert)
-  if (duplicates.length) return { ok: false, errors: duplicates }
+  const precheck = upsertPrecheckErrors(base, upsert)
+  if (precheck.length) return { ok: false, errors: precheck }
   const draft = draftOf(base)
   const errors: string[] = []
   const touched = new Set<string>()
@@ -316,10 +312,8 @@ export function applyDirectorCastUpsert(base: DirectorPlan, upsert: DirectorCast
 
 /** `stage_camera`：按镜头名扁平增/改/删镜头，含 `move` 局部合并与 `subjects` 无缝增改，自动按 `window[0]` 排序。 */
 export function applyDirectorCameraUpsert(base: DirectorPlan, upsert: DirectorCameraUpsert): DirectorPlanPatchResult {
-  const baseDuplicates = baseIdentityErrors(base)
-  if (baseDuplicates.length) return { ok: false, errors: baseDuplicates }
-  const duplicates = identityErrors(upsert)
-  if (duplicates.length) return { ok: false, errors: duplicates }
+  const precheck = upsertPrecheckErrors(base, upsert)
+  if (precheck.length) return { ok: false, errors: precheck }
   const draft = draftOf(base)
   const errors: string[] = []
   const touched = new Set<string>()
